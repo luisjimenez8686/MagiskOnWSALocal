@@ -1,0 +1,70 @@
+# Spritesheets — formato y cómo reemplazarlos
+
+Si no hay PNG en `public/assets/sprites/`, el juego genera automáticamente sprites pixel art en memoria
+(`src/render/sprites/ProceduralSprites.ts`). Para usar arte externo (p. ej. de itch.io), solo
+coloca los PNG con estos nombres y se reemplazan automáticamente al arrancar.
+
+## Archivos
+
+| Archivo              | Entidad          | Frame por defecto | Escala en pantalla |
+|----------------------|------------------|-------------------|--------------------|
+| `hero_warrior.png`   | Héroe Guerrero   | 16x16             | x3 (≈48 px)        |
+| `hero_archer.png`    | Héroe Arquero    | 16x16             | x3                 |
+| `hero_mage.png`      | Héroe Mago       | 16x16             | x3                 |
+| `hero.png`           | Respaldo del Guerrero si no existe `hero_warrior.png` | 16x16 | x3 |
+| `slime.png`          | Slime            | 16x16             | x3                 |
+| `goblin.png`         | Goblin           | 16x16             | x3                 |
+| `boss.png`           | Jefe de Oleada   | 24x24             | x3 (≈72 px)        |
+| `pomodoro_boss.png`  | Jefe Pomodoro    | 24x24             | x3                 |
+
+## Layout del PNG
+
+- **Una fila por animación, en este orden exacto (de arriba a abajo):**
+  1. `idle` (bucle)
+  2. `walk` (bucle)
+  3. `attack` (un disparo; el daño sale al 55% de la animación)
+  4. `hit` (un disparo, 120 ms)
+  5. `death` (un disparo, ~450 ms)
+- Frames de izquierda a derecha, todos del mismo tamaño, sin márgenes ni separación.
+- Frames por fila por defecto: `idle 4, walk 4, attack 4, hit 2, death 4`
+  (el PNG puede ser más ancho; se usan solo esos frames).
+- **Los personajes miran a la DERECHA.** El juego voltea a los enemigos para que miren al héroe.
+- Los pies del personaje deben tocar el borde inferior del frame (el sprite se apoya en el suelo).
+- Fondo transparente.
+
+Ejemplo (`hero_warrior.png`, frames de 16x16 → 64x80 px):
+
+```
+          frame0 frame1 frame2 frame3
+idle    [  ][  ][  ][  ]
+walk    [  ][  ][  ][  ]
+attack  [  ][  ][  ][  ]
+hit     [  ][  ]
+death   [  ][  ][  ][  ]
+```
+
+## Si tu spritesheet tiene otro tamaño o número de frames
+
+Edita `src/render/sprites/manifest.ts`:
+
+```ts
+hero_warrior: {
+  files: ['hero_warrior.png', 'hero.png'],
+  frameWidth: 32,        // ancho de cada frame en el PNG
+  frameHeight: 32,       // alto de cada frame
+  frames: { idle: 6, walk: 8, attack: 5, hit: 3, death: 6 },
+  displayHeight: 64,     // alto aprox. en pantalla; la escala entera se calcula sola (32 → x2)
+},
+```
+
+- Si el PNG tiene menos filas que 5, las animaciones que falten usan la fila `idle`.
+- Si una fila tiene menos frames de los indicados, se recorta al ancho real del PNG.
+
+## Cómo probar el reemplazo
+
+1. Copia, por ejemplo, `slime.png` a `public/assets/sprites/`.
+2. `npm run dev` (o recarga la ventana con el menú de la bandeja → "Abrir DevTools" → Ctrl+R).
+3. En la consola de DevTools verás: `[sprites] PNG externos cargados: slime`.
+4. Para el `.exe`, vuelve a ejecutar `npm run dist:win` (los PNG se empaquetan desde `public/`).
+
+Borra el PNG para volver al respaldo procedural.

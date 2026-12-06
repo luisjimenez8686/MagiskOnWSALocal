@@ -3,35 +3,92 @@ export const TARGET_FPS = 30
 /** dt máximo por frame (s): evita saltos enormes tras suspender el PC. */
 export const MAX_DT = 0.1
 
-export const HERO = {
-  size: 32,
-  walkSpeed: 45, // px/s
-  jumpVelocity: 300, // px/s hacia arriba
-  gravity: 1100, // px/s²
-  flashDuration: 0.35, // s
-  hitPadding: 4, // px extra alrededor del héroe para que sea fácil clicarlo
-  colors: {
-    body: '#3b82f6',
-    outline: '#0f2a80',
-    flash: '#facc15',
-    flashOutline: '#a16207',
-    eye: '#ffffff',
-  },
+/** Alto (px) de la franja inferior donde vive el juego. La ventana mide más (panel), pero el juego no. */
+export const GAME_HEIGHT = 140
+/** Alto de la franja de suelo del bioma pegada a la barra de tareas. */
+export const GROUND_HEIGHT = 12
+/** Los pies de los personajes se hunden un poco en el suelo para que se vean apoyados. */
+export const FEET_SINK = 3
+
+export const HERO_BASE = {
+  /** Hitbox ajustada al sprite (16x16 de arte x3, sin márgenes transparentes). */
+  width: 28,
+  height: 42,
+  maxHp: 100,
+  attack: 10,
+  attackSpeed: 1.0,
+  critChance: 0.15,
+  critMultiplier: 2,
+  walkSpeed: 50, // px/s
+  /** Fracción del ancho de pantalla donde el héroe deja de avanzar y el mundo "se desplaza". */
+  anchorRatio: 0.5,
+  /** Posición inicial (fracción del ancho). */
+  startRatio: 0.3,
+  perLevel: { maxHp: 12, attack: 2 },
+  reviveTime: 3, // s caído antes de revivir
 } as const
 
-/** Distancia (px) entre el suelo del héroe y el borde inferior de la ventana (la barra de tareas). */
-export const GROUND_OFFSET = 2
+export const XP_CURVE = { base: 20, growth: 1.25 } as const
 
-export const REWARD = {
-  goldPerClick: 10,
+/** Crítico máximo sin contar buffs temporales (Frenesí). */
+export const CRIT_CAP = 0.75
+/** Crítico máximo absoluto. */
+export const CRIT_HARD_CAP = 0.95
+
+export const COMBAT = {
+  /** Duración máxima de la animación de ataque (s). */
+  attackAnimMax: 0.45,
+  /** La animación de ataque nunca dura más que esta fracción del cooldown. */
+  attackAnimCooldownRatio: 0.85,
+  /** Momento del impacto dentro de la animación de ataque (0..1). */
+  impactAt: 0.55,
+  damageVariance: 0.1,
+  hitDuration: 0.12,
+  knockback: 4, // px (solo visual)
+  manualHitRatio: 0.5,
+  respawnDelay: 1, // s entre la muerte de un enemigo y el siguiente
+  deathDuration: 0.45,
+  enemiesPerWave: 5,
+  bossEvery: 5,
+  /** Los enemigos lejanos se acercan más rápido para no hacer esperar en pantallas anchas. */
+  approachDistance: 220,
+  approachSpeed: 150,
+} as const
+
+export const HERO_BOOST = {
+  duration: 3,
+  cooldown: 10,
+  attackSpeedMult: 1.5,
+} as const
+
+export const ENERGY = {
+  perPulse: 2,
+  max: 100,
+  frenzyDuration: 8,
+  frenzyAttackSpeedMult: 1.5,
+  frenzyCritBonus: 0.25,
+} as const
+
+export const POMODORO = {
+  defaultSeconds: 25 * 60,
+  testSeconds: 10,
+  rewardMult: 1.25,
+  notificationSeconds: 4,
+} as const
+
+export const SAVE = {
+  key: 'taskbar-hero.save',
+  intervalSeconds: 10,
 } as const
 
 export const FLOATING_TEXT = {
-  life: 1.1, // s
-  riseSpeed: 36, // px/s
-  /** Aparece por encima del punto más alto del salto (v²/2g ≈ 41px) para no taparse con el héroe. */
-  spawnOffsetY: 46, // px sobre la cabeza del héroe
-  font: 'bold 12px monospace',
-  color: '#fde047',
-  outline: '#422006',
+  life: 1.0,
+  riseSpeed: 34,
+} as const
+
+export const LIMITS = {
+  particles: 60,
+  ambientParticles: 15,
+  floatingTexts: 24,
+  inventory: 12,
 } as const

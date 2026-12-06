@@ -1,0 +1,80 @@
+import type { Enemy } from './Enemy'
+
+export type ProjectileKind = 'arrow' | 'fireball'
+
+export interface Projectile {
+  kind: ProjectileKind
+  x: number
+  y: number
+  speed: number
+  damage: number
+  crit: boolean
+  /** Aplica quemadura al impactar (mago). */
+  burn: boolean
+  targetId: number
+  age: number
+}
+
+export interface ProjectileHit {
+  projectile: Projectile
+  enemy: Enemy
+}
+
+const SPEED: Readonly<Record<ProjectileKind, number>> = { arrow: 430, fireball: 300 }
+
+/** Proyectiles horizontales del arquero y el mago. Aplican el daño al colisionar. */
+export class ProjectileSystem {
+  readonly projectiles: Projectile[] = []
+  private readonly hits: ProjectileHit[] = []
+
+  fire(
+    kind: ProjectileKind,
+    x: number,
+    y: number,
+    target: Enemy,
+    damage: number,
+    crit: boolean,
+    burn: boolean,
+  ): void {
+    this.projectiles.push({
+      kind,
+      x,
+      y,
+      speed: SPEED[kind],
+      damage,
+      crit,
+      burn,
+      targetId: target.id,
+      age: 0,
+    })
+  }
+
+  clear(): void {
+    this.projectiles.length = 0
+  }
+
+  scroll(dx: number): void {
+    for (const p of this.projectiles) p.x -= dx
+  }
+
+  /** Mueve los proyectiles y devuelve los que impactaron este frame. */
+  update(dt: number, target: Enemy | null): readonly ProjectileHit[] {
+    this.hits.length = 0
+    let w = 0
+    for (let i = 0; i < this.projectiles.length; i++) {
+      const p = this.projectiles[i]
+      if (!p) continue
+      p.age += dt
+      p.x += p.speed * dt
+      // El objetivo desapareció o murió: el proyectil se desvanece.
+      if (!target || target.id !== p.targetId || target.dead || p.age > 3) continue
+      if (p.x >= target.x + 2) {
+        this.hits.push({ projectile: p, enemy: target })
+        continue
+      }
+      this.projectiles[w++] = p
+    }
+    this.projectiles.length = w
+    return this.hits
+  }
+}

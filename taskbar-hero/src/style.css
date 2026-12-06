@@ -9,9 +9,12 @@ body {
   user-select: none;
 }
 
+/* El juego vive solo en la franja inferior; el resto de la ventana queda transparente para el panel. */
 #game {
+  position: absolute;
+  left: 0;
+  bottom: 0;
   display: block;
   width: 100%;
-  height: 100%;
   image-rendering: pixelated;
 }

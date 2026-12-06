@@ -1,0 +1,58 @@
+import { getClass, type ClassId } from './classes/ClassRegistry'
+import { CRIT_CAP, HERO_BASE } from './config'
+import type { Weapon } from './items/WeaponSystem'
+import { UPGRADE_EFFECT, type UpgradeLevels } from './UpgradeSystem'
+
+export interface StatBlock {
+  maxHp: number
+  attack: number
+  attackSpeed: number
+  critChance: number
+}
+
+export interface StatSources {
+  level: number
+  classId: ClassId
+  upgrades: UpgradeLevels
+  weapon: Weapon | null
+}
+
+/**
+ * Estadísticas permanentes del héroe (sin buffs temporales).
+ * Orden: base + nivel → multiplicadores de clase → + mejoras + arma.
+ */
+export function computeStats(src: StatSources): StatBlock {
+  const cls = getClass(src.classId)
+  const lv = Math.max(0, src.level - 1)
+  const w = src.weapon?.stats ?? {}
+
+  const baseHp = HERO_BASE.maxHp + lv * HERO_BASE.perLevel.maxHp
+  const baseAtk = HERO_BASE.attack + lv * HERO_BASE.perLevel.attack
+
+  const maxHp =
+    baseHp * cls.hpMult + src.upgrades.armor * UPGRADE_EFFECT.armor + (w.maxHp ?? 0)
+  const attack =
+    baseAtk * cls.attackMult + src.upgrades.sword * UPGRADE_EFFECT.sword + (w.attack ?? 0)
+  const attackSpeed =
+    HERO_BASE.attackSpeed * cls.attackSpeedMult +
+    src.upgrades.agility * UPGRADE_EFFECT.agility +
+    (w.attackSpeed ?? 0)
+  const critChance = Math.min(
+    CRIT_CAP,
+    HERO_BASE.critChance +
+      cls.critBonus +
+      src.upgrades.precision * UPGRADE_EFFECT.precision +
+      (w.critChance ?? 0),
+  )
+
+  return {
+    maxHp: Math.round(maxHp),
+    attack: Math.round(attack),
+    attackSpeed: Math.round(attackSpeed * 100) / 100,
+    critChance,
+  }
+}
+
+export function xpToNextLevel(level: number, base = 20, growth = 1.25): number {
+  return Math.floor(base * Math.pow(growth, level - 1))
+}

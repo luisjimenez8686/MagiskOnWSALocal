@@ -1,7 +1,12 @@
 import { BrowserWindow, screen, type Rectangle } from 'electron'
 import path from 'node:path'
 
-export const WINDOW_HEIGHT = 140
+/**
+ * Alto total de la ventana: 140 px de juego + 280 px reservados para el panel desplegable.
+ * La ventana nunca se redimensiona al abrir menús (evita parpadeos); la zona superior es
+ * transparente y deja pasar los clics mientras no haya nada interactivo encima.
+ */
+export const WINDOW_HEIGHT = 420
 
 /**
  * Calcula los bounds para que la ventana ocupe todo el ancho del área de trabajo
@@ -40,6 +45,8 @@ export function createOverlayWindow(): BrowserWindow {
       sandbox: true,
       nodeIntegration: false,
       spellcheck: false,
+      // Los efectos de sonido no requieren un clic previo.
+      autoplayPolicy: 'no-user-gesture-required',
     },
   })
 

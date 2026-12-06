@@ -1,6 +1,8 @@
 import { FLOATING_TEXT } from './config'
 
-/** Texto que sube y se desvanece (p. ej. "+10 Oro"). */
+export type FloatingTextKind = 'damage' | 'crit' | 'gold' | 'info' | 'loot' | 'heal' | 'levelUp'
+
+/** Texto que sube y se desvanece (daño, "+10 Oro", "¡Espada Rara!"...). */
 export class FloatingText {
   age = 0
 
@@ -8,6 +10,9 @@ export class FloatingText {
     public readonly text: string,
     public x: number,
     public y: number,
+    public readonly kind: FloatingTextKind,
+    /** Color explícito (p. ej. color de rareza). Si es null, el renderer decide por `kind`. */
+    public readonly color: string | null = null,
     public readonly life: number = FLOATING_TEXT.life,
   ) {}
 
@@ -15,9 +20,9 @@ export class FloatingText {
     return this.age < this.life
   }
 
-  /** 1 → 0 a lo largo de su vida. */
   get opacity(): number {
-    return Math.max(0, 1 - this.age / this.life)
+    const t = this.age / this.life
+    return t < 0.6 ? 1 : Math.max(0, 1 - (t - 0.6) / 0.4)
   }
 
   update(dt: number): void {

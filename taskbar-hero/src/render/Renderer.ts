@@ -1,21 +1,58 @@
-import { FLOATING_TEXT, HERO } from '../game/config'
+import type { ClassId } from '../game/classes/ClassRegistry'
+import { ENERGY } from '../game/config'
+import type { Combatant } from '../game/entities/Combatant'
+import type { Enemy } from '../game/entities/Enemy'
+import type { Projectile } from '../game/entities/ProjectileSystem'
+import type { FloatingTextKind } from '../game/FloatingText'
+import { formatClock, formatNumber } from '../game/format'
+import { frameIndex } from '../game/graphics/SpriteAnimator'
 import type { GameWorld } from '../game/GameWorld'
-import type { Hero } from '../game/Hero'
+import { BiomeRenderer } from './BiomeRenderer'
+import { rowFor, type SpriteLibrary, type SpriteSheet } from './sprites/AssetLoader'
+import type { SpriteKey } from './sprites/manifest'
+
+const FONT = '"Consolas", "Courier New", monospace'
+
+const TEXT_STYLE: Readonly<Record<FloatingTextKind, { color: string; size: number }>> = {
+  damage: { color: '#ffffff', size: 11 },
+  crit: { color: '#fde047', size: 15 },
+  gold: { color: '#fbbf24', size: 11 },
+  info: { color: '#e5e7eb', size: 10 },
+  loot: { color: '#ffffff', size: 12 },
+  heal: { color: '#86efac', size: 11 },
+  levelUp: { color: '#fde047', size: 13 },
+}
+
+const HERO_SPRITE: Readonly<Record<ClassId, SpriteKey>> = {
+  warrior: 'hero_warrior',
+  archer: 'hero_archer',
+  mage: 'hero_mage',
+}
 
 /**
  * Dibuja el estado del juego en el Canvas. Solo lee el estado, nunca lo modifica.
- * Trabaja en píxeles lógicos (CSS) y escala internamente por devicePixelRatio.
+ * Trabaja en píxeles lógicos (CSS) y escala por devicePixelRatio. Pixel art sin suavizado.
  */
 export class Renderer {
   private readonly ctx: CanvasRenderingContext2D
+  private readonly biome = new BiomeRenderer()
   private width = 0
   private height = 0
   private dpr = 1
+  private hudText = ''
+  private hudWidth = 0
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private sprites: SpriteLibrary,
+  ) {
     const ctx = canvas.getContext('2d', { alpha: true })
     if (!ctx) throw new Error('Canvas 2D no disponible')
     this.ctx = ctx
+  }
+
+  setSprites(sprites: SpriteLibrary): void {
+    this.sprites = sprites
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -24,63 +61,268 @@ export class Renderer {
     this.dpr = dpr
     this.canvas.width = Math.round(width * dpr)
     this.canvas.height = Math.round(height * dpr)
-    // Cambiar el tamaño del canvas resetea el contexto: reaplicamos la configuración pixel-art.
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    this.applyBaseTransform()
+  }
+
+  private applyBaseTransform(): void {
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
+    // Cambiar el tamaño del canvas resetea el contexto: reaplicamos pixel-art.
     this.ctx.imageSmoothingEnabled = false
   }
 
-  render(world: GameWorld): void {
+  /** Dibuja un frame. Devuelve el borde derecho del mini HUD (para colocar el botón de menú). */
+  render(world: GameWorld): number {
     const ctx = this.ctx
     // Limpiar a transparente total: cualquier píxel no dibujado deja ver el escritorio.
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
+    this.applyBaseTransform()
 
-    this.drawHero(world.hero)
+    // Screen shake: SOLO se desplaza el contexto del canvas. La ventana nunca se mueve
+    // y las hitboxes (lógica) siguen en su posición base.
+    const shake = world.fx.shake
+    ctx.save()
+    ctx.translate(shake.offsetX, shake.offsetY)
+
+    this.biome.draw(ctx, world.biome, this.width, this.height)
+
+    const combat = world.combat
+    for (const d of combat.dying) this.drawEnemy(d)
+    if (combat.enemy) this.drawEnemy(combat.enemy)
+    this.drawHero(world)
+    for (const p of combat.projectiles.projectiles) this.drawProjectile(p)
+    this.drawParticles(world)
     this.drawFloatingTexts(world)
+    this.drawNotification(world)
+
+    ctx.restore()
+    return this.drawHud(world)
   }
 
-  private drawHero(hero: Hero): void {
+  // ---------------------------------------------------------------- Personajes
+
+  private drawShadow(c: Combatant, alpha = 1): void {
     const ctx = this.ctx
-    const flashing = hero.isFlashing
-    // Pequeño "bob" de 1px al caminar para que se note el movimiento.
-    const bob = hero.isGrounded && Math.floor(hero.walkTime * 6) % 2 === 0 ? 1 : 0
-    const x = Math.round(hero.x)
-    const y = Math.round(hero.y) + bob
-    const s = hero.size
+    ctx.globalAlpha = alpha
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'
+    ctx.beginPath()
+    ctx.ellipse(c.centerX, c.feetY - 1, c.width * 0.55, 3, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.globalAlpha = 1
+  }
 
-    ctx.fillStyle = flashing ? HERO.colors.flashOutline : HERO.colors.outline
-    ctx.fillRect(x, y, s, s)
-    ctx.fillStyle = flashing ? HERO.colors.flash : HERO.colors.body
-    ctx.fillRect(x + 2, y + 2, s - 4, s - 4)
+  /** Dibuja el sprite de una entidad. Devuelve la Y aproximada de la parte superior del sprite. */
+  private drawSprite(c: Combatant, sheet: SpriteSheet, flip: boolean, alpha: number): number {
+    const ctx = this.ctx
+    const anim = c.anim
+    const frame = frameIndex(anim, sheet.frames[anim.name])
+    const row = rowFor(sheet, anim.name)
+    const fw = sheet.frameWidth
+    const fh = sheet.frameHeight
+    const dw = fw * sheet.scale
+    const dh = fh * sheet.scale
+    // Knockback visual: el héroe retrocede a la izquierda, los enemigos (volteados) a la derecha.
+    const kb = c.knockbackAmount * (flip ? 1 : -1)
+    const x = Math.round(c.centerX - dw / 2 + kb)
+    const y = Math.round(c.feetY - dh)
 
-    // Ojos mirando hacia la dirección de avance (derecha).
-    ctx.fillStyle = HERO.colors.eye
-    ctx.fillRect(x + s - 12, y + 9, 4, 4)
-    ctx.fillRect(x + s - 6, y + 9, 4, 4)
+    ctx.save()
+    ctx.globalAlpha = alpha
+    if (flip) {
+      // Enemigos mirando a la izquierda, de frente al héroe.
+      ctx.translate(x + dw, y)
+      ctx.scale(-1, 1)
+    } else {
+      ctx.translate(x, y)
+    }
+    ctx.drawImage(sheet.image, frame * fw, row * fh, fw, fh, 0, 0, dw, dh)
+    if (c.hitTimer > 0) {
+      ctx.globalAlpha = alpha * 0.85
+      ctx.drawImage(sheet.white, frame * fw, row * fh, fw, fh, 0, 0, dw, dh)
+    }
+    ctx.restore()
+    return y + Math.round(dh * 0.06)
+  }
+
+  private drawHero(world: GameWorld): void {
+    const hero = world.hero
+    const ctx = this.ctx
+    const sheet = this.sprites[HERO_SPRITE[world.progress.classId]]
+    this.drawShadow(hero, hero.dead ? 0.5 : 1)
+
+    // Auras sutiles: Frenesí (rosa) e impulso manual (azul).
+    if (hero.inFrenzy || hero.boosted) {
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 120)
+      ctx.fillStyle = hero.inFrenzy
+        ? `rgba(244, 114, 182, ${0.12 + pulse * 0.12})`
+        : `rgba(56, 189, 248, ${0.1 + pulse * 0.1})`
+      ctx.beginPath()
+      ctx.ellipse(hero.centerX, hero.centerY, hero.width * 0.9, hero.height * 0.65, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+
+    const top = this.drawSprite(hero, sheet, false, 1)
+    if (hero.dead) return
+    const barY = Math.min(top, hero.feetY - hero.height) - 9
+    this.drawBar(hero.centerX, barY, Math.max(30, hero.width), 4, hero.hp / hero.maxHp, hpColor(hero.hp / hero.maxHp))
+    // Energía / Ultimate (o tiempo restante de Frenesí).
+    const energy = hero.inFrenzy ? hero.frenzyTime / ENERGY.frenzyDuration : hero.energy / ENERGY.max
+    this.drawBar(hero.centerX, barY + 5, Math.max(30, hero.width), 2, energy, hero.inFrenzy ? '#f472b6' : '#22d3ee')
+  }
+
+  private drawEnemy(enemy: Enemy): void {
+    const sheet = this.sprites[enemy.def.id]
+    const fade = enemy.dead ? Math.max(0, 1 - enemy.deathTime / 0.45) : 1
+    this.drawShadow(enemy, fade)
+    const top = this.drawSprite(enemy, sheet, true, enemy.dead ? 0.4 + 0.6 * fade : 1)
+    if (enemy.dead) return
+    const barY = Math.min(top, enemy.feetY - enemy.height) - 7
+    this.drawBar(enemy.centerX, barY, Math.max(26, enemy.width), 4, enemy.hp / enemy.maxHp, '#ef4444')
+    if (enemy.burn) {
+      this.ctx.fillStyle = '#fb923c'
+      this.ctx.fillRect(Math.round(enemy.centerX + Math.max(26, enemy.width) / 2 + 2), barY, 3, 4)
+    }
+  }
+
+  private drawBar(cx: number, y: number, width: number, height: number, ratio: number, color: string): void {
+    const ctx = this.ctx
+    const x = Math.round(cx - width / 2)
+    const yy = Math.round(y)
+    ctx.fillStyle = 'rgba(15, 17, 26, 0.8)'
+    ctx.fillRect(x - 1, yy - 1, width + 2, height + 2)
+    ctx.fillStyle = color
+    ctx.fillRect(x, yy, Math.round(width * Math.max(0, Math.min(1, ratio))), height)
+  }
+
+  // ---------------------------------------------------------------- Proyectiles y FX
+
+  private drawProjectile(p: Projectile): void {
+    const ctx = this.ctx
+    const x = Math.round(p.x)
+    const y = Math.round(p.y)
+    if (p.kind === 'arrow') {
+      ctx.fillStyle = '#a16207'
+      ctx.fillRect(x - 12, y, 12, 2)
+      ctx.fillStyle = '#e5e7eb'
+      ctx.fillRect(x, y - 1, 3, 4)
+      ctx.fillStyle = p.crit ? '#fde047' : '#f5f5f4'
+      ctx.fillRect(x - 15, y - 2, 3, 2)
+      ctx.fillRect(x - 15, y + 2, 3, 2)
+      return
+    }
+    // Bola de fuego brillante.
+    ctx.fillStyle = 'rgba(251, 146, 60, 0.25)'
+    ctx.fillRect(x - 7, y - 7, 14, 14)
+    ctx.fillStyle = '#f97316'
+    ctx.fillRect(x - 5, y - 3, 10, 6)
+    ctx.fillRect(x - 3, y - 5, 6, 10)
+    ctx.fillStyle = '#fde047'
+    ctx.fillRect(x - 2, y - 2, 4, 4)
+  }
+
+  private drawParticles(world: GameWorld): void {
+    const ctx = this.ctx
+    const ps = world.fx.particles
+    for (const p of ps.particles) {
+      const t = p.age / p.life
+      ctx.globalAlpha = t < 0.6 ? 1 : Math.max(0, 1 - (t - 0.6) / 0.4)
+      ctx.fillStyle = p.color
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size)
+    }
+    // Arco de corte (slash) de los críticos.
+    ctx.lineWidth = 2
+    for (const s of ps.slashes) {
+      const t = s.age / s.life
+      ctx.globalAlpha = 1 - t
+      ctx.strokeStyle = '#fef9c3'
+      ctx.beginPath()
+      ctx.arc(s.x + 6, s.y, 10 + t * 8, -1.4 + t * 0.6, 0.9 + t * 0.6)
+      ctx.stroke()
+    }
+    ctx.globalAlpha = 1
   }
 
   private drawFloatingTexts(world: GameWorld): void {
-    if (world.floatingTexts.length === 0) return
+    const texts = world.fx.texts
+    if (texts.length === 0) return
     const ctx = this.ctx
-    ctx.font = FLOATING_TEXT.font
     ctx.textAlign = 'center'
     ctx.textBaseline = 'bottom'
-    ctx.lineWidth = 3
     ctx.lineJoin = 'round'
-    for (const text of world.floatingTexts) {
-      const x = Math.round(text.x)
-      const y = Math.round(text.y)
+    ctx.lineWidth = 3
+    ctx.strokeStyle = 'rgba(20, 12, 4, 0.9)'
+    for (const text of texts) {
+      const style = TEXT_STYLE[text.kind]
+      ctx.font = `bold ${style.size}px ${FONT}`
+      const x = Math.round(Math.max(30, Math.min(this.width - 30, text.x)))
+      const y = Math.round(Math.max(style.size + 2, text.y))
       ctx.globalAlpha = text.opacity
-      ctx.strokeStyle = FLOATING_TEXT.outline
       ctx.strokeText(text.text, x, y)
-      ctx.fillStyle = FLOATING_TEXT.color
+      ctx.fillStyle = text.color ?? style.color
       ctx.fillText(text.text, x, y)
     }
     ctx.globalAlpha = 1
   }
 
-  get logicalSize(): { width: number; height: number } {
-    return { width: this.width, height: this.height }
+  private drawNotification(world: GameWorld): void {
+    const n = world.fx.notification
+    if (!n) return
+    const ctx = this.ctx
+    const fadeIn = Math.min(1, n.time / 0.25)
+    const fadeOut = Math.min(1, (n.duration - n.time) / 0.4)
+    ctx.globalAlpha = Math.max(0, Math.min(fadeIn, fadeOut))
+    ctx.font = `bold 12px ${FONT}`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const w = Math.ceil(ctx.measureText(n.text).width) + 16
+    const cx = Math.round(this.width / 2)
+    const y = 16
+    ctx.fillStyle = 'rgba(15, 17, 26, 0.78)'
+    ctx.fillRect(cx - w / 2, y - 9, w, 18)
+    ctx.fillStyle = '#facc15'
+    ctx.fillRect(cx - w / 2, y + 8, w, 1)
+    ctx.fillText(n.text, cx, y + 1)
+    ctx.globalAlpha = 1
+  }
+
+  // ---------------------------------------------------------------- HUD
+
+  private drawHud(world: GameWorld): number {
+    const ctx = this.ctx
+    const p = world.progress
+    let text = `Nv. ${p.level} | Oleada ${p.wave} | Oro: ${formatNumber(p.gold)} | ${world.biome.current.name}`
+    const pomo = world.pomodoro
+    let timer = ''
+    if (pomo.state === 'focus') timer = ` Foco ${formatClock(world.pomodoroRemaining())}`
+    else if (pomo.state === 'boss_fight') timer = ' ¡Jefe Pomodoro!'
+    ctx.font = `bold 11px ${FONT}`
+    if (text !== this.hudText) {
+      this.hudText = text
+      this.hudWidth = Math.ceil(ctx.measureText(text).width)
+    }
+    const timerWidth = timer ? Math.ceil(ctx.measureText(timer).width) : 0
+    const h = 16
+    const x = 4
+    const y = this.height - h - 2
+    const w = this.hudWidth + timerWidth + 10
+    ctx.fillStyle = 'rgba(10, 12, 20, 0.72)'
+    ctx.fillRect(x, y, w, h)
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#e5e7eb'
+    ctx.fillText(text, x + 5, y + h / 2 + 1)
+    if (timer) {
+      ctx.fillStyle = pomo.state === 'focus' ? '#fca5a5' : '#facc15'
+      ctx.fillText(timer, x + 5 + this.hudWidth, y + h / 2 + 1)
+    }
+    text = ''
+    return x + w
   }
 }
+
+function hpColor(ratio: number): string {
+  if (ratio > 0.5) return '#4ade80'
+  if (ratio > 0.25) return '#facc15'
+  return '#f87171'
+}
+
