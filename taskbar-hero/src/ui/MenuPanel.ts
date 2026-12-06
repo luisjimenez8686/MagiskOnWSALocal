@@ -24,6 +24,8 @@ export class MenuPanel {
   private readonly streakBadge: HTMLElement
   private readonly ultButton: HTMLButtonElement
   private readonly weatherBadge: HTMLElement
+  private readonly musicButton: HTMLButtonElement
+  private musicSig = ''
   private weatherSig = ''
   private ultSig = ''
   private readonly xpStrip: HTMLElement
@@ -98,11 +100,26 @@ export class MenuPanel {
       },
       '⚡ 0%',
     )
+    this.musicButton = h(
+      'button',
+      {
+        id: 'music-button',
+        class: 'hud-chip',
+        [INTERACTIVE_ATTR]: true,
+        title: 'Pausar / reanudar música',
+        onclick: () => {
+          world.music.toggle()
+          this.musicSig = ''
+          this.updateMusicButton(world)
+        },
+      },
+      '🎵',
+    )
     this.weatherBadge = h('span', { id: 'weather-badge', class: 'hud-chip', [INTERACTIVE_ATTR]: true, 'data-tip': '', hidden: true }, '')
     this.xpFill = h('div', { class: 'xp-fill' })
     // Barra de XP de 2 px bajo el mini HUD (zona de 5 px para el tooltip).
     this.xpStrip = h('div', { id: 'xp-strip', [INTERACTIVE_ATTR]: true, 'data-tip': '' }, this.xpFill)
-    this.hudBar = h('div', { id: 'hud-bar' }, this.ultButton, this.weatherBadge, this.streakBadge, this.sundayBadge, this.bastionButton, this.button)
+    this.hudBar = h('div', { id: 'hud-bar' }, this.ultButton, this.musicButton, this.weatherBadge, this.streakBadge, this.sundayBadge, this.bastionButton, this.button)
     root.append(this.panel, this.hudBar, this.xpStrip)
     this.select(first)
   }
@@ -128,6 +145,7 @@ export class MenuPanel {
     if (this.bastionButton.hidden === inBastion) this.bastionButton.hidden = !inBastion
     this.updateUltButton(world)
     this.updateWeatherBadge(world)
+    this.updateMusicButton(world)
     // Solo toca el DOM si algo visible cambió.
     const p = world.progress
     const need = world.xpToNext
@@ -148,6 +166,16 @@ export class MenuPanel {
       `Bono de constancia: +${bonus}% XP y Oro`,
       `Escudos: ${s.shields}`,
     ].join(' · ')
+  }
+
+  /** [🎵]: encendido mientras suena la música. */
+  private updateMusicButton(world: GameWorld): void {
+    const m = world.music
+    const sig = `${m.playing}|${m.trackName}`
+    if (sig === this.musicSig) return
+    this.musicSig = sig
+    this.musicButton.className = `hud-chip${m.playing ? ' on' : ''}`
+    this.musicButton.title = m.playing ? `Pausar música · ${m.trackName}` : `Reanudar música · ${m.trackName}`
   }
 
   /** Indicador del clima (oculto si está desactivado). Tooltip de 1 línea con el bono activo. */

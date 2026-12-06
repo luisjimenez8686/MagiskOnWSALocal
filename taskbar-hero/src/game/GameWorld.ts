@@ -1,6 +1,7 @@
 import { CLASSES, getClass, type ClassConfig, type ClassId } from './classes/ClassRegistry'
 import { CombatSystem, type EffectiveStats } from './CombatSystem'
 import { BackgroundSystem } from './world/BackgroundSystem'
+import { MusicSystem } from './audio/MusicSystem'
 import { WEATHER, WEATHER_INFO, WeatherSystem, weatherModifiers, type WeatherModifiers } from './world/WeatherSystem'
 import { ULTIMATE, ULTIMATE_BY_CLASS, ULTIMATES, UltimateSystem, type UltimateImpact, type UltimateKind } from './abilities/UltimateSystem'
 import { BASTION, CRIT_HARD_CAP, LEVEL_MILESTONE_EVERY, LIMITS, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
@@ -95,6 +96,8 @@ export class GameWorld {
   readonly background = new BackgroundSystem()
   /** Clima dinámico por bioma (bonos por clase, rayos, partículas). */
   readonly weather: WeatherSystem
+  /** Reproductor de música (estado declarativo; lo suena src/audio/MusicPlayer). */
+  readonly music: MusicSystem
   /** Modificadores del clima de este frame (se recalculan en update). */
   weatherMods: WeatherModifiers = weatherModifiers('clear', 'warrior')
   private readonly ultImpacts: UltimateImpact[] = []
@@ -207,6 +210,7 @@ export class GameWorld {
     })
     this.biome = new BiomeSystem(rng)
     this.weather = new WeatherSystem(rng)
+    this.music = new MusicSystem(rng)
     this.worldEvents = new WorldEventSystem(rng)
     this.combat = new CombatSystem(this.hero, this.fx, rng, {
       effectiveStats: () => this.effectiveStats(),
@@ -366,6 +370,8 @@ export class GameWorld {
     this.combat.update(dt)
     this.background.update(dt)
     this.updateWeather(dt)
+    this.music.applyPrefs(this.settings)
+    this.music.syncPomodoro(this.pomodoro.state)
     this.updateUltimate(dt)
     this.expedition.update(dt)
     this.crisisTimer -= dt

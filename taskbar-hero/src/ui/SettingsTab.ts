@@ -1,3 +1,4 @@
+import { MusicSection } from './MusicSection'
 import { isWeatherMode, WEATHER_MODE_LABEL, type WeatherMode } from '../game/world/WeatherSystem'
 import { BACKGROUND, isSceneTime, SCENE_TIME_LABEL, type SceneTime } from '../game/world/BackgroundSystem'
 import type { GameWorld } from '../game/GameWorld'
@@ -28,6 +29,7 @@ export class SettingsTab implements Tab {
   private readonly bgOpacityLabel = h('span', { class: 'muted' })
   private readonly sceneTime: HTMLSelectElement
   private readonly weatherOn: HTMLInputElement
+  private readonly music: MusicSection
   private readonly weatherMode: HTMLSelectElement
   private readonly volumeLabel = h('span', { class: 'muted' })
   private readonly muted: HTMLInputElement
@@ -91,6 +93,7 @@ export class SettingsTab implements Tab {
       },
       ...(Object.keys(SCENE_TIME_LABEL) as SceneTime[]).map((k) => h('option', { value: k }, SCENE_TIME_LABEL[k])),
     )
+    this.music = new MusicSection(world, cb)
     this.weatherOn = h('input', {
       type: 'checkbox',
       onchange: () => cb.onSettingsChange({ weatherEnabled: this.weatherOn.checked }),
@@ -162,10 +165,12 @@ export class SettingsTab implements Tab {
     this.el = h(
       'div',
       { class: 'tab' },
-      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Volumen ', this.volumeLabel), this.volume),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Volumen de Efectos ', this.volumeLabel), this.volume),
       h('label', { class: 'row' }, this.muted, h('span', { class: 'grow' }, 'Silenciar audio')),
       h('label', { class: 'row' }, this.activity, h('span', { class: 'grow' }, 'Interacción con teclado/ratón')),
       h('div', { class: 'muted small indent' }, 'Solo cuenta "hubo actividad" para cargar la Energía. Nunca qué teclas pulsas.'),
+      h('div', { class: 'section' }, 'Música'),
+      this.music.el,
       h('div', { class: 'section' }, 'Escenario'),
       h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Modo de Fondo'), this.bgMode),
       h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Opacidad del Escenario ', this.bgOpacityLabel), this.bgOpacity),
@@ -221,6 +226,7 @@ export class SettingsTab implements Tab {
     this.activity.checked = s.activityEnabled
     this.login.checked = s.openAtLogin
     this.workday.checked = s.workdayMode
+    this.music.refresh()
     this.autoUlt.checked = s.autoUltimate
     if (document.activeElement !== this.bgMode) this.bgMode.value = s.backgroundMode
     if (document.activeElement !== this.bgOpacity) this.bgOpacity.value = String(Math.round(s.backgroundOpacity * 100))

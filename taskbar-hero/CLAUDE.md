@@ -70,7 +70,8 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
 ## Estructura
 ```
 electron/              Proceso principal (main, window, tray, preload, activityTracker,
-                       bossKey, displayPrefs, cardExport, twitchChat)
+                       bossKey, displayPrefs, cardExport, twitchChat, musicFiles: diálogo y lectura
+                       de .mp3/.ogg/.wav ≤ 80 MB solo para nuestra ventana)
 shared/                Contratos IPC compartidos
 src/game/              Lógica pura del juego (sin DOM / sin Electron)
   entities/            Combatant, Hero, Enemy, EnemyRegistry (bestiario medieval por bioma), ProjectileSystem, PetSystem
@@ -94,6 +95,8 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        StreakSystem (rachas diarias, Escudos, Refugio de Fin de Semana, bono +5%/día
                        con tope +35%, Cofres de Racha días 3/7/14/30/60, calendario de 7 días),
                        SundayBonusSystem (Guardia Dominical: 2x oro/XP/Piedra, nunca rarezas ni offline)
+  audio/               MusicSystem (estado declarativo del reproductor, sincronía con Pomodoro),
+                       ProceduralLofiMedieval (compositor en Re Dórico; la síntesis vive en src/audio/)
   bastion/             BastionSystem (Piedra de Reino, 4 edificios, bonos, Bien Descansado),
                        SceneSystem (escena expedición ↔ Bastión con fundido, posiciones compartidas)
   social/              TwitchSystem (cooldowns y votación del Jefe del Chat)
@@ -110,7 +113,8 @@ src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
   bastion/             BastionRenderer (capa estática cacheada + detalles animados), ProceduralBastion
   sprites/             AssetLoader (PNG grid/strips), ProceduralSprites + MedievalSprites (respaldo pixel art)
   StatsCard.ts         Tarjeta RPG 520x280 exportable
-src/audio/             SoundSystem (Web Audio procedural)
+src/audio/             SoundSystem (efectos) y MusicPlayer (música: AudioContext y volumen propios, fundidos
+                       con rampas, generador planificado cada 250 ms, pistas locales como Blob URL)
 src/ui/                Panel desplegable (Mapa, Mejoras, Equipo, Progreso, Ajustes) y modales
 src/platform/          SteamBridge (stub)
 src/input/             Puntero, hit-testing y click-through

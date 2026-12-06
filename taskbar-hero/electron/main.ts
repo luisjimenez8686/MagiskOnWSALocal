@@ -4,6 +4,7 @@ import { IpcChannel, type MainSettings } from '../shared/ipc'
 import { ActivityTracker } from './activityTracker'
 import { registerBossKey, unregisterBossKey } from './bossKey'
 import { registerCardExport } from './cardExport'
+import { registerMusicFiles } from './musicFiles'
 import { displayLabel, loadDisplayPreference, setDisplayPreference, targetDisplay } from './displayPrefs'
 import { AppTray } from './tray'
 import { TwitchChat } from './twitchChat'
@@ -88,6 +89,7 @@ function registerIpc(): void {
   })
 
   registerCardExport(() => overlay)
+  registerMusicFiles(() => overlay)
 }
 
 function setHidden(hidden: boolean): void {
@@ -140,6 +142,9 @@ function createApp(): void {
       // El renderer es la fuente de verdad: aplica, guarda y nos devuelve el estado por SyncSettings.
       overlay?.webContents.send(IpcChannel.SetMuted, settings.muted)
       tray?.refreshMenu()
+    },
+    toggleMusic: () => {
+      overlay?.webContents.send(IpcChannel.MusicToggle)
     },
     resetPosition: () => {
       if (overlay) resetOverlayPosition(overlay)

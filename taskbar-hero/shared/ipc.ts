@@ -27,7 +27,18 @@ export const IpcChannel = {
   TwitchStatus: 'twitch:status',
   /** main → renderer: comando de chat reconocido. Payload: TwitchChatCommand */
   TwitchCommand: 'twitch:command',
+  /** renderer → main (invoke): diálogo para elegir audios (.mp3/.ogg/.wav). Devuelve string[] de rutas. */
+  MusicPickFiles: 'music:pickFiles',
+  /** renderer → main (invoke): lee un audio elegido. Devuelve Uint8Array o null si no existe/no es válido. */
+  MusicReadFile: 'music:readFile',
+  /** main → renderer: "Pausar/Reanudar música" desde la bandeja. */
+  MusicToggle: 'music:toggle',
 } as const
+
+/** Extensiones de audio aceptadas por el reproductor. */
+export const MUSIC_EXTENSIONS = ['mp3', 'ogg', 'wav'] as const
+/** Tamaño máximo de un archivo de música leído por IPC (bytes). */
+export const MAX_MUSIC_FILE_BYTES = 80 * 1024 * 1024
 
 export type TwitchState = 'disconnected' | 'connecting' | 'connected' | 'error'
 
@@ -80,4 +91,8 @@ export interface TaskbarHeroApi {
   twitchDisconnect(): void
   onTwitchStatus(listener: (status: TwitchStatus) => void): () => void
   onTwitchCommand(listener: (cmd: TwitchChatCommand) => void): () => void
+  /** Música local: elegir archivos y leerlos (se reproducen como Blob URL). */
+  pickMusicFiles(): Promise<string[]>
+  readMusicFile(path: string): Promise<Uint8Array | null>
+  onMusicToggle(listener: () => void): () => void
 }

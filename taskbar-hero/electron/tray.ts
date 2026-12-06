@@ -12,6 +12,8 @@ export interface TrayActions {
   isMuted(): boolean
   togglePause(): void
   toggleMute(): void
+  /** Pausar/Reanudar la música (lo decide el renderer). */
+  toggleMusic(): void
   resetPosition(): void
   isHidden(): boolean
   toggleHidden(): void
@@ -36,6 +38,7 @@ export class AppTray {
     const menu = Menu.buildFromTemplate([
       { label: paused ? 'Reanudar' : 'Pausar', click: () => a.togglePause() },
       { label: 'Silenciar audio', type: 'checkbox', checked: a.isMuted(), click: () => a.toggleMute() },
+      { label: 'Pausar/Reanudar música', click: () => a.toggleMusic() },
       { label: a.isHidden() ? 'Mostrar (Ctrl+Shift+H)' : 'Ocultar (Ctrl+Shift+H)', click: () => a.toggleHidden() },
       { label: 'Reiniciar posición', click: () => a.resetPosition() },
       {

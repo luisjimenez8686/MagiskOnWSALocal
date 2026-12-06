@@ -126,3 +126,12 @@ Para usar arte propio coloca en `public/assets/backgrounds/`:
   Los 12 px de arte superiores (24 px en pantalla) se funden con el escritorio: deja ahí solo cielo.
 - **layer3:** baldosa de suelo de `16x4` px (o cualquier ancho con 4 px de alto), escalada a 12 px de alto.
 - Cada archivo es independiente: los que falten usan el respaldo procedural.
+
+## Música propia (opcional)
+
+- Para incluir pistas lo-fi en el `.exe`, suelta archivos `.mp3`, `.ogg` o `.wav` en `public/assets/music/`
+  y añade sus nombres a `public/assets/music/playlist.json`, p. ej. `["taberna_01.mp3", "bosque.ogg"]`
+  (el navegador no puede listar carpetas, por eso la lista). Se copian a `dist/` en `npm run build`.
+- En la app de escritorio también puedes usar **📂 Añadir MP3** (Ajustes o Progreso): las rutas se guardan
+  y se leen por IPC. Si un archivo ya no existe, se ignora y suena el Laúd generativo.
+- Sin pistas, el reproductor usa siempre el generador "Laúd Lo-Fi · Re Dórico".

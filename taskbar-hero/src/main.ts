@@ -11,6 +11,8 @@ import { ClickThroughController } from './input/ClickThroughController'
 import { PointerInput } from './input/PointerInput'
 import { Renderer } from './render/Renderer'
 import { UltimateRenderer } from './render/UltimateRenderer'
+import { MusicPlayer } from './audio/MusicPlayer'
+import { isAudioFileName, trackNameFromPath, type MusicTrack } from './game/audio/MusicSystem'
 import { createProceduralLibrary, loadExternalSprites } from './render/sprites/AssetLoader'
 import { MenuPanel } from './ui/MenuPanel'
 import { ModalHost } from './ui/Modal'
@@ -102,8 +104,53 @@ bridge?.onTwitchCommand((cmd) => {
   if (!paused) world.chatCommand(cmd.user, cmd.command)
 })
 
+// ---------- Música (bus propio, independiente de los efectos) ----------
+const musicReader = typeof bridge?.readMusicFile === 'function' ? (p: string) => bridge.readMusicFile(p) : null
+const musicPlayer = new MusicPlayer(musicReader, (track) => world.music.dropTrack(track.id))
+let bundledTracks: string[] = []
+function rebuildTracks(): void {
+  const bundled: MusicTrack[] = bundledTracks.map((f) => ({ id: `b:${f}`, name: trackNameFromPath(f), kind: 'bundled', ref: f }))
+  const custom: MusicTrack[] = musicReader
+    ? world.settings.musicTracks.map((p) => ({ id: `c:${p}`, name: trackNameFromPath(p), kind: 'custom', ref: p }))
+    : []
+  world.music.setTracks([...bundled, ...custom])
+}
+function syncMusic(): void {
+  musicPlayer.sync(world.music, world.dayNight.isNight, world.settings.muted)
+}
+// Pistas incluidas en el .exe: public/assets/music/playlist.json (lista de nombres de archivo).
+void fetch(`${import.meta.env.BASE_URL}assets/music/playlist.json`)
+  .then((r) => (r.ok ? r.json() : []))
+  .then((list: unknown) => {
+    bundledTracks = Array.isArray(list) ? list.filter((f): f is string => typeof f === 'string' && isAudioFileName(f)).slice(0, 40) : []
+    rebuildTracks()
+  })
+  .catch(() => undefined)
+rebuildTracks()
+const addMusicFiles =
+  typeof bridge?.pickMusicFiles === 'function'
+    ? async (): Promise<void> => {
+        const picked = await bridge.pickMusicFiles()
+        if (picked.length === 0) return
+        const merged = [...new Set([...world.settings.musicTracks, ...picked])]
+        changeSettings({ musicTracks: merged, musicSource: 'local' })
+        rebuildTracks()
+        world.music.play()
+        syncMusic()
+      }
+    : null
+if (typeof bridge?.onMusicToggle === 'function') {
+  bridge.onMusicToggle(() => {
+    world.music.applyPrefs(world.settings)
+    world.music.toggle()
+    syncMusic()
+    menu.updateHud(world)
+  })
+}
+
 // ---------- UI ----------
 const menu = new MenuPanel(uiRoot, world, {
+  addMusicFiles,
   openStatsCard: () => {
     sound.play('click')
     showStatsCardModal(modal, world, sprites, bridge ? { copyImage: bridge.copyImage, savePng: bridge.savePng } : null, playClick)
@@ -184,6 +231,7 @@ const loop = new GameLoop({
       menu.refresh()
       menu.setAlert(world.quests.hasClaimable)
       menu.updateHud(world)
+      syncMusic()
       // El mercader se fue con el modal abierto.
       if (modal.current === 'merchant' && !world.worldEvents.merchant) modal.hide()
     }

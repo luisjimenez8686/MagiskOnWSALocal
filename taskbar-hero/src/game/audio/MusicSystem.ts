@@ -1,0 +1,187 @@
+import type { PomodoroState } from '../PomodoroSystem'
+import type { Rng } from '../types'
+import { LOFI } from './ProceduralLofiMedieval'
+
+/**
+ * Estado del reproductor de música (lógica pura, separada de los efectos de sonido).
+ *
+ * Es declarativo: expone lo que DEBERÍA sonar (fuente, pista, ¿reproduciendo?, ganancia objetivo y
+ * la duración del fundido) y `MusicPlayer` (Web Audio, fuera de `src/game/`) lo aplica con rampas.
+ * Los momentos puntuales (cadencia del Jefe Pomodoro) salen por una cola de eventos.
+ */
+
+export type MusicSource = 'generative' | 'local'
+export type BreakBehavior = 'duck' | 'pause'
+
+export const MUSIC = {
+  defaultVolume: 0.3,
+  fadeSeconds: 1.2,
+  pomodoroFadeIn: 1.5,
+  duckRatio: 0.35,
+  /** Archivos aceptados. */
+  extensions: ['mp3', 'ogg', 'wav'] as const,
+  maxCustomTracks: 40,
+} as const
+
+export interface MusicTrack {
+  id: string
+  name: string
+  /** bundled = public/assets/music/ (URL); custom = ruta elegida por el usuario (se lee por IPC). */
+  kind: 'bundled' | 'custom'
+  ref: string
+}
+
+export interface MusicPrefs {
+  musicVolume: number
+  musicMuted: boolean
+  musicSource: MusicSource
+  musicSync: boolean
+  musicCrackle: boolean
+  musicBreak: BreakBehavior
+  musicShuffle: boolean
+}
+
+export type MusicEvent = { type: 'cadence' }
+
+export function isAudioFileName(name: string): boolean {
+  const ext = name.split('.').pop()?.toLowerCase() ?? ''
+  return (MUSIC.extensions as readonly string[]).includes(ext)
+}
+
+/** Nombre legible de un archivo ("C:\\Música\\taberna_01.mp3" → "taberna 01"). */
+export function trackNameFromPath(path: string): string {
+  const file = path.split(/[\\/]/).pop() ?? path
+  return file.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 48) || 'Pista'
+}
+
+export class MusicSystem {
+  playing = false
+  /** Atenuado al 35% durante el descanso del Pomodoro. */
+  ducked = false
+  /** Fundido que debe usar el reproductor para el próximo cambio (s). */
+  fadeSeconds: number = MUSIC.fadeSeconds
+  tracks: MusicTrack[] = []
+  index = 0
+  /** Incrementa al cambiar de pista (el reproductor recarga). */
+  trackVersion = 0
+  readonly events: MusicEvent[] = []
+  prefs: MusicPrefs = {
+    musicVolume: MUSIC.defaultVolume,
+    musicMuted: false,
+    musicSource: 'generative',
+    musicSync: true,
+    musicCrackle: false,
+    musicBreak: 'duck',
+    musicShuffle: false,
+  }
+  private lastPomodoro: PomodoroState = 'idle'
+
+  constructor(private readonly rng: Rng) {}
+
+  /** Fuente efectiva: sin pistas locales se usa siempre el generador (fallback silencioso). */
+  get source(): MusicSource {
+    return this.prefs.musicSource === 'local' && this.tracks.length > 0 ? 'local' : 'generative'
+  }
+
+  get currentTrack(): MusicTrack | null {
+    return this.source === 'local' ? (this.tracks[this.index] ?? null) : null
+  }
+
+  get trackName(): string {
+    return this.currentTrack?.name ?? LOFI.trackName
+  }
+
+  /** Ganancia objetivo 0..1 (volumen de Música, silencio y atenuación del descanso). */
+  get targetGain(): number {
+    if (this.prefs.musicMuted) return 0
+    return this.prefs.musicVolume * (this.ducked ? MUSIC.duckRatio : 1)
+  }
+
+  applyPrefs(p: MusicPrefs): void {
+    this.prefs = p
+  }
+
+  setTracks(tracks: MusicTrack[]): void {
+    const current = this.currentTrack?.id
+    this.tracks = tracks.slice(0, MUSIC.maxCustomTracks + 20)
+    const keep = current ? this.tracks.findIndex((t) => t.id === current) : -1
+    this.index = keep >= 0 ? keep : 0
+    if (keep < 0) this.trackVersion++
+  }
+
+  /** Una pista falló al cargar (archivo borrado/movido): se quita sin avisar. */
+  dropTrack(id: string): void {
+    const i = this.tracks.findIndex((t) => t.id === id)
+    if (i < 0) return
+    this.tracks.splice(i, 1)
+    if (this.index >= this.tracks.length) this.index = 0
+    this.trackVersion++
+  }
+
+  // ---------- Controles ----------
+
+  play(): void {
+    this.playing = true
+    this.ducked = false
+    this.fadeSeconds = MUSIC.fadeSeconds
+  }
+
+  pause(): void {
+    this.playing = false
+    this.fadeSeconds = MUSIC.fadeSeconds
+  }
+
+  toggle(): boolean {
+    if (this.playing) this.pause()
+    else this.play()
+    return this.playing
+  }
+
+  next(): void {
+    if (this.tracks.length === 0) return
+    if (this.prefs.musicShuffle && this.tracks.length > 1) {
+      let i = this.index
+      while (i === this.index) i = Math.floor(this.rng() * this.tracks.length)
+      this.index = i
+    } else {
+      this.index = (this.index + 1) % this.tracks.length
+    }
+    this.trackVersion++
+  }
+
+  prev(): void {
+    if (this.tracks.length === 0) return
+    this.index = (this.index - 1 + this.tracks.length) % this.tracks.length
+    this.trackVersion++
+  }
+
+  /** La pista local terminó. */
+  onTrackEnded(): void {
+    this.next()
+  }
+
+  // ---------- Pomodoro ----------
+
+  /** Reacciona a los cambios de estado del Pomodoro (si la sincronización está activa). */
+  syncPomodoro(state: PomodoroState): void {
+    const prev = this.lastPomodoro
+    if (state === prev) return
+    this.lastPomodoro = state
+    if (!this.prefs.musicSync) return
+    if (state === 'focus') {
+      this.playing = true
+      this.ducked = false
+      this.fadeSeconds = MUSIC.pomodoroFadeIn
+    } else if (prev === 'focus' && state === 'idle') {
+      // Pomodoro cancelado = pausa.
+      this.pause()
+    } else if (prev === 'focus' && state === 'boss_fight') {
+      this.events.push({ type: 'cadence' })
+      if (this.prefs.musicBreak === 'pause') this.pause()
+      else {
+        this.ducked = true
+        this.fadeSeconds = MUSIC.fadeSeconds
+      }
+    }
+  }
+}

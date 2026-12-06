@@ -1,3 +1,4 @@
+import { MusicSection } from './MusicSection'
 import { POMODORO } from '../game/config'
 import { formatClock } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
@@ -31,10 +32,12 @@ export class ProgressTab implements Tab {
   private readonly achCount = h('span', { class: 'muted small' })
   private readonly quests: QuestBoardSection
   private readonly streak: StreakSection
+  private readonly music: MusicSection
 
   constructor(world: GameWorld, cb: UiCallbacks) {
     this.quests = new QuestBoardSection(world, cb)
     this.streak = new StreakSection(world, cb)
+    this.music = new MusicSection(world, cb, true)
     this.start = h('button', {
       onclick: () => {
         world.startPomodoro(POMODORO.defaultSeconds)
@@ -83,6 +86,7 @@ export class ProgressTab implements Tab {
         h('div', { class: 'row gap' }, this.start, this.test, this.cancel),
         h('div', { class: 'muted small' }, 'Al terminar el foco aparece un Jefe Pomodoro con 10x oro y un cofre.'),
       ),
+      this.music.el,
       this.streak.el,
       this.quests.el,
       h(
@@ -100,6 +104,7 @@ export class ProgressTab implements Tab {
   }
 
   refresh(world: GameWorld): void {
+    this.music.refresh()
     const pomo = world.pomodoro
     const remaining = world.pomodoroRemaining()
     setText(this.clock, pomo.state === 'focus' ? formatClock(remaining) : pomo.state === 'boss_fight' ? '¡JEFE!' : formatClock(POMODORO.defaultSeconds))

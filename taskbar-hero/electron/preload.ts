@@ -61,6 +61,15 @@ const api: TaskbarHeroApi = {
     ipcRenderer.send(IpcChannel.TwitchDisconnect)
   },
   onTwitchStatus: (listener) => subscribe(IpcChannel.TwitchStatus, toStatus, listener),
+  pickMusicFiles: async () => {
+    const r: unknown = await ipcRenderer.invoke(IpcChannel.MusicPickFiles)
+    return Array.isArray(r) ? r.filter((p): p is string => typeof p === 'string') : []
+  },
+  readMusicFile: async (path) => {
+    const r: unknown = await ipcRenderer.invoke(IpcChannel.MusicReadFile, String(path))
+    return r instanceof Uint8Array ? r : null
+  },
+  onMusicToggle: (listener) => subscribe(IpcChannel.MusicToggle, () => undefined, () => listener()),
   onTwitchCommand: (listener) =>
     subscribe(IpcChannel.TwitchCommand, toCommand, (cmd) => {
       if (cmd) listener(cmd)

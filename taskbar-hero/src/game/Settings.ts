@@ -1,3 +1,4 @@
+import { isAudioFileName, MUSIC, type BreakBehavior, type MusicSource } from './audio/MusicSystem'
 import { isWeatherMode, type WeatherMode } from './world/WeatherSystem'
 import { BACKGROUND, clampOpacity, isSceneTime, type BackgroundMode, type SceneTime } from './world/BackgroundSystem'
 
@@ -32,6 +33,19 @@ export interface Settings {
   weatherEnabled: boolean
   /** Rotación automática por bioma o clima forzado. */
   weatherMode: WeatherMode
+  /** Volumen de Música 0..1 (independiente del de efectos `volume`). */
+  musicVolume: number
+  musicMuted: boolean
+  musicSource: MusicSource
+  /** Sincronizar música con el Pomodoro. */
+  musicSync: boolean
+  /** Ambiente de fogata/vinilo bajo la música generativa. */
+  musicCrackle: boolean
+  /** Al invocar al Jefe Pomodoro: atenuar al 35% o pausar. */
+  musicBreak: BreakBehavior
+  musicShuffle: boolean
+  /** Rutas de archivos de audio importados por el usuario (desktop). */
+  musicTracks: string[]
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -49,6 +63,14 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   sceneTime: 'auto',
   weatherEnabled: true,
   weatherMode: 'auto',
+  musicVolume: MUSIC.defaultVolume,
+  musicMuted: false,
+  musicSource: 'generative',
+  musicSync: true,
+  musicCrackle: false,
+  musicBreak: 'duck',
+  musicShuffle: false,
+  musicTracks: [],
 }
 
 export function sanitizeSettings(raw: unknown): Settings {
@@ -80,5 +102,21 @@ export function sanitizeSettings(raw: unknown): Settings {
     sceneTime: isSceneTime(r['sceneTime']) ? r['sceneTime'] : DEFAULT_SETTINGS.sceneTime,
     weatherEnabled: typeof r['weatherEnabled'] === 'boolean' ? r['weatherEnabled'] : DEFAULT_SETTINGS.weatherEnabled,
     weatherMode: isWeatherMode(r['weatherMode']) ? r['weatherMode'] : DEFAULT_SETTINGS.weatherMode,
+    musicVolume:
+      typeof r['musicVolume'] === 'number' && Number.isFinite(r['musicVolume'])
+        ? Math.min(1, Math.max(0, r['musicVolume']))
+        : DEFAULT_SETTINGS.musicVolume,
+    musicMuted: typeof r['musicMuted'] === 'boolean' ? r['musicMuted'] : DEFAULT_SETTINGS.musicMuted,
+    musicSource: r['musicSource'] === 'local' || r['musicSource'] === 'generative' ? r['musicSource'] : DEFAULT_SETTINGS.musicSource,
+    musicSync: typeof r['musicSync'] === 'boolean' ? r['musicSync'] : DEFAULT_SETTINGS.musicSync,
+    musicCrackle: typeof r['musicCrackle'] === 'boolean' ? r['musicCrackle'] : DEFAULT_SETTINGS.musicCrackle,
+    musicBreak: r['musicBreak'] === 'pause' || r['musicBreak'] === 'duck' ? r['musicBreak'] : DEFAULT_SETTINGS.musicBreak,
+    musicShuffle: typeof r['musicShuffle'] === 'boolean' ? r['musicShuffle'] : DEFAULT_SETTINGS.musicShuffle,
+    musicTracks: Array.isArray(r['musicTracks'])
+      ? [...new Set(r['musicTracks'].filter((t): t is string => typeof t === 'string' && t.length < 1024 && isAudioFileName(t)))].slice(
+          0,
+          MUSIC.maxCustomTracks,
+        )
+      : [],
   }
 }

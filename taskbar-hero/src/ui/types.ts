@@ -16,6 +16,8 @@ export interface UiCallbacks {
   playClick(): void
   openStatsCard(): void
   twitch: TwitchControl | null
+  /** Importar audios locales (null en el navegador, sin Electron). */
+  addMusicFiles: (() => Promise<void>) | null
 }
 
 export interface Tab {
