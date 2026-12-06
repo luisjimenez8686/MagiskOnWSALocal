@@ -1317,3 +1317,48 @@ select {
 .army-hungry {
   color: #fca5a5;
 }
+
+/* Ficha del héroe y Maestría */
+.mastery {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 3px 0 4px;
+  padding: 4px 5px;
+  background: #1b1f33;
+  border: 1px solid #3b3f66;
+}
+
+.mastery-role {
+  color: #c7d2fe;
+}
+
+.mastery-ratings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.mastery-ratings .pips {
+  color: #fbbf24;
+  letter-spacing: -1px;
+}
+
+.mastery-bar {
+  height: 5px;
+  background: #111827;
+  border: 1px solid #4c1d95;
+}
+
+.mastery-fill {
+  height: 100%;
+  background: #a78bfa;
+}
+
+.mastery-perk {
+  opacity: 0.55;
+}
+
+.mastery-perk.on {
+  opacity: 1;
+}

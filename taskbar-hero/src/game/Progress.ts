@@ -6,6 +6,7 @@ import { emptyUpgrades, type UpgradeLevels } from './UpgradeSystem'
 import { newTalentState, type TalentState } from './classes/TalentSystem'
 import { newHeroPathState, type HeroPathState } from './classes/HeroPath'
 import { newKingdomState, type KingdomState } from './kingdom/KingdomSystem'
+import { newMasteryState, type MasteryState } from './classes/ClassMastery'
 
 /** Progreso permanente del jugador (lo que se guarda). */
 export interface PlayerProgress {
@@ -28,6 +29,8 @@ export interface PlayerProgress {
   path: HeroPathState
   /** Reino: Madera, Trigo, tierras de producción y ciudades (persistente entre ascensiones). */
   kingdom: KingdomState
+  /** Maestría de cada clase (persiste al Ascender). */
+  mastery: MasteryState
 }
 
 export function newProgress(): PlayerProgress {
@@ -45,5 +48,6 @@ export function newProgress(): PlayerProgress {
     talents: newTalentState(),
     path: newHeroPathState(),
     kingdom: newKingdomState(),
+    mastery: newMasteryState(),
   }
 }

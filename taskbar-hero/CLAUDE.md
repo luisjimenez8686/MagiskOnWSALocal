@@ -89,7 +89,11 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
   classes/             ClassRegistry (Paladín, Montaraz, Archimago), TalentSystem (4 Talentos por clase, 20 rangos,
                        Emblemas de Valor de Élites y Jefes, Rango del héroe con insignias; persisten al Ascender),
                        HeroPath (Camino del Héroe: 5 habilidades de combate por clase y 5 armas garantizadas
-                       que se desbloquean al subir de nivel jugando)
+                       que se desbloquean al subir de nivel jugando),
+                       ClassMastery (Maestría 0–20 por héroe ganada derrotando enemigos con él: +1.5% vida/ataque por
+                       nivel, ventajas únicas en M5/10/15/20 —Paladín bloqueo/defensa/regeneración, Montaraz
+                       críticos/Élites/perforación/velocidad, Archimago barrera/área/quemadura/ataque— y Legado:
+                       +0.5% a todos los héroes por cada nivel de Maestría de cualquiera; persiste al Ascender)
   abilities/           UltimateSystem (Definitivas por clase: Golpe Sagrado, Lluvia de Flechas, Meteorito;
                        energía +2 pulso/+4 ataque/+8 muerte, auto solo con enemigo en rango)
   items/               ItemCatalog (armas/armaduras/herramientas, 7 rarezas, 9 Míticos y 8 Celestiales con 2 pasivas, defId estables

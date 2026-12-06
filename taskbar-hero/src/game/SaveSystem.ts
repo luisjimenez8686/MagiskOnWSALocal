@@ -17,6 +17,7 @@ import {
 import { newInventory, type InventoryState } from './items/Inventory'
 import { newProgress, type PlayerProgress } from './Progress'
 import { parseKingdom, type KingdomState } from './kingdom/KingdomSystem'
+import { parseMastery, type MasteryState } from './classes/ClassMastery'
 import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from './Settings'
 import { legacyXpToNextLevel, xpToNextLevel, type StatBlock } from './stats'
 import { emptyUpgrades, UPGRADE_IDS, type UpgradeLevels } from './UpgradeSystem'
@@ -80,6 +81,7 @@ export interface SaveData {
   path?: HeroPathState
   /** Reino (opcional: guardados antiguos empiezan sin recursos). */
   kingdom?: KingdomState
+  mastery?: MasteryState
   /** Estadísticas de productividad (diarias + históricas). */
   productivity: ProductivityState
   bestiary: BestiaryState
@@ -326,6 +328,7 @@ export function migrateSave(raw: unknown): LoadedGame {
   progress.talents = parseTalents(o['talents'])
   progress.path = parseHeroPath(o['path'])
   progress.kingdom = parseKingdom(o['kingdom'])
+  progress.mastery = parseMastery(o['mastery'])
   const settings = o['settings'] === undefined ? { ...DEFAULT_SETTINGS } : sanitizeSettings(o['settings'])
   const streak = parseStreak(o['streak'])
   const version = int(o['version'] ?? o['saveVersion'], 1, 1)
@@ -411,6 +414,7 @@ export function serialize(
     talents: progress.talents,
     path: progress.path,
     kingdom: progress.kingdom,
+    mastery: progress.mastery,
     productivity: meta.productivity,
     bestiary: meta.bestiary,
     achievements: meta.achievements,

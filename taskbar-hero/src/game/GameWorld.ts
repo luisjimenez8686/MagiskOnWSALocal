@@ -97,6 +97,7 @@ import {
   type RecruitCheck,
   type UnitId,
 } from './kingdom/ArmySystem'
+import { addMasteryXp, masteryNeed as masteryNeedFor, masteryBonuses, MASTERY_XP, newMasteryState, type MasteryBonuses } from './classes/ClassMastery'
 import { CLASS_SKILLS, NO_SKILLS, pathWeaponDef, pendingWeapons, skillSet, type SkillSet } from './classes/HeroPath'
 import {
   bossEmblems,
@@ -132,6 +133,8 @@ export class GameWorld {
   talentMods: TalentBonuses = talentBonuses(newTalentState(), 'warrior')
   /** Clase con los Talentos aplicados (quemadura y robo de vida). */
   private classCfg: ClassConfig = getClass('warrior')
+  /** Bonos de la Maestría de la clase actual y del Legado (se recalculan con las stats). */
+  masteryMods: MasteryBonuses = masteryBonuses(newMasteryState(), 'warrior')
   /** Habilidades del Camino del Héroe activas (según clase y nivel). */
   skills: SkillSet = NO_SKILLS
   /** Reino (Madera, Trigo, producción y ciudades); su estado vive en progress.kingdom. */
@@ -299,10 +302,11 @@ export class GameWorld {
         (e.vulnerableTime > 0 ? ULTIMATE.arrowRain.vulnerableMult : 1) *
         this.weatherMods.damageMult *
         (this.dayNight.isNight ? 1 + this.equipBonuses.nightDamagePercent : 1) *
-        (e.elite || e.def.isBoss ? 1 + this.talentMods.eliteDmg : 1),
+        (e.elite || e.def.isBoss ? 1 + this.talentMods.eliteDmg + this.masteryMods.eliteDmg : 1),
       equipment: () => this.equipBonuses,
       onHeroDown: (e) => this.onHeroDown(e),
       skills: () => this.skills,
+      blockChance: () => this.masteryMods.block,
     })
     this.hero.x = Math.round(this.width * HERO_BASE.startRatio)
     this.layout()
@@ -497,7 +501,7 @@ export class GameWorld {
       attackSpeed:
         s.attackSpeed * this.hero.attackSpeedMultiplier() * this.perks.attackSpeedMult * this.weatherMods.attackSpeedMult,
       critChance: Math.min(CRIT_HARD_CAP, s.critChance + this.mechanic.critBonus + this.weatherMods.critBonus),
-      critMultiplier: HERO_BASE.critMultiplier + this.talentMods.critDmg,
+      critMultiplier: HERO_BASE.critMultiplier + this.talentMods.critDmg + this.masteryMods.critDmg,
     }
   }
 
@@ -538,6 +542,7 @@ export class GameWorld {
     this.updateCamp(dt)
     this.updateScene(dt)
     this.combat.update(dt)
+    this.updateMasteryRegen(dt)
     this.background.update(dt)
     this.updateWeather(dt)
     this.music.applyPrefs(this.settings)
@@ -1539,23 +1544,27 @@ export class GameWorld {
     const em = this.bastion.modifiers.equipmentStatMult
     const t = talentBonuses(p.talents, p.classId)
     this.talentMods = t
+    const m = masteryBonuses(p.mastery, p.classId)
+    this.masteryMods = m
     const km = this.kingdom.modifiers
     this.kingdomMods = km
     const am = armyBonuses(p.kingdom.army)
     this.armyMods = am
-    this.skills = skillSet(p.classId, p.level)
+    const skills = skillSet(p.classId, p.level)
+    this.skills = m.cleave > skills.cleaveRatio ? { ...skills, cleaveRatio: m.cleave } : skills
     // Lo comprado rinde según el nivel del héroe (ventaja limitada).
     const gear = attunedEquipment(equippedList(p.inventory), p.level, p.wave)
     const eq = computeEquipmentBonuses(gear, em)
     // Égida Bendita suma a la defensa del equipo (tope total 75%).
-    this.equipBonuses = t.defense > 0 ? { ...eq, defensePercent: Math.min(0.75, eq.defensePercent + t.defense) } : eq
+    const def = t.defense + m.defense
+    this.equipBonuses = def > 0 ? { ...eq, defensePercent: Math.min(0.75, eq.defensePercent + def) } : eq
     const base = getClass(p.classId)
     this.classCfg =
-      t.burnPct > 0 || t.lifesteal > 0
+      t.burnPct + m.burnPct > 0 || t.lifesteal + m.lifesteal > 0
         ? {
             ...base,
-            lifesteal: base.lifesteal + t.lifesteal,
-            burn: base.burn ? { ...base.burn, damageRatio: base.burn.damageRatio * (1 + t.burnPct) } : null,
+            lifesteal: base.lifesteal + t.lifesteal + m.lifesteal,
+            burn: base.burn ? { ...base.burn, damageRatio: base.burn.damageRatio * (1 + t.burnPct + m.burnPct) } : null,
           }
         : base
     return computeStats({
@@ -1565,7 +1574,7 @@ export class GameWorld {
       equipment: gear,
       attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult * km.attackMult,
       equipmentMult: this.bastion.modifiers.equipmentStatMult,
-      talentPct: { hp: t.hpPct + (km.hpMult - 1) + am.hpPct, atk: t.atkPct + am.atkPct, aspd: t.aspdPct },
+      talentPct: { hp: t.hpPct + m.hpPct + (km.hpMult - 1) + am.hpPct, atk: t.atkPct + m.atkPct + am.atkPct, aspd: t.aspdPct + m.aspdPct },
     })
   }
 
@@ -1884,6 +1893,29 @@ export class GameWorld {
     this.requestSave()
   }
 
+  /** Aura de Fe (Maestría 15 del Paladín): regenera vida mientras combate. */
+  private updateMasteryRegen(dt: number): void {
+    const r = this.masteryMods.regen
+    const h = this.hero
+    if (r <= 0 || h.dead || h.hp >= h.maxHp || !this.combat.enemy || this.combat.enemy.dead) return
+    h.heal(h.maxHp * r * dt)
+  }
+
+  /** Experiencia de Maestría para la clase activa (solo se gana jugando). */
+  private gainMastery(xp: number, x: number, y: number): void {
+    const p = this.progress
+    const id = p.classId
+    const gain = addMasteryXp(p.mastery, id, xp)
+    if (gain.levelsGained === 0) return
+    const level = p.mastery[id].level
+    const minLevel = Math.min(p.mastery.warrior.level, p.mastery.archer.level, p.mastery.mage.level)
+    this.fx.text(`Maestría ${level}`, x, y - 50, 'levelUp', '#c4b5fd')
+    const perk = gain.perks[gain.perks.length - 1]
+    this.fx.notify(perk ? `${perk.icon} ${getClass(id).name}: ¡${perk.name}! ${perk.text}` : `${getClass(id).name} alcanza Maestría ${level}`, perk ? 5 : 3)
+    this.fx.bus.emit({ type: 'mastery_up', classId: id, level, minLevel })
+    this.refreshStats('keepRatio')
+  }
+
   private onEnemyKilled(enemy: Enemy): void {
     const nocturnal = enemy.def.nocturnal === true
     const sunday = this.sundayMults
@@ -1950,6 +1982,7 @@ export class GameWorld {
     this.fx.bus.emit({ type: 'enemy_killed', enemy: enemy.def.id, boss: enemy.def.isBoss, night: nocturnal })
     if (enemy.def.isBoss) this.fx.bus.emit({ type: 'boss_killed', enemy: enemy.def.id })
     this.gainXp(xp)
+    if (enemy.def.id !== 'chat_boss') this.gainMastery(enemy.def.isBoss ? MASTERY_XP.boss : enemy.elite ? MASTERY_XP.elite : MASTERY_XP.normal, x, top)
     if (enemy.elite) {
       this.progress.talents.elitesKilled++
       this.addEmblems(eliteEmblems(exp.tier), x, top - 24)
@@ -2126,6 +2159,13 @@ export class GameWorld {
   }
 
   /** Debug: simula comprar en el Mercado un arma Legendaria de nivel 40 (rinde según tu nivel). */
+  /** Depuración: +1 nivel de Maestría a la clase actual. */
+  debugMastery(): void {
+    const e = this.progress.mastery[this.progress.classId]
+    this.gainMastery(Math.max(1, masteryNeedFor(e.level) - e.xp), this.hero.centerX, this.hero.feetY - this.hero.height)
+    this.requestSave()
+  }
+
   debugBuyMarketItem(): void {
     const item = generateItem(this.rng, 'weapon', 40, 'legendary', this.now(), undefined, CLASS_WEAPON_KIND[this.progress.classId])
     const g = this.items.receiveMarketItem(item)

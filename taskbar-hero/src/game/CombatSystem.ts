@@ -46,6 +46,8 @@ export interface CombatHooks {
   onHeroAttack(): void
   /** Habilidades del Camino del Héroe desbloqueadas. */
   skills(): SkillSet
+  /** Probabilidad de bloquear un golpe por completo (Maestría del Paladín). */
+  blockChance(): number
 }
 
 type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet' | 'army'
@@ -481,6 +483,12 @@ export class CombatSystem {
       }
     }
     const hero = this.hero
+    const block = this.hooks.blockChance()
+    if (block > 0 && this.rng() < block) {
+      this.fx.particles.puff(hero.centerX, hero.centerY, SHIELD_COLORS, 3, hero.width / 2)
+      this.fx.text('¡Bloqueo!', hero.centerX, hero.feetY - hero.height - 2, 'info', '#93c5fd')
+      return
+    }
     // Furia Volcánica: los enemigos también pueden asestar críticos.
     const crit = enemy.mods.critChance > 0 && this.rng() < enemy.mods.critChance
     const eq = this.hooks.equipment()

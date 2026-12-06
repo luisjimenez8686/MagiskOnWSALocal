@@ -19,6 +19,7 @@ import {
 } from '../game/items/ItemCatalog'
 import { attunement, isPurchased } from '../game/items/PurchaseRules'
 import { h, setDisabled, setText, toggleClass } from './dom'
+import { ClassMasterySection } from './ClassMasterySection'
 import { ForgeSection } from './ForgeSection'
 import { PetsSection } from './PetsSection'
 import type { Tab, UiCallbacks } from './types'
@@ -64,7 +65,7 @@ export class EquipmentTab implements Tab {
   readonly label = '🎒 Equipo'
   readonly el: HTMLElement
   private readonly classButtons = new Map<ClassId, HTMLButtonElement>()
-  private readonly passive = h('div', { class: 'muted small' })
+  private readonly mastery = new ClassMasterySection()
   private readonly slots = new Map<ItemSlot, HTMLElement>()
   private readonly grid = h('div', { class: 'grid vault' })
   private readonly count = h('span', { class: 'muted small' })
@@ -125,7 +126,7 @@ export class EquipmentTab implements Tab {
       'div',
       { class: 'tab' },
       classRow,
-      this.passive,
+      this.mastery.el,
       h('div', { class: 'label' }, 'Equipado'),
       slotRow,
       h('div', { class: 'row tight' }, h('div', { class: 'label grow' }, 'Bóveda ', this.count), this.sellAll),
@@ -141,7 +142,7 @@ export class EquipmentTab implements Tab {
     const p = world.progress
     for (const [id, btn] of this.classButtons) toggleClass(btn, 'active', p.classId === id)
     for (const [id, btn] of this.filterButtons) toggleClass(btn, 'active', this.filter === id)
-    setText(this.passive, `Pasiva: ${CLASSES[p.classId].passive} · Rango ${CLASSES[p.classId].attackRange}px`)
+    this.mastery.refresh(world)
 
     const inv = p.inventory
     const eq = ITEM_SLOTS.map((s) => {

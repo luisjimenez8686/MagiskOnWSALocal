@@ -86,6 +86,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'army_40', name: 'Hueste del Reino', description: 'Reúne un ejército de 40 soldados', on: ['army_recruited'], check: (_c, e) => e.type === 'army_recruited' && e.size >= 40 },
   { id: 'city_first', name: 'Fundador', description: 'Funda tu primera ciudad en una región conquistada', on: ['kingdom_built'], check: (_c, e) => e.type === 'kingdom_built' && e.cities >= 1 },
   { id: 'city_capital', name: 'Corazón del Reino', description: 'Eleva una ciudad a Capital', on: ['kingdom_built'], check: (_c, e) => e.type === 'kingdom_built' && e.capitals >= 1 },
+  { id: 'mastery_first', name: 'Aprendiz Dedicado', description: 'Alcanza Maestría 5 con un héroe', on: ['mastery_up'], check: (_c, e) => e.type === 'mastery_up' && e.level >= 5 },
+  { id: 'mastery_all', name: 'Maestro de Armas', description: 'Alcanza Maestría 10 con los tres héroes', on: ['mastery_up'], check: (_c, e) => e.type === 'mastery_up' && e.minLevel >= 10 },
   { id: 'night_owl', name: 'Búho Nocturno', description: 'Derrota 25 enemigos nocturnos', on: ['enemy_killed'], check: (c) => c.bestiary.nightKills >= 25 },
 ]
 

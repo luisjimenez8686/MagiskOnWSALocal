@@ -217,6 +217,7 @@ export class SettingsTab implements Tab {
         debug('Simular Drop Celestial', () => world.debugCelestialDrop()),
         debug('+50 Emblemas de Valor', () => world.debugGiveEmblems(50)),
         debug('Simular compra en el Mercado (Legendaria Nv.40)', () => world.debugBuyMarketItem()),
+        debug('+1 Maestría (héroe actual)', () => world.debugMastery()),
         debug('+500 Madera/Trigo y +50 Piedra', () => world.debugGiveResources()),
         debug('Simular 10 Drops', () => world.debugTenDrops()),
         debug('Exportar Steam ItemDefs (JSON)', () => exportItemDefs()),

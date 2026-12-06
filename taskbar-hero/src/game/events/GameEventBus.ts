@@ -50,6 +50,7 @@ export type DomainEvent =
   | { type: 'forge_used'; kind: 'fuse' | 'enchant' }
   | { type: 'pet_unlocked'; pet: string }
   | { type: 'class_changed'; classId: ClassId }
+  | { type: 'mastery_up'; classId: ClassId; level: number; minLevel: number }
   | { type: 'activity_pulse' }
   | { type: 'camp_started' }
   | { type: 'chat_command'; command: string }
