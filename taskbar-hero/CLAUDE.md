@@ -93,7 +93,8 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        crisis del día, sellos, ascensión)
   events/              FxEvents (presentación), GameEventBus (dominio)
   story/               StoryCampaign (Crónica del Reino: 9 actos con 7 personajes, se desbloquean con el
-                       avance real de expediciones/ascensión; solo se guardan actos leídos y anunciados)
+                       avance real de expediciones/ascensión; solo se guardan actos leídos y anunciados;
+                       BOSS_BARKS: un aliado comenta la llegada de cada Jefe de Región con un aviso)
   progression/         Ascension, Offline/AFK, ProductivityStats, Bestiary, Achievements, ToastQueue,
                        DailyQuestSystem (Tablón de Contratos: 3 misiones diarias + Cofre del Gremio),
                        StreakSystem (rachas diarias, Escudos, Refugio de Fin de Semana, bono +5%/día

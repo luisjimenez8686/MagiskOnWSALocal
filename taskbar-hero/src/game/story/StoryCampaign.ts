@@ -158,6 +158,22 @@ export const ACTS: readonly StoryAct[] = [
   },
 ]
 
+/**
+ * Lo que dice un aliado cuando aparece el Jefe de la Región (aviso corto, sin bloquear nada).
+ * Une a los personajes de la Crónica con el combate de cada escenario.
+ */
+export const BOSS_BARKS: Readonly<Record<PlayableRegionId, StoryLine>> = {
+  forest: L('aldric', '¡Escudo arriba! Ese Caudillo pega fuerte.'),
+  catacombs: L('lyra', 'Ese troll lleva siglos sin ver la luz.'),
+  volcano: L('maela', '¡Ese dragón duerme sobre MI yunque!'),
+  tundra: L('ondo', 'Anoto: «el frío no detuvo al héroe».'),
+  abyssal_coast: L('corvin', '¡Cuidado con su cola, grumete!'),
+  astral_citadel: L('selene', 'Su escudo de eclipse vuelve. ¡Rómpelo!'),
+}
+
+/** Actos que forman el Libro Primero (todo salvo el Interludio de la Ascensión). */
+export const BOOK_ONE: readonly string[] = ACTS.filter((a) => a.trigger.kind !== 'ascended').map((a) => a.id)
+
 export interface StoryState {
   /** Actos leídos hasta el final. */
   read: string[]

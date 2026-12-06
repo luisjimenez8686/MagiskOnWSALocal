@@ -56,7 +56,7 @@ import { tryBuyUpgrade, type BuyResult, type UpgradeId } from './UpgradeSystem'
 import { BiomeSystem, type BiomeId } from './world/BiomeSystem'
 import { BastionSystem, BUILDINGS, newBastionState, type BastionModifiers, type BuildingId, type UpgradeCheck } from './bastion/BastionSystem'
 import { BASTION_ANCHORS, BASTION_LAYOUT, SceneSystem } from './bastion/SceneSystem'
-import { ACTS, newStoryState, StoryCampaign, type StoryAct } from './story/StoryCampaign'
+import { ACTS, BOSS_BARKS, CHARACTERS, newStoryState, StoryCampaign, type StoryAct } from './story/StoryCampaign'
 import { newStreakState, streakBonus, StreakSystem, type GapOutcome, type StreakMilestone } from './progression/StreakSystem'
 import { SundayBonusSystem, type SundayMultipliers } from './progression/SundayBonusSystem'
 import { ExpeditionSystem, newExpeditionState, type ExpeditionResult } from './world/ExpeditionSystem'
@@ -204,6 +204,7 @@ export class GameWorld {
         expeditions: this.expedition.state,
         bastion: this.bastion.state,
         sundayActive: this.sundayMults.isActive,
+        storyRead: this.story.state.read,
       }),
       now,
     )
@@ -1418,6 +1419,10 @@ export class GameWorld {
     if (exp.isBossStage) {
       this.fx.notify(exp.region.bossNarrative.introLine, 4)
       this.fx.shake.shake('heavy')
+      // Un aliado de la Crónica comenta la llegada del Jefe.
+      const bark = BOSS_BARKS[exp.state.activeRegion]
+      const who = CHARACTERS[bark.speaker]
+      this.toasts.push(`${who.icon} ${who.name}`, bark.text, 4, who.color)
     }
     return enemy
   }
@@ -1590,7 +1595,14 @@ export class GameWorld {
 
   /** El jugador terminó de leer un acto. */
   readStoryAct(id: string): void {
-    if (this.story.markRead(id)) this.requestSave()
+    if (!this.story.markRead(id)) return
+    this.fx.bus.emit({ type: 'story_act_read', act: id })
+    this.requestSave()
+  }
+
+  /** Actos desbloqueados sin leer (aviso en el botón Menú y la pestaña Progreso). */
+  get storyUnread(): number {
+    return this.story.unreadCount(this.expedition.state)
   }
 
   /** Abre las regiones cuyas condiciones ya se cumplen (nivel, Sellos, expediciones). */

@@ -6,6 +6,8 @@ import type { DailyQuestState } from './DailyQuestSystem'
 import type { ExpeditionState } from '../world/ExpeditionSystem'
 import { BUILDING_IDS, MAX_BUILDING_LEVEL, type BastionState } from '../bastion/BastionSystem'
 import type { Counters } from './ProductivityStats'
+import { CLASSIC_REGIONS, PLAYABLE_REGIONS } from '../world/RegionRegistry'
+import { BOOK_ONE } from '../story/StoryCampaign'
 
 /** Lo que los logros pueden consultar (solo lectura). */
 export interface AchievementContext {
@@ -17,6 +19,8 @@ export interface AchievementContext {
   bastion: BastionState
   /** Guardia Dominical activa ahora mismo. */
   sundayActive: boolean
+  /** Actos de la Crónica leídos. */
+  storyRead: readonly string[]
 }
 
 /** Mejor nivel de expedición superado en cualquier región (histórico). */
@@ -44,7 +48,9 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'wave_10', name: 'Explorador', description: 'Supera una Expedición Nv.2', on: ['expedition_completed'], check: (c) => bestTier(c) >= 2 },
   { id: 'wave_25', name: 'Veterano', description: 'Supera una Expedición Nv.5', on: ['expedition_completed'], check: (c) => bestTier(c) >= 5 },
   { id: 'wave_50', name: 'Leyenda Viva', description: 'Supera una Expedición Nv.10', on: ['expedition_completed'], check: (c) => bestTier(c) >= 10 },
-  { id: 'seals_4', name: 'Portador de la Corona', description: 'Reúne los 4 Sellos del Reino', on: ['seal_obtained'], check: (c) => Object.values(c.expeditions.regions).every((r) => r.sealObtained) },
+  { id: 'seals_4', name: 'Portador de la Corona', description: 'Reúne los 4 Sellos del Reino', on: ['seal_obtained'], check: (c) => CLASSIC_REGIONS.every((id) => c.expeditions.regions[id].sealObtained) },
+  { id: 'seals_6', name: 'Guardián del Firmamento', description: 'Reúne los 6 Sellos, incluidos los de la Costa y la Ciudadela', on: ['seal_obtained'], check: (c) => PLAYABLE_REGIONS.every((id) => c.expeditions.regions[id].sealObtained) },
+  { id: 'chronicle', name: 'Cronista del Reino', description: 'Lee todo el Libro Primero de la Crónica', on: ['story_act_read'], check: (c) => BOOK_ONE.every((id) => c.storyRead.includes(id)) },
   { id: 'level_10', name: 'Aprendiz', description: 'Llega al nivel 10', on: ['level_up'], check: (c) => c.progress.level >= 10 },
   { id: 'level_25', name: 'Maestro', description: 'Llega al nivel 25', on: ['level_up'], check: (c) => c.progress.level >= 25 },
   { id: 'gold_1k', name: 'Bolsillos Llenos', description: 'Ten 1.000 de oro', on: ['gold_changed'], check: (c) => c.progress.gold >= 1000 },

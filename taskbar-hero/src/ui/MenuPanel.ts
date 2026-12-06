@@ -220,9 +220,17 @@ export class MenuPanel {
     this.cb.playClick()
   }
 
-  /** Punto dorado en el botón: hay un contrato o el Cofre del Gremio por reclamar. */
-  setAlert(on: boolean): void {
-    toggleClass(this.button, 'alert', on)
+  /**
+   * Punto dorado en el botón: hay un contrato o el Cofre del Gremio por reclamar, o actos de la
+   * Crónica sin leer (estos marcan además la pestaña Progreso).
+   */
+  setAlert(claimable: boolean, unreadStory = 0): void {
+    toggleClass(this.button, 'alert', claimable || unreadStory > 0)
+    const progress = this.tabButtons.get('progress')
+    if (progress) {
+      toggleClass(progress, 'alert', unreadStory > 0)
+      progress.title = unreadStory > 0 ? `${unreadStory} acto(s) de la Crónica por leer` : ''
+    }
   }
 
   setVisible(visible: boolean): void {

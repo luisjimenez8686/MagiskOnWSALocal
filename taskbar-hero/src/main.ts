@@ -234,7 +234,7 @@ const loop = new GameLoop({
     if (uiTimer >= 0.2) {
       uiTimer = 0
       menu.refresh()
-      menu.setAlert(world.quests.hasClaimable)
+      menu.setAlert(world.quests.hasClaimable, world.storyUnread)
       menu.updateHud(world)
       syncMusic()
       // El mercader se fue con el modal abierto.
