@@ -65,7 +65,7 @@ export class UpgradesTab implements Tab {
     }
     this.ascendBtn = h('button', {
       class: 'ascend',
-      title: `Disponible con los 4 Sellos o al superar una Expedición Nv.${EXPEDITION.ascendTier}. Conserva regiones, Sellos, Legendarias, mascotas, logros y bestiario.`,
+      title: `Disponible con los 4 Sellos o al superar una Expedición Nv.${EXPEDITION.ascendTier}. Conserva regiones, Sellos, Bastión, Piedra de Reino, Legendarias, mascotas, logros y bestiario.`,
       onclick: () => {
         const now = performance.now()
         if (now < this.confirmUntil) {
@@ -84,6 +84,7 @@ export class UpgradesTab implements Tab {
       list,
       h('div', { class: 'section' }, 'Ascensión'),
       this.ascInfo,
+      h('div', { class: 'muted small keep-note' }, '🏰 Tu Bastión y tu Piedra de Reino se conservan al Ascender.'),
       this.ascendBtn,
       perkList,
     )

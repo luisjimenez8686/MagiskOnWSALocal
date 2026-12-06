@@ -14,6 +14,7 @@ export type SoundName =
   | 'loot'
   | 'questReady'
   | 'guildChest'
+  | 'build'
 
 /** Separación mínima entre sonidos iguales (ms) para no saturar con golpes rápidos. */
 const MIN_GAP_MS: Partial<Record<SoundName, number>> = { hit: 70, crit: 90, coin: 80, click: 40 }
@@ -105,11 +106,25 @@ export class SoundSystem {
         this.tone('sine', 2093, t + 0.12, 0.45, 0.07)
         this.tone('triangle', 1319, t + 0.26, 0.12, 0.06)
         break
+      case 'build':
+        // Martillo sobre el yunque: tres golpes metálicos y un brillo final.
+        ;[0, 0.16, 0.32].forEach((d, i) => {
+          this.tone('square', 220 - i * 20, t + d, 0.05, 0.14, 90)
+          this.tone('triangle', 1760 + i * 110, t + d + 0.01, 0.12, 0.08)
+        })
+        this.tone('sine', 1319, t + 0.5, 0.3, 0.08)
+        this.tone('sine', 1760, t + 0.6, 0.35, 0.06)
+        break
       case 'guildChest':
         ;[523, 659, 784, 1047, 1319].forEach((f, i) => this.tone('triangle', f, t + i * 0.07, 0.16, 0.16))
         this.tone('sine', 2093, t + 0.4, 0.5, 0.08)
         break
     }
+  }
+
+  /** Martillo y forja al reconstruir un edificio del Bastión. */
+  playBuild(): void {
+    this.play('build')
   }
 
   /** Campana suave de "contrato listo". */

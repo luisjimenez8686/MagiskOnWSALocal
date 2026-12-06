@@ -24,6 +24,8 @@ export function computeOfflineReward(
   stats: StatBlock,
   wave: number,
   goldMult: number,
+  /** Plaza y Fogata del Bastión (1.1 = +10%). La Guardia Dominical nunca se aplica aquí. */
+  efficiencyMult = 1,
 ): OfflineReward | null {
   const elapsed = elapsedMs / 1000
   if (!Number.isFinite(elapsed) || elapsed < OFFLINE.minSeconds) return null
@@ -32,7 +34,7 @@ export function computeOfflineReward(
   const avgHp = ((ENEMY_DEFS.goblin_raider.hp + ENEMY_DEFS.orc_warrior.hp) / 2) * waveScale(wave, WAVE_SCALING.hp)
   const avgGold = ((ENEMY_DEFS.goblin_raider.gold + ENEMY_DEFS.orc_warrior.gold) / 2) * waveScale(wave, WAVE_SCALING.reward)
   const perKill = avgHp / Math.max(1, dps) + OFFLINE.overheadPerKill
-  const kills = Math.floor((seconds / perKill) * OFFLINE.efficiency)
+  const kills = Math.floor((seconds / perKill) * OFFLINE.efficiency * efficiencyMult)
   if (kills <= 0) return null
   return { seconds: Math.round(seconds), kills, gold: Math.round(kills * avgGold * goldMult) }
 }
@@ -45,15 +47,12 @@ export const CAMP = {
 } as const
 
 /**
- * Modo Campamento: si no llegan pulsos de actividad durante `thresholdSeconds`, el héroe
- * enciende una fogata y descansa hasta que vuelva la actividad.
+ * Detector de inactividad (AFK): si no llegan pulsos de actividad durante `thresholdSeconds`,
+ * el héroe vuelve a descansar a su Bastión hasta que regrese la actividad.
  */
 export class CampSystem {
   idleSeconds = 0
   active = false
-  /** Posición X de la fogata (pantalla). */
-  fireX = 0
-  sparkTimer = 0
   thresholdSeconds = CAMP.defaultMinutes * 60
 
   /** Hubo actividad: reinicia el contador. Devuelve true si esto terminó el campamento. */

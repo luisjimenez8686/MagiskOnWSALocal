@@ -26,9 +26,12 @@ export class Hero extends Combatant {
   }
 
   /** Suma energía por actividad. Devuelve true si se activó el Frenesí. */
+  /** Velocidad de carga de energía del Ultimate (Torre Arcana del Bastión). */
+  energyChargeMult = 1
+
   addEnergy(amount: number): boolean {
     if (this.inFrenzy) return false
-    this.energy = Math.min(ENERGY.max, this.energy + amount)
+    this.energy = Math.min(ENERGY.max, this.energy + amount * this.energyChargeMult)
     if (this.energy >= ENERGY.max) {
       this.energy = 0
       this.frenzyTime = ENERGY.frenzyDuration

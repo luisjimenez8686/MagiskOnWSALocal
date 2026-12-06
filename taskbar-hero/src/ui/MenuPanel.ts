@@ -15,6 +15,11 @@ import { UpgradesTab } from './UpgradesTab'
  */
 export class MenuPanel {
   private readonly button: HTMLButtonElement
+  /** Barra junto al mini HUD: insignia ☀️ 2x, botón 🏰 (en el Bastión) y [Menú]. */
+  private readonly hudBar: HTMLElement
+  private readonly sundayBadge: HTMLElement
+  private readonly bastionButton: HTMLButtonElement
+  private readonly mapTab: KingdomMapTab
   private readonly panel: HTMLElement
   private readonly tabs: Tab[]
   private readonly body: HTMLElement
@@ -28,8 +33,9 @@ export class MenuPanel {
     private readonly world: GameWorld,
     private readonly cb: UiCallbacks,
   ) {
+    this.mapTab = new KingdomMapTab(world, cb)
     this.tabs = [
-      new KingdomMapTab(world, cb),
+      this.mapTab,
       new UpgradesTab(world, cb),
       new EquipmentTab(world, cb),
       new ProgressTab(world, cb),
@@ -51,7 +57,24 @@ export class MenuPanel {
 
     this.panel = h('div', { id: 'menu-panel', class: 'panel', [INTERACTIVE_ATTR]: true, hidden: true }, tabBar, body)
     this.button = h('button', { id: 'menu-button', [INTERACTIVE_ATTR]: true, onclick: () => this.toggle() }, '▲ Menú')
-    root.append(this.panel, this.button)
+    this.sundayBadge = h(
+      'span',
+      {
+        id: 'sunday-badge',
+        class: 'hud-chip',
+        [INTERACTIVE_ATTR]: true,
+        'data-tip': 'Guardia Dominical activa: 2x Oro, XP y Piedra de Reino',
+        hidden: true,
+      },
+      '☀️ 2x',
+    )
+    this.bastionButton = h(
+      'button',
+      { class: 'hud-chip', [INTERACTIVE_ATTR]: true, title: 'Gestionar Bastión', hidden: true, onclick: () => this.openBastion() },
+      '🏰',
+    )
+    this.hudBar = h('div', { id: 'hud-bar' }, this.sundayBadge, this.bastionButton, this.button)
+    root.append(this.panel, this.hudBar)
     this.select(first)
   }
 
@@ -64,7 +87,25 @@ export class MenuPanel {
     const rounded = Math.round(left)
     if (rounded === this.buttonLeft) return
     this.buttonLeft = rounded
-    this.button.style.left = `${rounded}px`
+    this.hudBar.style.left = `${rounded}px`
+  }
+
+  /** Insignia dominical y botón del Bastión (se llama a 5 Hz). */
+  updateHud(world: GameWorld): void {
+    const sunday = world.sundayMults.isActive
+    if (this.sundayBadge.hidden === sunday) this.sundayBadge.hidden = !sunday
+    const inBastion = world.scene.inBastion
+    if (this.bastionButton.hidden === inBastion) this.bastionButton.hidden = !inBastion
+  }
+
+  /** Abre el panel en el Mapa con la gestión del Bastión. */
+  openBastion(): void {
+    this.select(this.mapTab)
+    this.mapTab.showBastion()
+    if (!this.open) this.show()
+    // Con el panel oculto el navegador ignora scrollTop: se reinicia ya visible.
+    this.body.scrollTop = 0
+    this.cb.playClick()
   }
 
   /** Punto dorado en el botón: hay un contrato o el Cofre del Gremio por reclamar. */
@@ -73,7 +114,7 @@ export class MenuPanel {
   }
 
   setVisible(visible: boolean): void {
-    this.button.hidden = !visible
+    this.hudBar.hidden = !visible
     if (!visible) this.close()
   }
 

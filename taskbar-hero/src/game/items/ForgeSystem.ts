@@ -58,12 +58,13 @@ function waveCost(base: number, wave: number): number {
   return Math.round(base * (1 + Math.max(0, wave - 1) * FORGE.costPerWave))
 }
 
-export function fuseCost(rarity: FusableRarity, wave: number): number {
-  return waveCost(FORGE.fuseBaseCost[rarity], wave)
+/** `costMult`: descuento de la Herrería del Bastión (0.9 = −10%). */
+export function fuseCost(rarity: FusableRarity, wave: number, costMult = 1): number {
+  return Math.max(1, Math.round(waveCost(FORGE.fuseBaseCost[rarity], wave) * costMult))
 }
 
-export function enchantCost(wave: number): number {
-  return waveCost(FORGE.enchantBaseCost, wave)
+export function enchantCost(wave: number, costMult = 1): number {
+  return Math.max(1, Math.round(waveCost(FORGE.enchantBaseCost, wave) * costMult))
 }
 
 export function nextRarity(r: FusableRarity): Rarity {

@@ -12,6 +12,8 @@ import { resolveEnemyId } from './entities/EnemyRegistry'
 import { ACHIEVEMENTS, type UnlockedAchievement } from './progression/AchievementSystem'
 import { newDailyQuestState, parseDailyQuests, type DailyQuestState } from './progression/DailyQuestSystem'
 import { migrateFromWaves, newExpeditionState, parseExpeditions, type ExpeditionState } from './world/ExpeditionSystem'
+import { migrateBastion, newBastionState, parseBastion, type BastionState } from './bastion/BastionSystem'
+import { newStreakState, parseStreak, type StreakState } from './progression/StreakSystem'
 import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type ProductivityState } from './progression/ProductivityStats'
 
 /**
@@ -24,9 +26,12 @@ import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type
  *  7: Mapa del Reino (`expeditions`: región activa, tramo, progreso por región, Sellos, crisis).
     Un guardado ≤6 no lo trae: la oleada antigua y los sellos se convierten en regiones desbloqueadas
     con `highestTierCleared = max(1, ceil(oleada / 5))`. `hero.wave` sigue guardándose como nivel de poder.
+ *  8: Bastión (`bastion`: Piedra de Reino, niveles, Bien Descansado), rachas (`streak`) y
+    `lastSundayGreetingDate`. Un guardado ≤7 empieza con los edificios en ruinas (la Plaza según la
+    racha más larga) y 5 Piedras de Reino de bienvenida si ya había partida.
  * `migrateSave` acepta cualquiera de ellas y rellena lo que falte con valores por defecto.
  */
-export const SAVE_VERSION = 7
+export const SAVE_VERSION = 8
 
 /** Formato persistido en localStorage. */
 export interface SaveData {
@@ -55,6 +60,10 @@ export interface SaveData {
   dailyQuests: DailyQuestState
   /** v7: Mapa del Reino / expediciones. */
   expeditions: ExpeditionState
+  /** v8: Bastión, rachas y Guardia Dominical. */
+  bastion: BastionState
+  streak: StreakState
+  lastSundayGreetingDate: string
   savedAt: number
   /** Momento del guardado (ms epoch), para el progreso offline. */
   lastSavedTimestamp: number
@@ -78,6 +87,9 @@ export interface LoadedGame {
   achievements: UnlockedAchievement[]
   dailyQuests: DailyQuestState
   expeditions: ExpeditionState
+  bastion: BastionState
+  streak: StreakState
+  lastSundayGreetingDate: string
 }
 
 type Obj = Record<string, unknown>
@@ -215,6 +227,7 @@ export function migrateSave(raw: unknown): LoadedGame {
   progress.ascension.bestWave = Math.max(progress.ascension.bestWave, progress.wave)
   progress.pets = parsePets(o['pets'])
   const settings = o['settings'] === undefined ? { ...DEFAULT_SETTINGS } : sanitizeSettings(o['settings'])
+  const streak = parseStreak(o['streak'])
   const ts = o['lastSavedTimestamp'] ?? o['savedAt']
   return {
     progress,
@@ -229,6 +242,15 @@ export function migrateSave(raw: unknown): LoadedGame {
       o['expeditions'] !== undefined
         ? parseExpeditions(o['expeditions'])
         : migrateFromWaves(progress.wave, o['seals'], progress.ascension.ascensions),
+    streak,
+    bastion:
+      o['bastion'] !== undefined
+        ? parseBastion(o['bastion'])
+        : migrateBastion(streak.longestStreak, Object.keys(o).length > 0 && o['hero'] !== undefined),
+    lastSundayGreetingDate:
+      typeof o['lastSundayGreetingDate'] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o['lastSundayGreetingDate'])
+        ? o['lastSundayGreetingDate']
+        : '',
   }
 }
 
@@ -239,6 +261,9 @@ export interface MetaData {
   achievements: UnlockedAchievement[]
   dailyQuests: DailyQuestState
   expeditions: ExpeditionState
+  bastion: BastionState
+  streak: StreakState
+  lastSundayGreetingDate: string
 }
 
 export function serialize(
@@ -246,7 +271,16 @@ export function serialize(
   settings: Settings,
   stats: StatBlock | null,
   now: number,
-  meta: MetaData = { productivity: newProductivityState(), bestiary: {}, achievements: [], dailyQuests: newDailyQuestState(), expeditions: newExpeditionState() },
+  meta: MetaData = {
+    productivity: newProductivityState(),
+    bestiary: {},
+    achievements: [],
+    dailyQuests: newDailyQuestState(),
+    expeditions: newExpeditionState(),
+    bastion: newBastionState(),
+    streak: newStreakState(),
+    lastSundayGreetingDate: '',
+  },
 ): SaveData {
   return {
     version: SAVE_VERSION,
@@ -270,6 +304,9 @@ export function serialize(
     achievements: meta.achievements,
     dailyQuests: meta.dailyQuests,
     expeditions: meta.expeditions,
+    bastion: meta.bastion,
+    streak: meta.streak,
+    lastSundayGreetingDate: meta.lastSundayGreetingDate,
     savedAt: now,
     lastSavedTimestamp: now,
   }

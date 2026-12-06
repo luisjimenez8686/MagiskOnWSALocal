@@ -15,10 +15,51 @@
   display: none !important;
 }
 
-#menu-button {
+#hud-bar {
   position: absolute;
   bottom: 2px;
   left: 0;
+  display: flex;
+  gap: 3px;
+  align-items: stretch;
+}
+
+.hud-chip {
+  position: relative;
+  height: 16px;
+  padding: 0 4px;
+  font: bold 11px 'Consolas', 'Courier New', monospace;
+  line-height: 14px;
+  color: #fde68a;
+  background: rgba(10, 12, 20, 0.85);
+  border: 1px solid #4b5280;
+  cursor: pointer;
+}
+
+#sunday-badge {
+  color: #1a1c2c;
+  background: linear-gradient(#fde68a, #facc15);
+  border-color: #a16207;
+  cursor: default;
+}
+
+/* Tooltip propio: no captura el ratón (solo la insignia es interactiva). */
+#sunday-badge:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  bottom: 20px;
+  padding: 3px 6px;
+  white-space: nowrap;
+  font: 10px 'Consolas', 'Courier New', monospace;
+  color: #fde68a;
+  background: rgba(22, 18, 24, 0.95);
+  border: 1px solid #c8a45d;
+  pointer-events: none;
+}
+
+#menu-button {
+  position: relative;
   height: 16px;
   padding: 0 6px;
   font: bold 11px 'Consolas', 'Courier New', monospace;
@@ -698,4 +739,76 @@ select {
 
 .region-lock {
   color: #fca5a5;
+}
+
+/* ---------- Bastión ---------- */
+.bastion-node {
+  border-color: #fde68a;
+  background: #3d2f20;
+}
+
+.bastion-view {
+  padding-top: 2px;
+}
+
+.bastion-head {
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 2px;
+}
+
+.bastion-stone {
+  color: #e7dcc4;
+  font-weight: bold;
+  font-size: 11px;
+}
+
+.bastion-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.bastion-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 5px;
+  border: 1px solid #5a4632;
+  border-radius: 3px;
+  background: rgba(22, 18, 24, 0.92);
+  font-size: 10px;
+}
+
+.bastion-card.master {
+  border-color: #c8a45d;
+}
+
+.bastion-name {
+  color: #f5d78e;
+  font-weight: bold;
+  font-size: 10px;
+}
+
+.bastion-level {
+  color: #fde68a;
+  font-size: 10px;
+}
+
+.bastion-card .small-btn {
+  margin-top: auto;
+  border-color: #c8a45d;
+  color: #f5d78e;
+  box-shadow: inset 0 1px 0 rgba(255, 230, 170, 0.2), 0 1px 0 #1a130d;
+}
+
+.bastion-refuge {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.keep-note {
+  margin: 2px 0 4px;
 }

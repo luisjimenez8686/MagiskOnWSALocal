@@ -1,6 +1,6 @@
 import { CLASSES, getClass, type ClassConfig, type ClassId } from './classes/ClassRegistry'
 import { CombatSystem, type EffectiveStats } from './CombatSystem'
-import { CRIT_HARD_CAP, DAILY_QUESTS, ENERGY, EXPEDITION, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
+import { BASTION, CRIT_HARD_CAP, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
 import { Hero } from './entities/Hero'
 import { Pet, PET_DEFS, PET_TUNING, petModifiers, type PetId } from './entities/PetSystem'
@@ -44,6 +44,10 @@ import { computeStats, xpToNextLevel, type StatBlock } from './stats'
 import type { Rng } from './types'
 import { tryBuyUpgrade, type BuyResult, type UpgradeId } from './UpgradeSystem'
 import { BiomeSystem } from './world/BiomeSystem'
+import { BastionSystem, BUILDINGS, newBastionState, type BastionModifiers, type BuildingId, type UpgradeCheck } from './bastion/BastionSystem'
+import { BASTION_ANCHORS, BASTION_LAYOUT, SceneSystem } from './bastion/SceneSystem'
+import { newStreakState, StreakSystem, type GapOutcome } from './progression/StreakSystem'
+import { SundayBonusSystem, type SundayMultipliers } from './progression/SundayBonusSystem'
 import { ExpeditionSystem, newExpeditionState, type ExpeditionResult } from './world/ExpeditionSystem'
 import { MECHANICS, REGIONS, type MechanicDef, type PlayableRegionId } from './world/RegionRegistry'
 import { BIOME_ROSTERS } from './entities/EnemyRegistry'
@@ -75,6 +79,18 @@ export class GameWorld {
   /** Mapa del Reino: región activa, nivel y tramo de la expedición. */
   readonly expedition = new ExpeditionSystem(newExpeditionState())
   private crisisTimer = 0
+  /** Escena visible (expedición o Bastión) con fundido. */
+  readonly scene = new SceneSystem()
+  /** Bastión Medieval: Piedra de Reino, edificios y Bien Descansado. */
+  readonly bastion: BastionSystem
+  /** Rachas diarias (objetivo del día, escudos, Refugio de Fin de Semana). */
+  readonly streak: StreakSystem
+  /** Guardia Dominical (paga doble). */
+  readonly sunday: SundayBonusSystem
+  /** Último domingo en que se mostró el saludo dominical. */
+  lastSundayGreetingDate = ''
+  private dailyTimer = 0
+  private sparkTimer = 0
   /** Se avisa al desbloquear un logro (puente opcional a Steam, fuera de src/game). */
   onAchievementUnlocked: ((def: AchievementDef) => void) | null = null
   readonly twitch: TwitchSystem
@@ -97,13 +113,27 @@ export class GameWorld {
   ) {
     this.dayNight = new DayNightSystem(hourNow)
     this.twitch = new TwitchSystem(now)
+    this.fx = new Fx(rng)
+    // El Bastión va antes de las stats: la Herrería modifica el equipo.
+    this.sunday = new SundayBonusSystem(now)
+    this.streak = new StreakSystem(newStreakState(), this.fx.bus)
+    this.streak.attach()
+    this.bastion = new BastionSystem(newBastionState(), this.fx.bus, () => this.sundayMults.stoneMultiplier)
+    this.bastion.attach()
     this.stats = this.computeStats()
     this.hero = new Hero(this.stats.maxHp)
-    this.fx = new Fx(rng)
     this.productivity = new ProductivityStats(newProductivityState(), now)
     this.productivity.attach(this.fx.bus)
     this.bestiary.attach(this.fx.bus, (enemy, bonus) => {
       this.toasts.push('Bestiario', `${ENEMY_DEFS[enemy].name}: +${Math.round(bonus * 100)}% daño`)
+    })
+    this.fx.bus.on('bastion_upgraded', () => this.applyBastionModifiers())
+    this.fx.bus.on('streak_day_completed', (e) => {
+      this.toasts.push(`🔥 Racha: día ${e.streak}`, 'Objetivo diario cumplido · +Piedra de Reino')
+      if (this.bastion.syncCourtyard(this.streak.state.longestStreak)) {
+        this.toasts.push('🏰 La Plaza y Fogata crece', `Nv. ${this.bastion.level('courtyard')}/3 por tu constancia`)
+      }
+      this.saveRequested = true
     })
     this.quests = new DailyQuestSystem(newDailyQuestState(), rng, now, this.fx.bus)
     this.quests.attach()
@@ -121,6 +151,8 @@ export class GameWorld {
         bestiary: this.bestiary,
         quests: this.quests.state,
         expeditions: this.expedition.state,
+        bastion: this.bastion.state,
+        sundayActive: this.sundayMults.isActive,
       }),
       now,
     )
@@ -169,8 +201,33 @@ export class GameWorld {
   }
 
   /** Multiplicador permanente de oro (Ascensión + mascota). */
+  /** Oro pasivo (también offline): perks, mascota y Taberna. Sin Guardia Dominical. */
   get passiveGoldMult(): number {
-    return this.perks.goldMult * petModifiers(this.progress.pets).goldMult
+    return this.perks.goldMult * petModifiers(this.progress.pets).goldMult * this.bastion.modifiers.goldMult
+  }
+
+  get bastionMods(): BastionModifiers {
+    return this.bastion.modifiers
+  }
+
+  /** Guardia Dominical (1x el resto de la semana o si el reloj retrocedió). */
+  get sundayMults(): SundayMultipliers {
+    return this.sunday.getSundayMultipliers()
+  }
+
+  /** Descuento de la Herrería en la Forja. */
+  get forgeCostMult(): number {
+    return this.bastion.modifiers.forgeCostMult
+  }
+
+  /** Minutos restantes de Bien Descansado (0 si no hay). */
+  get restedMinutesLeft(): number {
+    return Math.ceil(this.bastion.state.restedSeconds / 60)
+  }
+
+  /** Bien Descansado activo en combate (no cuenta mientras se acumula en el Bastión). */
+  private get restedInCombat(): boolean {
+    return this.bastion.restedActive && !this.scene.inBastion
   }
 
   /** Multiplicador total de oro (Pomodoro + Ascensión + mascota). */
@@ -225,7 +282,13 @@ export class GameWorld {
   update(dt: number): void {
     if (this.pomodoro.update(this.now())) this.summonPomodoroBoss()
     if (this.dayNight.update(dt)) this.onPhaseChanged()
+    this.dailyTimer -= dt
+    if (this.dailyTimer <= 0) {
+      this.dailyTimer = 1
+      this.dailyCheck()
+    }
     this.updateCamp(dt)
+    this.updateScene(dt)
     this.combat.update(dt)
     this.expedition.update(dt)
     this.crisisTimer -= dt
@@ -238,7 +301,7 @@ export class GameWorld {
       fighting: !this.combat.resting && !this.hero.dead,
     })
     this.updatePet(dt, this.hero.anim.name === 'walk')
-    this.updateWorldEvents(dt)
+    if (!this.scene.inBastion) this.updateWorldEvents(dt)
     this.biome.update(dt, this.width, this.groundTop)
     this.fx.update(dt)
     this.toasts.update(dt)
@@ -255,6 +318,8 @@ export class GameWorld {
   // ---------- Interacción ----------
 
   isInteractiveAt(x: number, y: number): boolean {
+    // El Bastión es decorativo: nunca bloquea clics hacia el escritorio.
+    if (this.scene.blend > 0) return false
     return (
       this.worldEvents.hitGoblin(x, y) ||
       this.worldEvents.hitMerchant(x, y) ||
@@ -266,6 +331,7 @@ export class GameWorld {
 
   /** Clic dentro del canvas (coordenadas lógicas). Devuelve true si algo lo consumió. */
   click(x: number, y: number): boolean {
+    if (this.scene.blend > 0) return false
     if (this.worldEvents.hitGoblin(x, y)) {
       this.catchGoblin(false)
       return true
@@ -302,8 +368,8 @@ export class GameWorld {
   /** Pulso de actividad laboral (teclado/ratón global). */
   activityPulse(): void {
     this.fx.bus.emit({ type: 'activity_pulse' })
-    if (this.camp.activity()) {
-      this.combat.resting = false
+    if (this.camp.activity() && this.scene.enteredViaAfk) {
+      this.leaveBastion()
       this.fx.notify('¡De vuelta a la aventura!', 2)
     }
     if (this.hero.addEnergy(ENERGY.perPulse)) {
@@ -411,7 +477,14 @@ export class GameWorld {
   /** Calcula la recompensa offline al cargar (se reclama desde el modal). */
   computeOffline(lastSavedTimestamp: number | null): OfflineReward | null {
     if (lastSavedTimestamp === null) return null
-    this.pendingOffline = computeOfflineReward(this.now() - lastSavedTimestamp, this.stats, this.progress.wave, this.passiveGoldMult)
+    // Sin Guardia Dominical: la paga doble premia estar activo.
+    this.pendingOffline = computeOfflineReward(
+      this.now() - lastSavedTimestamp,
+      this.stats,
+      this.progress.wave,
+      this.passiveGoldMult,
+      this.bastion.modifiers.offlineEfficiencyMult,
+    )
     return this.pendingOffline
   }
 
@@ -438,24 +511,173 @@ export class GameWorld {
     const tracking = this.settings.activityEnabled
     if (!tracking && camp.active) {
       camp.activity()
-      this.combat.resting = false
+      if (this.scene.enteredViaAfk) this.leaveBastion()
     }
-    const canStart = tracking && !this.combat.enemy && !this.hero.dead && this.pomodoro.state !== 'boss_fight'
+    const canStart =
+      tracking && !this.scene.inBastion && !this.combat.enemy && !this.hero.dead && this.pomodoro.state !== 'boss_fight'
+    // AFK: en lugar de una fogata suelta, el héroe vuelve a su Bastión.
     if (camp.update(dt, canStart)) {
-      this.combat.resting = true
-      camp.fireX = this.hero.right + 16
-      this.fx.notify('Zzz... el héroe descansa en la Fogata del Viajero', 3)
+      this.enterBastion(true)
       this.fx.bus.emit({ type: 'camp_started' })
     }
-    if (!camp.active) return
-    const hero = this.hero
-    hero.heal(hero.maxHp * CAMP.hpRegenPerSecond * dt)
-    hero.energy = Math.min(ENERGY.max - 1, hero.energy + CAMP.energyPerSecond * dt)
-    camp.sparkTimer -= dt
-    if (camp.sparkTimer <= 0) {
-      camp.sparkTimer = CAMP.sparkInterval
-      this.fx.particles.puff(camp.fireX, this.feetY - 6, ['#fdba74', '#fde047', '#fb923c'], 1, 2)
+  }
+
+  // ---------- Bastión ----------
+
+  private updateScene(dt: number): void {
+    if (this.scene.update(dt)) this.leaveBastion()
+    if (this.scene.inBastion) {
+      const hero = this.hero
+      hero.heal(hero.maxHp * CAMP.hpRegenPerSecond * dt)
+      hero.energy = Math.min(ENERGY.max - 1, hero.energy + CAMP.energyPerSecond * dt)
+      this.bastion.accrueRested(dt)
+      this.bastionParticles(dt)
+    } else if (!this.combat.resting && !this.hero.dead) {
+      this.bastion.consumeRested(dt)
     }
+    const active = !this.scene.inBastion && !this.combat.resting && !this.hero.dead
+    this.streak.update(dt, active, this.bastion.modifiers.maxShields)
+  }
+
+  /** Chispas de la fogata y humo/chispas de la forja (posiciones compartidas con el renderer). */
+  private bastionParticles(dt: number): void {
+    this.sparkTimer -= dt
+    if (this.sparkTimer > 0) return
+    this.sparkTimer = CAMP.sparkInterval
+    const fireX = this.width * BASTION_LAYOUT.courtyard
+    this.fx.particles.puff(fireX, this.feetY - BASTION_ANCHORS.fireTop, ['#fdba74', '#fde047', '#fb923c'], 1, 2)
+    const smithy = this.bastion.level('smithy')
+    if (smithy >= 2) {
+      const cx = this.width * BASTION_LAYOUT.smithy + BASTION_ANCHORS.chimneyDx
+      const colors = this.rng() < 0.35 ? ['#fbbf24', '#f97316'] : ['#9ca3af', '#6b7280', '#d1d5db']
+      this.fx.particles.puff(cx, this.feetY - BASTION_ANCHORS.chimneyTop, colors, 1, 2)
+    }
+  }
+
+  /** Entra al Bastión (AFK o visita). `autoReturn` > 0: vuelve sola tras esos segundos. */
+  enterBastion(viaAfk: boolean, autoReturn = 0): boolean {
+    if (this.pomodoro.state === 'boss_fight') return false
+    if (!this.scene.enter(viaAfk, autoReturn)) return false
+    this.combat.resting = true
+    this.resetEncounter()
+    if (this.hero.dead) this.hero.revive()
+    this.fx.notify(viaAfk ? 'Zzz... el héroe descansa en su Bastión' : '🏰 Bienvenido a tu Bastión', 3)
+    return true
+  }
+
+  /** Vuelve a la expedición aplicando el Bien Descansado acumulado. */
+  leaveBastion(): void {
+    const seconds = this.scene.leave()
+    this.camp.activity()
+    this.combat.resting = false
+    if (seconds >= BASTION.restedMinSeconds && this.bastion.restedActive) {
+      this.toasts.push(
+        `🔥 Bien Descansado: +20% XP y +10% Oro por ${this.restedMinutesLeft} min`,
+        'Tu héroe vuelve a la expedición',
+      )
+    }
+  }
+
+  /** UI / debug: alterna la visita al Bastión. */
+  toggleBastionVisit(): void {
+    if (this.scene.inBastion) this.leaveBastion()
+    else this.enterBastion(false)
+  }
+
+  private bastionMilestones(): { seals: number; longestStreak: number; contractsCompleted: number } {
+    return {
+      seals: this.expedition.seals,
+      longestStreak: this.streak.state.longestStreak,
+      contractsCompleted: this.quests.state.lifetimeCompleted,
+    }
+  }
+
+  checkBuilding(id: BuildingId): UpgradeCheck {
+    return this.bastion.check(id, this.progress.gold, this.bastionMilestones())
+  }
+
+  /** Reconstruye / mejora un edificio (oro + Piedra de Reino). */
+  upgradeBuilding(id: BuildingId): boolean {
+    const gold = this.bastion.upgrade(id, this.progress.gold, this.bastionMilestones())
+    if (gold === null) return false
+    this.progress.gold -= gold
+    this.fx.bus.emit({ type: 'gold_changed', gold: this.progress.gold })
+    this.fx.events.push({ type: 'bastionBuilt' })
+    this.toasts.push(`🏰 ${BUILDINGS[id].name} · Nv. ${this.bastion.level(id)}/3`, BUILDINGS[id].bonusText(this.bastion.level(id)))
+    this.requestSave()
+    return true
+  }
+
+  /** Compra un Escudo de Racha en la Taberna. */
+  buyStreakShield(): boolean {
+    if (this.progress.gold < STREAK.shieldCost) return false
+    if (!this.streak.addShield(this.bastion.modifiers.maxShields)) return false
+    this.progress.gold -= STREAK.shieldCost
+    this.fx.bus.emit({ type: 'gold_changed', gold: this.progress.gold })
+    this.fx.events.push({ type: 'coin' })
+    this.requestSave()
+    return true
+  }
+
+  private applyBastionModifiers(): void {
+    const m = this.bastion.modifiers
+    this.hero.energyChargeMult = m.energyChargeMult
+    this.pomodoro.bonusMult = m.pomodoroRewardMult
+    this.refreshStats('keepRatio')
+  }
+
+  /** 1 vez por segundo: reloj dominical, cambio de día, racha y saludo del domingo. */
+  private dailyCheck(): void {
+    this.sunday.tick()
+    const today = dayKey(this.now())
+    this.onStreakGap(this.streak.ensureToday(today, this.settings.workdayMode, this.bastion.modifiers.maxShields))
+    this.bastion.syncCourtyard(this.streak.state.longestStreak)
+    if (this.sundayMults.isActive && this.lastSundayGreetingDate !== today) {
+      this.lastSundayGreetingDate = today
+      this.toasts.push(
+        '☀️ Guardia Dominical',
+        '¿Toca trabajar en domingo? Hoy el Reino paga doble (2x Oro, XP y Piedra).',
+      )
+      this.saveRequested = true
+    }
+  }
+
+  private onStreakGap(out: GapOutcome): void {
+    switch (out.kind) {
+      case 'weekendRefuge':
+        // Lunes tras el Refugio: racha intacta, visita breve al Bastión y buff completo.
+        this.bastion.fillRested()
+        this.enterBastion(false, BASTION.weekendVisitSeconds)
+        this.toasts.push('🏰 Refugio de Fin de Semana', 'Tu héroe descansó el fin de semana en tu Bastión. ¡Racha intacta!')
+        break
+      case 'shieldUsed':
+        this.toasts.push('🛡️ Escudo de Racha', `¡Tu Escudo salvó tu racha de ${out.streak} días!`)
+        break
+      case 'broken':
+        this.toasts.push('Racha reiniciada', `Tu racha de ${out.previous} días terminó. ¡Empieza otra hoy!`)
+        break
+      case 'none':
+        return
+    }
+    this.saveRequested = true
+  }
+
+  /** Debug: +50 Piedra de Reino y +2000 oro. */
+  debugGiveBastion(): void {
+    this.bastion.debugGrant(50)
+    this.addGold(2000)
+    this.requestSave()
+  }
+
+  /** Debug: Guardia Dominical simulada. */
+  setDebugSunday(on: boolean): void {
+    this.sunday.debugForceSunday = on
+    if (on) this.dailyTimer = 0
+  }
+
+  /** Debug: completa el objetivo de racha de hoy. */
+  debugCompleteStreakDay(): void {
+    if (this.streak.debugComplete(this.bastion.modifiers.maxShields)) this.requestSave()
   }
 
   // ---------- Eventos sorpresa ----------
@@ -476,7 +698,13 @@ export class GameWorld {
     if (!g || g.caught) return
     g.caught = true
     const wave = this.progress.wave
-    const gold = Math.round(ENEMY_DEFS.orc_warrior.gold * waveScale(wave, WAVE_SCALING.reward) * WORLD_EVENTS.goblinGoldMult * this.goldMult)
+    const gold = Math.round(
+      ENEMY_DEFS.orc_warrior.gold *
+        waveScale(wave, WAVE_SCALING.reward) *
+        WORLD_EVENTS.goblinGoldMult *
+        this.goldMult *
+        this.sundayMults.goldMultiplier,
+    )
     const x = g.centerX
     const top = g.feetY - g.height
     this.addGold(gold)
@@ -560,7 +788,7 @@ export class GameWorld {
       this.catchGoblin(true)
       return
     }
-    if (!pet.ready || this.hero.dead || this.camp.active) return
+    if (!pet.ready || this.hero.dead || this.scene.inBastion) return
     const atk = this.stats.attack
     switch (pet.def.id) {
       case 'wolf':
@@ -641,7 +869,10 @@ export class GameWorld {
     const p = this.progress
     const enemyGold =
       ((ENEMY_DEFS.goblin_raider.gold + ENEMY_DEFS.orc_warrior.gold) / 2) * waveScale(p.wave, WAVE_SCALING.reward)
-    return questReward(QUEST_DEFS[id], { enemyGold, xpToNext: xpToNextLevel(p.level) })
+    const base = questReward(QUEST_DEFS[id], { enemyGold, xpToNext: xpToNextLevel(p.level) })
+    // Guardia Dominical: los contratos también pagan doble (la UI muestra la etiqueta 2x).
+    const s = this.sundayMults
+    return { ...base, gold: Math.round(base.gold * s.goldMultiplier), xp: Math.round(base.xp * s.xpMultiplier) }
   }
 
   claimQuest(id: QuestId): boolean {
@@ -701,7 +932,7 @@ export class GameWorld {
   // ---------- Forja ----------
 
   fuseWeapons(rarity: FusableRarity): 'ok' | 'gold' | 'items' {
-    const cost = fuseCost(rarity, this.progress.wave)
+    const cost = fuseCost(rarity, this.progress.wave, this.forgeCostMult)
     if (this.progress.gold < cost) return 'gold'
     const weapon = fuse(this.progress.inventory, rarity, this.progress.wave, this.rng)
     if (!weapon) return 'items'
@@ -717,7 +948,7 @@ export class GameWorld {
   }
 
   enchantWeapon(enchant: Enchant): 'ok' | 'gold' | 'none' {
-    const cost = enchantCost(this.progress.wave)
+    const cost = enchantCost(this.progress.wave, this.forgeCostMult)
     if (this.progress.gold < cost) return 'gold'
     if (!enchantEquipped(this.progress.inventory, enchant)) return 'none'
     this.progress.gold -= cost
@@ -781,6 +1012,7 @@ export class GameWorld {
   }
 
   private summonChatBoss(user: string): void {
+    if (this.scene.inBastion) this.leaveBastion()
     if (this.combat.enemy?.def.isBoss) {
       this.pendingChatBoss = user
       this.fx.notify(`El Jefe de ${user} espera su turno…`, 3)
@@ -807,6 +1039,9 @@ export class GameWorld {
       achievements: this.achievements.unlocked,
       dailyQuests: this.quests.state,
       expeditions: this.expedition.state,
+      bastion: this.bastion.state,
+      streak: this.streak.state,
+      lastSundayGreetingDate: this.lastSundayGreetingDate,
     })
   }
 
@@ -824,7 +1059,13 @@ export class GameWorld {
     this.biome.setBiome(this.expedition.region.biomeId)
     this.syncPower()
     this.syncPet()
+    this.bastion.state = game.bastion
+    this.streak.state = game.streak
+    this.lastSundayGreetingDate = game.lastSundayGreetingDate
+    this.sunday.setLastSaved(game.lastSavedTimestamp)
+    this.applyBastionModifiers()
     this.refreshStats('full')
+    this.dailyCheck()
   }
 
   /** Reinicia la partida desde cero (mantiene solo los ajustes). */
@@ -837,6 +1078,11 @@ export class GameWorld {
     this.quests.ensureToday()
     this.expedition.state = newExpeditionState()
     this.expedition.ensureCrisis(dayKey(this.now()))
+    this.bastion.state = newBastionState()
+    this.streak.state = newStreakState()
+    this.lastSundayGreetingDate = ''
+    this.scene.leave()
+    this.applyBastionModifiers()
     this.camp.activity()
     this.combat.resting = false
     this.biome.setBiome(this.expedition.region.biomeId)
@@ -863,6 +1109,7 @@ export class GameWorld {
       upgrades: p.upgrades,
       weapon: p.inventory.equipped,
       attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult,
+      equipmentMult: this.bastion.modifiers.equipmentStatMult,
     })
   }
 
@@ -948,6 +1195,7 @@ export class GameWorld {
   }
 
   private summonPomodoroBoss(): void {
+    if (this.scene.inBastion) this.leaveBastion()
     const boss = new Enemy(ENEMY_DEFS.dragon_golden, this.progress.wave)
     this.combat.forceSpawn(boss)
     this.fx.notify('¡DESCANSO! El Dragón Dorado Antiguo desciende', POMODORO.notificationSeconds)
@@ -958,10 +1206,23 @@ export class GameWorld {
 
   private onEnemyKilled(enemy: Enemy): void {
     const nocturnal = enemy.def.nocturnal === true
-    const gold = Math.round(enemy.gold * this.goldMult * (nocturnal ? DAY_NIGHT.nightGoldMult : 1))
+    const sunday = this.sundayMults
+    const rested = this.restedInCombat
+    const gold = Math.round(
+      enemy.gold *
+        this.goldMult *
+        (nocturnal ? DAY_NIGHT.nightGoldMult : 1) *
+        sunday.goldMultiplier *
+        (rested ? BASTION.restedGoldMult : 1),
+    )
     const exp = this.expedition
     const xp = Math.round(
-      enemy.xp * this.pomodoro.rewardMult * exp.region.lootBias.xpMult * (exp.isCrisis ? EXPEDITION.crisisXpMult : 1),
+      enemy.xp *
+        this.pomodoro.rewardMult *
+        exp.region.lootBias.xpMult *
+        (exp.isCrisis ? EXPEDITION.crisisXpMult : 1) *
+        sunday.xpMultiplier *
+        (rested ? BASTION.restedXpMult : 1),
     )
     const regionBoss = this.isRegionBoss(enemy)
     const x = enemy.centerX
@@ -978,7 +1239,7 @@ export class GameWorld {
       this.fx.particles.coins(x, top, 14)
       this.fx.particles.goldenAura(x, enemy.feetY, enemy.width, 12)
       // Cofre de bonificación.
-      const chest = Math.round(15 * waveScale(enemy.wave, WAVE_SCALING.reward))
+      const chest = Math.round(15 * waveScale(enemy.wave, WAVE_SCALING.reward) * this.pomodoro.bonusMult * sunday.goldMultiplier)
       this.addGold(chest)
       this.fx.text(`¡Cofre! +${formatNumber(chest)} Oro`, x, top - 26, 'gold')
       this.fx.particles.coins(x, top, 6)

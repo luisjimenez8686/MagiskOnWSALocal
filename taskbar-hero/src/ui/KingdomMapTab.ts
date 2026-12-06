@@ -10,10 +10,13 @@ import {
   type PlayableRegionId,
   type RegionId,
 } from '../game/world/RegionRegistry'
+import { BastionView } from './BastionModal'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import type { Tab, UiCallbacks } from './types'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
+/** Posición del nodo 🏰 Mi Bastión en el pergamino (%). */
+const BASTION_NODE = { x: 34, y: 80 } as const
 
 interface MapNode {
   id: RegionId
@@ -48,6 +51,11 @@ export class KingdomMapTab implements Tab {
   private readonly lockText = h('div', { class: 'muted small region-lock' })
   private readonly status = h('div', { class: 'muted small' })
   private readonly controls: HTMLElement
+  private readonly card: HTMLElement
+  private readonly bastionView: BastionView
+  private readonly bastionNode: HTMLButtonElement
+  /** Vista de gestión del Bastión en lugar de la ficha de región. */
+  private showingBastion = false
 
   constructor(
     private readonly world: GameWorld,
@@ -56,6 +64,25 @@ export class KingdomMapTab implements Tab {
     this.selected = world.expedition.state.activeRegion
     const map = h('div', { class: 'kingdom-map' }, this.buildRoutes())
     for (const id of ALL_REGIONS) map.append(this.buildNode(id))
+    // Nodo permanente del Bastión (centro-oeste, junto al Bosque).
+    this.bastionNode = h(
+      'button',
+      {
+        class: 'map-node bastion-node',
+        style: `left:${BASTION_NODE.x}%;top:${BASTION_NODE.y}%`,
+        title: 'Mi Bastión',
+        onclick: () => {
+          this.cb.playClick()
+          this.showBastion()
+        },
+      },
+      h('span', { class: 'node-icon' }, '🏰'),
+    )
+    map.append(this.bastionNode)
+    this.bastionView = new BastionView(world, cb, () => {
+      this.showingBastion = false
+      this.refresh()
+    })
 
     this.tierDown = h('button', { class: 'small-btn tier-btn', onclick: () => this.changeTier(-1) }, '◀')
     this.tierUp = h('button', { class: 'small-btn tier-btn', onclick: () => this.changeTier(1) }, '▶')
@@ -87,7 +114,7 @@ export class KingdomMapTab implements Tab {
       h('label', { class: 'auto-advance small' }, this.auto, ' Auto-Avanzar'),
       this.travel,
     )
-    const card = h(
+    this.card = h(
       'div',
       { class: 'region-card' },
       this.title,
@@ -96,7 +123,13 @@ export class KingdomMapTab implements Tab {
       this.controls,
       this.lockText,
     )
-    this.el = h('div', { hidden: true }, map, card, this.status)
+    this.el = h('div', { hidden: true }, map, this.card, this.status, this.bastionView.el)
+  }
+
+  /** Muestra la gestión del Bastión (nodo del mapa o botón 🏰 del HUD). */
+  showBastion(): void {
+    this.showingBastion = true
+    this.refresh()
   }
 
   private buildRoutes(): SVGSVGElement {
@@ -116,6 +149,15 @@ export class KingdomMapTab implements Tab {
       if (REGIONS[a].comingSoon || REGIONS[b].comingSoon) line.setAttribute('class', 'route-future')
       svg.append(line)
     }
+    // Camino del Bastión al Bosque.
+    const home = document.createElementNS(SVG_NS, 'line')
+    const forest = REGIONS.forest.mapCoords
+    home.setAttribute('x1', String(BASTION_NODE.x))
+    home.setAttribute('y1', String(BASTION_NODE.y))
+    home.setAttribute('x2', String(forest.x))
+    home.setAttribute('y2', String(forest.y))
+    home.setAttribute('vector-effect', 'non-scaling-stroke')
+    svg.append(home)
     return svg
   }
 
@@ -132,6 +174,7 @@ export class KingdomMapTab implements Tab {
         onclick: () => {
           if (!isPlayableRegionId(id)) return
           this.selected = id
+          this.showingBastion = false
           this.cb.playClick()
           this.refresh()
         },
@@ -163,11 +206,17 @@ export class KingdomMapTab implements Tab {
   refresh(world: GameWorld = this.world): void {
     const exp = world.expedition
     const s = exp.state
+    toggleClass(this.bastionNode, 'selected', this.showingBastion)
+    toggleClass(this.bastionNode, 'active', world.scene.inBastion)
+    this.card.hidden = this.showingBastion
+    this.status.hidden = this.showingBastion
+    this.bastionView.el.hidden = !this.showingBastion
+    if (this.showingBastion) this.bastionView.refresh(world)
     for (const n of this.nodes) {
       const prog = isPlayableRegionId(n.id) ? s.regions[n.id] : null
       toggleClass(n.el, 'locked', !prog?.unlocked)
       toggleClass(n.el, 'active', n.id === s.activeRegion)
-      toggleClass(n.el, 'selected', n.id === this.selected)
+      toggleClass(n.el, 'selected', !this.showingBastion && n.id === this.selected)
       n.seal.hidden = !prog?.sealObtained
       n.flame.hidden = s.crisisRegion !== n.id
     }

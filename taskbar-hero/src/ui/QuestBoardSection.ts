@@ -124,7 +124,9 @@ export class QuestBoardSection {
       setText(row.desc, def.description)
       row.fill.style.width = `${Math.round((quest.progress / def.target) * 100)}%`
       setText(row.count, formatQuestProgress(quest))
-      setText(row.reward, `+${formatNumber(reward.gold)} Oro · +${formatNumber(reward.xp)} XP`)
+      // Guardia Dominical: el valor ya viene duplicado; la etiqueta lo explica.
+      const sunday = this.world.sundayMults.isActive ? ' ☀️2x' : ''
+      setText(row.reward, `+${formatNumber(reward.gold)} Oro · +${formatNumber(reward.xp)} XP${sunday}`)
       toggleClass(row.el, 'ready', quest.completed && !quest.claimed)
       toggleClass(row.el, 'done', quest.claimed)
       row.reroll.hidden = quest.completed

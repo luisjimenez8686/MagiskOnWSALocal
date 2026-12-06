@@ -75,6 +75,9 @@ const renderer = new Renderer(canvas, sprites)
 void loadExternalSprites(sprites).then((replaced) => {
   if (replaced.length > 0) console.info('[sprites] PNG externos cargados:', replaced.join(', '))
 })
+void renderer.bastion.loadExternal().then((loaded) => {
+  if (loaded.length > 0) console.info('[bastión] PNG externos cargados:', loaded.join(', '))
+})
 
 // ---------- Twitch (solo lectura, vía proceso principal) ----------
 let twitchStatus: TwitchStatus = { state: 'disconnected', channel: null, message: null }
@@ -135,6 +138,7 @@ const EVENT_SOUND: Partial<Record<GameEvent['type'], SoundName>> = {
   achievement: 'levelUp',
   questReady: 'questReady',
   guildChest: 'guildChest',
+  bastionBuilt: 'build',
 }
 
 function handleEvents(): void {
@@ -164,6 +168,7 @@ const loop = new GameLoop({
       uiTimer = 0
       menu.refresh()
       menu.setAlert(world.quests.hasClaimable)
+      menu.updateHud(world)
       // El mercader se fue con el modal abierto.
       if (modal.current === 'merchant' && !world.worldEvents.merchant) modal.hide()
     }

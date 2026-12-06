@@ -13,6 +13,8 @@ export class SettingsTab implements Tab {
   private readonly login: HTMLInputElement
   private readonly reset: HTMLButtonElement
   private readonly afk: HTMLSelectElement
+  private readonly workday: HTMLInputElement
+  private readonly sunday: HTMLInputElement
   private confirmUntil = 0
   private readonly channel: HTMLInputElement
   private readonly twitchBtn: HTMLButtonElement
@@ -36,6 +38,17 @@ export class SettingsTab implements Tab {
       onchange: () => cb.onSettingsChange({ activityEnabled: this.activity.checked }),
     })
     this.login = h('input', { type: 'checkbox', onchange: () => cb.onSettingsChange({ openAtLogin: this.login.checked }) })
+    this.workday = h('input', {
+      type: 'checkbox',
+      onchange: () => cb.onSettingsChange({ workdayMode: this.workday.checked }),
+    })
+    this.sunday = h('input', {
+      type: 'checkbox',
+      onchange: () => {
+        world.setDebugSunday(this.sunday.checked)
+        cb.playClick()
+      },
+    })
     this.afk = h(
       'select',
       { onchange: () => cb.onSettingsChange({ afkMinutes: Number(this.afk.value) }) },
@@ -91,8 +104,10 @@ export class SettingsTab implements Tab {
       h('label', { class: 'row' }, this.activity, h('span', { class: 'grow' }, 'Interacción con teclado/ratón')),
       h('div', { class: 'muted small indent' }, 'Solo cuenta "hubo actividad" para cargar la Energía. Nunca qué teclas pulsas.'),
       h('label', { class: 'row' }, this.login, h('span', { class: 'grow' }, 'Iniciar con Windows')),
-      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Fogata del Viajero tras inactividad'), this.afk),
-      h('div', { class: 'muted small' }, 'El campamento AFK necesita la interacción con teclado/ratón activada.'),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Descansar en el Bastión tras inactividad'), this.afk),
+      h('div', { class: 'muted small' }, 'El descanso AFK necesita la interacción con teclado/ratón activada.'),
+      h('label', { class: 'row' }, this.workday, h('span', { class: 'grow' }, 'Refugio de Fin de Semana en el Bastión')),
+      h('div', { class: 'muted small indent' }, 'Modo Lunes–Viernes: no jugar sábado ni domingo no rompe tu racha ni gasta Escudos.'),
       h('div', { class: 'section' }, 'Twitch (solo lectura)'),
       h('div', { class: 'row' }, this.channel, this.twitchBtn, this.twitchStatus),
       h('div', { class: 'muted small' }, 'Chat: !atacar · !curar · !jefe (3 votos). Cooldown 30 s por espectador. Sin cuenta ni contraseña.'),
@@ -100,7 +115,7 @@ export class SettingsTab implements Tab {
       h(
         'div',
         { class: 'row wrap' },
-        debug('Encender Fogata del Viajero', () => world.forceCamp()),
+        debug('Test AFK (Descanso en el Bastión)', () => world.forceCamp()),
         debug('Goblin del Tesoro', () => world.triggerWorldEvent('goblin')),
         debug('Mercader', () => world.triggerWorldEvent('merchant')),
         debug('Ciclo día/noche', () => world.cycleDayNight()),
@@ -109,7 +124,11 @@ export class SettingsTab implements Tab {
         debug('Desbloquear todas las Regiones (Test)', () => world.debugUnlockRegions()),
         debug('Saltar al Jefe de Expedición (Tramo 5/5)', () => world.debugJumpToBoss()),
         debug('Rotar Crisis del Día', () => world.debugRotateCrisis()),
+        debug('Dar +50 Piedra de Reino y +2000 Oro', () => world.debugGiveBastion()),
+        debug('Alternar Visita al Bastión (Test)', () => world.toggleBastionVisit()),
+        debug('Completar Racha de Hoy (Test)', () => world.debugCompleteStreakDay()),
       ),
+      h('label', { class: 'row' }, this.sunday, h('span', { class: 'grow' }, 'Simular Domingo (Paga Doble 2x)')),
       h('div', { class: 'row end' }, this.reset),
     )
   }
@@ -123,6 +142,8 @@ export class SettingsTab implements Tab {
     this.muted.checked = s.muted
     this.activity.checked = s.activityEnabled
     this.login.checked = s.openAtLogin
+    this.workday.checked = s.workdayMode
+    this.sunday.checked = world.sunday.debugForceSunday
     if (document.activeElement !== this.afk) this.afk.value = String(s.afkMinutes)
     const confirming = performance.now() < this.confirmUntil
     setText(this.reset, confirming ? '¿Seguro? Clic otra vez' : 'Reiniciar partida')

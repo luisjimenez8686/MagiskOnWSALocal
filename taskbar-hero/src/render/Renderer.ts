@@ -11,6 +11,9 @@ import { formatClock, formatNumber } from '../game/format'
 import { frameIndex, type AnimState } from '../game/graphics/SpriteAnimator'
 import type { GameWorld } from '../game/GameWorld'
 import { BiomeRenderer } from './BiomeRenderer'
+import { BastionRenderer } from './bastion/BastionRenderer'
+import { BASTION_LAYOUT } from '../game/bastion/SceneSystem'
+import { GROUND_HEIGHT } from '../game/config'
 import { rowFor, type SpriteLibrary, type SpriteSheet } from './sprites/AssetLoader'
 import type { SpriteKey } from '../game/graphics/SpriteManifest'
 
@@ -72,8 +75,13 @@ function mixHex(a: string, b: string, t: number): string {
  * Trabaja en píxeles lógicos (CSS) y escala por devicePixelRatio. Pixel art sin suavizado.
  */
 export class Renderer {
-  private readonly ctx: CanvasRenderingContext2D
+  /** Contexto de destino actual (se cambia al buffer durante el fundido de escena). */
+  private ctx: CanvasRenderingContext2D
+  private readonly mainCtx: CanvasRenderingContext2D
   private readonly biome = new BiomeRenderer()
+  readonly bastion = new BastionRenderer()
+  /** Buffer de la expedición solo durante el fundido de 400 ms. */
+  private fadeCanvas: HTMLCanvasElement | null = null
   private width = 0
   private height = 0
   private dpr = 1
@@ -89,6 +97,7 @@ export class Renderer {
     const ctx = canvas.getContext('2d', { alpha: true })
     if (!ctx) throw new Error('Canvas 2D no disponible')
     this.ctx = ctx
+    this.mainCtx = ctx
   }
 
   setSprites(sprites: SpriteLibrary): void {
@@ -118,23 +127,21 @@ export class Renderer {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
     this.applyBaseTransform()
 
+    this.phase = world.dayNight.phase
     // Screen shake: SOLO se desplaza el contexto del canvas. La ventana nunca se mueve
     // y las hitboxes (lógica) siguen en su posición base.
     const shake = world.fx.shake
+
+    // Escena: expedición ↔ Bastión con fundido cruzado.
+    const blend = world.scene.blend
+    if (blend < 1) {
+      if (blend <= 0) this.drawExpedition(world)
+      else this.drawExpeditionFaded(world, 1 - blend)
+    }
+    if (blend > 0) this.drawBastion(world, blend)
+
     ctx.save()
     ctx.translate(shake.offsetX, shake.offsetY)
-
-    this.phase = world.dayNight.phase
-    this.biome.draw(ctx, world.biome, this.width, this.height, this.phase)
-
-    if (world.camp.active) this.drawCampfire(world.camp.fireX, world.feetY, world.biome.time)
-    this.drawWorldEvents(world)
-    const combat = world.combat
-    for (const d of combat.dying) this.drawEnemy(d)
-    if (combat.enemy) this.drawEnemy(combat.enemy)
-    if (world.pet) this.drawPet(world.pet)
-    this.drawHero(world)
-    for (const p of combat.projectiles.projectiles) this.drawProjectile(p)
     this.drawParticles(world)
     if (world.settings.debugHitboxes) this.drawDebug(world)
     this.drawFloatingTexts(world)
@@ -144,6 +151,70 @@ export class Renderer {
     ctx.restore()
     this.drawToast(world)
     return this.drawHud(world)
+  }
+
+  /** Capa de la expedición (suelo del bioma, eventos, enemigos, mascota, héroe, proyectiles). */
+  private drawExpedition(world: GameWorld): void {
+    const ctx = this.ctx
+    const shake = world.fx.shake
+    ctx.save()
+    ctx.translate(shake.offsetX, shake.offsetY)
+    this.biome.draw(ctx, world.biome, this.width, this.height, this.phase)
+    this.drawWorldEvents(world)
+    const combat = world.combat
+    for (const d of combat.dying) this.drawEnemy(d)
+    if (combat.enemy) this.drawEnemy(combat.enemy)
+    if (world.pet) this.drawPet(world.pet)
+    this.drawHero(world)
+    for (const p of combat.projectiles.projectiles) this.drawProjectile(p)
+    ctx.restore()
+  }
+
+  /** Durante el fundido la expedición se dibuja en un buffer y se compone con transparencia. */
+  private drawExpeditionFaded(world: GameWorld, alpha: number): void {
+    const main = this.mainCtx
+    let buf = this.fadeCanvas
+    if (!buf) {
+      buf = document.createElement('canvas')
+      this.fadeCanvas = buf
+    }
+    if (buf.width !== this.canvas.width || buf.height !== this.canvas.height) {
+      buf.width = this.canvas.width
+      buf.height = this.canvas.height
+    }
+    const bctx = buf.getContext('2d')
+    if (!bctx) return
+    bctx.setTransform(1, 0, 0, 1, 0, 0)
+    bctx.clearRect(0, 0, buf.width, buf.height)
+    bctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
+    bctx.imageSmoothingEnabled = false
+    this.ctx = bctx
+    try {
+      this.drawExpedition(world)
+    } finally {
+      this.ctx = main
+    }
+    main.save()
+    main.setTransform(1, 0, 0, 1, 0, 0)
+    main.globalAlpha = alpha
+    main.drawImage(buf, 0, 0)
+    main.restore()
+  }
+
+  /** Bastión: estructuras + héroe sentado junto a la fogata con su mascota. Decorativo. */
+  private drawBastion(world: GameWorld, alpha: number): void {
+    this.bastion.draw(this.ctx, world, this.width, this.height, this.dpr, this.phase, alpha)
+    const fireX = this.width * BASTION_LAYOUT.courtyard
+    const feetY = world.feetY
+    const hero = world.hero
+    const heroAt = { centerX: Math.round(fireX - 30), feetY, anim: hero.anim }
+    this.drawShadow({ centerX: heroAt.centerX, feetY, width: hero.width }, alpha)
+    this.drawSprite(heroAt, this.sprites[HERO_SPRITE[world.progress.classId]], { alpha, scaleY: 0.82 })
+    const pet = world.pet
+    if (pet) {
+      const petAt = { centerX: Math.round(fireX + 26), feetY: this.height - GROUND_HEIGHT + 2, anim: pet.anim }
+      this.drawSprite(petAt, this.sprites[PET_SPRITE[pet.def.id]], { alpha, flip: true })
+    }
   }
 
   // ---------------------------------------------------------------- Personajes
@@ -225,8 +296,7 @@ export class Renderer {
       ctx.fill()
     }
 
-    // Junto a la fogata el héroe se sienta (sprite achatado).
-    const top = this.drawCombatant(hero, sheet, false, 1, world.camp.active ? 0.82 : 1)
+    const top = this.drawCombatant(hero, sheet, false, 1)
     if (hero.dead) return
     const enchant = world.progress.inventory.equipped?.enchant
     if (enchant) {
@@ -367,52 +437,6 @@ export class Renderer {
    * Fogata del Viajero: tienda de lona, espada clavada en el suelo, troncos y llama parpadeante,
    * con un halo cálido muy suave (sin tapar el escritorio).
    */
-  private drawCampfire(x: number, feetY: number, t: number): void {
-    const ctx = this.ctx
-    const cx = Math.round(x)
-    const by = Math.round(feetY)
-    const f = Math.floor(t * 8) % 3
-    // Tienda a la derecha de la fogata.
-    const tx = cx + 16
-    ctx.fillStyle = '#1a1c2c'
-    for (let r = 0; r < 18; r++) ctx.fillRect(tx + 13 - Math.floor(r * 0.8) - 1, by - 18 + r, Math.floor(r * 1.6) + 3, 1)
-    for (let r = 0; r < 17; r++) {
-      ctx.fillStyle = r % 6 === 5 ? '#a16207' : '#d6b37a'
-      ctx.fillRect(tx + 13 - Math.floor(r * 0.8), by - 17 + r, Math.floor(r * 1.6) + 1, 1)
-    }
-    ctx.fillStyle = '#3f2a14'
-    ctx.fillRect(tx + 11, by - 9, 4, 9) // entrada
-    ctx.fillStyle = '#7c2d12'
-    ctx.fillRect(tx + 13, by - 21, 1, 4) // mástil
-    ctx.fillStyle = '#b91c1c'
-    ctx.fillRect(tx + 14, by - 21, 4, 2) // banderín
-    // Espada clavada a la izquierda.
-    const sx = cx - 18
-    ctx.fillStyle = '#1a1c2c'
-    ctx.fillRect(sx - 1, by - 19, 4, 17)
-    ctx.fillStyle = '#e2e8f0'
-    ctx.fillRect(sx, by - 14, 2, 14)
-    ctx.fillStyle = '#a16207'
-    ctx.fillRect(sx - 3, by - 15, 8, 2) // guarda
-    ctx.fillRect(sx, by - 19, 2, 4) // empuñadura
-    ctx.fillStyle = '#facc15'
-    ctx.fillRect(sx, by - 20, 2, 1) // pomo
-    ctx.fillStyle = 'rgba(251, 146, 60, 0.16)'
-    ctx.beginPath()
-    ctx.ellipse(cx, by - 8, 22, 14, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#78350f'
-    ctx.fillRect(cx - 9, by - 3, 18, 3)
-    ctx.fillStyle = '#92400e'
-    ctx.fillRect(cx - 6, by - 6, 12, 3)
-    ctx.fillStyle = '#f97316'
-    ctx.fillRect(cx - 6, by - 12, 12, 6)
-    ctx.fillRect(cx - 3 + (f - 1) * 2, by - 18, 6, 6)
-    ctx.fillStyle = '#fde047'
-    ctx.fillRect(cx - 3, by - 12, 6, 6)
-    ctx.fillRect(cx - 1 + (f - 1), by - 15, 3, 3)
-  }
-
   private drawBar(cx: number, y: number, width: number, height: number, ratio: number, color: string): void {
     const ctx = this.ctx
     const x = Math.round(cx - width / 2)
@@ -612,7 +636,10 @@ export class Renderer {
     const phaseIcon = this.phase === 'night' ? ' ☾' : this.phase === 'dusk' ? ' ◐' : ''
     const exp = world.expedition
     const crisis = exp.isCrisis ? ' 🔥' : ''
-    let text = `Nv. ${p.level} | ${exp.hudLabel}${crisis} | Oro: ${formatNumber(p.gold)}${phaseIcon}`
+    const where = world.scene.inBastion ? '🏰 Bastión' : `${exp.hudLabel}${crisis}`
+    // Bien Descansado: icono cálido con los minutos restantes (solo en combate).
+    const rested = !world.scene.inBastion && world.bastion.restedActive ? ` | ☕ ${world.restedMinutesLeft}m` : ''
+    let text = `Nv. ${p.level} | ${where} | Oro: ${formatNumber(p.gold)}${rested}${phaseIcon}`
     const pomo = world.pomodoro
     let timer = ''
     if (pomo.state === 'focus') timer = ` Foco ${formatClock(world.pomodoroRemaining())}`

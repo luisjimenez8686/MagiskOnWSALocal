@@ -79,3 +79,30 @@ hero_warrior: {
 4. Para el `.exe`, vuelve a ejecutar `npm run dist:win` (los PNG se empaquetan desde `public/`).
 
 Borra el PNG para volver al respaldo procedural.
+
+## Bastión (opcional)
+
+Cada estructura del Bastión puede sustituirse por un PNG por nivel (0 = Ruinas … 3 = Maestro):
+
+```
+public/assets/bastion/<buildingId>_lvl<0..3>.png
+```
+
+| `buildingId`   | Estructura           | Tamaño nativo (px) | En pantalla (x2) |
+|----------------|----------------------|--------------------|------------------|
+| `smithy`       | Herrería             | 44 x 34            | 88 x 68          |
+| `courtyard`    | Plaza y Fogata       | 72 x 26            | 144 x 52         |
+| `tavern`       | Taberna del Viajero  | 52 x 42            | 104 x 84         |
+| `arcane_tower` | Torre Arcana         | 24 x 58            | 48 x 116         |
+
+- Fondo **transparente** (nada de cielo: la franja deja ver el escritorio).
+- Se dibujan a escala x2 sin suavizado, centrados en su columna y con el **borde inferior apoyado
+  en el suelo** (la fila de abajo del PNG toca la línea de suelo).
+- Puedes usar otro tamaño: se respeta el del PNG, pero no conviene superar 58 px de alto
+  (116 px en pantalla) porque la franja mide 140 px y los 24 px superiores se desvanecen.
+- El tinte de atardecer/noche se aplica igual a los PNG. Las ventanas iluminadas, el fuego de la
+  forja, el farol y el cristal arcano procedurales **no** se dibujan sobre un PNG de ese nivel
+  (pinta esos detalles en tu arte). La fogata, los estandartes de la Plaza (niveles 2-3) y los
+  Escudos de Racha (6 x 7 px cada uno, en el poste a la derecha de la fogata) siempre se animan
+  encima, en las mismas posiciones que el arte procedural.
+- Los archivos que falten usan el arte procedural: puedes reemplazar solo algunos niveles.

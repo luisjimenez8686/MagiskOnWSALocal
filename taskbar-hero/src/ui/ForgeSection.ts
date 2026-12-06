@@ -55,12 +55,12 @@ export class ForgeSection {
     const p = world.progress
     for (const [r, btn] of this.fuseButtons) {
       const have = fusableCount(p.inventory, r)
-      const cost = fuseCost(r, p.wave)
+      const cost = fuseCost(r, p.wave, world.forgeCostMult)
       setText(btn, `3 ${RARITIES[r].label} → ${RARITIES[nextRarity(r)].label} (${Math.min(have, 3)}/3 · ${formatNumber(cost)} oro)`)
       setDisabled(btn, have < 3 || p.gold < cost)
     }
     const w = p.inventory.equipped
-    const cost = enchantCost(p.wave)
+    const cost = enchantCost(p.wave, world.forgeCostMult)
     const current = w?.enchant ? ENCHANTS[w.enchant] : null
     setText(
       this.enchantInfo,

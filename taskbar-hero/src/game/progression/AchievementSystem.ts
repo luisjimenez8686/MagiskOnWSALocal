@@ -4,6 +4,7 @@ import type { PlayerProgress } from '../Progress'
 import type { BestiarySystem } from './BestiarySystem'
 import type { DailyQuestState } from './DailyQuestSystem'
 import type { ExpeditionState } from '../world/ExpeditionSystem'
+import { BUILDING_IDS, MAX_BUILDING_LEVEL, type BastionState } from '../bastion/BastionSystem'
 import type { Counters } from './ProductivityStats'
 
 /** Lo que los logros pueden consultar (solo lectura). */
@@ -13,6 +14,9 @@ export interface AchievementContext {
   bestiary: BestiarySystem
   quests: DailyQuestState
   expeditions: ExpeditionState
+  bastion: BastionState
+  /** Guardia Dominical activa ahora mismo. */
+  sundayActive: boolean
 }
 
 /** Mejor nivel de expedición superado en cualquier región (histórico). */
@@ -57,6 +61,9 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'enchant', name: 'Encantador', description: 'Encanta tu arma', on: ['forge_used'], check: (_c, e) => e.type === 'forge_used' && e.kind === 'enchant' },
   { id: 'pet_first', name: 'Compañero Fiel', description: 'Desbloquea una mascota', on: ['pet_unlocked'], check: () => true },
   { id: 'pet_all', name: 'Arca de Noé', description: 'Desbloquea las 4 mascotas', on: ['pet_unlocked'], check: (c) => PET_IDS.every((id) => c.progress.pets.unlocked.includes(id)) },
+  { id: 'bastion_first', name: 'Primera Piedra', description: 'Reconstruye tu primer edificio del Bastión', on: ['bastion_upgraded'], check: (c) => BUILDING_IDS.some((id) => c.bastion.levels[id] >= 1) },
+  { id: 'bastion_master', name: 'Señor del Bastión', description: 'Lleva los 4 edificios del Bastión a Nivel 3', on: ['bastion_upgraded'], check: (c) => BUILDING_IDS.every((id) => c.bastion.levels[id] >= MAX_BUILDING_LEVEL) },
+  { id: 'sunday_overtime', name: 'Horas Extra en el Reino', description: 'Completa una expedición o un Pomodoro durante la Guardia Dominical', on: ['expedition_completed', 'pomodoro_completed'], check: (c) => c.sundayActive },
   { id: 'contracts_10', name: 'Mercenario del Gremio', description: 'Completa 10 contratos diarios', on: ['daily_quest_completed'], check: (c) => c.quests.lifetimeCompleted >= 10 },
   { id: 'guild_chest_7', name: 'Socio de Honor', description: 'Abre 7 Cofres del Gremio', on: ['daily_chest_claimed'], check: (c) => c.quests.chestsOpened >= 7 },
   { id: 'night_owl', name: 'Búho Nocturno', description: 'Derrota 25 enemigos nocturnos', on: ['enemy_killed'], check: (c) => c.bestiary.nightKills >= 25 },

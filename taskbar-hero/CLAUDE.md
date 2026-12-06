@@ -48,8 +48,10 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
 - Los biomas solo dibujan una franja de suelo de 12 px: nunca cielo ni fondos opacos.
 - Las hitboxes usan la posición BASE de las entidades (knockback y shake son solo visuales).
 - Todo elemento nuevo clicable debe registrarse en el sistema de hit-testing (`src/input/`). Si no, no recibe clics.
-- Mascotas, fogata, goblin, mercader y toasts se dibujan en el canvas; solo goblin, mercader y mascota
+- Mascotas, goblin, mercader, Bastión y toasts se dibujan en el canvas; solo goblin, mercader y mascota
   son clicables (vía `GameWorld.isInteractiveAt`). Modales y panel llevan `data-interactive`.
+- La escena del Bastión es decorativa: mientras se ve (incluido el fundido) `isInteractiveAt` devuelve
+  false. Solo dibuja la franja inferior de 140 px (sin cielo) con un desvanecido en los 24 px de arriba.
 - El tinte de atardecer/noche usa `source-atop` solo sobre los píxeles del suelo: nunca oscurece el escritorio.
 - Panel desplegable: máximo 360x270 con scroll interno.
 - Solo se envía IPC cuando el estado cambia (nunca en cada mousemove).
@@ -74,13 +76,18 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        RegionRegistry (regiones del Mapa del Reino), ExpeditionSystem (tramos, jefe,
                        crisis del día, sellos, ascensión)
   events/              FxEvents (presentación), GameEventBus (dominio)
-  progression/         Ascension, Offline/Camp, ProductivityStats, Bestiary, Achievements, ToastQueue,
-                       DailyQuestSystem (Tablón de Contratos: 3 misiones diarias + Cofre del Gremio)
+  progression/         Ascension, Offline/AFK, ProductivityStats, Bestiary, Achievements, ToastQueue,
+                       DailyQuestSystem (Tablón de Contratos: 3 misiones diarias + Cofre del Gremio),
+                       StreakSystem (rachas diarias, Escudos, Refugio de Fin de Semana),
+                       SundayBonusSystem (Guardia Dominical: 2x oro/XP/Piedra, nunca rarezas ni offline)
+  bastion/             BastionSystem (Piedra de Reino, 4 edificios, bonos, Bien Descansado),
+                       SceneSystem (escena expedición ↔ Bastión con fundido, posiciones compartidas)
   social/              TwitchSystem (cooldowns y votación del Jefe del Chat)
   graphics/            SpriteAnimator, SpriteManifest (datos de sprites/hitboxes), ParticleSystem, CameraShake
   CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v7), stats...
 src/engine/            Game loop limitado a 30 FPS
 src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
+  bastion/             BastionRenderer (capa estática cacheada + detalles animados), ProceduralBastion
   sprites/             AssetLoader (PNG grid/strips), ProceduralSprites + MedievalSprites (respaldo pixel art)
   StatsCard.ts         Tarjeta RPG 520x280 exportable
 src/audio/             SoundSystem (Web Audio procedural)

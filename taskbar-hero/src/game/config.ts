@@ -121,3 +121,48 @@ export const EXPEDITION = {
   /** Duración del Estandarte de Entrada (s). */
   bannerSeconds: 3.5,
 } as const
+
+/** Rachas diarias (núcleo del paquete H). */
+export const STREAK = {
+  /** Objetivo diario: minutos activos de juego O enemigos derrotados. */
+  activeSecondsGoal: 5 * 60,
+  killsGoal: 15,
+  /** Escudo gratis cada N días consecutivos. */
+  shieldEvery: 7,
+  baseMaxShields: 2,
+  /** Con la Plaza y Fogata a Nivel 3. */
+  courtyardMaxShields: 3,
+  shieldCost: 500,
+} as const
+
+/** Bastión: Piedra de Reino, Bien Descansado y escena. */
+export const BASTION = {
+  stone: {
+    expedition: 3,
+    /** +1 extra cada N niveles de expedición. */
+    expeditionTierStep: 3,
+    dailyQuest: 2,
+    dailyChest: 5,
+    streakDay: 4,
+    pomodoro: 3,
+    /** Bienvenida al migrar una partida existente. */
+    welcome: 5,
+  },
+  /** Bien Descansado: segundos de buff por segundo en el Bastión. */
+  restedPerSecond: 3,
+  /** Mínimo de segundos en el Bastión para anunciar el buff. */
+  restedMinSeconds: 10,
+  restedXpMult: 1.2,
+  restedGoldMult: 1.1,
+  /** Fundido entre escenas (s). */
+  fadeSeconds: 0.4,
+  /** Visita automática del lunes tras el Refugio de Fin de Semana (s). */
+  weekendVisitSeconds: 8,
+} as const
+
+/** Guardia Dominical: paga doble en domingo (oro, XP y Piedra; nunca rarezas ni offline). */
+export const SUNDAY = {
+  mult: 2,
+  /** Tolerancia de retroceso del reloj antes de suspender el bono (ms). */
+  clockToleranceMs: 2 * 60 * 1000,
+} as const

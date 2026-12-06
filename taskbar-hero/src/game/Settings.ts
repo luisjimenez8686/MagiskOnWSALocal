@@ -12,6 +12,11 @@ export interface Settings {
   twitchChannel: string
   /** Debug: dibuja hitboxes, línea de suelo y punto de anclaje de los pies. */
   debugHitboxes: boolean
+  /**
+   * Refugio de Fin de Semana en el Bastión (Modo Días Laborales, Lunes–Viernes): no jugar
+   * sábado ni domingo no rompe la racha ni gasta escudos.
+   */
+  workdayMode: boolean
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -22,6 +27,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   afkMinutes: 5,
   twitchChannel: '',
   debugHitboxes: false,
+  workdayMode: false,
 }
 
 export function sanitizeSettings(raw: unknown): Settings {
@@ -42,5 +48,6 @@ export function sanitizeSettings(raw: unknown): Settings {
         ? r['twitchChannel']
         : DEFAULT_SETTINGS.twitchChannel,
     debugHitboxes: typeof r['debugHitboxes'] === 'boolean' ? r['debugHitboxes'] : DEFAULT_SETTINGS.debugHitboxes,
+    workdayMode: typeof r['workdayMode'] === 'boolean' ? r['workdayMode'] : DEFAULT_SETTINGS.workdayMode,
   }
 }

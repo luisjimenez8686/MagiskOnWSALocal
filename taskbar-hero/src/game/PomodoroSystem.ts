@@ -32,8 +32,11 @@ export class PomodoroSystem {
 
   /** Multiplicador de oro y XP (+25% durante el foco). */
   get rewardMult(): number {
-    return this.state === 'focus' ? POMODORO.rewardMult : 1
+    return this.state === 'focus' ? 1 + (POMODORO.rewardMult - 1) * this.bonusMult : 1
   }
+
+  /** Mejora de recompensas del Pomodoro (Torre Arcana del Bastión: 1.1 = +10%). */
+  bonusMult = 1
 
   /** Devuelve true en el instante en que termina el foco (pasa a boss_fight). */
   update(now: number): boolean {

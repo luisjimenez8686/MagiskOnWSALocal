@@ -27,6 +27,9 @@ export type DomainEvent =
   | { type: 'seal_obtained'; region: string }
   | { type: 'gold_changed'; gold: number }
   | { type: 'pomodoro_completed' }
+  | { type: 'streak_day_completed'; streak: number; date: string }
+  | { type: 'bastion_upgraded'; building: string; level: number }
+  | { type: 'bastion_stone_gained'; amount: number; source: string }
   | { type: 'weapon_looted'; rarity: Rarity }
   | { type: 'ascension'; souls: number; wave: number }
   | { type: 'goblin_caught'; byPet: boolean }

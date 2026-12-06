@@ -17,6 +17,8 @@ export interface StatSources {
   weapon: Weapon | null
   /** Multiplicador final de ataque (perks de Ascensión, mascotas...). */
   attackMult?: number
+  /** Multiplicador de las stats del equipo (Herrería del Bastión). */
+  equipmentMult?: number
 }
 
 /**
@@ -26,7 +28,14 @@ export interface StatSources {
 export function computeStats(src: StatSources): StatBlock {
   const cls = getClass(src.classId)
   const lv = Math.max(0, src.level - 1)
-  const w = src.weapon?.stats ?? {}
+  const raw = src.weapon?.stats ?? {}
+  const em = src.equipmentMult ?? 1
+  const w = {
+    maxHp: (raw.maxHp ?? 0) * em,
+    attack: (raw.attack ?? 0) * em,
+    attackSpeed: (raw.attackSpeed ?? 0) * em,
+    critChance: (raw.critChance ?? 0) * em,
+  }
 
   const baseHp = HERO_BASE.maxHp + lv * HERO_BASE.perLevel.maxHp
   const baseAtk = HERO_BASE.attack + lv * HERO_BASE.perLevel.attack
