@@ -15,6 +15,8 @@ export interface UiCallbacks {
   onResetGame(): void
   playClick(): void
   openStatsCard(): void
+  /** Abre un acto de la Crónica del Reino en el diálogo. */
+  openStory(actId: string): void
   twitch: TwitchControl | null
   /** Importar audios locales (null en el navegador, sin Electron). */
   addMusicFiles: (() => Promise<void>) | null

@@ -13,6 +13,7 @@ export type DomainEvent =
   | { type: 'boss_killed'; enemy: EnemyTypeId }
   | { type: 'crit_hit' }
   | { type: 'ultimate_cast'; classId: ClassId; damage: number }
+  | { type: 'story_act_unlocked'; act: string }
   | { type: 'weather_changed'; weather: WeatherKind; biome: BiomeId }
   | { type: 'manual_click_attack' }
   | { type: 'upgrade_purchased'; id: string }

@@ -1131,3 +1131,79 @@ select {
   color: #e9c46a;
   border-bottom-color: #5a4632;
 }
+
+/* ---------- Crónica del Reino ---------- */
+.story-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.story-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px;
+  border: 1px solid #3a2e26;
+  background: rgba(58, 46, 38, 0.35);
+}
+
+.story-row.fresh {
+  border-color: #c8a45d;
+  background: rgba(200, 164, 93, 0.12);
+}
+
+.story-row.locked {
+  opacity: 0.55;
+}
+
+.story-mark {
+  width: 14px;
+  text-align: center;
+  color: #fde68a;
+}
+
+.story-title {
+  font-size: 11px;
+  color: #e7e5e4;
+}
+
+.story-dialog {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.story-portrait {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  border: 2px solid;
+  background: #1a1520;
+  box-shadow: inset 0 0 0 1px #0a0b12;
+}
+
+.story-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.story-speaker {
+  font-weight: bold;
+  font-size: 11px;
+}
+
+.story-line {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #f5f5f4;
+}
+
+.story-page {
+  text-align: right;
+}

@@ -17,6 +17,7 @@ import { createProceduralLibrary, loadExternalSprites } from './render/sprites/A
 import { MenuPanel } from './ui/MenuPanel'
 import { ModalHost } from './ui/Modal'
 import { showMerchantModal, showOfflineModal } from './ui/WorldModals'
+import { showStoryModal } from './ui/StoryModal'
 import { showStatsCardModal } from './ui/StatsCardModal'
 import type { TwitchControl } from './ui/types'
 import type { TwitchStatus } from '../shared/ipc'
@@ -154,6 +155,10 @@ const menu = new MenuPanel(uiRoot, world, {
   openStatsCard: () => {
     sound.play('click')
     showStatsCardModal(modal, world, sprites, bridge ? { copyImage: bridge.copyImage, savePng: bridge.savePng } : null, playClick)
+  },
+  openStory: (actId) => {
+    sound.play('click')
+    showStoryModal(modal, world, actId, playClick)
   },
   twitch,
   onSettingsChange: changeSettings,

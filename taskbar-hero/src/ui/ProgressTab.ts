@@ -7,6 +7,7 @@ import { ACHIEVEMENTS } from '../game/progression/AchievementSystem'
 import { BESTIARY_IDS, bestiaryBonus, nextMilestone } from '../game/progression/BestiarySystem'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import { QuestBoardSection } from './QuestBoardSection'
+import { StorySection } from './StorySection'
 import { StreakSection } from './StreakSection'
 import type { Tab, UiCallbacks } from './types'
 
@@ -16,7 +17,7 @@ const STATUS: Record<string, string> = {
   boss_fight: '¡Descanso! Derrota al Jefe Pomodoro.',
 }
 
-/** Progreso: Pomodoro, Contratos del Día, Tarjeta RPG, Bestiario y Logros. */
+/** Progreso: Pomodoro, Contratos del Día, Tarjeta RPG, Crónica del Reino, Bestiario y Logros. */
 export class ProgressTab implements Tab {
   readonly id = 'progress'
   readonly label = '📜 Progreso'
@@ -32,11 +33,13 @@ export class ProgressTab implements Tab {
   private readonly achCount = h('span', { class: 'muted small' })
   private readonly quests: QuestBoardSection
   private readonly streak: StreakSection
+  private readonly story: StorySection
   private readonly music: MusicSection
 
   constructor(world: GameWorld, cb: UiCallbacks) {
     this.quests = new QuestBoardSection(world, cb)
     this.streak = new StreakSection(world, cb)
+    this.story = new StorySection(world, cb)
     this.music = new MusicSection(world, cb, true)
     this.start = h('button', {
       onclick: () => {
@@ -95,6 +98,7 @@ export class ProgressTab implements Tab {
         h('div', { class: 'grow muted small' }, 'Tarjeta compartible con tus estadísticas de hoy.'),
         h('button', { class: 'small-btn', onclick: () => cb.openStatsCard() }, 'Tarjeta RPG'),
       ),
+      this.story.el,
       h('div', { class: 'section' }, 'Bestiario'),
       h('div', { class: 'muted small' }, 'Hitos de bajas: +2% / +5% / +10% / +15% de daño contra ese tipo.'),
       bestiary,
@@ -116,6 +120,7 @@ export class ProgressTab implements Tab {
     setDisabled(this.cancel, pomo.state !== 'focus')
     this.quests.refresh()
     this.streak.refresh()
+    this.story.refresh()
 
     for (const [id, el] of this.beasts) {
       const kills = world.bestiary.kills(id as keyof typeof ENEMY_DEFS)

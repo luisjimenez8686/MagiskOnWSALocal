@@ -92,6 +92,8 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        RegionRegistry (6 regiones jugables + Trono del Vacío próximamente; la Ascensión sigue pidiendo 4 Sellos), ExpeditionSystem (tramos, jefe,
                        crisis del día, sellos, ascensión)
   events/              FxEvents (presentación), GameEventBus (dominio)
+  story/               StoryCampaign (Crónica del Reino: 9 actos con 7 personajes, se desbloquean con el
+                       avance real de expediciones/ascensión; solo se guardan actos leídos y anunciados)
   progression/         Ascension, Offline/AFK, ProductivityStats, Bestiary, Achievements, ToastQueue,
                        DailyQuestSystem (Tablón de Contratos: 3 misiones diarias + Cofre del Gremio),
                        StreakSystem (rachas diarias, Escudos, Refugio de Fin de Semana, bono +5%/día
@@ -118,6 +120,7 @@ src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
 src/audio/             SoundSystem (efectos) y MusicPlayer (música: AudioContext y volumen propios, fundidos
                        con rampas, generador planificado cada 250 ms, pistas locales como Blob URL)
 src/ui/                Panel desplegable (Mapa, Mejoras, Equipo, Progreso, Ajustes) y modales
+                       (StorySection en Progreso + StoryModal: diálogos con retrato y paginado)
 src/platform/          SteamBridge (stub)
 src/input/             Puntero, hit-testing y click-through
 src/main.ts            Bootstrap del renderer (conecta todo)

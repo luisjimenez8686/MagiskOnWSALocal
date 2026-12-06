@@ -26,6 +26,7 @@ import { newDailyQuestState, parseDailyQuests, type DailyQuestState } from './pr
 import { migrateFromWaves, newExpeditionState, parseExpeditions, type ExpeditionState } from './world/ExpeditionSystem'
 import { migrateBastion, newBastionState, parseBastion, type BastionState } from './bastion/BastionSystem'
 import { newStreakState, parseStreak, type StreakState } from './progression/StreakSystem'
+import { newStoryState, parseStory, type StoryState } from './story/StoryCampaign'
 import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type ProductivityState } from './progression/ProductivityStats'
 
 /**
@@ -81,6 +82,8 @@ export interface SaveData {
   /** v8: Bastión, rachas y Guardia Dominical. */
   bastion: BastionState
   streak: StreakState
+  /** Crónica del Reino: actos leídos y anunciados (opcional en guardados antiguos). */
+  story: StoryState
   lastSundayGreetingDate: string
   savedAt: number
   /** Momento del guardado (ms epoch), para el progreso offline. */
@@ -107,6 +110,7 @@ export interface LoadedGame {
   expeditions: ExpeditionState
   bastion: BastionState
   streak: StreakState
+  story: StoryState
   lastSundayGreetingDate: string
 }
 
@@ -333,6 +337,7 @@ export function migrateSave(raw: unknown): LoadedGame {
         ? parseExpeditions(o['expeditions'])
         : migrateFromWaves(progress.wave, o['seals'], progress.ascension.ascensions),
     streak,
+    story: parseStory(o['story']),
     bastion:
       o['bastion'] !== undefined
         ? parseBastion(o['bastion'])
@@ -353,6 +358,7 @@ export interface MetaData {
   expeditions: ExpeditionState
   bastion: BastionState
   streak: StreakState
+  story: StoryState
   lastSundayGreetingDate: string
 }
 
@@ -369,6 +375,7 @@ export function serialize(
     expeditions: newExpeditionState(),
     bastion: newBastionState(),
     streak: newStreakState(),
+    story: newStoryState(),
     lastSundayGreetingDate: '',
   },
 ): SaveData {
@@ -395,6 +402,7 @@ export function serialize(
     expeditions: meta.expeditions,
     bastion: meta.bastion,
     streak: meta.streak,
+    story: meta.story,
     lastSundayGreetingDate: meta.lastSundayGreetingDate,
     savedAt: now,
     lastSavedTimestamp: now,

@@ -56,6 +56,7 @@ import { tryBuyUpgrade, type BuyResult, type UpgradeId } from './UpgradeSystem'
 import { BiomeSystem, type BiomeId } from './world/BiomeSystem'
 import { BastionSystem, BUILDINGS, newBastionState, type BastionModifiers, type BuildingId, type UpgradeCheck } from './bastion/BastionSystem'
 import { BASTION_ANCHORS, BASTION_LAYOUT, SceneSystem } from './bastion/SceneSystem'
+import { ACTS, newStoryState, StoryCampaign, type StoryAct } from './story/StoryCampaign'
 import { newStreakState, streakBonus, StreakSystem, type GapOutcome, type StreakMilestone } from './progression/StreakSystem'
 import { SundayBonusSystem, type SundayMultipliers } from './progression/SundayBonusSystem'
 import { ExpeditionSystem, newExpeditionState, type ExpeditionResult } from './world/ExpeditionSystem'
@@ -124,6 +125,9 @@ export class GameWorld {
   readonly bastion: BastionSystem
   /** Rachas diarias (objetivo del día, escudos, Refugio de Fin de Semana). */
   readonly streak: StreakSystem
+  /** Crónica del Reino (trama principal). */
+  readonly story = new StoryCampaign(newStoryState())
+  private storyChecked = false
   /** Guardia Dominical (paga doble). */
   readonly sunday: SundayBonusSystem
   /** Último domingo en que se mostró el saludo dominical. */
@@ -359,6 +363,11 @@ export class GameWorld {
   }
 
   update(dt: number): void {
+    // Primer tick (ya cargada la partida): avisos pendientes de la Crónica.
+    if (!this.storyChecked) {
+      this.storyChecked = true
+      this.announceStory()
+    }
     if (this.pomodoro.update(this.now())) this.summonPomodoroBoss()
     if (this.dayNight.update(dt)) this.onPhaseChanged()
     this.dailyTimer -= dt
@@ -659,6 +668,7 @@ export class GameWorld {
     this.syncPower()
     this.refreshStats('full')
     this.fx.notify(`¡Ascensión! +${souls} Fragmentos de Alma`, 4)
+    this.announceStory()
     this.fx.particles.goldenAura(this.hero.centerX, this.hero.feetY, 40, 20)
     this.fx.events.push({ type: 'levelUp', level: 1 })
     this.fx.bus.emit({ type: 'ascension', souls, wave })
@@ -1297,6 +1307,7 @@ export class GameWorld {
       expeditions: this.expedition.state,
       bastion: this.bastion.state,
       streak: this.streak.state,
+      story: this.story.state,
       lastSundayGreetingDate: this.lastSundayGreetingDate,
     })
   }
@@ -1317,6 +1328,7 @@ export class GameWorld {
     this.syncPet()
     this.bastion.state = game.bastion
     this.streak.state = game.streak
+    this.story.state = game.story
     this.lastSundayGreetingDate = game.lastSundayGreetingDate
     this.sunday.setLastSaved(game.lastSavedTimestamp)
     this.applyBastionModifiers()
@@ -1336,6 +1348,7 @@ export class GameWorld {
     this.expedition.ensureCrisis(dayKey(this.now()))
     this.bastion.state = newBastionState()
     this.streak.state = newStreakState()
+    this.story.state = newStoryState()
     this.ultimate.reset(false)
     this.lastSundayGreetingDate = ''
     this.scene.leave()
@@ -1551,8 +1564,33 @@ export class GameWorld {
       this.toasts.push('🔰 ¡Sello obtenido!', def.seal)
       this.fx.bus.emit({ type: 'seal_obtained', region: r.region })
     }
-    if (r.chapter) this.toasts.push(`📖 Crónica: ${def.name}`, def.storyChapters[r.chapter])
+    if (r.chapter) this.toasts.push(`📜 ${def.name}`, def.storyChapters[r.chapter])
     this.checkRegionUnlocks()
+    this.announceStory()
+  }
+
+  // ---------- Crónica del Reino ----------
+
+  /** Avisa (una sola vez) de los actos de la trama recién desbloqueados. */
+  announceStory(): void {
+    const fresh = this.story.takeNewlyUnlocked(this.expedition.state)
+    if (fresh.length === 0) return
+    for (const act of fresh) this.fx.bus.emit({ type: 'story_act_unlocked', act: act.id })
+    const first = fresh[0]
+    // Guardados con progreso previo: un solo aviso en vez de una ráfaga.
+    if (fresh.length === 1 && first) this.toasts.push('📖 Nuevo acto en la Crónica', `${first.title} · Menú → Progreso`, 6, '#fde68a')
+    else this.toasts.push('📖 Crónica del Reino', `${fresh.length} actos por leer · Menú → Progreso`, 6, '#fde68a')
+    this.requestSave()
+  }
+
+  /** Actos visibles en la Crónica con su estado. */
+  storyActs(): Array<{ act: StoryAct; unlocked: boolean; read: boolean }> {
+    return ACTS.map((act) => ({ act, unlocked: this.story.isUnlocked(act, this.expedition.state), read: this.story.isRead(act.id) }))
+  }
+
+  /** El jugador terminó de leer un acto. */
+  readStoryAct(id: string): void {
+    if (this.story.markRead(id)) this.requestSave()
   }
 
   /** Abre las regiones cuyas condiciones ya se cumplen (nivel, Sellos, expediciones). */
