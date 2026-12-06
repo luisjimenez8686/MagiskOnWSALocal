@@ -1,3 +1,4 @@
+import { WEATHER_INFO } from '../game/world/WeatherSystem'
 import type { GameWorld } from '../game/GameWorld'
 import { formatNumber } from '../game/format'
 import { flameTier } from '../game/progression/StreakSystem'
@@ -22,6 +23,8 @@ export class MenuPanel {
   private readonly sundayBadge: HTMLElement
   private readonly streakBadge: HTMLElement
   private readonly ultButton: HTMLButtonElement
+  private readonly weatherBadge: HTMLElement
+  private weatherSig = ''
   private ultSig = ''
   private readonly xpStrip: HTMLElement
   private readonly xpFill: HTMLElement
@@ -95,10 +98,11 @@ export class MenuPanel {
       },
       '⚡ 0%',
     )
+    this.weatherBadge = h('span', { id: 'weather-badge', class: 'hud-chip', [INTERACTIVE_ATTR]: true, 'data-tip': '', hidden: true }, '')
     this.xpFill = h('div', { class: 'xp-fill' })
     // Barra de XP de 2 px bajo el mini HUD (zona de 5 px para el tooltip).
     this.xpStrip = h('div', { id: 'xp-strip', [INTERACTIVE_ATTR]: true, 'data-tip': '' }, this.xpFill)
-    this.hudBar = h('div', { id: 'hud-bar' }, this.ultButton, this.streakBadge, this.sundayBadge, this.bastionButton, this.button)
+    this.hudBar = h('div', { id: 'hud-bar' }, this.ultButton, this.weatherBadge, this.streakBadge, this.sundayBadge, this.bastionButton, this.button)
     root.append(this.panel, this.hudBar, this.xpStrip)
     this.select(first)
   }
@@ -123,6 +127,7 @@ export class MenuPanel {
     const inBastion = world.scene.inBastion
     if (this.bastionButton.hidden === inBastion) this.bastionButton.hidden = !inBastion
     this.updateUltButton(world)
+    this.updateWeatherBadge(world)
     // Solo toca el DOM si algo visible cambió.
     const p = world.progress
     const need = world.xpToNext
@@ -143,6 +148,19 @@ export class MenuPanel {
       `Bono de constancia: +${bonus}% XP y Oro`,
       `Escudos: ${s.shields}`,
     ].join(' · ')
+  }
+
+  /** Indicador del clima (oculto si está desactivado). Tooltip de 1 línea con el bono activo. */
+  private updateWeatherBadge(world: GameWorld): void {
+    const w = world.weather
+    const sig = `${w.enabled}|${w.kind}|${world.progress.classId}`
+    if (sig === this.weatherSig) return
+    this.weatherSig = sig
+    this.weatherBadge.hidden = !w.enabled
+    const info = WEATHER_INFO[w.kind]
+    setText(this.weatherBadge, `${info.icon} ${info.name}`)
+    this.weatherBadge.style.color = info.color
+    this.weatherBadge.dataset['tip'] = world.weatherLabel || info.name
   }
 
   /** [⚡ ULT]: % de carga; dorado al 100% (en modo manual invita a pulsarlo). */

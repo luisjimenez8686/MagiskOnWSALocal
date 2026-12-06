@@ -1,3 +1,5 @@
+import type { WeatherKind } from '../world/WeatherSystem'
+import type { BiomeId } from '../world/BiomeSystem'
 import type { ClassId } from '../classes/ClassRegistry'
 import type { EnemyTypeId } from '../entities/Enemy'
 import type { Rarity } from '../items/ItemCatalog'
@@ -11,6 +13,7 @@ export type DomainEvent =
   | { type: 'boss_killed'; enemy: EnemyTypeId }
   | { type: 'crit_hit' }
   | { type: 'ultimate_cast'; classId: ClassId; damage: number }
+  | { type: 'weather_changed'; weather: WeatherKind; biome: BiomeId }
   | { type: 'manual_click_attack' }
   | { type: 'upgrade_purchased'; id: string }
   /** Objeto de equipo obtenido en COMBATE (no cuenta la forja ni el mercader). */

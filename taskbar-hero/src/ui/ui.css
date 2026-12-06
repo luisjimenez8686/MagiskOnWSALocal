@@ -65,6 +65,10 @@
   }
 }
 
+#weather-badge {
+  cursor: default;
+}
+
 #streak-badge {
   cursor: default;
   color: #9ca3af;
@@ -118,6 +122,7 @@
 
 /* Tooltip propio: no captura el ratón (solo la insignia es interactiva). */
 #streak-badge:hover::after,
+#weather-badge:hover::after,
 #sunday-badge:hover::after {
   content: attr(data-tip);
   position: absolute;

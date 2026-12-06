@@ -1,6 +1,7 @@
 import { CLASSES, getClass, type ClassConfig, type ClassId } from './classes/ClassRegistry'
 import { CombatSystem, type EffectiveStats } from './CombatSystem'
 import { BackgroundSystem } from './world/BackgroundSystem'
+import { WEATHER, WEATHER_INFO, WeatherSystem, weatherModifiers, type WeatherModifiers } from './world/WeatherSystem'
 import { ULTIMATE, ULTIMATE_BY_CLASS, ULTIMATES, UltimateSystem, type UltimateImpact, type UltimateKind } from './abilities/UltimateSystem'
 import { BASTION, CRIT_HARD_CAP, LEVEL_MILESTONE_EVERY, LIMITS, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
@@ -50,7 +51,7 @@ import { DEFAULT_SETTINGS, type Settings } from './Settings'
 import { computeStats, xpToNextLevel, type StatBlock } from './stats'
 import type { Rng } from './types'
 import { tryBuyUpgrade, type BuyResult, type UpgradeId } from './UpgradeSystem'
-import { BiomeSystem } from './world/BiomeSystem'
+import { BiomeSystem, type BiomeId } from './world/BiomeSystem'
 import { BastionSystem, BUILDINGS, newBastionState, type BastionModifiers, type BuildingId, type UpgradeCheck } from './bastion/BastionSystem'
 import { BASTION_ANCHORS, BASTION_LAYOUT, SceneSystem } from './bastion/SceneSystem'
 import { newStreakState, streakBonus, StreakSystem, type GapOutcome, type StreakMilestone } from './progression/StreakSystem'
@@ -62,6 +63,7 @@ import { NO_MODS, type EnemyMods } from './entities/Enemy'
 import { rollLootSlot, type DropSource, type LootContext } from './items/LootEngine'
 
 const VETERAN_FLAME = ['#fb923c', '#f59e0b', '#fde047'] as const
+const LIGHTNING_COLORS = ['#e0f2fe', '#7dd3fc', '#ffffff'] as const
 const HOLY_COLORS = ['#ffffff', '#fff7cc', '#fde68a', '#facc15'] as const
 const ARROW_COLORS = ['#34d399', '#a7f3d0', '#ffffff'] as const
 const METEOR_COLORS = ['#f97316', '#fb923c', '#fde047', '#292524', '#7c2d12'] as const
@@ -82,6 +84,7 @@ export class GameWorld {
   private auraTimer = 0
   /** Daño acumulado del lanzamiento en curso (para el evento ultimate_cast). */
   private ultDamage = 0
+  private weatherBiome: BiomeId | null = null
   readonly hero: Hero
   readonly fx: Fx
   readonly combat: CombatSystem
@@ -90,6 +93,10 @@ export class GameWorld {
   readonly ultimate = new UltimateSystem()
   /** Escenario con parallax (scroll suavizado y reloj ambiental). */
   readonly background = new BackgroundSystem()
+  /** Clima dinámico por bioma (bonos por clase, rayos, partículas). */
+  readonly weather: WeatherSystem
+  /** Modificadores del clima de este frame (se recalculan en update). */
+  weatherMods: WeatherModifiers = weatherModifiers('clear', 'warrior')
   private readonly ultImpacts: UltimateImpact[] = []
   readonly biome: BiomeSystem
   readonly camp = new CampSystem()
@@ -199,6 +206,7 @@ export class GameWorld {
       this.saveRequested = true
     })
     this.biome = new BiomeSystem(rng)
+    this.weather = new WeatherSystem(rng)
     this.worldEvents = new WorldEventSystem(rng)
     this.combat = new CombatSystem(this.hero, this.fx, rng, {
       effectiveStats: () => this.effectiveStats(),
@@ -211,11 +219,14 @@ export class GameWorld {
         this.ultimate.scroll(dx)
       },
       onHeroAttack: () => this.ultimate.charge(ULTIMATE.perAttack),
+      lifestealBonus: () => this.weatherMods.lifestealBonus,
+      enemyAttackSpeedMult: () => this.weatherMods.enemyAttackSpeedMult,
       enchant: () => this.progress.inventory.equipped.weapon?.enchant ?? null,
       damageMult: (e) =>
         this.bestiary.damageMult(e.def.id) *
         this.mechanic.damageMult *
         (e.vulnerableTime > 0 ? ULTIMATE.arrowRain.vulnerableMult : 1) *
+        this.weatherMods.damageMult *
         (this.dayNight.isNight ? 1 + this.equipBonuses.nightDamagePercent : 1),
       equipment: () => this.equipBonuses,
       onHeroDown: (e) => this.onHeroDown(e),
@@ -292,7 +303,7 @@ export class GameWorld {
 
   /** Multiplicador total de oro (Pomodoro + Ascensión + mascota). */
   get goldMult(): number {
-    return this.pomodoro.rewardMult * this.passiveGoldMult * (1 + this.streakBonus)
+    return this.pomodoro.rewardMult * this.passiveGoldMult * (1 + this.streakBonus) * this.weatherMods.goldMult
   }
 
   /** Bono pasivo de constancia (+5% XP y Oro por día de racha, tope +35%). */
@@ -316,12 +327,10 @@ export class GameWorld {
   effectiveStats(): EffectiveStats {
     const s = this.stats
     return {
-      attack: s.attack,
-      attackSpeed: s.attackSpeed * this.hero.attackSpeedMultiplier() * this.perks.attackSpeedMult,
-      critChance: Math.min(
-        CRIT_HARD_CAP,
-        s.critChance + this.mechanic.critBonus,
-      ),
+      attack: Math.round(s.attack * this.weatherMods.attackMult),
+      attackSpeed:
+        s.attackSpeed * this.hero.attackSpeedMultiplier() * this.perks.attackSpeedMult * this.weatherMods.attackSpeedMult,
+      critChance: Math.min(CRIT_HARD_CAP, s.critChance + this.mechanic.critBonus + this.weatherMods.critBonus),
     }
   }
 
@@ -356,6 +365,7 @@ export class GameWorld {
     this.updateScene(dt)
     this.combat.update(dt)
     this.background.update(dt)
+    this.updateWeather(dt)
     this.updateUltimate(dt)
     this.expedition.update(dt)
     this.crisisTimer -= dt
@@ -451,6 +461,43 @@ export class GameWorld {
       this.fx.notify('¡De vuelta a la aventura!', 2)
     }
     this.ultimate.charge(ULTIMATE.perPulse)
+  }
+
+  // ---------- Clima ----------
+
+  private updateWeather(dt: number): void {
+    const w = this.weather
+    const set = this.settings
+    const biome = this.biome.current.id
+    let changed = w.setMode(set.weatherMode, set.weatherEnabled)
+    if (biome !== this.weatherBiome) {
+      this.weatherBiome = biome
+      if (w.onBiome(biome)) changed = true
+    }
+    if (w.update(dt, this.width, this.groundTop)) changed = true
+    if (changed && w.enabled) {
+      const info = WEATHER_INFO[w.kind]
+      this.fx.notify(`${info.icon} ${info.name}`, 2.5)
+      this.fx.bus.emit({ type: 'weather_changed', weather: w.kind, biome })
+    }
+    this.weatherMods = w.modifiers(this.progress.classId)
+    this.ultimate.weatherMult = this.weatherMods.energyChargeMult
+    if (w.strikeX !== null) this.onLightning()
+  }
+
+  /** Cae un rayo: 40% de probabilidad de golpear al enemigo vivo (0.5x ataque, chispas celestes). */
+  private onLightning(): void {
+    this.fx.events.push({ type: 'thunder' })
+    const enemy = this.combat.enemy
+    if (!enemy || enemy.dead || this.scene.inBastion || this.rng() >= WEATHER.lightningHitChance) return
+    this.weather.redirectLightning(enemy.centerX)
+    this.combat.ultimateStrike(WEATHER.lightningDamageRatio, 'roll')
+    this.fx.particles.puff(enemy.centerX, enemy.feetY - enemy.height / 2, LIGHTNING_COLORS, 4, 10)
+  }
+
+  /** Debug/ajustes: clima activo legible para el HUD. */
+  get weatherLabel(): string {
+    return this.weatherMods.label
   }
 
   // ---------- Habilidades Definitivas ----------

@@ -13,6 +13,7 @@ export type SoundName =
   | 'ultHoly'
   | 'ultArrowRain'
   | 'ultMeteor'
+  | 'thunder'
   | 'loot'
   | 'questReady'
   | 'guildChest'
@@ -107,6 +108,10 @@ export class SoundSystem {
         this.tone('triangle', 660, t, 0.3, 0.1, 1760)
         ;[0.4, 0.56, 0.72, 0.88, 1.04, 1.2].forEach((d, i) => this.tone('square', 1400 - i * 40, t + d, 0.06, 0.06, 500))
         break
+      case 'thunder':
+        // Trueno lejano: ruido grave (paso bajo ~180 Hz), cola larga y volumen muy suave.
+        this.noise(t, 1.6, 0.15, 180)
+        break
       case 'ultMeteor':
         // Runa que zumba, silbido de caída y explosión grave (0.8 s).
         this.tone('sawtooth', 220, t, 0.5, 0.05, 330, 900)
@@ -169,7 +174,7 @@ export class SoundSystem {
   /** Un oscilador con envolvente corta (ataque rápido, caída exponencial) y glissando opcional. */
   /** Ráfaga corta de ruido blanco filtrado (explosiones). El buffer se crea una sola vez. */
   private noiseBuffer: AudioBuffer | null = null
-  private noise(start: number, duration: number, gain: number): void {
+  private noise(start: number, duration: number, gain: number, lowpassHz?: number): void {
     const ctx = this.ctx
     const master = this.master
     if (!ctx || !master) return
@@ -182,12 +187,19 @@ export class SoundSystem {
     }
     const src = ctx.createBufferSource()
     src.buffer = this.noiseBuffer
+    src.loop = true
     const filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(1800, start)
-    filter.frequency.exponentialRampToValueAtTime(200, start + duration)
+    if (lowpassHz !== undefined) {
+      filter.frequency.setValueAtTime(lowpassHz, start)
+      filter.Q.value = 0.7
+    } else {
+      filter.frequency.setValueAtTime(1800, start)
+      filter.frequency.exponentialRampToValueAtTime(200, start + duration)
+    }
     const env = ctx.createGain()
-    env.gain.setValueAtTime(gain, start)
+    env.gain.setValueAtTime(0.0001, start)
+    env.gain.exponentialRampToValueAtTime(gain, start + 0.05)
     env.gain.exponentialRampToValueAtTime(0.0001, start + duration)
     src.connect(filter)
     filter.connect(env)

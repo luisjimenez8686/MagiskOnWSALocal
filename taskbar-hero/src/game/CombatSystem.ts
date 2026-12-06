@@ -26,6 +26,10 @@ export interface CombatHooks {
   onScroll(dx: number): void
   /** Encantamiento del arma equipada. */
   enchant(): Enchant | null
+  /** Robo de vida extra temporal (clima: Ceniza para el Paladín). */
+  lifestealBonus(): number
+  /** Multiplicador de la velocidad de ataque enemiga (clima: Ventisca -20%). */
+  enemyAttackSpeedMult(): number
   /** Bonus de daño contra este enemigo (hitos del bestiario). */
   damageMult(enemy: Enemy): number
   /** El héroe cayó ante `enemy` (las expediciones retroceden al tramo 1 si era el Jefe). */
@@ -131,7 +135,7 @@ export class CombatSystem {
         hero.beginAttack(this.hooks.effectiveStats().attackSpeed)
       }
       if (gap <= enemy.def.range + 0.5 && enemy.attackCooldown <= 0 && !enemy.isAttacking) {
-        enemy.beginAttack(enemy.attackSpeedNow(ENCHANT_EFFECTS.ice.attackSpeedMult))
+        enemy.beginAttack(enemy.attackSpeedNow(ENCHANT_EFFECTS.ice.attackSpeedMult) * this.hooks.enemyAttackSpeedMult())
       }
     }
     if (heroImpact && enemy && !enemy.dead && !hero.dead) this.heroStrike(enemy, cls)
@@ -410,7 +414,7 @@ export class CombatSystem {
       this.fx.shake.shake(crit ? 'medium' : 'light')
       this.fx.events.push(source === 'manual' ? { type: 'manualHit' } : { type: 'hit', crit, target: 'enemy' })
     }
-    const lifesteal = this.hooks.classConfig().lifesteal
+    const lifesteal = this.hooks.classConfig().lifesteal + this.hooks.lifestealBonus()
     if (lifesteal > 0 && source !== 'pet' && !this.hero.dead) this.hero.heal(damage * lifesteal)
     if (killed) this.killEnemy(enemy)
   }

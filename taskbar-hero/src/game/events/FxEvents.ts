@@ -14,6 +14,7 @@ export type GameEvent =
   | { type: 'loot'; rarity: string }
   /** Habilidad Definitiva lanzada (sonido por clase). */
   | { type: 'ultimate'; kind: 'holy' | 'arrowRain' | 'meteor' }
+  | { type: 'thunder' }
   | { type: 'boost' }
   | { type: 'progressChanged' }
   | { type: 'eventSpawned' }

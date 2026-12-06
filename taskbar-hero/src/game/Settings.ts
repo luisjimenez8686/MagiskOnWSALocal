@@ -1,3 +1,4 @@
+import { isWeatherMode, type WeatherMode } from './world/WeatherSystem'
 import { BACKGROUND, clampOpacity, isSceneTime, type BackgroundMode, type SceneTime } from './world/BackgroundSystem'
 
 /** Preferencias del usuario. Se guardan junto con la partida. */
@@ -27,6 +28,10 @@ export interface Settings {
   backgroundOpacity: number
   /** Hora visual del escenario (no cambia la jugabilidad nocturna). */
   sceneTime: SceneTime
+  /** Clima dinámico (lluvia, niebla, ceniza, ventisca) con bonos por clase. */
+  weatherEnabled: boolean
+  /** Rotación automática por bioma o clima forzado. */
+  weatherMode: WeatherMode
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -42,6 +47,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   backgroundMode: 'full',
   backgroundOpacity: BACKGROUND.opacityDefault,
   sceneTime: 'auto',
+  weatherEnabled: true,
+  weatherMode: 'auto',
 }
 
 export function sanitizeSettings(raw: unknown): Settings {
@@ -71,5 +78,7 @@ export function sanitizeSettings(raw: unknown): Settings {
         ? clampOpacity(r['backgroundOpacity'])
         : DEFAULT_SETTINGS.backgroundOpacity,
     sceneTime: isSceneTime(r['sceneTime']) ? r['sceneTime'] : DEFAULT_SETTINGS.sceneTime,
+    weatherEnabled: typeof r['weatherEnabled'] === 'boolean' ? r['weatherEnabled'] : DEFAULT_SETTINGS.weatherEnabled,
+    weatherMode: isWeatherMode(r['weatherMode']) ? r['weatherMode'] : DEFAULT_SETTINGS.weatherMode,
   }
 }

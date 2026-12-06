@@ -13,6 +13,7 @@ import { frameIndex, type AnimState } from '../game/graphics/SpriteAnimator'
 import type { GameWorld } from '../game/GameWorld'
 import { BiomeRenderer } from './BiomeRenderer'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
+import { WeatherRenderer } from './WeatherRenderer'
 import { BackgroundSystem } from '../game/world/BackgroundSystem'
 import { BastionRenderer } from './bastion/BastionRenderer'
 import { BASTION_LAYOUT } from '../game/bastion/SceneSystem'
@@ -93,6 +94,8 @@ export class Renderer {
   private hudText = ''
   private hudWidth = 0
   private phase: DayPhase = 'day'
+  private readonly weather = new WeatherRenderer()
+  private blizzard = false
   private readonly duskColors = new Map<string, string>()
 
   constructor(
@@ -133,6 +136,7 @@ export class Renderer {
     this.applyBaseTransform()
 
     // Fase visual: la real o la forzada en Ajustes (no cambia la jugabilidad nocturna).
+    this.blizzard = world.weather.enabled && world.weather.kind === 'blizzard'
     this.phase = BackgroundSystem.visualPhase(world.dayNight.phase, world.settings.sceneTime)
     // Screen shake: SOLO se desplaza el contexto del canvas. La ventana nunca se mueve
     // y las hitboxes (lógica) siguen en su posición base.
@@ -188,6 +192,7 @@ export class Renderer {
     if (world.pet) this.drawPet(world.pet)
     this.drawHero(world)
     for (const p of combat.projectiles.projectiles) this.drawProjectile(p)
+    this.weather.draw(ctx, world, this.width, this.height - GROUND_HEIGHT)
     ctx.restore()
   }
 
@@ -379,7 +384,8 @@ export class Renderer {
     if (enemy.dead) return
     const barY = Math.min(top, enemy.bounds.y) - 7
     const barW = Math.max(26, enemy.width)
-    this.drawBar(enemy.centerX, barY, barW, 4, enemy.hp / enemy.maxHp, '#ef4444')
+    // Ventisca: tinte azul frío muy sutil en la barra de vida (ataque enemigo -20%).
+    this.drawBar(enemy.centerX, barY, barW, 4, enemy.hp / enemy.maxHp, this.blizzard ? '#d9667a' : '#ef4444')
     // Barrera de Escarcha: escudo azul encima de la vida.
     if (enemy.shield > 0 && enemy.maxShield > 0) {
       this.drawBar(enemy.centerX, barY - 3, barW, 2, enemy.shield / enemy.maxShield, '#93c5fd')

@@ -81,6 +81,8 @@ export class UltimateSystem {
   craterX = 0
   /** Multiplicador de carga (Torre Arcana, Piedra de Afilar). */
   chargeMult = 1
+  /** Multiplicador temporal (clima: Tormenta para el Archimago). */
+  weatherMult = 1
 
   get ready(): boolean {
     return this.energy >= ULTIMATE.max
@@ -97,7 +99,7 @@ export class UltimateSystem {
   /** Suma energía (no carga mientras se lanza). */
   charge(amount: number): void {
     if (this.cast) return
-    this.energy = Math.min(ULTIMATE.max, this.energy + amount * this.chargeMult)
+    this.energy = Math.min(ULTIMATE.max, this.energy + amount * this.chargeMult * this.weatherMult)
   }
 
   /** Empieza el lanzamiento si hay energía. Devuelve false si no se pudo. */

@@ -145,6 +145,7 @@ const EVENT_SOUND: Partial<Record<GameEvent['type'], SoundName>> = {
   questReady: 'questReady',
   guildChest: 'guildChest',
   bastionBuilt: 'build',
+  thunder: 'thunder',
 }
 
 function handleEvents(): void {

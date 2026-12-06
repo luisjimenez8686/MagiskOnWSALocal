@@ -84,7 +84,8 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
   integrations/        InventoryBridge (IInventoryProvider: LocalMock hoy, stub de Steam Inventory,
                        exportSteamItemDefsJson)
   world/               BiomeSystem, BackgroundSystem (parallax 0.15x/0.45x/1x, scroll con inercia, hora visual),
-                       WorldEventSystem (goblin/mercader), DayNightSystem (día/atardecer/noche con la hora real),
+                       WeatherSystem (clima por bioma cada 4–6 min, bonos por clase, rayos, pool fijo de 45
+                       partículas), WorldEventSystem (goblin/mercader), DayNightSystem (día/atardecer/noche con la hora real),
                        RegionRegistry (regiones del Mapa del Reino), ExpeditionSystem (tramos, jefe,
                        crisis del día, sellos, ascensión)
   events/              FxEvents (presentación), GameEventBus (dominio)
@@ -102,6 +103,8 @@ src/engine/            Game loop limitado a 30 FPS
 src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
   backgrounds/         BackgroundRenderer (caché por bioma/fase, PNG opcionales, luces animadas) y
                        ProceduralBackgrounds (4 escenarios x 3 horas en pixel art)
+  WeatherRenderer.ts   Lluvia/rayos, niebla, ceniza y ventisca dentro de la franja de 140 px (destello solo
+                       con source-atop sobre el escenario, nunca sobre el escritorio)
   UltimateRenderer.ts  Capa `#ult-layer` de altura completa (pointer-events: none, transparente) donde
                        las Definitivas caen desde el cielo; solo se limpia/redibuja mientras hay efecto
   bastion/             BastionRenderer (capa estática cacheada + detalles animados), ProceduralBastion

@@ -1,3 +1,4 @@
+import { isWeatherMode, WEATHER_MODE_LABEL, type WeatherMode } from '../game/world/WeatherSystem'
 import { BACKGROUND, isSceneTime, SCENE_TIME_LABEL, type SceneTime } from '../game/world/BackgroundSystem'
 import type { GameWorld } from '../game/GameWorld'
 import { exportSteamItemDefsJson } from '../game/integrations/InventoryBridge'
@@ -26,6 +27,8 @@ export class SettingsTab implements Tab {
   private readonly bgOpacity: HTMLInputElement
   private readonly bgOpacityLabel = h('span', { class: 'muted' })
   private readonly sceneTime: HTMLSelectElement
+  private readonly weatherOn: HTMLInputElement
+  private readonly weatherMode: HTMLSelectElement
   private readonly volumeLabel = h('span', { class: 'muted' })
   private readonly muted: HTMLInputElement
   private readonly activity: HTMLInputElement
@@ -87,6 +90,20 @@ export class SettingsTab implements Tab {
         },
       },
       ...(Object.keys(SCENE_TIME_LABEL) as SceneTime[]).map((k) => h('option', { value: k }, SCENE_TIME_LABEL[k])),
+    )
+    this.weatherOn = h('input', {
+      type: 'checkbox',
+      onchange: () => cb.onSettingsChange({ weatherEnabled: this.weatherOn.checked }),
+    })
+    this.weatherMode = h(
+      'select',
+      {
+        onchange: () => {
+          const v = this.weatherMode.value
+          if (isWeatherMode(v)) cb.onSettingsChange({ weatherMode: v })
+        },
+      },
+      ...(Object.keys(WEATHER_MODE_LABEL) as WeatherMode[]).map((k) => h('option', { value: k }, WEATHER_MODE_LABEL[k])),
     )
     this.sunday = h('input', {
       type: 'checkbox',
@@ -154,6 +171,8 @@ export class SettingsTab implements Tab {
       h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Opacidad del Escenario ', this.bgOpacityLabel), this.bgOpacity),
       h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Hora del Escenario'), this.sceneTime),
       h('div', { class: 'muted small indent' }, 'Solo visual: la noche real sigue trayendo fantasmas y +30% botín.'),
+      h('label', { class: 'row' }, this.weatherOn, h('span', { class: 'grow' }, 'Clima dinámico')),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Clima'), this.weatherMode),
       h('div', { class: 'section' }, 'Combate'),
       h('label', { class: 'row' }, this.autoUlt, h('span', { class: 'grow' }, 'Lanzar Ultimate automáticamente')),
       h('div', { class: 'muted small indent' }, 'Desactivado: pulsa [⚡ ULT] o haz clic en el héroe cuando la barra esté dorada.'),
@@ -208,6 +227,9 @@ export class SettingsTab implements Tab {
     setText(this.bgOpacityLabel, `${Math.round(s.backgroundOpacity * 100)}%`)
     setDisabled(this.bgOpacity, s.backgroundMode === 'ground')
     if (document.activeElement !== this.sceneTime) this.sceneTime.value = s.sceneTime
+    this.weatherOn.checked = s.weatherEnabled
+    if (document.activeElement !== this.weatherMode) this.weatherMode.value = s.weatherMode
+    this.weatherMode.disabled = !s.weatherEnabled
     this.sunday.checked = world.sunday.debugForceSunday
     if (document.activeElement !== this.afk) this.afk.value = String(s.afkMinutes)
     const confirming = performance.now() < this.confirmUntil
