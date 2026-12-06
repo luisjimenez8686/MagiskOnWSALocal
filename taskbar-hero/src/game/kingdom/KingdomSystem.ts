@@ -1,6 +1,7 @@
 import type { BiomeId } from '../world/BiomeSystem'
 import { PLAYABLE_REGIONS, REGIONS, type PlayableRegionId } from '../world/RegionRegistry'
 import type { Rng } from '../types'
+import { feedArmy, newArmyState, parseArmy, type ArmyState } from './ArmySystem'
 
 /**
  * Reino: materias primas (Madera, Piedra, Trigo), tierras de producción y ciudades.
@@ -187,6 +188,8 @@ export interface KingdomState {
   lastProductionAt: number
   /** Totales ganados (estadística). */
   lifetime: ResourceBag
+  /** Cuartel y tropas (se alimentan con Trigo). */
+  army: ArmyState
 }
 
 export function newKingdomState(): KingdomState {
@@ -200,6 +203,7 @@ export function newKingdomState(): KingdomState {
     cities,
     lastProductionAt: 0,
     lifetime: emptyBag(),
+    army: newArmyState(),
   }
 }
 
@@ -255,6 +259,14 @@ export function productionPerHour(s: KingdomState): ResourceBag {
   return out
 }
 
+export interface ProductionResult {
+  /** Unidades enteras producidas (la Piedra la concede quien llama). */
+  out: ResourceBag
+  hours: number
+  wheatEaten: number
+  hungerChanged: boolean
+}
+
 export type KingdomBuyResult = { ok: true; cost: KingdomCost } | { ok: false; reason: 'max' | 'locked' | 'cost'; cost: KingdomCost | null }
 
 export class KingdomSystem {
@@ -303,16 +315,18 @@ export class KingdomSystem {
    * Contabiliza la producción desde la última vez (online u offline, con tope de 8 h).
    * Devuelve las unidades enteras producidas; la Piedra la debe conceder quien llama.
    */
-  produce(now: number): ResourceBag {
+  produce(now: number): ProductionResult {
     const s = this.state
     const out = emptyBag()
+    const res: ProductionResult = { out, hours: 0, wheatEaten: 0, hungerChanged: false }
     if (s.lastProductionAt <= 0 || now < s.lastProductionAt) {
       s.lastProductionAt = now
-      return out
+      return res
     }
     const hours = Math.min(PRODUCTION_CAP_HOURS, (now - s.lastProductionAt) / 3_600_000)
     s.lastProductionAt = now
-    if (hours <= 0) return out
+    if (hours <= 0) return res
+    res.hours = hours
     const rates = productionPerHour(s)
     for (const id of RESOURCE_IDS) {
       const total = s.carry[id] + rates[id] * hours
@@ -322,7 +336,12 @@ export class KingdomSystem {
     }
     this.add({ wood: out.wood, wheat: out.wheat, stone: 0 })
     s.lifetime.stone += out.stone
-    return out
+    // El ejército come después de la cosecha.
+    const fed = feedArmy(s.army, s.wheat, hours)
+    res.wheatEaten = s.wheat - fed.wheat
+    s.wheat = fed.wheat
+    res.hungerChanged = fed.changed
+    return res
   }
 
   /** Recursos que daría la baja de un enemigo de esta región. */
@@ -352,5 +371,6 @@ export function parseKingdom(raw: unknown): KingdomState {
   const cities = (o['cities'] ?? {}) as Record<string, unknown>
   for (const id of PLAYABLE_REGIONS) s.cities[id] = Math.min(MAX_CITY_LEVEL, Math.floor(num(cities[id])))
   s.lastProductionAt = num(o['lastProductionAt'])
+  s.army = parseArmy(o['army'])
   return s
 }

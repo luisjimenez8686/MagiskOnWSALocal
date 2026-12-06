@@ -48,7 +48,7 @@ export interface CombatHooks {
   skills(): SkillSet
 }
 
-type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet'
+type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet' | 'army'
 
 const REGEN_COLORS = ['#4ade80', '#86efac', '#16a34a'] as const
 const FIRE_BREATH = ['#fde047', '#fb923c', '#ef4444', '#fff7cc'] as const
@@ -415,6 +415,14 @@ export class CombatSystem {
     return true
   }
 
+  /** Carga cuerpo a cuerpo del ejército contra el enemigo actual. */
+  armyDamage(damage: number): boolean {
+    const enemy = this.enemy
+    if (!enemy || enemy.dead || this.hero.dead) return false
+    this.damageEnemy(enemy, Math.max(1, Math.round(damage)), false, 'army')
+    return true
+  }
+
   /** Proyectil de apoyo (mascota o espectador de Twitch) contra el enemigo actual. */
   fireSupport(kind: ProjectileKind, x: number, y: number, damage: number, owner: ProjectileOwner, label: string | null = null): boolean {
     const enemy = this.enemy
@@ -543,8 +551,8 @@ export class CombatSystem {
     if (source === 'burn') {
       this.fx.text(String(damage), tx, top, 'damage', '#fb923c')
       this.fx.particles.puff(enemy.centerX, enemy.centerY, BURN_COLORS, 3, 6)
-    } else if (source === 'pet' || source === 'extra') {
-      this.fx.text(String(damage), tx, top - 8, 'damage', source === 'pet' ? '#c4b5fd' : '#fde047')
+    } else if (source === 'pet' || source === 'extra' || source === 'army') {
+      this.fx.text(String(damage), tx, top - 8, 'damage', source === 'pet' ? '#c4b5fd' : source === 'army' ? '#93c5fd' : '#fde047')
       this.fx.particles.hitSparks(enemy.x + 3, enemy.centerY, false)
       this.fx.events.push({ type: 'hit', crit: false, target: 'enemy' })
     } else {
@@ -555,7 +563,7 @@ export class CombatSystem {
       this.fx.events.push(source === 'manual' ? { type: 'manualHit' } : { type: 'hit', crit, target: 'enemy' })
     }
     const lifesteal = this.hooks.classConfig().lifesteal + this.hooks.lifestealBonus()
-    if (lifesteal > 0 && source !== 'pet' && !this.hero.dead) this.hero.heal(damage * lifesteal)
+    if (lifesteal > 0 && source !== 'pet' && source !== 'army' && !this.hero.dead) this.hero.heal(damage * lifesteal)
     if (killed) this.killEnemy(enemy)
   }
 

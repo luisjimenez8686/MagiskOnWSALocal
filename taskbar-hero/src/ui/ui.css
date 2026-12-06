@@ -1313,3 +1313,7 @@ select {
 .city-row.locked {
   opacity: 0.55;
 }
+
+.army-hungry {
+  color: #fca5a5;
+}

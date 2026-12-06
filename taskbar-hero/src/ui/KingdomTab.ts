@@ -12,11 +12,12 @@ import {
   RESOURCE_IDS,
   RESOURCE_INFO,
   type FieldId,
-  type KingdomCost,
 } from '../game/kingdom/KingdomSystem'
 import { PLAYABLE_REGIONS, REGIONS, type PlayableRegionId } from '../game/world/RegionRegistry'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import type { Tab, UiCallbacks } from './types'
+import { ArmySection } from './ArmySection'
+import { costLabel } from './costLabel'
 
 interface FieldRow {
   id: FieldId
@@ -33,16 +34,6 @@ interface CityRow {
   button: HTMLButtonElement
 }
 
-/** Texto corto de un coste: "500🪙 60🪵 6🪨 40🌾" (omite lo que vale 0). */
-export function costLabel(c: KingdomCost): string {
-  const parts: string[] = []
-  if (c.gold > 0) parts.push(`${formatNumber(c.gold)}🪙`)
-  if (c.wood > 0) parts.push(`${formatNumber(c.wood)}🪵`)
-  if (c.stone > 0) parts.push(`${formatNumber(c.stone)}🪨`)
-  if (c.wheat > 0) parts.push(`${formatNumber(c.wheat)}🌾`)
-  return parts.join(' ')
-}
-
 /**
  * Pestaña "👑 Reino": materias primas, tierras de producción y ciudades de las regiones
  * conquistadas. Todo se consigue jugando (botín por bioma + producción). Solo DOM.
@@ -55,14 +46,14 @@ export class KingdomTab implements Tab {
   private readonly stockCells = new Map<string, HTMLElement>()
   private readonly fieldRows: FieldRow[] = []
   private readonly cityRows: CityRow[] = []
-  /** Secciones extra (el Ejército se añade aquí). */
-  readonly extra = h('div', {})
+  private readonly armySection: ArmySection
   private sig = ''
 
   constructor(
     private readonly world: GameWorld,
     private readonly cb: UiCallbacks,
   ) {
+    this.armySection = new ArmySection(world, cb)
     for (const id of RESOURCE_IDS) {
       const info = RESOURCE_INFO[id]
       const value = h('b', {})
@@ -121,11 +112,12 @@ export class KingdomTab implements Tab {
       h('div', { class: 'section' }, '🏘️ Ciudades del Reino'),
       h('div', { class: 'muted small' }, 'Funda una ciudad en cada región conquistada. Cada nivel: +2% oro y un bono propio.'),
       cities,
-      this.extra,
+      this.armySection.el,
     )
   }
 
   refresh(): void {
+    this.armySection.refresh()
     const w = this.world
     const res = w.resources
     const k = w.progress.kingdom

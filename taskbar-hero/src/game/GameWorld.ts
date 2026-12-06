@@ -82,6 +82,20 @@ import {
   type KingdomModifiers,
   type ResourceBag,
 } from './kingdom/KingdomSystem'
+import {
+  ARMY,
+  armyBonuses,
+  armyCapacity,
+  armySize,
+  barracksCost,
+  MAX_BARRACKS_LEVEL,
+  NO_ARMY,
+  recruitCheck,
+  UNITS,
+  type ArmyBonuses,
+  type RecruitCheck,
+  type UnitId,
+} from './kingdom/ArmySystem'
 import { CLASS_SKILLS, NO_SKILLS, pathWeaponDef, pendingWeapons, skillSet, type SkillSet } from './classes/HeroPath'
 import {
   bossEmblems,
@@ -123,6 +137,9 @@ export class GameWorld {
   private readonly kingdomSys = new KingdomSystem(newKingdomState())
   /** Bonos de las ciudades (se recalculan con las stats). */
   kingdomMods: KingdomModifiers = this.kingdomSys.modifiers
+  /** Bonos del ejército (cero si pasa hambre). */
+  armyMods: ArmyBonuses = { ...NO_ARMY }
+  private armyTimer = 0
   /** Origen de los objetos (local hoy, Steam Inventory mañana). */
   readonly items: IInventoryProvider
   private auraTimer = 0
@@ -457,6 +474,7 @@ export class GameWorld {
         critMultiplier: e.critMultiplier,
         maxHp: this.stats.maxHp,
         defensePercent: this.equipBonuses.defensePercent,
+        extraDps: e.attack * (this.armyMods.meleeDps + this.armyMods.rangedDps),
       }),
     )
   }
@@ -535,6 +553,7 @@ export class GameWorld {
       fighting: !this.combat.resting && !this.hero.dead,
     })
     this.updatePet(dt, this.hero.anim.name === 'walk')
+    this.updateArmy(dt)
     this.updateAura(dt)
     this.updateVeteranFlame(dt)
     if (this.levelBanner) {
@@ -1521,6 +1540,8 @@ export class GameWorld {
     this.talentMods = t
     const km = this.kingdom.modifiers
     this.kingdomMods = km
+    const am = armyBonuses(p.kingdom.army)
+    this.armyMods = am
     this.skills = skillSet(p.classId, p.level)
     const eq = computeEquipmentBonuses(equippedList(p.inventory), em)
     // Égida Bendita suma a la defensa del equipo (tope total 75%).
@@ -1541,7 +1562,7 @@ export class GameWorld {
       equipment: equippedList(p.inventory),
       attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult * km.attackMult,
       equipmentMult: this.bastion.modifiers.equipmentStatMult,
-      talentPct: { hp: t.hpPct + (km.hpMult - 1), atk: t.atkPct, aspd: t.aspdPct },
+      talentPct: { hp: t.hpPct + (km.hpMult - 1) + am.hpPct, atk: t.atkPct + am.atkPct, aspd: t.aspdPct },
     })
   }
 
@@ -1777,7 +1798,15 @@ export class GameWorld {
 
   /** Producción de las tierras (online cada segundo; offline al volver, tope 8 h). */
   private produceKingdom(): void {
-    const out = this.kingdom.produce(this.now())
+    const r = this.kingdom.produce(this.now())
+    const out = r.out
+    if (r.hungerChanged) {
+      if (this.progress.kingdom.army.hungry) this.toasts.push('🌾 ¡Tu ejército pasa hambre!', 'Sin Trigo las tropas no combaten. Mejora la Granja o caza en el Bosque y la Costa.')
+      else this.toasts.push('🍞 Ejército alimentado', 'Tus tropas vuelven a combatir a tu lado.')
+      this.refreshStats('keepRatio')
+      this.requestSave()
+    }
+    if (r.hours >= 0.25 && r.wheatEaten > 0) this.toasts.push('🍖 Raciones del ejército', `Tus tropas comieron ${formatNumber(r.wheatEaten)} 🌾`)
     if (out.wood + out.stone + out.wheat <= 0) return
     // La Piedra producida no lleva la Guardia Dominical (nunca multiplica lo offline).
     if (out.stone > 0) this.bastion.addProduced(out.stone)
@@ -1787,6 +1816,63 @@ export class GameWorld {
       this.toasts.push('👑 Tus tierras produjeron', parts.join(' · '))
       this.requestSave()
     }
+  }
+
+  // ---------- Ejército ----------
+
+  get army(): { size: number; capacity: number; hungry: boolean } {
+    const a = this.progress.kingdom.army
+    return { size: armySize(a), capacity: armyCapacity(a), hungry: a.hungry }
+  }
+
+  upgradeBarracks(): KingdomBuyResult {
+    const a = this.progress.kingdom.army
+    if (a.barracks >= MAX_BARRACKS_LEVEL) return { ok: false, reason: 'max', cost: null }
+    const cost = barracksCost(a.barracks)
+    if (!this.canAffordKingdom(cost)) return { ok: false, reason: 'cost', cost }
+    this.payKingdom(cost)
+    a.barracks++
+    const unlocked = Object.values(UNITS).find((u) => u.barracks === a.barracks)
+    this.toasts.push(`⚔️ Cuartel · Nv. ${a.barracks}`, `${armyCapacity(a)} plazas${unlocked ? ` · ¡${unlocked.icon} ${unlocked.name} disponibles!` : ''}`)
+    this.emitKingdomBuilt('field', 'barracks', a.barracks)
+    this.fx.events.push({ type: 'bastionBuilt' })
+    this.requestSave()
+    return { ok: true, cost }
+  }
+
+  recruitCheck(id: UnitId): RecruitCheck {
+    return recruitCheck(this.progress.kingdom.army, id)
+  }
+
+  recruit(id: UnitId): RecruitCheck {
+    const a = this.progress.kingdom.army
+    const check = recruitCheck(a, id)
+    if (!check.ok) return check
+    if (!this.canAffordKingdom(check.cost)) return { ok: false, reason: 'cost', cost: check.cost }
+    this.payKingdom(check.cost)
+    a.units[id]++
+    const size = armySize(a)
+    this.fx.text(`+1 ${UNITS[id].icon}`, this.hero.centerX - 30, this.hero.feetY - this.hero.height - 10, 'info', '#93c5fd')
+    this.fx.bus.emit({ type: 'army_recruited', unit: id, size })
+    this.refreshStats('keepRatio')
+    this.requestSave()
+    return check
+  }
+
+  /** Descarga del ejército cada pocos segundos contra el enemigo actual (si está cerca). */
+  private updateArmy(dt: number): void {
+    const m = this.armyMods
+    if (m.meleeDps + m.rangedDps <= 0 || this.hero.dead || this.scene.inBastion) return
+    this.armyTimer -= dt
+    if (this.armyTimer > 0) return
+    if (this.combat.enemyGap > ARMY.range) {
+      this.armyTimer = 0.3
+      return
+    }
+    this.armyTimer = ARMY.volleyInterval
+    const atk = this.effectiveStats().attack * ARMY.volleyInterval
+    if (m.rangedDps > 0) this.combat.fireSupport('arrow', this.hero.x - 18, this.hero.centerY - 6, atk * m.rangedDps, 'support')
+    if (m.meleeDps > 0) this.combat.armyDamage(atk * m.meleeDps)
   }
 
   /** Depuración: recursos para probar el Reino. */

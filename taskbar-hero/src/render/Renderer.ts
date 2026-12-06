@@ -18,6 +18,7 @@ import { BackgroundSystem } from '../game/world/BackgroundSystem'
 import { BastionRenderer } from './bastion/BastionRenderer'
 import { BASTION_LAYOUT } from '../game/bastion/SceneSystem'
 import { GROUND_HEIGHT } from '../game/config'
+import { UNITS, type UnitId } from '../game/kingdom/ArmySystem'
 import { rowFor, type SpriteLibrary, type SpriteSheet } from './sprites/AssetLoader'
 import type { SpriteKey } from '../game/graphics/SpriteManifest'
 
@@ -78,6 +79,10 @@ function mixHex(a: string, b: string, t: number): string {
  * Dibuja el estado del juego en el Canvas. Solo lee el estado, nunca lo modifica.
  * Trabaja en píxeles lógicos (CSS) y escala por devicePixelRatio. Pixel art sin suavizado.
  */
+/** Soldados del ejército dibujados detrás del héroe como máximo. */
+const ARMY_SLOTS = 6
+const ARMY_ORDER: readonly UnitId[] = ['knights', 'militia', 'archers']
+
 export class Renderer {
   /** Contexto de destino actual (se cambia al buffer durante el fundido de escena). */
   private ctx: CanvasRenderingContext2D
@@ -194,6 +199,7 @@ export class Renderer {
       if (q) this.drawEnemy(q)
     }
     if (combat.enemy) this.drawEnemy(combat.enemy)
+    this.drawArmy(world)
     if (world.pet) this.drawPet(world.pet)
     this.drawHero(world)
     for (const p of combat.projectiles.projectiles) this.drawProjectile(p)
@@ -436,6 +442,83 @@ export class Renderer {
       ctx.fillStyle = enemy.elite ? enemy.elite.color : '#c4b5fd'
       ctx.fillText(enemy.elite ? `★ ${enemy.displayName}` : enemy.displayName, Math.round(enemy.centerX), barY - 2)
     }
+  }
+
+  /**
+   * Hasta 6 soldados del ejército detrás del héroe (pixel art procedural, 7x12). Con hambre se
+   * ven apagados. Solo lee el estado.
+   */
+  private drawArmy(world: GameWorld): void {
+    const a = world.progress.kingdom.army
+    const total = a.units.knights + a.units.militia + a.units.archers
+    if (total <= 0 || world.hero.dead) return
+    const shown = Math.min(ARMY_SLOTS, total)
+    const ctx = this.ctx
+    const t = performance.now() / 1000
+    const walking = world.hero.anim.name === 'walk'
+    ctx.globalAlpha = a.hungry ? 0.45 : 1
+    // Reparto proporcional: caballeros delante, luego milicia, arqueros detrás.
+    let k = Math.min(a.units.knights, Math.round((a.units.knights / total) * shown))
+    let m = Math.min(a.units.militia, Math.round((a.units.militia / total) * shown))
+    let r = Math.max(0, shown - k - m)
+    if (r > a.units.archers) {
+      r = a.units.archers
+      m = Math.min(a.units.militia, shown - k - r)
+      k = shown - m - r
+    }
+    let slot = 0
+    for (const id of ARMY_ORDER) {
+      const n = id === 'knights' ? k : id === 'militia' ? m : r
+      for (let i = 0; i < n; i++, slot++) {
+        const row = slot % 2
+        const col = Math.floor(slot / 2)
+        const x = Math.round(world.hero.x - 22 - col * 22 - row * 10)
+        const bob = walking ? Math.round(Math.abs(Math.sin(t * 8 + slot)) * 2) : 0
+        this.drawSoldier(id, x, Math.round(world.hero.feetY - row * 4) - bob)
+      }
+    }
+    ctx.globalAlpha = 1
+  }
+
+  private drawSoldier(id: UnitId, x: number, feet: number): void {
+    const ctx = this.ctx
+    const [body, trim] = UNITS[id].colors
+    // Pixel art a escala 2 (como el héroe), relativo a los pies.
+    ctx.save()
+    ctx.translate(x, feet)
+    ctx.scale(2, 2)
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'
+    ctx.fillRect(-1, -1, 9, 2)
+    ctx.fillStyle = '#3b2a1e'
+    ctx.fillRect(1, -4, 2, 4)
+    ctx.fillRect(4, -4, 2, 4)
+    ctx.fillStyle = body
+    ctx.fillRect(0, -9, 7, 5)
+    ctx.fillStyle = '#f2c79b'
+    ctx.fillRect(2, -12, 3, 3)
+    ctx.fillStyle = trim
+    if (id === 'knights') {
+      // Yelmo con penacho y escudo.
+      ctx.fillRect(1, -13, 5, 2)
+      ctx.fillStyle = '#dc2626'
+      ctx.fillRect(3, -15, 1, 2)
+      ctx.fillStyle = trim
+      ctx.fillRect(6, -9, 2, 4)
+    } else if (id === 'militia') {
+      // Lanza.
+      ctx.fillRect(7, -16, 1, 13)
+      ctx.fillStyle = '#e5e7eb'
+      ctx.fillRect(7, -17, 1, 2)
+    } else {
+      // Capucha y arco.
+      ctx.fillStyle = body
+      ctx.fillRect(1, -13, 5, 2)
+      ctx.fillStyle = trim
+      ctx.fillRect(7, -12, 1, 7)
+      ctx.fillRect(6, -13, 1, 1)
+      ctx.fillRect(6, -5, 1, 1)
+    }
+    ctx.restore()
   }
 
   private drawPet(pet: Pet): void {

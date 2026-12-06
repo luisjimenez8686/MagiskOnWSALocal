@@ -39,6 +39,8 @@ export type DomainEvent =
   | { type: 'streak_milestone_reached'; day: number }
   | { type: 'bastion_upgraded'; building: string; level: number }
   | { type: 'bastion_stone_gained'; amount: number; source: string }
+  /** Soldado reclutado (tamaño total del ejército). */
+  | { type: 'army_recruited'; unit: string; size: number }
   /** Obra del Reino: tierra de producción o ciudad (nivel nuevo). */
   | { type: 'kingdom_built'; kind: 'field' | 'city'; id: string; level: number; cities: number; capitals: number }
   | { type: 'weapon_looted'; rarity: Rarity }

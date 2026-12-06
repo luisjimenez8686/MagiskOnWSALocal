@@ -22,10 +22,12 @@ export interface PowerInput {
   maxHp: number
   /** Reducción de daño del equipo y talentos (0..1). */
   defensePercent: number
+  /** Daño por segundo extra (ejército). */
+  extraDps?: number
 }
 
 export function heroPower(s: PowerInput): number {
-  const dps = s.attack * s.attackSpeed * (1 + s.critChance * (s.critMultiplier - 1))
+  const dps = s.attack * s.attackSpeed * (1 + s.critChance * (s.critMultiplier - 1)) + (s.extraDps ?? 0)
   const ehp = s.maxHp / Math.max(0.05, 1 - s.defensePercent)
   return Math.sqrt(Math.max(0, dps * ehp))
 }
