@@ -28,6 +28,7 @@ export type DomainEvent =
   | { type: 'gold_changed'; gold: number }
   | { type: 'pomodoro_completed' }
   | { type: 'streak_day_completed'; streak: number; date: string }
+  | { type: 'streak_milestone_reached'; day: number }
   | { type: 'bastion_upgraded'; building: string; level: number }
   | { type: 'bastion_stone_gained'; amount: number; source: string }
   | { type: 'weapon_looted'; rarity: Rarity }

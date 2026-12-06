@@ -599,8 +599,11 @@ export class Renderer {
    * sin capturar clics, y se desvanece solo.
    */
   private drawBanner(world: GameWorld): void {
-    const b = world.expedition.banner
+    // El estandarte dorado de nivel tiene prioridad sobre el de expedición.
+    const level = world.levelBanner
+    const b = level ?? world.expedition.banner
     if (!b) return
+    const gold = level !== null
     const ctx = this.ctx
     const total = EXPEDITION.bannerSeconds
     const alpha = Math.max(0, Math.min(1, b.time / 0.3, (total - b.time) / 0.6))
@@ -617,18 +620,18 @@ export class Renderer {
     const x = Math.round(cx - w / 2)
     const y = 30
     // Pergamino oscuro con borde dorado (taberna medieval).
-    ctx.fillStyle = 'rgba(22, 18, 24, 0.9)'
+    ctx.fillStyle = gold ? 'rgba(48, 34, 8, 0.92)' : 'rgba(22, 18, 24, 0.9)'
     ctx.fillRect(x, y, w, h)
-    ctx.fillStyle = '#c8a45d'
+    ctx.fillStyle = gold ? '#fde047' : '#c8a45d'
     ctx.fillRect(x, y, w, 1)
     ctx.fillRect(x, y + h - 1, w, 1)
     ctx.fillRect(x, y, 1, h)
     ctx.fillRect(x + w - 1, y, 1, h)
-    ctx.fillStyle = '#5a4632'
+    ctx.fillStyle = gold ? '#ca8a04' : '#5a4632'
     ctx.fillRect(x - 5, y + 6, 5, h - 12)
     ctx.fillRect(x + w, y + 6, 5, h - 12)
     ctx.font = `bold 13px ${FONT}`
-    ctx.fillStyle = '#f5d78e'
+    ctx.fillStyle = gold ? '#fef08a' : '#f5d78e'
     ctx.fillText(b.title, cx, y + 12)
     ctx.font = `10px ${FONT}`
     ctx.fillStyle = '#e7dcc4'

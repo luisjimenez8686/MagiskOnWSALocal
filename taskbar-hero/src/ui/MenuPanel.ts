@@ -1,4 +1,6 @@
 import type { GameWorld } from '../game/GameWorld'
+import { formatNumber } from '../game/format'
+import { flameTier } from '../game/progression/StreakSystem'
 import { INTERACTIVE_ATTR } from '../input/ClickThroughController'
 import { h, setText, toggleClass } from './dom'
 import { EquipmentTab } from './EquipmentTab'
@@ -18,6 +20,10 @@ export class MenuPanel {
   /** Barra junto al mini HUD: insignia ☀️ 2x, botón 🏰 (en el Bastión) y [Menú]. */
   private readonly hudBar: HTMLElement
   private readonly sundayBadge: HTMLElement
+  private readonly streakBadge: HTMLElement
+  private readonly xpStrip: HTMLElement
+  private readonly xpFill: HTMLElement
+  private hudSig = ''
   private readonly bastionButton: HTMLButtonElement
   private readonly mapTab: KingdomMapTab
   private readonly panel: HTMLElement
@@ -73,8 +79,12 @@ export class MenuPanel {
       { class: 'hud-chip', [INTERACTIVE_ATTR]: true, title: 'Gestionar Bastión', hidden: true, onclick: () => this.openBastion() },
       '🏰',
     )
-    this.hudBar = h('div', { id: 'hud-bar' }, this.sundayBadge, this.bastionButton, this.button)
-    root.append(this.panel, this.hudBar)
+    this.streakBadge = h('span', { id: 'streak-badge', class: 'hud-chip', [INTERACTIVE_ATTR]: true, 'data-tip': '' }, '🔥 0d')
+    this.xpFill = h('div', { class: 'xp-fill' })
+    // Barra de XP de 2 px bajo el mini HUD (zona de 5 px para el tooltip).
+    this.xpStrip = h('div', { id: 'xp-strip', [INTERACTIVE_ATTR]: true, 'data-tip': '' }, this.xpFill)
+    this.hudBar = h('div', { id: 'hud-bar' }, this.streakBadge, this.sundayBadge, this.bastionButton, this.button)
+    root.append(this.panel, this.hudBar, this.xpStrip)
     this.select(first)
   }
 
@@ -88,6 +98,7 @@ export class MenuPanel {
     if (rounded === this.buttonLeft) return
     this.buttonLeft = rounded
     this.hudBar.style.left = `${rounded}px`
+    this.xpStrip.style.width = `${Math.max(20, rounded - 7)}px`
   }
 
   /** Insignia dominical y botón del Bastión (se llama a 5 Hz). */
@@ -96,6 +107,26 @@ export class MenuPanel {
     if (this.sundayBadge.hidden === sunday) this.sundayBadge.hidden = !sunday
     const inBastion = world.scene.inBastion
     if (this.bastionButton.hidden === inBastion) this.bastionButton.hidden = !inBastion
+    // Solo toca el DOM si algo visible cambió.
+    const p = world.progress
+    const need = world.xpToNext
+    const st = world.streak
+    const s = st.state
+    const today = Math.round(st.todayProgress * 100)
+    const sig = `${p.level}|${p.xp}|${s.currentStreak}|${st.completedToday}|${today}|${s.shields}`
+    if (sig === this.hudSig) return
+    this.hudSig = sig
+    const ratio = Math.min(1, p.xp / Math.max(1, need))
+    this.xpFill.style.width = `${(ratio * 100).toFixed(1)}%`
+    this.xpStrip.dataset['tip'] = `XP: ${formatNumber(p.xp)} / ${formatNumber(need)} (${Math.floor(ratio * 100)}%)`
+    setText(this.streakBadge, `🔥 ${s.currentStreak}d`)
+    this.streakBadge.className = `hud-chip flame-${flameTier(s.currentStreak)}${st.completedToday ? ' lit' : ''}`
+    const bonus = Math.round(world.streakBonus * 100)
+    this.streakBadge.dataset['tip'] = [
+      st.completedToday ? 'Hoy: ✔ racha completada' : `Hoy: ${today}% (5 min activos o 15 enemigos)`,
+      `Bono de constancia: +${bonus}% XP y Oro`,
+      `Escudos: ${s.shields}`,
+    ].join(' · ')
   }
 
   /** Abre el panel en el Mapa con la gestión del Bastión. */

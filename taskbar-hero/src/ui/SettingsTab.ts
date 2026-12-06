@@ -140,6 +140,7 @@ export class SettingsTab implements Tab {
         debug('Dar +50 Piedra de Reino y +2000 Oro', () => world.debugGiveBastion()),
         debug('Alternar Visita al Bastión (Test)', () => world.toggleBastionVisit()),
         debug('Completar Racha de Hoy (Test)', () => world.debugCompleteStreakDay()),
+        debug('Simular +1 Día de Racha', () => world.debugAdvanceStreakDay()),
         debug('Simular Drop Mítico', () => world.debugMythicDrop()),
         debug('Simular 10 Drops', () => world.debugTenDrops()),
         debug('Exportar Steam ItemDefs (JSON)', () => exportItemDefs()),

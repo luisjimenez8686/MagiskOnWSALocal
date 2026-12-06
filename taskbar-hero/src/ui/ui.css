@@ -43,7 +43,60 @@
   cursor: default;
 }
 
+/* Racha: llama gris hasta cumplir el día; color según la racha. */
+#streak-badge {
+  cursor: default;
+  color: #9ca3af;
+  filter: grayscale(0.85);
+}
+#streak-badge.lit {
+  filter: none;
+}
+#streak-badge.lit.flame-orange { color: #fb923c; border-color: #c2410c; }
+#streak-badge.lit.flame-blue { color: #7dd3fc; border-color: #2563eb; }
+#streak-badge.lit.flame-purple { color: #d8b4fe; border-color: #9333ea; }
+#streak-badge.lit.flame-gold { color: #fde047; border-color: #ca8a04; }
+
+#xp-strip {
+  position: absolute;
+  left: 4px;
+  bottom: 0;
+  height: 5px;
+  width: 200px;
+  display: flex;
+  align-items: flex-end;
+}
+#xp-strip::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(10, 12, 20, 0.6);
+}
+#xp-strip .xp-fill {
+  position: relative;
+  height: 2px;
+  width: 0;
+  background: linear-gradient(90deg, #22d3ee, #facc15);
+}
+#xp-strip:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  bottom: 20px;
+  padding: 3px 6px;
+  white-space: nowrap;
+  font: 10px 'Consolas', 'Courier New', monospace;
+  color: #a5f3fc;
+  background: rgba(22, 18, 24, 0.95);
+  border: 1px solid #c8a45d;
+  pointer-events: none;
+}
+
 /* Tooltip propio: no captura el ratón (solo la insignia es interactiva). */
+#streak-badge:hover::after,
 #sunday-badge:hover::after {
   content: attr(data-tip);
   position: absolute;
@@ -904,4 +957,46 @@ select {
 
 .keep-note {
   margin: 2px 0 4px;
+}
+
+/* --- Racha en Progreso: calendario de 7 días --- */
+.streak-strip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  margin: 4px 0;
+}
+.streak-day {
+  border: 1px solid #5a4632;
+  background: rgba(22, 18, 24, 0.7);
+  text-align: center;
+  padding: 1px 0;
+}
+.streak-day .day-label {
+  font-size: 9px;
+  color: #c8a45d;
+}
+.streak-day .day-mark {
+  font-size: 11px;
+  line-height: 14px;
+  color: #6b7280;
+}
+.streak-day.today {
+  border-color: #c8a45d;
+}
+.streak-day.done {
+  background: rgba(194, 65, 12, 0.18);
+}
+.streak-day.shield {
+  background: rgba(59, 130, 246, 0.15);
+}
+.streak-day.refuge {
+  background: rgba(120, 113, 108, 0.2);
+}
+.streak-title {
+  color: #fbbf24;
+  font-size: 10px;
+}
+.progress.thin {
+  height: 4px;
 }

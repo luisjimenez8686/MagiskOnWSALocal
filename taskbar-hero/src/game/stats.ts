@@ -1,5 +1,5 @@
 import { getClass, type ClassId } from './classes/ClassRegistry'
-import { CRIT_CAP, HERO_BASE } from './config'
+import { CRIT_CAP, HERO_BASE, XP_CURVE } from './config'
 import type { Item } from './items/ItemCatalog'
 import { UPGRADE_EFFECT, type UpgradeLevels } from './UpgradeSystem'
 
@@ -67,6 +67,13 @@ export function computeStats(src: StatSources): StatBlock {
   }
 }
 
-export function xpToNextLevel(level: number, base = 20, growth = 1.25): number {
-  return Math.floor(base * Math.pow(growth, level - 1))
+/** XP necesaria para pasar de `level` a `level + 1` (curva polinómica lenta). */
+export function xpToNextLevel(level: number): number {
+  const L = Math.max(1, level)
+  return Math.floor(XP_CURVE.a * Math.pow(L, XP_CURVE.exp) + XP_CURVE.lin * L)
+}
+
+/** Curva anterior (exponencial rápida): solo para migrar guardados ≤ v9. */
+export function legacyXpToNextLevel(level: number): number {
+  return Math.floor(20 * Math.pow(1.25, Math.max(1, level) - 1))
 }

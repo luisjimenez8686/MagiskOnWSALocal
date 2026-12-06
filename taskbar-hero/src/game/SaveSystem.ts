@@ -14,7 +14,7 @@ import {
 import { newInventory, type InventoryState } from './items/Inventory'
 import { newProgress, type PlayerProgress } from './Progress'
 import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from './Settings'
-import type { StatBlock } from './stats'
+import { legacyXpToNextLevel, xpToNextLevel, type StatBlock } from './stats'
 import { emptyUpgrades, UPGRADE_IDS, type UpgradeLevels } from './UpgradeSystem'
 import { newAscensionState, PERK_IDS, type AscensionState } from './progression/AscensionSystem'
 import { isPetId, newPetState, type PetState } from './entities/PetSystem'
@@ -43,9 +43,12 @@ import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type
  *  9: Bóveda unificada (`vault`: 3 ranuras equipadas, 24 espacios, 6 rarezas, candados, números de
     serie, rarezas descubiertas). Un guardado ≤8 convierte `equippedWeapon` e `inventory` en objetos del
     catálogo (`defId` por el nombre del arma) sin perder ninguno; los Legendarios quedan con 🔒 y serie.
+ * 10: curva de XP lenta (`xpToNextLevel = 120·nv^2.35 + 80·nv`) y racha ampliada (cofres de hito,
+    título, Llama del Veterano, calendario). Un guardado ≤9 conserva su nivel y recalcula la XP para
+    mantener el mismo % de progreso hacia el siguiente nivel; sin racha previa → 1 Escudo de bienvenida.
  * `migrateSave` acepta cualquiera de ellas y rellena lo que falte con valores por defecto.
  */
-export const SAVE_VERSION = 9
+export const SAVE_VERSION = 10
 
 /** Formato persistido en localStorage. */
 export interface SaveData {
@@ -304,6 +307,13 @@ export function migrateSave(raw: unknown): LoadedGame {
   progress.pets = parsePets(o['pets'])
   const settings = o['settings'] === undefined ? { ...DEFAULT_SETTINGS } : sanitizeSettings(o['settings'])
   const streak = parseStreak(o['streak'])
+  const version = int(o['version'] ?? o['saveVersion'], 1, 1)
+  if (version < 10) {
+    // Misma proporción de progreso con la nueva curva (el nivel no cambia).
+    const ratio = Math.min(0.999, progress.xp / Math.max(1, legacyXpToNextLevel(progress.level)))
+    progress.xp = Math.floor(ratio * xpToNextLevel(progress.level))
+    if (o['streak'] === undefined && Object.keys(o).length > 0) streak.shields = Math.max(streak.shields, 1)
+  }
   const ts = o['lastSavedTimestamp'] ?? o['savedAt']
   return {
     progress,

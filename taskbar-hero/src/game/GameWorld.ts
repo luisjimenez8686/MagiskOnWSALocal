@@ -1,6 +1,6 @@
 import { CLASSES, getClass, type ClassConfig, type ClassId } from './classes/ClassRegistry'
 import { CombatSystem, type EffectiveStats } from './CombatSystem'
-import { BASTION, CRIT_HARD_CAP, LIMITS, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
+import { BASTION, CRIT_HARD_CAP, LEVEL_MILESTONE_EVERY, LIMITS, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
 import { Hero } from './entities/Hero'
 import { Pet, PET_DEFS, PET_TUNING, petModifiers, type PetId } from './entities/PetSystem'
@@ -20,6 +20,7 @@ import {
   type Enchant,
   type ItemSlot,
   type MythicPassive,
+  type Rarity,
 } from './items/ItemCatalog'
 import { addToInventory, equippedList, equipItem, sellByRarity, sellItem, stampNewItem, toggleLock, unequipSlot } from './items/Inventory'
 import { LocalMockInventoryProvider, type DropContext, type GrantedItem, type IInventoryProvider } from './integrations/InventoryBridge'
@@ -50,13 +51,15 @@ import { tryBuyUpgrade, type BuyResult, type UpgradeId } from './UpgradeSystem'
 import { BiomeSystem } from './world/BiomeSystem'
 import { BastionSystem, BUILDINGS, newBastionState, type BastionModifiers, type BuildingId, type UpgradeCheck } from './bastion/BastionSystem'
 import { BASTION_ANCHORS, BASTION_LAYOUT, SceneSystem } from './bastion/SceneSystem'
-import { newStreakState, StreakSystem, type GapOutcome } from './progression/StreakSystem'
+import { newStreakState, streakBonus, StreakSystem, type GapOutcome, type StreakMilestone } from './progression/StreakSystem'
 import { SundayBonusSystem, type SundayMultipliers } from './progression/SundayBonusSystem'
 import { ExpeditionSystem, newExpeditionState, type ExpeditionResult } from './world/ExpeditionSystem'
 import { MECHANICS, REGIONS, type MechanicDef, type PlayableRegionId } from './world/RegionRegistry'
 import { BIOME_ROSTERS } from './entities/EnemyRegistry'
 import { NO_MODS, type EnemyMods } from './entities/Enemy'
 import { rollLootSlot, type DropSource, type LootContext } from './items/LootEngine'
+
+const VETERAN_FLAME = ['#fb923c', '#f59e0b', '#fde047'] as const
 
 /**
  * Estado completo del juego y sus reglas. Lógica pura: sin DOM, sin Canvas, sin Electron.
@@ -88,6 +91,9 @@ export class GameWorld {
   /** Mapa del Reino: región activa, nivel y tramo de la expedición. */
   readonly expedition = new ExpeditionSystem(newExpeditionState())
   private crisisTimer = 0
+  /** Estandarte dorado "¡NIVEL X ALCANZADO!" (solo presentación, lo dibuja el Renderer). */
+  levelBanner: { title: string; subtitle: string; time: number } | null = null
+  private flameTimer = 0
   /** Escena visible (expedición o Bastión) con fundido. */
   readonly scene = new SceneSystem()
   /** Bastión Medieval: Piedra de Reino, edificios y Bien Descansado. */
@@ -138,6 +144,10 @@ export class GameWorld {
       this.toasts.push('Bestiario', `${ENEMY_DEFS[enemy].name}: +${Math.round(bonus * 100)}% daño`)
     })
     this.fx.bus.on('bastion_upgraded', () => this.applyBastionModifiers())
+    this.fx.bus.on('streak_milestone_reached', (e) => {
+      this.toasts.push(`🔥 ¡Racha de ${e.day} días!`, 'Cofre de Racha listo en Progreso')
+      this.fx.events.push({ type: 'questReady' })
+    })
     this.fx.bus.on('streak_day_completed', (e) => {
       this.toasts.push(`🔥 Racha: día ${e.streak}`, 'Objetivo diario cumplido · +Piedra de Reino')
       if (this.bastion.syncCourtyard(this.streak.state.longestStreak)) {
@@ -260,7 +270,12 @@ export class GameWorld {
 
   /** Multiplicador total de oro (Pomodoro + Ascensión + mascota). */
   get goldMult(): number {
-    return this.pomodoro.rewardMult * this.passiveGoldMult
+    return this.pomodoro.rewardMult * this.passiveGoldMult * (1 + this.streakBonus)
+  }
+
+  /** Bono pasivo de constancia (+5% XP y Oro por día de racha, tope +35%). */
+  get streakBonus(): number {
+    return streakBonus(this.streak.state.currentStreak)
   }
 
   get canAscend(): boolean {
@@ -330,6 +345,11 @@ export class GameWorld {
     })
     this.updatePet(dt, this.hero.anim.name === 'walk')
     this.updateAura(dt)
+    this.updateVeteranFlame(dt)
+    if (this.levelBanner) {
+      this.levelBanner.time += dt
+      if (this.levelBanner.time >= EXPEDITION.bannerSeconds) this.levelBanner = null
+    }
     if (!this.scene.inBastion) this.updateWorldEvents(dt)
     this.biome.update(dt, this.width, this.groundTop)
     this.fx.update(dt)
@@ -710,6 +730,59 @@ export class GameWorld {
   /** Debug: completa el objetivo de racha de hoy. */
   debugCompleteStreakDay(): void {
     if (this.streak.debugComplete(this.bastion.modifiers.maxShields)) this.requestSave()
+  }
+
+  /** Debug: "Simular +1 Día de Racha" (colores de la llama, bonos, escudos y cofres). */
+  debugAdvanceStreakDay(): void {
+    this.streak.debugAdvanceDay(this.bastion.modifiers.maxShields)
+    this.requestSave()
+  }
+
+  /**
+   * Reclama el Cofre de Racha pendiente más bajo.
+   * Día 3: Raro + oro · 7: Épico + Escudo · 14: Épico/Legendario (25%) + título "Guardia Constante" ·
+   * 30: Legendario (2% Mítico) + aura "Llama del Veterano" · 60: Legendario (5% Mítico) + oro.
+   */
+  claimStreakChest(): StreakMilestone | null {
+    const day = this.streak.pendingMilestones[0]
+    if (day === undefined || !this.streak.claimMilestone(day)) return null
+    const ctx = this.dropContext()
+    const roll = this.rng()
+    let min: Rarity = 'rare'
+    let gold = 0
+    let extra = ''
+    switch (day) {
+      case 3:
+        gold = STREAK.chestGoldBase + this.progress.wave * STREAK.chestGoldPerWave
+        break
+      case 7:
+        min = 'epic'
+        if (this.streak.addShield(this.bastion.modifiers.maxShields)) extra = ' · +1 Escudo de Racha'
+        break
+      case 14:
+        min = roll < 0.25 ? 'legendary' : 'epic'
+        this.streak.state.titleUnlocked = true
+        extra = ' · Título «Guardia Constante»'
+        break
+      case 30:
+        min = roll < 0.02 ? 'mythic' : 'legendary'
+        this.streak.state.veteranFlame = true
+        extra = ' · Aura «Llama del Veterano»'
+        break
+      case 60:
+        min = roll < 0.05 ? 'mythic' : 'legendary'
+        gold = (STREAK.chestGoldBase + this.progress.wave * STREAK.chestGoldPerWave) * 4
+        break
+    }
+    const g = this.items.grantGuaranteed(ctx, min)
+    const h = this.hero
+    this.fx.particles.goldenAura(h.centerX, h.feetY, h.width + 12, 16)
+    this.fx.events.push({ type: 'guildChest' })
+    this.presentDrop(g, h.centerX, h.feetY - h.height, false)
+    if (gold > 0) this.addGold(gold)
+    this.toasts.push(`🔥 Cofre de Racha · Día ${day}`, `${g.item.name}${gold > 0 ? ` · +${formatNumber(gold)} Oro` : ''}${extra}`)
+    this.requestSave()
+    return day
   }
 
   // ---------- Eventos sorpresa ----------
@@ -1263,7 +1336,8 @@ export class GameWorld {
         (exp.isCrisis ? EXPEDITION.crisisXpMult : 1) *
         sunday.xpMultiplier *
         (rested ? BASTION.restedXpMult : 1) *
-        (1 + this.equipBonuses.xpPercent),
+        (1 + this.equipBonuses.xpPercent) *
+        (1 + this.streakBonus),
     )
     const regionBoss = this.isRegionBoss(enemy)
     const x = enemy.centerX
@@ -1338,7 +1412,7 @@ export class GameWorld {
       leveled = true
     }
     if (!leveled) return
-    // Subir de nivel: más HP y ataque, y curación completa.
+    // Subir de nivel: más HP y ataque (+15% por nivel), curación completa y estandarte dorado.
     this.refreshStats('full')
     const h = this.hero
     if (h.dead) h.revive()
@@ -1346,6 +1420,18 @@ export class GameWorld {
     this.fx.particles.goldenAura(h.centerX, h.feetY, h.width + 8)
     this.fx.events.push({ type: 'levelUp', level: p.level })
     this.fx.bus.emit({ type: 'level_up', level: p.level })
+    const milestone = p.level % LEVEL_MILESTONE_EVERY === 0
+    this.levelBanner = {
+      title: `¡NIVEL ${p.level} ALCANZADO!`,
+      subtitle: milestone ? '🎁 Cofre de Hito · Vida restaurada' : 'Vida restaurada · Más fuerza y aguante',
+      time: 0,
+    }
+    // Cofre de Hito cada 5 niveles: mínimo Raro (Épico en múltiplos de 10).
+    if (milestone) {
+      const g = this.items.grantGuaranteed(this.dropContext(), p.level % 10 === 0 ? 'epic' : 'rare')
+      this.presentDrop(g, h.centerX + 20, h.feetY - h.height, false)
+      this.toasts.push(`🎁 Cofre de Hito · Nv. ${p.level}`, `${g.item.name} (${RARITIES[g.item.rarity].label})`)
+    }
     this.checkRegionUnlocks()
   }
 
@@ -1397,6 +1483,16 @@ export class GameWorld {
     this.auraTimer = 0.22
     const h = this.hero
     this.fx.particles.puff(h.centerX, h.feetY - h.height * 0.45, aura, 2, h.width * 0.7)
+  }
+
+  /** Aura "Llama del Veterano" (Cofre de Racha del día 30): chispas cálidas a los pies del héroe. */
+  private updateVeteranFlame(dt: number): void {
+    if (!this.streak.state.veteranFlame || this.scene.inBastion || this.hero.dead) return
+    this.flameTimer -= dt
+    if (this.flameTimer > 0) return
+    this.flameTimer = 0.5
+    const h = this.hero
+    this.fx.particles.puff(h.centerX, h.feetY - 2, VETERAN_FLAME, 1, h.width * 0.5)
   }
 
   // ---------- Pruebas de botín ----------

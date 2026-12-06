@@ -6,6 +6,7 @@ import { ACHIEVEMENTS } from '../game/progression/AchievementSystem'
 import { BESTIARY_IDS, bestiaryBonus, nextMilestone } from '../game/progression/BestiarySystem'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import { QuestBoardSection } from './QuestBoardSection'
+import { StreakSection } from './StreakSection'
 import type { Tab, UiCallbacks } from './types'
 
 const STATUS: Record<string, string> = {
@@ -29,9 +30,11 @@ export class ProgressTab implements Tab {
   private readonly badges = new Map<string, HTMLElement>()
   private readonly achCount = h('span', { class: 'muted small' })
   private readonly quests: QuestBoardSection
+  private readonly streak: StreakSection
 
   constructor(world: GameWorld, cb: UiCallbacks) {
     this.quests = new QuestBoardSection(world, cb)
+    this.streak = new StreakSection(world, cb)
     this.start = h('button', {
       onclick: () => {
         world.startPomodoro(POMODORO.defaultSeconds)
@@ -80,6 +83,7 @@ export class ProgressTab implements Tab {
         h('div', { class: 'row gap' }, this.start, this.test, this.cancel),
         h('div', { class: 'muted small' }, 'Al terminar el foco aparece un Jefe Pomodoro con 10x oro y un cofre.'),
       ),
+      this.streak.el,
       this.quests.el,
       h(
         'div',
@@ -106,6 +110,7 @@ export class ProgressTab implements Tab {
     setDisabled(this.test, pomo.state !== 'idle')
     setDisabled(this.cancel, pomo.state !== 'focus')
     this.quests.refresh()
+    this.streak.refresh()
 
     for (const [id, el] of this.beasts) {
       const kills = world.bestiary.kills(id as keyof typeof ENEMY_DEFS)

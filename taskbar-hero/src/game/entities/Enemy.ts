@@ -1,4 +1,4 @@
-import { COMBAT } from '../config'
+import { COMBAT, ENEMY_XP_PER_WAVE } from '../config'
 import { Combatant } from './Combatant'
 import type { Rect } from '../types'
 
@@ -78,7 +78,7 @@ export class Enemy extends Combatant {
     this.shield = this.maxShield
     this.attack = Math.max(1, Math.round(def.attack * waveScale(wave, WAVE_SCALING.attack) * mods.damageMult))
     this.gold = Math.max(1, Math.round(def.gold * waveScale(wave, WAVE_SCALING.reward)))
-    this.xp = Math.max(1, Math.round(def.xp * waveScale(wave, WAVE_SCALING.reward)))
+    this.xp = Math.max(1, Math.round(def.xp * (1 + (Math.max(1, wave) - 1) * ENEMY_XP_PER_WAVE)))
     this.displayName = def.name
     this.anim.loop('walk')
   }

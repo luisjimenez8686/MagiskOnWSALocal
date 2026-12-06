@@ -82,13 +82,14 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
   events/              FxEvents (presentación), GameEventBus (dominio)
   progression/         Ascension, Offline/AFK, ProductivityStats, Bestiary, Achievements, ToastQueue,
                        DailyQuestSystem (Tablón de Contratos: 3 misiones diarias + Cofre del Gremio),
-                       StreakSystem (rachas diarias, Escudos, Refugio de Fin de Semana),
+                       StreakSystem (rachas diarias, Escudos, Refugio de Fin de Semana, bono +5%/día
+                       con tope +35%, Cofres de Racha días 3/7/14/30/60, calendario de 7 días),
                        SundayBonusSystem (Guardia Dominical: 2x oro/XP/Piedra, nunca rarezas ni offline)
   bastion/             BastionSystem (Piedra de Reino, 4 edificios, bonos, Bien Descansado),
                        SceneSystem (escena expedición ↔ Bastión con fundido, posiciones compartidas)
   social/              TwitchSystem (cooldowns y votación del Jefe del Chat)
   graphics/            SpriteAnimator, SpriteManifest (datos de sprites/hitboxes), ParticleSystem, CameraShake
-  CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v9), stats...
+  CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v10), stats...
 src/engine/            Game loop limitado a 30 FPS
 src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
   bastion/             BastionRenderer (capa estática cacheada + detalles animados), ProceduralBastion

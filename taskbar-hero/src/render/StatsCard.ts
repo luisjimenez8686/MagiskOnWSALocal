@@ -92,6 +92,7 @@ export function renderStatsCard(world: GameWorld, sprites: SpriteLibrary, now: n
   line('Expedición', world.expedition.hudLabel)
   line('Sellos', `${world.expedition.seals}/4`, '#f5d78e')
   line('Ascensiones', String(p.ascension.ascensions), '#c4b5fd')
+  line('Racha', `🔥 ${world.streak.state.currentStreak} días seguidos`, '#fb923c')
   line('Oro', formatNumber(p.gold), '#fbbf24')
   line('Mascota', p.pets.active ? world.pet?.def.name ?? '-' : '-')
   line('Ataque', formatNumber(world.stats.attack))

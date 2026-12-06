@@ -24,11 +24,20 @@ export const HERO_BASE = {
   anchorRatio: 0.5,
   /** Posición inicial (fracción del ancho). */
   startRatio: 0.3,
-  perLevel: { maxHp: 12, attack: 2 },
+  /** +15% de impacto por nivel respecto a la curva rápida anterior (12 HP / 2 ATQ). */
+  perLevel: { maxHp: 13.8, attack: 2.3 },
   reviveTime: 3, // s caído antes de revivir
 } as const
 
-export const XP_CURVE = { base: 20, growth: 1.25 } as const
+/**
+ * Curva de experiencia lenta a largo plazo: xp = floor(a * nivel^exp + lin * nivel).
+ * Nv.1→2: 200 · Nv.5→6: ~5.660 · Nv.10→11: ~27.700 · Nv.20→21: ~138.000.
+ */
+export const XP_CURVE = { a: 120, exp: 2.35, lin: 80 } as const
+/** XP de los enemigos: base * (1 + (oleada - 1) * perWave). */
+export const ENEMY_XP_PER_WAVE = 0.12
+/** Cofre de Hito cada N niveles (mín. Raro; Épico en múltiplos de 10). */
+export const LEVEL_MILESTONE_EVERY = 5
 
 /** Crítico máximo sin contar buffs temporales (Frenesí). */
 export const CRIT_CAP = 0.75
@@ -133,6 +142,12 @@ export const STREAK = {
   /** Con la Plaza y Fogata a Nivel 3. */
   courtyardMaxShields: 3,
   shieldCost: 500,
+  /** Bono pasivo de constancia por día de racha (XP y Oro) y su tope. */
+  bonusPerDay: 0.05,
+  bonusCap: 0.35,
+  /** Oro de los Cofres de Racha (se escala con el nivel de poder). */
+  chestGoldBase: 150,
+  chestGoldPerWave: 40,
 } as const
 
 /** Bastión: Piedra de Reino, Bien Descansado y escena. */
