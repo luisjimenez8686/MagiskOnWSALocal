@@ -5,6 +5,7 @@ import { ENEMY_DEFS } from '../game/entities/Enemy'
 import { ACHIEVEMENTS } from '../game/progression/AchievementSystem'
 import { BESTIARY_IDS, bestiaryBonus, nextMilestone } from '../game/progression/BestiarySystem'
 import { h, setDisabled, setText, toggleClass } from './dom'
+import { QuestBoardSection } from './QuestBoardSection'
 import type { Tab, UiCallbacks } from './types'
 
 const STATUS: Record<string, string> = {
@@ -13,7 +14,7 @@ const STATUS: Record<string, string> = {
   boss_fight: '¡Descanso! Derrota al Jefe Pomodoro.',
 }
 
-/** Progreso: Pomodoro, Tarjeta RPG, Bestiario y Logros. */
+/** Progreso: Pomodoro, Contratos del Día, Tarjeta RPG, Bestiario y Logros. */
 export class ProgressTab implements Tab {
   readonly id = 'progress'
   readonly label = 'Progreso'
@@ -27,8 +28,10 @@ export class ProgressTab implements Tab {
   private readonly beasts = new Map<string, HTMLElement>()
   private readonly badges = new Map<string, HTMLElement>()
   private readonly achCount = h('span', { class: 'muted small' })
+  private readonly quests: QuestBoardSection
 
   constructor(world: GameWorld, cb: UiCallbacks) {
+    this.quests = new QuestBoardSection(world, cb)
     this.start = h('button', {
       onclick: () => {
         world.startPomodoro(POMODORO.defaultSeconds)
@@ -77,6 +80,7 @@ export class ProgressTab implements Tab {
         h('div', { class: 'row gap' }, this.start, this.test, this.cancel),
         h('div', { class: 'muted small' }, 'Al terminar el foco aparece un Jefe Pomodoro con 10x oro y un cofre.'),
       ),
+      this.quests.el,
       h(
         'div',
         { class: 'row' },
@@ -101,6 +105,7 @@ export class ProgressTab implements Tab {
     setDisabled(this.start, pomo.state !== 'idle')
     setDisabled(this.test, pomo.state !== 'idle')
     setDisabled(this.cancel, pomo.state !== 'focus')
+    this.quests.refresh()
 
     for (const [id, el] of this.beasts) {
       const kills = world.bestiary.kills(id as keyof typeof ENEMY_DEFS)

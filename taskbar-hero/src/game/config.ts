@@ -92,3 +92,14 @@ export const LIMITS = {
   floatingTexts: 24,
   inventory: 12,
 } as const
+
+/** Tablón de Contratos (3 misiones diarias). */
+export const DAILY_QUESTS = {
+  /** Cofre del Gremio (3/3): pesos en %, mínimo Raro. */
+  chestTable: { rare: 64.8, epic: 30, legendary: 5, mythic: 0.2 },
+  /** XP extra del cofre: fracción del xpToNextLevel actual. */
+  chestXpRatio: 0.1,
+  /** "Jornada Productiva": pulsos objetivo, o segundos de juego activo si el tracker está apagado. */
+  workdayTarget: 300,
+  workdayFallbackSeconds: 10 * 60,
+} as const

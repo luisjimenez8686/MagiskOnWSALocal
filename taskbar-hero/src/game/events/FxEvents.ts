@@ -18,6 +18,8 @@ export type GameEvent =
   | { type: 'eventSpawned' }
   | { type: 'merchantOpened' }
   | { type: 'achievement' }
+  | { type: 'questReady' }
+  | { type: 'guildChest' }
 
 export class EventQueue {
   private events: GameEvent[] = []

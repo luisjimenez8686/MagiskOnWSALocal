@@ -133,6 +133,8 @@ const EVENT_SOUND: Partial<Record<GameEvent['type'], SoundName>> = {
   eventSpawned: 'loot',
   merchantOpened: 'click',
   achievement: 'levelUp',
+  questReady: 'questReady',
+  guildChest: 'guildChest',
 }
 
 function handleEvents(): void {
@@ -161,6 +163,7 @@ const loop = new GameLoop({
     if (uiTimer >= 0.2) {
       uiTimer = 0
       menu.refresh()
+      menu.setAlert(world.quests.hasClaimable)
       // El mercader se fue con el modal abierto.
       if (modal.current === 'merchant' && !world.worldEvents.merchant) modal.hide()
     }

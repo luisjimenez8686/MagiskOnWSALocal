@@ -2,6 +2,7 @@ import type { DomainEvent, DomainEventType, GameEventBus } from '../events/GameE
 import { PET_IDS } from '../entities/PetSystem'
 import type { PlayerProgress } from '../Progress'
 import type { BestiarySystem } from './BestiarySystem'
+import type { DailyQuestState } from './DailyQuestSystem'
 import type { Counters } from './ProductivityStats'
 
 /** Lo que los logros pueden consultar (solo lectura). */
@@ -9,6 +10,7 @@ export interface AchievementContext {
   progress: PlayerProgress
   totals: Counters
   bestiary: BestiarySystem
+  quests: DailyQuestState
 }
 
 export interface AchievementDef {
@@ -35,7 +37,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'level_25', name: 'Maestro', description: 'Llega al nivel 25', on: ['level_up'], check: (c) => c.progress.level >= 25 },
   { id: 'gold_1k', name: 'Bolsillos Llenos', description: 'Ten 1.000 de oro', on: ['gold_changed'], check: (c) => c.progress.gold >= 1000 },
   { id: 'gold_100k', name: 'Magnate', description: 'Ten 100.000 de oro', on: ['gold_changed'], check: (c) => c.progress.gold >= 100_000 },
-  { id: 'crit_100', name: 'Golpe Certero', description: 'Asesta 100 críticos', on: ['crit'], check: (c) => c.totals.crits >= 100 },
+  { id: 'crit_100', name: 'Golpe Certero', description: 'Asesta 100 críticos', on: ['crit_hit'], check: (c) => c.totals.crits >= 100 },
   { id: 'pomodoro_1', name: 'Concentrado', description: 'Completa un Pomodoro', on: ['pomodoro_completed'], check: (c) => c.totals.pomodoros >= 1 },
   { id: 'pomodoro_10', name: 'Monje del Foco', description: 'Completa 10 Pomodoros', on: ['pomodoro_completed'], check: (c) => c.totals.pomodoros >= 10 },
   { id: 'legendary', name: '¡Legendario!', description: 'Consigue un arma Legendaria', on: ['weapon_looted'], check: (_c, e) => e.type === 'weapon_looted' && e.rarity === 'legendary' },
@@ -47,6 +49,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'enchant', name: 'Encantador', description: 'Encanta tu arma', on: ['forge_used'], check: (_c, e) => e.type === 'forge_used' && e.kind === 'enchant' },
   { id: 'pet_first', name: 'Compañero Fiel', description: 'Desbloquea una mascota', on: ['pet_unlocked'], check: () => true },
   { id: 'pet_all', name: 'Arca de Noé', description: 'Desbloquea las 4 mascotas', on: ['pet_unlocked'], check: (c) => PET_IDS.every((id) => c.progress.pets.unlocked.includes(id)) },
+  { id: 'contracts_10', name: 'Mercenario del Gremio', description: 'Completa 10 contratos diarios', on: ['daily_quest_completed'], check: (c) => c.quests.lifetimeCompleted >= 10 },
+  { id: 'guild_chest_7', name: 'Socio de Honor', description: 'Abre 7 Cofres del Gremio', on: ['daily_chest_claimed'], check: (c) => c.quests.chestsOpened >= 7 },
   { id: 'night_owl', name: 'Búho Nocturno', description: 'Derrota 25 enemigos nocturnos', on: ['enemy_killed'], check: (c) => c.bestiary.nightKills >= 25 },
 ]
 

@@ -316,7 +316,7 @@ export class CombatSystem {
       this.fx.events.push({ type: 'hit', crit: false, target: 'enemy' })
     } else {
       this.fx.text(crit ? `${damage}!` : String(damage), tx, top, crit ? 'crit' : 'damage')
-      if (crit) this.fx.bus.emit({ type: 'crit' })
+      if (crit) this.fx.bus.emit({ type: 'crit_hit' })
       this.fx.particles.hitSparks(enemy.x + 3, enemy.centerY, crit)
       this.fx.shake.shake(crit ? 'medium' : 'light')
       this.fx.events.push(source === 'manual' ? { type: 'manualHit' } : { type: 'hit', crit, target: 'enemy' })

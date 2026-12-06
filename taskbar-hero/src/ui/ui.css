@@ -435,3 +435,94 @@ select {
   color: #fde68a;
   background: rgba(250, 204, 21, 0.08);
 }
+
+/* ---------- Tablón de Contratos ---------- */
+#menu-button.alert::after {
+  /* Punto dorado discreto: hay algo que reclamar. */
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 6px;
+  height: 6px;
+  background: #facc15;
+  border: 1px solid #1a1c2c;
+  box-shadow: 0 0 4px #facc15;
+  animation: quest-pulse 1.6s steps(2, end) infinite;
+}
+
+@keyframes quest-pulse {
+  50% {
+    box-shadow: 0 0 1px #facc15;
+  }
+}
+
+.quest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.quest {
+  padding: 3px 4px;
+  border: 1px solid #5a4632;
+  background: rgba(22, 18, 24, 0.6);
+}
+
+.quest.ready {
+  border-color: #c8a45d;
+  box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.25);
+}
+
+.quest.done {
+  opacity: 0.6;
+}
+
+.quest-title {
+  color: #f5e6c4;
+  font-weight: bold;
+  font-size: 11px;
+}
+
+.quest .progress {
+  width: auto;
+  height: 4px;
+}
+
+.quest .progress .fill,
+.gold-fill .fill {
+  background: #c8a45d;
+}
+
+.quest-count {
+  min-width: 46px;
+  text-align: right;
+}
+
+.quest-total {
+  margin-top: 4px;
+}
+
+.quest-total .progress {
+  width: auto;
+}
+
+.panel button.claim-btn,
+.panel button.chest-btn {
+  color: #1a1c2c;
+  background: #c8a45d;
+  border-color: #fde68a;
+  font-weight: bold;
+}
+
+.panel button.claim-btn:disabled,
+.panel button.chest-btn:disabled {
+  color: #c8a45d;
+  background: transparent;
+  border-color: #5a4632;
+}
+
+.panel button.chest-btn.glow {
+  box-shadow: 0 0 5px #facc15;
+}

@@ -1,6 +1,6 @@
 import { CLASSES, getClass, type ClassConfig, type ClassId } from './classes/ClassRegistry'
 import { CombatSystem, type EffectiveStats } from './CombatSystem'
-import { CRIT_HARD_CAP, ENERGY, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
+import { CRIT_HARD_CAP, DAILY_QUESTS, ENERGY, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
 import { Hero } from './entities/Hero'
 import { Pet, PET_DEFS, PET_TUNING, petModifiers, type PetId } from './entities/PetSystem'
@@ -11,6 +11,7 @@ import { Fx } from './Fx'
 import {
   addToInventory,
   equipWeapon,
+  generateWeapon,
   RARITIES,
   rollDrop,
   sellByRarity,
@@ -25,6 +26,15 @@ import { newProductivityState, ProductivityStats } from './progression/Productiv
 import { BestiarySystem } from './progression/BestiarySystem'
 import { AchievementSystem, type AchievementDef } from './progression/AchievementSystem'
 import { ToastQueue } from './progression/ToastQueue'
+import {
+  DailyQuestSystem,
+  newDailyQuestState,
+  questReward,
+  QUEST_DEFS,
+  type ChestRarity,
+  type QuestId,
+  type QuestReward,
+} from './progression/DailyQuestSystem'
 import { TWITCH, TwitchSystem, type ChatCommand } from './social/TwitchSystem'
 import { CAMP, CampSystem, computeOfflineReward, type OfflineReward } from './progression/OfflineSystem'
 import { WORLD_EVENTS, WorldEventSystem, type WorldEventKind } from './world/WorldEventSystem'
@@ -56,6 +66,8 @@ export class GameWorld {
   readonly productivity: ProductivityStats
   readonly bestiary = new BestiarySystem()
   readonly achievements: AchievementSystem
+  /** Tablón de Contratos: 3 misiones diarias. */
+  readonly quests: DailyQuestSystem
   readonly toasts = new ToastQueue()
   /** Se avisa al desbloquear un logro (puente opcional a Steam, fuera de src/game). */
   onAchievementUnlocked: ((def: AchievementDef) => void) | null = null
@@ -87,10 +99,22 @@ export class GameWorld {
     this.bestiary.attach(this.fx.bus, (enemy, bonus) => {
       this.toasts.push('Bestiario', `${ENEMY_DEFS[enemy].name}: +${Math.round(bonus * 100)}% daño`)
     })
+    this.quests = new DailyQuestSystem(newDailyQuestState(), rng, now, this.fx.bus)
+    this.quests.attach()
+    this.quests.onCompleted = (def) => {
+      this.toasts.push('📜 Contrato listo', def.description)
+      this.fx.events.push({ type: 'questReady' })
+      this.saveRequested = true
+    }
     // Los logros se enganchan los últimos: leen contadores ya actualizados.
     this.achievements = new AchievementSystem(
       [],
-      () => ({ progress: this.progress, totals: this.productivity.total, bestiary: this.bestiary }),
+      () => ({
+        progress: this.progress,
+        totals: this.productivity.total,
+        bestiary: this.bestiary,
+        quests: this.quests.state,
+      }),
       now,
     )
     this.achievements.attach(this.fx.bus, (def) => {
@@ -187,6 +211,10 @@ export class GameWorld {
     if (this.dayNight.update(dt)) this.onPhaseChanged()
     this.updateCamp(dt)
     this.combat.update(dt)
+    this.quests.update(dt, {
+      trackerEnabled: this.settings.activityEnabled,
+      fighting: !this.combat.resting && !this.hero.dead,
+    })
     this.updatePet(dt, this.hero.anim.name === 'walk')
     this.updateWorldEvents(dt)
     this.biome.update(dt, this.width, this.groundTop)
@@ -225,7 +253,11 @@ export class GameWorld {
       return true
     }
     const enemy = this.combat.enemy
-    if (enemy?.hitTest(x, y)) return this.combat.manualHit()
+    if (enemy?.hitTest(x, y)) {
+      const hit = this.combat.manualHit()
+      if (hit) this.fx.bus.emit({ type: 'manual_click_attack' })
+      return hit
+    }
     if (this.hero.hitTest(x, y)) {
       const hero = this.hero
       if (hero.tryBoost()) {
@@ -257,6 +289,8 @@ export class GameWorld {
       this.fx.text('¡FRENESÍ!', h.centerX, h.feetY - h.height - 16, 'levelUp', '#f472b6')
       this.fx.particles.goldenAura(h.centerX, h.feetY, h.width)
       this.fx.events.push({ type: 'frenzy' })
+      // El Frenesí es la habilidad definitiva actual (el paquete de Ultimates lo sustituirá).
+      this.fx.bus.emit({ type: 'ultimate_cast', classId: this.progress.classId, damage: 0 })
     }
   }
 
@@ -264,6 +298,7 @@ export class GameWorld {
     const result = tryBuyUpgrade(this.progress.upgrades, id, this.progress.gold)
     if (result.ok) {
       this.progress.gold -= result.cost
+      this.fx.bus.emit({ type: 'upgrade_purchased', id })
       this.refreshStats(id === 'armor' ? 'healDiff' : 'keepRatio')
       this.requestSave()
     }
@@ -530,6 +565,70 @@ export class GameWorld {
     }
   }
 
+  // ---------- Tablón de Contratos ----------
+
+  /** Recompensa de una misión con la oleada y el nivel actuales (vista previa y reclamo). */
+  questReward(id: QuestId): QuestReward {
+    const p = this.progress
+    const enemyGold =
+      ((ENEMY_DEFS.goblin_raider.gold + ENEMY_DEFS.orc_warrior.gold) / 2) * waveScale(p.wave, WAVE_SCALING.reward)
+    return questReward(QUEST_DEFS[id], { enemyGold, xpToNext: xpToNextLevel(p.level) })
+  }
+
+  claimQuest(id: QuestId): boolean {
+    const reward = this.questReward(id)
+    const def = this.quests.claim(id)
+    if (!def) return false
+    const h = this.hero
+    this.addGold(reward.gold)
+    this.fx.text(`+${formatNumber(reward.gold)} Oro`, h.centerX, h.feetY - h.height - 24, 'gold')
+    this.fx.particles.coins(h.centerX, h.feetY - h.height, 6)
+    this.fx.events.push({ type: 'coin' })
+    this.gainXp(reward.xp)
+    this.toasts.push('Contrato cumplido', `${def.title}: +${formatNumber(reward.gold)} Oro · +${formatNumber(reward.xp)} XP`)
+    this.requestSave()
+    return true
+  }
+
+  rerollQuest(id: QuestId): boolean {
+    const ok = this.quests.rerollQuest(id)
+    if (ok) this.requestSave()
+    return ok
+  }
+
+  /** Cofre del Gremio (3/3): drop garantizado (mín. Raro) + 10% de XP extra. */
+  openGuildChest(): ChestRarity | null {
+    const rarity = this.quests.openChest()
+    if (!rarity) return null
+    const h = this.hero
+    // El inventario actual llega hasta Legendario: un Mítico se entrega como Legendario
+    // hasta que el catálogo unificado (6 rarezas) lo sustituya vía InventoryBridge.
+    const weapon = generateWeapon(this.rng, this.progress.wave, rarity === 'mythic' ? 'legendary' : rarity)
+    const color = RARITIES[weapon.rarity].color
+    this.fx.text(`¡${weapon.name}!`, h.centerX, h.feetY - h.height - 40, 'loot', color)
+    this.fx.particles.goldenAura(h.centerX, h.feetY, h.width + 12, 16)
+    this.fx.events.push({ type: 'loot', rarity: weapon.rarity })
+    this.fx.events.push({ type: 'guildChest' })
+    this.fx.bus.emit({ type: 'weapon_looted', rarity: weapon.rarity })
+    const result = addToInventory(this.progress.inventory, weapon)
+    if (!result.added) this.addGold(result.soldFor)
+    this.gainXp(Math.max(1, Math.round(xpToNextLevel(this.progress.level) * DAILY_QUESTS.chestXpRatio)))
+    this.toasts.push('🎁 Cofre del Gremio', `${weapon.name} (${RARITIES[weapon.rarity].label})`)
+    this.requestSave()
+    return rarity
+  }
+
+  /** Debug: rota los contratos como si empezara un día nuevo. */
+  debugRotateQuests(): void {
+    this.quests.rotate()
+    this.requestSave()
+  }
+
+  /** Debug: completa el primer contrato pendiente. */
+  debugCompleteQuest(): void {
+    if (this.quests.completeOne()) this.requestSave()
+  }
+
   // ---------- Forja ----------
 
   fuseWeapons(rarity: FusableRarity): 'ok' | 'gold' | 'items' {
@@ -637,6 +736,7 @@ export class GameWorld {
       productivity: this.productivity.state,
       bestiary: this.bestiary.state,
       achievements: this.achievements.unlocked,
+      dailyQuests: this.quests.state,
     })
   }
 
@@ -646,6 +746,8 @@ export class GameWorld {
     this.productivity.state = game.productivity
     this.bestiary.state = game.bestiary
     this.achievements.setUnlocked(game.achievements)
+    this.quests.state = game.dailyQuests
+    this.quests.ensureToday()
     this.biome.setWave(this.progress.wave)
     this.syncPet()
     this.refreshStats('full')
@@ -657,6 +759,8 @@ export class GameWorld {
     this.productivity.state = newProductivityState()
     this.bestiary.state = {}
     this.achievements.setUnlocked([])
+    this.quests.state = newDailyQuestState()
+    this.quests.ensureToday()
     this.camp.activity()
     this.combat.resting = false
     this.biome.setWave(1)
@@ -746,6 +850,7 @@ export class GameWorld {
       this.fx.bus.emit({ type: 'pomodoro_completed' })
     } else if (registerKill(p)) {
       p.ascension.bestWave = Math.max(p.ascension.bestWave, p.wave)
+      this.fx.bus.emit({ type: 'wave_cleared', wave: p.wave - 1 })
       this.fx.bus.emit({ type: 'wave_reached', wave: p.wave })
       if (this.biome.setWave(p.wave)) {
         this.fx.notify(`Oleada ${p.wave} · ${this.biome.current.name}`, 3)
@@ -785,6 +890,7 @@ export class GameWorld {
     const weapon = rollDrop(this.rng, this.progress.wave, source, this.perks.luckMult, chanceMult)
     if (!weapon) return
     this.fx.bus.emit({ type: 'weapon_looted', rarity: weapon.rarity })
+    if (source !== 'treasure' && source !== 'merchant') this.fx.bus.emit({ type: 'item_looted', rarity: weapon.rarity })
     const color = RARITIES[weapon.rarity].color
     this.fx.text(`¡${weapon.name}!`, x, top - 40, 'loot', color)
     this.fx.events.push({ type: 'loot', rarity: weapon.rarity })

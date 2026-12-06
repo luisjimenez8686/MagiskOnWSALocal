@@ -12,6 +12,8 @@ export type SoundName =
   | 'heroDown'
   | 'frenzy'
   | 'loot'
+  | 'questReady'
+  | 'guildChest'
 
 /** Separación mínima entre sonidos iguales (ms) para no saturar con golpes rápidos. */
 const MIN_GAP_MS: Partial<Record<SoundName, number>> = { hit: 70, crit: 90, coin: 80, click: 40 }
@@ -97,7 +99,22 @@ export class SoundSystem {
         this.tone('triangle', 1175, t, 0.07, 0.16)
         this.tone('triangle', 1568, t + 0.07, 0.12, 0.16)
         break
+      case 'questReady':
+        // Campanita suave + moneda: avisa sin interrumpir el trabajo.
+        this.tone('sine', 1568, t, 0.35, 0.1)
+        this.tone('sine', 2093, t + 0.12, 0.45, 0.07)
+        this.tone('triangle', 1319, t + 0.26, 0.12, 0.06)
+        break
+      case 'guildChest':
+        ;[523, 659, 784, 1047, 1319].forEach((f, i) => this.tone('triangle', f, t + i * 0.07, 0.16, 0.16))
+        this.tone('sine', 2093, t + 0.4, 0.5, 0.08)
+        break
     }
+  }
+
+  /** Campana suave de "contrato listo". */
+  playQuestReady(): void {
+    this.play('questReady')
   }
 
   /** Un oscilador con envolvente corta (ataque rápido, caída exponencial) y glissando opcional. */

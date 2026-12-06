@@ -66,18 +66,19 @@ electron/              Proceso principal (main, window, tray, preload, activityT
                        bossKey, displayPrefs, cardExport, twitchChat)
 shared/                Contratos IPC compartidos
 src/game/              Lógica pura del juego (sin DOM / sin Electron)
-  entities/            Combatant, Hero, Enemy, ProjectileSystem, PetSystem
-  classes/             ClassRegistry (Guerrero, Arquero, Mago)
+  entities/            Combatant, Hero, Enemy, EnemyRegistry (bestiario medieval por bioma), ProjectileSystem, PetSystem
+  classes/             ClassRegistry (Paladín, Montaraz, Archimago)
   items/               WeaponSystem (armas, rarezas, drops, inventario), ForgeSystem
   world/               BiomeSystem, WorldEventSystem (goblin/mercader), DayNightSystem
   events/              FxEvents (presentación), GameEventBus (dominio)
-  progression/         Ascension, Offline/Camp, ProductivityStats, Bestiary, Achievements, ToastQueue
+  progression/         Ascension, Offline/Camp, ProductivityStats, Bestiary, Achievements, ToastQueue,
+                       DailyQuestSystem (Tablón de Contratos: 3 misiones diarias + Cofre del Gremio)
   social/              TwitchSystem (cooldowns y votación del Jefe del Chat)
-  graphics/            SpriteAnimator, ParticleSystem, CameraShake (solo estado)
+  graphics/            SpriteAnimator, SpriteManifest (datos de sprites/hitboxes), ParticleSystem, CameraShake
   CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem, WaveSystem, stats...
 src/engine/            Game loop limitado a 30 FPS
 src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
-  sprites/             manifest, AssetLoader (PNG), ProceduralSprites (respaldo pixel art)
+  sprites/             AssetLoader (PNG grid/strips), ProceduralSprites + MedievalSprites (respaldo pixel art)
   StatsCard.ts         Tarjeta RPG 520x280 exportable
 src/audio/             SoundSystem (Web Audio procedural)
 src/ui/                Panel desplegable (Mejoras, Equipo, Progreso, Ajustes) y modales

@@ -104,6 +104,8 @@ export class SettingsTab implements Tab {
         debug('Goblin del Tesoro', () => world.triggerWorldEvent('goblin')),
         debug('Mercader', () => world.triggerWorldEvent('merchant')),
         debug('Ciclo día/noche', () => world.cycleDayNight()),
+        debug('Rotar Contratos (Nuevo Día)', () => world.debugRotateQuests()),
+        debug('Completar 1 Contrato (Test)', () => world.debugCompleteQuest()),
       ),
       h('div', { class: 'row end' }, this.reset),
     )

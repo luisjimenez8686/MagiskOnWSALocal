@@ -9,7 +9,16 @@ import type { Rarity } from '../items/WeaponSystem'
 export type DomainEvent =
   | { type: 'enemy_killed'; enemy: EnemyTypeId; boss: boolean; night: boolean }
   | { type: 'boss_killed'; enemy: EnemyTypeId }
-  | { type: 'crit' }
+  | { type: 'crit_hit' }
+  | { type: 'wave_cleared'; wave: number }
+  | { type: 'ultimate_cast'; classId: ClassId; damage: number }
+  | { type: 'manual_click_attack' }
+  | { type: 'upgrade_purchased'; id: string }
+  /** Objeto de equipo obtenido en COMBATE (no cuenta la forja ni el mercader). */
+  | { type: 'item_looted'; rarity: Rarity }
+  | { type: 'daily_quest_completed'; quest: string }
+  | { type: 'daily_quest_claimed'; quest: string }
+  | { type: 'daily_chest_claimed'; rarity: string }
   | { type: 'level_up'; level: number }
   | { type: 'wave_reached'; wave: number }
   | { type: 'gold_changed'; gold: number }

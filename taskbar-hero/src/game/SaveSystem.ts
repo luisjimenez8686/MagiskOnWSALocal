@@ -10,15 +10,18 @@ import { isPetId, newPetState, type PetState } from './entities/PetSystem'
 import type { BestiaryState } from './progression/BestiarySystem'
 import { resolveEnemyId } from './entities/EnemyRegistry'
 import { ACHIEVEMENTS, type UnlockedAchievement } from './progression/AchievementSystem'
+import { newDailyQuestState, parseDailyQuests, type DailyQuestState } from './progression/DailyQuestSystem'
 import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type ProductivityState } from './progression/ProductivityStats'
 
 /**
  * Historial de versiones del guardado:
  *  1-2: fases iniciales (héroe plano / sin clases)  3: clases, armas, ajustes
  *  4: expansión (ascensión, campamento, mascotas, bestiario, logros, estadísticas)
+ *  5: Tablón de Contratos (`dailyQuests`: fecha, 3 misiones con progreso/reclamo, re-tirada y cofre).
+    Un guardado v4 no lo trae: se crea vacío y se generan las misiones del día al cargar.
  * `migrateSave` acepta cualquiera de ellas y rellena lo que falte con valores por defecto.
  */
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 5
 
 /** Formato persistido en localStorage. */
 export interface SaveData {
@@ -43,6 +46,8 @@ export interface SaveData {
   productivity: ProductivityState
   bestiary: BestiaryState
   achievements: UnlockedAchievement[]
+  /** v5: Tablón de Contratos. */
+  dailyQuests: DailyQuestState
   savedAt: number
   /** Momento del guardado (ms epoch), para el progreso offline. */
   lastSavedTimestamp: number
@@ -64,6 +69,7 @@ export interface LoadedGame {
   productivity: ProductivityState
   bestiary: BestiaryState
   achievements: UnlockedAchievement[]
+  dailyQuests: DailyQuestState
 }
 
 type Obj = Record<string, unknown>
@@ -210,6 +216,7 @@ export function migrateSave(raw: unknown): LoadedGame {
     productivity: parseProductivity(o['productivity']),
     bestiary: parseBestiary(o['bestiary']),
     achievements: parseAchievements(o['achievements']),
+    dailyQuests: parseDailyQuests(o['dailyQuests']),
   }
 }
 
@@ -218,6 +225,7 @@ export interface MetaData {
   productivity: ProductivityState
   bestiary: BestiaryState
   achievements: UnlockedAchievement[]
+  dailyQuests: DailyQuestState
 }
 
 export function serialize(
@@ -225,7 +233,7 @@ export function serialize(
   settings: Settings,
   stats: StatBlock | null,
   now: number,
-  meta: MetaData = { productivity: newProductivityState(), bestiary: {}, achievements: [] },
+  meta: MetaData = { productivity: newProductivityState(), bestiary: {}, achievements: [], dailyQuests: newDailyQuestState() },
 ): SaveData {
   return {
     version: SAVE_VERSION,
@@ -247,6 +255,7 @@ export function serialize(
     productivity: meta.productivity,
     bestiary: meta.bestiary,
     achievements: meta.achievements,
+    dailyQuests: meta.dailyQuests,
     savedAt: now,
     lastSavedTimestamp: now,
   }

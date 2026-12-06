@@ -47,7 +47,7 @@ export class ProductivityStats {
 
   attach(bus: GameEventBus): void {
     bus.on('activity_pulse', () => this.add('pulses'))
-    bus.on('crit', () => this.add('crits'))
+    bus.on('crit_hit', () => this.add('crits'))
     bus.on('enemy_killed', () => this.add('kills'))
     bus.on('pomodoro_completed', () => this.add('pomodoros'))
     bus.on('boss_killed', () => this.add('bosses'))

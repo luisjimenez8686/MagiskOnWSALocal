@@ -60,6 +60,11 @@ export class MenuPanel {
     this.button.style.left = `${rounded}px`
   }
 
+  /** Punto dorado en el botón: hay un contrato o el Cofre del Gremio por reclamar. */
+  setAlert(on: boolean): void {
+    toggleClass(this.button, 'alert', on)
+  }
+
   setVisible(visible: boolean): void {
     this.button.hidden = !visible
     if (!visible) this.close()
