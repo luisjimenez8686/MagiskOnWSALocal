@@ -67,6 +67,9 @@ export class Enemy extends Combatant {
   /** Temporizador de habilidades visuales de jefe (aliento, aura). */
   abilityTimer = 0
 
+  /** Golpes automáticos recibidos del héroe (Carga del Juramento / Primer Disparo). */
+  heroHits = 0
+
   /** Escudo restante (absorbe daño antes que la vida). */
   shield = 0
   maxShield: number

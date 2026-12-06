@@ -17,6 +17,7 @@ export type DomainEvent =
   | { type: 'story_act_read'; act: string }
   | { type: 'talent_purchased'; talent: string; rankTier: number }
   | { type: 'elite_killed'; total: number }
+  | { type: 'skill_unlocked'; skill: string }
   | { type: 'weather_changed'; weather: WeatherKind; biome: BiomeId }
   | { type: 'manual_click_attack' }
   | { type: 'upgrade_purchased'; id: string }

@@ -1245,3 +1245,33 @@ select {
   color: #fbbf24;
   font-weight: bold;
 }
+
+/* ---------- Camino del Héroe ---------- */
+.path-header {
+  color: #fde68a;
+  margin-bottom: 2px;
+}
+
+.path-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border-bottom: 1px solid #3d3026;
+}
+
+.path-row.locked {
+  opacity: 0.55;
+}
+
+.path-mark {
+  width: 14px;
+  text-align: center;
+  color: #86efac;
+}
+
+.path-level {
+  min-width: 34px;
+  color: #fde68a;
+  font-weight: bold;
+}

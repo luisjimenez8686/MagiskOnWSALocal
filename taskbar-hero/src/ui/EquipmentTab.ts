@@ -6,7 +6,6 @@ import {
   describeItem,
   formatStat,
   CELESTIAL_DEFS,
-  isMarketable,
   ITEM_SLOTS,
   ITEM_STAT_KEYS,
   itemIcon,
@@ -189,7 +188,6 @@ export class EquipmentTab implements Tab {
     }
     for (const w of items) {
       const color = RARITIES[w.rarity].color
-      const market = isMarketable(w) ? h('span', { class: 'market-tag', title: 'Steam Market Ready' }, '⚖️') : null
       this.grid.append(
         h(
           'div',
@@ -205,7 +203,7 @@ export class EquipmentTab implements Tab {
               },
             },
             h('span', { style: `color:${color}` }, `${itemIcon(w)} ${w.name}`),
-            h('span', { class: 'muted small' }, mainStat(w), market ? ' ' : '', market ?? ''),
+            h('span', { class: 'muted small' }, mainStat(w)),
           ),
           h('button', {
             class: `lock${w.locked ? ' on' : ''}`,

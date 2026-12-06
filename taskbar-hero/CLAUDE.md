@@ -61,7 +61,12 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
 - Panel desplegable: máximo 360x270 con scroll interno.
 - Solo se envía IPC cuando el estado cambia (nunca en cada mousemove).
 
-### 4. TypeScript estricto, modular y escalable
+### 4. Sin pay-to-win
+- Todo lo que da poder (armas, habilidades, talentos, recursos, ejército) se gana JUGANDO.
+- Ningún objeto es intercambiable ni vendible en el Mercado de Steam (`tradable`/`marketable` = false).
+- No hay compras con dinero real que den ventajas. Si algún día hay cosméticos, nunca darán estadísticas.
+
+### 5. TypeScript estricto, modular y escalable
 - `strict: true` + `noUncheckedIndexedAccess` + `noImplicitOverride`. Prohibido `any` (usar `unknown` y estrechar).
 - Un módulo = una responsabilidad. Archivos pequeños; preferir composición a herencia.
 - Constantes de gameplay en `src/game/config.ts`, nunca números mágicos repartidos.
@@ -77,7 +82,9 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
   entities/            Combatant, Hero, Enemy, EnemyRegistry (bestiario medieval por bioma), ProjectileSystem, PetSystem,
                        EliteAffixes (Élite con afijo del bioma al final de cada oleada)
   classes/             ClassRegistry (Paladín, Montaraz, Archimago), TalentSystem (4 Talentos por clase, 20 rangos,
-                       Emblemas de Valor de Élites y Jefes, Rango del héroe con insignias; persisten al Ascender)
+                       Emblemas de Valor de Élites y Jefes, Rango del héroe con insignias; persisten al Ascender),
+                       HeroPath (Camino del Héroe: 5 habilidades de combate por clase y 5 armas garantizadas
+                       que se desbloquean al subir de nivel jugando)
   abilities/           UltimateSystem (Definitivas por clase: Golpe Sagrado, Lluvia de Flechas, Meteorito;
                        energía +2 pulso/+4 ataque/+8 muerte, auto solo con enemigo en rango)
   items/               ItemCatalog (armas/armaduras/herramientas, 7 rarezas, 9 Míticos y 8 Celestiales con 2 pasivas, defId estables

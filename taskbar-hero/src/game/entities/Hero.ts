@@ -20,6 +20,10 @@ export class Hero extends Combatant {
   mythicReviveCooldown = 0
   /** Ataques hasta el próximo meteorito (Báculo del Dragón Ancestral). */
   meteorCounter = 0
+  /** Ataques automáticos (habilidades "cada N ataques" del Camino del Héroe). */
+  attackCount = 0
+  /** Enfriamiento de Segundo Aliento / Rodar / Escudo de Maná (s). */
+  secondWindCooldown = 0
 
   constructor(maxHp: number) {
     super(HERO_BASE.width, HERO_BASE.height, maxHp)
@@ -53,6 +57,7 @@ export class Hero extends Combatant {
     if (this.boostTime > 0) this.boostTime = Math.max(0, this.boostTime - dt)
     if (this.boostCooldown > 0) this.boostCooldown = Math.max(0, this.boostCooldown - dt)
     if (this.mythicReviveCooldown > 0) this.mythicReviveCooldown = Math.max(0, this.mythicReviveCooldown - dt)
+    if (this.secondWindCooldown > 0) this.secondWindCooldown = Math.max(0, this.secondWindCooldown - dt)
   }
 
   /** Cambia la vida máxima conservando la proporción (o curando la diferencia). */

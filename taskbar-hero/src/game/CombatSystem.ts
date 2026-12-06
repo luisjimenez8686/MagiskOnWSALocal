@@ -8,6 +8,7 @@ import type { Fx } from './Fx'
 import { ENCHANT_EFFECTS, ENCHANTS } from './items/ForgeSystem'
 import { MYTHIC_TUNING, type EquipmentBonuses } from './items/ItemCatalog'
 import type { Enchant } from './items/ItemCatalog'
+import type { SkillSet } from './classes/HeroPath'
 import { randRange, type Rng } from './types'
 
 /** Estadísticas efectivas del héroe en este instante (con buffs). */
@@ -43,6 +44,8 @@ export interface CombatHooks {
   equipment(): EquipmentBonuses
   /** El héroe asestó un ataque automático (carga la Definitiva). */
   onHeroAttack(): void
+  /** Habilidades del Camino del Héroe desbloqueadas. */
+  skills(): SkillSet
 }
 
 type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet'
@@ -57,6 +60,8 @@ const DAWN_COLORS = ['#fff7cc', '#fde68a', '#ffffff'] as const
 const STORM_COLORS = ['#e0f2fe', '#a5b4fc', '#facc15'] as const
 const METEOR_COLORS = ['#f43f5e', '#fb923c', '#fde047', '#7c2d12'] as const
 const SHIELD_COLORS = ['#c4b5fd', '#f5f3ff', '#a78bfa'] as const
+const SKILL_COLORS = ['#fde68a', '#ffffff', '#facc15'] as const
+const HEAL_COLORS = ['#86efac', '#bbf7d0', '#ffffff'] as const
 
 /**
  * Bucle de combate automático: movimiento, rangos, ataques sincronizados con la animación,
@@ -70,6 +75,8 @@ export class CombatSystem {
   readonly dying: Enemy[] = []
   readonly projectiles = new ProjectileSystem()
   private spawnTimer = 0.5
+  /** Último ataque que ya activó efectos "cada N" (la flecha extra no los repite). */
+  private lastProc = -1
   width = 800
   /** Modo Campamento: no aparecen enemigos nuevos y el héroe no avanza. */
   resting = false
@@ -282,13 +289,50 @@ export class CombatSystem {
     return dealt
   }
 
+  /** Multiplicador de daño de las habilidades (primer golpe y remate). */
+  private skillDamageMult(enemy: Enemy): number {
+    const sk = this.hooks.skills()
+    let m = enemy.heroHits === 0 ? sk.openingMult : 1
+    if (sk.execute && enemy.hp / Math.max(1, enemy.maxHp) < sk.execute.below) m *= sk.execute.mult
+    return m
+  }
+
+  /** Efectos "cada N ataques": golpe extra y aturdimiento (una vez por ataque). */
+  private skillProcs(enemy: Enemy, attack: number): void {
+    const sk = this.hooks.skills()
+    const count = this.hero.attackCount
+    if (count === this.lastProc) return
+    this.lastProc = count
+    if (sk.stagger && count % sk.stagger.n === 0 && !enemy.dead) {
+      enemy.attackCooldown += sk.stagger.delay
+      this.fx.text('¡Aturdido!', enemy.centerX, enemy.bounds.y - 14, 'info', '#fde68a')
+    }
+    if (sk.everyNth && count % sk.everyNth.n === 0 && !enemy.dead) {
+      this.fx.particles.puff(enemy.centerX, enemy.centerY, SKILL_COLORS, 6, 5)
+      this.damageEnemy(enemy, this.rollDamage(attack * sk.everyNth.ratio), false, 'extra')
+    }
+  }
+
+  /** Tajo Amplio / Flecha Perforante / Explosión Ígnea: alcanza al siguiente de la fila. */
+  private cleave(enemy: Enemy, damage: number): void {
+    const ratio = this.hooks.skills().cleaveRatio
+    const next = this.queue[0]
+    if (ratio <= 0 || !next || next.dead || next.x - enemy.right > 70) return
+    this.fx.particles.puff(next.centerX, next.centerY, SKILL_COLORS, 3, 4)
+    this.damageEnemy(next, Math.max(1, Math.round(damage * ratio)), false, 'extra')
+  }
+
   private heroStrike(enemy: Enemy, cls: ClassConfig): void {
     this.hooks.onHeroAttack()
+    this.hero.attackCount++
     const stats = this.hooks.effectiveStats()
     const crit = this.rng() < stats.critChance
-    const damage = this.rollDamage(stats.attack) * (crit ? stats.critMultiplier : 1)
+    const damage = this.rollDamage(stats.attack) * (crit ? stats.critMultiplier : 1) * this.skillDamageMult(enemy)
+    enemy.heroHits++
     if (cls.attackKind === 'melee') {
       this.damageEnemy(enemy, damage, crit, 'auto')
+      if (!enemy.dead) this.cleave(enemy, damage)
+      this.skillProcs(enemy, stats.attack)
       this.applyEnchant(enemy, stats.attack)
       this.applyMythic(enemy, stats.attack)
       return
@@ -305,8 +349,10 @@ export class CombatSystem {
     if (p.kind === 'fireball') this.fx.particles.puff(enemy.x + 2, p.y, BURN_COLORS, 4, 4)
     if (p.label) this.fx.text(p.label, enemy.centerX, enemy.feetY - enemy.height - 18, 'info', '#c4b5fd')
     this.damageEnemy(enemy, p.damage, p.crit, p.owner === 'hero' ? 'auto' : 'pet')
+    if (p.owner === 'hero' && p.label === null) this.cleave(enemy, p.damage)
     if (p.owner !== 'hero' || enemy.dead) return
     const atk = this.hooks.effectiveStats().attack
+    this.skillProcs(enemy, atk)
     if (p.burn && cls.burn) {
       enemy.applyBurn(Math.max(1, Math.round(atk * cls.burn.damageRatio)), cls.burn.ticks, cls.burn.duration)
     }
@@ -455,6 +501,14 @@ export class CombatSystem {
     } else {
       killed = hero.takeDamage(damage)
     }
+    // Segundo Aliento / Rodar y Esquivar / Escudo de Maná.
+    const sw = this.hooks.skills().secondWind
+    if (!killed && sw && hero.secondWindCooldown <= 0 && hero.hp / hero.maxHp < sw.below) {
+      hero.secondWindCooldown = sw.cooldown
+      hero.heal(hero.maxHp * sw.heal)
+      this.fx.particles.puff(hero.centerX, hero.centerY, HEAL_COLORS, 8, hero.width / 2)
+      this.fx.text(`¡${sw.name}!`, hero.centerX, hero.feetY - hero.height - 24, 'heal')
+    }
     // Manto de Escamas Carmesí: refleja parte del daño.
     if (eq.passives.includes('reflect') && !enemy.dead) {
       this.damageEnemy(enemy, Math.max(1, Math.round(damage * MYTHIC_TUNING.reflect.ratio)), false, 'extra')
@@ -510,6 +564,13 @@ export class CombatSystem {
     if (enemy.def.isBoss) this.fx.shake.shake('heavy')
     this.fx.events.push({ type: 'enemyKilled', boss: enemy.def.isBoss })
     this.dying.push(enemy)
+    if (enemy !== this.enemy) {
+      // Cayó uno de la fila (golpe en área): sale de la fila y la oleada sigue.
+      const i = this.queue.indexOf(enemy)
+      if (i >= 0) this.queue.splice(i, 1)
+      this.hooks.onEnemyKilled(enemy)
+      return
+    }
     this.enemy = null
     // Con fila, el siguiente avanza casi sin pausa; si no, llega uno nuevo.
     this.spawnTimer = this.queue.length > 0 ? 0.15 : COMBAT.respawnDelay

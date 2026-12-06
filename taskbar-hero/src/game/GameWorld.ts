@@ -65,6 +65,7 @@ import { BIOME_ROSTERS } from './entities/EnemyRegistry'
 import { NO_MODS, type EnemyMods } from './entities/Enemy'
 import { ELITE, ELITE_AFFIXES } from './entities/EliteAffixes'
 import { heroPower, recommendedPower } from './progression/PowerRating'
+import { CLASS_SKILLS, NO_SKILLS, pathWeaponDef, pendingWeapons, skillSet, type SkillSet } from './classes/HeroPath'
 import {
   bossEmblems,
   eliteEmblems,
@@ -99,6 +100,8 @@ export class GameWorld {
   talentMods: TalentBonuses = talentBonuses(newTalentState(), 'warrior')
   /** Clase con los Talentos aplicados (quemadura y robo de vida). */
   private classCfg: ClassConfig = getClass('warrior')
+  /** Habilidades del Camino del Héroe activas (según clase y nivel). */
+  skills: SkillSet = NO_SKILLS
   /** Origen de los objetos (local hoy, Steam Inventory mañana). */
   readonly items: IInventoryProvider
   private auraTimer = 0
@@ -260,6 +263,7 @@ export class GameWorld {
         (e.elite || e.def.isBoss ? 1 + this.talentMods.eliteDmg : 1),
       equipment: () => this.equipBonuses,
       onHeroDown: (e) => this.onHeroDown(e),
+      skills: () => this.skills,
     })
     this.hero.x = Math.round(this.width * HERO_BASE.startRatio)
     this.layout()
@@ -308,6 +312,40 @@ export class GameWorld {
     t.emblems += n
     t.lifetimeEmblems += n
     this.fx.text(`+${n} 🎖️`, x, y, 'info', '#fde68a')
+  }
+
+  // ---------- Camino del Héroe ----------
+
+  /** Avisa de las habilidades desbloqueadas al pasar de `from` a `to`. */
+  private announceSkills(from: number, to: number): void {
+    for (const s of CLASS_SKILLS[this.progress.classId]) {
+      if (s.level > from && s.level <= to) {
+        this.toasts.push(`🛤️ Nueva habilidad: ${s.icon} ${s.name}`, s.text, 5, '#fde68a')
+        this.fx.bus.emit({ type: 'skill_unlocked', skill: s.id })
+      }
+    }
+  }
+
+  /**
+   * Entrega el arma del Camino que toque a la clase actual. Si hay varias pendientes (guardado
+   * antiguo o cambio de clase a nivel alto) se entrega solo la mejor y las demás se dan por vistas.
+   */
+  claimPathWeapons(): void {
+    const p = this.progress
+    const pending = pendingWeapons(p.path, p.classId, p.level)
+    const best = pending[pending.length - 1]
+    if (!best) return
+    if (p.inventory.items.length >= LIMITS.inventory) return // Se reintenta al liberar espacio (próximo nivel o carga).
+    const def = pathWeaponDef(p.classId, best)
+    for (const w of pending) p.path.claimed[p.classId].push(w.level)
+    if (!def) return
+    const item = generateItem(this.rng, 'weapon', Math.max(p.wave, p.level), best.rarity, this.now(), def.defId)
+    stampNewItem(p.inventory, item)
+    const stored = addToInventory(p.inventory, item)
+    const h = this.hero
+    this.presentDrop({ item, stored }, h.centerX + 16, h.feetY - h.height, false)
+    this.toasts.push(`🛤️ Arma del Camino · Nv. ${best.level}`, `${item.name} (${RARITIES[item.rarity].label})`, 5, RARITIES[item.rarity].color)
+    this.requestSave()
   }
 
   /** Debug: Emblemas para probar los Talentos. */
@@ -446,6 +484,8 @@ export class GameWorld {
     if (!this.storyChecked) {
       this.storyChecked = true
       this.announceStory()
+      // Guardados que ya superaron hitos del Camino: entrega el arma que corresponda.
+      this.claimPathWeapons()
     }
     if (this.pomodoro.update(this.now())) this.summonPomodoroBoss()
     if (this.dayNight.update(dt)) this.onPhaseChanged()
@@ -683,6 +723,7 @@ export class GameWorld {
     this.progress.classId = id
     this.fx.bus.emit({ type: 'class_changed', classId: id })
     this.refreshStats('keepRatio')
+    this.claimPathWeapons()
     this.combat.projectiles.clear()
     this.requestSave()
   }
@@ -1455,6 +1496,7 @@ export class GameWorld {
     const em = this.bastion.modifiers.equipmentStatMult
     const t = talentBonuses(p.talents, p.classId)
     this.talentMods = t
+    this.skills = skillSet(p.classId, p.level)
     const eq = computeEquipmentBonuses(equippedList(p.inventory), em)
     // Égida Bendita suma a la defensa del equipo (tope total 75%).
     this.equipBonuses = t.defense > 0 ? { ...eq, defensePercent: Math.min(0.75, eq.defensePercent + t.defense) } : eq
@@ -1701,6 +1743,7 @@ export class GameWorld {
     }
     if (r.chapter) this.toasts.push(`📜 ${def.name}`, def.storyChapters[r.chapter])
     this.checkRegionUnlocks()
+    this.claimPathWeapons()
     this.announceStory()
   }
 
@@ -1746,6 +1789,7 @@ export class GameWorld {
   private gainXp(amount: number): void {
     const p = this.progress
     p.xp += amount
+    const fromLevel = p.level
     let leveled = false
     while (p.xp >= xpToNextLevel(p.level)) {
       p.xp -= xpToNextLevel(p.level)
@@ -1753,6 +1797,7 @@ export class GameWorld {
       leveled = true
     }
     if (!leveled) return
+    this.announceSkills(fromLevel, p.level)
     // Subir de nivel: más HP y ataque (+15% por nivel), curación completa y estandarte dorado.
     this.refreshStats('full')
     const h = this.hero

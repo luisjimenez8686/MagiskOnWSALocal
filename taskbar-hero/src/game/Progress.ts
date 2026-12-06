@@ -4,6 +4,7 @@ import { newInventory, type InventoryState } from './items/Inventory'
 import { newAscensionState, type AscensionState } from './progression/AscensionSystem'
 import { emptyUpgrades, type UpgradeLevels } from './UpgradeSystem'
 import { newTalentState, type TalentState } from './classes/TalentSystem'
+import { newHeroPathState, type HeroPathState } from './classes/HeroPath'
 
 /** Progreso permanente del jugador (lo que se guarda). */
 export interface PlayerProgress {
@@ -22,6 +23,8 @@ export interface PlayerProgress {
   pets: PetState
   /** Talentos de clase y Emblemas de Valor (persistentes entre ascensiones). */
   talents: TalentState
+  /** Camino del Héroe: armas por nivel ya entregadas. */
+  path: HeroPathState
 }
 
 export function newProgress(): PlayerProgress {
@@ -37,5 +40,6 @@ export function newProgress(): PlayerProgress {
     ascension: newAscensionState(),
     pets: newPetState(),
     talents: newTalentState(),
+    path: newHeroPathState(),
   }
 }

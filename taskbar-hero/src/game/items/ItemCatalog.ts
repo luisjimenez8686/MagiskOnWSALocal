@@ -146,7 +146,11 @@ export interface MythicDef extends ItemDef {
   aura: readonly string[]
 }
 
-const T = { tradable: true, marketable: true } as const
+/**
+ * Sin pay-to-win: ningún objeto se puede intercambiar ni vender en el Mercado de Steam. Todo lo que
+ * da poder se gana jugando; si algún día hay cosméticos, nunca darán estadísticas.
+ */
+const T = { tradable: false, marketable: false } as const
 
 const weapon = (defId: number, name: string, icon: string, tier: number, signature: ItemStatKey, kind: string): ItemDef => ({
   defId,

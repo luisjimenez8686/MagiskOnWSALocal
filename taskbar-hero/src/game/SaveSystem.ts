@@ -1,4 +1,5 @@
 import { parseTalents, type TalentState } from './classes/TalentSystem'
+import { parseHeroPath, type HeroPathState } from './classes/HeroPath'
 import { isClassId, type ClassId } from './classes/ClassRegistry'
 import { LIMITS } from './config'
 import {
@@ -74,6 +75,8 @@ export interface SaveData {
   pets: PetState
   /** Talentos de clase y Emblemas de Valor (opcional: guardados antiguos empiezan en 0). */
   talents?: TalentState
+  /** Camino del Héroe (opcional en guardados antiguos). */
+  path?: HeroPathState
   /** Estadísticas de productividad (diarias + históricas). */
   productivity: ProductivityState
   bestiary: BestiaryState
@@ -317,6 +320,7 @@ export function migrateSave(raw: unknown): LoadedGame {
   progress.ascension.bestWave = Math.max(progress.ascension.bestWave, progress.wave)
   progress.pets = parsePets(o['pets'])
   progress.talents = parseTalents(o['talents'])
+  progress.path = parseHeroPath(o['path'])
   const settings = o['settings'] === undefined ? { ...DEFAULT_SETTINGS } : sanitizeSettings(o['settings'])
   const streak = parseStreak(o['streak'])
   const version = int(o['version'] ?? o['saveVersion'], 1, 1)
@@ -400,6 +404,7 @@ export function serialize(
     ascension: progress.ascension,
     pets: progress.pets,
     talents: progress.talents,
+    path: progress.path,
     productivity: meta.productivity,
     bestiary: meta.bestiary,
     achievements: meta.achievements,
