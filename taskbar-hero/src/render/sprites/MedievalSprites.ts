@@ -183,6 +183,70 @@ const HUMANOIDS: Partial<Record<SpriteKey, HumanoidSpec>> = {
     body: HUMAN_BODY,
     weapon: sword('#9ca3af', '#1f2937', 8),
   },
+  // ---- Costa Abisal ----
+  drowned_sailor: {
+    palette: {
+      k: OUTLINE, s: '#5eead4', w: '#fde047',
+      H: '#1e3a8a', h: '#115e59', C: '#166534', T: '#e2e8f0', t: '#1e40af', y: '#78350f', L: '#334155',
+    },
+    body: HUMAN_BODY,
+    // Algas colgando y percebes.
+    extra: (ctx, oy) => {
+      px(ctx, 6, 8 + oy, '#15803d')
+      px(ctx, 6, 9 + oy, '#15803d')
+      px(ctx, 9, 10 + oy, '#a8a29e')
+      px(ctx, 7, 8 + oy, '#1e40af')
+    },
+    weapon: sword('#94a3b8', '#a16207', 6),
+  },
+  tide_naga: {
+    palette: {
+      k: OUTLINE, s: '#2dd4bf', w: '#fde047',
+      H: '#0d9488', h: '#115e59', C: '#0f766e', T: '#14b8a6', t: '#0f766e', y: '#fbbf24', L: '#0f766e',
+    },
+    head: HOOD_HEAD,
+    weapon: trident('#fbbf24', '#78350f'),
+  },
+  // ---- Ciudadela Astral ----
+  star_sentinel: {
+    palette: {
+      k: OUTLINE, s: '#1e1b4b', w: '#e0e7ff',
+      H: '#fde68a', h: '#ca8a04', C: '#312e81', T: '#fef3c7', t: '#eab308', y: '#a5b4fc', L: '#a16207',
+    },
+    body: HUMAN_BODY,
+    // Estrella grabada en el peto.
+    extra: (ctx, oy) => {
+      px(ctx, 8, 8 + oy, '#ffffff')
+      px(ctx, 7, 8 + oy, '#a5b4fc')
+      px(ctx, 9, 8 + oy, '#a5b4fc')
+    },
+    weapon: sword('#e0e7ff', '#fde68a', 8),
+  },
+  void_sorcerer: {
+    palette: {
+      k: OUTLINE, s: '#09090b', w: '#e879f9',
+      H: '#27272a', h: '#09090b', C: '#3b0764', T: '#27272a', t: '#18181b', y: '#a21caf', L: '#09090b',
+    },
+    head: HOOD_HEAD,
+    weapon: ritualStaff('#f0abfc', '#a21caf'),
+  },
+}
+
+/** Tridente de la Naga: asta con tres puntas que embiste hacia delante. */
+function trident(metal: string, shaft: string): HumanoidSpec['weapon'] {
+  return (ctx, phase, oy) => {
+    const reach = phase === 1 ? 1 : phase === 2 ? 3 : 0
+    const tilt = phase === 2 ? 5 : 0
+    const tx = 12 + reach
+    const ty = 2 + oy + tilt
+    line(ctx, 11, 13 + oy, tx, ty + 2, shaft)
+    px(ctx, tx, ty, metal)
+    px(ctx, tx, ty + 1, metal)
+    px(ctx, tx - 1, ty + 1, metal)
+    px(ctx, tx + 1, ty + 1, metal)
+    px(ctx, tx - 1, ty, metal)
+    px(ctx, tx + 1, ty, metal)
+  }
 }
 
 // ---------------------------------------------------------------- Voladores 16x16 (aleteo)
@@ -435,6 +499,132 @@ function drawDragon(pal: DragonPal, crown = false): BigDraw {
   }
 }
 
+// ---------------------------------------------------------------- Costa Abisal y Ciudadela Astral
+
+/** Cangrejo Acorazado 24x24: caparazón ancho, patas y dos pinzas que se cierran al atacar. */
+function drawCrab(shell: string, dark: string, belly: string, eye: string): BigDraw {
+  return (ctx, { walk, atk }) => {
+    const lo = [0, 1, 0, -1][walk] ?? 0
+    // Patas (3 por lado, alternan).
+    for (let i = 0; i < 3; i++) {
+      const lx = 5 + i * 3
+      line(ctx, lx, 17, lx - 2, 22 + ((i + walk) % 2 === 0 ? 0 : -1), dark)
+      line(ctx, lx + 9, 17, lx + 11, 22 + ((i + walk) % 2 === 0 ? -1 : 0), dark)
+    }
+    // Caparazón.
+    orect(ctx, 4, 12 + lo * 0, 16, 7, shell)
+    rect(ctx, 6, 11, 12, 1, shell)
+    rect(ctx, 6, 17, 12, 2, belly)
+    for (let x = 6; x < 18; x += 3) px(ctx, x, 13, dark)
+    // Ojos en pedúnculos.
+    line(ctx, 15, 11, 15, 8, dark)
+    line(ctx, 18, 11, 18, 8, dark)
+    px(ctx, 15, 7, eye)
+    px(ctx, 18, 7, eye)
+    // Pinzas: se adelantan y se cierran al atacar.
+    const reach = atk === 1 ? 2 : atk === 2 ? 4 : 0
+    const closed = atk === 2
+    orect(ctx, 19 + reach, 9 - lo, 4, 4, shell)
+    rect(ctx, 22 + reach, closed ? 10 - lo : 8 - lo, 2, closed ? 2 : 1, shell)
+    rect(ctx, 22 + reach, 12 - lo, 2, 1, shell)
+    orect(ctx, 1, 10 + lo, 3, 3, shell)
+  }
+}
+
+interface SerpentPal {
+  main: string
+  dark: string
+  belly: string
+  fin: string
+  eye: string
+}
+
+/** Leviatán Abisal 32x24: anillos de serpiente marina que ondulan y cabeza con cresta de aletas. */
+function drawLeviathan(pal: SerpentPal): BigDraw {
+  return (ctx, { walk, atk }) => {
+    const open = atk === 1 || atk === 2
+    const lunge = atk === 2 ? 2 : 0
+    // Anillos del cuerpo (ondulan con el paso).
+    for (let i = 0; i < 4; i++) {
+      const wave = Math.round(Math.sin((walk + i) * 1.6) * 2)
+      const cx = 2 + i * 5
+      orect(ctx, cx, 15 + wave, 6, 6, pal.main)
+      rect(ctx, cx + 1, 19 + wave, 4, 2, pal.belly)
+      px(ctx, cx + 2, 14 + wave, pal.fin)
+    }
+    // Cola en abanico.
+    tri(ctx, 0, 13, 3, 18, 0, 22, pal.fin)
+    // Cuello que se alza.
+    orect(ctx, 21 + lunge, 8, 5, 12, pal.main)
+    rect(ctx, 22 + lunge, 12, 3, 8, pal.belly)
+    // Cabeza.
+    const hy = open ? 3 : 4
+    orect(ctx, 22 + lunge, hy, 8, 5, pal.main)
+    orect(ctx, 28 + lunge, hy + 2, 3, 3, pal.main)
+    px(ctx, 26 + lunge, hy + 1, pal.eye)
+    if (open) rect(ctx, 27 + lunge, hy + 5, 4, 1, '#134e4a')
+    // Cresta de aletas.
+    tri(ctx, 21 + lunge, hy, 24 + lunge, hy, 20 + lunge, hy - 4 + (walk % 2), pal.fin)
+    tri(ctx, 23 + lunge, hy, 26 + lunge, hy, 24 + lunge, hy - 3, pal.fin)
+    px(ctx, 21 + lunge, 11, pal.fin)
+    px(ctx, 21 + lunge, 14, pal.fin)
+  }
+}
+
+/** Rey Eclipsado 24x24: rey caído con halo de eclipse, corona rota y mandoble de luz negra. */
+function drawEclipseKing(armor: string, cape: string, gold: string, glow: string): BigDraw {
+  return (ctx, { walk, atk }) => {
+    const lo = [0, 1, 0, -1][walk] ?? 0
+    // Halo del eclipse (disco oscuro con borde dorado).
+    rect(ctx, 9, 0, 8, 1, gold)
+    rect(ctx, 8, 1, 1, 6, gold)
+    rect(ctx, 17, 1, 1, 6, gold)
+    rect(ctx, 9, 1, 8, 6, '#0b0718')
+    // Capa.
+    tri(ctx, 4, 8, 10, 8, 2, 22, cape)
+    orect(ctx, 7 + lo, 17, 4, 6, '#1e1b4b')
+    orect(ctx, 13 - lo, 17, 4, 6, '#1e1b4b')
+    orect(ctx, 6, 8, 12, 10, armor)
+    rect(ctx, 8, 10, 8, 1, gold)
+    rect(ctx, 11, 11, 2, 5, glow)
+    orect(ctx, 10, 3, 6, 5, '#312e81') // yelmo
+    px(ctx, 12, 5, glow)
+    px(ctx, 14, 5, glow)
+    // Corona rota.
+    px(ctx, 10, 2, gold)
+    px(ctx, 12, 1, gold)
+    px(ctx, 15, 2, gold)
+    // Mandoble.
+    const angles = [-2.2, -1.3, 0, 0.55]
+    const a = atk < 0 ? -1.1 : (angles[atk] ?? -1.1)
+    const hx = 17
+    const hy = 12
+    orect(ctx, 16, 10, 3, 5, armor)
+    const ex = hx + Math.cos(a) * 10
+    const ey = hy + Math.sin(a) * 10
+    thick(ctx, hx, hy, hx + Math.cos(a) * 3, hy + Math.sin(a) * 3, gold)
+    thick(ctx, hx + Math.cos(a) * 3, hy + Math.sin(a) * 3, ex, ey, '#1e1b4b')
+    line(ctx, hx + Math.cos(a) * 4, hy + Math.sin(a) * 4, ex, ey, glow)
+    px(ctx, ex, ey, '#ffffff')
+  }
+}
+
+const WISP_MAP = [
+  '.......kk.......',
+  '......kyyk......',
+  '.....kyWWyk.....',
+  '....kyWWWWyk....',
+  '...kyWkWWkWyk...',
+  '...kyWWWWWWyk...',
+  '...kyWWWWWWyk...',
+  '....kyWWWWyk....',
+  '.....kyWWyk.....',
+  '......kyyk......',
+  '.......kk.......',
+  '....y......y....',
+  '.......y........',
+]
+
 // ---------------------------------------------------------------- Tabla de generación
 
 const TROLL_CAVE: TrollPal = { skin: '#78716c', dark: '#57534e', belly: '#a8a29e', cloth: '#78350f', eye: '#fde047', club: '#78350f' }
@@ -478,6 +668,18 @@ function medievalSheet(key: SpriteKey): GeneratedSheet | null {
       return bigSheet(art.frameWidth, art.frameHeight, drawDragon(DRAGON_FROST))
     case 'dragon_golden':
       return bigSheet(art.frameWidth, art.frameHeight, drawDragon(DRAGON_GOLDEN, true))
+    case 'armored_crab':
+      return bigSheet(art.frameWidth, art.frameHeight, drawCrab('#c2410c', '#7c2d12', '#fdba74', '#fde047'))
+    case 'abyssal_leviathan':
+      return bigSheet(
+        art.frameWidth,
+        art.frameHeight,
+        drawLeviathan({ main: '#0e7490', dark: '#164e63', belly: '#99f6e4', fin: '#2dd4bf', eye: '#fde047' }),
+      )
+    case 'eclipse_king':
+      return bigSheet(art.frameWidth, art.frameHeight, drawEclipseKing('#3b0764', '#581c87', '#fde68a', '#e879f9'))
+    case 'astral_wisp':
+      return creatureSheet(16, mapPose(WISP_MAP, { k: '#4c1d95', y: '#a78bfa', W: '#f5f3ff' }, 16), 3)
     case 'chat_boss':
       return creatureSheet(24, mapPose(BOSS_MAP, { k: OUTLINE, P: '#9146ff', p: '#5b21b6', w: '#f5f5f4', y: '#ffffff' }, 24), 1)
     default:

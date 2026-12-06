@@ -5,6 +5,7 @@ import {
   isPlayableRegionId,
   MAP_ROUTES,
   MECHANICS,
+  PLAYABLE_REGIONS,
   REGIONS,
   SLOT_LABEL,
   type PlayableRegionId,
@@ -253,7 +254,7 @@ export class KingdomMapTab implements Tab {
     const best = prog.highestTierCleared > 0 ? `Mejor: Nv.${prog.highestTierCleared}` : 'Sin completar'
     setText(
       this.status,
-      `Ahora: ${exp.hudLabel} · ${best} · Sellos ${exp.seals}/4`,
+      `Ahora: ${exp.hudLabel} · ${best} · Sellos ${exp.seals}/${PLAYABLE_REGIONS.length}`,
     )
   }
 }

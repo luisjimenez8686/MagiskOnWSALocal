@@ -6,27 +6,47 @@ coloca los PNG con estos nombres y se reemplazan automáticamente al arrancar.
 
 ## Archivos
 
-| Archivo              | Entidad          | Frame por defecto | Escala en pantalla |
-|----------------------|------------------|-------------------|--------------------|
-| `hero_warrior.png`   | Héroe Guerrero   | 16x16             | x3 (≈48 px)        |
-| `hero_archer.png`    | Héroe Arquero    | 16x16             | x3                 |
-| `hero_mage.png`      | Héroe Mago       | 16x16             | x3                 |
-| `hero.png`           | Respaldo del Guerrero si no existe `hero_warrior.png` | 16x16 | x3 |
-| `slime.png`          | Slime            | 16x16             | x3                 |
-| `goblin.png`         | Goblin           | 16x16             | x3                 |
-| `boss.png`           | Jefe de Oleada   | 24x24             | x3 (≈72 px)        |
-| `pomodoro_boss.png`  | Jefe Pomodoro    | 24x24             | x3                 |
-| `chat_boss.png`      | Jefe del Chat (Twitch) | 24x24       | x3                 |
-| `ghost.png`          | Fantasma (noche) | 16x16             | x3                 |
-| `bat.png`            | Murciélago (noche) | 16x16           | x3                 |
-| `treasure_goblin.png`| Goblin del Tesoro | 16x16            | x3                 |
-| `merchant.png`       | Mercader Ambulante | 16x16           | x3                 |
-| `pets/wolf.png`      | Mascota: Lobo    | 16x16             | x2 (≈32 px)        |
-| `pets/fairy.png`     | Mascota: Hada    | 16x16             | x2                 |
-| `pets/dragon.png`    | Mascota: Mini Dragón | 16x16         | x2                 |
-| `pets/cat.png`       | Mascota: Gato Negro | 16x16          | x2                 |
+| Archivo (en `public/assets/sprites/`) | Entidad | Frame por defecto | Escala |
+|---|---|---|---|
+| `heroes/hero_warrior.png` | Paladín | 16x16 | x3 |
+| `heroes/hero_archer.png` | Montaraz | 16x16 | x3 |
+| `heroes/hero_mage.png` | Archimago | 16x16 | x3 |
+| `enemies/goblin_raider.png` | Goblin Saqueador | 16x16 | x3 |
+| `enemies/orc_warrior.png` | Orco Guerrero | 16x16 | x3 |
+| `enemies/wild_wolf.png` | Lobo Salvaje | 16x16 | x3 |
+| `enemies/orc_warlord.png` | Caudillo Orco | 24x24 | x3 |
+| `enemies/skeleton_squire.png` | Esqueleto Escudero | 16x16 | x3 |
+| `enemies/cave_troll.png` | Troll de Caverna | 24x24 | x2 |
+| `enemies/dark_cultist.png` | Cultista Oscuro | 16x16 | x3 |
+| `enemies/troll_ancient.png` | Troll Ancestral | 24x24 | x3 |
+| `enemies/orc_berserker.png` | Orco Berserker | 16x16 | x3 |
+| `enemies/obsidian_golem.png` | Gólem de Obsidiana | 24x24 | x2 |
+| `enemies/wyvern_hatchling.png` | Cría de Wyvern | 16x16 | x3 |
+| `enemies/dragon_crimson.png` | Dragón Carmesí | 32x24 | x3 |
+| `enemies/frost_troll.png` | Troll de Escarcha | 24x24 | x2 |
+| `enemies/undead_knight.png` | Caballero No-Muerto | 16x16 | x3 |
+| `enemies/glacial_wraith.png` | Espectro Glacial | 16x16 | x3 |
+| `enemies/dragon_frost.png` | Dragón de Escarcha | 32x24 | x3 |
+| `enemies/drowned_sailor.png` | Marinero Ahogado | 16x16 | x3 |
+| `enemies/tide_naga.png` | Naga de las Mareas | 16x16 | x3 |
+| `enemies/armored_crab.png` | Cangrejo Acorazado | 24x24 | x2 |
+| `enemies/abyssal_leviathan.png` | Leviatán Abisal | 32x24 | x3 |
+| `enemies/star_sentinel.png` | Centinela Estelar | 16x16 | x3 |
+| `enemies/void_sorcerer.png` | Hechicero del Vacío | 16x16 | x3 |
+| `enemies/astral_wisp.png` | Fuego Fatuo Astral | 16x16 | x3 |
+| `enemies/eclipse_king.png` | Rey Eclipsado | 24x24 | x3 |
+| `enemies/vampire_bat.png` | Vampiro Alado | 16x16 | x3 |
+| `enemies/tower_wraith.png` | Espectro de la Torre | 16x16 | x3 |
+| `enemies/dragon_golden.png` | Dragón Dorado Antiguo | 32x24 | x3 |
+| `enemies/chat_boss.png` | Jefe del Chat | 24x24 | x3 |
+| `enemies/treasure_goblin.png` | Goblin del Tesoro | 16x16 | x3 |
+| `merchant.png` | Mercader Ambulante | 16x16 | x3 |
+| `pets/wolf.png` | Mascota: Lobo | 16x16 | x2 |
+| `pets/fairy.png` | Mascota: Hada | 16x16 | x2 |
+| `pets/dragon.png` | Mascota: Mini Dragón | 16x16 | x2 |
+| `pets/cat.png` | Mascota: Gato Negro | 16x16 | x2 |
 
-Las mascotas van en la subcarpeta `public/assets/sprites/pets/`.
+Héroes en `heroes/`, monstruos y jefes en `enemies/<id>.png`, mascotas en `pets/`.
 
 ## Layout del PNG
 

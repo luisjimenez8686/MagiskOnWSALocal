@@ -68,7 +68,7 @@ export class Enemy extends Combatant {
 
   /** Escudo restante (absorbe daño antes que la vida). */
   shield = 0
-  readonly maxShield: number
+  maxShield: number
 
   constructor(
     public readonly def: EnemyDef,
@@ -129,6 +129,14 @@ export class Enemy extends Combatant {
    * Regeneración del Troll Ancestral: 2% del HP máximo cada 3 s.
    * Devuelve la vida curada este frame (0 si ninguna).
    */
+  /** Escudo temporal (Eclipse del Rey Eclipsado). Devuelve los puntos añadidos. */
+  addShield(ratio: number): number {
+    const amount = Math.max(1, Math.round(this.maxHp * ratio))
+    this.shield = Math.min(this.shield + amount, Math.max(this.maxShield, amount))
+    this.maxShield = Math.max(this.maxShield, amount)
+    return amount
+  }
+
   tickRegen(dt: number): number {
     // Troll Ancestral (2%) o mecánica No-Muertos de la región (1.5%): se usa la mayor.
     const ratio = Math.max(this.def.ability === 'regen' ? BOSS_TUNING.regenRatio : 0, this.mods.regenRatio)

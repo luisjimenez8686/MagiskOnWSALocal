@@ -38,6 +38,16 @@ export type SpriteKey =
   | 'undead_knight'
   | 'glacial_wraith'
   | 'dragon_frost'
+  // Costa Abisal
+  | 'drowned_sailor'
+  | 'tide_naga'
+  | 'armored_crab'
+  | 'abyssal_leviathan'
+  // Ciudadela Astral
+  | 'star_sentinel'
+  | 'void_sorcerer'
+  | 'astral_wisp'
+  | 'eclipse_king'
   // Noche, Pomodoro y Twitch
   | 'vampire_bat'
   | 'tower_wraith'
@@ -127,6 +137,16 @@ export const SPRITE_MANIFEST: Readonly<Record<SpriteKey, SpriteEntry>> = {
   undead_knight: enemy('undead_knight', 'small', [28, 44]),
   glacial_wraith: enemy('glacial_wraith', 'small', [28, 40]),
   dragon_frost: enemy('dragon_frost', 'dragon', [80, 60]),
+
+  drowned_sailor: enemy('drowned_sailor', 'small', [28, 42]),
+  tide_naga: enemy('tide_naga', 'small', [28, 42]),
+  armored_crab: enemy('armored_crab', 'big', [42, 30]),
+  abyssal_leviathan: enemy('abyssal_leviathan', 'dragon', [84, 60]),
+
+  star_sentinel: enemy('star_sentinel', 'small', [28, 44]),
+  void_sorcerer: enemy('void_sorcerer', 'small', [26, 42]),
+  astral_wisp: enemy('astral_wisp', 'small', [26, 30]),
+  eclipse_king: enemy('eclipse_king', 'boss', [56, 68]),
 
   vampire_bat: enemy('vampire_bat', 'small', [34, 24]),
   tower_wraith: enemy('tower_wraith', 'small', [28, 40]),

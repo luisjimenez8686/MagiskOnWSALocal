@@ -19,13 +19,21 @@ export type EnemyTypeId =
   | 'undead_knight'
   | 'glacial_wraith'
   | 'dragon_frost'
+  | 'drowned_sailor'
+  | 'tide_naga'
+  | 'armored_crab'
+  | 'abyssal_leviathan'
+  | 'star_sentinel'
+  | 'void_sorcerer'
+  | 'astral_wisp'
+  | 'eclipse_king'
   | 'vampire_bat'
   | 'tower_wraith'
   | 'dragon_golden'
   | 'chat_boss'
 
 /** Habilidad especial de jefe. */
-export type BossAbility = 'none' | 'regen' | 'fireBreath' | 'iceBreath' | 'goldenAura'
+export type BossAbility = 'none' | 'regen' | 'fireBreath' | 'iceBreath' | 'goldenAura' | 'tidalWave' | 'eclipse'
 
 export interface EnemyDef {
   id: EnemyTypeId
@@ -90,6 +98,20 @@ export const ENEMY_DEFS: Readonly<Record<EnemyTypeId, EnemyDef>> = {
   undead_knight: def({ id: 'undead_knight', name: 'Caballero No-Muerto', color: '#1f2937', isBoss: false, ...SOLDIER, hp: 55 }),
   glacial_wraith: def({ id: 'glacial_wraith', name: 'Espectro Glacial', color: '#e0f2fe', isBoss: false, ...CASTER, ghostly: true }),
   dragon_frost: def({ id: 'dragon_frost', name: 'Dragón de Escarcha', color: '#7dd3fc', isBoss: true, ...BOSS, ability: 'iceBreath' }),
+  // ---- Costa Abisal ----
+  drowned_sailor: def({ id: 'drowned_sailor', name: 'Marinero Ahogado', color: '#0f766e', isBoss: false, ...SOLDIER, hp: 50 }),
+  tide_naga: def({ id: 'tide_naga', name: 'Naga de las Mareas', color: '#14b8a6', isBoss: false, ...CASTER, attack: 9 }),
+  armored_crab: def({ id: 'armored_crab', name: 'Cangrejo Acorazado', color: '#c2410c', isBoss: false, ...TANK, hp: 95 }),
+  abyssal_leviathan: def({
+    id: 'abyssal_leviathan', name: 'Leviatán Abisal', color: '#0e7490', isBoss: true, ...BOSS, hp: 45 * 5, ability: 'tidalWave',
+  }),
+  // ---- Ciudadela Astral ----
+  star_sentinel: def({ id: 'star_sentinel', name: 'Centinela Estelar', color: '#fde68a', isBoss: false, ...SOLDIER, hp: 55, attack: 8 }),
+  void_sorcerer: def({ id: 'void_sorcerer', name: 'Hechicero del Vacío', color: '#a21caf', isBoss: false, ...CASTER, attack: 10 }),
+  astral_wisp: def({ id: 'astral_wisp', name: 'Fuego Fatuo Astral', color: '#c4b5fd', isBoss: false, ...FAST, hover: 12, ghostly: true }),
+  eclipse_king: def({
+    id: 'eclipse_king', name: 'Rey Eclipsado', color: '#4c1d95', isBoss: true, ...BOSS, hp: 45 * 6, attack: 11, ability: 'eclipse',
+  }),
   // ---- Noche ----
   vampire_bat: def({ id: 'vampire_bat', name: 'Vampiro Alado', color: '#7f1d1d', isBoss: false, ...FAST, hover: 16, nocturnal: true }),
   tower_wraith: def({ id: 'tower_wraith', name: 'Espectro de la Torre', color: '#c7d2fe', isBoss: false, ...CASTER, ghostly: true, nocturnal: true }),
@@ -114,6 +136,8 @@ export const BIOME_ROSTERS: Readonly<Record<BiomeId, BiomeRoster>> = {
   catacombs: { normals: ['skeleton_squire', 'cave_troll', 'dark_cultist'], boss: 'troll_ancient' },
   volcano: { normals: ['orc_berserker', 'obsidian_golem', 'wyvern_hatchling'], boss: 'dragon_crimson' },
   tundra: { normals: ['frost_troll', 'undead_knight', 'glacial_wraith'], boss: 'dragon_frost' },
+  coast: { normals: ['drowned_sailor', 'tide_naga', 'armored_crab'], boss: 'abyssal_leviathan' },
+  astral: { normals: ['star_sentinel', 'void_sorcerer', 'astral_wisp'], boss: 'eclipse_king' },
 }
 
 export const NIGHT_ENEMIES: readonly EnemyTypeId[] = ['vampire_bat', 'tower_wraith']
@@ -122,6 +146,12 @@ export const BOSS_TUNING = {
   /** Troll Ancestral: regenera 2% del HP máximo cada 3 s. */
   regenRatio: 0.02,
   regenInterval: 3,
+  /** Leviatán Abisal: cada 3er ataque es un Maremoto (x1.6 de daño). */
+  tidalEvery: 3,
+  tidalMult: 1.6,
+  /** Rey Eclipsado: cada 8 s se cubre con un escudo del 8% de su vida. */
+  eclipseInterval: 8,
+  eclipseShieldRatio: 0.08,
 } as const
 
 /**

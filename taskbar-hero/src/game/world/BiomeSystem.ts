@@ -1,8 +1,8 @@
 import { COMBAT, LIMITS } from '../config'
 import { randRange, type Rng } from '../types'
 
-export type BiomeId = 'forest' | 'catacombs' | 'volcano' | 'tundra'
-export type AmbientKind = 'fireflies' | 'torchSparks' | 'embers' | 'snow'
+export type BiomeId = 'forest' | 'catacombs' | 'volcano' | 'tundra' | 'coast' | 'astral'
+export type AmbientKind = 'fireflies' | 'torchSparks' | 'embers' | 'snow' | 'bubbles' | 'stardust'
 
 export interface BiomeDef {
   id: BiomeId
@@ -15,16 +15,20 @@ export const BIOMES: readonly BiomeDef[] = [
   { id: 'catacombs', name: 'Catacumbas', ambient: 'torchSparks' },
   { id: 'volcano', name: 'Montaña del Dragón', ambient: 'embers' },
   { id: 'tundra', name: 'Páramo Helado', ambient: 'snow' },
+  { id: 'coast', name: 'Costa Abisal', ambient: 'bubbles' },
+  { id: 'astral', name: 'Ciudadela Astral', ambient: 'stardust' },
 ]
 
-/** Cada 5 oleadas cambia el bioma, en ciclo. */
+/** Ciclo lineal clásico (guardados antiguos por oleadas): solo los 4 biomas originales. */
+const CLASSIC_BIOMES = BIOMES.slice(0, 4)
+
 export function isBiomeId(v: unknown): v is BiomeId {
-  return v === 'forest' || v === 'catacombs' || v === 'volcano' || v === 'tundra'
+  return BIOMES.some((b) => b.id === v)
 }
 
 export function biomeForWave(wave: number): BiomeDef {
-  const idx = Math.floor((Math.max(1, wave) - 1) / COMBAT.bossEvery) % BIOMES.length
-  const biome = BIOMES[idx]
+  const idx = Math.floor((Math.max(1, wave) - 1) / COMBAT.bossEvery) % CLASSIC_BIOMES.length
+  const biome = CLASSIC_BIOMES[idx]
   if (!biome) throw new Error('Bioma inválido')
   return biome
 }
@@ -96,12 +100,14 @@ export class BiomeSystem {
       if (!p) continue
       p.age += dt
       if (p.age >= p.life || p.x < -10 || p.x > width + 10) continue
-      if (this.current.ambient === 'fireflies') {
+      if (this.current.ambient === 'fireflies' || this.current.ambient === 'stardust') {
         // Deambular suave.
         p.vx += Math.sin(this.time * 2 + p.phase) * 6 * dt
         p.vy += Math.cos(this.time * 1.7 + p.phase) * 6 * dt
       } else if (this.current.ambient === 'snow') {
         p.vx = Math.sin(this.time + p.phase) * 6
+      } else if (this.current.ambient === 'bubbles') {
+        p.vx = Math.sin(this.time * 3 + p.phase) * 5
       }
       p.x += p.vx * dt
       p.y += p.vy * dt
@@ -160,6 +166,26 @@ export class BiomeSystem {
           vx: 0,
           vy: randRange(rng, 10, 18),
           life: 10,
+        }
+      case 'bubbles':
+        // Burbujas de la marea que suben despacio desde la arena.
+        return {
+          ...base,
+          x: rng() * width,
+          y: groundY - 2,
+          vx: 0,
+          vy: randRange(rng, -16, -8),
+          life: randRange(rng, 3, 5),
+        }
+      case 'stardust':
+        // Polvo de estrellas que flota y titila.
+        return {
+          ...base,
+          x: rng() * width,
+          y: groundY - randRange(rng, 10, 70),
+          vx: randRange(rng, -5, 5),
+          vy: randRange(rng, -6, 2),
+          life: randRange(rng, 3, 6),
         }
     }
   }

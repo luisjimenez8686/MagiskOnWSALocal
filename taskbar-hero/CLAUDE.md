@@ -84,10 +84,11 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        LootEngine (tablas piramidales exactas, slot por región, drops garantizados)
   integrations/        InventoryBridge (IInventoryProvider: LocalMock hoy, stub de Steam Inventory,
                        exportSteamItemDefsJson)
-  world/               BiomeSystem, BackgroundSystem (parallax 0.15x/0.45x/1x, scroll con inercia, hora visual),
+  world/               BiomeSystem (6 biomas: Bosque, Catacumbas, Volcán, Páramo, Costa Abisal, Ciudadela
+                       Astral; el ciclo por oleadas de guardados antiguos usa solo los 4 clásicos), BackgroundSystem (parallax 0.15x/0.45x/1x, scroll con inercia, hora visual),
                        WeatherSystem (clima por bioma cada 4–6 min, bonos por clase, rayos, pool fijo de 45
                        partículas), WorldEventSystem (goblin/mercader), DayNightSystem (día/atardecer/noche con la hora real),
-                       RegionRegistry (regiones del Mapa del Reino), ExpeditionSystem (tramos, jefe,
+                       RegionRegistry (6 regiones jugables + Trono del Vacío próximamente; la Ascensión sigue pidiendo 4 Sellos), ExpeditionSystem (tramos, jefe,
                        crisis del día, sellos, ascensión)
   events/              FxEvents (presentación), GameEventBus (dominio)
   progression/         Ascension, Offline/AFK, ProductivityStats, Bestiary, Achievements, ToastQueue,
@@ -105,7 +106,7 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
 src/engine/            Game loop limitado a 30 FPS
 src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
   backgrounds/         BackgroundRenderer (caché por bioma/fase, PNG opcionales, luces animadas) y
-                       ProceduralBackgrounds (4 escenarios x 3 horas en pixel art)
+                       ProceduralBackgrounds (6 escenarios x 3 horas en pixel art)
   WeatherRenderer.ts   Lluvia/rayos, niebla, ceniza y ventisca dentro de la franja de 140 px (destello solo
                        con source-atop sobre el escenario, nunca sobre el escritorio)
   UltimateRenderer.ts  Capa `#ult-layer` de altura completa (pointer-events: none, transparente) donde

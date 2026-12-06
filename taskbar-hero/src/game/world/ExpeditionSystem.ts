@@ -3,6 +3,7 @@ import { BIOME_ROSTERS, NIGHT_ENEMIES, pickBiomeEnemy, type EnemyTypeId } from '
 import type { Rng } from '../types'
 import { biomeForWave } from './BiomeSystem'
 import {
+  CLASSIC_REGIONS,
   isPlayableRegionId,
   PLAYABLE_REGIONS,
   REGIONS,
@@ -88,6 +89,8 @@ export function newExpeditionState(): ExpeditionState {
       catacombs: newRegionProgress(false),
       volcano: newRegionProgress(false),
       tundra: newRegionProgress(false),
+      abyssal_coast: newRegionProgress(false),
+      astral_citadel: newRegionProgress(false),
     },
     crisisDate: '',
     crisisRegion: null,
@@ -148,7 +151,7 @@ export class ExpeditionSystem {
 
   /** Ascensión: 4 Sellos o un nivel ≥ 5 superado en cualquier región. */
   get canAscend(): boolean {
-    return this.seals >= PLAYABLE_REGIONS.length || this.maxTierCleared >= EXPEDITION.ascendTier
+    return this.seals >= CLASSIC_REGIONS.length || this.maxTierCleared >= EXPEDITION.ascendTier
   }
 
   /** Fragmentos de Alma: crecen con la profundidad total y los Sellos. */
@@ -393,9 +396,10 @@ export function migrateFromWaves(wave: number, seals: unknown, ascensions: numbe
   // Partida nueva (oleada 1, sin sellos): nada que convertir.
   if (w <= 1 && sealList.length === 0) return s
   const reachedBiome = biomeForWave(w).id
-  const reachedIdx = w > PLAYABLE_REGIONS.length * EXPEDITION.powerPerTier ? PLAYABLE_REGIONS.length - 1 : PLAYABLE_REGIONS.indexOf(reachedBiome)
+  const classicIdx = (CLASSIC_REGIONS as readonly string[]).indexOf(reachedBiome)
+  const reachedIdx = w > CLASSIC_REGIONS.length * EXPEDITION.powerPerTier ? CLASSIC_REGIONS.length - 1 : Math.max(0, classicIdx)
   const tier = Math.max(1, Math.ceil(w / EXPEDITION.powerPerTier))
-  PLAYABLE_REGIONS.forEach((id, i) => {
+  CLASSIC_REGIONS.forEach((id, i) => {
     const r = s.regions[id]
     if (i > reachedIdx && !sealList.includes(id)) return
     r.unlocked = true
@@ -405,7 +409,7 @@ export function migrateFromWaves(wave: number, seals: unknown, ascensions: numbe
     r.sealObtained = sealList.includes(id)
   })
   // biomeForWave cicla tras el Páramo: la región activa es la más lejana alcanzada.
-  s.activeRegion = PLAYABLE_REGIONS[reachedIdx] ?? reachedBiome
+  s.activeRegion = CLASSIC_REGIONS[reachedIdx] ?? 'forest'
   s.ascended = ascensions > 0
   return s
 }

@@ -29,6 +29,14 @@ const GROUND: Readonly<Record<BiomeId, GroundArt>> = {
     rows: ['WWWWWWWWWWWWWWWW', 'WwWWWWwWWWWWWwWW', 'IIiIIIIIIiIIIIII', 'IIIIIiIIIIIIIiII'],
     palette: { W: '#f8fafc', w: '#e2e8f0', I: '#bfdbfe', i: '#93c5fd' },
   },
+  coast: {
+    rows: ['sSssSssssSsssSss', 'ssssssWssssssssW', 'dddDddddddDddddd', 'DdddddDddddddDdd'],
+    palette: { S: '#fde68a', s: '#fcd34d', W: '#f8fafc', d: '#a16207', D: '#854d0e' },
+  },
+  astral: {
+    rows: ['MMMMmMMMMMMMmMMM', 'MgMMMMMMMgMMMMMM', 'nnnNnnnnnnnNnnnn', 'nNnnnnnnNnnnnnnN'],
+    palette: { M: '#c7d2fe', m: '#e0e7ff', g: '#fde68a', n: '#4338ca', N: '#6366f1' },
+  },
 }
 
 const DECOR: Readonly<Record<BiomeId, readonly GroundArt[]>> = {
@@ -44,6 +52,17 @@ const DECOR: Readonly<Record<BiomeId, readonly GroundArt[]>> = {
   tundra: [
     { rows: ['.c.', 'cCc', '.c.'], palette: { c: '#93c5fd', C: '#e0f2fe' } },
     { rows: ['.WW.', 'WWWW'], palette: { W: '#f1f5f9' } },
+  ],
+  coast: [
+    // Concha, ancla varada y algas.
+    { rows: ['.pp.', 'pPPp', 'pppp'], palette: { p: '#fda4af', P: '#fff1f2' } },
+    { rows: ['.a.', 'aaa', '.a.', 'a.a'], palette: { a: '#475569' } },
+    { rows: ['g.g', 'gg.', '.gg', '.g.'], palette: { g: '#15803d' } },
+  ],
+  astral: [
+    // Cristales flotantes y columnas rotas.
+    { rows: ['.c.', 'cCc', 'cCc', '.c.'], palette: { c: '#a78bfa', C: '#f5f3ff' } },
+    { rows: ['MM', 'Mm', 'Mm', 'MM'], palette: { M: '#c7d2fe', m: '#818cf8' } },
   ],
 }
 
@@ -158,6 +177,14 @@ export class BiomeRenderer {
         case 'snow':
           color = '#f8fafc'
           alpha = 0.85
+          break
+        case 'bubbles':
+          color = '#a5f3fc'
+          alpha = 0.7 * (1 - t)
+          break
+        case 'stardust':
+          color = (Math.floor(p.age * 4 + p.phase) % 2 === 0) ? '#f5f3ff' : '#c4b5fd'
+          alpha = (0.35 + 0.65 * Math.abs(Math.sin(p.age * 5 + p.phase))) * Math.min(1, (1 - t) * 3)
           break
       }
       if (this.phase === 'dusk' && kind !== 'snow') color = '#fdba74'

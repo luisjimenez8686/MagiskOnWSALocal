@@ -200,7 +200,7 @@ export class BackgroundRenderer {
         }
       }
       ctx.globalAlpha = 1
-      if (biome === 'tundra') this.drawAurora(ctx, width, t)
+      if (biome === 'tundra' || biome === 'astral') this.drawAurora(ctx, width, t)
       this.drawMoon(ctx, cx, 34)
       return
     }

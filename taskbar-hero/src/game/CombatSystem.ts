@@ -1,6 +1,7 @@
 import type { ClassConfig } from './classes/ClassRegistry'
 import { COMBAT, HERO_BASE } from './config'
 import { Enemy } from './entities/Enemy'
+import { BOSS_TUNING } from './entities/EnemyRegistry'
 import type { Hero } from './entities/Hero'
 import { ProjectileSystem, type Projectile, type ProjectileKind, type ProjectileOwner } from './entities/ProjectileSystem'
 import type { Fx } from './Fx'
@@ -45,6 +46,8 @@ type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet'
 const REGEN_COLORS = ['#4ade80', '#86efac', '#16a34a'] as const
 const FIRE_BREATH = ['#fde047', '#fb923c', '#ef4444', '#fff7cc'] as const
 const ICE_BREATH = ['#e0f2fe', '#7dd3fc', '#ffffff', '#38bdf8'] as const
+const TIDAL_SPRAY = ['#ccfbf1', '#5eead4', '#0e7490', '#ffffff'] as const
+const ECLIPSE_COLORS = ['#4c1d95', '#a21caf', '#fde68a', '#1e1b4b'] as const
 const BURN_COLORS = ['#fb923c', '#f97316', '#fde047'] as const
 const DAWN_COLORS = ['#fff7cc', '#fde68a', '#ffffff'] as const
 const STORM_COLORS = ['#e0f2fe', '#a5b4fc', '#facc15'] as const
@@ -325,6 +328,15 @@ export class CombatSystem {
       this.fx.particles.puff(enemy.centerX, enemy.centerY, REGEN_COLORS, 6, enemy.width / 3)
       this.fx.text(`+${healed}`, enemy.centerX, enemy.bounds.y - 4, 'heal', '#86efac')
     }
+    if (enemy.def.ability === 'eclipse') {
+      enemy.abilityTimer += dt
+      if (enemy.abilityTimer >= BOSS_TUNING.eclipseInterval) {
+        enemy.abilityTimer = 0
+        const added = enemy.addShield(BOSS_TUNING.eclipseShieldRatio)
+        this.fx.particles.puff(enemy.centerX, enemy.centerY, ECLIPSE_COLORS, 12, enemy.width / 2)
+        this.fx.text(`Eclipse +${added}`, enemy.centerX, enemy.bounds.y - 4, 'info', '#c4b5fd')
+      }
+    }
     if (enemy.def.ability === 'goldenAura') {
       enemy.abilityTimer -= dt
       if (enemy.abilityTimer <= 0) {
@@ -340,13 +352,26 @@ export class CombatSystem {
       const mouthY = enemy.bounds.y + enemy.height * 0.35
       this.fx.particles.breath(enemy.x + 4, mouthY, ability === 'fireBreath' ? FIRE_BREATH : ICE_BREATH, 12)
     }
+    // Leviatán Abisal: cada 3er ataque es un Maremoto.
+    let tidal = 1
+    if (ability === 'tidalWave') {
+      enemy.abilityTimer += 1
+      const mouthY = enemy.bounds.y + enemy.height * 0.4
+      if (enemy.abilityTimer % BOSS_TUNING.tidalEvery === 0) {
+        tidal = BOSS_TUNING.tidalMult
+        this.fx.particles.breath(enemy.x + 4, mouthY, TIDAL_SPRAY, 18)
+        this.fx.text('¡Maremoto!', this.hero.centerX, this.hero.feetY - this.hero.height - 12, 'info', '#5eead4')
+      } else {
+        this.fx.particles.breath(enemy.x + 4, mouthY, TIDAL_SPRAY, 6)
+      }
+    }
     const hero = this.hero
     // Furia Volcánica: los enemigos también pueden asestar críticos.
     const crit = enemy.mods.critChance > 0 && this.rng() < enemy.mods.critChance
     const eq = this.hooks.equipment()
     // Defensa de la armadura (tope 60%) y resistencia a jefes.
     const reduction = (1 - eq.defensePercent) * (enemy.def.isBoss ? 1 - eq.bossResistPercent : 1)
-    let damage = Math.max(1, Math.round(this.rollDamage(enemy.attack) * (crit ? HERO_BASE.critMultiplier : 1) * reduction))
+    let damage = Math.max(1, Math.round(this.rollDamage(enemy.attack) * tidal * (crit ? HERO_BASE.critMultiplier : 1) * reduction))
     if (hero.shield > 0) {
       const absorbed = Math.min(hero.shield, damage)
       hero.shield -= absorbed

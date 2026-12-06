@@ -2,6 +2,7 @@ import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { EXPEDITION } from '../game/config'
 import { getPerk, PERKS, perkCost, type PerkId } from '../game/progression/AscensionSystem'
+import { PLAYABLE_REGIONS } from '../game/world/RegionRegistry'
 import { isMaxed, upgradeCost, UPGRADES, type UpgradeId } from '../game/UpgradeSystem'
 import { h, setDisabled, setText } from './dom'
 import type { Tab, UiCallbacks } from './types'
@@ -114,7 +115,7 @@ export class UpgradesTab implements Tab {
     }
 
     const asc = world.progress.ascension
-    setText(this.ascInfo, `Fragmentos de Alma: ${asc.souls} · Ascensiones: ${asc.ascensions} · Sellos: ${world.expedition.seals}/4`)
+    setText(this.ascInfo, `Fragmentos de Alma: ${asc.souls} · Ascensiones: ${asc.ascensions} · Sellos: ${world.expedition.seals}/${PLAYABLE_REGIONS.length}`)
     const confirming = performance.now() < this.confirmUntil
     if (world.canAscend) {
       setText(this.ascendBtn, confirming ? '¿Seguro? Clic otra vez' : `Ascender (+${world.soulsOnAscend} Fragmentos)`)

@@ -6,14 +6,14 @@ import type { BiomeId } from './BiomeSystem'
  * independiente y su botín especializado.
  */
 
-export type PlayableRegionId = 'forest' | 'catacombs' | 'volcano' | 'tundra'
-export type FutureRegionId = 'abyssal_coast' | 'astral_citadel'
+export type PlayableRegionId = 'forest' | 'catacombs' | 'volcano' | 'tundra' | 'abyssal_coast' | 'astral_citadel'
+export type FutureRegionId = 'void_throne'
 export type RegionId = PlayableRegionId | FutureRegionId
 
 export type LootSlot = 'weapon' | 'armor' | 'tool'
 
 /** Mecánica única de combate de cada región (la aplica Enemy/CombatSystem). */
-export type WorldMechanic = 'ambush' | 'undying' | 'volcanic_fury' | 'frost_barrier' | 'none'
+export type WorldMechanic = 'ambush' | 'undying' | 'volcanic_fury' | 'frost_barrier' | 'abyssal_tide' | 'astral_rift' | 'none'
 
 export interface MechanicDef {
   name: string
@@ -52,6 +52,16 @@ export const MECHANICS: Readonly<Record<WorldMechanic, MechanicDef>> = {
     name: 'Barrera de Escarcha',
     description: 'Los enemigos empiezan con un escudo del 15% de su vida.',
     enemyHpMult: 1, enemyAttackSpeedMult: 1, enemyRegenRatio: 0, enemyShieldRatio: 0.15, damageMult: 1, critBonus: 0,
+  },
+  abyssal_tide: {
+    name: 'Marea Abisal',
+    description: 'Enemigos +20% de vida y regeneran 1% cada 3 s, pero atacan −10% más lento.',
+    enemyHpMult: 1.2, enemyAttackSpeedMult: 0.9, enemyRegenRatio: 0.01, enemyShieldRatio: 0, damageMult: 1, critBonus: 0,
+  },
+  astral_rift: {
+    name: 'Grieta Astral',
+    description: '+25% de daño para ambos bandos y los enemigos llevan un escudo del 10%.',
+    enemyHpMult: 1, enemyAttackSpeedMult: 1, enemyRegenRatio: 0, enemyShieldRatio: 0.1, damageMult: 1.25, critBonus: 0.05,
   },
   none: {
     name: '—',
@@ -219,39 +229,72 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
     name: 'Costa Abisal',
     shortName: 'Costa',
     icon: '🌊',
-    crisisTitle: 'Algo emerge de las profundidades…',
-    biomeId: 'forest',
+    crisisTitle: 'La marea negra arrastra barcos fantasma hasta la playa.',
+    biomeId: 'coast',
     mapCoords: { x: 10, y: 22 },
-    unlockCondition: { label: 'Próximamente' },
-    lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1, rarityBonusBossOnly: false, xpMult: 1 },
-    worldMechanic: 'none',
-    seal: '—',
-    bossNarrative: { introLine: '', defeatLine: '' },
-    storyChapters: { chapter1: '', chapter2: '', chapterAscended: '' },
+    unlockCondition: { heroLevel: 14, seals: 3, label: 'Héroe Nv. 14 o 3 Sellos' },
+    lootBias: { slotWeights: { weapon: 0.4, armor: 0.2, tool: 0.4 }, rarityBonusMultiplier: 1.15, rarityBonusBossOnly: false, xpMult: 1.1 },
+    worldMechanic: 'abyssal_tide',
+    seal: 'Sello de la Marea',
+    bossNarrative: {
+      introLine: 'Leviatán Abisal: «El Rey Eclipsado me prometió todas las costas. Empezaré por ti.»',
+      defeatLine: 'Leviatán Abisal: «Las estrellas… ya se están apagando…»',
+    },
+    storyChapters: {
+      chapter1: 'Los marineros ahogados repiten un nombre en sus cantos: «el Rey que devora la luz».',
+      chapter2: 'En el vientre del Leviatán hallas una llave de cristal astral que zumba hacia el cielo.',
+      chapterAscended: 'El mar te devuelve tu reflejo de otra vida: ya sellaste esta costa una vez.',
+    },
     powerOffset: 8,
-    comingSoon: true,
+    comingSoon: false,
   },
   astral_citadel: {
     id: 'astral_citadel',
     name: 'Ciudadela Astral',
     shortName: 'Astral',
     icon: '✨',
-    crisisTitle: 'Las estrellas se apagan una a una…',
-    biomeId: 'tundra',
+    crisisTitle: 'Las estrellas se apagan una a una sobre la Ciudadela.',
+    biomeId: 'astral',
     mapCoords: { x: 58, y: 12 },
+    unlockCondition: { heroLevel: 18, seals: 5, label: 'Héroe Nv. 18 o 5 Sellos' },
+    lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1.35, rarityBonusBossOnly: false, xpMult: 1.2 },
+    worldMechanic: 'astral_rift',
+    seal: 'Sello de las Estrellas',
+    bossNarrative: {
+      introLine: 'Rey Eclipsado: «Fui el primer rey de este Reino. Ahora seré el último.»',
+      defeatLine: 'Rey Eclipsado: «El Trono del Vacío… sigue… esperando…»',
+    },
+    storyChapters: {
+      chapter1: 'La llave de cristal abre la Ciudadela: aquí juraron los primeros reyes, y aquí uno traicionó.',
+      chapter2: 'El Rey Eclipsado cae y la luz vuelve al cielo. Pero su corona rota señala un trono vacío más allá.',
+      chapterAscended: 'Ascender es recordar: tú eras el escudero que lo vio caer en la oscuridad.',
+    },
+    powerOffset: 10,
+    comingSoon: false,
+  },
+  void_throne: {
+    id: 'void_throne',
+    name: 'Trono del Vacío',
+    shortName: 'Vacío',
+    icon: '🕳️',
+    crisisTitle: 'Algo se sienta en el trono que nadie debía ocupar…',
+    biomeId: 'astral',
+    mapCoords: { x: 36, y: 10 },
     unlockCondition: { label: 'Próximamente' },
     lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1, rarityBonusBossOnly: false, xpMult: 1 },
     worldMechanic: 'none',
     seal: '—',
     bossNarrative: { introLine: '', defeatLine: '' },
     storyChapters: { chapter1: '', chapter2: '', chapterAscended: '' },
-    powerOffset: 10,
+    powerOffset: 12,
     comingSoon: true,
   },
 }
 
-export const PLAYABLE_REGIONS: readonly PlayableRegionId[] = ['forest', 'catacombs', 'volcano', 'tundra']
-export const ALL_REGIONS: readonly RegionId[] = [...PLAYABLE_REGIONS, 'abyssal_coast', 'astral_citadel']
+export const PLAYABLE_REGIONS: readonly PlayableRegionId[] = ['forest', 'catacombs', 'volcano', 'tundra', 'abyssal_coast', 'astral_citadel']
+/** Las 4 regiones del mapa original (migración de guardados por oleadas). */
+export const CLASSIC_REGIONS: readonly PlayableRegionId[] = ['forest', 'catacombs', 'volcano', 'tundra']
+export const ALL_REGIONS: readonly RegionId[] = [...PLAYABLE_REGIONS, 'void_throne']
 
 /** Rutas punteadas del mapa (pares de nodos). */
 export const MAP_ROUTES: ReadonlyArray<readonly [RegionId, RegionId]> = [
@@ -260,10 +303,12 @@ export const MAP_ROUTES: ReadonlyArray<readonly [RegionId, RegionId]> = [
   ['volcano', 'tundra'],
   ['forest', 'abyssal_coast'],
   ['tundra', 'astral_citadel'],
+  ['abyssal_coast', 'astral_citadel'],
+  ['astral_citadel', 'void_throne'],
 ]
 
 export function isPlayableRegionId(v: unknown): v is PlayableRegionId {
-  return v === 'forest' || v === 'catacombs' || v === 'volcano' || v === 'tundra'
+  return typeof v === 'string' && (PLAYABLE_REGIONS as readonly string[]).includes(v)
 }
 
 export function region(id: RegionId): RegionDefinition {

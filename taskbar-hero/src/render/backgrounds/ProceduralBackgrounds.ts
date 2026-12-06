@@ -4,7 +4,7 @@ import type { DayPhase } from '../../game/world/DayNightSystem'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
 
 /**
- * Escenarios pixel art procedurales (respaldo si no hay PNG): 4 biomas x 3 momentos del día.
+ * Escenarios pixel art procedurales (respaldo si no hay PNG): 6 biomas x 3 momentos del día.
  * Se hornean UNA vez por (bioma, fase) en canvases pequeños a resolución de arte (320x64) y el
  * renderer solo hace drawImage escalado x2 con el desplazamiento del parallax.
  *
@@ -59,6 +59,16 @@ const SKY: Readonly<Record<BiomeId, Readonly<Record<DayPhase, readonly string[]>
     day: ['#8fb8d8', '#9cc2de', '#a9cce4', '#b7d6ea', '#c5e0ef', '#d3e9f3', '#e1f1f7', '#eef7fa'],
     dusk: ['#2b2350', '#433068', '#61407c', '#82508a', '#a66190', '#c9768f', '#e4918f', '#f4b39a'],
     night: ['#020611', '#040a1a', '#071024', '#0a152e', '#0d1b38', '#112142', '#15284c', '#1a2f56'],
+  },
+  coast: {
+    day: ['#4f9fd1', '#5ea9d6', '#6eb3db', '#80bee0', '#93c9e5', '#a7d4ea', '#bcdfef', '#d1eaf4'],
+    dusk: ['#24163f', '#3d1d52', '#5e2560', '#873266', '#b14465', '#d6605c', '#ee8856', '#f8b66a'],
+    night: ['#03060f', '#050a18', '#081022', '#0b162c', '#0e1c36', '#122340', '#162a4a', '#1b3255'],
+  },
+  astral: {
+    day: ['#3b2a73', '#45337f', '#503d8b', '#5c4897', '#6955a2', '#7863ad', '#8973b8', '#9c86c2'],
+    dusk: ['#1e0f3a', '#2c1347', '#3c1854', '#4f1e5f', '#652669', '#7d3071', '#963c77', '#b04b7c'],
+    night: ['#030212', '#06041c', '#0a0726', '#0e0a30', '#130e3a', '#181244', '#1e174e', '#251d58'],
   },
 }
 
@@ -487,11 +497,176 @@ function tundraMid(phase: DayPhase): BakedLayer {
   return { canvas: p.canvas, lights }
 }
 
+// ---------- Costa Abisal ----------
+
+function coastFar(phase: DayPhase): BakedLayer {
+  const { p, lights } = newLayer()
+  const sh = shader(phase, 'far')
+  // Mar en el horizonte con crestas de espuma.
+  const sea = sh('#1d6f99')
+  const seaDeep = sh('#155b80')
+  const foam = sh('#cfeefa')
+  for (let x = 0; x < W; x++) {
+    p.column(x, 42, (x >> 3) % 2 === 0 ? sea : seaDeep)
+    if (x % 23 < 3) p.rect(x, 42 + ((x * 7) % 5), 1, 1, foam)
+  }
+  // Acantilado con faro.
+  const rock = sh('#57534e')
+  const rockDark = sh('#3f3a36')
+  for (let x = 0; x < W; x++) {
+    const dx = (x - 70) / 44
+    const top = 52 - Math.max(0, 1 - dx * dx) * 22
+    if (top < 52) p.column(x, top, x < 70 ? rock : rockDark)
+  }
+  const tower = sh('#e7e5e4')
+  const stripe = sh('#b91c1c')
+  p.rect(66, 12, 8, 20, tower)
+  for (let y = 14; y < 32; y += 6) p.rect(66, y, 8, 2, stripe)
+  p.rect(65, 9, 10, 3, sh('#44403c'))
+  p.rect(68, 5, 4, 4, phase === 'day' ? sh('#fef3c7') : LIGHT.window[phase])
+  lights.push({ kind: 'window', x: 69, y: 6 })
+  // Barco fantasma a lo lejos.
+  const hull = sh('#3f2a1d')
+  const sail = sh('#cbd5e1')
+  p.rect(220, 38, 26, 4, hull)
+  p.rect(222, 36, 22, 2, hull)
+  p.rect(232, 18, 1, 18, hull)
+  p.rect(242, 22, 1, 14, hull)
+  for (let i = 0; i < 12; i++) p.rect(226 + Math.floor(i / 3), 20 + i, 6 - Math.floor(i / 4), 1, sail)
+  for (let i = 0; i < 9; i++) p.rect(238, 24 + i, 4, 1, sail)
+  if (phase !== 'day') {
+    p.rect(228, 39, 1, 1, LIGHT.rune[phase])
+    lights.push({ kind: 'rune', x: 228, y: 39 })
+  }
+  applyTopFade(p.canvas)
+  return { canvas: p.canvas, lights }
+}
+
+function coastMid(phase: DayPhase): BakedLayer {
+  const { p, lights } = newLayer()
+  const sh = shader(phase, 'mid')
+  const r = rng(61)
+  let x = 3
+  let n = 0
+  while (x < W - 8) {
+    if (n % 3 === 1) {
+      // Mástil roto de un naufragio con vela rasgada.
+      const wood = sh('#5b3a22')
+      p.rect(x + 3, H - 30, 2, 30, wood)
+      p.rect(x - 2, H - 26, 12, 1, wood)
+      const cloth = sh('#e2e8f0')
+      for (let i = 0; i < 10; i++) p.rect(x - 1 + (i % 2), H - 25 + i, 9 - Math.floor(i * 0.6), 1, cloth)
+      p.rect(x + 1, H - 6, 9, 6, sh('#3f2a1d'))
+      x += 18 + Math.floor(r() * 10)
+    } else {
+      // Roca costera con algas.
+      const w = 10 + Math.floor(r() * 12)
+      const h = 8 + Math.floor(r() * 12)
+      const stone = sh(r() < 0.5 ? '#4b5563' : '#52525b')
+      const moss = sh('#166534')
+      for (let i = 0; i < w; i++) {
+        const t = i / w
+        const top = H - Math.round(h * (0.4 + 0.6 * Math.sin(t * Math.PI)))
+        p.column(x + i, top, stone)
+        if (i % 3 === 0) p.rect(x + i, top, 1, 2, moss)
+      }
+      x += w + 5 + Math.floor(r() * 14)
+    }
+    n++
+  }
+  applyTopFade(p.canvas)
+  return { canvas: p.canvas, lights }
+}
+
+// ---------- Ciudadela Astral ----------
+
+function astralFar(phase: DayPhase): BakedLayer {
+  const { p, lights } = newLayer()
+  const sh = shader(phase, 'far')
+  const crystal = sh('#a78bfa')
+  const crystalHi = sh('#ede9fe')
+  const isle = sh('#3730a3')
+  // Islas flotantes con agujas de cristal.
+  for (const [cx, cy, w] of [
+    [40, 26, 30],
+    [150, 14, 40],
+    [262, 30, 26],
+  ] as const) {
+    for (let i = 0; i < w; i++) {
+      const t = i / w
+      const depth = Math.round(Math.sin(t * Math.PI) * 10)
+      p.rect(cx + i, cy, 1, depth + 2, isle)
+    }
+    p.rect(cx, cy, w, 1, sh('#818cf8'))
+    for (let k = 0; k < 3; k++) {
+      const sx = cx + 5 + k * Math.floor(w / 3)
+      const h = 6 + ((sx * 3) % 7)
+      for (let i = 0; i < h; i++) p.rect(sx + Math.floor(i / 3) % 2, cy - h + i, Math.max(1, Math.floor(i / 2)), 1, crystal)
+      p.rect(sx, cy - h, 1, 1, crystalHi)
+    }
+  }
+  // Ciudadela: agujas centrales unidas por arcos.
+  const stone = sh('#c7d2fe')
+  const shade = sh('#818cf8')
+  for (const [tx, h] of [
+    [146, 26],
+    [158, 34],
+    [170, 22],
+  ] as const) {
+    p.rect(tx, 14 - h + 26, 6, h - 12, stone)
+    p.rect(tx + 5, 14 - h + 26, 1, h - 12, shade)
+    p.rect(tx + 2, 14 - h + 22, 2, 4, stone)
+    p.rect(tx + 2, 14 - h + 30, 2, 2, phase === 'day' ? sh('#fde68a') : LIGHT.rune[phase])
+    lights.push({ kind: 'rune', x: tx + 2, y: 14 - h + 30 })
+  }
+  applyTopFade(p.canvas)
+  return { canvas: p.canvas, lights }
+}
+
+function astralMid(phase: DayPhase): BakedLayer {
+  const { p, lights } = newLayer()
+  const sh = shader(phase, 'mid')
+  const r = rng(71)
+  let x = 4
+  let n = 0
+  while (x < W - 8) {
+    if (n % 2 === 0) {
+      // Columna rota con runa.
+      const h = 16 + Math.floor(r() * 16)
+      const stone = sh('#a5b4fc')
+      p.rect(x, H - h, 6, h, stone)
+      p.rect(x + 4, H - h, 2, h, sh('#6366f1'))
+      p.rect(x - 1, H - h, 8, 2, sh('#c7d2fe'))
+      p.rect(x + 1, H - h - 2, 2, 2, stone)
+      const rune = phase === 'night' ? LIGHT.rune.night : sh('#fde68a')
+      p.rect(x + 2, H - Math.floor(h / 2), 1, 2, rune)
+      lights.push({ kind: 'rune', x: x + 2, y: H - Math.floor(h / 2) })
+      x += 14 + Math.floor(r() * 12)
+    } else {
+      // Racimo de cristales.
+      const c = sh(r() < 0.5 ? '#8b5cf6' : '#a78bfa')
+      const hi = sh('#f5f3ff')
+      for (let k = 0; k < 3; k++) {
+        const h = 6 + Math.floor(r() * 10)
+        const cx = x + k * 3
+        for (let i = 0; i < h; i++) p.rect(cx, H - h + i, 1 + Math.min(2, Math.floor(i / 3)), 1, c)
+        p.rect(cx, H - h, 1, 1, hi)
+      }
+      x += 12 + Math.floor(r() * 14)
+    }
+    n++
+  }
+  applyTopFade(p.canvas)
+  return { canvas: p.canvas, lights }
+}
+
 const BUILDERS: Readonly<Record<BiomeId, { far: (p: DayPhase) => BakedLayer; mid: (p: DayPhase) => BakedLayer; openSky: boolean }>> = {
   forest: { far: forestFar, mid: forestMid, openSky: true },
   catacombs: { far: catacombsFar, mid: catacombsMid, openSky: false },
   volcano: { far: volcanoFar, mid: volcanoMid, openSky: true },
   tundra: { far: tundraFar, mid: tundraMid, openSky: true },
+  coast: { far: coastFar, mid: coastMid, openSky: true },
+  astral: { far: astralFar, mid: astralMid, openSky: true },
 }
 
 /** Hornea el escenario completo de un bioma en una fase (se cachea fuera). */
