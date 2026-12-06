@@ -17,7 +17,7 @@ const GROUND: Readonly<Record<BiomeId, GroundArt>> = {
     rows: ['GgGGgGGGgGGgGGGg', 'gggggggggggggggg', 'DdDDDDdDDDDDdDDD', 'DDDdDDDDDDdDDDDD'],
     palette: { G: '#4ade80', g: '#22c55e', D: '#78350f', d: '#92400e' },
   },
-  dungeon: {
+  catacombs: {
     rows: ['SSSSSSSmSSSSSSSm', 'sssssssmsssssssm', 'sssmsssssssmssss', 'mmmmmmmmmmmmmmmm'],
     palette: { S: '#9ca3af', s: '#6b7280', m: '#374151' },
   },
@@ -36,7 +36,7 @@ const DECOR: Readonly<Record<BiomeId, readonly GroundArt[]>> = {
     { rows: ['.gg..', 'gGggg', 'ggggG'], palette: { g: '#16a34a', G: '#4ade80' } },
     { rows: ['.r.', 'rYr', '.g.', '.g.'], palette: { r: '#f472b6', Y: '#fde047', g: '#16a34a' } },
   ],
-  dungeon: [{ rows: ['kbk', '.b.', '.b.', '.b.'], palette: { k: '#1a1c2c', b: '#78350f' } }],
+  catacombs: [{ rows: ['kbk', '.b.', '.b.', '.b.'], palette: { k: '#1a1c2c', b: '#78350f' } }],
   volcano: [
     { rows: ['..kk..', '.koLok', 'kooook'], palette: { k: '#1a1c2c', o: '#3b2f4f', L: '#f97316' } },
     { rows: ['.kk.', 'kook'], palette: { k: '#1a1c2c', o: '#4c3d63' } },
@@ -110,7 +110,7 @@ export class BiomeRenderer {
       const x = Math.round(sx - w / 2)
       const y = top - h + PX
       ctx.drawImage(art, x, y, w, h)
-      if (id === 'dungeon') this.drawFlame(ctx, x, y, biome.time + wi)
+      if (id === 'catacombs') this.drawFlame(ctx, x, y, biome.time + wi)
     }
   }
 

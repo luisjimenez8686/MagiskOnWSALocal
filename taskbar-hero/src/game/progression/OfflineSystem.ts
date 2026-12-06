@@ -29,8 +29,8 @@ export function computeOfflineReward(
   if (!Number.isFinite(elapsed) || elapsed < OFFLINE.minSeconds) return null
   const seconds = Math.min(OFFLINE.maxSeconds, elapsed)
   const dps = stats.attack * stats.attackSpeed * (1 + stats.critChance * (HERO_BASE.critMultiplier - 1))
-  const avgHp = ((ENEMY_DEFS.slime.hp + ENEMY_DEFS.goblin.hp) / 2) * waveScale(wave, WAVE_SCALING.hp)
-  const avgGold = ((ENEMY_DEFS.slime.gold + ENEMY_DEFS.goblin.gold) / 2) * waveScale(wave, WAVE_SCALING.reward)
+  const avgHp = ((ENEMY_DEFS.goblin_raider.hp + ENEMY_DEFS.orc_warrior.hp) / 2) * waveScale(wave, WAVE_SCALING.hp)
+  const avgGold = ((ENEMY_DEFS.goblin_raider.gold + ENEMY_DEFS.orc_warrior.gold) / 2) * waveScale(wave, WAVE_SCALING.reward)
   const perKill = avgHp / Math.max(1, dps) + OFFLINE.overheadPerKill
   const kills = Math.floor((seconds / perKill) * OFFLINE.efficiency)
   if (kills <= 0) return null

@@ -55,25 +55,22 @@ export const DROP_CHANCE: Readonly<Record<DropSource, number>> = {
   merchant: 1,
 }
 
-interface WeaponType {
-  noun: string
-  feminine: boolean
-}
+/** Armas medievales: cuerpo a cuerpo, a distancia y mágicas. */
+export const MEDIEVAL_WEAPONS = {
+  melee: ['Espada Bastarda', 'Claymore', 'Hacha de Batalla', 'Martillo de Guerra', 'Espada Rúnica'],
+  ranged: ['Arco Corto', 'Arco Largo Élfico', 'Ballesta Pesada', 'Arco de Cazadragones'],
+  magic: ['Vara de Roble', 'Báculo Arcano', 'Cetro de Obsidiana', 'Grimorio Antiguo'],
+} as const
 
-const WEAPON_TYPES: readonly WeaponType[] = [
-  { noun: 'Espada', feminine: true },
-  { noun: 'Hacha', feminine: true },
-  { noun: 'Daga', feminine: true },
-  { noun: 'Maza', feminine: false },
-  { noun: 'Arco', feminine: false },
-  { noun: 'Báculo', feminine: false },
-]
+const WEAPON_TYPES: readonly string[] = [...MEDIEVAL_WEAPONS.melee, ...MEDIEVAL_WEAPONS.ranged, ...MEDIEVAL_WEAPONS.magic]
 
-const ADJECTIVES: Readonly<Record<Rarity, { m: string; f: string }>> = {
-  common: { m: 'Común', f: 'Común' },
-  rare: { m: 'Raro', f: 'Rara' },
-  epic: { m: 'Épico', f: 'Épica' },
-  legendary: { m: 'Legendario', f: 'Legendaria' },
+/** Sufijos de las armas Épicas y Legendarias. */
+export const EPIC_SUFFIXES = ['del Reino', 'de Fuego de Dragón', 'del Rey Caído', 'de Hierro Negro', 'de la Corona'] as const
+
+function weaponName(rng: Rng, rarity: Rarity): string {
+  const noun = pick(rng, WEAPON_TYPES)
+  if (rarity === 'epic' || rarity === 'legendary') return `${noun} ${pick(rng, EPIC_SUFFIXES)}`
+  return rarity === 'rare' ? `${noun} Templada` : noun
 }
 
 const SECONDARY_KEYS: readonly WeaponStatKey[] = ['critChance', 'attackSpeed', 'maxHp']
@@ -131,8 +128,6 @@ function newId(rng: Rng): string {
 /** Genera un arma escalada a la oleada actual. */
 export function generateWeapon(rng: Rng, wave: number, rarity: Rarity): Weapon {
   const info = RARITIES[rarity]
-  const type = pick(rng, WEAPON_TYPES)
-  const adjective = type.feminine ? ADJECTIVES[rarity].f : ADJECTIVES[rarity].m
   const stats: WeaponStats = {
     attack: Math.max(1, Math.round((2 + wave * 1.5) * info.mult)),
   }
@@ -144,7 +139,7 @@ export function generateWeapon(rng: Rng, wave: number, rarity: Rarity): Weapon {
   }
   return {
     id: newId(rng),
-    name: `${type.noun} ${adjective}`,
+    name: weaponName(rng, rarity),
     rarity,
     wave,
     stats,

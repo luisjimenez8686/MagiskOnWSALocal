@@ -1,5 +1,5 @@
 import { ANIM_ROWS, type AnimName } from '../../game/graphics/SpriteAnimator'
-import { DEFAULT_FRAMES, type FrameCounts, type SpriteKey } from './manifest'
+import { DEFAULT_FRAMES, type FrameCounts, type SpriteKey } from '../../game/graphics/SpriteManifest'
 import { createCanvas, ctx2d, drawMap, line, px, trimBottom, type Ctx2D, type Palette } from './pixelArt'
 
 /**
@@ -8,7 +8,7 @@ import { createCanvas, ctx2d, drawMap, line, px, trimBottom, type Ctx2D, type Pa
  * los escala x3 sin suavizado.
  */
 
-interface Transform {
+export interface Transform {
   dx: number
   dy: number
   sx: number
@@ -16,10 +16,10 @@ interface Transform {
   alpha: number
 }
 
-const T = (dx = 0, dy = 0, sx = 1, sy = 1, alpha = 1): Transform => ({ dx, dy, sx, sy, alpha })
+export const T = (dx = 0, dy = 0, sx = 1, sy = 1, alpha = 1): Transform => ({ dx, dy, sx, sy, alpha })
 
-type Pose = (ctx: Ctx2D) => void
-type FrameFn = (anim: AnimName, i: number) => { pose: Pose; t: Transform }
+export type Pose = (ctx: Ctx2D) => void
+export type FrameFn = (anim: AnimName, i: number) => { pose: Pose; t: Transform }
 
 export interface GeneratedSheet {
   canvas: HTMLCanvasElement
@@ -28,7 +28,7 @@ export interface GeneratedSheet {
   frames: FrameCounts
 }
 
-function buildSheet(fw: number, fh: number, frames: FrameCounts, frameFn: FrameFn): GeneratedSheet {
+export function buildSheet(fw: number, fh: number, frames: FrameCounts, frameFn: FrameFn): GeneratedSheet {
   const cols = Math.max(...ANIM_ROWS.map((a) => frames[a]))
   const sheet = createCanvas(fw * cols, fh * ANIM_ROWS.length)
   const ctx = ctx2d(sheet)
@@ -57,13 +57,13 @@ function buildSheet(fw: number, fh: number, frames: FrameCounts, frameFn: FrameF
 
 // ---------------------------------------------------------------- Paletas
 
-const OUTLINE = '#1a1c2c'
-const SKIN = '#f4c39b'
+export const OUTLINE = '#1a1c2c'
+export const SKIN = '#f4c39b'
 
 // ---------------------------------------------------------------- Humanoides (héroes y goblin)
 
 /** Torso 16 px de ancho, filas 0–11. Letras de paleta: H/h casco/capucha, C capa, T/t túnica, y cinturón. */
-const HUMAN_BODY = [
+export const HUMAN_BODY = [
   '................',
   '......kkkk......',
   '.....kHHHHk.....',
@@ -78,7 +78,7 @@ const HUMAN_BODY = [
   '....kkkkkkkk....',
 ]
 
-const HOOD_HEAD = [
+export const HOOD_HEAD = [
   '................',
   '......kkkk......',
   '.....kHHHHk.....',
@@ -87,7 +87,7 @@ const HOOD_HEAD = [
   '.....khsskk.....',
 ]
 
-const WIZARD_HEAD = [
+export const WIZARD_HEAD = [
   '.......kk.......',
   '......kHHk......',
   '.....kHHyHk.....',
@@ -97,7 +97,7 @@ const WIZARD_HEAD = [
 ]
 
 /** Piernas (filas 12–14) para caminar: quieto, paso A, quieto, paso B. */
-const LEGS = {
+export const LEGS = {
   stand: ['.....kLk.kLk....', '.....kLk.kLk....', '.....kkk.kkk....'],
   stepA: ['....kLk...kLk...', '...kLk.....kLk..', '...kkk.....kkk..'],
   stepB: ['......kLkLk.....', '......kLLk......', '......kkkk......'],
@@ -105,7 +105,7 @@ const LEGS = {
 
 type LegPose = keyof typeof LEGS
 
-interface HumanoidSpec {
+export interface HumanoidSpec {
   palette: Palette
   head?: readonly string[]
   /** Dibuja el arma/escudo. `phase`: -1 reposo, 0..3 frames de ataque. */
@@ -126,7 +126,7 @@ function humanoidPose(spec: HumanoidSpec, legs: LegPose, weaponPhase: number, bo
   }
 }
 
-function humanoidSheet(spec: HumanoidSpec): GeneratedSheet {
+export function humanoidSheet(spec: HumanoidSpec): GeneratedSheet {
   const walkLegs: LegPose[] = ['stand', 'stepA', 'stand', 'stepB']
   return buildSheet(16, 16, DEFAULT_FRAMES, (anim, i) => {
     switch (anim) {
@@ -147,53 +147,60 @@ function humanoidSheet(spec: HumanoidSpec): GeneratedSheet {
 }
 
 /** Espada: línea desde la mano según el ángulo de cada frame de ataque. */
-function sword(blade: string, hilt: string): HumanoidSpec['weapon'] {
+export function sword(blade: string, hilt: string, len = 7): HumanoidSpec['weapon'] {
   const angles = [-2.0, -1.0, -0.05, 0.45] // grados en radianes: atrás → arriba → adelante → abajo
   return (ctx, phase, oy) => {
     const hx = 11
     const hy = 8 + oy
     const a = phase < 0 ? -1.15 : (angles[phase] ?? -1.15)
-    const len = 7
     line(ctx, hx + Math.cos(a), hy + Math.sin(a), hx + Math.cos(a) * len, hy + Math.sin(a) * len, blade)
     px(ctx, hx, hy, hilt)
   }
 }
 
 const WARRIOR: HumanoidSpec = {
+  // Paladín: armadura de placas plateada, penacho rojo, escudo y espada ancha.
   palette: {
     k: OUTLINE, s: SKIN, w: '#ffffff',
-    H: '#e2e8f0', h: '#94a3b8', C: '#b91c1c', T: '#2563eb', t: '#1e3a8a', y: '#facc15', L: '#334155',
+    H: '#e2e8f0', h: '#94a3b8', C: '#b91c1c', T: '#cbd5e1', t: '#94a3b8', y: '#facc15', L: '#64748b',
   },
-  // Escudo en el brazo trasero.
-  extra: (ctx, oy) =>
-    drawMap(ctx, ['kkkk', 'kmmk', 'kmyk', 'kmmk', '.kk.'], { k: OUTLINE, m: '#94a3b8', y: '#facc15' }, 2, 6 + oy),
-  weapon: sword('#e2e8f0', '#a16207'),
+  extra: (ctx, oy) => {
+    // Penacho rojo sobre el yelmo.
+    drawMap(ctx, ['...rr', '..rrr', '.rr..'], { r: '#dc2626' }, 5, oy - 2)
+    // Escudo con cruz dorada en el brazo trasero.
+    drawMap(ctx, ['kkkkk', 'kmymk', 'kyyyk', 'kmymk', '.kmk.', '..k..'], { k: OUTLINE, m: '#b91c1c', y: '#facc15' }, 1, 6 + oy)
+  },
+  weapon: sword('#f1f5f9', '#a16207', 8),
 }
 
 const ARCHER: HumanoidSpec = {
   palette: {
     k: OUTLINE, s: SKIN, w: '#ffffff',
-    H: '#15803d', h: '#14532d', C: '#166534', T: '#92400e', t: '#78350f', y: '#fbbf24', L: '#3f2a14',
+    H: '#15803d', h: '#14532d', C: '#78350f', T: '#3f6212', t: '#365314', y: '#a16207', L: '#3f2a14',
   },
   head: HOOD_HEAD,
   weapon: (ctx, phase, oy) => {
     const wood = '#a16207'
     const str = '#e5e7eb'
     // Arco (curva vertical delante del cuerpo).
-    const arc: Array<[number, number]> = [[12, 4], [13, 5], [14, 6], [14, 7], [14, 8], [14, 9], [13, 10], [12, 11]]
+    // Arco largo: más alto que el héroe.
+    const arc: Array<[number, number]> = [[12, 1], [13, 2], [14, 3], [14, 4], [15, 5], [15, 6], [15, 7], [15, 8], [15, 9], [14, 10], [14, 11], [13, 12], [12, 13]]
     for (const [x, y] of arc) px(ctx, x, y + oy, wood)
     // Cuerda: tensa hacia atrás en los frames 0–1, suelta en 2.
     const pull = phase === 0 ? 2 : phase === 1 ? 3 : 0
-    line(ctx, 12, 4 + oy, 12 - pull, 7.5 + oy, str)
-    line(ctx, 12 - pull, 7.5 + oy, 12, 11 + oy, str)
-    if (phase === 0 || phase === 1) line(ctx, 12 - pull, 7 + oy, 15, 7 + oy, '#d6d3d1') // flecha cargada
+    line(ctx, 12, 1 + oy, 12 - pull, 7 + oy, str)
+    line(ctx, 12 - pull, 7 + oy, 12, 13 + oy, str)
+    if (phase === 0 || phase === 1) {
+      line(ctx, 12 - pull, 7 + oy, 15, 7 + oy, '#d6d3d1') // flecha cargada
+      px(ctx, 11 - pull, 6 + oy, '#ffffff') // pluma blanca
+    }
   },
 }
 
 const MAGE: HumanoidSpec = {
   palette: {
     k: OUTLINE, s: SKIN, w: '#ffffff',
-    H: '#1d4ed8', h: '#e5e7eb', C: '#1e3a8a', T: '#3b82f6', t: '#1e40af', y: '#fde047', L: '#1e293b',
+    H: '#1e3a8a', h: '#e5e7eb', C: '#172554', T: '#1d4ed8', t: '#facc15', y: '#facc15', L: '#1e293b',
   },
   head: WIZARD_HEAD,
   weapon: (ctx, phase, oy) => {
@@ -202,18 +209,21 @@ const MAGE: HumanoidSpec = {
     line(ctx, 12, 14, 12 + tilt, 3 + oy, '#92400e')
     const ox = 12 + tilt
     const oyOrb = 2 + oy
-    px(ctx, ox, oyOrb, phase >= 1 && phase <= 2 ? '#fff7ed' : '#fb923c')
-    px(ctx, ox + 1, oyOrb, '#f97316')
-    px(ctx, ox, oyOrb - 1, '#f97316')
+    // Cristal arcano en la punta del báculo.
+    px(ctx, ox, oyOrb - 1, '#a5f3fc')
+    px(ctx, ox, oyOrb, phase >= 1 && phase <= 2 ? '#ffffff' : '#22d3ee')
+    px(ctx, ox + 1, oyOrb, '#0891b2')
+    px(ctx, ox - 1, oyOrb, '#0891b2')
+    px(ctx, ox, oyOrb + 1, '#0e7490')
     if (phase === 1 || phase === 2) {
-      px(ctx, ox + 1, oyOrb - 1, '#fde047')
-      px(ctx, ox - 1, oyOrb, '#fde047')
-      px(ctx, ox + 2, oyOrb, '#fde047')
+      px(ctx, ox + 1, oyOrb - 2, '#e0e7ff')
+      px(ctx, ox - 2, oyOrb, '#c4b5fd')
+      px(ctx, ox + 2, oyOrb, '#c4b5fd')
     }
   },
 }
 
-const GOBLIN_BODY = [
+export const GOBLIN_BODY = [
   '................',
   '................',
   '......kkkk......',
@@ -227,20 +237,6 @@ const GOBLIN_BODY = [
   '....kRbbbbRk....',
   '.....kbbbbk.....',
 ]
-
-const GOBLIN: HumanoidSpec = {
-  palette: { k: OUTLINE, R: '#ef4444', w: '#ffffff', e: OUTLINE, b: '#7c4a1e', L: '#991b1b' },
-  body: GOBLIN_BODY,
-  weapon: (ctx, phase, oy) => {
-    // Daga corta.
-    const angles = [-1.6, -0.8, 0, 0.5]
-    const a = phase < 0 ? -0.6 : (angles[phase] ?? -0.6)
-    const hx = 11
-    const hy = 10 + oy
-    line(ctx, hx + Math.cos(a), hy + Math.sin(a), hx + Math.cos(a) * 4, hy + Math.sin(a) * 4, '#d1d5db')
-    px(ctx, hx, hy, '#78350f')
-  },
-}
 
 const TREASURE_GOBLIN: HumanoidSpec = {
   palette: { k: OUTLINE, R: '#84cc16', w: '#ffffff', e: OUTLINE, b: '#a16207', L: '#3f6212' },
@@ -278,25 +274,7 @@ const MERCHANT: HumanoidSpec = {
 
 // ---------------------------------------------------------------- Criaturas por transformación
 
-const SLIME_MAP = trimBottom([
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '......kkkk......',
-  '....kkggggkk....',
-  '...kgggGGgggk...',
-  '..kggGggggwkgk..',
-  '..kgggggggwkgk..',
-  '..kggggggggggk..',
-  '..kggggggggggk..',
-  '...kkkkkkkkkk...',
-])
-
-const BOSS_MAP = trimBottom([
+export const BOSS_MAP = trimBottom([
   '........................',
   '....k..............k....',
   '...kwk............kwk...',
@@ -320,31 +298,7 @@ const BOSS_MAP = trimBottom([
   '.....kkkkkk.kkkkkk......',
 ])
 
-const POMODORO_MAP = trimBottom([
-  '........................',
-  '..........kk............',
-  '.......kk.kGk.kk........',
-  '......kGGkGGGkGGk.......',
-  '.......kGGGGGGGk........',
-  '.....kkkkGGGGkkkkk......',
-  '...kkYYYYkkkkYYYYYkk....',
-  '..kYYYYYYYYYYYYYYYYYk...',
-  '.kYYyyYYYYYYYYYYYYYYYk..',
-  '.kYyyYYYYYkkYYYYkkYYYk..',
-  '.kYyYYYYYYYkwkYYkwkYYk..',
-  '.kYYYYYYYYYYkkYYYkkYYk..',
-  '.kYYYYYYYYYYYYYYYYYYYk..',
-  '.kYYYYYYYYYkkkkkkkYYYk..',
-  '.kYYYYYYYYYkwkkwkkYYYk..',
-  '.kYYYYYYYYYYYYYYYYYYYk..',
-  '..kYYYYYYYYYYYYYYYYYk...',
-  '..kOYYYYYYYYYYYYYYYOk...',
-  '...kOOYYYYYYYYYYYOOk....',
-  '....kkOOOOOOOOOOOkk.....',
-  '......kkkkkkkkkkk.......',
-])
-
-const GHOST_MAP = trimBottom([
+export const GHOST_MAP = trimBottom([
   '................',
   '................',
   '......kkkk......',
@@ -362,22 +316,7 @@ const GHOST_MAP = trimBottom([
   '...k...k...k....',
 ])
 
-const BAT_MAP = trimBottom([
-  '................',
-  '................',
-  '................',
-  '......k..k......',
-  '.....kpkkpk.....',
-  'kk...kppppk...kk',
-  'kPk.kpprrppk.kPk',
-  'kPPkkppppppkkPPk',
-  'kPPPPkppppkPPPPk',
-  '.kPPPPkkkkPPPPk.',
-  '..kPkPk..kPkPk..',
-  '...k.k....k.k...',
-])
-
-const WOLF_MAP = trimBottom([
+export const WOLF_MAP = trimBottom([
   '................',
   '................',
   '................',
@@ -451,12 +390,12 @@ const DRAGON_MAP = trimBottom([
   '.....kk..kk.....',
 ])
 
-function mapPose(map: readonly string[], palette: Palette, size: number): Pose {
+export function mapPose(map: readonly string[], palette: Palette, size: number): Pose {
   return (ctx) => drawMap(ctx, map, palette, 0, size - map.length)
 }
 
 /** Criatura animada solo con squash/stretch, saltitos y embestidas. */
-function creatureSheet(size: number, pose: Pose, hop: number): GeneratedSheet {
+export function creatureSheet(size: number, pose: Pose, hop: number): GeneratedSheet {
   return buildSheet(size, size, DEFAULT_FRAMES, (anim, i) => {
     switch (anim) {
       case 'idle':
@@ -475,7 +414,8 @@ function creatureSheet(size: number, pose: Pose, hop: number): GeneratedSheet {
 
 // ---------------------------------------------------------------- API
 
-export function generateProceduralSheet(key: SpriteKey): GeneratedSheet {
+/** Héroes, mascotas y personajes de evento. Los monstruos medievales están en MedievalSprites. */
+export function generateBaseSheet(key: SpriteKey): GeneratedSheet | null {
   switch (key) {
     case 'hero_warrior':
       return humanoidSheet(WARRIOR)
@@ -483,30 +423,10 @@ export function generateProceduralSheet(key: SpriteKey): GeneratedSheet {
       return humanoidSheet(ARCHER)
     case 'hero_mage':
       return humanoidSheet(MAGE)
-    case 'goblin':
-      return humanoidSheet(GOBLIN)
     case 'treasure_goblin':
       return humanoidSheet(TREASURE_GOBLIN)
     case 'merchant':
       return humanoidSheet(MERCHANT)
-    case 'slime':
-      return creatureSheet(16, mapPose(SLIME_MAP, { k: OUTLINE, g: '#4ade80', G: '#bbf7d0', w: '#ffffff' }, 16), 2)
-    case 'boss':
-      return creatureSheet(
-        24,
-        mapPose(BOSS_MAP, { k: OUTLINE, P: '#a855f7', p: '#6b21a8', w: '#f5f5f4', y: '#fde047' }, 24),
-        1,
-      )
-    case 'ghost':
-      return creatureSheet(16, mapPose(GHOST_MAP, { k: '#312e81', w: '#e0e7ff' }, 16), 3)
-    case 'bat':
-      return creatureSheet(16, mapPose(BAT_MAP, { k: OUTLINE, p: '#4c1d95', P: '#6d28d9', r: '#f87171' }, 16), 3)
-    case 'chat_boss':
-      return creatureSheet(
-        24,
-        mapPose(BOSS_MAP, { k: OUTLINE, P: '#9146ff', p: '#5b21b6', w: '#f5f5f4', y: '#ffffff' }, 24),
-        1,
-      )
     case 'pet_wolf':
       return creatureSheet(16, mapPose(WOLF_MAP, { k: OUTLINE, g: '#9ca3af', G: '#e5e7eb', w: '#ffffff', l: '#f87171' }, 16), 2)
     case 'pet_cat':
@@ -515,11 +435,7 @@ export function generateProceduralSheet(key: SpriteKey): GeneratedSheet {
       return creatureSheet(16, mapPose(FAIRY_MAP, { k: '#7c3aed', w: '#e0f2fe', s: SKIN, p: '#f472b6', y: '#fde047' }, 16), 2)
     case 'pet_dragon':
       return creatureSheet(16, mapPose(DRAGON_MAP, { k: OUTLINE, R: '#dc2626', W: '#fca5a5', w: '#ffffff', y: '#fde047' }, 16), 1)
-    case 'pomodoro_boss':
-      return creatureSheet(
-        24,
-        mapPose(POMODORO_MAP, { k: OUTLINE, G: '#22c55e', Y: '#facc15', y: '#fff3a0', O: '#d97706', w: '#ffffff' }, 24),
-        1,
-      )
+    default:
+      return null
   }
 }

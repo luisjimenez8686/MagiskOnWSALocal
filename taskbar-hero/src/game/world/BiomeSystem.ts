@@ -1,7 +1,7 @@
 import { COMBAT, LIMITS } from '../config'
 import { randRange, type Rng } from '../types'
 
-export type BiomeId = 'forest' | 'dungeon' | 'volcano' | 'tundra'
+export type BiomeId = 'forest' | 'catacombs' | 'volcano' | 'tundra'
 export type AmbientKind = 'fireflies' | 'torchSparks' | 'embers' | 'snow'
 
 export interface BiomeDef {
@@ -11,13 +11,17 @@ export interface BiomeDef {
 }
 
 export const BIOMES: readonly BiomeDef[] = [
-  { id: 'forest', name: 'Bosque', ambient: 'fireflies' },
-  { id: 'dungeon', name: 'Mazmorra', ambient: 'torchSparks' },
-  { id: 'volcano', name: 'Volcán', ambient: 'embers' },
-  { id: 'tundra', name: 'Tundra Helada', ambient: 'snow' },
+  { id: 'forest', name: 'Bosque del Reino', ambient: 'fireflies' },
+  { id: 'catacombs', name: 'Catacumbas', ambient: 'torchSparks' },
+  { id: 'volcano', name: 'Montaña del Dragón', ambient: 'embers' },
+  { id: 'tundra', name: 'Páramo Helado', ambient: 'snow' },
 ]
 
 /** Cada 5 oleadas cambia el bioma, en ciclo. */
+export function isBiomeId(v: unknown): v is BiomeId {
+  return v === 'forest' || v === 'catacombs' || v === 'volcano' || v === 'tundra'
+}
+
 export function biomeForWave(wave: number): BiomeDef {
   const idx = Math.floor((Math.max(1, wave) - 1) / COMBAT.bossEvery) % BIOMES.length
   const biome = BIOMES[idx]

@@ -25,8 +25,8 @@ export interface ClassConfig {
 export const CLASSES: Readonly<Record<ClassId, ClassConfig>> = {
   warrior: {
     id: 'warrior',
-    name: 'Guerrero',
-    passive: 'Recupera 5% del daño infligido como HP.',
+    name: 'Paladín',
+    passive: 'Fe del Reino: recupera 5% del daño como HP.',
     attackRange: 36,
     attackKind: 'melee',
     hpMult: 1.3,
@@ -39,8 +39,8 @@ export const CLASSES: Readonly<Record<ClassId, ClassConfig>> = {
   },
   archer: {
     id: 'archer',
-    name: 'Arquero',
-    passive: 'Críticos: 30% de disparar una flecha extra.',
+    name: 'Montaraz',
+    passive: 'Arco largo: 30% de flecha extra al criticar.',
     attackRange: 160,
     attackKind: 'arrow',
     hpMult: 1,
@@ -53,8 +53,8 @@ export const CLASSES: Readonly<Record<ClassId, ClassConfig>> = {
   },
   mage: {
     id: 'mage',
-    name: 'Mago',
-    passive: 'Quemadura: 3 ticks de daño extra en 3 s.',
+    name: 'Archimago',
+    passive: 'Bola de fuego arcana: quema 3 ticks en 3 s.',
     attackRange: 220,
     attackKind: 'fireball',
     hpMult: 0.9,

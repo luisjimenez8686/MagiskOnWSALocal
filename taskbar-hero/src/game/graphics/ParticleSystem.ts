@@ -122,6 +122,24 @@ export class ParticleSystem {
     }
   }
 
+  /** Aliento de dragón: cono de partículas hacia la izquierda (fuego o hielo). */
+  breath(x: number, y: number, colors: readonly string[], count = 10): void {
+    const rng = this.rng
+    for (let i = 0; i < count; i++) {
+      this.spawn({
+        x: x + randRange(rng, -2, 2),
+        y: y + randRange(rng, -3, 3),
+        vx: randRange(rng, -170, -90),
+        vy: randRange(rng, -25, 25),
+        size: randInt(rng, 2, 4),
+        color: colors[i % colors.length] ?? '#ffffff',
+        life: randRange(rng, 0.3, 0.55),
+        gravity: 0,
+        bounce: 0,
+      })
+    }
+  }
+
   /** Pequeña nube de partículas (estela de bola de fuego, quemadura...). */
   puff(x: number, y: number, colors: readonly string[], count: number, spread = 3): void {
     const rng = this.rng

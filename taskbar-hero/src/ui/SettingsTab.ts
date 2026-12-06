@@ -91,7 +91,7 @@ export class SettingsTab implements Tab {
       h('label', { class: 'row' }, this.activity, h('span', { class: 'grow' }, 'Interacción con teclado/ratón')),
       h('div', { class: 'muted small indent' }, 'Solo cuenta "hubo actividad" para cargar la Energía. Nunca qué teclas pulsas.'),
       h('label', { class: 'row' }, this.login, h('span', { class: 'grow' }, 'Iniciar con Windows')),
-      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Acampar tras inactividad'), this.afk),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Fogata del Viajero tras inactividad'), this.afk),
       h('div', { class: 'muted small' }, 'El campamento AFK necesita la interacción con teclado/ratón activada.'),
       h('div', { class: 'section' }, 'Twitch (solo lectura)'),
       h('div', { class: 'row' }, this.channel, this.twitchBtn, this.twitchStatus),
@@ -100,7 +100,7 @@ export class SettingsTab implements Tab {
       h(
         'div',
         { class: 'row wrap' },
-        debug('Acampar ya', () => world.forceCamp()),
+        debug('Encender Fogata del Viajero', () => world.forceCamp()),
         debug('Goblin del Tesoro', () => world.triggerWorldEvent('goblin')),
         debug('Mercader', () => world.triggerWorldEvent('merchant')),
         debug('Ciclo día/noche', () => world.cycleDayNight()),

@@ -385,7 +385,7 @@ export class GameWorld {
     if (camp.update(dt, canStart)) {
       this.combat.resting = true
       camp.fireX = this.hero.right + 16
-      this.fx.notify('Zzz... el héroe acampa mientras descansas', 3)
+      this.fx.notify('Zzz... el héroe descansa en la Fogata del Viajero', 3)
       this.fx.bus.emit({ type: 'camp_started' })
     }
     if (!camp.active) return
@@ -417,7 +417,7 @@ export class GameWorld {
     if (!g || g.caught) return
     g.caught = true
     const wave = this.progress.wave
-    const gold = Math.round(ENEMY_DEFS.goblin.gold * waveScale(wave, WAVE_SCALING.reward) * WORLD_EVENTS.goblinGoldMult * this.goldMult)
+    const gold = Math.round(ENEMY_DEFS.orc_warrior.gold * waveScale(wave, WAVE_SCALING.reward) * WORLD_EVENTS.goblinGoldMult * this.goldMult)
     const x = g.centerX
     const top = g.feetY - g.height
     this.addGold(gold)
@@ -711,9 +711,9 @@ export class GameWorld {
   }
 
   private summonPomodoroBoss(): void {
-    const boss = new Enemy(ENEMY_DEFS.pomodoro_boss, this.progress.wave)
+    const boss = new Enemy(ENEMY_DEFS.dragon_golden, this.progress.wave)
     this.combat.forceSpawn(boss)
-    this.fx.notify('¡DESCANSO! Jefe Pomodoro invocado', POMODORO.notificationSeconds)
+    this.fx.notify('¡DESCANSO! El Dragón Dorado Antiguo desciende', POMODORO.notificationSeconds)
     this.fx.shake.shake('heavy')
     this.fx.particles.goldenAura(this.width - 40, this.feetY, 50, 18)
     this.fx.events.push({ type: 'pomodoroBoss' })
@@ -732,8 +732,11 @@ export class GameWorld {
     this.fx.events.push({ type: 'coin' })
 
     let source: DropSource = enemy.def.isBoss ? 'boss' : 'normal'
-    if (enemy.def.id === 'pomodoro_boss') {
+    if (enemy.def.id === 'dragon_golden') {
       source = 'pomodoro'
+      // Lluvia de monedas extra del Dragón Dorado.
+      this.fx.particles.coins(x, top, 14)
+      this.fx.particles.goldenAura(x, enemy.feetY, enemy.width, 12)
       // Cofre de bonificación.
       const chest = Math.round(15 * waveScale(enemy.wave, WAVE_SCALING.reward))
       this.addGold(chest)

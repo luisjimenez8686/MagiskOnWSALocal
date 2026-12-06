@@ -12,7 +12,7 @@ import { frameIndex, type AnimState } from '../game/graphics/SpriteAnimator'
 import type { GameWorld } from '../game/GameWorld'
 import { BiomeRenderer } from './BiomeRenderer'
 import { rowFor, type SpriteLibrary, type SpriteSheet } from './sprites/AssetLoader'
-import type { SpriteKey } from './sprites/manifest'
+import type { SpriteKey } from '../game/graphics/SpriteManifest'
 
 const FONT = '"Consolas", "Courier New", monospace'
 
@@ -34,7 +34,10 @@ interface SpriteTarget {
 }
 
 interface SpriteOptions {
+  /** true = la entidad mira a la izquierda (enemigos frente al héroe). */
   flip?: boolean
+  /** Altura de vuelo (px) sobre la línea de suelo. */
+  hover?: number
   alpha?: number
   flash?: boolean
   /** Desplazamiento horizontal visual (knockback). */
@@ -133,6 +136,7 @@ export class Renderer {
     this.drawHero(world)
     for (const p of combat.projectiles.projectiles) this.drawProjectile(p)
     this.drawParticles(world)
+    if (world.settings.debugHitboxes) this.drawDebug(world)
     this.drawFloatingTexts(world)
     this.drawNotification(world)
 
@@ -161,15 +165,21 @@ export class Renderer {
     const row = rowFor(sheet, anim.name)
     const fw = sheet.frameWidth
     const fh = sheet.frameHeight
-    const dw = fw * sheet.scale
-    const dh = Math.round(fh * sheet.scale * (opts.scaleY ?? 1))
+    const scale = sheet.scale
+    const dw = fw * scale
+    const sy = opts.scaleY ?? 1
+    const dh = Math.round(fh * scale * sy)
+    // Anclaje centro-inferior: los pies (bajo footOffsetY px vacíos del arte) tocan la línea de suelo.
+    const foot = Math.round(sheet.footOffsetY * scale * sy)
     const x = Math.round(t.centerX - dw / 2 + (opts.offsetX ?? 0))
-    const y = Math.round(t.feetY - dh)
+    const y = Math.round(t.feetY - (opts.hover ?? 0) - dh + foot)
     const alpha = opts.alpha ?? 1
+    // Se voltea solo si la dirección deseada no coincide con la del arte original.
+    const flip = (opts.flip ? 'left' : 'right') !== sheet.defaultFacing
 
     ctx.save()
     ctx.globalAlpha = alpha
-    if (opts.flip) {
+    if (flip) {
       // Mirando a la izquierda (enemigos de frente al héroe).
       ctx.translate(x + dw, y)
       ctx.scale(-1, 1)
@@ -182,13 +192,14 @@ export class Renderer {
       ctx.drawImage(sheet.white, frame * fw, row * fh, fw, fh, 0, 0, dw, dh)
     }
     ctx.restore()
-    return y + Math.round(dh * 0.06)
+    return y + foot + Math.round((dh - foot) * 0.06)
   }
 
   /** Sprite de un combatiente con knockback (héroe a la izquierda, enemigos volteados a la derecha). */
-  private drawCombatant(c: Combatant, sheet: SpriteSheet, flip: boolean, alpha: number, scaleY = 1): number {
+  private drawCombatant(c: Combatant, sheet: SpriteSheet, flip: boolean, alpha: number, scaleY = 1, hover = 0): number {
     return this.drawSprite(c, sheet, {
       flip,
+      hover,
       alpha,
       flash: c.hitTimer > 0,
       offsetX: c.knockbackAmount * (flip ? 1 : -1),
@@ -232,13 +243,15 @@ export class Renderer {
   }
 
   private drawEnemy(enemy: Enemy): void {
-    const sheet = this.sprites[enemy.def.id]
+    const sheet = this.sprites[enemy.def.sprite]
     const fade = enemy.dead ? Math.max(0, 1 - enemy.deathTime / 0.45) : 1
-    const base = enemy.def.id === 'ghost' ? 0.72 : 1
-    this.drawShadow(enemy, fade * base)
-    const top = this.drawCombatant(enemy, sheet, true, (enemy.dead ? 0.4 + 0.6 * fade : 1) * base)
+    const base = enemy.def.ghostly ? 0.72 : 1
+    // Los voladores caen al suelo al morir.
+    const hover = enemy.dead ? enemy.hover * fade : enemy.hover
+    this.drawShadow(enemy, fade * base * (hover > 0 ? 0.55 : 1))
+    const top = this.drawCombatant(enemy, sheet, true, (enemy.dead ? 0.4 + 0.6 * fade : 1) * base, 1, hover)
     if (enemy.dead) return
-    const barY = Math.min(top, enemy.feetY - enemy.height) - 7
+    const barY = Math.min(top, enemy.bounds.y) - 7
     const barW = Math.max(26, enemy.width)
     this.drawBar(enemy.centerX, barY, barW, 4, enemy.hp / enemy.maxHp, '#ef4444')
     const ctx = this.ctx
@@ -286,6 +299,29 @@ export class Renderer {
     }
   }
 
+  /** Overlay de depuración: línea de suelo (verde), hitboxes (cian) y anclaje de los pies (rojo). */
+  private drawDebug(world: GameWorld): void {
+    const ctx = this.ctx
+    const ground = Math.round(world.feetY)
+    ctx.fillStyle = '#22c55e'
+    ctx.fillRect(0, ground, this.width, 1)
+    ctx.strokeStyle = '#22d3ee'
+    ctx.lineWidth = 1
+    const box = (b: { x: number; y: number; width: number; height: number }, footX: number, footY: number): void => {
+      ctx.strokeRect(Math.round(b.x) + 0.5, Math.round(b.y) + 0.5, Math.round(b.width) - 1, Math.round(b.height) - 1)
+      ctx.fillStyle = '#ef4444'
+      ctx.fillRect(Math.round(footX) - 1, Math.round(footY) - 1, 3, 3)
+    }
+    const hero = world.hero
+    box(hero.bounds, hero.centerX, hero.feetY)
+    const enemy = world.combat.enemy
+    if (enemy && !enemy.dead) box(enemy.bounds, enemy.centerX, enemy.feetY)
+    if (world.pet) {
+      const p = world.pet
+      box({ x: p.centerX - p.width / 2, y: p.drawFeetY - p.height, width: p.width, height: p.height }, p.centerX, p.feetY)
+    }
+  }
+
   // ---------------------------------------------------------------- Eventos y campamento
 
   private drawWorldEvents(world: GameWorld): void {
@@ -322,12 +358,40 @@ export class Renderer {
     }
   }
 
-  /** Fogata pixel art: troncos, llama parpadeante y un halo cálido muy suave (sin tapar el escritorio). */
+  /**
+   * Fogata del Viajero: tienda de lona, espada clavada en el suelo, troncos y llama parpadeante,
+   * con un halo cálido muy suave (sin tapar el escritorio).
+   */
   private drawCampfire(x: number, feetY: number, t: number): void {
     const ctx = this.ctx
     const cx = Math.round(x)
     const by = Math.round(feetY)
     const f = Math.floor(t * 8) % 3
+    // Tienda a la derecha de la fogata.
+    const tx = cx + 16
+    ctx.fillStyle = '#1a1c2c'
+    for (let r = 0; r < 18; r++) ctx.fillRect(tx + 13 - Math.floor(r * 0.8) - 1, by - 18 + r, Math.floor(r * 1.6) + 3, 1)
+    for (let r = 0; r < 17; r++) {
+      ctx.fillStyle = r % 6 === 5 ? '#a16207' : '#d6b37a'
+      ctx.fillRect(tx + 13 - Math.floor(r * 0.8), by - 17 + r, Math.floor(r * 1.6) + 1, 1)
+    }
+    ctx.fillStyle = '#3f2a14'
+    ctx.fillRect(tx + 11, by - 9, 4, 9) // entrada
+    ctx.fillStyle = '#7c2d12'
+    ctx.fillRect(tx + 13, by - 21, 1, 4) // mástil
+    ctx.fillStyle = '#b91c1c'
+    ctx.fillRect(tx + 14, by - 21, 4, 2) // banderín
+    // Espada clavada a la izquierda.
+    const sx = cx - 18
+    ctx.fillStyle = '#1a1c2c'
+    ctx.fillRect(sx - 1, by - 19, 4, 17)
+    ctx.fillStyle = '#e2e8f0'
+    ctx.fillRect(sx, by - 14, 2, 14)
+    ctx.fillStyle = '#a16207'
+    ctx.fillRect(sx - 3, by - 15, 8, 2) // guarda
+    ctx.fillRect(sx, by - 19, 2, 4) // empuñadura
+    ctx.fillStyle = '#facc15'
+    ctx.fillRect(sx, by - 20, 2, 1) // pomo
     ctx.fillStyle = 'rgba(251, 146, 60, 0.16)'
     ctx.beginPath()
     ctx.ellipse(cx, by - 8, 22, 14, 0, 0, Math.PI * 2)
@@ -381,13 +445,16 @@ export class Renderer {
       ctx.fillRect(x - 2, y - 2, 4, 4)
       return
     }
-    ctx.fillStyle = 'rgba(251, 146, 60, 0.25)'
+    // Bola de fuego arcana del Archimago: núcleo blanco, llama azul y halo violeta.
+    ctx.fillStyle = 'rgba(129, 140, 248, 0.28)'
     ctx.fillRect(x - 7, y - 7, 14, 14)
-    ctx.fillStyle = '#f97316'
+    ctx.fillStyle = '#6366f1'
     ctx.fillRect(x - 5, y - 3, 10, 6)
     ctx.fillRect(x - 3, y - 5, 6, 10)
-    ctx.fillStyle = '#fde047'
-    ctx.fillRect(x - 2, y - 2, 4, 4)
+    ctx.fillStyle = '#22d3ee'
+    ctx.fillRect(x - 3, y - 2, 6, 4)
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(x - 1, y - 1, 2, 2)
   }
 
   private drawParticles(world: GameWorld): void {

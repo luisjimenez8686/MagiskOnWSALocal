@@ -1,0 +1,161 @@
+import { hitboxOf, type SpriteKey } from '../graphics/SpriteManifest'
+import type { BiomeId } from '../world/BiomeSystem'
+import type { Rng } from '../types'
+
+export type EnemyTypeId =
+  | 'goblin_raider'
+  | 'orc_warrior'
+  | 'wild_wolf'
+  | 'orc_warlord'
+  | 'skeleton_squire'
+  | 'cave_troll'
+  | 'dark_cultist'
+  | 'troll_ancient'
+  | 'orc_berserker'
+  | 'obsidian_golem'
+  | 'wyvern_hatchling'
+  | 'dragon_crimson'
+  | 'frost_troll'
+  | 'undead_knight'
+  | 'glacial_wraith'
+  | 'dragon_frost'
+  | 'vampire_bat'
+  | 'tower_wraith'
+  | 'dragon_golden'
+  | 'chat_boss'
+
+/** Habilidad especial de jefe. */
+export type BossAbility = 'none' | 'regen' | 'fireBreath' | 'iceBreath' | 'goldenAura'
+
+export interface EnemyDef {
+  id: EnemyTypeId
+  name: string
+  sprite: SpriteKey
+  /** Hitbox (px de pantalla), tomada del manifiesto de sprites. */
+  width: number
+  height: number
+  /** Color principal (partículas de muerte). */
+  color: string
+  hp: number
+  attack: number
+  attackSpeed: number
+  speed: number
+  range: number
+  gold: number
+  xp: number
+  isBoss: boolean
+  /** Solo de noche: +30% oro y probabilidad de botín. */
+  nocturnal?: boolean
+  /** Altura de vuelo (px) sobre el suelo: vuela bajo. */
+  hover?: number
+  /** Semitransparente (espectros). */
+  ghostly?: boolean
+  ability: BossAbility
+}
+
+type Base = Omit<EnemyDef, 'width' | 'height' | 'sprite' | 'ability'> & { ability?: BossAbility }
+
+function def(b: Base): EnemyDef {
+  const box = hitboxOf(b.id)
+  return { ...b, sprite: b.id, width: box.width, height: box.height, ability: b.ability ?? 'none' }
+}
+
+// Arquetipos base (oleada 1; se escalan con la oleada en Enemy).
+const FAST = { hp: 30, attack: 4, attackSpeed: 1.3, speed: 85, range: 6, gold: 3, xp: 5 }
+const SOLDIER = { hp: 45, attack: 7, attackSpeed: 1.0, speed: 55, range: 8, gold: 5, xp: 8 }
+const TANK = { hp: 80, attack: 8, attackSpeed: 0.7, speed: 32, range: 10, gold: 7, xp: 11 }
+const CASTER = { hp: 36, attack: 8, attackSpeed: 0.9, speed: 45, range: 8, gold: 5, xp: 8 }
+const BOSS = { hp: 45 * 4, attack: 10, attackSpeed: 0.9, speed: 30, range: 12, gold: 25, xp: 40 }
+
+export const ENEMY_DEFS: Readonly<Record<EnemyTypeId, EnemyDef>> = {
+  // ---- Bosque del Reino ----
+  goblin_raider: def({ id: 'goblin_raider', name: 'Goblin Saqueador', color: '#84cc16', isBoss: false, ...FAST }),
+  orc_warrior: def({ id: 'orc_warrior', name: 'Orco Guerrero', color: '#166534', isBoss: false, ...SOLDIER }),
+  wild_wolf: def({ id: 'wild_wolf', name: 'Lobo Salvaje', color: '#78716c', isBoss: false, ...FAST, hp: 26, speed: 105 }),
+  orc_warlord: def({ id: 'orc_warlord', name: 'Caudillo Orco', color: '#14532d', isBoss: true, ...BOSS }),
+  // ---- Catacumbas ----
+  skeleton_squire: def({ id: 'skeleton_squire', name: 'Esqueleto Escudero', color: '#e7e5e4', isBoss: false, ...SOLDIER }),
+  cave_troll: def({ id: 'cave_troll', name: 'Troll de Caverna', color: '#6b7280', isBoss: false, ...TANK, hp: 100 }),
+  dark_cultist: def({ id: 'dark_cultist', name: 'Cultista Oscuro', color: '#6d28d9', isBoss: false, ...CASTER }),
+  troll_ancient: def({
+    id: 'troll_ancient', name: 'Troll Ancestral', color: '#4d7c0f', isBoss: true, ...BOSS, hp: 45 * 5, speed: 24, ability: 'regen',
+  }),
+  // ---- Montaña del Dragón ----
+  orc_berserker: def({ id: 'orc_berserker', name: 'Orco Berserker', color: '#b91c1c', isBoss: false, ...SOLDIER, attack: 9, attackSpeed: 1.2 }),
+  obsidian_golem: def({ id: 'obsidian_golem', name: 'Gólem de Obsidiana', color: '#27272a', isBoss: false, ...TANK }),
+  wyvern_hatchling: def({ id: 'wyvern_hatchling', name: 'Cría de Wyvern', color: '#ea580c', isBoss: false, ...FAST, hover: 14 }),
+  dragon_crimson: def({ id: 'dragon_crimson', name: 'Dragón Carmesí', color: '#dc2626', isBoss: true, ...BOSS, ability: 'fireBreath' }),
+  // ---- Páramo Helado ----
+  frost_troll: def({ id: 'frost_troll', name: 'Troll de Escarcha', color: '#bae6fd', isBoss: false, ...TANK }),
+  undead_knight: def({ id: 'undead_knight', name: 'Caballero No-Muerto', color: '#1f2937', isBoss: false, ...SOLDIER, hp: 55 }),
+  glacial_wraith: def({ id: 'glacial_wraith', name: 'Espectro Glacial', color: '#e0f2fe', isBoss: false, ...CASTER, ghostly: true }),
+  dragon_frost: def({ id: 'dragon_frost', name: 'Dragón de Escarcha', color: '#7dd3fc', isBoss: true, ...BOSS, ability: 'iceBreath' }),
+  // ---- Noche ----
+  vampire_bat: def({ id: 'vampire_bat', name: 'Vampiro Alado', color: '#7f1d1d', isBoss: false, ...FAST, hover: 16, nocturnal: true }),
+  tower_wraith: def({ id: 'tower_wraith', name: 'Espectro de la Torre', color: '#c7d2fe', isBoss: false, ...CASTER, ghostly: true, nocturnal: true }),
+  // ---- Especiales ----
+  dragon_golden: def({
+    id: 'dragon_golden', name: 'Dragón Dorado Antiguo', color: '#facc15', isBoss: true,
+    ...BOSS, hp: 45 * 8, attack: 9, speed: 36, gold: 50, xp: 80, ability: 'goldenAura',
+  }),
+  chat_boss: def({ id: 'chat_boss', name: 'Jefe del Chat', color: '#9146ff', isBoss: true, ...BOSS, hp: 45 * 6, gold: 40, xp: 60 }),
+}
+
+export const ENEMY_IDS = Object.keys(ENEMY_DEFS) as EnemyTypeId[]
+
+export interface BiomeRoster {
+  normals: readonly EnemyTypeId[]
+  boss: EnemyTypeId
+}
+
+/** Cada bioma genera sus propios monstruos y un jefe único cada 5 oleadas. */
+export const BIOME_ROSTERS: Readonly<Record<BiomeId, BiomeRoster>> = {
+  forest: { normals: ['goblin_raider', 'orc_warrior', 'wild_wolf'], boss: 'orc_warlord' },
+  catacombs: { normals: ['skeleton_squire', 'cave_troll', 'dark_cultist'], boss: 'troll_ancient' },
+  volcano: { normals: ['orc_berserker', 'obsidian_golem', 'wyvern_hatchling'], boss: 'dragon_crimson' },
+  tundra: { normals: ['frost_troll', 'undead_knight', 'glacial_wraith'], boss: 'dragon_frost' },
+}
+
+export const NIGHT_ENEMIES: readonly EnemyTypeId[] = ['vampire_bat', 'tower_wraith']
+
+export const BOSS_TUNING = {
+  /** Troll Ancestral: regenera 2% del HP máximo cada 3 s. */
+  regenRatio: 0.02,
+  regenInterval: 3,
+} as const
+
+/**
+ * IDs de partidas antiguas → nuevos (bestiario de guardados previos).
+ */
+export const LEGACY_ENEMY_IDS: Readonly<Record<string, EnemyTypeId>> = {
+  slime: 'goblin_raider',
+  goblin: 'orc_warrior',
+  boss: 'orc_warlord',
+  pomodoro_boss: 'dragon_golden',
+  ghost: 'tower_wraith',
+  bat: 'vampire_bat',
+}
+
+export function isEnemyTypeId(v: unknown): v is EnemyTypeId {
+  return typeof v === 'string' && v in ENEMY_DEFS
+}
+
+/** Normaliza un ID guardado (nuevo o antiguo). */
+export function resolveEnemyId(v: unknown): EnemyTypeId | null {
+  if (isEnemyTypeId(v)) return v
+  return typeof v === 'string' ? (LEGACY_ENEMY_IDS[v] ?? null) : null
+}
+
+/** Elige un enemigo normal del bioma (los más duros son algo menos frecuentes). */
+export function pickBiomeEnemy(rng: Rng, biome: BiomeId, wave: number): EnemyTypeId {
+  const list = BIOME_ROSTERS[biome].normals
+  // El segundo/tercero aparecen más conforme avanza la oleada dentro del bioma.
+  const weights = list.map((_id, i) => (i === 0 ? 1 : Math.min(1, 0.45 + (wave % 5) * 0.12)))
+  const total = weights.reduce((a, b) => a + b, 0)
+  let roll = rng() * total
+  for (let i = 0; i < list.length; i++) {
+    roll -= weights[i] ?? 0
+    if (roll < 0) return list[i] ?? list[0] ?? 'goblin_raider'
+  }
+  return list[0] ?? 'goblin_raider'
+}

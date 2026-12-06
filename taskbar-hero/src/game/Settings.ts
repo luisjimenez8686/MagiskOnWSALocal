@@ -6,10 +6,12 @@ export interface Settings {
   /** Interacción pasiva con teclado/ratón (energía del Ultimate). */
   activityEnabled: boolean
   openAtLogin: boolean
-  /** Minutos sin actividad antes de acampar (Modo Campamento AFK). */
+  /** Minutos sin actividad antes de encender la Fogata del Viajero (AFK). */
   afkMinutes: number
   /** Canal de Twitch (solo lectura) para los comandos del chat. '' = sin conectar. */
   twitchChannel: string
+  /** Debug: dibuja hitboxes, línea de suelo y punto de anclaje de los pies. */
+  debugHitboxes: boolean
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -19,6 +21,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   openAtLogin: false,
   afkMinutes: 5,
   twitchChannel: '',
+  debugHitboxes: false,
 }
 
 export function sanitizeSettings(raw: unknown): Settings {
@@ -38,5 +41,6 @@ export function sanitizeSettings(raw: unknown): Settings {
       typeof r['twitchChannel'] === 'string' && /^[a-z0-9_]{0,25}$/.test(r['twitchChannel'])
         ? r['twitchChannel']
         : DEFAULT_SETTINGS.twitchChannel,
+    debugHitboxes: typeof r['debugHitboxes'] === 'boolean' ? r['debugHitboxes'] : DEFAULT_SETTINGS.debugHitboxes,
   }
 }

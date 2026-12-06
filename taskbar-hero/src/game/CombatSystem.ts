@@ -31,6 +31,9 @@ export interface CombatHooks {
 
 type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet'
 
+const REGEN_COLORS = ['#4ade80', '#86efac', '#16a34a'] as const
+const FIRE_BREATH = ['#fde047', '#fb923c', '#ef4444', '#fff7cc'] as const
+const ICE_BREATH = ['#e0f2fe', '#7dd3fc', '#ffffff', '#38bdf8'] as const
 const BURN_COLORS = ['#fb923c', '#f97316', '#fde047'] as const
 
 /**
@@ -125,8 +128,9 @@ export class CombatSystem {
       this.enemyStrike(enemy)
     }
 
-    // --- Quemadura y Hielo ---
+    // --- Quemadura, Hielo y habilidades de jefe ---
     if (enemy && !enemy.dead) {
+      this.tickBossAbility(enemy, dt)
       enemy.tickChill(dt)
       const burn = enemy.tickBurn(dt)
       if (burn > 0) this.damageEnemy(enemy, burn, false, 'burn')
@@ -252,7 +256,28 @@ export class CombatSystem {
     return this.gap()
   }
 
+  /** Regeneración del Troll Ancestral y aura del Dragón Dorado (solo estado + partículas). */
+  private tickBossAbility(enemy: Enemy, dt: number): void {
+    const healed = enemy.tickRegen(dt)
+    if (healed > 0) {
+      this.fx.particles.puff(enemy.centerX, enemy.centerY, REGEN_COLORS, 6, enemy.width / 3)
+      this.fx.text(`+${healed}`, enemy.centerX, enemy.bounds.y - 4, 'heal', '#86efac')
+    }
+    if (enemy.def.ability === 'goldenAura') {
+      enemy.abilityTimer -= dt
+      if (enemy.abilityTimer <= 0) {
+        enemy.abilityTimer = 0.45
+        this.fx.particles.goldenAura(enemy.centerX, enemy.feetY, enemy.width * 0.8, 2)
+      }
+    }
+  }
+
   private enemyStrike(enemy: Enemy): void {
+    const ability = enemy.def.ability
+    if (ability === 'fireBreath' || ability === 'iceBreath') {
+      const mouthY = enemy.bounds.y + enemy.height * 0.35
+      this.fx.particles.breath(enemy.x + 4, mouthY, ability === 'fireBreath' ? FIRE_BREATH : ICE_BREATH, 12)
+    }
     const hero = this.hero
     const damage = this.rollDamage(enemy.attack)
     const killed = hero.takeDamage(damage)

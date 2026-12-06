@@ -1,4 +1,4 @@
-import { ENEMY_DEFS, type EnemyTypeId } from '../entities/Enemy'
+import { ENEMY_DEFS, isEnemyTypeId, type EnemyTypeId } from '../entities/EnemyRegistry'
 import type { GameEventBus } from '../events/GameEventBus'
 
 /** Hitos de bajas por tipo de enemigo → bonus de daño permanente contra ese tipo. */
@@ -13,9 +13,7 @@ export type BestiaryState = Partial<Record<EnemyTypeId, number>>
 
 export const BESTIARY_IDS = Object.keys(ENEMY_DEFS) as EnemyTypeId[]
 
-export function isEnemyTypeId(v: unknown): v is EnemyTypeId {
-  return typeof v === 'string' && v in ENEMY_DEFS
-}
+export { isEnemyTypeId }
 
 export function bestiaryBonus(kills: number): number {
   let bonus = 0
@@ -50,6 +48,6 @@ export class BestiarySystem {
   }
 
   get nightKills(): number {
-    return this.kills('ghost') + this.kills('bat')
+    return this.kills('tower_wraith') + this.kills('vampire_bat')
   }
 }

@@ -7,7 +7,8 @@ import type { StatBlock } from './stats'
 import { emptyUpgrades, UPGRADE_IDS, type UpgradeLevels } from './UpgradeSystem'
 import { newAscensionState, PERK_IDS, type AscensionState } from './progression/AscensionSystem'
 import { isPetId, newPetState, type PetState } from './entities/PetSystem'
-import { isEnemyTypeId, type BestiaryState } from './progression/BestiarySystem'
+import type { BestiaryState } from './progression/BestiarySystem'
+import { resolveEnemyId } from './entities/EnemyRegistry'
 import { ACHIEVEMENTS, type UnlockedAchievement } from './progression/AchievementSystem'
 import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type ProductivityState } from './progression/ProductivityStats'
 
@@ -143,7 +144,11 @@ function parseProductivity(v: unknown): ProductivityState {
 
 function parseBestiary(v: unknown): BestiaryState {
   const out: BestiaryState = {}
-  for (const [k, n] of Object.entries(asObj(v))) if (isEnemyTypeId(k)) out[k] = int(n, 0, 0)
+  // IDs antiguos (slime, goblin, boss...) se mapean a los nuevos; si colisionan, se suman.
+  for (const [k, n] of Object.entries(asObj(v))) {
+    const id = resolveEnemyId(k)
+    if (id) out[id] = (out[id] ?? 0) + int(n, 0, 0)
+  }
   return out
 }
 

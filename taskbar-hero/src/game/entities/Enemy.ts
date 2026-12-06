@@ -1,141 +1,20 @@
 import { COMBAT } from '../config'
 import { Combatant } from './Combatant'
+import type { Rect } from '../types'
 
-export type EnemyTypeId = 'slime' | 'goblin' | 'boss' | 'pomodoro_boss' | 'ghost' | 'bat' | 'chat_boss'
+import { BOSS_TUNING, type EnemyDef } from './EnemyRegistry'
 
-export interface EnemyDef {
-  id: EnemyTypeId
-  name: string
-  width: number
-  height: number
-  /** Color principal (placeholder y partículas de muerte). */
-  color: string
-  hp: number
-  attack: number
-  attackSpeed: number
-  speed: number
-  /** Rango cuerpo a cuerpo (px entre bordes). */
-  range: number
-  gold: number
-  xp: number
-  isBoss: boolean
-  /** Solo aparece de noche: +30% oro y probabilidad de botín. */
-  nocturnal?: boolean
-}
-
-/** Valores base (oleada 1). Se escalan con `scaleForWave`. */
-export const ENEMY_DEFS: Readonly<Record<EnemyTypeId, EnemyDef>> = {
-  slime: {
-    id: 'slime',
-    name: 'Slime',
-    width: 24,
-    height: 24,
-    color: '#4ade80',
-    hp: 30,
-    attack: 4,
-    attackSpeed: 0.8,
-    speed: 35,
-    range: 6,
-    gold: 3,
-    xp: 5,
-    isBoss: false,
-  },
-  goblin: {
-    id: 'goblin',
-    name: 'Goblin',
-    width: 28,
-    height: 32,
-    color: '#ef4444',
-    hp: 45,
-    attack: 7,
-    attackSpeed: 1.2,
-    speed: 75,
-    range: 8,
-    gold: 5,
-    xp: 8,
-    isBoss: false,
-  },
-  ghost: {
-    id: 'ghost',
-    name: 'Fantasma',
-    width: 24,
-    height: 30,
-    color: '#c7d2fe',
-    hp: 40,
-    attack: 6,
-    attackSpeed: 0.9,
-    speed: 55,
-    range: 8,
-    gold: 5,
-    xp: 8,
-    isBoss: false,
-    nocturnal: true,
-  },
-  bat: {
-    id: 'bat',
-    name: 'Murciélago',
-    width: 24,
-    height: 20,
-    color: '#6d28d9',
-    hp: 28,
-    attack: 5,
-    attackSpeed: 1.4,
-    speed: 95,
-    range: 6,
-    gold: 4,
-    xp: 7,
-    isBoss: false,
-    nocturnal: true,
-  },
-  // Jefe del Chat (Twitch): invocado por votación de los espectadores.
-  chat_boss: {
-    id: 'chat_boss',
-    name: 'Jefe del Chat',
-    width: 48,
-    height: 48,
-    color: '#9146ff',
-    hp: 45 * 6,
-    attack: 9,
-    attackSpeed: 0.9,
-    speed: 35,
-    range: 10,
-    gold: 5 * 8,
-    xp: 60,
-    isBoss: true,
-  },
-  // Jefe de Oleada: 4x vida y 5x oro respecto a un enemigo normal (goblin).
-  boss: {
-    id: 'boss',
-    name: 'Jefe de Oleada',
-    width: 48,
-    height: 48,
-    color: '#a855f7',
-    hp: 45 * 4,
-    attack: 10,
-    attackSpeed: 0.9,
-    speed: 30,
-    range: 10,
-    gold: 5 * 5,
-    xp: 40,
-    isBoss: true,
-  },
-  // Jefe Pomodoro: vida alta y 10x oro.
-  pomodoro_boss: {
-    id: 'pomodoro_boss',
-    name: 'Jefe Pomodoro',
-    width: 56,
-    height: 56,
-    color: '#facc15',
-    hp: 45 * 8,
-    attack: 9,
-    attackSpeed: 0.8,
-    speed: 40,
-    range: 10,
-    gold: 5 * 10,
-    xp: 80,
-    isBoss: true,
-  },
-}
+export {
+  ENEMY_DEFS,
+  ENEMY_IDS,
+  BIOME_ROSTERS,
+  NIGHT_ENEMIES,
+  isEnemyTypeId,
+  resolveEnemyId,
+  type EnemyDef,
+  type EnemyTypeId,
+  type BossAbility,
+} from './EnemyRegistry'
 
 export const WAVE_SCALING = { hp: 1.18, attack: 1.12, reward: 1.15 } as const
 
@@ -164,6 +43,10 @@ export class Enemy extends Combatant {
   displayName: string
   /** Tiempo desde la muerte (para retirarlo cuando acabe la animación). */
   deathTime = 0
+  /** Temporizador de la regeneración del Troll Ancestral. */
+  private regenTimer: number = BOSS_TUNING.regenInterval
+  /** Temporizador de habilidades visuales de jefe (aliento, aura). */
+  abilityTimer = 0
 
   constructor(
     public readonly def: EnemyDef,
@@ -184,6 +67,37 @@ export class Enemy extends Combatant {
 
   tickChill(dt: number): void {
     if (this.chillTime > 0) this.chillTime = Math.max(0, this.chillTime - dt)
+  }
+
+  /** Altura de vuelo (los voladores flotan sobre el suelo). */
+  get hover(): number {
+    return this.def.hover ?? 0
+  }
+
+  /** Los voladores elevan su hitbox (barras, proyectiles y click-through coinciden con el dibujo). */
+  override get bounds(): Rect {
+    const h = this.def.hover ?? 0
+    return { x: this.x, y: this.feetY - this.height - h, width: this.width, height: this.height }
+  }
+
+  override get centerY(): number {
+    return this.feetY - this.height / 2 - (this.def.hover ?? 0)
+  }
+
+  /**
+   * Regeneración del Troll Ancestral: 2% del HP máximo cada 3 s.
+   * Devuelve la vida curada este frame (0 si ninguna).
+   */
+  tickRegen(dt: number): number {
+    if (this.def.ability !== 'regen' || this.dead) return 0
+    this.regenTimer -= dt
+    if (this.regenTimer > 0) return 0
+    this.regenTimer += BOSS_TUNING.regenInterval
+    if (this.hp >= this.maxHp) return 0
+    const amount = Math.max(1, Math.round(this.maxHp * BOSS_TUNING.regenRatio))
+    const healed = Math.min(amount, this.maxHp - this.hp)
+    this.hp += healed
+    return healed
   }
 
   get removable(): boolean {

@@ -4,7 +4,7 @@ import type { GameWorld } from '../game/GameWorld'
 import { RARITIES } from '../game/items/WeaponSystem'
 import { COUNTER_LABELS, STAT_COUNTERS } from '../game/progression/ProductivityStats'
 import type { SpriteLibrary } from './sprites/AssetLoader'
-import type { SpriteKey } from './sprites/manifest'
+import type { SpriteKey } from '../game/graphics/SpriteManifest'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
 export const CARD_WIDTH = 520
