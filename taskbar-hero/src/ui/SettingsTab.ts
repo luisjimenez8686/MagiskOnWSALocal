@@ -20,6 +20,7 @@ export class SettingsTab implements Tab {
   readonly label = '⚙️'
   readonly el: HTMLElement
   private readonly volume: HTMLInputElement
+  private readonly autoUlt: HTMLInputElement
   private readonly volumeLabel = h('span', { class: 'muted' })
   private readonly muted: HTMLInputElement
   private readonly activity: HTMLInputElement
@@ -54,6 +55,10 @@ export class SettingsTab implements Tab {
     this.workday = h('input', {
       type: 'checkbox',
       onchange: () => cb.onSettingsChange({ workdayMode: this.workday.checked }),
+    })
+    this.autoUlt = h('input', {
+      type: 'checkbox',
+      onchange: () => cb.onSettingsChange({ autoUltimate: this.autoUlt.checked }),
     })
     this.sunday = h('input', {
       type: 'checkbox',
@@ -116,6 +121,8 @@ export class SettingsTab implements Tab {
       h('label', { class: 'row' }, this.muted, h('span', { class: 'grow' }, 'Silenciar audio')),
       h('label', { class: 'row' }, this.activity, h('span', { class: 'grow' }, 'Interacción con teclado/ratón')),
       h('div', { class: 'muted small indent' }, 'Solo cuenta "hubo actividad" para cargar la Energía. Nunca qué teclas pulsas.'),
+      h('label', { class: 'row' }, this.autoUlt, h('span', { class: 'grow' }, 'Lanzar Ultimate automáticamente')),
+      h('div', { class: 'muted small indent' }, 'Desactivado: pulsa [⚡ ULT] o haz clic en el héroe cuando la barra esté dorada.'),
       h('label', { class: 'row' }, this.login, h('span', { class: 'grow' }, 'Iniciar con Windows')),
       h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Descansar en el Bastión tras inactividad'), this.afk),
       h('div', { class: 'muted small' }, 'El descanso AFK necesita la interacción con teclado/ratón activada.'),
@@ -141,6 +148,7 @@ export class SettingsTab implements Tab {
         debug('Alternar Visita al Bastión (Test)', () => world.toggleBastionVisit()),
         debug('Completar Racha de Hoy (Test)', () => world.debugCompleteStreakDay()),
         debug('Simular +1 Día de Racha', () => world.debugAdvanceStreakDay()),
+        debug('Cargar 100% Energía', () => world.debugChargeUltimate()),
         debug('Simular Drop Mítico', () => world.debugMythicDrop()),
         debug('Simular 10 Drops', () => world.debugTenDrops()),
         debug('Exportar Steam ItemDefs (JSON)', () => exportItemDefs()),
@@ -160,6 +168,7 @@ export class SettingsTab implements Tab {
     this.activity.checked = s.activityEnabled
     this.login.checked = s.openAtLogin
     this.workday.checked = s.workdayMode
+    this.autoUlt.checked = s.autoUltimate
     this.sunday.checked = world.sunday.debugForceSunday
     if (document.activeElement !== this.afk) this.afk.value = String(s.afkMinutes)
     const confirming = performance.now() < this.confirmUntil

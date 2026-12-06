@@ -48,6 +48,8 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
 - Los biomas solo dibujan una franja de suelo de 12 px: nunca cielo ni fondos opacos.
 - Las hitboxes usan la posición BASE de las entidades (knockback y shake son solo visuales).
 - Todo elemento nuevo clicable debe registrarse en el sistema de hit-testing (`src/input/`). Si no, no recibe clics.
+- Las Definitivas se dibujan en `#ult-layer` (toda la ventana) con `pointer-events: none`: nunca capturan
+  clics. Solo el botón `[⚡ ULT]` (y el héroe en modo manual con la barra llena) es interactivo.
 - Mascotas, goblin, mercader, Bastión y toasts se dibujan en el canvas; solo goblin, mercader y mascota
   son clicables (vía `GameWorld.isInteractiveAt`). Modales y panel llevan `data-interactive`.
 - La escena del Bastión es decorativa: mientras se ve (incluido el fundido) `isInteractiveAt` devuelve
@@ -70,6 +72,8 @@ shared/                Contratos IPC compartidos
 src/game/              Lógica pura del juego (sin DOM / sin Electron)
   entities/            Combatant, Hero, Enemy, EnemyRegistry (bestiario medieval por bioma), ProjectileSystem, PetSystem
   classes/             ClassRegistry (Paladín, Montaraz, Archimago)
+  abilities/           UltimateSystem (Definitivas por clase: Golpe Sagrado, Lluvia de Flechas, Meteorito;
+                       energía +2 pulso/+4 ataque/+8 muerte, auto solo con enemigo en rango)
   items/               ItemCatalog (armas/armaduras/herramientas, 6 rarezas, 9 Míticos, defId estables
                        compatibles con Steam), Inventory (bóveda de 24, 3 ranuras, candados, series),
                        ForgeSystem (fusión 3→1 por slot hasta Legendario; nunca Míticos),
@@ -92,6 +96,8 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
   CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v10), stats...
 src/engine/            Game loop limitado a 30 FPS
 src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
+  UltimateRenderer.ts  Capa `#ult-layer` de altura completa (pointer-events: none, transparente) donde
+                       las Definitivas caen desde el cielo; solo se limpia/redibuja mientras hay efecto
   bastion/             BastionRenderer (capa estática cacheada + detalles animados), ProceduralBastion
   sprites/             AssetLoader (PNG grid/strips), ProceduralSprites + MedievalSprites (respaldo pixel art)
   StatsCard.ts         Tarjeta RPG 520x280 exportable

@@ -32,6 +32,8 @@ export interface CombatHooks {
   onHeroDown(enemy: Enemy): void
   /** Defensa, resistencia a jefes y pasivas míticas del equipo. */
   equipment(): EquipmentBonuses
+  /** El héroe asestó un ataque automático (carga la Definitiva). */
+  onHeroAttack(): void
 }
 
 type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet'
@@ -191,7 +193,29 @@ export class CombatSystem {
     return Math.max(1, Math.round(base * randRange(this.rng, 1 - COMBAT.damageVariance, 1 + COMBAT.damageVariance)))
   }
 
+  /** ¿Hay un enemigo vivo al alcance del héroe? (la Definitiva nunca se lanza al aire) */
+  get enemyInRange(): boolean {
+    const e = this.enemy
+    return !!e && !e.dead && !this.hero.dead && this.gap() <= this.hooks.classConfig().attackRange + 24
+  }
+
+  /**
+   * Impacto de una Definitiva sobre el enemigo actual. `crit`: 'force' (Golpe Sagrado) o 'roll'.
+   * Devuelve el daño infligido (0 si no hay enemigo).
+   */
+  ultimateStrike(ratio: number, crit: 'force' | 'roll'): number {
+    const enemy = this.enemy
+    if (!enemy || enemy.dead) return 0
+    const stats = this.hooks.effectiveStats()
+    const isCrit = crit === 'force' || this.rng() < stats.critChance
+    const damage = this.rollDamage(stats.attack * ratio) * (isCrit ? HERO_BASE.critMultiplier : 1)
+    const dealt = Math.max(1, Math.round(damage * this.hooks.damageMult(enemy)))
+    this.damageEnemy(enemy, damage, isCrit, 'auto')
+    return dealt
+  }
+
   private heroStrike(enemy: Enemy, cls: ClassConfig): void {
+    this.hooks.onHeroAttack()
     const stats = this.hooks.effectiveStats()
     const crit = this.rng() < stats.critChance
     const damage = this.rollDamage(stats.attack) * (crit ? HERO_BASE.critMultiplier : 1)

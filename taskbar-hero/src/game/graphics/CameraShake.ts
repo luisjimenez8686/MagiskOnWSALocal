@@ -31,6 +31,15 @@ export class CameraShake {
     this.time = 0
   }
 
+  /** Sacudida con intensidad (px) y duración (s) exactas (Definitivas). */
+  shakeCustom(intensity: number, duration: number): void {
+    const remaining = this.duration - this.time
+    if (remaining > 0 && this.currentStrength() > intensity) return
+    this.intensity = intensity
+    this.duration = duration
+    this.time = 0
+  }
+
   private currentStrength(): number {
     if (this.duration <= 0) return 0
     return this.intensity * Math.max(0, 1 - this.time / this.duration)

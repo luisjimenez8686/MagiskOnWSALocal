@@ -21,6 +21,8 @@ export class MenuPanel {
   private readonly hudBar: HTMLElement
   private readonly sundayBadge: HTMLElement
   private readonly streakBadge: HTMLElement
+  private readonly ultButton: HTMLButtonElement
+  private ultSig = ''
   private readonly xpStrip: HTMLElement
   private readonly xpFill: HTMLElement
   private hudSig = ''
@@ -80,10 +82,23 @@ export class MenuPanel {
       '🏰',
     )
     this.streakBadge = h('span', { id: 'streak-badge', class: 'hud-chip', [INTERACTIVE_ATTR]: true, 'data-tip': '' }, '🔥 0d')
+    this.ultButton = h(
+      'button',
+      {
+        id: 'ult-button',
+        class: 'hud-chip',
+        [INTERACTIVE_ATTR]: true,
+        title: 'Habilidad Definitiva',
+        onclick: () => {
+          if (world.castUltimate()) cb.playClick()
+        },
+      },
+      '⚡ 0%',
+    )
     this.xpFill = h('div', { class: 'xp-fill' })
     // Barra de XP de 2 px bajo el mini HUD (zona de 5 px para el tooltip).
     this.xpStrip = h('div', { id: 'xp-strip', [INTERACTIVE_ATTR]: true, 'data-tip': '' }, this.xpFill)
-    this.hudBar = h('div', { id: 'hud-bar' }, this.streakBadge, this.sundayBadge, this.bastionButton, this.button)
+    this.hudBar = h('div', { id: 'hud-bar' }, this.ultButton, this.streakBadge, this.sundayBadge, this.bastionButton, this.button)
     root.append(this.panel, this.hudBar, this.xpStrip)
     this.select(first)
   }
@@ -107,6 +122,7 @@ export class MenuPanel {
     if (this.sundayBadge.hidden === sunday) this.sundayBadge.hidden = !sunday
     const inBastion = world.scene.inBastion
     if (this.bastionButton.hidden === inBastion) this.bastionButton.hidden = !inBastion
+    this.updateUltButton(world)
     // Solo toca el DOM si algo visible cambió.
     const p = world.progress
     const need = world.xpToNext
@@ -127,6 +143,25 @@ export class MenuPanel {
       `Bono de constancia: +${bonus}% XP y Oro`,
       `Escudos: ${s.shields}`,
     ].join(' · ')
+  }
+
+  /** [⚡ ULT]: % de carga; dorado al 100% (en modo manual invita a pulsarlo). */
+  private updateUltButton(world: GameWorld): void {
+    const u = world.ultimate
+    const auto = world.settings.autoUltimate
+    const pct = Math.floor(u.ratio * 100)
+    const sig = `${pct}|${auto}|${u.casting}|${world.combat.enemyInRange}`
+    if (sig === this.ultSig) return
+    this.ultSig = sig
+    setText(this.ultButton, u.ready ? '⚡ ULT' : `⚡ ${pct}%`)
+    const manualReady = u.ready && !auto
+    this.ultButton.className = `hud-chip${u.ready ? ' ready' : ''}${manualReady ? ' manual' : ''}`
+    this.ultButton.disabled = !u.ready || u.casting || !world.combat.enemyInRange
+    this.ultButton.title = u.ready
+      ? auto
+        ? 'Definitiva lista: se lanzará sola con un enemigo en rango'
+        : 'Definitiva lista: pulsa aquí o haz clic en el héroe'
+      : `Definitiva: ${pct}% (actividad, ataques y enemigos derrotados la cargan)`
   }
 
   /** Abre el panel en el Mapa con la gestión del Bastión. */

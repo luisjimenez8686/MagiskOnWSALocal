@@ -18,3 +18,13 @@ body {
   width: 100%;
   image-rendering: pixelated;
 }
+
+/* Capa de las Definitivas: ocupa toda la ventana, 100% transparente y nunca captura el ratón. */
+#ult-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  image-rendering: pixelated;
+}

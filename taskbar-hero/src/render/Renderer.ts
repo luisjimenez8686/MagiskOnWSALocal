@@ -1,6 +1,6 @@
 import { LOOT_BEAM_DURATION } from '../game/Fx'
 import type { ClassId } from '../game/classes/ClassRegistry'
-import { ENERGY, EXPEDITION } from '../game/config'
+import { EXPEDITION } from '../game/config'
 import type { Combatant } from '../game/entities/Combatant'
 import type { Enemy } from '../game/entities/Enemy'
 import type { Pet, PetId } from '../game/entities/PetSystem'
@@ -319,11 +319,11 @@ export class Renderer {
     const sheet = this.sprites[HERO_SPRITE[world.progress.classId]]
     this.drawShadow(hero, hero.dead ? 0.5 : 1)
 
-    // Auras sutiles: Frenesí (rosa) e impulso manual (azul).
-    if (hero.inFrenzy || hero.boosted) {
+    // Auras sutiles: Celeridad del Golpe Sagrado (dorada) e impulso manual (azul).
+    if (hero.hasted || hero.boosted) {
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 120)
-      ctx.fillStyle = hero.inFrenzy
-        ? `rgba(244, 114, 182, ${0.12 + pulse * 0.12})`
+      ctx.fillStyle = hero.hasted
+        ? `rgba(250, 204, 21, ${0.1 + pulse * 0.1})`
         : `rgba(56, 189, 248, ${0.1 + pulse * 0.1})`
       ctx.beginPath()
       ctx.ellipse(hero.centerX, hero.centerY, hero.width * 0.9, hero.height * 0.65, 0, 0, Math.PI * 2)
@@ -342,9 +342,11 @@ export class Renderer {
     }
     const barY = Math.min(top, hero.feetY - hero.height) - 9
     this.drawBar(hero.centerX, barY, Math.max(30, hero.width), 4, hero.hp / hero.maxHp, hpColor(hero.hp / hero.maxHp))
-    // Energía / Ultimate (o tiempo restante de Frenesí).
-    const energy = hero.inFrenzy ? hero.frenzyTime / ENERGY.frenzyDuration : hero.energy / ENERGY.max
-    this.drawBar(hero.centerX, barY + 5, Math.max(30, hero.width), 2, energy, hero.inFrenzy ? '#f472b6' : '#22d3ee')
+    // Energía de la Definitiva: cian cargando, dorada parpadeante al 100%.
+    const ult = world.ultimate
+    const ready = ult.ready
+    const gold = Math.floor(performance.now() / 250) % 2 === 0 ? '#facc15' : '#fde68a'
+    this.drawBar(hero.centerX, barY + 5, Math.max(30, hero.width), 2, ult.ratio, ready ? gold : '#22d3ee')
   }
 
   private drawEnemy(enemy: Enemy): void {

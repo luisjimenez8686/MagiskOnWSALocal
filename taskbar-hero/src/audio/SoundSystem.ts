@@ -10,7 +10,9 @@ export type SoundName =
   | 'pomodoroBoss'
   | 'click'
   | 'heroDown'
-  | 'frenzy'
+  | 'ultHoly'
+  | 'ultArrowRain'
+  | 'ultMeteor'
   | 'loot'
   | 'questReady'
   | 'guildChest'
@@ -93,8 +95,24 @@ export class SoundSystem {
       case 'heroDown':
         this.tone('triangle', 440, t, 0.4, 0.18, 110)
         break
-      case 'frenzy':
-        ;[440, 554, 659, 880, 1109].forEach((f, i) => this.tone('square', f, t + i * 0.05, 0.06, 0.1))
+      case 'ultHoly':
+        // Coro celestial ascendente + campanazo grave al impactar (0.5 s).
+        ;[523, 659, 784, 1047].forEach((f, i) => this.tone('triangle', f, t + i * 0.08, 0.5, 0.08))
+        this.tone('triangle', 1568, t + 0.3, 0.35, 0.06)
+        this.tone('square', 110, t + 0.5, 0.35, 0.16, 55)
+        this.tone('triangle', 880, t + 0.5, 0.5, 0.1, 440)
+        break
+      case 'ultArrowRain':
+        // Bengala que sube y seis "fiu" descendentes al llover.
+        this.tone('triangle', 660, t, 0.3, 0.1, 1760)
+        ;[0.4, 0.56, 0.72, 0.88, 1.04, 1.2].forEach((d, i) => this.tone('square', 1400 - i * 40, t + d, 0.06, 0.06, 500))
+        break
+      case 'ultMeteor':
+        // Runa que zumba, silbido de caída y explosión grave (0.8 s).
+        this.tone('sawtooth', 220, t, 0.5, 0.05, 330, 900)
+        this.tone('sawtooth', 900, t + 0.3, 0.5, 0.08, 90, 1400)
+        this.noise(t + 0.8, 0.45, 0.22)
+        this.tone('square', 70, t + 0.8, 0.6, 0.14, 30)
         break
       case 'loot':
         this.tone('triangle', 1175, t, 0.07, 0.16)
@@ -149,7 +167,49 @@ export class SoundSystem {
   }
 
   /** Un oscilador con envolvente corta (ataque rápido, caída exponencial) y glissando opcional. */
-  private tone(type: OscillatorType, freq: number, start: number, duration: number, gain: number, slideTo?: number): void {
+  /** Ráfaga corta de ruido blanco filtrado (explosiones). El buffer se crea una sola vez. */
+  private noiseBuffer: AudioBuffer | null = null
+  private noise(start: number, duration: number, gain: number): void {
+    const ctx = this.ctx
+    const master = this.master
+    if (!ctx || !master) return
+    if (!this.noiseBuffer) {
+      const len = Math.floor(ctx.sampleRate * 0.6)
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+      const data = buf.getChannelData(0)
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1
+      this.noiseBuffer = buf
+    }
+    const src = ctx.createBufferSource()
+    src.buffer = this.noiseBuffer
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.setValueAtTime(1800, start)
+    filter.frequency.exponentialRampToValueAtTime(200, start + duration)
+    const env = ctx.createGain()
+    env.gain.setValueAtTime(gain, start)
+    env.gain.exponentialRampToValueAtTime(0.0001, start + duration)
+    src.connect(filter)
+    filter.connect(env)
+    env.connect(master)
+    src.start(start)
+    src.stop(start + duration + 0.02)
+    src.onended = () => {
+      src.disconnect()
+      filter.disconnect()
+      env.disconnect()
+    }
+  }
+
+  private tone(
+    type: OscillatorType,
+    freq: number,
+    start: number,
+    duration: number,
+    gain: number,
+    slideTo?: number,
+    lowpass?: number,
+  ): void {
     const ctx = this.ctx
     const master = this.master
     if (!ctx || !master) return
@@ -161,12 +221,22 @@ export class SoundSystem {
     env.gain.setValueAtTime(0.0001, start)
     env.gain.exponentialRampToValueAtTime(gain, start + 0.008)
     env.gain.exponentialRampToValueAtTime(0.0001, start + duration)
-    osc.connect(env)
+    let filter: BiquadFilterNode | null = null
+    if (lowpass !== undefined) {
+      filter = ctx.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.value = lowpass
+      osc.connect(filter)
+      filter.connect(env)
+    } else {
+      osc.connect(env)
+    }
     env.connect(master)
     osc.start(start)
     osc.stop(start + duration + 0.02)
     osc.onended = () => {
       osc.disconnect()
+      filter?.disconnect()
       env.disconnect()
     }
   }

@@ -1,0 +1,149 @@
+import type { ClassId } from '../classes/ClassRegistry'
+
+/**
+ * Habilidades Definitivas por clase (sustituyen al antiguo Frenesí). Lógica pura.
+ *
+ * Energía 0–100: +2 por pulso de actividad, +4 por ataque del héroe y +8 por enemigo derrotado
+ * (escalada por la Torre Arcana y la Piedra de Afilar). Al 100% se lanza sola si Auto-Ultimate está
+ * activo y hay un enemigo vivo en rango (nunca al aire); si no, espera al botón [⚡ ULT].
+ *
+ * El lanzamiento es una línea de tiempo: el estado visual (`cast`) lo lee `UltimateRenderer` y los
+ * impactos se devuelven al mundo en `update` para que aplique daño, curación y estados.
+ */
+
+export type UltimateKind = 'holy' | 'arrowRain' | 'meteor'
+
+export const ULTIMATE_BY_CLASS: Readonly<Record<ClassId, UltimateKind>> = {
+  warrior: 'holy',
+  archer: 'arrowRain',
+  mage: 'meteor',
+}
+
+export interface UltimateDef {
+  kind: UltimateKind
+  name: string
+  /** Duración de la animación principal (s). */
+  duration: number
+  /** Momentos de impacto (s desde el inicio). */
+  impacts: readonly number[]
+  /** Multiplicador de ataque por impacto. */
+  damageRatio: number
+}
+
+export const ULTIMATES: Readonly<Record<UltimateKind, UltimateDef>> = {
+  holy: { kind: 'holy', name: 'Golpe Sagrado', duration: 0.9, impacts: [0.5], damageRatio: 4.5 },
+  arrowRain: {
+    kind: 'arrowRain',
+    name: 'Lluvia de Flechas',
+    duration: 1.3,
+    impacts: [0.4, 0.56, 0.72, 0.88, 1.04, 1.2],
+    damageRatio: 0.85,
+  },
+  meteor: { kind: 'meteor', name: 'Meteorito', duration: 1.2, impacts: [0.8], damageRatio: 5.5 },
+}
+
+export const ULTIMATE = {
+  max: 100,
+  perPulse: 2,
+  perAttack: 4,
+  perKill: 8,
+  holy: { healRatio: 0.3, hasteMult: 1.3, hasteSeconds: 5 },
+  arrowRain: { vulnerableMult: 1.25, vulnerableSeconds: 5 },
+  meteor: { burnTicks: 5, burnSeconds: 5, burnRatio: 0.35, craterSeconds: 1.5 },
+} as const
+
+/** Lanzamiento en curso (lo dibuja el renderer). */
+export interface UltimateCast {
+  kind: UltimateKind
+  time: number
+  /** Centro X del objetivo en coordenadas de juego (se desplaza con el mundo). */
+  targetX: number
+  /** X del héroe al lanzar. */
+  heroX: number
+  /** Impactos ya aplicados. */
+  hitsDone: number
+}
+
+/** Impacto pendiente que el mundo debe aplicar este frame. */
+export interface UltimateImpact {
+  kind: UltimateKind
+  index: number
+  damageRatio: number
+  /** Último impacto del lanzamiento. */
+  final: boolean
+}
+
+export class UltimateSystem {
+  energy = 0
+  cast: UltimateCast | null = null
+  /** Cráter incandescente del Meteorito (s restantes) y su posición. */
+  craterTime = 0
+  craterX = 0
+  /** Multiplicador de carga (Torre Arcana, Piedra de Afilar). */
+  chargeMult = 1
+
+  get ready(): boolean {
+    return this.energy >= ULTIMATE.max
+  }
+
+  get casting(): boolean {
+    return this.cast !== null
+  }
+
+  get ratio(): number {
+    return Math.min(1, this.energy / ULTIMATE.max)
+  }
+
+  /** Suma energía (no carga mientras se lanza). */
+  charge(amount: number): void {
+    if (this.cast) return
+    this.energy = Math.min(ULTIMATE.max, this.energy + amount * this.chargeMult)
+  }
+
+  /** Empieza el lanzamiento si hay energía. Devuelve false si no se pudo. */
+  begin(kind: UltimateKind, heroX: number, targetX: number): boolean {
+    if (!this.ready || this.cast) return false
+    this.energy = 0
+    this.cast = { kind, time: 0, targetX, heroX, hitsDone: 0 }
+    return true
+  }
+
+  /** Avanza la línea de tiempo y devuelve los impactos que tocan este frame. */
+  update(dt: number, out: UltimateImpact[]): void {
+    out.length = 0
+    if (this.craterTime > 0) this.craterTime = Math.max(0, this.craterTime - dt)
+    const c = this.cast
+    if (!c) return
+    c.time += dt
+    const def = ULTIMATES[c.kind]
+    while (c.hitsDone < def.impacts.length && c.time >= (def.impacts[c.hitsDone] ?? Infinity)) {
+      out.push({ kind: c.kind, index: c.hitsDone, damageRatio: def.damageRatio, final: c.hitsDone === def.impacts.length - 1 })
+      c.hitsDone++
+      if (c.kind === 'meteor') {
+        this.craterTime = ULTIMATE.meteor.craterSeconds
+        this.craterX = c.targetX
+      }
+    }
+    if (c.time >= def.duration && c.hitsDone >= def.impacts.length) this.cast = null
+  }
+
+  /** El objetivo sigue al nuevo enemigo/posición (p. ej. si el primero murió en la ráfaga). */
+  retarget(x: number): void {
+    if (this.cast) this.cast.targetX = x
+  }
+
+  scroll(dx: number): void {
+    if (this.cast) {
+      this.cast.targetX -= dx
+      this.cast.heroX -= dx
+    }
+    this.craterX -= dx
+  }
+
+  /** Cancela el lanzamiento (viaje, reinicio). */
+  reset(keepEnergy = true): void {
+    this.cast = null
+    this.craterTime = 0
+    if (!keepEnergy) this.energy = 0
+  }
+}

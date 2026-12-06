@@ -10,6 +10,7 @@ import type { Settings } from './game/Settings'
 import { ClickThroughController } from './input/ClickThroughController'
 import { PointerInput } from './input/PointerInput'
 import { Renderer } from './render/Renderer'
+import { UltimateRenderer } from './render/UltimateRenderer'
 import { createProceduralLibrary, loadExternalSprites } from './render/sprites/AssetLoader'
 import { MenuPanel } from './ui/MenuPanel'
 import { ModalHost } from './ui/Modal'
@@ -72,6 +73,11 @@ applySettings(world.settings)
 // ---------- Render ----------
 const sprites = createProceduralLibrary()
 const renderer = new Renderer(canvas, sprites)
+// Capa de altura completa para las Definitivas (transparente y sin capturar clics).
+const ultCanvas = document.createElement('canvas')
+ultCanvas.id = 'ult-layer'
+canvas.after(ultCanvas)
+const ultRenderer = new UltimateRenderer(ultCanvas)
 void loadExternalSprites(sprites).then((replaced) => {
   if (replaced.length > 0) console.info('[sprites] PNG externos cargados:', replaced.join(', '))
 })
@@ -130,7 +136,6 @@ const EVENT_SOUND: Partial<Record<GameEvent['type'], SoundName>> = {
   levelUp: 'levelUp',
   pomodoroBoss: 'pomodoroBoss',
   heroDown: 'heroDown',
-  frenzy: 'frenzy',
   loot: 'loot',
   boost: 'click',
   eventSpawned: 'loot',
@@ -148,6 +153,10 @@ function handleEvents(): void {
       continue
     }
     if (e.type === 'merchantOpened') showMerchantModal(modal, world, playClick)
+    if (e.type === 'ultimate') {
+      sound.play(e.kind === 'holy' ? 'ultHoly' : e.kind === 'arrowRain' ? 'ultArrowRain' : 'ultMeteor')
+      continue
+    }
     if (e.type === 'rareDrop') {
       sound.playRareDrop(e.rarity)
       continue
@@ -179,6 +188,7 @@ const loop = new GameLoop({
   },
   render: () => {
     menu.setButtonLeft(renderer.render(world) + 4)
+    ultRenderer.render(world)
   },
 })
 
@@ -186,6 +196,7 @@ function resize(): void {
   const width = window.innerWidth
   canvasTop = window.innerHeight - GAME_HEIGHT
   renderer.resize(width, GAME_HEIGHT, window.devicePixelRatio || 1)
+  ultRenderer.resize(width, window.innerHeight, canvasTop, window.devicePixelRatio || 1)
   world.resize(width)
   menu.setButtonLeft(renderer.render(world) + 4)
 }

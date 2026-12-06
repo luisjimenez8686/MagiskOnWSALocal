@@ -1,5 +1,6 @@
 import { CLASSES, getClass, type ClassConfig, type ClassId } from './classes/ClassRegistry'
 import { CombatSystem, type EffectiveStats } from './CombatSystem'
+import { ULTIMATE, ULTIMATE_BY_CLASS, ULTIMATES, UltimateSystem, type UltimateImpact, type UltimateKind } from './abilities/UltimateSystem'
 import { BASTION, CRIT_HARD_CAP, LEVEL_MILESTONE_EVERY, LIMITS, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
 import { Hero } from './entities/Hero'
@@ -60,6 +61,10 @@ import { NO_MODS, type EnemyMods } from './entities/Enemy'
 import { rollLootSlot, type DropSource, type LootContext } from './items/LootEngine'
 
 const VETERAN_FLAME = ['#fb923c', '#f59e0b', '#fde047'] as const
+const HOLY_COLORS = ['#ffffff', '#fff7cc', '#fde68a', '#facc15'] as const
+const ARROW_COLORS = ['#34d399', '#a7f3d0', '#ffffff'] as const
+const METEOR_COLORS = ['#f97316', '#fb923c', '#fde047', '#292524', '#7c2d12'] as const
+const ULT_COLOR: Readonly<Record<UltimateKind, string>> = { holy: '#fde68a', arrowRain: '#34d399', meteor: '#fb923c' }
 
 /**
  * Estado completo del juego y sus reglas. Lógica pura: sin DOM, sin Canvas, sin Electron.
@@ -74,10 +79,15 @@ export class GameWorld {
   /** Origen de los objetos (local hoy, Steam Inventory mañana). */
   readonly items: IInventoryProvider
   private auraTimer = 0
+  /** Daño acumulado del lanzamiento en curso (para el evento ultimate_cast). */
+  private ultDamage = 0
   readonly hero: Hero
   readonly fx: Fx
   readonly combat: CombatSystem
   readonly pomodoro = new PomodoroSystem()
+  /** Habilidades Definitivas por clase (energía, lanzamiento, cráter). */
+  readonly ultimate = new UltimateSystem()
+  private readonly ultImpacts: UltimateImpact[] = []
   readonly biome: BiomeSystem
   readonly camp = new CampSystem()
   readonly worldEvents: WorldEventSystem
@@ -189,11 +199,16 @@ export class GameWorld {
       classConfig: () => this.classConfig,
       createNextEnemy: () => this.createNextEnemy(),
       onEnemyKilled: (e) => this.onEnemyKilled(e),
-      onScroll: (dx) => this.biome.scroll(dx),
+      onScroll: (dx) => {
+        this.biome.scroll(dx)
+        this.ultimate.scroll(dx)
+      },
+      onHeroAttack: () => this.ultimate.charge(ULTIMATE.perAttack),
       enchant: () => this.progress.inventory.equipped.weapon?.enchant ?? null,
       damageMult: (e) =>
         this.bestiary.damageMult(e.def.id) *
         this.mechanic.damageMult *
+        (e.vulnerableTime > 0 ? ULTIMATE.arrowRain.vulnerableMult : 1) *
         (this.dayNight.isNight ? 1 + this.equipBonuses.nightDamagePercent : 1),
       equipment: () => this.equipBonuses,
       onHeroDown: (e) => this.onHeroDown(e),
@@ -298,7 +313,7 @@ export class GameWorld {
       attackSpeed: s.attackSpeed * this.hero.attackSpeedMultiplier() * this.perks.attackSpeedMult,
       critChance: Math.min(
         CRIT_HARD_CAP,
-        s.critChance + (this.hero.inFrenzy ? ENERGY.frenzyCritBonus : 0) + this.mechanic.critBonus,
+        s.critChance + this.mechanic.critBonus,
       ),
     }
   }
@@ -333,6 +348,7 @@ export class GameWorld {
     this.updateCamp(dt)
     this.updateScene(dt)
     this.combat.update(dt)
+    this.updateUltimate(dt)
     this.expedition.update(dt)
     this.crisisTimer -= dt
     if (this.crisisTimer <= 0) {
@@ -397,6 +413,11 @@ export class GameWorld {
     }
     if (this.hero.hitTest(x, y)) {
       const hero = this.hero
+      // Modo manual: clic sobre el héroe con la barra llena lanza la Definitiva.
+      if (!this.settings.autoUltimate && this.ultimate.ready) {
+        if (!this.castUltimate()) this.fx.text('¡Sin objetivo!', hero.centerX, hero.feetY - hero.height - 14, 'info')
+        return true
+      }
       if (hero.tryBoost()) {
         this.fx.text('¡Furia!', hero.centerX, hero.feetY - hero.height - 14, 'info', '#38bdf8')
         this.fx.particles.puff(hero.centerX, hero.centerY, ['#38bdf8', '#e0f2fe'], 8, 10)
@@ -421,14 +442,79 @@ export class GameWorld {
       this.leaveBastion()
       this.fx.notify('¡De vuelta a la aventura!', 2)
     }
-    if (this.hero.addEnergy(ENERGY.perPulse)) {
-      const h = this.hero
-      this.fx.text('¡FRENESÍ!', h.centerX, h.feetY - h.height - 16, 'levelUp', '#f472b6')
-      this.fx.particles.goldenAura(h.centerX, h.feetY, h.width)
-      this.fx.events.push({ type: 'frenzy' })
-      // El Frenesí es la habilidad definitiva actual (el paquete de Ultimates lo sustituirá).
-      this.fx.bus.emit({ type: 'ultimate_cast', classId: this.progress.classId, damage: 0 })
+    this.ultimate.charge(ULTIMATE.perPulse)
+  }
+
+  // ---------- Habilidades Definitivas ----------
+
+  /** Lanza la Definitiva de la clase (botón [⚡ ULT] o clic en el héroe). Solo con enemigo en rango. */
+  castUltimate(): boolean {
+    const enemy = this.combat.enemy
+    if (!enemy || !this.combat.enemyInRange || this.scene.inBastion) return false
+    const kind = ULTIMATE_BY_CLASS[this.progress.classId]
+    const h = this.hero
+    if (!this.ultimate.begin(kind, h.centerX, enemy.centerX)) return false
+    this.ultDamage = 0
+    this.fx.events.push({ type: 'ultimate', kind })
+    this.fx.text(ULTIMATES[kind].name, h.centerX, h.feetY - h.height - 24, 'levelUp', ULT_COLOR[kind])
+    if (kind === 'holy') this.fx.particles.goldenAura(h.centerX, h.feetY, h.width + 6, 8)
+    return true
+  }
+
+  /** Debug: "Cargar 100% Energía". */
+  debugChargeUltimate(): void {
+    this.ultimate.energy = ULTIMATE.max
+  }
+
+  private updateUltimate(dt: number): void {
+    const u = this.ultimate
+    if (u.ready && !u.casting && this.settings.autoUltimate && this.combat.enemyInRange) this.castUltimate()
+    const enemy = this.combat.enemy
+    if (enemy && !enemy.dead && u.cast) u.retarget(enemy.centerX)
+    u.update(dt, this.ultImpacts)
+    for (const imp of this.ultImpacts) this.applyUltimateImpact(imp)
+  }
+
+  private applyUltimateImpact(imp: UltimateImpact): void {
+    const h = this.hero
+    const enemy = this.combat.enemy
+    const fx = this.fx
+    switch (imp.kind) {
+      case 'holy': {
+        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio, 'force')
+        const heal = Math.round(this.stats.maxHp * ULTIMATE.holy.healRatio)
+        h.heal(heal)
+        fx.text(`+${formatNumber(heal)} HP`, h.centerX, h.feetY - h.height - 10, 'heal')
+        h.hasteTime = ULTIMATE.holy.hasteSeconds
+        h.hasteMult = ULTIMATE.holy.hasteMult
+        fx.shake.shakeCustom(6, 0.2)
+        const x = this.ultimate.cast?.targetX ?? h.centerX
+        fx.particles.puff(x, this.feetY - 6, HOLY_COLORS, 20, 14)
+        break
+      }
+      case 'arrowRain': {
+        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio, 'roll')
+        const target = this.combat.enemy ?? enemy
+        if (target && !target.dead) target.vulnerableTime = ULTIMATE.arrowRain.vulnerableSeconds
+        fx.shake.shakeCustom(2, 0.06)
+        const x = this.ultimate.cast?.targetX ?? h.centerX
+        fx.particles.puff(x, this.feetY - 4, ARROW_COLORS, 3, 8)
+        break
+      }
+      case 'meteor': {
+        const target = enemy
+        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio, 'roll')
+        if (target && !target.dead) {
+          const r = ULTIMATE.meteor
+          target.applyBurn(Math.max(1, Math.round(this.stats.attack * r.burnRatio)), r.burnTicks, r.burnSeconds)
+        }
+        fx.shake.shakeCustom(8, 0.28)
+        const x = this.ultimate.cast?.targetX ?? h.centerX
+        fx.particles.puff(x, this.feetY - 6, METEOR_COLORS, 25, 18)
+        break
+      }
     }
+    if (imp.final) this.fx.bus.emit({ type: 'ultimate_cast', classId: this.progress.classId, damage: this.ultDamage })
   }
 
   buyUpgrade(id: UpgradeId): BuyResult {
@@ -584,7 +670,9 @@ export class GameWorld {
     if (this.scene.inBastion) {
       const hero = this.hero
       hero.heal(hero.maxHp * CAMP.hpRegenPerSecond * dt)
-      hero.energy = Math.min(ENERGY.max - 1, hero.energy + CAMP.energyPerSecond * dt)
+      // Descansando se carga, pero nunca se lanza sola en el Bastión.
+      const u = this.ultimate
+      u.energy = Math.min(ENERGY.max - 1, Math.max(u.energy, u.energy + CAMP.energyPerSecond * dt))
       this.bastion.accrueRested(dt)
       this.bastionParticles(dt)
     } else if (!this.combat.resting && !this.hero.dead) {
@@ -1185,6 +1273,7 @@ export class GameWorld {
     this.expedition.ensureCrisis(dayKey(this.now()))
     this.bastion.state = newBastionState()
     this.streak.state = newStreakState()
+    this.ultimate.reset(false)
     this.lastSundayGreetingDate = ''
     this.scene.leave()
     this.applyBastionModifiers()
@@ -1226,7 +1315,7 @@ export class GameWorld {
     // Bonos de herramientas: energía y Pomodoro se suman a los del Bastión.
     const m = this.bastion.modifiers
     const b = this.equipBonuses
-    this.hero.energyChargeMult = m.energyChargeMult * (1 + b.energyPercent)
+    this.ultimate.chargeMult = m.energyChargeMult * (1 + b.energyPercent)
     this.pomodoro.bonusMult = m.pomodoroRewardMult * (1 + b.pomodoroPercent)
     if (!this.hasPassive('eclipseShield')) this.hero.shield = 0
   }
@@ -1285,6 +1374,8 @@ export class GameWorld {
     c.enemy = null
     c.dying.length = 0
     c.projectiles.clear()
+    // La Definitiva en curso se cancela (la energía se conserva).
+    this.ultimate.reset()
   }
 
   /** ¿Es el Jefe del tramo 5 de la expedición actual? */
@@ -1374,6 +1465,7 @@ export class GameWorld {
       this.syncPower()
     }
 
+    this.ultimate.charge(ULTIMATE.perKill)
     this.fx.bus.emit({ type: 'enemy_killed', enemy: enemy.def.id, boss: enemy.def.isBoss, night: nocturnal })
     if (enemy.def.isBoss) this.fx.bus.emit({ type: 'boss_killed', enemy: enemy.def.id })
     this.gainXp(xp)

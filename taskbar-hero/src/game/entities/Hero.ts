@@ -1,13 +1,15 @@
-import { ENERGY, HERO_BASE, HERO_BOOST } from '../config'
+import { HERO_BASE, HERO_BOOST } from '../config'
 import { Combatant } from './Combatant'
 
 /**
- * Héroe en combate: cuerpo + recursos temporales (energía, Frenesí, impulso manual).
+ * Héroe en combate: cuerpo + recursos temporales (Prisa del Golpe Sagrado, impulso manual).
+ * La energía de la Definitiva vive en UltimateSystem.
  * El progreso permanente (nivel, oro, mejoras...) vive en PlayerProgress.
  */
 export class Hero extends Combatant {
-  energy = 0
-  frenzyTime = 0
+  /** Golpe Sagrado: +30% velocidad de ataque (s restantes). */
+  hasteTime = 0
+  hasteMult = 1
   boostTime = 0
   boostCooldown = 0
   /** Tiempo restante caído antes de revivir. */
@@ -23,27 +25,12 @@ export class Hero extends Combatant {
     super(HERO_BASE.width, HERO_BASE.height, maxHp)
   }
 
-  get inFrenzy(): boolean {
-    return this.frenzyTime > 0
+  get hasted(): boolean {
+    return this.hasteTime > 0
   }
 
   get boosted(): boolean {
     return this.boostTime > 0
-  }
-
-  /** Suma energía por actividad. Devuelve true si se activó el Frenesí. */
-  /** Velocidad de carga de energía del Ultimate (Torre Arcana del Bastión). */
-  energyChargeMult = 1
-
-  addEnergy(amount: number): boolean {
-    if (this.inFrenzy) return false
-    this.energy = Math.min(ENERGY.max, this.energy + amount * this.energyChargeMult)
-    if (this.energy >= ENERGY.max) {
-      this.energy = 0
-      this.frenzyTime = ENERGY.frenzyDuration
-      return true
-    }
-    return false
   }
 
   /** Impulso manual de velocidad de ataque. Devuelve false si está en cooldown. */
@@ -57,12 +44,12 @@ export class Hero extends Combatant {
   attackSpeedMultiplier(): number {
     return (
       (this.boosted ? HERO_BOOST.attackSpeedMult : 1) *
-      (this.inFrenzy ? ENERGY.frenzyAttackSpeedMult : 1)
+      (this.hasted ? this.hasteMult : 1)
     )
   }
 
   tickBuffs(dt: number): void {
-    if (this.frenzyTime > 0) this.frenzyTime = Math.max(0, this.frenzyTime - dt)
+    if (this.hasteTime > 0) this.hasteTime = Math.max(0, this.hasteTime - dt)
     if (this.boostTime > 0) this.boostTime = Math.max(0, this.boostTime - dt)
     if (this.boostCooldown > 0) this.boostCooldown = Math.max(0, this.boostCooldown - dt)
     if (this.mythicReviveCooldown > 0) this.mythicReviveCooldown = Math.max(0, this.mythicReviveCooldown - dt)

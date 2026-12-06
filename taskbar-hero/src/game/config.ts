@@ -70,12 +70,9 @@ export const HERO_BOOST = {
   attackSpeedMult: 1.5,
 } as const
 
+/** Energía de la Definitiva: los valores de carga viven en abilities/UltimateSystem (ULTIMATE). */
 export const ENERGY = {
-  perPulse: 2,
   max: 100,
-  frenzyDuration: 8,
-  frenzyAttackSpeedMult: 1.5,
-  frenzyCritBonus: 0.25,
 } as const
 
 export const POMODORO = {

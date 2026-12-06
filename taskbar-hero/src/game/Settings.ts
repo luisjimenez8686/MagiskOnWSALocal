@@ -17,6 +17,8 @@ export interface Settings {
    * sábado ni domingo no rompe la racha ni gasta escudos.
    */
   workdayMode: boolean
+  /** Lanzar la Habilidad Definitiva sola al 100% (solo con un enemigo vivo en rango). */
+  autoUltimate: boolean
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   twitchChannel: '',
   debugHitboxes: false,
   workdayMode: false,
+  autoUltimate: true,
 }
 
 export function sanitizeSettings(raw: unknown): Settings {
@@ -49,5 +52,6 @@ export function sanitizeSettings(raw: unknown): Settings {
         : DEFAULT_SETTINGS.twitchChannel,
     debugHitboxes: typeof r['debugHitboxes'] === 'boolean' ? r['debugHitboxes'] : DEFAULT_SETTINGS.debugHitboxes,
     workdayMode: typeof r['workdayMode'] === 'boolean' ? r['workdayMode'] : DEFAULT_SETTINGS.workdayMode,
+    autoUltimate: typeof r['autoUltimate'] === 'boolean' ? r['autoUltimate'] : DEFAULT_SETTINGS.autoUltimate,
   }
 }

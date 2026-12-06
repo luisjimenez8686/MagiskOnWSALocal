@@ -12,7 +12,8 @@ export type GameEvent =
   | { type: 'pomodoroBoss' }
   | { type: 'heroDown' }
   | { type: 'loot'; rarity: string }
-  | { type: 'frenzy' }
+  /** Habilidad Definitiva lanzada (sonido por clase). */
+  | { type: 'ultimate'; kind: 'holy' | 'arrowRain' | 'meteor' }
   | { type: 'boost' }
   | { type: 'progressChanged' }
   | { type: 'eventSpawned' }

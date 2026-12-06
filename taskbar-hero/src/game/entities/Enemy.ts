@@ -55,6 +55,8 @@ export class Enemy extends Combatant {
   burn: Burn | null = null
   /** Ralentización por Hielo (s restantes). */
   chillTime = 0
+  /** Vulnerable (Lluvia de Flechas): recibe más daño (s restantes). */
+  vulnerableTime = 0
   /** Nombre mostrado (p. ej. el espectador que invocó al Jefe del Chat). */
   displayName: string
   /** Tiempo desde la muerte (para retirarlo cuando acabe la animación). */
@@ -105,6 +107,7 @@ export class Enemy extends Combatant {
 
   tickChill(dt: number): void {
     if (this.chillTime > 0) this.chillTime = Math.max(0, this.chillTime - dt)
+    if (this.vulnerableTime > 0) this.vulnerableTime = Math.max(0, this.vulnerableTime - dt)
   }
 
   /** Altura de vuelo (los voladores flotan sobre el suelo). */

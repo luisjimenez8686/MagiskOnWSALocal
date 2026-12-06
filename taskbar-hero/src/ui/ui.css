@@ -44,6 +44,27 @@
 }
 
 /* Racha: llama gris hasta cumplir el día; color según la racha. */
+#ult-button {
+  cursor: pointer;
+  color: #67e8f9;
+  min-width: 46px;
+}
+#ult-button:disabled {
+  cursor: default;
+}
+#ult-button.ready {
+  color: #facc15;
+  border-color: #ca8a04;
+}
+#ult-button.manual {
+  animation: ult-pulse 0.8s steps(2) infinite;
+}
+@keyframes ult-pulse {
+  50% {
+    background: rgba(202, 138, 4, 0.45);
+  }
+}
+
 #streak-badge {
   cursor: default;
   color: #9ca3af;
