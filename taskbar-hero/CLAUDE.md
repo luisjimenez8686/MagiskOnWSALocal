@@ -83,7 +83,9 @@ electron/              Proceso principal (main, window, tray, preload, activityT
                        de .mp3/.ogg/.wav ≤ 80 MB solo para nuestra ventana)
 shared/                Contratos IPC compartidos
 src/game/              Lógica pura del juego (sin DOM / sin Electron)
-  entities/            Combatant, Hero, Enemy (DIFFICULTY_CURVE: vida enemiga polinómica (1+0.35w)^3.2 y daño 1.12^w,
+  entities/            Combatant, Hero, Companion (grupo de 3 héroes: el elegido lidera y recibe los golpes; los otros
+                       dos le siguen en fila a 44 px sin solaparse —Paladín cura, Montaraz flechas, Archimago bolas de
+                       fuego— y su apoyo crece +5%/nivel con SU Maestría; ejército y mascota van detrás del grupo), Enemy (DIFFICULTY_CURVE: vida enemiga polinómica (1+0.35w)^3.2 y daño 1.12^w,
                        calibrada por simulación: Bosque Nv.3–4 ~1 h, Nv.6–7 ~3 h, Nv.10 ~6–9 h), EnemyRegistry (bestiario medieval por bioma), ProjectileSystem, PetSystem,
                        EliteAffixes (Élite con afijo del bioma al final de cada oleada)
   classes/             ClassRegistry (Paladín, Montaraz, Archimago), TalentSystem (4 Talentos por clase, 20 rangos,

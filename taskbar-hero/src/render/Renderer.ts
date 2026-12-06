@@ -19,6 +19,8 @@ import { BastionRenderer } from './bastion/BastionRenderer'
 import { BASTION_LAYOUT } from '../game/bastion/SceneSystem'
 import { GROUND_HEIGHT } from '../game/config'
 import { UNITS, type UnitId } from '../game/kingdom/ArmySystem'
+import { PARTY } from '../game/entities/Companion'
+import { MASTERY_MAX } from '../game/classes/ClassMastery'
 import { rowFor, type SpriteLibrary, type SpriteSheet } from './sprites/AssetLoader'
 import type { SpriteKey } from '../game/graphics/SpriteManifest'
 
@@ -81,6 +83,8 @@ function mixHex(a: string, b: string, t: number): string {
  */
 /** Soldados del ejército dibujados detrás del héroe como máximo. */
 const ARMY_SLOTS = 6
+/** Etiquetas de Maestría precalculadas (sin crear strings por frame). */
+const MASTERY_LABELS: readonly string[] = Array.from({ length: MASTERY_MAX + 1 }, (_, i) => `★${i}`)
 const ARMY_ORDER: readonly UnitId[] = ['knights', 'militia', 'archers']
 
 export class Renderer {
@@ -201,6 +205,7 @@ export class Renderer {
     if (combat.enemy) this.drawEnemy(combat.enemy)
     this.drawArmy(world)
     if (world.pet) this.drawPet(world.pet)
+    this.drawParty(world)
     this.drawHero(world)
     for (const p of combat.projectiles.projectiles) this.drawProjectile(p)
     this.weather.draw(ctx, world, this.width, this.height - GROUND_HEIGHT)
@@ -466,18 +471,41 @@ export class Renderer {
       m = Math.min(a.units.militia, shown - k - r)
       k = shown - m - r
     }
+    // Detrás del grupo de héroes (y de la mascota): nadie se solapa con los héroes.
+    const pet = world.pet
+    const rear = world.hero.x - 32 - PARTY.spacing * world.companions.length - (pet ? pet.width + 8 : 0)
     let slot = 0
     for (const id of ARMY_ORDER) {
       const n = id === 'knights' ? k : id === 'militia' ? m : r
       for (let i = 0; i < n; i++, slot++) {
         const row = slot % 2
         const col = Math.floor(slot / 2)
-        const x = Math.round(world.hero.x - 22 - col * 22 - row * 10)
+        const x = Math.round(rear - col * 22 - row * 10)
         const bob = walking ? Math.round(Math.abs(Math.sin(t * 8 + slot)) * 2) : 0
         this.drawSoldier(id, x, Math.round(world.hero.feetY - row * 4) - bob)
       }
     }
     ctx.globalAlpha = 1
+  }
+
+  /** Los otros dos héroes del grupo, en fila detrás del líder, con su Maestría encima. */
+  private drawParty(world: GameWorld): void {
+    const ctx = this.ctx
+    const alpha = world.hero.dead ? 0.5 : 1
+    for (const c of world.companions) {
+      this.drawShadow(c, alpha)
+      const top = this.drawSprite(c, this.sprites[HERO_SPRITE[c.classId]], { alpha })
+      const lv = world.progress.mastery[c.classId].level
+      const label = MASTERY_LABELS[lv] ?? ''
+      ctx.font = `bold 9px ${FONT}`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'bottom'
+      ctx.lineWidth = 3
+      ctx.strokeStyle = 'rgba(20, 12, 4, 0.9)'
+      ctx.strokeText(label, Math.round(c.centerX), top - 2)
+      ctx.fillStyle = '#c4b5fd'
+      ctx.fillText(label, Math.round(c.centerX), top - 2)
+    }
   }
 
   private drawSoldier(id: UnitId, x: number, feet: number): void {

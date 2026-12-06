@@ -1,4 +1,4 @@
-import { CLASSES, getClass, type ClassConfig, type ClassId } from './classes/ClassRegistry'
+import { CLASS_IDS, CLASSES, getClass, type ClassConfig, type ClassId } from './classes/ClassRegistry'
 import { CombatSystem, type EffectiveStats } from './CombatSystem'
 import { BackgroundSystem } from './world/BackgroundSystem'
 import { MusicSystem } from './audio/MusicSystem'
@@ -8,6 +8,7 @@ import { BASTION, CRIT_HARD_CAP, LEVEL_MILESTONE_EVERY, LIMITS, DAILY_QUESTS, EN
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
 import { Hero } from './entities/Hero'
 import { Pet, PET_DEFS, PET_TUNING, petModifiers, type PetId } from './entities/PetSystem'
+import { Companion, companionMult, PARTY, partyDpsRatio } from './entities/Companion'
 import { enchantCost, enchantEquipped, ENCHANTS, fuseCost, fuseSelection, nextRarity, type FusableRarity } from './items/ForgeSystem'
 import { DAY_NIGHT, DayNightSystem, PHASE_LABEL, type DayPhaseOverride } from './world/DayNightSystem'
 import { formatNumber } from './format'
@@ -144,6 +145,8 @@ export class GameWorld {
   /** Bonos del ejército (cero si pasa hambre). */
   armyMods: ArmyBonuses = { ...NO_ARMY }
   private armyTimer = 0
+  /** Los otros dos héroes del grupo, en fila detrás del líder. */
+  companions: Companion[] = []
   /** Origen de los objetos (local hoy, Steam Inventory mañana). */
   readonly items: IInventoryProvider
   private auraTimer = 0
@@ -479,7 +482,7 @@ export class GameWorld {
         critMultiplier: e.critMultiplier,
         maxHp: this.stats.maxHp,
         defensePercent: this.equipBonuses.defensePercent,
-        extraDps: e.attack * (this.armyMods.meleeDps + this.armyMods.rangedDps),
+        extraDps: e.attack * (this.armyMods.meleeDps + this.armyMods.rangedDps + this.partyDps),
       }),
     )
   }
@@ -559,6 +562,7 @@ export class GameWorld {
       fighting: !this.combat.resting && !this.hero.dead,
     })
     this.updatePet(dt, this.hero.anim.name === 'walk')
+    this.updateParty(dt, this.hero.anim.name === 'walk')
     this.updateArmy(dt)
     this.updateAura(dt)
     this.updateVeteranFlame(dt)
@@ -1206,14 +1210,58 @@ export class GameWorld {
     }
     if (this.pet?.def.id === active) return
     this.pet = new Pet(PET_DEFS[active])
-    this.pet.x = this.hero.x - this.pet.width - PET_TUNING.followOffset
+    this.pet.x = this.hero.x - PARTY.spacing * this.companions.length - this.pet.width - PET_TUNING.followOffset
     this.pet.feetY = this.feetY
+  }
+
+  /** Apoyo del grupo como fracción del ataque del líder. */
+  private get partyDps(): number {
+    let r = 0
+    for (const c of this.companions) r += partyDpsRatio(c.classId, this.progress.mastery[c.classId].level)
+    return r
+  }
+
+  /** Rehace la fila si cambió el líder (los compañeros aparecen ya en su puesto). */
+  private syncParty(): void {
+    const leader = this.progress.classId
+    const ids = CLASS_IDS.filter((id) => id !== leader)
+    if (this.companions.length === ids.length && this.companions.every((c, i) => c.classId === ids[i])) return
+    this.companions = ids.map((id, i) => {
+      const c = new Companion(id, i + 1)
+      c.centerX = this.hero.centerX - PARTY.spacing * (i + 1)
+      c.feetY = this.feetY
+      return c
+    })
+  }
+
+  private updateParty(dt: number, heroMoving: boolean): void {
+    const h = this.hero
+    const enemy = this.combat.enemy
+    const canAct = !h.dead && !this.scene.inBastion && !!enemy && !enemy.dead && this.combat.enemyGap <= PARTY.range
+    const moving = heroMoving && !h.dead && !this.combat.resting
+    const ms = this.progress.mastery
+    for (const c of this.companions) {
+      // El Paladín solo bendice si el líder está herido.
+      const act = c.classId === 'warrior' ? canAct && h.hp < h.maxHp : canAct
+      if (!c.update(dt, h.centerX, this.feetY, moving, act)) continue
+      const mult = companionMult(ms[c.classId].level)
+      const top = c.feetY - 30
+      if (c.classId === 'warrior') {
+        const amount = Math.max(1, Math.round(h.maxHp * PARTY.warrior.healRatio * mult))
+        h.heal(amount)
+        this.fx.text(`+${amount}`, h.centerX, h.feetY - h.height - 4, 'heal')
+        this.fx.particles.puff(h.centerX, h.centerY, ['#fde68a', '#fef9c3', '#ffffff'], 4, 8)
+      } else {
+        const ratio = c.classId === 'archer' ? PARTY.archer.damageRatio : PARTY.mage.damageRatio
+        this.combat.fireSupport(c.classId === 'archer' ? 'arrow' : 'fireball', c.centerX + 10, top, this.effectiveStats().attack * ratio * mult, 'support')
+      }
+    }
   }
 
   private updatePet(dt: number, heroMoving: boolean): void {
     const pet = this.pet
     if (!pet) return
-    pet.update(dt, this.hero.x, this.feetY, heroMoving && !this.hero.dead && !this.combat.resting)
+    pet.update(dt, this.hero.x - PARTY.spacing * this.companions.length, this.feetY, heroMoving && !this.hero.dead && !this.combat.resting)
     // El gato atrapa al goblin del tesoro si pasa cerca.
     const g = this.worldEvents.goblin
     if (pet.def.id === 'cat' && g && !g.caught && Math.abs(g.centerX - pet.centerX) < PET_TUNING.catchRadius) {
@@ -1580,6 +1628,7 @@ export class GameWorld {
 
   private refreshStats(mode: 'keepRatio' | 'healDiff' | 'full'): void {
     this.stats = this.computeStats()
+    this.syncParty()
     this.hero.setMaxHp(this.stats.maxHp, mode)
     // Bonos de herramientas: energía y Pomodoro se suman a los del Bastión.
     const m = this.bastion.modifiers
