@@ -106,6 +106,8 @@ export function fuseItems(inv: InventoryState, instanceIds: readonly string[], w
   inv.items = inv.items.filter((w) => !ids.has(w.instanceId))
   const level = Math.max(wave, ...picked.map((w) => w.itemLevel))
   const result = generateItem(rng, first.slot, level, nextRarity(rarity), now)
+  // Fusionar algo comprado da un objeto comprado (no se "blanquea" en la Forja).
+  if (picked.some((w) => w.origin === 'market')) result.origin = 'market'
   inv.items.push(result)
   return result
 }

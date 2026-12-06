@@ -6,6 +6,7 @@ import {
   describeItem,
   formatStat,
   CELESTIAL_DEFS,
+  isMarketable,
   ITEM_SLOTS,
   ITEM_STAT_KEYS,
   itemIcon,
@@ -16,6 +17,7 @@ import {
   type Item,
   type ItemSlot,
 } from '../game/items/ItemCatalog'
+import { attunement, isPurchased } from '../game/items/PurchaseRules'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import { ForgeSection } from './ForgeSection'
 import { PetsSection } from './PetsSection'
@@ -31,6 +33,24 @@ const FILTERS: readonly { id: Filter; label: string }[] = [
 ]
 
 /** Stat principal compacta para la ficha de la bóveda. */
+/** Nota de un objeto comprado: cuánto rinde con el nivel actual (vacío si se ganó jugando). */
+function purchaseNote(w: Item, level: number, power: number): string {
+  if (!isPurchased(w)) return ''
+  const a = attunement(w, level, power)
+  if (a.factor >= 1 && a.passives) return '\n🛒 Comprado · rinde al 100%'
+  return `\n🛒 Comprado · rinde al ${Math.round(a.factor * 100)}%${a.passives ? '' : ` · pasivas desde Nv.${a.passiveLevel}`}${a.factor < 1 ? ` (100% con nivel de botín ${a.fullAtLevel})` : ''}`
+}
+
+/** Etiquetas cortas: ⚖️ vendible en el Mercado de Steam y 🛒 % si es comprado y rinde menos. */
+function tags(w: Item, level: number, power: number): string {
+  let t = isMarketable(w) ? ' ⚖️' : ''
+  if (isPurchased(w)) {
+    const a = attunement(w, level, power)
+    t += a.factor >= 1 && a.passives ? ' 🛒' : ` 🛒${Math.round(a.factor * 100)}%`
+  }
+  return t
+}
+
 function mainStat(w: Item): string {
   for (const key of ITEM_STAT_KEYS) {
     const v = w.stats[key]
@@ -161,7 +181,7 @@ export class EquipmentTab implements Tab {
     }
     const color = RARITIES[item.rarity].color
     el.style.borderColor = color
-    el.title = `${describeItem(item)}\n\nClic: quitar`
+    el.title = `${describeItem(item)}${purchaseNote(item, this.world.progress.level, this.world.progress.wave)}\n\nClic: quitar`
     el.append(
       h(
         'button',
@@ -191,7 +211,7 @@ export class EquipmentTab implements Tab {
       this.grid.append(
         h(
           'div',
-          { class: `item rarity-${w.rarity}`, style: `border-color:${color}`, title: `${describeItem(w)}\nVenta: ${w.sellValue} oro\n\nClic: equipar` },
+          { class: `item rarity-${w.rarity}`, style: `border-color:${color}`, title: `${describeItem(w)}${purchaseNote(w, this.world.progress.level, this.world.progress.wave)}\nVenta: ${w.sellValue} oro\n\nClic: equipar` },
           h(
             'button',
             {
@@ -203,7 +223,7 @@ export class EquipmentTab implements Tab {
               },
             },
             h('span', { style: `color:${color}` }, `${itemIcon(w)} ${w.name}`),
-            h('span', { class: 'muted small' }, mainStat(w)),
+            h('span', { class: 'muted small' }, mainStat(w), tags(w, this.world.progress.level, this.world.progress.wave)),
           ),
           h('button', {
             class: `lock${w.locked ? ' on' : ''}`,

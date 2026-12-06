@@ -87,6 +87,10 @@ export interface Item {
   locked: boolean
   /** Encantamiento elemental (solo armas, Forja). */
   enchant?: Enchant
+  /** 'market' = comprado/recibido fuera del juego (rinde según el nivel: ver PurchaseRules). Sin campo = ganado jugando. */
+  origin?: 'market'
+  /** Solo en copias en memoria: pasivas dormidas por nivel insuficiente (nunca se guarda). */
+  dormant?: true
 }
 
 export interface RarityInfo {
@@ -147,10 +151,10 @@ export interface MythicDef extends ItemDef {
 }
 
 /**
- * Sin pay-to-win: ningún objeto se puede intercambiar ni vender en el Mercado de Steam. Todo lo que
- * da poder se gana jugando; si algún día hay cosméticos, nunca darán estadísticas.
+ * Ventaja limitada: los objetos se pueden intercambiar y vender en el Mercado de Steam, pero lo
+ * comprado rinde según el nivel del héroe (PurchaseRules): ayuda, nunca permite saltarse niveles.
  */
-const T = { tradable: false, marketable: false } as const
+const T = { tradable: true, marketable: true } as const
 
 const weapon = (defId: number, name: string, icon: string, tier: number, signature: ItemStatKey, kind: string): ItemDef => ({
   defId,
@@ -663,7 +667,7 @@ export function computeEquipmentBonuses(equipped: readonly (Item | null)[], mult
     out.luckPercent += s.luckPercent ?? 0
     out.nightDamagePercent += (s.nightDamagePercent ?? 0) * mult
     const m = getMythicDef(item.defId)
-    if (m) out.passives.push(...passivesOf(m))
+    if (m && !item.dormant) out.passives.push(...passivesOf(m))
     const rank = rarityIndex(item.rarity)
     if (rank >= rarityIndex('legendary') && rank > bestAura) {
       bestAura = rank

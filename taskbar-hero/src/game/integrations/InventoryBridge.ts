@@ -36,6 +36,8 @@ export interface IInventoryProvider {
   exchangeItems(instanceIds: readonly string[], targetRarity: Rarity, wave: number): Item | null
   getOwnedItems(): readonly Item[]
   isMarketEnabled(): boolean
+  /** Objeto comprado o recibido en el Mercado/tienda: se marca `origin: 'market'` (ventaja limitada). */
+  receiveMarketItem(item: Item): GrantedItem
 }
 
 /** Proveedor local (activo por defecto): LootEngine + guardado en SaveSystem. */
@@ -84,6 +86,10 @@ export class LocalMockInventoryProvider implements IInventoryProvider {
   isMarketEnabled(): boolean {
     return false
   }
+
+  receiveMarketItem(item: Item): GrantedItem {
+    return this.store({ ...item, origin: 'market', locked: false })
+  }
 }
 
 /**
@@ -125,6 +131,11 @@ export class SteamInventoryProvider implements IInventoryProvider {
   getOwnedItems(): readonly Item[] {
     // TODO(steamworks.js): client.inventory.getAllItems()
     return this.fallback.getOwnedItems()
+  }
+
+  receiveMarketItem(item: Item): GrantedItem {
+    // TODO(steamworks.js): llega con SteamInventoryResult tras una compra o intercambio.
+    return this.fallback.receiveMarketItem(item)
   }
 
   isMarketEnabled(): boolean {

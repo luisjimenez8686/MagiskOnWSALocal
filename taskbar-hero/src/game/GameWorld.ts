@@ -65,6 +65,7 @@ import { BIOME_ROSTERS } from './entities/EnemyRegistry'
 import { NO_MODS, type EnemyMods } from './entities/Enemy'
 import { ELITE, ELITE_AFFIXES } from './entities/EliteAffixes'
 import { heroPower, recommendedPower } from './progression/PowerRating'
+import { attunedEquipment } from './items/PurchaseRules'
 import {
   CITIES,
   CITY_TITLES,
@@ -1543,7 +1544,9 @@ export class GameWorld {
     const am = armyBonuses(p.kingdom.army)
     this.armyMods = am
     this.skills = skillSet(p.classId, p.level)
-    const eq = computeEquipmentBonuses(equippedList(p.inventory), em)
+    // Lo comprado rinde según el nivel del héroe (ventaja limitada).
+    const gear = attunedEquipment(equippedList(p.inventory), p.level, p.wave)
+    const eq = computeEquipmentBonuses(gear, em)
     // Égida Bendita suma a la defensa del equipo (tope total 75%).
     this.equipBonuses = t.defense > 0 ? { ...eq, defensePercent: Math.min(0.75, eq.defensePercent + t.defense) } : eq
     const base = getClass(p.classId)
@@ -1559,7 +1562,7 @@ export class GameWorld {
       level: p.level,
       classId: p.classId,
       upgrades: p.upgrades,
-      equipment: equippedList(p.inventory),
+      equipment: gear,
       attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult * km.attackMult,
       equipmentMult: this.bastion.modifiers.equipmentStatMult,
       talentPct: { hp: t.hpPct + (km.hpMult - 1) + am.hpPct, atk: t.atkPct + am.atkPct, aspd: t.aspdPct },
@@ -2117,6 +2120,15 @@ export class GameWorld {
   /** Debug: entrega un Mítico al azar (haz de luz, toast, aura y candado al instante). */
   debugMythicDrop(): void {
     const g = this.items.grantGuaranteed(this.dropContext(), 'mythic')
+    const h = this.hero
+    this.presentDrop(g, h.centerX + 40, h.feetY - h.height, false)
+    this.requestSave()
+  }
+
+  /** Debug: simula comprar en el Mercado un arma Legendaria de nivel 40 (rinde según tu nivel). */
+  debugBuyMarketItem(): void {
+    const item = generateItem(this.rng, 'weapon', 40, 'legendary', this.now(), undefined, CLASS_WEAPON_KIND[this.progress.classId])
+    const g = this.items.receiveMarketItem(item)
     const h = this.hero
     this.presentDrop(g, h.centerX + 40, h.feetY - h.height, false)
     this.requestSave()

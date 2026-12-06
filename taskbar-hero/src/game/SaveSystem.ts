@@ -192,6 +192,7 @@ function parseItem(v: unknown, fallbackNow: number): Item | null {
   }
   if (slot === 'weapon' && (enchant === 'fire' || enchant === 'ice' || enchant === 'lightning')) item.enchant = enchant
   if (typeof serial === 'number' && Number.isInteger(serial) && serial > 0) item.serial = serial
+  if (o['origin'] === 'market') item.origin = 'market'
   return item
 }
 

@@ -61,10 +61,14 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
 - Panel desplegable: máximo 360x270 con scroll interno.
 - Solo se envía IPC cuando el estado cambia (nunca en cada mousemove).
 
-### 4. Sin pay-to-win
-- Todo lo que da poder (armas, habilidades, talentos, recursos, ejército) se gana JUGANDO.
-- Ningún objeto es intercambiable ni vendible en el Mercado de Steam (`tradable`/`marketable` = false).
-- No hay compras con dinero real que den ventajas. Si algún día hay cosméticos, nunca darán estadísticas.
+### 4. Ventaja limitada (comprar ayuda, nunca salta niveles)
+- Los objetos se pueden intercambiar y vender en el Mercado de Steam (`tradable`/`marketable` = true).
+- Lo comprado o recibido fuera del juego lleva `origin: 'market'` y rinde según `items/PurchaseRules.ts`:
+  como mucho al nivel de botín ganado jugando + 3, y las pasivas de Míticos/Celestiales comprados
+  duermen hasta Nv.28/34. Fusionar algo comprado en la Forja da un objeto comprado.
+- Habilidades, armas del Camino, talentos, recursos, ciudades y ejército SOLO se ganan jugando.
+- Todo nivel debe poder superarse sin comprar nada (más lento y más difícil). Comprobarlo con una
+  simulación al tocar el balance: comprar adelanta, pero solo comprando el héroe se queda atascado.
 
 ### 5. TypeScript estricto, modular y escalable
 - `strict: true` + `noUncheckedIndexedAccess` + `noImplicitOverride`. Prohibido `any` (usar `unknown` y estrechar).
@@ -89,6 +93,7 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        energía +2 pulso/+4 ataque/+8 muerte, auto solo con enemigo en rango)
   items/               ItemCatalog (armas/armaduras/herramientas, 7 rarezas, 9 Míticos y 8 Celestiales con 2 pasivas, defId estables
                        compatibles con Steam), Inventory (bóveda de 24, 3 ranuras, candados, series),
+                       PurchaseRules (ventaja limitada de lo comprado),
                        ForgeSystem (fusión 3→1 por slot hasta Legendario; nunca Míticos ni Celestiales),
                        LootEngine (tablas piramidales exactas, slot por región, drops garantizados; Celestiales
                        solo de jefes de Costa/Ciudadela Astral y raramente del Jefe Pomodoro)
