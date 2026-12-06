@@ -108,9 +108,17 @@ function hashString(s: string): number {
   return h >>> 0
 }
 
+/** Siguiente enemigo de la expedición: tipo y si es la Élite que cierra la oleada. */
+export interface NextEnemy {
+  id: EnemyTypeId
+  elite: boolean
+}
+
 export class ExpeditionSystem {
   /** Estandarte de Entrada (lo dibuja el renderer; aquí solo el estado). */
   banner: Banner | null = null
+  /** Enemigos ya creados en la oleada actual (en pantalla o derrotados). No se guarda. */
+  private spawned = 0
 
   constructor(public state: ExpeditionState) {}
 
@@ -161,9 +169,27 @@ export class ExpeditionSystem {
     return Math.floor(Math.pow(tiers, 1.35)) + this.seals * 3
   }
 
-  /** "Bosque Nv.2 (3/5)" para el mini HUD. */
+  /** Oleadas de enemigos antes del Jefe. */
+  get waveCount(): number {
+    return EXPEDITION.stages - 1
+  }
+
+  /** Enemigos de la oleada actual: crece con el nivel de la expedición (el Jefe va solo). */
+  get waveSize(): number {
+    if (this.isBossStage) return 1
+    return Math.min(EXPEDITION.maxWaveSize, EXPEDITION.enemiesPerStage + Math.floor((this.tier - 1) / EXPEDITION.waveGrowthEvery))
+  }
+
+  /** ¿Quedan enemigos por aparecer en esta oleada? (la cola visible se llena con ellos) */
+  get canSpawnMore(): boolean {
+    return this.spawned < this.waveSize
+  }
+
+  /** "Bosque Nv.2 · Oleada 3/4" o "Bosque Nv.2 · ¡Jefe!" para el mini HUD. */
   get hudLabel(): string {
-    return `${this.region.shortName} Nv.${this.tier} (${this.state.stage}/${EXPEDITION.stages})`
+    const where = `${this.region.shortName} Nv.${this.tier}`
+    if (this.isBossStage) return `${where} · ¡Jefe!`
+    return `${where} · Oleada ${this.state.stage}/${this.waveCount} (${this.state.stageKills}/${this.waveSize})`
   }
 
   maxSelectableTier(id: PlayableRegionId): number {
@@ -190,11 +216,22 @@ export class ExpeditionSystem {
   // ---------- Encuentros ----------
 
   /** Siguiente enemigo de la expedición: tramos 1–4 del bioma, tramo 5 el Jefe de la Región. */
-  nextEnemy(rng: Rng, nightChance: number): EnemyTypeId {
+  nextEnemy(rng: Rng, nightChance: number): NextEnemy {
     const biome = this.region.biomeId
-    if (this.isBossStage) return BIOME_ROSTERS[biome].boss
-    if (nightChance > 0 && rng() < nightChance) return NIGHT_ENEMIES[rng() < 0.5 ? 0 : 1] ?? 'vampire_bat'
-    return pickBiomeEnemy(rng, biome, this.state.stage)
+    // Si algún enemigo de la oleada se perdió (Jefe Pomodoro, viaje...), se repone.
+    if (this.spawned >= this.waveSize) this.spawned = this.state.stageKills
+    this.spawned++
+    if (this.isBossStage) return { id: BIOME_ROSTERS[biome].boss, elite: false }
+    // El último enemigo de cada oleada es la Élite del bioma.
+    if (this.spawned >= this.waveSize) return { id: pickBiomeEnemy(rng, biome, this.state.stage), elite: true }
+    if (nightChance > 0 && rng() < nightChance) return { id: NIGHT_ENEMIES[rng() < 0.5 ? 0 : 1] ?? 'vampire_bat', elite: false }
+    return { id: pickBiomeEnemy(rng, biome, this.state.stage), elite: false }
+  }
+
+  /** El héroe cayó en una oleada: se repite desde su primer enemigo. */
+  resetWave(): void {
+    this.state.stageKills = 0
+    this.spawned = 0
   }
 
   /** Registra una baja de la expedición. `regionBoss`: era el Jefe del tramo 5. */
@@ -202,8 +239,9 @@ export class ExpeditionSystem {
     const s = this.state
     if (this.isBossStage) return regionBoss ? { kind: 'completed', result: this.complete() } : { kind: 'none' }
     s.stageKills++
-    if (s.stageKills < EXPEDITION.enemiesPerStage) return { kind: 'none' }
+    if (s.stageKills < this.waveSize) return { kind: 'none' }
     s.stageKills = 0
+    this.spawned = 0
     s.stage++
     return { kind: 'stage', stage: s.stage }
   }
@@ -231,6 +269,7 @@ export class ExpeditionSystem {
     if (s.autoAdvance) r.selectedTier = Math.min(tier + 1, this.maxSelectableTier(id))
     s.stage = 1
     s.stageKills = 0
+    this.spawned = 0
     this.showBanner()
     return { region: id, tier, crisis, firstClear, sealGained, chapter }
   }
@@ -239,6 +278,7 @@ export class ExpeditionSystem {
   retreat(): void {
     this.state.stage = 1
     this.state.stageKills = 0
+    this.spawned = 0
   }
 
   // ---------- Comandos del mapa ----------
@@ -251,6 +291,7 @@ export class ExpeditionSystem {
     this.state.activeRegion = id
     this.state.stage = 1
     this.state.stageKills = 0
+    this.spawned = 0
     this.showBanner()
     return true
   }
@@ -313,6 +354,7 @@ export class ExpeditionSystem {
     }
     s.stage = 1
     s.stageKills = 0
+    this.spawned = 0
     this.showBanner()
   }
 
@@ -320,6 +362,7 @@ export class ExpeditionSystem {
   jumpToBoss(): void {
     this.state.stage = EXPEDITION.stages
     this.state.stageKills = 0
+    this.spawned = 0
   }
 
   /** Debug: desbloquea las 4 regiones. */
@@ -374,7 +417,7 @@ export function parseExpeditions(raw: unknown): ExpeditionState {
   const active = o['activeRegion']
   base.activeRegion = isPlayableRegionId(active) && base.regions[active].unlocked ? active : 'forest'
   base.stage = Math.max(1, Math.min(EXPEDITION.stages, nonNegInt(o['stage'], 1)))
-  base.stageKills = Math.min(EXPEDITION.enemiesPerStage - 1, nonNegInt(o['stageKills']))
+  base.stageKills = Math.min(EXPEDITION.maxWaveSize - 1, nonNegInt(o['stageKills']))
   base.autoAdvance = o['autoAdvance'] !== false
   base.crisisDate = typeof o['crisisDate'] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o['crisisDate']) ? o['crisisDate'] : ''
   const crisis = o['crisisRegion']

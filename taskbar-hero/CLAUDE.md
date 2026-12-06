@@ -74,7 +74,8 @@ electron/              Proceso principal (main, window, tray, preload, activityT
                        de .mp3/.ogg/.wav ≤ 80 MB solo para nuestra ventana)
 shared/                Contratos IPC compartidos
 src/game/              Lógica pura del juego (sin DOM / sin Electron)
-  entities/            Combatant, Hero, Enemy, EnemyRegistry (bestiario medieval por bioma), ProjectileSystem, PetSystem
+  entities/            Combatant, Hero, Enemy, EnemyRegistry (bestiario medieval por bioma), ProjectileSystem, PetSystem,
+                       EliteAffixes (Élite con afijo del bioma al final de cada oleada)
   classes/             ClassRegistry (Paladín, Montaraz, Archimago)
   abilities/           UltimateSystem (Definitivas por clase: Golpe Sagrado, Lluvia de Flechas, Meteorito;
                        energía +2 pulso/+4 ataque/+8 muerte, auto solo con enemigo en rango)
@@ -89,13 +90,14 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        Astral; el ciclo por oleadas de guardados antiguos usa solo los 4 clásicos), BackgroundSystem (parallax 0.15x/0.45x/1x, scroll con inercia, hora visual),
                        WeatherSystem (clima por bioma cada 4–6 min, bonos por clase, rayos, pool fijo de 45
                        partículas), WorldEventSystem (goblin/mercader), DayNightSystem (día/atardecer/noche con la hora real),
-                       RegionRegistry (6 regiones jugables + Trono del Vacío próximamente; la Ascensión sigue pidiendo 4 Sellos), ExpeditionSystem (tramos, jefe,
+                       RegionRegistry (6 regiones jugables + Trono del Vacío próximamente; la Ascensión sigue pidiendo 4 Sellos), ExpeditionSystem (4 oleadas
+                       de 3–6 enemigos en fila visible + Jefe; caer reinicia la oleada; jefe,
                        crisis del día, sellos, ascensión)
   events/              FxEvents (presentación), GameEventBus (dominio)
   story/               StoryCampaign (Crónica del Reino: 9 actos con 7 personajes, se desbloquean con el
                        avance real de expediciones/ascensión; solo se guardan actos leídos y anunciados;
                        BOSS_BARKS: un aliado comenta la llegada de cada Jefe de Región con un aviso)
-  progression/         Ascension, Offline/AFK, ProductivityStats, Bestiary, Achievements, ToastQueue,
+  progression/         PowerRating (Poder del héroe vs recomendado por nivel), Ascension, Offline/AFK, ProductivityStats, Bestiary, Achievements, ToastQueue,
                        DailyQuestSystem (Tablón de Contratos: 3 misiones diarias + Cofre del Gremio),
                        StreakSystem (rachas diarias, Escudos, Refugio de Fin de Semana, bono +5%/día
                        con tope +35%, Cofres de Racha días 3/7/14/30/60, calendario de 7 días),

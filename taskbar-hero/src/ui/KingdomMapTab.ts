@@ -1,3 +1,5 @@
+import { powerVerdict, VERDICT_INFO } from '../game/progression/PowerRating'
+import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import {
   ALL_REGIONS,
@@ -45,6 +47,8 @@ export class KingdomMapTab implements Tab {
   private readonly loot = h('span', { class: 'region-chip' })
   private readonly mechanic = h('span', { class: 'region-chip' })
   private readonly tierText = h('span', { class: 'tier-text' })
+  /** Poder del héroe frente al recomendado para el nivel elegido. */
+  private readonly power = h('div', { class: 'region-power small' })
   private readonly tierDown: HTMLButtonElement
   private readonly tierUp: HTMLButtonElement
   private readonly auto: HTMLInputElement
@@ -122,6 +126,7 @@ export class KingdomMapTab implements Tab {
       this.crisis,
       h('div', { class: 'row tight region-chips' }, this.loot, this.mechanic),
       this.controls,
+      this.power,
       this.lockText,
     )
     this.el = h('div', { hidden: true }, map, this.card, this.status, this.bastionView.el)
@@ -249,7 +254,14 @@ export class KingdomMapTab implements Tab {
       const running = here && exp.tier === tier
       setText(this.travel, running ? 'En curso' : here ? 'Iniciar Expedición' : 'Viajar')
       setDisabled(this.travel, running)
+      const mine = this.world.heroPower
+      const rec = this.world.recommendedPower(this.selected, tier)
+      const verdict = VERDICT_INFO[powerVerdict(mine, rec)]
+      setText(this.power, `⚔️ Tu Poder ${formatNumber(mine)} · Recomendado ${formatNumber(rec)} · ${verdict.label}`)
+      this.power.style.color = verdict.color
+      this.power.title = 'Poder = daño por segundo × vida efectiva. Sube con Mejoras, Talentos y equipo.'
     }
+    this.power.hidden = !prog.unlocked
 
     const best = prog.highestTierCleared > 0 ? `Mejor: Nv.${prog.highestTierCleared}` : 'Sin completar'
     setText(

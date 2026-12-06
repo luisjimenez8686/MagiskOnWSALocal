@@ -1,5 +1,5 @@
 import type { ClassConfig } from './classes/ClassRegistry'
-import { COMBAT, HERO_BASE } from './config'
+import { COMBAT, EXPEDITION, HERO_BASE } from './config'
 import { Enemy } from './entities/Enemy'
 import { BOSS_TUNING } from './entities/EnemyRegistry'
 import type { Hero } from './entities/Hero'
@@ -22,6 +22,8 @@ export interface CombatHooks {
   effectiveStats(): EffectiveStats
   classConfig(): ClassConfig
   createNextEnemy(): Enemy
+  /** ¿Quedan enemigos de la oleada por poner en la fila? */
+  canQueue(): boolean
   onEnemyKilled(enemy: Enemy): void
   /** Desplazamiento del mundo cuando el héroe avanza anclado. */
   onScroll(dx: number): void
@@ -60,6 +62,8 @@ const SHIELD_COLORS = ['#c4b5fd', '#f5f3ff', '#a78bfa'] as const
  */
 export class CombatSystem {
   enemy: Enemy | null = null
+  /** Resto de la oleada: esperan en fila detrás del enemigo que pelea (no atacan). */
+  readonly queue: Enemy[] = []
   /** Enemigos reproduciendo su animación de muerte. */
   readonly dying: Enemy[] = []
   readonly projectiles = new ProjectileSystem()
@@ -101,8 +105,15 @@ export class CombatSystem {
 
     if (!this.enemy && !this.resting) {
       this.spawnTimer -= dt
-      if (this.spawnTimer <= 0) this.spawn(this.hooks.createNextEnemy())
+      if (this.spawnTimer <= 0) {
+        // El siguiente de la fila toma el relevo; si no hay, llega uno nuevo.
+        const next = this.queue.shift()
+        if (next) this.enemy = next
+        else this.spawn(this.hooks.createNextEnemy())
+        this.fillQueue()
+      }
     }
+    this.moveQueue(dt)
     const enemy = this.enemy
     const enemyImpact = enemy ? enemy.tick(dt) : false
 
@@ -176,8 +187,53 @@ export class CombatSystem {
     this.dying.length = w
   }
 
+  /** Llena la fila con el resto de la oleada (hasta `EXPEDITION.visibleQueue`). */
+  private fillQueue(): void {
+    if (this.resting || !this.enemy) return
+    while (this.queue.length < EXPEDITION.visibleQueue && this.hooks.canQueue()) {
+      const e = this.hooks.createNextEnemy()
+      const prev = this.queue[this.queue.length - 1] ?? this.enemy
+      e.x = Math.max(this.spawnX, prev.x + prev.width + 10)
+      e.feetY = this.hero.feetY
+      this.queue.push(e)
+    }
+  }
+
+  /** La fila avanza detrás del enemigo actual, cada uno a su hueco. */
+  private moveQueue(dt: number): void {
+    let prev: Enemy | null = this.enemy
+    for (const e of this.queue) {
+      e.tick(dt)
+      e.tickChill(dt)
+      let moving = false
+      if (prev) {
+        const room = e.x - (prev.x + prev.width + 10)
+        if (room > 0.01) {
+          moving = true
+          const speed = room > COMBAT.approachDistance ? Math.max(e.def.speed, COMBAT.approachSpeed) : e.def.speed
+          e.x -= Math.min(room, speed * dt)
+        }
+      }
+      e.settle(moving)
+      prev = e
+    }
+  }
+
+  /** Retira la oleada en pantalla (caída del héroe, viaje, Ascensión). */
+  clearWave(): void {
+    this.enemy = null
+    this.queue.length = 0
+    this.projectiles.clear()
+  }
+
+  /** Retrasa la llegada del siguiente enemigo (pausa entre oleadas). */
+  delaySpawn(seconds: number): void {
+    this.spawnTimer = Math.max(this.spawnTimer, seconds)
+  }
+
   private scrollWorld(dx: number): void {
     if (this.enemy) this.enemy.x -= dx
+    for (const q of this.queue) q.x -= dx
     for (const d of this.dying) d.x -= dx
     this.projectiles.scroll(dx)
     this.fx.scroll(dx)
@@ -193,6 +249,9 @@ export class CombatSystem {
   /** Invoca un enemigo inmediatamente, retirando el actual sin recompensa (Jefe Pomodoro). */
   forceSpawn(enemy: Enemy): void {
     this.projectiles.clear()
+    // El enemigo que peleaba vuelve a la fila: la oleada sigue tras el Jefe Pomodoro.
+    const current = this.enemy
+    if (current && !current.dead) this.queue.unshift(current)
     this.spawn(enemy)
   }
 
@@ -450,7 +509,8 @@ export class CombatSystem {
     this.fx.events.push({ type: 'enemyKilled', boss: enemy.def.isBoss })
     this.dying.push(enemy)
     this.enemy = null
-    this.spawnTimer = COMBAT.respawnDelay
+    // Con fila, el siguiente avanza casi sin pausa; si no, llega uno nuevo.
+    this.spawnTimer = this.queue.length > 0 ? 0.15 : COMBAT.respawnDelay
     this.projectiles.clear()
     this.hooks.onEnemyKilled(enemy)
   }
@@ -460,7 +520,7 @@ export class CombatSystem {
     this.fx.text('¡De pie!', this.hero.centerX, this.hero.feetY - this.hero.height - 6, 'heal')
     // Reinicia al enemigo actual (vida completa, desde el borde derecho).
     const current = this.enemy
-    if (current) this.spawn(new Enemy(current.def, current.wave))
+    if (current) this.spawn(new Enemy(current.def, current.wave, current.baseMods, current.elite))
   }
 
   /** Reubica tras un cambio de tamaño. */
@@ -471,5 +531,6 @@ export class CombatSystem {
       this.enemy.x = Math.min(this.enemy.x, this.spawnX)
     }
     for (const d of this.dying) d.feetY = feetY
+    for (const q of this.queue) q.feetY = feetY
   }
 }

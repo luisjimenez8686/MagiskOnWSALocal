@@ -1223,3 +1223,9 @@ select {
 .story-page {
   text-align: right;
 }
+
+/* ---------- Poder recomendado (Mapa) ---------- */
+.region-power {
+  margin-top: 3px;
+  font-weight: bold;
+}

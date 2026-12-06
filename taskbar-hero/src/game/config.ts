@@ -112,9 +112,17 @@ export const DAILY_QUESTS = {
 
 /** Mapa del Reino: expediciones elegibles por región. */
 export const EXPEDITION = {
-  /** Tramos por expedición: 1–4 enemigos del bioma, 5 = Jefe de la Región. */
+  /** Tramos por expedición: 4 oleadas de enemigos del bioma, 5 = Jefe de la Región. */
   stages: 5,
+  /** Enemigos de la oleada en Nv.1 (el último es una Élite); +1 cada `waveGrowthEvery` niveles. */
   enemiesPerStage: 3,
+  waveGrowthEvery: 2,
+  maxWaveSize: 6,
+  /** Enemigos de la oleada esperando en fila detrás del que pelea. */
+  visibleQueue: 2,
+  /** Pausa entre oleadas (s) y vida que recupera el héroe al superar una. */
+  wavePause: 2.5,
+  waveHealRatio: 0.35,
   /** Oleadas equivalentes de poder por nivel de expedición (escala de vida/daño/botín). */
   powerPerTier: 5,
   /** Crisis del Día. */

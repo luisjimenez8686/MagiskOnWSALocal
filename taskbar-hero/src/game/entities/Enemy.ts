@@ -3,6 +3,7 @@ import { Combatant } from './Combatant'
 import type { Rect } from '../types'
 
 import { BOSS_TUNING, type EnemyDef } from './EnemyRegistry'
+import { ELITE, eliteMods, type EliteAffix } from './EliteAffixes'
 
 export {
   ENEMY_DEFS,
@@ -69,19 +70,28 @@ export class Enemy extends Combatant {
   /** Escudo restante (absorbe daño antes que la vida). */
   shield = 0
   maxShield: number
+  /** Modificadores efectivos (región + Élite). */
+  readonly mods: Readonly<EnemyMods>
 
   constructor(
     public readonly def: EnemyDef,
     public readonly wave: number,
-    public readonly mods: Readonly<EnemyMods> = NO_MODS,
+    /** Modificadores de la región, sin la Élite (para recrearlo igual). */
+    public readonly baseMods: Readonly<EnemyMods> = NO_MODS,
+    /** Afijo de Élite (último enemigo de cada oleada) o null. */
+    public readonly elite: EliteAffix | null = null,
   ) {
+    const mods = elite ? eliteMods(baseMods, elite) : baseMods
     super(def.width, def.height, Math.max(1, Math.round(def.hp * waveScale(wave, WAVE_SCALING.hp) * mods.hpMult)))
+    this.mods = mods
     this.maxShield = Math.round(this.maxHp * mods.shieldRatio)
     this.shield = this.maxShield
     this.attack = Math.max(1, Math.round(def.attack * waveScale(wave, WAVE_SCALING.attack) * mods.damageMult))
-    this.gold = Math.max(1, Math.round(def.gold * waveScale(wave, WAVE_SCALING.reward)))
-    this.xp = Math.max(1, Math.round(def.xp * (1 + (Math.max(1, wave) - 1) * ENEMY_XP_PER_WAVE)))
-    this.displayName = def.name
+    const eliteGold = elite ? ELITE.goldMult : 1
+    const eliteXp = elite ? ELITE.xpMult : 1
+    this.gold = Math.max(1, Math.round(def.gold * waveScale(wave, WAVE_SCALING.reward) * eliteGold))
+    this.xp = Math.max(1, Math.round(def.xp * (1 + (Math.max(1, wave) - 1) * ENEMY_XP_PER_WAVE) * eliteXp))
+    this.displayName = elite ? `${def.name} ${elite.name}` : def.name
     this.anim.loop('walk')
   }
 

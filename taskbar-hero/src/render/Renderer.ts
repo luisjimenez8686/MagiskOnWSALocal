@@ -188,6 +188,11 @@ export class Renderer {
     this.drawLootBeams(world)
     const combat = world.combat
     for (const d of combat.dying) this.drawEnemy(d)
+    // La fila de la oleada, de atrás hacia delante.
+    for (let i = combat.queue.length - 1; i >= 0; i--) {
+      const q = combat.queue[i]
+      if (q) this.drawEnemy(q)
+    }
     if (combat.enemy) this.drawEnemy(combat.enemy)
     if (world.pet) this.drawPet(world.pet)
     this.drawHero(world)
@@ -384,6 +389,11 @@ export class Renderer {
     if (enemy.dead) return
     const barY = Math.min(top, enemy.bounds.y) - 7
     const barW = Math.max(26, enemy.width)
+    if (enemy.elite) {
+      // Élite: marco del color del afijo alrededor de la barra.
+      this.ctx.fillStyle = enemy.elite.color
+      this.ctx.fillRect(Math.round(enemy.centerX - barW / 2) - 2, Math.round(barY) - 2, barW + 4, 8)
+    }
     // Ventisca: tinte azul frío muy sutil en la barra de vida (ataque enemigo -20%).
     this.drawBar(enemy.centerX, barY, barW, 4, enemy.hp / enemy.maxHp, this.blizzard ? '#d9667a' : '#ef4444')
     // Barrera de Escarcha: escudo azul encima de la vida.
@@ -401,15 +411,15 @@ export class Renderer {
       ctx.fillStyle = '#7dd3fc'
       ctx.fillRect(ix, barY, 3, 4)
     }
-    if (enemy.def.id === 'chat_boss') {
+    if (enemy.def.id === 'chat_boss' || enemy.elite) {
       ctx.font = `bold 10px ${FONT}`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'bottom'
       ctx.lineWidth = 3
       ctx.strokeStyle = 'rgba(20, 12, 4, 0.9)'
       ctx.strokeText(enemy.displayName, Math.round(enemy.centerX), barY - 2)
-      ctx.fillStyle = '#c4b5fd'
-      ctx.fillText(enemy.displayName, Math.round(enemy.centerX), barY - 2)
+      ctx.fillStyle = enemy.elite ? enemy.elite.color : '#c4b5fd'
+      ctx.fillText(enemy.elite ? `★ ${enemy.displayName}` : enemy.displayName, Math.round(enemy.centerX), barY - 2)
     }
   }
 

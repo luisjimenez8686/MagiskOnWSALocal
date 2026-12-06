@@ -63,6 +63,8 @@ import { ExpeditionSystem, newExpeditionState, type ExpeditionResult } from './w
 import { MECHANICS, REGIONS, type MechanicDef, type PlayableRegionId } from './world/RegionRegistry'
 import { BIOME_ROSTERS } from './entities/EnemyRegistry'
 import { NO_MODS, type EnemyMods } from './entities/Enemy'
+import { ELITE, ELITE_AFFIXES } from './entities/EliteAffixes'
+import { heroPower, recommendedPower } from './progression/PowerRating'
 import { rollLootSlot, type DropSource, type LootContext } from './items/LootEngine'
 
 const VETERAN_FLAME = ['#fb923c', '#f59e0b', '#fde047'] as const
@@ -222,6 +224,8 @@ export class GameWorld {
       effectiveStats: () => this.effectiveStats(),
       classConfig: () => this.classConfig,
       createNextEnemy: () => this.createNextEnemy(),
+      // La fila solo se llena con enemigos de la expedición (nunca con el Jefe del Chat).
+      canQueue: () => this.pendingChatBoss === null && this.expedition.canSpawnMore,
       onEnemyKilled: (e) => this.onEnemyKilled(e),
       onScroll: (dx) => {
         this.biome.scroll(dx)
@@ -327,6 +331,26 @@ export class GameWorld {
 
   get soulsOnAscend(): number {
     return this.expedition.ascensionSouls
+  }
+
+  /** Índice de Poder del héroe (vida efectiva × daño por segundo). */
+  get heroPower(): number {
+    const e = this.effectiveStats()
+    return Math.round(
+      heroPower({
+        attack: e.attack,
+        attackSpeed: e.attackSpeed,
+        critChance: e.critChance,
+        critMultiplier: HERO_BASE.critMultiplier,
+        maxHp: this.stats.maxHp,
+        defensePercent: this.equipBonuses.defensePercent,
+      }),
+    )
+  }
+
+  /** Poder recomendado de un nivel de expedición. */
+  recommendedPower(region: PlayableRegionId, tier: number): number {
+    return Math.round(recommendedPower(region, tier))
   }
 
   /** Mecánica de combate de la región activa. */
@@ -1120,7 +1144,7 @@ export class GameWorld {
   debugJumpToBoss(): void {
     this.expedition.jumpToBoss()
     this.syncPower()
-    this.combat.enemy = null
+    this.combat.clearWave()
   }
 
   /** Debug: rota la Crisis del Día. */
@@ -1415,7 +1439,9 @@ export class GameWorld {
     const nightChance = this.dayNight.isNight ? DAY_NIGHT.nightEnemyChance : 0
     const exp = this.expedition
     this.syncPower()
-    const enemy = new Enemy(ENEMY_DEFS[exp.nextEnemy(this.rng, nightChance)], p.wave, this.regionMods())
+    const next = exp.nextEnemy(this.rng, nightChance)
+    const elite = next.elite ? ELITE_AFFIXES[exp.region.biomeId] : null
+    const enemy = new Enemy(ENEMY_DEFS[next.id], p.wave, this.regionMods(), elite)
     if (exp.isBossStage) {
       this.fx.notify(exp.region.bossNarrative.introLine, 4)
       this.fx.shake.shake('heavy')
@@ -1452,9 +1478,8 @@ export class GameWorld {
   /** Limpia el encuentro actual (viaje, ascensión, reinicio). */
   private resetEncounter(): void {
     const c = this.combat
-    c.enemy = null
+    c.clearWave()
     c.dying.length = 0
-    c.projectiles.clear()
     // La Definitiva en curso se cancela (la energía se conserva).
     this.ultimate.reset()
   }
@@ -1466,11 +1491,32 @@ export class GameWorld {
 
   /** El héroe cayó: si fue contra el Jefe de la Región, se retrocede al tramo 1 (sin perder nada). */
   private onHeroDown(enemy: Enemy): void {
-    if (!this.isRegionBoss(enemy)) return
-    this.expedition.retreat()
+    const exp = this.expedition
+    if (this.isRegionBoss(enemy)) {
+      exp.retreat()
+      this.syncPower()
+      this.combat.clearWave()
+      this.combat.delaySpawn(HERO_BASE.reviveTime)
+      this.fx.notify(`Retirada: vuelves a la Oleada 1 de ${exp.region.shortName} Nv.${exp.tier}`, 3)
+      return
+    }
+    // El Jefe Pomodoro y el del Chat se repiten tal cual; una oleada perdida empieza de nuevo.
+    if (enemy.def.id === 'dragon_golden' || enemy.def.id === 'chat_boss') return
+    exp.resetWave()
     this.syncPower()
-    this.combat.enemy = null
-    this.fx.notify(`Retirada: vuelves al tramo 1 de ${this.expedition.region.shortName} Nv.${this.expedition.tier}`, 3)
+    this.combat.clearWave()
+    this.combat.delaySpawn(HERO_BASE.reviveTime)
+    this.fx.notify(`¡Oleada ${exp.state.stage} perdida! Mejora a tu héroe y vuelve a intentarlo`, 3)
+  }
+
+  /** Oleada superada: respiro, curación parcial y aviso de la siguiente (o del Jefe). */
+  private onWaveCleared(stage: number): void {
+    const exp = this.expedition
+    if (!this.hero.dead) this.hero.heal(this.hero.maxHp * EXPEDITION.waveHealRatio)
+    this.combat.delaySpawn(EXPEDITION.wavePause)
+    const done = stage - 1
+    const next = stage >= EXPEDITION.stages ? '¡el Jefe se acerca!' : `Oleada ${stage}/${exp.waveCount}: ${exp.waveSize} enemigos`
+    this.fx.notify(`Oleada ${done}/${exp.waveCount} superada · ${next}`, 2.5)
   }
 
   /** Contexto de botín de la expedición actual. */
@@ -1545,7 +1591,7 @@ export class GameWorld {
       if (outcome.kind !== 'none') this.refillEclipseShield()
       if (outcome.kind === 'stage') {
         this.fx.bus.emit({ type: 'expedition_stage', region: exp.state.activeRegion, tier: exp.tier, stage: outcome.stage })
-        this.fx.notify(outcome.stage >= EXPEDITION.stages ? `¡Tramo ${outcome.stage}/${EXPEDITION.stages}: el Jefe se acerca!` : `Tramo ${outcome.stage}/${EXPEDITION.stages}`, 2)
+        this.onWaveCleared(outcome.stage)
       } else if (outcome.kind === 'completed') {
         this.onExpeditionCompleted(outcome.result)
       }
@@ -1556,7 +1602,7 @@ export class GameWorld {
     this.fx.bus.emit({ type: 'enemy_killed', enemy: enemy.def.id, boss: enemy.def.isBoss, night: nocturnal })
     if (enemy.def.isBoss) this.fx.bus.emit({ type: 'boss_killed', enemy: enemy.def.id })
     this.gainXp(xp)
-    this.rollLoot(source, x, top, nocturnal ? DAY_NIGHT.nightDropMult : 1)
+    this.rollLoot(source, x, top, (nocturnal ? DAY_NIGHT.nightDropMult : 1) * (enemy.elite ? ELITE.dropMult : 1))
     this.requestSave()
   }
 
