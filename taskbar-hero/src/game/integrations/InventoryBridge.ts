@@ -1,6 +1,6 @@
 import { fuseItems } from '../items/ForgeSystem'
 import { addToInventory, stampNewItem, type AddResult, type InventoryState } from '../items/Inventory'
-import { ITEM_DEFS, MYTHIC_DEFS, RARITIES, type Item, type ItemDef, type MythicDef, type Rarity } from '../items/ItemCatalog'
+import { CELESTIAL_DEFS, ITEM_DEFS, MYTHIC_DEFS, RARITIES, type Item, type ItemDef, type MythicDef, type Rarity } from '../items/ItemCatalog'
 import { rollCombatDrop, rollGuaranteedDrop, type DropSource, type LootContext } from '../items/LootEngine'
 import type { Rng } from '../types'
 
@@ -195,6 +195,18 @@ export function exportSteamItemDefsJson(): string {
       marketable: def.marketable,
       tags: [...def.steamTags, 'rarity:mythic'].join(';'),
       name_color: hex(RARITIES.mythic.color),
+    })
+  }
+  for (const def of CELESTIAL_DEFS) {
+    items.push({
+      itemdefid: def.defId,
+      type: 'item',
+      name: def.name,
+      description: `${def.lore} — ${def.passiveText}`,
+      tradable: def.tradable,
+      marketable: def.marketable,
+      tags: [...def.steamTags, 'rarity:celestial'].join(';'),
+      name_color: hex(RARITIES.celestial.color),
     })
   }
   // Generador de drops por tiempo jugado: rarezas piramidales sin Míticos garantizados.

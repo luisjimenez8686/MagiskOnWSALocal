@@ -78,10 +78,11 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
   classes/             ClassRegistry (Paladín, Montaraz, Archimago)
   abilities/           UltimateSystem (Definitivas por clase: Golpe Sagrado, Lluvia de Flechas, Meteorito;
                        energía +2 pulso/+4 ataque/+8 muerte, auto solo con enemigo en rango)
-  items/               ItemCatalog (armas/armaduras/herramientas, 6 rarezas, 9 Míticos, defId estables
+  items/               ItemCatalog (armas/armaduras/herramientas, 7 rarezas, 9 Míticos y 8 Celestiales con 2 pasivas, defId estables
                        compatibles con Steam), Inventory (bóveda de 24, 3 ranuras, candados, series),
-                       ForgeSystem (fusión 3→1 por slot hasta Legendario; nunca Míticos),
-                       LootEngine (tablas piramidales exactas, slot por región, drops garantizados)
+                       ForgeSystem (fusión 3→1 por slot hasta Legendario; nunca Míticos ni Celestiales),
+                       LootEngine (tablas piramidales exactas, slot por región, drops garantizados; Celestiales
+                       solo de jefes de Costa/Ciudadela Astral y raramente del Jefe Pomodoro)
   integrations/        InventoryBridge (IInventoryProvider: LocalMock hoy, stub de Steam Inventory,
                        exportSteamItemDefsJson)
   world/               BiomeSystem (6 biomas: Bosque, Catacumbas, Volcán, Páramo, Costa Abisal, Ciudadela

@@ -99,7 +99,7 @@ export function fuseItems(inv: InventoryState, instanceIds: readonly string[], w
   const picked = inv.items.filter((w) => instanceIds.includes(w.instanceId))
   const first = picked[0]
   if (!first || picked.length !== FORGE.fuseCount) return null
-  if (first.rarity === 'legendary' || first.rarity === 'mythic') return null
+  if (first.rarity === 'legendary' || first.rarity === 'mythic' || first.rarity === 'celestial') return null
   if (picked.some((w) => w.locked || w.slot !== first.slot || w.rarity !== first.rarity)) return null
   const rarity = first.rarity
   const ids = new Set(picked.map((w) => w.instanceId))

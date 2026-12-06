@@ -152,13 +152,23 @@ export class SoundSystem {
     if (!ctx) return
     if (ctx.state === 'suspended') void ctx.resume()
     const t = ctx.currentTime + 0.005
-    const mythic = rarity === 'mythic'
-    const notes = mythic ? [523, 659, 784, 1047, 1319, 1568, 2093] : [587, 740, 880, 1175, 1480]
+    const celestial = rarity === 'celestial'
+    const mythic = rarity === 'mythic' || celestial
+    const notes = celestial
+      ? [392, 523, 659, 784, 1047, 1319, 1568, 2093, 2637]
+      : mythic
+        ? [523, 659, 784, 1047, 1319, 1568, 2093]
+        : [587, 740, 880, 1175, 1480]
     notes.forEach((f, i) => this.tone('square', f, t + i * 0.08, 0.14, 0.09))
     notes.forEach((f, i) => this.tone('triangle', f / 2, t + i * 0.08, 0.18, 0.08))
     const end = t + notes.length * 0.08
     this.tone('sine', mythic ? 2637 : 1760, end, 0.7, 0.08)
     if (mythic) this.tone('sine', 3136, end + 0.15, 0.8, 0.05)
+    if (celestial) {
+      // Coro de campanas: quinta y octava suspendidas.
+      this.tone('sine', 1568, end + 0.3, 1.2, 0.05)
+      this.tone('sine', 2349, end + 0.45, 1.2, 0.04)
+    }
   }
 
   /** Martillo y forja al reconstruir un edificio del Bastión. */

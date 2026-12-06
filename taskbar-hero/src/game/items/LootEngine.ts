@@ -12,15 +12,21 @@ export type DropSource = 'normal' | 'boss' | 'pomodoro' | 'treasure' | 'merchant
 
 /** Tablas base en %. Normal: 20% de drop. Jefe / Pomodoro / Goblin: 100%. */
 export const RARITY_TABLES: Readonly<Record<DropSource, Readonly<Record<Rarity, number>>>> = {
-  normal: { common: 62, uncommon: 24, rare: 9.5, epic: 3.5, legendary: 0.95, mythic: 0.05 },
-  boss: { common: 0, uncommon: 45, rare: 35, epic: 15.5, legendary: 4.35, mythic: 0.15 },
-  pomodoro: { common: 0, uncommon: 45, rare: 35, epic: 15.5, legendary: 4.35, mythic: 0.15 },
-  treasure: { common: 0, uncommon: 45, rare: 35, epic: 15.5, legendary: 4.35, mythic: 0.15 },
+  normal: { common: 62, uncommon: 24, rare: 9.5, epic: 3.5, legendary: 0.95, mythic: 0.05, celestial: 0 },
+  boss: { common: 0, uncommon: 45, rare: 35, epic: 15.5, legendary: 4.35, mythic: 0.15, celestial: 0 },
+  pomodoro: { common: 0, uncommon: 45, rare: 35, epic: 15.5, legendary: 4.35, mythic: 0.15, celestial: 0 },
+  treasure: { common: 0, uncommon: 45, rare: 35, epic: 15.5, legendary: 4.35, mythic: 0.15, celestial: 0 },
   /** El mercader solo vende Épicos y Legendarios (nunca Míticos). */
-  merchant: { common: 0, uncommon: 0, rare: 0, epic: 70, legendary: 30, mythic: 0 },
+  merchant: { common: 0, uncommon: 0, rare: 0, epic: 70, legendary: 30, mythic: 0, celestial: 0 },
   /** Cofres de hito (con `minRarity`). */
-  chest: { common: 0, uncommon: 0, rare: 64.8, epic: 30, legendary: 5, mythic: 0.2 },
+  chest: { common: 0, uncommon: 0, rare: 64.8, epic: 30, legendary: 5, mythic: 0.2, celestial: 0 },
 }
+
+/**
+ * Celestiales (super legendarios): no están en las tablas; se tiran aparte solo en jefes.
+ * Región: `lootBias.celestialChance` (Costa Abisal / Ciudadela Astral). Jefe Pomodoro: global.
+ */
+export const CELESTIAL_POMODORO_CHANCE = 0.003
 
 export const DROP_CHANCE: Readonly<Record<DropSource, number>> = {
   normal: 0.2,
@@ -103,8 +109,11 @@ export function rollCombatDrop(
 ): CombatDrop | null {
   const crisis = ctx.isDailyCrisis ? EXPEDITION.crisisDropMult : 1
   if (rng() >= Math.min(1, DROP_CHANCE[source] * chanceMult * crisis * luck)) return null
-  const rarity = rollRarity(rng, source, luck * regionRarityMult(ctx.regionId, source))
   const slot = rollLootSlot(rng, ctx.regionId)
+  const celestialChance =
+    source === 'boss' ? (REGIONS[ctx.regionId].lootBias.celestialChance ?? 0) : source === 'pomodoro' ? CELESTIAL_POMODORO_CHANCE : 0
+  const rarity: Rarity =
+    celestialChance > 0 && rng() < celestialChance * luck ? 'celestial' : rollRarity(rng, source, luck * regionRarityMult(ctx.regionId, source))
   return { slot, item: generateItem(rng, slot, Math.max(1, ctx.itemLevel), rarity, now, undefined, ctx.weaponKind) }
 }
 

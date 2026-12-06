@@ -2,19 +2,24 @@ import type { ClassId } from '../classes/ClassRegistry'
 import { pick, type Rng } from '../types'
 
 /**
- * Catálogo unificado de objetos (armas, armaduras y herramientas/reliquias) con 6 rarezas
- * piramidales y 9 Míticos únicos. Lógica pura.
+ * Catálogo unificado de objetos (armas, armaduras y herramientas/reliquias) con 7 rarezas
+ * piramidales, 9 Míticos únicos y 8 Celestiales (super legendarios, dos pasivas). Lógica pura.
  *
  * Cada plantilla tiene un `defId` numérico ESTABLE (no reutilizar nunca un id: los guardados y el
  * futuro Steam Inventory Service lo referencian): Armas 1001–1099, Armaduras 2001–2099,
- * Herramientas 3001–3099 y Míticos 9001–9099.
+ * Herramientas 3001–3099, Míticos 9001–9099 y Celestiales 9501–9599.
  */
 
 export type ItemSlot = 'weapon' | 'armor' | 'tool'
 export const ITEM_SLOTS: readonly ItemSlot[] = ['weapon', 'armor', 'tool']
 
-export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic'
-export const RARITY_ORDER: readonly Rarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic']
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic' | 'celestial'
+export const RARITY_ORDER: readonly Rarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic', 'celestial']
+
+/** Rarezas de objetos únicos con pasiva (no se generan con plantillas normales). */
+export function isUniqueRarity(r: Rarity): boolean {
+  return r === 'mythic' || r === 'celestial'
+}
 
 export type Enchant = 'fire' | 'ice' | 'lightning'
 
@@ -100,6 +105,7 @@ export const RARITIES: Readonly<Record<Rarity, RarityInfo>> = {
   epic: { label: 'Épico', color: '#a855f7', mult: 1.8, secondaryCount: 2, secondaryMult: 1.2 },
   legendary: { label: 'Legendario', color: '#f59e0b', mult: 2.5, secondaryCount: 2, secondaryMult: 2 },
   mythic: { label: 'Mítico', color: '#f43f5e', mult: 3.2, secondaryCount: 2, secondaryMult: 2.5 },
+  celestial: { label: 'Celestial', color: '#22d3ee', mult: 4.2, secondaryCount: 3, secondaryMult: 3 },
 }
 
 export function rarityIndex(r: Rarity): number {
@@ -133,6 +139,8 @@ export interface ItemDef {
 export interface MythicDef extends ItemDef {
   lore: string
   passive: MythicPassive
+  /** Segunda pasiva (solo Celestiales). */
+  passive2?: MythicPassive
   passiveText: string
   /** Colores del aura sobre el héroe. */
   aura: readonly string[]
@@ -263,7 +271,69 @@ export const MYTHIC_DEFS: readonly MythicDef[] = [
     'Quien bebe de él ve su propio porvenir.', 'destiny', '+15% suerte de botín y +25% XP', AURA_STAR),
 ]
 
-const DEF_BY_ID = new Map<number, ItemDef | MythicDef>([...ITEM_DEFS, ...MYTHIC_DEFS].map((d) => [d.defId, d]))
+const AURA_CELESTIAL = ['#22d3ee', '#a78bfa', '#fde68a', '#f5f3ff'] as const
+const AURA_TIDE = ['#22d3ee', '#5eead4', '#ffffff'] as const
+
+const celestial = (
+  defId: number,
+  slot: ItemSlot,
+  name: string,
+  icon: string,
+  primary: readonly ItemStatKey[],
+  lore: string,
+  passives: readonly [MythicPassive, MythicPassive],
+  passiveText: string,
+  aura: readonly string[],
+  kind?: WeaponKind,
+): MythicDef => ({
+  ...mythic(defId, slot, name, icon, primary, lore, passives[0], passiveText, aura),
+  passive2: passives[1],
+  marketable: false,
+  steamTags: [`slot:${slot}`, 'celestial:unique', ...(kind ? [`kind:${kind}`] : [])],
+})
+
+/**
+ * Celestiales: objetos super legendarios. Solo caen de los jefes de la Costa Abisal y la Ciudadela
+ * Astral (y, muy raramente, del Jefe Pomodoro). Cada uno combina DOS pasivas míticas.
+ */
+export const CELESTIAL_DEFS: readonly MythicDef[] = [
+  celestial(9501, 'weapon', 'Espada del Amanecer Eterno', '⚔️', ['attack', 'critChance'],
+    'El primer rey la clavó en el horizonte para que el sol no volviera a ponerse.',
+    ['dawnStrike', 'chainLightning'], 'Golpe de Luz (20%) + Rayo en Cadena (30%)', AURA_CELESTIAL, 'melee'),
+  celestial(9502, 'weapon', 'Arco de la Constelación', '🏹', ['attack', 'attackSpeed'],
+    'Cada flecha es una estrella que regresa a su lugar en el cielo.',
+    ['chainLightning', 'meteor'], 'Rayo en Cadena (30%) + Meteorito cada 5 ataques', AURA_CELESTIAL, 'ranged'),
+  celestial(9503, 'weapon', 'Báculo del Fin de las Estrellas', '🪄', ['attack', 'critChance'],
+    'Arrancado de la mano del Rey Eclipsado: todavía recuerda cómo apagar soles.',
+    ['meteor', 'dawnStrike'], 'Meteorito cada 5 ataques + Golpe de Luz (20%)', AURA_CELESTIAL, 'magic'),
+  celestial(9504, 'armor', 'Égida del Primer Rey', '🛡️', ['maxHp', 'defensePercent'],
+    'Protegió al Reino antes de que tuviera nombre.',
+    ['revive', 'eclipseShield'], 'Resucita cada 60 s + Escudo del 25% en cada tramo', AURA_CELESTIAL),
+  celestial(9505, 'armor', 'Coraza de Escamas del Leviatán', '🛡️', ['maxHp', 'defensePercent'],
+    'Las mareas obedecen a quien la viste.',
+    ['reflect', 'eclipseShield'], 'Refleja el 25% del daño + Escudo del 25% en cada tramo', AURA_TIDE),
+  celestial(9506, 'tool', 'Astrolabio del Destino', '🧭', ['luckPercent', 'xpPercent'],
+    'Señala siempre hacia el próximo tesoro… y hacia el próximo peligro.',
+    ['destiny', 'timeStop'], '+15% suerte y +25% XP · +50% recompensas de Pomodoro', AURA_CELESTIAL),
+  celestial(9507, 'tool', 'Corona Celestial de Midas', '👑', ['goldPercent', 'xpPercent'],
+    'Convierte en oro hasta la luz de las estrellas.',
+    ['midas', 'destiny'], '+40% Oro y monedas extra · +15% suerte y +25% XP', AURA_CELESTIAL),
+  celestial(9508, 'tool', 'Caracola de la Marea Eterna', '🐚', ['pomodoroPercent', 'goldPercent'],
+    'Al soplarla, el tiempo se detiene como el mar antes de la ola.',
+    ['timeStop', 'midas'], '+50% recompensas de Pomodoro · +40% Oro', AURA_TIDE),
+]
+
+const DEF_BY_ID = new Map<number, ItemDef | MythicDef>([...ITEM_DEFS, ...MYTHIC_DEFS, ...CELESTIAL_DEFS].map((d) => [d.defId, d]))
+
+export function getCelestialDef(defId: number): MythicDef | undefined {
+  const d = DEF_BY_ID.get(defId)
+  return d && 'passive2' in d ? d : undefined
+}
+
+/** Pasivas de un objeto único (Mítico: 1; Celestial: 2). */
+export function passivesOf(def: MythicDef): MythicPassive[] {
+  return def.passive2 ? [def.passive, def.passive2] : [def.passive]
+}
 
 export function getItemDef(defId: number): ItemDef | MythicDef | undefined {
   return DEF_BY_ID.get(defId)
@@ -352,11 +422,25 @@ const SECONDARY_POOL: Readonly<Record<ItemSlot, readonly ItemStatKey[]>> = {
 }
 
 /** Stats fijas de los Míticos (escalan con el nivel del objeto). */
-function mythicStats(def: MythicDef, level: number): ItemStats {
-  const m = RARITIES.mythic.mult
+function mythicStats(def: MythicDef, level: number, rng?: Rng): ItemStats {
+  const celestialItem = def.passive2 !== undefined
+  const info = RARITIES[celestialItem ? 'celestial' : 'mythic']
   const s: ItemStats = {}
-  for (const key of def.primary) s[key] = statValue(key, level, m, def.slot, true)
-  switch (def.passive) {
+  for (const key of def.primary) s[key] = statValue(key, level, info.mult, def.slot, true)
+  // Celestiales: 3 secundarias del slot además de sus pasivas.
+  if (celestialItem && rng) {
+    const pool = SECONDARY_POOL[def.slot].filter((k) => !def.primary.includes(k))
+    for (let i = 0; i < info.secondaryCount && pool.length > 0; i++) {
+      const key = pool.splice(Math.floor(rng() * pool.length), 1)[0]
+      if (key) s[key] = statValue(key, level, info.secondaryMult, def.slot, false)
+    }
+  }
+  for (const p of passivesOf(def)) applyPassiveStats(s, p)
+  return s
+}
+
+function applyPassiveStats(s: ItemStats, passive: MythicPassive): void {
+  switch (passive) {
     case 'dawnStrike':
       s.critChance = 0.08
       break
@@ -373,7 +457,6 @@ function mythicStats(def: MythicDef, level: number): ItemStats {
     default:
       break
   }
-  return s
 }
 
 // ------------------------------------------------------------------ Generación
@@ -448,9 +531,14 @@ export function generateItem(
   weaponKind?: WeaponKind,
 ): Item {
   const L = Math.max(1, Math.round(level))
-  if (rarity === 'mythic') {
-    const forced = defId !== undefined ? getMythicDef(defId) : undefined
-    const def = forced ?? pick(rng, MYTHIC_DEFS.filter((d) => d.slot === slot))
+  if (isUniqueRarity(rarity)) {
+    const catalog = rarity === 'celestial' ? CELESTIAL_DEFS : MYTHIC_DEFS
+    const forcedDef = defId !== undefined ? getMythicDef(defId) : undefined
+    const forced = forcedDef && (forcedDef.passive2 !== undefined) === (rarity === 'celestial') ? forcedDef : undefined
+    const inSlot = catalog.filter((d) => d.slot === slot)
+    // Armas celestiales: prefieren el tipo de la clase.
+    const own = weaponKind ? inSlot.filter((d) => d.steamTags.includes(`kind:${weaponKind}`)) : []
+    const def = forced ?? pick(rng, own.length > 0 && rng() < CLASS_WEAPON_BIAS ? own : inSlot)
     return {
       instanceId: newInstanceId(rng, now),
       defId: def.defId,
@@ -458,7 +546,7 @@ export function generateItem(
       name: def.name,
       rarity,
       itemLevel: L,
-      stats: mythicStats(def, L),
+      stats: mythicStats(def, L, rng),
       sellValue: sellValueFor(L, rarity),
       obtainedAt: now,
       locked: false,
@@ -504,7 +592,7 @@ export function describeItem(item: Item): string {
     if (v !== undefined) lines.push(formatStat(key, v))
   }
   const m = getMythicDef(item.defId)
-  if (m) lines.push(`✦ ${m.passiveText}`, `“${m.lore}”`)
+  if (m) lines.push(`${m.passive2 ? '✧✦' : '✦'} ${m.passiveText}`, `“${m.lore}”`)
   if (item.serial !== undefined) lines.push(formatSerial(item.serial))
   return lines.join('\n')
 }
@@ -571,7 +659,7 @@ export function computeEquipmentBonuses(equipped: readonly (Item | null)[], mult
     out.luckPercent += s.luckPercent ?? 0
     out.nightDamagePercent += (s.nightDamagePercent ?? 0) * mult
     const m = getMythicDef(item.defId)
-    if (m) out.passives.push(m.passive)
+    if (m) out.passives.push(...passivesOf(m))
     const rank = rarityIndex(item.rarity)
     if (rank >= rarityIndex('legendary') && rank > bestAura) {
       bestAura = rank

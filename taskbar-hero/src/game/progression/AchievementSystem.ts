@@ -70,6 +70,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'streak_14', name: 'Guardia Constante', description: 'Mantén una racha de 14 días', on: ['streak_day_completed'], check: (_c, e) => e.type === 'streak_day_completed' && e.streak >= 14 },
   { id: 'streak_30', name: 'Llama del Veterano', description: 'Mantén una racha de 30 días', on: ['streak_day_completed'], check: (_c, e) => e.type === 'streak_day_completed' && e.streak >= 30 },
   { id: 'mythic', name: 'Elegido del Destino', description: 'Consigue un objeto Mítico', on: ['weapon_looted'], check: (_c, e) => e.type === 'weapon_looted' && e.rarity === 'mythic' },
+  { id: 'celestial', name: 'Tocado por las Estrellas', description: 'Consigue un objeto Celestial', on: ['weapon_looted'], check: (_c, e) => e.type === 'weapon_looted' && e.rarity === 'celestial' },
   { id: 'night_owl', name: 'Búho Nocturno', description: 'Derrota 25 enemigos nocturnos', on: ['enemy_killed'], check: (c) => c.bestiary.nightKills >= 25 },
 ]
 

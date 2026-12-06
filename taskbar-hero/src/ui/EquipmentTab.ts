@@ -5,6 +5,7 @@ import { ENCHANTS } from '../game/items/ForgeSystem'
 import {
   describeItem,
   formatStat,
+  CELESTIAL_DEFS,
   isMarketable,
   ITEM_SLOTS,
   ITEM_STAT_KEYS,
@@ -143,7 +144,8 @@ export class EquipmentTab implements Tab {
         const seen = inv.discovered.includes(r)
         return h('span', { style: `color:${seen ? RARITIES[r].color : '#57534e'}`, title: `${RARITIES[r].label}${seen ? '' : ' (sin descubrir)'}` }, seen ? '◆' : '◇')
       }),
-      ` · Míticos ${inv.mythicsFound.length}/${MYTHIC_DEFS.length}`,
+      ` · Mít. ${inv.mythicsFound.filter((id) => id < 9500).length}/${MYTHIC_DEFS.length}`,
+      ` · Cel. ${inv.mythicsFound.filter((id) => id >= 9500).length}/${CELESTIAL_DEFS.length}`,
     )
   }
 

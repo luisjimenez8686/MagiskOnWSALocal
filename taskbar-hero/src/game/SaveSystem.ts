@@ -155,7 +155,8 @@ function parseItem(v: unknown, fallbackNow: number): Item | null {
   const defId = typeof rawDef === 'number' && isValidDefId(rawDef) ? rawDef : legacyWeaponDefId(name, level)
   const def = getItemDef(defId)
   const slot: ItemSlot = def?.slot ?? 'weapon'
-  if (rarity === 'mythic' && !(def && 'passive' in def)) return null
+  if (rarity === 'mythic' && !(def && 'passive' in def && def.passive2 === undefined)) return null
+  if (rarity === 'celestial' && !(def && 'passive2' in def)) return null
   const rawStats = asObj(o['stats'])
   const stats: ItemStats = {}
   for (const key of ITEM_STAT_KEYS) {
@@ -174,7 +175,7 @@ function parseItem(v: unknown, fallbackNow: number): Item | null {
     stats,
     sellValue: int(o['sellValue'], sellValueFor(level, rarity as Rarity), 0),
     obtainedAt: int(o['obtainedAt'], fallbackNow, 0),
-    locked: o['locked'] === true || ((rarity === 'legendary' || rarity === 'mythic') && o['locked'] === undefined),
+    locked: o['locked'] === true || ((rarity === 'legendary' || rarity === 'mythic' || rarity === 'celestial') && o['locked'] === undefined),
   }
   if (slot === 'weapon' && (enchant === 'fire' || enchant === 'ice' || enchant === 'lightning')) item.enchant = enchant
   if (typeof serial === 'number' && Number.isInteger(serial) && serial > 0) item.serial = serial
@@ -206,7 +207,7 @@ function parseVault(o: Obj, now: number): InventoryState {
   const all = [...inv.items, ...SLOTS.map((s) => inv.equipped[s])]
   for (const it of all) if (it?.serial !== undefined) next = Math.max(next, it.serial + 1)
   for (const it of all) {
-    if (it && it.serial === undefined && (it.rarity === 'legendary' || it.rarity === 'mythic')) it.serial = next++
+    if (it && it.serial === undefined && (it.rarity === 'legendary' || it.rarity === 'mythic' || it.rarity === 'celestial')) it.serial = next++
   }
   inv.nextSerial = next
   const disc = Array.isArray(vault['discovered']) ? vault['discovered'] : []

@@ -1617,6 +1617,12 @@ export class GameWorld {
     this.fx.text(`¡${item.name}!`, x, top - 40, 'loot', color)
     const rank = rarityIndex(item.rarity)
     if (rank >= rarityIndex('epic')) this.fx.beam(x, color)
+    if (item.rarity === 'celestial') {
+      // Celestial: doble haz, lluvia de estrellas y temblor de cámara.
+      this.fx.beam(x - 12, '#a78bfa')
+      this.fx.particles.goldenAura(x, this.feetY, 60, 24)
+      this.fx.shake.shakeCustom(4, 0.5)
+    }
     if (rank >= rarityIndex('legendary')) {
       this.fx.events.push({ type: 'rareDrop', rarity: item.rarity })
       const serial = item.serial !== undefined ? ` · ${formatSerial(item.serial)}` : ''
@@ -1661,6 +1667,14 @@ export class GameWorld {
   /** Debug: entrega un Mítico al azar (haz de luz, toast, aura y candado al instante). */
   debugMythicDrop(): void {
     const g = this.items.grantGuaranteed(this.dropContext(), 'mythic')
+    const h = this.hero
+    this.presentDrop(g, h.centerX + 40, h.feetY - h.height, false)
+    this.requestSave()
+  }
+
+  /** Debug: entrega un Celestial al azar (super legendario con dos pasivas). */
+  debugCelestialDrop(): void {
+    const g = this.items.grantGuaranteed(this.dropContext(), 'celestial')
     const h = this.hero
     this.presentDrop(g, h.centerX + 40, h.feetY - h.height, false)
     this.requestSave()

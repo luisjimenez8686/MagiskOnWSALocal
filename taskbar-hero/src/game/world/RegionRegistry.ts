@@ -87,6 +87,8 @@ export interface LootBias {
   rarityBonusBossOnly: boolean
   /** XP base extra de la región (Catacumbas +15%). */
   xpMult: number
+  /** Probabilidad de que un jefe suelte un Celestial (solo regiones del final). */
+  celestialChance?: number
 }
 
 export interface BossNarrative {
@@ -233,7 +235,7 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
     biomeId: 'coast',
     mapCoords: { x: 10, y: 22 },
     unlockCondition: { heroLevel: 14, seals: 3, label: 'Héroe Nv. 14 o 3 Sellos' },
-    lootBias: { slotWeights: { weapon: 0.4, armor: 0.2, tool: 0.4 }, rarityBonusMultiplier: 1.15, rarityBonusBossOnly: false, xpMult: 1.1 },
+    lootBias: { slotWeights: { weapon: 0.4, armor: 0.2, tool: 0.4 }, rarityBonusMultiplier: 1.15, rarityBonusBossOnly: false, xpMult: 1.1, celestialChance: 0.006 },
     worldMechanic: 'abyssal_tide',
     seal: 'Sello de la Marea',
     bossNarrative: {
@@ -257,7 +259,7 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
     biomeId: 'astral',
     mapCoords: { x: 58, y: 12 },
     unlockCondition: { heroLevel: 18, seals: 5, label: 'Héroe Nv. 18 o 5 Sellos' },
-    lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1.35, rarityBonusBossOnly: false, xpMult: 1.2 },
+    lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1.35, rarityBonusBossOnly: false, xpMult: 1.2, celestialChance: 0.012 },
     worldMechanic: 'astral_rift',
     seal: 'Sello de las Estrellas',
     bossNarrative: {

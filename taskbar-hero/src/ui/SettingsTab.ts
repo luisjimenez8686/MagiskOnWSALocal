@@ -214,6 +214,7 @@ export class SettingsTab implements Tab {
         debug('Simular +1 Día de Racha', () => world.debugAdvanceStreakDay()),
         debug('Cargar 100% Energía', () => world.debugChargeUltimate()),
         debug('Simular Drop Mítico', () => world.debugMythicDrop()),
+        debug('Simular Drop Celestial', () => world.debugCelestialDrop()),
         debug('Simular 10 Drops', () => world.debugTenDrops()),
         debug('Exportar Steam ItemDefs (JSON)', () => exportItemDefs()),
       ),

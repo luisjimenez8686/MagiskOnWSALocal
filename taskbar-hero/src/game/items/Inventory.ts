@@ -38,7 +38,8 @@ export function stampNewItem(inv: InventoryState, item: Item): void {
     inv.discovered.push(item.rarity)
     inv.discovered.sort((a, b) => rarityIndex(a) - rarityIndex(b))
   }
-  if (item.rarity === 'mythic' && !inv.mythicsFound.includes(item.defId)) inv.mythicsFound.push(item.defId)
+  // Colección de únicos (Míticos 9001+ y Celestiales 9501+).
+  if ((item.rarity === 'mythic' || item.rarity === 'celestial') && !inv.mythicsFound.includes(item.defId)) inv.mythicsFound.push(item.defId)
 }
 
 export function addToInventory(inv: InventoryState, item: Item): AddResult {
