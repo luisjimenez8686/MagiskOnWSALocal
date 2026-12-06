@@ -39,6 +39,30 @@ export function waveScale(wave: number, growth: number): number {
   return Math.pow(growth, Math.max(0, wave - 1))
 }
 
+/**
+ * Curva de dificultad de vida y daño enemigos por nivel de poder (oleada equivalente w):
+ *   escala = crecimiento^w * (1 + pendiente * w)^potencia
+ * La parte polinómica endurece los primeros niveles (cada nivel temprano cuesta) y crece de forma
+ * gradual después, al ritmo de las mejoras del héroe (sin un muro brusco). El oro sigue WAVE_SCALING.
+ */
+export const DIFFICULTY_CURVE = {
+  /** Vida: solo polinómica, (1 + 0.35·w)^3.2. Calibrada por simulación: un jugador que mejora
+   *  supera el Bosque Nv.3–4 en ~1 h, Nv.6–7 en ~3 h y Nv.10 en ~6–9 h. */
+  hpGrowth: 1,
+  /** Daño: exponencial suave (el golpe enemigo crece al ritmo de la vida del héroe). */
+  atkGrowth: 1.12,
+  slope: 0.35,
+  hpPower: 3.2,
+  atkPower: 0,
+}
+
+export function enemyScale(wave: number, stat: 'hp' | 'attack'): number {
+  const c = DIFFICULTY_CURVE
+  const w = Math.max(0, wave - 1)
+  const hp = stat === 'hp'
+  return Math.pow(hp ? c.hpGrowth : c.atkGrowth, w) * Math.pow(1 + c.slope * w, hp ? c.hpPower : c.atkPower)
+}
+
 export interface Burn {
   ticksLeft: number
   tickDamage: number
@@ -85,11 +109,11 @@ export class Enemy extends Combatant {
     public readonly elite: EliteAffix | null = null,
   ) {
     const mods = elite ? eliteMods(baseMods, elite) : baseMods
-    super(def.width, def.height, Math.max(1, Math.round(def.hp * waveScale(wave, WAVE_SCALING.hp) * mods.hpMult)))
+    super(def.width, def.height, Math.max(1, Math.round(def.hp * enemyScale(wave, 'hp') * mods.hpMult)))
     this.mods = mods
     this.maxShield = Math.round(this.maxHp * mods.shieldRatio)
     this.shield = this.maxShield
-    this.attack = Math.max(1, Math.round(def.attack * waveScale(wave, WAVE_SCALING.attack) * mods.damageMult))
+    this.attack = Math.max(1, Math.round(def.attack * enemyScale(wave, 'attack') * mods.damageMult))
     const eliteGold = elite ? ELITE.goldMult : 1
     const eliteXp = elite ? ELITE.xpMult : 1
     this.gold = Math.max(1, Math.round(def.gold * waveScale(wave, WAVE_SCALING.reward) * eliteGold))

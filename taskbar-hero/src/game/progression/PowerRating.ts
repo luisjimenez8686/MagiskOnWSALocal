@@ -1,6 +1,6 @@
 import { EXPEDITION, HERO_BASE } from '../config'
 import { ELITE_AFFIXES, eliteMods } from '../entities/EliteAffixes'
-import { NO_MODS, waveScale, WAVE_SCALING, type EnemyMods } from '../entities/Enemy'
+import { enemyScale, NO_MODS, type EnemyMods } from '../entities/Enemy'
 import { BIOME_ROSTERS, ENEMY_DEFS, type EnemyDef } from '../entities/EnemyRegistry'
 import { MECHANICS, REGIONS, type PlayableRegionId } from '../world/RegionRegistry'
 
@@ -48,8 +48,8 @@ export function regionEnemyMods(region: PlayableRegionId): EnemyMods {
 
 /** Vida (con escudo y regeneración aproximada) × daño por segundo de un enemigo. */
 function threat(def: EnemyDef, wave: number, mods: EnemyMods): number {
-  const hp = def.hp * waveScale(wave, WAVE_SCALING.hp) * mods.hpMult * (1 + mods.shieldRatio) * (1 + mods.regenRatio * 4)
-  const dps = def.attack * waveScale(wave, WAVE_SCALING.attack) * mods.damageMult * def.attackSpeed * mods.attackSpeedMult * (1 + mods.critChance)
+  const hp = def.hp * enemyScale(wave, 'hp') * mods.hpMult * (1 + mods.shieldRatio) * (1 + mods.regenRatio * 4)
+  const dps = def.attack * enemyScale(wave, 'attack') * mods.damageMult * def.attackSpeed * mods.attackSpeedMult * (1 + mods.critChance)
   return hp * dps
 }
 
@@ -74,16 +74,22 @@ export function recommendedPower(region: PlayableRegionId, tier: number): number
   const waveThreat = avg * (size - 1) + eliteAvg
   const bossThreat = threat(ENEMY_DEFS[roster.boss], wave(EXPEDITION.stages), mods)
   const raw = Math.sqrt(Math.max(waveThreat, bossThreat))
-  return RECOMMENDED_CALIBRATION.scale * Math.pow(raw, RECOMMENDED_CALIBRATION.exponent)
+  // En el Nv.1 el héroe sube varios niveles mientras lo juega: se pide menos de entrada.
+  const firstTier = Math.max(1, tier) === 1 ? FIRST_TIER_DISCOUNT : 1
+  return RECOMMENDED_CALIBRATION.scale * Math.pow(raw, RECOMMENDED_CALIBRATION.exponent) * firstTier
 }
 
 /**
  * Calibración con simulaciones de 6–8 h (las 3 clases): entre oleadas el héroe se cura un 35% y
  * el robo de vida, las mascotas, la Definitiva y los bonos del Bestiario (que crecen con las bajas)
  * ayudan cada vez más, así que la exigencia real crece algo más despacio que la teórica:
- * recomendado = 2 × amenaza^(0.5 × 0.833).
+ * recomendado = 10.7 × amenaza^(0.5 × 0.535). Recalibrada con la curva polinómica de vida enemiga:
+ * al superar cada nivel el héroe tenía 0.7–1.6× este valor.
  */
-export const RECOMMENDED_CALIBRATION = { scale: 2, exponent: 0.833 } as const
+/** Exigencia del primer nivel de expedición respecto a la teórica. */
+export const FIRST_TIER_DISCOUNT = 0.3
+
+export const RECOMMENDED_CALIBRATION = { scale: 10.7, exponent: 0.535 } as const
 
 export type PowerVerdict = 'easy' | 'fair' | 'risky' | 'deadly'
 

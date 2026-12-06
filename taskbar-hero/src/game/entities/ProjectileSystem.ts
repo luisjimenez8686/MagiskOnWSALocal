@@ -75,8 +75,14 @@ export class ProjectileSystem {
       if (!p) continue
       p.age += dt
       p.x += p.speed * dt
-      // El objetivo desapareció o murió: el proyectil se desvanece.
-      if (!target || target.id !== p.targetId || target.dead || p.age > 3) continue
+      if (p.age > 3) continue
+      // Sin objetivo vivo (entre enemigos de la oleada): sigue volando hasta que salga el siguiente.
+      if (!target || target.dead) {
+        this.projectiles[w++] = p
+        continue
+      }
+      // Su objetivo murió antes del impacto: busca al siguiente de la fila (sin daño perdido).
+      if (target.id !== p.targetId) p.targetId = target.id
       if (p.x >= target.x + 2) {
         this.hits.push({ projectile: p, enemy: target })
         continue

@@ -582,7 +582,7 @@ export class CombatSystem {
     this.enemy = null
     // Con fila, el siguiente avanza casi sin pausa; si no, llega uno nuevo.
     this.spawnTimer = this.queue.length > 0 ? 0.15 : COMBAT.respawnDelay
-    this.projectiles.clear()
+    // Las flechas y bolas de fuego en vuelo siguen hacia el siguiente de la fila (no se pierden).
     this.hooks.onEnemyKilled(enemy)
   }
 
