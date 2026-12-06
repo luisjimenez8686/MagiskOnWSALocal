@@ -76,7 +76,8 @@ shared/                Contratos IPC compartidos
 src/game/              Lógica pura del juego (sin DOM / sin Electron)
   entities/            Combatant, Hero, Enemy, EnemyRegistry (bestiario medieval por bioma), ProjectileSystem, PetSystem,
                        EliteAffixes (Élite con afijo del bioma al final de cada oleada)
-  classes/             ClassRegistry (Paladín, Montaraz, Archimago)
+  classes/             ClassRegistry (Paladín, Montaraz, Archimago), TalentSystem (4 Talentos por clase, 20 rangos,
+                       Emblemas de Valor de Élites y Jefes, Rango del héroe con insignias; persisten al Ascender)
   abilities/           UltimateSystem (Definitivas por clase: Golpe Sagrado, Lluvia de Flechas, Meteorito;
                        energía +2 pulso/+4 ataque/+8 muerte, auto solo con enemigo en rango)
   items/               ItemCatalog (armas/armaduras/herramientas, 7 rarezas, 9 Míticos y 8 Celestiales con 2 pasivas, defId estables
@@ -92,7 +93,8 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        partículas), WorldEventSystem (goblin/mercader), DayNightSystem (día/atardecer/noche con la hora real),
                        RegionRegistry (6 regiones jugables + Trono del Vacío próximamente; la Ascensión sigue pidiendo 4 Sellos), ExpeditionSystem (4 oleadas
                        de 3–6 enemigos en fila visible + Jefe; caer reinicia la oleada; jefe,
-                       crisis del día, sellos, ascensión)
+                       crisis del día, sellos, ascensión, Retirada táctica: 3 oleadas perdidas seguidas con
+                       Auto-Avanzar → vuelve al último nivel superado a entrenar)
   events/              FxEvents (presentación), GameEventBus (dominio)
   story/               StoryCampaign (Crónica del Reino: 9 actos con 7 personajes, se desbloquean con el
                        avance real de expediciones/ascensión; solo se guardan actos leídos y anunciados;

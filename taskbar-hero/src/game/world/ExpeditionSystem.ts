@@ -119,6 +119,8 @@ export class ExpeditionSystem {
   banner: Banner | null = null
   /** Enemigos ya creados en la oleada actual (en pantalla o derrotados). No se guarda. */
   private spawned = 0
+  /** Oleadas perdidas seguidas en el nivel actual (Retirada táctica). No se guarda. */
+  private losses = 0
 
   constructor(public state: ExpeditionState) {}
 
@@ -234,6 +236,23 @@ export class ExpeditionSystem {
     this.spawned = 0
   }
 
+  /**
+   * Cuenta una oleada (o Jefe) perdida. Con Auto-Avanzar, tras `retreatAfterLosses` seguidas en
+   * un nivel aún no superado, vuelve al último superado para entrenar. Devuelve el nivel al que
+   * se retiró o null.
+   */
+  registerLoss(): number | null {
+    this.losses++
+    const r = this.progress
+    if (!this.state.autoAdvance || this.losses < EXPEDITION.retreatAfterLosses) return null
+    if (r.selectedTier <= Math.max(1, r.highestTierCleared)) return null
+    this.losses = 0
+    r.selectedTier = Math.max(1, r.highestTierCleared)
+    this.state.stage = 1
+    this.resetWave()
+    return r.selectedTier
+  }
+
   /** Registra una baja de la expedición. `regionBoss`: era el Jefe del tramo 5. */
   registerKill(regionBoss: boolean): KillOutcome {
     const s = this.state
@@ -242,6 +261,7 @@ export class ExpeditionSystem {
     if (s.stageKills < this.waveSize) return { kind: 'none' }
     s.stageKills = 0
     this.spawned = 0
+    this.losses = 0
     s.stage++
     return { kind: 'stage', stage: s.stage }
   }

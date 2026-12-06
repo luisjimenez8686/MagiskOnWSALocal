@@ -15,6 +15,8 @@ export type DomainEvent =
   | { type: 'ultimate_cast'; classId: ClassId; damage: number }
   | { type: 'story_act_unlocked'; act: string }
   | { type: 'story_act_read'; act: string }
+  | { type: 'talent_purchased'; talent: string; rankTier: number }
+  | { type: 'elite_killed'; total: number }
   | { type: 'weather_changed'; weather: WeatherKind; biome: BiomeId }
   | { type: 'manual_click_attack' }
   | { type: 'upgrade_purchased'; id: string }

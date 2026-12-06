@@ -3,6 +3,7 @@ import { newPetState, type PetState } from './entities/PetSystem'
 import { newInventory, type InventoryState } from './items/Inventory'
 import { newAscensionState, type AscensionState } from './progression/AscensionSystem'
 import { emptyUpgrades, type UpgradeLevels } from './UpgradeSystem'
+import { newTalentState, type TalentState } from './classes/TalentSystem'
 
 /** Progreso permanente del jugador (lo que se guarda). */
 export interface PlayerProgress {
@@ -19,6 +20,8 @@ export interface PlayerProgress {
   ascension: AscensionState
   /** Mascotas desbloqueadas y activa (persistente entre ascensiones). */
   pets: PetState
+  /** Talentos de clase y Emblemas de Valor (persistentes entre ascensiones). */
+  talents: TalentState
 }
 
 export function newProgress(): PlayerProgress {
@@ -33,5 +36,6 @@ export function newProgress(): PlayerProgress {
     inventory: newInventory(),
     ascension: newAscensionState(),
     pets: newPetState(),
+    talents: newTalentState(),
   }
 }

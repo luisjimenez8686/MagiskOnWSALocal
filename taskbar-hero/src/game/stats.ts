@@ -20,6 +20,8 @@ export interface StatSources {
   attackMult?: number
   /** Multiplicador de las stats del equipo (Herrería del Bastión). */
   equipmentMult?: number
+  /** Bonos porcentuales de los Talentos de clase. */
+  talentPct?: { hp: number; atk: number; aspd: number }
 }
 
 /**
@@ -59,10 +61,11 @@ export function computeStats(src: StatSources): StatBlock {
       (w.critChance ?? 0),
   )
 
+  const t = src.talentPct ?? { hp: 0, atk: 0, aspd: 0 }
   return {
-    maxHp: Math.round(maxHp),
-    attack: Math.round(attack * (src.attackMult ?? 1)),
-    attackSpeed: Math.round(attackSpeed * 100) / 100,
+    maxHp: Math.round(maxHp * (1 + t.hp)),
+    attack: Math.round(attack * (src.attackMult ?? 1) * (1 + t.atk)),
+    attackSpeed: Math.round(attackSpeed * (1 + t.aspd) * 100) / 100,
     critChance,
   }
 }

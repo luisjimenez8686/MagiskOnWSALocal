@@ -1229,3 +1229,19 @@ select {
   margin-top: 3px;
   font-weight: bold;
 }
+
+/* ---------- Talentos de Clase ---------- */
+.panel button.buy.emblem {
+  color: #fbbf24;
+  border-color: #92400e;
+}
+
+.talent-header {
+  color: #fde68a;
+  margin-bottom: 2px;
+}
+
+.talent-section .mastery {
+  color: #fbbf24;
+  font-weight: bold;
+}

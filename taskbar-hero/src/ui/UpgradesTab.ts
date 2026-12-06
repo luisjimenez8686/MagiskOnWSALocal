@@ -5,6 +5,7 @@ import { getPerk, PERKS, perkCost, type PerkId } from '../game/progression/Ascen
 import { PLAYABLE_REGIONS } from '../game/world/RegionRegistry'
 import { isMaxed, upgradeCost, UPGRADES, type UpgradeId } from '../game/UpgradeSystem'
 import { h, setDisabled, setText } from './dom'
+import { TalentSection } from './TalentSection'
 import type { Tab, UiCallbacks } from './types'
 
 interface PerkRow {
@@ -31,6 +32,7 @@ export class UpgradesTab implements Tab {
   private readonly ascInfo = h('div', { class: 'muted small' })
   private readonly ascendBtn: HTMLButtonElement
   private confirmUntil = 0
+  private readonly talents: TalentSection
 
   constructor(world: GameWorld, cb: UiCallbacks) {
     const list = h('div', { class: 'list' })
@@ -49,6 +51,7 @@ export class UpgradesTab implements Tab {
       )
       this.rows.push({ id: def.id, level, effect, button })
     }
+    this.talents = new TalentSection(world, cb)
     // --- Ascensión ---
     const perkList = h('div', { class: 'list' })
     for (const def of PERKS) {
@@ -83,6 +86,7 @@ export class UpgradesTab implements Tab {
       { class: 'tab' },
       this.summary,
       list,
+      this.talents.el,
       h('div', { class: 'section' }, 'Ascensión'),
       this.ascInfo,
       h('div', { class: 'muted small keep-note' }, '🏰 Tu Bastión y tu Piedra de Reino se conservan al Ascender.'),
@@ -95,8 +99,9 @@ export class UpgradesTab implements Tab {
     const s = world.stats
     setText(
       this.summary,
-      `ATQ ${s.attack} · HP ${s.maxHp} · ${s.attackSpeed.toFixed(2)}/s · Crít ${Math.round(s.critChance * 100)}%`,
+      `⚔️ Poder ${formatNumber(world.heroPower)} · ATQ ${s.attack} · HP ${s.maxHp} · ${s.attackSpeed.toFixed(2)}/s · Crít ${Math.round(s.critChance * 100)}%`,
     )
+    this.talents.refresh()
     const gold = world.progress.gold
     for (const row of this.rows) {
       const level = world.progress.upgrades[row.id]

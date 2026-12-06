@@ -65,6 +65,17 @@ import { BIOME_ROSTERS } from './entities/EnemyRegistry'
 import { NO_MODS, type EnemyMods } from './entities/Enemy'
 import { ELITE, ELITE_AFFIXES } from './entities/EliteAffixes'
 import { heroPower, recommendedPower } from './progression/PowerRating'
+import {
+  bossEmblems,
+  eliteEmblems,
+  heroRank,
+  newTalentState,
+  talentBonuses,
+  tryBuyTalent,
+  type HeroRank,
+  type TalentBonuses,
+  type TalentBuyResult,
+} from './classes/TalentSystem'
 import { rollLootSlot, type DropSource, type LootContext } from './items/LootEngine'
 
 const VETERAN_FLAME = ['#fb923c', '#f59e0b', '#fde047'] as const
@@ -84,6 +95,10 @@ export class GameWorld {
   stats: StatBlock
   /** Bonos porcentuales y pasivas del equipo (se recalculan con las stats). */
   equipBonuses: EquipmentBonuses = NO_EQUIPMENT_BONUSES
+  /** Bonos de los Talentos de la clase actual (se recalculan con las stats). */
+  talentMods: TalentBonuses = talentBonuses(newTalentState(), 'warrior')
+  /** Clase con los Talentos aplicados (quemadura y robo de vida). */
+  private classCfg: ClassConfig = getClass('warrior')
   /** Origen de los objetos (local hoy, Steam Inventory mañana). */
   readonly items: IInventoryProvider
   private auraTimer = 0
@@ -241,7 +256,8 @@ export class GameWorld {
         this.mechanic.damageMult *
         (e.vulnerableTime > 0 ? ULTIMATE.arrowRain.vulnerableMult : 1) *
         this.weatherMods.damageMult *
-        (this.dayNight.isNight ? 1 + this.equipBonuses.nightDamagePercent : 1),
+        (this.dayNight.isNight ? 1 + this.equipBonuses.nightDamagePercent : 1) *
+        (e.elite || e.def.isBoss ? 1 + this.talentMods.eliteDmg : 1),
       equipment: () => this.equipBonuses,
       onHeroDown: (e) => this.onHeroDown(e),
     })
@@ -260,7 +276,44 @@ export class GameWorld {
   }
 
   get classConfig(): ClassConfig {
-    return getClass(this.progress.classId)
+    return this.classCfg
+  }
+
+  /** Rango del héroe según sus Talentos de clase. */
+  get heroRank(): HeroRank {
+    return heroRank(this.progress.talents, this.progress.classId)
+  }
+
+  /** Compra un rango de Talento de la clase actual con Emblemas de Valor. */
+  buyTalent(id: string): TalentBuyResult {
+    const p = this.progress
+    const before = this.heroRank.tier
+    const result = tryBuyTalent(p.talents, p.classId, id)
+    if (!result.ok) return result
+    this.refreshStats('healDiff')
+    const rank = this.heroRank
+    if (rank.tier > before) {
+      this.toasts.push('🎖️ ¡Nuevo Rango!', `${CLASSES[p.classId].name} ${rank.title}`)
+      this.fx.particles.goldenAura(this.hero.centerX, this.hero.feetY, 30, 14)
+      this.fx.events.push({ type: 'levelUp', level: p.level })
+    }
+    this.fx.bus.emit({ type: 'talent_purchased', talent: id, rankTier: rank.tier })
+    this.requestSave()
+    return result
+  }
+
+  private addEmblems(n: number, x: number, y: number): void {
+    if (n <= 0) return
+    const t = this.progress.talents
+    t.emblems += n
+    t.lifetimeEmblems += n
+    this.fx.text(`+${n} 🎖️`, x, y, 'info', '#fde68a')
+  }
+
+  /** Debug: Emblemas para probar los Talentos. */
+  debugGiveEmblems(n = 50): void {
+    this.addEmblems(n, this.hero.centerX, this.hero.feetY - 60)
+    this.requestSave()
   }
 
   get xpToNext(): number {
@@ -341,7 +394,7 @@ export class GameWorld {
         attack: e.attack,
         attackSpeed: e.attackSpeed,
         critChance: e.critChance,
-        critMultiplier: HERO_BASE.critMultiplier,
+        critMultiplier: e.critMultiplier,
         maxHp: this.stats.maxHp,
         defensePercent: this.equipBonuses.defensePercent,
       }),
@@ -365,6 +418,7 @@ export class GameWorld {
       attackSpeed:
         s.attackSpeed * this.hero.attackSpeedMultiplier() * this.perks.attackSpeedMult * this.weatherMods.attackSpeedMult,
       critChance: Math.min(CRIT_HARD_CAP, s.critChance + this.mechanic.critBonus + this.weatherMods.critBonus),
+      critMultiplier: HERO_BASE.critMultiplier + this.talentMods.critDmg,
     }
   }
 
@@ -1399,7 +1453,20 @@ export class GameWorld {
   private computeStats(): StatBlock {
     const p = this.progress
     const em = this.bastion.modifiers.equipmentStatMult
-    this.equipBonuses = computeEquipmentBonuses(equippedList(p.inventory), em)
+    const t = talentBonuses(p.talents, p.classId)
+    this.talentMods = t
+    const eq = computeEquipmentBonuses(equippedList(p.inventory), em)
+    // Égida Bendita suma a la defensa del equipo (tope total 75%).
+    this.equipBonuses = t.defense > 0 ? { ...eq, defensePercent: Math.min(0.75, eq.defensePercent + t.defense) } : eq
+    const base = getClass(p.classId)
+    this.classCfg =
+      t.burnPct > 0 || t.lifesteal > 0
+        ? {
+            ...base,
+            lifesteal: base.lifesteal + t.lifesteal,
+            burn: base.burn ? { ...base.burn, damageRatio: base.burn.damageRatio * (1 + t.burnPct) } : null,
+          }
+        : base
     return computeStats({
       level: p.level,
       classId: p.classId,
@@ -1407,6 +1474,7 @@ export class GameWorld {
       equipment: equippedList(p.inventory),
       attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult,
       equipmentMult: this.bastion.modifiers.equipmentStatMult,
+      talentPct: { hp: t.hpPct, atk: t.atkPct, aspd: t.aspdPct },
     })
   }
 
@@ -1497,7 +1565,7 @@ export class GameWorld {
       this.syncPower()
       this.combat.clearWave()
       this.combat.delaySpawn(HERO_BASE.reviveTime)
-      this.fx.notify(`Retirada: vuelves a la Oleada 1 de ${exp.region.shortName} Nv.${exp.tier}`, 3)
+      if (!this.tacticalRetreat()) this.fx.notify(`Retirada: vuelves a la Oleada 1 de ${exp.region.shortName} Nv.${exp.tier}`, 3)
       return
     }
     // El Jefe Pomodoro y el del Chat se repiten tal cual; una oleada perdida empieza de nuevo.
@@ -1506,7 +1574,17 @@ export class GameWorld {
     this.syncPower()
     this.combat.clearWave()
     this.combat.delaySpawn(HERO_BASE.reviveTime)
-    this.fx.notify(`¡Oleada ${exp.state.stage} perdida! Mejora a tu héroe y vuelve a intentarlo`, 3)
+    if (!this.tacticalRetreat()) this.fx.notify(`¡Oleada ${exp.state.stage} perdida! Mejora a tu héroe y vuelve a intentarlo`, 3)
+  }
+
+  /** Retirada táctica: demasiadas derrotas seguidas en un nivel nuevo → a entrenar al anterior. */
+  private tacticalRetreat(): boolean {
+    const tier = this.expedition.registerLoss()
+    if (tier === null) return false
+    this.syncPower()
+    this.fx.notify(`Demasiado difícil: vuelves a Nv.${tier} a entrenar (Mejoras y Talentos te harán más fuerte)`, 4)
+    this.requestSave()
+    return true
   }
 
   /** Oleada superada: respiro, curación parcial y aviso de la siguiente (o del Jefe). */
@@ -1602,12 +1680,18 @@ export class GameWorld {
     this.fx.bus.emit({ type: 'enemy_killed', enemy: enemy.def.id, boss: enemy.def.isBoss, night: nocturnal })
     if (enemy.def.isBoss) this.fx.bus.emit({ type: 'boss_killed', enemy: enemy.def.id })
     this.gainXp(xp)
+    if (enemy.elite) {
+      this.progress.talents.elitesKilled++
+      this.addEmblems(eliteEmblems(exp.tier), x, top - 24)
+      this.fx.bus.emit({ type: 'elite_killed', total: this.progress.talents.elitesKilled })
+    }
     this.rollLoot(source, x, top, (nocturnal ? DAY_NIGHT.nightDropMult : 1) * (enemy.elite ? ELITE.dropMult : 1))
     this.requestSave()
   }
 
   private onExpeditionCompleted(r: ExpeditionResult): void {
     const def = REGIONS[r.region]
+    this.addEmblems(bossEmblems(r.tier, r.firstClear), this.hero.centerX, this.hero.feetY - this.hero.height - 30)
     this.fx.notify(def.bossNarrative.defeatLine, 4)
     this.toasts.push(`Expedición completada · Nv.${r.tier}`, r.crisis ? `${def.name} · 🔥 Crisis resuelta` : def.name)
     this.fx.bus.emit({ type: 'expedition_completed', region: r.region, tier: r.tier, crisis: r.crisis, firstClear: r.firstClear })

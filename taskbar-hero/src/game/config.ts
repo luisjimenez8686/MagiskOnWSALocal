@@ -123,6 +123,8 @@ export const EXPEDITION = {
   /** Pausa entre oleadas (s) y vida que recupera el héroe al superar una. */
   wavePause: 2.5,
   waveHealRatio: 0.35,
+  /** Con Auto-Avanzar: oleadas perdidas seguidas antes de volver al último nivel superado. */
+  retreatAfterLosses: 3,
   /** Oleadas equivalentes de poder por nivel de expedición (escala de vida/daño/botín). */
   powerPerTier: 5,
   /** Crisis del Día. */

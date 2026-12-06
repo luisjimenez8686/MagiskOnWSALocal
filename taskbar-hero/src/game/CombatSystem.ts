@@ -15,6 +15,8 @@ export interface EffectiveStats {
   attack: number
   attackSpeed: number
   critChance: number
+  /** Multiplicador de crítico (base x2 + talentos). */
+  critMultiplier: number
 }
 
 /** Lo que el combate necesita del mundo, sin depender de GameWorld directamente. */
@@ -274,7 +276,7 @@ export class CombatSystem {
     if (!enemy || enemy.dead) return 0
     const stats = this.hooks.effectiveStats()
     const isCrit = crit === 'force' || this.rng() < stats.critChance
-    const damage = this.rollDamage(stats.attack * ratio) * (isCrit ? HERO_BASE.critMultiplier : 1)
+    const damage = this.rollDamage(stats.attack * ratio) * (isCrit ? stats.critMultiplier : 1)
     const dealt = Math.max(1, Math.round(damage * this.hooks.damageMult(enemy)))
     this.damageEnemy(enemy, damage, isCrit, 'auto')
     return dealt
@@ -284,7 +286,7 @@ export class CombatSystem {
     this.hooks.onHeroAttack()
     const stats = this.hooks.effectiveStats()
     const crit = this.rng() < stats.critChance
-    const damage = this.rollDamage(stats.attack) * (crit ? HERO_BASE.critMultiplier : 1)
+    const damage = this.rollDamage(stats.attack) * (crit ? stats.critMultiplier : 1)
     if (cls.attackKind === 'melee') {
       this.damageEnemy(enemy, damage, crit, 'auto')
       this.applyEnchant(enemy, stats.attack)

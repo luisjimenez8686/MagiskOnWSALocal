@@ -376,6 +376,21 @@ export class Renderer {
     const ready = ult.ready
     const gold = Math.floor(performance.now() / 250) % 2 === 0 ? '#facc15' : '#fde68a'
     this.drawBar(hero.centerX, barY + 5, Math.max(30, hero.width), 2, ult.ratio, ready ? gold : '#22d3ee')
+    // Rango del héroe (Talentos de clase): una insignia en rombo por rango sobre la barra de vida.
+    const rank = world.heroRank.tier
+    if (rank > 0) {
+      const color = rank >= 5 ? '#67e8f9' : rank >= 3 ? '#facc15' : '#d6d3d1'
+      const startX = Math.round(hero.centerX - (rank * 5 - 1) / 2)
+      const y = Math.round(barY - 5)
+      for (let i = 0; i < rank; i++) {
+        const x = startX + i * 5
+        ctx.fillStyle = 'rgba(15, 17, 26, 0.85)'
+        ctx.fillRect(x - 1, y - 1, 5, 5)
+        ctx.fillStyle = color
+        ctx.fillRect(x + 1, y, 1, 3)
+        ctx.fillRect(x, y + 1, 3, 1)
+      }
+    }
   }
 
   private drawEnemy(enemy: Enemy): void {

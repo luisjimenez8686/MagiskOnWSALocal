@@ -71,14 +71,17 @@ export function recommendedPower(region: PlayableRegionId, tier: number): number
     Math.max(1, roster.normals.length)
   const waveThreat = avg * (size - 1) + eliteAvg
   const bossThreat = threat(ENEMY_DEFS[roster.boss], wave(EXPEDITION.stages), mods)
-  return Math.sqrt(Math.max(waveThreat, bossThreat)) * RECOMMENDED_FACTOR
+  const raw = Math.sqrt(Math.max(waveThreat, bossThreat))
+  return RECOMMENDED_CALIBRATION.scale * Math.pow(raw, RECOMMENDED_CALIBRATION.exponent)
 }
 
 /**
- * Calibración con simulaciones: entre oleadas el héroe se cura un 35% y el robo de vida, las
- * mascotas y la Definitiva ayudan, así que basta con ~70% de la amenaza teórica.
+ * Calibración con simulaciones de 6–8 h (las 3 clases): entre oleadas el héroe se cura un 35% y
+ * el robo de vida, las mascotas, la Definitiva y los bonos del Bestiario (que crecen con las bajas)
+ * ayudan cada vez más, así que la exigencia real crece algo más despacio que la teórica:
+ * recomendado = 2 × amenaza^(0.5 × 0.833).
  */
-export const RECOMMENDED_FACTOR = 0.7
+export const RECOMMENDED_CALIBRATION = { scale: 2, exponent: 0.833 } as const
 
 export type PowerVerdict = 'easy' | 'fair' | 'risky' | 'deadly'
 
