@@ -12,6 +12,8 @@ import { formatClock, formatNumber } from '../game/format'
 import { frameIndex, type AnimState } from '../game/graphics/SpriteAnimator'
 import type { GameWorld } from '../game/GameWorld'
 import { BiomeRenderer } from './BiomeRenderer'
+import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
+import { BackgroundSystem } from '../game/world/BackgroundSystem'
 import { BastionRenderer } from './bastion/BastionRenderer'
 import { BASTION_LAYOUT } from '../game/bastion/SceneSystem'
 import { GROUND_HEIGHT } from '../game/config'
@@ -80,6 +82,8 @@ export class Renderer {
   private ctx: CanvasRenderingContext2D
   private readonly mainCtx: CanvasRenderingContext2D
   private readonly biome = new BiomeRenderer()
+  /** Escenario con parallax (cielo, horizonte y plano medio) detrás del suelo. */
+  readonly background = new BackgroundRenderer()
   readonly bastion = new BastionRenderer()
   /** Buffer de la expedición solo durante el fundido de 400 ms. */
   private fadeCanvas: HTMLCanvasElement | null = null
@@ -128,7 +132,8 @@ export class Renderer {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
     this.applyBaseTransform()
 
-    this.phase = world.dayNight.phase
+    // Fase visual: la real o la forzada en Ajustes (no cambia la jugabilidad nocturna).
+    this.phase = BackgroundSystem.visualPhase(world.dayNight.phase, world.settings.sceneTime)
     // Screen shake: SOLO se desplaza el contexto del canvas. La ventana nunca se mueve
     // y las hitboxes (lógica) siguen en su posición base.
     const shake = world.fx.shake
@@ -160,7 +165,21 @@ export class Renderer {
     const shake = world.fx.shake
     ctx.save()
     ctx.translate(shake.offsetX, shake.offsetY)
-    this.biome.draw(ctx, world.biome, this.width, this.height, this.phase)
+    const biomeId = world.biome.current.id
+    this.biome.draw(ctx, world.biome, this.width, this.height, this.phase, this.background.groundOverride(biomeId, this.phase))
+    const set = world.settings
+    if (set.backgroundMode === 'full') {
+      this.background.draw(
+        ctx,
+        world.background,
+        biomeId,
+        this.phase,
+        this.width,
+        this.height - GROUND_HEIGHT,
+        set.backgroundOpacity,
+        this.dpr,
+      )
+    }
     this.drawWorldEvents(world)
     this.drawLootBeams(world)
     const combat = world.combat

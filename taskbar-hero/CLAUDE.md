@@ -45,7 +45,10 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
   `data-interactive`) el renderer pide desactivar el ignore vía IPC; al salir lo vuelve a activar.
 - La ventana mide 420 px (140 de juego + 280 para el panel) y nunca se redimensiona.
   La franja superior debe seguir 100% transparente y sin capturar clics salvo el panel abierto.
-- Los biomas solo dibujan una franja de suelo de 12 px: nunca cielo ni fondos opacos.
+- El escenario (cielo, horizonte y plano medio con parallax) vive SOLO dentro de la franja de 140 px,
+  con un desvanecido a alfa 0 en sus 24 px superiores; la franja superior de 280 px sigue 100% transparente.
+  Ajustes permite "Solo Suelo / Transparente" (franja de suelo de 12 px) y opacidad 35–100%.
+  Es decorativo: nunca entra en el hit-testing. Tiles horneados por (bioma, fase); por frame solo drawImage.
 - Las hitboxes usan la posición BASE de las entidades (knockback y shake son solo visuales).
 - Todo elemento nuevo clicable debe registrarse en el sistema de hit-testing (`src/input/`). Si no, no recibe clics.
 - Las Definitivas se dibujan en `#ult-layer` (toda la ventana) con `pointer-events: none`: nunca capturan
@@ -80,7 +83,8 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        LootEngine (tablas piramidales exactas, slot por región, drops garantizados)
   integrations/        InventoryBridge (IInventoryProvider: LocalMock hoy, stub de Steam Inventory,
                        exportSteamItemDefsJson)
-  world/               BiomeSystem, WorldEventSystem (goblin/mercader), DayNightSystem,
+  world/               BiomeSystem, BackgroundSystem (parallax 0.15x/0.45x/1x, scroll con inercia, hora visual),
+                       WorldEventSystem (goblin/mercader), DayNightSystem (día/atardecer/noche con la hora real),
                        RegionRegistry (regiones del Mapa del Reino), ExpeditionSystem (tramos, jefe,
                        crisis del día, sellos, ascensión)
   events/              FxEvents (presentación), GameEventBus (dominio)
@@ -96,6 +100,8 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
   CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v10), stats...
 src/engine/            Game loop limitado a 30 FPS
 src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
+  backgrounds/         BackgroundRenderer (caché por bioma/fase, PNG opcionales, luces animadas) y
+                       ProceduralBackgrounds (4 escenarios x 3 horas en pixel art)
   UltimateRenderer.ts  Capa `#ult-layer` de altura completa (pointer-events: none, transparente) donde
                        las Definitivas caen desde el cielo; solo se limpia/redibuja mientras hay efecto
   bastion/             BastionRenderer (capa estática cacheada + detalles animados), ProceduralBastion

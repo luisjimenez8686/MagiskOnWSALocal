@@ -2,10 +2,10 @@ export type DayPhase = 'day' | 'dusk' | 'night'
 export type DayPhaseOverride = DayPhase | 'auto'
 
 export const DAY_NIGHT = {
-  /** Horas (reloj local, 0-23). Día 06-17, atardecer 18-19, noche 20-05. */
+  /** Horas decimales (reloj local). Día 06:00–17:29, atardecer 17:30–19:29, noche 19:30–05:59. */
   dayStart: 6,
-  duskStart: 18,
-  nightStart: 20,
+  duskStart: 17.5,
+  nightStart: 19.5,
   /** Cada cuánto se vuelve a mirar el reloj (s). */
   checkInterval: 30,
   /** Bonus de enemigos nocturnos. */

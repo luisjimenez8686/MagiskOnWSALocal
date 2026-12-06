@@ -68,13 +68,21 @@ export class BiomeRenderer {
 
   private phase: DayPhase = 'day'
 
-  draw(ctx: CanvasRenderingContext2D, biome: BiomeSystem, width: number, height: number, phase: DayPhase = 'day'): void {
+  draw(
+    ctx: CanvasRenderingContext2D,
+    biome: BiomeSystem,
+    width: number,
+    height: number,
+    phase: DayPhase = 'day',
+    groundImg?: HTMLImageElement,
+  ): void {
     this.phase = phase
     const id = biome.current.id
     const top = height - GROUND_HEIGHT
-    const tile = this.ground.get(id)
+    // Suelo externo opcional (layer3 del escenario) o baldosa procedural.
+    const tile = groundImg ?? this.ground.get(id)
     if (tile) {
-      const tw = tile.width * PX
+      const tw = (tile.width * GROUND_HEIGHT) / tile.height
       const offset = -Math.floor(biome.scrollX % tw)
       for (let x = offset; x < width; x += tw) ctx.drawImage(tile, x, top, tw, GROUND_HEIGHT)
     }

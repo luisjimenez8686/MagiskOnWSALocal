@@ -1,3 +1,4 @@
+import { BACKGROUND, isSceneTime, SCENE_TIME_LABEL, type SceneTime } from '../game/world/BackgroundSystem'
 import type { GameWorld } from '../game/GameWorld'
 import { exportSteamItemDefsJson } from '../game/integrations/InventoryBridge'
 import { h, setDisabled, setText, toggleClass } from './dom'
@@ -21,6 +22,10 @@ export class SettingsTab implements Tab {
   readonly el: HTMLElement
   private readonly volume: HTMLInputElement
   private readonly autoUlt: HTMLInputElement
+  private readonly bgMode: HTMLSelectElement
+  private readonly bgOpacity: HTMLInputElement
+  private readonly bgOpacityLabel = h('span', { class: 'muted' })
+  private readonly sceneTime: HTMLSelectElement
   private readonly volumeLabel = h('span', { class: 'muted' })
   private readonly muted: HTMLInputElement
   private readonly activity: HTMLInputElement
@@ -60,6 +65,29 @@ export class SettingsTab implements Tab {
       type: 'checkbox',
       onchange: () => cb.onSettingsChange({ autoUltimate: this.autoUlt.checked }),
     })
+    this.bgMode = h(
+      'select',
+      { onchange: () => cb.onSettingsChange({ backgroundMode: this.bgMode.value === 'ground' ? 'ground' : 'full' }) },
+      h('option', { value: 'full' }, 'Escenario Completo'),
+      h('option', { value: 'ground' }, 'Solo Suelo / Transparente'),
+    )
+    this.bgOpacity = h('input', {
+      type: 'range',
+      min: Math.round(BACKGROUND.opacityMin * 100),
+      max: 100,
+      step: 1,
+      oninput: () => cb.onSettingsChange({ backgroundOpacity: Number(this.bgOpacity.value) / 100 }),
+    })
+    this.sceneTime = h(
+      'select',
+      {
+        onchange: () => {
+          const v = this.sceneTime.value
+          if (isSceneTime(v)) cb.onSettingsChange({ sceneTime: v })
+        },
+      },
+      ...(Object.keys(SCENE_TIME_LABEL) as SceneTime[]).map((k) => h('option', { value: k }, SCENE_TIME_LABEL[k])),
+    )
     this.sunday = h('input', {
       type: 'checkbox',
       onchange: () => {
@@ -121,6 +149,12 @@ export class SettingsTab implements Tab {
       h('label', { class: 'row' }, this.muted, h('span', { class: 'grow' }, 'Silenciar audio')),
       h('label', { class: 'row' }, this.activity, h('span', { class: 'grow' }, 'Interacción con teclado/ratón')),
       h('div', { class: 'muted small indent' }, 'Solo cuenta "hubo actividad" para cargar la Energía. Nunca qué teclas pulsas.'),
+      h('div', { class: 'section' }, 'Escenario'),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Modo de Fondo'), this.bgMode),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Opacidad del Escenario ', this.bgOpacityLabel), this.bgOpacity),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Hora del Escenario'), this.sceneTime),
+      h('div', { class: 'muted small indent' }, 'Solo visual: la noche real sigue trayendo fantasmas y +30% botín.'),
+      h('div', { class: 'section' }, 'Combate'),
       h('label', { class: 'row' }, this.autoUlt, h('span', { class: 'grow' }, 'Lanzar Ultimate automáticamente')),
       h('div', { class: 'muted small indent' }, 'Desactivado: pulsa [⚡ ULT] o haz clic en el héroe cuando la barra esté dorada.'),
       h('label', { class: 'row' }, this.login, h('span', { class: 'grow' }, 'Iniciar con Windows')),
@@ -169,6 +203,11 @@ export class SettingsTab implements Tab {
     this.login.checked = s.openAtLogin
     this.workday.checked = s.workdayMode
     this.autoUlt.checked = s.autoUltimate
+    if (document.activeElement !== this.bgMode) this.bgMode.value = s.backgroundMode
+    if (document.activeElement !== this.bgOpacity) this.bgOpacity.value = String(Math.round(s.backgroundOpacity * 100))
+    setText(this.bgOpacityLabel, `${Math.round(s.backgroundOpacity * 100)}%`)
+    setDisabled(this.bgOpacity, s.backgroundMode === 'ground')
+    if (document.activeElement !== this.sceneTime) this.sceneTime.value = s.sceneTime
     this.sunday.checked = world.sunday.debugForceSunday
     if (document.activeElement !== this.afk) this.afk.value = String(s.afkMinutes)
     const confirming = performance.now() < this.confirmUntil

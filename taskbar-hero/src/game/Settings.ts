@@ -1,3 +1,5 @@
+import { BACKGROUND, clampOpacity, isSceneTime, type BackgroundMode, type SceneTime } from './world/BackgroundSystem'
+
 /** Preferencias del usuario. Se guardan junto con la partida. */
 export interface Settings {
   /** Volumen maestro 0..1. */
@@ -19,6 +21,12 @@ export interface Settings {
   workdayMode: boolean
   /** Lanzar la Habilidad Definitiva sola al 100% (solo con un enemigo vivo en rango). */
   autoUltimate: boolean
+  /** Escenario completo con parallax o solo la franja de suelo (cero obstrucción). */
+  backgroundMode: BackgroundMode
+  /** Opacidad del escenario 0.35..1. */
+  backgroundOpacity: number
+  /** Hora visual del escenario (no cambia la jugabilidad nocturna). */
+  sceneTime: SceneTime
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -31,6 +39,9 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   debugHitboxes: false,
   workdayMode: false,
   autoUltimate: true,
+  backgroundMode: 'full',
+  backgroundOpacity: BACKGROUND.opacityDefault,
+  sceneTime: 'auto',
 }
 
 export function sanitizeSettings(raw: unknown): Settings {
@@ -53,5 +64,12 @@ export function sanitizeSettings(raw: unknown): Settings {
     debugHitboxes: typeof r['debugHitboxes'] === 'boolean' ? r['debugHitboxes'] : DEFAULT_SETTINGS.debugHitboxes,
     workdayMode: typeof r['workdayMode'] === 'boolean' ? r['workdayMode'] : DEFAULT_SETTINGS.workdayMode,
     autoUltimate: typeof r['autoUltimate'] === 'boolean' ? r['autoUltimate'] : DEFAULT_SETTINGS.autoUltimate,
+    backgroundMode:
+      r['backgroundMode'] === 'full' || r['backgroundMode'] === 'ground' ? r['backgroundMode'] : DEFAULT_SETTINGS.backgroundMode,
+    backgroundOpacity:
+      typeof r['backgroundOpacity'] === 'number' && Number.isFinite(r['backgroundOpacity'])
+        ? clampOpacity(r['backgroundOpacity'])
+        : DEFAULT_SETTINGS.backgroundOpacity,
+    sceneTime: isSceneTime(r['sceneTime']) ? r['sceneTime'] : DEFAULT_SETTINGS.sceneTime,
   }
 }

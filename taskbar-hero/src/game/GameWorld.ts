@@ -1,5 +1,6 @@
 import { CLASSES, getClass, type ClassConfig, type ClassId } from './classes/ClassRegistry'
 import { CombatSystem, type EffectiveStats } from './CombatSystem'
+import { BackgroundSystem } from './world/BackgroundSystem'
 import { ULTIMATE, ULTIMATE_BY_CLASS, ULTIMATES, UltimateSystem, type UltimateImpact, type UltimateKind } from './abilities/UltimateSystem'
 import { BASTION, CRIT_HARD_CAP, LEVEL_MILESTONE_EVERY, LIMITS, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
@@ -87,6 +88,8 @@ export class GameWorld {
   readonly pomodoro = new PomodoroSystem()
   /** Habilidades Definitivas por clase (energía, lanzamiento, cráter). */
   readonly ultimate = new UltimateSystem()
+  /** Escenario con parallax (scroll suavizado y reloj ambiental). */
+  readonly background = new BackgroundSystem()
   private readonly ultImpacts: UltimateImpact[] = []
   readonly biome: BiomeSystem
   readonly camp = new CampSystem()
@@ -134,7 +137,10 @@ export class GameWorld {
   constructor(
     private readonly rng: Rng = Math.random,
     private readonly now: () => number = Date.now,
-    hourNow: () => number = () => new Date(now()).getHours(),
+    hourNow: () => number = () => {
+      const d = new Date(now())
+      return d.getHours() + d.getMinutes() / 60
+    },
   ) {
     this.dayNight = new DayNightSystem(hourNow)
     this.twitch = new TwitchSystem(now)
@@ -201,6 +207,7 @@ export class GameWorld {
       onEnemyKilled: (e) => this.onEnemyKilled(e),
       onScroll: (dx) => {
         this.biome.scroll(dx)
+        this.background.push(dx)
         this.ultimate.scroll(dx)
       },
       onHeroAttack: () => this.ultimate.charge(ULTIMATE.perAttack),
@@ -348,6 +355,7 @@ export class GameWorld {
     this.updateCamp(dt)
     this.updateScene(dt)
     this.combat.update(dt)
+    this.background.update(dt)
     this.updateUltimate(dt)
     this.expedition.update(dt)
     this.crisisTimer -= dt

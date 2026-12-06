@@ -106,3 +106,23 @@ public/assets/bastion/<buildingId>_lvl<0..3>.png
   Escudos de Racha (6 x 7 px cada uno, en el poste a la derecha de la fogata) siempre se animan
   encima, en las mismas posiciones que el arte procedural.
 - Los archivos que falten usan el arte procedural: puedes reemplazar solo algunos niveles.
+
+## Escenarios con parallax (opcional)
+
+Si no hay PNG, los 4 escenarios se generan proceduralmente (`src/render/backgrounds/ProceduralBackgrounds.ts`).
+Para usar arte propio coloca en `public/assets/backgrounds/`:
+
+```
+<bioma>_<hora>_layer1.png   cielo + horizonte lejano  (parallax 0.15x)
+<bioma>_<hora>_layer2.png   plano medio               (parallax 0.45x)
+<bioma>_<hora>_layer3.png   suelo de batalla          (1.0x, baldosa)
+```
+
+- `<bioma>`: `forest`, `catacombs`, `volcano`, `tundra`.
+- `<hora>`: `day` (06:00–17:29), `sunset` (17:30–19:29), `night` (19:30–05:59).
+- **layer1 / layer2:** `320x64` px recomendados, se dibujan a escala `2x` (640x128 en pantalla) y se
+  repiten en horizontal: el borde izquierdo debe empalmar con el derecho. El layer1 debe ser opaco
+  (incluye el cielo); el layer2 transparente salvo árboles/columnas/rocas, apoyados en el borde inferior.
+  Los 12 px de arte superiores (24 px en pantalla) se funden con el escritorio: deja ahí solo cielo.
+- **layer3:** baldosa de suelo de `16x4` px (o cualquier ancho con 4 px de alto), escalada a 12 px de alto.
+- Cada archivo es independiente: los que falten usan el respaldo procedural.

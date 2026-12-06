@@ -81,6 +81,7 @@ const ultRenderer = new UltimateRenderer(ultCanvas)
 void loadExternalSprites(sprites).then((replaced) => {
   if (replaced.length > 0) console.info('[sprites] PNG externos cargados:', replaced.join(', '))
 })
+void renderer.background.loadExternal()
 void renderer.bastion.loadExternal().then((loaded) => {
   if (loaded.length > 0) console.info('[bastión] PNG externos cargados:', loaded.join(', '))
 })
