@@ -36,8 +36,9 @@
   position: absolute;
   left: 4px;
   bottom: 22px;
-  width: 320px;
-  height: 240px;
+  /* Máximo 360x270 con scroll interno: nunca tapa más escritorio del necesario. */
+  width: 360px;
+  height: 270px;
   display: flex;
   flex-direction: column;
   background: rgba(12, 14, 24, 0.92);
@@ -403,4 +404,34 @@ select {
   border: 1px solid #4b5280;
   padding: 2px 4px;
   width: 120px;
+}
+
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+}
+
+.badges {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+}
+
+.badge {
+  font-size: 10px;
+  padding: 2px 3px;
+  border: 1px solid #2a2e45;
+  color: #4b5280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badge.on {
+  border-color: #a16207;
+  color: #fde68a;
+  background: rgba(250, 204, 21, 0.08);
 }

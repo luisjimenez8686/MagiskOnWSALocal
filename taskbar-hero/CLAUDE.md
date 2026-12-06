@@ -14,7 +14,9 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
   `src/render/sprites/` (carga de PNG y sprites procedurales) y `src/audio/` (sonido).
 - `npm run typecheck` compila `src/game/` **sin** la librería DOM (`tsconfig.game.json`): si alguien
   usa `window`, `document` o `canvas` ahí, falla.
-- La lógica se comunica hacia fuera con eventos (`src/game/events.ts`), nunca llamando a audio/storage.
+- La lógica se comunica hacia fuera con eventos, nunca llamando a audio/storage:
+  `src/game/events/FxEvents.ts` (presentación: sonidos/UI, se vacían cada frame) y
+  `src/game/events/GameEventBus.ts` (dominio: logros, bestiario, estadísticas, Steam se suscriben ahí).
   El guardado recibe un `StorageLike` inyectado (`localStorage` se pasa desde `src/main.ts`).
 - `src/engine/` infraestructura del navegador independiente del gameplay (game loop con `requestAnimationFrame`).
 - `src/render/` dibuja el estado del juego en el Canvas. **Lee** el estado, nunca lo muta.
@@ -33,7 +35,8 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
 - Partículas: máximo 60 activas (+15 ambientales del bioma), con pool sin asignaciones por frame.
 - Screen shake: SOLO `ctx.translate()` sobre el canvas. NUNCA mover la ventana de Electron.
 - El hook global de teclado/ratón (`electron/activityTracker.ts`) envía como máximo 1 IPC cada 200 ms
-  y jamás lee qué tecla se pulsó.
+  y jamás lee qué tecla se pulsó. Las estadísticas solo cuentan "pulsos" genéricos.
+- Oculto con la tecla del jefe (Ctrl+Shift+H) la simulación sigue con un tick de 1 Hz sin dibujar.
 
 ### 3. Click-through dinámico obligatorio
 - Las áreas transparentes de la ventana **NUNCA** deben bloquear los clics hacia Windows.
@@ -45,6 +48,10 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
 - Los biomas solo dibujan una franja de suelo de 12 px: nunca cielo ni fondos opacos.
 - Las hitboxes usan la posición BASE de las entidades (knockback y shake son solo visuales).
 - Todo elemento nuevo clicable debe registrarse en el sistema de hit-testing (`src/input/`). Si no, no recibe clics.
+- Mascotas, fogata, goblin, mercader y toasts se dibujan en el canvas; solo goblin, mercader y mascota
+  son clicables (vía `GameWorld.isInteractiveAt`). Modales y panel llevan `data-interactive`.
+- El tinte de atardecer/noche usa `source-atop` solo sobre los píxeles del suelo: nunca oscurece el escritorio.
+- Panel desplegable: máximo 360x270 con scroll interno.
 - Solo se envía IPC cuando el estado cambia (nunca en cada mousemove).
 
 ### 4. TypeScript estricto, modular y escalable
@@ -55,20 +62,26 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
 
 ## Estructura
 ```
-electron/              Proceso principal (main, window, tray, preload, activityTracker)
+electron/              Proceso principal (main, window, tray, preload, activityTracker,
+                       bossKey, displayPrefs, cardExport, twitchChat)
 shared/                Contratos IPC compartidos
 src/game/              Lógica pura del juego (sin DOM / sin Electron)
-  entities/            Combatant, Hero, Enemy, ProjectileSystem
+  entities/            Combatant, Hero, Enemy, ProjectileSystem, PetSystem
   classes/             ClassRegistry (Guerrero, Arquero, Mago)
-  items/               WeaponSystem (armas, rarezas, drops, inventario)
-  world/               BiomeSystem (biomas por oleada, partículas ambientales)
+  items/               WeaponSystem (armas, rarezas, drops, inventario), ForgeSystem
+  world/               BiomeSystem, WorldEventSystem (goblin/mercader), DayNightSystem
+  events/              FxEvents (presentación), GameEventBus (dominio)
+  progression/         Ascension, Offline/Camp, ProductivityStats, Bestiary, Achievements, ToastQueue
+  social/              TwitchSystem (cooldowns y votación del Jefe del Chat)
   graphics/            SpriteAnimator, ParticleSystem, CameraShake (solo estado)
   CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem, WaveSystem, stats...
 src/engine/            Game loop limitado a 30 FPS
 src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
   sprites/             manifest, AssetLoader (PNG), ProceduralSprites (respaldo pixel art)
+  StatsCard.ts         Tarjeta RPG 520x280 exportable
 src/audio/             SoundSystem (Web Audio procedural)
-src/ui/                Panel desplegable (Mejoras, Equipo, Pomodoro, Ajustes)
+src/ui/                Panel desplegable (Mejoras, Equipo, Progreso, Ajustes) y modales
+src/platform/          SteamBridge (stub)
 src/input/             Puntero, hit-testing y click-through
 src/main.ts            Bootstrap del renderer (conecta todo)
 public/assets/sprites/ PNG opcionales que reemplazan a los procedurales (ver ASSETS.md)

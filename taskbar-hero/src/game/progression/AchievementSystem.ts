@@ -1,0 +1,95 @@
+import type { DomainEvent, DomainEventType, GameEventBus } from '../events/GameEventBus'
+import { PET_IDS } from '../entities/PetSystem'
+import type { PlayerProgress } from '../Progress'
+import type { BestiarySystem } from './BestiarySystem'
+import type { Counters } from './ProductivityStats'
+
+/** Lo que los logros pueden consultar (solo lectura). */
+export interface AchievementContext {
+  progress: PlayerProgress
+  totals: Counters
+  bestiary: BestiarySystem
+}
+
+export interface AchievementDef {
+  id: string
+  name: string
+  description: string
+  /** Eventos que provocan la comprobación. */
+  on: readonly DomainEventType[]
+  check(ctx: AchievementContext, event: DomainEvent): boolean
+}
+
+const kills = (n: number) => (c: AchievementContext): boolean => c.totals.kills >= n
+
+export const ACHIEVEMENTS: readonly AchievementDef[] = [
+  { id: 'first_blood', name: 'Primera Sangre', description: 'Derrota a tu primer enemigo', on: ['enemy_killed'], check: kills(1) },
+  { id: 'hunter_100', name: 'Cazador', description: 'Derrota 100 enemigos', on: ['enemy_killed'], check: kills(100) },
+  { id: 'hunter_1000', name: 'Exterminador', description: 'Derrota 1.000 enemigos', on: ['enemy_killed'], check: kills(1000) },
+  { id: 'boss_1', name: 'Matajefes', description: 'Derrota a tu primer jefe', on: ['boss_killed'], check: (c) => c.totals.bosses >= 1 },
+  { id: 'boss_25', name: 'Pesadilla de Jefes', description: 'Derrota 25 jefes', on: ['boss_killed'], check: (c) => c.totals.bosses >= 25 },
+  { id: 'wave_10', name: 'Explorador', description: 'Alcanza la oleada 10', on: ['wave_reached'], check: (c) => c.progress.wave >= 10 },
+  { id: 'wave_25', name: 'Veterano', description: 'Alcanza la oleada 25', on: ['wave_reached'], check: (c) => c.progress.wave >= 25 },
+  { id: 'wave_50', name: 'Leyenda Viva', description: 'Alcanza la oleada 50', on: ['wave_reached'], check: (c) => c.progress.wave >= 50 },
+  { id: 'level_10', name: 'Aprendiz', description: 'Llega al nivel 10', on: ['level_up'], check: (c) => c.progress.level >= 10 },
+  { id: 'level_25', name: 'Maestro', description: 'Llega al nivel 25', on: ['level_up'], check: (c) => c.progress.level >= 25 },
+  { id: 'gold_1k', name: 'Bolsillos Llenos', description: 'Ten 1.000 de oro', on: ['gold_changed'], check: (c) => c.progress.gold >= 1000 },
+  { id: 'gold_100k', name: 'Magnate', description: 'Ten 100.000 de oro', on: ['gold_changed'], check: (c) => c.progress.gold >= 100_000 },
+  { id: 'crit_100', name: 'Golpe Certero', description: 'Asesta 100 críticos', on: ['crit'], check: (c) => c.totals.crits >= 100 },
+  { id: 'pomodoro_1', name: 'Concentrado', description: 'Completa un Pomodoro', on: ['pomodoro_completed'], check: (c) => c.totals.pomodoros >= 1 },
+  { id: 'pomodoro_10', name: 'Monje del Foco', description: 'Completa 10 Pomodoros', on: ['pomodoro_completed'], check: (c) => c.totals.pomodoros >= 10 },
+  { id: 'legendary', name: '¡Legendario!', description: 'Consigue un arma Legendaria', on: ['weapon_looted'], check: (_c, e) => e.type === 'weapon_looted' && e.rarity === 'legendary' },
+  { id: 'ascend', name: 'Renacido', description: 'Asciende por primera vez', on: ['ascension'], check: () => true },
+  { id: 'goblin', name: 'Cazatesoros', description: 'Atrapa al Goblin del Tesoro', on: ['goblin_caught'], check: () => true },
+  { id: 'cat_goblin', name: 'Buen Gatito', description: 'Tu Gato Negro atrapa al Goblin', on: ['goblin_caught'], check: (_c, e) => e.type === 'goblin_caught' && e.byPet },
+  { id: 'merchant', name: 'Cliente VIP', description: 'Compra al Mercader Ambulante', on: ['merchant_purchase'], check: () => true },
+  { id: 'fuse', name: 'Herrero', description: 'Fusiona armas en la Forja', on: ['forge_used'], check: (_c, e) => e.type === 'forge_used' && e.kind === 'fuse' },
+  { id: 'enchant', name: 'Encantador', description: 'Encanta tu arma', on: ['forge_used'], check: (_c, e) => e.type === 'forge_used' && e.kind === 'enchant' },
+  { id: 'pet_first', name: 'Compañero Fiel', description: 'Desbloquea una mascota', on: ['pet_unlocked'], check: () => true },
+  { id: 'pet_all', name: 'Arca de Noé', description: 'Desbloquea las 4 mascotas', on: ['pet_unlocked'], check: (c) => PET_IDS.every((id) => c.progress.pets.unlocked.includes(id)) },
+  { id: 'night_owl', name: 'Búho Nocturno', description: 'Derrota 25 enemigos nocturnos', on: ['enemy_killed'], check: (c) => c.bestiary.nightKills >= 25 },
+]
+
+export interface UnlockedAchievement {
+  id: string
+  at: number
+}
+
+/**
+ * Logros desacoplados: escuchan el GameEventBus y nunca son llamados por el combate.
+ * Debe engancharse DESPUÉS de estadísticas y bestiario (para leer los contadores ya actualizados).
+ */
+export class AchievementSystem {
+  private readonly unlockedIds = new Set<string>()
+
+  constructor(
+    public unlocked: UnlockedAchievement[],
+    private readonly ctx: () => AchievementContext,
+    private readonly now: () => number,
+  ) {
+    for (const u of unlocked) this.unlockedIds.add(u.id)
+  }
+
+  /** Recarga desde un guardado. */
+  setUnlocked(list: UnlockedAchievement[]): void {
+    this.unlocked = list
+    this.unlockedIds.clear()
+    for (const u of list) this.unlockedIds.add(u.id)
+  }
+
+  isUnlocked(id: string): boolean {
+    return this.unlockedIds.has(id)
+  }
+
+  attach(bus: GameEventBus, onUnlock: (def: AchievementDef) => void): void {
+    bus.onAny((event) => {
+      for (const def of ACHIEVEMENTS) {
+        if (this.unlockedIds.has(def.id) || !def.on.includes(event.type)) continue
+        if (!def.check(this.ctx(), event)) continue
+        this.unlockedIds.add(def.id)
+        this.unlocked.push({ id: def.id, at: this.now() })
+        onUnlock(def)
+      }
+    })
+  }
+}

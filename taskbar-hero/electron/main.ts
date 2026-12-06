@@ -99,6 +99,12 @@ function setHidden(hidden: boolean): void {
     overlay.showInactive()
     overlay.setAlwaysOnTop(true, 'screen-saver')
   }
+  notifyHidden(hidden)
+}
+
+/** Avisa al renderer (con backgroundThrottling desactivado la página no detecta que está oculta). */
+function notifyHidden(hidden: boolean): void {
+  if (overlay && !overlay.isDestroyed()) overlay.webContents.send(IpcChannel.SetHidden, hidden)
   tray?.refreshMenu()
 }
 
@@ -162,7 +168,7 @@ function createApp(): void {
   // Tecla del jefe: Ctrl+Shift+H oculta/muestra sin pausar la simulación.
   if (!registerBossKey(() => overlay, (hidden) => {
     if (hidden) setInteractive(false)
-    tray?.refreshMenu()
+    notifyHidden(hidden)
   })) {
     console.warn('[boss-key] Ctrl+Shift+H ya está en uso por otra aplicación')
   }

@@ -22,6 +22,9 @@ import {
 import { PomodoroSystem } from './PomodoroSystem'
 import { ascend, buyPerk, canAscend, perkModifiers, soulsForWave, type PerkId } from './progression/AscensionSystem'
 import { newProductivityState, ProductivityStats } from './progression/ProductivityStats'
+import { BestiarySystem } from './progression/BestiarySystem'
+import { AchievementSystem, type AchievementDef } from './progression/AchievementSystem'
+import { ToastQueue } from './progression/ToastQueue'
 import { TWITCH, TwitchSystem, type ChatCommand } from './social/TwitchSystem'
 import { CAMP, CampSystem, computeOfflineReward, type OfflineReward } from './progression/OfflineSystem'
 import { WORLD_EVENTS, WorldEventSystem, type WorldEventKind } from './world/WorldEventSystem'
@@ -51,6 +54,11 @@ export class GameWorld {
   readonly worldEvents: WorldEventSystem
   readonly dayNight: DayNightSystem
   readonly productivity: ProductivityStats
+  readonly bestiary = new BestiarySystem()
+  readonly achievements: AchievementSystem
+  readonly toasts = new ToastQueue()
+  /** Se avisa al desbloquear un logro (puente opcional a Steam, fuera de src/game). */
+  onAchievementUnlocked: ((def: AchievementDef) => void) | null = null
   readonly twitch: TwitchSystem
   /** Jefe del Chat en espera (si ya había un jefe en pantalla). */
   private pendingChatBoss: string | null = null
@@ -76,6 +84,21 @@ export class GameWorld {
     this.fx = new Fx(rng)
     this.productivity = new ProductivityStats(newProductivityState(), now)
     this.productivity.attach(this.fx.bus)
+    this.bestiary.attach(this.fx.bus, (enemy, bonus) => {
+      this.toasts.push('Bestiario', `${ENEMY_DEFS[enemy].name}: +${Math.round(bonus * 100)}% daño`)
+    })
+    // Los logros se enganchan los últimos: leen contadores ya actualizados.
+    this.achievements = new AchievementSystem(
+      [],
+      () => ({ progress: this.progress, totals: this.productivity.total, bestiary: this.bestiary }),
+      now,
+    )
+    this.achievements.attach(this.fx.bus, (def) => {
+      this.toasts.push('¡Logro desbloqueado!', def.name)
+      this.fx.events.push({ type: 'achievement' })
+      this.onAchievementUnlocked?.(def)
+      this.saveRequested = true
+    })
     this.biome = new BiomeSystem(rng)
     this.worldEvents = new WorldEventSystem(rng)
     this.combat = new CombatSystem(this.hero, this.fx, rng, {
@@ -85,6 +108,7 @@ export class GameWorld {
       onEnemyKilled: (e) => this.onEnemyKilled(e),
       onScroll: (dx) => this.biome.scroll(dx),
       enchant: () => this.progress.inventory.equipped?.enchant ?? null,
+      damageMult: (e) => this.bestiary.damageMult(e.def.id),
     })
     this.hero.x = Math.round(this.width * HERO_BASE.startRatio)
     this.layout()
@@ -167,6 +191,7 @@ export class GameWorld {
     this.updateWorldEvents(dt)
     this.biome.update(dt, this.width, this.groundTop)
     this.fx.update(dt)
+    this.toasts.update(dt)
     this.saveTimer += dt
     if (this.saveTimer >= SAVE.intervalSeconds) this.saveRequested = true
   }
@@ -608,21 +633,30 @@ export class GameWorld {
   // ---------- Persistencia ----------
 
   toSaveData(): SaveData {
-    return serialize(this.progress, this.settings, this.stats, this.now(), { productivity: this.productivity.state })
+    return serialize(this.progress, this.settings, this.stats, this.now(), {
+      productivity: this.productivity.state,
+      bestiary: this.bestiary.state,
+      achievements: this.achievements.unlocked,
+    })
   }
 
   load(game: LoadedGame): void {
     this.progress = game.progress
     this.settings = game.settings
     this.productivity.state = game.productivity
+    this.bestiary.state = game.bestiary
+    this.achievements.setUnlocked(game.achievements)
     this.biome.setWave(this.progress.wave)
     this.syncPet()
     this.refreshStats('full')
   }
 
-  /** Reinicia la partida (mantiene los ajustes). */
+  /** Reinicia la partida desde cero (mantiene solo los ajustes). */
   reset(): void {
     this.progress = newProgress()
+    this.productivity.state = newProductivityState()
+    this.bestiary.state = {}
+    this.achievements.setUnlocked([])
     this.camp.activity()
     this.combat.resting = false
     this.biome.setWave(1)

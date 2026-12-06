@@ -13,6 +13,8 @@ export const IpcChannel = {
   ActivityPulse: 'activity:pulse',
   /** renderer → main: preferencias que el proceso principal necesita conocer. Payload: MainSettings */
   SyncSettings: 'settings:sync',
+  /** main → renderer: la tecla del jefe ocultó/mostró la ventana. Payload: boolean (true = oculta) */
+  SetHidden: 'window:set-hidden',
   /** renderer → main (invoke): copiar una imagen PNG (data URL) al portapapeles. Devuelve boolean. */
   CopyImage: 'card:copy-image',
   /** renderer → main (invoke): guardar una imagen PNG con diálogo. Devuelve boolean. */
@@ -71,6 +73,7 @@ export interface TaskbarHeroApi {
   onSetPaused(listener: (paused: boolean) => void): () => void
   onSetMuted(listener: (muted: boolean) => void): () => void
   onActivityPulse(listener: () => void): () => void
+  onSetHidden(listener: (hidden: boolean) => void): () => void
   copyImage(pngDataUrl: string): Promise<boolean>
   savePng(pngDataUrl: string, suggestedName: string): Promise<boolean>
   twitchConnect(channel: string): void

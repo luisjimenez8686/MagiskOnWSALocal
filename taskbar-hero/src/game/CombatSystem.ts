@@ -25,6 +25,8 @@ export interface CombatHooks {
   onScroll(dx: number): void
   /** Encantamiento del arma equipada. */
   enchant(): Enchant | null
+  /** Bonus de daño contra este enemigo (hitos del bestiario). */
+  damageMult(enemy: Enemy): number
 }
 
 type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet'
@@ -275,7 +277,8 @@ export class CombatSystem {
     return true
   }
 
-  private damageEnemy(enemy: Enemy, damage: number, crit: boolean, source: DamageSource): void {
+  private damageEnemy(enemy: Enemy, rawDamage: number, crit: boolean, source: DamageSource): void {
+    const damage = Math.max(1, Math.round(rawDamage * this.hooks.damageMult(enemy)))
     const killed = enemy.takeDamage(damage)
     const top = enemy.feetY - enemy.height - 2
     const tx = enemy.centerX + randRange(this.rng, -6, 6)

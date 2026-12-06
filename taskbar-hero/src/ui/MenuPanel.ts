@@ -2,7 +2,7 @@ import type { GameWorld } from '../game/GameWorld'
 import { INTERACTIVE_ATTR } from '../input/ClickThroughController'
 import { h, setText, toggleClass } from './dom'
 import { EquipmentTab } from './EquipmentTab'
-import { PomodoroTab } from './PomodoroTab'
+import { ProgressTab } from './ProgressTab'
 import { SettingsTab } from './SettingsTab'
 import type { Tab, UiCallbacks } from './types'
 import { UpgradesTab } from './UpgradesTab'
@@ -16,6 +16,7 @@ export class MenuPanel {
   private readonly button: HTMLButtonElement
   private readonly panel: HTMLElement
   private readonly tabs: Tab[]
+  private readonly body: HTMLElement
   private readonly tabButtons = new Map<string, HTMLButtonElement>()
   private active: Tab
   private open = false
@@ -26,13 +27,14 @@ export class MenuPanel {
     private readonly world: GameWorld,
     private readonly cb: UiCallbacks,
   ) {
-    this.tabs = [new UpgradesTab(world, cb), new EquipmentTab(world, cb), new PomodoroTab(world, cb), new SettingsTab(world, cb)]
+    this.tabs = [new UpgradesTab(world, cb), new EquipmentTab(world, cb), new ProgressTab(world, cb), new SettingsTab(world, cb)]
     const first = this.tabs[0]
     if (!first) throw new Error('Sin pestañas')
     this.active = first
 
     const tabBar = h('div', { class: 'tabs' })
     const body = h('div', { class: 'body' })
+    this.body = body
     for (const tab of this.tabs) {
       const btn = h('button', { onclick: () => this.select(tab) }, tab.label)
       this.tabButtons.set(tab.id, btn)
@@ -83,6 +85,7 @@ export class MenuPanel {
   }
 
   private select(tab: Tab): void {
+    if (this.active !== tab) this.body.scrollTop = 0
     this.active = tab
     for (const t of this.tabs) {
       t.el.hidden = t !== tab

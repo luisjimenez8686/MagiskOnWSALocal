@@ -51,6 +51,7 @@ const api: TaskbarHeroApi = {
   onSetPaused: (listener) => subscribe(IpcChannel.SetPaused, (p) => p === true, listener),
   onSetMuted: (listener) => subscribe(IpcChannel.SetMuted, (p) => p === true, listener),
   onActivityPulse: (listener) => subscribe(IpcChannel.ActivityPulse, () => undefined, () => listener()),
+  onSetHidden: (listener) => subscribe(IpcChannel.SetHidden, (p) => p === true, listener),
   copyImage: async (url) => (await ipcRenderer.invoke(IpcChannel.CopyImage, String(url))) === true,
   savePng: async (url, name) => (await ipcRenderer.invoke(IpcChannel.SavePng, String(url), String(name))) === true,
   twitchConnect(channel) {

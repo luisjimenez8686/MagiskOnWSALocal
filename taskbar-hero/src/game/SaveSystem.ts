@@ -7,6 +7,8 @@ import type { StatBlock } from './stats'
 import { emptyUpgrades, UPGRADE_IDS, type UpgradeLevels } from './UpgradeSystem'
 import { newAscensionState, PERK_IDS, type AscensionState } from './progression/AscensionSystem'
 import { isPetId, newPetState, type PetState } from './entities/PetSystem'
+import { isEnemyTypeId, type BestiaryState } from './progression/BestiarySystem'
+import { ACHIEVEMENTS, type UnlockedAchievement } from './progression/AchievementSystem'
 import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type ProductivityState } from './progression/ProductivityStats'
 
 /**
@@ -38,6 +40,8 @@ export interface SaveData {
   pets: PetState
   /** Estadísticas de productividad (diarias + históricas). */
   productivity: ProductivityState
+  bestiary: BestiaryState
+  achievements: UnlockedAchievement[]
   savedAt: number
   /** Momento del guardado (ms epoch), para el progreso offline. */
   lastSavedTimestamp: number
@@ -57,6 +61,8 @@ export interface LoadedGame {
   lastSavedTimestamp: number | null
   version: number
   productivity: ProductivityState
+  bestiary: BestiaryState
+  achievements: UnlockedAchievement[]
 }
 
 type Obj = Record<string, unknown>
@@ -135,6 +141,28 @@ function parseProductivity(v: unknown): ProductivityState {
   return out
 }
 
+function parseBestiary(v: unknown): BestiaryState {
+  const out: BestiaryState = {}
+  for (const [k, n] of Object.entries(asObj(v))) if (isEnemyTypeId(k)) out[k] = int(n, 0, 0)
+  return out
+}
+
+const ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS.map((a) => a.id))
+
+function parseAchievements(v: unknown): UnlockedAchievement[] {
+  const list = Array.isArray(v) ? v : []
+  const seen = new Set<string>()
+  const out: UnlockedAchievement[] = []
+  for (const item of list) {
+    const o = asObj(item)
+    const id = o['id']
+    if (typeof id !== 'string' || !ACHIEVEMENT_IDS.has(id) || seen.has(id)) continue
+    seen.add(id)
+    out.push({ id, at: int(o['at'], 0, 0) })
+  }
+  return out
+}
+
 function parseUpgrades(v: unknown): UpgradeLevels {
   const o = asObj(v)
   const out = emptyUpgrades()
@@ -175,12 +203,16 @@ export function migrateSave(raw: unknown): LoadedGame {
     lastSavedTimestamp: typeof ts === 'number' && Number.isFinite(ts) && ts > 0 ? ts : null,
     version: int(o['version'] ?? o['saveVersion'], 1, 1),
     productivity: parseProductivity(o['productivity']),
+    bestiary: parseBestiary(o['bestiary']),
+    achievements: parseAchievements(o['achievements']),
   }
 }
 
 /** Datos persistentes que no forman parte del progreso reiniciable. */
 export interface MetaData {
   productivity: ProductivityState
+  bestiary: BestiaryState
+  achievements: UnlockedAchievement[]
 }
 
 export function serialize(
@@ -188,7 +220,7 @@ export function serialize(
   settings: Settings,
   stats: StatBlock | null,
   now: number,
-  meta: MetaData = { productivity: newProductivityState() },
+  meta: MetaData = { productivity: newProductivityState(), bestiary: {}, achievements: [] },
 ): SaveData {
   return {
     version: SAVE_VERSION,
@@ -208,6 +240,8 @@ export function serialize(
     ascension: progress.ascension,
     pets: progress.pets,
     productivity: meta.productivity,
+    bestiary: meta.bestiary,
+    achievements: meta.achievements,
     savedAt: now,
     lastSavedTimestamp: now,
   }

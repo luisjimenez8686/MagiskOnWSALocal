@@ -17,6 +17,7 @@ import { showMerchantModal, showOfflineModal } from './ui/WorldModals'
 import { showStatsCardModal } from './ui/StatsCardModal'
 import type { TwitchControl } from './ui/types'
 import type { TwitchStatus } from '../shared/ipc'
+import { createSteamBridge } from './platform/SteamBridge'
 
 /**
  * Bootstrap del renderer: conecta lógica (src/game) + render + audio + UI + input + loop.
@@ -39,8 +40,14 @@ if (loaded) {
   world.computeOffline(loaded.lastSavedTimestamp)
 }
 
+// Steam (stub): logros y guardado en la nube, sin que la lógica lo conozca.
+const steam = createSteamBridge()
+world.onAchievementUnlocked = (def) => steam.unlockAchievement(def.id)
+
 function persist(): void {
-  saves.save(world.toSaveData())
+  const data = world.toSaveData()
+  saves.save(data)
+  steam.syncCloudSave(data)
   world.markSaved()
 }
 
@@ -183,7 +190,8 @@ let hiddenTimer: number | null = null
 let hiddenLast = 0
 function hiddenTick(): void {
   const now = performance.now()
-  let remaining = Math.min(5, (now - hiddenLast) / 1000)
+  // Aunque el sistema retrase el timer, se simula el tiempo real transcurrido (máx. 60 s por tick).
+  let remaining = Math.min(60, (now - hiddenLast) / 1000)
   hiddenLast = now
   while (remaining > 0) {
     const dt = Math.min(MAX_DT, remaining)
@@ -205,8 +213,10 @@ function setHiddenTicker(on: boolean): void {
 }
 
 let paused = false
+/** Oculta por la tecla del jefe (aviso explícito del proceso principal). */
+let hiddenByBossKey = false
 function applyRunState(): void {
-  const visible = document.visibilityState === 'visible'
+  const visible = document.visibilityState === 'visible' && !hiddenByBossKey
   const shouldRun = !paused && visible
   clickThrough.setEnabled(!paused)
   menu.setVisible(!paused)
@@ -224,6 +234,11 @@ bridge?.onSetPaused((value) => {
 if (twitch && world.settings.twitchChannel) twitch.connect(world.settings.twitchChannel)
 })
 bridge?.onSetMuted((muted) => changeSettings({ muted }))
+bridge?.onSetHidden((hidden) => {
+  hiddenByBossKey = hidden
+  if (hidden) persist()
+  applyRunState()
+})
 bridge?.onActivityPulse(() => {
   if (world.settings.activityEnabled && !paused) world.activityPulse()
 })

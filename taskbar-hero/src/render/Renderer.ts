@@ -137,6 +137,7 @@ export class Renderer {
     this.drawNotification(world)
 
     ctx.restore()
+    this.drawToast(world)
     return this.drawHud(world)
   }
 
@@ -460,6 +461,32 @@ export class Renderer {
     ctx.fillStyle = '#facc15'
     ctx.fillRect(cx - w / 2, y + 8, w, 1)
     ctx.fillText(n.text, cx, y + 1)
+    ctx.globalAlpha = 1
+  }
+
+  /** Aviso discreto de logro abajo a la derecha (sin interacción: no afecta al click-through). */
+  private drawToast(world: GameWorld): void {
+    const t = world.toasts.current
+    if (!t) return
+    const ctx = this.ctx
+    const slide = Math.min(1, t.time / 0.25, (t.duration - t.time) / 0.35)
+    ctx.globalAlpha = Math.max(0, slide)
+    ctx.font = `bold 10px ${FONT}`
+    const w = Math.max(ctx.measureText(t.title).width, ctx.measureText(t.text).width) + 16
+    const hgt = 30
+    const x = Math.round(this.width - w - 6 + (1 - slide) * 20)
+    const y = this.height - hgt - 20
+    ctx.fillStyle = 'rgba(12, 14, 24, 0.85)'
+    ctx.fillRect(x, y, w, hgt)
+    ctx.fillStyle = '#facc15'
+    ctx.fillRect(x, y, 2, hgt)
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'top'
+    ctx.fillStyle = '#fde68a'
+    ctx.fillText(t.title, x + 8, y + 4)
+    ctx.font = `10px ${FONT}`
+    ctx.fillStyle = '#e5e7eb'
+    ctx.fillText(t.text, x + 8, y + 16)
     ctx.globalAlpha = 1
   }
 

@@ -6,7 +6,16 @@ export default defineConfig({
   base: './',
   plugins: [
     electron({
-      main: { entry: 'electron/main.ts' },
+      main: {
+        entry: 'electron/main.ts',
+        vite: {
+          build: {
+            // Dependencias de runtime del proceso principal: se cargan desde node_modules
+            // (electron-builder las empaqueta; uiohook-napi va además desempaquetado del asar).
+            rolldownOptions: { external: ['tmi.js', 'uiohook-napi'] },
+          },
+        },
+      },
       preload: { input: 'electron/preload.ts' },
     }),
   ],

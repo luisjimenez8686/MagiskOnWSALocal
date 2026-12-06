@@ -117,6 +117,6 @@ export function renderStatsCard(world: GameWorld, sprites: SpriteLibrary, now: n
 
   ctx.font = `10px ${FONT}`
   ctx.fillStyle = '#6b7280'
-  ctx.fillText('Pulsos = actividad genérica de teclado/ratón (nunca qué teclas).', 182, CARD_HEIGHT - 26)
+  ctx.fillText('Pulsos: actividad genérica, nunca qué teclas.', 182, CARD_HEIGHT - 26)
   return canvas
 }

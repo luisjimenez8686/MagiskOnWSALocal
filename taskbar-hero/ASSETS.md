@@ -16,6 +16,17 @@ coloca los PNG con estos nombres y se reemplazan automáticamente al arrancar.
 | `goblin.png`         | Goblin           | 16x16             | x3                 |
 | `boss.png`           | Jefe de Oleada   | 24x24             | x3 (≈72 px)        |
 | `pomodoro_boss.png`  | Jefe Pomodoro    | 24x24             | x3                 |
+| `chat_boss.png`      | Jefe del Chat (Twitch) | 24x24       | x3                 |
+| `ghost.png`          | Fantasma (noche) | 16x16             | x3                 |
+| `bat.png`            | Murciélago (noche) | 16x16           | x3                 |
+| `treasure_goblin.png`| Goblin del Tesoro | 16x16            | x3                 |
+| `merchant.png`       | Mercader Ambulante | 16x16           | x3                 |
+| `pets/wolf.png`      | Mascota: Lobo    | 16x16             | x2 (≈32 px)        |
+| `pets/fairy.png`     | Mascota: Hada    | 16x16             | x2                 |
+| `pets/dragon.png`    | Mascota: Mini Dragón | 16x16         | x2                 |
+| `pets/cat.png`       | Mascota: Gato Negro | 16x16          | x2                 |
+
+Las mascotas van en la subcarpeta `public/assets/sprites/pets/`.
 
 ## Layout del PNG
 
