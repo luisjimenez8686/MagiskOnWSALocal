@@ -3,7 +3,7 @@ import './ui/ui.css'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
 import { GameLoop } from './engine/GameLoop'
 import { GAME_HEIGHT, SAVE } from './game/config'
-import type { GameEvent } from './game/events'
+import type { GameEvent } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
 import { SaveSystem } from './game/SaveSystem'
 import type { Settings } from './game/Settings'
@@ -12,6 +12,8 @@ import { PointerInput } from './input/PointerInput'
 import { Renderer } from './render/Renderer'
 import { createProceduralLibrary, loadExternalSprites } from './render/sprites/AssetLoader'
 import { MenuPanel } from './ui/MenuPanel'
+import { ModalHost } from './ui/Modal'
+import { showMerchantModal, showOfflineModal } from './ui/WorldModals'
 
 /**
  * Bootstrap del renderer: conecta lógica (src/game) + render + audio + UI + input + loop.
@@ -28,7 +30,11 @@ const bridge = window.taskbarHero
 const world = new GameWorld()
 const saves = new SaveSystem(window.localStorage, SAVE.key)
 const loaded = saves.load()
-if (loaded) world.load(loaded)
+if (loaded) {
+  world.load(loaded)
+  // Progreso offline: se calcula con el DPS actual y se reclama desde el modal de bienvenida.
+  world.computeOffline(loaded.lastSavedTimestamp)
+}
 
 function persist(): void {
   saves.save(world.toSaveData())
@@ -71,6 +77,10 @@ const menu = new MenuPanel(uiRoot, world, {
   playClick: () => sound.play('click'),
 })
 
+const modal = new ModalHost(uiRoot)
+const playClick = (): void => sound.play('click')
+if (world.pendingOffline) showOfflineModal(modal, world, world.pendingOffline, playClick)
+
 // ---------- Input y click-through ----------
 let canvasTop = 0
 const clickThrough = new ClickThroughController((interactive) => bridge?.setInteractive(interactive))
@@ -89,6 +99,9 @@ const EVENT_SOUND: Partial<Record<GameEvent['type'], SoundName>> = {
   frenzy: 'frenzy',
   loot: 'loot',
   boost: 'click',
+  eventSpawned: 'loot',
+  merchantOpened: 'click',
+  achievement: 'levelUp',
 }
 
 function handleEvents(): void {
@@ -97,6 +110,7 @@ function handleEvents(): void {
       if (e.target === 'enemy') sound.play(e.crit ? 'crit' : 'hit')
       continue
     }
+    if (e.type === 'merchantOpened') showMerchantModal(modal, world, playClick)
     const name = EVENT_SOUND[e.type]
     if (name) sound.play(name)
   }
@@ -116,6 +130,8 @@ const loop = new GameLoop({
     if (uiTimer >= 0.2) {
       uiTimer = 0
       menu.refresh()
+      // El mercader se fue con el modal abierto.
+      if (modal.current === 'merchant' && !world.worldEvents.merchant) modal.hide()
     }
   },
   render: () => {

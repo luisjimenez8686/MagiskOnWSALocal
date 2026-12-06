@@ -242,6 +242,40 @@ const GOBLIN: HumanoidSpec = {
   },
 }
 
+const TREASURE_GOBLIN: HumanoidSpec = {
+  palette: { k: OUTLINE, R: '#84cc16', w: '#ffffff', e: OUTLINE, b: '#a16207', L: '#3f6212' },
+  body: GOBLIN_BODY,
+  // Bolsa de oro a la espalda.
+  extra: (ctx, oy) =>
+    drawMap(
+      ctx,
+      ['..kk..', '.kyyk.', 'kyYyyk', 'kyyyYk', 'kyyyyk', '.kkkk.'],
+      { k: OUTLINE, y: '#facc15', Y: '#fff7ae' },
+      0,
+      5 + oy,
+    ),
+  weapon: () => undefined,
+}
+
+const MERCHANT: HumanoidSpec = {
+  palette: {
+    k: OUTLINE, s: SKIN, w: '#ffffff',
+    H: '#7c3aed', h: '#4c1d95', C: '#92400e', T: '#6d28d9', t: '#4c1d95', y: '#facc15', L: '#3b0764',
+  },
+  head: HOOD_HEAD,
+  // Mochila enorme llena de mercancía.
+  extra: (ctx, oy) =>
+    drawMap(
+      ctx,
+      ['.kkkk.', 'kbbbbk', 'kbyybk', 'kbbbbk', 'kbbbbk', 'kbbbbk', '.kkkk.'],
+      { k: OUTLINE, b: '#92400e', y: '#facc15' },
+      0,
+      5 + oy,
+    ),
+  // Bastón de viaje.
+  weapon: (ctx, _phase, oy) => line(ctx, 12, 14, 12, 4 + oy, '#a16207'),
+}
+
 // ---------------------------------------------------------------- Criaturas por transformación
 
 const SLIME_MAP = trimBottom([
@@ -344,6 +378,10 @@ export function generateProceduralSheet(key: SpriteKey): GeneratedSheet {
       return humanoidSheet(MAGE)
     case 'goblin':
       return humanoidSheet(GOBLIN)
+    case 'treasure_goblin':
+      return humanoidSheet(TREASURE_GOBLIN)
+    case 'merchant':
+      return humanoidSheet(MERCHANT)
     case 'slime':
       return creatureSheet(16, mapPose(SLIME_MAP, { k: OUTLINE, g: '#4ade80', G: '#bbf7d0', w: '#ffffff' }, 16), 2)
     case 'boss':

@@ -1,5 +1,6 @@
 import { LIMITS } from './config'
-import { EventQueue } from './events'
+import { EventQueue } from './events/FxEvents'
+import { GameEventBus } from './events/GameEventBus'
 import { FloatingText, type FloatingTextKind } from './FloatingText'
 import { CameraShake } from './graphics/CameraShake'
 import { ParticleSystem } from './graphics/ParticleSystem'
@@ -19,7 +20,10 @@ export class Fx {
   readonly texts: FloatingText[] = []
   readonly particles: ParticleSystem
   readonly shake: CameraShake
+  /** Eventos de presentación (audio/UI), se vacían cada frame. */
   readonly events = new EventQueue()
+  /** Eventos de dominio (logros, bestiario, estadísticas). */
+  readonly bus = new GameEventBus()
   notification: Notification | null = null
 
   constructor(rng: Rng) {

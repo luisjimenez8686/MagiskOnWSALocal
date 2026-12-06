@@ -5,7 +5,7 @@ import type { Enemy } from '../game/entities/Enemy'
 import type { Projectile } from '../game/entities/ProjectileSystem'
 import type { FloatingTextKind } from '../game/FloatingText'
 import { formatClock, formatNumber } from '../game/format'
-import { frameIndex } from '../game/graphics/SpriteAnimator'
+import { frameIndex, type AnimState } from '../game/graphics/SpriteAnimator'
 import type { GameWorld } from '../game/GameWorld'
 import { BiomeRenderer } from './BiomeRenderer'
 import { rowFor, type SpriteLibrary, type SpriteSheet } from './sprites/AssetLoader'
@@ -21,6 +21,23 @@ const TEXT_STYLE: Readonly<Record<FloatingTextKind, { color: string; size: numbe
   loot: { color: '#ffffff', size: 12 },
   heal: { color: '#86efac', size: 11 },
   levelUp: { color: '#fde047', size: 13 },
+}
+
+/** Lo mínimo para dibujar un sprite animado (héroe, enemigos, eventos, mascotas). */
+interface SpriteTarget {
+  readonly centerX: number
+  readonly feetY: number
+  readonly anim: AnimState
+}
+
+interface SpriteOptions {
+  flip?: boolean
+  alpha?: number
+  flash?: boolean
+  /** Desplazamiento horizontal visual (knockback). */
+  offsetX?: number
+  /** Escala vertical (p. ej. sentado junto a la fogata). */
+  scaleY?: number
 }
 
 const HERO_SPRITE: Readonly<Record<ClassId, SpriteKey>> = {
@@ -86,6 +103,8 @@ export class Renderer {
 
     this.biome.draw(ctx, world.biome, this.width, this.height)
 
+    if (world.camp.active) this.drawCampfire(world.camp.fireX, world.feetY, world.biome.time)
+    this.drawWorldEvents(world)
     const combat = world.combat
     for (const d of combat.dying) this.drawEnemy(d)
     if (combat.enemy) this.drawEnemy(combat.enemy)
@@ -101,47 +120,57 @@ export class Renderer {
 
   // ---------------------------------------------------------------- Personajes
 
-  private drawShadow(c: Combatant, alpha = 1): void {
+  private drawShadow(c: { centerX: number; feetY: number; width: number }, alpha = 1, groundY = c.feetY): void {
     const ctx = this.ctx
     ctx.globalAlpha = alpha
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'
     ctx.beginPath()
-    ctx.ellipse(c.centerX, c.feetY - 1, c.width * 0.55, 3, 0, 0, Math.PI * 2)
+    ctx.ellipse(c.centerX, groundY - 1, c.width * 0.55, 3, 0, 0, Math.PI * 2)
     ctx.fill()
     ctx.globalAlpha = 1
   }
 
   /** Dibuja el sprite de una entidad. Devuelve la Y aproximada de la parte superior del sprite. */
-  private drawSprite(c: Combatant, sheet: SpriteSheet, flip: boolean, alpha: number): number {
+  private drawSprite(t: SpriteTarget, sheet: SpriteSheet, opts: SpriteOptions = {}): number {
     const ctx = this.ctx
-    const anim = c.anim
+    const anim = t.anim
     const frame = frameIndex(anim, sheet.frames[anim.name])
     const row = rowFor(sheet, anim.name)
     const fw = sheet.frameWidth
     const fh = sheet.frameHeight
     const dw = fw * sheet.scale
-    const dh = fh * sheet.scale
-    // Knockback visual: el héroe retrocede a la izquierda, los enemigos (volteados) a la derecha.
-    const kb = c.knockbackAmount * (flip ? 1 : -1)
-    const x = Math.round(c.centerX - dw / 2 + kb)
-    const y = Math.round(c.feetY - dh)
+    const dh = Math.round(fh * sheet.scale * (opts.scaleY ?? 1))
+    const x = Math.round(t.centerX - dw / 2 + (opts.offsetX ?? 0))
+    const y = Math.round(t.feetY - dh)
+    const alpha = opts.alpha ?? 1
 
     ctx.save()
     ctx.globalAlpha = alpha
-    if (flip) {
-      // Enemigos mirando a la izquierda, de frente al héroe.
+    if (opts.flip) {
+      // Mirando a la izquierda (enemigos de frente al héroe).
       ctx.translate(x + dw, y)
       ctx.scale(-1, 1)
     } else {
       ctx.translate(x, y)
     }
     ctx.drawImage(sheet.image, frame * fw, row * fh, fw, fh, 0, 0, dw, dh)
-    if (c.hitTimer > 0) {
+    if (opts.flash) {
       ctx.globalAlpha = alpha * 0.85
       ctx.drawImage(sheet.white, frame * fw, row * fh, fw, fh, 0, 0, dw, dh)
     }
     ctx.restore()
     return y + Math.round(dh * 0.06)
+  }
+
+  /** Sprite de un combatiente con knockback (héroe a la izquierda, enemigos volteados a la derecha). */
+  private drawCombatant(c: Combatant, sheet: SpriteSheet, flip: boolean, alpha: number, scaleY = 1): number {
+    return this.drawSprite(c, sheet, {
+      flip,
+      alpha,
+      flash: c.hitTimer > 0,
+      offsetX: c.knockbackAmount * (flip ? 1 : -1),
+      scaleY,
+    })
   }
 
   private drawHero(world: GameWorld): void {
@@ -161,7 +190,8 @@ export class Renderer {
       ctx.fill()
     }
 
-    const top = this.drawSprite(hero, sheet, false, 1)
+    // Junto a la fogata el héroe se sienta (sprite achatado).
+    const top = this.drawCombatant(hero, sheet, false, 1, world.camp.active ? 0.82 : 1)
     if (hero.dead) return
     const barY = Math.min(top, hero.feetY - hero.height) - 9
     this.drawBar(hero.centerX, barY, Math.max(30, hero.width), 4, hero.hp / hero.maxHp, hpColor(hero.hp / hero.maxHp))
@@ -174,7 +204,7 @@ export class Renderer {
     const sheet = this.sprites[enemy.def.id]
     const fade = enemy.dead ? Math.max(0, 1 - enemy.deathTime / 0.45) : 1
     this.drawShadow(enemy, fade)
-    const top = this.drawSprite(enemy, sheet, true, enemy.dead ? 0.4 + 0.6 * fade : 1)
+    const top = this.drawCombatant(enemy, sheet, true, enemy.dead ? 0.4 + 0.6 * fade : 1)
     if (enemy.dead) return
     const barY = Math.min(top, enemy.feetY - enemy.height) - 7
     this.drawBar(enemy.centerX, barY, Math.max(26, enemy.width), 4, enemy.hp / enemy.maxHp, '#ef4444')
@@ -182,6 +212,64 @@ export class Renderer {
       this.ctx.fillStyle = '#fb923c'
       this.ctx.fillRect(Math.round(enemy.centerX + Math.max(26, enemy.width) / 2 + 2), barY, 3, 4)
     }
+  }
+
+  // ---------------------------------------------------------------- Eventos y campamento
+
+  private drawWorldEvents(world: GameWorld): void {
+    const ev = world.worldEvents
+    const m = ev.merchant
+    if (m) {
+      const alpha = m.sold ? Math.max(0, m.timeLeft / 1.5) : Math.min(1, (60 - m.timeLeft) / 0.5)
+      this.drawShadow(m, alpha)
+      const top = this.drawSprite(m, this.sprites.merchant, { flip: true, alpha })
+      if (!m.sold) {
+        // "!" flotante.
+        const bob = Math.round(Math.sin(world.biome.time * 4) * 2)
+        const x = Math.round(m.centerX - 4)
+        const y = top - 16 + bob
+        const ctx = this.ctx
+        ctx.fillStyle = '#1a1c2c'
+        ctx.fillRect(x - 1, y - 1, 10, 14)
+        ctx.fillStyle = '#facc15'
+        ctx.fillRect(x, y, 8, 12)
+        ctx.fillStyle = '#1a1c2c'
+        ctx.fillRect(x + 3, y + 2, 2, 5)
+        ctx.fillRect(x + 3, y + 8, 2, 2)
+      }
+    }
+    const g = ev.goblin
+    if (g && !g.caught) {
+      this.drawShadow(g)
+      this.drawSprite(g, this.sprites.treasure_goblin)
+      // Destellos de la bolsa de oro.
+      if (Math.floor(world.biome.time * 6) % 2 === 0) {
+        this.ctx.fillStyle = '#fff7ae'
+        this.ctx.fillRect(Math.round(g.x + 2), Math.round(g.feetY - 30), 2, 2)
+      }
+    }
+  }
+
+  /** Fogata pixel art: troncos, llama parpadeante y un halo cálido muy suave (sin tapar el escritorio). */
+  private drawCampfire(x: number, feetY: number, t: number): void {
+    const ctx = this.ctx
+    const cx = Math.round(x)
+    const by = Math.round(feetY)
+    const f = Math.floor(t * 8) % 3
+    ctx.fillStyle = 'rgba(251, 146, 60, 0.16)'
+    ctx.beginPath()
+    ctx.ellipse(cx, by - 8, 22, 14, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#78350f'
+    ctx.fillRect(cx - 9, by - 3, 18, 3)
+    ctx.fillStyle = '#92400e'
+    ctx.fillRect(cx - 6, by - 6, 12, 3)
+    ctx.fillStyle = '#f97316'
+    ctx.fillRect(cx - 6, by - 12, 12, 6)
+    ctx.fillRect(cx - 3 + (f - 1) * 2, by - 18, 6, 6)
+    ctx.fillStyle = '#fde047'
+    ctx.fillRect(cx - 3, by - 12, 6, 6)
+    ctx.fillRect(cx - 1 + (f - 1), by - 15, 3, 3)
   }
 
   private drawBar(cx: number, y: number, width: number, height: number, ratio: number, color: string): void {

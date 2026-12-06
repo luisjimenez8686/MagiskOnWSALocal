@@ -38,6 +38,8 @@ export class CombatSystem {
   readonly projectiles = new ProjectileSystem()
   private spawnTimer = 0.5
   width = 800
+  /** Modo Campamento: no aparecen enemigos nuevos y el héroe no avanza. */
+  resting = false
 
   constructor(
     private readonly hero: Hero,
@@ -70,7 +72,7 @@ export class CombatSystem {
       if (hero.reviveTimer <= 0) this.reviveHero()
     }
 
-    if (!this.enemy) {
+    if (!this.enemy && !this.resting) {
       this.spawnTimer -= dt
       if (this.spawnTimer <= 0) this.spawn(this.hooks.createNextEnemy())
     }
@@ -79,7 +81,7 @@ export class CombatSystem {
 
     // --- Movimiento ---
     let heroMoving = false
-    if (!hero.dead && !hero.isAttacking) {
+    if (!hero.dead && !hero.isAttacking && !this.resting) {
       let step = HERO_BASE.walkSpeed * dt
       if (enemy) step = Math.min(step, Math.max(0, this.gap() - cls.attackRange))
       if (step > 0.01) {
@@ -228,6 +230,7 @@ export class CombatSystem {
       this.fx.particles.puff(enemy.centerX, enemy.centerY, BURN_COLORS, 3, 6)
     } else {
       this.fx.text(crit ? `${damage}!` : String(damage), tx, top, crit ? 'crit' : 'damage')
+      if (crit) this.fx.bus.emit({ type: 'crit' })
       this.fx.particles.hitSparks(enemy.x + 3, enemy.centerY, crit)
       this.fx.shake.shake(crit ? 'medium' : 'light')
       this.fx.events.push(source === 'manual' ? { type: 'manualHit' } : { type: 'hit', crit, target: 'enemy' })

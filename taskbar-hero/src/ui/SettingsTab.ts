@@ -12,6 +12,7 @@ export class SettingsTab implements Tab {
   private readonly activity: HTMLInputElement
   private readonly login: HTMLInputElement
   private readonly reset: HTMLButtonElement
+  private readonly afk: HTMLSelectElement
   private confirmUntil = 0
 
   constructor(world: GameWorld, cb: UiCallbacks) {
@@ -29,6 +30,19 @@ export class SettingsTab implements Tab {
       onchange: () => cb.onSettingsChange({ activityEnabled: this.activity.checked }),
     })
     this.login = h('input', { type: 'checkbox', onchange: () => cb.onSettingsChange({ openAtLogin: this.login.checked }) })
+    this.afk = h(
+      'select',
+      { onchange: () => cb.onSettingsChange({ afkMinutes: Number(this.afk.value) }) },
+      ...[1, 3, 5, 10, 15, 30].map((m) => h('option', { value: m }, `${m} min`)),
+    )
+    const debug = (label: string, action: () => void): HTMLButtonElement =>
+      h('button', {
+        class: 'small-btn',
+        onclick: () => {
+          action()
+          cb.playClick()
+        },
+      }, label)
     this.reset = h('button', {
       class: 'small-btn danger',
       onclick: () => {
@@ -50,6 +64,16 @@ export class SettingsTab implements Tab {
       h('label', { class: 'row' }, this.activity, h('span', { class: 'grow' }, 'Interacción con teclado/ratón')),
       h('div', { class: 'muted small indent' }, 'Solo cuenta "hubo actividad" para cargar la Energía. Nunca qué teclas pulsas.'),
       h('label', { class: 'row' }, this.login, h('span', { class: 'grow' }, 'Iniciar con Windows')),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Acampar tras inactividad'), this.afk),
+      h('div', { class: 'muted small' }, 'El campamento AFK necesita la interacción con teclado/ratón activada.'),
+      h('div', { class: 'section' }, 'Pruebas rápidas'),
+      h(
+        'div',
+        { class: 'row wrap' },
+        debug('Acampar ya', () => world.forceCamp()),
+        debug('Goblin del Tesoro', () => world.triggerWorldEvent('goblin')),
+        debug('Mercader', () => world.triggerWorldEvent('merchant')),
+      ),
       h('div', { class: 'row end' }, this.reset),
     )
   }
@@ -62,6 +86,7 @@ export class SettingsTab implements Tab {
     this.muted.checked = s.muted
     this.activity.checked = s.activityEnabled
     this.login.checked = s.openAtLogin
+    if (document.activeElement !== this.afk) this.afk.value = String(s.afkMinutes)
     const confirming = performance.now() < this.confirmUntil
     setText(this.reset, confirming ? '¿Seguro? Clic otra vez' : 'Reiniciar partida')
   }

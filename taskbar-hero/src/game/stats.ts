@@ -15,6 +15,8 @@ export interface StatSources {
   classId: ClassId
   upgrades: UpgradeLevels
   weapon: Weapon | null
+  /** Multiplicador final de ataque (perks de Ascensión, mascotas...). */
+  attackMult?: number
 }
 
 /**
@@ -47,7 +49,7 @@ export function computeStats(src: StatSources): StatBlock {
 
   return {
     maxHp: Math.round(maxHp),
-    attack: Math.round(attack),
+    attack: Math.round(attack * (src.attackMult ?? 1)),
     attackSpeed: Math.round(attackSpeed * 100) / 100,
     critChance,
   }

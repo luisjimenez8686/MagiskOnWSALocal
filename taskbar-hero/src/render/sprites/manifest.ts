@@ -13,6 +13,8 @@ export type SpriteKey =
   | 'goblin'
   | 'boss'
   | 'pomodoro_boss'
+  | 'treasure_goblin'
+  | 'merchant'
 
 export type FrameCounts = Record<AnimName, number>
 
@@ -53,6 +55,8 @@ export const SPRITE_MANIFEST: Readonly<Record<SpriteKey, SpriteMeta>> = {
   goblin: normal(['goblin.png']),
   boss: boss(['boss.png']),
   pomodoro_boss: boss(['pomodoro_boss.png']),
+  treasure_goblin: normal(['treasure_goblin.png']),
+  merchant: normal(['merchant.png']),
 }
 
 export const SPRITE_KEYS = Object.keys(SPRITE_MANIFEST) as SpriteKey[]

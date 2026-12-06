@@ -5,8 +5,15 @@ import { newProgress, type PlayerProgress } from './Progress'
 import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from './Settings'
 import type { StatBlock } from './stats'
 import { emptyUpgrades, UPGRADE_IDS, type UpgradeLevels } from './UpgradeSystem'
+import { newAscensionState, PERK_IDS, type AscensionState } from './progression/AscensionSystem'
 
-export const SAVE_VERSION = 3
+/**
+ * Historial de versiones del guardado:
+ *  1-2: fases iniciales (héroe plano / sin clases)  3: clases, armas, ajustes
+ *  4: expansión (ascensión, campamento, mascotas, bestiario, logros, estadísticas)
+ * `migrateSave` acepta cualquiera de ellas y rellena lo que falte con valores por defecto.
+ */
+export const SAVE_VERSION = 4
 
 /** Formato persistido en localStorage. */
 export interface SaveData {
@@ -25,7 +32,10 @@ export interface SaveData {
   equippedWeapon: Weapon | null
   inventory: Weapon[]
   settings: Settings
+  ascension: AscensionState
   savedAt: number
+  /** Momento del guardado (ms epoch), para el progreso offline. */
+  lastSavedTimestamp: number
 }
 
 /** Interfaz mínima de almacenamiento: se inyecta `window.localStorage` desde fuera de src/game. */
@@ -38,6 +48,9 @@ export interface StorageLike {
 export interface LoadedGame {
   progress: PlayerProgress
   settings: Settings
+  /** Null si el guardado no lo tenía (no se calcula progreso offline). */
+  lastSavedTimestamp: number | null
+  version: number
 }
 
 type Obj = Record<string, unknown>
@@ -68,7 +81,9 @@ function parseWeapon(v: unknown): Weapon | null {
     const value = rawStats[key]
     if (typeof value === 'number' && Number.isFinite(value) && value > 0) stats[key] = value
   }
+  const enchant = o['enchant']
   return {
+    ...(enchant === 'fire' || enchant === 'ice' || enchant === 'lightning' ? { enchant } : {}),
     id: o['id'],
     name: o['name'].slice(0, 40),
     rarity: rarity as Rarity,
@@ -76,6 +91,17 @@ function parseWeapon(v: unknown): Weapon | null {
     stats,
     sellValue: int(o['sellValue'], 1, 0),
   }
+}
+
+function parseAscension(v: unknown): AscensionState {
+  const o = asObj(v)
+  const out = newAscensionState()
+  out.souls = int(o['souls'], 0, 0)
+  out.ascensions = int(o['ascensions'], 0, 0)
+  out.bestWave = int(o['bestWave'], 1, 1)
+  const perks = asObj(o['perks'])
+  for (const id of PERK_IDS) out.perks[id] = int(perks[id], 0, 0, 100)
+  return out
 }
 
 function parseUpgrades(v: unknown): UpgradeLevels {
@@ -107,8 +133,16 @@ export function migrateSave(raw: unknown): LoadedGame {
     .map(parseWeapon)
     .filter((w): w is Weapon => w !== null)
     .slice(0, LIMITS.inventory)
+  progress.ascension = parseAscension(o['ascension'])
+  progress.ascension.bestWave = Math.max(progress.ascension.bestWave, progress.wave)
   const settings = o['settings'] === undefined ? { ...DEFAULT_SETTINGS } : sanitizeSettings(o['settings'])
-  return { progress, settings }
+  const ts = o['lastSavedTimestamp'] ?? o['savedAt']
+  return {
+    progress,
+    settings,
+    lastSavedTimestamp: typeof ts === 'number' && Number.isFinite(ts) && ts > 0 ? ts : null,
+    version: int(o['version'] ?? o['saveVersion'], 1, 1),
+  }
 }
 
 export function serialize(progress: PlayerProgress, settings: Settings, stats: StatBlock | null, now: number): SaveData {
@@ -127,7 +161,9 @@ export function serialize(progress: PlayerProgress, settings: Settings, stats: S
     equippedWeapon: progress.inventory.equipped,
     inventory: progress.inventory.items,
     settings: { ...settings },
+    ascension: progress.ascension,
     savedAt: now,
+    lastSavedTimestamp: now,
   }
 }
 

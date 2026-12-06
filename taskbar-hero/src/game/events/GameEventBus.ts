@@ -1,0 +1,59 @@
+import type { ClassId } from '../classes/ClassRegistry'
+import type { EnemyTypeId } from '../entities/Enemy'
+import type { Rarity } from '../items/WeaponSystem'
+
+/**
+ * Eventos de DOMINIO. Los sistemas desacoplados (logros, bestiario, estadísticas, Steam...)
+ * se suscriben aquí en lugar de que la lógica de combate los conozca.
+ */
+export type DomainEvent =
+  | { type: 'enemy_killed'; enemy: EnemyTypeId; boss: boolean; night: boolean }
+  | { type: 'boss_killed'; enemy: EnemyTypeId }
+  | { type: 'crit' }
+  | { type: 'level_up'; level: number }
+  | { type: 'wave_reached'; wave: number }
+  | { type: 'gold_changed'; gold: number }
+  | { type: 'pomodoro_completed' }
+  | { type: 'weapon_looted'; rarity: Rarity }
+  | { type: 'ascension'; souls: number; wave: number }
+  | { type: 'goblin_caught'; byPet: boolean }
+  | { type: 'merchant_purchase' }
+  | { type: 'forge_used'; kind: 'fuse' | 'enchant' }
+  | { type: 'pet_unlocked'; pet: string }
+  | { type: 'class_changed'; classId: ClassId }
+  | { type: 'activity_pulse' }
+  | { type: 'camp_started' }
+  | { type: 'chat_command'; command: string }
+
+export type DomainEventType = DomainEvent['type']
+export type EventOf<T extends DomainEventType> = Extract<DomainEvent, { type: T }>
+
+type AnyHandler = (event: DomainEvent) => void
+
+/** Bus síncrono y tipado. Sin dependencias del DOM. */
+export class GameEventBus {
+  private readonly handlers = new Map<DomainEventType, AnyHandler[]>()
+  private readonly wildcard: AnyHandler[] = []
+
+  on<T extends DomainEventType>(type: T, handler: (event: EventOf<T>) => void): () => void {
+    const list = this.handlers.get(type) ?? []
+    const h = handler as AnyHandler
+    list.push(h)
+    this.handlers.set(type, list)
+    return () => {
+      const i = list.indexOf(h)
+      if (i >= 0) list.splice(i, 1)
+    }
+  }
+
+  /** Escucha todos los eventos (p. ej. el sistema de logros). */
+  onAny(handler: AnyHandler): void {
+    this.wildcard.push(handler)
+  }
+
+  emit(event: DomainEvent): void {
+    const list = this.handlers.get(event.type)
+    if (list) for (const h of list) h(event)
+    for (const h of this.wildcard) h(event)
+  }
+}

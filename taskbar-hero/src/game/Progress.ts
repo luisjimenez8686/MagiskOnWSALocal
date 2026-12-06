@@ -1,5 +1,6 @@
 import type { ClassId } from './classes/ClassRegistry'
 import type { InventoryState } from './items/WeaponSystem'
+import { newAscensionState, type AscensionState } from './progression/AscensionSystem'
 import { emptyUpgrades, type UpgradeLevels } from './UpgradeSystem'
 
 /** Progreso permanente del jugador (lo que se guarda). */
@@ -13,6 +14,8 @@ export interface PlayerProgress {
   upgrades: UpgradeLevels
   classId: ClassId
   inventory: InventoryState
+  /** Persistente entre ascensiones. */
+  ascension: AscensionState
 }
 
 export function newProgress(): PlayerProgress {
@@ -25,5 +28,6 @@ export function newProgress(): PlayerProgress {
     upgrades: emptyUpgrades(),
     classId: 'warrior',
     inventory: { equipped: null, items: [] },
+    ascension: newAscensionState(),
   }
 }

@@ -1,5 +1,6 @@
 /**
- * Eventos que la lógica emite para las capas de presentación (audio, guardado...).
+ * Eventos de PRESENTACIÓN que la lógica emite para audio y UI (se vacían una vez por frame).
+ * Los eventos de dominio (logros, bestiario, estadísticas) van por GameEventBus.
  * La lógica nunca llama directamente al audio ni al storage.
  */
 export type GameEvent =
@@ -14,6 +15,9 @@ export type GameEvent =
   | { type: 'frenzy' }
   | { type: 'boost' }
   | { type: 'progressChanged' }
+  | { type: 'eventSpawned' }
+  | { type: 'merchantOpened' }
+  | { type: 'achievement' }
 
 export class EventQueue {
   private events: GameEvent[] = []

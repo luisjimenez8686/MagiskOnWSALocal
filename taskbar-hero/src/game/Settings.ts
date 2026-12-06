@@ -6,6 +6,8 @@ export interface Settings {
   /** Interacción pasiva con teclado/ratón (energía del Ultimate). */
   activityEnabled: boolean
   openAtLogin: boolean
+  /** Minutos sin actividad antes de acampar (Modo Campamento AFK). */
+  afkMinutes: number
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -13,6 +15,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   muted: false,
   activityEnabled: true,
   openAtLogin: false,
+  afkMinutes: 5,
 }
 
 export function sanitizeSettings(raw: unknown): Settings {
@@ -24,5 +27,9 @@ export function sanitizeSettings(raw: unknown): Settings {
     activityEnabled:
       typeof r['activityEnabled'] === 'boolean' ? r['activityEnabled'] : DEFAULT_SETTINGS.activityEnabled,
     openAtLogin: typeof r['openAtLogin'] === 'boolean' ? r['openAtLogin'] : DEFAULT_SETTINGS.openAtLogin,
+    afkMinutes:
+      typeof r['afkMinutes'] === 'number' && Number.isFinite(r['afkMinutes'])
+        ? Math.min(60, Math.max(1, Math.round(r['afkMinutes'])))
+        : DEFAULT_SETTINGS.afkMinutes,
   }
 }

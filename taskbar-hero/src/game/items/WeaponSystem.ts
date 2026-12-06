@@ -5,10 +5,14 @@ export type Rarity = 'common' | 'rare' | 'epic' | 'legendary'
 export type WeaponStatKey = 'attack' | 'critChance' | 'attackSpeed' | 'maxHp'
 export type WeaponStats = Partial<Record<WeaponStatKey, number>>
 
+export type Enchant = 'fire' | 'ice' | 'lightning'
+
 export interface Weapon {
   id: string
   name: string
   rarity: Rarity
+  /** Encantamiento elemental (Forja). */
+  enchant?: Enchant
   /** Oleada en la que se generó (para escalar su valor de venta). */
   wave: number
   stats: WeaponStats
@@ -32,19 +36,23 @@ export const RARITIES: Readonly<Record<Rarity, RarityInfo>> = {
 
 export const RARITY_ORDER: readonly Rarity[] = ['common', 'rare', 'epic', 'legendary']
 
-export type DropSource = 'normal' | 'boss' | 'pomodoro'
+export type DropSource = 'normal' | 'boss' | 'pomodoro' | 'treasure' | 'merchant'
 
 /** Pesos de rareza por tipo de enemigo. */
 const RARITY_WEIGHTS: Readonly<Record<DropSource, Readonly<Record<Rarity, number>>>> = {
   normal: { common: 70, rare: 22, epic: 7, legendary: 1 },
   boss: { common: 20, rare: 45, epic: 27, legendary: 8 },
   pomodoro: { common: 0, rare: 40, epic: 40, legendary: 20 },
+  treasure: { common: 0, rare: 60, epic: 30, legendary: 10 },
+  merchant: { common: 0, rare: 0, epic: 70, legendary: 30 },
 }
 
 export const DROP_CHANCE: Readonly<Record<DropSource, number>> = {
   normal: 0.15,
   boss: 1,
   pomodoro: 1,
+  treasure: 1,
+  merchant: 1,
 }
 
 interface WeaponType {
@@ -88,12 +96,14 @@ export function formatStat(key: WeaponStatKey, value: number): string {
   }
 }
 
-export function rollRarity(rng: Rng, source: DropSource): Rarity {
-  const weights = RARITY_WEIGHTS[source]
-  const total = RARITY_ORDER.reduce((sum, r) => sum + weights[r], 0)
+/** `luck` > 1 aumenta el peso de todas las rarezas superiores a Común. */
+export function rollRarity(rng: Rng, source: DropSource, luck = 1): Rarity {
+  const base = RARITY_WEIGHTS[source]
+  const weight = (r: Rarity): number => (r === 'common' ? base[r] : base[r] * luck)
+  const total = RARITY_ORDER.reduce((sum, r) => sum + weight(r), 0)
   let roll = rng() * total
   for (const r of RARITY_ORDER) {
-    roll -= weights[r]
+    roll -= weight(r)
     if (roll < 0) return r
   }
   return 'common'
@@ -142,10 +152,13 @@ export function generateWeapon(rng: Rng, wave: number, rarity: Rarity): Weapon {
   }
 }
 
-/** Tira el dado de drop. Devuelve null si no cae nada. */
-export function rollDrop(rng: Rng, wave: number, source: DropSource): Weapon | null {
-  if (rng() >= DROP_CHANCE[source]) return null
-  return generateWeapon(rng, wave, rollRarity(rng, source))
+/**
+ * Tira el dado de drop. Devuelve null si no cae nada.
+ * `chanceMult` escala la probabilidad de drop (p. ej. enemigos nocturnos) y `luck` las rarezas.
+ */
+export function rollDrop(rng: Rng, wave: number, source: DropSource, luck = 1, chanceMult = 1): Weapon | null {
+  if (rng() >= Math.min(1, DROP_CHANCE[source] * chanceMult * luck)) return null
+  return generateWeapon(rng, wave, rollRarity(rng, source, luck))
 }
 
 /** Inventario: lista acotada + arma equipada. Funciones puras sobre los datos. */

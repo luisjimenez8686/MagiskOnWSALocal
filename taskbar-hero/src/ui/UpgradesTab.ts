@@ -1,8 +1,16 @@
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
+import { ASCENSION, getPerk, PERKS, perkCost, type PerkId } from '../game/progression/AscensionSystem'
 import { isMaxed, upgradeCost, UPGRADES, type UpgradeId } from '../game/UpgradeSystem'
 import { h, setDisabled, setText } from './dom'
 import type { Tab, UiCallbacks } from './types'
+
+interface PerkRow {
+  id: PerkId
+  level: HTMLElement
+  effect: HTMLElement
+  button: HTMLButtonElement
+}
 
 interface Row {
   id: UpgradeId
@@ -17,6 +25,10 @@ export class UpgradesTab implements Tab {
   readonly el: HTMLElement
   private readonly rows: Row[] = []
   private readonly summary = h('div', { class: 'summary' })
+  private readonly perkRows: PerkRow[] = []
+  private readonly ascInfo = h('div', { class: 'muted small' })
+  private readonly ascendBtn: HTMLButtonElement
+  private confirmUntil = 0
 
   constructor(world: GameWorld, cb: UiCallbacks) {
     const list = h('div', { class: 'list' })
@@ -35,7 +47,45 @@ export class UpgradesTab implements Tab {
       )
       this.rows.push({ id: def.id, level, effect, button })
     }
-    this.el = h('div', { class: 'tab' }, this.summary, list)
+    // --- Ascensión ---
+    const perkList = h('div', { class: 'list' })
+    for (const def of PERKS) {
+      const level = h('span', { class: 'muted' })
+      const effect = h('div', { class: 'muted small' })
+      const button = h('button', {
+        class: 'buy soul',
+        onclick: () => {
+          if (world.buyPerk(def.id)) cb.playClick()
+          this.refresh(world)
+        },
+      })
+      perkList.append(h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', {}, h('b', {}, def.name), ' ', level), effect), button))
+      this.perkRows.push({ id: def.id, level, effect, button })
+    }
+    this.ascendBtn = h('button', {
+      class: 'ascend',
+      title: `Disponible al superar la oleada ${ASCENSION.minWave}. Conserva Legendarias, mascotas, logros y bestiario.`,
+      onclick: () => {
+        const now = performance.now()
+        if (now < this.confirmUntil) {
+          this.confirmUntil = 0
+          if (world.ascend() > 0) cb.playClick()
+        } else {
+          this.confirmUntil = now + 3000
+        }
+        this.refresh(world)
+      },
+    })
+    this.el = h(
+      'div',
+      { class: 'tab' },
+      this.summary,
+      list,
+      h('div', { class: 'section' }, 'Ascensión'),
+      this.ascInfo,
+      this.ascendBtn,
+      perkList,
+    )
   }
 
   refresh(world: GameWorld): void {
@@ -58,6 +108,31 @@ export class UpgradesTab implements Tab {
         const cost = upgradeCost(row.id, level)
         setText(row.button, `${formatNumber(cost)} oro`)
         setDisabled(row.button, gold < cost)
+      }
+    }
+
+    const asc = world.progress.ascension
+    setText(this.ascInfo, `Fragmentos de Alma: ${asc.souls} · Ascensiones: ${asc.ascensions} · Mejor oleada: ${asc.bestWave}`)
+    const confirming = performance.now() < this.confirmUntil
+    if (world.canAscend) {
+      setText(this.ascendBtn, confirming ? '¿Seguro? Clic otra vez' : `Ascender (+${world.soulsOnAscend} Fragmentos)`)
+      setDisabled(this.ascendBtn, false)
+    } else {
+      setText(this.ascendBtn, `Ascender (supera la oleada ${ASCENSION.minWave})`)
+      setDisabled(this.ascendBtn, true)
+    }
+    for (const row of this.perkRows) {
+      const def = getPerk(row.id)
+      const level = asc.perks[row.id]
+      setText(row.level, def.maxLevel > 1 ? `Nv. ${level}/${def.maxLevel}` : level > 0 ? 'Activo' : '')
+      setText(row.effect, def.describe(Math.max(level, def.maxLevel === 1 ? 1 : level)))
+      if (level >= def.maxLevel) {
+        setText(row.button, 'MÁX')
+        setDisabled(row.button, true)
+      } else {
+        const cost = perkCost(row.id, level)
+        setText(row.button, `${cost} alma${cost === 1 ? '' : 's'}`)
+        setDisabled(row.button, asc.souls < cost)
       }
     }
   }
