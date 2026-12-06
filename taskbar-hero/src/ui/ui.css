@@ -31,8 +31,8 @@
   font: bold 11px 'Consolas', 'Courier New', monospace;
   line-height: 14px;
   color: #fde68a;
-  background: rgba(10, 12, 20, 0.85);
-  border: 1px solid #4b5280;
+  background: rgba(22, 18, 24, 0.88);
+  border: 1px solid #5a4632;
   cursor: pointer;
 }
 
@@ -154,13 +154,13 @@
   padding: 0 6px;
   font: bold 11px 'Consolas', 'Courier New', monospace;
   color: #fde68a;
-  background: rgba(10, 12, 20, 0.85);
-  border: 1px solid #4b5280;
+  background: rgba(22, 18, 24, 0.88);
+  border: 1px solid #5a4632;
   cursor: pointer;
 }
 
 #menu-button:hover {
-  background: #252a40;
+  background: #3a2e26;
 }
 
 .panel {
@@ -172,15 +172,15 @@
   height: 270px;
   display: flex;
   flex-direction: column;
-  background: rgba(12, 14, 24, 0.92);
-  border: 2px solid #3b3f5c;
+  background: rgba(22, 18, 24, 0.92);
+  border: 2px solid #5a4632;
   box-shadow: 0 0 0 1px #0a0b12, 3px 3px 0 rgba(0, 0, 0, 0.45);
   image-rendering: pixelated;
 }
 
 .tabs {
   display: flex;
-  border-bottom: 2px solid #3b3f5c;
+  border-bottom: 2px solid #5a4632;
 }
 
 .tabs button {
@@ -188,7 +188,7 @@
   padding: 4px 0;
   background: transparent;
   border: none;
-  border-right: 1px solid #2a2e45;
+  border-right: 1px solid #3d3026;
   color: #9ca3af;
   font: bold 11px 'Consolas', 'Courier New', monospace;
   cursor: pointer;
@@ -199,7 +199,7 @@
 }
 
 .tabs button.active {
-  background: #252a40;
+  background: #3a2e26;
   color: #fde68a;
 }
 
@@ -208,7 +208,7 @@
   overflow-y: auto;
   padding: 6px 8px;
   scrollbar-width: thin;
-  scrollbar-color: #4b5280 transparent;
+  scrollbar-color: #5a4632 transparent;
 }
 
 .tab {
@@ -272,20 +272,20 @@
 
 .list .row {
   padding: 3px 0;
-  border-bottom: 1px dashed #2a2e45;
+  border-bottom: 1px dashed #3d3026;
 }
 
 .panel button {
   font: 11px 'Consolas', 'Courier New', monospace;
   color: #e5e7eb;
-  background: #252a40;
-  border: 1px solid #4b5280;
+  background: #3a2e26;
+  border: 1px solid #5a4632;
   padding: 3px 7px;
   cursor: pointer;
 }
 
 .panel button:hover:not(:disabled) {
-  background: #333a5c;
+  background: #4a3a2c;
 }
 
 .panel button:disabled {
@@ -317,7 +317,7 @@
 }
 
 .seg button.active {
-  background: #3b3f5c;
+  background: #5a4632;
   color: #fde68a;
   border-color: #fde68a;
 }
@@ -327,7 +327,7 @@
   align-items: center;
   gap: 6px;
   padding: 4px 6px;
-  border: 2px solid #3b3f5c;
+  border: 2px solid #5a4632;
   background: #161a2b;
   min-height: 30px;
 }
@@ -361,7 +361,7 @@
 
 .panel .sell {
   border: none;
-  border-left: 1px solid #2a2e45;
+  border-left: 1px solid #3d3026;
   background: transparent;
   color: #fbbf24;
   padding: 0 6px;
@@ -379,7 +379,7 @@
 }
 
 .equip-slot {
-  border: 2px solid #3b3f5c;
+  border: 2px solid #5a4632;
   background: #161a2b;
   min-height: 52px;
   display: flex;
@@ -429,7 +429,7 @@
 
 .panel .lock {
   border: none;
-  border-left: 1px solid #2a2e45;
+  border-left: 1px solid #3d3026;
   background: transparent;
   padding: 0 3px;
   font-size: 10px;
@@ -475,7 +475,7 @@
   width: 85%;
   height: 6px;
   background: #1b1f33;
-  border: 1px solid #3b3f5c;
+  border: 1px solid #5a4632;
 }
 
 .progress .fill {
@@ -498,7 +498,7 @@ input[type='checkbox'] {
 .section {
   margin-top: 6px;
   padding-top: 4px;
-  border-top: 2px solid #3b3f5c;
+  border-top: 2px solid #5a4632;
   color: #fde68a;
   font-weight: bold;
 }
@@ -524,8 +524,8 @@ input[type='checkbox'] {
 select {
   font: 11px 'Consolas', 'Courier New', monospace;
   color: #e5e7eb;
-  background: #252a40;
-  border: 1px solid #4b5280;
+  background: #3a2e26;
+  border: 1px solid #5a4632;
 }
 
 .modal {
@@ -570,8 +570,8 @@ select {
 .modal button {
   font: 11px 'Consolas', 'Courier New', monospace;
   color: #e5e7eb;
-  background: #252a40;
-  border: 1px solid #4b5280;
+  background: #3a2e26;
+  border: 1px solid #5a4632;
   padding: 3px 9px;
   cursor: pointer;
 }
@@ -625,7 +625,7 @@ select {
   font: 11px 'Consolas', 'Courier New', monospace;
   color: #e5e7eb;
   background: #0f111a;
-  border: 1px solid #4b5280;
+  border: 1px solid #5a4632;
   padding: 2px 4px;
   width: 120px;
 }
@@ -647,8 +647,8 @@ select {
 .badge {
   font-size: 10px;
   padding: 2px 3px;
-  border: 1px solid #2a2e45;
-  color: #4b5280;
+  border: 1px solid #3d3026;
+  color: #5a4632;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1084,4 +1084,32 @@ select {
   gap: 2px 10px;
   margin-top: 4px;
   font-size: 11px;
+}
+
+/* ---------- Estética de taberna / pergamino oscuro (Pack A) ---------- */
+.panel {
+  box-shadow: inset 0 0 0 1px #c8a45d, 0 0 0 1px #0d0a0c, 3px 3px 0 rgba(0, 0, 0, 0.45);
+}
+.tabs button.active {
+  color: #f3d98b;
+  box-shadow: inset 0 -2px 0 #c8a45d;
+}
+.panel button,
+#menu-button,
+.hud-chip {
+  /* Relieve sutil estilo RPG de 16 bits: luz arriba-izquierda, sombra abajo-derecha. */
+  box-shadow: inset 1px 1px 0 rgba(255, 230, 170, 0.16), inset -1px -1px 0 rgba(0, 0, 0, 0.45);
+}
+.panel button:active:not(:disabled),
+#menu-button:active {
+  box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.5);
+  transform: translateY(1px);
+}
+#menu-button {
+  color: #f3d98b;
+  border-color: #c8a45d;
+}
+.section {
+  color: #e9c46a;
+  border-bottom-color: #5a4632;
 }
