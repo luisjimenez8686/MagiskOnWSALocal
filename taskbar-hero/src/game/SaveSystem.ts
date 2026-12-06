@@ -3,6 +3,7 @@ import { LIMITS } from './config'
 import {
   getItemDef,
   isValidDefId,
+  ITEM_DEFS,
   ITEM_STAT_KEYS,
   RARITY_ORDER,
   sellValueFor,
@@ -128,6 +129,8 @@ const SLOTS: readonly ItemSlot[] = ['weapon', 'armor', 'tool']
 
 /** Plantilla para armas de guardados antiguos (antes del catálogo): por palabra clave del nombre. */
 function legacyWeaponDefId(name: string, level: number): number {
+  const exact = ITEM_DEFS.find((d) => d.slot === 'weapon' && name.startsWith(d.name))
+  if (exact) return exact.defId
   const n = name.toLowerCase()
   if (n.includes('arco') || n.includes('ballesta')) return level >= 21 ? 1006 : 1003
   if (n.includes('vara') || n.includes('báculo') || n.includes('cetro') || n.includes('grimorio')) return level >= 25 ? 1007 : 1004

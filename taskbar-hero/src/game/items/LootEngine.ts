@@ -1,7 +1,7 @@
 import { EXPEDITION } from '../config'
 import type { Rng } from '../types'
 import { REGIONS, type LootSlot, type PlayableRegionId } from '../world/RegionRegistry'
-import { generateItem, RARITY_ORDER, rarityIndex, type Item, type ItemSlot, type Rarity } from './ItemCatalog'
+import { generateItem, RARITY_ORDER, rarityIndex, type Item, type ItemSlot, type Rarity, type WeaponKind } from './ItemCatalog'
 
 /**
  * Motor de probabilidades piramidales y drops. Lógica pura.
@@ -60,6 +60,8 @@ export interface LootContext {
   /** Nivel de poder actual (oleada equivalente): nivel del objeto. */
   itemLevel: number
   isDailyCrisis: boolean
+  /** Tipo de arma de la clase actual (sesga los nombres de arma que caen). */
+  weaponKind?: WeaponKind | undefined
 }
 
 export interface CombatDrop {
@@ -103,7 +105,7 @@ export function rollCombatDrop(
   if (rng() >= Math.min(1, DROP_CHANCE[source] * chanceMult * crisis * luck)) return null
   const rarity = rollRarity(rng, source, luck * regionRarityMult(ctx.regionId, source))
   const slot = rollLootSlot(rng, ctx.regionId)
-  return { slot, item: generateItem(rng, slot, Math.max(1, ctx.itemLevel), rarity, now) }
+  return { slot, item: generateItem(rng, slot, Math.max(1, ctx.itemLevel), rarity, now, undefined, ctx.weaponKind) }
 }
 
 /** Drop garantizado con rareza mínima (cofres de hito, Cofre del Gremio). */
@@ -114,7 +116,8 @@ export function rollGuaranteedDrop(
   now: number,
   minRarity: Rarity,
   luck = 1,
+  weaponKind?: WeaponKind,
 ): Item {
   const rarity = rollRarity(rng, 'chest', luck, minRarity)
-  return generateItem(rng, rollLootSlot(rng, regionId), Math.max(1, level), rarity, now)
+  return generateItem(rng, rollLootSlot(rng, regionId), Math.max(1, level), rarity, now, undefined, weaponKind)
 }

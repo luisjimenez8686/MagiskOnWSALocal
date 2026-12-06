@@ -17,6 +17,7 @@ import {
   formatSerial,
   generateItem,
   MYTHIC_TUNING,
+  CLASS_WEAPON_KIND,
   NO_EQUIPMENT_BONUSES,
   RARITIES,
   rarityIndex,
@@ -1157,7 +1158,8 @@ export class GameWorld {
     if (!rarity) return null
     const h = this.hero
     const now = this.now()
-    const item = generateItem(this.rng, rollLootSlot(this.rng, this.expedition.state.activeRegion), this.progress.wave, rarity, now)
+    const slot = rollLootSlot(this.rng, this.expedition.state.activeRegion)
+    const item = generateItem(this.rng, slot, this.progress.wave, rarity, now, undefined, CLASS_WEAPON_KIND[this.progress.classId])
     stampNewItem(this.progress.inventory, item)
     const stored = addToInventory(this.progress.inventory, item)
     this.fx.particles.goldenAura(h.centerX, h.feetY, h.width + 12, 16)
@@ -1456,7 +1458,13 @@ export class GameWorld {
   /** Contexto de botín de la expedición actual. */
   private lootContext(): LootContext {
     const e = this.expedition
-    return { regionId: e.state.activeRegion, expeditionTier: e.tier, itemLevel: this.progress.wave, isDailyCrisis: e.isCrisis }
+    return {
+      regionId: e.state.activeRegion,
+      expeditionTier: e.tier,
+      itemLevel: this.progress.wave,
+      isDailyCrisis: e.isCrisis,
+      weaponKind: CLASS_WEAPON_KIND[this.progress.classId],
+    }
   }
 
   private summonPomodoroBoss(): void {

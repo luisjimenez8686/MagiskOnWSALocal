@@ -1,3 +1,4 @@
+import type { ClassId } from '../classes/ClassRegistry'
 import { pick, type Rng } from '../types'
 
 /**
@@ -181,6 +182,18 @@ export const ITEM_DEFS: readonly ItemDef[] = [
   weapon(1006, 'Arco Élfico', '🏹', 5, 'attackSpeed', 'ranged'),
   weapon(1007, 'Báculo Arcano', '🪄', 6, 'critChance', 'magic'),
   weapon(1008, 'Hacha de Matadragones', '🪓', 7, 'critChance', 'melee'),
+  // Arsenal medieval por clase (defIds nuevos: solo se añaden, nunca se renumeran).
+  weapon(1009, 'Espada Bastarda', '⚔️', 2, 'maxHp', 'melee'),
+  weapon(1010, 'Hacha de Batalla', '🪓', 3, 'critChance', 'melee'),
+  weapon(1011, 'Martillo de Guerra', '🔨', 5, 'maxHp', 'melee'),
+  weapon(1012, 'Espada Rúnica', '⚔️', 6, 'critChance', 'melee'),
+  weapon(1013, 'Arco Corto', '🏹', 0, 'attackSpeed', 'ranged'),
+  weapon(1014, 'Ballesta Pesada', '🏹', 3, 'critChance', 'ranged'),
+  weapon(1015, 'Arco Largo Élfico', '🏹', 6, 'attackSpeed', 'ranged'),
+  weapon(1016, 'Arco de Cazadragones', '🏹', 7, 'critChance', 'ranged'),
+  weapon(1017, 'Vara de Roble', '🪄', 1, 'critChance', 'magic'),
+  weapon(1018, 'Cetro de Obsidiana', '🪄', 5, 'critChance', 'magic'),
+  weapon(1019, 'Grimorio Antiguo', '📖', 7, 'critChance', 'magic'),
   armor(2001, 'Túnica de Lino', 0, 'attackSpeed', 'cloth'),
   armor(2002, 'Cota de Malla', 1, 'bossResistPercent', 'mail'),
   armor(2003, 'Cuero de Montaraz', 2, 'attackSpeed', 'leather'),
@@ -378,14 +391,39 @@ export function sellValueFor(level: number, rarity: Rarity): number {
 
 /** Plantillas normales disponibles para un slot y nivel. */
 export function defsFor(slot: ItemSlot, level: number): ItemDef[] {
-  const all = ITEM_DEFS.filter((d) => d.slot === slot)
+  // Ordenadas por escalón (los defId nuevos se añaden al final del catálogo).
+  const all = ITEM_DEFS.filter((d) => d.slot === slot).sort((a, b) => a.tier - b.tier || a.defId - b.defId)
   const unlocked = all.filter((d) => level >= d.tier * 4 + 1)
   return unlocked.length > 0 ? unlocked : all.slice(0, 1)
 }
 
-/** Elige plantilla: armas/armaduras entre los 3 escalones más altos; herramientas entre todas. */
-export function pickDef(rng: Rng, slot: ItemSlot, level: number): ItemDef {
-  const list = defsFor(slot, level)
+export type WeaponKind = 'melee' | 'ranged' | 'magic'
+
+/** Tipo de arma de cada clase: Paladín cuerpo a cuerpo, Montaraz a distancia, Archimago mágica. */
+export const CLASS_WEAPON_KIND: Readonly<Record<ClassId, WeaponKind>> = {
+  warrior: 'melee',
+  archer: 'ranged',
+  mage: 'magic',
+}
+
+/** Probabilidad de que un arma caída sea del tipo de la clase actual. */
+export const CLASS_WEAPON_BIAS = 0.8
+
+export function weaponKindOf(def: ItemDef): WeaponKind | null {
+  for (const k of ['melee', 'ranged', 'magic'] as const) if (def.steamTags.includes(`kind:${k}`)) return k
+  return null
+}
+
+/**
+ * Elige plantilla: armas/armaduras entre los 3 escalones más altos; herramientas entre todas.
+ * Con `weaponKind`, el 80% de las armas son del tipo de la clase (nombres temáticos por clase).
+ */
+export function pickDef(rng: Rng, slot: ItemSlot, level: number, weaponKind?: WeaponKind): ItemDef {
+  let list = defsFor(slot, level)
+  if (slot === 'weapon' && weaponKind && rng() < CLASS_WEAPON_BIAS) {
+    const own = list.filter((d) => weaponKindOf(d) === weaponKind)
+    if (own.length > 0) list = own
+  }
   const window = slot === 'tool' ? list : list.slice(-3)
   return pick(rng, window)
 }
@@ -400,7 +438,15 @@ const NAME_SUFFIX: Partial<Record<Rarity, readonly string[]>> = {
  * Genera un objeto escalado al nivel. Con rareza `mythic` se elige un Único del slot.
  * `defId` fuerza la plantilla (migraciones, pruebas).
  */
-export function generateItem(rng: Rng, slot: ItemSlot, level: number, rarity: Rarity, now: number, defId?: number): Item {
+export function generateItem(
+  rng: Rng,
+  slot: ItemSlot,
+  level: number,
+  rarity: Rarity,
+  now: number,
+  defId?: number,
+  weaponKind?: WeaponKind,
+): Item {
   const L = Math.max(1, Math.round(level))
   if (rarity === 'mythic') {
     const forced = defId !== undefined ? getMythicDef(defId) : undefined
@@ -419,7 +465,7 @@ export function generateItem(rng: Rng, slot: ItemSlot, level: number, rarity: Ra
     }
   }
   const forced = defId !== undefined ? getItemDef(defId) : undefined
-  const def = forced && !('passive' in forced) && forced.slot === slot ? forced : pickDef(rng, slot, L)
+  const def = forced && !('passive' in forced) && forced.slot === slot ? forced : pickDef(rng, slot, L, weaponKind)
   const info = RARITIES[rarity]
   const stats: ItemStats = {}
   for (const key of def.primary) stats[key] = statValue(key, L, info.mult, slot, true)

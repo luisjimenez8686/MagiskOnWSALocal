@@ -60,7 +60,7 @@ export class LocalMockInventoryProvider implements IInventoryProvider {
   }
 
   grantGuaranteed(ctx: DropContext, minRarity: Rarity): GrantedItem {
-    return this.store(rollGuaranteedDrop(this.rng, ctx.regionId, ctx.itemLevel, this.now(), minRarity, ctx.luck))
+    return this.store(rollGuaranteedDrop(this.rng, ctx.regionId, ctx.itemLevel, this.now(), minRarity, ctx.luck, ctx.weaponKind))
   }
 
   /** En local no hay drops de mercado (los decide el servidor de Steam). */
