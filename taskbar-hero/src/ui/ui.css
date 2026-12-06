@@ -244,12 +244,13 @@
 
 .grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 3px;
 }
 
 .item {
   display: flex;
+  min-width: 0;
   border: 1px solid;
   background: #161a2b;
 }
@@ -278,6 +279,98 @@
 
 .empty {
   padding: 6px;
+}
+
+/* --- Equipo unificado: 3 ranuras lado a lado --- */
+.equip-slots {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.equip-slot {
+  border: 2px solid #3b3f5c;
+  background: #161a2b;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  overflow: hidden;
+}
+
+.panel .slot-main {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+}
+
+.slot-icon {
+  font-size: 14px;
+  line-height: 16px;
+}
+
+.slot-name {
+  font-size: 10px;
+  font-weight: bold;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-filters button {
+  font-size: 10px;
+  padding: 1px 4px;
+}
+
+.panel .item-main > span {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.panel .lock {
+  border: none;
+  border-left: 1px solid #2a2e45;
+  background: transparent;
+  padding: 0 3px;
+  font-size: 10px;
+  opacity: 0.45;
+}
+
+.panel .lock.on {
+  opacity: 1;
+}
+
+.panel .sell:disabled {
+  opacity: 0.3;
+}
+
+.item.rarity-legendary,
+.item.rarity-mythic {
+  box-shadow: inset 0 0 6px rgba(245, 158, 11, 0.25);
+}
+
+.item.rarity-mythic {
+  box-shadow: inset 0 0 8px rgba(244, 63, 94, 0.35);
+}
+
+.market-tag {
+  font-size: 9px;
+  opacity: 0.7;
+}
+
+.collection {
+  margin-top: 3px;
+  letter-spacing: 1px;
 }
 
 .clock {

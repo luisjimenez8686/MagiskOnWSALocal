@@ -90,7 +90,7 @@ export const LIMITS = {
   particles: 60,
   ambientParticles: 15,
   floatingTexts: 24,
-  inventory: 12,
+  inventory: 24,
 } as const
 
 /** Tablón de Contratos (3 misiones diarias). */

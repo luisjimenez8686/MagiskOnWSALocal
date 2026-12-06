@@ -5,7 +5,8 @@ import type { Hero } from './entities/Hero'
 import { ProjectileSystem, type Projectile, type ProjectileKind, type ProjectileOwner } from './entities/ProjectileSystem'
 import type { Fx } from './Fx'
 import { ENCHANT_EFFECTS, ENCHANTS } from './items/ForgeSystem'
-import type { Enchant } from './items/WeaponSystem'
+import { MYTHIC_TUNING, type EquipmentBonuses } from './items/ItemCatalog'
+import type { Enchant } from './items/ItemCatalog'
 import { randRange, type Rng } from './types'
 
 /** Estadísticas efectivas del héroe en este instante (con buffs). */
@@ -29,6 +30,8 @@ export interface CombatHooks {
   damageMult(enemy: Enemy): number
   /** El héroe cayó ante `enemy` (las expediciones retroceden al tramo 1 si era el Jefe). */
   onHeroDown(enemy: Enemy): void
+  /** Defensa, resistencia a jefes y pasivas míticas del equipo. */
+  equipment(): EquipmentBonuses
 }
 
 type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet'
@@ -37,6 +40,10 @@ const REGEN_COLORS = ['#4ade80', '#86efac', '#16a34a'] as const
 const FIRE_BREATH = ['#fde047', '#fb923c', '#ef4444', '#fff7cc'] as const
 const ICE_BREATH = ['#e0f2fe', '#7dd3fc', '#ffffff', '#38bdf8'] as const
 const BURN_COLORS = ['#fb923c', '#f97316', '#fde047'] as const
+const DAWN_COLORS = ['#fff7cc', '#fde68a', '#ffffff'] as const
+const STORM_COLORS = ['#e0f2fe', '#a5b4fc', '#facc15'] as const
+const METEOR_COLORS = ['#f43f5e', '#fb923c', '#fde047', '#7c2d12'] as const
+const SHIELD_COLORS = ['#c4b5fd', '#f5f3ff', '#a78bfa'] as const
 
 /**
  * Bucle de combate automático: movimiento, rangos, ataques sincronizados con la animación,
@@ -191,6 +198,7 @@ export class CombatSystem {
     if (cls.attackKind === 'melee') {
       this.damageEnemy(enemy, damage, crit, 'auto')
       this.applyEnchant(enemy, stats.attack)
+      this.applyMythic(enemy, stats.attack)
       return
     }
     const y = this.hero.centerY - 2
@@ -211,6 +219,30 @@ export class CombatSystem {
       enemy.applyBurn(Math.max(1, Math.round(atk * cls.burn.damageRatio)), cls.burn.ticks, cls.burn.duration)
     }
     this.applyEnchant(enemy, atk)
+    this.applyMythic(enemy, atk)
+  }
+
+  /** Pasivas de las armas Míticas tras un golpe automático del héroe. */
+  private applyMythic(enemy: Enemy, attack: number): void {
+    const passives = this.hooks.equipment().passives
+    if (passives.length === 0 || enemy.dead) return
+    if (passives.includes('dawnStrike') && this.rng() < MYTHIC_TUNING.dawnStrike.chance) {
+      this.fx.particles.puff(enemy.centerX, enemy.bounds.y, DAWN_COLORS, 6, 4)
+      this.damageEnemy(enemy, this.rollDamage(attack * MYTHIC_TUNING.dawnStrike.damageRatio), false, 'extra')
+    }
+    if (!enemy.dead && passives.includes('chainLightning') && this.rng() < MYTHIC_TUNING.chainLightning.chance) {
+      this.fx.particles.puff(enemy.centerX, enemy.feetY - enemy.height, STORM_COLORS, 6, 3)
+      this.damageEnemy(enemy, this.rollDamage(attack * MYTHIC_TUNING.chainLightning.damageRatio), false, 'extra')
+    }
+    if (!enemy.dead && passives.includes('meteor')) {
+      this.hero.meteorCounter++
+      if (this.hero.meteorCounter >= MYTHIC_TUNING.meteor.every) {
+        this.hero.meteorCounter = 0
+        this.fx.particles.puff(enemy.centerX, enemy.feetY - 4, METEOR_COLORS, 12, enemy.width / 2)
+        this.fx.shake.shake('medium')
+        this.damageEnemy(enemy, this.rollDamage(attack * MYTHIC_TUNING.meteor.damageRatio), false, 'extra')
+      }
+    }
   }
 
   /** Efecto del encantamiento del arma tras un golpe automático del héroe. */
@@ -283,8 +315,36 @@ export class CombatSystem {
     const hero = this.hero
     // Furia Volcánica: los enemigos también pueden asestar críticos.
     const crit = enemy.mods.critChance > 0 && this.rng() < enemy.mods.critChance
-    const damage = this.rollDamage(enemy.attack) * (crit ? HERO_BASE.critMultiplier : 1)
-    const killed = hero.takeDamage(damage)
+    const eq = this.hooks.equipment()
+    // Defensa de la armadura (tope 60%) y resistencia a jefes.
+    const reduction = (1 - eq.defensePercent) * (enemy.def.isBoss ? 1 - eq.bossResistPercent : 1)
+    let damage = Math.max(1, Math.round(this.rollDamage(enemy.attack) * (crit ? HERO_BASE.critMultiplier : 1) * reduction))
+    if (hero.shield > 0) {
+      const absorbed = Math.min(hero.shield, damage)
+      hero.shield -= absorbed
+      damage -= absorbed
+      this.fx.particles.puff(hero.centerX, hero.centerY, SHIELD_COLORS, 3, hero.width / 2)
+      if (damage <= 0) {
+        this.fx.text(`(${absorbed})`, hero.centerX, hero.feetY - hero.height - 2, 'info', '#c4b5fd')
+        return
+      }
+    }
+    // Armadura del Rey Inmortal: resucita al instante una vez cada 60 s.
+    let killed: boolean
+    if (damage >= hero.hp && eq.passives.includes('revive') && hero.mythicReviveCooldown <= 0) {
+      hero.mythicReviveCooldown = MYTHIC_TUNING.revive.cooldown
+      hero.takeDamage(Math.max(0, hero.hp - 1))
+      hero.heal(hero.maxHp * MYTHIC_TUNING.revive.hpRatio)
+      this.fx.particles.goldenAura(hero.centerX, hero.feetY, hero.width + 8, 14)
+      this.fx.text('¡Inmortal!', hero.centerX, hero.feetY - hero.height - 16, 'heal')
+      killed = false
+    } else {
+      killed = hero.takeDamage(damage)
+    }
+    // Manto de Escamas Carmesí: refleja parte del daño.
+    if (eq.passives.includes('reflect') && !enemy.dead) {
+      this.damageEnemy(enemy, Math.max(1, Math.round(damage * MYTHIC_TUNING.reflect.ratio)), false, 'extra')
+    }
     this.fx.text(crit ? `-${damage}!` : `-${damage}`, hero.centerX, hero.feetY - hero.height - 2, crit ? 'crit' : 'damage', '#f87171')
     this.fx.particles.hitSparks(hero.right - 3, hero.centerY, false)
     this.fx.shake.shake('light')

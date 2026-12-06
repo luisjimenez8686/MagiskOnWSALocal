@@ -122,6 +122,22 @@ export class SoundSystem {
     }
   }
 
+  /** Fanfarria de drop raro: Legendario (dorada) o Mítico (más larga, con brillo estelar). */
+  playRareDrop(rarity: string): void {
+    if (this.muted || this.volume <= 0) return
+    const ctx = this.ensureContext()
+    if (!ctx) return
+    if (ctx.state === 'suspended') void ctx.resume()
+    const t = ctx.currentTime + 0.005
+    const mythic = rarity === 'mythic'
+    const notes = mythic ? [523, 659, 784, 1047, 1319, 1568, 2093] : [587, 740, 880, 1175, 1480]
+    notes.forEach((f, i) => this.tone('square', f, t + i * 0.08, 0.14, 0.09))
+    notes.forEach((f, i) => this.tone('triangle', f / 2, t + i * 0.08, 0.18, 0.08))
+    const end = t + notes.length * 0.08
+    this.tone('sine', mythic ? 2637 : 1760, end, 0.7, 0.08)
+    if (mythic) this.tone('sine', 3136, end + 0.15, 0.8, 0.05)
+  }
+
   /** Martillo y forja al reconstruir un edificio del Bastión. */
   playBuild(): void {
     this.play('build')

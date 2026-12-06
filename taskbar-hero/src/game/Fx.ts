@@ -6,6 +6,15 @@ import { CameraShake } from './graphics/CameraShake'
 import { ParticleSystem } from './graphics/ParticleSystem'
 import type { Rng } from './types'
 
+/** Haz de luz de botín (Épico+): columna vertical del color de la rareza. */
+export interface LootBeam {
+  x: number
+  color: string
+  time: number
+}
+
+export const LOOT_BEAM_DURATION = 2.2
+
 export interface Notification {
   text: string
   time: number
@@ -25,6 +34,7 @@ export class Fx {
   /** Eventos de dominio (logros, bestiario, estadísticas). */
   readonly bus = new GameEventBus()
   notification: Notification | null = null
+  readonly beams: LootBeam[] = []
 
   constructor(rng: Rng) {
     this.particles = new ParticleSystem(rng)
@@ -36,6 +46,11 @@ export class Fx {
     this.texts.push(new FloatingText(text, x, y, kind, color, kind === 'loot' || kind === 'levelUp' ? 1.6 : undefined))
   }
 
+  beam(x: number, color: string): void {
+    if (this.beams.length >= 6) this.beams.shift()
+    this.beams.push({ x, color, time: 0 })
+  }
+
   notify(text: string, duration: number): void {
     this.notification = { text, time: 0, duration }
   }
@@ -43,6 +58,7 @@ export class Fx {
   scroll(dx: number): void {
     this.particles.scroll(dx)
     for (const t of this.texts) t.x -= dx
+    for (const b of this.beams) b.x -= dx
   }
 
   update(dt: number): void {
@@ -56,6 +72,14 @@ export class Fx {
       if (t.alive) this.texts[w++] = t
     }
     this.texts.length = w
+    w = 0
+    for (let i = 0; i < this.beams.length; i++) {
+      const b = this.beams[i]
+      if (!b) continue
+      b.time += dt
+      if (b.time < LOOT_BEAM_DURATION) this.beams[w++] = b
+    }
+    this.beams.length = w
     if (this.notification) {
       this.notification.time += dt
       if (this.notification.time >= this.notification.duration) this.notification = null

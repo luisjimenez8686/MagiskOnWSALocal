@@ -1,3 +1,4 @@
+import { LOOT_BEAM_DURATION } from '../game/Fx'
 import type { ClassId } from '../game/classes/ClassRegistry'
 import { ENERGY, EXPEDITION } from '../game/config'
 import type { Combatant } from '../game/entities/Combatant'
@@ -161,6 +162,7 @@ export class Renderer {
     ctx.translate(shake.offsetX, shake.offsetY)
     this.biome.draw(ctx, world.biome, this.width, this.height, this.phase)
     this.drawWorldEvents(world)
+    this.drawLootBeams(world)
     const combat = world.combat
     for (const d of combat.dying) this.drawEnemy(d)
     if (combat.enemy) this.drawEnemy(combat.enemy)
@@ -168,6 +170,38 @@ export class Renderer {
     this.drawHero(world)
     for (const p of combat.projectiles.projectiles) this.drawProjectile(p)
     ctx.restore()
+  }
+
+  /**
+   * Haz de luz de botín (Épico+): columna pixel art del color de la rareza que sube desde el suelo
+   * durante 2.2 s. Solo dibujo: no es interactivo (click-through intacto).
+   */
+  private drawLootBeams(world: GameWorld): void {
+    const beams = world.fx.beams
+    if (beams.length === 0) return
+    const ctx = this.ctx
+    const ground = world.groundTop
+    for (const b of beams) {
+      const k = b.time / LOOT_BEAM_DURATION
+      const alpha = Math.min(1, b.time / 0.2) * Math.min(1, (1 - k) / 0.35)
+      const height = Math.round(Math.min(1, b.time / 0.3) * 96)
+      const x = Math.round(b.x)
+      const flicker = Math.floor(b.time * 12) % 2
+      ctx.globalAlpha = alpha * 0.35
+      ctx.fillStyle = b.color
+      ctx.fillRect(x - 5, ground - height, 10, height)
+      ctx.globalAlpha = alpha * 0.8
+      ctx.fillRect(x - 2, ground - height, 4, height)
+      ctx.globalAlpha = alpha
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(x - flicker, ground - height, 1 + flicker, height)
+      // Chispas que suben por el haz.
+      for (let i = 0; i < 3; i++) {
+        const sy = ground - ((b.time * 60 + i * 32) % Math.max(1, height))
+        ctx.fillRect(x + (i % 2 === 0 ? -4 : 3), Math.round(sy), 1, 1)
+      }
+    }
+    ctx.globalAlpha = 1
   }
 
   /** Durante el fundido la expedición se dibuja en un buffer y se compone con transparencia. */
@@ -298,7 +332,7 @@ export class Renderer {
 
     const top = this.drawCombatant(hero, sheet, false, 1)
     if (hero.dead) return
-    const enchant = world.progress.inventory.equipped?.enchant
+    const enchant = world.progress.inventory.equipped.weapon?.enchant
     if (enchant) {
       // Chispa del encantamiento junto al arma.
       const t = Math.floor(world.biome.time * 8)
@@ -616,11 +650,18 @@ export class Renderer {
     const y = this.height - hgt - 20
     ctx.fillStyle = 'rgba(12, 14, 24, 0.85)'
     ctx.fillRect(x, y, w, hgt)
-    ctx.fillStyle = '#facc15'
+    const accent = t.accent ?? '#facc15'
+    ctx.fillStyle = accent
     ctx.fillRect(x, y, 2, hgt)
+    if (t.accent) {
+      // Drop raro: marco fino del color de la rareza.
+      ctx.fillRect(x, y, w, 1)
+      ctx.fillRect(x, y + hgt - 1, w, 1)
+      ctx.fillRect(x + w - 1, y, 1, hgt)
+    }
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
-    ctx.fillStyle = '#fde68a'
+    ctx.fillStyle = t.accent ?? '#fde68a'
     ctx.fillText(t.title, x + 8, y + 4)
     ctx.font = `10px ${FONT}`
     ctx.fillStyle = '#e5e7eb'

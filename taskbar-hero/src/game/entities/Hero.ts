@@ -12,6 +12,12 @@ export class Hero extends Combatant {
   boostCooldown = 0
   /** Tiempo restante caído antes de revivir. */
   reviveTimer = 0
+  /** Escudo absorbente (Cota del Eclipse). */
+  shield = 0
+  /** Enfriamiento de la resurrección de la Armadura del Rey Inmortal. */
+  mythicReviveCooldown = 0
+  /** Ataques hasta el próximo meteorito (Báculo del Dragón Ancestral). */
+  meteorCounter = 0
 
   constructor(maxHp: number) {
     super(HERO_BASE.width, HERO_BASE.height, maxHp)
@@ -59,6 +65,7 @@ export class Hero extends Combatant {
     if (this.frenzyTime > 0) this.frenzyTime = Math.max(0, this.frenzyTime - dt)
     if (this.boostTime > 0) this.boostTime = Math.max(0, this.boostTime - dt)
     if (this.boostCooldown > 0) this.boostCooldown = Math.max(0, this.boostCooldown - dt)
+    if (this.mythicReviveCooldown > 0) this.mythicReviveCooldown = Math.max(0, this.mythicReviveCooldown - dt)
   }
 
   /** Cambia la vida máxima conservando la proporción (o curando la diferencia). */

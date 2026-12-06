@@ -1,24 +1,28 @@
 import { CLASSES, getClass, type ClassConfig, type ClassId } from './classes/ClassRegistry'
 import { CombatSystem, type EffectiveStats } from './CombatSystem'
-import { BASTION, CRIT_HARD_CAP, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
+import { BASTION, CRIT_HARD_CAP, LIMITS, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
 import { Hero } from './entities/Hero'
 import { Pet, PET_DEFS, PET_TUNING, petModifiers, type PetId } from './entities/PetSystem'
-import { enchantCost, enchantEquipped, ENCHANTS, fuse, fuseCost, type FusableRarity } from './items/ForgeSystem'
+import { enchantCost, enchantEquipped, ENCHANTS, fuseCost, fuseSelection, nextRarity, type FusableRarity } from './items/ForgeSystem'
 import { DAY_NIGHT, DayNightSystem, PHASE_LABEL, type DayPhaseOverride } from './world/DayNightSystem'
 import { formatNumber } from './format'
 import { Fx } from './Fx'
 import {
-  addToInventory,
-  equipWeapon,
-  generateWeapon,
+  computeEquipmentBonuses,
+  formatSerial,
+  generateItem,
+  MYTHIC_TUNING,
+  NO_EQUIPMENT_BONUSES,
   RARITIES,
-  sellByRarity,
-  sellWeapon,
-  unequipWeapon,
-  type DropSource,
+  rarityIndex,
+  type EquipmentBonuses,
   type Enchant,
-} from './items/WeaponSystem'
+  type ItemSlot,
+  type MythicPassive,
+} from './items/ItemCatalog'
+import { addToInventory, equippedList, equipItem, sellByRarity, sellItem, stampNewItem, toggleLock, unequipSlot } from './items/Inventory'
+import { LocalMockInventoryProvider, type DropContext, type GrantedItem, type IInventoryProvider } from './integrations/InventoryBridge'
 import { PomodoroSystem } from './PomodoroSystem'
 import { ascend, buyPerk, perkModifiers, type PerkId } from './progression/AscensionSystem'
 import { dayKey, newProductivityState, ProductivityStats } from './progression/ProductivityStats'
@@ -52,7 +56,7 @@ import { ExpeditionSystem, newExpeditionState, type ExpeditionResult } from './w
 import { MECHANICS, REGIONS, type MechanicDef, type PlayableRegionId } from './world/RegionRegistry'
 import { BIOME_ROSTERS } from './entities/EnemyRegistry'
 import { NO_MODS, type EnemyMods } from './entities/Enemy'
-import { rollCombatDrop, type LootContext } from './items/LootEngine'
+import { rollLootSlot, type DropSource, type LootContext } from './items/LootEngine'
 
 /**
  * Estado completo del juego y sus reglas. Lógica pura: sin DOM, sin Canvas, sin Electron.
@@ -62,6 +66,11 @@ export class GameWorld {
   progress: PlayerProgress = newProgress()
   settings: Settings = { ...DEFAULT_SETTINGS }
   stats: StatBlock
+  /** Bonos porcentuales y pasivas del equipo (se recalculan con las stats). */
+  equipBonuses: EquipmentBonuses = NO_EQUIPMENT_BONUSES
+  /** Origen de los objetos (local hoy, Steam Inventory mañana). */
+  readonly items: IInventoryProvider
+  private auraTimer = 0
   readonly hero: Hero
   readonly fx: Fx
   readonly combat: CombatSystem
@@ -120,6 +129,7 @@ export class GameWorld {
     this.streak.attach()
     this.bastion = new BastionSystem(newBastionState(), this.fx.bus, () => this.sundayMults.stoneMultiplier)
     this.bastion.attach()
+    this.items = new LocalMockInventoryProvider(() => this.progress.inventory, rng, now)
     this.stats = this.computeStats()
     this.hero = new Hero(this.stats.maxHp)
     this.productivity = new ProductivityStats(newProductivityState(), now)
@@ -170,8 +180,12 @@ export class GameWorld {
       createNextEnemy: () => this.createNextEnemy(),
       onEnemyKilled: (e) => this.onEnemyKilled(e),
       onScroll: (dx) => this.biome.scroll(dx),
-      enchant: () => this.progress.inventory.equipped?.enchant ?? null,
-      damageMult: (e) => this.bestiary.damageMult(e.def.id) * this.mechanic.damageMult,
+      enchant: () => this.progress.inventory.equipped.weapon?.enchant ?? null,
+      damageMult: (e) =>
+        this.bestiary.damageMult(e.def.id) *
+        this.mechanic.damageMult *
+        (this.dayNight.isNight ? 1 + this.equipBonuses.nightDamagePercent : 1),
+      equipment: () => this.equipBonuses,
       onHeroDown: (e) => this.onHeroDown(e),
     })
     this.hero.x = Math.round(this.width * HERO_BASE.startRatio)
@@ -203,7 +217,21 @@ export class GameWorld {
   /** Multiplicador permanente de oro (Ascensión + mascota). */
   /** Oro pasivo (también offline): perks, mascota y Taberna. Sin Guardia Dominical. */
   get passiveGoldMult(): number {
-    return this.perks.goldMult * petModifiers(this.progress.pets).goldMult * this.bastion.modifiers.goldMult
+    return (
+      this.perks.goldMult *
+      petModifiers(this.progress.pets).goldMult *
+      this.bastion.modifiers.goldMult *
+      (1 + this.equipBonuses.goldPercent)
+    )
+  }
+
+  /** Suerte de rareza total (perks/mascotas + equipo, tope +15% del equipo). */
+  get lootLuck(): number {
+    return this.perks.luckMult * (1 + this.equipBonuses.luckPercent)
+  }
+
+  hasPassive(p: MythicPassive): boolean {
+    return this.equipBonuses.passives.includes(p)
   }
 
   get bastionMods(): BastionModifiers {
@@ -301,6 +329,7 @@ export class GameWorld {
       fighting: !this.combat.resting && !this.hero.dead,
     })
     this.updatePet(dt, this.hero.anim.name === 'walk')
+    this.updateAura(dt)
     if (!this.scene.inBastion) this.updateWorldEvents(dt)
     this.biome.update(dt, this.width, this.groundTop)
     this.fx.update(dt)
@@ -402,30 +431,36 @@ export class GameWorld {
     this.requestSave()
   }
 
-  equip(weaponId: string): void {
-    if (equipWeapon(this.progress.inventory, weaponId)) {
+  equip(instanceId: string): void {
+    if (equipItem(this.progress.inventory, instanceId)) {
       this.refreshStats('keepRatio')
       this.requestSave()
     }
   }
 
-  unequip(): void {
-    if (unequipWeapon(this.progress.inventory)) {
+  unequip(slot: ItemSlot): void {
+    if (unequipSlot(this.progress.inventory, slot)) {
       this.refreshStats('keepRatio')
       this.requestSave()
     }
   }
 
-  sell(weaponId: string): void {
-    this.addGold(sellWeapon(this.progress.inventory, weaponId))
+  /** Vende un objeto de la bóveda (los bloqueados 🔒 no se venden). */
+  sell(instanceId: string): void {
+    this.addGold(sellItem(this.progress.inventory, instanceId))
     this.requestSave()
   }
 
-  sellCommonAndRare(): number {
-    const gold = sellByRarity(this.progress.inventory, ['common', 'rare'])
+  /** "Vender Comunes y Poco Comunes": ignora equipados y bloqueados. */
+  sellCommonAndUncommon(): number {
+    const gold = sellByRarity(this.progress.inventory, ['common', 'uncommon'])
     this.addGold(gold)
     this.requestSave()
     return gold
+  }
+
+  toggleItemLock(instanceId: string): void {
+    if (toggleLock(this.progress.inventory, instanceId)) this.requestSave()
   }
 
   startPomodoro(seconds: number): void {
@@ -620,9 +655,6 @@ export class GameWorld {
   }
 
   private applyBastionModifiers(): void {
-    const m = this.bastion.modifiers
-    this.hero.energyChargeMult = m.energyChargeMult
-    this.pomodoro.bonusMult = m.pomodoroRewardMult
     this.refreshStats('keepRatio')
   }
 
@@ -683,7 +715,7 @@ export class GameWorld {
   // ---------- Eventos sorpresa ----------
 
   triggerWorldEvent(kind: WorldEventKind): void {
-    this.worldEvents.trigger(kind, this.width, this.feetY, this.progress.wave, this.perks.luckMult)
+    this.worldEvents.trigger(kind, this.width, this.feetY, this.progress.wave, this.lootLuck, this.now())
     this.fx.notify(kind === 'goblin' ? '¡Un Goblin del Tesoro! ¡Atrápalo!' : 'Ha llegado un Mercader Ambulante (60 s)', 3)
     this.fx.events.push({ type: 'eventSpawned' })
   }
@@ -722,8 +754,9 @@ export class GameWorld {
     const m = this.worldEvents.merchant
     if (!m || m.sold) return 'gone'
     if (this.progress.gold < m.price) return 'gold'
-    const result = addToInventory(this.progress.inventory, m.offer)
-    if (!result.added) return 'full'
+    if (this.progress.inventory.items.length >= LIMITS.inventory) return 'full'
+    stampNewItem(this.progress.inventory, m.offer)
+    addToInventory(this.progress.inventory, m.offer)
     this.progress.gold -= m.price
     m.sold = true
     m.timeLeft = Math.min(m.timeLeft, 1.5)
@@ -901,19 +934,15 @@ export class GameWorld {
     const rarity = this.quests.openChest()
     if (!rarity) return null
     const h = this.hero
-    // El inventario actual llega hasta Legendario: un Mítico se entrega como Legendario
-    // hasta que el catálogo unificado (6 rarezas) lo sustituya vía InventoryBridge.
-    const weapon = generateWeapon(this.rng, this.progress.wave, rarity === 'mythic' ? 'legendary' : rarity)
-    const color = RARITIES[weapon.rarity].color
-    this.fx.text(`¡${weapon.name}!`, h.centerX, h.feetY - h.height - 40, 'loot', color)
+    const now = this.now()
+    const item = generateItem(this.rng, rollLootSlot(this.rng, this.expedition.state.activeRegion), this.progress.wave, rarity, now)
+    stampNewItem(this.progress.inventory, item)
+    const stored = addToInventory(this.progress.inventory, item)
     this.fx.particles.goldenAura(h.centerX, h.feetY, h.width + 12, 16)
-    this.fx.events.push({ type: 'loot', rarity: weapon.rarity })
     this.fx.events.push({ type: 'guildChest' })
-    this.fx.bus.emit({ type: 'weapon_looted', rarity: weapon.rarity })
-    const result = addToInventory(this.progress.inventory, weapon)
-    if (!result.added) this.addGold(result.soldFor)
+    this.presentDrop({ item, stored }, h.centerX, h.feetY - h.height, false)
     this.gainXp(Math.max(1, Math.round(xpToNextLevel(this.progress.level) * DAILY_QUESTS.chestXpRatio)))
-    this.toasts.push('🎁 Cofre del Gremio', `${weapon.name} (${RARITIES[weapon.rarity].label})`)
+    this.toasts.push('🎁 Cofre del Gremio', `${item.name} (${RARITIES[item.rarity].label})`)
     this.requestSave()
     return rarity
   }
@@ -931,10 +960,13 @@ export class GameWorld {
 
   // ---------- Forja ----------
 
-  fuseWeapons(rarity: FusableRarity): 'ok' | 'gold' | 'items' {
+  /** Forja: 3 objetos del mismo slot y rareza (sin 🔒) → 1 de la siguiente. Nunca crea Míticos. */
+  fuseItems(slot: ItemSlot, rarity: FusableRarity): 'ok' | 'gold' | 'items' {
     const cost = fuseCost(rarity, this.progress.wave, this.forgeCostMult)
     if (this.progress.gold < cost) return 'gold'
-    const weapon = fuse(this.progress.inventory, rarity, this.progress.wave, this.rng)
+    const ids = fuseSelection(this.progress.inventory, slot, rarity)
+    if (ids.length < 3) return 'items'
+    const weapon = this.items.exchangeItems(ids, nextRarity(rarity), this.progress.wave)
     if (!weapon) return 'items'
     this.progress.gold -= cost
     const h = this.hero
@@ -1103,11 +1135,13 @@ export class GameWorld {
 
   private computeStats(): StatBlock {
     const p = this.progress
+    const em = this.bastion.modifiers.equipmentStatMult
+    this.equipBonuses = computeEquipmentBonuses(equippedList(p.inventory), em)
     return computeStats({
       level: p.level,
       classId: p.classId,
       upgrades: p.upgrades,
-      weapon: p.inventory.equipped,
+      equipment: equippedList(p.inventory),
       attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult,
       equipmentMult: this.bastion.modifiers.equipmentStatMult,
     })
@@ -1116,6 +1150,12 @@ export class GameWorld {
   private refreshStats(mode: 'keepRatio' | 'healDiff' | 'full'): void {
     this.stats = this.computeStats()
     this.hero.setMaxHp(this.stats.maxHp, mode)
+    // Bonos de herramientas: energía y Pomodoro se suman a los del Bastión.
+    const m = this.bastion.modifiers
+    const b = this.equipBonuses
+    this.hero.energyChargeMult = m.energyChargeMult * (1 + b.energyPercent)
+    this.pomodoro.bonusMult = m.pomodoroRewardMult * (1 + b.pomodoroPercent)
+    if (!this.hasPassive('eclipseShield')) this.hero.shield = 0
   }
 
   private addGold(amount: number): void {
@@ -1222,7 +1262,8 @@ export class GameWorld {
         exp.region.lootBias.xpMult *
         (exp.isCrisis ? EXPEDITION.crisisXpMult : 1) *
         sunday.xpMultiplier *
-        (rested ? BASTION.restedXpMult : 1),
+        (rested ? BASTION.restedXpMult : 1) *
+        (1 + this.equipBonuses.xpPercent),
     )
     const regionBoss = this.isRegionBoss(enemy)
     const x = enemy.centerX
@@ -1231,6 +1272,7 @@ export class GameWorld {
     this.addGold(gold)
     this.fx.text(`+${formatNumber(gold)} Oro`, x, top - 12, 'gold')
     this.fx.events.push({ type: 'coin' })
+    if (this.hasPassive('midas')) this.fx.particles.coins(x, top, MYTHIC_TUNING.midas.extraCoins)
 
     let source: DropSource = enemy.def.isBoss ? 'boss' : 'normal'
     if (enemy.def.id === 'dragon_golden') {
@@ -1248,6 +1290,7 @@ export class GameWorld {
     } else if (enemy.def.id !== 'chat_boss') {
       // Solo los enemigos de la expedición cuentan para los tramos (no el Pomodoro ni el Chat).
       const outcome = exp.registerKill(regionBoss)
+      if (outcome.kind !== 'none') this.refillEclipseShield()
       if (outcome.kind === 'stage') {
         this.fx.bus.emit({ type: 'expedition_stage', region: exp.state.activeRegion, tier: exp.tier, stage: outcome.stage })
         this.fx.notify(outcome.stage >= EXPEDITION.stages ? `¡Tramo ${outcome.stage}/${EXPEDITION.stages}: el Jefe se acerca!` : `Tramo ${outcome.stage}/${EXPEDITION.stages}`, 2)
@@ -1306,20 +1349,75 @@ export class GameWorld {
     this.checkRegionUnlocks()
   }
 
+  private dropContext(chanceMult = 1): DropContext {
+    return { ...this.lootContext(), luck: this.lootLuck, chanceMult: chanceMult * (1 + this.equipBonuses.dropPercent) }
+  }
+
   private rollLoot(source: DropSource, x: number, top: number, chanceMult = 1): void {
-    const drop = rollCombatDrop(this.rng, source, this.lootContext(), this.perks.luckMult, chanceMult)
-    if (!drop) return
-    const weapon = drop.item
-    this.fx.bus.emit({ type: 'weapon_looted', rarity: weapon.rarity })
-    if (source !== 'treasure' && source !== 'merchant') this.fx.bus.emit({ type: 'item_looted', rarity: weapon.rarity })
-    const color = RARITIES[weapon.rarity].color
-    this.fx.text(`¡${weapon.name}!`, x, top - 40, 'loot', color)
-    this.fx.events.push({ type: 'loot', rarity: weapon.rarity })
-    const result = addToInventory(this.progress.inventory, weapon)
-    if (!result.added) {
-      this.addGold(result.soldFor)
-      this.fx.text(`Inventario lleno: +${result.soldFor} Oro`, x, top - 54, 'info')
+    const granted = this.items.rollCombatDrop(source, this.dropContext(chanceMult))
+    if (granted) this.presentDrop(granted, x, top, source !== 'treasure' && source !== 'merchant')
+  }
+
+  /**
+   * Feedback de un objeto obtenido: texto, sonido, haz de luz (Épico+), toast con número de serie
+   * (Legendario/Mítico) y eventos de dominio.
+   */
+  private presentDrop(g: GrantedItem, x: number, top: number, countsForQuests: boolean): void {
+    const item = g.item
+    this.fx.bus.emit({ type: 'weapon_looted', rarity: item.rarity })
+    if (countsForQuests) this.fx.bus.emit({ type: 'item_looted', rarity: item.rarity })
+    const color = RARITIES[item.rarity].color
+    this.fx.text(`¡${item.name}!`, x, top - 40, 'loot', color)
+    const rank = rarityIndex(item.rarity)
+    if (rank >= rarityIndex('epic')) this.fx.beam(x, color)
+    if (rank >= rarityIndex('legendary')) {
+      this.fx.events.push({ type: 'rareDrop', rarity: item.rarity })
+      const serial = item.serial !== undefined ? ` · ${formatSerial(item.serial)}` : ''
+      this.toasts.push(`✦ ${RARITIES[item.rarity].label}${serial}`, item.name, 5, color)
+    } else {
+      this.fx.events.push({ type: 'loot', rarity: item.rarity })
+    }
+    if (!g.stored.added) {
+      this.addGold(g.stored.soldFor)
+      this.fx.text(`Bóveda llena: +${g.stored.soldFor} Oro`, x, top - 54, 'info')
     }
   }
+
+  /** Cota del Eclipse: escudo absorbente al empezar cada tramo. */
+  private refillEclipseShield(): void {
+    if (this.hasPassive('eclipseShield')) this.hero.shield = Math.round(this.stats.maxHp * MYTHIC_TUNING.eclipseShield.hpRatio)
+  }
+
+  /** Aura de partículas del equipo Legendario/Mítico alrededor del héroe. */
+  private updateAura(dt: number): void {
+    const aura = this.equipBonuses.aura
+    if (!aura || this.scene.inBastion || this.hero.dead) return
+    this.auraTimer -= dt
+    if (this.auraTimer > 0) return
+    this.auraTimer = 0.22
+    const h = this.hero
+    this.fx.particles.puff(h.centerX, h.feetY - h.height * 0.45, aura, 2, h.width * 0.7)
+  }
+
+  // ---------- Pruebas de botín ----------
+
+  /** Debug: entrega un Mítico al azar (haz de luz, toast, aura y candado al instante). */
+  debugMythicDrop(): void {
+    const g = this.items.grantGuaranteed(this.dropContext(), 'mythic')
+    const h = this.hero
+    this.presentDrop(g, h.centerX + 40, h.feetY - h.height, false)
+    this.requestSave()
+  }
+
+  /** Debug: 10 tiradas de jefe (100% de drop) para ver la pirámide de rarezas. */
+  debugTenDrops(): void {
+    const h = this.hero
+    for (let i = 0; i < 10; i++) {
+      const g = this.items.rollCombatDrop('boss', this.dropContext())
+      if (g) this.presentDrop(g, h.centerX + 30 + i * 6, h.feetY - h.height, false)
+    }
+    this.requestSave()
+  }
+
 }
 

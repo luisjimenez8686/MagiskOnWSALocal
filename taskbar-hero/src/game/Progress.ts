@@ -1,6 +1,6 @@
 import type { ClassId } from './classes/ClassRegistry'
 import { newPetState, type PetState } from './entities/PetSystem'
-import type { InventoryState } from './items/WeaponSystem'
+import { newInventory, type InventoryState } from './items/Inventory'
 import { newAscensionState, type AscensionState } from './progression/AscensionSystem'
 import { emptyUpgrades, type UpgradeLevels } from './UpgradeSystem'
 
@@ -30,7 +30,7 @@ export function newProgress(): PlayerProgress {
     waveKills: 0,
     upgrades: emptyUpgrades(),
     classId: 'warrior',
-    inventory: { equipped: null, items: [] },
+    inventory: newInventory(),
     ascension: newAscensionState(),
     pets: newPetState(),
   }

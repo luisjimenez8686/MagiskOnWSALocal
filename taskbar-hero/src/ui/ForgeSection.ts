@@ -1,25 +1,42 @@
 import type { GameWorld } from '../game/GameWorld'
 import { formatNumber } from '../game/format'
 import { ENCHANT_IDS, ENCHANTS, enchantCost, fusableCount, FUSABLE, fuseCost, nextRarity, type FusableRarity } from '../game/items/ForgeSystem'
-import { RARITIES, type Enchant } from '../game/items/WeaponSystem'
+import { ITEM_SLOTS, RARITIES, SLOT_INFO, type Enchant, type ItemSlot } from '../game/items/ItemCatalog'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import type { UiCallbacks } from './types'
 
-/** Forja: fusiona 3 armas iguales y encanta el arma equipada. */
+/**
+ * Forja: fusiona 3 objetos del mismo slot y rareza (no equipados ni 🔒) en uno de la rareza siguiente
+ * (como máximo Legendario: los Míticos nunca se forjan) y encanta el arma equipada.
+ */
 export class ForgeSection {
   readonly el: HTMLElement
   private readonly fuseButtons = new Map<FusableRarity, HTMLButtonElement>()
   private readonly enchantButtons = new Map<Enchant, HTMLButtonElement>()
   private readonly enchantInfo = h('div', { class: 'muted small' })
+  private readonly slotButtons = new Map<ItemSlot, HTMLButtonElement>()
+  private slot: ItemSlot = 'weapon'
 
   constructor(world: GameWorld, cb: UiCallbacks) {
+    const slotRow = h('div', { class: 'seg' })
+    for (const slot of ITEM_SLOTS) {
+      const btn = h('button', {
+        onclick: () => {
+          this.slot = slot
+          cb.playClick()
+          this.refresh(world)
+        },
+      }, `${SLOT_INFO[slot].icon} ${SLOT_INFO[slot].label}`)
+      this.slotButtons.set(slot, btn)
+      slotRow.append(btn)
+    }
     const fuseRow = h('div', { class: 'row wrap' })
     for (const r of FUSABLE) {
       const btn = h('button', {
         class: 'small-btn',
-        title: `Fusiona tus 3 armas ${RARITIES[r].label} más débiles (no equipadas) en una ${RARITIES[nextRarity(r)].label}`,
+        title: `Fusiona los 3 objetos ${RARITIES[r].label} más débiles del tipo elegido (sin equipar ni 🔒) en uno ${RARITIES[nextRarity(r)].label}`,
         onclick: () => {
-          if (world.fuseWeapons(r) === 'ok') cb.playClick()
+          if (world.fuseItems(this.slot, r) === 'ok') cb.playClick()
           this.refresh(world)
         },
       })
@@ -45,7 +62,9 @@ export class ForgeSection {
       'div',
       {},
       h('div', { class: 'section' }, 'Forja'),
+      slotRow,
       fuseRow,
+      h('div', { class: 'muted small' }, 'La fusión llega hasta Legendario. Los Míticos solo caen por pura suerte.'),
       this.enchantInfo,
       enchantRow,
     )
@@ -53,13 +72,14 @@ export class ForgeSection {
 
   refresh(world: GameWorld): void {
     const p = world.progress
+    for (const [slot, btn] of this.slotButtons) toggleClass(btn, 'active', this.slot === slot)
     for (const [r, btn] of this.fuseButtons) {
-      const have = fusableCount(p.inventory, r)
+      const have = fusableCount(p.inventory, this.slot, r)
       const cost = fuseCost(r, p.wave, world.forgeCostMult)
       setText(btn, `3 ${RARITIES[r].label} → ${RARITIES[nextRarity(r)].label} (${Math.min(have, 3)}/3 · ${formatNumber(cost)} oro)`)
       setDisabled(btn, have < 3 || p.gold < cost)
     }
-    const w = p.inventory.equipped
+    const w = p.inventory.equipped.weapon
     const cost = enchantCost(p.wave, world.forgeCostMult)
     const current = w?.enchant ? ENCHANTS[w.enchant] : null
     setText(

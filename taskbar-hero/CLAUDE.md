@@ -70,8 +70,12 @@ shared/                Contratos IPC compartidos
 src/game/              Lógica pura del juego (sin DOM / sin Electron)
   entities/            Combatant, Hero, Enemy, EnemyRegistry (bestiario medieval por bioma), ProjectileSystem, PetSystem
   classes/             ClassRegistry (Paladín, Montaraz, Archimago)
-  items/               WeaponSystem (armas, rarezas, drops, inventario), ForgeSystem,
-                       LootEngine (botín por región: slot, nivel por tramo, bonus de rareza)
+  items/               ItemCatalog (armas/armaduras/herramientas, 6 rarezas, 9 Míticos, defId estables
+                       compatibles con Steam), Inventory (bóveda de 24, 3 ranuras, candados, series),
+                       ForgeSystem (fusión 3→1 por slot hasta Legendario; nunca Míticos),
+                       LootEngine (tablas piramidales exactas, slot por región, drops garantizados)
+  integrations/        InventoryBridge (IInventoryProvider: LocalMock hoy, stub de Steam Inventory,
+                       exportSteamItemDefsJson)
   world/               BiomeSystem, WorldEventSystem (goblin/mercader), DayNightSystem,
                        RegionRegistry (regiones del Mapa del Reino), ExpeditionSystem (tramos, jefe,
                        crisis del día, sellos, ascensión)
@@ -84,7 +88,7 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        SceneSystem (escena expedición ↔ Bastión con fundido, posiciones compartidas)
   social/              TwitchSystem (cooldowns y votación del Jefe del Chat)
   graphics/            SpriteAnimator, SpriteManifest (datos de sprites/hitboxes), ParticleSystem, CameraShake
-  CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v7), stats...
+  CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v9), stats...
 src/engine/            Game loop limitado a 30 FPS
 src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
   bastion/             BastionRenderer (capa estática cacheada + detalles animados), ProceduralBastion

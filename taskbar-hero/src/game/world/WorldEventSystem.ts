@@ -1,6 +1,7 @@
 import { AnimState } from '../graphics/SpriteAnimator'
-import { generateWeapon, RARITIES, rollRarity, type Weapon } from '../items/WeaponSystem'
-import { pointInRect, randRange, type Rect, type Rng } from '../types'
+import { generateItem, ITEM_SLOTS, RARITIES, type Item } from '../items/ItemCatalog'
+import { rollRarity } from '../items/LootEngine'
+import { pick, pointInRect, randRange, type Rect, type Rng } from '../types'
 
 /** Eventos sorpresa en la barra de tareas: Goblin del Tesoro y Mercader Ambulante. */
 export const WORLD_EVENTS = {
@@ -50,7 +51,7 @@ export class Merchant implements EventEntity {
   timeLeft: number = WORLD_EVENTS.merchantDuration
   sold = false
   constructor(
-    readonly offer: Weapon,
+    readonly offer: Item,
     readonly basePrice: number,
     readonly price: number,
   ) {}
@@ -74,14 +75,14 @@ export class WorldEventSystem {
   }
 
   /** Lanza un evento ya (botón de prueba) o al azar cuando llega el temporizador. */
-  trigger(kind: WorldEventKind, width: number, feetY: number, wave: number, luck: number): void {
+  trigger(kind: WorldEventKind, width: number, feetY: number, wave: number, luck: number, now = 0): void {
     if (kind === 'goblin') {
       const g = new TreasureGoblin()
       g.feetY = feetY
       this.goblin = g
     } else {
       const rarity = rollRarity(this.rng, 'merchant', luck)
-      const offer = generateWeapon(this.rng, wave, rarity)
+      const offer = generateItem(this.rng, pick(this.rng, ITEM_SLOTS), wave, rarity, now)
       const mult = RARITIES[rarity].mult
       const basePrice = Math.round((60 + wave * 20) * mult * mult)
       const m = new Merchant(offer, basePrice, Math.round(basePrice * (1 - WORLD_EVENTS.merchantDiscount)))

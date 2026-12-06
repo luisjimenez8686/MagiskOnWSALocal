@@ -1,7 +1,7 @@
 import { CLASSES } from '../game/classes/ClassRegistry'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
-import { RARITIES } from '../game/items/WeaponSystem'
+import { RARITIES } from '../game/items/ItemCatalog'
 import { COUNTER_LABELS, STAT_COUNTERS } from '../game/progression/ProductivityStats'
 import type { SpriteLibrary } from './sprites/AssetLoader'
 import type { SpriteKey } from '../game/graphics/SpriteManifest'
@@ -61,7 +61,7 @@ export function renderStatsCard(world: GameWorld, sprites: SpriteLibrary, now: n
   ctx.font = `bold 12px ${FONT}`
   ctx.fillStyle = '#e5e7eb'
   ctx.fillText(`${CLASSES[p.classId].name} Nv. ${p.level}`, 22, 222)
-  const weapon = p.inventory.equipped
+  const weapon = p.inventory.equipped.weapon
   if (weapon) {
     ctx.font = `10px ${FONT}`
     ctx.fillStyle = RARITIES[weapon.rarity].color

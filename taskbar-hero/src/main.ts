@@ -148,6 +148,10 @@ function handleEvents(): void {
       continue
     }
     if (e.type === 'merchantOpened') showMerchantModal(modal, world, playClick)
+    if (e.type === 'rareDrop') {
+      sound.playRareDrop(e.rarity)
+      continue
+    }
     const name = EVENT_SOUND[e.type]
     if (name) sound.play(name)
   }

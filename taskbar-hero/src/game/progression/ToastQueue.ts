@@ -3,6 +3,8 @@ export interface Toast {
   text: string
   time: number
   duration: number
+  /** Color de acento (rarezas); por defecto dorado. */
+  accent?: string
 }
 
 /** Cola de avisos discretos (logros) que el renderer dibuja abajo a la derecha. */
@@ -10,9 +12,9 @@ export class ToastQueue {
   private readonly queue: Toast[] = []
   current: Toast | null = null
 
-  push(title: string, text: string, duration = 3.5): void {
+  push(title: string, text: string, duration = 3.5, accent?: string): void {
     if (this.queue.length >= 10) this.queue.shift()
-    this.queue.push({ title, text, time: 0, duration })
+    this.queue.push(accent ? { title, text, time: 0, duration, accent } : { title, text, time: 0, duration })
   }
 
   update(dt: number): void {

@@ -1,6 +1,6 @@
 import type { ClassId } from '../classes/ClassRegistry'
 import type { EnemyTypeId } from '../entities/Enemy'
-import type { Rarity } from '../items/WeaponSystem'
+import type { Rarity } from '../items/ItemCatalog'
 
 /**
  * Eventos de DOMINIO. Los sistemas desacoplados (logros, bestiario, estadísticas, Steam...)

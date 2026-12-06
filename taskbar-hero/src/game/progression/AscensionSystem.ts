@@ -103,7 +103,12 @@ export function ascend(progress: PlayerProgress, souls: number): number {
   progress.waveKills = 0
   progress.upgrades = emptyUpgrades()
   const inv = progress.inventory
-  inv.items = inv.items.filter((w) => w.rarity === 'legendary')
-  if (inv.equipped && inv.equipped.rarity !== 'legendary') inv.equipped = null
+  // Se conservan Legendarios, Míticos y todo lo bloqueado con 🔒.
+  const keep = (w: { rarity: string; locked: boolean }): boolean => w.locked || w.rarity === 'legendary' || w.rarity === 'mythic'
+  inv.items = inv.items.filter(keep)
+  for (const slot of ['weapon', 'armor', 'tool'] as const) {
+    const eq = inv.equipped[slot]
+    if (eq && !keep(eq)) inv.equipped[slot] = null
+  }
   return souls
 }

@@ -43,7 +43,7 @@ export interface QuestDef {
 export const QUEST_DEFS: Readonly<Record<QuestId, QuestDef>> = {
   // ---- Combate ----
   hunt: { id: 'hunt', category: 'combat', title: 'Caza en el Reino', description: 'Derrota 30 enemigos', target: 30, unit: 'count', goldEnemies: 14, xpRatio: 0.09 },
-  bosses: { id: 'bosses', category: 'combat', title: 'Cazador de Jefes', description: 'Derrota 2 jefes de oleada o Pomodoro', target: 2, unit: 'count', goldEnemies: 18, xpRatio: 0.12 },
+  bosses: { id: 'bosses', category: 'combat', title: 'Cazador de Jefes', description: 'Derrota 2 jefes de expedición o Pomodoro', target: 2, unit: 'count', goldEnemies: 18, xpRatio: 0.12 },
   crits: { id: 'crits', category: 'combat', title: 'Golpe Certero', description: 'Inflige 25 golpes críticos', target: 25, unit: 'count', goldEnemies: 13, xpRatio: 0.08 },
   expeditions: { id: 'expeditions', category: 'combat', title: 'Avance de Campaña', description: 'Completa 2 expediciones', target: 2, unit: 'count', goldEnemies: 16, xpRatio: 0.1 },
   crisis: { id: 'crisis', category: 'combat', title: 'Respuesta a la Crisis', description: 'Completa 1 expedición en la Crisis del Día', target: 1, unit: 'count', goldEnemies: 17, xpRatio: 0.11 },

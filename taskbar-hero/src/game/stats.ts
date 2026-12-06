@@ -1,6 +1,6 @@
 import { getClass, type ClassId } from './classes/ClassRegistry'
 import { CRIT_CAP, HERO_BASE } from './config'
-import type { Weapon } from './items/WeaponSystem'
+import type { Item } from './items/ItemCatalog'
 import { UPGRADE_EFFECT, type UpgradeLevels } from './UpgradeSystem'
 
 export interface StatBlock {
@@ -14,7 +14,8 @@ export interface StatSources {
   level: number
   classId: ClassId
   upgrades: UpgradeLevels
-  weapon: Weapon | null
+  /** Objetos equipados (arma, armadura, herramienta). */
+  equipment: readonly (Item | null)[]
   /** Multiplicador final de ataque (perks de Ascensión, mascotas...). */
   attackMult?: number
   /** Multiplicador de las stats del equipo (Herrería del Bastión). */
@@ -28,13 +29,15 @@ export interface StatSources {
 export function computeStats(src: StatSources): StatBlock {
   const cls = getClass(src.classId)
   const lv = Math.max(0, src.level - 1)
-  const raw = src.weapon?.stats ?? {}
   const em = src.equipmentMult ?? 1
-  const w = {
-    maxHp: (raw.maxHp ?? 0) * em,
-    attack: (raw.attack ?? 0) * em,
-    attackSpeed: (raw.attackSpeed ?? 0) * em,
-    critChance: (raw.critChance ?? 0) * em,
+  const w = { maxHp: 0, attack: 0, attackSpeed: 0, critChance: 0 }
+  for (const item of src.equipment) {
+    if (!item) continue
+    const raw = item.stats
+    w.maxHp += (raw.maxHp ?? 0) * em
+    w.attack += (raw.attack ?? 0) * em
+    w.attackSpeed += (raw.attackSpeed ?? 0) * em
+    w.critChance += (raw.critChance ?? 0) * em
   }
 
   const baseHp = HERO_BASE.maxHp + lv * HERO_BASE.perLevel.maxHp

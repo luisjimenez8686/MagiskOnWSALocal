@@ -1,5 +1,18 @@
 import type { GameWorld } from '../game/GameWorld'
+import { exportSteamItemDefsJson } from '../game/integrations/InventoryBridge'
 import { h, setDisabled, setText, toggleClass } from './dom'
+
+/** Descarga el JSON de itemdefs de Steam Inventory Service generado desde ItemCatalog. */
+function exportItemDefs(): void {
+  const json = exportSteamItemDefsJson()
+  const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'taskbar-hero-itemdefs.json'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  void navigator.clipboard?.writeText(json).catch(() => undefined)
+}
 import type { Tab, UiCallbacks } from './types'
 
 export class SettingsTab implements Tab {
@@ -127,6 +140,9 @@ export class SettingsTab implements Tab {
         debug('Dar +50 Piedra de Reino y +2000 Oro', () => world.debugGiveBastion()),
         debug('Alternar Visita al Bastión (Test)', () => world.toggleBastionVisit()),
         debug('Completar Racha de Hoy (Test)', () => world.debugCompleteStreakDay()),
+        debug('Simular Drop Mítico', () => world.debugMythicDrop()),
+        debug('Simular 10 Drops', () => world.debugTenDrops()),
+        debug('Exportar Steam ItemDefs (JSON)', () => exportItemDefs()),
       ),
       h('label', { class: 'row' }, this.sunday, h('span', { class: 'grow' }, 'Simular Domingo (Paga Doble 2x)')),
       h('div', { class: 'row end' }, this.reset),

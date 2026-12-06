@@ -1,10 +1,11 @@
 import type { Rng } from '../types'
-import { generateWeapon, RARITY_ORDER, type Enchant, type InventoryState, type Rarity, type Weapon } from './WeaponSystem'
+import { generateItem, RARITY_ORDER, type Enchant, type Item, type ItemSlot, type Rarity } from './ItemCatalog'
+import type { InventoryState } from './Inventory'
 
 export const FORGE = {
   fuseCount: 3,
   /** Coste base de fusión por rareza de origen (se escala con la oleada). */
-  fuseBaseCost: { common: 20, rare: 60, epic: 180 } as Readonly<Record<Exclude<Rarity, 'legendary'>, number>>,
+  fuseBaseCost: { common: 20, uncommon: 40, rare: 60, epic: 180 } as Readonly<Record<FusableRarity, number>>,
   enchantBaseCost: 150,
   /** Escalado del coste por oleada. */
   costPerWave: 0.2,
@@ -51,8 +52,9 @@ export const ENCHANT_EFFECTS = {
   lightning: { chance: 0.25, damageRatio: 0.6 },
 } as const
 
-export type FusableRarity = Exclude<Rarity, 'legendary'>
-export const FUSABLE: readonly FusableRarity[] = ['common', 'rare', 'epic']
+/** La fusión llega como máximo a Legendario: los Míticos NUNCA se forjan. */
+export type FusableRarity = 'common' | 'uncommon' | 'rare' | 'epic'
+export const FUSABLE: readonly FusableRarity[] = ['common', 'uncommon', 'rare', 'epic']
 
 function waveCost(base: number, wave: number): number {
   return Math.round(base * (1 + Math.max(0, wave - 1) * FORGE.costPerWave))
@@ -68,35 +70,49 @@ export function enchantCost(wave: number, costMult = 1): number {
 }
 
 export function nextRarity(r: FusableRarity): Rarity {
-  return RARITY_ORDER[RARITY_ORDER.indexOf(r) + 1] ?? 'legendary'
+  const next = RARITY_ORDER[RARITY_ORDER.indexOf(r) + 1] ?? 'legendary'
+  return next === 'mythic' ? 'legendary' : next
 }
 
-/** Armas NO equipadas de esa rareza (el equipo nunca se consume). */
-export function fusableCount(inv: InventoryState, rarity: FusableRarity): number {
-  return inv.items.filter((w) => w.rarity === rarity).length
+/** Objetos de la bóveda (no equipados ni bloqueados) de ese slot y rareza. */
+function candidates(inv: InventoryState, slot: ItemSlot, rarity: FusableRarity): Item[] {
+  return inv.items.filter((w) => w.slot === slot && w.rarity === rarity && !w.locked)
+}
+
+export function fusableCount(inv: InventoryState, slot: ItemSlot, rarity: FusableRarity): number {
+  return candidates(inv, slot, rarity).length
+}
+
+/** Ids de los 3 objetos más débiles que se fusionarían. */
+export function fuseSelection(inv: InventoryState, slot: ItemSlot, rarity: FusableRarity): string[] {
+  return candidates(inv, slot, rarity)
+    .sort((a, b) => a.sellValue - b.sellValue)
+    .slice(0, FORGE.fuseCount)
+    .map((w) => w.instanceId)
 }
 
 /**
- * Fusiona las 3 armas más débiles de una rareza en una de la rareza siguiente.
- * Devuelve el arma nueva (ya añadida al inventario) o null si no hay suficientes.
+ * Fusiona 3 objetos (mismo slot y rareza, sin bloquear) en uno del mismo slot y la rareza siguiente.
+ * Devuelve el objeto nuevo (ya añadido a la bóveda) o null si no hay suficientes.
  */
-export function fuse(inv: InventoryState, rarity: FusableRarity, wave: number, rng: Rng): Weapon | null {
-  const candidates = inv.items
-    .filter((w) => w.rarity === rarity)
-    .sort((a, b) => (a.stats.attack ?? 0) - (b.stats.attack ?? 0))
-    .slice(0, FORGE.fuseCount)
-  if (candidates.length < FORGE.fuseCount) return null
-  const ids = new Set(candidates.map((w) => w.id))
-  inv.items = inv.items.filter((w) => !ids.has(w.id))
-  const level = Math.max(wave, ...candidates.map((w) => w.wave))
-  const result = generateWeapon(rng, level, nextRarity(rarity))
+export function fuseItems(inv: InventoryState, instanceIds: readonly string[], wave: number, rng: Rng, now: number): Item | null {
+  const picked = inv.items.filter((w) => instanceIds.includes(w.instanceId))
+  const first = picked[0]
+  if (!first || picked.length !== FORGE.fuseCount) return null
+  if (first.rarity === 'legendary' || first.rarity === 'mythic') return null
+  if (picked.some((w) => w.locked || w.slot !== first.slot || w.rarity !== first.rarity)) return null
+  const rarity = first.rarity
+  const ids = new Set(picked.map((w) => w.instanceId))
+  inv.items = inv.items.filter((w) => !ids.has(w.instanceId))
+  const level = Math.max(wave, ...picked.map((w) => w.itemLevel))
+  const result = generateItem(rng, first.slot, level, nextRarity(rarity), now)
   inv.items.push(result)
   return result
 }
 
 /** Encanta el arma equipada. Devuelve false si no hay arma o ya tiene ese encantamiento. */
 export function enchantEquipped(inv: InventoryState, enchant: Enchant): boolean {
-  const w = inv.equipped
+  const w = inv.equipped.weapon
   if (!w || w.enchant === enchant) return false
   w.enchant = enchant
   return true

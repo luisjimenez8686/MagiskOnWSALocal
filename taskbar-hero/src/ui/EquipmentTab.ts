@@ -1,31 +1,42 @@
 import { CLASS_IDS, CLASSES, type ClassId } from '../game/classes/ClassRegistry'
 import type { GameWorld } from '../game/GameWorld'
-import { formatStat, RARITIES, type Weapon, type WeaponStatKey } from '../game/items/WeaponSystem'
 import { LIMITS } from '../game/config'
 import { ENCHANTS } from '../game/items/ForgeSystem'
+import {
+  describeItem,
+  formatStat,
+  isMarketable,
+  ITEM_SLOTS,
+  ITEM_STAT_KEYS,
+  itemIcon,
+  MYTHIC_DEFS,
+  RARITIES,
+  RARITY_ORDER,
+  SLOT_INFO,
+  type Item,
+  type ItemSlot,
+} from '../game/items/ItemCatalog'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import { ForgeSection } from './ForgeSection'
 import { PetsSection } from './PetsSection'
 import type { Tab, UiCallbacks } from './types'
 
-function describeWeapon(w: Weapon): string {
-  const lines = (Object.keys(w.stats) as WeaponStatKey[])
-    .map((k) => {
-      const v = w.stats[k]
-      return v === undefined ? '' : formatStat(k, v)
-    })
-    .filter(Boolean)
-  return `${w.name} (${RARITIES[w.rarity].label})\n${lines.join('\n')}\nVenta: ${w.sellValue} oro`
-}
+type Filter = 'all' | ItemSlot
 
-function shortStats(w: Weapon): string {
-  return (Object.keys(w.stats) as WeaponStatKey[])
-    .map((k) => {
-      const v = w.stats[k]
-      return v === undefined ? '' : formatStat(k, v)
-    })
-    .filter(Boolean)
-    .join(' · ')
+const FILTERS: readonly { id: Filter; label: string }[] = [
+  { id: 'all', label: 'Todos' },
+  { id: 'weapon', label: 'Armas' },
+  { id: 'armor', label: 'Armaduras' },
+  { id: 'tool', label: 'Herramientas' },
+]
+
+/** Stat principal compacta para la ficha de la bóveda. */
+function mainStat(w: Item): string {
+  for (const key of ITEM_STAT_KEYS) {
+    const v = w.stats[key]
+    if (v !== undefined) return formatStat(key, v)
+  }
+  return ''
 }
 
 export class EquipmentTab implements Tab {
@@ -34,9 +45,12 @@ export class EquipmentTab implements Tab {
   readonly el: HTMLElement
   private readonly classButtons = new Map<ClassId, HTMLButtonElement>()
   private readonly passive = h('div', { class: 'muted small' })
-  private readonly equipped = h('div', { class: 'slot' })
-  private readonly grid = h('div', { class: 'grid' })
+  private readonly slots = new Map<ItemSlot, HTMLElement>()
+  private readonly grid = h('div', { class: 'grid vault' })
   private readonly count = h('span', { class: 'muted small' })
+  private readonly collection = h('div', { class: 'muted small collection' })
+  private readonly filterButtons = new Map<Filter, HTMLButtonElement>()
+  private filter: Filter = 'all'
   private readonly sellAll: HTMLButtonElement
   private signature = ''
   private readonly forge: ForgeSection
@@ -58,14 +72,33 @@ export class EquipmentTab implements Tab {
       this.classButtons.set(id, btn)
       classRow.append(btn)
     }
+    const slotRow = h('div', { class: 'equip-slots' })
+    for (const slot of ITEM_SLOTS) {
+      const el = h('div', { class: 'equip-slot' })
+      this.slots.set(slot, el)
+      slotRow.append(el)
+    }
+    const filterRow = h('div', { class: 'seg vault-filters' })
+    for (const f of FILTERS) {
+      const btn = h('button', {
+        onclick: () => {
+          this.filter = f.id
+          this.signature = ''
+          cb.playClick()
+          this.refresh(world)
+        },
+      }, f.label)
+      this.filterButtons.set(f.id, btn)
+      filterRow.append(btn)
+    }
     this.sellAll = h('button', {
       class: 'small-btn',
-      title: 'Vende todos los ítems Comunes y Raros no equipados',
+      title: 'Vende todos los objetos Comunes y Poco Comunes de la bóveda (ignora equipados y 🔒)',
       onclick: () => {
-        if (world.sellCommonAndRare() > 0) cb.playClick()
+        if (world.sellCommonAndUncommon() > 0) cb.playClick()
         this.refresh(world)
       },
-    }, 'Vender Común/Raro')
+    }, 'Vender Comunes y Poco Comunes')
     this.forge = new ForgeSection(world, cb)
     this.pets = new PetsSection(world, cb)
     this.el = h(
@@ -73,10 +106,12 @@ export class EquipmentTab implements Tab {
       { class: 'tab' },
       classRow,
       this.passive,
-      h('div', { class: 'label' }, 'Arma equipada'),
-      this.equipped,
-      h('div', { class: 'row tight' }, h('div', { class: 'label grow' }, 'Inventario ', this.count), this.sellAll),
+      h('div', { class: 'label' }, 'Equipado'),
+      slotRow,
+      h('div', { class: 'row tight' }, h('div', { class: 'label grow' }, 'Bóveda ', this.count), this.sellAll),
+      filterRow,
       this.grid,
+      this.collection,
       this.forge.el,
       this.pets.el,
     )
@@ -85,45 +120,66 @@ export class EquipmentTab implements Tab {
   refresh(world: GameWorld): void {
     const p = world.progress
     for (const [id, btn] of this.classButtons) toggleClass(btn, 'active', p.classId === id)
+    for (const [id, btn] of this.filterButtons) toggleClass(btn, 'active', this.filter === id)
     setText(this.passive, `Pasiva: ${CLASSES[p.classId].passive} · Rango ${CLASSES[p.classId].attackRange}px`)
 
     const inv = p.inventory
-    const sig = `${inv.equipped?.id ?? '-'}|${inv.items.map((w) => w.id).join(',')}`
+    const eq = ITEM_SLOTS.map((s) => {
+      const it = inv.equipped[s]
+      return it ? `${it.instanceId}${it.enchant ?? ''}${it.locked ? 'L' : ''}` : '-'
+    }).join(',')
+    const sig = `${this.filter}|${eq}|${inv.items.map((w) => `${w.instanceId}${w.locked ? 'L' : ''}`).join(',')}`
     setText(this.count, `${inv.items.length}/${LIMITS.inventory}`)
-    setDisabled(this.sellAll, !inv.items.some((w) => w.rarity === 'common' || w.rarity === 'rare'))
+    setDisabled(this.sellAll, !inv.items.some((w) => !w.locked && (w.rarity === 'common' || w.rarity === 'uncommon')))
     this.forge.refresh(world)
     this.pets.refresh(world)
-    const ench = inv.equipped?.enchant ?? '-'
-    if (sig + ench === this.signature) return
-    this.signature = sig + ench
-    this.renderEquipped(inv.equipped)
-    this.renderGrid(inv.items)
-  }
-
-  private renderEquipped(weapon: Weapon | null): void {
-    this.equipped.replaceChildren()
-    if (!weapon) {
-      this.equipped.style.borderColor = ''
-      this.equipped.append(h('span', { class: 'muted' }, 'Sin arma (derrota enemigos para conseguir una)'))
-      return
-    }
-    const color = RARITIES[weapon.rarity].color
-    this.equipped.style.borderColor = color
-    this.equipped.title = describeWeapon(weapon)
-    this.equipped.append(
-      h('div', { class: 'grow' }, h('b', { style: `color:${color}` }, weapon.name, weapon.enchant ? ` [${ENCHANTS[weapon.enchant].name}]` : ''), h('div', { class: 'muted small' }, shortStats(weapon))),
-      h('button', {
-        class: 'small-btn',
-        onclick: () => {
-          this.world.unequip()
-          this.cb.playClick()
-          this.refresh(this.world)
-        },
-      }, 'Quitar'),
+    if (sig === this.signature) return
+    this.signature = sig
+    for (const slot of ITEM_SLOTS) this.renderSlot(slot, inv.equipped[slot])
+    this.renderGrid(this.filter === 'all' ? inv.items : inv.items.filter((w) => w.slot === this.filter))
+    this.collection.replaceChildren(
+      'Colección: ',
+      ...RARITY_ORDER.map((r) => {
+        const seen = inv.discovered.includes(r)
+        return h('span', { style: `color:${seen ? RARITIES[r].color : '#57534e'}`, title: `${RARITIES[r].label}${seen ? '' : ' (sin descubrir)'}` }, seen ? '◆' : '◇')
+      }),
+      ` · Míticos ${inv.mythicsFound.length}/${MYTHIC_DEFS.length}`,
     )
   }
 
-  private renderGrid(items: readonly Weapon[]): void {
+  private renderSlot(slot: ItemSlot, item: Item | null): void {
+    const el = this.slots.get(slot)
+    if (!el) return
+    el.replaceChildren()
+    const info = SLOT_INFO[slot]
+    if (!item) {
+      el.style.borderColor = ''
+      el.title = `${info.label}: vacío`
+      el.append(h('div', { class: 'slot-icon muted' }, info.icon), h('div', { class: 'muted small' }, `[${info.label}]`))
+      return
+    }
+    const color = RARITIES[item.rarity].color
+    el.style.borderColor = color
+    el.title = `${describeItem(item)}\n\nClic: quitar`
+    el.append(
+      h(
+        'button',
+        {
+          class: 'slot-main',
+          onclick: () => {
+            this.world.unequip(slot)
+            this.cb.playClick()
+            this.refresh(this.world)
+          },
+        },
+        h('div', { class: 'slot-icon' }, itemIcon(item)),
+        h('div', { class: 'slot-name', style: `color:${color}` }, item.name, item.enchant ? ` [${ENCHANTS[item.enchant].name}]` : ''),
+        h('div', { class: 'muted small' }, mainStat(item)),
+      ),
+    )
+  }
+
+  private renderGrid(items: readonly Item[]): void {
     this.grid.replaceChildren()
     if (items.length === 0) {
       this.grid.append(h('div', { class: 'muted small empty' }, 'Vacío'))
@@ -131,23 +187,39 @@ export class EquipmentTab implements Tab {
     }
     for (const w of items) {
       const color = RARITIES[w.rarity].color
+      const market = isMarketable(w) ? h('span', { class: 'market-tag', title: 'Steam Market Ready' }, '⚖️') : null
       this.grid.append(
         h(
           'div',
-          { class: 'item', style: `border-color:${color}`, title: `${describeWeapon(w)}\n\nClic: equipar` },
+          { class: `item rarity-${w.rarity}`, style: `border-color:${color}`, title: `${describeItem(w)}\nVenta: ${w.sellValue} oro\n\nClic: equipar` },
+          h(
+            'button',
+            {
+              class: 'item-main',
+              onclick: () => {
+                this.world.equip(w.instanceId)
+                this.cb.playClick()
+                this.refresh(this.world)
+              },
+            },
+            h('span', { style: `color:${color}` }, `${itemIcon(w)} ${w.name}`),
+            h('span', { class: 'muted small' }, mainStat(w), market ? ' ' : '', market ?? ''),
+          ),
           h('button', {
-            class: 'item-main',
+            class: `lock${w.locked ? ' on' : ''}`,
+            title: w.locked ? 'Bloqueado: no se vende ni se fusiona (clic para desbloquear)' : 'Bloquear',
             onclick: () => {
-              this.world.equip(w.id)
+              this.world.toggleItemLock(w.instanceId)
               this.cb.playClick()
               this.refresh(this.world)
             },
-          }, h('span', { style: `color:${color}` }, w.name), h('span', { class: 'muted small' }, `+${w.stats.attack ?? 0} ATQ`)),
+          }, w.locked ? '🔒' : '🔓'),
           h('button', {
             class: 'sell',
-            title: `Vender por ${w.sellValue} oro`,
+            title: w.locked ? 'Desbloquéalo para venderlo' : `Vender por ${w.sellValue} oro`,
+            disabled: w.locked,
             onclick: () => {
-              this.world.sell(w.id)
+              this.world.sell(w.instanceId)
               this.cb.playClick()
               this.refresh(this.world)
             },

@@ -21,6 +21,8 @@ export type GameEvent =
   | { type: 'questReady' }
   | { type: 'guildChest' }
   | { type: 'bastionBuilt' }
+  /** Legendario o Mítico obtenido: fanfarria especial. */
+  | { type: 'rareDrop'; rarity: string }
 
 export class EventQueue {
   private events: GameEvent[] = []

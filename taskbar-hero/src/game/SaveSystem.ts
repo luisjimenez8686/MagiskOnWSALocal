@@ -1,6 +1,17 @@
 import { isClassId, type ClassId } from './classes/ClassRegistry'
 import { LIMITS } from './config'
-import { RARITY_ORDER, type Rarity, type Weapon, type WeaponStatKey, type WeaponStats } from './items/WeaponSystem'
+import {
+  getItemDef,
+  isValidDefId,
+  ITEM_STAT_KEYS,
+  RARITY_ORDER,
+  sellValueFor,
+  type Item,
+  type ItemSlot,
+  type ItemStats,
+  type Rarity,
+} from './items/ItemCatalog'
+import { newInventory, type InventoryState } from './items/Inventory'
 import { newProgress, type PlayerProgress } from './Progress'
 import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from './Settings'
 import type { StatBlock } from './stats'
@@ -29,9 +40,12 @@ import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type
  *  8: Bastión (`bastion`: Piedra de Reino, niveles, Bien Descansado), rachas (`streak`) y
     `lastSundayGreetingDate`. Un guardado ≤7 empieza con los edificios en ruinas (la Plaza según la
     racha más larga) y 5 Piedras de Reino de bienvenida si ya había partida.
+ *  9: Bóveda unificada (`vault`: 3 ranuras equipadas, 24 espacios, 6 rarezas, candados, números de
+    serie, rarezas descubiertas). Un guardado ≤8 convierte `equippedWeapon` e `inventory` en objetos del
+    catálogo (`defId` por el nombre del arma) sin perder ninguno; los Legendarios quedan con 🔒 y serie.
  * `migrateSave` acepta cualquiera de ellas y rellena lo que falte con valores por defecto.
  */
-export const SAVE_VERSION = 8
+export const SAVE_VERSION = 9
 
 /** Formato persistido en localStorage. */
 export interface SaveData {
@@ -47,8 +61,8 @@ export interface SaveData {
   }
   upgrades: UpgradeLevels
   selectedClass: ClassId
-  equippedWeapon: Weapon | null
-  inventory: Weapon[]
+  /** v9: Bóveda unificada (arma, armadura, herramienta). Sustituye a equippedWeapon/inventory. */
+  vault: InventoryState
   settings: Settings
   ascension: AscensionState
   pets: PetState
@@ -107,29 +121,95 @@ function int(v: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGE
   return Math.floor(num(v, fallback, min, max))
 }
 
-const STAT_KEYS: readonly WeaponStatKey[] = ['attack', 'critChance', 'attackSpeed', 'maxHp']
+const SLOTS: readonly ItemSlot[] = ['weapon', 'armor', 'tool']
 
-function parseWeapon(v: unknown): Weapon | null {
+/** Plantilla para armas de guardados antiguos (antes del catálogo): por palabra clave del nombre. */
+function legacyWeaponDefId(name: string, level: number): number {
+  const n = name.toLowerCase()
+  if (n.includes('arco') || n.includes('ballesta')) return level >= 21 ? 1006 : 1003
+  if (n.includes('vara') || n.includes('báculo') || n.includes('cetro') || n.includes('grimorio')) return level >= 25 ? 1007 : 1004
+  if (n.includes('hacha') || n.includes('martillo')) return 1008
+  if (n.includes('claymore')) return 1005
+  return level >= 17 ? 1005 : 1002
+}
+
+/**
+ * Lee un objeto del formato actual o un arma del formato antiguo (`id`, `wave`, 4 rarezas):
+ * nunca se pierde un objeto del jugador.
+ */
+function parseItem(v: unknown, fallbackNow: number): Item | null {
   const o = asObj(v)
   const rarity = o['rarity']
-  if (typeof o['id'] !== 'string' || typeof o['name'] !== 'string') return null
+  const id = o['instanceId'] ?? o['id']
+  if (typeof id !== 'string' || typeof o['name'] !== 'string') return null
   if (typeof rarity !== 'string' || !RARITY_ORDER.includes(rarity as Rarity)) return null
+  const level = int(o['itemLevel'] ?? o['wave'], 1, 1)
+  const name = o['name'].slice(0, 48)
+  const rawDef = o['defId']
+  const defId = typeof rawDef === 'number' && isValidDefId(rawDef) ? rawDef : legacyWeaponDefId(name, level)
+  const def = getItemDef(defId)
+  const slot: ItemSlot = def?.slot ?? 'weapon'
+  if (rarity === 'mythic' && !(def && 'passive' in def)) return null
   const rawStats = asObj(o['stats'])
-  const stats: WeaponStats = {}
-  for (const key of STAT_KEYS) {
+  const stats: ItemStats = {}
+  for (const key of ITEM_STAT_KEYS) {
     const value = rawStats[key]
     if (typeof value === 'number' && Number.isFinite(value) && value > 0) stats[key] = value
   }
   const enchant = o['enchant']
-  return {
-    ...(enchant === 'fire' || enchant === 'ice' || enchant === 'lightning' ? { enchant } : {}),
-    id: o['id'],
-    name: o['name'].slice(0, 40),
+  const serial = o['serial']
+  const item: Item = {
+    instanceId: id,
+    defId,
+    slot,
+    name,
     rarity: rarity as Rarity,
-    wave: int(o['wave'], 1, 1),
+    itemLevel: level,
     stats,
-    sellValue: int(o['sellValue'], 1, 0),
+    sellValue: int(o['sellValue'], sellValueFor(level, rarity as Rarity), 0),
+    obtainedAt: int(o['obtainedAt'], fallbackNow, 0),
+    locked: o['locked'] === true || ((rarity === 'legendary' || rarity === 'mythic') && o['locked'] === undefined),
   }
+  if (slot === 'weapon' && (enchant === 'fire' || enchant === 'ice' || enchant === 'lightning')) item.enchant = enchant
+  if (typeof serial === 'number' && Number.isInteger(serial) && serial > 0) item.serial = serial
+  return item
+}
+
+function parseVault(o: Obj, now: number): InventoryState {
+  const inv = newInventory()
+  const vault = asObj(o['vault'])
+  const legacy = o['vault'] === undefined
+  const eq = asObj(vault['equipped'])
+  if (legacy) {
+    const w = parseItem(o['equippedWeapon'], now)
+    if (w && w.slot === 'weapon') inv.equipped.weapon = w
+  } else {
+    for (const slot of SLOTS) {
+      const it = parseItem(eq[slot], now)
+      if (it && it.slot === slot) inv.equipped[slot] = it
+    }
+  }
+  const rawItems = legacy ? o['inventory'] : vault['items']
+  const items = Array.isArray(rawItems) ? rawItems : []
+  inv.items = items
+    .map((x) => parseItem(x, now))
+    .filter((w): w is Item => w !== null)
+    .slice(0, LIMITS.inventory)
+  // Números de serie: los antiguos Legendarios reciben uno nuevo al migrar.
+  let next = int(vault['nextSerial'], 1, 1)
+  const all = [...inv.items, ...SLOTS.map((s) => inv.equipped[s])]
+  for (const it of all) if (it?.serial !== undefined) next = Math.max(next, it.serial + 1)
+  for (const it of all) {
+    if (it && it.serial === undefined && (it.rarity === 'legendary' || it.rarity === 'mythic')) it.serial = next++
+  }
+  inv.nextSerial = next
+  const disc = Array.isArray(vault['discovered']) ? vault['discovered'] : []
+  const found = new Set<Rarity>(disc.filter((r): r is Rarity => typeof r === 'string' && RARITY_ORDER.includes(r as Rarity)))
+  for (const it of all) if (it) found.add(it.rarity)
+  inv.discovered = RARITY_ORDER.filter((r) => found.has(r))
+  const myth = Array.isArray(vault['mythicsFound']) ? vault['mythicsFound'] : []
+  inv.mythicsFound = [...new Set(myth.filter((d): d is number => typeof d === 'number' && isValidDefId(d) && d >= 9001))]
+  return inv
 }
 
 function parseAscension(v: unknown): AscensionState {
@@ -217,12 +297,8 @@ export function migrateSave(raw: unknown): LoadedGame {
   progress.waveKills = int(h['waveKills'], 0, 0, 100)
   progress.upgrades = parseUpgrades(o['upgrades'])
   progress.classId = isClassId(o['selectedClass']) ? o['selectedClass'] : 'warrior'
-  progress.inventory.equipped = parseWeapon(o['equippedWeapon'])
-  const items = Array.isArray(o['inventory']) ? o['inventory'] : []
-  progress.inventory.items = items
-    .map(parseWeapon)
-    .filter((w): w is Weapon => w !== null)
-    .slice(0, LIMITS.inventory)
+  const savedAt = o['lastSavedTimestamp'] ?? o['savedAt']
+  progress.inventory = parseVault(o, typeof savedAt === 'number' && Number.isFinite(savedAt) ? savedAt : 0)
   progress.ascension = parseAscension(o['ascension'])
   progress.ascension.bestWave = Math.max(progress.ascension.bestWave, progress.wave)
   progress.pets = parsePets(o['pets'])
@@ -294,8 +370,7 @@ export function serialize(
     },
     upgrades: { ...progress.upgrades },
     selectedClass: progress.classId,
-    equippedWeapon: progress.inventory.equipped,
-    inventory: progress.inventory.items,
+    vault: progress.inventory,
     settings: { ...settings },
     ascension: progress.ascension,
     pets: progress.pets,

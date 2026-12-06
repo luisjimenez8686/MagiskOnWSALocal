@@ -1,6 +1,6 @@
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
-import { formatStat, RARITIES, type WeaponStatKey } from '../game/items/WeaponSystem'
+import { formatStat, ITEM_STAT_KEYS, itemIcon, RARITIES } from '../game/items/ItemCatalog'
 import type { OfflineReward } from '../game/progression/OfflineSystem'
 import { h } from './dom'
 import type { ModalHost } from './Modal'
@@ -43,7 +43,7 @@ export function showMerchantModal(modal: ModalHost, world: GameWorld, playClick:
   if (!m || m.sold) return
   const w = m.offer
   const color = RARITIES[w.rarity].color
-  const stats = (Object.keys(w.stats) as WeaponStatKey[]).map((k) => {
+  const stats = ITEM_STAT_KEYS.map((k) => {
     const v = w.stats[k]
     return v === undefined ? null : h('div', { class: 'small' }, formatStat(k, v))
   })
@@ -53,7 +53,7 @@ export function showMerchantModal(modal: ModalHost, world: GameWorld, playClick:
     'Mercader Ambulante',
     [
       h('div', {}, '"¡Oferta única, aventurero!"'),
-      h('div', { class: 'offer', style: `border-color:${color}` }, h('b', { style: `color:${color}` }, w.name), ...stats),
+      h('div', { class: 'offer', style: `border-color:${color}` }, h('b', { style: `color:${color}` }, `${itemIcon(w)} ${w.name}`), h('div', { class: 'small muted' }, RARITIES[w.rarity].label), ...stats),
       h('div', {}, h('s', { class: 'muted' }, `${formatNumber(m.basePrice)}`), ' → ', h('b', { class: 'gold' }, `${formatNumber(m.price)} oro`), ' (-40%)'),
       message,
     ],
