@@ -54,6 +54,7 @@ export class PomodoroTab implements Tab {
       this.status,
       h('div', { class: 'row gap' }, this.start, this.test, this.cancel),
       h('div', { class: 'muted small' }, 'Al terminar el foco aparece un Jefe Pomodoro con 10x oro y un cofre.'),
+      h('button', { class: 'small-btn', onclick: () => cb.openStatsCard() }, 'Tarjeta RPG'),
     )
   }
 

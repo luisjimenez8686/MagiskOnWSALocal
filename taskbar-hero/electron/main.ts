@@ -2,7 +2,11 @@ import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import path from 'node:path'
 import { IpcChannel, type MainSettings } from '../shared/ipc'
 import { ActivityTracker } from './activityTracker'
+import { registerBossKey, unregisterBossKey } from './bossKey'
+import { registerCardExport } from './cardExport'
+import { displayLabel, loadDisplayPreference, setDisplayPreference, targetDisplay } from './displayPrefs'
 import { AppTray } from './tray'
+import { TwitchChat } from './twitchChat'
 import { createOverlayWindow, resetOverlayPosition } from './window'
 
 let overlay: BrowserWindow | null = null
@@ -15,6 +19,15 @@ const settings: MainSettings = { muted: false, activityEnabled: true, openAtLogi
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 }
+
+const twitch = new TwitchChat(
+  (status) => {
+    if (overlay && !overlay.isDestroyed()) overlay.webContents.send(IpcChannel.TwitchStatus, status)
+  },
+  (cmd) => {
+    if (!paused && overlay && !overlay.isDestroyed()) overlay.webContents.send(IpcChannel.TwitchCommand, cmd)
+  },
+)
 
 const activity = new ActivityTracker(() => {
   if (!paused) overlay?.webContents.send(IpcChannel.ActivityPulse)
@@ -63,6 +76,30 @@ function registerIpc(): void {
     if (loginChanged) applyOpenAtLogin(settings.openAtLogin)
     tray?.refreshMenu()
   })
+
+  ipcMain.on(IpcChannel.TwitchConnect, (event, channel: unknown) => {
+    if (!overlay || event.sender !== overlay.webContents || typeof channel !== 'string') return
+    twitch.connect(channel.slice(0, 40))
+  })
+
+  ipcMain.on(IpcChannel.TwitchDisconnect, (event) => {
+    if (!overlay || event.sender !== overlay.webContents) return
+    twitch.disconnect()
+  })
+
+  registerCardExport(() => overlay)
+}
+
+function setHidden(hidden: boolean): void {
+  if (!overlay || overlay.isDestroyed()) return
+  if (hidden) {
+    setInteractive(false)
+    overlay.hide()
+  } else {
+    overlay.showInactive()
+    overlay.setAlwaysOnTop(true, 'screen-saver')
+  }
+  tray?.refreshMenu()
 }
 
 function loadRenderer(win: BrowserWindow): void {
@@ -72,6 +109,7 @@ function loadRenderer(win: BrowserWindow): void {
 }
 
 function createApp(): void {
+  loadDisplayPreference()
   overlay = createOverlayWindow()
   loadRenderer(overlay)
 
@@ -80,6 +118,7 @@ function createApp(): void {
     interactive = true
     setInteractive(false)
     overlay?.webContents.send(IpcChannel.SetPaused, paused)
+    overlay?.webContents.send(IpcChannel.TwitchStatus, twitch.current)
   })
 
   overlay.on('closed', () => {
@@ -99,6 +138,17 @@ function createApp(): void {
     resetPosition: () => {
       if (overlay) resetOverlayPosition(overlay)
     },
+    isHidden: () => overlay !== null && !overlay.isVisible(),
+    toggleHidden: () => setHidden(overlay?.isVisible() === true),
+    displays: () => {
+      const current = targetDisplay().id
+      return screen.getAllDisplays().map((d, i) => ({ id: d.id, label: displayLabel(d, i), selected: d.id === current }))
+    },
+    selectDisplay: (id) => {
+      setDisplayPreference(id)
+      if (overlay) resetOverlayPosition(overlay)
+      tray?.refreshMenu()
+    },
     openDevTools: app.isPackaged ? null : () => overlay?.webContents.openDevTools({ mode: 'detach' }),
     quit: () => app.quit(),
   })
@@ -106,6 +156,15 @@ function createApp(): void {
   // Si cambia la resolución o la barra de tareas, recolocamos la ventana.
   const reposition = (): void => {
     if (overlay) resetOverlayPosition(overlay)
+    tray?.refreshMenu()
+  }
+
+  // Tecla del jefe: Ctrl+Shift+H oculta/muestra sin pausar la simulación.
+  if (!registerBossKey(() => overlay, (hidden) => {
+    if (hidden) setInteractive(false)
+    tray?.refreshMenu()
+  })) {
+    console.warn('[boss-key] Ctrl+Shift+H ya está en uso por otra aplicación')
   }
   screen.on('display-metrics-changed', reposition)
   screen.on('display-added', reposition)
@@ -124,7 +183,12 @@ app.on('window-all-closed', () => {
   app.quit()
 })
 
+app.on('will-quit', () => {
+  unregisterBossKey()
+})
+
 app.on('before-quit', () => {
+  twitch.disconnect(false)
   activity.stop()
   tray?.destroy()
   tray = null

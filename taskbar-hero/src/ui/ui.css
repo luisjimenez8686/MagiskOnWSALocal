@@ -376,3 +376,31 @@ select {
   border-color: #facc15;
   color: #fde047;
 }
+
+.modal.wide {
+  max-width: 540px;
+}
+
+.stats-card {
+  display: block;
+  width: 520px;
+  height: 280px;
+  image-rendering: pixelated;
+}
+
+.twitch-status.connected {
+  color: #86efac;
+}
+
+.twitch-status.error {
+  color: #f87171;
+}
+
+.panel input[type='text'] {
+  font: 11px 'Consolas', 'Courier New', monospace;
+  color: #e5e7eb;
+  background: #0f111a;
+  border: 1px solid #4b5280;
+  padding: 2px 4px;
+  width: 120px;
+}

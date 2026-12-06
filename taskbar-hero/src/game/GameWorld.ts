@@ -21,6 +21,8 @@ import {
 } from './items/WeaponSystem'
 import { PomodoroSystem } from './PomodoroSystem'
 import { ascend, buyPerk, canAscend, perkModifiers, soulsForWave, type PerkId } from './progression/AscensionSystem'
+import { newProductivityState, ProductivityStats } from './progression/ProductivityStats'
+import { TWITCH, TwitchSystem, type ChatCommand } from './social/TwitchSystem'
 import { CAMP, CampSystem, computeOfflineReward, type OfflineReward } from './progression/OfflineSystem'
 import { WORLD_EVENTS, WorldEventSystem, type WorldEventKind } from './world/WorldEventSystem'
 import { newProgress, type PlayerProgress } from './Progress'
@@ -48,6 +50,10 @@ export class GameWorld {
   readonly camp = new CampSystem()
   readonly worldEvents: WorldEventSystem
   readonly dayNight: DayNightSystem
+  readonly productivity: ProductivityStats
+  readonly twitch: TwitchSystem
+  /** Jefe del Chat en espera (si ya había un jefe en pantalla). */
+  private pendingChatBoss: string | null = null
   /** Mascota activa en el mundo (null si ninguna). */
   pet: Pet | null = null
   /** Recompensa offline pendiente de reclamar (modal de bienvenida). */
@@ -64,9 +70,12 @@ export class GameWorld {
     hourNow: () => number = () => new Date(now()).getHours(),
   ) {
     this.dayNight = new DayNightSystem(hourNow)
+    this.twitch = new TwitchSystem(now)
     this.stats = this.computeStats()
     this.hero = new Hero(this.stats.maxHp)
     this.fx = new Fx(rng)
+    this.productivity = new ProductivityStats(newProductivityState(), now)
+    this.productivity.attach(this.fx.bus)
     this.biome = new BiomeSystem(rng)
     this.worldEvents = new WorldEventSystem(rng)
     this.combat = new CombatSystem(this.hero, this.fx, rng, {
@@ -544,15 +553,68 @@ export class GameWorld {
     this.fx.notify(msg, 3)
   }
 
+  // ---------- Twitch (comandos de chat) ----------
+
+  /** Aplica un comando de chat ya validado (lista blanca) con cooldown por espectador. */
+  chatCommand(user: string, command: ChatCommand): void {
+    const action = this.twitch.handle(user, command)
+    const h = this.hero
+    const headY = h.feetY - h.height - 16
+    switch (action.kind) {
+      case 'cooldown':
+        return
+      case 'attack':
+        if (!this.combat.fireSupport('fireball', h.x - 4, h.centerY - 10, this.stats.attack * TWITCH.attackRatio, 'support', action.user)) {
+          return
+        }
+        this.fx.text(`${action.user}: ¡ataque!`, h.centerX, headY, 'info', '#c4b5fd')
+        break
+      case 'heal': {
+        if (h.dead) return
+        const amount = Math.max(1, Math.round(h.maxHp * TWITCH.healRatio))
+        h.heal(amount)
+        this.fx.text(`${action.user}: +${amount} HP`, h.centerX, headY, 'heal')
+        this.fx.particles.puff(h.centerX, h.centerY, ['#86efac', '#c4b5fd'], 6, 8)
+        break
+      }
+      case 'vote':
+        this.fx.notify(`!jefe ${action.votes}/${action.needed} (${action.user})`, 2)
+        break
+      case 'summonBoss':
+        this.summonChatBoss(action.user)
+        break
+    }
+    this.fx.bus.emit({ type: 'chat_command', command })
+  }
+
+  private summonChatBoss(user: string): void {
+    if (this.combat.enemy?.def.isBoss) {
+      this.pendingChatBoss = user
+      this.fx.notify(`El Jefe de ${user} espera su turno…`, 3)
+      return
+    }
+    this.combat.forceSpawn(this.createChatBoss(user))
+    this.fx.notify(`¡El chat invoca al Jefe de ${user}!`, 4)
+    this.fx.shake.shake('heavy')
+    this.fx.events.push({ type: 'pomodoroBoss' })
+  }
+
+  private createChatBoss(user: string): Enemy {
+    const boss = new Enemy(ENEMY_DEFS.chat_boss, this.progress.wave)
+    boss.displayName = `Jefe de ${user}`.slice(0, 32)
+    return boss
+  }
+
   // ---------- Persistencia ----------
 
   toSaveData(): SaveData {
-    return serialize(this.progress, this.settings, this.stats, this.now())
+    return serialize(this.progress, this.settings, this.stats, this.now(), { productivity: this.productivity.state })
   }
 
   load(game: LoadedGame): void {
     this.progress = game.progress
     this.settings = game.settings
+    this.productivity.state = game.productivity
     this.biome.setWave(this.progress.wave)
     this.syncPet()
     this.refreshStats('full')
@@ -604,6 +666,12 @@ export class GameWorld {
 
   private createNextEnemy(): Enemy {
     const p = this.progress
+    if (this.pendingChatBoss) {
+      const user = this.pendingChatBoss
+      this.pendingChatBoss = null
+      this.fx.notify(`¡El chat invoca al Jefe de ${user}!`, 4)
+      return this.createChatBoss(user)
+    }
     const nightChance = this.dayNight.isNight ? DAY_NIGHT.nightEnemyChance : 0
     return new Enemy(ENEMY_DEFS[nextEnemyType(this.rng, p.wave, p.waveKills, nightChance)], p.wave)
   }

@@ -1,5 +1,6 @@
-import { BrowserWindow, screen, type Rectangle } from 'electron'
+import { BrowserWindow, type Rectangle } from 'electron'
 import path from 'node:path'
+import { targetDisplay } from './displayPrefs'
 
 /**
  * Alto total de la ventana: 140 px de juego + 280 px reservados para el panel desplegable.
@@ -13,7 +14,8 @@ export const WINDOW_HEIGHT = 420
  * y quede apoyada exactamente sobre el borde superior de la barra de tareas.
  */
 export function computeOverlayBounds(): Rectangle {
-  const { workArea } = screen.getPrimaryDisplay()
+  // Monitor elegido en la bandeja ("Cambiar Monitor"), o el principal.
+  const { workArea } = targetDisplay()
   return {
     x: workArea.x,
     y: workArea.y + workArea.height - WINDOW_HEIGHT,
@@ -47,6 +49,8 @@ export function createOverlayWindow(): BrowserWindow {
       spellcheck: false,
       // Los efectos de sonido no requieren un clic previo.
       autoplayPolicy: 'no-user-gesture-required',
+      // La simulación sigue (a baja frecuencia) con la ventana oculta por la tecla del jefe.
+      backgroundThrottling: false,
     },
   })
 

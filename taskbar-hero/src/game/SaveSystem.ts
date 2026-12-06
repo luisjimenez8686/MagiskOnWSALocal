@@ -7,6 +7,7 @@ import type { StatBlock } from './stats'
 import { emptyUpgrades, UPGRADE_IDS, type UpgradeLevels } from './UpgradeSystem'
 import { newAscensionState, PERK_IDS, type AscensionState } from './progression/AscensionSystem'
 import { isPetId, newPetState, type PetState } from './entities/PetSystem'
+import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type ProductivityState } from './progression/ProductivityStats'
 
 /**
  * Historial de versiones del guardado:
@@ -35,6 +36,8 @@ export interface SaveData {
   settings: Settings
   ascension: AscensionState
   pets: PetState
+  /** Estadísticas de productividad (diarias + históricas). */
+  productivity: ProductivityState
   savedAt: number
   /** Momento del guardado (ms epoch), para el progreso offline. */
   lastSavedTimestamp: number
@@ -53,6 +56,7 @@ export interface LoadedGame {
   /** Null si el guardado no lo tenía (no se calcula progreso offline). */
   lastSavedTimestamp: number | null
   version: number
+  productivity: ProductivityState
 }
 
 type Obj = Record<string, unknown>
@@ -116,6 +120,21 @@ function parsePets(v: unknown): PetState {
   return out
 }
 
+function parseCounters(v: unknown): Counters {
+  const o = asObj(v)
+  const out = emptyCounters()
+  for (const k of STAT_COUNTERS) out[k] = int(o[k], 0, 0)
+  return out
+}
+
+function parseProductivity(v: unknown): ProductivityState {
+  const o = asObj(v)
+  const out = newProductivityState(typeof o['day'] === 'string' ? o['day'].slice(0, 10) : '')
+  out.today = parseCounters(o['today'])
+  out.total = parseCounters(o['total'])
+  return out
+}
+
 function parseUpgrades(v: unknown): UpgradeLevels {
   const o = asObj(v)
   const out = emptyUpgrades()
@@ -155,10 +174,22 @@ export function migrateSave(raw: unknown): LoadedGame {
     settings,
     lastSavedTimestamp: typeof ts === 'number' && Number.isFinite(ts) && ts > 0 ? ts : null,
     version: int(o['version'] ?? o['saveVersion'], 1, 1),
+    productivity: parseProductivity(o['productivity']),
   }
 }
 
-export function serialize(progress: PlayerProgress, settings: Settings, stats: StatBlock | null, now: number): SaveData {
+/** Datos persistentes que no forman parte del progreso reiniciable. */
+export interface MetaData {
+  productivity: ProductivityState
+}
+
+export function serialize(
+  progress: PlayerProgress,
+  settings: Settings,
+  stats: StatBlock | null,
+  now: number,
+  meta: MetaData = { productivity: newProductivityState() },
+): SaveData {
   return {
     version: SAVE_VERSION,
     hero: {
@@ -176,6 +207,7 @@ export function serialize(progress: PlayerProgress, settings: Settings, stats: S
     settings: { ...settings },
     ascension: progress.ascension,
     pets: progress.pets,
+    productivity: meta.productivity,
     savedAt: now,
     lastSavedTimestamp: now,
   }

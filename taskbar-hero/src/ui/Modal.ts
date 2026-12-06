@@ -36,8 +36,9 @@ export class ModalHost {
     return !this.el.hidden
   }
 
-  show(id: string, title: string, body: Array<Node | string>, actions: ModalAction[], onClose?: () => void): void {
+  show(id: string, title: string, body: Array<Node | string>, actions: ModalAction[], onClose?: () => void, wide = false): void {
     this.current = id
+    this.el.classList.toggle('wide', wide)
     this.onClose = onClose ?? null
     this.title.textContent = title
     this.body.replaceChildren(...body)

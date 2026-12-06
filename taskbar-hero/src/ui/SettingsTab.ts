@@ -1,5 +1,5 @@
 import type { GameWorld } from '../game/GameWorld'
-import { h, setText } from './dom'
+import { h, setDisabled, setText, toggleClass } from './dom'
 import type { Tab, UiCallbacks } from './types'
 
 export class SettingsTab implements Tab {
@@ -14,8 +14,14 @@ export class SettingsTab implements Tab {
   private readonly reset: HTMLButtonElement
   private readonly afk: HTMLSelectElement
   private confirmUntil = 0
+  private readonly channel: HTMLInputElement
+  private readonly twitchBtn: HTMLButtonElement
+  private readonly twitchStatus = h('span', { class: 'muted small twitch-status' })
 
-  constructor(world: GameWorld, cb: UiCallbacks) {
+  constructor(
+    world: GameWorld,
+    private readonly cb: UiCallbacks,
+  ) {
     this.volume = h('input', {
       type: 'range',
       min: 0,
@@ -43,6 +49,27 @@ export class SettingsTab implements Tab {
           cb.playClick()
         },
       }, label)
+    this.channel = h('input', { type: 'text', placeholder: 'canal', maxlength: 25, spellcheck: false })
+    this.twitchBtn = h('button', {
+      class: 'small-btn',
+      onclick: () => {
+        const t = cb.twitch
+        if (!t) return
+        cb.playClick()
+        const st = t.status().state
+        if (st === 'connected' || st === 'connecting') {
+          t.disconnect()
+          return
+        }
+        const name = this.channel.value.trim().replace(/^#/, '').toLowerCase()
+        if (!/^[a-z0-9_]{3,25}$/.test(name)) {
+          setText(this.twitchStatus, 'Canal no válido')
+          return
+        }
+        cb.onSettingsChange({ twitchChannel: name })
+        t.connect(name)
+      },
+    })
     this.reset = h('button', {
       class: 'small-btn danger',
       onclick: () => {
@@ -66,6 +93,9 @@ export class SettingsTab implements Tab {
       h('label', { class: 'row' }, this.login, h('span', { class: 'grow' }, 'Iniciar con Windows')),
       h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Acampar tras inactividad'), this.afk),
       h('div', { class: 'muted small' }, 'El campamento AFK necesita la interacción con teclado/ratón activada.'),
+      h('div', { class: 'section' }, 'Twitch (solo lectura)'),
+      h('div', { class: 'row' }, this.channel, this.twitchBtn, this.twitchStatus),
+      h('div', { class: 'muted small' }, 'Chat: !atacar · !curar · !jefe (3 votos). Cooldown 30 s por espectador. Sin cuenta ni contraseña.'),
       h('div', { class: 'section' }, 'Pruebas rápidas'),
       h(
         'div',
@@ -81,6 +111,7 @@ export class SettingsTab implements Tab {
 
   refresh(world: GameWorld): void {
     const s = world.settings
+    this.refreshTwitch(s.twitchChannel)
     // No pisar el slider mientras el usuario lo arrastra.
     if (document.activeElement !== this.volume) this.volume.value = String(Math.round(s.volume * 100))
     setText(this.volumeLabel, `${Math.round(s.volume * 100)}%`)
@@ -90,5 +121,28 @@ export class SettingsTab implements Tab {
     if (document.activeElement !== this.afk) this.afk.value = String(s.afkMinutes)
     const confirming = performance.now() < this.confirmUntil
     setText(this.reset, confirming ? '¿Seguro? Clic otra vez' : 'Reiniciar partida')
+  }
+
+  private refreshTwitch(saved: string): void {
+    const t = this.cb.twitch
+    if (!t) {
+      setText(this.twitchStatus, 'Solo en la app de escritorio')
+      setDisabled(this.twitchBtn, true)
+      setText(this.twitchBtn, 'Conectar')
+      return
+    }
+    const st = t.status()
+    if (document.activeElement !== this.channel && !this.channel.value) this.channel.value = st.channel ?? saved
+    const label: Record<string, string> = {
+      connected: `Conectado a #${st.channel ?? ''}`,
+      connecting: st.message ?? 'Conectando…',
+      disconnected: 'Desconectado',
+      error: st.message ? `Error: ${st.message}` : 'Error',
+    }
+    setText(this.twitchStatus, label[st.state] ?? '')
+    toggleClass(this.twitchStatus, 'connected', st.state === 'connected')
+    toggleClass(this.twitchStatus, 'error', st.state === 'error')
+    setText(this.twitchBtn, st.state === 'connected' || st.state === 'connecting' ? 'Desconectar' : 'Conectar')
+    setDisabled(this.twitchBtn, false)
   }
 }

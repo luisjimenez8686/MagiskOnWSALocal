@@ -1,11 +1,21 @@
 import type { GameWorld } from '../game/GameWorld'
 import type { Settings } from '../game/Settings'
+import type { TwitchStatus } from '../../shared/ipc'
+
+/** Control de la conexión de Twitch (null en el navegador, sin Electron). */
+export interface TwitchControl {
+  connect(channel: string): void
+  disconnect(): void
+  status(): TwitchStatus
+}
 
 /** Efectos secundarios que la UI no debe hacer por su cuenta (audio, IPC, guardado). */
 export interface UiCallbacks {
   onSettingsChange(patch: Partial<Settings>): void
   onResetGame(): void
   playClick(): void
+  openStatsCard(): void
+  twitch: TwitchControl | null
 }
 
 export interface Tab {

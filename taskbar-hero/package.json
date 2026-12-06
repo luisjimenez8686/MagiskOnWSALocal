@@ -14,6 +14,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "@types/tmi.js": "^1.8.6",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "typescript": "^7.0.2",
@@ -21,6 +22,7 @@
     "vite-plugin-electron": "^1.2.0"
   },
   "dependencies": {
+    "tmi.js": "^1.8.5",
     "uiohook-napi": "^1.5.5"
   },
   "author": "Taskbar Hero",

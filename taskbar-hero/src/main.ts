@@ -2,7 +2,7 @@ import './style.css'
 import './ui/ui.css'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
 import { GameLoop } from './engine/GameLoop'
-import { GAME_HEIGHT, SAVE } from './game/config'
+import { GAME_HEIGHT, MAX_DT, SAVE } from './game/config'
 import type { GameEvent } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
 import { SaveSystem } from './game/SaveSystem'
@@ -14,6 +14,9 @@ import { createProceduralLibrary, loadExternalSprites } from './render/sprites/A
 import { MenuPanel } from './ui/MenuPanel'
 import { ModalHost } from './ui/Modal'
 import { showMerchantModal, showOfflineModal } from './ui/WorldModals'
+import { showStatsCardModal } from './ui/StatsCardModal'
+import type { TwitchControl } from './ui/types'
+import type { TwitchStatus } from '../shared/ipc'
 
 /**
  * Bootstrap del renderer: conecta lógica (src/game) + render + audio + UI + input + loop.
@@ -66,8 +69,29 @@ void loadExternalSprites(sprites).then((replaced) => {
   if (replaced.length > 0) console.info('[sprites] PNG externos cargados:', replaced.join(', '))
 })
 
+// ---------- Twitch (solo lectura, vía proceso principal) ----------
+let twitchStatus: TwitchStatus = { state: 'disconnected', channel: null, message: null }
+const twitch: TwitchControl | null = bridge
+  ? {
+      connect: (channel) => bridge.twitchConnect(channel),
+      disconnect: () => bridge.twitchDisconnect(),
+      status: () => twitchStatus,
+    }
+  : null
+bridge?.onTwitchStatus((st) => {
+  twitchStatus = st
+})
+bridge?.onTwitchCommand((cmd) => {
+  if (!paused) world.chatCommand(cmd.user, cmd.command)
+})
+
 // ---------- UI ----------
 const menu = new MenuPanel(uiRoot, world, {
+  openStatsCard: () => {
+    sound.play('click')
+    showStatsCardModal(modal, world, sprites, bridge ? { copyImage: bridge.copyImage, savePng: bridge.savePng } : null, playClick)
+  },
+  twitch,
   onSettingsChange: changeSettings,
   onResetGame: () => {
     world.reset()
@@ -77,7 +101,7 @@ const menu = new MenuPanel(uiRoot, world, {
   playClick: () => sound.play('click'),
 })
 
-const modal = new ModalHost(uiRoot)
+const modal: ModalHost = new ModalHost(uiRoot)
 const playClick = (): void => sound.play('click')
 if (world.pendingOffline) showOfflineModal(modal, world, world.pendingOffline, playClick)
 
@@ -150,11 +174,43 @@ window.addEventListener('resize', resize)
 resize()
 
 // ---------- Pausa (bandeja) y visibilidad ----------
+/**
+ * Con la ventana oculta (tecla del jefe) la simulación NO se pausa: avanza con un tick de
+ * 1 Hz sin dibujar ni sonar, en pasos de MAX_DT. Pausado (bandeja) = todo se detiene.
+ */
+const HIDDEN_TICK_MS = 1000
+let hiddenTimer: number | null = null
+let hiddenLast = 0
+function hiddenTick(): void {
+  const now = performance.now()
+  let remaining = Math.min(5, (now - hiddenLast) / 1000)
+  hiddenLast = now
+  while (remaining > 0) {
+    const dt = Math.min(MAX_DT, remaining)
+    world.update(dt)
+    remaining -= dt
+  }
+  world.fx.events.drain()
+  if (world.saveRequested) persist()
+}
+
+function setHiddenTicker(on: boolean): void {
+  if (on && hiddenTimer === null) {
+    hiddenLast = performance.now()
+    hiddenTimer = window.setInterval(hiddenTick, HIDDEN_TICK_MS)
+  } else if (!on && hiddenTimer !== null) {
+    window.clearInterval(hiddenTimer)
+    hiddenTimer = null
+  }
+}
+
 let paused = false
 function applyRunState(): void {
-  const shouldRun = !paused && document.visibilityState === 'visible'
+  const visible = document.visibilityState === 'visible'
+  const shouldRun = !paused && visible
   clickThrough.setEnabled(!paused)
   menu.setVisible(!paused)
+  setHiddenTicker(!paused && !visible)
   if (shouldRun) loop.start()
   else loop.stop()
 }
@@ -163,6 +219,9 @@ bridge?.onSetPaused((value) => {
   paused = value
   if (paused) persist()
   applyRunState()
+
+// Reconecta automáticamente al canal guardado.
+if (twitch && world.settings.twitchChannel) twitch.connect(world.settings.twitchChannel)
 })
 bridge?.onSetMuted((muted) => changeSettings({ muted }))
 bridge?.onActivityPulse(() => {
@@ -172,3 +231,6 @@ document.addEventListener('visibilitychange', applyRunState)
 window.addEventListener('beforeunload', persist)
 
 applyRunState()
+
+// Reconecta automáticamente al canal guardado.
+if (twitch && world.settings.twitchChannel) twitch.connect(world.settings.twitchChannel)
