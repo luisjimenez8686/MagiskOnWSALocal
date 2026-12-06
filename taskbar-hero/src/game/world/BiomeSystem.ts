@@ -74,9 +74,10 @@ export class BiomeSystem {
 
   constructor(private readonly rng: Rng) {}
 
-  setWave(wave: number): boolean {
-    const next = biomeForWave(wave)
-    if (next.id === this.current.id) return false
+  /** Cambia al bioma de la región activa. Devuelve true si cambió. */
+  setBiome(id: BiomeId): boolean {
+    const next = BIOMES.find((b) => b.id === id)
+    if (!next || next.id === this.current.id) return false
     this.current = next
     this.ambient.length = 0
     return true

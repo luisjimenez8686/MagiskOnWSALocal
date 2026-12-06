@@ -27,6 +27,8 @@ export interface CombatHooks {
   enchant(): Enchant | null
   /** Bonus de daño contra este enemigo (hitos del bestiario). */
   damageMult(enemy: Enemy): number
+  /** El héroe cayó ante `enemy` (las expediciones retroceden al tramo 1 si era el Jefe). */
+  onHeroDown(enemy: Enemy): void
 }
 
 type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet'
@@ -279,9 +281,11 @@ export class CombatSystem {
       this.fx.particles.breath(enemy.x + 4, mouthY, ability === 'fireBreath' ? FIRE_BREATH : ICE_BREATH, 12)
     }
     const hero = this.hero
-    const damage = this.rollDamage(enemy.attack)
+    // Furia Volcánica: los enemigos también pueden asestar críticos.
+    const crit = enemy.mods.critChance > 0 && this.rng() < enemy.mods.critChance
+    const damage = this.rollDamage(enemy.attack) * (crit ? HERO_BASE.critMultiplier : 1)
     const killed = hero.takeDamage(damage)
-    this.fx.text(`-${damage}`, hero.centerX, hero.feetY - hero.height - 2, 'damage', '#f87171')
+    this.fx.text(crit ? `-${damage}!` : `-${damage}`, hero.centerX, hero.feetY - hero.height - 2, crit ? 'crit' : 'damage', '#f87171')
     this.fx.particles.hitSparks(hero.right - 3, hero.centerY, false)
     this.fx.shake.shake('light')
     this.fx.events.push({ type: 'hit', crit: false, target: 'hero' })
@@ -290,6 +294,7 @@ export class CombatSystem {
       this.projectiles.clear()
       this.fx.text('¡Caído!', hero.centerX, hero.feetY - hero.height - 16, 'info')
       this.fx.events.push({ type: 'heroDown' })
+      this.hooks.onHeroDown(enemy)
     }
   }
 

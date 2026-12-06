@@ -10,7 +10,6 @@ export type DomainEvent =
   | { type: 'enemy_killed'; enemy: EnemyTypeId; boss: boolean; night: boolean }
   | { type: 'boss_killed'; enemy: EnemyTypeId }
   | { type: 'crit_hit' }
-  | { type: 'wave_cleared'; wave: number }
   | { type: 'ultimate_cast'; classId: ClassId; damage: number }
   | { type: 'manual_click_attack' }
   | { type: 'upgrade_purchased'; id: string }
@@ -20,7 +19,12 @@ export type DomainEvent =
   | { type: 'daily_quest_claimed'; quest: string }
   | { type: 'daily_chest_claimed'; rarity: string }
   | { type: 'level_up'; level: number }
-  | { type: 'wave_reached'; wave: number }
+  /** Se superó un tramo de la expedición (1..4). */
+  | { type: 'expedition_stage'; region: string; tier: number; stage: number }
+  /** Se venció al Jefe de la Región. */
+  | { type: 'expedition_completed'; region: string; tier: number; crisis: boolean; firstClear: boolean }
+  | { type: 'region_unlocked'; region: string }
+  | { type: 'seal_obtained'; region: string }
   | { type: 'gold_changed'; gold: number }
   | { type: 'pomodoro_completed' }
   | { type: 'weapon_looted'; rarity: Rarity }

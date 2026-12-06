@@ -1,0 +1,210 @@
+import type { GameWorld } from '../game/GameWorld'
+import {
+  ALL_REGIONS,
+  dominantLoot,
+  isPlayableRegionId,
+  MAP_ROUTES,
+  MECHANICS,
+  REGIONS,
+  SLOT_LABEL,
+  type PlayableRegionId,
+  type RegionId,
+} from '../game/world/RegionRegistry'
+import { h, setDisabled, setText, toggleClass } from './dom'
+import type { Tab, UiCallbacks } from './types'
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+interface MapNode {
+  id: RegionId
+  el: HTMLButtonElement
+  seal: HTMLElement
+  flame: HTMLElement
+}
+
+/**
+ * Pestaña "Mapa del Reino": pergamino con rutas punteadas y nodos de región, más la ficha de la
+ * región seleccionada (crisis, botín dominante, mecánica, selector de nivel y botón de viaje).
+ * Solo DOM: toda la lógica vive en ExpeditionSystem / GameWorld.
+ */
+export class KingdomMapTab implements Tab {
+  readonly id = 'map'
+  readonly label = '🗺️ Mapa'
+  readonly el: HTMLElement
+  private selected: PlayableRegionId
+  private readonly nodes: MapNode[] = []
+  /** Nivel elegido en la ficha. En la región activa no se aplica hasta pulsar el botón de viaje. */
+  private readonly pending = new Map<PlayableRegionId, number>()
+
+  private readonly title = h('div', { class: 'region-title' })
+  private readonly crisis = h('div', { class: 'muted small region-crisis' })
+  private readonly loot = h('span', { class: 'region-chip' })
+  private readonly mechanic = h('span', { class: 'region-chip' })
+  private readonly tierText = h('span', { class: 'tier-text' })
+  private readonly tierDown: HTMLButtonElement
+  private readonly tierUp: HTMLButtonElement
+  private readonly auto: HTMLInputElement
+  private readonly travel: HTMLButtonElement
+  private readonly lockText = h('div', { class: 'muted small region-lock' })
+  private readonly status = h('div', { class: 'muted small' })
+  private readonly controls: HTMLElement
+
+  constructor(
+    private readonly world: GameWorld,
+    private readonly cb: UiCallbacks,
+  ) {
+    this.selected = world.expedition.state.activeRegion
+    const map = h('div', { class: 'kingdom-map' }, this.buildRoutes())
+    for (const id of ALL_REGIONS) map.append(this.buildNode(id))
+
+    this.tierDown = h('button', { class: 'small-btn tier-btn', onclick: () => this.changeTier(-1) }, '◀')
+    this.tierUp = h('button', { class: 'small-btn tier-btn', onclick: () => this.changeTier(1) }, '▶')
+    this.auto = h('input', {
+      type: 'checkbox',
+      onchange: () => {
+        world.setAutoAdvance(this.auto.checked)
+        cb.playClick()
+      },
+    })
+    this.travel = h(
+      'button',
+      {
+        class: 'small-btn travel-btn',
+        onclick: () => {
+          if (world.travelToRegion(this.selected, this.pendingTier(this.selected))) cb.playClick()
+          this.pending.delete(this.selected)
+          this.refresh()
+        },
+      },
+      'Viajar',
+    )
+    this.controls = h(
+      'div',
+      { class: 'row tight region-controls' },
+      this.tierDown,
+      this.tierText,
+      this.tierUp,
+      h('label', { class: 'auto-advance small' }, this.auto, ' Auto-Avanzar'),
+      this.travel,
+    )
+    const card = h(
+      'div',
+      { class: 'region-card' },
+      this.title,
+      this.crisis,
+      h('div', { class: 'row tight region-chips' }, this.loot, this.mechanic),
+      this.controls,
+      this.lockText,
+    )
+    this.el = h('div', { hidden: true }, map, card, this.status)
+  }
+
+  private buildRoutes(): SVGSVGElement {
+    const svg = document.createElementNS(SVG_NS, 'svg')
+    svg.setAttribute('class', 'map-routes')
+    svg.setAttribute('viewBox', '0 0 100 100')
+    svg.setAttribute('preserveAspectRatio', 'none')
+    for (const [a, b] of MAP_ROUTES) {
+      const pa = REGIONS[a].mapCoords
+      const pb = REGIONS[b].mapCoords
+      const line = document.createElementNS(SVG_NS, 'line')
+      line.setAttribute('x1', String(pa.x))
+      line.setAttribute('y1', String(pa.y))
+      line.setAttribute('x2', String(pb.x))
+      line.setAttribute('y2', String(pb.y))
+      line.setAttribute('vector-effect', 'non-scaling-stroke')
+      if (REGIONS[a].comingSoon || REGIONS[b].comingSoon) line.setAttribute('class', 'route-future')
+      svg.append(line)
+    }
+    return svg
+  }
+
+  private buildNode(id: RegionId): HTMLButtonElement {
+    const def = REGIONS[id]
+    const seal = h('span', { class: 'node-seal', title: def.seal }, '🔰')
+    const flame = h('span', { class: 'node-flame', title: 'Crisis del Día' }, '🔥')
+    const el = h(
+      'button',
+      {
+        class: `map-node${def.comingSoon ? ' coming-soon' : ''}`,
+        style: `left:${def.mapCoords.x}%;top:${def.mapCoords.y}%`,
+        title: def.comingSoon ? `${def.name} · Próximamente` : def.name,
+        onclick: () => {
+          if (!isPlayableRegionId(id)) return
+          this.selected = id
+          this.cb.playClick()
+          this.refresh()
+        },
+      },
+      h('span', { class: 'node-icon' }, def.comingSoon ? '?' : def.icon),
+      seal,
+      flame,
+    )
+    this.nodes.push({ id, el, seal, flame })
+    return el
+  }
+
+  private pendingTier(id: PlayableRegionId): number {
+    const exp = this.world.expedition
+    const tier = this.pending.get(id) ?? exp.state.regions[id].selectedTier
+    return Math.max(1, Math.min(tier, exp.maxSelectableTier(id)))
+  }
+
+  private changeTier(delta: number): void {
+    const id = this.selected
+    const tier = Math.max(1, Math.min(this.pendingTier(id) + delta, this.world.expedition.maxSelectableTier(id)))
+    // Fuera de la región activa se guarda ya; en la activa espera a "Iniciar Expedición".
+    if (id === this.world.expedition.state.activeRegion) this.pending.set(id, tier)
+    else this.world.setExpeditionTier(id, tier)
+    this.cb.playClick()
+    this.refresh()
+  }
+
+  refresh(world: GameWorld = this.world): void {
+    const exp = world.expedition
+    const s = exp.state
+    for (const n of this.nodes) {
+      const prog = isPlayableRegionId(n.id) ? s.regions[n.id] : null
+      toggleClass(n.el, 'locked', !prog?.unlocked)
+      toggleClass(n.el, 'active', n.id === s.activeRegion)
+      toggleClass(n.el, 'selected', n.id === this.selected)
+      n.seal.hidden = !prog?.sealObtained
+      n.flame.hidden = s.crisisRegion !== n.id
+    }
+
+    const def = REGIONS[this.selected]
+    const prog = s.regions[this.selected]
+    const isCrisis = s.crisisRegion === this.selected
+    setText(this.title, `${def.icon} ${def.name}${prog.sealObtained ? ' 🔰' : ''}`)
+    setText(this.crisis, isCrisis ? `🔥 Crisis del Día: ${def.crisisTitle} (+20% XP, +15% botín)` : def.crisisTitle)
+    const dom = dominantLoot(this.selected)
+    const slot = SLOT_LABEL[dom.slot]
+    setText(this.loot, `${slot.icon} ${Math.round(dom.weight * 100)}% ${slot.name}`)
+    const mech = MECHANICS[def.worldMechanic]
+    setText(this.mechanic, `⚙️ ${mech.name}`)
+    this.mechanic.title = mech.description
+
+    this.controls.hidden = !prog.unlocked
+    this.lockText.hidden = prog.unlocked
+    if (!prog.unlocked) {
+      setText(this.lockText, `🔒 Requisito: ${def.unlockCondition.label}`)
+    } else {
+      const max = exp.maxSelectableTier(this.selected)
+      const tier = this.pendingTier(this.selected)
+      setText(this.tierText, `Nv. ${tier}`)
+      setDisabled(this.tierDown, tier <= 1)
+      setDisabled(this.tierUp, tier >= max)
+      if (this.auto.checked !== s.autoAdvance) this.auto.checked = s.autoAdvance
+      const here = s.activeRegion === this.selected
+      const running = here && exp.tier === tier
+      setText(this.travel, running ? 'En curso' : here ? 'Iniciar Expedición' : 'Viajar')
+      setDisabled(this.travel, running)
+    }
+
+    const best = prog.highestTierCleared > 0 ? `Mejor: Nv.${prog.highestTierCleared}` : 'Sin completar'
+    setText(
+      this.status,
+      `Ahora: ${exp.hudLabel} · ${best} · Sellos ${exp.seals}/4`,
+    )
+  }
+}

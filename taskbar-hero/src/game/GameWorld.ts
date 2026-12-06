@@ -1,6 +1,6 @@
 import { CLASSES, getClass, type ClassConfig, type ClassId } from './classes/ClassRegistry'
 import { CombatSystem, type EffectiveStats } from './CombatSystem'
-import { CRIT_HARD_CAP, DAILY_QUESTS, ENERGY, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
+import { CRIT_HARD_CAP, DAILY_QUESTS, ENERGY, EXPEDITION, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
 import { Hero } from './entities/Hero'
 import { Pet, PET_DEFS, PET_TUNING, petModifiers, type PetId } from './entities/PetSystem'
@@ -13,7 +13,6 @@ import {
   equipWeapon,
   generateWeapon,
   RARITIES,
-  rollDrop,
   sellByRarity,
   sellWeapon,
   unequipWeapon,
@@ -21,8 +20,8 @@ import {
   type Enchant,
 } from './items/WeaponSystem'
 import { PomodoroSystem } from './PomodoroSystem'
-import { ascend, buyPerk, canAscend, perkModifiers, soulsForWave, type PerkId } from './progression/AscensionSystem'
-import { newProductivityState, ProductivityStats } from './progression/ProductivityStats'
+import { ascend, buyPerk, perkModifiers, type PerkId } from './progression/AscensionSystem'
+import { dayKey, newProductivityState, ProductivityStats } from './progression/ProductivityStats'
 import { BestiarySystem } from './progression/BestiarySystem'
 import { AchievementSystem, type AchievementDef } from './progression/AchievementSystem'
 import { ToastQueue } from './progression/ToastQueue'
@@ -44,8 +43,12 @@ import { DEFAULT_SETTINGS, type Settings } from './Settings'
 import { computeStats, xpToNextLevel, type StatBlock } from './stats'
 import type { Rng } from './types'
 import { tryBuyUpgrade, type BuyResult, type UpgradeId } from './UpgradeSystem'
-import { nextEnemyType, registerKill } from './WaveSystem'
 import { BiomeSystem } from './world/BiomeSystem'
+import { ExpeditionSystem, newExpeditionState, type ExpeditionResult } from './world/ExpeditionSystem'
+import { MECHANICS, REGIONS, type MechanicDef, type PlayableRegionId } from './world/RegionRegistry'
+import { BIOME_ROSTERS } from './entities/EnemyRegistry'
+import { NO_MODS, type EnemyMods } from './entities/Enemy'
+import { rollCombatDrop, type LootContext } from './items/LootEngine'
 
 /**
  * Estado completo del juego y sus reglas. Lógica pura: sin DOM, sin Canvas, sin Electron.
@@ -69,6 +72,9 @@ export class GameWorld {
   /** Tablón de Contratos: 3 misiones diarias. */
   readonly quests: DailyQuestSystem
   readonly toasts = new ToastQueue()
+  /** Mapa del Reino: región activa, nivel y tramo de la expedición. */
+  readonly expedition = new ExpeditionSystem(newExpeditionState())
+  private crisisTimer = 0
   /** Se avisa al desbloquear un logro (puente opcional a Steam, fuera de src/game). */
   onAchievementUnlocked: ((def: AchievementDef) => void) | null = null
   readonly twitch: TwitchSystem
@@ -114,6 +120,7 @@ export class GameWorld {
         totals: this.productivity.total,
         bestiary: this.bestiary,
         quests: this.quests.state,
+        expeditions: this.expedition.state,
       }),
       now,
     )
@@ -132,7 +139,8 @@ export class GameWorld {
       onEnemyKilled: (e) => this.onEnemyKilled(e),
       onScroll: (dx) => this.biome.scroll(dx),
       enchant: () => this.progress.inventory.equipped?.enchant ?? null,
-      damageMult: (e) => this.bestiary.damageMult(e.def.id),
+      damageMult: (e) => this.bestiary.damageMult(e.def.id) * this.mechanic.damageMult,
+      onHeroDown: (e) => this.onHeroDown(e),
     })
     this.hero.x = Math.round(this.width * HERO_BASE.startRatio)
     this.layout()
@@ -171,11 +179,16 @@ export class GameWorld {
   }
 
   get canAscend(): boolean {
-    return canAscend(this.progress.wave)
+    return this.expedition.canAscend
   }
 
   get soulsOnAscend(): number {
-    return soulsForWave(this.progress.wave)
+    return this.expedition.ascensionSouls
+  }
+
+  /** Mecánica de combate de la región activa. */
+  get mechanic(): MechanicDef {
+    return MECHANICS[this.expedition.region.worldMechanic]
   }
 
   effectiveStats(): EffectiveStats {
@@ -183,7 +196,10 @@ export class GameWorld {
     return {
       attack: s.attack,
       attackSpeed: s.attackSpeed * this.hero.attackSpeedMultiplier() * this.perks.attackSpeedMult,
-      critChance: Math.min(CRIT_HARD_CAP, s.critChance + (this.hero.inFrenzy ? ENERGY.frenzyCritBonus : 0)),
+      critChance: Math.min(
+        CRIT_HARD_CAP,
+        s.critChance + (this.hero.inFrenzy ? ENERGY.frenzyCritBonus : 0) + this.mechanic.critBonus,
+      ),
     }
   }
 
@@ -211,6 +227,12 @@ export class GameWorld {
     if (this.dayNight.update(dt)) this.onPhaseChanged()
     this.updateCamp(dt)
     this.combat.update(dt)
+    this.expedition.update(dt)
+    this.crisisTimer -= dt
+    if (this.crisisTimer <= 0) {
+      this.crisisTimer = 1
+      this.expedition.ensureCrisis(dayKey(this.now()))
+    }
     this.quests.update(dt, {
       trackerEnabled: this.settings.activityEnabled,
       fighting: !this.combat.resting && !this.hero.dead,
@@ -356,14 +378,16 @@ export class GameWorld {
   // ---------- Ascensión ----------
 
   ascend(): number {
+    if (!this.expedition.canAscend) return 0
     const wave = this.progress.wave
-    const souls = ascend(this.progress)
+    const souls = ascend(this.progress, this.expedition.ascensionSouls)
     if (souls <= 0) return 0
-    this.combat.enemy = null
-    this.combat.projectiles.clear()
+    // Se conservan regiones desbloqueadas, Sellos y capítulos; los niveles vuelven a 1.
+    this.expedition.onAscend()
+    this.resetEncounter()
     this.hero.revive()
     this.hero.x = Math.round(this.width * HERO_BASE.startRatio)
-    this.biome.setWave(1)
+    this.syncPower()
     this.refreshStats('full')
     this.fx.notify(`¡Ascensión! +${souls} Fragmentos de Alma`, 4)
     this.fx.particles.goldenAura(this.hero.centerX, this.hero.feetY, 40, 20)
@@ -565,6 +589,51 @@ export class GameWorld {
     }
   }
 
+  // ---------- Mapa del Reino ----------
+
+  /** Viaje instantáneo a una región (y nivel opcional). Reinicia el encuentro actual. */
+  travelToRegion(id: PlayableRegionId, tier?: number): boolean {
+    if (!this.expedition.travel(id, tier)) return false
+    this.biome.setBiome(this.expedition.region.biomeId)
+    this.resetEncounter()
+    this.combat.resting = false
+    this.camp.activity()
+    if (this.hero.dead) this.hero.revive()
+    this.syncPower()
+    this.refreshStats('keepRatio')
+    this.requestSave()
+    return true
+  }
+
+  setExpeditionTier(id: PlayableRegionId, tier: number): void {
+    this.expedition.setTier(id, tier)
+    this.requestSave()
+  }
+
+  setAutoAdvance(on: boolean): void {
+    this.expedition.setAutoAdvance(on)
+    this.requestSave()
+  }
+
+  /** Debug: abre las 4 regiones. */
+  debugUnlockRegions(): void {
+    this.expedition.unlockAll()
+    this.requestSave()
+  }
+
+  /** Debug: salta al tramo 5/5 (el Jefe aparece en el siguiente encuentro). */
+  debugJumpToBoss(): void {
+    this.expedition.jumpToBoss()
+    this.syncPower()
+    this.combat.enemy = null
+  }
+
+  /** Debug: rota la Crisis del Día. */
+  debugRotateCrisis(): void {
+    this.expedition.rotateCrisis()
+    this.requestSave()
+  }
+
   // ---------- Tablón de Contratos ----------
 
   /** Recompensa de una misión con la oleada y el nivel actuales (vista previa y reclamo). */
@@ -737,6 +806,7 @@ export class GameWorld {
       bestiary: this.bestiary.state,
       achievements: this.achievements.unlocked,
       dailyQuests: this.quests.state,
+      expeditions: this.expedition.state,
     })
   }
 
@@ -748,7 +818,11 @@ export class GameWorld {
     this.achievements.setUnlocked(game.achievements)
     this.quests.state = game.dailyQuests
     this.quests.ensureToday()
-    this.biome.setWave(this.progress.wave)
+    this.expedition.state = game.expeditions
+    this.expedition.refreshUnlocks(this.progress.level)
+    this.expedition.ensureCrisis(dayKey(this.now()))
+    this.biome.setBiome(this.expedition.region.biomeId)
+    this.syncPower()
     this.syncPet()
     this.refreshStats('full')
   }
@@ -761,11 +835,13 @@ export class GameWorld {
     this.achievements.setUnlocked([])
     this.quests.state = newDailyQuestState()
     this.quests.ensureToday()
+    this.expedition.state = newExpeditionState()
+    this.expedition.ensureCrisis(dayKey(this.now()))
     this.camp.activity()
     this.combat.resting = false
-    this.biome.setWave(1)
-    this.combat.enemy = null
-    this.combat.projectiles.clear()
+    this.biome.setBiome(this.expedition.region.biomeId)
+    this.syncPower()
+    this.resetEncounter()
     this.hero.revive()
     this.syncPet()
     this.refreshStats('full')
@@ -811,7 +887,64 @@ export class GameWorld {
       return this.createChatBoss(user)
     }
     const nightChance = this.dayNight.isNight ? DAY_NIGHT.nightEnemyChance : 0
-    return new Enemy(ENEMY_DEFS[nextEnemyType(this.rng, p.wave, p.waveKills, nightChance)], p.wave)
+    const exp = this.expedition
+    this.syncPower()
+    const enemy = new Enemy(ENEMY_DEFS[exp.nextEnemy(this.rng, nightChance)], p.wave, this.regionMods())
+    if (exp.isBossStage) {
+      this.fx.notify(exp.region.bossNarrative.introLine, 4)
+      this.fx.shake.shake('heavy')
+    }
+    return enemy
+  }
+
+  /** Modificadores de la mecánica de la región para los enemigos nuevos. */
+  private regionMods(): EnemyMods {
+    const m = this.mechanic
+    if (this.expedition.region.worldMechanic === 'none') return NO_MODS
+    return {
+      hpMult: m.enemyHpMult,
+      attackSpeedMult: m.enemyAttackSpeedMult,
+      regenRatio: m.enemyRegenRatio,
+      shieldRatio: m.enemyShieldRatio,
+      damageMult: m.damageMult,
+      critChance: m.critBonus,
+    }
+  }
+
+  /** Nivel de poder (oleada equivalente) según región, nivel y tramo de la expedición. */
+  private syncPower(): void {
+    const p = this.progress
+    p.wave = this.expedition.powerWave
+    p.waveKills = this.expedition.state.stageKills
+    p.ascension.bestWave = Math.max(p.ascension.bestWave, p.wave)
+  }
+
+  /** Limpia el encuentro actual (viaje, ascensión, reinicio). */
+  private resetEncounter(): void {
+    const c = this.combat
+    c.enemy = null
+    c.dying.length = 0
+    c.projectiles.clear()
+  }
+
+  /** ¿Es el Jefe del tramo 5 de la expedición actual? */
+  private isRegionBoss(enemy: Enemy): boolean {
+    return this.expedition.isBossStage && enemy.def.id === BIOME_ROSTERS[this.expedition.region.biomeId].boss
+  }
+
+  /** El héroe cayó: si fue contra el Jefe de la Región, se retrocede al tramo 1 (sin perder nada). */
+  private onHeroDown(enemy: Enemy): void {
+    if (!this.isRegionBoss(enemy)) return
+    this.expedition.retreat()
+    this.syncPower()
+    this.combat.enemy = null
+    this.fx.notify(`Retirada: vuelves al tramo 1 de ${this.expedition.region.shortName} Nv.${this.expedition.tier}`, 3)
+  }
+
+  /** Contexto de botín de la expedición actual. */
+  private lootContext(): LootContext {
+    const e = this.expedition
+    return { regionId: e.state.activeRegion, expeditionTier: e.tier, itemLevel: this.progress.wave, isDailyCrisis: e.isCrisis }
   }
 
   private summonPomodoroBoss(): void {
@@ -824,10 +957,13 @@ export class GameWorld {
   }
 
   private onEnemyKilled(enemy: Enemy): void {
-    const p = this.progress
     const nocturnal = enemy.def.nocturnal === true
     const gold = Math.round(enemy.gold * this.goldMult * (nocturnal ? DAY_NIGHT.nightGoldMult : 1))
-    const xp = Math.round(enemy.xp * this.pomodoro.rewardMult)
+    const exp = this.expedition
+    const xp = Math.round(
+      enemy.xp * this.pomodoro.rewardMult * exp.region.lootBias.xpMult * (exp.isCrisis ? EXPEDITION.crisisXpMult : 1),
+    )
+    const regionBoss = this.isRegionBoss(enemy)
     const x = enemy.centerX
     const top = enemy.feetY - enemy.height
 
@@ -848,15 +984,16 @@ export class GameWorld {
       this.fx.particles.coins(x, top, 6)
       this.pomodoro.bossDefeated()
       this.fx.bus.emit({ type: 'pomodoro_completed' })
-    } else if (registerKill(p)) {
-      p.ascension.bestWave = Math.max(p.ascension.bestWave, p.wave)
-      this.fx.bus.emit({ type: 'wave_cleared', wave: p.wave - 1 })
-      this.fx.bus.emit({ type: 'wave_reached', wave: p.wave })
-      if (this.biome.setWave(p.wave)) {
-        this.fx.notify(`Oleada ${p.wave} · ${this.biome.current.name}`, 3)
-      } else {
-        this.fx.notify(`Oleada ${p.wave}`, 2)
+    } else if (enemy.def.id !== 'chat_boss') {
+      // Solo los enemigos de la expedición cuentan para los tramos (no el Pomodoro ni el Chat).
+      const outcome = exp.registerKill(regionBoss)
+      if (outcome.kind === 'stage') {
+        this.fx.bus.emit({ type: 'expedition_stage', region: exp.state.activeRegion, tier: exp.tier, stage: outcome.stage })
+        this.fx.notify(outcome.stage >= EXPEDITION.stages ? `¡Tramo ${outcome.stage}/${EXPEDITION.stages}: el Jefe se acerca!` : `Tramo ${outcome.stage}/${EXPEDITION.stages}`, 2)
+      } else if (outcome.kind === 'completed') {
+        this.onExpeditionCompleted(outcome.result)
       }
+      this.syncPower()
     }
 
     this.fx.bus.emit({ type: 'enemy_killed', enemy: enemy.def.id, boss: enemy.def.isBoss, night: nocturnal })
@@ -864,6 +1001,27 @@ export class GameWorld {
     this.gainXp(xp)
     this.rollLoot(source, x, top, nocturnal ? DAY_NIGHT.nightDropMult : 1)
     this.requestSave()
+  }
+
+  private onExpeditionCompleted(r: ExpeditionResult): void {
+    const def = REGIONS[r.region]
+    this.fx.notify(def.bossNarrative.defeatLine, 4)
+    this.toasts.push(`Expedición completada · Nv.${r.tier}`, r.crisis ? `${def.name} · 🔥 Crisis resuelta` : def.name)
+    this.fx.bus.emit({ type: 'expedition_completed', region: r.region, tier: r.tier, crisis: r.crisis, firstClear: r.firstClear })
+    if (r.sealGained) {
+      this.toasts.push('🔰 ¡Sello obtenido!', def.seal)
+      this.fx.bus.emit({ type: 'seal_obtained', region: r.region })
+    }
+    if (r.chapter) this.toasts.push(`📖 Crónica: ${def.name}`, def.storyChapters[r.chapter])
+    this.checkRegionUnlocks()
+  }
+
+  /** Abre las regiones cuyas condiciones ya se cumplen (nivel, Sellos, expediciones). */
+  private checkRegionUnlocks(): void {
+    for (const id of this.expedition.refreshUnlocks(this.progress.level)) {
+      this.toasts.push('🗺️ Nueva región en el Mapa', REGIONS[id].name)
+      this.fx.bus.emit({ type: 'region_unlocked', region: id })
+    }
   }
 
   private gainXp(amount: number): void {
@@ -884,11 +1042,13 @@ export class GameWorld {
     this.fx.particles.goldenAura(h.centerX, h.feetY, h.width + 8)
     this.fx.events.push({ type: 'levelUp', level: p.level })
     this.fx.bus.emit({ type: 'level_up', level: p.level })
+    this.checkRegionUnlocks()
   }
 
   private rollLoot(source: DropSource, x: number, top: number, chanceMult = 1): void {
-    const weapon = rollDrop(this.rng, this.progress.wave, source, this.perks.luckMult, chanceMult)
-    if (!weapon) return
+    const drop = rollCombatDrop(this.rng, source, this.lootContext(), this.perks.luckMult, chanceMult)
+    if (!drop) return
+    const weapon = drop.item
     this.fx.bus.emit({ type: 'weapon_looted', rarity: weapon.rarity })
     if (source !== 'treasure' && source !== 'merchant') this.fx.bus.emit({ type: 'item_looted', rarity: weapon.rarity })
     const color = RARITIES[weapon.rarity].color

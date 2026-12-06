@@ -16,6 +16,22 @@ export {
   type BossAbility,
 } from './EnemyRegistry'
 
+/** Modificadores de la región (mecánica del mundo) aplicados al crear el enemigo. */
+export interface EnemyMods {
+  hpMult: number
+  attackSpeedMult: number
+  /** Fracción del HP máx. regenerada cada `BOSS_TUNING.regenInterval` s. */
+  regenRatio: number
+  /** Escudo inicial como fracción del HP máx. */
+  shieldRatio: number
+  damageMult: number
+  critChance: number
+}
+
+export const NO_MODS: Readonly<EnemyMods> = {
+  hpMult: 1, attackSpeedMult: 1, regenRatio: 0, shieldRatio: 0, damageMult: 1, critChance: 0,
+}
+
 export const WAVE_SCALING = { hp: 1.18, attack: 1.12, reward: 1.15 } as const
 
 export function waveScale(wave: number, growth: number): number {
@@ -48,12 +64,19 @@ export class Enemy extends Combatant {
   /** Temporizador de habilidades visuales de jefe (aliento, aura). */
   abilityTimer = 0
 
+  /** Escudo restante (absorbe daño antes que la vida). */
+  shield = 0
+  readonly maxShield: number
+
   constructor(
     public readonly def: EnemyDef,
     public readonly wave: number,
+    public readonly mods: Readonly<EnemyMods> = NO_MODS,
   ) {
-    super(def.width, def.height, Math.round(def.hp * waveScale(wave, WAVE_SCALING.hp)))
-    this.attack = Math.max(1, Math.round(def.attack * waveScale(wave, WAVE_SCALING.attack)))
+    super(def.width, def.height, Math.max(1, Math.round(def.hp * waveScale(wave, WAVE_SCALING.hp) * mods.hpMult)))
+    this.maxShield = Math.round(this.maxHp * mods.shieldRatio)
+    this.shield = this.maxShield
+    this.attack = Math.max(1, Math.round(def.attack * waveScale(wave, WAVE_SCALING.attack) * mods.damageMult))
     this.gold = Math.max(1, Math.round(def.gold * waveScale(wave, WAVE_SCALING.reward)))
     this.xp = Math.max(1, Math.round(def.xp * waveScale(wave, WAVE_SCALING.reward)))
     this.displayName = def.name
@@ -62,7 +85,22 @@ export class Enemy extends Combatant {
 
   /** Velocidad de ataque actual (el Hielo la reduce). */
   attackSpeedNow(chillMult: number): number {
-    return this.def.attackSpeed * (this.chillTime > 0 ? chillMult : 1)
+    return this.def.attackSpeed * this.mods.attackSpeedMult * (this.chillTime > 0 ? chillMult : 1)
+  }
+
+  /** El escudo (Barrera de Escarcha) absorbe el daño primero. */
+  override takeDamage(amount: number): boolean {
+    if (this.dead) return false
+    if (this.shield > 0) {
+      const absorbed = Math.min(this.shield, amount)
+      this.shield -= absorbed
+      amount -= absorbed
+      if (amount <= 0) {
+        this.hitTimer = COMBAT.hitDuration
+        return false
+      }
+    }
+    return super.takeDamage(amount)
   }
 
   tickChill(dt: number): void {
@@ -89,12 +127,14 @@ export class Enemy extends Combatant {
    * Devuelve la vida curada este frame (0 si ninguna).
    */
   tickRegen(dt: number): number {
-    if (this.def.ability !== 'regen' || this.dead) return 0
+    // Troll Ancestral (2%) o mecánica No-Muertos de la región (1.5%): se usa la mayor.
+    const ratio = Math.max(this.def.ability === 'regen' ? BOSS_TUNING.regenRatio : 0, this.mods.regenRatio)
+    if (ratio <= 0 || this.dead) return 0
     this.regenTimer -= dt
     if (this.regenTimer > 0) return 0
     this.regenTimer += BOSS_TUNING.regenInterval
     if (this.hp >= this.maxHp) return 0
-    const amount = Math.max(1, Math.round(this.maxHp * BOSS_TUNING.regenRatio))
+    const amount = Math.max(1, Math.round(this.maxHp * ratio))
     const healed = Math.min(amount, this.maxHp - this.hp)
     this.hp += healed
     return healed

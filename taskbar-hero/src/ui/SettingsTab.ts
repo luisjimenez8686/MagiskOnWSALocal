@@ -4,7 +4,7 @@ import type { Tab, UiCallbacks } from './types'
 
 export class SettingsTab implements Tab {
   readonly id = 'settings'
-  readonly label = 'Ajustes'
+  readonly label = '⚙️'
   readonly el: HTMLElement
   private readonly volume: HTMLInputElement
   private readonly volumeLabel = h('span', { class: 'muted' })
@@ -106,6 +106,9 @@ export class SettingsTab implements Tab {
         debug('Ciclo día/noche', () => world.cycleDayNight()),
         debug('Rotar Contratos (Nuevo Día)', () => world.debugRotateQuests()),
         debug('Completar 1 Contrato (Test)', () => world.debugCompleteQuest()),
+        debug('Desbloquear todas las Regiones (Test)', () => world.debugUnlockRegions()),
+        debug('Saltar al Jefe de Expedición (Tramo 5/5)', () => world.debugJumpToBoss()),
+        debug('Rotar Crisis del Día', () => world.debugRotateCrisis()),
       ),
       h('div', { class: 'row end' }, this.reset),
     )

@@ -1,0 +1,286 @@
+import type { BiomeId } from './BiomeSystem'
+
+/**
+ * Mapa del Reino: regiones no lineales elegibles. Datos puros (sin DOM).
+ * Cada región tiene su historia, su mecánica de combate, su profundidad (nivel de expedición)
+ * independiente y su botín especializado.
+ */
+
+export type PlayableRegionId = 'forest' | 'catacombs' | 'volcano' | 'tundra'
+export type FutureRegionId = 'abyssal_coast' | 'astral_citadel'
+export type RegionId = PlayableRegionId | FutureRegionId
+
+export type LootSlot = 'weapon' | 'armor' | 'tool'
+
+/** Mecánica única de combate de cada región (la aplica Enemy/CombatSystem). */
+export type WorldMechanic = 'ambush' | 'undying' | 'volcanic_fury' | 'frost_barrier' | 'none'
+
+export interface MechanicDef {
+  name: string
+  description: string
+  /** Multiplicador de vida de los enemigos. */
+  enemyHpMult: number
+  /** Multiplicador de velocidad de ataque de los enemigos. */
+  enemyAttackSpeedMult: number
+  /** Regeneración de los enemigos: fracción del HP máx. cada `regenInterval` s. */
+  enemyRegenRatio: number
+  /** Escudo inicial de los enemigos (fracción del HP máx.). */
+  enemyShieldRatio: number
+  /** Daño extra para AMBOS bandos. */
+  damageMult: number
+  /** Crítico extra para AMBOS bandos (los enemigos solo critican con esta mecánica). */
+  critBonus: number
+}
+
+export const MECHANICS: Readonly<Record<WorldMechanic, MechanicDef>> = {
+  ambush: {
+    name: 'Emboscada',
+    description: 'Enemigos +15% vel. de ataque, pero −10% de vida.',
+    enemyHpMult: 0.9, enemyAttackSpeedMult: 1.15, enemyRegenRatio: 0, enemyShieldRatio: 0, damageMult: 1, critBonus: 0,
+  },
+  undying: {
+    name: 'No-Muertos',
+    description: 'Los enemigos regeneran 1.5% de vida cada 3 s.',
+    enemyHpMult: 1, enemyAttackSpeedMult: 1, enemyRegenRatio: 0.015, enemyShieldRatio: 0, damageMult: 1, critBonus: 0,
+  },
+  volcanic_fury: {
+    name: 'Furia Volcánica',
+    description: '+15% de daño y +10% de crítico para ambos bandos.',
+    enemyHpMult: 1, enemyAttackSpeedMult: 1, enemyRegenRatio: 0, enemyShieldRatio: 0, damageMult: 1.15, critBonus: 0.1,
+  },
+  frost_barrier: {
+    name: 'Barrera de Escarcha',
+    description: 'Los enemigos empiezan con un escudo del 15% de su vida.',
+    enemyHpMult: 1, enemyAttackSpeedMult: 1, enemyRegenRatio: 0, enemyShieldRatio: 0.15, damageMult: 1, critBonus: 0,
+  },
+  none: {
+    name: '—',
+    description: '',
+    enemyHpMult: 1, enemyAttackSpeedMult: 1, enemyRegenRatio: 0, enemyShieldRatio: 0, damageMult: 1, critBonus: 0,
+  },
+}
+
+/** Condición de desbloqueo: se cumple con CUALQUIERA de los requisitos presentes. */
+export interface UnlockCondition {
+  heroLevel?: number
+  seals?: number
+  /** Expediciones completadas en otra región. */
+  expeditionsIn?: { region: PlayableRegionId; count: number }
+  /** Texto para la tarjeta del mapa cuando aún está bloqueada. */
+  label: string
+}
+
+export interface LootBias {
+  slotWeights: Readonly<Record<LootSlot, number>>
+  /** Multiplica la suerte (peso de rarezas altas). En Ciudadela solo aplica a jefes. */
+  rarityBonusMultiplier: number
+  rarityBonusBossOnly: boolean
+  /** XP base extra de la región (Catacumbas +15%). */
+  xpMult: number
+}
+
+export interface BossNarrative {
+  introLine: string
+  defeatLine: string
+}
+
+export interface StoryChapters {
+  /** Se desbloquea al completar la Expedición Nv.1. */
+  chapter1: string
+  /** Se desbloquea al completar Nv.3 (junto con el Sello). */
+  chapter2: string
+  /** Se desbloquea tras la primera Ascensión. */
+  chapterAscended: string
+}
+
+export interface RegionDefinition {
+  id: RegionId
+  name: string
+  /** Nombre corto para el mini HUD. */
+  shortName: string
+  icon: string
+  crisisTitle: string
+  biomeId: BiomeId
+  /** Posición del nodo en el mapa (porcentaje 0..100). */
+  mapCoords: { x: number; y: number }
+  unlockCondition: UnlockCondition
+  lootBias: LootBias
+  worldMechanic: WorldMechanic
+  /** Sello que se obtiene al completar la Expedición Nv.3. */
+  seal: string
+  bossNarrative: BossNarrative
+  storyChapters: StoryChapters
+  /** Dificultad base de la región (en "oleadas equivalentes" de poder). */
+  powerOffset: number
+  comingSoon: boolean
+}
+
+const BALANCED_SLOTS = { weapon: 0.34, armor: 0.33, tool: 0.33 } as const
+
+export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
+  forest: {
+    id: 'forest',
+    name: 'Frontera del Bosque',
+    shortName: 'Bosque',
+    icon: '🌲',
+    crisisTitle: 'Saqueadores orcos queman las granjas de la frontera.',
+    biomeId: 'forest',
+    mapCoords: { x: 16, y: 66 },
+    unlockCondition: { label: 'Abierta desde el inicio' },
+    lootBias: { slotWeights: { weapon: 0.65, armor: 0.2, tool: 0.15 }, rarityBonusMultiplier: 1, rarityBonusBossOnly: false, xpMult: 1 },
+    worldMechanic: 'ambush',
+    seal: 'Sello del Roble',
+    bossNarrative: {
+      introLine: 'Caudillo Orco: «¡Esta frontera ahora es MÍA, humano!»',
+      defeatLine: 'Caudillo Orco: «Los clanes… volverán…»',
+    },
+    storyChapters: {
+      chapter1: 'Las aldeas del linde respiran: la primera horda orca huye hacia los pinos negros.',
+      chapter2: 'En la tienda del Caudillo hallas mapas sellados con la marca de un culto bajo tierra.',
+      chapterAscended: 'Renacido, ves el bosque con otros ojos: los orcos solo huían de algo más antiguo.',
+    },
+    powerOffset: 0,
+    comingSoon: false,
+  },
+  catacombs: {
+    id: 'catacombs',
+    name: 'Catacumbas del Juramento',
+    shortName: 'Catacumbas',
+    icon: '💀',
+    crisisTitle: 'Los muertos rompen el juramento y se alzan de sus nichos.',
+    biomeId: 'catacombs',
+    mapCoords: { x: 38, y: 32 },
+    unlockCondition: { heroLevel: 3, expeditionsIn: { region: 'forest', count: 1 }, label: 'Héroe Nv. 3 o 1 expedición en el Bosque' },
+    lootBias: { slotWeights: { tool: 0.65, weapon: 0.175, armor: 0.175 }, rarityBonusMultiplier: 1, rarityBonusBossOnly: false, xpMult: 1.15 },
+    worldMechanic: 'undying',
+    seal: 'Sello del Juramento',
+    bossNarrative: {
+      introLine: 'Troll Ancestral: «Mil años guardo estas criptas. Mil años más guardaré.»',
+      defeatLine: 'Troll Ancestral: «El juramento… se cumple…»',
+    },
+    storyChapters: {
+      chapter1: 'Los cultistas grababan runas de fuego en los sarcófagos: alguien despierta al dragón.',
+      chapter2: 'El Troll guardaba la cripta de los Reyes. Sus huesos señalan la Fragua del este.',
+      chapterAscended: 'Los muertos te reconocen: ya caminaste entre ellos en otra vida.',
+    },
+    powerOffset: 2,
+    comingSoon: false,
+  },
+  volcano: {
+    id: 'volcano',
+    name: 'La Fragua del Dragón',
+    shortName: 'Fragua',
+    icon: '🌋',
+    crisisTitle: 'El Dragón Carmesí funde las minas del Reino.',
+    biomeId: 'volcano',
+    mapCoords: { x: 64, y: 62 },
+    unlockCondition: { heroLevel: 6, seals: 1, label: 'Héroe Nv. 6 o 1 Sello' },
+    lootBias: { slotWeights: { armor: 0.65, weapon: 0.2, tool: 0.15 }, rarityBonusMultiplier: 1, rarityBonusBossOnly: false, xpMult: 1 },
+    worldMechanic: 'volcanic_fury',
+    seal: 'Sello de la Brasa',
+    bossNarrative: {
+      introLine: 'Dragón Carmesí: «Tu acero se fundirá como el de todos los demás.»',
+      defeatLine: 'Dragón Carmesí: «El frío… del norte… te espera…»',
+    },
+    storyChapters: {
+      chapter1: 'Las forjas enanas vuelven a arder. Entre la ceniza, escamas azules: otro dragón vive.',
+      chapter2: 'El Dragón Carmesí custodiaba un huevo helado robado de la Ciudadela de Escarcha.',
+      chapterAscended: 'El fuego del dragón ya no te quema: lo llevas dentro.',
+    },
+    powerOffset: 4,
+    comingSoon: false,
+  },
+  tundra: {
+    id: 'tundra',
+    name: 'Ciudadela de Escarcha',
+    shortName: 'Ciudadela',
+    icon: '❄️',
+    crisisTitle: 'Una ventisca eterna sepulta la ciudadela del norte.',
+    biomeId: 'tundra',
+    mapCoords: { x: 84, y: 26 },
+    unlockCondition: { heroLevel: 10, seals: 2, label: 'Héroe Nv. 10 o 2 Sellos' },
+    lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1.25, rarityBonusBossOnly: true, xpMult: 1 },
+    worldMechanic: 'frost_barrier',
+    seal: 'Sello del Invierno',
+    bossNarrative: {
+      introLine: 'Dragón de Escarcha: «Duerme, mortal. El invierno es eterno.»',
+      defeatLine: 'Dragón de Escarcha: «La primavera… al fin…»',
+    },
+    storyChapters: {
+      chapter1: 'Los caballeros no-muertos de la ciudadela juraron lealtad a un rey que ya no existe.',
+      chapter2: 'Con los cuatro Sellos, la Corona del Reino vuelve a brillar. Pero el mar ruge al oeste…',
+      chapterAscended: 'Cada Ascensión resquebraja el hielo: bajo él late la Ciudadela Astral.',
+    },
+    powerOffset: 6,
+    comingSoon: false,
+  },
+  abyssal_coast: {
+    id: 'abyssal_coast',
+    name: 'Costa Abisal',
+    shortName: 'Costa',
+    icon: '🌊',
+    crisisTitle: 'Algo emerge de las profundidades…',
+    biomeId: 'forest',
+    mapCoords: { x: 10, y: 22 },
+    unlockCondition: { label: 'Próximamente' },
+    lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1, rarityBonusBossOnly: false, xpMult: 1 },
+    worldMechanic: 'none',
+    seal: '—',
+    bossNarrative: { introLine: '', defeatLine: '' },
+    storyChapters: { chapter1: '', chapter2: '', chapterAscended: '' },
+    powerOffset: 8,
+    comingSoon: true,
+  },
+  astral_citadel: {
+    id: 'astral_citadel',
+    name: 'Ciudadela Astral',
+    shortName: 'Astral',
+    icon: '✨',
+    crisisTitle: 'Las estrellas se apagan una a una…',
+    biomeId: 'tundra',
+    mapCoords: { x: 58, y: 12 },
+    unlockCondition: { label: 'Próximamente' },
+    lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1, rarityBonusBossOnly: false, xpMult: 1 },
+    worldMechanic: 'none',
+    seal: '—',
+    bossNarrative: { introLine: '', defeatLine: '' },
+    storyChapters: { chapter1: '', chapter2: '', chapterAscended: '' },
+    powerOffset: 10,
+    comingSoon: true,
+  },
+}
+
+export const PLAYABLE_REGIONS: readonly PlayableRegionId[] = ['forest', 'catacombs', 'volcano', 'tundra']
+export const ALL_REGIONS: readonly RegionId[] = [...PLAYABLE_REGIONS, 'abyssal_coast', 'astral_citadel']
+
+/** Rutas punteadas del mapa (pares de nodos). */
+export const MAP_ROUTES: ReadonlyArray<readonly [RegionId, RegionId]> = [
+  ['forest', 'catacombs'],
+  ['catacombs', 'volcano'],
+  ['volcano', 'tundra'],
+  ['forest', 'abyssal_coast'],
+  ['tundra', 'astral_citadel'],
+]
+
+export function isPlayableRegionId(v: unknown): v is PlayableRegionId {
+  return v === 'forest' || v === 'catacombs' || v === 'volcano' || v === 'tundra'
+}
+
+export function region(id: RegionId): RegionDefinition {
+  return REGIONS[id]
+}
+
+/** Slot dominante del botín, para la tarjeta del mapa ("⚔️ 65% Armas"). */
+export function dominantLoot(id: RegionId): { slot: LootSlot; weight: number } {
+  const w = REGIONS[id].lootBias.slotWeights
+  const slots: LootSlot[] = ['weapon', 'armor', 'tool']
+  let best: LootSlot = 'weapon'
+  for (const s of slots) if (w[s] > w[best]) best = s
+  return { slot: best, weight: w[best] }
+}
+
+export const SLOT_LABEL: Readonly<Record<LootSlot, { icon: string; name: string }>> = {
+  weapon: { icon: '⚔️', name: 'Armas' },
+  armor: { icon: '🛡️', name: 'Armaduras' },
+  tool: { icon: '🔧', name: 'Herramientas' },
+}

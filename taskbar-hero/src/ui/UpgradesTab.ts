@@ -1,6 +1,7 @@
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
-import { ASCENSION, getPerk, PERKS, perkCost, type PerkId } from '../game/progression/AscensionSystem'
+import { EXPEDITION } from '../game/config'
+import { getPerk, PERKS, perkCost, type PerkId } from '../game/progression/AscensionSystem'
 import { isMaxed, upgradeCost, UPGRADES, type UpgradeId } from '../game/UpgradeSystem'
 import { h, setDisabled, setText } from './dom'
 import type { Tab, UiCallbacks } from './types'
@@ -21,7 +22,7 @@ interface Row {
 
 export class UpgradesTab implements Tab {
   readonly id = 'upgrades'
-  readonly label = 'Mejoras'
+  readonly label = '⚒️ Mejoras'
   readonly el: HTMLElement
   private readonly rows: Row[] = []
   private readonly summary = h('div', { class: 'summary' })
@@ -64,7 +65,7 @@ export class UpgradesTab implements Tab {
     }
     this.ascendBtn = h('button', {
       class: 'ascend',
-      title: `Disponible al superar la oleada ${ASCENSION.minWave}. Conserva Legendarias, mascotas, logros y bestiario.`,
+      title: `Disponible con los 4 Sellos o al superar una Expedición Nv.${EXPEDITION.ascendTier}. Conserva regiones, Sellos, Legendarias, mascotas, logros y bestiario.`,
       onclick: () => {
         const now = performance.now()
         if (now < this.confirmUntil) {
@@ -112,13 +113,13 @@ export class UpgradesTab implements Tab {
     }
 
     const asc = world.progress.ascension
-    setText(this.ascInfo, `Fragmentos de Alma: ${asc.souls} · Ascensiones: ${asc.ascensions} · Mejor oleada: ${asc.bestWave}`)
+    setText(this.ascInfo, `Fragmentos de Alma: ${asc.souls} · Ascensiones: ${asc.ascensions} · Sellos: ${world.expedition.seals}/4`)
     const confirming = performance.now() < this.confirmUntil
     if (world.canAscend) {
       setText(this.ascendBtn, confirming ? '¿Seguro? Clic otra vez' : `Ascender (+${world.soulsOnAscend} Fragmentos)`)
       setDisabled(this.ascendBtn, false)
     } else {
-      setText(this.ascendBtn, `Ascender (supera la oleada ${ASCENSION.minWave})`)
+      setText(this.ascendBtn, `Ascender (4 Sellos o Expedición Nv.${EXPEDITION.ascendTier})`)
       setDisabled(this.ascendBtn, true)
     }
     for (const row of this.perkRows) {

@@ -3,6 +3,7 @@ import { PET_IDS } from '../entities/PetSystem'
 import type { PlayerProgress } from '../Progress'
 import type { BestiarySystem } from './BestiarySystem'
 import type { DailyQuestState } from './DailyQuestSystem'
+import type { ExpeditionState } from '../world/ExpeditionSystem'
 import type { Counters } from './ProductivityStats'
 
 /** Lo que los logros pueden consultar (solo lectura). */
@@ -11,7 +12,12 @@ export interface AchievementContext {
   totals: Counters
   bestiary: BestiarySystem
   quests: DailyQuestState
+  expeditions: ExpeditionState
 }
+
+/** Mejor nivel de expedición superado en cualquier región (histórico). */
+const bestTier = (c: AchievementContext): number =>
+  Math.max(...Object.values(c.expeditions.regions).map((r) => r.bestTierEver))
 
 export interface AchievementDef {
   id: string
@@ -30,9 +36,11 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'hunter_1000', name: 'Exterminador', description: 'Derrota 1.000 enemigos', on: ['enemy_killed'], check: kills(1000) },
   { id: 'boss_1', name: 'Matajefes', description: 'Derrota a tu primer jefe', on: ['boss_killed'], check: (c) => c.totals.bosses >= 1 },
   { id: 'boss_25', name: 'Pesadilla de Jefes', description: 'Derrota 25 jefes', on: ['boss_killed'], check: (c) => c.totals.bosses >= 25 },
-  { id: 'wave_10', name: 'Explorador', description: 'Alcanza la oleada 10', on: ['wave_reached'], check: (c) => c.progress.wave >= 10 },
-  { id: 'wave_25', name: 'Veterano', description: 'Alcanza la oleada 25', on: ['wave_reached'], check: (c) => c.progress.wave >= 25 },
-  { id: 'wave_50', name: 'Leyenda Viva', description: 'Alcanza la oleada 50', on: ['wave_reached'], check: (c) => c.progress.wave >= 50 },
+  // Los IDs se conservan (logros ya desbloqueados en guardados antiguos siguen valiendo).
+  { id: 'wave_10', name: 'Explorador', description: 'Supera una Expedición Nv.2', on: ['expedition_completed'], check: (c) => bestTier(c) >= 2 },
+  { id: 'wave_25', name: 'Veterano', description: 'Supera una Expedición Nv.5', on: ['expedition_completed'], check: (c) => bestTier(c) >= 5 },
+  { id: 'wave_50', name: 'Leyenda Viva', description: 'Supera una Expedición Nv.10', on: ['expedition_completed'], check: (c) => bestTier(c) >= 10 },
+  { id: 'seals_4', name: 'Portador de la Corona', description: 'Reúne los 4 Sellos del Reino', on: ['seal_obtained'], check: (c) => Object.values(c.expeditions.regions).every((r) => r.sealObtained) },
   { id: 'level_10', name: 'Aprendiz', description: 'Llega al nivel 10', on: ['level_up'], check: (c) => c.progress.level >= 10 },
   { id: 'level_25', name: 'Maestro', description: 'Llega al nivel 25', on: ['level_up'], check: (c) => c.progress.level >= 25 },
   { id: 'gold_1k', name: 'Bolsillos Llenos', description: 'Ten 1.000 de oro', on: ['gold_changed'], check: (c) => c.progress.gold >= 1000 },

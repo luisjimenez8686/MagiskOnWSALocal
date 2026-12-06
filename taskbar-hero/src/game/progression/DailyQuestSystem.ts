@@ -14,7 +14,8 @@ export type QuestId =
   | 'hunt'
   | 'bosses'
   | 'crits'
-  | 'waves'
+  | 'expeditions'
+  | 'crisis'
   | 'ultimates'
   | 'manual'
   | 'smith'
@@ -44,7 +45,8 @@ export const QUEST_DEFS: Readonly<Record<QuestId, QuestDef>> = {
   hunt: { id: 'hunt', category: 'combat', title: 'Caza en el Reino', description: 'Derrota 30 enemigos', target: 30, unit: 'count', goldEnemies: 14, xpRatio: 0.09 },
   bosses: { id: 'bosses', category: 'combat', title: 'Cazador de Jefes', description: 'Derrota 2 jefes de oleada o Pomodoro', target: 2, unit: 'count', goldEnemies: 18, xpRatio: 0.12 },
   crits: { id: 'crits', category: 'combat', title: 'Golpe Certero', description: 'Inflige 25 golpes críticos', target: 25, unit: 'count', goldEnemies: 13, xpRatio: 0.08 },
-  waves: { id: 'waves', category: 'combat', title: 'Avance de Campaña', description: 'Supera 3 oleadas', target: 3, unit: 'count', goldEnemies: 16, xpRatio: 0.1 },
+  expeditions: { id: 'expeditions', category: 'combat', title: 'Avance de Campaña', description: 'Completa 2 expediciones', target: 2, unit: 'count', goldEnemies: 16, xpRatio: 0.1 },
+  crisis: { id: 'crisis', category: 'combat', title: 'Respuesta a la Crisis', description: 'Completa 1 expedición en la Crisis del Día', target: 1, unit: 'count', goldEnemies: 17, xpRatio: 0.11 },
   // ---- Habilidad y Gremio ----
   ultimates: { id: 'ultimates', category: 'guild', title: 'Poder Arcano', description: 'Lanza 3 Habilidades Definitivas', target: 3, unit: 'count', goldEnemies: 14, xpRatio: 0.1 },
   manual: { id: 'manual', category: 'guild', title: 'Ayuda del Comandante', description: 'Haz 15 clics de ataque sobre enemigos', target: 15, unit: 'count', goldEnemies: 12, xpRatio: 0.08 },
@@ -59,7 +61,7 @@ export const QUEST_DEFS: Readonly<Record<QuestId, QuestDef>> = {
 export const QUEST_CATEGORIES: readonly QuestCategory[] = ['combat', 'guild', 'focus']
 
 export const QUESTS_BY_CATEGORY: Readonly<Record<QuestCategory, readonly QuestId[]>> = {
-  combat: ['hunt', 'bosses', 'crits', 'waves'],
+  combat: ['hunt', 'bosses', 'crits', 'expeditions', 'crisis'],
   guild: ['ultimates', 'manual', 'smith', 'loot'],
   focus: ['pomodoro', 'workday', 'guard'],
 }
@@ -252,8 +254,10 @@ export class DailyQuestSystem {
         return this.add('pomodoro', 1)
       case 'crit_hit':
         return this.add('crits', 1)
-      case 'wave_cleared':
-        return this.add('waves', 1)
+      case 'expedition_completed':
+        this.add('expeditions', 1)
+        if (e.crisis) this.add('crisis', 1)
+        return
       case 'ultimate_cast':
         return this.add('ultimates', 1)
       case 'manual_click_attack':
@@ -321,7 +325,8 @@ export function parseDailyQuests(raw: unknown): DailyQuestState {
   for (const item of list) {
     if (typeof item !== 'object' || item === null) continue
     const q = item as Record<string, unknown>
-    const id = q['id']
+    // v5: "Avance de Campaña" contaba oleadas; ahora cuenta expediciones (se conserva el día).
+    const id = q['id'] === 'waves' ? 'expeditions' : q['id']
     if (!isQuestId(id)) continue
     const def = QUEST_DEFS[id]
     if (seen.has(def.category)) continue

@@ -30,7 +30,7 @@ function shortStats(w: Weapon): string {
 
 export class EquipmentTab implements Tab {
   readonly id = 'equipment'
-  readonly label = 'Equipo'
+  readonly label = '🎒 Equipo'
   readonly el: HTMLElement
   private readonly classButtons = new Map<ClassId, HTMLButtonElement>()
   private readonly passive = h('div', { class: 'muted small' })

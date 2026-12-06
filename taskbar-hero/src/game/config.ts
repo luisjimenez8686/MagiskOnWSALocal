@@ -103,3 +103,21 @@ export const DAILY_QUESTS = {
   workdayTarget: 300,
   workdayFallbackSeconds: 10 * 60,
 } as const
+
+/** Mapa del Reino: expediciones elegibles por región. */
+export const EXPEDITION = {
+  /** Tramos por expedición: 1–4 enemigos del bioma, 5 = Jefe de la Región. */
+  stages: 5,
+  enemiesPerStage: 3,
+  /** Oleadas equivalentes de poder por nivel de expedición (escala de vida/daño/botín). */
+  powerPerTier: 5,
+  /** Crisis del Día. */
+  crisisXpMult: 1.2,
+  crisisDropMult: 1.15,
+  /** Nivel que da el Sello de la región (y el capítulo 2). */
+  sealTier: 3,
+  /** Ascensión: 4 Sellos o este nivel superado en cualquier región. */
+  ascendTier: 5,
+  /** Duración del Estandarte de Entrada (s). */
+  bannerSeconds: 3.5,
+} as const

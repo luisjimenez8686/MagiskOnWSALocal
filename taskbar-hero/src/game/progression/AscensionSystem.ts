@@ -3,8 +3,6 @@ import { emptyUpgrades } from '../UpgradeSystem'
 
 /** Ascensión / Prestigio: reinicia la partida a cambio de Fragmentos de Alma y mejoras permanentes. */
 export const ASCENSION = {
-  /** Se puede ascender al SUPERAR esta oleada. */
-  minWave: 25,
   /** Oleadas durante las que dura el bonus de "Inicio Veloz" en cada nueva partida. */
   quickStartWaves: 10,
 } as const
@@ -61,14 +59,6 @@ export function perkCost(id: PerkId, level: number): number {
   return Math.round(def.baseCost * Math.pow(def.growth, level))
 }
 
-export function canAscend(wave: number): boolean {
-  return wave > ASCENSION.minWave
-}
-
-/** Fragmentos según la oleada alcanzada: floor((wave - 20)^1.4). */
-export function soulsForWave(wave: number): number {
-  return wave > ASCENSION.minWave ? Math.floor(Math.pow(wave - 20, 1.4)) : 0
-}
 
 export function buyPerk(state: AscensionState, id: PerkId): boolean {
   const level = state.perks[id]
@@ -100,9 +90,8 @@ export function perkModifiers(state: AscensionState, wave: number): {
  * mascotas, logros, bestiario y estadísticas (viven fuera de lo que se reinicia aquí).
  * Devuelve los Fragmentos obtenidos (0 si no se puede ascender).
  */
-export function ascend(progress: PlayerProgress): number {
-  if (!canAscend(progress.wave)) return 0
-  const souls = soulsForWave(progress.wave)
+export function ascend(progress: PlayerProgress, souls: number): number {
+  if (souls <= 0) return 0
   const asc = progress.ascension
   asc.souls += souls
   asc.ascensions++

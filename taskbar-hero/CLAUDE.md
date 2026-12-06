@@ -68,20 +68,23 @@ shared/                Contratos IPC compartidos
 src/game/              Lógica pura del juego (sin DOM / sin Electron)
   entities/            Combatant, Hero, Enemy, EnemyRegistry (bestiario medieval por bioma), ProjectileSystem, PetSystem
   classes/             ClassRegistry (Paladín, Montaraz, Archimago)
-  items/               WeaponSystem (armas, rarezas, drops, inventario), ForgeSystem
-  world/               BiomeSystem, WorldEventSystem (goblin/mercader), DayNightSystem
+  items/               WeaponSystem (armas, rarezas, drops, inventario), ForgeSystem,
+                       LootEngine (botín por región: slot, nivel por tramo, bonus de rareza)
+  world/               BiomeSystem, WorldEventSystem (goblin/mercader), DayNightSystem,
+                       RegionRegistry (regiones del Mapa del Reino), ExpeditionSystem (tramos, jefe,
+                       crisis del día, sellos, ascensión)
   events/              FxEvents (presentación), GameEventBus (dominio)
   progression/         Ascension, Offline/Camp, ProductivityStats, Bestiary, Achievements, ToastQueue,
                        DailyQuestSystem (Tablón de Contratos: 3 misiones diarias + Cofre del Gremio)
   social/              TwitchSystem (cooldowns y votación del Jefe del Chat)
   graphics/            SpriteAnimator, SpriteManifest (datos de sprites/hitboxes), ParticleSystem, CameraShake
-  CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem, WaveSystem, stats...
+  CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v7), stats...
 src/engine/            Game loop limitado a 30 FPS
 src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
   sprites/             AssetLoader (PNG grid/strips), ProceduralSprites + MedievalSprites (respaldo pixel art)
   StatsCard.ts         Tarjeta RPG 520x280 exportable
 src/audio/             SoundSystem (Web Audio procedural)
-src/ui/                Panel desplegable (Mejoras, Equipo, Progreso, Ajustes) y modales
+src/ui/                Panel desplegable (Mapa, Mejoras, Equipo, Progreso, Ajustes) y modales
 src/platform/          SteamBridge (stub)
 src/input/             Puntero, hit-testing y click-through
 src/main.ts            Bootstrap del renderer (conecta todo)

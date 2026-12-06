@@ -1,5 +1,5 @@
 import type { ClassId } from '../game/classes/ClassRegistry'
-import { ENERGY } from '../game/config'
+import { ENERGY, EXPEDITION } from '../game/config'
 import type { Combatant } from '../game/entities/Combatant'
 import type { Enemy } from '../game/entities/Enemy'
 import type { Pet, PetId } from '../game/entities/PetSystem'
@@ -139,6 +139,7 @@ export class Renderer {
     if (world.settings.debugHitboxes) this.drawDebug(world)
     this.drawFloatingTexts(world)
     this.drawNotification(world)
+    this.drawBanner(world)
 
     ctx.restore()
     this.drawToast(world)
@@ -254,6 +255,10 @@ export class Renderer {
     const barY = Math.min(top, enemy.bounds.y) - 7
     const barW = Math.max(26, enemy.width)
     this.drawBar(enemy.centerX, barY, barW, 4, enemy.hp / enemy.maxHp, '#ef4444')
+    // Barrera de Escarcha: escudo azul encima de la vida.
+    if (enemy.shield > 0 && enemy.maxShield > 0) {
+      this.drawBar(enemy.centerX, barY - 3, barW, 2, enemy.shield / enemy.maxShield, '#93c5fd')
+    }
     const ctx = this.ctx
     let ix = Math.round(enemy.centerX + barW / 2 + 2)
     if (enemy.burn) {
@@ -531,6 +536,48 @@ export class Renderer {
     ctx.globalAlpha = 1
   }
 
+  /**
+   * Estandarte de Entrada de la expedición: se dibuja dentro de la franja de juego (140 px),
+   * sin capturar clics, y se desvanece solo.
+   */
+  private drawBanner(world: GameWorld): void {
+    const b = world.expedition.banner
+    if (!b) return
+    const ctx = this.ctx
+    const total = EXPEDITION.bannerSeconds
+    const alpha = Math.max(0, Math.min(1, b.time / 0.3, (total - b.time) / 0.6))
+    ctx.globalAlpha = alpha
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = `bold 13px ${FONT}`
+    const titleW = Math.ceil(ctx.measureText(b.title).width)
+    ctx.font = `10px ${FONT}`
+    const subW = Math.ceil(ctx.measureText(b.subtitle).width)
+    const w = Math.max(titleW, subW) + 28
+    const h = 34
+    const cx = Math.round(this.width / 2)
+    const x = Math.round(cx - w / 2)
+    const y = 30
+    // Pergamino oscuro con borde dorado (taberna medieval).
+    ctx.fillStyle = 'rgba(22, 18, 24, 0.9)'
+    ctx.fillRect(x, y, w, h)
+    ctx.fillStyle = '#c8a45d'
+    ctx.fillRect(x, y, w, 1)
+    ctx.fillRect(x, y + h - 1, w, 1)
+    ctx.fillRect(x, y, 1, h)
+    ctx.fillRect(x + w - 1, y, 1, h)
+    ctx.fillStyle = '#5a4632'
+    ctx.fillRect(x - 5, y + 6, 5, h - 12)
+    ctx.fillRect(x + w, y + 6, 5, h - 12)
+    ctx.font = `bold 13px ${FONT}`
+    ctx.fillStyle = '#f5d78e'
+    ctx.fillText(b.title, cx, y + 12)
+    ctx.font = `10px ${FONT}`
+    ctx.fillStyle = '#e7dcc4'
+    ctx.fillText(b.subtitle, cx, y + 25)
+    ctx.globalAlpha = 1
+  }
+
   /** Aviso discreto de logro abajo a la derecha (sin interacción: no afecta al click-through). */
   private drawToast(world: GameWorld): void {
     const t = world.toasts.current
@@ -563,7 +610,9 @@ export class Renderer {
     const ctx = this.ctx
     const p = world.progress
     const phaseIcon = this.phase === 'night' ? ' ☾' : this.phase === 'dusk' ? ' ◐' : ''
-    let text = `Nv. ${p.level} | Oleada ${p.wave} | Oro: ${formatNumber(p.gold)} | ${world.biome.current.name}${phaseIcon}`
+    const exp = world.expedition
+    const crisis = exp.isCrisis ? ' 🔥' : ''
+    let text = `Nv. ${p.level} | ${exp.hudLabel}${crisis} | Oro: ${formatNumber(p.gold)}${phaseIcon}`
     const pomo = world.pomodoro
     let timer = ''
     if (pomo.state === 'focus') timer = ` Foco ${formatClock(world.pomodoroRemaining())}`

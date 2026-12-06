@@ -11,6 +11,7 @@ import type { BestiaryState } from './progression/BestiarySystem'
 import { resolveEnemyId } from './entities/EnemyRegistry'
 import { ACHIEVEMENTS, type UnlockedAchievement } from './progression/AchievementSystem'
 import { newDailyQuestState, parseDailyQuests, type DailyQuestState } from './progression/DailyQuestSystem'
+import { migrateFromWaves, newExpeditionState, parseExpeditions, type ExpeditionState } from './world/ExpeditionSystem'
 import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type ProductivityState } from './progression/ProductivityStats'
 
 /**
@@ -19,9 +20,13 @@ import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type
  *  4: expansión (ascensión, campamento, mascotas, bestiario, logros, estadísticas)
  *  5: Tablón de Contratos (`dailyQuests`: fecha, 3 misiones con progreso/reclamo, re-tirada y cofre).
     Un guardado v4 no lo trae: se crea vacío y se generan las misiones del día al cargar.
+ *  6: reservada (nunca publicada).
+ *  7: Mapa del Reino (`expeditions`: región activa, tramo, progreso por región, Sellos, crisis).
+    Un guardado ≤6 no lo trae: la oleada antigua y los sellos se convierten en regiones desbloqueadas
+    con `highestTierCleared = max(1, ceil(oleada / 5))`. `hero.wave` sigue guardándose como nivel de poder.
  * `migrateSave` acepta cualquiera de ellas y rellena lo que falte con valores por defecto.
  */
-export const SAVE_VERSION = 5
+export const SAVE_VERSION = 7
 
 /** Formato persistido en localStorage. */
 export interface SaveData {
@@ -48,6 +53,8 @@ export interface SaveData {
   achievements: UnlockedAchievement[]
   /** v5: Tablón de Contratos. */
   dailyQuests: DailyQuestState
+  /** v7: Mapa del Reino / expediciones. */
+  expeditions: ExpeditionState
   savedAt: number
   /** Momento del guardado (ms epoch), para el progreso offline. */
   lastSavedTimestamp: number
@@ -70,6 +77,7 @@ export interface LoadedGame {
   bestiary: BestiaryState
   achievements: UnlockedAchievement[]
   dailyQuests: DailyQuestState
+  expeditions: ExpeditionState
 }
 
 type Obj = Record<string, unknown>
@@ -217,6 +225,10 @@ export function migrateSave(raw: unknown): LoadedGame {
     bestiary: parseBestiary(o['bestiary']),
     achievements: parseAchievements(o['achievements']),
     dailyQuests: parseDailyQuests(o['dailyQuests']),
+    expeditions:
+      o['expeditions'] !== undefined
+        ? parseExpeditions(o['expeditions'])
+        : migrateFromWaves(progress.wave, o['seals'], progress.ascension.ascensions),
   }
 }
 
@@ -226,6 +238,7 @@ export interface MetaData {
   bestiary: BestiaryState
   achievements: UnlockedAchievement[]
   dailyQuests: DailyQuestState
+  expeditions: ExpeditionState
 }
 
 export function serialize(
@@ -233,7 +246,7 @@ export function serialize(
   settings: Settings,
   stats: StatBlock | null,
   now: number,
-  meta: MetaData = { productivity: newProductivityState(), bestiary: {}, achievements: [], dailyQuests: newDailyQuestState() },
+  meta: MetaData = { productivity: newProductivityState(), bestiary: {}, achievements: [], dailyQuests: newDailyQuestState(), expeditions: newExpeditionState() },
 ): SaveData {
   return {
     version: SAVE_VERSION,
@@ -256,6 +269,7 @@ export function serialize(
     bestiary: meta.bestiary,
     achievements: meta.achievements,
     dailyQuests: meta.dailyQuests,
+    expeditions: meta.expeditions,
     savedAt: now,
     lastSavedTimestamp: now,
   }

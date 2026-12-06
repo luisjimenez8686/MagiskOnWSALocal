@@ -2,6 +2,7 @@ import type { GameWorld } from '../game/GameWorld'
 import { INTERACTIVE_ATTR } from '../input/ClickThroughController'
 import { h, setText, toggleClass } from './dom'
 import { EquipmentTab } from './EquipmentTab'
+import { KingdomMapTab } from './KingdomMapTab'
 import { ProgressTab } from './ProgressTab'
 import { SettingsTab } from './SettingsTab'
 import type { Tab, UiCallbacks } from './types'
@@ -27,7 +28,13 @@ export class MenuPanel {
     private readonly world: GameWorld,
     private readonly cb: UiCallbacks,
   ) {
-    this.tabs = [new UpgradesTab(world, cb), new EquipmentTab(world, cb), new ProgressTab(world, cb), new SettingsTab(world, cb)]
+    this.tabs = [
+      new KingdomMapTab(world, cb),
+      new UpgradesTab(world, cb),
+      new EquipmentTab(world, cb),
+      new ProgressTab(world, cb),
+      new SettingsTab(world, cb),
+    ]
     const first = this.tabs[0]
     if (!first) throw new Error('Sin pestañas')
     this.active = first
