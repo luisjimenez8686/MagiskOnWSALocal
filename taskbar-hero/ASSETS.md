@@ -54,22 +54,53 @@ hit     [  ][  ]
 death   [  ][  ][  ][  ]
 ```
 
-## Si tu spritesheet tiene otro tamaño o número de frames
+## Si tu spritesheet tiene otro tamaño o número de frames (packs de itch.io)
 
-Edita `src/render/sprites/manifest.ts`:
+Todo se configura en `src/game/graphics/SpriteManifest.ts` (datos puros, sin DOM). Cada entidad
+tiene una entrada `SpriteEntry`; por defecto se crean con `entry(...)` / `enemy(...)` en modo `grid`.
+Para un pack de itch.io que trae **un PNG horizontal por animación** usa el modo `strips`:
 
 ```ts
+// src/game/graphics/SpriteManifest.ts
 hero_warrior: {
-  files: ['hero_warrior.png', 'hero.png'],
-  frameWidth: 32,        // ancho de cada frame en el PNG
-  frameHeight: 32,       // alto de cada frame
-  frames: { idle: 6, walk: 8, attack: 5, hit: 3, death: 6 },
-  displayHeight: 64,     // alto aprox. en pantalla; la escala entera se calcula sola (32 → x2)
+  ...entry(['heroes/hero_warrior.png'], 'small', [28, 42]),
+  mode: 'strips',
+  strips: {                         // relativo a public/assets/sprites/
+    idle: 'heroes/knight/Idle.png',
+    walk: 'heroes/knight/Run.png',
+    attack: 'heroes/knight/Attack1.png',
+    hit: 'heroes/knight/Take Hit.png',
+    death: 'heroes/knight/Death.png', // las que falten reutilizan idle
+  },
+  frameWidth: 0,                    // 0 = ancho de la tira / nº de frames (auto)
+  frameHeight: 0,                   // 0 = alto del PNG
+  frames: { idle: 10, walk: 8, attack: 4, hit: 3, death: 7 },
+  scale: 1,                         // ENTERO (1, 2 o 3); nunca se estira a un tamaño fijo
+  footOffsetY: 38,                  // px vacíos (en el PNG) bajo las botas
+  defaultFacing: 'right',           // hacia dónde mira el arte original
+  hitbox: { width: 28, height: 42 },// px de PANTALLA sobre el cuerpo real
 },
 ```
 
-- Si el PNG tiene menos filas que 5, las animaciones que falten usan la fila `idle`.
-- Si una fila tiene menos frames de los indicados, se recorta al ancho real del PNG.
+Para un enemigo, el archivo por defecto es `public/assets/sprites/enemies/<id>.png`
+(por ejemplo `enemies/goblin_raider.png`); los héroes usan `heroes/hero_warrior.png`,
+`heroes/hero_archer.png` y `heroes/hero_mage.png`.
+
+- Modo `grid`: 5 filas en el orden `idle, walk, attack, hit, death`. Si faltan filas se usa `idle`;
+  si una fila tiene menos frames, se recorta al ancho real del PNG.
+- El sprite se ancla abajo-centro: `footOffsetY × scale` se resta para que las botas toquen el suelo.
+- Si el PNG no existe o falla, se usa el respaldo procedural (aviso `console.info`, sin crashear).
+
+### Calibrar con el modo Debug
+
+1. Menú → **Ajustes → Pruebas rápidas → "Mostrar hitboxes y línea de suelo (Debug)"**.
+2. Verás una **línea verde** (suelo), **cajas cian** (hitboxes) y un **punto rojo** (pie del sprite).
+3. Si el personaje flota o se hunde, ajusta `footOffsetY` hasta que las botas toquen la línea verde.
+4. Si se ve demasiado grande/pequeño, cambia `scale` (solo enteros, para conservar el pixel art).
+5. Ajusta `hitbox` para que la caja cian cubra el cuerpo (no la espada ni la capa): define dónde
+   se puede hacer clic, dónde impactan los proyectiles y dónde va la barra de vida.
+6. Si mira al revés, cambia `defaultFacing`.
+7. Desactiva el toggle al terminar (se guarda en tus ajustes).
 
 ## Cómo probar el reemplazo
 

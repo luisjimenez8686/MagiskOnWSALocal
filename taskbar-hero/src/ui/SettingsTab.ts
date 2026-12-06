@@ -24,6 +24,7 @@ export class SettingsTab implements Tab {
   readonly el: HTMLElement
   private readonly volume: HTMLInputElement
   private readonly autoUlt: HTMLInputElement
+  private readonly hitboxes: HTMLInputElement
   private readonly bgMode: HTMLSelectElement
   private readonly bgOpacity: HTMLInputElement
   private readonly bgOpacityLabel = h('span', { class: 'muted' })
@@ -69,6 +70,10 @@ export class SettingsTab implements Tab {
     this.autoUlt = h('input', {
       type: 'checkbox',
       onchange: () => cb.onSettingsChange({ autoUltimate: this.autoUlt.checked }),
+    })
+    this.hitboxes = h('input', {
+      type: 'checkbox',
+      onchange: () => cb.onSettingsChange({ debugHitboxes: this.hitboxes.checked }),
     })
     this.bgMode = h(
       'select',
@@ -190,6 +195,7 @@ export class SettingsTab implements Tab {
       h('div', { class: 'row' }, this.channel, this.twitchBtn, this.twitchStatus),
       h('div', { class: 'muted small' }, 'Chat: !atacar · !curar · !jefe (3 votos). Cooldown 30 s por espectador. Sin cuenta ni contraseña.'),
       h('div', { class: 'section' }, 'Pruebas rápidas'),
+      h('label', { class: 'row' }, this.hitboxes, h('span', { class: 'grow' }, 'Mostrar hitboxes y línea de suelo (Debug)')),
       h(
         'div',
         { class: 'row wrap' },
@@ -228,6 +234,7 @@ export class SettingsTab implements Tab {
     this.workday.checked = s.workdayMode
     this.music.refresh()
     this.autoUlt.checked = s.autoUltimate
+    this.hitboxes.checked = s.debugHitboxes
     if (document.activeElement !== this.bgMode) this.bgMode.value = s.backgroundMode
     if (document.activeElement !== this.bgOpacity) this.bgOpacity.value = String(Math.round(s.backgroundOpacity * 100))
     setText(this.bgOpacityLabel, `${Math.round(s.backgroundOpacity * 100)}%`)
