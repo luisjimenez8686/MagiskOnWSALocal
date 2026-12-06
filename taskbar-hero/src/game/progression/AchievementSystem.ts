@@ -81,6 +81,9 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'elite_100', name: 'Azote de Élites', description: 'Derrota 100 Élites', on: ['elite_killed'], check: (_c, e) => e.type === 'elite_killed' && e.total >= 100 },
   { id: 'rank_knight', name: 'Armado Caballero', description: 'Alcanza el Rango de Caballero con los Talentos', on: ['talent_purchased'], check: (_c, e) => e.type === 'talent_purchased' && e.rankTier >= 2 },
   { id: 'rank_legend', name: 'Leyenda Viviente', description: 'Alcanza el Rango de Leyenda con una clase', on: ['talent_purchased'], check: (_c, e) => e.type === 'talent_purchased' && e.rankTier >= 5 },
+  { id: 'first_field', name: 'Manos a la Tierra', description: 'Construye tu primera tierra de producción', on: ['kingdom_built'], check: (_c, e) => e.type === 'kingdom_built' && e.kind === 'field' },
+  { id: 'city_first', name: 'Fundador', description: 'Funda tu primera ciudad en una región conquistada', on: ['kingdom_built'], check: (_c, e) => e.type === 'kingdom_built' && e.cities >= 1 },
+  { id: 'city_capital', name: 'Corazón del Reino', description: 'Eleva una ciudad a Capital', on: ['kingdom_built'], check: (_c, e) => e.type === 'kingdom_built' && e.capitals >= 1 },
   { id: 'night_owl', name: 'Búho Nocturno', description: 'Derrota 25 enemigos nocturnos', on: ['enemy_killed'], check: (c) => c.bestiary.nightKills >= 25 },
 ]
 

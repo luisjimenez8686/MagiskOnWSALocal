@@ -65,6 +65,23 @@ import { BIOME_ROSTERS } from './entities/EnemyRegistry'
 import { NO_MODS, type EnemyMods } from './entities/Enemy'
 import { ELITE, ELITE_AFFIXES } from './entities/EliteAffixes'
 import { heroPower, recommendedPower } from './progression/PowerRating'
+import {
+  CITIES,
+  CITY_TITLES,
+  describeCityBonus,
+  FIELDS,
+  KingdomSystem,
+  MAX_CITY_LEVEL,
+  newKingdomState,
+  RESOURCE_IDS,
+  RESOURCE_INFO,
+  rollResourceDrop,
+  type FieldId,
+  type KingdomBuyResult,
+  type KingdomCost,
+  type KingdomModifiers,
+  type ResourceBag,
+} from './kingdom/KingdomSystem'
 import { CLASS_SKILLS, NO_SKILLS, pathWeaponDef, pendingWeapons, skillSet, type SkillSet } from './classes/HeroPath'
 import {
   bossEmblems,
@@ -102,6 +119,10 @@ export class GameWorld {
   private classCfg: ClassConfig = getClass('warrior')
   /** Habilidades del Camino del Héroe activas (según clase y nivel). */
   skills: SkillSet = NO_SKILLS
+  /** Reino (Madera, Trigo, producción y ciudades); su estado vive en progress.kingdom. */
+  private readonly kingdomSys = new KingdomSystem(newKingdomState())
+  /** Bonos de las ciudades (se recalculan con las stats). */
+  kingdomMods: KingdomModifiers = this.kingdomSys.modifiers
   /** Origen de los objetos (local hoy, Steam Inventory mañana). */
   readonly items: IInventoryProvider
   private auraTimer = 0
@@ -369,6 +390,7 @@ export class GameWorld {
       this.perks.goldMult *
       petModifiers(this.progress.pets).goldMult *
       this.bastion.modifiers.goldMult *
+      this.kingdomMods.goldMult *
       (1 + this.equipBonuses.goldPercent)
     )
   }
@@ -961,6 +983,7 @@ export class GameWorld {
   /** 1 vez por segundo: reloj dominical, cambio de día, racha y saludo del domingo. */
   private dailyCheck(): void {
     this.sunday.tick()
+    this.produceKingdom()
     const today = dayKey(this.now())
     this.onStreakGap(this.streak.ensureToday(today, this.settings.workdayMode, this.bastion.modifiers.maxShields))
     this.bastion.syncCourtyard(this.streak.state.longestStreak)
@@ -1496,6 +1519,8 @@ export class GameWorld {
     const em = this.bastion.modifiers.equipmentStatMult
     const t = talentBonuses(p.talents, p.classId)
     this.talentMods = t
+    const km = this.kingdom.modifiers
+    this.kingdomMods = km
     this.skills = skillSet(p.classId, p.level)
     const eq = computeEquipmentBonuses(equippedList(p.inventory), em)
     // Égida Bendita suma a la defensa del equipo (tope total 75%).
@@ -1514,9 +1539,9 @@ export class GameWorld {
       classId: p.classId,
       upgrades: p.upgrades,
       equipment: equippedList(p.inventory),
-      attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult,
+      attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult * km.attackMult,
       equipmentMult: this.bastion.modifiers.equipmentStatMult,
-      talentPct: { hp: t.hpPct, atk: t.atkPct, aspd: t.aspdPct },
+      talentPct: { hp: t.hpPct + (km.hpMult - 1), atk: t.atkPct, aspd: t.aspdPct },
     })
   }
 
@@ -1661,6 +1686,115 @@ export class GameWorld {
     this.fx.events.push({ type: 'pomodoroBoss' })
   }
 
+  // ---------- Reino (materias primas, producción y ciudades) ----------
+
+  /** Sistema del Reino sobre el estado guardado actual. */
+  get kingdom(): KingdomSystem {
+    if (this.kingdomSys.state !== this.progress.kingdom) this.kingdomSys.state = this.progress.kingdom
+    return this.kingdomSys
+  }
+
+  /** Recursos actuales (la Piedra es la del Bastión). */
+  get resources(): ResourceBag {
+    const k = this.progress.kingdom
+    return { wood: k.wood, stone: this.bastion.state.stone, wheat: k.wheat }
+  }
+
+  /** Una ciudad se funda en una región ya conquistada (jefe derrotado al menos una vez). */
+  cityUnlocked(region: PlayableRegionId): boolean {
+    return this.expedition.state.regions[region].bestTierEver >= 1
+  }
+
+  canAffordKingdom(cost: KingdomCost): boolean {
+    return this.kingdom.canAfford(cost, this.progress.gold, this.bastion.state.stone)
+  }
+
+  private payKingdom(cost: KingdomCost): void {
+    this.progress.gold -= cost.gold
+    this.bastion.spendStone(cost.stone)
+    this.kingdom.pay(cost)
+  }
+
+  upgradeField(id: FieldId): KingdomBuyResult {
+    const cost = this.kingdom.fieldCost(id)
+    if (!cost) return { ok: false, reason: 'max', cost: null }
+    if (!this.canAffordKingdom(cost)) return { ok: false, reason: 'cost', cost }
+    // Lo producido hasta ahora se contabiliza con el nivel anterior.
+    this.produceKingdom()
+    this.payKingdom(cost)
+    const level = ++this.progress.kingdom.fields[id]
+    const def = FIELDS[id]
+    const info = RESOURCE_INFO[def.resource]
+    this.toasts.push(`${def.icon} ${def.name} · Nv. ${level}`, `Produce ${formatNumber(Math.round(def.perHour * level))} ${info.icon} ${info.name}/h`)
+    this.emitKingdomBuilt('field', id, level)
+    this.fx.events.push({ type: 'bastionBuilt' })
+    this.requestSave()
+    return { ok: true, cost }
+  }
+
+  upgradeCity(region: PlayableRegionId): KingdomBuyResult {
+    const cost = this.kingdom.cityCost(region)
+    if (!cost) return { ok: false, reason: 'max', cost: null }
+    if (!this.cityUnlocked(region)) return { ok: false, reason: 'locked', cost }
+    if (!this.canAffordKingdom(cost)) return { ok: false, reason: 'cost', cost }
+    this.payKingdom(cost)
+    const level = ++this.progress.kingdom.cities[region]
+    const def = CITIES[region]
+    this.toasts.push(
+      level === 1 ? `👑 ¡${def.name} fundada!` : `👑 ${def.name} ahora es ${CITY_TITLES[level] ?? ''}`,
+      describeCityBonus(def, level),
+    )
+    this.emitKingdomBuilt('city', region, level)
+    this.fx.events.push({ type: 'bastionBuilt' })
+    this.refreshStats('keepRatio')
+    this.requestSave()
+    return { ok: true, cost }
+  }
+
+  private emitKingdomBuilt(kind: 'field' | 'city', id: string, level: number): void {
+    const cities = Object.values(this.progress.kingdom.cities)
+    this.fx.bus.emit({
+      type: 'kingdom_built',
+      kind,
+      id,
+      level,
+      cities: cities.filter((l) => l > 0).length,
+      capitals: cities.filter((l) => l >= MAX_CITY_LEVEL).length,
+    })
+  }
+
+  /** Suma materias primas (la Piedra pasa por el Bastión: Guardia Dominical incluida). */
+  private gainResources(bag: ResourceBag, x: number | null = null, y = 0): void {
+    const stone = bag.stone > 0 ? this.bastion.grant(bag.stone, 'loot') : 0
+    this.kingdom.add({ wood: bag.wood, stone: 0, wheat: bag.wheat })
+    this.progress.kingdom.lifetime.stone += stone
+    if (x === null) return
+    const parts: string[] = []
+    const got: ResourceBag = { wood: bag.wood, stone, wheat: bag.wheat }
+    for (const id of RESOURCE_IDS) if (got[id] > 0) parts.push(`+${got[id]}${RESOURCE_INFO[id].icon}`)
+    if (parts.length > 0) this.fx.text(parts.join(' '), x, y, 'loot', '#e7d3a1')
+  }
+
+  /** Producción de las tierras (online cada segundo; offline al volver, tope 8 h). */
+  private produceKingdom(): void {
+    const out = this.kingdom.produce(this.now())
+    if (out.wood + out.stone + out.wheat <= 0) return
+    // La Piedra producida no lleva la Guardia Dominical (nunca multiplica lo offline).
+    if (out.stone > 0) this.bastion.addProduced(out.stone)
+    const big = out.wood + out.wheat >= 40 || out.stone >= 4
+    if (big) {
+      const parts = RESOURCE_IDS.filter((id) => out[id] > 0).map((id) => `+${formatNumber(out[id])} ${RESOURCE_INFO[id].icon}`)
+      this.toasts.push('👑 Tus tierras produjeron', parts.join(' · '))
+      this.requestSave()
+    }
+  }
+
+  /** Depuración: recursos para probar el Reino. */
+  debugGiveResources(): void {
+    this.gainResources({ wood: 500, stone: 50, wheat: 500 })
+    this.requestSave()
+  }
+
   private onEnemyKilled(enemy: Enemy): void {
     const nocturnal = enemy.def.nocturnal === true
     const sunday = this.sundayMults
@@ -1681,6 +1815,7 @@ export class GameWorld {
         sunday.xpMultiplier *
         (rested ? BASTION.restedXpMult : 1) *
         (1 + this.equipBonuses.xpPercent) *
+        this.kingdomMods.xpMult *
         (1 + this.streakBonus),
     )
     const regionBoss = this.isRegionBoss(enemy)
@@ -1689,6 +1824,10 @@ export class GameWorld {
 
     this.addGold(gold)
     this.fx.text(`+${formatNumber(gold)} Oro`, x, top - 12, 'gold')
+    if (enemy.def.id !== 'chat_boss') {
+      const kind = enemy.def.isBoss ? 'boss' : enemy.elite ? 'elite' : 'normal'
+      this.gainResources(rollResourceDrop(this.rng, exp.region.biomeId, exp.tier, kind), x, top - 38)
+    }
     this.fx.events.push({ type: 'coin' })
     if (this.hasPassive('midas')) this.fx.particles.coins(x, top, MYTHIC_TUNING.midas.extraCoins)
 

@@ -115,6 +115,9 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        ProceduralLofiMedieval (compositor en Re Dórico; la síntesis vive en src/audio/)
   bastion/             BastionSystem (Piedra de Reino, 4 edificios, bonos, Bien Descansado),
                        SceneSystem (escena expedición ↔ Bastión con fundido, posiciones compartidas)
+  kingdom/             KingdomSystem (Reino: Madera/Piedra/Trigo por bioma, Granja/Aserradero/Cantera que
+                       producen online y offline con tope de 8 h, 6 ciudades Aldea→Capital en regiones
+                       conquistadas con +2% oro/nivel y bono propio; la Piedra es la del Bastión)
   social/              TwitchSystem (cooldowns y votación del Jefe del Chat)
   graphics/            SpriteAnimator, SpriteManifest (datos de sprites/hitboxes), ParticleSystem, CameraShake
   CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v10), stats...
@@ -131,7 +134,7 @@ src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
   StatsCard.ts         Tarjeta RPG 520x280 exportable
 src/audio/             SoundSystem (efectos) y MusicPlayer (música: AudioContext y volumen propios, fundidos
                        con rampas, generador planificado cada 250 ms, pistas locales como Blob URL)
-src/ui/                Panel desplegable (Mapa, Mejoras, Equipo, Progreso, Ajustes) y modales
+src/ui/                Panel desplegable (Mapa, Mejoras, Equipo, Reino, Progreso, Ajustes) y modales
                        (StorySection en Progreso + StoryModal: diálogos con retrato y paginado)
 src/platform/          SteamBridge (stub)
 src/input/             Puntero, hit-testing y click-through

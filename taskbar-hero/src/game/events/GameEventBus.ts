@@ -39,6 +39,8 @@ export type DomainEvent =
   | { type: 'streak_milestone_reached'; day: number }
   | { type: 'bastion_upgraded'; building: string; level: number }
   | { type: 'bastion_stone_gained'; amount: number; source: string }
+  /** Obra del Reino: tierra de producción o ciudad (nivel nuevo). */
+  | { type: 'kingdom_built'; kind: 'field' | 'city'; id: string; level: number; cities: number; capitals: number }
   | { type: 'weapon_looted'; rarity: Rarity }
   | { type: 'ascension'; souls: number; wave: number }
   | { type: 'goblin_caught'; byPet: boolean }

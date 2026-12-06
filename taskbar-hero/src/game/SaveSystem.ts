@@ -16,6 +16,7 @@ import {
 } from './items/ItemCatalog'
 import { newInventory, type InventoryState } from './items/Inventory'
 import { newProgress, type PlayerProgress } from './Progress'
+import { parseKingdom, type KingdomState } from './kingdom/KingdomSystem'
 import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from './Settings'
 import { legacyXpToNextLevel, xpToNextLevel, type StatBlock } from './stats'
 import { emptyUpgrades, UPGRADE_IDS, type UpgradeLevels } from './UpgradeSystem'
@@ -77,6 +78,8 @@ export interface SaveData {
   talents?: TalentState
   /** Camino del Héroe (opcional en guardados antiguos). */
   path?: HeroPathState
+  /** Reino (opcional: guardados antiguos empiezan sin recursos). */
+  kingdom?: KingdomState
   /** Estadísticas de productividad (diarias + históricas). */
   productivity: ProductivityState
   bestiary: BestiaryState
@@ -321,6 +324,7 @@ export function migrateSave(raw: unknown): LoadedGame {
   progress.pets = parsePets(o['pets'])
   progress.talents = parseTalents(o['talents'])
   progress.path = parseHeroPath(o['path'])
+  progress.kingdom = parseKingdom(o['kingdom'])
   const settings = o['settings'] === undefined ? { ...DEFAULT_SETTINGS } : sanitizeSettings(o['settings'])
   const streak = parseStreak(o['streak'])
   const version = int(o['version'] ?? o['saveVersion'], 1, 1)
@@ -405,6 +409,7 @@ export function serialize(
     pets: progress.pets,
     talents: progress.talents,
     path: progress.path,
+    kingdom: progress.kingdom,
     productivity: meta.productivity,
     bestiary: meta.bestiary,
     achievements: meta.achievements,

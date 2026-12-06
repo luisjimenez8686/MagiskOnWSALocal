@@ -285,6 +285,17 @@ export class BastionSystem {
   }
 
   /** Debug. */
+  /** Gasta Piedra (ya comprobada) en obras del Reino. */
+  spendStone(amount: number): void {
+    this.state.stone = Math.max(0, this.state.stone - Math.max(0, amount))
+  }
+
+  /** Piedra de la Cantera del Reino (sin multiplicadores). */
+  addProduced(amount: number): void {
+    this.state.stone += amount
+    this.state.stoneLifetime += amount
+  }
+
   debugGrant(stone: number): void {
     this.state.stone += stone
     this.state.stoneLifetime += stone

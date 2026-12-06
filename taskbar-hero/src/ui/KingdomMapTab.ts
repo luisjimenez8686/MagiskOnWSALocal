@@ -17,6 +17,8 @@ import { BastionView } from './BastionModal'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import type { Tab, UiCallbacks } from './types'
 
+import { CITIES, CITY_TITLES } from '../game/kingdom/KingdomSystem'
+
 const SVG_NS = 'http://www.w3.org/2000/svg'
 /** Posición del nodo 🏰 Mi Bastión en el pergamino (%). */
 const BASTION_NODE = { x: 34, y: 80 } as const
@@ -26,6 +28,8 @@ interface MapNode {
   el: HTMLButtonElement
   seal: HTMLElement
   flame: HTMLElement
+  /** Insignia de ciudad (nivel 1–5). */
+  city: HTMLElement
 }
 
 /**
@@ -171,6 +175,7 @@ export class KingdomMapTab implements Tab {
     const def = REGIONS[id]
     const seal = h('span', { class: 'node-seal', title: def.seal }, '🔰')
     const flame = h('span', { class: 'node-flame', title: 'Crisis del Día' }, '🔥')
+    const city = h('span', { class: 'node-city' })
     const el = h(
       'button',
       {
@@ -188,8 +193,9 @@ export class KingdomMapTab implements Tab {
       h('span', { class: 'node-icon' }, def.comingSoon ? '?' : def.icon),
       seal,
       flame,
+      city,
     )
-    this.nodes.push({ id, el, seal, flame })
+    this.nodes.push({ id, el, seal, flame, city })
     return el
   }
 
@@ -225,6 +231,12 @@ export class KingdomMapTab implements Tab {
       toggleClass(n.el, 'selected', !this.showingBastion && n.id === this.selected)
       n.seal.hidden = !prog?.sealObtained
       n.flame.hidden = s.crisisRegion !== n.id
+      const cityLv = isPlayableRegionId(n.id) ? world.progress.kingdom.cities[n.id] : 0
+      n.city.hidden = cityLv <= 0
+      if (cityLv > 0) {
+        setText(n.city, `🏘️${cityLv}`)
+        n.city.title = `${CITIES[n.id as PlayableRegionId].name} · ${CITY_TITLES[cityLv] ?? ''}`
+      }
     }
 
     const def = REGIONS[this.selected]

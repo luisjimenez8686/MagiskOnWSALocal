@@ -6,6 +6,7 @@ import { INTERACTIVE_ATTR } from '../input/ClickThroughController'
 import { h, setText, toggleClass } from './dom'
 import { EquipmentTab } from './EquipmentTab'
 import { KingdomMapTab } from './KingdomMapTab'
+import { KingdomTab } from './KingdomTab'
 import { ProgressTab } from './ProgressTab'
 import { SettingsTab } from './SettingsTab'
 import type { Tab, UiCallbacks } from './types'
@@ -51,6 +52,7 @@ export class MenuPanel {
       this.mapTab,
       new UpgradesTab(world, cb),
       new EquipmentTab(world, cb),
+      new KingdomTab(world, cb),
       new ProgressTab(world, cb),
       new SettingsTab(world, cb),
     ]

@@ -5,6 +5,7 @@ import { newAscensionState, type AscensionState } from './progression/AscensionS
 import { emptyUpgrades, type UpgradeLevels } from './UpgradeSystem'
 import { newTalentState, type TalentState } from './classes/TalentSystem'
 import { newHeroPathState, type HeroPathState } from './classes/HeroPath'
+import { newKingdomState, type KingdomState } from './kingdom/KingdomSystem'
 
 /** Progreso permanente del jugador (lo que se guarda). */
 export interface PlayerProgress {
@@ -25,6 +26,8 @@ export interface PlayerProgress {
   talents: TalentState
   /** Camino del Héroe: armas por nivel ya entregadas. */
   path: HeroPathState
+  /** Reino: Madera, Trigo, tierras de producción y ciudades (persistente entre ascensiones). */
+  kingdom: KingdomState
 }
 
 export function newProgress(): PlayerProgress {
@@ -41,5 +44,6 @@ export function newProgress(): PlayerProgress {
     pets: newPetState(),
     talents: newTalentState(),
     path: newHeroPathState(),
+    kingdom: newKingdomState(),
   }
 }
