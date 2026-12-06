@@ -1,4 +1,5 @@
 import type { ClassId } from './classes/ClassRegistry'
+import { newPetState, type PetState } from './entities/PetSystem'
 import type { InventoryState } from './items/WeaponSystem'
 import { newAscensionState, type AscensionState } from './progression/AscensionSystem'
 import { emptyUpgrades, type UpgradeLevels } from './UpgradeSystem'
@@ -16,6 +17,8 @@ export interface PlayerProgress {
   inventory: InventoryState
   /** Persistente entre ascensiones. */
   ascension: AscensionState
+  /** Mascotas desbloqueadas y activa (persistente entre ascensiones). */
+  pets: PetState
 }
 
 export function newProgress(): PlayerProgress {
@@ -29,5 +32,6 @@ export function newProgress(): PlayerProgress {
     classId: 'warrior',
     inventory: { equipped: null, items: [] },
     ascension: newAscensionState(),
+    pets: newPetState(),
   }
 }

@@ -15,6 +15,13 @@ export type SpriteKey =
   | 'pomodoro_boss'
   | 'treasure_goblin'
   | 'merchant'
+  | 'ghost'
+  | 'bat'
+  | 'chat_boss'
+  | 'pet_wolf'
+  | 'pet_fairy'
+  | 'pet_dragon'
+  | 'pet_cat'
 
 export type FrameCounts = Record<AnimName, number>
 
@@ -47,6 +54,15 @@ const boss = (files: string[]): SpriteMeta => ({
   displayHeight: 72,
 })
 
+/** Mascotas: 16x16 de arte, más pequeñas que el héroe (x2). PNG en public/assets/sprites/pets/. */
+const pet = (files: string[]): SpriteMeta => ({
+  files,
+  frameWidth: 16,
+  frameHeight: 16,
+  frames: DEFAULT_FRAMES,
+  displayHeight: 32,
+})
+
 export const SPRITE_MANIFEST: Readonly<Record<SpriteKey, SpriteMeta>> = {
   hero_warrior: normal(['hero_warrior.png', 'hero.png']),
   hero_archer: normal(['hero_archer.png']),
@@ -57,6 +73,13 @@ export const SPRITE_MANIFEST: Readonly<Record<SpriteKey, SpriteMeta>> = {
   pomodoro_boss: boss(['pomodoro_boss.png']),
   treasure_goblin: normal(['treasure_goblin.png']),
   merchant: normal(['merchant.png']),
+  ghost: normal(['ghost.png']),
+  bat: normal(['bat.png']),
+  chat_boss: boss(['chat_boss.png']),
+  pet_wolf: pet(['pets/wolf.png']),
+  pet_fairy: pet(['pets/fairy.png']),
+  pet_dragon: pet(['pets/dragon.png']),
+  pet_cat: pet(['pets/cat.png']),
 }
 
 export const SPRITE_KEYS = Object.keys(SPRITE_MANIFEST) as SpriteKey[]

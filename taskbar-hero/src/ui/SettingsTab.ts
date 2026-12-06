@@ -73,6 +73,7 @@ export class SettingsTab implements Tab {
         debug('Acampar ya', () => world.forceCamp()),
         debug('Goblin del Tesoro', () => world.triggerWorldEvent('goblin')),
         debug('Mercader', () => world.triggerWorldEvent('merchant')),
+        debug('Ciclo día/noche', () => world.cycleDayNight()),
       ),
       h('div', { class: 'row end' }, this.reset),
     )

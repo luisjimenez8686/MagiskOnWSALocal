@@ -1,6 +1,8 @@
 import type { Enemy } from './Enemy'
 
 export type ProjectileKind = 'arrow' | 'fireball'
+/** Quién lo disparó: solo los del héroe aplican quemadura de clase y encantamientos. */
+export type ProjectileOwner = 'hero' | 'pet' | 'support'
 
 export interface Projectile {
   kind: ProjectileKind
@@ -13,6 +15,9 @@ export interface Projectile {
   burn: boolean
   targetId: number
   age: number
+  owner: ProjectileOwner
+  /** Etiqueta flotante (nombre del espectador en ataques de apoyo). */
+  label: string | null
 }
 
 export interface ProjectileHit {
@@ -35,6 +40,8 @@ export class ProjectileSystem {
     damage: number,
     crit: boolean,
     burn: boolean,
+    owner: ProjectileOwner = 'hero',
+    label: string | null = null,
   ): void {
     this.projectiles.push({
       kind,
@@ -46,6 +53,8 @@ export class ProjectileSystem {
       burn,
       targetId: target.id,
       age: 0,
+      owner,
+      label,
     })
   }
 

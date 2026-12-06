@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from './Settings'
 import type { StatBlock } from './stats'
 import { emptyUpgrades, UPGRADE_IDS, type UpgradeLevels } from './UpgradeSystem'
 import { newAscensionState, PERK_IDS, type AscensionState } from './progression/AscensionSystem'
+import { isPetId, newPetState, type PetState } from './entities/PetSystem'
 
 /**
  * Historial de versiones del guardado:
@@ -33,6 +34,7 @@ export interface SaveData {
   inventory: Weapon[]
   settings: Settings
   ascension: AscensionState
+  pets: PetState
   savedAt: number
   /** Momento del guardado (ms epoch), para el progreso offline. */
   lastSavedTimestamp: number
@@ -104,6 +106,16 @@ function parseAscension(v: unknown): AscensionState {
   return out
 }
 
+function parsePets(v: unknown): PetState {
+  const o = asObj(v)
+  const out = newPetState()
+  const list = Array.isArray(o['unlocked']) ? o['unlocked'] : []
+  out.unlocked = [...new Set(list.filter(isPetId))]
+  const active = o['active']
+  out.active = isPetId(active) && out.unlocked.includes(active) ? active : null
+  return out
+}
+
 function parseUpgrades(v: unknown): UpgradeLevels {
   const o = asObj(v)
   const out = emptyUpgrades()
@@ -135,6 +147,7 @@ export function migrateSave(raw: unknown): LoadedGame {
     .slice(0, LIMITS.inventory)
   progress.ascension = parseAscension(o['ascension'])
   progress.ascension.bestWave = Math.max(progress.ascension.bestWave, progress.wave)
+  progress.pets = parsePets(o['pets'])
   const settings = o['settings'] === undefined ? { ...DEFAULT_SETTINGS } : sanitizeSettings(o['settings'])
   const ts = o['lastSavedTimestamp'] ?? o['savedAt']
   return {
@@ -162,6 +175,7 @@ export function serialize(progress: PlayerProgress, settings: Settings, stats: S
     inventory: progress.inventory.items,
     settings: { ...settings },
     ascension: progress.ascension,
+    pets: progress.pets,
     savedAt: now,
     lastSavedTimestamp: now,
   }

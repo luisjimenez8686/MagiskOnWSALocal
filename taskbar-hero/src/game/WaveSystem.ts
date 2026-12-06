@@ -7,8 +7,10 @@ export function isBossSlot(wave: number, waveKills: number): boolean {
   return wave % COMBAT.bossEvery === 0 && waveKills === COMBAT.enemiesPerWave - 1
 }
 
-export function nextEnemyType(rng: Rng, wave: number, waveKills: number): EnemyTypeId {
+/** `night`: probabilidad de enemigos nocturnos (Fantasma / Murciélago). */
+export function nextEnemyType(rng: Rng, wave: number, waveKills: number, nightChance = 0): EnemyTypeId {
   if (isBossSlot(wave, waveKills)) return 'boss'
+  if (nightChance > 0 && rng() < nightChance) return rng() < 0.5 ? 'ghost' : 'bat'
   const goblinChance = Math.min(0.6, 0.3 + wave * 0.02)
   return rng() < goblinChance ? 'goblin' : 'slime'
 }

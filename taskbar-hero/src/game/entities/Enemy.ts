@@ -1,7 +1,7 @@
 import { COMBAT } from '../config'
 import { Combatant } from './Combatant'
 
-export type EnemyTypeId = 'slime' | 'goblin' | 'boss' | 'pomodoro_boss'
+export type EnemyTypeId = 'slime' | 'goblin' | 'boss' | 'pomodoro_boss' | 'ghost' | 'bat' | 'chat_boss'
 
 export interface EnemyDef {
   id: EnemyTypeId
@@ -19,6 +19,8 @@ export interface EnemyDef {
   gold: number
   xp: number
   isBoss: boolean
+  /** Solo aparece de noche: +30% oro y probabilidad de botín. */
+  nocturnal?: boolean
 }
 
 /** Valores base (oleada 1). Se escalan con `scaleForWave`. */
@@ -52,6 +54,54 @@ export const ENEMY_DEFS: Readonly<Record<EnemyTypeId, EnemyDef>> = {
     gold: 5,
     xp: 8,
     isBoss: false,
+  },
+  ghost: {
+    id: 'ghost',
+    name: 'Fantasma',
+    width: 24,
+    height: 30,
+    color: '#c7d2fe',
+    hp: 40,
+    attack: 6,
+    attackSpeed: 0.9,
+    speed: 55,
+    range: 8,
+    gold: 5,
+    xp: 8,
+    isBoss: false,
+    nocturnal: true,
+  },
+  bat: {
+    id: 'bat',
+    name: 'Murciélago',
+    width: 24,
+    height: 20,
+    color: '#6d28d9',
+    hp: 28,
+    attack: 5,
+    attackSpeed: 1.4,
+    speed: 95,
+    range: 6,
+    gold: 4,
+    xp: 7,
+    isBoss: false,
+    nocturnal: true,
+  },
+  // Jefe del Chat (Twitch): invocado por votación de los espectadores.
+  chat_boss: {
+    id: 'chat_boss',
+    name: 'Jefe del Chat',
+    width: 48,
+    height: 48,
+    color: '#9146ff',
+    hp: 45 * 6,
+    attack: 9,
+    attackSpeed: 0.9,
+    speed: 35,
+    range: 10,
+    gold: 5 * 8,
+    xp: 60,
+    isBoss: true,
   },
   // Jefe de Oleada: 4x vida y 5x oro respecto a un enemigo normal (goblin).
   boss: {
@@ -108,6 +158,10 @@ export class Enemy extends Combatant {
   readonly gold: number
   readonly xp: number
   burn: Burn | null = null
+  /** Ralentización por Hielo (s restantes). */
+  chillTime = 0
+  /** Nombre mostrado (p. ej. el espectador que invocó al Jefe del Chat). */
+  displayName: string
   /** Tiempo desde la muerte (para retirarlo cuando acabe la animación). */
   deathTime = 0
 
@@ -119,7 +173,17 @@ export class Enemy extends Combatant {
     this.attack = Math.max(1, Math.round(def.attack * waveScale(wave, WAVE_SCALING.attack)))
     this.gold = Math.max(1, Math.round(def.gold * waveScale(wave, WAVE_SCALING.reward)))
     this.xp = Math.max(1, Math.round(def.xp * waveScale(wave, WAVE_SCALING.reward)))
+    this.displayName = def.name
     this.anim.loop('walk')
+  }
+
+  /** Velocidad de ataque actual (el Hielo la reduce). */
+  attackSpeedNow(chillMult: number): number {
+    return this.def.attackSpeed * (this.chillTime > 0 ? chillMult : 1)
+  }
+
+  tickChill(dt: number): void {
+    if (this.chillTime > 0) this.chillTime = Math.max(0, this.chillTime - dt)
   }
 
   get removable(): boolean {

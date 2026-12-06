@@ -344,6 +344,113 @@ const POMODORO_MAP = trimBottom([
   '......kkkkkkkkkkk.......',
 ])
 
+const GHOST_MAP = trimBottom([
+  '................',
+  '................',
+  '......kkkk......',
+  '....kkwwwwkk....',
+  '...kwwwwwwwwk...',
+  '...kwwkwwkwwk...',
+  '..kwwwkwwkwwwk..',
+  '..kwwwwwwwwwwk..',
+  '..kwwwwkkwwwwk..',
+  '..kwwwwwwwwwwk..',
+  '..kwwwwwwwwwwk..',
+  '..kwwwwwwwwwwk..',
+  '..kwwkwwwkwwwk..',
+  '..kwk.kwk.kwk...',
+  '...k...k...k....',
+])
+
+const BAT_MAP = trimBottom([
+  '................',
+  '................',
+  '................',
+  '......k..k......',
+  '.....kpkkpk.....',
+  'kk...kppppk...kk',
+  'kPk.kpprrppk.kPk',
+  'kPPkkppppppkkPPk',
+  'kPPPPkppppkPPPPk',
+  '.kPPPPkkkkPPPPk.',
+  '..kPkPk..kPkPk..',
+  '...k.k....k.k...',
+])
+
+const WOLF_MAP = trimBottom([
+  '................',
+  '................',
+  '................',
+  '................',
+  '................',
+  '..........k.k...',
+  '.........kgkgk..',
+  '.........kggggk.',
+  '.k......kgggwgkk',
+  'kgk....kgggggggk',
+  '.kgkkkkggggglgk.',
+  '..kgggggggggkk..',
+  '..kgggggggggk...',
+  '..kgGGGGGGggk...',
+  '..kgk.kgk.kgk...',
+  '..kkk.kkk.kkk...',
+])
+
+const CAT_MAP = trimBottom([
+  '................',
+  '................',
+  '................',
+  '................',
+  '................',
+  '................',
+  '..........k..k..',
+  '.........kbkkbk.',
+  '.k.......kbbbbk.',
+  'kbk......kybybk.',
+  '.kbk.....kbbbbk.',
+  '..kbkkkkkkbbbk..',
+  '..kbbbbbbbbbk...',
+  '..kbbbbbbbbbk...',
+  '..kbk.kbk.kbk...',
+  '..kkk.kkk.kkk...',
+])
+
+const FAIRY_MAP = trimBottom([
+  '................',
+  '................',
+  '................',
+  '................',
+  '.kk.......kk....',
+  'kwwk.kkk.kwwk...',
+  'kwwwkkssskwwwk..',
+  '.kwwwkswskwwk...',
+  '..kwwkssskwk....',
+  '...kkkpppkk.....',
+  '....kpppppk.....',
+  '.....kpppk......',
+  '......kyk.......',
+  '.......k........',
+])
+
+const DRAGON_MAP = trimBottom([
+  '................',
+  '................',
+  '................',
+  '................',
+  '....kk..........',
+  '...kWWk...kkk...',
+  '..kWWWWk.kRRRk..',
+  '..kWWWWWkRRRwRk.',
+  '...kWWWkRRRRRRRk',
+  '.....kkRRRRRkkk.',
+  '.k..kRRRRRRRk...',
+  'kRk.kRRyyyRRk...',
+  '.kRkkRRyyyRRk...',
+  '..kRRRRRRRRk....',
+  '...kkRk.kRk.....',
+  '.....kk..kk.....',
+])
+
 function mapPose(map: readonly string[], palette: Palette, size: number): Pose {
   return (ctx) => drawMap(ctx, map, palette, 0, size - map.length)
 }
@@ -390,6 +497,24 @@ export function generateProceduralSheet(key: SpriteKey): GeneratedSheet {
         mapPose(BOSS_MAP, { k: OUTLINE, P: '#a855f7', p: '#6b21a8', w: '#f5f5f4', y: '#fde047' }, 24),
         1,
       )
+    case 'ghost':
+      return creatureSheet(16, mapPose(GHOST_MAP, { k: '#312e81', w: '#e0e7ff' }, 16), 3)
+    case 'bat':
+      return creatureSheet(16, mapPose(BAT_MAP, { k: OUTLINE, p: '#4c1d95', P: '#6d28d9', r: '#f87171' }, 16), 3)
+    case 'chat_boss':
+      return creatureSheet(
+        24,
+        mapPose(BOSS_MAP, { k: OUTLINE, P: '#9146ff', p: '#5b21b6', w: '#f5f5f4', y: '#ffffff' }, 24),
+        1,
+      )
+    case 'pet_wolf':
+      return creatureSheet(16, mapPose(WOLF_MAP, { k: OUTLINE, g: '#9ca3af', G: '#e5e7eb', w: '#ffffff', l: '#f87171' }, 16), 2)
+    case 'pet_cat':
+      return creatureSheet(16, mapPose(CAT_MAP, { k: '#0b0b12', b: '#27272a', y: '#facc15' }, 16), 2)
+    case 'pet_fairy':
+      return creatureSheet(16, mapPose(FAIRY_MAP, { k: '#7c3aed', w: '#e0f2fe', s: SKIN, p: '#f472b6', y: '#fde047' }, 16), 2)
+    case 'pet_dragon':
+      return creatureSheet(16, mapPose(DRAGON_MAP, { k: OUTLINE, R: '#dc2626', W: '#fca5a5', w: '#ffffff', y: '#fde047' }, 16), 1)
     case 'pomodoro_boss':
       return creatureSheet(
         24,

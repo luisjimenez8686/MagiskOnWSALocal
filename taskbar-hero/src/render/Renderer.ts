@@ -2,6 +2,9 @@ import type { ClassId } from '../game/classes/ClassRegistry'
 import { ENERGY } from '../game/config'
 import type { Combatant } from '../game/entities/Combatant'
 import type { Enemy } from '../game/entities/Enemy'
+import type { Pet, PetId } from '../game/entities/PetSystem'
+import { ENCHANTS } from '../game/items/ForgeSystem'
+import type { DayPhase } from '../game/world/DayNightSystem'
 import type { Projectile } from '../game/entities/ProjectileSystem'
 import type { FloatingTextKind } from '../game/FloatingText'
 import { formatClock, formatNumber } from '../game/format'
@@ -46,6 +49,21 @@ const HERO_SPRITE: Readonly<Record<ClassId, SpriteKey>> = {
   mage: 'hero_mage',
 }
 
+const PET_SPRITE: Readonly<Record<PetId, SpriteKey>> = {
+  wolf: 'pet_wolf',
+  fairy: 'pet_fairy',
+  dragon: 'pet_dragon',
+  cat: 'pet_cat',
+}
+
+/** Mezcla un color #rrggbb hacia otro (tinte del atardecer en partículas). */
+function mixHex(a: string, b: string, t: number): string {
+  if (a.length !== 7 || b.length !== 7) return a
+  const ch = (hex: string, i: number): number => parseInt(hex.slice(i, i + 2), 16)
+  const out = [1, 3, 5].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * t))
+  return `#${out.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+}
+
 /**
  * Dibuja el estado del juego en el Canvas. Solo lee el estado, nunca lo modifica.
  * Trabaja en píxeles lógicos (CSS) y escala por devicePixelRatio. Pixel art sin suavizado.
@@ -58,6 +76,8 @@ export class Renderer {
   private dpr = 1
   private hudText = ''
   private hudWidth = 0
+  private phase: DayPhase = 'day'
+  private readonly duskColors = new Map<string, string>()
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -101,13 +121,15 @@ export class Renderer {
     ctx.save()
     ctx.translate(shake.offsetX, shake.offsetY)
 
-    this.biome.draw(ctx, world.biome, this.width, this.height)
+    this.phase = world.dayNight.phase
+    this.biome.draw(ctx, world.biome, this.width, this.height, this.phase)
 
     if (world.camp.active) this.drawCampfire(world.camp.fireX, world.feetY, world.biome.time)
     this.drawWorldEvents(world)
     const combat = world.combat
     for (const d of combat.dying) this.drawEnemy(d)
     if (combat.enemy) this.drawEnemy(combat.enemy)
+    if (world.pet) this.drawPet(world.pet)
     this.drawHero(world)
     for (const p of combat.projectiles.projectiles) this.drawProjectile(p)
     this.drawParticles(world)
@@ -193,6 +215,14 @@ export class Renderer {
     // Junto a la fogata el héroe se sienta (sprite achatado).
     const top = this.drawCombatant(hero, sheet, false, 1, world.camp.active ? 0.82 : 1)
     if (hero.dead) return
+    const enchant = world.progress.inventory.equipped?.enchant
+    if (enchant) {
+      // Chispa del encantamiento junto al arma.
+      const t = Math.floor(world.biome.time * 8)
+      const colors = ENCHANTS[enchant].particles
+      ctx.fillStyle = colors[t % colors.length] ?? '#ffffff'
+      ctx.fillRect(Math.round(hero.right + 2 + (t % 3)), Math.round(hero.centerY - 8 - ((t * 5) % 9)), 2, 2)
+    }
     const barY = Math.min(top, hero.feetY - hero.height) - 9
     this.drawBar(hero.centerX, barY, Math.max(30, hero.width), 4, hero.hp / hero.maxHp, hpColor(hero.hp / hero.maxHp))
     // Energía / Ultimate (o tiempo restante de Frenesí).
@@ -203,14 +233,55 @@ export class Renderer {
   private drawEnemy(enemy: Enemy): void {
     const sheet = this.sprites[enemy.def.id]
     const fade = enemy.dead ? Math.max(0, 1 - enemy.deathTime / 0.45) : 1
-    this.drawShadow(enemy, fade)
-    const top = this.drawCombatant(enemy, sheet, true, enemy.dead ? 0.4 + 0.6 * fade : 1)
+    const base = enemy.def.id === 'ghost' ? 0.72 : 1
+    this.drawShadow(enemy, fade * base)
+    const top = this.drawCombatant(enemy, sheet, true, (enemy.dead ? 0.4 + 0.6 * fade : 1) * base)
     if (enemy.dead) return
     const barY = Math.min(top, enemy.feetY - enemy.height) - 7
-    this.drawBar(enemy.centerX, barY, Math.max(26, enemy.width), 4, enemy.hp / enemy.maxHp, '#ef4444')
+    const barW = Math.max(26, enemy.width)
+    this.drawBar(enemy.centerX, barY, barW, 4, enemy.hp / enemy.maxHp, '#ef4444')
+    const ctx = this.ctx
+    let ix = Math.round(enemy.centerX + barW / 2 + 2)
     if (enemy.burn) {
-      this.ctx.fillStyle = '#fb923c'
-      this.ctx.fillRect(Math.round(enemy.centerX + Math.max(26, enemy.width) / 2 + 2), barY, 3, 4)
+      ctx.fillStyle = '#fb923c'
+      ctx.fillRect(ix, barY, 3, 4)
+      ix += 4
+    }
+    if (enemy.chillTime > 0) {
+      ctx.fillStyle = '#7dd3fc'
+      ctx.fillRect(ix, barY, 3, 4)
+    }
+    if (enemy.def.id === 'chat_boss') {
+      ctx.font = `bold 10px ${FONT}`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'bottom'
+      ctx.lineWidth = 3
+      ctx.strokeStyle = 'rgba(20, 12, 4, 0.9)'
+      ctx.strokeText(enemy.displayName, Math.round(enemy.centerX), barY - 2)
+      ctx.fillStyle = '#c4b5fd'
+      ctx.fillText(enemy.displayName, Math.round(enemy.centerX), barY - 2)
+    }
+  }
+
+  private drawPet(pet: Pet): void {
+    const sheet = this.sprites[PET_SPRITE[pet.def.id]]
+    this.drawShadow({ centerX: pet.centerX, feetY: pet.feetY, width: pet.width * 0.8 }, pet.def.flying ? 0.5 : 1)
+    const target = { centerX: pet.centerX, feetY: pet.drawFeetY, anim: pet.anim }
+    const top = this.drawSprite(target, sheet, { offsetX: pet.actionTime > 0 ? 3 : 0 })
+    if (pet.loveTime > 0) {
+      // Corazón pixel art al acariciarla.
+      const ctx = this.ctx
+      const x = Math.round(pet.centerX - 3)
+      const y = Math.round(top - 10 - (1.2 - pet.loveTime) * 8)
+      ctx.globalAlpha = Math.min(1, pet.loveTime * 2)
+      ctx.fillStyle = '#f472b6'
+      ctx.fillRect(x, y, 2, 2)
+      ctx.fillRect(x + 4, y, 2, 2)
+      ctx.fillRect(x - 1, y + 1, 8, 2)
+      ctx.fillRect(x, y + 3, 6, 1)
+      ctx.fillRect(x + 1, y + 4, 4, 1)
+      ctx.fillRect(x + 2, y + 5, 2, 1)
+      ctx.globalAlpha = 1
     }
   }
 
@@ -298,7 +369,17 @@ export class Renderer {
       ctx.fillRect(x - 15, y + 2, 3, 2)
       return
     }
-    // Bola de fuego brillante.
+    // Bola de fuego brillante (violeta si es apoyo del chat).
+    if (p.owner === 'support') {
+      ctx.fillStyle = 'rgba(145, 70, 255, 0.3)'
+      ctx.fillRect(x - 7, y - 7, 14, 14)
+      ctx.fillStyle = '#9146ff'
+      ctx.fillRect(x - 5, y - 3, 10, 6)
+      ctx.fillRect(x - 3, y - 5, 6, 10)
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(x - 2, y - 2, 4, 4)
+      return
+    }
     ctx.fillStyle = 'rgba(251, 146, 60, 0.25)'
     ctx.fillRect(x - 7, y - 7, 14, 14)
     ctx.fillStyle = '#f97316'
@@ -314,7 +395,7 @@ export class Renderer {
     for (const p of ps.particles) {
       const t = p.age / p.life
       ctx.globalAlpha = t < 0.6 ? 1 : Math.max(0, 1 - (t - 0.6) / 0.4)
-      ctx.fillStyle = p.color
+      ctx.fillStyle = this.phase === 'dusk' ? this.duskColor(p.color) : p.color
       ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size)
     }
     // Arco de corte (slash) de los críticos.
@@ -328,6 +409,15 @@ export class Renderer {
       ctx.stroke()
     }
     ctx.globalAlpha = 1
+  }
+
+  private duskColor(color: string): string {
+    let c = this.duskColors.get(color)
+    if (!c) {
+      c = mixHex(color, '#fb923c', 0.22)
+      this.duskColors.set(color, c)
+    }
+    return c
   }
 
   private drawFloatingTexts(world: GameWorld): void {
@@ -378,7 +468,8 @@ export class Renderer {
   private drawHud(world: GameWorld): number {
     const ctx = this.ctx
     const p = world.progress
-    let text = `Nv. ${p.level} | Oleada ${p.wave} | Oro: ${formatNumber(p.gold)} | ${world.biome.current.name}`
+    const phaseIcon = this.phase === 'night' ? ' ☾' : this.phase === 'dusk' ? ' ◐' : ''
+    let text = `Nv. ${p.level} | Oleada ${p.wave} | Oro: ${formatNumber(p.gold)} | ${world.biome.current.name}${phaseIcon}`
     const pomo = world.pomodoro
     let timer = ''
     if (pomo.state === 'focus') timer = ` Foco ${formatClock(world.pomodoroRemaining())}`

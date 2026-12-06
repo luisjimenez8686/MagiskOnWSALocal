@@ -2,8 +2,10 @@ import type { ClassConfig } from './classes/ClassRegistry'
 import { COMBAT, HERO_BASE } from './config'
 import { Enemy } from './entities/Enemy'
 import type { Hero } from './entities/Hero'
-import { ProjectileSystem, type Projectile } from './entities/ProjectileSystem'
+import { ProjectileSystem, type Projectile, type ProjectileKind, type ProjectileOwner } from './entities/ProjectileSystem'
 import type { Fx } from './Fx'
+import { ENCHANT_EFFECTS, ENCHANTS } from './items/ForgeSystem'
+import type { Enchant } from './items/WeaponSystem'
 import { randRange, type Rng } from './types'
 
 /** Estadísticas efectivas del héroe en este instante (con buffs). */
@@ -21,9 +23,11 @@ export interface CombatHooks {
   onEnemyKilled(enemy: Enemy): void
   /** Desplazamiento del mundo cuando el héroe avanza anclado. */
   onScroll(dx: number): void
+  /** Encantamiento del arma equipada. */
+  enchant(): Enchant | null
 }
 
-type DamageSource = 'auto' | 'manual' | 'burn' | 'extra'
+type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet'
 
 const BURN_COLORS = ['#fb923c', '#f97316', '#fde047'] as const
 
@@ -111,7 +115,7 @@ export class CombatSystem {
         hero.beginAttack(this.hooks.effectiveStats().attackSpeed)
       }
       if (gap <= enemy.def.range + 0.5 && enemy.attackCooldown <= 0 && !enemy.isAttacking) {
-        enemy.beginAttack(enemy.def.attackSpeed)
+        enemy.beginAttack(enemy.attackSpeedNow(ENCHANT_EFFECTS.ice.attackSpeedMult))
       }
     }
     if (heroImpact && enemy && !enemy.dead && !hero.dead) this.heroStrike(enemy, cls)
@@ -119,8 +123,9 @@ export class CombatSystem {
       this.enemyStrike(enemy)
     }
 
-    // --- Quemadura ---
+    // --- Quemadura y Hielo ---
     if (enemy && !enemy.dead) {
+      enemy.tickChill(dt)
       const burn = enemy.tickBurn(dt)
       if (burn > 0) this.damageEnemy(enemy, burn, false, 'burn')
     }
@@ -177,6 +182,7 @@ export class CombatSystem {
     const damage = this.rollDamage(stats.attack) * (crit ? HERO_BASE.critMultiplier : 1)
     if (cls.attackKind === 'melee') {
       this.damageEnemy(enemy, damage, crit, 'auto')
+      this.applyEnchant(enemy, stats.attack)
       return
     }
     const y = this.hero.centerY - 2
@@ -189,11 +195,59 @@ export class CombatSystem {
 
   private projectileHit(p: Projectile, enemy: Enemy, cls: ClassConfig): void {
     if (p.kind === 'fireball') this.fx.particles.puff(enemy.x + 2, p.y, BURN_COLORS, 4, 4)
-    this.damageEnemy(enemy, p.damage, p.crit, 'auto')
-    if (p.burn && cls.burn && !enemy.dead) {
-      const atk = this.hooks.effectiveStats().attack
+    if (p.label) this.fx.text(p.label, enemy.centerX, enemy.feetY - enemy.height - 18, 'info', '#c4b5fd')
+    this.damageEnemy(enemy, p.damage, p.crit, p.owner === 'hero' ? 'auto' : 'pet')
+    if (p.owner !== 'hero' || enemy.dead) return
+    const atk = this.hooks.effectiveStats().attack
+    if (p.burn && cls.burn) {
       enemy.applyBurn(Math.max(1, Math.round(atk * cls.burn.damageRatio)), cls.burn.ticks, cls.burn.duration)
     }
+    this.applyEnchant(enemy, atk)
+  }
+
+  /** Efecto del encantamiento del arma tras un golpe automático del héroe. */
+  private applyEnchant(enemy: Enemy, attack: number): void {
+    const enchant = this.hooks.enchant()
+    if (!enchant || enemy.dead) return
+    const colors = ENCHANTS[enchant].particles
+    this.fx.particles.puff(enemy.centerX, enemy.centerY, colors, 3, 6)
+    switch (enchant) {
+      case 'fire': {
+        const fx = ENCHANT_EFFECTS.fire
+        enemy.applyBurn(Math.max(1, Math.round(attack * fx.damageRatio)), fx.ticks, fx.duration)
+        break
+      }
+      case 'ice':
+        enemy.chillTime = ENCHANT_EFFECTS.ice.duration
+        break
+      case 'lightning':
+        if (this.rng() < ENCHANT_EFFECTS.lightning.chance) {
+          this.fx.particles.puff(enemy.centerX, enemy.feetY - enemy.height, colors, 5, 3)
+          this.damageEnemy(enemy, this.rollDamage(attack * ENCHANT_EFFECTS.lightning.damageRatio), false, 'extra')
+        }
+        break
+    }
+  }
+
+  /** Daño directo de una mascota (mordisco del lobo). */
+  petDamage(damage: number): boolean {
+    const enemy = this.enemy
+    if (!enemy || enemy.dead) return false
+    this.damageEnemy(enemy, Math.max(1, Math.round(damage)), false, 'pet')
+    return true
+  }
+
+  /** Proyectil de apoyo (mascota o espectador de Twitch) contra el enemigo actual. */
+  fireSupport(kind: ProjectileKind, x: number, y: number, damage: number, owner: ProjectileOwner, label: string | null = null): boolean {
+    const enemy = this.enemy
+    if (!enemy || enemy.dead || this.hero.dead) return false
+    this.projectiles.fire(kind, x, y, enemy, Math.max(1, Math.round(damage)), false, false, owner, label)
+    return true
+  }
+
+  /** Distancia horizontal héroe → enemigo actual. */
+  get enemyGap(): number {
+    return this.gap()
   }
 
   private enemyStrike(enemy: Enemy): void {
@@ -228,6 +282,10 @@ export class CombatSystem {
     if (source === 'burn') {
       this.fx.text(String(damage), tx, top, 'damage', '#fb923c')
       this.fx.particles.puff(enemy.centerX, enemy.centerY, BURN_COLORS, 3, 6)
+    } else if (source === 'pet' || source === 'extra') {
+      this.fx.text(String(damage), tx, top - 8, 'damage', source === 'pet' ? '#c4b5fd' : '#fde047')
+      this.fx.particles.hitSparks(enemy.x + 3, enemy.centerY, false)
+      this.fx.events.push({ type: 'hit', crit: false, target: 'enemy' })
     } else {
       this.fx.text(crit ? `${damage}!` : String(damage), tx, top, crit ? 'crit' : 'damage')
       if (crit) this.fx.bus.emit({ type: 'crit' })
@@ -236,7 +294,7 @@ export class CombatSystem {
       this.fx.events.push(source === 'manual' ? { type: 'manualHit' } : { type: 'hit', crit, target: 'enemy' })
     }
     const lifesteal = this.hooks.classConfig().lifesteal
-    if (lifesteal > 0 && !this.hero.dead) this.hero.heal(damage * lifesteal)
+    if (lifesteal > 0 && source !== 'pet' && !this.hero.dead) this.hero.heal(damage * lifesteal)
     if (killed) this.killEnemy(enemy)
   }
 

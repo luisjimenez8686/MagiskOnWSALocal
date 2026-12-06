@@ -2,7 +2,10 @@ import { CLASS_IDS, CLASSES, type ClassId } from '../game/classes/ClassRegistry'
 import type { GameWorld } from '../game/GameWorld'
 import { formatStat, RARITIES, type Weapon, type WeaponStatKey } from '../game/items/WeaponSystem'
 import { LIMITS } from '../game/config'
+import { ENCHANTS } from '../game/items/ForgeSystem'
 import { h, setDisabled, setText, toggleClass } from './dom'
+import { ForgeSection } from './ForgeSection'
+import { PetsSection } from './PetsSection'
 import type { Tab, UiCallbacks } from './types'
 
 function describeWeapon(w: Weapon): string {
@@ -36,6 +39,8 @@ export class EquipmentTab implements Tab {
   private readonly count = h('span', { class: 'muted small' })
   private readonly sellAll: HTMLButtonElement
   private signature = ''
+  private readonly forge: ForgeSection
+  private readonly pets: PetsSection
 
   constructor(
     private readonly world: GameWorld,
@@ -61,6 +66,8 @@ export class EquipmentTab implements Tab {
         this.refresh(world)
       },
     }, 'Vender Común/Raro')
+    this.forge = new ForgeSection(world, cb)
+    this.pets = new PetsSection(world, cb)
     this.el = h(
       'div',
       { class: 'tab' },
@@ -70,6 +77,8 @@ export class EquipmentTab implements Tab {
       this.equipped,
       h('div', { class: 'row tight' }, h('div', { class: 'label grow' }, 'Inventario ', this.count), this.sellAll),
       this.grid,
+      this.forge.el,
+      this.pets.el,
     )
   }
 
@@ -82,8 +91,11 @@ export class EquipmentTab implements Tab {
     const sig = `${inv.equipped?.id ?? '-'}|${inv.items.map((w) => w.id).join(',')}`
     setText(this.count, `${inv.items.length}/${LIMITS.inventory}`)
     setDisabled(this.sellAll, !inv.items.some((w) => w.rarity === 'common' || w.rarity === 'rare'))
-    if (sig === this.signature) return
-    this.signature = sig
+    this.forge.refresh(world)
+    this.pets.refresh(world)
+    const ench = inv.equipped?.enchant ?? '-'
+    if (sig + ench === this.signature) return
+    this.signature = sig + ench
     this.renderEquipped(inv.equipped)
     this.renderGrid(inv.items)
   }
@@ -99,7 +111,7 @@ export class EquipmentTab implements Tab {
     this.equipped.style.borderColor = color
     this.equipped.title = describeWeapon(weapon)
     this.equipped.append(
-      h('div', { class: 'grow' }, h('b', { style: `color:${color}` }, weapon.name), h('div', { class: 'muted small' }, shortStats(weapon))),
+      h('div', { class: 'grow' }, h('b', { style: `color:${color}` }, weapon.name, weapon.enchant ? ` [${ENCHANTS[weapon.enchant].name}]` : ''), h('div', { class: 'muted small' }, shortStats(weapon))),
       h('button', {
         class: 'small-btn',
         onclick: () => {

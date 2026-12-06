@@ -3,6 +3,9 @@ import { CombatSystem, type EffectiveStats } from './CombatSystem'
 import { CRIT_HARD_CAP, ENERGY, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
 import { Hero } from './entities/Hero'
+import { Pet, PET_DEFS, PET_TUNING, petModifiers, type PetId } from './entities/PetSystem'
+import { enchantCost, enchantEquipped, ENCHANTS, fuse, fuseCost, type FusableRarity } from './items/ForgeSystem'
+import { DAY_NIGHT, DayNightSystem, PHASE_LABEL, type DayPhaseOverride } from './world/DayNightSystem'
 import { formatNumber } from './format'
 import { Fx } from './Fx'
 import {
@@ -14,6 +17,7 @@ import {
   sellWeapon,
   unequipWeapon,
   type DropSource,
+  type Enchant,
 } from './items/WeaponSystem'
 import { PomodoroSystem } from './PomodoroSystem'
 import { ascend, buyPerk, canAscend, perkModifiers, soulsForWave, type PerkId } from './progression/AscensionSystem'
@@ -43,6 +47,9 @@ export class GameWorld {
   readonly biome: BiomeSystem
   readonly camp = new CampSystem()
   readonly worldEvents: WorldEventSystem
+  readonly dayNight: DayNightSystem
+  /** Mascota activa en el mundo (null si ninguna). */
+  pet: Pet | null = null
   /** Recompensa offline pendiente de reclamar (modal de bienvenida). */
   pendingOffline: OfflineReward | null = null
   width = 800
@@ -54,7 +61,9 @@ export class GameWorld {
   constructor(
     private readonly rng: Rng = Math.random,
     private readonly now: () => number = Date.now,
+    hourNow: () => number = () => new Date(now()).getHours(),
   ) {
+    this.dayNight = new DayNightSystem(hourNow)
     this.stats = this.computeStats()
     this.hero = new Hero(this.stats.maxHp)
     this.fx = new Fx(rng)
@@ -66,6 +75,7 @@ export class GameWorld {
       createNextEnemy: () => this.createNextEnemy(),
       onEnemyKilled: (e) => this.onEnemyKilled(e),
       onScroll: (dx) => this.biome.scroll(dx),
+      enchant: () => this.progress.inventory.equipped?.enchant ?? null,
     })
     this.hero.x = Math.round(this.width * HERO_BASE.startRatio)
     this.layout()
@@ -93,9 +103,14 @@ export class GameWorld {
     return perkModifiers(this.progress.ascension, this.progress.wave)
   }
 
-  /** Multiplicador total de oro (Pomodoro + Ascensión). */
+  /** Multiplicador permanente de oro (Ascensión + mascota). */
+  get passiveGoldMult(): number {
+    return this.perks.goldMult * petModifiers(this.progress.pets).goldMult
+  }
+
+  /** Multiplicador total de oro (Pomodoro + Ascensión + mascota). */
   get goldMult(): number {
-    return this.pomodoro.rewardMult * this.perks.goldMult
+    return this.pomodoro.rewardMult * this.passiveGoldMult
   }
 
   get canAscend(): boolean {
@@ -136,8 +151,10 @@ export class GameWorld {
 
   update(dt: number): void {
     if (this.pomodoro.update(this.now())) this.summonPomodoroBoss()
+    if (this.dayNight.update(dt)) this.onPhaseChanged()
     this.updateCamp(dt)
     this.combat.update(dt)
+    this.updatePet(dt, this.hero.anim.name === 'walk')
     this.updateWorldEvents(dt)
     this.biome.update(dt, this.width, this.groundTop)
     this.fx.update(dt)
@@ -158,7 +175,8 @@ export class GameWorld {
       this.worldEvents.hitGoblin(x, y) ||
       this.worldEvents.hitMerchant(x, y) ||
       this.combat.enemy?.hitTest(x, y) === true ||
-      this.hero.hitTest(x, y)
+      this.hero.hitTest(x, y) ||
+      this.pet?.hitTest(x, y) === true
     )
   }
 
@@ -183,6 +201,11 @@ export class GameWorld {
       } else if (!hero.dead) {
         this.fx.text(`Listo en ${Math.ceil(hero.boostCooldown)}s`, hero.centerX, hero.feetY - hero.height - 14, 'info')
       }
+      return true
+    }
+    if (this.pet?.hitTest(x, y)) {
+      this.pet.pet()
+      this.fx.particles.puff(this.pet.centerX, this.pet.drawFeetY - this.pet.height, ['#f472b6', '#fbcfe8'], 4, 4)
       return true
     }
     return false
@@ -295,7 +318,7 @@ export class GameWorld {
   /** Calcula la recompensa offline al cargar (se reclama desde el modal). */
   computeOffline(lastSavedTimestamp: number | null): OfflineReward | null {
     if (lastSavedTimestamp === null) return null
-    this.pendingOffline = computeOfflineReward(this.now() - lastSavedTimestamp, this.stats, this.progress.wave, this.perks.goldMult)
+    this.pendingOffline = computeOfflineReward(this.now() - lastSavedTimestamp, this.stats, this.progress.wave, this.passiveGoldMult)
     return this.pendingOffline
   }
 
@@ -390,6 +413,137 @@ export class GameWorld {
     return 'ok'
   }
 
+  // ---------- Mascotas ----------
+
+  unlockPet(id: PetId): boolean {
+    const def = PET_DEFS[id]
+    const pets = this.progress.pets
+    if (pets.unlocked.includes(id)) return false
+    if (def.currency === 'gold') {
+      if (this.progress.gold < def.cost) return false
+      this.progress.gold -= def.cost
+    } else {
+      if (this.progress.ascension.souls < def.cost) return false
+      this.progress.ascension.souls -= def.cost
+    }
+    pets.unlocked.push(id)
+    this.fx.bus.emit({ type: 'pet_unlocked', pet: id })
+    this.setActivePet(id)
+    return true
+  }
+
+  /** Activa una mascota desbloqueada (o ninguna con null). */
+  setActivePet(id: PetId | null): void {
+    const pets = this.progress.pets
+    if (id !== null && !pets.unlocked.includes(id)) return
+    pets.active = id
+    this.syncPet()
+    this.refreshStats('keepRatio')
+    if (this.pet) this.fx.particles.puff(this.pet.centerX, this.feetY - 10, ['#fde047', '#ffffff'], 6, 8)
+    this.requestSave()
+  }
+
+  private syncPet(): void {
+    const active = this.progress.pets.active
+    if (!active) {
+      this.pet = null
+      return
+    }
+    if (this.pet?.def.id === active) return
+    this.pet = new Pet(PET_DEFS[active])
+    this.pet.x = this.hero.x - this.pet.width - PET_TUNING.followOffset
+    this.pet.feetY = this.feetY
+  }
+
+  private updatePet(dt: number, heroMoving: boolean): void {
+    const pet = this.pet
+    if (!pet) return
+    pet.update(dt, this.hero.x, this.feetY, heroMoving && !this.hero.dead && !this.combat.resting)
+    // El gato atrapa al goblin del tesoro si pasa cerca.
+    const g = this.worldEvents.goblin
+    if (pet.def.id === 'cat' && g && !g.caught && Math.abs(g.centerX - pet.centerX) < PET_TUNING.catchRadius) {
+      pet.use()
+      this.fx.text('¡Miau!', pet.centerX, pet.drawFeetY - pet.height - 6, 'info', '#e5e7eb')
+      this.catchGoblin(true)
+      return
+    }
+    if (!pet.ready || this.hero.dead || this.camp.active) return
+    const atk = this.stats.attack
+    switch (pet.def.id) {
+      case 'wolf':
+        if (this.combat.enemyGap > PET_TUNING.biteRange) return
+        pet.use()
+        this.combat.petDamage(atk * PET_TUNING.biteRatio)
+        break
+      case 'fairy': {
+        const h = this.hero
+        if (h.hp >= h.maxHp) return
+        pet.use()
+        const amount = Math.max(1, Math.round(h.maxHp * PET_TUNING.healRatio))
+        h.heal(amount)
+        this.fx.text(`+${amount}`, h.centerX, h.feetY - h.height - 4, 'heal')
+        this.fx.particles.puff(h.centerX, h.centerY, ['#86efac', '#f0abfc', '#ffffff'], 5, 8)
+        break
+      }
+      case 'dragon':
+        if (this.combat.enemyGap > PET_TUNING.fireballRange) return
+        if (this.combat.fireSupport('fireball', pet.x + pet.width, pet.drawFeetY - pet.height / 2, atk * PET_TUNING.fireballRatio, 'pet')) {
+          pet.use()
+        }
+        break
+      case 'cat':
+        break
+    }
+  }
+
+  // ---------- Forja ----------
+
+  fuseWeapons(rarity: FusableRarity): 'ok' | 'gold' | 'items' {
+    const cost = fuseCost(rarity, this.progress.wave)
+    if (this.progress.gold < cost) return 'gold'
+    const weapon = fuse(this.progress.inventory, rarity, this.progress.wave, this.rng)
+    if (!weapon) return 'items'
+    this.progress.gold -= cost
+    const h = this.hero
+    this.fx.text(`¡${weapon.name}!`, h.centerX, h.feetY - h.height - 30, 'loot', RARITIES[weapon.rarity].color)
+    this.fx.particles.goldenAura(h.centerX, h.feetY, h.width, 10)
+    this.fx.events.push({ type: 'loot', rarity: weapon.rarity })
+    this.fx.bus.emit({ type: 'forge_used', kind: 'fuse' })
+    this.fx.bus.emit({ type: 'weapon_looted', rarity: weapon.rarity })
+    this.requestSave()
+    return 'ok'
+  }
+
+  enchantWeapon(enchant: Enchant): 'ok' | 'gold' | 'none' {
+    const cost = enchantCost(this.progress.wave)
+    if (this.progress.gold < cost) return 'gold'
+    if (!enchantEquipped(this.progress.inventory, enchant)) return 'none'
+    this.progress.gold -= cost
+    const h = this.hero
+    const def = ENCHANTS[enchant]
+    this.fx.text(`¡Encantamiento de ${def.name}!`, h.centerX, h.feetY - h.height - 22, 'info', def.color)
+    this.fx.particles.puff(h.centerX, h.centerY, def.particles, 10, 12)
+    this.fx.events.push({ type: 'boost' })
+    this.fx.bus.emit({ type: 'forge_used', kind: 'enchant' })
+    this.requestSave()
+    return 'ok'
+  }
+
+  // ---------- Día / noche ----------
+
+  /** Botón de prueba: fuerza día / atardecer / noche (o vuelve a la hora real). */
+  cycleDayNight(): DayPhaseOverride {
+    const o = this.dayNight.cycleOverride()
+    this.onPhaseChanged()
+    return o
+  }
+
+  private onPhaseChanged(): void {
+    const phase = this.dayNight.phase
+    const msg = phase === 'night' ? 'Cae la noche: fantasmas y murciélagos (+30% botín)' : PHASE_LABEL[phase]
+    this.fx.notify(msg, 3)
+  }
+
   // ---------- Persistencia ----------
 
   toSaveData(): SaveData {
@@ -400,6 +554,7 @@ export class GameWorld {
     this.progress = game.progress
     this.settings = game.settings
     this.biome.setWave(this.progress.wave)
+    this.syncPet()
     this.refreshStats('full')
   }
 
@@ -412,6 +567,7 @@ export class GameWorld {
     this.combat.enemy = null
     this.combat.projectiles.clear()
     this.hero.revive()
+    this.syncPet()
     this.refreshStats('full')
     this.requestSave()
   }
@@ -430,7 +586,7 @@ export class GameWorld {
       classId: p.classId,
       upgrades: p.upgrades,
       weapon: p.inventory.equipped,
-      attackMult: perkModifiers(p.ascension, p.wave).damageMult,
+      attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult,
     })
   }
 
@@ -448,7 +604,8 @@ export class GameWorld {
 
   private createNextEnemy(): Enemy {
     const p = this.progress
-    return new Enemy(ENEMY_DEFS[nextEnemyType(this.rng, p.wave, p.waveKills)], p.wave)
+    const nightChance = this.dayNight.isNight ? DAY_NIGHT.nightEnemyChance : 0
+    return new Enemy(ENEMY_DEFS[nextEnemyType(this.rng, p.wave, p.waveKills, nightChance)], p.wave)
   }
 
   private summonPomodoroBoss(): void {
@@ -462,7 +619,8 @@ export class GameWorld {
 
   private onEnemyKilled(enemy: Enemy): void {
     const p = this.progress
-    const gold = Math.round(enemy.gold * this.goldMult)
+    const nocturnal = enemy.def.nocturnal === true
+    const gold = Math.round(enemy.gold * this.goldMult * (nocturnal ? DAY_NIGHT.nightGoldMult : 1))
     const xp = Math.round(enemy.xp * this.pomodoro.rewardMult)
     const x = enemy.centerX
     const top = enemy.feetY - enemy.height
@@ -491,10 +649,10 @@ export class GameWorld {
       }
     }
 
-    this.fx.bus.emit({ type: 'enemy_killed', enemy: enemy.def.id, boss: enemy.def.isBoss, night: false })
+    this.fx.bus.emit({ type: 'enemy_killed', enemy: enemy.def.id, boss: enemy.def.isBoss, night: nocturnal })
     if (enemy.def.isBoss) this.fx.bus.emit({ type: 'boss_killed', enemy: enemy.def.id })
     this.gainXp(xp)
-    this.rollLoot(source, x, top)
+    this.rollLoot(source, x, top, nocturnal ? DAY_NIGHT.nightDropMult : 1)
     this.requestSave()
   }
 

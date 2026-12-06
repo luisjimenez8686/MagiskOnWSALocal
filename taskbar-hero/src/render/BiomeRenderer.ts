@@ -1,4 +1,5 @@
 import { GROUND_HEIGHT } from '../game/config'
+import type { DayPhase } from '../game/world/DayNightSystem'
 import { decorPositions, decorWorldIndex, type BiomeId, type BiomeSystem } from '../game/world/BiomeSystem'
 import { createCanvas, ctx2d, drawMap, type Palette } from './sprites/pixelArt'
 
@@ -65,7 +66,10 @@ export class BiomeRenderer {
     }
   }
 
-  draw(ctx: CanvasRenderingContext2D, biome: BiomeSystem, width: number, height: number): void {
+  private phase: DayPhase = 'day'
+
+  draw(ctx: CanvasRenderingContext2D, biome: BiomeSystem, width: number, height: number, phase: DayPhase = 'day'): void {
+    this.phase = phase
     const id = biome.current.id
     const top = height - GROUND_HEIGHT
     const tile = this.ground.get(id)
@@ -75,7 +79,21 @@ export class BiomeRenderer {
       for (let x = offset; x < width; x += tw) ctx.drawImage(tile, x, top, tw, GROUND_HEIGHT)
     }
     this.drawDecor(ctx, biome, id, width, top)
+    this.tintGround(ctx, width, top)
     this.drawAmbient(ctx, biome)
+  }
+
+  /**
+   * Tinte del atardecer / noche SOLO sobre los píxeles ya dibujados (suelo y decoración):
+   * 'source-atop' respeta el alfa, así que el escritorio transparente nunca se oscurece.
+   */
+  private tintGround(ctx: CanvasRenderingContext2D, width: number, top: number): void {
+    if (this.phase === 'day') return
+    ctx.save()
+    ctx.globalCompositeOperation = 'source-atop'
+    ctx.fillStyle = this.phase === 'dusk' ? 'rgba(251, 146, 60, 0.2)' : 'rgba(30, 41, 99, 0.32)'
+    ctx.fillRect(0, top - 40, width, GROUND_HEIGHT + 60)
+    ctx.restore()
   }
 
   private drawDecor(ctx: CanvasRenderingContext2D, biome: BiomeSystem, id: BiomeId, width: number, top: number): void {
@@ -99,8 +117,10 @@ export class BiomeRenderer {
   /** Llama de antorcha parpadeante (2 px de arte x3). */
   private drawFlame(ctx: CanvasRenderingContext2D, x: number, y: number, t: number): void {
     const flicker = Math.floor(t * 8) % 3
-    ctx.fillStyle = 'rgba(251, 146, 60, 0.18)'
-    ctx.fillRect(x - PX, y - PX * 3, PX * 5, PX * 4)
+    const night = this.phase === 'night'
+    ctx.fillStyle = night ? 'rgba(251, 146, 60, 0.32)' : 'rgba(251, 146, 60, 0.18)'
+    if (night) ctx.fillRect(x - PX * 2, y - PX * 4, PX * 7, PX * 6)
+    else ctx.fillRect(x - PX, y - PX * 3, PX * 5, PX * 4)
     ctx.fillStyle = '#f97316'
     ctx.fillRect(x, y - PX, PX * 3, PX)
     ctx.fillStyle = '#fde047'
@@ -132,9 +152,19 @@ export class BiomeRenderer {
           alpha = 0.85
           break
       }
+      if (this.phase === 'dusk' && kind !== 'snow') color = '#fdba74'
+      const x = Math.round(p.x)
+      const y = Math.round(p.y)
+      if (this.phase === 'night' && kind !== 'snow') {
+        // De noche las luces brillan más: halo suave alrededor.
+        ctx.globalAlpha = Math.max(0, alpha) * 0.3
+        ctx.fillStyle = color
+        ctx.fillRect(x - 2, y - 2, 6, 6)
+        alpha = Math.min(1, alpha * 1.4)
+      }
       ctx.globalAlpha = Math.max(0, alpha)
       ctx.fillStyle = color
-      ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2)
+      ctx.fillRect(x, y, 2, 2)
     }
     ctx.globalAlpha = 1
   }

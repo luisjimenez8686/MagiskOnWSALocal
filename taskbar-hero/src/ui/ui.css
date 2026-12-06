@@ -370,3 +370,9 @@ select {
   padding: 4px 6px;
   background: #161a2b;
 }
+
+.panel button.small-btn.active {
+  background: #3b2f12;
+  border-color: #facc15;
+  color: #fde047;
+}
