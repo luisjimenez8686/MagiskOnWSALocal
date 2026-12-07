@@ -1,3 +1,5 @@
+import { generateBlessingOrbs, generateRoadArt, ORB_ART, ROAD_ART } from './RoadEncounterArt'
+import { ALTAR_ORB } from '../game/world/WorldEventSystem'
 import { LOOT_BEAM_DURATION } from '../game/Fx'
 import type { ClassId } from '../game/classes/ClassRegistry'
 import { EXPEDITION } from '../game/config'
@@ -115,6 +117,9 @@ export class Renderer {
   private blizzard = false
   private readonly duskColors = new Map<string, string>()
   private readonly paperDoll: HeroPaperDollCache
+  /** Encuentros de Camino horneados una vez (2 fotogramas, se dibujan a x2). */
+  private readonly roadArt = generateRoadArt()
+  private readonly orbs = generateBlessingOrbs()
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -712,7 +717,58 @@ export class Renderer {
 
   // ---------------------------------------------------------------- Eventos y campamento
 
+  /** Encuentro de Camino: Altar (con orbes de elección), Bardo (con notas) o Caravana. */
+  private drawRoadEncounter(world: GameWorld): void {
+    const r = world.worldEvents.road
+    if (!r) return
+    const ctx = this.ctx
+    const time = world.biome.time
+    const alpha = r.alpha
+    const frames = this.roadArt[r.kind]
+    const fr = frames[Math.floor(time * (r.kind === 'altar' ? 2 : 4)) % frames.length]
+    if (!fr) return
+    const art = ROAD_ART[r.kind]
+    const w = art.w * 2
+    const hgt = art.h * 2
+    const x = Math.round(r.centerX - w / 2)
+    const top = Math.round(r.feetY - hgt)
+    this.drawShadow(r, alpha * 0.8)
+    ctx.globalAlpha = alpha
+    if (r.kind === 'altar' && !r.resolved) {
+      // Halo suave de la runa.
+      ctx.globalAlpha = alpha * (0.18 + 0.08 * Math.sin(time * 3))
+      ctx.fillStyle = '#93c5fd'
+      ctx.beginPath()
+      ctx.ellipse(r.centerX, top + hgt * 0.55, w * 0.6, hgt * 0.45, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.globalAlpha = alpha
+    }
+    ctx.drawImage(fr, x, top, w, hgt)
+    if (r.kind === 'altar' && !r.resolved) {
+      const s = ALTAR_ORB.size
+      const g = ALTAR_ORB.gap
+      const bob = Math.round(Math.sin(time * 3) * 2)
+      const oy = r.feetY - r.height - s - g + bob
+      ctx.drawImage(this.orbs.gold, Math.round(r.x - g), oy, ORB_ART * 2, ORB_ART * 2)
+      ctx.drawImage(this.orbs.xp, Math.round(r.x + r.width + g - s), oy - bob * 2, ORB_ART * 2, ORB_ART * 2)
+    } else if (r.kind === 'bard' && !r.resolved) {
+      // Notas musicales que suben y se desvanecen (dos, desfasadas).
+      for (let i = 0; i < 2; i++) {
+        const p = (time * 0.7 + i * 0.5) % 1
+        const nx = Math.round(x + w - 6 + p * 10 + i * 4)
+        const ny = Math.round(top + 8 - p * 18)
+        ctx.globalAlpha = alpha * (1 - p)
+        ctx.fillStyle = i === 0 ? '#fde68a' : '#c4b5fd'
+        ctx.fillRect(nx, ny, 2, 2)
+        ctx.fillRect(nx + 1, ny - 5, 1, 5)
+        ctx.fillRect(nx + 2, ny - 5, 2, 1)
+      }
+    }
+    ctx.globalAlpha = 1
+  }
+
   private drawWorldEvents(world: GameWorld): void {
+    this.drawRoadEncounter(world)
     const ev = world.worldEvents
     const m = ev.merchant
     if (m) {

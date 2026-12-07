@@ -278,6 +278,10 @@ function handleEvents(): void {
       sound.play(e.perfect ? 'parryPerfect' : 'parry')
       continue
     }
+    if (e.type === 'roadEvent') {
+      sound.play(e.kind === 'bard' ? 'bardSong' : 'questReady')
+      continue
+    }
     if (e.type === 'rareDrop') {
       sound.playRareDrop(e.rarity)
       continue

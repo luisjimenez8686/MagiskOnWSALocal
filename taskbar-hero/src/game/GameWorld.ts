@@ -63,7 +63,7 @@ import {
 } from './progression/DailyQuestSystem'
 import { TWITCH, TwitchSystem, type ChatCommand } from './social/TwitchSystem'
 import { CAMP, CampSystem, computeOfflineReward, type OfflineReward } from './progression/OfflineSystem'
-import { WORLD_EVENTS, WorldEventSystem, type WorldEventKind } from './world/WorldEventSystem'
+import { ROAD_EVENTS, type BlessingKind, type RoadKind, WORLD_EVENTS, WorldEventSystem, type WorldEventKind } from './world/WorldEventSystem'
 import { newProgress, type PlayerProgress } from './Progress'
 import { serialize, type LoadedGame, type SaveData } from './SaveSystem'
 import { DEFAULT_SETTINGS, type Settings } from './Settings'
@@ -78,7 +78,7 @@ import { ACTS, BOSS_BARKS, CHARACTERS, newStoryState, StoryCampaign, type StoryA
 import { newStreakState, streakBonus, StreakSystem, type GapOutcome, type StreakMilestone } from './progression/StreakSystem'
 import { SundayBonusSystem, type SundayMultipliers } from './progression/SundayBonusSystem'
 import { ExpeditionSystem, newExpeditionState, type ExpeditionResult } from './world/ExpeditionSystem'
-import { MECHANICS, REGIONS, type MechanicDef, type PlayableRegionId } from './world/RegionRegistry'
+import { PLAYABLE_REGIONS, MECHANICS, REGIONS, type MechanicDef, type PlayableRegionId } from './world/RegionRegistry'
 import { BIOME_ROSTERS } from './entities/EnemyRegistry'
 import { NO_MODS, type EnemyMods } from './entities/Enemy'
 import { ELITE, ELITE_AFFIXES } from './entities/EliteAffixes'
@@ -182,6 +182,9 @@ export class GameWorld {
   equipBonuses: EquipmentBonuses = NO_EQUIPMENT_BONUSES
   /** Bonos de los Sets de Equipo del líder (los de stats también los aplica cada compañero). */
   setMods: SetBonuses = NO_SET_BONUSES
+  /** Carga de energía sin el Bardo (Bastión + herramientas + set). */
+  private baseChargeMult = 1
+  private bardHealAcc = 0
   /** Piezas válidas de cada set del líder (tooltip y guardado). */
   setCounts: SetCounts = { oak_frontier: 0, dragon_forge: 0, tide_frost: 0, astral_chronicler: 0 }
   /** Bonos de los Talentos de la clase actual (se recalculan con las stats). */
@@ -556,7 +559,7 @@ export class GameWorld {
 
   /** Multiplicador total de oro (Pomodoro + Ascensión + mascota). */
   get goldMult(): number {
-    return this.pomodoro.rewardMult * this.passiveGoldMult * (1 + this.streakBonus) * this.weatherMods.goldMult * this.setGoldMult
+    return this.pomodoro.rewardMult * this.passiveGoldMult * (1 + this.streakBonus) * this.weatherMods.goldMult * this.setGoldMult * this.blessingMult('gold')
   }
 
   /** Oro extra del set Roble y Frontera en sus regiones (Bosque y Catacumbas). */
@@ -692,6 +695,7 @@ export class GameWorld {
       if (this.levelBanner.time >= EXPEDITION.bannerSeconds) this.levelBanner = null
     }
     if (!this.scene.inBastion) this.updateWorldEvents(dt)
+    this.updateRoadEvents(dt)
     this.biome.update(dt, this.width, this.groundTop)
     this.fx.update(dt)
     this.toasts.update(dt)
@@ -713,6 +717,7 @@ export class GameWorld {
     return (
       this.worldEvents.hitGoblin(x, y) ||
       this.worldEvents.hitMerchant(x, y) ||
+      this.worldEvents.hitAltar(x, y) !== null ||
       this.fx.drops.hitTest(x, y) >= 0 ||
       this.combat.enemy?.hitTest(x, y) === true ||
       this.hero.hitTest(x, y) ||
@@ -729,6 +734,11 @@ export class GameWorld {
     }
     if (this.worldEvents.hitMerchant(x, y)) {
       this.fx.events.push({ type: 'merchantOpened' })
+      return true
+    }
+    const blessing = this.worldEvents.hitAltar(x, y)
+    if (blessing) {
+      this.chooseBlessing(blessing)
       return true
     }
     const drop = this.fx.drops.hitTest(x, y)
@@ -1402,6 +1412,78 @@ export class GameWorld {
     this.fx.events.push({ type: 'eventSpawned' })
   }
 
+  // ---------- Encuentros de Camino ----------
+
+  /** Lanza un Encuentro de Camino (temporizador o botón de prueba). */
+  triggerRoadEvent(kind: RoadKind): void {
+    const ev = this.worldEvents
+    ev.goblin = null
+    ev.merchant = null
+    ev.triggerRoad(kind, this.width, this.feetY)
+    this.fx.notify(t(`road.${kind}.spawn`), 4)
+    this.fx.events.push({ type: 'roadEvent', kind })
+  }
+
+  private updateRoadEvents(dt: number): void {
+    const ev = this.worldEvents
+    const start = ev.updateRoad(dt, !this.scene.inBastion && !this.combat.resting)
+    if (start) this.triggerRoadEvent(start)
+    // Bardo: +25% de carga de energía y +2% de vida máxima por segundo mientras toca.
+    const bard = ev.bardPlaying && !this.scene.inBastion
+    this.ultimate.chargeMult = this.baseChargeMult * (bard ? 1 + ROAD_EVENTS.bardEnergyPct : 1)
+    if (!bard || this.hero.dead || this.hero.hp >= this.hero.maxHp) {
+      this.bardHealAcc = 0
+      return
+    }
+    this.bardHealAcc += dt
+    if (this.bardHealAcc < 1) return
+    this.bardHealAcc -= 1
+    const h = this.hero
+    const amount = Math.max(1, Math.round(h.maxHp * ROAD_EVENTS.bardRegenPct))
+    h.heal(amount)
+    this.fx.text(`+${amount}`, h.centerX - 10, h.feetY - h.height - 2, 'heal', '#86efac')
+  }
+
+  /** Multiplicador de la bendición del Altar (1 si no hay o es de la otra clase). */
+  blessingMult(kind: BlessingKind): number {
+    return this.worldEvents.blessing === kind ? 1 + ROAD_EVENTS.blessingPct : 1
+  }
+
+  private chooseBlessing(choice: BlessingKind): void {
+    const ev = this.worldEvents
+    const r = ev.road
+    ev.bless(choice)
+    if (r) {
+      this.fx.particles.puff(r.centerX, r.feetY - r.height, choice === 'gold' ? ['#fde047', '#facc15', '#fff7cc'] : ['#93c5fd', '#c4b5fd', '#ffffff'], 12, 14)
+      this.fx.text(t(`road.blessing.${choice}`), r.centerX, r.feetY - r.height - 24, 'info', choice === 'gold' ? '#fde047' : '#93c5fd')
+    }
+    this.toasts.push(t('road.altar.title'), t(`road.blessing.${choice}.toast`))
+    this.fx.events.push({ type: 'roadEvent', kind: 'altar' })
+    this.requestSave()
+  }
+
+  /** La oleada escoltada terminó sin que cayera el líder: la caravana paga en materias primas. */
+  private caravanSafe(): void {
+    const ev = this.worldEvents
+    const r = ev.road
+    if (!r || !ev.caravanActive) return
+    const exp = this.expedition
+    const regionIdx = Math.max(0, PLAYABLE_REGIONS.indexOf(exp.state.activeRegion))
+    const n = Math.round((ROAD_EVENTS.caravanBase + regionIdx * ROAD_EVENTS.caravanPerRegion) * (1 + (Math.max(1, exp.tier) - 1) * ROAD_EVENTS.caravanPerTier))
+    ev.resolveRoad()
+    this.gainResources({ wood: n, stone: Math.max(1, Math.round(n * 0.6)), wheat: n }, r.centerX, r.feetY - r.height - 10)
+    this.toasts.push(t('road.caravan.title'), t('road.caravan.safe'))
+    this.fx.events.push({ type: 'coin' })
+    this.requestSave()
+  }
+
+  private caravanLost(): void {
+    const ev = this.worldEvents
+    if (!ev.caravanActive) return
+    ev.resolveRoad()
+    this.fx.notify(t('road.caravan.lost'), 3)
+  }
+
   private updateWorldEvents(dt: number): void {
     const start = this.worldEvents.update(dt, this.width)
     if (start) this.triggerWorldEvent(start)
@@ -1984,7 +2066,8 @@ export class GameWorld {
     // Bonos de herramientas: energía y Pomodoro se suman a los del Bastión.
     const m = this.bastion.modifiers
     const b = this.equipBonuses
-    this.ultimate.chargeMult = m.energyChargeMult * (1 + b.energyPercent) * (1 + this.setMods.energyPct)
+    this.baseChargeMult = m.energyChargeMult * (1 + b.energyPercent) * (1 + this.setMods.energyPct)
+    this.ultimate.chargeMult = this.baseChargeMult
     this.pomodoro.bonusMult = m.pomodoroRewardMult * (1 + b.pomodoroPercent)
     if (!this.hasPassive('eclipseShield')) this.hero.shield = 0
   }
@@ -2061,6 +2144,7 @@ export class GameWorld {
   /** El héroe cayó: si fue contra el Jefe de la Región, se retrocede al tramo 1 (sin perder nada). */
   private onHeroDown(enemy: Enemy): void {
     const exp = this.expedition
+    this.caravanLost()
     if (this.isRegionBoss(enemy)) {
       exp.retreat()
       this.syncPower()
@@ -2091,6 +2175,7 @@ export class GameWorld {
   /** Oleada superada: respiro, curación parcial y aviso de la siguiente (o del Jefe). */
   private onWaveCleared(stage: number): void {
     const exp = this.expedition
+    this.caravanSafe()
     if (!this.hero.dead) this.hero.heal(this.hero.maxHp * EXPEDITION.waveHealRatio)
     this.combat.delaySpawn(EXPEDITION.wavePause)
     const done = stage - 1
@@ -2348,6 +2433,7 @@ export class GameWorld {
         (rested ? BASTION.restedXpMult : 1) *
         (1 + this.equipBonuses.xpPercent) *
         (1 + this.setMods.xpPct) *
+        this.blessingMult('xp') *
         this.kingdomMods.xpMult *
         (1 + this.streakBonus),
     )
@@ -2405,6 +2491,7 @@ export class GameWorld {
   }
 
   private onExpeditionCompleted(r: ExpeditionResult): void {
+    this.caravanSafe()
     const def = REGIONS[r.region]
     this.addEmblems(bossEmblems(r.tier, r.firstClear), this.hero.centerX, this.hero.feetY - this.hero.height - 30)
     this.fx.notify(def.bossNarrative.defeatLine, 4)

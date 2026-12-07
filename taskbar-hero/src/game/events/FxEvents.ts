@@ -19,6 +19,8 @@ export type GameEvent =
   | { type: 'progressChanged' }
   | { type: 'eventSpawned' }
   | { type: 'merchantOpened' }
+  /** Encuentro de Camino: aparición (o bendición elegida en el Altar). */
+  | { type: 'roadEvent'; kind: 'altar' | 'bard' | 'caravan' }
   | { type: 'achievement' }
   | { type: 'questReady' }
   | { type: 'guildChest' }

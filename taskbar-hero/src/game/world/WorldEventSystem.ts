@@ -15,6 +15,41 @@ export const WORLD_EVENTS = {
 
 export type WorldEventKind = 'goblin' | 'merchant'
 
+/**
+ * Encuentros de Camino: aparecen cada 15–25 min de juego ACTIVO (ni en el Bastión ni descansando),
+ * nunca a la vez que el goblin o el mercader y como mucho uno.
+ */
+export const ROAD_EVENTS = {
+  minInterval: 15 * 60,
+  maxInterval: 25 * 60,
+  altarDuration: 45,
+  bardDuration: 90,
+  /** La caravana se marcha si la oleada no termina en este tiempo. */
+  caravanTimeout: 240,
+  blessingSeconds: 8 * 60,
+  blessingPct: 0.25,
+  /** Bardo: % de vida máxima por segundo y carga de energía extra. */
+  bardRegenPct: 0.02,
+  bardEnergyPct: 0.25,
+  /** Caravana: cada materia = (base + región·perRegion) · (1 + (nivel-1)·perTier). */
+  caravanBase: 6,
+  caravanPerRegion: 3,
+  caravanPerTier: 0.2,
+  /** Fundido de entrada/salida (s). */
+  fade: 0.6,
+} as const
+
+export type RoadKind = 'altar' | 'bard' | 'caravan'
+export const ROAD_KINDS: readonly RoadKind[] = ['altar', 'bard', 'caravan']
+export type BlessingKind = 'xp' | 'gold'
+
+/** Tamaño lógico (en pantalla) de cada encuentro; el arte nativo se dibuja a x2. */
+export const ROAD_SIZE: Readonly<Record<RoadKind, { w: number; h: number }>> = {
+  altar: { w: 36, h: 44 },
+  bard: { w: 32, h: 48 },
+  caravan: { w: 80, h: 44 },
+}
+
 interface EventEntity {
   x: number
   feetY: number
@@ -60,14 +95,150 @@ export class Merchant implements EventEntity {
   }
 }
 
+export class RoadEncounter implements EventEntity {
+  readonly width: number
+  readonly height: number
+  readonly anim = new AnimState()
+  x = 0
+  feetY = 0
+  timeLeft: number
+  /** Resuelto (bendición elegida, caravana a salvo o fallida): se desvanece y desaparece. */
+  resolved = false
+  constructor(
+    readonly kind: RoadKind,
+    readonly duration: number,
+  ) {
+    this.width = ROAD_SIZE[kind].w
+    this.height = ROAD_SIZE[kind].h
+    this.timeLeft = duration
+  }
+  get centerX(): number {
+    return this.x + this.width / 2
+  }
+  /** Opacidad del fundido de entrada y salida. */
+  get alpha(): number {
+    const f = ROAD_EVENTS.fade
+    return Math.max(0, Math.min(1, (this.duration - this.timeLeft) / f, this.timeLeft / f))
+  }
+}
+
+/** Estado guardado de los Encuentros de Camino. */
+export interface RoadEventState {
+  /** Segundos de juego activo hasta el próximo encuentro. */
+  timer: number
+  blessing: BlessingKind | null
+  blessingLeft: number
+}
+
+export function newRoadEventState(rng: Rng = Math.random): RoadEventState {
+  return { timer: randRange(rng, ROAD_EVENTS.minInterval, ROAD_EVENTS.maxInterval), blessing: null, blessingLeft: 0 }
+}
+
+/** Orbes de elección del Altar (oro a la izquierda, XP a la derecha), relativos al altar. */
+export const ALTAR_ORB = { size: 14, gap: 6 } as const
+const ORB = ALTAR_ORB.size
+
 export class WorldEventSystem {
   goblin: TreasureGoblin | null = null
   merchant: Merchant | null = null
+  road: RoadEncounter | null = null
+  roadState: RoadEventState
   /** Segundos hasta el próximo evento. */
   timer: number
 
   constructor(private readonly rng: Rng) {
     this.timer = this.nextInterval()
+    this.roadState = newRoadEventState(rng)
+  }
+
+  /** Bendición del Altar activa (o null). */
+  get blessing(): BlessingKind | null {
+    const r = this.roadState
+    return r.blessing && r.blessingLeft > 0 ? r.blessing : null
+  }
+
+  /** ¿El Bardo está tocando (sus bonos están activos)? */
+  get bardPlaying(): boolean {
+    const r = this.road
+    return r !== null && r.kind === 'bard' && !r.resolved
+  }
+
+  /** Caravana escoltada pendiente de la oleada. */
+  get caravanActive(): boolean {
+    const r = this.road
+    return r !== null && r.kind === 'caravan' && !r.resolved
+  }
+
+  /** Lanza un encuentro de camino (temporizador o botón de prueba). */
+  triggerRoad(kind: RoadKind, width: number, feetY: number): void {
+    const dur = kind === 'altar' ? ROAD_EVENTS.altarDuration : kind === 'bard' ? ROAD_EVENTS.bardDuration : ROAD_EVENTS.caravanTimeout
+    const r = new RoadEncounter(kind, dur)
+    r.feetY = feetY
+    this.placeRoad(r, width)
+    this.road = r
+    this.roadState.timer = randRange(this.rng, ROAD_EVENTS.minInterval, ROAD_EVENTS.maxInterval)
+  }
+
+  private placeRoad(r: RoadEncounter, width: number): void {
+    // El altar espera en el camino; el bardo toca detrás del grupo y la caravana rueda en el borde izquierdo.
+    // (Lejos del borde derecho: ahí van los avisos y el mercader.)
+    r.x = r.kind === 'caravan' ? 4 : r.kind === 'bard' ? 56 : Math.round(width * 0.6 - r.width / 2)
+  }
+
+  /**
+   * Avanza el encuentro y la bendición. `active`: juego activo (ni Bastión ni descanso).
+   * Devuelve el tipo que debe empezar en este frame (o null).
+   */
+  updateRoad(dt: number, active: boolean): RoadKind | null {
+    const st = this.roadState
+    if (st.blessingLeft > 0) {
+      st.blessingLeft = Math.max(0, st.blessingLeft - dt)
+      if (st.blessingLeft === 0) st.blessing = null
+    }
+    const r = this.road
+    if (r) {
+      r.anim.update(dt)
+      r.timeLeft -= dt
+      if (r.timeLeft <= 0) this.road = null
+      return null
+    }
+    if (!active || this.goblin || this.merchant) return null
+    st.timer -= dt
+    if (st.timer > 0) return null
+    return pick(this.rng, ROAD_KINDS)
+  }
+
+  /** Marca el encuentro como resuelto y lo desvanece. */
+  resolveRoad(): void {
+    const r = this.road
+    if (!r || r.resolved) return
+    r.resolved = true
+    r.timeLeft = Math.min(r.timeLeft, ROAD_EVENTS.fade)
+  }
+
+  /** Rectángulo de un orbe del Altar (para dibujo y clic). */
+  orbRect(choice: BlessingKind): Rect {
+    const r = this.road
+    if (!r) return { x: -99, y: -99, width: 0, height: 0 }
+    const g = ALTAR_ORB.gap
+    const y = r.feetY - r.height - ORB - g
+    return { x: choice === 'gold' ? r.x - g : r.x + r.width + g - ORB, y, width: ORB, height: ORB }
+  }
+
+  /** Orbe del Altar bajo el puntero (o null). Solo el Altar sin resolver es clicable. */
+  hitAltar(x: number, y: number): BlessingKind | null {
+    const r = this.road
+    if (!r || r.kind !== 'altar' || r.resolved) return null
+    if (pointInRect(x, y, this.orbRect('gold'), 2)) return 'gold'
+    if (pointInRect(x, y, this.orbRect('xp'), 2)) return 'xp'
+    return null
+  }
+
+  /** Activa la bendición elegida en el Altar. */
+  bless(choice: BlessingKind): void {
+    this.roadState.blessing = choice
+    this.roadState.blessingLeft = ROAD_EVENTS.blessingSeconds
+    this.resolveRoad()
   }
 
   private nextInterval(): number {
@@ -106,7 +277,7 @@ export class WorldEventSystem {
       m.timeLeft -= dt
       if (m.timeLeft <= 0) this.merchant = null
     }
-    if (this.goblin || this.merchant) return null
+    if (this.goblin || this.merchant || this.road) return null
     this.timer -= dt
     if (this.timer > 0) return null
     this.timer = this.nextInterval()
@@ -125,6 +296,10 @@ export class WorldEventSystem {
   }
 
   resize(width: number, feetY: number): void {
+    if (this.road) {
+      this.road.feetY = feetY
+      this.placeRoad(this.road, width)
+    }
     if (this.goblin) this.goblin.feetY = feetY
     if (this.merchant) {
       this.merchant.feetY = feetY

@@ -1,3 +1,4 @@
+import { ROAD_KINDS } from '../game/world/WorldEventSystem'
 import { MusicSection } from './MusicSection'
 import { isWeatherMode, WEATHER_MODE_LABEL, type WeatherMode } from '../game/world/WeatherSystem'
 import { BACKGROUND, isSceneTime, SCENE_TIME_LABEL, type SceneTime } from '../game/world/BackgroundSystem'
@@ -20,6 +21,9 @@ function exportItemDefs(): void {
 }
 import type { SaveTransferResult, Tab, UiCallbacks } from './types'
 import type { TranslationKey } from '../i18n'
+
+/** Botón de prueba: alterna Altar → Bardo → Caravana. */
+let roadCycle = 0
 
 export class SettingsTab implements Tab {
   readonly id = 'settings'
@@ -264,6 +268,7 @@ export class SettingsTab implements Tab {
         debug('settings.debug.afk', () => world.forceCamp()),
         debug('settings.debug.goblin', () => world.triggerWorldEvent('goblin')),
         debug('settings.debug.merchant', () => world.triggerWorldEvent('merchant')),
+        debug('settings.debug.road', () => world.triggerRoadEvent(ROAD_KINDS[(roadCycle++) % ROAD_KINDS.length] ?? 'altar')),
         debug('settings.debug.dayNight', () => world.cycleDayNight()),
         debug('settings.debug.rotateQuests', () => world.debugRotateQuests()),
         debug('settings.debug.completeQuest', () => world.debugCompleteQuest()),

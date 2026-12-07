@@ -22,6 +22,7 @@ export type SoundName =
   | 'parry'
   | 'parryPerfect'
   | 'pickup'
+  | 'bardSong'
 
 /** Separación mínima entre sonidos iguales (ms) para no saturar con golpes rápidos. */
 const MIN_GAP_MS: Partial<Record<SoundName, number>> = { hit: 70, crit: 90, coin: 80, click: 40, pickup: 60 }
@@ -127,6 +128,19 @@ export class SoundSystem {
         this.tone('triangle', 1175, t, 0.07, 0.16)
         this.tone('triangle', 1568, t + 0.07, 0.12, 0.16)
         break
+      case 'bardSong': {
+        // Bardo Errante: tonada de laúd en Re Dórico (cuerda pulsada = triángulo corto + octava suave).
+        const notes = [293.66, 349.23, 392, 440, 392, 349.23, 329.63, 293.66, 440, 523.25, 493.88, 440]
+        for (let i = 0; i < notes.length; i++) {
+          const f = notes[i] ?? 293.66
+          const at = t + i * 0.22
+          this.tone('triangle', f, at, 0.26, 0.07)
+          this.tone('sine', f * 2, at, 0.14, 0.025)
+        }
+        // Bordón grave de fondo.
+        this.tone('sine', 146.83, t, 2.7, 0.03)
+        break
+      }
       case 'questReady':
         // Campanita suave + moneda: avisa sin interrumpir el trabajo.
         this.tone('sine', 1568, t, 0.35, 0.1)
