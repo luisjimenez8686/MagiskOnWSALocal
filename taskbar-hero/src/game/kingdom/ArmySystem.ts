@@ -6,8 +6,8 @@ import type { KingdomCost } from './KingdomSystem'
  * enemigo en cada descarga. Sin Trigo pasan hambre y no combaten (nunca desertan).
  */
 
-export type UnitId = 'militia' | 'archers' | 'knights'
-export const UNIT_IDS: readonly UnitId[] = ['militia', 'archers', 'knights']
+export type UnitId = 'militia' | 'archers' | 'crossbowmen' | 'knights' | 'clerics'
+export const UNIT_IDS: readonly UnitId[] = ['militia', 'archers', 'crossbowmen', 'knights', 'clerics']
 
 export interface UnitDef {
   id: UnitId
@@ -26,6 +26,8 @@ export interface UnitDef {
   dpsRatio: number
   /** Ataca a distancia (flechas) o cuerpo a cuerpo. */
   ranged: boolean
+  /** Curación al héroe en cada descarga, como fracción de su vida máx. (Clérigos). */
+  healRatio: number
   text: string
   /** Colores del sprite procedural (cuerpo, detalle). */
   colors: readonly [string, string]
@@ -43,6 +45,7 @@ export const UNITS: Readonly<Record<UnitId, UnitDef>> = {
     atkPct: 0,
     dpsRatio: 0.03,
     ranged: false,
+    healRatio: 0,
     text: '+2% vida máx. y lanzazos (3% del ataque/s)',
     colors: ['#7c5a3a', '#cbd5e1'],
   },
@@ -57,8 +60,24 @@ export const UNITS: Readonly<Record<UnitId, UnitDef>> = {
     atkPct: 0,
     dpsRatio: 0.07,
     ranged: true,
+    healRatio: 0,
     text: 'Flechas de apoyo (7% del ataque/s)',
     colors: ['#3f6212', '#d6a46b'],
+  },
+  crossbowmen: {
+    id: 'crossbowmen',
+    name: 'Ballesteros',
+    icon: '🎯',
+    barracks: 3,
+    cost: { gold: 2400, wood: 40, stone: 6, wheat: 25 },
+    upkeep: 4,
+    hpPct: 0,
+    atkPct: 0.01,
+    dpsRatio: 0.09,
+    ranged: true,
+    healRatio: 0,
+    text: '+1% ataque y virotes pesados (9% del ataque/s)',
+    colors: ['#7c2d12', '#94a3b8'],
   },
   knights: {
     id: 'knights',
@@ -71,8 +90,24 @@ export const UNITS: Readonly<Record<UnitId, UnitDef>> = {
     atkPct: 0.02,
     dpsRatio: 0.05,
     ranged: false,
+    healRatio: 0,
     text: '+2.5% vida, +2% ataque y cargas (5% del ataque/s)',
     colors: ['#475569', '#facc15'],
+  },
+  clerics: {
+    id: 'clerics',
+    name: 'Clérigos',
+    icon: '✝️',
+    barracks: 5,
+    cost: { gold: 6000, wood: 20, stone: 12, wheat: 60 },
+    upkeep: 5,
+    hpPct: 0.015,
+    atkPct: 0,
+    dpsRatio: 0,
+    ranged: false,
+    healRatio: 0.002,
+    text: '+1.5% vida y curan al héroe (0.2% de su vida por descarga)',
+    colors: ['#e7e5e4', '#eab308'],
   },
 }
 
@@ -100,6 +135,8 @@ export const ARMY = {
   /** Tope de los bonos de vida/ataque del ejército. */
   maxHpPct: 0.8,
   maxAtkPct: 0.4,
+  /** Tope de la curación de los Clérigos por descarga. */
+  maxHealPct: 0.03,
 } as const
 
 export interface ArmyState {
@@ -112,11 +149,13 @@ export interface ArmyState {
 }
 
 export function newArmyState(): ArmyState {
-  return { barracks: 0, units: { militia: 0, archers: 0, knights: 0 }, hungry: false, upkeepCarry: 0 }
+  return { barracks: 0, units: { militia: 0, archers: 0, crossbowmen: 0, knights: 0, clerics: 0 }, hungry: false, upkeepCarry: 0 }
 }
 
 export function armySize(s: ArmyState): number {
-  return s.units.militia + s.units.archers + s.units.knights
+  let n = 0
+  for (const id of UNIT_IDS) n += s.units[id]
+  return n
 }
 
 export function armyCapacity(s: ArmyState): number {
@@ -142,9 +181,11 @@ export interface ArmyBonuses {
   /** Daño por segundo como fracción del ataque del héroe (cuerpo a cuerpo / a distancia). */
   meleeDps: number
   rangedDps: number
+  /** Curación por descarga (fracción de la vida máx. del héroe). */
+  healPct: number
 }
 
-export const NO_ARMY: Readonly<ArmyBonuses> = { hpPct: 0, atkPct: 0, meleeDps: 0, rangedDps: 0 }
+export const NO_ARMY: Readonly<ArmyBonuses> = { hpPct: 0, atkPct: 0, meleeDps: 0, rangedDps: 0, healPct: 0 }
 
 export function armyBonuses(s: ArmyState): ArmyBonuses {
   if (s.hungry || armySize(s) === 0) return { ...NO_ARMY }
@@ -156,7 +197,9 @@ export function armyBonuses(s: ArmyState): ArmyBonuses {
     b.atkPct += n * d.atkPct
     if (d.ranged) b.rangedDps += n * d.dpsRatio
     else b.meleeDps += n * d.dpsRatio
+    b.healPct += n * d.healRatio
   }
+  b.healPct = Math.min(ARMY.maxHealPct, b.healPct)
   b.hpPct = Math.min(ARMY.maxHpPct, b.hpPct)
   b.atkPct = Math.min(ARMY.maxAtkPct, b.atkPct)
   return b

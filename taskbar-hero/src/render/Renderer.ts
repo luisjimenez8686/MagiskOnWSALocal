@@ -18,7 +18,7 @@ import { BackgroundSystem } from '../game/world/BackgroundSystem'
 import { BastionRenderer } from './bastion/BastionRenderer'
 import { BASTION_LAYOUT } from '../game/bastion/SceneSystem'
 import { GAME_HEIGHT, GROUND_HEIGHT } from '../game/config'
-import { UNITS, type UnitId } from '../game/kingdom/ArmySystem'
+import { armySize, UNITS, type UnitId } from '../game/kingdom/ArmySystem'
 import { PARTY } from '../game/entities/Companion'
 import { MASTERY_MAX } from '../game/classes/ClassMastery'
 import { rowFor, type SpriteLibrary, type SpriteSheet } from './sprites/AssetLoader'
@@ -85,7 +85,9 @@ function mixHex(a: string, b: string, t: number): string {
 const ARMY_SLOTS = 6
 /** Etiquetas de Maestría precalculadas (sin crear strings por frame). */
 const MASTERY_LABELS: readonly string[] = Array.from({ length: MASTERY_MAX + 1 }, (_, i) => `★${i}`)
-const ARMY_ORDER: readonly UnitId[] = ['knights', 'militia', 'archers']
+const ARMY_ORDER: readonly UnitId[] = ['knights', 'militia', 'clerics', 'crossbowmen', 'archers']
+/** Soldados de cada tipo a dibujar (reutilizado cada frame, sin asignaciones). */
+const ARMY_SHOWN: number[] = [0, 0, 0, 0, 0]
 
 export class Renderer {
   /** Contexto de destino actual (se cambia al buffer durante el fundido de escena). */
@@ -455,28 +457,40 @@ export class Renderer {
    */
   private drawArmy(world: GameWorld): void {
     const a = world.progress.kingdom.army
-    const total = a.units.knights + a.units.militia + a.units.archers
+    const total = armySize(a)
     if (total <= 0 || world.hero.dead) return
     const shown = Math.min(ARMY_SLOTS, total)
     const ctx = this.ctx
     const t = performance.now() / 1000
     const walking = world.hero.anim.name === 'walk'
     ctx.globalAlpha = a.hungry ? 0.45 : 1
-    // Reparto proporcional: caballeros delante, luego milicia, arqueros detrás.
-    let k = Math.min(a.units.knights, Math.round((a.units.knights / total) * shown))
-    let m = Math.min(a.units.militia, Math.round((a.units.militia / total) * shown))
-    let r = Math.max(0, shown - k - m)
-    if (r > a.units.archers) {
-      r = a.units.archers
-      m = Math.min(a.units.militia, shown - k - r)
-      k = shown - m - r
+    // Reparto proporcional (caballeros delante, tiradores detrás): cada tipo con tropas se ve.
+    let used = 0
+    for (let i = 0; i < ARMY_ORDER.length; i++) {
+      const n = a.units[ARMY_ORDER[i] ?? 'militia']
+      const v = n > 0 ? Math.max(1, Math.floor((n / total) * shown)) : 0
+      ARMY_SHOWN[i] = v
+      used += v
+    }
+    // Ajuste fino: quita sobrantes de los más numerosos o rellena con los que tengan más tropas.
+    for (let guard = 0; used !== shown && guard < 20; guard++) {
+      let best = -1
+      for (let i = 0; i < ARMY_ORDER.length; i++) {
+        const n = a.units[ARMY_ORDER[i] ?? 'militia']
+        const v = ARMY_SHOWN[i] ?? 0
+        if (used > shown ? v > 1 && (best < 0 || v > (ARMY_SHOWN[best] ?? 0)) : v < n && (best < 0 || n - v > a.units[ARMY_ORDER[best] ?? 'militia'] - (ARMY_SHOWN[best] ?? 0))) best = i
+      }
+      if (best < 0) break
+      ARMY_SHOWN[best] = (ARMY_SHOWN[best] ?? 0) + (used > shown ? -1 : 1)
+      used += used > shown ? -1 : 1
     }
     // Detrás del grupo de héroes (y de la mascota): nadie se solapa con los héroes.
     const pet = world.pet
     const rear = world.hero.x - 40 - PARTY.spacing * world.companions.length - (pet ? pet.width + 8 : 0)
     let slot = 0
-    for (const id of ARMY_ORDER) {
-      const n = id === 'knights' ? k : id === 'militia' ? m : r
+    for (let u = 0; u < ARMY_ORDER.length; u++) {
+      const id = ARMY_ORDER[u] ?? 'militia'
+      const n = ARMY_SHOWN[u] ?? 0
       for (let i = 0; i < n; i++, slot++) {
         const row = slot % 2
         const col = Math.floor(slot / 2)
@@ -532,6 +546,25 @@ export class Renderer {
       ctx.fillRect(3, -15, 1, 2)
       ctx.fillStyle = trim
       ctx.fillRect(6, -9, 2, 4)
+    } else if (id === 'crossbowmen') {
+      // Casco de hierro y ballesta horizontal.
+      ctx.fillRect(1, -13, 5, 2)
+      ctx.fillStyle = '#78350f'
+      ctx.fillRect(5, -8, 4, 1)
+      ctx.fillStyle = trim
+      ctx.fillRect(8, -10, 1, 5)
+    } else if (id === 'clerics') {
+      // Túnica larga, capucha y báculo con cruz dorada.
+      ctx.fillStyle = body
+      ctx.fillRect(0, -5, 7, 2)
+      ctx.fillRect(1, -13, 5, 2)
+      ctx.fillStyle = '#a16207'
+      ctx.fillRect(7, -15, 1, 12)
+      ctx.fillStyle = trim
+      ctx.fillRect(6, -15, 3, 1)
+      ctx.fillRect(7, -16, 1, 3)
+      ctx.fillRect(3, -8, 1, 3)
+      ctx.fillRect(2, -7, 3, 1)
     } else if (id === 'militia') {
       // Lanza.
       ctx.fillRect(7, -16, 1, 13)

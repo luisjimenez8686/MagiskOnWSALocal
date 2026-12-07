@@ -133,7 +133,7 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
   kingdom/             KingdomSystem (Reino: Madera/Piedra/Trigo por bioma, Granja/Aserradero/Cantera que
                        producen online y offline con tope de 8 h, 6 ciudades Aldea→Capital en regiones
                        conquistadas con +2% oro/nivel y bono propio; la Piedra es la del Bastión),
-                       ArmySystem (Cuartel 5 niveles, Milicia/Arqueros/Caballeros reclutados con recursos,
+                       ArmySystem (Cuartel 5 niveles, Milicia/Arqueros/Ballesteros/Caballeros/Clérigos (curan al héroe) reclutados con recursos,
                        comen Trigo cada hora; con hambre no combaten ni dan bonos, nunca desertan;
                        descargas de apoyo cada 1.5 s y soldados dibujados detrás del héroe)
   social/              TwitchSystem (cooldowns y votación del Jefe del Chat)

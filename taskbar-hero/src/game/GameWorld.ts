@@ -1933,7 +1933,7 @@ export class GameWorld {
   /** Descarga del ejército cada pocos segundos contra el enemigo actual (si está cerca). */
   private updateArmy(dt: number): void {
     const m = this.armyMods
-    if (m.meleeDps + m.rangedDps <= 0 || this.hero.dead || this.scene.inBastion) return
+    if (m.meleeDps + m.rangedDps + m.healPct <= 0 || this.hero.dead || this.scene.inBastion) return
     this.armyTimer -= dt
     if (this.armyTimer > 0) return
     if (this.combat.enemyGap > ARMY.range) {
@@ -1944,6 +1944,12 @@ export class GameWorld {
     const atk = this.effectiveStats().attack * ARMY.volleyInterval
     if (m.rangedDps > 0) this.combat.fireSupport('arrow', this.hero.x - 18, this.hero.centerY - 6, atk * m.rangedDps, 'support')
     if (m.meleeDps > 0) this.combat.armyDamage(atk * m.meleeDps)
+    const h = this.hero
+    if (m.healPct > 0 && h.hp < h.maxHp) {
+      const amount = Math.max(1, Math.round(h.maxHp * m.healPct))
+      h.heal(amount)
+      this.fx.text(`+${amount}`, h.centerX - 10, h.feetY - h.height - 2, 'heal', '#fde68a')
+    }
   }
 
   /** Depuración: recursos para probar el Reino. */

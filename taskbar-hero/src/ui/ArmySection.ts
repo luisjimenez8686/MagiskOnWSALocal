@@ -80,7 +80,7 @@ export class ArmySection {
     const k = w.progress.kingdom
     const a = k.army
     const res = w.resources
-    const sig = `${w.progress.gold}|${res.wood}|${res.stone}|${res.wheat}|${a.barracks}|${a.units.militia},${a.units.archers},${a.units.knights}|${a.hungry}`
+    const sig = `${w.progress.gold}|${res.wood}|${res.stone}|${res.wheat}|${a.barracks}|${armySize(a)},${a.units.militia},${a.units.archers},${a.units.crossbowmen},${a.units.knights},${a.units.clerics}|${a.hungry}`
     if (sig === this.sig) return
     this.sig = sig
     const size = armySize(a)
