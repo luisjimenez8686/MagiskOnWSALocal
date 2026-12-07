@@ -20,7 +20,13 @@ export interface UiCallbacks {
   twitch: TwitchControl | null
   /** Importar audios locales (null en el navegador, sin Electron). */
   addMusicFiles: (() => Promise<void>) | null
+  /** Exportar una copia `.json` (diálogo nativo en escritorio, descarga en el navegador). */
+  exportSave(): Promise<SaveTransferResult>
+  /** Elegir un `.json`, validarlo, reemplazar la partida y recargar. La UI ya pidió confirmación. */
+  importSave(): Promise<SaveTransferResult>
 }
+
+export type SaveTransferResult = 'exported' | 'imported' | 'canceled' | 'invalid' | 'error'
 
 export interface Tab {
   readonly id: string

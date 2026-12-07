@@ -56,7 +56,7 @@ import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type
  */
 export const SAVE_VERSION = 10
 
-/** Formato persistido en localStorage. */
+/** Formato persistido (archivo `saves/save.json` en escritorio, localStorage en el navegador). */
 export interface SaveData {
   version: number
   hero: {
@@ -429,6 +429,20 @@ export function serialize(
   }
 }
 
+/** Texto JSON → partida válida (migrada a la versión actual), o null si no es JSON. Nunca lanza. */
+export function parseSaveText(text: string | null): LoadedGame | null {
+  if (!text) return null
+  try {
+    return migrateSave(JSON.parse(text) as unknown)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Backend síncrono sobre una interfaz tipo localStorage (heredado; el renderer usa ahora
+ * `src/platform/SaveStore.ts`: archivo en escritorio, localStorage en el navegador).
+ */
 export class SaveSystem {
   constructor(
     private readonly storage: StorageLike,

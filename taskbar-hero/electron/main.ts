@@ -5,6 +5,7 @@ import { ActivityTracker } from './activityTracker'
 import { registerBossKey, unregisterBossKey } from './bossKey'
 import { registerCardExport } from './cardExport'
 import { registerMusicFiles } from './musicFiles'
+import { registerSaveStorage } from './saveStorage'
 import { displayLabel, loadDisplayPreference, setDisplayPreference, targetDisplay } from './displayPrefs'
 import { AppTray } from './tray'
 import { TwitchChat } from './twitchChat'
@@ -90,6 +91,7 @@ function registerIpc(): void {
 
   registerCardExport(() => overlay)
   registerMusicFiles(() => overlay)
+  registerSaveStorage(() => overlay)
 }
 
 function setHidden(hidden: boolean): void {

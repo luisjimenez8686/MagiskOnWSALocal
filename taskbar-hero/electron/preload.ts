@@ -3,6 +3,9 @@ import {
   IpcChannel,
   isTwitchCommand,
   type MainSettings,
+  type SaveImportResult,
+  type SaveLoadResult,
+  type SaveWriteResult,
   type TaskbarHeroApi,
   type TwitchChatCommand,
   type TwitchState,
@@ -27,6 +30,39 @@ function toCommand(p: unknown): TwitchChatCommand | null {
   const command = o['command']
   if (typeof user !== 'string' || !isTwitchCommand(command)) return null
   return { user: user.slice(0, 25), command }
+}
+
+function asRecord(p: unknown): Record<string, unknown> {
+  return typeof p === 'object' && p !== null ? (p as Record<string, unknown>) : {}
+}
+
+function optError(o: Record<string, unknown>): { error?: string } {
+  return typeof o['error'] === 'string' ? { error: o['error'] } : {}
+}
+
+function toLoadResult(p: unknown): SaveLoadResult {
+  const o = asRecord(p)
+  return {
+    ok: o['ok'] === true,
+    data: typeof o['data'] === 'string' ? o['data'] : null,
+    ...(o['recoveredFromBackup'] === true ? { recoveredFromBackup: true } : {}),
+    ...optError(o),
+  }
+}
+
+function toWriteResult(p: unknown): SaveWriteResult {
+  const o = asRecord(p)
+  return { ok: o['ok'] === true, ...(o['canceled'] === true ? { canceled: true } : {}), ...optError(o) }
+}
+
+function toImportResult(p: unknown): SaveImportResult {
+  const o = asRecord(p)
+  return {
+    ok: o['ok'] === true,
+    data: typeof o['data'] === 'string' ? o['data'] : null,
+    ...(o['canceled'] === true ? { canceled: true } : {}),
+    ...optError(o),
+  }
 }
 
 function subscribe<T>(channel: string, map: (payload: unknown) => T, listener: (value: T) => void): () => void {
@@ -70,6 +106,11 @@ const api: TaskbarHeroApi = {
     return r instanceof Uint8Array ? r : null
   },
   onMusicToggle: (listener) => subscribe(IpcChannel.MusicToggle, () => undefined, () => listener()),
+  loadSave: async () => toLoadResult(await ipcRenderer.invoke(IpcChannel.SaveLoad)),
+  writeSave: async (json) => toWriteResult(await ipcRenderer.invoke(IpcChannel.SaveWrite, String(json))),
+  writeSaveSync: (json) => toWriteResult(ipcRenderer.sendSync(IpcChannel.SaveWriteSync, String(json))),
+  exportSave: async (json) => toWriteResult(await ipcRenderer.invoke(IpcChannel.SaveExport, String(json))),
+  importSave: async () => toImportResult(await ipcRenderer.invoke(IpcChannel.SaveImport)),
   onTwitchCommand: (listener) =>
     subscribe(IpcChannel.TwitchCommand, toCommand, (cmd) => {
       if (cmd) listener(cmd)

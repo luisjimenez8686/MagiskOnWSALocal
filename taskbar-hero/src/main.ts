@@ -5,7 +5,7 @@ import { GameLoop } from './engine/GameLoop'
 import { GAME_HEIGHT, MAX_DT, SAVE } from './game/config'
 import type { GameEvent } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
-import { SaveSystem } from './game/SaveSystem'
+import { parseSaveText } from './game/SaveSystem'
 import type { Settings } from './game/Settings'
 import { ClickThroughController } from './input/ClickThroughController'
 import { PointerInput } from './input/PointerInput'
@@ -22,6 +22,7 @@ import { showStatsCardModal } from './ui/StatsCardModal'
 import type { TwitchControl } from './ui/types'
 import type { TwitchStatus } from '../shared/ipc'
 import { createSteamBridge } from './platform/SteamBridge'
+import { createSaveStore } from './platform/SaveStore'
 
 /**
  * Bootstrap del renderer: conecta lógica (src/game) + render + audio + UI + input + loop.
@@ -36,8 +37,10 @@ const bridge = window.taskbarHero
 
 // ---------- Estado y guardado ----------
 const world = new GameWorld()
-const saves = new SaveSystem(window.localStorage, SAVE.key)
-const loaded = saves.load()
+// Escritorio: archivo userData/saves/save.json (+ copias). Navegador: localStorage.
+const saveStore = createSaveStore(bridge, window.localStorage, SAVE.key)
+const saveOutcome = await saveStore.load()
+const loaded = parseSaveText(saveOutcome.text)
 if (loaded) {
   world.load(loaded)
   // Progreso offline: se calcula con el DPS actual y se reclama desde el modal de bienvenida.
@@ -48,11 +51,40 @@ if (loaded) {
 const steam = createSteamBridge()
 world.onAchievementUnlocked = (def) => steam.unlockAchievement(def.id)
 
+/** Tras importar una partida no se debe volver a guardar la actual al recargar. */
+let persistLocked = false
+/** Guardado inmediato pendiente (Ascensión): se hace al terminar el frame. */
+let criticalSave = false
+
 function persist(): void {
+  if (persistLocked) return
   const data = world.toSaveData()
-  saves.save(data)
+  saveStore.write(JSON.stringify(data))
   steam.syncCloudSave(data)
   world.markSaved()
+}
+
+/** Guardado bloqueante: cierre de la app, Ascensión e importación. */
+function persistNow(): void {
+  if (persistLocked) return
+  const data = world.toSaveData()
+  saveStore.writeNow(JSON.stringify(data))
+  steam.syncCloudSave(data)
+  world.markSaved()
+}
+
+world.fx.bus.on('ascension', () => {
+  criticalSave = true
+})
+
+// Migración desde localStorage: escribir ya en archivo (pasado por migrateSave) y respaldar la clave antigua.
+if (saveOutcome.migratedFromLocal && loaded) {
+  persistNow()
+  saveStore.finishLocalMigration()
+  console.info('[guardado] partida migrada de localStorage a saves/save.json')
+}
+if (saveOutcome.recovered) {
+  world.toasts.push('Partida recuperada', 'save.json estaba dañado: se cargó la última copia de seguridad', 6, '#facc15')
 }
 
 // ---------- Audio y ajustes ----------
@@ -168,6 +200,21 @@ const menu = new MenuPanel(uiRoot, world, {
     menu.refresh()
   },
   playClick: () => sound.play('click'),
+  exportSave: async () => {
+    const r = await saveStore.exportSave(JSON.stringify(world.toSaveData()))
+    return r.ok ? 'exported' : r.canceled ? 'canceled' : 'error'
+  },
+  importSave: async () => {
+    const r = await saveStore.importSave()
+    if (!r.ok || r.data === null) return r.canceled ? 'canceled' : 'invalid'
+    if (!parseSaveText(r.data)) return 'invalid'
+    // Se escribe la partida importada (se migra al cargar) y se recarga el renderer limpiamente,
+    // sin volver a guardar la partida actual encima.
+    if (!saveStore.writeNow(r.data)) return 'error'
+    persistLocked = true
+    window.location.reload()
+    return 'imported'
+  },
 })
 
 const modal: ModalHost = new ModalHost(uiRoot)
@@ -227,7 +274,10 @@ const loop = new GameLoop({
     world.update(dt)
     handleEvents()
     // Guardado cada 10 s y en cada enemigo derrotado / compra.
-    if (world.saveRequested) persist()
+    if (criticalSave) {
+      criticalSave = false
+      persistNow()
+    } else if (world.saveRequested) persist()
     // Las entidades se mueven bajo un cursor quieto: reevaluar el click-through cada frame.
     clickThrough.evaluate()
     uiTimer += dt
@@ -277,7 +327,10 @@ function hiddenTick(): void {
     remaining -= dt
   }
   world.fx.events.drain()
-  if (world.saveRequested) persist()
+  if (criticalSave) {
+    criticalSave = false
+    persistNow()
+  } else if (world.saveRequested) persist()
 }
 
 function setHiddenTicker(on: boolean): void {
@@ -307,9 +360,6 @@ bridge?.onSetPaused((value) => {
   paused = value
   if (paused) persist()
   applyRunState()
-
-// Reconecta automáticamente al canal guardado.
-if (twitch && world.settings.twitchChannel) twitch.connect(world.settings.twitchChannel)
 })
 bridge?.onSetMuted((muted) => changeSettings({ muted }))
 bridge?.onSetHidden((hidden) => {
@@ -321,7 +371,7 @@ bridge?.onActivityPulse(() => {
   if (world.settings.activityEnabled && !paused) world.activityPulse()
 })
 document.addEventListener('visibilitychange', applyRunState)
-window.addEventListener('beforeunload', persist)
+window.addEventListener('beforeunload', persistNow)
 
 applyRunState()
 

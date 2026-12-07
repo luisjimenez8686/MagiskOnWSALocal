@@ -16,7 +16,7 @@ function exportItemDefs(): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
   void navigator.clipboard?.writeText(json).catch(() => undefined)
 }
-import type { Tab, UiCallbacks } from './types'
+import type { SaveTransferResult, Tab, UiCallbacks } from './types'
 
 export class SettingsTab implements Tab {
   readonly id = 'settings'
@@ -41,6 +41,10 @@ export class SettingsTab implements Tab {
   private readonly workday: HTMLInputElement
   private readonly sunday: HTMLInputElement
   private confirmUntil = 0
+  private importConfirmUntil = 0
+  private readonly exportBtn: HTMLButtonElement
+  private readonly importBtn: HTMLButtonElement
+  private readonly saveStatus = h('span', { class: 'muted small' })
   private readonly channel: HTMLInputElement
   private readonly twitchBtn: HTMLButtonElement
   private readonly twitchStatus = h('span', { class: 'muted small twitch-status' })
@@ -154,6 +158,29 @@ export class SettingsTab implements Tab {
         t.connect(name)
       },
     })
+    this.exportBtn = h('button', {
+      class: 'small-btn',
+      onclick: () => {
+        cb.playClick()
+        void cb.exportSave().then((r) => this.showSaveResult(r))
+      },
+    }, 'Exportar partida')
+    this.importBtn = h('button', {
+      class: 'small-btn',
+      onclick: () => {
+        cb.playClick()
+        const now = performance.now()
+        if (now >= this.importConfirmUntil) {
+          // Primer clic: aviso. Segundo clic (en 4 s): abre el diálogo.
+          this.importConfirmUntil = now + 4000
+          this.refresh(world)
+          return
+        }
+        this.importConfirmUntil = 0
+        this.refresh(world)
+        void cb.importSave().then((r) => this.showSaveResult(r))
+      },
+    })
     this.reset = h('button', {
       class: 'small-btn danger',
       onclick: () => {
@@ -194,6 +221,10 @@ export class SettingsTab implements Tab {
       h('div', { class: 'section' }, 'Twitch (solo lectura)'),
       h('div', { class: 'row' }, this.channel, this.twitchBtn, this.twitchStatus),
       h('div', { class: 'muted small' }, 'Chat: !atacar · !curar · !jefe (3 votos). Cooldown 30 s por espectador. Sin cuenta ni contraseña.'),
+      h('div', { class: 'section' }, 'Partida'),
+      h('div', { class: 'row wrap' }, this.exportBtn, this.importBtn),
+      h('div', { class: 'indent' }, this.saveStatus),
+      h('div', { class: 'muted small indent' }, 'Copia .json de tu progreso. Se guarda solo cada 10 s en tu carpeta de usuario (con 2 copias de seguridad).'),
       h('div', { class: 'section' }, 'Pruebas rápidas'),
       h('label', { class: 'row' }, this.hitboxes, h('span', { class: 'grow' }, 'Mostrar hitboxes y línea de suelo (Debug)')),
       h(
@@ -250,8 +281,23 @@ export class SettingsTab implements Tab {
     this.weatherMode.disabled = !s.weatherEnabled
     this.sunday.checked = world.sunday.debugForceSunday
     if (document.activeElement !== this.afk) this.afk.value = String(s.afkMinutes)
+    const importing = performance.now() < this.importConfirmUntil
+    setText(this.importBtn, importing ? 'Esto reemplazará tu partida actual. ¿Seguro?' : 'Importar partida')
+    toggleClass(this.importBtn, 'danger', importing)
     const confirming = performance.now() < this.confirmUntil
     setText(this.reset, confirming ? '¿Seguro? Clic otra vez' : 'Reiniciar partida')
+  }
+
+  private showSaveResult(r: SaveTransferResult): void {
+    const text: Record<SaveTransferResult, string> = {
+      exported: 'Partida exportada',
+      imported: 'Partida importada: cargando…',
+      canceled: '',
+      invalid: 'Ese archivo no es una partida válida de Taskbar Hero',
+      error: 'No se pudo completar la operación',
+    }
+    setText(this.saveStatus, text[r])
+    toggleClass(this.saveStatus, 'error', r === 'invalid' || r === 'error')
   }
 
   private refreshTwitch(saved: string): void {

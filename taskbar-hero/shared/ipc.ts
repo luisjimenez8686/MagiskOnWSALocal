@@ -33,7 +33,56 @@ export const IpcChannel = {
   MusicReadFile: 'music:readFile',
   /** main → renderer: "Pausar/Reanudar música" desde la bandeja. */
   MusicToggle: 'music:toggle',
+  /** renderer → main (invoke): lee `saves/save.json` (o un backup si está corrupto). Devuelve SaveLoadResult. */
+  SaveLoad: 'save:load',
+  /** renderer → main (invoke): escritura atómica con backups rotativos. Payload: string JSON. Devuelve SaveWriteResult. */
+  SaveWrite: 'save:write',
+  /** renderer → main (sendSync): igual que SaveWrite pero bloqueante (cierre de la app, Ascensión). */
+  SaveWriteSync: 'save:write-sync',
+  /** renderer → main (invoke): diálogo nativo para exportar una copia `.json`. Payload: string JSON. Devuelve SaveWriteResult. */
+  SaveExport: 'save:export',
+  /** renderer → main (invoke): diálogo nativo para elegir un `.json` válido. Devuelve SaveImportResult. */
+  SaveImport: 'save:import',
 } as const
+
+/** Tamaño máximo de un guardado (JSON) aceptado por IPC o al importar. */
+export const MAX_SAVE_BYTES = 8 * 1024 * 1024
+
+export interface SaveLoadResult {
+  ok: boolean
+  /** Null si no existe ningún guardado en archivo (partida nueva o pendiente de migrar). */
+  data: string | null
+  /** true si `save.json` faltaba o estaba corrupto y se usó `save.bak.1/2.json`. */
+  recoveredFromBackup?: boolean
+  error?: string
+}
+
+export interface SaveWriteResult {
+  ok: boolean
+  /** true si el jugador canceló el diálogo (exportar). */
+  canceled?: boolean
+  error?: string
+}
+
+export interface SaveImportResult {
+  ok: boolean
+  data: string | null
+  canceled?: boolean
+  error?: string
+}
+
+/**
+ * Estructura mínima de un guardado de Taskbar Hero (cualquier versión): un objeto con `version`
+ * numérica o un bloque `hero`. Lo usan el proceso principal (importar) y el renderer.
+ */
+export function looksLikeSave(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  const hero = o['hero']
+  const hasHero = typeof hero === 'object' && hero !== null && !Array.isArray(hero)
+  const version = o['version'] ?? o['saveVersion']
+  return hasHero || (typeof version === 'number' && Number.isFinite(version) && version >= 1)
+}
 
 /** Extensiones de audio aceptadas por el reproductor. */
 export const MUSIC_EXTENSIONS = ['mp3', 'ogg', 'wav'] as const
@@ -95,4 +144,11 @@ export interface TaskbarHeroApi {
   pickMusicFiles(): Promise<string[]>
   readMusicFile(path: string): Promise<Uint8Array | null>
   onMusicToggle(listener: () => void): () => void
+  /** Guardado en archivo (`userData/saves/`), listo para mapear a Steam Cloud. */
+  loadSave(): Promise<SaveLoadResult>
+  writeSave(json: string): Promise<SaveWriteResult>
+  /** Bloqueante: solo para el cierre de la app y momentos críticos (Ascensión, importar). */
+  writeSaveSync(json: string): SaveWriteResult
+  exportSave(json: string): Promise<SaveWriteResult>
+  importSave(): Promise<SaveImportResult>
 }
