@@ -158,89 +158,6 @@ export function sword(blade: string, hilt: string, len = 7): HumanoidSpec['weapo
   }
 }
 
-const WARRIOR: HumanoidSpec = {
-  // Paladín: armadura de placas plateada, penacho rojo, escudo y espada ancha.
-  palette: {
-    k: OUTLINE, s: SKIN, w: '#ffffff',
-    H: '#e2e8f0', h: '#94a3b8', C: '#b91c1c', T: '#cbd5e1', t: '#94a3b8', y: '#facc15', L: '#64748b',
-  },
-  extra: (ctx, oy) => {
-    // Penacho rojo sobre el yelmo.
-    drawMap(ctx, ['...rr', '..rrr', '.rr..'], { r: '#dc2626' }, 5, oy - 2)
-    // Hombreras doradas y cinturón con hebilla: silueta de caballero sagrado.
-    drawMap(ctx, ['kyyk', 'kyyk'], { k: OUTLINE, y: '#facc15' }, 9, 6 + oy)
-    drawMap(ctx, ['kyyk'], { k: OUTLINE, y: '#ca8a04' }, 5, 6 + oy)
-    // Escudo con cruz dorada en el brazo trasero.
-    drawMap(ctx, ['kkkkk', 'kmymk', 'kyyyk', 'kmymk', '.kmk.', '..k..'], { k: OUTLINE, m: '#b91c1c', y: '#facc15' }, 1, 6 + oy)
-  },
-  weapon: sword('#f1f5f9', '#a16207', 8),
-}
-
-const ARCHER: HumanoidSpec = {
-  palette: {
-    k: OUTLINE, s: SKIN, w: '#ffffff',
-    H: '#15803d', h: '#14532d', C: '#78350f', T: '#3f6212', t: '#365314', y: '#a16207', L: '#3f2a14',
-  },
-  head: HOOD_HEAD,
-  extra: (ctx, oy) => {
-    // Carcaj a la espalda con plumas rojas y blancas.
-    drawMap(ctx, ['.wr', 'rwr', 'kbk', 'kbk', 'kbk', 'kbk', '.k.'], { k: OUTLINE, b: '#78350f', r: '#dc2626', w: '#ffffff' }, 2, 4 + oy)
-    // Bufanda verde clara al viento y brazales de cuero.
-    drawMap(ctx, ['ggg', '.gg'], { g: '#4ade80' }, 3, 5 + oy)
-    px(ctx, 11, 9 + oy, '#a16207')
-  },
-  weapon: (ctx, phase, oy) => {
-    const wood = '#a16207'
-    const str = '#e5e7eb'
-    // Arco (curva vertical delante del cuerpo).
-    // Arco largo: más alto que el héroe.
-    const arc: Array<[number, number]> = [[12, 1], [13, 2], [14, 3], [14, 4], [15, 5], [15, 6], [15, 7], [15, 8], [15, 9], [14, 10], [14, 11], [13, 12], [12, 13]]
-    for (const [x, y] of arc) px(ctx, x, y + oy, wood)
-    // Cuerda: tensa hacia atrás en los frames 0–1, suelta en 2.
-    const pull = phase === 0 ? 2 : phase === 1 ? 3 : 0
-    line(ctx, 12, 1 + oy, 12 - pull, 7 + oy, str)
-    line(ctx, 12 - pull, 7 + oy, 12, 13 + oy, str)
-    if (phase === 0 || phase === 1) {
-      line(ctx, 12 - pull, 7 + oy, 15, 7 + oy, '#d6d3d1') // flecha cargada
-      px(ctx, 11 - pull, 6 + oy, '#ffffff') // pluma blanca
-    }
-  },
-}
-
-const MAGE: HumanoidSpec = {
-  palette: {
-    k: OUTLINE, s: SKIN, w: '#ffffff',
-    H: '#1e3a8a', h: '#e5e7eb', C: '#172554', T: '#1d4ed8', t: '#facc15', y: '#facc15', L: '#1e293b',
-  },
-  head: WIZARD_HEAD,
-  extra: (ctx, oy) => {
-    // Estrellas doradas en el sombrero y túnica larga hasta el suelo (sin piernas a la vista).
-    px(ctx, 7, 1 + oy, '#fde047')
-    px(ctx, 9, 3 + oy, '#fde047')
-    drawMap(ctx, ['....kTTTTTTk....', '...kTTtTTtTTk...', '...kkkkkkkkkk...'], { k: OUTLINE, T: '#1d4ed8', t: '#facc15' }, 0, 13)
-    // Barba blanca.
-    drawMap(ctx, ['.ww.', '.ww.'], { w: '#f1f5f9' }, 6, 6 + oy)
-  },
-  weapon: (ctx, phase, oy) => {
-    // Báculo: se inclina hacia delante al lanzar.
-    const tilt = phase === 1 || phase === 2 ? 2 : phase === 0 ? -1 : 0
-    line(ctx, 12, 14, 12 + tilt, 3 + oy, '#92400e')
-    const ox = 12 + tilt
-    const oyOrb = 2 + oy
-    // Cristal arcano en la punta del báculo.
-    px(ctx, ox, oyOrb - 1, '#a5f3fc')
-    px(ctx, ox, oyOrb, phase >= 1 && phase <= 2 ? '#ffffff' : '#22d3ee')
-    px(ctx, ox + 1, oyOrb, '#0891b2')
-    px(ctx, ox - 1, oyOrb, '#0891b2')
-    px(ctx, ox, oyOrb + 1, '#0e7490')
-    if (phase === 1 || phase === 2) {
-      px(ctx, ox + 1, oyOrb - 2, '#e0e7ff')
-      px(ctx, ox - 2, oyOrb, '#c4b5fd')
-      px(ctx, ox + 2, oyOrb, '#c4b5fd')
-    }
-  },
-}
-
 export const GOBLIN_BODY = [
   '................',
   '................',
@@ -435,12 +352,6 @@ export function creatureSheet(size: number, pose: Pose, hop: number): GeneratedS
 /** Héroes, mascotas y personajes de evento. Los monstruos medievales están en MedievalSprites. */
 export function generateBaseSheet(key: SpriteKey): GeneratedSheet | null {
   switch (key) {
-    case 'hero_warrior':
-      return humanoidSheet(WARRIOR)
-    case 'hero_archer':
-      return humanoidSheet(ARCHER)
-    case 'hero_mage':
-      return humanoidSheet(MAGE)
     case 'treasure_goblin':
       return humanoidSheet(TREASURE_GOBLIN)
     case 'merchant':

@@ -8,22 +8,22 @@ coloca los PNG con estos nombres y se reemplazan automáticamente al arrancar.
 
 | Archivo (en `public/assets/sprites/`) | Entidad | Frame por defecto | Escala |
 |---|---|---|---|
-| `heroes/hero_warrior.png` | Paladín | 16x16 | x3 |
-| `heroes/hero_archer.png` | Montaraz | 16x16 | x3 |
-| `heroes/hero_mage.png` | Archimago | 16x16 | x3 |
+| `heroes/hero_warrior.png` | Paladín | 32x32 | x2 |
+| `heroes/hero_archer.png` | Montaraz | 32x32 | x2 |
+| `heroes/hero_mage.png` | Archimago | 32x32 | x2 |
 | `enemies/goblin_raider.png` | Goblin Saqueador | 16x16 | x3 |
 | `enemies/orc_warrior.png` | Orco Guerrero | 16x16 | x3 |
 | `enemies/wild_wolf.png` | Lobo Salvaje | 16x16 | x3 |
 | `enemies/orc_warlord.png` | Caudillo Orco | 24x24 | x3 |
 | `enemies/skeleton_squire.png` | Esqueleto Escudero | 16x16 | x3 |
-| `enemies/cave_troll.png` | Troll de Caverna | 24x24 | x2 |
+| `enemies/cave_troll.png` | Troll de Caverna | 36x36 | x2 |
 | `enemies/dark_cultist.png` | Cultista Oscuro | 16x16 | x3 |
-| `enemies/troll_ancient.png` | Troll Ancestral | 24x24 | x3 |
+| `enemies/troll_ancient.png` | Troll Ancestral | 32x32 | x3 |
 | `enemies/orc_berserker.png` | Orco Berserker | 16x16 | x3 |
 | `enemies/obsidian_golem.png` | Gólem de Obsidiana | 24x24 | x2 |
 | `enemies/wyvern_hatchling.png` | Cría de Wyvern | 16x16 | x3 |
 | `enemies/dragon_crimson.png` | Dragón Carmesí | 32x24 | x3 |
-| `enemies/frost_troll.png` | Troll de Escarcha | 24x24 | x2 |
+| `enemies/frost_troll.png` | Troll de Escarcha | 36x36 | x2 |
 | `enemies/undead_knight.png` | Caballero No-Muerto | 16x16 | x3 |
 | `enemies/glacial_wraith.png` | Espectro Glacial | 16x16 | x3 |
 | `enemies/dragon_frost.png` | Dragón de Escarcha | 32x24 | x3 |

@@ -1,6 +1,7 @@
 import type { AnimName } from '../../game/graphics/SpriteAnimator'
 import { DEFAULT_FRAMES, SPRITE_MANIFEST, type SpriteKey } from '../../game/graphics/SpriteManifest'
 import { drawMap, line, px, type Ctx2D } from './pixelArt'
+import { hdSheet } from './HdSprites'
 import {
   BOSS_MAP,
   buildSheet,
@@ -452,87 +453,6 @@ function bigSheet(fw: number, fh: number, draw: BigDraw): GeneratedSheet {
   })
 }
 
-interface TrollPal {
-  skin: string
-  dark: string
-  belly: string
-  cloth: string
-  eye: string
-  club: string
-  clubDark: string
-  hair: string
-  /** Rasgo propio: musgo y setas, barba de hielo o pelo revuelto. */
-  kind: 'cave' | 'frost' | 'ancient'
-}
-
-/** Brazo de un píxel con contorno (para que los trolls no se vean como un bloque). */
-function limb(ctx: Ctx2D, x: number, y: number, w: number, h: number, color: string, shade: string): void {
-  orect(ctx, x, y, w, h, color)
-  rect(ctx, x, y + h - 1, w, 1, shade)
-}
-
-function drawTroll(pal: TrollPal): BigDraw {
-  return (ctx, { walk, atk }) => {
-    const lo = [0, 1, 0, -1][walk] ?? 0
-    // Piernas separadas y bien visibles.
-    limb(ctx, 7 + lo, 17, 4, 5, pal.dark, OUTLINE)
-    limb(ctx, 13 - lo, 17, 4, 5, pal.skin, pal.dark)
-    // Brazo trasero largo colgando.
-    limb(ctx, 2, 9, 3, 10, pal.dark, OUTLINE)
-    // Torso erguido y ancho: joroba en sombra y barriga clara.
-    orect(ctx, 5, 8, 13, 10, pal.skin)
-    rect(ctx, 5, 8, 4, 3, pal.dark)
-    rect(ctx, 9, 11, 7, 5, pal.belly)
-    px(ctx, 12, 14, pal.dark)
-    // Taparrabos con cinturón y hebilla.
-    rect(ctx, 5, 16, 13, 1, OUTLINE)
-    rect(ctx, 6, 17, 11, 2, pal.cloth)
-    px(ctx, 11, 16, '#e7e5e4')
-    // Cabeza grande arriba-delante: oreja, ceja, ojo con pupila, narizota, boca y colmillos.
-    orect(ctx, 11, 1, 8, 7, pal.skin)
-    tri(ctx, 10, 3, 12, 3, 9, 0, pal.skin)
-    rect(ctx, 13, 2, 6, 1, pal.dark)
-    rect(ctx, 15, 3, 3, 2, '#ffffff')
-    px(ctx, 17, 3, OUTLINE)
-    px(ctx, 16, 4, pal.eye)
-    orect(ctx, 19, 3, 2, 3, pal.skin)
-    rect(ctx, 13, 6, 6, 1, OUTLINE)
-    px(ctx, 13, 5, '#ffffff')
-    px(ctx, 17, 5, '#ffffff')
-    if (pal.kind === 'cave') {
-      rect(ctx, 11, 0, 5, 1, pal.hair)
-      px(ctx, 12, 1, pal.hair)
-      px(ctx, 14, 1, pal.hair)
-    } else if (pal.kind === 'frost') {
-      // Barba y hombrera de hielo.
-      drawMap(ctx, ['iiiiii', '.iiii.', '..ii..'], { i: '#f8fafc' }, 12, 7)
-      tri(ctx, 5, 8, 9, 8, 6, 4, '#e0f2fe')
-      line(ctx, 6, 5, 7, 8, '#7dd3fc')
-    } else {
-      // Musgo en la espalda y setas en la joroba.
-      rect(ctx, 5, 9, 4, 1, pal.hair)
-      px(ctx, 6, 11, pal.hair)
-      px(ctx, 9, 12, pal.hair)
-      drawMap(ctx, ['.rrr.', 'rwrwr', '..w..'], { r: '#dc2626', w: '#fef3c7' }, 4, 5)
-    }
-    // Brazo delantero y garrote.
-    const angles = [-2.3, -1.5, 0.1, 0.6]
-    const a = atk < 0 ? -1.2 : (angles[atk] ?? -1.2)
-    const hx = 18
-    const hy = 13
-    limb(ctx, 16, 9, 3, 5, pal.skin, pal.dark)
-    const ex = hx + Math.cos(a) * 8
-    const ey = hy + Math.sin(a) * 8
-    thick(ctx, hx, hy, ex, ey, pal.clubDark)
-    orect(ctx, ex - 1, ey - 1, 4, 4, pal.club)
-    px(ctx, ex, ey, pal.clubDark)
-    if (pal.kind === 'cave') {
-      px(ctx, ex - 2, ey, '#d6d3d1')
-      px(ctx, ex + 3, ey + 1, '#d6d3d1')
-    }
-  }
-}
-
 function drawGolem(stone: string, dark: string, glow: string): BigDraw {
   return (ctx, { walk, atk }) => {
     const lo = [0, 1, 0, -1][walk] ?? 0
@@ -807,19 +727,6 @@ const WISP_MAP = [
 
 // ---------------------------------------------------------------- Tabla de generación
 
-const TROLL_CAVE: TrollPal = {
-  skin: '#8a9a6b', dark: '#5f6b48', belly: '#c2c9a0', cloth: '#92400e', eye: '#b91c1c',
-  club: '#a16207', clubDark: '#713f12', hair: '#44403c', kind: 'cave',
-}
-const TROLL_FROST: TrollPal = {
-  skin: '#93c5fd', dark: '#3b82f6', belly: '#dbeafe', cloth: '#475569', eye: '#1e3a8a',
-  club: '#e0f2fe', clubDark: '#7dd3fc', hair: '#f8fafc', kind: 'frost',
-}
-const TROLL_ANCIENT: TrollPal = {
-  skin: '#65a30d', dark: '#3f6212', belly: '#bef264', cloth: '#78350f', eye: '#facc15',
-  club: '#d6d3d1', clubDark: '#78716c', hair: '#a3e635', kind: 'ancient',
-}
-
 const DRAGON_CRIMSON: DragonPal = { main: '#dc2626', dark: '#7f1d1d', belly: '#fdba74', wing: '#f87171', horn: '#fde68a', eye: '#fde047' }
 const DRAGON_FROST: DragonPal = { main: '#7dd3fc', dark: '#0369a1', belly: '#f0f9ff', wing: '#bae6fd', horn: '#ffffff', eye: '#1e3a8a' }
 const DRAGON_GOLDEN: DragonPal = { main: '#facc15', dark: '#a16207', belly: '#fff7cc', wing: '#fde68a', horn: '#ffffff', eye: '#dc2626' }
@@ -853,12 +760,6 @@ function medievalSheet(key: SpriteKey): GeneratedSheet | null {
       return batSheet()
     case 'wyvern_hatchling':
       return flyerSheet({ body: '#ea580c', dark: '#7c2d12', wing: '#fdba74', eye: '#fde047', belly: '#fed7aa' })
-    case 'cave_troll':
-      return bigSheet(art.frameWidth, art.frameHeight, drawTroll(TROLL_CAVE))
-    case 'frost_troll':
-      return bigSheet(art.frameWidth, art.frameHeight, drawTroll(TROLL_FROST))
-    case 'troll_ancient':
-      return bigSheet(art.frameWidth, art.frameHeight, drawTroll(TROLL_ANCIENT))
     case 'obsidian_golem':
       return bigSheet(art.frameWidth, art.frameHeight, drawGolem('#52525b', '#3f3f46', '#fb923c'))
     case 'orc_warlord':
@@ -890,7 +791,7 @@ function medievalSheet(key: SpriteKey): GeneratedSheet | null {
 
 /** Respaldo procedural de cualquier clave del manifiesto. */
 export function generateProceduralSheet(key: SpriteKey): GeneratedSheet {
-  const sheet = generateBaseSheet(key) ?? medievalSheet(key)
+  const sheet = hdSheet(key, SPRITE_MANIFEST[key].procedural.frameWidth) ?? generateBaseSheet(key) ?? medievalSheet(key)
   if (!sheet) throw new Error(`Sin sprite procedural para ${key}`)
   return sheet
 }

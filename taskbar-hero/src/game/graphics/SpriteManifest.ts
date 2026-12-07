@@ -84,7 +84,7 @@ export interface SpriteEntry {
 
 export const DEFAULT_FRAMES: FrameCounts = { idle: 4, walk: 4, attack: 4, hit: 2, death: 4 }
 
-type Art = 'small' | 'pet' | 'big' | 'boss' | 'dragon'
+type Art = 'small' | 'pet' | 'big' | 'boss' | 'dragon' | 'hero' | 'bigHd' | 'bossHd'
 
 const ART: Readonly<Record<Art, SpriteEntry['procedural']>> = {
   small: { frameWidth: 16, frameHeight: 16, scale: 4 },
@@ -92,13 +92,19 @@ const ART: Readonly<Record<Art, SpriteEntry['procedural']>> = {
   big: { frameWidth: 24, frameHeight: 24, scale: 3 },
   boss: { frameWidth: 24, frameHeight: 24, scale: 4 },
   dragon: { frameWidth: 32, frameHeight: 24, scale: 4 },
+  // Alta resolución: mismo tamaño en pantalla que small/big/boss con el doble de detalle.
+  hero: { frameWidth: 32, frameHeight: 32, scale: 2 },
+  bigHd: { frameWidth: 36, frameHeight: 36, scale: 2 },
+  bossHd: { frameWidth: 32, frameHeight: 32, scale: 3 },
 }
 
 /**
  * Las hitboxes se midieron con la escala anterior (personajes más pequeños); se escalan en la
  * misma proporción que el dibujo para que barras, proyectiles y clics sigan coincidiendo.
  */
-const HITBOX_SCALE: Readonly<Record<Art, number>> = { small: 4 / 3, pet: 1, big: 3 / 2, boss: 4 / 3, dragon: 4 / 3 }
+const HITBOX_SCALE: Readonly<Record<Art, number>> = {
+  small: 4 / 3, pet: 1, big: 3 / 2, boss: 4 / 3, dragon: 4 / 3, hero: 4 / 3, bigHd: 3 / 2, bossHd: 4 / 3,
+}
 
 function entry(files: string[], art: Art, hitbox: [number, number], facing: Facing = 'right'): SpriteEntry {
   const p = ART[art]
@@ -120,9 +126,9 @@ function entry(files: string[], art: Art, hitbox: [number, number], facing: Faci
 const enemy = (id: string, art: Art, hitbox: [number, number]): SpriteEntry => entry([`enemies/${id}.png`], art, hitbox)
 
 export const SPRITE_MANIFEST: Readonly<Record<SpriteKey, SpriteEntry>> = {
-  hero_warrior: entry(['heroes/hero_warrior.png', 'hero_warrior.png', 'hero.png'], 'small', [28, 42]),
-  hero_archer: entry(['heroes/hero_archer.png', 'hero_archer.png'], 'small', [28, 42]),
-  hero_mage: entry(['heroes/hero_mage.png', 'hero_mage.png'], 'small', [28, 42]),
+  hero_warrior: entry(['heroes/hero_warrior.png', 'hero_warrior.png', 'hero.png'], 'hero', [28, 42]),
+  hero_archer: entry(['heroes/hero_archer.png', 'hero_archer.png'], 'hero', [28, 42]),
+  hero_mage: entry(['heroes/hero_mage.png', 'hero_mage.png'], 'hero', [28, 42]),
 
   goblin_raider: enemy('goblin_raider', 'small', [26, 32]),
   orc_warrior: enemy('orc_warrior', 'small', [30, 42]),
@@ -130,16 +136,16 @@ export const SPRITE_MANIFEST: Readonly<Record<SpriteKey, SpriteEntry>> = {
   orc_warlord: enemy('orc_warlord', 'boss', [54, 66]),
 
   skeleton_squire: enemy('skeleton_squire', 'small', [26, 42]),
-  cave_troll: enemy('cave_troll', 'big', [36, 44]),
+  cave_troll: enemy('cave_troll', 'bigHd', [36, 44]),
   dark_cultist: enemy('dark_cultist', 'small', [26, 42]),
-  troll_ancient: enemy('troll_ancient', 'boss', [58, 68]),
+  troll_ancient: enemy('troll_ancient', 'bossHd', [58, 68]),
 
   orc_berserker: enemy('orc_berserker', 'small', [30, 42]),
   obsidian_golem: enemy('obsidian_golem', 'big', [38, 44]),
   wyvern_hatchling: enemy('wyvern_hatchling', 'small', [36, 26]),
   dragon_crimson: enemy('dragon_crimson', 'dragon', [80, 60]),
 
-  frost_troll: enemy('frost_troll', 'big', [36, 44]),
+  frost_troll: enemy('frost_troll', 'bigHd', [36, 44]),
   undead_knight: enemy('undead_knight', 'small', [28, 44]),
   glacial_wraith: enemy('glacial_wraith', 'small', [28, 40]),
   dragon_frost: enemy('dragon_frost', 'dragon', [80, 60]),

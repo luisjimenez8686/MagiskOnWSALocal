@@ -152,7 +152,9 @@ src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
                        refine.ts: al generar (nunca por frame) sombrea luz/sombra y aplica Scale2x/3x por celda;
                        cada enemigo humanoide tiene rasgos propios (`extra`) y los espectros `withExtras`;
                        silueta legible ante todo: nada de cuerpos casi negros (el contorno es lo único oscuro),
-                       trolls erguidos con cara, dragones/wyvern con alas membranosas, murciélago de frente
+                       dragones/wyvern con alas membranosas, murciélago de frente.
+                       HdSprites: héroes chibi (32x32 a x2: cabeza grande, ojos con brillo, mejillas) y trolls
+                       jorobados (36x36 a x2, el Ancestral 32x32 a x3): mismo tamaño en pantalla, doble de detalle
   StatsCard.ts         Tarjeta RPG 520x280 exportable
 src/audio/             SoundSystem (efectos) y MusicPlayer (música: AudioContext y volumen propios, fundidos
                        con rampas, generador planificado cada 250 ms, pistas locales como Blob URL)
