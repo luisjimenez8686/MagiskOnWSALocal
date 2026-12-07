@@ -1,13 +1,23 @@
 import { ENEMY_DEFS, isEnemyTypeId, type EnemyTypeId } from '../entities/EnemyRegistry'
 import type { GameEventBus } from '../events/GameEventBus'
 
-/** Hitos de bajas por tipo de enemigo → bonus de daño permanente contra ese tipo. */
-export const BESTIARY_MILESTONES: readonly { kills: number; damageBonus: number }[] = [
-  { kills: 10, damageBonus: 0.02 },
-  { kills: 50, damageBonus: 0.05 },
-  { kills: 150, damageBonus: 0.1 },
-  { kills: 500, damageBonus: 0.15 },
-]
+/**
+ * Maestría de Caza: cada tipo de enemigo sube de rango con sus bajas (persiste al Ascender).
+ * I: +5% daño · II: +12% oro y +15% probabilidad de materias primas · III: +10% daño extra y la
+ * Nota de Campo de Fray Ondo. Los Jefes piden muchas menos bajas.
+ */
+export const HUNT_RANKS = {
+  /** Bajas para los rangos I, II y III (enemigos normales). */
+  kills: [25, 100, 500],
+  /** Bajas para los rangos I, II y III (Jefes). */
+  bossKills: [3, 10, 25],
+  rank1Damage: 0.05,
+  rank2Gold: 0.12,
+  rank2Materials: 0.15,
+  rank3Damage: 0.1,
+} as const
+
+export type HuntRank = 0 | 1 | 2 | 3
 
 export type BestiaryState = Partial<Record<EnemyTypeId, number>>
 
@@ -15,26 +25,38 @@ export const BESTIARY_IDS = Object.keys(ENEMY_DEFS) as EnemyTypeId[]
 
 export { isEnemyTypeId }
 
-export function bestiaryBonus(kills: number): number {
-  let bonus = 0
-  for (const m of BESTIARY_MILESTONES) if (kills >= m.kills) bonus = m.damageBonus
-  return bonus
+export function rankThresholds(id: EnemyTypeId): readonly number[] {
+  return ENEMY_DEFS[id].isBoss ? HUNT_RANKS.bossKills : HUNT_RANKS.kills
 }
 
-export function nextMilestone(kills: number): number | null {
-  return BESTIARY_MILESTONES.find((m) => kills < m.kills)?.kills ?? null
+export function huntRank(id: EnemyTypeId, kills: number): HuntRank {
+  const t = rankThresholds(id)
+  let r = 0
+  for (const k of t) if (kills >= k) r++
+  return r as HuntRank
 }
 
-/** Bestiario: bajas por tipo (persistente entre ascensiones). */
+/** Bajas del siguiente rango (null en el III). */
+export function nextRankKills(id: EnemyTypeId, kills: number): number | null {
+  return rankThresholds(id).find((k) => kills < k) ?? null
+}
+
+/** Bonus de daño de un rango (I +5%, III +15% en total). */
+export function rankDamageBonus(rank: HuntRank): number {
+  return (rank >= 1 ? HUNT_RANKS.rank1Damage : 0) + (rank >= 3 ? HUNT_RANKS.rank3Damage : 0)
+}
+
+/** Bestiario: bajas por tipo (persistente entre ascensiones) y su Maestría de Caza. */
 export class BestiarySystem {
   constructor(public state: BestiaryState = {}) {}
 
-  attach(bus: GameEventBus, onMilestone: (enemy: EnemyTypeId, bonus: number) => void): void {
+  attach(bus: GameEventBus, onRankUp: (enemy: EnemyTypeId, rank: HuntRank) => void): void {
     bus.on('enemy_killed', (e) => {
       const before = this.kills(e.enemy)
       const after = before + 1
       this.state[e.enemy] = after
-      if (bestiaryBonus(after) > bestiaryBonus(before)) onMilestone(e.enemy, bestiaryBonus(after))
+      const r = huntRank(e.enemy, after)
+      if (r > huntRank(e.enemy, before)) onRankUp(e.enemy, r)
     })
   }
 
@@ -42,9 +64,30 @@ export class BestiarySystem {
     return this.state[id] ?? 0
   }
 
+  rank(id: EnemyTypeId): HuntRank {
+    return huntRank(id, this.kills(id))
+  }
+
   /** Multiplicador de daño contra un tipo. */
   damageMult(id: EnemyTypeId): number {
-    return 1 + bestiaryBonus(this.kills(id))
+    return 1 + rankDamageBonus(this.rank(id))
+  }
+
+  /** Multiplicador de oro de un tipo (rango II+). */
+  goldMult(id: EnemyTypeId): number {
+    return this.rank(id) >= 2 ? 1 + HUNT_RANKS.rank2Gold : 1
+  }
+
+  /** Multiplicador de la probabilidad de materias primas de un tipo (rango II+). */
+  materialChanceMult(id: EnemyTypeId): number {
+    return this.rank(id) >= 2 ? 1 + HUNT_RANKS.rank2Materials : 1
+  }
+
+  /** Tipos con la Nota de Campo desbloqueada (rango III). */
+  get masteredCount(): number {
+    let n = 0
+    for (const id of BESTIARY_IDS) if (this.rank(id) >= 3) n++
+    return n
   }
 
   get nightKills(): number {

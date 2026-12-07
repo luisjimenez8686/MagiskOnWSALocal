@@ -1803,3 +1803,16 @@ select {
 button.lock .pix-icon {
   vertical-align: -1px;
 }
+
+/* Maestría de Caza (Bestiario) */
+.hunt-row { padding: 2px 0; }
+.hunt-row .progress.hunt-bar { width: auto; height: 3px; margin: 1px 0 0 22px; }
+.hunt-row .progress.hunt-bar .fill { background: #d4a64a; }
+.hunt-rank {
+  display: inline-block; min-width: 18px; margin-right: 4px; text-align: center;
+  font-size: 9px; font-weight: bold; color: #8a7a64; border: 1px solid #5a4632; border-radius: 3px;
+  background: #1b1f33;
+}
+.hunt-rank[data-rank='1'] { color: #cbd5e1; border-color: #94a3b8; }
+.hunt-rank[data-rank='2'] { color: #fde68a; border-color: #d4a64a; }
+.hunt-rank[data-rank='3'] { color: #1b1206; background: #f2c14e; border-color: #fff3c4; }

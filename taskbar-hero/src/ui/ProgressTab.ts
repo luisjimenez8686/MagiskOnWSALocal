@@ -4,7 +4,9 @@ import { formatClock } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { ENEMY_DEFS } from '../game/entities/Enemy'
 import { ACHIEVEMENTS } from '../game/progression/AchievementSystem'
-import { BESTIARY_IDS, bestiaryBonus, nextMilestone } from '../game/progression/BestiarySystem'
+import { BESTIARY_IDS, huntRank, nextRankKills, rankThresholds, type HuntRank } from '../game/progression/BestiarySystem'
+import type { EnemyTypeId } from '../game/entities/EnemyRegistry'
+import { t } from '../i18n'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import { QuestBoardSection } from './QuestBoardSection'
 import { StorySection } from './StorySection'
@@ -28,7 +30,8 @@ export class ProgressTab implements Tab {
   private readonly start: HTMLButtonElement
   private readonly test: HTMLButtonElement
   private readonly cancel: HTMLButtonElement
-  private readonly beasts = new Map<string, HTMLElement>()
+  private readonly beasts = new Map<EnemyTypeId, { row: HTMLElement; rank: HTMLElement; info: HTMLElement; fill: HTMLElement; last: number }>()
+  private readonly mastered = h('span', { class: 'muted small' })
   private readonly badges = new Map<string, HTMLElement>()
   private readonly achCount = h('span', { class: 'muted small' })
   private readonly quests: QuestBoardSection
@@ -68,8 +71,16 @@ export class ProgressTab implements Tab {
     const bestiary = h('div', { class: 'list' })
     for (const id of BESTIARY_IDS) {
       const info = h('span', { class: 'muted small' })
-      this.beasts.set(id, info)
-      bestiary.append(h('div', { class: 'row tight' }, h('span', { class: 'grow' }, ENEMY_DEFS[id].name), info))
+      const rank = h('span', { class: 'hunt-rank' })
+      const fill = h('div', { class: 'fill' })
+      const row = h(
+        'div',
+        { class: 'hunt-row' },
+        h('div', { class: 'row tight' }, rank, h('span', { class: 'grow' }, ENEMY_DEFS[id].name), info),
+        h('div', { class: 'progress hunt-bar' }, fill),
+      )
+      this.beasts.set(id, { row, rank, info, fill, last: -1 })
+      bestiary.append(row)
     }
     const badges = h('div', { class: 'badges' })
     for (const a of ACHIEVEMENTS) {
@@ -99,8 +110,8 @@ export class ProgressTab implements Tab {
         h('button', { class: 'small-btn', onclick: () => cb.openStatsCard() }, 'Tarjeta RPG'),
       ),
       this.story.el,
-      h('div', { class: 'section' }, 'Bestiario'),
-      h('div', { class: 'muted small' }, 'Hitos de bajas: +2% / +5% / +10% / +15% de daño contra ese tipo.'),
+      h('div', { class: 'section' }, `Bestiario · ${t('hunt.title')} `, this.mastered),
+      h('div', { class: 'muted small' }, t('hunt.help')),
       bestiary,
       h('div', { class: 'section' }, 'Logros ', this.achCount),
       badges,
@@ -122,12 +133,23 @@ export class ProgressTab implements Tab {
     this.streak.refresh()
     this.story.refresh()
 
-    for (const [id, el] of this.beasts) {
-      const kills = world.bestiary.kills(id as keyof typeof ENEMY_DEFS)
-      const bonus = bestiaryBonus(kills)
-      const next = nextMilestone(kills)
-      setText(el, `${kills} bajas${bonus > 0 ? ` · +${Math.round(bonus * 100)}%` : ''}${next ? ` · sig. ${next}` : ' · máx.'}`)
+    let mastered = 0
+    for (const [id, b] of this.beasts) {
+      const kills = world.bestiary.kills(id)
+      const rank = huntRank(id, kills)
+      if (rank >= 3) mastered++
+      if (kills === b.last) continue
+      b.last = kills
+      const next = nextRankKills(id, kills)
+      const prev = rank === 0 ? 0 : (rankThresholds(id)[rank - 1] ?? 0)
+      setText(b.rank, t(`hunt.rank${rank}`))
+      b.rank.dataset.rank = String(rank)
+      setText(b.info, `${t('hunt.kills', { kills })} · ${next ? t('hunt.next', { rank: t(`hunt.rank${(rank + 1) as HuntRank}`), kills: next }) : t('hunt.max')}`)
+      b.fill.style.width = `${next ? Math.round(((kills - prev) / Math.max(1, next - prev)) * 100) : 100}%`
+      const perks = [1, 2, 3].filter((r) => r <= rank).map((r) => t(`hunt.perk${r as HuntRank}`)).join(' · ')
+      b.row.title = rank >= 3 ? `${perks}\n\n${t('hunt.noteTitle')}:\n«${t(`hunt.note.${id}`)}»` : perks
     }
+    setText(this.mastered, t('hunt.mastered', { n: mastered, total: BESTIARY_IDS.length }))
     let unlocked = 0
     for (const [id, el] of this.badges) {
       const on = world.achievements.isUnlocked(id)

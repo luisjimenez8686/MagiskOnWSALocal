@@ -307,8 +307,9 @@ export class GameWorld {
     this.hero = new Hero(this.stats.maxHp)
     this.productivity = new ProductivityStats(newProductivityState(), now)
     this.productivity.attach(this.fx.bus)
-    this.bestiary.attach(this.fx.bus, (enemy, bonus) => {
-      this.toasts.push('Bestiario', `${ENEMY_DEFS[enemy].name}: +${Math.round(bonus * 100)}% daño`)
+    this.bestiary.attach(this.fx.bus, (enemy, rank) => {
+      if (rank === 0) return
+      this.toasts.push(t('hunt.rankUp', { rank: t(`hunt.rank${rank}`) }), `${ENEMY_DEFS[enemy].name}: ${t(`hunt.perk${rank}`)}`)
     })
     this.fx.bus.on('bastion_upgraded', () => this.applyBastionModifiers())
     this.fx.bus.on('streak_milestone_reached', (e) => {
@@ -2332,6 +2333,7 @@ export class GameWorld {
     const gold = Math.round(
       enemy.gold *
         this.goldMult *
+        this.bestiary.goldMult(enemy.def.id) *
         (nocturnal ? DAY_NIGHT.nightGoldMult : 1) *
         sunday.goldMultiplier *
         (rested ? BASTION.restedGoldMult : 1),
@@ -2357,7 +2359,7 @@ export class GameWorld {
     this.fx.text(`+${formatNumber(gold)}🪙`, x, top - 12, 'gold')
     if (enemy.def.id !== 'chat_boss') {
       const kind = enemy.def.isBoss ? 'boss' : enemy.elite ? 'elite' : 'normal'
-      this.gainResources(rollResourceDrop(this.rng, exp.region.biomeId, exp.tier, kind), x, top - 38)
+      this.gainResources(rollResourceDrop(this.rng, exp.region.biomeId, exp.tier, kind, 1, this.bestiary.materialChanceMult(enemy.def.id)), x, top - 38)
     }
     this.fx.events.push({ type: 'coin' })
     if (this.hasPassive('midas')) this.fx.particles.coins(x, top, MYTHIC_TUNING.midas.extraCoins)

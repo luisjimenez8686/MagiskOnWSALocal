@@ -55,9 +55,9 @@ export const RESOURCE_DROPS = {
 export type DropKind = 'normal' | 'elite' | 'boss'
 
 /** Materias primas de una baja (vacío si no hubo suerte). */
-export function rollResourceDrop(rng: Rng, biome: BiomeId, tier: number, kind: DropKind, mult = 1): ResourceBag {
+export function rollResourceDrop(rng: Rng, biome: BiomeId, tier: number, kind: DropKind, mult = 1, chanceMult = 1): ResourceBag {
   const bag = emptyBag()
-  if (kind === 'normal' && rng() >= RESOURCE_DROPS.normalChance) return bag
+  if (kind === 'normal' && rng() >= RESOURCE_DROPS.normalChance * chanceMult) return bag
   const yields = BIOME_YIELDS[biome]
   const scale = (1 + (Math.max(1, tier) - 1) * RESOURCE_DROPS.perTier) * mult
   const kindMult = kind === 'boss' ? RESOURCE_DROPS.bossMult : kind === 'elite' ? RESOURCE_DROPS.eliteMult : 1
