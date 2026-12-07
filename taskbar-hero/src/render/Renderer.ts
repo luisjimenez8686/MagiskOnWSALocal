@@ -12,6 +12,7 @@ import { formatClock, formatNumber } from '../game/format'
 import { frameIndex, type AnimState } from '../game/graphics/SpriteAnimator'
 import type { GameWorld } from '../game/GameWorld'
 import { BiomeRenderer } from './BiomeRenderer'
+import { REGION_OF_BIOME } from '../game/world/RegionRegistry'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { WeatherRenderer } from './WeatherRenderer'
 import { BackgroundSystem } from '../game/world/BackgroundSystem'
@@ -207,6 +208,7 @@ export class Renderer {
         this.height - GROUND_HEIGHT,
         set.backgroundOpacity,
         this.dpr,
+        world.progress.kingdom.cities[REGION_OF_BIOME[biomeId]],
       )
     }
     this.drawWorldEvents(world)

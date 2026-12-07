@@ -360,3 +360,13 @@ export const SLOT_LABEL: Readonly<Record<LootSlot, { icon: string; name: string 
   armor: { icon: '🛡️', name: 'Armaduras' },
   tool: { icon: '🔧', name: 'Herramientas' },
 }
+
+/** Región jugable de cada bioma (la ciudad del Reino que se ve en su horizonte). */
+export const REGION_OF_BIOME: Readonly<Record<BiomeId, PlayableRegionId>> = {
+  forest: 'forest',
+  catacombs: 'catacombs',
+  volcano: 'volcano',
+  tundra: 'tundra',
+  coast: 'abyssal_coast',
+  astral: 'astral_citadel',
+}

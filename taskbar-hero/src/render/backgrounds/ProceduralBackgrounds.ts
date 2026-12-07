@@ -84,7 +84,7 @@ export function mix(a: string, b: string, t: number): string {
 }
 
 /** Sombrea un color de escenario según la fase (las siluetas lejanas se oscurecen más). */
-function shader(phase: DayPhase, depth: 'far' | 'mid'): (c: string) => string {
+export function shader(phase: DayPhase, depth: 'far' | 'mid'): (c: string) => string {
   if (phase === 'day') return (c) => c
   if (phase === 'dusk') return (c) => mix(c, '#2a1020', depth === 'far' ? 0.5 : 0.35)
   return (c) => mix(c, '#070b1c', depth === 'far' ? 0.68 : 0.58)
@@ -124,7 +124,7 @@ function newLayer(): { p: Painter; lights: BgLight[] } {
 }
 
 /** Desvanecido de la parte alta (24 px de pantalla = 12 de arte) en bandas de 2 px de arte. */
-function applyTopFade(canvas: HTMLCanvasElement): void {
+export function applyTopFade(canvas: HTMLCanvasElement): void {
   const ctx = ctx2d(canvas)
   const rows = Math.round(BACKGROUND.fadePx / BACKGROUND.scale)
   const img = ctx.getImageData(0, 0, canvas.width, Math.min(rows, canvas.height))
@@ -162,7 +162,7 @@ function ridge(x: number, base: number, amps: readonly number[], phase: number):
   return y
 }
 
-const LIGHT = {
+export const LIGHT = {
   window: { day: '#1f2937', dusk: '#fbbf24', night: '#fde68a' },
   lava: { day: '#ea580c', dusk: '#f97316', night: '#fdba74' },
   rune: { day: '#7dd3fc', dusk: '#a5f3fc', night: '#67e8f9' },

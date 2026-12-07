@@ -1,7 +1,8 @@
 import { BACKGROUND, BackgroundSystem, PHASE_FILE } from '../../game/world/BackgroundSystem'
 import { BIOMES, type BiomeId } from '../../game/world/BiomeSystem'
 import type { DayPhase } from '../../game/world/DayNightSystem'
-import { bakeBackground, type BakedBackground, type BgLight } from './ProceduralBackgrounds'
+import { bakeCity } from './CityHorizon'
+import { bakeBackground, type BakedBackground, type BakedLayer, type BgLight } from './ProceduralBackgrounds'
 
 const BG_DIR = `${import.meta.env.BASE_URL}assets/backgrounds/`
 const PHASES: readonly DayPhase[] = ['day', 'dusk', 'night']
@@ -61,6 +62,8 @@ const CLOUDS: readonly { x: number; y: number; w: number }[] = [
 export class BackgroundRenderer {
   private readonly cache = new Map<string, BakedBackground>()
   private readonly external = new Map<string, ExternalLayers>()
+  /** Ciudades del horizonte por (bioma, fase, nivel); null = sin fundar. */
+  private readonly cities = new Map<string, BakedLayer | null>()
   private buffer: HTMLCanvasElement | null = null
   private bctx: CanvasRenderingContext2D | null = null
 
@@ -103,6 +106,16 @@ export class BackgroundRenderer {
     return b
   }
 
+  private city(biome: BiomeId, phase: DayPhase, level: number): BakedLayer | null {
+    const key = `${biome}:${phase}:${level}`
+    let c = this.cities.get(key)
+    if (c === undefined) {
+      c = bakeCity(biome, phase, level)
+      this.cities.set(key, c)
+    }
+    return c
+  }
+
   private ensureBuffer(width: number, dpr: number): CanvasRenderingContext2D | null {
     const w = Math.round((width + PAD * 2) * dpr)
     const h = Math.round(LAYER_PX * dpr)
@@ -137,6 +150,7 @@ export class BackgroundRenderer {
     groundTop: number,
     opacity: number,
     dpr: number,
+    cityLevel = 0,
   ): void {
     const ctx = this.ensureBuffer(width, dpr)
     const buf = this.buffer
@@ -154,6 +168,13 @@ export class BackgroundRenderer {
       const off = bg.offset(BACKGROUND.farSpeed, TILE_PX)
       this.tiles(ctx, baked.far.canvas, off, width, TILE_PX)
       this.animateLights(ctx, baked.far.lights, off, width, t, phase)
+    }
+    // Ciudad de la región sobre el horizonte lejano (misma velocidad 0.15x).
+    const city = cityLevel > 0 ? this.city(biome, phase, cityLevel) : null
+    if (city) {
+      const off = bg.offset(BACKGROUND.farSpeed, TILE_PX)
+      this.tiles(ctx, city.canvas, off, width, TILE_PX)
+      this.animateLights(ctx, city.lights, off, width, t, phase)
     }
     // Capa 2: plano medio (0.45x).
     const midImg = ext?.layer2
