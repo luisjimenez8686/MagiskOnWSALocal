@@ -1,3 +1,4 @@
+import { t, translatedRecord } from '../../i18n'
 import type { ClassId } from '../classes/ClassRegistry'
 import { pick, type Rng } from '../types'
 
@@ -103,13 +104,13 @@ export interface RarityInfo {
 }
 
 export const RARITIES: Readonly<Record<Rarity, RarityInfo>> = {
-  common: { label: 'Común', color: '#a1a1aa', mult: 1, secondaryCount: 0, secondaryMult: 1 },
-  uncommon: { label: 'Poco Común', color: '#4ade80', mult: 1.15, secondaryCount: 1, secondaryMult: 0.8 },
-  rare: { label: 'Raro', color: '#3b82f6', mult: 1.35, secondaryCount: 1, secondaryMult: 1 },
-  epic: { label: 'Épico', color: '#a855f7', mult: 1.8, secondaryCount: 2, secondaryMult: 1.2 },
-  legendary: { label: 'Legendario', color: '#f59e0b', mult: 2.5, secondaryCount: 2, secondaryMult: 2 },
-  mythic: { label: 'Mítico', color: '#f43f5e', mult: 3.2, secondaryCount: 2, secondaryMult: 2.5 },
-  celestial: { label: 'Celestial', color: '#22d3ee', mult: 4.2, secondaryCount: 3, secondaryMult: 3 },
+  common: { get label() { return t('items.rarity.common') }, color: '#a1a1aa', mult: 1, secondaryCount: 0, secondaryMult: 1 },
+  uncommon: { get label() { return t('items.rarity.uncommon') }, color: '#4ade80', mult: 1.15, secondaryCount: 1, secondaryMult: 0.8 },
+  rare: { get label() { return t('items.rarity.rare') }, color: '#3b82f6', mult: 1.35, secondaryCount: 1, secondaryMult: 1 },
+  epic: { get label() { return t('items.rarity.epic') }, color: '#a855f7', mult: 1.8, secondaryCount: 2, secondaryMult: 1.2 },
+  legendary: { get label() { return t('items.rarity.legendary') }, color: '#f59e0b', mult: 2.5, secondaryCount: 2, secondaryMult: 2 },
+  mythic: { get label() { return t('items.rarity.mythic') }, color: '#f43f5e', mult: 3.2, secondaryCount: 2, secondaryMult: 2.5 },
+  celestial: { get label() { return t('items.rarity.celestial') }, color: '#22d3ee', mult: 4.2, secondaryCount: 3, secondaryMult: 3 },
 }
 
 export function rarityIndex(r: Rarity): number {
@@ -357,28 +358,17 @@ export function isValidDefId(defId: number): boolean {
 }
 
 export const SLOT_INFO: Readonly<Record<ItemSlot, { label: string; icon: string }>> = {
-  weapon: { label: 'Arma', icon: '⚔️' },
-  armor: { label: 'Armadura', icon: '🛡️' },
-  tool: { label: 'Herramienta', icon: '🧰' },
+  weapon: { get label() { return t('items.slot.weapon') }, icon: '⚔️' },
+  armor: { get label() { return t('items.slot.armor') }, icon: '🛡️' },
+  tool: { get label() { return t('items.slot.tool') }, icon: '🧰' },
 }
 
 // ------------------------------------------------------------------ Stats
 
-export const STAT_LABELS: Readonly<Record<ItemStatKey, string>> = {
-  attack: 'Ataque',
-  critChance: 'Crítico',
-  attackSpeed: 'Vel. Ataque',
-  maxHp: 'HP Máx',
-  defensePercent: 'Defensa',
-  bossResistPercent: 'Resist. Jefes',
-  goldPercent: 'Oro',
-  dropPercent: 'Prob. Botín',
-  xpPercent: 'XP',
-  pomodoroPercent: 'Pomodoro',
-  energyPercent: 'Energía',
-  luckPercent: 'Suerte',
-  nightDamagePercent: 'Daño Nocturno',
-}
+export const STAT_LABELS: Readonly<Record<ItemStatKey, string>> = translatedRecord(
+  ['attack', 'critChance', 'attackSpeed', 'maxHp', 'defensePercent', 'bossResistPercent', 'goldPercent', 'dropPercent', 'xpPercent', 'pomodoroPercent', 'energyPercent', 'luckPercent', 'nightDamagePercent'],
+  (k) => `hero.stat.${k}`,
+)
 
 const FLAT_KEYS: ReadonlySet<ItemStatKey> = new Set(['attack', 'maxHp'])
 

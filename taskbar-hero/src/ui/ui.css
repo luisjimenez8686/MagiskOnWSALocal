@@ -1629,3 +1629,12 @@ select {
 .tabs button:not(.active) .pix-icon {
   filter: saturate(0.55) brightness(0.8);
 }
+
+/* Pestaña solo con icono (Ajustes): el nombre traducido queda como tooltip. */
+.tabs button.icon-only span {
+  display: none;
+}
+
+.tabs button.icon-only .pix-icon {
+  margin-right: 0;
+}

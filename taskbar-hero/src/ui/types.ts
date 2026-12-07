@@ -1,6 +1,7 @@
 import type { GameWorld } from '../game/GameWorld'
 import type { Settings } from '../game/Settings'
 import type { TwitchStatus } from '../../shared/ipc'
+import type { TranslationKey } from '../i18n'
 
 /** Control de la conexión de Twitch (null en el navegador, sin Electron). */
 export interface TwitchControl {
@@ -30,7 +31,8 @@ export type SaveTransferResult = 'exported' | 'imported' | 'canceled' | 'invalid
 
 export interface Tab {
   readonly id: string
-  readonly label: string
+  /** Nombre de la pestaña (traducible). */
+  readonly labelKey: TranslationKey
   readonly el: HTMLElement
   refresh(world: GameWorld): void
 }

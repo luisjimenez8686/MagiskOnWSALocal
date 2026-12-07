@@ -1,3 +1,4 @@
+import { isLocale, type Locale } from '../i18n/types'
 import { isAudioFileName, MUSIC, type BreakBehavior, type MusicSource } from './audio/MusicSystem'
 import { isWeatherMode, type WeatherMode } from './world/WeatherSystem'
 import { BACKGROUND, clampOpacity, isSceneTime, type BackgroundMode, type SceneTime } from './world/BackgroundSystem'
@@ -46,6 +47,11 @@ export interface Settings {
   musicShuffle: boolean
   /** Rutas de archivos de audio importados por el usuario (desktop). */
   musicTracks: string[]
+  /**
+   * Idioma elegido por el jugador. `null` = nunca elegido: se usa el del sistema. Los guardados
+   * anteriores no lo traen y quedan en `null` (sin cambio de versión de guardado).
+   */
+  locale: Locale | null
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -71,6 +77,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   musicBreak: 'duck',
   musicShuffle: false,
   musicTracks: [],
+  locale: null,
 }
 
 export function sanitizeSettings(raw: unknown): Settings {
@@ -118,5 +125,6 @@ export function sanitizeSettings(raw: unknown): Settings {
           MUSIC.maxCustomTracks,
         )
       : [],
+    locale: isLocale(r['locale']) ? r['locale'] : null,
   }
 }

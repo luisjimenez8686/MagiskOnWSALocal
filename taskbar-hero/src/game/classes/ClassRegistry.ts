@@ -1,3 +1,5 @@
+import { t } from '../../i18n'
+
 export type ClassId = 'warrior' | 'archer' | 'mage'
 
 export type AttackKind = 'melee' | 'arrow' | 'fireball'
@@ -25,8 +27,12 @@ export interface ClassConfig {
 export const CLASSES: Readonly<Record<ClassId, ClassConfig>> = {
   warrior: {
     id: 'warrior',
-    name: 'Paladín',
-    passive: 'Fe del Reino: recupera 5% del daño como HP.',
+    get name() {
+      return t('hero.class.warrior')
+    },
+    get passive() {
+      return t('hero.class.warrior.passive')
+    },
     attackRange: 36,
     attackKind: 'melee',
     hpMult: 1.3,
@@ -39,8 +45,12 @@ export const CLASSES: Readonly<Record<ClassId, ClassConfig>> = {
   },
   archer: {
     id: 'archer',
-    name: 'Montaraz',
-    passive: 'Arco largo: 30% de flecha extra al criticar y recupera 3% del daño como HP.',
+    get name() {
+      return t('hero.class.archer')
+    },
+    get passive() {
+      return t('hero.class.archer.passive')
+    },
     attackRange: 160,
     attackKind: 'arrow',
     hpMult: 1.15,
@@ -53,8 +63,12 @@ export const CLASSES: Readonly<Record<ClassId, ClassConfig>> = {
   },
   mage: {
     id: 'mage',
-    name: 'Archimago',
-    passive: 'Bola de fuego arcana: quema 3 ticks en 3 s y recupera 3% del daño como HP.',
+    get name() {
+      return t('hero.class.mage')
+    },
+    get passive() {
+      return t('hero.class.mage.passive')
+    },
     attackRange: 220,
     attackKind: 'fireball',
     hpMult: 1.05,

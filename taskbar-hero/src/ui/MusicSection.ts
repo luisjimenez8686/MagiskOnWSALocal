@@ -1,5 +1,7 @@
 import type { GameWorld } from '../game/GameWorld'
+import { getLocale, t } from '../i18n'
 import { h, setDisabled, setText } from './dom'
+import { bindTitle, topt, tx } from './i18nDom'
 import type { UiCallbacks } from './types'
 
 /**
@@ -33,20 +35,22 @@ export class MusicSection {
       this.sig = ''
       this.refresh()
     }
-    this.prevBtn = h('button', { class: 'music-btn', title: 'Anterior', onclick: () => (m.prev(), after()) }, '⏮')
-    this.playBtn = h('button', { class: 'music-btn play', title: 'Reproducir / Pausar', onclick: () => (m.toggle(), after()) }, '▶')
-    this.nextBtn = h('button', { class: 'music-btn', title: 'Siguiente', onclick: () => (m.next(), after()) }, '⏭')
+    this.prevBtn = bindTitle(h('button', { class: 'music-btn', onclick: () => (m.prev(), after()) }, '⏮'), 'settings.music.prev')
+    this.playBtn = bindTitle(h('button', { class: 'music-btn play', onclick: () => (m.toggle(), after()) }, '▶'), 'settings.music.play')
+    this.nextBtn = bindTitle(h('button', { class: 'music-btn', onclick: () => (m.next(), after()) }, '⏭'), 'settings.music.next')
     this.addBtn = h(
       'button',
       {
         class: 'music-btn add',
-        title: cb.addMusicFiles ? 'Añadir archivos .mp3 / .ogg / .wav' : 'Solo en la app de escritorio',
+        'data-i18n-title': cb.addMusicFiles ? 'settings.music.addTitle' : 'settings.twitch.desktopOnly',
+        title: cb.addMusicFiles ? t('settings.music.addTitle') : t('settings.twitch.desktopOnly'),
         onclick: () => {
           if (!cb.addMusicFiles) return
           void cb.addMusicFiles().then(after)
         },
       },
-      '📂 Añadir MP3',
+      '📂 ',
+      tx('settings.music.add'),
     )
     setDisabled(this.addBtn, !cb.addMusicFiles)
     this.volume = h('input', {
@@ -55,7 +59,8 @@ export class MusicSection {
       min: 0,
       max: 100,
       step: 1,
-      title: 'Volumen de Música',
+      title: t('settings.music.volume'),
+      'data-i18n-title': 'settings.music.volume',
       oninput: () => cb.onSettingsChange({ musicVolume: Number(this.volume.value) / 100 }),
     })
     this.sync = h('input', { type: 'checkbox', onchange: () => cb.onSettingsChange({ musicSync: this.sync.checked }) })
@@ -64,14 +69,14 @@ export class MusicSection {
     this.source = h(
       'select',
       { onchange: () => cb.onSettingsChange({ musicSource: this.source.value === 'local' ? 'local' : 'generative' }) },
-      h('option', { value: 'generative' }, 'Laúd generativo'),
-      h('option', { value: 'local' }, 'Mis pistas'),
+      topt('generative', 'settings.music.generative'),
+      topt('local', 'settings.music.local'),
     )
     this.breakMode = h(
       'select',
       { onchange: () => cb.onSettingsChange({ musicBreak: this.breakMode.value === 'pause' ? 'pause' : 'duck' }) },
-      h('option', { value: 'duck' }, 'Atenuar en descanso'),
-      h('option', { value: 'pause' }, 'Pausar en descanso'),
+      topt('duck', 'settings.music.duck'),
+      topt('pause', 'settings.music.pause'),
     )
     const bar = h(
       'div',
@@ -83,15 +88,15 @@ export class MusicSection {
       ? h(
           'div',
           { class: 'music-toggles' },
-          h('label', {}, this.sync, ' Sincronizar con Pomodoro'),
-          h('label', {}, this.crackle, ' Ambiente de fogata/vinilo'),
+          h('label', {}, this.sync, ' ', tx('settings.music.sync')),
+          h('label', {}, this.crackle, ' ', tx('settings.music.crackle')),
         )
       : h(
           'div',
           { class: 'music-toggles' },
-          h('label', {}, this.sync, ' Sincronizar con Pomodoro'),
-          h('label', {}, this.crackle, ' Ambiente de fogata/vinilo'),
-          h('label', {}, this.shuffle, ' Aleatorio'),
+          h('label', {}, this.sync, ' ', tx('settings.music.sync')),
+          h('label', {}, this.crackle, ' ', tx('settings.music.crackle')),
+          h('label', {}, this.shuffle, ' ', tx('settings.music.shuffle')),
           h('div', { class: 'row tight' }, this.source, this.breakMode),
         )
     this.el = h('div', { class: 'music-section' }, bar, toggles)
@@ -100,7 +105,7 @@ export class MusicSection {
   refresh(): void {
     const m = this.world.music
     const s = this.world.settings
-    const sig = `${m.playing}|${m.trackName}|${m.tracks.length}|${m.source}|${s.musicVolume}|${s.musicSync}|${s.musicCrackle}|${s.musicShuffle}|${s.musicSource}|${s.musicBreak}`
+    const sig = `${getLocale()}|${m.playing}|${m.trackName}|${m.tracks.length}|${m.source}|${s.musicVolume}|${s.musicSync}|${s.musicCrackle}|${s.musicShuffle}|${s.musicSource}|${s.musicBreak}`
     if (sig === this.sig) return
     this.sig = sig
     setText(this.name, m.trackName)
@@ -114,7 +119,7 @@ export class MusicSection {
     this.crackle.checked = s.musicCrackle
     this.shuffle.checked = s.musicShuffle
     if (document.activeElement !== this.source) this.source.value = s.musicSource
-    this.source.title = m.tracks.length === 0 ? 'Añade pistas o colócalas en assets/music/ para usar "Mis pistas"' : ''
+    this.source.title = m.tracks.length === 0 ? t('settings.music.noTracks') : ''
     if (document.activeElement !== this.breakMode) this.breakMode.value = s.musicBreak
   }
 }

@@ -1,4 +1,5 @@
 import { Menu, Tray } from 'electron'
+import { t } from '../src/i18n'
 import { createTrayIcon } from './trayIcon'
 
 export interface DisplayOption {
@@ -36,13 +37,13 @@ export class AppTray {
     const a = this.actions
     const paused = a.isPaused()
     const menu = Menu.buildFromTemplate([
-      { label: paused ? 'Reanudar' : 'Pausar', click: () => a.togglePause() },
-      { label: 'Silenciar audio', type: 'checkbox', checked: a.isMuted(), click: () => a.toggleMute() },
-      { label: 'Pausar/Reanudar música', click: () => a.toggleMusic() },
-      { label: a.isHidden() ? 'Mostrar (Ctrl+Shift+H)' : 'Ocultar (Ctrl+Shift+H)', click: () => a.toggleHidden() },
-      { label: 'Reiniciar posición', click: () => a.resetPosition() },
+      { label: paused ? t('tray.resume') : t('tray.pause'), click: () => a.togglePause() },
+      { label: t('tray.mute'), type: 'checkbox', checked: a.isMuted(), click: () => a.toggleMute() },
+      { label: t('tray.music'), click: () => a.toggleMusic() },
+      { label: a.isHidden() ? t('tray.show') : t('tray.hide'), click: () => a.toggleHidden() },
+      { label: t('tray.resetPosition'), click: () => a.resetPosition() },
       {
-        label: 'Cambiar Monitor',
+        label: t('tray.monitor'),
         submenu: a.displays().map((d) => ({
           label: d.label,
           type: 'radio' as const,
@@ -50,12 +51,12 @@ export class AppTray {
           click: () => a.selectDisplay(d.id),
         })),
       },
-      ...(a.openDevTools ? [{ label: 'Abrir DevTools', click: a.openDevTools }] : []),
+      ...(a.openDevTools ? [{ label: t('tray.devTools'), click: a.openDevTools }] : []),
       { type: 'separator' },
-      { label: 'Salir', click: () => a.quit() },
+      { label: t('tray.quit'), click: () => a.quit() },
     ])
     this.tray.setContextMenu(menu)
-    this.tray.setToolTip(paused ? 'Taskbar Hero (pausado)' : 'Taskbar Hero')
+    this.tray.setToolTip(paused ? t('tray.tooltipPaused') : t('tray.tooltip'))
   }
 
   destroy(): void {

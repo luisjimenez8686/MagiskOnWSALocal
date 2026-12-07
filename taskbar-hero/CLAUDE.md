@@ -17,7 +17,10 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
 - La lógica se comunica hacia fuera con eventos, nunca llamando a audio/storage:
   `src/game/events/FxEvents.ts` (presentación: sonidos/UI, se vacían cada frame) y
   `src/game/events/GameEventBus.ts` (dominio: logros, bestiario, estadísticas, Steam se suscriben ahí).
-  El guardado recibe un `StorageLike` inyectado (`localStorage` se pasa desde `src/main.ts`).
+  El guardado se hace fuera de la lógica: `src/platform/SaveStore.ts` escribe `userData/saves/save.json` vía IPC
+  (`electron/saveStorage.ts`: escritura atómica, copias `save.bak.1/2.json`, recuperación) o `localStorage` en el navegador;
+  la lógica solo produce/consume `SaveData` (`serialize` / `parseSaveText`).
+  Textos visibles: siempre con `t('clave')` de `src/i18n` (claves en `locales/es.ts`, traducción obligatoria en `en.ts`).
 - `src/engine/` infraestructura del navegador independiente del gameplay (game loop con `requestAnimationFrame`).
 - `src/render/` dibuja el estado del juego en el Canvas. **Lee** el estado, nunca lo muta.
 - `src/input/` traduce eventos del DOM a acciones del juego y gestiona el click-through.

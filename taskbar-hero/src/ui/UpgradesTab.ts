@@ -25,7 +25,7 @@ interface Row {
 
 export class UpgradesTab implements Tab {
   readonly id = 'upgrades'
-  readonly label = '⚒️ Mejoras'
+  readonly labelKey = 'ui.tab.upgrades' as const
   readonly el: HTMLElement
   private readonly rows: Row[] = []
   private readonly summary = h('div', { class: 'summary' })

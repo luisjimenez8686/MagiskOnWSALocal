@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { BiomeId } from './BiomeSystem'
 
 /**
@@ -132,8 +133,12 @@ const BALANCED_SLOTS = { weapon: 0.34, armor: 0.33, tool: 0.33 } as const
 export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
   forest: {
     id: 'forest',
-    name: 'Frontera del Bosque',
-    shortName: 'Bosque',
+    get name() {
+      return t('regions.forest.name')
+    },
+    get shortName() {
+      return t('regions.forest.short')
+    },
     icon: '🌲',
     crisisTitle: 'Saqueadores orcos queman las granjas de la frontera.',
     biomeId: 'forest',
@@ -156,8 +161,12 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
   },
   catacombs: {
     id: 'catacombs',
-    name: 'Catacumbas del Juramento',
-    shortName: 'Catacumbas',
+    get name() {
+      return t('regions.catacombs.name')
+    },
+    get shortName() {
+      return t('regions.catacombs.short')
+    },
     icon: '💀',
     crisisTitle: 'Los muertos rompen el juramento y se alzan de sus nichos.',
     biomeId: 'catacombs',
@@ -180,8 +189,12 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
   },
   volcano: {
     id: 'volcano',
-    name: 'La Fragua del Dragón',
-    shortName: 'Fragua',
+    get name() {
+      return t('regions.volcano.name')
+    },
+    get shortName() {
+      return t('regions.volcano.short')
+    },
     icon: '🌋',
     crisisTitle: 'El Dragón Carmesí funde las minas del Reino.',
     biomeId: 'volcano',
@@ -204,8 +217,12 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
   },
   tundra: {
     id: 'tundra',
-    name: 'Ciudadela de Escarcha',
-    shortName: 'Ciudadela',
+    get name() {
+      return t('regions.tundra.name')
+    },
+    get shortName() {
+      return t('regions.tundra.short')
+    },
     icon: '❄️',
     crisisTitle: 'Una ventisca eterna sepulta la ciudadela del norte.',
     biomeId: 'tundra',
@@ -228,8 +245,12 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
   },
   abyssal_coast: {
     id: 'abyssal_coast',
-    name: 'Costa Abisal',
-    shortName: 'Costa',
+    get name() {
+      return t('regions.abyssal_coast.name')
+    },
+    get shortName() {
+      return t('regions.abyssal_coast.short')
+    },
     icon: '🌊',
     crisisTitle: 'La marea negra arrastra barcos fantasma hasta la playa.',
     biomeId: 'coast',
@@ -252,8 +273,12 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
   },
   astral_citadel: {
     id: 'astral_citadel',
-    name: 'Ciudadela Astral',
-    shortName: 'Astral',
+    get name() {
+      return t('regions.astral_citadel.name')
+    },
+    get shortName() {
+      return t('regions.astral_citadel.short')
+    },
     icon: '✨',
     crisisTitle: 'Las estrellas se apagan una a una sobre la Ciudadela.',
     biomeId: 'astral',
@@ -276,8 +301,12 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
   },
   void_throne: {
     id: 'void_throne',
-    name: 'Trono del Vacío',
-    shortName: 'Vacío',
+    get name() {
+      return t('regions.void_throne.name')
+    },
+    get shortName() {
+      return t('regions.void_throne.short')
+    },
     icon: '🕳️',
     crisisTitle: 'Algo se sienta en el trono que nadie debía ocupar…',
     biomeId: 'astral',

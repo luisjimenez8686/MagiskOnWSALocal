@@ -20,7 +20,7 @@ const STATUS: Record<string, string> = {
 /** Progreso: Pomodoro, Contratos del Día, Tarjeta RPG, Crónica del Reino, Bestiario y Logros. */
 export class ProgressTab implements Tab {
   readonly id = 'progress'
-  readonly label = '📜 Progreso'
+  readonly labelKey = 'ui.tab.progress' as const
   readonly el: HTMLElement
   private readonly status = h('div', { class: 'muted' })
   private readonly clock = h('div', { class: 'clock' })

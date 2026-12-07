@@ -3,7 +3,9 @@ import { isWeatherMode, WEATHER_MODE_LABEL, type WeatherMode } from '../game/wor
 import { BACKGROUND, isSceneTime, SCENE_TIME_LABEL, type SceneTime } from '../game/world/BackgroundSystem'
 import type { GameWorld } from '../game/GameWorld'
 import { exportSteamItemDefsJson } from '../game/integrations/InventoryBridge'
+import { getLocale, t, type Locale } from '../i18n'
 import { h, setDisabled, setText, toggleClass } from './dom'
+import { bindPlaceholder, topt, tx } from './i18nDom'
 
 /** Descarga el JSON de itemdefs de Steam Inventory Service generado desde ItemCatalog. */
 function exportItemDefs(): void {
@@ -17,10 +19,11 @@ function exportItemDefs(): void {
   void navigator.clipboard?.writeText(json).catch(() => undefined)
 }
 import type { SaveTransferResult, Tab, UiCallbacks } from './types'
+import type { TranslationKey } from '../i18n'
 
 export class SettingsTab implements Tab {
   readonly id = 'settings'
-  readonly label = '⚙️'
+  readonly labelKey = 'ui.tab.settings' as const
   readonly el: HTMLElement
   private readonly volume: HTMLInputElement
   private readonly autoUlt: HTMLInputElement
@@ -37,6 +40,7 @@ export class SettingsTab implements Tab {
   private readonly activity: HTMLInputElement
   private readonly login: HTMLInputElement
   private readonly reset: HTMLButtonElement
+  private readonly language: HTMLSelectElement
   private readonly afk: HTMLSelectElement
   private readonly workday: HTMLInputElement
   private readonly sunday: HTMLInputElement
@@ -82,8 +86,8 @@ export class SettingsTab implements Tab {
     this.bgMode = h(
       'select',
       { onchange: () => cb.onSettingsChange({ backgroundMode: this.bgMode.value === 'ground' ? 'ground' : 'full' }) },
-      h('option', { value: 'full' }, 'Escenario Completo'),
-      h('option', { value: 'ground' }, 'Solo Suelo / Transparente'),
+      topt('full', 'settings.bgMode.full'),
+      topt('ground', 'settings.bgMode.ground'),
     )
     this.bgOpacity = h('input', {
       type: 'range',
@@ -100,9 +104,22 @@ export class SettingsTab implements Tab {
           if (isSceneTime(v)) cb.onSettingsChange({ sceneTime: v })
         },
       },
-      ...(Object.keys(SCENE_TIME_LABEL) as SceneTime[]).map((k) => h('option', { value: k }, SCENE_TIME_LABEL[k])),
+      ...(Object.keys(SCENE_TIME_LABEL) as SceneTime[]).map((k) => topt(k, `settings.sceneTime.${k}`)),
     )
     this.music = new MusicSection(world, cb)
+    // Los nombres de idioma van siempre en su propio idioma.
+    this.language = h(
+      'select',
+      {
+        onchange: () => {
+          const v = this.language.value
+          if (v === 'es' || v === 'en') cb.onSettingsChange({ locale: v satisfies Locale })
+          cb.playClick()
+        },
+      },
+      h('option', { value: 'es' }, 'Español'),
+      h('option', { value: 'en' }, 'English'),
+    )
     this.weatherOn = h('input', {
       type: 'checkbox',
       onchange: () => cb.onSettingsChange({ weatherEnabled: this.weatherOn.checked }),
@@ -115,7 +132,7 @@ export class SettingsTab implements Tab {
           if (isWeatherMode(v)) cb.onSettingsChange({ weatherMode: v })
         },
       },
-      ...(Object.keys(WEATHER_MODE_LABEL) as WeatherMode[]).map((k) => h('option', { value: k }, WEATHER_MODE_LABEL[k])),
+      ...(Object.keys(WEATHER_MODE_LABEL) as WeatherMode[]).map((k) => topt(k, `settings.weatherMode.${k}`)),
     )
     this.sunday = h('input', {
       type: 'checkbox',
@@ -127,35 +144,35 @@ export class SettingsTab implements Tab {
     this.afk = h(
       'select',
       { onchange: () => cb.onSettingsChange({ afkMinutes: Number(this.afk.value) }) },
-      ...[1, 3, 5, 10, 15, 30].map((m) => h('option', { value: m }, `${m} min`)),
+      ...[1, 3, 5, 10, 15, 30].map((m) => h('option', { value: m }, t('settings.afkMinutes', { min: m }))),
     )
-    const debug = (label: string, action: () => void): HTMLButtonElement =>
+    const debug = (label: TranslationKey, action: () => void): HTMLButtonElement =>
       h('button', {
         class: 'small-btn',
         onclick: () => {
           action()
           cb.playClick()
         },
-      }, label)
-    this.channel = h('input', { type: 'text', placeholder: 'canal', maxlength: 25, spellcheck: false })
+      }, tx(label))
+    this.channel = bindPlaceholder(h('input', { type: 'text', maxlength: 25, spellcheck: false }), 'settings.twitch.placeholder')
     this.twitchBtn = h('button', {
       class: 'small-btn',
       onclick: () => {
-        const t = cb.twitch
-        if (!t) return
+        const tw = cb.twitch
+        if (!tw) return
         cb.playClick()
-        const st = t.status().state
+        const st = tw.status().state
         if (st === 'connected' || st === 'connecting') {
-          t.disconnect()
+          tw.disconnect()
           return
         }
         const name = this.channel.value.trim().replace(/^#/, '').toLowerCase()
         if (!/^[a-z0-9_]{3,25}$/.test(name)) {
-          setText(this.twitchStatus, 'Canal no válido')
+          setText(this.twitchStatus, t('settings.twitch.invalid'))
           return
         }
         cb.onSettingsChange({ twitchChannel: name })
-        t.connect(name)
+        tw.connect(name)
       },
     })
     this.exportBtn = h('button', {
@@ -164,7 +181,7 @@ export class SettingsTab implements Tab {
         cb.playClick()
         void cb.exportSave().then((r) => this.showSaveResult(r))
       },
-    }, 'Exportar partida')
+    }, tx('settings.save.export'))
     this.importBtn = h('button', {
       class: 'small-btn',
       onclick: () => {
@@ -197,63 +214,65 @@ export class SettingsTab implements Tab {
     this.el = h(
       'div',
       { class: 'tab' },
-      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Volumen de Efectos ', this.volumeLabel), this.volume),
-      h('label', { class: 'row' }, this.muted, h('span', { class: 'grow' }, 'Silenciar audio')),
-      h('label', { class: 'row' }, this.activity, h('span', { class: 'grow' }, 'Interacción con teclado/ratón')),
-      h('div', { class: 'muted small indent' }, 'Solo cuenta "hubo actividad" para cargar la Energía. Nunca qué teclas pulsas.'),
-      h('div', { class: 'section' }, 'Música'),
+      h('div', { class: 'section' }, tx('settings.section.language')),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, tx('settings.language')), this.language),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, tx('settings.sfxVolume'), ' ', this.volumeLabel), this.volume),
+      h('label', { class: 'row' }, this.muted, h('span', { class: 'grow' }, tx('settings.mute'))),
+      h('label', { class: 'row' }, this.activity, h('span', { class: 'grow' }, tx('settings.activity'))),
+      h('div', { class: 'muted small indent' }, tx('settings.activityHint')),
+      h('div', { class: 'section' }, tx('settings.section.music')),
       this.music.el,
-      h('div', { class: 'section' }, 'Escenario'),
-      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Modo de Fondo'), this.bgMode),
-      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Opacidad del Escenario ', this.bgOpacityLabel), this.bgOpacity),
-      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Hora del Escenario'), this.sceneTime),
-      h('div', { class: 'muted small indent' }, 'Solo visual: la noche real sigue trayendo fantasmas y +30% botín.'),
-      h('label', { class: 'row' }, this.weatherOn, h('span', { class: 'grow' }, 'Clima dinámico')),
-      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Clima'), this.weatherMode),
-      h('div', { class: 'section' }, 'Combate'),
-      h('label', { class: 'row' }, this.autoUlt, h('span', { class: 'grow' }, 'Lanzar Ultimate automáticamente')),
-      h('div', { class: 'muted small indent' }, 'Desactivado: pulsa [⚡ ULT] o haz clic en el héroe cuando la barra esté dorada.'),
-      h('label', { class: 'row' }, this.login, h('span', { class: 'grow' }, 'Iniciar con Windows')),
-      h('label', { class: 'row' }, h('span', { class: 'grow' }, 'Descansar en el Bastión tras inactividad'), this.afk),
-      h('div', { class: 'muted small' }, 'El descanso AFK necesita la interacción con teclado/ratón activada.'),
-      h('label', { class: 'row' }, this.workday, h('span', { class: 'grow' }, 'Refugio de Fin de Semana en el Bastión')),
-      h('div', { class: 'muted small indent' }, 'Modo Lunes–Viernes: no jugar sábado ni domingo no rompe tu racha ni gasta Escudos.'),
-      h('div', { class: 'section' }, 'Twitch (solo lectura)'),
+      h('div', { class: 'section' }, tx('settings.section.scene')),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, tx('settings.bgMode')), this.bgMode),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, tx('settings.bgOpacity'), ' ', this.bgOpacityLabel), this.bgOpacity),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, tx('settings.sceneTime')), this.sceneTime),
+      h('div', { class: 'muted small indent' }, tx('settings.sceneTimeHint')),
+      h('label', { class: 'row' }, this.weatherOn, h('span', { class: 'grow' }, tx('settings.weatherOn'))),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, tx('settings.weatherMode')), this.weatherMode),
+      h('div', { class: 'section' }, tx('settings.section.combat')),
+      h('label', { class: 'row' }, this.autoUlt, h('span', { class: 'grow' }, tx('settings.autoUlt'))),
+      h('div', { class: 'muted small indent' }, tx('settings.autoUltHint')),
+      h('label', { class: 'row' }, this.login, h('span', { class: 'grow' }, tx('settings.openAtLogin'))),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, tx('settings.afk')), this.afk),
+      h('div', { class: 'muted small' }, tx('settings.afkHint')),
+      h('label', { class: 'row' }, this.workday, h('span', { class: 'grow' }, tx('settings.workday'))),
+      h('div', { class: 'muted small indent' }, tx('settings.workdayHint')),
+      h('div', { class: 'section' }, tx('settings.section.twitch')),
       h('div', { class: 'row' }, this.channel, this.twitchBtn, this.twitchStatus),
-      h('div', { class: 'muted small' }, 'Chat: !atacar · !curar · !jefe (3 votos). Cooldown 30 s por espectador. Sin cuenta ni contraseña.'),
-      h('div', { class: 'section' }, 'Partida'),
+      h('div', { class: 'muted small' }, tx('settings.twitch.hint')),
+      h('div', { class: 'section' }, tx('settings.section.save')),
       h('div', { class: 'row wrap' }, this.exportBtn, this.importBtn),
       h('div', { class: 'indent' }, this.saveStatus),
-      h('div', { class: 'muted small indent' }, 'Copia .json de tu progreso. Se guarda solo cada 10 s en tu carpeta de usuario (con 2 copias de seguridad).'),
-      h('div', { class: 'section' }, 'Pruebas rápidas'),
-      h('label', { class: 'row' }, this.hitboxes, h('span', { class: 'grow' }, 'Mostrar hitboxes y línea de suelo (Debug)')),
+      h('div', { class: 'muted small indent' }, tx('settings.save.hint')),
+      h('div', { class: 'section' }, tx('settings.section.debug')),
+      h('label', { class: 'row' }, this.hitboxes, h('span', { class: 'grow' }, tx('settings.debug.hitboxes'))),
       h(
         'div',
         { class: 'row wrap' },
-        debug('Test AFK (Descanso en el Bastión)', () => world.forceCamp()),
-        debug('Goblin del Tesoro', () => world.triggerWorldEvent('goblin')),
-        debug('Mercader', () => world.triggerWorldEvent('merchant')),
-        debug('Ciclo día/noche', () => world.cycleDayNight()),
-        debug('Rotar Contratos (Nuevo Día)', () => world.debugRotateQuests()),
-        debug('Completar 1 Contrato (Test)', () => world.debugCompleteQuest()),
-        debug('Desbloquear todas las Regiones (Test)', () => world.debugUnlockRegions()),
-        debug('Saltar al Jefe de Expedición (Tramo 5/5)', () => world.debugJumpToBoss()),
-        debug('Rotar Crisis del Día', () => world.debugRotateCrisis()),
-        debug('Dar +50 Piedra de Reino y +2000 Oro', () => world.debugGiveBastion()),
-        debug('Alternar Visita al Bastión (Test)', () => world.toggleBastionVisit()),
-        debug('Completar Racha de Hoy (Test)', () => world.debugCompleteStreakDay()),
-        debug('Simular +1 Día de Racha', () => world.debugAdvanceStreakDay()),
-        debug('Cargar 100% Energía', () => world.debugChargeUltimate()),
-        debug('Simular Drop Mítico', () => world.debugMythicDrop()),
-        debug('Simular Drop Celestial', () => world.debugCelestialDrop()),
-        debug('+50 Emblemas de Valor', () => world.debugGiveEmblems(50)),
-        debug('Simular compra en el Mercado (Legendaria Nv.40)', () => world.debugBuyMarketItem()),
-        debug('+1 Maestría (héroe actual)', () => world.debugMastery()),
-        debug('+500 Madera/Trigo y +50 Piedra', () => world.debugGiveResources()),
-        debug('Simular 10 Drops', () => world.debugTenDrops()),
-        debug('Exportar Steam ItemDefs (JSON)', () => exportItemDefs()),
+        debug('settings.debug.afk', () => world.forceCamp()),
+        debug('settings.debug.goblin', () => world.triggerWorldEvent('goblin')),
+        debug('settings.debug.merchant', () => world.triggerWorldEvent('merchant')),
+        debug('settings.debug.dayNight', () => world.cycleDayNight()),
+        debug('settings.debug.rotateQuests', () => world.debugRotateQuests()),
+        debug('settings.debug.completeQuest', () => world.debugCompleteQuest()),
+        debug('settings.debug.unlockRegions', () => world.debugUnlockRegions()),
+        debug('settings.debug.jumpBoss', () => world.debugJumpToBoss()),
+        debug('settings.debug.rotateCrisis', () => world.debugRotateCrisis()),
+        debug('settings.debug.giveBastion', () => world.debugGiveBastion()),
+        debug('settings.debug.bastionVisit', () => world.toggleBastionVisit()),
+        debug('settings.debug.completeStreak', () => world.debugCompleteStreakDay()),
+        debug('settings.debug.advanceStreak', () => world.debugAdvanceStreakDay()),
+        debug('settings.debug.chargeUlt', () => world.debugChargeUltimate()),
+        debug('settings.debug.mythic', () => world.debugMythicDrop()),
+        debug('settings.debug.celestial', () => world.debugCelestialDrop()),
+        debug('settings.debug.emblems', () => world.debugGiveEmblems(50)),
+        debug('settings.debug.market', () => world.debugBuyMarketItem()),
+        debug('settings.debug.mastery', () => world.debugMastery()),
+        debug('settings.debug.resources', () => world.debugGiveResources()),
+        debug('settings.debug.tenDrops', () => world.debugTenDrops()),
+        debug('settings.debug.itemDefs', () => exportItemDefs()),
       ),
-      h('label', { class: 'row' }, this.sunday, h('span', { class: 'grow' }, 'Simular Domingo (Paga Doble 2x)')),
+      h('label', { class: 'row' }, this.sunday, h('span', { class: 'grow' }, tx('settings.debug.sunday'))),
       h('div', { class: 'row end' }, this.reset),
     )
   }
@@ -282,44 +301,46 @@ export class SettingsTab implements Tab {
     this.sunday.checked = world.sunday.debugForceSunday
     if (document.activeElement !== this.afk) this.afk.value = String(s.afkMinutes)
     const importing = performance.now() < this.importConfirmUntil
-    setText(this.importBtn, importing ? 'Esto reemplazará tu partida actual. ¿Seguro?' : 'Importar partida')
+    setText(this.importBtn, importing ? t('settings.save.importConfirm') : t('settings.save.import'))
     toggleClass(this.importBtn, 'danger', importing)
     const confirming = performance.now() < this.confirmUntil
-    setText(this.reset, confirming ? '¿Seguro? Clic otra vez' : 'Reiniciar partida')
+    setText(this.reset, confirming ? t('settings.resetConfirm') : t('settings.reset'))
+    if (document.activeElement !== this.language) this.language.value = getLocale()
+    // Los minutos de AFK llevan texto interpolado: se rehacen al cambiar de idioma.
+    for (const o of this.afk.options) setText(o, t('settings.afkMinutes', { min: Number(o.value) }))
   }
 
   private showSaveResult(r: SaveTransferResult): void {
-    const text: Record<SaveTransferResult, string> = {
-      exported: 'Partida exportada',
-      imported: 'Partida importada: cargando…',
-      canceled: '',
-      invalid: 'Ese archivo no es una partida válida de Taskbar Hero',
-      error: 'No se pudo completar la operación',
+    const key: Record<Exclude<SaveTransferResult, 'canceled'>, TranslationKey> = {
+      exported: 'settings.save.exported',
+      imported: 'settings.save.imported',
+      invalid: 'settings.save.invalid',
+      error: 'settings.save.error',
     }
-    setText(this.saveStatus, text[r])
+    setText(this.saveStatus, r === 'canceled' ? '' : t(key[r]))
     toggleClass(this.saveStatus, 'error', r === 'invalid' || r === 'error')
   }
 
   private refreshTwitch(saved: string): void {
-    const t = this.cb.twitch
-    if (!t) {
-      setText(this.twitchStatus, 'Solo en la app de escritorio')
+    const tw = this.cb.twitch
+    if (!tw) {
+      setText(this.twitchStatus, t('settings.twitch.desktopOnly'))
       setDisabled(this.twitchBtn, true)
-      setText(this.twitchBtn, 'Conectar')
+      setText(this.twitchBtn, t('settings.twitch.connect'))
       return
     }
-    const st = t.status()
+    const st = tw.status()
     if (document.activeElement !== this.channel && !this.channel.value) this.channel.value = st.channel ?? saved
     const label: Record<string, string> = {
-      connected: `Conectado a #${st.channel ?? ''}`,
-      connecting: st.message ?? 'Conectando…',
-      disconnected: 'Desconectado',
-      error: st.message ? `Error: ${st.message}` : 'Error',
+      connected: t('settings.twitch.connected', { channel: st.channel ?? '' }),
+      connecting: st.message ?? t('settings.twitch.connecting'),
+      disconnected: t('settings.twitch.disconnected'),
+      error: st.message ? t('settings.twitch.errorDetail', { message: st.message }) : t('settings.twitch.error'),
     }
     setText(this.twitchStatus, label[st.state] ?? '')
     toggleClass(this.twitchStatus, 'connected', st.state === 'connected')
     toggleClass(this.twitchStatus, 'error', st.state === 'error')
-    setText(this.twitchBtn, st.state === 'connected' || st.state === 'connecting' ? 'Desconectar' : 'Conectar')
+    setText(this.twitchBtn, st.state === 'connected' || st.state === 'connecting' ? t('settings.twitch.disconnect') : t('settings.twitch.connect'))
     setDisabled(this.twitchBtn, false)
   }
 }

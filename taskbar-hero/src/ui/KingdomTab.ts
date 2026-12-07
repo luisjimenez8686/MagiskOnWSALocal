@@ -40,7 +40,7 @@ interface CityRow {
  */
 export class KingdomTab implements Tab {
   readonly id = 'kingdom'
-  readonly label = '👑 Reino'
+  readonly labelKey = 'ui.tab.kingdom' as const
   readonly el: HTMLElement
   private readonly stock = h('div', { class: 'kingdom-stock' })
   private readonly stockCells = new Map<string, HTMLElement>()

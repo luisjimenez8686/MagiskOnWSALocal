@@ -4,7 +4,9 @@ import { formatNumber } from '../game/format'
 import { flameTier } from '../game/progression/StreakSystem'
 import { INTERACTIVE_ATTR } from '../input/ClickThroughController'
 import { iconUrl, type IconId } from '../render/IconArt'
+import { t } from '../i18n'
 import { h, setText, toggleClass } from './dom'
+import { applyLocaleToDom, bindTitle, tx } from './i18nDom'
 import { EquipmentTab } from './EquipmentTab'
 import { KingdomMapTab } from './KingdomMapTab'
 import { KingdomTab } from './KingdomTab'
@@ -77,23 +79,26 @@ export class MenuPanel {
     const body = h('div', { class: 'body' })
     this.body = body
     for (const tab of this.tabs) {
-      // Icono pixel art con contorno (estilo Dragón Carmesí) + texto sin emoji.
-      const text = tab.label.replace(/^[^\p{L}\p{N}]+/u, '').trim()
-      const btn = h('button', { onclick: () => this.select(tab), title: text || tab.id }, pixIcon(tab.id as IconId), text ? h('span', {}, text) : null)
+      // Icono pixel art con contorno (estilo Dragón Carmesí) + nombre traducible.
+      // Ajustes solo muestra el icono (el nombre queda como tooltip) para que la barra quepa en 360 px.
+      const btn = bindTitle(
+        h('button', { onclick: () => this.select(tab), class: tab.id === 'settings' ? 'icon-only' : undefined }, pixIcon(tab.id as IconId), tx(tab.labelKey)),
+        tab.labelKey,
+      )
       this.tabButtons.set(tab.id, btn)
       tabBar.append(btn)
       body.append(tab.el)
     }
 
     this.panel = h('div', { id: 'menu-panel', class: 'panel', [INTERACTIVE_ATTR]: true, hidden: true }, tabBar, body)
-    this.button = h('button', { id: 'menu-button', [INTERACTIVE_ATTR]: true, onclick: () => this.toggle() }, pixIcon('menu'), h('span', {}, 'Menú'))
+    this.button = h('button', { id: 'menu-button', [INTERACTIVE_ATTR]: true, onclick: () => this.toggle() }, pixIcon('menu'), h('span', {}, t('ui.menu.open')))
     this.sundayBadge = h(
       'span',
       {
         id: 'sunday-badge',
         class: 'hud-chip',
         [INTERACTIVE_ATTR]: true,
-        'data-tip': 'Guardia Dominical activa: 2x Oro, XP y Piedra de Reino',
+        'data-tip': t('ui.hud.sundayTip'),
         hidden: true,
       },
       pixIcon('sun'),
@@ -101,7 +106,7 @@ export class MenuPanel {
     )
     this.bastionButton = h(
       'button',
-      { class: 'hud-chip', [INTERACTIVE_ATTR]: true, title: 'Gestionar Bastión', hidden: true, onclick: () => this.openBastion() },
+      { class: 'hud-chip', [INTERACTIVE_ATTR]: true, title: t('ui.hud.manageBastion'), 'data-i18n-title': 'ui.hud.manageBastion', hidden: true, onclick: () => this.openBastion() },
       pixIcon('castle'),
     )
     this.streakBadge = h('span', { id: 'streak-badge', class: 'hud-chip', [INTERACTIVE_ATTR]: true, 'data-tip': '' }, pixIcon('flame'), h('span', {}, '0d'))
@@ -111,7 +116,7 @@ export class MenuPanel {
         id: 'ult-button',
         class: 'hud-chip',
         [INTERACTIVE_ATTR]: true,
-        title: 'Habilidad Definitiva',
+        title: t('ui.hud.ultTitle'),
         onclick: () => {
           if (world.castUltimate()) cb.playClick()
         },
@@ -125,7 +130,7 @@ export class MenuPanel {
         id: 'music-button',
         class: 'hud-chip',
         [INTERACTIVE_ATTR]: true,
-        title: 'Pausar / reanudar música',
+        title: t('ui.hud.musicToggle'),
         onclick: () => {
           world.music.toggle()
           this.musicSig = ''
@@ -141,6 +146,21 @@ export class MenuPanel {
     this.hudBar = h('div', { id: 'hud-bar' }, this.ultButton, this.musicButton, this.weatherBadge, this.streakBadge, this.sundayBadge, this.bastionButton, this.button)
     root.append(this.panel, this.hudBar, this.xpStrip)
     this.select(first)
+  }
+
+  /** Cambio de idioma: textos estáticos enlazados + fuerza a rehacer los dinámicos del HUD. */
+  relocalize(world: GameWorld): void {
+    applyLocaleToDom(this.panel)
+    applyLocaleToDom(this.hudBar)
+    this.sundayBadge.dataset['tip'] = t('ui.hud.sundayTip')
+    this.ultButton.title = t('ui.hud.ultTitle')
+    setText(chipText(this.button), this.open ? t('ui.menu.close') : t('ui.menu.open'))
+    this.hudSig = ''
+    this.musicSig = ''
+    this.weatherSig = ''
+    this.ultSig = ''
+    this.updateHud(world)
+    this.refresh()
   }
 
   get isOpen(): boolean {
@@ -176,14 +196,14 @@ export class MenuPanel {
     this.hudSig = sig
     const ratio = Math.min(1, p.xp / Math.max(1, need))
     this.xpFill.style.width = `${(ratio * 100).toFixed(1)}%`
-    this.xpStrip.dataset['tip'] = `XP: ${formatNumber(p.xp)} / ${formatNumber(need)} (${Math.floor(ratio * 100)}%)`
-    setText(chipText(this.streakBadge), `${s.currentStreak}d`)
+    this.xpStrip.dataset['tip'] = t('ui.hud.xpTip', { xp: formatNumber(p.xp), need: formatNumber(need), pct: Math.floor(ratio * 100) })
+    setText(chipText(this.streakBadge), t('ui.hud.streakDays', { days: s.currentStreak }))
     this.streakBadge.className = `hud-chip flame-${flameTier(s.currentStreak)}${st.completedToday ? ' lit' : ''}`
     const bonus = Math.round(world.streakBonus * 100)
     this.streakBadge.dataset['tip'] = [
-      st.completedToday ? 'Hoy: ✔ racha completada' : `Hoy: ${today}% (5 min activos o 15 enemigos)`,
-      `Bono de constancia: +${bonus}% XP y Oro`,
-      `Escudos: ${s.shields}`,
+      st.completedToday ? t('ui.hud.streakToday') : t('ui.hud.streakProgress', { pct: today }),
+      t('ui.hud.streakBonus', { bonus }),
+      t('ui.hud.streakShields', { shields: s.shields }),
     ].join(' · ')
   }
 
@@ -194,7 +214,7 @@ export class MenuPanel {
     if (sig === this.musicSig) return
     this.musicSig = sig
     this.musicButton.className = `hud-chip${m.playing ? ' on' : ''}`
-    this.musicButton.title = m.playing ? `Pausar música · ${m.trackName}` : `Reanudar música · ${m.trackName}`
+    this.musicButton.title = m.playing ? t('ui.hud.musicPause', { track: m.trackName }) : t('ui.hud.musicResume', { track: m.trackName })
   }
 
   /** Indicador del clima (oculto si está desactivado). Tooltip de 1 línea con el bono activo. */
@@ -220,15 +240,15 @@ export class MenuPanel {
     const sig = `${pct}|${auto}|${u.casting}|${world.combat.enemyInRange}`
     if (sig === this.ultSig) return
     this.ultSig = sig
-    setText(chipText(this.ultButton), u.ready ? 'ULT' : `${pct}%`)
+    setText(chipText(this.ultButton), u.ready ? t('ui.hud.ultReady') : `${pct}%`)
     const manualReady = u.ready && !auto
     this.ultButton.className = `hud-chip${u.ready ? ' ready' : ''}${manualReady ? ' manual' : ''}`
     this.ultButton.disabled = !u.ready || u.casting || !world.combat.enemyInRange
     this.ultButton.title = u.ready
       ? auto
-        ? 'Definitiva lista: se lanzará sola con un enemigo en rango'
-        : 'Definitiva lista: pulsa aquí o haz clic en el héroe'
-      : `Definitiva: ${pct}% (actividad, ataques y enemigos derrotados la cargan)`
+        ? t('ui.hud.ultReadyAuto')
+        : t('ui.hud.ultReadyManual')
+      : t('ui.hud.ultCharging', { pct })
   }
 
   /** Abre el panel en el Mapa con la gestión del Bastión. */
@@ -268,14 +288,14 @@ export class MenuPanel {
   show(): void {
     this.open = true
     this.panel.hidden = false
-    setText(chipText(this.button), 'Cerrar')
+    setText(chipText(this.button), t('ui.menu.close'))
     this.refresh()
   }
 
   close(): void {
     this.open = false
     this.panel.hidden = true
-    setText(chipText(this.button), 'Menú')
+    setText(chipText(this.button), t('ui.menu.open'))
   }
 
   private select(tab: Tab): void {

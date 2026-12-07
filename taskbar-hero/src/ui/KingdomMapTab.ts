@@ -61,7 +61,7 @@ interface MapNode {
  */
 export class KingdomMapTab implements Tab {
   readonly id = 'map'
-  readonly label = '🗺️ Mapa'
+  readonly labelKey = 'ui.tab.map' as const
   readonly el: HTMLElement
   private selected: PlayableRegionId
   private readonly nodes: MapNode[] = []

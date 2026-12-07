@@ -62,7 +62,7 @@ function mainStat(w: Item): string {
 
 export class EquipmentTab implements Tab {
   readonly id = 'equipment'
-  readonly label = '🎒 Equipo'
+  readonly labelKey = 'ui.tab.equipment' as const
   readonly el: HTMLElement
   private readonly classButtons = new Map<ClassId, HTMLButtonElement>()
   private readonly mastery = new ClassMasterySection()

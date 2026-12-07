@@ -23,6 +23,7 @@ import { PARTY } from '../game/entities/Companion'
 import { MASTERY_MAX } from '../game/classes/ClassMastery'
 import { rowFor, type SpriteLibrary, type SpriteSheet } from './sprites/AssetLoader'
 import type { SpriteKey } from '../game/graphics/SpriteManifest'
+import { t } from '../i18n'
 
 const FONT = '"Consolas", "Courier New", monospace'
 
@@ -876,17 +877,17 @@ export class Renderer {
     const phaseIcon = this.phase === 'night' ? ' ☾' : this.phase === 'dusk' ? ' ◐' : ''
     const exp = world.expedition
     const crisis = exp.isCrisis ? ' 🔥' : ''
-    const where = world.scene.inBastion ? '🏰 Bastión' : `${exp.hudLabel}${crisis}`
+    const where = world.scene.inBastion ? `🏰 ${t('ui.hud.bastion')}` : `${exp.hudLabel}${crisis}`
     // Bien Descansado: icono cálido con los minutos restantes (solo en combate).
     const rested = !world.scene.inBastion && world.bastion.restedActive ? ` | ☕ ${world.restedMinutesLeft}m` : ''
     // Materias primas del Reino junto al oro (la Piedra es la del Bastión).
     const k = p.kingdom
     const res = ` 🪵${formatNumber(k.wood)} 🪨${formatNumber(world.bastion.state.stone)} 🌾${formatNumber(k.wheat)}`
-    let text = `Nv. ${p.level} | ${where} | 🪙${formatNumber(p.gold)}${res}${rested}${phaseIcon}`
+    let text = `${t('ui.hud.level')} ${p.level} | ${where} | 🪙${formatNumber(p.gold)}${res}${rested}${phaseIcon}`
     const pomo = world.pomodoro
     let timer = ''
-    if (pomo.state === 'focus') timer = ` Foco ${formatClock(world.pomodoroRemaining())}`
-    else if (pomo.state === 'boss_fight') timer = ' ¡Jefe Pomodoro!'
+    if (pomo.state === 'focus') timer = ` ${t('ui.hud.focus')} ${formatClock(world.pomodoroRemaining())}`
+    else if (pomo.state === 'boss_fight') timer = ` ${t('ui.hud.pomodoroBoss')}`
     ctx.font = `bold 11px ${FONT}`
     if (text !== this.hudText) {
       this.hudText = text

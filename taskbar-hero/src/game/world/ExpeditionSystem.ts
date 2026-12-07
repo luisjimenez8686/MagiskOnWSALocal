@@ -1,3 +1,4 @@
+import { getLocale, t } from '../../i18n'
 import { EXPEDITION } from '../config'
 import { BIOME_ROSTERS, NIGHT_ENEMIES, pickBiomeEnemy, type EnemyTypeId } from '../entities/EnemyRegistry'
 import type { Rng } from '../types'
@@ -189,10 +190,40 @@ export class ExpeditionSystem {
 
   /** "Bosque Nv.2 · Oleada 3/4" o "Bosque Nv.2 · ¡Jefe!" para el mini HUD. */
   get hudLabel(): string {
-    const where = `${this.region.shortName} Nv.${this.tier}`
-    if (this.isBossStage) return `${where} · ¡Jefe!`
-    return `${where} · Oleada ${this.state.stage}/${this.waveCount} (${this.state.stageKills}/${this.waveSize})`
+    // Se lee cada frame: solo se recompone si cambió algo visible (sin asignaciones en el caso común).
+    const c = this.hudCache
+    const region = this.region.shortName
+    const boss = this.isBossStage
+    const locale = getLocale()
+    if (
+      c.text !== '' &&
+      c.region === region &&
+      c.locale === locale &&
+      c.tier === this.tier &&
+      c.boss === boss &&
+      c.stage === this.state.stage &&
+      c.kills === this.state.stageKills &&
+      c.count === this.waveCount &&
+      c.size === this.waveSize
+    ) {
+      return c.text
+    }
+    const where = t('ui.hud.regionTier', { region, tier: this.tier })
+    c.text = boss
+      ? t('ui.hud.boss', { where })
+      : t('ui.hud.wave', { where, stage: this.state.stage, count: this.waveCount, kills: this.state.stageKills, size: this.waveSize })
+    c.region = region
+    c.locale = locale
+    c.tier = this.tier
+    c.boss = boss
+    c.stage = this.state.stage
+    c.kills = this.state.stageKills
+    c.count = this.waveCount
+    c.size = this.waveSize
+    return c.text
   }
+
+  private readonly hudCache = { text: '', region: '', locale: '', tier: 0, boss: false, stage: 0, kills: 0, count: 0, size: 0 }
 
   maxSelectableTier(id: PlayableRegionId): number {
     return this.state.regions[id].highestTierCleared + 1

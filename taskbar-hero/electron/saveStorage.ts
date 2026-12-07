@@ -9,6 +9,7 @@ import {
   type SaveLoadResult,
   type SaveWriteResult,
 } from '../shared/ipc'
+import { t } from '../src/i18n'
 
 /**
  * Guardado en archivo: `userData/saves/` (estructura lista para mapear a Steam Cloud).
@@ -154,9 +155,9 @@ export function registerSaveStorage(getWindow: () => BrowserWindow | null): void
     if (!fromOverlay(event)) return { ok: false, error: 'Origen no permitido' }
     if (!validSave(text)) return { ok: false, error: 'Guardado inválido' }
     const result = await dialog.showSaveDialog({
-      title: 'Exportar partida',
+      title: t('save.dialogExport'),
       defaultPath: path.join(app.getPath('documents'), exportName()),
-      filters: [{ name: 'Partida de Taskbar Hero', extensions: ['json'] }],
+      filters: [{ name: t('save.fileFilter'), extensions: ['json'] }],
     })
     if (result.canceled || !result.filePath) return { ok: false, canceled: true }
     try {
@@ -170,9 +171,9 @@ export function registerSaveStorage(getWindow: () => BrowserWindow | null): void
   ipcMain.handle(IpcChannel.SaveImport, async (event): Promise<SaveImportResult> => {
     if (!fromOverlay(event)) return { ok: false, data: null, error: 'Origen no permitido' }
     const result = await dialog.showOpenDialog({
-      title: 'Importar partida',
+      title: t('save.dialogImport'),
       properties: ['openFile'],
-      filters: [{ name: 'Partida de Taskbar Hero', extensions: ['json'] }],
+      filters: [{ name: t('save.fileFilter'), extensions: ['json'] }],
     })
     const file = result.filePaths[0]
     if (result.canceled || !file) return { ok: false, data: null, canceled: true }

@@ -23,6 +23,7 @@ import type { TwitchControl } from './ui/types'
 import type { TwitchStatus } from '../shared/ipc'
 import { createSteamBridge } from './platform/SteamBridge'
 import { createSaveStore } from './platform/SaveStore'
+import { getLocale, onLocaleChange, resolveLocale, setLocale, t } from './i18n'
 
 /**
  * Bootstrap del renderer: conecta lógica (src/game) + render + audio + UI + input + loop.
@@ -46,6 +47,9 @@ if (loaded) {
   // Progreso offline: se calcula con el DPS actual y se reclama desde el modal de bienvenida.
   world.computeOffline(loaded.lastSavedTimestamp)
 }
+
+// Idioma: el elegido en Ajustes o, si nunca se eligió, el del sistema (en* → inglés, resto → español).
+setLocale(resolveLocale(world.settings.locale, navigator.language))
 
 // Steam (stub): logros y guardado en la nube, sin que la lógica lo conozca.
 const steam = createSteamBridge()
@@ -84,7 +88,7 @@ if (saveOutcome.migratedFromLocal && loaded) {
   console.info('[guardado] partida migrada de localStorage a saves/save.json')
 }
 if (saveOutcome.recovered) {
-  world.toasts.push('Partida recuperada', 'save.json estaba dañado: se cargó la última copia de seguridad', 6, '#facc15')
+  world.toasts.push(t('save.recoveredTitle'), t('save.recoveredText'), 6, '#facc15')
 }
 
 // ---------- Audio y ajustes ----------
@@ -93,11 +97,12 @@ const sound = new SoundSystem()
 function applySettings(s: Settings): void {
   sound.setVolume(s.volume)
   sound.setMuted(s.muted)
-  bridge?.syncSettings({ muted: s.muted, activityEnabled: s.activityEnabled, openAtLogin: s.openAtLogin })
+  bridge?.syncSettings({ muted: s.muted, activityEnabled: s.activityEnabled, openAtLogin: s.openAtLogin, locale: getLocale() })
 }
 
 function changeSettings(patch: Partial<Settings>): void {
   world.updateSettings(patch)
+  if (patch.locale) setLocale(patch.locale)
   applySettings(world.settings)
   persist()
   menu.refresh()
@@ -215,6 +220,12 @@ const menu = new MenuPanel(uiRoot, world, {
     window.location.reload()
     return 'imported'
   },
+})
+
+// Cambio de idioma: repinta los textos de la UI (el HUD del canvas se rehace solo cada frame).
+onLocaleChange(() => {
+  menu.relocalize(world)
+  applySettings(world.settings)
 })
 
 const modal: ModalHost = new ModalHost(uiRoot)

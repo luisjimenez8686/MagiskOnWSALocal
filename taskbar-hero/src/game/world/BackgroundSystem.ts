@@ -1,3 +1,4 @@
+import { translatedRecord } from '../../i18n'
 import type { BiomeId } from './BiomeSystem'
 import type { DayPhase } from './DayNightSystem'
 
@@ -34,12 +35,10 @@ export const BACKGROUND = {
 /** Nombre de la fase en los archivos PNG externos (`<bioma>_<hora>_layerN.png`). */
 export const PHASE_FILE: Readonly<Record<DayPhase, string>> = { day: 'day', dusk: 'sunset', night: 'night' }
 
-export const SCENE_TIME_LABEL: Readonly<Record<SceneTime, string>> = {
-  auto: 'Automático (Reloj real)',
-  day: 'Forzar Día',
-  dusk: 'Forzar Atardecer',
-  night: 'Forzar Noche',
-}
+export const SCENE_TIME_LABEL: Readonly<Record<SceneTime, string>> = translatedRecord(
+  ['auto', 'day', 'dusk', 'night'],
+  (k) => `settings.sceneTime.${k}`,
+)
 
 export function isSceneTime(v: unknown): v is SceneTime {
   return v === 'auto' || v === 'day' || v === 'dusk' || v === 'night'

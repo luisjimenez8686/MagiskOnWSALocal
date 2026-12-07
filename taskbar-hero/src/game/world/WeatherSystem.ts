@@ -1,3 +1,4 @@
+import { t, translatedRecord } from '../../i18n'
 import type { ClassId } from '../classes/ClassRegistry'
 import { randRange, type Rng } from '../types'
 import type { BiomeId } from './BiomeSystem'
@@ -33,21 +34,17 @@ export const WEATHER_WEIGHTS: Readonly<Record<BiomeId, Partial<Record<WeatherKin
 }
 
 export const WEATHER_INFO: Readonly<Record<WeatherKind, { icon: string; name: string; color: string }>> = {
-  clear: { icon: '☀️', name: 'Despejado', color: '#fde68a' },
-  storm: { icon: '⛈️', name: 'Tormenta', color: '#93c5fd' },
-  fog: { icon: '🌫️', name: 'Niebla', color: '#cbd5e1' },
-  ash: { icon: '🌋', name: 'Ceniza', color: '#fdba74' },
-  blizzard: { icon: '❄️', name: 'Ventisca', color: '#bae6fd' },
+  clear: { icon: '☀️', get name() { return t('ui.weather.clear') }, color: '#fde68a' },
+  storm: { icon: '⛈️', get name() { return t('ui.weather.storm') }, color: '#93c5fd' },
+  fog: { icon: '🌫️', get name() { return t('ui.weather.fog') }, color: '#cbd5e1' },
+  ash: { icon: '🌋', get name() { return t('ui.weather.ash') }, color: '#fdba74' },
+  blizzard: { icon: '❄️', get name() { return t('ui.weather.blizzard') }, color: '#bae6fd' },
 }
 
-export const WEATHER_MODE_LABEL: Readonly<Record<WeatherMode, string>> = {
-  auto: 'Automático por bioma',
-  clear: 'Forzar Despejado',
-  storm: 'Forzar Tormenta',
-  fog: 'Forzar Niebla',
-  ash: 'Forzar Ceniza',
-  blizzard: 'Forzar Ventisca',
-}
+export const WEATHER_MODE_LABEL: Readonly<Record<WeatherMode, string>> = translatedRecord(
+  ['auto', 'clear', 'storm', 'fog', 'ash', 'blizzard'],
+  (k) => `settings.weatherMode.${k}`,
+)
 
 export function isWeatherMode(v: unknown): v is WeatherMode {
   return v === 'auto' || v === 'clear' || v === 'storm' || v === 'fog' || v === 'ash' || v === 'blizzard'

@@ -5,7 +5,7 @@
 > se titula «Taskbar Hero — Documento Maestro». Si algo de aquí contradice al código, manda el código
 > (`taskbar-hero/src/game/`), y el documento debe corregirse.
 >
-> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (todo el juego al estilo del Dragón Carmesí).
+> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (guardado en archivo con copias rotativas y base de i18n es/en).
 > Repositorio: `luisjimenez8686/MagiskOnWSALocal`, carpeta `taskbar-hero/`, rama de desarrollo `ccr-468d706a-rx12x1`.
 
 ---
@@ -41,22 +41,47 @@ real (actividad de teclado/ratón como pulsos genéricos, sesiones Pomodoro, rac
   y `dist-electron/`), `npm run dist:win` (instalador NSIS + portable en `release/`), `npm run icon`.
 - **Instalador de Windows:** se genera automáticamente con **GitHub Actions** (artefacto `taskbar-hero-windows`,
   descargable desde la pestaña *Actions* del repositorio). `appId` `com.taskbarhero.app`, producto «Taskbar Hero».
-- **Guardado:** `localStorage`, clave `taskbar-hero.save`, autoguardado cada **10 s**, versión de guardado **v10**.
-  Cada cambio de formato debe incluir **migración segura** (los guardados antiguos se convierten, nunca se pierden).
+- **Guardado (escritorio):** archivo JSON en `userData/saves/` (estructura lista para mapear a Steam Cloud),
+  versión de guardado **v10**. Autoguardado cada **10 s** y en cada enemigo derrotado o compra; guardado
+  **bloqueante** al cerrar la app y al hacer Ascensión.
+  - Archivos: `save.json` (actual), `save.bak.1.json` y `save.bak.2.json` (copias), `save.tmp.json` (escritura en curso).
+  - **Escritura atómica** (`electron/saveStorage.ts`): se escribe `save.tmp.json` con `fsync`, se verifica leyéndolo,
+    se rotan las copias (`bak.1 → bak.2`, `save → bak.1`) y se renombra `tmp → save.json`. Las copias rotan como
+    mucho **1 vez por minuto** para que no queden a segundos de distancia.
+  - **Recuperación automática:** si `save.json` falta o está corrupto se usa el temporal validado y luego
+    `bak.1` y `bak.2`; el jugador ve el aviso «Partida recuperada».
+  - **Migración desde `localStorage`:** si no hay archivo pero existe la clave `taskbar-hero.save`, se carga, pasa
+    por `migrateSave`, se escribe en `save.json` y la clave antigua se copia a `taskbar-hero.save.migrated_backup`
+    antes de retirarla (nunca se borra sin respaldo). Si el disco falla, esa escritura cae a `localStorage`.
+  - IPC tipado en `shared/ipc.ts`: `save:load`, `save:write`, `save:write-sync`, `save:export`, `save:import`.
+  - Renderer: `src/platform/SaveStore.ts` (escrituras agrupadas: como mucho 1 en vuelo).
+- **Guardado (navegador, modo dev web):** `localStorage`, clave `taskbar-hero.save`, sin cambios.
+- Cada cambio de formato debe incluir **migración segura** (los guardados antiguos se convierten, nunca se pierden).
+- **Idiomas (i18n):** español e inglés (`src/i18n/`), sin dependencias y 100 % tipado.
+  - `TranslationKey` se infiere del diccionario base `locales/es.ts`: una clave mal escrita o ausente en `en.ts` no compila.
+  - `t(clave, { variable })` con interpolación `{variable}`, `getLocale`, `setLocale` y `onLocaleChange` para repintar la UI.
+  - Espacios de nombres: `ui.*`, `settings.*`, `hero.*`, `regions.*`, `items.*`, `story.*`, `tray.*`, `save.*`.
+  - Sin DOM: lo usan `src/game` (registros con *getters*: clases, rarezas, stats, regiones, clima), la UI y la bandeja.
+  - El idioma se guarda en `settings.locale` (`null` = nunca elegido → idioma del sistema: `en*` → inglés, resto → español).
+    No cambia la versión de guardado: los guardados v10 quedan en `null`.
+  - Ya traducido: las 6 pestañas, toda la pestaña de Ajustes, el HUD, la bandeja, los diálogos del guardado,
+    nombres de clases y pasivas, rarezas, ranuras, estadísticas, regiones y clima.
+  - Pendiente (siguiente PR): Crónica del Reino, descripciones de objetos, avisos de la lógica (`fx.notify`) y el resto de pestañas.
 
 ### 2.1 Estructura de carpetas
 
 | Carpeta | Contenido |
 |---|---|
-| `electron/` | Proceso principal: `main`, `window`, `tray`, `trayIcon`, `preload`, `activityTracker`, `bossKey`, `displayPrefs`, `cardExport`, `twitchChat`, `musicFiles`. Nunca lógica de juego. |
+| `electron/` | Proceso principal: `main`, `window`, `tray`, `trayIcon`, `preload`, `activityTracker`, `bossKey`, `displayPrefs`, `cardExport`, `twitchChat`, `musicFiles`, `saveStorage`. Nunca lógica de juego. |
 | `shared/` | Solo contratos IPC (nombres de canales y tipos). |
 | `src/game/` | **Lógica pura** (sin DOM, sin Electron; compila sin la librería DOM). |
 | `src/engine/` | Game loop con `requestAnimationFrame` limitado a 30 FPS. |
 | `src/render/` | Dibujo en Canvas: lee el estado, nunca lo muta. |
 | `src/audio/` | Efectos (`SoundSystem`) y música (`MusicPlayer`, Web Audio). |
-| `src/ui/` | Panel desplegable y modales (HTML/CSS). |
+| `src/ui/` | Panel desplegable y modales (HTML/CSS). `i18nDom.ts` enlaza textos estáticos con el idioma. |
+| `src/i18n/` | Traducciones (`es`, `en`), `t()` e idioma actual. Sin DOM. |
 | `src/input/` | Puntero, hit-testing y click-through. |
-| `src/platform/` | `SteamBridge` (stub). |
+| `src/platform/` | `SteamBridge` (stub) y `SaveStore` (guardado en archivo vía IPC o `localStorage`). |
 | `public/assets/sprites/` | PNG opcionales que sustituyen a los sprites procedurales (ver `ASSETS.md`). |
 
 ### 2.2 Reglas técnicas estrictas
@@ -549,6 +574,9 @@ Los actos se desbloquean con el avance real. Solo se guardan los actos leídos y
 ---
 
 ## 13. Ajustes
+- **Idioma:** Español / English (se aplica al momento, sin recargar; también a la bandeja).
+- **Partida:** «Exportar partida» (diálogo nativo, `.json`) e «Importar partida» (pide confirmación «Esto reemplazará
+  tu partida actual», valida el JSON y su estructura, lo escribe y recarga el renderer limpiamente).
 - Volumen y silencio.
 - Tracker de actividad.
 - Abrir al iniciar.
@@ -614,7 +642,8 @@ aliados, oleadas y Élites, talentos, Camino del Héroe) → Packs P, Q, R (recu
 progresión → Maestría → Grupo de 3 héroes → Materias primas en la barra → Personajes más grandes → Ballesteros y Clérigos →
 Siluetas por héroe → Instalador automático (GitHub Actions) → Arte refinado de enemigos → Monstruos reconocibles →
 Héroes chibi HD y trolls rediseñados → Todos los enemigos HD al estilo del dragón → Mapa ilustrado y panel de madera y oro →
-Documento Maestro → **Todo el juego al estilo del dragón: jefes, cangrejo y mascotas HD, escenarios con contorno e iconos pixel art** (actual).
+Documento Maestro → Todo el juego al estilo del dragón (jefes, cangrejo y mascotas HD, escenarios con contorno, iconos pixel art) →
+**Guardado en archivo JSON con copias rotativas y Exportar/Importar → Base de i18n español/inglés** (actual).
 
 ---
 
@@ -622,6 +651,8 @@ Documento Maestro → **Todo el juego al estilo del dragón: jefes, cangrejo y m
 - Trono del Vacío (región 7) y Libro Segundo de la Crónica.
 - Iconos pixel art también para los nodos del Mapa del Reino y las ranuras de equipo (hoy siguen con emojis).
 - Integración real con Steam Inventory (hoy es un stub).
+- Steam Cloud: mapear `userData/saves/` (ya preparado).
+- i18n, segunda fase: Crónica del Reino (`story.*`), descripciones de objetos, avisos de la lógica y el resto de pestañas.
 
 ---
 

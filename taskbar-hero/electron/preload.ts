@@ -82,6 +82,7 @@ const api: TaskbarHeroApi = {
       muted: settings.muted === true,
       activityEnabled: settings.activityEnabled === true,
       openAtLogin: settings.openAtLogin === true,
+      locale: settings.locale === 'en' ? 'en' : 'es',
     })
   },
   onSetPaused: (listener) => subscribe(IpcChannel.SetPaused, (p) => p === true, listener),

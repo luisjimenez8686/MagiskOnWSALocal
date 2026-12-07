@@ -123,6 +123,8 @@ export interface MainSettings {
   muted: boolean
   activityEnabled: boolean
   openAtLogin: boolean
+  /** Idioma de la bandeja y los diálogos nativos (el renderer ya lo resolvió). */
+  locale: 'es' | 'en'
 }
 
 /** API que el preload expone en `window.taskbarHero`. */

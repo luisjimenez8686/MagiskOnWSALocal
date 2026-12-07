@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import path from 'node:path'
 import { IpcChannel, type MainSettings } from '../shared/ipc'
+import { isLocale, localeFromSystem, setLocale } from '../src/i18n'
 import { ActivityTracker } from './activityTracker'
 import { registerBossKey, unregisterBossKey } from './bossKey'
 import { registerCardExport } from './cardExport'
@@ -15,7 +16,7 @@ let overlay: BrowserWindow | null = null
 let tray: AppTray | null = null
 let paused = false
 let interactive = false
-const settings: MainSettings = { muted: false, activityEnabled: true, openAtLogin: false }
+const settings: MainSettings = { muted: false, activityEnabled: true, openAtLogin: false, locale: 'es' }
 
 // Una sola instancia: el overlay no debe duplicarse.
 if (!app.requestSingleInstanceLock()) {
@@ -60,7 +61,12 @@ function applyOpenAtLogin(openAtLogin: boolean): void {
 function isMainSettings(v: unknown): v is MainSettings {
   if (typeof v !== 'object' || v === null) return false
   const o = v as Record<string, unknown>
-  return typeof o['muted'] === 'boolean' && typeof o['activityEnabled'] === 'boolean' && typeof o['openAtLogin'] === 'boolean'
+  return (
+    typeof o['muted'] === 'boolean' &&
+    typeof o['activityEnabled'] === 'boolean' &&
+    typeof o['openAtLogin'] === 'boolean' &&
+    isLocale(o['locale'])
+  )
 }
 
 function registerIpc(): void {
@@ -76,6 +82,7 @@ function registerIpc(): void {
     Object.assign(settings, value)
     activity.setEnabled(settings.activityEnabled)
     if (loginChanged) applyOpenAtLogin(settings.openAtLogin)
+    setLocale(settings.locale)
     tray?.refreshMenu()
   })
 
@@ -119,6 +126,9 @@ function loadRenderer(win: BrowserWindow): void {
 }
 
 function createApp(): void {
+  // Hasta que el renderer envíe el idioma elegido, el del sistema.
+  settings.locale = localeFromSystem(app.getLocale())
+  setLocale(settings.locale)
   loadDisplayPreference()
   overlay = createOverlayWindow()
   loadRenderer(overlay)
