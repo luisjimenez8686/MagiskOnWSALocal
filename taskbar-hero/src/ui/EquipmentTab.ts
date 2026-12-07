@@ -26,6 +26,7 @@ import { rowFor, type SpriteSheet } from '../render/sprites/AssetLoader'
 import { ClassMasterySection } from './ClassMasterySection'
 import { ForgeSection } from './ForgeSection'
 import { PetsSection } from './PetsSection'
+import { WardrobeSection } from './WardrobeSection'
 import type { Tab, UiCallbacks } from './types'
 import { t } from '../i18n'
 
@@ -102,6 +103,10 @@ export class EquipmentTab implements Tab {
   private signature = ''
   private readonly forge: ForgeSection
   private readonly pets: PetsSection
+  private readonly wardrobe: WardrobeSection
+  private readonly equipView: HTMLElement
+  private readonly viewButtons: HTMLButtonElement[] = []
+  private view: 'equip' | 'wardrobe' = 'equip'
 
   constructor(
     private readonly world: GameWorld,
@@ -160,11 +165,10 @@ export class EquipmentTab implements Tab {
     }, 'Vender Comunes y Poco Comunes')
     this.forge = new ForgeSection(world, cb, () => this.selected)
     this.pets = new PetsSection(world, cb)
-    this.el = h(
+    this.wardrobe = new WardrobeSection(world, cb, () => this.selected)
+    this.equipView = h(
       'div',
-      { class: 'tab' },
-      classRow,
-      h('div', { class: 'row tight hero-head' }, this.preview, h('div', { class: 'grow' }, this.summary, this.leadBtn)),
+      { class: 'equip-view' },
       this.mastery.el,
       h('div', { class: 'label' }, 'Equipado'),
       slotRow,
@@ -175,6 +179,30 @@ export class EquipmentTab implements Tab {
       this.collection,
       this.forge.el,
       this.pets.el,
+    )
+    const viewRow = h('div', { class: 'seg equip-views' })
+    for (const v of ['equip', 'wardrobe'] as const) {
+      const btn = h('button', {
+        onclick: () => {
+          if (this.view === v) return
+          this.view = v
+          cb.playClick()
+          this.signature = ''
+          this.wardrobe.invalidate()
+          this.refresh(world)
+        },
+      }, t(v === 'equip' ? 'wardrobe.tabEquip' : 'wardrobe.tabWardrobe'))
+      this.viewButtons.push(btn)
+      viewRow.append(btn)
+    }
+    this.el = h(
+      'div',
+      { class: 'tab' },
+      classRow,
+      h('div', { class: 'row tight hero-head' }, this.preview, h('div', { class: 'grow' }, this.summary, this.leadBtn)),
+      viewRow,
+      this.equipView,
+      this.wardrobe.el,
     )
   }
 
@@ -191,6 +219,14 @@ export class EquipmentTab implements Tab {
     setText(this.leadBtn, sel === leader ? t('equip.isLeader') : t('equip.makeLeader'))
     this.renderSummary(world)
     this.renderPreview()
+    const wardrobe = this.view === 'wardrobe'
+    this.viewButtons.forEach((b, i) => toggleClass(b, 'active', (i === 1) === wardrobe))
+    this.equipView.hidden = wardrobe
+    this.wardrobe.el.hidden = !wardrobe
+    if (wardrobe) {
+      this.wardrobe.refresh()
+      return
+    }
     for (const [id, btn] of this.filterButtons) toggleClass(btn, 'active', this.filter === id)
     this.mastery.refresh(world, this.selected)
 

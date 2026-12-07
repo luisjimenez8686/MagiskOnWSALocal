@@ -5,7 +5,7 @@
 > se titula «Taskbar Hero — Documento Maestro». Si algo de aquí contradice al código, manda el código
 > (`taskbar-hero/src/game/`), y el documento debe corregirse.
 >
-> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (Game Feel: hitstop, tajos, parada de jefes y botín físico).
+> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (Guardarropa cosmético: transfiguración, capas, tintes y yelmo oculto).
 > Repositorio: `luisjimenez8686/MagiskOnWSALocal`, carpeta `taskbar-hero/`, rama de desarrollo `ccr-468d706a-rx12x1`.
 
 ---
@@ -42,7 +42,7 @@ real (actividad de teclado/ratón como pulsos genéricos, sesiones Pomodoro, rac
 - **Instalador de Windows:** se genera automáticamente con **GitHub Actions** (artefacto `taskbar-hero-windows`,
   descargable desde la pestaña *Actions* del repositorio). `appId` `com.taskbarhero.app`, producto «Taskbar Hero».
 - **Guardado (escritorio):** archivo JSON en `userData/saves/` (con copia en Steam Cloud si está activo),
-  versión de guardado **v12**. Autoguardado cada **10 s** y en cada enemigo derrotado o compra; guardado
+  versión de guardado **v13** (v13 añade `wardrobe`; un guardado v12 se migra con el Guardarropa vacío y se reconcilia al cargar). Autoguardado cada **10 s** y en cada enemigo derrotado o compra; guardado
   **bloqueante** al cerrar la app y al hacer Ascensión.
   - Archivos: `save.json` (actual), `save.bak.1.json` y `save.bak.2.json` (copias), `save.tmp.json` (escritura en curso).
   - **Escritura atómica** (`electron/saveStorage.ts`): se escribe `save.tmp.json` con `fsync`, se verifica leyéndolo,
@@ -497,6 +497,31 @@ volver a la expedición.
 - Herramienta de un compañero: atenuada con la nota «Activa al liderar».
 - La **Forja** encanta el arma del héroe elegido, y la Maestría mostrada es la de ese héroe.
 
+### 7.4 c Guardarropa cosmético (`wardrobe/WardrobeSystem.ts`)
+Solo apariencia: **nunca** cambia estadísticas y el combate usa siempre el arma real (los proyectiles también).
+Se guarda en `PlayerProgress.wardrobe` (guardado v13) y **se conserva al Ascender**.
+- **Registro automático:** cada arma o armadura que se posee (bóveda o equipada en cualquiera de los 3 héroes) registra su
+  `defId` para siempre, aunque luego se venda o se fusione. Lo comprado Mítico/Celestial se registra al llegar a Nv.28/34
+  (misma regla que sus pasivas). Las herramientas no tienen aspecto.
+- **Transfiguración por héroe:** `CosmeticLoadout` con arma, armadura, capa, tinte, «Ocultar yelmo» y «Ocultar brillo»
+  (del encantamiento). Un arma solo vale para la clase que usa ese tipo (Paladín cuerpo a cuerpo, Montaraz arcos,
+  Archimago magia); una armadura vale para todos. `null` = se ve el equipo real / sin capa / colores originales.
+- **8 capas** (tela, sombra, ribete): Capa de Viajero (inicial), Robledal (Sello del Bosque), Juramento (Sello de
+  Catacumbas), Brasa (Sello del Volcán), Escarcha (Sello del Páramo), Marea (Sello de la Costa), Astral (Sello de la
+  Ciudadela) y Veterano (1 Ascensión o racha de 30 días).
+- **8 tintes** (sustituyen la paleta de tela y metal de la armadura; nunca contorno, piel, ojos, pelo ni arma): Azul Real
+  (inicial), Esmeralda del Bosque (ciudad del Bosque Nv.1 o Bosque Nv.2 superado), Dragón Carmesí, Plata Glacial, Turquesa
+  Abisal y Violeta Eclipse (vencer a ese jefe), Obsidiana y Oro (25 jefes o el logro Legendario) y Oro del Enfoque
+  (5 Pomodoros o el logro de 10).
+- `reconcileUnlocks` es idempotente: corre al cargar (en silencio) y cada segundo; cada novedad avisa con un toast discreto
+  (máx. 2 a la vez). Al cambiar el aspecto se emite `hero_appearance_changed`.
+- **Interfaz:** la pestaña Equipo tiene el conmutador **[Equipo] | [Guardarropa]**; ambos comparten el selector de héroe y la
+  vista previa del Paper-Doll (se actualiza al instante). En el Guardarropa: casillas «Ocultar yelmo» y «Ocultar brillo»,
+  botón **«Original»** (quita todo el aspecto de ese héroe) y sub-pestañas **Arma · Armadura · Capa · Tinte**. Cada una
+  empieza con «Usar equipado actual» / «Sin capa» / «Colores originales», muestra «Desbloqueadas: X / Y» y una cuadrícula
+  donde lo activo va resaltado; capas y tintes llevan muestras de color, y lo bloqueado sale atenuado con un **candado
+  pixel art** (`lock_closed` de `IconArt`) y un tooltip que explica cómo conseguirlo.
+
 ### 7.5 Ventaja limitada (`PurchaseRules`)
 - Los objetos son intercambiables y vendibles en el Mercado de Steam (`tradable`/`marketable`; los Celestiales no son vendibles).
 - Lo comprado o recibido fuera del juego lleva `origin: 'market'` y **rinde como mucho al nivel de botín ganado jugando + 3**.
@@ -616,7 +641,7 @@ Cada 10–15 min:
 - Requisito: 4 Sellos clásicos o un Nv.5 superado. **Fragmentos de Alma** = floor((suma de niveles superados)^1,35) + Sellos × 3.
 - Reinicia nivel, XP, oro, oleada y mejoras básicas; las expediciones vuelven a Nv.1.
 - Se conservan regiones, Sellos, capítulos, Legendarios, Míticos, Celestiales, lo bloqueado con candado, mascotas, logros, bestiario,
-  estadísticas, talentos y Maestría.
+  estadísticas, talentos, Maestría y el **Guardarropa** (aspectos registrados, capas, tintes y el aspecto de cada héroe).
 - **Perks:** Codicia Eterna (+20 % oro/nv, máx. 10) · Filo Ancestral (+15 % daño/nv, máx. 10) ·
   Ojo del Buscador (+10 % rarezas/nv, máx. 5) · Inicio Veloz (+50 % vel. ataque en las oleadas 1–10).
   Coste = base × crecimiento^nivel (3×1,6 · 4×1,6 · 5×1,7 · 10).
@@ -768,15 +793,18 @@ Los actos se desbloquean con el avance real. Solo se guardan los actos leídos y
   - Se aplica a las 12 capas lejanas/medias, al suelo y a los edificios del Bastión. Los decorados del suelo llevan un aro de 1 px (`outlined`).
 - **Iconos del menú y del HUD** (`IconArt.ts`): pixel art 16x16 con contorno en lugar de emojis. Pestañas (mapa, yunque, escudo,
   corona, libro, engranaje), botón Menú (escudo heráldico), Bastión, racha (llama), Definitiva (rayo), música y clima
-  (sol, tormenta, niebla, ceniza, nieve). Se generan una vez como data URL.
+  (sol, tormenta, niebla, ceniza, nieve) y candado cerrado/abierto (Guardarropa). Se generan una vez como data URL.
 - **Paper-Doll de los héroes** (`equipmentVisuals.ts`, `HeroPaperDoll.ts`, `HeroPaperDollCache.ts`): el arma y la armadura
   equipadas se ven sobre el chibi HD.
   - Por `defId`: 15 estilos de arma (daga, espada, mandoble, hacha, gran hacha, martillo, espada rúnica, arco corto, arco
     largo, arco élfico, ballesta, varita, báculo, cetro, grimorio) y 8 de armadura, cada uno con paleta
     principal/secundario/acento/brillo. Sin entrada → estilo genérico de la clase; sin objeto → aspecto base.
-  - Capas: capa → piernas → torso (color de la armadura) → detalle de armadura → cabeza con sus 4 caras → brazo y arma.
+  - Guardarropa (`resolveHeroAppearance.ts`): resuelve qué arma/armadura se ve (transfiguración o equipo real), la capa,
+    el tinte (`applyDyePalette` sobre la paleta de la armadura; sin armadura tiñe la ropa base), el yelmo oculto (pelo chibi
+    con flequillo dentado y mechones) y el brillo del encantamiento.
+  - Capas: capa (triángulo ancho con ribete + manto sobre los hombros) → piernas → torso (color de la armadura) → detalle de armadura → cabeza con sus 4 caras → brazo y arma.
     Encantamiento: chispas de fuego, hielo o rayo en el filo/cabezal. Se hornea antes de `refine.ts`.
-  - Caché LRU de **12** hojas, clave `clase:arma:armadura:encantamiento`; sin asignaciones por frame si el equipo no cambia.
+  - Caché LRU de **16** hojas, clave `clase:arma:armadura:capa:tinte:yelmo:encantamiento`; sin asignaciones por frame si el equipo no cambia.
     Un PNG propio del héroe (`source: 'png'`) siempre tiene prioridad.
   - Proyectiles: virote corto con aletas metálicas si el tirador lleva ballesta, estela del color del encantamiento y
     núcleo de la bola arcana teñido con la gema del arma.
@@ -805,7 +833,8 @@ Documento Maestro → Todo el juego al estilo del dragón (jefes, cangrejo y mas
 Guardado en archivo JSON con copias rotativas y Exportar/Importar → Base de i18n español/inglés →
 Steamworks real: 20 logros, Steam Cloud y Rich Presence → Equipo por héroe con Paper-Doll (datos y guardado v11,
 sprites con arma/armadura visibles, pestaña Equipo con selector de héroe) → **Familias de arma, Grimorio A/B y Definitivas B**
-(guardado v12) → **Game Feel: hitstop, tajos, parada de jefes y botín físico** (actual).
+(guardado v12) → Game Feel: hitstop, tajos, parada de jefes y botín físico → **Guardarropa cosmético: transfiguración,
+8 capas, 8 tintes, ocultar yelmo/brillo y vista [Equipo] | [Guardarropa]** (guardado v13, actual).
 
 ---
 

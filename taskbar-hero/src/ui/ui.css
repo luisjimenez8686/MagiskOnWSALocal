@@ -1712,3 +1712,79 @@ select {
   color: #fca5a5;
   min-height: 12px;
 }
+
+/* Guardarropa (vista alternativa de Equipo) */
+.equip-views {
+  margin: 4px 0;
+}
+
+.wardrobe-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wardrobe-flags label {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 6px;
+}
+
+.wardrobe-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+}
+
+.panel button.wardrobe-opt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+  font-size: 10px;
+  padding: 3px 4px;
+  min-height: 22px;
+}
+
+.panel button.wardrobe-opt.active {
+  background: #5a4632;
+  color: #fde68a;
+  border-color: #fde68a;
+}
+
+.panel button.wardrobe-opt.locked {
+  opacity: 0.5;
+  filter: grayscale(0.6);
+  cursor: not-allowed;
+}
+
+.wardrobe-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wardrobe-opt .swatch {
+  display: inline-flex;
+  border: 1px solid #1c1917;
+  flex: none;
+}
+
+.wardrobe-opt .swatch i {
+  display: block;
+  width: 5px;
+  height: 12px;
+}
+
+.wardrobe-opt .lock-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.equip-view[hidden],
+.wardrobe-section[hidden] {
+  display: none;
+}

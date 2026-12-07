@@ -24,10 +24,34 @@ export type IconId =
   | 'fog'
   | 'ash'
   | 'snow'
+  | 'lock_closed'
+  | 'lock_open'
 
 const SIZE = 16
 
 const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
+  lock_closed: (ctx) => {
+    // Candado de hierro cerrado: arco gris y cuerpo de latón con ojo de cerradura.
+    ostroke(ctx, 5, 8, 5, 4, 2, '#9ca3af')
+    ostroke(ctx, 11, 8, 11, 4, 2, '#9ca3af')
+    ostroke(ctx, 5, 3, 11, 3, 2, '#9ca3af')
+    px(ctx, 6, 3, '#e5e7eb')
+    orect(ctx, 3, 7, 10, 7, '#d97706')
+    fill(ctx, 3, 7, 10, 1, '#fcd34d')
+    fill(ctx, 3, 13, 10, 1, '#92400e')
+    fill(ctx, 7, 9, 2, 2, '#1c1917')
+    fill(ctx, 7, 11, 2, 1, '#44403c')
+  },
+  lock_open: (ctx) => {
+    // Candado abierto: el arco se levanta a la derecha.
+    ostroke(ctx, 11, 7, 11, 2, 2, '#9ca3af')
+    ostroke(ctx, 11, 1, 15, 1, 2, '#9ca3af')
+    ostroke(ctx, 15, 2, 15, 4, 2, '#9ca3af')
+    orect(ctx, 2, 7, 10, 7, '#d97706')
+    fill(ctx, 2, 7, 10, 1, '#fcd34d')
+    fill(ctx, 2, 13, 10, 1, '#92400e')
+    fill(ctx, 6, 9, 2, 2, '#1c1917')
+  },
   map: (ctx) => {
     // Pergamino desplegado con ruta punteada y una X roja.
     orect(ctx, 3, 3, 10, 10, '#f5deb3')

@@ -291,4 +291,6 @@ export const en: Dictionary = {
   'wardrobe.locked': "Locked: {hint}",
   'wardrobe.emptyLooks': "No looks of this type yet: obtain items to register them.",
   'wardrobe.dormant': "Purchased Mythic/Celestial items register at Lv.28/34.",
+  'wardrobe.itemHint': "obtain this item to register its look",
+  'wardrobe.active': "In use",
 }

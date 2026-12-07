@@ -292,4 +292,6 @@ export const es = {
   'wardrobe.locked': "Bloqueado: {hint}",
   'wardrobe.emptyLooks': "Aún no hay aspectos registrados de este tipo: consigue objetos para registrarlos.",
   'wardrobe.dormant': "Lo comprado Mítico/Celestial se registra al llegar a Nv.28/34.",
+  'wardrobe.itemHint': "consigue este objeto para registrar su aspecto",
+  'wardrobe.active': "En uso",
 } satisfies Record<string, string>
