@@ -1,3 +1,18 @@
+import { t } from '../i18n'
+import type { Item } from './items/ItemCatalog'
+import {
+  CAPES,
+  DYES,
+  emptyLoadout,
+  reconcileUnlocks,
+  setCape,
+  setDye,
+  setTransmog,
+  type CapeId,
+  type DyeId,
+  type WardrobeContext,
+  type WardrobeResult,
+} from './wardrobe/WardrobeSystem'
 import { CLASS_IDS, CLASSES, getClass, type ClassConfig, type ClassId } from './classes/ClassRegistry'
 import { CombatSystem, type EffectiveStats } from './CombatSystem'
 import { BackgroundSystem } from './world/BackgroundSystem'
@@ -28,7 +43,7 @@ import {
   type MythicPassive,
   type Rarity,
 } from './items/ItemCatalog'
-import { addToInventory, canEquip, equippedList, equipItem, findItem, sellByRarity, sellItem, stampNewItem, toggleLock, unequipSlot } from './items/Inventory'
+import { addToInventory, allEquipped, canEquip, equippedList, equipItem, findItem, sellByRarity, sellItem, stampNewItem, toggleLock, unequipSlot } from './items/Inventory'
 import { LocalMockInventoryProvider, type DropContext, type GrantedItem, type IInventoryProvider } from './integrations/InventoryBridge'
 import { PomodoroSystem } from './PomodoroSystem'
 import { ascend, buyPerk, perkModifiers, type PerkId } from './progression/AscensionSystem'
@@ -227,6 +242,8 @@ export class GameWorld {
   /** Estandarte dorado "¡NIVEL X ALCANZADO!" (solo presentación, lo dibuja el Renderer). */
   levelBanner: { title: string; subtitle: string; time: number } | null = null
   /** Botín Épico+ que espera a verse la expedición para caer al suelo (máx. 8). */
+  /** El primer reconciliado del Guardarropa tras cargar no avisa (registra lo que ya había). */
+  private wardrobeSilent = true
   private readonly pendingVisualDrops: { x: number; top: number; rarity: Rarity; color: string }[] = []
   private flameTimer = 0
   /** Escena visible (expedición o Bastión) con fundido. */
@@ -1183,12 +1200,80 @@ export class GameWorld {
   }
 
   /** 1 vez por segundo: reloj dominical, cambio de día, racha y saludo del domingo. */
+  // ---------- Guardarropa (solo apariencia) ----------
+
+  /** Registra aspectos de objetos poseídos y desbloquea capas/tintes por hitos. Aviso discreto. */
+  private reconcileWardrobe(): void {
+    const p = this.progress
+    const items: Item[] = [...p.inventory.items]
+    for (const it of allEquipped(p.inventory)) if (it) items.push(it)
+    const exp = this.expedition.state.regions
+    const ctx: WardrobeContext = {
+      heroLevel: p.level,
+      items,
+      sealed: (r) => exp[r].sealObtained,
+      tierCleared: (r) => exp[r].highestTierCleared,
+      cityLevel: (r) => p.kingdom.cities[r],
+      bossKills: (id) => this.bestiary.kills(id),
+      totalBosses: this.productivity.total.bosses,
+      pomodoros: this.productivity.total.pomodoros,
+      hasAchievement: (id) => this.achievements.isUnlocked(id),
+      ascensions: p.ascension.ascensions,
+      longestStreak: this.streak.state.longestStreak,
+    }
+    const got = reconcileUnlocks(p.wardrobe, ctx)
+    const silent = this.wardrobeSilent
+    this.wardrobeSilent = false
+    if (got.length === 0) return
+    this.requestSave()
+    if (silent) return
+    // Discreto: como mucho 2 avisos cortos por tanda.
+    for (const u of got.slice(0, 2)) {
+      if (u.kind === 'item') this.toasts.push(t('wardrobe.toastItem'), u.name, 2.5, '#c4b5fd')
+      else if (u.kind === 'cape') this.toasts.push(t('wardrobe.toastCape'), t(`wardrobe.cape.${u.id}`), 3.5, CAPES[u.id].trim)
+      else this.toasts.push(t('wardrobe.toastDye'), t(`wardrobe.dye.${u.id}`), 3.5, DYES[u.id].primary)
+    }
+  }
+
+  private appearanceChanged(classId: ClassId, r: WardrobeResult): WardrobeResult {
+    if (r === 'ok') {
+      this.fx.bus.emit({ type: 'hero_appearance_changed', classId })
+      this.requestSave()
+    }
+    return r
+  }
+
+  /** Transfiguración de arma/armadura (`null` = se ve el equipo real). */
+  setWardrobeTransmog(classId: ClassId, slot: 'weapon' | 'armor', defId: number | null): WardrobeResult {
+    return this.appearanceChanged(classId, setTransmog(this.progress.wardrobe, classId, slot, defId))
+  }
+
+  setWardrobeCape(classId: ClassId, id: CapeId | null): WardrobeResult {
+    return this.appearanceChanged(classId, setCape(this.progress.wardrobe, classId, id))
+  }
+
+  setWardrobeDye(classId: ClassId, id: DyeId | null): WardrobeResult {
+    return this.appearanceChanged(classId, setDye(this.progress.wardrobe, classId, id))
+  }
+
+  setWardrobeFlag(classId: ClassId, flag: 'hideHelm' | 'hideEnchantGlow', on: boolean): void {
+    this.progress.wardrobe.loadoutByClass[classId][flag] = on
+    this.appearanceChanged(classId, 'ok')
+  }
+
+  /** «Original»: quita todo el aspecto cosmético del héroe. */
+  resetWardrobe(classId: ClassId): void {
+    this.progress.wardrobe.loadoutByClass[classId] = emptyLoadout()
+    this.appearanceChanged(classId, 'ok')
+  }
+
   private dailyCheck(): void {
     this.sunday.tick()
     this.produceKingdom()
     const today = dayKey(this.now())
     this.onStreakGap(this.streak.ensureToday(today, this.settings.workdayMode, this.bastion.modifiers.maxShields))
     this.bastion.syncCourtyard(this.streak.state.longestStreak)
+    this.reconcileWardrobe()
     if (this.sundayMults.isActive && this.lastSundayGreetingDate !== today) {
       this.lastSundayGreetingDate = today
       this.toasts.push(
@@ -1750,6 +1835,7 @@ export class GameWorld {
     this.sunday.setLastSaved(game.lastSavedTimestamp)
     this.applyBastionModifiers()
     this.refreshStats('full')
+    this.wardrobeSilent = true
     this.dailyCheck()
   }
 

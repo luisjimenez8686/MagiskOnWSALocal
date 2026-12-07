@@ -1,3 +1,4 @@
+import { parseWardrobe, type WardrobeState } from './wardrobe/WardrobeSystem'
 import { parseTalents, type TalentState } from './classes/TalentSystem'
 import { parseHeroPath, type HeroPathState } from './classes/HeroPath'
 import { CLASS_IDS, isClassId, type ClassId } from './classes/ClassRegistry'
@@ -57,9 +58,12 @@ import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type
     otros dos sin nada; ningún objeto se pierde.
  * 12: Grimorio (`path.heroPathChoices`: rama A/B de cada habilidad del Camino; `path.selectedUltimate`:
     Definitiva A/B por clase). Un guardado ≤11 empieza con todo en 'A' (lo de siempre).
+ * 13: Guardarropa cosmético (`wardrobe`: aspectos registrados por defId, capas, tintes y aspecto por
+    héroe). Un guardado ≤12 empieza con la Capa del Viajero y el Azul Real; los objetos que ya tiene y los
+    hitos ya logrados se registran solos al cargar (sin avisos).
  * `migrateSave` acepta cualquiera de ellas y rellena lo que falte con valores por defecto.
  */
-export const SAVE_VERSION = 12
+export const SAVE_VERSION = 13
 
 /** Formato persistido (archivo `saves/save.json` en escritorio, localStorage en el navegador). */
 export interface SaveData {
@@ -84,6 +88,8 @@ export interface SaveData {
   talents?: TalentState
   /** Camino del Héroe (opcional en guardados antiguos). */
   path?: HeroPathState
+  /** v13: Guardarropa cosmético (opcional en guardados antiguos). */
+  wardrobe?: WardrobeState
   /** Reino (opcional: guardados antiguos empiezan sin recursos). */
   kingdom?: KingdomState
   mastery?: MasteryState
@@ -342,6 +348,7 @@ export function migrateSave(raw: unknown): LoadedGame {
   progress.pets = parsePets(o['pets'])
   progress.talents = parseTalents(o['talents'])
   progress.path = parseHeroPath(o['path'])
+  progress.wardrobe = parseWardrobe(o['wardrobe'])
   progress.kingdom = parseKingdom(o['kingdom'])
   progress.mastery = parseMastery(o['mastery'])
   const settings = o['settings'] === undefined ? { ...DEFAULT_SETTINGS } : sanitizeSettings(o['settings'])
@@ -428,6 +435,7 @@ export function serialize(
     pets: progress.pets,
     talents: progress.talents,
     path: progress.path,
+    wardrobe: progress.wardrobe,
     kingdom: progress.kingdom,
     mastery: progress.mastery,
     productivity: meta.productivity,

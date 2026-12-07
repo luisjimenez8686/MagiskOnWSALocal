@@ -1,3 +1,4 @@
+import { newWardrobeState, type WardrobeState } from './wardrobe/WardrobeSystem'
 import type { ClassId } from './classes/ClassRegistry'
 import { newPetState, type PetState } from './entities/PetSystem'
 import { newInventory, type InventoryState } from './items/Inventory'
@@ -31,6 +32,8 @@ export interface PlayerProgress {
   kingdom: KingdomState
   /** Maestría de cada clase (persiste al Ascender). */
   mastery: MasteryState
+  /** Guardarropa cosmético: aspectos registrados, capas, tintes y aspecto por héroe (persiste al Ascender). */
+  wardrobe: WardrobeState
 }
 
 export function newProgress(): PlayerProgress {
@@ -49,5 +52,6 @@ export function newProgress(): PlayerProgress {
     path: newHeroPathState(),
     kingdom: newKingdomState(),
     mastery: newMasteryState(),
+    wardrobe: newWardrobeState(),
   }
 }
