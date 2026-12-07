@@ -211,4 +211,16 @@ export const en: Dictionary = {
   'save.dialogExport': 'Export save',
   'save.dialogImport': 'Import save',
   'save.fileFilter': 'Taskbar Hero save',
+  // ---------------------------------------------------------------- steam.*
+  'steam.presence.pomodoro': 'In {region} · Pomodoro active (Lv. {level})',
+  'steam.presence.bastion': 'Resting at the Bastion (Lv. {level})',
+  'steam.presence.expedition': '{region} Lv.{tier} · Hero Lv.{level}',
+  'settings.section.steam': 'Steam',
+  'settings.steam.label': 'Steam:',
+  'settings.steam.connected': 'Connected',
+  'settings.steam.connectedAs': 'Connected ({name})',
+  'settings.steam.offline': 'Offline',
+  'settings.steam.cloudLabel': 'Steam Cloud:',
+  'settings.steam.cloudOn': 'Active',
+  'settings.steam.cloudOff': 'Local',
 }

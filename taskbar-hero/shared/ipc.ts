@@ -43,7 +43,51 @@ export const IpcChannel = {
   SaveExport: 'save:export',
   /** renderer → main (invoke): diálogo nativo para elegir un `.json` válido. Devuelve SaveImportResult. */
   SaveImport: 'save:import',
+  /** renderer → main (invoke): estado de Steam. Devuelve SteamStatusInfo. */
+  SteamStatus: 'steam:status',
+  /** renderer → main: desbloquear un logro. Payload: API Name (`ACH_...`). */
+  SteamUnlockAchievement: 'steam:unlockAchievement',
+  /** renderer → main: desbloqueo retroactivo de logros ganados sin Steam. Payload: string[] de API Names. */
+  SteamSyncAchievements: 'steam:syncAchievements',
+  /** renderer → main: Rich Presence. Payload: SteamRichPresence. */
+  SteamSetRichPresence: 'steam:setRichPresence',
 } as const
+
+/** Estado de Steam visto desde el renderer (todo false/null sin Steam: modo offline silencioso). */
+export interface SteamStatusInfo {
+  available: boolean
+  personaName: string | null
+  cloudEnabled: boolean
+}
+
+export const STEAM_OFFLINE: SteamStatusInfo = { available: false, personaName: null, cloudEnabled: false }
+
+/**
+ * Rich Presence. `statusText` es el texto legible (clave `status`); `details` son claves de Steam
+ * (`steam_display` con el token de `docs/steam_rich_presence_loc.vdf` y sus variables).
+ */
+export interface SteamRichPresence {
+  statusText: string
+  details?: Record<string, string>
+}
+
+/** API Name válido en Steamworks: mayúsculas, dígitos y `_`. */
+export const STEAM_API_NAME_RE = /^[A-Z0-9_]{1,64}$/
+/** Clave de Rich Presence válida (Steam: máx. 64 bytes; valores máx. 256). */
+export const STEAM_PRESENCE_KEY_RE = /^[a-z_][a-z0-9_]{0,63}$/
+export const STEAM_PRESENCE_MAX_VALUE = 256
+/** Steam admite como mucho 30 claves de Rich Presence; nosotros usamos muchas menos. */
+export const STEAM_PRESENCE_MAX_KEYS = 12
+
+export function isSteamStatus(v: unknown): v is SteamStatusInfo {
+  if (typeof v !== 'object' || v === null) return false
+  const o = v as Record<string, unknown>
+  return (
+    typeof o['available'] === 'boolean' &&
+    typeof o['cloudEnabled'] === 'boolean' &&
+    (o['personaName'] === null || typeof o['personaName'] === 'string')
+  )
+}
 
 /** Tamaño máximo de un guardado (JSON) aceptado por IPC o al importar. */
 export const MAX_SAVE_BYTES = 8 * 1024 * 1024
@@ -153,4 +197,9 @@ export interface TaskbarHeroApi {
   writeSaveSync(json: string): SaveWriteResult
   exportSave(json: string): Promise<SaveWriteResult>
   importSave(): Promise<SaveImportResult>
+  /** Steamworks (sin Steam: STEAM_OFFLINE y los envíos no hacen nada). */
+  steamStatus(): Promise<SteamStatusInfo>
+  steamUnlockAchievement(apiName: string): void
+  steamSyncAchievements(apiNames: string[]): void
+  steamSetRichPresence(presence: SteamRichPresence): void
 }

@@ -183,7 +183,9 @@ src/ui/                Panel desplegable (Mapa, Mejoras, Equipo, Reino, Progreso
                        (estética "Pack B" en ui.css: marco de madera con ribete de oro, pestañas en relieve,
                        cintas de sección y botones de latón; el panel va con z-index sobre HUD y barra de XP)
                        (StorySection en Progreso + StoryModal: diálogos con retrato y paginado)
-src/platform/          SteamBridge (stub)
+src/platform/          SteamBridge (logros vía GameEventBus + Rich Presence con throttle de 15 s), steamAchievements
+                       (id interno → API Name), SaveStore. Steamworks real en electron/steamService.ts (steamworks.js,
+                       offline silencioso sin Steam, sin Overlay) y Steam Cloud en electron/saveStorage.ts
 src/input/             Puntero, hit-testing y click-through
 src/main.ts            Bootstrap del renderer (conecta todo)
 public/assets/sprites/ PNG opcionales que reemplazan a los procedurales (ver ASSETS.md)

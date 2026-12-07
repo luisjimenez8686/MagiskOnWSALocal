@@ -10,9 +10,10 @@ import {
   type SaveWriteResult,
 } from '../shared/ipc'
 import { t } from '../src/i18n'
+import { steamService } from './steamService'
 
 /**
- * Guardado en archivo: `userData/saves/` (estructura lista para mapear a Steam Cloud).
+ * Guardado en archivo: `userData/saves/`, con copia en Steam Cloud (`save.json`) si está activo.
  *
  *   save.json        partida actual
  *   save.bak.1.json  copia anterior
@@ -34,7 +35,51 @@ const BAK1 = 'save.bak.1.json'
 const BAK2 = 'save.bak.2.json'
 const BACKUP_MIN_INTERVAL_MS = 60_000
 
+/** Steam Cloud: como mucho 1 subida cada 30 s (el juego guarda cada 10 s); la última siempre se sube. */
+const CLOUD_FILE = 'save.json'
+const CLOUD_MIN_INTERVAL_MS = 30_000
+
 let lastRotation = 0
+let lastCloudWrite = 0
+let cloudPending: string | null = null
+let cloudTimer: NodeJS.Timeout | null = null
+
+function flushCloud(): void {
+  if (cloudTimer) {
+    clearTimeout(cloudTimer)
+    cloudTimer = null
+  }
+  const text = cloudPending
+  cloudPending = null
+  if (text === null) return
+  lastCloudWrite = Date.now()
+  if (!steamService.cloudWrite(CLOUD_FILE, text)) console.info('[steam] no se pudo subir el guardado a Steam Cloud')
+}
+
+/** Encola la subida a Steam Cloud. `immediate` (cierre, ascensión) la hace al momento. Nunca lanza. */
+function queueCloud(text: string, immediate: boolean): void {
+  if (!steamService.cloudIsEnabled()) return
+  cloudPending = text
+  const wait = CLOUD_MIN_INTERVAL_MS - (Date.now() - lastCloudWrite)
+  if (immediate || wait <= 0) {
+    flushCloud()
+    return
+  }
+  cloudTimer ??= setTimeout(flushCloud, wait)
+}
+
+/** Marca temporal de un guardado (`lastSavedTimestamp`, o `savedAt` en los antiguos); 0 si no tiene. */
+export function saveTimestamp(text: string): number {
+  try {
+    const o = JSON.parse(text) as unknown
+    if (typeof o !== 'object' || o === null) return 0
+    const r = o as Record<string, unknown>
+    const ts = r['lastSavedTimestamp'] ?? r['savedAt']
+    return typeof ts === 'number' && Number.isFinite(ts) && ts > 0 ? ts : 0
+  } catch {
+    return 0
+  }
+}
 
 function savesDir(): string {
   const dir = path.join(app.getPath('userData'), 'saves')
@@ -77,7 +122,7 @@ function writeDurable(file: string, text: string): void {
   }
 }
 
-export function loadSave(): SaveLoadResult {
+function loadLocalSave(): SaveLoadResult {
   try {
     const dir = savesDir()
     const main = path.join(dir, MAIN)
@@ -100,7 +145,37 @@ export function loadSave(): SaveLoadResult {
   }
 }
 
-export function writeSave(text: unknown): SaveWriteResult {
+/**
+ * Carga comparando con Steam Cloud: gana la partida más reciente. Si es la de la nube se escribe en
+ * local forzando la rotación, así la local más antigua queda a salvo en `save.bak.1.json`. Solo en
+ * la nube (PC nuevo) → se descarga. Steam caído o nube inválida → solo local. Nunca pierde datos.
+ */
+export function loadSave(): SaveLoadResult {
+  const local = loadLocalSave()
+  if (!steamService.cloudIsEnabled()) return local
+  const cloud = steamService.cloudRead(CLOUD_FILE)
+  if (!validSave(cloud)) return local
+  const localTs = local.data ? saveTimestamp(local.data) : -1
+  // Local corrupto sin copias: la nube es válida, se usa (lo corrupto se rota a bak.1 y no se pierde).
+  if (!local.ok || local.data === null || saveTimestamp(cloud) > localTs) {
+    const written = writeSave(cloud, { forceRotate: true, skipCloud: true })
+    if (!written.ok) console.warn('[steam] la partida de la nube no se pudo copiar en local:', written.error)
+    console.info('[steam] cargada la partida de Steam Cloud (más reciente)')
+    return { ok: true, data: cloud }
+  }
+  return local
+}
+
+interface WriteOptions {
+  /** Rota las copias aunque no haya pasado el minuto (al adoptar la partida de la nube). */
+  forceRotate?: boolean
+  /** No subir a Steam Cloud. */
+  skipCloud?: boolean
+  /** Subir a la nube al momento (escritura síncrona de cierre). */
+  cloudNow?: boolean
+}
+
+export function writeSave(text: unknown, opts: WriteOptions = {}): SaveWriteResult {
   if (!validSave(text)) return { ok: false, error: 'Guardado inválido' }
   try {
     const dir = savesDir()
@@ -110,13 +185,14 @@ export function writeSave(text: unknown): SaveWriteResult {
     // Validar lo escrito antes de tocar nada más.
     if (readValid(tmp) !== text) return { ok: false, error: 'La verificación del archivo temporal falló' }
     const now = Date.now()
-    if (now - lastRotation >= BACKUP_MIN_INTERVAL_MS && fs.existsSync(main)) {
+    if ((opts.forceRotate === true || now - lastRotation >= BACKUP_MIN_INTERVAL_MS) && fs.existsSync(main)) {
       const bak1 = path.join(dir, BAK1)
       if (fs.existsSync(bak1)) fs.renameSync(bak1, path.join(dir, BAK2))
       fs.renameSync(main, bak1)
       lastRotation = now
     }
     fs.renameSync(tmp, main)
+    if (opts.skipCloud !== true) queueCloud(text, opts.cloudNow === true)
     return { ok: true }
   } catch (e) {
     return { ok: false, error: errorText(e) }
@@ -147,9 +223,12 @@ export function registerSaveStorage(getWindow: () => BrowserWindow | null): void
   })
 
   ipcMain.on(IpcChannel.SaveWriteSync, (event: IpcMainEvent, text: unknown) => {
-    const result: SaveWriteResult = fromOverlay(event) ? writeSave(text) : { ok: false, error: 'Origen no permitido' }
+    const result: SaveWriteResult = fromOverlay(event) ? writeSave(text, { cloudNow: true }) : { ok: false, error: 'Origen no permitido' }
     event.returnValue = result
   })
+
+  // Al salir, lo que quede en cola sube a la nube.
+  app.on('before-quit', flushCloud)
 
   ipcMain.handle(IpcChannel.SaveExport, async (event, text: unknown): Promise<SaveWriteResult> => {
     if (!fromOverlay(event)) return { ok: false, error: 'Origen no permitido' }

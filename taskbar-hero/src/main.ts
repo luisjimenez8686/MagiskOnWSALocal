@@ -51,9 +51,9 @@ if (loaded) {
 // Idioma: el elegido en Ajustes o, si nunca se eligió, el del sistema (en* → inglés, resto → español).
 setLocale(resolveLocale(world.settings.locale, navigator.language))
 
-// Steam (stub): logros y guardado en la nube, sin que la lógica lo conozca.
-const steam = createSteamBridge()
-world.onAchievementUnlocked = (def) => steam.unlockAchievement(def.id)
+// Steam: logros (vía GameEventBus) y Rich Presence; Steam Cloud va en el proceso principal. Sin Steam, no-op.
+const steam = createSteamBridge(bridge)
+void steam.attach(world)
 
 /** Tras importar una partida no se debe volver a guardar la actual al recargar. */
 let persistLocked = false
@@ -64,7 +64,6 @@ function persist(): void {
   if (persistLocked) return
   const data = world.toSaveData()
   saveStore.write(JSON.stringify(data))
-  steam.syncCloudSave(data)
   world.markSaved()
 }
 
@@ -73,7 +72,6 @@ function persistNow(): void {
   if (persistLocked) return
   const data = world.toSaveData()
   saveStore.writeNow(JSON.stringify(data))
-  steam.syncCloudSave(data)
   world.markSaved()
 }
 
@@ -205,6 +203,7 @@ const menu = new MenuPanel(uiRoot, world, {
     menu.refresh()
   },
   playClick: () => sound.play('click'),
+  steamStatus: () => steam.status,
   exportSave: async () => {
     const r = await saveStore.exportSave(JSON.stringify(world.toSaveData()))
     return r.ok ? 'exported' : r.canceled ? 'canceled' : 'error'
@@ -297,6 +296,7 @@ const loop = new GameLoop({
       menu.refresh()
       menu.setAlert(world.quests.hasClaimable, world.storyUnread)
       menu.updateHud(world)
+      steam.updatePresence(world, Date.now())
       syncMusic()
       // El mercader se fue con el modal abierto.
       if (modal.current === 'merchant' && !world.worldEvents.merchant) modal.hide()

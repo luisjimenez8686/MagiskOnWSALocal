@@ -22,6 +22,7 @@
     "vite-plugin-electron": "^1.2.0"
   },
   "dependencies": {
+    "steamworks.js": "^0.4.0",
     "tmi.js": "^1.8.5",
     "uiohook-napi": "^1.5.5"
   },
@@ -40,7 +41,8 @@
     ],
     "asar": true,
     "asarUnpack": [
-      "node_modules/uiohook-napi/**/*"
+      "node_modules/uiohook-napi/**/*",
+      "node_modules/steamworks.js/**/*"
     ],
     "npmRebuild": false,
     "win": {

@@ -284,6 +284,7 @@ export class GameWorld {
       this.toasts.push('¡Logro desbloqueado!', def.name)
       this.fx.events.push({ type: 'achievement' })
       this.onAchievementUnlocked?.(def)
+      this.fx.bus.emit({ type: 'achievement_unlocked', id: def.id })
       this.saveRequested = true
     })
     this.biome = new BiomeSystem(rng)

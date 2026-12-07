@@ -5,7 +5,7 @@
 > se titula «Taskbar Hero — Documento Maestro». Si algo de aquí contradice al código, manda el código
 > (`taskbar-hero/src/game/`), y el documento debe corregirse.
 >
-> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (guardado en archivo con copias rotativas y base de i18n es/en).
+> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (integración real de Steamworks: logros, Steam Cloud y Rich Presence).
 > Repositorio: `luisjimenez8686/MagiskOnWSALocal`, carpeta `taskbar-hero/`, rama de desarrollo `ccr-468d706a-rx12x1`.
 
 ---
@@ -34,14 +34,14 @@ real (actividad de teclado/ratón como pulsos genéricos, sesiones Pomodoro, rac
 ## 2. Tecnología y arquitectura
 
 - **Stack:** Electron 45 + Vite 8 + TypeScript 7 (estricto) + Canvas 2D. Dependencias de runtime: `uiohook-napi`
-  (hook global de actividad) y `tmi.js` (chat de Twitch). Sin motores de juego externos.
+  (hook global de actividad), `tmi.js` (chat de Twitch) y `steamworks.js` (Steamworks). Sin motores de juego externos.
 - **Pixel art:** `imageSmoothingEnabled = false`, escalado entero.
 - **TypeScript:** `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, prohibido `any`.
 - **Comandos:** `npm run dev` (Vite + Electron), `npm run typecheck`, `npm run build` (typecheck + build a `dist/`
   y `dist-electron/`), `npm run dist:win` (instalador NSIS + portable en `release/`), `npm run icon`.
 - **Instalador de Windows:** se genera automáticamente con **GitHub Actions** (artefacto `taskbar-hero-windows`,
   descargable desde la pestaña *Actions* del repositorio). `appId` `com.taskbarhero.app`, producto «Taskbar Hero».
-- **Guardado (escritorio):** archivo JSON en `userData/saves/` (estructura lista para mapear a Steam Cloud),
+- **Guardado (escritorio):** archivo JSON en `userData/saves/` (con copia en Steam Cloud si está activo),
   versión de guardado **v10**. Autoguardado cada **10 s** y en cada enemigo derrotado o compra; guardado
   **bloqueante** al cerrar la app y al hacer Ascensión.
   - Archivos: `save.json` (actual), `save.bak.1.json` y `save.bak.2.json` (copias), `save.tmp.json` (escritura en curso).
@@ -55,6 +55,33 @@ real (actividad de teclado/ratón como pulsos genéricos, sesiones Pomodoro, rac
     antes de retirarla (nunca se borra sin respaldo). Si el disco falla, esa escritura cae a `localStorage`.
   - IPC tipado en `shared/ipc.ts`: `save:load`, `save:write`, `save:write-sync`, `save:export`, `save:import`.
   - Renderer: `src/platform/SaveStore.ts` (escrituras agrupadas: como mucho 1 en vuelo).
+  - **Steam Cloud:** cada escritura local se sube como `save.json` (como mucho 1 subida cada 30 s; el guardado de
+    cierre y la última pendiente suben al momento). Al cargar se compara `lastSavedTimestamp` (o `savedAt`) local
+    y de la nube: gana la más reciente; si es la de la nube se escribe en local **forzando la rotación**, así la
+    local queda en `save.bak.1.json`. Solo en la nube (PC nuevo) → se descarga y se guarda en local. Nube
+    corrupta o Steam caído → solo local. Nunca bloquea el arranque.
+- **Steamworks (`steamworks.js`, proceso principal):** `electron/steamService.ts` hace `init(appId)` en `try/catch`
+  con `require` dinámico; sin Steam abierto, sin binario nativo o con error → **modo offline silencioso**
+  (ninguna llamada lanza). Estado: `isAvailable`, `steamId`, `personaName`. Envoltorios seguros:
+  `unlockAchievement` (+ `stats.store()`), `isAchievementUnlocked`, `setRichPresence`, `clearRichPresence`
+  (al salir), `cloudWrite`, `cloudRead`, `cloudIsEnabled`. **El Steam Overlay NO se activa**
+  (`electronEnableSteamOverlay` rompería la transparencia y el límite de 30 FPS).
+  - **AppID:** variable de entorno `STEAM_APP_ID` → constante `STEAM_RELEASE_APP_ID` (en `steamService.ts`, hoy
+    `null`) → en desarrollo `steam_appid.txt` o **480** (Spacewar, AppID de pruebas de Valve). Una build
+    empaquetada sin AppID real no inicia Steam.
+  - **Empaquetado:** `asarUnpack` incluye `node_modules/steamworks.js/**/*` (el `.node` y `steam_api64.dll` deben
+    quedar fuera del asar); `steamworks.js` es `external` en Vite. Compatible con `npm run dist:win` en GitHub Actions.
+  - IPC tipado: `steam:status` → `{available, personaName, cloudEnabled}`, `steam:unlockAchievement` (API Name,
+    validado `^[A-Z0-9_]{1,64}$`), `steam:syncAchievements` (lista, máx. 200), `steam:setRichPresence`
+    (`{statusText, details?}`; claves `^[a-z_][a-z0-9_]{0,63}$`, valores ≤ 256, máx. 12 claves).
+  - Renderer: `src/platform/SteamBridge.ts` escucha el evento de dominio `achievement_unlocked` del `GameEventBus`
+    (la lógica no conoce Steam), sincroniza al arrancar los logros ya ganados y actualiza la Rich Presence.
+  - **Rich Presence:** se recalcula a ritmo de UI (0,2 s) pero solo se envía si el texto cambió y pasaron
+    **15 s**. Formatos (i18n `steam.presence.*`): Pomodoro «En {Región} · Pomodoro activo (Nv. {Nivel})»,
+    Bastión «Descansando en el Bastión (Nv. {Nivel})», expedición «{Región} Nv.{ExpNivel} · Héroe Nv.{Nivel}».
+    Se envía `status` (texto ya traducido) y `steam_display` (`#StatusPomodoro` / `#StatusBastion` /
+    `#StatusExpedition`) con las variables `region`, `tier` y `level`; los tokens están en
+    `docs/steam_rich_presence_loc.vdf` (inglés, español y latam) para subirlos a Steamworks.
 - **Guardado (navegador, modo dev web):** `localStorage`, clave `taskbar-hero.save`, sin cambios.
 - Cada cambio de formato debe incluir **migración segura** (los guardados antiguos se convierten, nunca se pierden).
 - **Idiomas (i18n):** español e inglés (`src/i18n/`), sin dependencias y 100 % tipado.
@@ -510,6 +537,34 @@ Veterano (Nv.5) · Leyenda Viva (Nv.10) · Portador de la Corona (4 Sellos) · G
 Cronista del Reino (Libro Primero) · Aprendiz (Nv.10) · Maestro (Nv.25) · Bolsillos Llenos (1.000 oro) · Magnate (100.000 oro) ·
 Golpe Certero (100 críticos) · Concentrado (1 Pomodoro) · Monje del Foco (10 Pomodoros) · ¡Legendario! · Renacido (primera Ascensión).
 
+**API Names de Steamworks** (`src/platform/steamAchievements.ts`; el id interno se guarda en la partida y no se renombra):
+
+| Logro | Id interno | API Name |
+|---|---|---|
+| Primera Sangre | `first_blood` | `ACH_FIRST_BLOOD` |
+| Cazador (100) | `hunter_100` | `ACH_HUNTER_100` |
+| Exterminador (1.000) | `hunter_1000` | `ACH_SLAYER_1000` |
+| Matajefes | `boss_1` | `ACH_BOSS_SLAYER` |
+| Pesadilla de Jefes (25) | `boss_25` | `ACH_BOSS_NIGHTMARE_25` |
+| Explorador (Nv.2) | `wave_10` | `ACH_EXPLORER_LV2` |
+| Veterano (Nv.5) | `wave_25` | `ACH_VETERAN_LV5` |
+| Leyenda Viva (Nv.10) | `wave_50` | `ACH_LIVING_LEGEND_LV10` |
+| Portador de la Corona (4 Sellos) | `seals_4` | `ACH_CROWN_BEARER_4` |
+| Guardián del Firmamento (6 Sellos) | `seals_6` | `ACH_FIRMAMENT_GUARDIAN_6` |
+| Cronista del Reino | `chronicle` | `ACH_CHRONICLER_BOOK1` |
+| Aprendiz (Nv.10) | `level_10` | `ACH_APPRENTICE_LV10` |
+| Maestro (Nv.25) | `level_25` | `ACH_MASTER_LV25` |
+| Bolsillos Llenos | `gold_1k` | `ACH_FULL_POCKETS_1K` |
+| Magnate | `gold_100k` | `ACH_TYCOON_100K` |
+| Golpe Certero | `crit_100` | `ACH_CRITICAL_100` |
+| Concentrado | `pomodoro_1` | `ACH_FOCUSED_1` |
+| Monje del Foco | `pomodoro_10` | `ACH_FOCUS_MONK_10` |
+| ¡Legendario! | `legendary` | `ACH_LEGENDARY_ITEM` |
+| Renacido | `ascend` | `ACH_REBORN_ASCENSION` |
+
+Los demás logros internos (goblin, Forja, mascotas, Bastión, rachas, ejército, ciudades, Maestría…) solo existen en el juego.
+Al conectar Steam se activan retroactivamente los ya ganados.
+
 ### 10.11 Twitch (`TwitchSystem`)
 Con un canal configurado, el chat interviene:
 - `!atacar`: proyectil del 50 % del ataque.
@@ -575,6 +630,7 @@ Los actos se desbloquean con el avance real. Solo se guardan los actos leídos y
 
 ## 13. Ajustes
 - **Idioma:** Español / English (se aplica al momento, sin recargar; también a la bandeja).
+- **Steam:** indicador «Steam: Conectado (nombre) / Offline» y «Steam Cloud: Activo / Local».
 - **Partida:** «Exportar partida» (diálogo nativo, `.json`) e «Importar partida» (pide confirmación «Esto reemplazará
   tu partida actual», valida el JSON y su estructura, lo escribe y recarga el renderer limpiamente).
 - Volumen y silencio.
@@ -643,7 +699,8 @@ progresión → Maestría → Grupo de 3 héroes → Materias primas en la barra
 Siluetas por héroe → Instalador automático (GitHub Actions) → Arte refinado de enemigos → Monstruos reconocibles →
 Héroes chibi HD y trolls rediseñados → Todos los enemigos HD al estilo del dragón → Mapa ilustrado y panel de madera y oro →
 Documento Maestro → Todo el juego al estilo del dragón (jefes, cangrejo y mascotas HD, escenarios con contorno, iconos pixel art) →
-**Guardado en archivo JSON con copias rotativas y Exportar/Importar → Base de i18n español/inglés** (actual).
+Guardado en archivo JSON con copias rotativas y Exportar/Importar → Base de i18n español/inglés →
+**Steamworks real: 20 logros, Steam Cloud y Rich Presence** (actual).
 
 ---
 
@@ -651,7 +708,10 @@ Documento Maestro → Todo el juego al estilo del dragón (jefes, cangrejo y mas
 - Trono del Vacío (región 7) y Libro Segundo de la Crónica.
 - Iconos pixel art también para los nodos del Mapa del Reino y las ranuras de equipo (hoy siguen con emojis).
 - Integración real con Steam Inventory (hoy es un stub).
-- Steam Cloud: mapear `userData/saves/` (ya preparado).
+- Steam: poner el AppID real en `STEAM_RELEASE_APP_ID`, crear los 20 logros con sus API Names (§10.10) y subir
+  `docs/steam_rich_presence_loc.vdf`; en Steam Cloud, cuota de 1 archivo `save.json` (≤ 8 MB).
+- Steam: probar con AppID 480 → abrir Steam, `npm run dev` (o `STEAM_APP_ID=480`), Ajustes debe mostrar
+  «Steam: Conectado»; desbloquear «Primera Sangre» y verlo en el overlay de Steam/perfil (Spacewar).
 - i18n, segunda fase: Crónica del Reino (`story.*`), descripciones de objetos, avisos de la lógica y el resto de pestañas.
 
 ---

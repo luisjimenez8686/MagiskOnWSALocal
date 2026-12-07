@@ -12,7 +12,7 @@ export default defineConfig({
           build: {
             // Dependencias de runtime del proceso principal: se cargan desde node_modules
             // (electron-builder las empaqueta; uiohook-napi va además desempaquetado del asar).
-            rolldownOptions: { external: ['tmi.js', 'uiohook-napi'] },
+            rolldownOptions: { external: ['tmi.js', 'uiohook-napi', 'steamworks.js'] },
           },
         },
       },

@@ -212,4 +212,16 @@ export const es = {
   'save.dialogExport': 'Exportar partida',
   'save.dialogImport': 'Importar partida',
   'save.fileFilter': 'Partida de Taskbar Hero',
+  // ---------------------------------------------------------------- steam.*
+  'steam.presence.pomodoro': 'En {region} · Pomodoro activo (Nv. {level})',
+  'steam.presence.bastion': 'Descansando en el Bastión (Nv. {level})',
+  'steam.presence.expedition': '{region} Nv.{tier} · Héroe Nv.{level}',
+  'settings.section.steam': 'Steam',
+  'settings.steam.label': 'Steam:',
+  'settings.steam.connected': 'Conectado',
+  'settings.steam.connectedAs': 'Conectado ({name})',
+  'settings.steam.offline': 'Offline',
+  'settings.steam.cloudLabel': 'Steam Cloud:',
+  'settings.steam.cloudOn': 'Activo',
+  'settings.steam.cloudOff': 'Local',
 } satisfies Record<string, string>

@@ -49,6 +49,8 @@ export class SettingsTab implements Tab {
   private readonly exportBtn: HTMLButtonElement
   private readonly importBtn: HTMLButtonElement
   private readonly saveStatus = h('span', { class: 'muted small' })
+  private readonly steamState = h('span', { class: 'small' })
+  private readonly cloudState = h('span', { class: 'small' })
   private readonly channel: HTMLInputElement
   private readonly twitchBtn: HTMLButtonElement
   private readonly twitchStatus = h('span', { class: 'muted small twitch-status' })
@@ -244,6 +246,9 @@ export class SettingsTab implements Tab {
       h('div', { class: 'row wrap' }, this.exportBtn, this.importBtn),
       h('div', { class: 'indent' }, this.saveStatus),
       h('div', { class: 'muted small indent' }, tx('settings.save.hint')),
+      h('div', { class: 'section' }, tx('settings.section.steam')),
+      h('div', { class: 'row' }, h('span', { class: 'muted small' }, tx('settings.steam.label')), this.steamState),
+      h('div', { class: 'row' }, h('span', { class: 'muted small' }, tx('settings.steam.cloudLabel')), this.cloudState),
       h('div', { class: 'section' }, tx('settings.section.debug')),
       h('label', { class: 'row' }, this.hitboxes, h('span', { class: 'grow' }, tx('settings.debug.hitboxes'))),
       h(
@@ -277,9 +282,19 @@ export class SettingsTab implements Tab {
     )
   }
 
+  private refreshSteam(): void {
+    const st = this.cb.steamStatus()
+    const name = st.personaName
+    setText(this.steamState, st.available ? (name ? t('settings.steam.connectedAs', { name }) : t('settings.steam.connected')) : t('settings.steam.offline'))
+    toggleClass(this.steamState, 'ok', st.available)
+    setText(this.cloudState, st.cloudEnabled ? t('settings.steam.cloudOn') : t('settings.steam.cloudOff'))
+    toggleClass(this.cloudState, 'ok', st.cloudEnabled)
+  }
+
   refresh(world: GameWorld): void {
     const s = world.settings
     this.refreshTwitch(s.twitchChannel)
+    this.refreshSteam()
     // No pisar el slider mientras el usuario lo arrastra.
     if (document.activeElement !== this.volume) this.volume.value = String(Math.round(s.volume * 100))
     setText(this.volumeLabel, `${Math.round(s.volume * 100)}%`)

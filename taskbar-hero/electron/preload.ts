@@ -1,7 +1,9 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import {
   IpcChannel,
+  isSteamStatus,
   isTwitchCommand,
+  STEAM_OFFLINE,
   type MainSettings,
   type SaveImportResult,
   type SaveLoadResult,
@@ -112,6 +114,21 @@ const api: TaskbarHeroApi = {
   writeSaveSync: (json) => toWriteResult(ipcRenderer.sendSync(IpcChannel.SaveWriteSync, String(json))),
   exportSave: async (json) => toWriteResult(await ipcRenderer.invoke(IpcChannel.SaveExport, String(json))),
   importSave: async () => toImportResult(await ipcRenderer.invoke(IpcChannel.SaveImport)),
+  steamStatus: async () => {
+    const r: unknown = await ipcRenderer.invoke(IpcChannel.SteamStatus)
+    return isSteamStatus(r) ? { available: r.available, personaName: r.personaName, cloudEnabled: r.cloudEnabled } : STEAM_OFFLINE
+  },
+  steamUnlockAchievement(apiName) {
+    ipcRenderer.send(IpcChannel.SteamUnlockAchievement, String(apiName))
+  },
+  steamSyncAchievements(apiNames) {
+    ipcRenderer.send(IpcChannel.SteamSyncAchievements, Array.isArray(apiNames) ? apiNames.map(String).slice(0, 200) : [])
+  },
+  steamSetRichPresence(presence) {
+    const details: Record<string, string> = {}
+    for (const [k, v] of Object.entries(presence.details ?? {})) details[String(k)] = String(v)
+    ipcRenderer.send(IpcChannel.SteamSetRichPresence, { statusText: String(presence.statusText), details })
+  },
   onTwitchCommand: (listener) =>
     subscribe(IpcChannel.TwitchCommand, toCommand, (cmd) => {
       if (cmd) listener(cmd)

@@ -1,6 +1,6 @@
 import type { GameWorld } from '../game/GameWorld'
 import type { Settings } from '../game/Settings'
-import type { TwitchStatus } from '../../shared/ipc'
+import type { SteamStatusInfo, TwitchStatus } from '../../shared/ipc'
 import type { TranslationKey } from '../i18n'
 
 /** Control de la conexión de Twitch (null en el navegador, sin Electron). */
@@ -25,6 +25,8 @@ export interface UiCallbacks {
   exportSave(): Promise<SaveTransferResult>
   /** Elegir un `.json`, validarlo, reemplazar la partida y recargar. La UI ya pidió confirmación. */
   importSave(): Promise<SaveTransferResult>
+  /** Estado de Steam y Steam Cloud (offline en el navegador o sin Steam). */
+  steamStatus(): SteamStatusInfo
 }
 
 export type SaveTransferResult = 'exported' | 'imported' | 'canceled' | 'invalid' | 'error'

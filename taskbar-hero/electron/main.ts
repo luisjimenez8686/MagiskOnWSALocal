@@ -7,6 +7,7 @@ import { registerBossKey, unregisterBossKey } from './bossKey'
 import { registerCardExport } from './cardExport'
 import { registerMusicFiles } from './musicFiles'
 import { registerSaveStorage } from './saveStorage'
+import { initSteam, registerSteamIpc, steamService } from './steamService'
 import { displayLabel, loadDisplayPreference, setDisplayPreference, targetDisplay } from './displayPrefs'
 import { AppTray } from './tray'
 import { TwitchChat } from './twitchChat'
@@ -99,6 +100,7 @@ function registerIpc(): void {
   registerCardExport(() => overlay)
   registerMusicFiles(() => overlay)
   registerSaveStorage(() => overlay)
+  registerSteamIpc(() => overlay)
 }
 
 function setHidden(hidden: boolean): void {
@@ -130,6 +132,8 @@ function createApp(): void {
   settings.locale = localeFromSystem(app.getLocale())
   setLocale(settings.locale)
   loadDisplayPreference()
+  // Steam antes de la ventana: así el primer `loadSave` ya puede comparar con Steam Cloud. Sin Steam, offline silencioso.
+  initSteam()
   overlay = createOverlayWindow()
   loadRenderer(overlay)
 
@@ -211,6 +215,7 @@ app.on('will-quit', () => {
 })
 
 app.on('before-quit', () => {
+  steamService.clearRichPresence()
   twitch.disconnect(false)
   activity.stop()
   tray?.destroy()

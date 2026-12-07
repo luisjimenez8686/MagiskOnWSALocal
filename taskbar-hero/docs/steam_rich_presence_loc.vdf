@@ -1,0 +1,33 @@
+// Taskbar Hero — Rich Presence localization (Steamworks Partner → Community → Rich Presence).
+// Subir este archivo tal cual. El juego envía `steam_display` con uno de estos tokens y las
+// variables {region}, {tier} y {level}; además pone la clave `status` con el texto ya traducido.
+"lang"
+{
+	"english"
+	{
+		"tokens"
+		{
+			"#StatusPomodoro"	"In %region% · Pomodoro active (Lv. %level%)"
+			"#StatusBastion"	"Resting at the Bastion (Lv. %level%)"
+			"#StatusExpedition"	"%region% Lv.%tier% · Hero Lv.%level%"
+		}
+	}
+	"spanish"
+	{
+		"tokens"
+		{
+			"#StatusPomodoro"	"En %region% · Pomodoro activo (Nv. %level%)"
+			"#StatusBastion"	"Descansando en el Bastión (Nv. %level%)"
+			"#StatusExpedition"	"%region% Nv.%tier% · Héroe Nv.%level%"
+		}
+	}
+	"latam"
+	{
+		"tokens"
+		{
+			"#StatusPomodoro"	"En %region% · Pomodoro activo (Nv. %level%)"
+			"#StatusBastion"	"Descansando en el Bastión (Nv. %level%)"
+			"#StatusExpedition"	"%region% Nv.%tier% · Héroe Nv.%level%"
+		}
+	}
+}
