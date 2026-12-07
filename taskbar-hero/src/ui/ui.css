@@ -1597,3 +1597,35 @@ select {
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.25);
 }
+
+/* ---------- Iconos pixel art (estilo Dragón Carmesí) ---------- */
+.pix-icon {
+  width: 12px;
+  height: 12px;
+  image-rendering: pixelated;
+  vertical-align: -2px;
+  pointer-events: none;
+}
+
+.hud-chip,
+#menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.hud-chip .pix-icon,
+#menu-button .pix-icon {
+  vertical-align: 0;
+}
+
+.tabs button .pix-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 2px;
+  vertical-align: -4px;
+}
+
+.tabs button:not(.active) .pix-icon {
+  filter: saturate(0.55) brightness(0.8);
+}

@@ -2,6 +2,7 @@ import { BACKGROUND } from '../../game/world/BackgroundSystem'
 import type { BiomeId } from '../../game/world/BiomeSystem'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
+import { toonPass } from './toonPass'
 
 /**
  * Escenarios pixel art procedurales (respaldo si no hay PNG): 6 biomas x 3 momentos del día.
@@ -225,6 +226,7 @@ function forestFar(phase: DayPhase): BakedLayer {
     p.rect(x, top, 1, 4, sh('#2f5d3a'))
     p.rect(x - 1, top + 2, 3, 2, sh('#2f5d3a'))
   }
+  toonPass(p.canvas, 'far')
   applyTopFade(p.canvas)
   return { canvas: p.canvas, lights }
 }
@@ -263,6 +265,7 @@ function forestMid(phase: DayPhase): BakedLayer {
       x += 15 + Math.floor(r() * 12)
     }
   }
+  toonPass(p.canvas, 'mid')
   applyTopFade(p.canvas)
   return { canvas: p.canvas, lights }
 }
@@ -313,6 +316,7 @@ function catacombsFar(phase: DayPhase): BakedLayer {
       ctx.fillRect(wx + shift, y, 10 + Math.round((y - 34) * 0.3), 1)
     }
   }
+  toonPass(p.canvas, 'far')
   applyTopFade(p.canvas)
   return { canvas: p.canvas, lights }
 }
@@ -347,6 +351,7 @@ function catacombsMid(phase: DayPhase): BakedLayer {
     for (let y = 0; y < len; y++) p.rect(cx + (y % 2), 8 + y, 1, 1, y % 2 === 0 ? chain : chainDark)
     p.rect(cx - 1, 8 + len, 3, 2, chainDark)
   }
+  toonPass(p.canvas, 'mid')
   applyTopFade(p.canvas)
   return { canvas: p.canvas, lights }
 }
@@ -391,6 +396,7 @@ function volcanoFar(phase: DayPhase): BakedLayer {
     if (x % 23 === 0) lights.push({ kind: 'lava', x, y })
   }
   lights.push({ kind: 'smoke', x: 160, y: 10 })
+  toonPass(p.canvas, 'far')
   applyTopFade(p.canvas)
   return { canvas: p.canvas, lights }
 }
@@ -419,6 +425,7 @@ function volcanoMid(phase: DayPhase): BakedLayer {
     }
     x += w + 6 + Math.floor(r() * 18)
   }
+  toonPass(p.canvas, 'mid')
   applyTopFade(p.canvas)
   return { canvas: p.canvas, lights }
 }
@@ -448,6 +455,7 @@ function tundraFar(phase: DayPhase): BakedLayer {
   if (phase !== 'day') lights.push({ kind: 'window', x: 265, y: 24 })
   p.rect(262, 18, 12, 1, snow)
   for (let x = 0; x < W; x++) p.column(x, ridge(x, 54, [2, 1.5], 0.4), sh('#94a3b8'))
+  toonPass(p.canvas, 'far')
   applyTopFade(p.canvas)
   return { canvas: p.canvas, lights }
 }
@@ -493,6 +501,7 @@ function tundraMid(phase: DayPhase): BakedLayer {
     }
     n++
   }
+  toonPass(p.canvas, 'mid')
   applyTopFade(p.canvas)
   return { canvas: p.canvas, lights }
 }
@@ -538,6 +547,7 @@ function coastFar(phase: DayPhase): BakedLayer {
     p.rect(228, 39, 1, 1, LIGHT.rune[phase])
     lights.push({ kind: 'rune', x: 228, y: 39 })
   }
+  toonPass(p.canvas, 'far')
   applyTopFade(p.canvas)
   return { canvas: p.canvas, lights }
 }
@@ -574,6 +584,7 @@ function coastMid(phase: DayPhase): BakedLayer {
     }
     n++
   }
+  toonPass(p.canvas, 'mid')
   applyTopFade(p.canvas)
   return { canvas: p.canvas, lights }
 }
@@ -619,6 +630,7 @@ function astralFar(phase: DayPhase): BakedLayer {
     p.rect(tx + 2, 14 - h + 30, 2, 2, phase === 'day' ? sh('#fde68a') : LIGHT.rune[phase])
     lights.push({ kind: 'rune', x: tx + 2, y: 14 - h + 30 })
   }
+  toonPass(p.canvas, 'far')
   applyTopFade(p.canvas)
   return { canvas: p.canvas, lights }
 }
@@ -656,6 +668,7 @@ function astralMid(phase: DayPhase): BakedLayer {
     }
     n++
   }
+  toonPass(p.canvas, 'mid')
   applyTopFade(p.canvas)
   return { canvas: p.canvas, lights }
 }

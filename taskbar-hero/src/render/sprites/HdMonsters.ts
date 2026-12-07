@@ -361,6 +361,87 @@ const base = {
 }
 
 const LOOKS: Partial<Record<SpriteKey, MonsterLook>> = {
+  orc_warlord: {
+    ...base, build: BULKY, head: 'orc', lower: 'legs', weapon: 'bigaxe',
+    skin: '#4d7c0f', skinShade: '#365314', outfit: '#44403c', outfitDark: '#292524', outfitLight: '#78716c',
+    trim: '#a16207', pants: '#292524', boots: '#1c1917', eye: '#ef4444', metal: '#e7e5e4', wood: '#451a03',
+    back: (ctx, p) => {
+      // Capa roja de caudillo y estandarte del clan.
+      otri(ctx, 13, 14 + p.oy, 4, 29, 14, 29, '#991b1b')
+      tri(ctx, 12, 16 + p.oy, 8, 27, 12, 27, '#7f1d1d')
+      ostroke(ctx, 6, 29, 6, 2, 1, '#451a03')
+      otri(ctx, 7, 3, 7, 10, 13, 6, '#991b1b')
+      ooval(ctx, 9, 6, 1, 1, '#e7e5e4')
+    },
+    chest: (ctx, p) => {
+      // Peto con cráneo de bestia y hombreras de pinchos.
+      ooval(ctx, 17, 18 + p.oy, 2, 2, '#e7e5e4')
+      fill(ctx, 16, 18 + p.oy, 1, 1, OUTLINE)
+      fill(ctx, 18, 18 + p.oy, 1, 1, OUTLINE)
+      ooval(ctx, 23, 15 + p.oy, 3, 2, '#57534e')
+      otri(ctx, 22, 13 + p.oy, 24, 13 + p.oy, 23, 8 + p.oy, '#e7e5e4')
+      ooval(ctx, 11, 15 + p.oy, 2, 2, '#57534e')
+    },
+    top: (ctx, p) => {
+      // Yelmo con grandes cuernos curvos.
+      ooval(ctx, 20, 6 + p.oy, 5, 2, '#57534e', 6 + p.oy)
+      fill(ctx, 15, 6 + p.oy, 11, 1, '#a16207')
+      ostroke(ctx, 16, 5 + p.oy, 13, 1 + p.oy, 2, '#f5f5f4')
+      ostroke(ctx, 13, 1 + p.oy, 12, -1 + p.oy, 1, '#f5f5f4')
+      ostroke(ctx, 24, 5 + p.oy, 27, 1 + p.oy, 2, '#f5f5f4')
+      ostroke(ctx, 27, 1 + p.oy, 28, -1 + p.oy, 1, '#f5f5f4')
+    },
+  },
+  eclipse_king: {
+    ...base, build: NORMAL, head: 'helm', lower: 'legs', weapon: 'sword',
+    skin: '#312e81', skinShade: '#1e1b4b', outfit: '#7e22ce', outfitDark: '#4c1d95', outfitLight: '#c084fc',
+    trim: '#fde68a', pants: '#1e1b4b', boots: '#0b0718', eye: '#e879f9', metal: '#e879f9', wood: '#fde68a',
+    back: (ctx, p) => {
+      // Halo de eclipse: disco negro con corona de luz dorada.
+      ooval(ctx, 17, 9 + p.oy, 9, 9, '#0b0718', Infinity, '#fde68a')
+      for (const [x, y] of [[17, -1], [27, 9], [7, 9], [24, 2], [10, 2]] as const) px(ctx, x, y + p.oy, '#fff7cc')
+      // Capa morada real.
+      otri(ctx, 13, 14 + p.oy, 5, 29, 14, 29, '#581c87')
+      tri(ctx, 12, 17 + p.oy, 9, 28, 12, 28, '#3b0764')
+    },
+    chest: (ctx, p) => {
+      fill(ctx, 13, 17 + p.oy, 9, 1, '#fde68a')
+      ooval(ctx, 17, 19 + p.oy, 1, 1, '#e879f9')
+      ooval(ctx, 22, 15 + p.oy, 3, 2, '#581c87')
+    },
+    top: (ctx, p) => {
+      // Corona rota.
+      fill(ctx, 15, 4 + p.oy, 8, 1, '#fde68a')
+      otri(ctx, 15, 4 + p.oy, 17, 4 + p.oy, 16, 0 + p.oy, '#fde68a')
+      otri(ctx, 19, 4 + p.oy, 21, 4 + p.oy, 20, 1 + p.oy, '#fde68a')
+      px(ctx, 23, 3 + p.oy, '#fde68a')
+      px(ctx, 16, 2 + p.oy, '#e879f9')
+    },
+  },
+  chat_boss: {
+    ...base, build: BULKY, head: 'hood', lower: 'robe', weapon: 'staff',
+    skin: '#c4b5fd', skinShade: '#7c3aed', outfit: '#9146ff', outfitDark: '#5b21b6', outfitLight: '#c4b5fd',
+    trim: '#f5f5f4', eye: '#ffffff', metal: '#f5f5f4', wood: '#3b0764',
+    back: (ctx, p) => {
+      // Burbujas de chat que flotan detrás.
+      orect(ctx, 3, 4 + p.oy, 8, 5, '#f5f5f4')
+      otri(ctx, 5, 9 + p.oy, 8, 9 + p.oy, 5, 12 + p.oy, '#f5f5f4')
+      fill(ctx, 4, 6 + p.oy, 1, 1, '#9146ff')
+      fill(ctx, 6, 6 + p.oy, 1, 1, '#9146ff')
+      fill(ctx, 8, 6 + p.oy, 1, 1, '#9146ff')
+      orect(ctx, 2, 15 - p.oy, 5, 3, '#c4b5fd')
+    },
+    chest: (ctx, p) => {
+      // Emblema de pantalla con dos ojos.
+      orect(ctx, 14, 16 + p.oy, 6, 4, '#f5f5f4')
+      fill(ctx, 15, 17 + p.oy, 1, 2, '#9146ff')
+      fill(ctx, 18, 17 + p.oy, 1, 2, '#9146ff')
+    },
+    top: (ctx, p) => {
+      otri(ctx, 15, 4 + p.oy, 18, 4 + p.oy, 14, -1 + p.oy, '#9146ff')
+      otri(ctx, 21, 4 + p.oy, 24, 4 + p.oy, 25, -1 + p.oy, '#9146ff')
+    },
+  },
   goblin_raider: {
     ...base, build: SHORT, head: 'goblin', lower: 'legs', weapon: 'dagger',
     skin: '#84cc16', skinShade: '#4d7c0f', outfit: '#a16207', outfitDark: '#78350f', outfitLight: '#bef264',

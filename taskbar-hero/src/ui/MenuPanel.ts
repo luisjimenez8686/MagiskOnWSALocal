@@ -1,8 +1,9 @@
-import { WEATHER_INFO } from '../game/world/WeatherSystem'
+import { WEATHER_INFO, type WeatherKind } from '../game/world/WeatherSystem'
 import type { GameWorld } from '../game/GameWorld'
 import { formatNumber } from '../game/format'
 import { flameTier } from '../game/progression/StreakSystem'
 import { INTERACTIVE_ATTR } from '../input/ClickThroughController'
+import { iconUrl, type IconId } from '../render/IconArt'
 import { h, setText, toggleClass } from './dom'
 import { EquipmentTab } from './EquipmentTab'
 import { KingdomMapTab } from './KingdomMapTab'
@@ -11,6 +12,18 @@ import { ProgressTab } from './ProgressTab'
 import { SettingsTab } from './SettingsTab'
 import type { Tab, UiCallbacks } from './types'
 import { UpgradesTab } from './UpgradesTab'
+
+const WEATHER_ICON: Readonly<Record<WeatherKind, IconId>> = { clear: 'sun', storm: 'storm', fog: 'fog', ash: 'ash', blizzard: 'snow' }
+
+/** Icono pixel art 16x16 (se escala a 12 px con `image-rendering: pixelated`). */
+function pixIcon(id: IconId): HTMLImageElement {
+  return h('img', { class: 'pix-icon', src: iconUrl(id), alt: '' })
+}
+
+/** Span de texto del chip (el icono va aparte y no se toca al actualizar). */
+function chipText(chip: HTMLElement): HTMLElement {
+  return chip.querySelector('span') ?? chip
+}
 
 /**
  * Botón [▲ Menú] junto al mini HUD y panel desplegable hacia arriba con pestañas.
@@ -64,14 +77,16 @@ export class MenuPanel {
     const body = h('div', { class: 'body' })
     this.body = body
     for (const tab of this.tabs) {
-      const btn = h('button', { onclick: () => this.select(tab) }, tab.label)
+      // Icono pixel art con contorno (estilo Dragón Carmesí) + texto sin emoji.
+      const text = tab.label.replace(/^[^\p{L}\p{N}]+/u, '').trim()
+      const btn = h('button', { onclick: () => this.select(tab), title: text || tab.id }, pixIcon(tab.id as IconId), text ? h('span', {}, text) : null)
       this.tabButtons.set(tab.id, btn)
       tabBar.append(btn)
       body.append(tab.el)
     }
 
     this.panel = h('div', { id: 'menu-panel', class: 'panel', [INTERACTIVE_ATTR]: true, hidden: true }, tabBar, body)
-    this.button = h('button', { id: 'menu-button', [INTERACTIVE_ATTR]: true, onclick: () => this.toggle() }, '▲ Menú')
+    this.button = h('button', { id: 'menu-button', [INTERACTIVE_ATTR]: true, onclick: () => this.toggle() }, pixIcon('menu'), h('span', {}, 'Menú'))
     this.sundayBadge = h(
       'span',
       {
@@ -81,14 +96,15 @@ export class MenuPanel {
         'data-tip': 'Guardia Dominical activa: 2x Oro, XP y Piedra de Reino',
         hidden: true,
       },
-      '☀️ 2x',
+      pixIcon('sun'),
+      h('span', {}, '2x'),
     )
     this.bastionButton = h(
       'button',
       { class: 'hud-chip', [INTERACTIVE_ATTR]: true, title: 'Gestionar Bastión', hidden: true, onclick: () => this.openBastion() },
-      '🏰',
+      pixIcon('castle'),
     )
-    this.streakBadge = h('span', { id: 'streak-badge', class: 'hud-chip', [INTERACTIVE_ATTR]: true, 'data-tip': '' }, '🔥 0d')
+    this.streakBadge = h('span', { id: 'streak-badge', class: 'hud-chip', [INTERACTIVE_ATTR]: true, 'data-tip': '' }, pixIcon('flame'), h('span', {}, '0d'))
     this.ultButton = h(
       'button',
       {
@@ -100,7 +116,8 @@ export class MenuPanel {
           if (world.castUltimate()) cb.playClick()
         },
       },
-      '⚡ 0%',
+      pixIcon('bolt'),
+      h('span', {}, '0%'),
     )
     this.musicButton = h(
       'button',
@@ -115,9 +132,9 @@ export class MenuPanel {
           this.updateMusicButton(world)
         },
       },
-      '🎵',
+      pixIcon('music'),
     )
-    this.weatherBadge = h('span', { id: 'weather-badge', class: 'hud-chip', [INTERACTIVE_ATTR]: true, 'data-tip': '', hidden: true }, '')
+    this.weatherBadge = h('span', { id: 'weather-badge', class: 'hud-chip', [INTERACTIVE_ATTR]: true, 'data-tip': '', hidden: true }, h('img', { class: 'pix-icon', alt: '' }), h('span', {}, ''))
     this.xpFill = h('div', { class: 'xp-fill' })
     // Barra de XP de 2 px bajo el mini HUD (zona de 5 px para el tooltip).
     this.xpStrip = h('div', { id: 'xp-strip', [INTERACTIVE_ATTR]: true, 'data-tip': '' }, this.xpFill)
@@ -160,7 +177,7 @@ export class MenuPanel {
     const ratio = Math.min(1, p.xp / Math.max(1, need))
     this.xpFill.style.width = `${(ratio * 100).toFixed(1)}%`
     this.xpStrip.dataset['tip'] = `XP: ${formatNumber(p.xp)} / ${formatNumber(need)} (${Math.floor(ratio * 100)}%)`
-    setText(this.streakBadge, `🔥 ${s.currentStreak}d`)
+    setText(chipText(this.streakBadge), `${s.currentStreak}d`)
     this.streakBadge.className = `hud-chip flame-${flameTier(s.currentStreak)}${st.completedToday ? ' lit' : ''}`
     const bonus = Math.round(world.streakBonus * 100)
     this.streakBadge.dataset['tip'] = [
@@ -188,7 +205,9 @@ export class MenuPanel {
     this.weatherSig = sig
     this.weatherBadge.hidden = !w.enabled
     const info = WEATHER_INFO[w.kind]
-    setText(this.weatherBadge, `${info.icon} ${info.name}`)
+    const img = this.weatherBadge.querySelector('img')
+    if (img) img.src = iconUrl(WEATHER_ICON[w.kind])
+    setText(chipText(this.weatherBadge), info.name)
     this.weatherBadge.style.color = info.color
     this.weatherBadge.dataset['tip'] = world.weatherLabel || info.name
   }
@@ -201,7 +220,7 @@ export class MenuPanel {
     const sig = `${pct}|${auto}|${u.casting}|${world.combat.enemyInRange}`
     if (sig === this.ultSig) return
     this.ultSig = sig
-    setText(this.ultButton, u.ready ? '⚡ ULT' : `⚡ ${pct}%`)
+    setText(chipText(this.ultButton), u.ready ? 'ULT' : `${pct}%`)
     const manualReady = u.ready && !auto
     this.ultButton.className = `hud-chip${u.ready ? ' ready' : ''}${manualReady ? ' manual' : ''}`
     this.ultButton.disabled = !u.ready || u.casting || !world.combat.enemyInRange
@@ -249,14 +268,14 @@ export class MenuPanel {
   show(): void {
     this.open = true
     this.panel.hidden = false
-    setText(this.button, '▼ Menú')
+    setText(chipText(this.button), 'Cerrar')
     this.refresh()
   }
 
   close(): void {
     this.open = false
     this.panel.hidden = true
-    setText(this.button, '▲ Menú')
+    setText(chipText(this.button), 'Menú')
   }
 
   private select(tab: Tab): void {

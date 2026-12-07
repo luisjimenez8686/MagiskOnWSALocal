@@ -5,7 +5,7 @@
 > se titula «Taskbar Hero — Documento Maestro». Si algo de aquí contradice al código, manda el código
 > (`taskbar-hero/src/game/`), y el documento debe corregirse.
 >
-> Última actualización: 2026-12-07 · Último commit documentado: `f9ee38b` (Mapa del Reino ilustrado y panel de madera y oro).
+> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (todo el juego al estilo del Dragón Carmesí).
 > Repositorio: `luisjimenez8686/MagiskOnWSALocal`, carpeta `taskbar-hero/`, rama de desarrollo `ccr-468d706a-rx12x1`.
 
 ---
@@ -580,7 +580,19 @@ Los actos se desbloquean con el avance real. Solo se guardan los actos leídos y
 - **Criaturas HD** (`HdCreatures`): lobo, espectros, murciélago (de frente), wyvern (alas membranosas), fuego fatuo y gólem.
 - **Trolls:** jorobados con partes separadas (cabeza adelantada, mandíbula y colmillos). De Caverna y de Escarcha 36x36 a x2; el Ancestral 32x32 a x3.
 - **Dragones:** alas membranosas que baten, cuello largo, cuernos y cola con punta.
-- **Pendientes del estilo antiguo:** Caudillo Orco, Rey Eclipsado, Jefe del Chat, Cangrejo Acorazado, Leviatán, dragones y mascotas.
+- **Jefes HD** (32x32 a x3): Caudillo Orco (gran hacha, capa y estandarte, cuernos), Rey Eclipsado (halo de eclipse, corona rota,
+  capa púrpura) y Jefe del Chat (capucha morada con burbujas de chat). **Cangrejo Acorazado** HD 36x36 a x2.
+- **Mascotas HD** (`petHd`, 32x32 a x1): lobo, gato, hada y dragoncito, con contorno propio.
+- Los dragones y el Leviatán ya eran el modelo del estilo y se mantienen.
+- **Escenarios al estilo del dragón** (`toonPass.ts`): una pasada al hornear cada capa (nunca por frame).
+  - Contorno oscuro en cada silueta que toca el cielo.
+  - Línea interior donde una forma tapa a otra más clara (árbol delante de colina, torre delante de muralla).
+  - Brillo de volumen bajo el borde superior.
+  - Lo lejano lleva un trazo más suave para no perder profundidad. Respeta el envoltorio horizontal (sin costuras).
+  - Se aplica a las 12 capas lejanas/medias, al suelo y a los edificios del Bastión. Los decorados del suelo llevan un aro de 1 px (`outlined`).
+- **Iconos del menú y del HUD** (`IconArt.ts`): pixel art 16x16 con contorno en lugar de emojis. Pestañas (mapa, yunque, escudo,
+  corona, libro, engranaje), botón Menú (escudo heráldico), Bastión, racha (llama), Definitiva (rayo), música y clima
+  (sol, tormenta, niebla, ceniza, nieve). Se generan una vez como data URL.
 - `refine.ts`: sombreado y Scale2x/3x por celda al generar.
 - **Escenarios:** 6 biomas x 3 horas del día, horneados por (bioma, fase). Bastión con capa estática cacheada.
 - **Interfaz «Pack B»:**
@@ -601,13 +613,14 @@ Definitivas, clima, debug de sprites, música) → Arsenal por clase → Packs I
 aliados, oleadas y Élites, talentos, Camino del Héroe) → Packs P, Q, R (recursos y ciudades, ejército, ventaja limitada) → Ritmo de
 progresión → Maestría → Grupo de 3 héroes → Materias primas en la barra → Personajes más grandes → Ballesteros y Clérigos →
 Siluetas por héroe → Instalador automático (GitHub Actions) → Arte refinado de enemigos → Monstruos reconocibles →
-Héroes chibi HD y trolls rediseñados → Todos los enemigos HD al estilo del dragón → **Mapa ilustrado y panel de madera y oro** (actual).
+Héroes chibi HD y trolls rediseñados → Todos los enemigos HD al estilo del dragón → Mapa ilustrado y panel de madera y oro →
+Documento Maestro → **Todo el juego al estilo del dragón: jefes, cangrejo y mascotas HD, escenarios con contorno e iconos pixel art** (actual).
 
 ---
 
 ## 16. Ideas y pendientes conocidos
 - Trono del Vacío (región 7) y Libro Segundo de la Crónica.
-- Pasar al estilo HD a los jefes y criaturas que faltan (ver §14).
+- Iconos pixel art también para los nodos del Mapa del Reino y las ranuras de equipo (hoy siguen con emojis).
 - Integración real con Steam Inventory (hoy es un stub).
 
 ---

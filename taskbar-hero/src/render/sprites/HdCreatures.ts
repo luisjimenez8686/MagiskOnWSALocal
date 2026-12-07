@@ -195,11 +195,19 @@ function dragonWing(ctx: Ctx2D, sx: number, sy: number, tx: number, ty: number, 
   stroke(ctx, sx - 2, sy, Math.round((tx + mx) / 2), Math.round((ty + my) / 2) + 1, 1, bone)
 }
 
-function drawWyvern(): CDraw {
-  const body = '#ea580c'
-  const dark = '#7c2d12'
-  const belly = '#fed7aa'
-  const membrane = '#fdba74'
+interface WyvernPal {
+  body: string
+  dark: string
+  belly: string
+  membrane: string
+  spine: string
+  eye: string
+}
+
+const WYVERN: WyvernPal = { body: '#ea580c', dark: '#7c2d12', belly: '#fed7aa', membrane: '#fdba74', spine: '#fde68a', eye: '#fde047' }
+
+function drawWyvern(pal: WyvernPal = WYVERN): CDraw {
+  const { body, dark, belly, membrane } = pal
   return (ctx, { f, atk, hurt }) => {
     const tips = [[12, 1], [8, 5], [9, 21], [8, 5]] as const
     const [tx, ty] = tips[f % 4] ?? [5, 6]
@@ -215,17 +223,17 @@ function drawWyvern(): CDraw {
     // Cuerpo y vientre.
     ooval(ctx, 14, 19, 6, 4, body)
     oval(ctx, 15, 21, 4, 1, belly)
-    for (let x = 10; x < 18; x += 3) otri(ctx, x, 15, x + 2, 15, x + 1, 13, '#fde68a')
+    for (let x = 10; x < 18; x += 3) otri(ctx, x, 15, x + 2, 15, x + 1, 13, pal.spine)
     // Cuello y cabeza.
     ostroke(ctx, 18, 17, 22, 11, 3, body)
     const hy = bite ? 8 : 9
     ooval(ctx, 24, hy, 3, 2, body)
     orect(ctx, 26, hy, 4, 2, body)
-    otri(ctx, 22, hy - 2, 24, hy - 2, 20, hy - 6, '#fde68a')
+    otri(ctx, 22, hy - 2, 24, hy - 2, 20, hy - 6, pal.spine)
     if (hurt) fill(ctx, 24, hy - 1, 2, 1, OUTLINE)
     else {
       fill(ctx, 24, hy - 1, 2, 1, '#ffffff')
-      px(ctx, 25, hy - 1, '#fde047')
+      px(ctx, 25, hy - 1, pal.eye)
     }
     if (bite) {
       fill(ctx, 26, hy + 2, 4, 1, '#7f1d1d')
@@ -317,6 +325,116 @@ function drawGolem(): CDraw {
   }
 }
 
+
+// ---------------------------------------------------------------- Cangrejo acorazado (36x36)
+
+function drawCrab(): CDraw {
+  const shell = '#c2410c'
+  const dark = '#7c2d12'
+  const light = '#fb923c'
+  const belly = '#fdba74'
+  return (ctx, { f, atk, hurt }) => {
+    // Patas articuladas (3 por lado) que alternan al andar.
+    for (let i = 0; i < 3; i++) {
+      const up = (i + f) % 2 === 0 ? 0 : -2
+      const lx = 10 + i * 4
+      ostroke(ctx, lx, 25, lx - 4, 28 + up, 2, dark)
+      ostroke(ctx, lx - 4, 28 + up, lx - 5, 34 + up, 1, dark)
+      ostroke(ctx, lx + 12, 25, lx + 15, 28 - up, 2, dark)
+      ostroke(ctx, lx + 15, 28 - up, lx + 16, 34 - up, 1, dark)
+    }
+    // Pinza trasera.
+    ooval(ctx, 5, 20, 3, 3, dark)
+    // Caparazón abombado con placas y pinchos.
+    ooval(ctx, 18, 22, 12, 7, shell, 28)
+    oval(ctx, 18, 19, 9, 3, light)
+    fill(ctx, 9, 26, 19, 2, belly)
+    for (let x = 10; x <= 26; x += 4) otri(ctx, x - 1, 16, x + 1, 16, x, 13, '#fde68a')
+    for (let x = 12; x < 26; x += 5) px(ctx, x, 22, dark)
+    // Ojos en pedúnculos.
+    ostroke(ctx, 21, 16, 21, 10, 1, dark)
+    ostroke(ctx, 26, 16, 27, 10, 1, dark)
+    ooval(ctx, 21, 9, 1, 1, hurt ? OUTLINE : '#fde047')
+    ooval(ctx, 27, 9, 1, 1, hurt ? OUTLINE : '#fde047')
+    // Boca con burbujas.
+    fill(ctx, 22, 21, 4, 1, OUTLINE)
+    if (f % 2 === 0) ooval(ctx, 30, 14, 1, 1, '#e0f2fe', Infinity, '#38bdf8')
+    // Gran pinza delantera: se adelanta y se cierra al atacar.
+    const reach = atk === 1 ? 2 : atk === 2 ? 5 : 0
+    const closed = atk === 2
+    ostroke(ctx, 27, 21, 30 + reach, 18, 3, shell)
+    ooval(ctx, 32 + reach, 16, 3, 3, shell)
+    otri(ctx, 33 + reach, 13, 35 + reach, closed ? 15 : 11, 31 + reach, 14, light)
+    otri(ctx, 33 + reach, 19, 35 + reach, closed ? 17 : 21, 31 + reach, 18, light)
+  }
+}
+
+// ---------------------------------------------------------------- Mascotas (32x32 a x1)
+
+function drawCat(): CDraw {
+  const fur = '#27272a'
+  const light = '#52525b'
+  return (ctx, { f, atk }) => {
+    const s = [0, 2, 0, -2][f] ?? 0
+    const pounce = atk === 1 || atk === 2 ? -2 : 0
+    // Cola alzada en gancho.
+    ostroke(ctx, 7, 20, 4, 12 + (f % 2), 2, fur)
+    ostroke(ctx, 4, 12 + (f % 2), 7, 9 + (f % 2), 2, fur)
+    // Patas.
+    ostroke(ctx, 10, 23, 10 - s, 29, 2, fur)
+    ostroke(ctx, 20, 23 + pounce, 20 + s, 29, 2, fur)
+    // Cuerpo.
+    ooval(ctx, 15, 22 + pounce, 7, 4, fur)
+    oval(ctx, 14, 20 + pounce, 4, 1, light)
+    // Cabeza redonda con orejas puntiagudas.
+    const hy = 15 + pounce
+    otri(ctx, 18, hy - 3, 21, hy - 3, 18, hy - 8, fur)
+    otri(ctx, 23, hy - 3, 26, hy - 3, 26, hy - 8, fur)
+    px(ctx, 19, hy - 5, '#f9a8d4')
+    px(ctx, 25, hy - 5, '#f9a8d4')
+    ooval(ctx, 22, hy, 5, 4, fur)
+    oval(ctx, 21, hy - 2, 2, 1, light)
+    // Ojos verdes con pupila rasgada y collar con cascabel.
+    fill(ctx, 19, hy, 2, 2, '#4ade80')
+    fill(ctx, 24, hy, 2, 2, '#4ade80')
+    px(ctx, 20, hy, OUTLINE)
+    px(ctx, 25, hy, OUTLINE)
+    px(ctx, 22, hy + 2, '#f9a8d4')
+    fill(ctx, 18, hy + 4, 8, 1, '#dc2626')
+    ooval(ctx, 22, hy + 5, 1, 1, '#facc15')
+  }
+}
+
+function drawFairy(): CDraw {
+  return (ctx, { f, atk }) => {
+    const flap = [0, 2, 4, 2][f] ?? 0
+    // Alas de libélula translúcidas.
+    ooval(ctx, 11, 12 - flap / 2, 5, 3 + flap / 2, '#e0f2fe', Infinity, '#38bdf8')
+    ooval(ctx, 12, 19, 4, 2, '#cffafe', Infinity, '#38bdf8')
+    // Vestido de pétalos.
+    otri(ctx, 12, 24, 20, 24, 16, 15, '#f472b6')
+    fill(ctx, 13, 23, 7, 1, '#fbcfe8')
+    // Cabeza, pelo dorado y cara.
+    ooval(ctx, 17, 12, 4, 4, '#fde2c7')
+    oval(ctx, 16, 9, 4, 2, '#facc15')
+    px(ctx, 13, 12, '#facc15')
+    fill(ctx, 18, 12, 1, 2, OUTLINE)
+    fill(ctx, 20, 12, 1, 2, OUTLINE)
+    px(ctx, 19, 14, '#f9a8d4')
+    // Varita con estrella (brilla al curar).
+    ostroke(ctx, 21, 18, 25, 14, 1, '#a16207')
+    const glow = atk >= 0 ? 2 : 1
+    ooval(ctx, 26, 13, glow, glow, '#fef9c3', Infinity, '#facc15')
+    // Polvo de hada.
+    const dust = [[8, 26], [24, 24], [27, 8], [6, 6]] as const
+    const [dx, dy] = dust[f % 4] ?? [8, 26]
+    px(ctx, dx, dy, '#fef08a')
+  }
+}
+
+const PET_WOLF = drawWolf('#a16207', '#713f12', '#fde68a', '#38bdf8')
+const PET_DRAGON: WyvernPal = { body: '#7c3aed', dark: '#4c1d95', belly: '#ddd6fe', membrane: '#c4b5fd', spine: '#fde68a', eye: '#facc15' }
+
 // ---------------------------------------------------------------- API
 
 export function hdCreatureSheet(key: SpriteKey, frameSize: number): GeneratedSheet | null {
@@ -335,6 +453,16 @@ export function hdCreatureSheet(key: SpriteKey, frameSize: number): GeneratedShe
       return creatureHdSheet(32, drawWisp(), true)
     case 'obsidian_golem':
       return creatureHdSheet(frameSize, drawGolem(), false)
+    case 'armored_crab':
+      return creatureHdSheet(frameSize, drawCrab(), false)
+    case 'pet_wolf':
+      return creatureHdSheet(32, PET_WOLF, false)
+    case 'pet_cat':
+      return creatureHdSheet(32, drawCat(), false)
+    case 'pet_fairy':
+      return creatureHdSheet(32, drawFairy(), true)
+    case 'pet_dragon':
+      return creatureHdSheet(32, drawWyvern(PET_DRAGON), true)
     default:
       return null
   }

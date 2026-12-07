@@ -14,7 +14,7 @@ coloca los PNG con estos nombres y se reemplazan automáticamente al arrancar.
 | `enemies/goblin_raider.png` | Goblin Saqueador | 32x32 | x2 |
 | `enemies/orc_warrior.png` | Orco Guerrero | 32x32 | x2 |
 | `enemies/wild_wolf.png` | Lobo Salvaje | 32x32 | x2 |
-| `enemies/orc_warlord.png` | Caudillo Orco | 24x24 | x3 |
+| `enemies/orc_warlord.png` | Caudillo Orco | 32x32 | x3 |
 | `enemies/skeleton_squire.png` | Esqueleto Escudero | 32x32 | x2 |
 | `enemies/cave_troll.png` | Troll de Caverna | 36x36 | x2 |
 | `enemies/dark_cultist.png` | Cultista Oscuro | 32x32 | x2 |
@@ -29,22 +29,22 @@ coloca los PNG con estos nombres y se reemplazan automáticamente al arrancar.
 | `enemies/dragon_frost.png` | Dragón de Escarcha | 32x24 | x3 |
 | `enemies/drowned_sailor.png` | Marinero Ahogado | 32x32 | x2 |
 | `enemies/tide_naga.png` | Naga de las Mareas | 32x32 | x2 |
-| `enemies/armored_crab.png` | Cangrejo Acorazado | 24x24 | x2 |
+| `enemies/armored_crab.png` | Cangrejo Acorazado | 36x36 | x2 |
 | `enemies/abyssal_leviathan.png` | Leviatán Abisal | 32x24 | x3 |
 | `enemies/star_sentinel.png` | Centinela Estelar | 32x32 | x2 |
 | `enemies/void_sorcerer.png` | Hechicero del Vacío | 32x32 | x2 |
 | `enemies/astral_wisp.png` | Fuego Fatuo Astral | 32x32 | x2 |
-| `enemies/eclipse_king.png` | Rey Eclipsado | 24x24 | x3 |
+| `enemies/eclipse_king.png` | Rey Eclipsado | 32x32 | x3 |
 | `enemies/vampire_bat.png` | Vampiro Alado | 32x32 | x2 |
 | `enemies/tower_wraith.png` | Espectro de la Torre | 32x32 | x2 |
 | `enemies/dragon_golden.png` | Dragón Dorado Antiguo | 32x24 | x3 |
-| `enemies/chat_boss.png` | Jefe del Chat | 24x24 | x3 |
+| `enemies/chat_boss.png` | Jefe del Chat | 32x32 | x3 |
 | `enemies/treasure_goblin.png` | Goblin del Tesoro | 32x32 | x2 |
 | `merchant.png` | Mercader Ambulante | 32x32 | x2 |
-| `pets/wolf.png` | Mascota: Lobo | 16x16 | x2 |
-| `pets/fairy.png` | Mascota: Hada | 16x16 | x2 |
-| `pets/dragon.png` | Mascota: Mini Dragón | 16x16 | x2 |
-| `pets/cat.png` | Mascota: Gato Negro | 16x16 | x2 |
+| `pets/wolf.png` | Mascota: Lobo | 32x32 | x1 |
+| `pets/fairy.png` | Mascota: Hada | 32x32 | x1 |
+| `pets/dragon.png` | Mascota: Mini Dragón | 32x32 | x1 |
+| `pets/cat.png` | Mascota: Gato Negro | 32x32 | x1 |
 
 Héroes en `heroes/`, monstruos y jefes en `enemies/<id>.png`, mascotas en `pets/`.
 

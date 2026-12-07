@@ -166,6 +166,11 @@ src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
                        HdMonsters (plantilla de humanoides: goblin, orco, esqueleto, encapuchado, caballero, naga...)
                        y HdCreatures (lobo, espectros, murciélago, wyvern, fuego fatuo, gólem) en el estilo del Dragón
                        Carmesí: cada parte con contorno propio (`hdDraw`: óvalos, trazos y triángulos con contorno)
+  IconArt.ts           Iconos 16x16 del menú y del HUD con contorno (sustituyen a los emojis); data URL cacheada
+  backgrounds/toonPass Pasada «Dragón Carmesí» al hornear escenarios, suelo y Bastión: contorno, línea interior
+                       y brillo de volumen (nunca por frame); `outlined` añade aro de 1 px a los decorados
+                       Jefes HD (Caudillo Orco, Rey Eclipsado, Jefe del Chat: bossHd 32x32 a x3), Cangrejo
+                       (bigHd 36x36 a x2) y mascotas (`petHd` 32x32 a x1) también al estilo del Dragón
   MapArt.ts            Ilustración pixel art del Mapa del Reino (172x62 escalada sin suavizado): mar, costas, paisaje
                        por región, caminos, Bastión y niebla en lo bloqueado; solo se repinta al desbloquear
   StatsCard.ts         Tarjeta RPG 520x280 exportable

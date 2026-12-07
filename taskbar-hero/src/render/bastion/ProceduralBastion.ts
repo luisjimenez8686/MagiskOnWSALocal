@@ -1,5 +1,6 @@
 import type { BuildingId } from '../../game/bastion/BastionSystem'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
+import { toonPass } from '../backgrounds/toonPass'
 
 /**
  * Pixel art procedural del Bastión (respaldo si no hay PNG). Resolución nativa: 1 unidad = 1 píxel
@@ -326,6 +327,7 @@ export function generateBuilding(id: BuildingId, level: number): BuildingArt {
       courtyard(ctx, level)
       break
   }
+  toonPass(canvas, 'mid')
   return { canvas, windows }
 }
 

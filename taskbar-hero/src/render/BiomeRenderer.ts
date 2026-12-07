@@ -2,6 +2,7 @@ import { GROUND_HEIGHT } from '../game/config'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { decorPositions, decorWorldIndex, type BiomeId, type BiomeSystem } from '../game/world/BiomeSystem'
 import { createCanvas, ctx2d, drawMap, type Palette } from './sprites/pixelArt'
+import { outlined, toonPass } from './backgrounds/toonPass'
 
 /** Escala del pixel art del suelo (igual que los personajes). */
 const PX = 3
@@ -80,8 +81,10 @@ export class BiomeRenderer {
 
   constructor() {
     for (const id of Object.keys(GROUND) as BiomeId[]) {
-      this.ground.set(id, bake(GROUND[id]))
-      this.decor.set(id, DECOR[id].map(bake))
+      const ground = bake(GROUND[id])
+      toonPass(ground, 'mid')
+      this.ground.set(id, ground)
+      this.decor.set(id, DECOR[id].map((d) => outlined(bake(d), createCanvas)))
     }
   }
 
@@ -137,7 +140,7 @@ export class BiomeRenderer {
       const x = Math.round(sx - w / 2)
       const y = top - h + PX
       ctx.drawImage(art, x, y, w, h)
-      if (id === 'catacombs') this.drawFlame(ctx, x, y, biome.time + wi)
+      if (id === 'catacombs') this.drawFlame(ctx, x + PX, y + PX, biome.time + wi)
     }
   }
 
