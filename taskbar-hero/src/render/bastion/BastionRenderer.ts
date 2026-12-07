@@ -5,12 +5,17 @@ import { GROUND_HEIGHT } from '../../game/config'
 import type { GameWorld } from '../../game/GameWorld'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
+import { streakFlameTier } from '../../game/bastion/BastionLife'
+import { BRAZIER, generateBrazierFrames, generateTrophyRack, TROPHY_RACK } from './BastionTrophies'
 import { ART_POINTS, BUILDING_SIZE, drawStreakShield, generateBuilding, generateGroundTile, type Rect } from './ProceduralBastion'
 
 /** Escala del pixel art del Bastión (1 píxel nativo = 2 px lógicos). */
 const S = 2
 /** Desvanecido superior de la franja (px). */
 const FADE_PX = 24
+/** Posición (fracción del ancho) del expositor de trofeos y del brasero de la racha. */
+const RACK_AT = 0.32
+const BRAZIER_AT = 0.495
 const BASTION_DIR = `${import.meta.env.BASE_URL}assets/bastion/`
 
 interface Art {
@@ -42,6 +47,9 @@ export class BastionRenderer {
   private readonly ground = generateGroundTile()
   private layer: HTMLCanvasElement | null = null
   private layerKey = ''
+  private rack: HTMLCanvasElement | null = null
+  private rackMask = -1
+  private brazier: HTMLCanvasElement[][] | null = null
 
   /** PNG opcionales: `public/assets/bastion/<id>_lvl<0..3>.png`. Devuelve los cargados. */
   async loadExternal(): Promise<string[]> {
@@ -89,7 +97,7 @@ export class BastionRenderer {
     if (alpha <= 0) return
     const levels = world.bastion.state.levels
     const groundTop = height - GROUND_HEIGHT
-    const key = `${width}|${height}|${dpr}|${phase}|${BUILDING_IDS.map((id) => levels[id]).join('')}|${this.external.size}`
+    const key = `${width}|${height}|${dpr}|${phase}|${BUILDING_IDS.map((id) => levels[id]).join('')}|${this.external.size}|${world.bossTrophies}`
     if (key !== this.layerKey || !this.layer) {
       this.layer = this.buildLayer(world, width, height, dpr, phase)
       this.layerKey = key
@@ -119,6 +127,12 @@ export class BastionRenderer {
       const o = this.origin(id, art, width, groundTop)
       ctx.drawImage(art.image, o.x, o.y, art.w * S, art.h * S)
     }
+    // Expositor de trofeos de los Jefes de Región.
+    if (this.rackMask !== world.bossTrophies || !this.rack) {
+      this.rack = generateTrophyRack(world.bossTrophies)
+      this.rackMask = world.bossTrophies
+    }
+    ctx.drawImage(this.rack, Math.round(width * RACK_AT - TROPHY_RACK.w), groundTop - TROPHY_RACK.h * S, TROPHY_RACK.w * S, TROPHY_RACK.h * S)
     // Tinte del atardecer / noche solo sobre lo dibujado (source-atop: nunca oscurece el escritorio).
     if (phase !== 'day') {
       ctx.globalCompositeOperation = 'source-atop'
@@ -158,6 +172,21 @@ export class BastionRenderer {
       ctx.fillRect(o.x + f.x * S, o.y + (f.y + 2) * S, f.w * S, (f.h - 2) * S)
       ctx.fillStyle = '#fde047'
       ctx.fillRect(o.x + (f.x + 3 + (frame - 1)) * S, o.y + (f.y + 3) * S, 4 * S, 2 * S)
+    }
+
+    // Brasero de la racha: el color de la llama sube con los días seguidos.
+    this.brazier ??= generateBrazierFrames()
+    const tier = streakFlameTier(world.streak.state.currentStreak)
+    const bf = this.brazier[tier]?.[frame]
+    if (bf) {
+      const bx = Math.round(width * BRAZIER_AT - BRAZIER.w)
+      if (tier > 0 && phase !== 'day') {
+        ctx.fillStyle = night ? 'rgba(253, 224, 71, 0.16)' : 'rgba(253, 224, 71, 0.1)'
+        ctx.beginPath()
+        ctx.ellipse(bx + BRAZIER.w, groundTop - 26, 20, 16, 0, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.drawImage(bf, bx, groundTop - BRAZIER.h * S, BRAZIER.w * S, BRAZIER.h * S)
     }
 
     // Plaza: fogata, estandartes y escudos de racha.

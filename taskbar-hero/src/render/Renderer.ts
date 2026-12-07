@@ -3,13 +3,14 @@ import type { ClassId } from '../game/classes/ClassRegistry'
 import { EXPEDITION } from '../game/config'
 import type { Combatant } from '../game/entities/Combatant'
 import type { Enemy } from '../game/entities/Enemy'
-import type { Pet, PetId } from '../game/entities/PetSystem'
+import { PET_DEFS, type Pet, type PetId } from '../game/entities/PetSystem'
+import { BASTION_LIFE, petWalk } from '../game/bastion/BastionLife'
 import { ENCHANTS } from '../game/items/ForgeSystem'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import type { Projectile } from '../game/entities/ProjectileSystem'
 import type { FloatingTextKind } from '../game/FloatingText'
 import { formatClock, formatNumber } from '../game/format'
-import { frameIndex, type AnimState } from '../game/graphics/SpriteAnimator'
+import { AnimState, frameIndex } from '../game/graphics/SpriteAnimator'
 import type { GameWorld } from '../game/GameWorld'
 import { BiomeRenderer } from './BiomeRenderer'
 import { REGION_OF_BIOME } from '../game/world/RegionRegistry'
@@ -97,6 +98,10 @@ export class Renderer {
   private readonly biome = new BiomeRenderer()
   /** Escenario con parallax (cielo, horizonte y plano medio) detrás del suelo. */
   readonly background = new BackgroundRenderer()
+  /** Estado reutilizado del paseo de mascotas en el Bastión (sin asignaciones por frame). */
+  private readonly walkAnims = [new AnimState(), new AnimState(), new AnimState(), new AnimState()]
+  private readonly walkPos = { x: 0, walking: false, left: false }
+  private readonly walkTarget: { centerX: number; feetY: number; anim: AnimState } = { centerX: 0, feetY: 0, anim: new AnimState() }
   readonly bastion = new BastionRenderer()
   /** Buffer de la expedición solo durante el fundido de 400 ms. */
   private fadeCanvas: HTMLCanvasElement | null = null
@@ -308,6 +313,32 @@ export class Renderer {
     if (pet) {
       const petAt = { centerX: Math.round(fireX + 26), feetY: this.height - GROUND_HEIGHT + 2, anim: pet.anim }
       this.drawSprite(petAt, this.sprites[PET_SPRITE[pet.def.id]], { alpha, flip: true })
+    }
+    this.drawBastionWalkers(world, alpha)
+  }
+
+  /** Las demás mascotas desbloqueadas pasean por el Bastión (hasta 4 huecos, sin asignaciones). */
+  private drawBastionWalkers(world: GameWorld, alpha: number): void {
+    const active = world.pet?.def.id ?? null
+    const t = world.biome.time
+    const feetY = this.height - GROUND_HEIGHT + 2
+    let slot = 0
+    for (const id of world.progress.pets.unlocked) {
+      if (id === active || slot >= BASTION_LIFE.maxWalkers) continue
+      const walk = this.walkPos
+      petWalk(slot, t, this.width, walk)
+      const anim = this.walkAnims[slot]
+      if (!anim) break
+      anim.loop(walk.walking ? 'walk' : 'idle')
+      anim.time = t + slot * 0.37
+      const flying = PET_DEFS[id].flying
+      const at = this.walkTarget
+      at.centerX = Math.round(walk.x)
+      at.feetY = feetY
+      at.anim = anim
+      this.drawShadow({ centerX: at.centerX, feetY, width: 18 }, alpha * (flying ? 0.5 : 1))
+      this.drawSprite(at, this.sprites[PET_SPRITE[id]], { alpha, flip: walk.left, hover: flying ? 10 + Math.round(Math.sin(t * 3 + slot) * 2) : 0 })
+      slot++
     }
   }
 

@@ -1,3 +1,4 @@
+import { bossTrophiesMask } from './bastion/BastionLife'
 import { t } from '../i18n'
 import type { Item } from './items/ItemCatalog'
 import {
@@ -1203,7 +1204,12 @@ export class GameWorld {
   // ---------- Guardarropa (solo apariencia) ----------
 
   /** Registra aspectos de objetos poseídos y desbloquea capas/tintes por hitos. Aviso discreto. */
+  /** Trofeos del Bastión: bit por cada Jefe de Región vencido al menos una vez. Se recalcula a 1 Hz. */
+  bossTrophies = 0
+
   private reconcileWardrobe(): void {
+    const regions = this.expedition.state.regions
+    this.bossTrophies = bossTrophiesMask((r) => regions[r].highestTierCleared >= 1 || regions[r].sealObtained)
     const p = this.progress
     const items: Item[] = [...p.inventory.items]
     for (const it of allEquipped(p.inventory)) if (it) items.push(it)
