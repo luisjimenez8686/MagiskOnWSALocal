@@ -87,12 +87,18 @@ export const DEFAULT_FRAMES: FrameCounts = { idle: 4, walk: 4, attack: 4, hit: 2
 type Art = 'small' | 'pet' | 'big' | 'boss' | 'dragon'
 
 const ART: Readonly<Record<Art, SpriteEntry['procedural']>> = {
-  small: { frameWidth: 16, frameHeight: 16, scale: 3 },
+  small: { frameWidth: 16, frameHeight: 16, scale: 4 },
   pet: { frameWidth: 16, frameHeight: 16, scale: 2 },
-  big: { frameWidth: 24, frameHeight: 24, scale: 2 },
-  boss: { frameWidth: 24, frameHeight: 24, scale: 3 },
-  dragon: { frameWidth: 32, frameHeight: 24, scale: 3 },
+  big: { frameWidth: 24, frameHeight: 24, scale: 3 },
+  boss: { frameWidth: 24, frameHeight: 24, scale: 4 },
+  dragon: { frameWidth: 32, frameHeight: 24, scale: 4 },
 }
+
+/**
+ * Las hitboxes se midieron con la escala anterior (personajes más pequeños); se escalan en la
+ * misma proporción que el dibujo para que barras, proyectiles y clics sigan coincidiendo.
+ */
+const HITBOX_SCALE: Readonly<Record<Art, number>> = { small: 4 / 3, pet: 1, big: 3 / 2, boss: 4 / 3, dragon: 4 / 3 }
 
 function entry(files: string[], art: Art, hitbox: [number, number], facing: Facing = 'right'): SpriteEntry {
   const p = ART[art]
@@ -106,7 +112,7 @@ function entry(files: string[], art: Art, hitbox: [number, number], facing: Faci
     scale: p.scale,
     footOffsetY: 0,
     defaultFacing: facing,
-    hitbox: { width: hitbox[0], height: hitbox[1] },
+    hitbox: { width: Math.round(hitbox[0] * HITBOX_SCALE[art]), height: Math.round(hitbox[1] * HITBOX_SCALE[art]) },
     procedural: p,
   }
 }

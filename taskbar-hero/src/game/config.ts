@@ -11,9 +11,9 @@ export const GROUND_HEIGHT = 12
 export const FEET_SINK = 3
 
 export const HERO_BASE = {
-  /** Hitbox ajustada al sprite (16x16 de arte x3, sin márgenes transparentes). */
-  width: 28,
-  height: 42,
+  /** Hitbox ajustada al sprite (16x16 de arte x4, sin márgenes transparentes). */
+  width: 37,
+  height: 56,
   maxHp: 100,
   attack: 10,
   attackSpeed: 1.0,

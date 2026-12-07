@@ -60,6 +60,9 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
 - El tinte de atardecer/noche usa `source-atop` solo sobre los píxeles del suelo: nunca oscurece el escritorio.
 - Panel desplegable: máximo 360x270 con scroll interno.
 - Solo se envía IPC cuando el estado cambia (nunca en cada mousemove).
+- La barra de información (nivel, 🪙 oro, 🪵🪨🌾 materias primas y botones) va ARRIBA de la franja de
+  140 px para no tapar a los personajes. Personajes a escala entera x4 (jefes x4, grandes x3): hitboxes
+  escaladas en `SpriteManifest` y `HERO_BASE` para que dibujo, barras y clics coincidan.
 
 ### 4. Ventaja limitada (comprar ayuda, nunca salta niveles)
 - Los objetos se pueden intercambiar y vender en el Mercado de Steam (`tradable`/`marketable` = true).
@@ -84,7 +87,7 @@ electron/              Proceso principal (main, window, tray, preload, activityT
 shared/                Contratos IPC compartidos
 src/game/              Lógica pura del juego (sin DOM / sin Electron)
   entities/            Combatant, Hero, Companion (grupo de 3 héroes: el elegido lidera y recibe los golpes; los otros
-                       dos le siguen en fila a 44 px sin solaparse —Paladín cura, Montaraz flechas, Archimago bolas de
+                       dos le siguen en fila a 58 px sin solaparse —Paladín cura, Montaraz flechas, Archimago bolas de
                        fuego— y su apoyo crece +5%/nivel con SU Maestría; ejército y mascota van detrás del grupo), Enemy (DIFFICULTY_CURVE: vida enemiga polinómica (1+0.35w)^3.2 y daño 1.12^w,
                        calibrada por simulación: Bosque Nv.3–4 ~1 h, Nv.6–7 ~3 h, Nv.10 ~6–9 h), EnemyRegistry (bestiario medieval por bioma), ProjectileSystem, PetSystem,
                        EliteAffixes (Élite con afijo del bioma al final de cada oleada)

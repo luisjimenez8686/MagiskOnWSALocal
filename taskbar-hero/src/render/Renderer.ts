@@ -17,7 +17,7 @@ import { WeatherRenderer } from './WeatherRenderer'
 import { BackgroundSystem } from '../game/world/BackgroundSystem'
 import { BastionRenderer } from './bastion/BastionRenderer'
 import { BASTION_LAYOUT } from '../game/bastion/SceneSystem'
-import { GROUND_HEIGHT } from '../game/config'
+import { GAME_HEIGHT, GROUND_HEIGHT } from '../game/config'
 import { UNITS, type UnitId } from '../game/kingdom/ArmySystem'
 import { PARTY } from '../game/entities/Companion'
 import { MASTERY_MAX } from '../game/classes/ClassMastery'
@@ -473,16 +473,16 @@ export class Renderer {
     }
     // Detrás del grupo de héroes (y de la mascota): nadie se solapa con los héroes.
     const pet = world.pet
-    const rear = world.hero.x - 32 - PARTY.spacing * world.companions.length - (pet ? pet.width + 8 : 0)
+    const rear = world.hero.x - 40 - PARTY.spacing * world.companions.length - (pet ? pet.width + 8 : 0)
     let slot = 0
     for (const id of ARMY_ORDER) {
       const n = id === 'knights' ? k : id === 'militia' ? m : r
       for (let i = 0; i < n; i++, slot++) {
         const row = slot % 2
         const col = Math.floor(slot / 2)
-        const x = Math.round(rear - col * 22 - row * 10)
+        const x = Math.round(rear - col * 30 - row * 14)
         const bob = walking ? Math.round(Math.abs(Math.sin(t * 8 + slot)) * 2) : 0
-        this.drawSoldier(id, x, Math.round(world.hero.feetY - row * 4) - bob)
+        this.drawSoldier(id, x, Math.round(world.hero.feetY - row * 5) - bob)
       }
     }
     ctx.globalAlpha = 1
@@ -511,10 +511,10 @@ export class Renderer {
   private drawSoldier(id: UnitId, x: number, feet: number): void {
     const ctx = this.ctx
     const [body, trim] = UNITS[id].colors
-    // Pixel art a escala 2 (como el héroe), relativo a los pies.
+    // Pixel art a escala 3, relativo a los pies.
     ctx.save()
     ctx.translate(x, feet)
-    ctx.scale(2, 2)
+    ctx.scale(3, 3)
     ctx.fillStyle = 'rgba(0,0,0,0.25)'
     ctx.fillRect(-1, -1, 9, 2)
     ctx.fillStyle = '#3b2a1e'
@@ -748,7 +748,7 @@ export class Renderer {
     ctx.textBaseline = 'middle'
     const w = Math.ceil(ctx.measureText(n.text).width) + 16
     const cx = Math.round(this.width / 2)
-    const y = 16
+    const y = this.height - GAME_HEIGHT + 32
     ctx.fillStyle = 'rgba(15, 17, 26, 0.78)'
     ctx.fillRect(cx - w / 2, y - 9, w, 18)
     ctx.fillStyle = '#facc15'
@@ -781,7 +781,7 @@ export class Renderer {
     const h = 34
     const cx = Math.round(this.width / 2)
     const x = Math.round(cx - w / 2)
-    const y = 30
+    const y = this.height - GAME_HEIGHT + 44
     // Pergamino oscuro con borde dorado (taberna medieval).
     ctx.fillStyle = gold ? 'rgba(48, 34, 8, 0.92)' : 'rgba(22, 18, 24, 0.9)'
     ctx.fillRect(x, y, w, h)
@@ -849,7 +849,7 @@ export class Renderer {
     // Materias primas del Reino junto al oro (la Piedra es la del Bastión).
     const k = p.kingdom
     const res = ` 🪵${formatNumber(k.wood)} 🪨${formatNumber(world.bastion.state.stone)} 🌾${formatNumber(k.wheat)}`
-    let text = `Nv. ${p.level} | ${where} | Oro: ${formatNumber(p.gold)}${res}${rested}${phaseIcon}`
+    let text = `Nv. ${p.level} | ${where} | 🪙${formatNumber(p.gold)}${res}${rested}${phaseIcon}`
     const pomo = world.pomodoro
     let timer = ''
     if (pomo.state === 'focus') timer = ` Foco ${formatClock(world.pomodoroRemaining())}`
@@ -862,7 +862,8 @@ export class Renderer {
     const timerWidth = timer ? Math.ceil(ctx.measureText(timer).width) : 0
     const h = 16
     const x = 4
-    const y = this.height - h - 2
+    // Arriba de la franja de juego: los personajes quedan libres abajo.
+    const y = this.height - GAME_HEIGHT + 2
     const w = this.hudWidth + timerWidth + 10
     ctx.fillStyle = 'rgba(10, 12, 20, 0.72)'
     ctx.fillRect(x, y, w, h)

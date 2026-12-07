@@ -11,7 +11,7 @@ import type { ClassId } from '../classes/ClassRegistry'
  */
 export const PARTY = {
   /** Separación horizontal entre héroes (px): nunca se solapan (sprite de 48 px, cuerpo ~28 px). */
-  spacing: 44,
+  spacing: 58,
   /** Distancia máxima líder → enemigo para que el grupo apoye. */
   range: 260,
   /** +5% de apoyo por nivel de Maestría del compañero (M20 = x2). */
@@ -27,7 +27,7 @@ const ATTACK_ANIM = 0.35
 export class Companion {
   readonly anim = new AnimState()
   /** Ancho del cuerpo (sombra). */
-  readonly width = 28
+  readonly width = 37
   centerX = 0
   feetY = 0
   private timer: number

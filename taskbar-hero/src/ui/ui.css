@@ -17,7 +17,8 @@
 
 #hud-bar {
   position: absolute;
-  bottom: 2px;
+  /* Arriba de la franja de juego (140 px), alineada con la barra del canvas. */
+  bottom: 122px;
   left: 0;
   display: flex;
   gap: 3px;
@@ -96,7 +97,7 @@
 #xp-strip {
   position: absolute;
   left: 4px;
-  bottom: 0;
+  bottom: 118px;
   height: 5px;
   width: 200px;
   display: flex;

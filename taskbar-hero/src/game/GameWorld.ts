@@ -884,7 +884,7 @@ export class GameWorld {
     if (!r) return
     this.pendingOffline = null
     this.addGold(r.gold)
-    this.fx.text(`+${formatNumber(r.gold)} Oro`, this.hero.centerX, this.hero.feetY - this.hero.height - 14, 'gold')
+    this.fx.text(`+${formatNumber(r.gold)}🪙`, this.hero.centerX, this.hero.feetY - this.hero.height - 14, 'gold')
     this.fx.particles.coins(this.hero.centerX, this.hero.feetY - this.hero.height, 6)
     this.fx.events.push({ type: 'coin' })
     this.requestSave()
@@ -1155,7 +1155,7 @@ export class GameWorld {
     this.fx.particles.deathBurst(x, top + g.height / 2, '#facc15')
     this.fx.particles.coins(x, top, 8)
     this.fx.shake.shake('medium')
-    this.fx.text(`¡Tesoro! +${formatNumber(gold)} Oro`, x, top - 12, 'gold')
+    this.fx.text(`¡Tesoro! +${formatNumber(gold)}🪙`, x, top - 12, 'gold')
     this.fx.events.push({ type: 'coin' })
     this.rollLoot('treasure', x, top)
     this.fx.bus.emit({ type: 'goblin_caught', byPet })
@@ -1370,7 +1370,7 @@ export class GameWorld {
     if (!def) return false
     const h = this.hero
     this.addGold(reward.gold)
-    this.fx.text(`+${formatNumber(reward.gold)} Oro`, h.centerX, h.feetY - h.height - 24, 'gold')
+    this.fx.text(`+${formatNumber(reward.gold)}🪙`, h.centerX, h.feetY - h.height - 24, 'gold')
     this.fx.particles.coins(h.centerX, h.feetY - h.height, 6)
     this.fx.events.push({ type: 'coin' })
     this.gainXp(reward.xp)
@@ -2003,7 +2003,7 @@ export class GameWorld {
     const top = enemy.feetY - enemy.height
 
     this.addGold(gold)
-    this.fx.text(`+${formatNumber(gold)} Oro`, x, top - 12, 'gold')
+    this.fx.text(`+${formatNumber(gold)}🪙`, x, top - 12, 'gold')
     if (enemy.def.id !== 'chat_boss') {
       const kind = enemy.def.isBoss ? 'boss' : enemy.elite ? 'elite' : 'normal'
       this.gainResources(rollResourceDrop(this.rng, exp.region.biomeId, exp.tier, kind), x, top - 38)
@@ -2020,7 +2020,7 @@ export class GameWorld {
       // Cofre de bonificación.
       const chest = Math.round(15 * waveScale(enemy.wave, WAVE_SCALING.reward) * this.pomodoro.bonusMult * sunday.goldMultiplier)
       this.addGold(chest)
-      this.fx.text(`¡Cofre! +${formatNumber(chest)} Oro`, x, top - 26, 'gold')
+      this.fx.text(`¡Cofre! +${formatNumber(chest)}🪙`, x, top - 26, 'gold')
       this.fx.particles.coins(x, top, 6)
       this.pomodoro.bossDefeated()
       this.fx.bus.emit({ type: 'pomodoro_completed' })
@@ -2177,7 +2177,7 @@ export class GameWorld {
     }
     if (!g.stored.added) {
       this.addGold(g.stored.soldFor)
-      this.fx.text(`Bóveda llena: +${g.stored.soldFor} Oro`, x, top - 54, 'info')
+      this.fx.text(`Bóveda llena: +${g.stored.soldFor}🪙`, x, top - 54, 'info')
     }
   }
 
