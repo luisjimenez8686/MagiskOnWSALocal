@@ -21,6 +21,7 @@ import {
   type ItemStatKey,
 } from '../game/items/ItemCatalog'
 import { attunement, isPurchased } from '../game/items/PurchaseRules'
+import { countSetPieces, setOfDef } from '../game/ItemSets'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import { rowFor, type SpriteSheet } from '../render/sprites/AssetLoader'
 import { ClassMasterySection } from './ClassMasterySection'
@@ -59,6 +60,16 @@ function tags(w: Item, level: number, power: number): string {
 }
 
 /** Línea de familia de arma para el tooltip (vacía en armaduras y herramientas). */
+/** Línea del Set de Equipo: nombre, piezas válidas que lleva el héroe elegido y sus bonos. */
+function setNote(w: Item, world: GameWorld, hero: ClassId): string {
+  const id = setOfDef(w.defId)
+  if (!id) return ''
+  const l = world.progress.inventory.equippedByClass[hero]
+  const n = countSetPieces([l.weapon, l.armor, l.tool], world.progress.level, world.progress.wave)[id]
+  const mark = (k: number): string => (n >= k ? '✔' : '·')
+  return `\n${t('set.label', { name: t(`set.${id}`), n, hero: CLASSES[hero].name })}\n${mark(2)} ${t(`set.${id}.two`)}\n${mark(3)} ${t(`set.${id}.three`)}`
+}
+
 function familyNote(w: Item): string {
   const f = w.slot === 'weapon' ? familyOfDef(w.defId) : null
   if (!f) return ''
@@ -271,7 +282,7 @@ export class EquipmentTab implements Tab {
     const color = RARITIES[item.rarity].color
     el.style.borderColor = color
     const inactive = slot === 'tool' && this.selected !== this.world.progress.classId
-    el.title = `${describeItem(item)}${familyNote(item)}${purchaseNote(item, this.world.progress.level, this.world.progress.wave)}${inactive ? `\n${t('equip.toolInactive')}` : ''}\n\n${t('equip.unequipOn', { hero: CLASSES[this.selected].name })}`
+    el.title = `${describeItem(item)}${familyNote(item)}${setNote(item, this.world, this.selected)}${purchaseNote(item, this.world.progress.level, this.world.progress.wave)}${inactive ? `\n${t('equip.toolInactive')}` : ''}\n\n${t('equip.unequipOn', { hero: CLASSES[this.selected].name })}`
     toggleClass(el, 'dim', inactive)
     el.append(
       h(
@@ -308,7 +319,7 @@ export class EquipmentTab implements Tab {
       this.grid.append(
         h(
           'div',
-          { class: `item rarity-${w.rarity}${usable ? '' : ' dim'}`, style: `border-color:${color}`, title: `${describeItem(w)}${familyNote(w)}${purchaseNote(w, this.world.progress.level, this.world.progress.wave)}\nVenta: ${w.sellValue} oro\n\n${action}` },
+          { class: `item rarity-${w.rarity}${usable ? '' : ' dim'}`, style: `border-color:${color}`, title: `${describeItem(w)}${familyNote(w)}${setNote(w, this.world, this.selected)}${purchaseNote(w, this.world.progress.level, this.world.progress.wave)}\nVenta: ${w.sellValue} oro\n\n${action}` },
           h(
             'button',
             {

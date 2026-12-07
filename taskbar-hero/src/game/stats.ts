@@ -22,6 +22,8 @@ export interface StatSources {
   equipmentMult?: number
   /** Bonos porcentuales de los Talentos de clase. */
   talentPct?: { hp: number; atk: number; aspd: number }
+  /** Crítico plano extra (Sets de Equipo), respeta el tope. */
+  critBonus?: number
 }
 
 /**
@@ -58,7 +60,8 @@ export function computeStats(src: StatSources): StatBlock {
     HERO_BASE.critChance +
       cls.critBonus +
       src.upgrades.precision * UPGRADE_EFFECT.precision +
-      (w.critChance ?? 0),
+      (w.critChance ?? 0) +
+      (src.critBonus ?? 0),
   )
 
   const t = src.talentPct ?? { hp: 0, atk: 0, aspd: 0 }

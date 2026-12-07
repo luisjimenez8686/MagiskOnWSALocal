@@ -40,6 +40,8 @@ export interface CombatHooks {
   enemyAttackSpeedMult(): number
   /** Bonus de daño contra este enemigo (hitos del bestiario). */
   damageMult(enemy: Enemy): number
+  /** Multiplicador de la quemadura del encantamiento de fuego (Set Forja del Dragón). */
+  fireEnchantMult(): number
   /** El héroe cayó ante `enemy` (las expediciones retroceden al tramo 1 si era el Jefe). */
   onHeroDown(enemy: Enemy): void
   /** Defensa, resistencia a jefes y pasivas míticas del equipo. */
@@ -554,7 +556,7 @@ export class CombatSystem {
     switch (enchant) {
       case 'fire': {
         const fx = ENCHANT_EFFECTS.fire
-        enemy.applyBurn(Math.max(1, Math.round(attack * fx.damageRatio)), fx.ticks, fx.duration)
+        enemy.applyBurn(Math.max(1, Math.round(attack * fx.damageRatio * this.hooks.fireEnchantMult())), fx.ticks, fx.duration)
         break
       }
       case 'ice':

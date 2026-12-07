@@ -68,6 +68,7 @@ import { newProgress, type PlayerProgress } from './Progress'
 import { serialize, type LoadedGame, type SaveData } from './SaveSystem'
 import { DEFAULT_SETTINGS, type Settings } from './Settings'
 import { computeStats, xpToNextLevel, type StatBlock } from './stats'
+import { countSetPieces, NO_SET_BONUSES, setBonuses, type SetBonuses, type SetCounts } from './ItemSets'
 import type { Rng } from './types'
 import { tryBuyUpgrade, type BuyResult, type UpgradeId } from './UpgradeSystem'
 import { BiomeSystem, type BiomeId } from './world/BiomeSystem'
@@ -179,6 +180,10 @@ export class GameWorld {
   stats: StatBlock
   /** Bonos porcentuales y pasivas del equipo (se recalculan con las stats). */
   equipBonuses: EquipmentBonuses = NO_EQUIPMENT_BONUSES
+  /** Bonos de los Sets de Equipo del líder (los de stats también los aplica cada compañero). */
+  setMods: SetBonuses = NO_SET_BONUSES
+  /** Piezas válidas de cada set del líder (tooltip y guardado). */
+  setCounts: SetCounts = { oak_frontier: 0, dragon_forge: 0, tide_frost: 0, astral_chronicler: 0 }
   /** Bonos de los Talentos de la clase actual (se recalculan con las stats). */
   talentMods: TalentBonuses = talentBonuses(newTalentState(), 'warrior')
   /** Clase con los Talentos aplicados (quemadura y robo de vida). */
@@ -372,7 +377,8 @@ export class GameWorld {
         (e.vulnerableTime > 0 ? ULTIMATE.arrowRain.vulnerableMult : 1) *
         this.weatherMods.damageMult *
         (this.dayNight.isNight ? 1 + this.equipBonuses.nightDamagePercent : 1) *
-        (e.elite || e.def.isBoss ? 1 + this.talentMods.eliteDmg + this.masteryMods.eliteDmg : 1),
+        (e.elite || e.def.isBoss ? 1 + this.talentMods.eliteDmg + this.masteryMods.eliteDmg + this.setMods.eliteDmg : 1),
+      fireEnchantMult: () => 1 + this.setMods.burnPct,
       equipment: () => this.equipBonuses,
       onHeroDown: (e) => this.onHeroDown(e),
       skills: () => this.skills,
@@ -516,7 +522,7 @@ export class GameWorld {
 
   /** Suerte de rareza total (perks/mascotas + equipo, tope +15% del equipo). */
   get lootLuck(): number {
-    return this.perks.luckMult * (1 + this.equipBonuses.luckPercent)
+    return this.perks.luckMult * (1 + this.equipBonuses.luckPercent) * (1 + this.setMods.luckPct)
   }
 
   hasPassive(p: MythicPassive): boolean {
@@ -549,7 +555,13 @@ export class GameWorld {
 
   /** Multiplicador total de oro (Pomodoro + Ascensión + mascota). */
   get goldMult(): number {
-    return this.pomodoro.rewardMult * this.passiveGoldMult * (1 + this.streakBonus) * this.weatherMods.goldMult
+    return this.pomodoro.rewardMult * this.passiveGoldMult * (1 + this.streakBonus) * this.weatherMods.goldMult * this.setGoldMult
+  }
+
+  /** Oro extra del set Roble y Frontera en sus regiones (Bosque y Catacumbas). */
+  private get setGoldMult(): number {
+    const sm = this.setMods
+    return sm.regionGoldPct > 0 && (sm.regionGold as readonly string[]).includes(this.expedition.region.id) ? 1 + sm.regionGoldPct : 1
   }
 
   /** Bono pasivo de constancia (+5% XP y Oro por día de racha, tope +35%). */
@@ -867,7 +879,7 @@ export class GameWorld {
     const fx = this.fx
     switch (imp.kind) {
       case 'holy': {
-        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio, 'force')
+        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio * (1 + this.setMods.ultPct), 'force')
         const heal = Math.round(this.stats.maxHp * ULTIMATE.holy.healRatio)
         h.heal(heal)
         fx.text(`+${formatNumber(heal)} HP`, h.centerX, h.feetY - h.height - 10, 'heal')
@@ -879,7 +891,7 @@ export class GameWorld {
         break
       }
       case 'arrowRain': {
-        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio, 'roll')
+        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio * (1 + this.setMods.ultPct), 'roll')
         const target = this.combat.enemy ?? enemy
         if (target && !target.dead) target.vulnerableTime = ULTIMATE.arrowRain.vulnerableSeconds
         fx.shake.shakeCustom(2, 0.06)
@@ -889,7 +901,7 @@ export class GameWorld {
       }
       case 'meteor': {
         const target = enemy
-        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio, 'roll')
+        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio * (1 + this.setMods.ultPct), 'roll')
         if (target && !target.dead) {
           const r = ULTIMATE.meteor
           target.applyBurn(Math.max(1, Math.round(this.stats.attack * r.burnRatio)), r.burnTicks, r.burnSeconds)
@@ -900,7 +912,7 @@ export class GameWorld {
         break
       }
       case 'banner': {
-        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio, 'roll')
+        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio * (1 + this.setMods.ultPct), 'roll')
         const b = ULTIMATE.banner
         const shield = Math.round(this.stats.maxHp * b.shieldRatio)
         h.shield = Math.max(0, h.shield - h.bannerShield) + shield
@@ -914,7 +926,7 @@ export class GameWorld {
       }
       case 'hunterShot': {
         const target = enemy
-        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio, 'force', true)
+        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio * (1 + this.setMods.ultPct), 'force', true)
         if (target && target.dead) {
           this.ultRefund = ULTIMATE.hunterShot.energyOnKill
           fx.text(`+${ULTIMATE.hunterShot.energyOnKill} energía`, h.centerX, h.feetY - h.height - 10, 'info', '#a3e635')
@@ -925,7 +937,7 @@ export class GameWorld {
         break
       }
       case 'timeRift': {
-        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio, 'roll')
+        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio * (1 + this.setMods.ultPct), 'roll')
         fx.shake.shakeCustom(3, 0.1)
         const x = this.ultimate.cast?.targetX ?? h.centerX
         fx.particles.puff(x, this.feetY - 16, RIFT_COLORS, 12, 14)
@@ -1894,18 +1906,22 @@ export class GameWorld {
     const skills = skillSet(p.classId, p.level, p.path.heroPathChoices[p.classId])
     this.skills = m.cleave > skills.cleaveRatio ? { ...skills, cleaveRatio: m.cleave } : skills
     // Lo comprado rinde según el nivel del héroe (ventaja limitada).
-    const gear = attunedEquipment(equippedList(p.inventory, p.classId), p.level, p.wave)
+    const slots = equippedList(p.inventory, p.classId)
+    const gear = attunedEquipment(slots, p.level, p.wave)
     const eq = computeEquipmentBonuses(gear, em)
-    // Égida Bendita suma a la defensa del equipo (tope total 75%).
-    const def = t.defense + m.defense
+    this.setCounts = countSetPieces(slots, p.level, p.wave)
+    const sm = setBonuses(this.setCounts)
+    this.setMods = sm
+    // Égida Bendita y el set Mareas suman a la defensa del equipo (tope total 75%).
+    const def = t.defense + m.defense + sm.defense
     this.equipBonuses = def > 0 ? { ...eq, defensePercent: Math.min(0.75, eq.defensePercent + def) } : eq
     const base = getClass(p.classId)
     this.classCfg =
-      t.burnPct + m.burnPct > 0 || t.lifesteal + m.lifesteal > 0
+      t.burnPct + m.burnPct + sm.burnPct > 0 || t.lifesteal + m.lifesteal + sm.lifestealPct > 0
         ? {
             ...base,
-            lifesteal: base.lifesteal + t.lifesteal + m.lifesteal,
-            burn: base.burn ? { ...base.burn, damageRatio: base.burn.damageRatio * (1 + t.burnPct + m.burnPct) } : null,
+            lifesteal: (base.lifesteal + t.lifesteal + m.lifesteal) * (1 + sm.lifestealPct),
+            burn: base.burn ? { ...base.burn, damageRatio: base.burn.damageRatio * (1 + t.burnPct + m.burnPct + sm.burnPct) } : null,
           }
         : base
     return computeStats({
@@ -1915,7 +1931,12 @@ export class GameWorld {
       equipment: gear,
       attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult * km.attackMult,
       equipmentMult: this.bastion.modifiers.equipmentStatMult,
-      talentPct: { hp: t.hpPct + m.hpPct + (km.hpMult - 1) + am.hpPct, atk: t.atkPct + m.atkPct + am.atkPct, aspd: t.aspdPct + m.aspdPct },
+      talentPct: {
+        hp: t.hpPct + m.hpPct + (km.hpMult - 1) + am.hpPct + sm.hpPct,
+        atk: t.atkPct + m.atkPct + am.atkPct + sm.atkPct,
+        aspd: t.aspdPct + m.aspdPct + sm.aspdPct,
+      },
+      critBonus: sm.crit,
     })
   }
 
@@ -1930,13 +1951,16 @@ export class GameWorld {
     const t = talentBonuses(p.talents, classId)
     const m = masteryBonuses(p.mastery, classId)
     const km = this.kingdomMods
+    // Los bonos de stats del set son de cada héroe (sus 3 ranuras, herramienta incluida).
+    const sm = setBonuses(countSetPieces([l.weapon, l.armor, l.tool], p.level, p.wave))
     const base = {
       level: p.level,
       classId,
       upgrades: p.upgrades,
       attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult * km.attackMult,
       equipmentMult: this.bastion.modifiers.equipmentStatMult,
-      talentPct: { hp: t.hpPct + m.hpPct + (km.hpMult - 1), atk: t.atkPct + m.atkPct, aspd: t.aspdPct + m.aspdPct },
+      talentPct: { hp: t.hpPct + m.hpPct + (km.hpMult - 1) + sm.hpPct, atk: t.atkPct + m.atkPct + sm.atkPct, aspd: t.aspdPct + m.aspdPct + sm.aspdPct },
+      critBonus: sm.crit,
     }
     const s = computeStats({ ...base, equipment: gear })
     const bare = computeStats({ ...base, equipment: [] })
@@ -1959,7 +1983,7 @@ export class GameWorld {
     // Bonos de herramientas: energía y Pomodoro se suman a los del Bastión.
     const m = this.bastion.modifiers
     const b = this.equipBonuses
-    this.ultimate.chargeMult = m.energyChargeMult * (1 + b.energyPercent)
+    this.ultimate.chargeMult = m.energyChargeMult * (1 + b.energyPercent) * (1 + this.setMods.energyPct)
     this.pomodoro.bonusMult = m.pomodoroRewardMult * (1 + b.pomodoroPercent)
     if (!this.hasPassive('eclipseShield')) this.hero.shield = 0
   }
@@ -2004,7 +2028,8 @@ export class GameWorld {
       hpMult: m.enemyHpMult,
       attackSpeedMult: m.enemyAttackSpeedMult,
       regenRatio: m.enemyRegenRatio,
-      shieldRatio: m.enemyShieldRatio,
+      // El set Mareas y Hielo derrite parte de la barrera de escarcha.
+      shieldRatio: m.enemyShieldRatio * (1 - this.setMods.frostResist),
       damageMult: m.damageMult,
       critChance: m.critBonus,
     }
@@ -2320,6 +2345,7 @@ export class GameWorld {
         sunday.xpMultiplier *
         (rested ? BASTION.restedXpMult : 1) *
         (1 + this.equipBonuses.xpPercent) *
+        (1 + this.setMods.xpPct) *
         this.kingdomMods.xpMult *
         (1 + this.streakBonus),
     )
