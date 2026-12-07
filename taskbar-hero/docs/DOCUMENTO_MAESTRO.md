@@ -5,7 +5,7 @@
 > se titula «Taskbar Hero — Documento Maestro». Si algo de aquí contradice al código, manda el código
 > (`taskbar-hero/src/game/`), y el documento debe corregirse.
 >
-> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (Guardarropa cosmético: transfiguración, capas, tintes y yelmo oculto).
+> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (Ciudades en el horizonte, Bastión vivo e iconos pixel art de regiones y equipo).
 > Repositorio: `luisjimenez8686/MagiskOnWSALocal`, carpeta `taskbar-hero/`, rama de desarrollo `ccr-468d706a-rx12x1`.
 
 ---
@@ -553,6 +553,15 @@ Robledal (Bosque) +10 % madera/nivel · Piedrahonda (Catacumbas) +10 % piedra ·
 Escarchavela (Ciudadela de Escarcha) +3 % vida · Puerto Marea (Costa) +10 % trigo · Altaestrella (Astral) +4 % XP.
 Coste del nivel n→n+1: oro 2500 × 2,2^n, madera 60 × 1,9^n, piedra 6 × 1,8^n, trigo 40 × 1,9^n.
 
+**Ciudades en el horizonte** (`render/backgrounds/CityHorizon.ts`): la ciudad de la región se ve en el plano lejano del
+parallax (0,15x) y crece con su nivel. Nv.1 Aldea: tres chozas con humo · Nv.2 Pueblo: casas y atalaya de madera ·
+Nv.3 Villa: muralla, 2 torres y banderas · Nv.4 Ciudad: fortificada, torre del homenaje y ventanas cálidas al atardecer y de
+noche · Nv.5 Capital: monumento propio (Robledal: árbol-fortaleza · Piedrahonda: obeliscos con runas · Forjafuego: forja de
+dos chimeneas con brasas · Escarchavela: agujas de hielo · Puerto Marea: faro a rayas con linterna · Altaestrella:
+observatorio con telescopio). Paleta por bioma; se hornea una vez por (bioma, fase, nivel) con `toonPass` y el desvanecido
+de 24 px; por frame solo `drawImage` y las luces animadas (humo, ventanas, antorcha, runas, lava). Bioma → región con
+`REGION_OF_BIOME`.
+
 ### 8.4 Ejército (`ArmySystem`)
 - **Cuartel** niveles 1–5; plazas 6 / 12 / 20 / 30 / 40. Coste: oro 2000 × 2,3^n, madera 80 × 1,8^n, piedra 8 × 1,8^n, trigo 30 × 1,8^n.
 - Descarga de apoyo cada **1,5 s** si el enemigo está a menos de 150 px. Los soldados se dibujan detrás del héroe.
@@ -585,6 +594,16 @@ Base de operaciones con escena propia (fundido de 0,4 s entre expedición y Bast
 
 **Bien Descansado:** 3 s de buff por cada segundo en el Bastión (mínimo 10 s): XP x1,2 y oro x1,1.
 Visita automática del lunes tras el Refugio de Fin de Semana (8 s).
+
+**Bastión vivo** (`bastion/BastionLife.ts` lógica pura + `render/bastion/BastionTrophies.ts`; nada se guarda, todo se deriva):
+- **Expositor de trofeos** a la izquierda de la Herrería: `bossTrophiesMask` (6 bits, se recalcula a 1 Hz) marca los Jefes de
+  Región vencidos al menos una vez: hacha orca (Bosque), cráneo de trol (Catacumbas), cuerno carmesí (Volcán), cristal de
+  hielo (Páramo), colmillo de leviatán (Costa) y corona rota (Astral). Sin ganar, un clavo vacío. Se hornea por máscara.
+- **Brasero de la racha** entre la Herrería y la Plaza: 0 días brasas · 1–6 llama naranja (`#fb923c`/`#f97316`) · 7–13 azul
+  (`#38bdf8`/`#2563eb`) · 14–29 violeta (`#c084fc`/`#9333ea`) · 30+ dorada (`#fde047`/`#f59e0b`); 3 fotogramas horneados por
+  escalón y halo al atardecer y de noche.
+- **Mascotas que pasean:** la activa sigue junto a la fogata; las demás desbloqueadas (hasta 4 huecos) van y vienen entre
+  los edificios con pausas en los extremos (`petWalk`, sin asignaciones), con sus sprites `petHd`; las voladoras flotan.
 
 ---
 
@@ -793,7 +812,11 @@ Los actos se desbloquean con el avance real. Solo se guardan los actos leídos y
   - Se aplica a las 12 capas lejanas/medias, al suelo y a los edificios del Bastión. Los decorados del suelo llevan un aro de 1 px (`outlined`).
 - **Iconos del menú y del HUD** (`IconArt.ts`): pixel art 16x16 con contorno en lugar de emojis. Pestañas (mapa, yunque, escudo,
   corona, libro, engranaje), botón Menú (escudo heráldico), Bastión, racha (llama), Definitiva (rayo), música y clima
-  (sol, tormenta, niebla, ceniza, nieve) y candado cerrado/abierto (Guardarropa). Se generan una vez como data URL.
+  (sol, tormenta, niebla, ceniza, nieve) candado cerrado/abierto, las 7 regiones (pino, calavera, volcán, cristal de hielo, ola, estrella y remolino del Vacío),
+  las 3 ranuras (espada, coraza, pico) y los 3 encantamientos (fuego, hielo, rayo). Se generan una vez como data URL
+  (`iconUrl` / `getIconDataUrl`; `iconImg` crea el `<img>`; mapas `REGION_ICON`, `SLOT_ICON`, `ENCHANT_ICON`). Sustituyen a
+  los emojis en los nodos y la ficha del Mapa, las ciudades del Reino, las ranuras y la bóveda de Equipo, el Guardarropa,
+  la Forja (ranuras y encantamientos), el candado de la bóveda y la oferta del mercader.
 - **Paper-Doll de los héroes** (`equipmentVisuals.ts`, `HeroPaperDoll.ts`, `HeroPaperDollCache.ts`): el arma y la armadura
   equipadas se ven sobre el chibi HD.
   - Por `defId`: 15 estilos de arma (daga, espada, mandoble, hacha, gran hacha, martillo, espada rúnica, arco corto, arco
@@ -834,13 +857,14 @@ Guardado en archivo JSON con copias rotativas y Exportar/Importar → Base de i1
 Steamworks real: 20 logros, Steam Cloud y Rich Presence → Equipo por héroe con Paper-Doll (datos y guardado v11,
 sprites con arma/armadura visibles, pestaña Equipo con selector de héroe) → **Familias de arma, Grimorio A/B y Definitivas B**
 (guardado v12) → Game Feel: hitstop, tajos, parada de jefes y botín físico → **Guardarropa cosmético: transfiguración,
-8 capas, 8 tintes, ocultar yelmo/brillo y vista [Equipo] | [Guardarropa]** (guardado v13, actual).
+8 capas, 8 tintes, ocultar yelmo/brillo y vista [Equipo] | [Guardarropa]** (guardado v13) → **Ciudades en el horizonte
+(Nv.0–5 con monumentos de Capital), Bastión vivo (trofeos, llama de racha, mascotas que pasean) e iconos pixel art de
+regiones, ranuras, encantamientos y candados** (actual).
 
 ---
 
 ## 16. Ideas y pendientes conocidos
 - Trono del Vacío (región 7) y Libro Segundo de la Crónica.
-- Iconos pixel art también para los nodos del Mapa del Reino y las ranuras de equipo (hoy siguen con emojis).
 - Integración real con Steam Inventory (hoy es un stub).
 - Steam: poner el AppID real en `STEAM_RELEASE_APP_ID`, crear los 20 logros con sus API Names (§10.10) y subir
   `docs/steam_rich_presence_loc.vdf`; en Steam Cloud, cuota de 1 archivo `save.json` (≤ 8 MB).

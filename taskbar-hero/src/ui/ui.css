@@ -1788,3 +1788,18 @@ select {
 .wardrobe-section[hidden] {
   display: none;
 }
+
+.map-node .node-icon .pix-icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: 0;
+}
+
+.slot-icon .slot-pix {
+  width: 16px;
+  height: 16px;
+}
+
+button.lock .pix-icon {
+  vertical-align: -1px;
+}

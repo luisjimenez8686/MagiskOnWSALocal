@@ -1,3 +1,4 @@
+import { ENCHANT_ICON, iconImg, SLOT_ICON } from '../render/IconArt'
 import { CLASSES, type ClassId } from '../game/classes/ClassRegistry'
 import type { GameWorld } from '../game/GameWorld'
 import { formatNumber } from '../game/format'
@@ -32,7 +33,7 @@ export class ForgeSection {
           cb.playClick()
           this.refresh(world)
         },
-      }, `${SLOT_INFO[slot].icon} ${SLOT_INFO[slot].label}`)
+      }, iconImg(SLOT_ICON[slot]), ` ${SLOT_INFO[slot].label}`)
       this.slotButtons.set(slot, btn)
       slotRow.append(btn)
     }
@@ -60,7 +61,7 @@ export class ForgeSection {
           if (world.enchantWeapon(id, this.target()) === 'ok') cb.playClick()
           this.refresh(world)
         },
-      }, def.name)
+      }, iconImg(ENCHANT_ICON[id]), ` ${def.name}`)
       this.enchantButtons.set(id, btn)
       enchantRow.append(btn)
     }

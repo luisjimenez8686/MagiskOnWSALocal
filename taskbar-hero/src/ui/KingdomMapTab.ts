@@ -1,3 +1,4 @@
+import { iconImg, REGION_ICON, SLOT_ICON } from '../render/IconArt'
 import { powerVerdict, VERDICT_INFO } from '../game/progression/PowerRating'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
@@ -110,7 +111,7 @@ export class KingdomMapTab implements Tab {
           this.showBastion()
         },
       },
-      h('span', { class: 'node-icon' }, '🏰'),
+      h('span', { class: 'node-icon' }, iconImg('castle')),
       h('span', { class: 'node-label' }, 'Bastión'),
     )
     map.append(this.bastionNode)
@@ -188,7 +189,7 @@ export class KingdomMapTab implements Tab {
           this.refresh()
         },
       },
-      h('span', { class: 'node-icon' }, def.comingSoon ? '?' : def.icon),
+      h('span', { class: 'node-icon' }, def.comingSoon ? '?' : iconImg(REGION_ICON[id])),
       seal,
       flame,
       city,
@@ -252,11 +253,11 @@ export class KingdomMapTab implements Tab {
     const prog = s.regions[this.selected]
     this.card.style.setProperty('--rc', REGION_COLOR[this.selected])
     const isCrisis = s.crisisRegion === this.selected
-    setText(this.title, `${def.icon} ${def.name}${prog.sealObtained ? ' 🔰' : ''}`)
+    this.title.replaceChildren(iconImg(REGION_ICON[this.selected]), ` ${def.name}${prog.sealObtained ? ' 🔰' : ''}`)
     setText(this.crisis, isCrisis ? `🔥 Crisis del Día: ${def.crisisTitle} (+20% XP, +15% botín)` : def.crisisTitle)
     const dom = dominantLoot(this.selected)
     const slot = SLOT_LABEL[dom.slot]
-    setText(this.loot, `${slot.icon} ${Math.round(dom.weight * 100)}% ${slot.name}`)
+    this.loot.replaceChildren(iconImg(SLOT_ICON[dom.slot]), ` ${Math.round(dom.weight * 100)}% ${slot.name}`)
     const mech = MECHANICS[def.worldMechanic]
     setText(this.mechanic, `⚙️ ${mech.name}`)
     this.mechanic.title = mech.description

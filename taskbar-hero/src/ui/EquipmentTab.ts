@@ -1,3 +1,4 @@
+import { iconImg, SLOT_ICON } from '../render/IconArt'
 import { CLASS_IDS, CLASSES, type ClassId } from '../game/classes/ClassRegistry'
 import type { GameWorld } from '../game/GameWorld'
 import { LIMITS } from '../game/config'
@@ -11,7 +12,6 @@ import {
   isMarketable,
   ITEM_SLOTS,
   ITEM_STAT_KEYS,
-  itemIcon,
   MYTHIC_DEFS,
   RARITIES,
   RARITY_ORDER,
@@ -265,7 +265,7 @@ export class EquipmentTab implements Tab {
       el.style.borderColor = ''
       toggleClass(el, 'dim', false)
       el.title = `${info.label}: vacío`
-      el.append(h('div', { class: 'slot-icon muted' }, info.icon), h('div', { class: 'muted small' }, `[${info.label}]`))
+      el.append(h('div', { class: 'slot-icon muted' }, iconImg(SLOT_ICON[slot], 'slot-pix')), h('div', { class: 'muted small' }, `[${info.label}]`))
       return
     }
     const color = RARITIES[item.rarity].color
@@ -284,7 +284,7 @@ export class EquipmentTab implements Tab {
             this.refresh(this.world)
           },
         },
-        h('div', { class: 'slot-icon' }, itemIcon(item)),
+        h('div', { class: 'slot-icon' }, iconImg(SLOT_ICON[item.slot], 'slot-pix')),
         h('div', { class: 'slot-name', style: `color:${color}` }, item.name, item.enchant ? ` [${ENCHANTS[item.enchant].name}]` : ''),
         h('div', { class: 'muted small' }, mainStat(item)),
       ),
@@ -319,7 +319,7 @@ export class EquipmentTab implements Tab {
                 this.refresh(this.world)
               },
             },
-            h('span', { style: `color:${color}` }, `${itemIcon(w)} ${w.name}`),
+            h('span', { style: `color:${color}` }, iconImg(SLOT_ICON[w.slot]), ` ${w.name}`),
             h(
               'span',
               { class: 'muted small' },
@@ -336,7 +336,7 @@ export class EquipmentTab implements Tab {
               this.cb.playClick()
               this.refresh(this.world)
             },
-          }, w.locked ? '🔒' : '🔓'),
+          }, iconImg(w.locked ? 'lock_closed' : 'lock_open')),
           h('button', {
             class: 'sell',
             title: w.locked ? 'Desbloquéalo para venderlo' : `Vender por ${w.sellValue} oro`,

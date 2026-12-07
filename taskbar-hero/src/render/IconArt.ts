@@ -1,5 +1,7 @@
 import { fill, ooval, orect, ostroke, otri, oval, stroke, tri } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, type Ctx2D } from './sprites/pixelArt'
+import type { RegionId } from '../game/world/RegionRegistry'
+import type { Enchant, ItemSlot } from '../game/items/ItemCatalog'
 
 /**
  * Iconos del menú y del HUD en pixel art 16x16, en el estilo del Dragón Carmesí: cada pieza con su
@@ -26,10 +28,140 @@ export type IconId =
   | 'snow'
   | 'lock_closed'
   | 'lock_open'
+  | 'region_forest'
+  | 'region_catacombs'
+  | 'region_forge'
+  | 'region_frost'
+  | 'region_coast'
+  | 'region_astral'
+  | 'region_void'
+  | 'slot_weapon'
+  | 'slot_armor'
+  | 'slot_tool'
+  | 'enchant_fire'
+  | 'enchant_ice'
+  | 'enchant_lightning'
 
 const SIZE = 16
 
 const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
+  region_forest: (ctx) => {
+    // Pino del Bosque del Reino.
+    otri(ctx, 8, 1, 2, 8, 14, 8, '#16a34a')
+    otri(ctx, 8, 4, 1, 12, 15, 12, '#15803d')
+    tri(ctx, 8, 2, 5, 7, 8, 7, '#4ade80')
+    orect(ctx, 7, 12, 2, 3, '#78350f')
+  },
+  region_catacombs: (ctx) => {
+    // Calavera de las Catacumbas.
+    ooval(ctx, 8, 7, 5, 5, '#e7e5e4')
+    orect(ctx, 5, 11, 6, 3, '#d6d3d1')
+    fill(ctx, 5, 6, 2, 3, '#1c1917')
+    fill(ctx, 9, 6, 2, 3, '#1c1917')
+    fill(ctx, 8, 9, 1, 1, '#44403c')
+    for (let x = 6; x < 11; x += 2) px(ctx, x, 12, '#57534e')
+    fill(ctx, 5, 3, 3, 1, '#ffffff')
+  },
+  region_forge: (ctx) => {
+    // Volcán de la Fragua con lava.
+    otri(ctx, 8, 4, 1, 15, 15, 15, '#57534e')
+    tri(ctx, 8, 5, 4, 11, 8, 11, '#78716c')
+    fill(ctx, 6, 4, 5, 2, '#f97316')
+    fill(ctx, 7, 6, 2, 4, '#ea580c')
+    fill(ctx, 9, 9, 1, 3, '#f97316')
+    px(ctx, 6, 2, '#fde047')
+    px(ctx, 9, 1, '#fb923c')
+    px(ctx, 11, 2, '#fde047')
+  },
+  region_frost: (ctx) => {
+    // Cristal de hielo del Páramo.
+    otri(ctx, 8, 0, 4, 8, 12, 8, '#7dd3fc')
+    otri(ctx, 4, 8, 12, 8, 8, 15, '#38bdf8')
+    tri(ctx, 8, 2, 6, 8, 8, 8, '#f0f9ff')
+    otri(ctx, 2, 6, 1, 12, 5, 11, '#bae6fd')
+    otri(ctx, 14, 6, 15, 12, 11, 11, '#bae6fd')
+  },
+  region_coast: (ctx) => {
+    // Ola de la Costa Abisal.
+    ooval(ctx, 8, 11, 7, 3, '#0e7490')
+    ooval(ctx, 6, 8, 4, 4, '#0891b2', 10)
+    oval(ctx, 6, 7, 2, 2, '#22d3ee')
+    fill(ctx, 3, 5, 3, 1, '#ecfeff')
+    fill(ctx, 9, 6, 2, 1, '#ecfeff')
+    fill(ctx, 2, 12, 12, 1, '#164e63')
+  },
+  region_astral: (ctx) => {
+    // Estrella de la Ciudadela Astral.
+    otri(ctx, 8, 0, 5, 9, 11, 9, '#fde047')
+    otri(ctx, 0, 6, 16, 6, 8, 11, '#fde047')
+    otri(ctx, 8, 9, 2, 15, 6, 8, '#facc15')
+    otri(ctx, 8, 9, 14, 15, 10, 8, '#facc15')
+    fill(ctx, 6, 5, 4, 4, '#fde047')
+    fill(ctx, 7, 5, 2, 2, '#fef9c3')
+    px(ctx, 14, 1, '#c4b5fd')
+    px(ctx, 2, 2, '#c4b5fd')
+  },
+  region_void: (ctx) => {
+    // Remolino del Trono del Vacío.
+    ooval(ctx, 8, 8, 6, 6, '#4c1d95')
+    oval(ctx, 8, 8, 4, 4, '#2e1065')
+    oval(ctx, 8, 8, 2, 2, '#0c0a1a')
+    fill(ctx, 3, 7, 3, 1, '#a78bfa')
+    fill(ctx, 10, 9, 3, 1, '#a78bfa')
+    px(ctx, 8, 3, '#c4b5fd')
+    px(ctx, 8, 13, '#c4b5fd')
+  },
+  slot_weapon: (ctx) => {
+    // Espada en diagonal.
+    ostroke(ctx, 4, 12, 13, 3, 2, '#e5e7eb')
+    stroke(ctx, 6, 10, 13, 3, 1, '#ffffff')
+    ostroke(ctx, 2, 9, 7, 14, 1, '#ca8a04')
+    ostroke(ctx, 2, 14, 4, 12, 2, '#78350f')
+    px(ctx, 1, 15, '#facc15')
+  },
+  slot_armor: (ctx) => {
+    // Coraza con hombreras.
+    orect(ctx, 4, 4, 8, 10, '#9ca3af')
+    ooval(ctx, 3, 5, 2, 2, '#6b7280')
+    ooval(ctx, 12, 5, 2, 2, '#6b7280')
+    fill(ctx, 6, 3, 4, 2, '#1f2937')
+    fill(ctx, 5, 5, 2, 7, '#e5e7eb')
+    fill(ctx, 7, 8, 2, 1, '#facc15')
+    fill(ctx, 4, 12, 8, 1, '#4b5563')
+  },
+  slot_tool: (ctx) => {
+    // Pico de minero.
+    ostroke(ctx, 4, 14, 11, 5, 1, '#92400e')
+    ostroke(ctx, 6, 2, 14, 9, 2, '#9ca3af')
+    stroke(ctx, 7, 2, 13, 7, 1, '#e5e7eb')
+    px(ctx, 3, 15, '#78350f')
+  },
+  enchant_fire: (ctx) => {
+    // Encantamiento de Fuego.
+    otri(ctx, 3, 13, 13, 13, 8, 1, '#ef4444')
+    ooval(ctx, 8, 11, 5, 3, '#f97316')
+    tri(ctx, 5, 12, 11, 12, 8, 5, '#fb923c')
+    oval(ctx, 8, 12, 2, 1, '#fde047')
+    px(ctx, 12, 3, '#fde047')
+    px(ctx, 3, 5, '#fb923c')
+  },
+  enchant_ice: (ctx) => {
+    // Encantamiento de Hielo: copo con cristal central.
+    ostroke(ctx, 8, 1, 8, 15, 1, '#bae6fd')
+    ostroke(ctx, 2, 4, 14, 12, 1, '#bae6fd')
+    ostroke(ctx, 2, 12, 14, 4, 1, '#bae6fd')
+    ooval(ctx, 8, 8, 2, 2, '#38bdf8')
+    px(ctx, 8, 7, '#f0f9ff')
+  },
+  enchant_lightning: (ctx) => {
+    // Encantamiento de Rayo (violeta eléctrico).
+    otri(ctx, 10, 0, 3, 9, 9, 9, '#a78bfa')
+    otri(ctx, 7, 7, 13, 7, 5, 15, '#a78bfa')
+    fill(ctx, 6, 7, 4, 2, '#a78bfa')
+    tri(ctx, 9, 2, 5, 8, 8, 8, '#ede9fe')
+    px(ctx, 13, 2, '#facc15')
+    px(ctx, 2, 13, '#facc15')
+  },
   lock_closed: (ctx) => {
     // Candado de hierro cerrado: arco gris y cuerpo de latón con ojo de cerradura.
     ostroke(ctx, 5, 8, 5, 4, 2, '#9ca3af')
@@ -197,4 +329,32 @@ export function iconUrl(id: IconId): string {
   const url = c.toDataURL('image/png')
   cache.set(id, url)
   return url
+}
+
+/** Alias con el nombre del contrato de la UI: data URL del icono pixel art. */
+export const getIconDataUrl = iconUrl
+
+/** Icono de cada región del Mapa del Reino (incluido el Trono del Vacío). */
+export const REGION_ICON: Readonly<Record<RegionId, IconId>> = {
+  forest: 'region_forest',
+  catacombs: 'region_catacombs',
+  volcano: 'region_forge',
+  tundra: 'region_frost',
+  abyssal_coast: 'region_coast',
+  astral_citadel: 'region_astral',
+  void_throne: 'region_void',
+}
+
+export const SLOT_ICON: Readonly<Record<ItemSlot, IconId>> = { weapon: 'slot_weapon', armor: 'slot_armor', tool: 'slot_tool' }
+
+export const ENCHANT_ICON: Readonly<Record<Enchant, IconId>> = { fire: 'enchant_fire', ice: 'enchant_ice', lightning: 'enchant_lightning' }
+
+/** `<img>` pixel art listo para la UI (clase `pix-icon`). */
+export function iconImg(id: IconId, extraClass = ''): HTMLImageElement {
+  const img = document.createElement('img')
+  img.className = extraClass ? `pix-icon ${extraClass}` : 'pix-icon'
+  img.src = iconUrl(id)
+  img.alt = ''
+  img.draggable = false
+  return img
 }

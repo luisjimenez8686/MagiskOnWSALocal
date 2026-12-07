@@ -1,3 +1,4 @@
+import { iconImg, REGION_ICON } from '../render/IconArt'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import {
@@ -95,7 +96,7 @@ export class KingdomTab implements Tab {
       const row = h(
         'div',
         { class: 'row city-row' },
-        h('div', { class: 'grow' }, h('div', {}, `${REGIONS[id].icon} `, h('b', {}, def.name), ' ', title), info),
+        h('div', { class: 'grow' }, h('div', {}, iconImg(REGION_ICON[id]), ' ', h('b', {}, def.name), ' ', title), info),
         button,
       )
       cities.append(row)

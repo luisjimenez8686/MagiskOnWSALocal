@@ -12,7 +12,7 @@ import {
   type WardrobeResult,
 } from '../game/wardrobe/WardrobeSystem'
 import { t } from '../i18n'
-import { iconUrl } from '../render/IconArt'
+import { iconImg, iconUrl, SLOT_ICON, type IconId } from '../render/IconArt'
 import { h, setText, toggleClass } from './dom'
 import type { UiCallbacks } from './types'
 
@@ -136,9 +136,9 @@ export class WardrobeSection {
     for (const d of defs) {
       const open = unlocked.includes(d.defId)
       this.grid.append(
-        this.option(`${d.icon} ${d.name}`, current === d.defId, open, open ? d.name : t('wardrobe.locked', { hint: t('wardrobe.itemHint') }), () =>
+        this.option(d.name, current === d.defId, open, open ? d.name : t('wardrobe.locked', { hint: t('wardrobe.itemHint') }), () =>
           this.apply(this.world.setWardrobeTransmog(sel, slot, d.defId)),
-        ),
+        [], SLOT_ICON[slot]),
       )
     }
     if (have === 0) setText(this.note, `${t('wardrobe.emptyLooks')} ${t('wardrobe.dormant')}`)
@@ -175,7 +175,7 @@ export class WardrobeSection {
   }
 
   /** Una opción de la cuadrícula: activa resaltada, bloqueada atenuada con candado y sin clic. */
-  private option(label: string, active: boolean, open: boolean, tip: string, onPick: () => void, swatch: readonly string[] = []): HTMLElement {
+  private option(label: string, active: boolean, open: boolean, tip: string, onPick: () => void, swatch: readonly string[] = [], icon: IconId | null = null): HTMLElement {
     const btn = h(
       'button',
       {
@@ -189,6 +189,7 @@ export class WardrobeSection {
       swatch.length > 0
         ? h('span', { class: 'swatch' }, ...swatch.map((c) => h('i', { style: `background:${c}` })))
         : '',
+      icon ? iconImg(icon) : '',
       h('span', { class: 'wardrobe-name' }, label),
       open ? '' : h('img', { class: 'pix-icon lock-icon', src: iconUrl('lock_closed'), alt: '' }),
     )
