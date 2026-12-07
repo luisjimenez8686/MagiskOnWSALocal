@@ -1,11 +1,16 @@
+import { CLASS_IDS, type ClassId } from '../classes/ClassRegistry'
 import { LIMITS } from '../config'
-import { RARITY_ORDER, rarityIndex, type Item, type ItemSlot, type Rarity } from './ItemCatalog'
+import { CLASS_WEAPON_KIND, getItemDef, RARITY_ORDER, rarityIndex, weaponKindOf, type Item, type ItemSlot, type Rarity } from './ItemCatalog'
+
+/** Las 3 ranuras equipadas de un héroe. */
+export type Loadout = Record<ItemSlot, Item | null>
 
 /**
- * Bóveda del jugador: 3 ranuras equipadas + inventario acotado. Funciones puras sobre los datos.
+ * Bóveda del jugador: cada uno de los 3 héroes tiene sus 3 ranuras equipadas (`equippedByClass`)
+ * y comparten un inventario acotado. Funciones puras sobre los datos.
  */
 export interface InventoryState {
-  equipped: Record<ItemSlot, Item | null>
+  equippedByClass: Record<ClassId, Loadout>
   items: Item[]
   /** Siguiente número de serie local para Legendarios/Míticos. */
   nextSerial: number
@@ -15,12 +20,46 @@ export interface InventoryState {
   mythicsFound: number[]
 }
 
-export function newInventory(): InventoryState {
-  return { equipped: { weapon: null, armor: null, tool: null }, items: [], nextSerial: 1, discovered: [], mythicsFound: [] }
+export function emptyLoadout(): Loadout {
+  return { weapon: null, armor: null, tool: null }
 }
 
-export function equippedList(inv: InventoryState): (Item | null)[] {
-  return [inv.equipped.weapon, inv.equipped.armor, inv.equipped.tool]
+export function newInventory(): InventoryState {
+  return {
+    equippedByClass: { warrior: emptyLoadout(), archer: emptyLoadout(), mage: emptyLoadout() },
+    items: [],
+    nextSerial: 1,
+    discovered: [],
+    mythicsFound: [],
+  }
+}
+
+export function loadoutOf(inv: InventoryState, classId: ClassId): Loadout {
+  return inv.equippedByClass[classId]
+}
+
+/** Arma, armadura y herramienta de un héroe. */
+export function equippedList(inv: InventoryState, classId: ClassId): (Item | null)[] {
+  const l = inv.equippedByClass[classId]
+  return [l.weapon, l.armor, l.tool]
+}
+
+/** Todo lo equipado por los 3 héroes (para candados, búsquedas y la Ascensión). */
+export function allEquipped(inv: InventoryState): (Item | null)[] {
+  const out: (Item | null)[] = []
+  for (const id of CLASS_IDS) out.push(...equippedList(inv, id))
+  return out
+}
+
+/**
+ * ¿Puede este héroe usar el objeto? Armaduras y herramientas, todos. Armas: solo las de su tipo
+ * (Paladín cuerpo a cuerpo, Montaraz a distancia, Archimago mágica); los Míticos sin tipo, cualquiera.
+ */
+export function canEquip(item: Item, classId: ClassId): boolean {
+  if (item.slot !== 'weapon') return true
+  const def = getItemDef(item.defId)
+  const kind = def ? weaponKindOf(def) : null
+  return kind === null || kind === CLASS_WEAPON_KIND[classId]
 }
 
 export type AddResult = { added: true } | { added: false; soldFor: number }
@@ -68,23 +107,28 @@ function weakestUnlocked(inv: InventoryState): Item | null {
   return best
 }
 
-/** Equipa un objeto de la bóveda en su ranura; el que estaba vuelve a la bóveda (intercambio). */
-export function equipItem(inv: InventoryState, instanceId: string): boolean {
+/**
+ * Equipa un objeto de la bóveda en la ranura de un héroe; el que estaba vuelve a la bóveda
+ * (intercambio). Falla si el arma no es del tipo de su clase.
+ */
+export function equipItem(inv: InventoryState, instanceId: string, classId: ClassId): boolean {
   const idx = inv.items.findIndex((w) => w.instanceId === instanceId)
   const item = inv.items[idx]
-  if (!item) return false
+  if (!item || !canEquip(item, classId)) return false
+  const loadout = inv.equippedByClass[classId]
   inv.items.splice(idx, 1)
-  const prev = inv.equipped[item.slot]
+  const prev = loadout[item.slot]
   if (prev) inv.items.splice(idx, 0, prev)
-  inv.equipped[item.slot] = item
+  loadout[item.slot] = item
   return true
 }
 
-export function unequipSlot(inv: InventoryState, slot: ItemSlot): boolean {
-  const item = inv.equipped[slot]
+export function unequipSlot(inv: InventoryState, slot: ItemSlot, classId: ClassId): boolean {
+  const loadout = inv.equippedByClass[classId]
+  const item = loadout[slot]
   if (!item || inv.items.length >= LIMITS.inventory) return false
   inv.items.push(item)
-  inv.equipped[slot] = null
+  loadout[slot] = null
   return true
 }
 
@@ -109,14 +153,14 @@ export function sellByRarity(inv: InventoryState, rarities: readonly Rarity[]): 
 }
 
 export function toggleLock(inv: InventoryState, instanceId: string): boolean {
-  const item = inv.items.find((w) => w.instanceId === instanceId) ?? equippedList(inv).find((w) => w?.instanceId === instanceId)
+  const item = inv.items.find((w) => w.instanceId === instanceId) ?? allEquipped(inv).find((w) => w?.instanceId === instanceId)
   if (!item) return false
   item.locked = !item.locked
   return true
 }
 
 export function findItem(inv: InventoryState, instanceId: string): Item | null {
-  return inv.items.find((w) => w.instanceId === instanceId) ?? equippedList(inv).find((w) => w?.instanceId === instanceId) ?? null
+  return inv.items.find((w) => w.instanceId === instanceId) ?? allEquipped(inv).find((w) => w?.instanceId === instanceId) ?? null
 }
 
 export { RARITY_ORDER }

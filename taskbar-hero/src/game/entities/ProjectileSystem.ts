@@ -1,7 +1,8 @@
+import type { Enchant } from '../items/ItemCatalog'
 import type { Enemy } from './Enemy'
 
 export type ProjectileKind = 'arrow' | 'fireball'
-/** Quién lo disparó: solo los del héroe aplican quemadura de clase y encantamientos. */
+/** Quién lo disparó: los del héroe aplican quemadura de clase y encantamiento; los del grupo, el encantamiento de SU arma. */
 export type ProjectileOwner = 'hero' | 'pet' | 'support'
 
 export interface Projectile {
@@ -18,6 +19,8 @@ export interface Projectile {
   owner: ProjectileOwner
   /** Etiqueta flotante (nombre del espectador en ataques de apoyo). */
   label: string | null
+  /** Encantamiento del arma de quien dispara (compañeros del grupo). */
+  enchant: Enchant | null
 }
 
 export interface ProjectileHit {
@@ -42,6 +45,7 @@ export class ProjectileSystem {
     burn: boolean,
     owner: ProjectileOwner = 'hero',
     label: string | null = null,
+    enchant: Enchant | null = null,
   ): void {
     this.projectiles.push({
       kind,
@@ -53,6 +57,7 @@ export class ProjectileSystem {
       burn,
       targetId: target.id,
       age: 0,
+      enchant,
       owner,
       label,
     })

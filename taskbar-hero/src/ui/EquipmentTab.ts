@@ -146,7 +146,7 @@ export class EquipmentTab implements Tab {
 
     const inv = p.inventory
     const eq = ITEM_SLOTS.map((s) => {
-      const it = inv.equipped[s]
+      const it = inv.equippedByClass[p.classId][s]
       return it ? `${it.instanceId}${it.enchant ?? ''}${it.locked ? 'L' : ''}` : '-'
     }).join(',')
     const sig = `${this.filter}|${eq}|${inv.items.map((w) => `${w.instanceId}${w.locked ? 'L' : ''}`).join(',')}`
@@ -156,7 +156,7 @@ export class EquipmentTab implements Tab {
     this.pets.refresh(world)
     if (sig === this.signature) return
     this.signature = sig
-    for (const slot of ITEM_SLOTS) this.renderSlot(slot, inv.equipped[slot])
+    for (const slot of ITEM_SLOTS) this.renderSlot(slot, inv.equippedByClass[p.classId][slot])
     this.renderGrid(this.filter === 'all' ? inv.items : inv.items.filter((w) => w.slot === this.filter))
     this.collection.replaceChildren(
       'Colección: ',

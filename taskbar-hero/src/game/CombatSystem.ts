@@ -352,6 +352,8 @@ export class CombatSystem {
     if (p.label) this.fx.text(p.label, enemy.centerX, enemy.feetY - enemy.height - 18, 'info', '#c4b5fd')
     this.damageEnemy(enemy, p.damage, p.crit, p.owner === 'hero' ? 'auto' : 'pet')
     if (p.owner === 'hero' && p.label === null) this.cleave(enemy, p.damage)
+    // Compañeros: heredan el encantamiento de SU arma (escalado con el daño del proyectil).
+    if (p.owner === 'support' && p.enchant && !enemy.dead) this.applyEnchantOf(p.enchant, enemy, p.damage)
     if (p.owner !== 'hero' || enemy.dead) return
     const atk = this.hooks.effectiveStats().attack
     this.skillProcs(enemy, atk)
@@ -389,6 +391,10 @@ export class CombatSystem {
   private applyEnchant(enemy: Enemy, attack: number): void {
     const enchant = this.hooks.enchant()
     if (!enchant || enemy.dead) return
+    this.applyEnchantOf(enchant, enemy, attack)
+  }
+
+  private applyEnchantOf(enchant: Enchant, enemy: Enemy, attack: number): void {
     const colors = ENCHANTS[enchant].particles
     this.fx.particles.puff(enemy.centerX, enemy.centerY, colors, 3, 6)
     switch (enchant) {
@@ -426,10 +432,18 @@ export class CombatSystem {
   }
 
   /** Proyectil de apoyo (mascota o espectador de Twitch) contra el enemigo actual. */
-  fireSupport(kind: ProjectileKind, x: number, y: number, damage: number, owner: ProjectileOwner, label: string | null = null): boolean {
+  fireSupport(
+    kind: ProjectileKind,
+    x: number,
+    y: number,
+    damage: number,
+    owner: ProjectileOwner,
+    label: string | null = null,
+    enchant: Enchant | null = null,
+  ): boolean {
     const enemy = this.enemy
     if (!enemy || enemy.dead || this.hero.dead) return false
-    this.projectiles.fire(kind, x, y, enemy, Math.max(1, Math.round(damage)), false, false, owner, label)
+    this.projectiles.fire(kind, x, y, enemy, Math.max(1, Math.round(damage)), false, false, owner, label, enchant)
     return true
   }
 

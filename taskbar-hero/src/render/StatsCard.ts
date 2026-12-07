@@ -61,7 +61,7 @@ export function renderStatsCard(world: GameWorld, sprites: SpriteLibrary, now: n
   ctx.font = `bold 12px ${FONT}`
   ctx.fillStyle = '#e5e7eb'
   ctx.fillText(`${CLASSES[p.classId].name} Nv. ${p.level}`, 22, 222)
-  const weapon = p.inventory.equipped.weapon
+  const weapon = p.inventory.equippedByClass[p.classId].weapon
   if (weapon) {
     ctx.font = `10px ${FONT}`
     ctx.fillStyle = RARITIES[weapon.rarity].color

@@ -28,7 +28,7 @@ import {
   type MythicPassive,
   type Rarity,
 } from './items/ItemCatalog'
-import { addToInventory, equippedList, equipItem, sellByRarity, sellItem, stampNewItem, toggleLock, unequipSlot } from './items/Inventory'
+import { addToInventory, canEquip, equippedList, equipItem, findItem, sellByRarity, sellItem, stampNewItem, toggleLock, unequipSlot } from './items/Inventory'
 import { LocalMockInventoryProvider, type DropContext, type GrantedItem, type IInventoryProvider } from './integrations/InventoryBridge'
 import { PomodoroSystem } from './PomodoroSystem'
 import { ascend, buyPerk, perkModifiers, type PerkId } from './progression/AscensionSystem'
@@ -131,6 +131,23 @@ const RESOURCE_SPARK = {
   wheat: ['#facc15', '#fde047', '#fef9c3'],
 } as const
 
+/** Lo que el equipo propio de un compañero aporta a su apoyo. */
+export interface CompanionGear {
+  attack: number
+  maxHp: number
+  /** Multiplicador de la Bendición del Paladín (arma × armadura, 1..maxHealFactor). */
+  healFactor: number
+  /** Encantamiento de SU arma (lo heredan sus proyectiles). */
+  enchant: Enchant | null
+}
+
+const NO_COMPANION_GEAR: CompanionGear = { attack: 0, maxHp: 0, healFactor: 1, enchant: null }
+
+export const COMPANION_GEAR = {
+  /** Tope de la Bendición por equipo del Paladín compañero. */
+  maxHealFactor: 2,
+} as const
+
 export class GameWorld {
   progress: PlayerProgress = newProgress()
   settings: Settings = { ...DEFAULT_SETTINGS }
@@ -154,6 +171,11 @@ export class GameWorld {
   private armyTimer = 0
   /** Los otros dos héroes del grupo, en fila detrás del líder. */
   companions: Companion[] = []
+  /**
+   * Stats de cada compañero con SU arma y armadura (nunca su herramienta: los bonos económicos son
+   * solo del líder). Escalan su apoyo; se recalculan con las stats del líder.
+   */
+  companionStats: Record<ClassId, CompanionGear> = { warrior: NO_COMPANION_GEAR, archer: NO_COMPANION_GEAR, mage: NO_COMPANION_GEAR }
   /** Origen de los objetos (local hoy, Steam Inventory mañana). */
   readonly items: IInventoryProvider
   private auraTimer = 0
@@ -306,7 +328,7 @@ export class GameWorld {
       onHeroAttack: () => this.ultimate.charge(ULTIMATE.perAttack),
       lifestealBonus: () => this.weatherMods.lifestealBonus,
       enemyAttackSpeedMult: () => this.weatherMods.enemyAttackSpeedMult,
-      enchant: () => this.progress.inventory.equipped.weapon?.enchant ?? null,
+      enchant: () => this.progress.inventory.equippedByClass[this.progress.classId].weapon?.enchant ?? null,
       damageMult: (e) =>
         this.bestiary.damageMult(e.def.id) *
         this.mechanic.damageMult *
@@ -490,7 +512,7 @@ export class GameWorld {
         critMultiplier: e.critMultiplier,
         maxHp: this.stats.maxHp,
         defensePercent: this.equipBonuses.defensePercent,
-        extraDps: e.attack * (this.armyMods.meleeDps + this.armyMods.rangedDps + this.partyDps),
+        extraDps: e.attack * (this.armyMods.meleeDps + this.armyMods.rangedDps) + this.partyDps,
       }),
     )
   }
@@ -787,18 +809,29 @@ export class GameWorld {
     this.requestSave()
   }
 
-  equip(instanceId: string): void {
-    if (equipItem(this.progress.inventory, instanceId)) {
-      this.refreshStats('keepRatio')
-      this.requestSave()
-    }
+  /** Equipa un objeto de la bóveda en un héroe (por defecto, el líder). */
+  equip(instanceId: string, classId: ClassId = this.progress.classId): boolean {
+    if (!equipItem(this.progress.inventory, instanceId, classId)) return false
+    this.onEquipmentChanged(classId)
+    return true
   }
 
-  unequip(slot: ItemSlot): void {
-    if (unequipSlot(this.progress.inventory, slot)) {
-      this.refreshStats('keepRatio')
-      this.requestSave()
-    }
+  unequip(slot: ItemSlot, classId: ClassId = this.progress.classId): boolean {
+    if (!unequipSlot(this.progress.inventory, slot, classId)) return false
+    this.onEquipmentChanged(classId)
+    return true
+  }
+
+  /** ¿Puede ese héroe equipar ese objeto de la bóveda? (las armas, solo las de su tipo) */
+  canEquip(instanceId: string, classId: ClassId): boolean {
+    const it = findItem(this.progress.inventory, instanceId)
+    return it !== null && canEquip(it, classId)
+  }
+
+  private onEquipmentChanged(classId: ClassId): void {
+    this.refreshStats('keepRatio')
+    this.fx.bus.emit({ type: 'hero_equipment_changed', classId })
+    this.requestSave()
   }
 
   /** Vende un objeto de la bóveda (los bloqueados 🔒 no se venden). */
@@ -1222,10 +1255,10 @@ export class GameWorld {
     this.pet.feetY = this.feetY
   }
 
-  /** Apoyo del grupo como fracción del ataque del líder. */
+  /** Daño por segundo de apoyo del grupo (con el ataque propio de cada compañero). */
   private get partyDps(): number {
     let r = 0
-    for (const c of this.companions) r += partyDpsRatio(c.classId, this.progress.mastery[c.classId].level)
+    for (const c of this.companions) r += this.companionStats[c.classId].attack * partyDpsRatio(c.classId, this.progress.mastery[c.classId].level)
     return r
   }
 
@@ -1254,14 +1287,17 @@ export class GameWorld {
       if (!c.update(dt, h.centerX, this.feetY, moving, act)) continue
       const mult = companionMult(ms[c.classId].level)
       const top = c.feetY - 30
+      const gear = this.companionStats[c.classId]
       if (c.classId === 'warrior') {
-        const amount = Math.max(1, Math.round(h.maxHp * PARTY.warrior.healRatio * mult))
+        // La Bendición crece con el arma y la armadura del propio Paladín.
+        const amount = Math.max(1, Math.round(h.maxHp * PARTY.warrior.healRatio * mult * gear.healFactor))
         h.heal(amount)
         this.fx.text(`+${amount}`, h.centerX, h.feetY - h.height - 4, 'heal')
         this.fx.particles.puff(h.centerX, h.centerY, ['#fde68a', '#fef9c3', '#ffffff'], 4, 8)
       } else {
         const ratio = c.classId === 'archer' ? PARTY.archer.damageRatio : PARTY.mage.damageRatio
-        this.combat.fireSupport(c.classId === 'archer' ? 'arrow' : 'fireball', c.centerX + 10, top, this.effectiveStats().attack * ratio * mult, 'support')
+        // Daño con SU ataque (su arma) y SU encantamiento.
+        this.combat.fireSupport(c.classId === 'archer' ? 'arrow' : 'fireball', c.centerX + 10, top, gear.attack * ratio * mult, 'support', null, gear.enchant)
       }
     }
   }
@@ -1437,10 +1473,11 @@ export class GameWorld {
     return 'ok'
   }
 
-  enchantWeapon(enchant: Enchant): 'ok' | 'gold' | 'none' {
+  /** Encanta el arma del héroe indicado (por defecto, el líder). */
+  enchantWeapon(enchant: Enchant, classId: ClassId = this.progress.classId): 'ok' | 'gold' | 'none' {
     const cost = enchantCost(this.progress.wave, this.forgeCostMult)
     if (this.progress.gold < cost) return 'gold'
-    if (!enchantEquipped(this.progress.inventory, enchant)) return 'none'
+    if (!enchantEquipped(this.progress.inventory, enchant, classId)) return 'none'
     this.progress.gold -= cost
     const h = this.hero
     const def = ENCHANTS[enchant]
@@ -1448,7 +1485,7 @@ export class GameWorld {
     this.fx.particles.puff(h.centerX, h.centerY, def.particles, 10, 12)
     this.fx.events.push({ type: 'boost' })
     this.fx.bus.emit({ type: 'forge_used', kind: 'enchant' })
-    this.requestSave()
+    this.onEquipmentChanged(classId)
     return 'ok'
   }
 
@@ -1609,7 +1646,7 @@ export class GameWorld {
     const skills = skillSet(p.classId, p.level)
     this.skills = m.cleave > skills.cleaveRatio ? { ...skills, cleaveRatio: m.cleave } : skills
     // Lo comprado rinde según el nivel del héroe (ventaja limitada).
-    const gear = attunedEquipment(equippedList(p.inventory), p.level, p.wave)
+    const gear = attunedEquipment(equippedList(p.inventory, p.classId), p.level, p.wave)
     const eq = computeEquipmentBonuses(gear, em)
     // Égida Bendita suma a la defensa del equipo (tope total 75%).
     const def = t.defense + m.defense
@@ -1634,8 +1671,39 @@ export class GameWorld {
     })
   }
 
+  /**
+   * Stats de un compañero con su arma y armadura (su herramienta no cuenta), sus propios Talentos y
+   * Maestría, y los mismos multiplicadores globales que el líder (Ascensión, mascotas, Reino).
+   */
+  private computeCompanion(classId: ClassId): CompanionGear {
+    const p = this.progress
+    const l = p.inventory.equippedByClass[classId]
+    const gear = attunedEquipment([l.weapon, l.armor, null], p.level, p.wave)
+    const t = talentBonuses(p.talents, classId)
+    const m = masteryBonuses(p.mastery, classId)
+    const km = this.kingdomMods
+    const base = {
+      level: p.level,
+      classId,
+      upgrades: p.upgrades,
+      attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult * km.attackMult,
+      equipmentMult: this.bastion.modifiers.equipmentStatMult,
+      talentPct: { hp: t.hpPct + m.hpPct + (km.hpMult - 1), atk: t.atkPct + m.atkPct, aspd: t.aspdPct + m.aspdPct },
+    }
+    const s = computeStats({ ...base, equipment: gear })
+    const bare = computeStats({ ...base, equipment: [] })
+    const ratio = Math.sqrt((s.attack / Math.max(1, bare.attack)) * (s.maxHp / Math.max(1, bare.maxHp)))
+    return {
+      attack: s.attack,
+      maxHp: s.maxHp,
+      healFactor: Math.min(COMPANION_GEAR.maxHealFactor, Math.max(1, ratio)),
+      enchant: l.weapon?.enchant ?? null,
+    }
+  }
+
   private refreshStats(mode: 'keepRatio' | 'healDiff' | 'full'): void {
     this.stats = this.computeStats()
+    for (const id of CLASS_IDS) this.companionStats[id] = id === this.progress.classId ? NO_COMPANION_GEAR : this.computeCompanion(id)
     this.syncParty()
     this.hero.setMaxHp(this.stats.maxHp, mode)
     // Bonos de herramientas: energía y Pomodoro se suman a los del Bastión.

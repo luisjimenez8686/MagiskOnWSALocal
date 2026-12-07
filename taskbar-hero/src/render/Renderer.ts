@@ -375,7 +375,7 @@ export class Renderer {
 
     const top = this.drawCombatant(hero, sheet, false, 1)
     if (hero.dead) return
-    const enchant = world.progress.inventory.equipped.weapon?.enchant
+    const enchant = world.progress.inventory.equippedByClass[world.progress.classId].weapon?.enchant
     if (enchant) {
       // Chispa del encantamiento junto al arma.
       const t = Math.floor(world.biome.time * 8)

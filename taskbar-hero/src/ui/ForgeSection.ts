@@ -79,7 +79,7 @@ export class ForgeSection {
       setText(btn, `3 ${RARITIES[r].label} → ${RARITIES[nextRarity(r)].label} (${Math.min(have, 3)}/3 · ${formatNumber(cost)} oro)`)
       setDisabled(btn, have < 3 || p.gold < cost)
     }
-    const w = p.inventory.equipped.weapon
+    const w = p.inventory.equippedByClass[p.classId].weapon
     const cost = enchantCost(p.wave, world.forgeCostMult)
     const current = w?.enchant ? ENCHANTS[w.enchant] : null
     setText(

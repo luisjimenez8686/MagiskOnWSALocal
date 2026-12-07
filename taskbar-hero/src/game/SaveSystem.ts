@@ -1,6 +1,6 @@
 import { parseTalents, type TalentState } from './classes/TalentSystem'
 import { parseHeroPath, type HeroPathState } from './classes/HeroPath'
-import { isClassId, type ClassId } from './classes/ClassRegistry'
+import { CLASS_IDS, isClassId, type ClassId } from './classes/ClassRegistry'
 import { LIMITS } from './config'
 import {
   getItemDef,
@@ -14,7 +14,7 @@ import {
   type ItemStats,
   type Rarity,
 } from './items/ItemCatalog'
-import { newInventory, type InventoryState } from './items/Inventory'
+import { allEquipped, newInventory, type InventoryState } from './items/Inventory'
 import { newProgress, type PlayerProgress } from './Progress'
 import { parseKingdom, type KingdomState } from './kingdom/KingdomSystem'
 import { parseMastery, type MasteryState } from './classes/ClassMastery'
@@ -52,9 +52,12 @@ import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type
  * 10: curva de XP lenta (`xpToNextLevel = 120·nv^2.35 + 80·nv`) y racha ampliada (cofres de hito,
     título, Llama del Veterano, calendario). Un guardado ≤9 conserva su nivel y recalcula la XP para
     mantener el mismo % de progreso hacia el siguiente nivel; sin racha previa → 1 Escudo de bienvenida.
+ * 11: equipo por héroe (`vault.equippedByClass`: arma/armadura/herramienta de cada uno de los 3 héroes)
+    y bóveda de 36. Un guardado ≤10 pasa su único equipo (`vault.equipped`) al héroe activo y deja a los
+    otros dos sin nada; ningún objeto se pierde.
  * `migrateSave` acepta cualquiera de ellas y rellena lo que falte con valores por defecto.
  */
-export const SAVE_VERSION = 10
+export const SAVE_VERSION = 11
 
 /** Formato persistido (archivo `saves/save.json` en escritorio, localStorage en el navegador). */
 export interface SaveData {
@@ -198,29 +201,39 @@ function parseItem(v: unknown, fallbackNow: number): Item | null {
   return item
 }
 
-function parseVault(o: Obj, now: number): InventoryState {
+function parseVault(o: Obj, now: number, activeClass: ClassId): InventoryState {
   const inv = newInventory()
   const vault = asObj(o['vault'])
   const legacy = o['vault'] === undefined
-  const eq = asObj(vault['equipped'])
-  if (legacy) {
-    const w = parseItem(o['equippedWeapon'], now)
-    if (w && w.slot === 'weapon') inv.equipped.weapon = w
-  } else {
+  const byClass = asObj(vault['equippedByClass'])
+  const seen = new Set<string>()
+  const parseLoadout = (raw: unknown, classId: ClassId): void => {
+    const eq = asObj(raw)
     for (const slot of SLOTS) {
       const it = parseItem(eq[slot], now)
-      if (it && it.slot === slot) inv.equipped[slot] = it
+      if (!it || it.slot !== slot || seen.has(it.instanceId)) continue
+      seen.add(it.instanceId)
+      inv.equippedByClass[classId][slot] = it
     }
+  }
+  if (legacy) {
+    const w = parseItem(o['equippedWeapon'], now)
+    if (w && w.slot === 'weapon') inv.equippedByClass[activeClass].weapon = w
+  } else if (vault['equippedByClass'] !== undefined) {
+    for (const id of CLASS_IDS) parseLoadout(byClass[id], id)
+  } else {
+    // ≤ v10: un solo equipo → pasa al héroe activo; los otros dos empiezan sin nada.
+    parseLoadout(vault['equipped'], activeClass)
   }
   const rawItems = legacy ? o['inventory'] : vault['items']
   const items = Array.isArray(rawItems) ? rawItems : []
   inv.items = items
     .map((x) => parseItem(x, now))
-    .filter((w): w is Item => w !== null)
+    .filter((w): w is Item => w !== null && !seen.has(w.instanceId))
     .slice(0, LIMITS.inventory)
   // Números de serie: los antiguos Legendarios reciben uno nuevo al migrar.
   let next = int(vault['nextSerial'], 1, 1)
-  const all = [...inv.items, ...SLOTS.map((s) => inv.equipped[s])]
+  const all = [...inv.items, ...allEquipped(inv)]
   for (const it of all) if (it?.serial !== undefined) next = Math.max(next, it.serial + 1)
   for (const it of all) {
     if (it && it.serial === undefined && (it.rarity === 'legendary' || it.rarity === 'mythic' || it.rarity === 'celestial')) it.serial = next++
@@ -321,7 +334,7 @@ export function migrateSave(raw: unknown): LoadedGame {
   progress.upgrades = parseUpgrades(o['upgrades'])
   progress.classId = isClassId(o['selectedClass']) ? o['selectedClass'] : 'warrior'
   const savedAt = o['lastSavedTimestamp'] ?? o['savedAt']
-  progress.inventory = parseVault(o, typeof savedAt === 'number' && Number.isFinite(savedAt) ? savedAt : 0)
+  progress.inventory = parseVault(o, typeof savedAt === 'number' && Number.isFinite(savedAt) ? savedAt : 0, progress.classId)
   progress.ascension = parseAscension(o['ascension'])
   progress.ascension.bestWave = Math.max(progress.ascension.bestWave, progress.wave)
   progress.pets = parsePets(o['pets'])

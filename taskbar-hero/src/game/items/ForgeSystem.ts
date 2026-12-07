@@ -1,3 +1,4 @@
+import type { ClassId } from '../classes/ClassRegistry'
 import type { Rng } from '../types'
 import { generateItem, RARITY_ORDER, type Enchant, type Item, type ItemSlot, type Rarity } from './ItemCatalog'
 import type { InventoryState } from './Inventory'
@@ -112,9 +113,9 @@ export function fuseItems(inv: InventoryState, instanceIds: readonly string[], w
   return result
 }
 
-/** Encanta el arma equipada. Devuelve false si no hay arma o ya tiene ese encantamiento. */
-export function enchantEquipped(inv: InventoryState, enchant: Enchant): boolean {
-  const w = inv.equipped.weapon
+/** Encanta el arma equipada de un héroe. Devuelve false si no hay arma o ya tiene ese encantamiento. */
+export function enchantEquipped(inv: InventoryState, enchant: Enchant, classId: ClassId): boolean {
+  const w = inv.equippedByClass[classId].weapon
   if (!w || w.enchant === enchant) return false
   w.enchant = enchant
   return true

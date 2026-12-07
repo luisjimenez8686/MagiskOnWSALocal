@@ -55,6 +55,7 @@ export type DomainEvent =
   | { type: 'camp_started' }
   | { type: 'chat_command'; command: string }
   | { type: 'achievement_unlocked'; id: string }
+  | { type: 'hero_equipment_changed'; classId: ClassId }
 
 export type DomainEventType = DomainEvent['type']
 export type EventOf<T extends DomainEventType> = Extract<DomainEvent, { type: T }>
