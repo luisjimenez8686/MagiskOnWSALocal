@@ -158,10 +158,14 @@ src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
                        HdMonsters (plantilla de humanoides: goblin, orco, esqueleto, encapuchado, caballero, naga...)
                        y HdCreatures (lobo, espectros, murciélago, wyvern, fuego fatuo, gólem) en el estilo del Dragón
                        Carmesí: cada parte con contorno propio (`hdDraw`: óvalos, trazos y triángulos con contorno)
+  MapArt.ts            Ilustración pixel art del Mapa del Reino (172x62 escalada sin suavizado): mar, costas, paisaje
+                       por región, caminos, Bastión y niebla en lo bloqueado; solo se repinta al desbloquear
   StatsCard.ts         Tarjeta RPG 520x280 exportable
 src/audio/             SoundSystem (efectos) y MusicPlayer (música: AudioContext y volumen propios, fundidos
                        con rampas, generador planificado cada 250 ms, pistas locales como Blob URL)
 src/ui/                Panel desplegable (Mapa, Mejoras, Equipo, Reino, Progreso, Ajustes) y modales
+                       (estética "Pack B" en ui.css: marco de madera con ribete de oro, pestañas en relieve,
+                       cintas de sección y botones de latón; el panel va con z-index sobre HUD y barra de XP)
                        (StorySection en Progreso + StoryModal: diálogos con retrato y paginado)
 src/platform/          SteamBridge (stub)
 src/input/             Puntero, hit-testing y click-through

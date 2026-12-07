@@ -1363,3 +1363,237 @@ select {
 .mastery-perk.on {
   opacity: 1;
 }
+
+/* ==========================================================================
+   Pack B: menú de madera y oro + Mapa del Reino ilustrado
+   ========================================================================== */
+.panel {
+  /* Por encima de la barra de XP y del HUD, que quedan debajo del panel abierto. */
+  z-index: 10;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(200, 164, 93, 0.10), transparent 65%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0 2px, transparent 2px 5px),
+    linear-gradient(180deg, #2b2119 0%, #1d1611 100%);
+  border: 2px solid #1a120b;
+  box-shadow:
+    inset 0 0 0 1px #c8a45d,
+    inset 0 0 0 3px #3d2c1e,
+    inset 0 0 0 4px #6b4f2e,
+    0 0 0 1px #000,
+    4px 4px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* Remaches dorados en las esquinas. */
+.panel::before,
+.panel::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  width: 4px;
+  height: 4px;
+  background: #fde68a;
+  box-shadow: 0 0 0 1px #6b4f2e;
+  pointer-events: none;
+  z-index: 2;
+}
+.panel::before { left: 3px; }
+.panel::after { right: 3px; }
+
+.tabs {
+  gap: 2px;
+  padding: 4px 6px 0;
+  background: linear-gradient(180deg, #3d2c1e, #2a1d12);
+  border-bottom: 2px solid #c8a45d;
+}
+
+.tabs button {
+  margin-top: 2px;
+  padding: 3px 3px;
+  color: #cbb994;
+  background: linear-gradient(180deg, #4a3726, #33261a);
+  border: 1px solid #5a4632;
+  border-bottom: none;
+  border-radius: 3px 3px 0 0;
+  text-shadow: 0 1px 0 #000;
+}
+
+.tabs button:last-child {
+  border-right: 1px solid #5a4632;
+}
+
+.tabs button:hover {
+  color: #fde68a;
+}
+
+.tabs button.active {
+  margin-top: 0;
+  padding-bottom: 5px;
+  color: #fff3c4;
+  background: linear-gradient(180deg, #7a5a32, #4a3726);
+  border-color: #c8a45d;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 190, 0.35);
+}
+
+.body {
+  scrollbar-color: #8a6a3a #1d1611;
+}
+.body::-webkit-scrollbar {
+  width: 6px;
+}
+.body::-webkit-scrollbar-track {
+  background: #1d1611;
+}
+.body::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #8a6a3a, #6b4f2e);
+  border: 1px solid #2a1d12;
+}
+
+/* Títulos de sección como cinta. */
+.section {
+  margin-top: 8px;
+  padding: 2px 6px;
+  border-top: none;
+  border-left: 3px solid #c8a45d;
+  background: linear-gradient(90deg, rgba(200, 164, 93, 0.28), rgba(200, 164, 93, 0.04) 70%, transparent);
+  color: #fde68a;
+  letter-spacing: 0.4px;
+  text-shadow: 0 1px 0 #000;
+}
+
+/* Botones de madera con ribete de latón. */
+.panel button {
+  color: #f3e3bd;
+  background: linear-gradient(180deg, #4f3a27, #34261a);
+  border: 1px solid #8a6a3a;
+  border-radius: 2px;
+}
+.panel button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #62482f, #3d2c1e);
+  border-color: #c8a45d;
+}
+.panel button.buy,
+.panel .travel-btn {
+  color: #fff7cc;
+  background: linear-gradient(180deg, #a16207, #713f12);
+  border-color: #fde68a;
+  font-weight: bold;
+  text-shadow: 0 1px 0 #3b1d05;
+}
+.panel button.buy:hover:not(:disabled),
+.panel .travel-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ca8a04, #854d0e);
+}
+
+/* ---- Mapa del Reino ilustrado ---- */
+.kingdom-map {
+  height: 124px;
+  background: #1d3b5c;
+  border: 2px solid #2a1d12;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #c8a45d, inset 0 0 14px rgba(0, 0, 0, 0.45);
+}
+
+.map-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.panel .map-node {
+  border-radius: 50%;
+  padding: 0;
+  color: inherit;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border: 2px solid var(--rc, #c8a45d);
+  background: radial-gradient(circle at 35% 30%, #4a3726, #1d1611 75%);
+  box-shadow: 0 0 0 1px #000, 0 2px 0 rgba(0, 0, 0, 0.6);
+  font-size: 10px;
+  line-height: 16px;
+  z-index: 1;
+}
+
+.panel .map-node:hover:not(:disabled) {
+  background: radial-gradient(circle at 35% 30%, #62482f, #2b2119 75%);
+  border-color: var(--rc, #c8a45d);
+  transform: translateY(-1px);
+}
+
+.panel .map-node .node-label {
+  position: absolute;
+  top: 19px;
+  left: 50%;
+  transform: translateX(-50%);
+  font: bold 8px 'Consolas', 'Courier New', monospace;
+  color: #fff7e0;
+  white-space: nowrap;
+  text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000;
+  pointer-events: none;
+}
+
+.panel .map-node.locked {
+  filter: grayscale(0.85) brightness(0.75);
+}
+
+.panel .map-node.locked .node-label {
+  color: #d6d3d1;
+}
+
+.panel .map-node.selected {
+  border-color: #fde68a;
+  background: radial-gradient(circle at 35% 30%, #7a5a32, #2b2119 75%);
+  box-shadow: 0 0 0 1px #000, 0 0 6px 2px var(--rc, #fde68a);
+  animation: node-glow 1.6s ease-in-out infinite;
+}
+
+.panel .map-node.active {
+  box-shadow: 0 0 0 1px #000, 0 0 0 3px rgba(253, 230, 138, 0.35);
+}
+
+.node-hero {
+  position: absolute;
+  top: -15px;
+  left: 9px;
+  font-size: 11px;
+  animation: hero-bob 0.9s steps(2) infinite;
+  pointer-events: none;
+}
+
+@keyframes node-glow {
+  0%, 100% { box-shadow: 0 0 0 1px #000, 0 0 4px 1px var(--rc, #fde68a); }
+  50% { box-shadow: 0 0 0 1px #000, 0 0 9px 3px var(--rc, #fde68a); }
+}
+
+@keyframes hero-bob {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(-2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel .map-node.selected, .node-hero { animation: none; }
+}
+
+/* Ficha de región: franja del color de la región y cabecera con degradado. */
+.region-card {
+  border: 1px solid #5a4632;
+  border-left: 4px solid var(--rc, #c8a45d);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--rc, #c8a45d) 16%, transparent), transparent 60%),
+    rgba(22, 18, 24, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 190, 0.08);
+}
+
+.region-title {
+  font-size: 13px;
+  text-shadow: 0 1px 0 #000;
+}
+
+.region-chip {
+  border-color: color-mix(in srgb, var(--rc, #c8a45d) 55%, #3d2c1e);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+}

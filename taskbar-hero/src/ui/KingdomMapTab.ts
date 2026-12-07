@@ -5,7 +5,6 @@ import {
   ALL_REGIONS,
   dominantLoot,
   isPlayableRegionId,
-  MAP_ROUTES,
   MECHANICS,
   PLAYABLE_REGIONS,
   REGIONS,
@@ -19,9 +18,30 @@ import type { Tab, UiCallbacks } from './types'
 
 import { CITIES, CITY_TITLES } from '../game/kingdom/KingdomSystem'
 
-const SVG_NS = 'http://www.w3.org/2000/svg'
+import { BASTION_COORDS, paintWorldMap } from '../render/MapArt'
+
 /** Posición del nodo 🏰 Mi Bastión en el pergamino (%). */
-const BASTION_NODE = { x: 34, y: 80 } as const
+const BASTION_NODE = BASTION_COORDS
+/** Nombre corto bajo cada nodo del mapa. */
+const SHORT_NAME: Readonly<Record<RegionId, string>> = {
+  forest: 'Bosque',
+  catacombs: 'Catacumbas',
+  volcano: 'Volcán',
+  tundra: 'Escarcha',
+  abyssal_coast: 'Costa',
+  astral_citadel: 'Astral',
+  void_throne: 'Vacío',
+}
+/** Color de acento de cada región (borde del nodo y franja de la ficha). */
+const REGION_COLOR: Readonly<Record<RegionId, string>> = {
+  forest: '#4ade80',
+  catacombs: '#a8a29e',
+  volcano: '#f97316',
+  tundra: '#7dd3fc',
+  abyssal_coast: '#2dd4bf',
+  astral_citadel: '#c4b5fd',
+  void_throne: '#a855f7',
+}
 
 interface MapNode {
   id: RegionId
@@ -30,6 +50,8 @@ interface MapNode {
   flame: HTMLElement
   /** Insignia de ciudad (nivel 1–5). */
   city: HTMLElement
+  /** Bandera del héroe en la región activa. */
+  hero: HTMLElement
 }
 
 /**
@@ -61,6 +83,9 @@ export class KingdomMapTab implements Tab {
   private readonly status = h('div', { class: 'muted small' })
   private readonly controls: HTMLElement
   private readonly card: HTMLElement
+  /** Ilustración del mapa (se repinta solo si cambia qué está desbloqueado). */
+  private readonly art = h('canvas', { class: 'map-art' })
+  private artKey = ''
   private readonly bastionView: BastionView
   private readonly bastionNode: HTMLButtonElement
   /** Vista de gestión del Bastión en lugar de la ficha de región. */
@@ -71,7 +96,7 @@ export class KingdomMapTab implements Tab {
     private readonly cb: UiCallbacks,
   ) {
     this.selected = world.expedition.state.activeRegion
-    const map = h('div', { class: 'kingdom-map' }, this.buildRoutes())
+    const map = h('div', { class: 'kingdom-map' }, this.art)
     for (const id of ALL_REGIONS) map.append(this.buildNode(id))
     // Nodo permanente del Bastión (centro-oeste, junto al Bosque).
     this.bastionNode = h(
@@ -86,6 +111,7 @@ export class KingdomMapTab implements Tab {
         },
       },
       h('span', { class: 'node-icon' }, '🏰'),
+      h('span', { class: 'node-label' }, 'Bastión'),
     )
     map.append(this.bastionNode)
     this.bastionView = new BastionView(world, cb, () => {
@@ -142,45 +168,17 @@ export class KingdomMapTab implements Tab {
     this.refresh()
   }
 
-  private buildRoutes(): SVGSVGElement {
-    const svg = document.createElementNS(SVG_NS, 'svg')
-    svg.setAttribute('class', 'map-routes')
-    svg.setAttribute('viewBox', '0 0 100 100')
-    svg.setAttribute('preserveAspectRatio', 'none')
-    for (const [a, b] of MAP_ROUTES) {
-      const pa = REGIONS[a].mapCoords
-      const pb = REGIONS[b].mapCoords
-      const line = document.createElementNS(SVG_NS, 'line')
-      line.setAttribute('x1', String(pa.x))
-      line.setAttribute('y1', String(pa.y))
-      line.setAttribute('x2', String(pb.x))
-      line.setAttribute('y2', String(pb.y))
-      line.setAttribute('vector-effect', 'non-scaling-stroke')
-      if (REGIONS[a].comingSoon || REGIONS[b].comingSoon) line.setAttribute('class', 'route-future')
-      svg.append(line)
-    }
-    // Camino del Bastión al Bosque.
-    const home = document.createElementNS(SVG_NS, 'line')
-    const forest = REGIONS.forest.mapCoords
-    home.setAttribute('x1', String(BASTION_NODE.x))
-    home.setAttribute('y1', String(BASTION_NODE.y))
-    home.setAttribute('x2', String(forest.x))
-    home.setAttribute('y2', String(forest.y))
-    home.setAttribute('vector-effect', 'non-scaling-stroke')
-    svg.append(home)
-    return svg
-  }
-
   private buildNode(id: RegionId): HTMLButtonElement {
     const def = REGIONS[id]
     const seal = h('span', { class: 'node-seal', title: def.seal }, '🔰')
     const flame = h('span', { class: 'node-flame', title: 'Crisis del Día' }, '🔥')
     const city = h('span', { class: 'node-city' })
+    const hero = h('span', { class: 'node-hero', title: 'Tu héroe está aquí' }, '🚩')
     const el = h(
       'button',
       {
         class: `map-node${def.comingSoon ? ' coming-soon' : ''}`,
-        style: `left:${def.mapCoords.x}%;top:${def.mapCoords.y}%`,
+        style: `left:${def.mapCoords.x}%;top:${def.mapCoords.y}%;--rc:${REGION_COLOR[id]}`,
         title: def.comingSoon ? `${def.name} · Próximamente` : def.name,
         onclick: () => {
           if (!isPlayableRegionId(id)) return
@@ -194,8 +192,10 @@ export class KingdomMapTab implements Tab {
       seal,
       flame,
       city,
+      hero,
+      h('span', { class: 'node-label' }, SHORT_NAME[id]),
     )
-    this.nodes.push({ id, el, seal, flame, city })
+    this.nodes.push({ id, el, seal, flame, city, hero })
     return el
   }
 
@@ -224,8 +224,17 @@ export class KingdomMapTab implements Tab {
     this.status.hidden = this.showingBastion
     this.bastionView.el.hidden = !this.showingBastion
     if (this.showingBastion) this.bastionView.refresh(world)
+    // Repinta la ilustración solo si cambian las regiones desbloqueadas.
+    const open = new Set<RegionId>()
+    for (const id of PLAYABLE_REGIONS) if (s.regions[id].unlocked) open.add(id)
+    const key = [...open].join(',')
+    if (key !== this.artKey) {
+      this.artKey = key
+      paintWorldMap(this.art, open)
+    }
     for (const n of this.nodes) {
       const prog = isPlayableRegionId(n.id) ? s.regions[n.id] : null
+      n.hero.hidden = n.id !== s.activeRegion || world.scene.inBastion
       toggleClass(n.el, 'locked', !prog?.unlocked)
       toggleClass(n.el, 'active', n.id === s.activeRegion)
       toggleClass(n.el, 'selected', !this.showingBastion && n.id === this.selected)
@@ -241,6 +250,7 @@ export class KingdomMapTab implements Tab {
 
     const def = REGIONS[this.selected]
     const prog = s.regions[this.selected]
+    this.card.style.setProperty('--rc', REGION_COLOR[this.selected])
     const isCrisis = s.crisisRegion === this.selected
     setText(this.title, `${def.icon} ${def.name}${prog.sealObtained ? ' 🔰' : ''}`)
     setText(this.crisis, isCrisis ? `🔥 Crisis del Día: ${def.crisisTitle} (+20% XP, +15% botín)` : def.crisisTitle)
