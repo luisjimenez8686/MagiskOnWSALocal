@@ -1,5 +1,5 @@
 import { type ClassId } from '../game/classes/ClassRegistry'
-import { CLASS_SKILLS, PATH_WEAPONS, pathWeaponDef } from '../game/classes/HeroPath'
+import { PATH_WEAPONS, pathWeaponDef, skillAt, SKILL_LEVELS } from '../game/classes/HeroPath'
 import type { GameWorld } from '../game/GameWorld'
 import { RARITIES } from '../game/items/ItemCatalog'
 import { h, setText, toggleClass } from './dom'
@@ -21,6 +21,7 @@ export class HeroPathSection {
   private readonly list = h('div', { class: 'path-list' })
   private milestones: Milestone[] = []
   private classId: ClassId | null = null
+  private choicesSig = ''
   private sig = ''
 
   constructor(private readonly world: GameWorld) {
@@ -32,7 +33,11 @@ export class HeroPathSection {
     this.sig = ''
     this.list.replaceChildren()
     const entries: Array<{ level: number; icon: string; name: string; text: string; color: string | null; weapon: boolean }> = []
-    for (const s of CLASS_SKILLS[classId]) entries.push({ level: s.level, icon: s.icon, name: s.name, text: s.text, color: null, weapon: false })
+    const choices = this.world.progress.path.heroPathChoices[classId]
+    for (let i = 0; i < SKILL_LEVELS.length; i++) {
+      const s = skillAt(classId, i, choices[i] ?? 'A')
+      if (s) entries.push({ level: s.level, icon: s.icon, name: s.name, text: s.text, color: null, weapon: false })
+    }
     for (const w of PATH_WEAPONS) {
       const def = pathWeaponDef(classId, w)
       if (!def) continue
@@ -59,7 +64,11 @@ export class HeroPathSection {
 
   refresh(): void {
     const p = this.world.progress
-    if (this.classId !== p.classId) this.build(p.classId)
+    const cs = p.path.heroPathChoices[p.classId].join('')
+    if (this.classId !== p.classId || this.choicesSig !== cs) {
+      this.choicesSig = cs
+      this.build(p.classId)
+    }
     const sig = `${p.classId}|${p.level}|${p.path.claimed[p.classId].length}`
     if (sig === this.sig) return
     this.sig = sig

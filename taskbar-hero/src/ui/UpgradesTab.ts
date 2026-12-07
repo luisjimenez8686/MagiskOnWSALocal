@@ -7,6 +7,8 @@ import { isMaxed, upgradeCost, UPGRADES, type UpgradeId } from '../game/UpgradeS
 import { h, setDisabled, setText } from './dom'
 import { TalentSection } from './TalentSection'
 import { HeroPathSection } from './HeroPathSection'
+import { GrimoireSection } from './GrimoireSection'
+import { toggleClass } from './dom'
 import type { Tab, UiCallbacks } from './types'
 
 interface PerkRow {
@@ -35,6 +37,10 @@ export class UpgradesTab implements Tab {
   private confirmUntil = 0
   private readonly talents: TalentSection
   private readonly path: HeroPathSection
+  private readonly grimoire: GrimoireSection
+  private view: 'upgrades' | 'grimoire' = 'upgrades'
+  private readonly mainView: HTMLElement
+  private readonly viewButtons = new Map<'upgrades' | 'grimoire', HTMLButtonElement>()
 
   constructor(world: GameWorld, cb: UiCallbacks) {
     const list = h('div', { class: 'list' })
@@ -84,10 +90,22 @@ export class UpgradesTab implements Tab {
         this.refresh(world)
       },
     })
-    this.el = h(
+    this.grimoire = new GrimoireSection(world, cb)
+    const viewRow = h('div', { class: 'seg' })
+    for (const [id, label] of [['upgrades', 'Mejoras'], ['grimoire', 'Grimorio']] as const) {
+      const btn = h('button', {
+        onclick: () => {
+          this.view = id
+          cb.playClick()
+          this.refresh(world)
+        },
+      }, label)
+      this.viewButtons.set(id, btn)
+      viewRow.append(btn)
+    }
+    this.mainView = h(
       'div',
-      { class: 'tab' },
-      this.summary,
+      {},
       list,
       this.path.el,
       this.talents.el,
@@ -97,6 +115,7 @@ export class UpgradesTab implements Tab {
       this.ascendBtn,
       perkList,
     )
+    this.el = h('div', { class: 'tab' }, this.summary, viewRow, this.mainView, this.grimoire.el)
   }
 
   refresh(world: GameWorld): void {
@@ -105,6 +124,13 @@ export class UpgradesTab implements Tab {
       this.summary,
       `⚔️ Poder ${formatNumber(world.heroPower)} · ATQ ${s.attack} · HP ${s.maxHp} · ${s.attackSpeed.toFixed(2)}/s · Crít ${Math.round(s.critChance * 100)}%`,
     )
+    for (const [id, btn] of this.viewButtons) toggleClass(btn, 'active', this.view === id)
+    this.mainView.hidden = this.view !== 'upgrades'
+    this.grimoire.el.hidden = this.view !== 'grimoire'
+    if (this.view === 'grimoire') {
+      this.grimoire.refresh()
+      return
+    }
     this.path.refresh()
     this.talents.refresh()
     const gold = world.progress.gold

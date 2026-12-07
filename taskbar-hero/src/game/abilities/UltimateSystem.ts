@@ -1,4 +1,5 @@
 import type { ClassId } from '../classes/ClassRegistry'
+import type { PathBranch } from '../classes/HeroPath'
 
 /**
  * Habilidades Definitivas por clase (sustituyen al antiguo Frenesí). Lógica pura.
@@ -11,12 +12,23 @@ import type { ClassId } from '../classes/ClassRegistry'
  * impactos se devuelven al mundo en `update` para que aplique daño, curación y estados.
  */
 
-export type UltimateKind = 'holy' | 'arrowRain' | 'meteor'
+export type UltimateKind = 'holy' | 'arrowRain' | 'meteor' | 'banner' | 'hunterShot' | 'timeRift'
 
 export const ULTIMATE_BY_CLASS: Readonly<Record<ClassId, UltimateKind>> = {
   warrior: 'holy',
   archer: 'arrowRain',
   mage: 'meteor',
+}
+
+/** Definitivas alternativas (B) del Grimorio. */
+export const ULTIMATE_B_BY_CLASS: Readonly<Record<ClassId, UltimateKind>> = {
+  warrior: 'banner',
+  archer: 'hunterShot',
+  mage: 'timeRift',
+}
+
+export function ultimateFor(classId: ClassId, branch: PathBranch): UltimateKind {
+  return branch === 'B' ? ULTIMATE_B_BY_CLASS[classId] : ULTIMATE_BY_CLASS[classId]
 }
 
 export interface UltimateDef {
@@ -40,6 +52,19 @@ export const ULTIMATES: Readonly<Record<UltimateKind, UltimateDef>> = {
     damageRatio: 0.85,
   },
   meteor: { kind: 'meteor', name: 'Meteorito', duration: 1.2, impacts: [0.8], damageRatio: 5.5 },
+  banner: { kind: 'banner', name: 'Estandarte del Rey', duration: 1, impacts: [0.55], damageRatio: 2.2 },
+  hunterShot: { kind: 'hunterShot', name: 'Disparo del Cazador', duration: 1.1, impacts: [0.75], damageRatio: 4.2 },
+  timeRift: { kind: 'timeRift', name: 'Grieta Temporal', duration: 6, impacts: [1.5, 3, 4.5, 6], damageRatio: 0.8 },
+}
+
+/** Descripción corta (Grimorio y ficha de clase). */
+export const ULTIMATE_TEXT: Readonly<Record<UltimateKind, string>> = {
+  holy: 'Pilar de luz del 450% (crítico seguro), cura el 30% y +30% de velocidad 5 s.',
+  arrowRain: '6 flechas del 85% y el enemigo queda vulnerable (+25% de daño) 5 s.',
+  meteor: 'Meteorito del 550% y quemadura del 35% x5 en 5 s.',
+  banner: 'Golpe del 220%, escudo del 35% de la vida 8 s y +35% de daño y velocidad 8 s.',
+  hunterShot: 'Tiro del 420% con crítico seguro que ignora escudos; +35 de energía si remata.',
+  timeRift: '6 s: el enemigo ataca un 60% más lento, 4 pulsos (320% en total), el grupo ataca al doble y tus enfriamientos corren x2.',
 }
 
 export const ULTIMATE = {
@@ -50,6 +75,11 @@ export const ULTIMATE = {
   holy: { healRatio: 0.3, hasteMult: 1.3, hasteSeconds: 5 },
   arrowRain: { vulnerableMult: 1.25, vulnerableSeconds: 5 },
   meteor: { burnTicks: 5, burnSeconds: 5, burnRatio: 0.35, craterSeconds: 1.5 },
+  banner: { shieldRatio: 0.35, seconds: 8, mult: 1.35 },
+  hunterShot: { energyOnKill: 35 },
+  timeRift: { seconds: 6, enemyAttackSpeedMult: 0.4, companionRate: 2, cooldownRate: 2 },
+  /** Al cambiar de Definitiva la energía se recorta a este valor. */
+  switchEnergyCap: 50,
 } as const
 
 /** Lanzamiento en curso (lo dibuja el renderer). */

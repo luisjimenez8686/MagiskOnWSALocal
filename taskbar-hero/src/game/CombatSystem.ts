@@ -72,6 +72,7 @@ const QUAKE_COLORS = ['#a8a29e', '#78716c', '#fde68a'] as const
 const ARC_COLORS = ['#e0f2fe', '#a5b4fc', '#fde047'] as const
 const RUNE_COLORS = ['#c084fc', '#f0abfc', '#fde68a'] as const
 const PARRY_COLORS = ['#ffffff', '#fde68a', '#e2e8f0'] as const
+const POISON_COLORS = ['#84cc16', '#4d7c0f', '#bef264'] as const
 
 /**
  * Bucle de combate automático: movimiento, rangos, ataques sincronizados con la animación,
@@ -300,14 +301,18 @@ export class CombatSystem {
    * Impacto de una Definitiva sobre el enemigo actual. `crit`: 'force' (Golpe Sagrado) o 'roll'.
    * Devuelve el daño infligido (0 si no hay enemigo).
    */
-  ultimateStrike(ratio: number, crit: 'force' | 'roll'): number {
+  ultimateStrike(ratio: number, crit: 'force' | 'roll', ignoreShield = false): number {
     const enemy = this.enemy
     if (!enemy || enemy.dead) return 0
     const stats = this.hooks.effectiveStats()
     const isCrit = crit === 'force' || this.rng() < stats.critChance
     const damage = this.rollDamage(stats.attack * ratio) * (isCrit ? stats.critMultiplier : 1)
     const dealt = Math.max(1, Math.round(damage * this.hooks.damageMult(enemy)))
+    // Disparo del Cazador: atraviesa el escudo sin gastarlo.
+    const shield = enemy.shield
+    if (ignoreShield) enemy.shield = 0
     this.damageEnemy(enemy, damage, isCrit, 'auto')
+    if (ignoreShield && !enemy.dead) enemy.shield = shield
     return dealt
   }
 
@@ -316,6 +321,8 @@ export class CombatSystem {
     const sk = this.hooks.skills()
     let m = enemy.heroHits === 0 ? sk.openingMult : 1
     if (sk.execute && enemy.hp / Math.max(1, enemy.maxHp) < sk.execute.below) m *= sk.execute.mult
+    // Fervor del Cruzado: golpes seguidos al mismo enemigo.
+    if (sk.ramp) m *= 1 + Math.min(sk.ramp.max, enemy.heroHits * sk.ramp.perHit)
     return m
   }
 
@@ -332,6 +339,28 @@ export class CombatSystem {
     if (sk.everyNth && count % sk.everyNth.n === 0 && !enemy.dead) {
       this.fx.particles.puff(enemy.centerX, enemy.centerY, SKILL_COLORS, 6, 5)
       this.damageEnemy(enemy, this.rollDamage(attack * sk.everyNth.ratio), false, 'extra')
+    }
+    // --- Rama B del Grimorio ---
+    if (enemy.dead) return
+    if (sk.markMult > 1) enemy.expose(sk.markMult, 3)
+    if (sk.sunder && count % sk.sunder.n === 0) {
+      enemy.expose(sk.sunder.mult, sk.sunder.seconds)
+      this.fx.particles.puff(enemy.centerX, enemy.centerY, QUAKE_COLORS, 4, 5)
+    }
+    if (sk.poison && count % sk.poison.n === 0) {
+      enemy.applyBurn(Math.max(1, Math.round(attack * sk.poison.ratio)), sk.poison.ticks, sk.poison.duration)
+      this.fx.particles.puff(enemy.centerX, enemy.centerY, POISON_COLORS, 4, 5)
+    }
+    if (sk.frostTrap && count % sk.frostTrap.n === 0) {
+      enemy.attackCooldown += sk.frostTrap.delay
+      enemy.chillTime = Math.max(enemy.chillTime, 2)
+      this.fx.particles.puff(enemy.centerX, enemy.feetY - 4, ICE_BREATH, 6, enemy.width / 3)
+    }
+    if (sk.regen && count % sk.regen.n === 0 && !this.hero.dead) this.hero.heal(this.hero.maxHp * sk.regen.heal)
+    if (sk.burst && count % sk.burst.n === 0) {
+      this.fx.particles.puff(enemy.centerX, enemy.feetY - 4, METEOR_COLORS, 10, enemy.width / 2)
+      this.fx.shake.shake('medium')
+      this.damageEnemy(enemy, this.rollDamage(attack * sk.burst.ratio), false, 'extra')
     }
   }
 
@@ -351,8 +380,18 @@ export class CombatSystem {
     const crit = this.rng() < stats.critChance
     const fam = this.hooks.family()
     const count = this.hero.attackCount
+    const sk = this.hooks.skills()
     const damage =
-      this.rollDamage(stats.attack) * (crit ? stats.critMultiplier : 1) * this.skillDamageMult(enemy) * this.familyDamageMult(fam, enemy, count)
+      this.rollDamage(stats.attack) *
+      (crit ? stats.critMultiplier * sk.critBoost : 1) *
+      this.skillDamageMult(enemy) *
+      this.familyDamageMult(fam, enemy, count)
+    // Manto de Fe: escudo al golpear (con enfriamiento).
+    if (sk.faithShield && this.hero.faithCooldown <= 0) {
+      this.hero.faithCooldown = sk.faithShield.cooldown
+      this.hero.shield = Math.max(this.hero.shield, Math.round(this.hero.maxHp * sk.faithShield.ratio))
+      this.fx.particles.puff(this.hero.centerX, this.hero.centerY, SHIELD_COLORS, 6, this.hero.width / 2)
+    }
     enemy.heroHits++
     if (cls.attackKind === 'melee') {
       this.damageEnemy(enemy, damage, crit, 'auto')
@@ -462,7 +501,7 @@ export class CombatSystem {
     if (enemy.dead) return
     this.skillProcs(enemy, atk)
     if (p.burn && cls.burn) {
-      enemy.applyBurn(Math.max(1, Math.round(atk * cls.burn.damageRatio)), cls.burn.ticks, cls.burn.duration)
+      enemy.applyBurn(Math.max(1, Math.round(atk * cls.burn.damageRatio * this.hooks.skills().burnMult)), cls.burn.ticks, cls.burn.duration)
     }
     this.applyEnchant(enemy, atk)
     this.applyMythic(enemy, atk)
@@ -605,6 +644,13 @@ export class CombatSystem {
       }
     }
     const hero = this.hero
+    // Espejismo Arcano: esquiva.
+    const dodge = this.hooks.skills().dodge
+    if (dodge > 0 && this.rng() < dodge) {
+      this.fx.particles.puff(hero.centerX, hero.centerY, SHIELD_COLORS, 4, hero.width / 2)
+      this.fx.text('¡Esquiva!', hero.centerX, hero.feetY - hero.height - 2, 'info', '#c4b5fd')
+      return
+    }
     // Parada Ágil (espada ligera): desvía el golpe y contraataca.
     const fm = this.hooks.family().mechanic
     if (fm.kind === 'parry' && this.rng() < fm.chance) {
@@ -645,6 +691,15 @@ export class CombatSystem {
       this.fx.particles.goldenAura(hero.centerX, hero.feetY, hero.width + 8, 14)
       this.fx.text('¡Inmortal!', hero.centerX, hero.feetY - hero.height - 16, 'heal')
       killed = false
+    } else if (damage >= hero.hp && this.hooks.skills().lastStand && hero.lastStandCooldown <= 0) {
+      // Mártir Invicto: aguanta a 1 PV y se cura.
+      const ls = this.hooks.skills().lastStand
+      hero.lastStandCooldown = ls ? ls.cooldown : 90
+      hero.takeDamage(Math.max(0, hero.hp - 1))
+      hero.heal(hero.maxHp * (ls ? ls.heal : 0.3))
+      this.fx.particles.goldenAura(hero.centerX, hero.feetY, hero.width + 8, 12)
+      this.fx.text(`¡${ls ? ls.name : ''}!`, hero.centerX, hero.feetY - hero.height - 16, 'heal')
+      killed = false
     } else {
       killed = hero.takeDamage(damage)
     }
@@ -660,6 +715,9 @@ export class CombatSystem {
     if (eq.passives.includes('reflect') && !enemy.dead) {
       this.damageEnemy(enemy, Math.max(1, Math.round(damage * MYTHIC_TUNING.reflect.ratio)), false, 'extra')
     }
+    // Voto de Espinas.
+    const thorns = this.hooks.skills().thorns
+    if (thorns > 0 && !enemy.dead && damage > 0) this.damageEnemy(enemy, Math.max(1, Math.round(damage * thorns)), false, 'extra')
     this.fx.text(crit ? `-${damage}!` : `-${damage}`, hero.centerX, hero.feetY - hero.height - 2, crit ? 'crit' : 'damage', '#f87171')
     this.fx.particles.hitSparks(hero.right - 3, hero.centerY, false)
     this.fx.shake.shake('light')
@@ -702,7 +760,7 @@ export class CombatSystem {
       this.fx.shake.shake(crit ? 'medium' : 'light')
       this.fx.events.push(source === 'manual' ? { type: 'manualHit' } : { type: 'hit', crit, target: 'enemy' })
     }
-    const lifesteal = this.hooks.classConfig().lifesteal + this.hooks.lifestealBonus()
+    const lifesteal = this.hooks.classConfig().lifesteal + this.hooks.lifestealBonus() + this.hooks.skills().lifesteal
     if (lifesteal > 0 && source !== 'pet' && source !== 'army' && !this.hero.dead) this.hero.heal(damage * lifesteal)
     if (killed) this.killEnemy(enemy)
   }

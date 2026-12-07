@@ -3,7 +3,7 @@ import { CombatSystem, type EffectiveStats } from './CombatSystem'
 import { BackgroundSystem } from './world/BackgroundSystem'
 import { MusicSystem } from './audio/MusicSystem'
 import { WEATHER, WEATHER_INFO, WeatherSystem, weatherModifiers, type WeatherModifiers } from './world/WeatherSystem'
-import { ULTIMATE, ULTIMATE_BY_CLASS, ULTIMATES, UltimateSystem, type UltimateImpact, type UltimateKind } from './abilities/UltimateSystem'
+import { ULTIMATE, ULTIMATES, ultimateFor, UltimateSystem, type UltimateImpact, type UltimateKind } from './abilities/UltimateSystem'
 import { BASTION, CRIT_HARD_CAP, LEVEL_MILESTONE_EVERY, LIMITS, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
 import { Hero } from './entities/Hero'
@@ -100,7 +100,7 @@ import {
   type UnitId,
 } from './kingdom/ArmySystem'
 import { addMasteryXp, masteryNeed as masteryNeedFor, masteryBonuses, MASTERY_XP, newMasteryState, type MasteryBonuses } from './classes/ClassMastery'
-import { CLASS_SKILLS, NO_SKILLS, pathWeaponDef, pendingWeapons, skillSet, type SkillSet } from './classes/HeroPath'
+import { NO_SKILLS, pathWeaponDef, pendingWeapons, skillSet, unlockedSkills, type PathBranch, type SkillSet } from './classes/HeroPath'
 import {
   bossEmblems,
   eliteEmblems,
@@ -119,7 +119,15 @@ const LIGHTNING_COLORS = ['#e0f2fe', '#7dd3fc', '#ffffff'] as const
 const HOLY_COLORS = ['#ffffff', '#fff7cc', '#fde68a', '#facc15'] as const
 const ARROW_COLORS = ['#34d399', '#a7f3d0', '#ffffff'] as const
 const METEOR_COLORS = ['#f97316', '#fb923c', '#fde047', '#292524', '#7c2d12'] as const
-const ULT_COLOR: Readonly<Record<UltimateKind, string>> = { holy: '#fde68a', arrowRain: '#34d399', meteor: '#fb923c' }
+const ULT_COLOR: Readonly<Record<UltimateKind, string>> = {
+  holy: '#fde68a',
+  arrowRain: '#34d399',
+  meteor: '#fb923c',
+  banner: '#facc15',
+  hunterShot: '#a3e635',
+  timeRift: '#a78bfa',
+}
+const RIFT_COLORS = ['#a78bfa', '#c4b5fd', '#22d3ee', '#ffffff'] as const
 
 /**
  * Estado completo del juego y sus reglas. Lógica pura: sin DOM, sin Canvas, sin Electron.
@@ -185,6 +193,8 @@ export class GameWorld {
   private auraTimer = 0
   /** Daño acumulado del lanzamiento en curso (para el evento ultimate_cast). */
   private ultDamage = 0
+  /** Energía que devuelve el Disparo del Cazador al rematar (se suma al terminar el lanzamiento). */
+  private ultRefund = 0
   private weatherBiome: BiomeId | null = null
   readonly hero: Hero
   readonly fx: Fx
@@ -332,9 +342,9 @@ export class GameWorld {
         this.background.push(dx)
         this.ultimate.scroll(dx)
       },
-      onHeroAttack: () => this.ultimate.charge(ULTIMATE.perAttack),
+      onHeroAttack: () => this.ultimate.charge(ULTIMATE.perAttack + this.skills.energyPerHit),
       lifestealBonus: () => this.weatherMods.lifestealBonus,
-      enemyAttackSpeedMult: () => this.weatherMods.enemyAttackSpeedMult,
+      enemyAttackSpeedMult: () => this.weatherMods.enemyAttackSpeedMult * (this.hero.riftTime > 0 ? ULTIMATE.timeRift.enemyAttackSpeedMult : 1),
       enchant: () => this.progress.inventory.equippedByClass[this.progress.classId].weapon?.enchant ?? null,
       damageMult: (e) =>
         this.bestiary.damageMult(e.def.id) *
@@ -402,12 +412,34 @@ export class GameWorld {
 
   /** Avisa de las habilidades desbloqueadas al pasar de `from` a `to`. */
   private announceSkills(from: number, to: number): void {
-    for (const s of CLASS_SKILLS[this.progress.classId]) {
+    const p = this.progress
+    for (const s of unlockedSkills(p.classId, to, p.path.heroPathChoices[p.classId])) {
       if (s.level > from && s.level <= to) {
         this.toasts.push(`🛤️ Nueva habilidad: ${s.icon} ${s.name}`, s.text, 5, '#fde68a')
         this.fx.bus.emit({ type: 'skill_unlocked', skill: s.id })
       }
     }
+  }
+
+  /** ¿Se está luchando contra el Jefe de la Región? (el Grimorio y la Definitiva quedan bloqueados) */
+  get inRegionBossFight(): boolean {
+    const e = this.combat.enemy
+    return !!e && !e.dead && this.isRegionBoss(e)
+  }
+
+  /**
+   * Grimorio: elige la rama A/B de la habilidad `index` (0..4) de una clase. Gratis, cuando quieras,
+   * salvo en plena pelea contra el Jefe de la Región.
+   */
+  chooseSkillBranch(classId: ClassId, index: number, branch: PathBranch): 'ok' | 'boss' | 'same' {
+    const list = this.progress.path.heroPathChoices[classId]
+    if (index < 0 || index >= list.length) return 'same'
+    if (list[index] === branch) return 'same'
+    if (this.inRegionBossFight) return 'boss'
+    list[index] = branch
+    this.refreshStats('keepRatio')
+    this.requestSave()
+    return 'ok'
   }
 
   /**
@@ -539,7 +571,9 @@ export class GameWorld {
   effectiveStats(): EffectiveStats {
     const s = this.stats
     return {
-      attack: Math.round(s.attack * this.weatherMods.attackMult * this.leaderFamily.damageMult),
+      attack: Math.round(
+        s.attack * this.weatherMods.attackMult * this.leaderFamily.damageMult * (this.hero.bannerTime > 0 ? this.hero.bannerMult : 1),
+      ),
       attackSpeed:
         s.attackSpeed *
         this.hero.attackSpeedMultiplier() *
@@ -735,14 +769,39 @@ export class GameWorld {
   castUltimate(): boolean {
     const enemy = this.combat.enemy
     if (!enemy || !this.combat.enemyInRange || this.scene.inBastion) return false
-    const kind = ULTIMATE_BY_CLASS[this.progress.classId]
+    const kind = this.ultimateKind
     const h = this.hero
     if (!this.ultimate.begin(kind, h.centerX, enemy.centerX)) return false
     this.ultDamage = 0
     this.fx.events.push({ type: 'ultimate', kind })
     this.fx.text(ULTIMATES[kind].name, h.centerX, h.feetY - h.height - 24, 'levelUp', ULT_COLOR[kind])
-    if (kind === 'holy') this.fx.particles.goldenAura(h.centerX, h.feetY, h.width + 6, 8)
+    if (kind === 'holy' || kind === 'banner') this.fx.particles.goldenAura(h.centerX, h.feetY, h.width + 6, 8)
+    if (kind === 'timeRift') {
+      h.riftTime = ULTIMATE.timeRift.seconds
+      h.cooldownRate = ULTIMATE.timeRift.cooldownRate
+    }
     return true
+  }
+
+  /** Definitiva elegida del líder (A o B del Grimorio). */
+  get ultimateKind(): UltimateKind {
+    const id = this.progress.classId
+    return ultimateFor(id, this.progress.path.selectedUltimate[id])
+  }
+
+  /**
+   * Grimorio: elige la Definitiva A/B de una clase. Bloqueado contra el Jefe de la Región y mientras se
+   * lanza; si es la del líder, la energía se recorta al 50% (no se puede «guardar» una carga llena).
+   */
+  selectUltimate(classId: ClassId, branch: PathBranch): 'ok' | 'boss' | 'busy' | 'same' {
+    const sel = this.progress.path.selectedUltimate
+    if (sel[classId] === branch) return 'same'
+    if (this.inRegionBossFight) return 'boss'
+    if (classId === this.progress.classId && this.ultimate.casting) return 'busy'
+    sel[classId] = branch
+    if (classId === this.progress.classId) this.ultimate.energy = Math.min(this.ultimate.energy, ULTIMATE.switchEnergyCap)
+    this.requestSave()
+    return 'ok'
   }
 
   /** Debug: "Cargar 100% Energía". */
@@ -757,6 +816,10 @@ export class GameWorld {
     if (enemy && !enemy.dead && u.cast) u.retarget(enemy.centerX)
     u.update(dt, this.ultImpacts)
     for (const imp of this.ultImpacts) this.applyUltimateImpact(imp)
+    if (this.ultRefund > 0 && !u.casting) {
+      u.charge(this.ultRefund / Math.max(0.01, u.chargeMult * u.weatherMult))
+      this.ultRefund = 0
+    }
   }
 
   private applyUltimateImpact(imp: UltimateImpact): void {
@@ -795,6 +858,38 @@ export class GameWorld {
         fx.shake.shakeCustom(8, 0.28)
         const x = this.ultimate.cast?.targetX ?? h.centerX
         fx.particles.puff(x, this.feetY - 6, METEOR_COLORS, 25, 18)
+        break
+      }
+      case 'banner': {
+        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio, 'roll')
+        const b = ULTIMATE.banner
+        const shield = Math.round(this.stats.maxHp * b.shieldRatio)
+        h.shield = Math.max(0, h.shield - h.bannerShield) + shield
+        h.bannerShield = shield
+        h.bannerTime = b.seconds
+        h.bannerMult = b.mult
+        fx.text(`+${formatNumber(shield)} escudo`, h.centerX, h.feetY - h.height - 10, 'heal', '#fde68a')
+        fx.shake.shakeCustom(5, 0.18)
+        fx.particles.goldenAura(h.centerX, h.feetY, h.width + 14, 14)
+        break
+      }
+      case 'hunterShot': {
+        const target = enemy
+        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio, 'force', true)
+        if (target && target.dead) {
+          this.ultRefund = ULTIMATE.hunterShot.energyOnKill
+          fx.text(`+${ULTIMATE.hunterShot.energyOnKill} energía`, h.centerX, h.feetY - h.height - 10, 'info', '#a3e635')
+        }
+        fx.shake.shakeCustom(6, 0.16)
+        const x = this.ultimate.cast?.targetX ?? h.centerX
+        fx.particles.puff(x, this.feetY - 14, ARROW_COLORS, 14, 10)
+        break
+      }
+      case 'timeRift': {
+        this.ultDamage += this.combat.ultimateStrike(imp.damageRatio, 'roll')
+        fx.shake.shakeCustom(3, 0.1)
+        const x = this.ultimate.cast?.targetX ?? h.centerX
+        fx.particles.puff(x, this.feetY - 16, RIFT_COLORS, 12, 14)
         break
       }
     }
@@ -1308,7 +1403,9 @@ export class GameWorld {
     for (const c of this.companions) {
       // El Paladín solo bendice si el líder está herido.
       const act = c.classId === 'warrior' ? canAct && h.hp < h.maxHp : canAct
-      if (!c.update(dt, h.centerX, this.feetY, moving, act)) continue
+      // Grieta Temporal: el grupo ataca al doble de ritmo.
+      const rate = h.riftTime > 0 ? ULTIMATE.timeRift.companionRate : 1
+      if (!c.update(dt * rate, h.centerX, this.feetY, moving, act)) continue
       const mult = companionMult(ms[c.classId].level)
       const top = c.feetY - 30
       const gear = this.companionStats[c.classId]
@@ -1678,7 +1775,7 @@ export class GameWorld {
     this.kingdomMods = km
     const am = armyBonuses(p.kingdom.army)
     this.armyMods = am
-    const skills = skillSet(p.classId, p.level)
+    const skills = skillSet(p.classId, p.level, p.path.heroPathChoices[p.classId])
     this.skills = m.cleave > skills.cleaveRatio ? { ...skills, cleaveRatio: m.cleave } : skills
     // Lo comprado rinde según el nivel del héroe (ventaja limitada).
     const gear = attunedEquipment(equippedList(p.inventory, p.classId), p.level, p.wave)

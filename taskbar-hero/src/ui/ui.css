@@ -1674,3 +1674,41 @@ select {
 .item.dim {
   opacity: 0.5;
 }
+
+/* --- Grimorio: rama A/B y Definitiva --- */
+.grim-row {
+  gap: 3px;
+  align-items: stretch;
+}
+
+.grim-row .path-level {
+  flex: none;
+  width: 34px;
+  align-self: center;
+}
+
+.grim-row .path-level.locked {
+  opacity: 0.5;
+}
+
+.panel .grim-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  font-size: 10px;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.panel .grim-btn.active {
+  border-color: #facc15;
+  color: #fde68a;
+  background: #3a2a12;
+}
+
+.grimoire-status {
+  color: #fca5a5;
+  min-height: 12px;
+}

@@ -5,7 +5,7 @@
 > se titula «Taskbar Hero — Documento Maestro». Si algo de aquí contradice al código, manda el código
 > (`taskbar-hero/src/game/`), y el documento debe corregirse.
 >
-> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (equipo por héroe con Paper-Doll).
+> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (familias de arma, Grimorio A/B y Definitivas B).
 > Repositorio: `luisjimenez8686/MagiskOnWSALocal`, carpeta `taskbar-hero/`, rama de desarrollo `ccr-468d706a-rx12x1`.
 
 ---
@@ -42,7 +42,7 @@ real (actividad de teclado/ratón como pulsos genéricos, sesiones Pomodoro, rac
 - **Instalador de Windows:** se genera automáticamente con **GitHub Actions** (artefacto `taskbar-hero-windows`,
   descargable desde la pestaña *Actions* del repositorio). `appId` `com.taskbarhero.app`, producto «Taskbar Hero».
 - **Guardado (escritorio):** archivo JSON en `userData/saves/` (con copia en Steam Cloud si está activo),
-  versión de guardado **v11**. Autoguardado cada **10 s** y en cada enemigo derrotado o compra; guardado
+  versión de guardado **v12**. Autoguardado cada **10 s** y en cada enemigo derrotado o compra; guardado
   **bloqueante** al cerrar la app y al hacer Ascensión.
   - Archivos: `save.json` (actual), `save.bak.1.json` y `save.bak.2.json` (copias), `save.tmp.json` (escritura en curso).
   - **Escritura atómica** (`electron/saveStorage.ts`): se escribe `save.tmp.json` con `fsync`, se verifica leyéndolo,
@@ -179,7 +179,29 @@ herramienta. Un arma solo la puede equipar su tipo de clase; armaduras y herrami
   El encantamiento del arma del compañero viaja en sus flechas/bolas de fuego.
 - **Migración v10 → v11:** el equipo antiguo pasa entero al héroe que era líder; los otros dos empiezan vacíos.
   No se pierde ningún objeto (se deduplica por `instanceId`).
-- **Balance** (simulación, minutos para el tier más alto del Bosque, antes → ahora): Montaraz Nv.3 22 → 35, Nv.4 36 → 58;
+
+**Familias de arma** (`weaponStyles.ts`): cada arma pertenece a una familia de su clase (por `defId`) que cambia
+cadencia y daño por golpe y añade una mecánica. Sin arma, la clase pelea con la suya por defecto (espada ligera,
+arco corto, báculo). Los compañeros usan la familia de **su** arma (cadencia, daño y mecánica en sus proyectiles).
+
+| Familia | Clase | Vel. | Daño | Mecánica |
+|---|---|---|---|---|
+| Espada ligera | Paladín | x1,15 | x0,9 | **Parada Ágil:** 12 % de desviar un golpe y contraatacar al 60 % |
+| Mandoble | Paladín | x0,8 | x1,3 | **Tajo Pesado:** cada 3 golpes, x1,6 y alcanza al siguiente (40 %) |
+| Hacha | Paladín | x0,95 | x1,1 | **Desgarro:** sangrado de 6 % del ataque/s por carga, hasta 3 (4 s) |
+| Martillo | Paladín | x0,75 | x1,4 | **Impacto Sísmico:** cada 4 golpes aturde 1 s y rompe 25 % del escudo |
+| Arco corto | Montaraz | x1,25 | x0,85 | **Ráfaga Doble:** 20 % de segunda flecha del 50 % |
+| Arco largo | Montaraz | x0,9 | x1,2 | **Tiro Perforante:** atraviesa al siguiente de la fila (50 %) |
+| Ballesta | Montaraz | x0,7 | x1,45 | **Virote Rompe-Escudos:** x2 al escudo y enemigo expuesto (+15 %) 3 s |
+| Varita | Archimago | x1,2 | x0,88 | **Descarga Fluida:** +5 % por hechizo seguido al mismo enemigo (hasta +25 %) |
+| Báculo | Archimago | x0,9 | x1,15 | **Arco Voltaico:** 25 % de arco del 40 % al siguiente de la fila |
+| Grimorio | Archimago | x0,8 | x1,25 | **Runa Detonante:** cada 4 hechizos, runa que estalla a 1,5 s (120 %) |
+
+- Estados de enemigo nuevos: sangrado, expuesto, golpes seguidos y runa. Evento de presentación `weaponProc`.
+- **Índice de Poder:** velocidad × daño ya en las stats efectivas y **x1,05** por la mecánica (también en el apoyo del grupo).
+- **Balance tras las familias** (simulación, minutos): Paladín Nv.3 35, Nv.4 71; Montaraz Nv.3 28, Nv.4 47;
+  Archimago Nv.3 35, Nv.4 59. Dentro de «Bosque Nv.3–4 ≈ 1 h».
+- **Balance del equipo por héroe** (simulación, minutos para el tier más alto del Bosque, antes → ahora): Montaraz Nv.3 22 → 35, Nv.4 36 → 58;
   Paladín Nv.3 43 → 43, Nv.4 60 → 69; Archimago Nv.3 52 → 42, Nv.4 116 → 86. Todo dentro de «Bosque Nv.3–4 ≈ 1 h».
 
 ### 4.4 Mejoras de oro (pestaña Mejoras)
@@ -201,6 +223,18 @@ Se gana **solo jugando**, al subir de nivel.
 | 10 | Segundo Aliento: bajo el 30 % de vida se cura 25 % (cada 40 s) | Tiro Certero: cada 5 disparos, tiro extra del 150 % | Explosión Ígnea: salpica al siguiente (50 %) |
 | 15 | Tajo Amplio: alcanza al siguiente (35 %) | Rodar y Esquivar: bajo el 30 % se cura 20 % (cada 45 s) | Escudo de Maná: bajo el 25 % se cura 30 % (cada 50 s) |
 | 22 | Juicio Final: x1,6 a enemigos bajo el 25 % | Tiro de Gracia: x1,7 bajo el 30 % | Ignición: x1,8 bajo el 30 % |
+
+**Rama B (Grimorio)**: en cada nivel se elige la habilidad A (tabla de arriba) o una alternativa B. Cambiar es
+**gratis** en Mejoras → Grimorio, salvo en plena pelea contra el **Jefe de la Región**. Se guarda en
+`path.heroPathChoices` (v12; 'A' por defecto).
+
+| Nv | Paladín B | Montaraz B | Archimago B |
+|---|---|---|---|
+| 3 | Voto de Espinas: refleja 20 % del daño recibido | Marca del Rastreador: el enemigo recibe +12 % de todo el grupo | Sobrecarga de Maná: +2 de energía por hechizo |
+| 6 | Rompeguardias: cada 3 ataques, enemigo +20 % de daño 4 s | Flecha Venenosa: cada 2 flechas, veneno 30 % x3 en 3 s | Fuego Vivo: quemadura de clase x1,6 |
+| 10 | Manto de Fe: cada 20 s, escudo del 15 % de la vida al golpear | Trampa de Escarcha: cada 4 flechas ralentiza y retrasa 1 s | Sifón Elemental: +4 % de robo de vida |
+| 15 | Fervor del Cruzado: +4 % por golpe seguido (hasta +24 %) | Brisa del Bosque: cada 3 flechas cura 2 % | Espejismo Arcano: 15 % de esquivar |
+| 22 | Mártir Invicto: golpe mortal → 1 PV y cura 30 % (cada 90 s) | Ojo del Francotirador: críticos x1,35 | Cataclismo: cada 6 hechizos, 250 % |
 
 **Armas garantizadas del Camino:** Nv.4 Poco Común, Nv.8 Raro, Nv.12 Épico, Nv.18 Épico y Nv.25 Legendario
 (del tipo de arma de la clase, en orden de escalón del catálogo).
@@ -240,6 +274,13 @@ Lanzamiento automático (opción «auto») solo con un enemigo en rango. Se dibu
 - **Golpe Sagrado** (Paladín): 1 impacto de 450 % del ataque; cura 30 % y +30 % de velocidad 5 s.
 - **Lluvia de Flechas** (Montaraz): 6 impactos de 85 %; enemigos vulnerables (+25 % daño) 5 s.
 - **Meteorito** (Archimago): 1 impacto de 550 %; quemadura de 5 ticks en 5 s (35 %) y cráter 1,5 s.
+
+**Definitivas B** (Grimorio, `path.selectedUltimate`, v12, 'A' por defecto). Se cambian gratis salvo contra el Jefe
+de la Región o durante un lanzamiento; al cambiar la del líder, la energía se recorta al **50 %**.
+- **Estandarte del Rey** (Paladín): 220 %; escudo del 35 % de la vida durante 8 s y +35 % de daño y velocidad 8 s.
+- **Disparo del Cazador** (Montaraz): 420 % con crítico seguro que **ignora escudos**; +35 de energía si remata.
+- **Grieta Temporal** (Archimago): 6 s en los que el enemigo ataca un 60 % más lento, 4 pulsos de 80 % (320 %),
+  el grupo ataca al doble de ritmo y los enfriamientos del héroe corren x2.
 
 ---
 
@@ -375,6 +416,7 @@ Astral (55, niebla 20, tormenta 25).
 - `defId` **estables** compatibles con Steam: Armas 1001–1099, Armaduras 2001–2099, Herramientas 3001–3099, Míticos 9001–9099, Celestiales 9501–9599. Nunca reutilizar un id.
 
 ### 7.2 Catálogo
+- Cada arma muestra en su tooltip su **familia** (§4.3), multiplicadores y mecánica.
 - **Armas (19):** Daga Oxidada, Espada de Hierro, Arco de Cazador, Vara de Aprendiz, Claymore Real, Arco Élfico, Báculo Arcano,
   Hacha de Matadragones, Espada Bastarda, Hacha de Batalla, Martillo de Guerra, Espada Rúnica, Arco Corto, Ballesta Pesada,
   Arco Largo Élfico, Arco de Cazadragones, Vara de Roble, Cetro de Obsidiana, Grimorio Antiguo.
@@ -733,8 +775,9 @@ Siluetas por héroe → Instalador automático (GitHub Actions) → Arte refinad
 Héroes chibi HD y trolls rediseñados → Todos los enemigos HD al estilo del dragón → Mapa ilustrado y panel de madera y oro →
 Documento Maestro → Todo el juego al estilo del dragón (jefes, cangrejo y mascotas HD, escenarios con contorno, iconos pixel art) →
 Guardado en archivo JSON con copias rotativas y Exportar/Importar → Base de i18n español/inglés →
-Steamworks real: 20 logros, Steam Cloud y Rich Presence → **Equipo por héroe con Paper-Doll** (datos y guardado v11,
-sprites con arma/armadura visibles, pestaña Equipo con selector de héroe) (actual).
+Steamworks real: 20 logros, Steam Cloud y Rich Presence → Equipo por héroe con Paper-Doll (datos y guardado v11,
+sprites con arma/armadura visibles, pestaña Equipo con selector de héroe) → **Familias de arma, Grimorio A/B y Definitivas B**
+(guardado v12) (actual).
 
 ---
 

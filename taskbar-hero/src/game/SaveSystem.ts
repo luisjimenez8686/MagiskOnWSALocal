@@ -55,9 +55,11 @@ import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type
  * 11: equipo por héroe (`vault.equippedByClass`: arma/armadura/herramienta de cada uno de los 3 héroes)
     y bóveda de 36. Un guardado ≤10 pasa su único equipo (`vault.equipped`) al héroe activo y deja a los
     otros dos sin nada; ningún objeto se pierde.
+ * 12: Grimorio (`path.heroPathChoices`: rama A/B de cada habilidad del Camino; `path.selectedUltimate`:
+    Definitiva A/B por clase). Un guardado ≤11 empieza con todo en 'A' (lo de siempre).
  * `migrateSave` acepta cualquiera de ellas y rellena lo que falte con valores por defecto.
  */
-export const SAVE_VERSION = 11
+export const SAVE_VERSION = 12
 
 /** Formato persistido (archivo `saves/save.json` en escritorio, localStorage en el navegador). */
 export interface SaveData {

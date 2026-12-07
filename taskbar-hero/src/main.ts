@@ -269,7 +269,7 @@ function handleEvents(): void {
     }
     if (e.type === 'merchantOpened') showMerchantModal(modal, world, playClick)
     if (e.type === 'ultimate') {
-      sound.play(e.kind === 'holy' ? 'ultHoly' : e.kind === 'arrowRain' ? 'ultArrowRain' : 'ultMeteor')
+      sound.play(e.kind === 'holy' || e.kind === 'banner' ? 'ultHoly' : e.kind === 'arrowRain' || e.kind === 'hunterShot' ? 'ultArrowRain' : 'ultMeteor')
       continue
     }
     if (e.type === 'rareDrop') {

@@ -51,9 +51,124 @@ export class UltimateRenderer {
     if (c) {
       if (c.kind === 'holy') this.drawHoly(c, ground)
       else if (c.kind === 'arrowRain') this.drawArrowRain(c, ground)
-      else this.drawMeteor(c, ground)
+      else if (c.kind === 'meteor') this.drawMeteor(c, ground)
+      else if (c.kind === 'banner') this.drawBanner(c, ground)
+      else if (c.kind === 'hunterShot') this.drawHunterShot(c, ground)
+      else this.drawTimeRift(c, ground)
     }
     if (vulnerable && enemy) this.drawTargetMark(enemy.centerX, enemy.feetY - enemy.height - 22, enemy.vulnerableTime)
+  }
+
+  // ---------- Estandarte del Rey (Paladín B) ----------
+  private drawBanner(c: UltimateCast, ground: number): void {
+    const ctx = this.ctx
+    const t = c.time
+    const def = ULTIMATES.banner
+    const impact = def.impacts[0] ?? 0.55
+    const hx = Math.round(c.heroX) - 14
+    // El estandarte se clava detrás del héroe: asta de madera y paño carmesí con ribete dorado.
+    const rise = Math.min(1, t / impact)
+    const top = ground - Math.round(70 * rise)
+    ctx.fillStyle = '#1a1c2c'
+    ctx.fillRect(hx - 2, top - 1, 4, ground - top + 1)
+    ctx.fillStyle = '#92400e'
+    ctx.fillRect(hx - 1, top, 2, ground - top)
+    if (rise > 0.3) {
+      const wave = Math.round(Math.sin(t * 14) * 2)
+      ctx.fillStyle = '#1a1c2c'
+      ctx.fillRect(hx + 1, top + 1, 22, 18 + wave)
+      ctx.fillStyle = '#b91c1c'
+      ctx.fillRect(hx + 2, top + 2, 20, 16 + wave)
+      ctx.fillStyle = '#facc15'
+      ctx.fillRect(hx + 2, top + 2, 20, 2)
+      ctx.fillRect(hx + 10, top + 6, 4, 8)
+      ctx.fillRect(hx + 8, top + 8, 8, 3)
+      ctx.fillStyle = '#fde68a'
+      ctx.fillRect(hx - 2, top - 3, 4, 3)
+    }
+    if (t >= impact) {
+      const p = Math.min(1, (t - impact) / (def.duration - impact))
+      const fade = 1 - p
+      const r = Math.round(12 + p * 60)
+      this.ring(Math.round(c.heroX), ground - 2, r, Math.max(2, Math.round(r * 0.18)), `rgba(250, 204, 21, ${fade})`)
+      this.ring(Math.round(c.targetX), ground - 2, Math.round(r * 0.6), 3, `rgba(255, 255, 255, ${fade * 0.8})`)
+    }
+  }
+
+  // ---------- Disparo del Cazador (Montaraz B) ----------
+  private drawHunterShot(c: UltimateCast, ground: number): void {
+    const ctx = this.ctx
+    const t = c.time
+    const def = ULTIMATES.hunterShot
+    const impact = def.impacts[0] ?? 0.75
+    const y = ground - 26
+    const hx = Math.round(c.heroX) + 10
+    const tx = Math.round(c.targetX)
+    if (t < impact * 0.7) {
+      // Carga: la mira se cierra sobre el objetivo.
+      const p = t / (impact * 0.7)
+      const gap = Math.round(18 * (1 - p)) + 3
+      ctx.fillStyle = `rgba(163, 230, 53, ${0.5 + p * 0.5})`
+      ctx.fillRect(tx - gap - 6, y, 6, 2)
+      ctx.fillRect(tx + gap, y, 6, 2)
+      ctx.fillRect(tx, y - gap - 6, 2, 6)
+      ctx.fillRect(tx, y + gap, 2, 6)
+      ctx.fillStyle = 'rgba(236, 252, 203, 0.6)'
+      ctx.fillRect(hx - 2, y - 2, 5, 5)
+    } else if (t < impact) {
+      // El virote cruza la pantalla dejando una estela.
+      const p = (t - impact * 0.7) / (impact * 0.3)
+      const x = Math.round(hx + (tx - hx) * p)
+      ctx.fillStyle = 'rgba(163, 230, 53, 0.35)'
+      ctx.fillRect(hx, y - 2, x - hx, 5)
+      ctx.fillStyle = '#ecfccb'
+      ctx.fillRect(hx, y, x - hx, 1)
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(x - 6, y - 1, 8, 3)
+    } else {
+      const p = Math.min(1, (t - impact) / (def.duration - impact))
+      const fade = 1 - p
+      ctx.fillStyle = `rgba(236, 252, 203, ${0.5 * fade})`
+      ctx.fillRect(hx, y, tx - hx, 1)
+      this.ring(tx, y, Math.round(6 + p * 26), 2, `rgba(163, 230, 53, ${fade})`)
+    }
+  }
+
+  // ---------- Grieta Temporal (Archimago B) ----------
+  private drawTimeRift(c: UltimateCast, ground: number): void {
+    const ctx = this.ctx
+    const t = c.time
+    const def = ULTIMATES.timeRift
+    const x = Math.round(c.targetX)
+    const open = Math.min(1, t / 0.4) * Math.min(1, (def.duration - t) / 0.4)
+    const h = Math.round(56 * open)
+    const w = Math.max(2, Math.round(10 * open))
+    const cy = ground - 34
+    // Grieta vertical violeta con borde cian y destellos que giran (reloj).
+    ctx.fillStyle = 'rgba(76, 29, 149, 0.45)'
+    ctx.fillRect(x - w - 4, cy - h / 2 - 2, (w + 4) * 2, h + 4)
+    ctx.fillStyle = '#a78bfa'
+    ctx.fillRect(x - w, cy - h / 2, w * 2, h)
+    ctx.fillStyle = '#1e1b4b'
+    ctx.fillRect(x - Math.max(1, w - 3), cy - h / 2 + 3, Math.max(2, (w - 3) * 2), Math.max(0, h - 6))
+    ctx.fillStyle = '#22d3ee'
+    ctx.fillRect(x - w, cy - h / 2, 1, h)
+    ctx.fillRect(x + w - 1, cy - h / 2, 1, h)
+    for (let i = 0; i < 8; i++) {
+      const a = -t * 1.6 + (i * Math.PI) / 4
+      const rx = x + Math.round(Math.cos(a) * 26 * open)
+      const ry = cy + Math.round(Math.sin(a) * 18 * open)
+      ctx.fillStyle = i % 2 === 0 ? '#e0e7ff' : '#c4b5fd'
+      ctx.fillRect(rx - 1, ry - 1, 2, 2)
+    }
+    // Pulso al llegar cada impacto.
+    for (const at of def.impacts) {
+      const d = t - at
+      if (d >= 0 && d < 0.35) {
+        const p = d / 0.35
+        this.ring(x, cy, Math.round(8 + p * 34), 2, `rgba(196, 181, 253, ${1 - p})`)
+      }
+    }
   }
 
   // ---------- Golpe Sagrado ----------

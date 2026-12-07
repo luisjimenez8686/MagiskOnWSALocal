@@ -13,7 +13,7 @@ export type GameEvent =
   | { type: 'heroDown' }
   | { type: 'loot'; rarity: string }
   /** Habilidad Definitiva lanzada (sonido por clase). */
-  | { type: 'ultimate'; kind: 'holy' | 'arrowRain' | 'meteor' }
+  | { type: 'ultimate'; kind: 'holy' | 'arrowRain' | 'meteor' | 'banner' | 'hunterShot' | 'timeRift' }
   | { type: 'thunder' }
   | { type: 'boost' }
   | { type: 'progressChanged' }

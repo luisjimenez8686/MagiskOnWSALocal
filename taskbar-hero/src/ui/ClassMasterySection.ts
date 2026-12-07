@@ -1,4 +1,4 @@
-import { ULTIMATE_BY_CLASS, ULTIMATES } from '../game/abilities/UltimateSystem'
+import { ULTIMATES, ultimateFor } from '../game/abilities/UltimateSystem'
 import {
   CLASS_IDENTITY,
   LEGACY_PER_LEVEL,
@@ -38,13 +38,13 @@ export class ClassMasterySection {
     const id = classId
     const m = p.mastery[id]
     const legacy = legacyLevels(p.mastery)
-    const sig = `${id}|${m.level}|${Math.floor((m.xp / masteryNeed(m.level)) * 20)}|${legacy}`
+    const sig = `${id}|${m.level}|${Math.floor((m.xp / masteryNeed(m.level)) * 20)}|${legacy}|${p.path.selectedUltimate[id]}`
     if (sig === this.signature) return
     this.signature = sig
 
     const cls = CLASSES[id]
     const ident = CLASS_IDENTITY[id]
-    const ult = ULTIMATES[ULTIMATE_BY_CLASS[id]]
+    const ult = ULTIMATES[ultimateFor(id, p.path.selectedUltimate[id])]
     const ratings = h('div', { class: 'mastery-ratings' })
     for (const [key, label] of RATING_LABELS) {
       ratings.append(h('span', { class: 'small' }, `${label} `, h('b', { class: 'pips' }, pips(ident.rating[key]))))

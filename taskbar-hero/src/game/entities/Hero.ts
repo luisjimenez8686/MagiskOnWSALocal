@@ -24,6 +24,17 @@ export class Hero extends Combatant {
   attackCount = 0
   /** Enfriamiento de Segundo Aliento / Rodar / Escudo de Maná (s). */
   secondWindCooldown = 0
+  /** Manto de Fe (rama B): enfriamiento del escudo (s). */
+  faithCooldown = 0
+  /** Mártir Invicto (rama B): enfriamiento (s). */
+  lastStandCooldown = 0
+  /** Estandarte del Rey (Definitiva B): +daño y +velocidad (s restantes) y su escudo temporal. */
+  bannerTime = 0
+  bannerMult = 1
+  bannerShield = 0
+  /** Grieta Temporal (Definitiva B): los enfriamientos del héroe corren x`cooldownRate`. */
+  riftTime = 0
+  cooldownRate = 1
 
   constructor(maxHp: number) {
     super(HERO_BASE.width, HERO_BASE.height, maxHp)
@@ -48,16 +59,32 @@ export class Hero extends Combatant {
   attackSpeedMultiplier(): number {
     return (
       (this.boosted ? HERO_BOOST.attackSpeedMult : 1) *
-      (this.hasted ? this.hasteMult : 1)
+      (this.hasted ? this.hasteMult : 1) *
+      (this.bannerTime > 0 ? this.bannerMult : 1)
     )
   }
 
   tickBuffs(dt: number): void {
     if (this.hasteTime > 0) this.hasteTime = Math.max(0, this.hasteTime - dt)
     if (this.boostTime > 0) this.boostTime = Math.max(0, this.boostTime - dt)
-    if (this.boostCooldown > 0) this.boostCooldown = Math.max(0, this.boostCooldown - dt)
-    if (this.mythicReviveCooldown > 0) this.mythicReviveCooldown = Math.max(0, this.mythicReviveCooldown - dt)
-    if (this.secondWindCooldown > 0) this.secondWindCooldown = Math.max(0, this.secondWindCooldown - dt)
+    if (this.riftTime > 0) {
+      this.riftTime = Math.max(0, this.riftTime - dt)
+      if (this.riftTime <= 0) this.cooldownRate = 1
+    }
+    if (this.bannerTime > 0) {
+      this.bannerTime = Math.max(0, this.bannerTime - dt)
+      if (this.bannerTime <= 0) {
+        // El escudo del Estandarte desaparece al acabar (lo que quede de él).
+        this.shield = Math.max(0, this.shield - this.bannerShield)
+        this.bannerShield = 0
+      }
+    }
+    const cd = dt * this.cooldownRate
+    if (this.boostCooldown > 0) this.boostCooldown = Math.max(0, this.boostCooldown - cd)
+    if (this.mythicReviveCooldown > 0) this.mythicReviveCooldown = Math.max(0, this.mythicReviveCooldown - cd)
+    if (this.secondWindCooldown > 0) this.secondWindCooldown = Math.max(0, this.secondWindCooldown - cd)
+    if (this.faithCooldown > 0) this.faithCooldown = Math.max(0, this.faithCooldown - cd)
+    if (this.lastStandCooldown > 0) this.lastStandCooldown = Math.max(0, this.lastStandCooldown - cd)
   }
 
   /** Cambia la vida máxima conservando la proporción (o curando la diferencia). */
