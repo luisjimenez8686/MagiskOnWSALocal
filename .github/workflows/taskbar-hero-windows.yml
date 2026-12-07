@@ -1,0 +1,46 @@
+name: Taskbar Hero - instalador de Windows
+
+# Construye el instalador (.exe NSIS) y la versión portable de Taskbar Hero en un Windows real.
+# Se lanza al subir cambios del juego o a mano desde la pestaña Actions ("Run workflow").
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'taskbar-hero/**'
+      - '.github/workflows/taskbar-hero-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: taskbar-hero
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: taskbar-hero/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Construir instalador y portable
+        run: npm run dist:win
+        env:
+          # Sin certificado de firma: Windows mostrará "Editor desconocido" la primera vez.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Subir instaladores
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskbar-hero-windows
+          path: |
+            taskbar-hero/release/*.exe
+          if-no-files-found: error
+          retention-days: 30
