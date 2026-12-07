@@ -1,0 +1,618 @@
+# Taskbar Hero — Documento Maestro
+
+> **Fuente de verdad del proyecto** para personas e IAs (Gemini, Claude…). Se actualiza con **cada cambio**
+> del juego: la copia del repositorio está en `taskbar-hero/docs/DOCUMENTO_MAESTRO.md` y la de Google Drive
+> se titula «Taskbar Hero — Documento Maestro». Si algo de aquí contradice al código, manda el código
+> (`taskbar-hero/src/game/`), y el documento debe corregirse.
+>
+> Última actualización: 2026-12-07 · Último commit documentado: `f9ee38b` (Mapa del Reino ilustrado y panel de madera y oro).
+> Repositorio: `luisjimenez8686/MagiskOnWSALocal`, carpeta `taskbar-hero/`, rama de desarrollo `ccr-468d706a-rx12x1`.
+
+---
+
+## 1. Qué es el juego
+
+**Taskbar Hero** es un **RPG idle de escritorio para Windows** que vive pegado justo **encima de la barra de tareas**.
+Un grupo de 3 héroes medievales combate solo, oleada tras oleada, mientras el jugador trabaja. La productividad
+real (actividad de teclado/ratón como pulsos genéricos, sesiones Pomodoro, rachas diarias) alimenta al héroe.
+
+- **Género:** idle / incremental RPG, fantasía medieval, pixel art.
+- **Plataforma:** Windows (Electron). Ventana transparente, siempre encima, con click-through.
+- **Idioma del juego:** español.
+- **Tono:** medieval cálido y con humor ligero (el cronista Fray Ondo, «manchas de té en esta página»).
+- **Bucle principal:** el héroe camina y pelea → gana oro, XP, botín, recursos, Emblemas → el jugador mejora
+  stats, equipo, talentos, Bastión, Reino y ejército → avanza en expediciones por 6 regiones → consigue Sellos
+  → Asciende (prestigio) con Fragmentos de Alma.
+- **Pilares de diseño:**
+  1. No estorbar: transparente, click-through, máximo 30 FPS, tecla del jefe.
+  2. Recompensar la constancia y el foco (Pomodoro, rachas, contratos diarios, Guardia Dominical).
+  3. **Ventaja limitada:** comprar ayuda pero **nunca salta niveles**; todo se puede superar sin pagar.
+  4. **Privacidad:** el tracker de actividad **NUNCA** lee ni guarda qué tecla se pulsó; solo cuenta pulsos genéricos.
+
+---
+
+## 2. Tecnología y arquitectura
+
+- **Stack:** Electron 45 + Vite 8 + TypeScript 7 (estricto) + Canvas 2D. Dependencias de runtime: `uiohook-napi`
+  (hook global de actividad) y `tmi.js` (chat de Twitch). Sin motores de juego externos.
+- **Pixel art:** `imageSmoothingEnabled = false`, escalado entero.
+- **TypeScript:** `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, prohibido `any`.
+- **Comandos:** `npm run dev` (Vite + Electron), `npm run typecheck`, `npm run build` (typecheck + build a `dist/`
+  y `dist-electron/`), `npm run dist:win` (instalador NSIS + portable en `release/`), `npm run icon`.
+- **Instalador de Windows:** se genera automáticamente con **GitHub Actions** (artefacto `taskbar-hero-windows`,
+  descargable desde la pestaña *Actions* del repositorio). `appId` `com.taskbarhero.app`, producto «Taskbar Hero».
+- **Guardado:** `localStorage`, clave `taskbar-hero.save`, autoguardado cada **10 s**, versión de guardado **v10**.
+  Cada cambio de formato debe incluir **migración segura** (los guardados antiguos se convierten, nunca se pierden).
+
+### 2.1 Estructura de carpetas
+
+| Carpeta | Contenido |
+|---|---|
+| `electron/` | Proceso principal: `main`, `window`, `tray`, `trayIcon`, `preload`, `activityTracker`, `bossKey`, `displayPrefs`, `cardExport`, `twitchChat`, `musicFiles`. Nunca lógica de juego. |
+| `shared/` | Solo contratos IPC (nombres de canales y tipos). |
+| `src/game/` | **Lógica pura** (sin DOM, sin Electron; compila sin la librería DOM). |
+| `src/engine/` | Game loop con `requestAnimationFrame` limitado a 30 FPS. |
+| `src/render/` | Dibujo en Canvas: lee el estado, nunca lo muta. |
+| `src/audio/` | Efectos (`SoundSystem`) y música (`MusicPlayer`, Web Audio). |
+| `src/ui/` | Panel desplegable y modales (HTML/CSS). |
+| `src/input/` | Puntero, hit-testing y click-through. |
+| `src/platform/` | `SteamBridge` (stub). |
+| `public/assets/sprites/` | PNG opcionales que sustituyen a los sprites procedurales (ver `ASSETS.md`). |
+
+### 2.2 Reglas técnicas estrictas
+- La lógica se comunica hacia fuera con **eventos**: `FxEvents` (presentación, se vacían cada frame) y
+  `GameEventBus` (dominio: logros, bestiario, estadísticas, Steam).
+- **Rendimiento:** máximo **30 FPS** (`TARGET_FPS`), `MAX_DT` 0,1 s, sin asignaciones por frame, pausado = sin
+  `requestAnimationFrame`. Partículas: máximo 60 + 15 ambientales con pool. Textos flotantes: máximo 24.
+  Screen shake solo con `ctx.translate()`; **nunca** se mueve la ventana.
+- **Ventana:** 420 px de alto (**140 px de juego + 280 px para el panel**), nunca se redimensiona. Los 280 px
+  superiores son 100 % transparentes y **no capturan clics** salvo el panel abierto.
+- **Click-through:** por defecto `setIgnoreMouseEvents(true, { forward: true })`. Solo sobre algo interactivo
+  (entidad del canvas con hit-test o elemento HTML con `data-interactive`) se desactiva vía IPC, y solo cuando cambia.
+- Panel desplegable: máximo **360x270** con scroll interno.
+- Tecla del jefe **Ctrl+Shift+H**: oculta/muestra; la simulación sigue con un tick de 1 Hz sin dibujar.
+- El tracker de actividad envía como máximo **1 IPC cada 200 ms**.
+- Seguridad Electron: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`; todo pasa por `preload.ts`.
+
+---
+
+## 3. Pantalla y controles
+
+- **Franja de juego (140 px)** sobre la barra de tareas: escenario con parallax (cielo, horizonte y plano medio),
+  desvanecido a alfa 0 en sus 24 px superiores. Suelo de **12 px**; los pies se hunden 3 px para verse apoyados.
+- **Barra de información** arriba de la franja (no tapa a los personajes): nivel, oro, materias primas y botones.
+- **Escala de personajes:** entera x4 para pequeños (y jefes), x3 para grandes; los nuevos sprites HD dibujan a
+  x2/x3 con el doble de detalle y el mismo tamaño en pantalla. Hitboxes escaladas en `SpriteManifest`.
+- **Interacción:** clic sobre enemigos = ataque manual (50 % del daño); clic en el héroe = Impulso
+  (+50 % velocidad de ataque 3 s, recarga 10 s); botón **[⚡ ULT]** = Definitiva; clic en Goblin del Tesoro,
+  Mercader y mascota.
+- **Bandeja del sistema (tray):** Mostrar/Ocultar (Ctrl+Shift+H), Silenciar audio, Pausar/Reanudar música,
+  Reiniciar posición, Cambiar Monitor, Abrir DevTools, Salir.
+- **Panel (6 pestañas):** Mapa · Mejoras · Equipo · Reino · Progreso · Ajustes.
+
+---
+
+## 4. El héroe y las clases
+
+### 4.1 Estadísticas base (`HERO_BASE`)
+Vida 100 · Ataque 10 · Vel. ataque 1,0/s · Crítico 15 % · Multiplicador crítico x2 · Velocidad al caminar 50 px/s ·
+Por nivel: +13,8 vida y +2,3 ataque · Revive tras 3 s caído. Hitbox 37x56.
+Topes de crítico: **75 %** (sin buffs) y **95 %** absoluto.
+
+### 4.2 Curva de experiencia
+`xp(nivel) = floor(120 · nivel^2,35 + 80 · nivel)` → Nv.1→2: 200 · Nv.5→6: ~5.660 · Nv.10→11: ~27.700 · Nv.20→21: ~138.000.
+XP de enemigos: base × (1 + (oleada − 1) × 0,12). **Cofre de Hito** cada 5 niveles (mínimo Raro; Épico en múltiplos de 10).
+
+### 4.3 Clases (grupo de 3 héroes)
+Siempre viajan los **tres**: el elegido **lidera y recibe los golpes**; los otros dos le siguen en fila a 58 px
+y apoyan (Paladín cura, Montaraz lanza flechas, Archimago bolas de fuego). Su apoyo crece **+5 % por nivel de
+SU Maestría**. Ejército y mascota van detrás del grupo.
+
+| Clase (id) | Alcance | Ataque | Vida | Atq | Vel. | Crítico | Pasiva |
+|---|---|---|---|---|---|---|---|
+| **Paladín** (`warrior`) | 36 px, cuerpo a cuerpo | melee | x1,3 | x1,25 | x1 | +0 | Fe del Reino: recupera 5 % del daño como vida. |
+| **Montaraz** (`archer`) | 160 px | flecha | x1,15 | x1 | x1,25 | +10 % | Arco largo: 30 % de flecha extra al criticar y 3 % de robo de vida. |
+| **Archimago** (`mage`) | 220 px | bola de fuego | x1,05 | x1,6 | x0,85 | +0 | Quemadura: 3 ticks en 3 s (20 % del ataque por tick) y 3 % de robo de vida. |
+
+Tipo de arma por clase: Paladín cuerpo a cuerpo, Montaraz a distancia, Archimago mágica. Las armas caídas son
+del tipo de la clase actual con un **80 %** de probabilidad.
+
+### 4.4 Mejoras de oro (pestaña Mejoras)
+Coste = base × 1,35^nivel.
+- **Espada:** +3 ataque/nivel (base 15).
+- **Armadura:** +20 vida/nivel (base 15).
+- **Agilidad:** +0,15 ataques/s por nivel (base 25).
+- **Precisión:** +3 % crítico/nivel (base 30), hasta el tope del 75 %.
+
+### 4.5 Camino del Héroe (`HeroPath`)
+Se gana **solo jugando**, al subir de nivel.
+
+**Habilidades de combate** (niveles 3, 6, 10, 15 y 22):
+
+| Nv | Paladín | Montaraz | Archimago |
+|---|---|---|---|
+| 3 | Carga del Juramento: primer golpe a cada enemigo x1,8 | Primer Disparo: primera flecha x2 | Descarga Arcana: cada 4 hechizos, descarga extra del 120 % |
+| 6 | Golpe de Escudo: cada 4 ataques aturde 0,8 s | Flecha Perforante: atraviesa al siguiente (40 %) | Escarcha: cada 3 hechizos congela 0,6 s |
+| 10 | Segundo Aliento: bajo el 30 % de vida se cura 25 % (cada 40 s) | Tiro Certero: cada 5 disparos, tiro extra del 150 % | Explosión Ígnea: salpica al siguiente (50 %) |
+| 15 | Tajo Amplio: alcanza al siguiente (35 %) | Rodar y Esquivar: bajo el 30 % se cura 20 % (cada 45 s) | Escudo de Maná: bajo el 25 % se cura 30 % (cada 50 s) |
+| 22 | Juicio Final: x1,6 a enemigos bajo el 25 % | Tiro de Gracia: x1,7 bajo el 30 % | Ignición: x1,8 bajo el 30 % |
+
+**Armas garantizadas del Camino:** Nv.4 Poco Común, Nv.8 Raro, Nv.12 Épico, Nv.18 Épico y Nv.25 Legendario
+(del tipo de arma de la clase, en orden de escalón del catálogo).
+
+### 4.6 Maestría de clase (`ClassMastery`)
+- Niveles **0–20** por héroe, ganados derrotando enemigos **con ese héroe**: XP de Maestría 1 normal / 4 Élite / 15 Jefe.
+  Necesaria para subir: `round(60 × 1,2^nivel)`.
+- **+1,5 % vida y ataque por nivel.** **Legado:** +0,5 % a todos los héroes por cada nivel de Maestría de cualquiera.
+- Persiste al Ascender.
+
+| M | Paladín | Montaraz | Archimago |
+|---|---|---|---|
+| 5 | Muro de Escudos: 12 % de bloquear un golpe | Ojo de Halcón: +40 % daño crítico | Barrera Arcana: +15 % defensa |
+| 10 | ⛨ Coraza Bendita: +10 % defensa | Cazador de Élites: +25 % daño a Élites y Jefes | Onda Arcana: alcanza al siguiente (70 %) |
+| 15 | ✨ Aura de Fe: regenera 1 % de vida/s en combate | ➶ Flecha Perforante Mayor: alcanza al siguiente (50 %) | Llama Eterna: +60 % daño de quemadura |
+| 20 | Juramento Inquebrantable: +30 % vida máx. | Lluvia Incesante: +30 % vel. de ataque | ☄️ Sobrecarga: +30 % ataque |
+
+### 4.7 Talentos y Emblemas de Valor (`TalentSystem`)
+- **4 talentos por clase, 20 rangos cada uno.** Se pagan con **Emblemas de Valor**.
+  Coste del rango r→r+1: `2·(r+1) + max(0, r−9)·4`.
+- Emblemas: **Élite** = 1 + 1 cada 4 niveles de expedición; **Jefe de Región** = 3 + nivel/2 (el doble la primera vez).
+- Persisten al Ascender.
+
+| Clase | Talentos (por rango) |
+|---|---|
+| Paladín | Fe Inquebrantable +6 % vida · Brazo Justiciero +6 % ataque · Égida Bendita −2 % daño recibido · ⚖️ Juicio Divino +8 % daño a Élites/Jefes |
+| Montaraz | Ojo de Halcón +10 % daño crítico · Tiro Veloz +4 % vel. ataque · Puntería Letal +6 % ataque · Cazador de Élites +8 % a Élites/Jefes |
+| Archimago | Poder Arcano +6 % ataque · Combustión +15 % quemadura · Barrera Arcana +7 % vida · Sifón de Maná +0,6 % robo de vida |
+
+**Rango del héroe** (por rangos de talento totales de la clase; insignias doradas sobre el héroe):
+Recluta (0) → Escudero (6) → Caballero (15) → Campeón (30) → Héroe del Reino (48) → Leyenda (70).
+
+### 4.8 Habilidades Definitivas (`UltimateSystem`)
+Energía máxima 100: **+2 por pulso de actividad, +4 por ataque, +8 por muerte** (más la Torre Arcana y el clima).
+Lanzamiento automático (opción «auto») solo con un enemigo en rango. Se dibujan en `#ult-layer` (toda la ventana,
+`pointer-events: none`), cayendo desde el cielo.
+- **Golpe Sagrado** (Paladín): 1 impacto de 450 % del ataque; cura 30 % y +30 % de velocidad 5 s.
+- **Lluvia de Flechas** (Montaraz): 6 impactos de 85 %; enemigos vulnerables (+25 % daño) 5 s.
+- **Meteorito** (Archimago): 1 impacto de 550 %; quemadura de 5 ticks en 5 s (35 %) y cráter 1,5 s.
+
+---
+
+## 5. Combate
+
+- Combate automático. Animación de ataque máx. 0,45 s (≤ 85 % del cooldown), impacto al 55 %. Variación de daño ±10 %.
+  Knockback visual de 4 px (las hitboxes usan la posición base).
+- Reaparición de enemigo 1 s tras una muerte; los lejanos se acercan rápido (150 px/s a más de 220 px).
+- **Ataque manual:** 50 % del daño por clic. **Impulso:** +50 % velocidad 3 s, recarga 10 s.
+- **Curva de dificultad** (`Enemy.DIFFICULTY_CURVE`): vida enemiga `(1 + 0,35·w)^3,2`, daño `1,12^w`
+  (w = oleada equivalente − 1). Calibrada por simulación: Bosque Nv.3–4 en ~1 h, Nv.6–7 en ~3 h, Nv.10 en ~6–9 h.
+- **Índice de Poder** (`PowerRating`): Poder = √(dps × vida efectiva); el Poder recomendado sale de la amenaza de la
+  oleada más dura (la 4.ª con su Élite) o del Jefe. dps = ataque × vel. × (1 + crítico × (mult − 1)) + dps del ejército;
+  vida efectiva = vida / (1 − defensa).
+
+### 5.1 Élites (`EliteAffixes`)
+El último enemigo de cada oleada es una **Élite**: vida x2,6, daño x1,3, oro x3, XP x2,5, botín x2, más un afijo del bioma:
+Bosque **Salvaje** (+35 % vel. ataque) · Catacumbas **Imperecedero** (regenera 3 %) · Volcán **Ígneo** (20 % críticos) ·
+Tundra **Gélido** (escudo 30 %) · Costa **Abisal** (+25 % daño) · Astral **Estelar** (escudo 15 % y regeneración 1,5 %).
+
+---
+
+## 6. Mundo: regiones, biomas y expediciones
+
+### 6.1 Expediciones (`ExpeditionSystem`)
+- Cada región guarda su propia profundidad. Una expedición = **5 tramos**: 4 oleadas + **Jefe de Región**.
+- Oleada: **3 enemigos en Nv.1** (el último Élite), +1 cada 2 niveles, máximo **6**. Se ven en fila (2 esperando).
+- Entre oleadas: pausa de 2,5 s y el héroe recupera **35 %** de vida.
+- Caer en una oleada la reinicia; caer ante el Jefe vuelve al tramo 1 del mismo nivel (sin perder oro ni botín).
+- **Auto-Avanzar:** al vencer al Jefe sube de nivel. **Retirada táctica:** 3 oleadas perdidas seguidas → vuelve al último nivel superado a entrenar.
+- Nivel de expedición: cada nivel equivale a **5 oleadas** de poder (más el `powerOffset` de la región).
+- **Sello** de la región al superar el **Nv.3**. **Estandarte de Entrada** de 3,5 s al llegar.
+- **Crisis del Día:** una región desbloqueada elegida por fecha (determinista, con protección anti-retroceso del reloj): +20 % XP y +15 % botín.
+- **Ascensión** disponible con los 4 Sellos clásicos o un Nv.5 superado en cualquier región.
+
+### 6.2 Mecánicas de mundo
+- **Emboscada** (Bosque): enemigos +15 % vel. ataque, −10 % vida.
+- **No-Muertos** (Catacumbas): enemigos regeneran 1,5 % cada 3 s.
+- **Furia Volcánica** (Fragua): +15 % daño y +10 % crítico para ambos bandos.
+- **Barrera de Escarcha** (Ciudadela de Escarcha): escudo inicial del 15 %.
+- **Marea Abisal** (Costa): +20 % vida, regeneran 1 % cada 3 s, atacan 10 % más lento.
+- **Grieta Astral** (Ciudadela Astral): +25 % daño para ambos (+5 % crítico) y escudo del 10 %.
+
+### 6.3 Regiones
+
+| Región | Bioma | Desbloqueo | Mecánica | Sello | Botín | Poder |
+|---|---|---|---|---|---|---|
+| Frontera del Bosque | Bosque del Reino | Desde el inicio | Emboscada | Sello del Roble | 65 % armas | +0 |
+| Catacumbas del Juramento | Catacumbas | Héroe Nv.3 o 1 expedición en el Bosque | No-Muertos | Sello del Juramento | 65 % herramientas, XP x1,15 | +2 |
+| La Fragua del Dragón | Montaña del Dragón | Héroe Nv.6 o 1 Sello | Furia Volcánica | Sello de la Brasa | 65 % armaduras | +4 |
+| ❄️ Ciudadela de Escarcha | Páramo Helado | Héroe Nv.10 o 2 Sellos | Barrera de Escarcha | Sello del Invierno | equilibrado, +25 % rareza en jefes | +6 |
+| Costa Abisal | Costa Abisal | Héroe Nv.14 o 3 Sellos | Marea Abisal | Sello de la Marea | 40/20/40, +15 % rareza, XP x1,1, Celestial 0,6 % en jefe | +8 |
+| ✨ Ciudadela Astral | Ciudadela Astral | Héroe Nv.18 o 5 Sellos | Grieta Astral | Sello de las Estrellas | equilibrado, +35 % rareza, XP x1,2, Celestial 1,2 % en jefe | +10 |
+| Trono del Vacío | (astral) | **Próximamente** | — | — | — | +12 |
+
+**Crisis por región** (título del día): orcos queman las granjas · los muertos rompen el juramento · el Dragón Carmesí
+funde las minas · una ventisca eterna sepulta la ciudadela · la marea negra arrastra barcos fantasma · las estrellas se apagan.
+
+**Frases de jefe:**
+- Caudillo Orco: «¡Esta frontera ahora es MÍA, humano!» / «Los clanes… volverán…»
+- Troll Ancestral: «Mil años guardo estas criptas. Mil años más guardaré.» / «El juramento… se cumple…»
+- Dragón Carmesí: «Tu acero se fundirá como el de todos los demás.» / «El frío… del norte… te espera…»
+- Dragón de Escarcha: «Duerme, mortal. El invierno es eterno.» / «La primavera… al fin…»
+- Leviatán Abisal: «El Rey Eclipsado me prometió todas las costas. Empezaré por ti.» / «Las estrellas… ya se están apagando…»
+- Rey Eclipsado: «Fui el primer rey de este Reino. Ahora seré el último.» / «El Trono del Vacío… sigue… esperando…»
+
+**Capítulos de región** (cap. 1 al completar una expedición, cap. 2 con el Sello, «ascendido» tras Ascender):
+- **Bosque:** las aldeas respiran y la horda huye a los pinos negros · mapas sellados con la marca de un culto bajo tierra · los orcos solo huían de algo más antiguo.
+- **Catacumbas:** cultistas grababan runas de fuego (alguien despierta al dragón) · el Troll guardaba la cripta de los Reyes y sus huesos señalan la Fragua · los muertos te reconocen de otra vida.
+- **Fragua:** las forjas enanas arden y hay escamas azules (otro dragón) · el Carmesí custodiaba un huevo helado robado · el fuego ya no te quema.
+- **Ciudadela de Escarcha:** caballeros no-muertos fieles a un rey que ya no existe · con 4 Sellos la Corona brilla, pero el mar ruge al oeste · bajo el hielo late la Ciudadela Astral.
+- **Costa:** los ahogados cantan sobre «el Rey que devora la luz» · en el Leviatán hay una llave de cristal astral · ya sellaste esta costa en otra vida.
+- **Astral:** la llave abre la Ciudadela donde un rey traicionó · el Rey Eclipsado cae y su corona señala un trono vacío · tú eras el escudero que lo vio caer.
+
+### 6.4 Bestiario (`EnemyRegistry`)
+Plantillas: RÁPIDO (vida 30, atq 4, 1,3/s, 85 px/s, oro 3, XP 5) · SOLDADO (45, 7, 1,0, 55, 5, 8) ·
+TANQUE (80, 8, 0,7, 32, 7, 11) · LANZADOR (36, 8, 0,9, 45, 5, 8) · JEFE (180, 10, 0,9, 30, 25 oro, 40 XP).
+Escalado por oleada (oro/recompensas): vida 1,18 · ataque 1,12 · recompensa 1,15.
+
+| Bioma | Enemigos normales | Jefe |
+|---|---|---|
+| Bosque | Goblin Saqueador (rápido), Orco Guerrero (soldado), Lobo Salvaje (rápido, vida 26, 105 px/s) | **Caudillo Orco** |
+| Catacumbas | Esqueleto Escudero, Troll de Caverna (tanque, vida 100), Cultista Oscuro (lanzador) | **Troll Ancestral** (vida x5, regenera 2 % cada 3 s) |
+| Volcán | Orco Berserker (atq 9, 1,2/s), Gólem de Obsidiana (tanque), Cría de Wyvern (rápido, vuela) | **Dragón Carmesí** (aliento de fuego) |
+| Tundra | Troll de Escarcha (tanque), Caballero No-Muerto (vida 55), Espectro Glacial (fantasmal) | **Dragón de Escarcha** (aliento de hielo) |
+| Costa | Marinero Ahogado (vida 50), Naga de las Mareas (atq 9), Cangrejo Acorazado (vida 95) | **Leviatán Abisal** (vida x5, ola cada 3 golpes x1,6) |
+| Astral | Centinela Estelar (vida 55, atq 8), Hechicero del Vacío (atq 10), Fuego Fatuo Astral (vuela, fantasmal) | **Rey Eclipsado** (vida x6, atq 11, escudo de eclipse 8 % cada 8 s) |
+
+- **Nocturnos** (40 % de probabilidad de noche): Vampiro Alado (vuela) y Espectro de la Torre (fantasmal).
+- **Jefe Pomodoro:** Dragón Dorado Antiguo (vida x8, atq 9, 50 oro, 80 XP, aura dorada).
+- **Jefe del Chat** (Twitch): vida x6, 40 oro, 60 XP.
+- Ids antiguos migrados: slime→goblin_raider, goblin→orc_warrior, boss→orc_warlord, pomodoro_boss→dragon_golden, ghost→tower_wraith, bat→vampire_bat.
+- El **Bestiario** registra cada enemigo derrotado.
+
+### 6.5 Biomas, día/noche y clima
+- **6 biomas** (Bosque, Catacumbas, Volcán, Páramo, Costa Abisal, Ciudadela Astral) con partículas ambientales
+  (luciérnagas, chispas de antorcha, brasas, nieve, burbujas, polvo de estrellas). Parallax 0,15x / 0,45x / 1x.
+- **Día/noche con la hora real:** día 06:00–17:29, atardecer 17:30–19:29, noche 19:30–05:59. De noche: oro x1,3,
+  botín x1,3 y enemigos nocturnos. El tinte de atardecer/noche usa `source-atop` solo sobre el suelo.
+- **Clima** cada 4–6 min (transición 2,5 s, pool de 45 partículas):
+
+| Clima | Efecto |
+|---|---|
+| ☀️ Despejado | Todas las clases +10 % oro |
+| ⛈️ Tormenta | Archimago +20 % daño y +25 % energía; rayos cada 8–14 s (40 % de golpear, 50 % del ataque) |
+| Niebla | Montaraz +15 % crítico y +15 % vel. ataque |
+| Ceniza | Paladín +20 % daño y +5 % robo de vida |
+| ❄️ Ventisca | Enemigos −20 % vel. ataque; Paladín y Montaraz +15 % daño |
+
+Pesos por bioma: Bosque (despejado 45, tormenta 30, niebla 25) · Catacumbas (30/niebla 45/tormenta 25) ·
+Volcán (despejado 35, ceniza 65) · Tundra (30, ventisca 55, niebla 15) · Costa (30, tormenta 45, niebla 25) ·
+Astral (55, niebla 20, tormenta 25).
+
+---
+
+## 7. Objetos y botín
+
+### 7.1 Rarezas
+
+| Rareza | Color | Mult. stat principal | Secundarias |
+|---|---|---|---|
+| Común | gris `#a1a1aa` | x1 | 0 |
+| Poco Común | verde `#4ade80` | x1,15 | 1 (x0,8) |
+| Raro | azul `#3b82f6` | x1,35 | 1 (x1) |
+| Épico | morado `#a855f7` | x1,8 | 2 (x1,2) |
+| Legendario | naranja `#f59e0b` | x2,5 | 2 (x2) |
+| **Mítico** | rosa `#f43f5e` | x3,2 | 2 (x2,5) + pasiva única |
+| **Celestial** | cian `#22d3ee` | x4,2 | 3 (x3) + **dos** pasivas |
+
+- **3 ranuras:** Arma, Armadura y Herramienta. Bóveda de **24** objetos con candados (bloqueo). Legendarios y Míticos llevan número de serie (#0001).
+- Stats posibles: Ataque, Crítico, Vel. Ataque, HP Máx, Defensa (tope 60 %), Resist. Jefes (tope 50 %), Oro, Prob. Botín, XP, Pomodoro, Energía, Suerte (tope 15 %), Daño Nocturno.
+- Plantillas por escalón: disponibles desde nivel de objeto ≥ escalón × 4 + 1. Valor de venta = (4 + nivel × 2) × mult².
+- `defId` **estables** compatibles con Steam: Armas 1001–1099, Armaduras 2001–2099, Herramientas 3001–3099, Míticos 9001–9099, Celestiales 9501–9599. Nunca reutilizar un id.
+
+### 7.2 Catálogo
+- **Armas (19):** Daga Oxidada, Espada de Hierro, Arco de Cazador, Vara de Aprendiz, Claymore Real, Arco Élfico, Báculo Arcano,
+  Hacha de Matadragones, Espada Bastarda, Hacha de Batalla, Martillo de Guerra, Espada Rúnica, Arco Corto, Ballesta Pesada,
+  Arco Largo Élfico, Arco de Cazadragones, Vara de Roble, Cetro de Obsidiana, Grimorio Antiguo.
+- **Armaduras (8):** Túnica de Lino, Cota de Malla, Cuero de Montaraz, Placas del Reino, Armadura de Obsidiana, Escamas de Wyvern, Manto del Archimago, Égida Real.
+- **Herramientas (8):** Bolsa de Mercader (oro), Pico de Enano (oro + botín), Reloj de Arena del Sabio (XP + Pomodoro), Piedra de Afilar (energía),
+  Amuleto del Trébol (suerte), Linterna Nocturna (daño nocturno), Grimorio de Bolsillo (XP), Cuerno del Heraldo (oro + XP).
+
+**Míticos (9):**
+- Excalibur del Alba: +8 % crítico y 20 % de Golpe de Luz extra (50 % de daño).
+- Arco de las Mil Tormentas: 30 % de Rayo en Cadena (60 %).
+- Báculo del Dragón Ancestral: Meteorito cada 5 ataques (150 %).
+- Armadura del Rey Inmortal: resucita al instante una vez cada 60 s.
+- Manto de Escamas Carmesí: refleja el 25 % del daño.
+- Cota del Eclipse: escudo del 25 % de vida en cada tramo.
+- Corona de Midas: +40 % oro y lluvia de monedas.
+- Reloj del Tiempo Detenido: +50 % recompensas de Pomodoro.
+- Cáliz del Destino: +15 % suerte y +25 % XP.
+
+**Celestiales (8), no vendibles en el mercado:**
+- Espada del Amanecer Eterno: Golpe de Luz + Rayo en Cadena.
+- Arco de la Constelación: Rayo en Cadena + Meteorito.
+- Báculo del Fin de las Estrellas: Meteorito + Golpe de Luz.
+- Égida del Primer Rey: Resucitar + Escudo de eclipse.
+- Coraza de Escamas del Leviatán: Reflejo + Escudo.
+- Astrolabio del Destino: Destino + Tiempo Detenido.
+- Corona Celestial de Midas: Midas + Destino.
+- Caracola de la Marea Eterna: Tiempo Detenido + Midas.
+
+### 7.3 Tablas de botín (`LootEngine`, % por rareza)
+
+| Fuente | Prob. drop | Común | P.Común | Raro | Épico | Legend. | Mítico |
+|---|---|---|---|---|---|---|---|
+| Enemigo normal | 20 % | 62 | 24 | 9,5 | 3,5 | 0,95 | 0,05 |
+| Jefe / Pomodoro / Goblin del Tesoro | 100 % | 0 | 45 | 35 | 15,5 | 4,35 | 0,15 |
+| Mercader | 100 % | 0 | 0 | 0 | 70 | 30 | 0 |
+| Cofre (Gremio, hito) | 100 % | 0 | 0 | 64,8 | 30 | 5 | 0,2 |
+
+**Celestiales:** solo de jefes de la Costa (0,6 %) y de la Ciudadela Astral (1,2 %), y raramente del Jefe Pomodoro (0,3 %).
+La suerte escala las rarezas desde Raro hacia arriba. La ranura del objeto sigue el sesgo de la región.
+
+### 7.4 Forja (`ForgeSystem`)
+- **Fusión 3→1:** tres objetos del mismo slot y rareza → uno de la rareza siguiente (hasta Legendario; **nunca** Míticos ni Celestiales).
+  Coste base: Común 20, Poco Común 40, Raro 60, Épico 180 oro (+20 % por oleada). Fusionar algo comprado da un objeto comprado.
+- **Encantamientos de arma** (coste base 150): Fuego (quema 20 % × 3 ticks en 3 s), ❄️ Hielo (enemigo −25 % vel. ataque 3 s),
+  ⚡ Rayo (25 % de golpe extra del 60 %).
+
+### 7.5 Ventaja limitada (`PurchaseRules`)
+- Los objetos son intercambiables y vendibles en el Mercado de Steam (`tradable`/`marketable`; los Celestiales no son vendibles).
+- Lo comprado o recibido fuera del juego lleva `origin: 'market'` y **rinde como mucho al nivel de botín ganado jugando + 3**.
+- Las pasivas de Míticos/Celestiales comprados **duermen** hasta el héroe Nv.28 / Nv.34.
+- Habilidades, armas del Camino, talentos, recursos, ciudades y ejército **solo se ganan jugando**.
+- Todo nivel debe poder superarse sin comprar nada; se comprueba con simulación al tocar el balance.
+- Capa de integración: `InventoryBridge` (`IInventoryProvider`: LocalMock hoy, stub de Steam Inventory, `exportSteamItemDefsJson`).
+
+---
+
+## 8. Reino, recursos y ejército
+
+### 8.1 Materias primas (`KingdomSystem`)
+Madera · Piedra (es la **Piedra de Reino** del Bastión) · Trigo.
+Caen de enemigos: normales 35 % (piedra solo 25 % de esas veces), Élites x3, Jefes x8, +20 % por nivel de expedición.
+Rendimiento por bioma: Bosque 2 madera + 1 trigo · Catacumbas 1 piedra + 1 madera · Volcán 1 piedra + 1 madera ·
+Tundra 1 piedra + 1 trigo · Costa 2 trigo + 1 madera · Astral 1 de cada.
+
+### 8.2 Tierras de producción
+Niveles 0–10, producen online y offline con **tope de 8 h**:
+- **Granja:** 30 trigo/h por nivel. Coste: 800 oro × 1,75^n, madera 20 × 1,55^n, piedra 2 + 2n (desde Nv.2).
+- **Aserradero:** 24 madera/h. Coste: 1000 × 1,75^n oro, madera 15 × 1,5^n, piedra 2 + 2n (desde Nv.1), trigo 10 × 1,5^n.
+- ⛏️ **Cantera:** 2 piedra/h. Coste: 1500 × 1,8^n oro, madera 40 × 1,55^n, trigo 20 × 1,5^n.
+
+### 8.3 Ciudades
+6 ciudades, una por región conquistada, niveles Sin fundar → **Aldea → Pueblo → Villa → Ciudad → Capital** (máx. 5).
+Todas dan **+2 % de oro por nivel** más su bono propio:
+Robledal (Bosque) +10 % madera/nivel · Piedrahonda (Catacumbas) +10 % piedra · Forjafuego (Fragua) +3 % ataque ·
+Escarchavela (Ciudadela de Escarcha) +3 % vida · Puerto Marea (Costa) +10 % trigo · Altaestrella (Astral) +4 % XP.
+Coste del nivel n→n+1: oro 2500 × 2,2^n, madera 60 × 1,9^n, piedra 6 × 1,8^n, trigo 40 × 1,9^n.
+
+### 8.4 Ejército (`ArmySystem`)
+- **Cuartel** niveles 1–5; plazas 6 / 12 / 20 / 30 / 40. Coste: oro 2000 × 2,3^n, madera 80 × 1,8^n, piedra 8 × 1,8^n, trigo 30 × 1,8^n.
+- Descarga de apoyo cada **1,5 s** si el enemigo está a menos de 150 px. Los soldados se dibujan detrás del héroe.
+- Comen **Trigo cada hora** (mantenimiento por unidad). Con hambre no combaten ni dan bonos, pero **nunca desertan**;
+  vuelven con al menos 15 min de trigo guardado (mínimo 5).
+- Topes: +80 % vida, +40 % ataque, curación de Clérigos 3 % por descarga.
+
+| Unidad | Cuartel | Coste (oro/madera/piedra/trigo) | Trigo/h | Efecto |
+|---|---|---|---|---|
+| Milicia | 1 | 600 / 12 / 0 / 15 | 2 | +2 % vida y lanzazos (3 % del ataque/s) |
+| Arqueros | 2 | 1200 / 25 / 2 / 20 | 3 | Flechas de apoyo (7 %/s) |
+| Ballesteros | 3 | 2400 / 40 / 6 / 25 | 4 | +1 % ataque y virotes (9 %/s) |
+| Caballeros | 4 | 4000 / 30 / 8 / 45 | 6 | +2,5 % vida, +2 % ataque y cargas (5 %/s) |
+| ✝️ Clérigos | 5 | 6000 / 20 / 12 / 60 | 5 | +1,5 % vida y curan 0,2 % de la vida del héroe por descarga |
+
+---
+
+## 9. El Bastión (`BastionSystem`)
+Base de operaciones con escena propia (fundido de 0,4 s entre expedición y Bastión; decorativa, no clicable).
+**Piedra de Reino:** expedición 3 (+1 cada 3 niveles), contrato diario 2, Cofre del Gremio 5, día de racha 4, Pomodoro 3, bienvenida 5.
+
+4 edificios, niveles 1–3:
+
+| Edificio | Bono (Nv.1/2/3) | Coste (oro/piedra) | Requisito |
+|---|---|---|---|
+| Plaza y Fogata | +10/20/35 % progreso offline; Escudos de racha máx. 3 | 250/4 · 1200/12 · 5000/30 | — |
+| ⚒️ Herrería | −10/20/30 % oro en la Forja y +5/10/15 % stats del equipo | 400/5 · 1800/15 · 7000/35 | 1 Sello |
+| Torre Arcana | +10/20/30 % carga de energía y +10/20/30 % Pomodoro | 500/6 · 2200/16 · 8000/40 | 2 Sellos o 3 Pomodoros |
+| Taberna del Viajero | +5/10/15 % oro; Bien Descansado hasta 10/15/25/40 min | 350/5 · 1500/14 · 6000/32 | Racha de 7 días o 10 contratos |
+
+**Bien Descansado:** 3 s de buff por cada segundo en el Bastión (mínimo 10 s): XP x1,2 y oro x1,1.
+Visita automática del lunes tras el Refugio de Fin de Semana (8 s).
+
+---
+
+## 10. Productividad, constancia y eventos
+
+### 10.1 Actividad y privacidad
+`electron/activityTracker.ts` usa `uiohook-napi`. **NUNCA lee, guarda ni imprime qué tecla se presionó**: solo registra el
+evento genérico de «actividad» (pulsos), como máximo 1 IPC cada 200 ms. Cada pulso carga +2 de energía. Se puede desactivar en Ajustes.
+
+### 10.2 Pomodoro (`PomodoroSystem`)
+25 minutos por defecto (10 s en modo prueba). Al completarse: recompensas x1,25, aparece el **Jefe Pomodoro** (Dragón Dorado Antiguo),
++3 Piedra de Reino y aviso de 4 s. La música puede sincronizarse (bajar o pausar en los descansos).
+
+### 10.3 Rachas diarias (`StreakSystem`)
+- El día cuenta con **5 minutos activos** de juego **o 15 enemigos** derrotados (fecha local).
+- **Bono de constancia:** +5 % XP y oro por día, tope +35 %.
+- **Escudos de Racha:** 1 gratis cada 7 días; máximo 2 (3 con la Plaza a Nv.3); comprar uno cuesta 500 oro.
+- **Refugio de Fin de Semana** (modo Lunes–Viernes): perdona sábados y domingos.
+- Si el reloj retrocede, se ignora. Calendario de 7 días. Color de llama: 1–6 naranja, 7–13 azul, 14–29 morado, 30+ dorado.
+- **Cofres de Racha:**
+  - Día 3: Raro + oro (150 + 40 × oleada).
+  - Día 7: Épico + 1 Escudo.
+  - Día 14: Épico (25 % Legendario) + título «Guardia Constante».
+  - Día 30: Legendario (2 % Mítico) + aura «Llama del Veterano».
+  - Día 60: Legendario (5 % Mítico) + oro x4.
+
+### 10.4 Tablón de Contratos (`DailyQuestSystem`)
+3 misiones diarias (categorías combate, gremio y foco). Recompensa: oro (oro de un enemigo × N) y XP (fracción del nivel).
+Al completar 3/3 se abre el **Cofre del Gremio** (mín. Raro; Épico 30 %, Legendario 5 %, Mítico 0,2 %; +10 % de XP del nivel).
+- **Combate:** Caza en el Reino (30 enemigos) · Cazador de Jefes (2 jefes) · Golpe Certero (25 críticos) · Avance de Campaña (2 expediciones) · Respuesta a la Crisis (1 expedición en la Crisis).
+- **Gremio:** Poder Arcano (3 Definitivas) · Ayuda del Comandante (15 clics de ataque) · Maestro Herrero (Forja 1 vez o 3 mejoras) · Botín de Batalla (4 objetos).
+- **Foco:** Enfoque del Sabio (1 Pomodoro) · Jornada Productiva (300 pulsos, o 10 min activos sin tracker) · Guardia Activa (15 min combatiendo).
+
+### 10.5 Guardia Dominical (`SundayBonusSystem`)
+Los domingos: **x2 oro, XP y Piedra de Reino** (nunca rarezas ni progreso offline). Se suspende si el reloj retrocede más de 2 min.
+
+### 10.6 Progreso offline y AFK (`OfflineSystem`)
+Calcula lo ganado con la app cerrada según el DPS actual: mínimo 2 min, máximo 12 h, eficiencia 75 % (más la Plaza y Fogata).
+Modo Campamento AFK tras los minutos configurados (5 por defecto).
+
+### 10.7 Eventos del mundo (`WorldEventSystem`)
+Cada 10–15 min:
+- **Goblin del Tesoro:** cruza corriendo a 210 px/s; si lo atrapas da oro x8 y botín. El Gato Negro lo atrapa si pasa cerca.
+- **Mercader Ambulante:** 60 s, ofrece un Épico/Legendario con 40 % de descuento.
+
+### 10.8 Mascotas (`PetSystem`)
+- Lobo (600 oro): +10 % ataque, muerde cada 4 s.
+- Hada (2500 oro): cura 3 % de vida cada 5 s.
+- Gato Negro (6000 oro): +15 % oro y atrapa al Goblin del Tesoro.
+- Mini Dragón (12 Fragmentos de Alma): bola de fuego cada 6 s.
+
+### 10.9 Ascensión (`AscensionSystem`)
+- Requisito: 4 Sellos clásicos o un Nv.5 superado. **Fragmentos de Alma** = floor((suma de niveles superados)^1,35) + Sellos × 3.
+- Reinicia nivel, XP, oro, oleada y mejoras básicas; las expediciones vuelven a Nv.1.
+- Se conservan regiones, Sellos, capítulos, Legendarios, Míticos, Celestiales, lo bloqueado con candado, mascotas, logros, bestiario,
+  estadísticas, talentos y Maestría.
+- **Perks:** Codicia Eterna (+20 % oro/nv, máx. 10) · Filo Ancestral (+15 % daño/nv, máx. 10) ·
+  Ojo del Buscador (+10 % rarezas/nv, máx. 5) · Inicio Veloz (+50 % vel. ataque en las oleadas 1–10).
+  Coste = base × crecimiento^nivel (3×1,6 · 4×1,6 · 5×1,7 · 10).
+
+### 10.10 Logros
+Primera Sangre · Cazador (100) · Exterminador (1.000) · Matajefes · Pesadilla de Jefes (25) · Explorador (Nv.2) ·
+Veterano (Nv.5) · Leyenda Viva (Nv.10) · Portador de la Corona (4 Sellos) · Guardián del Firmamento (6 Sellos) ·
+Cronista del Reino (Libro Primero) · Aprendiz (Nv.10) · Maestro (Nv.25) · Bolsillos Llenos (1.000 oro) · Magnate (100.000 oro) ·
+Golpe Certero (100 críticos) · Concentrado (1 Pomodoro) · Monje del Foco (10 Pomodoros) · ¡Legendario! · Renacido (primera Ascensión).
+
+### 10.11 Twitch (`TwitchSystem`)
+Con un canal configurado, el chat interviene:
+- `!atacar`: proyectil del 50 % del ataque.
+- `!curar`: cura el 10 % de la vida.
+- `!jefe`: votación de 3 espectadores distintos en 2 min para invocar al **Jefe del Chat**.
+
+Cooldown de 30 s por espectador.
+
+### 10.12 Otros
+- **Tarjeta RPG** exportable de 520x280 (StatsCard).
+- **Estadísticas de productividad** (ProductivityStats).
+- Avisos/toasts en el canvas (ToastQueue).
+- Selector de monitor.
+- Abrir al iniciar Windows.
+
+---
+
+## 11. Historia: la Crónica del Reino (`StoryCampaign`)
+
+Los actos se desbloquean con el avance real. Solo se guardan los actos leídos y los ya anunciados.
+
+**Personajes:**
+- **Tú**, Héroe del Reino.
+- **Sir Aldric**, Caballero Mentor.
+- **Fray Ondo**, Cronista del Reino.
+- **Lyra Hojaplata**, Cartógrafa Élfica.
+- **Maela Yunquefuerte**, Herrera Enana.
+- **Corvin el Tuerto**, Capitán Fantasma.
+- **Selene**, Oráculo de las Estrellas.
+- **Rey Eclipsado**, Primer Rey del Reino (el villano).
+
+**Actos:**
+1. **Prólogo · La vela del cronista** (inicio): año 312 de la Corona. Aldric recluta al héroe «que no se rinde frente a su escritorio»; cada tarea aviva su fuerza. Lyra entrega su mapa.
+2. **Acto I · Los que huían** (Bosque): los orcos no atacaban, huían; las runas de fuego apuntan a las Catacumbas.
+3. **Acto II · La tumba sin nombre** (Catacumbas): una tumba real vacía con el nombre borrado; Aldric calla; los cultistas sirven a alguien en la Fragua.
+4. **Acto III · El yunque recuperado** (Fragua): Maela recupera sus forjas y ofrece fundir el botín «de tres en tres» (la Forja); hay escamas azules de otro dragón.
+5. **Acto IV · La joya negra** (Ciudadela de Escarcha): la Corona brilla salvo su joya central, negra; el mar ruge al oeste.
+6. **Acto V · La tripulación ahogada** (Costa): Corvin, condenado por el «Rey que devora la luz», entrega la llave de cristal.
+7. **Acto VI · El escudero y el rey** (Ciudadela Astral): Selene recibe al héroe; el Rey Eclipsado revela que Aldric fue su escudero y se negó a apagar el sol con él.
+8. **Interludio · Otra vida** (primera Ascensión): «cada vida te hace más fuerte».
+9. **Epílogo · El Trono del Vacío** (Sello de las Estrellas): el Rey huyó al Trono del Vacío. Fin del Libro Primero.
+
+**Avisos de jefe (BOSS_BARKS):**
+- Aldric: «¡Escudo arriba! Ese Caudillo pega fuerte.»
+- Lyra: «Ese troll lleva siglos sin ver la luz.»
+- Maela: «¡Ese dragón duerme sobre MI yunque!»
+- Ondo: «el frío no detuvo al héroe».
+- Corvin: «¡Cuidado con su cola, grumete!»
+- Selene: «Su escudo de eclipse vuelve. ¡Rómpelo!»
+
+**Gancho futuro:** el Trono del Vacío (Libro Segundo).
+
+---
+
+## 12. Audio
+- **Efectos:** `SoundSystem` (síntesis retro). Volumen por defecto 25 %, silenciable.
+- **Música:** reproductor lo-fi medieval.
+  - Fuente **generativa**: compositor procedural en Re Dórico (`ProceduralLofiMedieval`), con crepitar opcional y aleatorio.
+  - Fuente **local**: el jugador elige `.mp3`/`.ogg`/`.wav` de hasta 80 MB, que se reproducen como Blob URL.
+  - Volumen y fundidos propios; sincronía con el Pomodoro (bajar o pausar en descansos).
+
+---
+
+## 13. Ajustes
+- Volumen y silencio.
+- Tracker de actividad.
+- Abrir al iniciar.
+- Minutos para AFK.
+- Canal de Twitch.
+- Debug de hitboxes.
+- Modo Lunes–Viernes.
+- Definitiva automática.
+- Modo de fondo («Solo Suelo / Transparente») y opacidad 35–100 %.
+- Hora de la escena.
+- Clima (activado y modo).
+- Música: volumen, silencio, fuente, sincronía, crepitar, descansos, aleatorio y pistas.
+
+---
+
+## 14. Dirección de arte
+
+- **Pixel art medieval**, sin suavizado. Todo se genera **proceduralmente** al arrancar (nunca por frame) y puede
+  sustituirse por PNG en `public/assets/sprites/` (formato en `ASSETS.md`: grid o strips; filas idle/walk/attack/hit/death).
+- **Estilo «Dragón Carmesí»** (el favorito del dueño del proyecto): cada parte del cuerpo con **contorno negro propio**
+  (óvalos, trazos y triángulos con contorno, en `hdDraw.ts`) y volumen con luz y sombra. Silueta legible ante todo:
+  nada de cuerpos casi negros (el contorno es lo único oscuro).
+- **Héroes chibi HD** (`HdSprites`): 32x32 dibujados a x2. Cabeza grande, ojos con brillo, mejillas; caras normal, parpadeo, dolor y concentración.
+- **Humanoides HD** (`HdMonsters`):
+  - Plantilla con complexiones (normal, robusto, bajo).
+  - Cabezas: humano, orco, goblin, calavera, capucha, yelmo, naga y pálido.
+  - Armas: espada, daga, hacha, gran hacha, bastón, tridente, lanza y palo.
+  - Parte inferior: piernas, huesos, túnica, cola y humo.
+- **Criaturas HD** (`HdCreatures`): lobo, espectros, murciélago (de frente), wyvern (alas membranosas), fuego fatuo y gólem.
+- **Trolls:** jorobados con partes separadas (cabeza adelantada, mandíbula y colmillos). De Caverna y de Escarcha 36x36 a x2; el Ancestral 32x32 a x3.
+- **Dragones:** alas membranosas que baten, cuello largo, cuernos y cola con punta.
+- **Pendientes del estilo antiguo:** Caudillo Orco, Rey Eclipsado, Jefe del Chat, Cangrejo Acorazado, Leviatán, dragones y mascotas.
+- `refine.ts`: sombreado y Scale2x/3x por celda al generar.
+- **Escenarios:** 6 biomas x 3 horas del día, horneados por (bioma, fase). Bastión con capa estática cacheada.
+- **Interfaz «Pack B»:**
+  - Marco de madera con ribete de oro, remaches en las esquinas y pestañas en relieve.
+  - Cintas de sección y botones de latón.
+  - El panel va con `z-index` sobre el HUD y la barra de XP.
+- **Mapa del Reino** (`MapArt`): ilustración pixel art de 172x62 escalada sin suavizado.
+  - Contenido: mar, costas, paisaje por región, caminos, Bastión, rosa de los vientos y niebla en las regiones bloqueadas.
+  - Nodos redondos con el color de la región, nombre corto y una bandera en la región activa.
+
+---
+
+## 15. Historial de versiones (resumen de commits)
+Fases 1–6 (ventana transparente, combate, tienda, Pomodoro, arte, audio, empaquetado) → Bloques de expansión 1–4 (Ascensión,
+offline, AFK, eventos, mascotas, Forja, día/noche, tecla del jefe, monitor, tarjeta, Twitch, bestiario, logros) → Tablón de Contratos →
+Mapa del Reino → Bastión, rachas y Guardia Dominical → Objetos unificados y Míticos → Curva de XP lenta → Packs A–F (estética, escenarios,
+Definitivas, clima, debug de sprites, música) → Arsenal por clase → Packs I, K, J, L, M, N, O (Costa y Astral, Celestiales, Crónica,
+aliados, oleadas y Élites, talentos, Camino del Héroe) → Packs P, Q, R (recursos y ciudades, ejército, ventaja limitada) → Ritmo de
+progresión → Maestría → Grupo de 3 héroes → Materias primas en la barra → Personajes más grandes → Ballesteros y Clérigos →
+Siluetas por héroe → Instalador automático (GitHub Actions) → Arte refinado de enemigos → Monstruos reconocibles →
+Héroes chibi HD y trolls rediseñados → Todos los enemigos HD al estilo del dragón → **Mapa ilustrado y panel de madera y oro** (actual).
+
+---
+
+## 16. Ideas y pendientes conocidos
+- Trono del Vacío (región 7) y Libro Segundo de la Crónica.
+- Pasar al estilo HD a los jefes y criaturas que faltan (ver §14).
+- Integración real con Steam Inventory (hoy es un stub).
+
+---
+
+## 17. Cómo mantener este documento (para Gemini, Claude o cualquier colaborador)
+1. Con **cada cambio** del juego, actualizar la sección afectada, la fecha y el commit de la cabecera, y el historial (§15).
+2. Los números salen del código: `src/game/config.ts` y los registros de cada sistema (rutas indicadas entre paréntesis en cada sección).
+3. Mantener la copia del repositorio y la de Google Drive iguales.

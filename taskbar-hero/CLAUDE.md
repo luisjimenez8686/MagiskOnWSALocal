@@ -79,6 +79,14 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
 - Constantes de gameplay en `src/game/config.ts`, nunca números mágicos repartidos.
 - `npm run typecheck` y `npm run build` deben pasar antes de cada commit.
 
+### 6. Documento Maestro (siempre al día)
+- `docs/DOCUMENTO_MAESTRO.md` describe TODO el juego (sistemas, números, historia, arte, arquitectura) para que
+  cualquier IA (Gemini, Claude) o persona lo entienda. Tiene copia en Google Drive como Google Doc
+  «Taskbar Hero — Documento Maestro» (id `1GPEumXUo7MX4IVe6kWe7xU9hnWazXVf_DzoN5X1K3WU`).
+- Con CADA cambio del juego: actualizar la sección afectada, la fecha/commit de la cabecera y el historial (§15),
+  y reflejarlo en Drive: preferir editar ESE MISMO Doc (conector de Google Docs) para que el enlace no cambie;
+  si no es posible, crear uno nuevo con el mismo título, mover el anterior a la papelera y actualizar aquí el id. Sin emojis de 4 bytes: la importación de Drive los corrompe.
+
 ## Estructura
 ```
 electron/              Proceso principal (main, window, tray, preload, activityTracker,
