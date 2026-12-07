@@ -138,6 +138,10 @@ const HUMANOIDS: Partial<Record<SpriteKey, HumanoidSpec>> = {
   goblin_raider: {
     palette: { k: OUTLINE, R: '#65a30d', w: '#fef08a', e: OUTLINE, b: '#78350f', L: '#3f6212' },
     body: GOBLIN_BODY,
+    extra: (ctx, oy) => {
+      drawMap(ctx, ['.kk.', 'kbbk', 'kbyk', 'kbbk', '.kk.'], { k: OUTLINE, b: '#a16207', y: '#fde047' }, 1, 7 + oy)
+      px(ctx, 10, 6 + oy, '#facc15')
+    },
     weapon: (ctx, phase, oy) => {
       const angles = [-1.6, -0.8, 0, 0.5]
       const a = phase < 0 ? -0.6 : (angles[phase] ?? -0.6)
@@ -148,6 +152,12 @@ const HUMANOIDS: Partial<Record<SpriteKey, HumanoidSpec>> = {
   orc_warrior: {
     palette: { k: OUTLINE, G: '#4d7c0f', M: '#57534e', y: '#a16207', r: '#ef4444', w: '#ffffff', L: '#292524' },
     body: ORC_BODY,
+    extra: (ctx, oy) => {
+      drawMap(ctx, ['w.....w', 'wkkkkkw', '.kmmmk.'], { k: OUTLINE, m: '#78716c', w: '#e7e5e4' }, 4, 1 + oy)
+      px(ctx, 5, 7 + oy, '#ffffff')
+      px(ctx, 9, 7 + oy, '#ffffff')
+      drawMap(ctx, ['.w.', 'kmk', 'kmk'], { k: OUTLINE, m: '#a8a29e', w: '#e7e5e4' }, 1, 7 + oy)
+    },
     weapon: axe('#d6d3d1', '#78350f'),
   },
   orc_berserker: {
@@ -155,8 +165,13 @@ const HUMANOIDS: Partial<Record<SpriteKey, HumanoidSpec>> = {
     body: ORC_BODY,
     // Pintura de guerra roja.
     extra: (ctx, oy) => {
+      drawMap(ctx, ['.rr.', 'rrrr', '.rr.'], { r: '#dc2626' }, 6, 0 + oy)
       px(ctx, 6, 4 + oy, '#dc2626')
       px(ctx, 6, 5 + oy, '#dc2626')
+      px(ctx, 9, 4 + oy, '#dc2626')
+      px(ctx, 6, 10 + oy, '#f5f5f4')
+      px(ctx, 8, 10 + oy, '#f5f5f4')
+      px(ctx, 4, 11 + oy, '#fca5a5')
     },
     weapon: axe('#e5e7eb', '#57534e', true),
   },
@@ -173,6 +188,12 @@ const HUMANOIDS: Partial<Record<SpriteKey, HumanoidSpec>> = {
       H: '#4c1d95', h: '#2e1065', C: '#3b0764', T: '#581c87', t: '#3b0764', y: '#a855f7', L: '#1e1b4b',
     },
     head: HOOD_HEAD,
+    extra: (ctx, oy) => {
+      px(ctx, 6, 4 + oy, '#f87171')
+      px(ctx, 8, 4 + oy, '#f87171')
+      drawMap(ctx, ['ww', 'kk'], { w: '#f5f5f4', k: OUTLINE }, 7, 8 + oy)
+      drawMap(ctx, ['rrrrrr'], { r: '#b91c1c' }, 5, 10 + oy)
+    },
     weapon: ritualStaff('#d8b4fe', '#a855f7'),
   },
   undead_knight: {
@@ -181,6 +202,14 @@ const HUMANOIDS: Partial<Record<SpriteKey, HumanoidSpec>> = {
       H: '#4b5563', h: '#1f2937', C: '#1e3a8a', T: '#4b5563', t: '#374151', y: '#7dd3fc', L: '#1f2937',
     },
     body: HUMAN_BODY,
+    extra: (ctx, oy) => {
+      drawMap(ctx, ['kkkk', 'kbkb'], { k: '#030712', b: '#38bdf8' }, 6, 3 + oy)
+      drawMap(ctx, ['.pp', 'pp.'], { p: '#7f1d1d' }, 6, -1 + oy)
+      ctx.clearRect(2, 9 + oy, 1, 1)
+      ctx.clearRect(3, 10 + oy, 1, 2)
+      px(ctx, 7, 8 + oy, '#e7e5e4')
+      px(ctx, 8, 9 + oy, '#e7e5e4')
+    },
     weapon: sword('#9ca3af', '#1f2937', 8),
   },
   // ---- Costa Abisal ----
@@ -192,6 +221,7 @@ const HUMANOIDS: Partial<Record<SpriteKey, HumanoidSpec>> = {
     body: HUMAN_BODY,
     // Algas colgando y percebes.
     extra: (ctx, oy) => {
+      drawMap(ctx, ['...kkkk...', '.kkHHHHkk.', 'kyyyyyyyyk'], { k: OUTLINE, H: '#1c1917', y: '#ca8a04' }, 3, 0 + oy)
       px(ctx, 6, 8 + oy, '#15803d')
       px(ctx, 6, 9 + oy, '#15803d')
       px(ctx, 9, 10 + oy, '#a8a29e')
@@ -205,6 +235,11 @@ const HUMANOIDS: Partial<Record<SpriteKey, HumanoidSpec>> = {
       H: '#0d9488', h: '#115e59', C: '#0f766e', T: '#14b8a6', t: '#0f766e', y: '#fbbf24', L: '#0f766e',
     },
     head: HOOD_HEAD,
+    extra: (ctx, oy) => {
+      ctx.clearRect(2, 12, 12, 4)
+      drawMap(ctx, ['....kTTTTk......', '...kTTttTTkkk...', '...kkTTTTTTTTk..'], { k: OUTLINE, T: '#14b8a6', t: '#fde047' }, 0, 13)
+      drawMap(ctx, ['f.', 'ff', 'f.'], { f: '#5eead4' }, 3, 1 + oy)
+    },
     weapon: trident('#fbbf24', '#78350f'),
   },
   // ---- Ciudadela Astral ----
@@ -216,6 +251,8 @@ const HUMANOIDS: Partial<Record<SpriteKey, HumanoidSpec>> = {
     body: HUMAN_BODY,
     // Estrella grabada en el peto.
     extra: (ctx, oy) => {
+      drawMap(ctx, ['.ww', 'wwW', 'wWW', 'wWk', '.Wk'], { w: '#ffffff', W: '#c7d2fe', k: OUTLINE }, 0, 4 + oy)
+      drawMap(ctx, ['yyyy'], { y: '#fde047' }, 6, -1 + oy)
       px(ctx, 8, 8 + oy, '#ffffff')
       px(ctx, 7, 8 + oy, '#a5b4fc')
       px(ctx, 9, 8 + oy, '#a5b4fc')
@@ -228,6 +265,14 @@ const HUMANOIDS: Partial<Record<SpriteKey, HumanoidSpec>> = {
       H: '#27272a', h: '#09090b', C: '#3b0764', T: '#27272a', t: '#18181b', y: '#a21caf', L: '#09090b',
     },
     head: HOOD_HEAD,
+    extra: (ctx, oy) => {
+      ctx.clearRect(2, 12, 12, 4)
+      drawMap(ctx, ['....kVVVVVk.....', '...kVvVvVvVk....', '....V.v.V.v.....'], { k: OUTLINE, V: '#27272a', v: '#a21caf' }, 0, 12)
+      px(ctx, 6, 4 + oy, '#f0abfc')
+      px(ctx, 8, 4 + oy, '#f0abfc')
+      px(ctx, 1, 3 + oy, '#e879f9')
+      px(ctx, 2, 6 + oy, '#a21caf')
+    },
     weapon: ritualStaff('#f0abfc', '#a21caf'),
   },
 }
@@ -246,6 +291,14 @@ function trident(metal: string, shaft: string): HumanoidSpec['weapon'] {
     px(ctx, tx + 1, ty + 1, metal)
     px(ctx, tx - 1, ty, metal)
     px(ctx, tx + 1, ty, metal)
+  }
+}
+
+/** Dibuja una pose base y encima los rasgos propios de la criatura. */
+function withExtras(base: (ctx: Ctx2D) => void, extra: (ctx: Ctx2D) => void): (ctx: Ctx2D) => void {
+  return (ctx) => {
+    base(ctx)
+    extra(ctx)
   }
 }
 
@@ -645,9 +698,23 @@ function medievalSheet(key: SpriteKey): GeneratedSheet | null {
     case 'wild_wolf':
       return creatureSheet(16, mapPose(WOLF_MAP, { k: OUTLINE, g: '#57534e', G: '#a8a29e', w: '#fca5a5', l: '#ef4444' }, 16), 2)
     case 'tower_wraith':
-      return creatureSheet(16, mapPose(GHOST_MAP, { k: '#312e81', w: '#e0e7ff' }, 16), 3)
+      return creatureSheet(16, withExtras(mapPose(GHOST_MAP, { k: '#312e81', w: '#e0e7ff' }, 16), (ctx) => {
+        // Cadenas en las muñecas, farol verdoso y ojos rojos.
+        line(ctx, 2, 9, 0, 14, '#6b7280')
+        line(ctx, 13, 9, 15, 12, '#6b7280')
+        drawMap(ctx, ['.k.', 'kgk', 'kgk', '.k.'], { k: OUTLINE, g: '#bef264' }, 13, 12)
+        px(ctx, 6, 6, '#f87171')
+        px(ctx, 9, 6, '#f87171')
+      }), 3)
     case 'glacial_wraith':
-      return creatureSheet(16, mapPose(GHOST_MAP, { k: '#0c4a6e', w: '#e0f2fe' }, 16), 3)
+      return creatureSheet(16, withExtras(mapPose(GHOST_MAP, { k: '#0c4a6e', w: '#e0f2fe' }, 16), (ctx) => {
+        // Corona de carámbanos, ojos azules y escarcha.
+        drawMap(ctx, ['i..i..i', 'ii.ii.ii'], { i: '#7dd3fc' }, 4, 1)
+        px(ctx, 6, 6, '#0ea5e9')
+        px(ctx, 9, 6, '#0ea5e9')
+        px(ctx, 3, 12, '#bae6fd')
+        px(ctx, 12, 10, '#bae6fd')
+      }), 3)
     case 'vampire_bat':
       return flyerSheet({ body: '#450a0a', dark: '#1c1917', wing: '#7f1d1d', eye: '#f87171', belly: '#991b1b' }, 'bat')
     case 'wyvern_hatchling':

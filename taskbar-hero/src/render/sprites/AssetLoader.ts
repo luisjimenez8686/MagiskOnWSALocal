@@ -8,6 +8,7 @@ import {
   type SpriteKey,
 } from '../../game/graphics/SpriteManifest'
 import { generateProceduralSheet } from './MedievalSprites'
+import { refineFactor, refineSheet } from './refine'
 import { createCanvas, ctx2d, whiteSilhouette } from './pixelArt'
 
 export interface SpriteSheet {
@@ -44,7 +45,10 @@ const intScale = (v: number): number => Math.max(1, Math.round(v))
 
 function proceduralSheet(key: SpriteKey): SpriteSheet {
   const meta = SPRITE_MANIFEST[key]
-  const g = generateProceduralSheet(key)
+  // Sombreado + Scale2x/3x: más definición con la misma escala final en pantalla.
+  const base = intScale(meta.procedural.scale)
+  const factor = refineFactor(base)
+  const g = refineSheet(generateProceduralSheet(key), factor)
   return {
     image: g.canvas,
     white: whiteSilhouette(g.canvas, g.canvas.width, g.canvas.height),
@@ -52,7 +56,7 @@ function proceduralSheet(key: SpriteKey): SpriteSheet {
     frameHeight: g.frameHeight,
     frames: g.frames,
     rows: ANIM_ROWS.length,
-    scale: intScale(meta.procedural.scale),
+    scale: base / factor,
     footOffsetY: 0,
     defaultFacing: 'right',
     source: 'procedural',
