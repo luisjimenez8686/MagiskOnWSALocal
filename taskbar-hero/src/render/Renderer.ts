@@ -123,6 +123,11 @@ export class Renderer {
     this.paperDoll.setLibrary(sprites)
   }
 
+  /** Vista previa de la pestaña Equipo: la misma hoja que se ve en combate. */
+  heroPreviewSheet(world: GameWorld, classId: ClassId): SpriteSheet {
+    return this.heroSheet(world, classId)
+  }
+
   /** Hoja del héroe con su equipo visible (Paper-Doll en caché; PNG propio si existe). */
   private heroSheet(world: GameWorld, classId: ClassId): SpriteSheet {
     const l = world.progress.inventory.equippedByClass[classId]

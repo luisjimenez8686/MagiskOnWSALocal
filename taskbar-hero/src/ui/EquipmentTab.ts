@@ -1,6 +1,7 @@
 import { CLASS_IDS, CLASSES, type ClassId } from '../game/classes/ClassRegistry'
 import type { GameWorld } from '../game/GameWorld'
 import { LIMITS } from '../game/config'
+import { formatNumber } from '../game/format'
 import { ENCHANTS } from '../game/items/ForgeSystem'
 import {
   describeItem,
@@ -16,13 +17,16 @@ import {
   SLOT_INFO,
   type Item,
   type ItemSlot,
+  type ItemStatKey,
 } from '../game/items/ItemCatalog'
 import { attunement, isPurchased } from '../game/items/PurchaseRules'
 import { h, setDisabled, setText, toggleClass } from './dom'
+import { rowFor, type SpriteSheet } from '../render/sprites/AssetLoader'
 import { ClassMasterySection } from './ClassMasterySection'
 import { ForgeSection } from './ForgeSection'
 import { PetsSection } from './PetsSection'
 import type { Tab, UiCallbacks } from './types'
+import { t } from '../i18n'
 
 type Filter = 'all' | ItemSlot
 
@@ -52,6 +56,12 @@ function tags(w: Item, level: number, power: number): string {
   return t
 }
 
+/** Stat principal (para comparar con lo que lleva el héroe elegido). */
+function mainKey(w: Item): ItemStatKey | null {
+  for (const key of ITEM_STAT_KEYS) if (w.stats[key] !== undefined) return key
+  return null
+}
+
 function mainStat(w: Item): string {
   for (const key of ITEM_STAT_KEYS) {
     const v = w.stats[key]
@@ -65,6 +75,13 @@ export class EquipmentTab implements Tab {
   readonly labelKey = 'ui.tab.equipment' as const
   readonly el: HTMLElement
   private readonly classButtons = new Map<ClassId, HTMLButtonElement>()
+  /** Héroe cuyo equipo se ve y se cambia (no tiene por qué ser el líder). */
+  private selected: ClassId
+  private readonly leadBtn: HTMLButtonElement
+  private readonly preview = h('canvas', { class: 'hero-preview', width: 48, height: 48 })
+  private readonly summary = h('div', { class: 'small hero-summary' })
+  private readonly toolNote = h('div', { class: 'muted small' })
+  private previewSheet: SpriteSheet | null = null
   private readonly mastery = new ClassMasterySection()
   private readonly slots = new Map<ItemSlot, HTMLElement>()
   private readonly grid = h('div', { class: 'grid vault' })
@@ -81,11 +98,13 @@ export class EquipmentTab implements Tab {
     private readonly world: GameWorld,
     private readonly cb: UiCallbacks,
   ) {
+    this.selected = world.progress.classId
     const classRow = h('div', { class: 'seg' })
     for (const id of CLASS_IDS) {
       const btn = h('button', {
         onclick: () => {
-          world.selectClass(id)
+          this.selected = id
+          this.signature = ''
           cb.playClick()
           this.refresh(world)
         },
@@ -93,6 +112,16 @@ export class EquipmentTab implements Tab {
       this.classButtons.set(id, btn)
       classRow.append(btn)
     }
+    this.leadBtn = h('button', {
+      class: 'small-btn',
+      title: t('equip.makeLeaderHint'),
+      onclick: () => {
+        world.selectClass(this.selected)
+        cb.playClick()
+        this.signature = ''
+        this.refresh(world)
+      },
+    }, t('equip.makeLeader'))
     const slotRow = h('div', { class: 'equip-slots' })
     for (const slot of ITEM_SLOTS) {
       const el = h('div', { class: 'equip-slot' })
@@ -120,15 +149,17 @@ export class EquipmentTab implements Tab {
         this.refresh(world)
       },
     }, 'Vender Comunes y Poco Comunes')
-    this.forge = new ForgeSection(world, cb)
+    this.forge = new ForgeSection(world, cb, () => this.selected)
     this.pets = new PetsSection(world, cb)
     this.el = h(
       'div',
       { class: 'tab' },
       classRow,
+      h('div', { class: 'row tight hero-head' }, this.preview, h('div', { class: 'grow' }, this.summary, this.leadBtn)),
       this.mastery.el,
       h('div', { class: 'label' }, 'Equipado'),
       slotRow,
+      this.toolNote,
       h('div', { class: 'row tight' }, h('div', { class: 'label grow' }, 'Bóveda ', this.count), this.sellAll),
       filterRow,
       this.grid,
@@ -140,23 +171,34 @@ export class EquipmentTab implements Tab {
 
   refresh(world: GameWorld): void {
     const p = world.progress
-    for (const [id, btn] of this.classButtons) toggleClass(btn, 'active', p.classId === id)
+    const sel = this.selected
+    const leader = p.classId
+    for (const [id, btn] of this.classButtons) {
+      toggleClass(btn, 'active', sel === id)
+      setText(btn, id === leader ? `★ ${CLASSES[id].name}` : CLASSES[id].name)
+      btn.title = id === leader ? t('equip.leader') : t('equip.companion')
+    }
+    setDisabled(this.leadBtn, sel === leader)
+    setText(this.leadBtn, sel === leader ? t('equip.isLeader') : t('equip.makeLeader'))
+    this.renderSummary(world)
+    this.renderPreview()
     for (const [id, btn] of this.filterButtons) toggleClass(btn, 'active', this.filter === id)
-    this.mastery.refresh(world)
+    this.mastery.refresh(world, this.selected)
 
     const inv = p.inventory
     const eq = ITEM_SLOTS.map((s) => {
-      const it = inv.equippedByClass[p.classId][s]
+      const it = inv.equippedByClass[sel][s]
       return it ? `${it.instanceId}${it.enchant ?? ''}${it.locked ? 'L' : ''}` : '-'
     }).join(',')
-    const sig = `${this.filter}|${eq}|${inv.items.map((w) => `${w.instanceId}${w.locked ? 'L' : ''}`).join(',')}`
+    const sig = `${sel}|${leader}|${this.filter}|${eq}|${inv.items.map((w) => `${w.instanceId}${w.locked ? 'L' : ''}`).join(',')}`
     setText(this.count, `${inv.items.length}/${LIMITS.inventory}`)
     setDisabled(this.sellAll, !inv.items.some((w) => !w.locked && (w.rarity === 'common' || w.rarity === 'uncommon')))
     this.forge.refresh(world)
     this.pets.refresh(world)
     if (sig === this.signature) return
     this.signature = sig
-    for (const slot of ITEM_SLOTS) this.renderSlot(slot, inv.equippedByClass[p.classId][slot])
+    for (const slot of ITEM_SLOTS) this.renderSlot(slot, inv.equippedByClass[sel][slot])
+    setText(this.toolNote, sel === leader ? '' : t('equip.toolNote'))
     this.renderGrid(this.filter === 'all' ? inv.items : inv.items.filter((w) => w.slot === this.filter))
     this.collection.replaceChildren(
       'Colección: ',
@@ -176,20 +218,23 @@ export class EquipmentTab implements Tab {
     const info = SLOT_INFO[slot]
     if (!item) {
       el.style.borderColor = ''
+      toggleClass(el, 'dim', false)
       el.title = `${info.label}: vacío`
       el.append(h('div', { class: 'slot-icon muted' }, info.icon), h('div', { class: 'muted small' }, `[${info.label}]`))
       return
     }
     const color = RARITIES[item.rarity].color
     el.style.borderColor = color
-    el.title = `${describeItem(item)}${purchaseNote(item, this.world.progress.level, this.world.progress.wave)}\n\nClic: quitar`
+    const inactive = slot === 'tool' && this.selected !== this.world.progress.classId
+    el.title = `${describeItem(item)}${purchaseNote(item, this.world.progress.level, this.world.progress.wave)}${inactive ? `\n${t('equip.toolInactive')}` : ''}\n\n${t('equip.unequipOn', { hero: CLASSES[this.selected].name })}`
+    toggleClass(el, 'dim', inactive)
     el.append(
       h(
         'button',
         {
           class: 'slot-main',
           onclick: () => {
-            this.world.unequip(slot)
+            this.world.unequip(slot, this.selected)
             this.cb.playClick()
             this.refresh(this.world)
           },
@@ -207,24 +252,36 @@ export class EquipmentTab implements Tab {
       this.grid.append(h('div', { class: 'muted small empty' }, 'Vacío'))
       return
     }
+    const sel = this.selected
+    const name = CLASSES[sel].name
+    const worn = this.world.progress.inventory.equippedByClass[sel]
     for (const w of items) {
       const color = RARITIES[w.rarity].color
+      const usable = this.world.canEquip(w.instanceId, sel)
+      const cmp = usable ? compare(w, worn[w.slot]) : null
+      const action = usable ? t('equip.equipOn', { hero: name }) : t('equip.cannotUse', { hero: name })
       this.grid.append(
         h(
           'div',
-          { class: `item rarity-${w.rarity}`, style: `border-color:${color}`, title: `${describeItem(w)}${purchaseNote(w, this.world.progress.level, this.world.progress.wave)}\nVenta: ${w.sellValue} oro\n\nClic: equipar` },
+          { class: `item rarity-${w.rarity}${usable ? '' : ' dim'}`, style: `border-color:${color}`, title: `${describeItem(w)}${purchaseNote(w, this.world.progress.level, this.world.progress.wave)}\nVenta: ${w.sellValue} oro\n\n${action}` },
           h(
             'button',
             {
               class: 'item-main',
+              disabled: !usable,
               onclick: () => {
-                this.world.equip(w.instanceId)
-                this.cb.playClick()
+                if (this.world.equip(w.instanceId, sel)) this.cb.playClick()
                 this.refresh(this.world)
               },
             },
             h('span', { style: `color:${color}` }, `${itemIcon(w)} ${w.name}`),
-            h('span', { class: 'muted small' }, mainStat(w), tags(w, this.world.progress.level, this.world.progress.wave)),
+            h(
+              'span',
+              { class: 'muted small' },
+              mainStat(w),
+              cmp ? h('span', { class: cmp.up ? 'cmp-up' : 'cmp-down' }, ` ${cmp.text}`) : '',
+              tags(w, this.world.progress.level, this.world.progress.wave),
+            ),
           ),
           h('button', {
             class: `lock${w.locked ? ' on' : ''}`,
@@ -249,4 +306,45 @@ export class EquipmentTab implements Tab {
       )
     }
   }
+
+  /** Líder: stats completas. Compañero: el ataque/PV que aporta con su propio equipo. */
+  private renderSummary(world: GameWorld): void {
+    const sel = this.selected
+    if (sel === world.progress.classId) {
+      const st = world.stats
+      setText(this.summary, t('equip.summaryLeader', { atk: formatNumber(st.attack), hp: formatNumber(st.maxHp), crit: Math.round(st.critChance * 100) }))
+      return
+    }
+    const g = world.companionStats[sel]
+    const heal = sel === 'warrior' ? t('equip.heal', { v: g.healFactor.toFixed(2) }) : ''
+    setText(this.summary, t('equip.summaryCompanion', { atk: formatNumber(g.attack), hp: formatNumber(g.maxHp), heal }))
+  }
+
+  /** Vista previa del Paper-Doll (pose de reposo); solo se repinta si la hoja cambió. */
+  private renderPreview(): void {
+    const sheet = this.cb.heroPreview(this.selected)
+    if (sheet === this.previewSheet) return
+    this.previewSheet = sheet
+    const ctx = this.preview.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, 48, 48)
+    ctx.imageSmoothingEnabled = false
+    const fw = sheet.frameWidth
+    const fh = sheet.frameHeight
+    const k = Math.min(48 / fw, 48 / fh)
+    const w = Math.round(fw * k)
+    const hh = Math.round(fh * k)
+    ctx.drawImage(sheet.image, 0, rowFor(sheet, 'idle') * fh, fw, fh, Math.round((48 - w) / 2), 48 - hh, w, hh)
+  }
+}
+
+/** Diferencia de la stat principal frente a lo que ya lleva el héroe en esa ranura. */
+function compare(w: Item, current: Item | null): { text: string; up: boolean } | null {
+  const key = mainKey(w)
+  if (!key || (current && current.instanceId === w.instanceId)) return null
+  const d = (w.stats[key] ?? 0) - (current?.stats[key] ?? 0)
+  if (Math.abs(d) < 1e-9) return { text: '=', up: true }
+  const a = Math.abs(d)
+  const mag = key === 'attack' || key === 'maxHp' ? formatNumber(Math.round(a)) : key === 'attackSpeed' ? a.toFixed(2) : `${(a * 100).toFixed(1)}%`
+  return { text: `${d > 0 ? '▲' : '▼'}${mag}`, up: d > 0 }
 }

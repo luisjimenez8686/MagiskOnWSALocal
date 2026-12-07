@@ -117,7 +117,10 @@ ultCanvas.id = 'ult-layer'
 canvas.after(ultCanvas)
 const ultRenderer = new UltimateRenderer(ultCanvas)
 void loadExternalSprites(sprites).then((replaced) => {
-  if (replaced.length > 0) console.info('[sprites] PNG externos cargados:', replaced.join(', '))
+  if (replaced.length > 0) {
+    console.info('[sprites] PNG externos cargados:', replaced.join(', '))
+    renderer.setSprites(sprites) // invalida la caché del Paper-Doll (el PNG tiene prioridad)
+  }
 })
 void renderer.background.loadExternal()
 void renderer.bastion.loadExternal().then((loaded) => {
@@ -204,6 +207,7 @@ const menu = new MenuPanel(uiRoot, world, {
   },
   playClick: () => sound.play('click'),
   steamStatus: () => steam.status,
+  heroPreview: (classId) => renderer.heroPreviewSheet(world, classId),
   exportSave: async () => {
     const r = await saveStore.exportSave(JSON.stringify(world.toSaveData()))
     return r.ok ? 'exported' : r.canceled ? 'canceled' : 'error'

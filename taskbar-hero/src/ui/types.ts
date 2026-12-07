@@ -2,6 +2,8 @@ import type { GameWorld } from '../game/GameWorld'
 import type { Settings } from '../game/Settings'
 import type { SteamStatusInfo, TwitchStatus } from '../../shared/ipc'
 import type { TranslationKey } from '../i18n'
+import type { ClassId } from '../game/classes/ClassRegistry'
+import type { SpriteSheet } from '../render/sprites/AssetLoader'
 
 /** Control de la conexión de Twitch (null en el navegador, sin Electron). */
 export interface TwitchControl {
@@ -27,6 +29,8 @@ export interface UiCallbacks {
   importSave(): Promise<SaveTransferResult>
   /** Estado de Steam y Steam Cloud (offline en el navegador o sin Steam). */
   steamStatus(): SteamStatusInfo
+  /** Hoja Paper-Doll del héroe con su equipo (misma caché que el Renderer) para la vista previa. */
+  heroPreview(classId: ClassId): SpriteSheet
 }
 
 export type SaveTransferResult = 'exported' | 'imported' | 'canceled' | 'invalid' | 'error'

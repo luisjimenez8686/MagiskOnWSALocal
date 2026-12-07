@@ -5,7 +5,7 @@
 > se titula «Taskbar Hero — Documento Maestro». Si algo de aquí contradice al código, manda el código
 > (`taskbar-hero/src/game/`), y el documento debe corregirse.
 >
-> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (integración real de Steamworks: logros, Steam Cloud y Rich Presence).
+> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (equipo por héroe con Paper-Doll).
 > Repositorio: `luisjimenez8686/MagiskOnWSALocal`, carpeta `taskbar-hero/`, rama de desarrollo `ccr-468d706a-rx12x1`.
 
 ---
@@ -42,7 +42,7 @@ real (actividad de teclado/ratón como pulsos genéricos, sesiones Pomodoro, rac
 - **Instalador de Windows:** se genera automáticamente con **GitHub Actions** (artefacto `taskbar-hero-windows`,
   descargable desde la pestaña *Actions* del repositorio). `appId` `com.taskbarhero.app`, producto «Taskbar Hero».
 - **Guardado (escritorio):** archivo JSON en `userData/saves/` (con copia en Steam Cloud si está activo),
-  versión de guardado **v10**. Autoguardado cada **10 s** y en cada enemigo derrotado o compra; guardado
+  versión de guardado **v11**. Autoguardado cada **10 s** y en cada enemigo derrotado o compra; guardado
   **bloqueante** al cerrar la app y al hacer Ascensión.
   - Archivos: `save.json` (actual), `save.bak.1.json` y `save.bak.2.json` (copias), `save.tmp.json` (escritura en curso).
   - **Escritura atómica** (`electron/saveStorage.ts`): se escribe `save.tmp.json` con `fsync`, se verifica leyéndolo,
@@ -168,6 +168,19 @@ SU Maestría**. Ejército y mascota van detrás del grupo.
 
 Tipo de arma por clase: Paladín cuerpo a cuerpo, Montaraz a distancia, Archimago mágica. Las armas caídas son
 del tipo de la clase actual con un **80 %** de probabilidad.
+
+**Equipo por héroe** (`Inventory.equippedByClass`, guardado v11): cada héroe lleva **su propia** arma, armadura y
+herramienta. Un arma solo la puede equipar su tipo de clase; armaduras y herramientas, cualquiera.
+- **Líder:** sus stats completas salen de su equipo (`computeStats`). Su **herramienta** es la única activa
+  (oro, XP, Pomodoro, energía…): las de los compañeros esperan a que lideren.
+- **Compañeros:** su arma y armadura (no la herramienta), sus talentos y su Maestría fijan el ataque y la vida con
+  que apoyan (`computeCompanion`). Daño de apoyo = ataque del compañero × ratio de grupo. La curación del Paladín
+  compañero se multiplica por `healFactor` = √(ratio ataque × ratio vida con/sin equipo), entre ×1 y ×2.
+  El encantamiento del arma del compañero viaja en sus flechas/bolas de fuego.
+- **Migración v10 → v11:** el equipo antiguo pasa entero al héroe que era líder; los otros dos empiezan vacíos.
+  No se pierde ningún objeto (se deduplica por `instanceId`).
+- **Balance** (simulación, minutos para el tier más alto del Bosque, antes → ahora): Montaraz Nv.3 22 → 35, Nv.4 36 → 58;
+  Paladín Nv.3 43 → 43, Nv.4 60 → 69; Archimago Nv.3 52 → 42, Nv.4 116 → 86. Todo dentro de «Bosque Nv.3–4 ≈ 1 h».
 
 ### 4.4 Mejoras de oro (pestaña Mejoras)
 Coste = base × 1,35^nivel.
@@ -356,7 +369,7 @@ Astral (55, niebla 20, tormenta 25).
 | **Mítico** | rosa `#f43f5e` | x3,2 | 2 (x2,5) + pasiva única |
 | **Celestial** | cian `#22d3ee` | x4,2 | 3 (x3) + **dos** pasivas |
 
-- **3 ranuras:** Arma, Armadura y Herramienta. Bóveda de **24** objetos con candados (bloqueo). Legendarios y Míticos llevan número de serie (#0001).
+- **3 ranuras por héroe:** Arma, Armadura y Herramienta (ver §4.3). Bóveda de **36** objetos con candados (bloqueo). Legendarios y Míticos llevan número de serie (#0001).
 - Stats posibles: Ataque, Crítico, Vel. Ataque, HP Máx, Defensa (tope 60 %), Resist. Jefes (tope 50 %), Oro, Prob. Botín, XP, Pomodoro, Energía, Suerte (tope 15 %), Daño Nocturno.
 - Plantillas por escalón: disponibles desde nivel de objeto ≥ escalón × 4 + 1. Valor de venta = (4 + nivel × 2) × mult².
 - `defId` **estables** compatibles con Steam: Armas 1001–1099, Armaduras 2001–2099, Herramientas 3001–3099, Míticos 9001–9099, Celestiales 9501–9599. Nunca reutilizar un id.
@@ -407,6 +420,15 @@ La suerte escala las rarezas desde Raro hacia arriba. La ranura del objeto sigue
   Coste base: Común 20, Poco Común 40, Raro 60, Épico 180 oro (+20 % por oleada). Fusionar algo comprado da un objeto comprado.
 - **Encantamientos de arma** (coste base 150): Fuego (quema 20 % × 3 ticks en 3 s), ❄️ Hielo (enemigo −25 % vel. ataque 3 s),
   ⚡ Rayo (25 % de golpe extra del 60 %).
+
+### 7.4 b Pestaña Equipo (selector de héroe)
+- Fila de héroes con insignia **★** en el líder. Al elegir uno se ven **sus** 3 ranuras, una vista previa del Paper-Doll
+  (misma hoja que en combate) y un resumen: líder (ATQ, PV, crítico) o compañero (ATQ, PV y cura ×N del Paladín).
+- **«Poner al frente»** cambia el líder sin tocar el equipo de nadie.
+- La bóveda compara cada objeto con lo que lleva el héroe elegido en esa ranura (▲ verde / ▼ rojo en la stat principal)
+  y el clic dice «Equipar en [Clase]». Las armas que esa clase no puede usar salen atenuadas y desactivadas.
+- Herramienta de un compañero: atenuada con la nota «Activa al liderar».
+- La **Forja** encanta el arma del héroe elegido, y la Maestría mostrada es la de ese héroe.
 
 ### 7.5 Ventaja limitada (`PurchaseRules`)
 - Los objetos son intercambiables y vendibles en el Mercado de Steam (`tradable`/`marketable`; los Celestiales no son vendibles).
@@ -677,6 +699,17 @@ Los actos se desbloquean con el avance real. Solo se guardan los actos leídos y
 - **Iconos del menú y del HUD** (`IconArt.ts`): pixel art 16x16 con contorno en lugar de emojis. Pestañas (mapa, yunque, escudo,
   corona, libro, engranaje), botón Menú (escudo heráldico), Bastión, racha (llama), Definitiva (rayo), música y clima
   (sol, tormenta, niebla, ceniza, nieve). Se generan una vez como data URL.
+- **Paper-Doll de los héroes** (`equipmentVisuals.ts`, `HeroPaperDoll.ts`, `HeroPaperDollCache.ts`): el arma y la armadura
+  equipadas se ven sobre el chibi HD.
+  - Por `defId`: 15 estilos de arma (daga, espada, mandoble, hacha, gran hacha, martillo, espada rúnica, arco corto, arco
+    largo, arco élfico, ballesta, varita, báculo, cetro, grimorio) y 8 de armadura, cada uno con paleta
+    principal/secundario/acento/brillo. Sin entrada → estilo genérico de la clase; sin objeto → aspecto base.
+  - Capas: capa → piernas → torso (color de la armadura) → detalle de armadura → cabeza con sus 4 caras → brazo y arma.
+    Encantamiento: chispas de fuego, hielo o rayo en el filo/cabezal. Se hornea antes de `refine.ts`.
+  - Caché LRU de **12** hojas, clave `clase:arma:armadura:encantamiento`; sin asignaciones por frame si el equipo no cambia.
+    Un PNG propio del héroe (`source: 'png'`) siempre tiene prioridad.
+  - Proyectiles: virote corto con aletas metálicas si el tirador lleva ballesta, estela del color del encantamiento y
+    núcleo de la bola arcana teñido con la gema del arma.
 - `refine.ts`: sombreado y Scale2x/3x por celda al generar.
 - **Escenarios:** 6 biomas x 3 horas del día, horneados por (bioma, fase). Bastión con capa estática cacheada.
 - **Interfaz «Pack B»:**
@@ -700,7 +733,8 @@ Siluetas por héroe → Instalador automático (GitHub Actions) → Arte refinad
 Héroes chibi HD y trolls rediseñados → Todos los enemigos HD al estilo del dragón → Mapa ilustrado y panel de madera y oro →
 Documento Maestro → Todo el juego al estilo del dragón (jefes, cangrejo y mascotas HD, escenarios con contorno, iconos pixel art) →
 Guardado en archivo JSON con copias rotativas y Exportar/Importar → Base de i18n español/inglés →
-**Steamworks real: 20 logros, Steam Cloud y Rich Presence** (actual).
+Steamworks real: 20 logros, Steam Cloud y Rich Presence → **Equipo por héroe con Paper-Doll** (datos y guardado v11,
+sprites con arma/armadura visibles, pestaña Equipo con selector de héroe) (actual).
 
 ---
 

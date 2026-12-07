@@ -8,7 +8,7 @@ import {
   MASTERY_PERKS,
   masteryNeed,
 } from '../game/classes/ClassMastery'
-import { CLASSES } from '../game/classes/ClassRegistry'
+import { CLASSES, type ClassId } from '../game/classes/ClassRegistry'
 import type { GameWorld } from '../game/GameWorld'
 import { h } from './dom'
 
@@ -32,9 +32,10 @@ export class ClassMasterySection {
   readonly el = h('div', { class: 'mastery' })
   private signature = ''
 
-  refresh(world: GameWorld): void {
+  /** `classId`: héroe elegido en la pestaña Equipo (por defecto, el líder). */
+  refresh(world: GameWorld, classId: ClassId = world.progress.classId): void {
     const p = world.progress
-    const id = p.classId
+    const id = classId
     const m = p.mastery[id]
     const legacy = legacyLevels(p.mastery)
     const sig = `${id}|${m.level}|${Math.floor((m.xp / masteryNeed(m.level)) * 20)}|${legacy}`

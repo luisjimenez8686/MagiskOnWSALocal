@@ -1642,3 +1642,35 @@ select {
 .tabs button.icon-only .pix-icon {
   margin-right: 0;
 }
+
+/* --- Equipo por héroe: selector, vista previa Paper-Doll y comparación --- */
+.hero-head {
+  align-items: center;
+  gap: 6px;
+}
+
+.hero-preview {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  image-rendering: pixelated;
+  border: 1px solid #5a4632;
+  background: radial-gradient(circle at 50% 70%, #2a2440 0%, #161a2b 70%);
+}
+
+.hero-summary {
+  margin-bottom: 2px;
+}
+
+.cmp-up {
+  color: #86efac;
+}
+
+.cmp-down {
+  color: #f87171;
+}
+
+.equip-slot.dim,
+.item.dim {
+  opacity: 0.5;
+}

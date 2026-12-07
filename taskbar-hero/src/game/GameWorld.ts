@@ -262,6 +262,8 @@ export class GameWorld {
     this.bastion.attach()
     this.items = new LocalMockInventoryProvider(() => this.progress.inventory, rng, now)
     this.stats = this.computeStats()
+    // Partida nueva: los compañeros también necesitan sus stats desde el primer frame.
+    for (const id of CLASS_IDS) if (id !== this.progress.classId) this.companionStats[id] = this.computeCompanion(id)
     this.hero = new Hero(this.stats.maxHp)
     this.productivity = new ProductivityStats(newProductivityState(), now)
     this.productivity.attach(this.fx.bus)

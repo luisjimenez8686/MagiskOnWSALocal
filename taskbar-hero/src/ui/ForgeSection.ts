@@ -1,3 +1,4 @@
+import { CLASSES, type ClassId } from '../game/classes/ClassRegistry'
 import type { GameWorld } from '../game/GameWorld'
 import { formatNumber } from '../game/format'
 import { ENCHANT_IDS, ENCHANTS, enchantCost, fusableCount, FUSABLE, fuseCost, nextRarity, type FusableRarity } from '../game/items/ForgeSystem'
@@ -17,7 +18,12 @@ export class ForgeSection {
   private readonly slotButtons = new Map<ItemSlot, HTMLButtonElement>()
   private slot: ItemSlot = 'weapon'
 
-  constructor(world: GameWorld, cb: UiCallbacks) {
+  constructor(
+    world: GameWorld,
+    cb: UiCallbacks,
+    /** Héroe elegido en la pestaña Equipo: el encantamiento va a SU arma. */
+    private readonly target: () => ClassId,
+  ) {
     const slotRow = h('div', { class: 'seg' })
     for (const slot of ITEM_SLOTS) {
       const btn = h('button', {
@@ -51,7 +57,7 @@ export class ForgeSection {
         style: `border-color:${def.color}`,
         title: def.description,
         onclick: () => {
-          if (world.enchantWeapon(id) === 'ok') cb.playClick()
+          if (world.enchantWeapon(id, this.target()) === 'ok') cb.playClick()
           this.refresh(world)
         },
       }, def.name)
@@ -79,14 +85,15 @@ export class ForgeSection {
       setText(btn, `3 ${RARITIES[r].label} → ${RARITIES[nextRarity(r)].label} (${Math.min(have, 3)}/3 · ${formatNumber(cost)} oro)`)
       setDisabled(btn, have < 3 || p.gold < cost)
     }
-    const w = p.inventory.equippedByClass[p.classId].weapon
+    const target = this.target()
+    const w = p.inventory.equippedByClass[target].weapon
     const cost = enchantCost(p.wave, world.forgeCostMult)
     const current = w?.enchant ? ENCHANTS[w.enchant] : null
     setText(
       this.enchantInfo,
       w
-        ? `Encantar arma equipada (${formatNumber(cost)} oro) · Actual: ${current ? current.name : 'ninguno'}`
-        : 'Equipa un arma para encantarla.',
+        ? `Encantar arma de ${CLASSES[target].name} (${formatNumber(cost)} oro) · Actual: ${current ? current.name : 'ninguno'}`
+        : `Equipa un arma a ${CLASSES[target].name} para encantarla.`,
     )
     for (const [id, btn] of this.enchantButtons) {
       toggleClass(btn, 'active', w?.enchant === id)
