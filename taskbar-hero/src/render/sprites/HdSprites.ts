@@ -12,9 +12,9 @@ import { buildSheet, OUTLINE, T, type GeneratedSheet } from './ProceduralSprites
 
 // ---------------------------------------------------------------- Héroes chibi
 
-type Face = 'normal' | 'blink' | 'hurt' | 'focus'
+export type Face = 'normal' | 'blink' | 'hurt' | 'focus'
 
-interface HeroPose {
+export interface HeroPose {
   /** Desplazamiento vertical del torso y la cabeza (respiración / paso). */
   oy: number
   /** Zancada: + adelanta la pierna delantera. */
@@ -24,7 +24,7 @@ interface HeroPose {
   face: Face
 }
 
-interface HeroLook {
+export interface HeroLook {
   skin: string
   hair: string
   hairDark: string
@@ -45,6 +45,8 @@ interface HeroLook {
   weapon: (ctx: Ctx2D, p: HeroPose) => void
   /** Túnica larga que tapa las piernas (Archimago). */
   robe?: boolean
+  /** Paper-Doll: detalles de la armadura equipada sobre el torso (malla, placas, escamas...). */
+  armorDetail?: (ctx: Ctx2D, p: HeroPose) => void
 }
 
 const HEAD_X = 16
@@ -132,12 +134,13 @@ function heroPose(look: HeroLook, p: HeroPose): (ctx: Ctx2D) => void {
     if (look.robe) drawRobe(ctx, look, p)
     else drawLegs(ctx, look, p)
     drawTorso(ctx, look, p)
+    look.armorDetail?.(ctx, p)
     drawFace(ctx, look, p)
     look.weapon(ctx, p)
   }
 }
 
-function heroSheet(look: HeroLook): GeneratedSheet {
+export function heroSheet(look: HeroLook): GeneratedSheet {
   return buildSheet(32, 32, DEFAULT_FRAMES, (anim: AnimName, i: number) => {
     switch (anim) {
       case 'idle':
@@ -517,6 +520,9 @@ function trollSheet(look: TrollLook, size: number): GeneratedSheet {
     }
   })
 }
+
+/** Aspecto base (sin equipo) de cada héroe: punto de partida del Paper-Doll. */
+export const HERO_LOOKS = { warrior: PALADIN, archer: RANGER, mage: ARCHMAGE } as const
 
 // ---------------------------------------------------------------- API
 

@@ -22,6 +22,8 @@ import { armySize, UNITS, type UnitId } from '../game/kingdom/ArmySystem'
 import { PARTY } from '../game/entities/Companion'
 import { MASTERY_MAX } from '../game/classes/ClassMastery'
 import { rowFor, type SpriteLibrary, type SpriteSheet } from './sprites/AssetLoader'
+import { HeroPaperDollCache } from './sprites/HeroPaperDollCache'
+import { ENCHANT_OVERLAY, isCrossbow } from './equipmentVisuals'
 import type { SpriteKey } from '../game/graphics/SpriteManifest'
 import { t } from '../i18n'
 
@@ -55,12 +57,6 @@ interface SpriteOptions {
   offsetX?: number
   /** Escala vertical (p. ej. sentado junto a la fogata). */
   scaleY?: number
-}
-
-const HERO_SPRITE: Readonly<Record<ClassId, SpriteKey>> = {
-  warrior: 'hero_warrior',
-  archer: 'hero_archer',
-  mage: 'hero_mage',
 }
 
 const PET_SPRITE: Readonly<Record<PetId, SpriteKey>> = {
@@ -109,6 +105,7 @@ export class Renderer {
   private readonly weather = new WeatherRenderer()
   private blizzard = false
   private readonly duskColors = new Map<string, string>()
+  private readonly paperDoll: HeroPaperDollCache
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -118,10 +115,18 @@ export class Renderer {
     if (!ctx) throw new Error('Canvas 2D no disponible')
     this.ctx = ctx
     this.mainCtx = ctx
+    this.paperDoll = new HeroPaperDollCache(sprites)
   }
 
   setSprites(sprites: SpriteLibrary): void {
     this.sprites = sprites
+    this.paperDoll.setLibrary(sprites)
+  }
+
+  /** Hoja del héroe con su equipo visible (Paper-Doll en caché; PNG propio si existe). */
+  private heroSheet(world: GameWorld, classId: ClassId): SpriteSheet {
+    const l = world.progress.inventory.equippedByClass[classId]
+    return this.paperDoll.sheetFor(classId, l.weapon, l.armor)
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -210,7 +215,7 @@ export class Renderer {
     if (world.pet) this.drawPet(world.pet)
     this.drawParty(world)
     this.drawHero(world)
-    for (const p of combat.projectiles.projectiles) this.drawProjectile(p)
+    for (const p of combat.projectiles.projectiles) this.drawProjectile(world, p)
     this.weather.draw(ctx, world, this.width, this.height - GROUND_HEIGHT)
     ctx.restore()
   }
@@ -286,7 +291,7 @@ export class Renderer {
     const hero = world.hero
     const heroAt = { centerX: Math.round(fireX - 30), feetY, anim: hero.anim }
     this.drawShadow({ centerX: heroAt.centerX, feetY, width: hero.width }, alpha)
-    this.drawSprite(heroAt, this.sprites[HERO_SPRITE[world.progress.classId]], { alpha, scaleY: 0.82 })
+    this.drawSprite(heroAt, this.heroSheet(world, world.progress.classId), { alpha, scaleY: 0.82 })
     const pet = world.pet
     if (pet) {
       const petAt = { centerX: Math.round(fireX + 26), feetY: this.height - GROUND_HEIGHT + 2, anim: pet.anim }
@@ -359,7 +364,7 @@ export class Renderer {
   private drawHero(world: GameWorld): void {
     const hero = world.hero
     const ctx = this.ctx
-    const sheet = this.sprites[HERO_SPRITE[world.progress.classId]]
+    const sheet = this.heroSheet(world, world.progress.classId)
     this.drawShadow(hero, hero.dead ? 0.5 : 1)
 
     // Auras sutiles: Celeridad del Golpe Sagrado (dorada) e impulso manual (azul).
@@ -509,7 +514,7 @@ export class Renderer {
     const alpha = world.hero.dead ? 0.5 : 1
     for (const c of world.companions) {
       this.drawShadow(c, alpha)
-      const top = this.drawSprite(c, this.sprites[HERO_SPRITE[c.classId]], { alpha })
+      const top = this.drawSprite(c, this.heroSheet(world, c.classId), { alpha })
       const lv = world.progress.mastery[c.classId].level
       const label = MASTERY_LABELS[lv] ?? ''
       ctx.font = `bold 9px ${FONT}`
@@ -680,14 +685,45 @@ export class Renderer {
 
   // ---------------------------------------------------------------- Proyectiles y FX
 
-  private drawProjectile(p: Projectile): void {
+  private drawProjectile(world: GameWorld, p: Projectile): void {
     const ctx = this.ctx
     const x = Math.round(p.x)
     const y = Math.round(p.y)
+    const chat = p.label !== null
+    // Encantamiento visible: el del líder en sus disparos; el del compañero viaja en el proyectil.
+    const enchant = chat
+      ? null
+      : p.owner === 'hero'
+        ? (world.progress.inventory.equippedByClass[world.progress.classId].weapon?.enchant ?? null)
+        : p.enchant
+    const fx = enchant ? ENCHANT_OVERLAY[enchant] : null
     if (p.kind === 'arrow') {
+      const shooter: ClassId = p.owner === 'hero' ? world.progress.classId : 'archer'
+      const bolt = !chat && isCrossbow(this.paperDoll.weaponStyle(shooter))
+      if (fx) {
+        // Estela elemental detrás de la punta.
+        ctx.globalAlpha = 0.55
+        ctx.fillStyle = fx.edge
+        ctx.fillRect(x - 22, y, 8, 2)
+        ctx.globalAlpha = 0.8
+        ctx.fillStyle = fx.core
+        ctx.fillRect(x - 16, y - 1, 6, 4)
+        ctx.globalAlpha = 1
+      }
+      if (bolt) {
+        // Virote de ballesta: corto, grueso, punta de hierro y aletas metálicas.
+        ctx.fillStyle = '#57534e'
+        ctx.fillRect(x - 9, y - 1, 9, 3)
+        ctx.fillStyle = fx ? fx.spark : '#cbd5e1'
+        ctx.fillRect(x, y - 2, 3, 5)
+        ctx.fillStyle = p.crit ? '#fde047' : '#94a3b8'
+        ctx.fillRect(x - 11, y - 2, 3, 2)
+        ctx.fillRect(x - 11, y + 2, 3, 2)
+        return
+      }
       ctx.fillStyle = '#a16207'
       ctx.fillRect(x - 12, y, 12, 2)
-      ctx.fillStyle = '#e5e7eb'
+      ctx.fillStyle = fx ? fx.spark : '#e5e7eb'
       ctx.fillRect(x, y - 1, 3, 4)
       ctx.fillStyle = p.crit ? '#fde047' : '#f5f5f4'
       ctx.fillRect(x - 15, y - 2, 3, 2)
@@ -695,7 +731,7 @@ export class Renderer {
       return
     }
     // Bola de fuego brillante (violeta si es apoyo del chat).
-    if (p.owner === 'support') {
+    if (chat) {
       ctx.fillStyle = 'rgba(145, 70, 255, 0.3)'
       ctx.fillRect(x - 7, y - 7, 14, 14)
       ctx.fillStyle = '#9146ff'
@@ -705,13 +741,20 @@ export class Renderer {
       ctx.fillRect(x - 2, y - 2, 4, 4)
       return
     }
-    // Bola de fuego arcana del Archimago: núcleo blanco, llama azul y halo violeta.
+    // Bola arcana: núcleo blanco, llama y halo. El encantamiento tiñe la llama y deja estela.
+    if (fx) {
+      ctx.globalAlpha = 0.5
+      ctx.fillStyle = fx.edge
+      ctx.fillRect(x - 14, y - 2, 7, 4)
+      ctx.globalAlpha = 1
+    }
     ctx.fillStyle = 'rgba(129, 140, 248, 0.28)'
     ctx.fillRect(x - 7, y - 7, 14, 14)
-    ctx.fillStyle = '#6366f1'
+    ctx.fillStyle = fx ? fx.edge : '#6366f1'
     ctx.fillRect(x - 5, y - 3, 10, 6)
     ctx.fillRect(x - 3, y - 5, 6, 10)
-    ctx.fillStyle = '#22d3ee'
+    const caster: ClassId = p.owner === 'hero' ? world.progress.classId : 'mage'
+    ctx.fillStyle = fx ? fx.core : (this.paperDoll.weaponAccent(caster) ?? '#22d3ee')
     ctx.fillRect(x - 3, y - 2, 6, 4)
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(x - 1, y - 1, 2, 2)

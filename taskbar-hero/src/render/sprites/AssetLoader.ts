@@ -8,6 +8,7 @@ import {
   type SpriteKey,
 } from '../../game/graphics/SpriteManifest'
 import { generateProceduralSheet } from './MedievalSprites'
+import type { GeneratedSheet } from './ProceduralSprites'
 import { refineFactor, refineSheet } from './refine'
 import { createCanvas, ctx2d, whiteSilhouette } from './pixelArt'
 
@@ -44,11 +45,16 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
 const intScale = (v: number): number => Math.max(1, Math.round(v))
 
 function proceduralSheet(key: SpriteKey): SpriteSheet {
+  return sheetFromGenerated(key, generateProceduralSheet(key))
+}
+
+/** Hoja procedural ya generada → SpriteSheet refinado con la escala de la clave (también el Paper-Doll). */
+export function sheetFromGenerated(key: SpriteKey, generated: GeneratedSheet): SpriteSheet {
   const meta = SPRITE_MANIFEST[key]
   // Sombreado + Scale2x/3x: más definición con la misma escala final en pantalla.
   const base = intScale(meta.procedural.scale)
   const factor = refineFactor(base)
-  const g = refineSheet(generateProceduralSheet(key), factor)
+  const g = refineSheet(generated, factor)
   return {
     image: g.canvas,
     white: whiteSilhouette(g.canvas, g.canvas.width, g.canvas.height),
