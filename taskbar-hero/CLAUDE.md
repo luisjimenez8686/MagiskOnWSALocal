@@ -150,7 +150,9 @@ src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
   bastion/             BastionRenderer (capa estática cacheada + detalles animados), ProceduralBastion
   sprites/             AssetLoader (PNG grid/strips), ProceduralSprites + MedievalSprites (respaldo pixel art)
                        refine.ts: al generar (nunca por frame) sombrea luz/sombra y aplica Scale2x/3x por celda;
-                       cada enemigo humanoide tiene rasgos propios (`extra`) y los espectros `withExtras`
+                       cada enemigo humanoide tiene rasgos propios (`extra`) y los espectros `withExtras`;
+                       silueta legible ante todo: nada de cuerpos casi negros (el contorno es lo único oscuro),
+                       trolls erguidos con cara, dragones/wyvern con alas membranosas, murciélago de frente
   StatsCard.ts         Tarjeta RPG 520x280 exportable
 src/audio/             SoundSystem (efectos) y MusicPlayer (música: AudioContext y volumen propios, fundidos
                        con rampas, generador planificado cada 250 ms, pistas locales como Blob URL)

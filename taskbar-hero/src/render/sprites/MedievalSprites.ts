@@ -185,7 +185,7 @@ const HUMANOIDS: Partial<Record<SpriteKey, HumanoidSpec>> = {
   dark_cultist: {
     palette: {
       k: OUTLINE, s: '#1e1b4b', w: '#c084fc',
-      H: '#4c1d95', h: '#2e1065', C: '#3b0764', T: '#581c87', t: '#3b0764', y: '#a855f7', L: '#1e1b4b',
+      H: '#7c3aed', h: '#5b21b6', C: '#4c1d95', T: '#8b5cf6', t: '#6d28d9', y: '#fbbf24', L: '#4c1d95',
     },
     head: HOOD_HEAD,
     extra: (ctx, oy) => {
@@ -261,13 +261,13 @@ const HUMANOIDS: Partial<Record<SpriteKey, HumanoidSpec>> = {
   },
   void_sorcerer: {
     palette: {
-      k: OUTLINE, s: '#09090b', w: '#e879f9',
-      H: '#27272a', h: '#09090b', C: '#3b0764', T: '#27272a', t: '#18181b', y: '#a21caf', L: '#09090b',
+      k: OUTLINE, s: '#18181b', w: '#e879f9',
+      H: '#52525b', h: '#3f3f46', C: '#a21caf', T: '#71717a', t: '#52525b', y: '#e879f9', L: '#3f3f46',
     },
     head: HOOD_HEAD,
     extra: (ctx, oy) => {
       ctx.clearRect(2, 12, 12, 4)
-      drawMap(ctx, ['....kVVVVVk.....', '...kVvVvVvVk....', '....V.v.V.v.....'], { k: OUTLINE, V: '#27272a', v: '#a21caf' }, 0, 12)
+      drawMap(ctx, ['....kVVVVVk.....', '...kVvVvVvVk....', '....V.v.V.v.....'], { k: OUTLINE, V: '#52525b', v: '#d946ef' }, 0, 12)
       px(ctx, 6, 4 + oy, '#f0abfc')
       px(ctx, 8, 4 + oy, '#f0abfc')
       px(ctx, 1, 3 + oy, '#e879f9')
@@ -313,53 +313,109 @@ interface FlyerPal {
 }
 
 /** Pose de volador con alas por triángulos. `flap` 0..3 → ángulo del ala. */
-function flyerPose(pal: FlyerPal, flap: number, kind: 'bat' | 'wyvern', atk: number): (ctx: Ctx2D) => void {
+/** Cría de wyvern de perfil: dragoncito con ala ancha que bate, cuello, cuerno y cola. */
+function wyvernPose(pal: FlyerPal, flap: number, atk: number): (ctx: Ctx2D) => void {
   return (ctx) => {
-    const tips = [[2, 2], [1, 6], [2, 11], [1, 7]] as const
-    const [tx, ty] = tips[flap % 4] ?? [1, 6]
-    const lunge = atk >= 1 && atk <= 2 ? 1 : 0
-    // Ala trasera (más oscura).
-    tri(ctx, 6, 8, 10, 8, tx + 3, ty, pal.dark)
-    if (kind === 'wyvern') {
-      // Cola.
-      line(ctx, 5, 10, 1, 12 + (flap % 2), pal.body)
-      px(ctx, 0, 12 + (flap % 2), pal.dark)
-      orect(ctx, 5 + lunge, 7, 6, 4, pal.body)
-      rect(ctx, 6 + lunge, 9, 4, 2, pal.belly)
-      orect(ctx, 10 + lunge, 4, 3, 4, pal.body) // cuello
-      orect(ctx, 11 + lunge, 3, 4, 3, pal.body) // cabeza
-      px(ctx, 13 + lunge, 3, pal.eye)
-      px(ctx, 11 + lunge, 2, '#fde68a') // cuerno
-      rect(ctx, 6 + lunge, 11, 1, 2, pal.dark)
-      rect(ctx, 9 + lunge, 11, 1, 2, pal.dark)
-    } else {
-      orect(ctx, 6 + lunge, 6, 5, 5, pal.body)
-      rect(ctx, 7 + lunge, 9, 3, 2, pal.belly)
-      px(ctx, 7 + lunge, 5, pal.dark) // orejas
-      px(ctx, 10 + lunge, 5, pal.dark)
-      px(ctx, 9 + lunge, 7, pal.eye)
-      px(ctx, 10 + lunge, 7, pal.eye)
-      px(ctx, 9 + lunge, 10, '#ffffff') // colmillo
+    const tips = [[5, 0], [2, 3], [3, 13], [2, 3]] as const
+    const [tx, ty] = tips[flap % 4] ?? [2, 3]
+    const l = atk >= 1 && atk <= 2 ? 1 : 0
+    // Ala trasera oscura.
+    tri(ctx, 10, 8, 7, 8, Math.min(15, tx + 3), Math.max(0, ty - 1), pal.dark)
+    // Cola con punta.
+    line(ctx, 4, 10, 1, 12, pal.body)
+    tri(ctx, 0, 11, 2, 12, 0, 14, pal.dark)
+    // Cuerpo, vientre, patas.
+    orect(ctx, 4 + l, 8, 7, 4, pal.body)
+    rect(ctx, 5 + l, 10, 5, 2, pal.belly)
+    rect(ctx, 5 + l, 12, 1, 2, pal.dark)
+    rect(ctx, 9 + l, 12, 1, 2, pal.dark)
+    // Cuello y cabeza con cuerno, ojo y hocico.
+    orect(ctx, 10 + l, 5, 2, 4, pal.body)
+    orect(ctx, 11 + l, 3, 4, 3, pal.body)
+    px(ctx, 15, 4 + (l ? 0 : 1), pal.body)
+    px(ctx, 12 + l, 4, '#ffffff')
+    px(ctx, 13 + l, 4, OUTLINE)
+    px(ctx, 11 + l, 2, pal.eye)
+    px(ctx, 10 + l, 1, pal.eye)
+    if (l) px(ctx, 15, 6, '#fde047') // chispa al morder
+    // Ala delantera ancha con contorno y hueso.
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+      tri(ctx, 9 + dx, 8 + dy, tx + dx, ty + dy, 5 + dx, 9 + dy, OUTLINE)
     }
-    // Ala delantera con hueso.
-    tri(ctx, 7, 8, 11, 8, tx + 6, ty + 1, pal.wing)
-    line(ctx, 10, 8, tx + 6, ty + 1, pal.dark)
+    tri(ctx, 9, 8, tx, ty, 5, 9, pal.wing)
+    line(ctx, 9, 8, tx, ty, pal.dark)
+    line(ctx, 7, 9, Math.round((tx + 5) / 2), Math.round((ty + 9) / 2), pal.dark)
   }
 }
 
-function flyerSheet(pal: FlyerPal, kind: 'bat' | 'wyvern'): GeneratedSheet {
+function flyerPose(pal: FlyerPal, flap: number, atk: number): (ctx: Ctx2D) => void {
+  return wyvernPose(pal, flap, atk)
+}
+
+/** Murciélago de frente: alas membranosas abiertas que baten arriba/abajo, orejas, ojos y colmillos. */
+function batPose(flap: number, atk: number): (ctx: Ctx2D) => void {
+  const body = '#7e22ce'
+  const wing = '#c026d3'
+  const bone = '#3b0764'
+  return (ctx) => {
+    const ty = [2, 6, 11, 6][flap % 4] ?? 6
+    const lunge = atk >= 1 && atk <= 2 ? 1 : 0
+    for (const side of [-1, 1]) {
+      const root = side < 0 ? 6 : 9
+      const tip = side < 0 ? 0 : 15
+      const mid = side < 0 ? 3 : 12
+      // Contorno y membrana.
+      tri(ctx, root, 5, tip, ty - 1, root, 11, OUTLINE)
+      tri(ctx, root, 6, tip + (side < 0 ? 1 : -1), ty, root, 10, wing)
+      // Festón inferior de la membrana y dedo/hueso.
+      line(ctx, root, 6, tip + (side < 0 ? 1 : -1), ty, bone)
+      line(ctx, mid, ty + 2, mid, ty + 3, bone)
+    }
+    orect(ctx, 6 + lunge, 5, 4, 6, body)
+    rect(ctx, 7 + lunge, 8, 2, 2, '#e9d5ff') // pecho
+    rect(ctx, 6 + lunge, 3, 1, 2, body) // orejas
+    rect(ctx, 9 + lunge, 3, 1, 2, body)
+    px(ctx, 6 + lunge, 2, OUTLINE)
+    px(ctx, 9 + lunge, 2, OUTLINE)
+    px(ctx, 7 + lunge, 6, '#fde047') // ojos
+    px(ctx, 8 + lunge, 6, '#fde047')
+    px(ctx, 7 + lunge, 8, '#ffffff') // colmillos
+    px(ctx, 8 + lunge, 8, '#ffffff')
+    rect(ctx, 7 + lunge, 11, 1, 1, OUTLINE) // patitas
+    rect(ctx, 8 + lunge, 11, 1, 1, OUTLINE)
+  }
+}
+
+function batSheet(): GeneratedSheet {
   return buildSheet(16, 16, DEFAULT_FRAMES, (anim, i) => {
     const bob = [0, -1, -2, -1][i] ?? 0
     switch (anim) {
       case 'idle':
       case 'walk':
-        return { pose: flyerPose(pal, i, kind, -1), t: T(0, bob) }
+        return { pose: batPose(i, -1), t: T(0, bob) }
       case 'attack':
-        return { pose: flyerPose(pal, i, kind, i), t: T([-1, 2, 3, 1][i] ?? 0, bob) }
+        return { pose: batPose(i, i), t: T([-1, 2, 3, 1][i] ?? 0, bob) }
       case 'hit':
-        return { pose: flyerPose(pal, 1, kind, -1), t: T(i === 0 ? -2 : -1, 0) }
+        return { pose: batPose(1, -1), t: T(i === 0 ? -2 : -1, 0) }
       case 'death':
-        return { pose: flyerPose(pal, 2, kind, -1), t: T(0, i * 2, 1, [0.9, 0.7, 0.5, 0.3][i] ?? 0.3, 1 - i * 0.2) }
+        return { pose: batPose(2, -1), t: T(0, i * 2, 1, [0.9, 0.7, 0.5, 0.3][i] ?? 0.3, 1 - i * 0.2) }
+    }
+  })
+}
+
+function flyerSheet(pal: FlyerPal): GeneratedSheet {
+  return buildSheet(16, 16, DEFAULT_FRAMES, (anim, i) => {
+    const bob = [0, -1, -2, -1][i] ?? 0
+    switch (anim) {
+      case 'idle':
+      case 'walk':
+        return { pose: flyerPose(pal, i, -1), t: T(0, bob) }
+      case 'attack':
+        return { pose: flyerPose(pal, i, i), t: T([-1, 2, 3, 1][i] ?? 0, bob) }
+      case 'hit':
+        return { pose: flyerPose(pal, 1, -1), t: T(i === 0 ? -2 : -1, 0) }
+      case 'death':
+        return { pose: flyerPose(pal, 2, -1), t: T(0, i * 2, 1, [0.9, 0.7, 0.5, 0.3][i] ?? 0.3, 1 - i * 0.2) }
     }
   })
 }
@@ -403,38 +459,77 @@ interface TrollPal {
   cloth: string
   eye: string
   club: string
-  moss?: string
+  clubDark: string
+  hair: string
+  /** Rasgo propio: musgo y setas, barba de hielo o pelo revuelto. */
+  kind: 'cave' | 'frost' | 'ancient'
+}
+
+/** Brazo de un píxel con contorno (para que los trolls no se vean como un bloque). */
+function limb(ctx: Ctx2D, x: number, y: number, w: number, h: number, color: string, shade: string): void {
+  orect(ctx, x, y, w, h, color)
+  rect(ctx, x, y + h - 1, w, 1, shade)
 }
 
 function drawTroll(pal: TrollPal): BigDraw {
   return (ctx, { walk, atk }) => {
     const lo = [0, 1, 0, -1][walk] ?? 0
-    orect(ctx, 6 + lo, 18, 4, 5, pal.dark)
-    orect(ctx, 13 - lo, 18, 4, 5, pal.dark)
-    orect(ctx, 3, 10, 3, 8, pal.dark) // brazo trasero
-    orect(ctx, 4, 9, 14, 10, pal.skin)
-    rect(ctx, 7, 12, 8, 5, pal.belly)
-    rect(ctx, 5, 17, 12, 2, pal.cloth)
-    orect(ctx, 14, 4, 7, 7, pal.skin) // cabeza adelantada
-    rect(ctx, 15, 5, 5, 1, pal.dark) // ceja
-    px(ctx, 18, 6, pal.eye)
-    px(ctx, 19, 9, '#ffffff') // colmillos
-    px(ctx, 17, 9, '#ffffff')
-    if (pal.moss) {
-      rect(ctx, 5, 9, 4, 2, pal.moss)
-      rect(ctx, 14, 4, 3, 1, pal.moss)
-      px(ctx, 10, 10, pal.moss)
+    // Piernas separadas y bien visibles.
+    limb(ctx, 7 + lo, 17, 4, 5, pal.dark, OUTLINE)
+    limb(ctx, 13 - lo, 17, 4, 5, pal.skin, pal.dark)
+    // Brazo trasero largo colgando.
+    limb(ctx, 2, 9, 3, 10, pal.dark, OUTLINE)
+    // Torso erguido y ancho: joroba en sombra y barriga clara.
+    orect(ctx, 5, 8, 13, 10, pal.skin)
+    rect(ctx, 5, 8, 4, 3, pal.dark)
+    rect(ctx, 9, 11, 7, 5, pal.belly)
+    px(ctx, 12, 14, pal.dark)
+    // Taparrabos con cinturón y hebilla.
+    rect(ctx, 5, 16, 13, 1, OUTLINE)
+    rect(ctx, 6, 17, 11, 2, pal.cloth)
+    px(ctx, 11, 16, '#e7e5e4')
+    // Cabeza grande arriba-delante: oreja, ceja, ojo con pupila, narizota, boca y colmillos.
+    orect(ctx, 11, 1, 8, 7, pal.skin)
+    tri(ctx, 10, 3, 12, 3, 9, 0, pal.skin)
+    rect(ctx, 13, 2, 6, 1, pal.dark)
+    rect(ctx, 15, 3, 3, 2, '#ffffff')
+    px(ctx, 17, 3, OUTLINE)
+    px(ctx, 16, 4, pal.eye)
+    orect(ctx, 19, 3, 2, 3, pal.skin)
+    rect(ctx, 13, 6, 6, 1, OUTLINE)
+    px(ctx, 13, 5, '#ffffff')
+    px(ctx, 17, 5, '#ffffff')
+    if (pal.kind === 'cave') {
+      rect(ctx, 11, 0, 5, 1, pal.hair)
+      px(ctx, 12, 1, pal.hair)
+      px(ctx, 14, 1, pal.hair)
+    } else if (pal.kind === 'frost') {
+      // Barba y hombrera de hielo.
+      drawMap(ctx, ['iiiiii', '.iiii.', '..ii..'], { i: '#f8fafc' }, 12, 7)
+      tri(ctx, 5, 8, 9, 8, 6, 4, '#e0f2fe')
+      line(ctx, 6, 5, 7, 8, '#7dd3fc')
+    } else {
+      // Musgo en la espalda y setas en la joroba.
+      rect(ctx, 5, 9, 4, 1, pal.hair)
+      px(ctx, 6, 11, pal.hair)
+      px(ctx, 9, 12, pal.hair)
+      drawMap(ctx, ['.rrr.', 'rwrwr', '..w..'], { r: '#dc2626', w: '#fef3c7' }, 4, 5)
     }
     // Brazo delantero y garrote.
     const angles = [-2.3, -1.5, 0.1, 0.6]
-    const a = atk < 0 ? -1.3 : (angles[atk] ?? -1.3)
-    const hx = 17
+    const a = atk < 0 ? -1.2 : (angles[atk] ?? -1.2)
+    const hx = 18
     const hy = 13
-    orect(ctx, 15, 11, 3, 5, pal.skin)
-    const ex = hx + Math.cos(a) * 9
-    const ey = hy + Math.sin(a) * 9
-    thick(ctx, hx, hy, ex, ey, pal.club)
-    orect(ctx, ex - 1, ey - 1, 3, 3, pal.club)
+    limb(ctx, 16, 9, 3, 5, pal.skin, pal.dark)
+    const ex = hx + Math.cos(a) * 8
+    const ey = hy + Math.sin(a) * 8
+    thick(ctx, hx, hy, ex, ey, pal.clubDark)
+    orect(ctx, ex - 1, ey - 1, 4, 4, pal.club)
+    px(ctx, ex, ey, pal.clubDark)
+    if (pal.kind === 'cave') {
+      px(ctx, ex - 2, ey, '#d6d3d1')
+      px(ctx, ex + 3, ey + 1, '#d6d3d1')
+    }
   }
 }
 
@@ -445,9 +540,15 @@ function drawGolem(stone: string, dark: string, glow: string): BigDraw {
     orect(ctx, 13 - lo, 18, 5, 5, dark)
     orect(ctx, 3, 10, 4, 7, dark)
     orect(ctx, 5, 8, 14, 11, stone)
+    rect(ctx, 5, 8, 14, 1, '#a1a1aa') // aristas iluminadas
+    rect(ctx, 5, 8, 1, 6, '#71717a')
+    orect(ctx, 3, 6, 5, 4, stone) // hombrera de roca
+    rect(ctx, 3, 6, 5, 1, '#a1a1aa')
     orect(ctx, 10, 3, 7, 6, stone)
-    px(ctx, 14, 5, glow)
-    px(ctx, 15, 5, glow)
+    rect(ctx, 10, 3, 7, 1, '#a1a1aa')
+    rect(ctx, 11, 5, 6, 1, OUTLINE) // ceño
+    rect(ctx, 13, 6, 3, 1, glow)
+    px(ctx, 16, 6, '#fef08a')
     // Grietas de lava/magia.
     line(ctx, 8, 10, 11, 14, glow)
     line(ctx, 11, 14, 9, 17, glow)
@@ -503,52 +604,78 @@ interface DragonPal {
   eye: string
 }
 
-/** Dragón de perfil (mira a la derecha). Alas y cola se animan por frame. */
+/** Ala membranosa ancha: hombro (sx, sy), punta (tx, ty), con contorno, 3 huesos y festón. */
+function dragonWing(ctx: Ctx2D, sx: number, sy: number, tx: number, ty: number, color: string, bone: string): void {
+  const mx = tx - 6
+  const my = ty + 7
+  const bx = sx - 7
+  const by = sy + 1
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+    tri(ctx, sx + dx, sy + dy, tx + dx, ty + dy, bx + dx, by + dy, OUTLINE)
+    tri(ctx, tx + dx, ty + dy, mx + dx, my + dy, bx + dx, by + dy, OUTLINE)
+  }
+  tri(ctx, sx, sy, tx, ty, bx, by, color)
+  tri(ctx, tx, ty, mx, my, bx, by, color)
+  line(ctx, sx, sy, tx, ty, bone)
+  line(ctx, sx - 1, sy, mx, my, bone)
+  line(ctx, sx - 2, sy, Math.round((tx + mx) / 2), Math.round((ty + my) / 2) + 1, bone)
+}
+
+/** Dragón de perfil (mira a la derecha): alas grandes que baten, cuello largo, cuernos y cola con punta. */
 function drawDragon(pal: DragonPal, crown = false): BigDraw {
   return (ctx, { walk, atk }) => {
-    const flap = walk
-    const tips = [[12, 0], [9, 3], [8, 12], [9, 4]] as const
-    const [tx, ty] = tips[flap % 4] ?? [9, 3]
-    const sway = [0, 1, 2, 1][flap % 4] ?? 0
+    const flap = walk % 4
+    const tips = [[12, 0], [9, 3], [10, 12], [9, 3]] as const
+    const [tx, ty] = tips[flap] ?? [9, 3]
+    const sway = [0, 1, 2, 1][flap] ?? 0
     const open = atk === 1 || atk === 2
-    // Ala trasera.
-    tri(ctx, 13, 11, 19, 11, tx + 3, ty + 1, pal.dark)
-    // Cola ondulante.
-    line(ctx, 10, 15, 6, 16 + sway, pal.main)
-    line(ctx, 10, 16, 6, 17 + sway, pal.main)
-    line(ctx, 6, 16 + sway, 2, 14 + sway * 2, pal.main)
-    tri(ctx, 0, 12 + sway * 2, 3, 13 + sway * 2, 2, 16 + sway * 2, pal.horn)
-    // Patas.
     const lo = [0, 1, 0, -1][walk] ?? 0
-    orect(ctx, 11 + lo, 18, 3, 5, pal.dark)
-    orect(ctx, 18 - lo, 18, 3, 5, pal.dark)
-    // Cuerpo, vientre y cuello.
-    orect(ctx, 9, 11, 13, 8, pal.main)
-    rect(ctx, 11, 16, 9, 3, pal.belly)
-    for (let x = 11; x < 20; x += 3) px(ctx, x, 17, pal.dark)
-    orect(ctx, 20, 7, 4, 7, pal.main)
-    rect(ctx, 21, 10, 2, 4, pal.belly)
-    // Cabeza (se alza al atacar).
-    const hy = open ? 3 : 4
-    orect(ctx, 22, hy, 7, 5, pal.main)
-    orect(ctx, 28, hy + 2, 3, 3, pal.main) // hocico
-    px(ctx, 25, hy + 1, pal.eye)
-    px(ctx, 23, hy - 1, pal.horn)
-    px(ctx, 22, hy - 2, pal.horn)
-    px(ctx, 26, hy - 1, pal.horn)
-    px(ctx, 30, hy + 2, OUTLINE) // fosa nasal
-    if (open) rect(ctx, 27, hy + 5, 4, 1, '#7f1d1d') // fauces abiertas
-    if (crown) {
-      rect(ctx, 23, hy - 2, 4, 1, '#fde047')
-      px(ctx, 23, hy - 3, '#fff7cc')
-      px(ctx, 25, hy - 3, '#fff7cc')
+    // Ala trasera (oscura, asoma por encima del lomo).
+    dragonWing(ctx, 20, 10, tx + 4, Math.max(0, ty - 1), pal.dark, OUTLINE)
+    // Cola gruesa que se afina, con punta de flecha.
+    thick(ctx, 10, 15, 5, 17 + sway, OUTLINE)
+    thick(ctx, 10, 14, 5, 16 + sway, pal.main)
+    line(ctx, 5, 16 + sway, 2, 13 + sway, pal.main)
+    tri(ctx, 0, 11 + sway, 4, 12 + sway, 1, 15 + sway, pal.horn)
+    // Patas traseras y delanteras con garras.
+    orect(ctx, 10 + lo, 17, 4, 5, pal.dark)
+    orect(ctx, 18 - lo, 17, 3, 5, pal.main)
+    px(ctx, 14 + lo, 21, '#ffffff')
+    px(ctx, 21 - lo, 21, '#ffffff')
+    // Cuerpo con vientre de escamas.
+    orect(ctx, 9, 10, 13, 8, pal.main)
+    rect(ctx, 11, 15, 10, 3, pal.belly)
+    for (let x = 12; x < 21; x += 2) px(ctx, x, 16, pal.dark)
+    // Púas del lomo.
+    for (let x = 10; x < 20; x += 3) tri(ctx, x, 10, x + 2, 10, x + 1, 8, pal.horn)
+    // Cuello largo en S.
+    orect(ctx, 19, 7, 4, 6, pal.main)
+    rect(ctx, 21, 9, 2, 4, pal.belly)
+    // Cabeza: frente, hocico largo, mandíbula, ojo con pupila y dos cuernos hacia atrás.
+    const hy = open ? 2 : 3
+    orect(ctx, 21, hy, 6, 5, pal.main)
+    orect(ctx, 27, hy + 1, 4, 3, pal.main)
+    rect(ctx, 22, hy + 4, 9, 1, pal.dark)
+    rect(ctx, 23, hy + 1, 2, 2, '#ffffff')
+    px(ctx, 24, hy + 1, pal.eye)
+    px(ctx, 24, hy + 2, OUTLINE)
+    px(ctx, 30, hy + 1, OUTLINE)
+    tri(ctx, 21, hy, 23, hy, 19, Math.max(0, hy - 3), pal.horn)
+    tri(ctx, 24, hy, 26, hy, 23, Math.max(0, hy - 3), pal.horn)
+    if (open) {
+      rect(ctx, 26, hy + 5, 5, 1, '#7f1d1d')
+      px(ctx, 27, hy + 4, '#ffffff')
+      px(ctx, 29, hy + 4, '#ffffff')
+      px(ctx, 31, hy + 4, '#fb923c')
+      px(ctx, 31, hy + 5, '#fde047')
     }
-    // Lomo con púas.
-    for (let x = 10; x < 21; x += 3) px(ctx, x, 10, pal.horn)
-    // Ala delantera con huesos.
-    tri(ctx, 14, 11, 20, 11, tx + 6, ty, pal.wing)
-    line(ctx, 19, 11, tx + 6, ty, pal.dark)
-    line(ctx, 16, 11, tx + 5, ty + 3, pal.dark)
+    if (crown) {
+      rect(ctx, 22, hy - 1, 4, 1, '#fde047')
+      px(ctx, 22, hy - 2, '#fff7cc')
+      px(ctx, 25, hy - 2, '#fff7cc')
+    }
+    // Ala delantera (clara, con huesos).
+    dragonWing(ctx, 18, 11, tx, ty, pal.wing, pal.dark)
   }
 }
 
@@ -680,10 +807,17 @@ const WISP_MAP = [
 
 // ---------------------------------------------------------------- Tabla de generación
 
-const TROLL_CAVE: TrollPal = { skin: '#78716c', dark: '#57534e', belly: '#a8a29e', cloth: '#78350f', eye: '#fde047', club: '#78350f' }
-const TROLL_FROST: TrollPal = { skin: '#bae6fd', dark: '#7dd3fc', belly: '#f0f9ff', cloth: '#475569', eye: '#1d4ed8', club: '#e0f2fe' }
+const TROLL_CAVE: TrollPal = {
+  skin: '#8a9a6b', dark: '#5f6b48', belly: '#c2c9a0', cloth: '#92400e', eye: '#b91c1c',
+  club: '#a16207', clubDark: '#713f12', hair: '#44403c', kind: 'cave',
+}
+const TROLL_FROST: TrollPal = {
+  skin: '#93c5fd', dark: '#3b82f6', belly: '#dbeafe', cloth: '#475569', eye: '#1e3a8a',
+  club: '#e0f2fe', clubDark: '#7dd3fc', hair: '#f8fafc', kind: 'frost',
+}
 const TROLL_ANCIENT: TrollPal = {
-  skin: '#4d7c0f', dark: '#365314', belly: '#84cc16', cloth: '#422006', eye: '#facc15', club: '#e7e5e4', moss: '#a3e635',
+  skin: '#65a30d', dark: '#3f6212', belly: '#bef264', cloth: '#78350f', eye: '#facc15',
+  club: '#d6d3d1', clubDark: '#78716c', hair: '#a3e635', kind: 'ancient',
 }
 
 const DRAGON_CRIMSON: DragonPal = { main: '#dc2626', dark: '#7f1d1d', belly: '#fdba74', wing: '#f87171', horn: '#fde68a', eye: '#fde047' }
@@ -716,9 +850,9 @@ function medievalSheet(key: SpriteKey): GeneratedSheet | null {
         px(ctx, 12, 10, '#bae6fd')
       }), 3)
     case 'vampire_bat':
-      return flyerSheet({ body: '#450a0a', dark: '#1c1917', wing: '#7f1d1d', eye: '#f87171', belly: '#991b1b' }, 'bat')
+      return batSheet()
     case 'wyvern_hatchling':
-      return flyerSheet({ body: '#ea580c', dark: '#7c2d12', wing: '#fdba74', eye: '#fde047', belly: '#fed7aa' }, 'wyvern')
+      return flyerSheet({ body: '#ea580c', dark: '#7c2d12', wing: '#fdba74', eye: '#fde047', belly: '#fed7aa' })
     case 'cave_troll':
       return bigSheet(art.frameWidth, art.frameHeight, drawTroll(TROLL_CAVE))
     case 'frost_troll':
@@ -726,7 +860,7 @@ function medievalSheet(key: SpriteKey): GeneratedSheet | null {
     case 'troll_ancient':
       return bigSheet(art.frameWidth, art.frameHeight, drawTroll(TROLL_ANCIENT))
     case 'obsidian_golem':
-      return bigSheet(art.frameWidth, art.frameHeight, drawGolem('#27272a', '#18181b', '#f97316'))
+      return bigSheet(art.frameWidth, art.frameHeight, drawGolem('#52525b', '#3f3f46', '#fb923c'))
     case 'orc_warlord':
       return bigSheet(art.frameWidth, art.frameHeight, drawWarlord('#4d7c0f', '#44403c', '#991b1b', '#e7e5e4'))
     case 'dragon_crimson':
