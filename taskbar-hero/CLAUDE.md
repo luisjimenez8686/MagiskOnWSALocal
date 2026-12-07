@@ -154,7 +154,10 @@ src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
                        silueta legible ante todo: nada de cuerpos casi negros (el contorno es lo único oscuro),
                        dragones/wyvern con alas membranosas, murciélago de frente.
                        HdSprites: héroes chibi (32x32 a x2: cabeza grande, ojos con brillo, mejillas) y trolls
-                       jorobados (36x36 a x2, el Ancestral 32x32 a x3): mismo tamaño en pantalla, doble de detalle
+                       jorobados (36x36 a x2, el Ancestral 32x32 a x3): mismo tamaño en pantalla, doble de detalle;
+                       HdMonsters (plantilla de humanoides: goblin, orco, esqueleto, encapuchado, caballero, naga...)
+                       y HdCreatures (lobo, espectros, murciélago, wyvern, fuego fatuo, gólem) en el estilo del Dragón
+                       Carmesí: cada parte con contorno propio (`hdDraw`: óvalos, trazos y triángulos con contorno)
   StatsCard.ts         Tarjeta RPG 520x280 exportable
 src/audio/             SoundSystem (efectos) y MusicPlayer (música: AudioContext y volumen propios, fundidos
                        con rampas, generador planificado cada 250 ms, pistas locales como Blob URL)

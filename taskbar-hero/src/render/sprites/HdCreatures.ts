@@ -1,0 +1,341 @@
+import type { AnimName } from '../../game/graphics/SpriteAnimator'
+import { DEFAULT_FRAMES, type SpriteKey } from '../../game/graphics/SpriteManifest'
+import { fill, ooval, orect, ostroke, otri, oval, stroke, tri } from './hdDraw'
+import { px, type Ctx2D } from './pixelArt'
+import { buildSheet, OUTLINE, T, type GeneratedSheet } from './ProceduralSprites'
+
+/**
+ * Criaturas en alta resolución en el estilo del dragón (partes con contorno, volumen, animación
+ * por partes): lobo, espectros, murciélago, cría de wyvern, fuego fatuo astral y gólem.
+ */
+
+interface CPose {
+  /** Fase 0..3 (paso, aleteo, ondulación). */
+  f: number
+  /** Ataque 0..3; -1 sin atacar. */
+  atk: number
+  hurt: boolean
+}
+
+type CDraw = (ctx: Ctx2D, p: CPose) => void
+
+function creatureHdSheet(size: number, draw: CDraw, fly: boolean): GeneratedSheet {
+  return buildSheet(size, size, DEFAULT_FRAMES, (anim: AnimName, i: number) => {
+    const bob = fly ? ([0, -1, -2, -1][i] ?? 0) : 0
+    const shift = size > 32 ? size - 33 : 0
+    const pose = (p: CPose) => (ctx: Ctx2D) => {
+      ctx.save()
+      ctx.translate(0, shift)
+      draw(ctx, p)
+      ctx.restore()
+    }
+    switch (anim) {
+      case 'idle':
+        return { pose: pose({ f: fly ? i : 0, atk: -1, hurt: false }), t: T(0, bob, 1, fly ? 1 : ([1, 0.98, 1, 1.02][i] ?? 1)) }
+      case 'walk':
+        return { pose: pose({ f: i, atk: -1, hurt: false }), t: T(0, bob + (!fly && i % 2 === 1 ? -1 : 0)) }
+      case 'attack':
+        return { pose: pose({ f: i, atk: i, hurt: false }), t: T([-1, 2, 3, 1][i] ?? 0, bob) }
+      case 'hit':
+        return { pose: pose({ f: 1, atk: -1, hurt: true }), t: T(i === 0 ? -2 : -1, 0) }
+      case 'death':
+        return { pose: pose({ f: 2, atk: -1, hurt: true }), t: T(-i, i * 2, 1 + i * 0.06, [0.85, 0.62, 0.42, 0.25][i] ?? 0.25, 1 - i * 0.18) }
+    }
+  })
+}
+
+// ---------------------------------------------------------------- Lobo
+
+function drawWolf(fur: string, dark: string, light: string, eye: string): CDraw {
+  return (ctx, { f, atk, hurt }) => {
+    const s = [0, 2, 0, -2][f] ?? 0
+    const bite = atk === 1 || atk === 2
+    // Cola tupida.
+    ostroke(ctx, 7, 17, 2, 12 + (f % 2), 3, fur)
+    px(ctx, 2, 11 + (f % 2), light)
+    // Patas traseras.
+    ostroke(ctx, 9, 21, 9 - s, 28, 2, dark)
+    ostroke(ctx, 12, 21, 12 + s, 28, 2, fur)
+    // Cuerpo con lomo oscuro y vientre claro.
+    ooval(ctx, 14, 18, 8, 5, fur)
+    oval(ctx, 13, 15, 6, 1, dark)
+    oval(ctx, 15, 21, 5, 1, light)
+    // Patas delanteras.
+    ostroke(ctx, 19, 21, 19 + s, 28, 2, dark)
+    ostroke(ctx, 22, 21, 22 - s, 28, 2, fur)
+    // Melena del cuello.
+    ooval(ctx, 21, 15, 4, 4, dark)
+    // Cabeza, orejas y hocico.
+    const hy = bite ? 12 : 11
+    otri(ctx, 20, hy - 2, 23, hy - 2, 21, hy - 7, fur)
+    otri(ctx, 24, hy - 2, 26, hy - 2, 25, hy - 7, fur)
+    px(ctx, 21, hy - 4, '#fca5a5')
+    ooval(ctx, 24, hy, 4, 3, fur)
+    orect(ctx, 27, hy, 4, 2, fur)
+    px(ctx, 31, hy, OUTLINE) // trufa
+    oval(ctx, 23, hy - 1, 2, 1, light)
+    if (hurt) fill(ctx, 25, hy - 1, 2, 1, OUTLINE)
+    else {
+      fill(ctx, 25, hy - 1, 2, 1, eye)
+      px(ctx, 26, hy - 1, OUTLINE)
+    }
+    // Mandíbula: se abre al morder, con colmillos.
+    orect(ctx, 26, hy + 3 + (bite ? 1 : 0), 4, 1, light)
+    if (bite) {
+      fill(ctx, 26, hy + 2, 5, 1, '#7f1d1d')
+      px(ctx, 27, hy + 2, '#ffffff')
+      px(ctx, 29, hy + 3, '#ffffff')
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Espectros
+
+function drawWraith(body: string, shade: string, eye: string, kind: 'tower' | 'glacial'): CDraw {
+  return (ctx, { f, atk, hurt }) => {
+    const w = [0, 1, 0, -1][f] ?? 0
+    const reach = atk === 1 || atk === 2 ? 3 : 0
+    // Cola fantasmal ondulante.
+    otri(ctx, 9, 18, 23, 18, 14 + w, 30, body)
+    otri(ctx, 9, 18, 15, 22, 7 - w, 28, body)
+    otri(ctx, 17, 20, 23, 18, 24 + w, 27, body)
+    tri(ctx, 10, 19, 13, 19, 8 - w, 26, shade)
+    // Brazo trasero.
+    ostroke(ctx, 10, 14, 5, 19 + w, 2, shade)
+    // Cuerpo y cabeza.
+    ooval(ctx, 16, 13, 8, 8, body)
+    oval(ctx, 13, 8, 3, 2, '#ffffff')
+    oval(ctx, 11, 16, 2, 3, shade)
+    // Ojos huecos y boca.
+    if (hurt) {
+      fill(ctx, 16, 12, 3, 1, OUTLINE)
+      fill(ctx, 21, 12, 3, 1, OUTLINE)
+    } else {
+      ooval(ctx, 17, 12, 1, 2, '#0f0f17')
+      ooval(ctx, 22, 12, 1, 2, '#0f0f17')
+      px(ctx, 17, 12, eye)
+      px(ctx, 22, 12, eye)
+    }
+    ooval(ctx, 20, 17, 1, atk >= 0 ? 2 : 1, '#0f0f17')
+    // Brazo delantero que se estira al atacar.
+    ostroke(ctx, 21, 19, 27 + reach, 21 - reach, 2, body)
+    if (kind === 'tower') {
+      // Grilletes con cadenas y farol verdoso.
+      stroke(ctx, 5, 20 + w, 3, 27, 1, '#6b7280')
+      px(ctx, 4, 23 + w, '#9ca3af')
+      orect(ctx, 27 + reach, 23 - reach, 3, 4, '#365314')
+      fill(ctx, 28 + reach, 24 - reach, 1, 2, '#bef264')
+      px(ctx, 28 + reach, 22 - reach, '#6b7280')
+    } else {
+      // Corona de carámbanos y escarcha.
+      for (let i = 0; i < 4; i++) otri(ctx, 11 + i * 3, 6, 13 + i * 3, 6, 12 + i * 3, 1 + (i % 2), '#7dd3fc')
+      px(ctx, 6, 24 + w, '#e0f2fe')
+      px(ctx, 25, 25 - w, '#e0f2fe')
+      px(ctx, 28 + reach, 19 - reach, '#bae6fd')
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Murciélago vampiro
+
+function wing(ctx: Ctx2D, sx: number, sy: number, tx: number, ty: number, dir: number, color: string, bone: string): void {
+  const mx = tx - dir * 2
+  const my = ty + 8
+  const bx = sx - dir * 1
+  const by = sy + 6
+  otri(ctx, sx, sy, tx, ty, bx, by, color)
+  otri(ctx, tx, ty, mx, my, bx, by, color)
+  tri(ctx, sx, sy, tx, ty, bx, by, color)
+  stroke(ctx, sx, sy, tx, ty, 1, bone)
+  stroke(ctx, sx, sy + 1, mx, my, 1, bone)
+}
+
+function drawBat(): CDraw {
+  return (ctx, { f, atk, hurt }) => {
+    const ty = [3, 9, 17, 9][f] ?? 9
+    const l = atk === 1 || atk === 2 ? 1 : 0
+    wing(ctx, 13, 13, 1, ty, -1, '#c026d3', '#4a044e')
+    wing(ctx, 19, 13, 31, ty, 1, '#c026d3', '#4a044e')
+    // Orejas y cuerpo.
+    otri(ctx, 12 + l, 10, 15 + l, 10, 12 + l, 4, '#7e22ce')
+    otri(ctx, 17 + l, 10, 20 + l, 10, 20 + l, 4, '#7e22ce')
+    ooval(ctx, 16 + l, 15, 5, 6, '#7e22ce')
+    oval(ctx, 16 + l, 18, 3, 3, '#e9d5ff')
+    if (hurt) {
+      fill(ctx, 13 + l, 13, 2, 1, OUTLINE)
+      fill(ctx, 18 + l, 13, 2, 1, OUTLINE)
+    } else {
+      fill(ctx, 13 + l, 12, 2, 2, '#fde047')
+      fill(ctx, 18 + l, 12, 2, 2, '#fde047')
+      px(ctx, 14 + l, 13, OUTLINE)
+      px(ctx, 19 + l, 13, OUTLINE)
+    }
+    fill(ctx, 15 + l, 16, 3, 1, OUTLINE)
+    px(ctx, 15 + l, 17, '#ffffff')
+    px(ctx, 17 + l, 17, '#ffffff')
+    // Patitas.
+    px(ctx, 15 + l, 22, OUTLINE)
+    px(ctx, 17 + l, 22, OUTLINE)
+  }
+}
+
+// ---------------------------------------------------------------- Cría de wyvern
+
+/** Ala ancha de dragón: hombro, punta, festón y huesos (igual que el Dragón Carmesí). */
+function dragonWing(ctx: Ctx2D, sx: number, sy: number, tx: number, ty: number, color: string, bone: string): void {
+  const mx = tx - 5
+  const my = ty + 6
+  const bx = sx - 6
+  const by = sy + 1
+  otri(ctx, sx, sy, tx, ty, bx, by, color)
+  otri(ctx, tx, ty, mx, my, bx, by, color)
+  tri(ctx, sx, sy, tx, ty, bx, by, color)
+  stroke(ctx, sx, sy, tx, ty, 1, bone)
+  stroke(ctx, sx - 1, sy, mx, my, 1, bone)
+  stroke(ctx, sx - 2, sy, Math.round((tx + mx) / 2), Math.round((ty + my) / 2) + 1, 1, bone)
+}
+
+function drawWyvern(): CDraw {
+  const body = '#ea580c'
+  const dark = '#7c2d12'
+  const belly = '#fed7aa'
+  const membrane = '#fdba74'
+  return (ctx, { f, atk, hurt }) => {
+    const tips = [[12, 1], [8, 5], [9, 21], [8, 5]] as const
+    const [tx, ty] = tips[f % 4] ?? [5, 6]
+    const bite = atk === 1 || atk === 2
+    // Ala trasera.
+    dragonWing(ctx, 18, 15, tx + 3, Math.max(0, ty - 1), dark, OUTLINE)
+    // Cola con punta de flecha.
+    ostroke(ctx, 9, 20, 3, 23 + (f % 2), 2, body)
+    otri(ctx, 0, 21 + (f % 2), 3, 22 + (f % 2), 1, 26 + (f % 2), dark)
+    // Patas.
+    ostroke(ctx, 12, 22, 11, 27, 2, dark)
+    ostroke(ctx, 17, 22, 18, 27, 2, dark)
+    // Cuerpo y vientre.
+    ooval(ctx, 14, 19, 6, 4, body)
+    oval(ctx, 15, 21, 4, 1, belly)
+    for (let x = 10; x < 18; x += 3) otri(ctx, x, 15, x + 2, 15, x + 1, 13, '#fde68a')
+    // Cuello y cabeza.
+    ostroke(ctx, 18, 17, 22, 11, 3, body)
+    const hy = bite ? 8 : 9
+    ooval(ctx, 24, hy, 3, 2, body)
+    orect(ctx, 26, hy, 4, 2, body)
+    otri(ctx, 22, hy - 2, 24, hy - 2, 20, hy - 6, '#fde68a')
+    if (hurt) fill(ctx, 24, hy - 1, 2, 1, OUTLINE)
+    else {
+      fill(ctx, 24, hy - 1, 2, 1, '#ffffff')
+      px(ctx, 25, hy - 1, '#fde047')
+    }
+    if (bite) {
+      fill(ctx, 26, hy + 2, 4, 1, '#7f1d1d')
+      px(ctx, 30, hy + 1, '#fde047') // chispa de fuego
+      px(ctx, 31, hy, '#fb923c')
+    }
+    // Ala delantera.
+    dragonWing(ctx, 16, 16, tx, ty, membrane, dark)
+  }
+}
+
+// ---------------------------------------------------------------- Fuego fatuo astral
+
+function drawWisp(): CDraw {
+  return (ctx, { f, atk, hurt }) => {
+    const w = [0, 1, 0, -1][f] ?? 0
+    const big = atk === 1 || atk === 2 ? 1 : 0
+    // Halo tenue, llama hacia atrás y núcleo brillante.
+    otri(ctx, 12, 10, 12, 22, 1 - w, 10 + w, '#7c3aed')
+    tri(ctx, 13, 12, 13, 19, 5 - w, 12 + w, '#c4b5fd')
+    ooval(ctx, 16, 16, 6 + big, 6 + big, '#a78bfa')
+    oval(ctx, 16, 16, 4, 4, '#ede9fe')
+    oval(ctx, 15, 14, 2, 1, '#ffffff')
+    if (hurt) {
+      fill(ctx, 15, 16, 2, 1, OUTLINE)
+      fill(ctx, 19, 16, 2, 1, OUTLINE)
+    } else {
+      fill(ctx, 15, 15, 2, 2, '#4c1d95')
+      fill(ctx, 19, 15, 2, 2, '#4c1d95')
+      px(ctx, 15, 15, '#ffffff')
+      px(ctx, 19, 15, '#ffffff')
+    }
+    px(ctx, 17, 19, '#4c1d95')
+    // Chispas que orbitan.
+    const orbit = [[27, 8], [29, 18], [24, 27], [6, 26]] as const
+    for (let i = 0; i < 2; i++) {
+      const [x, y] = orbit[(f + i * 2) % 4] ?? [27, 8]
+      px(ctx, x, y, '#f5f3ff')
+      px(ctx, x + 1, y, '#c4b5fd')
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Gólem de obsidiana
+
+function drawGolem(): CDraw {
+  const stone = '#57534e'
+  const dark = '#3f3a36'
+  const light = '#a8a29e'
+  const lava = '#fb923c'
+  return (ctx, { f, atk, hurt }) => {
+    const lo = [0, 1, 0, -1][f] ?? 0
+    const reach = atk === 1 || atk === 2 ? 4 : 0
+    const lift = atk === 0 ? -5 : 0
+    // Brazo trasero y puño.
+    orect(ctx, 4, 13, 5, 9, dark)
+    orect(ctx, 3, 22, 7, 5, dark)
+    // Piernas de bloque.
+    orect(ctx, 10 + lo, 26, 6, 6, dark)
+    orect(ctx, 19 - lo, 26, 6, 6, stone)
+    // Torso de roca con aristas iluminadas y grietas de lava.
+    orect(ctx, 8, 11, 19, 15, stone)
+    fill(ctx, 8, 11, 19, 1, light)
+    fill(ctx, 8, 11, 1, 10, light)
+    fill(ctx, 9, 21, 17, 4, dark)
+    stroke(ctx, 12, 13, 15, 18, 1, lava)
+    stroke(ctx, 15, 18, 13, 23, 1, lava)
+    stroke(ctx, 21, 12, 20, 17, 1, '#fde047')
+    // Hombrera de roca.
+    orect(ctx, 5, 9, 8, 5, stone)
+    fill(ctx, 5, 9, 8, 1, light)
+    // Cabeza pequeña hundida entre los hombros.
+    orect(ctx, 15, 4, 9, 7, stone)
+    fill(ctx, 15, 4, 9, 1, light)
+    fill(ctx, 16, 7, 8, 1, OUTLINE)
+    if (!hurt) {
+      fill(ctx, 19, 7, 2, 1, lava)
+      fill(ctx, 22, 7, 2, 1, '#fde047')
+    }
+    // Brazo delantero con puñetazo.
+    orect(ctx, 24, 12 + lift, 5, 7, stone)
+    orect(ctx, 25 + reach, 18 + lift, 7, 6, stone)
+    fill(ctx, 25 + reach, 18 + lift, 7, 1, light)
+    px(ctx, 28 + reach, 21 + lift, lava)
+    if (atk === 2) {
+      px(ctx, 32, 17, '#fde047')
+      px(ctx, 33, 22, lava)
+    }
+  }
+}
+
+// ---------------------------------------------------------------- API
+
+export function hdCreatureSheet(key: SpriteKey, frameSize: number): GeneratedSheet | null {
+  switch (key) {
+    case 'wild_wolf':
+      return creatureHdSheet(32, drawWolf('#78716c', '#44403c', '#d6d3d1', '#facc15'), false)
+    case 'tower_wraith':
+      return creatureHdSheet(32, drawWraith('#e0e7ff', '#a5b4fc', '#f87171', 'tower'), true)
+    case 'glacial_wraith':
+      return creatureHdSheet(32, drawWraith('#e0f2fe', '#7dd3fc', '#0ea5e9', 'glacial'), true)
+    case 'vampire_bat':
+      return creatureHdSheet(32, drawBat(), true)
+    case 'wyvern_hatchling':
+      return creatureHdSheet(32, drawWyvern(), true)
+    case 'astral_wisp':
+      return creatureHdSheet(32, drawWisp(), true)
+    case 'obsidian_golem':
+      return creatureHdSheet(frameSize, drawGolem(), false)
+    default:
+      return null
+  }
+}

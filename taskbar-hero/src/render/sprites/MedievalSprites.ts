@@ -1,6 +1,8 @@
 import type { AnimName } from '../../game/graphics/SpriteAnimator'
 import { DEFAULT_FRAMES, SPRITE_MANIFEST, type SpriteKey } from '../../game/graphics/SpriteManifest'
 import { drawMap, line, px, type Ctx2D } from './pixelArt'
+import { hdCreatureSheet } from './HdCreatures'
+import { hdMonsterSheet } from './HdMonsters'
 import { hdSheet } from './HdSprites'
 import {
   BOSS_MAP,
@@ -791,7 +793,7 @@ function medievalSheet(key: SpriteKey): GeneratedSheet | null {
 
 /** Respaldo procedural de cualquier clave del manifiesto. */
 export function generateProceduralSheet(key: SpriteKey): GeneratedSheet {
-  const sheet = hdSheet(key, SPRITE_MANIFEST[key].procedural.frameWidth) ?? generateBaseSheet(key) ?? medievalSheet(key)
+  const sheet = hdSheet(key, SPRITE_MANIFEST[key].procedural.frameWidth) ?? hdMonsterSheet(key) ?? hdCreatureSheet(key, SPRITE_MANIFEST[key].procedural.frameWidth) ?? generateBaseSheet(key) ?? medievalSheet(key)
   if (!sheet) throw new Error(`Sin sprite procedural para ${key}`)
   return sheet
 }
