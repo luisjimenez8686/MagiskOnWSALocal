@@ -846,7 +846,10 @@ export class Renderer {
     const where = world.scene.inBastion ? '🏰 Bastión' : `${exp.hudLabel}${crisis}`
     // Bien Descansado: icono cálido con los minutos restantes (solo en combate).
     const rested = !world.scene.inBastion && world.bastion.restedActive ? ` | ☕ ${world.restedMinutesLeft}m` : ''
-    let text = `Nv. ${p.level} | ${where} | Oro: ${formatNumber(p.gold)}${rested}${phaseIcon}`
+    // Materias primas del Reino junto al oro (la Piedra es la del Bastión).
+    const k = p.kingdom
+    const res = ` 🪵${formatNumber(k.wood)} 🪨${formatNumber(world.bastion.state.stone)} 🌾${formatNumber(k.wheat)}`
+    let text = `Nv. ${p.level} | ${where} | Oro: ${formatNumber(p.gold)}${res}${rested}${phaseIcon}`
     const pomo = world.pomodoro
     let timer = ''
     if (pomo.state === 'focus') timer = ` Foco ${formatClock(world.pomodoroRemaining())}`

@@ -124,6 +124,13 @@ const ULT_COLOR: Readonly<Record<UltimateKind, string>> = { holy: '#fde68a', arr
  * Estado completo del juego y sus reglas. Lógica pura: sin DOM, sin Canvas, sin Electron.
  * Las capas de presentación leen sus getters y llaman a sus comandos.
  */
+/** Colores del destello al recoger cada materia prima. */
+const RESOURCE_SPARK = {
+  wood: ['#a16207', '#ca8a04', '#fde68a'],
+  stone: ['#9ca3af', '#d1d5db', '#f3f4f6'],
+  wheat: ['#facc15', '#fde047', '#fef9c3'],
+} as const
+
 export class GameWorld {
   progress: PlayerProgress = newProgress()
   settings: Settings = { ...DEFAULT_SETTINGS }
@@ -1854,7 +1861,10 @@ export class GameWorld {
     const parts: string[] = []
     const got: ResourceBag = { wood: bag.wood, stone, wheat: bag.wheat }
     for (const id of RESOURCE_IDS) if (got[id] > 0) parts.push(`+${got[id]}${RESOURCE_INFO[id].icon}`)
-    if (parts.length > 0) this.fx.text(parts.join(' '), x, y, 'loot', '#e7d3a1')
+    if (parts.length === 0) return
+    this.fx.text(parts.join(' '), x, y, 'loot', '#e7d3a1')
+    // Destello del color de lo recogido para que se note al farmear.
+    for (const id of RESOURCE_IDS) if (got[id] > 0) this.fx.particles.puff(x, y + 20, RESOURCE_SPARK[id], 5, 10)
   }
 
   /** Producción de las tierras (online cada segundo; offline al volver, tope 8 h). */
