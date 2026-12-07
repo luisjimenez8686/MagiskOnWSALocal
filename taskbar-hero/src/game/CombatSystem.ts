@@ -10,6 +10,7 @@ import { MYTHIC_TUNING, type EquipmentBonuses } from './items/ItemCatalog'
 import type { Enchant } from './items/ItemCatalog'
 import type { SkillSet } from './classes/HeroPath'
 import { randRange, type Rng } from './types'
+import type { WeaponFamilyDef } from './weaponStyles'
 
 /** Estadísticas efectivas del héroe en este instante (con buffs). */
 export interface EffectiveStats {
@@ -48,6 +49,8 @@ export interface CombatHooks {
   skills(): SkillSet
   /** Probabilidad de bloquear un golpe por completo (Maestría del Paladín). */
   blockChance(): number
+  /** Familia del arma del líder (cadencia, daño y mecánica propia). */
+  family(): WeaponFamilyDef
 }
 
 type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet' | 'army'
@@ -64,6 +67,11 @@ const METEOR_COLORS = ['#f43f5e', '#fb923c', '#fde047', '#7c2d12'] as const
 const SHIELD_COLORS = ['#c4b5fd', '#f5f3ff', '#a78bfa'] as const
 const SKILL_COLORS = ['#fde68a', '#ffffff', '#facc15'] as const
 const HEAL_COLORS = ['#86efac', '#bbf7d0', '#ffffff'] as const
+const BLEED_COLORS = ['#dc2626', '#7f1d1d', '#f87171'] as const
+const QUAKE_COLORS = ['#a8a29e', '#78716c', '#fde68a'] as const
+const ARC_COLORS = ['#e0f2fe', '#a5b4fc', '#fde047'] as const
+const RUNE_COLORS = ['#c084fc', '#f0abfc', '#fde68a'] as const
+const PARRY_COLORS = ['#ffffff', '#fde68a', '#e2e8f0'] as const
 
 /**
  * Bucle de combate automático: movimiento, rangos, ataques sincronizados con la animación,
@@ -174,6 +182,18 @@ export class CombatSystem {
       enemy.tickChill(dt)
       const burn = enemy.tickBurn(dt)
       if (burn > 0) this.damageEnemy(enemy, burn, false, 'burn')
+      const bleed = enemy.tickBleed(dt)
+      if (bleed > 0 && !enemy.dead) {
+        this.fx.particles.puff(enemy.centerX, enemy.centerY, BLEED_COLORS, 2, 5)
+        this.damageEnemy(enemy, bleed, false, 'burn')
+      }
+      const rune = enemy.tickRune(dt)
+      if (rune > 0 && !enemy.dead) {
+        this.fx.particles.puff(enemy.centerX, enemy.feetY - 4, RUNE_COLORS, 12, enemy.width / 2)
+        this.fx.text('¡Runa!', enemy.centerX, enemy.bounds.y - 16, 'info', '#f0abfc')
+        this.fx.events.push({ type: 'weaponProc', mechanic: 'rune' })
+        this.damageEnemy(enemy, this.rollDamage(rune), false, 'extra')
+      }
     }
 
     // --- Proyectiles ---
@@ -329,11 +349,15 @@ export class CombatSystem {
     this.hero.attackCount++
     const stats = this.hooks.effectiveStats()
     const crit = this.rng() < stats.critChance
-    const damage = this.rollDamage(stats.attack) * (crit ? stats.critMultiplier : 1) * this.skillDamageMult(enemy)
+    const fam = this.hooks.family()
+    const count = this.hero.attackCount
+    const damage =
+      this.rollDamage(stats.attack) * (crit ? stats.critMultiplier : 1) * this.skillDamageMult(enemy) * this.familyDamageMult(fam, enemy, count)
     enemy.heroHits++
     if (cls.attackKind === 'melee') {
       this.damageEnemy(enemy, damage, crit, 'auto')
       if (!enemy.dead) this.cleave(enemy, damage)
+      this.familyAfterHit(fam, enemy, damage, stats.attack, count)
       this.skillProcs(enemy, stats.attack)
       this.applyEnchant(enemy, stats.attack)
       this.applyMythic(enemy, stats.attack)
@@ -345,6 +369,82 @@ export class CombatSystem {
       // Sale un poco por detrás para que se vea como un segundo disparo.
       this.projectiles.fire('arrow', this.hero.right - 18, y - 4, enemy, this.rollDamage(stats.attack * 0.6), false, false)
     }
+    this.familyOnFire(fam, enemy, damage, this.hero.right, y)
+  }
+
+  /** Multiplicador previo al golpe de la familia (Tajo Pesado, Descarga Fluida). */
+  familyDamageMult(fam: WeaponFamilyDef, enemy: Enemy, count: number): number {
+    const m = fam.mechanic
+    if (m.kind === 'heavy') return count % m.n === 0 ? m.mult : 1
+    if (m.kind === 'flow') return 1 + Math.min(m.max, enemy.flowHits * m.perHit)
+    return 1
+  }
+
+  /** Ráfaga Doble al disparar (líder o compañero con arco corto). */
+  familyOnFire(fam: WeaponFamilyDef, enemy: Enemy, damage: number, x: number, y: number, owner: ProjectileOwner = 'hero'): void {
+    const m = fam.mechanic
+    if (m.kind !== 'double' || this.rng() >= m.chance) return
+    this.projectiles.fire('arrow', x - 14, y + 3, enemy, Math.max(1, Math.round(damage * m.ratio)), false, false, owner, null, null)
+  }
+
+  /** Mecánica de la familia tras impactar. `attack`: base para sangrados y runas; `count`: nº de ataque. */
+  private familyAfterHit(fam: WeaponFamilyDef, enemy: Enemy, damage: number, attack: number, count: number): void {
+    const m = fam.mechanic
+    const next = this.queue[0]
+    const nextInReach = !!next && !next.dead && next.x - enemy.right <= 70
+    switch (m.kind) {
+      case 'heavy':
+        if (count % m.n === 0) {
+          this.fx.particles.puff(enemy.centerX, enemy.centerY, SKILL_COLORS, 6, enemy.width / 2)
+          this.fx.events.push({ type: 'weaponProc', mechanic: 'heavy' })
+          if (nextInReach && next) this.damageEnemy(next, Math.max(1, Math.round(damage * m.cleaveRatio)), false, 'extra')
+        }
+        break
+      case 'bleed':
+        if (!enemy.dead) enemy.addBleed(attack * m.perStack, m.maxStacks, m.duration)
+        break
+      case 'quake':
+        if (count % m.n === 0 && !enemy.dead) {
+          enemy.attackCooldown += m.stun
+          if (enemy.shield > 0) enemy.shield = Math.max(0, enemy.shield - Math.round(enemy.maxShield * m.shieldBreak))
+          this.fx.particles.puff(enemy.centerX, enemy.feetY - 2, QUAKE_COLORS, 10, enemy.width / 2)
+          this.fx.text('¡Sísmico!', enemy.centerX, enemy.bounds.y - 14, 'info', '#fde68a')
+          this.fx.shake.shake('medium')
+          this.fx.events.push({ type: 'weaponProc', mechanic: 'quake' })
+        }
+        break
+      case 'pierce':
+        if (nextInReach && next) this.damageEnemy(next, Math.max(1, Math.round(damage * m.ratio)), false, 'extra')
+        break
+      case 'shieldbreaker':
+        if (!enemy.dead) {
+          if (enemy.shield > 0) enemy.shield = Math.max(0, enemy.shield - Math.round(damage * (m.shieldMult - 1)))
+          enemy.expose(m.exposedMult, m.exposedTime)
+        }
+        break
+      case 'flow':
+        enemy.flowHits++
+        break
+      case 'arc':
+        if (this.rng() < m.chance) {
+          const target = nextInReach && next ? next : enemy
+          if (!target.dead) {
+            this.fx.particles.puff(target.centerX, target.feetY - target.height, ARC_COLORS, 5, 4)
+            this.fx.events.push({ type: 'weaponProc', mechanic: 'arc' })
+            this.damageEnemy(target, this.rollDamage(attack * m.ratio), false, 'extra')
+          }
+        }
+        break
+      case 'rune':
+        if (count % m.n === 0 && !enemy.dead) {
+          enemy.plantRune(attack * m.ratio, m.delay)
+          this.fx.particles.puff(enemy.centerX, enemy.feetY - 2, RUNE_COLORS, 4, enemy.width / 3)
+        }
+        break
+      case 'parry':
+      case 'double':
+        break
+    }
   }
 
   private projectileHit(p: Projectile, enemy: Enemy, cls: ClassConfig): void {
@@ -354,8 +454,12 @@ export class CombatSystem {
     if (p.owner === 'hero' && p.label === null) this.cleave(enemy, p.damage)
     // Compañeros: heredan el encantamiento de SU arma (escalado con el daño del proyectil).
     if (p.owner === 'support' && p.enchant && !enemy.dead) this.applyEnchantOf(p.enchant, enemy, p.damage)
-    if (p.owner !== 'hero' || enemy.dead) return
+    // Compañeros: también la mecánica de SU familia de arma.
+    if (p.owner === 'support' && p.family) this.familyAfterHit(p.family, enemy, p.damage, p.damage, p.seq)
+    if (p.owner !== 'hero' || p.label !== null) return
     const atk = this.hooks.effectiveStats().attack
+    this.familyAfterHit(this.hooks.family(), enemy, p.damage, atk, this.hero.attackCount)
+    if (enemy.dead) return
     this.skillProcs(enemy, atk)
     if (p.burn && cls.burn) {
       enemy.applyBurn(Math.max(1, Math.round(atk * cls.burn.damageRatio)), cls.burn.ticks, cls.burn.duration)
@@ -440,10 +544,14 @@ export class CombatSystem {
     owner: ProjectileOwner,
     label: string | null = null,
     enchant: Enchant | null = null,
+    family: WeaponFamilyDef | null = null,
+    seq = 0,
   ): boolean {
     const enemy = this.enemy
     if (!enemy || enemy.dead || this.hero.dead) return false
-    this.projectiles.fire(kind, x, y, enemy, Math.max(1, Math.round(damage)), false, false, owner, label, enchant)
+    const dmg = Math.max(1, Math.round(damage * (family ? this.familyDamageMult(family, enemy, seq) : 1)))
+    this.projectiles.fire(kind, x, y, enemy, dmg, false, false, owner, label, enchant, family, seq)
+    if (family) this.familyOnFire(family, enemy, dmg, x, y, owner)
     return true
   }
 
@@ -497,6 +605,15 @@ export class CombatSystem {
       }
     }
     const hero = this.hero
+    // Parada Ágil (espada ligera): desvía el golpe y contraataca.
+    const fm = this.hooks.family().mechanic
+    if (fm.kind === 'parry' && this.rng() < fm.chance) {
+      this.fx.particles.puff(hero.right, hero.centerY, PARRY_COLORS, 6, 4)
+      this.fx.text('¡Parada!', hero.centerX, hero.feetY - hero.height - 2, 'info', '#fde68a')
+      this.fx.events.push({ type: 'weaponProc', mechanic: 'parry' })
+      this.damageEnemy(enemy, this.rollDamage(this.hooks.effectiveStats().attack * fm.counterRatio), false, 'extra')
+      return
+    }
     const block = this.hooks.blockChance()
     if (block > 0 && this.rng() < block) {
       this.fx.particles.puff(hero.centerX, hero.centerY, SHIELD_COLORS, 3, hero.width / 2)
@@ -566,7 +683,8 @@ export class CombatSystem {
   }
 
   private damageEnemy(enemy: Enemy, rawDamage: number, crit: boolean, source: DamageSource): void {
-    const damage = Math.max(1, Math.round(rawDamage * this.hooks.damageMult(enemy)))
+    const exposed = enemy.exposedTime > 0 ? enemy.exposedMult : 1
+    const damage = Math.max(1, Math.round(rawDamage * this.hooks.damageMult(enemy) * exposed))
     const killed = enemy.takeDamage(damage)
     const top = enemy.feetY - enemy.height - 2
     const tx = enemy.centerX + randRange(this.rng, -6, 6)

@@ -25,6 +25,8 @@ export type GameEvent =
   | { type: 'bastionBuilt' }
   /** Legendario o Mítico obtenido: fanfarria especial. */
   | { type: 'rareDrop'; rarity: string }
+  /** Mecánica de familia de arma (parada, sísmico, runa...). */
+  | { type: 'weaponProc'; mechanic: string }
 
 export class EventQueue {
   private events: GameEvent[] = []

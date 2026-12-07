@@ -31,6 +31,10 @@ export class Companion {
   centerX = 0
   feetY = 0
   private timer: number
+  /** Velocidad de la familia de SU arma (arco corto más rápido, ballesta más lenta...). */
+  speedMult = 1
+  /** Ataques hechos (para las mecánicas «cada N»). */
+  seq = 0
 
   constructor(
     readonly classId: ClassId,
@@ -42,7 +46,7 @@ export class Companion {
   }
 
   get interval(): number {
-    return PARTY[this.classId].interval
+    return PARTY[this.classId].interval / this.speedMult
   }
 
   /** Sigue al líder en su puesto. Devuelve true cuando le toca actuar. */
@@ -60,6 +64,7 @@ export class Companion {
     this.timer -= dt
     if (this.timer > 0) return false
     this.timer = this.interval
+    this.seq++
     this.anim.play('attack', ATTACK_ANIM)
     return true
   }

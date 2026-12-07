@@ -1,4 +1,5 @@
 import type { Enchant } from '../items/ItemCatalog'
+import type { WeaponFamilyDef } from '../weaponStyles'
 import type { Enemy } from './Enemy'
 
 export type ProjectileKind = 'arrow' | 'fireball'
@@ -21,6 +22,9 @@ export interface Projectile {
   label: string | null
   /** Encantamiento del arma de quien dispara (compañeros del grupo). */
   enchant: Enchant | null
+  /** Familia del arma de un compañero (su mecánica) y su número de ataque; null en los del héroe. */
+  family: WeaponFamilyDef | null
+  seq: number
 }
 
 export interface ProjectileHit {
@@ -46,6 +50,8 @@ export class ProjectileSystem {
     owner: ProjectileOwner = 'hero',
     label: string | null = null,
     enchant: Enchant | null = null,
+    family: WeaponFamilyDef | null = null,
+    seq = 0,
   ): void {
     this.projectiles.push({
       kind,
@@ -58,6 +64,8 @@ export class ProjectileSystem {
       targetId: target.id,
       age: 0,
       enchant,
+      family,
+      seq,
       owner,
       label,
     })

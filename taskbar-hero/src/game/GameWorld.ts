@@ -66,6 +66,7 @@ import { BIOME_ROSTERS } from './entities/EnemyRegistry'
 import { NO_MODS, type EnemyMods } from './entities/Enemy'
 import { ELITE, ELITE_AFFIXES } from './entities/EliteAffixes'
 import { heroPower, recommendedPower } from './progression/PowerRating'
+import { familyPowerMult, MECHANIC_POWER, WEAPON_FAMILIES, weaponFamily, type WeaponFamilyDef } from './weaponStyles'
 import { attunedEquipment } from './items/PurchaseRules'
 import {
   CITIES,
@@ -175,6 +176,9 @@ export class GameWorld {
    * Stats de cada compañero con SU arma y armadura (nunca su herramienta: los bonos económicos son
    * solo del líder). Escalan su apoyo; se recalculan con las stats del líder.
    */
+  /** Familia del arma del líder y de cada héroe (se recalcula con el equipo). */
+  leaderFamily: WeaponFamilyDef = WEAPON_FAMILIES.light_sword
+  readonly families: Record<ClassId, WeaponFamilyDef> = { warrior: WEAPON_FAMILIES.light_sword, archer: WEAPON_FAMILIES.shortbow, mage: WEAPON_FAMILIES.staff }
   companionStats: Record<ClassId, CompanionGear> = { warrior: NO_COMPANION_GEAR, archer: NO_COMPANION_GEAR, mage: NO_COMPANION_GEAR }
   /** Origen de los objetos (local hoy, Steam Inventory mañana). */
   readonly items: IInventoryProvider
@@ -261,6 +265,7 @@ export class GameWorld {
     this.bastion = new BastionSystem(newBastionState(), this.fx.bus, () => this.sundayMults.stoneMultiplier)
     this.bastion.attach()
     this.items = new LocalMockInventoryProvider(() => this.progress.inventory, rng, now)
+    this.syncFamilies()
     this.stats = this.computeStats()
     // Partida nueva: los compañeros también necesitan sus stats desde el primer frame.
     for (const id of CLASS_IDS) if (id !== this.progress.classId) this.companionStats[id] = this.computeCompanion(id)
@@ -342,6 +347,7 @@ export class GameWorld {
       onHeroDown: (e) => this.onHeroDown(e),
       skills: () => this.skills,
       blockChance: () => this.masteryMods.block,
+      family: () => this.leaderFamily,
     })
     this.hero.x = Math.round(this.width * HERO_BASE.startRatio)
     this.layout()
@@ -508,7 +514,8 @@ export class GameWorld {
     const e = this.effectiveStats()
     return Math.round(
       heroPower({
-        attack: e.attack,
+        // La mecánica de la familia vale un 5% (velocidad y daño ya están en las stats efectivas).
+        attack: e.attack * MECHANIC_POWER,
         attackSpeed: e.attackSpeed,
         critChance: e.critChance,
         critMultiplier: e.critMultiplier,
@@ -532,9 +539,13 @@ export class GameWorld {
   effectiveStats(): EffectiveStats {
     const s = this.stats
     return {
-      attack: Math.round(s.attack * this.weatherMods.attackMult),
+      attack: Math.round(s.attack * this.weatherMods.attackMult * this.leaderFamily.damageMult),
       attackSpeed:
-        s.attackSpeed * this.hero.attackSpeedMultiplier() * this.perks.attackSpeedMult * this.weatherMods.attackSpeedMult,
+        s.attackSpeed *
+        this.hero.attackSpeedMultiplier() *
+        this.perks.attackSpeedMult *
+        this.weatherMods.attackSpeedMult *
+        this.leaderFamily.speedMult,
       critChance: Math.min(CRIT_HARD_CAP, s.critChance + this.mechanic.critBonus + this.weatherMods.critBonus),
       critMultiplier: HERO_BASE.critMultiplier + this.talentMods.critDmg + this.masteryMods.critDmg,
     }
@@ -1260,8 +1271,19 @@ export class GameWorld {
   /** Daño por segundo de apoyo del grupo (con el ataque propio de cada compañero). */
   private get partyDps(): number {
     let r = 0
-    for (const c of this.companions) r += this.companionStats[c.classId].attack * partyDpsRatio(c.classId, this.progress.mastery[c.classId].level)
+    for (const c of this.companions) {
+      const f = this.families[c.classId]
+      const fam = c.classId === 'warrior' ? 1 : familyPowerMult(f)
+      r += this.companionStats[c.classId].attack * partyDpsRatio(c.classId, this.progress.mastery[c.classId].level) * fam
+    }
     return r
+  }
+
+  /** Familia de arma de cada héroe según lo que lleva equipado. */
+  private syncFamilies(): void {
+    const eq = this.progress.inventory.equippedByClass
+    for (const id of CLASS_IDS) this.families[id] = weaponFamily(eq[id].weapon, id)
+    this.leaderFamily = this.families[this.progress.classId]
   }
 
   /** Rehace la fila si cambió el líder (los compañeros aparecen ya en su puesto). */
@@ -1298,8 +1320,19 @@ export class GameWorld {
         this.fx.particles.puff(h.centerX, h.centerY, ['#fde68a', '#fef9c3', '#ffffff'], 4, 8)
       } else {
         const ratio = c.classId === 'archer' ? PARTY.archer.damageRatio : PARTY.mage.damageRatio
-        // Daño con SU ataque (su arma) y SU encantamiento.
-        this.combat.fireSupport(c.classId === 'archer' ? 'arrow' : 'fireball', c.centerX + 10, top, gear.attack * ratio * mult, 'support', null, gear.enchant)
+        // Daño con SU ataque (su arma), SU encantamiento y la mecánica de SU familia de arma.
+        const fam = this.families[c.classId]
+        this.combat.fireSupport(
+          c.classId === 'archer' ? 'arrow' : 'fireball',
+          c.centerX + 10,
+          top,
+          gear.attack * ratio * mult * fam.damageMult,
+          'support',
+          null,
+          gear.enchant,
+          fam,
+          c.seq,
+        )
       }
     }
   }
@@ -1704,9 +1737,11 @@ export class GameWorld {
   }
 
   private refreshStats(mode: 'keepRatio' | 'healDiff' | 'full'): void {
+    this.syncFamilies()
     this.stats = this.computeStats()
     for (const id of CLASS_IDS) this.companionStats[id] = id === this.progress.classId ? NO_COMPANION_GEAR : this.computeCompanion(id)
     this.syncParty()
+    for (const c of this.companions) c.speedMult = c.classId === 'warrior' ? 1 : this.families[c.classId].speedMult
     this.hero.setMaxHp(this.stats.maxHp, mode)
     // Bonos de herramientas: energía y Pomodoro se suman a los del Bastión.
     const m = this.bastion.modifiers

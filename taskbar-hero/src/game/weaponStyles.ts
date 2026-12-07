@@ -1,0 +1,144 @@
+import type { ClassId } from './classes/ClassRegistry'
+import type { Item } from './items/ItemCatalog'
+
+/**
+ * Familias de arma: cada arma pertenece a una familia de su clase, que cambia la cadencia, el daño
+ * por golpe y añade UNA mecánica propia. Lógica pura (la lee el combate y el Índice de Poder).
+ *
+ * Producto velocidad × daño ≈ 1 en todas (0,99–1,07): ninguna familia es "la mejor", solo distinta.
+ */
+
+export type WeaponFamily =
+  | 'light_sword'
+  | 'greatsword'
+  | 'axe'
+  | 'hammer'
+  | 'shortbow'
+  | 'longbow'
+  | 'crossbow'
+  | 'wand'
+  | 'staff'
+  | 'grimoire'
+
+export type WeaponMechanic =
+  /** Espada ligera: probabilidad de desviar un golpe enemigo y contraatacar. */
+  | { kind: 'parry'; chance: number; counterRatio: number }
+  /** Mandoble: cada `n` golpes, golpe pesado que además alcanza al siguiente de la fila. */
+  | { kind: 'heavy'; n: number; mult: number; cleaveRatio: number }
+  /** Hacha: cada golpe añade una carga de sangrado (daño por segundo del ataque) hasta `maxStacks`. */
+  | { kind: 'bleed'; perStack: number; maxStacks: number; duration: number }
+  /** Martillo: cada `n` golpes aturde y rompe parte del escudo enemigo. */
+  | { kind: 'quake'; n: number; stun: number; shieldBreak: number }
+  /** Arco corto: probabilidad de una segunda flecha. */
+  | { kind: 'double'; chance: number; ratio: number }
+  /** Arco largo: la flecha atraviesa al siguiente de la fila. */
+  | { kind: 'pierce'; ratio: number }
+  /** Ballesta: el virote hace daño extra al escudo y deja al enemigo expuesto. */
+  | { kind: 'shieldbreaker'; shieldMult: number; exposedMult: number; exposedTime: number }
+  /** Varita: golpes seguidos al mismo enemigo suben el daño hasta un tope. */
+  | { kind: 'flow'; perHit: number; max: number }
+  /** Báculo: probabilidad de un arco voltaico sobre el siguiente de la fila (o el mismo). */
+  | { kind: 'arc'; chance: number; ratio: number }
+  /** Grimorio: cada `n` hechizos planta una runa que estalla al cabo de `delay` s. */
+  | { kind: 'rune'; n: number; ratio: number; delay: number }
+
+export interface WeaponFamilyDef {
+  id: WeaponFamily
+  classId: ClassId
+  name: string
+  /** Multiplicador de la velocidad de ataque. */
+  speedMult: number
+  /** Multiplicador del daño por golpe. */
+  damageMult: number
+  mechanicName: string
+  text: string
+  mechanic: WeaponMechanic
+}
+
+export const WEAPON_FAMILIES: Readonly<Record<WeaponFamily, WeaponFamilyDef>> = {
+  light_sword: {
+    id: 'light_sword', classId: 'warrior', name: 'Espada ligera', speedMult: 1.15, damageMult: 0.9,
+    mechanicName: 'Parada Ágil', text: '12% de desviar un golpe enemigo y contraatacar con el 60%.',
+    mechanic: { kind: 'parry', chance: 0.12, counterRatio: 0.6 },
+  },
+  greatsword: {
+    id: 'greatsword', classId: 'warrior', name: 'Mandoble', speedMult: 0.8, damageMult: 1.3,
+    mechanicName: 'Tajo Pesado', text: 'Cada 3 golpes, tajo x1.6 que alcanza al siguiente de la fila (40%).',
+    mechanic: { kind: 'heavy', n: 3, mult: 1.6, cleaveRatio: 0.4 },
+  },
+  axe: {
+    id: 'axe', classId: 'warrior', name: 'Hacha', speedMult: 0.95, damageMult: 1.1,
+    mechanicName: 'Desgarro', text: 'Cada golpe suma sangrado: 6% del ataque por segundo y carga, hasta 3 (4 s).',
+    mechanic: { kind: 'bleed', perStack: 0.06, maxStacks: 3, duration: 4 },
+  },
+  hammer: {
+    id: 'hammer', classId: 'warrior', name: 'Martillo', speedMult: 0.75, damageMult: 1.4,
+    mechanicName: 'Impacto Sísmico', text: 'Cada 4 golpes aturde 1 s y rompe el 25% del escudo.',
+    mechanic: { kind: 'quake', n: 4, stun: 1, shieldBreak: 0.25 },
+  },
+  shortbow: {
+    id: 'shortbow', classId: 'archer', name: 'Arco corto', speedMult: 1.25, damageMult: 0.85,
+    mechanicName: 'Ráfaga Doble', text: '20% de disparar una segunda flecha del 50%.',
+    mechanic: { kind: 'double', chance: 0.2, ratio: 0.5 },
+  },
+  longbow: {
+    id: 'longbow', classId: 'archer', name: 'Arco largo', speedMult: 0.9, damageMult: 1.2,
+    mechanicName: 'Tiro Perforante', text: 'Cada flecha atraviesa al siguiente de la fila (50%).',
+    mechanic: { kind: 'pierce', ratio: 0.5 },
+  },
+  crossbow: {
+    id: 'crossbow', classId: 'archer', name: 'Ballesta', speedMult: 0.7, damageMult: 1.45,
+    mechanicName: 'Virote Rompe-Escudos', text: 'x2 de daño al escudo; el enemigo queda expuesto (+15% de daño) 3 s.',
+    mechanic: { kind: 'shieldbreaker', shieldMult: 2, exposedMult: 1.15, exposedTime: 3 },
+  },
+  wand: {
+    id: 'wand', classId: 'mage', name: 'Varita', speedMult: 1.2, damageMult: 0.88,
+    mechanicName: 'Descarga Fluida', text: 'Cada hechizo seguido al mismo enemigo +5% de daño (hasta +25%).',
+    mechanic: { kind: 'flow', perHit: 0.05, max: 0.25 },
+  },
+  staff: {
+    id: 'staff', classId: 'mage', name: 'Báculo', speedMult: 0.9, damageMult: 1.15,
+    mechanicName: 'Arco Voltaico', text: '25% de un arco voltaico del 40% sobre el siguiente de la fila.',
+    mechanic: { kind: 'arc', chance: 0.25, ratio: 0.4 },
+  },
+  grimoire: {
+    id: 'grimoire', classId: 'mage', name: 'Grimorio', speedMult: 0.8, damageMult: 1.25,
+    mechanicName: 'Runa Detonante', text: 'Cada 4 hechizos planta una runa que estalla a los 1,5 s (120%).',
+    mechanic: { kind: 'rune', n: 4, ratio: 1.2, delay: 1.5 },
+  },
+}
+
+/** Familia de cada arma del catálogo por `defId` (estable). */
+const FAMILY_BY_DEF: Readonly<Record<number, WeaponFamily>> = {
+  1001: 'light_sword', 1002: 'light_sword', 1009: 'light_sword', 9001: 'light_sword',
+  1005: 'greatsword', 1012: 'greatsword', 9501: 'greatsword',
+  1008: 'axe', 1010: 'axe',
+  1011: 'hammer',
+  1003: 'shortbow', 1006: 'shortbow', 1013: 'shortbow',
+  1015: 'longbow', 1016: 'longbow', 9002: 'longbow', 9502: 'longbow',
+  1014: 'crossbow',
+  1004: 'wand', 1017: 'wand', 1018: 'wand',
+  1007: 'staff', 9003: 'staff', 9503: 'staff',
+  1019: 'grimoire',
+}
+
+/** Familia con la que pelea cada clase sin arma (o con un arma futura sin entrada). */
+export const DEFAULT_FAMILY: Readonly<Record<ClassId, WeaponFamily>> = { warrior: 'light_sword', archer: 'shortbow', mage: 'staff' }
+
+export function familyOfDef(defId: number): WeaponFamily | null {
+  return FAMILY_BY_DEF[defId] ?? null
+}
+
+/** Familia del arma de un héroe (la de su clase si no lleva arma o no es de su clase). */
+export function weaponFamily(weapon: Item | null, classId: ClassId): WeaponFamilyDef {
+  const f = weapon ? familyOfDef(weapon.defId) : null
+  const def = f ? WEAPON_FAMILIES[f] : null
+  return def && def.classId === classId ? def : WEAPON_FAMILIES[DEFAULT_FAMILY[classId]]
+}
+
+/** Peso de la familia en el Índice de Poder: velocidad × daño × 1,05 por su mecánica. */
+export const MECHANIC_POWER = 1.05
+
+export function familyPowerMult(f: WeaponFamilyDef): number {
+  return f.speedMult * f.damageMult * MECHANIC_POWER
+}

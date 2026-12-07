@@ -94,6 +94,21 @@ export class Enemy extends Combatant {
   /** Golpes automáticos recibidos del héroe (Carga del Juramento / Primer Disparo). */
   heroHits = 0
 
+  // --- Estados de las familias de arma ---
+  /** Desgarro (hacha): cargas, daño por carga y segundo, y tiempo restante. */
+  bleedStacks = 0
+  bleedPerStack = 0
+  bleedTime = 0
+  private bleedTimer = 1
+  /** Expuesto (virote rompe-escudos / Rompeguardias): recibe `exposedMult` de daño. */
+  exposedTime = 0
+  exposedMult = 1
+  /** Descarga Fluida (varita): hechizos seguidos recibidos. */
+  flowHits = 0
+  /** Runa Detonante (grimorio): estalla al llegar a 0. */
+  runeTime = 0
+  runeDamage = 0
+
   /** Escudo restante (absorbe daño antes que la vida). */
   shield = 0
   maxShield: number
@@ -142,8 +157,57 @@ export class Enemy extends Combatant {
     return super.takeDamage(amount)
   }
 
+  /** Suma una carga de sangrado (hasta `max`) y renueva su duración. */
+  addBleed(perStack: number, max: number, duration: number): void {
+    this.bleedStacks = Math.min(max, this.bleedStacks + 1)
+    this.bleedPerStack = Math.max(this.bleedPerStack, perStack)
+    if (this.bleedTime <= 0) this.bleedTimer = 1
+    this.bleedTime = duration
+  }
+
+  /** Daño de sangrado de este frame (cada segundo, por carga). */
+  tickBleed(dt: number): number {
+    if (this.bleedTime <= 0 || this.dead) return 0
+    this.bleedTime -= dt
+    this.bleedTimer -= dt
+    let out = 0
+    if (this.bleedTimer <= 0) {
+      this.bleedTimer += 1
+      out = Math.max(1, Math.round(this.bleedPerStack * this.bleedStacks))
+    }
+    if (this.bleedTime <= 0) {
+      this.bleedTime = 0
+      this.bleedStacks = 0
+    }
+    return out
+  }
+
+  expose(mult: number, seconds: number): void {
+    this.exposedMult = Math.max(this.exposedTime > 0 ? this.exposedMult : 1, mult)
+    this.exposedTime = Math.max(this.exposedTime, seconds)
+  }
+
+  /** Planta una runa (si ya hay una, se queda la más fuerte). */
+  plantRune(damage: number, delay: number): void {
+    if (this.runeTime > 0 && this.runeDamage >= damage) return
+    this.runeDamage = damage
+    this.runeTime = delay
+  }
+
+  /** Daño de la runa si estalla este frame. */
+  tickRune(dt: number): number {
+    if (this.runeTime <= 0 || this.dead) return 0
+    this.runeTime -= dt
+    if (this.runeTime > 0) return 0
+    this.runeTime = 0
+    const d = this.runeDamage
+    this.runeDamage = 0
+    return d
+  }
+
   tickChill(dt: number): void {
     if (this.chillTime > 0) this.chillTime = Math.max(0, this.chillTime - dt)
+    if (this.exposedTime > 0) this.exposedTime = Math.max(0, this.exposedTime - dt)
     if (this.vulnerableTime > 0) this.vulnerableTime = Math.max(0, this.vulnerableTime - dt)
   }
 

@@ -2,6 +2,7 @@ import { CLASS_IDS, CLASSES, type ClassId } from '../game/classes/ClassRegistry'
 import type { GameWorld } from '../game/GameWorld'
 import { LIMITS } from '../game/config'
 import { formatNumber } from '../game/format'
+import { familyOfDef, WEAPON_FAMILIES } from '../game/weaponStyles'
 import { ENCHANTS } from '../game/items/ForgeSystem'
 import {
   describeItem,
@@ -54,6 +55,14 @@ function tags(w: Item, level: number, power: number): string {
     t += a.factor >= 1 && a.passives ? ' 🛒' : ` 🛒${Math.round(a.factor * 100)}%`
   }
   return t
+}
+
+/** Línea de familia de arma para el tooltip (vacía en armaduras y herramientas). */
+function familyNote(w: Item): string {
+  const f = w.slot === 'weapon' ? familyOfDef(w.defId) : null
+  if (!f) return ''
+  const d = WEAPON_FAMILIES[f]
+  return `\n${d.name} (${CLASSES[d.classId].name}) · Vel. x${d.speedMult} · Daño x${d.damageMult}\n${d.mechanicName}: ${d.text}`
 }
 
 /** Stat principal (para comparar con lo que lleva el héroe elegido). */
@@ -226,7 +235,7 @@ export class EquipmentTab implements Tab {
     const color = RARITIES[item.rarity].color
     el.style.borderColor = color
     const inactive = slot === 'tool' && this.selected !== this.world.progress.classId
-    el.title = `${describeItem(item)}${purchaseNote(item, this.world.progress.level, this.world.progress.wave)}${inactive ? `\n${t('equip.toolInactive')}` : ''}\n\n${t('equip.unequipOn', { hero: CLASSES[this.selected].name })}`
+    el.title = `${describeItem(item)}${familyNote(item)}${purchaseNote(item, this.world.progress.level, this.world.progress.wave)}${inactive ? `\n${t('equip.toolInactive')}` : ''}\n\n${t('equip.unequipOn', { hero: CLASSES[this.selected].name })}`
     toggleClass(el, 'dim', inactive)
     el.append(
       h(
@@ -263,7 +272,7 @@ export class EquipmentTab implements Tab {
       this.grid.append(
         h(
           'div',
-          { class: `item rarity-${w.rarity}${usable ? '' : ' dim'}`, style: `border-color:${color}`, title: `${describeItem(w)}${purchaseNote(w, this.world.progress.level, this.world.progress.wave)}\nVenta: ${w.sellValue} oro\n\n${action}` },
+          { class: `item rarity-${w.rarity}${usable ? '' : ' dim'}`, style: `border-color:${color}`, title: `${describeItem(w)}${familyNote(w)}${purchaseNote(w, this.world.progress.level, this.world.progress.wave)}\nVenta: ${w.sellValue} oro\n\n${action}` },
           h(
             'button',
             {
