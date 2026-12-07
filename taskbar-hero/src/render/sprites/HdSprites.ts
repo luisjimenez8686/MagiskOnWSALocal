@@ -35,7 +35,9 @@ export interface HeroLook {
   trim: string
   pants: string
   boots: string
-  /** Detrás de todo (capa, escudo, carcaj). */
+  /** Capa (detrás de todo; el Guardarropa la sustituye). */
+  cape?: (ctx: Ctx2D, p: HeroPose) => void
+  /** Detrás del cuerpo, sobre la capa (escudo, carcaj, pelo largo). */
   back: (ctx: Ctx2D, p: HeroPose) => void
   /** Pelo/casco/capucha/sombrero (sobre la cabeza, antes de la cara). */
   headwear: (ctx: Ctx2D, p: HeroPose) => void
@@ -127,6 +129,7 @@ function drawTorso(ctx: Ctx2D, look: HeroLook, p: HeroPose): void {
 
 function heroPose(look: HeroLook, p: HeroPose): (ctx: Ctx2D) => void {
   return (ctx) => {
+    look.cape?.(ctx, p)
     look.back(ctx, p)
     // Brazo trasero.
     ostroke(ctx, 13, 19 + p.oy, 11, 24 + p.oy, 3, look.outfitDark)
@@ -165,10 +168,12 @@ const PALADIN: HeroLook = {
   skin: '#fcd5b5', hair: '#facc15', hairDark: '#a16207', iris: '#2563eb',
   outfit: '#cbd5e1', outfitDark: '#94a3b8', outfitLight: '#f1f5f9', trim: '#eab308',
   pants: '#64748b', boots: '#475569',
-  back: (ctx, p) => {
+  cape: (ctx, p) => {
     // Capa roja.
     otri(ctx, 13, 18 + p.oy, 9, 27, 16, 26, '#b91c1c')
     tri(ctx, 12, 19 + p.oy, 10, 26, 13, 26, '#7f1d1d')
+  },
+  back: (ctx, p) => {
     // Escudo en el brazo trasero: rojo con cruz dorada.
     ooval(ctx, 8, 22 + p.oy, 4, 5, '#b91c1c')
     oval(ctx, 8, 22 + p.oy, 3, 4, '#dc2626')
@@ -222,10 +227,12 @@ const RANGER: HeroLook = {
   skin: '#f8cfa8', hair: '#92400e', hairDark: '#451a03', iris: '#16a34a',
   outfit: '#4d7c0f', outfitDark: '#365314', outfitLight: '#84cc16', trim: '#a16207',
   pants: '#57534e', boots: '#78350f',
-  back: (ctx, p) => {
+  cape: (ctx, p) => {
     // Capa marrón al viento.
     otri(ctx, 13, 17 + p.oy, 7, 27 - p.stride, 15, 26, '#78350f')
     tri(ctx, 12, 18 + p.oy, 8, 26 - p.stride, 12, 25, '#92400e')
+  },
+  back: (ctx, p) => {
     // Carcaj con flechas de plumas rojas y blancas.
     ostroke(ctx, 10, 15 + p.oy, 8, 24 + p.oy, 3, '#92400e')
     fill(ctx, 8, 18 + p.oy, 3, 1, '#a16207')

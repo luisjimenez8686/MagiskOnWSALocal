@@ -1,7 +1,8 @@
 import type { ClassId } from '../../game/classes/ClassRegistry'
 import type { Enchant } from '../../game/items/ItemCatalog'
+import type { CapeDef, DyeDef } from '../../game/wardrobe/WardrobeSystem'
 import { ENCHANT_OVERLAY, type ArmorStyle, type ArmorVisual, type GearPalette, type WeaponStyle, type WeaponVisual } from '../equipmentVisuals'
-import { fill, ooval, orect, ostroke, otri, oval, stroke } from './hdDraw'
+import { fill, ooval, orect, ostroke, otri, oval, stroke, tri } from './hdDraw'
 import { HERO_LOOKS, heroSheet, type HeroLook, type HeroPose } from './HdSprites'
 import type { GeneratedSheet } from './ProceduralSprites'
 import { px, type Ctx2D } from './pixelArt'
@@ -18,20 +19,42 @@ export interface PaperDollSpec {
   weapon: WeaponVisual | null
   armor: ArmorVisual | null
   enchant: Enchant | null
+  /** Guardarropa (opcionales): capa, tinte y yelmo oculto. */
+  cape?: CapeDef | null
+  dye?: DyeDef | null
+  hideHelm?: boolean
 }
 
 export function paperDollSheet(spec: PaperDollSpec): GeneratedSheet {
   const base: HeroLook = HERO_LOOKS[spec.classId]
   const look: HeroLook = { ...base }
   const armor = spec.armor
+  const dye = spec.dye ?? null
   if (armor) {
-    const a = armor.palette
+    const a = applyDyePalette(armor.palette, dye)
     look.outfit = a.primary
     look.outfitDark = a.secondary
     look.outfitLight = a.glow
     look.trim = a.accent
     look.armorDetail = (ctx, p) => drawArmorDetail(ctx, armor.style, a, p)
+  } else if (dye) {
+    // Sin armadura: el tinte cambia la ropa base (nunca contorno, piel, ojos, pelo ni arma).
+    look.outfit = dye.primary
+    look.outfitDark = dye.shadow
+    look.outfitLight = dye.highlight
+    look.trim = dye.trim
   }
+  const cape = spec.cape ?? null
+  if (cape) {
+    look.cape = (ctx, p) => drawCapeLayer(ctx, cape, p)
+    // Manto sobre los hombros (delante del torso) para que la capa se lea siempre.
+    const detail = look.armorDetail
+    look.armorDetail = (ctx, p) => {
+      detail?.(ctx, p)
+      drawCapeMantle(ctx, cape, p)
+    }
+  }
+  if (spec.hideHelm) look.headwear = (ctx, p) => drawChibiHair(ctx, base, spec.classId, p)
   const weapon = spec.weapon
   if (weapon) {
     const skin = base.skin
@@ -46,6 +69,62 @@ export function paperDollSheet(spec: PaperDollSpec): GeneratedSheet {
     }
   }
   return heroSheet(look)
+}
+
+/** Tinte sobre la paleta de la armadura: tela/metal y ribete; el brillo pasa a ser el claro del tinte. */
+export function applyDyePalette(a: GearPalette, dye: DyeDef | null): GearPalette {
+  if (!dye) return a
+  return { primary: dye.primary, secondary: dye.shadow, accent: dye.trim, glow: dye.highlight }
+}
+
+// ---------------------------------------------------------------- Guardarropa
+
+/** Capa al viento detrás del héroe: tela, pliegue en sombra y ribete inferior. */
+export function drawCapeLayer(ctx: Ctx2D, cape: CapeDef, p: HeroPose): void {
+  const oy = p.oy
+  const sway = p.stride
+  // Más amplia que la capa base para asomar por detrás del escudo y del carcaj.
+  otri(ctx, 14, 16 + oy, 4 - sway, 29, 17, 28, cape.primary)
+  tri(ctx, 13, 18 + oy, 6 - sway, 28, 10, 28, cape.shadow)
+  stroke(ctx, 11, 20 + oy, 7 - sway, 27, 1, cape.shadow)
+  stroke(ctx, 5 - sway, 28, 16, 28, 1, cape.trim)
+  fill(ctx, 13, 17 + oy, 3, 1, cape.trim)
+}
+
+/** Manto: cuello de la capa sobre los hombros con broche del color del ribete. */
+function drawCapeMantle(ctx: Ctx2D, cape: CapeDef, p: HeroPose): void {
+  const oy = p.oy
+  orect(ctx, 11, 17 + oy, 4, 4, cape.primary)
+  fill(ctx, 11, 20 + oy, 4, 1, cape.shadow)
+  fill(ctx, 12, 17 + oy, 9, 1, cape.primary)
+  px(ctx, 19, 18 + oy, cape.trim)
+  px(ctx, 12, 18 + oy, cape.trim)
+}
+
+/** Sin yelmo: pelo chibi de la clase (sus colores de pelo, nunca tintados). */
+function drawChibiHair(ctx: Ctx2D, look: HeroLook, classId: ClassId, p: HeroPose): void {
+  const oy = p.oy
+  // Casquete de pelo con brillo, mechas oscuras y flequillo en picos (no debe leerse como un casco).
+  ooval(ctx, 16, 8 + oy, 8, 5, look.hair, 8 + oy)
+  for (let x = 9; x <= 23; x++) {
+    px(ctx, x, 9 + oy, look.hair)
+    if (x % 3 === 1) px(ctx, x, 10 + oy, look.hair)
+  }
+  px(ctx, 13, 5 + oy, look.hairDark)
+  px(ctx, 14, 6 + oy, look.hairDark)
+  px(ctx, 18, 6 + oy, look.hairDark)
+  px(ctx, 19, 7 + oy, look.hairDark)
+  px(ctx, 11, 8 + oy, look.hairDark)
+  px(ctx, 17, 4 + oy, '#ffffff')
+  px(ctx, 18, 4 + oy, '#ffffff')
+  ooval(ctx, 9, 12 + oy, 1, 3, look.hair)
+  px(ctx, 9, 14 + oy, look.hairDark)
+  if (classId === 'warrior') ooval(ctx, 11, 12 + oy, 2, 4, look.hair)
+  if (classId === 'mage') {
+    // Cejas blancas pobladas (las del sombrero).
+    fill(ctx, 13, 10 + oy, 3, 1, look.hair)
+    fill(ctx, 18, 10 + oy, 3, 1, look.hair)
+  }
 }
 
 // ---------------------------------------------------------------- Armaduras

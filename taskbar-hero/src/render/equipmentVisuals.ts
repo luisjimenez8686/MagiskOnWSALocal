@@ -121,16 +121,24 @@ const FALLBACK_WEAPON: Readonly<Record<ClassId, WeaponStyle>> = { warrior: 'swor
 
 /** Visual del arma equipada; null = arma base de la clase (el dibujo original del héroe). */
 export function weaponVisualFor(item: Item | null, classId: ClassId): WeaponVisual | null {
-  if (!item) return null
-  const v = WEAPONS[item.defId]
-  return v ? { id: String(item.defId), ...v } : { id: `f${item.defId}`, style: FALLBACK_WEAPON[classId], palette: STEEL }
+  return item ? weaponVisualForDef(item.defId, classId) : null
+}
+
+/** Visual de un arma por su `defId` (Guardarropa: transfiguración sin el objeto en la mano). */
+export function weaponVisualForDef(defId: number, classId: ClassId): WeaponVisual {
+  const v = WEAPONS[defId]
+  return v ? { id: String(defId), ...v } : { id: `f${defId}`, style: FALLBACK_WEAPON[classId], palette: STEEL }
 }
 
 /** Visual de la armadura equipada; null = ropa base de la clase. */
 export function armorVisualFor(item: Item | null): ArmorVisual | null {
-  if (!item) return null
-  const v = ARMORS[item.defId]
-  return v ? { id: String(item.defId), ...v } : { id: `f${item.defId}`, style: 'chainmail', palette: pal('#94a3b8', '#64748b', '#a16207', '#e2e8f0') }
+  return item ? armorVisualForDef(item.defId) : null
+}
+
+/** Visual de una armadura por su `defId`. */
+export function armorVisualForDef(defId: number): ArmorVisual {
+  const v = ARMORS[defId]
+  return v ? { id: String(defId), ...v } : { id: `f${defId}`, style: 'chainmail', palette: pal('#94a3b8', '#64748b', '#a16207', '#e2e8f0') }
 }
 
 /** Superposición del encantamiento (brillo en el filo/cabezal y estela de proyectiles). */

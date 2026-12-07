@@ -134,7 +134,7 @@ export class Renderer {
   /** Hoja del héroe con su equipo visible (Paper-Doll en caché; PNG propio si existe). */
   private heroSheet(world: GameWorld, classId: ClassId): SpriteSheet {
     const l = world.progress.inventory.equippedByClass[classId]
-    return this.paperDoll.sheetFor(classId, l.weapon, l.armor)
+    return this.paperDoll.sheetFor(classId, l.weapon, l.armor, world.progress.wardrobe.loadoutByClass[classId])
   }
 
   resize(width: number, height: number, dpr: number): void {
