@@ -70,6 +70,8 @@ export const en: Dictionary = {
   'settings.section.combat': 'Combat',
   'settings.autoUlt': 'Cast Ultimate automatically',
   'settings.autoUltHint': 'Off: press [ULT] or click the hero when the bar turns gold.',
+  'settings.impactFx': 'Impactful hits (hitstop and shake)',
+  'settings.impactFxHint': '1–3 frame freeze and light shake on crits, Elites, Bosses and parries. Pomodoro and activity never stop.',
   'settings.openAtLogin': 'Start with Windows',
   'settings.afk': 'Rest at the Bastion when idle',
   'settings.afkHint': 'AFK rest needs keyboard/mouse interaction enabled.',

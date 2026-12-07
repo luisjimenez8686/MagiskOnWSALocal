@@ -5,7 +5,7 @@
 > se titula «Taskbar Hero — Documento Maestro». Si algo de aquí contradice al código, manda el código
 > (`taskbar-hero/src/game/`), y el documento debe corregirse.
 >
-> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (familias de arma, Grimorio A/B y Definitivas B).
+> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (Game Feel: hitstop, tajos, parada de jefes y botín físico).
 > Repositorio: `luisjimenez8686/MagiskOnWSALocal`, carpeta `taskbar-hero/`, rama de desarrollo `ccr-468d706a-rx12x1`.
 
 ---
@@ -136,8 +136,8 @@ real (actividad de teclado/ratón como pulsos genéricos, sesiones Pomodoro, rac
 - **Escala de personajes:** entera x4 para pequeños (y jefes), x3 para grandes; los nuevos sprites HD dibujan a
   x2/x3 con el doble de detalle y el mismo tamaño en pantalla. Hitboxes escaladas en `SpriteManifest`.
 - **Interacción:** clic sobre enemigos = ataque manual (50 % del daño); clic en el héroe = Impulso
-  (+50 % velocidad de ataque 3 s, recarga 10 s); botón **[⚡ ULT]** = Definitiva; clic en Goblin del Tesoro,
-  Mercader y mascota.
+  (+50 % velocidad de ataque 3 s, recarga 10 s) o **Parada** si un jefe está avisando un golpe (§5.2); botón
+  **[⚡ ULT]** = Definitiva; clic en Goblin del Tesoro, Mercader, mascota y **botín en el suelo** (§7.3 b).
 - **Bandeja del sistema (tray):** Mostrar/Ocultar (Ctrl+Shift+H), Silenciar audio, Pausar/Reanudar música,
   Reiniciar posición, Cambiar Monitor, Abrir DevTools, Salir.
 - **Panel (6 pestañas):** Mapa · Mejoras · Equipo · Reino · Progreso · Ajustes.
@@ -301,6 +301,23 @@ El último enemigo de cada oleada es una **Élite**: vida x2,6, daño x1,3, oro 
 Bosque **Salvaje** (+35 % vel. ataque) · Catacumbas **Imperecedero** (regenera 3 %) · Volcán **Ígneo** (20 % críticos) ·
 Tundra **Gélido** (escudo 30 %) · Costa **Abisal** (+25 % daño) · Astral **Estelar** (escudo 15 % y regeneración 1,5 %).
 
+### 5.2 Game Feel: impacto, tajos y parada de jefes
+- **Hitstop + sacudida** (`Fx.impact`, `GAME_FEEL` en `config.ts`): crítico 1 frame / 1,5 px; Élite derrotada o golpe
+  final de una Definitiva 2 frames / 2,5 px; Jefe derrotado o parada 3 frames / 3,5 px. Enfriamiento de 0,35 s entre
+  impactos. Solo se congela el combate (y el apoyo del grupo/ejército): Pomodoro, actividad, escena, clima y guardado
+  siguen; con la tecla del jefe (tick oculto de 1 Hz) el hitstop se anula. Ajuste **«Golpes con impacto»**
+  (`impactFxEnabled`) lo apaga junto con la sacudida ligera de cada golpe.
+- **Tajos** (`graphics/SlashFx` lógico + `render/SlashPool` dibujo): pool fijo de 12, 0,16–0,24 s. Forma por clase:
+  arco de espada (Paladín, golpe manual y contraataque), estela recta (Montaraz), estallido rúnico (Archimago); aro
+  de parada. Color: blanco `#e2e8f0`, crítico `#fbbf24`, fuego `#fb923c`/`#ef4444` con brasas, hielo
+  `#38bdf8`/`#e0f2fe`, rayo `#fde047`.
+- **Telegrafiado de jefe:** cada 3.er ataque de un jefe se avisa durante **0,85 s** (pulso carmesí que pasa a dorado
+  en la ventana de parada y «¡!» pixel art 16x16 sobre el jefe, con sonido de aviso). **Parada:** clic en el líder
+  (Impulso) en los **últimos 0,50 s**: el golpe hace −70 % de daño, contraataque del 150 % del ataque (crítico
+  garantizado en los últimos **0,22 s**: «¡PARADA PERFECTA!») y **+15 de energía** de Definitiva. Pulsar antes de la
+  ventana la pierde («¡Muy pronto!»). Eventos `parry` (presentación) y `parry_success` (dominio); estadística
+  **Paradas a tiempo** (`perfectParries`) en Productividad y en la tarjeta.
+
 ---
 
 ## 6. Mundo: regiones, biomas y expediciones
@@ -457,6 +474,14 @@ Astral (55, niebla 20, tormenta 25).
 **Celestiales:** solo de jefes de la Costa (0,6 %) y de la Ciudadela Astral (1,2 %), y raramente del Jefe Pomodoro (0,3 %).
 La suerte escala las rarezas desde Raro hacia arriba. La ranura del objeto sigue el sesgo de la región.
 
+### 7.3 b Botín físico (Épico+)
+Los objetos Épicos o superiores, además del haz de luz, **caen al suelo** como una gema con parábola y 3 rebotes
+(`graphics/LootDropFx` lógico, `render/LootDropPool` dibujo; pool de 8). Haz fino por rareza: Épico `#a855f7`,
+Legendario `#f59e0b`, Mítico `#f43f5e`, Celestial `#22d3ee`. El objeto **ya está en la bóveda** al caer (nunca se
+pierde): recogerlo es solo celebración. Se recoge con un clic (hit-test registrado en `isInteractiveAt`), la mascota
+trota a por él (~1,2 s) o solo a los **4,5 s**. Si cae estando en el Bastión, espera en `pendingVisualDrops` y cae al
+volver a la expedición.
+
 ### 7.4 Forja (`ForgeSystem`)
 - **Fusión 3→1:** tres objetos del mismo slot y rareza → uno de la rareza siguiente (hasta Legendario; **nunca** Míticos ni Celestiales).
   Coste base: Común 20, Poco Común 40, Raro 60, Épico 180 oro (+20 % por oleada). Fusionar algo comprado da un objeto comprado.
@@ -585,6 +610,7 @@ Cada 10–15 min:
 - Hada (2500 oro): cura 3 % de vida cada 5 s.
 - Gato Negro (6000 oro): +15 % oro y atrapa al Goblin del Tesoro.
 - Mini Dragón (12 Fragmentos de Alma): bola de fuego cada 6 s.
+- Cualquier mascota activa va a por el **botín físico** del suelo (150 px/s) y lo recoge.
 
 ### 10.9 Ascensión (`AscensionSystem`)
 - Requisito: 4 Sellos clásicos o un Nv.5 superado. **Fragmentos de Alma** = floor((suma de niveles superados)^1,35) + Sellos × 3.
@@ -684,7 +710,8 @@ Los actos se desbloquean con el avance real. Solo se guardan los actos leídos y
 ---
 
 ## 12. Audio
-- **Efectos:** `SoundSystem` (síntesis retro). Volumen por defecto 25 %, silenciable.
+- **Efectos:** `SoundSystem` (síntesis retro). Volumen por defecto 25 %, silenciable. Game Feel: aviso de jefe
+  (zumbido grave), parada («cling» metálico; la perfecta con campanazo) y recogida de botín.
 - **Música:** reproductor lo-fi medieval.
   - Fuente **generativa**: compositor procedural en Re Dórico (`ProceduralLofiMedieval`), con crepitar opcional y aleatorio.
   - Fuente **local**: el jugador elige `.mp3`/`.ogg`/`.wav` de hasta 80 MB, que se reproducen como Blob URL.
@@ -705,6 +732,7 @@ Los actos se desbloquean con el avance real. Solo se guardan los actos leídos y
 - Debug de hitboxes.
 - Modo Lunes–Viernes.
 - Definitiva automática.
+- Golpes con impacto (hitstop y sacudida; `impactFxEnabled`, activado por defecto).
 - Modo de fondo («Solo Suelo / Transparente») y opacidad 35–100 %.
 - Hora de la escena.
 - Clima (activado y modo).
@@ -777,7 +805,7 @@ Documento Maestro → Todo el juego al estilo del dragón (jefes, cangrejo y mas
 Guardado en archivo JSON con copias rotativas y Exportar/Importar → Base de i18n español/inglés →
 Steamworks real: 20 logros, Steam Cloud y Rich Presence → Equipo por héroe con Paper-Doll (datos y guardado v11,
 sprites con arma/armadura visibles, pestaña Equipo con selector de héroe) → **Familias de arma, Grimorio A/B y Definitivas B**
-(guardado v12) (actual).
+(guardado v12) → **Game Feel: hitstop, tajos, parada de jefes y botín físico** (actual).
 
 ---
 

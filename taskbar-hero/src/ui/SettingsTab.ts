@@ -27,6 +27,7 @@ export class SettingsTab implements Tab {
   readonly el: HTMLElement
   private readonly volume: HTMLInputElement
   private readonly autoUlt: HTMLInputElement
+  private readonly impactFx: HTMLInputElement
   private readonly hitboxes: HTMLInputElement
   private readonly bgMode: HTMLSelectElement
   private readonly bgOpacity: HTMLInputElement
@@ -80,6 +81,10 @@ export class SettingsTab implements Tab {
     this.autoUlt = h('input', {
       type: 'checkbox',
       onchange: () => cb.onSettingsChange({ autoUltimate: this.autoUlt.checked }),
+    })
+    this.impactFx = h('input', {
+      type: 'checkbox',
+      onchange: () => cb.onSettingsChange({ impactFxEnabled: this.impactFx.checked }),
     })
     this.hitboxes = h('input', {
       type: 'checkbox',
@@ -234,6 +239,8 @@ export class SettingsTab implements Tab {
       h('div', { class: 'section' }, tx('settings.section.combat')),
       h('label', { class: 'row' }, this.autoUlt, h('span', { class: 'grow' }, tx('settings.autoUlt'))),
       h('div', { class: 'muted small indent' }, tx('settings.autoUltHint')),
+      h('label', { class: 'row' }, this.impactFx, h('span', { class: 'grow' }, tx('settings.impactFx'))),
+      h('div', { class: 'muted small indent' }, tx('settings.impactFxHint')),
       h('label', { class: 'row' }, this.login, h('span', { class: 'grow' }, tx('settings.openAtLogin'))),
       h('label', { class: 'row' }, h('span', { class: 'grow' }, tx('settings.afk')), this.afk),
       h('div', { class: 'muted small' }, tx('settings.afkHint')),
@@ -304,6 +311,7 @@ export class SettingsTab implements Tab {
     this.workday.checked = s.workdayMode
     this.music.refresh()
     this.autoUlt.checked = s.autoUltimate
+    this.impactFx.checked = s.impactFxEnabled
     this.hitboxes.checked = s.debugHitboxes
     if (document.activeElement !== this.bgMode) this.bgMode.value = s.backgroundMode
     if (document.activeElement !== this.bgOpacity) this.bgOpacity.value = String(Math.round(s.backgroundOpacity * 100))

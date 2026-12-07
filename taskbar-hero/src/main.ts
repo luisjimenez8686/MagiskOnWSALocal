@@ -259,6 +259,8 @@ const EVENT_SOUND: Partial<Record<GameEvent['type'], SoundName>> = {
   guildChest: 'guildChest',
   bastionBuilt: 'build',
   thunder: 'thunder',
+  bossTelegraph: 'telegraph',
+  dropCollected: 'pickup',
 }
 
 function handleEvents(): void {
@@ -270,6 +272,10 @@ function handleEvents(): void {
     if (e.type === 'merchantOpened') showMerchantModal(modal, world, playClick)
     if (e.type === 'ultimate') {
       sound.play(e.kind === 'holy' || e.kind === 'banner' ? 'ultHoly' : e.kind === 'arrowRain' || e.kind === 'hunterShot' ? 'ultArrowRain' : 'ultMeteor')
+      continue
+    }
+    if (e.type === 'parry') {
+      sound.play(e.perfect ? 'parryPerfect' : 'parry')
       continue
     }
     if (e.type === 'rareDrop') {
@@ -338,6 +344,8 @@ function hiddenTick(): void {
   hiddenLast = now
   while (remaining > 0) {
     const dt = Math.min(MAX_DT, remaining)
+    // Oculto (1 Hz): el hitstop nunca frena la simulación.
+    world.fx.hitstopFrames = 0
     world.update(dt)
     remaining -= dt
   }

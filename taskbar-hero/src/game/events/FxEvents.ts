@@ -27,6 +27,12 @@ export type GameEvent =
   | { type: 'rareDrop'; rarity: string }
   /** Mecánica de familia de arma (parada, sísmico, runa...). */
   | { type: 'weaponProc'; mechanic: string }
+  /** Un jefe avisa de un golpe (ventana de parada). */
+  | { type: 'bossTelegraph' }
+  /** Parada a tiempo (perfecta = últimos 0.22 s). */
+  | { type: 'parry'; perfect: boolean }
+  /** Se recogió un objeto del suelo (clic, mascota o automático). */
+  | { type: 'dropCollected' }
 
 export class EventQueue {
   private events: GameEvent[] = []

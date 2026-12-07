@@ -1,10 +1,11 @@
 import type { ClassConfig } from './classes/ClassRegistry'
-import { COMBAT, EXPEDITION, HERO_BASE } from './config'
+import { COMBAT, EXPEDITION, GAME_FEEL, HERO_BASE } from './config'
 import { Enemy } from './entities/Enemy'
 import { BOSS_TUNING } from './entities/EnemyRegistry'
 import type { Hero } from './entities/Hero'
 import { ProjectileSystem, type Projectile, type ProjectileKind, type ProjectileOwner } from './entities/ProjectileSystem'
 import type { Fx } from './Fx'
+import type { SlashPalette, SlashShape } from './graphics/SlashFx'
 import { ENCHANT_EFFECTS, ENCHANTS } from './items/ForgeSystem'
 import { MYTHIC_TUNING, type EquipmentBonuses } from './items/ItemCatalog'
 import type { Enchant } from './items/ItemCatalog'
@@ -51,9 +52,16 @@ export interface CombatHooks {
   blockChance(): number
   /** Familia del arma del líder (cadencia, daño y mecánica propia). */
   family(): WeaponFamilyDef
+  /** Parada a tiempo del golpe avisado de un jefe (energía, estadística, logros). */
+  onParry(perfect: boolean): void
 }
 
-type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet' | 'army'
+/** Resultado de intentar una parada (clic en el líder durante el aviso de un jefe). */
+export type ParryResult = 'none' | 'early' | 'parried' | 'perfect'
+
+const SLASH_SHAPE: Readonly<Record<ClassConfig['attackKind'], SlashShape>> = { melee: 'arc', arrow: 'streak', fireball: 'burst' }
+
+type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet' | 'army' | 'counter'
 
 const REGEN_COLORS = ['#4ade80', '#86efac', '#16a34a'] as const
 const FIRE_BREATH = ['#fde047', '#fb923c', '#ef4444', '#fff7cc'] as const
@@ -168,10 +176,13 @@ export class CombatSystem {
       if (gap <= cls.attackRange + 0.5 && hero.attackCooldown <= 0 && !hero.isAttacking) {
         hero.beginAttack(this.hooks.effectiveStats().attackSpeed)
       }
-      if (gap <= enemy.def.range + 0.5 && enemy.attackCooldown <= 0 && !enemy.isAttacking) {
-        enemy.beginAttack(enemy.attackSpeedNow(ENCHANT_EFFECTS.ice.attackSpeedMult) * this.hooks.enemyAttackSpeedMult())
+      if (gap <= enemy.def.range + 0.5 && enemy.attackCooldown <= 0 && !enemy.isAttacking && enemy.telegraphTime <= 0) {
+        const speed = enemy.attackSpeedNow(ENCHANT_EFFECTS.ice.attackSpeedMult) * this.hooks.enemyAttackSpeedMult()
+        if (enemy.def.isBoss && ++enemy.bossSwings % GAME_FEEL.bossTelegraphEvery === 0) this.beginTelegraph(enemy, speed)
+        else enemy.beginAttack(speed)
       }
     }
+    if (enemy && enemy.telegraphTime > 0) this.tickTelegraph(enemy, dt)
     if (heroImpact && enemy && !enemy.dead && !hero.dead) this.heroStrike(enemy, cls)
     if (enemyImpact && enemy && !enemy.dead && !hero.dead && this.gap() <= enemy.def.range + 6) {
       this.enemyStrike(enemy)
@@ -624,7 +635,62 @@ export class CombatSystem {
     }
   }
 
-  private enemyStrike(enemy: Enemy): void {
+  /** Jefe: en vez de atacar ya, avisa durante 0.85 s (pulso carmesí y «¡!»). */
+  private beginTelegraph(enemy: Enemy, speed: number): void {
+    enemy.telegraphTime = GAME_FEEL.telegraph
+    enemy.parryState = 'pending'
+    enemy.attackCooldown = 1 / Math.max(0.05, speed) + GAME_FEEL.telegraph
+    this.fx.events.push({ type: 'bossTelegraph' })
+  }
+
+  /** Cuenta atrás del aviso; al llegar a 0 cae el golpe (−70% si se paró). */
+  private tickTelegraph(enemy: Enemy, dt: number): void {
+    if (enemy.dead || this.hero.dead) {
+      enemy.telegraphTime = 0
+      return
+    }
+    enemy.telegraphTime -= dt
+    if (enemy.telegraphTime > 0) return
+    enemy.telegraphTime = 0
+    enemy.anim.play('attack', 0.22)
+    if (this.gap() <= enemy.def.range + 6) this.enemyStrike(enemy, enemy.parryState === 'parried' ? GAME_FEEL.parryDamageMult : 1)
+  }
+
+  /** ¿Hay un golpe avisado de jefe en curso? (el renderer lo usa para el pulso) */
+  get telegraphing(): boolean {
+    return (this.enemy?.telegraphTime ?? 0) > 0
+  }
+
+  /**
+   * Parada: clic en el líder (o Impulso) en los últimos 0.50 s del aviso. Reduce el golpe un 70%,
+   * contraataca con el 150% (crítico garantizado en los últimos 0.22 s) y da +15 de energía.
+   * Pulsar antes de la ventana la pierde para ese golpe.
+   */
+  tryParry(): ParryResult {
+    const enemy = this.enemy
+    const hero = this.hero
+    if (!enemy || enemy.dead || hero.dead || enemy.telegraphTime <= 0 || enemy.parryState !== 'pending') return 'none'
+    if (enemy.telegraphTime > GAME_FEEL.parryWindow) {
+      enemy.parryState = 'missed'
+      this.fx.text('¡Muy pronto!', hero.centerX, hero.feetY - hero.height - 14, 'info', '#9ca3af')
+      return 'early'
+    }
+    const perfect = enemy.telegraphTime <= GAME_FEEL.perfectWindow
+    enemy.parryState = 'parried'
+    const stats = this.hooks.effectiveStats()
+    this.fx.particles.puff(hero.right, hero.centerY, PARRY_COLORS, 10, 6)
+    this.fx.slashes.spawn(hero.right + 2, hero.centerY, 'parry', perfect ? 'crit' : 'none', 18, 0)
+    this.fx.text(perfect ? '¡PARADA PERFECTA!' : '¡Parada!', hero.centerX, hero.feetY - hero.height - 18, 'info', perfect ? '#fde047' : '#fde68a')
+    this.fx.impact('boss')
+    this.fx.events.push({ type: 'parry', perfect })
+    this.fx.bus.emit({ type: 'parry_success', perfect })
+    this.hooks.onParry(perfect)
+    const damage = this.rollDamage(stats.attack * GAME_FEEL.counterRatio) * (perfect ? stats.critMultiplier : 1)
+    this.damageEnemy(enemy, damage, perfect, 'counter')
+    return perfect ? 'perfect' : 'parried'
+  }
+
+  private enemyStrike(enemy: Enemy, mult = 1): void {
     const ability = enemy.def.ability
     if (ability === 'fireBreath' || ability === 'iceBreath') {
       const mouthY = enemy.bounds.y + enemy.height * 0.35
@@ -671,7 +737,7 @@ export class CombatSystem {
     const eq = this.hooks.equipment()
     // Defensa de la armadura (tope 60%) y resistencia a jefes.
     const reduction = (1 - eq.defensePercent) * (enemy.def.isBoss ? 1 - eq.bossResistPercent : 1)
-    let damage = Math.max(1, Math.round(this.rollDamage(enemy.attack) * tidal * (crit ? HERO_BASE.critMultiplier : 1) * reduction))
+    let damage = Math.max(1, Math.round(this.rollDamage(enemy.attack) * tidal * mult * (crit ? HERO_BASE.critMultiplier : 1) * reduction))
     if (hero.shield > 0) {
       const absorbed = Math.min(hero.shield, damage)
       hero.shield -= absorbed
@@ -757,7 +823,9 @@ export class CombatSystem {
       this.fx.text(crit ? `${damage}!` : String(damage), tx, top, crit ? 'crit' : 'damage')
       if (crit) this.fx.bus.emit({ type: 'crit_hit' })
       this.fx.particles.hitSparks(enemy.x + 3, enemy.centerY, crit)
-      this.fx.shake.shake(crit ? 'medium' : 'light')
+      this.spawnSlash(enemy, crit, source)
+      if (crit) this.fx.impact('crit')
+      else if (this.fx.impactEnabled) this.fx.shake.shake('light')
       this.fx.events.push(source === 'manual' ? { type: 'manualHit' } : { type: 'hit', crit, target: 'enemy' })
     }
     const lifesteal = this.hooks.classConfig().lifesteal + this.hooks.lifestealBonus() + this.hooks.skills().lifesteal
@@ -765,9 +833,20 @@ export class CombatSystem {
     if (killed) this.killEnemy(enemy)
   }
 
+  /** Tajo/estela sobre el enemigo golpeado: forma por clase, color por crítico o encantamiento. */
+  private spawnSlash(enemy: Enemy, crit: boolean, source: DamageSource): void {
+    const kind = this.hooks.classConfig().attackKind
+    const shape: SlashShape = source === 'manual' || source === 'counter' ? 'arc' : SLASH_SHAPE[kind]
+    const enchant = this.hooks.enchant()
+    const palette: SlashPalette = crit ? 'crit' : enchant ?? 'none'
+    const size = Math.min(30, Math.max(12, enemy.height * 0.55)) * (crit ? 1.25 : 1)
+    this.fx.slashes.spawn(enemy.x + Math.min(10, enemy.width * 0.35), enemy.centerY, shape, palette, size, this.rng() * 2 - 1)
+  }
+
   private killEnemy(enemy: Enemy): void {
     this.fx.particles.deathBurst(enemy.centerX, enemy.centerY, enemy.def.color)
-    if (enemy.def.isBoss) this.fx.shake.shake('heavy')
+    if (enemy.def.isBoss) this.fx.impact('boss')
+    else if (enemy.elite) this.fx.impact('elite')
     this.fx.events.push({ type: 'enemyKilled', boss: enemy.def.isBoss })
     this.dying.push(enemy)
     if (enemy !== this.enemy) {

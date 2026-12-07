@@ -1,6 +1,6 @@
 import type { GameEventBus } from '../events/GameEventBus'
 
-export const STAT_COUNTERS = ['pulses', 'crits', 'kills', 'pomodoros', 'bosses'] as const
+export const STAT_COUNTERS = ['pulses', 'crits', 'kills', 'pomodoros', 'bosses', 'perfectParries'] as const
 export type StatCounter = (typeof STAT_COUNTERS)[number]
 export type Counters = Record<StatCounter, number>
 
@@ -10,6 +10,7 @@ export const COUNTER_LABELS: Readonly<Record<StatCounter, string>> = {
   kills: 'Enemigos derrotados',
   pomodoros: 'Pomodoros',
   bosses: 'Jefes derrotados',
+  perfectParries: 'Paradas a tiempo',
 }
 
 export interface ProductivityState {
@@ -20,7 +21,7 @@ export interface ProductivityState {
 }
 
 export function emptyCounters(): Counters {
-  return { pulses: 0, crits: 0, kills: 0, pomodoros: 0, bosses: 0 }
+  return { pulses: 0, crits: 0, kills: 0, pomodoros: 0, bosses: 0, perfectParries: 0 }
 }
 
 export function newProductivityState(day = ''): ProductivityState {
@@ -51,6 +52,7 @@ export class ProductivityStats {
     bus.on('enemy_killed', () => this.add('kills'))
     bus.on('pomodoro_completed', () => this.add('pomodoros'))
     bus.on('boss_killed', () => this.add('bosses'))
+    bus.on('parry_success', () => this.add('perfectParries'))
   }
 
   get today(): Counters {

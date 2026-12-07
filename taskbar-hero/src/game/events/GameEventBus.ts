@@ -12,6 +12,8 @@ export type DomainEvent =
   | { type: 'enemy_killed'; enemy: EnemyTypeId; boss: boolean; night: boolean }
   | { type: 'boss_killed'; enemy: EnemyTypeId }
   | { type: 'crit_hit' }
+  /** Parada a tiempo del golpe avisado de un jefe. */
+  | { type: 'parry_success'; perfect: boolean }
   | { type: 'ultimate_cast'; classId: ClassId; damage: number }
   | { type: 'story_act_unlocked'; act: string }
   | { type: 'story_act_read'; act: string }

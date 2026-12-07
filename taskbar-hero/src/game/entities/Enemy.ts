@@ -109,6 +109,13 @@ export class Enemy extends Combatant {
   runeTime = 0
   runeDamage = 0
 
+  /** Telegrafiado de jefe: s que faltan para el golpe avisado (0 = sin aviso). */
+  telegraphTime = 0
+  /** Ataques de jefe empezados (cada `GAME_FEEL.bossTelegraphEvery` se avisa). */
+  bossSwings = 0
+  /** Estado de la parada del aviso actual: pendiente, parado o fallado (clic demasiado pronto). */
+  parryState: 'pending' | 'parried' | 'missed' = 'pending'
+
   /** Escudo restante (absorbe daño antes que la vida). */
   shield = 0
   maxShield: number

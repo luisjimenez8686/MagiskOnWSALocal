@@ -4,7 +4,7 @@ import { BackgroundSystem } from './world/BackgroundSystem'
 import { MusicSystem } from './audio/MusicSystem'
 import { WEATHER, WEATHER_INFO, WeatherSystem, weatherModifiers, type WeatherModifiers } from './world/WeatherSystem'
 import { ULTIMATE, ULTIMATES, ultimateFor, UltimateSystem, type UltimateImpact, type UltimateKind } from './abilities/UltimateSystem'
-import { BASTION, CRIT_HARD_CAP, LEVEL_MILESTONE_EVERY, LIMITS, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
+import { BASTION, CRIT_HARD_CAP, LEVEL_MILESTONE_EVERY, LIMITS, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_FEEL, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
 import { Hero } from './entities/Hero'
 import { Pet, PET_DEFS, PET_TUNING, petModifiers, type PetId } from './entities/PetSystem'
@@ -226,6 +226,8 @@ export class GameWorld {
   private crisisTimer = 0
   /** Estandarte dorado "¡NIVEL X ALCANZADO!" (solo presentación, lo dibuja el Renderer). */
   levelBanner: { title: string; subtitle: string; time: number } | null = null
+  /** Botín Épico+ que espera a verse la expedición para caer al suelo (máx. 8). */
+  private readonly pendingVisualDrops: { x: number; top: number; rarity: Rarity; color: string }[] = []
   private flameTimer = 0
   /** Escena visible (expedición o Bastión) con fundido. */
   readonly scene = new SceneSystem()
@@ -358,6 +360,10 @@ export class GameWorld {
       skills: () => this.skills,
       blockChance: () => this.masteryMods.block,
       family: () => this.leaderFamily,
+      onParry: () => {
+        // +15 de energía directa (sin multiplicadores), también con la barra casi llena.
+        if (!this.ultimate.casting) this.ultimate.energy = Math.min(ULTIMATE.max, this.ultimate.energy + GAME_FEEL.parryEnergy)
+      },
     })
     this.hero.x = Math.round(this.width * HERO_BASE.startRatio)
     this.layout()
@@ -621,7 +627,11 @@ export class GameWorld {
     }
     this.updateCamp(dt)
     this.updateScene(dt)
-    this.combat.update(dt)
+    this.fx.impactEnabled = this.settings.impactFxEnabled
+    // Hitstop: solo el combate (y el apoyo del grupo) se congela 1–3 frames; Pomodoro, actividad,
+    // escena, clima y guardado siguen su curso.
+    const frozen = this.fx.consumeHitstop()
+    if (!frozen) this.combat.update(dt)
     this.updateMasteryRegen(dt)
     this.background.update(dt)
     this.updateWeather(dt)
@@ -639,8 +649,11 @@ export class GameWorld {
       fighting: !this.combat.resting && !this.hero.dead,
     })
     this.updatePet(dt, this.hero.anim.name === 'walk')
-    this.updateParty(dt, this.hero.anim.name === 'walk')
-    this.updateArmy(dt)
+    if (!frozen) {
+      this.updateParty(dt, this.hero.anim.name === 'walk')
+      this.updateArmy(dt)
+    }
+    this.updateDrops(dt)
     this.updateAura(dt)
     this.updateVeteranFlame(dt)
     if (this.levelBanner) {
@@ -669,6 +682,7 @@ export class GameWorld {
     return (
       this.worldEvents.hitGoblin(x, y) ||
       this.worldEvents.hitMerchant(x, y) ||
+      this.fx.drops.hitTest(x, y) >= 0 ||
       this.combat.enemy?.hitTest(x, y) === true ||
       this.hero.hitTest(x, y) ||
       this.pet?.hitTest(x, y) === true
@@ -686,6 +700,11 @@ export class GameWorld {
       this.fx.events.push({ type: 'merchantOpened' })
       return true
     }
+    const drop = this.fx.drops.hitTest(x, y)
+    if (drop >= 0) {
+      this.collectDrop(drop)
+      return true
+    }
     const enemy = this.combat.enemy
     if (enemy?.hitTest(x, y)) {
       const hit = this.combat.manualHit()
@@ -694,6 +713,8 @@ export class GameWorld {
     }
     if (this.hero.hitTest(x, y)) {
       const hero = this.hero
+      // Golpe avisado de un jefe: el clic en el líder es una parada (o la pierde si es muy pronto).
+      if (this.combat.tryParry() !== 'none') return true
       // Modo manual: clic sobre el héroe con la barra llena lanza la Definitiva.
       if (!this.settings.autoUltimate && this.ultimate.ready) {
         if (!this.castUltimate()) this.fx.text('¡Sin objetivo!', hero.centerX, hero.feetY - hero.height - 14, 'info')
@@ -893,7 +914,10 @@ export class GameWorld {
         break
       }
     }
-    if (imp.final) this.fx.bus.emit({ type: 'ultimate_cast', classId: this.progress.classId, damage: this.ultDamage })
+    if (imp.final) {
+      this.fx.bus.emit({ type: 'ultimate_cast', classId: this.progress.classId, damage: this.ultDamage })
+      this.fx.impact('elite')
+    }
   }
 
   buyUpgrade(id: UpgradeId): BuyResult {
@@ -2354,6 +2378,61 @@ export class GameWorld {
     return { ...this.lootContext(), luck: this.lootLuck, chanceMult: chanceMult * (1 + this.equipBonuses.dropPercent) }
   }
 
+  /**
+   * Botín físico: suelta los objetos pendientes en cuanto se ve la expedición (no en el Bastión),
+   * los hace rebotar, manda a la mascota a por ellos y los recoge solos a los 4.5 s.
+   */
+  private updateDrops(dt: number): void {
+    const drops = this.fx.drops
+    if (this.pendingVisualDrops.length > 0 && this.scene.blend === 0) {
+      for (let i = 0; i < this.pendingVisualDrops.length; i++) {
+        const d = this.pendingVisualDrops[i]
+        if (!d) continue
+        const x = Math.min(this.width - 12, Math.max(12, d.x))
+        drops.spawn(x, Math.min(this.feetY - 6, d.top), this.feetY - 1, d.rarity, d.color, i % 2 === 0 ? 1 : -1)
+      }
+      this.pendingVisualDrops.length = 0
+    }
+    const auto = drops.update(dt)
+    if (auto > 0) this.fx.events.push({ type: 'dropCollected' })
+    const pet = this.pet
+    if (!pet) return
+    let target = -1
+    for (let i = 0; i < drops.slots.length; i++) {
+      const d = drops.slots[i]
+      if (d && d.fetching && d.active && d.collected < 0) target = i
+    }
+    if (target < 0) {
+      for (let i = 0; i < drops.slots.length; i++) {
+        const d = drops.slots[i]
+        if (d && drops.landed(d)) {
+          d.fetching = true
+          target = i
+          break
+        }
+      }
+    }
+    const t = drops.slots[target]
+    if (!t || target < 0) {
+      pet.fetchX = null
+      return
+    }
+    pet.fetchX = t.x
+    if (Math.abs(pet.centerX - t.x) < 6) {
+      pet.fetchX = null
+      this.collectDrop(target)
+      pet.use()
+    }
+  }
+
+  /** Recoge un objeto del suelo (clic o mascota): brillo y sonido; el objeto ya estaba en la bóveda. */
+  private collectDrop(i: number): void {
+    const d = this.fx.drops.slots[i]
+    if (!d || !this.fx.drops.collect(i)) return
+    this.fx.particles.puff(d.x, d.y - 4, [d.color, '#ffffff', '#fde68a'], 8, 6)
+    this.fx.events.push({ type: 'dropCollected' })
+  }
+
   private rollLoot(source: DropSource, x: number, top: number, chanceMult = 1): void {
     const granted = this.items.rollCombatDrop(source, this.dropContext(chanceMult))
     if (granted) this.presentDrop(granted, x, top, source !== 'treasure' && source !== 'merchant')
@@ -2370,7 +2449,11 @@ export class GameWorld {
     const color = RARITIES[item.rarity].color
     this.fx.text(`¡${item.name}!`, x, top - 40, 'loot', color)
     const rank = rarityIndex(item.rarity)
-    if (rank >= rarityIndex('epic')) this.fx.beam(x, color)
+    if (rank >= rarityIndex('epic')) {
+      this.fx.beam(x, color)
+      // Botín físico: el objeto (ya guardado en la bóveda) cae al suelo para recogerlo.
+      if (this.pendingVisualDrops.length < GAME_FEEL.maxDrops) this.pendingVisualDrops.push({ x, top, rarity: item.rarity, color })
+    }
     if (item.rarity === 'celestial') {
       // Celestial: doble haz, lluvia de estrellas y temblor de cámara.
       this.fx.beam(x - 12, '#a78bfa')

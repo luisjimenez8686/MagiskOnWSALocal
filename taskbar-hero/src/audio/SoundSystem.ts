@@ -18,9 +18,13 @@ export type SoundName =
   | 'questReady'
   | 'guildChest'
   | 'build'
+  | 'telegraph'
+  | 'parry'
+  | 'parryPerfect'
+  | 'pickup'
 
 /** Separación mínima entre sonidos iguales (ms) para no saturar con golpes rápidos. */
-const MIN_GAP_MS: Partial<Record<SoundName, number>> = { hit: 70, crit: 90, coin: 80, click: 40 }
+const MIN_GAP_MS: Partial<Record<SoundName, number>> = { hit: 70, crit: 90, coin: 80, click: 40, pickup: 60 }
 
 export class SoundSystem {
   private ctx: AudioContext | null = null
@@ -137,6 +141,26 @@ export class SoundSystem {
         })
         this.tone('sine', 1319, t + 0.5, 0.3, 0.08)
         this.tone('sine', 1760, t + 0.6, 0.35, 0.06)
+        break
+      case 'telegraph':
+        // Aviso del jefe: zumbido grave que sube (0.85 s hasta el golpe).
+        this.tone('sawtooth', 98, t, 0.6, 0.07, 196)
+        this.tone('square', 392, t + 0.32, 0.08, 0.08)
+        break
+      case 'parry':
+        // Acero contra acero: «cling» metálico.
+        this.tone('square', 1760, t, 0.05, 0.12, 1320)
+        this.tone('triangle', 2637, t + 0.02, 0.18, 0.1)
+        break
+      case 'parryPerfect':
+        this.tone('square', 1760, t, 0.05, 0.14, 1320)
+        this.tone('triangle', 2637, t + 0.02, 0.22, 0.12)
+        this.tone('triangle', 3520, t + 0.1, 0.25, 0.07)
+        this.tone('square', 110, t, 0.18, 0.12, 55)
+        break
+      case 'pickup':
+        this.tone('triangle', 1319, t, 0.05, 0.12)
+        this.tone('triangle', 1976, t + 0.05, 0.09, 0.1)
         break
       case 'guildChest':
         ;[523, 659, 784, 1047, 1319].forEach((f, i) => this.tone('triangle', f, t + i * 0.07, 0.16, 0.16))

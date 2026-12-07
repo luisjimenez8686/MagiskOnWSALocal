@@ -80,6 +80,8 @@ export const PET_TUNING = {
   healRatio: 0.03,
   /** Radio en el que el gato atrapa al goblin. */
   catchRadius: 48,
+  /** Velocidad al ir a por botín físico (px/s): ~1.2 s hasta un objeto junto al enemigo. */
+  fetchSpeed: 150,
   /** Separación detrás del héroe. */
   followOffset: 10,
 } as const
@@ -114,6 +116,8 @@ export class Pet {
   /** Corazón al acariciarla. */
   loveTime = 0
   private time = 0
+  /** Botín físico: x del objeto al que va a por él (null = sigue al héroe). */
+  fetchX: number | null = null
 
   constructor(public readonly def: PetDef) {
     this.timer = def.interval
@@ -138,9 +142,17 @@ export class Pet {
     this.time += dt
     this.anim.update(dt)
     this.feetY = feetY
-    const target = heroX - this.width - PET_TUNING.followOffset
-    const diff = target - this.x
-    this.x += Math.abs(diff) < 1 ? diff : diff * Math.min(1, dt * 6)
+    if (this.fetchX !== null) {
+      // Trota hacia el objeto a velocidad fija (~1.2 s en llegar desde detrás del grupo).
+      const d = this.fetchX - this.centerX
+      const step = Math.min(Math.abs(d), PET_TUNING.fetchSpeed * dt)
+      this.x += Math.sign(d) * step
+      moving = true
+    } else {
+      const target = heroX - this.width - PET_TUNING.followOffset
+      const diff = target - this.x
+      this.x += Math.abs(diff) < 1 ? diff : diff * Math.min(1, dt * 6)
+    }
     if (this.def.interval > 0 && this.timer > 0) this.timer -= dt
     if (this.actionTime > 0) this.actionTime = Math.max(0, this.actionTime - dt)
     if (this.loveTime > 0) this.loveTime = Math.max(0, this.loveTime - dt)

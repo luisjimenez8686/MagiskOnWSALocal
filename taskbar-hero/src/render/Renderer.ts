@@ -26,6 +26,9 @@ import { HeroPaperDollCache } from './sprites/HeroPaperDollCache'
 import { ENCHANT_OVERLAY, isCrossbow } from './equipmentVisuals'
 import type { SpriteKey } from '../game/graphics/SpriteManifest'
 import { t } from '../i18n'
+import { drawSlashes } from './SlashPool'
+import { drawLootDrops } from './LootDropPool'
+import { GAME_FEEL } from '../game/config'
 
 const FONT = '"Consolas", "Courier New", monospace'
 
@@ -221,6 +224,8 @@ export class Renderer {
     this.drawParty(world)
     this.drawHero(world)
     for (const p of combat.projectiles.projectiles) this.drawProjectile(world, p)
+    drawLootDrops(ctx, world.fx.drops, performance.now() / 1000)
+    drawSlashes(ctx, world.fx.slashes)
     this.weather.draw(ctx, world, this.width, this.height - GROUND_HEIGHT)
     ctx.restore()
   }
@@ -424,8 +429,10 @@ export class Renderer {
     // Los voladores caen al suelo al morir.
     const hover = enemy.dead ? enemy.hover * fade : enemy.hover
     this.drawShadow(enemy, fade * base * (hover > 0 ? 0.55 : 1))
+    if (enemy.telegraphTime > 0 && !enemy.dead) this.drawTelegraphGlow(enemy)
     const top = this.drawCombatant(enemy, sheet, true, (enemy.dead ? 0.4 + 0.6 * fade : 1) * base, 1, hover)
     if (enemy.dead) return
+    if (enemy.telegraphTime > 0) this.drawTelegraphMark(enemy, top)
     const barY = Math.min(top, enemy.bounds.y) - 7
     const barW = Math.max(26, enemy.width)
     if (enemy.elite) {
@@ -460,6 +467,38 @@ export class Renderer {
       ctx.fillStyle = enemy.elite ? enemy.elite.color : '#c4b5fd'
       ctx.fillText(enemy.elite ? `★ ${enemy.displayName}` : enemy.displayName, Math.round(enemy.centerX), barY - 2)
     }
+  }
+
+  /**
+   * Aviso de golpe de jefe: pulso carmesí que se vuelve dorado en la ventana de parada (últimos 0.5 s).
+   * Bloques de píxeles alrededor del cuerpo, detrás del sprite.
+   */
+  private drawTelegraphGlow(enemy: Enemy): void {
+    const ctx = this.ctx
+    const inWindow = enemy.telegraphTime <= GAME_FEEL.parryWindow
+    const k = 1 - enemy.telegraphTime / GAME_FEEL.telegraph
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / (inWindow ? 45 : 90))
+    const b = enemy.bounds
+    const pad = 3 + Math.round(k * 3)
+    ctx.globalAlpha = (0.25 + 0.35 * pulse) * (inWindow ? 1 : 0.8)
+    ctx.fillStyle = inWindow ? '#fbbf24' : '#dc2626'
+    ctx.fillRect(Math.round(b.x - pad), Math.round(b.y - pad), Math.round(b.width + pad * 2), Math.round(b.height + pad))
+    ctx.globalAlpha = 0.5 + 0.4 * pulse
+    ctx.fillStyle = inWindow ? '#fde68a' : '#f87171'
+    ctx.fillRect(Math.round(b.x - pad), Math.round(enemy.feetY - 1), Math.round(b.width + pad * 2), 2)
+    ctx.globalAlpha = 1
+  }
+
+  /** «¡!» pixel art 16x16 sobre el jefe; tiembla y se agranda en la ventana de parada. */
+  private drawTelegraphMark(enemy: Enemy, top: number): void {
+    const icon = telegraphIcon()
+    const inWindow = enemy.telegraphTime <= GAME_FEEL.parryWindow
+    const scale = inWindow ? 2 : 1
+    const jitter = inWindow ? (Math.floor(performance.now() / 50) % 2) * 2 - 1 : 0
+    const size = 16 * scale
+    const x = Math.round(enemy.centerX - size / 2 + jitter)
+    const y = Math.round(Math.min(top, enemy.bounds.y) - 14 - size)
+    this.ctx.drawImage(icon, x, y, size, size)
   }
 
   /**
@@ -968,3 +1007,51 @@ function hpColor(ratio: number): string {
   return '#f87171'
 }
 
+
+let telegraphCanvas: HTMLCanvasElement | null = null
+
+/** Icono «¡!» 16x16 (contorno oscuro, relleno carmesí y oro). Se hornea una vez. */
+function telegraphIcon(): HTMLCanvasElement {
+  if (telegraphCanvas) return telegraphCanvas
+  const c = document.createElement('canvas')
+  c.width = 16
+  c.height = 16
+  const g = c.getContext('2d')
+  if (g) {
+    const rows = [
+      '................',
+      '..OOOO....OOOO..',
+      '..OYYO....ORRO..',
+      '..OOOO....ORRO..',
+      '..........ORRO..',
+      '..OOOO....ORRO..',
+      '..ORRO....ORRO..',
+      '..ORRO....ORRO..',
+      '..ORRO....ORRO..',
+      '..ORRO....ORRO..',
+      '..ORRO....OOOO..',
+      '..ORRO..........',
+      '..ORRO....OOOO..',
+      '..OOOO....OYYO..',
+      '..........OOOO..',
+      '................',
+    ]
+    const col: Record<string, string> = { O: '#1c0a05', R: '#dc2626', Y: '#fbbf24' }
+    for (let y = 0; y < 16; y++) {
+      const row = rows[y] ?? ''
+      for (let x = 0; x < 16; x++) {
+        const k = row[x]
+        const fill = k ? col[k] : undefined
+        if (!fill) continue
+        g.fillStyle = fill
+        g.fillRect(x, y, 1, 1)
+      }
+    }
+    // Brillo dorado en la parte alta de cada trazo.
+    g.fillStyle = '#fbbf24'
+    g.fillRect(3, 6, 2, 1)
+    g.fillRect(11, 2, 2, 1)
+  }
+  telegraphCanvas = c
+  return c
+}

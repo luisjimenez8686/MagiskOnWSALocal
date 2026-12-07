@@ -99,6 +99,42 @@ export const LIMITS = {
   inventory: 36,
 } as const
 
+/**
+ * Game Feel: hitstop (congela SOLO el combate unos frames), sacudida por tipo de golpe, tajos,
+ * telegrafiado de jefes con parada y botín físico. Nunca detiene Pomodoro, actividad ni el tick oculto.
+ */
+export const GAME_FEEL = {
+  /** Frames de hitstop y px de sacudida por nivel de impacto. */
+  impact: {
+    crit: { frames: 1, shake: 1.5 },
+    elite: { frames: 2, shake: 2.5 },
+    boss: { frames: 3, shake: 3.5 },
+  },
+  /** Enfriamiento entre impactos con hitstop (s). */
+  impactCooldown: 0.35,
+  /** Duración de la sacudida de impacto (s). */
+  shakeDuration: 0.12,
+  /** Tajos/estelas simultáneos (pool fijo). */
+  maxSlashes: 12,
+  slashMin: 0.16,
+  slashMax: 0.24,
+  /** Telegrafiado de jefe: cada N golpes avisa durante `telegraph` s. */
+  bossTelegraphEvery: 3,
+  telegraph: 0.85,
+  /** Ventana de parada (últimos s del aviso) y ventana perfecta (crítico garantizado). */
+  parryWindow: 0.5,
+  perfectWindow: 0.22,
+  /** El golpe parado hace este % del daño (−70%). */
+  parryDamageMult: 0.3,
+  /** Contraataque: % del ataque del héroe. */
+  counterRatio: 1.5,
+  parryEnergy: 15,
+  /** Botín físico (Épico+): objetos en el suelo a la vez, recogida automática y paseo de la mascota. */
+  maxDrops: 8,
+  dropAutoCollect: 4.5,
+  petFetchTime: 1.2,
+} as const
+
 /** Tablón de Contratos (3 misiones diarias). */
 export const DAILY_QUESTS = {
   /** Cofre del Gremio (3/3): pesos en %, mínimo Raro. */

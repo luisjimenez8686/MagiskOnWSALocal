@@ -71,6 +71,8 @@ export const es = {
   'settings.section.combat': 'Combate',
   'settings.autoUlt': 'Lanzar Ultimate automáticamente',
   'settings.autoUltHint': 'Desactivado: pulsa [ULT] o haz clic en el héroe cuando la barra esté dorada.',
+  'settings.impactFx': 'Golpes con impacto (hitstop y sacudida)',
+  'settings.impactFxHint': 'Pausa de 1–3 frames y temblor leve en críticos, Élites, Jefes y paradas. El Pomodoro y la actividad nunca se detienen.',
   'settings.openAtLogin': 'Iniciar con Windows',
   'settings.afk': 'Descansar en el Bastión tras inactividad',
   'settings.afkHint': 'El descanso AFK necesita la interacción con teclado/ratón activada.',

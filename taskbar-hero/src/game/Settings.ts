@@ -24,6 +24,8 @@ export interface Settings {
   workdayMode: boolean
   /** Lanzar la Habilidad Definitiva sola al 100% (solo con un enemigo vivo en rango). */
   autoUltimate: boolean
+  /** Game Feel: hitstop y sacudida en críticos, Élites, Jefes y paradas. */
+  impactFxEnabled: boolean
   /** Escenario completo con parallax o solo la franja de suelo (cero obstrucción). */
   backgroundMode: BackgroundMode
   /** Opacidad del escenario 0.35..1. */
@@ -64,6 +66,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   debugHitboxes: false,
   workdayMode: false,
   autoUltimate: true,
+  impactFxEnabled: true,
   backgroundMode: 'full',
   backgroundOpacity: BACKGROUND.opacityDefault,
   sceneTime: 'auto',
@@ -100,6 +103,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     debugHitboxes: typeof r['debugHitboxes'] === 'boolean' ? r['debugHitboxes'] : DEFAULT_SETTINGS.debugHitboxes,
     workdayMode: typeof r['workdayMode'] === 'boolean' ? r['workdayMode'] : DEFAULT_SETTINGS.workdayMode,
     autoUltimate: typeof r['autoUltimate'] === 'boolean' ? r['autoUltimate'] : DEFAULT_SETTINGS.autoUltimate,
+    impactFxEnabled: typeof r['impactFxEnabled'] === 'boolean' ? r['impactFxEnabled'] : DEFAULT_SETTINGS.impactFxEnabled,
     backgroundMode:
       r['backgroundMode'] === 'full' || r['backgroundMode'] === 'ground' ? r['backgroundMode'] : DEFAULT_SETTINGS.backgroundMode,
     backgroundOpacity:
