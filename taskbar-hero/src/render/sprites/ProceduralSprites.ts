@@ -167,6 +167,9 @@ const WARRIOR: HumanoidSpec = {
   extra: (ctx, oy) => {
     // Penacho rojo sobre el yelmo.
     drawMap(ctx, ['...rr', '..rrr', '.rr..'], { r: '#dc2626' }, 5, oy - 2)
+    // Hombreras doradas y cinturón con hebilla: silueta de caballero sagrado.
+    drawMap(ctx, ['kyyk', 'kyyk'], { k: OUTLINE, y: '#facc15' }, 9, 6 + oy)
+    drawMap(ctx, ['kyyk'], { k: OUTLINE, y: '#ca8a04' }, 5, 6 + oy)
     // Escudo con cruz dorada en el brazo trasero.
     drawMap(ctx, ['kkkkk', 'kmymk', 'kyyyk', 'kmymk', '.kmk.', '..k..'], { k: OUTLINE, m: '#b91c1c', y: '#facc15' }, 1, 6 + oy)
   },
@@ -179,6 +182,13 @@ const ARCHER: HumanoidSpec = {
     H: '#15803d', h: '#14532d', C: '#78350f', T: '#3f6212', t: '#365314', y: '#a16207', L: '#3f2a14',
   },
   head: HOOD_HEAD,
+  extra: (ctx, oy) => {
+    // Carcaj a la espalda con plumas rojas y blancas.
+    drawMap(ctx, ['.wr', 'rwr', 'kbk', 'kbk', 'kbk', 'kbk', '.k.'], { k: OUTLINE, b: '#78350f', r: '#dc2626', w: '#ffffff' }, 2, 4 + oy)
+    // Bufanda verde clara al viento y brazales de cuero.
+    drawMap(ctx, ['ggg', '.gg'], { g: '#4ade80' }, 3, 5 + oy)
+    px(ctx, 11, 9 + oy, '#a16207')
+  },
   weapon: (ctx, phase, oy) => {
     const wood = '#a16207'
     const str = '#e5e7eb'
@@ -203,6 +213,14 @@ const MAGE: HumanoidSpec = {
     H: '#1e3a8a', h: '#e5e7eb', C: '#172554', T: '#1d4ed8', t: '#facc15', y: '#facc15', L: '#1e293b',
   },
   head: WIZARD_HEAD,
+  extra: (ctx, oy) => {
+    // Estrellas doradas en el sombrero y túnica larga hasta el suelo (sin piernas a la vista).
+    px(ctx, 7, 1 + oy, '#fde047')
+    px(ctx, 9, 3 + oy, '#fde047')
+    drawMap(ctx, ['....kTTTTTTk....', '...kTTtTTtTTk...', '...kkkkkkkkkk...'], { k: OUTLINE, T: '#1d4ed8', t: '#facc15' }, 0, 13)
+    // Barba blanca.
+    drawMap(ctx, ['.ww.', '.ww.'], { w: '#f1f5f9' }, 6, 6 + oy)
+  },
   weapon: (ctx, phase, oy) => {
     // Báculo: se inclina hacia delante al lanzar.
     const tilt = phase === 1 || phase === 2 ? 2 : phase === 0 ? -1 : 0
