@@ -1,3 +1,4 @@
+import { t, type TranslationKey } from '../i18n'
 import { iconImg, REGION_ICON, SLOT_ICON } from '../render/IconArt'
 import { powerVerdict, VERDICT_INFO } from '../game/progression/PowerRating'
 import { formatNumber } from '../game/format'
@@ -24,14 +25,14 @@ import { BASTION_COORDS, paintWorldMap } from '../render/MapArt'
 /** Posición del nodo 🏰 Mi Bastión en el pergamino (%). */
 const BASTION_NODE = BASTION_COORDS
 /** Nombre corto bajo cada nodo del mapa. */
-const SHORT_NAME: Readonly<Record<RegionId, string>> = {
-  forest: 'Bosque',
-  catacombs: 'Catacumbas',
-  volcano: 'Volcán',
-  tundra: 'Escarcha',
-  abyssal_coast: 'Costa',
-  astral_citadel: 'Astral',
-  void_throne: 'Vacío',
+const SHORT_NAME: Readonly<Record<RegionId, TranslationKey>> = {
+  forest: 'map.short.forest',
+  catacombs: 'map.short.catacombs',
+  volcano: 'map.short.volcano',
+  tundra: 'map.short.tundra',
+  abyssal_coast: 'map.short.abyssal_coast',
+  astral_citadel: 'map.short.astral_citadel',
+  void_throne: 'map.short.void_throne',
 }
 /** Color de acento de cada región (borde del nodo y franja de la ficha). */
 const REGION_COLOR: Readonly<Record<RegionId, string>> = {
@@ -105,14 +106,14 @@ export class KingdomMapTab implements Tab {
       {
         class: 'map-node bastion-node',
         style: `left:${BASTION_NODE.x}%;top:${BASTION_NODE.y}%`,
-        title: 'Mi Bastión',
+        title: t('bastion.mineShort'),
         onclick: () => {
           this.cb.playClick()
           this.showBastion()
         },
       },
       h('span', { class: 'node-icon' }, iconImg('castle')),
-      h('span', { class: 'node-label' }, 'Bastión'),
+      h('span', { class: 'node-label' }, t('map.bastion')),
     )
     map.append(this.bastionNode)
     this.bastionView = new BastionView(world, cb, () => {
@@ -139,7 +140,7 @@ export class KingdomMapTab implements Tab {
           this.refresh()
         },
       },
-      'Viajar',
+      t('map.travel'),
     )
     this.controls = h(
       'div',
@@ -147,7 +148,7 @@ export class KingdomMapTab implements Tab {
       this.tierDown,
       this.tierText,
       this.tierUp,
-      h('label', { class: 'auto-advance small' }, this.auto, ' Auto-Avanzar'),
+      h('label', { class: 'auto-advance small' }, this.auto, ` ${t('map.autoAdvance')}`),
       this.travel,
     )
     this.card = h(
@@ -163,6 +164,10 @@ export class KingdomMapTab implements Tab {
     this.el = h('div', { hidden: true }, map, this.card, this.status, this.bastionView.el)
   }
 
+  get bastionShown(): boolean {
+    return this.showingBastion
+  }
+
   /** Muestra la gestión del Bastión (nodo del mapa o botón 🏰 del HUD). */
   showBastion(): void {
     this.showingBastion = true
@@ -172,15 +177,15 @@ export class KingdomMapTab implements Tab {
   private buildNode(id: RegionId): HTMLButtonElement {
     const def = REGIONS[id]
     const seal = h('span', { class: 'node-seal', title: def.seal }, '🔰')
-    const flame = h('span', { class: 'node-flame', title: 'Crisis del Día' }, '🔥')
+    const flame = h('span', { class: 'node-flame', title: t('map.crisis') }, '🔥')
     const city = h('span', { class: 'node-city' })
-    const hero = h('span', { class: 'node-hero', title: 'Tu héroe está aquí' }, '🚩')
+    const hero = h('span', { class: 'node-hero', title: t('map.heroHere') }, '🚩')
     const el = h(
       'button',
       {
         class: `map-node${def.comingSoon ? ' coming-soon' : ''}`,
         style: `left:${def.mapCoords.x}%;top:${def.mapCoords.y}%;--rc:${REGION_COLOR[id]}`,
-        title: def.comingSoon ? `${def.name} · Próximamente` : def.name,
+        title: def.comingSoon ? t('map.comingSoon', { name: def.name }) : def.name,
         onclick: () => {
           if (!isPlayableRegionId(id)) return
           this.selected = id
@@ -194,7 +199,7 @@ export class KingdomMapTab implements Tab {
       flame,
       city,
       hero,
-      h('span', { class: 'node-label' }, SHORT_NAME[id]),
+      h('span', { class: 'node-label' }, t(SHORT_NAME[id])),
     )
     this.nodes.push({ id, el, seal, flame, city, hero })
     return el
@@ -254,7 +259,7 @@ export class KingdomMapTab implements Tab {
     this.card.style.setProperty('--rc', REGION_COLOR[this.selected])
     const isCrisis = s.crisisRegion === this.selected
     this.title.replaceChildren(iconImg(REGION_ICON[this.selected]), ` ${def.name}${prog.sealObtained ? ' 🔰' : ''}`)
-    setText(this.crisis, isCrisis ? `🔥 Crisis del Día: ${def.crisisTitle} (+20% XP, +15% botín)` : def.crisisTitle)
+    setText(this.crisis, isCrisis ? t('map.crisisLine', { title: def.crisisTitle }) : def.crisisTitle)
     const dom = dominantLoot(this.selected)
     const slot = SLOT_LABEL[dom.slot]
     this.loot.replaceChildren(iconImg(SLOT_ICON[dom.slot]), ` ${Math.round(dom.weight * 100)}% ${slot.name}`)
@@ -265,31 +270,31 @@ export class KingdomMapTab implements Tab {
     this.controls.hidden = !prog.unlocked
     this.lockText.hidden = prog.unlocked
     if (!prog.unlocked) {
-      setText(this.lockText, `🔒 Requisito: ${def.unlockCondition.label}`)
+      setText(this.lockText, t('map.requirement', { req: def.unlockCondition.label }))
     } else {
       const max = exp.maxSelectableTier(this.selected)
       const tier = this.pendingTier(this.selected)
-      setText(this.tierText, `Nv. ${tier}`)
+      setText(this.tierText, t('map.tier', { tier }))
       setDisabled(this.tierDown, tier <= 1)
       setDisabled(this.tierUp, tier >= max)
       if (this.auto.checked !== s.autoAdvance) this.auto.checked = s.autoAdvance
       const here = s.activeRegion === this.selected
       const running = here && exp.tier === tier
-      setText(this.travel, running ? 'En curso' : here ? 'Iniciar Expedición' : 'Viajar')
+      setText(this.travel, t(running ? 'map.running' : here ? 'map.start' : 'map.travel'))
       setDisabled(this.travel, running)
       const mine = this.world.heroPower
       const rec = this.world.recommendedPower(this.selected, tier)
       const verdict = VERDICT_INFO[powerVerdict(mine, rec)]
-      setText(this.power, `⚔️ Tu Poder ${formatNumber(mine)} · Recomendado ${formatNumber(rec)} · ${verdict.label}`)
+      setText(this.power, t('map.power', { mine: formatNumber(mine), rec: formatNumber(rec), verdict: verdict.label }))
       this.power.style.color = verdict.color
-      this.power.title = 'Poder = daño por segundo × vida efectiva. Sube con Mejoras, Talentos y equipo.'
+      this.power.title = t('map.powerTip')
     }
     this.power.hidden = !prog.unlocked
 
-    const best = prog.highestTierCleared > 0 ? `Mejor: Nv.${prog.highestTierCleared}` : 'Sin completar'
+    const best = prog.highestTierCleared > 0 ? t('map.best', { tier: prog.highestTierCleared }) : t('map.notCleared')
     setText(
       this.status,
-      `Ahora: ${exp.hudLabel} · ${best} · Sellos ${exp.seals}/${PLAYABLE_REGIONS.length}`,
+      t('map.status', { now: exp.hudLabel, best, seals: exp.seals, max: PLAYABLE_REGIONS.length }),
     )
   }
 }

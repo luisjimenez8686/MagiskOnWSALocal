@@ -1,3 +1,4 @@
+import { enPanel } from './en.panel'
 import { enSystems } from './en.systems'
 import { enClasses } from './en.classes'
 import { enEnemies } from './en.enemies'
@@ -11,6 +12,7 @@ import type { Dictionary } from '../types'
 
 /** English. Must have exactly the same keys as `es.ts` (TypeScript enforces it). */
 export const en: Dictionary = {
+  ...enPanel,
   ...enSystems,
   ...enClasses,
   ...enEnemies,

@@ -338,7 +338,7 @@ export class GameWorld {
     this.quests = new DailyQuestSystem(newDailyQuestState(), rng, now, this.fx.bus)
     this.quests.attach()
     this.quests.onCompleted = (def) => {
-      this.toasts.push('📜 Contrato listo', def.description)
+      this.toasts.push(t('gw2.questReady'), def.description)
       this.fx.events.push({ type: 'questReady' })
       this.saveRequested = true
     }
@@ -458,7 +458,7 @@ export class GameWorld {
     const p = this.progress
     for (const s of unlockedSkills(p.classId, to, p.path.heroPathChoices[p.classId])) {
       if (s.level > from && s.level <= to) {
-        this.toasts.push(`🛤️ Nueva habilidad: ${s.icon} ${s.name}`, s.text, 5, '#fde68a')
+        this.toasts.push(t('gw2.newSkill', { skill: `${s.icon} ${s.name}` }), s.text, 5, '#fde68a')
         this.fx.bus.emit({ type: 'skill_unlocked', skill: s.id })
       }
     }
@@ -1223,7 +1223,7 @@ export class GameWorld {
     this.progress.gold -= gold
     this.fx.bus.emit({ type: 'gold_changed', gold: this.progress.gold })
     this.fx.events.push({ type: 'bastionBuilt' })
-    this.toasts.push(`🏰 ${BUILDINGS[id].name} · Nv. ${this.bastion.level(id)}/3`, BUILDINGS[id].bonusText(this.bastion.level(id)))
+    this.toasts.push(`🏰 ${BUILDINGS[id].name} · ${t('common.levelOf', { lv: this.bastion.level(id), max: 3 })}`, BUILDINGS[id].bonusText(this.bastion.level(id)))
     this.requestSave()
     return true
   }
@@ -1844,7 +1844,7 @@ export class GameWorld {
     this.fx.particles.coins(h.centerX, h.feetY - h.height, 6)
     this.fx.events.push({ type: 'coin' })
     this.gainXp(reward.xp)
-    this.toasts.push('Contrato cumplido', `${def.title}: +${formatNumber(reward.gold)} Oro · +${formatNumber(reward.xp)} XP`)
+    this.toasts.push(t('gw2.questDone'), `${def.title}: ${t('quests.reward', { gold: formatNumber(reward.gold), xp: formatNumber(reward.xp), sunday: '' })}`)
     this.requestSave()
     return true
   }
@@ -2358,7 +2358,7 @@ export class GameWorld {
     const level = ++this.progress.kingdom.fields[id]
     const def = FIELDS[id]
     const info = RESOURCE_INFO[def.resource]
-    this.toasts.push(`${def.icon} ${def.name} · Nv. ${level}`, `Produce ${formatNumber(Math.round(def.perHour * level))} ${info.icon} ${info.name}/h`)
+    this.toasts.push(`${def.icon} ${def.name} · ${t('common.lv', { lv: level })}`, t('gw2.produces', { n: formatNumber(Math.round(def.perHour * level)), icon: info.icon, name: info.name }))
     this.emitKingdomBuilt('field', id, level)
     this.fx.events.push({ type: 'bastionBuilt' })
     this.requestSave()
@@ -2428,7 +2428,7 @@ export class GameWorld {
     const big = out.wood + out.wheat >= 40 || out.stone >= 4
     if (big) {
       const parts = RESOURCE_IDS.filter((id) => out[id] > 0).map((id) => `+${formatNumber(out[id])} ${RESOURCE_INFO[id].icon}`)
-      this.toasts.push('👑 Tus tierras produjeron', parts.join(' · '))
+      this.toasts.push(t('gw2.landsProduced'), parts.join(' · '))
       this.requestSave()
     }
   }
@@ -2448,7 +2448,7 @@ export class GameWorld {
     this.payKingdom(cost)
     a.barracks++
     const unlocked = Object.values(UNITS).find((u) => u.barracks === a.barracks)
-    this.toasts.push(`⚔️ Cuartel · Nv. ${a.barracks}`, `${armyCapacity(a)} plazas${unlocked ? ` · ¡${unlocked.icon} ${unlocked.name} disponibles!` : ''}`)
+    this.toasts.push(`⚔️ ${t('army.barracks')} · ${t('common.lv', { lv: a.barracks })}`, `${t('gw2.slots', { n: armyCapacity(a) })}${unlocked ? t('gw2.unitAvailable', { unit: `${unlocked.icon} ${unlocked.name}` }) : ''}`)
     this.emitKingdomBuilt('field', 'barracks', a.barracks)
     this.fx.events.push({ type: 'bastionBuilt' })
     this.requestSave()

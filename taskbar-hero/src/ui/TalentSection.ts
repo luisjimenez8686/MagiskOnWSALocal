@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { CLASSES, type ClassId } from '../game/classes/ClassRegistry'
 import {
   CLASS_TALENTS,
@@ -36,10 +37,10 @@ export class TalentSection {
     this.el = h(
       'div',
       { class: 'talent-section' },
-      h('div', { class: 'section' }, '🎖️ Talentos de Clase'),
+      h('div', { class: 'section' }, t('talents.title')),
       this.header,
       this.list,
-      h('div', { class: 'muted small keep-note' }, 'Las Élites (★) y los Jefes sueltan Emblemas. Los Talentos se conservan al Ascender.'),
+      h('div', { class: 'muted small keep-note' }, t('talents.hint')),
     )
   }
 
@@ -67,24 +68,24 @@ export class TalentSection {
   refresh(): void {
     const p = this.world.progress
     if (this.classId !== p.classId) this.build(p.classId)
-    const t = p.talents
+    const tal = p.talents
     const rank = this.world.heroRank
-    const next = rank.next === null ? '' : ` · ${rank.total}/${rank.next} rangos para ${rank.nextTitle ?? ''}`
-    setText(this.header, `Emblemas: ${t.emblems} 🎖️ · ${CLASSES[p.classId].name} ${rank.title}${next}`)
+    const next = rank.next === null ? '' : t('talents.nextRank', { total: rank.total, next: rank.next, title: rank.nextTitle ?? '' })
+    setText(this.header, t('talents.header', { n: tal.emblems, hero: CLASSES[p.classId].name, rank: rank.title, next }))
     for (const row of this.rows) {
       const def = CLASS_TALENTS[p.classId].find((d) => d.id === row.id)
       if (!def) continue
-      const r = talentRank(t, p.classId, def.id)
+      const r = talentRank(tal, p.classId, def.id)
       setText(row.level, `${r}/${TALENT_MAX_RANK}`)
       toggleClass(row.level, 'mastery', r >= TALENT_MASTERY_FROM)
-      setText(row.effect, r > 0 ? `${describeTalent(def, r)} (siguiente: ${describeTalent(def, r + 1)})` : describeTalent(def, 1))
+      setText(row.effect, r > 0 ? t('common.withNext', { now: describeTalent(def, r), next: describeTalent(def, r + 1) }) : describeTalent(def, 1))
       if (r >= TALENT_MAX_RANK) {
-        setText(row.button, 'MÁX')
+        setText(row.button, t('common.max'))
         setDisabled(row.button, true)
       } else {
         const cost = talentCost(r)
         setText(row.button, `${cost} 🎖️`)
-        setDisabled(row.button, t.emblems < cost)
+        setDisabled(row.button, tal.emblems < cost)
       }
     }
   }

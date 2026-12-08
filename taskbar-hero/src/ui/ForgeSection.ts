@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { ENCHANT_ICON, iconImg, SLOT_ICON } from '../render/IconArt'
 import { CLASSES, type ClassId } from '../game/classes/ClassRegistry'
 import type { GameWorld } from '../game/GameWorld'
@@ -41,7 +42,7 @@ export class ForgeSection {
     for (const r of FUSABLE) {
       const btn = h('button', {
         class: 'small-btn',
-        title: `Fusiona los 3 objetos ${RARITIES[r].label} más débiles del tipo elegido (sin equipar ni 🔒) en uno ${RARITIES[nextRarity(r)].label}`,
+        title: t('forge.fuseTip', { from: RARITIES[r].label, to: RARITIES[nextRarity(r)].label }),
         onclick: () => {
           if (world.fuseItems(this.slot, r) === 'ok') cb.playClick()
           this.refresh(world)
@@ -68,10 +69,10 @@ export class ForgeSection {
     this.el = h(
       'div',
       {},
-      h('div', { class: 'section' }, 'Forja'),
+      h('div', { class: 'section' }, t('forge.title')),
       slotRow,
       fuseRow,
-      h('div', { class: 'muted small' }, 'La fusión llega hasta Legendario. Los Míticos solo caen por pura suerte.'),
+      h('div', { class: 'muted small' }, t('forge.hint')),
       this.enchantInfo,
       enchantRow,
     )
@@ -83,7 +84,7 @@ export class ForgeSection {
     for (const [r, btn] of this.fuseButtons) {
       const have = fusableCount(p.inventory, this.slot, r)
       const cost = fuseCost(r, p.wave, world.forgeCostMult)
-      setText(btn, `3 ${RARITIES[r].label} → ${RARITIES[nextRarity(r)].label} (${Math.min(have, 3)}/3 · ${formatNumber(cost)} oro)`)
+      setText(btn, t('forge.fuseBtn', { from: RARITIES[r].label, to: RARITIES[nextRarity(r)].label, have: Math.min(have, 3), cost: formatNumber(cost) }))
       setDisabled(btn, have < 3 || p.gold < cost)
     }
     const target = this.target()
@@ -93,8 +94,8 @@ export class ForgeSection {
     setText(
       this.enchantInfo,
       w
-        ? `Encantar arma de ${CLASSES[target].name} (${formatNumber(cost)} oro) · Actual: ${current ? current.name : 'ninguno'}`
-        : `Equipa un arma a ${CLASSES[target].name} para encantarla.`,
+        ? t('forge.enchantInfo', { hero: CLASSES[target].name, cost: formatNumber(cost), current: current ? current.name : t('forge.none') })
+        : t('forge.needWeapon', { hero: CLASSES[target].name }),
     )
     for (const [id, btn] of this.enchantButtons) {
       toggleClass(btn, 'active', w?.enchant === id)

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { iconImg, REGION_ICON } from '../render/IconArt'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
@@ -107,11 +108,11 @@ export class KingdomTab implements Tab {
       'div',
       { class: 'tab tab-kingdom' },
       this.stock,
-      h('div', { class: 'muted small keep-note' }, 'Los enemigos sueltan materias primas según el bioma (Élites x3, Jefes x8). Las tierras producen también con el juego cerrado (hasta 8 h).'),
-      h('div', { class: 'section' }, '🌾 Tierras de producción'),
+      h('div', { class: 'muted small keep-note' }, t('kingdom.dropsHint')),
+      h('div', { class: 'section' }, t('kingdom.fields')),
       fields,
-      h('div', { class: 'section' }, '🏘️ Ciudades del Reino'),
-      h('div', { class: 'muted small' }, 'Funda una ciudad en cada región conquistada. Cada nivel: +2% oro y un bono propio.'),
+      h('div', { class: 'section' }, t('kingdom.cities')),
+      h('div', { class: 'muted small' }, t('kingdom.citiesHint')),
       cities,
       this.armySection.el,
     )
@@ -140,12 +141,12 @@ export class KingdomTab implements Tab {
       setText(
         row.info,
         lv > 0
-          ? `${formatNumber(Math.round(def.perHour * lv * 10) / 10)} ${info.icon}/h base (siguiente: ${formatNumber(def.perHour * (lv + 1))}/h)`
-          : `Produce ${def.perHour} ${info.icon} ${info.name}/h por nivel`,
+          ? t('kingdom.fieldRate', { rate: formatNumber(Math.round(def.perHour * lv * 10) / 10), icon: info.icon, next: formatNumber(def.perHour * (lv + 1)) })
+          : t('kingdom.fieldProduces', { n: def.perHour, icon: info.icon, name: info.name }),
       )
       const cost = w.kingdom.fieldCost(row.id)
       if (!cost) {
-        setText(row.button, 'MÁX')
+        setText(row.button, t('common.max'))
         setDisabled(row.button, true)
       } else {
         setText(row.button, costLabel(cost))
@@ -159,18 +160,18 @@ export class KingdomTab implements Tab {
       toggleClass(row.row, 'locked', !open)
       setText(row.title, lv > 0 ? `${cityTitle(lv)} (${lv}/${MAX_CITY_LEVEL})` : '')
       if (!open) {
-        setText(row.info, `🔒 Derrota al Jefe de ${REGIONS[row.id].name} para fundarla`)
+        setText(row.info, t('kingdom.cityLocked', { region: REGIONS[row.id].name }))
         setText(row.button, '🔒')
         setDisabled(row.button, true)
         continue
       }
-      setText(row.info, lv > 0 ? describeCityBonus(def, lv) : `Al fundarla: ${describeCityBonus(def, 1)}`)
+      setText(row.info, lv > 0 ? describeCityBonus(def, lv) : t('kingdom.onFound', { bonus: describeCityBonus(def, 1) }))
       const cost = w.kingdom.cityCost(row.id)
       if (!cost) {
-        setText(row.button, 'MÁX')
+        setText(row.button, t('common.max'))
         setDisabled(row.button, true)
       } else {
-        setText(row.button, `${lv === 0 ? 'Fundar' : 'Mejorar'} ${costLabel(cost)}`)
+        setText(row.button, `${t(lv === 0 ? 'kingdom.found' : 'bastion.upgrade')} ${costLabel(cost)}`)
         setDisabled(row.button, !w.canAffordKingdom(cost))
       }
     }

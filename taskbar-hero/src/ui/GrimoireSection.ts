@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { ULTIMATE, ULTIMATE_TEXT, ULTIMATES, ultimateFor } from '../game/abilities/UltimateSystem'
 import { CLASS_IDS, CLASSES, type ClassId } from '../game/classes/ClassRegistry'
 import { SKILL_LEVELS, skillAt, type PathBranch } from '../game/classes/HeroPath'
@@ -48,13 +49,13 @@ export class GrimoireSection {
     }
     const list = h('div', { class: 'list grimoire' })
     for (let i = 0; i < SKILL_LEVELS.length; i++) {
-      const level = h('span', { class: 'path-level' }, `Nv.${SKILL_LEVELS[i]}`)
+      const level = h('span', { class: 'path-level' }, t('common.lv', { lv: SKILL_LEVELS[i] ?? 0 }))
       const a = h('button', { class: 'grim-btn', onclick: () => this.chooseSkill(i, 'A') })
       const b = h('button', { class: 'grim-btn', onclick: () => this.chooseSkill(i, 'B') })
       list.append(h('div', { class: 'row tight grim-row' }, level, a, b))
       this.rows.push({ index: i, a, b, level })
     }
-    const ultRow = h('div', { class: 'row tight grim-row' }, h('span', { class: 'path-level' }, 'Def.'))
+    const ultRow = h('div', { class: 'row tight grim-row' }, h('span', { class: 'path-level' }, t('grim.ultShort')))
     for (const br of BRANCHES) {
       const btn = h('button', { class: 'grim-btn', onclick: () => this.chooseUltimate(br) })
       this.ultButtons.set(br, btn)
@@ -63,11 +64,11 @@ export class GrimoireSection {
     this.el = h(
       'div',
       { class: 'grimoire-section' },
-      h('div', { class: 'section' }, 'Grimorio'),
+      h('div', { class: 'section' }, t('grim.title')),
       h(
         'div',
         { class: 'muted small' },
-        'Elige la rama A o B de cada habilidad y tu Definitiva. Es gratis y puedes cambiarlo cuando quieras, salvo contra el Jefe de la Región.',
+        t('grim.hint'),
       ),
       classRow,
       list,
@@ -92,9 +93,9 @@ export class GrimoireSection {
     setText(
       this.status,
       r === 'boss'
-        ? 'Bloqueado: estás luchando contra el Jefe de la Región.'
+        ? t('grim.bossLocked')
         : r === 'busy'
-          ? 'Espera a que termine la Definitiva.'
+          ? t('grim.busy')
           : '',
     )
     this.sig = ''
@@ -123,7 +124,7 @@ export class GrimoireSection {
         const s = skillAt(sel, row.index, br)
         if (!s) continue
         setText(btn, `${br} · ${s.name}`)
-        btn.title = `${s.name}\n${s.text}${p.level < lvl ? `\nSe activa en Nv.${lvl}` : ''}`
+        btn.title = `${s.name}\n${s.text}${p.level < lvl ? `\n${t('grim.activatesAt', { lv: lvl })}` : ''}`
         toggleClass(btn, 'active', choices[row.index] === br)
         setDisabled(btn, boss && choices[row.index] !== br)
       }
@@ -138,8 +139,8 @@ export class GrimoireSection {
     const kind = ultimateFor(sel, ultBranch)
     setText(
       this.note,
-      `Definitiva: ${ULTIMATE_TEXT[kind]} Al cambiarla, la energía baja como mucho al ${ULTIMATE.switchEnergyCap}%.`,
+      t('grim.ultNote', { text: ULTIMATE_TEXT[kind], cap: ULTIMATE.switchEnergyCap }),
     )
-    if (!boss && this.status.textContent?.startsWith('Bloqueado')) setText(this.status, '')
+    if (!boss && this.status.textContent === t('grim.bossLocked')) setText(this.status, '')
   }
 }

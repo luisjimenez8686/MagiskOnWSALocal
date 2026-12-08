@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { BASTION_TABLE, BUILDING_IDS, BUILDINGS, MAX_BUILDING_LEVEL, type BuildingId } from '../game/bastion/BastionSystem'
 import { STREAK } from '../game/config'
 import { formatNumber } from '../game/format'
@@ -44,9 +45,9 @@ export class BastionView {
           this.refresh()
         },
       },
-      'Visitar Bastión',
+      t('bastion.visit'),
     )
-    const back = h('button', { class: 'small-btn', onclick: () => onBack() }, '◀ Mapa')
+    const back = h('button', { class: 'small-btn', onclick: () => onBack() }, t('bastion.backMap'))
     const grid = h('div', { class: 'bastion-grid' })
     for (const id of BUILDING_IDS) {
       const card = this.makeCard(id)
@@ -62,7 +63,7 @@ export class BastionView {
           this.refresh()
         },
       },
-      `Comprar Escudo (${STREAK.shieldCost} oro)`,
+      t('bastion.buyShield', { cost: STREAK.shieldCost }),
     )
     this.refuge = h('input', {
       type: 'checkbox',
@@ -71,16 +72,16 @@ export class BastionView {
     const refugeCard = h(
       'div',
       { class: 'region-card bastion-refuge' },
-      h('div', { class: 'region-title' }, '🍺 Plaza y Taberna: Racha'),
+      h('div', { class: 'region-title' }, t('bastion.streakTitle')),
       this.streakLine,
       h('div', { class: 'row tight' }, this.shields, this.buyShield),
-      h('label', { class: 'row tight small' }, this.refuge, ' Refugio de Fin de Semana en el Bastión'),
-      h('div', { class: 'muted small' }, 'Descansa sin perder racha, o trabaja en domingo con Paga Doble (2x).'),
+      h('label', { class: 'row tight small' }, this.refuge, ` ${t('bastion.refuge')}`),
+      h('div', { class: 'muted small' }, t('bastion.refugeHint')),
     )
     this.el = h(
       'div',
       { class: 'bastion-view', hidden: true },
-      h('div', { class: 'row tight bastion-head' }, back, h('span', { class: 'region-title grow' }, '🏰 Mi Bastión'), this.stone),
+      h('div', { class: 'row tight bastion-head' }, back, h('span', { class: 'region-title grow' }, t('bastion.mine')), this.stone),
       this.summary,
       h('div', { class: 'row end' }, this.visit),
       grid,
@@ -103,7 +104,7 @@ export class BastionView {
           this.refresh()
         },
       },
-      'Reconstruir',
+      t('bastion.rebuild'),
     )
     const el = h(
       'div',
@@ -121,45 +122,45 @@ export class BastionView {
     const m = b.modifiers
     setText(this.stone, `🪨 ${formatNumber(b.state.stone)}`)
     const bonuses: string[] = []
-    if (m.goldMult > 1) bonuses.push(`+${Math.round((m.goldMult - 1) * 100)}% oro`)
+    if (m.goldMult > 1) bonuses.push(t('bastion.bonusGold', { n: Math.round((m.goldMult - 1) * 100) }))
     if (m.offlineEfficiencyMult > 1) bonuses.push(`+${Math.round((m.offlineEfficiencyMult - 1) * 100)}% offline`)
-    if (m.forgeCostMult < 1) bonuses.push(`-${Math.round((1 - m.forgeCostMult) * 100)}% Forja`)
-    if (m.energyChargeMult > 1) bonuses.push(`+${Math.round((m.energyChargeMult - 1) * 100)}% energía`)
+    if (m.forgeCostMult < 1) bonuses.push(t('bastion.bonusForge', { n: Math.round((1 - m.forgeCostMult) * 100) }))
+    if (m.energyChargeMult > 1) bonuses.push(t('bastion.bonusEnergy', { n: Math.round((m.energyChargeMult - 1) * 100) }))
     const rested = b.restedActive ? ` · ☕ ${world.restedMinutesLeft}/${Math.round(m.restedCapSeconds / 60)} min` : ''
-    setText(this.summary, `${bonuses.length > 0 ? bonuses.join(' · ') : 'Bastión en ruinas: reconstrúyelo con oro y Piedra de Reino'}${rested}`)
-    setText(this.visit, world.scene.inBastion ? 'Volver a Expedición' : 'Visitar Bastión')
+    setText(this.summary, `${bonuses.length > 0 ? bonuses.join(' · ') : t('bastion.ruined')}${rested}`)
+    setText(this.visit, t(world.scene.inBastion ? 'bastion.back' : 'bastion.visit'))
 
     for (const c of this.cards) {
       const lv = b.level(c.id)
       const def = BUILDINGS[c.id]
-      setText(c.level, `Nv. ${lv}/${MAX_BUILDING_LEVEL}`)
+      setText(c.level, t('common.levelOf', { lv, max: MAX_BUILDING_LEVEL }))
       const max = lv >= MAX_BUILDING_LEVEL
       setText(c.bonus, max ? def.bonusText(lv) : `${def.bonusText(lv)} → ${def.bonusText(lv + 1)}`)
       const check = world.checkBuilding(c.id)
       toggleClass(c.el, 'master', max)
       if (max) {
-        setText(c.cost, '★ Nivel Maestro')
-        setText(c.btn, 'Completado')
+        setText(c.cost, t('bastion.master'))
+        setText(c.btn, t('bastion.done'))
         setDisabled(c.btn, true)
         continue
       }
       const cost = check.cost
-      let costText = cost ? `${formatNumber(cost.gold)} oro + ${cost.stone} 🪨` : ''
-      if (!check.ok && check.reason === 'requirement') costText = `🔒 Nv.3: ${check.requirement ?? ''}`
+      let costText = cost ? t('bastion.cost', { gold: formatNumber(cost.gold), stone: cost.stone }) : ''
+      if (!check.ok && check.reason === 'requirement') costText = t('bastion.req', { req: check.requirement ?? '' })
       if (c.id === 'courtyard' && lv < MAX_BUILDING_LEVEL) {
         const days = BASTION_TABLE.courtyardStreak[lv + 1] ?? 0
-        costText += ` · o racha de ${days} días`
+        costText += t('bastion.orStreak', { days })
       }
       setText(c.cost, costText)
-      setText(c.btn, lv === 0 ? 'Reconstruir' : 'Mejorar')
+      setText(c.btn, t(lv === 0 ? 'bastion.rebuild' : 'bastion.upgrade'))
       setDisabled(c.btn, !check.ok)
     }
 
     const st = world.streak.state
     const today = world.streak.completedToday
-      ? 'Hoy: ✔ cumplido'
-      : `Hoy: ${Math.floor(st.todayActiveSeconds / 60)}/${STREAK.activeSecondsGoal / 60} min o ${st.todayKills}/${STREAK.killsGoal} enemigos`
-    setText(this.streakLine, `🔥 Racha: ${st.currentStreak} días (máx. ${st.longestStreak}) · ${today}`)
+      ? t('streak.todayDone')
+      : t('streak.todayProgress', { min: Math.floor(st.todayActiveSeconds / 60), goal: STREAK.activeSecondsGoal / 60, kills: st.todayKills, killsGoal: STREAK.killsGoal })
+    setText(this.streakLine, t('bastion.streakLine', { days: st.currentStreak, best: st.longestStreak, today }))
     setText(this.shields, `🛡️ ${st.shields} / ${m.maxShields}`)
     setDisabled(this.buyShield, st.shields >= m.maxShields || world.progress.gold < STREAK.shieldCost)
     if (this.refuge.checked !== world.settings.workdayMode) this.refuge.checked = world.settings.workdayMode

@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { PomodoroState } from '../PomodoroSystem'
 import type { Rng } from '../types'
 import { LOFI } from './ProceduralLofiMedieval'
@@ -51,7 +52,7 @@ export function isAudioFileName(name: string): boolean {
 /** Nombre legible de un archivo ("C:\\Música\\taberna_01.mp3" → "taberna 01"). */
 export function trackNameFromPath(path: string): string {
   const file = path.split(/[\\/]/).pop() ?? path
-  return file.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 48) || 'Pista'
+  return file.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 48) || t('music.track')
 }
 
 export class MusicSystem {

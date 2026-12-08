@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import {
@@ -53,7 +54,7 @@ export class ArmySection {
       h(
         'div',
         { class: 'row' },
-        h('div', { class: 'grow' }, h('div', {}, '⚔️ ', h('b', {}, 'Cuartel'), ' ', this.barracksLevel), this.barracksInfo),
+        h('div', { class: 'grow' }, h('div', {}, '⚔️ ', h('b', {}, t('army.barracks')), ' ', this.barracksLevel), this.barracksInfo),
         this.barracksBtn,
       ),
     )
@@ -72,7 +73,7 @@ export class ArmySection {
       list.append(row)
       this.rows.push({ id, row, count, info, button })
     }
-    this.el = h('div', { class: 'army-section' }, h('div', { class: 'section' }, '⚔️ Ejército del Reino'), this.header, list)
+    this.el = h('div', { class: 'army-section' }, h('div', { class: 'section' }, t('army.title')), this.header, list)
   }
 
   refresh(): void {
@@ -87,25 +88,25 @@ export class ArmySection {
     const cap = armyCapacity(a)
     const upkeep = armyUpkeep(a)
     const net = productionPerHour(k).wheat - upkeep
-    let food = 'Sin tropas: recluta en el Cuartel.'
+    let food = t('army.noTroops')
     if (upkeep > 0) {
       const hours = net >= 0 ? null : k.wheat / -net
       food =
-        `Consumo ${formatNumber(upkeep)} 🌾/h · ` +
-        (hours === null ? 'la Granja lo cubre' : `reservas para ${hours >= 1 ? `${Math.floor(hours)} h` : `${Math.round(hours * 60)} min`}`)
+        t('army.upkeep', { n: formatNumber(upkeep) }) +
+        (hours === null ? t('army.farmCovers') : t('army.reserves', { time: hours >= 1 ? `${Math.floor(hours)} h` : `${Math.round(hours * 60)} min` }))
     }
-    setText(this.header, a.hungry ? `🌾 ¡Hambre! Las tropas no combaten hasta tener Trigo. ${food}` : `Tropas ${size}/${cap} · ${food}`)
+    setText(this.header, a.hungry ? t('army.hungry', { food }) : t('army.troops', { size, cap, food }))
     toggleClass(this.header, 'army-hungry', a.hungry)
 
     setText(this.barracksLevel, `${a.barracks}/${MAX_BARRACKS_LEVEL}`)
     if (a.barracks >= MAX_BARRACKS_LEVEL) {
-      setText(this.barracksInfo, `${cap} plazas (máximo)`)
-      setText(this.barracksBtn, 'MÁX')
+      setText(this.barracksInfo, t('army.capMax', { cap }))
+      setText(this.barracksBtn, t('common.max'))
       setDisabled(this.barracksBtn, true)
     } else {
       const next = BARRACKS_CAPACITY[a.barracks + 1] ?? cap
       const unlock = UNIT_IDS.map((id) => UNITS[id]).find((u) => u.barracks === a.barracks + 1)
-      setText(this.barracksInfo, `${a.barracks === 0 ? 'Construir' : 'Ampliar'}: ${next} plazas${unlock ? ` · desbloquea ${unlock.icon} ${unlock.name}` : ''}`)
+      setText(this.barracksInfo, `${t(a.barracks === 0 ? 'army.build' : 'army.expand', { next })}${unlock ? t('army.unlocks', { unit: `${unlock.icon} ${unlock.name}` }) : ''}`)
       const cost = barracksCost(a.barracks)
       setText(this.barracksBtn, costLabel(cost))
       setDisabled(this.barracksBtn, !w.canAffordKingdom(cost))
@@ -116,13 +117,13 @@ export class ArmySection {
       const open = a.barracks >= def.barracks
       toggleClass(row.row, 'locked', !open)
       setText(row.count, `×${a.units[row.id]}`)
-      setText(row.info, open ? `${def.text} · ${def.upkeep} 🌾/h` : `🔒 Cuartel Nv.${def.barracks}`)
+      setText(row.info, open ? `${def.text} · ${def.upkeep} 🌾/h` : t('army.needsBarracks', { lv: def.barracks }))
       const check = w.recruitCheck(row.id)
       if (!open) {
         setText(row.button, '🔒')
         setDisabled(row.button, true)
       } else if (!check.ok && check.reason === 'full') {
-        setText(row.button, 'Sin plazas')
+        setText(row.button, t('army.full'))
         setDisabled(row.button, true)
       } else {
         setText(row.button, `+1 ${costLabel(check.cost)}`)

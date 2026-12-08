@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { iconImg, SLOT_ICON } from '../render/IconArt'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
@@ -9,22 +10,22 @@ import type { ModalHost } from './Modal'
 function formatDuration(seconds: number): string {
   const hrs = Math.floor(seconds / 3600)
   const min = Math.floor((seconds % 3600) / 60)
-  return hrs > 0 ? `${hrs} h ${min} min` : `${min} min`
+  return hrs > 0 ? t('time.hm', { h: hrs, m: min }) : t('time.m', { m: min })
 }
 
 /** Modal de bienvenida con la recompensa offline. */
 export function showOfflineModal(modal: ModalHost, world: GameWorld, reward: OfflineReward, playClick: () => void): void {
   modal.show(
     'offline',
-    'Mientras no estabas...',
+    t('offline.title'),
     [
-      h('div', { class: 'muted' }, `Estuviste fuera ${formatDuration(reward.seconds)}.`),
-      h('div', {}, 'Tu héroe derrotó ', h('b', {}, formatNumber(reward.kills)), ' enemigos'),
-      h('div', {}, 'y ganó ', h('b', { class: 'gold' }, `${formatNumber(reward.gold)} oro`), '.'),
+      h('div', { class: 'muted' }, t('offline.away', { time: formatDuration(reward.seconds) })),
+      h('div', {}, t('offline.kills', { n: formatNumber(reward.kills) })),
+      h('div', {}, t('offline.gold', { n: formatNumber(reward.gold) })),
     ],
     [
       {
-        label: 'Reclamar',
+        label: t('quests.claim'),
         primary: true,
         onClick: () => {
           world.claimOffline()
@@ -48,19 +49,19 @@ export function showMerchantModal(modal: ModalHost, world: GameWorld, playClick:
     const v = w.stats[k]
     return v === undefined ? null : h('div', { class: 'small' }, formatStat(k, v))
   })
-  const message = h('div', { class: 'small muted' }, `Se marcha en ${Math.ceil(m.timeLeft)} s.`)
+  const message = h('div', { class: 'small muted' }, t('merchant.leaves', { s: Math.ceil(m.timeLeft) }))
   modal.show(
     'merchant',
-    'Mercader Ambulante',
+    t('merchant.title'),
     [
-      h('div', {}, '"¡Oferta única, aventurero!"'),
+      h('div', {}, t('merchant.pitch')),
       h('div', { class: 'offer', style: `border-color:${color}` }, h('b', { style: `color:${color}` }, iconImg(SLOT_ICON[w.slot]), ` ${itemName(w)}`), h('div', { class: 'small muted' }, RARITIES[w.rarity].label), ...stats),
-      h('div', {}, h('s', { class: 'muted' }, `${formatNumber(m.basePrice)}`), ' → ', h('b', { class: 'gold' }, `${formatNumber(m.price)} oro`), ' (-40%)'),
+      h('div', {}, h('s', { class: 'muted' }, `${formatNumber(m.basePrice)}`), ' → ', h('b', { class: 'gold' }, t('common.gold', { n: formatNumber(m.price) })), ' (-40%)'),
       message,
     ],
     [
       {
-        label: 'Comprar',
+        label: t('merchant.buy'),
         primary: true,
         onClick: () => {
           const result = world.buyMerchantOffer()
@@ -70,10 +71,10 @@ export function showMerchantModal(modal: ModalHost, world: GameWorld, playClick:
             return
           }
           message.textContent =
-            result === 'gold' ? 'No tienes suficiente oro.' : result === 'full' ? 'Inventario lleno: vende algo primero.' : 'El mercader ya se fue.'
+            t(result === 'gold' ? 'merchant.noGold' : result === 'full' ? 'merchant.full' : 'merchant.gone')
         },
       },
-      { label: 'Ahora no', onClick: () => modal.hide() },
+      { label: t('merchant.notNow'), onClick: () => modal.hide() },
     ],
   )
 }

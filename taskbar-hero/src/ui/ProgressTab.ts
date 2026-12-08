@@ -6,17 +6,17 @@ import { ENEMY_DEFS } from '../game/entities/Enemy'
 import { ACHIEVEMENTS } from '../game/progression/AchievementSystem'
 import { BESTIARY_IDS, huntRank, nextRankKills, rankThresholds, type HuntRank } from '../game/progression/BestiarySystem'
 import type { EnemyTypeId } from '../game/entities/EnemyRegistry'
-import { t } from '../i18n'
+import { t, type TranslationKey } from '../i18n'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import { QuestBoardSection } from './QuestBoardSection'
 import { StorySection } from './StorySection'
 import { StreakSection } from './StreakSection'
 import type { Tab, UiCallbacks } from './types'
 
-const STATUS: Record<string, string> = {
-  idle: 'Listo para concentrarte.',
-  focus: 'Enfocado: +25% Oro y XP.',
-  boss_fight: '¡Descanso! Derrota al Jefe Pomodoro.',
+const STATUS: Record<string, TranslationKey> = {
+  idle: 'pomo.idle',
+  focus: 'pomo.focus',
+  boss_fight: 'pomo.boss',
 }
 
 /** Progreso: Pomodoro, Contratos del Día, Tarjeta RPG, Crónica del Reino, Bestiario y Logros. */
@@ -50,10 +50,10 @@ export class ProgressTab implements Tab {
         cb.playClick()
         this.refresh(world)
       },
-    }, `Iniciar ${POMODORO.defaultSeconds / 60} min`)
+    }, t('pomo.start', { min: POMODORO.defaultSeconds / 60 }))
     this.test = h('button', {
       class: 'small-btn',
-      title: 'Ciclo de prueba de 10 segundos',
+      title: t('pomo.testTip'),
       onclick: () => {
         world.startPomodoro(POMODORO.testSeconds)
         cb.playClick()
@@ -67,7 +67,7 @@ export class ProgressTab implements Tab {
         cb.playClick()
         this.refresh(world)
       },
-    }, 'Cancelar')
+    }, t('common.cancel'))
     const bestiary = h('div', { class: 'list' })
     for (const id of BESTIARY_IDS) {
       const info = h('span', { class: 'muted small' })
@@ -98,7 +98,7 @@ export class ProgressTab implements Tab {
         h('div', { class: 'progress' }, this.fill),
         this.status,
         h('div', { class: 'row gap' }, this.start, this.test, this.cancel),
-        h('div', { class: 'muted small' }, 'Al terminar el foco aparece un Jefe Pomodoro con 10x oro y un cofre.'),
+        h('div', { class: 'muted small' }, t('pomo.hint')),
       ),
       this.music.el,
       this.streak.el,
@@ -106,14 +106,14 @@ export class ProgressTab implements Tab {
       h(
         'div',
         { class: 'row' },
-        h('div', { class: 'grow muted small' }, 'Tarjeta compartible con tus estadísticas de hoy.'),
-        h('button', { class: 'small-btn', onclick: () => cb.openStatsCard() }, 'Tarjeta RPG'),
+        h('div', { class: 'grow muted small' }, t('card.hint')),
+        h('button', { class: 'small-btn', onclick: () => cb.openStatsCard() }, t('card.title')),
       ),
       this.story.el,
-      h('div', { class: 'section' }, `Bestiario · ${t('hunt.title')} `, this.mastered),
+      h('div', { class: 'section' }, `${t('bestiary.title')} · ${t('hunt.title')} `, this.mastered),
       h('div', { class: 'muted small' }, t('hunt.help')),
       bestiary,
-      h('div', { class: 'section' }, 'Logros ', this.achCount),
+      h('div', { class: 'section' }, `${t('ach.title')} `, this.achCount),
       badges,
     )
   }
@@ -122,8 +122,9 @@ export class ProgressTab implements Tab {
     this.music.refresh()
     const pomo = world.pomodoro
     const remaining = world.pomodoroRemaining()
-    setText(this.clock, pomo.state === 'focus' ? formatClock(remaining) : pomo.state === 'boss_fight' ? '¡JEFE!' : formatClock(POMODORO.defaultSeconds))
-    setText(this.status, STATUS[pomo.state] ?? '')
+    setText(this.clock, pomo.state === 'focus' ? formatClock(remaining) : pomo.state === 'boss_fight' ? t('pomo.bossClock') : formatClock(POMODORO.defaultSeconds))
+    const statusKey = STATUS[pomo.state]
+    setText(this.status, statusKey ? t(statusKey) : '')
     const ratio = pomo.state === 'focus' ? 1 - remaining / pomo.duration : pomo.state === 'boss_fight' ? 1 : 0
     this.fill.style.width = `${Math.round(ratio * 100)}%`
     setDisabled(this.start, pomo.state !== 'idle')

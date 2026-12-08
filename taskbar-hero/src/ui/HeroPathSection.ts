@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { type ClassId } from '../game/classes/ClassRegistry'
 import { PATH_WEAPONS, pathWeaponDef, skillAt, SKILL_LEVELS } from '../game/classes/HeroPath'
 import type { GameWorld } from '../game/GameWorld'
@@ -25,7 +26,7 @@ export class HeroPathSection {
   private sig = ''
 
   constructor(private readonly world: GameWorld) {
-    this.el = h('div', { class: 'path-section' }, h('div', { class: 'section' }, '🛤️ Camino del Héroe'), this.header, this.list)
+    this.el = h('div', { class: 'path-section' }, h('div', { class: 'section' }, t('path.title')), this.header, this.list)
   }
 
   private build(classId: ClassId): void {
@@ -42,7 +43,7 @@ export class HeroPathSection {
       const def = pathWeaponDef(classId, w)
       if (!def) continue
       const r = RARITIES[w.rarity]
-      entries.push({ level: w.level, icon: def.icon, name: def.name, text: `Arma garantizada · ${r.label}`, color: r.color, weapon: true })
+      entries.push({ level: w.level, icon: def.icon, name: def.name, text: t('path.weapon', { rarity: r.label }), color: r.color, weapon: true })
     }
     entries.sort((a, b) => a.level - b.level)
     this.milestones = []
@@ -54,7 +55,7 @@ export class HeroPathSection {
         'div',
         { class: 'path-row', title: e.text },
         mark,
-        h('span', { class: 'path-level' }, `Nv.${e.level}`),
+        h('span', { class: 'path-level' }, t('common.lv', { lv: e.level })),
         h('div', { class: 'grow' }, h('div', {}, `${e.icon} `, name), h('div', { class: 'muted small' }, e.text)),
       )
       this.list.append(row)
@@ -82,8 +83,8 @@ export class HeroPathSection {
     setText(
       this.header,
       next
-        ? `Nivel ${p.level} · próximo desbloqueo en Nv.${next.level} (faltan ${next.level - p.level}). Se gana jugando, nunca se compra.`
-        : `Nivel ${p.level} · ¡Camino completo!`,
+        ? t('path.next', { lv: p.level, next: next.level, left: next.level - p.level })
+        : t('path.complete', { lv: p.level }),
     )
   }
 }

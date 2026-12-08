@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { formatQuestProgress, QUEST_DEFS, type QuestId } from '../game/progression/DailyQuestSystem'
@@ -49,12 +50,12 @@ export class QuestBoardSection {
           else cb.playClick()
         },
       },
-      '🎁 Abrir Cofre del Gremio',
+      t('quests.openChest'),
     )
     this.el = h(
       'div',
       {},
-      h('div', { class: 'section' }, 'Contratos del Día ', this.header),
+      h('div', { class: 'section' }, `${t('quests.title')} `, this.header),
       list,
       h(
         'div',
@@ -77,7 +78,7 @@ export class QuestBoardSection {
       'button',
       {
         class: 'small-btn',
-        title: 'Cambiar este contrato por otro de su categoría (1 gratis al día)',
+        title: t('quests.rerollTip'),
         onclick: () => {
           const id = this.ids[i]
           if (id && this.world.rerollQuest(id)) this.cb.playClick()
@@ -96,7 +97,7 @@ export class QuestBoardSection {
           this.refresh()
         },
       },
-      'Reclamar',
+      t('quests.claim'),
     )
     const el = h(
       'div',
@@ -126,14 +127,14 @@ export class QuestBoardSection {
       setText(row.count, formatQuestProgress(quest))
       // Guardia Dominical: el valor ya viene duplicado; la etiqueta lo explica.
       const sunday = this.world.sundayMults.isActive ? ' ☀️2x' : ''
-      setText(row.reward, `+${formatNumber(reward.gold)} Oro · +${formatNumber(reward.xp)} XP${sunday}`)
+      setText(row.reward, t('quests.reward', { gold: formatNumber(reward.gold), xp: formatNumber(reward.xp), sunday }))
       toggleClass(row.el, 'ready', quest.completed && !quest.claimed)
       toggleClass(row.el, 'done', quest.claimed)
       row.reroll.hidden = quest.completed
       setDisabled(row.reroll, !q.canReroll)
       row.claim.hidden = !quest.completed
       setDisabled(row.claim, quest.claimed)
-      setText(row.claim, quest.claimed ? '✓ Cobrado' : 'Reclamar')
+      setText(row.claim, t(quest.claimed ? 'quests.claimed' : 'quests.claim'))
     }
     const done = q.completedCount
     setText(this.header, `(${done}/3)`)
@@ -142,10 +143,10 @@ export class QuestBoardSection {
     const opened = q.state.guildChestClaimed
     setDisabled(this.chest, !q.chestReady)
     toggleClass(this.chest, 'glow', q.chestReady)
-    setText(this.chest, opened ? '✓ Cofre abierto' : '🎁 Abrir Cofre del Gremio')
+    setText(this.chest, t(opened ? 'quests.chestOpened' : 'quests.openChest'))
     setText(
       this.rerollHint,
-      q.canReroll ? 'Puedes cambiar 1 contrato hoy (↻). Cofre: mín. Raro + 10% XP.' : 'Cambio diario usado. Vuelve mañana para nuevos contratos.',
+      t(q.canReroll ? 'quests.canReroll' : 'quests.rerollUsed'),
     )
   }
 }

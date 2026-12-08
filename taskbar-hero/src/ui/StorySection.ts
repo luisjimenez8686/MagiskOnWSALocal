@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { GameWorld } from '../game/GameWorld'
 import { ACTS } from '../game/story/StoryCampaign'
 import { h, setText, toggleClass } from './dom'
@@ -21,12 +22,12 @@ export class StorySection {
     for (const act of ACTS) {
       const mark = h('span', { class: 'story-mark' })
       const info = h('span', { class: 'story-info muted small' })
-      const btn = h('button', { class: 'small-btn', onclick: () => cb.openStory(act.id) }, 'Leer')
+      const btn = h('button', { class: 'small-btn', onclick: () => cb.openStory(act.id) }, t('story.read'))
       const row = h('div', { class: 'story-row' }, mark, h('div', { class: 'grow' }, h('div', { class: 'story-title' }, act.title), info), btn)
       this.rows.set(act.id, { row, mark, info, btn })
       list.append(row)
     }
-    this.el = h('div', { class: 'story-section' }, h('div', { class: 'section' }, '📖 Crónica del Reino ', this.count), list)
+    this.el = h('div', { class: 'story-section' }, h('div', { class: 'section' }, `${t('story.title')} `, this.count), list)
   }
 
   refresh(): void {
@@ -42,12 +43,12 @@ export class StorySection {
       if (open) unlocked++
       if (done) read++
       setText(r.mark, !open ? '🔒' : done ? '✓' : '✦')
-      setText(r.info, !open ? act.hint : done ? 'Leído' : '¡Nuevo!')
-      setText(r.btn, done ? 'Releer' : 'Leer')
+      setText(r.info, !open ? act.hint : t(done ? 'story.wasRead' : 'story.new'))
+      setText(r.btn, t(done ? 'story.reread' : 'story.read'))
       r.btn.hidden = !open
       toggleClass(r.row, 'locked', !open)
       toggleClass(r.row, 'fresh', open && !done)
     }
-    setText(this.count, `${read}/${unlocked} leídos · ${unlocked}/${ACTS.length} actos`)
+    setText(this.count, t('story.count', { read, unlocked, total: ACTS.length }))
   }
 }

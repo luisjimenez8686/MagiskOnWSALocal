@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { ULTIMATES, ultimateFor } from '../game/abilities/UltimateSystem'
 import {
   CLASS_IDENTITY,
@@ -13,10 +14,10 @@ import type { GameWorld } from '../game/GameWorld'
 import { h } from './dom'
 
 const RATING_LABELS = [
-  ['hp', 'Vida'],
-  ['attack', 'Ataque'],
-  ['speed', 'Velocidad'],
-  ['range', 'Alcance'],
+  ['hp', 'mastery.rating.hp'],
+  ['attack', 'mastery.rating.attack'],
+  ['speed', 'mastery.rating.speed'],
+  ['range', 'mastery.rating.range'],
 ] as const
 
 function pips(n: number): string {
@@ -47,7 +48,7 @@ export class ClassMasterySection {
     const ult = ULTIMATES[ultimateFor(id, p.path.selectedUltimate[id])]
     const ratings = h('div', { class: 'mastery-ratings' })
     for (const [key, label] of RATING_LABELS) {
-      ratings.append(h('span', { class: 'small' }, `${label} `, h('b', { class: 'pips' }, pips(ident.rating[key]))))
+      ratings.append(h('span', { class: 'small' }, `${t(label)} `, h('b', { class: 'pips' }, pips(ident.rating[key]))))
     }
     const maxed = m.level >= MASTERY_MAX
     const need = masteryNeed(m.level)
@@ -68,14 +69,14 @@ export class ClassMasterySection {
     this.el.replaceChildren(
       h('div', { class: 'small mastery-role' }, `🎭 ${ident.role}`),
       ratings,
-      h('div', { class: 'muted small' }, `Pasiva: ${cls.passive} · Definitiva: ${ult.name} · Rango ${cls.attackRange}px`),
+      h('div', { class: 'muted small' }, t('mastery.summary', { passive: cls.passive, ult: ult.name, range: cls.attackRange })),
       h('div', { class: 'row tight' },
-        h('div', { class: 'label grow' }, `⭐ Maestría ${m.level}/${MASTERY_MAX}`),
-        h('span', { class: 'muted small' }, maxed ? 'Máxima' : `${Math.floor(m.xp)}/${need}`),
+        h('div', { class: 'label grow' }, t('mastery.level', { lv: m.level, max: MASTERY_MAX })),
+        h('span', { class: 'muted small' }, maxed ? t('mastery.maxed') : `${Math.floor(m.xp)}/${need}`),
       ),
       bar,
       h('div', { class: 'muted small' },
-        `+${pct(ownBonus)} vida y ataque por Maestría · Legado (${legacy} niveles entre los 3 héroes): +${pct(legacyBonus)} a todos. Se gana derrotando enemigos con este héroe.`),
+        t('mastery.bonusLine', { own: pct(ownBonus), legacy, legacyBonus: pct(legacyBonus) })),
       perks,
     )
   }

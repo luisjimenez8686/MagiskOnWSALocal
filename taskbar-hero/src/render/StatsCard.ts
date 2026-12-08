@@ -1,8 +1,9 @@
+import { t } from '../i18n'
 import { CLASSES } from '../game/classes/ClassRegistry'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { itemName, RARITIES } from '../game/items/ItemCatalog'
-import { COUNTER_LABELS, STAT_COUNTERS } from '../game/progression/ProductivityStats'
+import { STAT_COUNTERS } from '../game/progression/ProductivityStats'
 import type { SpriteLibrary } from './sprites/AssetLoader'
 import type { SpriteKey } from '../game/graphics/SpriteManifest'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
@@ -51,7 +52,7 @@ export function renderStatsCard(world: GameWorld, sprites: SpriteLibrary, now: n
   ctx.textBaseline = 'top'
   ctx.fillStyle = '#fde68a'
   ctx.font = `bold 16px ${FONT}`
-  ctx.fillText('TASKBAR HERO · Tarjeta RPG', 14, 14)
+  ctx.fillText(`TASKBAR HERO · ${t('card.title')}`, 14, 14)
   ctx.font = `11px ${FONT}`
   ctx.fillStyle = '#9ca3af'
   ctx.textAlign = 'right'
@@ -60,7 +61,7 @@ export function renderStatsCard(world: GameWorld, sprites: SpriteLibrary, now: n
 
   ctx.font = `bold 12px ${FONT}`
   ctx.fillStyle = '#e5e7eb'
-  ctx.fillText(`${CLASSES[p.classId].name} Nv. ${p.level}`, 22, 222)
+  ctx.fillText(`${CLASSES[p.classId].name} ${t('common.lv', { lv: p.level })}`, 22, 222)
   const weapon = p.inventory.equippedByClass[p.classId].weapon
   if (weapon) {
     ctx.font = `10px ${FONT}`
@@ -88,24 +89,24 @@ export function renderStatsCard(world: GameWorld, sprites: SpriteLibrary, now: n
     y += 19
   }
 
-  header('Aventura', 182)
-  line('Expedición', world.expedition.hudLabel)
-  line('Sellos', `${world.expedition.seals}/4`, '#f5d78e')
-  line('Ascensiones', String(p.ascension.ascensions), '#c4b5fd')
-  line('Racha', `🔥 ${world.streak.state.currentStreak} días seguidos`, '#fb923c')
-  line('Oro', formatNumber(p.gold), '#fbbf24')
-  line('Mascota', p.pets.active ? world.pet?.def.name ?? '-' : '-')
-  line('Ataque', formatNumber(world.stats.attack))
-  line('HP máx.', formatNumber(world.stats.maxHp))
+  header(t('card.adventure'), 182)
+  line(t('card.expedition'), world.expedition.hudLabel)
+  line(t('card.seals'), `${world.expedition.seals}/4`, '#f5d78e')
+  line(t('card.ascensions'), String(p.ascension.ascensions), '#c4b5fd')
+  line(t('card.streak'), t('card.streakDays', { n: world.streak.state.currentStreak }), '#fb923c')
+  line(t('card.gold'), formatNumber(p.gold), '#fbbf24')
+  line(t('card.pet'), p.pets.active ? world.pet?.def.name ?? '-' : '-')
+  line(t('card.attack'), formatNumber(world.stats.attack))
+  line(t('card.maxHp'), formatNumber(world.stats.maxHp))
 
   const today = world.productivity.today
   const total = world.productivity.total
   y = 44
-  header('Hoy  /  Total', 350)
+  header(t('card.todayTotal'), 350)
   for (const k of STAT_COUNTERS) {
     ctx.font = `11px ${FONT}`
     ctx.fillStyle = '#9ca3af'
-    ctx.fillText(COUNTER_LABELS[k].replace(' de actividad', '').replace(' derrotados', ''), 350, y)
+    ctx.fillText(t(`card.counter.${k}`), 350, y)
     ctx.font = `bold 11px ${FONT}`
     ctx.textAlign = 'right'
     ctx.fillStyle = '#86efac'
@@ -118,6 +119,6 @@ export function renderStatsCard(world: GameWorld, sprites: SpriteLibrary, now: n
 
   ctx.font = `10px ${FONT}`
   ctx.fillStyle = '#6b7280'
-  ctx.fillText('Pulsos: actividad genérica, nunca qué teclas.', 182, CARD_HEIGHT - 26)
+  ctx.fillText(t('card.privacy'), 182, CARD_HEIGHT - 26)
   return canvas
 }

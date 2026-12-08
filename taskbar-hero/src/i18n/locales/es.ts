@@ -1,3 +1,4 @@
+import { esPanel } from './es.panel'
 import { esSystems } from './es.systems'
 import { esClasses } from './es.classes'
 import { esEnemies } from './es.enemies'
@@ -12,6 +13,7 @@ import { esItems } from './es.items'
  * idioma debe tener exactamente las mismas. Interpolación con `{variable}`.
  */
 export const es = {
+  ...esPanel,
   ...esSystems,
   ...esClasses,
   ...esEnemies,

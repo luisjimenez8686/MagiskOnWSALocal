@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { CLASSES } from '../game/classes/ClassRegistry'
 import type { GameWorld } from '../game/GameWorld'
 import { CHARACTERS, getAct } from '../game/story/StoryCampaign'
@@ -16,7 +17,7 @@ export function showStoryModal(modal: ModalHost, world: GameWorld, actId: string
     const line = act.lines[page]
     if (!line) return
     const who = CHARACTERS[line.speaker]
-    const name = line.speaker === 'hero' ? `Tú · ${CLASSES[world.progress.classId].name}` : who.name
+    const name = line.speaker === 'hero' ? t('story.you', { hero: CLASSES[world.progress.classId].name }) : who.name
     const last = page >= act.lines.length - 1
     const body = [
       h(
@@ -50,7 +51,7 @@ export function showStoryModal(modal: ModalHost, world: GameWorld, actId: string
             ]
           : []),
         {
-          label: last ? 'Cerrar' : 'Siguiente ▶',
+          label: t(last ? 'common.close' : 'story.next'),
           primary: true,
           onClick: () => {
             playClick()

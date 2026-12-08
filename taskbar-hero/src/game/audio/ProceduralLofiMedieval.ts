@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { Rng } from '../types'
 
 /**
@@ -17,8 +18,8 @@ export const LOFI = {
   lowpassNight: 1000,
   delaySeconds: 0.38,
   delayFeedback: 0.25,
-  trackName: 'Laúd Lo-Fi · Re Dórico',
-} as const
+  get trackName() { return t('music.lofiName') },
+}
 
 /** Grados de Re Dórico en semitonos sobre D. */
 const DORIAN = [0, 2, 3, 5, 7, 9, 10] as const

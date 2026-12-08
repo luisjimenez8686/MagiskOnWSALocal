@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 export type DayPhase = 'day' | 'dusk' | 'night'
 export type DayPhaseOverride = DayPhase | 'auto'
 
@@ -22,9 +23,9 @@ export function phaseForHour(hour: number): DayPhase {
 }
 
 export const PHASE_LABEL: Readonly<Record<DayPhase, string>> = {
-  day: 'Día',
-  dusk: 'Atardecer',
-  night: 'Noche',
+  get day() { return t('phase.day') },
+  get dusk() { return t('phase.dusk') },
+  get night() { return t('phase.night') },
 }
 
 /**

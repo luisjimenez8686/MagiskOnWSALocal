@@ -49,8 +49,8 @@ const SELL_CONFIRM_MS = 4000
 function purchaseNote(w: Item, level: number, power: number): string {
   if (!isPurchased(w)) return ''
   const a = attunement(w, level, power)
-  if (a.factor >= 1 && a.passives) return '\n🛒 Comprado · rinde al 100%'
-  return `\n🛒 Comprado · rinde al ${Math.round(a.factor * 100)}%${a.passives ? '' : ` · pasivas desde Nv.${a.passiveLevel}`}${a.factor < 1 ? ` (100% con nivel de botín ${a.fullAtLevel})` : ''}`
+  if (a.factor >= 1 && a.passives) return `\n${t('buy.full')}`
+  return `\n${t('buy.partial', { pct: Math.round(a.factor * 100) })}${a.passives ? '' : t('buy.passivesAt', { lv: a.passiveLevel })}${a.factor < 1 ? t('buy.fullAt', { lv: a.fullAtLevel }) : ''}`
 }
 
 /** Etiquetas cortas: ⚖️ vendible en el Mercado de Steam y 🛒 % si es comprado y rinde menos. */
@@ -78,7 +78,7 @@ function familyNote(w: Item): string {
   const f = w.slot === 'weapon' ? familyOfDef(w.defId) : null
   if (!f) return ''
   const d = WEAPON_FAMILIES[f]
-  return `\n${d.name} (${CLASSES[d.classId].name}) · Vel. x${d.speedMult} · Daño x${d.damageMult}\n${d.mechanicName}: ${d.text}`
+  return `\n${t('family.line', { name: d.name, hero: CLASSES[d.classId].name, speed: d.speedMult, dmg: d.damageMult })}\n${d.mechanicName}: ${d.text}`
 }
 
 /** Stat principal (para comparar con lo que lleva el héroe elegido). */
@@ -198,10 +198,10 @@ export class EquipmentTab implements Tab {
       'div',
       { class: 'equip-view' },
       this.mastery.el,
-      h('div', { class: 'label' }, 'Equipado'),
+      h('div', { class: 'label' }, t('equip.equipped')),
       slotRow,
       this.toolNote,
-      h('div', { class: 'row tight' }, h('div', { class: 'label grow' }, 'Bóveda ', this.count), this.sellAll),
+      h('div', { class: 'row tight' }, h('div', { class: 'label grow' }, `${t('equip.vault')} `, this.count), this.sellAll),
       filterRow,
       this.grid,
       this.collection,
@@ -282,13 +282,13 @@ export class EquipmentTab implements Tab {
     setText(this.toolNote, sel === leader ? '' : t('equip.toolNote'))
     this.renderGrid(this.filter === 'all' ? inv.items : inv.items.filter((w) => w.slot === this.filter))
     this.collection.replaceChildren(
-      'Colección: ',
+      t('equip.collection'),
       ...RARITY_ORDER.map((r) => {
         const seen = inv.discovered.includes(r)
-        return h('span', { style: `color:${seen ? RARITIES[r].color : '#57534e'}`, title: `${RARITIES[r].label}${seen ? '' : ' (sin descubrir)'}` }, seen ? '◆' : '◇')
+        return h('span', { style: `color:${seen ? RARITIES[r].color : '#57534e'}`, title: `${RARITIES[r].label}${seen ? '' : t('equip.undiscovered')}` }, seen ? '◆' : '◇')
       }),
-      ` · Mít. ${inv.mythicsFound.filter((id) => id < 9500).length}/${MYTHIC_DEFS.length}`,
-      ` · Cel. ${inv.mythicsFound.filter((id) => id >= 9500).length}/${CELESTIAL_DEFS.length}`,
+      t('equip.mythics', { n: inv.mythicsFound.filter((id) => id < 9500).length, max: MYTHIC_DEFS.length }),
+      t('equip.celestials', { n: inv.mythicsFound.filter((id) => id >= 9500).length, max: CELESTIAL_DEFS.length }),
     )
   }
 
@@ -300,7 +300,7 @@ export class EquipmentTab implements Tab {
     if (!item) {
       el.style.borderColor = ''
       toggleClass(el, 'dim', false)
-      el.title = `${info.label}: vacío`
+      el.title = t('equip.slotEmpty', { slot: info.label })
       el.append(h('div', { class: 'slot-icon muted' }, iconImg(SLOT_ICON[slot], 'slot-pix')), h('div', { class: 'muted small' }, `[${info.label}]`))
       return
     }
@@ -330,7 +330,7 @@ export class EquipmentTab implements Tab {
   private renderGrid(items: readonly Item[]): void {
     this.grid.replaceChildren()
     if (items.length === 0) {
-      this.grid.append(h('div', { class: 'muted small empty' }, 'Vacío'))
+      this.grid.append(h('div', { class: 'muted small empty' }, t('equip.empty')))
       return
     }
     const sel = this.selected
@@ -366,7 +366,7 @@ export class EquipmentTab implements Tab {
           ),
           h('button', {
             class: `lock${w.locked ? ' on' : ''}`,
-            title: w.locked ? 'Bloqueado: no se vende ni se fusiona (clic para desbloquear)' : 'Bloquear',
+            title: w.locked ? t('equip.lockedTip') : t('equip.lock'),
             onclick: () => {
               this.world.toggleItemLock(w.instanceId)
               this.cb.playClick()
@@ -375,7 +375,7 @@ export class EquipmentTab implements Tab {
           }, iconImg(w.locked ? 'lock_closed' : 'lock_open')),
           h('button', {
             class: 'sell',
-            title: w.locked ? 'Desbloquéalo para venderlo' : `Vender por ${w.sellValue} oro`,
+            title: w.locked ? t('equip.unlockToSell') : t('equip.sellFor', { gold: w.sellValue }),
             disabled: w.locked,
             onclick: () => {
               this.world.sell(w.instanceId)

@@ -48,7 +48,7 @@ export class MenuPanel {
   private readonly xpFill: HTMLElement
   private hudSig = ''
   private readonly bastionButton: HTMLButtonElement
-  private readonly mapTab: KingdomMapTab
+  private mapTab: KingdomMapTab
   private readonly panel: HTMLElement
   private readonly tabs: Tab[]
   private readonly body: HTMLElement
@@ -63,14 +63,7 @@ export class MenuPanel {
     private readonly cb: UiCallbacks,
   ) {
     this.mapTab = new KingdomMapTab(world, cb)
-    this.tabs = [
-      this.mapTab,
-      new UpgradesTab(world, cb),
-      new EquipmentTab(world, cb),
-      new KingdomTab(world, cb),
-      new ProgressTab(world, cb),
-      new SettingsTab(world, cb),
-    ]
+    this.tabs = [this.mapTab, ...MenuPanel.otherTabs(world, cb)]
     const first = this.tabs[0]
     if (!first) throw new Error('Sin pestañas')
     this.active = first
@@ -82,7 +75,7 @@ export class MenuPanel {
       // Icono pixel art con contorno (estilo Dragón Carmesí) + nombre traducible.
       // Ajustes solo muestra el icono (el nombre queda como tooltip) para que la barra quepa en 360 px.
       const btn = bindTitle(
-        h('button', { onclick: () => this.select(tab), class: tab.id === 'settings' ? 'icon-only' : undefined }, pixIcon(tab.id as IconId), tx(tab.labelKey)),
+        h('button', { onclick: () => this.selectId(tab.id), class: tab.id === 'settings' ? 'icon-only' : undefined }, pixIcon(tab.id as IconId), tx(tab.labelKey)),
         tab.labelKey,
       )
       this.tabButtons.set(tab.id, btn)
@@ -149,7 +142,33 @@ export class MenuPanel {
   }
 
   /** Cambio de idioma: textos estáticos enlazados + fuerza a rehacer los dinámicos del HUD. */
+  /** Pestañas tras el Mapa (se recrean al cambiar de idioma). */
+  private static otherTabs(world: GameWorld, cb: UiCallbacks): Tab[] {
+    return [new UpgradesTab(world, cb), new EquipmentTab(world, cb), new KingdomTab(world, cb), new ProgressTab(world, cb), new SettingsTab(world, cb)]
+  }
+
+  /**
+   * Recrea el contenido de todas las pestañas con el idioma actual: así los textos fijos de los
+   * constructores (títulos, botones, ayudas) también cambian sin tener que enlazar cada uno.
+   */
+  private rebuildTabs(): void {
+    const activeId = this.active.id
+    const inBastion = this.mapTab.bastionShown
+    const fresh: Tab[] = [new KingdomMapTab(this.world, this.cb), ...MenuPanel.otherTabs(this.world, this.cb)]
+    fresh.forEach((tab, i) => {
+      const old = this.tabs[i]
+      if (old) old.el.replaceWith(tab.el)
+      this.tabs[i] = tab
+    })
+    const map = fresh[0]
+    if (map instanceof KingdomMapTab) this.mapTab = map
+    this.active = this.tabs.find((tab) => tab.id === activeId) ?? this.mapTab
+    for (const tab of this.tabs) tab.el.hidden = tab !== this.active
+    if (inBastion) this.mapTab.showBastion()
+  }
+
   relocalize(world: GameWorld): void {
+    this.rebuildTabs()
     applyLocaleToDom(this.panel)
     applyLocaleToDom(this.hudBar)
     this.sundayBadge.dataset['tip'] = t('ui.hud.sundayTip')
@@ -270,7 +289,7 @@ export class MenuPanel {
     const progress = this.tabButtons.get('progress')
     if (progress) {
       toggleClass(progress, 'alert', unreadStory > 0)
-      progress.title = unreadStory > 0 ? `${unreadStory} acto(s) de la Crónica por leer` : ''
+      progress.title = unreadStory > 0 ? t('story.unread', { n: unreadStory }) : t('ui.tab.progress')
     }
   }
 
@@ -296,6 +315,11 @@ export class MenuPanel {
     this.open = false
     this.panel.hidden = true
     setText(chipText(this.button), t('ui.menu.open'))
+  }
+
+  private selectId(id: string): void {
+    const tab = this.tabs.find((x) => x.id === id)
+    if (tab) this.select(tab)
   }
 
   private select(tab: Tab): void {

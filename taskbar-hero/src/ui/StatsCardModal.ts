@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { GameWorld } from '../game/GameWorld'
 import { renderStatsCard } from '../render/StatsCard'
 import type { SpriteLibrary } from '../render/sprites/AssetLoader'
@@ -19,7 +20,7 @@ export function showStatsCardModal(
 ): void {
   const card = renderStatsCard(world, sprites, Date.now())
   card.className = 'stats-card'
-  const status = h('div', { class: 'muted small' }, exporter ? '' : 'Exportar solo está disponible en la app de escritorio.')
+  const status = h('div', { class: 'muted small' }, exporter ? '' : t('card.desktopOnly'))
   const dataUrl = (): string => card.toDataURL('image/png')
   const name = `taskbar-hero-${new Date().toISOString().slice(0, 10)}`
   const setStatus = (text: string): void => {
@@ -27,24 +28,24 @@ export function showStatsCardModal(
   }
   modal.show(
     'statsCard',
-    'Tarjeta RPG',
+    t('card.title'),
     [card, status],
     [
       {
-        label: 'Copiar imagen al portapapeles',
+        label: t('card.copy'),
         primary: true,
         onClick: () => {
           playClick()
           if (!exporter) return
-          void exporter.copyImage(dataUrl()).then((ok) => setStatus(ok ? '¡Copiada! Pégala donde quieras.' : 'No se pudo copiar.'))
+          void exporter.copyImage(dataUrl()).then((ok) => setStatus(t(ok ? 'card.copied' : 'card.copyFailed')))
         },
       },
       {
-        label: 'Guardar PNG',
+        label: t('card.save'),
         onClick: () => {
           playClick()
           if (!exporter) return
-          void exporter.savePng(dataUrl(), name).then((ok) => setStatus(ok ? 'Imagen guardada.' : 'Guardado cancelado.'))
+          void exporter.savePng(dataUrl(), name).then((ok) => setStatus(t(ok ? 'card.saved' : 'card.saveCanceled')))
         },
       },
     ],

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { GameWorld } from '../game/GameWorld'
 import { addDays, flameTier, STREAK_MILESTONES, weekdayOf } from '../game/progression/StreakSystem'
 import { dayKey } from '../game/progression/ProductivityStats'
@@ -40,11 +41,11 @@ export class StreakSection {
         this.sig = ''
         this.refresh()
       },
-    }, '🎁 Cofre')
+    }, t('streak.chest'))
     this.el = h(
       'div',
       {},
-      h('div', { class: 'section' }, '🔥 Racha Diaria'),
+      h('div', { class: 'section' }, t('streak.title')),
       h('div', { class: 'row tight' }, this.counter, h('div', { class: 'grow' }), this.claim),
       strip,
       h('div', { class: 'progress thin' }, this.fill),
@@ -71,25 +72,25 @@ export class StreakSection {
       const kind = date === today && st.completedToday ? 'done' : byDate.get(date)
       setText(d.mark, kind === 'done' ? '🔥' : kind === 'shield' ? '🛡️' : kind === 'refuge' ? '🏰' : date === today ? '…' : '·')
       d.box.className = `streak-day${date === today ? ' today' : ''}${kind ? ` ${kind}` : ''}`
-      d.box.title = `${date}${kind === 'done' ? ' · completado' : kind === 'shield' ? ' · salvado por Escudo' : kind === 'refuge' ? ' · Refugio de fin de semana' : ''}`
+      d.box.title = `${date}${kind === 'done' ? t('streak.dayDone') : kind === 'shield' ? t('streak.dayShield') : kind === 'refuge' ? t('streak.dayRefuge') : ''}`
     }
     const color = FLAME_COLOR[flameTier(s.currentStreak)]
     this.counter.replaceChildren(
-      h('b', { style: `color:${color}` }, `🔥 ${s.currentStreak} días`),
-      h('span', { class: 'muted small' }, ` · Récord ${s.longestStreak} · 🛡️ ${s.shields}`),
-      s.titleUnlocked ? h('span', { class: 'streak-title' }, ' · Guardia Constante') : '',
+      h('b', { style: `color:${color}` }, t('streak.days', { n: s.currentStreak })),
+      h('span', { class: 'muted small' }, t('streak.record', { best: s.longestStreak, shields: s.shields })),
+      s.titleUnlocked ? h('span', { class: 'streak-title' }, ` · ${t('streak.titleName')}`) : '',
     )
     const next = st.nextMilestone
     const prev = [...STREAK_MILESTONES].reverse().find((d) => d <= s.currentStreak) ?? 0
     const ratio = next ? (s.currentStreak - prev) / Math.max(1, next - prev) : 1
     this.fill.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`
-    setText(this.nextText, next ? `Próximo Cofre de Racha: día ${next} (faltan ${next - s.currentStreak})` : '¡Todos los cofres de racha conseguidos este ciclo!')
+    setText(this.nextText, next ? t('streak.next', { day: next, left: next - s.currentStreak }) : t('streak.allChests'))
     this.claim.hidden = pending.length === 0
     setDisabled(this.claim, pending.length === 0)
-    if (pending[0] !== undefined) setText(this.claim, `🎁 Cofre Día ${pending[0]}`)
+    if (pending[0] !== undefined) setText(this.claim, t('streak.chestDay', { day: pending[0] }))
     setText(
       this.bonus,
-      `Bono de constancia: +${Math.round(w.streakBonus * 100)}% XP y Oro (+5%/día, tope +35%) · Hoy: ${st.completedToday ? '✔' : `${Math.round(st.todayProgress * 100)}%`}`,
+      t('streak.bonus', { pct: Math.round(w.streakBonus * 100), today: st.completedToday ? '✔' : `${Math.round(st.todayProgress * 100)}%` }),
     )
   }
 }

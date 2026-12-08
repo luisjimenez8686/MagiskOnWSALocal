@@ -141,7 +141,7 @@ export function heroRank(state: TalentState, classId: ClassId): HeroRank {
   const total = totalRanks(state, classId)
   let tier = 0
   for (let i = 0; i < RANKS.length; i++) if (total >= (RANKS[i]?.at ?? Infinity)) tier = i
-  return { tier, title: RANKS[tier]?.title ?? 'Recluta', total, next: RANKS[tier + 1]?.at ?? null, nextTitle: RANKS[tier + 1]?.title ?? null }
+  return { tier, title: RANKS[tier]?.title ?? t('rank.0'), total, next: RANKS[tier + 1]?.at ?? null, nextTitle: RANKS[tier + 1]?.title ?? null }
 }
 
 /** Emblemas de una Élite: 1, +1 cada 4 niveles de expedición. */

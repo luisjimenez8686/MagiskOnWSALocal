@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { INTERACTIVE_ATTR } from '../input/ClickThroughController'
 import { h } from './dom'
 
@@ -21,7 +22,7 @@ export class ModalHost {
   current: string | null = null
 
   constructor(root: HTMLElement) {
-    const close = h('button', { class: 'modal-close', title: 'Cerrar', onclick: () => this.hide() }, '×')
+    const close = h('button', { class: 'modal-close', title: t('common.close'), onclick: () => this.hide() }, '×')
     this.el = h(
       'div',
       { class: 'modal', [INTERACTIVE_ATTR]: true, hidden: true },

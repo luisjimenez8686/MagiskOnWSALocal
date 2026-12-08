@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { EXPEDITION } from '../game/config'
@@ -78,7 +79,7 @@ export class UpgradesTab implements Tab {
     }
     this.ascendBtn = h('button', {
       class: 'ascend',
-      title: `Disponible con los 4 Sellos o al superar una Expedición Nv.${EXPEDITION.ascendTier}. Conserva regiones, Sellos, Bastión, Piedra de Reino, Legendarias, mascotas, logros y bestiario.`,
+      title: t('asc.tip', { tier: EXPEDITION.ascendTier }),
       onclick: () => {
         const now = performance.now()
         if (now < this.confirmUntil) {
@@ -92,14 +93,14 @@ export class UpgradesTab implements Tab {
     })
     this.grimoire = new GrimoireSection(world, cb)
     const viewRow = h('div', { class: 'seg' })
-    for (const [id, label] of [['upgrades', 'Mejoras'], ['grimoire', 'Grimorio']] as const) {
+    for (const [id, label] of [['upgrades', 'upg.view'], ['grimoire', 'grim.title']] as const) {
       const btn = h('button', {
         onclick: () => {
           this.view = id
           cb.playClick()
           this.refresh(world)
         },
-      }, label)
+      }, t(label))
       this.viewButtons.set(id, btn)
       viewRow.append(btn)
     }
@@ -109,9 +110,9 @@ export class UpgradesTab implements Tab {
       list,
       this.path.el,
       this.talents.el,
-      h('div', { class: 'section' }, 'Ascensión'),
+      h('div', { class: 'section' }, t('asc.title')),
       this.ascInfo,
-      h('div', { class: 'muted small keep-note' }, '🏰 Tu Bastión y tu Piedra de Reino se conservan al Ascender.'),
+      h('div', { class: 'muted small keep-note' }, t('asc.keepNote')),
       this.ascendBtn,
       perkList,
     )
@@ -122,7 +123,7 @@ export class UpgradesTab implements Tab {
     const s = world.stats
     setText(
       this.summary,
-      `⚔️ Poder ${formatNumber(world.heroPower)} · ATQ ${s.attack} · HP ${s.maxHp} · ${s.attackSpeed.toFixed(2)}/s · Crít ${Math.round(s.critChance * 100)}%`,
+      t('upg.summary', { power: formatNumber(world.heroPower), atk: s.attack, hp: s.maxHp, spd: s.attackSpeed.toFixed(2), crit: Math.round(s.critChance * 100) }),
     )
     for (const [id, btn] of this.viewButtons) toggleClass(btn, 'active', this.view === id)
     this.mainView.hidden = this.view !== 'upgrades'
@@ -138,39 +139,39 @@ export class UpgradesTab implements Tab {
       const level = world.progress.upgrades[row.id]
       const def = UPGRADES.find((u) => u.id === row.id)
       if (!def) continue
-      setText(row.level, `Nv. ${level}`)
+      setText(row.level, t('map.tier', { tier: level }))
       setText(row.effect, `${def.stat} · ${def.describe(level)}`)
       if (isMaxed(row.id, level)) {
-        setText(row.button, 'MÁX')
+        setText(row.button, t('common.max'))
         setDisabled(row.button, true)
       } else {
         const cost = upgradeCost(row.id, level)
-        setText(row.button, `${formatNumber(cost)} oro`)
+        setText(row.button, t('common.gold', { n: formatNumber(cost) }))
         setDisabled(row.button, gold < cost)
       }
     }
 
     const asc = world.progress.ascension
-    setText(this.ascInfo, `Fragmentos de Alma: ${asc.souls} · Ascensiones: ${asc.ascensions} · Sellos: ${world.expedition.seals}/${PLAYABLE_REGIONS.length}`)
+    setText(this.ascInfo, t('asc.info', { souls: asc.souls, n: asc.ascensions, seals: world.expedition.seals, max: PLAYABLE_REGIONS.length }))
     const confirming = performance.now() < this.confirmUntil
     if (world.canAscend) {
-      setText(this.ascendBtn, confirming ? '¿Seguro? Clic otra vez' : `Ascender (+${world.soulsOnAscend} Fragmentos)`)
+      setText(this.ascendBtn, confirming ? t('asc.confirm') : t('asc.button', { n: world.soulsOnAscend }))
       setDisabled(this.ascendBtn, false)
     } else {
-      setText(this.ascendBtn, `Ascender (4 Sellos o Expedición Nv.${EXPEDITION.ascendTier})`)
+      setText(this.ascendBtn, t('asc.locked', { tier: EXPEDITION.ascendTier }))
       setDisabled(this.ascendBtn, true)
     }
     for (const row of this.perkRows) {
       const def = getPerk(row.id)
       const level = asc.perks[row.id]
-      setText(row.level, def.maxLevel > 1 ? `Nv. ${level}/${def.maxLevel}` : level > 0 ? 'Activo' : '')
+      setText(row.level, def.maxLevel > 1 ? t('common.levelOf', { lv: level, max: def.maxLevel }) : level > 0 ? t('asc.active') : '')
       setText(row.effect, def.describe(Math.max(level, def.maxLevel === 1 ? 1 : level)))
       if (level >= def.maxLevel) {
-        setText(row.button, 'MÁX')
+        setText(row.button, t('common.max'))
         setDisabled(row.button, true)
       } else {
         const cost = perkCost(row.id, level)
-        setText(row.button, `${cost} alma${cost === 1 ? '' : 's'}`)
+        setText(row.button, t(cost === 1 ? 'asc.soul' : 'asc.souls', { n: cost }))
         setDisabled(row.button, asc.souls < cost)
       }
     }
