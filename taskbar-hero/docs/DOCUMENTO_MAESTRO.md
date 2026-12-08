@@ -5,7 +5,7 @@
 > se titula «Taskbar Hero — Documento Maestro». Si algo de aquí contradice al código, manda el código
 > (`taskbar-hero/src/game/`), y el documento debe corregirse.
 >
-> Última actualización: 2026-12-08 · Último commit documentado: ver §15 (Sets de Equipo, Maestría de Caza, Encuentros de Camino, Venta rápida y Evolución de Mascotas con Trigo; guardado v15).
+> Última actualización: 2026-12-08 · Último commit documentado: ver §15 (i18n completo: 5 idiomas —español, inglés, portugués, francés y alemán— con selector en Ajustes).
 > Repositorio: `luisjimenez8686/MagiskOnWSALocal`, carpeta `taskbar-hero/`, rama de desarrollo `ccr-468d706a-rx12x1`.
 
 ---
@@ -18,7 +18,7 @@ real (actividad de teclado/ratón como pulsos genéricos, sesiones Pomodoro, rac
 
 - **Género:** idle / incremental RPG, fantasía medieval, pixel art.
 - **Plataforma:** Windows (Electron). Ventana transparente, siempre encima, con click-through.
-- **Idioma del juego:** español.
+- **Idiomas del juego:** español (base), inglés, portugués, francés y alemán, elegibles en Ajustes.
 - **Tono:** medieval cálido y con humor ligero (el cronista Fray Ondo, «manchas de té en esta página»).
 - **Bucle principal:** el héroe camina y pelea → gana oro, XP, botín, recursos, Emblemas → el jugador mejora
   stats, equipo, talentos, Bastión, Reino y ejército → avanza en expediciones por 6 regiones → consigue Sellos
@@ -84,16 +84,24 @@ real (actividad de teclado/ratón como pulsos genéricos, sesiones Pomodoro, rac
     `docs/steam_rich_presence_loc.vdf` (inglés, español y latam) para subirlos a Steamworks.
 - **Guardado (navegador, modo dev web):** `localStorage`, clave `taskbar-hero.save`, sin cambios.
 - Cada cambio de formato debe incluir **migración segura** (los guardados antiguos se convierten, nunca se pierden).
-- **Idiomas (i18n):** español e inglés (`src/i18n/`), sin dependencias y 100 % tipado.
-  - `TranslationKey` se infiere del diccionario base `locales/es.ts`: una clave mal escrita o ausente en `en.ts` no compila.
-  - `t(clave, { variable })` con interpolación `{variable}`, `getLocale`, `setLocale` y `onLocaleChange` para repintar la UI.
-  - Espacios de nombres: `ui.*`, `settings.*`, `hero.*`, `regions.*`, `items.*`, `story.*`, `tray.*`, `save.*`.
-  - Sin DOM: lo usan `src/game` (registros con *getters*: clases, rarezas, stats, regiones, clima), la UI y la bandeja.
-  - El idioma se guarda en `settings.locale` (`null` = nunca elegido → idioma del sistema: `en*` → inglés, resto → español).
-    No cambia la versión de guardado: los guardados v10 quedan en `null`.
-  - Ya traducido: las 6 pestañas, toda la pestaña de Ajustes, el HUD, la bandeja, los diálogos del guardado,
-    nombres de clases y pasivas, rarezas, ranuras, estadísticas, regiones y clima.
-  - Pendiente (siguiente PR): Crónica del Reino, descripciones de objetos, avisos de la lógica (`fx.notify`) y el resto de pestañas.
+- **Idiomas (i18n):** español, inglés, portugués (Brasil), francés y alemán (`src/i18n/`), sin dependencias y 100 % tipado.
+  - **Todo** texto visible pasa por `t('clave')`: HUD, las 6 pestañas, modales, avisos de la lógica (`fx.notify`, toasts),
+    Crónica del Reino, nombres y descripciones de objetos, enemigos, logros, talentos, Camino, Guardarropa, bandeja,
+    diálogos de guardado, Rich Presence de Steam y la tarjeta exportable. Solo quedan sin traducir errores internos y logs.
+  - `TranslationKey` se infiere del diccionario base `locales/es.ts`; `en.ts` es obligatorio y completo (no compila si falta una clave).
+    `pt.ts`, `fr.ts` y `de.ts` son `PartialDictionary` (hoy completos: 1364 claves cada uno).
+  - Respaldo en cadena: `t()` busca en el idioma actual → inglés → español; nunca muestra una clave cruda.
+  - Diccionarios por dominio: `locales/<idioma>.<dominio>.ts` (items, world, regions, story, achievements, path, enemies,
+    classes, systems, panel) que se reúnen en `es.ts` / `en.ts`.
+  - Datos de la lógica con *getters* (`get name() { return t('...') }`): cambian al instante sin tocar el guardado.
+    Los objetos guardan su nombre canónico en español; se muestran con `itemName()` (sufijos `item.suffix.*` con `{name}`).
+  - `t(clave, { variable })` con interpolación `{variable}`, `tIn(idioma, ...)`, `getLocale`, `setLocale` y `onLocaleChange`.
+  - Al cambiar de idioma, `MenuPanel.relocalize()` reconstruye todas las pestañas (conservando la activa y la vista del Bastión),
+    `i18nDom.ts` reescribe los textos estáticos y `<html lang>` se actualiza (`LOCALE_INFO.htmlLang`).
+  - El idioma se guarda en `settings.locale` (`null` = nunca elegido → idioma del sistema por prefijo: `pt-BR` → portugués,
+    `fr_CA` → francés…; si no hay ninguno, inglés). No cambia la versión de guardado.
+  - **Añadir un idioma:** una entrada en `LOCALE_INFO` (`src/i18n/types.ts`, con su nombre nativo y `htmlLang`), un archivo
+    `locales/<código>.ts` con un `PartialDictionary` y registrarlo en `DICTIONARIES`. Lo que falte se muestra en inglés.
 
 ### 2.1 Estructura de carpetas
 
@@ -106,7 +114,7 @@ real (actividad de teclado/ratón como pulsos genéricos, sesiones Pomodoro, rac
 | `src/render/` | Dibujo en Canvas: lee el estado, nunca lo muta. |
 | `src/audio/` | Efectos (`SoundSystem`) y música (`MusicPlayer`, Web Audio). |
 | `src/ui/` | Panel desplegable y modales (HTML/CSS). `i18nDom.ts` enlaza textos estáticos con el idioma. |
-| `src/i18n/` | Traducciones (`es`, `en`), `t()` e idioma actual. Sin DOM. |
+| `src/i18n/` | Traducciones (`es`, `en`, `pt`, `fr`, `de`), `t()` e idioma actual. Sin DOM. |
 | `src/input/` | Puntero, hit-testing y click-through. |
 | `src/platform/` | `SteamBridge` (stub) y `SaveStore` (guardado en archivo vía IPC o `localStorage`). |
 | `public/assets/sprites/` | PNG opcionales que sustituyen a los sprites procedurales (ver `ASSETS.md`). |
@@ -816,7 +824,7 @@ Los actos se desbloquean con el avance real. Solo se guardan los actos leídos y
 ---
 
 ## 13. Ajustes
-- **Idioma:** Español / English (se aplica al momento, sin recargar; también a la bandeja).
+- **Idioma:** Español / English / Português / Français / Deutsch, cada uno escrito en su propio idioma (se aplica al momento, sin recargar; también a la bandeja y a Steam Rich Presence).
 - **Steam:** indicador «Steam: Conectado (nombre) / Offline» y «Steam Cloud: Activo / Local».
 - **Partida:** «Exportar partida» (diálogo nativo, `.json`) e «Importar partida» (pide confirmación «Esto reemplazará
   tu partida actual», valida el JSON y su estructura, lo escribe y recarga el renderer limpiamente).
@@ -918,7 +926,8 @@ sprites con arma/armadura visibles, pestaña Equipo con selector de héroe) → 
 regiones, ranuras, encantamientos y candados** → **Sets de Equipo, Maestría de Caza, Encuentros de Camino (Altar, Bardo,
 Caravana), filtros y Venta rápida de la Bóveda** (guardado v14) → **Evolución de Mascotas con Trigo (3 etapas, sprites por
 etapa) y ajustes de Encuentros: 16–24 min, sin caravana en oleada de Jefe, congelados con la ventana oculta y mini-popover del
-Altar** (guardado v15, actual).
+Altar** (guardado v15, actual) → **i18n completo: todos los textos con clave y 5 idiomas (español, inglés, portugués, francés y
+alemán) elegibles en Ajustes**.
 
 ---
 
@@ -929,7 +938,7 @@ Altar** (guardado v15, actual).
   `docs/steam_rich_presence_loc.vdf`; en Steam Cloud, cuota de 1 archivo `save.json` (≤ 8 MB).
 - Steam: probar con AppID 480 → abrir Steam, `npm run dev` (o `STEAM_APP_ID=480`), Ajustes debe mostrar
   «Steam: Conectado»; desbloquear «Primera Sangre» y verlo en el overlay de Steam/perfil (Spacewar).
-- i18n, segunda fase: Crónica del Reino (`story.*`), descripciones de objetos, avisos de la lógica y el resto de pestañas.
+- i18n: revisión de las traducciones pt/fr/de por hablantes nativos; Rich Presence de Steam en pt/fr/de (`docs/steam_rich_presence_loc.vdf`).
 
 ---
 

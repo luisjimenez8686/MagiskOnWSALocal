@@ -20,7 +20,10 @@ Stack: Electron + Vite + TypeScript + Canvas 2D (pixel-art, `imageSmoothingEnabl
   El guardado se hace fuera de la lógica: `src/platform/SaveStore.ts` escribe `userData/saves/save.json` vía IPC
   (`electron/saveStorage.ts`: escritura atómica, copias `save.bak.1/2.json`, recuperación) o `localStorage` en el navegador;
   la lógica solo produce/consume `SaveData` (`serialize` / `parseSaveText`).
-  Textos visibles: siempre con `t('clave')` de `src/i18n` (claves en `locales/es.ts`, traducción obligatoria en `en.ts`).
+  Textos visibles: siempre con `t('clave')` de `src/i18n` (claves en `locales/es.ts`, traducción obligatoria en `en.ts`),
+  y añadirla también a `pt.ts`, `fr.ts` y `de.ts` (lo que falte se ve en inglés). Nunca escribir texto visible literal.
+  Idiomas: es, en, pt, fr, de. Para añadir uno: entrada en `LOCALE_INFO` (`src/i18n/types.ts`) + `locales/<código>.ts`
+  (`PartialDictionary`) registrado en `DICTIONARIES`. Datos de la lógica con getters `get name() { return t(...) }`.
 - `src/engine/` infraestructura del navegador independiente del gameplay (game loop con `requestAnimationFrame`).
 - `src/render/` dibuja el estado del juego en el Canvas. **Lee** el estado, nunca lo muta.
 - `src/input/` traduce eventos del DOM a acciones del juego y gestiona el click-through.
