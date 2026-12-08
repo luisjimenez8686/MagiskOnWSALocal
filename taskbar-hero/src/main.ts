@@ -24,7 +24,7 @@ import type { TwitchControl } from './ui/types'
 import type { TwitchStatus } from '../shared/ipc'
 import { createSteamBridge } from './platform/SteamBridge'
 import { createSaveStore } from './platform/SaveStore'
-import { getLocale, onLocaleChange, resolveLocale, setLocale, t } from './i18n'
+import { getLocale, LOCALE_INFO, onLocaleChange, resolveLocale, setLocale, t } from './i18n'
 
 /**
  * Bootstrap del renderer: conecta lógica (src/game) + render + audio + UI + input + loop.
@@ -227,7 +227,9 @@ const menu = new MenuPanel(uiRoot, world, {
 })
 
 // Cambio de idioma: repinta los textos de la UI (el HUD del canvas se rehace solo cada frame).
-onLocaleChange(() => {
+document.documentElement.lang = LOCALE_INFO[getLocale()].htmlLang
+onLocaleChange((locale) => {
+  document.documentElement.lang = LOCALE_INFO[locale].htmlLang
   menu.relocalize(world)
   applySettings(world.settings)
 })

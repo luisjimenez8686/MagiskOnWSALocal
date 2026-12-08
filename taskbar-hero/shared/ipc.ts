@@ -1,3 +1,4 @@
+import type { Locale } from '../src/i18n/types'
 /**
  * Contrato IPC entre el proceso principal (electron/) y el renderer (src/).
  * Solo constantes y tipos: nada de lógica aquí.
@@ -168,7 +169,7 @@ export interface MainSettings {
   activityEnabled: boolean
   openAtLogin: boolean
   /** Idioma de la bandeja y los diálogos nativos (el renderer ya lo resolvió). */
-  locale: 'es' | 'en'
+  locale: Locale
 }
 
 /** API que el preload expone en `window.taskbarHero`. */

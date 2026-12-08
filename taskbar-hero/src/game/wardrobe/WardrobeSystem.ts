@@ -1,6 +1,6 @@
 import { CLASS_IDS, type ClassId } from '../classes/ClassRegistry'
 import type { EnemyTypeId } from '../entities/EnemyRegistry'
-import { CLASS_WEAPON_KIND, getItemDef, weaponKindOf, type Item } from '../items/ItemCatalog'
+import { CLASS_WEAPON_KIND, getItemDef, itemName, weaponKindOf, type Item } from '../items/ItemCatalog'
 import { isPurchased, MARKET_RULES } from '../items/PurchaseRules'
 import type { PlayableRegionId } from '../world/RegionRegistry'
 
@@ -175,7 +175,7 @@ export function reconcileUnlocks(state: WardrobeState, c: WardrobeContext): Ward
   for (const item of c.items) {
     if (!canRegister(item, c.heroLevel) || state.unlockedDefIds.includes(item.defId)) continue
     state.unlockedDefIds.push(item.defId)
-    out.push({ kind: 'item', defId: item.defId, name: item.name })
+    out.push({ kind: 'item', defId: item.defId, name: itemName(item) })
   }
   for (const id of CAPE_IDS) {
     if (state.unlockedCapes.includes(id)) continue

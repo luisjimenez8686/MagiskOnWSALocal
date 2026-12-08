@@ -1,3 +1,4 @@
+import { tIn, type TranslationKey } from '../i18n'
 import { parseWardrobe, type WardrobeState } from './wardrobe/WardrobeSystem'
 import { parseTalents, type TalentState } from './classes/TalentSystem'
 import { parseHeroPath, type HeroPathState } from './classes/HeroPath'
@@ -171,7 +172,7 @@ const SLOTS: readonly ItemSlot[] = ['weapon', 'armor', 'tool']
 
 /** Plantilla para armas de guardados antiguos (antes del catálogo): por palabra clave del nombre. */
 function legacyWeaponDefId(name: string, level: number): number {
-  const exact = ITEM_DEFS.find((d) => d.slot === 'weapon' && name.startsWith(d.name))
+  const exact = ITEM_DEFS.find((d) => d.slot === 'weapon' && name.startsWith(tIn('es', `item.${d.defId}` as TranslationKey)))
   if (exact) return exact.defId
   const n = name.toLowerCase()
   if (n.includes('arco') || n.includes('ballesta')) return level >= 21 ? 1006 : 1003

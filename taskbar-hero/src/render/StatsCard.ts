@@ -1,7 +1,7 @@
 import { CLASSES } from '../game/classes/ClassRegistry'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
-import { RARITIES } from '../game/items/ItemCatalog'
+import { itemName, RARITIES } from '../game/items/ItemCatalog'
 import { COUNTER_LABELS, STAT_COUNTERS } from '../game/progression/ProductivityStats'
 import type { SpriteLibrary } from './sprites/AssetLoader'
 import type { SpriteKey } from '../game/graphics/SpriteManifest'
@@ -65,7 +65,7 @@ export function renderStatsCard(world: GameWorld, sprites: SpriteLibrary, now: n
   if (weapon) {
     ctx.font = `10px ${FONT}`
     ctx.fillStyle = RARITIES[weapon.rarity].color
-    ctx.fillText(weapon.name.slice(0, 22), 22, 238 - 2 + 6)
+    ctx.fillText(itemName(weapon).slice(0, 22), 22, 238 - 2 + 6)
   }
 
   // Columna de progreso.

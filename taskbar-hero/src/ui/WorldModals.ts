@@ -1,7 +1,7 @@
 import { iconImg, SLOT_ICON } from '../render/IconArt'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
-import { formatStat, ITEM_STAT_KEYS, RARITIES } from '../game/items/ItemCatalog'
+import { formatStat, ITEM_STAT_KEYS, itemName, RARITIES } from '../game/items/ItemCatalog'
 import type { OfflineReward } from '../game/progression/OfflineSystem'
 import { h } from './dom'
 import type { ModalHost } from './Modal'
@@ -54,7 +54,7 @@ export function showMerchantModal(modal: ModalHost, world: GameWorld, playClick:
     'Mercader Ambulante',
     [
       h('div', {}, '"¡Oferta única, aventurero!"'),
-      h('div', { class: 'offer', style: `border-color:${color}` }, h('b', { style: `color:${color}` }, iconImg(SLOT_ICON[w.slot]), ` ${w.name}`), h('div', { class: 'small muted' }, RARITIES[w.rarity].label), ...stats),
+      h('div', { class: 'offer', style: `border-color:${color}` }, h('b', { style: `color:${color}` }, iconImg(SLOT_ICON[w.slot]), ` ${itemName(w)}`), h('div', { class: 'small muted' }, RARITIES[w.rarity].label), ...stats),
       h('div', {}, h('s', { class: 'muted' }, `${formatNumber(m.basePrice)}`), ' → ', h('b', { class: 'gold' }, `${formatNumber(m.price)} oro`), ' (-40%)'),
       message,
     ],

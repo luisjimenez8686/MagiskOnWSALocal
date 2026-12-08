@@ -1,4 +1,4 @@
-import { t, translatedRecord } from '../../i18n'
+import { localize, t, tIn, translatedRecord, type TranslationKey } from '../../i18n'
 import type { ClassId } from '../classes/ClassRegistry'
 import { pick, type Rng } from '../types'
 
@@ -74,6 +74,7 @@ export interface Item {
   /** Plantilla del catálogo (estable, compatible con Steam). */
   defId: number
   slot: ItemSlot
+  /** Nombre canónico en español (se guarda así). Para mostrarlo: `itemName(item)`. */
   name: string
   rarity: Rarity
   /** Nivel del objeto (nivel de poder en el que cayó). */
@@ -157,7 +158,8 @@ export interface MythicDef extends ItemDef {
  */
 const T = { tradable: true, marketable: true } as const
 
-const weapon = (defId: number, name: string, icon: string, tier: number, signature: ItemStatKey, kind: string): ItemDef => ({
+const weapon = (defId: number, name: TranslationKey, icon: string, tier: number, signature: ItemStatKey, kind: string): ItemDef =>
+  localize<ItemDef>({
   defId,
   slot: 'weapon',
   name,
@@ -167,8 +169,10 @@ const weapon = (defId: number, name: string, icon: string, tier: number, signatu
   signature,
   ...T,
   steamTags: ['slot:weapon', `kind:${kind}`],
-})
-const armor = (defId: number, name: string, tier: number, signature: ItemStatKey, kind: string): ItemDef => ({
+
+  }, { name })
+const armor = (defId: number, name: TranslationKey, tier: number, signature: ItemStatKey, kind: string): ItemDef =>
+  localize<ItemDef>({
   defId,
   slot: 'armor',
   name,
@@ -178,8 +182,10 @@ const armor = (defId: number, name: string, tier: number, signature: ItemStatKey
   signature,
   ...T,
   steamTags: ['slot:armor', `kind:${kind}`],
-})
-const tool = (defId: number, name: string, icon: string, tier: number, primary: readonly ItemStatKey[]): ItemDef => ({
+
+  }, { name })
+const tool = (defId: number, name: TranslationKey, icon: string, tier: number, primary: readonly ItemStatKey[]): ItemDef =>
+  localize<ItemDef>({
   defId,
   slot: 'tool',
   name,
@@ -188,58 +194,60 @@ const tool = (defId: number, name: string, icon: string, tier: number, primary: 
   primary,
   ...T,
   steamTags: ['slot:tool', ...primary.map((k) => `bonus:${k}`)],
-})
+
+  }, { name })
 
 export const ITEM_DEFS: readonly ItemDef[] = [
-  weapon(1001, 'Daga Oxidada', '🗡️', 0, 'critChance', 'melee'),
-  weapon(1002, 'Espada de Hierro', '⚔️', 1, 'maxHp', 'melee'),
-  weapon(1003, 'Arco de Cazador', '🏹', 2, 'attackSpeed', 'ranged'),
-  weapon(1004, 'Vara de Aprendiz', '🪄', 3, 'critChance', 'magic'),
-  weapon(1005, 'Claymore Real', '⚔️', 4, 'maxHp', 'melee'),
-  weapon(1006, 'Arco Élfico', '🏹', 5, 'attackSpeed', 'ranged'),
-  weapon(1007, 'Báculo Arcano', '🪄', 6, 'critChance', 'magic'),
-  weapon(1008, 'Hacha de Matadragones', '🪓', 7, 'critChance', 'melee'),
+  weapon(1001, 'item.1001', '🗡️', 0, 'critChance', 'melee'),
+  weapon(1002, 'item.1002', '⚔️', 1, 'maxHp', 'melee'),
+  weapon(1003, 'item.1003', '🏹', 2, 'attackSpeed', 'ranged'),
+  weapon(1004, 'item.1004', '🪄', 3, 'critChance', 'magic'),
+  weapon(1005, 'item.1005', '⚔️', 4, 'maxHp', 'melee'),
+  weapon(1006, 'item.1006', '🏹', 5, 'attackSpeed', 'ranged'),
+  weapon(1007, 'item.1007', '🪄', 6, 'critChance', 'magic'),
+  weapon(1008, 'item.1008', '🪓', 7, 'critChance', 'melee'),
   // Arsenal medieval por clase (defIds nuevos: solo se añaden, nunca se renumeran).
-  weapon(1009, 'Espada Bastarda', '⚔️', 2, 'maxHp', 'melee'),
-  weapon(1010, 'Hacha de Batalla', '🪓', 3, 'critChance', 'melee'),
-  weapon(1011, 'Martillo de Guerra', '🔨', 5, 'maxHp', 'melee'),
-  weapon(1012, 'Espada Rúnica', '⚔️', 6, 'critChance', 'melee'),
-  weapon(1013, 'Arco Corto', '🏹', 0, 'attackSpeed', 'ranged'),
-  weapon(1014, 'Ballesta Pesada', '🏹', 3, 'critChance', 'ranged'),
-  weapon(1015, 'Arco Largo Élfico', '🏹', 6, 'attackSpeed', 'ranged'),
-  weapon(1016, 'Arco de Cazadragones', '🏹', 7, 'critChance', 'ranged'),
-  weapon(1017, 'Vara de Roble', '🪄', 1, 'critChance', 'magic'),
-  weapon(1018, 'Cetro de Obsidiana', '🪄', 5, 'critChance', 'magic'),
-  weapon(1019, 'Grimorio Antiguo', '📖', 7, 'critChance', 'magic'),
-  armor(2001, 'Túnica de Lino', 0, 'attackSpeed', 'cloth'),
-  armor(2002, 'Cota de Malla', 1, 'bossResistPercent', 'mail'),
-  armor(2003, 'Cuero de Montaraz', 2, 'attackSpeed', 'leather'),
-  armor(2004, 'Placas del Reino', 3, 'bossResistPercent', 'plate'),
-  armor(2005, 'Armadura de Obsidiana', 4, 'bossResistPercent', 'plate'),
-  armor(2006, 'Escamas de Wyvern', 5, 'critChance', 'scale'),
-  armor(2007, 'Manto del Archimago', 6, 'critChance', 'cloth'),
-  armor(2008, 'Égida Real', 7, 'bossResistPercent', 'plate'),
-  tool(3001, 'Bolsa de Mercader', '💰', 0, ['goldPercent']),
-  tool(3002, 'Pico de Enano', '⛏️', 1, ['goldPercent', 'dropPercent']),
-  tool(3003, 'Reloj de Arena del Sabio', '⏳', 2, ['xpPercent', 'pomodoroPercent']),
-  tool(3004, 'Piedra de Afilar', '🪨', 3, ['energyPercent']),
-  tool(3005, 'Amuleto del Trébol', '🍀', 4, ['luckPercent']),
-  tool(3006, 'Linterna Nocturna', '🏮', 5, ['nightDamagePercent']),
-  tool(3007, 'Grimorio de Bolsillo', '📖', 6, ['xpPercent']),
-  tool(3008, 'Cuerno del Heraldo', '📯', 7, ['goldPercent', 'xpPercent']),
+  weapon(1009, 'item.1009', '⚔️', 2, 'maxHp', 'melee'),
+  weapon(1010, 'item.1010', '🪓', 3, 'critChance', 'melee'),
+  weapon(1011, 'item.1011', '🔨', 5, 'maxHp', 'melee'),
+  weapon(1012, 'item.1012', '⚔️', 6, 'critChance', 'melee'),
+  weapon(1013, 'item.1013', '🏹', 0, 'attackSpeed', 'ranged'),
+  weapon(1014, 'item.1014', '🏹', 3, 'critChance', 'ranged'),
+  weapon(1015, 'item.1015', '🏹', 6, 'attackSpeed', 'ranged'),
+  weapon(1016, 'item.1016', '🏹', 7, 'critChance', 'ranged'),
+  weapon(1017, 'item.1017', '🪄', 1, 'critChance', 'magic'),
+  weapon(1018, 'item.1018', '🪄', 5, 'critChance', 'magic'),
+  weapon(1019, 'item.1019', '📖', 7, 'critChance', 'magic'),
+  armor(2001, 'item.2001', 0, 'attackSpeed', 'cloth'),
+  armor(2002, 'item.2002', 1, 'bossResistPercent', 'mail'),
+  armor(2003, 'item.2003', 2, 'attackSpeed', 'leather'),
+  armor(2004, 'item.2004', 3, 'bossResistPercent', 'plate'),
+  armor(2005, 'item.2005', 4, 'bossResistPercent', 'plate'),
+  armor(2006, 'item.2006', 5, 'critChance', 'scale'),
+  armor(2007, 'item.2007', 6, 'critChance', 'cloth'),
+  armor(2008, 'item.2008', 7, 'bossResistPercent', 'plate'),
+  tool(3001, 'item.3001', '💰', 0, ['goldPercent']),
+  tool(3002, 'item.3002', '⛏️', 1, ['goldPercent', 'dropPercent']),
+  tool(3003, 'item.3003', '⏳', 2, ['xpPercent', 'pomodoroPercent']),
+  tool(3004, 'item.3004', '🪨', 3, ['energyPercent']),
+  tool(3005, 'item.3005', '🍀', 4, ['luckPercent']),
+  tool(3006, 'item.3006', '🏮', 5, ['nightDamagePercent']),
+  tool(3007, 'item.3007', '📖', 6, ['xpPercent']),
+  tool(3008, 'item.3008', '📯', 7, ['goldPercent', 'xpPercent']),
 ]
 
 const mythic = (
   defId: number,
   slot: ItemSlot,
-  name: string,
+  name: TranslationKey,
   icon: string,
   primary: readonly ItemStatKey[],
-  lore: string,
+  lore: TranslationKey,
   passive: MythicPassive,
-  passiveText: string,
+  passiveText: TranslationKey,
   aura: readonly string[],
-): MythicDef => ({
+): MythicDef =>
+  localize<MythicDef>({
   defId,
   slot,
   name,
@@ -252,7 +260,7 @@ const mythic = (
   passive,
   passiveText,
   aura,
-})
+  }, { name, lore, passiveText })
 
 const AURA_DAWN = ['#fff7cc', '#fde68a', '#ffffff'] as const
 const AURA_STORM = ['#e0f2fe', '#a5b4fc', '#facc15'] as const
@@ -260,24 +268,24 @@ const AURA_DRAGON = ['#f43f5e', '#fb923c', '#fde047'] as const
 const AURA_STAR = ['#f43f5e', '#c084fc', '#f5f3ff'] as const
 
 export const MYTHIC_DEFS: readonly MythicDef[] = [
-  mythic(9001, 'weapon', 'Excalibur del Alba', '⚔️', ['attack', 'critChance'],
-    'Forjada con el primer rayo de sol sobre el Reino.', 'dawnStrike', '+8% crítico y 20% de Golpe de Luz extra (50% daño)', AURA_DAWN),
-  mythic(9002, 'weapon', 'Arco de las Mil Tormentas', '🏹', ['attack', 'attackSpeed'],
-    'Sus cuerdas se tensaron con relámpagos cautivos.', 'chainLightning', '30% de Rayo en Cadena (60% daño)', AURA_STORM),
-  mythic(9003, 'weapon', 'Báculo del Dragón Ancestral', '🪄', ['attack', 'critChance'],
-    'Late todavía el corazón del último wyrm.', 'meteor', 'Meteorito cada 5 ataques (150% daño)', AURA_DRAGON),
-  mythic(9004, 'armor', 'Armadura del Rey Inmortal', '🛡️', ['maxHp', 'defensePercent'],
-    'El rey que la vistió se levantó de su tumba tres veces.', 'revive', 'Resucita al instante una vez cada 60 s', AURA_DAWN),
-  mythic(9005, 'armor', 'Manto de Escamas Carmesí', '🛡️', ['maxHp', 'defensePercent'],
-    'Tejido con escamas del Dragón Rojo de Ceniza.', 'reflect', 'Refleja el 25% del daño recibido', AURA_DRAGON),
-  mythic(9006, 'armor', 'Cota del Eclipse', '🛡️', ['maxHp', 'defensePercent'],
-    'Absorbe la luz del sol y la devuelve como escudo.', 'eclipseShield', 'Escudo del 25% de HP en cada tramo', AURA_STAR),
-  mythic(9007, 'tool', 'Corona de Midas', '👑', ['goldPercent'],
-    'Todo lo que toca su portador se vuelve oro.', 'midas', '+40% Oro y lluvia de monedas extra', AURA_DAWN),
-  mythic(9008, 'tool', 'Reloj del Tiempo Detenido', '⏱️', ['pomodoroPercent'],
-    'Sus agujas no se movieron desde la Caída de la Torre.', 'timeStop', '+50% recompensas de Pomodoro', AURA_STAR),
-  mythic(9009, 'tool', 'Cáliz del Destino', '🏆', ['luckPercent', 'xpPercent'],
-    'Quien bebe de él ve su propio porvenir.', 'destiny', '+15% suerte de botín y +25% XP', AURA_STAR),
+  mythic(9001, 'weapon', 'item.9001', '⚔️', ['attack', 'critChance'],
+    'item.9001.lore', 'dawnStrike', 'item.9001.passive', AURA_DAWN),
+  mythic(9002, 'weapon', 'item.9002', '🏹', ['attack', 'attackSpeed'],
+    'item.9002.lore', 'chainLightning', 'item.9002.passive', AURA_STORM),
+  mythic(9003, 'weapon', 'item.9003', '🪄', ['attack', 'critChance'],
+    'item.9003.lore', 'meteor', 'item.9003.passive', AURA_DRAGON),
+  mythic(9004, 'armor', 'item.9004', '🛡️', ['maxHp', 'defensePercent'],
+    'item.9004.lore', 'revive', 'item.9004.passive', AURA_DAWN),
+  mythic(9005, 'armor', 'item.9005', '🛡️', ['maxHp', 'defensePercent'],
+    'item.9005.lore', 'reflect', 'item.9005.passive', AURA_DRAGON),
+  mythic(9006, 'armor', 'item.9006', '🛡️', ['maxHp', 'defensePercent'],
+    'item.9006.lore', 'eclipseShield', 'item.9006.passive', AURA_STAR),
+  mythic(9007, 'tool', 'item.9007', '👑', ['goldPercent'],
+    'item.9007.lore', 'midas', 'item.9007.passive', AURA_DAWN),
+  mythic(9008, 'tool', 'item.9008', '⏱️', ['pomodoroPercent'],
+    'item.9008.lore', 'timeStop', 'item.9008.passive', AURA_STAR),
+  mythic(9009, 'tool', 'item.9009', '🏆', ['luckPercent', 'xpPercent'],
+    'item.9009.lore', 'destiny', 'item.9009.passive', AURA_STAR),
 ]
 
 const AURA_CELESTIAL = ['#22d3ee', '#a78bfa', '#fde68a', '#f5f3ff'] as const
@@ -286,50 +294,52 @@ const AURA_TIDE = ['#22d3ee', '#5eead4', '#ffffff'] as const
 const celestial = (
   defId: number,
   slot: ItemSlot,
-  name: string,
+  name: TranslationKey,
   icon: string,
   primary: readonly ItemStatKey[],
-  lore: string,
+  lore: TranslationKey,
   passives: readonly [MythicPassive, MythicPassive],
-  passiveText: string,
+  passiveText: TranslationKey,
   aura: readonly string[],
   kind?: WeaponKind,
-): MythicDef => ({
-  ...mythic(defId, slot, name, icon, primary, lore, passives[0], passiveText, aura),
-  passive2: passives[1],
-  marketable: false,
-  steamTags: [`slot:${slot}`, 'celestial:unique', ...(kind ? [`kind:${kind}`] : [])],
-})
+): MythicDef =>
+  // El spread copiaría el texto ya traducido: se vuelven a instalar los getters.
+  localize<MythicDef>({
+    ...mythic(defId, slot, name, icon, primary, lore, passives[0], passiveText, aura),
+    passive2: passives[1],
+    marketable: false,
+    steamTags: [`slot:${slot}`, 'celestial:unique', ...(kind ? [`kind:${kind}`] : [])],
+  }, { name, lore, passiveText })
 
 /**
  * Celestiales: objetos super legendarios. Solo caen de los jefes de la Costa Abisal y la Ciudadela
  * Astral (y, muy raramente, del Jefe Pomodoro). Cada uno combina DOS pasivas míticas.
  */
 export const CELESTIAL_DEFS: readonly MythicDef[] = [
-  celestial(9501, 'weapon', 'Espada del Amanecer Eterno', '⚔️', ['attack', 'critChance'],
-    'El primer rey la clavó en el horizonte para que el sol no volviera a ponerse.',
-    ['dawnStrike', 'chainLightning'], 'Golpe de Luz (20%) + Rayo en Cadena (30%)', AURA_CELESTIAL, 'melee'),
-  celestial(9502, 'weapon', 'Arco de la Constelación', '🏹', ['attack', 'attackSpeed'],
-    'Cada flecha es una estrella que regresa a su lugar en el cielo.',
-    ['chainLightning', 'meteor'], 'Rayo en Cadena (30%) + Meteorito cada 5 ataques', AURA_CELESTIAL, 'ranged'),
-  celestial(9503, 'weapon', 'Báculo del Fin de las Estrellas', '🪄', ['attack', 'critChance'],
-    'Arrancado de la mano del Rey Eclipsado: todavía recuerda cómo apagar soles.',
-    ['meteor', 'dawnStrike'], 'Meteorito cada 5 ataques + Golpe de Luz (20%)', AURA_CELESTIAL, 'magic'),
-  celestial(9504, 'armor', 'Égida del Primer Rey', '🛡️', ['maxHp', 'defensePercent'],
-    'Protegió al Reino antes de que tuviera nombre.',
-    ['revive', 'eclipseShield'], 'Resucita cada 60 s + Escudo del 25% en cada tramo', AURA_CELESTIAL),
-  celestial(9505, 'armor', 'Coraza de Escamas del Leviatán', '🛡️', ['maxHp', 'defensePercent'],
-    'Las mareas obedecen a quien la viste.',
-    ['reflect', 'eclipseShield'], 'Refleja el 25% del daño + Escudo del 25% en cada tramo', AURA_TIDE),
-  celestial(9506, 'tool', 'Astrolabio del Destino', '🧭', ['luckPercent', 'xpPercent'],
-    'Señala siempre hacia el próximo tesoro… y hacia el próximo peligro.',
-    ['destiny', 'timeStop'], '+15% suerte y +25% XP · +50% recompensas de Pomodoro', AURA_CELESTIAL),
-  celestial(9507, 'tool', 'Corona Celestial de Midas', '👑', ['goldPercent', 'xpPercent'],
-    'Convierte en oro hasta la luz de las estrellas.',
-    ['midas', 'destiny'], '+40% Oro y monedas extra · +15% suerte y +25% XP', AURA_CELESTIAL),
-  celestial(9508, 'tool', 'Caracola de la Marea Eterna', '🐚', ['pomodoroPercent', 'goldPercent'],
-    'Al soplarla, el tiempo se detiene como el mar antes de la ola.',
-    ['timeStop', 'midas'], '+50% recompensas de Pomodoro · +40% Oro', AURA_TIDE),
+  celestial(9501, 'weapon', 'item.9501', '⚔️', ['attack', 'critChance'],
+    'item.9501.lore',
+    ['dawnStrike', 'chainLightning'], 'item.9501.passive', AURA_CELESTIAL, 'melee'),
+  celestial(9502, 'weapon', 'item.9502', '🏹', ['attack', 'attackSpeed'],
+    'item.9502.lore',
+    ['chainLightning', 'meteor'], 'item.9502.passive', AURA_CELESTIAL, 'ranged'),
+  celestial(9503, 'weapon', 'item.9503', '🪄', ['attack', 'critChance'],
+    'item.9503.lore',
+    ['meteor', 'dawnStrike'], 'item.9503.passive', AURA_CELESTIAL, 'magic'),
+  celestial(9504, 'armor', 'item.9504', '🛡️', ['maxHp', 'defensePercent'],
+    'item.9504.lore',
+    ['revive', 'eclipseShield'], 'item.9504.passive', AURA_CELESTIAL),
+  celestial(9505, 'armor', 'item.9505', '🛡️', ['maxHp', 'defensePercent'],
+    'item.9505.lore',
+    ['reflect', 'eclipseShield'], 'item.9505.passive', AURA_TIDE),
+  celestial(9506, 'tool', 'item.9506', '🧭', ['luckPercent', 'xpPercent'],
+    'item.9506.lore',
+    ['destiny', 'timeStop'], 'item.9506.passive', AURA_CELESTIAL),
+  celestial(9507, 'tool', 'item.9507', '👑', ['goldPercent', 'xpPercent'],
+    'item.9507.lore',
+    ['midas', 'destiny'], 'item.9507.passive', AURA_CELESTIAL),
+  celestial(9508, 'tool', 'item.9508', '🐚', ['pomodoroPercent', 'goldPercent'],
+    'item.9508.lore',
+    ['timeStop', 'midas'], 'item.9508.passive', AURA_TIDE),
 ]
 
 const DEF_BY_ID = new Map<number, ItemDef | MythicDef>([...ITEM_DEFS, ...MYTHIC_DEFS, ...CELESTIAL_DEFS].map((d) => [d.defId, d]))
@@ -509,10 +519,38 @@ export function pickDef(rng: Rng, slot: ItemSlot, level: number, weaponKind?: We
   return pick(rng, window)
 }
 
-const NAME_SUFFIX: Partial<Record<Rarity, readonly string[]>> = {
-  rare: ['Templada', 'Reforzada'],
-  epic: ['del Reino', 'de Hierro Negro', 'de la Corona'],
-  legendary: ['de Fuego de Dragón', 'del Rey Caído', 'de los Antiguos'],
+/** Sufijos de nombre por rareza: claves con `{name}` (el orden de las palabras depende del idioma). */
+const NAME_SUFFIX: Partial<Record<Rarity, readonly TranslationKey[]>> = {
+  rare: ['item.suffix.rare.0', 'item.suffix.rare.1'],
+  epic: ['item.suffix.epic.0', 'item.suffix.epic.1', 'item.suffix.epic.2'],
+  legendary: ['item.suffix.legendary.0', 'item.suffix.legendary.1', 'item.suffix.legendary.2'],
+}
+
+function defNameKey(defId: number): TranslationKey | null {
+  const key = `item.${defId}`
+  return key in DEF_NAME_KEYS ? (key as TranslationKey) : null
+}
+const DEF_NAME_KEYS: Readonly<Record<string, true>> = Object.fromEntries(
+  [...ITEM_DEFS, ...MYTHIC_DEFS, ...CELESTIAL_DEFS].map((d) => [`item.${d.defId}`, true]),
+)
+
+/**
+ * Nombre visible de un objeto en el idioma actual. El objeto guarda su nombre canónico en español
+ * (plantilla + sufijo de rareza); aquí se reconoce el sufijo y se traduce todo.
+ */
+export function itemName(item: Pick<Item, 'defId' | 'name' | 'rarity'>): string {
+  const key = defNameKey(item.defId)
+  if (!key) return item.name
+  const base = t(key)
+  const esBase = tIn('es', key)
+  const rest = item.name.startsWith(esBase) ? item.name.slice(esBase.length).trim() : ''
+  if (rest === '') return base
+  for (const list of Object.values(NAME_SUFFIX)) {
+    for (const sk of list) {
+      if (tIn('es', sk, { name: '' }).trim() === rest) return t(sk, { name: base })
+    }
+  }
+  return base
 }
 
 /**
@@ -541,7 +579,7 @@ export function generateItem(
       instanceId: newInstanceId(rng, now),
       defId: def.defId,
       slot: def.slot,
-      name: def.name,
+      name: tIn('es', `item.${def.defId}` as TranslationKey),
       rarity,
       itemLevel: L,
       stats: mythicStats(def, L, rng),
@@ -566,8 +604,10 @@ export function generateItem(
     const key = order[i]
     if (key) stats[key] = statValue(key, L, info.secondaryMult, slot, false)
   }
+  // Nombre canónico en español (es lo que se guarda); `itemName` lo traduce al mostrarlo.
   const suffixes = NAME_SUFFIX[rarity]
-  const name = suffixes ? `${def.name} ${pick(rng, suffixes)}` : def.name
+  const esBase = tIn('es', `item.${def.defId}` as TranslationKey)
+  const name = suffixes ? tIn('es', pick(rng, suffixes), { name: esBase }) : esBase
   return {
     instanceId: newInstanceId(rng, now),
     defId: def.defId,
@@ -584,7 +624,7 @@ export function generateItem(
 
 /** Línea de tooltip compacta: stats + pasiva. */
 export function describeItem(item: Item): string {
-  const lines = [`${item.name} · ${RARITIES[item.rarity].label} · Nv.${item.itemLevel}`]
+  const lines = [`${itemName(item)} · ${RARITIES[item.rarity].label} · ${t('ui.hud.level')}${item.itemLevel}`]
   for (const key of ITEM_STAT_KEYS) {
     const v = item.stats[key]
     if (v !== undefined) lines.push(formatStat(key, v))

@@ -43,6 +43,7 @@ import {
   type ItemSlot,
   type MythicPassive,
   type Rarity,
+  itemName,
 } from './items/ItemCatalog'
 import { QUICK_SELL_RARITIES, sellValueByRarity, addToInventory, allEquipped, canEquip, equippedList, equipItem, findItem, sellByRarity, sellItem, stampNewItem, toggleLock, unequipSlot } from './items/Inventory'
 import { LocalMockInventoryProvider, type DropContext, type GrantedItem, type IInventoryProvider } from './integrations/InventoryBridge'
@@ -324,13 +325,13 @@ export class GameWorld {
     })
     this.fx.bus.on('bastion_upgraded', () => this.applyBastionModifiers())
     this.fx.bus.on('streak_milestone_reached', (e) => {
-      this.toasts.push(`🔥 ¡Racha de ${e.day} días!`, 'Cofre de Racha listo en Progreso')
+      this.toasts.push(t('gw.streakChest.title', { days: e.day }), t('gw.streakChest.body'))
       this.fx.events.push({ type: 'questReady' })
     })
     this.fx.bus.on('streak_day_completed', (e) => {
-      this.toasts.push(`🔥 Racha: día ${e.streak}`, 'Objetivo diario cumplido · +Piedra de Reino')
+      this.toasts.push(t('gw.streakDay.title', { day: e.streak }), t('gw.streakDay.body'))
       if (this.bastion.syncCourtyard(this.streak.state.longestStreak)) {
-        this.toasts.push('🏰 La Plaza y Fogata crece', `Nv. ${this.bastion.level('courtyard')}/3 por tu constancia`)
+        this.toasts.push(t('gw.courtyard.title'), t('gw.courtyard.body', { level: this.bastion.level('courtyard') }))
       }
       this.saveRequested = true
     })
@@ -357,7 +358,7 @@ export class GameWorld {
       now,
     )
     this.achievements.attach(this.fx.bus, (def) => {
-      this.toasts.push('¡Logro desbloqueado!', def.name)
+      this.toasts.push(t('gw.achievement'), def.name)
       this.fx.events.push({ type: 'achievement' })
       this.onAchievementUnlocked?.(def)
       this.fx.bus.emit({ type: 'achievement_unlocked', id: def.id })
@@ -433,7 +434,7 @@ export class GameWorld {
     this.refreshStats('healDiff')
     const rank = this.heroRank
     if (rank.tier > before) {
-      this.toasts.push('🎖️ ¡Nuevo Rango!', `${CLASSES[p.classId].name} ${rank.title}`)
+      this.toasts.push(t('gw.newRank'), `${CLASSES[p.classId].name} ${rank.title}`)
       this.fx.particles.goldenAura(this.hero.centerX, this.hero.feetY, 30, 14)
       this.fx.events.push({ type: 'levelUp', level: p.level })
     }
@@ -502,7 +503,7 @@ export class GameWorld {
     const stored = addToInventory(p.inventory, item)
     const h = this.hero
     this.presentDrop({ item, stored }, h.centerX + 16, h.feetY - h.height, false)
-    this.toasts.push(`🛤️ Arma del Camino · Nv. ${best.level}`, `${item.name} (${RARITIES[item.rarity].label})`, 5, RARITIES[item.rarity].color)
+    this.toasts.push(t('gw.pathWeapon', { level: best.level }), `${itemName(item)} (${RARITIES[item.rarity].label})`, 5, RARITIES[item.rarity].color)
     this.requestSave()
   }
 
@@ -772,15 +773,15 @@ export class GameWorld {
       if (this.combat.tryParry() !== 'none') return true
       // Modo manual: clic sobre el héroe con la barra llena lanza la Definitiva.
       if (!this.settings.autoUltimate && this.ultimate.ready) {
-        if (!this.castUltimate()) this.fx.text('¡Sin objetivo!', hero.centerX, hero.feetY - hero.height - 14, 'info')
+        if (!this.castUltimate()) this.fx.text(t('gw.noTarget'), hero.centerX, hero.feetY - hero.height - 14, 'info')
         return true
       }
       if (hero.tryBoost()) {
-        this.fx.text('¡Furia!', hero.centerX, hero.feetY - hero.height - 14, 'info', '#38bdf8')
+        this.fx.text(t('gw.fury'), hero.centerX, hero.feetY - hero.height - 14, 'info', '#38bdf8')
         this.fx.particles.puff(hero.centerX, hero.centerY, ['#38bdf8', '#e0f2fe'], 8, 10)
         this.fx.events.push({ type: 'boost' })
       } else if (!hero.dead) {
-        this.fx.text(`Listo en ${Math.ceil(hero.boostCooldown)}s`, hero.centerX, hero.feetY - hero.height - 14, 'info')
+        this.fx.text(t('gw.readyIn', { s: Math.ceil(hero.boostCooldown) }), hero.centerX, hero.feetY - hero.height - 14, 'info')
       }
       return true
     }
@@ -797,7 +798,7 @@ export class GameWorld {
     this.fx.bus.emit({ type: 'activity_pulse' })
     if (this.camp.activity() && this.scene.enteredViaAfk) {
       this.leaveBastion()
-      this.fx.notify('¡De vuelta a la aventura!', 2)
+      this.fx.notify(t('gw.backToAdventure'), 2)
     }
     this.ultimate.charge(ULTIMATE.perPulse)
   }
@@ -954,7 +955,7 @@ export class GameWorld {
         this.ultDamage += this.combat.ultimateStrike(imp.damageRatio * (1 + this.setMods.ultPct), 'force', true)
         if (target && target.dead) {
           this.ultRefund = ULTIMATE.hunterShot.energyOnKill
-          fx.text(`+${ULTIMATE.hunterShot.energyOnKill} energía`, h.centerX, h.feetY - h.height - 10, 'info', '#a3e635')
+          fx.text(t('gw.energyGain', { n: ULTIMATE.hunterShot.energyOnKill }), h.centerX, h.feetY - h.height - 10, 'info', '#a3e635')
         }
         fx.shake.shakeCustom(6, 0.16)
         const x = this.ultimate.cast?.targetX ?? h.centerX
@@ -1071,7 +1072,7 @@ export class GameWorld {
     this.hero.x = Math.round(this.width * HERO_BASE.startRatio)
     this.syncPower()
     this.refreshStats('full')
-    this.fx.notify(`¡Ascensión! +${souls} Fragmentos de Alma`, 4)
+    this.fx.notify(t('gw.ascension', { souls }), 4)
     this.announceStory()
     this.fx.particles.goldenAura(this.hero.centerX, this.hero.feetY, 40, 20)
     this.fx.events.push({ type: 'levelUp', level: 1 })
@@ -1180,7 +1181,7 @@ export class GameWorld {
     this.combat.resting = true
     this.resetEncounter()
     if (this.hero.dead) this.hero.revive()
-    this.fx.notify(viaAfk ? 'Zzz... el héroe descansa en su Bastión' : '🏰 Bienvenido a tu Bastión', 3)
+    this.fx.notify(viaAfk ? t('gw.bastionAfk') : t('gw.bastionWelcome'), 3)
     return true
   }
 
@@ -1191,8 +1192,8 @@ export class GameWorld {
     this.combat.resting = false
     if (seconds >= BASTION.restedMinSeconds && this.bastion.restedActive) {
       this.toasts.push(
-        `🔥 Bien Descansado: +20% XP y +10% Oro por ${this.restedMinutesLeft} min`,
-        'Tu héroe vuelve a la expedición',
+        t('gw.rested.title', { min: this.restedMinutesLeft }),
+        t('gw.rested.body'),
       )
     }
   }
@@ -1325,8 +1326,8 @@ export class GameWorld {
     if (this.sundayMults.isActive && this.lastSundayGreetingDate !== today) {
       this.lastSundayGreetingDate = today
       this.toasts.push(
-        '☀️ Guardia Dominical',
-        '¿Toca trabajar en domingo? Hoy el Reino paga doble (2x Oro, XP y Piedra).',
+        t('gw.sunday.title'),
+        t('gw.sunday.body'),
       )
       this.saveRequested = true
     }
@@ -1338,13 +1339,13 @@ export class GameWorld {
         // Lunes tras el Refugio: racha intacta, visita breve al Bastión y buff completo.
         this.bastion.fillRested()
         this.enterBastion(false, BASTION.weekendVisitSeconds)
-        this.toasts.push('🏰 Refugio de Fin de Semana', 'Tu héroe descansó el fin de semana en tu Bastión. ¡Racha intacta!')
+        this.toasts.push(t('gw.weekend.title'), t('gw.weekend.body'))
         break
       case 'shieldUsed':
-        this.toasts.push('🛡️ Escudo de Racha', `¡Tu Escudo salvó tu racha de ${out.streak} días!`)
+        this.toasts.push(t('gw.shield.title'), t('gw.shield.body', { days: out.streak }))
         break
       case 'broken':
-        this.toasts.push('Racha reiniciada', `Tu racha de ${out.previous} días terminó. ¡Empieza otra hoy!`)
+        this.toasts.push(t('gw.streakReset.title'), t('gw.streakReset.body', { days: out.previous }))
         break
       case 'none':
         return
@@ -1395,17 +1396,17 @@ export class GameWorld {
         break
       case 7:
         min = 'epic'
-        if (this.streak.addShield(this.bastion.modifiers.maxShields)) extra = ' · +1 Escudo de Racha'
+        if (this.streak.addShield(this.bastion.modifiers.maxShields)) extra = t('gw.chest.shield')
         break
       case 14:
         min = roll < 0.25 ? 'legendary' : 'epic'
         this.streak.state.titleUnlocked = true
-        extra = ' · Título «Guardia Constante»'
+        extra = t('gw.chest.title')
         break
       case 30:
         min = roll < 0.02 ? 'mythic' : 'legendary'
         this.streak.state.veteranFlame = true
-        extra = ' · Aura «Llama del Veterano»'
+        extra = t('gw.chest.aura')
         break
       case 60:
         min = roll < 0.05 ? 'mythic' : 'legendary'
@@ -1418,7 +1419,7 @@ export class GameWorld {
     this.fx.events.push({ type: 'guildChest' })
     this.presentDrop(g, h.centerX, h.feetY - h.height, false)
     if (gold > 0) this.addGold(gold)
-    this.toasts.push(`🔥 Cofre de Racha · Día ${day}`, `${g.item.name}${gold > 0 ? ` · +${formatNumber(gold)} Oro` : ''}${extra}`)
+    this.toasts.push(t('gw.streakChestDay', { day }), `${itemName(g.item)}${gold > 0 ? t('gw.plusGold', { gold: formatNumber(gold) }) : ''}${extra}`)
     this.requestSave()
     return day
   }
@@ -1427,7 +1428,7 @@ export class GameWorld {
 
   triggerWorldEvent(kind: WorldEventKind): void {
     this.worldEvents.trigger(kind, this.width, this.feetY, this.progress.wave, this.lootLuck, this.now())
-    this.fx.notify(kind === 'goblin' ? '¡Un Goblin del Tesoro! ¡Atrápalo!' : 'Ha llegado un Mercader Ambulante (60 s)', 3)
+    this.fx.notify(kind === 'goblin' ? t('gw.goblin') : t('gw.merchant'), 3)
     this.fx.events.push({ type: 'eventSpawned' })
   }
 
@@ -1535,7 +1536,7 @@ export class GameWorld {
     this.fx.particles.deathBurst(x, top + g.height / 2, '#facc15')
     this.fx.particles.coins(x, top, 8)
     this.fx.shake.shake('medium')
-    this.fx.text(`¡Tesoro! +${formatNumber(gold)}🪙`, x, top - 12, 'gold')
+    this.fx.text(t('gw.treasure', { gold: formatNumber(gold) }), x, top - 12, 'gold')
     this.fx.events.push({ type: 'coin' })
     this.rollLoot('treasure', x, top)
     this.fx.bus.emit({ type: 'goblin_caught', byPet })
@@ -1552,7 +1553,7 @@ export class GameWorld {
     this.progress.gold -= m.price
     m.sold = true
     m.timeLeft = Math.min(m.timeLeft, 1.5)
-    this.fx.text(`¡${m.offer.name}!`, m.centerX, m.feetY - m.height - 20, 'loot', RARITIES[m.offer.rarity].color)
+    this.fx.text(t('gw.exclaim', { text: itemName(m.offer) }), m.centerX, m.feetY - m.height - 20, 'loot', RARITIES[m.offer.rarity].color)
     this.fx.events.push({ type: 'loot', rarity: m.offer.rarity })
     this.fx.bus.emit({ type: 'merchant_purchase' })
     this.requestSave()
@@ -1728,7 +1729,7 @@ export class GameWorld {
     const g = this.worldEvents.goblin
     if (pet.def.id === 'cat' && g && !g.caught && Math.abs(g.centerX - pet.centerX) < pet.stats.catchRadius) {
       pet.use()
-      this.fx.text('¡Miau!', pet.centerX, pet.drawFeetY - pet.height - 6, 'info', '#e5e7eb')
+      this.fx.text(t('gw.meow'), pet.centerX, pet.drawFeetY - pet.height - 6, 'info', '#e5e7eb')
       this.catchGoblin(true)
       return
     }
@@ -1868,7 +1869,7 @@ export class GameWorld {
     this.fx.events.push({ type: 'guildChest' })
     this.presentDrop({ item, stored }, h.centerX, h.feetY - h.height, false)
     this.gainXp(Math.max(1, Math.round(xpToNextLevel(this.progress.level) * DAILY_QUESTS.chestXpRatio)))
-    this.toasts.push('🎁 Cofre del Gremio', `${item.name} (${RARITIES[item.rarity].label})`)
+    this.toasts.push(t('gw.guildChest'), `${itemName(item)} (${RARITIES[item.rarity].label})`)
     this.requestSave()
     return rarity
   }
@@ -1896,7 +1897,7 @@ export class GameWorld {
     if (!weapon) return 'items'
     this.progress.gold -= cost
     const h = this.hero
-    this.fx.text(`¡${weapon.name}!`, h.centerX, h.feetY - h.height - 30, 'loot', RARITIES[weapon.rarity].color)
+    this.fx.text(t('gw.exclaim', { text: itemName(weapon) }), h.centerX, h.feetY - h.height - 30, 'loot', RARITIES[weapon.rarity].color)
     this.fx.particles.goldenAura(h.centerX, h.feetY, h.width, 10)
     this.fx.events.push({ type: 'loot', rarity: weapon.rarity })
     this.fx.bus.emit({ type: 'forge_used', kind: 'fuse' })
@@ -1913,7 +1914,7 @@ export class GameWorld {
     this.progress.gold -= cost
     const h = this.hero
     const def = ENCHANTS[enchant]
-    this.fx.text(`¡Encantamiento de ${def.name}!`, h.centerX, h.feetY - h.height - 22, 'info', def.color)
+    this.fx.text(t('gw.enchant', { name: def.name }), h.centerX, h.feetY - h.height - 22, 'info', def.color)
     this.fx.particles.puff(h.centerX, h.centerY, def.particles, 10, 12)
     this.fx.events.push({ type: 'boost' })
     this.fx.bus.emit({ type: 'forge_used', kind: 'enchant' })
@@ -1932,7 +1933,7 @@ export class GameWorld {
 
   private onPhaseChanged(): void {
     const phase = this.dayNight.phase
-    const msg = phase === 'night' ? 'Cae la noche: fantasmas y murciélagos (+30% botín)' : PHASE_LABEL[phase]
+    const msg = phase === 'night' ? t('gw.nightfall') : PHASE_LABEL[phase]
     this.fx.notify(msg, 3)
   }
 
@@ -1950,7 +1951,7 @@ export class GameWorld {
         if (!this.combat.fireSupport('fireball', h.x - 4, h.centerY - 10, this.stats.attack * TWITCH.attackRatio, 'support', action.user)) {
           return
         }
-        this.fx.text(`${action.user}: ¡ataque!`, h.centerX, headY, 'info', '#c4b5fd')
+        this.fx.text(t('gw.chatAttack', { user: action.user }), h.centerX, headY, 'info', '#c4b5fd')
         break
       case 'heal': {
         if (h.dead) return
@@ -1974,18 +1975,18 @@ export class GameWorld {
     if (this.scene.inBastion) this.leaveBastion()
     if (this.combat.enemy?.def.isBoss) {
       this.pendingChatBoss = user
-      this.fx.notify(`El Jefe de ${user} espera su turno…`, 3)
+      this.fx.notify(t('gw.chatBossWait', { user }), 3)
       return
     }
     this.combat.forceSpawn(this.createChatBoss(user))
-    this.fx.notify(`¡El chat invoca al Jefe de ${user}!`, 4)
+    this.fx.notify(t('gw.chatBoss', { user }), 4)
     this.fx.shake.shake('heavy')
     this.fx.events.push({ type: 'pomodoroBoss' })
   }
 
   private createChatBoss(user: string): Enemy {
     const boss = new Enemy(ENEMY_DEFS.chat_boss, this.progress.wave)
-    boss.displayName = `Jefe de ${user}`.slice(0, 32)
+    boss.displayName = t('gw.chatBossName', { user }).slice(0, 32)
     return boss
   }
 
@@ -2197,7 +2198,7 @@ export class GameWorld {
     if (this.pendingChatBoss) {
       const user = this.pendingChatBoss
       this.pendingChatBoss = null
-      this.fx.notify(`¡El chat invoca al Jefe de ${user}!`, 4)
+      this.fx.notify(t('gw.chatBoss', { user }), 4)
       return this.createChatBoss(user)
     }
     const nightChance = this.dayNight.isNight ? DAY_NIGHT.nightEnemyChance : 0
@@ -2263,7 +2264,7 @@ export class GameWorld {
       this.syncPower()
       this.combat.clearWave()
       this.combat.delaySpawn(HERO_BASE.reviveTime)
-      if (!this.tacticalRetreat()) this.fx.notify(`Retirada: vuelves a la Oleada 1 de ${exp.region.shortName} Nv.${exp.tier}`, 3)
+      if (!this.tacticalRetreat()) this.fx.notify(t('gw.retreatWave', { region: exp.region.shortName, tier: exp.tier }), 3)
       return
     }
     // El Jefe Pomodoro y el del Chat se repiten tal cual; una oleada perdida empieza de nuevo.
@@ -2272,7 +2273,7 @@ export class GameWorld {
     this.syncPower()
     this.combat.clearWave()
     this.combat.delaySpawn(HERO_BASE.reviveTime)
-    if (!this.tacticalRetreat()) this.fx.notify(`¡Oleada ${exp.state.stage} perdida! Mejora a tu héroe y vuelve a intentarlo`, 3)
+    if (!this.tacticalRetreat()) this.fx.notify(t('gw.waveLost', { stage: exp.state.stage }), 3)
   }
 
   /** Retirada táctica: demasiadas derrotas seguidas en un nivel nuevo → a entrenar al anterior. */
@@ -2280,7 +2281,7 @@ export class GameWorld {
     const tier = this.expedition.registerLoss()
     if (tier === null) return false
     this.syncPower()
-    this.fx.notify(`Demasiado difícil: vuelves a Nv.${tier} a entrenar (Mejoras y Talentos te harán más fuerte)`, 4)
+    this.fx.notify(t('gw.tooHard', { tier }), 4)
     this.requestSave()
     return true
   }
@@ -2292,8 +2293,8 @@ export class GameWorld {
     if (!this.hero.dead) this.hero.heal(this.hero.maxHp * EXPEDITION.waveHealRatio)
     this.combat.delaySpawn(EXPEDITION.wavePause)
     const done = stage - 1
-    const next = stage >= EXPEDITION.stages ? '¡el Jefe se acerca!' : `Oleada ${stage}/${exp.waveCount}: ${exp.waveSize} enemigos`
-    this.fx.notify(`Oleada ${done}/${exp.waveCount} superada · ${next}`, 2.5)
+    const next = stage >= EXPEDITION.stages ? t('gw.bossNear') : t('gw.nextWave', { stage, count: exp.waveCount, size: exp.waveSize })
+    this.fx.notify(t('gw.waveCleared', { done, count: exp.waveCount, next }), 2.5)
   }
 
   /** Contexto de botín de la expedición actual. */
@@ -2312,7 +2313,7 @@ export class GameWorld {
     if (this.scene.inBastion) this.leaveBastion()
     const boss = new Enemy(ENEMY_DEFS.dragon_golden, this.progress.wave)
     this.combat.forceSpawn(boss)
-    this.fx.notify('¡DESCANSO! El Dragón Dorado Antiguo desciende', POMODORO.notificationSeconds)
+    this.fx.notify(t('gw.pomodoroBreak'), POMODORO.notificationSeconds)
     this.fx.shake.shake('heavy')
     this.fx.particles.goldenAura(this.width - 40, this.feetY, 50, 18)
     this.fx.events.push({ type: 'pomodoroBoss' })
@@ -2373,7 +2374,7 @@ export class GameWorld {
     const level = ++this.progress.kingdom.cities[region]
     const def = CITIES[region]
     this.toasts.push(
-      level === 1 ? `👑 ¡${def.name} fundada!` : `👑 ${def.name} ahora es ${CITY_TITLES[level] ?? ''}`,
+      level === 1 ? t('gw.cityFounded', { name: def.name }) : t('gw.cityUp', { name: def.name, title: CITY_TITLES[level] ?? '' }),
       describeCityBonus(def, level),
     )
     this.emitKingdomBuilt('city', region, level)
@@ -2415,12 +2416,12 @@ export class GameWorld {
     const r = this.kingdom.produce(this.now())
     const out = r.out
     if (r.hungerChanged) {
-      if (this.progress.kingdom.army.hungry) this.toasts.push('🌾 ¡Tu ejército pasa hambre!', 'Sin Trigo las tropas no combaten. Mejora la Granja o caza en el Bosque y la Costa.')
-      else this.toasts.push('🍞 Ejército alimentado', 'Tus tropas vuelven a combatir a tu lado.')
+      if (this.progress.kingdom.army.hungry) this.toasts.push(t('gw.hungry.title'), t('gw.hungry.body'))
+      else this.toasts.push(t('gw.fed.title'), t('gw.fed.body'))
       this.refreshStats('keepRatio')
       this.requestSave()
     }
-    if (r.hours >= 0.25 && r.wheatEaten > 0) this.toasts.push('🍖 Raciones del ejército', `Tus tropas comieron ${formatNumber(r.wheatEaten)} 🌾`)
+    if (r.hours >= 0.25 && r.wheatEaten > 0) this.toasts.push(t('gw.rations.title'), t('gw.rations.body', { n: formatNumber(r.wheatEaten) }))
     if (out.wood + out.stone + out.wheat <= 0) return
     // La Piedra producida no lleva la Guardia Dominical (nunca multiplica lo offline).
     if (out.stone > 0) this.bastion.addProduced(out.stone)
@@ -2517,9 +2518,9 @@ export class GameWorld {
     if (gain.levelsGained === 0) return
     const level = p.mastery[id].level
     const minLevel = Math.min(p.mastery.warrior.level, p.mastery.archer.level, p.mastery.mage.level)
-    this.fx.text(`Maestría ${level}`, x, y - 50, 'levelUp', '#c4b5fd')
+    this.fx.text(t('gw.mastery', { level }), x, y - 50, 'levelUp', '#c4b5fd')
     const perk = gain.perks[gain.perks.length - 1]
-    this.fx.notify(perk ? `${perk.icon} ${getClass(id).name}: ¡${perk.name}! ${perk.text}` : `${getClass(id).name} alcanza Maestría ${level}`, perk ? 5 : 3)
+    this.fx.notify(perk ? t('gw.masteryPerk', { icon: perk.icon, hero: getClass(id).name, perk: perk.name, text: perk.text }) : t('gw.masteryUp', { hero: getClass(id).name, level }), perk ? 5 : 3)
     this.fx.bus.emit({ type: 'mastery_up', classId: id, level, minLevel })
     this.refreshStats('keepRatio')
   }
@@ -2572,7 +2573,7 @@ export class GameWorld {
       // Cofre de bonificación.
       const chest = Math.round(15 * waveScale(enemy.wave, WAVE_SCALING.reward) * this.pomodoro.bonusMult * sunday.goldMultiplier)
       this.addGold(chest)
-      this.fx.text(`¡Cofre! +${formatNumber(chest)}🪙`, x, top - 26, 'gold')
+      this.fx.text(t('gw.chestGold', { gold: formatNumber(chest) }), x, top - 26, 'gold')
       this.fx.particles.coins(x, top, 6)
       this.pomodoro.bossDefeated()
       this.fx.bus.emit({ type: 'pomodoro_completed' })
@@ -2608,10 +2609,10 @@ export class GameWorld {
     const def = REGIONS[r.region]
     this.addEmblems(bossEmblems(r.tier, r.firstClear), this.hero.centerX, this.hero.feetY - this.hero.height - 30)
     this.fx.notify(def.bossNarrative.defeatLine, 4)
-    this.toasts.push(`Expedición completada · Nv.${r.tier}`, r.crisis ? `${def.name} · 🔥 Crisis resuelta` : def.name)
+    this.toasts.push(t('gw.expDone', { tier: r.tier }), r.crisis ? t('gw.crisisDone', { name: def.name }) : def.name)
     this.fx.bus.emit({ type: 'expedition_completed', region: r.region, tier: r.tier, crisis: r.crisis, firstClear: r.firstClear })
     if (r.sealGained) {
-      this.toasts.push('🔰 ¡Sello obtenido!', def.seal)
+      this.toasts.push(t('gw.seal'), def.seal)
       this.fx.bus.emit({ type: 'seal_obtained', region: r.region })
     }
     if (r.chapter) this.toasts.push(`📜 ${def.name}`, def.storyChapters[r.chapter])
@@ -2629,8 +2630,8 @@ export class GameWorld {
     for (const act of fresh) this.fx.bus.emit({ type: 'story_act_unlocked', act: act.id })
     const first = fresh[0]
     // Guardados con progreso previo: un solo aviso en vez de una ráfaga.
-    if (fresh.length === 1 && first) this.toasts.push('📖 Nuevo acto en la Crónica', `${first.title} · Menú → Progreso`, 6, '#fde68a')
-    else this.toasts.push('📖 Crónica del Reino', `${fresh.length} actos por leer · Menú → Progreso`, 6, '#fde68a')
+    if (fresh.length === 1 && first) this.toasts.push(t('gw.newAct'), t('gw.newActBody', { title: first.title }), 6, '#fde68a')
+    else this.toasts.push(t('gw.chronicle'), t('gw.actsToRead', { n: fresh.length }), 6, '#fde68a')
     this.requestSave()
   }
 
@@ -2654,7 +2655,7 @@ export class GameWorld {
   /** Abre las regiones cuyas condiciones ya se cumplen (nivel, Sellos, expediciones). */
   private checkRegionUnlocks(): void {
     for (const id of this.expedition.refreshUnlocks(this.progress.level)) {
-      this.toasts.push('🗺️ Nueva región en el Mapa', REGIONS[id].name)
+      this.toasts.push(t('gw.newRegion'), REGIONS[id].name)
       this.fx.bus.emit({ type: 'region_unlocked', region: id })
     }
   }
@@ -2675,21 +2676,21 @@ export class GameWorld {
     this.refreshStats('full')
     const h = this.hero
     if (h.dead) h.revive()
-    this.fx.text(`¡Nivel ${p.level}!`, h.centerX, h.feetY - h.height - 20, 'levelUp')
+    this.fx.text(t('gw.levelUp', { level: p.level }), h.centerX, h.feetY - h.height - 20, 'levelUp')
     this.fx.particles.goldenAura(h.centerX, h.feetY, h.width + 8)
     this.fx.events.push({ type: 'levelUp', level: p.level })
     this.fx.bus.emit({ type: 'level_up', level: p.level })
     const milestone = p.level % LEVEL_MILESTONE_EVERY === 0
     this.levelBanner = {
-      title: `¡NIVEL ${p.level} ALCANZADO!`,
-      subtitle: milestone ? '🎁 Cofre de Hito · Vida restaurada' : 'Vida restaurada · Más fuerza y aguante',
+      title: t('gw.levelBanner', { level: p.level }),
+      subtitle: milestone ? t('gw.levelMilestone') : t('gw.levelRestored'),
       time: 0,
     }
     // Cofre de Hito cada 5 niveles: mínimo Raro (Épico en múltiplos de 10).
     if (milestone) {
       const g = this.items.grantGuaranteed(this.dropContext(), p.level % 10 === 0 ? 'epic' : 'rare')
       this.presentDrop(g, h.centerX + 20, h.feetY - h.height, false)
-      this.toasts.push(`🎁 Cofre de Hito · Nv. ${p.level}`, `${g.item.name} (${RARITIES[g.item.rarity].label})`)
+      this.toasts.push(t('gw.milestoneChest', { level: p.level }), `${itemName(g.item)} (${RARITIES[g.item.rarity].label})`)
     }
     this.checkRegionUnlocks()
   }
@@ -2767,7 +2768,7 @@ export class GameWorld {
     this.fx.bus.emit({ type: 'weapon_looted', rarity: item.rarity })
     if (countsForQuests) this.fx.bus.emit({ type: 'item_looted', rarity: item.rarity })
     const color = RARITIES[item.rarity].color
-    this.fx.text(`¡${item.name}!`, x, top - 40, 'loot', color)
+    this.fx.text(t('gw.exclaim', { text: itemName(item) }), x, top - 40, 'loot', color)
     const rank = rarityIndex(item.rarity)
     if (rank >= rarityIndex('epic')) {
       this.fx.beam(x, color)
@@ -2783,13 +2784,13 @@ export class GameWorld {
     if (rank >= rarityIndex('legendary')) {
       this.fx.events.push({ type: 'rareDrop', rarity: item.rarity })
       const serial = item.serial !== undefined ? ` · ${formatSerial(item.serial)}` : ''
-      this.toasts.push(`✦ ${RARITIES[item.rarity].label}${serial}`, item.name, 5, color)
+      this.toasts.push(`✦ ${RARITIES[item.rarity].label}${serial}`, itemName(item), 5, color)
     } else {
       this.fx.events.push({ type: 'loot', rarity: item.rarity })
     }
     if (!g.stored.added) {
       this.addGold(g.stored.soldFor)
-      this.fx.text(`Bóveda llena: +${g.stored.soldFor}🪙`, x, top - 54, 'info')
+      this.fx.text(t('gw.vaultFull', { gold: g.stored.soldFor }), x, top - 54, 'info')
     }
   }
 

@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { isLocale } from '../src/i18n/types'
 import {
   IpcChannel,
   isSteamStatus,
@@ -84,7 +85,7 @@ const api: TaskbarHeroApi = {
       muted: settings.muted === true,
       activityEnabled: settings.activityEnabled === true,
       openAtLogin: settings.openAtLogin === true,
-      locale: settings.locale === 'en' ? 'en' : 'es',
+      locale: isLocale(settings.locale) ? settings.locale : 'es',
     })
   },
   onSetPaused: (listener) => subscribe(IpcChannel.SetPaused, (p) => p === true, listener),

@@ -19,6 +19,7 @@ import {
   type Item,
   type ItemSlot,
   type ItemStatKey,
+  itemName,
 } from '../game/items/ItemCatalog'
 import { attunement, isPurchased } from '../game/items/PurchaseRules'
 import { countSetPieces, setOfDef } from '../game/ItemSets'
@@ -320,7 +321,7 @@ export class EquipmentTab implements Tab {
           },
         },
         h('div', { class: 'slot-icon' }, iconImg(SLOT_ICON[item.slot], 'slot-pix')),
-        h('div', { class: 'slot-name', style: `color:${color}` }, item.name, item.enchant ? ` [${ENCHANTS[item.enchant].name}]` : ''),
+        h('div', { class: 'slot-name', style: `color:${color}` }, itemName(item), item.enchant ? ` [${ENCHANTS[item.enchant].name}]` : ''),
         h('div', { class: 'muted small' }, mainStat(item)),
       ),
     )
@@ -354,7 +355,7 @@ export class EquipmentTab implements Tab {
                 this.refresh(this.world)
               },
             },
-            h('span', { style: `color:${color}` }, iconImg(SLOT_ICON[w.slot]), ` ${w.name}`),
+            h('span', { style: `color:${color}` }, iconImg(SLOT_ICON[w.slot]), ` ${itemName(w)}`),
             h(
               'span',
               { class: 'muted small' },

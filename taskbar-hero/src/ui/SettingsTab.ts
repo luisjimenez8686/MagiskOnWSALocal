@@ -4,7 +4,7 @@ import { isWeatherMode, WEATHER_MODE_LABEL, type WeatherMode } from '../game/wor
 import { BACKGROUND, isSceneTime, SCENE_TIME_LABEL, type SceneTime } from '../game/world/BackgroundSystem'
 import type { GameWorld } from '../game/GameWorld'
 import { exportSteamItemDefsJson } from '../game/integrations/InventoryBridge'
-import { getLocale, t, type Locale } from '../i18n'
+import { getLocale, isLocale, LOCALE_INFO, LOCALES, t, type Locale } from '../i18n'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import { bindPlaceholder, topt, tx } from './i18nDom'
 
@@ -118,18 +118,17 @@ export class SettingsTab implements Tab {
       ...(Object.keys(SCENE_TIME_LABEL) as SceneTime[]).map((k) => topt(k, `settings.sceneTime.${k}`)),
     )
     this.music = new MusicSection(world, cb)
-    // Los nombres de idioma van siempre en su propio idioma.
+    // Los nombres de idioma van siempre en su propio idioma; la lista sale de LOCALE_INFO.
     this.language = h(
       'select',
       {
         onchange: () => {
           const v = this.language.value
-          if (v === 'es' || v === 'en') cb.onSettingsChange({ locale: v satisfies Locale })
+          if (isLocale(v)) cb.onSettingsChange({ locale: v satisfies Locale })
           cb.playClick()
         },
       },
-      h('option', { value: 'es' }, 'Español'),
-      h('option', { value: 'en' }, 'English'),
+      ...LOCALES.map((l) => h('option', { value: l }, LOCALE_INFO[l].native)),
     )
     this.weatherOn = h('input', {
       type: 'checkbox',

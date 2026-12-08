@@ -1,8 +1,12 @@
+import { esWorld } from './es.world'
+import { esItems } from './es.items'
 /**
  * Diccionario base (español). Las claves de este archivo definen `TranslationKey`: cualquier otro
  * idioma debe tener exactamente las mismas. Interpolación con `{variable}`.
  */
 export const es = {
+  ...esWorld,
+  ...esItems,
   // ---------------------------------------------------------------- ui.* (navegación y HUD)
   'ui.tab.map': 'Mapa',
   'ui.tab.upgrades': 'Mejoras',

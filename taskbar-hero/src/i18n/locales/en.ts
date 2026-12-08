@@ -1,7 +1,11 @@
+import { enWorld } from './en.world'
+import { enItems } from './en.items'
 import type { Dictionary } from '../types'
 
 /** English. Must have exactly the same keys as `es.ts` (TypeScript enforces it). */
 export const en: Dictionary = {
+  ...enWorld,
+  ...enItems,
   // ---------------------------------------------------------------- ui.*
   'ui.tab.map': 'Map',
   'ui.tab.upgrades': 'Upgrades',
