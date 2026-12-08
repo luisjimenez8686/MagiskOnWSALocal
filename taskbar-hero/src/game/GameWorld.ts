@@ -188,6 +188,11 @@ export class GameWorld {
   /** Carga de energía sin el Bardo (Bastión + herramientas + set). */
   private baseChargeMult = 1
   private bardHealAcc = 0
+  /**
+   * Ventana oculta con la tecla del jefe (tick de 1 Hz): los temporizadores de los Encuentros de
+   * Camino no avanzan. Lo fija main.ts; la lógica nunca consulta el DOM.
+   */
+  backgrounded = false
   /** Piezas válidas de cada set del líder (tooltip y guardado). */
   setCounts: SetCounts = { oak_frontier: 0, dragon_forge: 0, tide_frost: 0, astral_chronicler: 0 }
   /** Bonos de los Talentos de la clase actual (se recalculan con las stats). */
@@ -721,6 +726,7 @@ export class GameWorld {
       this.worldEvents.hitGoblin(x, y) ||
       this.worldEvents.hitMerchant(x, y) ||
       this.worldEvents.hitAltar(x, y) !== null ||
+      this.worldEvents.hitAltarBody(x, y) ||
       this.fx.drops.hitTest(x, y) >= 0 ||
       this.combat.enemy?.hitTest(x, y) === true ||
       this.hero.hitTest(x, y) ||
@@ -742,6 +748,11 @@ export class GameWorld {
     const blessing = this.worldEvents.hitAltar(x, y)
     if (blessing) {
       this.chooseBlessing(blessing)
+      return true
+    }
+    if (this.worldEvents.hitAltarBody(x, y)) {
+      const r = this.worldEvents.road
+      if (r) this.fx.events.push({ type: 'altarOpened', x: r.centerX, y: r.feetY - r.height })
       return true
     }
     const drop = this.fx.drops.hitTest(x, y)
@@ -1424,6 +1435,8 @@ export class GameWorld {
 
   /** Lanza un Encuentro de Camino (temporizador o botón de prueba). */
   triggerRoadEvent(kind: RoadKind): void {
+    // La caravana nunca acompaña a una oleada de Jefe (también desde el botón de prueba).
+    if (kind === 'caravan' && this.expedition.isBossStage) kind = 'bard'
     const ev = this.worldEvents
     ev.goblin = null
     ev.merchant = null
@@ -1434,7 +1447,12 @@ export class GameWorld {
 
   private updateRoadEvents(dt: number): void {
     const ev = this.worldEvents
-    const start = ev.updateRoad(dt, !this.scene.inBastion && !this.combat.resting)
+    const start = ev.updateRoad(
+      dt,
+      !this.scene.inBastion && !this.combat.resting,
+      this.backgrounded,
+      this.expedition.isBossStage,
+    )
     if (start) this.triggerRoadEvent(start)
     // Bardo: +25% de carga de energía y +2% de vida máxima por segundo mientras toca.
     const bard = ev.bardPlaying && !this.scene.inBastion
@@ -1457,9 +1475,11 @@ export class GameWorld {
     return this.worldEvents.blessing === kind ? 1 + ROAD_EVENTS.blessingPct : 1
   }
 
-  private chooseBlessing(choice: BlessingKind): void {
+  /** Elige la bendición del Altar (orbes del canvas o mini-popover). Ignora si no hay Altar pendiente. */
+  chooseBlessing(choice: BlessingKind): void {
     const ev = this.worldEvents
     const r = ev.road
+    if (!r || r.kind !== 'altar' || r.resolved) return
     ev.bless(choice)
     if (r) {
       this.fx.particles.puff(r.centerX, r.feetY - r.height, choice === 'gold' ? ['#fde047', '#facc15', '#fff7cc'] : ['#93c5fd', '#c4b5fd', '#ffffff'], 12, 14)

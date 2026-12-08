@@ -17,6 +17,7 @@ import { createProceduralLibrary, loadExternalSprites } from './render/sprites/A
 import { MenuPanel } from './ui/MenuPanel'
 import { ModalHost } from './ui/Modal'
 import { showMerchantModal, showOfflineModal } from './ui/WorldModals'
+import { AltarPopover } from './ui/AltarPopover'
 import { showStoryModal } from './ui/StoryModal'
 import { showStatsCardModal } from './ui/StatsCardModal'
 import type { TwitchControl } from './ui/types'
@@ -232,6 +233,7 @@ onLocaleChange(() => {
 })
 
 const modal: ModalHost = new ModalHost(uiRoot)
+const altarPopover = new AltarPopover(uiRoot, world, () => playClick())
 const playClick = (): void => sound.play('click')
 if (world.pendingOffline) showOfflineModal(modal, world, world.pendingOffline, playClick)
 
@@ -270,6 +272,11 @@ function handleEvents(): void {
       continue
     }
     if (e.type === 'merchantOpened') showMerchantModal(modal, world, playClick)
+    if (e.type === 'altarOpened') {
+      sound.play('click')
+      altarPopover.show(e.x, e.y, canvasTop)
+      continue
+    }
     if (e.type === 'ultimate') {
       sound.play(e.kind === 'holy' || e.kind === 'banner' ? 'ultHoly' : e.kind === 'arrowRain' || e.kind === 'hunterShot' ? 'ultArrowRain' : 'ultMeteor')
       continue
@@ -314,6 +321,7 @@ const loop = new GameLoop({
       syncMusic()
       // El mercader se fue con el modal abierto.
       if (modal.current === 'merchant' && !world.worldEvents.merchant) modal.hide()
+      altarPopover.sync()
     }
   },
   render: () => {
@@ -361,6 +369,9 @@ function hiddenTick(): void {
 }
 
 function setHiddenTicker(on: boolean): void {
+  // Oculta (tecla del jefe / minimizada): los Encuentros de Camino congelan sus temporizadores.
+  world.backgrounded = on
+  if (on) altarPopover.hide()
   if (on && hiddenTimer === null) {
     hiddenLast = performance.now()
     hiddenTimer = window.setInterval(hiddenTick, HIDDEN_TICK_MS)

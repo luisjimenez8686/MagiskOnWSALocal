@@ -21,6 +21,8 @@ export type GameEvent =
   | { type: 'merchantOpened' }
   /** Encuentro de Camino: aparición (o bendición elegida en el Altar). */
   | { type: 'roadEvent'; kind: 'altar' | 'bard' | 'caravan' }
+  /** Clic en el Altar: la UI abre el mini-popover de bendición anclado en (x, y) lógicos del canvas. */
+  | { type: 'altarOpened'; x: number; y: number }
   | { type: 'achievement' }
   | { type: 'questReady' }
   | { type: 'guildChest' }

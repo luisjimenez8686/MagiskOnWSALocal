@@ -1831,3 +1831,46 @@ button.lock .pix-icon {
 .pet-stage[data-stage='2'] { color: #1b1206; background: #f2c14e; border-color: #fff3c4; }
 .pet-note { color: #fca5a5; }
 .small-btn.pet-feed { font-size: 10px; }
+
+/* ---------- Mini-popover del Altar del Reino (Encuentros de Camino) ---------- */
+.altar-popover {
+  position: fixed;
+  z-index: 40;
+  width: 168px;
+  box-sizing: border-box;
+  padding: 6px 8px 7px;
+  background: linear-gradient(#3b2a1a, #24170d);
+  border: 2px solid #8a5a2b;
+  box-shadow: 0 0 0 1px #e8c873 inset, 0 3px 8px rgba(0, 0, 0, 0.55);
+  border-radius: 6px;
+  color: #f5e6c4;
+  font: 600 10px/1.2 system-ui, sans-serif;
+  text-align: center;
+  pointer-events: auto;
+}
+.altar-popover[hidden] { display: none; }
+.altar-popover-title { margin: 0 12px 5px; color: #fde68a; text-shadow: 0 1px 0 #000; }
+.altar-popover-row { display: flex; gap: 6px; }
+.altar-popover .altar-bless {
+  flex: 1;
+  padding: 5px 0;
+  border: 1px solid #5c3b1a;
+  border-radius: 4px;
+  font: 700 11px/1 system-ui, sans-serif;
+  cursor: pointer;
+  color: #1b1208;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.altar-popover .altar-bless-xp { background: linear-gradient(#bfdbfe, #818cf8); }
+.altar-popover .altar-bless-gold { background: linear-gradient(#fef08a, #eab308); }
+.altar-popover .altar-bless:hover { filter: brightness(1.12); }
+.altar-popover-close {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  border: 0;
+  background: none;
+  color: #e8c873;
+  font: 700 12px/1 system-ui, sans-serif;
+  cursor: pointer;
+}

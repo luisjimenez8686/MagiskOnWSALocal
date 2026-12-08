@@ -20,8 +20,8 @@ export type WorldEventKind = 'goblin' | 'merchant'
  * nunca a la vez que el goblin o el mercader y como mucho uno.
  */
 export const ROAD_EVENTS = {
-  minInterval: 15 * 60,
-  maxInterval: 25 * 60,
+  minInterval: 16 * 60,
+  maxInterval: 24 * 60,
   altarDuration: 45,
   bardDuration: 90,
   /** La caravana se marcha si la oleada no termina en este tiempo. */
@@ -41,6 +41,8 @@ export const ROAD_EVENTS = {
 
 export type RoadKind = 'altar' | 'bard' | 'caravan'
 export const ROAD_KINDS: readonly RoadKind[] = ['altar', 'bard', 'caravan']
+/** Encuentros posibles en una oleada de Jefe: la caravana nunca acompaña al Jefe. */
+export const ROAD_KINDS_BOSS: readonly RoadKind[] = ['altar', 'bard']
 export type BlessingKind = 'xp' | 'gold'
 
 /** Tamaño lógico (en pantalla) de cada encuentro; el arte nativo se dibuja a x2. */
@@ -202,14 +204,17 @@ export class WorldEventSystem {
 
   /**
    * Avanza el encuentro y la bendición. `active`: juego activo (ni Bastión ni descanso).
+   * `frozen`: ventana oculta con la tecla del jefe; los temporizadores de encuentros no avanzan.
+   * `bossWave`: oleada de Jefe, donde nunca aparece la caravana.
    * Devuelve el tipo que debe empezar en este frame (o null).
    */
-  updateRoad(dt: number, active: boolean): RoadKind | null {
+  updateRoad(dt: number, active: boolean, frozen: boolean, bossWave: boolean): RoadKind | null {
     const st = this.roadState
     if (st.blessingLeft > 0) {
       st.blessingLeft = Math.max(0, st.blessingLeft - dt)
       if (st.blessingLeft === 0) st.blessing = null
     }
+    if (frozen) return null
     const r = this.road
     if (r) {
       r.anim.update(dt)
@@ -220,7 +225,7 @@ export class WorldEventSystem {
     if (!active || this.goblin || this.merchant) return null
     st.timer -= dt
     if (st.timer > 0) return null
-    return pick(this.rng, ROAD_KINDS)
+    return pick(this.rng, bossWave ? ROAD_KINDS_BOSS : ROAD_KINDS)
   }
 
   /** Marca el encuentro como resuelto y lo desvanece. */
@@ -247,6 +252,13 @@ export class WorldEventSystem {
     if (pointInRect(x, y, this.orbRect('gold'), 2)) return 'gold'
     if (pointInRect(x, y, this.orbRect('xp'), 2)) return 'xp'
     return null
+  }
+
+  /** Clic sobre el propio Altar (abre el selector de bendición). */
+  hitAltarBody(x: number, y: number): boolean {
+    const r = this.road
+    if (!r || r.kind !== 'altar' || r.resolved) return false
+    return pointInRect(x, y, { x: r.x, y: r.feetY - r.height, width: r.width, height: r.height }, 2)
   }
 
   /** Activa la bendición elegida en el Altar. */
