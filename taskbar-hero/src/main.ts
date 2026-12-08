@@ -1,5 +1,6 @@
 import './style.css'
 import './ui/ui.css'
+import { AmbientSoundscape } from './audio/AmbientSoundscape'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
 import { GameLoop } from './engine/GameLoop'
 import { GAME_HEIGHT, MAX_DT, SAVE } from './game/config'
@@ -93,6 +94,7 @@ if (saveOutcome.recovered) {
 
 // ---------- Audio y ajustes ----------
 const sound = new SoundSystem()
+const ambient = new AmbientSoundscape()
 
 function applySettings(s: Settings): void {
   sound.setVolume(s.volume)
@@ -325,6 +327,7 @@ const loop = new GameLoop({
     } else if (world.saveRequested) persist()
     // Las entidades se mueven bajo un cursor quieto: reevaluar el click-through cada frame.
     clickThrough.evaluate()
+    updateDim()
     uiTimer += dt
     if (uiTimer >= 0.2) {
       uiTimer = 0
@@ -337,6 +340,7 @@ const loop = new GameLoop({
       if (modal.current === 'merchant' && !world.worldEvents.merchant) modal.hide()
       altarPopover.sync()
       relicPopover.sync()
+      syncAmbient()
     }
   },
   render: () => {
@@ -396,6 +400,31 @@ function setHiddenTicker(on: boolean): void {
   }
 }
 
+/** Paisajes sonoros: siguen bioma/clima; silencio con mute, en el descanso del Pomodoro y oculto/pausado. */
+function syncAmbient(quiet = false): void {
+  const s = world.settings
+  ambient.update({
+    biome: world.biome.current.id,
+    weather: world.weather.enabled ? world.weather.kind : 'clear',
+    enabled: s.ambientOn,
+    muted: s.muted,
+    volume: s.ambientVolume,
+    quiet: quiet || world.pomodoroBreak,
+  })
+}
+
+/** "Atenuar al pasar el cursor": canvas al 30% sobre la franja si no hay nada clicable y el panel está cerrado. */
+let dimmed = false
+const gameCanvas: HTMLCanvasElement = canvas
+function updateDim(): void {
+  const c = clickThrough.cursorPos
+  const want =
+    world.settings.dimOnHover && !menu.isOpen && c !== null && c.y >= canvasTop && c.y <= canvasTop + gameCanvas.clientHeight && !clickThrough.isInteractive
+  if (want === dimmed) return
+  dimmed = want
+  gameCanvas.classList.toggle('dimmed', want)
+}
+
 let paused = false
 /** Oculta por la tecla del jefe (aviso explícito del proceso principal). */
 let hiddenByBossKey = false
@@ -407,6 +436,7 @@ function applyRunState(): void {
   setHiddenTicker(!paused && !visible)
   if (shouldRun) loop.start()
   else loop.stop()
+  syncAmbient(!shouldRun)
 }
 
 bridge?.onSetPaused((value) => {

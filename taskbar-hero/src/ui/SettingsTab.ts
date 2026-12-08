@@ -10,8 +10,13 @@ import { bindPlaceholder, topt, tx } from './i18nDom'
 
 
 /** Ajustes booleanos de la expansión AM que se muestran como casillas. */
-type ExpToggleKey = 'autoRelic'
-const EXP_TOGGLES: ReadonlyArray<readonly [ExpToggleKey, TranslationKey]> = [['autoRelic', 'settings.autoRelic']]
+type ExpToggleKey = 'autoRelic' | 'dimOnHover' | 'ambientOn' | 'banterOn'
+const EXP_TOGGLES: ReadonlyArray<readonly [ExpToggleKey, TranslationKey]> = [
+  ['autoRelic', 'settings.autoRelic'],
+  ['dimOnHover', 'settings.dimOnHover'],
+  ['banterOn', 'settings.banterOn'],
+]
+const AMBIENT_TOGGLE: readonly [ExpToggleKey, TranslationKey] = ['ambientOn', 'settings.ambientOn']
 
 /** Descarga el JSON de itemdefs de Steam Inventory Service generado desde ItemCatalog. */
 function exportItemDefs(): void {
@@ -48,6 +53,8 @@ export class SettingsTab implements Tab {
   private readonly music: MusicSection
   private readonly weatherMode: HTMLSelectElement
   private readonly volumeLabel = h('span', { class: 'muted' })
+  private readonly ambientVolume: HTMLInputElement
+  private readonly ambientLabel = h('span', { class: 'muted' })
   private readonly muted: HTMLInputElement
   private readonly activity: HTMLInputElement
   private readonly login: HTMLInputElement
@@ -77,6 +84,14 @@ export class SettingsTab implements Tab {
       max: 100,
       step: 1,
       oninput: () => cb.onSettingsChange({ volume: Number(this.volume.value) / 100 }),
+      onchange: () => cb.playClick(),
+    })
+    this.ambientVolume = h('input', {
+      type: 'range',
+      min: 0,
+      max: 100,
+      step: 1,
+      oninput: () => cb.onSettingsChange({ ambientVolume: Number(this.ambientVolume.value) / 100 }),
       onchange: () => cb.playClick(),
     })
     this.muted = h('input', { type: 'checkbox', onchange: () => cb.onSettingsChange({ muted: this.muted.checked }) })
@@ -234,6 +249,13 @@ export class SettingsTab implements Tab {
       h('div', { class: 'section' }, tx('settings.section.language')),
       h('label', { class: 'row' }, h('span', { class: 'grow' }, tx('settings.language')), this.language),
       h('label', { class: 'row' }, h('span', { class: 'grow' }, tx('settings.sfxVolume'), ' ', this.volumeLabel), this.volume),
+      (() => {
+        const [key, label] = AMBIENT_TOGGLE
+        const box = h('input', { type: 'checkbox', onchange: () => cb.onSettingsChange({ [key]: box.checked }) })
+        this.expToggles.push([key, box])
+        return h('label', { class: 'row' }, box, h('span', { class: 'grow' }, tx(label)))
+      })(),
+      h('label', { class: 'row' }, h('span', { class: 'grow' }, tx('settings.ambientVolume'), ' ', this.ambientLabel), this.ambientVolume),
       h('label', { class: 'row' }, this.muted, h('span', { class: 'grow' }, tx('settings.mute'))),
       h('label', { class: 'row' }, this.activity, h('span', { class: 'grow' }, tx('settings.activity'))),
       h('div', { class: 'muted small indent' }, tx('settings.activityHint')),
@@ -321,6 +343,8 @@ export class SettingsTab implements Tab {
     // No pisar el slider mientras el usuario lo arrastra.
     if (document.activeElement !== this.volume) this.volume.value = String(Math.round(s.volume * 100))
     setText(this.volumeLabel, `${Math.round(s.volume * 100)}%`)
+    if (document.activeElement !== this.ambientVolume) this.ambientVolume.value = String(Math.round(s.ambientVolume * 100))
+    setText(this.ambientLabel, `${Math.round(s.ambientVolume * 100)}%`)
     this.muted.checked = s.muted
     this.activity.checked = s.activityEnabled
     this.login.checked = s.openAtLogin

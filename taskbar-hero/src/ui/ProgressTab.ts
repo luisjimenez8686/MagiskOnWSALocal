@@ -1,3 +1,4 @@
+import { DeskSection } from './DeskSection'
 import { MusicSection } from './MusicSection'
 import { POMODORO } from '../game/config'
 import { formatClock } from '../game/format'
@@ -38,14 +39,17 @@ export class ProgressTab implements Tab {
   private readonly streak: StreakSection
   private readonly story: StorySection
   private readonly music: MusicSection
+  private readonly desk: DeskSection
 
   constructor(world: GameWorld, cb: UiCallbacks) {
     this.quests = new QuestBoardSection(world, cb)
     this.streak = new StreakSection(world, cb)
     this.story = new StorySection(world, cb)
     this.music = new MusicSection(world, cb, true)
+    this.desk = new DeskSection(world, cb)
     this.start = h('button', {
       onclick: () => {
+        world.setPomoCycle('off')
         world.startPomodoro(POMODORO.defaultSeconds)
         cb.playClick()
         this.refresh(world)
@@ -64,6 +68,7 @@ export class ProgressTab implements Tab {
       class: 'small-btn',
       onclick: () => {
         world.cancelPomodoro()
+        world.setPomoCycle('off')
         cb.playClick()
         this.refresh(world)
       },
@@ -100,6 +105,7 @@ export class ProgressTab implements Tab {
         h('div', { class: 'row gap' }, this.start, this.test, this.cancel),
         h('div', { class: 'muted small' }, t('pomo.hint')),
       ),
+      this.desk.el,
       this.music.el,
       this.streak.el,
       this.quests.el,
@@ -120,6 +126,7 @@ export class ProgressTab implements Tab {
 
   refresh(world: GameWorld): void {
     this.music.refresh()
+    this.desk.refresh()
     const pomo = world.pomodoro
     const remaining = world.pomodoroRemaining()
     setText(this.clock, pomo.state === 'focus' ? formatClock(remaining) : pomo.state === 'boss_fight' ? t('pomo.bossClock') : formatClock(POMODORO.defaultSeconds))

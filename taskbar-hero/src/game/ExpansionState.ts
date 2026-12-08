@@ -6,6 +6,7 @@ import { newRiftState, parseRift, type RiftState } from './WeeklyRiftSystem'
 import { newAutoForgeState, parseAutoForge, type AutoForgeState } from './AutoForgeSystem'
 import { newAlchemyState, parseAlchemy, type AlchemyState } from './AlchemySystem'
 import { newLoadoutState, parseLoadouts, type LoadoutState } from './LoadoutSystem'
+import { newDeskState, parseDesk, type DeskState } from './DeskSystem'
 
 /** Despliegue del ejército: total (come y ataca siempre) o Guarnición (solo contra Élites/Jefes). */
 export type ArmyMode = 'full' | 'garrison'
@@ -29,6 +30,7 @@ export interface ExpansionState {
   autoForge: AutoForgeState
   alchemy: AlchemyState
   loadouts: LoadoutState
+  desk: DeskState
 }
 
 export function newExpansionState(): ExpansionState {
@@ -42,6 +44,7 @@ export function newExpansionState(): ExpansionState {
     autoForge: newAutoForgeState(),
     alchemy: newAlchemyState(),
     loadouts: newLoadoutState(),
+    desk: newDeskState(),
   }
 }
 
@@ -71,5 +74,6 @@ export function parseExpansion(v: unknown): ExpansionState {
     autoForge: parseAutoForge(o['autoForge']),
     alchemy: parseAlchemy(o['alchemy']),
     loadouts: parseLoadouts(o['loadouts']),
+    desk: parseDesk(o['desk']),
   }
 }

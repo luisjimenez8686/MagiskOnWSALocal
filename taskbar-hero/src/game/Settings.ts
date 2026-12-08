@@ -56,6 +56,13 @@ export interface Settings {
   locale: Locale | null
   /** Expansión AM: elegir sola la Reliquia óptima al ofrecerse. */
   autoRelic: boolean
+  /** Atenuar el canvas al 30% con el cursor encima (sin entidad clicable y con el panel cerrado). */
+  dimOnHover: boolean
+  /** Paisajes sonoros del bioma/clima y su volumen 0..1. */
+  ambientOn: boolean
+  ambientVolume: number
+  /** Charlas del trío cada 4–7 min. */
+  banterOn: boolean
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -84,6 +91,10 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   musicTracks: [],
   locale: null,
   autoRelic: false,
+  dimOnHover: false,
+  ambientOn: true,
+  ambientVolume: 0.35,
+  banterOn: true,
 }
 
 export function sanitizeSettings(raw: unknown): Settings {
@@ -134,5 +145,12 @@ export function sanitizeSettings(raw: unknown): Settings {
       : [],
     locale: isLocale(r['locale']) ? r['locale'] : null,
     autoRelic: typeof r['autoRelic'] === 'boolean' ? r['autoRelic'] : DEFAULT_SETTINGS.autoRelic,
+    dimOnHover: typeof r['dimOnHover'] === 'boolean' ? r['dimOnHover'] : DEFAULT_SETTINGS.dimOnHover,
+    ambientOn: typeof r['ambientOn'] === 'boolean' ? r['ambientOn'] : DEFAULT_SETTINGS.ambientOn,
+    ambientVolume:
+      typeof r['ambientVolume'] === 'number' && Number.isFinite(r['ambientVolume'])
+        ? Math.min(1, Math.max(0, r['ambientVolume']))
+        : DEFAULT_SETTINGS.ambientVolume,
+    banterOn: typeof r['banterOn'] === 'boolean' ? r['banterOn'] : DEFAULT_SETTINGS.banterOn,
   }
 }

@@ -98,6 +98,8 @@ import { AUTO_FORGE, noteAutoForge, shouldSellCommons, takeAutoForgeSummary, typ
 import { addBrew, alchemyMods, canStore, drink, ELIXIRS, elixirName, tickAlchemy, type ElixirId } from './AlchemySystem'
 import { LOADOUTS, sanitizeName } from './LoadoutSystem'
 import { ITEM_SLOTS } from './items/ItemCatalog'
+import { CYCLES, ensureDeskDay, setTaskText, toggleTask, type PomoCycle } from './DeskSystem'
+import { INSPIRATION, InspirationTracker } from './InspirationSystem'
 import {
   CITIES,
   cityTitle,
@@ -233,6 +235,10 @@ export class GameWorld {
   private riftStartedAt = 0
   /** Resumen discreto de la Auto-Herrería. */
   private autoForgeSummaryTimer: number = AUTO_FORGE.summaryEvery
+  /** Inspiración del Escriba (solo pulsos genéricos de actividad). */
+  readonly inspiration = new InspirationTracker()
+  /** Cuenta atrás para ir al Bastión tras el Jefe Pomodoro con el ciclo activo (-1 = nada). */
+  private breakTimer = -1
   /** Los otros dos héroes del grupo, en fila detrás del líder. */
   companions: Companion[] = []
   /**
@@ -712,8 +718,10 @@ export class GameWorld {
       this.expedition.ensureCrisis(dayKey(this.now()))
       this.ensureRift()
       this.runAutoForge()
+      if (ensureDeskDay(this.exp.desk, dayKey(this.now()))) this.requestSave()
     }
     this.updateAlchemy(dt)
+    this.updateDesk(dt)
     this.quests.update(dt, {
       trackerEnabled: this.settings.activityEnabled,
       fighting: !this.combat.resting && !this.hero.dead,
@@ -824,6 +832,7 @@ export class GameWorld {
   /** Pulso de actividad laboral (teclado/ratón global). */
   activityPulse(): void {
     this.fx.bus.emit({ type: 'activity_pulse' })
+    this.inspiration.pulse()
     if (this.camp.activity() && this.scene.enteredViaAfk) {
       this.leaveBastion()
       this.fx.notify(t('gw.backToAdventure'), 2)
@@ -1225,6 +1234,7 @@ export class GameWorld {
   /** Vuelve a la expedición aplicando el Bien Descansado acumulado. */
   leaveBastion(): void {
     const seconds = this.scene.leave()
+    this.endBreak()
     this.camp.activity()
     this.combat.resting = false
     if (seconds >= BASTION.restedMinSeconds && this.bastion.restedActive) {
@@ -2661,6 +2671,7 @@ export class GameWorld {
       this.fx.particles.coins(x, top, 6)
       this.pomodoro.bossDefeated()
       this.fx.bus.emit({ type: 'pomodoro_completed' })
+      if (this.exp.desk.cycle !== 'off') this.breakTimer = 2
     } else if (enemy === this.riftEnemy) {
       this.onRiftCleared(x, top)
     } else if (enemy.def.id !== 'chat_boss') {
@@ -2987,12 +2998,92 @@ export class GameWorld {
     return { ok: true, missing }
   }
 
+  // ---------- Tareas del escritorio y ciclo con descanso ----------
+
+  setDeskText(i: number, text: string): void {
+    setTaskText(this.exp.desk, i, text)
+    this.requestSave()
+  }
+
+  /** Marca/desmarca una tarea; las 3 primeras del día dan oro, XP y 1 Piedra de Reino. */
+  toggleDeskTask(i: number): boolean {
+    const desk = this.exp.desk
+    ensureDeskDay(desk, dayKey(this.now()))
+    const r = toggleTask(desk, i)
+    if (r.reward) {
+      const scale = waveScale(this.progress.wave, WAVE_SCALING.reward)
+      const gold = Math.round(40 * scale)
+      const xp = Math.round(25 * scale)
+      this.addGold(gold)
+      this.gainXp(xp)
+      this.bastion.addProduced(1)
+      const h = this.hero
+      this.fx.text(t('desk.reward', { gold: formatNumber(gold), xp: formatNumber(xp) }), h.centerX, h.feetY - h.height - 24, 'gold')
+      this.fx.events.push({ type: 'questReady' })
+      const n = 1 + (desk.totalDone % 4)
+      this.toasts.push(t('story.char.ondo.name'), t(`desk.ondo.${n as 1 | 2 | 3 | 4}`), 5, '#e7e5e4')
+    }
+    this.requestSave()
+    return r.reward
+  }
+
+  setPomoCycle(cycle: PomoCycle): void {
+    this.exp.desk.cycle = cycle
+    this.requestSave()
+  }
+
+  /** Empieza un foco del ciclo elegido (25 o 50 min). */
+  startCycle(cycle: Exclude<PomoCycle, 'off'>): void {
+    this.setPomoCycle(cycle)
+    this.startPomodoro(CYCLES[cycle].focus)
+  }
+
+  /** ¿El grupo descansa en el Bastión por el ciclo? (los paisajes sonoros lo respetan). */
+  get pomodoroBreak(): boolean {
+    return this.exp.desk.onBreak && this.scene.inBastion
+  }
+
+  private updateDesk(dt: number): void {
+    if (this.inspiration.update(dt, this.settings.activityEnabled)) {
+      this.refreshStats('keepRatio')
+      if (this.inspiration.active) {
+        this.fx.notify(t('inspire.on'), 3)
+        this.fx.particles.goldenAura(this.hero.centerX, this.hero.feetY, this.hero.width, 10)
+      }
+    }
+    if (this.breakTimer < 0) return
+    this.breakTimer -= dt
+    if (this.breakTimer > 0) return
+    this.breakTimer = -1
+    const cycle = this.exp.desk.cycle
+    if (cycle === 'off' || this.pomodoro.state !== 'idle') return
+    const rest = CYCLES[cycle].rest
+    if (this.enterBastion(false, rest)) {
+      this.exp.desk.onBreak = true
+      this.toasts.push(t('desk.breakTitle'), t('desk.breakBody', { min: Math.round(rest / 60) }), 5, '#93c5fd')
+      this.requestSave()
+    }
+  }
+
+  /** Fin del descanso: vuelta a la aventura y siguiente foco del ciclo. */
+  private endBreak(): void {
+    const desk = this.exp.desk
+    if (!desk.onBreak) return
+    desk.onBreak = false
+    if (desk.cycle !== 'off' && this.pomodoro.state === 'idle') {
+      this.startPomodoro(CYCLES[desk.cycle].focus)
+      this.fx.notify(t('desk.nextFocus', { min: Math.round(CYCLES[desk.cycle].focus / 60) }), 3)
+    }
+    this.requestSave()
+  }
+
   private computeExpMods(leaderSlots: readonly (Item | null)[]): ExpansionMods {
     const m = newMods()
     addMods(m, runeMods(leaderSlots))
     addMods(m, relicMods(this.exp.relics.active))
     if (this.vow('purist')) m.rarityPct += VOWS.purist.rarityPct
     addMods(m, alchemyMods(this.exp.alchemy))
+    if (this.inspiration.active) addMods(m, INSPIRATION.mods)
     return m
   }
 

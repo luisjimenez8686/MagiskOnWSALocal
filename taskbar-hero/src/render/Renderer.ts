@@ -1,3 +1,4 @@
+import { VOWS } from '../game/VowSystem'
 import { petStageSheet, type PetSpriteKey } from './sprites/HdCreatures'
 import { generateBlessingOrbs, generateRoadArt, ORB_ART, ROAD_ART } from './RoadEncounterArt'
 import { ALTAR_ORB } from '../game/world/WorldEventSystem'
@@ -92,6 +93,9 @@ const MASTERY_LABELS: readonly string[] = Array.from({ length: MASTERY_MAX + 1 }
 const ARMY_ORDER: readonly UnitId[] = ['knights', 'militia', 'clerics', 'crossbowmen', 'archers']
 /** Soldados de cada tipo a dibujar (reutilizado cada frame, sin asignaciones). */
 const ARMY_SHOWN: number[] = [0, 0, 0, 0, 0]
+
+/** Color del aro de la Inspiración del Escriba. */
+const INSPIRE_COLOR = '#fde68a'
 
 export class Renderer {
   /** Contexto de destino actual (se cambia al buffer durante el fundido de escena). */
@@ -428,6 +432,18 @@ export class Renderer {
       ctx.fill()
     }
 
+    // Inspiración del Escriba: aro dorado de 1–2 px que respira (sin asignaciones por frame).
+    if (world.inspiration.active && !hero.dead) {
+      ctx.save()
+      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(performance.now() / 400)
+      ctx.strokeStyle = INSPIRE_COLOR
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.ellipse(hero.centerX, hero.centerY, hero.width * 0.75, hero.height * 0.6, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+    }
+
     const top = this.drawCombatant(hero, sheet, false, 1)
     if (hero.dead) return
     const enchant = world.progress.inventory.equippedByClass[world.progress.classId].weapon?.enchant
@@ -458,6 +474,20 @@ export class Renderer {
         ctx.fillStyle = color
         ctx.fillRect(x + 1, y, 1, 3)
         ctx.fillRect(x, y + 1, 3, 1)
+      }
+    }
+    // Insignias de los Votos cumplidos a la derecha del Rango (cuadros de 4 px con marco).
+    const badges = world.progress.expansion.vows.badges
+    if (badges.length > 0) {
+      const bx = Math.round(hero.centerX + (rank * 5) / 2 + 3)
+      const by = Math.round(barY - 6)
+      for (let i = 0; i < badges.length; i++) {
+        const id = badges[i]
+        if (!id) continue
+        ctx.fillStyle = 'rgba(15, 17, 26, 0.85)'
+        ctx.fillRect(bx + i * 6 - 1, by - 1, 6, 6)
+        ctx.fillStyle = VOWS[id].color
+        ctx.fillRect(bx + i * 6, by, 4, 4)
       }
     }
   }

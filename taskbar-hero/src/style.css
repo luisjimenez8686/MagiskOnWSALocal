@@ -28,3 +28,7 @@ body {
   pointer-events: none;
   image-rendering: pixelated;
 }
+
+/* Atenuar al pasar el cursor (Ajustes): solo opacidad CSS, el hit-testing no cambia. */
+#game { transition: opacity 0.35s ease; }
+#game.dimmed { opacity: 0.3; }

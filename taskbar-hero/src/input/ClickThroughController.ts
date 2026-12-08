@@ -31,6 +31,16 @@ export class ClickThroughController {
     })
   }
 
+  /** Última posición del cursor reenviada (null fuera de la ventana). */
+  get cursorPos(): { readonly x: number; readonly y: number } | null {
+    return this.cursor
+  }
+
+  /** ¿Hay algo interactivo bajo el cursor ahora mismo? */
+  get isInteractive(): boolean {
+    return this.interactive
+  }
+
   addHitTester(tester: HitTester): void {
     this.testers.push(tester)
   }
