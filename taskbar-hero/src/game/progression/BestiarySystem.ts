@@ -94,3 +94,15 @@ export class BestiarySystem {
     return this.kills('tower_wraith') + this.kills('vampire_bat')
   }
 }
+
+/** Rangos de Maestría de Caza (instantánea guardada en v14; siempre se derivan de las bajas). */
+export type HuntRankState = Partial<Record<EnemyTypeId, HuntRank>>
+
+export function huntRanksOf(state: BestiaryState): HuntRankState {
+  const out: HuntRankState = {}
+  for (const id of BESTIARY_IDS) {
+    const r = huntRank(id, state[id] ?? 0)
+    if (r > 0) out[id] = r
+  }
+  return out
+}

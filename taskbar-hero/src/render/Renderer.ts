@@ -1059,7 +1059,10 @@ export class Renderer {
     // Materias primas del Reino junto al oro (la Piedra es la del Bastión).
     const k = p.kingdom
     const res = ` 🪵${formatNumber(k.wood)} 🪨${formatNumber(world.bastion.state.stone)} 🌾${formatNumber(k.wheat)}`
-    let text = `${t('ui.hud.level')} ${p.level} | ${where} | 🪙${formatNumber(p.gold)}${res}${rested}${phaseIcon}`
+    // Bendición del Altar del Reino con sus minutos restantes.
+    const bless = world.worldEvents.blessing
+    const blessing = bless ? ` | ✦ ${t(`road.blessing.${bless}`)} ${Math.ceil(world.worldEvents.roadState.blessingLeft / 60)}m` : ''
+    let text = `${t('ui.hud.level')} ${p.level} | ${where} | 🪙${formatNumber(p.gold)}${res}${rested}${blessing}${phaseIcon}`
     const pomo = world.pomodoro
     let timer = ''
     if (pomo.state === 'focus') timer = ` ${t('ui.hud.focus')} ${formatClock(world.pomodoroRemaining())}`

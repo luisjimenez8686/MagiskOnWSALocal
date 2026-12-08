@@ -33,12 +33,15 @@ import { t } from '../i18n'
 
 type Filter = 'all' | ItemSlot
 
-const FILTERS: readonly { id: Filter; label: string }[] = [
-  { id: 'all', label: 'Todos' },
-  { id: 'weapon', label: 'Armas' },
-  { id: 'armor', label: 'Armaduras' },
-  { id: 'tool', label: 'Herramientas' },
+const FILTERS: readonly { id: Filter; label: 'vault.filter.all' | 'vault.filter.weapon' | 'vault.filter.armor' | 'vault.filter.tool' }[] = [
+  { id: 'all', label: 'vault.filter.all' },
+  { id: 'weapon', label: 'vault.filter.weapon' },
+  { id: 'armor', label: 'vault.filter.armor' },
+  { id: 'tool', label: 'vault.filter.tool' },
 ]
+
+/** Segundos que la Venta rápida espera la confirmación antes de volver a su estado normal. */
+const SELL_CONFIRM_MS = 4000
 
 /** Stat principal compacta para la ficha de la bóveda. */
 /** Nota de un objeto comprado: cuánto rinde con el nivel actual (vacío si se ganó jugando). */
@@ -111,6 +114,9 @@ export class EquipmentTab implements Tab {
   private readonly filterButtons = new Map<Filter, HTMLButtonElement>()
   private filter: Filter = 'all'
   private readonly sellAll: HTMLButtonElement
+  /** Venta rápida armada: el segundo clic (antes de 4 s) vende. */
+  private sellArmedUntil = 0
+  private sellLabel = ''
   private signature = ''
   private readonly forge: ForgeSection
   private readonly pets: PetsSection
@@ -156,24 +162,34 @@ export class EquipmentTab implements Tab {
     const filterRow = h('div', { class: 'seg vault-filters' })
     for (const f of FILTERS) {
       const btn = h('button', {
+        'data-interactive': '',
         onclick: () => {
           this.filter = f.id
           this.signature = ''
           cb.playClick()
           this.refresh(world)
         },
-      }, f.label)
+      }, t(f.label))
       this.filterButtons.set(f.id, btn)
       filterRow.append(btn)
     }
     this.sellAll = h('button', {
-      class: 'small-btn',
-      title: 'Vende todos los objetos Comunes y Poco Comunes de la bóveda (ignora equipados y 🔒)',
+      class: 'small-btn quick-sell',
+      'data-interactive': '',
+      title: t('vault.quickSellHint'),
       onclick: () => {
-        if (world.sellCommonAndUncommon() > 0) cb.playClick()
+        // Primer clic: muestra el oro exacto y pide confirmación; el segundo (antes de 4 s) vende.
+        if (performance.now() > this.sellArmedUntil) {
+          if (world.quickSellValue <= 0) return
+          this.sellArmedUntil = performance.now() + SELL_CONFIRM_MS
+          cb.playClick()
+        } else {
+          this.sellArmedUntil = 0
+          if (world.sellCommonAndUncommon() > 0) cb.playClick()
+        }
         this.refresh(world)
       },
-    }, 'Vender Comunes y Poco Comunes')
+    }, '')
     this.forge = new ForgeSection(world, cb, () => this.selected)
     this.pets = new PetsSection(world, cb)
     this.wardrobe = new WardrobeSection(world, cb, () => this.selected)
@@ -248,7 +264,15 @@ export class EquipmentTab implements Tab {
     }).join(',')
     const sig = `${sel}|${leader}|${this.filter}|${eq}|${inv.items.map((w) => `${w.instanceId}${w.locked ? 'L' : ''}`).join(',')}`
     setText(this.count, `${inv.items.length}/${LIMITS.inventory}`)
-    setDisabled(this.sellAll, !inv.items.some((w) => !w.locked && (w.rarity === 'common' || w.rarity === 'uncommon')))
+    const value = world.quickSellValue
+    const armed = value > 0 && performance.now() <= this.sellArmedUntil
+    const label = armed ? t('vault.quickSellConfirm', { gold: formatNumber(value) }) : t('vault.quickSell', { gold: formatNumber(value) })
+    if (label !== this.sellLabel) {
+      this.sellLabel = label
+      setText(this.sellAll, label)
+      toggleClass(this.sellAll, 'armed', armed)
+    }
+    setDisabled(this.sellAll, value <= 0)
     this.forge.refresh(world)
     this.pets.refresh(world)
     if (sig === this.signature) return

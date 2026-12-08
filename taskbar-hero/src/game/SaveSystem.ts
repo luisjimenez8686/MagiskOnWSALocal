@@ -24,7 +24,9 @@ import { legacyXpToNextLevel, xpToNextLevel, type StatBlock } from './stats'
 import { emptyUpgrades, UPGRADE_IDS, type UpgradeLevels } from './UpgradeSystem'
 import { newAscensionState, PERK_IDS, type AscensionState } from './progression/AscensionSystem'
 import { isPetId, newPetState, type PetState } from './entities/PetSystem'
-import type { BestiaryState } from './progression/BestiarySystem'
+import { huntRanksOf, type BestiaryState, type HuntRankState } from './progression/BestiarySystem'
+import { completedSets, countSetPieces, parseItemSets, type ItemSetState } from './ItemSets'
+import { newRoadEventState, parseRoadEvents, type RoadEventState } from './world/WorldEventSystem'
 import { resolveEnemyId } from './entities/EnemyRegistry'
 import { ACHIEVEMENTS, type UnlockedAchievement } from './progression/AchievementSystem'
 import { newDailyQuestState, parseDailyQuests, type DailyQuestState } from './progression/DailyQuestSystem'
@@ -61,9 +63,12 @@ import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type
  * 13: Guardarropa cosmético (`wardrobe`: aspectos registrados por defId, capas, tintes y aspecto por
     héroe). Un guardado ≤12 empieza con la Capa del Viajero y el Azul Real; los objetos que ya tiene y los
     hitos ya logrados se registran solos al cargar (sin avisos).
+ * 14: Sets de Equipo (`itemSets.completed`), Maestría de Caza (`huntRanks`, instantánea derivada de las
+    bajas del Bestiario) y Encuentros de Camino (`roadEvents`: temporizador y bendición del Altar). Un guardado
+    ≤13 registra como completados los sets que ya lleva algún héroe y sus rangos salen de las bajas que ya tenía.
  * `migrateSave` acepta cualquiera de ellas y rellena lo que falte con valores por defecto.
  */
-export const SAVE_VERSION = 13
+export const SAVE_VERSION = 14
 
 /** Formato persistido (archivo `saves/save.json` en escritorio, localStorage en el navegador). */
 export interface SaveData {
@@ -96,6 +101,12 @@ export interface SaveData {
   /** Estadísticas de productividad (diarias + históricas). */
   productivity: ProductivityState
   bestiary: BestiaryState
+  /** v14: rangos de Maestría de Caza (informativo: se derivan de `bestiary`). */
+  huntRanks?: HuntRankState
+  /** v14: Sets de Equipo completados alguna vez. */
+  itemSets?: ItemSetState
+  /** v14: Encuentros de Camino (temporizador y bendición activa). */
+  roadEvents?: RoadEventState
   achievements: UnlockedAchievement[]
   /** v5: Tablón de Contratos. */
   dailyQuests: DailyQuestState
@@ -127,6 +138,9 @@ export interface LoadedGame {
   version: number
   productivity: ProductivityState
   bestiary: BestiaryState
+  huntRanks: HuntRankState
+  itemSets: ItemSetState
+  roadEvents: RoadEventState
   achievements: UnlockedAchievement[]
   dailyQuests: DailyQuestState
   expeditions: ExpeditionState
@@ -361,13 +375,27 @@ export function migrateSave(raw: unknown): LoadedGame {
     if (o['streak'] === undefined && Object.keys(o).length > 0) streak.shields = Math.max(streak.shields, 1)
   }
   const ts = o['lastSavedTimestamp'] ?? o['savedAt']
+  const bestiary = parseBestiary(o['bestiary'])
+  const itemSets = parseItemSets(o['itemSets'])
+  if (version < 14) {
+    // Sets que ya lleva algún héroe al actualizar: cuentan como completados (sin aviso).
+    for (const id of CLASS_IDS) {
+      const l = progress.inventory.equippedByClass[id]
+      for (const set of completedSets(countSetPieces([l.weapon, l.armor, l.tool], progress.level, progress.wave))) {
+        if (!itemSets.completed.includes(set)) itemSets.completed.push(set)
+      }
+    }
+  }
   return {
     progress,
     settings,
     lastSavedTimestamp: typeof ts === 'number' && Number.isFinite(ts) && ts > 0 ? ts : null,
     version: int(o['version'] ?? o['saveVersion'], 1, 1),
     productivity: parseProductivity(o['productivity']),
-    bestiary: parseBestiary(o['bestiary']),
+    bestiary,
+    huntRanks: huntRanksOf(bestiary),
+    itemSets,
+    roadEvents: parseRoadEvents(o['roadEvents']),
     achievements: parseAchievements(o['achievements']),
     dailyQuests: parseDailyQuests(o['dailyQuests']),
     expeditions:
@@ -391,6 +419,8 @@ export function migrateSave(raw: unknown): LoadedGame {
 export interface MetaData {
   productivity: ProductivityState
   bestiary: BestiaryState
+  itemSets?: ItemSetState
+  roadEvents?: RoadEventState
   achievements: UnlockedAchievement[]
   dailyQuests: DailyQuestState
   expeditions: ExpeditionState
@@ -440,6 +470,9 @@ export function serialize(
     mastery: progress.mastery,
     productivity: meta.productivity,
     bestiary: meta.bestiary,
+    huntRanks: huntRanksOf(meta.bestiary),
+    itemSets: meta.itemSets ?? { completed: [] },
+    roadEvents: meta.roadEvents ?? newRoadEventState(),
     achievements: meta.achievements,
     dailyQuests: meta.dailyQuests,
     expeditions: meta.expeditions,

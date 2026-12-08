@@ -142,6 +142,16 @@ export function sellItem(inv: InventoryState, instanceId: string): number {
 }
 
 /** Vende los objetos no bloqueados de las rarezas indicadas. */
+/** Rarezas que vende la Venta rápida: nunca Raro o superior. */
+export const QUICK_SELL_RARITIES: readonly Rarity[] = ['common', 'uncommon']
+
+/** Oro exacto que daría vender esas rarezas de la bóveda (sin candados ni equipados). */
+export function sellValueByRarity(inv: InventoryState, rarities: readonly Rarity[]): number {
+  let gold = 0
+  for (const w of inv.items) if (!w.locked && rarities.includes(w.rarity)) gold += w.sellValue
+  return gold
+}
+
 export function sellByRarity(inv: InventoryState, rarities: readonly Rarity[]): number {
   let gold = 0
   inv.items = inv.items.filter((w) => {

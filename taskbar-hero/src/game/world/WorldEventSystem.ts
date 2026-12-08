@@ -134,6 +134,21 @@ export function newRoadEventState(rng: Rng = Math.random): RoadEventState {
   return { timer: randRange(rng, ROAD_EVENTS.minInterval, ROAD_EVENTS.maxInterval), blessing: null, blessingLeft: 0 }
 }
 
+/** Lee el estado guardado (v14); valores corruptos → por defecto. */
+export function parseRoadEvents(raw: unknown, rng: Rng = Math.random): RoadEventState {
+  const def = newRoadEventState(rng)
+  if (typeof raw !== 'object' || raw === null) return def
+  const o = raw as Record<string, unknown>
+  const num = (v: unknown, max: number): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(v, max) : null)
+  const blessing = o['blessing'] === 'xp' || o['blessing'] === 'gold' ? o['blessing'] : null
+  const left = num(o['blessingLeft'], ROAD_EVENTS.blessingSeconds) ?? 0
+  return {
+    timer: num(o['timer'], ROAD_EVENTS.maxInterval) ?? def.timer,
+    blessing: blessing && left > 0 ? blessing : null,
+    blessingLeft: blessing ? left : 0,
+  }
+}
+
 /** Orbes de elección del Altar (oro a la izquierda, XP a la derecha), relativos al altar. */
 export const ALTAR_ORB = { size: 14, gap: 6 } as const
 const ORB = ALTAR_ORB.size

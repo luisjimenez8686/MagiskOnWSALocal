@@ -44,7 +44,7 @@ import {
   type MythicPassive,
   type Rarity,
 } from './items/ItemCatalog'
-import { addToInventory, allEquipped, canEquip, equippedList, equipItem, findItem, sellByRarity, sellItem, stampNewItem, toggleLock, unequipSlot } from './items/Inventory'
+import { QUICK_SELL_RARITIES, sellValueByRarity, addToInventory, allEquipped, canEquip, equippedList, equipItem, findItem, sellByRarity, sellItem, stampNewItem, toggleLock, unequipSlot } from './items/Inventory'
 import { LocalMockInventoryProvider, type DropContext, type GrantedItem, type IInventoryProvider } from './integrations/InventoryBridge'
 import { PomodoroSystem } from './PomodoroSystem'
 import { ascend, buyPerk, perkModifiers, type PerkId } from './progression/AscensionSystem'
@@ -63,12 +63,12 @@ import {
 } from './progression/DailyQuestSystem'
 import { TWITCH, TwitchSystem, type ChatCommand } from './social/TwitchSystem'
 import { CAMP, CampSystem, computeOfflineReward, type OfflineReward } from './progression/OfflineSystem'
-import { ROAD_EVENTS, type BlessingKind, type RoadKind, WORLD_EVENTS, WorldEventSystem, type WorldEventKind } from './world/WorldEventSystem'
+import { newRoadEventState, ROAD_EVENTS, type BlessingKind, type RoadKind, WORLD_EVENTS, WorldEventSystem, type WorldEventKind } from './world/WorldEventSystem'
 import { newProgress, type PlayerProgress } from './Progress'
 import { serialize, type LoadedGame, type SaveData } from './SaveSystem'
 import { DEFAULT_SETTINGS, type Settings } from './Settings'
 import { computeStats, xpToNextLevel, type StatBlock } from './stats'
-import { countSetPieces, NO_SET_BONUSES, setBonuses, type SetBonuses, type SetCounts } from './ItemSets'
+import { completedSets, countSetPieces, NO_SET_BONUSES, setBonuses, type ItemSetState, type SetBonuses, type SetCounts } from './ItemSets'
 import type { Rng } from './types'
 import { tryBuyUpgrade, type BuyResult, type UpgradeId } from './UpgradeSystem'
 import { BiomeSystem, type BiomeId } from './world/BiomeSystem'
@@ -182,6 +182,8 @@ export class GameWorld {
   equipBonuses: EquipmentBonuses = NO_EQUIPMENT_BONUSES
   /** Bonos de los Sets de Equipo del líder (los de stats también los aplica cada compañero). */
   setMods: SetBonuses = NO_SET_BONUSES
+  /** Sets completados alguna vez (v14). */
+  itemSets: ItemSetState = { completed: [] }
   /** Carga de energía sin el Bardo (Bastión + herramientas + set). */
   private baseChargeMult = 1
   private bardHealAcc = 0
@@ -1014,8 +1016,13 @@ export class GameWorld {
   }
 
   /** "Vender Comunes y Poco Comunes": ignora equipados y bloqueados. */
+  /** Oro que daría la Venta rápida (≤ Poco Común, sin candados ni equipados). */
+  get quickSellValue(): number {
+    return sellValueByRarity(this.progress.inventory, QUICK_SELL_RARITIES)
+  }
+
   sellCommonAndUncommon(): number {
-    const gold = sellByRarity(this.progress.inventory, ['common', 'uncommon'])
+    const gold = sellByRarity(this.progress.inventory, QUICK_SELL_RARITIES)
     this.addGold(gold)
     this.requestSave()
     return gold
@@ -1905,6 +1912,8 @@ export class GameWorld {
     return serialize(this.progress, this.settings, this.stats, this.now(), {
       productivity: this.productivity.state,
       bestiary: this.bestiary.state,
+      itemSets: this.itemSets,
+      roadEvents: this.worldEvents.roadState,
       achievements: this.achievements.unlocked,
       dailyQuests: this.quests.state,
       expeditions: this.expedition.state,
@@ -1920,6 +1929,9 @@ export class GameWorld {
     this.settings = game.settings
     this.productivity.state = game.productivity
     this.bestiary.state = game.bestiary
+    this.itemSets = game.itemSets
+    this.worldEvents.roadState = game.roadEvents
+    this.worldEvents.road = null
     this.achievements.setUnlocked(game.achievements)
     this.quests.state = game.dailyQuests
     this.quests.ensureToday()
@@ -1945,6 +1957,9 @@ export class GameWorld {
     this.progress = newProgress()
     this.productivity.state = newProductivityState()
     this.bestiary.state = {}
+    this.itemSets = { completed: [] }
+    this.worldEvents.roadState = newRoadEventState(this.rng)
+    this.worldEvents.road = null
     this.achievements.setUnlocked([])
     this.quests.state = newDailyQuestState()
     this.quests.ensureToday()
@@ -2070,6 +2085,21 @@ export class GameWorld {
     this.ultimate.chargeMult = this.baseChargeMult
     this.pomodoro.bonusMult = m.pomodoroRewardMult * (1 + b.pomodoroPercent)
     if (!this.hasPassive('eclipseShield')) this.hero.shield = 0
+    this.checkCompletedSets()
+  }
+
+  /** Primer set completo (3 piezas válidas en un héroe): aviso y registro en el guardado. */
+  private checkCompletedSets(): void {
+    const p = this.progress
+    for (const id of CLASS_IDS) {
+      const l = p.inventory.equippedByClass[id]
+      for (const set of completedSets(countSetPieces([l.weapon, l.armor, l.tool], p.level, p.wave))) {
+        if (this.itemSets.completed.includes(set)) continue
+        this.itemSets.completed.push(set)
+        this.toasts.push(t('set.completeToast'), t(`set.${set}`), 3.5, '#fde68a')
+        this.requestSave()
+      }
+    }
   }
 
   private addGold(amount: number): void {

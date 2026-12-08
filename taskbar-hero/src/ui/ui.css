@@ -1816,3 +1816,6 @@ button.lock .pix-icon {
 .hunt-rank[data-rank='1'] { color: #cbd5e1; border-color: #94a3b8; }
 .hunt-rank[data-rank='2'] { color: #fde68a; border-color: #d4a64a; }
 .hunt-rank[data-rank='3'] { color: #1b1206; background: #f2c14e; border-color: #fff3c4; }
+
+/* Venta rápida: estado de confirmación */
+#menu-panel .small-btn.quick-sell.armed { background: linear-gradient(#b91c1c, #7f1d1d); border-color: #fca5a5; color: #fff7ed; box-shadow: 0 0 4px #f87171; }

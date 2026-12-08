@@ -56,7 +56,7 @@ export const ITEM_SETS: Readonly<Record<ItemSetId, ItemSetDef>> = {
   tide_frost: {
     id: 'tide_frost',
     pieces: [1011, 1012, 1014, 1015, 1007, 2002, 2004, 9004, 9505, 3006, 9508],
-    two: { defense: 0.15, frostResist: 0.5 },
+    two: { defense: 0.15, frostResist: 0.35 },
     three: { hpPct: 0.12, lifestealPct: 0.15 },
   },
   astral_chronicler: {
@@ -137,4 +137,19 @@ function addBonuses(out: SetBonuses, b: Partial<SetBonuses>): void {
 /** Sets completos (3 piezas) de un héroe: para logros/estadística del guardado. */
 export function completedSets(counts: SetCounts): ItemSetId[] {
   return ITEM_SET_IDS.filter((id) => counts[id] >= 3)
+}
+
+/** Estado guardado (v14): sets completados alguna vez (3 piezas válidas en un mismo héroe). */
+export interface ItemSetState {
+  completed: ItemSetId[]
+}
+
+export function isItemSetId(v: unknown): v is ItemSetId {
+  return typeof v === 'string' && (ITEM_SET_IDS as readonly string[]).includes(v)
+}
+
+export function parseItemSets(raw: unknown): ItemSetState {
+  const list = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>)['completed'] : undefined
+  const completed = Array.isArray(list) ? list.filter(isItemSetId) : []
+  return { completed: [...new Set(completed)] }
 }
