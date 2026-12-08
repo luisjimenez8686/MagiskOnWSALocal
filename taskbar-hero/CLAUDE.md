@@ -149,7 +149,7 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        descargas de apoyo cada 1.5 s y soldados dibujados detrás del héroe)
   social/              TwitchSystem (cooldowns y votación del Jefe del Chat)
   graphics/            SpriteAnimator, SpriteManifest (datos de sprites/hitboxes), ParticleSystem, CameraShake
-  CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v10), stats...
+  CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v15), stats...
 src/engine/            Game loop limitado a 30 FPS
 src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
   backgrounds/         BackgroundRenderer (caché por bioma/fase, PNG opcionales, luces animadas) y

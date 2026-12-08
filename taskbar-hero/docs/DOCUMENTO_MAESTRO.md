@@ -5,7 +5,7 @@
 > se titula «Taskbar Hero — Documento Maestro». Si algo de aquí contradice al código, manda el código
 > (`taskbar-hero/src/game/`), y el documento debe corregirse.
 >
-> Última actualización: 2026-12-07 · Último commit documentado: ver §15 (Ciudades en el horizonte, Bastión vivo e iconos pixel art de regiones y equipo).
+> Última actualización: 2026-12-08 · Último commit documentado: ver §15 (Sets de Equipo, Maestría de Caza, Encuentros de Camino, Venta rápida y Evolución de Mascotas con Trigo; guardado v15).
 > Repositorio: `luisjimenez8686/MagiskOnWSALocal`, carpeta `taskbar-hero/`, rama de desarrollo `ccr-468d706a-rx12x1`.
 
 ---
@@ -42,7 +42,7 @@ real (actividad de teclado/ratón como pulsos genéricos, sesiones Pomodoro, rac
 - **Instalador de Windows:** se genera automáticamente con **GitHub Actions** (artefacto `taskbar-hero-windows`,
   descargable desde la pestaña *Actions* del repositorio). `appId` `com.taskbarhero.app`, producto «Taskbar Hero».
 - **Guardado (escritorio):** archivo JSON en `userData/saves/` (con copia en Steam Cloud si está activo),
-  versión de guardado **v13** (v13 añade `wardrobe`; un guardado v12 se migra con el Guardarropa vacío y se reconcilia al cargar). Autoguardado cada **10 s** y en cada enemigo derrotado o compra; guardado
+  versión de guardado **v15** (v13 añade `wardrobe`; v14 añade `huntRanks`, `itemSets` y `roadEvents`; v15 añade `pets.stages`. Cada migración es segura: un guardado antiguo recibe Guardarropa vacío, rangos de caza calculados desde las bajas del bestiario, temporizador de encuentros nuevo y mascotas en etapa 0). Autoguardado cada **10 s** y en cada enemigo derrotado o compra; guardado
   **bloqueante** al cerrar la app y al hacer Ascensión.
   - Archivos: `save.json` (actual), `save.bak.1.json` y `save.bak.2.json` (copias), `save.tmp.json` (escritura en curso).
   - **Escritura atómica** (`electron/saveStorage.ts`): se escribe `save.tmp.json` con `fsync`, se verifica leyéndolo,
@@ -377,6 +377,13 @@ Plantillas: RÁPIDO (vida 30, atq 4, 1,3/s, 85 px/s, oro 3, XP 5) · SOLDADO (45
 TANQUE (80, 8, 0,7, 32, 7, 11) · LANZADOR (36, 8, 0,9, 45, 5, 8) · JEFE (180, 10, 0,9, 30, 25 oro, 40 XP).
 Escalado por oleada (oro/recompensas): vida 1,18 · ataque 1,12 · recompensa 1,15.
 
+**Maestría de Caza** (`progression/BestiarySystem.ts`, guardado v14 `huntRanks`): cada tipo de enemigo sube de rango con
+sus bajas (persisten al Ascender). Normales: **25 / 100 / 500** bajas; Jefes: **3 / 10 / 25**.
+- Rango I: **+5 % daño** contra ese tipo.
+- Rango II: **+12 % oro** y **+15 % probabilidad de materias primas** de ese tipo.
+- Rango III: **+10 % daño** adicional (total +15 %) y desbloquea su **Nota de Campo** (tooltip en Progreso → Bestiario).
+- En Progreso, cada fila muestra insignia del rango (— / I / II / III), barra hacia el siguiente y la nota al pasar el ratón.
+
 | Bioma | Enemigos normales | Jefe |
 |---|---|---|
 | Bosque | Goblin Saqueador (rápido), Orco Guerrero (soldado), Lobo Salvaje (rápido, vida 26, 105 px/s) | **Caudillo Orco** |
@@ -522,6 +529,24 @@ Se guarda en `PlayerProgress.wardrobe` (guardado v13) y **se conserva al Ascende
   donde lo activo va resaltado; capas y tintes llevan muestras de color, y lo bloqueado sale atenuado con un **candado
   pixel art** (`lock_closed` de `IconArt`) y un tooltip que explica cómo conseguirlo.
 
+### 7.4 d Sets de Equipo (`ItemSets.ts`, guardado v14 `itemSets`)
+Las piezas con el mismo emblema equipadas en el **mismo héroe** (arma, armadura, herramienta) activan bonos a 2 y 3 piezas.
+Lo comprado que aún no rinde al 100 % (o con la pasiva dormida) **no cuenta** para el set.
+
+| Set | 2 piezas | 3 piezas |
+|---|---|---|
+| Roble y Frontera | +12 % oro en Bosque y Catacumbas | +15 % daño a Élites, +10 % vel. ataque |
+| Forja del Dragón | +20 % quemadura | +15 % ataque, +10 % crítico |
+| Mareas y Hielo | +15 % defensa (tope global de defensa 75 %), −35 % escudo de escarcha / ralentización por hielo | +12 % vida, +15 % robo de vida |
+| Astral del Cronista | +15 % XP, +15 % energía | +10 % suerte, +20 % Definitiva |
+
+El tooltip del objeto muestra «Set X: n/3 en Héroe» con ✔ en los bonos activos; completar un set lanza un aviso (una vez por set).
+
+### 7.4 e Bóveda: filtros y Venta rápida
+- Filtros **Todos · Armas · Armaduras · Herramientas** (botones `data-interactive`).
+- **Vender ≤ Poco Común:** vende de golpe los Comunes y Poco Comunes de la bóveda; nunca toca objetos con candado, equipados
+  ni Raros o superiores. Pide **dos clics** (el botón se arma 4 s mostrando el oro exacto «¿Confirmar? +N oro»).
+
 ### 7.5 Ventaja limitada (`PurchaseRules`)
 - Los objetos son intercambiables y vendibles en el Mercado de Steam (`tradable`/`marketable`; los Celestiales no son vendibles).
 - Lo comprado o recibido fuera del juego lleva `origin: 'market'` y **rinde como mucho al nivel de botín ganado jugando + 3**.
@@ -649,6 +674,18 @@ Cada 10–15 min:
 - **Goblin del Tesoro:** cruza corriendo a 210 px/s; si lo atrapas da oro x8 y botín. El Gato Negro lo atrapa si pasa cerca.
 - **Mercader Ambulante:** 60 s, ofrece un Épico/Legendario con 40 % de descuento.
 
+**Encuentros de Camino** (guardado v14 `roadEvents`): un temporizador propio dispara uno cada **16–24 min de juego activo**
+(ni en el Bastión ni descansando). Máximo **uno a la vez**, y no coinciden con goblin ni mercader. Con la ventana oculta
+(Ctrl+Shift+H, tick de 1 Hz) ni el temporizador ni el encuentro en curso avanzan.
+- **Altar del Reino (45 s):** al hacer clic en el Altar se abre un **mini-popover HTML** anclado encima de él (siempre dentro
+  de la ventana de 420 px, `data-interactive`) con **+25 % XP** o **+25 % Oro** durante **8 min**. Los dos orbes del canvas
+  también sirven. Una bendición nueva sustituye a la anterior. El HUD muestra la bendición y sus minutos.
+- **Bardo Errante (90 s):** toca detrás del grupo: regenera **2 % de la vida máxima por segundo** y **+25 % de carga de
+  energía**. Su melodía (`bardSong`) respeta volumen y silencio.
+- **Caravana (dura la oleada actual):** nunca aparece en oleada de Jefe. Si la oleada termina sin que caiga el líder, paga
+  Madera, Piedra y Trigo (6 + 3 por región + 20 % por nivel) con un aviso; si el líder cae, huye.
+- Altar y orbes están registrados en `isInteractiveAt` (click-through); Bardo y Caravana son decorativos.
+
 ### 10.8 Mascotas (`PetSystem`)
 - Lobo (600 oro): +10 % ataque, muerde cada 4 s.
 - Hada (2500 oro): cura 3 % de vida cada 5 s.
@@ -656,11 +693,26 @@ Cada 10–15 min:
 - Mini Dragón (12 Fragmentos de Alma): bola de fuego cada 6 s.
 - Cualquier mascota activa va a por el **botín físico** del suelo (150 px/s) y lo recoge.
 
+**Evolución con Trigo** (guardado v15 `pets.stages`, persiste al Ascender): 3 etapas por mascota. Alimentar cuesta
+**300 Trigo** (etapa 0→1) y **1200 Trigo** (1→2), y nunca deja menos de **4 h de mantenimiento del Ejército** (si no, el botón
+explica por qué está bloqueado).
+
+| Mascota | Etapa 0 | Etapa 1 | Etapa 2 |
+|---|---|---|---|
+| Lobo → Lobo Crecido → Lobo Alfa | +10 % ataque, mordisco 4 s | +15 %, 3,5 s | +22 %, 3 s, sangrado 15 % 3 s |
+| Hada → Hada Crecida → Hada Astral | cura 3 % / 5 s | 4,5 % / 4,5 s | 6 % / 4 s y +5 % energía |
+| Gato Negro → Gato Crecido → Gato de las Sombras | +15 % oro | +22 %, atrapa goblin a 80 px | +30 %, 120 px, +5 % botín |
+| Mini Dragón → Dragón Crecido → Dragón Ancestral | bola de fuego 6 s | 5 s, ×1,25 daño | 4 s, ×1,5 daño, quemadura 15 % |
+
+El daño por segundo de la mascota suma de forma conservadora al Poder del héroe. Cada etapa tiene su sprite `petHd`
+(adornos sobre la base) en la expedición, el campamento y el Bastión. UI en Progreso → Mascotas: insignia de etapa,
+efecto, botón **Activar** y botón **Alimentar** (`data-interactive`).
+
 ### 10.9 Ascensión (`AscensionSystem`)
 - Requisito: 4 Sellos clásicos o un Nv.5 superado. **Fragmentos de Alma** = floor((suma de niveles superados)^1,35) + Sellos × 3.
 - Reinicia nivel, XP, oro, oleada y mejoras básicas; las expediciones vuelven a Nv.1.
 - Se conservan regiones, Sellos, capítulos, Legendarios, Míticos, Celestiales, lo bloqueado con candado, mascotas, logros, bestiario,
-  estadísticas, talentos, Maestría y el **Guardarropa** (aspectos registrados, capas, tintes y el aspecto de cada héroe).
+  estadísticas, talentos, Maestría, **rangos de Maestría de Caza**, **etapas de mascota**, el registro de **Sets completados** y el **Guardarropa** (aspectos registrados, capas, tintes y el aspecto de cada héroe).
 - **Perks:** Codicia Eterna (+20 % oro/nv, máx. 10) · Filo Ancestral (+15 % daño/nv, máx. 10) ·
   Ojo del Buscador (+10 % rarezas/nv, máx. 5) · Inicio Veloz (+50 % vel. ataque en las oleadas 1–10).
   Coste = base × crecimiento^nivel (3×1,6 · 4×1,6 · 5×1,7 · 10).
@@ -840,6 +892,10 @@ Los actos se desbloquean con el avance real. Solo se guardan los actos leídos y
 - **Mapa del Reino** (`MapArt`): ilustración pixel art de 172x62 escalada sin suavizado.
   - Contenido: mar, costas, paisaje por región, caminos, Bastión, rosa de los vientos y niebla en las regiones bloqueadas.
   - Nodos redondos con el color de la región, nombre corto y una bandera en la región activa.
+- **Encuentros de Camino** (`RoadEncounterArt.ts`): Altar de piedra con llama azul, Bardo con laúd y Caravana con carro y
+  toldo, en el estilo del Dragón Carmesí, horneados una vez; orbes de bendición dorado/azul. Fundido de entrada/salida 0,6 s.
+- **Mascotas por etapa** (`HdCreatures.petStageSheet`): la base `petHd` + adornos por etapa (melena y cicatriz del Lobo Alfa,
+  alas y corona del Hada Astral, ojos y cola de sombra del Gato, cuernos y alas mayores del Dragón Ancestral), en caché.
 
 ---
 
@@ -859,7 +915,10 @@ sprites con arma/armadura visibles, pestaña Equipo con selector de héroe) → 
 (guardado v12) → Game Feel: hitstop, tajos, parada de jefes y botín físico → **Guardarropa cosmético: transfiguración,
 8 capas, 8 tintes, ocultar yelmo/brillo y vista [Equipo] | [Guardarropa]** (guardado v13) → **Ciudades en el horizonte
 (Nv.0–5 con monumentos de Capital), Bastión vivo (trofeos, llama de racha, mascotas que pasean) e iconos pixel art de
-regiones, ranuras, encantamientos y candados** (actual).
+regiones, ranuras, encantamientos y candados** → **Sets de Equipo, Maestría de Caza, Encuentros de Camino (Altar, Bardo,
+Caravana), filtros y Venta rápida de la Bóveda** (guardado v14) → **Evolución de Mascotas con Trigo (3 etapas, sprites por
+etapa) y ajustes de Encuentros: 16–24 min, sin caravana en oleada de Jefe, congelados con la ventana oculta y mini-popover del
+Altar** (guardado v15, actual).
 
 ---
 
