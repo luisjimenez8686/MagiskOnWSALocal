@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { ClassId } from '../classes/ClassRegistry'
 import type { PathBranch } from '../classes/HeroPath'
 
@@ -43,28 +44,40 @@ export interface UltimateDef {
 }
 
 export const ULTIMATES: Readonly<Record<UltimateKind, UltimateDef>> = {
-  holy: { kind: 'holy', name: 'Golpe Sagrado', duration: 0.9, impacts: [0.5], damageRatio: 4.5 },
+  holy: { kind: 'holy', get name() { return t('ult.holy.name') }, duration: 0.9, impacts: [0.5], damageRatio: 4.5 },
   arrowRain: {
     kind: 'arrowRain',
-    name: 'Lluvia de Flechas',
+    get name() { return t('ult.arrowRain.name') },
     duration: 1.3,
     impacts: [0.4, 0.56, 0.72, 0.88, 1.04, 1.2],
     damageRatio: 0.85,
   },
-  meteor: { kind: 'meteor', name: 'Meteorito', duration: 1.2, impacts: [0.8], damageRatio: 5.5 },
-  banner: { kind: 'banner', name: 'Estandarte del Rey', duration: 1, impacts: [0.55], damageRatio: 2.2 },
-  hunterShot: { kind: 'hunterShot', name: 'Disparo del Cazador', duration: 1.1, impacts: [0.75], damageRatio: 4.2 },
-  timeRift: { kind: 'timeRift', name: 'Grieta Temporal', duration: 6, impacts: [1.5, 3, 4.5, 6], damageRatio: 0.8 },
+  meteor: { kind: 'meteor', get name() { return t('ult.meteor.name') }, duration: 1.2, impacts: [0.8], damageRatio: 5.5 },
+  banner: { kind: 'banner', get name() { return t('ult.banner.name') }, duration: 1, impacts: [0.55], damageRatio: 2.2 },
+  hunterShot: { kind: 'hunterShot', get name() { return t('ult.hunterShot.name') }, duration: 1.1, impacts: [0.75], damageRatio: 4.2 },
+  timeRift: { kind: 'timeRift', get name() { return t('ult.timeRift.name') }, duration: 6, impacts: [1.5, 3, 4.5, 6], damageRatio: 0.8 },
 }
 
 /** Descripción corta (Grimorio y ficha de clase). */
 export const ULTIMATE_TEXT: Readonly<Record<UltimateKind, string>> = {
-  holy: 'Pilar de luz del 450% (crítico seguro), cura el 30% y +30% de velocidad 5 s.',
-  arrowRain: '6 flechas del 85% y el enemigo queda vulnerable (+25% de daño) 5 s.',
-  meteor: 'Meteorito del 550% y quemadura del 35% x5 en 5 s.',
-  banner: 'Golpe del 220%, escudo del 35% de la vida 8 s y +35% de daño y velocidad 8 s.',
-  hunterShot: 'Tiro del 420% con crítico seguro que ignora escudos; +35 de energía si remata.',
-  timeRift: '6 s: el enemigo ataca un 60% más lento, 4 pulsos (320% en total), el grupo ataca al doble y tus enfriamientos corren x2.',
+  get holy() {
+    return t('ult.holy.text')
+  },
+  get arrowRain() {
+    return t('ult.arrowRain.text')
+  },
+  get meteor() {
+    return t('ult.meteor.text')
+  },
+  get banner() {
+    return t('ult.banner.text')
+  },
+  get hunterShot() {
+    return t('ult.hunterShot.text')
+  },
+  get timeRift() {
+    return t('ult.timeRift.text')
+  },
 }
 
 export const ULTIMATE = {

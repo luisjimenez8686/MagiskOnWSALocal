@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { DAILY_QUESTS } from '../config'
 import type { DomainEvent, GameEventBus } from '../events/GameEventBus'
 import type { Rng } from '../types'
@@ -42,20 +43,20 @@ export interface QuestDef {
 
 export const QUEST_DEFS: Readonly<Record<QuestId, QuestDef>> = {
   // ---- Combate ----
-  hunt: { id: 'hunt', category: 'combat', title: 'Caza en el Reino', description: 'Derrota 30 enemigos', target: 30, unit: 'count', goldEnemies: 14, xpRatio: 0.09 },
-  bosses: { id: 'bosses', category: 'combat', title: 'Cazador de Jefes', description: 'Derrota 2 jefes de expedición o Pomodoro', target: 2, unit: 'count', goldEnemies: 18, xpRatio: 0.12 },
-  crits: { id: 'crits', category: 'combat', title: 'Golpe Certero', description: 'Inflige 25 golpes críticos', target: 25, unit: 'count', goldEnemies: 13, xpRatio: 0.08 },
-  expeditions: { id: 'expeditions', category: 'combat', title: 'Avance de Campaña', description: 'Completa 2 expediciones', target: 2, unit: 'count', goldEnemies: 16, xpRatio: 0.1 },
-  crisis: { id: 'crisis', category: 'combat', title: 'Respuesta a la Crisis', description: 'Completa 1 expedición en la Crisis del Día', target: 1, unit: 'count', goldEnemies: 17, xpRatio: 0.11 },
+  hunt: { id: 'hunt', category: 'combat', get title() { return t('quest.hunt.title') }, get description() { return t('quest.hunt.description') }, target: 30, unit: 'count', goldEnemies: 14, xpRatio: 0.09 },
+  bosses: { id: 'bosses', category: 'combat', get title() { return t('quest.bosses.title') }, get description() { return t('quest.bosses.description') }, target: 2, unit: 'count', goldEnemies: 18, xpRatio: 0.12 },
+  crits: { id: 'crits', category: 'combat', get title() { return t('quest.crits.title') }, get description() { return t('quest.crits.description') }, target: 25, unit: 'count', goldEnemies: 13, xpRatio: 0.08 },
+  expeditions: { id: 'expeditions', category: 'combat', get title() { return t('quest.expeditions.title') }, get description() { return t('quest.expeditions.description') }, target: 2, unit: 'count', goldEnemies: 16, xpRatio: 0.1 },
+  crisis: { id: 'crisis', category: 'combat', get title() { return t('quest.crisis.title') }, get description() { return t('quest.crisis.description') }, target: 1, unit: 'count', goldEnemies: 17, xpRatio: 0.11 },
   // ---- Habilidad y Gremio ----
-  ultimates: { id: 'ultimates', category: 'guild', title: 'Poder Arcano', description: 'Lanza 3 Habilidades Definitivas', target: 3, unit: 'count', goldEnemies: 14, xpRatio: 0.1 },
-  manual: { id: 'manual', category: 'guild', title: 'Ayuda del Comandante', description: 'Haz 15 clics de ataque sobre enemigos', target: 15, unit: 'count', goldEnemies: 12, xpRatio: 0.08 },
-  smith: { id: 'smith', category: 'guild', title: 'Maestro Herrero', description: 'Usa la Forja 1 vez o compra 3 mejoras', target: 3, unit: 'count', goldEnemies: 15, xpRatio: 0.09 },
-  loot: { id: 'loot', category: 'guild', title: 'Botín de Batalla', description: 'Recoge 4 objetos de equipo en combate', target: 4, unit: 'count', goldEnemies: 15, xpRatio: 0.1 },
+  ultimates: { id: 'ultimates', category: 'guild', get title() { return t('quest.ultimates.title') }, get description() { return t('quest.ultimates.description') }, target: 3, unit: 'count', goldEnemies: 14, xpRatio: 0.1 },
+  manual: { id: 'manual', category: 'guild', get title() { return t('quest.manual.title') }, get description() { return t('quest.manual.description') }, target: 15, unit: 'count', goldEnemies: 12, xpRatio: 0.08 },
+  smith: { id: 'smith', category: 'guild', get title() { return t('quest.smith.title') }, get description() { return t('quest.smith.description') }, target: 3, unit: 'count', goldEnemies: 15, xpRatio: 0.09 },
+  loot: { id: 'loot', category: 'guild', get title() { return t('quest.loot.title') }, get description() { return t('quest.loot.description') }, target: 4, unit: 'count', goldEnemies: 15, xpRatio: 0.1 },
   // ---- Productividad / Constancia ----
-  pomodoro: { id: 'pomodoro', category: 'focus', title: 'Enfoque del Sabio', description: 'Completa 1 sesión Pomodoro', target: 1, unit: 'count', goldEnemies: 18, xpRatio: 0.12 },
-  workday: { id: 'workday', category: 'focus', title: 'Jornada Productiva', description: 'Acumula 300 pulsos de actividad', target: 300, unit: 'count', goldEnemies: 15, xpRatio: 0.1 },
-  guard: { id: 'guard', category: 'focus', title: 'Guardia Activa', description: 'Mantén al héroe combatiendo 15 min', target: 15 * 60, unit: 'seconds', goldEnemies: 16, xpRatio: 0.11 },
+  pomodoro: { id: 'pomodoro', category: 'focus', get title() { return t('quest.pomodoro.title') }, get description() { return t('quest.pomodoro.description') }, target: 1, unit: 'count', goldEnemies: 18, xpRatio: 0.12 },
+  workday: { id: 'workday', category: 'focus', get title() { return t('quest.workday.title') }, get description() { return t('quest.workday.description') }, target: 300, unit: 'count', goldEnemies: 15, xpRatio: 0.1 },
+  guard: { id: 'guard', category: 'focus', get title() { return t('quest.guard.title') }, get description() { return t('quest.guard.description') }, target: 15 * 60, unit: 'seconds', goldEnemies: 16, xpRatio: 0.11 },
 }
 
 export const QUEST_CATEGORIES: readonly QuestCategory[] = ['combat', 'guild', 'focus']

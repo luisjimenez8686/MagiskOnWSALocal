@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { EXPEDITION, HERO_BASE } from '../config'
 import { ELITE_AFFIXES, eliteMods } from '../entities/EliteAffixes'
 import { enemyScale, NO_MODS, type EnemyMods } from '../entities/Enemy'
@@ -102,10 +103,10 @@ export function powerVerdict(power: number, recommended: number): PowerVerdict {
 }
 
 export const VERDICT_INFO: Readonly<Record<PowerVerdict, { label: string; color: string }>> = {
-  easy: { label: 'Fácil', color: '#86efac' },
-  fair: { label: 'Adecuado', color: '#fde68a' },
-  risky: { label: 'Arriesgado', color: '#fb923c' },
-  deadly: { label: 'Muy difícil', color: '#f87171' },
+  easy: { get label() { return t('verdict.easy.label') }, color: '#86efac' },
+  fair: { get label() { return t('verdict.fair.label') }, color: '#fde68a' },
+  risky: { get label() { return t('verdict.risky.label') }, color: '#fb923c' },
+  deadly: { get label() { return t('verdict.deadly.label') }, color: '#f87171' },
 }
 
 /** Multiplicador de crítico base, expuesto para quien calcula el Poder. */

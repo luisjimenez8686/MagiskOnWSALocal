@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { ClassId } from './classes/ClassRegistry'
 import type { Item } from './items/ItemCatalog'
 
@@ -57,53 +58,53 @@ export interface WeaponFamilyDef {
 
 export const WEAPON_FAMILIES: Readonly<Record<WeaponFamily, WeaponFamilyDef>> = {
   light_sword: {
-    id: 'light_sword', classId: 'warrior', name: 'Espada ligera', speedMult: 1.15, damageMult: 0.9,
-    mechanicName: 'Parada Ágil', text: '12% de desviar un golpe enemigo y contraatacar con el 60%.',
+    id: 'light_sword', classId: 'warrior', get name() { return t('wf.light_sword.name') }, speedMult: 1.15, damageMult: 0.9,
+    get mechanicName() { return t('wf.light_sword.mechanicName') }, get text() { return t('wf.light_sword.text') },
     mechanic: { kind: 'parry', chance: 0.12, counterRatio: 0.6 },
   },
   greatsword: {
-    id: 'greatsword', classId: 'warrior', name: 'Mandoble', speedMult: 0.8, damageMult: 1.3,
-    mechanicName: 'Tajo Pesado', text: 'Cada 3 golpes, tajo x1.6 que alcanza al siguiente de la fila (40%).',
+    id: 'greatsword', classId: 'warrior', get name() { return t('wf.greatsword.name') }, speedMult: 0.8, damageMult: 1.3,
+    get mechanicName() { return t('wf.greatsword.mechanicName') }, get text() { return t('wf.greatsword.text') },
     mechanic: { kind: 'heavy', n: 3, mult: 1.6, cleaveRatio: 0.4 },
   },
   axe: {
-    id: 'axe', classId: 'warrior', name: 'Hacha', speedMult: 0.95, damageMult: 1.1,
-    mechanicName: 'Desgarro', text: 'Cada golpe suma sangrado: 6% del ataque por segundo y carga, hasta 3 (4 s).',
+    id: 'axe', classId: 'warrior', get name() { return t('wf.axe.name') }, speedMult: 0.95, damageMult: 1.1,
+    get mechanicName() { return t('wf.axe.mechanicName') }, get text() { return t('wf.axe.text') },
     mechanic: { kind: 'bleed', perStack: 0.06, maxStacks: 3, duration: 4 },
   },
   hammer: {
-    id: 'hammer', classId: 'warrior', name: 'Martillo', speedMult: 0.75, damageMult: 1.4,
-    mechanicName: 'Impacto Sísmico', text: 'Cada 4 golpes aturde 1 s y rompe el 25% del escudo.',
+    id: 'hammer', classId: 'warrior', get name() { return t('wf.hammer.name') }, speedMult: 0.75, damageMult: 1.4,
+    get mechanicName() { return t('wf.hammer.mechanicName') }, get text() { return t('wf.hammer.text') },
     mechanic: { kind: 'quake', n: 4, stun: 1, shieldBreak: 0.25 },
   },
   shortbow: {
-    id: 'shortbow', classId: 'archer', name: 'Arco corto', speedMult: 1.25, damageMult: 0.85,
-    mechanicName: 'Ráfaga Doble', text: '20% de disparar una segunda flecha del 50%.',
+    id: 'shortbow', classId: 'archer', get name() { return t('wf.shortbow.name') }, speedMult: 1.25, damageMult: 0.85,
+    get mechanicName() { return t('wf.shortbow.mechanicName') }, get text() { return t('wf.shortbow.text') },
     mechanic: { kind: 'double', chance: 0.2, ratio: 0.5 },
   },
   longbow: {
-    id: 'longbow', classId: 'archer', name: 'Arco largo', speedMult: 0.9, damageMult: 1.2,
-    mechanicName: 'Tiro Perforante', text: 'Cada flecha atraviesa al siguiente de la fila (50%).',
+    id: 'longbow', classId: 'archer', get name() { return t('wf.longbow.name') }, speedMult: 0.9, damageMult: 1.2,
+    get mechanicName() { return t('wf.longbow.mechanicName') }, get text() { return t('wf.longbow.text') },
     mechanic: { kind: 'pierce', ratio: 0.5 },
   },
   crossbow: {
-    id: 'crossbow', classId: 'archer', name: 'Ballesta', speedMult: 0.7, damageMult: 1.45,
-    mechanicName: 'Virote Rompe-Escudos', text: 'x2 de daño al escudo; el enemigo queda expuesto (+15% de daño) 3 s.',
+    id: 'crossbow', classId: 'archer', get name() { return t('wf.crossbow.name') }, speedMult: 0.7, damageMult: 1.45,
+    get mechanicName() { return t('wf.crossbow.mechanicName') }, get text() { return t('wf.crossbow.text') },
     mechanic: { kind: 'shieldbreaker', shieldMult: 2, exposedMult: 1.15, exposedTime: 3 },
   },
   wand: {
-    id: 'wand', classId: 'mage', name: 'Varita', speedMult: 1.2, damageMult: 0.88,
-    mechanicName: 'Descarga Fluida', text: 'Cada hechizo seguido al mismo enemigo +5% de daño (hasta +25%).',
+    id: 'wand', classId: 'mage', get name() { return t('wf.wand.name') }, speedMult: 1.2, damageMult: 0.88,
+    get mechanicName() { return t('wf.wand.mechanicName') }, get text() { return t('wf.wand.text') },
     mechanic: { kind: 'flow', perHit: 0.05, max: 0.25 },
   },
   staff: {
-    id: 'staff', classId: 'mage', name: 'Báculo', speedMult: 0.9, damageMult: 1.15,
-    mechanicName: 'Arco Voltaico', text: '25% de un arco voltaico del 40% sobre el siguiente de la fila.',
+    id: 'staff', classId: 'mage', get name() { return t('wf.staff.name') }, speedMult: 0.9, damageMult: 1.15,
+    get mechanicName() { return t('wf.staff.mechanicName') }, get text() { return t('wf.staff.text') },
     mechanic: { kind: 'arc', chance: 0.25, ratio: 0.4 },
   },
   grimoire: {
-    id: 'grimoire', classId: 'mage', name: 'Grimorio', speedMult: 0.8, damageMult: 1.25,
-    mechanicName: 'Runa Detonante', text: 'Cada 4 hechizos planta una runa que estalla a los 1,5 s (120%).',
+    id: 'grimoire', classId: 'mage', get name() { return t('wf.grimoire.name') }, speedMult: 0.8, damageMult: 1.25,
+    get mechanicName() { return t('wf.grimoire.mechanicName') }, get text() { return t('wf.grimoire.text') },
     mechanic: { kind: 'rune', n: 4, ratio: 1.2, delay: 1.5 },
   },
 }

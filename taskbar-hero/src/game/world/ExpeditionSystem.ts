@@ -430,8 +430,8 @@ export class ExpeditionSystem {
 
   private showBanner(): void {
     this.banner = {
-      title: `EXPEDICIÓN · ${this.region.name.toUpperCase()} · NV. ${this.tier}`,
-      subtitle: this.isCrisis ? `🔥 Crisis del Día: ${this.region.crisisTitle}` : this.region.crisisTitle,
+      title: t('exp.banner', { region: this.region.name.toUpperCase(), tier: this.tier }),
+      subtitle: this.isCrisis ? t('exp.crisis', { text: this.region.crisisTitle }) : this.region.crisisTitle,
       time: 0,
     }
   }

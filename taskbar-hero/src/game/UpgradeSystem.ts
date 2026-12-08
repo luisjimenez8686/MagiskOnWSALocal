@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { CRIT_CAP, HERO_BASE } from './config'
 
 export type UpgradeId = 'sword' | 'armor' | 'agility' | 'precision'
@@ -26,36 +27,52 @@ export const UPGRADE_EFFECT = {
 export const UPGRADES: readonly UpgradeDef[] = [
   {
     id: 'sword',
-    name: 'Espada',
-    stat: 'Ataque',
+    get name() {
+      return t('upg.sword.name')
+    },
+    get stat() {
+      return t('upg.sword.stat')
+    },
     baseCost: 15,
     maxLevel: Infinity,
-    describe: (l) => `+${l * UPGRADE_EFFECT.sword} ataque`,
+    describe: (l) => t('upg.sword.desc', { n: l * UPGRADE_EFFECT.sword }),
   },
   {
     id: 'armor',
-    name: 'Armadura',
-    stat: 'Vida Máx',
+    get name() {
+      return t('upg.armor.name')
+    },
+    get stat() {
+      return t('upg.armor.stat')
+    },
     baseCost: 15,
     maxLevel: Infinity,
-    describe: (l) => `+${l * UPGRADE_EFFECT.armor} HP máx`,
+    describe: (l) => t('upg.armor.desc', { n: l * UPGRADE_EFFECT.armor }),
   },
   {
     id: 'agility',
-    name: 'Agilidad',
-    stat: 'Vel. Ataque',
+    get name() {
+      return t('upg.agility.name')
+    },
+    get stat() {
+      return t('upg.agility.stat')
+    },
     baseCost: 25,
     maxLevel: Infinity,
-    describe: (l) => `+${(l * UPGRADE_EFFECT.agility).toFixed(2)} atq/s`,
+    describe: (l) => t('upg.agility.desc', { n: (l * UPGRADE_EFFECT.agility).toFixed(2) }),
   },
   {
     id: 'precision',
-    name: 'Precisión',
-    stat: 'Crítico',
+    get name() {
+      return t('upg.precision.name')
+    },
+    get stat() {
+      return t('upg.precision.stat')
+    },
     baseCost: 30,
     // Tope 75%: (0.75 - 0.15 base) / 0.03 = 20 niveles.
     maxLevel: Math.round((CRIT_CAP - HERO_BASE.critChance) / UPGRADE_EFFECT.precision),
-    describe: (l) => `+${Math.round(l * UPGRADE_EFFECT.precision * 100)}% crítico`,
+    describe: (l) => t('upg.precision.desc', { n: Math.round(l * UPGRADE_EFFECT.precision * 100) }),
   },
 ]
 

@@ -88,7 +88,7 @@ import { familyPowerMult, MECHANIC_POWER, WEAPON_FAMILIES, weaponFamily, type We
 import { attunedEquipment } from './items/PurchaseRules'
 import {
   CITIES,
-  CITY_TITLES,
+  cityTitle,
   describeCityBonus,
   FIELDS,
   KingdomSystem,
@@ -2374,7 +2374,7 @@ export class GameWorld {
     const level = ++this.progress.kingdom.cities[region]
     const def = CITIES[region]
     this.toasts.push(
-      level === 1 ? t('gw.cityFounded', { name: def.name }) : t('gw.cityUp', { name: def.name, title: CITY_TITLES[level] ?? '' }),
+      level === 1 ? t('gw.cityFounded', { name: def.name }) : t('gw.cityUp', { name: def.name, title: cityTitle(level) }),
       describeCityBonus(def, level),
     )
     this.emitKingdomBuilt('city', region, level)

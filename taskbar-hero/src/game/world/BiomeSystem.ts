@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { COMBAT, LIMITS } from '../config'
 import { randRange, type Rng } from '../types'
 
@@ -11,12 +12,12 @@ export interface BiomeDef {
 }
 
 export const BIOMES: readonly BiomeDef[] = [
-  { id: 'forest', name: 'Bosque del Reino', ambient: 'fireflies' },
-  { id: 'catacombs', name: 'Catacumbas', ambient: 'torchSparks' },
-  { id: 'volcano', name: 'Montaña del Dragón', ambient: 'embers' },
-  { id: 'tundra', name: 'Páramo Helado', ambient: 'snow' },
-  { id: 'coast', name: 'Costa Abisal', ambient: 'bubbles' },
-  { id: 'astral', name: 'Ciudadela Astral', ambient: 'stardust' },
+  { id: 'forest', get name() { return t('biome.forest.name') }, ambient: 'fireflies' },
+  { id: 'catacombs', get name() { return t('biome.catacombs.name') }, ambient: 'torchSparks' },
+  { id: 'volcano', get name() { return t('biome.volcano.name') }, ambient: 'embers' },
+  { id: 'tundra', get name() { return t('biome.tundra.name') }, ambient: 'snow' },
+  { id: 'coast', get name() { return t('biome.coast.name') }, ambient: 'bubbles' },
+  { id: 'astral', get name() { return t('biome.astral.name') }, ambient: 'stardust' },
 ]
 
 /** Ciclo lineal clásico (guardados antiguos por oleadas): solo los 4 biomas originales. */

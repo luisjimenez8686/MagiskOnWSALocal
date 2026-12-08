@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { AnimState } from '../graphics/SpriteAnimator'
 import { pointInRect } from '../types'
 
@@ -22,8 +23,12 @@ export interface PetDef {
 export const PET_DEFS: Readonly<Record<PetId, PetDef>> = {
   wolf: {
     id: 'wolf',
-    name: 'Lobo',
-    description: '+10% ataque · Muerde cada 4 s',
+    get name() {
+      return t('petdef.wolf.name')
+    },
+    get description() {
+      return t('petdef.wolf.description')
+    },
     currency: 'gold',
     cost: 600,
     interval: 4,
@@ -33,8 +38,12 @@ export const PET_DEFS: Readonly<Record<PetId, PetDef>> = {
   },
   fairy: {
     id: 'fairy',
-    name: 'Hada',
-    description: 'Cura 3% de HP máx. cada 5 s',
+    get name() {
+      return t('petdef.fairy.name')
+    },
+    get description() {
+      return t('petdef.fairy.description')
+    },
     currency: 'gold',
     cost: 2500,
     interval: 5,
@@ -44,8 +53,12 @@ export const PET_DEFS: Readonly<Record<PetId, PetDef>> = {
   },
   cat: {
     id: 'cat',
-    name: 'Gato Negro',
-    description: '+15% oro · Atrapa al Goblin del Tesoro si pasa cerca',
+    get name() {
+      return t('petdef.cat.name')
+    },
+    get description() {
+      return t('petdef.cat.description')
+    },
     currency: 'gold',
     cost: 6000,
     interval: 0,
@@ -55,8 +68,12 @@ export const PET_DEFS: Readonly<Record<PetId, PetDef>> = {
   },
   dragon: {
     id: 'dragon',
-    name: 'Mini Dragón',
-    description: 'Lanza una bola de fuego cada 6 s',
+    get name() {
+      return t('petdef.dragon.name')
+    },
+    get description() {
+      return t('petdef.dragon.description')
+    },
     currency: 'souls',
     cost: 12,
     interval: 6,

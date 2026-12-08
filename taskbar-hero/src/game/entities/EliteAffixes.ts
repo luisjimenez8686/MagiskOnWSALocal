@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { BiomeId } from '../world/BiomeSystem'
 import type { EnemyMods } from './Enemy'
 
@@ -31,12 +32,12 @@ export const ELITE = {
 } as const
 
 export const ELITE_AFFIXES: Readonly<Record<BiomeId, EliteAffix>> = {
-  forest: { id: 'savage', name: 'Salvaje', effect: 'ataca un 35% más rápido', color: '#86efac', mods: { attackSpeedMult: 1.35 } },
-  catacombs: { id: 'undying', name: 'Imperecedero', effect: 'regenera vida', color: '#d8b4fe', mods: { regenRatio: 0.03 } },
-  volcano: { id: 'molten', name: 'Ígneo', effect: '20% de golpes críticos', color: '#fb923c', mods: { critChance: 0.2 } },
-  tundra: { id: 'glacial', name: 'Gélido', effect: 'escudo de hielo del 30%', color: '#93c5fd', mods: { shieldRatio: 0.3 } },
-  coast: { id: 'abyssal', name: 'Abisal', effect: '+25% de daño', color: '#5eead4', mods: { damageMult: 1.25 } },
-  astral: { id: 'stellar', name: 'Estelar', effect: 'escudo y regeneración', color: '#e879f9', mods: { shieldRatio: 0.15, regenRatio: 0.015 } },
+  forest: { id: 'savage', get name() { return t('affix.forest.name') }, get effect() { return t('affix.forest.effect') }, color: '#86efac', mods: { attackSpeedMult: 1.35 } },
+  catacombs: { id: 'undying', get name() { return t('affix.catacombs.name') }, get effect() { return t('affix.catacombs.effect') }, color: '#d8b4fe', mods: { regenRatio: 0.03 } },
+  volcano: { id: 'molten', get name() { return t('affix.volcano.name') }, get effect() { return t('affix.volcano.effect') }, color: '#fb923c', mods: { critChance: 0.2 } },
+  tundra: { id: 'glacial', get name() { return t('affix.tundra.name') }, get effect() { return t('affix.tundra.effect') }, color: '#93c5fd', mods: { shieldRatio: 0.3 } },
+  coast: { id: 'abyssal', get name() { return t('affix.coast.name') }, get effect() { return t('affix.coast.effect') }, color: '#5eead4', mods: { damageMult: 1.25 } },
+  astral: { id: 'stellar', get name() { return t('affix.astral.name') }, get effect() { return t('affix.astral.effect') }, color: '#e879f9', mods: { shieldRatio: 0.15, regenRatio: 0.015 } },
 }
 
 /** Combina los modificadores de la región con los de la Élite. */

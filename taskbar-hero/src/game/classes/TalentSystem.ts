@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { CLASS_IDS, type ClassId } from './ClassRegistry'
 
 /**
@@ -26,42 +27,42 @@ export function describeTalent(def: TalentDef, ranks: number): string {
   const v = Math.round(def.perRank * ranks * 1000) / 10
   switch (def.effect) {
     case 'hpPct':
-      return `+${v}% vida máx.`
+      return t('talentEffect.hpPct', { v })
     case 'atkPct':
-      return `+${v}% ataque`
+      return t('talentEffect.atkPct', { v })
     case 'aspdPct':
-      return `+${v}% vel. de ataque`
+      return t('talentEffect.aspdPct', { v })
     case 'critDmg':
-      return `+${v}% daño crítico`
+      return t('talentEffect.critDmg', { v })
     case 'defense':
-      return `-${v}% daño recibido`
+      return t('talentEffect.defense', { v })
     case 'eliteDmg':
-      return `+${v}% daño a Élites y Jefes`
+      return t('talentEffect.eliteDmg', { v })
     case 'burnPct':
-      return `+${v}% daño de quemadura`
+      return t('talentEffect.burnPct', { v })
     case 'lifesteal':
-      return `+${v}% robo de vida`
+      return t('talentEffect.lifesteal', { v })
   }
 }
 
 export const CLASS_TALENTS: Readonly<Record<ClassId, readonly TalentDef[]>> = {
   warrior: [
-    { id: 'faith', name: 'Fe Inquebrantable', icon: '💛', effect: 'hpPct', perRank: 0.06 },
-    { id: 'justice', name: 'Brazo Justiciero', icon: '🗡️', effect: 'atkPct', perRank: 0.06 },
-    { id: 'aegis', name: 'Égida Bendita', icon: '🛡️', effect: 'defense', perRank: 0.02 },
-    { id: 'judgement', name: 'Juicio Divino', icon: '⚖️', effect: 'eliteDmg', perRank: 0.08 },
+    { id: 'faith', get name() { return t('talent.faith.name') }, icon: '💛', effect: 'hpPct', perRank: 0.06 },
+    { id: 'justice', get name() { return t('talent.justice.name') }, icon: '🗡️', effect: 'atkPct', perRank: 0.06 },
+    { id: 'aegis', get name() { return t('talent.aegis.name') }, icon: '🛡️', effect: 'defense', perRank: 0.02 },
+    { id: 'judgement', get name() { return t('talent.judgement.name') }, icon: '⚖️', effect: 'eliteDmg', perRank: 0.08 },
   ],
   archer: [
-    { id: 'hawkeye', name: 'Ojo de Halcón', icon: '🦅', effect: 'critDmg', perRank: 0.1 },
-    { id: 'quickshot', name: 'Tiro Veloz', icon: '🏹', effect: 'aspdPct', perRank: 0.04 },
-    { id: 'deadly', name: 'Puntería Letal', icon: '🎯', effect: 'atkPct', perRank: 0.06 },
-    { id: 'hunter', name: 'Cazador de Élites', icon: '🐺', effect: 'eliteDmg', perRank: 0.08 },
+    { id: 'hawkeye', get name() { return t('talent.hawkeye.name') }, icon: '🦅', effect: 'critDmg', perRank: 0.1 },
+    { id: 'quickshot', get name() { return t('talent.quickshot.name') }, icon: '🏹', effect: 'aspdPct', perRank: 0.04 },
+    { id: 'deadly', get name() { return t('talent.deadly.name') }, icon: '🎯', effect: 'atkPct', perRank: 0.06 },
+    { id: 'hunter', get name() { return t('talent.hunter.name') }, icon: '🐺', effect: 'eliteDmg', perRank: 0.08 },
   ],
   mage: [
-    { id: 'arcane', name: 'Poder Arcano', icon: '🔮', effect: 'atkPct', perRank: 0.06 },
-    { id: 'combustion', name: 'Combustión', icon: '🔥', effect: 'burnPct', perRank: 0.15 },
-    { id: 'barrier', name: 'Barrera Arcana', icon: '💠', effect: 'hpPct', perRank: 0.07 },
-    { id: 'siphon', name: 'Sifón de Maná', icon: '🩸', effect: 'lifesteal', perRank: 0.006 },
+    { id: 'arcane', get name() { return t('talent.arcane.name') }, icon: '🔮', effect: 'atkPct', perRank: 0.06 },
+    { id: 'combustion', get name() { return t('talent.combustion.name') }, icon: '🔥', effect: 'burnPct', perRank: 0.15 },
+    { id: 'barrier', get name() { return t('talent.barrier.name') }, icon: '💠', effect: 'hpPct', perRank: 0.07 },
+    { id: 'siphon', get name() { return t('talent.siphon.name') }, icon: '🩸', effect: 'lifesteal', perRank: 0.006 },
   ],
 }
 
@@ -128,12 +129,12 @@ export interface HeroRank {
 }
 
 const RANKS: ReadonlyArray<{ at: number; title: string }> = [
-  { at: 0, title: 'Recluta' },
-  { at: 6, title: 'Escudero' },
-  { at: 15, title: 'Caballero' },
-  { at: 30, title: 'Campeón' },
-  { at: 48, title: 'Héroe del Reino' },
-  { at: 70, title: 'Leyenda' },
+  { at: 0, get title() { return t('rank.0') } },
+  { at: 6, get title() { return t('rank.6') } },
+  { at: 15, get title() { return t('rank.15') } },
+  { at: 30, get title() { return t('rank.30') } },
+  { at: 48, get title() { return t('rank.48') } },
+  { at: 70, get title() { return t('rank.70') } },
 ]
 
 export function heroRank(state: TalentState, classId: ClassId): HeroRank {

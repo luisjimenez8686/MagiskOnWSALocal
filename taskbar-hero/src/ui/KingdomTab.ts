@@ -3,7 +3,7 @@ import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import {
   CITIES,
-  CITY_TITLES,
+  cityTitle,
   describeCityBonus,
   FIELD_IDS,
   FIELDS,
@@ -157,7 +157,7 @@ export class KingdomTab implements Tab {
       const lv = k.cities[row.id]
       const open = w.cityUnlocked(row.id)
       toggleClass(row.row, 'locked', !open)
-      setText(row.title, lv > 0 ? `${CITY_TITLES[lv] ?? ''} (${lv}/${MAX_CITY_LEVEL})` : '')
+      setText(row.title, lv > 0 ? `${cityTitle(lv)} (${lv}/${MAX_CITY_LEVEL})` : '')
       if (!open) {
         setText(row.info, `🔒 Derrota al Jefe de ${REGIONS[row.id].name} para fundarla`)
         setText(row.button, '🔒')

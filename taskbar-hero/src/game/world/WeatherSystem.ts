@@ -81,26 +81,26 @@ const NEUTRAL: WeatherModifiers = {
 export function weatherModifiers(kind: WeatherKind, classId: ClassId): WeatherModifiers {
   switch (kind) {
     case 'clear':
-      return { ...NEUTRAL, goldMult: 1.1, label: 'Todas las clases: +10% Oro' }
+      return { ...NEUTRAL, goldMult: 1.1, label: t('wx.clear') }
     case 'storm':
       return classId === 'mage'
-        ? { ...NEUTRAL, attackMult: 1.2, energyChargeMult: 1.25, label: 'Archimago: +20% Daño, +25% Energía' }
-        : { ...NEUTRAL, label: 'Bono solo para el Archimago (+20% Daño, +25% Energía)' }
+        ? { ...NEUTRAL, attackMult: 1.2, energyChargeMult: 1.25, label: t('wx.storm.own') }
+        : { ...NEUTRAL, label: t('wx.storm.other') }
     case 'fog':
       return classId === 'archer'
-        ? { ...NEUTRAL, critBonus: 0.15, attackSpeedMult: 1.15, label: 'Montaraz: +15% Crítico, +15% Vel. Ataque' }
-        : { ...NEUTRAL, label: 'Bono solo para el Montaraz (+15% Crítico y Vel. Ataque)' }
+        ? { ...NEUTRAL, critBonus: 0.15, attackSpeedMult: 1.15, label: t('wx.fog.own') }
+        : { ...NEUTRAL, label: t('wx.fog.other') }
     case 'ash':
       return classId === 'warrior'
-        ? { ...NEUTRAL, attackMult: 1.2, lifestealBonus: 0.05, label: 'Paladín: +20% Daño, +5% Robo de Vida' }
-        : { ...NEUTRAL, label: 'Bono solo para el Paladín (+20% Daño, +5% Robo de Vida)' }
+        ? { ...NEUTRAL, attackMult: 1.2, lifestealBonus: 0.05, label: t('wx.ash.own') }
+        : { ...NEUTRAL, label: t('wx.ash.other') }
     case 'blizzard': {
       const bonus = classId === 'warrior' || classId === 'archer'
       return {
         ...NEUTRAL,
         enemyAttackSpeedMult: 0.8,
         damageMult: bonus ? 1.15 : 1,
-        label: bonus ? 'Enemigos -20% Vel. Ataque · Tu clase: +15% Daño' : 'Enemigos -20% Vel. Ataque',
+        label: bonus ? t('wx.blizzard.own') : t('wx.blizzard.other'),
       }
     }
   }

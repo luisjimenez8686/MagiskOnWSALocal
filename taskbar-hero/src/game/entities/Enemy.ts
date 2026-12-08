@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { COMBAT, ENEMY_XP_PER_WAVE } from '../config'
 import { Combatant } from './Combatant'
 import type { Rect } from '../types'
@@ -140,7 +141,7 @@ export class Enemy extends Combatant {
     const eliteXp = elite ? ELITE.xpMult : 1
     this.gold = Math.max(1, Math.round(def.gold * waveScale(wave, WAVE_SCALING.reward) * eliteGold))
     this.xp = Math.max(1, Math.round(def.xp * (1 + (Math.max(1, wave) - 1) * ENEMY_XP_PER_WAVE) * eliteXp))
-    this.displayName = elite ? `${def.name} ${elite.name}` : def.name
+    this.displayName = elite ? t('affix.displayName', { name: def.name, affix: elite.name }) : def.name
     this.anim.loop('walk')
   }
 

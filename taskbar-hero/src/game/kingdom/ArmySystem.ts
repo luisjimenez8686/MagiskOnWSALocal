@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { KingdomCost } from './KingdomSystem'
 
 /**
@@ -36,7 +37,9 @@ export interface UnitDef {
 export const UNITS: Readonly<Record<UnitId, UnitDef>> = {
   militia: {
     id: 'militia',
-    name: 'Milicia',
+    get name() {
+      return t('unit.militia.name')
+    },
     icon: '🛡️',
     barracks: 1,
     cost: { gold: 600, wood: 12, stone: 0, wheat: 15 },
@@ -46,12 +49,16 @@ export const UNITS: Readonly<Record<UnitId, UnitDef>> = {
     dpsRatio: 0.03,
     ranged: false,
     healRatio: 0,
-    text: '+2% vida máx. y lanzazos (3% del ataque/s)',
+    get text() {
+      return t('unit.militia.text')
+    },
     colors: ['#7c5a3a', '#cbd5e1'],
   },
   archers: {
     id: 'archers',
-    name: 'Arqueros',
+    get name() {
+      return t('unit.archers.name')
+    },
     icon: '🏹',
     barracks: 2,
     cost: { gold: 1200, wood: 25, stone: 2, wheat: 20 },
@@ -61,12 +68,16 @@ export const UNITS: Readonly<Record<UnitId, UnitDef>> = {
     dpsRatio: 0.07,
     ranged: true,
     healRatio: 0,
-    text: 'Flechas de apoyo (7% del ataque/s)',
+    get text() {
+      return t('unit.archers.text')
+    },
     colors: ['#3f6212', '#d6a46b'],
   },
   crossbowmen: {
     id: 'crossbowmen',
-    name: 'Ballesteros',
+    get name() {
+      return t('unit.crossbowmen.name')
+    },
     icon: '🎯',
     barracks: 3,
     cost: { gold: 2400, wood: 40, stone: 6, wheat: 25 },
@@ -76,12 +87,16 @@ export const UNITS: Readonly<Record<UnitId, UnitDef>> = {
     dpsRatio: 0.09,
     ranged: true,
     healRatio: 0,
-    text: '+1% ataque y virotes pesados (9% del ataque/s)',
+    get text() {
+      return t('unit.crossbowmen.text')
+    },
     colors: ['#7c2d12', '#94a3b8'],
   },
   knights: {
     id: 'knights',
-    name: 'Caballeros',
+    get name() {
+      return t('unit.knights.name')
+    },
     icon: '🐴',
     barracks: 4,
     cost: { gold: 4000, wood: 30, stone: 8, wheat: 45 },
@@ -91,12 +106,16 @@ export const UNITS: Readonly<Record<UnitId, UnitDef>> = {
     dpsRatio: 0.05,
     ranged: false,
     healRatio: 0,
-    text: '+2.5% vida, +2% ataque y cargas (5% del ataque/s)',
+    get text() {
+      return t('unit.knights.text')
+    },
     colors: ['#475569', '#facc15'],
   },
   clerics: {
     id: 'clerics',
-    name: 'Clérigos',
+    get name() {
+      return t('unit.clerics.name')
+    },
     icon: '✝️',
     barracks: 5,
     cost: { gold: 6000, wood: 20, stone: 12, wheat: 60 },
@@ -106,7 +125,9 @@ export const UNITS: Readonly<Record<UnitId, UnitDef>> = {
     dpsRatio: 0,
     ranged: false,
     healRatio: 0.002,
-    text: '+1.5% vida y curan al héroe (0.2% de su vida por descarga)',
+    get text() {
+      return t('unit.clerics.text')
+    },
     colors: ['#e7e5e4', '#eab308'],
   },
 }

@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { BASTION, STREAK } from '../config'
 import type { GameEventBus } from '../events/GameEventBus'
 
@@ -76,9 +77,11 @@ const at = (table: readonly number[], lv: number): number => table[Math.max(0, M
 export const BUILDINGS: Readonly<Record<BuildingId, BuildingDef>> = {
   courtyard: {
     id: 'courtyard',
-    name: 'Plaza y Fogata',
+    get name() {
+      return t('bld.courtyard.name')
+    },
     icon: '🔥',
-    bonusText: (l) => (l <= 0 ? 'Sin bono' : `+${pct(at(BASTION_TABLE.offlineEfficiency, l))} progreso offline`),
+    bonusText: (l) => (l <= 0 ? t('bld.noBonus') : t('bld.courtyard.bonus', { pct: pct(at(BASTION_TABLE.offlineEfficiency, l)) })),
     costs: [
       { gold: 250, stone: 4 },
       { gold: 1200, stone: 12 },
@@ -88,52 +91,62 @@ export const BUILDINGS: Readonly<Record<BuildingId, BuildingDef>> = {
   },
   smithy: {
     id: 'smithy',
-    name: 'Herrería',
+    get name() {
+      return t('bld.smithy.name')
+    },
     icon: '⚒️',
     bonusText: (l) =>
       l <= 0
-        ? 'Sin bono'
-        : `-${pct(at(BASTION_TABLE.forgeDiscount, l))} oro en la Forja · +${pct(at(BASTION_TABLE.equipmentStat, l))} stats del equipo`,
+        ? t('bld.noBonus')
+        : t('bld.smithy.bonus', { discount: pct(at(BASTION_TABLE.forgeDiscount, l)), stats: pct(at(BASTION_TABLE.equipmentStat, l)) }),
     costs: [
       { gold: 400, stone: 5 },
       { gold: 1800, stone: 15 },
       { gold: 7000, stone: 35 },
     ],
-    masterRequirement: { label: '1 Sello obtenido', met: (m) => m.seals >= 1 },
+    masterRequirement: { get label() { return t('bld.smithy.masterRequirement.label') }, met: (m) => m.seals >= 1 },
   },
   arcane_tower: {
     id: 'arcane_tower',
-    name: 'Torre Arcana',
+    get name() {
+      return t('bld.arcane_tower.name')
+    },
     icon: '🔮',
     bonusText: (l) =>
       l <= 0
-        ? 'Sin bono'
-        : `+${pct(at(BASTION_TABLE.energyCharge, l))} carga de energía · +${pct(at(BASTION_TABLE.pomodoroReward, l))} Pomodoro`,
+        ? t('bld.noBonus')
+        : t('bld.arcane_tower.bonus', { energy: pct(at(BASTION_TABLE.energyCharge, l)), pomodoro: pct(at(BASTION_TABLE.pomodoroReward, l)) }),
     costs: [
       { gold: 500, stone: 6 },
       { gold: 2200, stone: 16 },
       { gold: 8000, stone: 40 },
     ],
     masterRequirement: {
-      label: '2 Sellos o 3 Pomodoros',
+      get label() {
+        return t('bld.arcane_tower.masterRequirement.label')
+      },
       met: (m, s) => m.seals >= 2 || s.pomodorosCompleted >= 3,
     },
   },
   tavern: {
     id: 'tavern',
-    name: 'Taberna del Viajero',
+    get name() {
+      return t('bld.tavern.name')
+    },
     icon: '🍺',
     bonusText: (l) =>
       l === 0
-        ? `Bien Descansado hasta ${at(BASTION_TABLE.restedCapMinutes, 0)} min`
-        : `+${pct(at(BASTION_TABLE.gold, l))} oro · Bien Descansado hasta ${at(BASTION_TABLE.restedCapMinutes, l)} min`,
+        ? t('bld.tavern.bonus0', { min: at(BASTION_TABLE.restedCapMinutes, 0) })
+        : t('bld.tavern.bonus', { gold: pct(at(BASTION_TABLE.gold, l)), min: at(BASTION_TABLE.restedCapMinutes, l) }),
     costs: [
       { gold: 350, stone: 5 },
       { gold: 1500, stone: 14 },
       { gold: 6000, stone: 32 },
     ],
     masterRequirement: {
-      label: 'Racha de 7 días o 10 contratos',
+      get label() {
+        return t('bld.tavern.masterRequirement.label')
+      },
       met: (m) => m.longestStreak >= 7 || m.contractsCompleted >= 10,
     },
   },

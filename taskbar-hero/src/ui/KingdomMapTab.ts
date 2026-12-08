@@ -17,7 +17,7 @@ import { BastionView } from './BastionModal'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import type { Tab, UiCallbacks } from './types'
 
-import { CITIES, CITY_TITLES } from '../game/kingdom/KingdomSystem'
+import { CITIES, cityTitle } from '../game/kingdom/KingdomSystem'
 
 import { BASTION_COORDS, paintWorldMap } from '../render/MapArt'
 
@@ -245,7 +245,7 @@ export class KingdomMapTab implements Tab {
       n.city.hidden = cityLv <= 0
       if (cityLv > 0) {
         setText(n.city, `🏘️${cityLv}`)
-        n.city.title = `${CITIES[n.id as PlayableRegionId].name} · ${CITY_TITLES[cityLv] ?? ''}`
+        n.city.title = `${CITIES[n.id as PlayableRegionId].name} · ${cityTitle(cityLv)}`
       }
     }
 

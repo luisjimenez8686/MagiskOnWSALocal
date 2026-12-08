@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { PlayerProgress } from '../Progress'
 import { emptyUpgrades } from '../UpgradeSystem'
 
@@ -19,13 +20,15 @@ export interface PerkDef {
 }
 
 export const PERKS: readonly PerkDef[] = [
-  { id: 'gold', name: 'Codicia Eterna', describe: (l) => `+${l * 20}% oro permanente`, baseCost: 3, growth: 1.6, maxLevel: 10 },
-  { id: 'damage', name: 'Filo Ancestral', describe: (l) => `+${l * 15}% daño base`, baseCost: 4, growth: 1.6, maxLevel: 10 },
-  { id: 'luck', name: 'Ojo del Buscador', describe: (l) => `+${l * 10}% prob. armas raras`, baseCost: 5, growth: 1.7, maxLevel: 5 },
+  { id: 'gold', get name() { return t('perk.gold.name') }, describe: (l) => t('perk.gold.desc', { n: l * 20 }), baseCost: 3, growth: 1.6, maxLevel: 10 },
+  { id: 'damage', get name() { return t('perk.damage.name') }, describe: (l) => t('perk.damage.desc', { n: l * 15 }), baseCost: 4, growth: 1.6, maxLevel: 10 },
+  { id: 'luck', get name() { return t('perk.luck.name') }, describe: (l) => t('perk.luck.desc', { n: l * 10 }), baseCost: 5, growth: 1.7, maxLevel: 5 },
   {
     id: 'quickStart',
-    name: 'Inicio Veloz',
-    describe: (l) => (l > 0 ? `+50% vel. ataque oleadas 1-${ASCENSION.quickStartWaves}` : `+50% vel. ataque al empezar`),
+    get name() {
+      return t('perk.quickStart.name')
+    },
+    describe: (l) => (l > 0 ? t('perk.quickStart.desc', { waves: ASCENSION.quickStartWaves }) : t('perk.quickStart.descNone')),
     baseCost: 10,
     growth: 1,
     maxLevel: 1,

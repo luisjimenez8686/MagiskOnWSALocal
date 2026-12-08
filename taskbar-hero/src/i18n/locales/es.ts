@@ -1,3 +1,5 @@
+import { esSystems } from './es.systems'
+import { esClasses } from './es.classes'
 import { esEnemies } from './es.enemies'
 import { esPath } from './es.path'
 import { esAchievements } from './es.achievements'
@@ -10,6 +12,8 @@ import { esItems } from './es.items'
  * idioma debe tener exactamente las mismas. Interpolación con `{variable}`.
  */
 export const es = {
+  ...esSystems,
+  ...esClasses,
   ...esEnemies,
   ...esPath,
   ...esAchievements,

@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { BiomeId } from '../world/BiomeSystem'
 import { PLAYABLE_REGIONS, REGIONS, type PlayableRegionId } from '../world/RegionRegistry'
 import type { Rng } from '../types'
@@ -14,9 +15,9 @@ export type ResourceId = 'wood' | 'stone' | 'wheat'
 export const RESOURCE_IDS: readonly ResourceId[] = ['wood', 'stone', 'wheat']
 
 export const RESOURCE_INFO: Readonly<Record<ResourceId, { name: string; icon: string; color: string }>> = {
-  wood: { name: 'Madera', icon: '🪵', color: '#d6a46b' },
-  stone: { name: 'Piedra', icon: '🪨', color: '#cbd5e1' },
-  wheat: { name: 'Trigo', icon: '🌾', color: '#fde047' },
+  wood: { get name() { return t('kd.wood.name') }, icon: '🪵', color: '#d6a46b' },
+  stone: { get name() { return t('kd.stone.name') }, icon: '🪨', color: '#cbd5e1' },
+  wheat: { get name() { return t('kd.wheat.name') }, icon: '🌾', color: '#fde047' },
 }
 
 export type ResourceBag = Record<ResourceId, number>
@@ -101,7 +102,9 @@ const grow = (base: number, factor: number, level: number): number => Math.round
 export const FIELDS: Readonly<Record<FieldId, FieldDef>> = {
   farm: {
     id: 'farm',
-    name: 'Granja',
+    get name() {
+      return t('kd.farm.name')
+    },
     icon: '🌾',
     resource: 'wheat',
     perHour: 30,
@@ -109,7 +112,9 @@ export const FIELDS: Readonly<Record<FieldId, FieldDef>> = {
   },
   sawmill: {
     id: 'sawmill',
-    name: 'Aserradero',
+    get name() {
+      return t('kd.sawmill.name')
+    },
     icon: '🪓',
     resource: 'wood',
     perHour: 24,
@@ -117,7 +122,9 @@ export const FIELDS: Readonly<Record<FieldId, FieldDef>> = {
   },
   quarry: {
     id: 'quarry',
-    name: 'Cantera',
+    get name() {
+      return t('kd.quarry.name')
+    },
     icon: '⛏️',
     resource: 'stone',
     perHour: 2,
@@ -129,7 +136,12 @@ export const FIELDS: Readonly<Record<FieldId, FieldDef>> = {
 
 export type CityBonus = 'xp' | 'woodProd' | 'stoneProd' | 'attack' | 'hp' | 'wheatProd'
 export const MAX_CITY_LEVEL = 5
-export const CITY_TITLES = ['Sin fundar', 'Aldea', 'Pueblo', 'Villa', 'Ciudad', 'Capital'] as const
+const CITY_TITLE_KEYS = ['kd.cityTitle.0', 'kd.cityTitle.1', 'kd.cityTitle.2', 'kd.cityTitle.3', 'kd.cityTitle.4', 'kd.cityTitle.5'] as const
+/** Título de la ciudad por nivel (0 = sin fundar), en el idioma actual. */
+export function cityTitle(level: number): string {
+  const key = CITY_TITLE_KEYS[level]
+  return key ? t(key) : ''
+}
 
 export interface CityDef {
   region: PlayableRegionId
@@ -140,12 +152,12 @@ export interface CityDef {
 }
 
 export const CITIES: Readonly<Record<PlayableRegionId, CityDef>> = {
-  forest: { region: 'forest', name: 'Robledal', bonus: 'woodProd', perLevel: 0.1 },
-  catacombs: { region: 'catacombs', name: 'Piedrahonda', bonus: 'stoneProd', perLevel: 0.1 },
-  volcano: { region: 'volcano', name: 'Forjafuego', bonus: 'attack', perLevel: 0.03 },
-  tundra: { region: 'tundra', name: 'Escarchavela', bonus: 'hp', perLevel: 0.03 },
-  abyssal_coast: { region: 'abyssal_coast', name: 'Puerto Marea', bonus: 'wheatProd', perLevel: 0.1 },
-  astral_citadel: { region: 'astral_citadel', name: 'Altaestrella', bonus: 'xp', perLevel: 0.04 },
+  forest: { region: 'forest', get name() { return t('kd.forest.name') }, bonus: 'woodProd', perLevel: 0.1 },
+  catacombs: { region: 'catacombs', get name() { return t('kd.catacombs.name') }, bonus: 'stoneProd', perLevel: 0.1 },
+  volcano: { region: 'volcano', get name() { return t('kd.volcano.name') }, bonus: 'attack', perLevel: 0.03 },
+  tundra: { region: 'tundra', get name() { return t('kd.tundra.name') }, bonus: 'hp', perLevel: 0.03 },
+  abyssal_coast: { region: 'abyssal_coast', get name() { return t('kd.abyssal_coast.name') }, bonus: 'wheatProd', perLevel: 0.1 },
+  astral_citadel: { region: 'astral_citadel', get name() { return t('kd.astral_citadel.name') }, bonus: 'xp', perLevel: 0.04 },
 }
 
 /** Todas las ciudades dan además +2% de oro por nivel. */
@@ -155,14 +167,14 @@ export function describeCityBonus(def: CityDef, level: number): string {
   const v = Math.round(def.perLevel * Math.max(1, level) * 100)
   const gold = Math.round(CITY_GOLD_PER_LEVEL * Math.max(1, level) * 100)
   const main: Record<CityBonus, string> = {
-    xp: `+${v}% XP`,
-    woodProd: `+${v}% Madera producida`,
-    stoneProd: `+${v}% Piedra producida`,
-    attack: `+${v}% ataque`,
-    hp: `+${v}% vida máx.`,
-    wheatProd: `+${v}% Trigo producido`,
+    xp: t('kd.city.xp', { v }),
+    woodProd: t('kd.city.woodProd', { v }),
+    stoneProd: t('kd.city.stoneProd', { v }),
+    attack: t('kd.city.attack', { v }),
+    hp: t('kd.city.hp', { v }),
+    wheatProd: t('kd.city.wheatProd', { v }),
   }
-  return `${main[def.bonus]} · +${gold}% oro`
+  return t('kd.city.withGold', { main: main[def.bonus], gold })
 }
 
 /** Coste de subir una ciudad de `level` a `level + 1` (fundarla es el paso 0 → 1). */

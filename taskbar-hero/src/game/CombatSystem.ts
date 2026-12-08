@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { MAX_PET_STAGE, PET_EVOLUTION } from './entities/PetSystem'
 import type { ClassConfig } from './classes/ClassRegistry'
 import { COMBAT, EXPEDITION, GAME_FEEL, HERO_BASE } from './config'
@@ -205,7 +206,7 @@ export class CombatSystem {
       const rune = enemy.tickRune(dt)
       if (rune > 0 && !enemy.dead) {
         this.fx.particles.puff(enemy.centerX, enemy.feetY - 4, RUNE_COLORS, 12, enemy.width / 2)
-        this.fx.text('¡Runa!', enemy.centerX, enemy.bounds.y - 16, 'info', '#f0abfc')
+        this.fx.text(t('cb.rune'), enemy.centerX, enemy.bounds.y - 16, 'info', '#f0abfc')
         this.fx.events.push({ type: 'weaponProc', mechanic: 'rune' })
         this.damageEnemy(enemy, this.rollDamage(rune), false, 'extra')
       }
@@ -348,7 +349,7 @@ export class CombatSystem {
     this.lastProc = count
     if (sk.stagger && count % sk.stagger.n === 0 && !enemy.dead) {
       enemy.attackCooldown += sk.stagger.delay
-      this.fx.text('¡Aturdido!', enemy.centerX, enemy.bounds.y - 14, 'info', '#fde68a')
+      this.fx.text(t('cb.stunned'), enemy.centerX, enemy.bounds.y - 14, 'info', '#fde68a')
     }
     if (sk.everyNth && count % sk.everyNth.n === 0 && !enemy.dead) {
       this.fx.particles.puff(enemy.centerX, enemy.centerY, SKILL_COLORS, 6, 5)
@@ -461,7 +462,7 @@ export class CombatSystem {
           enemy.attackCooldown += m.stun
           if (enemy.shield > 0) enemy.shield = Math.max(0, enemy.shield - Math.round(enemy.maxShield * m.shieldBreak))
           this.fx.particles.puff(enemy.centerX, enemy.feetY - 2, QUAKE_COLORS, 10, enemy.width / 2)
-          this.fx.text('¡Sísmico!', enemy.centerX, enemy.bounds.y - 14, 'info', '#fde68a')
+          this.fx.text(t('cb.seismic'), enemy.centerX, enemy.bounds.y - 14, 'info', '#fde68a')
           this.fx.shake.shake('medium')
           this.fx.events.push({ type: 'weaponProc', mechanic: 'quake' })
         }
@@ -683,7 +684,7 @@ export class CombatSystem {
     if (!enemy || enemy.dead || hero.dead || enemy.telegraphTime <= 0 || enemy.parryState !== 'pending') return 'none'
     if (enemy.telegraphTime > GAME_FEEL.parryWindow) {
       enemy.parryState = 'missed'
-      this.fx.text('¡Muy pronto!', hero.centerX, hero.feetY - hero.height - 14, 'info', '#9ca3af')
+      this.fx.text(t('cb.tooSoon'), hero.centerX, hero.feetY - hero.height - 14, 'info', '#9ca3af')
       return 'early'
     }
     const perfect = enemy.telegraphTime <= GAME_FEEL.perfectWindow
@@ -691,7 +692,7 @@ export class CombatSystem {
     const stats = this.hooks.effectiveStats()
     this.fx.particles.puff(hero.right, hero.centerY, PARRY_COLORS, 10, 6)
     this.fx.slashes.spawn(hero.right + 2, hero.centerY, 'parry', perfect ? 'crit' : 'none', 18, 0)
-    this.fx.text(perfect ? '¡PARADA PERFECTA!' : '¡Parada!', hero.centerX, hero.feetY - hero.height - 18, 'info', perfect ? '#fde047' : '#fde68a')
+    this.fx.text(perfect ? t('cb.perfectParry') : t('cb.parry'), hero.centerX, hero.feetY - hero.height - 18, 'info', perfect ? '#fde047' : '#fde68a')
     this.fx.impact('boss')
     this.fx.events.push({ type: 'parry', perfect })
     this.fx.bus.emit({ type: 'parry_success', perfect })
@@ -715,7 +716,7 @@ export class CombatSystem {
       if (enemy.abilityTimer % BOSS_TUNING.tidalEvery === 0) {
         tidal = BOSS_TUNING.tidalMult
         this.fx.particles.breath(enemy.x + 4, mouthY, TIDAL_SPRAY, 18)
-        this.fx.text('¡Maremoto!', this.hero.centerX, this.hero.feetY - this.hero.height - 12, 'info', '#5eead4')
+        this.fx.text(t('cb.tidalWave'), this.hero.centerX, this.hero.feetY - this.hero.height - 12, 'info', '#5eead4')
       } else {
         this.fx.particles.breath(enemy.x + 4, mouthY, TIDAL_SPRAY, 6)
       }
@@ -725,14 +726,14 @@ export class CombatSystem {
     const dodge = this.hooks.skills().dodge
     if (dodge > 0 && this.rng() < dodge) {
       this.fx.particles.puff(hero.centerX, hero.centerY, SHIELD_COLORS, 4, hero.width / 2)
-      this.fx.text('¡Esquiva!', hero.centerX, hero.feetY - hero.height - 2, 'info', '#c4b5fd')
+      this.fx.text(t('cb.dodge'), hero.centerX, hero.feetY - hero.height - 2, 'info', '#c4b5fd')
       return
     }
     // Parada Ágil (espada ligera): desvía el golpe y contraataca.
     const fm = this.hooks.family().mechanic
     if (fm.kind === 'parry' && this.rng() < fm.chance) {
       this.fx.particles.puff(hero.right, hero.centerY, PARRY_COLORS, 6, 4)
-      this.fx.text('¡Parada!', hero.centerX, hero.feetY - hero.height - 2, 'info', '#fde68a')
+      this.fx.text(t('cb.parry'), hero.centerX, hero.feetY - hero.height - 2, 'info', '#fde68a')
       this.fx.events.push({ type: 'weaponProc', mechanic: 'parry' })
       this.damageEnemy(enemy, this.rollDamage(this.hooks.effectiveStats().attack * fm.counterRatio), false, 'extra')
       return
@@ -740,7 +741,7 @@ export class CombatSystem {
     const block = this.hooks.blockChance()
     if (block > 0 && this.rng() < block) {
       this.fx.particles.puff(hero.centerX, hero.centerY, SHIELD_COLORS, 3, hero.width / 2)
-      this.fx.text('¡Bloqueo!', hero.centerX, hero.feetY - hero.height - 2, 'info', '#93c5fd')
+      this.fx.text(t('cb.block'), hero.centerX, hero.feetY - hero.height - 2, 'info', '#93c5fd')
       return
     }
     // Furia Volcánica: los enemigos también pueden asestar críticos.
@@ -766,7 +767,7 @@ export class CombatSystem {
       hero.takeDamage(Math.max(0, hero.hp - 1))
       hero.heal(hero.maxHp * MYTHIC_TUNING.revive.hpRatio)
       this.fx.particles.goldenAura(hero.centerX, hero.feetY, hero.width + 8, 14)
-      this.fx.text('¡Inmortal!', hero.centerX, hero.feetY - hero.height - 16, 'heal')
+      this.fx.text(t('cb.undying'), hero.centerX, hero.feetY - hero.height - 16, 'heal')
       killed = false
     } else if (damage >= hero.hp && this.hooks.skills().lastStand && hero.lastStandCooldown <= 0) {
       // Mártir Invicto: aguanta a 1 PV y se cura.
@@ -775,7 +776,7 @@ export class CombatSystem {
       hero.takeDamage(Math.max(0, hero.hp - 1))
       hero.heal(hero.maxHp * (ls ? ls.heal : 0.3))
       this.fx.particles.goldenAura(hero.centerX, hero.feetY, hero.width + 8, 12)
-      this.fx.text(`¡${ls ? ls.name : ''}!`, hero.centerX, hero.feetY - hero.height - 16, 'heal')
+      this.fx.text(t('gw.exclaim', { text: ls ? ls.name : '' }), hero.centerX, hero.feetY - hero.height - 16, 'heal')
       killed = false
     } else {
       killed = hero.takeDamage(damage)
@@ -786,7 +787,7 @@ export class CombatSystem {
       hero.secondWindCooldown = sw.cooldown
       hero.heal(hero.maxHp * sw.heal)
       this.fx.particles.puff(hero.centerX, hero.centerY, HEAL_COLORS, 8, hero.width / 2)
-      this.fx.text(`¡${sw.name}!`, hero.centerX, hero.feetY - hero.height - 24, 'heal')
+      this.fx.text(t('gw.exclaim', { text: sw.name }), hero.centerX, hero.feetY - hero.height - 24, 'heal')
     }
     // Manto de Escamas Carmesí: refleja parte del daño.
     if (eq.passives.includes('reflect') && !enemy.dead) {
@@ -802,7 +803,7 @@ export class CombatSystem {
     if (killed) {
       hero.reviveTimer = HERO_BASE.reviveTime
       this.projectiles.clear()
-      this.fx.text('¡Caído!', hero.centerX, hero.feetY - hero.height - 16, 'info')
+      this.fx.text(t('cb.down'), hero.centerX, hero.feetY - hero.height - 16, 'info')
       this.fx.events.push({ type: 'heroDown' })
       this.hooks.onHeroDown(enemy)
     }
@@ -876,7 +877,7 @@ export class CombatSystem {
 
   private reviveHero(): void {
     this.hero.revive()
-    this.fx.text('¡De pie!', this.hero.centerX, this.hero.feetY - this.hero.height - 6, 'heal')
+    this.fx.text(t('cb.up'), this.hero.centerX, this.hero.feetY - this.hero.height - 6, 'heal')
     // Reinicia al enemigo actual (vida completa, desde el borde derecho).
     const current = this.enemy
     if (current) this.spawn(new Enemy(current.def, current.wave, current.baseMods, current.elite))

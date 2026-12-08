@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { CLASS_IDS, type ClassId } from './ClassRegistry'
 import type { TalentBonuses } from './TalentSystem'
 
@@ -45,29 +46,29 @@ export interface ClassIdentity {
 }
 
 export const CLASS_IDENTITY: Readonly<Record<ClassId, ClassIdentity>> = {
-  warrior: { role: 'Tanque cuerpo a cuerpo: mucha vida, se cura golpeando y bloquea', rating: { hp: 5, attack: 3, speed: 2, range: 1 } },
-  archer: { role: 'Tirador veloz: ataques rápidos, críticos y flechas dobles', rating: { hp: 3, attack: 2, speed: 5, range: 4 } },
-  mage: { role: 'Hechicero de ráfaga: golpes enormes, quemaduras y daño en área', rating: { hp: 2, attack: 5, speed: 1, range: 5 } },
+  warrior: { get role() { return t('mastery.warrior.role') }, rating: { hp: 5, attack: 3, speed: 2, range: 1 } },
+  archer: { get role() { return t('mastery.archer.role') }, rating: { hp: 3, attack: 2, speed: 5, range: 4 } },
+  mage: { get role() { return t('mastery.mage.role') }, rating: { hp: 2, attack: 5, speed: 1, range: 5 } },
 }
 
 export const MASTERY_PERKS: Readonly<Record<ClassId, readonly MasteryPerk[]>> = {
   warrior: [
-    { level: 5, name: 'Muro de Escudos', icon: '🛡️', text: '12% de bloquear un golpe por completo', effect: { kind: 'block', value: 0.12 } },
-    { level: 10, name: 'Coraza Bendita', icon: '⛨', text: '+10% de defensa', effect: { kind: 'defense', value: 0.1 } },
-    { level: 15, name: 'Aura de Fe', icon: '✨', text: 'Regenera 1% de vida por segundo en combate', effect: { kind: 'regen', value: 0.01 } },
-    { level: 20, name: 'Juramento Inquebrantable', icon: '👑', text: '+30% de vida máx.', effect: { kind: 'hpPct', value: 0.3 } },
+    { level: 5, get name() { return t('mastery.warrior.5.name') }, icon: '🛡️', get text() { return t('mastery.warrior.5.text') }, effect: { kind: 'block', value: 0.12 } },
+    { level: 10, get name() { return t('mastery.warrior.10.name') }, icon: '⛨', get text() { return t('mastery.warrior.10.text') }, effect: { kind: 'defense', value: 0.1 } },
+    { level: 15, get name() { return t('mastery.warrior.15.name') }, icon: '✨', get text() { return t('mastery.warrior.15.text') }, effect: { kind: 'regen', value: 0.01 } },
+    { level: 20, get name() { return t('mastery.warrior.20.name') }, icon: '👑', get text() { return t('mastery.warrior.20.text') }, effect: { kind: 'hpPct', value: 0.3 } },
   ],
   archer: [
-    { level: 5, name: 'Ojo de Halcón', icon: '🦅', text: '+40% de daño crítico', effect: { kind: 'critDmg', value: 0.4 } },
-    { level: 10, name: 'Cazador de Élites', icon: '🎯', text: '+25% de daño a Élites y Jefes', effect: { kind: 'eliteDmg', value: 0.25 } },
-    { level: 15, name: 'Flecha Perforante Mayor', icon: '➶', text: 'Cada flecha alcanza al siguiente de la fila (50%)', effect: { kind: 'cleave', value: 0.5 } },
-    { level: 20, name: 'Lluvia Incesante', icon: '🌧️', text: '+30% de velocidad de ataque', effect: { kind: 'aspdPct', value: 0.3 } },
+    { level: 5, get name() { return t('mastery.archer.5.name') }, icon: '🦅', get text() { return t('mastery.archer.5.text') }, effect: { kind: 'critDmg', value: 0.4 } },
+    { level: 10, get name() { return t('mastery.archer.10.name') }, icon: '🎯', get text() { return t('mastery.archer.10.text') }, effect: { kind: 'eliteDmg', value: 0.25 } },
+    { level: 15, get name() { return t('mastery.archer.15.name') }, icon: '➶', get text() { return t('mastery.archer.15.text') }, effect: { kind: 'cleave', value: 0.5 } },
+    { level: 20, get name() { return t('mastery.archer.20.name') }, icon: '🌧️', get text() { return t('mastery.archer.20.text') }, effect: { kind: 'aspdPct', value: 0.3 } },
   ],
   mage: [
-    { level: 5, name: 'Barrera Arcana', icon: '🔷', text: '+15% de defensa', effect: { kind: 'defense', value: 0.15 } },
-    { level: 10, name: 'Onda Arcana', icon: '💥', text: 'Cada hechizo alcanza al siguiente de la fila (70%)', effect: { kind: 'cleave', value: 0.7 } },
-    { level: 15, name: 'Llama Eterna', icon: '🔥', text: '+60% de daño de quemadura', effect: { kind: 'burnPct', value: 0.6 } },
-    { level: 20, name: 'Sobrecarga', icon: '☄️', text: '+30% de ataque', effect: { kind: 'atkPct', value: 0.3 } },
+    { level: 5, get name() { return t('mastery.mage.5.name') }, icon: '🔷', get text() { return t('mastery.mage.5.text') }, effect: { kind: 'defense', value: 0.15 } },
+    { level: 10, get name() { return t('mastery.mage.10.name') }, icon: '💥', get text() { return t('mastery.mage.10.text') }, effect: { kind: 'cleave', value: 0.7 } },
+    { level: 15, get name() { return t('mastery.mage.15.name') }, icon: '🔥', get text() { return t('mastery.mage.15.text') }, effect: { kind: 'burnPct', value: 0.6 } },
+    { level: 20, get name() { return t('mastery.mage.20.name') }, icon: '☄️', get text() { return t('mastery.mage.20.text') }, effect: { kind: 'atkPct', value: 0.3 } },
   ],
 }
 

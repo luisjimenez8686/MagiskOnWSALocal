@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { ClassId } from '../classes/ClassRegistry'
 import type { Rng } from '../types'
 import { generateItem, RARITY_ORDER, type Enchant, type Item, type ItemSlot, type Rarity } from './ItemCatalog'
@@ -23,22 +24,34 @@ export interface EnchantDef {
 export const ENCHANTS: Readonly<Record<Enchant, EnchantDef>> = {
   fire: {
     id: 'fire',
-    name: 'Fuego',
-    description: 'Quema al enemigo',
+    get name() {
+      return t('enchant.fire.name')
+    },
+    get description() {
+      return t('enchant.fire.description')
+    },
     color: '#f97316',
     particles: ['#fb923c', '#f97316', '#fde047'],
   },
   ice: {
     id: 'ice',
-    name: 'Hielo',
-    description: 'Enemigo −25% vel. de ataque',
+    get name() {
+      return t('enchant.ice.name')
+    },
+    get description() {
+      return t('enchant.ice.description')
+    },
     color: '#38bdf8',
     particles: ['#e0f2fe', '#7dd3fc', '#38bdf8'],
   },
   lightning: {
     id: 'lightning',
-    name: 'Rayo',
-    description: '25% de golpe extra instantáneo',
+    get name() {
+      return t('enchant.lightning.name')
+    },
+    get description() {
+      return t('enchant.lightning.description')
+    },
     color: '#facc15',
     particles: ['#fef9c3', '#fde047', '#facc15'],
   },

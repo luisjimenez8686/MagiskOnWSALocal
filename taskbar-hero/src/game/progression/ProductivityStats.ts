@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { GameEventBus } from '../events/GameEventBus'
 
 export const STAT_COUNTERS = ['pulses', 'crits', 'kills', 'pomodoros', 'bosses', 'perfectParries'] as const
@@ -5,12 +6,24 @@ export type StatCounter = (typeof STAT_COUNTERS)[number]
 export type Counters = Record<StatCounter, number>
 
 export const COUNTER_LABELS: Readonly<Record<StatCounter, string>> = {
-  pulses: 'Pulsos de actividad',
-  crits: 'Críticos',
-  kills: 'Enemigos derrotados',
-  pomodoros: 'Pomodoros',
-  bosses: 'Jefes derrotados',
-  perfectParries: 'Paradas a tiempo',
+  get pulses() {
+    return t('counter.pulses')
+  },
+  get crits() {
+    return t('counter.crits')
+  },
+  get kills() {
+    return t('counter.kills')
+  },
+  get pomodoros() {
+    return t('counter.pomodoros')
+  },
+  get bosses() {
+    return t('counter.bosses')
+  },
+  get perfectParries() {
+    return t('counter.perfectParries')
+  },
 }
 
 export interface ProductivityState {
