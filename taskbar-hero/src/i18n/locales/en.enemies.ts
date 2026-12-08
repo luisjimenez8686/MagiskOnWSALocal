@@ -1,0 +1,33 @@
+import type { esEnemies } from './es.enemies'
+
+/** Textos de enemies. */
+export const enEnemies: Record<keyof typeof esEnemies, string> = {
+  'enemy.goblin_raider': "Goblin Raider",
+  'enemy.orc_warrior': "Orc Warrior",
+  'enemy.wild_wolf': "Wild Wolf",
+  'enemy.orc_warlord': "Orc Warlord",
+  'enemy.skeleton_squire': "Skeleton Squire",
+  'enemy.cave_troll': "Cave Troll",
+  'enemy.dark_cultist': "Dark Cultist",
+  'enemy.troll_ancient': "Ancestral Troll",
+  'enemy.orc_berserker': "Orc Berserker",
+  'enemy.obsidian_golem': "Obsidian Golem",
+  'enemy.wyvern_hatchling': "Wyvern Hatchling",
+  'enemy.dragon_crimson': "Crimson Dragon",
+  'enemy.frost_troll': "Frost Troll",
+  'enemy.undead_knight': "Undead Knight",
+  'enemy.glacial_wraith': "Glacial Wraith",
+  'enemy.dragon_frost': "Frost Dragon",
+  'enemy.drowned_sailor': "Drowned Sailor",
+  'enemy.tide_naga': "Tide Naga",
+  'enemy.armored_crab': "Armored Crab",
+  'enemy.abyssal_leviathan': "Abyssal Leviathan",
+  'enemy.star_sentinel': "Star Sentinel",
+  'enemy.void_sorcerer': "Void Sorcerer",
+  'enemy.astral_wisp': "Astral Wisp",
+  'enemy.eclipse_king': "Eclipsed King",
+  'enemy.vampire_bat': "Winged Vampire",
+  'enemy.tower_wraith': "Tower Wraith",
+  'enemy.dragon_golden': "Ancient Golden Dragon",
+  'enemy.chat_boss': "Chat Boss",
+}

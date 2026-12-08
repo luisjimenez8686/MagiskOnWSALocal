@@ -1,3 +1,4 @@
+import { localize, t, type TranslationKey } from '../../i18n'
 import { EXPEDITION } from '../config'
 import type { ExpeditionState } from '../world/ExpeditionSystem'
 import type { PlayableRegionId } from '../world/RegionRegistry'
@@ -21,14 +22,14 @@ export interface StoryCharacter {
 }
 
 export const CHARACTERS: Readonly<Record<CharacterId, StoryCharacter>> = {
-  hero: { name: 'Tú', title: 'Héroe del Reino', icon: '⚔️', color: '#93c5fd' },
-  aldric: { name: 'Sir Aldric', title: 'Caballero Mentor', icon: '🛡️', color: '#fde68a' },
-  ondo: { name: 'Fray Ondo', title: 'Cronista del Reino', icon: '📜', color: '#e7e5e4' },
-  lyra: { name: 'Lyra Hojaplata', title: 'Cartógrafa Élfica', icon: '🗺️', color: '#86efac' },
-  maela: { name: 'Maela Yunquefuerte', title: 'Herrera Enana', icon: '🔨', color: '#fb923c' },
-  corvin: { name: 'Corvin el Tuerto', title: 'Capitán Fantasma', icon: '🏴‍☠️', color: '#5eead4' },
-  selene: { name: 'Selene', title: 'Oráculo de las Estrellas', icon: '🔮', color: '#c4b5fd' },
-  eclipse: { name: 'Rey Eclipsado', title: 'Primer Rey del Reino', icon: '👑', color: '#e879f9' },
+  hero: { get name() { return t('story.char.hero.name') }, get title() { return t('story.char.hero.title') }, icon: '⚔️', color: '#93c5fd' },
+  aldric: { get name() { return t('story.char.aldric.name') }, get title() { return t('story.char.aldric.title') }, icon: '🛡️', color: '#fde68a' },
+  ondo: { get name() { return t('story.char.ondo.name') }, get title() { return t('story.char.ondo.title') }, icon: '📜', color: '#e7e5e4' },
+  lyra: { get name() { return t('story.char.lyra.name') }, get title() { return t('story.char.lyra.title') }, icon: '🗺️', color: '#86efac' },
+  maela: { get name() { return t('story.char.maela.name') }, get title() { return t('story.char.maela.title') }, icon: '🔨', color: '#fb923c' },
+  corvin: { get name() { return t('story.char.corvin.name') }, get title() { return t('story.char.corvin.title') }, icon: '🏴‍☠️', color: '#5eead4' },
+  selene: { get name() { return t('story.char.selene.name') }, get title() { return t('story.char.selene.title') }, icon: '🔮', color: '#c4b5fd' },
+  eclipse: { get name() { return t('story.char.eclipse.name') }, get title() { return t('story.char.eclipse.title') }, icon: '👑', color: '#e879f9' },
 }
 
 export interface StoryLine {
@@ -51,109 +52,143 @@ export interface StoryAct {
   lines: readonly StoryLine[]
 }
 
-const L = (speaker: CharacterId, text: string): StoryLine => ({ speaker, text })
+const L = (speaker: CharacterId, text: TranslationKey): StoryLine => localize<StoryLine>({ speaker, text }, { text })
 
 export const ACTS: readonly StoryAct[] = [
   {
     id: 'prologue',
-    title: 'Prólogo · La vela del cronista',
+    get title() {
+      return t('story.prologue.title')
+    },
     trigger: { kind: 'start' },
     hint: '',
     lines: [
-      L('ondo', 'Año 312 de la Corona. Escribo esta Crónica a la luz de una vela: el Reino se oscurece y nadie sabe por qué.'),
-      L('aldric', 'Tú. Sí, tú, el que no se rinde frente a su escritorio. Los orcos queman la frontera y necesito una espada más.'),
-      L('aldric', 'Cada tarea que terminas aviva tu fuerza. Cada descanso, tu espíritu. Así luchan los héroes de esta era.'),
-      L('hero', '¿Y por dónde empiezo?'),
-      L('lyra', 'Por el Bosque. Toma mi mapa: lo que conquistes, lo dibujaré. Lo que no… también, pero en rojo.'),
+      L('ondo', 'story.prologue.0'),
+      L('aldric', 'story.prologue.1'),
+      L('aldric', 'story.prologue.2'),
+      L('hero', 'story.prologue.3'),
+      L('lyra', 'story.prologue.4'),
     ],
   },
   {
     id: 'forest',
-    title: 'Acto I · Los que huían',
+    get title() {
+      return t('story.forest.title')
+    },
     trigger: { kind: 'region', region: 'forest', tier: 1 },
-    hint: 'Completa una expedición en la Frontera del Bosque.',
+    get hint() {
+      return t('story.forest.hint')
+    },
     lines: [
-      L('aldric', 'El Caudillo cayó. Pero fíjate en sus huellas: los orcos no atacaban. HUÍAN.'),
-      L('lyra', 'Sus mapas señalan las Catacumbas del Juramento. Alguien grabó allí runas de fuego.'),
-      L('ondo', 'Anoto: «El héroe salvó la frontera y descubrió que la frontera era solo el principio».'),
+      L('aldric', 'story.forest.0'),
+      L('lyra', 'story.forest.1'),
+      L('ondo', 'story.forest.2'),
     ],
   },
   {
     id: 'catacombs',
-    title: 'Acto II · La tumba sin nombre',
+    get title() {
+      return t('story.catacombs.title')
+    },
     trigger: { kind: 'region', region: 'catacombs', tier: 1 },
-    hint: 'Completa una expedición en las Catacumbas del Juramento.',
+    get hint() {
+      return t('story.catacombs.hint')
+    },
     lines: [
-      L('lyra', 'Los muertos guardaban la cripta de los Reyes… menos una tumba. Vacía. Con el nombre borrado a cincel.'),
-      L('aldric', '…Hay tumbas que es mejor no abrir, chico.'),
-      L('ondo', 'Sir Aldric se negó a hablar del rey sin nombre. Lo anoto, por si acaso.'),
-      L('lyra', 'Los cultistas trabajaban para alguien en el este. En la Fragua del Dragón.'),
+      L('lyra', 'story.catacombs.0'),
+      L('aldric', 'story.catacombs.1'),
+      L('ondo', 'story.catacombs.2'),
+      L('lyra', 'story.catacombs.3'),
     ],
   },
   {
     id: 'volcano',
-    title: 'Acto III · El yunque recuperado',
+    get title() {
+      return t('story.volcano.title')
+    },
     trigger: { kind: 'region', region: 'volcano', tier: 1 },
-    hint: 'Completa una expedición en la Fragua del Dragón.',
+    get hint() {
+      return t('story.volcano.hint')
+    },
     lines: [
-      L('maela', '¡Por mi barba! ¡Mis forjas vuelven a arder! Ese dragón llevaba un siglo durmiendo sobre mi yunque.'),
-      L('maela', 'Te debo una. Tráeme tu botín de tres en tres y lo fundiré en algo mejor, como manda la tradición enana.'),
-      L('maela', 'Y mira esto: escamas azules entre la ceniza. Hay otro dragón. Al norte.'),
+      L('maela', 'story.volcano.0'),
+      L('maela', 'story.volcano.1'),
+      L('maela', 'story.volcano.2'),
     ],
   },
   {
     id: 'tundra',
-    title: 'Acto IV · La joya negra',
+    get title() {
+      return t('story.tundra.title')
+    },
     trigger: { kind: 'region', region: 'tundra', tier: 1 },
-    hint: 'Completa una expedición en la Ciudadela de Escarcha.',
+    get hint() {
+      return t('story.tundra.hint')
+    },
     lines: [
-      L('ondo', 'Los caballeros no-muertos juraron lealtad a un rey que ya no existe. Pero ¿cuál?'),
-      L('aldric', 'La Corona del Reino brilla de nuevo… salvo su joya central. Está negra, como si algo se hubiera tragado su luz.'),
-      L('lyra', 'El mar ruge al oeste. Mis mapas antiguos llaman a esa costa «el lugar donde se ahogan las estrellas».'),
+      L('ondo', 'story.tundra.0'),
+      L('aldric', 'story.tundra.1'),
+      L('lyra', 'story.tundra.2'),
     ],
   },
   {
     id: 'coast',
-    title: 'Acto V · La tripulación ahogada',
+    get title() {
+      return t('story.coast.title')
+    },
     trigger: { kind: 'region', region: 'abyssal_coast', tier: 1 },
-    hint: 'Completa una expedición en la Costa Abisal.',
+    get hint() {
+      return t('story.coast.hint')
+    },
     lines: [
-      L('corvin', 'Arr… ¿un vivo? Hacía siglos que no veía uno. Mi tripulación y yo servimos al Leviatán… hasta hoy.'),
-      L('corvin', 'El Rey que devora la luz nos prometió la eternidad. Nos dio esto: una eternidad bajo el agua.'),
-      L('corvin', 'Toma la llave de cristal que guardaba la bestia. Abre la Ciudadela del cielo. Y, héroe… húndelo por nosotros.'),
+      L('corvin', 'story.coast.0'),
+      L('corvin', 'story.coast.1'),
+      L('corvin', 'story.coast.2'),
     ],
   },
   {
     id: 'astral',
-    title: 'Acto VI · El escudero y el rey',
+    get title() {
+      return t('story.astral.title')
+    },
     trigger: { kind: 'region', region: 'astral_citadel', tier: 1 },
-    hint: 'Completa una expedición en la Ciudadela Astral.',
+    get hint() {
+      return t('story.astral.hint')
+    },
     lines: [
-      L('selene', 'Te esperaba. Las estrellas me hablaron de alguien que lucha sin moverse de su silla.'),
-      L('eclipse', '¿Aldric te envía? Qué apropiado. Él era mi escudero cuando le pedí que apagara el sol conmigo.'),
-      L('aldric', 'Y me negué, majestad. Por eso os enterraron en una tumba vacía con el nombre borrado.'),
-      L('eclipse', 'Entonces terminemos lo que empezamos hace trescientos años.'),
+      L('selene', 'story.astral.0'),
+      L('eclipse', 'story.astral.1'),
+      L('aldric', 'story.astral.2'),
+      L('eclipse', 'story.astral.3'),
     ],
   },
   {
     id: 'ascension',
-    title: 'Interludio · Otra vida',
+    get title() {
+      return t('story.ascension.title')
+    },
     trigger: { kind: 'ascended' },
-    hint: 'Asciende por primera vez.',
+    get hint() {
+      return t('story.ascension.hint')
+    },
     lines: [
-      L('selene', 'Has renacido. Tu alma recuerda lo que tu cuerpo olvida: cada vida te hace más fuerte.'),
-      L('ondo', 'Tacho la última página y empiezo otra. Esta Crónica no tiene fin mientras tú no lo tengas.'),
+      L('selene', 'story.ascension.0'),
+      L('ondo', 'story.ascension.1'),
     ],
   },
   {
     id: 'epilogue',
-    title: 'Epílogo · El Trono del Vacío',
+    get title() {
+      return t('story.epilogue.title')
+    },
     trigger: { kind: 'region', region: 'astral_citadel', tier: EXPEDITION.sealTier },
-    hint: 'Consigue el Sello de las Estrellas en la Ciudadela Astral.',
+    get hint() {
+      return t('story.epilogue.hint')
+    },
     lines: [
-      L('selene', 'La luz vuelve al cielo. Pero el Rey no murió: huyó al Trono del Vacío, adonde no llega ninguna estrella.'),
-      L('aldric', 'Descansa, héroe. Termina tus tareas, tómate un té. Cuando el Vacío despierte, cabalgaremos juntos.'),
-      L('ondo', 'Fin del Libro Primero. (Hay manchas de té en esta página. No pienso explicarlas.)'),
+      L('selene', 'story.epilogue.0'),
+      L('aldric', 'story.epilogue.1'),
+      L('ondo', 'story.epilogue.2'),
     ],
   },
 ]
@@ -163,12 +198,12 @@ export const ACTS: readonly StoryAct[] = [
  * Une a los personajes de la Crónica con el combate de cada escenario.
  */
 export const BOSS_BARKS: Readonly<Record<PlayableRegionId, StoryLine>> = {
-  forest: L('aldric', '¡Escudo arriba! Ese Caudillo pega fuerte.'),
-  catacombs: L('lyra', 'Ese troll lleva siglos sin ver la luz.'),
-  volcano: L('maela', '¡Ese dragón duerme sobre MI yunque!'),
-  tundra: L('ondo', 'Anoto: «el frío no detuvo al héroe».'),
-  abyssal_coast: L('corvin', '¡Cuidado con su cola, grumete!'),
-  astral_citadel: L('selene', 'Su escudo de eclipse vuelve. ¡Rómpelo!'),
+  forest: L('aldric', 'story.bark.forest'),
+  catacombs: L('lyra', 'story.bark.catacombs'),
+  volcano: L('maela', 'story.bark.volcano'),
+  tundra: L('ondo', 'story.bark.tundra'),
+  abyssal_coast: L('corvin', 'story.bark.abyssal_coast'),
+  astral_citadel: L('selene', 'story.bark.astral_citadel'),
 }
 
 /** Actos que forman el Libro Primero (todo salvo el Interludio de la Ascensión). */

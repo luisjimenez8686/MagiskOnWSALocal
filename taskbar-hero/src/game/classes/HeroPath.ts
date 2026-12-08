@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { CLASS_IDS, type ClassId } from './ClassRegistry'
 import { CLASS_WEAPON_KIND, ITEM_DEFS, weaponKindOf, type ItemDef, type Rarity } from '../items/ItemCatalog'
 
@@ -71,50 +72,50 @@ export const SKILL_LEVELS = [3, 6, 10, 15, 22] as const
 
 export const CLASS_SKILLS: Readonly<Record<ClassId, readonly SkillDef[]>> = {
   warrior: [
-    { id: 'charge', name: 'Carga del Juramento', icon: '🐎', level: 3, text: 'El primer golpe a cada enemigo hace x1.8 de daño.', effect: { kind: 'opening', mult: 1.8 } },
-    { id: 'shield_bash', name: 'Golpe de Escudo', icon: '🛡️', level: 6, text: 'Cada 4 ataques aturde al enemigo 0.8 s.', effect: { kind: 'stagger', n: 4, delay: 0.8 } },
-    { id: 'second_wind', name: 'Segundo Aliento', icon: '💨', level: 10, text: 'Bajo el 30% de vida se cura un 25% (cada 40 s).', effect: { kind: 'secondWind', below: 0.3, heal: 0.25, cooldown: 40 } },
-    { id: 'sweep', name: 'Tajo Amplio', icon: '🌀', level: 15, text: 'Cada golpe alcanza al siguiente de la fila (35%).', effect: { kind: 'cleave', ratio: 0.35 } },
-    { id: 'final_judgement', name: 'Juicio Final', icon: '⚖️', level: 22, text: 'x1.6 de daño a enemigos bajo el 25% de vida.', effect: { kind: 'execute', below: 0.25, mult: 1.6 } },
+    { id: 'charge', get name() { return t('skill.charge.name') }, icon: '🐎', level: 3, get text() { return t('skill.charge.text') }, effect: { kind: 'opening', mult: 1.8 } },
+    { id: 'shield_bash', get name() { return t('skill.shield_bash.name') }, icon: '🛡️', level: 6, get text() { return t('skill.shield_bash.text') }, effect: { kind: 'stagger', n: 4, delay: 0.8 } },
+    { id: 'second_wind', get name() { return t('skill.second_wind.name') }, icon: '💨', level: 10, get text() { return t('skill.second_wind.text') }, effect: { kind: 'secondWind', below: 0.3, heal: 0.25, cooldown: 40 } },
+    { id: 'sweep', get name() { return t('skill.sweep.name') }, icon: '🌀', level: 15, get text() { return t('skill.sweep.text') }, effect: { kind: 'cleave', ratio: 0.35 } },
+    { id: 'final_judgement', get name() { return t('skill.final_judgement.name') }, icon: '⚖️', level: 22, get text() { return t('skill.final_judgement.text') }, effect: { kind: 'execute', below: 0.25, mult: 1.6 } },
   ],
   archer: [
-    { id: 'first_shot', name: 'Primer Disparo', icon: '🎯', level: 3, text: 'La primera flecha a cada enemigo hace x2 de daño.', effect: { kind: 'opening', mult: 2 } },
-    { id: 'piercing', name: 'Flecha Perforante', icon: '➶', level: 6, text: 'Cada flecha atraviesa al siguiente de la fila (40%).', effect: { kind: 'cleave', ratio: 0.4 } },
-    { id: 'true_shot', name: 'Tiro Certero', icon: '🏹', level: 10, text: 'Cada 5 disparos, un tiro extra del 150%.', effect: { kind: 'everyNth', n: 5, ratio: 1.5 } },
-    { id: 'roll', name: 'Rodar y Esquivar', icon: '🍃', level: 15, text: 'Bajo el 30% de vida se cura un 20% (cada 45 s).', effect: { kind: 'secondWind', below: 0.3, heal: 0.2, cooldown: 45 } },
-    { id: 'mercy', name: 'Tiro de Gracia', icon: '💀', level: 22, text: 'x1.7 de daño a enemigos bajo el 30% de vida.', effect: { kind: 'execute', below: 0.3, mult: 1.7 } },
+    { id: 'first_shot', get name() { return t('skill.first_shot.name') }, icon: '🎯', level: 3, get text() { return t('skill.first_shot.text') }, effect: { kind: 'opening', mult: 2 } },
+    { id: 'piercing', get name() { return t('skill.piercing.name') }, icon: '➶', level: 6, get text() { return t('skill.piercing.text') }, effect: { kind: 'cleave', ratio: 0.4 } },
+    { id: 'true_shot', get name() { return t('skill.true_shot.name') }, icon: '🏹', level: 10, get text() { return t('skill.true_shot.text') }, effect: { kind: 'everyNth', n: 5, ratio: 1.5 } },
+    { id: 'roll', get name() { return t('skill.roll.name') }, icon: '🍃', level: 15, get text() { return t('skill.roll.text') }, effect: { kind: 'secondWind', below: 0.3, heal: 0.2, cooldown: 45 } },
+    { id: 'mercy', get name() { return t('skill.mercy.name') }, icon: '💀', level: 22, get text() { return t('skill.mercy.text') }, effect: { kind: 'execute', below: 0.3, mult: 1.7 } },
   ],
   mage: [
-    { id: 'arcane_burst', name: 'Descarga Arcana', icon: '✨', level: 3, text: 'Cada 4 hechizos, una descarga extra del 120%.', effect: { kind: 'everyNth', n: 4, ratio: 1.2 } },
-    { id: 'frost', name: 'Escarcha', icon: '❄️', level: 6, text: 'Cada 3 hechizos congela al enemigo 0.6 s.', effect: { kind: 'stagger', n: 3, delay: 0.6 } },
-    { id: 'blast', name: 'Explosión Ígnea', icon: '💥', level: 10, text: 'Cada hechizo salpica al siguiente de la fila (50%).', effect: { kind: 'cleave', ratio: 0.5 } },
-    { id: 'mana_shield', name: 'Escudo de Maná', icon: '🔷', level: 15, text: 'Bajo el 25% de vida se cura un 30% (cada 50 s).', effect: { kind: 'secondWind', below: 0.25, heal: 0.3, cooldown: 50 } },
-    { id: 'ignition', name: 'Ignición', icon: '☄️', level: 22, text: 'x1.8 de daño a enemigos bajo el 30% de vida.', effect: { kind: 'execute', below: 0.3, mult: 1.8 } },
+    { id: 'arcane_burst', get name() { return t('skill.arcane_burst.name') }, icon: '✨', level: 3, get text() { return t('skill.arcane_burst.text') }, effect: { kind: 'everyNth', n: 4, ratio: 1.2 } },
+    { id: 'frost', get name() { return t('skill.frost.name') }, icon: '❄️', level: 6, get text() { return t('skill.frost.text') }, effect: { kind: 'stagger', n: 3, delay: 0.6 } },
+    { id: 'blast', get name() { return t('skill.blast.name') }, icon: '💥', level: 10, get text() { return t('skill.blast.text') }, effect: { kind: 'cleave', ratio: 0.5 } },
+    { id: 'mana_shield', get name() { return t('skill.mana_shield.name') }, icon: '🔷', level: 15, get text() { return t('skill.mana_shield.text') }, effect: { kind: 'secondWind', below: 0.25, heal: 0.3, cooldown: 50 } },
+    { id: 'ignition', get name() { return t('skill.ignition.name') }, icon: '☄️', level: 22, get text() { return t('skill.ignition.text') }, effect: { kind: 'execute', below: 0.3, mult: 1.8 } },
   ],
 }
 
 /** Rama B: alternativa en cada nivel. Se cambia gratis en el Grimorio (no durante un Jefe de Región). */
 export const CLASS_SKILLS_B: Readonly<Record<ClassId, readonly SkillDef[]>> = {
   warrior: [
-    { id: 'thorn_vow', name: 'Voto de Espinas', icon: '🌹', level: 3, text: 'Refleja el 20% del daño recibido.', effect: { kind: 'thorns', ratio: 0.2 } },
-    { id: 'guard_breaker', name: 'Rompeguardias', icon: '🔨', level: 6, text: 'Cada 3 ataques el enemigo recibe +20% de daño 4 s.', effect: { kind: 'sunder', n: 3, mult: 1.2, seconds: 4 } },
-    { id: 'faith_mantle', name: 'Manto de Fe', icon: '✝️', level: 10, text: 'Cada 20 s, al golpear, escudo del 15% de la vida.', effect: { kind: 'faithShield', ratio: 0.15, cooldown: 20 } },
-    { id: 'crusader_fervor', name: 'Fervor del Cruzado', icon: '🔥', level: 15, text: 'Cada golpe al mismo enemigo +4% de daño (hasta +24%).', effect: { kind: 'ramp', perHit: 0.04, max: 0.24 } },
-    { id: 'unbroken_martyr', name: 'Mártir Invicto', icon: '👼', level: 22, text: 'Un golpe mortal te deja a 1 PV y cura un 30% (cada 90 s).', effect: { kind: 'lastStand', heal: 0.3, cooldown: 90 } },
+    { id: 'thorn_vow', get name() { return t('skill.thorn_vow.name') }, icon: '🌹', level: 3, get text() { return t('skill.thorn_vow.text') }, effect: { kind: 'thorns', ratio: 0.2 } },
+    { id: 'guard_breaker', get name() { return t('skill.guard_breaker.name') }, icon: '🔨', level: 6, get text() { return t('skill.guard_breaker.text') }, effect: { kind: 'sunder', n: 3, mult: 1.2, seconds: 4 } },
+    { id: 'faith_mantle', get name() { return t('skill.faith_mantle.name') }, icon: '✝️', level: 10, get text() { return t('skill.faith_mantle.text') }, effect: { kind: 'faithShield', ratio: 0.15, cooldown: 20 } },
+    { id: 'crusader_fervor', get name() { return t('skill.crusader_fervor.name') }, icon: '🔥', level: 15, get text() { return t('skill.crusader_fervor.text') }, effect: { kind: 'ramp', perHit: 0.04, max: 0.24 } },
+    { id: 'unbroken_martyr', get name() { return t('skill.unbroken_martyr.name') }, icon: '👼', level: 22, get text() { return t('skill.unbroken_martyr.text') }, effect: { kind: 'lastStand', heal: 0.3, cooldown: 90 } },
   ],
   archer: [
-    { id: 'tracker_mark', name: 'Marca del Rastreador', icon: '🎯', level: 3, text: 'Tus flechas marcan: el enemigo recibe +12% de daño del grupo.', effect: { kind: 'mark', mult: 1.12 } },
-    { id: 'venom_arrow', name: 'Flecha Venenosa', icon: '🐍', level: 6, text: 'Cada 2 flechas, veneno del 30% del ataque x3 en 3 s.', effect: { kind: 'poison', n: 2, ratio: 0.3, ticks: 3, duration: 3 } },
-    { id: 'frost_trap', name: 'Trampa de Escarcha', icon: '🧊', level: 10, text: 'Cada 4 flechas ralentiza al enemigo y lo retrasa 1 s.', effect: { kind: 'frostTrap', n: 4, delay: 1 } },
-    { id: 'forest_breeze', name: 'Brisa del Bosque', icon: '🍃', level: 15, text: 'Cada 3 flechas te curas un 2% de la vida.', effect: { kind: 'regen', n: 3, heal: 0.02 } },
-    { id: 'sniper_eye', name: 'Ojo del Francotirador', icon: '👁️', level: 22, text: 'Los críticos hacen x1.35 de daño.', effect: { kind: 'critBoost', mult: 1.35 } },
+    { id: 'tracker_mark', get name() { return t('skill.tracker_mark.name') }, icon: '🎯', level: 3, get text() { return t('skill.tracker_mark.text') }, effect: { kind: 'mark', mult: 1.12 } },
+    { id: 'venom_arrow', get name() { return t('skill.venom_arrow.name') }, icon: '🐍', level: 6, get text() { return t('skill.venom_arrow.text') }, effect: { kind: 'poison', n: 2, ratio: 0.3, ticks: 3, duration: 3 } },
+    { id: 'frost_trap', get name() { return t('skill.frost_trap.name') }, icon: '🧊', level: 10, get text() { return t('skill.frost_trap.text') }, effect: { kind: 'frostTrap', n: 4, delay: 1 } },
+    { id: 'forest_breeze', get name() { return t('skill.forest_breeze.name') }, icon: '🍃', level: 15, get text() { return t('skill.forest_breeze.text') }, effect: { kind: 'regen', n: 3, heal: 0.02 } },
+    { id: 'sniper_eye', get name() { return t('skill.sniper_eye.name') }, icon: '👁️', level: 22, get text() { return t('skill.sniper_eye.text') }, effect: { kind: 'critBoost', mult: 1.35 } },
   ],
   mage: [
-    { id: 'mana_overload', name: 'Sobrecarga de Maná', icon: '🔋', level: 3, text: '+2 de energía de Definitiva por hechizo.', effect: { kind: 'energy', perHit: 2 } },
-    { id: 'living_fire', name: 'Fuego Vivo', icon: '🔥', level: 6, text: 'La quemadura del Archimago hace x1.6 de daño.', effect: { kind: 'burnBoost', mult: 1.6 } },
-    { id: 'elemental_siphon', name: 'Sifón Elemental', icon: '🌀', level: 10, text: '+4% de robo de vida.', effect: { kind: 'lifesteal', ratio: 0.04 } },
-    { id: 'arcane_mirage', name: 'Espejismo Arcano', icon: '🪞', level: 15, text: '15% de esquivar los golpes enemigos.', effect: { kind: 'dodge', chance: 0.15 } },
-    { id: 'cataclysm', name: 'Cataclismo', icon: '🌋', level: 22, text: 'Cada 6 hechizos, un cataclismo del 250%.', effect: { kind: 'burst', n: 6, ratio: 2.5 } },
+    { id: 'mana_overload', get name() { return t('skill.mana_overload.name') }, icon: '🔋', level: 3, get text() { return t('skill.mana_overload.text') }, effect: { kind: 'energy', perHit: 2 } },
+    { id: 'living_fire', get name() { return t('skill.living_fire.name') }, icon: '🔥', level: 6, get text() { return t('skill.living_fire.text') }, effect: { kind: 'burnBoost', mult: 1.6 } },
+    { id: 'elemental_siphon', get name() { return t('skill.elemental_siphon.name') }, icon: '🌀', level: 10, get text() { return t('skill.elemental_siphon.text') }, effect: { kind: 'lifesteal', ratio: 0.04 } },
+    { id: 'arcane_mirage', get name() { return t('skill.arcane_mirage.name') }, icon: '🪞', level: 15, get text() { return t('skill.arcane_mirage.text') }, effect: { kind: 'dodge', chance: 0.15 } },
+    { id: 'cataclysm', get name() { return t('skill.cataclysm.name') }, icon: '🌋', level: 22, get text() { return t('skill.cataclysm.text') }, effect: { kind: 'burst', n: 6, ratio: 2.5 } },
   ],
 }
 

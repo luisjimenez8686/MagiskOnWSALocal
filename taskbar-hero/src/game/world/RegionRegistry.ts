@@ -35,33 +35,57 @@ export interface MechanicDef {
 
 export const MECHANICS: Readonly<Record<WorldMechanic, MechanicDef>> = {
   ambush: {
-    name: 'Emboscada',
-    description: 'Enemigos +15% vel. de ataque, pero −10% de vida.',
+    get name() {
+      return t('rg.ambush.name')
+    },
+    get description() {
+      return t('rg.ambush.description')
+    },
     enemyHpMult: 0.9, enemyAttackSpeedMult: 1.15, enemyRegenRatio: 0, enemyShieldRatio: 0, damageMult: 1, critBonus: 0,
   },
   undying: {
-    name: 'No-Muertos',
-    description: 'Los enemigos regeneran 1.5% de vida cada 3 s.',
+    get name() {
+      return t('rg.undying.name')
+    },
+    get description() {
+      return t('rg.undying.description')
+    },
     enemyHpMult: 1, enemyAttackSpeedMult: 1, enemyRegenRatio: 0.015, enemyShieldRatio: 0, damageMult: 1, critBonus: 0,
   },
   volcanic_fury: {
-    name: 'Furia Volcánica',
-    description: '+15% de daño y +10% de crítico para ambos bandos.',
+    get name() {
+      return t('rg.volcanic_fury.name')
+    },
+    get description() {
+      return t('rg.volcanic_fury.description')
+    },
     enemyHpMult: 1, enemyAttackSpeedMult: 1, enemyRegenRatio: 0, enemyShieldRatio: 0, damageMult: 1.15, critBonus: 0.1,
   },
   frost_barrier: {
-    name: 'Barrera de Escarcha',
-    description: 'Los enemigos empiezan con un escudo del 15% de su vida.',
+    get name() {
+      return t('rg.frost_barrier.name')
+    },
+    get description() {
+      return t('rg.frost_barrier.description')
+    },
     enemyHpMult: 1, enemyAttackSpeedMult: 1, enemyRegenRatio: 0, enemyShieldRatio: 0.15, damageMult: 1, critBonus: 0,
   },
   abyssal_tide: {
-    name: 'Marea Abisal',
-    description: 'Enemigos +20% de vida y regeneran 1% cada 3 s, pero atacan −10% más lento.',
+    get name() {
+      return t('rg.abyssal_tide.name')
+    },
+    get description() {
+      return t('rg.abyssal_tide.description')
+    },
     enemyHpMult: 1.2, enemyAttackSpeedMult: 0.9, enemyRegenRatio: 0.01, enemyShieldRatio: 0, damageMult: 1, critBonus: 0,
   },
   astral_rift: {
-    name: 'Grieta Astral',
-    description: '+25% de daño para ambos bandos y los enemigos llevan un escudo del 10%.',
+    get name() {
+      return t('rg.astral_rift.name')
+    },
+    get description() {
+      return t('rg.astral_rift.description')
+    },
     enemyHpMult: 1, enemyAttackSpeedMult: 1, enemyRegenRatio: 0, enemyShieldRatio: 0.1, damageMult: 1.25, critBonus: 0.05,
   },
   none: {
@@ -140,21 +164,27 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
       return t('regions.forest.short')
     },
     icon: '🌲',
-    crisisTitle: 'Saqueadores orcos queman las granjas de la frontera.',
+    get crisisTitle() {
+      return t('rg.forest.crisisTitle')
+    },
     biomeId: 'forest',
     mapCoords: { x: 16, y: 66 },
-    unlockCondition: { label: 'Abierta desde el inicio' },
+    unlockCondition: { get label() { return t('rg.forest.label') } },
     lootBias: { slotWeights: { weapon: 0.65, armor: 0.2, tool: 0.15 }, rarityBonusMultiplier: 1, rarityBonusBossOnly: false, xpMult: 1 },
     worldMechanic: 'ambush',
-    seal: 'Sello del Roble',
+    get seal() {
+      return t('rg.forest.seal')
+    },
     bossNarrative: {
-      introLine: 'Caudillo Orco: «¡Esta frontera ahora es MÍA, humano!»',
-      defeatLine: 'Caudillo Orco: «Los clanes… volverán…»',
+      get introLine() { return t('rg.forest.bossNarrative.introLine') },
+      get defeatLine() { return t('rg.forest.bossNarrative.defeatLine') },
     },
     storyChapters: {
-      chapter1: 'Las aldeas del linde respiran: la primera horda orca huye hacia los pinos negros.',
-      chapter2: 'En la tienda del Caudillo hallas mapas sellados con la marca de un culto bajo tierra.',
-      chapterAscended: 'Renacido, ves el bosque con otros ojos: los orcos solo huían de algo más antiguo.',
+      get chapter1() { return t('rg.forest.storyChapters.chapter1') },
+      get chapter2() {
+        return t('rg.forest.storyChapters.chapter2')
+      },
+      get chapterAscended() { return t('rg.forest.storyChapters.chapterAscended') },
     },
     powerOffset: 0,
     comingSoon: false,
@@ -168,21 +198,27 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
       return t('regions.catacombs.short')
     },
     icon: '💀',
-    crisisTitle: 'Los muertos rompen el juramento y se alzan de sus nichos.',
+    get crisisTitle() {
+      return t('rg.catacombs.crisisTitle')
+    },
     biomeId: 'catacombs',
     mapCoords: { x: 38, y: 32 },
-    unlockCondition: { heroLevel: 3, expeditionsIn: { region: 'forest', count: 1 }, label: 'Héroe Nv. 3 o 1 expedición en el Bosque' },
+    unlockCondition: { heroLevel: 3, expeditionsIn: { region: 'forest', count: 1 }, get label() { return t('rg.catacombs.label') } },
     lootBias: { slotWeights: { tool: 0.65, weapon: 0.175, armor: 0.175 }, rarityBonusMultiplier: 1, rarityBonusBossOnly: false, xpMult: 1.15 },
     worldMechanic: 'undying',
-    seal: 'Sello del Juramento',
+    get seal() {
+      return t('rg.catacombs.seal')
+    },
     bossNarrative: {
-      introLine: 'Troll Ancestral: «Mil años guardo estas criptas. Mil años más guardaré.»',
-      defeatLine: 'Troll Ancestral: «El juramento… se cumple…»',
+      get introLine() { return t('rg.catacombs.bossNarrative.introLine') },
+      get defeatLine() { return t('rg.catacombs.bossNarrative.defeatLine') },
     },
     storyChapters: {
-      chapter1: 'Los cultistas grababan runas de fuego en los sarcófagos: alguien despierta al dragón.',
-      chapter2: 'El Troll guardaba la cripta de los Reyes. Sus huesos señalan la Fragua del este.',
-      chapterAscended: 'Los muertos te reconocen: ya caminaste entre ellos en otra vida.',
+      get chapter1() { return t('rg.catacombs.storyChapters.chapter1') },
+      get chapter2() {
+        return t('rg.catacombs.storyChapters.chapter2')
+      },
+      get chapterAscended() { return t('rg.catacombs.storyChapters.chapterAscended') },
     },
     powerOffset: 2,
     comingSoon: false,
@@ -196,21 +232,27 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
       return t('regions.volcano.short')
     },
     icon: '🌋',
-    crisisTitle: 'El Dragón Carmesí funde las minas del Reino.',
+    get crisisTitle() {
+      return t('rg.volcano.crisisTitle')
+    },
     biomeId: 'volcano',
     mapCoords: { x: 64, y: 62 },
-    unlockCondition: { heroLevel: 6, seals: 1, label: 'Héroe Nv. 6 o 1 Sello' },
+    unlockCondition: { heroLevel: 6, seals: 1, get label() { return t('rg.volcano.label') } },
     lootBias: { slotWeights: { armor: 0.65, weapon: 0.2, tool: 0.15 }, rarityBonusMultiplier: 1, rarityBonusBossOnly: false, xpMult: 1 },
     worldMechanic: 'volcanic_fury',
-    seal: 'Sello de la Brasa',
+    get seal() {
+      return t('rg.volcano.seal')
+    },
     bossNarrative: {
-      introLine: 'Dragón Carmesí: «Tu acero se fundirá como el de todos los demás.»',
-      defeatLine: 'Dragón Carmesí: «El frío… del norte… te espera…»',
+      get introLine() { return t('rg.volcano.bossNarrative.introLine') },
+      get defeatLine() { return t('rg.volcano.bossNarrative.defeatLine') },
     },
     storyChapters: {
-      chapter1: 'Las forjas enanas vuelven a arder. Entre la ceniza, escamas azules: otro dragón vive.',
-      chapter2: 'El Dragón Carmesí custodiaba un huevo helado robado de la Ciudadela de Escarcha.',
-      chapterAscended: 'El fuego del dragón ya no te quema: lo llevas dentro.',
+      get chapter1() { return t('rg.volcano.storyChapters.chapter1') },
+      get chapter2() {
+        return t('rg.volcano.storyChapters.chapter2')
+      },
+      get chapterAscended() { return t('rg.volcano.storyChapters.chapterAscended') },
     },
     powerOffset: 4,
     comingSoon: false,
@@ -224,21 +266,29 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
       return t('regions.tundra.short')
     },
     icon: '❄️',
-    crisisTitle: 'Una ventisca eterna sepulta la ciudadela del norte.',
+    get crisisTitle() {
+      return t('rg.tundra.crisisTitle')
+    },
     biomeId: 'tundra',
     mapCoords: { x: 84, y: 26 },
-    unlockCondition: { heroLevel: 10, seals: 2, label: 'Héroe Nv. 10 o 2 Sellos' },
+    unlockCondition: { heroLevel: 10, seals: 2, get label() { return t('rg.tundra.label') } },
     lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1.25, rarityBonusBossOnly: true, xpMult: 1 },
     worldMechanic: 'frost_barrier',
-    seal: 'Sello del Invierno',
+    get seal() {
+      return t('rg.tundra.seal')
+    },
     bossNarrative: {
-      introLine: 'Dragón de Escarcha: «Duerme, mortal. El invierno es eterno.»',
-      defeatLine: 'Dragón de Escarcha: «La primavera… al fin…»',
+      get introLine() { return t('rg.tundra.bossNarrative.introLine') },
+      get defeatLine() { return t('rg.tundra.bossNarrative.defeatLine') },
     },
     storyChapters: {
-      chapter1: 'Los caballeros no-muertos de la ciudadela juraron lealtad a un rey que ya no existe.',
-      chapter2: 'Con los cuatro Sellos, la Corona del Reino vuelve a brillar. Pero el mar ruge al oeste…',
-      chapterAscended: 'Cada Ascensión resquebraja el hielo: bajo él late la Ciudadela Astral.',
+      get chapter1() {
+        return t('rg.tundra.storyChapters.chapter1')
+      },
+      get chapter2() {
+        return t('rg.tundra.storyChapters.chapter2')
+      },
+      get chapterAscended() { return t('rg.tundra.storyChapters.chapterAscended') },
     },
     powerOffset: 6,
     comingSoon: false,
@@ -252,21 +302,27 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
       return t('regions.abyssal_coast.short')
     },
     icon: '🌊',
-    crisisTitle: 'La marea negra arrastra barcos fantasma hasta la playa.',
+    get crisisTitle() {
+      return t('rg.abyssal_coast.crisisTitle')
+    },
     biomeId: 'coast',
     mapCoords: { x: 10, y: 22 },
-    unlockCondition: { heroLevel: 14, seals: 3, label: 'Héroe Nv. 14 o 3 Sellos' },
+    unlockCondition: { heroLevel: 14, seals: 3, get label() { return t('rg.abyssal_coast.label') } },
     lootBias: { slotWeights: { weapon: 0.4, armor: 0.2, tool: 0.4 }, rarityBonusMultiplier: 1.15, rarityBonusBossOnly: false, xpMult: 1.1, celestialChance: 0.006 },
     worldMechanic: 'abyssal_tide',
-    seal: 'Sello de la Marea',
+    get seal() {
+      return t('rg.abyssal_coast.seal')
+    },
     bossNarrative: {
-      introLine: 'Leviatán Abisal: «El Rey Eclipsado me prometió todas las costas. Empezaré por ti.»',
-      defeatLine: 'Leviatán Abisal: «Las estrellas… ya se están apagando…»',
+      get introLine() { return t('rg.abyssal_coast.bossNarrative.introLine') },
+      get defeatLine() { return t('rg.abyssal_coast.bossNarrative.defeatLine') },
     },
     storyChapters: {
-      chapter1: 'Los marineros ahogados repiten un nombre en sus cantos: «el Rey que devora la luz».',
-      chapter2: 'En el vientre del Leviatán hallas una llave de cristal astral que zumba hacia el cielo.',
-      chapterAscended: 'El mar te devuelve tu reflejo de otra vida: ya sellaste esta costa una vez.',
+      get chapter1() { return t('rg.abyssal_coast.storyChapters.chapter1') },
+      get chapter2() {
+        return t('rg.abyssal_coast.storyChapters.chapter2')
+      },
+      get chapterAscended() { return t('rg.abyssal_coast.storyChapters.chapterAscended') },
     },
     powerOffset: 8,
     comingSoon: false,
@@ -280,21 +336,27 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
       return t('regions.astral_citadel.short')
     },
     icon: '✨',
-    crisisTitle: 'Las estrellas se apagan una a una sobre la Ciudadela.',
+    get crisisTitle() {
+      return t('rg.astral_citadel.crisisTitle')
+    },
     biomeId: 'astral',
     mapCoords: { x: 58, y: 12 },
-    unlockCondition: { heroLevel: 18, seals: 5, label: 'Héroe Nv. 18 o 5 Sellos' },
+    unlockCondition: { heroLevel: 18, seals: 5, get label() { return t('rg.astral_citadel.label') } },
     lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1.35, rarityBonusBossOnly: false, xpMult: 1.2, celestialChance: 0.012 },
     worldMechanic: 'astral_rift',
-    seal: 'Sello de las Estrellas',
+    get seal() {
+      return t('rg.astral_citadel.seal')
+    },
     bossNarrative: {
-      introLine: 'Rey Eclipsado: «Fui el primer rey de este Reino. Ahora seré el último.»',
-      defeatLine: 'Rey Eclipsado: «El Trono del Vacío… sigue… esperando…»',
+      get introLine() { return t('rg.astral_citadel.bossNarrative.introLine') },
+      get defeatLine() { return t('rg.astral_citadel.bossNarrative.defeatLine') },
     },
     storyChapters: {
-      chapter1: 'La llave de cristal abre la Ciudadela: aquí juraron los primeros reyes, y aquí uno traicionó.',
-      chapter2: 'El Rey Eclipsado cae y la luz vuelve al cielo. Pero su corona rota señala un trono vacío más allá.',
-      chapterAscended: 'Ascender es recordar: tú eras el escudero que lo vio caer en la oscuridad.',
+      get chapter1() { return t('rg.astral_citadel.storyChapters.chapter1') },
+      get chapter2() {
+        return t('rg.astral_citadel.storyChapters.chapter2')
+      },
+      get chapterAscended() { return t('rg.astral_citadel.storyChapters.chapterAscended') },
     },
     powerOffset: 10,
     comingSoon: false,
@@ -308,10 +370,12 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
       return t('regions.void_throne.short')
     },
     icon: '🕳️',
-    crisisTitle: 'Algo se sienta en el trono que nadie debía ocupar…',
+    get crisisTitle() {
+      return t('rg.void_throne.crisisTitle')
+    },
     biomeId: 'astral',
     mapCoords: { x: 36, y: 10 },
-    unlockCondition: { label: 'Próximamente' },
+    unlockCondition: { get label() { return t('rg.void_throne.label') } },
     lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1, rarityBonusBossOnly: false, xpMult: 1 },
     worldMechanic: 'none',
     seal: '—',
@@ -356,9 +420,9 @@ export function dominantLoot(id: RegionId): { slot: LootSlot; weight: number } {
 }
 
 export const SLOT_LABEL: Readonly<Record<LootSlot, { icon: string; name: string }>> = {
-  weapon: { icon: '⚔️', name: 'Armas' },
-  armor: { icon: '🛡️', name: 'Armaduras' },
-  tool: { icon: '🔧', name: 'Herramientas' },
+  weapon: { icon: '⚔️', get name() { return t('rg.slot.weapon') } },
+  armor: { icon: '🛡️', get name() { return t('rg.slot.armor') } },
+  tool: { icon: '🔧', get name() { return t('rg.slot.tool') } },
 }
 
 /** Región jugable de cada bioma (la ciudad del Reino que se ve en su horizonte). */

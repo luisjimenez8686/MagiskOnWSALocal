@@ -1,9 +1,19 @@
+import { enEnemies } from './en.enemies'
+import { enPath } from './en.path'
+import { enAchievements } from './en.achievements'
+import { enStory } from './en.story'
+import { enRegions } from './en.regions'
 import { enWorld } from './en.world'
 import { enItems } from './en.items'
 import type { Dictionary } from '../types'
 
 /** English. Must have exactly the same keys as `es.ts` (TypeScript enforces it). */
 export const en: Dictionary = {
+  ...enEnemies,
+  ...enPath,
+  ...enAchievements,
+  ...enStory,
+  ...enRegions,
   ...enWorld,
   ...enItems,
   // ---------------------------------------------------------------- ui.*

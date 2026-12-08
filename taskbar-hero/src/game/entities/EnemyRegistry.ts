@@ -1,3 +1,4 @@
+import { localize } from '../../i18n'
 import { hitboxOf, type SpriteKey } from '../graphics/SpriteManifest'
 import type { BiomeId } from '../world/BiomeSystem'
 import type { Rng } from '../types'
@@ -65,7 +66,8 @@ type Base = Omit<EnemyDef, 'width' | 'height' | 'sprite' | 'ability'> & { abilit
 
 function def(b: Base): EnemyDef {
   const box = hitboxOf(b.id)
-  return { ...b, sprite: b.id, width: box.width, height: box.height, ability: b.ability ?? 'none' }
+  // El nombre se traduce al leerlo (clave `enemy.<id>`).
+  return localize<EnemyDef>({ ...b, sprite: b.id, width: box.width, height: box.height, ability: b.ability ?? 'none' }, { name: `enemy.${b.id}` })
 }
 
 // Arquetipos base (oleada 1; se escalan con la oleada en Enemy).
@@ -77,50 +79,50 @@ const BOSS = { hp: 45 * 4, attack: 10, attackSpeed: 0.9, speed: 30, range: 12, g
 
 export const ENEMY_DEFS: Readonly<Record<EnemyTypeId, EnemyDef>> = {
   // ---- Bosque del Reino ----
-  goblin_raider: def({ id: 'goblin_raider', name: 'Goblin Saqueador', color: '#84cc16', isBoss: false, ...FAST }),
-  orc_warrior: def({ id: 'orc_warrior', name: 'Orco Guerrero', color: '#166534', isBoss: false, ...SOLDIER }),
-  wild_wolf: def({ id: 'wild_wolf', name: 'Lobo Salvaje', color: '#78716c', isBoss: false, ...FAST, hp: 26, speed: 105 }),
-  orc_warlord: def({ id: 'orc_warlord', name: 'Caudillo Orco', color: '#14532d', isBoss: true, ...BOSS }),
+  goblin_raider: def({ id: 'goblin_raider', name: 'enemy.goblin_raider', color: '#84cc16', isBoss: false, ...FAST }),
+  orc_warrior: def({ id: 'orc_warrior', name: 'enemy.orc_warrior', color: '#166534', isBoss: false, ...SOLDIER }),
+  wild_wolf: def({ id: 'wild_wolf', name: 'enemy.wild_wolf', color: '#78716c', isBoss: false, ...FAST, hp: 26, speed: 105 }),
+  orc_warlord: def({ id: 'orc_warlord', name: 'enemy.orc_warlord', color: '#14532d', isBoss: true, ...BOSS }),
   // ---- Catacumbas ----
-  skeleton_squire: def({ id: 'skeleton_squire', name: 'Esqueleto Escudero', color: '#e7e5e4', isBoss: false, ...SOLDIER }),
-  cave_troll: def({ id: 'cave_troll', name: 'Troll de Caverna', color: '#6b7280', isBoss: false, ...TANK, hp: 100 }),
-  dark_cultist: def({ id: 'dark_cultist', name: 'Cultista Oscuro', color: '#6d28d9', isBoss: false, ...CASTER }),
+  skeleton_squire: def({ id: 'skeleton_squire', name: 'enemy.skeleton_squire', color: '#e7e5e4', isBoss: false, ...SOLDIER }),
+  cave_troll: def({ id: 'cave_troll', name: 'enemy.cave_troll', color: '#6b7280', isBoss: false, ...TANK, hp: 100 }),
+  dark_cultist: def({ id: 'dark_cultist', name: 'enemy.dark_cultist', color: '#6d28d9', isBoss: false, ...CASTER }),
   troll_ancient: def({
-    id: 'troll_ancient', name: 'Troll Ancestral', color: '#4d7c0f', isBoss: true, ...BOSS, hp: 45 * 5, speed: 24, ability: 'regen',
+    id: 'troll_ancient', name: 'enemy.troll_ancient', color: '#4d7c0f', isBoss: true, ...BOSS, hp: 45 * 5, speed: 24, ability: 'regen',
   }),
   // ---- Montaña del Dragón ----
-  orc_berserker: def({ id: 'orc_berserker', name: 'Orco Berserker', color: '#b91c1c', isBoss: false, ...SOLDIER, attack: 9, attackSpeed: 1.2 }),
-  obsidian_golem: def({ id: 'obsidian_golem', name: 'Gólem de Obsidiana', color: '#27272a', isBoss: false, ...TANK }),
-  wyvern_hatchling: def({ id: 'wyvern_hatchling', name: 'Cría de Wyvern', color: '#ea580c', isBoss: false, ...FAST, hover: 14 }),
-  dragon_crimson: def({ id: 'dragon_crimson', name: 'Dragón Carmesí', color: '#dc2626', isBoss: true, ...BOSS, ability: 'fireBreath' }),
+  orc_berserker: def({ id: 'orc_berserker', name: 'enemy.orc_berserker', color: '#b91c1c', isBoss: false, ...SOLDIER, attack: 9, attackSpeed: 1.2 }),
+  obsidian_golem: def({ id: 'obsidian_golem', name: 'enemy.obsidian_golem', color: '#27272a', isBoss: false, ...TANK }),
+  wyvern_hatchling: def({ id: 'wyvern_hatchling', name: 'enemy.wyvern_hatchling', color: '#ea580c', isBoss: false, ...FAST, hover: 14 }),
+  dragon_crimson: def({ id: 'dragon_crimson', name: 'enemy.dragon_crimson', color: '#dc2626', isBoss: true, ...BOSS, ability: 'fireBreath' }),
   // ---- Páramo Helado ----
-  frost_troll: def({ id: 'frost_troll', name: 'Troll de Escarcha', color: '#bae6fd', isBoss: false, ...TANK }),
-  undead_knight: def({ id: 'undead_knight', name: 'Caballero No-Muerto', color: '#1f2937', isBoss: false, ...SOLDIER, hp: 55 }),
-  glacial_wraith: def({ id: 'glacial_wraith', name: 'Espectro Glacial', color: '#e0f2fe', isBoss: false, ...CASTER, ghostly: true }),
-  dragon_frost: def({ id: 'dragon_frost', name: 'Dragón de Escarcha', color: '#7dd3fc', isBoss: true, ...BOSS, ability: 'iceBreath' }),
+  frost_troll: def({ id: 'frost_troll', name: 'enemy.frost_troll', color: '#bae6fd', isBoss: false, ...TANK }),
+  undead_knight: def({ id: 'undead_knight', name: 'enemy.undead_knight', color: '#1f2937', isBoss: false, ...SOLDIER, hp: 55 }),
+  glacial_wraith: def({ id: 'glacial_wraith', name: 'enemy.glacial_wraith', color: '#e0f2fe', isBoss: false, ...CASTER, ghostly: true }),
+  dragon_frost: def({ id: 'dragon_frost', name: 'enemy.dragon_frost', color: '#7dd3fc', isBoss: true, ...BOSS, ability: 'iceBreath' }),
   // ---- Costa Abisal ----
-  drowned_sailor: def({ id: 'drowned_sailor', name: 'Marinero Ahogado', color: '#0f766e', isBoss: false, ...SOLDIER, hp: 50 }),
-  tide_naga: def({ id: 'tide_naga', name: 'Naga de las Mareas', color: '#14b8a6', isBoss: false, ...CASTER, attack: 9 }),
-  armored_crab: def({ id: 'armored_crab', name: 'Cangrejo Acorazado', color: '#c2410c', isBoss: false, ...TANK, hp: 95 }),
+  drowned_sailor: def({ id: 'drowned_sailor', name: 'enemy.drowned_sailor', color: '#0f766e', isBoss: false, ...SOLDIER, hp: 50 }),
+  tide_naga: def({ id: 'tide_naga', name: 'enemy.tide_naga', color: '#14b8a6', isBoss: false, ...CASTER, attack: 9 }),
+  armored_crab: def({ id: 'armored_crab', name: 'enemy.armored_crab', color: '#c2410c', isBoss: false, ...TANK, hp: 95 }),
   abyssal_leviathan: def({
-    id: 'abyssal_leviathan', name: 'Leviatán Abisal', color: '#0e7490', isBoss: true, ...BOSS, hp: 45 * 5, ability: 'tidalWave',
+    id: 'abyssal_leviathan', name: 'enemy.abyssal_leviathan', color: '#0e7490', isBoss: true, ...BOSS, hp: 45 * 5, ability: 'tidalWave',
   }),
   // ---- Ciudadela Astral ----
-  star_sentinel: def({ id: 'star_sentinel', name: 'Centinela Estelar', color: '#fde68a', isBoss: false, ...SOLDIER, hp: 55, attack: 8 }),
-  void_sorcerer: def({ id: 'void_sorcerer', name: 'Hechicero del Vacío', color: '#a21caf', isBoss: false, ...CASTER, attack: 10 }),
-  astral_wisp: def({ id: 'astral_wisp', name: 'Fuego Fatuo Astral', color: '#c4b5fd', isBoss: false, ...FAST, hover: 12, ghostly: true }),
+  star_sentinel: def({ id: 'star_sentinel', name: 'enemy.star_sentinel', color: '#fde68a', isBoss: false, ...SOLDIER, hp: 55, attack: 8 }),
+  void_sorcerer: def({ id: 'void_sorcerer', name: 'enemy.void_sorcerer', color: '#a21caf', isBoss: false, ...CASTER, attack: 10 }),
+  astral_wisp: def({ id: 'astral_wisp', name: 'enemy.astral_wisp', color: '#c4b5fd', isBoss: false, ...FAST, hover: 12, ghostly: true }),
   eclipse_king: def({
-    id: 'eclipse_king', name: 'Rey Eclipsado', color: '#4c1d95', isBoss: true, ...BOSS, hp: 45 * 6, attack: 11, ability: 'eclipse',
+    id: 'eclipse_king', name: 'enemy.eclipse_king', color: '#4c1d95', isBoss: true, ...BOSS, hp: 45 * 6, attack: 11, ability: 'eclipse',
   }),
   // ---- Noche ----
-  vampire_bat: def({ id: 'vampire_bat', name: 'Vampiro Alado', color: '#7f1d1d', isBoss: false, ...FAST, hover: 16, nocturnal: true }),
-  tower_wraith: def({ id: 'tower_wraith', name: 'Espectro de la Torre', color: '#c7d2fe', isBoss: false, ...CASTER, ghostly: true, nocturnal: true }),
+  vampire_bat: def({ id: 'vampire_bat', name: 'enemy.vampire_bat', color: '#7f1d1d', isBoss: false, ...FAST, hover: 16, nocturnal: true }),
+  tower_wraith: def({ id: 'tower_wraith', name: 'enemy.tower_wraith', color: '#c7d2fe', isBoss: false, ...CASTER, ghostly: true, nocturnal: true }),
   // ---- Especiales ----
   dragon_golden: def({
-    id: 'dragon_golden', name: 'Dragón Dorado Antiguo', color: '#facc15', isBoss: true,
+    id: 'dragon_golden', name: 'enemy.dragon_golden', color: '#facc15', isBoss: true,
     ...BOSS, hp: 45 * 8, attack: 9, speed: 36, gold: 50, xp: 80, ability: 'goldenAura',
   }),
-  chat_boss: def({ id: 'chat_boss', name: 'Jefe del Chat', color: '#9146ff', isBoss: true, ...BOSS, hp: 45 * 6, gold: 40, xp: 60 }),
+  chat_boss: def({ id: 'chat_boss', name: 'enemy.chat_boss', color: '#9146ff', isBoss: true, ...BOSS, hp: 45 * 6, gold: 40, xp: 60 }),
 }
 
 export const ENEMY_IDS = Object.keys(ENEMY_DEFS) as EnemyTypeId[]
