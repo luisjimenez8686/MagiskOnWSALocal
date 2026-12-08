@@ -1819,3 +1819,15 @@ button.lock .pix-icon {
 
 /* Venta rápida: estado de confirmación */
 #menu-panel .small-btn.quick-sell.armed { background: linear-gradient(#b91c1c, #7f1d1d); border-color: #fca5a5; color: #fff7ed; box-shadow: 0 0 4px #f87171; }
+
+/* Evolución de mascotas */
+.pet-row { padding: 2px 0; border-bottom: 1px solid rgba(90, 70, 50, 0.35); }
+.pet-row .col.tight { display: flex; flex-direction: column; gap: 2px; align-items: stretch; }
+.pet-stage {
+  display: inline-block; min-width: 14px; margin-right: 4px; padding: 0 2px; text-align: center;
+  font-size: 9px; font-weight: bold; color: #cbd5e1; border: 1px solid #5a4632; border-radius: 3px; background: #1b1f33;
+}
+.pet-stage[data-stage='1'] { color: #fde68a; border-color: #d4a64a; }
+.pet-stage[data-stage='2'] { color: #1b1206; background: #f2c14e; border-color: #fff3c4; }
+.pet-note { color: #fca5a5; }
+.small-btn.pet-feed { font-size: 10px; }

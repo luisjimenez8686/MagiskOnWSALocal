@@ -23,7 +23,7 @@ import { DEFAULT_SETTINGS, sanitizeSettings, type Settings } from './Settings'
 import { legacyXpToNextLevel, xpToNextLevel, type StatBlock } from './stats'
 import { emptyUpgrades, UPGRADE_IDS, type UpgradeLevels } from './UpgradeSystem'
 import { newAscensionState, PERK_IDS, type AscensionState } from './progression/AscensionSystem'
-import { isPetId, newPetState, type PetState } from './entities/PetSystem'
+import { isPetId, isPetStage, newPetState, type PetState } from './entities/PetSystem'
 import { huntRanksOf, type BestiaryState, type HuntRankState } from './progression/BestiarySystem'
 import { completedSets, countSetPieces, parseItemSets, type ItemSetState } from './ItemSets'
 import { newRoadEventState, parseRoadEvents, type RoadEventState } from './world/WorldEventSystem'
@@ -66,9 +66,11 @@ import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type
  * 14: Sets de Equipo (`itemSets.completed`), Maestría de Caza (`huntRanks`, instantánea derivada de las
     bajas del Bestiario) y Encuentros de Camino (`roadEvents`: temporizador y bendición del Altar). Un guardado
     ≤13 registra como completados los sets que ya lleva algún héroe y sus rangos salen de las bajas que ya tenía.
+ * 15: Evolución de mascotas (`pets.stages`: etapa 0–2 por mascota, persiste al Ascender). Un guardado ≤14
+    empieza con todas sus mascotas en la etapa 0.
  * `migrateSave` acepta cualquiera de ellas y rellena lo que falte con valores por defecto.
  */
-export const SAVE_VERSION = 14
+export const SAVE_VERSION = 15
 
 /** Formato persistido (archivo `saves/save.json` en escritorio, localStorage en el navegador). */
 export interface SaveData {
@@ -288,6 +290,12 @@ function parsePets(v: unknown): PetState {
   out.unlocked = [...new Set(list.filter(isPetId))]
   const active = o['active']
   out.active = isPetId(active) && out.unlocked.includes(active) ? active : null
+  // v15: etapa de evolución (≤ v14 o corrupta → 0); solo para mascotas desbloqueadas.
+  const stages = asObj(o['stages'])
+  for (const id of out.unlocked) {
+    const st = stages[id]
+    if (isPetStage(st) && st > 0) out.stages[id] = st
+  }
   return out
 }
 

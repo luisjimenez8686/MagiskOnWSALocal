@@ -86,6 +86,98 @@ export const PET_TUNING = {
   followOffset: 10,
 } as const
 
+/** Etapa de evolución: 0 Cría/Base · 1 Crecido · 2 Alfa/Ancestral (persiste al Ascender). */
+export type PetEvolutionStage = 0 | 1 | 2
+export const MAX_PET_STAGE: PetEvolutionStage = 2
+
+/** Efecto de una mascota en una etapa. */
+export interface PetStageStats {
+  /** Segundos entre habilidades (0 = solo pasiva). */
+  interval: number
+  attackMult: number
+  goldMult: number
+  /** Multiplicador del daño de la habilidad (mordisco / bola de fuego). */
+  damageMult: number
+  /** Curación del hada (fracción de la vida máxima). */
+  healRatio: number
+  /** Energía extra de la Definitiva en cada pulso de curación (fracción de la barra). */
+  healEnergy: number
+  /** Sangrado del mordisco: fracción del mordisco repartida en `bleedSeconds`. */
+  bleedRatio: number
+  bleedSeconds: number
+  /** Quemadura de la bola de fuego: ticks del `burnRatio` del daño de la bola. */
+  burnRatio: number
+  burnTicks: number
+  /** Radio en el que el gato atrapa al goblin. */
+  catchRadius: number
+  /** Probabilidad de botín extra (multiplicador de probabilidad). */
+  lootPct: number
+}
+
+const BASE_STAGE: Omit<PetStageStats, 'interval' | 'attackMult' | 'goldMult'> = {
+  damageMult: 1, healRatio: 0, healEnergy: 0, bleedRatio: 0, bleedSeconds: 0, burnRatio: 0, burnTicks: 0, catchRadius: 48, lootPct: 0,
+}
+
+export const PET_EVOLUTION: Readonly<Record<PetId, readonly [PetStageStats, PetStageStats, PetStageStats]>> = {
+  wolf: [
+    { ...BASE_STAGE, interval: 4, attackMult: 1.1, goldMult: 1 },
+    { ...BASE_STAGE, interval: 3.5, attackMult: 1.15, goldMult: 1 },
+    { ...BASE_STAGE, interval: 3, attackMult: 1.22, goldMult: 1, bleedRatio: 0.15, bleedSeconds: 3 },
+  ],
+  fairy: [
+    { ...BASE_STAGE, interval: 5, attackMult: 1, goldMult: 1, healRatio: 0.03 },
+    { ...BASE_STAGE, interval: 4.5, attackMult: 1, goldMult: 1, healRatio: 0.045 },
+    { ...BASE_STAGE, interval: 4, attackMult: 1, goldMult: 1, healRatio: 0.06, healEnergy: 0.05 },
+  ],
+  cat: [
+    { ...BASE_STAGE, interval: 0, attackMult: 1, goldMult: 1.15 },
+    { ...BASE_STAGE, interval: 0, attackMult: 1, goldMult: 1.22, catchRadius: 80 },
+    { ...BASE_STAGE, interval: 0, attackMult: 1, goldMult: 1.3, catchRadius: 120, lootPct: 0.05 },
+  ],
+  dragon: [
+    { ...BASE_STAGE, interval: 6, attackMult: 1, goldMult: 1 },
+    { ...BASE_STAGE, interval: 5, attackMult: 1, goldMult: 1, damageMult: 1.25 },
+    { ...BASE_STAGE, interval: 4, attackMult: 1, goldMult: 1, damageMult: 1.5, burnRatio: 0.15, burnTicks: 2 },
+  ],
+}
+
+/** Trigo para subir de etapa: [0→1, 1→2]. */
+export const PET_FEED_COST: readonly number[] = [300, 1200]
+/** Horas de mantenimiento del Ejército que alimentar a la mascota nunca puede tocar. */
+export const PET_ARMY_RESERVE_HOURS = 4
+
+export function isPetStage(v: unknown): v is PetEvolutionStage {
+  return v === 0 || v === 1 || v === 2
+}
+
+export function petStage(state: PetState, id: PetId): PetEvolutionStage {
+  return state.stages[id] ?? 0
+}
+
+export function petStageStats(id: PetId, stage: PetEvolutionStage): PetStageStats {
+  return PET_EVOLUTION[id][stage]
+}
+
+/** Trigo para la siguiente etapa (null si ya es Alfa/Ancestral). */
+export function feedCost(state: PetState, id: PetId): number | null {
+  const st = petStage(state, id)
+  return st >= MAX_PET_STAGE ? null : (PET_FEED_COST[st] ?? null)
+}
+
+export type FeedCheck =
+  | { ok: true; cost: number }
+  | { ok: false; reason: 'locked' | 'max' | 'wheat' | 'reserve'; cost: number; reserve: number }
+
+/** ¿Se puede alimentar? `reserve`: Trigo que debe quedar para el Ejército. */
+export function feedCheck(state: PetState, id: PetId, wheat: number, reserve: number): FeedCheck {
+  const cost = feedCost(state, id) ?? 0
+  if (!state.unlocked.includes(id)) return { ok: false, reason: 'locked', cost, reserve }
+  if (petStage(state, id) >= MAX_PET_STAGE) return { ok: false, reason: 'max', cost, reserve }
+  if (wheat < cost) return { ok: false, reason: 'wheat', cost, reserve }
+  if (wheat - cost < reserve) return { ok: false, reason: 'reserve', cost, reserve }
+  return { ok: true, cost }
+}
+
 export function isPetId(v: unknown): v is PetId {
   return typeof v === 'string' && v in PET_DEFS
 }
@@ -94,10 +186,12 @@ export function isPetId(v: unknown): v is PetId {
 export interface PetState {
   unlocked: PetId[]
   active: PetId | null
+  /** v15: etapa de evolución por mascota (ausente = 0). */
+  stages: Partial<Record<PetId, PetEvolutionStage>>
 }
 
 export function newPetState(): PetState {
-  return { unlocked: [], active: null }
+  return { unlocked: [], active: null, stages: {} }
 }
 
 /**
@@ -119,8 +213,14 @@ export class Pet {
   /** Botín físico: x del objeto al que va a por él (null = sigue al héroe). */
   fetchX: number | null = null
 
-  constructor(public readonly def: PetDef) {
-    this.timer = def.interval
+  readonly stats: PetStageStats
+
+  constructor(
+    public readonly def: PetDef,
+    public readonly stage: PetEvolutionStage = 0,
+  ) {
+    this.stats = petStageStats(def.id, stage)
+    this.timer = this.stats.interval
     this.anim.loop('idle')
   }
 
@@ -134,7 +234,7 @@ export class Pet {
   }
 
   get ready(): boolean {
-    return this.def.interval > 0 && this.timer <= 0
+    return this.stats.interval > 0 && this.timer <= 0
   }
 
   /** Sigue al héroe por detrás. `moving`: si el héroe camina. */
@@ -153,7 +253,7 @@ export class Pet {
       const diff = target - this.x
       this.x += Math.abs(diff) < 1 ? diff : diff * Math.min(1, dt * 6)
     }
-    if (this.def.interval > 0 && this.timer > 0) this.timer -= dt
+    if (this.stats.interval > 0 && this.timer > 0) this.timer -= dt
     if (this.actionTime > 0) this.actionTime = Math.max(0, this.actionTime - dt)
     if (this.loveTime > 0) this.loveTime = Math.max(0, this.loveTime - dt)
     if (this.anim.looping || this.anim.finished) this.anim.loop(moving ? 'walk' : 'idle')
@@ -161,7 +261,7 @@ export class Pet {
 
   /** Consume la habilidad y reinicia el temporizador. */
   use(): void {
-    this.timer = this.def.interval
+    this.timer = this.stats.interval
     this.actionTime = 0.35
     this.anim.play('attack', 0.35)
   }
@@ -179,10 +279,11 @@ export class Pet {
 export interface PetModifiers {
   attackMult: number
   goldMult: number
+  lootPct: number
 }
 
 export function petModifiers(state: PetState): PetModifiers {
-  if (!state.active) return { attackMult: 1, goldMult: 1 }
-  const def = PET_DEFS[state.active]
-  return { attackMult: def.attackMult, goldMult: def.goldMult }
+  if (!state.active) return { attackMult: 1, goldMult: 1, lootPct: 0 }
+  const st = petStageStats(state.active, petStage(state, state.active))
+  return { attackMult: st.attackMult, goldMult: st.goldMult, lootPct: st.lootPct }
 }

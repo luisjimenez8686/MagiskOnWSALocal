@@ -1,3 +1,4 @@
+import { MAX_PET_STAGE, PET_EVOLUTION } from './entities/PetSystem'
 import type { ClassConfig } from './classes/ClassRegistry'
 import { COMBAT, EXPEDITION, GAME_FEEL, HERO_BASE } from './config'
 import { Enemy } from './entities/Enemy'
@@ -506,6 +507,11 @@ export class CombatSystem {
     if (p.owner === 'hero' && p.label === null) this.cleave(enemy, p.damage)
     // Compañeros: heredan el encantamiento de SU arma (escalado con el daño del proyectil).
     if (p.owner === 'support' && p.enchant && !enemy.dead) this.applyEnchantOf(p.enchant, enemy, p.damage)
+    // Dragón Ancestral: su bola de fuego quema (ticks del % del daño de la bola).
+    if (p.owner === 'pet' && p.enchant === 'fire' && !enemy.dead) {
+      const d = PET_EVOLUTION.dragon[MAX_PET_STAGE]
+      enemy.applyBurn(Math.max(1, Math.round(p.damage * d.burnRatio)), d.burnTicks, d.burnTicks)
+    }
     // Compañeros: también la mecánica de SU familia de arma.
     if (p.owner === 'support' && p.family) this.familyAfterHit(p.family, enemy, p.damage, p.damage, p.seq)
     if (p.owner !== 'hero' || p.label !== null) return
@@ -572,10 +578,13 @@ export class CombatSystem {
   }
 
   /** Daño directo de una mascota (mordisco del lobo). */
-  petDamage(damage: number): boolean {
+  petDamage(damage: number, bleedRatio = 0, bleedSeconds = 0): boolean {
     const enemy = this.enemy
     if (!enemy || enemy.dead) return false
-    this.damageEnemy(enemy, Math.max(1, Math.round(damage)), false, 'pet')
+    const dmg = Math.max(1, Math.round(damage))
+    this.damageEnemy(enemy, dmg, false, 'pet')
+    // Lobo Alfa: sangrado leve (el % del mordisco repartido en los segundos del efecto).
+    if (bleedRatio > 0 && bleedSeconds > 0 && !enemy.dead) enemy.addBleed((dmg * bleedRatio) / bleedSeconds, 1, bleedSeconds)
     return true
   }
 

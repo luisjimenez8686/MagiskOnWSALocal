@@ -23,7 +23,7 @@ import { ULTIMATE, ULTIMATES, ultimateFor, UltimateSystem, type UltimateImpact, 
 import { BASTION, CRIT_HARD_CAP, LEVEL_MILESTONE_EVERY, LIMITS, DAILY_QUESTS, ENERGY, EXPEDITION, STREAK, FEET_SINK, GAME_FEEL, GAME_HEIGHT, GROUND_HEIGHT, HERO_BASE, POMODORO, SAVE } from './config'
 import { Enemy, ENEMY_DEFS, waveScale, WAVE_SCALING } from './entities/Enemy'
 import { Hero } from './entities/Hero'
-import { Pet, PET_DEFS, PET_TUNING, petModifiers, type PetId } from './entities/PetSystem'
+import { feedCheck, Pet, PET_ARMY_RESERVE_HOURS, PET_DEFS, PET_TUNING, petModifiers, petStage, type FeedCheck, type PetId } from './entities/PetSystem'
 import { Companion, companionMult, PARTY, partyDpsRatio } from './entities/Companion'
 import { enchantCost, enchantEquipped, ENCHANTS, fuseCost, fuseSelection, nextRarity, type FusableRarity } from './items/ForgeSystem'
 import { DAY_NIGHT, DayNightSystem, PHASE_LABEL, type DayPhaseOverride } from './world/DayNightSystem'
@@ -105,6 +105,7 @@ import {
 import {
   ARMY,
   armyBonuses,
+  armyUpkeep,
   armyCapacity,
   armySize,
   barracksCost,
@@ -595,7 +596,7 @@ export class GameWorld {
         critMultiplier: e.critMultiplier,
         maxHp: this.stats.maxHp,
         defensePercent: this.equipBonuses.defensePercent,
-        extraDps: e.attack * (this.armyMods.meleeDps + this.armyMods.rangedDps) + this.partyDps,
+        extraDps: e.attack * (this.armyMods.meleeDps + this.armyMods.rangedDps) + this.partyDps + this.petDps(e.attack),
       }),
     )
   }
@@ -1574,10 +1575,58 @@ export class GameWorld {
       this.pet = null
       return
     }
-    if (this.pet?.def.id === active) return
-    this.pet = new Pet(PET_DEFS[active])
+    const stage = petStage(this.progress.pets, active)
+    if (this.pet?.def.id === active && this.pet.stage === stage) return
+    const prevX = this.pet?.x
+    this.pet = new Pet(PET_DEFS[active], stage)
+    if (prevX !== undefined) {
+      this.pet.x = prevX
+      this.pet.feetY = this.feetY
+      return
+    }
     this.pet.x = this.hero.x - PARTY.spacing * this.companions.length - this.pet.width - PET_TUNING.followOffset
     this.pet.feetY = this.feetY
+  }
+
+  /** Aporte conservador de la mascota al Poder (la mitad de su daño teórico por segundo). */
+  private petDps(attack: number): number {
+    const pet = this.pet
+    if (!pet || pet.stats.interval <= 0) return 0
+    const ratio = pet.def.id === 'wolf' ? PET_TUNING.biteRatio * (1 + pet.stats.bleedRatio) : pet.def.id === 'dragon' ? PET_TUNING.fireballRatio * (1 + pet.stats.burnRatio * pet.stats.burnTicks) : 0
+    return (attack * ratio * pet.stats.damageMult * 0.5) / pet.stats.interval
+  }
+
+  // ---------- Evolución de mascotas ----------
+
+  /** Trigo que alimentar a una mascota nunca puede tocar (4 h de mantenimiento del Ejército). */
+  get petWheatReserve(): number {
+    return armyUpkeep(this.progress.kingdom.army) * PET_ARMY_RESERVE_HOURS
+  }
+
+  petFeedCheck(id: PetId): FeedCheck {
+    return feedCheck(this.progress.pets, id, this.progress.kingdom.wheat, this.petWheatReserve)
+  }
+
+  /** Alimenta a la mascota con Trigo y la hace evolucionar una etapa. */
+  feedPet(id: PetId): boolean {
+    const c = this.petFeedCheck(id)
+    if (!c.ok) return false
+    const pets = this.progress.pets
+    this.progress.kingdom.wheat -= c.cost
+    const next = petStage(pets, id) + 1
+    pets.stages[id] = next === 1 ? 1 : 2
+    this.syncPet()
+    this.refreshStats('keepRatio')
+    const pet = this.pet
+    if (pet && pet.def.id === id) {
+      pet.pet()
+      this.fx.particles.puff(pet.centerX, pet.drawFeetY - pet.height / 2, ['#fde68a', '#facc15', '#ffffff'], 12, 14)
+    }
+    this.toasts.push(t('pets.evolvedToast'), t(`pets.stage.${id}.${next === 1 ? 1 : 2}`), 3.5, '#fde68a')
+    this.fx.events.push({ type: 'levelUp', level: this.progress.level })
+    this.fx.events.push({ type: 'progressChanged' })
+    this.requestSave()
+    return true
   }
 
   /** Daño por segundo de apoyo del grupo (con el ataque propio de cada compañero). */
@@ -1657,7 +1706,7 @@ export class GameWorld {
     pet.update(dt, this.hero.x - PARTY.spacing * this.companions.length, this.feetY, heroMoving && !this.hero.dead && !this.combat.resting)
     // El gato atrapa al goblin del tesoro si pasa cerca.
     const g = this.worldEvents.goblin
-    if (pet.def.id === 'cat' && g && !g.caught && Math.abs(g.centerX - pet.centerX) < PET_TUNING.catchRadius) {
+    if (pet.def.id === 'cat' && g && !g.caught && Math.abs(g.centerX - pet.centerX) < pet.stats.catchRadius) {
       pet.use()
       this.fx.text('¡Miau!', pet.centerX, pet.drawFeetY - pet.height - 6, 'info', '#e5e7eb')
       this.catchGoblin(true)
@@ -1669,21 +1718,35 @@ export class GameWorld {
       case 'wolf':
         if (this.combat.enemyGap > PET_TUNING.biteRange) return
         pet.use()
-        this.combat.petDamage(atk * PET_TUNING.biteRatio)
+        this.combat.petDamage(atk * PET_TUNING.biteRatio * pet.stats.damageMult, pet.stats.bleedRatio, pet.stats.bleedSeconds)
         break
       case 'fairy': {
         const h = this.hero
         if (h.hp >= h.maxHp) return
         pet.use()
-        const amount = Math.max(1, Math.round(h.maxHp * PET_TUNING.healRatio))
+        const amount = Math.max(1, Math.round(h.maxHp * pet.stats.healRatio))
         h.heal(amount)
+        // Hada Astral: cada pulso de curación da energía a la Definitiva.
+        if (pet.stats.healEnergy > 0 && !this.ultimate.casting) {
+          this.ultimate.energy = Math.min(ULTIMATE.max, this.ultimate.energy + ULTIMATE.max * pet.stats.healEnergy)
+        }
         this.fx.text(`+${amount}`, h.centerX, h.feetY - h.height - 4, 'heal')
         this.fx.particles.puff(h.centerX, h.centerY, ['#86efac', '#f0abfc', '#ffffff'], 5, 8)
         break
       }
       case 'dragon':
         if (this.combat.enemyGap > PET_TUNING.fireballRange) return
-        if (this.combat.fireSupport('fireball', pet.x + pet.width, pet.drawFeetY - pet.height / 2, atk * PET_TUNING.fireballRatio, 'pet')) {
+        if (
+          this.combat.fireSupport(
+            'fireball',
+            pet.x + pet.width,
+            pet.drawFeetY - pet.height / 2,
+            atk * PET_TUNING.fireballRatio * pet.stats.damageMult,
+            'pet',
+            null,
+            pet.stats.burnTicks > 0 ? 'fire' : null,
+          )
+        ) {
           pet.use()
         }
         break
@@ -2612,7 +2675,7 @@ export class GameWorld {
   }
 
   private dropContext(chanceMult = 1): DropContext {
-    return { ...this.lootContext(), luck: this.lootLuck, chanceMult: chanceMult * (1 + this.equipBonuses.dropPercent) }
+    return { ...this.lootContext(), luck: this.lootLuck, chanceMult: chanceMult * (1 + this.equipBonuses.dropPercent) * (1 + petModifiers(this.progress.pets).lootPct) }
   }
 
   /**
