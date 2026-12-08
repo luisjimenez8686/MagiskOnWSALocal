@@ -1,3 +1,4 @@
+import { petStageSheet, type PetSpriteKey } from './sprites/HdCreatures'
 import { generateBlessingOrbs, generateRoadArt, ORB_ART, ROAD_ART } from './RoadEncounterArt'
 import { ALTAR_ORB } from '../game/world/WorldEventSystem'
 import { LOOT_BEAM_DURATION } from '../game/Fx'
@@ -5,7 +6,7 @@ import type { ClassId } from '../game/classes/ClassRegistry'
 import { EXPEDITION } from '../game/config'
 import type { Combatant } from '../game/entities/Combatant'
 import type { Enemy } from '../game/entities/Enemy'
-import { PET_DEFS, type Pet, type PetId } from '../game/entities/PetSystem'
+import { PET_DEFS, petStage, type Pet, type PetEvolutionStage, type PetId } from '../game/entities/PetSystem'
 import { BASTION_LIFE, petWalk } from '../game/bastion/BastionLife'
 import { ENCHANTS } from '../game/items/ForgeSystem'
 import type { DayPhase } from '../game/world/DayNightSystem'
@@ -25,10 +26,9 @@ import { GAME_HEIGHT, GROUND_HEIGHT } from '../game/config'
 import { armySize, UNITS, type UnitId } from '../game/kingdom/ArmySystem'
 import { PARTY } from '../game/entities/Companion'
 import { MASTERY_MAX } from '../game/classes/ClassMastery'
-import { rowFor, type SpriteLibrary, type SpriteSheet } from './sprites/AssetLoader'
+import { rowFor, sheetFromGenerated, type SpriteLibrary, type SpriteSheet } from './sprites/AssetLoader'
 import { HeroPaperDollCache } from './sprites/HeroPaperDollCache'
 import { ENCHANT_OVERLAY, isCrossbow } from './equipmentVisuals'
-import type { SpriteKey } from '../game/graphics/SpriteManifest'
 import { t } from '../i18n'
 import { drawSlashes } from './SlashPool'
 import { drawLootDrops } from './LootDropPool'
@@ -66,7 +66,7 @@ interface SpriteOptions {
   scaleY?: number
 }
 
-const PET_SPRITE: Readonly<Record<PetId, SpriteKey>> = {
+const PET_SPRITE: Readonly<Record<PetId, PetSpriteKey>> = {
   wolf: 'pet_wolf',
   fairy: 'pet_fairy',
   dragon: 'pet_dragon',
@@ -119,6 +119,8 @@ export class Renderer {
   private readonly paperDoll: HeroPaperDollCache
   /** Encuentros de Camino horneados una vez (2 fotogramas, se dibujan a x2). */
   private readonly roadArt = generateRoadArt()
+  /** Hojas de mascotas evolucionadas [etapa 1, etapa 2] por mascota (se hornean al verse). */
+  private readonly petStageSheets: Record<PetId, (SpriteSheet | null)[]> = { wolf: [null, null], fairy: [null, null], cat: [null, null], dragon: [null, null] }
   private readonly orbs = generateBlessingOrbs()
 
   constructor(
@@ -317,7 +319,7 @@ export class Renderer {
     const pet = world.pet
     if (pet) {
       const petAt = { centerX: Math.round(fireX + 26), feetY: this.height - GROUND_HEIGHT + 2, anim: pet.anim }
-      this.drawSprite(petAt, this.sprites[PET_SPRITE[pet.def.id]], { alpha, flip: true })
+      this.drawSprite(petAt, this.petSheet(pet.def.id, pet.stage), { alpha, flip: true })
     }
     this.drawBastionWalkers(world, alpha)
   }
@@ -342,7 +344,7 @@ export class Renderer {
       at.feetY = feetY
       at.anim = anim
       this.drawShadow({ centerX: at.centerX, feetY, width: 18 }, alpha * (flying ? 0.5 : 1))
-      this.drawSprite(at, this.sprites[PET_SPRITE[id]], { alpha, flip: walk.left, hover: flying ? 10 + Math.round(Math.sin(t * 3 + slot) * 2) : 0 })
+      this.drawSprite(at, this.petSheet(id, petStage(world.progress.pets, id)), { alpha, flip: walk.left, hover: flying ? 10 + Math.round(Math.sin(t * 3 + slot) * 2) : 0 })
       slot++
     }
   }
@@ -670,8 +672,22 @@ export class Renderer {
     ctx.restore()
   }
 
+  /**
+   * Hoja de la mascota en su etapa: la 0 es la del catálogo (respeta PNG propios); las evolucionadas se
+   * hornean la primera vez que se ven (al evolucionar) y quedan en caché: nunca por frame.
+   */
+  private petSheet(id: PetId, stage: PetEvolutionStage): SpriteSheet {
+    if (stage === 0) return this.sprites[PET_SPRITE[id]]
+    const slot = this.petStageSheets[id]
+    const cached = slot[stage - 1]
+    if (cached) return cached
+    const sheet = sheetFromGenerated(PET_SPRITE[id], petStageSheet(PET_SPRITE[id], stage))
+    slot[stage - 1] = sheet
+    return sheet
+  }
+
   private drawPet(pet: Pet): void {
-    const sheet = this.sprites[PET_SPRITE[pet.def.id]]
+    const sheet = this.petSheet(pet.def.id, pet.stage)
     this.drawShadow({ centerX: pet.centerX, feetY: pet.feetY, width: pet.width * 0.8 }, pet.def.flying ? 0.5 : 1)
     const target = { centerX: pet.centerX, feetY: pet.drawFeetY, anim: pet.anim }
     const top = this.drawSprite(target, sheet, { offsetX: pet.actionTime > 0 ? 3 : 0 })

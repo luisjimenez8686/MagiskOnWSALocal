@@ -467,3 +467,95 @@ export function hdCreatureSheet(key: SpriteKey, frameSize: number): GeneratedShe
       return null
   }
 }
+
+// ---------------------------------------------------------------- Mascotas evolucionadas
+
+/**
+ * Detalles de evolución dibujados ENCIMA de la mascota base (mismas coordenadas de pose).
+ * Etapa 1: collar/runa sutil. Etapa 2: rasgos de la forma evolucionada. Se hornea una vez por etapa.
+ */
+type StageOverlay = (ctx: Ctx2D, p: CPose, stage: 1 | 2) => void
+
+const WOLF_STAGE: StageOverlay = (ctx, { atk }, stage) => {
+  const hy = atk === 1 || atk === 2 ? 12 : 11
+  // Collar de cuero con runa.
+  orect(ctx, 18, 17, 6, 1, stage === 2 ? '#a16207' : '#1e3a8a')
+  px(ctx, 21, 18, stage === 2 ? '#fde047' : '#60a5fa')
+  if (stage < 2) return
+  // Lobo Alfa: melena erizada de plata y cicatriz de batalla sobre el ojo.
+  for (let x = 9; x <= 18; x += 3) otri(ctx, x, 14, x + 3, 14, x + 2, 10, '#d6d3d1')
+  ooval(ctx, 18, 16, 2, 3, '#a8a29e')
+  px(ctx, 18, 14, '#e7e5e4')
+  stroke(ctx, 24, hy - 3, 27, hy + 1, 1, '#fca5a5')
+}
+
+const FAIRY_STAGE: StageOverlay = (ctx, { f }, stage) => {
+  // Corona de flores (etapa 1) o halo estelar (etapa 2).
+  if (stage === 1) {
+    px(ctx, 14, 8, '#f472b6')
+    px(ctx, 17, 7, '#a7f3d0')
+    px(ctx, 20, 8, '#f472b6')
+    return
+  }
+  fill(ctx, 13, 4, 9, 1, '#fde68a')
+  px(ctx, 12, 5, '#fde68a')
+  px(ctx, 22, 5, '#fde68a')
+  fill(ctx, 14, 3, 7, 1, '#fff7cc')
+  // Estrellitas que orbitan.
+  const orbit = [[9, 9], [24, 6], [26, 20], [8, 18]] as const
+  const [sx, sy] = orbit[f % 4] ?? [9, 9]
+  px(ctx, sx, sy, '#ffffff')
+  px(ctx, sx - 1, sy, '#c4b5fd')
+  px(ctx, sx + 1, sy, '#c4b5fd')
+  px(ctx, sx, sy - 1, '#c4b5fd')
+  px(ctx, sx, sy + 1, '#c4b5fd')
+}
+
+const CAT_STAGE: StageOverlay = (ctx, { f, atk }, stage) => {
+  const hy = 15 + (atk === 1 || atk === 2 ? -2 : 0)
+  // Collar con runa violeta.
+  fill(ctx, 18, hy + 4, 8, 1, stage === 2 ? '#4c1d95' : '#7c3aed')
+  ooval(ctx, 22, hy + 5, 1, 1, stage === 2 ? '#c084fc' : '#a78bfa')
+  if (stage < 2) return
+  // Gato de las Sombras: estela sombría tras la cola y ojos violeta.
+  const w = f % 2
+  fill(ctx, 1, 18 + w, 4, 1, '#6d28d9')
+  fill(ctx, 0, 21 - w, 3, 1, '#4c1d95')
+  px(ctx, 3, 15 + w, '#a78bfa')
+  fill(ctx, 19, hy, 2, 2, '#c084fc')
+  fill(ctx, 24, hy, 2, 2, '#c084fc')
+  px(ctx, 20, hy, OUTLINE)
+  px(ctx, 25, hy, OUTLINE)
+}
+
+const DRAGON_STAGE: StageOverlay = (ctx, { f, atk }, stage) => {
+  const hy = atk === 1 || atk === 2 ? 8 : 9
+  // Cuernos (más marcados en la etapa 2).
+  otri(ctx, 24, hy - 2, 26, hy - 2, 25, hy - (stage === 2 ? 7 : 5), '#fde68a')
+  if (stage < 2) return
+  // Dragón Ancestral: cresta encendida y ascuas.
+  otri(ctx, 21, hy - 2, 23, hy - 2, 21, hy - 7, '#f97316')
+  for (let x = 10; x < 18; x += 3) otri(ctx, x, 15, x + 2, 15, x + 1, 11, '#f97316')
+  const ember = [[6, 14], [4, 10], [7, 7], [5, 12]] as const
+  const [ex, ey] = ember[f % 4] ?? [6, 14]
+  px(ctx, ex, ey, '#fde047')
+  px(ctx, ex + 1, ey + 1, '#fb923c')
+}
+
+const PET_BASE: Readonly<Record<PetSpriteKey, { draw: CDraw; overlay: StageOverlay; fly: boolean }>> = {
+  pet_wolf: { draw: PET_WOLF, overlay: WOLF_STAGE, fly: false },
+  pet_fairy: { draw: drawFairy(), overlay: FAIRY_STAGE, fly: true },
+  pet_cat: { draw: drawCat(), overlay: CAT_STAGE, fly: false },
+  pet_dragon: { draw: drawWyvern(PET_DRAGON), overlay: DRAGON_STAGE, fly: true },
+}
+
+export type PetSpriteKey = 'pet_wolf' | 'pet_fairy' | 'pet_cat' | 'pet_dragon'
+
+/** Hoja `petHd` 32x32 de una etapa evolucionada (1 o 2). */
+export function petStageSheet(key: PetSpriteKey, stage: 1 | 2): GeneratedSheet {
+  const b = PET_BASE[key]
+  return creatureHdSheet(32, (ctx, p) => {
+    b.draw(ctx, p)
+    b.overlay(ctx, p, stage)
+  }, b.fly)
+}
