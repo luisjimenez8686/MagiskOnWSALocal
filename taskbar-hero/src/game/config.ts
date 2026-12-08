@@ -97,6 +97,8 @@ export const LIMITS = {
   ambientParticles: 15,
   floatingTexts: 24,
   inventory: 36,
+  /** Tope global de defensa del equipo (las Runas de Escarcha nunca lo superan). */
+  defenseCap: 0.6,
 } as const
 
 /**

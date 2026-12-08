@@ -52,7 +52,7 @@ export class LocalMockInventoryProvider implements IInventoryProvider {
 
   private store(item: Item): GrantedItem {
     const inv = this.inventory()
-    stampNewItem(inv, item)
+    stampNewItem(inv, item, this.rng)
     return { item, stored: addToInventory(inv, item) }
   }
 
@@ -75,7 +75,7 @@ export class LocalMockInventoryProvider implements IInventoryProvider {
     const item = fuseItems(inv, instanceIds, wave, this.rng, this.now())
     if (!item) return null
     if (item.rarity !== targetRarity) throw new Error(`exchange: ${item.rarity} ≠ ${targetRarity}`)
-    stampNewItem(inv, item)
+    stampNewItem(inv, item, this.rng)
     return item
   }
 

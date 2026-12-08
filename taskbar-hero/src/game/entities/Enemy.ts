@@ -110,6 +110,11 @@ export class Enemy extends Combatant {
   runeTime = 0
   runeDamage = 0
 
+  /** Aturdido (Golpe de Escudo, Impacto Sísmico): s restantes. Lo usa la reacción Punto Débil. */
+  stunTime = 0
+  /** Enfriamiento interno de las Reacciones Elementales sobre este enemigo (s). */
+  reactionCd = 0
+
   /** Telegrafiado de jefe: s que faltan para el golpe avisado (0 = sin aviso). */
   telegraphTime = 0
   /** Ataques de jefe empezados (cada `GAME_FEEL.bossTelegraphEvery` se avisa). */
@@ -217,6 +222,8 @@ export class Enemy extends Combatant {
     if (this.chillTime > 0) this.chillTime = Math.max(0, this.chillTime - dt)
     if (this.exposedTime > 0) this.exposedTime = Math.max(0, this.exposedTime - dt)
     if (this.vulnerableTime > 0) this.vulnerableTime = Math.max(0, this.vulnerableTime - dt)
+    if (this.stunTime > 0) this.stunTime = Math.max(0, this.stunTime - dt)
+    if (this.reactionCd > 0) this.reactionCd = Math.max(0, this.reactionCd - dt)
   }
 
   /** Altura de vuelo (los voladores flotan sobre el suelo). */

@@ -27,6 +27,7 @@ import { h, setDisabled, setText, toggleClass } from './dom'
 import { rowFor, type SpriteSheet } from '../render/sprites/AssetLoader'
 import { ClassMasterySection } from './ClassMasterySection'
 import { ForgeSection } from './ForgeSection'
+import { RuneSection } from './RuneSection'
 import { PetsSection } from './PetsSection'
 import { WardrobeSection } from './WardrobeSection'
 import type { Tab, UiCallbacks } from './types'
@@ -120,6 +121,7 @@ export class EquipmentTab implements Tab {
   private sellLabel = ''
   private signature = ''
   private readonly forge: ForgeSection
+  private readonly runes: RuneSection
   private readonly pets: PetsSection
   private readonly wardrobe: WardrobeSection
   private readonly equipView: HTMLElement
@@ -192,6 +194,7 @@ export class EquipmentTab implements Tab {
       },
     }, '')
     this.forge = new ForgeSection(world, cb, () => this.selected)
+    this.runes = new RuneSection(world, cb, () => this.selected)
     this.pets = new PetsSection(world, cb)
     this.wardrobe = new WardrobeSection(world, cb, () => this.selected)
     this.equipView = h(
@@ -206,6 +209,7 @@ export class EquipmentTab implements Tab {
       this.grid,
       this.collection,
       this.forge.el,
+      this.runes.el,
       this.pets.el,
     )
     const viewRow = h('div', { class: 'seg equip-views' })
@@ -275,6 +279,7 @@ export class EquipmentTab implements Tab {
     }
     setDisabled(this.sellAll, value <= 0)
     this.forge.refresh(world)
+    this.runes.refresh(world)
     this.pets.refresh(world)
     if (sig === this.signature) return
     this.signature = sig

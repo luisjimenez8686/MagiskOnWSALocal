@@ -18,6 +18,7 @@ import { MenuPanel } from './ui/MenuPanel'
 import { ModalHost } from './ui/Modal'
 import { showMerchantModal, showOfflineModal } from './ui/WorldModals'
 import { AltarPopover } from './ui/AltarPopover'
+import { RelicPopover } from './ui/RelicPopover'
 import { showStoryModal } from './ui/StoryModal'
 import { showStatsCardModal } from './ui/StatsCardModal'
 import type { TwitchControl } from './ui/types'
@@ -236,6 +237,12 @@ onLocaleChange((locale) => {
 
 const modal: ModalHost = new ModalHost(uiRoot)
 const altarPopover = new AltarPopover(uiRoot, world, () => playClick())
+const relicPopover = new RelicPopover(uiRoot, world, () => playClick())
+menu.onRelicChip = () => {
+  playClick()
+  if (relicPopover.open) relicPopover.hide()
+  else relicPopover.show(canvasTop)
+}
 const playClick = (): void => sound.play('click')
 if (world.pendingOffline) showOfflineModal(modal, world, world.pendingOffline, playClick)
 
@@ -277,6 +284,11 @@ function handleEvents(): void {
     if (e.type === 'altarOpened') {
       sound.play('click')
       altarPopover.show(e.x, e.y, canvasTop)
+      continue
+    }
+    if (e.type === 'relicOffer') {
+      sound.play('questReady')
+      relicPopover.show(canvasTop)
       continue
     }
     if (e.type === 'ultimate') {
@@ -324,6 +336,7 @@ const loop = new GameLoop({
       // El mercader se fue con el modal abierto.
       if (modal.current === 'merchant' && !world.worldEvents.merchant) modal.hide()
       altarPopover.sync()
+      relicPopover.sync()
     }
   },
   render: () => {

@@ -41,6 +41,14 @@ export type IconId =
   | 'enchant_fire'
   | 'enchant_ice'
   | 'enchant_lightning'
+  | 'relic'
+  | 'rune'
+  | 'rift'
+  | 'vow'
+  | 'elixir'
+  | 'codex'
+  | 'scroll'
+  | 'task'
 
 const SIZE = 16
 
@@ -289,6 +297,65 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
     ostroke(ctx, 6, 12, 6, 3, 1, '#e9d5ff')
     ostroke(ctx, 13, 10, 13, 1, 1, '#e9d5ff')
     ostroke(ctx, 6, 3, 13, 1, 1, '#e9d5ff')
+  },
+  relic: (ctx) => {
+    // Cáliz dorado de la Reliquia.
+    otri(ctx, 3, 3, 13, 3, 8, 9, '#f59e0b')
+    fill(ctx, 5, 4, 6, 2, '#fde68a')
+    orect(ctx, 7, 9, 2, 3, '#d97706')
+    orect(ctx, 4, 12, 8, 2, '#b45309')
+    px(ctx, 8, 1, '#fef9c3')
+  },
+  rune: (ctx) => {
+    // Piedra rúnica con glifo violeta.
+    ooval(ctx, 8, 8, 6, 6, '#57534e')
+    oval(ctx, 6, 5, 2, 1, '#a8a29e')
+    stroke(ctx, 8, 4, 8, 12, 1, '#c084fc')
+    stroke(ctx, 8, 6, 11, 4, 1, '#c084fc')
+    stroke(ctx, 8, 9, 5, 7, 1, '#c084fc')
+  },
+  rift: (ctx) => {
+    // Fisura del Vacío: grieta violeta con borde dorado.
+    ooval(ctx, 8, 8, 5, 7, '#3b0764')
+    oval(ctx, 8, 8, 3, 5, '#7e22ce')
+    stroke(ctx, 8, 2, 7, 8, 1, '#fde68a')
+    stroke(ctx, 7, 8, 9, 14, 1, '#fde68a')
+  },
+  vow: (ctx) => {
+    // Juramento: espada sobre escudo.
+    otri(ctx, 2, 3, 14, 3, 8, 15, '#1d4ed8')
+    fill(ctx, 4, 4, 8, 3, '#3b82f6')
+    ostroke(ctx, 8, 1, 8, 12, 1, '#e2e8f0')
+    ostroke(ctx, 5, 4, 11, 4, 1, '#fbbf24')
+  },
+  elixir: (ctx) => {
+    // Frasco de alquimia.
+    orect(ctx, 7, 1, 2, 3, '#a8a29e')
+    ooval(ctx, 8, 10, 5, 5, '#e2e8f0')
+    oval(ctx, 8, 11, 4, 3, '#22c55e')
+    px(ctx, 6, 8, '#ffffff')
+  },
+  codex: (ctx) => {
+    // Libro con mancha de té.
+    orect(ctx, 2, 2, 12, 12, '#7c2d12')
+    fill(ctx, 4, 3, 9, 10, '#fef3c7')
+    oval(ctx, 9, 9, 2, 2, '#d6a35c')
+    stroke(ctx, 5, 5, 10, 5, 1, '#a16207')
+    stroke(ctx, 5, 7, 9, 7, 1, '#a16207')
+  },
+  scroll: (ctx) => {
+    // Pergamino enrollado.
+    orect(ctx, 3, 3, 10, 10, '#fde68a')
+    ooval(ctx, 3, 8, 1, 5, '#d97706')
+    ooval(ctx, 13, 8, 1, 5, '#d97706')
+    stroke(ctx, 5, 6, 11, 6, 1, '#92400e')
+    stroke(ctx, 5, 9, 10, 9, 1, '#92400e')
+  },
+  task: (ctx) => {
+    // Casilla marcada.
+    orect(ctx, 2, 2, 12, 12, '#e2e8f0')
+    ostroke(ctx, 4, 8, 7, 11, 1, '#16a34a')
+    ostroke(ctx, 7, 11, 12, 4, 1, '#16a34a')
   },
   sun: (ctx) => {
     for (const [x, y] of [[7, 0], [7, 14], [0, 7], [14, 7], [2, 2], [12, 2], [2, 12], [12, 12]] as const) orect(ctx, x, y, 2, 2, '#f59e0b')

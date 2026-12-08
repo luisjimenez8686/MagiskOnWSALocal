@@ -1,4 +1,9 @@
 import { bossTrophiesMask } from './bastion/BastionLife'
+import { addMods, newMods, type ExpansionMods } from './ExpansionMods'
+import type { ExpansionState } from './ExpansionState'
+import { addRune, reclaimRunes, rollRuneDrop, runeFee, runeMods, runeName, socketRune, unsocketRune, type RuneId, type SocketResult } from './RuneSystem'
+import { REACTIONS, type ReactionId } from './SynergySystem'
+import { bestRelic, RELICS, relicMods, relicName, rollOffer, type RelicId } from './ExpeditionRelics'
 import { t } from '../i18n'
 import type { Item } from './items/ItemCatalog'
 import {
@@ -134,6 +139,7 @@ import {
 import { rollLootSlot, type DropSource, type LootContext } from './items/LootEngine'
 
 const VETERAN_FLAME = ['#fb923c', '#f59e0b', '#fde047'] as const
+const RUNE_DROP_COLORS = ['#c4b5fd', '#a78bfa', '#fde68a', '#ffffff'] as const
 const LIGHTNING_COLORS = ['#e0f2fe', '#7dd3fc', '#ffffff'] as const
 const HOLY_COLORS = ['#ffffff', '#fff7cc', '#fde68a', '#facc15'] as const
 const ARROW_COLORS = ['#34d399', '#a7f3d0', '#ffffff'] as const
@@ -186,6 +192,8 @@ export class GameWorld {
   setMods: SetBonuses = NO_SET_BONUSES
   /** Sets completados alguna vez (v14). */
   itemSets: ItemSetState = { completed: [] }
+  /** Modificadores agregados de la expansión AM (runas, reliquias...). Se recalculan con las stats. */
+  expMods: ExpansionMods = newMods()
   /** Carga de energía sin el Bardo (Bastión + herramientas + set). */
   private baseChargeMult = 1
   private bardHealAcc = 0
@@ -390,7 +398,8 @@ export class GameWorld {
         (e.vulnerableTime > 0 ? ULTIMATE.arrowRain.vulnerableMult : 1) *
         this.weatherMods.damageMult *
         (this.dayNight.isNight ? 1 + this.equipBonuses.nightDamagePercent : 1) *
-        (e.elite || e.def.isBoss ? 1 + this.talentMods.eliteDmg + this.masteryMods.eliteDmg + this.setMods.eliteDmg : 1),
+        (e.elite || e.def.isBoss ? 1 + this.talentMods.eliteDmg + this.masteryMods.eliteDmg + this.setMods.eliteDmg + this.expMods.eliteBossDmgPct : 1) *
+        (e.def.isBoss ? 1 + this.expMods.bossDmgPct : 1),
       fireEnchantMult: () => 1 + this.setMods.burnPct,
       equipment: () => this.equipBonuses,
       onHeroDown: (e) => this.onHeroDown(e),
@@ -401,6 +410,7 @@ export class GameWorld {
         // +15 de energía directa (sin multiplicadores), también con la barra casi llena.
         if (!this.ultimate.casting) this.ultimate.energy = Math.min(ULTIMATE.max, this.ultimate.energy + GAME_FEEL.parryEnergy)
       },
+      onReaction: (kind) => this.onReaction(kind),
     })
     this.hero.x = Math.round(this.width * HERO_BASE.startRatio)
     this.layout()
@@ -499,7 +509,7 @@ export class GameWorld {
     for (const w of pending) p.path.claimed[p.classId].push(w.level)
     if (!def) return
     const item = generateItem(this.rng, 'weapon', Math.max(p.wave, p.level), best.rarity, this.now(), def.defId)
-    stampNewItem(p.inventory, item)
+    stampNewItem(p.inventory, item, this.rng)
     const stored = addToInventory(p.inventory, item)
     const h = this.hero
     this.presentDrop({ item, stored }, h.centerX + 16, h.feetY - h.height, false)
@@ -553,7 +563,7 @@ export class GameWorld {
 
   /** Descuento de la Herrería en la Forja. */
   get forgeCostMult(): number {
-    return this.bastion.modifiers.forgeCostMult
+    return this.bastion.modifiers.forgeCostMult * Math.max(0.5, 1 + this.expMods.forgeCostPct)
   }
 
   /** Minutos restantes de Bien Descansado (0 si no hay). */
@@ -568,7 +578,7 @@ export class GameWorld {
 
   /** Multiplicador total de oro (Pomodoro + Ascensión + mascota). */
   get goldMult(): number {
-    return this.pomodoro.rewardMult * this.passiveGoldMult * (1 + this.streakBonus) * this.weatherMods.goldMult * this.setGoldMult * this.blessingMult('gold')
+    return this.pomodoro.rewardMult * this.passiveGoldMult * (1 + this.streakBonus) * this.weatherMods.goldMult * this.setGoldMult * this.blessingMult('gold') * (1 + this.expMods.goldPct)
   }
 
   /** Oro extra del set Roble y Frontera en sus regiones (Bosque y Catacumbas). */
@@ -705,6 +715,7 @@ export class GameWorld {
     }
     if (!this.scene.inBastion) this.updateWorldEvents(dt)
     this.updateRoadEvents(dt)
+    this.updateRelics(dt)
     this.biome.update(dt, this.width, this.groundTop)
     this.fx.update(dt)
     this.toasts.update(dt)
@@ -832,6 +843,7 @@ export class GameWorld {
     if (!enemy || enemy.dead || this.scene.inBastion || this.rng() >= WEATHER.lightningHitChance) return
     this.weather.redirectLightning(enemy.centerX)
     this.combat.ultimateStrike(WEATHER.lightningDamageRatio, 'roll')
+    if (!enemy.dead) this.combat.reactLightning(enemy)
     this.fx.particles.puff(enemy.centerX, enemy.feetY - enemy.height / 2, LIGHTNING_COLORS, 4, 10)
   }
 
@@ -1024,6 +1036,8 @@ export class GameWorld {
 
   /** Vende un objeto de la bóveda (los bloqueados 🔒 no se venden). */
   sell(instanceId: string): void {
+    const it = findItem(this.progress.inventory, instanceId)
+    if (it) reclaimRunes(this.exp.runes, it)
     this.addGold(sellItem(this.progress.inventory, instanceId))
     this.requestSave()
   }
@@ -1063,6 +1077,9 @@ export class GameWorld {
   ascend(): number {
     if (!this.expedition.canAscend) return 0
     const wave = this.progress.wave
+    // Las runas de lo que no se conserva vuelven al saco (las runas persisten al Ascender).
+    this.reclaimRunesOnAscend()
+    this.clearRelics()
     const souls = ascend(this.progress, this.expedition.ascensionSouls)
     if (souls <= 0) return 0
     // Se conservan regiones desbloqueadas, Sellos y capítulos; los niveles vuelven a 1.
@@ -1548,7 +1565,7 @@ export class GameWorld {
     if (!m || m.sold) return 'gone'
     if (this.progress.gold < m.price) return 'gold'
     if (this.progress.inventory.items.length >= LIMITS.inventory) return 'full'
-    stampNewItem(this.progress.inventory, m.offer)
+    stampNewItem(this.progress.inventory, m.offer, this.rng)
     addToInventory(this.progress.inventory, m.offer)
     this.progress.gold -= m.price
     m.sold = true
@@ -1781,6 +1798,7 @@ export class GameWorld {
   /** Viaje instantáneo a una región (y nivel opcional). Reinicia el encuentro actual. */
   travelToRegion(id: PlayableRegionId, tier?: number): boolean {
     if (!this.expedition.travel(id, tier)) return false
+    this.clearRelics()
     this.biome.setBiome(this.expedition.region.biomeId)
     this.resetEncounter()
     this.combat.resting = false
@@ -1863,7 +1881,7 @@ export class GameWorld {
     const now = this.now()
     const slot = rollLootSlot(this.rng, this.expedition.state.activeRegion)
     const item = generateItem(this.rng, slot, this.progress.wave, rarity, now, undefined, CLASS_WEAPON_KIND[this.progress.classId])
-    stampNewItem(this.progress.inventory, item)
+    stampNewItem(this.progress.inventory, item, this.rng)
     const stored = addToInventory(this.progress.inventory, item)
     this.fx.particles.goldenAura(h.centerX, h.feetY, h.width + 12, 16)
     this.fx.events.push({ type: 'guildChest' })
@@ -1893,6 +1911,10 @@ export class GameWorld {
     if (this.progress.gold < cost) return 'gold'
     const ids = fuseSelection(this.progress.inventory, slot, rarity)
     if (ids.length < 3) return 'items'
+    for (const id of ids) {
+      const it = findItem(this.progress.inventory, id)
+      if (it) reclaimRunes(this.exp.runes, it)
+    }
     const weapon = this.items.exchangeItems(ids, nextRarity(rarity), this.progress.wave)
     if (!weapon) return 'items'
     this.progress.gold -= cost
@@ -2089,14 +2111,21 @@ export class GameWorld {
     this.skills = m.cleave > skills.cleaveRatio ? { ...skills, cleaveRatio: m.cleave } : skills
     // Lo comprado rinde según el nivel del héroe (ventaja limitada).
     const slots = equippedList(p.inventory, p.classId)
+    this.expMods = this.computeExpMods(slots)
+    const xm = this.expMods
     const gear = attunedEquipment(slots, p.level, p.wave)
-    const eq = computeEquipmentBonuses(gear, em)
+    const eq = computeEquipmentBonuses(gear, em * (1 + xm.equipStatPct))
     this.setCounts = countSetPieces(slots, p.level, p.wave)
     const sm = setBonuses(this.setCounts)
     this.setMods = sm
     // Égida Bendita y el set Mareas suman a la defensa del equipo (tope total 75%).
     const def = t.defense + m.defense + sm.defense
-    this.equipBonuses = def > 0 ? { ...eq, defensePercent: Math.min(0.75, eq.defensePercent + def) } : eq
+    const withSets = def > 0 ? { ...eq, defensePercent: Math.min(0.75, eq.defensePercent + def) } : eq
+    // Runas de Escarcha: defensa extra que nunca supera el tope del 60 % (si ya se pasaba, no suma).
+    this.equipBonuses =
+      xm.defensePct > 0 && withSets.defensePercent < LIMITS.defenseCap
+        ? { ...withSets, defensePercent: Math.min(LIMITS.defenseCap, withSets.defensePercent + xm.defensePct) }
+        : withSets
     const base = getClass(p.classId)
     this.classCfg =
       t.burnPct + m.burnPct + sm.burnPct > 0 || t.lifesteal + m.lifesteal + sm.lifestealPct > 0
@@ -2112,11 +2141,11 @@ export class GameWorld {
       upgrades: p.upgrades,
       equipment: gear,
       attackMult: perkModifiers(p.ascension, p.wave).damageMult * petModifiers(p.pets).attackMult * km.attackMult,
-      equipmentMult: this.bastion.modifiers.equipmentStatMult,
+      equipmentMult: this.bastion.modifiers.equipmentStatMult * (1 + xm.equipStatPct),
       talentPct: {
-        hp: t.hpPct + m.hpPct + (km.hpMult - 1) + am.hpPct + sm.hpPct,
-        atk: t.atkPct + m.atkPct + am.atkPct + sm.atkPct,
-        aspd: t.aspdPct + m.aspdPct + sm.aspdPct,
+        hp: t.hpPct + m.hpPct + (km.hpMult - 1) + am.hpPct + sm.hpPct + xm.hpPct,
+        atk: t.atkPct + m.atkPct + am.atkPct + sm.atkPct + xm.atkPct,
+        aspd: t.aspdPct + m.aspdPct + sm.aspdPct + xm.aspdPct,
       },
       critBonus: sm.crit,
     })
@@ -2165,7 +2194,7 @@ export class GameWorld {
     // Bonos de herramientas: energía y Pomodoro se suman a los del Bastión.
     const m = this.bastion.modifiers
     const b = this.equipBonuses
-    this.baseChargeMult = m.energyChargeMult * (1 + b.energyPercent) * (1 + this.setMods.energyPct)
+    this.baseChargeMult = m.energyChargeMult * (1 + b.energyPercent) * (1 + this.setMods.energyPct) * (1 + this.expMods.energyPct)
     this.ultimate.chargeMult = this.baseChargeMult
     this.pomodoro.bonusMult = m.pomodoroRewardMult * (1 + b.pomodoroPercent)
     if (!this.hasPassive('eclipseShield')) this.hero.shield = 0
@@ -2260,6 +2289,7 @@ export class GameWorld {
     const exp = this.expedition
     this.caravanLost()
     if (this.isRegionBoss(enemy)) {
+      this.clearRelics()
       exp.retreat()
       this.syncPower()
       this.combat.clearWave()
@@ -2293,6 +2323,8 @@ export class GameWorld {
     if (!this.hero.dead) this.hero.heal(this.hero.maxHp * EXPEDITION.waveHealRatio)
     this.combat.delaySpawn(EXPEDITION.wavePause)
     const done = stage - 1
+    this.applyStageShield()
+    if (done === RELICS.offerAfterWave && exp.tier >= RELICS.minTier) this.offerRelics()
     const next = stage >= EXPEDITION.stages ? t('gw.bossNear') : t('gw.nextWave', { stage, count: exp.waveCount, size: exp.waveSize })
     this.fx.notify(t('gw.waveCleared', { done, count: exp.waveCount, next }), 2.5)
   }
@@ -2549,6 +2581,7 @@ export class GameWorld {
         (1 + this.setMods.xpPct) *
         this.blessingMult('xp') *
         this.kingdomMods.xpMult *
+        (1 + this.expMods.xpPct) *
         (1 + this.streakBonus),
     )
     const regionBoss = this.isRegionBoss(enemy)
@@ -2559,7 +2592,12 @@ export class GameWorld {
     this.fx.text(`+${formatNumber(gold)}🪙`, x, top - 12, 'gold')
     if (enemy.def.id !== 'chat_boss') {
       const kind = enemy.def.isBoss ? 'boss' : enemy.elite ? 'elite' : 'normal'
-      this.gainResources(rollResourceDrop(this.rng, exp.region.biomeId, exp.tier, kind, 1, this.bestiary.materialChanceMult(enemy.def.id)), x, top - 38)
+      this.gainResources(
+        rollResourceDrop(this.rng, exp.region.biomeId, exp.tier, kind, 1, this.bestiary.materialChanceMult(enemy.def.id) * (1 + this.expMods.materialPct)),
+        x,
+        top - 38,
+      )
+      if (kind !== 'normal') this.rollRune(kind, x, top)
     }
     this.fx.events.push({ type: 'coin' })
     if (this.hasPassive('midas')) this.fx.particles.coins(x, top, MYTHIC_TUNING.midas.extraCoins)
@@ -2606,6 +2644,7 @@ export class GameWorld {
 
   private onExpeditionCompleted(r: ExpeditionResult): void {
     this.caravanSafe()
+    this.clearRelics()
     const def = REGIONS[r.region]
     this.addEmblems(bossEmblems(r.tier, r.firstClear), this.hero.centerX, this.hero.feetY - this.hero.height - 30)
     this.fx.notify(def.bossNarrative.defeatLine, 4)
@@ -2619,6 +2658,146 @@ export class GameWorld {
     this.checkRegionUnlocks()
     this.claimPathWeapons()
     this.announceStory()
+  }
+
+  // ---------- Expansión AM: runas, reacciones y reliquias ----------
+
+  /** Estado persistente de la expansión (vive en el progreso: lo guarda SaveSystem). */
+  get exp(): ExpansionState {
+    return this.progress.expansion
+  }
+
+  /** Recalcula los modificadores agregados de la expansión (se llama al recalcular las stats). */
+  private computeExpMods(leaderSlots: readonly (Item | null)[]): ExpansionMods {
+    const m = newMods()
+    addMods(m, runeMods(leaderSlots))
+    addMods(m, relicMods(this.exp.relics.active))
+    return m
+  }
+
+  private onReaction(kind: ReactionId): void {
+    this.exp.reactions[kind]++
+    if (kind === 'overload' && !this.ultimate.casting) {
+      this.ultimate.energy = Math.min(ULTIMATE.max, this.ultimate.energy + REACTIONS.overload.energy)
+    }
+    this.fx.bus.emit({ type: 'reaction_triggered', reaction: kind })
+  }
+
+  /** Runa por Élite/Jefe derrotado (va al saco, con texto flotante). */
+  private rollRune(kind: 'elite' | 'boss', x: number, top: number): void {
+    const r = rollRuneDrop(this.rng, kind, this.lootLuck)
+    if (!r) return
+    this.grantRune(r, x, top)
+  }
+
+  grantRune(r: RuneId, x = this.hero.centerX, top = this.hero.feetY - this.hero.height): void {
+    addRune(this.exp.runes, r)
+    this.fx.text(runeName(r), x, top - 50, 'loot', '#c4b5fd')
+    this.fx.particles.puff(x, top - 10, RUNE_DROP_COLORS, 6, 8)
+    this.fx.events.push({ type: 'loot', rarity: 'rare' })
+  }
+
+  /** Tarifa de la Herrería por engarzar o extraer. */
+  get runeFee(): number {
+    return Math.round(runeFee(this.progress.wave) * this.forgeCostMult)
+  }
+
+  /** Engarza una runa del saco en la ranura de un objeto (bóveda o equipado). */
+  socketRune(instanceId: string, index: number, id: RuneId): SocketResult {
+    const item = findItem(this.progress.inventory, instanceId)
+    if (!item) return 'slot'
+    const fee = this.runeFee
+    if (this.progress.gold < fee) return 'gold'
+    const r = socketRune(this.exp.runes, item, index, id)
+    if (r !== 'ok') return r
+    this.progress.gold -= fee
+    this.fx.bus.emit({ type: 'forge_used', kind: 'socket' })
+    this.refreshStats('keepRatio')
+    this.requestSave()
+    return 'ok'
+  }
+
+  /** Extrae una runa (vuelve al saco intacta). */
+  unsocketRune(instanceId: string, index: number): SocketResult {
+    const item = findItem(this.progress.inventory, instanceId)
+    if (!item) return 'slot'
+    const fee = this.runeFee
+    if (this.progress.gold < fee) return 'gold'
+    const r = unsocketRune(this.exp.runes, item, index)
+    if (r !== 'ok') return r
+    this.progress.gold -= fee
+    this.refreshStats('keepRatio')
+    this.requestSave()
+    return 'ok'
+  }
+
+  /** Antes de Ascender: lo que no se conserva devuelve sus runas al saco. */
+  private reclaimRunesOnAscend(): void {
+    const inv = this.progress.inventory
+    const keep = (w: Item): boolean => w.locked || w.rarity === 'legendary' || w.rarity === 'mythic' || w.rarity === 'celestial'
+    for (const it of allEquipped(inv)) if (it && !keep(it)) reclaimRunes(this.exp.runes, it)
+    for (const it of inv.items) if (!keep(it)) reclaimRunes(this.exp.runes, it)
+  }
+
+  /** Ofrece 3 Reliquias (una vez por expedición, tras la oleada 2 de un Nv.3+). */
+  private offerRelics(): void {
+    const r = this.exp.relics
+    if (r.offered) return
+    r.offered = true
+    r.offer = rollOffer(this.rng)
+    r.offerTime = 0
+    this.fx.events.push({ type: 'relicOffer' })
+    this.toasts.push(t('relic.offerTitle'), t('relic.offerBody'), 4, '#fde68a')
+    if (this.settings.autoRelic) this.autoPickRelic()
+  }
+
+  /** El jugador elige una Reliquia de la oferta. */
+  chooseRelic(id: RelicId): boolean {
+    const r = this.exp.relics
+    if (!r.offer.includes(id)) return false
+    r.active = id
+    r.offer = []
+    this.refreshStats('keepRatio')
+    this.applyStageShield()
+    this.toasts.push(t('relic.chosen'), relicName(id), 3, RELICS.color[id])
+    this.fx.particles.goldenAura(this.hero.centerX, this.hero.feetY, this.hero.width, 8)
+    this.requestSave()
+    return true
+  }
+
+  private autoPickRelic(): void {
+    const r = this.exp.relics
+    const best = bestRelic(r.offer, {
+      powerRatio: this.heroPower / Math.max(1, this.recommendedPower(this.expedition.state.activeRegion, this.expedition.tier)),
+      hpRatio: this.hero.hp / Math.max(1, this.hero.maxHp),
+      energyRatio: this.ultimate.energy / ULTIMATE.max,
+    })
+    if (best) this.chooseRelic(best)
+  }
+
+  /** Elección automática si el jugador está inactivo 12 s (sin detener la expedición). */
+  private updateRelics(dt: number): void {
+    const r = this.exp.relics
+    if (r.offer.length === 0 || this.backgrounded) return
+    r.offerTime += dt
+    if (r.offerTime >= RELICS.autoSeconds && this.camp.idleSeconds >= RELICS.autoSeconds) this.autoPickRelic()
+  }
+
+  /** Fin o reinicio de la expedición: la Reliquia temporal se pierde. */
+  private clearRelics(): void {
+    const r = this.exp.relics
+    const had = r.active !== null
+    r.active = null
+    r.offer = []
+    r.offered = false
+    r.offerTime = 0
+    if (had) this.refreshStats('keepRatio')
+  }
+
+  /** Muro Vivo: escudo del 20 % de la vida al entrar en cada tramo. */
+  private applyStageShield(): void {
+    const pct = this.expMods.stageShieldPct
+    if (pct > 0 && !this.hero.dead) this.hero.shield = Math.max(this.hero.shield, Math.round(this.hero.maxHp * pct))
   }
 
   // ---------- Crónica del Reino ----------
@@ -2696,7 +2875,11 @@ export class GameWorld {
   }
 
   private dropContext(chanceMult = 1): DropContext {
-    return { ...this.lootContext(), luck: this.lootLuck, chanceMult: chanceMult * (1 + this.equipBonuses.dropPercent) * (1 + petModifiers(this.progress.pets).lootPct) }
+    return {
+      ...this.lootContext(),
+      luck: this.lootLuck * (1 + this.expMods.rarityPct),
+      chanceMult: chanceMult * (1 + this.equipBonuses.dropPercent) * (1 + petModifiers(this.progress.pets).lootPct) * (1 + this.expMods.dropPct),
+    }
   }
 
   /**

@@ -1,3 +1,4 @@
+import { relicDesc, relicName } from '../game/ExpeditionRelics'
 import { WEATHER_INFO, type WeatherKind } from '../game/world/WeatherSystem'
 import type { GameWorld } from '../game/GameWorld'
 import { formatNumber } from '../game/format'
@@ -48,6 +49,11 @@ export class MenuPanel {
   private readonly xpFill: HTMLElement
   private hudSig = ''
   private readonly bastionButton: HTMLButtonElement
+  /** Reliquia de Expedición: pendiente de elegir (pulsa para abrir el selector) o activa (tooltip). */
+  private readonly relicChip: HTMLButtonElement
+  private relicSig = ''
+  /** Lo fija main.ts: abre el selector de Reliquias. */
+  onRelicChip: (() => void) | null = null
   private mapTab: KingdomMapTab
   private readonly panel: HTMLElement
   private readonly tabs: Tab[]
@@ -102,6 +108,12 @@ export class MenuPanel {
       { class: 'hud-chip', [INTERACTIVE_ATTR]: true, title: t('ui.hud.manageBastion'), 'data-i18n-title': 'ui.hud.manageBastion', hidden: true, onclick: () => this.openBastion() },
       pixIcon('castle'),
     )
+    this.relicChip = h(
+      'button',
+      { id: 'relic-chip', class: 'hud-chip', [INTERACTIVE_ATTR]: true, hidden: true, onclick: () => this.onRelicChip?.() },
+      pixIcon('relic'),
+      h('span', {}, ''),
+    )
     this.streakBadge = h('span', { id: 'streak-badge', class: 'hud-chip', [INTERACTIVE_ATTR]: true, 'data-tip': '' }, pixIcon('flame'), h('span', {}, '0d'))
     this.ultButton = h(
       'button',
@@ -136,7 +148,7 @@ export class MenuPanel {
     this.xpFill = h('div', { class: 'xp-fill' })
     // Barra de XP de 2 px bajo el mini HUD (zona de 5 px para el tooltip).
     this.xpStrip = h('div', { id: 'xp-strip', [INTERACTIVE_ATTR]: true, 'data-tip': '' }, this.xpFill)
-    this.hudBar = h('div', { id: 'hud-bar' }, this.ultButton, this.musicButton, this.weatherBadge, this.streakBadge, this.sundayBadge, this.bastionButton, this.button)
+    this.hudBar = h('div', { id: 'hud-bar' }, this.relicChip, this.ultButton, this.musicButton, this.weatherBadge, this.streakBadge, this.sundayBadge, this.bastionButton, this.button)
     root.append(this.panel, this.hudBar, this.xpStrip)
     this.select(first)
   }
@@ -197,6 +209,17 @@ export class MenuPanel {
 
   /** Insignia dominical y botón del Bastión (se llama a 5 Hz). */
   updateHud(world: GameWorld): void {
+    const rel = world.exp.relics
+    const relicSig = `${rel.offer.length}|${rel.active ?? ''}`
+    if (relicSig !== this.relicSig) {
+      this.relicSig = relicSig
+      const pending = rel.offer.length > 0
+      this.relicChip.hidden = !pending && rel.active === null
+      this.relicChip.classList.toggle('pulse', pending)
+      const label = this.relicChip.querySelector('span')
+      if (label) label.textContent = pending ? t('relic.chip') : ''
+      this.relicChip.title = pending ? t('relic.choose') : rel.active ? `${relicName(rel.active)}: ${relicDesc(rel.active)}` : ''
+    }
     const sunday = world.sundayMults.isActive
     if (this.sundayBadge.hidden === sunday) this.sundayBadge.hidden = !sunday
     const inBastion = world.scene.inBastion

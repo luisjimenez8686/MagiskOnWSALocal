@@ -14,6 +14,7 @@ import type { Enchant } from './items/ItemCatalog'
 import type { SkillSet } from './classes/HeroPath'
 import { randRange, type Rng } from './types'
 import type { WeaponFamilyDef } from './weaponStyles'
+import { consumeReaction, overloadReady, REACTIONS, thermalReady, weakPointReady, type ReactionId } from './SynergySystem'
 
 /** Estadísticas efectivas del héroe en este instante (con buffs). */
 export interface EffectiveStats {
@@ -58,6 +59,8 @@ export interface CombatHooks {
   family(): WeaponFamilyDef
   /** Parada a tiempo del golpe avisado de un jefe (energía, estadística, logros). */
   onParry(perfect: boolean): void
+  /** Reacción Elemental disparada (estadística y Energía de la Sobrecarga). */
+  onReaction(kind: ReactionId): void
 }
 
 /** Resultado de intentar una parada (clic en el líder durante el aviso de un jefe). */
@@ -68,6 +71,11 @@ const SLASH_SHAPE: Readonly<Record<ClassConfig['attackKind'], SlashShape>> = { m
 type DamageSource = 'auto' | 'manual' | 'burn' | 'extra' | 'pet' | 'army' | 'counter'
 
 const REGEN_COLORS = ['#4ade80', '#86efac', '#16a34a'] as const
+const REACTION_COLORS: Readonly<Record<ReactionId, readonly string[]>> = {
+  thermal: ['#fb7185', '#7dd3fc', '#fde047', '#ffffff'],
+  weakpoint: ['#fde68a', '#fbbf24', '#ffffff'],
+  overload: ['#a5f3fc', '#fde047', '#ef4444', '#ffffff'],
+}
 const FIRE_BREATH = ['#fde047', '#fb923c', '#ef4444', '#fff7cc'] as const
 const ICE_BREATH = ['#e0f2fe', '#7dd3fc', '#ffffff', '#38bdf8'] as const
 const TIDAL_SPRAY = ['#ccfbf1', '#5eead4', '#0e7490', '#ffffff'] as const
@@ -349,6 +357,7 @@ export class CombatSystem {
     this.lastProc = count
     if (sk.stagger && count % sk.stagger.n === 0 && !enemy.dead) {
       enemy.attackCooldown += sk.stagger.delay
+      enemy.stunTime = Math.max(enemy.stunTime, sk.stagger.delay)
       this.fx.text(t('cb.stunned'), enemy.centerX, enemy.bounds.y - 14, 'info', '#fde68a')
     }
     if (sk.everyNth && count % sk.everyNth.n === 0 && !enemy.dead) {
@@ -364,11 +373,13 @@ export class CombatSystem {
     }
     if (sk.poison && count % sk.poison.n === 0) {
       enemy.applyBurn(Math.max(1, Math.round(attack * sk.poison.ratio)), sk.poison.ticks, sk.poison.duration)
+      this.tryThermal(enemy)
       this.fx.particles.puff(enemy.centerX, enemy.centerY, POISON_COLORS, 4, 5)
     }
     if (sk.frostTrap && count % sk.frostTrap.n === 0) {
       enemy.attackCooldown += sk.frostTrap.delay
       enemy.chillTime = Math.max(enemy.chillTime, 2)
+      this.tryThermal(enemy)
       this.fx.particles.puff(enemy.centerX, enemy.feetY - 4, ICE_BREATH, 6, enemy.width / 3)
     }
     if (sk.regen && count % sk.regen.n === 0 && !this.hero.dead) this.hero.heal(this.hero.maxHp * sk.regen.heal)
@@ -460,6 +471,7 @@ export class CombatSystem {
       case 'quake':
         if (count % m.n === 0 && !enemy.dead) {
           enemy.attackCooldown += m.stun
+          enemy.stunTime = Math.max(enemy.stunTime, m.stun)
           if (enemy.shield > 0) enemy.shield = Math.max(0, enemy.shield - Math.round(enemy.maxShield * m.shieldBreak))
           this.fx.particles.puff(enemy.centerX, enemy.feetY - 2, QUAKE_COLORS, 10, enemy.width / 2)
           this.fx.text(t('cb.seismic'), enemy.centerX, enemy.bounds.y - 14, 'info', '#fde68a')
@@ -486,6 +498,7 @@ export class CombatSystem {
             this.fx.particles.puff(target.centerX, target.feetY - target.height, ARC_COLORS, 5, 4)
             this.fx.events.push({ type: 'weaponProc', mechanic: 'arc' })
             this.damageEnemy(target, this.rollDamage(attack * m.ratio), false, 'extra')
+            this.reactLightning(target)
           }
         }
         break
@@ -504,6 +517,15 @@ export class CombatSystem {
   private projectileHit(p: Projectile, enemy: Enemy, cls: ClassConfig): void {
     if (p.kind === 'fireball') this.fx.particles.puff(enemy.x + 2, p.y, BURN_COLORS, 4, 4)
     if (p.label) this.fx.text(p.label, enemy.centerX, enemy.feetY - enemy.height - 18, 'info', '#c4b5fd')
+    // Punto Débil: flecha del Montaraz (líder o compañero) contra un enemigo aturdido.
+    const ranger = p.kind === 'arrow' && (p.owner === 'support' || (p.owner === 'hero' && cls.attackKind === 'arrow'))
+    if (ranger && weakPointReady(enemy)) {
+      consumeReaction(enemy)
+      const cm = this.hooks.effectiveStats().critMultiplier
+      p.damage = Math.max(1, Math.round(p.damage * (p.crit ? 1 : cm) * (1 + REACTIONS.weakpoint.bonus)))
+      p.crit = true
+      this.reactionFx(enemy, 'weakpoint')
+    }
     this.damageEnemy(enemy, p.damage, p.crit, p.owner === 'hero' ? 'auto' : 'pet')
     if (p.owner === 'hero' && p.label === null) this.cleave(enemy, p.damage)
     // Compañeros: heredan el encantamiento de SU arma (escalado con el daño del proyectil).
@@ -522,6 +544,7 @@ export class CombatSystem {
     this.skillProcs(enemy, atk)
     if (p.burn && cls.burn) {
       enemy.applyBurn(Math.max(1, Math.round(atk * cls.burn.damageRatio * this.hooks.skills().burnMult)), cls.burn.ticks, cls.burn.duration)
+      this.tryThermal(enemy)
     }
     this.applyEnchant(enemy, atk)
     this.applyMythic(enemy, atk)
@@ -538,6 +561,7 @@ export class CombatSystem {
     if (!enemy.dead && passives.includes('chainLightning') && this.rng() < MYTHIC_TUNING.chainLightning.chance) {
       this.fx.particles.puff(enemy.centerX, enemy.feetY - enemy.height, STORM_COLORS, 6, 3)
       this.damageEnemy(enemy, this.rollDamage(attack * MYTHIC_TUNING.chainLightning.damageRatio), false, 'extra')
+      this.reactLightning(enemy)
     }
     if (!enemy.dead && passives.includes('meteor')) {
       this.hero.meteorCounter++
@@ -564,15 +588,18 @@ export class CombatSystem {
       case 'fire': {
         const fx = ENCHANT_EFFECTS.fire
         enemy.applyBurn(Math.max(1, Math.round(attack * fx.damageRatio * this.hooks.fireEnchantMult())), fx.ticks, fx.duration)
+        this.tryThermal(enemy)
         break
       }
       case 'ice':
         enemy.chillTime = ENCHANT_EFFECTS.ice.duration
+        this.tryThermal(enemy)
         break
       case 'lightning':
         if (this.rng() < ENCHANT_EFFECTS.lightning.chance) {
           this.fx.particles.puff(enemy.centerX, enemy.feetY - enemy.height, colors, 5, 3)
           this.damageEnemy(enemy, this.rollDamage(attack * ENCHANT_EFFECTS.lightning.damageRatio), false, 'extra')
+          this.reactLightning(enemy)
         }
         break
     }
@@ -816,6 +843,35 @@ export class CombatSystem {
     const damage = Math.max(1, Math.round(this.hooks.effectiveStats().attack * COMBAT.manualHitRatio))
     this.damageEnemy(enemy, damage, false, 'manual')
     return true
+  }
+
+  /** Choque Térmico: quemadura + hielo sobre el mismo enemigo. */
+  private tryThermal(enemy: Enemy): void {
+    if (!thermalReady(enemy)) return
+    consumeReaction(enemy)
+    if (enemy.shield > 0) enemy.shield = Math.max(0, enemy.shield - Math.round(enemy.maxShield * REACTIONS.thermal.shieldBreak))
+    this.reactionFx(enemy, 'thermal')
+    this.damageEnemy(enemy, this.rollDamage(this.hooks.effectiveStats().attack * REACTIONS.thermal.ratio), false, 'extra')
+  }
+
+  /** Un rayo golpeó a `enemy`: si sangraba, Sobrecarga (salpica al siguiente y da Energía). */
+  reactLightning(enemy: Enemy): void {
+    if (!overloadReady(enemy)) return
+    consumeReaction(enemy)
+    this.reactionFx(enemy, 'overload')
+    const next = this.queue[0]
+    const target = next && !next.dead ? next : null
+    if (target) {
+      this.fx.particles.puff(target.centerX, target.centerY, ARC_COLORS, 5, 4)
+      this.damageEnemy(target, this.rollDamage(this.hooks.effectiveStats().attack * REACTIONS.overload.ratio), false, 'extra')
+    }
+  }
+
+  /** Texto y chispas de la reacción (pools existentes) y aviso a la lógica. */
+  private reactionFx(enemy: Enemy, id: ReactionId): void {
+    this.fx.text(t(`reaction.${id}`), enemy.centerX, enemy.feetY - enemy.height - 24, 'info', REACTIONS[id].color)
+    this.fx.particles.puff(enemy.centerX, enemy.centerY, REACTION_COLORS[id], 8, enemy.width / 2)
+    this.hooks.onReaction(id)
   }
 
   private damageEnemy(enemy: Enemy, rawDamage: number, crit: boolean, source: DamageSource): void {

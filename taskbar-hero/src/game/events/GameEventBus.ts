@@ -49,7 +49,9 @@ export type DomainEvent =
   | { type: 'ascension'; souls: number; wave: number }
   | { type: 'goblin_caught'; byPet: boolean }
   | { type: 'merchant_purchase' }
-  | { type: 'forge_used'; kind: 'fuse' | 'enchant' }
+  | { type: 'forge_used'; kind: 'fuse' | 'enchant' | 'socket' }
+  /** Expansión AM: Reacción Elemental del trío. */
+  | { type: 'reaction_triggered'; reaction: 'thermal' | 'weakpoint' | 'overload' }
   | { type: 'pet_unlocked'; pet: string }
   | { type: 'class_changed'; classId: ClassId }
   | { type: 'mastery_up'; classId: ClassId; level: number; minLevel: number }

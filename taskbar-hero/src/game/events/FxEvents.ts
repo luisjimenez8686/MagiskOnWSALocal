@@ -25,6 +25,8 @@ export type GameEvent =
   | { type: 'altarOpened'; x: number; y: number }
   | { type: 'achievement' }
   | { type: 'questReady' }
+  /** Expansión AM: oferta de Reliquias lista para elegir. */
+  | { type: 'relicOffer' }
   | { type: 'guildChest' }
   | { type: 'bastionBuilt' }
   /** Legendario o Mítico obtenido: fanfarria especial. */

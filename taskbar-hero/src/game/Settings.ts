@@ -54,6 +54,8 @@ export interface Settings {
    * anteriores no lo traen y quedan en `null` (sin cambio de versión de guardado).
    */
   locale: Locale | null
+  /** Expansión AM: elegir sola la Reliquia óptima al ofrecerse. */
+  autoRelic: boolean
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -81,6 +83,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   musicShuffle: false,
   musicTracks: [],
   locale: null,
+  autoRelic: false,
 }
 
 export function sanitizeSettings(raw: unknown): Settings {
@@ -130,5 +133,6 @@ export function sanitizeSettings(raw: unknown): Settings {
         )
       : [],
     locale: isLocale(r['locale']) ? r['locale'] : null,
+    autoRelic: typeof r['autoRelic'] === 'boolean' ? r['autoRelic'] : DEFAULT_SETTINGS.autoRelic,
   }
 }

@@ -1,3 +1,5 @@
+import type { Rng } from '../types'
+import { rollSockets } from '../RuneSystem'
 import { CLASS_IDS, type ClassId } from '../classes/ClassRegistry'
 import { LIMITS } from '../config'
 import { CLASS_WEAPON_KIND, getItemDef, RARITY_ORDER, rarityIndex, weaponKindOf, type Item, type ItemSlot, type Rarity } from './ItemCatalog'
@@ -68,7 +70,9 @@ export type AddResult = { added: true } | { added: false; soldFor: number }
  * Registra un objeto recién obtenido: número de serie y candado automático en Legendario/Mítico,
  * rarezas descubiertas. No lo añade a la bóveda.
  */
-export function stampNewItem(inv: InventoryState, item: Item): void {
+/** Marca un objeto recién obtenido: serie, rarezas descubiertas y (con `rng`) sus ranuras de runa. */
+export function stampNewItem(inv: InventoryState, item: Item, rng?: Rng): void {
+  if (rng) rollSockets(item, rng)
   if (rarityIndex(item.rarity) >= rarityIndex('legendary')) {
     item.serial ??= inv.nextSerial++
     item.locked = true

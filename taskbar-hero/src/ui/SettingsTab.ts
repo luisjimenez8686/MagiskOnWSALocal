@@ -8,6 +8,11 @@ import { getLocale, isLocale, LOCALE_INFO, LOCALES, t, type Locale } from '../i1
 import { h, setDisabled, setText, toggleClass } from './dom'
 import { bindPlaceholder, topt, tx } from './i18nDom'
 
+
+/** Ajustes booleanos de la expansión AM que se muestran como casillas. */
+type ExpToggleKey = 'autoRelic'
+const EXP_TOGGLES: ReadonlyArray<readonly [ExpToggleKey, TranslationKey]> = [['autoRelic', 'settings.autoRelic']]
+
 /** Descarga el JSON de itemdefs de Steam Inventory Service generado desde ItemCatalog. */
 function exportItemDefs(): void {
   const json = exportSteamItemDefsJson()
@@ -31,6 +36,8 @@ export class SettingsTab implements Tab {
   readonly el: HTMLElement
   private readonly volume: HTMLInputElement
   private readonly autoUlt: HTMLInputElement
+  /** Casillas de la expansión AM (clave booleana de Settings → casilla). */
+  private readonly expToggles: Array<[ExpToggleKey, HTMLInputElement]> = []
   private readonly impactFx: HTMLInputElement
   private readonly hitboxes: HTMLInputElement
   private readonly bgMode: HTMLSelectElement
@@ -241,6 +248,11 @@ export class SettingsTab implements Tab {
       h('label', { class: 'row' }, h('span', { class: 'grow' }, tx('settings.weatherMode')), this.weatherMode),
       h('div', { class: 'section' }, tx('settings.section.combat')),
       h('label', { class: 'row' }, this.autoUlt, h('span', { class: 'grow' }, tx('settings.autoUlt'))),
+      ...EXP_TOGGLES.map(([key, label]) => {
+        const box = h('input', { type: 'checkbox', onchange: () => cb.onSettingsChange({ [key]: box.checked }) })
+        this.expToggles.push([key, box])
+        return h('label', { class: 'row' }, box, h('span', { class: 'grow' }, tx(label)))
+      }),
       h('div', { class: 'muted small indent' }, tx('settings.autoUltHint')),
       h('label', { class: 'row' }, this.impactFx, h('span', { class: 'grow' }, tx('settings.impactFx'))),
       h('div', { class: 'muted small indent' }, tx('settings.impactFxHint')),
@@ -315,6 +327,7 @@ export class SettingsTab implements Tab {
     this.workday.checked = s.workdayMode
     this.music.refresh()
     this.autoUlt.checked = s.autoUltimate
+    for (const [key, box] of this.expToggles) if (box.checked !== s[key]) box.checked = s[key]
     this.impactFx.checked = s.impactFxEnabled
     this.hitboxes.checked = s.debugHitboxes
     if (document.activeElement !== this.bgMode) this.bgMode.value = s.backgroundMode

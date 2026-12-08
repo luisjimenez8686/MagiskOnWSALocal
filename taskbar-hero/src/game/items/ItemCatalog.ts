@@ -1,3 +1,4 @@
+import type { RuneId } from '../RuneSystem'
 import { localize, t, tIn, translatedRecord, type TranslationKey } from '../../i18n'
 import type { ClassId } from '../classes/ClassRegistry'
 import { pick, type Rng } from '../types'
@@ -91,6 +92,8 @@ export interface Item {
   enchant?: Enchant
   /** 'market' = comprado/recibido fuera del juego (rinde según el nivel: ver PurchaseRules). Sin campo = ganado jugando. */
   origin?: 'market'
+  /** Ranuras de runa (v16): `null` = vacía. Épicos/Legendarios nuevos 0–1, Míticos/Celestiales 2. */
+  sockets?: (RuneId | null)[]
   /** Solo en copias en memoria: pasivas dormidas por nivel insuficiente (nunca se guarda). */
   dormant?: true
 }

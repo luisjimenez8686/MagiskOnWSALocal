@@ -1,3 +1,4 @@
+import { newExpansionState, type ExpansionState } from './ExpansionState'
 import { newWardrobeState, type WardrobeState } from './wardrobe/WardrobeSystem'
 import type { ClassId } from './classes/ClassRegistry'
 import { newPetState, type PetState } from './entities/PetSystem'
@@ -34,6 +35,8 @@ export interface PlayerProgress {
   mastery: MasteryState
   /** Guardarropa cosmético: aspectos registrados, capas, tintes y aspecto por héroe (persiste al Ascender). */
   wardrobe: WardrobeState
+  /** v16: expansión AM (runas, reliquias, votos, fisuras, alquimia, perfiles, Códice, Libro Segundo...). */
+  expansion: ExpansionState
 }
 
 export function newProgress(): PlayerProgress {
@@ -53,5 +56,6 @@ export function newProgress(): PlayerProgress {
     kingdom: newKingdomState(),
     mastery: newMasteryState(),
     wardrobe: newWardrobeState(),
+    expansion: newExpansionState(),
   }
 }

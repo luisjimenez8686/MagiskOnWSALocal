@@ -1,4 +1,6 @@
 import { tIn, type TranslationKey } from '../i18n'
+import { parseExpansion, type ExpansionState } from './ExpansionState'
+import { normalizeSockets, parseSockets } from './RuneSystem'
 import { parseWardrobe, type WardrobeState } from './wardrobe/WardrobeSystem'
 import { parseTalents, type TalentState } from './classes/TalentSystem'
 import { parseHeroPath, type HeroPathState } from './classes/HeroPath'
@@ -69,9 +71,12 @@ import { emptyCounters, newProductivityState, STAT_COUNTERS, type Counters, type
     ≤13 registra como completados los sets que ya lleva algún héroe y sus rangos salen de las bajas que ya tenía.
  * 15: Evolución de mascotas (`pets.stages`: etapa 0–2 por mascota, persiste al Ascender). Un guardado ≤14
     empieza con todas sus mascotas en la etapa 0.
+ * 16: Expansión AM (`expansion`: runas, reliquias, votos, Fisura semanal, Guarnición, Auto-Herrería, Alquimia,
+    perfiles, tareas del día, Códice, Libro Segundo) y ranuras de runa en los objetos (`sockets`). Un guardado ≤15
+    empieza con todo vacío; los Míticos/Celestiales que ya tenía reciben sus 2 ranuras; nada se pierde.
  * `migrateSave` acepta cualquiera de ellas y rellena lo que falte con valores por defecto.
  */
-export const SAVE_VERSION = 15
+export const SAVE_VERSION = 16
 
 /** Formato persistido (archivo `saves/save.json` en escritorio, localStorage en el navegador). */
 export interface SaveData {
@@ -101,6 +106,8 @@ export interface SaveData {
   /** Reino (opcional: guardados antiguos empiezan sin recursos). */
   kingdom?: KingdomState
   mastery?: MasteryState
+  /** v16: expansión AM (opcional en guardados antiguos). */
+  expansion?: ExpansionState
   /** Estadísticas de productividad (diarias + históricas). */
   productivity: ProductivityState
   bestiary: BestiaryState
@@ -223,6 +230,9 @@ function parseItem(v: unknown, fallbackNow: number): Item | null {
   if (slot === 'weapon' && (enchant === 'fire' || enchant === 'ice' || enchant === 'lightning')) item.enchant = enchant
   if (typeof serial === 'number' && Number.isInteger(serial) && serial > 0) item.serial = serial
   if (o['origin'] === 'market') item.origin = 'market'
+  const sockets = parseSockets(o['sockets'])
+  if (sockets) item.sockets = sockets
+  normalizeSockets(item)
   return item
 }
 
@@ -374,6 +384,7 @@ export function migrateSave(raw: unknown): LoadedGame {
   progress.wardrobe = parseWardrobe(o['wardrobe'])
   progress.kingdom = parseKingdom(o['kingdom'])
   progress.mastery = parseMastery(o['mastery'])
+  progress.expansion = parseExpansion(o['expansion'])
   const settings = o['settings'] === undefined ? { ...DEFAULT_SETTINGS } : sanitizeSettings(o['settings'])
   const streak = parseStreak(o['streak'])
   const version = int(o['version'] ?? o['saveVersion'], 1, 1)
@@ -477,6 +488,7 @@ export function serialize(
     wardrobe: progress.wardrobe,
     kingdom: progress.kingdom,
     mastery: progress.mastery,
+    expansion: progress.expansion,
     productivity: meta.productivity,
     bestiary: meta.bestiary,
     huntRanks: huntRanksOf(meta.bestiary),
