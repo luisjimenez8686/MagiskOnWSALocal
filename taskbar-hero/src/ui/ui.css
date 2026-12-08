@@ -1932,3 +1932,8 @@ button.lock .pix-icon {
 .map-node.rift-node.selected .node-icon { box-shadow: 0 0 8px #e879f9; }
 .rift-card .region-title img { vertical-align: middle; }
 .rift-card button { margin-top: 4px; }
+
+/* AM fase 3: Auto-Herrería, Alquimia y Perfiles */
+.loadout-name { width: 92px; flex: 1 1 auto; min-width: 0; font: inherit; font-size: 11px; padding: 1px 4px; background: #2b1d10; color: #f5e6c4; border: 1px solid #8a6a2f; border-radius: 3px; }
+.alchemy-card .col { display: flex; flex-direction: column; gap: 2px; }
+.alchemy-card .exp-row img, .exp-row > img { width: 16px; height: 16px; image-rendering: pixelated; }

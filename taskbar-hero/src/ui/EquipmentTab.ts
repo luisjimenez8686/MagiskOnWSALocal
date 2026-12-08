@@ -27,6 +27,8 @@ import { h, setDisabled, setText, toggleClass } from './dom'
 import { rowFor, type SpriteSheet } from '../render/sprites/AssetLoader'
 import { ClassMasterySection } from './ClassMasterySection'
 import { ForgeSection } from './ForgeSection'
+import { AutoForgeSection } from './AutoForgeSection'
+import { LoadoutSection } from './LoadoutSection'
 import { RuneSection } from './RuneSection'
 import { PetsSection } from './PetsSection'
 import { WardrobeSection } from './WardrobeSection'
@@ -121,6 +123,8 @@ export class EquipmentTab implements Tab {
   private sellLabel = ''
   private signature = ''
   private readonly forge: ForgeSection
+  private readonly autoForge: AutoForgeSection
+  private readonly loadouts: LoadoutSection
   private readonly runes: RuneSection
   private readonly pets: PetsSection
   private readonly wardrobe: WardrobeSection
@@ -194,6 +198,8 @@ export class EquipmentTab implements Tab {
       },
     }, '')
     this.forge = new ForgeSection(world, cb, () => this.selected)
+    this.autoForge = new AutoForgeSection(world, cb)
+    this.loadouts = new LoadoutSection(world, cb)
     this.runes = new RuneSection(world, cb, () => this.selected)
     this.pets = new PetsSection(world, cb)
     this.wardrobe = new WardrobeSection(world, cb, () => this.selected)
@@ -209,7 +215,9 @@ export class EquipmentTab implements Tab {
       this.grid,
       this.collection,
       this.forge.el,
+      this.autoForge.el,
       this.runes.el,
+      this.loadouts.el,
       this.pets.el,
     )
     const viewRow = h('div', { class: 'seg equip-views' })
@@ -279,6 +287,8 @@ export class EquipmentTab implements Tab {
     }
     setDisabled(this.sellAll, value <= 0)
     this.forge.refresh(world)
+    this.autoForge.refresh()
+    this.loadouts.refresh()
     this.runes.refresh(world)
     this.pets.refresh(world)
     if (sig === this.signature) return

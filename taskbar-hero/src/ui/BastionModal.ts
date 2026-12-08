@@ -1,3 +1,4 @@
+import { AlchemySection } from './AlchemySection'
 import { t } from '../i18n'
 import { BASTION_TABLE, BUILDING_IDS, BUILDINGS, MAX_BUILDING_LEVEL, type BuildingId } from '../game/bastion/BastionSystem'
 import { STREAK } from '../game/config'
@@ -20,6 +21,7 @@ interface Card {
  * 🏰 del HUD). Piedra de Reino, bonos activos, 4 edificios, racha y Escudos. Solo DOM.
  */
 export class BastionView {
+  private readonly alchemy: AlchemySection
   readonly el: HTMLElement
   private readonly stone = h('span', { class: 'bastion-stone' })
   private readonly summary = h('div', { class: 'muted small' })
@@ -78,6 +80,7 @@ export class BastionView {
       h('label', { class: 'row tight small' }, this.refuge, ` ${t('bastion.refuge')}`),
       h('div', { class: 'muted small' }, t('bastion.refugeHint')),
     )
+    this.alchemy = new AlchemySection(world, cb)
     this.el = h(
       'div',
       { class: 'bastion-view', hidden: true },
@@ -86,6 +89,7 @@ export class BastionView {
       h('div', { class: 'row end' }, this.visit),
       grid,
       refugeCard,
+      this.alchemy.el,
     )
   }
 
@@ -118,6 +122,7 @@ export class BastionView {
   }
 
   refresh(world: GameWorld = this.world): void {
+    this.alchemy.refresh()
     const b = world.bastion
     const m = b.modifiers
     setText(this.stone, `🪨 ${formatNumber(b.state.stone)}`)

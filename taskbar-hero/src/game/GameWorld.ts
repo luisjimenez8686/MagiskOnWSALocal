@@ -94,6 +94,10 @@ import { attunedEquipment, isPurchased } from './items/PurchaseRules'
 import { applyVowsOnAscend, togglePendingVow, vowActive, VOWS, vowSoulsMult, type VowId } from './VowSystem'
 import { ensureRiftWeek, isoWeekKey, recordRiftKill, RIFT, riftClaimed, riftMods } from './WeeklyRiftSystem'
 import type { ArmyMode } from './ExpansionState'
+import { AUTO_FORGE, noteAutoForge, shouldSellCommons, takeAutoForgeSummary, type AutoSellMode } from './AutoForgeSystem'
+import { addBrew, alchemyMods, canStore, drink, ELIXIRS, elixirName, tickAlchemy, type ElixirId } from './AlchemySystem'
+import { LOADOUTS, sanitizeName } from './LoadoutSystem'
+import { ITEM_SLOTS } from './items/ItemCatalog'
 import {
   CITIES,
   cityTitle,
@@ -227,6 +231,8 @@ export class GameWorld {
   /** Jefe mutado de la Fisura en combate (null si no hay). */
   private riftEnemy: Enemy | null = null
   private riftStartedAt = 0
+  /** Resumen discreto de la Auto-Herrería. */
+  private autoForgeSummaryTimer: number = AUTO_FORGE.summaryEvery
   /** Los otros dos héroes del grupo, en fila detrás del líder. */
   companions: Companion[] = []
   /**
@@ -705,7 +711,9 @@ export class GameWorld {
       this.crisisTimer = 1
       this.expedition.ensureCrisis(dayKey(this.now()))
       this.ensureRift()
+      this.runAutoForge()
     }
+    this.updateAlchemy(dt)
     this.quests.update(dt, {
       trackerEnabled: this.settings.activityEnabled,
       fighting: !this.combat.resting && !this.hero.dead,
@@ -1919,7 +1927,7 @@ export class GameWorld {
   // ---------- Forja ----------
 
   /** Forja: 3 objetos del mismo slot y rareza (sin 🔒) → 1 de la siguiente. Nunca crea Míticos. */
-  fuseItems(slot: ItemSlot, rarity: FusableRarity): 'ok' | 'gold' | 'items' {
+  fuseItems(slot: ItemSlot, rarity: FusableRarity, quiet = false): 'ok' | 'gold' | 'items' {
     const cost = fuseCost(rarity, this.progress.wave, this.forgeCostMult)
     if (this.progress.gold < cost) return 'gold'
     const ids = fuseSelection(this.progress.inventory, slot, rarity)
@@ -1932,9 +1940,11 @@ export class GameWorld {
     if (!weapon) return 'items'
     this.progress.gold -= cost
     const h = this.hero
-    this.fx.text(t('gw.exclaim', { text: itemName(weapon) }), h.centerX, h.feetY - h.height - 30, 'loot', RARITIES[weapon.rarity].color)
-    this.fx.particles.goldenAura(h.centerX, h.feetY, h.width, 10)
-    this.fx.events.push({ type: 'loot', rarity: weapon.rarity })
+    if (!quiet) {
+      this.fx.text(t('gw.exclaim', { text: itemName(weapon) }), h.centerX, h.feetY - h.height - 30, 'loot', RARITIES[weapon.rarity].color)
+      this.fx.particles.goldenAura(h.centerX, h.feetY, h.width, 10)
+      this.fx.events.push({ type: 'loot', rarity: weapon.rarity })
+    }
     this.fx.bus.emit({ type: 'forge_used', kind: 'fuse' })
     this.fx.bus.emit({ type: 'weapon_looted', rarity: weapon.rarity })
     this.requestSave()
@@ -2794,11 +2804,195 @@ export class GameWorld {
     this.requestSave()
   }
 
+  // ---------- Auto-Herrería ----------
+
+  get autoForgeUnlocked(): boolean {
+    return this.bastion.state.levels.smithy >= AUTO_FORGE.smithyLevel
+  }
+
+  setAutoForge(patch: { enabled?: boolean; sellCommon?: AutoSellMode; fuseCommon?: boolean; fuseUncommon?: boolean }): void {
+    Object.assign(this.exp.autoForge, patch)
+    this.requestSave()
+    this.runAutoForge()
+  }
+
+  /** Aplica las reglas (1 Hz): fusiona Común→Poco Común / Poco Común→Raro si hay oro y vende Comunes. */
+  private runAutoForge(): void {
+    const af = this.exp.autoForge
+    if (!af.enabled || !this.autoForgeUnlocked) return
+    let fusions = 0
+    let gold = 0
+    const rarities: FusableRarity[] = []
+    if (af.fuseCommon) rarities.push('common')
+    if (af.fuseUncommon) rarities.push('uncommon')
+    for (const rarity of rarities) {
+      for (const slot of ITEM_SLOTS) {
+        // Máximo unas pocas fusiones por tick para no congelar nada.
+        for (let i = 0; i < 4 && this.fuseItems(slot, rarity, true) === 'ok'; i++) fusions++
+      }
+    }
+    const inv = this.progress.inventory
+    if (shouldSellCommons(af, inv.items.length, LIMITS.inventory)) {
+      for (const it of inv.items) if (it.rarity === 'common' && !it.locked) reclaimRunes(this.exp.runes, it)
+      gold = sellByRarity(inv, ['common'])
+      if (gold > 0) this.addGold(gold)
+    }
+    if (fusions + gold > 0) {
+      noteAutoForge(af, gold, fusions)
+      this.requestSave()
+    }
+  }
+
+  private updateAutoForgeSummary(dt: number): void {
+    this.autoForgeSummaryTimer -= dt
+    if (this.autoForgeSummaryTimer > 0) return
+    this.autoForgeSummaryTimer = AUTO_FORGE.summaryEvery
+    const sum = takeAutoForgeSummary(this.exp.autoForge)
+    if (sum) this.fx.notify(t('autoforge.summary', { gold: formatNumber(sum.gold), n: sum.fusions }), 3)
+  }
+
+  // ---------- Alquimia ----------
+
+  get alchemyUnlocked(): boolean {
+    const l = this.bastion.state.levels
+    return l.arcane_tower >= 1 || l.tavern >= 1
+  }
+
+  elixirCost(id: ElixirId): KingdomCost {
+    const c = ELIXIRS[id].cost
+    return { gold: 0, wood: c.wood ?? 0, stone: c.stone ?? 0, wheat: c.wheat ?? 0 }
+  }
+
+  brewElixir(id: ElixirId): 'ok' | 'locked' | 'full' | 'cost' {
+    const a = this.exp.alchemy
+    if (!this.alchemyUnlocked) return 'locked'
+    if (!canStore(a)) return 'full'
+    const cost = this.elixirCost(id)
+    if (!this.canAffordKingdom(cost)) return 'cost'
+    this.payKingdom(cost)
+    addBrew(a, id)
+    this.requestSave()
+    return 'ok'
+  }
+
+  drinkElixir(id: ElixirId): boolean {
+    if (!drink(this.exp.alchemy, id)) return false
+    this.onElixirChanged(true)
+    return true
+  }
+
+  setAutoDrink(on: boolean): void {
+    this.exp.alchemy.autoDrink = on
+    this.requestSave()
+  }
+
+  private onElixirChanged(drank: boolean): void {
+    const a = this.exp.alchemy
+    this.refreshStats('keepRatio')
+    if (drank && a.active) {
+      const h = this.hero
+      this.fx.text(elixirName(a.active), h.centerX, h.feetY - h.height - 26, 'info', ELIXIRS[a.active].color)
+      this.fx.particles.puff(h.centerX, h.centerY, [ELIXIRS[a.active].color, '#ffffff'], 8, 10)
+      this.fx.events.push({ type: 'boost' })
+    }
+    this.requestSave()
+  }
+
+  private updateAlchemy(dt: number): void {
+    this.updateAutoForgeSummary(dt)
+    const r = tickAlchemy(this.exp.alchemy, dt)
+    if (r === 'expired') {
+      this.fx.notify(t('elixir.expired'), 2.5)
+      this.onElixirChanged(false)
+    } else if (r === 'refilled') this.onElixirChanged(true)
+  }
+
+  // ---------- Perfiles de equipo ----------
+
+  get loadoutBlocked(): boolean {
+    const e = this.combat.enemy
+    return !!e && !e.dead && e.def.isBoss
+  }
+
+  renameLoadout(i: number, name: string): void {
+    const p = this.exp.loadouts.profiles[i]
+    if (!p) return
+    p.name = sanitizeName(name)
+    this.requestSave()
+  }
+
+  /** Guarda en el perfil `i` lo que llevas ahora. */
+  saveLoadout(i: number): boolean {
+    const prof = this.exp.loadouts.profiles[i]
+    if (!prof || i >= LOADOUTS.count) return false
+    const p = this.progress
+    prof.saved = true
+    prof.leader = p.classId
+    for (const c of CLASS_IDS) {
+      const l = p.inventory.equippedByClass[c]
+      for (const slot of ITEM_SLOTS) prof.gear[c][slot] = l[slot]?.instanceId ?? null
+      prof.choices[c] = p.path.heroPathChoices[c].slice()
+      prof.ult[c] = p.path.selectedUltimate[c]
+    }
+    prof.pet = p.pets.active
+    prof.armyMode = this.exp.armyMode
+    this.exp.loadouts.current = i
+    this.requestSave()
+    return true
+  }
+
+  /** Aplica el perfil `i` (1 clic). Devuelve cuántos objetos faltaban (vendidos/fusionados). */
+  applyLoadout(i: number): { ok: boolean; reason?: 'boss' | 'empty'; missing: number } {
+    const prof = this.exp.loadouts.profiles[i]
+    if (!prof || !prof.saved) return { ok: false, reason: 'empty', missing: 0 }
+    if (this.loadoutBlocked || this.inRegionBossFight) return { ok: false, reason: 'boss', missing: 0 }
+    const p = this.progress
+    const inv = p.inventory
+    let missing = 0
+    for (const c of CLASS_IDS) {
+      for (const slot of ITEM_SLOTS) {
+        const want = prof.gear[c][slot]
+        const cur = inv.equippedByClass[c][slot]
+        if (cur?.instanceId === want) continue
+        if (want === null) {
+          if (cur) unequipSlot(inv, slot, c)
+          continue
+        }
+        if (!inv.items.some((w) => w.instanceId === want)) {
+          // ¿Lo lleva otro héroe? Se le quita primero.
+          const other = CLASS_IDS.find((o) => o !== c && inv.equippedByClass[o][slot]?.instanceId === want)
+          if (!other || !unequipSlot(inv, slot, other)) {
+            missing++
+            continue
+          }
+        }
+        if (!equipItem(inv, want, c)) missing++
+      }
+      p.path.heroPathChoices[c] = prof.choices[c].slice()
+      if (p.path.selectedUltimate[c] !== prof.ult[c]) {
+        p.path.selectedUltimate[c] = prof.ult[c]
+        if (c === p.classId) this.ultimate.energy = Math.min(this.ultimate.energy, ULTIMATE.switchEnergyCap)
+      }
+    }
+    if (prof.pet === null || p.pets.unlocked.includes(prof.pet)) {
+      p.pets.active = prof.pet
+      this.syncPet()
+    }
+    this.exp.armyMode = prof.armyMode
+    this.exp.loadouts.current = i
+    if (p.classId !== prof.leader) this.selectClass(prof.leader)
+    for (const c of CLASS_IDS) this.fx.bus.emit({ type: 'hero_equipment_changed', classId: c })
+    this.refreshStats('keepRatio')
+    this.requestSave()
+    return { ok: true, missing }
+  }
+
   private computeExpMods(leaderSlots: readonly (Item | null)[]): ExpansionMods {
     const m = newMods()
     addMods(m, runeMods(leaderSlots))
     addMods(m, relicMods(this.exp.relics.active))
     if (this.vow('purist')) m.rarityPct += VOWS.purist.rarityPct
+    addMods(m, alchemyMods(this.exp.alchemy))
     return m
   }
 

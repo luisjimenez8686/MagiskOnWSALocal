@@ -3,6 +3,9 @@ import { parseRuneBag, type RuneBag } from './RuneSystem'
 import type { ReactionId } from './SynergySystem'
 import { newVowState, parseVows, type VowState } from './VowSystem'
 import { newRiftState, parseRift, type RiftState } from './WeeklyRiftSystem'
+import { newAutoForgeState, parseAutoForge, type AutoForgeState } from './AutoForgeSystem'
+import { newAlchemyState, parseAlchemy, type AlchemyState } from './AlchemySystem'
+import { newLoadoutState, parseLoadouts, type LoadoutState } from './LoadoutSystem'
 
 /** Despliegue del ejército: total (come y ataca siempre) o Guarnición (solo contra Élites/Jefes). */
 export type ArmyMode = 'full' | 'garrison'
@@ -23,6 +26,9 @@ export interface ExpansionState {
   /** Fisura del Vacío semanal. */
   rift: RiftState
   armyMode: ArmyMode
+  autoForge: AutoForgeState
+  alchemy: AlchemyState
+  loadouts: LoadoutState
 }
 
 export function newExpansionState(): ExpansionState {
@@ -33,6 +39,9 @@ export function newExpansionState(): ExpansionState {
     vows: newVowState(),
     rift: newRiftState(),
     armyMode: 'full',
+    autoForge: newAutoForgeState(),
+    alchemy: newAlchemyState(),
+    loadouts: newLoadoutState(),
   }
 }
 
@@ -59,5 +68,8 @@ export function parseExpansion(v: unknown): ExpansionState {
     vows: parseVows(o['vows']),
     rift: parseRift(o['rift']),
     armyMode: o['armyMode'] === 'garrison' ? 'garrison' : 'full',
+    autoForge: parseAutoForge(o['autoForge']),
+    alchemy: parseAlchemy(o['alchemy']),
+    loadouts: parseLoadouts(o['loadouts']),
   }
 }
