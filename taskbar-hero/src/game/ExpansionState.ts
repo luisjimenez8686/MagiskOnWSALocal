@@ -1,6 +1,11 @@
 import { newRelicState, parseRelics, type RelicState } from './ExpeditionRelics'
 import { parseRuneBag, type RuneBag } from './RuneSystem'
 import type { ReactionId } from './SynergySystem'
+import { newVowState, parseVows, type VowState } from './VowSystem'
+import { newRiftState, parseRift, type RiftState } from './WeeklyRiftSystem'
+
+/** Despliegue del ejército: total (come y ataca siempre) o Guarnición (solo contra Élites/Jefes). */
+export type ArmyMode = 'full' | 'garrison'
 
 /**
  * Estado persistente de la expansión AM (guardado v16, `progress.expansion`). La Ascensión no lo
@@ -13,6 +18,11 @@ export interface ExpansionState {
   relics: RelicState
   /** Reacciones disparadas (estadística). */
   reactions: Record<ReactionId, number>
+  /** Votos del Reino (Ascensión). */
+  vows: VowState
+  /** Fisura del Vacío semanal. */
+  rift: RiftState
+  armyMode: ArmyMode
 }
 
 export function newExpansionState(): ExpansionState {
@@ -20,6 +30,9 @@ export function newExpansionState(): ExpansionState {
     runes: {},
     relics: newRelicState(),
     reactions: { thermal: 0, weakpoint: 0, overload: 0 },
+    vows: newVowState(),
+    rift: newRiftState(),
+    armyMode: 'full',
   }
 }
 
@@ -43,5 +56,8 @@ export function parseExpansion(v: unknown): ExpansionState {
     runes: parseRuneBag(o['runes']),
     relics: parseRelics(o['relics']),
     reactions: { thermal: int(r['thermal'], 0), weakpoint: int(r['weakpoint'], 0), overload: int(r['overload'], 0) },
+    vows: parseVows(o['vows']),
+    rift: parseRift(o['rift']),
+    armyMode: o['armyMode'] === 'garrison' ? 'garrison' : 'full',
   }
 }

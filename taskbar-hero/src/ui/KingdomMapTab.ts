@@ -15,6 +15,7 @@ import {
   type RegionId,
 } from '../game/world/RegionRegistry'
 import { BastionView } from './BastionModal'
+import { RiftSection } from './RiftSection'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import type { Tab, UiCallbacks } from './types'
 
@@ -92,6 +93,10 @@ export class KingdomMapTab implements Tab {
   private readonly bastionNode: HTMLButtonElement
   /** Vista de gestión del Bastión en lugar de la ficha de región. */
   private showingBastion = false
+  /** Ficha de la Fisura semanal (nodo especial del mapa). */
+  private showingRift = false
+  private readonly riftView: RiftSection
+  private readonly riftNode: HTMLButtonElement
 
   constructor(
     private readonly world: GameWorld,
@@ -116,6 +121,25 @@ export class KingdomMapTab implements Tab {
       h('span', { class: 'node-label' }, t('map.bastion')),
     )
     map.append(this.bastionNode)
+    // Nodo especial de la Fisura del Vacío (arriba a la derecha del pergamino).
+    this.riftNode = h(
+      'button',
+      {
+        class: 'map-node rift-node',
+        style: 'left:90%;top:16%;--rc:#a855f7',
+        title: t('rift.title'),
+        onclick: () => {
+          this.cb.playClick()
+          this.showingRift = true
+          this.showingBastion = false
+          this.refresh()
+        },
+      },
+      h('span', { class: 'node-icon' }, iconImg('rift')),
+      h('span', { class: 'node-label' }, t('rift.short')),
+    )
+    map.append(this.riftNode)
+    this.riftView = new RiftSection(world, cb)
     this.bastionView = new BastionView(world, cb, () => {
       this.showingBastion = false
       this.refresh()
@@ -161,7 +185,7 @@ export class KingdomMapTab implements Tab {
       this.power,
       this.lockText,
     )
-    this.el = h('div', { hidden: true }, map, this.card, this.status, this.bastionView.el)
+    this.el = h('div', { hidden: true }, map, this.card, this.riftView.el, this.status, this.bastionView.el)
   }
 
   get bastionShown(): boolean {
@@ -171,6 +195,7 @@ export class KingdomMapTab implements Tab {
   /** Muestra la gestión del Bastión (nodo del mapa o botón 🏰 del HUD). */
   showBastion(): void {
     this.showingBastion = true
+    this.showingRift = false
     this.refresh()
   }
 
@@ -190,6 +215,7 @@ export class KingdomMapTab implements Tab {
           if (!isPlayableRegionId(id)) return
           this.selected = id
           this.showingBastion = false
+          this.showingRift = false
           this.cb.playClick()
           this.refresh()
         },
@@ -226,10 +252,13 @@ export class KingdomMapTab implements Tab {
     const s = exp.state
     toggleClass(this.bastionNode, 'selected', this.showingBastion)
     toggleClass(this.bastionNode, 'active', world.scene.inBastion)
-    this.card.hidden = this.showingBastion
+    this.card.hidden = this.showingBastion || this.showingRift
     this.status.hidden = this.showingBastion
     this.bastionView.el.hidden = !this.showingBastion
+    this.riftView.el.hidden = !this.showingRift || this.showingBastion
+    toggleClass(this.riftNode, 'selected', this.showingRift)
     if (this.showingBastion) this.bastionView.refresh(world)
+    if (this.showingRift) this.riftView.refresh()
     // Repinta la ilustración solo si cambian las regiones desbloqueadas.
     const open = new Set<RegionId>()
     for (const id of PLAYABLE_REGIONS) if (s.regions[id].unlocked) open.add(id)

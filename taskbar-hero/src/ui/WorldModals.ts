@@ -71,7 +71,7 @@ export function showMerchantModal(modal: ModalHost, world: GameWorld, playClick:
             return
           }
           message.textContent =
-            t(result === 'gold' ? 'merchant.noGold' : result === 'full' ? 'merchant.full' : 'merchant.gone')
+            t(result === 'gold' ? 'merchant.noGold' : result === 'full' ? 'merchant.full' : result === 'purist' ? 'vow.purist.blocked' : 'merchant.gone')
         },
       },
       { label: t('merchant.notNow'), onClick: () => modal.hide() },

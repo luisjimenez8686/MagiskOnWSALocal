@@ -11,6 +11,8 @@ import {
 import type { GameWorld } from '../game/GameWorld'
 import { h, setDisabled, setText, toggleClass } from './dom'
 import type { UiCallbacks } from './types'
+import { iconImg } from '../render/IconArt'
+import { vowName } from '../game/VowSystem'
 
 interface TalentRow {
   id: string
@@ -26,6 +28,9 @@ interface TalentRow {
 export class TalentSection {
   readonly el: HTMLElement
   private readonly header = h('div', { class: 'muted small talent-header' })
+  /** Insignias de Votos cumplidos junto al Rango. */
+  private readonly badges = h('span', { class: 'vow-badges' })
+  private badgeSig = ''
   private readonly list = h('div', { class: 'list' })
   private rows: TalentRow[] = []
   private classId: ClassId | null = null
@@ -38,7 +43,7 @@ export class TalentSection {
       'div',
       { class: 'talent-section' },
       h('div', { class: 'section' }, t('talents.title')),
-      this.header,
+      h('div', { class: 'row tight' }, h('div', { class: 'grow' }, this.header), this.badges),
       this.list,
       h('div', { class: 'muted small keep-note' }, t('talents.hint')),
     )
@@ -72,6 +77,18 @@ export class TalentSection {
     const rank = this.world.heroRank
     const next = rank.next === null ? '' : t('talents.nextRank', { total: rank.total, next: rank.next, title: rank.nextTitle ?? '' })
     setText(this.header, t('talents.header', { n: tal.emblems, hero: CLASSES[p.classId].name, rank: rank.title, next }))
+    const badges = p.expansion.vows.badges
+    const sig = badges.join(',')
+    if (sig !== this.badgeSig) {
+      this.badgeSig = sig
+      this.badges.replaceChildren(
+        ...badges.map((id) => {
+          const img = iconImg(id === 'iron' ? 'vow_iron' : id === 'purist' ? 'vow_purist' : 'vow_haste', 'vow-badge')
+          img.title = vowName(id)
+          return img
+        }),
+      )
+    }
     for (const row of this.rows) {
       const def = CLASS_TALENTS[p.classId].find((d) => d.id === row.id)
       if (!def) continue

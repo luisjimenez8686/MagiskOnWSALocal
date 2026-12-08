@@ -106,7 +106,7 @@ export const esPanel = {
   'map.best': "Mejor: Nv.{tier}",
   'map.notCleared': "Sin completar",
   'map.status': "Ahora: {now} · {best} · Sellos {seals}/{max}",
-  'kingdom.dropsHint': "Los enemigos sueltan materias primas según el bioma (Élites x3, Jefes x8). Las tierras producen también con el juego cerrado (hasta 8 h).",
+  'kingdom.dropsHint': "Los enemigos sueltan materias primas según el bioma (Élites x3, Jefes x8). Las tierras producen también con el juego cerrado (hasta 12 h).",
   'kingdom.fields': "🌾 Tierras de producción",
   'kingdom.cities': "🏘️ Ciudades del Reino",
   'kingdom.citiesHint': "Funda una ciudad en cada región conquistada. Cada nivel: +2% oro y un bono propio.",

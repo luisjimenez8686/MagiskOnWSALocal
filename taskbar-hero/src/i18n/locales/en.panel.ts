@@ -108,7 +108,7 @@ export const enPanel: Record<keyof typeof esPanel, string> = {
   'map.best': "Best: Lv.{tier}",
   'map.notCleared': "Not cleared",
   'map.status': "Now: {now} · {best} · Seals {seals}/{max}",
-  'kingdom.dropsHint': "Enemies drop raw materials by biome (Elites x3, Bosses x8). Lands also produce while the game is closed (up to 8 h).",
+  'kingdom.dropsHint': "Enemies drop raw materials by biome (Elites x3, Bosses x8). Lands also produce while the game is closed (up to 12 h).",
   'kingdom.fields': "🌾 Production lands",
   'kingdom.cities': "🏘️ Realm Cities",
   'kingdom.citiesHint': "Found a city in each conquered region. Each level: +2% gold and its own bonus.",

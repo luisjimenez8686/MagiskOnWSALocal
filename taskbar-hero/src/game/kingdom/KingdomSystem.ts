@@ -77,7 +77,7 @@ export type FieldId = 'farm' | 'sawmill' | 'quarry'
 export const FIELD_IDS: readonly FieldId[] = ['farm', 'sawmill', 'quarry']
 export const MAX_FIELD_LEVEL = 10
 /** La producción se acumula como máximo estas horas sin pasar por el juego. */
-export const PRODUCTION_CAP_HOURS = 8
+export const PRODUCTION_CAP_HOURS = 12
 
 export interface FieldDef {
   id: FieldId
@@ -324,10 +324,12 @@ export class KingdomSystem {
   }
 
   /**
-   * Contabiliza la producción desde la última vez (online u offline, con tope de 8 h).
+   * Contabiliza la producción desde la última vez (online u offline, con tope de 12 h).
+   * `armyMult`: fracción del tiempo que come el ejército (0 en Guarnición); `armyExtraHours`: horas
+   * desplegado de verdad (Guarnición contra Élites/Jefes).
    * Devuelve las unidades enteras producidas; la Piedra la debe conceder quien llama.
    */
-  produce(now: number): ProductionResult {
+  produce(now: number, armyMult = 1, armyExtraHours = 0): ProductionResult {
     const s = this.state
     const out = emptyBag()
     const res: ProductionResult = { out, hours: 0, wheatEaten: 0, hungerChanged: false }
@@ -349,7 +351,7 @@ export class KingdomSystem {
     this.add({ wood: out.wood, wheat: out.wheat, stone: 0 })
     s.lifetime.stone += out.stone
     // El ejército come después de la cosecha.
-    const fed = feedArmy(s.army, s.wheat, hours)
+    const fed = feedArmy(s.army, s.wheat, hours * armyMult + armyExtraHours)
     res.wheatEaten = s.wheat - fed.wheat
     s.wheat = fed.wheat
     res.hungerChanged = fed.changed

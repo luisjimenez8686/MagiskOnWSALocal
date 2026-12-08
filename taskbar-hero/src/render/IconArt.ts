@@ -45,6 +45,9 @@ export type IconId =
   | 'rune'
   | 'rift'
   | 'vow'
+  | 'vow_iron'
+  | 'vow_purist'
+  | 'vow_haste'
   | 'elixir'
   | 'codex'
   | 'scroll'
@@ -327,6 +330,25 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
     fill(ctx, 4, 4, 8, 3, '#3b82f6')
     ostroke(ctx, 8, 1, 8, 12, 1, '#e2e8f0')
     ostroke(ctx, 5, 4, 11, 4, 1, '#fbbf24')
+  },
+  vow_iron: (ctx) => {
+    // Insignia del Voto de Hierro: yunque gris.
+    otri(ctx, 2, 2, 14, 2, 8, 15, '#475569')
+    orect(ctx, 4, 6, 8, 3, '#94a3b8')
+    orect(ctx, 6, 9, 4, 2, '#64748b')
+    px(ctx, 5, 6, '#e2e8f0')
+  },
+  vow_purist: (ctx) => {
+    // Senda del Purista: hoja dorada.
+    otri(ctx, 2, 2, 14, 2, 8, 15, '#a16207')
+    ooval(ctx, 8, 7, 3, 4, '#fde68a')
+    stroke(ctx, 8, 4, 8, 11, 1, '#ca8a04')
+  },
+  vow_haste: (ctx) => {
+    // Prisa del Destino: reloj de arena rosa.
+    otri(ctx, 2, 2, 14, 2, 8, 15, '#9d174d')
+    otri(ctx, 5, 4, 11, 4, 8, 8, '#f9a8d4')
+    otri(ctx, 5, 12, 11, 12, 8, 8, '#f472b6')
   },
   elixir: (ctx) => {
     // Frasco de alquimia.

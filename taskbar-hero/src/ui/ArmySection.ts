@@ -37,6 +37,8 @@ export class ArmySection {
   private readonly barracksBtn: HTMLButtonElement
   private readonly rows: UnitRow[] = []
   private sig = ''
+  private readonly modeButtons = new Map<'full' | 'garrison', HTMLButtonElement>()
+  private readonly modeHint = h('div', { class: 'muted small' })
 
   constructor(
     private readonly world: GameWorld,
@@ -73,7 +75,20 @@ export class ArmySection {
       list.append(row)
       this.rows.push({ id, row, count, info, button })
     }
-    this.el = h('div', { class: 'army-section' }, h('div', { class: 'section' }, t('army.title')), this.header, list)
+    const seg = h('div', { class: 'seg' })
+    for (const [mode, key] of [['full', 'army.mode.full'], ['garrison', 'army.mode.garrison']] as const) {
+      const btn = h('button', {
+        onclick: () => {
+          this.world.setArmyMode(mode)
+          this.cb.playClick()
+          this.sig = ''
+          this.refresh()
+        },
+      }, t(key))
+      this.modeButtons.set(mode, btn)
+      seg.append(btn)
+    }
+    this.el = h('div', { class: 'army-section' }, h('div', { class: 'section' }, t('army.title')), seg, this.modeHint, this.header, list)
   }
 
   refresh(): void {
@@ -81,12 +96,15 @@ export class ArmySection {
     const k = w.progress.kingdom
     const a = k.army
     const res = w.resources
-    const sig = `${w.progress.gold}|${res.wood}|${res.stone}|${res.wheat}|${a.barracks}|${armySize(a)},${a.units.militia},${a.units.archers},${a.units.crossbowmen},${a.units.knights},${a.units.clerics}|${a.hungry}`
+    const sig = `${w.progress.gold}|${res.wood}|${res.stone}|${res.wheat}|${a.barracks}|${armySize(a)},${a.units.militia},${a.units.archers},${a.units.crossbowmen},${a.units.knights},${a.units.clerics}|${a.hungry}|${w.progress.expansion.armyMode}`
     if (sig === this.sig) return
+    const mode = w.progress.expansion.armyMode
+    for (const [m, btn] of this.modeButtons) toggleClass(btn, 'active', m === mode)
+    setText(this.modeHint, t(mode === 'garrison' ? 'army.mode.garrisonHint' : 'army.mode.fullHint'))
     this.sig = sig
     const size = armySize(a)
     const cap = armyCapacity(a)
-    const upkeep = armyUpkeep(a)
+    const upkeep = mode === 'garrison' ? 0 : armyUpkeep(a)
     const net = productionPerHour(k).wheat - upkeep
     let food = t('army.noTroops')
     if (upkeep > 0) {

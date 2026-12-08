@@ -1,7 +1,7 @@
 import { bossTrophiesMask } from './bastion/BastionLife'
 import { addMods, newMods, type ExpansionMods } from './ExpansionMods'
 import type { ExpansionState } from './ExpansionState'
-import { addRune, reclaimRunes, rollRuneDrop, runeFee, runeMods, runeName, socketRune, unsocketRune, type RuneId, type SocketResult } from './RuneSystem'
+import { addRune, reclaimRunes, rollRune, rollRuneDrop, runeFee, runeMods, runeName, socketRune, unsocketRune, type RuneId, type SocketResult } from './RuneSystem'
 import { REACTIONS, type ReactionId } from './SynergySystem'
 import { bestRelic, RELICS, relicMods, relicName, rollOffer, type RelicId } from './ExpeditionRelics'
 import { t } from '../i18n'
@@ -90,7 +90,10 @@ import { NO_MODS, type EnemyMods } from './entities/Enemy'
 import { ELITE, ELITE_AFFIXES } from './entities/EliteAffixes'
 import { heroPower, recommendedPower } from './progression/PowerRating'
 import { familyPowerMult, MECHANIC_POWER, WEAPON_FAMILIES, weaponFamily, type WeaponFamilyDef } from './weaponStyles'
-import { attunedEquipment } from './items/PurchaseRules'
+import { attunedEquipment, isPurchased } from './items/PurchaseRules'
+import { applyVowsOnAscend, togglePendingVow, vowActive, VOWS, vowSoulsMult, type VowId } from './VowSystem'
+import { ensureRiftWeek, isoWeekKey, recordRiftKill, RIFT, riftClaimed, riftMods } from './WeeklyRiftSystem'
+import type { ArmyMode } from './ExpansionState'
 import {
   CITIES,
   cityTitle,
@@ -219,6 +222,11 @@ export class GameWorld {
   /** Bonos del ejército (cero si pasa hambre). */
   armyMods: ArmyBonuses = { ...NO_ARMY }
   private armyTimer = 0
+  /** Segundos desplegado en Guarnición desde la última cosecha (se cobran en Trigo). */
+  private garrisonDeploySec = 0
+  /** Jefe mutado de la Fisura en combate (null si no hay). */
+  private riftEnemy: Enemy | null = null
+  private riftStartedAt = 0
   /** Los otros dos héroes del grupo, en fila detrás del líder. */
   companions: Companion[] = []
   /**
@@ -597,7 +605,7 @@ export class GameWorld {
   }
 
   get soulsOnAscend(): number {
-    return this.expedition.ascensionSouls
+    return Math.floor(this.expedition.ascensionSouls * vowSoulsMult(this.exp.vows))
   }
 
   /** Índice de Poder del héroe (vida efectiva × daño por segundo). */
@@ -696,6 +704,7 @@ export class GameWorld {
     if (this.crisisTimer <= 0) {
       this.crisisTimer = 1
       this.expedition.ensureCrisis(dayKey(this.now()))
+      this.ensureRift()
     }
     this.quests.update(dt, {
       trackerEnabled: this.settings.activityEnabled,
@@ -1080,8 +1089,11 @@ export class GameWorld {
     // Las runas de lo que no se conserva vuelven al saco (las runas persisten al Ascender).
     this.reclaimRunesOnAscend()
     this.clearRelics()
-    const souls = ascend(this.progress, this.expedition.ascensionSouls)
+    const souls = ascend(this.progress, this.soulsOnAscend)
     if (souls <= 0) return 0
+    const kept = applyVowsOnAscend(this.exp.vows)
+    if (kept.length > 0) this.toasts.push(t('vow.toast.title'), t('vow.toast.body', { n: kept.length }), 5, '#fde68a')
+    this.riftEnemy = null
     // Se conservan regiones desbloqueadas, Sellos y capítulos; los niveles vuelven a 1.
     this.expedition.onAscend()
     this.resetEncounter()
@@ -1560,9 +1572,10 @@ export class GameWorld {
     this.requestSave()
   }
 
-  buyMerchantOffer(): 'ok' | 'gold' | 'full' | 'gone' {
+  buyMerchantOffer(): 'ok' | 'gold' | 'full' | 'gone' | 'purist' {
     const m = this.worldEvents.merchant
     if (!m || m.sold) return 'gone'
+    if (this.vow('purist')) return 'purist'
     if (this.progress.gold < m.price) return 'gold'
     if (this.progress.inventory.items.length >= LIMITS.inventory) return 'full'
     stampNewItem(this.progress.inventory, m.offer, this.rng)
@@ -2113,7 +2126,7 @@ export class GameWorld {
     const slots = equippedList(p.inventory, p.classId)
     this.expMods = this.computeExpMods(slots)
     const xm = this.expMods
-    const gear = attunedEquipment(slots, p.level, p.wave)
+    const gear = attunedEquipment(this.puristFilter(slots), p.level, p.wave)
     const eq = computeEquipmentBonuses(gear, em * (1 + xm.equipStatPct))
     this.setCounts = countSetPieces(slots, p.level, p.wave)
     const sm = setBonuses(this.setCounts)
@@ -2158,7 +2171,7 @@ export class GameWorld {
   private computeCompanion(classId: ClassId): CompanionGear {
     const p = this.progress
     const l = p.inventory.equippedByClass[classId]
-    const gear = attunedEquipment([l.weapon, l.armor, null], p.level, p.wave)
+    const gear = attunedEquipment(this.puristFilter([l.weapon, l.armor, null]), p.level, p.wave)
     const t = talentBonuses(p.talents, classId)
     const m = masteryBonuses(p.mastery, classId)
     const km = this.kingdomMods
@@ -2250,7 +2263,12 @@ export class GameWorld {
   /** Modificadores de la mecánica de la región para los enemigos nuevos. */
   private regionMods(): EnemyMods {
     const m = this.mechanic
-    if (this.expedition.region.worldMechanic === 'none') return NO_MODS
+    const base = this.expedition.region.worldMechanic === 'none' ? NO_MODS : this.mechanicMods(m)
+    if (!this.vow('iron')) return base
+    return { ...base, hpMult: base.hpMult * VOWS.iron.enemyHpMult, damageMult: base.damageMult * VOWS.iron.enemyDamageMult }
+  }
+
+  private mechanicMods(m: MechanicDef): EnemyMods {
     return {
       hpMult: m.enemyHpMult,
       attackSpeedMult: m.enemyAttackSpeedMult,
@@ -2281,13 +2299,22 @@ export class GameWorld {
 
   /** ¿Es el Jefe del tramo 5 de la expedición actual? */
   private isRegionBoss(enemy: Enemy): boolean {
-    return this.expedition.isBossStage && enemy.def.id === BIOME_ROSTERS[this.expedition.region.biomeId].boss
+    return enemy !== this.riftEnemy && this.expedition.isBossStage && enemy.def.id === BIOME_ROSTERS[this.expedition.region.biomeId].boss
   }
 
   /** El héroe cayó: si fue contra el Jefe de la Región, se retrocede al tramo 1 (sin perder nada). */
   private onHeroDown(enemy: Enemy): void {
     const exp = this.expedition
     this.caravanLost()
+    if (enemy === this.riftEnemy) {
+      this.riftEnemy = null
+      this.combat.clearWave()
+      this.combat.delaySpawn(HERO_BASE.reviveTime)
+      exp.resetWave()
+      this.syncPower()
+      this.fx.notify(t('rift.failed'), 3)
+      return
+    }
     if (this.isRegionBoss(enemy)) {
       this.clearRelics()
       exp.retreat()
@@ -2320,8 +2347,9 @@ export class GameWorld {
   private onWaveCleared(stage: number): void {
     const exp = this.expedition
     this.caravanSafe()
-    if (!this.hero.dead) this.hero.heal(this.hero.maxHp * EXPEDITION.waveHealRatio)
-    this.combat.delaySpawn(EXPEDITION.wavePause)
+    const haste = this.vow('haste')
+    if (!this.hero.dead) this.hero.heal(this.hero.maxHp * (haste ? VOWS.haste.waveHealRatio : EXPEDITION.waveHealRatio))
+    this.combat.delaySpawn(haste ? VOWS.haste.wavePause : EXPEDITION.wavePause)
     const done = stage - 1
     this.applyStageShield()
     if (done === RELICS.offerAfterWave && exp.tier >= RELICS.minTier) this.offerRelics()
@@ -2443,9 +2471,11 @@ export class GameWorld {
     for (const id of RESOURCE_IDS) if (got[id] > 0) this.fx.particles.puff(x, y + 20, RESOURCE_SPARK[id], 5, 10)
   }
 
-  /** Producción de las tierras (online cada segundo; offline al volver, tope 8 h). */
+  /** Producción de las tierras (online cada segundo; offline al volver, tope 12 h). */
   private produceKingdom(): void {
-    const r = this.kingdom.produce(this.now())
+    const garrison = this.exp.armyMode === 'garrison'
+    const r = this.kingdom.produce(this.now(), garrison ? 0 : 1, garrison ? this.garrisonDeploySec / 3600 : 0)
+    this.garrisonDeploySec = 0
     const out = r.out
     if (r.hungerChanged) {
       if (this.progress.kingdom.army.hungry) this.toasts.push(t('gw.hungry.title'), t('gw.hungry.body'))
@@ -2510,6 +2540,12 @@ export class GameWorld {
   private updateArmy(dt: number): void {
     const m = this.armyMods
     if (m.meleeDps + m.rangedDps + m.healPct <= 0 || this.hero.dead || this.scene.inBastion) return
+    if (this.exp.armyMode === 'garrison') {
+      // Guarnición: el ejército solo sale (y come) contra Élites y Jefes.
+      const e = this.combat.enemy
+      if (!e || e.dead || !(e.elite || e.def.isBoss)) return
+      this.garrisonDeploySec += dt
+    }
     this.armyTimer -= dt
     if (this.armyTimer > 0) return
     if (this.combat.enemyGap > ARMY.range) {
@@ -2546,7 +2582,7 @@ export class GameWorld {
   private gainMastery(xp: number, x: number, y: number): void {
     const p = this.progress
     const id = p.classId
-    const gain = addMasteryXp(p.mastery, id, xp)
+    const gain = addMasteryXp(p.mastery, id, this.vow('haste') ? Math.round(xp * (1 + VOWS.haste.masteryXpPct)) : xp)
     if (gain.levelsGained === 0) return
     const level = p.mastery[id].level
     const minLevel = Math.min(p.mastery.warrior.level, p.mastery.archer.level, p.mastery.mage.level)
@@ -2615,6 +2651,8 @@ export class GameWorld {
       this.fx.particles.coins(x, top, 6)
       this.pomodoro.bossDefeated()
       this.fx.bus.emit({ type: 'pomodoro_completed' })
+    } else if (enemy === this.riftEnemy) {
+      this.onRiftCleared(x, top)
     } else if (enemy.def.id !== 'chat_boss') {
       // Solo los enemigos de la expedición cuentan para los tramos (no el Pomodoro ni el Chat).
       const outcome = exp.registerKill(regionBoss)
@@ -2668,10 +2706,99 @@ export class GameWorld {
   }
 
   /** Recalcula los modificadores agregados de la expansión (se llama al recalcular las stats). */
+  // ---------- Votos del Reino ----------
+
+  private vow(id: VowId): boolean {
+    return vowActive(this.exp.vows, id)
+  }
+
+  /** Senda del Purista: lo comprado (`origin: 'market'`) no da bonos. */
+  private puristFilter(slots: readonly (Item | null)[]): (Item | null)[] {
+    if (!this.vow('purist')) return slots.slice()
+    return slots.map((i) => (i && isPurchased(i) ? null : i))
+  }
+
+  togglePendingVow(id: VowId): void {
+    togglePendingVow(this.exp.vows, id)
+    this.requestSave()
+  }
+
+  // ---------- Fisura del Vacío ----------
+
+  private ensureRift(): void {
+    const unlocked = PLAYABLE_REGIONS.filter((id) => this.expedition.state.regions[id].unlocked)
+    if (ensureRiftWeek(this.exp.rift, isoWeekKey(this.now()), unlocked)) this.requestSave()
+  }
+
+  get riftActive(): boolean {
+    return this.riftEnemy !== null && !this.riftEnemy.dead
+  }
+
+  /** ¿Se puede abrir la Fisura ahora? */
+  riftBlock(): 'ok' | 'boss' | 'busy' | 'none' {
+    this.ensureRift()
+    if (!this.exp.rift.region) return 'none'
+    if (this.riftActive) return 'busy'
+    const e = this.combat.enemy
+    if (e && !e.dead && e.def.isBoss) return 'boss'
+    return 'ok'
+  }
+
+  /** Abre la Fisura: el jefe mutado aparece de inmediato (la oleada sigue después). */
+  startRift(): boolean {
+    if (this.riftBlock() !== 'ok') return false
+    const rift = this.exp.rift
+    if (!rift.region) return false
+    if (this.scene.inBastion) this.leaveBastion()
+    const biome = REGIONS[rift.region].biomeId
+    const def = ENEMY_DEFS[BIOME_ROSTERS[biome].boss]
+    const boss = new Enemy(def, this.progress.wave, riftMods(rift))
+    boss.displayName = t('rift.bossName', { name: def.name }).slice(0, 32)
+    this.riftEnemy = boss
+    this.riftStartedAt = this.now()
+    this.combat.forceSpawn(boss)
+    this.fx.notify(t('rift.opened'), 3)
+    this.fx.shake.shake('heavy')
+    this.fx.events.push({ type: 'pomodoroBoss' })
+    return true
+  }
+
+  private onRiftCleared(x: number, top: number): void {
+    const rift = this.exp.rift
+    this.riftEnemy = null
+    const secs = (this.now() - this.riftStartedAt) / 1000
+    const r = recordRiftKill(rift, secs)
+    if (r.reward) {
+      this.addEmblems(RIFT.emblems, x, top - 24)
+      const rune = rollRune(this.rng, 'boss', this.lootLuck, RIFT.runeMinGrade)
+      this.grantRune(rune, x, top)
+      this.bastion.addProduced(RIFT.stone)
+      this.toasts.push(t('rift.rewardTitle'), t('rift.rewardBody', { emblems: RIFT.emblems, rune: runeName(rune) }), 5, '#c4b5fd')
+    } else {
+      this.fx.notify(t('rift.cleared', { time: Math.round(secs) }), 3)
+    }
+    if (r.record) this.fx.text(t('rift.record'), x, top - 64, 'info', '#e879f9')
+  }
+
+  get riftRewardClaimed(): boolean {
+    return riftClaimed(this.exp.rift)
+  }
+
+  // ---------- Guarnición ----------
+
+  setArmyMode(mode: ArmyMode): void {
+    if (this.exp.armyMode === mode) return
+    // Cobra lo producido hasta ahora con el modo anterior.
+    this.produceKingdom()
+    this.exp.armyMode = mode
+    this.requestSave()
+  }
+
   private computeExpMods(leaderSlots: readonly (Item | null)[]): ExpansionMods {
     const m = newMods()
     addMods(m, runeMods(leaderSlots))
     addMods(m, relicMods(this.exp.relics.active))
+    if (this.vow('purist')) m.rarityPct += VOWS.purist.rarityPct
     return m
   }
 

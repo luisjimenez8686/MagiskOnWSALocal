@@ -11,6 +11,8 @@ import { HeroPathSection } from './HeroPathSection'
 import { GrimoireSection } from './GrimoireSection'
 import { toggleClass } from './dom'
 import type { Tab, UiCallbacks } from './types'
+import { VOW_IDS, vowDesc, vowName, type VowId } from '../game/VowSystem'
+import { iconImg } from '../render/IconArt'
 
 interface PerkRow {
   id: PerkId
@@ -33,6 +35,8 @@ export class UpgradesTab implements Tab {
   private readonly rows: Row[] = []
   private readonly summary = h('div', { class: 'summary' })
   private readonly perkRows: PerkRow[] = []
+  private readonly vowRows: { id: VowId; button: HTMLButtonElement; state: HTMLElement }[] = []
+  private readonly vowInfo = h('div', { class: 'muted small' })
   private readonly ascInfo = h('div', { class: 'muted small' })
   private readonly ascendBtn: HTMLButtonElement
   private confirmUntil = 0
@@ -91,6 +95,29 @@ export class UpgradesTab implements Tab {
         this.refresh(world)
       },
     })
+    // --- Votos del Reino ---
+    const vowList = h('div', { class: 'list exp-list' })
+    for (const id of VOW_IDS) {
+      const state = h('span', { class: 'exp-badge' })
+      const button = h('button', {
+        class: 'buy',
+        onclick: () => {
+          world.togglePendingVow(id)
+          cb.playClick()
+          this.refresh(world)
+        },
+      })
+      vowList.append(
+        h(
+          'div',
+          { class: 'row exp-row' },
+          iconImg(id === 'iron' ? 'vow_iron' : id === 'purist' ? 'vow_purist' : 'vow_haste'),
+          h('div', { class: 'grow' }, h('div', {}, h('b', {}, vowName(id)), ' ', state), h('div', { class: 'muted small' }, vowDesc(id))),
+          button,
+        ),
+      )
+      this.vowRows.push({ id, button, state })
+    }
     this.grimoire = new GrimoireSection(world, cb)
     const viewRow = h('div', { class: 'seg' })
     for (const [id, label] of [['upgrades', 'upg.view'], ['grimoire', 'grim.title']] as const) {
@@ -114,6 +141,9 @@ export class UpgradesTab implements Tab {
       this.ascInfo,
       h('div', { class: 'muted small keep-note' }, t('asc.keepNote')),
       this.ascendBtn,
+      h('div', { class: 'section' }, t('vow.title')),
+      this.vowInfo,
+      vowList,
       perkList,
     )
     this.el = h('div', { class: 'tab' }, this.summary, viewRow, this.mainView, this.grimoire.el)
@@ -160,6 +190,14 @@ export class UpgradesTab implements Tab {
     } else {
       setText(this.ascendBtn, t('asc.locked', { tier: EXPEDITION.ascendTier }))
       setDisabled(this.ascendBtn, true)
+    }
+    const vows = world.progress.expansion.vows
+    setText(this.vowInfo, vows.active.length > 0 ? t('vow.activeInfo', { names: vows.active.map(vowName).join(', ') }) : t('vow.hint'))
+    for (const row of this.vowRows) {
+      const pending = vows.pending.includes(row.id)
+      setText(row.state, vows.active.includes(row.id) ? t('vow.active') : '')
+      setText(row.button, pending ? t('vow.chosen') : t('vow.choose'))
+      toggleClass(row.button, 'active', pending)
     }
     for (const row of this.perkRows) {
       const def = getPerk(row.id)

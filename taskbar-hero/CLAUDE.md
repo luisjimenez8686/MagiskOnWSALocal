@@ -145,7 +145,7 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
   bastion/             BastionSystem (Piedra de Reino, 4 edificios, bonos, Bien Descansado),
                        SceneSystem (escena expedición ↔ Bastión con fundido, posiciones compartidas)
   kingdom/             KingdomSystem (Reino: Madera/Piedra/Trigo por bioma, Granja/Aserradero/Cantera que
-                       producen online y offline con tope de 8 h, 6 ciudades Aldea→Capital en regiones
+                       producen online y offline con tope de 12 h, 6 ciudades Aldea→Capital en regiones
                        conquistadas con +2% oro/nivel y bono propio; la Piedra es la del Bastión),
                        ArmySystem (Cuartel 5 niveles, Milicia/Arqueros/Ballesteros/Caballeros/Clérigos (curan al héroe) reclutados con recursos,
                        comen Trigo cada hora; con hambre no combaten ni dan bonos, nunca desertan;
