@@ -1,0 +1,278 @@
+import { fill, ooval, orect, ostroke, otri, oval, stroke, tri } from './sprites/hdDraw'
+import { createCanvas, ctx2d, px, type Ctx2D } from './sprites/pixelArt'
+
+/**
+ * Iconos de la Tableta de Campo y del HUD en pixel art 16x16 con contorno (sustituyen a los emojis,
+ * que cambian según el sistema y rompen la estética). Se generan una vez y se sirven como data URL.
+ */
+export type IconId =
+  | 'map' | 'team' | 'park' | 'lab' | 'album' | 'settings' | 'tablet'
+  | 'funds' | 'dna' | 'egg' | 'leader' | 'timer' | 'flame' | 'expedition' | 'rotate'
+  | 'lock_closed' | 'lock_open' | 'camera' | 'fence' | 'trophy' | 'card'
+  | 'biome_fern' | 'biome_canyon' | 'biome_soon'
+  | 'sun' | 'rain' | 'fog' | 'ash' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert'
+
+const SIZE = 16
+
+const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
+  map: (ctx) => {
+    // Mapa plegado con ruta y marca ámbar.
+    orect(ctx, 2, 3, 12, 10, '#e7d9b0')
+    fill(ctx, 6, 3, 1, 10, '#c9b583')
+    fill(ctx, 10, 3, 1, 10, '#c9b583')
+    for (const [x, y] of [[3, 11], [5, 9], [7, 8], [9, 7]] as const) px(ctx, x, y, '#78350f')
+    ooval(ctx, 11, 6, 1, 1, '#f59e0b')
+    px(ctx, 4, 5, '#4d7c0f')
+    px(ctx, 5, 4, '#4d7c0f')
+  },
+  team: (ctx) => {
+    // Dos cabezas con gorra y sombrero (el equipo de campo).
+    ooval(ctx, 5, 8, 3, 3, '#f1c27d')
+    ooval(ctx, 5, 5, 3, 1, '#3f6212', 5)
+    orect(ctx, 2, 12, 6, 3, '#65a30d')
+    ooval(ctx, 11, 8, 3, 3, '#8d5524')
+    ooval(ctx, 11, 5, 4, 1, '#ca8a04', 6)
+    orect(ctx, 8, 12, 6, 3, '#a16207')
+  },
+  park: (ctx) => {
+    // Puerta del parque con valla y hoja.
+    orect(ctx, 2, 4, 2, 11, '#92400e')
+    orect(ctx, 12, 4, 2, 11, '#92400e')
+    orect(ctx, 1, 2, 14, 3, '#b45309')
+    fill(ctx, 1, 2, 14, 1, '#f59e0b')
+    for (let x = 5; x < 12; x += 2) fill(ctx, x, 8, 1, 7, '#a16207')
+    fill(ctx, 4, 9, 8, 1, '#78350f')
+    ooval(ctx, 8, 6, 1, 1, '#4ade80')
+  },
+  lab: (ctx) => {
+    // Matraz con líquido ámbar burbujeando.
+    orect(ctx, 6, 1, 4, 5, '#e0f2fe')
+    otri(ctx, 2, 14, 14, 14, 8, 4, '#e0f2fe')
+    tri(ctx, 4, 13, 12, 13, 8, 8, '#f59e0b')
+    fill(ctx, 4, 13, 9, 1, '#d97706')
+    px(ctx, 7, 10, '#fef3c7')
+    px(ctx, 9, 11, '#fef3c7')
+    fill(ctx, 5, 1, 6, 1, '#94a3b8')
+  },
+  album: (ctx) => {
+    // Cuaderno de campo con huella de dinosaurio.
+    orect(ctx, 2, 2, 12, 12, '#7c2d12')
+    orect(ctx, 4, 3, 9, 10, '#fef3c7')
+    fill(ctx, 3, 2, 1, 12, '#451a03')
+    ooval(ctx, 8, 9, 2, 1, '#78350f')
+    px(ctx, 6, 6, '#78350f')
+    px(ctx, 8, 5, '#78350f')
+    px(ctx, 10, 6, '#78350f')
+  },
+  settings: (ctx) => {
+    // Engranaje de latón.
+    for (const [x, y] of [[7, 1], [7, 12], [1, 7], [12, 7], [3, 3], [11, 3], [3, 11], [11, 11]] as const) orect(ctx, x, y, 2, 2, '#b45309')
+    ooval(ctx, 8, 8, 5, 5, '#d97706')
+    oval(ctx, 7, 6, 2, 1, '#fcd34d')
+    ooval(ctx, 8, 8, 2, 2, '#1a2421')
+  },
+  tablet: (ctx) => {
+    // Tableta de campo: pizarra oscura con marco ámbar.
+    orect(ctx, 2, 1, 12, 14, '#f59e0b')
+    fill(ctx, 3, 2, 10, 10, '#1a2421')
+    fill(ctx, 4, 4, 6, 1, '#4ade80')
+    fill(ctx, 4, 6, 8, 1, '#f59e0b')
+    fill(ctx, 4, 8, 5, 1, '#5eead4')
+    ooval(ctx, 8, 13, 1, 0, '#1a2421')
+  },
+  funds: (ctx) => {
+    // Moneda de la fundación con hoja grabada.
+    ooval(ctx, 8, 8, 6, 6, '#f59e0b')
+    oval(ctx, 8, 8, 4, 4, '#fbbf24')
+    oval(ctx, 6, 5, 2, 1, '#fef3c7')
+    stroke(ctx, 6, 11, 10, 5, 1, '#b45309')
+    px(ctx, 9, 8, '#b45309')
+    px(ctx, 7, 7, '#b45309')
+  },
+  dna: (ctx) => {
+    // Doble hélice ámbar y verde.
+    for (let y = 1; y < 15; y++) {
+      const a = Math.round(Math.sin(y * 0.6) * 4)
+      px(ctx, 8 + a, y, '#f59e0b')
+      px(ctx, 8 - a, y, '#4ade80')
+      if (y % 3 === 0) fill(ctx, 8 - Math.abs(a), y, Math.abs(a) * 2 + 1, 1, '#e7e5e4')
+    }
+  },
+  egg: (ctx) => {
+    ooval(ctx, 8, 9, 5, 6, '#f5efe0')
+    oval(ctx, 6, 6, 1, 2, '#ffffff')
+    px(ctx, 10, 11, '#a16207')
+    px(ctx, 9, 13, '#a16207')
+    px(ctx, 11, 8, '#a16207')
+  },
+  leader: (ctx) => {
+    // Estrella ámbar del líder.
+    otri(ctx, 8, 1, 4, 14, 12, 14, '#f59e0b')
+    otri(ctx, 1, 6, 15, 6, 8, 11, '#f59e0b')
+    tri(ctx, 8, 3, 6, 9, 10, 9, '#fde68a')
+  },
+  timer: (ctx) => {
+    // Cronómetro de campo (Pomodoro).
+    ooval(ctx, 8, 9, 6, 6, '#e7e5e4')
+    oval(ctx, 8, 9, 4, 4, '#ffffff')
+    orect(ctx, 7, 1, 2, 2, '#ef4444')
+    stroke(ctx, 8, 9, 8, 5, 1, '#1a2421')
+    stroke(ctx, 8, 9, 11, 9, 1, '#ef4444')
+  },
+  flame: (ctx) => {
+    otri(ctx, 3, 14, 13, 14, 8, 1, '#f97316')
+    ooval(ctx, 8, 11, 5, 3, '#f97316')
+    tri(ctx, 5, 13, 11, 13, 8, 5, '#fde047')
+    oval(ctx, 8, 12, 3, 1, '#fde047')
+  },
+  expedition: (ctx) => {
+    // Brújula.
+    ooval(ctx, 8, 8, 6, 6, '#b45309')
+    oval(ctx, 8, 8, 5, 5, '#fef3c7')
+    tri(ctx, 8, 3, 6, 8, 10, 8, '#ef4444')
+    tri(ctx, 8, 13, 6, 8, 10, 8, '#334155')
+    px(ctx, 8, 8, '#1a2421')
+  },
+  rotate: (ctx) => {
+    // Flechas en círculo (rotar líder).
+    ostroke(ctx, 4, 5, 11, 5, 1, '#5eead4')
+    otri(ctx, 11, 2, 14, 5, 11, 8, '#5eead4')
+    ostroke(ctx, 12, 11, 5, 11, 1, '#f59e0b')
+    otri(ctx, 5, 8, 2, 11, 5, 14, '#f59e0b')
+  },
+  lock_closed: (ctx) => {
+    ostroke(ctx, 5, 8, 5, 4, 2, '#9ca3af')
+    ostroke(ctx, 11, 8, 11, 4, 2, '#9ca3af')
+    ostroke(ctx, 5, 3, 11, 3, 2, '#9ca3af')
+    orect(ctx, 3, 7, 10, 7, '#d97706')
+    fill(ctx, 3, 7, 10, 1, '#fcd34d')
+    fill(ctx, 7, 9, 2, 3, '#1c1917')
+  },
+  lock_open: (ctx) => {
+    ostroke(ctx, 11, 7, 11, 2, 2, '#9ca3af')
+    ostroke(ctx, 11, 1, 15, 1, 2, '#9ca3af')
+    orect(ctx, 2, 7, 10, 7, '#d97706')
+    fill(ctx, 2, 7, 10, 1, '#fcd34d')
+    fill(ctx, 6, 9, 2, 3, '#1c1917')
+  },
+  camera: (ctx) => {
+    orect(ctx, 1, 5, 14, 9, '#27272a')
+    orect(ctx, 4, 3, 4, 2, '#3f3f46')
+    ooval(ctx, 9, 9, 3, 3, '#52525b')
+    oval(ctx, 9, 9, 1, 1, '#7dd3fc')
+    px(ctx, 13, 6, '#f59e0b')
+  },
+  fence: (ctx) => {
+    for (let x = 2; x < 15; x += 4) {
+      orect(ctx, x, 4, 2, 10, '#64748b')
+      px(ctx, x, 3, '#fef08a')
+    }
+    fill(ctx, 1, 6, 14, 1, '#fde047')
+    fill(ctx, 1, 10, 14, 1, '#fde047')
+  },
+  trophy: (ctx) => {
+    orect(ctx, 4, 2, 8, 6, '#f59e0b')
+    fill(ctx, 4, 2, 8, 1, '#fde68a')
+    ostroke(ctx, 2, 3, 3, 6, 1, '#f59e0b')
+    ostroke(ctx, 14, 3, 13, 6, 1, '#f59e0b')
+    orect(ctx, 7, 8, 2, 4, '#d97706')
+    orect(ctx, 4, 12, 8, 2, '#92400e')
+  },
+  card: (ctx) => {
+    orect(ctx, 1, 3, 14, 10, '#1a2421')
+    fill(ctx, 1, 3, 14, 1, '#f59e0b')
+    ooval(ctx, 5, 8, 2, 2, '#f1c27d')
+    fill(ctx, 9, 6, 4, 1, '#f59e0b')
+    fill(ctx, 9, 8, 4, 1, '#e7e5e4')
+    fill(ctx, 9, 10, 3, 1, '#e7e5e4')
+  },
+  biome_fern: (ctx) => {
+    ostroke(ctx, 8, 15, 8, 6, 1, '#6b4f2a')
+    for (const [dx, dy] of [[-6, 2], [6, 2], [-5, -2], [5, -2], [0, -5]] as const) ostroke(ctx, 8, 6, 8 + dx, 6 + dy, 1, '#4d7c0f')
+  },
+  biome_canyon: (ctx) => {
+    otri(ctx, 1, 15, 5, 3, 9, 15, '#c2410c')
+    otri(ctx, 7, 15, 11, 6, 15, 15, '#9a3412')
+    ooval(ctx, 11, 12, 1, 1, '#f59e0b')
+    fill(ctx, 3, 9, 3, 1, '#7c2d12')
+  },
+  biome_soon: (ctx) => {
+    ooval(ctx, 8, 8, 6, 6, '#334155')
+    fill(ctx, 6, 5, 4, 1, '#94a3b8')
+    fill(ctx, 9, 6, 1, 3, '#94a3b8')
+    fill(ctx, 7, 8, 2, 2, '#94a3b8')
+    px(ctx, 7, 11, '#94a3b8')
+  },
+  sun: (ctx) => {
+    for (const [x, y] of [[7, 0], [7, 14], [0, 7], [14, 7], [2, 2], [12, 2], [2, 12], [12, 12]] as const) orect(ctx, x, y, 2, 2, '#f59e0b')
+    ooval(ctx, 8, 8, 4, 4, '#facc15')
+  },
+  rain: (ctx) => {
+    ooval(ctx, 8, 5, 6, 3, '#94a3b8')
+    for (const x of [4, 8, 12] as const) ostroke(ctx, x, 10, x - 1, 13, 1, '#7dd3fc')
+  },
+  fog: (ctx) => {
+    for (let y = 3; y < 14; y += 4) ostroke(ctx, 2 + (y % 3), y, 13 - (y % 2), y, 1, '#cbd5e1')
+  },
+  ash: (ctx) => {
+    otri(ctx, 1, 14, 15, 14, 8, 4, '#57534e')
+    fill(ctx, 6, 5, 4, 2, '#f97316')
+    for (const [x, y] of [[4, 2], [9, 1], [12, 3]] as const) px(ctx, x, y, '#a8a29e')
+  },
+  sound: (ctx) => {
+    orect(ctx, 2, 6, 3, 4, '#e7e5e4')
+    otri(ctx, 5, 6, 10, 2, 10, 14, '#e7e5e4')
+    stroke(ctx, 12, 5, 13, 8, 1, '#f59e0b')
+    stroke(ctx, 13, 8, 12, 11, 1, '#f59e0b')
+  },
+  music: (ctx) => {
+    ooval(ctx, 4, 12, 2, 2, '#fde68a')
+    ooval(ctx, 11, 10, 2, 2, '#fde68a')
+    ostroke(ctx, 6, 12, 6, 3, 1, '#fde68a')
+    ostroke(ctx, 7, 11, 12, 4, 1, '#f59e0b')
+  },
+  export: (ctx) => {
+    orect(ctx, 2, 8, 12, 6, '#475569')
+    ostroke(ctx, 8, 10, 8, 3, 2, '#f59e0b')
+    otri(ctx, 4, 5, 12, 5, 8, 1, '#f59e0b')
+  },
+  import: (ctx) => {
+    orect(ctx, 2, 8, 12, 6, '#475569')
+    ostroke(ctx, 8, 1, 8, 7, 2, '#4ade80')
+    otri(ctx, 4, 6, 12, 6, 8, 10, '#4ade80')
+  },
+  steam: (ctx) => {
+    ooval(ctx, 8, 8, 6, 6, '#1e3a8a')
+    ooval(ctx, 10, 6, 2, 2, '#e0f2fe')
+    ooval(ctx, 5, 11, 1, 1, '#e0f2fe')
+    stroke(ctx, 6, 10, 9, 7, 1, '#e0f2fe')
+  },
+  alert: (ctx) => {
+    otri(ctx, 1, 14, 15, 14, 8, 1, '#f59e0b')
+    fill(ctx, 7, 5, 2, 5, '#1a2421')
+    fill(ctx, 7, 11, 2, 2, '#1a2421')
+  },
+}
+
+const cache = new Map<IconId, string>()
+
+/** Data URL PNG del icono (se genera una vez). */
+export function iconUrl(id: IconId): string {
+  const hit = cache.get(id)
+  if (hit) return hit
+  const c = createCanvas(SIZE, SIZE)
+  DRAW[id](ctx2d(c))
+  const url = c.toDataURL('image/png')
+  cache.set(id, url)
+  return url
+}
+
+/** `<img>` pixel art listo para la UI (clase `pix-icon`). */
+export function iconImg(id: IconId, extraClass = ''): HTMLImageElement {
+  const img = document.createElement('img')
+  img.className = extraClass ? `pix-icon ${extraClass}` : 'pix-icon'
+  img.src = iconUrl(id)
+  img.alt = ''
+  img.draggable = false
+  return img
+}

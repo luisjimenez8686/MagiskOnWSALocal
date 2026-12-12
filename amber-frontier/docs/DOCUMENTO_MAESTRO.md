@@ -1,7 +1,7 @@
 # Amber Frontier — Documento Maestro
 
 > Nombre provisional. Nunca usar la marca registrada «Jurassic» en código, textos, arte ni tiendas.
-> Última actualización: 2026-12-12 · Fase 2 (render procedural HD).
+> Última actualización: 2026-12-12 · Fase 3 (Tableta de Campo y verificación final).
 
 Juego idle de escritorio para Windows que vive pegado encima de la barra de tareas: un equipo de
 **4 especialistas humanos** sale de **expedición** a rescatar dinosaurios sin violencia y los lleva
@@ -64,10 +64,9 @@ amber-frontier/
   src/audio/       SoundSystem (efectos), MusicPlayer (lo-fi generativo + pistas locales),
                    AmbientSoundscape (lluvia tropical, viento del cañón, ceniza, brisa)
   src/game/        Lógica pura (ver §4)
-  src/render/      Renderer, escenarios, paper-doll de especialistas, dinosaurios HD (ver §7)
-  src/ui/          Panel «Tableta de Campo» (ver §8)
-  scaffold/        Módulos copiados de Taskbar Hero pendientes de adaptar en su fase
-                   (IconArt, StatsCard, caché del paper-doll); fuera de los tsconfig
+  src/render/      Renderer, escenarios, paper-doll de especialistas, dinosaurios HD, IconArt
+                   (iconos procedurales de la UI), StatsCard (tarjeta PNG 520x280) (ver §4b)
+  src/ui/          HUD + panel «Tableta de Campo» con 6 pestañas (ver §4c)
 ```
 
 ### Módulos reutilizados de Taskbar Hero
@@ -149,6 +148,32 @@ Solo lee el estado del juego y no asigna memoria por frame: todo se hornea al ar
 Depuración: con `?debug` en la URL, `window.amberDebug` expone el mundo en la consola (fase del día,
 clima, modo) para revisar el arte.
 
+## 4c. Interfaz (`src/ui/`)
+
+La UI es DOM sobre el canvas, en la zona transparente de 280 px. Solo lee el mundo y llama a sus
+métodos públicos (`setBiome`, `upgradeGear`, `upgradeFence`, `upgradePark`, `prepareEgg`,
+`useAbility`, `setLeader`, `rotateLeader`, `toggleMode`, `startPomodoro`…). Guardado, audio, Steam y
+Electron se piden a `main.ts` a través de `UiActions` (`ui/types.ts`). Todo botón, casilla y deslizador
+lleva `data-interactive`: el resto de la ventana sigue siendo click-through. Sin emojis: los iconos son
+de `render/IconArt.ts` (pixel art con contorno oscuro, `image-rendering: pixelated`).
+
+| Módulo | Qué hace |
+|---|---|
+| `Hud.ts` | Barra en el borde superior de la franja (zona de cielo, izquierda): botón de la Tableta, fondos con fondos/min, racha, cambio de modo (muestra el destino), rotar líder (nombre del líder) y Pomodoro (iniciar/cancelar con cuenta atrás). Se refresca a 4 Hz y solo toca el DOM si el texto cambió. |
+| `Tablet.ts` | Panel de 360x270 (pizarra `#1a2421`, ámbar `#f59e0b`) encima de la franja, con cabecera, 6 pestañas de icono y cuerpo con scroll interno. Actualiza números a 4 Hz; si llega un evento estructural (`progressChanged`, rescate, eclosión, foto, logro, modo) reconstruye la pestaña conservando el scroll. Ajustes no se reconstruye con el progreso (no corta un deslizador en uso). Se cierra al ocultar con Ctrl+Shift+H. |
+| `tabs/MapTab.ts` | Bioma y etapa en curso con barra, rescates, fase del día y clima; lista de los 6 biomas (ir, bloqueado con requisito, próximamente). |
+| `tabs/TeamTab.ts` | Habilidades automáticas on/off; por especialista: retrato paper-doll, nivel, barra de XP, energía, botón de habilidad, poner al frente y las 3 mejoras de equipo con su coste. |
+| `tabs/ParkTab.ts` | Nivel del santuario y su mejora, ingresos por minuto, incidente activo y recintos (ejemplares, raros, bienestar, cerca frente a la que pide la especie y su mejora). |
+| `tabs/LabTab.ts` | Huevo actual con barra y tiempo restante (más rápido con enfoque), cola 6/6 con miniaturas y ADN por especie con «Preparar». |
+| `tabs/AlbumTab.ts` | Fichas de las 6 especies (silueta si no se ha visto; fotos, mejor foto y momento, rescates, eclosiones y dato) y los 10 logros. |
+| `tabs/SettingsTab.ts` | Idioma (ES/EN, la UI se rehace al momento), efectos, paisaje sonoro, música (generativa o pistas propias, crepitar, sincronía con el Pomodoro), escenario completo/solo suelo, opacidad, atenuar al pasar el cursor, clima, actividad con nota de privacidad, abrir con Windows, Exportar/Importar partida, tarjeta PNG (guardar/copiar), estado de Steam y depuración (hitboxes, hora del día, Pomodoro de prueba de 10 s). |
+| `dom.ts`, `portraits.ts` | Ayudantes (`button`, `bar`, `toggle`, `slider`, `choice`, `setText`) y retratos horneados una vez como data URL. |
+
+`main.ts` conecta además: sonidos por evento (`SoundSystem`), paisaje sonoro por bioma/clima y
+música a 5 Hz, Rich Presence de Steam (cada 15 s como mucho) y logros, atenuado al pasar el cursor
+(`#game.dimmed`, solo con nada clicable debajo y la Tableta cerrada), importación validada con
+`parseSaveText` (una partida inválida se rechaza con aviso y no toca la actual).
+
 ## 5. Los 4 especialistas
 
 Caminan juntos en expedición: **1 líder** delante (+25 % a su propia contribución) y **3 en apoyo**.
@@ -217,7 +242,7 @@ Picos de Ceniza.
 - **Fase 0** — esqueleto clonado y este documento.
 - **Fase 1** (hecha) — núcleo jugable: especialistas, expedición, parque, incubadora, especies.
 - **Fase 2** (hecha) — render procedural: paper-doll de especialistas, 6 dinosaurios HD, escenarios y parque vivo.
-- **Fase 3** — panel «Tableta de Campo» (6 pestañas) y verificación final.
+- **Fase 3** (hecha) — HUD y panel «Tableta de Campo» (6 pestañas), audio, Steam, ajustes y verificación final.
 
 ## 11. Historial
 
@@ -230,3 +255,28 @@ Picos de Ceniza.
 - **Fase 2**: render procedural completo (paper-doll de especialistas con caché LRU, 6 dinosaurios HD
   con variante rara, escenarios de 3 planos por lugar y fase, clima, parque vivo con horizonte por
   nivel, visitantes y laboratorio). Espaciado del equipo a 42 px. Probado en navegador: sin errores.
+- **Fase 3**: `src/ui/` (HUD, Tableta de Campo 360x270 y 6 pestañas), `IconArt` y `StatsCard` propios,
+  `main.ts` con audio, música, paisajes sonoros, Steam, ajustes, Exportar/Importar y atenuado; se borra
+  `scaffold/`; 265 claves es/en. Verificado en navegador (Vite preview + Playwright): lógica a 30
+  actualizaciones/s, zona transparente sin `data-interactive` (click-through) y HUD/Tableta con él, 0
+  controles sin marcar, panel de 360x270, cambio de modo, guardado automático a los 10 s (JSON
+  `amber-frontier` v1), ES ⇄ EN al momento y 0 errores de consola. `taskbar-hero/` sin cambios.
+
+## 12. Probar en local
+
+```
+cd amber-frontier
+npm install          # solo la primera vez
+npm run dev          # Vite + Electron con recarga (ventana de 420 px sobre la barra de tareas)
+npm run typecheck    # los 3 tsconfig (renderer, Electron, lógica sin DOM)
+npm run build        # compila renderer + main + preload
+npm run dist:win     # en Windows: instalador NSIS + portable en release/
+```
+
+Qué comprobar: el botón de la Tableta (abajo a la izquierda, sobre el cielo de la franja) abre el panel;
+los clics fuera del HUD, del panel y de los elementos clicables de la franja pasan al escritorio;
+el botón de modo alterna Expedición y Parque; Ajustes → Idioma cambia toda la UI; Ctrl+Shift+H oculta
+la ventana (la simulación sigue a 1 Hz); la partida se guarda en `%APPDATA%/Amber Frontier/saves/save.json`
+(atómica, con `save.bak.1/2`). En navegador (`npx vite` y abrir con `?debug`) el guardado va a
+`localStorage` y `window.amberDebug` expone el mundo.
+

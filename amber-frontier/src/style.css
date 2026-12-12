@@ -23,16 +23,3 @@ body {
 #game { transition: opacity 0.35s ease; }
 #game.dimmed { opacity: 0.3; }
 
-/* Botón provisional de modo (Fase 1): encima de la franja de 140 px, a la derecha. */
-.af-mode-btn {
-  position: fixed;
-  right: 12px;
-  bottom: 146px;
-  font: 11px monospace;
-  color: #f59e0b;
-  background: #1a2421;
-  border: 1px solid #f59e0b;
-  border-radius: 4px;
-  padding: 3px 8px;
-  cursor: pointer;
-}

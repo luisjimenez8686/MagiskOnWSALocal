@@ -1,17 +1,31 @@
 import './style.css'
+import './ui/ui.css'
+import { STEAM_OFFLINE } from '../shared/ipc'
+import { AmbientSoundscape } from './audio/AmbientSoundscape'
+import { MusicPlayer } from './audio/MusicPlayer'
+import { SoundSystem, type SoundName } from './audio/SoundSystem'
 import { GameLoop } from './engine/GameLoop'
+import { MusicSystem, trackNameFromPath, type MusicTrack } from './game/audio/MusicSystem'
 import { GAME_HEIGHT, HIDDEN_TICK_MS, SAVE } from './game/config'
+import type { GameEvent as FxEvent } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
 import { parseSaveText } from './game/SaveSystem'
-import { getLocale, LOCALE_INFO, resolveLocale, setLocale, t } from './i18n'
+import type { Settings } from './game/Settings'
+import { BIOMES } from './game/world/biomes'
+import { getLocale, LOCALE_INFO, onLocaleChange, resolveLocale, setLocale, t } from './i18n'
 import { ClickThroughController } from './input/ClickThroughController'
 import { PointerInput } from './input/PointerInput'
 import { createSaveStore } from './platform/SaveStore'
+import { createSteamBridge, type SteamSource } from './platform/SteamBridge'
 import { Renderer } from './render/Renderer'
+import { renderStatsCard } from './render/StatsCard'
+import { Hud } from './ui/Hud'
+import { Tablet } from './ui/Tablet'
+import type { UiActions } from './ui/types'
 
 /**
- * Fase 1: la simulación completa (GameWorld) conectada al bucle, al guardado y al click-through.
- * Fase 2: el dibujo lo hace `Renderer` (escenarios, especialistas paper-doll, dinosaurios HD, parque).
+ * Arranque del renderer: simulación (GameWorld) + dibujo (Renderer) + UI (Tableta de Campo y HUD)
+ * + plataforma (guardado atómico, Steam, audio). La lógica no conoce el DOM: aquí se conecta todo.
  */
 const found = document.querySelector<HTMLCanvasElement>('#game')
 if (!found) throw new Error('Falta #game en index.html')
@@ -20,6 +34,7 @@ canvas.style.height = `${GAME_HEIGHT}px`
 const ctx2d = canvas.getContext('2d')
 if (!ctx2d) throw new Error('Canvas 2D no disponible')
 const ctx: CanvasRenderingContext2D = ctx2d
+const uiRoot = document.querySelector<HTMLDivElement>('#ui-root') ?? document.body
 
 const bridge = window.amberFrontier
 const saveStore = createSaveStore(bridge, window.localStorage, SAVE.key)
@@ -31,12 +46,6 @@ const loaded = parseSaveText((await saveStore.load()).text)
 if (loaded) world.load(loaded, Date.now())
 setLocale(resolveLocale(world.settings.locale, navigator.language))
 document.documentElement.lang = LOCALE_INFO[getLocale()].htmlLang
-const syncMain = (): void => {
-  const s = world.settings
-  bridge?.syncSettings({ muted: s.muted, activityEnabled: s.activityEnabled, openAtLogin: s.openAtLogin, locale: getLocale() })
-}
-syncMain()
-if (world.offlineReport) world.toasts.push(t('toast.offline'), t('toast.offlineText', { n: Math.floor(world.offlineReport.funds) }), '#f59e0b', 8)
 
 function saveText(): string {
   return JSON.stringify(world.toSaveData(Date.now()))
@@ -44,45 +53,235 @@ function saveText(): string {
 function persist(): void {
   saveStore.write(saveText())
 }
-
-// Botón provisional de modo (la Tableta de Campo llega en la Fase 3).
-const uiRoot = document.querySelector<HTMLDivElement>('#ui-root')
-const modeBtn = document.createElement('button')
-modeBtn.className = 'af-mode-btn'
-modeBtn.setAttribute('data-interactive', '')
-const refreshModeBtn = (): void => {
-  modeBtn.textContent = t(world.mode === 'expedition' ? 'mode.park' : 'mode.expedition')
+const syncMain = (): void => {
+  const s = world.settings
+  bridge?.syncSettings({ muted: s.muted, activityEnabled: s.activityEnabled, openAtLogin: s.openAtLogin, locale: getLocale() })
 }
-modeBtn.addEventListener('click', () => {
-  world.toggleMode()
-  refreshModeBtn()
-})
-refreshModeBtn()
-uiRoot?.append(modeBtn)
 
+// ---------- Audio ----------
+const sound = new SoundSystem()
+const soundscape = new AmbientSoundscape()
+const music = new MusicSystem(world.rng)
+const musicReader = typeof bridge?.readMusicFile === 'function' ? (p: string) => bridge.readMusicFile(p) : null
+const musicPlayer = new MusicPlayer(musicReader, (track) => music.dropTrack(track.id))
+function rebuildTracks(): void {
+  const custom: MusicTrack[] = musicReader
+    ? world.settings.musicTracks.map((p) => ({ id: `c:${p}`, name: trackNameFromPath(p), kind: 'custom', ref: p }))
+    : []
+  music.setTracks(custom)
+}
+
+const ABILITY_SOUND: Readonly<Record<string, SoundName>> = { flare: 'ultHoly', calmProtocol: 'bardSong', burst: 'ultArrowRain', scan: 'telegraph' }
+function soundFor(e: FxEvent): SoundName | null {
+  switch (e.type) {
+    case 'click': return 'click'
+    case 'track': return 'pickup'
+    case 'dna': return 'pickup'
+    case 'photo': return 'parry'
+    case 'rescue': return 'loot'
+    case 'hatch': return e.rare ? 'questReady' : 'build'
+    case 'levelUp': return 'levelUp'
+    case 'ability': return ABILITY_SOUND[e.id] ?? null
+    case 'incident': return 'telegraph'
+    case 'incidentResolved': return 'parryPerfect'
+    case 'coin': return 'coin'
+    case 'complete': return 'guildChest'
+    case 'achievement': return 'questReady'
+    case 'pomodoroDone': return 'pomodoroBoss'
+    default: return null
+  }
+}
+
+/** Aplica los ajustes a todo lo que no es lógica (audio, render, CSS). */
+function applySettings(): void {
+  const s = world.settings
+  sound.setVolume(s.volume)
+  sound.setMuted(s.muted)
+  music.applyPrefs(s)
+  renderer.debugHitboxes = s.debugHitboxes
+  if (s.muted || s.musicMuted) music.pause()
+}
+
+// ---------- Steam ----------
+const steam = createSteamBridge(bridge)
+const achievementListeners: ((id: string) => void)[] = []
+const steamSource: SteamSource = {
+  unlockedAchievements: () => world.achievements.list(),
+  onAchievement: (fn) => achievementListeners.push(fn),
+  presence: () => {
+    const biome = BIOMES[world.expedition.biome].name
+    return {
+      statusText: world.pomodoro.isFocus
+        ? t('steam.presence.pomodoro', { biome })
+        : world.mode === 'park'
+          ? t('steam.presence.park', { level: world.park.state.level })
+          : t('steam.presence.expedition', { biome, stage: world.expedition.state.stage }),
+    }
+  },
+}
+void steam.attach(steamSource)
+
+// ---------- UI: Tableta de Campo + HUD ----------
+function changeSettings(patch: Partial<Settings>): void {
+  const prevLocale = world.settings.locale
+  world.settings = { ...world.settings, ...patch }
+  applySettings()
+  if (patch.locale !== undefined && patch.locale !== prevLocale && patch.locale !== null) setLocale(patch.locale)
+  syncMain()
+  persist()
+}
+
+async function importSave(): Promise<void> {
+  const r = await saveStore.importSave()
+  if (r.canceled) return
+  const g = r.ok ? parseSaveText(r.data) : null
+  if (!g) {
+    world.toasts.push(t('toast.importFailed'), t('toast.importFailedText'), '#f87171', 5)
+    return
+  }
+  world.load(g, Date.now())
+  world.offlineReport = null
+  setLocale(resolveLocale(world.settings.locale, navigator.language))
+  applySettings()
+  rebuildTracks()
+  syncMain()
+  saveStore.writeNow(saveText())
+  tablet.rebuild()
+  hud.relabel()
+  world.toasts.push(t('toast.imported'), '', '#f59e0b', 4)
+}
+
+function cardDataUrl(): string {
+  return renderStatsCard(world).toDataURL('image/png')
+}
+
+const actions: UiActions = {
+  setSettings: changeSettings,
+  exportSave: () => {
+    void saveStore.exportSave(saveText()).then((r) => {
+      if (r.ok) world.toasts.push(t('toast.exported'), '', '#f59e0b', 3)
+    })
+  },
+  importSave: () => void importSave(),
+  exportCard: () => {
+    const url = cardDataUrl()
+    if (bridge) {
+      void bridge.savePng(url, 'amber-frontier-card.png').then((ok) => {
+        if (ok) world.toasts.push(t('toast.cardSaved'), '', '#f59e0b', 3)
+      })
+    } else {
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'amber-frontier-card.png'
+      a.click()
+    }
+  },
+  copyCard: () => {
+    void bridge?.copyImage(cardDataUrl()).then((ok) => {
+      if (ok) world.toasts.push(t('toast.cardCopied'), '', '#f59e0b', 3)
+    })
+  },
+  pickMusic: () => {
+    if (typeof bridge?.pickMusicFiles !== 'function') return
+    void bridge.pickMusicFiles().then((picked) => {
+      if (picked.length === 0) return
+      changeSettings({ musicTracks: [...new Set([...world.settings.musicTracks, ...picked])], musicSource: 'local', musicMuted: false })
+      rebuildTracks()
+      music.play()
+      tablet.rebuild()
+    })
+  },
+  steamStatus: () => (bridge ? steam.status : STEAM_OFFLINE),
+  desktop: bridge !== undefined,
+}
+
+const hud = new Hud(uiRoot, world, () => tablet.toggle())
+const tablet = new Tablet(uiRoot, { world, actions }, (open) => hud.setTabletOpen(open))
+onLocaleChange((l) => {
+  document.documentElement.lang = LOCALE_INFO[l].htmlLang
+  tablet.rebuild()
+  hud.relabel()
+})
+
+applySettings()
+rebuildTracks()
+syncMain()
+if (!world.settings.muted && !world.settings.musicMuted) music.play()
+if (typeof bridge?.onMusicToggle === 'function') {
+  bridge.onMusicToggle(() => {
+    music.applyPrefs(world.settings)
+    music.toggle()
+  })
+}
+if (world.offlineReport) world.toasts.push(t('toast.offline'), t('toast.offlineText', { n: Math.floor(world.offlineReport.funds) }), '#f59e0b', 8)
+
+// ---------- Entrada y click-through ----------
 const clickThrough = new ClickThroughController((interactive) => bridge?.setInteractive(interactive))
 const gameTop = (): number => window.innerHeight - GAME_HEIGHT
 clickThrough.addHitTester((x, y) => y >= gameTop() && world.isInteractiveAt(x, y - gameTop()))
 new PointerInput(canvas, (x, y) => world.click(x, y))
 bridge?.onActivityPulse(() => world.activityPulse())
 
+/** Atenuar con el cursor encima de la franja, sin nada clicable debajo y con la Tableta cerrada. */
+function updateDim(): void {
+  const c = clickThrough.cursorPos
+  const dim = world.settings.dimOnHover && !tablet.isOpen && c !== null && c.y >= gameTop() && !clickThrough.isInteractive
+  if (canvas.classList.contains('dimmed') !== dim) canvas.classList.toggle('dimmed', dim)
+}
+
+function handleEvent(e: FxEvent): void {
+  renderer.onEvent(e)
+  tablet.onEvent(e)
+  const s = soundFor(e)
+  if (s) sound.play(s)
+  if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)
+}
+
+// ---------- Bucle ----------
 let saveTimer = 0
+let uiTimer = 0
+let audioTimer = 0
+let hidden = false
 const loop = new GameLoop({
   update: (dt) => {
     world.update(dt, Date.now())
-    for (const e of world.events.drain()) renderer.onEvent(e)
+    for (const e of world.events.drain()) handleEvent(e)
     saveTimer += dt
     if (saveTimer >= SAVE.intervalSeconds) {
       saveTimer = 0
       persist()
     }
+    uiTimer += dt
+    if (uiTimer >= 0.25) {
+      uiTimer = 0
+      hud.update()
+      tablet.tick()
+    }
+    audioTimer += dt
+    if (audioTimer >= 0.2) {
+      audioTimer = 0
+      tickAudio()
+      steam.updatePresence(steamSource, Date.now())
+    }
     clickThrough.evaluate()
+    updateDim()
   },
-  render: () => draw(),
+  render: () => renderer.draw(ctx, world),
 })
 
-function draw(): void {
-  renderer.draw(ctx, world)
+function tickAudio(): void {
+  const s = world.settings
+  music.applyPrefs(s)
+  music.syncPomodoro(world.pomodoro.state)
+  musicPlayer.sync(music, world.dayNight.isNight, s.muted || paused)
+  soundscape.update({
+    biome: world.mode === 'park' ? 'park' : world.expedition.biome,
+    weather: world.weather.kind,
+    enabled: s.ambientOn,
+    muted: s.muted,
+    volume: s.ambientVolume,
+    quiet: paused || hidden || world.pomodoro.state === 'break',
+  })
 }
 
 function resize(): void {
@@ -94,17 +293,19 @@ function resize(): void {
 window.addEventListener('resize', resize)
 resize()
 
+// ---------- Oculto (Ctrl+Shift+H) / pausa: tick de 1 Hz sin dibujar ----------
 let hiddenTimer: number | null = null
 let paused = false
 function applyRunState(): void {
-  const visible = document.visibilityState === 'visible'
-  clickThrough.setEnabled(!paused)
+  const visible = document.visibilityState === 'visible' && !hidden
+  clickThrough.setEnabled(!paused && !hidden)
   if (!paused && visible) loop.start()
   else loop.stop()
   if (!paused && !visible && hiddenTimer === null) {
     hiddenTimer = window.setInterval(() => {
       world.hiddenTick(HIDDEN_TICK_MS / 1000, Date.now())
-      world.events.drain()
+      for (const e of world.events.drain()) if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)
+      tickAudio()
     }, HIDDEN_TICK_MS)
   } else if ((paused || visible) && hiddenTimer !== null) {
     window.clearInterval(hiddenTimer)
@@ -114,9 +315,17 @@ function applyRunState(): void {
 bridge?.onSetPaused((v) => {
   paused = v
   applyRunState()
+  tickAudio()
+})
+bridge?.onSetHidden((v) => {
+  hidden = v
+  if (v) tablet.close()
+  applyRunState()
+  tickAudio()
 })
 bridge?.onSetMuted((muted) => {
   world.settings = { ...world.settings, muted }
+  applySettings()
   persist()
 })
 document.addEventListener('visibilitychange', applyRunState)
