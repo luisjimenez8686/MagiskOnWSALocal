@@ -18,6 +18,7 @@ export const BIOMES: readonly BiomeDef[] = [
   { id: 'tundra', get name() { return t('biome.tundra.name') }, ambient: 'snow' },
   { id: 'coast', get name() { return t('biome.coast.name') }, ambient: 'bubbles' },
   { id: 'astral', get name() { return t('biome.astral.name') }, ambient: 'stardust' },
+  { id: 'void', get name() { return t('biome.void.name') }, ambient: 'stardust' },
 ]
 
 /** Ciclo lineal clásico (guardados antiguos por oleadas): solo los 4 biomas originales. */

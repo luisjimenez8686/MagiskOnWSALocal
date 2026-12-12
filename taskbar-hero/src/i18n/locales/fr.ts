@@ -1643,4 +1643,6 @@ export const fr: PartialDictionary = {
   "codex.page.astral_citadel.1.text": "Selene apprit à lire les étoiles ici. La nuit où elle vit l'éclipse sur la carte du ciel, elle brisa le télescope.",
   "codex.page.astral_citadel.2.title": "La porte derrière le roi",
   "codex.page.astral_citadel.2.text": "Le Roi Éclipsé ne vola pas la lumière par ambition : il s'en servit pour sceller une porte. Derrière attend le Trône du Néant.",
+  "settings.debug.banter": "Forcer une réplique",
+  "biome.void.name": "Trône du Néant",
 }

@@ -280,4 +280,6 @@ export const enExpansion: Record<keyof typeof esExpansion, string> = {
   "codex.page.astral_citadel.1.text": "Selene learned to read stars here. The night she saw the eclipse on the star map, she broke the telescope.",
   "codex.page.astral_citadel.2.title": "The Door Behind the King",
   "codex.page.astral_citadel.2.text": "The Eclipsed King didn't steal the light out of ambition: he used it to seal a door. Behind it waits the Void Throne.",
+  "settings.debug.banter": "Force banter",
+  "biome.void.name": "Void Throne",
 }

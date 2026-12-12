@@ -940,7 +940,8 @@ Reacciones Elementales del Trío y Reliquias de Expedición (d0935fa) · fase 2 
 Guarnición con tope de producción de 12 h (afda19d) · fase 3 Auto-Herrería, Alquimia del Bastión y Perfiles de equipo
 (3a25ef5) · fase 4 Tareas del día con ciclo de descanso, Inspiración del Escriba, atenuar al pasar el ratón y paisajes sonoros
 (0a624ce) · fase 5 Charlas del trío, Pergamino del día, Códice de Fray Ondo, **Trono del Vacío jugable** y **Libro Segundo**
-(e575193). Detalle en §18.
+(e575193). Detalle en §18. Cierre AM: el bioma `void` faltaba en `BIOMES` y el Trono del Vacío se veía con el escenario
+del Bosque; ya usa su cielo eclipsado, suelo y ambiente propios. Botón de depuración «Forzar charla» en Ajustes.
 
 ---
 

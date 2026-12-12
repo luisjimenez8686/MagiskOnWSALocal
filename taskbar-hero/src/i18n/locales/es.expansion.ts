@@ -278,4 +278,6 @@ export const esExpansion = {
   "codex.page.astral_citadel.1.text": "Selene aprendió a leer estrellas aquí. La noche que vio el eclipse en el mapa del cielo, rompió el telescopio.",
   "codex.page.astral_citadel.2.title": "La puerta tras el rey",
   "codex.page.astral_citadel.2.text": "El Rey Eclipsado no robó la luz por ambición: la usó para sellar una puerta. Detrás espera el Trono del Vacío.",
+  "settings.debug.banter": "Forzar charla",
+  "biome.void.name": "Trono del Vacío",
 }

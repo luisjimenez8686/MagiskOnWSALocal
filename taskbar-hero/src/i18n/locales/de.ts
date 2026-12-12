@@ -1643,4 +1643,6 @@ export const de: PartialDictionary = {
   "codex.page.astral_citadel.1.text": "Selene lernte hier die Sterne zu lesen. In der Nacht, als sie die Finsternis auf der Himmelskarte sah, zerbrach sie das Fernrohr.",
   "codex.page.astral_citadel.2.title": "Die Tür hinter dem König",
   "codex.page.astral_citadel.2.text": "Der Verfinsterte König stahl das Licht nicht aus Ehrgeiz: er versiegelte damit eine Tür. Dahinter wartet der Thron der Leere.",
+  "settings.debug.banter": "Plauderei erzwingen",
+  "biome.void.name": "Thron der Leere",
 }

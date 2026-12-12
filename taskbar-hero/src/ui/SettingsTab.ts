@@ -320,6 +320,7 @@ export class SettingsTab implements Tab {
         debug('settings.debug.mastery', () => world.debugMastery()),
         debug('settings.debug.resources', () => world.debugGiveResources()),
         debug('settings.debug.tenDrops', () => world.debugTenDrops()),
+        debug('settings.debug.banter', () => world.forceBanter()),
         debug('settings.debug.itemDefs', () => exportItemDefs()),
       ),
       h('label', { class: 'row' }, this.sunday, h('span', { class: 'grow' }, tx('settings.debug.sunday'))),

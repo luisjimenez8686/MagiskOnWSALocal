@@ -1643,4 +1643,6 @@ export const pt: PartialDictionary = {
   "codex.page.astral_citadel.1.text": "Selene aprendeu a ler estrelas aqui. Na noite em que viu o eclipse no mapa celeste, quebrou o telescópio.",
   "codex.page.astral_citadel.2.title": "A porta atrás do rei",
   "codex.page.astral_citadel.2.text": "O Rei Eclipsado não roubou a luz por ambição: usou-a para selar uma porta. Atrás dela espera o Trono do Vazio.",
+  "settings.debug.banter": "Forçar conversa",
+  "biome.void.name": "Trono do Vazio",
 }
