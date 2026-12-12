@@ -7,6 +7,9 @@ import { newAutoForgeState, parseAutoForge, type AutoForgeState } from './AutoFo
 import { newAlchemyState, parseAlchemy, type AlchemyState } from './AlchemySystem'
 import { newLoadoutState, parseLoadouts, type LoadoutState } from './LoadoutSystem'
 import { newDeskState, parseDesk, type DeskState } from './DeskSystem'
+import { newCodexState, parseCodex, type CodexState } from './CodexSystem'
+import { newDayLog, parseDayLog, type DayLog } from './DayLog'
+import { newBookTwoState, parseBookTwo, type BookTwoState } from './story/BookTwo'
 
 /** Despliegue del ejército: total (come y ataca siempre) o Guarnición (solo contra Élites/Jefes). */
 export type ArmyMode = 'full' | 'garrison'
@@ -31,6 +34,12 @@ export interface ExpansionState {
   alchemy: AlchemyState
   loadouts: LoadoutState
   desk: DeskState
+  /** Páginas Perdidas del Códice (persisten al Ascender). */
+  codex: CodexState
+  /** Diario de hoy para el Pergamino del día. */
+  dayLog: DayLog
+  /** Decisión del Libro Segundo. */
+  book2: BookTwoState
 }
 
 export function newExpansionState(): ExpansionState {
@@ -45,6 +54,9 @@ export function newExpansionState(): ExpansionState {
     alchemy: newAlchemyState(),
     loadouts: newLoadoutState(),
     desk: newDeskState(),
+    codex: newCodexState(),
+    dayLog: newDayLog(),
+    book2: newBookTwoState(),
   }
 }
 
@@ -75,5 +87,8 @@ export function parseExpansion(v: unknown): ExpansionState {
     alchemy: parseAlchemy(o['alchemy']),
     loadouts: parseLoadouts(o['loadouts']),
     desk: parseDesk(o['desk']),
+    codex: parseCodex(o['codex']),
+    dayLog: parseDayLog(o['dayLog']),
+    book2: parseBookTwo(o['book2']),
   }
 }

@@ -656,11 +656,12 @@ export class CombatSystem {
       this.fx.particles.puff(enemy.centerX, enemy.centerY, REGEN_COLORS, 6, enemy.width / 3)
       this.fx.text(`+${healed}`, enemy.centerX, enemy.bounds.y - 4, 'heal', '#86efac')
     }
-    if (enemy.def.ability === 'eclipse') {
+    if (enemy.def.ability === 'eclipse' || enemy.def.ability === 'voidEclipse') {
+      const sovereign = enemy.def.ability === 'voidEclipse'
       enemy.abilityTimer += dt
-      if (enemy.abilityTimer >= BOSS_TUNING.eclipseInterval) {
+      if (enemy.abilityTimer >= (sovereign ? BOSS_TUNING.voidEclipseInterval : BOSS_TUNING.eclipseInterval)) {
         enemy.abilityTimer = 0
-        const added = enemy.addShield(BOSS_TUNING.eclipseShieldRatio)
+        const added = enemy.addShield(sovereign ? BOSS_TUNING.voidEclipseShieldRatio : BOSS_TUNING.eclipseShieldRatio)
         this.fx.particles.puff(enemy.centerX, enemy.centerY, ECLIPSE_COLORS, 12, enemy.width / 2)
         this.fx.text(`Eclipse +${added}`, enemy.centerX, enemy.bounds.y - 4, 'info', '#c4b5fd')
       }
@@ -776,7 +777,7 @@ export class CombatSystem {
     const eq = this.hooks.equipment()
     // Defensa de la armadura (tope 60%) y resistencia a jefes.
     const reduction = (1 - eq.defensePercent) * (enemy.def.isBoss ? 1 - eq.bossResistPercent : 1)
-    let damage = Math.max(1, Math.round(this.rollDamage(enemy.attack) * tidal * mult * (crit ? HERO_BASE.critMultiplier : 1) * reduction))
+    let damage = Math.max(1, Math.round(this.rollDamage(enemy.attack) * tidal * mult * (crit ? HERO_BASE.critMultiplier + (enemy.mods.critDamage ?? 0) : 1) * reduction))
     if (hero.shield > 0) {
       const absorbed = Math.min(hero.shield, damage)
       hero.shield -= absorbed

@@ -39,6 +39,7 @@ export const BIOME_YIELDS: Readonly<Record<BiomeId, Readonly<Partial<ResourceBag
   tundra: { stone: 1, wheat: 1 },
   coast: { wheat: 2, wood: 1 },
   astral: { stone: 1, wheat: 1, wood: 1 },
+  void: { stone: 2, wood: 1 },
 }
 
 export const RESOURCE_DROPS = {
@@ -158,6 +159,7 @@ export const CITIES: Readonly<Record<PlayableRegionId, CityDef>> = {
   tundra: { region: 'tundra', get name() { return t('kd.tundra.name') }, bonus: 'hp', perLevel: 0.03 },
   abyssal_coast: { region: 'abyssal_coast', get name() { return t('kd.abyssal_coast.name') }, bonus: 'wheatProd', perLevel: 0.1 },
   astral_citadel: { region: 'astral_citadel', get name() { return t('kd.astral_citadel.name') }, bonus: 'xp', perLevel: 0.04 },
+  void_throne: { region: 'void_throne', get name() { return t('kd.void_throne.name') }, bonus: 'attack', perLevel: 0.04 },
 }
 
 /** Todas las ciudades dan además +2% de oro por nivel. */

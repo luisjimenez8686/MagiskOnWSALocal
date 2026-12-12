@@ -92,6 +92,7 @@ export function newExpeditionState(): ExpeditionState {
       tundra: newRegionProgress(false),
       abyssal_coast: newRegionProgress(false),
       astral_citadel: newRegionProgress(false),
+      void_throne: newRegionProgress(false),
     },
     crisisDate: '',
     crisisRegion: null,
@@ -239,8 +240,10 @@ export class ExpeditionSystem {
   /** ¿Se cumple la condición de desbloqueo? (cualquiera de sus requisitos). */
   meetsUnlock(id: PlayableRegionId, heroLevel: number): boolean {
     const c = REGIONS[id].unlockCondition
-    if (c.heroLevel === undefined && c.seals === undefined && c.expeditionsIn === undefined) return true
+    if (c.heroLevel === undefined && c.seals === undefined && c.expeditionsIn === undefined && c.sealOf === undefined) return true
     if (c.heroLevel !== undefined && heroLevel >= c.heroLevel) return true
+    // Requisito compuesto: Sello de esa región Y haber Ascendido (Trono del Vacío).
+    if (c.sealOf !== undefined && this.state.regions[c.sealOf].sealObtained && (c.ascensions === undefined || this.state.ascended)) return true
     if (c.seals !== undefined && this.seals >= c.seals) return true
     const e = c.expeditionsIn
     return e !== undefined && this.state.regions[e.region].expeditionsCompleted >= e.count

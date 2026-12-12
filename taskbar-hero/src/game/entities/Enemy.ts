@@ -28,6 +28,8 @@ export interface EnemyMods {
   shieldRatio: number
   damageMult: number
   critChance: number
+  /** Daño crítico extra de los enemigos (Eco del Vacío). */
+  critDamage?: number
 }
 
 export const NO_MODS: Readonly<EnemyMods> = {

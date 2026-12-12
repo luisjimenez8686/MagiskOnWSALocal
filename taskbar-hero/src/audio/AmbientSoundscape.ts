@@ -36,6 +36,10 @@ function mix(biome: BiomeId, weather: WeatherKind): Record<Layer, number> {
   if (biome === 'volcano') m.embers = 0.7
   if (biome === 'coast') m.waves = 0.75
   if (biome === 'catacombs') m.wind = 0.25
+  if (biome === 'void') {
+    m.wind = 0.4
+    m.embers = 0.25
+  }
   if (weather === 'storm') {
     m.rain = 0.9
     m.breeze *= 0.4

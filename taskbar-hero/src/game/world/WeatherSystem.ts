@@ -31,6 +31,7 @@ export const WEATHER_WEIGHTS: Readonly<Record<BiomeId, Partial<Record<WeatherKin
   tundra: { clear: 30, blizzard: 55, fog: 15 },
   coast: { clear: 30, storm: 45, fog: 25 },
   astral: { clear: 55, fog: 20, storm: 25 },
+  void: { clear: 45, fog: 30, storm: 25 },
 }
 
 export const WEATHER_INFO: Readonly<Record<WeatherKind, { icon: string; name: string; color: string }>> = {

@@ -18,6 +18,8 @@ export interface UiCallbacks {
   onResetGame(): void
   playClick(): void
   openStatsCard(): void
+  /** Pergamino del día (resumen exportable de hoy). */
+  openDayScroll(): void
   /** Abre un acto de la Crónica del Reino en el diálogo. */
   openStory(actId: string): void
   twitch: TwitchControl | null

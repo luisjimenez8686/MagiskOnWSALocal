@@ -7,14 +7,13 @@ import type { BiomeId } from './BiomeSystem'
  * independiente y su botín especializado.
  */
 
-export type PlayableRegionId = 'forest' | 'catacombs' | 'volcano' | 'tundra' | 'abyssal_coast' | 'astral_citadel'
-export type FutureRegionId = 'void_throne'
-export type RegionId = PlayableRegionId | FutureRegionId
+export type PlayableRegionId = 'forest' | 'catacombs' | 'volcano' | 'tundra' | 'abyssal_coast' | 'astral_citadel' | 'void_throne'
+export type RegionId = PlayableRegionId
 
 export type LootSlot = 'weapon' | 'armor' | 'tool'
 
 /** Mecánica única de combate de cada región (la aplica Enemy/CombatSystem). */
-export type WorldMechanic = 'ambush' | 'undying' | 'volcanic_fury' | 'frost_barrier' | 'abyssal_tide' | 'astral_rift' | 'none'
+export type WorldMechanic = 'ambush' | 'undying' | 'volcanic_fury' | 'frost_barrier' | 'abyssal_tide' | 'astral_rift' | 'void_echo' | 'none'
 
 export interface MechanicDef {
   name: string
@@ -31,6 +30,10 @@ export interface MechanicDef {
   damageMult: number
   /** Crítico extra para AMBOS bandos (los enemigos solo critican con esta mecánica). */
   critBonus: number
+  /** Daño crítico extra para AMBOS bandos (fracción; Eco del Vacío +20 %). */
+  critDamageBonus?: number
+  /** Daño extra SOLO de los enemigos (Eco del Vacío +30 %). */
+  enemyDamageMult?: number
 }
 
 export const MECHANICS: Readonly<Record<WorldMechanic, MechanicDef>> = {
@@ -88,6 +91,16 @@ export const MECHANICS: Readonly<Record<WorldMechanic, MechanicDef>> = {
     },
     enemyHpMult: 1, enemyAttackSpeedMult: 1, enemyRegenRatio: 0, enemyShieldRatio: 0.1, damageMult: 1.25, critBonus: 0.05,
   },
+  void_echo: {
+    get name() {
+      return t('rg.void_echo.name')
+    },
+    get description() {
+      return t('rg.void_echo.description')
+    },
+    enemyHpMult: 1, enemyAttackSpeedMult: 1, enemyRegenRatio: 0, enemyShieldRatio: 0.15, damageMult: 1, critBonus: 0.05,
+    critDamageBonus: 0.2, enemyDamageMult: 1.3,
+  },
   none: {
     name: '—',
     description: '',
@@ -101,6 +114,9 @@ export interface UnlockCondition {
   seals?: number
   /** Expediciones completadas en otra región. */
   expeditionsIn?: { region: PlayableRegionId; count: number }
+  /** Requisito compuesto (Y): el Sello de esa región junto con N Ascensiones. */
+  sealOf?: PlayableRegionId
+  ascensions?: number
   /** Texto para la tarjeta del mapa cuando aún está bloqueada. */
   label: string
 }
@@ -369,27 +385,38 @@ export const REGIONS: Readonly<Record<RegionId, RegionDefinition>> = {
     get shortName() {
       return t('regions.void_throne.short')
     },
-    icon: '🕳️',
+    icon: '',
     get crisisTitle() {
       return t('rg.void_throne.crisisTitle')
     },
-    biomeId: 'astral',
+    biomeId: 'void',
     mapCoords: { x: 36, y: 10 },
-    unlockCondition: { get label() { return t('rg.void_throne.label') } },
-    lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1, rarityBonusBossOnly: false, xpMult: 1 },
-    worldMechanic: 'none',
-    seal: '—',
-    bossNarrative: { introLine: '', defeatLine: '' },
-    storyChapters: { chapter1: '', chapter2: '', chapterAscended: '' },
+    unlockCondition: { heroLevel: 24, sealOf: 'astral_citadel', ascensions: 1, get label() { return t('rg.void_throne.label') } },
+    lootBias: { slotWeights: BALANCED_SLOTS, rarityBonusMultiplier: 1.45, rarityBonusBossOnly: false, xpMult: 1.3, celestialChance: 0.02 },
+    worldMechanic: 'void_echo',
+    get seal() {
+      return t('rg.void_throne.seal')
+    },
+    bossNarrative: {
+      get introLine() { return t('rg.void_throne.bossNarrative.introLine') },
+      get defeatLine() { return t('rg.void_throne.bossNarrative.defeatLine') },
+    },
+    storyChapters: {
+      get chapter1() { return t('rg.void_throne.storyChapters.chapter1') },
+      get chapter2() { return t('rg.void_throne.storyChapters.chapter2') },
+      get chapterAscended() { return t('rg.void_throne.storyChapters.chapterAscended') },
+    },
     powerOffset: 12,
-    comingSoon: true,
+    comingSoon: false,
   },
 }
 
-export const PLAYABLE_REGIONS: readonly PlayableRegionId[] = ['forest', 'catacombs', 'volcano', 'tundra', 'abyssal_coast', 'astral_citadel']
+export const PLAYABLE_REGIONS: readonly PlayableRegionId[] = ['forest', 'catacombs', 'volcano', 'tundra', 'abyssal_coast', 'astral_citadel', 'void_throne']
+/** Las 6 regiones del Libro Primero (logro de 6 Sellos, Páginas Perdidas). */
+export const BOOK_ONE_REGIONS: readonly PlayableRegionId[] = ['forest', 'catacombs', 'volcano', 'tundra', 'abyssal_coast', 'astral_citadel']
 /** Las 4 regiones del mapa original (migración de guardados por oleadas). */
 export const CLASSIC_REGIONS: readonly PlayableRegionId[] = ['forest', 'catacombs', 'volcano', 'tundra']
-export const ALL_REGIONS: readonly RegionId[] = [...PLAYABLE_REGIONS, 'void_throne']
+export const ALL_REGIONS: readonly RegionId[] = PLAYABLE_REGIONS
 
 /** Rutas punteadas del mapa (pares de nodos). */
 export const MAP_ROUTES: ReadonlyArray<readonly [RegionId, RegionId]> = [
@@ -433,4 +460,5 @@ export const REGION_OF_BIOME: Readonly<Record<BiomeId, PlayableRegionId>> = {
   tundra: 'tundra',
   coast: 'abyssal_coast',
   astral: 'astral_citadel',
+  void: 'void_throne',
 }

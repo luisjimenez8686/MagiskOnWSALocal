@@ -98,6 +98,9 @@ const ARMY_SHOWN: number[] = [0, 0, 0, 0, 0]
 const INSPIRE_COLOR = '#fde68a'
 
 export class Renderer {
+  private banterKey = ''
+  private banterText = ''
+  private banterWidth = 0
   /** Contexto de destino actual (se cambia al buffer durante el fundido de escena). */
   private ctx: CanvasRenderingContext2D
   private readonly mainCtx: CanvasRenderingContext2D
@@ -245,7 +248,47 @@ export class Renderer {
     drawLootDrops(ctx, world.fx.drops, performance.now() / 1000)
     drawSlashes(ctx, world.fx.slashes)
     this.weather.draw(ctx, world, this.width, this.height - GROUND_HEIGHT)
+    this.drawBanter(world)
     ctx.restore()
+  }
+
+  /**
+   * Charla del trío: burbuja de una línea durante 4 s sobre el héroe que habla. Solo dibujo (nunca
+   * entra en el hit-testing). El texto traducido y su ancho se cachean al cambiar la frase.
+   */
+  private drawBanter(world: GameWorld): void {
+    const b = world.banter
+    if (!b) return
+    const speaker = b.speaker === 0 ? world.hero : (world.companions[b.speaker - 1] ?? world.hero)
+    const ctx = this.ctx
+    ctx.font = `bold 10px ${FONT}`
+    if (b.key !== this.banterKey) {
+      this.banterKey = b.key
+      this.banterText = t(b.key)
+      this.banterWidth = Math.ceil(ctx.measureText(this.banterText).width) + 12
+    }
+    const w = this.banterWidth
+    const fade = Math.min(1, b.left / 0.4, (4 - b.left) / 0.25 + 0.01)
+    const cx = Math.round(Math.min(this.width - w / 2 - 4, Math.max(w / 2 + 4, speaker.centerX)))
+    const y = Math.round(speaker.feetY - world.hero.height - 26)
+    ctx.globalAlpha = Math.max(0, Math.min(1, fade))
+    ctx.fillStyle = '#1a1206'
+    ctx.fillRect(cx - w / 2 - 1, y - 1, w + 2, 17)
+    ctx.fillStyle = '#f3e3bf'
+    ctx.fillRect(cx - w / 2, y, w, 15)
+    // Rabito hacia el héroe.
+    const tx = Math.round(speaker.centerX)
+    ctx.fillStyle = '#1a1206'
+    ctx.fillRect(tx - 3, y + 15, 7, 2)
+    ctx.fillRect(tx - 2, y + 17, 5, 2)
+    ctx.fillStyle = '#f3e3bf'
+    ctx.fillRect(tx - 2, y + 15, 5, 1)
+    ctx.fillRect(tx - 1, y + 16, 3, 2)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#3b1d0a'
+    ctx.fillText(this.banterText, cx, y + 8)
+    ctx.globalAlpha = 1
   }
 
   /**

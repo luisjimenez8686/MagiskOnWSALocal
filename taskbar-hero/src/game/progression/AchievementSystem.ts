@@ -7,7 +7,7 @@ import type { DailyQuestState } from './DailyQuestSystem'
 import type { ExpeditionState } from '../world/ExpeditionSystem'
 import { BUILDING_IDS, MAX_BUILDING_LEVEL, type BastionState } from '../bastion/BastionSystem'
 import type { Counters } from './ProductivityStats'
-import { CLASSIC_REGIONS, PLAYABLE_REGIONS } from '../world/RegionRegistry'
+import { BOOK_ONE_REGIONS, CLASSIC_REGIONS } from '../world/RegionRegistry'
 import { BOOK_ONE } from '../story/StoryCampaign'
 
 /** Lo que los logros pueden consultar (solo lectura). */
@@ -50,7 +50,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'wave_25', get name() { return t('ach.wave_25.name') }, get description() { return t('ach.wave_25.description') }, on: ['expedition_completed'], check: (c) => bestTier(c) >= 5 },
   { id: 'wave_50', get name() { return t('ach.wave_50.name') }, get description() { return t('ach.wave_50.description') }, on: ['expedition_completed'], check: (c) => bestTier(c) >= 10 },
   { id: 'seals_4', get name() { return t('ach.seals_4.name') }, get description() { return t('ach.seals_4.description') }, on: ['seal_obtained'], check: (c) => CLASSIC_REGIONS.every((id) => c.expeditions.regions[id].sealObtained) },
-  { id: 'seals_6', get name() { return t('ach.seals_6.name') }, get description() { return t('ach.seals_6.description') }, on: ['seal_obtained'], check: (c) => PLAYABLE_REGIONS.every((id) => c.expeditions.regions[id].sealObtained) },
+  { id: 'seals_6', get name() { return t('ach.seals_6.name') }, get description() { return t('ach.seals_6.description') }, on: ['seal_obtained'], check: (c) => BOOK_ONE_REGIONS.every((id) => c.expeditions.regions[id].sealObtained) },
   { id: 'chronicle', get name() { return t('ach.chronicle.name') }, get description() { return t('ach.chronicle.description') }, on: ['story_act_read'], check: (c) => BOOK_ONE.every((id) => c.storyRead.includes(id)) },
   { id: 'level_10', get name() { return t('ach.level_10.name') }, get description() { return t('ach.level_10.description') }, on: ['level_up'], check: (c) => c.progress.level >= 10 },
   { id: 'level_25', get name() { return t('ach.level_25.name') }, get description() { return t('ach.level_25.description') }, on: ['level_up'], check: (c) => c.progress.level >= 25 },

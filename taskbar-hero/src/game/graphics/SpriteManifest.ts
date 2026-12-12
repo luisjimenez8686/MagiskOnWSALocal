@@ -48,6 +48,10 @@ export type SpriteKey =
   | 'void_sorcerer'
   | 'astral_wisp'
   | 'eclipse_king'
+  | 'void_echo_knight'
+  | 'void_weaver'
+  | 'eclipsed_colossus'
+  | 'void_sovereign'
   // Noche, Pomodoro y Twitch
   | 'vampire_bat'
   | 'tower_wraith'
@@ -161,6 +165,11 @@ export const SPRITE_MANIFEST: Readonly<Record<SpriteKey, SpriteEntry>> = {
   void_sorcerer: enemy('void_sorcerer', 'smallHd', [26, 42]),
   astral_wisp: enemy('astral_wisp', 'smallHd', [26, 30]),
   eclipse_king: enemy('eclipse_king', 'bossHd', [56, 68]),
+
+  void_echo_knight: enemy('void_echo_knight', 'smallHd', [28, 44]),
+  void_weaver: enemy('void_weaver', 'smallHd', [26, 42]),
+  eclipsed_colossus: enemy('eclipsed_colossus', 'bigHd', [38, 44]),
+  void_sovereign: enemy('void_sovereign', 'bossHd', [56, 68]),
 
   vampire_bat: enemy('vampire_bat', 'smallHd', [34, 24]),
   tower_wraith: enemy('tower_wraith', 'smallHd', [28, 40]),

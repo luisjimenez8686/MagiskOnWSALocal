@@ -279,11 +279,7 @@ function drawWisp(): CDraw {
 
 // ---------------------------------------------------------------- Gólem de obsidiana
 
-function drawGolem(): CDraw {
-  const stone = '#57534e'
-  const dark = '#3f3a36'
-  const light = '#a8a29e'
-  const lava = '#fb923c'
+function drawGolem(stone = '#57534e', dark = '#3f3a36', light = '#a8a29e', lava = '#fb923c'): CDraw {
   return (ctx, { f, atk, hurt }) => {
     const lo = [0, 1, 0, -1][f] ?? 0
     const reach = atk === 1 || atk === 2 ? 4 : 0
@@ -455,6 +451,9 @@ export function hdCreatureSheet(key: SpriteKey, frameSize: number): GeneratedShe
       return creatureHdSheet(frameSize, drawGolem(), false)
     case 'armored_crab':
       return creatureHdSheet(frameSize, drawCrab(), false)
+    case 'eclipsed_colossus':
+      // Coloso Eclipsado: roca índigo con grietas de luz violeta.
+      return creatureHdSheet(frameSize, drawGolem('#3730a3', '#1e1b4b', '#818cf8', '#e879f9'), false)
     case 'pet_wolf':
       return creatureHdSheet(32, PET_WOLF, false)
     case 'pet_cat':

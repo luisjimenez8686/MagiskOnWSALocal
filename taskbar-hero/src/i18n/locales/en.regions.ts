@@ -63,7 +63,6 @@ export const enRegions: Record<keyof typeof esRegions, string> = {
   'rg.astral_citadel.storyChapters.chapter2': "The Eclipsed King falls and light returns to the sky. But his broken crown points to an empty throne beyond.",
   'rg.astral_citadel.storyChapters.chapterAscended': "To ascend is to remember: you were the squire who watched him fall into darkness.",
   'rg.void_throne.crisisTitle': "Something sits on the throne no one was meant to take…",
-  'rg.void_throne.label': "Coming soon",
   'rg.slot.weapon': "Weapons",
   'rg.slot.armor': "Armor",
   'rg.slot.tool': "Tools",

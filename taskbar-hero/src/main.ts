@@ -198,6 +198,10 @@ const menu = new MenuPanel(uiRoot, world, {
     sound.play('click')
     showStatsCardModal(modal, world, sprites, bridge ? { copyImage: bridge.copyImage, savePng: bridge.savePng } : null, playClick)
   },
+  openDayScroll: () => {
+    sound.play('click')
+    showStatsCardModal(modal, world, sprites, bridge ? { copyImage: bridge.copyImage, savePng: bridge.savePng } : null, playClick, 'dayScroll')
+  },
   openStory: (actId) => {
     sound.play('click')
     showStoryModal(modal, world, actId, playClick)

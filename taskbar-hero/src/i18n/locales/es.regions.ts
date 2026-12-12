@@ -61,7 +61,6 @@ export const esRegions = {
   'rg.astral_citadel.storyChapters.chapter2': "El Rey Eclipsado cae y la luz vuelve al cielo. Pero su corona rota señala un trono vacío más allá.",
   'rg.astral_citadel.storyChapters.chapterAscended': "Ascender es recordar: tú eras el escudero que lo vio caer en la oscuridad.",
   'rg.void_throne.crisisTitle': "Algo se sienta en el trono que nadie debía ocupar…",
-  'rg.void_throne.label': "Próximamente",
   'rg.slot.weapon': "Armas",
   'rg.slot.armor': "Armaduras",
   'rg.slot.tool': "Herramientas",

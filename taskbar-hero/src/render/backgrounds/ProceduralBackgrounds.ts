@@ -71,6 +71,12 @@ const SKY: Readonly<Record<BiomeId, Readonly<Record<DayPhase, readonly string[]>
     dusk: ['#1e0f3a', '#2c1347', '#3c1854', '#4f1e5f', '#652669', '#7d3071', '#963c77', '#b04b7c'],
     night: ['#030212', '#06041c', '#0a0726', '#0e0a30', '#130e3a', '#181244', '#1e174e', '#251d58'],
   },
+  // Trono del Vacío: cielo eclipsado (casi negro arriba, halo violeta-dorado en el horizonte).
+  void: {
+    day: ['#07040f', '#0d0719', '#150b25', '#1f1033', '#2c1542', '#3d1c50', '#57275a', '#7a3a5c'],
+    dusk: ['#05030b', '#0a0514', '#12081f', '#1c0c2b', '#281137', '#371744', '#4c1f4e', '#6a2c52'],
+    night: ['#020107', '#04020c', '#070412', '#0b0619', '#100921', '#160c2a', '#1d1034', '#26153f'],
+  },
 }
 
 /** Mezcla dos colores hex (t=0 → a, t=1 → b). */
@@ -673,6 +679,87 @@ function astralMid(phase: DayPhase): BakedLayer {
   return { canvas: p.canvas, lights }
 }
 
+// ---------- Trono del Vacío ----------
+
+function voidFar(phase: DayPhase): BakedLayer {
+  const { p, lights } = newLayer()
+  const sh = shader(phase, 'far')
+  // Sol eclipsado: disco negro con corona dorada y rayos.
+  const cx = 214
+  const cy = 12
+  const corona = phase === 'night' ? sh('#c084fc') : sh('#fbbf24')
+  for (let y = -11; y <= 11; y++) {
+    for (let x = -11; x <= 11; x++) {
+      const d = Math.sqrt(x * x + y * y)
+      if (d <= 7) p.rect(cx + x, cy + y, 1, 1, '#05030a')
+      else if (d <= 8.4) p.rect(cx + x, cy + y, 1, 1, corona)
+      else if (d <= 10.5 && (x + y) % 3 === 0) p.rect(cx + x, cy + y, 1, 1, sh('#7c3aed'))
+    }
+  }
+  for (const [dx, dy] of [[0, -14], [14, 0], [-14, 0], [10, -10], [-10, -10]] as const) p.rect(cx + dx, cy + dy, 1, 1, corona)
+  lights.push({ kind: 'rune', x: cx, y: cy - 8 })
+  // Silueta lejana del trono y columnas quebradas.
+  const stone = sh('#312e81')
+  const edge = sh('#6d28d9')
+  const r = rng(91)
+  let x = 2
+  while (x < W - 6) {
+    const h = 8 + Math.floor(r() * 14)
+    const w = 3 + Math.floor(r() * 3)
+    p.rect(x, H - h, w, h, stone)
+    p.rect(x, H - h, w, 1, edge)
+    // Fractura: un hueco diagonal en la cima.
+    if (r() < 0.6) p.rect(x + w - 1, H - h, 1, 2, sh('#1e1b4b'))
+    x += w + 6 + Math.floor(r() * 16)
+  }
+  // Trono central: respaldo alto con dos agujas.
+  p.rect(118, H - 30, 18, 30, stone)
+  p.rect(116, H - 36, 4, 36, stone)
+  p.rect(134, H - 36, 4, 36, stone)
+  p.rect(118, H - 30, 18, 1, edge)
+  p.rect(126, H - 24, 2, 3, phase === 'day' ? sh('#fbbf24') : LIGHT.rune[phase])
+  lights.push({ kind: 'rune', x: 126, y: H - 24 })
+  toonPass(p.canvas, 'far')
+  applyTopFade(p.canvas)
+  return { canvas: p.canvas, lights }
+}
+
+function voidMid(phase: DayPhase): BakedLayer {
+  const { p, lights } = newLayer()
+  const sh = shader(phase, 'mid')
+  const r = rng(113)
+  let x = 6
+  let n = 0
+  while (x < W - 10) {
+    if (n % 2 === 0) {
+      // Columna fracturada: fuste partido con el trozo superior flotando.
+      const h = 14 + Math.floor(r() * 14)
+      const stone = sh('#4338ca')
+      const dark = sh('#1e1b4b')
+      p.rect(x, H - h, 6, h, stone)
+      p.rect(x + 4, H - h, 2, h, dark)
+      p.rect(x - 1, H - 2, 8, 2, sh('#6366f1'))
+      p.rect(x + 1, H - h - 7, 5, 4, stone)
+      p.rect(x + 1, H - h - 7, 5, 1, sh('#a5b4fc'))
+      const rune = phase === 'night' ? LIGHT.rune.night : sh('#fbbf24')
+      p.rect(x + 2, H - Math.floor(h / 2), 1, 2, rune)
+      lights.push({ kind: 'rune', x: x + 2, y: H - Math.floor(h / 2) })
+      x += 16 + Math.floor(r() * 14)
+    } else {
+      // Polvo violeta y dorado suspendido.
+      for (let k = 0; k < 7; k++) {
+        const c = sh(k % 3 === 0 ? '#fbbf24' : '#c084fc')
+        p.rect(x + Math.floor(r() * 14), H - 6 - Math.floor(r() * 26), 1, 1, c)
+      }
+      x += 10 + Math.floor(r() * 10)
+    }
+    n++
+  }
+  toonPass(p.canvas, 'mid')
+  applyTopFade(p.canvas)
+  return { canvas: p.canvas, lights }
+}
+
 const BUILDERS: Readonly<Record<BiomeId, { far: (p: DayPhase) => BakedLayer; mid: (p: DayPhase) => BakedLayer; openSky: boolean }>> = {
   forest: { far: forestFar, mid: forestMid, openSky: true },
   catacombs: { far: catacombsFar, mid: catacombsMid, openSky: false },
@@ -680,6 +767,7 @@ const BUILDERS: Readonly<Record<BiomeId, { far: (p: DayPhase) => BakedLayer; mid
   tundra: { far: tundraFar, mid: tundraMid, openSky: true },
   coast: { far: coastFar, mid: coastMid, openSky: true },
   astral: { far: astralFar, mid: astralMid, openSky: true },
+  void: { far: voidFar, mid: voidMid, openSky: true },
 }
 
 /** Hornea el escenario completo de un bioma en una fase (se cachea fuera). */

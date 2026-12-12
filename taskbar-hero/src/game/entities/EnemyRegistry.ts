@@ -28,13 +28,17 @@ export type EnemyTypeId =
   | 'void_sorcerer'
   | 'astral_wisp'
   | 'eclipse_king'
+  | 'void_echo_knight'
+  | 'void_weaver'
+  | 'eclipsed_colossus'
+  | 'void_sovereign'
   | 'vampire_bat'
   | 'tower_wraith'
   | 'dragon_golden'
   | 'chat_boss'
 
 /** Habilidad especial de jefe. */
-export type BossAbility = 'none' | 'regen' | 'fireBreath' | 'iceBreath' | 'goldenAura' | 'tidalWave' | 'eclipse'
+export type BossAbility = 'none' | 'regen' | 'fireBreath' | 'iceBreath' | 'goldenAura' | 'tidalWave' | 'eclipse' | 'voidEclipse'
 
 export interface EnemyDef {
   id: EnemyTypeId
@@ -114,6 +118,13 @@ export const ENEMY_DEFS: Readonly<Record<EnemyTypeId, EnemyDef>> = {
   eclipse_king: def({
     id: 'eclipse_king', name: 'enemy.eclipse_king', color: '#4c1d95', isBoss: true, ...BOSS, hp: 45 * 6, attack: 11, ability: 'eclipse',
   }),
+  // ---- Trono del Vacío ----
+  void_echo_knight: def({ id: 'void_echo_knight', name: 'enemy.void_echo_knight', color: '#7c3aed', isBoss: false, ...SOLDIER, hp: 60, attack: 9 }),
+  void_weaver: def({ id: 'void_weaver', name: 'enemy.void_weaver', color: '#c026d3', isBoss: false, ...CASTER, attack: 11 }),
+  eclipsed_colossus: def({ id: 'eclipsed_colossus', name: 'enemy.eclipsed_colossus', color: '#312e81', isBoss: false, ...TANK, hp: 110 }),
+  void_sovereign: def({
+    id: 'void_sovereign', name: 'enemy.void_sovereign', color: '#2e1065', isBoss: true, ...BOSS, hp: 45 * 7, attack: 12, ability: 'voidEclipse',
+  }),
   // ---- Noche ----
   vampire_bat: def({ id: 'vampire_bat', name: 'enemy.vampire_bat', color: '#7f1d1d', isBoss: false, ...FAST, hover: 16, nocturnal: true }),
   tower_wraith: def({ id: 'tower_wraith', name: 'enemy.tower_wraith', color: '#c7d2fe', isBoss: false, ...CASTER, ghostly: true, nocturnal: true }),
@@ -140,6 +151,7 @@ export const BIOME_ROSTERS: Readonly<Record<BiomeId, BiomeRoster>> = {
   tundra: { normals: ['frost_troll', 'undead_knight', 'glacial_wraith'], boss: 'dragon_frost' },
   coast: { normals: ['drowned_sailor', 'tide_naga', 'armored_crab'], boss: 'abyssal_leviathan' },
   astral: { normals: ['star_sentinel', 'void_sorcerer', 'astral_wisp'], boss: 'eclipse_king' },
+  void: { normals: ['void_echo_knight', 'void_weaver', 'eclipsed_colossus'], boss: 'void_sovereign' },
 }
 
 export const NIGHT_ENEMIES: readonly EnemyTypeId[] = ['vampire_bat', 'tower_wraith']
@@ -154,6 +166,9 @@ export const BOSS_TUNING = {
   /** Rey Eclipsado: cada 8 s se cubre con un escudo del 8% de su vida. */
   eclipseInterval: 8,
   eclipseShieldRatio: 0.08,
+  /** Soberano del Vacío: escudo de eclipse cada 7 s (10% de su vida). */
+  voidEclipseInterval: 7,
+  voidEclipseShieldRatio: 0.1,
 } as const
 
 /**

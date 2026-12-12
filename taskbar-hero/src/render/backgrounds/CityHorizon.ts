@@ -34,6 +34,7 @@ const PALETTE: Readonly<Record<BiomeId, CityPalette>> = {
   tundra: { ground: '#dfe9f2', stone: '#a8b8c8', stoneDark: '#6b7f94', roof: '#1e3a5f', wood: '#6b4f3a', flag: '#38bdf8' },
   coast: { ground: '#a8946b', stone: '#c2b59b', stoneDark: '#8a7d64', roof: '#0e7490', wood: '#8a5a34', flag: '#2dd4bf' },
   astral: { ground: '#3b2f6b', stone: '#8b84b8', stoneDark: '#5b5488', roof: '#4c1d95', wood: '#5b4a7a', flag: '#fde68a' },
+  void: { ground: '#1e1b4b', stone: '#4338ca', stoneDark: '#312e81', roof: '#2e1065', wood: '#3b2a5c', flag: '#fbbf24' },
 }
 
 class CityPainter {
@@ -204,6 +205,15 @@ function landmark(p: CityPainter, biome: BiomeId): void {
       p.rect(x + 6, BASE - 31, 2, 1, '#cbd5e1')
       p.rect(x + 7, BASE - 32, 3, 1, '#cbd5e1')
       p.window(x + 4, BASE - 18, true)
+      p.lights.push({ kind: 'rune', x: x + 4, y: BASE - 26 })
+      break
+    case 'void':
+      // Obelisco del eclipse: aguja negra con anillo dorado.
+      p.rect(x + 2, BASE - 30, 6, 30, pal.stoneDark)
+      p.rect(x + 2, BASE - 30, 1, 30, pal.stone)
+      p.rect(x + 3, BASE - 34, 4, 4, pal.roof)
+      p.rect(x + 1, BASE - 20, 8, 1, pal.flag)
+      p.rect(x + 4, BASE - 26, 2, 2, '#c084fc')
       p.lights.push({ kind: 'rune', x: x + 4, y: BASE - 26 })
       break
   }

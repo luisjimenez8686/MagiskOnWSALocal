@@ -1,4 +1,5 @@
 import { DeskSection } from './DeskSection'
+import { CodexSection } from './CodexSection'
 import { MusicSection } from './MusicSection'
 import { POMODORO } from '../game/config'
 import { formatClock } from '../game/format'
@@ -40,6 +41,7 @@ export class ProgressTab implements Tab {
   private readonly story: StorySection
   private readonly music: MusicSection
   private readonly desk: DeskSection
+  private readonly codex: CodexSection
 
   constructor(world: GameWorld, cb: UiCallbacks) {
     this.quests = new QuestBoardSection(world, cb)
@@ -47,6 +49,7 @@ export class ProgressTab implements Tab {
     this.story = new StorySection(world, cb)
     this.music = new MusicSection(world, cb, true)
     this.desk = new DeskSection(world, cb)
+    this.codex = new CodexSection(world, cb)
     this.start = h('button', {
       onclick: () => {
         world.setPomoCycle('off')
@@ -115,7 +118,14 @@ export class ProgressTab implements Tab {
         h('div', { class: 'grow muted small' }, t('card.hint')),
         h('button', { class: 'small-btn', onclick: () => cb.openStatsCard() }, t('card.title')),
       ),
+      h(
+        'div',
+        { class: 'row' },
+        h('div', { class: 'grow muted small' }, t('scroll.hint')),
+        h('button', { class: 'small-btn', 'data-interactive': '', onclick: () => cb.openDayScroll() }, t('scroll.title')),
+      ),
       this.story.el,
+      this.codex.el,
       h('div', { class: 'section' }, `${t('bestiary.title')} · ${t('hunt.title')} `, this.mastered),
       h('div', { class: 'muted small' }, t('hunt.help')),
       bestiary,
@@ -140,6 +150,7 @@ export class ProgressTab implements Tab {
     this.quests.refresh()
     this.streak.refresh()
     this.story.refresh()
+    this.codex.refresh()
 
     let mastered = 0
     for (const [id, b] of this.beasts) {

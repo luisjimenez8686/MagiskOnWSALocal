@@ -1941,3 +1941,8 @@ button.lock .pix-icon {
 /* AM fase 4: Tareas del escritorio */
 .exp-task-text { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 11px; padding: 1px 4px; background: #2b1d10; color: #f5e6c4; border: 1px solid #8a6a2f; border-radius: 3px; }
 .exp-task-text.done { text-decoration: line-through; opacity: 0.7; }
+.exp-codex { display: flex; flex-direction: column; gap: 4px; }
+.exp-codex-entry { padding: 2px 4px; border: 1px solid #5c3d1e; border-radius: 3px; background: rgba(31, 21, 11, 0.55); }
+.exp-codex-entry summary { cursor: pointer; color: #fde68a; font-size: 11px; }
+.exp-codex-entry.locked { opacity: 0.55; }
+.exp-codex-entry img { width: 12px; height: 12px; image-rendering: pixelated; }

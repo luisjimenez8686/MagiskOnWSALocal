@@ -191,6 +191,56 @@ export const ACTS: readonly StoryAct[] = [
       L('ondo', 'story.epilogue.2'),
     ],
   },
+  // ---- Libro Segundo: el Trono del Vacío ----
+  {
+    id: 'void1',
+    get title() {
+      return t('story.void1.title')
+    },
+    trigger: { kind: 'region', region: 'void_throne', tier: 1 },
+    get hint() {
+      return t('story.void1.hint')
+    },
+    lines: [
+      L('ondo', 'story.void1.0'),
+      L('selene', 'story.void1.1'),
+      L('eclipse', 'story.void1.2'),
+      L('hero', 'story.void1.3'),
+    ],
+  },
+  {
+    id: 'void2',
+    get title() {
+      return t('story.void2.title')
+    },
+    trigger: { kind: 'region', region: 'void_throne', tier: 2 },
+    get hint() {
+      return t('story.void2.hint')
+    },
+    lines: [
+      L('maela', 'story.void2.0'),
+      L('aldric', 'story.void2.1'),
+      L('eclipse', 'story.void2.2'),
+      L('ondo', 'story.void2.3'),
+    ],
+  },
+  {
+    id: 'void3',
+    get title() {
+      return t('story.void3.title')
+    },
+    trigger: { kind: 'region', region: 'void_throne', tier: EXPEDITION.sealTier },
+    get hint() {
+      return t('story.void3.hint')
+    },
+    lines: [
+      L('eclipse', 'story.void3.0'),
+      L('selene', 'story.void3.1'),
+      L('maela', 'story.void3.2'),
+      L('aldric', 'story.void3.3'),
+      L('ondo', 'story.void3.4'),
+    ],
+  },
 ]
 
 /**
@@ -204,10 +254,12 @@ export const BOSS_BARKS: Readonly<Record<PlayableRegionId, StoryLine>> = {
   tundra: L('ondo', 'story.bark.tundra'),
   abyssal_coast: L('corvin', 'story.bark.abyssal_coast'),
   astral_citadel: L('selene', 'story.bark.astral_citadel'),
+  void_throne: L('ondo', 'story.bark.void_throne'),
 }
 
 /** Actos que forman el Libro Primero (todo salvo el Interludio de la Ascensión). */
-export const BOOK_ONE: readonly string[] = ACTS.filter((a) => a.trigger.kind !== 'ascended').map((a) => a.id)
+export const BOOK_TWO: readonly string[] = ['void1', 'void2', 'void3']
+export const BOOK_ONE: readonly string[] = ACTS.filter((a) => a.trigger.kind !== 'ascended' && !BOOK_TWO.includes(a.id)).map((a) => a.id)
 
 export interface StoryState {
   /** Actos leídos hasta el final. */

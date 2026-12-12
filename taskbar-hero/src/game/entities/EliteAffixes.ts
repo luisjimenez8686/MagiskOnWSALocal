@@ -7,7 +7,7 @@ import type { EnemyMods } from './Enemy'
  * Lógica pura (sin DOM). Dan más oro, XP, botín y Emblemas de Valor.
  */
 
-export type EliteAffixId = 'savage' | 'undying' | 'molten' | 'glacial' | 'abyssal' | 'stellar'
+export type EliteAffixId = 'savage' | 'undying' | 'molten' | 'glacial' | 'abyssal' | 'stellar' | 'hollow'
 
 export interface EliteAffix {
   id: EliteAffixId
@@ -38,6 +38,7 @@ export const ELITE_AFFIXES: Readonly<Record<BiomeId, EliteAffix>> = {
   tundra: { id: 'glacial', get name() { return t('affix.tundra.name') }, get effect() { return t('affix.tundra.effect') }, color: '#93c5fd', mods: { shieldRatio: 0.3 } },
   coast: { id: 'abyssal', get name() { return t('affix.coast.name') }, get effect() { return t('affix.coast.effect') }, color: '#5eead4', mods: { damageMult: 1.25 } },
   astral: { id: 'stellar', get name() { return t('affix.astral.name') }, get effect() { return t('affix.astral.effect') }, color: '#e879f9', mods: { shieldRatio: 0.15, regenRatio: 0.015 } },
+  void: { id: 'hollow', get name() { return t('affix.void.name') }, get effect() { return t('affix.void.effect') }, color: '#a78bfa', mods: { damageMult: 1.15, critChance: 0.1 } },
 }
 
 /** Combina los modificadores de la región con los de la Élite. */
@@ -50,5 +51,6 @@ export function eliteMods(base: Readonly<EnemyMods>, affix: EliteAffix): EnemyMo
     shieldRatio: base.shieldRatio + (m.shieldRatio ?? 0),
     damageMult: base.damageMult * ELITE.damageMult * (m.damageMult ?? 1),
     critChance: base.critChance + (m.critChance ?? 0),
+    critDamage: base.critDamage ?? 0,
   }
 }

@@ -507,6 +507,64 @@ const LOOKS: Partial<Record<SpriteKey, MonsterLook>> = {
       fill(ctx, 17, 15 + p.oy, 1, 7, '#d6d3d1')
     },
   },
+  void_sovereign: {
+    ...base, build: BULKY, head: 'helm', lower: 'legs', weapon: 'sword',
+    skin: '#1e1b4b', skinShade: '#0b0718', outfit: '#2e1065', outfitDark: '#1e0a3c', outfitLight: '#7c3aed',
+    trim: '#fbbf24', pants: '#1e0a3c', boots: '#0b0718', eye: '#fde047', metal: '#c4b5fd', wood: '#fbbf24',
+    back: (ctx, p) => {
+      // Sol eclipsado tras el trono: disco negro, corona dorada y astillas violetas.
+      ooval(ctx, 18, 8 + p.oy, 10, 10, '#05030c', Infinity, '#fbbf24')
+      for (const [x, y] of [[18, -3], [29, 8], [7, 8], [26, 0], [10, 0], [26, 16], [10, 16]] as const) px(ctx, x, y + p.oy, '#fff7cc')
+      otri(ctx, 13, 14 + p.oy, 3, 30, 14, 30, '#1e0a3c')
+      tri(ctx, 12, 17 + p.oy, 7, 29, 12, 29, '#4c1d95')
+    },
+    chest: (ctx, p) => {
+      fill(ctx, 11, 17 + p.oy, 12, 1, '#fbbf24')
+      ooval(ctx, 17, 20 + p.oy, 2, 2, '#05030c', Infinity, '#e879f9')
+      px(ctx, 17, 20 + p.oy, '#fde047')
+    },
+    top: (ctx, p) => {
+      // Corona de picos fracturados.
+      fill(ctx, 14, 4 + p.oy, 11, 1, '#fbbf24')
+      otri(ctx, 14, 4 + p.oy, 16, 4 + p.oy, 15, -1 + p.oy, '#fbbf24')
+      otri(ctx, 18, 4 + p.oy, 21, 4 + p.oy, 19, -2 + p.oy, '#fbbf24')
+      otri(ctx, 23, 4 + p.oy, 25, 4 + p.oy, 24, 0 + p.oy, '#fbbf24')
+      px(ctx, 19, 1 + p.oy, '#e879f9')
+    },
+  },
+  void_echo_knight: {
+    ...base, build: NORMAL, head: 'helm', lower: 'legs', weapon: 'sword',
+    skin: '#a5b4fc', skinShade: '#6366f1', outfit: '#4338ca', outfitDark: '#312e81', outfitLight: '#a5b4fc',
+    trim: '#fbbf24', pants: '#312e81', boots: '#1e1b4b', eye: '#f0abfc', metal: '#c7d2fe', wood: '#312e81',
+    back: (ctx, p) => {
+      // Estela de eco: una silueta translúcida desplazada.
+      ooval(ctx, 9, 13 + p.oy, 3, 5, '#6d28d9')
+      px(ctx, 8, 11 + p.oy, '#c4b5fd')
+      otri(ctx, 14, 15 + p.oy, 8, 26, 15, 25, '#4c1d95')
+    },
+    chest: (ctx, p) => {
+      fill(ctx, 13, 17 + p.oy, 9, 1, '#fbbf24')
+      px(ctx, 17, 19 + p.oy, '#f0abfc')
+    },
+    top: (ctx, p) => {
+      otri(ctx, 17, 4 + p.oy, 19, 4 + p.oy, 14, 0 + p.oy, '#a78bfa') // penacho espectral
+    },
+  },
+  void_weaver: {
+    ...base, build: NORMAL, head: 'hood', lower: 'robe', weapon: 'staff',
+    skin: '#f5d0fe', skinShade: '#c026d3', outfit: '#3b0764', outfitDark: '#2e1065', outfitLight: '#a855f7',
+    trim: '#fbbf24', eye: '#fde047', metal: '#f0abfc', wood: '#1e0a3c',
+    back: (ctx, p) => {
+      // Hilos del Vacío tendidos entre dos orbes.
+      ooval(ctx, 5, 9 + p.oy * 2, 1, 1, '#e879f9')
+      ooval(ctx, 9, 3 - p.oy, 1, 1, '#fbbf24')
+      stroke(ctx, 5, 9 + p.oy * 2, 9, 3 - p.oy, 1, '#a855f7')
+    },
+    chest: (ctx, p) => {
+      fill(ctx, 13, 19 + p.oy, 9, 1, '#fbbf24')
+      for (let y = 15; y < 19; y += 2) px(ctx, 17, y + p.oy, '#f0abfc')
+    },
+  },
   dark_cultist: {
     ...base, build: NORMAL, head: 'hood', lower: 'robe', weapon: 'staff',
     skin: '#e9d5ff', skinShade: '#c4b5fd', outfit: '#7c3aed', outfitDark: '#5b21b6', outfitLight: '#a78bfa',

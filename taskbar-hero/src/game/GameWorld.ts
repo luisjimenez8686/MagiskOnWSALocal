@@ -99,6 +99,10 @@ import { addBrew, alchemyMods, canStore, drink, ELIXIRS, elixirName, tickAlchemy
 import { LOADOUTS, sanitizeName } from './LoadoutSystem'
 import { ITEM_SLOTS } from './items/ItemCatalog'
 import { CYCLES, ensureDeskDay, setTaskText, toggleTask, type PomoCycle } from './DeskSystem'
+import { BANTER, nextBanterGap, pickBanter, type BanterLine } from './BanterSystem'
+import { ensureLogDay, noteLoot } from './DayLog'
+import { codexXpPct, pageTitleKey, rollCodexPage } from './CodexSystem'
+import { bookTwoMods, canChooseBookTwo, chooseBookTwo, epilogueKey, titleKey, type BookTwoChoice } from './story/BookTwo'
 import { INSPIRATION, InspirationTracker } from './InspirationSystem'
 import {
   CITIES,
@@ -239,6 +243,10 @@ export class GameWorld {
   readonly inspiration = new InspirationTracker()
   /** Cuenta atrás para ir al Bastión tras el Jefe Pomodoro con el ciclo activo (-1 = nada). */
   private breakTimer = -1
+  /** Charla en curso del trío (null = nadie habla). Se lee desde el Renderer. */
+  banter: BanterLine | null = null
+  private banterTimer: number = BANTER.minGap
+  private banterMythic = false
   /** Los otros dos héroes del grupo, en fila detrás del líder. */
   companions: Companion[] = []
   /**
@@ -660,7 +668,7 @@ export class GameWorld {
         this.weatherMods.attackSpeedMult *
         this.leaderFamily.speedMult,
       critChance: Math.min(CRIT_HARD_CAP, s.critChance + this.mechanic.critBonus + this.weatherMods.critBonus),
-      critMultiplier: HERO_BASE.critMultiplier + this.talentMods.critDmg + this.masteryMods.critDmg,
+      critMultiplier: HERO_BASE.critMultiplier + this.talentMods.critDmg + this.masteryMods.critDmg + (this.mechanic.critDamageBonus ?? 0),
     }
   }
 
@@ -719,7 +727,10 @@ export class GameWorld {
       this.ensureRift()
       this.runAutoForge()
       if (ensureDeskDay(this.exp.desk, dayKey(this.now()))) this.requestSave()
+      ensureLogDay(this.exp.dayLog, dayKey(this.now()))
     }
+    if (this.pomodoro.state === 'focus') this.exp.dayLog.focusSeconds += dt
+    this.updateBanter(dt)
     this.updateAlchemy(dt)
     this.updateDesk(dt)
     this.quests.update(dt, {
@@ -1038,6 +1049,8 @@ export class GameWorld {
   /** Equipa un objeto de la bóveda en un héroe (por defecto, el líder). */
   equip(instanceId: string, classId: ClassId = this.progress.classId): boolean {
     if (!equipItem(this.progress.inventory, instanceId, classId)) return false
+    const it = findItem(this.progress.inventory, instanceId)
+    if (it && (it.rarity === 'mythic' || it.rarity === 'celestial')) this.banterMythic = true
     this.onEquipmentChanged(classId)
     return true
   }
@@ -2252,6 +2265,7 @@ export class GameWorld {
     const add = Math.max(0, Math.round(amount))
     if (add === 0) return
     this.progress.gold += add
+    this.exp.dayLog.gold += add
     this.fx.bus.emit({ type: 'gold_changed', gold: this.progress.gold })
   }
 
@@ -2295,8 +2309,9 @@ export class GameWorld {
       regenRatio: m.enemyRegenRatio,
       // El set Mareas y Hielo derrite parte de la barrera de escarcha.
       shieldRatio: m.enemyShieldRatio * (1 - this.setMods.frostResist),
-      damageMult: m.damageMult,
+      damageMult: m.damageMult * (m.enemyDamageMult ?? 1),
       critChance: m.critBonus,
+      critDamage: m.critDamageBonus ?? 0,
     }
   }
 
@@ -2653,7 +2668,10 @@ export class GameWorld {
         x,
         top - 38,
       )
-      if (kind !== 'normal') this.rollRune(kind, x, top)
+      if (kind !== 'normal') {
+        this.rollRune(kind, x, top)
+        this.rollCodex(kind)
+      }
     }
     this.fx.events.push({ type: 'coin' })
     if (this.hasPassive('midas')) this.fx.particles.coins(x, top, MYTHIC_TUNING.midas.extraCoins)
@@ -3084,7 +3102,75 @@ export class GameWorld {
     if (this.vow('purist')) m.rarityPct += VOWS.purist.rarityPct
     addMods(m, alchemyMods(this.exp.alchemy))
     if (this.inspiration.active) addMods(m, INSPIRATION.mods)
+    addMods(m, bookTwoMods(this.exp.book2))
+    m.xpPct += codexXpPct(this.exp.codex, this.expedition.state.activeRegion)
     return m
+  }
+
+  // ---------- Charlas del trío ----------
+
+  private updateBanter(dt: number): void {
+    if (this.banter) {
+      this.banter.left -= dt
+      if (this.banter.left <= 0) this.banter = null
+      return
+    }
+    if (!this.settings.banterOn || this.scene.inBastion) return
+    this.banterTimer -= dt
+    // Un Mítico/Celestial recién equipado se comenta pronto (a los 3 s).
+    if (this.banterMythic && this.banterTimer > 3) this.banterTimer = 3
+    if (this.banterTimer > 0) return
+    this.banterTimer = nextBanterGap(this.rng)
+    const streak = this.streak.state.currentStreak
+    this.banter = pickBanter(
+      {
+        biome: this.expedition.region.biomeId,
+        weather: this.weather.active,
+        hour: new Date(this.now()).getHours(),
+        streakDays: streak,
+        mythicEquipped: this.banterMythic,
+      },
+      1 + this.companions.length,
+      this.rng,
+    )
+    this.banterMythic = false
+  }
+
+  /** Debug / prueba: fuerza una charla ya. */
+  forceBanter(): void {
+    this.banter = null
+    this.banterTimer = 0
+  }
+
+  // ---------- Códice de Fray Ondo ----------
+
+  private rollCodex(kind: 'elite' | 'boss'): void {
+    const region = this.expedition.state.activeRegion
+    const page = rollCodexPage(this.exp.codex, region, kind, this.rng)
+    if (!page) return
+    this.toasts.push(t('codex.pageFound'), t(pageTitleKey(page)), 5, '#fde68a')
+    this.fx.events.push({ type: 'loot', rarity: 'rare' })
+    this.refreshStats('keepRatio')
+    this.requestSave()
+  }
+
+  // ---------- Libro Segundo ----------
+
+  get bookTwoSealed(): boolean {
+    return this.expedition.state.regions.void_throne.sealObtained
+  }
+
+  get canChooseBookTwo(): boolean {
+    return canChooseBookTwo(this.exp.book2, this.bookTwoSealed, this.progress.ascension.ascensions)
+  }
+
+  chooseBookTwo(choice: BookTwoChoice): boolean {
+    if (!this.canChooseBookTwo) return false
+    chooseBookTwo(this.exp.book2, choice, this.progress.ascension.ascensions)
+    this.toasts.push(t(titleKey(choice)), t(epilogueKey(choice)), 7, '#c084fc')
+    this.refreshStats('keepRatio')
+    this.requestSave()
+    return true
   }
 
   private onReaction(kind: ReactionId): void {
@@ -3360,6 +3446,7 @@ export class GameWorld {
    */
   private presentDrop(g: GrantedItem, x: number, top: number, countsForQuests: boolean): void {
     const item = g.item
+    noteLoot(this.exp.dayLog, itemName(item), item.rarity)
     this.fx.bus.emit({ type: 'weapon_looted', rarity: item.rarity })
     if (countsForQuests) this.fx.bus.emit({ type: 'item_looted', rarity: item.rarity })
     const color = RARITIES[item.rarity].color

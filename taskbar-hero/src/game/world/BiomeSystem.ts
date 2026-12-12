@@ -2,7 +2,7 @@ import { t } from '../../i18n'
 import { COMBAT, LIMITS } from '../config'
 import { randRange, type Rng } from '../types'
 
-export type BiomeId = 'forest' | 'catacombs' | 'volcano' | 'tundra' | 'coast' | 'astral'
+export type BiomeId = 'forest' | 'catacombs' | 'volcano' | 'tundra' | 'coast' | 'astral' | 'void'
 export type AmbientKind = 'fireflies' | 'torchSparks' | 'embers' | 'snow' | 'bubbles' | 'stardust'
 
 export interface BiomeDef {

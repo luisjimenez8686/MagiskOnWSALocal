@@ -122,3 +122,77 @@ export function renderStatsCard(world: GameWorld, sprites: SpriteLibrary, now: n
   ctx.fillText(t('card.privacy'), 182, CARD_HEIGHT - 26)
   return canvas
 }
+
+/**
+ * Pergamino del día (520x280): resumen de HOY para exportar con el mismo flujo que la Tarjeta RPG.
+ * Tiempo enfocado, Pomodoros, bajas, oro y mejor botín, con la firma de Fray Ondo.
+ */
+export function renderDayScroll(world: GameWorld, now: number): HTMLCanvasElement {
+  const canvas = createCanvas(CARD_WIDTH, CARD_HEIGHT)
+  const ctx = ctx2d(canvas)
+  const log = world.exp.dayLog
+  const today = world.productivity.today
+  // Pergamino: papel con rodillos de madera arriba y abajo (bloques de píxel, sin suavizado).
+  ctx.fillStyle = '#0f111a'
+  ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT)
+  ctx.fillStyle = '#f3e3bf'
+  ctx.fillRect(30, 18, CARD_WIDTH - 60, CARD_HEIGHT - 36)
+  ctx.fillStyle = '#e2cc9c'
+  for (let x = 34; x < CARD_WIDTH - 34; x += 12) ctx.fillRect(x, 22 + ((x * 7) % 5), 4, 2)
+  ctx.fillRect(30, 18, 4, CARD_HEIGHT - 36)
+  ctx.fillRect(CARD_WIDTH - 34, 18, 4, CARD_HEIGHT - 36)
+  for (const y of [8, CARD_HEIGHT - 22]) {
+    ctx.fillStyle = '#5b3a1e'
+    ctx.fillRect(18, y, CARD_WIDTH - 36, 14)
+    ctx.fillStyle = '#8a5a2e'
+    ctx.fillRect(18, y + 2, CARD_WIDTH - 36, 4)
+    ctx.fillStyle = '#facc15'
+    ctx.fillRect(12, y + 2, 8, 10)
+    ctx.fillRect(CARD_WIDTH - 20, y + 2, 8, 10)
+  }
+  ctx.textBaseline = 'top'
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#5b2a0e'
+  ctx.font = `bold 18px ${FONT}`
+  ctx.fillText(t('scroll.title'), CARD_WIDTH / 2, 32)
+  ctx.font = `11px ${FONT}`
+  ctx.fillStyle = '#7c5a3a'
+  ctx.fillText(new Date(now).toLocaleDateString(), CARD_WIDTH / 2, 54)
+  ctx.textAlign = 'left'
+
+  const focusMin = Math.floor(log.focusSeconds / 60)
+  const rows: Array<[string, string, string]> = [
+    [t('scroll.focus'), t('scroll.minutes', { h: Math.floor(focusMin / 60), m: focusMin % 60 }), '#1e3a5f'],
+    [t('scroll.pomodoros'), formatNumber(today.pomodoros), '#7c2d12'],
+    [t('scroll.kills'), formatNumber(today.kills), '#3f3f46'],
+    [t('scroll.gold'), formatNumber(log.gold), '#92400e'],
+    [t('scroll.bestLoot'), log.bestRarity ? log.bestLoot : t('scroll.none'), log.bestRarity ? RARITIES[log.bestRarity].color : '#57534e'],
+  ]
+  let y = 80
+  for (const [label, value, color] of rows) {
+    ctx.font = `12px ${FONT}`
+    ctx.fillStyle = '#5b3a1e'
+    ctx.fillText(label, 70, y)
+    ctx.font = `bold 13px ${FONT}`
+    ctx.fillStyle = color
+    ctx.textAlign = 'right'
+    ctx.fillText(value.slice(0, 30), CARD_WIDTH - 70, y)
+    ctx.textAlign = 'left'
+    ctx.fillStyle = '#d8c18f'
+    ctx.fillRect(70, y + 17, CARD_WIDTH - 140, 1)
+    y += 26
+  }
+  // Firma de Fray Ondo con sello de lacre.
+  ctx.font = `italic 12px ${FONT}`
+  ctx.fillStyle = '#5b2a0e'
+  ctx.textAlign = 'right'
+  ctx.fillText(t('scroll.signature'), CARD_WIDTH - 90, CARD_HEIGHT - 50)
+  ctx.textAlign = 'left'
+  ctx.fillStyle = '#9f1239'
+  ctx.fillRect(CARD_WIDTH - 82, CARD_HEIGHT - 58, 18, 18)
+  ctx.fillStyle = '#e11d48'
+  ctx.fillRect(CARD_WIDTH - 78, CARD_HEIGHT - 54, 10, 10)
+  ctx.fillStyle = '#fde68a'
+  ctx.fillRect(CARD_WIDTH - 74, CARD_HEIGHT - 50, 2, 2)
+  return canvas
+}

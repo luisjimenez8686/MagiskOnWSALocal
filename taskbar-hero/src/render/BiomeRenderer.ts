@@ -38,6 +38,10 @@ const GROUND: Readonly<Record<BiomeId, GroundArt>> = {
     rows: ['MMMMmMMMMMMMmMMM', 'MgMMMMMMMgMMMMMM', 'nnnNnnnnnnnNnnnn', 'nNnnnnnnNnnnnnnN'],
     palette: { M: '#c7d2fe', m: '#e0e7ff', g: '#fde68a', n: '#4338ca', N: '#6366f1' },
   },
+  void: {
+    rows: ['VVvVVVVgVVVvVVVV', 'VVVVvVVVVVVVVvVV', 'kkKkkkkkkKkkkkkk', 'kKkkkkkpkkkkkKkk'],
+    palette: { V: '#4c1d95', v: '#7c3aed', g: '#fbbf24', k: '#1e1b4b', K: '#312e81', p: '#c084fc' },
+  },
 }
 
 const DECOR: Readonly<Record<BiomeId, readonly GroundArt[]>> = {
@@ -64,6 +68,11 @@ const DECOR: Readonly<Record<BiomeId, readonly GroundArt[]>> = {
     // Cristales flotantes y columnas rotas.
     { rows: ['.c.', 'cCc', 'cCc', '.c.'], palette: { c: '#a78bfa', C: '#f5f3ff' } },
     { rows: ['MM', 'Mm', 'Mm', 'MM'], palette: { M: '#c7d2fe', m: '#818cf8' } },
+  ],
+  void: [
+    // Fragmento de columna caída y esquirla de eclipse.
+    { rows: ['.KK.', 'KkkK', 'Kkkk'], palette: { K: '#6366f1', k: '#312e81' } },
+    { rows: ['.g.', 'pgp', '.p.'], palette: { g: '#fbbf24', p: '#a855f7' } },
   ],
 }
 
