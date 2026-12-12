@@ -114,7 +114,7 @@ export const EXPEDITION = {
 
 /** Disposición del equipo en la franja (px entre especialistas, de líder hacia atrás). */
 export const TEAM_LAYOUT = {
-  spacing: 34,
+  spacing: 42,
   /** Caja de clic de cada especialista (32x32 a x2). */
   hitWidth: 30,
   hitHeight: 56,

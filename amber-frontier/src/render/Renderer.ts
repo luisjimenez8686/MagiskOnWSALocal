@@ -1,0 +1,308 @@
+import { FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
+import type { GameEvent } from '../game/events/FxEvents'
+import { FLYER_ALTITUDE, type GameWorld } from '../game/GameWorld'
+import type { TrailEvent } from '../game/ExpeditionSystem'
+import { SPECIALIST_COLOR, type SpecialistId } from '../game/SpecialistSystem'
+import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
+import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
+import { toonPass } from './backgrounds/toonPass'
+import { ParkRenderer } from './ParkRenderer'
+import { bakeDinosaurs, type DinoSheets } from './sprites/HdDinosaurs'
+import { fill, ooval, orect, ostroke, oval } from './sprites/hdDraw'
+import { createCanvas, ctx2d, px } from './sprites/pixelArt'
+import { OUTLINE, type BakedSheet } from './sprites/sheet'
+import { SpecialistPaperDollCache } from './sprites/SpecialistPaperDollCache'
+import { WeatherRenderer } from './WeatherRenderer'
+
+/** Píxel del sprite refinado (64x64) donde apoyan los pies. */
+const SPEC_FOOT = 61
+const FONT = 'bold 10px "Courier New", monospace'
+const SMALL_FONT = '9px "Courier New", monospace'
+const TOAST_W = 232
+
+/**
+ * Dibuja el estado del juego. SOLO lee el mundo (nunca lo muta) y no asigna memoria por frame:
+ * hojas horneadas al arrancar o vía caché, posiciones calculadas y textos ya creados por la lógica.
+ * La sacudida se aplica con ctx.translate() sobre el mundo (los avisos no tiemblan).
+ */
+export class Renderer {
+  private readonly bg = new BackgroundRenderer()
+  private readonly weather = new WeatherRenderer()
+  private readonly park = new ParkRenderer()
+  private readonly dolls = new SpecialistPaperDollCache()
+  private readonly dinos: Readonly<Record<SpeciesId, DinoSheets>>
+  private readonly icons: { track: HTMLCanvasElement; nest: HTMLCanvasElement; fossil: HTMLCanvasElement; amber: HTMLCanvasElement }
+  /** Temporizador visual de celebración del equipo (estado de presentación, no de juego). */
+  private cheer = 0
+  private lastTime = 0
+  /** Depuración: dibuja las cajas de clic. */
+  debugHitboxes = false
+
+  constructor() {
+    this.dinos = bakeDinosaurs()
+    this.icons = { track: trackIcon(), nest: nestIcon(), fossil: fossilIcon(false), amber: fossilIcon(true) }
+  }
+
+  /** Eventos de presentación (los vacía main.ts cada frame). */
+  onEvent(e: GameEvent): void {
+    if (e.type === 'rescue' || e.type === 'complete' || e.type === 'hatch') this.cheer = 1.6
+  }
+
+  draw(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const width = ctx.canvas.width
+    const dt = Math.max(0, Math.min(0.1, w.time - this.lastTime))
+    this.lastTime = w.time
+    if (this.cheer > 0) this.cheer -= dt
+    const s = w.settings
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, width, GAME_HEIGHT)
+    ctx.translate(w.shake.offsetX, w.shake.offsetY)
+    const phase = w.dayNight.phase
+    const scenery = s.sceneryOpacity
+    if (w.mode === 'expedition') {
+      this.bg.draw(ctx, w.expedition.biome, phase, w.expedition.distance, width, s.sceneryMode, scenery)
+      if (s.weatherEnabled) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
+      this.drawExpedition(ctx, w)
+    } else {
+      this.bg.draw(ctx, 'park', phase, 0, width, s.sceneryMode, scenery)
+      if (s.sceneryMode === 'full') this.park.drawBack(ctx, w.park, w.incubator, phase, w.time, width)
+      if (s.weatherEnabled) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
+      this.drawPark(ctx, w)
+    }
+    this.drawAmbient(ctx, w)
+    this.drawParticles(ctx, w)
+    this.drawFloats(ctx, w)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    this.drawToasts(ctx, w, width)
+  }
+
+  // ---------------------------------------------------------------- expedición
+
+  private drawExpedition(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const exp = w.expedition
+    const e = exp.event
+    if (exp.hasEvent) this.drawEvent(ctx, w, e)
+    const order = w.formation()
+    for (let i = order.length - 1; i >= 0; i--) {
+      const id = order[i]
+      if (!id) continue
+      const x = w.specialistX(i)
+      const anim = exp.walking ? 'walk' : this.cheer > 0 ? 'cheer' : exp.hasEvent && e.active && works(id, e) ? 'work' : 'idle'
+      const fps = anim === 'walk' ? 8 : anim === 'work' ? 6 : anim === 'cheer' ? 4 : 3
+      this.drawSheet(ctx, this.dolls.sheetFor(id, w.team.member(id)), anim, Math.floor(w.time * fps + i), x, GROUND_Y - SPEC_FOOT, false)
+      // Energía de la habilidad bajo los pies (parpadea llena).
+      const m = w.team.member(id)
+      const full = m.energy >= 100
+      fill(ctx, x - 9, GROUND_Y + 4, 18, 3, OUTLINE)
+      if (!full || Math.floor(w.time * 4) % 2 === 0) fill(ctx, x - 8, GROUND_Y + 5, Math.round(16 * m.energy / 100), 1, SPECIALIST_COLOR[id])
+      if (i === 0) leaderMark(ctx, x, GROUND_Y - SPEC_FOOT - 4 + (Math.floor(w.time * 2) % 2))
+    }
+    if (this.debugHitboxes) {
+      ctx.strokeStyle = '#ef4444'
+      ctx.strokeRect(w.specialistX(0) - 15, GROUND_Y - 56, 30, 56)
+    }
+  }
+
+  private drawEvent(ctx: CanvasRenderingContext2D, w: GameWorld, e: TrailEvent): void {
+    if (e.kind === 'encounter') {
+      const sheets = this.dinos[e.species]
+      const sheet = e.flared ? sheets.rare : sheets.normal
+      const anim = e.active ? e.pose : 'walk'
+      let top: number
+      if (SPECIES[e.species].diet === 'flyer') top = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(w.time * 2.2) * 3 - sheet.frameHeight / 2)
+      else top = GROUND_Y - sheet.frameHeight + 2
+      this.drawSheet(ctx, sheet, anim, Math.floor(w.time * (anim === 'roar' ? 5 : 6)), e.x, top, false)
+      if (e.active) {
+        const by = Math.max(4, top - 10)
+        bar(ctx, e.x - 26, by, 52, e.calm / e.calmNeeded, '#4ade80')
+        bar(ctx, e.x - 26, by + 5, 52, e.stress / 100, '#f87171')
+      }
+      return
+    }
+    const icon = e.kind === 'track' ? this.icons.track : e.kind === 'nest' ? this.icons.nest : e.amber ? this.icons.amber : this.icons.fossil
+    const top = GROUND_Y - icon.height + 3
+    ctx.drawImage(icon, Math.round(e.x - icon.width / 2), top)
+    if (e.amber && Math.floor(w.time * 3) % 2 === 0) px(ctx, Math.round(e.x + 2), top + 4, '#fef3c7')
+    if (e.active) bar(ctx, e.x - 18, top - 8, 36, e.progress, '#fbbf24')
+  }
+
+  // ---------------------------------------------------------------- parque
+
+  private drawPark(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    for (const wk of w.park.walkers) {
+      const sheets = this.dinos[wk.species]
+      const sheet = wk.rare ? sheets.rare : sheets.normal
+      const flyer = SPECIES[wk.species].diet === 'flyer'
+      const anim = flyer ? (wk.pose === 'roar' ? 'roar' : 'walk') : wk.pose
+      const top = flyer
+        ? Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(wk.phase * 2) * 6 - sheet.frameHeight / 2)
+        : GROUND_Y - sheet.frameHeight + 4
+      this.drawSheet(ctx, sheet, anim, Math.floor(wk.phase * (anim === 'walk' ? 6 : 4)), wk.x, top, wk.dir === 1)
+    }
+    const inc = w.park.incident
+    if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
+  }
+
+  // ---------------------------------------------------------------- comunes
+
+  private drawSheet(ctx: CanvasRenderingContext2D, sheet: BakedSheet, anim: string, tick: number, cx: number, top: number, flip: boolean): void {
+    const row = sheet.rows[anim] ?? 0
+    const count = sheet.frames[anim] ?? 1
+    const fw = sheet.frameWidth
+    const fh = sheet.frameHeight
+    const sx = (tick % count) * fw
+    const x = Math.round(cx - fw / 2)
+    if (!flip) {
+      ctx.drawImage(sheet.canvas, sx, row * fh, fw, fh, x, top, fw, fh)
+      return
+    }
+    ctx.save()
+    ctx.translate(x + fw, top)
+    ctx.scale(-1, 1)
+    ctx.drawImage(sheet.canvas, sx, row * fh, fw, fh, 0, 0, fw, fh)
+    ctx.restore()
+  }
+
+  private drawAmbient(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const kind = w.ambient.kind
+    for (const m of w.ambient.motes) {
+      const x = m.x | 0
+      const y = m.y | 0
+      if (kind === 'butterflies') {
+        const open = Math.sin(m.phase) > 0
+        ctx.fillStyle = '#fbbf24'
+        ctx.fillRect(x - (open ? 2 : 1), y, open ? 2 : 1, 2)
+        ctx.fillRect(x + 1, y, open ? 2 : 1, 2)
+        ctx.fillStyle = OUTLINE
+        ctx.fillRect(x, y, 1, 2)
+      } else {
+        ctx.fillStyle = kind === 'dust' ? 'rgba(251, 191, 36, 0.7)' : 'rgba(217, 249, 157, 0.75)'
+        ctx.fillRect(x, y, 1, 1)
+      }
+    }
+  }
+
+  private drawParticles(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    for (const p of w.particles.particles) {
+      ctx.globalAlpha = Math.max(0, 1 - p.age / p.life)
+      ctx.fillStyle = p.color
+      ctx.fillRect(p.x | 0, p.y | 0, p.size, p.size)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  private drawFloats(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    ctx.textAlign = 'center'
+    for (const f of w.floats.items) {
+      ctx.font = f.big ? FONT : SMALL_FONT
+      ctx.globalAlpha = Math.max(0, 1 - f.age / FLOATING_TEXT.life)
+      ctx.fillStyle = OUTLINE
+      ctx.fillText(f.text, (f.x | 0) + 1, (f.y | 0) + 1)
+      ctx.fillStyle = f.color
+      ctx.fillText(f.text, f.x | 0, f.y | 0)
+    }
+    ctx.globalAlpha = 1
+    ctx.textAlign = 'left'
+  }
+
+  private drawToasts(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
+    let y = 4
+    for (const t of w.toasts.items) {
+      const fade = Math.min(1, t.time * 4, (t.life - t.time) * 3)
+      ctx.globalAlpha = Math.max(0, fade)
+      const x = width - TOAST_W - 8
+      ctx.fillStyle = OUTLINE
+      ctx.fillRect(x - 1, y - 1, TOAST_W + 2, 24)
+      ctx.fillStyle = '#1a2421'
+      ctx.fillRect(x, y, TOAST_W, 22)
+      ctx.fillStyle = t.color
+      ctx.fillRect(x, y, 3, 22)
+      ctx.font = FONT
+      ctx.fillText(t.title, x + 8, y + 10)
+      ctx.font = SMALL_FONT
+      ctx.fillStyle = '#e7e5e4'
+      ctx.fillText(t.text, x + 8, y + 19)
+      y += 26
+    }
+    ctx.globalAlpha = 1
+  }
+}
+
+/** ¿Este especialista trabaja en el evento? (animación de trabajo) */
+function works(id: SpecialistId, e: TrailEvent): boolean {
+  switch (e.kind) {
+    case 'track':
+      return id === 'tracker'
+    case 'nest':
+      return id === 'tracker' || id === 'vet'
+    case 'fossil':
+      return id === 'paleontologist'
+    default:
+      return id !== 'paleontologist'
+  }
+}
+
+function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, ratio: number, color: string): void {
+  const r = Math.max(0, Math.min(1, ratio))
+  fill(ctx, x - 1, y - 1, w + 2, 5, OUTLINE)
+  fill(ctx, x, y, w, 3, '#1a2421')
+  fill(ctx, x, y, Math.round(w * r), 3, color)
+  fill(ctx, x, y, Math.round(w * r), 1, '#ffffff33')
+}
+
+function leaderMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  fill(ctx, x - 3, y - 3, 7, 1, OUTLINE)
+  fill(ctx, x - 2, y - 2, 5, 1, '#f59e0b')
+  fill(ctx, x - 1, y - 1, 3, 1, '#f59e0b')
+  px(ctx, x, y, '#f59e0b')
+}
+
+// ---------------------------------------------------------------- iconos del camino (horneados)
+
+function baked(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  const c = createCanvas(w, h)
+  draw(ctx2d(c))
+  toonPass(c, 'mid')
+  const out = createCanvas(w * 2, h * 2)
+  const o = ctx2d(out)
+  o.drawImage(c, 0, 0, w * 2, h * 2)
+  return out
+}
+
+function trackIcon(): HTMLCanvasElement {
+  return baked(18, 8, (ctx) => {
+    oval(ctx, 9, 5, 8, 2, '#5b3a1e')
+    for (const [x, y] of [[4, 4], [11, 5]] as const) {
+      ooval(ctx, x + 1, y + 1, 1, 1, '#3f2a16')
+      fill(ctx, x - 1, y - 2, 1, 2, '#3f2a16')
+      fill(ctx, x + 1, y - 3, 1, 2, '#3f2a16')
+      fill(ctx, x + 3, y - 2, 1, 2, '#3f2a16')
+    }
+  })
+}
+
+function nestIcon(): HTMLCanvasElement {
+  return baked(18, 10, (ctx) => {
+    ooval(ctx, 9, 7, 8, 2, '#a16207')
+    for (let x = 2; x < 17; x += 3) px(ctx, x, 6, '#713f12')
+    ooval(ctx, 6, 5, 2, 3, '#f5efe0')
+    ooval(ctx, 11, 5, 2, 3, '#e7e5e4')
+    px(ctx, 5, 3, '#ffffff')
+  })
+}
+
+function fossilIcon(amber: boolean): HTMLCanvasElement {
+  return baked(20, 12, (ctx) => {
+    ooval(ctx, 10, 8, 9, 4, '#a8a29e')
+    oval(ctx, 8, 6, 5, 2, '#d6d3d1')
+    if (amber) {
+      ooval(ctx, 10, 7, 4, 3, '#f59e0b')
+      px(ctx, 9, 6, '#fef3c7')
+      px(ctx, 11, 8, '#92400e')
+    } else {
+      ostroke(ctx, 5, 8, 15, 7, 1, '#f5efe0')
+      orect(ctx, 4, 7, 2, 2, '#f5efe0')
+      orect(ctx, 15, 6, 2, 2, '#f5efe0')
+    }
+  })
+}

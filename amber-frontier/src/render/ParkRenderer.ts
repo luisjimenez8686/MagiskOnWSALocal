@@ -1,0 +1,297 @@
+import { GAME_HEIGHT, GROUND_Y } from '../game/config'
+import type { IncubatorSystem } from '../game/IncubatorSystem'
+import { eggSeconds } from '../game/IncubatorSystem'
+import { LAB_WIDTH, zoneLeft, type ParkSystem } from '../game/ParkSystem'
+import { PARK } from '../game/config'
+import { SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
+import type { DayPhase } from '../game/world/DayNightSystem'
+import { toonPass } from './backgrounds/toonPass'
+import { fill, ooval, orect, ostroke, otri, oval } from './sprites/hdDraw'
+import { createCanvas, ctx2d, px, type Ctx2D } from './sprites/pixelArt'
+import { OUTLINE } from './sprites/sheet'
+
+/** Línea donde pisan los visitantes (detrás de la baranda). */
+const VISITOR_FEET = GROUND_Y - 22
+const RAIL_TOP = GROUND_Y - 30
+const EGG_X = 76
+const EGG_Y = GROUND_Y - 30
+
+/** Color de la cáscara de cada especie (huevo en la incubadora). */
+const EGG_COLOR: Readonly<Record<SpeciesId, string>> = {
+  triceratops: '#d9caa0', velociraptor: '#e7cfa5', brachiosaurus: '#cbd5e1',
+  stegosaurus: '#d9d3a0', pteranodon: '#e7c6a5', trex: '#c2b280',
+}
+
+const NIGHT_TINT: Readonly<Record<DayPhase, { c: string; a: number } | null>> = {
+  day: null,
+  dusk: { c: '#c2410c', a: 0.2 },
+  night: { c: '#0f1d4a', a: 0.45 },
+}
+
+/**
+ * Parque vivo en modo Parque. Capas estáticas horneadas solo al cambiar el nivel del parque, la fase
+ * del día, el ancho o las cercas: horizonte (cercas de madera → eléctricas → centro de visitantes →
+ * torre → helipuerto), laboratorio, baranda y separadores de recinto. Por frame: visitantes
+ * (posición calculada con el tiempo, sin estado), el huevo latiendo y la barra de incubación.
+ */
+export class ParkRenderer {
+  private back: HTMLCanvasElement | null = null
+  private front: HTMLCanvasElement | null = null
+  private sig = -1
+  private readonly visitors: HTMLCanvasElement[] = []
+  /** Señal de incidente horneada en dos tamaños (late alternando). */
+  private readonly signs: readonly [HTMLCanvasElement, HTMLCanvasElement] = [warningSign(12), warningSign(13)]
+
+  constructor() {
+    const palettes: readonly (readonly [string, string, string])[] = [
+      ['#ef4444', '#1e3a8a', '#fcd5b5'], ['#22c55e', '#57534e', '#8d5524'], ['#f59e0b', '#334155', '#f1c27d'],
+      ['#a855f7', '#78716c', '#c68642'], ['#0ea5e9', '#44403c', '#ffdbac'], ['#f472b6', '#1f2937', '#e0ac69'],
+    ]
+    for (const [shirt, pants, skin] of palettes) for (let f = 0; f < 2; f++) this.visitors.push(visitorSprite(shirt, pants, skin, f))
+  }
+
+  private signature(park: ParkSystem, phase: DayPhase, width: number): number {
+    let s = park.state.level
+    for (const id of SPECIES_IDS) s = s * 6 + (park.state.enclosures[id]?.fence ?? 0)
+    return (s * 3 + (phase === 'day' ? 0 : phase === 'dusk' ? 1 : 2)) * 10000 + width
+  }
+
+  private bake(park: ParkSystem, phase: DayPhase, width: number): void {
+    const back = createCanvas(width, GAME_HEIGHT)
+    const b = ctx2d(back)
+    const level = park.state.level
+    const right = width
+    if (level >= 3) visitorCenter(b, Math.round(LAB_WIDTH + (right - LAB_WIDTH) * 0.46))
+    if (level >= 4) tower(b, Math.round(LAB_WIDTH + (right - LAB_WIDTH) * 0.74))
+    if (level >= 5) heliport(b, right - 70)
+    backFence(b, level >= 2, LAB_WIDTH, right)
+    lab(b)
+    toonPass(back, 'mid')
+
+    const front = createCanvas(width, GAME_HEIGHT)
+    const f = ctx2d(front)
+    railing(f, LAB_WIDTH, right)
+    let n = 0
+    for (const id of SPECIES_IDS) if (park.state.enclosures[id]) n++
+    let idx = 0
+    let prevFence = 0
+    for (const id of SPECIES_IDS) {
+      const e = park.state.enclosures[id]
+      if (!e) continue
+      if (idx > 0) divider(f, Math.round(zoneLeft(idx, n, width)), Math.max(prevFence, e.fence))
+      prevFence = e.fence
+      idx++
+    }
+    const t = NIGHT_TINT[phase]
+    if (t) for (const c of [back, front]) {
+      const ctx = ctx2d(c)
+      ctx.globalCompositeOperation = 'source-atop'
+      ctx.globalAlpha = t.a
+      ctx.fillStyle = t.c
+      ctx.fillRect(0, 0, width, GAME_HEIGHT)
+    }
+    this.back = back
+    this.front = front
+  }
+
+  /** Detrás de los dinosaurios: horizonte, laboratorio, visitantes y baranda. */
+  drawBack(ctx: CanvasRenderingContext2D, park: ParkSystem, inc: IncubatorSystem, phase: DayPhase, time: number, width: number): void {
+    const sig = this.signature(park, phase, width)
+    if (sig !== this.sig || !this.back) {
+      this.sig = sig
+      this.bake(park, phase, width)
+    }
+    if (this.back) ctx.drawImage(this.back, 0, 0)
+    this.drawVisitors(ctx, park.state.level, time, width)
+    if (this.front) ctx.drawImage(this.front, 0, 0)
+    this.drawIncubator(ctx, inc, time)
+  }
+
+  private drawVisitors(ctx: CanvasRenderingContext2D, level: number, time: number, width: number): void {
+    const count = Math.min(14, 2 + level * 2 + (level >= 3 ? 2 : 0))
+    const span = width - LAB_WIDTH - 10
+    for (let i = 0; i < count; i++) {
+      const speed = 6 + ((i * 37) % 9)
+      const dir = i % 2 === 0 ? 1 : -1
+      // Cada visitante se para a mirar un rato: el tiempo efectivo avanza a tramos.
+      const t = time + i * 13.7
+      const cycle = t % 14
+      const moving = cycle < 9
+      const travelled = Math.floor(t / 14) * 9 + Math.min(cycle, 9)
+      let x = (i * 211 + dir * travelled * speed) % span
+      if (x < 0) x += span
+      x += LAB_WIDTH + 5
+      const variant = (i % 6) * 2 + (moving && Math.floor(time * 4 + i) % 2 === 0 ? 1 : 0)
+      const img = this.visitors[variant]
+      if (!img) continue
+      if (dir === 1) ctx.drawImage(img, x | 0, VISITOR_FEET - img.height)
+      else {
+        ctx.save()
+        ctx.translate((x | 0) + img.width, VISITOR_FEET - img.height)
+        ctx.scale(-1, 1)
+        ctx.drawImage(img, 0, 0)
+        ctx.restore()
+      }
+    }
+  }
+
+  private drawIncubator(ctx: CanvasRenderingContext2D, inc: IncubatorSystem, time: number): void {
+    const egg = inc.current
+    // Cristal de la incubadora (siempre) y huevo latiendo dentro.
+    if (egg) {
+      const rate = inc.focusing ? 6 : 1.5
+      const pulse = Math.sin(time * rate) * (inc.focusing ? 1 : 0.5)
+      const rx = 6 + (pulse > 0.5 ? 1 : 0)
+      const ry = 8 + (pulse > 0 ? 1 : 0)
+      if (inc.focusing) {
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.28)'
+        ctx.fillRect(EGG_X - 12, EGG_Y - 14, 24, 24)
+      }
+      ooval(ctx, EGG_X, EGG_Y, rx, ry, egg.rare ? '#c084fc' : EGG_COLOR[egg.species])
+      px(ctx, EGG_X - 2, EGG_Y - 4, '#ffffff')
+      if (egg.amber) px(ctx, EGG_X + 2, EGG_Y + 2, '#f59e0b')
+      const ratio = Math.min(1, egg.progress / eggSeconds(egg.species))
+      orect(ctx, EGG_X - 20, GROUND_Y - 12, 40, 3, '#1a2421')
+      fill(ctx, EGG_X - 20, GROUND_Y - 12, Math.round(40 * ratio), 3, inc.focusing ? '#f59e0b' : '#b45309')
+      // Huevos en espera en la balda.
+      const waiting = Math.min(5, inc.state.queue.length - 1)
+      for (let i = 0; i < waiting; i++) ooval(ctx, 22 + i * 7, GROUND_Y - 46, 2, 3, '#e7e5e4')
+    }
+    // Cúpula de cristal encima.
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.25)'
+    ctx.fillRect(EGG_X - 11, EGG_Y - 13, 22, 22)
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)'
+    ctx.fillRect(EGG_X - 9, EGG_Y - 11, 1, 10)
+  }
+
+  /** Alerta de incidente (encima de todo): triángulo que late y anillo del Veterinario. */
+  drawIncident(ctx: CanvasRenderingContext2D, x: number, time: number, elapsed: number): void {
+    const cy = GROUND_Y - 74
+    const sign = this.signs[Math.sin(time * 8) > 0 ? 1 : 0]
+    ctx.drawImage(sign, x - (sign.width >> 1), cy - 14)
+    const ratio = Math.min(1, elapsed / PARK.incidentAutoSeconds)
+    orect(ctx, x - 16, cy + 14, 32, 3, '#1a2421')
+    fill(ctx, x - 16, cy + 14, Math.round(32 * ratio), 3, '#5eead4')
+  }
+}
+
+// ---------------------------------------------------------------- piezas horneadas
+
+function warningSign(s: number): HTMLCanvasElement {
+  const c = createCanvas(30, 26)
+  const ctx = ctx2d(c)
+  const x = 15
+  const cy = 14
+  otri(ctx, x - s, cy + 9, x, cy - s, x + s, cy + 9, s > 12 ? '#f59e0b' : '#fbbf24')
+  fill(ctx, x - 1, cy - 5, 3, 8, OUTLINE)
+  fill(ctx, x - 1, cy + 5, 3, 2, OUTLINE)
+  return c
+}
+
+function visitorSprite(shirt: string, pants: string, skin: string, f: number): HTMLCanvasElement {
+  const c = createCanvas(9, 16)
+  const ctx = ctx2d(c)
+  ooval(ctx, 4, 3, 2, 2, skin)
+  orect(ctx, 2, 6, 5, 5, shirt)
+  orect(ctx, 2 + (f === 1 ? -1 : 0), 11, 2, 4, pants)
+  orect(ctx, 5 + (f === 1 ? 1 : 0), 11, 2, 4, pants)
+  px(ctx, 6, 7, skin)
+  return c
+}
+
+function backFence(ctx: Ctx2D, electric: boolean, x0: number, x1: number): void {
+  const top = GROUND_Y - (electric ? 44 : 36)
+  for (let x = x0; x < x1; x += electric ? 28 : 18) {
+    if (electric) {
+      orect(ctx, x, top, 3, GROUND_Y - 24 - top, '#64748b')
+      if ((x / 28) % 4 < 1) {
+        orect(ctx, x - 3, top + 10, 9, 6, '#facc15')
+        fill(ctx, x - 1, top + 12, 2, 2, OUTLINE)
+        fill(ctx, x + 2, top + 12, 2, 2, OUTLINE)
+      }
+    } else {
+      orect(ctx, x, top, 3, GROUND_Y - 24 - top, '#92400e')
+    }
+  }
+  const rails = electric ? [top + 3, top + 9, top + 15] : [top + 4, top + 10]
+  for (const y of rails) fill(ctx, x0, y, x1 - x0, 1, electric ? '#cbd5e1' : '#b45309')
+}
+
+function railing(ctx: Ctx2D, x0: number, x1: number): void {
+  fill(ctx, x0, RAIL_TOP, x1 - x0, 2, '#78350f')
+  fill(ctx, x0, RAIL_TOP - 1, x1 - x0, 1, OUTLINE)
+  fill(ctx, x0, RAIL_TOP + 2, x1 - x0, 1, OUTLINE)
+  fill(ctx, x0, RAIL_TOP + 7, x1 - x0, 1, '#92400e')
+  for (let x = x0; x < x1; x += 12) orect(ctx, x, RAIL_TOP, 2, 10, '#a16207')
+}
+
+/** Separador entre recintos según el nivel de cerca: madera, eléctrica o muro reforzado. */
+function divider(ctx: Ctx2D, x: number, fence: number): void {
+  const top = GROUND_Y - 30
+  if (fence >= 5) {
+    orect(ctx, x - 4, top, 8, 30, '#a8a29e')
+    fill(ctx, x - 4, top, 8, 2, '#d6d3d1')
+    for (let y = top + 6; y < GROUND_Y; y += 6) fill(ctx, x - 4, y, 8, 1, '#78716c')
+    px(ctx, x, top + 3, '#ef4444')
+  } else if (fence >= 3) {
+    orect(ctx, x - 1, top - 4, 3, 34, '#64748b')
+    for (let y = top; y < GROUND_Y - 4; y += 6) fill(ctx, x - 6, y, 13, 1, '#fde047')
+    px(ctx, x, top - 5, '#fef08a')
+  } else {
+    orect(ctx, x - 1, top + 4, 3, 26, '#92400e')
+    orect(ctx, x - 6, top + 10, 13, 2, '#b45309')
+    orect(ctx, x - 6, top + 18, 13, 2, '#b45309')
+  }
+}
+
+function lab(ctx: Ctx2D): void {
+  // Laboratorio de Incubación: base de hormigón, franja ámbar y cúpula.
+  orect(ctx, 8, GROUND_Y - 52, 134, 52, '#d6d3d1')
+  fill(ctx, 8, GROUND_Y - 52, 134, 3, '#f5f5f4')
+  fill(ctx, 8, GROUND_Y - 40, 134, 3, '#f59e0b')
+  ooval(ctx, 75, GROUND_Y - 52, 30, 12, '#bae6fd', GROUND_Y - 53)
+  oval(ctx, 66, GROUND_Y - 58, 8, 3, '#e0f2fe')
+  fill(ctx, 14, GROUND_Y - 44, 46, 2, '#78716c') // balda de huevos
+  orect(ctx, 112, GROUND_Y - 32, 18, 32, '#57534e') // puerta
+  px(ctx, 126, GROUND_Y - 16, '#facc15')
+  orect(ctx, 60, GROUND_Y - 10, 32, 10, '#475569') // pedestal
+  fill(ctx, 64, GROUND_Y - 8, 3, 2, '#22d3ee')
+  fill(ctx, 70, GROUND_Y - 8, 3, 2, '#4ade80')
+}
+
+function visitorCenter(ctx: Ctx2D, x: number): void {
+  const base = RAIL_TOP + 4
+  orect(ctx, x - 46, base - 38, 92, 38, '#e7e5e4')
+  otri(ctx, x - 52, base - 38, x, base - 54, x + 52, base - 38, '#b45309')
+  fill(ctx, x - 46, base - 38, 92, 2, '#f59e0b')
+  for (let i = 0; i < 5; i++) orect(ctx, x - 40 + i * 17, base - 30, 10, 10, '#7dd3fc')
+  orect(ctx, x - 8, base - 16, 16, 16, '#78350f')
+  ostroke(ctx, x + 40, base - 38, x + 40, base - 62, 1, '#57534e')
+  orect(ctx, x + 41, base - 62, 10, 6, '#f59e0b')
+}
+
+function tower(ctx: Ctx2D, x: number): void {
+  const base = RAIL_TOP + 4
+  ostroke(ctx, x - 10, base, x - 5, base - 60, 2, '#57534e')
+  ostroke(ctx, x + 10, base, x + 5, base - 60, 2, '#57534e')
+  for (let y = base - 12; y > base - 60; y -= 14) ostroke(ctx, x - 9, y, x + 9, y - 10, 1, '#78716c')
+  orect(ctx, x - 12, base - 74, 24, 14, '#d6d3d1')
+  orect(ctx, x - 9, base - 71, 18, 6, '#7dd3fc')
+  otri(ctx, x - 14, base - 74, x, base - 82, x + 14, base - 74, '#b45309')
+}
+
+function heliport(ctx: Ctx2D, x: number): void {
+  const base = RAIL_TOP + 4
+  orect(ctx, x - 34, base - 22, 68, 6, '#57534e')
+  ostroke(ctx, x - 28, base - 16, x - 28, base, 2, '#44403c')
+  ostroke(ctx, x + 28, base - 16, x + 28, base, 2, '#44403c')
+  fill(ctx, x - 6, base - 21, 2, 4, '#facc15')
+  fill(ctx, x + 4, base - 21, 2, 4, '#facc15')
+  fill(ctx, x - 4, base - 20, 8, 1, '#facc15')
+  // Helicóptero aparcado.
+  ooval(ctx, x + 2, base - 30, 10, 6, '#f59e0b')
+  ooval(ctx, x - 4, base - 31, 4, 3, '#7dd3fc')
+  ostroke(ctx, x + 12, base - 31, x + 26, base - 34, 2, '#f59e0b')
+  fill(ctx, x - 16, base - 38, 36, 1, OUTLINE)
+  fill(ctx, x + 1, base - 37, 2, 2, OUTLINE)
+}

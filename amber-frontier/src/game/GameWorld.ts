@@ -35,10 +35,10 @@ export type GameMode = 'expedition' | 'park'
 
 /** Caja de clic de un dinosaurio según su tamaño (px en pantalla, a escala de personaje). */
 export const DINO_BOX: Readonly<Record<BodySize, { readonly w: number; readonly h: number }>> = {
-  small: { w: 40, h: 40 },
-  medium: { w: 48, h: 40 },
-  large: { w: 64, h: 48 },
-  huge: { w: 84, h: 76 },
+  small: { w: 48, h: 44 },
+  medium: { w: 64, h: 36 },
+  large: { w: 70, h: 50 },
+  huge: { w: 84, h: 80 },
 }
 /** Altura de vuelo (centro) del Pteranodon sobre el suelo. */
 export const FLYER_ALTITUDE = 46

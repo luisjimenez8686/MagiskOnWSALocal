@@ -70,6 +70,12 @@ export const LAB_WIDTH = 150
 /** Como mucho se dibujan estos paseantes por recinto (el resto cuenta igual para los fondos). */
 const MAX_WALKERS_PER_ENCLOSURE = 3
 
+/** Borde izquierdo (px) de la zona `index` de `count` recintos en una franja de `width` px. */
+export function zoneLeft(index: number, count: number, width: number): number {
+  const usable = Math.max(200, width - LAB_WIDTH - 20)
+  return LAB_WIDTH + (index * usable) / Math.max(1, count)
+}
+
 export class ParkSystem {
   readonly walkers: ParkWalker[] = []
   incident: Incident | null = null
@@ -243,10 +249,9 @@ export class ParkSystem {
       if (s === id) idx = n
       n++
     }
-    const usable = Math.max(200, this.width - LAB_WIDTH - 20)
-    const zw = usable / Math.max(1, n)
-    const min = LAB_WIDTH + idx * zw + 16
-    return { min, max: min + zw - 32 }
+    const left = zoneLeft(idx, n, this.width)
+    const min = left + 16
+    return { min, max: zoneLeft(idx + 1, n, this.width) - 16 }
   }
 
   /** Reconstruye la lista de paseantes solo cuando cambia la plantilla (nunca por frame). */

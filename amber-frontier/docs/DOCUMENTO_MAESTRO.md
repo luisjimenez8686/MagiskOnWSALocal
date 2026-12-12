@@ -1,7 +1,7 @@
 # Amber Frontier — Documento Maestro
 
 > Nombre provisional. Nunca usar la marca registrada «Jurassic» en código, textos, arte ni tiendas.
-> Última actualización: 2026-12-12 · Fase 1 (núcleo jugable, simulación pura).
+> Última actualización: 2026-12-12 · Fase 2 (render procedural HD).
 
 Juego idle de escritorio para Windows que vive pegado encima de la barra de tareas: un equipo de
 **4 especialistas humanos** sale de **expedición** a rescatar dinosaurios sin violencia y los lleva
@@ -130,6 +130,25 @@ HD, horizonte de ciudades, Bastión ni textos medievales.
 - **Simulación de 4 h** (prueba sin interfaz, la mitad del tiempo activo): 103 rescates, 6 especies en el
   parque, parque Nv.5, 7 eclosiones, especialistas Nv.10–12, ~930 fondos/min.
 
+## 4b. Render (`src/render/`)
+
+Solo lee el estado del juego y no asigna memoria por frame: todo se hornea al arrancar o al cambiar
+(equipo, nivel del parque, fase del día, ancho) y por frame solo hay `drawImage` y `fillRect`.
+
+| Módulo | Qué dibuja |
+|---|---|
+| `Renderer.ts` | Orquesta: escenario → clima → expedición o parque → partículas ambientales → partículas → textos flotantes → avisos. Sacudida con `ctx.translate()` (los avisos no tiemblan). Elige la animación de cada especialista (camina, trabaja según el evento, celebra tras rescatar o eclosionar, reposo), su barra de energía y la marca del líder. |
+| `sprites/SpecialistPaperDoll.ts` | Chibi de 32x32 por capas (piernas, torso, cabeza, sombrero, herramienta, gadget) refinado x2 (64x64 en pantalla). Cada tier de equipo cambia el aspecto: pañuelo → gorra → gafas (Explorador); bata con linterna frontal (Veterinario); gorra al revés, cámara con objetivo largo y dron (Fotógrafo); sombrero de ala ancha, piqueta y maletín de ADN (Paleontólogo). Expresiones: normal, parpadeo, contenta, concentrada y sorprendida. Animaciones idle/walk/work/cheer. |
+| `sprites/SpecialistPaperDollCache.ts` | LRU de 16 hojas por especialista + tiers; en el frame normal solo compara 3 números. |
+| `sprites/HdDinosaurs.ts` | Los 6 dinosaurios con contorno por pieza, refinados x2, con variante de color rara (también la usa la Bengala). Animaciones idle (respira), walk (paso o aleteo), roar (mandíbula) y eat (cabeza al suelo, hojas o pez). Braquiosaurio de 92x88: su cabeza queda por debajo del desvanecido de 24 px. El Pteranodon vuela con una senoide. |
+| `backgrounds/ProceduralBackgrounds.ts` | Tiles de 480 px por (Valle, Cañón, Parque) × (día, atardecer, noche): cielo con degradado, nubes o estrellas; plano lejano (volcán humeante, mesetas con estratos, colinas), plano medio (helechos arborescentes, cícadas, agujas de roca con ámbar, arboleda) y suelo. Pasada `toonPass` y tinte de la fase al hornear. |
+| `backgrounds/BackgroundRenderer.ts` | Parallax 0,15x / 0,45x / 1x, modo «Solo Suelo» (12 px) y opacidad del escenario. |
+| `WeatherRenderer.ts` | Lluvia con salpicaduras, ceniza y bancos de niebla dentro de la franja (posiciones calculadas con el tiempo). |
+| `ParkRenderer.ts` | Horizonte por nivel (cercas de madera → eléctricas con señales → centro de visitantes → torre de observación → helipuerto con helicóptero), laboratorio con cúpula, balda de huevos y huevo que late más deprisa con enfoque, barra de incubación, visitantes que pasean y se paran tras la baranda, separadores de recinto según la cerca (madera, eléctrica, muro) y la alerta de incidente con la barra del Veterinario. |
+
+Depuración: con `?debug` en la URL, `window.amberDebug` expone el mundo en la consola (fase del día,
+clima, modo) para revisar el arte.
+
 ## 5. Los 4 especialistas
 
 Caminan juntos en expedición: **1 líder** delante (+25 % a su propia contribución) y **3 en apoyo**.
@@ -197,7 +216,7 @@ Picos de Ceniza.
 
 - **Fase 0** — esqueleto clonado y este documento.
 - **Fase 1** (hecha) — núcleo jugable: especialistas, expedición, parque, incubadora, especies.
-- **Fase 2** — render procedural: paper-doll de especialistas, 6 dinosaurios HD, escenarios y parque vivo.
+- **Fase 2** (hecha) — render procedural: paper-doll de especialistas, 6 dinosaurios HD, escenarios y parque vivo.
 - **Fase 3** — panel «Tableta de Campo» (6 pestañas) y verificación final.
 
 ## 11. Historial
@@ -208,3 +227,6 @@ Picos de Ceniza.
 - **Fase 1**: simulación pura completa en `src/game/` (equipo, expedición, parque, laboratorio,
   álbum, racha, logros, ausente, clima, partículas, avisos) unida en `GameWorld`; guardado v1 con todas
   las secciones; 143 claves es/en; `main.ts` conectado con dibujo provisional y botón de modo.
+- **Fase 2**: render procedural completo (paper-doll de especialistas con caché LRU, 6 dinosaurios HD
+  con variante rara, escenarios de 3 planos por lugar y fase, clima, parque vivo con horizonte por
+  nivel, visitantes y laboratorio). Espaciado del equipo a 42 px. Probado en navegador: sin errores.
