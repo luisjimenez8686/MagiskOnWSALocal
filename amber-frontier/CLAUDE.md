@@ -1,0 +1,21 @@
+# Amber Frontier — Reglas del proyecto
+
+Idle de escritorio para Windows (expediciones humanas + santuario de dinosaurios) que vive encima de
+la barra de tareas. Proyecto hermano de `../taskbar-hero/`, del que hereda la arquitectura.
+Nombre provisional: nunca usar la marca «Jurassic».
+
+- **No modificar nada dentro de `../taskbar-hero/`.**
+- Antes de tocar el juego, leer `docs/DOCUMENTO_MAESTRO.md` (§2: reglas técnicas obligatorias).
+- `src/game/` lógica pura (sin DOM ni Electron). `src/render/` solo lee y no asigna por frame.
+- 30 FPS, `MAX_DT = 0.1`, tick de 1 Hz oculto, partículas 60 + 15, textos flotantes 24,
+  sacudida solo con `ctx.translate()`.
+- Ventana de 420 px (140 + 280), panel máx. 360x270 con scroll, `data-interactive` en toda UI.
+- `uiohook-napi`: solo pulsos genéricos; jamás qué tecla.
+- Arte procedural con `hdDraw` + `refine` + `toonPass`, sin emojis en la UI.
+- Textos con `t('clave')` en es y en.
+- Tras cada cambio: `npm run typecheck` y `npm run build`; actualizar el Documento Maestro.
+
+## Comandos
+- `npm run dev` — Vite + Electron con recarga
+- `npm run typecheck` / `npm run build`
+- `npm run dist:win` — instalador NSIS + portable (en Windows)

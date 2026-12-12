@@ -1,0 +1,76 @@
+{
+  "name": "amber-frontier",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Idle de escritorio de expediciones y santuario de dinosaurios sobre la barra de tareas de Windows",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.game.json",
+    "build": "npm run typecheck && vite build",
+    "start": "electron .",
+    "dist:win": "npm run build && electron-builder --win",
+    "icon": "node scripts/generate-icon.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vite-plugin-electron": "^1.2.0"
+  },
+  "dependencies": {
+    "steamworks.js": "^0.4.0",
+    "uiohook-napi": "^1.5.5"
+  },
+  "author": "Revelio",
+  "build": {
+    "appId": "com.revelio.amberfrontier",
+    "productName": "Amber Frontier",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/uiohook-napi/**/*",
+      "node_modules/steamworks.js/**/*"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Amber Frontier",
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
+    }
+  }
+}

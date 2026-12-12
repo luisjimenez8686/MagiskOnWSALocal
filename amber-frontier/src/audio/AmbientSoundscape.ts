@@ -1,0 +1,181 @@
+import type { BiomeId, WeatherKind } from '../game/world/biomes'
+
+/**
+ * Paisajes sonoros adaptativos: ruido procedural filtrado con Web Audio (sin archivos). Capas de
+ * lluvia tropical, viento del cañón, ceniza, olas y brisa de helechos cuyo volumen sigue al bioma y al clima con fundidos de ~2 s.
+ * AudioContext y volumen propios; se silencia con el mute global y en los descansos del Pomodoro.
+ * Solo trabaja cuando cambia el objetivo (se llama a 5 Hz, sin asignaciones si nada cambia).
+ */
+type Layer = 'rain' | 'wind' | 'embers' | 'waves' | 'breeze'
+const LAYERS: readonly Layer[] = ['rain', 'wind', 'embers', 'waves', 'breeze']
+
+export interface AmbientTarget {
+  /** Bioma de la expedición o 'park' en el Modo Parque. */
+  biome: BiomeId | 'park'
+  weather: WeatherKind
+  enabled: boolean
+  muted: boolean
+  volume: number
+  /** Descanso del Pomodoro o juego oculto/en pausa: silencio. */
+  quiet: boolean
+}
+
+/** Constante de tiempo de setTargetAtTime: ~2 s hasta el 95%. */
+const FADE_TAU = 0.65
+
+interface LayerNodes {
+  gain: GainNode
+  filter: BiquadFilterNode
+  lfo: OscillatorNode | null
+}
+
+function mix(biome: BiomeId | 'park', weather: WeatherKind): Record<Layer, number> {
+  const m: Record<Layer, number> = { rain: 0, wind: 0, embers: 0, waves: 0, breeze: 0 }
+  if (biome === 'fern_valley') m.breeze = 0.6
+  if (biome === 'amber_canyon') {
+    m.wind = 0.45
+    m.embers = 0.2
+  }
+  if (biome === 'coral_lagoon') m.waves = 0.75
+  if (biome === 'frost_plateau') m.wind = 0.7
+  if (biome === 'ash_peaks' || biome === 'tar_marsh') m.embers = 0.5
+  if (biome === 'park') m.breeze = 0.35
+  if (weather === 'rain') {
+    m.rain = 0.85
+    m.breeze *= 0.5
+  }
+  if (weather === 'ash') m.embers = Math.max(m.embers, 0.7)
+  if (weather === 'fog') m.breeze *= 0.6
+  return m
+}
+
+export class AmbientSoundscape {
+  private ctx: AudioContext | null = null
+  private master: GainNode | null = null
+  private crackle: GainNode | null = null
+  private readonly nodes = new Map<Layer, LayerNodes>()
+  private key = ''
+  private embersLevel = 0
+  private silentSince = 0
+
+  /** Llamar a 5 Hz. */
+  update(t: AmbientTarget): void {
+    const audible = t.enabled && !t.muted && !t.quiet && t.volume > 0
+    const key = audible ? `${t.biome}|${t.weather}|${t.volume.toFixed(2)}` : 'off'
+    if (key !== this.key) {
+      this.key = key
+      this.apply(audible, t)
+    }
+    if (audible) this.scheduleCrackles()
+    else this.maybeSuspend()
+  }
+
+  dispose(): void {
+    void this.ctx?.close()
+    this.ctx = null
+    this.nodes.clear()
+  }
+
+  private apply(audible: boolean, t: AmbientTarget): void {
+    if (!audible && !this.ctx) return
+    const ctx = this.ensure()
+    if (!ctx || !this.master) return
+    if (audible) {
+      this.silentSince = 0
+      if (ctx.state === 'suspended') void ctx.resume()
+    } else this.silentSince = ctx.currentTime
+    const now = ctx.currentTime
+    this.master.gain.setTargetAtTime(audible ? t.volume * 0.5 : 0, now, FADE_TAU)
+    const m = mix(t.biome, t.weather)
+    for (const layer of LAYERS) {
+      const n = this.nodes.get(layer)
+      if (n) n.gain.gain.setTargetAtTime(audible ? m[layer] : 0, now, FADE_TAU)
+    }
+    this.embersLevel = audible ? m.embers : 0
+  }
+
+  private ensure(): AudioContext | null {
+    if (this.ctx) return this.ctx
+    if (typeof AudioContext === 'undefined') return null
+    const ctx = new AudioContext()
+    this.ctx = ctx
+    const master = ctx.createGain()
+    master.gain.value = 0
+    master.connect(ctx.destination)
+    this.master = master
+    // 2 s de ruido blanco en bucle compartido por todas las capas.
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    const make = (layer: Layer, type: BiquadFilterType, freq: number, q: number, lfoHz: number, lfoDepth: number, target: 'freq' | 'gain'): void => {
+      const src = ctx.createBufferSource()
+      src.buffer = buffer
+      src.loop = true
+      src.loopStart = Math.random()
+      const filter = ctx.createBiquadFilter()
+      filter.type = type
+      filter.frequency.value = freq
+      filter.Q.value = q
+      const gain = ctx.createGain()
+      gain.gain.value = 0
+      let tail: AudioNode = filter
+      let lfo: OscillatorNode | null = null
+      if (lfoHz > 0) {
+        lfo = ctx.createOscillator()
+        lfo.frequency.value = lfoHz
+        const depth = ctx.createGain()
+        depth.gain.value = lfoDepth
+        lfo.connect(depth)
+        if (target === 'freq') depth.connect(filter.frequency)
+        else {
+          // Modulación de amplitud (olas): un VCA intermedio.
+          const vca = ctx.createGain()
+          vca.gain.value = 0.6
+          depth.connect(vca.gain)
+          filter.connect(vca)
+          tail = vca
+        }
+        lfo.start()
+      }
+      src.connect(filter)
+      tail.connect(gain)
+      if (layer === 'embers') {
+        const c = ctx.createGain()
+        c.gain.value = 0
+        gain.connect(c)
+        c.connect(master)
+        this.crackle = c
+      } else gain.connect(master)
+      src.start(0, Math.random() * 2)
+      this.nodes.set(layer, { gain, filter, lfo })
+    }
+    make('rain', 'highpass', 1400, 0.5, 0, 0, 'freq')
+    make('wind', 'lowpass', 420, 4, 0.13, 260, 'freq')
+    make('embers', 'highpass', 2600, 1, 0, 0, 'freq')
+    make('waves', 'lowpass', 520, 0.7, 0.09, 0.45, 'gain')
+    make('breeze', 'bandpass', 900, 0.8, 0.07, 300, 'freq')
+    return ctx
+  }
+
+  /** Chasquidos de brasa: picos cortos de ganancia programados por delante (sin timers propios). */
+  private scheduleCrackles(): void {
+    const ctx = this.ctx
+    const c = this.crackle
+    if (!ctx || !c || this.embersLevel <= 0) return
+    const now = ctx.currentTime
+    const count = Math.random() < this.embersLevel ? 1 + Math.floor(Math.random() * 2) : 0
+    for (let i = 0; i < count; i++) {
+      const at = now + Math.random() * 0.2
+      c.gain.setValueAtTime(0, at)
+      c.gain.linearRampToValueAtTime(0.9 + Math.random() * 0.6, at + 0.004)
+      c.gain.exponentialRampToValueAtTime(0.001, at + 0.03 + Math.random() * 0.05)
+    }
+  }
+
+  /** Tras unos segundos en silencio se suspende el AudioContext (cero CPU). */
+  private maybeSuspend(): void {
+    const ctx = this.ctx
+    if (!ctx || ctx.state !== 'running' || this.silentSince === 0) return
+    if (ctx.currentTime - this.silentSince > 4) void ctx.suspend()
+  }
+}

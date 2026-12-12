@@ -1,0 +1,177 @@
+# Amber Frontier — Documento Maestro
+
+> Nombre provisional. Nunca usar la marca registrada «Jurassic» en código, textos, arte ni tiendas.
+> Última actualización: 2026-12-12 · Fase 0 (esqueleto y documento).
+
+Juego idle de escritorio para Windows que vive pegado encima de la barra de tareas: un equipo de
+**4 especialistas humanos** sale de **expedición** a rescatar dinosaurios sin violencia y los lleva
+a un **santuario/parque** vivo que genera fondos. El laboratorio incuba huevos de ámbar con los
+**minutos reales de enfoque** del jugador (Pomodoro o actividad en el PC).
+
+Es un proyecto hermano de `taskbar-hero/`: hereda su arquitectura probada (ventana transparente,
+click-through, loop a 30 FPS, guardado atómico, Steam, i18n tipado, arte procedural con contorno)
+pero **no** su lógica medieval. `taskbar-hero/` no se modifica nunca desde este proyecto.
+
+---
+
+## 1. Visión y bucle principal
+
+1. **Expedición (campo):** el equipo camina por un bioma. En cada tramo aparecen huellas, nidos,
+   fósiles y encuentros con dinosaurios. Nadie lucha: los encuentros tienen una barra de
+   **Calma/Vínculo** (en vez de vida) y una de **Estrés**.
+2. **Rescate:** al llenarse la calma, la especie queda rescatada y se traslada al Parque. Si ya la
+   tenías, aporta ADN (mejora su genoma) y fondos.
+3. **Parque (santuario):** cada especie vive en su recinto con **Bienestar**, **Nivel de Cerca** y
+   **Atractivo**. Los visitantes generan **Fondos/min** (también ausente, hasta 12 h).
+4. **Laboratorio:** el ADN reunido prepara huevos; los huevos se incuban con minutos reales de
+   enfoque. Completar un Pomodoro de 25 min da un impulso fuerte y probabilidad de variante rara.
+5. **Mejora:** los fondos pagan equipo de campo (3 ranuras por especialista), cercas y ampliaciones
+   del parque, que a su vez permiten expediciones más profundas y especies más exigentes.
+
+Todo funciona 100 % idle mientras el jugador trabaja; los clics solo dan impulsos opcionales.
+
+## 2. Reglas técnicas heredadas (obligatorias)
+
+| Regla | Detalle |
+|---|---|
+| TypeScript | `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `exactOptionalPropertyTypes`, cero `any` (usar `unknown` y estrechar). |
+| Capas | `src/game/` lógica pura (cero DOM, cero Electron; `tsconfig.game.json` compila sin la librería DOM). `src/render/` solo lee el estado, nunca lo muta, y **no asigna memoria por frame**. `src/input/` hit-testing y click-through. `electron/` proceso principal sin lógica de juego. `shared/` solo contratos IPC tipados. |
+| Rendimiento | Máximo **30 FPS** (`TARGET_FPS`), `MAX_DT = 0.1`. Pausado = loop detenido. Oculto con **Ctrl+Shift+H**: tick de 1 Hz sin dibujar. |
+| Efectos | Pool de partículas: máx. **60 + 15 ambientales**. Textos flotantes: máx. **24**. Sacudida de cámara SOLO con `ctx.translate()`; nunca se mueve la ventana. |
+| Ventana | **420 px** fijos: 140 px de franja jugable + 280 px transparentes para el panel. Nunca se redimensiona. El escenario se desvanece a alfa 0 en sus 24 px superiores. |
+| Panel | Máx. **360x270** con scroll interno. Todo elemento HTML interactivo lleva `data-interactive`. |
+| Click-through | Por defecto `setIgnoreMouseEvents(true, { forward: true })`; solo se captura el ratón sobre algo interactivo (entidad con hit-test o `data-interactive`). IPC solo cuando cambia el estado. |
+| Seguridad | `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`. La página solo habla con el proceso principal por `window.amberFrontier` (`electron/preload.ts`), con payloads validados. |
+| Privacidad | `uiohook-napi` (`electron/activityTracker.ts`) solo emite **pulsos genéricos** de actividad (máx. 1 cada 200 ms). Nunca se lee, guarda ni imprime qué tecla o botón se pulsó. |
+| Arte | Procedural, horneado al arrancar (nunca por frame) con `hdDraw.ts` + `refine.ts` + `toonPass.ts`: contornos oscuros, `imageSmoothingEnabled = false`. **Cero emojis en la UI** (iconos 16x16 de `IconArt.ts`). |
+| Textos | Todo texto visible pasa por `t('clave')`. Idiomas iniciales: **es** (base, define las claves) y **en** (obligatorio, mismas claves). |
+| Constantes | Todo número de gameplay en `src/game/config.ts`. |
+| Commits | `npm run typecheck` y `npm run build` deben pasar antes de cada commit. |
+
+## 3. Arquitectura
+
+```
+amber-frontier/
+  electron/        main, window (420 px, transparente, siempre encima), tray, preload (API tipada),
+                   bossKey (Ctrl+Shift+H), displayPrefs (monitor), activityTracker (pulsos genéricos),
+                   saveStorage (escritura atómica + save.bak.1/2 + Steam Cloud + Exportar/Importar),
+                   steamService (steamworks.js, offline silencioso), cardExport (PNG), musicFiles
+  shared/ipc.ts    Canales y tipos IPC (AmberFrontierApi)
+  src/engine/      GameLoop (30 FPS, rAF con salto de frames)
+  src/input/       ClickThroughController, PointerInput
+  src/platform/    SaveStore (archivo vía IPC o localStorage), SteamBridge (logros + Rich Presence)
+  src/i18n/        t(), es.ts (base), en.ts (Dictionary completo)
+  src/audio/       SoundSystem (efectos), MusicPlayer (lo-fi generativo + pistas locales),
+                   AmbientSoundscape (lluvia tropical, viento del cañón, ceniza, brisa)
+  src/game/        Lógica pura (ver §4)
+  src/render/      Renderer, escenarios, paper-doll de especialistas, dinosaurios HD (ver §7)
+  src/ui/          Panel «Tableta de Campo» (ver §8)
+  scaffold/        Módulos copiados de Taskbar Hero pendientes de adaptar en su fase
+                   (IconArt, StatsCard, caché del paper-doll); fuera de los tsconfig
+```
+
+### Módulos reutilizados de Taskbar Hero
+
+Se copiaron (y solo se renombró la identidad) los módulos de infraestructura: `electron/` completo
+excepto el chat de Twitch, `shared/`, `src/engine/`, `src/input/`, `src/platform/`, la
+infraestructura de `src/i18n/`, el audio, `hdDraw`, `refine`, `pixelArt`, `toonPass`,
+`ParticleSystem`, `CameraShake`, `DayNightSystem`, `MusicSystem` y su compositor. `SteamBridge` se
+generalizó: recibe una fuente de datos (`SteamSource`) en vez de conocer `GameWorld`.
+
+No se trajo nada del combate ni de la progresión medieval: Camino del Héroe, estilos de arma, sets,
+runas, ejército, crónica, ascensión, bestiario, forja, alquimia, fisura semanal, reino, monstruos
+HD, horizonte de ciudades, Bastión ni textos medievales.
+
+### Identidad
+
+- `appId`: `com.revelio.amberfrontier` · `productName`: `Amber Frontier`.
+- API del preload: `window.amberFrontier`.
+- Guardado: `userData/saves/save.json` (+ `save.bak.1.json`, `save.bak.2.json`), clave de
+  localStorage `amber-frontier.save`. Exportación: `amber-frontier-AAAA-MM-DD.json`.
+
+## 4. Lógica del juego (`src/game/`)
+
+| Módulo | Responsabilidad |
+|---|---|
+| `config.ts` | Todas las constantes (FPS, límites, balance de expedición, parque, incubadora, Pomodoro, offline). |
+| `SpecialistSystem.ts` | Los 4 especialistas: nivel, XP, 3 ranuras de equipo, energía y habilidad activa. Líder rotable en 1 clic. |
+| `ExpeditionSystem.ts` | Tramos, eventos del camino (huella, nido, fósil, encuentro) y barra de Calma/Estrés. |
+| `ParkSystem.ts` | Recintos (bienestar, cerca, atractivo), fondos/min, nivel del parque, incidentes de contención. |
+| `IncubatorSystem.ts` | ADN por especie, cola de huevos, incubación con minutos de enfoque, variantes raras. |
+| `speciesCatalog.ts` | Las 6 especies iniciales con rareza, dieta, bioma, atractivo, cerca mínima y dato científico. |
+| `world/biomes.ts` | 6 biomas declarados (2 jugables en el MVP). |
+| `PomodoroSystem.ts` | Foco 25 min (reloj real) → descanso 5 min. |
+| `SaveSystem.ts` | Guardado v1 (`game: 'amber-frontier'`, `version: 1`), parseo saneado que nunca lanza. |
+| `Settings.ts` | Preferencias (idioma, audio, paisajes sonoros, opacidad, atenuar, clima). |
+
+## 5. Los 4 especialistas
+
+Caminan juntos en expedición: **1 líder** delante (+25 % a su propia contribución) y **3 en apoyo**.
+Cada uno tiene nivel, XP, 3 ranuras de equipo de campo (`gear`, `outfit`, `gadget`, tier 0–5) y una
+habilidad activa con energía 0–100 (se carga con el tiempo y con los pulsos de actividad).
+
+| Especialista | Papel | Habilidad activa |
+|---|---|---|
+| **Explorador** (`tracker`) | Abre ruta, rastrea huellas y coloca cebos y redes suaves: es quien sube la Calma en los encuentros (captura sin violencia). | **Bengala de Rastreo**: revela al momento una especie rara o un fósil de ámbar. |
+| **Veterinario** (`vet`) | Baja el Estrés en los rescates y mantiene alto el Bienestar de los recintos. Calma los incidentes en modo idle. | **Protocolo de Calma**: restaura bienestar en todo el parque y calma el encuentro o incidente en curso. |
+| **Fotógrafo** (`photographer`) | Fotografía momentos de campo (comiendo, rugiendo, bajo la lluvia): Fondos de Investigación y Álbum de Campo. | **Ráfaga Documental**: duplica ingresos y valor de las fotos durante 15 s. |
+| **Paleontólogo** (`paleontologist`) | Extrae ADN de fósiles y acelera la incubación. | **Escáner Geológico**: duplica hallazgos de fósiles y ADN durante 20 s. |
+
+## 6. Modos de juego
+
+- **Modo Expedición** (campo): la franja muestra el bioma con parallax de 3 planos, el equipo en
+  fila y el evento en curso. Clic en el líder, la huella o el dinosaurio = impulso opcional.
+- **Modo Parque** (santuario): horizonte del parque que crece con su nivel (cercas de madera →
+  cercas electrificadas → centro de visitantes → torre de observación → helipuerto), dinosaurios
+  paseando con pausas naturales, visitantes tras la baranda y el Laboratorio con el huevo latiendo.
+
+Se alterna en 1 clic. La simulación de ambos modos corre siempre (el parque produce mientras el
+equipo está de expedición).
+
+## 7. Especies iniciales
+
+| Especie | Rareza | Dieta | Bioma | Cerca mín. |
+|---|---|---|---|---|
+| Triceratops | Común | Herbívoro | Valle de Helechos | 1 |
+| Velociraptor | Poco común | Carnívoro | Valle de Helechos | 2 |
+| Brachiosaurus | Raro | Herbívoro | Valle de Helechos | 2 |
+| Stegosaurus | Común | Herbívoro | Cañón de Ámbar | 1 |
+| Pteranodon | Poco común | Volador | Cañón de Ámbar | 3 |
+| Tyrannosaurus rex | Legendario | Carnívoro | Cañón de Ámbar | 4 |
+
+Biomas del MVP: **Valle de Helechos** (selva húmeda; herbívoros y raptores pequeños; lluvia y
+niebla) y **Cañón de Ámbar** (tierra rojiza volcánica; fósiles abundantes y grandes terópodos;
+ceniza suave). Declarados para más adelante: Marisma de Brea, Meseta Helada, Laguna de Coral y
+Picos de Ceniza.
+
+## 8. Flujo de ADN, huevos y Pomodoro
+
+1. Huellas, nidos, fósiles y encuentros que se alejan dejan **muestras de ADN** de su especie.
+2. Con suficientes muestras (8–30 según rareza) se prepara un **huevo** en el Laboratorio. Los
+   nidos y fósiles también pueden traer un **Huevo de Ámbar** entero.
+3. El huevo en la incubadora avanza **solo con enfoque real**: cada segundo con actividad reciente
+   en el PC o con un Pomodoro en curso. Sin actividad, la incubadora espera (nunca retrocede).
+4. **Completar un Pomodoro** de 25 min: +35 % al huevo actual y 25 % de probabilidad de variante de
+   color rara. El Paleontólogo acelera la incubación.
+5. Al eclosionar, el dinosaurio va a su recinto del Parque.
+
+## 9. Guardado
+
+- `SaveData` v1: `{ game: 'amber-frontier', version: 1, savedAt, lastSavedTimestamp, settings, ... }`.
+- Escritura atómica heredada: `save.tmp.json` (fsync) → rotación `save.bak.1/2` (máx. 1 por minuto)
+  → `save.json`. Recuperación automática desde el temporal o las copias. Steam Cloud (máx. 1
+  subida cada 30 s). Exportar/Importar con diálogo nativo (o descarga/selector en el navegador).
+- Solo se acepta un archivo con `game: 'amber-frontier'`: un guardado de Taskbar Hero se rechaza.
+
+## 10. Hoja de ruta
+
+- **Fase 0** — esqueleto clonado y este documento.
+- **Fase 1** — núcleo jugable: especialistas, expedición, parque, incubadora, especies.
+- **Fase 2** — render procedural: paper-doll de especialistas, 6 dinosaurios HD, escenarios y parque vivo.
+- **Fase 3** — panel «Tableta de Campo» (6 pestañas) y verificación final.
+
+## 11. Historial
+
+- **Fase 0**: proyecto hermano creado desde `taskbar-hero/` (solo infraestructura), identidad
+  `com.revelio.amberfrontier`, API `window.amberFrontier`, sin Twitch, guardado v1 limpio, i18n
+  es/en, `SteamBridge` desacoplado, paisajes sonoros con biomas propios.

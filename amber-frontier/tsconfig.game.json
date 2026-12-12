@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    // Sin "DOM": garantiza que src/game/ no usa window, document, canvas ni audio.
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["src/game"]
+}

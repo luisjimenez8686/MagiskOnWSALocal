@@ -1,0 +1,30 @@
+import type { Dictionary } from '../types'
+
+/** English dictionary: same keys as es.ts (TypeScript fails if one is missing). */
+export const en: Dictionary = {
+  "tray.pause": "Pause",
+  "tray.resume": "Resume",
+  "tray.mute": "Mute audio",
+  "tray.music": "Pause/Resume music",
+  "tray.show": "Show (Ctrl+Shift+H)",
+  "tray.hide": "Hide (Ctrl+Shift+H)",
+  "tray.resetPosition": "Reset position",
+  "tray.monitor": "Change monitor",
+  "tray.devTools": "Open DevTools",
+  "tray.quit": "Quit",
+  "tray.tooltip": "Amber Frontier",
+  "tray.tooltipPaused": "Amber Frontier (paused)",
+  "save.recoveredTitle": "Save recovered",
+  "save.recoveredText": "save.json was damaged: the latest backup was loaded",
+  "save.dialogExport": "Export save",
+  "save.dialogImport": "Import save",
+  "save.fileFilter": "Amber Frontier save",
+  "music.track": "Track",
+  "music.lofiName": "Lo-Fi Field Marimba · D Dorian",
+  "phase.day": "Day",
+  "phase.dusk": "Dusk",
+  "phase.night": "Night",
+  "steam.presence.park": "Tending their sanctuary (park Lv. {level})",
+  "steam.presence.expedition": "Expedition: {biome}, stage {stage}/5",
+  "steam.presence.pomodoro": "Incubating in focus: {biome}",
+}
