@@ -1612,7 +1612,7 @@ export const fr: PartialDictionary = {
   "codex.guide.caps.title": "Plafonds de Critique et Défense",
   "codex.guide.caps.text": "Critique plafonné à 75 % (95 % avec bonus spéciaux), Défense 60 %, Résistance aux boss 50 %, Chance 15 %. Dépasser ne sert à rien : répartis.",
   "codex.guide.reactions.title": "Réactions du trio",
-  "codex.guide.reactions.text": "Feu après glace : Choc Thermique ; marque du Rôdeur plus coup : Point Faible ; foudre chargée : Surcharge, qui donne de l'Énergie.",
+  "codex.guide.reactions.text": "Brûlure + Glace : Choc Thermique (brise les boucliers). Étourdissement + flèche du Rôdeur : Point Faible (critique assuré). Saignement + Foudre : Surcharge (éclabousse et donne de l'Énergie).",
   "codex.guide.runes.title": "Runes et Châsses",
   "codex.guide.runes.text": "Les runes tombent des Élites et Boss. Sertis-les dans ton équipement ; vendre ou fusionner l'objet les rend. Elles persistent à l'Ascension.",
   "codex.guide.fairplay.title": "Avantage Limité",

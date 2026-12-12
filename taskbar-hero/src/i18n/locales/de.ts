@@ -1612,7 +1612,7 @@ export const de: PartialDictionary = {
   "codex.guide.caps.title": "Krit- und Verteidigungsgrenzen",
   "codex.guide.caps.text": "Krit max. 75 % (95 % mit Sonderboni), Verteidigung 60 %, Bossresistenz 50 %, Glück 15 %. Mehr verpufft: verteile es.",
   "codex.guide.reactions.title": "Trio-Reaktionen",
-  "codex.guide.reactions.text": "Feuer nach Eis ist Thermoschock; Waldläufer-Marke plus Treffer ist Schwachpunkt; geladener Blitz ist Überladung und gibt Energie.",
+  "codex.guide.reactions.text": "Brand + Eis: Thermoschock (bricht Schilde). Betäubung + Waldläufer-Pfeil: Schwachpunkt (sicherer Krit). Blutung + Blitz: Überladung (spritzt über und gibt Energie).",
   "codex.guide.runes.title": "Runen und Fassungen",
   "codex.guide.runes.text": "Runen fallen von Eliten und Bossen. Setze sie in Ausrüstung ein; Verkauf oder Fusion gibt sie zurück. Sie bleiben beim Aufstieg.",
   "codex.guide.fairplay.title": "Begrenzter Vorteil",

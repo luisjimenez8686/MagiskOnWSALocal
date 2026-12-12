@@ -123,16 +123,16 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        solo de jefes de Costa/Ciudadela Astral y raramente del Jefe Pomodoro)
   integrations/        InventoryBridge (IInventoryProvider: LocalMock hoy, stub de Steam Inventory,
                        exportSteamItemDefsJson)
-  world/               BiomeSystem (6 biomas: Bosque, Catacumbas, Volcán, Páramo, Costa Abisal, Ciudadela
-                       Astral; el ciclo por oleadas de guardados antiguos usa solo los 4 clásicos), BackgroundSystem (parallax 0.15x/0.45x/1x, scroll con inercia, hora visual),
+  world/               BiomeSystem (7 biomas: Bosque, Catacumbas, Volcán, Páramo, Costa Abisal, Ciudadela
+                       Astral, Trono del Vacío; el ciclo por oleadas de guardados antiguos usa solo los 4 clásicos), BackgroundSystem (parallax 0.15x/0.45x/1x, scroll con inercia, hora visual),
                        WeatherSystem (clima por bioma cada 4–6 min, bonos por clase, rayos, pool fijo de 45
                        partículas), WorldEventSystem (goblin/mercader), DayNightSystem (día/atardecer/noche con la hora real),
-                       RegionRegistry (6 regiones jugables + Trono del Vacío próximamente; la Ascensión sigue pidiendo 4 Sellos), ExpeditionSystem (4 oleadas
+                       RegionRegistry (7 regiones jugables, la 7.ª el Trono del Vacío: Sello de las Estrellas + 1 Ascensión o Nv.24; la Ascensión sigue pidiendo 4 Sellos), ExpeditionSystem (4 oleadas
                        de 3–6 enemigos en fila visible + Jefe; caer reinicia la oleada; jefe,
                        crisis del día, sellos, ascensión, Retirada táctica: 3 oleadas perdidas seguidas con
                        Auto-Avanzar → vuelve al último nivel superado a entrenar)
   events/              FxEvents (presentación), GameEventBus (dominio)
-  story/               StoryCampaign (Crónica del Reino: 9 actos con 7 personajes, se desbloquean con el
+  story/               StoryCampaign (Crónica del Reino: 9 actos del Libro Primero + 3 del Libro Segundo con decisión en story/BookTwo, se desbloquean con el
                        avance real de expediciones/ascensión; solo se guardan actos leídos y anunciados;
                        BOSS_BARKS: un aliado comenta la llegada de cada Jefe de Región con un aviso)
   progression/         PowerRating (Poder del héroe vs recomendado por nivel), Ascension, Offline/AFK, ProductivityStats, Bestiary, Achievements, ToastQueue,
@@ -152,11 +152,11 @@ src/game/              Lógica pura del juego (sin DOM / sin Electron)
                        descargas de apoyo cada 1.5 s y soldados dibujados detrás del héroe)
   social/              TwitchSystem (cooldowns y votación del Jefe del Chat)
   graphics/            SpriteAnimator, SpriteManifest (datos de sprites/hitboxes), ParticleSystem, CameraShake
-  CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v15), stats...
+  CombatSystem, GameWorld, UpgradeSystem, PomodoroSystem, SaveSystem (v16; expansión AM en `progress.expansion`: ver §18 del Documento Maestro), stats...
 src/engine/            Game loop limitado a 30 FPS
 src/render/            Dibujo en Canvas 2D (Renderer, BiomeRenderer)
   backgrounds/         BackgroundRenderer (caché por bioma/fase, PNG opcionales, luces animadas) y
-                       ProceduralBackgrounds (6 escenarios x 3 horas en pixel art)
+                       ProceduralBackgrounds (7 escenarios x 3 horas en pixel art)
   WeatherRenderer.ts   Lluvia/rayos, niebla, ceniza y ventisca dentro de la franja de 140 px (destello solo
                        con source-atop sobre el escenario, nunca sobre el escritorio)
   UltimateRenderer.ts  Capa `#ult-layer` de altura completa (pointer-events: none, transparente) donde

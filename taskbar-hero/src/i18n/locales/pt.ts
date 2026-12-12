@@ -1612,7 +1612,7 @@ export const pt: PartialDictionary = {
   "codex.guide.caps.title": "Limites de Crítico e Defesa",
   "codex.guide.caps.text": "Crítico limite 75% (95% com bônus especiais), Defesa 60%, Resistência a chefes 50%, Sorte 15%. Passar do limite não serve: distribua.",
   "codex.guide.reactions.title": "Reações do trio",
-  "codex.guide.reactions.text": "Fogo após gelo é Choque Térmico; marca do Patrulheiro mais golpe é Ponto Fraco; raio carregado é Sobrecarga e dá Energia.",
+  "codex.guide.reactions.text": "Queimadura + Gelo: Choque Térmico (quebra escudo). Atordoamento + flecha do Patrulheiro: Ponto Fraco (crítico garantido). Sangramento + Raio: Sobrecarga (respinga e dá Energia).",
   "codex.guide.runes.title": "Runas e Engastes",
   "codex.guide.runes.text": "Runas caem de Elites e Chefes. Engaste-as no equipamento; ao vender ou fundir o item, voltam ao saco. Persistem ao Ascender.",
   "codex.guide.fairplay.title": "Vantagem Limitada",

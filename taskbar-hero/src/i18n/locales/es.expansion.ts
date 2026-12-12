@@ -247,7 +247,7 @@ export const esExpansion = {
   "codex.guide.caps.title": "Topes de Crítico y Defensa",
   "codex.guide.caps.text": "Crítico tope 75 % (95 % con bonos especiales), Defensa 60 %, Resistencia a jefes 50 %, Suerte 15 %. Pasar del tope no sirve: reparte.",
   "codex.guide.reactions.title": "Reacciones del trío",
-  "codex.guide.reactions.text": "Fuego tras hielo es Choque Térmico; marca del Montaraz más golpe es Punto Débil; rayo cargado es Sobrecarga y da Energía.",
+  "codex.guide.reactions.text": "Quemadura + Hielo: Choque Térmico (rompe escudo). Aturdimiento + flecha del Montaraz: Punto Débil (crítico seguro). Sangrado + Rayo: Sobrecarga (salpica y da Energía).",
   "codex.guide.runes.title": "Runas y Engarces",
   "codex.guide.runes.text": "Las runas caen de Élites y Jefes. Engárzalas en tu equipo; al vender o fusionar el objeto, vuelven al saco. Persisten al Ascender.",
   "codex.guide.fairplay.title": "Ventaja Limitada",

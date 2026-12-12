@@ -5,7 +5,7 @@
 > se titula «Taskbar Hero — Documento Maestro». Si algo de aquí contradice al código, manda el código
 > (`taskbar-hero/src/game/`), y el documento debe corregirse.
 >
-> Última actualización: 2026-12-08 · Último commit documentado: ver §15 (i18n completo: 5 idiomas —español, inglés, portugués, francés y alemán— con selector en Ajustes).
+> Última actualización: 2026-12-12 · Último commit documentado: ver §15 (expansión AM: 15 sistemas en 5 fases, Trono del Vacío jugable y Libro Segundo).
 > Repositorio: `luisjimenez8686/MagiskOnWSALocal`, carpeta `taskbar-hero/`, rama de desarrollo `ccr-468d706a-rx12x1`.
 
 ---
@@ -348,6 +348,7 @@ Tundra **Gélido** (escudo 30 %) · Costa **Abisal** (+25 % daño) · Astral **E
 - **Barrera de Escarcha** (Ciudadela de Escarcha): escudo inicial del 15 %.
 - **Marea Abisal** (Costa): +20 % vida, regeneran 1 % cada 3 s, atacan 10 % más lento.
 - **Grieta Astral** (Ciudadela Astral): +25 % daño para ambos (+5 % crítico) y escudo del 10 %.
+- **Eco del Vacío** (Trono del Vacío): enemigos +30 % daño y escudo inicial del 15 %; +20 % de daño crítico para ambos bandos (los enemigos critican un 5 %).
 
 ### 6.3 Regiones
 
@@ -359,7 +360,7 @@ Tundra **Gélido** (escudo 30 %) · Costa **Abisal** (+25 % daño) · Astral **E
 | ❄️ Ciudadela de Escarcha | Páramo Helado | Héroe Nv.10 o 2 Sellos | Barrera de Escarcha | Sello del Invierno | equilibrado, +25 % rareza en jefes | +6 |
 | Costa Abisal | Costa Abisal | Héroe Nv.14 o 3 Sellos | Marea Abisal | Sello de la Marea | 40/20/40, +15 % rareza, XP x1,1, Celestial 0,6 % en jefe | +8 |
 | ✨ Ciudadela Astral | Ciudadela Astral | Héroe Nv.18 o 5 Sellos | Grieta Astral | Sello de las Estrellas | equilibrado, +35 % rareza, XP x1,2, Celestial 1,2 % en jefe | +10 |
-| Trono del Vacío | (astral) | **Próximamente** | — | — | — | +12 |
+| Trono del Vacío | Trono del Vacío (bioma `void`) | Sello de las Estrellas + 1 Ascensión, o Héroe Nv.24 | Eco del Vacío | Sello del Vacío | equilibrado, +45 % rareza, XP x1,3, Celestial 2,0 % en jefe | +12 |
 
 **Crisis por región** (título del día): orcos queman las granjas · los muertos rompen el juramento · el Dragón Carmesí
 funde las minas · una ventisca eterna sepulta la ciudadela · la marea negra arrastra barcos fantasma · las estrellas se apagan.
@@ -809,7 +810,14 @@ Los actos se desbloquean con el avance real. Solo se guardan los actos leídos y
 - Corvin: «¡Cuidado con su cola, grumete!»
 - Selene: «Su escudo de eclipse vuelve. ¡Rómpelo!»
 
-**Gancho futuro:** el Trono del Vacío (Libro Segundo).
+**Libro Segundo (Trono del Vacío, `BOOK_TWO`):** 3 actos que se desbloquean al completar el Trono del Vacío Nv.1, Nv.2 y Nv.3:
+I · Las columnas rotas (Ondo, Selene, el eco del Rey y el héroe), II · El precio del trono (Maela y Aldric quieren el trono),
+III · El Sello del Vacío (cada aliado pide el trono). Con el Sello del Vacío el jugador decide en el Códice a quién lo confía
+(permanente; solo puede cambiarse tras otra Ascensión): **Selene** +15 % Energía y +10 % daño de la Definitiva (título
+«Portador del Faro Eterno»), **Maela** +12 % stats de equipo y −15 % coste de la Forja («Mano de la Forja Compartida»),
+**Aldric** +15 % vida máxima y +15 % daño del ejército y compañeros («Guardián al Pie del Trono»). Cada decisión muestra un
+epílogo de Fray Ondo. El logro de la Crónica (`BOOK_ONE`) no incluye el Libro Segundo. Aviso de jefe: Ondo, «Ese trono no está
+vacío. Nunca lo ha estado.»
 
 ---
 
@@ -927,12 +935,16 @@ regiones, ranuras, encantamientos y candados** → **Sets de Equipo, Maestría d
 Caravana), filtros y Venta rápida de la Bóveda** (guardado v14) → **Evolución de Mascotas con Trigo (3 etapas, sprites por
 etapa) y ajustes de Encuentros: 16–24 min, sin caravana en oleada de Jefe, congelados con la ventana oculta y mini-popover del
 Altar** (guardado v15, actual) → **i18n completo: todos los textos con clave y 5 idiomas (español, inglés, portugués, francés y
-alemán) elegibles en Ajustes**.
+alemán) elegibles en Ajustes** → **Expansión AM, 5 fases (guardado v16, `progress.expansion`):** fase 1 Runas y Engarces,
+Reacciones Elementales del Trío y Reliquias de Expedición (d0935fa) · fase 2 Votos del Reino, Fisura del Vacío semanal y
+Guarnición con tope de producción de 12 h (afda19d) · fase 3 Auto-Herrería, Alquimia del Bastión y Perfiles de equipo
+(3a25ef5) · fase 4 Tareas del día con ciclo de descanso, Inspiración del Escriba, atenuar al pasar el ratón y paisajes sonoros
+(0a624ce) · fase 5 Charlas del trío, Pergamino del día, Códice de Fray Ondo, **Trono del Vacío jugable** y **Libro Segundo**
+(e575193). Detalle en §18.
 
 ---
 
 ## 16. Ideas y pendientes conocidos
-- Trono del Vacío (región 7) y Libro Segundo de la Crónica.
 - Integración real con Steam Inventory (hoy es un stub).
 - Steam: poner el AppID real en `STEAM_RELEASE_APP_ID`, crear los 20 logros con sus API Names (§10.10) y subir
   `docs/steam_rich_presence_loc.vdf`; en Steam Cloud, cuota de 1 archivo `save.json` (≤ 8 MB).
@@ -946,3 +958,75 @@ alemán) elegibles en Ajustes**.
 1. Con **cada cambio** del juego, actualizar la sección afectada, la fecha y el commit de la cabecera, y el historial (§15).
 2. Los números salen del código: `src/game/config.ts` y los registros de cada sistema (rutas indicadas entre paréntesis en cada sección).
 3. Mantener la copia del repositorio y la de Google Drive iguales.
+
+---
+
+## 18. Expansión AM: los 15 sistemas (guardado v16)
+Todo su estado vive en `progress.expansion` (`ExpansionState`); un guardado ≤ v15 empieza vacío sin perder nada, y cada
+campo se sanea al leer (nunca lanza). La Ascensión no lo borra: runas, Códice, decisión del Libro Segundo, perfiles,
+alquimia y votos persisten (cada sistema decide qué reinicia). Los modificadores se suman en `ExpansionMods` (fracciones
+aditivas) dentro de `computeExpMods` y **nunca saltan los topes** (Crítico 75 %/95 %, Defensa 60 %, Resistencia de jefe 50 %,
+Suerte 15 %). `PurchaseRules` (ventaja limitada) no cambia: nada de la expansión se compra.
+
+**Fase 1**
+1. **Runas y Engarces** (`RuneSystem`): 5 tipos (Sangre +daño a Élites/Jefes, Escarcha +defensa, Sabiduría +XP, Fortuna
+   +oro, Chispa +Energía) en 3 grados (Menor/Mayor/Ancestral: 3/6/10 % o 5/10/16 %). Caen de Élites (8 %) y Jefes (35 %).
+   Épicos nuevos traen 1 ranura al 40 %, Legendarios al 70 %, Míticos/Celestiales siempre 2. Engarzar o extraer cuesta 40 +
+   6 por nivel de poder de oro y nunca destruye nada; al vender, fusionar o perder el objeto, la runa vuelve al saco.
+2. **Reacciones Elementales del Trío** (`SynergySystem`, enfriamiento 3 s por enemigo): Choque Térmico (Quemadura + Hielo:
+   120 % del ATK del líder y rompe el 30 % del escudo), Punto Débil (Aturdimiento + proyectil del Montaraz: crítico garantizado
+   y +35 % en ese impacto) y Sobrecarga (Sangrado + Rayo: salpica el 60 % del ATK al siguiente enemigo y da +6 de Energía).
+3. **Reliquias de Expedición** (`ExpeditionRelics`): desde Nv.3, tras la oleada 2 se ofrecen 3 de 5 (Estandarte de Asalto
+   +25 % daño a jefes, Paso Ligero +20 % vel. ataque, Bolsillo Roto +35 % oro y materias, Muro Vivo escudo del 20 % por tramo,
+   Eco Arcano +30 % Energía). Duran la expedición; si no eliges en 12 s (o con «Auto-elegir»), se elige sola.
+
+**Fase 2**
+4. **Votos del Reino** (`VowSystem`): se juran para la próxima vida y se activan al Ascender. Hierro (enemigos x1,25 vida y
+   daño, +40 % Fragmentos de Alma), Purista (lo comprado no cuenta en el equipo; +30 % Fragmentos y +15 % rareza) y Prisa
+   (pausa entre oleadas de 1 s, cura del 20 % por oleada, +25 % Maestría y +25 % Fragmentos). Los votos cumplidos dejan
+   insignia junto al rango del héroe.
+5. **Fisura del Vacío semanal** (`WeeklyRiftSystem`): cada semana ISO, un jefe de bioma mutado (vida x1,8, daño x1,2 y 2
+   afijos de Élite) en una región elegida por hash. Recompensa una vez por semana: 12 Emblemas, 1 runa Mayor o mejor y 1 Piedra
+   de Reino; guarda el mejor tiempo. Protección anti-retroceso del reloj.
+6. **Guarnición** (`armyMode`): el ejército solo combate contra Élites y Jefes y, a cambio, rinde más en la producción del
+   Reino. El tope de producción del Reino pasa de 8 h a **12 h**.
+
+**Fase 3**
+7. **Auto-Herrería** (`AutoForgeSystem`, Herrería Nv.2): vende lo sobrante (apagado / al caer / con la bóveda al 80 %) y
+   fusiona Comunes y Poco comunes 3→1; resumen cada 90 s.
+8. **Alquimia del Bastión** (`AlchemySystem`, Torre Arcana o Taberna ≥ 1): Elixir de Furia (40 Trigo + 40 Madera: +20 %
+   ataque, +10 % vel.), del Buscador (40 Trigo + 4 Piedra: +25 % oro, +20 % botín y materias) y del Sabio (40 Madera + 4 Piedra:
+   +25 % XP y Energía). 15 min cada uno, reserva de 5 y «beber automáticamente».
+9. **Perfiles de equipo** (`LoadoutSystem`): 3 perfiles con nombre (≤ 12 letras) que guardan equipo de los 3 héroes,
+   elecciones del Grimorio, Definitiva, mascota y modo de ejército.
+
+**Fase 4**
+10. **Tareas del día** (`DeskSystem`, sección Pomodoro de Progreso): 3 tareas de texto libre; cada una marcada da oro, XP y
+    1 Piedra (máx. 3 recompensas al día) y una frase de Fray Ondo. **Ciclo con descanso** 25/5 o 50/10: al vencer al Jefe
+    Pomodoro el grupo descansa en el Bastión y vuelve solo al foco.
+11. **Inspiración del Escriba** (`InspirationTracker`): tras 5 min de actividad continua (huecos < 60 s) el héroe recibe
+    +15 % vel. de ataque y +10 % Energía (aro dorado); se apaga tras 2 min sin actividad. Solo cuenta pulsos genéricos:
+    **nunca qué tecla se pulsó**.
+12. **Atenuar y paisajes sonoros**: con «Atenuar al pasar el ratón» la franja baja a opacidad 0,3 (el click-through no cambia).
+    `AmbientSoundscape` genera lluvia, viento, brasas, olas y brisa por bioma y clima con fundidos y se suspende en silencio.
+
+**Fase 5**
+13. **Charlas del trío** (`BanterSystem`, ajuste «Charlas», activado): cada 4–7 min un héroe dice una frase de catálogo durante
+    4 s en una burbuja de pergamino sobre su cabeza, según bioma, clima, hora real o racha ≥ 7 días; un Mítico o Celestial
+    recién equipado se comenta a los 3 s. El Renderer cachea el texto y su ancho (sin asignaciones por frame). **Pergamino del
+    día** (`DayLog` + `renderDayScroll`, botón en Progreso): imagen 520x280 con tiempo enfocado, Pomodoros, bajas, oro y mejor
+    botín de hoy, firmada por Fray Ondo; se copia o guarda como PNG con el mismo flujo que la Tarjeta RPG.
+14. **Códice de Fray Ondo** (`CodexSystem`, subvista plegable en Progreso): 6 fichas guía (Escudos, Topes de Crítico/Defensa,
+    Reacciones, Runas, Ventaja Limitada, Ascensión) y 12 Páginas Perdidas, 2 por región del Libro Primero. Caen de Élites (3 %)
+    y Jefes (12 %) de su región, no se repiten, persisten al Ascender y revelan lore; las 2 de una región dan +5 % de XP
+    permanente allí. La decisión del Libro Segundo también se toma aquí.
+15. **Trono del Vacío** (región 7, bioma `void`, poder +12): cielo eclipsado con sol negro de corona dorada, trono y columnas
+    fracturadas con trozos flotantes, polvo violeta y dorado, aurora y ciudad «Vigía del Eclipse» (obelisco), todo horneado
+    con `toonPass`. Mecánica **Eco del Vacío** (§6.2), Élite «Hueca» (+15 % daño, +10 % crítico). Enemigos HD: Eco de Caballero
+    (soldado), Tejedor del Vacío (lanzador), Coloso Eclipsado (tanque, gólem índigo) y el jefe **Soberano del Vacío** (vida x7,
+    escudo de eclipse del 10 % cada 7 s; como todos los jefes, avisa su ataque). Botín +45 % rareza, XP x1,3, Celestial 2 % en
+    el jefe. Libro Segundo en §11.
+
+**Comprobaciones del cierre AM:** typecheck y build sin errores; guardado de ida y vuelta de `codex`, `dayLog` y `book2`;
+simulación con un jugador que compra mejoras y talentos (4 semillas): Bosque Nv.3 en 37–50 min y Nv.4 en 66–102 min, igual
+que antes de AM (Nv.3 ≈ 44 min, Nv.4 ≈ 75 min de media).

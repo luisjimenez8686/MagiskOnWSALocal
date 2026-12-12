@@ -249,7 +249,7 @@ export const enExpansion: Record<keyof typeof esExpansion, string> = {
   "codex.guide.caps.title": "Crit and Defense caps",
   "codex.guide.caps.text": "Crit caps at 75% (95% with special bonuses), Defense 60%, Boss resist 50%, Luck 15%. Going over is wasted: spread it.",
   "codex.guide.reactions.title": "Trio reactions",
-  "codex.guide.reactions.text": "Fire after ice is Thermal Shock; Ranger mark plus hit is Weak Point; charged lightning is Overload and gives Energy.",
+  "codex.guide.reactions.text": "Burn + Ice: Thermal Shock (breaks shields). Stun + Ranger arrow: Weak Point (sure crit). Bleed + Lightning: Overload (splashes and gives Energy).",
   "codex.guide.runes.title": "Runes and Sockets",
   "codex.guide.runes.text": "Runes drop from Elites and Bosses. Socket them into gear; selling or fusing the item returns them. They persist on Ascension.",
   "codex.guide.fairplay.title": "Limited Advantage",
