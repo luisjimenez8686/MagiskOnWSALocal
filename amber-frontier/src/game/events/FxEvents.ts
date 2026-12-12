@@ -1,0 +1,122 @@
+import { FLOATING_TEXT, LIMITS } from '../config'
+
+/**
+ * Eventos de PRESENTACIÓN (sonidos, UI) que la lógica emite y main.ts vacía cada frame.
+ * La lógica nunca llama al audio ni al almacenamiento.
+ */
+export type GameEvent =
+  | { type: 'click' }
+  | { type: 'track' }
+  | { type: 'photo' }
+  | { type: 'dna' }
+  | { type: 'rescue'; species: string }
+  | { type: 'hatch'; rare: boolean }
+  | { type: 'levelUp' }
+  | { type: 'ability'; id: 'flare' | 'calmProtocol' | 'burst' | 'scan' }
+  | { type: 'incident' }
+  | { type: 'incidentResolved' }
+  | { type: 'coin' }
+  | { type: 'complete' }
+  | { type: 'achievement'; id: string }
+  | { type: 'pomodoroDone' }
+  | { type: 'modeChanged' }
+  | { type: 'progressChanged' }
+
+export class EventQueue {
+  private events: GameEvent[] = []
+  private spare: GameEvent[] = []
+
+  push(event: GameEvent): void {
+    this.events.push(event)
+  }
+
+  /** Devuelve los eventos pendientes y deja la cola vacía (dos listas que se alternan). */
+  drain(): readonly GameEvent[] {
+    const out = this.events
+    this.events = this.spare
+    this.events.length = 0
+    this.spare = out
+    return out
+  }
+}
+
+/** Texto flotante (+12 ADN, ¡Rescatado!...). Pool fijo de 24, sin asignar por frame. */
+export interface FloatingText {
+  text: string
+  x: number
+  y: number
+  age: number
+  color: string
+  big: boolean
+}
+
+export class FloatingTextPool {
+  readonly items: FloatingText[] = []
+  private readonly pool: FloatingText[] = []
+
+  spawn(text: string, x: number, y: number, color: string, big = false): void {
+    if (this.items.length >= LIMITS.floatingTexts) this.recycle(0)
+    const f = this.pool.pop() ?? { text: '', x: 0, y: 0, age: 0, color: '', big: false }
+    f.text = text
+    f.x = x
+    f.y = y
+    f.age = 0
+    f.color = color
+    f.big = big
+    this.items.push(f)
+  }
+
+  private recycle(i: number): void {
+    const f = this.items[i]
+    if (!f) return
+    this.items.splice(i, 1)
+    this.pool.push(f)
+  }
+
+  update(dt: number): void {
+    let w = 0
+    for (let i = 0; i < this.items.length; i++) {
+      const f = this.items[i]
+      if (!f) continue
+      f.age += dt
+      f.y -= (FLOATING_TEXT.rise / FLOATING_TEXT.life) * dt
+      if (f.age >= FLOATING_TEXT.life) this.pool.push(f)
+      else this.items[w++] = f
+    }
+    this.items.length = w
+  }
+
+  /** Desplaza los textos con el scroll de la expedición. */
+  scroll(dx: number): void {
+    for (const f of this.items) f.x -= dx
+  }
+}
+
+/** Avisos en la esquina de la franja (logro, eclosión, incidente...). Máx. 3 a la vez. */
+export interface Toast {
+  title: string
+  text: string
+  color: string
+  time: number
+  life: number
+}
+
+export class ToastQueue {
+  readonly items: Toast[] = []
+
+  push(title: string, text: string, color = '#f59e0b', life = 4): void {
+    if (this.items.length >= 3) this.items.shift()
+    this.items.push({ title, text, color, time: 0, life })
+  }
+
+  update(dt: number): void {
+    let w = 0
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i]
+      if (!it) continue
+      it.time += dt
+      if (it.time < it.life) this.items[w++] = it
+    }
+    this.items.length = w
+  }
+}

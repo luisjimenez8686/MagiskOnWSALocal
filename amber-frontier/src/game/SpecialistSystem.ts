@@ -1,0 +1,254 @@
+import { t, type TranslationKey } from '../i18n'
+import { ENERGY, SPECIALIST } from './config'
+
+/**
+ * Equipo de campo: 4 especialistas humanos. Lógica pura (sin DOM). Caminan juntos en expedición:
+ * el líder va delante y suma +25 % a su propia contribución; los otros tres apoyan detrás.
+ * Nadie combate: rastrean, calman, fotografían y extraen ADN.
+ */
+export const SPECIALIST_IDS = ['tracker', 'vet', 'photographer', 'paleontologist'] as const
+export type SpecialistId = (typeof SPECIALIST_IDS)[number]
+
+export const GEAR_SLOTS = ['gear', 'outfit', 'gadget'] as const
+export type GearSlot = (typeof GEAR_SLOTS)[number]
+
+export type AbilityId = 'flare' | 'calmProtocol' | 'burst' | 'scan'
+
+export const ABILITY_OF: Readonly<Record<SpecialistId, AbilityId>> = {
+  tracker: 'flare',
+  vet: 'calmProtocol',
+  photographer: 'burst',
+  paleontologist: 'scan',
+}
+
+/** Color de acento de cada especialista (UI, retrato, partículas). */
+export const SPECIALIST_COLOR: Readonly<Record<SpecialistId, string>> = {
+  tracker: '#a3e635',
+  vet: '#5eead4',
+  photographer: '#fbbf24',
+  paleontologist: '#fb923c',
+}
+
+export interface SpecialistState {
+  level: number
+  xp: number
+  /** Tier 0..5 de cada ranura de equipo de campo. */
+  gear: Record<GearSlot, number>
+  /** Energía de su habilidad (0–100). */
+  energy: number
+}
+
+export interface TeamState {
+  leader: SpecialistId
+  members: Record<SpecialistId, SpecialistState>
+  /** Usar las habilidades solas al llenarse (modo idle). */
+  autoAbilities: boolean
+}
+
+export function newSpecialistState(): SpecialistState {
+  return { level: 1, xp: 0, gear: { gear: 0, outfit: 0, gadget: 0 }, energy: 0 }
+}
+
+export function newTeamState(): TeamState {
+  return {
+    leader: 'tracker',
+    autoAbilities: true,
+    members: {
+      tracker: newSpecialistState(),
+      vet: newSpecialistState(),
+      photographer: newSpecialistState(),
+      paleontologist: newSpecialistState(),
+    },
+  }
+}
+
+export function xpToNext(level: number): number {
+  return Math.round(SPECIALIST.xpBase * Math.pow(level, SPECIALIST.xpCurve))
+}
+
+export function gearUpgradeCost(tier: number): number {
+  return Math.round(SPECIALIST.gearCostBase * Math.pow(SPECIALIST.gearCostGrowth, tier))
+}
+
+export function specialistName(id: SpecialistId): string {
+  return t(`spec.${id}.name` as TranslationKey)
+}
+export function specialistRole(id: SpecialistId): string {
+  return t(`spec.${id}.role` as TranslationKey)
+}
+export function abilityName(id: AbilityId): string {
+  return t(`ability.${id}.name` as TranslationKey)
+}
+export function abilityText(id: AbilityId): string {
+  return t(`ability.${id}.text` as TranslationKey)
+}
+export function gearName(id: SpecialistId, slot: GearSlot, tier: number): string {
+  return t(`gear.${id}.${slot}` as TranslationKey, { tier })
+}
+
+/** Efectos temporales activos (Ráfaga Documental, Escáner Geológico). */
+export interface ActiveEffects {
+  burst: number
+  scan: number
+}
+
+export class SpecialistSystem {
+  readonly effects: ActiveEffects = { burst: 0, scan: 0 }
+  private impulseTimer = 0
+
+  constructor(public state: TeamState) {}
+
+  member(id: SpecialistId): SpecialistState {
+    return this.state.members[id]
+  }
+
+  get leader(): SpecialistId {
+    return this.state.leader
+  }
+
+  /** Orden en la fila: el líder delante y el resto en el orden fijo. */
+  formation(out: SpecialistId[]): SpecialistId[] {
+    out.length = 0
+    out.push(this.state.leader)
+    for (const id of SPECIALIST_IDS) if (id !== this.state.leader) out.push(id)
+    return out
+  }
+
+  setLeader(id: SpecialistId): void {
+    this.state.leader = id
+  }
+
+  /** Rotar líder en 1 clic: pasa al siguiente especialista. */
+  rotateLeader(): SpecialistId {
+    const i = SPECIALIST_IDS.indexOf(this.state.leader)
+    const next = SPECIALIST_IDS[(i + 1) % SPECIALIST_IDS.length] ?? 'tracker'
+    this.state.leader = next
+    return next
+  }
+
+  /**
+   * Contribución de un especialista (1.0 = base): nivel + equipo + bono de líder.
+   * Es el único número que usan expedición, parque e incubadora.
+   */
+  power(id: SpecialistId): number {
+    const m = this.state.members[id]
+    const gearTiers = m.gear.gear + m.gear.outfit + m.gear.gadget
+    let p = 1 + (m.level - 1) * SPECIALIST.perLevel + gearTiers * SPECIALIST.gearPerTier
+    if (this.state.leader === id) p *= 1 + SPECIALIST.leaderBonus
+    return p
+  }
+
+  /** Suma XP; devuelve cuántos niveles subió. */
+  addXp(id: SpecialistId, amount: number): number {
+    const m = this.state.members[id]
+    if (m.level >= SPECIALIST.maxLevel) return 0
+    m.xp += amount
+    let ups = 0
+    while (m.level < SPECIALIST.maxLevel && m.xp >= xpToNext(m.level)) {
+      m.xp -= xpToNext(m.level)
+      m.level++
+      ups++
+    }
+    if (m.level >= SPECIALIST.maxLevel) m.xp = 0
+    return ups
+  }
+
+  /** XP repartida al equipo (el líder recibe un 50 % más). Devuelve los que subieron de nivel. */
+  addTeamXp(amount: number, out: SpecialistId[]): SpecialistId[] {
+    out.length = 0
+    for (const id of SPECIALIST_IDS) {
+      const share = id === this.state.leader ? amount * 1.5 : amount
+      if (this.addXp(id, share) > 0) out.push(id)
+    }
+    return out
+  }
+
+  canUpgradeGear(id: SpecialistId, slot: GearSlot): boolean {
+    return this.state.members[id].gear[slot] < SPECIALIST.maxGearTier
+  }
+
+  /** Sube un tier de equipo (el pago lo hace quien llama). */
+  upgradeGear(id: SpecialistId, slot: GearSlot): void {
+    const g = this.state.members[id].gear
+    g[slot] = Math.min(SPECIALIST.maxGearTier, g[slot] + 1)
+  }
+
+  // ---------- Energía y habilidades ----------
+
+  chargeAll(amount: number): void {
+    for (const id of SPECIALIST_IDS) {
+      const m = this.state.members[id]
+      m.energy = Math.min(ENERGY.max, m.energy + amount)
+    }
+  }
+
+  isReady(id: SpecialistId): boolean {
+    return this.state.members[id].energy >= ENERGY.max
+  }
+
+  /** Gasta la energía si está llena. El efecto lo aplica GameWorld (toca expedición/parque). */
+  consume(id: SpecialistId): boolean {
+    const m = this.state.members[id]
+    if (m.energy < ENERGY.max) return false
+    m.energy = 0
+    return true
+  }
+
+  startBurst(): void {
+    this.effects.burst = SPECIALIST.burstSeconds
+  }
+
+  startScan(): void {
+    this.effects.scan = SPECIALIST.scanSeconds
+  }
+
+  get fundsMult(): number {
+    return this.effects.burst > 0 ? 2 : 1
+  }
+
+  get findMult(): number {
+    return this.effects.scan > 0 ? 2 : 1
+  }
+
+  /** Impulso manual (clic en el líder): true si no está en enfriamiento. */
+  tryImpulse(): boolean {
+    if (this.impulseTimer > 0) return false
+    this.impulseTimer = SPECIALIST.impulseCooldown
+    return true
+  }
+
+  update(dt: number): void {
+    this.chargeAll(ENERGY.perSecond * dt)
+    if (this.effects.burst > 0) this.effects.burst = Math.max(0, this.effects.burst - dt)
+    if (this.effects.scan > 0) this.effects.scan = Math.max(0, this.effects.scan - dt)
+    if (this.impulseTimer > 0) this.impulseTimer -= dt
+  }
+}
+
+function isSpecialistId(v: unknown): v is SpecialistId {
+  return typeof v === 'string' && (SPECIALIST_IDS as readonly string[]).includes(v)
+}
+
+/** Equipo guardado → estado válido. Nunca lanza. */
+export function parseTeam(v: unknown): TeamState {
+  const base = newTeamState()
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return base
+  const o = v as Record<string, unknown>
+  if (isSpecialistId(o['leader'])) base.leader = o['leader']
+  if (typeof o['autoAbilities'] === 'boolean') base.autoAbilities = o['autoAbilities']
+  const members = typeof o['members'] === 'object' && o['members'] !== null ? (o['members'] as Record<string, unknown>) : {}
+  const num = (x: unknown, fb: number, min: number, max: number): number =>
+    typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : fb
+  for (const id of SPECIALIST_IDS) {
+    const raw = members[id]
+    if (typeof raw !== 'object' || raw === null) continue
+    const m = raw as Record<string, unknown>
+    const g = typeof m['gear'] === 'object' && m['gear'] !== null ? (m['gear'] as Record<string, unknown>) : {}
+    const s = base.members[id]
+    s.level = Math.floor(num(m['level'], 1, 1, SPECIALIST.maxLevel))
+    s.xp = num(m['xp'], 0, 0, 1e12)
+    s.energy = num(m['energy'], 0, 0, ENERGY.max)
+    for (const slot of GEAR_SLOTS) s.gear[slot] = Math.floor(num(g[slot], 0, 0, SPECIALIST.maxGearTier))
+  }
+  return base
+}

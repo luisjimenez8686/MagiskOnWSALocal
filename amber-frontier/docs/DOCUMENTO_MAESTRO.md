@@ -1,7 +1,7 @@
 # Amber Frontier — Documento Maestro
 
 > Nombre provisional. Nunca usar la marca registrada «Jurassic» en código, textos, arte ni tiendas.
-> Última actualización: 2026-12-12 · Fase 0 (esqueleto y documento).
+> Última actualización: 2026-12-12 · Fase 1 (núcleo jugable, simulación pura).
 
 Juego idle de escritorio para Windows que vive pegado encima de la barra de tareas: un equipo de
 **4 especialistas humanos** sale de **expedición** a rescatar dinosaurios sin violencia y los lleva
@@ -101,8 +101,34 @@ HD, horizonte de ciudades, Bastión ni textos medievales.
 | `speciesCatalog.ts` | Las 6 especies iniciales con rareza, dieta, bioma, atractivo, cerca mínima y dato científico. |
 | `world/biomes.ts` | 6 biomas declarados (2 jugables en el MVP). |
 | `PomodoroSystem.ts` | Foco 25 min (reloj real) → descanso 5 min. |
-| `SaveSystem.ts` | Guardado v1 (`game: 'amber-frontier'`, `version: 1`), parseo saneado que nunca lanza. |
+| `GameWorld.ts` | Une todos los sistemas. Simula SIEMPRE expedición y parque a la vez; `mode` solo decide qué se dibuja y recibe clics (`toggleMode()` en 1 clic). Habilidades (manuales y automáticas), compras, clics con hit-testing por posición base, guardado/carga y producción ausente. |
+| `AlbumSystem.ts` | Álbum de Campo: especies vistas, fotos, mejor foto y momentos (idle, comiendo, rugiendo, lluvia). |
+| `progression/` | `StreakSystem` (racha diaria: 5 min activos o 3 rescates/eclosiones; +5 %/día, tope +35 %), `OfflineSystem` (fondos ausentes hasta 12 h), `AchievementSystem` (10 logros con id estable para Steam). |
+| `events/FxEvents.ts` | Cola de eventos de presentación (sonidos/UI), pool de 24 textos flotantes y avisos (máx. 3). |
+| `graphics/` | `ParticleSystem` (pool de 60: monedas, aura, polvo, destellos de ADN, vínculo), `AmbientParticles` (15: esporas, polvo de ámbar, mariposas) y `CameraShake` (desplazamiento para `ctx.translate()`). |
+| `world/` | `biomes.ts`, `WeatherSystem` (clima por bioma cada 4–6 min), `DayNightSystem` (hora real). |
+| `SaveSystem.ts` | Guardado v1 (`game: 'amber-frontier'`, `version: 1`), parseo saneado por secciones que nunca lanza. |
 | `Settings.ts` | Preferencias (idioma, audio, paisajes sonoros, opacidad, atenuar, clima). |
+
+### Números clave (todos en `config.ts`)
+
+- **Especialistas**: contribución = 1 + 4 %/nivel + 8 %/tier de equipo; líder ×1,25 y recibe ×1,5 de XP.
+  XP para subir: 40 · n^1,45. Tier de equipo 0–5, coste 60 · 2,6^tier. Energía: +0,35/s, +1,2 por pulso.
+- **Expedición**: 5 tramos × 3 eventos (el último de cada tramo es un encuentro). Huella 3,5 s,
+  nido 4,5 s, fósil 5 s (divididos por la contribución del especialista). Encuentro: calma +6/s ×
+  Explorador, estrés +4,5/s − 5/s × Veterinario × 0,6; con estrés > 60 la calma va a la mitad; una foto
+  cada 3 s. Calma necesaria = 100 × resistencia de la especie × (1 + 12 % por nivel de expedición).
+  Completar una expedición sube su nivel y da 120 × nivel fondos. El Cañón se abre tras 1 expedición.
+- **Rescate**: especie nueva → recinto propio en el Parque. Especie repetida → 50 % del ADN de un
+  huevo + 40 × nivel fondos (el parque no se llena de duplicados; los individuos extra llegan por
+  incubación).
+- **Parque**: bienestar objetivo = 55 + 6/cerca + 10 × Veterinario + 2/nivel − 4 por individuo extra
+  − 22 por nivel de cerca que falte. Fondos/min = Σ atractivo × 1,6 × (1 + 10 % por especie extra) ×
+  (1 + 15 % por nivel de parque) × racha × Pomodoro (×1,25) × Ráfaga (×2). Incidentes solo con
+  carnívoros por debajo de 40 % de bienestar (1/240 por s); el Veterinario los calma solo a los 9 s,
+  un clic los calma antes y da el doble de premio.
+- **Simulación de 4 h** (prueba sin interfaz, la mitad del tiempo activo): 103 rescates, 6 especies en el
+  parque, parque Nv.5, 7 eclosiones, especialistas Nv.10–12, ~930 fondos/min.
 
 ## 5. Los 4 especialistas
 
@@ -162,11 +188,15 @@ Picos de Ceniza.
   → `save.json`. Recuperación automática desde el temporal o las copias. Steam Cloud (máx. 1
   subida cada 30 s). Exportar/Importar con diálogo nativo (o descarga/selector en el navegador).
 - Solo se acepta un archivo con `game: 'amber-frontier'`: un guardado de Taskbar Hero se rechaza.
+- Secciones: `settings`, `mode`, `funds`, `totalFunds`, `pomodoros`, `team`, `expedition`, `park`,
+  `incubator`, `album`, `streak`, `achievements`. Cada una se valida por separado (`parseTeam`,
+  `parseExpedition`, `parsePark`, `parseIncubator`, `parseAlbum`, `parseStreak`): un campo roto vuelve a
+  su valor inicial sin perder el resto. Unos 3 KB por partida.
 
 ## 10. Hoja de ruta
 
 - **Fase 0** — esqueleto clonado y este documento.
-- **Fase 1** — núcleo jugable: especialistas, expedición, parque, incubadora, especies.
+- **Fase 1** (hecha) — núcleo jugable: especialistas, expedición, parque, incubadora, especies.
 - **Fase 2** — render procedural: paper-doll de especialistas, 6 dinosaurios HD, escenarios y parque vivo.
 - **Fase 3** — panel «Tableta de Campo» (6 pestañas) y verificación final.
 
@@ -175,3 +205,6 @@ Picos de Ceniza.
 - **Fase 0**: proyecto hermano creado desde `taskbar-hero/` (solo infraestructura), identidad
   `com.revelio.amberfrontier`, API `window.amberFrontier`, sin Twitch, guardado v1 limpio, i18n
   es/en, `SteamBridge` desacoplado, paisajes sonoros con biomas propios.
+- **Fase 1**: simulación pura completa en `src/game/` (equipo, expedición, parque, laboratorio,
+  álbum, racha, logros, ausente, clima, partículas, avisos) unida en `GameWorld`; guardado v1 con todas
+  las secciones; 143 claves es/en; `main.ts` conectado con dibujo provisional y botón de modo.

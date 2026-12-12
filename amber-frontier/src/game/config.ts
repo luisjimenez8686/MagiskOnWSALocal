@@ -104,6 +104,20 @@ export const EXPEDITION = {
   nestEggChance: 0.12,
   /** Probabilidad de que un fósil traiga un Huevo de Ámbar. */
   fossilEggChance: 0.08,
+  /** XP al equipo por tarea terminada y por rescate. */
+  eventXp: 8,
+  rescueXp: 25,
+  /** Rescate de una especie que ya está en el parque: ADN (fracción de un huevo) + fondos. */
+  duplicateDnaFraction: 0.5,
+  duplicateFunds: 40,
+} as const
+
+/** Disposición del equipo en la franja (px entre especialistas, de líder hacia atrás). */
+export const TEAM_LAYOUT = {
+  spacing: 34,
+  /** Caja de clic de cada especialista (32x32 a x2). */
+  hitWidth: 30,
+  hitHeight: 56,
 } as const
 
 export const PARK = {

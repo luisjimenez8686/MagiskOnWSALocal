@@ -1,30 +1,40 @@
+import { parseAlbum, type AlbumState } from './AlbumSystem'
 import { SAVE } from './config'
+import { parseExpedition, posInt, type ExpeditionState } from './ExpeditionSystem'
+import { parseIncubator, type IncubatorState } from './IncubatorSystem'
+import { parsePark, type ParkState } from './ParkSystem'
+import { parseStreak, type StreakState } from './progression/StreakSystem'
 import { DEFAULT_SETTINGS, parseSettings, type Settings } from './Settings'
+import { parseTeam, type TeamState } from './SpecialistSystem'
 
 /**
  * Guardado v1 de Amber Frontier (partida limpia: nada se hereda de Taskbar Hero).
  * La lógica solo produce y consume `SaveData`; escribir en disco (archivo atómico + bak.1/bak.2 +
  * Steam Cloud) o en localStorage es cosa de `src/platform/SaveStore.ts` y `electron/saveStorage.ts`.
- *
- * Fase 0: sobre con marca de juego, versión, marcas de tiempo y ajustes. Las fases siguientes
- * añaden sus secciones (equipo, expedición, parque, laboratorio...) sin cambiar de versión.
+ * Cada sección se valida por separado: un campo roto vuelve a su valor inicial sin perder el resto.
  */
+export type SavedMode = 'expedition' | 'park'
+
 export interface SaveData {
   game: 'amber-frontier'
   version: number
   savedAt: number
   lastSavedTimestamp: number
   settings: Settings
+  mode: SavedMode
+  funds: number
+  totalFunds: number
+  pomodoros: number
+  team: TeamState
+  expedition: ExpeditionState
+  park: ParkState
+  incubator: IncubatorState
+  album: AlbumState
+  streak: StreakState
+  achievements: string[]
 }
 
-export interface LoadedGame {
-  settings: Settings
-  lastSavedTimestamp: number
-}
-
-export function serialize(settings: Settings, now: number): SaveData {
-  return { game: 'amber-frontier', version: SAVE.version, savedAt: now, lastSavedTimestamp: now, settings: { ...settings } }
-}
+export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
 
 /** Texto JSON → partida válida, o null si no es una partida de Amber Frontier. Nunca lanza. */
 export function parseSaveText(text: string | null): LoadedGame | null {
@@ -37,10 +47,31 @@ export function parseSaveText(text: string | null): LoadedGame | null {
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
   const o = raw as Record<string, unknown>
-  if (o['game'] !== 'amber-frontier' || typeof o['version'] !== 'number' || o['version'] < 1) return null
+  if (o['game'] !== 'amber-frontier' || typeof o['version'] !== 'number' || o['version'] < 1 || o['version'] > SAVE.version) return null
   const ts = o['lastSavedTimestamp']
+  const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
+  const ach = Array.isArray(o['achievements']) ? o['achievements'].filter((x): x is string => typeof x === 'string') : []
   return {
     settings: o['settings'] === undefined ? { ...DEFAULT_SETTINGS } : parseSettings(o['settings']),
     lastSavedTimestamp: typeof ts === 'number' && Number.isFinite(ts) && ts > 0 ? ts : Date.now(),
+    mode: o['mode'] === 'park' ? 'park' : 'expedition',
+    funds: num(o['funds']),
+    totalFunds: num(o['totalFunds']),
+    pomodoros: posInt(o['pomodoros'], 0, 0, 1e9),
+    team: parseTeam(o['team']),
+    expedition: parseExpedition(o['expedition']),
+    park: parsePark(o['park']),
+    incubator: parseIncubator(o['incubator']),
+    album: parseAlbum(o['album']),
+    streak: parseStreak(o['streak']),
+    achievements: ach,
   }
 }
+
+/** Partida nueva (para importar o reiniciar). */
+export function emptyGame(now: number): LoadedGame {
+  const g = parseSaveText(JSON.stringify({ game: 'amber-frontier', version: SAVE.version, lastSavedTimestamp: now }))
+  if (!g) throw new Error('emptyGame')
+  return g
+}
+

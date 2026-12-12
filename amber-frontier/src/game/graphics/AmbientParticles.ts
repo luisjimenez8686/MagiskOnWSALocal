@@ -1,0 +1,61 @@
+import { LIMITS } from '../config'
+import { randRange, type Rng } from '../types'
+
+/**
+ * Partículas ambientales del lugar (máx. 15, aparte de las 60 de efectos): esporas y luciérnagas
+ * en el Valle de Helechos, polvo de ámbar en el Cañón, mariposas en el Parque. Pool fijo.
+ */
+export type AmbientKind = 'spores' | 'dust' | 'butterflies'
+
+export interface AmbientMote {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  phase: number
+}
+
+export class AmbientParticles {
+  readonly motes: AmbientMote[] = []
+  kind: AmbientKind = 'spores'
+  private width = 1280
+
+  constructor(private readonly rng: Rng, private readonly height: number) {
+    for (let i = 0; i < LIMITS.ambientParticles; i++) this.motes.push({ x: 0, y: 0, vx: 0, vy: 0, phase: 0 })
+    this.reseed()
+  }
+
+  setKind(kind: AmbientKind): void {
+    if (kind === this.kind) return
+    this.kind = kind
+    this.reseed()
+  }
+
+  resize(width: number): void {
+    this.width = width
+    this.reseed()
+  }
+
+  private reseed(): void {
+    for (const m of this.motes) this.place(m, randRange(this.rng, 0, this.width))
+  }
+
+  private place(m: AmbientMote, x: number): void {
+    m.x = x
+    m.y = randRange(this.rng, 30, this.height - 20)
+    m.phase = this.rng() * Math.PI * 2
+    m.vx = this.kind === 'dust' ? randRange(this.rng, 8, 18) : randRange(this.rng, -6, 6)
+    m.vy = this.kind === 'spores' ? randRange(this.rng, -4, -1) : randRange(this.rng, -2, 2)
+  }
+
+  update(dt: number, scroll: number): void {
+    for (const m of this.motes) {
+      m.phase += dt * (this.kind === 'butterflies' ? 6 : 1.5)
+      m.x += m.vx * dt - scroll
+      m.y += m.vy * dt + Math.sin(m.phase) * 0.15
+      if (m.x < -8) this.place(m, this.width + 4)
+      else if (m.x > this.width + 8) this.place(m, -4)
+      if (m.y < 26 || m.y > this.height - 10) m.y = randRange(this.rng, 40, this.height - 24)
+    }
+  }
+}

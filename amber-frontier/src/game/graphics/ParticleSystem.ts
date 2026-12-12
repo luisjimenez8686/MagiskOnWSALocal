@@ -15,20 +15,12 @@ export interface Particle {
   bounce: number
 }
 
-export interface Slash {
-  x: number
-  y: number
-  age: number
-  life: number
-}
-
 /**
  * Partículas cuadradas pixeladas con física simple. Pool fijo: nunca más de LIMITS.particles vivas
  * y sin asignaciones por frame (se reciclan los objetos).
  */
 export class ParticleSystem {
   readonly particles: Particle[] = []
-  readonly slashes: Slash[] = []
   private readonly pool: Particle[] = []
   groundY = 0
 
@@ -40,51 +32,6 @@ export class ParticleSystem {
     Object.assign(obj, p)
     obj.age = 0
     this.particles.push(obj)
-  }
-
-  /** Chispas en el punto de impacto. */
-  hitSparks(x: number, y: number, crit: boolean): void {
-    const rng = this.rng
-    const count = crit ? randInt(rng, 12, 15) : randInt(rng, 5, 8)
-    const colors = crit ? ['#fde047', '#fb923c', '#facc15'] : ['#ffffff', '#f87171', '#fecaca']
-    for (let i = 0; i < count; i++) {
-      const angle = randRange(rng, -Math.PI * 0.95, -Math.PI * 0.05)
-      const speed = randRange(rng, crit ? 70 : 50, crit ? 170 : 120)
-      this.spawn({
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        size: randInt(rng, 2, crit ? 4 : 3),
-        color: colors[i % colors.length] ?? '#ffffff',
-        life: randRange(rng, 0.25, 0.5),
-        gravity: 420,
-        bounce: 0.35,
-      })
-    }
-    if (crit) this.slashes.push({ x, y, age: 0, life: 0.16 })
-  }
-
-  /** Explosión de píxeles del color del enemigo + monedas doradas. */
-  deathBurst(x: number, y: number, color: string): void {
-    const rng = this.rng
-    const count = randInt(rng, 15, 20)
-    for (let i = 0; i < count; i++) {
-      const angle = randRange(rng, -Math.PI, 0)
-      const speed = randRange(rng, 40, 140)
-      this.spawn({
-        x: x + randRange(rng, -6, 6),
-        y: y + randRange(rng, -6, 6),
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        size: randInt(rng, 2, 4),
-        color,
-        life: randRange(rng, 0.4, 0.8),
-        gravity: 380,
-        bounce: 0.4,
-      })
-    }
-    this.coins(x, y, randInt(rng, 3, 5))
   }
 
   coins(x: number, y: number, count: number): void {
@@ -104,7 +51,7 @@ export class ParticleSystem {
     }
   }
 
-  /** Aura vertical de píxeles dorados ascendiendo (subida de nivel, Jefe Pomodoro). */
+  /** Aura vertical de píxeles dorados ascendiendo (subida de nivel, eclosión, Pomodoro). */
   goldenAura(x: number, y: number, width: number, count = 14): void {
     const rng = this.rng
     for (let i = 0; i < count; i++) {
@@ -122,25 +69,7 @@ export class ParticleSystem {
     }
   }
 
-  /** Aliento de dragón: cono de partículas hacia la izquierda (fuego o hielo). */
-  breath(x: number, y: number, colors: readonly string[], count = 10): void {
-    const rng = this.rng
-    for (let i = 0; i < count; i++) {
-      this.spawn({
-        x: x + randRange(rng, -2, 2),
-        y: y + randRange(rng, -3, 3),
-        vx: randRange(rng, -170, -90),
-        vy: randRange(rng, -25, 25),
-        size: randInt(rng, 2, 4),
-        color: colors[i % colors.length] ?? '#ffffff',
-        life: randRange(rng, 0.3, 0.55),
-        gravity: 0,
-        bounce: 0,
-      })
-    }
-  }
-
-  /** Pequeña nube de partículas (estela de bola de fuego, quemadura...). */
+  /** Pequeña nube de partículas (polvo de pasos, chispas de ADN, hojas). */
   puff(x: number, y: number, colors: readonly string[], count: number, spread = 3): void {
     const rng = this.rng
     for (let i = 0; i < count; i++) {
@@ -156,6 +85,17 @@ export class ParticleSystem {
         bounce: 0,
       })
     }
+  }
+
+  /** Destellos de ADN (hélice ámbar) que suben desde un hallazgo. */
+  dnaSparkle(x: number, y: number, count = 8): void {
+    this.goldenAura(x, y, 10, count)
+  }
+
+  /** Corazones/píxeles verdes al rescatar (vínculo logrado). */
+  bond(x: number, y: number): void {
+    this.puff(x, y, ['#86efac', '#4ade80', '#fef3c7'], 12, 8)
+    this.goldenAura(x, y, 24, 10)
   }
 
   update(dt: number): void {
@@ -181,19 +121,10 @@ export class ParticleSystem {
     }
     this.particles.length = write
 
-    let s = 0
-    for (let i = 0; i < this.slashes.length; i++) {
-      const sl = this.slashes[i]
-      if (!sl) continue
-      sl.age += dt
-      if (sl.age < sl.life) this.slashes[s++] = sl
-    }
-    this.slashes.length = s
   }
 
-  /** Desplaza todo con el scroll del mundo (cuando el héroe "camina" anclado). */
+  /** Desplaza todo con el scroll de la expedición (el equipo camina anclado). */
   scroll(dx: number): void {
     for (const p of this.particles) p.x -= dx
-    for (const s of this.slashes) s.x -= dx
   }
 }

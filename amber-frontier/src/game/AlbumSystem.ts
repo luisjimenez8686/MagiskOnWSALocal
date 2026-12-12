@@ -1,0 +1,111 @@
+import { asRec, posInt } from './ExpeditionSystem'
+import type { DinoPose } from './ExpeditionSystem'
+import { SPECIES_IDS, type SpeciesId } from './speciesCatalog'
+
+/**
+ * Álbum de Campo: enciclopedia de especies vistas, mejor foto de cada una y estadísticas.
+ * Una especie se descubre al encontrarla en expedición, al rescatarla o al incubarla.
+ */
+export type PhotoMoment = 'idle' | 'eat' | 'roar' | 'rain'
+export const PHOTO_MOMENTS: readonly PhotoMoment[] = ['idle', 'eat', 'roar', 'rain']
+
+export interface AlbumEntry {
+  seen: boolean
+  photos: number
+  bestPhoto: number
+  bestMoment: PhotoMoment
+  rescued: number
+  hatched: number
+  /** Momentos distintos fotografiados (bitmask de PHOTO_MOMENTS). */
+  moments: number
+}
+
+export interface AlbumState {
+  entries: Record<SpeciesId, AlbumEntry>
+  totalPhotos: number
+  photoFunds: number
+}
+
+function newEntry(): AlbumEntry {
+  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0 }
+}
+
+export function newAlbumState(): AlbumState {
+  return {
+    entries: {
+      triceratops: newEntry(), velociraptor: newEntry(), brachiosaurus: newEntry(),
+      stegosaurus: newEntry(), pteranodon: newEntry(), trex: newEntry(),
+    },
+    totalPhotos: 0,
+    photoFunds: 0,
+  }
+}
+
+export function momentOf(pose: DinoPose, raining: boolean): PhotoMoment {
+  if (raining) return 'rain'
+  return pose === 'eat' ? 'eat' : pose === 'roar' ? 'roar' : 'idle'
+}
+
+export class AlbumSystem {
+  constructor(public state: AlbumState) {}
+
+  /** Devuelve true si la especie es nueva en el álbum. */
+  see(id: SpeciesId): boolean {
+    const e = this.state.entries[id]
+    if (e.seen) return false
+    e.seen = true
+    return true
+  }
+
+  photo(id: SpeciesId, value: number, moment: PhotoMoment): boolean {
+    const e = this.state.entries[id]
+    const isNew = this.see(id)
+    e.photos++
+    e.moments |= 1 << PHOTO_MOMENTS.indexOf(moment)
+    if (value > e.bestPhoto) {
+      e.bestPhoto = value
+      e.bestMoment = moment
+    }
+    this.state.totalPhotos++
+    this.state.photoFunds += value
+    return isNew
+  }
+
+  rescued(id: SpeciesId): void {
+    this.see(id)
+    this.state.entries[id].rescued++
+  }
+
+  hatched(id: SpeciesId): void {
+    this.see(id)
+    this.state.entries[id].hatched++
+  }
+
+  get seenCount(): number {
+    let n = 0
+    for (const id of SPECIES_IDS) if (this.state.entries[id].seen) n++
+    return n
+  }
+}
+
+export function parseAlbum(v: unknown): AlbumState {
+  const base = newAlbumState()
+  const o = asRec(v)
+  const entries = asRec(o['entries'])
+  for (const id of SPECIES_IDS) {
+    const e = asRec(entries[id])
+    const m = e['bestMoment']
+    base.entries[id] = {
+      seen: e['seen'] === true,
+      photos: posInt(e['photos'], 0, 0, 1e9),
+      bestPhoto: posInt(e['bestPhoto'], 0, 0, 1e12),
+      bestMoment: typeof m === 'string' && (PHOTO_MOMENTS as readonly string[]).includes(m) ? (m as PhotoMoment) : 'idle',
+      rescued: posInt(e['rescued'], 0, 0, 1e9),
+      hatched: posInt(e['hatched'], 0, 0, 1e9),
+      moments: posInt(e['moments'], 0, 0, 15),
+    }
+  }
+  base.totalPhotos = posInt(o['totalPhotos'], 0, 0, 1e12)
+  base.photoFunds = posInt(o['photoFunds'], 0, 0, 1e15)
+  return base
+}
