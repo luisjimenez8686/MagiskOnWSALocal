@@ -1,6 +1,6 @@
 import { INCUBATOR } from './config'
 import { asRec, posInt } from './ExpeditionSystem'
-import { isSpeciesId, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
+import { isSpeciesId, perSpecies, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import type { Rng } from './types'
 
 /**
@@ -34,7 +34,7 @@ export type IncubatorOutcome =
 
 export function newIncubatorState(): IncubatorState {
   return {
-    dna: { triceratops: 0, velociraptor: 0, brachiosaurus: 0, stegosaurus: 0, pteranodon: 0, trex: 0 },
+    dna: perSpecies(() => 0),
     queue: [],
     hatched: 0,
     rareHatched: 0,

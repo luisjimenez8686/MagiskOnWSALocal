@@ -20,10 +20,16 @@ export const renderLabTab: TabRender = (root, { world }) => {
 
   const dna = section(t('ui.lab.dna'), 'dna')
   const rows: (() => void)[] = []
+  let hidden = 0
   for (const id of SPECIES_IDS) {
     const def = SPECIES[id]
-    const row = el('div', 'tb-card')
     const seen = world.album.state.entries[id].seen
+    // Con 33 especies, solo se listan las vistas o con ADN; el resto se resume en una línea.
+    if (!seen && inc.state.dna[id] <= 0) {
+      hidden++
+      continue
+    }
+    const row = el('div', 'tb-card')
     row.append(portraitImg(dinoPortraitUrl(id, false), seen ? 'tb-portrait-dino' : 'tb-portrait-dino unknown'))
     const body = el('div', 'tb-grow tb-col')
     const name = el('div', 'tb-strong', seen ? def.name : t('ui.album.unknown'))
@@ -41,6 +47,7 @@ export const renderLabTab: TabRender = (root, { world }) => {
       setDisabled(btn, !inc.canPrepare(id))
     })
   }
+  if (hidden > 0) dna.append(el('div', 'tb-small tb-muted', t('ui.lab.undiscovered', { n: hidden })))
   root.append(dna)
 
   let lastQueue = ''

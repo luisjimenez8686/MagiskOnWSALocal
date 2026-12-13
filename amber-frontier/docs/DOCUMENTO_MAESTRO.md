@@ -95,9 +95,9 @@ HD, horizonte de ciudades, Bastión ni textos medievales.
 | `config.ts` | Todas las constantes (FPS, límites, balance de expedición, parque, incubadora, Pomodoro, offline). |
 | `SpecialistSystem.ts` | Los 4 especialistas: nivel, XP, 3 ranuras de equipo, energía y habilidad activa. Líder rotable en 1 clic. |
 | `ExpeditionSystem.ts` | Tramos, eventos del camino (huella, nido, fósil, encuentro) y barra de Calma/Estrés. |
-| `ParkSystem.ts` | Recintos (bienestar, cerca, atractivo), fondos/min, nivel del parque, incidentes de contención. |
+| `ParkSystem.ts` | Recintos (bienestar, cerca, atractivo), fondos/min, nivel del parque, incidentes de contención. **Exhibición**: caben 2–10 recintos a la vista (120 px mín. cada uno); se muestran los de más atractivo y el resto queda «en reserva» (cuenta igual para fondos e incidentes). |
 | `IncubatorSystem.ts` | ADN por especie, cola de huevos, incubación con minutos de enfoque, variantes raras. |
-| `speciesCatalog.ts` | Las 6 especies iniciales con rareza, dieta, bioma, atractivo, cerca mínima y dato científico. |
+| `speciesCatalog.ts` | 33 especies (tabla compacta `ROWS`: rareza, dieta, bioma, tamaño, atractivo, velocidad); ADN, incubación, cerca mínima y resistencia salen de la rareza. `perSpecies()` crea los registros por especie. |
 | `world/biomes.ts` | 6 biomas declarados (2 jugables en el MVP). |
 | `PomodoroSystem.ts` | Foco 25 min (reloj real) → descanso 5 min. |
 | `GameWorld.ts` | Une todos los sistemas. Simula SIEMPRE expedición y parque a la vez; `mode` solo decide qué se dibuja y recibe clics (`toggleMode()` en 1 clic). Habilidades (manuales y automáticas), compras, clics con hit-testing por posición base, guardado/carga y producción ausente. |
@@ -139,7 +139,7 @@ Solo lee el estado del juego y no asigna memoria por frame: todo se hornea al ar
 | `Renderer.ts` | Orquesta: escenario → clima → expedición o parque → partículas ambientales → partículas → textos flotantes → avisos. Sacudida con `ctx.translate()` (los avisos no tiemblan). Elige la animación de cada especialista (camina, trabaja según el evento, celebra tras rescatar o eclosionar, reposo), su barra de energía y la marca del líder. |
 | `sprites/SpecialistPaperDoll.ts` | Chibi de 32x32 por capas (piernas, torso, cabeza, sombrero, herramienta, gadget) refinado x2 (64x64 en pantalla). Cada tier de equipo cambia el aspecto: pañuelo → gorra → gafas (Explorador); bata con linterna frontal (Veterinario); gorra al revés, cámara con objetivo largo y dron (Fotógrafo); sombrero de ala ancha, piqueta y maletín de ADN (Paleontólogo). Expresiones: normal, parpadeo, contenta, concentrada y sorprendida. Animaciones idle/walk/work/cheer. |
 | `sprites/SpecialistPaperDollCache.ts` | LRU de 16 hojas por especialista + tiers; en el frame normal solo compara 3 números. |
-| `sprites/HdDinosaurs.ts` | Los 6 dinosaurios con contorno por pieza, refinados x2, con variante de color rara (también la usa la Bengala). Animaciones idle (respira), walk (paso o aleteo), roar (mandíbula) y eat (cabeza al suelo, hojas o pez). Braquiosaurio de 92x88: su cabeza queda por debajo del desvanecido de 24 px. El Pteranodon vuela con una senoide. |
+| `sprites/HdDinosaurs.ts` | Generador paramétrico de las 33 especies con 6 planos corporales (bípedo, saurópodo, ceratopsio, tireóforo, hadrosaurio, pterosaurio) y opciones (crestas, cuernos, golas, placas, plumas, velas, garras, patrones de rayas/bandas/manchas). Cada especie tiene paleta normal y rara propia. Pierna de ave articulada, colas con curva, contorno en dos pasadas, recorte automático por especie y refinado x2. Se hornea perezosamente al aparecer cada especie. Animaciones idle, walk, roar y eat. |
 | `backgrounds/ProceduralBackgrounds.ts` | Tiles de 480 px por (Valle, Cañón, Parque) × (día, atardecer, noche): cielo con degradado, nubes o estrellas; plano lejano (volcán humeante, mesetas con estratos, colinas), plano medio (helechos arborescentes, cícadas, agujas de roca con ámbar, arboleda) y suelo. Pasada `toonPass` y tinte de la fase al hornear. |
 | `backgrounds/BackgroundRenderer.ts` | Parallax 0,15x / 0,45x / 1x, modo «Solo Suelo» (12 px) y opacidad del escenario. |
 | `WeatherRenderer.ts` | Lluvia con salpicaduras, ceniza y bancos de niebla dentro de la franja (posiciones calculadas con el tiempo). |
@@ -163,9 +163,9 @@ de `render/IconArt.ts` (pixel art con contorno oscuro, `image-rendering: pixelat
 | `Tablet.ts` | Panel de 360x270 (pizarra `#1a2421`, ámbar `#f59e0b`) encima de la franja, con cabecera, 6 pestañas de icono y cuerpo con scroll interno. Actualiza números a 4 Hz; si llega un evento estructural (`progressChanged`, rescate, eclosión, foto, logro, modo) reconstruye la pestaña conservando el scroll. Ajustes no se reconstruye con el progreso (no corta un deslizador en uso). Se cierra al ocultar con Ctrl+Shift+H. |
 | `tabs/MapTab.ts` | Bioma y etapa en curso con barra, rescates, fase del día y clima; lista de los 6 biomas (ir, bloqueado con requisito, próximamente). |
 | `tabs/TeamTab.ts` | Habilidades automáticas on/off; por especialista: retrato paper-doll, nivel, barra de XP, energía, botón de habilidad, poner al frente y las 3 mejoras de equipo con su coste. |
-| `tabs/ParkTab.ts` | Nivel del santuario y su mejora, ingresos por minuto, incidente activo y recintos (ejemplares, raros, bienestar, cerca frente a la que pide la especie y su mejora). |
-| `tabs/LabTab.ts` | Huevo actual con barra y tiempo restante (más rápido con enfoque), cola 6/6 con miniaturas y ADN por especie con «Preparar». |
-| `tabs/AlbumTab.ts` | Fichas de las 6 especies (silueta si no se ha visto; fotos, mejor foto y momento, rescates, eclosiones y dato) y los 10 logros. |
+| `tabs/ParkTab.ts` | Nivel del santuario y su mejora, ingresos por minuto, incidente activo y recintos (etiqueta «En exhibición»/«En reserva», ejemplares, raros, bienestar, cerca frente a la que pide la especie y su mejora). |
+| `tabs/LabTab.ts` | Huevo actual con barra y tiempo restante (más rápido con enfoque), cola 6/6 con miniaturas y ADN por especie con «Preparar» (solo especies vistas o con ADN; el resto se resume como «por descubrir»). |
+| `tabs/AlbumTab.ts` | Cuadrícula de 33 retratos (silueta si no se ha visto, borde del color de rareza, cámara si tiene fotos); al tocar uno se abre su ficha (fotos, mejor momento, rescates, eclosiones y dato). Debajo, los 11 logros. |
 | `tabs/SettingsTab.ts` | Idioma (ES/EN, la UI se rehace al momento), efectos, paisaje sonoro, música (generativa o pistas propias, crepitar, sincronía con el Pomodoro), escenario completo/solo suelo, opacidad, atenuar al pasar el cursor, clima, actividad con nota de privacidad, abrir con Windows, Exportar/Importar partida, tarjeta PNG (guardar/copiar), estado de Steam y depuración (hitboxes, hora del día, Pomodoro de prueba de 10 s). |
 | `dom.ts`, `portraits.ts` | Ayudantes (`button`, `bar`, `toggle`, `slider`, `choice`, `setText`) y retratos horneados una vez como data URL. |
 
@@ -198,16 +198,46 @@ habilidad activa con energía 0–100 (se carga con el tiempo y con los pulsos d
 Se alterna en 1 clic. La simulación de ambos modos corre siempre (el parque produce mientras el
 equipo está de expedición).
 
-## 7. Especies iniciales
+## 7. Especies (33)
+
+6 originales + 27 nuevas: 16 en el Valle de Helechos y 17 en el Cañón de Ámbar. La cerca mínima es
+1 (herbívoro) o 2 (carnívoro/volador) más un punto por cada nivel de rareza, hasta 4.
 
 | Especie | Rareza | Dieta | Bioma | Cerca mín. |
 |---|---|---|---|---|
 | Triceratops | Común | Herbívoro | Valle de Helechos | 1 |
 | Velociraptor | Poco común | Carnívoro | Valle de Helechos | 2 |
-| Brachiosaurus | Raro | Herbívoro | Valle de Helechos | 2 |
-| Stegosaurus | Común | Herbívoro | Cañón de Ámbar | 1 |
+| Braquiosaurio | Raro | Herbívoro | Valle de Helechos | 2 |
+| Estegosaurio | Común | Herbívoro | Cañón de Ámbar | 1 |
 | Pteranodon | Poco común | Volador | Cañón de Ámbar | 3 |
-| Tyrannosaurus rex | Legendario | Carnívoro | Cañón de Ámbar | 4 |
+| T-Rex | Legendario | Carnívoro | Cañón de Ámbar | 4 |
+| Parasaurolophus | Común | Herbívoro | Valle de Helechos | 1 |
+| Compsognathus | Común | Carnívoro | Valle de Helechos | 2 |
+| Gallimimus | Común | Herbívoro | Valle de Helechos | 1 |
+| Iguanodon | Común | Herbívoro | Valle de Helechos | 1 |
+| Protoceratops | Común | Herbívoro | Valle de Helechos | 1 |
+| Dilophosaurus | Poco común | Carnívoro | Valle de Helechos | 2 |
+| Corythosaurus | Poco común | Herbívoro | Valle de Helechos | 1 |
+| Deinonychus | Poco común | Carnívoro | Valle de Helechos | 2 |
+| Troodon | Poco común | Carnívoro | Valle de Helechos | 2 |
+| Dimorphodon | Poco común | Volador | Valle de Helechos | 2 |
+| Diplodocus | Raro | Herbívoro | Valle de Helechos | 2 |
+| Styracosaurus | Raro | Herbívoro | Valle de Helechos | 2 |
+| Spinosaurus | Legendario | Carnívoro | Valle de Helechos | 4 |
+| Ankylosaurus | Poco común | Herbívoro | Cañón de Ámbar | 1 |
+| Pachycephalosaurus | Común | Herbívoro | Cañón de Ámbar | 1 |
+| Kentrosaurus | Común | Herbívoro | Cañón de Ámbar | 1 |
+| Edmontosaurus | Común | Herbívoro | Cañón de Ámbar | 1 |
+| Nodosaurus | Común | Herbívoro | Cañón de Ámbar | 1 |
+| Oviraptor | Poco común | Herbívoro | Cañón de Ámbar | 1 |
+| Pachyrhinosaurus | Poco común | Herbívoro | Cañón de Ámbar | 1 |
+| Chasmosaurus | Poco común | Herbívoro | Cañón de Ámbar | 1 |
+| Allosaurus | Raro | Carnívoro | Cañón de Ámbar | 3 |
+| Carnotaurus | Raro | Carnívoro | Cañón de Ámbar | 3 |
+| Apatosaurus | Raro | Herbívoro | Cañón de Ámbar | 2 |
+| Utahraptor | Raro | Carnívoro | Cañón de Ámbar | 3 |
+| Quetzalcoatlus | Raro | Volador | Cañón de Ámbar | 3 |
+| Giganotosaurus | Legendario | Carnívoro | Cañón de Ámbar | 4 |
 
 Biomas del MVP: **Valle de Helechos** (selva húmeda; herbívoros y raptores pequeños; lluvia y
 niebla) y **Cañón de Ámbar** (tierra rojiza volcánica; fósiles abundantes y grandes terópodos;
@@ -261,6 +291,12 @@ Picos de Ceniza.
   actualizaciones/s, zona transparente sin `data-interactive` (click-through) y HUD/Tableta con él, 0
   controles sin marcar, panel de 360x270, cambio de modo, guardado automático a los 10 s (JSON
   `amber-frontier` v1), ES ⇄ EN al momento y 0 errores de consola. `taskbar-hero/` sin cambios.
+
+- **33 especies**: el catálogo pasa de 6 a 33 dinosaurios con un generador de arte paramétrico nuevo
+  (6 planos corporales, paletas normal y rara por especie); parque con recintos en exhibición y en
+  reserva; Álbum en cuadrícula; Laboratorio filtrado; logro «Paleontólogo de leyenda» (11 logros); 326
+  claves es/en. Las partidas antiguas cargan sin cambios. Verificado en navegador con 22 especies: 30
+  actualizaciones/s, 9 recintos a la vista, 33 casillas en el Álbum, 0 controles sin marcar, 0 errores.
 
 ## 12. Probar en local
 

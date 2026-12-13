@@ -1,22 +1,44 @@
 import { t, type TranslationKey } from '../../i18n'
 import { ACHIEVEMENT_IDS, achievementName, achievementText } from '../../game/progression/AchievementSystem'
-import { dietName, rarityName, RARITY_COLOR, SPECIES, SPECIES_IDS } from '../../game/speciesCatalog'
+import { dietName, rarityName, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { el, section } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
 import type { TabRender } from '../types'
 
-/** Álbum: fichas de especies (fotos, mejor momento, dato) y logros. Se reconstruye con el progreso. */
+/** Ficha abierta; sobrevive a las reconstrucciones de la pestaña (foto nueva, rescate...). */
+let remembered: SpeciesId | null = null
+
+/**
+ * Álbum: cuadrícula de retratos de las 33 especies; al tocar una se muestra su ficha (fotos, mejor
+ * momento, dato) encima de la cuadrícula. Después, los logros. Se reconstruye con el progreso.
+ */
 export const renderAlbumTab: TabRender = (root, { world }) => {
   const album = world.album.state
   const head = section(t('ui.album.title', { seen: world.album.seenCount, total: SPECIES_IDS.length }), 'album')
   head.append(el('div', 'tb-small tb-muted', t('ui.album.photos', { n: album.totalPhotos })))
+  const detail = el('div', 'tb-card')
+  head.append(detail)
+  const grid = el('div', 'tb-grid')
+  head.append(grid)
   root.append(head)
-  for (const id of SPECIES_IDS) {
+
+  const tiles = new Map<SpeciesId, HTMLButtonElement>()
+  let selected: SpeciesId | null = null
+
+  const showDetail = (id: SpeciesId | null): void => {
+    if (selected) tiles.get(selected)?.classList.remove('active')
+    selected = id
+    remembered = id
+    detail.replaceChildren()
+    if (id === null) {
+      detail.append(el('div', 'tb-small tb-muted', t('ui.album.tapHint')))
+      return
+    }
+    tiles.get(id)?.classList.add('active')
     const def = SPECIES[id]
     const entry = album.entries[id]
-    const card = el('div', entry.seen ? 'tb-card' : 'tb-card locked')
-    card.append(portraitImg(dinoPortraitUrl(id, false), entry.seen ? 'tb-portrait-dino' : 'tb-portrait-dino unknown'))
+    detail.append(portraitImg(dinoPortraitUrl(id, false), entry.seen ? 'tb-portrait-dino' : 'tb-portrait-dino unknown'))
     const body = el('div', 'tb-grow tb-col')
     if (entry.seen) {
       const name = el('div', 'tb-strong', def.name)
@@ -33,10 +55,26 @@ export const renderAlbumTab: TabRender = (root, { world }) => {
     } else {
       body.append(el('div', 'tb-strong', t('ui.album.unknown')), el('div', 'tb-small tb-muted', t('ui.album.unknownHint')))
     }
-    card.append(body)
-    if (entry.photos > 0) card.append(iconImg('camera'))
-    root.append(card)
+    detail.append(body)
   }
+
+  for (const id of SPECIES_IDS) {
+    const entry = album.entries[id]
+    const tile = el('button', entry.seen ? 'tb-tile' : 'tb-tile locked')
+    tile.type = 'button'
+    tile.setAttribute('data-interactive', '')
+    tile.title = entry.seen ? SPECIES[id].name : t('ui.album.unknown')
+    tile.style.borderColor = entry.seen ? RARITY_COLOR[SPECIES[id].rarity] : ''
+    tile.append(portraitImg(dinoPortraitUrl(id, false), entry.seen ? 'tb-tile-img' : 'tb-tile-img unknown'))
+    if (entry.photos > 0) tile.append(iconImg('camera'))
+    tile.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      showDetail(selected === id ? null : id)
+    })
+    tiles.set(id, tile)
+    grid.append(tile)
+  }
+  showDetail(remembered)
 
   const ach = section(t('ui.album.achievements', { n: world.achievements.unlocked.size, total: ACHIEVEMENT_IDS.length }), 'trophy')
   for (const id of ACHIEVEMENT_IDS) {

@@ -3,11 +3,12 @@ import type { IncubatorSystem } from '../game/IncubatorSystem'
 import { eggSeconds } from '../game/IncubatorSystem'
 import { LAB_WIDTH, zoneLeft, type ParkSystem } from '../game/ParkSystem'
 import { PARK } from '../game/config'
-import { SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
+import { SPECIES_IDS } from '../game/speciesCatalog'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { toonPass } from './backgrounds/toonPass'
 import { fill, ooval, orect, ostroke, otri, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, type Ctx2D } from './sprites/pixelArt'
+import { dinoEggColor } from './sprites/HdDinosaurs'
 import { OUTLINE } from './sprites/sheet'
 
 /** Línea donde pisan los visitantes (detrás de la baranda). */
@@ -15,12 +16,6 @@ const VISITOR_FEET = GROUND_Y - 22
 const RAIL_TOP = GROUND_Y - 30
 const EGG_X = 76
 const EGG_Y = GROUND_Y - 30
-
-/** Color de la cáscara de cada especie (huevo en la incubadora). */
-const EGG_COLOR: Readonly<Record<SpeciesId, string>> = {
-  triceratops: '#d9caa0', velociraptor: '#e7cfa5', brachiosaurus: '#cbd5e1',
-  stegosaurus: '#d9d3a0', pteranodon: '#e7c6a5', trex: '#c2b280',
-}
 
 const NIGHT_TINT: Readonly<Record<DayPhase, { c: string; a: number } | null>> = {
   day: null,
@@ -51,9 +46,11 @@ export class ParkRenderer {
   }
 
   private signature(park: ParkSystem, phase: DayPhase, width: number): number {
+    // Huella de 32 bits (nivel, cercas en exhibición, fase y ancho): sin asignar memoria.
     let s = park.state.level
-    for (const id of SPECIES_IDS) s = s * 6 + (park.state.enclosures[id]?.fence ?? 0)
-    return (s * 3 + (phase === 'day' ? 0 : phase === 'dusk' ? 1 : 2)) * 10000 + width
+    for (const id of SPECIES_IDS) s = (Math.imul(s, 31) + (park.state.enclosures[id]?.fence ?? 7)) | 0
+    s = (Math.imul(s, 31) + (phase === 'day' ? 0 : phase === 'dusk' ? 1 : 2)) | 0
+    return (Math.imul(s, 31) + width) | 0
   }
 
   private bake(park: ParkSystem, phase: DayPhase, width: number): void {
@@ -71,11 +68,11 @@ export class ParkRenderer {
     const front = createCanvas(width, GAME_HEIGHT)
     const f = ctx2d(front)
     railing(f, LAB_WIDTH, right)
-    let n = 0
-    for (const id of SPECIES_IDS) if (park.state.enclosures[id]) n++
+    const shown = park.exhibited()
+    const n = shown.length
     let idx = 0
     let prevFence = 0
-    for (const id of SPECIES_IDS) {
+    for (const id of shown) {
       const e = park.state.enclosures[id]
       if (!e) continue
       if (idx > 0) divider(f, Math.round(zoneLeft(idx, n, width)), Math.max(prevFence, e.fence))
@@ -147,7 +144,7 @@ export class ParkRenderer {
         ctx.fillStyle = 'rgba(251, 191, 36, 0.28)'
         ctx.fillRect(EGG_X - 12, EGG_Y - 14, 24, 24)
       }
-      ooval(ctx, EGG_X, EGG_Y, rx, ry, egg.rare ? '#c084fc' : EGG_COLOR[egg.species])
+      ooval(ctx, EGG_X, EGG_Y, rx, ry, egg.rare ? '#c084fc' : dinoEggColor(egg.species))
       px(ctx, EGG_X - 2, EGG_Y - 4, '#ffffff')
       if (egg.amber) px(ctx, EGG_X + 2, EGG_Y + 2, '#f59e0b')
       const ratio = Math.min(1, egg.progress / eggSeconds(egg.species))

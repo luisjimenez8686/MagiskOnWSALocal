@@ -108,6 +108,8 @@ export class Tablet {
 
   onEvent(e: FxEvent): void {
     if (STRUCTURAL.has(e.type)) this.dirty = true
+    // El Laboratorio solo lista especies vistas o con ADN: un ADN nuevo puede añadir una fila.
+    else if (e.type === 'dna' && this.current === 'lab') this.dirty = true
   }
 
   /** 4 Hz: refresca números; reconstruye si cambió la estructura (conservando el scroll). */

@@ -3,11 +3,11 @@ import type { GameEvent } from '../game/events/FxEvents'
 import { FLYER_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import type { TrailEvent } from '../game/ExpeditionSystem'
 import { SPECIALIST_COLOR, type SpecialistId } from '../game/SpecialistSystem'
-import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
+import { SPECIES } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { toonPass } from './backgrounds/toonPass'
 import { ParkRenderer } from './ParkRenderer'
-import { bakeDinosaurs, type DinoSheets } from './sprites/HdDinosaurs'
+import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill, ooval, orect, ostroke, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
@@ -30,7 +30,6 @@ export class Renderer {
   private readonly weather = new WeatherRenderer()
   private readonly park = new ParkRenderer()
   private readonly dolls = new SpecialistPaperDollCache()
-  private readonly dinos: Readonly<Record<SpeciesId, DinoSheets>>
   private readonly icons: { track: HTMLCanvasElement; nest: HTMLCanvasElement; fossil: HTMLCanvasElement; amber: HTMLCanvasElement }
   /** Temporizador visual de celebración del equipo (estado de presentación, no de juego). */
   private cheer = 0
@@ -39,7 +38,6 @@ export class Renderer {
   debugHitboxes = false
 
   constructor() {
-    this.dinos = bakeDinosaurs()
     this.icons = { track: trackIcon(), nest: nestIcon(), fossil: fossilIcon(false), amber: fossilIcon(true) }
   }
 
@@ -105,7 +103,7 @@ export class Renderer {
 
   private drawEvent(ctx: CanvasRenderingContext2D, w: GameWorld, e: TrailEvent): void {
     if (e.kind === 'encounter') {
-      const sheets = this.dinos[e.species]
+      const sheets = dinoSheets(e.species)
       const sheet = e.flared ? sheets.rare : sheets.normal
       const anim = e.active ? e.pose : 'walk'
       let top: number
@@ -130,7 +128,7 @@ export class Renderer {
 
   private drawPark(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     for (const wk of w.park.walkers) {
-      const sheets = this.dinos[wk.species]
+      const sheets = dinoSheets(wk.species)
       const sheet = wk.rare ? sheets.rare : sheets.normal
       const flyer = SPECIES[wk.species].diet === 'flyer'
       const anim = flyer ? (wk.pose === 'roar' ? 'roar' : 'walk') : wk.pose

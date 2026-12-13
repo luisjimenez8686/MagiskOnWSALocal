@@ -1,6 +1,6 @@
 import { asRec, posInt } from './ExpeditionSystem'
 import type { DinoPose } from './ExpeditionSystem'
-import { SPECIES_IDS, type SpeciesId } from './speciesCatalog'
+import { perSpecies, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 
 /**
  * Álbum de Campo: enciclopedia de especies vistas, mejor foto de cada una y estadísticas.
@@ -32,10 +32,7 @@ function newEntry(): AlbumEntry {
 
 export function newAlbumState(): AlbumState {
   return {
-    entries: {
-      triceratops: newEntry(), velociraptor: newEntry(), brachiosaurus: newEntry(),
-      stegosaurus: newEntry(), pteranodon: newEntry(), trex: newEntry(),
-    },
+    entries: perSpecies(newEntry),
     totalPhotos: 0,
     photoFunds: 0,
   }

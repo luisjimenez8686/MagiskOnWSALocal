@@ -1,9 +1,11 @@
 import { t, type TranslationKey } from '../../i18n'
+import { SPECIES_IDS } from '../speciesCatalog'
 
 /** Logros (ids estables: se guardan y se mapean a Steam en `src/platform/steamAchievements.ts`). */
 export const ACHIEVEMENT_IDS = [
   'first_rescue', 'rescues_25', 'all_species', 'first_hatch', 'rare_variant',
   'park_level_5', 'funds_100k', 'pomodoro_10', 'expedition_canyon', 'incident_10',
+  'album_complete',
 ] as const
 export type AchievementId = (typeof ACHIEVEMENT_IDS)[number]
 
@@ -18,6 +20,8 @@ export interface AchievementStats {
   pomodoros: number
   canyonExpeditions: number
   incidents: number
+  /** Especies vistas en el Álbum. */
+  albumSeen: number
 }
 
 const CHECK: Readonly<Record<AchievementId, (s: AchievementStats) => boolean>> = {
@@ -31,6 +35,7 @@ const CHECK: Readonly<Record<AchievementId, (s: AchievementStats) => boolean>> =
   pomodoro_10: (s) => s.pomodoros >= 10,
   expedition_canyon: (s) => s.canyonExpeditions >= 1,
   incident_10: (s) => s.incidents >= 10,
+  album_complete: (s) => s.albumSeen >= SPECIES_IDS.length,
 }
 
 export function achievementName(id: AchievementId): string {

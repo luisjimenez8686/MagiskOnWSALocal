@@ -29,16 +29,23 @@ export const renderParkTab: TabRender = (root, { world }) => {
   root.append(head)
 
   const encl = section(t('ui.park.enclosures'), 'fence')
+  const slots = el('div', 'tb-small tb-muted')
+  encl.append(slots)
   const rows: (() => void)[] = []
-  for (const id of SPECIES_IDS) {
+  // Primero los recintos a la vista, después la reserva (orden de catálogo dentro de cada grupo).
+  const order = [...SPECIES_IDS].sort((a, b) => Number(park.isExhibited(b)) - Number(park.isExhibited(a)))
+  for (const id of order) {
     const e = park.enclosure(id)
     if (!e) continue
     const def = SPECIES[id]
     const card = el('div', 'tb-card')
     card.append(portraitImg(dinoPortraitUrl(id, e.rare > 0), 'tb-portrait-dino'))
     const body = el('div', 'tb-grow tb-col')
-    const name = el('div', 'tb-strong', def.name)
-    name.style.color = RARITY_COLOR[def.rarity]
+    const name = el('div', 'tb-row')
+    const nameText = el('span', 'tb-strong tb-grow', def.name)
+    nameText.style.color = RARITY_COLOR[def.rarity]
+    const tag = el('span', 'tb-tag')
+    name.append(nameText, tag)
     const stats = el('div', 'tb-small tb-muted')
     const welfare = bar('#4ade80')
     const fenceRow = el('div', 'tb-row tb-small')
@@ -49,6 +56,9 @@ export const renderParkTab: TabRender = (root, { world }) => {
     card.append(body)
     encl.append(card)
     rows.push(() => {
+      const shown = park.isExhibited(id)
+      setText(tag, t(shown ? 'ui.park.exhibit' : 'ui.park.reserve'))
+      tag.classList.toggle('active', shown)
       setText(stats, t('ui.park.enclosureStats', { count: e.count, rare: e.rare, welfare: Math.round(e.welfare) }))
       welfare.set(e.welfare / 100)
       const low = e.fence < def.fenceReq
@@ -85,6 +95,8 @@ export const renderParkTab: TabRender = (root, { world }) => {
     const inc = park.incident
     incident.hidden = inc === null
     if (inc) setText(incident, t('ui.park.incident', { name: SPECIES[inc.species].name }))
+    setText(slots, t('ui.park.slots', { shown: park.exhibited().length, total: park.speciesCount }))
+    slots.hidden = park.speciesCount === 0
     for (const r of rows) r()
   }
 }

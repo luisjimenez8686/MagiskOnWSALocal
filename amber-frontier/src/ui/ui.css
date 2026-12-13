@@ -118,3 +118,14 @@
 .tb-slider span { flex: 0 0 120px; }
 .tb-slider input { flex: 1; accent-color: var(--amber); }
 .tb-choice { display: flex; gap: 3px; flex-wrap: wrap; }
+
+/* Álbum en cuadrícula: 33 retratos de 36 px (8 por fila en el panel de 360 px). */
+.tb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 3px; margin-top: 4px; }
+.tb-tile { position: relative; padding: 1px; background: #0f1714; border: 1px solid #3d4f49; border-radius: 3px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; height: 38px; }
+.tb-tile:hover { background: #18241f; }
+.tb-tile.active { outline: 2px solid var(--amber); outline-offset: -1px; }
+.tb-tile.locked { border-color: #2a3632; }
+.tb-tile-img { width: 34px; height: 34px; image-rendering: pixelated; object-fit: contain; }
+.tb-tile-img.unknown { filter: brightness(0) opacity(0.5); }
+.tb-tile > .icon, .tb-tile > img:not(.tb-tile-img) { position: absolute; right: 0; bottom: 0; width: 9px; height: 9px; }

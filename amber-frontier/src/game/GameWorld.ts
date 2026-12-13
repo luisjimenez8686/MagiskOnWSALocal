@@ -88,7 +88,7 @@ export class GameWorld {
   private readonly newAchievements: AchievementId[] = []
   private readonly fundsBuf: number[] = [0]
   private readonly stats: AchievementStats = {
-    rescues: 0, speciesInPark: 0, hatched: 0, rareHatched: 0, parkLevel: 1, fundsEarned: 0, pomodoros: 0, canyonExpeditions: 0, incidents: 0,
+    rescues: 0, speciesInPark: 0, hatched: 0, rareHatched: 0, parkLevel: 1, fundsEarned: 0, pomodoros: 0, canyonExpeditions: 0, incidents: 0, albumSeen: 0,
   }
   private readonly hit: Rect = { x: 0, y: 0, width: 0, height: 0 }
 
@@ -256,6 +256,7 @@ export class GameWorld {
     s.pomodoros = this.pomodoro.completed
     s.canyonExpeditions = this.expedition.state.completed.amber_canyon
     s.incidents = this.park.state.incidentsResolved
+    s.albumSeen = this.album.seenCount
     for (const id of this.achievements.check(s, this.newAchievements)) {
       this.toasts.push(t('toast.achievement'), achievementName(id), '#f59e0b', 5)
       this.events.push({ type: 'achievement', id })

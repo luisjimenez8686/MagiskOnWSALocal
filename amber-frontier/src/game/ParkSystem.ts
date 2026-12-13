@@ -76,8 +76,20 @@ export function zoneLeft(index: number, count: number, width: number): number {
   return LAB_WIDTH + (index * usable) / Math.max(1, count)
 }
 
+/** Ancho mínimo de un recinto en exhibición; decide cuántos caben a la vista (2–10). */
+const EXHIBIT_MIN_WIDTH = 120
+
+/** Recintos que caben a la vista en una franja de `width` px. */
+export function exhibitSlots(width: number): number {
+  const usable = Math.max(200, width - LAB_WIDTH - 20)
+  return Math.max(2, Math.min(10, Math.floor(usable / EXHIBIT_MIN_WIDTH)))
+}
+
 export class ParkSystem {
   readonly walkers: ParkWalker[] = []
+  /** Recintos a la vista (los más atractivos); el resto vive en la reserva y cuenta igual. */
+  private readonly shown: SpeciesId[] = []
+  private shownDirty = true
   incident: Incident | null = null
   width = 1280
   private readonly out: ParkOutcome[] = []
@@ -89,6 +101,7 @@ export class ParkSystem {
   /** Tras cargar una partida: la plantilla de paseantes se rehace. */
   markRosterDirty(): void {
     this.rosterDirty = true
+    this.shownDirty = true
   }
 
   enclosure(id: SpeciesId): EnclosureState | undefined {
@@ -122,6 +135,7 @@ export class ParkSystem {
       if (rare) e.rare++
     } else {
       this.state.enclosures[id] = { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0 }
+      this.shownDirty = true
     }
     this.rosterDirty = true
   }
@@ -233,6 +247,7 @@ export class ParkSystem {
     if (width === this.width) return
     this.width = width
     this.rosterDirty = true
+    this.shownDirty = true
   }
 
   /** Centro (px) de la zona de un recinto en la franja del parque. */
@@ -241,14 +256,33 @@ export class ParkSystem {
     return Math.round((z.min + z.max) / 2)
   }
 
-  private zoneOf(id: SpeciesId): { min: number; max: number } {
-    let n = 0
-    let idx = 0
-    for (const s of SPECIES_IDS) {
-      if (!this.state.enclosures[s]) continue
-      if (s === id) idx = n
-      n++
+  /**
+   * Especies en exhibición, de izquierda a derecha: las de más atractivo de catálogo (después, orden
+   * del catálogo). Estable: solo cambia al llegar una especie nueva o cambiar el ancho.
+   */
+  exhibited(): readonly SpeciesId[] {
+    if (this.shownDirty) {
+      this.shownDirty = false
+      this.shown.length = 0
+      for (const id of SPECIES_IDS) if (this.state.enclosures[id]) this.shown.push(id)
+      this.shown.sort((a, b) => SPECIES[b].appeal - SPECIES[a].appeal || SPECIES_IDS.indexOf(a) - SPECIES_IDS.indexOf(b))
+      this.shown.length = Math.min(this.shown.length, exhibitSlots(this.width))
+      // A la vista se ordenan como en el catálogo (la reserva no se dibuja).
+      this.shown.sort((a, b) => SPECIES_IDS.indexOf(a) - SPECIES_IDS.indexOf(b))
     }
+    return this.shown
+  }
+
+  isExhibited(id: SpeciesId): boolean {
+    return this.exhibited().includes(id)
+  }
+
+  private zoneOf(id: SpeciesId): { min: number; max: number } {
+    const shown = this.exhibited()
+    const idx = shown.indexOf(id)
+    // En la reserva: el aviso de incidente aparece en el extremo derecho de la franja.
+    if (idx < 0) return { min: this.width - 70, max: this.width - 30 }
+    const n = shown.length
     const left = zoneLeft(idx, n, this.width)
     const min = left + 16
     return { min, max: zoneLeft(idx + 1, n, this.width) - 16 }
@@ -259,7 +293,7 @@ export class ParkSystem {
     if (!this.rosterDirty) return
     this.rosterDirty = false
     this.walkers.length = 0
-    for (const id of SPECIES_IDS) {
+    for (const id of this.exhibited()) {
       const e = this.state.enclosures[id]
       if (!e) continue
       const z = this.zoneOf(id)

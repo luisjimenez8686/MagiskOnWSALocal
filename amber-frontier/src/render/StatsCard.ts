@@ -60,7 +60,7 @@ export function renderStatsCard(world: GameWorld): HTMLCanvasElement {
 
   const rows: readonly (readonly [string, string])[] = [
     [t('card.rescues'), formatNumber(world.expedition.state.rescues)],
-    [t('card.species'), `${world.park.speciesCount}/6`],
+    [t('card.species'), `${world.park.speciesCount}/${SPECIES_IDS.length}`],
     [t('card.hatched'), formatNumber(world.incubator.state.hatched)],
     [t('card.parkLevel'), String(world.park.state.level)],
     [t('card.funds'), formatNumber(Math.floor(world.totalFunds))],

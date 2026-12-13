@@ -13,6 +13,7 @@ export const STEAM_ACHIEVEMENTS: Readonly<Record<string, string>> = {
   pomodoro_10: 'ACH_FOCUSED_KEEPER_10',
   expedition_canyon: 'ACH_AMBER_CANYON',
   incident_10: 'ACH_STEADY_HANDS_10',
+  album_complete: 'ACH_FULL_ALBUM_33',
 }
 
 export function steamApiName(achievementId: string): string | null {

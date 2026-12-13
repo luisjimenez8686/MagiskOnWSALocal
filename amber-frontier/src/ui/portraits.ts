@@ -11,7 +11,7 @@ function cached(key: string, make: () => HTMLCanvasElement): string {
   let url = cache.get(key)
   if (url === undefined) {
     url = make().toDataURL()
-    if (cache.size > 48) cache.clear()
+    if (cache.size > 128) cache.clear()
     cache.set(key, url)
   }
   return url
