@@ -30,7 +30,7 @@ export const LIMITS = {
 export const SAVE = {
   /** Clave de localStorage (navegador) y respaldo de emergencia en Electron. */
   key: 'amber-frontier.save',
-  version: 6,
+  version: 7,
   intervalSeconds: 10,
 } as const
 
@@ -711,3 +711,44 @@ export const HABITAT = {
   /** El coste crece con el nivel del santuario. */
   costPerParkLevel: 80,
 } as const
+
+/** (F4·32–37) Atlas del archipiélago: niebla por sectores, avistamientos, campamentos, Crónica y sector sembrado. */
+export const ATLAS = {
+  /** Metros (px recorridos) acumulados en un bioma para revelar cada uno de sus 4 sectores. */
+  sectorMeters: [1, 4000, 12000, 25000] as readonly number[],
+  /** Cada cuántos segundos activos aparece un avistamiento y cuánto dura (15 min). */
+  sightingEvery: 600,
+  sightingLife: 900,
+  maxSightings: 2,
+  /** Bono mientras la expedición está en el bioma del avistamiento. */
+  sightingLuck: 0.5,
+  sightingRare: 0.05,
+  /** Campamentos base: 3 niveles; cada uno pide sectores revelados = nivel + 1. */
+  campMax: 3,
+  campFunds: [900, 4500, 16000] as readonly number[],
+  campWood: [20, 60, 150] as readonly number[],
+  campStone: [10, 40, 120] as readonly number[],
+  campFundsPerLevel: 0.04,
+  campXpPerLevel: 0.04,
+  campEnemyAtkPerLevel: -0.02,
+  /** Crónica: requisitos de los capítulos 2–6. */
+  chapterSpecies: 4,
+  chapterSectors: 6,
+  chapterCamps: 2,
+  chapterParkLevel: 4,
+  chapterFinalSpecies: 12,
+  /** Decisiones finales. */
+  decisionWelfare: 10,
+  decisionDna: 0.2,
+  decisionFunds: 0.15,
+  /** Sector sembrado: duración en segundos activos. */
+  sectorLife: 1200,
+} as const
+
+/** (F4·37) Efectos de cada modificador de Sector Inexplorado (mismas claves que WeatherFx). */
+export const SECTOR_FX: Readonly<Record<'rich' | 'wild' | 'calm' | 'ancient', WeatherFx>> = {
+  rich: { funds: 0.25, dna: 0, xp: 0, atk: 0, enemyAtk: 0, rare: 0, luck: 0 },
+  wild: { funds: 0, dna: 0, xp: 0, atk: 0, enemyAtk: 0.15, rare: 0.1, luck: 0 },
+  calm: { funds: 0, dna: 0, xp: 0.1, atk: 0, enemyAtk: -0.1, rare: 0, luck: 0 },
+  ancient: { funds: 0, dna: 0.15, xp: 0, atk: 0, enemyAtk: 0, rare: 0, luck: 1 },
+}

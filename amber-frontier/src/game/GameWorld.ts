@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState } from './AlbumSystem'
-import { COMBAT, GENOME, HABITAT, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
+import { ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { computeSquad, defeatValue, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type SquadBuffs } from './combat/Combat'
 import { BAIT, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
@@ -30,7 +30,8 @@ import {
 import { vocalFamily } from './speciesCatalog'
 import { ALL_SPECIES, perSpecies, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type BodySize, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
-import { BIOMES, WEATHER_COLOR, type PlayableBiomeId, type WeatherKind } from './world/biomes'
+import { BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
+import { AtlasSystem, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
 import { WeatherSystem } from './world/WeatherSystem'
@@ -113,6 +114,10 @@ export class GameWorld {
   readonly weather: WeatherSystem
   /** (F3·27) Terreno interactivo de la expedición. */
   readonly terrain: TerrainSystem
+  /** (F4) Atlas del archipiélago. */
+  readonly atlas: AtlasSystem
+  /** (F4) Efectos combinados de clima, campamento, avistamiento, sector sembrado y decisión final. */
+  private readonly fx = { funds: 0, dna: 0, xp: 0, atk: 0, enemyAtk: 0, rare: 0, luck: 0 }
   readonly dayNight: DayNightSystem
   readonly particles: ParticleSystem
   readonly ambient: AmbientParticles
@@ -166,6 +171,7 @@ export class GameWorld {
     this.worldEvents = new WorldEventSystem(this.rng)
     this.weather = new WeatherSystem(this.rng)
     this.terrain = new TerrainSystem(this.rng)
+    this.atlas = new AtlasSystem(newAtlasState(), this.rng)
     this.dayNight = new DayNightSystem(opts.hourNow ?? (() => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 }))
     this.particles = new ParticleSystem(this.rng)
     this.particles.groundY = GROUND_Y
@@ -316,7 +322,7 @@ export class GameWorld {
 
   /** Multiplicador de fondos del parque: racha × Pomodoro × Ráfaga Documental × Patentes. */
   get fundsMult(): number {
-    return (1 + this.streak.bonus) * this.pomodoro.rewardMult * this.team.fundsMult * this.patentMult * (1 + this.weatherFx.funds)
+    return (1 + this.streak.bonus) * this.pomodoro.rewardMult * this.team.fundsMult * this.patentMult * (1 + this.fx.funds)
   }
 
   /** (11) Patentes Genéticas: +5 % de fondos cada una. */
@@ -348,6 +354,7 @@ export class GameWorld {
     this.handleExpedition(this.expedition.update(dt, this.powers))
     if (this.expedition.hasEvent && this.expedition.event.kind === 'encounter' && this.expedition.event.active) this.eat(dt)
     const scrolled = this.expedition.distance - before
+    if (scrolled > 0) this.explore(scrolled)
     if (this.mode === 'expedition') this.terrain.update(dt, Math.max(0, scrolled), this.expedition.width, this.expedition.biome, this.weather.raining || (this.weather.enabled && this.weather.kind === 'storm'))
     if (this.mode === 'expedition' && scrolled > 0) {
       this.particles.scroll(scrolled)
@@ -411,6 +418,7 @@ export class GameWorld {
   }
 
   private everySecond(now: number): void {
+    this.atlasSecond()
     this.refreshSquad()
     this.safari.setRoster(this.park.species(this.rosterBuf))
     // (21) Vocalizaciones del Parque: un dinosaurio que ruge o se exhibe puede llamar.
@@ -547,6 +555,8 @@ export class GameWorld {
     this.park.incident = null
     this.park.markRosterDirty()
     this.incubator.state = newIncubatorState()
+    this.atlas.resetForPrestige()
+    this.applyWeatherFx()
     computeReputation(this.park, this.album.state, this.reputation)
     this.toasts.push(t('toast.newReserve', { n: this.prestige.count }), t('toast.patents', { n: gained }), '#c084fc', 7)
     this.events.push({ type: 'complete' })
@@ -673,7 +683,7 @@ export class GameWorld {
           const focus = this.focusLeft > 0
           const loot = this.park.enclosure(o.species) && masteryRank(this.album.state.entries[o.species].defeats) > 0 ? 1 + UNLOCK.masteryLoot : 1
           const funds = Math.round(o.funds * loot * (1 + this.streak.bonus) * (1 + this.uniques.bonus('funds')))
-          const dna = Math.max(1, Math.round(o.dna * loot * (focus ? 1 + PARK_COMBAT.focusDna : 1) * (1 + this.uniques.bonus('dna')) * (1 + this.weatherFx.dna)))
+          const dna = Math.max(1, Math.round(o.dna * loot * (focus ? 1 + PARK_COMBAT.focusDna : 1) * (1 + this.uniques.bonus('dna')) * (1 + this.fx.dna)))
           this.earn(funds)
           this.incubator.addDna(o.species, dna)
           this.addGenome(o.species, dna)
@@ -977,17 +987,129 @@ export class GameWorld {
     this.toasts.push(t(`weather.${k}.name` as TranslationKey), t(`weather.${k}.fx` as TranslationKey), WEATHER_COLOR[k], 6)
   }
 
+  /** Recalcula los efectos combinados (clima + atlas) y los aplica a la escuadra y la expedición. */
   private applyWeatherFx(): void {
-    const fx = this.weatherFx
+    const w = this.weatherFx
+    const fx = this.fx
+    fx.funds = w.funds; fx.dna = w.dna; fx.xp = w.xp; fx.atk = w.atk; fx.enemyAtk = w.enemyAtk; fx.rare = w.rare; fx.luck = w.luck
+    const b = this.expedition.biome
+    // (F4·34) Campamento base del bioma actual.
+    const camp = this.atlas.state.camps[b]
+    fx.funds += camp * ATLAS.campFundsPerLevel
+    fx.xp += camp * ATLAS.campXpPerLevel
+    fx.enemyAtk += camp * ATLAS.campEnemyAtkPerLevel
+    // (F4·33) Avistamiento en vivo en este bioma.
+    if (this.atlas.sightingIn(b)) {
+      fx.luck += ATLAS.sightingLuck
+      fx.rare += ATLAS.sightingRare
+    }
+    // (F4·37) Sector sembrado activo en este bioma.
+    const sec = this.atlas.activeSector()
+    if (sec && sec.biome === b) {
+      const m = SECTOR_FX[sec.mod]
+      fx.funds += m.funds; fx.dna += m.dna; fx.xp += m.xp; fx.enemyAtk += m.enemyAtk; fx.rare += m.rare; fx.luck += m.luck
+    }
+    // (F4·36) Decisión final de la Crónica.
+    const d = this.atlas.state.decision
+    if (d === 'genomics') fx.dna += ATLAS.decisionDna
+    if (d === 'outreach') fx.funds += ATLAS.decisionFunds
+    this.park.welfareBonus = d === 'conservation' ? ATLAS.decisionWelfare : 0
     this.squadBuffs.weatherAtk = fx.atk
     this.expedition.weatherEnemyAtk = fx.enemyAtk
     this.expedition.weatherRare = fx.rare
     this.refreshSquad()
   }
 
+  /** (F4) Efectos combinados actuales (para la interfaz). */
+  get runFx(): Readonly<WeatherFx> {
+    return this.fx
+  }
+
+  /** (F4·32) Metros recorridos: revelan sectores del bioma actual. */
+  private explore(meters: number): void {
+    const b = this.expedition.biome
+    if (!this.atlas.explore(b, meters)) return
+    const n = this.atlas.sectors(b)
+    this.toasts.push(t('toast.sector', { n, max: SECTORS }), BIOMES[b].name, '#93c5fd', 5)
+    this.events.push({ type: 'progressChanged' })
+    this.checkChronicle()
+  }
+
+  /** (F4·36) Comprueba si se abre un capítulo nuevo de la Crónica. */
+  private checkChronicle(): void {
+    const n = this.atlas.advanceChronicle({ species: this.park.speciesCount, parkLevel: this.park.state.level })
+    if (n === 0) return
+    this.toasts.push(t('toast.chapter', { n }), t(`chronicle.ch${n}.title` as TranslationKey), '#f0abfc', 7)
+    this.events.push({ type: 'complete' })
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (F4·33/37) Avistamientos y sector sembrado, una vez por segundo. */
+  private atlasSecond(): void {
+    const r = this.atlas.update(1, (b) => isBiomeUnlocked(this.expedition.state, b, this.stars))
+    if (r.spawned) {
+      this.toasts.push(t('toast.sighting', { name: SPECIES[r.spawned.species].name }), BIOMES[r.spawned.biome].name, '#fde047', 6)
+      this.events.push({ type: 'progressChanged' })
+    }
+    if (r.changed) this.applyWeatherFx()
+    this.chronicleTimer++
+    if (this.chronicleTimer >= 5) {
+      this.chronicleTimer = 0
+      this.checkChronicle()
+    }
+    if (this.atlas.complete !== this.chronicleComplete) this.chronicleComplete = this.atlas.complete
+  }
+
+  private chronicleTimer = 0
+
+  /** (F4·34) Construye o mejora el campamento base de un bioma. */
+  buildCamp(b: BiomeId): BuyResult {
+    const cost = this.atlas.campCost(b)
+    if (!cost) return 'max'
+    if (!this.atlas.campReady(b)) return 'locked'
+    if (this.resources.wood < cost.wood || this.resources.stone < cost.stone) return 'materials'
+    if (!this.spend(cost.funds)) return 'funds'
+    this.resources.wood -= cost.wood
+    this.resources.stone -= cost.stone
+    this.atlas.buildCamp(b)
+    this.toasts.push(t('toast.camp', { n: this.atlas.state.camps[b] }), BIOMES[b].name, '#fbbf24', 5)
+    this.applyWeatherFx()
+    this.checkChronicle()
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  /** (F4·36) Decisión final de la Crónica: completa la Crónica principal. */
+  decideChronicle(d: Exclude<Decision, 'none'>): boolean {
+    if (!this.atlas.decide(d)) return false
+    this.chronicleComplete = true
+    this.applyWeatherFx()
+    this.toasts.push(t('toast.chronicleDone'), t(`chronicle.decision.${d}.name` as TranslationKey), '#f0abfc', 8)
+    this.events.push({ type: 'complete' })
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** (F4·37) Explora un Sector Inexplorado sembrado: lleva la expedición a su bioma. */
+  startSector(code: number): 'ok' | 'locked' {
+    const sec = seededSector(code)
+    if (!isBiomeUnlocked(this.expedition.state, sec.biome, this.stars)) return 'locked'
+    this.atlas.startSector(code)
+    if (this.expedition.biome !== sec.biome) this.setBiome(sec.biome)
+    this.applyWeatherFx()
+    this.toasts.push(sectorCodeText(code), t(`sector.mod.${sec.mod}` as TranslationKey), '#67e8f9', 6)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  /** Código aleatorio para un sector nuevo. */
+  randomSectorCode(): number {
+    return Math.floor(this.rng() * 10000)
+  }
+
   /** Tirada de hallazgo único (muy rara). */
   private rollUnique(source: UniqueSource, x: number, show: boolean): void {
-    const d = this.uniques.roll(source, Date.now(), 1 + this.weatherFx.luck)
+    const d = this.uniques.roll(source, Date.now(), 1 + this.fx.luck)
     if (!d) return
     const name = t(`unique.${d.id}.name` as TranslationKey)
     this.toasts.push(t('toast.unique', { tier: t(`unique.tier.${d.tier}` as TranslationKey) }), name, UNIQUE_TIER_COLOR[d.tier], 8)
@@ -1002,7 +1124,7 @@ export class GameWorld {
   }
 
   private teamXp(amount: number): void {
-    amount = Math.round(amount * (1 + this.uniques.bonus('xp')) * (1 + this.weatherFx.xp))
+    amount = Math.round(amount * (1 + this.uniques.bonus('xp')) * (1 + this.fx.xp))
     for (const id of this.team.addTeamXp(amount, this.levelUps)) {
       this.toasts.push(t('toast.levelUp'), t('toast.levelUpText', { name: specialistLabel(id), level: this.team.member(id).level }), SPECIALIST_COLOR[id])
       this.events.push({ type: 'levelUp' })
@@ -1093,6 +1215,13 @@ export class GameWorld {
     this.park.upgradeFence(id)
     this.events.push({ type: 'progressChanged' })
     return 'ok'
+  }
+
+  /** (F4·35) Enfoca un recinto desde la vista de plano: lo lleva a la vista y cambia al Parque. */
+  focusEnclosure(id: SpeciesId): void {
+    this.park.setFocus(this.park.focus === id ? null : id)
+    if (this.park.focus && this.mode !== 'park') this.setMode('park')
+    this.events.push({ type: 'progressChanged' })
   }
 
   /** (F3·29) Coste de reacondicionar un recinto a otro hábitat. */
@@ -1301,6 +1430,7 @@ export class GameWorld {
       genome: this.genome.state,
       uniques: this.uniques.state,
       resources: this.resources,
+      atlas: this.atlas.state,
     }
   }
 
@@ -1326,6 +1456,8 @@ export class GameWorld {
     this.uniques.state = g.uniques
     this.uniques.reload()
     this.resources = g.resources
+    this.atlas.state = g.atlas
+    this.chronicleComplete = this.atlas.complete
     this.weather.enabled = g.settings.weatherEnabled
     this.mode = g.mode
     this.ambient.setKind(ambientFor(this.mode, this.expedition.biome))

@@ -185,6 +185,8 @@ export function exhibitSlots(width: number): number {
 }
 
 export class ParkSystem {
+  /** (F4·36) Conservación Pura: bienestar extra en todos los recintos. */
+  welfareBonus = 0
   readonly walkers: ParkWalker[] = []
   /** Recintos a la vista (los más atractivos); el resto vive en la reserva y cuenta igual. */
   private readonly shown: SpeciesId[] = []
@@ -212,6 +214,14 @@ export class ParkSystem {
   constructor(public state: ParkState, private readonly rng: Rng) {}
 
   /** Tras cargar una partida: la plantilla de paseantes se rehace. */
+  /** (F4·35) Especie enfocada desde la vista de plano: siempre a la vista (sustituye a la última). */
+  focus: SpeciesId | null = null
+
+  setFocus(id: SpeciesId | null): void {
+    this.focus = id && this.state.enclosures[id] ? id : null
+    this.markRosterDirty()
+  }
+
   markRosterDirty(): void {
     this.rosterDirty = true
     this.shownDirty = true
@@ -373,6 +383,7 @@ export class ParkSystem {
     // (6) Sin suministros, el bienestar objetivo baja (nunca mueren ni enferman).
     if (this.shortOf(id)) w -= SUPPLIES.shortagePenalty
     if (e.habitat === preferredHabitat(id)) w += HABITAT.welfareBonus
+    w += this.welfareBonus
     return Math.max(5, Math.min(100, w))
   }
 
@@ -667,6 +678,8 @@ export class ParkSystem {
       for (const id of SPECIES_IDS) if (this.state.enclosures[id]) this.shown.push(id)
       this.shown.sort((a, b) => SPECIES[b].appeal - SPECIES[a].appeal || SPECIES_IDS.indexOf(a) - SPECIES_IDS.indexOf(b))
       this.shown.length = Math.min(this.shown.length, exhibitSlots(this.width))
+      const f = this.focus
+      if (f && this.state.enclosures[f] && !this.shown.includes(f)) this.shown[this.shown.length - 1] = f
       // A la vista se ordenan como en el catálogo (la reserva no se dibuja).
       this.shown.sort((a, b) => SPECIES_IDS.indexOf(a) - SPECIES_IDS.indexOf(b))
     }

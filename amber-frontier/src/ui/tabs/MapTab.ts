@@ -1,5 +1,7 @@
 import { t, type TranslationKey } from '../../i18n'
-import { COMBAT, REPUTATION } from '../../game/config'
+import { ATLAS, COMBAT, REPUTATION } from '../../game/config'
+import { CHAPTERS, DECISIONS, NOTES, parseSectorCode, SECTORS, sectorCodeText, seededSector } from '../../game/world/AtlasSystem'
+import { isleAt, MAP_H, MAP_W, MapArt } from '../../render/MapArt'
 import { apexOf } from '../../game/combat/Combat'
 import { SPECIES } from '../../game/speciesCatalog'
 import { BAIT_IDS, isBiomeUnlocked } from '../../game/ExpeditionSystem'
@@ -9,6 +11,9 @@ import type { IconId } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText } from '../dom'
 import { iconImg } from '../../render/IconArt'
 import type { TabRender } from '../types'
+
+/** Un solo mapa horneado para toda la sesión. */
+const mapArt = new MapArt()
 
 const BIOME_ICON: Readonly<Record<BiomeId, IconId>> = {
   fern_valley: 'biome_fern',
@@ -22,7 +27,41 @@ const BIOME_ICON: Readonly<Record<BiomeId, IconId>> = {
 const WEATHER_ICON: Readonly<Record<string, IconId>> = { clear: 'sun', rain: 'rain', storm: 'storm', fog: 'fog', ash: 'ash', aurora: 'aurora' }
 
 /** Mapa: progreso de la expedición en curso y selección de bioma. */
-export const renderMapTab: TabRender = (root, { world }) => {
+export const renderMapTab: TabRender = (outer, ctx) => {
+  // (F4) Tres vistas: Expedición (lo de siempre), Archipiélago (mapa, campamentos, sector) y Crónica.
+  const views: { id: MapView; label: TranslationKey }[] = [
+    { id: 'expedition', label: 'ui.map.view.expedition' },
+    { id: 'atlas', label: 'ui.map.view.atlas' },
+    { id: 'chronicle', label: 'ui.map.view.chronicle' },
+  ]
+  const bar0 = el('div', 'tb-choice')
+  const panes: Record<MapView, HTMLDivElement> = { expedition: el('div'), atlas: el('div'), chronicle: el('div') }
+  const btns: HTMLButtonElement[] = []
+  const show = (v: MapView): void => {
+    currentView = v
+    views.forEach((x, i) => btns[i]?.classList.toggle('active', x.id === v))
+    for (const k of MAP_VIEWS) panes[k].hidden = k !== v
+  }
+  for (const v of views) btns.push(button(t(v.label), () => show(v.id)))
+  bar0.append(...btns)
+  outer.append(bar0, panes.expedition, panes.atlas, panes.chronicle)
+  const upExp = renderExpeditionPane(panes.expedition, ctx)
+  const upAtlas = renderAtlasPane(panes.atlas, ctx)
+  const upChron = renderChroniclePane(panes.chronicle, ctx)
+  show(currentView)
+  return () => {
+    if (currentView === 'expedition') upExp()
+    else if (currentView === 'atlas') upAtlas()
+    else upChron()
+  }
+}
+
+type MapView = 'expedition' | 'atlas' | 'chronicle'
+const MAP_VIEWS: readonly MapView[] = ['expedition', 'atlas', 'chronicle']
+/** La vista elegida se recuerda mientras la app está abierta. */
+let currentView: MapView = 'expedition'
+
+const renderExpeditionPane: TabRender = (root, { world }) => {
   const exp = world.expedition
   const status = section(t('ui.map.current'), 'expedition')
   const stageLine = el('div', 'tb-row')
@@ -129,5 +168,189 @@ export const renderMapTab: TabRender = (root, { world }) => {
       lastWeather = w
       weatherIcon.replaceChildren(iconImg(WEATHER_ICON[w] ?? 'sun'), document.createTextNode(t(`ui.weather.${w}` as TranslationKey)))
     }
+  }
+}
+
+/** (F4·31–34, 37) Mapa del archipiélago con niebla, avistamientos, campamentos y Sector Inexplorado. */
+const renderAtlasPane: TabRender = (root, { world }) => {
+  const atlas = world.atlas
+  const sec = section(t('ui.atlas.title'), 'map')
+  const canvas = el('canvas', 'tb-map')
+  canvas.width = MAP_W
+  canvas.height = MAP_H
+  canvas.dataset['interactive'] = ''
+  const g = canvas.getContext('2d')
+  if (g) g.imageSmoothingEnabled = false
+  let selected: BiomeId = world.expedition.biome
+  canvas.addEventListener('click', (ev) => {
+    const r = canvas.getBoundingClientRect()
+    const id = isleAt(((ev.clientX - r.left) / r.width) * MAP_W, ((ev.clientY - r.top) / r.height) * MAP_H)
+    if (id) selected = id
+  })
+  sec.append(canvas, el('div', 'tb-small tb-muted', t('ui.atlas.hint')))
+  root.append(sec)
+
+  // Ficha de la isla seleccionada.
+  const card = el('div', 'tb-card tb-col')
+  const head = el('div', 'tb-row')
+  const icon = el('span')
+  const name = el('span', 'tb-strong tb-grow')
+  const goBtn = button(t('ui.atlas.go'), () => world.setBiome(selected), 'expedition')
+  head.append(icon, name, goBtn)
+  const sectorsLine = el('div', 'tb-small')
+  const sectorBar = bar('#93c5fd')
+  const sightLine = el('div', 'tb-small')
+  const campLine = el('div', 'tb-row tb-small')
+  const campLabel = el('span', 'tb-grow')
+  const campBtn = button(t('ui.atlas.build'), () => world.buildCamp(selected), 'funds')
+  campLine.append(campLabel, campBtn)
+  const campFx = el('div', 'tb-small tb-muted')
+  card.append(head, sectorsLine, sectorBar.root, sightLine, campLine, campFx)
+  root.append(card)
+
+  // (F4·37) Sector Inexplorado sembrado por código.
+  const sct = section(t('ui.sector.title'), 'expedition')
+  const sctText = el('div', 'tb-small tb-muted', t('ui.sector.text'))
+  const row = el('div', 'tb-row')
+  const input = el('input', 'tb-input tb-grow')
+  input.placeholder = t('ui.sector.placeholder')
+  input.maxLength = 12
+  input.dataset['interactive'] = ''
+  let code = world.randomSectorCode()
+  input.value = sectorCodeText(code)
+  const preview = el('div', 'tb-small')
+  const status = el('div', 'tb-small tb-strong')
+  const newBtn = button(t('ui.sector.new'), () => {
+    code = world.randomSectorCode()
+    input.value = sectorCodeText(code)
+  })
+  const copyBtn = button(t('ui.sector.copy'), () => {
+    const txt = sectorCodeText(code)
+    void navigator.clipboard?.writeText(txt).then(() => setText(copyBtn, t('ui.sector.copied')), () => undefined)
+  })
+  const goSector = button(t('ui.sector.enter'), () => {
+    const c = parseSectorCode(input.value)
+    if (c === null) {
+      setText(status, t('ui.sector.invalid'))
+      return
+    }
+    code = c
+    input.value = sectorCodeText(c)
+    if (world.startSector(c) === 'locked') setText(status, t('ui.sector.locked'))
+  }, 'expedition')
+  row.append(input, newBtn, copyBtn)
+  sct.append(sctText, row, preview, goSector, status)
+  root.append(sct)
+
+  const sectorsOf = (b: BiomeId): number => atlas.sectors(b)
+  const unlocked = (b: BiomeId): boolean => isBiomeUnlocked(world.expedition.state, b, world.stars)
+  let lastSel: BiomeId | null = null
+  let lastInput = ''
+  return () => {
+    if (g) mapArt.draw(g, atlas.state, sectorsOf, unlocked, world.expedition.biome, selected, world.time)
+    const b = selected
+    if (b !== lastSel) {
+      lastSel = b
+      icon.replaceChildren(iconImg(BIOME_ICON[b]))
+      setText(name, BIOMES[b].name)
+    }
+    const open = unlocked(b)
+    const n = open ? atlas.sectors(b) : 0
+    goBtn.hidden = !open || world.expedition.biome === b
+    setText(sectorsLine, !open ? t('ui.atlas.locked') : n >= SECTORS ? t('ui.atlas.sectorsDone', { n, max: SECTORS }) : t('ui.atlas.sectors', { n, max: SECTORS, p: Math.round(atlas.nextSectorProgress(b) * 100) }))
+    sectorBar.set(n / SECTORS)
+    const sg = atlas.sightingIn(b)
+    setText(sightLine, sg ? `${t('ui.atlas.sighting', { name: SPECIES[sg.species].name, m: Math.ceil(sg.left / 60) })} · ${t('ui.atlas.sightingFx')}` : t('ui.atlas.noSighting'))
+    sightLine.classList.toggle('tb-strong', sg !== null)
+    const lv = atlas.state.camps[b]
+    const cost = atlas.campCost(b)
+    setText(campLabel, cost && !atlas.campReady(b) ? `${t('ui.atlas.camp', { n: lv, max: ATLAS.campMax })} · ${t('ui.atlas.campNeed', { n: lv + 1 })}` : cost ? `${t('ui.atlas.camp', { n: lv, max: ATLAS.campMax })} · ${t('ui.res.cost', { w: cost.wood, s: cost.stone })}` : t('ui.atlas.camp', { n: lv, max: ATLAS.campMax }))
+    if (cost) {
+      campBtn.hidden = false
+      const txt = formatNumber(cost.funds)
+      if (campBtn.lastChild?.textContent !== txt) campBtn.replaceChildren(iconImg('funds'), document.createTextNode(txt))
+      setDisabled(campBtn, !open || !atlas.campReady(b) || world.funds < cost.funds || world.resources.wood < cost.wood || world.resources.stone < cost.stone)
+    } else campBtn.hidden = true
+    setText(campFx, t('ui.atlas.campFx', { f: Math.round(lv * ATLAS.campFundsPerLevel * 100), e: Math.round(-lv * ATLAS.campEnemyAtkPerLevel * 100) }))
+    campFx.hidden = lv === 0
+    // Sector sembrado: vista previa del código escrito y estado del activo.
+    if (input.value !== lastInput) {
+      lastInput = input.value
+      const c = parseSectorCode(input.value)
+      if (c !== null) {
+        const s = seededSector(c)
+        setText(preview, t('ui.sector.preview', { code: sectorCodeText(c), biome: BIOMES[s.biome].name, mod: t(`sector.mod.${s.mod}` as TranslationKey), name: SPECIES[s.species].name }))
+      } else setText(preview, t('ui.sector.invalid'))
+    }
+    const act = atlas.activeSector()
+    if (act) setText(status, t('ui.sector.active', { code: sectorCodeText(act.code), m: Math.ceil(atlas.state.sectorLeft / 60) }))
+  }
+}
+
+/** (F4·36) Crónica Científica de la Dra. Elena Morales. */
+const renderChroniclePane: TabRender = (root, { world }) => {
+  const atlas = world.atlas
+  const head = section(t('ui.map.view.chronicle'), 'album')
+  const by = el('div', 'tb-small tb-muted', t('ui.chronicle.by'))
+  const prog = el('div', 'tb-small tb-strong')
+  head.append(by, prog)
+  root.append(head)
+  const chapters: { title: HTMLDivElement; text: HTMLDivElement; card: HTMLDivElement }[] = []
+  for (let i = 1; i <= CHAPTERS; i++) {
+    const card = el('div', 'tb-card tb-col')
+    const title = el('div', 'tb-strong')
+    const text = el('div', 'tb-small tb-fact')
+    card.append(title, text)
+    root.append(card)
+    chapters.push({ title, text, card })
+  }
+  const notesSec = section(t('ui.chronicle.notes'), 'album')
+  const notes: HTMLDivElement[] = []
+  for (let i = 1; i <= NOTES; i++) {
+    const n = el('div', 'tb-small')
+    notes.push(n)
+    notesSec.append(n)
+  }
+  root.append(notesSec)
+  const dec = section(t('ui.chronicle.decide'), 'album')
+  const decText = el('div', 'tb-small tb-muted', t('ui.chronicle.decideText'))
+  dec.append(decText)
+  const decBtns: HTMLButtonElement[] = []
+  for (const d of DECISIONS) {
+    const row = el('div', 'tb-card')
+    const body = el('div', 'tb-grow tb-col')
+    body.append(el('div', 'tb-strong', t(`chronicle.decision.${d}.name` as TranslationKey)), el('div', 'tb-small tb-muted', t(`chronicle.decision.${d}.text` as TranslationKey)))
+    const b = button(t('ui.chronicle.choose'), () => world.decideChronicle(d))
+    decBtns.push(b)
+    row.append(body, b)
+    dec.append(row)
+  }
+  const chosen = el('div', 'tb-small tb-strong')
+  dec.append(chosen)
+  root.append(dec)
+
+  let lastKey = -1
+  return () => {
+    const s = atlas.state
+    const key = s.chapters * 100 + s.notes * 4 + DECISIONS.indexOf(s.decision as (typeof DECISIONS)[number]) + 1
+    if (key === lastKey) return
+    lastKey = key
+    setText(prog, t('ui.chronicle.progress', { c: s.chapters, cm: CHAPTERS, n: s.notes, nm: NOTES }))
+    chapters.forEach((c, i) => {
+      const n = i + 1
+      const open = n <= s.chapters
+      c.card.classList.toggle('locked', !open)
+      setText(c.title, open ? t(`chronicle.ch${n}.title` as TranslationKey) : t('ui.chronicle.lockedChapter', { req: t(`chronicle.req.${n}` as TranslationKey) }))
+      setText(c.text, open ? t(`chronicle.ch${n}.text` as TranslationKey) : '')
+      c.text.hidden = !open
+    })
+    notes.forEach((nd, i) => {
+      const open = i < s.notes
+      setText(nd, open ? `${i + 1}. ${t(`chronicle.note${i + 1}` as TranslationKey)}` : `${i + 1}. ${t('ui.chronicle.noteLocked')}`)
+      nd.classList.toggle('tb-muted', !open)
+    })
+    for (const b of decBtns) setDisabled(b, !atlas.canDecide)
+    chosen.hidden = s.decision === 'none'
+    if (s.decision !== 'none') setText(chosen, t('ui.chronicle.chosen', { name: t(`chronicle.decision.${s.decision}.name` as TranslationKey) }))
   }
 }

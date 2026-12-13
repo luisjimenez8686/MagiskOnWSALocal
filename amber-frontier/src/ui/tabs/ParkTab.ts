@@ -1,7 +1,7 @@
 import { t, type TranslationKey } from '../../i18n'
 import { PARK, SUPPLIES } from '../../game/config'
 import { formatNumber } from '../../game/format'
-import { fenceUpgradeCost, parkLevelCost, preferredHabitat, ParkSystem, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
+import { fenceUpgradeCost, parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_COLOR, SPECIES, SPECIES_IDS, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
@@ -14,6 +14,11 @@ import type { TabRender } from '../types'
 function costLabel(btn: HTMLButtonElement, cost: number): void {
   const txt = formatNumber(cost)
   if (btn.lastChild?.textContent !== txt) btn.replaceChildren(iconImg('funds'), document.createTextNode(txt))
+}
+
+/** (F4·35) Color de fondo del recinto en la vista de plano según su hábitat. */
+const HABITAT_TINT: Readonly<Record<HabitatId, string>> = {
+  forest: '#14532d', plains: '#4d5b1a', swamp: '#2d3a1a', rocky: '#44403c', snow: '#475569', water: '#0e4a5e',
 }
 
 const pct = (v: number): number => Math.round(v * 100)
@@ -65,6 +70,36 @@ export const renderParkTab: TabRender = (root, { world }) => {
   }
   sup.append(toggle(t('ui.park.autoRestock'), park.state.autoRestock, (v) => world.setAutoRestock(v)))
   root.append(sup)
+
+  // (F4·35) Vista de plano: el santuario visto desde arriba; un toque enfoca el recinto.
+  const plan = section(t('ui.park.plan'), 'map')
+  const planHint = el('div', 'tb-small tb-muted', t('ui.park.planHint'))
+  const grid = el('div', 'tb-grid')
+  grid.hidden = true
+  planHint.hidden = true
+  const planBtn = button(t('ui.park.plan'), () => {
+    grid.hidden = !grid.hidden
+    planHint.hidden = grid.hidden
+    planBtn.classList.toggle('active', !grid.hidden)
+  }, 'map')
+  plan.append(planBtn, planHint, grid)
+  const planTiles: (() => void)[] = []
+  for (const id of SPECIES_IDS) {
+    const e = park.enclosure(id)
+    if (!e) continue
+    const tile = el('div', 'tb-tile')
+    tile.dataset['interactive'] = ''
+    tile.append(portraitImg(dinoPortraitUrl(id, e.rare > 0), 'tb-tile-img'))
+    tile.addEventListener('click', () => world.focusEnclosure(id))
+    grid.append(tile)
+    planTiles.push(() => {
+      tile.style.background = HABITAT_TINT[e.habitat]
+      tile.style.borderColor = e.welfare >= 75 ? '#4ade80' : e.welfare >= 45 ? '#facc15' : '#f87171'
+      tile.classList.toggle('active', park.focus === id)
+      tile.title = `${SPECIES[id].name} · ${t(`habitat.${e.habitat}` as TranslationKey)} · ${Math.round(e.welfare)} %${park.focus === id ? ` · ${t('ui.park.focus')}` : ''}`
+    })
+  }
+  root.append(plan)
 
   const encl = section(t('ui.park.enclosures'), 'fence')
   const slots = el('div', 'tb-small tb-muted')
@@ -145,6 +180,7 @@ export const renderParkTab: TabRender = (root, { world }) => {
   root.append(encl)
 
   return () => {
+    if (!grid.hidden) for (const f of planTiles) f()
     bonus.update()
     res.update()
     const lvl = park.state.level

@@ -3,6 +3,7 @@ import { parseAlbum, type AlbumState } from './AlbumSystem'
 import { parseUniqueState, type UniqueState } from './progression/UniqueSystem'
 import { parseResources, type ResourceState } from './sanctuary/Resources'
 import { SAVE } from './config'
+import { parseAtlas, type AtlasState } from './world/AtlasSystem'
 import { parseExpedition, posInt, type ExpeditionState } from './ExpeditionSystem'
 import { parseIncubator, type IncubatorState } from './IncubatorSystem'
 import { parsePark, type ParkState } from './ParkSystem'
@@ -48,6 +49,8 @@ export interface SaveData {
   uniques: UniqueState
   /** v6: raciones, madera y piedra. */
   resources: ResourceState
+  /** v7: atlas del archipiélago (Fase 4). */
+  atlas: AtlasState
 }
 
 export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
@@ -86,6 +89,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     genome: parseGenome(o['genome']),
     uniques: parseUniqueState(o['uniques']),
     resources: parseResources(o['resources']),
+    atlas: parseAtlas(o['atlas']),
   }
 }
 

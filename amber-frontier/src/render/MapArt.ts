@@ -1,0 +1,230 @@
+import type { AtlasState } from '../game/world/AtlasSystem'
+import { BIOME_IDS, type BiomeId } from '../game/world/biomes'
+import { fill, ooval, orect, otri } from './sprites/hdDraw'
+import { createCanvas, ctx2d, px } from './sprites/pixelArt'
+import { toonPass } from './backgrounds/toonPass'
+
+/**
+ * (F4·31) Mapa del archipiélago para el panel de la Tableta (340×150). El mar y las islas se hornean
+ * una vez; la niebla de cada isla se hornea por combinación de sectores (16 por isla) y se cachea.
+ * Por frame solo se copian lienzos y se dibujan los pulsos de avistamiento (sin crear objetos).
+ */
+export const MAP_W = 340
+export const MAP_H = 150
+
+interface Isle { readonly cx: number; readonly cy: number; readonly rx: number; readonly ry: number }
+
+export const ISLES: Readonly<Record<BiomeId, Isle>> = {
+  fern_valley: { cx: 58, cy: 92, rx: 40, ry: 27 },
+  amber_canyon: { cx: 140, cy: 46, rx: 35, ry: 23 },
+  tar_marsh: { cx: 152, cy: 114, rx: 37, ry: 22 },
+  frost_plateau: { cx: 232, cy: 38, rx: 37, ry: 23 },
+  coral_lagoon: { cx: 240, cy: 110, rx: 40, ry: 25 },
+  ash_peaks: { cx: 304, cy: 78, rx: 29, ry: 31 },
+}
+
+const LAND: Readonly<Record<BiomeId, readonly [string, string, string]>> = {
+  fern_valley: ['#4d7c0f', '#65a30d', '#166534'],
+  amber_canyon: ['#c2410c', '#ea580c', '#fbbf24'],
+  tar_marsh: ['#3f6212', '#57534e', '#365314'],
+  frost_plateau: ['#e2e8f0', '#f8fafc', '#14532d'],
+  coral_lagoon: ['#fde68a', '#fcd34d', '#22d3ee'],
+  ash_peaks: ['#44403c', '#57534e', '#f97316'],
+}
+
+/** Isla bajo el punto (coordenadas del lienzo), o null. */
+export function isleAt(x: number, y: number): BiomeId | null {
+  for (const id of BIOME_IDS) {
+    const s = ISLES[id]
+    const dx = (x - s.cx) / (s.rx + 4)
+    const dy = (y - s.cy) / (s.ry + 4)
+    if (dx * dx + dy * dy <= 1) return id
+  }
+  return null
+}
+
+/** Ruido determinista 0–1 por píxel. */
+function hash(x: number, y: number): number {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+/** ¿Está el píxel dentro de la costa (elipse con borde irregular)? */
+function inside(s: Isle, x: number, y: number): boolean {
+  const dx = (x - s.cx) / s.rx
+  const dy = (y - s.cy) / s.ry
+  const d = dx * dx + dy * dy
+  const ang = Math.atan2(dy, dx)
+  const wob = 0.86 + 0.1 * Math.sin(ang * 5 + s.cx) + 0.06 * Math.sin(ang * 11 + s.cy)
+  return d <= wob * wob
+}
+
+export class MapArt {
+  private base: HTMLCanvasElement | null = null
+  private readonly fog = new Map<number, HTMLCanvasElement>()
+  private tent: HTMLCanvasElement | null = null
+
+  draw(ctx: CanvasRenderingContext2D, atlas: AtlasState, sectors: (b: BiomeId) => number, unlocked: (b: BiomeId) => boolean, here: BiomeId, selected: BiomeId | null, time: number): void {
+    ctx.drawImage(this.baseArt(), 0, 0)
+    for (let i = 0; i < BIOME_IDS.length; i++) {
+      const id = BIOME_IDS[i]
+      if (!id) continue
+      const s = ISLES[id]
+      const n = unlocked(id) ? sectors(id) : 0
+      if (n < 4) ctx.drawImage(this.fogArt(i, n), s.cx - s.rx - 3, s.cy - s.ry - 3)
+      const camp = atlas.camps[id]
+      for (let c = 0; c < camp; c++) ctx.drawImage(this.tentArt(), s.cx - 10 + c * 7, s.cy + s.ry - 12)
+      if (id === here) {
+        const bob = Math.round(Math.sin(time * 4) * 1.5)
+        ctx.fillStyle = '#0b1210'
+        ctx.fillRect(s.cx - 2, s.cy - s.ry - 9 + bob, 5, 5)
+        ctx.fillStyle = '#f59e0b'
+        ctx.fillRect(s.cx - 1, s.cy - s.ry - 8 + bob, 3, 3)
+        ctx.fillRect(s.cx, s.cy - s.ry - 4 + bob, 1, 3)
+      }
+      if (id === selected) {
+        ctx.strokeStyle = '#f59e0b'
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.ellipse(s.cx + 0.5, s.cy + 0.5, s.rx + 4, s.ry + 4, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+    }
+    // (F4·33) Pulsos de radar de los avistamientos en vivo.
+    for (const sg of atlas.sightings) {
+      const s = ISLES[sg.biome]
+      const qx = sg.sector % 2 === 0 ? -0.45 : 0.45
+      const qy = sg.sector < 2 ? -0.4 : 0.4
+      const x = s.cx + qx * s.rx
+      const y = s.cy + qy * s.ry
+      for (let k = 0; k < 2; k++) {
+        const ph = (time * 0.7 + k * 0.5) % 1
+        ctx.globalAlpha = 1 - ph
+        ctx.strokeStyle = '#fde047'
+        ctx.beginPath()
+        ctx.arc(x, y, 2 + ph * 12, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      ctx.globalAlpha = 1
+      ctx.fillStyle = '#fde047'
+      ctx.fillRect(x - 1, y - 1, 3, 3)
+    }
+  }
+
+  private baseArt(): HTMLCanvasElement {
+    if (this.base) return this.base
+    const c = createCanvas(MAP_W, MAP_H)
+    const g = ctx2d(c)
+    // Mar con oleaje y bajíos.
+    for (let y = 0; y < MAP_H; y++) {
+      const k = y / MAP_H
+      g.fillStyle = k < 0.5 ? '#0c4a6e' : '#075985'
+      g.fillRect(0, y, MAP_W, 1)
+    }
+    for (let i = 0; i < 260; i++) {
+      const x = Math.floor(hash(i, 7) * MAP_W)
+      const y = Math.floor(hash(i, 13) * MAP_H)
+      fill(g, x, y, 3, 1, hash(i, 3) < 0.5 ? '#0e7490' : '#38bdf8')
+    }
+    for (const id of BIOME_IDS) this.island(g, id)
+    toonPass(c, 'mid')
+    // Rosa de los vientos y rejilla de carta náutica.
+    g.globalAlpha = 0.18
+    for (let x = 34; x < MAP_W; x += 34) fill(g, x, 0, 1, MAP_H, '#e0f2fe')
+    for (let y = 30; y < MAP_H; y += 30) fill(g, 0, y, MAP_W, 1, '#e0f2fe')
+    g.globalAlpha = 1
+    otri(g, 14, 6, 17, 16, 20, 6, '#f8fafc')
+    otri(g, 14, 26, 17, 16, 20, 26, '#94a3b8')
+    fill(g, 16, 2, 3, 3, '#f59e0b')
+    this.base = c
+    return c
+  }
+
+  private island(g: CanvasRenderingContext2D, id: BiomeId): void {
+    const s = ISLES[id]
+    const [a, b, f] = LAND[id]
+    // Bajío claro alrededor de la costa.
+    const shallow: Isle = { cx: s.cx, cy: s.cy, rx: s.rx + 4, ry: s.ry + 3 }
+    for (let y = s.cy - s.ry - 4; y <= s.cy + s.ry + 4; y++) {
+      for (let x = s.cx - s.rx - 5; x <= s.cx + s.rx + 5; x++) {
+        if (inside(shallow, x, y) && !inside(s, x, y)) px(g, x, y, '#22d3ee')
+      }
+    }
+    for (let y = s.cy - s.ry; y <= s.cy + s.ry; y++) {
+      for (let x = s.cx - s.rx; x <= s.cx + s.rx; x++) {
+        if (!inside(s, x, y)) continue
+        const edge = !inside(s, x + 1, y) || !inside(s, x - 1, y) || !inside(s, x, y + 1) || !inside(s, x, y - 1)
+        const n = hash(x, y)
+        px(g, x, y, edge ? (id === 'frost_plateau' ? '#cbd5e1' : '#fcd34d') : n < 0.55 ? a : b)
+      }
+    }
+    // Atrezo propio de cada bioma.
+    const r = (k: number): number => hash(s.cx + k, s.cy - k)
+    switch (id) {
+      case 'fern_valley':
+        for (let i = 0; i < 9; i++) ooval(g, Math.round(s.cx - s.rx * 0.6 + r(i) * s.rx * 1.2), Math.round(s.cy - s.ry * 0.5 + r(i + 20) * s.ry), 3, 3, f)
+        break
+      case 'amber_canyon':
+        for (let i = 0; i < 3; i++) orect(g, Math.round(s.cx - 20 + i * 14), Math.round(s.cy - 6 + (i % 2) * 6), 9, 6, '#9a3412')
+        fill(g, s.cx - 3, s.cy + 6, 3, 3, f)
+        break
+      case 'tar_marsh':
+        for (let i = 0; i < 4; i++) ooval(g, Math.round(s.cx - 18 + i * 12), Math.round(s.cy - 4 + (i % 2) * 8), 5, 2, '#1c1917')
+        for (let i = 0; i < 6; i++) fill(g, Math.round(s.cx - 22 + r(i) * 44), Math.round(s.cy - 12 + r(i + 9) * 22), 1, 3, f)
+        break
+      case 'frost_plateau':
+        for (let i = 0; i < 3; i++) otri(g, s.cx - 22 + i * 15, s.cy + 2, s.cx - 15 + i * 15, s.cy - 14, s.cx - 8 + i * 15, s.cy + 2, '#94a3b8')
+        for (let i = 0; i < 6; i++) otri(g, s.cx - 20 + i * 8, s.cy + 14, s.cx - 17 + i * 8, s.cy + 5, s.cx - 14 + i * 8, s.cy + 14, f)
+        break
+      case 'coral_lagoon':
+        ooval(g, s.cx, s.cy, Math.round(s.rx * 0.6), Math.round(s.ry * 0.55), '#06b6d4', undefined, '#0e7490')
+        for (let i = 0; i < 5; i++) fill(g, Math.round(s.cx - 16 + i * 8), s.cy + 1, 2, 2, '#f472b6')
+        break
+      case 'ash_peaks':
+        otri(g, s.cx - 18, s.cy + 12, s.cx, s.cy - 20, s.cx + 18, s.cy + 12, '#292524')
+        fill(g, s.cx - 3, s.cy - 18, 7, 3, f)
+        fill(g, s.cx - 1, s.cy - 15, 2, 14, '#ea580c')
+        break
+    }
+  }
+
+  /** Niebla de una isla con `n` sectores revelados (orden: NO, NE, SO, SE). */
+  private fogArt(index: number, n: number): HTMLCanvasElement {
+    const key = index * 8 + n
+    const hit = this.fog.get(key)
+    if (hit) return hit
+    const id = BIOME_IDS[index] ?? 'fern_valley'
+    const s = ISLES[id]
+    const w = s.rx * 2 + 7
+    const h = s.ry * 2 + 7
+    const c = createCanvas(w, h)
+    const g = ctx2d(c)
+    const ox = s.cx - s.rx - 3
+    const oy = s.cy - s.ry - 3
+    const big: Isle = { cx: s.cx, cy: s.cy, rx: s.rx + 3, ry: s.ry + 3 }
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const wx = x + ox
+        const wy = y + oy
+        if (!inside(big, wx, wy)) continue
+        const q = (wx >= s.cx ? 1 : 0) + (wy >= s.cy ? 2 : 0)
+        if (q < n) continue
+        const v = hash(wx * 3, wy * 5)
+        px(g, x, y, v < 0.33 ? '#cbd5e1' : v < 0.8 ? '#e2e8f0' : '#94a3b8')
+      }
+    }
+    this.fog.set(key, c)
+    return c
+  }
+
+  private tentArt(): HTMLCanvasElement {
+    if (this.tent) return this.tent
+    const c = createCanvas(7, 7)
+    const g = ctx2d(c)
+    otri(g, 0, 6, 3, 0, 6, 6, '#f59e0b')
+    fill(g, 3, 3, 1, 3, '#78350f')
+    this.tent = c
+    return c
+  }
+}
