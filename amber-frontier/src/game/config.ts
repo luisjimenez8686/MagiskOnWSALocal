@@ -30,7 +30,7 @@ export const LIMITS = {
 export const SAVE = {
   /** Clave de localStorage (navegador) y respaldo de emergencia en Electron. */
   key: 'amber-frontier.save',
-  version: 3,
+  version: 4,
   intervalSeconds: 10,
 } as const
 
@@ -430,4 +430,160 @@ export const ETHOLOGY = {
   sceneMax: 110,
   sceneSeconds: 5,
   packSpeed: 1.7,
+} as const
+
+// ---------------------------------------------------------------- combate automático por oleadas
+
+/**
+ * Contención ofensiva no sangrienta: dardos tranquilizantes, bastón de choque, pulsos sónicos,
+ * drones criogénicos y arpones con red. «Someter» = el dinosaurio queda dormido y se le extrae ADN.
+ */
+export const COMBAT = {
+  /** Oleadas por nivel: 1–5 salvajes, la 6 es el Jefe Apex. */
+  waves: 6,
+  /** Dinosaurios por oleada normal: base + 1 cada `enemiesPerLevels` niveles, hasta `enemiesMax`. */
+  enemiesBase: 2,
+  enemiesPerLevels: 3,
+  enemiesMax: 4,
+  /** Transición (s) entre dinosaurios y recuperación de HP del escuadrón entre oleadas. */
+  transition: 1.2,
+  waveHeal: 0.25,
+  // Escuadrón: estadísticas base.
+  baseHp: 210,
+  hpPerLevel: 0.1,
+  hpPerOutfit: 0.06,
+  baseAtk: 6,
+  atkPerLevel: 0.12,
+  atkPerGear: 0.09,
+  baseDef: 0.05,
+  defPerOutfit: 0.02,
+  defCap: 0.6,
+  baseCrit: 0.05,
+  critPerGadget: 0.008,
+  critCap: 0.75,
+  critCapBuffed: 0.95,
+  critMult: 1.5,
+  apsPerGadget: 0.02,
+  leaderBonus: 0.25,
+  // Roles: [multiplicador de daño, ataques por segundo].
+  role: {
+    tracker: [1, 1.4],
+    vet: [0.4, 0.8],
+    photographer: [0.5, 0.7],
+    paleontologist: [0.8, 0.6],
+  } as Readonly<Record<'tracker' | 'vet' | 'photographer' | 'paleontologist', readonly [number, number]>>,
+  /** Explorador: aturdimiento (s) en críticos. */
+  stunOnCrit: 0.6,
+  /** Veterinario: cura % de HP cada N s y sedante (-15 % ATK/DEF del objetivo durante N s). */
+  vetHeal: 0.06,
+  vetHealEvery: 5,
+  sedate: 0.15,
+  sedateSeconds: 4,
+  /** Fotógrafo: flash de punto débil (+crítico del grupo) cada N s y fondos extra al someter. */
+  weakSpotEvery: 6,
+  weakSpotSeconds: 4,
+  weakSpotCrit: 0.2,
+  photoFunds: 0.25,
+  /** Paleontólogo: salpicadura al siguiente en la cola y ADN extra por baja. */
+  splash: 0.35,
+  paleoDna: 0.25,
+  // Energía compartida y Definitivas.
+  energyMax: 100,
+  energyPerHit: 1.6,
+  energyPerPulse: 1,
+  ultNetDamage: 6,
+  ultNetStun: 2,
+  ultHeal: 0.35,
+  ultShield: 0.2,
+  ultShieldSeconds: 6,
+  ultStrobeSeconds: 5,
+  ultStrobeFunds: 1.5,
+  ultQuakeDamage: 4,
+  // Enemigos.
+  enemyHp: 40,
+  enemyAtk: 4,
+  enemyAttackEvery: 1.6,
+  rarityHp: [1, 1.3, 1.7, 2.3] as readonly number[],
+  rarityAtk: [1, 1.1, 1.25, 1.5] as readonly number[],
+  /** Élite / Alfa: probabilidad por oleada (3, 4, 5) y multiplicadores. */
+  eliteChance: [0, 0, 0.15, 0.25, 0.35] as readonly number[],
+  eliteHp: 2.2,
+  eliteAtk: 1.4,
+  eliteScale: 1.15,
+  eliteFunds: 2.5,
+  eliteDna: 2,
+  /** Jefe Apex. */
+  bossHp: 5.5,
+  bossAtk: 1.8,
+  bossScale: 1.25,
+  bossChargeEvery: 7,
+  bossChargeTime: 0.85,
+  bossChargeMult: 3,
+  /** Nivel a partir del cual el jefe levanta un escudo periódico. */
+  bossShieldFrom: 4,
+  bossShield: 0.25,
+  bossShieldEvery: 12,
+  // Avance y derrota.
+  regroupSeconds: 3,
+  bossFailsToLevelDown: 2,
+  /** Clic de impulso: +50 % velocidad de ataque. */
+  boostSeconds: 3,
+  boostAps: 0.5,
+  boostCooldown: 6,
+  boostDamage: 1.5,
+  // Recompensas por baja.
+  fundsBase: 8,
+  dnaBase: 1,
+  xpBase: 6,
+  /** Afijos de Élite. */
+  armoredDef: 0.3,
+  frenzyAtk: 0.5,
+  regenPerSecond: 0.02,
+  currentShield: 0.3,
+} as const
+
+/** Curva de dificultad: crecimiento por nivel y multiplicador por bioma. */
+export const DIFFICULTY_CURVE = {
+  hpGrowth: 1.26,
+  atkGrowth: 1.18,
+  biome: { fern_valley: 1, amber_canyon: 1.7, coral_lagoon: 2.6 } as Readonly<Record<string, number>>,
+  /** Margen del Poder Recomendado sobre el estrictamente necesario contra el Jefe. */
+  powerMargin: 1.2,
+} as const
+
+/** Jefes Apex por bioma (rotan con el nivel). */
+export const APEX_BOSSES = {
+  fern_valley: ['spinosaurus', 'baryonyx', 'dilophosaurus'],
+  amber_canyon: ['trex', 'giganotosaurus', 'carnotaurus'],
+  coral_lagoon: ['mosasaurus', 'kronosaurus', 'liopleurodon'],
+} as const
+
+/** (Fase 2) Bajas necesarias para desbloquear una especie, por rareza. */
+export const UNLOCK = {
+  defeats: { common: 12, uncommon: 20, rare: 30, legendary: 60 } as Readonly<Record<'common' | 'uncommon' | 'rare' | 'legendary', number>>,
+  eliteDefeats: 2,
+  bossDefeats: 15,
+  /** Maestría de Campo tras desbloquear: bajas → +daño contra esa especie. */
+  mastery: [50, 150, 400] as readonly number[],
+  masteryDamage: [0.05, 0.1, 0.15] as readonly number[],
+  masteryLoot: 0.1,
+} as const
+
+/** (Fase 3) Bonos de combate del Parque. */
+export const PARK_COMBAT = {
+  /** Bono base por especie según rareza (se reparte según el plano corporal). */
+  rarity: [0.02, 0.03, 0.045, 0.07] as readonly number[],
+  /** Cada nivel de cerca/tanque por encima de 1 suma este % del bono. */
+  perFence: 0.15,
+  /** Eficiencia por bienestar. */
+  euphoria: 95,
+  euphoriaMult: 1.15,
+  okFrom: 75,
+  lowMult: 0.6,
+  bossResCap: 0.5,
+  /** Foco del Escuadrón al completar un Pomodoro. */
+  focusSeconds: 10 * 60,
+  focusAtk: 0.3,
+  focusXp: 0.3,
+  focusDna: 0.5,
 } as const

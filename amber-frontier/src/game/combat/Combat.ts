@@ -1,0 +1,242 @@
+import { APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT } from '../config'
+import { RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
+import { SPECIALIST_IDS, type SpecialistId, type TeamState } from '../SpecialistSystem'
+import type { PlayableBiomeId } from '../world/biomes'
+
+/**
+ * Combate automático no sangriento: el escuadrón de 4 especialistas somete dinosaurios salvajes con
+ * dardos, bastón de choque, pulsos sónicos y drones. Lógica pura (sin DOM). Todo el estado vive en
+ * objetos reutilizados: nada se asigna en el bucle de 30 FPS.
+ */
+
+/** (Fase 3) Bonos de combate del Parque (fracciones: 0.1 = +10 %). */
+export interface ParkCombatBonuses {
+  atk: number
+  hp: number
+  def: number
+  crit: number
+  critDmg: number
+  aps: number
+  energy: number
+  regen: number
+  shieldPen: number
+  bossRes: number
+  airDmg: number
+}
+
+export function newParkCombatBonuses(): ParkCombatBonuses {
+  return { atk: 0, hp: 0, def: 0, crit: 0, critDmg: 0, aps: 0, energy: 0, regen: 0, shieldPen: 0, bossRes: 0, airDmg: 0 }
+}
+
+export interface SquadStats {
+  maxHp: number
+  /** ATK de cada especialista (ya con nivel, equipo, líder y bonos). */
+  atk: Record<SpecialistId, number>
+  def: number
+  crit: number
+  critMult: number
+  /** Multiplicador de velocidad de ataque (1 = base de cada rol). */
+  aps: number
+  energyGain: number
+  regen: number
+  shieldPen: number
+  bossRes: number
+  airDmg: number
+}
+
+export function newSquadStats(): SquadStats {
+  return {
+    maxHp: COMBAT.baseHp, atk: { tracker: COMBAT.baseAtk, vet: COMBAT.baseAtk, photographer: COMBAT.baseAtk, paleontologist: COMBAT.baseAtk },
+    def: COMBAT.baseDef, crit: COMBAT.baseCrit, critMult: COMBAT.critMult, aps: 1, energyGain: 1, regen: 0, shieldPen: 0, bossRes: 0, airDmg: 0,
+  }
+}
+
+/** Buffs temporales que afectan a las estadísticas. */
+export interface SquadBuffs {
+  /** Foco del Escuadrón (Pomodoro): +ATK. */
+  focus: boolean
+}
+
+/** Estadísticas reales del escuadrón (escribe en `out`, sin asignar). */
+export function computeSquad(team: TeamState, park: ParkCombatBonuses, buffs: SquadBuffs, out: SquadStats): SquadStats {
+  let levels = 0
+  let outfit = 0
+  let gadget = 0
+  for (const id of SPECIALIST_IDS) {
+    const m = team.members[id]
+    levels += m.level
+    outfit += m.gear.outfit
+    gadget += m.gear.gadget
+  }
+  const focus = buffs.focus ? 1 + PARK_COMBAT.focusAtk : 1
+  for (const id of SPECIALIST_IDS) {
+    const m = team.members[id]
+    let a = COMBAT.baseAtk * (1 + COMBAT.atkPerLevel * (m.level - 1)) * (1 + COMBAT.atkPerGear * m.gear.gear)
+    if (team.leader === id) a *= 1 + COMBAT.leaderBonus
+    out.atk[id] = a * (1 + park.atk) * focus
+  }
+  out.maxHp = Math.round(COMBAT.baseHp * (1 + COMBAT.hpPerLevel * (levels - 4) / 4) * (1 + COMBAT.hpPerOutfit * outfit) * (1 + park.hp))
+  out.def = Math.min(COMBAT.defCap, COMBAT.baseDef + COMBAT.defPerOutfit * outfit + park.def)
+  out.crit = Math.min(COMBAT.critCap, COMBAT.baseCrit + COMBAT.critPerGadget * gadget + park.crit)
+  out.critMult = COMBAT.critMult + park.critDmg
+  out.aps = 1 + COMBAT.apsPerGadget * gadget + park.aps
+  out.energyGain = 1 + park.energy
+  out.regen = park.regen
+  out.shieldPen = Math.min(1, park.shieldPen)
+  out.bossRes = Math.min(PARK_COMBAT.bossResCap, park.bossRes)
+  out.airDmg = park.airDmg
+  return out
+}
+
+/** Daño por segundo esperado del escuadrón (para el Poder y la simulación ausente). */
+export function squadDps(s: SquadStats): number {
+  let dps = 0
+  for (const id of SPECIALIST_IDS) {
+    const [mult, aps] = COMBAT.role[id]
+    dps += s.atk[id] * mult * aps * s.aps
+  }
+  dps += s.atk.paleontologist * COMBAT.role.paleontologist[0] * COMBAT.role.paleontologist[1] * s.aps * COMBAT.splash * 0.5
+  return dps * (1 + s.crit * (s.critMult - 1))
+}
+
+/** Vida efectiva (HP / (1 − DEF)) más la curación del Veterinario en ~30 s. */
+export function squadEhp(s: SquadStats): number {
+  const heal = s.maxHp * COMBAT.vetHeal * (30 / COMBAT.vetHealEvery)
+  return (s.maxHp + heal) / (1 - s.def)
+}
+
+/** Poder del Escuadrón: raíz de DPS × vida efectiva (comparable con el Poder Recomendado). */
+export function squadPower(s: SquadStats): number {
+  return Math.round(Math.sqrt(squadDps(s) * squadEhp(s)))
+}
+
+// ---------------------------------------------------------------- enemigos
+
+export type EnemyAffix = 'none' | 'armored' | 'frenzy' | 'regen' | 'current'
+export const ELITE_AFFIXES: readonly EnemyAffix[] = ['armored', 'frenzy', 'regen']
+
+function biomeMult(biome: PlayableBiomeId): number {
+  return DIFFICULTY_CURVE.biome[biome] ?? 1
+}
+
+export function enemyHp(id: SpeciesId, biome: PlayableBiomeId, level: number): number {
+  const r = RARITIES.indexOf(SPECIES[id].rarity)
+  return COMBAT.enemyHp * Math.pow(DIFFICULTY_CURVE.hpGrowth, level - 1) * biomeMult(biome) * (COMBAT.rarityHp[r] ?? 1)
+}
+
+export function enemyAtk(id: SpeciesId, biome: PlayableBiomeId, level: number): number {
+  const r = RARITIES.indexOf(SPECIES[id].rarity)
+  return COMBAT.enemyAtk * Math.pow(DIFFICULTY_CURVE.atkGrowth, level - 1) * biomeMult(biome) * (COMBAT.rarityAtk[r] ?? 1)
+}
+
+/** Jefe Apex de un nivel (rota entre los del bioma). */
+export function apexOf(biome: PlayableBiomeId, level: number): SpeciesId {
+  const list = APEX_BOSSES[biome]
+  return list[(level - 1) % list.length] ?? list[0]
+}
+
+/** Poder Recomendado: el necesario para vencer al Jefe Apex del nivel (con margen). */
+export function recommendedPower(biome: PlayableBiomeId, level: number): number {
+  const boss = apexOf(biome, level)
+  const hp = enemyHp(boss, biome, level) * COMBAT.bossHp
+  const dps = (enemyAtk(boss, biome, level) * COMBAT.bossAtk) / COMBAT.enemyAttackEvery
+  return Math.round(Math.sqrt(hp * dps * DIFFICULTY_CURVE.powerMargin))
+}
+
+export function enemiesInWave(level: number): number {
+  return Math.min(COMBAT.enemiesMax, COMBAT.enemiesBase + Math.floor((level - 1) / COMBAT.enemiesPerLevels))
+}
+
+// ---------------------------------------------------------------- estado del escuadrón en combate
+
+export type ShotKind = 'dart' | 'shock_arc' | 'sonic_wave' | 'camera_flash' | 'harpoon_bubble'
+
+/** Proyectil de presentación (pool fijo de 24, reciclado). */
+export interface Shot {
+  active: boolean
+  kind: ShotKind
+  from: number
+  to: number
+  y: number
+  t: number
+  crit: boolean
+}
+
+export const SHOT_POOL = 24
+
+export class Squad {
+  readonly stats: SquadStats = newSquadStats()
+  hp: number = COMBAT.baseHp
+  energy = 0
+  shield = 0
+  shieldTime = 0
+  /** Segundos de reagrupamiento tras caer (0 = combatiendo). */
+  regroup = 0
+  weakSpot = 0
+  strobe = 0
+  boost = 0
+  boostCd = 0
+  /** Fondos ×1,5 del Flash Estroboscópico y ADN doble del Pulso Sísmico sobre el objetivo actual. */
+  doubleDna = false
+  autoUltimate = true
+  readonly timers: Record<SpecialistId, number> = { tracker: 0.2, vet: 0.5, photographer: 0.8, paleontologist: 1.1 }
+  healTimer = COMBAT.vetHealEvery
+  flashTimer = COMBAT.weakSpotEvery
+  readonly shots: readonly Shot[] = Array.from({ length: SHOT_POOL }, () => ({ active: false, kind: 'dart' as ShotKind, from: 0, to: 0, y: 0, t: 0, crit: false }))
+  private next = 0
+
+  get critNow(): number {
+    if (this.strobe > 0) return 1
+    return Math.min(COMBAT.critCapBuffed, this.stats.crit + (this.weakSpot > 0 ? COMBAT.weakSpotCrit : 0))
+  }
+
+  fire(kind: ShotKind, from: number, to: number, y: number, crit: boolean): void {
+    const s = this.shots[this.next]
+    this.next = (this.next + 1) % SHOT_POOL
+    if (!s) return
+    s.active = true
+    s.kind = kind
+    s.from = from
+    s.to = to
+    s.y = y
+    s.t = 0
+    s.crit = crit
+  }
+
+  /** Avanza buffs y proyectiles. */
+  tickBuffs(dt: number): void {
+    if (this.weakSpot > 0) this.weakSpot -= dt
+    if (this.strobe > 0) this.strobe -= dt
+    if (this.boost > 0) this.boost -= dt
+    if (this.boostCd > 0) this.boostCd -= dt
+    if (this.shieldTime > 0) {
+      this.shieldTime -= dt
+      if (this.shieldTime <= 0) this.shield = 0
+    }
+    for (const s of this.shots) {
+      if (!s.active) continue
+      s.t += dt * 4
+      if (s.t >= 1) s.active = false
+    }
+  }
+
+  heal(frac: number): void {
+    this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.maxHp * frac)
+  }
+
+  addEnergy(n: number): void {
+    this.energy = Math.min(COMBAT.energyMax, this.energy + n * this.stats.energyGain)
+  }
+
+  /** Daño recibido (escudo primero). Devuelve el daño aplicado al HP. */
+  takeHit(raw: number, boss: boolean): number {
+    let d = raw * (1 - this.stats.def) * (boss ? 1 - this.stats.bossRes : 1)
+    if (this.shield > 0) {
+      const a = Math.min(this.shield, d)
+      this.shield -= a
+      d -= a
+    }
+    this.hp = Math.max(0, this.hp - d)
+    return d
+  }
+}
