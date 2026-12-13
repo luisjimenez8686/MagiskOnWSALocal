@@ -9,11 +9,11 @@ import { createCanvas, ctx2d, px, type Ctx2D } from './pixelArt'
  * Se hornea una vez por fotograma/variante (nunca por frame) a resolución nativa y se amplía ×2.
  */
 export const ROVER_W = 118
-export const ROVER_H = 44
+export const ROVER_H = 50
 /** Centros (px nativos) de los 4 asientos en hilera, de atrás hacia delante (18 px entre cabezas). */
 export const ROVER_SEATS: readonly number[] = [23, 41, 59, 77]
 /** Altura (px nativos desde arriba) del borde de la puerta: lo que asoma por encima se ve sentado. */
-export const ROVER_DOOR_Y = 23
+export const ROVER_DOOR_Y = 29
 
 const SAND = '#ecc47c'
 const SAND_D = '#c9954d'
