@@ -97,7 +97,6 @@ const WHITE = '#ffffff'
 const PUPIL = '#1b1b2a'
 const MOUTH = '#7a1f3d'
 const TONGUE = '#f47a8e'
-const BLUSH = '#f6a0b0'
 const HORN = '#f3ead2'
 const HORN_D = '#c9b98f'
 const BEAK = '#e8b04a'
@@ -122,7 +121,7 @@ interface DPose {
   blink: boolean
 }
 
-const SIZE_K: Readonly<Record<BodySize, number>> = { small: 0.62, medium: 0.76, large: 0.9, huge: 1.04 }
+const SIZE_K: Readonly<Record<BodySize, number>> = { small: 0.72, medium: 0.82, large: 0.92, huge: 1.04 }
 
 /** Escala de la especie: s(v) redondea medidas de diseño al tamaño real. */
 type Sc = (v: number) => number
@@ -146,28 +145,31 @@ function taper(ctx: Ctx2D, x0: number, y0: number, cx: number, cy: number, x1: n
   }
 }
 
-/** Ojo grande, oscuro y brillante (como un botón): reflejo grande arriba-delante y uno pequeño abajo. */
+/** Ojo grande y expresivo: contorno, blanco, pupila hacia delante y brillo (línea al parpadear). */
 function eye(ctx: Ctx2D, x: number, y: number, edge: string, big: boolean, blink: boolean): void {
   if (blink) {
-    fill(ctx, x - 2, y + 1, big ? 5 : 3, 1, PUPIL)
-    px(ctx, x - 2, y, PUPIL)
-    px(ctx, x + (big ? 2 : 0), y, PUPIL)
+    fill(ctx, x - 2, y, big ? 6 : 4, 2, edge)
     return
   }
   if (big) {
-    fill(ctx, x - 2, y - 1, 5, 3, PUPIL)
-    fill(ctx, x - 1, y - 2, 3, 5, PUPIL)
-    fill(ctx, x - 1, y - 1, 2, 2, WHITE)
-    px(ctx, x + 1, y + 1, WHITE)
+    fill(ctx, x - 2, y - 2, 6, 6, edge)
+    fill(ctx, x - 1, y - 1, 4, 4, WHITE)
+    fill(ctx, x - 1, y, 2, 3, PUPIL)
+    px(ctx, x - 1, y, WHITE)
   } else {
-    fill(ctx, x - 1, y - 1, 3, 3, PUPIL)
-    px(ctx, x - 1, y - 1, WHITE)
+    fill(ctx, x - 1, y - 1, 4, 4, edge)
+    fill(ctx, x, y, 2, 2, WHITE)
+    px(ctx, x, y + 1, PUPIL)
   }
-  void edge
 }
 
-function blush(ctx: Ctx2D, x: number, y: number): void {
-  fill(ctx, x, y, 2, 1, BLUSH)
+/** Rayas del vientre (escamas ventrales): líneas horizontales recortadas a la elipse. */
+function bands(ctx: Ctx2D, cx: number, cy: number, rx: number, ry: number, c: string, yMax = Infinity): void {
+  for (let y = cy - ry + 2; y <= Math.min(cy + ry - 1, yMax - 1); y += 2) {
+    const t = (y - cy) / ry
+    const half = Math.floor(rx * Math.sqrt(Math.max(0, 1 - t * t))) - 1
+    if (half > 0) fill(ctx, cx - half, y, half * 2 + 1, 1, c)
+  }
 }
 
 /** Boca abierta y sonriente: interior oscuro, lengua y dientes opcionales. */
@@ -247,12 +249,15 @@ function biped(ctx: Ctx2D, p: Pal, d: DPose, o: BipedO, s: Sc): void {
   const brx = Math.max(3, s(7 * o.slim + ln))
   const bry = Math.max(3, s(9 + o.tall / 2 - ln))
   if (o.sail) {
-    ooval(ctx, bx + s(2), by - bry + s(2), s(9), s(9), p.accent, by - bry + s(3), p.accentEdge)
-    for (let i = -2; i <= 2; i++) fill(ctx, bx + s(2) + i * s(3), by - bry - s(5) + Math.abs(i) * s(2), 1, s(6) - Math.abs(i), p.accentDark)
+    ooval(ctx, bx + s(6), by - bry + s(3), s(9), s(9), p.accent, by - bry + s(4), p.accentEdge)
+    for (let i = -2; i <= 2; i++) fill(ctx, bx + s(6) + i * s(3), by - bry - s(4) + Math.abs(i) * s(2), 1, s(6) - Math.abs(i), p.accentDark)
   }
   // Cuerpo.
   ooval(ctx, bx, by, brx, bry, p.body, Infinity, p.edge)
-  oval(ctx, bx - s(3), by + s(2), Math.max(2, s(4 * o.slim + ln)), Math.max(2, s(6 + o.tall / 3 - ln)), p.belly)
+  const bex = Math.max(2, s(4 * o.slim + ln))
+  const bey = Math.max(2, s(6 + o.tall / 3 - ln))
+  oval(ctx, bx - s(3), by + s(2), bex, bey, p.belly)
+  bands(ctx, bx - s(3), by + s(2), bex, bey, p.bellyDark)
   if (o.spots) spots(ctx, bx + s(3), by, brx, bry, o.spots, p.dark, o.seed)
   // Pierna cercana: muslo grande, espinilla y pie.
   ooval(ctx, hipX - s(1), hipY + s(5), s(5), s(6), p.body, Infinity, p.edge)
@@ -330,7 +335,7 @@ function biped(ctx: Ctx2D, p: Pal, d: DPose, o: BipedO, s: Sc): void {
   }
   oval(ctx, hx - 1, hy - hr + 2, Math.max(1, hr - 2), 1, p.light)
   eye(ctx, hx - 1, hy - 2, p.edge, true, d.blink)
-  blush(ctx, hx + 1, hy + 2)
+  if (o.crest !== 'dome') fill(ctx, hx - 3, hy - hr + 1, 5, 1, p.dark)
   // Comer: hojas o carne en la boca.
   if (d.head > 2) {
     const fx = sx - sr - 2
@@ -374,6 +379,7 @@ function quadBody(ctx: Ctx2D, p: Pal, d: DPose, o: QuadBase, s: Sc, cx: number, 
   if (back) back()
   ooval(ctx, cx, cy, rx, ry, p.body, Infinity, p.edge)
   oval(ctx, cx - 1, cy + s(4), Math.max(2, rx - s(3)), Math.max(1, s(4)), p.belly, cy + ry)
+  bands(ctx, cx - 1, cy + s(4), Math.max(2, rx - s(3)), Math.max(1, s(4)), p.bellyDark, cy + ry)
   oval(ctx, cx - s(2), cy - ry + 2, Math.max(2, rx - s(5)), 1, p.light)
   if (o.spots) spots(ctx, cx + s(2), cy, rx, ry, o.spots, p.dark, o.seed)
   legs(true)
@@ -406,7 +412,6 @@ function sauropod(ctx: Ctx2D, p: Pal, d: DPose, o: SauroO, s: Sc): void {
   else smile(ctx, hx - hr - s(2), hy + hr - 2, s(3) + 1, p.edge)
   oval(ctx, hx, hy - hr + 1, Math.max(1, hr - 2), 1, p.light)
   eye(ctx, hx, hy - 1, p.edge, true, d.blink)
-  blush(ctx, hx + 2, hy + 2)
   if (d.head > 2) leaf(ctx, hx - hr - s(4), hy + hr - 1)
 }
 
@@ -459,7 +464,6 @@ function ceratopsian(ctx: Ctx2D, p: Pal, d: DPose, o: CeraO, s: Sc): void {
   if (d.jaw > 0) mouth(ctx, hx - hr, hy + s(3), s(5) + 1, d.jaw, p.edge, false)
   else smile(ctx, hx - hr + 1, hy + s(3), s(4), p.edge)
   eye(ctx, hx, hy - 1, p.edge, true, d.blink)
-  blush(ctx, hx + 2, hy + 2)
   if (d.head > 2) leaf(ctx, hx - hr - s(5), hy + 3)
 }
 
@@ -516,7 +520,6 @@ function thyreophoran(ctx: Ctx2D, p: Pal, d: DPose, o: ThyO, s: Sc): void {
   if (d.jaw > 0) mouth(ctx, hx - hr - s(2), hy + 2, s(4) + 1, d.jaw, p.edge, false)
   else smile(ctx, hx - hr - s(1), hy + 2, s(3), p.edge)
   eye(ctx, hx, hy - 1, p.edge, true, d.blink)
-  blush(ctx, hx + 2, hy + 1)
   if (d.head > 2) leaf(ctx, hx - hr - s(4), hy + 3)
 }
 
@@ -577,7 +580,6 @@ function pterosaur(ctx: Ctx2D, p: Pal, d: DPose, o: PteroO, s: Sc): void {
   if (d.jaw > 0) fill(ctx, hx - hr - bl + 3, hy + 2, bl - 2, 1, MOUTH)
   oval(ctx, hx - 1, hy - hr + 2, Math.max(1, hr - 2), 1, p.light)
   eye(ctx, hx - 1, hy - 1, p.edge, true, d.blink)
-  blush(ctx, hx + 1, hy + 2)
   if (d.head > 2) { fill(ctx, hx - hr - bl, hy + 3, 3, 1, '#93c5fd'); px(ctx, hx - hr - bl - 1, hy + 4, '#60a5fa') }
 }
 
@@ -672,7 +674,6 @@ function marine(ctx: Ctx2D, p: Pal, d: DPose, o: MarineO, s: Sc): void {
     else smile(ctx, hx - hr - sl + 1, hy + sry, sl + 1, p.edge)
   }
   eye(ctx, hx - 1, hy - 2, p.edge, true, d.blink)
-  blush(ctx, hx + 1, hy + 2)
   if (d.head > 2) {
     const fx = hx - hr - sl - 4
     oval(ctx, fx, hy + 2, 3, 1, '#cbd5e1')
@@ -820,8 +821,6 @@ function cel(c: HTMLCanvasElement, p: Pal): void {
     [toKey(p.accent), hexRgb(p.accentDark)],
     [toKey(p.wing), hexRgb(p.dark)],
   ])
-  const bodyKey = toKey(p.body)
-  const lightRgb = hexRgb(p.light)
   const edges = new Set([toKey(p.edge), toKey(p.accentEdge)])
   const isEdge = (i: number): boolean => (d[i + 3] ?? 0) < 128 || edges.has(key(d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0))
   for (let x = 0; x < w; x++) {
@@ -840,8 +839,6 @@ function cel(c: HTMLCanvasElement, p: Pal): void {
         const dk = dark.get(k)
         if (dk && t > 0.68) {
           d[i] = dk[0]; d[i + 1] = dk[1]; d[i + 2] = dk[2]
-        } else if (k === bodyKey && yy === a && len > 4) {
-          d[i] = lightRgb[0]; d[i + 1] = lightRgb[1]; d[i + 2] = lightRgb[2]
         }
       }
     }
