@@ -1,5 +1,7 @@
 import { t, type TranslationKey } from '../../i18n'
-import { EXPEDITION, REPUTATION } from '../../game/config'
+import { COMBAT, REPUTATION } from '../../game/config'
+import { apexOf } from '../../game/combat/Combat'
+import { SPECIES } from '../../game/speciesCatalog'
 import { BAIT_IDS, isBiomeUnlocked } from '../../game/ExpeditionSystem'
 import { formatNumber } from '../../game/format'
 import { BIOME_IDS, BIOMES, isPlayableBiome, type BiomeId } from '../../game/world/biomes'
@@ -31,7 +33,10 @@ export const renderMapTab: TabRender = (root, { world }) => {
   const radarBar = bar('#c084fc')
   const clueLine = el('div', 'tb-small tb-muted')
   const worldLine = el('div', 'tb-small tb-strong')
-  status.append(stageLine, stageBar.root, info, weatherIcon, radarLine, radarBar.root, clueLine, worldLine)
+  const powerLine = el('div', 'tb-small tb-strong')
+  const powerBar = bar('#a3e635')
+  const apexLine = el('div', 'tb-small tb-muted')
+  status.append(stageLine, stageBar.root, powerLine, powerBar.root, apexLine, info, weatherIcon, radarLine, radarBar.root, clueLine, worldLine)
   root.append(status)
 
   // (3) Cebo: uno por expedición.
@@ -55,12 +60,18 @@ export const renderMapTab: TabRender = (root, { world }) => {
   root.append(baitSec)
 
   const list = section(t('ui.map.biomes'), 'map')
+  const biomeLines: { id: BiomeId; node: HTMLDivElement }[] = []
   for (const id of BIOME_IDS) {
     const b = BIOMES[id]
     const row = el('div', 'tb-card')
     row.append(iconImg(BIOME_ICON[id], 'tb-icon-lg'))
     const body = el('div', 'tb-grow')
     body.append(el('div', 'tb-strong', b.name), el('div', 'tb-muted tb-small', b.blurb))
+    if (isPlayableBiome(id)) {
+      const line = el('div', 'tb-small')
+      body.append(line)
+      biomeLines.push({ id, node: line })
+    }
     row.append(body)
     if (!isPlayableBiome(id)) {
       row.classList.add('locked')
@@ -81,8 +92,19 @@ export const renderMapTab: TabRender = (root, { world }) => {
   let lastWeather = ''
   return () => {
     const s = exp.state
-    setText(stageLine, t('ui.map.stage', { biome: BIOMES[s.biome].name, stage: s.stage, total: EXPEDITION.stages, level: exp.level }))
-    stageBar.set(s.eventsDone / EXPEDITION.eventsPerStage)
+    setText(stageLine, `${BIOMES[s.biome].name} · ${t('hud.wave', { level: exp.level, wave: s.stage, waves: COMBAT.waves })}`)
+    stageBar.set((s.stage - 1 + s.eventsDone / Math.max(1, exp.queueLen)) / COMBAT.waves)
+    const power = world.squadPower
+    const rec = world.recommended()
+    setText(powerLine, `${t('combat.powerTitle')}: ${t('combat.power', { p: formatNumber(power), r: formatNumber(rec) })}`)
+    powerBar.set(power / Math.max(1, rec))
+    powerLine.classList.toggle('tb-warn', power < rec)
+    setText(apexLine, t('combat.apex', { name: SPECIES[apexOf(s.biome, exp.level)].name }))
+    for (const bl of biomeLines) {
+      if (!isPlayableBiome(bl.id)) continue
+      const lv = s.level[bl.id]
+      setText(bl.node, `${t('combat.level', { n: lv })} · ${t('combat.power', { p: formatNumber(power), r: formatNumber(world.recommended(bl.id)) })} · ${t('combat.apex', { name: SPECIES[apexOf(bl.id, lv)].name })}`)
+    }
     setText(info, t('ui.map.info', { rescues: s.rescues, phase: t(`phase.${world.dayNight.phase}` as TranslationKey) }))
     setText(radarLine, s.revealed ? t('ui.map.revealed') : t('ui.map.radar', { n: Math.round(s.radar) }))
     radarBar.set(s.revealed ? 1 : s.radar / 100)

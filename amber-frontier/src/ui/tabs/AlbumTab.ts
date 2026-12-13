@@ -2,7 +2,9 @@ import { t, type TranslationKey } from '../../i18n'
 import { ACHIEVEMENT_IDS, achievementName, achievementText } from '../../game/progression/AchievementSystem'
 import { dietName, rarityName, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
-import { el, section } from '../dom'
+import { UNLOCK } from '../../game/config'
+import { masteryRank, unlockDefeats } from '../../game/combat/Combat'
+import { bar, el, section } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
 import type { TabRender } from '../types'
 
@@ -52,8 +54,10 @@ export const renderAlbumTab: TabRender = (root, { world }) => {
         })),
         el('div', 'tb-small tb-fact', def.fact),
       )
+      body.append(defeatsBlock(id, entry.defeats, world.park.enclosure(id) !== undefined))
     } else {
       body.append(el('div', 'tb-strong', t('ui.album.unknown')), el('div', 'tb-small tb-muted', t('ui.album.unknownHint')))
+      body.append(defeatsBlock(id, entry.defeats, false))
     }
     detail.append(body)
   }
@@ -88,4 +92,23 @@ export const renderAlbumTab: TabRender = (root, { world }) => {
   }
   root.append(ach)
   return () => {}
+}
+
+/** Bajas y barra de desbloqueo (`Sometidos: 8 / 12`) o rango de Maestría tras desbloquear. */
+function defeatsBlock(id: SpeciesId, defeats: number, unlocked: boolean): HTMLDivElement {
+  const box = el('div', 'tb-col')
+  const need = unlockDefeats(id)
+  const line = el('div', 'tb-small tb-strong')
+  const b = bar(unlocked ? '#fbbf24' : '#a3e635')
+  if (!unlocked && defeats < need) {
+    line.textContent = t('combat.defeats', { n: defeats, need })
+    b.set(defeats / need)
+  } else {
+    const r = masteryRank(defeats)
+    const next = UNLOCK.mastery[r]
+    line.textContent = r > 0 ? t('combat.masteryRank', { r: ['I', 'II', 'III'][r - 1] ?? String(r), n: defeats }) : t('combat.masteryNone', { n: defeats, next: next ?? defeats })
+    b.set(next === undefined ? 1 : defeats / next)
+  }
+  box.append(line, b.root)
+  return box
 }

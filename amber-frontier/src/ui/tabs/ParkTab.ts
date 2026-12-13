@@ -6,6 +6,7 @@ import { RARITY_COLOR, SPECIES, SPECIES_IDS, TEMPERAMENT_OF, temperamentName } f
 import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
+import { parkBonusBlock } from '../parkBonus'
 import type { TabRender } from '../types'
 
 function costLabel(btn: HTMLButtonElement, cost: number): void {
@@ -36,6 +37,8 @@ export const renderParkTab: TabRender = (root, { world }) => {
   const visitorsLine = el('div', 'tb-small tb-muted')
   head.append(levelLine, levelText, income, upRow, incident, starsLine, factors, visitorsLine)
   root.append(head)
+  const bonus = parkBonusBlock(world)
+  root.append(bonus.root)
 
   // (6) Suministros.
   const sup = section(t('ui.park.supplies'), 'lab')
@@ -122,6 +125,7 @@ export const renderParkTab: TabRender = (root, { world }) => {
   root.append(encl)
 
   return () => {
+    bonus.update()
     const lvl = park.state.level
     setText(levelLine, t('ui.park.level', { level: lvl, max: PARK.maxParkLevel }))
     setText(levelText, t(`parkLevel.${lvl}` as TranslationKey))
