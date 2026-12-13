@@ -31,6 +31,11 @@
   pointer-events: none;
 }
 .hud-btn { padding: 1px 5px; }
+.hud-combat { gap: 4px; }
+.hud-combat.boss { border-color: #dc2626; color: #fca5a5; }
+.hud-bar { width: 34px; min-width: 34px; flex: none; height: 4px; }
+.hud-toggle { opacity: 0.55; }
+.hud-toggle.active { opacity: 1; }
 
 /* ---- Botones y controles comunes ---- */
 .tb-btn {

@@ -20,6 +20,8 @@ export interface AlbumEntry {
   moments: number
   /** (16) Sellos de morfo descubiertos (bitmask de SPECIAL_MORPHS). */
   morphs: number
+  /** (Combate F2) Ejemplares sometidos en combate (Élite +2, Jefe Apex +15). */
+  defeats: number
 }
 
 export interface AlbumState {
@@ -29,7 +31,7 @@ export interface AlbumState {
 }
 
 function newEntry(): AlbumEntry {
-  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0 }
+  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, defeats: 0 }
 }
 
 export function newAlbumState(): AlbumState {
@@ -89,6 +91,14 @@ export class AlbumSystem {
     return true
   }
 
+  /** Suma bajas; devuelve el total nuevo. */
+  defeat(id: SpeciesId, n: number): number {
+    this.see(id)
+    const e = this.state.entries[id]
+    e.defeats += n
+    return e.defeats
+  }
+
   get seenCount(): number {
     let n = 0
     for (const id of SPECIES_IDS) if (this.state.entries[id].seen) n++
@@ -112,6 +122,7 @@ export function parseAlbum(v: unknown): AlbumState {
       hatched: posInt(e['hatched'], 0, 0, 1e9),
       moments: posInt(e['moments'], 0, 0, 15),
       morphs: posInt(e['morphs'], 0, 0, 15),
+      defeats: posInt(e['defeats'], 0, 0, 1e9),
     }
   }
   base.totalPhotos = posInt(o['totalPhotos'], 0, 0, 1e12)

@@ -214,6 +214,10 @@ if (typeof bridge?.onMusicToggle === 'function') {
   })
 }
 if (world.offlineReport) world.toasts.push(t('toast.offline'), t('toast.offlineText', { n: Math.floor(world.offlineReport.funds) }), '#f59e0b', 8)
+if (world.offlineReport && world.offlineReport.defeats > 0) {
+  const r = world.offlineReport
+  world.toasts.push(t('toast.offlineCombat'), t('toast.offlineCombatText', { n: r.defeats, dna: r.dna, u: r.unlocked }), '#a3e635', 8)
+}
 
 // ---------- Entrada y click-through ----------
 const clickThrough = new ClickThroughController((interactive) => bridge?.setInteractive(interactive))

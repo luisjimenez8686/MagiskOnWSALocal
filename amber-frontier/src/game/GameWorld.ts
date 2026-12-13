@@ -1,6 +1,7 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState } from './AlbumSystem'
-import { GENOME, MORPHS } from './config'
+import { COMBAT, GENOME, MORPHS, PARK_COMBAT, UNLOCK } from './config'
+import { computeSquad, defeatValue, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type SquadBuffs } from './combat/Combat'
 import { BAIT, CLUES, ENERGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
@@ -26,7 +27,7 @@ import {
   ABILITY_OF, gearUpgradeCost, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
   type GearSlot, type SpecialistId,
 } from './SpecialistSystem'
-import { ALL_SPECIES, RARITY_COLOR, SPECIES, type BodySize, type SpeciesId } from './speciesCatalog'
+import { ALL_SPECIES, perSpecies, RARITY_COLOR, SPECIES, SPECIES_IDS, type BodySize, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
 import { BIOMES, type PlayableBiomeId } from './world/biomes'
 import { DayNightSystem } from './world/DayNightSystem'
@@ -113,6 +114,10 @@ export class GameWorld {
   prestige: PrestigeState = newPrestigeState()
   /** (18) Genoma por especie (se conserva al fundar una nueva reserva). */
   readonly genome = new GenomeSystem(newGenome())
+  /** (Combate F3) Foco del Escuadrón tras un Pomodoro: segundos restantes. */
+  focusLeft = 0
+  private readonly squadBuffs: SquadBuffs = { focus: false }
+  private readonly offlineKills: Record<SpeciesId, number> = perSpecies(() => 0)
   /** Con la ventana oculta (1 Hz) los eventos del mundo no avanzan. */
   private hidden = false
   private readonly parkStep: ParkStep = { vetPower: 1, fundsMult: 1, raining: false, stars: 0, night: false }
@@ -150,6 +155,8 @@ export class GameWorld {
     this.ambient = new AmbientParticles(this.rng, GAME_HEIGHT)
     this.shake = new CameraShake(this.rng)
     this.resize(this.width)
+    this.refreshSquad()
+    this.expedition.squad.hp = this.expedition.squad.stats.maxHp
   }
 
   // ---------------------------------------------------------------- modo y disposición
@@ -208,7 +215,71 @@ export class GameWorld {
   activityPulse(count = 1): void {
     if (!this.settings.activityEnabled) return
     this.sinceActivity = 0
-    this.team.chargeAll(ENERGY.perPulse * Math.max(1, Math.min(10, count)))
+    const n = Math.max(1, Math.min(10, count))
+    this.team.chargeAll(ENERGY.perPulse * n)
+    this.expedition.squad.addEnergy(COMBAT.energyPerPulse * n)
+  }
+
+  // ---------------------------------------------------------------- combate
+
+  /** Recalcula las estadísticas del escuadrón (equipo + bonos del Parque + Foco). 1 Hz y al cargar. */
+  refreshSquad(): void {
+    const sq = this.expedition.squad
+    this.squadBuffs.focus = this.focusLeft > 0
+    computeSquad(this.team.state, this.park.getParkCombatBonuses(), this.squadBuffs, sq.stats)
+    if (sq.hp > sq.stats.maxHp) sq.hp = sq.stats.maxHp
+    this.expedition.leader = this.team.state.leader
+    sq.autoUltimate = this.expedition.state.autoUltimate
+  }
+
+  /** Poder del Escuadrón y Poder Recomendado del nivel actual (o de otro bioma). */
+  get squadPower(): number {
+    return squadPower(this.expedition.squad.stats)
+  }
+
+  recommended(biome: PlayableBiomeId = this.expedition.biome): number {
+    return recommendedPower(biome, this.expedition.state.level[biome])
+  }
+
+  setAutoUltimate(v: boolean): void {
+    this.expedition.setAutoUltimate(v)
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  setAutoAdvance(v: boolean): void {
+    this.expedition.setAutoAdvance(v)
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** ¿La especie ya está desbloqueada para el Parque? (recinto, o bajas suficientes) */
+  isUnlocked(id: SpeciesId): boolean {
+    return this.park.enclosure(id) !== undefined || this.album.state.entries[id].defeats >= unlockDefeats(id)
+  }
+
+  /** Aplica los rangos de Maestría de Campo de todas las especies al motor de combate. */
+  private syncMastery(): void {
+    for (const id of SPECIES_IDS) {
+      const d = this.album.state.entries[id].defeats
+      this.expedition.mastery[id] = this.park.enclosure(id) ? masteryBonus(masteryRank(d)) : 0
+    }
+  }
+
+  /** Suma bajas y desbloquea la especie al cruzar su umbral. Devuelve true si se desbloqueó. */
+  private addDefeats(id: SpeciesId, n: number, rare: boolean, x: number, show: boolean, toast: boolean): boolean {
+    const before = this.album.state.entries[id].defeats
+    const total = this.album.defeat(id, n)
+    const need = unlockDefeats(id)
+    if (this.park.enclosure(id)) {
+      const r0 = masteryRank(before)
+      const r1 = masteryRank(total)
+      this.expedition.mastery[id] = masteryBonus(r1)
+      if (r1 > r0 && toast) this.toasts.push(t('toast.mastery', { name: SPECIES[id].name }), t('toast.masteryText', { rank: r1, n: Math.round(masteryBonus(r1) * 100) }), '#fbbf24', 5)
+      return false
+    }
+    if (total < need) return false
+    this.onRescued(id, rare, x, show)
+    if (toast) this.toasts.push(t('toast.unlocked'), t('toast.unlockedText', { name: SPECIES[id].name, n: need }), RARITY_COLOR[SPECIES[id].rarity], 6)
+    return true
   }
 
   /** ¿Cuenta como enfoque real ahora? (actividad reciente o Pomodoro en foco) */
@@ -241,6 +312,7 @@ export class GameWorld {
     this.time += dt
     this.sinceActivity += dt
     this.team.update(dt)
+    if (this.focusLeft > 0) this.focusLeft = Math.max(0, this.focusLeft - dt)
     this.fillPowers()
     if (this.team.state.autoAbilities) this.autoAbilities()
 
@@ -309,6 +381,7 @@ export class GameWorld {
   }
 
   private everySecond(now: number): void {
+    this.refreshSquad()
     const today = dateKey(new Date(now))
     if (this.sinceActivity <= ENERGY.activityWindow || this.pomodoro.isFocus) {
       if (this.streak.tick(today, 1)) this.onStreakDay()
@@ -547,6 +620,57 @@ export class GameWorld {
           this.handleWorld(this.worldEvents.stageDone())
           this.events.push({ type: 'progressChanged' })
           break
+        case 'hit': {
+          if (show && (o.crit || o.onSquad || o.amount >= 10)) {
+            const y = o.onSquad ? GROUND_Y - 62 : GROUND_Y - 58 - (this.time * 37 % 14)
+            this.floats.spawn(formatNumber(o.amount), o.x + (o.onSquad ? 0 : (this.time * 53 % 20) - 10), y, o.onSquad ? '#f87171' : o.crit ? '#fde047' : '#f8fafc', o.crit)
+          }
+          if (show && o.crit && !o.onSquad && this.expedition.event.boss) this.shake.shake('light')
+          break
+        }
+        case 'defeated': {
+          const focus = this.focusLeft > 0
+          const loot = this.park.enclosure(o.species) && masteryRank(this.album.state.entries[o.species].defeats) > 0 ? 1 + UNLOCK.masteryLoot : 1
+          const funds = Math.round(o.funds * loot * (1 + this.streak.bonus))
+          const dna = Math.max(1, Math.round(o.dna * loot * (focus ? 1 + PARK_COMBAT.focusDna : 1)))
+          this.earn(funds)
+          this.incubator.addDna(o.species, dna)
+          this.addGenome(o.species, dna)
+          this.contracts.add('dna', dna)
+          this.teamXp(Math.round(o.xp * (focus ? 1 + PARK_COMBAT.focusXp : 1)))
+          if (show) {
+            this.floats.spawn(t('float.subdued', { n: formatNumber(funds) }), o.x, GROUND_Y - 84, '#fde68a', o.boss || o.elite)
+            this.particles.coins(o.x, GROUND_Y - 20, o.boss ? 10 : o.elite ? 6 : 3)
+            this.particles.dnaSparkle(o.x, GROUND_Y - 14)
+            if (o.boss) this.shake.shake('medium')
+          }
+          if (o.boss) this.toasts.push(t('toast.apexDown'), SPECIES[o.species].name, '#f59e0b', 5)
+          this.addDefeats(o.species, defeatValue(o.elite, o.boss), o.rare, o.x, show, true)
+          this.events.push({ type: 'coin' })
+          break
+        }
+        case 'ultimate': {
+          this.toasts.push(t(`ult.${o.id}.name` as TranslationKey), t(`ult.${o.id}.text` as TranslationKey), SPECIALIST_COLOR[o.id], 3)
+          if (show) {
+            this.particles.goldenAura(o.x, GROUND_Y - 30, 30, 16)
+            this.shake.shake('light')
+          }
+          this.events.push({ type: 'ability', id: ABILITY_OF[o.id] })
+          break
+        }
+        case 'squadDown':
+          this.toasts.push(t('toast.squadDown'), t(o.levelDown ? 'toast.squadDownLevel' : 'toast.squadDownText'), '#f87171', 5)
+          this.events.push({ type: 'progressChanged' })
+          break
+        case 'parried':
+          if (show) this.floats.spawn(t('float.parry'), o.x, GROUND_Y - 90, '#7dd3fc', true)
+          break
+        case 'charge':
+          this.events.push({ type: 'click' })
+          break
+        case 'heal':
+          if (show) this.floats.spawn(`+${o.amount}`, this.specialistX(1), GROUND_Y - 70, '#86efac')
+          break
         case 'complete': {
           this.handleWorld(this.worldEvents.stageDone())
           this.earn(o.funds)
@@ -690,7 +814,10 @@ export class GameWorld {
 
   private onPomodoroDone(): void {
     this.handleIncubator(this.incubator.pomodoroCompleted())
+    this.focusLeft = PARK_COMBAT.focusSeconds
+    this.refreshSquad()
     this.toasts.push(t('toast.pomodoroDone'), t('toast.pomodoroText'), '#f59e0b', 6)
+    this.toasts.push(t('toast.focus'), t('toast.focusText'), '#38bdf8', 6)
     this.particles.goldenAura(this.mode === 'park' ? 70 : this.specialistX(0), GROUND_Y - 20, 40, 18)
     this.events.push({ type: 'pomodoroDone' })
   }
@@ -881,10 +1008,10 @@ export class GameWorld {
     if (target === 'leader' || target === 'event') {
       if (!this.team.tryImpulse()) return true
       this.team.chargeAll(ENERGY.perPulse)
-      if (this.expedition.impulse()) {
-        const e = this.expedition.event
-        this.particles.puff(e.x, GROUND_Y - 8, ['#a3e635', '#fef3c7'], 5, 4)
-      }
+      const r = this.expedition.impulse()
+      const e = this.expedition.event
+      if (r === 'parry') this.handleExpedition([{ type: 'parried', x: Math.round(e.x) }])
+      else if (r === 'boost') this.particles.puff(e.x, GROUND_Y - 8, ['#a3e635', '#fef3c7'], 5, 4)
       this.events.push({ type: 'click' })
       return true
     }
@@ -963,11 +1090,44 @@ export class GameWorld {
     const away = Math.min(OFFLINE.maxSeconds, Math.max(0, (now - g.lastSavedTimestamp) / 1000))
     if (away > 0) this.park.advanceSupplies(away)
     computeReputation(this.park, this.album.state, this.reputation)
+    // Migración v5: lo que ya estaba en el Parque sigue desbloqueado (bajas ≥ su umbral).
+    for (const id of SPECIES_IDS) {
+      const e = this.album.state.entries[id]
+      if (this.park.enclosure(id) && e.defeats < unlockDefeats(id)) e.defeats = unlockDefeats(id)
+    }
+    this.refreshSquad()
+    this.expedition.squad.hp = this.expedition.squad.stats.maxHp
+    this.syncMastery()
     const report = computeOffline(g.lastSavedTimestamp, now, fpm)
     if (report) {
       this.earn(report.funds)
+      this.offlineCombat(report)
       this.offlineReport = report
     }
+  }
+
+  /** (Combate F2) Combate automático mientras no estabas: bajas, fondos, XP, ADN y desbloqueos. */
+  private offlineCombat(report: OfflineReport): void {
+    const k = this.offlineKills
+    for (const id of SPECIES_IDS) k[id] = 0
+    const res = simulateOfflineCombat(this.expedition.squad.stats, this.expedition.biome, this.expedition.level, report.seconds, k)
+    if (res.defeats <= 0) return
+    this.earn(res.funds)
+    report.funds += res.funds
+    report.defeats = res.defeats
+    report.xp = res.xp
+    this.teamXp(res.xp)
+    let dnaTotal = 0
+    for (const id of SPECIES_IDS) {
+      const n = k[id]
+      if (n <= 0) continue
+      const dna = Math.max(1, Math.round((res.dna * n) / res.defeats))
+      dnaTotal += dna
+      this.incubator.addDna(id, dna)
+      this.addGenome(id, dna)
+      if (this.addDefeats(id, n, false, 0, false, false)) report.unlocked++
+    }
+    report.dna = dnaTotal
   }
 }
 

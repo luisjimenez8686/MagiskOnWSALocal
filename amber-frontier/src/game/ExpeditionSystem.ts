@@ -1,7 +1,7 @@
 import { BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, REPUTATION } from './config'
 import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, Squad, type EnemyAffix, type ShotKind } from './combat/Combat'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
-import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, type Diet, type SpeciesId } from './speciesCatalog'
+import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, type BodySize, type Diet, type SpeciesId } from './speciesCatalog'
 import { randInt, randRange, type Rng } from './types'
 import { BIOMES, isPlayableBiome, PLAYABLE_BIOMES, type PlayableBiomeId } from './world/biomes'
 
@@ -105,6 +105,8 @@ export interface ExpeditionState {
   cluesFound: number
   /** v4: avanzar solo al siguiente nivel y derrotas seguidas contra el Jefe Apex. */
   autoAdvance: boolean
+  /** Definitiva automática del líder al llenar la energía (activa por defecto). */
+  autoUltimate: boolean
   bossFails: number
 }
 
@@ -157,6 +159,7 @@ export function newExpeditionState(): ExpeditionState {
     escapes: 0,
     cluesFound: 0,
     autoAdvance: true,
+    autoUltimate: true,
     bossFails: 0,
   }
 }
@@ -175,6 +178,8 @@ export function isBiomeUnlocked(s: ExpeditionState, biome: PlayableBiomeId, star
 
 /** Distancia (px) entre el dinosaurio en combate y los siguientes de la cola. */
 export const QUEUE_GAP = 70
+/** Distancia (centro a centro) a la que se detiene un dinosaurio frente al líder, por tamaño. */
+const STOP_GAP: Readonly<Record<BodySize, number>> = { small: 58, medium: 76, large: 98, huge: 114 }
 const MAX_QUEUE = 4
 
 export class ExpeditionSystem {
@@ -297,6 +302,11 @@ export class ExpeditionSystem {
     this.state.autoAdvance = v
   }
 
+  setAutoUltimate(v: boolean): void {
+    this.state.autoUltimate = v
+    this.squad.autoUltimate = v
+  }
+
   /** Avanza `dt` s. Devuelve los resultados de este paso (lista reutilizada: no guardarla). */
   update(dt: number, p: TeamPowers): readonly ExpeditionOutcome[] {
     this.out.length = 0
@@ -318,7 +328,7 @@ export class ExpeditionSystem {
       this.hasEvent = true
     }
     const e = this.event
-    const stopX = this.teamFrontX + 64
+    const stopX = this.teamFrontX + STOP_GAP[SPECIES[e.species].size] * (e.boss ? 1.2 : e.elite ? 1.1 : 1)
     if (!e.active) {
       // Transición: el escuadrón avanza hasta el siguiente dinosaurio de la cola.
       this.walking = true
@@ -421,7 +431,7 @@ export class ExpeditionSystem {
     e.poseTimer = randRange(this.rng, 1, 3)
     e.active = false
     this.squad.doubleDna = false
-    e.x = this.teamFrontX + 64 + (s.eventsDone === 0 ? QUEUE_GAP * 1.6 : QUEUE_GAP)
+    e.x = this.teamFrontX + STOP_GAP[SPECIES[id].size] * 1.2 + (s.eventsDone === 0 ? QUEUE_GAP * 1.6 : QUEUE_GAP)
   }
 
   /** Peso de aparición con el cebo aplicado (+30 % a las dietas que atrae). */
@@ -726,6 +736,7 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.stage = posInt(o['stage'], 1, 1, COMBAT.waves)
   base.eventsDone = 0
   base.autoAdvance = o['autoAdvance'] !== false
+  base.autoUltimate = o['autoUltimate'] !== false
   base.bossFails = posInt(o['bossFails'], 0, 0, COMBAT.bossFailsToLevelDown)
   base.rescues = posInt(o['rescues'], 0, 0, 1e9)
   // v2: cebo, radar y silueta revelada (las partidas v1 empiezan sin ellos).

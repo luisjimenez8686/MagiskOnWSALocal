@@ -3,7 +3,8 @@ import type { GameWorld } from '../game/GameWorld'
 import { specialistName } from '../game/SpecialistSystem'
 import { t } from '../i18n'
 import { iconImg } from '../render/IconArt'
-import { button, el, setText } from './dom'
+import { COMBAT } from '../game/config'
+import { bar, button, el, setText } from './dom'
 
 /**
  * Barra compacta sobre el borde superior de la franja (zona de cielo): fondos, racha, modo,
@@ -18,6 +19,13 @@ export class Hud {
   private readonly pomoBtn: HTMLButtonElement
   private readonly tabletBtn: HTMLButtonElement
   private lastMode = ''
+  // Combate: nivel · oleada, HP y Energía del escuadrón, y los toggles Auto-Ult / Auto-Nv.
+  private readonly waveChip: HTMLSpanElement
+  private readonly waveText: HTMLSpanElement
+  private readonly hpBar = bar('#4ade80')
+  private readonly enBar = bar('#38bdf8')
+  private readonly autoUlt: HTMLButtonElement
+  private readonly autoLvl: HTMLButtonElement
 
   constructor(parent: HTMLElement, private readonly world: GameWorld, onTablet: () => void) {
     this.root = el('div', 'hud')
@@ -31,7 +39,14 @@ export class Hud {
     this.modeBtn = button('', () => world.toggleMode(), 'park', 'hud-btn')
     this.leaderBtn = button('', () => world.rotateLeader(), 'rotate', 'hud-btn')
     this.pomoBtn = button('', () => this.togglePomodoro(), 'timer', 'hud-btn')
-    this.root.append(this.tabletBtn, fundsBox, streakBox, this.modeBtn, this.leaderBtn, this.pomoBtn)
+    this.waveChip = el('span', 'hud-chip hud-combat')
+    this.waveText = el('span')
+    this.hpBar.root.classList.add('hud-bar')
+    this.enBar.root.classList.add('hud-bar')
+    this.waveChip.append(this.waveText, this.hpBar.root, this.enBar.root)
+    this.autoUlt = button('', () => world.setAutoUltimate(!world.expedition.state.autoUltimate), undefined, 'hud-btn hud-toggle')
+    this.autoLvl = button('', () => world.setAutoAdvance(!world.expedition.state.autoAdvance), undefined, 'hud-btn hud-toggle')
+    this.root.append(this.tabletBtn, fundsBox, streakBox, this.modeBtn, this.leaderBtn, this.pomoBtn, this.waveChip, this.autoUlt, this.autoLvl)
     parent.append(this.root)
     this.relabel()
   }
@@ -44,6 +59,10 @@ export class Hud {
   relabel(): void {
     this.tabletBtn.title = t('ui.tablet.title')
     this.leaderBtn.title = t('ui.hud.rotate')
+    this.autoUlt.textContent = t('hud.autoUlt')
+    this.autoUlt.title = t('hud.autoUltTip')
+    this.autoLvl.textContent = t('hud.autoLvl')
+    this.autoLvl.title = t('hud.autoLvlTip')
     this.lastMode = ''
     this.update()
   }
@@ -72,5 +91,16 @@ export class Hud {
     if (this.pomoBtn.lastChild?.textContent !== label) this.pomoBtn.replaceChildren(iconImg('timer'), document.createTextNode(label))
     this.pomoBtn.classList.toggle('active', p.state !== 'idle')
     this.pomoBtn.title = t(p.state === 'idle' ? 'ui.hud.focusStart' : 'ui.hud.focusCancel')
+    // Combate (siempre visible: la expedición sigue en segundo plano en el Modo Parque).
+    const ex = w.expedition
+    const sq = ex.squad
+    let wave = t('hud.wave', { level: ex.level, wave: ex.state.stage, waves: COMBAT.waves })
+    if (w.focusLeft > 0) wave += ` · ${t('hud.focus', { m: Math.ceil(w.focusLeft / 60) })}`
+    setText(this.waveText, wave)
+    this.waveChip.classList.toggle('boss', ex.isBossWave)
+    this.hpBar.set(sq.hp / sq.stats.maxHp)
+    this.enBar.set(sq.energy / COMBAT.energyMax)
+    this.autoUlt.classList.toggle('active', ex.state.autoUltimate)
+    this.autoLvl.classList.toggle('active', ex.state.autoAdvance)
   }
 }

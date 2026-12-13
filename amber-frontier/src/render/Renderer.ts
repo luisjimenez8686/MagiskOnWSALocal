@@ -1,4 +1,4 @@
-import { BREEDING, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
+import { BREEDING, COMBAT, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
 import type { GameEvent } from '../game/events/FxEvents'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import type { TrailEvent } from '../game/ExpeditionSystem'
@@ -10,7 +10,9 @@ import { toonPass } from './backgrounds/toonPass'
 import { ParkRenderer } from './ParkRenderer'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill, ooval, orect, ostroke, oval } from './sprites/hdDraw'
-import { createCanvas, ctx2d, px } from './sprites/pixelArt'
+import { createCanvas, ctx2d, px, whiteSilhouette } from './sprites/pixelArt'
+import { iconCanvas } from './IconArt'
+import { ProjectilePool } from './ProjectilePool'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import { SpecialistPaperDollCache } from './sprites/SpecialistPaperDollCache'
 import { WeatherRenderer } from './WeatherRenderer'
@@ -23,6 +25,8 @@ const TOAST_W = 232
 /** Centro de la cabeza del especialista, en píxeles desde el borde superior de su celda (64x64). */
 const HELMET_HEAD_Y = 20
 const BUBBLE = 'rgba(224, 242, 254, 0.85)'
+/** Altura máxima de un dinosaurio en la franja (Estilo M). */
+const MAX_DINO_H = 98
 
 /**
  * Dibuja el estado del juego. SOLO lee el mundo (nunca lo muta) y no asigna memoria por frame:
@@ -35,6 +39,11 @@ export class Renderer {
   private readonly park = new ParkRenderer()
   private readonly dolls = new SpecialistPaperDollCache()
   private readonly field = new FieldArt()
+  private readonly shots = new ProjectilePool()
+  /** Siluetas blancas para el destello de impacto (horneadas la primera vez que se necesitan). */
+  private readonly flashes = new Map<HTMLCanvasElement, HTMLCanvasElement>()
+  /** Centro vertical del enemigo actual (para apuntar los proyectiles). */
+  private enemyY = GROUND_Y - 30
   private readonly icons: { track: HTMLCanvasElement; nest: HTMLCanvasElement; fossil: HTMLCanvasElement; amber: HTMLCanvasElement; bubbles: HTMLCanvasElement; ammonite: HTMLCanvasElement }
   /** Casco de buceo de los especialistas en la Laguna de Coral (horneado una vez). */
   private readonly helmet: HTMLCanvasElement
@@ -120,6 +129,7 @@ export class Renderer {
       if (i === 0) leaderMark(ctx, x, GROUND_Y - SPEC_FOOT - 4 + (Math.floor(w.time * 2) % 2))
     }
     if (we.active && we.kind !== 'convoy') this.field.drawWorldEvent(ctx, we, w.time, 0, exp.hasEvent ? e.x : w.specialistX(0) + 40, exp.walking)
+    if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w, this.enemyY)
     this.field.drawRadar(ctx, exp.state, w.time, ctx.canvas.width)
     if (this.debugHitboxes) {
       ctx.strokeStyle = '#ef4444'
@@ -131,17 +141,65 @@ export class Renderer {
     if (e.kind === 'encounter') {
       const sheets = dinoSheets(e.species)
       const sheet = e.flared || e.rareVariant ? sheets.rare : sheets.normal
-      const anim = e.active ? e.pose : 'walk'
-      let top: number
+      const anim = e.subdue >= 0 ? 'idle' : e.active ? e.pose : 'walk'
+      const fw = sheet.frameWidth
+      const fh = sheet.frameHeight
+      // Élites y Jefes Apex más grandes, sin pasar de 98 px de alto.
+      const k = Math.min(e.boss ? COMBAT.bossScale : e.elite ? COMBAT.eliteScale : 1, MAX_DINO_H / fh)
+      const h = Math.round(fh * k)
       const diet = SPECIES[e.species].diet
-      if (diet === 'flyer') top = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(w.time * 2.2) * 3 - sheet.frameHeight / 2)
-      else if (diet === 'swimmer') top = Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(w.time * 1.6) * 3 - sheet.frameHeight / 2)
-      else top = GROUND_Y - sheet.frameHeight + 2
-      this.drawSheet(ctx, sheet, anim, Math.floor(w.time * (anim === 'roar' ? 5 : 6)), e.x, top, false)
-      if (e.active) {
-        const by = Math.max(4, top - 10)
-        bar(ctx, e.x - 26, by, 52, e.calm / e.calmNeeded, '#4ade80')
-        bar(ctx, e.x - 26, by + 5, 52, e.stress / 100, '#f87171')
+      let bottom: number
+      if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(w.time * 2.2) * 3 + h / 2)
+      else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(w.time * 1.6) * 3 + h / 2)
+      else bottom = GROUND_Y + 2
+      const top = bottom - h
+      this.enemyY = top + h / 2
+      const row = sheet.rows[anim] ?? 0
+      const count = sheet.frames[anim] ?? 1
+      const sx = (Math.floor(w.time * (anim === 'roar' ? 5 : 6)) % count) * fw
+      // Aura dorada (Élite) o carmesí (Jefe Apex) bajo el dinosaurio.
+      if ((e.elite || e.boss) && e.subdue < 0) {
+        ctx.globalAlpha = 0.35 + 0.15 * Math.sin(w.time * 5)
+        oval(ctx, Math.round(e.x), bottom - 2, Math.round(fw * k * 0.42), 4, e.boss ? '#dc2626' : '#f59e0b')
+        ctx.globalAlpha = 1
+      }
+      const sub = e.subdue >= 0 ? e.subdue / 0.4 : 1
+      if (sub < 1) ctx.globalAlpha = Math.max(0, sub)
+      FieldArt.drawScaled(ctx, sheet.canvas, sx, row * fh, fw, fh, e.x, bottom, k, false)
+      if (e.hitFlash > 0 && e.subdue < 0) {
+        ctx.globalAlpha = 0.7
+        FieldArt.drawScaled(ctx, this.flashOf(sheet.canvas), sx, row * fh, fw, fh, e.x, bottom, k, false)
+      }
+      ctx.globalAlpha = 1
+      if (!e.active) return
+      const cx = Math.round(e.x)
+      if (e.subdue >= 0) {
+        // Sometimiento: estrellas girando y destello ámbar (0,4 s).
+        const a = w.time * 9
+        for (let i = 0; i < 4; i++) {
+          const sx2 = Math.round(cx + Math.cos(a + i * 1.57) * 14)
+          const sy2 = Math.round(top + 6 + Math.sin(a + i * 1.57) * 4)
+          fill(ctx, sx2 - 1, sy2, 3, 1, '#fde047')
+          fill(ctx, sx2, sy2 - 1, 1, 3, '#fde047')
+        }
+        ctx.globalAlpha = Math.max(0, sub) * 0.5
+        oval(ctx, cx, Math.round(top + h / 2), Math.round(18 * (1.4 - sub)), Math.round(14 * (1.4 - sub)), '#fbbf24')
+        ctx.globalAlpha = 1
+        return
+      }
+      if (e.stun > 0) {
+        const a = w.time * 7
+        for (let i = 0; i < 3; i++) px(ctx, Math.round(cx + Math.cos(a + i * 2.1) * 8), Math.round(top + 2 + Math.sin(a + i * 2.1) * 2), '#fde047')
+      }
+      // Barras compactas bajo las patas (la franja superior la ocupa el HUD): HP y escudo azul.
+      const bw = e.boss ? 64 : 44
+      bar(ctx, cx - bw / 2, GROUND_Y + 5, bw, e.hp / e.maxHp, e.boss ? '#ef4444' : e.elite ? '#f59e0b' : '#4ade80')
+      if (e.maxShield > 0 && e.shield > 0) bar(ctx, cx - bw / 2, GROUND_Y + 10, bw, e.shield / e.maxShield, '#38bdf8')
+      // Aviso del golpe cargado del Jefe: «¡!» delante de la cabeza durante 0,85 s.
+      if (e.boss && e.charge >= 0) {
+        const icon = iconCanvas('charge')
+        const bob = Math.floor(w.time * 8) % 2
+        ctx.drawImage(icon, Math.round(cx - (fw * k) / 2 - 10), Math.max(28, top + 4) - bob)
       }
       return
     }
@@ -153,6 +211,16 @@ export class Renderer {
     ctx.drawImage(icon, Math.round(e.x - icon.width / 2), top)
     if (e.amber && Math.floor(w.time * 3) % 2 === 0) px(ctx, Math.round(e.x + 2), top + 4, '#fef3c7')
     if (e.active) bar(ctx, e.x - 18, top - 8, 36, e.progress, '#fbbf24')
+  }
+
+  /** Silueta blanca de una hoja (caché por lienzo: se hornea una sola vez por especie). */
+  private flashOf(src: HTMLCanvasElement): HTMLCanvasElement {
+    let f = this.flashes.get(src)
+    if (!f) {
+      f = whiteSilhouette(src, src.width, src.height)
+      this.flashes.set(src, f)
+    }
+    return f
   }
 
   // ---------------------------------------------------------------- parque

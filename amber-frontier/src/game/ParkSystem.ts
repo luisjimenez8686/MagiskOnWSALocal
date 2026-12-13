@@ -1,7 +1,8 @@
-import { BREEDING, ETHOLOGY, GENOME, GROWTH, INCIDENTS, MORPHS, PARK, REPUTATION, SOCIAL, SUPPLIES, VISITORS } from './config'
+import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
+import { BREEDING, ETHOLOGY, GENOME, GROWTH, INCIDENTS, MORPHS, PARK, PARK_COMBAT, REPUTATION, SOCIAL, SUPPLIES, VISITORS } from './config'
 import { SPECIAL_MORPHS, type GenomeSystem, type MorphId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
-import { HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, type SpeciesId } from './speciesCatalog'
+import { HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, type SpeciesId } from './speciesCatalog'
 import { randRange, type Rng } from './types'
 
 /**
@@ -184,6 +185,8 @@ export class ParkSystem {
   private shakeAll = false
   private readonly sceneTimer: Record<SpeciesId, number> = perSpecies(() => 0)
 
+  private readonly combat: ParkCombatBonuses = newParkCombatBonuses()
+
   constructor(public state: ParkState, private readonly rng: Rng) {}
 
   /** Tras cargar una partida: la plantilla de paseantes se rehace. */
@@ -194,6 +197,54 @@ export class ParkSystem {
 
   enclosure(id: SpeciesId): EnclosureState | undefined {
     return this.state.enclosures[id]
+  }
+
+  /**
+   * (Combate F3) Bonos permanentes del Parque al escuadrón: cada especie aporta según rareza, nivel de
+   * cerca/tanque y bienestar (≥95 % → 115 %, 75–94 % → 100 %, <75 % → 60 %; nunca negativo), repartido
+   * por plano corporal y dieta. Devuelve un objeto reutilizado (no guardarlo ni modificarlo).
+   */
+  getParkCombatBonuses(): ParkCombatBonuses {
+    const b = this.combat
+    b.atk = b.hp = b.def = b.crit = b.critDmg = b.aps = b.energy = b.regen = b.shieldPen = b.bossRes = b.airDmg = 0
+    for (const id of SPECIES_IDS) {
+      const en = this.state.enclosures[id]
+      if (!en || en.count <= 0) continue
+      const def = SPECIES[id]
+      const eff = en.welfare >= PARK_COMBAT.euphoria ? PARK_COMBAT.euphoriaMult : en.welfare >= PARK_COMBAT.okFrom ? 1 : PARK_COMBAT.lowMult
+      const v = (PARK_COMBAT.rarity[RARITIES.indexOf(def.rarity)] ?? 0) * (1 + PARK_COMBAT.perFence * (en.fence - 1)) * eff
+      switch (PLAN_OF[id]) {
+        case 'ceratopsian':
+        case 'thyreophoran':
+          b.def += v * 0.5
+          b.hp += v
+          break
+        case 'sauropod':
+          b.hp += v * 1.2
+          b.regen += v * 0.5
+          break
+        case 'pterosaur':
+          b.energy += v * 1.5
+          b.airDmg += v * 2
+          break
+        case 'marine':
+          b.shieldPen += v * 2
+          b.bossRes += v
+          break
+        default:
+          if (def.diet !== 'carnivore') {
+            b.hp += v * 0.6
+            b.atk += v * 0.4
+          } else if (def.size === 'small' || def.size === 'medium') {
+            b.aps += v * 0.8
+            b.crit += v * 0.5
+          } else {
+            b.atk += v
+            b.critDmg += v * 2
+          }
+      }
+    }
+    return b
   }
 
   /** Especies con recinto, en orden fijo del catálogo. */

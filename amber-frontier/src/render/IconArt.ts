@@ -10,7 +10,7 @@ export type IconId =
   | 'funds' | 'dna' | 'egg' | 'leader' | 'timer' | 'flame' | 'expedition' | 'rotate'
   | 'lock_closed' | 'lock_open' | 'camera' | 'fence' | 'trophy' | 'card'
   | 'biome_fern' | 'biome_canyon' | 'biome_lagoon' | 'biome_soon'
-  | 'sun' | 'rain' | 'fog' | 'ash' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert'
+  | 'sun' | 'rain' | 'fog' | 'ash' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert' | 'charge'
 
 const SIZE = 16
 
@@ -260,9 +260,30 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
     fill(ctx, 7, 5, 2, 5, '#1a2421')
     fill(ctx, 7, 11, 2, 2, '#1a2421')
   },
+  charge: (ctx) => {
+    // «¡!» del ataque cargado del Jefe Apex: globo carmesí con signos blancos.
+    ooval(ctx, 8, 7, 6, 6, '#dc2626', Infinity, '#1a2421')
+    otri(ctx, 6, 12, 10, 12, 7, 15, '#dc2626')
+    fill(ctx, 5, 3, 2, 2, '#fff7ed')
+    fill(ctx, 5, 6, 2, 6, '#fff7ed')
+    fill(ctx, 9, 3, 2, 6, '#fff7ed')
+    fill(ctx, 9, 10, 2, 2, '#fff7ed')
+    px(ctx, 4, 4, '#fca5a5')
+  },
 }
 
 const cache = new Map<IconId, string>()
+const canvases = new Map<IconId, HTMLCanvasElement>()
+
+/** Lienzo del icono para dibujar en la franja (horneado una vez). */
+export function iconCanvas(id: IconId): HTMLCanvasElement {
+  const hit = canvases.get(id)
+  if (hit) return hit
+  const c = createCanvas(SIZE, SIZE)
+  DRAW[id](ctx2d(c))
+  canvases.set(id, c)
+  return c
+}
 
 /** Data URL PNG del icono (se genera una vez). */
 export function iconUrl(id: IconId): string {

@@ -1,5 +1,5 @@
-import { APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT } from '../config'
-import { RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
+import { APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK } from '../config'
+import { ALL_SPECIES, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { SPECIALIST_IDS, type SpecialistId, type TeamState } from '../SpecialistSystem'
 import type { PlayableBiomeId } from '../world/biomes'
 
@@ -145,6 +145,81 @@ export function recommendedPower(biome: PlayableBiomeId, level: number): number 
 
 export function enemiesInWave(level: number): number {
   return Math.min(COMBAT.enemiesMax, COMBAT.enemiesBase + Math.floor((level - 1) / COMBAT.enemiesPerLevels))
+}
+
+// ---------------------------------------------------------------- desbloqueo por bajas (F2)
+
+/** Bajas necesarias para desbloquear una especie en el Parque (según rareza). */
+export function unlockDefeats(id: SpeciesId): number {
+  return UNLOCK.defeats[SPECIES[id].rarity]
+}
+
+/** Lo que suma una baja al contador: 1, Élite +2, Jefe Apex +15. */
+export function defeatValue(elite: boolean, boss: boolean): number {
+  return boss ? UNLOCK.bossDefeats : elite ? UNLOCK.eliteDefeats : 1
+}
+
+/** Rango de Maestría de Campo (0–3) por bajas totales. */
+export function masteryRank(defeats: number): number {
+  let r = 0
+  for (const need of UNLOCK.mastery) if (defeats >= need) r++
+  return r
+}
+
+/** +daño contra la especie según su rango de maestría. */
+export function masteryBonus(rank: number): number {
+  return rank <= 0 ? 0 : UNLOCK.masteryDamage[rank - 1] ?? 0
+}
+
+/** Resultado de la simulación ausente (bajas por especie en un array reutilizable). */
+export interface OfflineCombat {
+  defeats: number
+  funds: number
+  dna: number
+  xp: number
+  levels: number
+}
+
+/**
+ * (F2) Combate automático ausente: estima cuántos dinosaurios del bioma somete el escuadrón en `seconds`
+ * con su DPS frente a la vida media del nivel (más la transición entre dinosaurios). Reparte las bajas
+ * por especie según su peso de aparición, escribiendo en `perSpecies`. Pura y determinista.
+ */
+export function simulateOfflineCombat(stats: SquadStats, biome: PlayableBiomeId, level: number, seconds: number, perSpecies: Record<SpeciesId, number>): OfflineCombat {
+  const res: OfflineCombat = { defeats: 0, funds: 0, dna: 0, xp: 0, levels: 0 }
+  const dps = squadDps(stats)
+  if (dps <= 0 || seconds <= 0) return res
+  let total = 0
+  let hp = 0
+  for (const s of ALL_SPECIES) {
+    if (s.biome !== biome) continue
+    total += s.weight
+    hp += s.weight * enemyHp(s.id, biome, level)
+  }
+  if (total <= 0) return res
+  hp /= total
+  // Se pelea a ritmo algo menor que el ideal (élites, recargas y oleadas): 85 %.
+  const perKill = hp / dps + COMBAT.transition
+  const kills = Math.floor((seconds / perKill) * 0.85)
+  if (kills <= 0) return res
+  const bm = DIFFICULTY_CURVE.biome[biome] ?? 1
+  for (const s of ALL_SPECIES) {
+    if (s.biome !== biome) continue
+    const n = Math.floor((kills * s.weight) / total)
+    if (n <= 0) continue
+    perSpecies[s.id] += n
+    const r = RARITIES.indexOf(s.rarity)
+    const rm = r === 3 ? 3 : r === 2 ? 2 : r === 1 ? 1.4 : 1
+    res.defeats += n
+    res.funds += n * COMBAT.fundsBase * (1 + 0.35 * (level - 1)) * bm * rm
+    res.dna += n * COMBAT.dnaBase * rm
+    res.xp += n * COMBAT.xpBase * (1 + 0.3 * (level - 1))
+  }
+  // Ausente no se avanza de nivel (los Jefes Apex requieren estar presente).
+  res.funds = Math.round(res.funds)
+  res.dna = Math.round(res.dna)
+  res.xp = Math.round(res.xp)
+  return res
 }
 
 // ---------------------------------------------------------------- estado del escuadrón en combate
