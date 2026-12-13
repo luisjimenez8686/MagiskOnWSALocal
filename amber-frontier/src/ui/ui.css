@@ -143,3 +143,6 @@
 .tb-map { width: 100%; max-width: 340px; image-rendering: pixelated; border: 1px solid #0b1210; border-radius: 3px; cursor: pointer; display: block; }
 .tb-input { font: 11px var(--font); color: var(--ink); background: #0f1714; border: 1px solid #3d4f49; border-radius: 3px; padding: 2px 4px; min-width: 0; }
 .tb-input:focus { outline: 1px solid var(--amber); }
+/* (F5·41) Muestras de paleta del guardarropa. */
+.tb-swatch { width: 16px; height: 16px; border: 1px solid #0b1210; border-radius: 3px; cursor: pointer; padding: 0; margin: 1px; }
+.tb-swatch.active { outline: 2px solid var(--amber); outline-offset: 0; }

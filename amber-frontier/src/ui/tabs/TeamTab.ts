@@ -1,9 +1,13 @@
-import { t } from '../../i18n'
+import { t, type TranslationKey } from '../../i18n'
+import { VEHICLES } from '../../game/config'
+import { PALETTE_COUNT } from '../../game/progression/Wardrobe'
+import { SYNERGIES, synergyLevel, type SynergyId } from '../../game/progression/Synergy'
+import { PALETTES } from '../../render/sprites/SpecialistPaperDoll'
 import { ENERGY, SPECIALIST } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import {
   ABILITY_OF, abilityName, gearName, gearUpgradeCost, GEAR_SLOTS, SPECIALIST_COLOR, SPECIALIST_IDS,
-  specialistName, specialistRole, xpToNext,
+  specialistName, specialistRole, xpToNext, pendingSpec, type SpecialistId,
 } from '../../game/SpecialistSystem'
 import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
@@ -24,6 +28,24 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     toggle(t('hud.autoLvlTip'), world.expedition.state.autoAdvance, (v) => world.setAutoAdvance(v)),
   )
   root.append(top)
+
+  // (F5·42–43) Vehículos, sinergias de pareja y diálogos.
+  const crew = section(t('ui.crew.title'), 'expedition')
+  const jeepLine = el('div', 'tb-small')
+  const droneLine = el('div', 'tb-small')
+  crew.append(jeepLine, droneLine)
+  const synLines: { node: HTMLDivElement; a: SpecialistId; b: SpecialistId; id: SynergyId }[] = []
+  for (const s of SYNERGIES) {
+    const node = el('div', 'tb-small')
+    crew.append(node)
+    synLines.push({ node, a: s.a, b: s.b, id: s.id })
+  }
+  crew.append(toggle(t('ui.crew.banter'), world.settings.banter, (v) => {
+    world.settings.banter = v
+  }))
+  const piecesLine = el('div', 'tb-small tb-strong')
+  crew.append(piecesLine)
+  root.append(crew)
   const res = resourcesBlock(world)
   root.append(res.root)
   const bonus = parkBonusBlock(world)
@@ -34,7 +56,8 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     const m = team.member(id)
     const card = el('div', 'tb-card tb-col')
     const head = el('div', 'tb-row')
-    head.append(portraitImg(specialistPortraitUrl(id, m)))
+    const portrait = portraitImg(specialistPortraitUrl(id, m, world.wardrobe[id]))
+    head.append(portrait)
     const who = el('div', 'tb-grow')
     const name = el('div', 'tb-strong', specialistName(id))
     name.style.color = SPECIALIST_COLOR[id]
@@ -62,9 +85,69 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       card.append(row)
       gearRows.push({ btn, label, slot })
     }
+    // (F5·39) Árbol de especialización y (F5·41) guardarropa, plegados tras un botón.
+    const more = el('div', 'tb-col')
+    more.hidden = true
+    const moreBtn = button(t('ui.spec.customize'), () => {
+      more.hidden = !more.hidden
+      moreBtn.classList.toggle('active', !more.hidden)
+    })
+    card.append(moreBtn, more)
+    const treeTitle = el('div', 'tb-small tb-strong', t('ui.spec.tree'))
+    more.append(treeTitle)
+    const tierRows: { label: HTMLSpanElement; a: HTMLButtonElement; b: HTMLButtonElement }[] = []
+    SPECIALIST.specLevels.forEach((lvl, i) => {
+      const row = el('div', 'tb-row tb-small')
+      const label = el('span', 'tb-grow')
+      const a = button(t(`spec.${id}.branchA` as TranslationKey), () => world.chooseSpec(id, i, 1))
+      const b = button(t(`spec.${id}.branchB` as TranslationKey), () => world.chooseSpec(id, i, 2))
+      a.title = t('ui.spec.aText', { n: Math.round((SPECIALIST.specAtk[i] ?? 0) * 100) })
+      b.title = t('ui.spec.bText', { n: Math.round((SPECIALIST.specPower[i] ?? 0) * 100) })
+      row.append(label, a, b)
+      more.append(row)
+      tierRows.push({ label, a, b })
+      void lvl
+    })
+    const wardTitle = el('div', 'tb-small tb-strong', t('ui.wardrobe.title'))
+    const swatches = el('div', 'tb-row tb-wrap')
+    const swBtns: HTMLButtonElement[] = []
+    for (let p = 0; p < PALETTE_COUNT; p++) {
+      const sw = el('button', 'tb-swatch')
+      sw.dataset['interactive'] = ''
+      sw.style.background = PALETTES[p]?.[0] ?? SPECIALIST_COLOR[id]
+      sw.title = t(`palette.${p}` as TranslationKey)
+      sw.addEventListener('click', () => world.setPalette(id, p))
+      swBtns.push(sw)
+      swatches.append(sw)
+    }
+    const hat = toggle(t('ui.wardrobe.hideHat'), world.wardrobe[id].hideHat, (v) => world.setHideHat(id, v))
+    const pieces = el('div', 'tb-small tb-muted')
+    more.append(wardTitle, swatches, hat, pieces)
     root.append(card)
 
+    let lastLook = ''
     updaters.push(() => {
+      // Retrato al día con el guardarropa y el equipo.
+      const c = world.wardrobe[id]
+      const look = `${m.gear.gear}${m.gear.outfit}${m.gear.gadget}${c.palette}${c.hideHat ? 1 : 0}`
+      if (look !== lastLook) {
+        lastLook = look
+        portrait.src = specialistPortraitUrl(id, m, c)
+        swBtns.forEach((s, i) => s.classList.toggle('active', i === c.palette))
+        const names: string[] = []
+        for (const slot of GEAR_SLOTS) for (let k = 1; k <= m.gear[slot]; k++) names.push(t(`piece.${slot}.${k}` as TranslationKey))
+        setText(pieces, `${t('ui.pieces.count', { n: names.length, max: 15 })}${names.length ? ` · ${names.join(', ')}` : ''}`)
+      }
+      tierRows.forEach((r, i) => {
+        const need = SPECIALIST.specLevels[i] ?? 99
+        const v = m.spec[i] ?? 0
+        setText(r.label, v === 0 ? t(m.level >= need ? 'ui.spec.choose' : 'ui.spec.locked', { n: need }) : t('ui.spec.chosen', { n: need }))
+        r.a.classList.toggle('active', v === 1)
+        r.b.classList.toggle('active', v === 2)
+        setDisabled(r.a, v !== 0 ? v !== 1 : m.level < need)
+        setDisabled(r.b, v !== 0 ? v !== 2 : m.level < need)
+      })
+      moreBtn.classList.toggle('tb-warn', pendingSpec(m) >= 0)
       const isLeader = team.leader === id
       leaderBtn.classList.toggle('active', isLeader)
       setText(role, `${specialistRole(id)} · ${t('ui.level', { n: m.level })}${isLeader ? ` · ${t('ui.team.leader')}` : ''}`)
@@ -87,6 +170,21 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     })
   }
   return () => {
+    setText(jeepLine, world.hasJeep ? t('ui.crew.jeep') : t('ui.crew.jeepLocked', { n: VEHICLES.jeepParkLevel }))
+    setText(droneLine, world.hasDrone ? t('ui.crew.drone') : t('ui.crew.droneLocked', { n: world.atlas.totalSectors(), max: VEHICLES.droneSectors }))
+    jeepLine.classList.toggle('tb-muted', !world.hasJeep)
+    droneLine.classList.toggle('tb-muted', !world.hasDrone)
+    for (const s of synLines) {
+      const lv = synergyLevel(team.state, s.a, s.b)
+      setText(s.node, t('ui.crew.synergy', { name: t(`synergy.${s.id}.name` as TranslationKey), a: specialistName(s.a), b: specialistName(s.b), lv, fx: t(`synergy.${s.id}.fx` as TranslationKey) }))
+      s.node.classList.toggle('tb-muted', lv === 0)
+    }
+    let total = 0
+    for (const id of SPECIALIST_IDS) {
+      const g = team.member(id).gear
+      total += g.gear + g.outfit + g.gadget
+    }
+    setText(piecesLine, t('ui.pieces.team', { n: total, max: SPECIALIST_IDS.length * 15 }))
     res.update()
     bonus.update()
     for (const u of updaters) u()

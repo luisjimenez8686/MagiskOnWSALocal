@@ -1,5 +1,6 @@
 import { SPECIALIST_IDS, type SpecialistId, type SpecialistState } from '../../game/SpecialistSystem'
 import type { BakedSheet } from './sheet'
+import type { Cosmetic } from '../../game/progression/Wardrobe'
 import { specialistSheet } from './SpecialistPaperDoll'
 
 /** Último equipo visto por especialista: si no cambia, se devuelve la hoja sin construir claves. */
@@ -7,6 +8,8 @@ interface Slot {
   gear: number
   outfit: number
   gadget: number
+  palette: number
+  hat: boolean
   sheet: BakedSheet | null
 }
 
@@ -20,23 +23,25 @@ export class SpecialistPaperDollCache {
 
   constructor(private readonly max = 16) {
     const s = {} as Record<SpecialistId, Slot>
-    for (const id of SPECIALIST_IDS) s[id] = { gear: -1, outfit: -1, gadget: -1, sheet: null }
+    for (const id of SPECIALIST_IDS) s[id] = { gear: -1, outfit: -1, gadget: -1, palette: -1, hat: false, sheet: null }
     this.slots = s
   }
 
-  sheetFor(id: SpecialistId, m: SpecialistState): BakedSheet {
+  sheetFor(id: SpecialistId, m: SpecialistState, c: Cosmetic): BakedSheet {
     const slot = this.slots[id]
     const g = m.gear
-    if (slot.sheet && slot.gear === g.gear && slot.outfit === g.outfit && slot.gadget === g.gadget) return slot.sheet
+    if (slot.sheet && slot.gear === g.gear && slot.outfit === g.outfit && slot.gadget === g.gadget && slot.palette === c.palette && slot.hat === c.hideHat) return slot.sheet
     slot.gear = g.gear
     slot.outfit = g.outfit
     slot.gadget = g.gadget
-    const key = `${id}|${g.gear}|${g.outfit}|${g.gadget}`
+    slot.palette = c.palette
+    slot.hat = c.hideHat
+    const key = `${id}|${g.gear}|${g.outfit}|${g.gadget}|${c.palette}|${c.hideHat ? 1 : 0}`
     let sheet = this.lru.get(key)
     if (sheet) {
       this.lru.delete(key)
     } else {
-      sheet = specialistSheet(id, { gear: g.gear, outfit: g.outfit, gadget: g.gadget })
+      sheet = specialistSheet(id, { gear: g.gear, outfit: g.outfit, gadget: g.gadget, palette: c.palette, hideHat: c.hideHat })
       if (this.lru.size >= this.max) {
         const oldest = this.lru.keys().next()
         if (!oldest.done) this.lru.delete(oldest.value)

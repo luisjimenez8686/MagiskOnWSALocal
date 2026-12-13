@@ -1,6 +1,6 @@
 import { APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES } from '../config'
 import { ALL_SPECIES, livesIn, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
-import { SPECIALIST_IDS, type SpecialistId, type TeamState } from '../SpecialistSystem'
+import { SPECIALIST_IDS, specBonus, type SpecialistId, type TeamState } from '../SpecialistSystem'
 import type { PlayableBiomeId } from '../world/biomes'
 
 /**
@@ -46,7 +46,7 @@ export interface SquadStats {
 
 export function newSquadStats(): SquadStats {
   return {
-    maxHp: COMBAT.baseHp, atk: { tracker: COMBAT.baseAtk, vet: COMBAT.baseAtk, photographer: COMBAT.baseAtk, paleontologist: COMBAT.baseAtk },
+    maxHp: COMBAT.baseHp, atk: { tracker: COMBAT.baseAtk, vet: COMBAT.baseAtk, photographer: COMBAT.baseAtk, paleontologist: COMBAT.baseAtk, ranger: COMBAT.baseAtk },
     def: COMBAT.baseDef, crit: COMBAT.baseCrit, critMult: COMBAT.critMult, aps: 1, energyGain: 1, regen: 0, shieldPen: 0, bossRes: 0, airDmg: 0,
   }
 }
@@ -77,9 +77,10 @@ export function computeSquad(team: TeamState, park: ParkCombatBonuses, buffs: Sq
     const m = team.members[id]
     let a = COMBAT.baseAtk * (1 + COMBAT.atkPerLevel * (m.level - 1)) * (1 + COMBAT.atkPerGear * m.gear.gear)
     if (team.leader === id) a *= 1 + COMBAT.leaderBonus
+    a *= 1 + specBonus(m, 1)
     out.atk[id] = a * (1 + park.atk) * focus
   }
-  out.maxHp = Math.round(COMBAT.baseHp * (1 + COMBAT.hpPerLevel * (levels - 4) / 4) * (1 + COMBAT.hpPerOutfit * outfit) * (1 + park.hp))
+  out.maxHp = Math.round(COMBAT.baseHp * (1 + COMBAT.hpPerLevel * (levels - SPECIALIST_IDS.length) / SPECIALIST_IDS.length) * (1 + COMBAT.hpPerOutfit * outfit) * (1 + park.hp))
   out.def = Math.min(COMBAT.defCap, COMBAT.baseDef + COMBAT.defPerOutfit * outfit + park.def)
   out.crit = Math.min(COMBAT.critCap, COMBAT.baseCrit + COMBAT.critPerGadget * gadget + park.crit)
   out.critMult = COMBAT.critMult + park.critDmg
@@ -258,9 +259,11 @@ export class Squad {
   /** Fondos ×1,5 del Flash Estroboscópico y ADN doble del Pulso Sísmico sobre el objetivo actual. */
   doubleDna = false
   autoUltimate = true
+  /** (F5·38) Segundos restantes de Perímetro Seguro del Guardabosques. */
+  perimeter = 0
   /** Segundos de «golpe recibido» (sacudida y destello del escuadrón en el render). */
   hurt = 0
-  readonly timers: Record<SpecialistId, number> = { tracker: 0.2, vet: 0.5, photographer: 0.8, paleontologist: 1.1 }
+  readonly timers: Record<SpecialistId, number> = { tracker: 0.2, vet: 0.5, photographer: 0.8, paleontologist: 1.1, ranger: 1.4 }
   healTimer = COMBAT.vetHealEvery
   flashTimer = COMBAT.weakSpotEvery
   readonly shots: readonly Shot[] = Array.from({ length: SHOT_POOL }, () => ({ active: false, kind: 'dart' as ShotKind, from: 0, to: 0, y: 0, t: 0, crit: false }))
@@ -291,6 +294,7 @@ export class Squad {
     if (this.boost > 0) this.boost -= dt
     if (this.boostCd > 0) this.boostCd -= dt
     if (this.hurt > 0) this.hurt = Math.max(0, this.hurt - dt)
+    if (this.perimeter > 0) this.perimeter = Math.max(0, this.perimeter - dt)
     if (this.shieldTime > 0) {
       this.shieldTime -= dt
       if (this.shieldTime <= 0) this.shield = 0
@@ -313,6 +317,7 @@ export class Squad {
   /** Daño recibido (escudo primero). Devuelve el daño aplicado al HP. */
   takeHit(raw: number, boss: boolean): number {
     let d = raw * (1 - this.stats.def) * (boss ? 1 - this.stats.bossRes : 1)
+    if (this.perimeter > 0) d *= 1 - COMBAT.perimeterReduce
     if (this.shield > 0) {
       const a = Math.min(this.shield, d)
       this.shield -= a

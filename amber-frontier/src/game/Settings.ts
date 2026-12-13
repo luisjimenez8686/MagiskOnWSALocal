@@ -24,6 +24,8 @@ export interface Settings {
   /** Vista del parque: safari en islas con el Rover o recintos clásicos. */
   parkView: 'safari' | 'classic'
   weatherEnabled: boolean
+  /** (F5·43) Burbujas de diálogo del equipo. */
+  banter: boolean
   ambientOn: boolean
   ambientVolume: number
   musicVolume: number
@@ -50,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   officeMode: false,
   parkView: 'safari',
   weatherEnabled: true,
+  banter: true,
   ambientOn: true,
   ambientVolume: 0.35,
   musicVolume: MUSIC.defaultVolume,
@@ -93,6 +96,7 @@ export function parseSettings(raw: unknown): Settings {
     officeMode: bool(r['officeMode'], d.officeMode),
     parkView: r['parkView'] === 'classic' ? 'classic' : 'safari',
     weatherEnabled: bool(r['weatherEnabled'], d.weatherEnabled),
+    banter: bool(r['banter'], d.banter),
     ambientOn: bool(r['ambientOn'], d.ambientOn),
     ambientVolume: num(r['ambientVolume'], d.ambientVolume, 0, 1),
     musicVolume: num(r['musicVolume'], d.musicVolume, 0, 1),

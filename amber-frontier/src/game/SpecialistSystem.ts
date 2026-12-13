@@ -6,19 +6,21 @@ import { ENERGY, SPECIALIST } from './config'
  * el líder va delante y suma +25 % a su propia contribución; los otros tres apoyan detrás.
  * Nadie combate: rastrean, calman, fotografían y extraen ADN.
  */
-export const SPECIALIST_IDS = ['tracker', 'vet', 'photographer', 'paleontologist'] as const
+/** (F5·38) `ranger`: Guardabosques, el 5.º especialista (seguridad del santuario y del grupo). */
+export const SPECIALIST_IDS = ['tracker', 'vet', 'photographer', 'paleontologist', 'ranger'] as const
 export type SpecialistId = (typeof SPECIALIST_IDS)[number]
 
 export const GEAR_SLOTS = ['gear', 'outfit', 'gadget'] as const
 export type GearSlot = (typeof GEAR_SLOTS)[number]
 
-export type AbilityId = 'flare' | 'calmProtocol' | 'burst' | 'scan'
+export type AbilityId = 'flare' | 'calmProtocol' | 'burst' | 'scan' | 'perimeter'
 
 export const ABILITY_OF: Readonly<Record<SpecialistId, AbilityId>> = {
   tracker: 'flare',
   vet: 'calmProtocol',
   photographer: 'burst',
   paleontologist: 'scan',
+  ranger: 'perimeter',
 }
 
 /** Color de acento de cada especialista (UI, retrato, partículas). */
@@ -27,6 +29,7 @@ export const SPECIALIST_COLOR: Readonly<Record<SpecialistId, string>> = {
   vet: '#5eead4',
   photographer: '#fbbf24',
   paleontologist: '#fb923c',
+  ranger: '#93c5fd',
 }
 
 export interface SpecialistState {
@@ -36,6 +39,27 @@ export interface SpecialistState {
   gear: Record<GearSlot, number>
   /** Energía de su habilidad (0–100). */
   energy: number
+  /** (F5·39) Elecciones del árbol en los niveles 5/12/20: 0 sin elegir, 1 rama Campo, 2 rama Santuario. */
+  spec: number[]
+}
+
+/** (F5·39) Rama del árbol: A = Campo (+ataque en combate), B = Santuario (+poder en parque, incubadora y expedición). */
+export type SpecBranch = 1 | 2
+
+/** Suma de los bonos elegidos de una rama. */
+export function specBonus(m: SpecialistState, branch: SpecBranch): number {
+  const table = branch === 1 ? SPECIALIST.specAtk : SPECIALIST.specPower
+  let b = 0
+  m.spec.forEach((v, i) => {
+    if (v === branch) b += table[i] ?? 0
+  })
+  return b
+}
+
+/** Primera elección del árbol disponible y aún sin hacer (índice 0–2), o -1. */
+export function pendingSpec(m: SpecialistState): number {
+  for (let i = 0; i < SPECIALIST.specLevels.length; i++) if ((m.spec[i] ?? 0) === 0 && m.level >= (SPECIALIST.specLevels[i] ?? 99)) return i
+  return -1
 }
 
 export interface TeamState {
@@ -46,7 +70,7 @@ export interface TeamState {
 }
 
 export function newSpecialistState(): SpecialistState {
-  return { level: 1, xp: 0, gear: { gear: 0, outfit: 0, gadget: 0 }, energy: 0 }
+  return { level: 1, xp: 0, gear: { gear: 0, outfit: 0, gadget: 0 }, energy: 0, spec: [0, 0, 0] }
 }
 
 export function newTeamState(): TeamState {
@@ -58,6 +82,7 @@ export function newTeamState(): TeamState {
       vet: newSpecialistState(),
       photographer: newSpecialistState(),
       paleontologist: newSpecialistState(),
+      ranger: newSpecialistState(),
     },
   }
 }
@@ -135,7 +160,7 @@ export class SpecialistSystem {
     const gearTiers = m.gear.gear + m.gear.outfit + m.gear.gadget
     let p = 1 + (m.level - 1) * SPECIALIST.perLevel + gearTiers * SPECIALIST.gearPerTier
     if (this.state.leader === id) p *= 1 + SPECIALIST.leaderBonus
-    return p
+    return p * (1 + specBonus(m, 2))
   }
 
   /** Suma XP; devuelve cuántos niveles subió. */
@@ -161,6 +186,15 @@ export class SpecialistSystem {
       if (this.addXp(id, share) > 0) out.push(id)
     }
     return out
+  }
+
+  /** (F5·39) Elige la rama de la elección `tier` (debe estar desbloqueada y libre). */
+  chooseSpec(id: SpecialistId, tier: number, branch: SpecBranch): boolean {
+    const m = this.state.members[id]
+    if (tier < 0 || tier >= SPECIALIST.specLevels.length) return false
+    if (m.level < (SPECIALIST.specLevels[tier] ?? 99) || (m.spec[tier] ?? 0) !== 0) return false
+    m.spec[tier] = branch
+    return true
   }
 
   canUpgradeGear(id: SpecialistId, slot: GearSlot): boolean {
@@ -249,6 +283,22 @@ export function parseTeam(v: unknown): TeamState {
     s.xp = num(m['xp'], 0, 0, 1e12)
     s.energy = num(m['energy'], 0, 0, ENERGY.max)
     for (const slot of GEAR_SLOTS) s.gear[slot] = Math.floor(num(g[slot], 0, 0, SPECIALIST.maxGearTier))
+    const sp = Array.isArray(m['spec']) ? m['spec'] : []
+    s.spec = [0, 1, 2].map((i) => {
+      const v = sp[i]
+      return v === 1 || v === 2 ? v : 0
+    })
+  }
+  // (F5·38) Partidas sin Guardabosques: llega con el 60 % del nivel medio del equipo.
+  if (typeof members['ranger'] !== 'object' || members['ranger'] === null) {
+    let sum = 0
+    let n = 0
+    for (const id of SPECIALIST_IDS) {
+      if (id === 'ranger') continue
+      sum += base.members[id].level
+      n++
+    }
+    base.members.ranger.level = Math.max(1, Math.floor((sum / Math.max(1, n)) * 0.6))
   }
   return base
 }

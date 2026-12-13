@@ -287,7 +287,7 @@ const renderAtlasPane: TabRender = (root, { world }) => {
   }
 }
 
-/** (F4·36) Crónica Científica de la Dra. Elena Morales. */
+/** (F4·36) Crónica Científica de la Dra. Mar Arce. */
 const renderChroniclePane: TabRender = (root, { world }) => {
   const atlas = world.atlas
   const head = section(t('ui.map.view.chronicle'), 'album')

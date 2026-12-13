@@ -6,7 +6,7 @@ import { BIOME_IDS, type BiomeId } from './biomes'
 
 /**
  * (F4·31–37) Atlas del archipiélago. Lógica pura: niebla de guerra por sectores (4 por bioma), pulsos
- * de avistamiento en vivo (15 min), campamentos base, Crónica Científica de la Dra. Elena Morales y el
+ * de avistamiento en vivo (15 min), campamentos base, Crónica Científica de la Dra. Mar Arce y el
  * «Sector Inexplorado» sembrado por código (p. ej. AMBAR-4092).
  */
 export type Decision = 'none' | 'conservation' | 'genomics' | 'outreach'

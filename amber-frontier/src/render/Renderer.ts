@@ -1,4 +1,4 @@
-import { t } from '../i18n'
+import { t, type TranslationKey } from '../i18n'
 import { COMBAT, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
 import type { GameEvent } from '../game/events/FxEvents'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
@@ -8,6 +8,7 @@ import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/Spe
 import { SPECIES } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { FieldArt } from './FieldArt'
+import { FieldVehicles } from './FieldVehicles'
 import { toonPass } from './backgrounds/toonPass'
 import { ParkRenderer } from './ParkRenderer'
 import { dinoSheets } from './sprites/HdDinosaurs'
@@ -25,6 +26,15 @@ import { WeatherRenderer } from './WeatherRenderer'
 
 /** Píxel del sprite refinado (64x64) donde apoyan los pies. */
 const SPEC_FOOT = 61
+/** (F5·43) Claves de diálogo precalculadas (sin componer cadenas por frame). */
+const BANTER_KEYS: Readonly<Record<SpecialistId, readonly TranslationKey[]>> = (() => {
+  const out = {} as Record<SpecialistId, TranslationKey[]>
+  for (const id of SPECIALIST_IDS) {
+    out[id] = []
+    for (let n = 1; n <= 6; n++) out[id].push(`banter.${id}.${n}` as TranslationKey)
+  }
+  return out
+})()
 const FONT = 'bold 10px "Courier New", monospace'
 const SMALL_FONT = '9px "Courier New", monospace'
 const TOAST_W = 232
@@ -47,6 +57,7 @@ export class Renderer {
   private readonly park = new ParkRenderer()
   private readonly dolls = new SpecialistPaperDollCache()
   private readonly field = new FieldArt()
+  private readonly vehicles = new FieldVehicles()
   private readonly shots = new ProjectilePool()
   private readonly safari = new SafariRenderer()
   /** (19) Burbujas de estado 12x12 horneadas una vez. */
@@ -126,6 +137,8 @@ export class Renderer {
     if (we.active && we.kind === 'convoy') this.field.drawWorldEvent(ctx, we, w.time, w.specialistX(order.length - 1) - 40, 0, exp.walking)
     const underwater = exp.biome === 'coral_lagoon'
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
+    // (F5·42) Todoterreno detrás del grupo (en tierra firme).
+    if (w.hasJeep && !underwater) this.vehicles.drawJeep(ctx, w.specialistX(order.length - 1) - 50, w.time, exp.walking)
     for (let i = order.length - 1; i >= 0; i--) {
       const id = order[i]
       if (!id) continue
@@ -135,7 +148,7 @@ export class Renderer {
       const x = w.specialistX(i) - Math.round(fired * 3) - Math.round(hurt * 14) + (hurt > 0 ? (Math.floor(w.time * 40) % 2) : 0)
       const anim = exp.walking ? 'walk' : this.cheer > 0 ? 'cheer' : fired > 0 ? 'work' : exp.hasEvent && e.active && works(id, e) ? 'work' : 'idle'
       const fps = anim === 'walk' ? 8 : anim === 'work' ? 6 : anim === 'cheer' ? 4 : 3
-      const sheet = this.dolls.sheetFor(id, w.team.member(id))
+      const sheet = this.dolls.sheetFor(id, w.team.member(id), w.wardrobe[id])
       this.drawSheet(ctx, sheet, anim, Math.floor(w.time * fps + i), x, GROUND_Y - SPEC_FOOT, false)
       if (hurt > 0) {
         ctx.globalAlpha = Math.min(0.4, hurt * 2)
@@ -166,6 +179,15 @@ export class Renderer {
       if (i === 0) leaderMark(ctx, x, GROUND_Y - SPEC_FOOT - 4 + (Math.floor(w.time * 2) % 2))
     }
     if (we.active && we.kind !== 'convoy') this.field.drawWorldEvent(ctx, we, w.time, 0, exp.hasEvent ? e.x : w.specialistX(0) + 40, exp.walking)
+    // (F5·42) Dron de reconocimiento sobre el líder.
+    if (w.hasDrone && !underwater) this.vehicles.drawDrone(ctx, w.specialistX(0) + 26, w.time, w.droneSweep)
+    // (F5·43) Burbuja de diálogo del que habla.
+    const bt = w.banter
+    if (bt.left > 0 && w.settings.banter) {
+      const slot = order.indexOf(bt.who)
+      const key = BANTER_KEYS[bt.who][bt.line - 1]
+      if (slot >= 0 && key) this.vehicles.drawBubble(ctx, t(key), w.specialistX(slot), GROUND_Y - SPEC_FOOT - 8, SPECIALIST_COLOR[bt.who])
+    }
     if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w, this.enemyY)
     if (fighting || (exp.hasEvent && e.kind === 'encounter')) this.drawCombatHud(ctx, w)
     this.field.drawRadar(ctx, exp.state, w.time, ctx.canvas.width)

@@ -137,6 +137,8 @@ export type ParkOutcome =
 /** Contexto de un paso del parque (lo rellena GameWorld sin asignar). */
 export interface ParkStep {
   vetPower: number
+  /** (F5·38) Poder del Guardabosques (acelera la resolución automática de incidentes). */
+  rangerPower: number
   fundsMult: number
   raining: boolean
   stars: number
@@ -538,6 +540,13 @@ export class ParkSystem {
     return this.out
   }
 
+  /** (F5·38) Perímetro Seguro del Guardabosques: resuelve el incidente abierto. */
+  secureIncident(): readonly ParkOutcome[] {
+    this.out.length = 0
+    if (this.incident) this.resolveIncident(false)
+    return this.out
+  }
+
   /** Clic del jugador sobre la alerta. */
   clickIncident(): readonly ParkOutcome[] {
     this.out.length = 0
@@ -643,7 +652,9 @@ export class ParkSystem {
       inc.time += dt
       const e = this.state.enclosures[inc.species]
       if (e && inc.kind !== 'breach') e.welfare = Math.max(5, e.welfare - INCIDENTS.drainPerSecond * dt)
-      if (inc.time >= PARK.incidentAutoSeconds) this.resolveIncident(false)
+      // (F5·38) El Guardabosques acude antes que nadie: cuanto más fuerte, antes lo resuelve solo.
+      const auto = PARK.incidentAutoSeconds / (1 + PARK.rangerAutoPerPower * Math.max(0, step.rangerPower))
+      if (inc.time >= auto) this.resolveIncident(false)
     }
     this.updateVisitors(dt, step.stars)
     const visitors = 1 + REPUTATION.visitorsPerStar * step.stars

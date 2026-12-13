@@ -45,6 +45,10 @@ export const ENERGY = {
 } as const
 
 export const SPECIALIST = {
+  /** (F5·39) Árbol de especialización: niveles de cada elección y bonos de las ramas A (Campo) y B (Santuario). */
+  specLevels: [5, 12, 20] as readonly number[],
+  specAtk: [0.1, 0.15, 0.25] as readonly number[],
+  specPower: [0.08, 0.12, 0.2] as readonly number[],
   /** XP para pasar del nivel n al n+1: base * n^curve. */
   xpBase: 120,
   xpCurve: 2.2,
@@ -149,6 +153,8 @@ export const PARK = {
   incidentChancePerSecond: 1 / 240,
   /** Segundos que tarda el Veterinario en calmarlo solo (modo idle). */
   incidentAutoSeconds: 9,
+  /** (F5·38) Cada punto de poder del Guardabosques resuelve los incidentes solos un 35 % antes. */
+  rangerAutoPerPower: 0.35,
   incidentBonusFunds: 40,
   /** Tras resolver un incidente, el recinto recupera este bienestar. */
   incidentWelfareRestore: 18,
@@ -523,7 +529,11 @@ export const COMBAT = {
     vet: [0.4, 0.8],
     photographer: [0.5, 0.7],
     paleontologist: [0.8, 0.6],
-  } as Readonly<Record<'tracker' | 'vet' | 'photographer' | 'paleontologist', readonly [number, number]>>,
+    ranger: [0.55, 0.8],
+  } as Readonly<Record<'tracker' | 'vet' | 'photographer' | 'paleontologist' | 'ranger', readonly [number, number]>>,
+  /** (F5·38) Perímetro Seguro: 15 s con −50 % de daño recibido. */
+  perimeterSeconds: 15,
+  perimeterReduce: 0.5,
   /** Explorador: aturdimiento (s) en críticos. */
   stunOnCrit: 0.6,
   /** Veterinario: cura % de HP cada N s y sedante (-15 % ATK/DEF del objetivo durante N s). */
@@ -752,3 +762,29 @@ export const SECTOR_FX: Readonly<Record<'rich' | 'wild' | 'calm' | 'ancient', We
   calm: { funds: 0, dna: 0, xp: 0.1, atk: 0, enemyAtk: -0.1, rare: 0, luck: 0 },
   ancient: { funds: 0, dna: 0.15, xp: 0, atk: 0, enemyAtk: 0, rare: 0, luck: 1 },
 }
+
+/** (F5·42) Vehículos del grupo: todoterreno de campo y dron de reconocimiento. */
+export const VEHICLES = {
+  /** El todoterreno llega con el santuario de nivel 2: +10 % de velocidad entre encuentros. */
+  jeepParkLevel: 2,
+  jeepSpeed: 0.1,
+  /** El dron llega con 6 sectores cartografiados: radar +2 cada 10 s de marcha. */
+  droneSectors: 6,
+  droneEvery: 10,
+  droneRadar: 2,
+} as const
+
+/** (F5·43) Sinergias de pareja: nivel = umbrales (5/12/20) que superan ambos; bono por nivel. */
+export const SYNERGY = {
+  levels: [5, 12, 20] as readonly number[],
+  patrolRare: 0.02,
+  bioarchiveDna: 0.05,
+  reportFunds: 0.04,
+  rescueEnemyAtk: -0.03,
+  fieldXp: 0.05,
+  /** Diálogos: cada cuánto (s, aleatorio entre min y max) y cuánto dura la burbuja. */
+  banterMin: 45,
+  banterMax: 90,
+  banterLife: 5,
+  banterLines: 6,
+} as const

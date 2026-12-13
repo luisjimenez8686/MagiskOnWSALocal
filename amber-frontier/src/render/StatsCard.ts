@@ -36,7 +36,7 @@ export function renderStatsCard(world: GameWorld): HTMLCanvasElement {
   // Equipo a x3.
   SPECIALIST_IDS.forEach((id, i) => {
     const m = world.team.member(id)
-    const p = specialistPortrait(id, m.gear)
+    const p = specialistPortrait(id, { ...m.gear, ...world.wardrobe[id] })
     ctx.fillStyle = '#24312d'
     ctx.fillRect(18 + i * 60, 58, 56, 74)
     ctx.drawImage(p, 0, 0, 32, 32, 22 + i * 60, 60, 48, 48)

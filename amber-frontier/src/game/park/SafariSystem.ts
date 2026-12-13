@@ -8,9 +8,10 @@ const HALF_W = { small: 26, medium: 40, large: 56, huge: 70 } as const
 /** Fase del recorrido del Rover. */
 export type SafariPhase = 'drive' | 'arrive' | 'out' | 'tasks' | 'back' | 'leave'
 /** Tarea de cada especialista junto a un dinosaurio. */
-export type SafariTask = 'feed' | 'checkup' | 'photo' | 'sample'
+/** (F5·38) `patrol`: el Guardabosques vigila el perímetro de la isla. */
+export type SafariTask = 'feed' | 'checkup' | 'photo' | 'sample' | 'patrol'
 export const TASK_OF: Readonly<Record<SpecialistId, SafariTask>> = {
-  tracker: 'feed', vet: 'checkup', photographer: 'photo', paleontologist: 'sample',
+  tracker: 'feed', vet: 'checkup', photographer: 'photo', paleontologist: 'sample', ranger: 'patrol',
 }
 /** Grupo de la isla para su cartel. */
 export type IslandKind = 'herbivore' | 'carnivore' | 'flyer' | 'swimmer' | 'mixed' | 'lab'
@@ -197,6 +198,13 @@ export class SafariSystem {
             const side = !two && j >= 2 ? 1 : -1
             const half = !d ? 40 : d.station === 0 ? 84 : d.station > 0 ? 42 : HALF_W[SPECIES[d.species].size]
             m.goalX = (d?.x ?? m.x) + side * (half + 14 + (j % 2) * 26)
+            // (F5·38) El Guardabosques vigila desde fuera del grupo, del lado del Rover.
+            if (m.id === 'ranger') {
+              m.target = 0
+              const d0 = this.dinos[0]
+              const h0 = !d0 ? 40 : d0.station === 0 ? 84 : d0.station > 0 ? 42 : HALF_W[SPECIES[d0.species].size]
+              m.goalX = (d0?.x ?? m.x) - (h0 + 14 + 58)
+            }
             m.walking = true
             m.working = false
           })

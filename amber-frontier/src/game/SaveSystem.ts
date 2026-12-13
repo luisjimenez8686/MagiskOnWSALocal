@@ -4,6 +4,7 @@ import { parseUniqueState, type UniqueState } from './progression/UniqueSystem'
 import { parseResources, type ResourceState } from './sanctuary/Resources'
 import { SAVE } from './config'
 import { parseAtlas, type AtlasState } from './world/AtlasSystem'
+import { parseWardrobe, type WardrobeState } from './progression/Wardrobe'
 import { parseExpedition, posInt, type ExpeditionState } from './ExpeditionSystem'
 import { parseIncubator, type IncubatorState } from './IncubatorSystem'
 import { parsePark, type ParkState } from './ParkSystem'
@@ -51,6 +52,8 @@ export interface SaveData {
   resources: ResourceState
   /** v7: atlas del archipiélago (Fase 4). */
   atlas: AtlasState
+  /** v7: guardarropa cosmético (Fase 5; sobrevive a la Nueva Reserva). */
+  wardrobe: WardrobeState
 }
 
 export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
@@ -90,6 +93,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     uniques: parseUniqueState(o['uniques']),
     resources: parseResources(o['resources']),
     atlas: parseAtlas(o['atlas']),
+    wardrobe: parseWardrobe(o['wardrobe']),
   }
 }
 

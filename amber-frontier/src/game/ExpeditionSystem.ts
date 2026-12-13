@@ -218,6 +218,8 @@ export class ExpeditionSystem {
   private flareQueued = false
   /** (F3·26) Efecto del clima en el daño enemigo y en las variantes raras (lo fija GameWorld). */
   weatherEnemyAtk = 0
+  /** (F5·42) Velocidad extra entre encuentros (todoterreno). */
+  speedBonus = 0
   weatherRare = 0
   private readonly out: ExpeditionOutcome[] = []
 
@@ -345,7 +347,7 @@ export class ExpeditionSystem {
     if (!e.active) {
       // Transición: el escuadrón avanza hasta el siguiente dinosaurio de la cola.
       this.walking = true
-      const speed = QUEUE_GAP / COMBAT.transition
+      const speed = (QUEUE_GAP / COMBAT.transition) * (1 + this.speedBonus)
       const step = Math.min(speed * dt, Math.max(0, e.x - stopX))
       e.x -= step
       this.distance += step
@@ -646,6 +648,12 @@ export class ExpeditionSystem {
         sq.doubleDna = true
         this.attack('paleontologist', COMBAT.ultQuakeDamage / COMBAT.role.paleontologist[0])
         this.splashNext += atk * COMBAT.ultQuakeDamage * COMBAT.splash
+        break
+      case 'ranger':
+        // (F5·38) Perímetro Seguro: el grupo recibe la mitad de daño y el objetivo queda aturdido.
+        sq.perimeter = COMBAT.perimeterSeconds
+        e.stun = COMBAT.ultNetStun * 0.5
+        this.attack('ranger')
         break
     }
     this.out.push({ type: 'ultimate', id: this.leader, x })

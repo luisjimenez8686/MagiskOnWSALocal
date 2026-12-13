@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState } from './AlbumSystem'
-import { ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
+import { SYNERGY, VEHICLES, ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { computeSquad, defeatValue, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type SquadBuffs } from './combat/Combat'
 import { BAIT, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
@@ -24,13 +24,15 @@ import type { LoadedGame, SaveData } from './SaveSystem'
 import { SAVE } from './config'
 import { DEFAULT_SETTINGS, type Settings } from './Settings'
 import {
-  ABILITY_OF, gearUpgradeCost, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
+  ABILITY_OF, gearUpgradeCost, type SpecBranch, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
   type GearSlot, type SpecialistId,
 } from './SpecialistSystem'
 import { vocalFamily } from './speciesCatalog'
 import { ALL_SPECIES, perSpecies, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type BodySize, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
 import { BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
+import { SYNERGIES, synergyLevel } from './progression/Synergy'
+import { newWardrobe, PALETTE_COUNT, type WardrobeState } from './progression/Wardrobe'
 import { AtlasSystem, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
@@ -114,6 +116,8 @@ export class GameWorld {
   readonly weather: WeatherSystem
   /** (F3·27) Terreno interactivo de la expedición. */
   readonly terrain: TerrainSystem
+  /** (F5·41) Guardarropa cosmético. */
+  wardrobe: WardrobeState = newWardrobe()
   /** (F4) Atlas del archipiélago. */
   readonly atlas: AtlasSystem
   /** (F4) Efectos combinados de clima, campamento, avistamiento, sector sembrado y decisión final. */
@@ -140,7 +144,7 @@ export class GameWorld {
   private readonly offlineKills: Record<SpeciesId, number> = perSpecies(() => 0)
   /** Con la ventana oculta (1 Hz) los eventos del mundo no avanzan. */
   private hidden = false
-  private readonly parkStep: ParkStep = { vetPower: 1, fundsMult: 1, raining: false, stars: 0, night: false }
+  private readonly parkStep: ParkStep = { vetPower: 1, rangerPower: 1, fundsMult: 1, raining: false, stars: 0, night: false }
   /** Informe de producción ausente pendiente de mostrar (la UI lo consume). */
   offlineReport: OfflineReport | null = null
 
@@ -364,6 +368,7 @@ export class GameWorld {
 
     const ps = this.parkStep
     ps.vetPower = this.powers.vet
+    ps.rangerPower = this.team.power('ranger')
     ps.fundsMult = this.fundsMult
     ps.raining = this.weather.raining
     ps.stars = this.stars
@@ -419,7 +424,10 @@ export class GameWorld {
 
   private everySecond(now: number): void {
     this.atlasSecond()
-    this.refreshSquad()
+    this.vehicleSecond()
+    this.banterSecond()
+    // Recalcula efectos (sinergias por nivel) y el escuadrón.
+    this.applyWeatherFx()
     this.safari.setRoster(this.park.species(this.rosterBuf))
     // (21) Vocalizaciones del Parque: un dinosaurio que ruge o se exhibe puede llamar.
     if (!this.hidden && this.mode === 'park' && this.rng() < ETHOLOGY.vocalChance) {
@@ -846,6 +854,7 @@ export class GameWorld {
       const en = this.park.state.enclosures[o.species]
       switch (o.task) {
         case 'feed':
+        case 'patrol':
         case 'checkup': {
           if (en) en.welfare = Math.min(100, en.welfare + SAFARI.welfarePerTask)
           const funds = Math.round(SAFARI.fundsPerTask * tier * this.fundsMult)
@@ -1009,6 +1018,19 @@ export class GameWorld {
       const m = SECTOR_FX[sec.mod]
       fx.funds += m.funds; fx.dna += m.dna; fx.xp += m.xp; fx.enemyAtk += m.enemyAtk; fx.rare += m.rare; fx.luck += m.luck
     }
+    // (F5·43) Sinergias de pareja.
+    const tm = this.team.state
+    for (const s of SYNERGIES) {
+      const lv = synergyLevel(tm, s.a, s.b)
+      if (lv === 0) continue
+      if (s.id === 'patrol') fx.rare += lv * SYNERGY.patrolRare
+      else if (s.id === 'bioarchive') fx.dna += lv * SYNERGY.bioarchiveDna
+      else if (s.id === 'report') fx.funds += lv * SYNERGY.reportFunds
+      else if (s.id === 'rescue') fx.enemyAtk += lv * SYNERGY.rescueEnemyAtk
+      else fx.xp += lv * SYNERGY.fieldXp
+    }
+    // (F5·42) Todoterreno.
+    this.expedition.speedBonus = this.hasJeep ? VEHICLES.jeepSpeed : 0
     // (F4·36) Decisión final de la Crónica.
     const d = this.atlas.state.decision
     if (d === 'genomics') fx.dna += ATLAS.decisionDna
@@ -1061,6 +1083,46 @@ export class GameWorld {
   }
 
   private chronicleTimer = 0
+
+  /** (F5·42) Todoterreno de campo (santuario de nivel 2). */
+  get hasJeep(): boolean {
+    return this.park.state.level >= VEHICLES.jeepParkLevel
+  }
+
+  /** (F5·42) Dron de reconocimiento (6 sectores cartografiados). */
+  get hasDrone(): boolean {
+    return this.atlas.totalSectors() >= VEHICLES.droneSectors
+  }
+
+  private droneTimer: number = VEHICLES.droneEvery
+  /** Segundos desde el último barrido del dron (el render dibuja el cono mientras es < 1). */
+  droneSweep = 9
+
+  private vehicleSecond(): void {
+    if (this.droneSweep < 9) this.droneSweep++
+    if (!this.hasDrone || this.mode !== 'expedition' || !this.expedition.walking) return
+    this.droneTimer--
+    if (this.droneTimer > 0) return
+    this.droneTimer = VEHICLES.droneEvery
+    this.droneSweep = 0
+    this.handleExpedition(this.expedition.addRadar(VEHICLES.droneRadar))
+  }
+
+  /** (F5·43) Burbuja de diálogo activa: quién habla, qué línea y cuánto le queda. */
+  readonly banter = { who: 'tracker' as SpecialistId, line: 0, left: 0 }
+  private banterTimer: number = SYNERGY.banterMin
+
+  private banterSecond(): void {
+    if (this.banter.left > 0) this.banter.left--
+    if (!this.settings.banter || this.hidden) return
+    this.banterTimer--
+    if (this.banterTimer > 0) return
+    this.banterTimer = SYNERGY.banterMin + Math.floor(this.rng() * (SYNERGY.banterMax - SYNERGY.banterMin))
+    const who = SPECIALIST_IDS[Math.floor(this.rng() * SPECIALIST_IDS.length)] ?? 'tracker'
+    this.banter.who = who
+    this.banter.line = 1 + Math.floor(this.rng() * SYNERGY.banterLines)
+    this.banter.left = SYNERGY.banterLife
+  }
 
   /** (F4·34) Construye o mejora el campamento base de un bioma. */
   buildCamp(b: BiomeId): BuyResult {
@@ -1166,6 +1228,11 @@ export class GameWorld {
       case 'scan':
         this.team.startScan()
         break
+      case 'perimeter':
+        // (F5·38) Perímetro Seguro: 15 s de −50 % de daño y el incidente abierto queda resuelto.
+        this.expedition.squad.perimeter = COMBAT.perimeterSeconds
+        this.handlePark(this.park.secureIncident())
+        break
     }
     this.toasts.push(t(`ability.${ability}.name`), t(`ability.${ability}.text`), SPECIALIST_COLOR[id], 3)
     this.events.push({ type: 'ability', id: ability })
@@ -1192,6 +1259,31 @@ export class GameWorld {
   private spend(cost: number): boolean {
     if (this.funds < cost) return false
     this.funds -= cost
+    return true
+  }
+
+  /** (F5·41) Guardarropa: siguiente paleta del chaleco. */
+  cyclePalette(id: SpecialistId): void {
+    const c = this.wardrobe[id]
+    c.palette = (c.palette + 1) % PALETTE_COUNT
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  setPalette(id: SpecialistId, p: number): void {
+    this.wardrobe[id].palette = Math.max(0, Math.min(PALETTE_COUNT - 1, Math.floor(p)))
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  setHideHat(id: SpecialistId, v: boolean): void {
+    this.wardrobe[id].hideHat = v
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (F5·39) Elección del árbol de especialización. */
+  chooseSpec(id: SpecialistId, tier: number, branch: SpecBranch): boolean {
+    if (!this.team.chooseSpec(id, tier, branch)) return false
+    this.refreshSquad()
+    this.events.push({ type: 'progressChanged' })
     return true
   }
 
@@ -1431,6 +1523,7 @@ export class GameWorld {
       uniques: this.uniques.state,
       resources: this.resources,
       atlas: this.atlas.state,
+      wardrobe: this.wardrobe,
     }
   }
 
@@ -1457,6 +1550,7 @@ export class GameWorld {
     this.uniques.reload()
     this.resources = g.resources
     this.atlas.state = g.atlas
+    this.wardrobe = g.wardrobe
     this.chronicleComplete = this.atlas.complete
     this.weather.enabled = g.settings.weatherEnabled
     this.mode = g.mode

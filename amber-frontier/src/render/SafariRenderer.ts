@@ -164,7 +164,7 @@ export class SafariRenderer {
       ctx.beginPath()
       ctx.rect(left, 0, ROVER_W * 2, door)
       ctx.clip()
-      this.doll(ctx, dolls.sheetFor(m.id, w.team.member(m.id)), 'idle', 0, left + sx * 2 + 2, door + 30 - SPEC_FOOT - 3, false)
+      this.doll(ctx, dolls.sheetFor(m.id, w.team.member(m.id), w.wardrobe[m.id]), 'idle', 0, left + sx * 2 + 2, door + 30 - SPEC_FOOT - 3, false)
       ctx.restore()
     }
     ctx.drawImage(sub ? this.subArt(frame) : this.roverArt(frame, night), left, vTop)
@@ -180,7 +180,7 @@ export class SafariRenderer {
       const x = Math.round(m.x - cam)
       const anim = m.walking ? 'walk' : m.working ? 'work' : 'idle'
       const fps = anim === 'walk' ? 8 : anim === 'work' ? 6 : 3
-      this.doll(ctx, dolls.sheetFor(m.id, w.team.member(m.id)), anim, Math.floor(w.time * fps + i), x, GROUND_Y - SPEC_FOOT, m.dir === -1)
+      this.doll(ctx, dolls.sheetFor(m.id, w.team.member(m.id), w.wardrobe[m.id]), anim, Math.floor(w.time * fps + i), x, GROUND_Y - SPEC_FOOT, m.dir === -1)
       if (this.aquaticAt(s, m.x)) {
         // Traje de buceo: casco y burbujas.
         const hy = GROUND_Y - SPEC_FOOT + HELMET_HEAD_Y

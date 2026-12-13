@@ -24,7 +24,22 @@ export interface GearTiers {
   gear: number
   outfit: number
   gadget: number
+  /** (F5·41) Paleta del chaleco (0 = la propia) y sombrero oculto. */
+  palette: number
+  hideHat: boolean
 }
+
+/** (F5·41) 8 paletas del guardarropa: [chaleco, sombra, brillo]; la 0 usa la del especialista. */
+export const PALETTES: readonly (readonly [string, string, string] | null)[] = [
+  null,
+  ['#15803d', '#14532d', '#4ade80'],
+  ['#b45309', '#78350f', '#fbbf24'],
+  ['#0e7490', '#164e63', '#22d3ee'],
+  ['#b91c1c', '#7f1d1d', '#f87171'],
+  ['#334155', '#0f172a', '#64748b'],
+  ['#a16207', '#713f12', '#fde047'],
+  ['#e2e8f0', '#94a3b8', '#ffffff'],
+]
 
 interface Pose {
   oy: number
@@ -56,6 +71,15 @@ const LOOKS: Readonly<Record<SpecialistId, Look>> = {
   vet: { skin: '#f1c27d', skinShade: '#d39e5c', hair: '#7c2d12', hairDark: '#431407', iris: '#166534', shirt: '#5eead4', vest: '#f8fafc', vestDark: '#cbd5e1', vestLight: '#ffffff', pants: '#334155', boots: '#1e293b' },
   photographer: { skin: '#ffdbac', skinShade: '#e7b98a', hair: '#facc15', hairDark: '#a16207', iris: '#1d4ed8', shirt: '#fef3c7', vest: '#b45309', vestDark: '#78350f', vestLight: '#f59e0b', pants: '#57534e', boots: '#292524' },
   paleontologist: { skin: '#8d5524', skinShade: '#6b3e18', hair: '#d6d3d1', hairDark: '#78716c', iris: '#292524', shirt: '#fde68a', vest: '#a16207', vestDark: '#713f12', vestLight: '#ca8a04', pants: '#6b5a45', boots: '#3f2d1d' },
+  ranger: { skin: '#e0ac69', skinShade: '#b9854a', hair: '#3b2416', hairDark: '#1f130b', iris: '#14532d', shirt: '#d6c08f', vest: '#475569', vestDark: '#334155', vestLight: '#94a3b8', pants: '#57534e', boots: '#292524' },
+}
+
+/** Aspecto con la paleta del guardarropa aplicada (se calcula al hornear, nunca por frame). */
+function lookOf(id: SpecialistId, t: GearTiers): Look {
+  const base = LOOKS[id]
+  const p = PALETTES[t.palette]
+  if (!p) return base
+  return { ...base, vest: p[0], vestDark: p[1], vestLight: p[2] }
 }
 
 /** Color del metal/acento según el tier (gris → plata → azul → violeta → ámbar → oro). */
@@ -64,12 +88,17 @@ const accent = (tier: number): string => TIER_ACCENT[Math.max(0, Math.min(5, tie
 
 // ---------------------------------------------------------------- capas
 
-function drawLegs(ctx: Ctx2D, l: Look, p: Pose): void {
+function drawLegs(ctx: Ctx2D, l: Look, t: GearTiers, p: Pose): void {
   const s = p.stride
   ostroke(ctx, 14, 24, 14 - s, 28, 3, l.pants)
   orect(ctx, 12 - s, 28, 4, 2, l.boots)
   ostroke(ctx, 18, 24, 18 + s, 28, 3, l.pants)
   orect(ctx, 17 + s, 28, 4, 2, l.boots)
+  // (F5·40) Botas de caña alta con ribete (atuendo 3+).
+  if (t.outfit >= 3) {
+    fill(ctx, 13 - s, 27, 3, 1, accent(t.outfit))
+    fill(ctx, 17 + s, 27, 3, 1, accent(t.outfit))
+  }
 }
 
 function drawTorso(ctx: Ctx2D, id: SpecialistId, l: Look, t: GearTiers, p: Pose): void {
@@ -101,6 +130,18 @@ function drawTorso(ctx: Ctx2D, id: SpecialistId, l: Look, t: GearTiers, p: Pose)
   }
   fill(ctx, 12, 24 + oy, 9, 1, '#44403c') // cinturón
   px(ctx, 16, 24 + oy, accent(t.outfit))
+  // (F5·40) Piezas visibles: bolsa de cinturón (herramienta 2+), funda (herramienta 4+), insignia
+  // (gadget 2+), parche de hombro con radio (gadget 4+); el Guardabosques lleva siempre su placa.
+  if (t.gear >= 2) orect(ctx, 19, 23 + oy, 2, 2, '#78350f')
+  if (t.gear >= 4) px(ctx, 20, 23 + oy, accent(t.gear))
+  if (t.gadget >= 2 || id === 'ranger') {
+    px(ctx, 14, 20 + oy, id === 'ranger' ? '#fde047' : accent(t.gadget))
+    if (id === 'ranger') {
+      px(ctx, 13, 20 + oy, '#ca8a04')
+      px(ctx, 14, 21 + oy, '#ca8a04')
+    }
+  }
+  if (t.gadget >= 4) fill(ctx, 12, 19 + oy, 1, 2, accent(t.gadget))
 }
 
 function drawEyes(ctx: Ctx2D, l: Look, p: Pose): void {
@@ -161,12 +202,40 @@ function drawHair(ctx: Ctx2D, id: SpecialistId, l: Look, oy: number): void {
     case 'paleontologist':
       // Barba corta canosa (se dibuja tras la cara en faceExtra).
       break
+    case 'ranger':
+      // Pelo corto por detrás.
+      ooval(ctx, 11, 12 + oy, 2, 3, l.hair)
+      break
   }
+}
+
+/** (F5·41) Sin sombrero: el pelo de cada especialista a la vista. */
+function drawBareHair(ctx: Ctx2D, id: SpecialistId, l: Look, oy: number): void {
+  ooval(ctx, 16, 6 + oy, 7, 4, l.hair, 7 + oy)
+  fill(ctx, 9, 7 + oy, 4, 3, l.hair)
+  fill(ctx, 19, 7 + oy, id === 'paleontologist' ? 2 : 4, 1, l.hair)
+  px(ctx, 14, 4 + oy, l.hairDark)
+  if (id === 'photographer') fill(ctx, 19, 8 + oy, 4, 2, l.hair)
 }
 
 function drawHeadwear(ctx: Ctx2D, id: SpecialistId, l: Look, t: GearTiers, oy: number): void {
   const tier = t.outfit
+  if (t.hideHat) {
+    drawBareHair(ctx, id, l, oy)
+    return
+  }
   switch (id) {
+    case 'ranger': {
+      // Sombrero de campaña: ala plana ancha y copa con pellizco; banda con el color del tier.
+      fill(ctx, 8, 7 + oy, 17, 2, '#a3895b')
+      orect(ctx, 8, 7 + oy, 17, 1, '#8b7349')
+      ooval(ctx, 16, 4 + oy, 5, 3, '#b49a68', 6 + oy)
+      px(ctx, 16, 1 + oy, '#8b7349')
+      fill(ctx, 11, 6 + oy, 11, 1, tier >= 3 ? accent(tier) : '#57534e')
+      if (tier >= 5) px(ctx, 13, 5 + oy, '#fde047')
+      fill(ctx, 9, 9 + oy, 3, 2, l.hair)
+      break
+    }
     case 'tracker':
       if (tier <= 1) {
         // Pañuelo verde.
@@ -300,6 +369,20 @@ function drawTool(ctx: Ctx2D, id: SpecialistId, l: Look, t: GearTiers, p: Pose):
       }
       break
     }
+    case 'ranger': {
+      // Radio portátil: al trabajar la lleva a la boca y la linterna barre (tier 3+: linterna).
+      const talk = w >= 0
+      frontArm(ctx, l, sleeve, 21, talk ? 14 + oy : 23 + oy)
+      const ry = talk ? 10 + oy : 20 + oy
+      orect(ctx, 20, ry, 3, 5, '#1f2937')
+      fill(ctx, 22, ry - 3, 1, 3, '#111827')
+      px(ctx, 21, ry + 1, w === 1 || w === 3 ? '#4ade80' : accent(tier))
+      if (tier >= 3 && !talk) {
+        orect(ctx, 23, ry + 2, 3, 2, '#334155')
+        px(ctx, 26, ry + 2, '#fef9c3')
+      }
+      break
+    }
     case 'paleontologist': {
       // Piqueta: golpea en la fase de trabajo; tier = color del metal.
       const up = w === 0 || w === 2
@@ -322,18 +405,40 @@ function drawTool(ctx: Ctx2D, id: SpecialistId, l: Look, t: GearTiers, p: Pose):
 function drawGadgetBack(ctx: Ctx2D, id: SpecialistId, t: GearTiers, p: Pose): void {
   const tier = t.gadget
   const oy = p.oy
+  const l = lookOf(id, t)
+  // (F5·40) Mochila de campo (atuendo 2+) y saco de dormir enrollado encima (atuendo 4+).
+  if (t.outfit >= 2) {
+    orect(ctx, 8, 17 + oy, 5, 7, l.vestDark)
+    fill(ctx, 9, 19 + oy, 3, 1, l.vest)
+    if (t.outfit >= 4) {
+      ooval(ctx, 10, 16 + oy, 4, 2, '#65a30d')
+      fill(ctx, 9, 16 + oy, 1, 1, accent(t.outfit))
+    }
+  }
+  if (id === 'ranger') {
+    // Cuerda enrollada a la cadera; con gadget 3+ mochila de radio con antena.
+    ostroke(ctx, 13, 19 + oy, 11, 24 + oy, 3, l.vestDark)
+    px(ctx, 11, 25 + oy, l.skin)
+    if (tier >= 1) ooval(ctx, 10, 23 + oy, 2, 2, '#d6c08f')
+    if (tier >= 3) {
+      orect(ctx, 8, 16 + oy, 4, 6, '#334155')
+      fill(ctx, 9, 11 + oy, 1, 5, '#111827')
+      px(ctx, 9, 10 + oy, '#f87171')
+    }
+    return
+  }
   // Brazo trasero (siempre).
   if (id === 'paleontologist' && tier >= 1) {
     // Maletín de ADN en la mano trasera; tier 3+ con vial brillante.
-    ostroke(ctx, 13, 19 + oy, 11, 24 + oy, 3, LOOKS.paleontologist.shirt)
+    ostroke(ctx, 13, 19 + oy, 11, 24 + oy, 3, l.shirt)
     orect(ctx, 7, 24 + oy, 6, 4, '#475569')
     fill(ctx, 9, 23 + oy, 2, 1, '#1f2937')
     px(ctx, 8, 25 + oy, accent(tier))
     if (tier >= 3) fill(ctx, 11, 25 + oy, 1, 2, '#4ade80')
     return
   }
-  ostroke(ctx, 13, 19 + oy, 11, 24 + oy, 3, id === 'vet' ? LOOKS.vet.vestDark : LOOKS[id].vestDark)
-  px(ctx, 11, 25 + oy, LOOKS[id].skin)
+  ostroke(ctx, 13, 19 + oy, 11, 24 + oy, 3, l.vestDark)
+  px(ctx, 11, 25 + oy, l.skin)
   if (id === 'tracker' && tier >= 1) {
     // Bolsa de cebos a la cadera y red plegada a la espalda (tier 3+).
     orect(ctx, 10, 23 + oy, 3, 3, '#a16207')
@@ -361,10 +466,10 @@ function drawDrone(ctx: Ctx2D, t: GearTiers, p: Pose): void {
 }
 
 function pose(id: SpecialistId, t: GearTiers, p: Pose): (ctx: Ctx2D) => void {
-  const l = LOOKS[id]
+  const l = lookOf(id, t)
   return (ctx) => {
     drawGadgetBack(ctx, id, t, p)
-    drawLegs(ctx, l, p)
+    drawLegs(ctx, l, t, p)
     drawTorso(ctx, id, l, t, p)
     drawHead(ctx, id, l, t, p)
     drawTool(ctx, id, l, t, p)
