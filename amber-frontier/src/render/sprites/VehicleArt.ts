@@ -8,8 +8,12 @@ import { createCanvas, ctx2d, px, type Ctx2D } from './pixelArt'
  * con barra antivuelco y barra de luces, rueda de repuesto, esnórquel y antena con banderín.
  * Se hornea una vez por fotograma/variante (nunca por frame) a resolución nativa y se amplía ×2.
  */
-export const ROVER_W = 66
-export const ROVER_H = 38
+export const ROVER_W = 118
+export const ROVER_H = 44
+/** Centros (px nativos) de los 4 asientos en hilera, de atrás hacia delante (18 px entre cabezas). */
+export const ROVER_SEATS: readonly number[] = [23, 41, 59, 77]
+/** Altura (px nativos desde arriba) del borde de la puerta: lo que asoma por encima se ve sentado. */
+export const ROVER_DOOR_Y = 23
 
 const SAND = '#ecc47c'
 const SAND_D = '#c9954d'
@@ -43,52 +47,54 @@ function wheel(ctx: Ctx2D, cx: number, cy: number, f: number): void {
 }
 
 function draw(ctx: Ctx2D, f: number, lights: boolean): void {
-  const bob = f === 1 ? 1 : 0
+  const b = f === 1 ? 1 : 0
+  const D = ROVER_DOOR_Y + b
   // Antena con banderín ámbar.
-  fill(ctx, 9, 1 + bob, 1, 14, STEEL)
-  fill(ctx, 10, 1 + bob, 4, 3, AMBER)
+  fill(ctx, 9, 3 + b, 1, 18, STEEL)
+  fill(ctx, 10, 3 + b, 4, 3, AMBER)
   // Rueda de repuesto trasera.
-  ooval(ctx, 4, 20 + bob, 4, 6, TIRE)
-  fill(ctx, 3, 19 + bob, 2, 3, STEEL_L)
-  // Barra antivuelco con barra de luces.
-  orect(ctx, 15, 7 + bob, 3, 12, STEEL)
-  orect(ctx, 35, 7 + bob, 3, 12, STEEL)
-  orect(ctx, 14, 5 + bob, 25, 3, STEEL)
-  for (let i = 0; i < 4; i++) orect(ctx, 17 + i * 5, 2 + bob, 4, 3, lights ? '#fef3c7' : AMBER, '#7c2d12')
-  // Asientos.
-  orect(ctx, 20, 12 + bob, 5, 7, '#7c4a2d', '#3b2414')
-  orect(ctx, 30, 12 + bob, 5, 7, '#7c4a2d', '#3b2414')
+  ooval(ctx, 4, D + 4, 4, 6, TIRE)
+  fill(ctx, 3, D + 3, 2, 3, STEEL_L)
+  // Barra antivuelco alta (por encima de las cabezas) con barra de luces; techo abierto.
+  orect(ctx, 12, 4 + b, 3, D - 2 - b, STEEL)
+  orect(ctx, 89, 4 + b, 3, D - 2 - b, STEEL)
+  orect(ctx, 11, 3 + b, 82, 3, STEEL)
+  for (let i = 0; i < 7; i++) orect(ctx, 22 + i * 9, b, 5, 3, lights ? '#fef3c7' : AMBER, '#7c2d12')
+  // Respaldos de los 4 asientos en hilera.
+  for (const x of ROVER_SEATS) orect(ctx, x + 5, D - 7, 3, 8, '#7c4a2d', '#3b2414')
   // Parabrisas abatible y esnórquel.
-  ostroke(ctx, 43, 18 + bob, 46, 8 + bob, 2, STEEL)
-  otri(ctx, 44, 17 + bob, 47, 9 + bob, 48, 17 + bob, GLASS, '#0e7490')
-  ostroke(ctx, 41, 22 + bob, 41, 10 + bob, 2, '#2d3340')
-  // Carrocería: caja trasera, puerta y capó inclinado.
-  orect(ctx, 6, 17 + bob, 42, 12, SAND, SAND_E)
-  otri(ctx, 47, 17 + bob, 47, 29 + bob, 62, 29 + bob, SAND, SAND_E)
-  orect(ctx, 47, 19 + bob, 14, 10, SAND, SAND_E)
-  fill(ctx, 48, 19 + bob, 13, 1, '#f8dca6')
-  fill(ctx, 7, 18 + bob, 40, 1, '#f8dca6')
+  ostroke(ctx, 94, D + 1, 97, D - 9, 2, STEEL)
+  otri(ctx, 95, D, 98, D - 8, 99, D, GLASS, '#0e7490')
+  ostroke(ctx, 92, D + 5, 92, D - 7, 2, '#2d3340')
+  // Carrocería larga: caja, puertas y capó inclinado.
+  orect(ctx, 6, D, 93, 12, SAND, SAND_E)
+  otri(ctx, 98, D, 98, D + 12, 113, D + 12, SAND, SAND_E)
+  orect(ctx, 98, D + 2, 14, 10, SAND, SAND_E)
+  fill(ctx, 99, D + 2, 13, 1, '#f8dca6')
+  fill(ctx, 7, D + 1, 91, 1, '#f8dca6')
+  // Juntas de las puertas (una por asiento).
+  for (const x of [32, 50, 68, 86]) fill(ctx, x, D + 2, 1, 9, SAND_D)
   // Franja turquesa con filete ámbar.
-  fill(ctx, 7, 23 + bob, 54, 3, TEAL)
-  fill(ctx, 7, 26 + bob, 54, 1, AMBER)
-  fill(ctx, 7, 22 + bob, 54, 1, TEAL_E)
+  fill(ctx, 7, D + 6, 105, 3, TEAL)
+  fill(ctx, 7, D + 9, 105, 1, AMBER)
+  fill(ctx, 7, D + 5, 105, 1, TEAL_E)
   // Emblema: gota de ámbar con helecho.
-  ooval(ctx, 30, 20 + bob, 3, 3, AMBER, Infinity, '#7c2d12')
-  px(ctx, 29, 19 + bob, '#fde68a')
-  px(ctx, 30, 21 + bob, '#3f7d20')
-  px(ctx, 31, 20 + bob, '#3f7d20')
+  ooval(ctx, 59, D + 3, 3, 3, AMBER, Infinity, '#7c2d12')
+  px(ctx, 58, D + 2, '#fde68a')
+  px(ctx, 59, D + 4, '#3f7d20')
+  px(ctx, 60, D + 3, '#3f7d20')
   // Rejilla, parachoques con cabrestante y faro redondo.
-  orect(ctx, 60, 20 + bob, 3, 8, STEEL, '#1f2430')
-  for (let y = 21; y < 27; y += 2) px(ctx, 61, y + bob, '#1f2430')
-  orect(ctx, 57, 28 + bob, 8, 3, STEEL_L, '#3b4250')
-  ooval(ctx, 58, 21 + bob, 2, 2, lights ? '#fffbeb' : '#fde047', Infinity, '#713f12')
-  // Pasos de rueda oscuros y barro.
-  ooval(ctx, 16, 29 + bob, 9, 5, SAND_D, 29 + bob, SAND_E)
-  ooval(ctx, 50, 29 + bob, 9, 5, SAND_D, 29 + bob, SAND_E)
-  for (const [x, y] of [[9, 28], [24, 27], [37, 28], [56, 27], [44, 28]] as const) px(ctx, x, y + bob, '#8a5a2b')
+  orect(ctx, 111, D + 3, 3, 8, STEEL, '#1f2430')
+  for (let y = 4; y < 10; y += 2) px(ctx, 112, D + y, '#1f2430')
+  orect(ctx, 108, D + 11, 8, 3, STEEL_L, '#3b4250')
+  ooval(ctx, 109, D + 4, 2, 2, lights ? '#fffbeb' : '#fde047', Infinity, '#713f12')
+  // Pasos de rueda y barro.
+  ooval(ctx, 20, D + 12, 9, 5, SAND_D, D + 12, SAND_E)
+  ooval(ctx, 98, D + 12, 9, 5, SAND_D, D + 12, SAND_E)
+  for (const [x, y] of [[9, 11], [34, 10], [48, 11], [72, 10], [84, 11], [106, 10]] as const) px(ctx, x, D + y, '#8a5a2b')
   // Ruedas.
-  wheel(ctx, 16, 30, f)
-  wheel(ctx, 50, 30, f)
+  wheel(ctx, 20, ROVER_DOOR_Y + 13, f)
+  wheel(ctx, 98, ROVER_DOOR_Y + 13, f)
 }
 
 /** Fotograma 0/1 del Rover (luces encendidas de noche). Ampliado ×2. */
