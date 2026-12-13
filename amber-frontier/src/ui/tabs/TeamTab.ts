@@ -9,6 +9,7 @@ import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
 import { portraitImg, specialistPortraitUrl } from '../portraits'
 import { parkBonusBlock } from '../parkBonus'
+import { resourcesBlock } from '../resources'
 import type { TabRender } from '../types'
 
 /** Equipo: nivel, energía, habilidad, líder y mejoras de equipo de campo de cada especialista. */
@@ -23,6 +24,8 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     toggle(t('hud.autoLvlTip'), world.expedition.state.autoAdvance, (v) => world.setAutoAdvance(v)),
   )
   root.append(top)
+  const res = resourcesBlock(world)
+  root.append(res.root)
   const bonus = parkBonusBlock(world)
   root.append(bonus.root)
 
@@ -84,6 +87,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     })
   }
   return () => {
+    res.update()
     bonus.update()
     for (const u of updaters) u()
   }

@@ -610,6 +610,11 @@ export const SAFARI = {
   welfarePerTask: 4,
   /** Valor de la foto de safari para el Álbum (0-100). */
   photoValue: 72,
+  /** Un Laboratorio de incubación cada N islas. */
+  labEvery: 3,
+  /** Laboratorio: segundos de incubación que suma la revisión de los huevos y raciones de la despensa. */
+  labEggSeconds: 180,
+  labRations: 6,
 } as const
 
 /**
@@ -619,4 +624,29 @@ export const SAFARI = {
 export const UNIQUES = {
   chance: { normal: 0.0001, elite: 0.002, boss: 0.012, fossil: 0.0015, safari: 0.0005 } as Readonly<Record<'normal' | 'elite' | 'boss' | 'fossil' | 'safari', number>>,
   tierWeight: { rare: 62, epic: 28, legendary: 9, mythic: 1 } as Readonly<Record<'rare' | 'epic' | 'legendary' | 'mythic', number>>,
+} as const
+
+/** Recursos de campo: raciones para el escuadrón, madera y piedra para construir el santuario. */
+export const RESOURCES = {
+  start: { rations: 30, wood: 25, stone: 15 },
+  /** El escuadrón come 1 ración por cada N s de combate; sin raciones pelea con −25 % de daño. */
+  eatEvery: 60,
+  hungryAtk: 0.25,
+  /** Cosecha al terminar una isla del safari, por ambiente. */
+  harvest: {
+    land: { rations: 3, wood: 4, stone: 2 },
+    aviary: { rations: 2, wood: 3, stone: 1 },
+    aquatic: { rations: 4, wood: 0, stone: 3 },
+  },
+  /** Expedición: por oleada superada y por nivel completado. */
+  wave: { rations: 0, wood: 1, stone: 1 },
+  level: { rations: 5, wood: 5, stone: 5 },
+  /** Comprar raciones en la Tableta. */
+  buyAmount: 10,
+  buyCost: 150,
+  /** Coste extra de construir: cerca (por nivel actual) y nivel del Parque. */
+  fenceWood: 8,
+  fenceStone: 5,
+  parkWood: 30,
+  parkStone: 25,
 } as const

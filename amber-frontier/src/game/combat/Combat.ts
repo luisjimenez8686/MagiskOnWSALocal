@@ -1,4 +1,4 @@
-import { APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK } from '../config'
+import { APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES } from '../config'
 import { ALL_SPECIES, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { SPECIALIST_IDS, type SpecialistId, type TeamState } from '../SpecialistSystem'
 import type { PlayableBiomeId } from '../world/biomes'
@@ -55,6 +55,8 @@ export function newSquadStats(): SquadStats {
 export interface SquadBuffs {
   /** Foco del Escuadrón (Pomodoro): +ATK. */
   focus: boolean
+  /** Sin raciones: −25 % de daño. */
+  hungry: boolean
 }
 
 /** Estadísticas reales del escuadrón (escribe en `out`, sin asignar). */
@@ -68,7 +70,7 @@ export function computeSquad(team: TeamState, park: ParkCombatBonuses, buffs: Sq
     outfit += m.gear.outfit
     gadget += m.gear.gadget
   }
-  const focus = buffs.focus ? 1 + PARK_COMBAT.focusAtk : 1
+  const focus = (buffs.focus ? 1 + PARK_COMBAT.focusAtk : 1) * (buffs.hungry ? 1 - RESOURCES.hungryAtk : 1)
   for (const id of SPECIALIST_IDS) {
     const m = team.members[id]
     let a = COMBAT.baseAtk * (1 + COMBAT.atkPerLevel * (m.level - 1)) * (1 + COMBAT.atkPerGear * m.gear.gear)

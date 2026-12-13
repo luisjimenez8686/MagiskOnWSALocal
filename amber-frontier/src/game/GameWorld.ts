@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState } from './AlbumSystem'
-import { COMBAT, GENOME, MORPHS, PARK_COMBAT, SAFARI, UNLOCK } from './config'
+import { COMBAT, GENOME, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { computeSquad, defeatValue, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type SquadBuffs } from './combat/Combat'
 import { BAIT, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
@@ -39,7 +39,8 @@ import { WeatherSystem } from './world/WeatherSystem'
  * Lógica pura (sin DOM ni Electron). Las dos vistas, Expedición y Parque, se simulan SIEMPRE a la vez;
  * el modo solo decide cuál se dibuja y recibe clics (se alterna en 1 clic).
  */
-import { SafariSystem, type SafariOutcome } from './park/SafariSystem'
+import { SafariSystem, type IslandEnv, type SafariOutcome } from './park/SafariSystem'
+import { fenceMaterials, newResourceState, parkMaterials, type ResourceState } from './sanctuary/Resources'
 import { newUniqueState, UNIQUE_TIER_COLOR, UniqueSystem, type UniqueSource } from './progression/UniqueSystem'
 
 export type GameMode = 'expedition' | 'park'
@@ -63,7 +64,7 @@ function ambientFor(mode: GameMode, biome: PlayableBiomeId): AmbientKind {
   return biome === 'amber_canyon' ? 'dust' : biome === 'coral_lagoon' ? 'bubbles' : 'spores'
 }
 
-export type BuyResult = 'ok' | 'funds' | 'max' | 'locked'
+export type BuyResult = 'ok' | 'funds' | 'max' | 'locked' | 'materials'
 
 /** Caja de clic del dron perdido (centro a esta altura sobre el suelo). */
 export const DRONE_ALTITUDE = 70
@@ -125,7 +126,9 @@ export class GameWorld {
   readonly genome = new GenomeSystem(newGenome())
   /** (Combate F3) Foco del Escuadrón tras un Pomodoro: segundos restantes. */
   focusLeft = 0
-  private readonly squadBuffs: SquadBuffs = { focus: false }
+  private readonly squadBuffs: SquadBuffs = { focus: false, hungry: false }
+  /** Raciones, madera y piedra. */
+  resources: ResourceState = newResourceState()
   private readonly offlineKills: Record<SpeciesId, number> = perSpecies(() => 0)
   /** Con la ventana oculta (1 Hz) los eventos del mundo no avanzan. */
   private hidden = false
@@ -237,6 +240,7 @@ export class GameWorld {
   refreshSquad(): void {
     const sq = this.expedition.squad
     this.squadBuffs.focus = this.focusLeft > 0
+    this.squadBuffs.hungry = this.resources.rations <= 0
     const pb = this.park.getParkCombatBonuses()
     this.uniques.applyCombat(pb)
     computeSquad(this.team.state, pb, this.squadBuffs, sq.stats)
@@ -332,6 +336,7 @@ export class GameWorld {
     const wasWalking = this.expedition.walking
     const before = this.expedition.distance
     this.handleExpedition(this.expedition.update(dt, this.powers))
+    if (this.expedition.hasEvent && this.expedition.event.kind === 'encounter' && this.expedition.event.active) this.eat(dt)
     const scrolled = this.expedition.distance - before
     if (this.mode === 'expedition' && scrolled > 0) {
       this.particles.scroll(scrolled)
@@ -641,6 +646,7 @@ export class GameWorld {
           break
         }
         case 'stage':
+          this.addResources(RESOURCES.wave.rations, RESOURCES.wave.wood, RESOURCES.wave.stone, this.specialistX(0), false)
           this.handleWorld(this.worldEvents.stageDone())
           this.events.push({ type: 'progressChanged' })
           break
@@ -697,6 +703,7 @@ export class GameWorld {
           if (show) this.floats.spawn(`+${o.amount}`, this.specialistX(1), GROUND_Y - 70, '#86efac')
           break
         case 'complete': {
+          this.addResources(RESOURCES.level.rations, RESOURCES.level.wood, RESOURCES.level.stone, this.specialistX(0), show)
           this.handleWorld(this.worldEvents.stageDone())
           this.earn(o.funds)
           this.teamXp(o.xp)
@@ -747,13 +754,70 @@ export class GameWorld {
     this.events.push({ type: 'progressChanged' })
   }
 
+  /** Cosecha de una isla del safari según su ambiente. */
+  private harvest(env: Exclude<IslandEnv, 'lab'>, x: number, show: boolean): void {
+    const h = RESOURCES.harvest[env]
+    this.addResources(h.rations, h.wood, h.stone, x, show)
+  }
+
+  /** Suma raciones, madera y piedra (con texto flotante si se ve). */
+  addResources(rations: number, wood: number, stone: number, x: number, show: boolean): void {
+    const r = this.resources
+    const wasHungry = r.rations <= 0
+    r.rations += rations
+    r.wood += wood
+    r.stone += stone
+    if (wasHungry && r.rations > 0) this.refreshSquad()
+    if (show && rations + wood + stone > 0) {
+      this.floats.spawn(t('float.resources', { r: rations, w: wood, s: stone }), x, GROUND_Y - 100, '#bef264')
+    }
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Compra raciones con fondos. */
+  buyRations(): BuyResult {
+    if (!this.spend(RESOURCES.buyCost)) return 'funds'
+    this.addResources(RESOURCES.buyAmount, 0, 0, 0, false)
+    return 'ok'
+  }
+
+  /** El escuadrón come mientras combate. */
+  private eat(dt: number): void {
+    const r = this.resources
+    r.eatTimer += dt
+    if (r.eatTimer < RESOURCES.eatEvery) return
+    r.eatTimer -= RESOURCES.eatEvery
+    if (r.rations <= 0) return
+    r.rations--
+    if (r.rations === 0) {
+      this.toasts.push(t('toast.hungry'), t('toast.hungryText'), '#ef4444', 6)
+      this.refreshSquad()
+    }
+  }
+
   /** Tareas del safari: alimentar, revisión, foto y muestra de ADN junto a cada dinosaurio. */
   private handleSafari(list: readonly SafariOutcome[]): void {
     const show = this.mode === 'park' && !this.hidden
     const sx = this.safari.camX
     for (const o of list) {
       if (o.type === 'island') {
-        if (show && this.safari.dinos[0]) this.events.push({ type: 'vocal', family: vocalFamily(this.safari.dinos[0].species) })
+        const d0 = this.safari.dinos[0]
+        if (show && d0 && d0.station < 0) this.events.push({ type: 'vocal', family: vocalFamily(d0.species) })
+        continue
+      }
+      if (o.type === 'harvest') {
+        this.harvest(o.env, o.x - sx, show)
+        continue
+      }
+      if (o.type === 'lab') {
+        if (o.station === 0) {
+          const egg = this.incubator.current
+          if (egg) egg.progress += SAFARI.labEggSeconds
+          if (show) this.floats.spawn(t('float.labEggs'), o.x - sx, GROUND_Y - 80, '#fde68a')
+        } else {
+          this.addResources(SAFARI.labRations, 0, 0, o.x - sx, show)
+        }
+        if (show) this.particles.goldenAura(o.x - sx, GROUND_Y - 30, 14, 10)
         continue
       }
       const tier = 1 + RARITIES.indexOf(SPECIES[o.species].rarity) * 0.5
@@ -972,7 +1036,11 @@ export class GameWorld {
     const e = this.park.enclosure(id)
     if (!e) return 'locked'
     if (e.fence >= 5) return 'max'
+    const mat = fenceMaterials(e.fence)
+    if (this.resources.wood < mat.wood || this.resources.stone < mat.stone) return 'materials'
     if (!this.spend(fenceUpgradeCost(e.fence))) return 'funds'
+    this.resources.wood -= mat.wood
+    this.resources.stone -= mat.stone
     this.park.upgradeFence(id)
     this.events.push({ type: 'progressChanged' })
     return 'ok'
@@ -981,7 +1049,11 @@ export class GameWorld {
   upgradePark(): BuyResult {
     const cost = parkLevelCost(this.park.state.level)
     if (cost === null) return 'max'
+    const mat = parkMaterials(this.park.state.level)
+    if (this.resources.wood < mat.wood || this.resources.stone < mat.stone) return 'materials'
     if (!this.spend(cost)) return 'funds'
+    this.resources.wood -= mat.wood
+    this.resources.stone -= mat.stone
     this.park.upgradeLevel()
     this.toasts.push(t('toast.parkLevel', { level: this.park.state.level }), t(`parkLevel.${this.park.state.level}` as TranslationKey), '#f59e0b', 5)
     this.events.push({ type: 'progressChanged' })
@@ -1147,6 +1219,7 @@ export class GameWorld {
       prestige: this.prestige,
       genome: this.genome.state,
       uniques: this.uniques.state,
+      resources: this.resources,
     }
   }
 
@@ -1171,6 +1244,7 @@ export class GameWorld {
     this.genome.state = g.genome
     this.uniques.state = g.uniques
     this.uniques.reload()
+    this.resources = g.resources
     this.weather.enabled = g.settings.weatherEnabled
     this.mode = g.mode
     this.ambient.setKind(ambientFor(this.mode, this.expedition.biome))

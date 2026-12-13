@@ -126,3 +126,70 @@ export function headlightBeam(): HTMLCanvasElement {
   ctx.fill()
   return c
 }
+
+/**
+ * «Ámbar Nautilo»: submarino de investigación (diseño propio) para las lagunas marinas del safari.
+ * Casco ámbar con franja turquesa, cúpula de cristal larga (se ve a los 4 sentados), ojos de buey,
+ * periscopio, foco delantero y hélice trasera (2 fotogramas). Mismo ancho y asientos que el Rover.
+ */
+export const SUB_HULL_Y = 27
+
+function drawSub(ctx: Ctx2D, f: number): void {
+  const H = SUB_HULL_Y
+  // Hélice trasera.
+  fill(ctx, 1, H + 6, 4, 2, STEEL)
+  if (f === 0) {
+    orect(ctx, 0, H, 2, 7, STEEL_L)
+    orect(ctx, 0, H + 8, 2, 7, STEEL_L)
+  } else {
+    orect(ctx, 0, H + 4, 2, 7, STEEL_L)
+  }
+  // Timones.
+  otri(ctx, 6, H - 4, 14, H + 2, 6, H + 2, TEAL)
+  otri(ctx, 6, H + 18, 14, H + 12, 6, H + 12, TEAL)
+  // Casco.
+  ooval(ctx, 58, H + 9, 54, 12, AMBER)
+  oval(ctx, 58, H + 6, 50, 5, '#fbbf24')
+  fill(ctx, 10, H + 11, 96, 3, TEAL)
+  fill(ctx, 10, H + 14, 96, 1, TEAL_E)
+  // Ojos de buey.
+  for (const x of [30, 50, 70, 90]) {
+    ooval(ctx, x, H + 4, 3, 3, STEEL)
+    oval(ctx, x, H + 4, 2, 2, GLASS)
+    px(ctx, x - 1, H + 3, '#ffffff')
+  }
+  // Cúpula de cristal (translúcida: deja ver a los que van sentados).
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, 0, ROVER_W, H)
+  ctx.clip()
+  ctx.globalAlpha = 0.3
+  oval(ctx, 52, H, 44, 18, GLASS)
+  ctx.globalAlpha = 1
+  ctx.strokeStyle = '#1a1c2c'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.ellipse(52, H, 44, 18, 0, Math.PI, 0)
+  ctx.stroke()
+  ctx.restore()
+  for (const x of [32, 50, 68]) fill(ctx, x, H - 16, 1, 16, '#64748b')
+  fill(ctx, 20, H - 12, 3, 2, '#ffffffaa')
+  // Periscopio y foco.
+  fill(ctx, 96, H - 12, 2, 12, STEEL)
+  orect(ctx, 96, H - 14, 6, 3, STEEL)
+  ooval(ctx, 112, H + 8, 3, 3, '#fef3c7')
+  // Emblema de gota de ámbar.
+  ooval(ctx, 58, H + 12, 3, 3, '#fde68a')
+}
+
+/** Fotograma 0/1 del submarino, ampliado ×2. */
+export function submarineSprite(frame: number): HTMLCanvasElement {
+  const c = createCanvas(ROVER_W, ROVER_H)
+  drawSub(ctx2d(c), frame)
+  toonPass(c, 'mid')
+  const out = createCanvas(ROVER_W * 2, ROVER_H * 2)
+  const o = ctx2d(out)
+  o.imageSmoothingEnabled = false
+  o.drawImage(c, 0, 0, out.width, out.height)
+  return out
+}

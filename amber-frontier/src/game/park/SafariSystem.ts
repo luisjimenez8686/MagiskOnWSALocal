@@ -13,7 +13,14 @@ export const TASK_OF: Readonly<Record<SpecialistId, SafariTask>> = {
   tracker: 'feed', vet: 'checkup', photographer: 'photo', paleontologist: 'sample',
 }
 /** Grupo de la isla para su cartel. */
-export type IslandKind = 'herbivore' | 'carnivore' | 'flyer' | 'swimmer' | 'mixed'
+export type IslandKind = 'herbivore' | 'carnivore' | 'flyer' | 'swimmer' | 'mixed' | 'lab'
+/** Ambiente de la isla: terrestre, aviario (voladores), laguna marina (nadadores) o laboratorio. */
+export type IslandEnv = 'land' | 'aviary' | 'aquatic' | 'lab'
+
+interface IslandPlan {
+  env: IslandEnv
+  species: readonly SpeciesId[]
+}
 
 export interface SafariMember {
   id: SpecialistId
@@ -30,6 +37,8 @@ export interface SafariMember {
 
 export interface SafariDino {
   species: SpeciesId
+  /** Puesto del laboratorio (0 incubadora, 1 despensa) en vez de un dinosaurio. */
+  station: number
   /** x del mundo (centro). */
   x: number
   dir: 1 | -1
@@ -40,6 +49,8 @@ export interface SafariDino {
 export type SafariOutcome =
   | { type: 'task'; task: SafariTask; species: SpeciesId; x: number }
   | { type: 'island'; index: number; kind: IslandKind }
+  | { type: 'lab'; station: number; x: number }
+  | { type: 'harvest'; env: Exclude<IslandEnv, 'lab'>; x: number }
 
 /**
  * Recorrido del parque en islas (lógica pura, sin DOM). El Rover cruza un puente, aparca, el equipo
@@ -60,7 +71,8 @@ export class SafariSystem {
   }))
   readonly dinos: SafariDino[] = []
   kind: IslandKind = 'mixed'
-  private groups: SpeciesId[][] = []
+  private plan: IslandPlan[] = [{ env: 'lab', species: [] }]
+  env: IslandEnv = 'lab'
   private readonly out: SafariOutcome[] = []
   private width = 1280
   private signature = ''
@@ -75,16 +87,37 @@ export class SafariSystem {
     return i * (SAFARI.islandW + SAFARI.bridgeW)
   }
 
-  /** Grupos de especies a partir del santuario, ordenados por dieta (2 por isla). */
+  /**
+   * Plan de islas a partir del santuario: terrestres (herbívoros y carnívoros), aviarios (voladores)
+   * y lagunas marinas (nadadores), 2 especies por isla; cada 3 islas, el Laboratorio de incubación.
+   */
   setRoster(species: readonly SpeciesId[]): void {
     const sig = species.join(',')
     if (sig === this.signature) return
     this.signature = sig
-    const order = ['herbivore', 'carnivore', 'flyer', 'swimmer'] as const
-    const sorted = [...species].sort((a, b) => order.indexOf(SPECIES[a].diet) - order.indexOf(SPECIES[b].diet))
-    this.groups = []
-    for (let i = 0; i < sorted.length; i += SAFARI.dinosPerIsland) this.groups.push(sorted.slice(i, i + SAFARI.dinosPerIsland))
-    this.fillIsland()
+    const land = species.filter((id) => SPECIES[id].diet === 'herbivore').concat(species.filter((id) => SPECIES[id].diet === 'carnivore'))
+    const air = species.filter((id) => SPECIES[id].diet === 'flyer')
+    const sea = species.filter((id) => SPECIES[id].diet === 'swimmer')
+    const groups: IslandPlan[] = []
+    const chunk = (list: readonly SpeciesId[], env: IslandEnv): void => {
+      for (let i = 0; i < list.length; i += SAFARI.dinosPerIsland) groups.push({ env, species: list.slice(i, i + SAFARI.dinosPerIsland) })
+    }
+    chunk(land, 'land')
+    chunk(air, 'aviary')
+    chunk(sea, 'aquatic')
+    this.plan = []
+    groups.forEach((g, i) => {
+      this.plan.push(g)
+      if (i % SAFARI.labEvery === SAFARI.labEvery - 1) this.plan.push({ env: 'lab', species: [] })
+    })
+    if (this.plan.length === 0 || this.plan[this.plan.length - 1]?.env !== 'lab') this.plan.push({ env: 'lab', species: [] })
+    if (this.phase === 'drive' || this.phase === 'arrive') this.fillIsland()
+  }
+
+  /** Ambiente de la isla `i` (para el escenario y el vehículo). */
+  envAt(i: number): IslandEnv {
+    const n = this.plan.length
+    return this.plan[((i % n) + n) % n]?.env ?? 'land'
   }
 
   resize(width: number): void {
@@ -95,26 +128,32 @@ export class SafariSystem {
     return this.dinos.length > 0
   }
 
-  /** Grupo que toca en la isla `i`. */
-  private group(i: number): readonly SpeciesId[] {
-    const n = this.groups.length
-    return n === 0 ? [] : this.groups[i % n] ?? []
-  }
-
   private parkX(i: number): number {
     return SafariSystem.islandStart(i) + 150
   }
 
   private fillIsland(): void {
     this.dinos.length = 0
-    const g = this.group(this.island)
+    const n = this.plan.length
+    const plan = this.plan[this.island % n] ?? { env: 'lab' as const, species: [] }
+    this.env = plan.env
     const s = SafariSystem.islandStart(this.island)
-    g.forEach((species, k) => {
-      this.dinos.push({ species, x: s + 360 + k * 270, dir: k === 0 ? -1 : 1, progress: 0, happy: 0 })
+    if (plan.env === 'lab') {
+      this.dinos.push({ species: 'triceratops', station: 0, x: s + 360, dir: -1, progress: 0, happy: 0 })
+      this.dinos.push({ species: 'triceratops', station: 1, x: s + 600, dir: 1, progress: 0, happy: 0 })
+      this.kind = 'lab'
+      return
+    }
+    plan.species.forEach((species, k) => {
+      this.dinos.push({ species, station: -1, x: s + 360 + k * 270, dir: k === 0 ? -1 : 1, progress: 0, happy: 0 })
     })
-    const d0 = g[0]
-    const diets = new Set(g.map((id) => SPECIES[id].diet))
+    const d0 = plan.species[0]
+    const diets = new Set(plan.species.map((id) => SPECIES[id].diet))
     this.kind = !d0 ? 'mixed' : diets.size === 1 ? SPECIES[d0].diet : 'mixed'
+  }
+
+  get isLab(): boolean {
+    return this.env === 'lab'
   }
 
   private cameraTarget(): number {
@@ -156,7 +195,7 @@ export class SafariSystem {
             const d = this.dinos[m.target]
             const j = two ? i % 2 : i
             const side = !two && j >= 2 ? 1 : -1
-            const half = d ? HALF_W[SPECIES[d.species].size] : 40
+            const half = !d ? 40 : d.station >= 0 ? 30 : HALF_W[SPECIES[d.species].size]
             m.goalX = (d?.x ?? m.x) + side * (half + 14 + (j % 2) * 26)
             m.walking = true
             m.working = false
@@ -185,15 +224,17 @@ export class SafariSystem {
           d.progress = Math.min(1, d.progress + (dt * speed) / SAFARI.taskSeconds)
           if (d.progress >= 1) {
             d.happy = 2.5
+            if (d.station >= 0) this.out.push({ type: 'lab', station: d.station, x: d.x })
             for (const m of this.members) {
               if (this.dinos[m.target] !== d) continue
               m.working = false
-              this.out.push({ type: 'task', task: TASK_OF[m.id], species: d.species, x: d.x })
+              if (d.station < 0) this.out.push({ type: 'task', task: TASK_OF[m.id], species: d.species, x: d.x })
             }
           }
         }
         if (done) {
           this.phase = 'back'
+          if (this.env !== 'lab') this.out.push({ type: 'harvest', env: this.env, x: this.roverX })
           this.members.forEach((m, i) => {
             m.goalX = this.roverX - 60 + i * 18
             m.walking = true

@@ -7,6 +7,8 @@ import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
 import { parkBonusBlock } from '../parkBonus'
+import { resourcesBlock } from '../resources'
+import { fenceMaterials, parkMaterials } from '../../game/sanctuary/Resources'
 import type { TabRender } from '../types'
 
 function costLabel(btn: HTMLButtonElement, cost: number): void {
@@ -37,6 +39,8 @@ export const renderParkTab: TabRender = (root, { world }) => {
   const visitorsLine = el('div', 'tb-small tb-muted')
   head.append(levelLine, levelText, income, upRow, incident, starsLine, factors, visitorsLine)
   root.append(head)
+  const res = resourcesBlock(world)
+  root.append(res.root)
   const bonus = parkBonusBlock(world)
   root.append(bonus.root)
 
@@ -116,8 +120,11 @@ export const renderParkTab: TabRender = (root, { world }) => {
         setDisabled(fenceBtn, true)
       } else {
         const cost = fenceUpgradeCost(e.fence)
+        const mat = fenceMaterials(e.fence)
         costLabel(fenceBtn, cost)
-        setDisabled(fenceBtn, world.funds < cost)
+        fenceBtn.title = t('ui.res.cost', { w: mat.wood, s: mat.stone })
+        setText(fenceLabel, `${t(low ? 'ui.park.fenceLow' : 'ui.park.fence', { level: e.fence, req: def.fenceReq })} · ${t('ui.res.cost', { w: mat.wood, s: mat.stone })}`)
+        setDisabled(fenceBtn, world.funds < cost || world.resources.wood < mat.wood || world.resources.stone < mat.stone)
       }
     })
   }
@@ -126,6 +133,7 @@ export const renderParkTab: TabRender = (root, { world }) => {
 
   return () => {
     bonus.update()
+    res.update()
     const lvl = park.state.level
     setText(levelLine, t('ui.park.level', { level: lvl, max: PARK.maxParkLevel }))
     setText(levelText, t(`parkLevel.${lvl}` as TranslationKey))
@@ -136,9 +144,10 @@ export const renderParkTab: TabRender = (root, { world }) => {
       setText(upBtn, t('ui.max'))
       setDisabled(upBtn, true)
     } else {
-      setText(upLabel, t('ui.park.nextLevel', { name: t(`parkLevel.${lvl + 1}` as TranslationKey) }))
+      const mat = parkMaterials(lvl)
+      setText(upLabel, `${t('ui.park.nextLevel', { name: t(`parkLevel.${lvl + 1}` as TranslationKey) })} · ${t('ui.res.cost', { w: mat.wood, s: mat.stone })}`)
       costLabel(upBtn, cost)
-      setDisabled(upBtn, world.funds < cost)
+      setDisabled(upBtn, world.funds < cost || world.resources.wood < mat.wood || world.resources.stone < mat.stone)
     }
     const inc = park.incident
     incident.hidden = inc === null

@@ -89,7 +89,7 @@ export class Renderer {
       if (s.weatherEnabled) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       this.drawExpedition(ctx, w)
     } else if (s.parkView === 'safari') {
-      this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart)
+      this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart, this.helmet)
       if (s.weatherEnabled) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       const inc = w.park.incident
       if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)

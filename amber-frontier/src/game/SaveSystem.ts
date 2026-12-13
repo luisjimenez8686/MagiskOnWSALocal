@@ -1,6 +1,7 @@
 import { parseGenome, type GenomeState } from './sanctuary/Genome'
 import { parseAlbum, type AlbumState } from './AlbumSystem'
 import { parseUniqueState, type UniqueState } from './progression/UniqueSystem'
+import { parseResources, type ResourceState } from './sanctuary/Resources'
 import { SAVE } from './config'
 import { parseExpedition, posInt, type ExpeditionState } from './ExpeditionSystem'
 import { parseIncubator, type IncubatorState } from './IncubatorSystem'
@@ -45,6 +46,8 @@ export interface SaveData {
   genome: GenomeState
   /** v6: hallazgos únicos. */
   uniques: UniqueState
+  /** v6: raciones, madera y piedra. */
+  resources: ResourceState
 }
 
 export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
@@ -82,6 +85,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     prestige: parsePrestige(o['prestige']),
     genome: parseGenome(o['genome']),
     uniques: parseUniqueState(o['uniques']),
+    resources: parseResources(o['resources']),
   }
 }
 
