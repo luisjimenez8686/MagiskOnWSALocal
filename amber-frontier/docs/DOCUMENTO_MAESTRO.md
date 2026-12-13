@@ -97,14 +97,14 @@ HD, horizonte de ciudades, Bastión ni textos medievales.
 | `ExpeditionSystem.ts` | Tramos, eventos del camino (huella, nido, fósil, encuentro) y barra de Calma/Estrés. |
 | `ParkSystem.ts` | Recintos (bienestar, cerca, atractivo), fondos/min, nivel del parque, incidentes de contención. **Exhibición**: caben 2–10 recintos a la vista (120 px mín. cada uno); se muestran los de más atractivo y el resto queda «en reserva» (cuenta igual para fondos e incidentes). |
 | `IncubatorSystem.ts` | ADN por especie, cola de huevos, incubación con minutos de enfoque, variantes raras. |
-| `speciesCatalog.ts` | 33 especies (tabla compacta `ROWS`: rareza, dieta, bioma, tamaño, atractivo, velocidad); ADN, incubación, cerca mínima y resistencia salen de la rareza. `perSpecies()` crea los registros por especie. |
-| `world/biomes.ts` | 6 biomas declarados (2 jugables en el MVP). |
+| `speciesCatalog.ts` | 43 especies, 10 de ellas reptiles marinos y peces de la Laguna con dieta `swimmer` (tabla compacta `ROWS`: rareza, dieta, bioma, tamaño, atractivo, velocidad); ADN, incubación, cerca mínima y resistencia salen de la rareza. `perSpecies()` crea los registros por especie. |
+| `world/biomes.ts` | 6 biomas declarados; 3 jugables: Valle de Helechos, Cañón de Ámbar y Laguna de Coral (se abre con 4 expediciones completadas; eventos huella 1, nido 2, fósil 3, encuentro 5; clima despejado o niebla). |
 | `PomodoroSystem.ts` | Foco 25 min (reloj real) → descanso 5 min. |
-| `GameWorld.ts` | Une todos los sistemas. Simula SIEMPRE expedición y parque a la vez; `mode` solo decide qué se dibuja y recibe clics (`toggleMode()` en 1 clic). Habilidades (manuales y automáticas), compras, clics con hit-testing por posición base, guardado/carga y producción ausente. |
+| `GameWorld.ts` | Une todos los sistemas. Simula SIEMPRE expedición y parque a la vez; `mode` solo decide qué se dibuja y recibe clics (`toggleMode()` en 1 clic). Habilidades (manuales y automáticas), compras, clics con hit-testing por posición base, guardado/carga y producción ausente. Nadadores a 40 px sobre el suelo en la expedición y a 24 px en los tanques del parque (`SWIM_ALTITUDE`, `TANK_SWIM_ALTITUDE`); aviso al abrirse la Laguna. |
 | `AlbumSystem.ts` | Álbum de Campo: especies vistas, fotos, mejor foto y momentos (idle, comiendo, rugiendo, lluvia). |
 | `progression/` | `StreakSystem` (racha diaria: 5 min activos o 3 rescates/eclosiones; +5 %/día, tope +35 %), `OfflineSystem` (fondos ausentes hasta 12 h), `AchievementSystem` (10 logros con id estable para Steam). |
 | `events/FxEvents.ts` | Cola de eventos de presentación (sonidos/UI), pool de 24 textos flotantes y avisos (máx. 3). |
-| `graphics/` | `ParticleSystem` (pool de 60: monedas, aura, polvo, destellos de ADN, vínculo), `AmbientParticles` (15: esporas, polvo de ámbar, mariposas) y `CameraShake` (desplazamiento para `ctx.translate()`). |
+| `graphics/` | `ParticleSystem` (pool de 60: monedas, aura, polvo, destellos de ADN, vínculo), `AmbientParticles` (15: esporas, polvo de ámbar, mariposas) y `CameraShake` (desplazamiento para `ctx.translate()`). En la Laguna, `AmbientParticles` usa burbujas que suben y renacen abajo. |
 | `world/` | `biomes.ts`, `WeatherSystem` (clima por bioma cada 4–6 min), `DayNightSystem` (hora real). |
 | `SaveSystem.ts` | Guardado v1 (`game: 'amber-frontier'`, `version: 1`), parseo saneado por secciones que nunca lanza. |
 | `Settings.ts` | Preferencias (idioma, audio, paisajes sonoros, opacidad, atenuar, clima). |
@@ -136,14 +136,14 @@ Solo lee el estado del juego y no asigna memoria por frame: todo se hornea al ar
 
 | Módulo | Qué dibuja |
 |---|---|
-| `Renderer.ts` | Orquesta: escenario → clima → expedición o parque → partículas ambientales → partículas → textos flotantes → avisos. Sacudida con `ctx.translate()` (los avisos no tiemblan). Elige la animación de cada especialista (camina, trabaja según el evento, celebra tras rescatar o eclosionar, reposo), su barra de energía y la marca del líder. |
+| `Renderer.ts` | Orquesta: escenario → clima → expedición o parque → partículas ambientales → partículas → textos flotantes → avisos. Sacudida con `ctx.translate()` (los avisos no tiemblan). Elige la animación de cada especialista (camina, trabaja según el evento, celebra tras rescatar o eclosionar, reposo), su barra de energía y la marca del líder. En la Laguna de Coral: casco de buceo de cristal con collar de latón y burbujas sobre cada especialista, nadadores flotando a media agua, rastro de burbujas en vez de huellas y amonita en vez de fósil. |
 | `sprites/SpecialistPaperDoll.ts` | Chibi de 32x32 por capas (piernas, torso, cabeza, sombrero, herramienta, gadget) refinado x2 (64x64 en pantalla). Cada tier de equipo cambia el aspecto: pañuelo → gorra → gafas (Explorador); bata con linterna frontal (Veterinario); gorra al revés, cámara con objetivo largo y dron (Fotógrafo); sombrero de ala ancha, piqueta y maletín de ADN (Paleontólogo). Expresiones: normal, parpadeo, contenta, concentrada y sorprendida. Animaciones idle/walk/work/cheer. |
 | `sprites/SpecialistPaperDollCache.ts` | LRU de 16 hojas por especialista + tiers; en el frame normal solo compara 3 números. |
 | `sprites/HdDinosaurs.ts` | Generador paramétrico de las 43 especies en estilo M (pixel art de contorno de color): cabeza grande y redonda, ojos grandes con blanco, pupila y brillo (parpadean en idle), cejas, vientre crema con rayas de escamas ventrales, sonrisa (boca abierta con lengua y dientes en carnívoros, sonrisa cerrada en herbívoros) y contorno oscuro del mismo tono de cada pieza en vez de negro. 6 planos corporales (bípedo, saurópodo, ceratopsio, tireóforo, pterosaurio, marino) con opciones (crestas, cuernos, golas, placas, plumas, velas, garras, aletas). Paletas derivadas en HSL de 3 colores por especie (cuerpo, vientre, acento) y variante rara propia; sombreado de 3 tonos por pieza (sombra en el tercio inferior). El tamaño escala el cuerpo pero no ojos ni detalles. Dibujo nativo, recorte común por especie y ampliación x2 sin suavizar (píxel grueso, sin `refine`). Se hornea perezosamente al aparecer cada especie. Animaciones idle, walk, roar y eat. |
-| `backgrounds/ProceduralBackgrounds.ts` | Tiles de 480 px por (Valle, Cañón, Parque) × (día, atardecer, noche): cielo con degradado, nubes o estrellas; plano lejano (volcán humeante, mesetas con estratos, colinas), plano medio (helechos arborescentes, cícadas, agujas de roca con ámbar, arboleda) y suelo. Pasada `toonPass` y tinte de la fase al hornear. |
+| `backgrounds/ProceduralBackgrounds.ts` | Tiles de 480 px por (Valle, Cañón, Parque) × (día, atardecer, noche): cielo con degradado, nubes o estrellas; plano lejano (volcán humeante, mesetas con estratos, colinas), plano medio (helechos arborescentes, cícadas, agujas de roca con ámbar, arboleda) y suelo. Pasada `toonPass` y tinte de la fase al hornear. Laguna de Coral: agua con degradado por fase, superficie ondulada, rayos de luz, arrecife lejano, algas y corales (rama, cerebro, abanico), rocas y arena con conchas y estrellas de mar. |
 | `backgrounds/BackgroundRenderer.ts` | Parallax 0,15x / 0,45x / 1x, modo «Solo Suelo» (12 px) y opacidad del escenario. |
 | `WeatherRenderer.ts` | Lluvia con salpicaduras, ceniza y bancos de niebla dentro de la franja (posiciones calculadas con el tiempo). |
-| `ParkRenderer.ts` | Horizonte por nivel (cercas de madera → eléctricas con señales → centro de visitantes → torre de observación → helipuerto con helicóptero), laboratorio con cúpula, balda de huevos y huevo que late más deprisa con enfoque, barra de incubación, visitantes que pasean y se paran tras la baranda, separadores de recinto según la cerca (madera, eléctrica, muro) y la alerta de incidente con la barra del Veterinario. |
+| `ParkRenderer.ts` | Horizonte por nivel (cercas de madera → eléctricas con señales → centro de visitantes → torre de observación → helipuerto con helicóptero), laboratorio con cúpula, balda de huevos y huevo que late más deprisa con enfoque, barra de incubación, visitantes que pasean y se paran tras la baranda, separadores de recinto según la cerca (madera, eléctrica, muro) y la alerta de incidente con la barra del Veterinario. Los recintos de nadadores en exhibición son tanques de agua (cristal, degradado, arena, algas y burbujas). |
 
 Depuración: con `?debug` en la URL, `window.amberDebug` expone el mundo en la consola (fase del día,
 clima, modo) para revisar el arte.
@@ -198,10 +198,11 @@ habilidad activa con energía 0–100 (se carga con el tiempo y con los pulsos d
 Se alterna en 1 clic. La simulación de ambos modos corre siempre (el parque produce mientras el
 equipo está de expedición).
 
-## 7. Especies (33)
+## 7. Especies (43)
 
-6 originales + 27 nuevas: 16 en el Valle de Helechos y 17 en el Cañón de Ámbar. La cerca mínima es
-1 (herbívoro) o 2 (carnívoro/volador) más un punto por cada nivel de rareza, hasta 4.
+6 originales + 37 nuevas: 16 en el Valle de Helechos, 17 en el Cañón de Ámbar y 10 en la Laguna de
+Coral. La cerca mínima es 1 (herbívoro) o 2 (carnívoro, volador o nadador) más un punto por cada
+nivel de rareza por encima de común, hasta 4.
 
 | Especie | Rareza | Dieta | Bioma | Cerca mín. |
 |---|---|---|---|---|
@@ -238,11 +239,22 @@ equipo está de expedición).
 | Utahraptor | Raro | Carnívoro | Cañón de Ámbar | 3 |
 | Quetzalcoatlus | Raro | Volador | Cañón de Ámbar | 3 |
 | Giganotosaurus | Legendario | Carnívoro | Cañón de Ámbar | 4 |
+| Ictiosaurio | Común | Nadador | Laguna de Coral | 2 |
+| Notosaurio | Común | Nadador | Laguna de Coral | 2 |
+| Archelon | Poco común | Nadador | Laguna de Coral | 2 |
+| Plesiosaurio | Poco común | Nadador | Laguna de Coral | 2 |
+| Dunkleosteus | Poco común | Nadador | Laguna de Coral | 2 |
+| Elasmosaurio | Raro | Nadador | Laguna de Coral | 3 |
+| Tylosaurio | Raro | Nadador | Laguna de Coral | 3 |
+| Liopleurodon | Raro | Nadador | Laguna de Coral | 3 |
+| Kronosaurio | Legendario | Nadador | Laguna de Coral | 4 |
+| Mosasaurio | Legendario | Nadador | Laguna de Coral | 4 |
 
 Biomas del MVP: **Valle de Helechos** (selva húmeda; herbívoros y raptores pequeños; lluvia y
 niebla) y **Cañón de Ámbar** (tierra rojiza volcánica; fósiles abundantes y grandes terópodos;
-ceniza suave). Declarados para más adelante: Marisma de Brea, Meseta Helada, Laguna de Coral y
-Picos de Ceniza.
+ceniza suave). Tercer bioma jugable: **Laguna de Coral** (arrecife submarino; reptiles marinos,
+peces acorazados y tortugas gigantes; el equipo bucea con casco; se abre con 4 expediciones
+completadas). Declarados para más adelante: Marisma de Brea, Meseta Helada y Picos de Ceniza.
 
 ## 8. Flujo de ADN, huevos y Pomodoro
 
@@ -309,6 +321,13 @@ Picos de Ceniza.
 - **Cuellos largos**: braquiosaurio, diplodoco y apatosaurio con el cuello arqueado hacia delante en
   vez de vertical; alto máximo de sprite 98 px (antes 140), para que la cabeza no se corte arriba ni
   quede bajo el HUD.
+- **Laguna de Coral**: tercer bioma jugable (se abre con 4 expediciones completadas) con fondo
+  submarino propio, burbujas ambientales y 10 especies nuevas (ictiosaurio, notosaurio, Archelon,
+  plesiosaurio, Dunkleosteus, elasmosaurio, tylosaurio, Liopleurodon, kronosaurio y mosasaurio; 43 en
+  total, 347 claves es/en). En la expedición el equipo lleva casco de buceo, los nadadores flotan a
+  media agua, las huellas son rastros de burbujas y los fósiles amonitas; en el parque los nadadores
+  viven en tanques de agua. Icono propio en el Mapa. Verificado en navegador: laguna activa,
+  tanques con mosasaurio, plesiosaurio y Archelon, 0 errores.
 
 ## 12. Probar en local
 

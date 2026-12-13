@@ -3,7 +3,7 @@ import type { IncubatorSystem } from '../game/IncubatorSystem'
 import { eggSeconds } from '../game/IncubatorSystem'
 import { LAB_WIDTH, zoneLeft, type ParkSystem } from '../game/ParkSystem'
 import { PARK } from '../game/config'
-import { SPECIES_IDS } from '../game/speciesCatalog'
+import { SPECIES, SPECIES_IDS } from '../game/speciesCatalog'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { toonPass } from './backgrounds/toonPass'
 import { fill, ooval, orect, ostroke, otri, oval } from './sprites/hdDraw'
@@ -49,6 +49,7 @@ export class ParkRenderer {
     // Huella de 32 bits (nivel, cercas en exhibición, fase y ancho): sin asignar memoria.
     let s = park.state.level
     for (const id of SPECIES_IDS) s = (Math.imul(s, 31) + (park.state.enclosures[id]?.fence ?? 7)) | 0
+    for (const id of park.exhibited()) s = (Math.imul(s, 37) + SPECIES_IDS.indexOf(id) + 1) | 0
     s = (Math.imul(s, 31) + (phase === 'day' ? 0 : phase === 'dusk' ? 1 : 2)) | 0
     return (Math.imul(s, 31) + width) | 0
   }
@@ -64,6 +65,12 @@ export class ParkRenderer {
     backFence(b, level >= 2, LAB_WIDTH, right)
     lab(b)
     toonPass(back, 'mid')
+    // Tanques de agua para los reptiles marinos en exhibición (detrás de ellos).
+    const shownBack = park.exhibited()
+    shownBack.forEach((id, i) => {
+      if (SPECIES[id].diet !== 'swimmer') return
+      tank(b, Math.round(zoneLeft(i, shownBack.length, width)) + 4, Math.round(zoneLeft(i + 1, shownBack.length, width)) - 4)
+    })
 
     const front = createCanvas(width, GAME_HEIGHT)
     const f = ctx2d(front)
@@ -212,6 +219,31 @@ function backFence(ctx: Ctx2D, electric: boolean, x0: number, x1: number): void 
   }
   const rails = electric ? [top + 3, top + 9, top + 15] : [top + 4, top + 10]
   for (const y of rails) fill(ctx, x0, y, x1 - x0, 1, electric ? '#cbd5e1' : '#b45309')
+}
+
+/** Tanque de agua de un recinto marino: cristal, agua con degradado, burbujas, arena y algas. */
+function tank(ctx: Ctx2D, x0: number, x1: number): void {
+  const top = GROUND_Y - 62
+  const bottom = GROUND_Y - 2
+  const w = x1 - x0
+  if (w < 20) return
+  fill(ctx, x0 - 1, top - 1, w + 2, bottom - top + 2, OUTLINE)
+  const g = ctx.createLinearGradient(0, top, 0, bottom)
+  g.addColorStop(0, '#38bdf8')
+  g.addColorStop(1, '#0c4a6e')
+  ctx.fillStyle = g
+  ctx.fillRect(x0, top, w, bottom - top)
+  fill(ctx, x0, top, w, 2, '#7dd3fc')
+  for (let x = x0; x < x1; x += 6) px(ctx, x + 2, top + 2, '#e0f2fe')
+  fill(ctx, x0, bottom - 5, w, 5, '#d6b77a')
+  for (let x = x0 + 3; x < x1; x += 7) px(ctx, x, bottom - 4, '#b8935a')
+  for (let k = 0; k < Math.floor(w / 26); k++) {
+    const ax = x0 + 8 + k * 26
+    for (let y = bottom - 5; y > bottom - 22 - (k % 2) * 8; y -= 2) px(ctx, ax + ((y >> 2) % 2), y, k % 2 ? '#22c55e' : '#15803d')
+  }
+  for (let k = 0; k < 6; k++) px(ctx, x0 + 4 + ((k * 37) % Math.max(1, w - 8)), top + 10 + ((k * 23) % 40), '#bae6fd')
+  fill(ctx, x0 + 3, top + 6, 1, 18, 'rgba(255,255,255,0.35)')
+  orect(ctx, x0 - 2, top - 3, w + 4, 3, '#94a3b8')
 }
 
 function railing(ctx: Ctx2D, x0: number, x1: number): void {

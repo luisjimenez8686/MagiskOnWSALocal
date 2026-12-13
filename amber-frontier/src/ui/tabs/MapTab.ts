@@ -12,7 +12,7 @@ const BIOME_ICON: Readonly<Record<BiomeId, IconId>> = {
   amber_canyon: 'biome_canyon',
   tar_marsh: 'biome_soon',
   frost_plateau: 'biome_soon',
-  coral_lagoon: 'biome_soon',
+  coral_lagoon: 'biome_lagoon',
   ash_peaks: 'biome_soon',
 }
 

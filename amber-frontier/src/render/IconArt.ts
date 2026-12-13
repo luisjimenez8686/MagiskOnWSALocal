@@ -9,7 +9,7 @@ export type IconId =
   | 'map' | 'team' | 'park' | 'lab' | 'album' | 'settings' | 'tablet'
   | 'funds' | 'dna' | 'egg' | 'leader' | 'timer' | 'flame' | 'expedition' | 'rotate'
   | 'lock_closed' | 'lock_open' | 'camera' | 'fence' | 'trophy' | 'card'
-  | 'biome_fern' | 'biome_canyon' | 'biome_soon'
+  | 'biome_fern' | 'biome_canyon' | 'biome_lagoon' | 'biome_soon'
   | 'sun' | 'rain' | 'fog' | 'ash' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert'
 
 const SIZE = 16
@@ -195,6 +195,14 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
     otri(ctx, 7, 15, 11, 6, 15, 15, '#9a3412')
     ooval(ctx, 11, 12, 1, 1, '#f59e0b')
     fill(ctx, 3, 9, 3, 1, '#7c2d12')
+  },
+  biome_lagoon: (ctx) => {
+    // Ola con coral y burbuja.
+    ooval(ctx, 8, 9, 7, 6, '#0ea5e9')
+    fill(ctx, 2, 6, 12, 1, '#7dd3fc')
+    otri(ctx, 3, 15, 5, 9, 7, 15, '#f97316')
+    otri(ctx, 9, 15, 11, 11, 13, 15, '#f43f5e')
+    ooval(ctx, 11, 4, 1, 1, '#e0f2fe')
   },
   biome_soon: (ctx) => {
     ooval(ctx, 8, 8, 6, 6, '#334155')

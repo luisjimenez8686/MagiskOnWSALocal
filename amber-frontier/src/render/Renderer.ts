@@ -1,6 +1,6 @@
 import { FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
 import type { GameEvent } from '../game/events/FxEvents'
-import { FLYER_ALTITUDE, type GameWorld } from '../game/GameWorld'
+import { FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import type { TrailEvent } from '../game/ExpeditionSystem'
 import { SPECIALIST_COLOR, type SpecialistId } from '../game/SpecialistSystem'
 import { SPECIES } from '../game/speciesCatalog'
@@ -19,6 +19,9 @@ const SPEC_FOOT = 61
 const FONT = 'bold 10px "Courier New", monospace'
 const SMALL_FONT = '9px "Courier New", monospace'
 const TOAST_W = 232
+/** Centro de la cabeza del especialista, en píxeles desde el borde superior de su celda (64x64). */
+const HELMET_HEAD_Y = 20
+const BUBBLE = 'rgba(224, 242, 254, 0.85)'
 
 /**
  * Dibuja el estado del juego. SOLO lee el mundo (nunca lo muta) y no asigna memoria por frame:
@@ -30,7 +33,9 @@ export class Renderer {
   private readonly weather = new WeatherRenderer()
   private readonly park = new ParkRenderer()
   private readonly dolls = new SpecialistPaperDollCache()
-  private readonly icons: { track: HTMLCanvasElement; nest: HTMLCanvasElement; fossil: HTMLCanvasElement; amber: HTMLCanvasElement }
+  private readonly icons: { track: HTMLCanvasElement; nest: HTMLCanvasElement; fossil: HTMLCanvasElement; amber: HTMLCanvasElement; bubbles: HTMLCanvasElement; ammonite: HTMLCanvasElement }
+  /** Casco de buceo de los especialistas en la Laguna de Coral (horneado una vez). */
+  private readonly helmet: HTMLCanvasElement
   /** Temporizador visual de celebración del equipo (estado de presentación, no de juego). */
   private cheer = 0
   private lastTime = 0
@@ -38,7 +43,8 @@ export class Renderer {
   debugHitboxes = false
 
   constructor() {
-    this.icons = { track: trackIcon(), nest: nestIcon(), fossil: fossilIcon(false), amber: fossilIcon(true) }
+    this.icons = { track: trackIcon(), nest: nestIcon(), fossil: fossilIcon(false), amber: fossilIcon(true), bubbles: bubbleTrailIcon(), ammonite: ammoniteIcon() }
+    this.helmet = divingHelmet()
   }
 
   /** Eventos de presentación (los vacía main.ts cada frame). */
@@ -81,6 +87,7 @@ export class Renderer {
     const e = exp.event
     if (exp.hasEvent) this.drawEvent(ctx, w, e)
     const order = w.formation()
+    const underwater = exp.biome === 'coral_lagoon'
     for (let i = order.length - 1; i >= 0; i--) {
       const id = order[i]
       if (!id) continue
@@ -88,6 +95,18 @@ export class Renderer {
       const anim = exp.walking ? 'walk' : this.cheer > 0 ? 'cheer' : exp.hasEvent && e.active && works(id, e) ? 'work' : 'idle'
       const fps = anim === 'walk' ? 8 : anim === 'work' ? 6 : anim === 'cheer' ? 4 : 3
       this.drawSheet(ctx, this.dolls.sheetFor(id, w.team.member(id)), anim, Math.floor(w.time * fps + i), x, GROUND_Y - SPEC_FOOT, false)
+      if (underwater) {
+        const hy = GROUND_Y - SPEC_FOOT + HELMET_HEAD_Y
+        ctx.drawImage(this.helmet, Math.round(x - this.helmet.width / 2), Math.round(hy - this.helmet.height / 2))
+        // Burbujas que suben del casco (posición calculada con el tiempo, sin estado).
+        for (let b = 0; b < 3; b++) {
+          const t = (w.time * 0.9 + b * 0.37 + i * 0.21) % 1
+          const by = Math.round(hy - 18 - t * 26)
+          const bx = Math.round(x + 6 + Math.sin(w.time * 3 + b * 2 + i) * 2)
+          ctx.fillStyle = BUBBLE
+          ctx.fillRect(bx, by, b === 0 ? 2 : 1, b === 0 ? 2 : 1)
+        }
+      }
       // Energía de la habilidad bajo los pies (parpadea llena).
       const m = w.team.member(id)
       const full = m.energy >= 100
@@ -107,7 +126,9 @@ export class Renderer {
       const sheet = e.flared ? sheets.rare : sheets.normal
       const anim = e.active ? e.pose : 'walk'
       let top: number
-      if (SPECIES[e.species].diet === 'flyer') top = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(w.time * 2.2) * 3 - sheet.frameHeight / 2)
+      const diet = SPECIES[e.species].diet
+      if (diet === 'flyer') top = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(w.time * 2.2) * 3 - sheet.frameHeight / 2)
+      else if (diet === 'swimmer') top = Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(w.time * 1.6) * 3 - sheet.frameHeight / 2)
       else top = GROUND_Y - sheet.frameHeight + 2
       this.drawSheet(ctx, sheet, anim, Math.floor(w.time * (anim === 'roar' ? 5 : 6)), e.x, top, false)
       if (e.active) {
@@ -117,7 +138,10 @@ export class Renderer {
       }
       return
     }
-    const icon = e.kind === 'track' ? this.icons.track : e.kind === 'nest' ? this.icons.nest : e.amber ? this.icons.amber : this.icons.fossil
+    const lagoon = w.expedition.biome === 'coral_lagoon'
+    const icon = e.kind === 'track'
+      ? (lagoon ? this.icons.bubbles : this.icons.track)
+      : e.kind === 'nest' ? this.icons.nest : e.amber ? this.icons.amber : lagoon ? this.icons.ammonite : this.icons.fossil
     const top = GROUND_Y - icon.height + 3
     ctx.drawImage(icon, Math.round(e.x - icon.width / 2), top)
     if (e.amber && Math.floor(w.time * 3) % 2 === 0) px(ctx, Math.round(e.x + 2), top + 4, '#fef3c7')
@@ -130,11 +154,15 @@ export class Renderer {
     for (const wk of w.park.walkers) {
       const sheets = dinoSheets(wk.species)
       const sheet = wk.rare ? sheets.rare : sheets.normal
-      const flyer = SPECIES[wk.species].diet === 'flyer'
-      const anim = flyer ? (wk.pose === 'roar' ? 'roar' : 'walk') : wk.pose
+      const diet = SPECIES[wk.species].diet
+      const flyer = diet === 'flyer'
+      const swimmer = diet === 'swimmer'
+      const anim = flyer || swimmer ? (wk.pose === 'roar' ? 'roar' : wk.pose === 'eat' && swimmer ? 'eat' : 'walk') : wk.pose
       const top = flyer
         ? Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(wk.phase * 2) * 6 - sheet.frameHeight / 2)
-        : GROUND_Y - sheet.frameHeight + 4
+        : swimmer
+          ? Math.round(GROUND_Y - TANK_SWIM_ALTITUDE + Math.sin(wk.phase * 1.5) * 2 - sheet.frameHeight / 2)
+          : GROUND_Y - sheet.frameHeight + 4
       this.drawSheet(ctx, sheet, anim, Math.floor(wk.phase * (anim === 'walk' ? 6 : 4)), wk.x, top, wk.dir === 1)
     }
     const inc = w.park.incident
@@ -303,4 +331,44 @@ function fossilIcon(amber: boolean): HTMLCanvasElement {
       orect(ctx, 15, 6, 2, 2, '#f5efe0')
     }
   })
+}
+
+function bubbleTrailIcon(): HTMLCanvasElement {
+  return baked(18, 14, (ctx) => {
+    oval(ctx, 9, 12, 8, 1, '#c2a46b')
+    for (const [x, y, r] of [[3, 10, 1], [7, 8, 2], [11, 5, 1], [14, 3, 2]] as const) {
+      ooval(ctx, x, y, r, r, '#bae6fd', Infinity, '#0c4a6e')
+      px(ctx, x - (r > 1 ? 1 : 0), y - (r > 1 ? 1 : 0), '#ffffff')
+    }
+  })
+}
+
+function ammoniteIcon(): HTMLCanvasElement {
+  return baked(20, 12, (ctx) => {
+    ooval(ctx, 10, 9, 9, 3, '#a8a29e')
+    ooval(ctx, 10, 6, 5, 5, '#e7c9a0')
+    ooval(ctx, 10, 6, 3, 3, '#d4a373')
+    ooval(ctx, 10, 6, 1, 1, '#b07d4f')
+    for (const [x, y] of [[6, 4], [8, 2], [12, 2], [14, 5], [13, 9]] as const) px(ctx, x, y, '#8a5a35')
+  })
+}
+
+/** Casco de buceo: burbuja de cristal translúcida con brillo y collar de latón. */
+function divingHelmet(): HTMLCanvasElement {
+  const c = createCanvas(40, 40)
+  const ctx = ctx2d(c)
+  const cx = 20
+  const cy = 19
+  ctx.globalAlpha = 0.22
+  oval(ctx, cx, cy, 16, 16, '#bae6fd')
+  ctx.globalAlpha = 1
+  for (let a = 0; a < Math.PI * 2; a += 0.04) px(ctx, Math.round(cx + Math.cos(a) * 17), Math.round(cy + Math.sin(a) * 17), '#e0f2fe')
+  for (let a = Math.PI * 1.1; a < Math.PI * 1.45; a += 0.05) {
+    px(ctx, Math.round(cx + Math.cos(a) * 13), Math.round(cy + Math.sin(a) * 13), '#ffffff')
+    px(ctx, Math.round(cx + Math.cos(a) * 12), Math.round(cy + Math.sin(a) * 12), '#ffffff')
+  }
+  orect(ctx, cx - 11, cy + 15, 22, 4, '#d4a017')
+  fill(ctx, cx - 10, cy + 16, 20, 1, '#fde68a')
+  for (let x = cx - 8; x <= cx + 8; x += 4) px(ctx, x, cy + 17, '#92400e')
+  return c
 }
