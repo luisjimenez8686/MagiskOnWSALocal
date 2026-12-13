@@ -2,7 +2,7 @@ import { GAME_HEIGHT, GROUND_Y, SAFARI } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { SafariSystem, TASK_OF, type IslandKind, type SafariTask } from '../game/park/SafariSystem'
 import { SPECIALIST_COLOR } from '../game/SpecialistSystem'
-import { SPECIES } from '../game/speciesCatalog'
+import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { t, type TranslationKey } from '../i18n'
 import { bakeScene, TILE_W, type SceneTiles } from './backgrounds/ProceduralBackgrounds'
@@ -12,6 +12,7 @@ import { fill, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import { SpecialistPaperDollCache } from './sprites/SpecialistPaperDollCache'
+import { aviaryBackArt, aviaryFrontArt, AVIARY_H, EGG_H, EGG_W, eggArt, type EggLook, speciesScreenArt, LAB_H, labBuildingArt, podArt, PODS_W, POD_FLOOR, POD_GAP, POD_H, POD_W, SHED_H, shedArt } from './sprites/ParkBuildingArt'
 import { headlightBeam, roverSprite, ROVER_DOOR_Y, ROVER_SEATS, ROVER_W, submarineSprite, SUB_HULL_Y } from './sprites/VehicleArt'
 
 const SPEC_FOOT = 61
@@ -23,6 +24,10 @@ const SEA_Y = 100
 const ISLAND_H = GAME_HEIGHT - SEA_Y + 6
 const BRIDGE_Y = GROUND_Y - 4
 const ROVER_TOP = GROUND_Y + 2 - 100
+/** Inicio de la cúpula del aviario dentro de la isla (cubre a los dos voladores). */
+const AVIARY_X = 240
+/** Alto del monitor de especie sobre cada cápsula. */
+const HOLO_H = 32
 const FONT = 'bold 10px "Courier New", monospace'
 
 /**
@@ -40,6 +45,10 @@ export class SafariRenderer {
   private lab: HTMLCanvasElement | null = null
   private aviary: HTMLCanvasElement | null = null
   private mesh: HTMLCanvasElement | null = null
+  private pod: HTMLCanvasElement | null = null
+  private shed: HTMLCanvasElement | null = null
+  private readonly eggs = new Map<EggLook, HTMLCanvasElement>()
+  private readonly holos = new Map<SpeciesId, HTMLCanvasElement>()
   private readonly subs: HTMLCanvasElement[] = []
   private labelIsland = -1
   private labelKind: IslandKind = 'mixed'
@@ -71,8 +80,8 @@ export class SafariRenderer {
       if (bx1 > 0 && bx0 < width) bridge(ctx, bx0, bx1)
       if (env === 'aquatic' || x0 + SAFARI.islandW <= 0) continue
       ctx.drawImage(isl, x0, GAME_HEIGHT - ISLAND_H)
-      if (env === 'lab') ctx.drawImage(this.labArt(), x0 + 400, GROUND_Y - 78)
-      if (env === 'aviary') ctx.drawImage(this.aviaryBack(), x0 + 190, GROUND_Y - 96)
+      if (env === 'lab') ctx.drawImage(this.labArt(), x0 + 330, GROUND_Y - LAB_H + 2)
+      if (env === 'aviary') ctx.drawImage(this.aviaryBack(), x0 + AVIARY_X, GROUND_Y - AVIARY_H + 4)
     }
     for (let i = first; i <= first + 3; i++) {
       if (s.envAt(i) !== 'aquatic') continue
@@ -107,9 +116,11 @@ export class SafariRenderer {
         } else if (diet === 'flyer') {
           if (attended || d.happy > 0) {
             // Posado en su percha del aviario.
-            fill(ctx, cx - 3, GROUND_Y - 10, 6, 12, '#7c5a3a')
-            fill(ctx, cx - 16, GROUND_Y - 12, 32, 3, '#8b6a43')
-            bottom = GROUND_Y - 10
+            fill(ctx, cx - 2, GROUND_Y - 32, 5, 34, OUTLINE)
+            fill(ctx, cx - 1, GROUND_Y - 32, 3, 34, '#7c5a3a')
+            fill(ctx, cx - 20, GROUND_Y - 34, 41, 4, OUTLINE)
+            fill(ctx, cx - 19, GROUND_Y - 33, 39, 2, '#a07a44')
+            bottom = GROUND_Y - 33
           } else {
             bottom = GROUND_Y - 34 + Math.round(Math.sin(w.time * 2 + k) * 6)
             anim = 'walk'
@@ -133,9 +144,7 @@ export class SafariRenderer {
     // Malla del aviario por delante de los voladores.
     if (env === 'aviary') {
       const x0 = SafariSystem.islandStart(s.island) - cam
-      ctx.globalAlpha = 0.5
-      ctx.drawImage(this.aviaryMesh(), x0 + 190, GROUND_Y - 96)
-      ctx.globalAlpha = 1
+      ctx.drawImage(this.aviaryMesh(), x0 + AVIARY_X, GROUND_Y - AVIARY_H + 4)
     }
 
     // Vehículo: Rover en tierra, submarino en las lagunas marinas.
@@ -222,58 +231,91 @@ export class SafariRenderer {
     }
   }
 
-  /** Cápsulas de la incubadora con los huevos de la cola (tamaño y brillo según su progreso). */
+  /** Bahía de incubación: 4 cápsulas con los huevos de la cola y el holograma de cada especie. */
   private drawPods(ctx: CanvasRenderingContext2D, w: GameWorld, cx: number): number {
     const q = w.incubator.state.queue
-    const top = GROUND_Y - 40
+    const pod = this.podArt()
+    const left = Math.round(cx - PODS_W / 2)
+    const top = GROUND_Y + 2 - POD_H
+    // Plataforma.
+    fill(ctx, left - 6, GROUND_Y - 3, PODS_W + 12, 5, OUTLINE)
+    fill(ctx, left - 5, GROUND_Y - 2, PODS_W + 10, 3, '#94a3b8')
     for (let i = 0; i < 4; i++) {
-      const x = cx - 46 + i * 24
-      fill(ctx, x - 1, top - 1, 18, 42, OUTLINE)
-      fill(ctx, x, top + 30, 16, 10, '#64748b')
-      fill(ctx, x, top, 16, 30, 'rgba(165,243,252,0.35)')
-      fill(ctx, x + 2, top + 2, 2, 24, 'rgba(255,255,255,0.45)')
-      fill(ctx, x + 4, top + 33, 8, 2, i === 0 && q.length > 0 ? (Math.floor(w.time * 3) % 2 ? '#4ade80' : '#16a34a') : '#334155')
+      const x = left + i * (POD_W + POD_GAP)
       const egg = q[i]
-      if (!egg) continue
-      const r = i === 0 ? w.incubator.currentRatio : 0
-      const ew = 9 + Math.round(r * 3)
-      const eh = 12 + Math.round(r * 5)
-      const ex = x + 8 - Math.floor(ew / 2)
-      const ey = top + 29 - eh
-      const pulse = i === 0 && Math.floor(w.time * (w.incubator.focusing ? 6 : 2)) % 2 === 0
-      fill(ctx, ex - 1, ey - 1, ew + 2, eh + 2, OUTLINE)
-      fill(ctx, ex, ey, ew, eh, egg.amber ? '#f59e0b' : '#fef3c7')
-      fill(ctx, ex + 1, ey + 2, 1, Math.max(2, eh - 5), '#ffffffaa')
-      fill(ctx, ex + ew - 3, ey + eh - 4, 2, 2, egg.amber ? '#b45309' : '#d6b27a')
-      if (pulse) {
-        ctx.globalAlpha = 0.35
-        fill(ctx, ex - 3, ey - 3, ew + 6, eh + 6, egg.amber ? '#fbbf24' : '#fde68a')
+      const first = i === 0 && egg !== undefined
+      // Resplandor de la lámpara térmica sobre el huevo que se incuba.
+      if (first) {
+        ctx.globalAlpha = 0.18 + (Math.floor(w.time * (w.incubator.focusing ? 6 : 2)) % 2) * 0.1
+        fill(ctx, x + 5, top + 3, POD_W - 10, POD_FLOOR - 6, '#fb923c')
         ctx.globalAlpha = 1
       }
-      if (r > 0.85) {
-        // Grietas: ¡está a punto de eclosionar!
-        fill(ctx, ex + 2, ey + 3, 1, 2, OUTLINE)
-        fill(ctx, ex + 3, ey + 5, 2, 1, OUTLINE)
-        fill(ctx, ex + ew - 3, ey + 4, 1, 2, OUTLINE)
+      if (egg) {
+        const r = first ? w.incubator.currentRatio : 0
+        const k = 1 + r * 0.25
+        const ew = Math.round(EGG_W * k)
+        const eh = Math.round(EGG_H * k)
+        // Tambaleo al estar a punto de eclosionar.
+        const wob = first && r > 0.85 ? (Math.floor(w.time * 8) % 2 ? 1 : -1) : 0
+        const ex = x + Math.round((POD_W - ew) / 2) + wob
+        const ey = top + POD_FLOOR - 2 - eh
+        ctx.drawImage(this.eggArt(egg.amber ? 'amber' : SPECIES[egg.species].diet), ex, ey, ew, eh)
+        if (egg.amber || egg.rare) {
+          const tw = Math.floor(w.time * 3 + i) % 3
+          fill(ctx, ex + ew - 2 + tw, ey + 2, 1, 3, '#fffbeb')
+          fill(ctx, ex + ew - 3 + tw, ey + 3, 3, 1, '#fffbeb')
+        }
+        if (first && r > 0.85) {
+          fill(ctx, ex + 4, ey + 5, 1, 3, OUTLINE)
+          fill(ctx, ex + 5, ey + 8, 3, 1, OUTLINE)
+          fill(ctx, ex + ew - 5, ey + 6, 1, 3, OUTLINE)
+        }
+        // Monitor con la especie sobre la cápsula.
+        const holo = this.holoArt(egg.species)
+        ctx.drawImage(holo, x + Math.round((POD_W - holo.width) / 2), top - holo.height + 2)
       }
+      ctx.drawImage(pod, x, top)
+      // Piloto: verde incubando, ámbar en espera, gris vacía.
+      fill(ctx, x + POD_W / 2 - 3, top + POD_FLOOR + 5, 6, 2, first ? (Math.floor(w.time * 3) % 2 ? '#4ade80' : '#16a34a') : egg ? '#f59e0b' : '#334155')
+      if (first) bar(ctx, x + 3, top + POD_H + 2 - 1, POD_W - 6, w.incubator.currentRatio, '#4ade80')
     }
+    return top - HOLO_H - 4
+  }
+
+  /** Despensa: cobertizo con estantes de raciones. */
+  private drawPantry(ctx: CanvasRenderingContext2D, cx: number): number {
+    const shed = this.shedArt()
+    const top = GROUND_Y + 2 - SHED_H
+    ctx.drawImage(shed, Math.round(cx - 40), top)
     return top
   }
 
-  /** Despensa del laboratorio: cajas de raciones y estantería. */
-  private drawPantry(ctx: CanvasRenderingContext2D, cx: number): number {
-    const top = GROUND_Y - 34
-    fill(ctx, cx - 25, top - 1, 50, 35, OUTLINE)
-    fill(ctx, cx - 24, top, 48, 34, '#8b6a43')
-    for (let r = 0; r < 3; r++) fill(ctx, cx - 24, top + 10 + r * 11, 48, 1, '#5b4630')
-    for (let k = 0; k < 4; k++) {
-      fill(ctx, cx - 21 + k * 11, top + 3, 8, 6, k % 2 ? '#16a34a' : '#dc2626')
-      fill(ctx, cx - 21 + k * 11, top + 14, 8, 6, k % 2 ? '#f59e0b' : '#60a5fa')
+  private podArt(): HTMLCanvasElement {
+    if (!this.pod) this.pod = podArt()
+    return this.pod
+  }
+
+  private shedArt(): HTMLCanvasElement {
+    if (!this.shed) this.shed = shedArt()
+    return this.shed
+  }
+
+  private eggArt(look: EggLook): HTMLCanvasElement {
+    let c = this.eggs.get(look)
+    if (!c) {
+      c = eggArt(look)
+      this.eggs.set(look, c)
     }
-    fill(ctx, cx - 30, GROUND_Y - 10, 12, 10, '#a16207')
-    fill(ctx, cx + 20, GROUND_Y - 12, 14, 12, '#a16207')
-    fill(ctx, cx + 22, GROUND_Y - 9, 10, 1, '#713f12')
-    return top
+    return c
+  }
+
+  private holoArt(id: SpeciesId): HTMLCanvasElement {
+    let c = this.holos.get(id)
+    if (!c) {
+      c = speciesScreenArt(variantSheet(id, false, 'normal', false), POD_W + 2, HOLO_H)
+      this.holos.set(id, c)
+    }
+    return c
   }
 
   private ensureLabel(island: number, kind: IslandKind): void {
@@ -419,76 +461,18 @@ export class SafariRenderer {
   }
 
   private labArt(): HTMLCanvasElement {
-    if (this.lab) return this.lab
-    const c = createCanvas(230, 80)
-    const g = ctx2d(c)
-    const f = (x: number, y: number, ww: number, h: number, col: string): void => {
-      g.fillStyle = col
-      g.fillRect(x, y, ww, h)
-    }
-    // Edificio con cúpula de cristal y antena.
-    f(0, 30, 160, 48, OUTLINE)
-    f(1, 31, 158, 46, '#e2e8f0')
-    f(1, 31, 158, 4, '#94a3b8')
-    f(1, 70, 158, 7, '#cbd5e1')
-    g.fillStyle = OUTLINE
-    g.beginPath()
-    g.ellipse(80, 31, 44, 24, 0, Math.PI, 0)
-    g.fill()
-    g.fillStyle = 'rgba(165,243,252,0.85)'
-    g.beginPath()
-    g.ellipse(80, 31, 42, 22, 0, Math.PI, 0)
-    g.fill()
-    for (const x of [58, 80, 102]) f(x, 10, 1, 21, '#64748b')
-    f(60, 14, 4, 2, '#ffffff')
-    for (const x of [12, 120]) {
-      f(x, 40, 28, 18, OUTLINE)
-      f(x + 1, 41, 26, 16, '#7dd3fc')
-      f(x + 3, 43, 6, 2, '#ffffffaa')
-    }
-    f(66, 46, 28, 32, OUTLINE)
-    f(67, 47, 26, 31, '#475569')
-    f(79, 47, 1, 31, OUTLINE)
-    // Emblema de gota de ámbar.
-    f(74, 36, 12, 9, OUTLINE)
-    f(75, 37, 10, 7, '#f59e0b')
-    f(77, 38, 3, 2, '#fde68a')
-    // Antena y tanque de ADN.
-    f(150, 0, 2, 30, '#64748b')
-    f(146, 0, 10, 2, '#64748b')
-    f(170, 44, 40, 34, OUTLINE)
-    f(171, 45, 38, 32, '#334155')
-    for (let k = 0; k < 4; k++) f(174 + k * 9, 50, 5, 22, ['#38bdf8', '#a78bfa', '#4ade80', '#f472b6'][k] ?? '#38bdf8')
-    this.lab = c
-    return c
+    if (!this.lab) this.lab = labBuildingArt()
+    return this.lab
   }
 
   private aviaryBack(): HTMLCanvasElement {
-    if (this.aviary) return this.aviary
-    const c = createCanvas(420, 100)
-    const g = ctx2d(c)
-    g.fillStyle = '#5b4630'
-    for (const x of [0, 140, 280, 416]) g.fillRect(x, 6, 4, 94)
-    g.fillStyle = '#7c5a3a'
-    g.fillRect(0, 4, 420, 4)
-    g.fillStyle = '#2f6a1a'
-    for (const x of [60, 200, 340]) {
-      g.fillRect(x, 70, 3, 30)
-      g.fillRect(x - 10, 66, 22, 5)
-    }
-    this.aviary = c
-    return c
+    if (!this.aviary) this.aviary = aviaryBackArt()
+    return this.aviary
   }
 
   private aviaryMesh(): HTMLCanvasElement {
-    if (this.mesh) return this.mesh
-    const c = createCanvas(420, 100)
-    const g = ctx2d(c)
-    g.fillStyle = 'rgba(226,232,240,0.55)'
-    for (let x = 4; x < 420; x += 10) g.fillRect(x, 8, 1, 92)
-    for (let y = 12; y < 100; y += 10) g.fillRect(4, y, 412, 1)
-    this.mesh = c
-    return c
+    if (!this.mesh) this.mesh = aviaryFrontArt()
+    return this.mesh
   }
 
   private subArt(frame: number): HTMLCanvasElement {

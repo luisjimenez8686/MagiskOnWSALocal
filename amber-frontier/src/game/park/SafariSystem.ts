@@ -139,8 +139,8 @@ export class SafariSystem {
     this.env = plan.env
     const s = SafariSystem.islandStart(this.island)
     if (plan.env === 'lab') {
-      this.dinos.push({ species: 'triceratops', station: 0, x: s + 360, dir: -1, progress: 0, happy: 0 })
-      this.dinos.push({ species: 'triceratops', station: 1, x: s + 600, dir: 1, progress: 0, happy: 0 })
+      this.dinos.push({ species: 'triceratops', station: 0, x: s + 400, dir: -1, progress: 0, happy: 0 })
+      this.dinos.push({ species: 'triceratops', station: 1, x: s + 650, dir: 1, progress: 0, happy: 0 })
       this.kind = 'lab'
       return
     }
@@ -195,7 +195,7 @@ export class SafariSystem {
             const d = this.dinos[m.target]
             const j = two ? i % 2 : i
             const side = !two && j >= 2 ? 1 : -1
-            const half = !d ? 40 : d.station >= 0 ? 30 : HALF_W[SPECIES[d.species].size]
+            const half = !d ? 40 : d.station === 0 ? 84 : d.station > 0 ? 42 : HALF_W[SPECIES[d.species].size]
             m.goalX = (d?.x ?? m.x) + side * (half + 14 + (j % 2) * 26)
             m.walking = true
             m.working = false
