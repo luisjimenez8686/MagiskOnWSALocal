@@ -18,6 +18,8 @@ export interface AlbumEntry {
   hatched: number
   /** Momentos distintos fotografiados (bitmask de PHOTO_MOMENTS). */
   moments: number
+  /** (16) Sellos de morfo descubiertos (bitmask de SPECIAL_MORPHS). */
+  morphs: number
 }
 
 export interface AlbumState {
@@ -27,7 +29,7 @@ export interface AlbumState {
 }
 
 function newEntry(): AlbumEntry {
-  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0 }
+  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0 }
 }
 
 export function newAlbumState(): AlbumState {
@@ -78,6 +80,15 @@ export class AlbumSystem {
     this.state.entries[id].hatched++
   }
 
+  /** (16) Sello de morfo; true si es nuevo. */
+  morph(id: SpeciesId, bit: number): boolean {
+    const e = this.state.entries[id]
+    const m = 1 << Math.max(0, bit)
+    if (e.morphs & m) return false
+    e.morphs |= m
+    return true
+  }
+
   get seenCount(): number {
     let n = 0
     for (const id of SPECIES_IDS) if (this.state.entries[id].seen) n++
@@ -100,6 +111,7 @@ export function parseAlbum(v: unknown): AlbumState {
       rescued: posInt(e['rescued'], 0, 0, 1e9),
       hatched: posInt(e['hatched'], 0, 0, 1e9),
       moments: posInt(e['moments'], 0, 0, 15),
+      morphs: posInt(e['morphs'], 0, 0, 15),
     }
   }
   base.totalPhotos = posInt(o['totalPhotos'], 0, 0, 1e12)

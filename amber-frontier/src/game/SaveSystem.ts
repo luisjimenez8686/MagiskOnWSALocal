@@ -1,3 +1,4 @@
+import { parseGenome, type GenomeState } from './sanctuary/Genome'
 import { parseAlbum, type AlbumState } from './AlbumSystem'
 import { SAVE } from './config'
 import { parseExpedition, posInt, type ExpeditionState } from './ExpeditionSystem'
@@ -39,6 +40,8 @@ export interface SaveData {
   /** v2 */
   contracts: ContractState
   prestige: PrestigeState
+  /** v3: genoma por especie. */
+  genome: GenomeState
 }
 
 export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
@@ -74,6 +77,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     achievements: ach,
     contracts: parseContracts(o['contracts']),
     prestige: parsePrestige(o['prestige']),
+    genome: parseGenome(o['genome']),
   }
 }
 

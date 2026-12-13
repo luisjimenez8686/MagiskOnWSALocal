@@ -2,7 +2,7 @@ import { t, type TranslationKey } from '../i18n'
 import type { BiomeId } from './world/biomes'
 
 /**
- * Catálogo de 43 especies: 33 dinosaurios y pterosaurios (Valle y Cañón) y 10 reptiles marinos y
+ * Catálogo de 45 especies: 35 dinosaurios y pterosaurios (Valle y Cañón) y 10 reptiles marinos y
  * peces acorazados de la Laguna de Coral. Los ids son estables (se guardan
  * en la partida): nunca renombrar, solo añadir al final.
  */
@@ -18,6 +18,8 @@ export const SPECIES_IDS = [
   // Laguna de Coral (acuáticos)
   'ichthyosaurus', 'nothosaurus', 'archelon', 'plesiosaurus', 'dunkleosteus', 'elasmosaurus',
   'tylosaurus', 'liopleurodon', 'kronosaurus', 'mosasaurus',
+  // Fase 2
+  'baryonyx', 'therizinosaurus',
 ] as const
 export type SpeciesId = (typeof SPECIES_IDS)[number]
 
@@ -102,6 +104,8 @@ const ROWS: readonly Row[] = [
   ['liopleurodon', 'rare', 'swimmer', 'coral_lagoon', 'large', 14, 13],
   ['kronosaurus', 'legendary', 'swimmer', 'coral_lagoon', 'huge', 23, 11],
   ['mosasaurus', 'legendary', 'swimmer', 'coral_lagoon', 'huge', 26, 13],
+  ['baryonyx', 'rare', 'carnivore', 'fern_valley', 'large', 14, 12],
+  ['therizinosaurus', 'rare', 'herbivore', 'amber_canyon', 'large', 14, 7],
 ]
 
 /** Valores por rareza: [peso de aparición, ADN por huevo, minutos de incubación, resistencia]. */
@@ -176,6 +180,15 @@ const ARMED_HERBIVORES: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
 ])
 
 /** Especies que viven en grupo (manadas, bandadas, cardúmenes). */
+/** Rapaces que corren en manada (escena emergente del parque). */
+export const PACK_HUNTERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['velociraptor', 'deinonychus', 'utahraptor', 'troodon', 'compsognathus'])
+/** Saurópodos que estiran el cuello hacia las copas. */
+export const TREETOP_BROWSERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['brachiosaurus', 'diplodocus', 'apatosaurus', 'therizinosaurus'])
+/** Ceratopsios que juegan con los cuernos. */
+export const HORN_PLAYERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['triceratops', 'styracosaurus', 'protoceratops', 'pachyrhinosaurus', 'chasmosaurus', 'pachycephalosaurus'])
+/** Activos de noche (no duermen). */
+export const NOCTURNAL: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['troodon', 'velociraptor', 'compsognathus', 'deinonychus'])
+
 const SOCIAL_SPECIES: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
   'triceratops', 'velociraptor', 'parasaurolophus', 'compsognathus', 'gallimimus', 'iguanodon', 'protoceratops', 'corythosaurus',
   'deinonychus', 'troodon', 'diplodocus', 'styracosaurus', 'edmontosaurus', 'pachyrhinosaurus', 'chasmosaurus', 'apatosaurus',
@@ -209,3 +222,48 @@ export function isRivalCarnivore(id: SpeciesId): boolean {
 export function temperamentName(t0: Temperament): string {
   return t(`temperament.${t0}` as TranslationKey)
 }
+
+// ---------------------------------------------------------------- ficha paleontológica (Fase 2)
+
+export type Period = 'devonian' | 'triassic' | 'jurassic' | 'cretaceous'
+export type BodyPlanFamily = 'biped' | 'sauropod' | 'ceratopsian' | 'thyreophoran' | 'pterosaur' | 'marine'
+
+/** (22) Periodo geológico y longitud real aproximada en metros (envergadura en los voladores). */
+export const PALEO: Readonly<Record<SpeciesId, readonly [Period, number]>> = {
+  triceratops: ['cretaceous', 9], velociraptor: ['cretaceous', 2], brachiosaurus: ['jurassic', 22], stegosaurus: ['jurassic', 9],
+  pteranodon: ['cretaceous', 7], trex: ['cretaceous', 12], parasaurolophus: ['cretaceous', 10], compsognathus: ['jurassic', 1],
+  gallimimus: ['cretaceous', 6], iguanodon: ['cretaceous', 10], protoceratops: ['cretaceous', 2], dilophosaurus: ['jurassic', 7],
+  corythosaurus: ['cretaceous', 9], deinonychus: ['cretaceous', 3.4], troodon: ['cretaceous', 2.4], dimorphodon: ['jurassic', 1.4],
+  diplodocus: ['jurassic', 26], styracosaurus: ['cretaceous', 5.5], spinosaurus: ['cretaceous', 15], ankylosaurus: ['cretaceous', 8],
+  pachycephalosaurus: ['cretaceous', 4.5], kentrosaurus: ['jurassic', 4.5], edmontosaurus: ['cretaceous', 12], nodosaurus: ['cretaceous', 6],
+  oviraptor: ['cretaceous', 1.8], pachyrhinosaurus: ['cretaceous', 8], chasmosaurus: ['cretaceous', 5], allosaurus: ['jurassic', 9.5],
+  carnotaurus: ['cretaceous', 8], apatosaurus: ['jurassic', 22], utahraptor: ['cretaceous', 7], quetzalcoatlus: ['cretaceous', 10],
+  giganotosaurus: ['cretaceous', 13], ichthyosaurus: ['jurassic', 2], nothosaurus: ['triassic', 4], archelon: ['cretaceous', 4.5],
+  plesiosaurus: ['jurassic', 3.5], dunkleosteus: ['devonian', 4], elasmosaurus: ['cretaceous', 10], tylosaurus: ['cretaceous', 13],
+  liopleurodon: ['jurassic', 7], kronosaurus: ['cretaceous', 10], mosasaurus: ['cretaceous', 15], baryonyx: ['cretaceous', 9],
+  therizinosaurus: ['cretaceous', 10],
+}
+
+export function periodName(p: Period): string {
+  return t(`period.${p}` as TranslationKey)
+}
+
+/** Segundo dato curioso de la ficha. */
+export function speciesFact2(id: SpeciesId): string {
+  return t(`species.${id}.fact2` as TranslationKey)
+}
+
+const SAUROPODS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['brachiosaurus', 'diplodocus', 'apatosaurus'])
+const CERATOPSIANS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['triceratops', 'styracosaurus', 'protoceratops', 'pachyrhinosaurus', 'chasmosaurus'])
+const THYREOPHORANS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['stegosaurus', 'ankylosaurus', 'kentrosaurus', 'nodosaurus'])
+
+/** (21) Plano corporal de cada especie (vocalizaciones por familia). */
+export const PLAN_OF: Readonly<Record<SpeciesId, BodyPlanFamily>> = perSpecies((id) => {
+  const d = SPECIES[id].diet
+  if (d === 'flyer') return 'pterosaur'
+  if (d === 'swimmer') return 'marine'
+  if (SAUROPODS.has(id)) return 'sauropod'
+  if (CERATOPSIANS.has(id)) return 'ceratopsian'
+  if (THYREOPHORANS.has(id)) return 'thyreophoran'
+  return 'biped'
+})

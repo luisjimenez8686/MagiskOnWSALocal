@@ -4,7 +4,7 @@ import { createCanvas, px, type Ctx2D } from './pixelArt'
 import { bakeSheet, type AnimRow, type BakedSheet } from './sheet'
 
 /**
- * Las 43 especies en estilo «pixel tierno»: cabeza grande y redonda, ojos grandes con brillo,
+ * Las 45 especies en estilo «pixel tierno»: cabeza grande y redonda, ojos grandes con brillo,
  * mejillas sonrosadas, sonrisa, contorno oscuro del color de cada pieza (no negro), tres tonos por
  * color (luz, base, sombra) y vientre crema. Píxel grueso: se dibuja a resolución nativa y se amplía
  * x2 sin suavizar.
@@ -774,6 +774,9 @@ const ART: Readonly<Record<SpeciesId, DinoArt>> = {
   liopleurodon: { art: mar({ kind: 'pliosaur', rx: 12, ry: 7, neck: 2, head: 7, snout: 6, tail: 6, fluke: 'none', flipper: 10, dorsal: false, teeth: true, spots: 4, seed: 48 }), n: ['#7464a4', '#ebe6f5', '#45386a'], r: ['#d93a3a', '#fef2f2', '#fde047'] },
   kronosaurus: { art: mar({ kind: 'pliosaur', rx: 14, ry: 8, neck: 2, head: 8, snout: 7, tail: 8, fluke: 'none', flipper: 12, dorsal: false, teeth: true, seed: 49 }), n: ['#62794e', '#ecebd2', '#38492b'], r: ['#3b3896', '#c7d2fe', '#22d3ee'] },
   mosasaurus: { art: mar({ kind: 'mosa', rx: 15, ry: 7, neck: 3, head: 7, snout: 8, tail: 24, fluke: 'mosa', flipper: 8, dorsal: false, teeth: true, seed: 50 }), n: ['#3f7396', '#e5edf2', '#1f4562'], r: ['#f2a218', '#fffbeb', '#0ea5e9'] },
+  // ---- Fase 2
+  baryonyx: { art: bp({ head: 5, snout: 10, slim: 0.9, tall: 1, tail: 24, arms: 'long', thumb: true, teeth: true, open: true, spots: 3, seed: 46 }), n: ['#5f7d4e', '#eadfc4', '#c2703a'], r: ['#3b5ba8', '#e6eefc', '#f2c72e'] },
+  therizinosaurus: { art: bp({ head: 3, snout: 3, slim: 1.15, tall: 5, tail: 14, arms: 'long', thumb: true, feathers: true, neck: 5, seed: 47 }), n: ['#9a7650', '#f0e4cc', '#d9a441'], r: ['#e9e4dc', '#ffffff', '#e05a6a'] },
 }
 
 // ---------------------------------------------------------------- horneado

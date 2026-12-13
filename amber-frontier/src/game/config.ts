@@ -30,7 +30,7 @@ export const LIMITS = {
 export const SAVE = {
   /** Clave de localStorage (navegador) y respaldo de emergencia en Electron. */
   key: 'amber-frontier.save',
-  version: 2,
+  version: 3,
   intervalSeconds: 10,
 } as const
 
@@ -370,4 +370,64 @@ export const WORLD_EVENTS = {
   /** Convoy: recompensa al terminar el tramo escoltado. */
   convoyFunds: 150,
   convoySupplies: 120,
+} as const
+
+// ---------------------------------------------------------------- Fase 2: especies vivas (13–22)
+
+/** (15) Etapas de crecimiento: Cría → Juvenil → Adulto → Alfa. */
+export const GROWTH = {
+  /** Fracción de `BREEDING.growAfter` a partir de la cual la cría pasa a juvenil. */
+  juvenileAt: 0.5,
+  hatchlingScale: 0.55,
+  juvenileScale: 0.78,
+  alphaScale: 1.1,
+  /** El Alfa aparece en recintos con estos individuos y bienestar. */
+  alphaMinCount: 3,
+  alphaMinWelfare: 85,
+  alphaAppeal: 0.1,
+} as const
+
+/** (16) Morfos: Albino, Melanístico, Ámbar Dorado y Emplumado. */
+export const MORPHS = {
+  /** Probabilidad de que un rescate o eclosión traiga un morfo. */
+  chance: 0.06,
+  /** Con pureza genómica de este tier, la probabilidad se multiplica. */
+  purityTier: 25,
+  purityMult: 2,
+  /** Atractivo extra por individuo con morfo. */
+  appeal: 0.3,
+} as const
+
+/** (18) Genoma: pureza 0–100 % por especie y hasta 2 rasgos. */
+export const GENOME = {
+  /** Pureza que suma cada muestra de ADN (con rendimiento decreciente por rareza). */
+  perDna: 1.6,
+  tiers: [25, 50, 75, 100] as readonly number[],
+  /** Tier que abre el 1.er y el 2.º rasgo. */
+  slot1: 50,
+  slot2: 100,
+  /** Atractivo extra al 75 %. */
+  appealAt75: 0.1,
+  /** Escamas Resilientes: reduce la penalización por cerca insuficiente. */
+  resilient: 0.3,
+  /** Instinto Social: bienestar con compañeros. */
+  social: 10,
+  /** Plumaje Brillante: valor de las fotos y atractivo. */
+  bright: 0.25,
+  brightAppeal: 0.1,
+  /** Metabolismo Eficiente: menos forraje o proteína. */
+  efficient: 0.3,
+} as const
+
+/** (14, 19, 20) Etología del parque. */
+export const ETHOLOGY = {
+  bubbleSeconds: 2.6,
+  /** De noche, probabilidad de que un dinosaurio diurno se eche a dormir en cada decisión. */
+  nightSleep: 0.75,
+  shakeSeconds: 1.3,
+  /** Escenas emergentes: segundos entre escenas por recinto. */
+  sceneMin: 45,
+  sceneMax: 110,
+  sceneSeconds: 5,
+  packSpeed: 1.7,
 } as const

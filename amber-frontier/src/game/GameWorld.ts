@@ -1,5 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState } from './AlbumSystem'
+import { GENOME, MORPHS } from './config'
 import { BAIT, CLUES, ENERGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
@@ -10,6 +11,7 @@ import { ParticleSystem } from './graphics/ParticleSystem'
 import { IncubatorSystem, newIncubatorState, type IncubatorOutcome } from './IncubatorSystem'
 import { fenceUpgradeCost, newParkState, parkLevelCost, ParkSystem, SUPPLY_IDS, type IncidentKind, type ParkOutcome, type ParkStep, type ParkWalker, type SupplyId } from './ParkSystem'
 import { ContractSystem, newContractState, type ContractKind } from './sanctuary/ContractSystem'
+import { GenomeSystem, newGenome, type MorphId, SPECIAL_MORPHS } from './sanctuary/Genome'
 import { newPrestigeState, patentsFor, type PrestigeState } from './sanctuary/Prestige'
 import { computeReputation, newReputation } from './sanctuary/Reputation'
 import { WorldEventSystem, type WorldEventKind, type WorldEventOutcome } from './sanctuary/WorldEventSystem'
@@ -109,9 +111,11 @@ export class GameWorld {
   /** (7) Reputación recalculada a 1 Hz (objeto reutilizado). */
   readonly reputation = newReputation()
   prestige: PrestigeState = newPrestigeState()
+  /** (18) Genoma por especie (se conserva al fundar una nueva reserva). */
+  readonly genome = new GenomeSystem(newGenome())
   /** Con la ventana oculta (1 Hz) los eventos del mundo no avanzan. */
   private hidden = false
-  private readonly parkStep: ParkStep = { vetPower: 1, fundsMult: 1, raining: false, stars: 0 }
+  private readonly parkStep: ParkStep = { vetPower: 1, fundsMult: 1, raining: false, stars: 0, night: false }
   /** Informe de producción ausente pendiente de mostrar (la UI lo consume). */
   offlineReport: OfflineReport | null = null
 
@@ -133,6 +137,7 @@ export class GameWorld {
     this.team = new SpecialistSystem(newTeamState())
     this.expedition = new ExpeditionSystem(newExpeditionState(), this.rng)
     this.park = new ParkSystem(newParkState(), this.rng)
+    this.park.genome = this.genome
     this.incubator = new IncubatorSystem(newIncubatorState(), this.rng)
     this.album = new AlbumSystem(newAlbumState())
     this.streak = new StreakSystem(newStreakState())
@@ -254,6 +259,7 @@ export class GameWorld {
     ps.fundsMult = this.fundsMult
     ps.raining = this.weather.raining
     ps.stars = this.stars
+    ps.night = this.dayNight.phase === 'night'
     this.handlePark(this.park.update(dt, ps, this.fundsBuf))
     this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition', this.width))
     this.earn(this.fundsBuf[0] ?? 0)
@@ -482,6 +488,7 @@ export class GameWorld {
       switch (o.type) {
         case 'dna': {
           this.incubator.addDna(o.species, o.amount)
+          this.addGenome(o.species, o.amount)
           this.contracts.add('dna', o.amount)
           this.album.see(o.species)
           this.teamXp(EXPEDITION.eventXp)
@@ -508,7 +515,8 @@ export class GameWorld {
           break
         }
         case 'photo': {
-          const value = Math.round(o.value * (1 + this.streak.bonus))
+          const bright = this.genome.has(o.species, 'bright') ? 1 + GENOME.bright : 1
+          const value = Math.round(o.value * (1 + this.streak.bonus) * bright)
           this.earn(value)
           const isNew = this.album.photo(o.species, value, momentOf(o.pose, this.weather.raining))
           this.contracts.add('photo')
@@ -569,10 +577,16 @@ export class GameWorld {
       const dna = Math.max(1, Math.round(def.dnaForEgg * EXPEDITION.duplicateDnaFraction))
       const funds = Math.round(EXPEDITION.duplicateFunds * this.expedition.level)
       this.incubator.addDna(id, dna)
+      this.addGenome(id, dna)
       this.earn(funds)
       this.toasts.push(t('toast.duplicate', { name: def.name }), t('toast.duplicateReward', { dna, n: formatNumber(funds) }), '#5eead4')
+      // (16) Un morfo raro siempre se queda en el santuario, aunque la especie ya esté.
+      const morph = this.rollMorph(id)
+      if (morph !== 'normal') this.welcomeMorph(id, morph, false)
     } else {
-      this.park.addDino(id, rare)
+      const morph = this.rollMorph(id)
+      this.park.addDino(id, rare, morph)
+      if (morph !== 'normal') this.sealMorph(id, morph)
       this.toasts.push(t('toast.rescued'), t('toast.toPark', { name: def.name }), RARITY_COLOR[def.rarity], 5)
     }
     if (show) {
@@ -622,13 +636,49 @@ export class GameWorld {
       }
       this.album.hatched(o.species)
       this.contracts.add('hatch')
-      this.park.addDino(o.species, o.rare)
+      // (15) Los nacidos en la incubadora llegan como cría; (16) pueden traer morfo.
+      const morph = this.rollMorph(o.species)
+      this.park.addDino(o.species, o.rare, morph, true)
+      if (morph !== 'normal') this.sealMorph(o.species, morph)
       if (this.streak.rescue(dateKey(new Date()))) this.onStreakDay()
       this.toasts.push(t(o.rare ? 'toast.hatchedRare' : 'toast.hatched'), SPECIES[o.species].name, o.rare ? '#c084fc' : '#fbbf24', 6)
       if (this.mode === 'park') this.particles.goldenAura(70, GROUND_Y - 20, 30, 16)
       this.events.push({ type: 'hatch', rare: o.rare })
       this.events.push({ type: 'progressChanged' })
     }
+  }
+
+  /** (18) ADN al genoma: avisa al cruzar un tier de pureza. */
+  private addGenome(id: SpeciesId, samples: number): void {
+    const tier = this.genome.addDna(id, samples)
+    if (tier > 0) {
+      const slot = tier === GENOME.slot1 || tier === GENOME.slot2
+      this.toasts.push(t('toast.genomeTier', { n: tier }), t(slot ? 'toast.genomeSlot' : 'toast.genomeTierText', { name: SPECIES[id].name }), '#a78bfa', 5)
+    }
+  }
+
+  /** (16) Tirada de morfo (más probable con pureza genómica del 25 %). */
+  private rollMorph(id: SpeciesId): MorphId {
+    const chance = MORPHS.chance * (this.genome.purity(id) >= MORPHS.purityTier ? MORPHS.purityMult : 1)
+    if (this.rng() >= chance) return 'normal'
+    return SPECIAL_MORPHS[Math.floor(this.rng() * SPECIAL_MORPHS.length)] ?? 'albino'
+  }
+
+  private sealMorph(id: SpeciesId, morph: MorphId): void {
+    const isNew = this.album.morph(id, SPECIAL_MORPHS.indexOf(morph))
+    this.toasts.push(t(isNew ? 'toast.morphNew' : 'toast.morph'), t('toast.morphText', { name: SPECIES[id].name, morph: t(`morph.${morph}` as TranslationKey) }), '#f0abfc', 6)
+  }
+
+  private welcomeMorph(id: SpeciesId, morph: MorphId, baby: boolean): void {
+    this.park.addDino(id, false, morph, baby)
+    this.sealMorph(id, morph)
+  }
+
+  /** (18) Activa o quita un rasgo genómico. */
+  toggleTrait(id: SpeciesId, trait: import('./sanctuary/Genome').TraitId): boolean {
+    const ok = this.genome.toggle(id, trait)
+    if (ok) this.events.push({ type: 'progressChanged' })
+    return ok
   }
 
   private teamXp(amount: number): void {
@@ -882,6 +932,7 @@ export class GameWorld {
       achievements: this.achievements.list(),
       contracts: this.contracts.state,
       prestige: this.prestige,
+      genome: this.genome.state,
     }
   }
 
@@ -903,6 +954,7 @@ export class GameWorld {
     this.achievements.load(g.achievements)
     this.contracts.state = g.contracts
     this.prestige = g.prestige
+    this.genome.state = g.genome
     this.weather.enabled = g.settings.weatherEnabled
     this.mode = g.mode
     this.ambient.setKind(ambientFor(this.mode, this.expedition.biome))
