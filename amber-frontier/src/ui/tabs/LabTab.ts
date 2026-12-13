@@ -44,7 +44,7 @@ export const renderLabTab: TabRender = (root, { world }) => {
       const have = inc.state.dna[id]
       setText(amount, t('ui.lab.dnaAmount', { have, need: def.dnaForEgg }))
       b.set(have / def.dnaForEgg)
-      setDisabled(btn, !inc.canPrepare(id))
+      setDisabled(btn, !inc.canPrepare(id) || !world.park.enclosure(id))
     })
   }
   if (hidden > 0) dna.append(el('div', 'tb-small tb-muted', t('ui.lab.undiscovered', { n: hidden })))

@@ -108,6 +108,8 @@ export interface ExpeditionState {
   /** Definitiva automática del líder al llenar la energía (activa por defecto). */
   autoUltimate: boolean
   bossFails: number
+  /** Victorias contra el Jefe del nivel actual (Dominio: hacen falta COMBAT.clearsToAdvance). */
+  clears: number
 }
 
 /** Poderes de equipo para las tareas que no son de combate (fotos, ADN extra, fósiles). */
@@ -161,6 +163,7 @@ export function newExpeditionState(): ExpeditionState {
     autoAdvance: true,
     autoUltimate: true,
     bossFails: 0,
+    clears: 0,
   }
 }
 
@@ -238,6 +241,7 @@ export class ExpeditionSystem {
   setBiome(biome: PlayableBiomeId, stars = 0): boolean {
     if (!isPlayableBiome(biome) || !isBiomeUnlocked(this.state, biome, stars) || biome === this.state.biome) return false
     this.state.biome = biome
+    this.state.clears = 0
     this.state.revealed = null
     for (const c of this.clues) c.active = false
     this.restartWave(true)
@@ -669,6 +673,7 @@ export class ExpeditionSystem {
       s.bossFails++
       if (s.bossFails >= COMBAT.bossFailsToLevelDown && s.level[s.biome] > 1) {
         s.level[s.biome]--
+        s.clears = 0
         s.bossFails = 0
         levelDown = true
       }
@@ -694,7 +699,11 @@ export class ExpeditionSystem {
     // Jefe Apex vencido: nivel superado.
     const level = s.level[s.biome]
     s.completed[s.biome]++
-    if (s.autoAdvance) s.level[s.biome] = level + 1
+    s.clears++
+    if (s.autoAdvance && s.clears >= COMBAT.clearsToAdvance) {
+      s.level[s.biome] = level + 1
+      s.clears = 0
+    }
     s.stage = 1
     s.bossFails = 0
     s.bait = null
@@ -738,6 +747,7 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.autoAdvance = o['autoAdvance'] !== false
   base.autoUltimate = o['autoUltimate'] !== false
   base.bossFails = posInt(o['bossFails'], 0, 0, COMBAT.bossFailsToLevelDown)
+  base.clears = posInt(o['clears'], 0, 0, COMBAT.clearsToAdvance)
   base.rescues = posInt(o['rescues'], 0, 0, 1e9)
   // v2: cebo, radar y silueta revelada (las partidas v1 empiezan sin ellos).
   base.bait = isBaitId(o['bait']) ? o['bait'] : null

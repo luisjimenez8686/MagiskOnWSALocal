@@ -1,9 +1,10 @@
+import { t } from '../i18n'
 import { COMBAT, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
 import type { GameEvent } from '../game/events/FxEvents'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import type { TrailEvent } from '../game/ExpeditionSystem'
 import type { BubbleId } from '../game/ParkSystem'
-import { SPECIALIST_COLOR, type SpecialistId } from '../game/SpecialistSystem'
+import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import { SPECIES } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { FieldArt } from './FieldArt'
@@ -15,6 +16,7 @@ import { fill, ooval, orect, ostroke, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, whiteSilhouette } from './sprites/pixelArt'
 import { iconCanvas } from './IconArt'
 import { ProjectilePool } from './ProjectilePool'
+import { SafariRenderer } from './SafariRenderer'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import { SpecialistPaperDollCache } from './sprites/SpecialistPaperDollCache'
 import { WeatherRenderer } from './WeatherRenderer'
@@ -42,6 +44,7 @@ export class Renderer {
   private readonly dolls = new SpecialistPaperDollCache()
   private readonly field = new FieldArt()
   private readonly shots = new ProjectilePool()
+  private readonly safari = new SafariRenderer()
   /** (19) Burbujas de estado 12x12 horneadas una vez. */
   private readonly bubbles: Readonly<Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement>> = bakeBubbles()
   /** Siluetas blancas para el destello de impacto (horneadas la primera vez que se necesitan). */
@@ -53,6 +56,8 @@ export class Renderer {
   private readonly helmet: HTMLCanvasElement
   /** Temporizador visual de celebración del equipo (estado de presentación, no de juego). */
   private cheer = 0
+  private bossBanner = 0
+  private bossSeen = false
   private lastTime = 0
   /** Depuración: dibuja las cajas de clic. */
   debugHitboxes = false
@@ -72,6 +77,7 @@ export class Renderer {
     const dt = Math.max(0, Math.min(0.1, w.time - this.lastTime))
     this.lastTime = w.time
     if (this.cheer > 0) this.cheer -= dt
+    if (this.bossBanner > 0) this.bossBanner = Math.max(0, this.bossBanner - dt)
     const s = w.settings
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, width, GAME_HEIGHT)
@@ -82,6 +88,11 @@ export class Renderer {
       this.bg.draw(ctx, w.expedition.biome, phase, w.expedition.distance, width, s.sceneryMode, scenery)
       if (s.weatherEnabled) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       this.drawExpedition(ctx, w)
+    } else if (s.parkView === 'safari') {
+      this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart)
+      if (s.weatherEnabled) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
+      const inc = w.park.incident
+      if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
     } else {
       this.bg.draw(ctx, 'park', phase, 0, width, s.sceneryMode, scenery)
       if (s.sceneryMode === 'full') this.park.drawBack(ctx, w.park, w.incubator, phase, w.time, width)
@@ -106,13 +117,27 @@ export class Renderer {
     const we = w.worldEvents.event
     if (we.active && we.kind === 'convoy') this.field.drawWorldEvent(ctx, we, w.time, w.specialistX(order.length - 1) - 40, 0, exp.walking)
     const underwater = exp.biome === 'coral_lagoon'
+    const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     for (let i = order.length - 1; i >= 0; i--) {
       const id = order[i]
       if (!id) continue
-      const x = w.specialistX(i)
-      const anim = exp.walking ? 'walk' : this.cheer > 0 ? 'cheer' : exp.hasEvent && e.active && works(id, e) ? 'work' : 'idle'
+      // Retroceso al disparar y sacudida al recibir un golpe del dinosaurio.
+      const fired = fighting ? this.recoilOf(w, id) : 0
+      const hurt = fighting ? exp.squad.hurt : 0
+      const x = w.specialistX(i) - Math.round(fired * 3) - Math.round(hurt * 14) + (hurt > 0 ? (Math.floor(w.time * 40) % 2) : 0)
+      const anim = exp.walking ? 'walk' : this.cheer > 0 ? 'cheer' : fired > 0 ? 'work' : exp.hasEvent && e.active && works(id, e) ? 'work' : 'idle'
       const fps = anim === 'walk' ? 8 : anim === 'work' ? 6 : anim === 'cheer' ? 4 : 3
-      this.drawSheet(ctx, this.dolls.sheetFor(id, w.team.member(id)), anim, Math.floor(w.time * fps + i), x, GROUND_Y - SPEC_FOOT, false)
+      const sheet = this.dolls.sheetFor(id, w.team.member(id))
+      this.drawSheet(ctx, sheet, anim, Math.floor(w.time * fps + i), x, GROUND_Y - SPEC_FOOT, false)
+      if (hurt > 0) {
+        ctx.globalAlpha = Math.min(0.4, hurt * 2)
+        this.drawSheet(ctx, sheet, anim, Math.floor(w.time * fps + i), x, GROUND_Y - SPEC_FOOT, false, this.flashOf(sheet.canvas))
+        ctx.globalAlpha = 1
+      }
+      if (fired > 0.5) {
+        fill(ctx, x + 12, GROUND_Y - 34, 3, 3, '#fde047')
+        fill(ctx, x + 15, GROUND_Y - 33, 2, 1, '#fef3c7')
+      }
       if (underwater) {
         const hy = GROUND_Y - SPEC_FOOT + HELMET_HEAD_Y
         ctx.drawImage(this.helmet, Math.round(x - this.helmet.width / 2), Math.round(hy - this.helmet.height / 2))
@@ -134,6 +159,7 @@ export class Renderer {
     }
     if (we.active && we.kind !== 'convoy') this.field.drawWorldEvent(ctx, we, w.time, 0, exp.hasEvent ? e.x : w.specialistX(0) + 40, exp.walking)
     if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w, this.enemyY)
+    if (fighting || (exp.hasEvent && e.kind === 'encounter')) this.drawCombatHud(ctx, w)
     this.field.drawRadar(ctx, exp.state, w.time, ctx.canvas.width)
     if (this.debugHitboxes) {
       ctx.strokeStyle = '#ef4444'
@@ -168,11 +194,22 @@ export class Renderer {
         ctx.globalAlpha = 1
       }
       const sub = e.subdue >= 0 ? e.subdue / 0.4 : 1
+      // Embestida: tras cada ataque el dinosaurio se lanza hacia el equipo y vuelve (0,3 s).
+      const since = COMBAT.enemyAttackEvery - e.attackT
+      const lunge = e.active && e.subdue < 0 && e.stun <= 0 && since >= 0 && since < 0.3 ? -Math.round(Math.sin((since / 0.3) * Math.PI) * (e.boss ? 18 : 12)) : 0
+      // Al ser sometido se inclina y cae hacia atrás.
+      const ex = e.x + lunge + (e.subdue >= 0 ? Math.round((1 - sub) * 10) : 0)
       if (sub < 1) ctx.globalAlpha = Math.max(0, sub)
-      FieldArt.drawScaled(ctx, sheet.canvas, sx, row * fh, fw, fh, e.x, bottom, k, false)
+      FieldArt.drawScaled(ctx, sheet.canvas, sx, row * fh, fw, fh, ex, bottom, k, false)
       if (e.hitFlash > 0 && e.subdue < 0) {
         ctx.globalAlpha = 0.7
-        FieldArt.drawScaled(ctx, this.flashOf(sheet.canvas), sx, row * fh, fw, fh, e.x, bottom, k, false)
+        FieldArt.drawScaled(ctx, this.flashOf(sheet.canvas), sx, row * fh, fw, fh, ex, bottom, k, false)
+      }
+      if (lunge !== 0 && since < 0.15) {
+        // Zarpazo: tres arañazos delante de la boca.
+        const zx = Math.round(ex - (fw * k) / 2 - 4)
+        const zy = Math.round(top + h * 0.35)
+        for (let s2 = 0; s2 < 3; s2++) fill(ctx, zx - s2 * 3, zy + s2 * 4, 6, 1, '#fecaca')
       }
       ctx.globalAlpha = 1
       if (!e.active) return
@@ -225,6 +262,73 @@ export class Renderer {
       this.flashes.set(src, f)
     }
     return f
+  }
+
+  /** Barra de vida del equipo bajo sus pies, oleadas del nivel y cartel del Jefe Apex. */
+  private drawCombatHud(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const exp = w.expedition
+    const sq = exp.squad
+    const n = w.formation().length
+    const x0 = Math.round(w.specialistX(n - 1) - 14)
+    const x1 = Math.round(w.specialistX(0) + 14)
+    const ratio = sq.hp / Math.max(1, sq.stats.maxHp)
+    bar(ctx, x0, GROUND_Y + 10, x1 - x0, ratio, ratio < 0.3 ? '#ef4444' : ratio < 0.6 ? '#f59e0b' : '#22c55e')
+    if (sq.shield > 0) bar(ctx, x0, GROUND_Y + 14, x1 - x0, sq.shield / Math.max(1, sq.stats.maxHp * COMBAT.ultShield), '#38bdf8')
+    // Oleadas: 5 casillas y la del Jefe (más ancha, roja).
+    const st = exp.state.stage
+    let px0 = x1 + 8
+    const py = 32
+    for (let i = 1; i <= COMBAT.waves; i++) {
+      const boss = i === COMBAT.waves
+      const pw = boss ? 10 : 6
+      const done = i < st
+      const cur = i === st
+      fill(ctx, px0 - 1, py - 1, pw + 2, 7, OUTLINE)
+      const col = done ? '#f59e0b' : cur ? (Math.floor(w.time * 3) % 2 === 0 ? '#fef3c7' : '#fbbf24') : boss ? '#7f1d1d' : '#334155'
+      fill(ctx, px0, py, pw, 5, col)
+      if (boss) {
+        fill(ctx, px0 + 3, py + 1, 1, 1, OUTLINE)
+        fill(ctx, px0 + 6, py + 1, 1, 1, OUTLINE)
+      }
+      px0 += pw + 3
+    }
+    // Cartel de entrada del Jefe Apex (2,2 s, se desliza y se desvanece).
+    const e = exp.event
+    const bossOn = exp.hasEvent && e.kind === 'encounter' && e.boss && e.active
+    if (bossOn && !this.bossSeen) {
+      this.bossSeen = true
+      this.bossBanner = 2.2
+    }
+    if (exp.state.stage < COMBAT.waves) this.bossSeen = false
+    if (this.bossBanner > 0) {
+      const width = ctx.canvas.width
+      const a = Math.min(1, this.bossBanner / 0.4, (2.2 - this.bossBanner) / 0.25)
+      const slide = Math.round((1 - Math.min(1, (2.2 - this.bossBanner) / 0.25)) * 60)
+      const bw = 260
+      const bx = Math.round(width / 2 - bw / 2) + slide
+      ctx.globalAlpha = Math.max(0, a)
+      fill(ctx, bx - 2, 40, bw + 4, 30, '#dc2626')
+      fill(ctx, bx, 42, bw, 26, 'rgba(26,12,12,0.92)')
+      ctx.font = FONT
+      ctx.fillStyle = '#fecaca'
+      ctx.fillText(t('combat.bossBanner'), bx + 10, 53)
+      ctx.fillStyle = '#fde68a'
+      ctx.fillText(SPECIES[e.species].name, bx + 10, 65)
+      ctx.globalAlpha = 1
+    }
+  }
+
+  /** 0-1: cuánto hace que este especialista disparó (para el retroceso). Sin asignar. */
+  private recoilOf(w: GameWorld, id: SpecialistId): number {
+    const shots = w.expedition.squad.shots
+    const idx = SPECIALIST_IDS.indexOf(id)
+    let best = 0
+    for (let k = 0; k < shots.length; k++) {
+      const sh = shots[k]
+      if (!sh || !sh.active || sh.from !== idx || sh.t > 0.35) continue
+      best = Math.max(best, 1 - sh.t / 0.35)
+    }
+    return best
   }
 
   // ---------------------------------------------------------------- parque
@@ -301,7 +405,7 @@ export class Renderer {
 
   // ---------------------------------------------------------------- comunes
 
-  private drawSheet(ctx: CanvasRenderingContext2D, sheet: BakedSheet, anim: string, tick: number, cx: number, top: number, flip: boolean): void {
+  private drawSheet(ctx: CanvasRenderingContext2D, sheet: BakedSheet, anim: string, tick: number, cx: number, top: number, flip: boolean, img: HTMLCanvasElement = sheet.canvas): void {
     const row = sheet.rows[anim] ?? 0
     const count = sheet.frames[anim] ?? 1
     const fw = sheet.frameWidth
@@ -309,13 +413,13 @@ export class Renderer {
     const sx = (tick % count) * fw
     const x = Math.round(cx - fw / 2)
     if (!flip) {
-      ctx.drawImage(sheet.canvas, sx, row * fh, fw, fh, x, top, fw, fh)
+      ctx.drawImage(img, sx, row * fh, fw, fh, x, top, fw, fh)
       return
     }
     ctx.save()
     ctx.translate(x + fw, top)
     ctx.scale(-1, 1)
-    ctx.drawImage(sheet.canvas, sx, row * fh, fw, fh, 0, 0, fw, fh)
+    ctx.drawImage(img, sx, row * fh, fw, fh, 0, 0, fw, fh)
     ctx.restore()
   }
 

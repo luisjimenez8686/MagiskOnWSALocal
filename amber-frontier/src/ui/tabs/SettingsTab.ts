@@ -18,6 +18,7 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
     slider(t('ui.set.volume'), s().volume, 0, 1, 0.05, (v) => set({ volume: v })),
     toggle(t('ui.set.ambient'), s().ambientOn, (v) => set({ ambientOn: v })),
     toggle(t('ui.set.office'), s().officeMode, (v) => set({ officeMode: v })),
+    toggle(t('ui.set.safari'), s().parkView === 'safari', (v) => set({ parkView: v ? 'safari' : 'classic' })),
     slider(t('ui.set.ambientVolume'), s().ambientVolume, 0, 1, 0.05, (v) => set({ ambientVolume: v })),
   )
   root.append(audio)

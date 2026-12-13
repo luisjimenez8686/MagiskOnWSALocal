@@ -254,6 +254,8 @@ export class Squad {
   /** Fondos ×1,5 del Flash Estroboscópico y ADN doble del Pulso Sísmico sobre el objetivo actual. */
   doubleDna = false
   autoUltimate = true
+  /** Segundos de «golpe recibido» (sacudida y destello del escuadrón en el render). */
+  hurt = 0
   readonly timers: Record<SpecialistId, number> = { tracker: 0.2, vet: 0.5, photographer: 0.8, paleontologist: 1.1 }
   healTimer = COMBAT.vetHealEvery
   flashTimer = COMBAT.weakSpotEvery
@@ -284,6 +286,7 @@ export class Squad {
     if (this.strobe > 0) this.strobe -= dt
     if (this.boost > 0) this.boost -= dt
     if (this.boostCd > 0) this.boostCd -= dt
+    if (this.hurt > 0) this.hurt = Math.max(0, this.hurt - dt)
     if (this.shieldTime > 0) {
       this.shieldTime -= dt
       if (this.shieldTime <= 0) this.shield = 0
@@ -312,6 +315,7 @@ export class Squad {
       d -= a
     }
     this.hp = Math.max(0, this.hp - d)
+    if (d > 0) this.hurt = 0.28
     return d
   }
 }

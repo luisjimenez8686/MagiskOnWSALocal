@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState } from './AlbumSystem'
-import { COMBAT, GENOME, MORPHS, PARK_COMBAT, UNLOCK } from './config'
+import { COMBAT, GENOME, MORPHS, PARK_COMBAT, SAFARI, UNLOCK } from './config'
 import { computeSquad, defeatValue, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type SquadBuffs } from './combat/Combat'
 import { BAIT, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
@@ -28,7 +28,7 @@ import {
   type GearSlot, type SpecialistId,
 } from './SpecialistSystem'
 import { vocalFamily } from './speciesCatalog'
-import { ALL_SPECIES, perSpecies, RARITY_COLOR, SPECIES, SPECIES_IDS, type BodySize, type SpeciesId } from './speciesCatalog'
+import { ALL_SPECIES, perSpecies, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type BodySize, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
 import { BIOMES, type PlayableBiomeId } from './world/biomes'
 import { DayNightSystem } from './world/DayNightSystem'
@@ -39,6 +39,9 @@ import { WeatherSystem } from './world/WeatherSystem'
  * Lógica pura (sin DOM ni Electron). Las dos vistas, Expedición y Parque, se simulan SIEMPRE a la vez;
  * el modo solo decide cuál se dibuja y recibe clics (se alterna en 1 clic).
  */
+import { SafariSystem, type SafariOutcome } from './park/SafariSystem'
+import { newUniqueState, UNIQUE_TIER_COLOR, UniqueSystem, type UniqueSource } from './progression/UniqueSystem'
+
 export type GameMode = 'expedition' | 'park'
 
 /** Caja de clic de un dinosaurio según su tamaño (px en pantalla, a escala de personaje). */
@@ -84,6 +87,11 @@ export interface GameWorldOptions {
 
 export class GameWorld {
   mode: GameMode = 'expedition'
+  /** Parque-safari en islas (el Rover lleva al equipo de isla en isla). */
+  readonly safari = new SafariSystem()
+  /** Hallazgos únicos (una sola vez cada uno, bonos permanentes). */
+  readonly uniques: UniqueSystem
+  private readonly rosterBuf: SpeciesId[] = []
   /** Fondos disponibles y totales ganados (para logros y tarjeta). */
   funds = 0
   totalFunds = 0
@@ -146,6 +154,7 @@ export class GameWorld {
     this.park.genome = this.genome
     this.incubator = new IncubatorSystem(newIncubatorState(), this.rng)
     this.album = new AlbumSystem(newAlbumState())
+    this.uniques = new UniqueSystem(newUniqueState(), this.rng)
     this.streak = new StreakSystem(newStreakState())
     this.contracts = new ContractSystem(newContractState())
     this.worldEvents = new WorldEventSystem(this.rng)
@@ -179,6 +188,7 @@ export class GameWorld {
     this.width = Math.max(320, Math.round(width))
     this.expedition.resize(this.width)
     this.park.resize(this.width)
+    this.safari.resize(this.width)
     this.ambient.resize(this.width)
   }
 
@@ -227,7 +237,9 @@ export class GameWorld {
   refreshSquad(): void {
     const sq = this.expedition.squad
     this.squadBuffs.focus = this.focusLeft > 0
-    computeSquad(this.team.state, this.park.getParkCombatBonuses(), this.squadBuffs, sq.stats)
+    const pb = this.park.getParkCombatBonuses()
+    this.uniques.applyCombat(pb)
+    computeSquad(this.team.state, pb, this.squadBuffs, sq.stats)
     if (sq.hp > sq.stats.maxHp) sq.hp = sq.stats.maxHp
     this.expedition.leader = this.team.state.leader
     sq.autoUltimate = this.expedition.state.autoUltimate
@@ -334,6 +346,7 @@ export class GameWorld {
     ps.stars = this.stars
     ps.night = this.dayNight.phase === 'night'
     this.handlePark(this.park.update(dt, ps, this.fundsBuf))
+    this.handleSafari(this.safari.update(dt, (this.sinceActivity <= ENERGY.activityWindow ? 1.5 : 1) * (1 + this.uniques.bonus('safari'))))
     this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition', this.width))
     this.earn(this.fundsBuf[0] ?? 0)
     this.handleIncubator(this.incubator.update(dt, this.focused, this.powers.paleontologist))
@@ -383,6 +396,7 @@ export class GameWorld {
 
   private everySecond(now: number): void {
     this.refreshSquad()
+    this.safari.setRoster(this.park.species(this.rosterBuf))
     // (21) Vocalizaciones del Parque: un dinosaurio que ruge o se exhibe puede llamar.
     if (!this.hidden && this.mode === 'park' && this.rng() < ETHOLOGY.vocalChance) {
       for (const wk of this.park.walkers) {
@@ -574,6 +588,7 @@ export class GameWorld {
           this.contracts.add('dna', o.amount)
           this.album.see(o.species)
           this.teamXp(EXPEDITION.eventXp)
+          this.rollUnique('fossil', o.x, show)
           if (show) {
             this.floats.spawn(t('float.dna', { n: o.amount }), o.x, GROUND_Y - 40, '#fbbf24')
             this.particles.dnaSparkle(o.x, GROUND_Y - 10)
@@ -640,8 +655,8 @@ export class GameWorld {
         case 'defeated': {
           const focus = this.focusLeft > 0
           const loot = this.park.enclosure(o.species) && masteryRank(this.album.state.entries[o.species].defeats) > 0 ? 1 + UNLOCK.masteryLoot : 1
-          const funds = Math.round(o.funds * loot * (1 + this.streak.bonus))
-          const dna = Math.max(1, Math.round(o.dna * loot * (focus ? 1 + PARK_COMBAT.focusDna : 1)))
+          const funds = Math.round(o.funds * loot * (1 + this.streak.bonus) * (1 + this.uniques.bonus('funds')))
+          const dna = Math.max(1, Math.round(o.dna * loot * (focus ? 1 + PARK_COMBAT.focusDna : 1) * (1 + this.uniques.bonus('dna'))))
           this.earn(funds)
           this.incubator.addDna(o.species, dna)
           this.addGenome(o.species, dna)
@@ -655,6 +670,7 @@ export class GameWorld {
           }
           if (o.boss) this.toasts.push(t('toast.apexDown'), SPECIES[o.species].name, '#f59e0b', 5)
           this.addDefeats(o.species, defeatValue(o.elite, o.boss), o.rare, o.x, show, true)
+          this.rollUnique(o.boss ? 'boss' : o.elite ? 'elite' : 'normal', o.x, show)
           this.events.push({ type: 'coin' })
           break
         }
@@ -729,6 +745,48 @@ export class GameWorld {
     }
     this.events.push({ type: 'rescue', species: id })
     this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Tareas del safari: alimentar, revisión, foto y muestra de ADN junto a cada dinosaurio. */
+  private handleSafari(list: readonly SafariOutcome[]): void {
+    const show = this.mode === 'park' && !this.hidden
+    const sx = this.safari.camX
+    for (const o of list) {
+      if (o.type === 'island') {
+        if (show && this.safari.dinos[0]) this.events.push({ type: 'vocal', family: vocalFamily(this.safari.dinos[0].species) })
+        continue
+      }
+      const tier = 1 + RARITIES.indexOf(SPECIES[o.species].rarity) * 0.5
+      const x = o.x - sx
+      const en = this.park.state.enclosures[o.species]
+      switch (o.task) {
+        case 'feed':
+        case 'checkup': {
+          if (en) en.welfare = Math.min(100, en.welfare + SAFARI.welfarePerTask)
+          const funds = Math.round(SAFARI.fundsPerTask * tier * this.fundsMult)
+          this.earn(funds)
+          if (show) this.floats.spawn(t('float.funds', { n: formatNumber(funds) }), x - 20, GROUND_Y - 78, '#fde68a')
+          break
+        }
+        case 'photo': {
+          this.album.photo(o.species, SAFARI.photoValue, momentOf('idle', this.weather.raining))
+          this.contracts.add('photo')
+          if (show) {
+            this.floats.spawn(t('float.photo', { n: SAFARI.photoValue }), x, GROUND_Y - 90, '#fef3c7')
+            this.events.push({ type: 'photo' })
+          }
+          break
+        }
+        case 'sample': {
+          const dna = Math.max(1, Math.round(SAFARI.dnaPerTask * tier * (1 + this.uniques.bonus('dna'))))
+          this.rollUnique('safari', x, show)
+          this.incubator.addDna(o.species, dna)
+          if (show) this.floats.spawn(t('float.dna', { n: dna }), x + 20, GROUND_Y - 66, '#fbbf24')
+          break
+        }
+      }
+      if (show) this.particles.goldenAura(x, GROUND_Y - 30, 10, 8)
+    }
   }
 
   private handlePark(list: readonly ParkOutcome[]): void {
@@ -814,7 +872,24 @@ export class GameWorld {
     return ok
   }
 
+  /** Tirada de hallazgo único (muy rara). */
+  private rollUnique(source: UniqueSource, x: number, show: boolean): void {
+    const d = this.uniques.roll(source, Date.now())
+    if (!d) return
+    const name = t(`unique.${d.id}.name` as TranslationKey)
+    this.toasts.push(t('toast.unique', { tier: t(`unique.tier.${d.tier}` as TranslationKey) }), name, UNIQUE_TIER_COLOR[d.tier], 8)
+    if (show) {
+      this.floats.spawn(name, x, GROUND_Y - 96, UNIQUE_TIER_COLOR[d.tier], true)
+      this.particles.goldenAura(x, GROUND_Y - 30, 40, 18)
+      this.shake.shake('light')
+    }
+    this.events.push({ type: 'complete' })
+    this.events.push({ type: 'progressChanged' })
+    this.refreshSquad()
+  }
+
   private teamXp(amount: number): void {
+    amount = Math.round(amount * (1 + this.uniques.bonus('xp')))
     for (const id of this.team.addTeamXp(amount, this.levelUps)) {
       this.toasts.push(t('toast.levelUp'), t('toast.levelUpText', { name: specialistLabel(id), level: this.team.member(id).level }), SPECIALIST_COLOR[id])
       this.events.push({ type: 'levelUp' })
@@ -914,6 +989,8 @@ export class GameWorld {
   }
 
   prepareEgg(id: SpeciesId): boolean {
+    // Solo especies ya desbloqueadas: los huevos suman individuos, no especies nuevas.
+    if (!this.park.enclosure(id)) return false
     const ok = this.incubator.prepare(id)
     if (ok) this.events.push({ type: 'progressChanged' })
     return ok
@@ -1069,6 +1146,7 @@ export class GameWorld {
       contracts: this.contracts.state,
       prestige: this.prestige,
       genome: this.genome.state,
+      uniques: this.uniques.state,
     }
   }
 
@@ -1091,6 +1169,8 @@ export class GameWorld {
     this.contracts.state = g.contracts
     this.prestige = g.prestige
     this.genome.state = g.genome
+    this.uniques.state = g.uniques
+    this.uniques.reload()
     this.weather.enabled = g.settings.weatherEnabled
     this.mode = g.mode
     this.ambient.setKind(ambientFor(this.mode, this.expedition.biome))

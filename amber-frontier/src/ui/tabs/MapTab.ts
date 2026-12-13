@@ -99,7 +99,7 @@ export const renderMapTab: TabRender = (root, { world }) => {
     setText(powerLine, `${t('combat.powerTitle')}: ${t('combat.power', { p: formatNumber(power), r: formatNumber(rec) })}`)
     powerBar.set(power / Math.max(1, rec))
     powerLine.classList.toggle('tb-warn', power < rec)
-    setText(apexLine, t('combat.apex', { name: SPECIES[apexOf(s.biome, exp.level)].name }))
+    setText(apexLine, `${t('combat.apex', { name: SPECIES[apexOf(s.biome, exp.level)].name })} · ${t('combat.mastery.clears', { n: s.clears, max: COMBAT.clearsToAdvance })}`)
     for (const bl of biomeLines) {
       if (!isPlayableBiome(bl.id)) continue
       const lv = s.level[bl.id]

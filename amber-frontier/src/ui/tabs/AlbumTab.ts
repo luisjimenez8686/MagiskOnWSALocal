@@ -7,6 +7,8 @@ import { masteryRank, unlockDefeats } from '../../game/combat/Combat'
 import { bar, el, section } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
 import type { TabRender } from '../types'
+import { UNIQUE_DEFS, UNIQUE_TIER_COLOR } from '../../game/progression/UniqueSystem'
+import { uniqueIcon } from '../uniqueIcon'
 
 /** Ficha abierta; sobrevive a las reconstrucciones de la pestaña (foto nueva, rescate...). */
 let remembered: SpeciesId | null = null
@@ -24,6 +26,7 @@ export const renderAlbumTab: TabRender = (root, { world }) => {
   const grid = el('div', 'tb-grid')
   head.append(grid)
   root.append(head)
+  root.append(uniquesBlock(world.uniques))
 
   const tiles = new Map<SpeciesId, HTMLButtonElement>()
   let selected: SpeciesId | null = null
@@ -163,4 +166,26 @@ function paleoBlock(id: SpeciesId): HTMLElement {
   }
   box.append(c)
   return box
+}
+
+/** Vitrina de hallazgos únicos: icono, nombre, bono y texto (los no hallados, en gris). */
+function uniquesBlock(u: { count: number; has(id: string): boolean }): HTMLElement {
+  const sec = section(t('ui.unique.title', { n: u.count, total: UNIQUE_DEFS.length }), 'trophy')
+  sec.append(el('div', 'tb-small tb-muted', t('ui.unique.hint')))
+  const grid = el('div', 'tb-unique-grid')
+  for (const d of UNIQUE_DEFS) {
+    const known = u.has(d.id)
+    const cell = el('div', known ? 'tb-unique' : 'tb-unique locked')
+    cell.append(uniqueIcon(d.shape, UNIQUE_TIER_COLOR[d.tier], known))
+    const txt = el('div', 'tb-col')
+    const name = el('div', 'tb-small tb-strong', known ? t(`unique.${d.id}.name` as TranslationKey) : t('ui.unique.unknown'))
+    name.style.color = known ? UNIQUE_TIER_COLOR[d.tier] : ''
+    txt.append(name, el('div', 'tb-small tb-muted', `${t(`unique.tier.${d.tier}` as TranslationKey)} · ${t(`ui.unique.bonus.${d.bonus}` as TranslationKey, { n: Math.round(d.value * 100) })}`))
+    if (known) txt.append(el('div', 'tb-small tb-fact', t(`unique.${d.id}.text` as TranslationKey)))
+    cell.title = known ? t(`unique.${d.id}.text` as TranslationKey) : ''
+    cell.append(txt)
+    grid.append(cell)
+  }
+  sec.append(grid)
+  return sec
 }

@@ -21,6 +21,8 @@ export interface Settings {
   dimOnHover: boolean
   /** (21) Modo oficina: vocalizaciones de dinosaurios suaves y espaciadas. */
   officeMode: boolean
+  /** Vista del parque: safari en islas con el Rover o recintos clásicos. */
+  parkView: 'safari' | 'classic'
   weatherEnabled: boolean
   ambientOn: boolean
   ambientVolume: number
@@ -46,6 +48,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sceneryOpacity: 1,
   dimOnHover: false,
   officeMode: false,
+  parkView: 'safari',
   weatherEnabled: true,
   ambientOn: true,
   ambientVolume: 0.35,
@@ -88,6 +91,7 @@ export function parseSettings(raw: unknown): Settings {
     sceneryOpacity: clampOpacity(num(r['sceneryOpacity'], d.sceneryOpacity, 0, 1)),
     dimOnHover: bool(r['dimOnHover'], d.dimOnHover),
     officeMode: bool(r['officeMode'], d.officeMode),
+    parkView: r['parkView'] === 'classic' ? 'classic' : 'safari',
     weatherEnabled: bool(r['weatherEnabled'], d.weatherEnabled),
     ambientOn: bool(r['ambientOn'], d.ambientOn),
     ambientVolume: num(r['ambientVolume'], d.ambientVolume, 0, 1),

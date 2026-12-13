@@ -110,10 +110,10 @@ const ROWS: readonly Row[] = [
 
 /** Valores por rareza: [peso de aparición, ADN por huevo, minutos de incubación, resistencia]. */
 const BY_RARITY: Readonly<Record<Rarity, readonly [number, number, number, number]>> = {
-  common: [36, 9, 15, 1],
-  uncommon: [24, 13, 21, 1.3],
-  rare: [11, 20, 33, 1.65],
-  legendary: [5, 30, 50, 2.2],
+  common: [36, 40, 30, 1],
+  uncommon: [24, 70, 45, 1.3],
+  rare: [11, 130, 75, 1.65],
+  legendary: [5, 240, 120, 2.2],
 }
 
 function fromRow([id, rarity, diet, biome, size, appeal, walkSpeed]: Row): SpeciesDef {

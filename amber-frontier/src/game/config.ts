@@ -30,7 +30,7 @@ export const LIMITS = {
 export const SAVE = {
   /** Clave de localStorage (navegador) y respaldo de emergencia en Electron. */
   key: 'amber-frontier.save',
-  version: 5,
+  version: 6,
   intervalSeconds: 10,
 } as const
 
@@ -46,8 +46,8 @@ export const ENERGY = {
 
 export const SPECIALIST = {
   /** XP para pasar del nivel n al n+1: base * n^curve. */
-  xpBase: 40,
-  xpCurve: 1.45,
+  xpBase: 120,
+  xpCurve: 2.2,
   maxLevel: 50,
   /** Bono del líder sobre su propia contribución. */
   leaderBonus: 0.25,
@@ -448,7 +448,7 @@ export const COMBAT = {
   enemiesPerLevels: 3,
   enemiesMax: 4,
   /** Transición (s) entre dinosaurios y recuperación de HP del escuadrón entre oleadas. */
-  transition: 1.2,
+  transition: 2.4,
   waveHeal: 0.25,
   // Escuadrón: estadísticas base.
   baseHp: 210,
@@ -528,6 +528,8 @@ export const COMBAT = {
   // Avance y derrota.
   regroupSeconds: 3,
   bossFailsToLevelDown: 2,
+  /** Victorias contra el Jefe Apex necesarias para subir de nivel (Dominio del nivel). */
+  clearsToAdvance: 3,
   /** Clic de impulso: +50 % velocidad de ataque. */
   boostSeconds: 3,
   boostAps: 0.5,
@@ -546,8 +548,8 @@ export const COMBAT = {
 
 /** Curva de dificultad: crecimiento por nivel y multiplicador por bioma. */
 export const DIFFICULTY_CURVE = {
-  hpGrowth: 1.26,
-  atkGrowth: 1.18,
+  hpGrowth: 1.38,
+  atkGrowth: 1.24,
   biome: { fern_valley: 1, amber_canyon: 1.7, coral_lagoon: 2.6 } as Readonly<Record<string, number>>,
   /** Margen del Poder Recomendado sobre el estrictamente necesario contra el Jefe. */
   powerMargin: 1.2,
@@ -562,9 +564,9 @@ export const APEX_BOSSES = {
 
 /** (Fase 2) Bajas necesarias para desbloquear una especie, por rareza. */
 export const UNLOCK = {
-  defeats: { common: 12, uncommon: 20, rare: 30, legendary: 60 } as Readonly<Record<'common' | 'uncommon' | 'rare' | 'legendary', number>>,
-  eliteDefeats: 2,
-  bossDefeats: 15,
+  defeats: { common: 400, uncommon: 900, rare: 2000, legendary: 5000 } as Readonly<Record<'common' | 'uncommon' | 'rare' | 'legendary', number>>,
+  eliteDefeats: 3,
+  bossDefeats: 25,
   /** Maestría de Campo tras desbloquear: bajas → +daño contra esa especie. */
   mastery: [50, 150, 400] as readonly number[],
   masteryDamage: [0.05, 0.1, 0.15] as readonly number[],
@@ -588,4 +590,33 @@ export const PARK_COMBAT = {
   focusAtk: 0.3,
   focusXp: 0.3,
   focusDna: 0.5,
+} as const
+
+/** Parque-safari en islas: el Rover lleva al equipo de isla en isla (2 dinosaurios por isla como máximo). */
+export const SAFARI = {
+  /** Ancho de una isla y del puente entre islas (px de mundo). */
+  islandW: 760,
+  bridgeW: 420,
+  dinosPerIsland: 2,
+  roverSpeed: 70,
+  walkSpeed: 34,
+  /** Segundos que dura cada tarea junto a un dinosaurio. */
+  taskSeconds: 9,
+  /** Pausa al aparcar antes de bajar y antes de arrancar. */
+  parkPause: 1.2,
+  /** Recompensas por tarea completada (multiplicadas por la rareza del animal). */
+  fundsPerTask: 40,
+  dnaPerTask: 3,
+  welfarePerTask: 4,
+  /** Valor de la foto de safari para el Álbum (0-100). */
+  photoValue: 72,
+} as const
+
+/**
+ * Hallazgos únicos: objetos con nombre que solo se encuentran una vez. Probabilidad por fuente (muy
+ * baja, al estilo del botín de Taskbar Hero) y peso de cada rango. Los míticos salen solo de Jefes Apex.
+ */
+export const UNIQUES = {
+  chance: { normal: 0.0001, elite: 0.002, boss: 0.012, fossil: 0.0015, safari: 0.0005 } as Readonly<Record<'normal' | 'elite' | 'boss' | 'fossil' | 'safari', number>>,
+  tierWeight: { rare: 62, epic: 28, legendary: 9, mythic: 1 } as Readonly<Record<'rare' | 'epic' | 'legendary' | 'mythic', number>>,
 } as const

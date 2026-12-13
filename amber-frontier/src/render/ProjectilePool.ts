@@ -56,6 +56,23 @@ export class ProjectilePool {
       fill(ctx, x + 3, y + 2, 1, 1, '#fde047')
     }
     ctx.globalAlpha = 1
+    // Chispas de impacto al llegar (estrella de 4 puntas que se abre).
+    if (t > 0.78) {
+      const k = (t - 0.78) / 0.22
+      const r = Math.round(2 + k * (s.crit ? 9 : 6))
+      const col = s.crit ? '#fde047' : '#fef3c7'
+      const ix = Math.round(x1)
+      const iy = Math.round(y1)
+      ctx.globalAlpha = 1 - k * 0.7
+      fill(ctx, ix - r, iy, r * 2 + 1, 1, col)
+      fill(ctx, ix, iy - r, 1, r * 2 + 1, col)
+      const d = Math.round(r * 0.6)
+      fill(ctx, ix - d, iy - d, 2, 2, col)
+      fill(ctx, ix + d - 1, iy - d, 2, 2, col)
+      fill(ctx, ix - d, iy + d - 1, 2, 2, col)
+      fill(ctx, ix + d - 1, iy + d - 1, 2, 2, col)
+      ctx.globalAlpha = 1
+    }
   }
 }
 
