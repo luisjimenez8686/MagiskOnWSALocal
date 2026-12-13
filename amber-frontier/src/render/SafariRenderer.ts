@@ -128,7 +128,7 @@ export class SafariRenderer {
 
     // Cartel de la isla (texto creado solo al cambiar de isla).
     this.ensureLabel(s.island, s.kind)
-    const lx = Math.round(SafariSystem.islandStart(s.island) + SAFARI.islandW / 2 - cam)
+    const lx = Math.round(SafariSystem.islandStart(s.island) + SAFARI.islandW - 70 - cam)
     if (s.hasDinos && lx > -100 && lx < width + 100) {
       const x = lx - this.labelW / 2
       fill(ctx, x - 1, 29, this.labelW + 2, 15, '#f59e0b')
