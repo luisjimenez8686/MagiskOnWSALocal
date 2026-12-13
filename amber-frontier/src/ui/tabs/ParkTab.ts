@@ -1,10 +1,10 @@
 import { t, type TranslationKey } from '../../i18n'
-import { PARK } from '../../game/config'
+import { PARK, SUPPLIES } from '../../game/config'
 import { formatNumber } from '../../game/format'
-import { fenceUpgradeCost, parkLevelCost } from '../../game/ParkSystem'
-import { RARITY_COLOR, SPECIES, SPECIES_IDS } from '../../game/speciesCatalog'
+import { fenceUpgradeCost, parkLevelCost, ParkSystem, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
+import { RARITY_COLOR, SPECIES, SPECIES_IDS, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
-import { bar, button, el, section, setDisabled, setText } from '../dom'
+import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
 import type { TabRender } from '../types'
 
@@ -12,6 +12,12 @@ function costLabel(btn: HTMLButtonElement, cost: number): void {
   const txt = formatNumber(cost)
   if (btn.lastChild?.textContent !== txt) btn.replaceChildren(iconImg('funds'), document.createTextNode(txt))
 }
+
+const pct = (v: number): number => Math.round(v * 100)
+const visitorCount: Record<VisitorProfile, number> = { family: 0, photographer: 0, scientist: 0, vip: 0 }
+const INCIDENT_TITLE = {
+  breach: 'toast.incident', generator: 'toast.incidentGenerator', vet: 'toast.incidentVet', storm: 'toast.incidentStorm',
+} as const satisfies Record<string, TranslationKey>
 
 /** Parque: nivel del santuario, ingresos, recintos (bienestar y cercas) e incidentes. */
 export const renderParkTab: TabRender = (root, { world }) => {
@@ -25,8 +31,33 @@ export const renderParkTab: TabRender = (root, { world }) => {
   const upBtn = button('', () => world.upgradePark(), 'funds')
   upRow.append(upLabel, upBtn)
   const incident = el('div', 'tb-alert')
-  head.append(levelLine, levelText, income, upRow, incident)
+  const starsLine = el('div', 'tb-row tb-strong')
+  const factors = el('div', 'tb-small tb-muted')
+  const visitorsLine = el('div', 'tb-small tb-muted')
+  head.append(levelLine, levelText, income, upRow, incident, starsLine, factors, visitorsLine)
   root.append(head)
+
+  // (6) Suministros.
+  const sup = section(t('ui.park.supplies'), 'lab')
+  const supRows: (() => void)[] = []
+  for (const k of SUPPLY_IDS) {
+    const line = el('div', 'tb-row tb-small')
+    const label = el('span', 'tb-grow')
+    const buy = button(formatNumber(ParkSystem.restockCost()), () => world.restock(k), 'funds')
+    line.append(label, buy)
+    const b = bar(k === 'forage' ? '#84cc16' : k === 'protein' ? '#f87171' : '#facc15')
+    sup.append(line, b.root)
+    supRows.push(() => {
+      const v = park.state.supplies[k]
+      const r = park.supplyRate(k)
+      const net = Math.round((r.prod - r.use) * 10) / 10
+      setText(label, t('ui.park.supplyLine', { name: t(`supply.${k}` as TranslationKey), v: Math.floor(v), cap: SUPPLIES.cap, rate: (net >= 0 ? '+' : '') + net }))
+      b.set(v / SUPPLIES.cap)
+      setDisabled(buy, world.funds < ParkSystem.restockCost() || v >= SUPPLIES.cap - 1)
+    })
+  }
+  sup.append(toggle(t('ui.park.autoRestock'), park.state.autoRestock, (v) => world.setAutoRestock(v)))
+  root.append(sup)
 
   const encl = section(t('ui.park.enclosures'), 'fence')
   const slots = el('div', 'tb-small tb-muted')
@@ -47,19 +78,32 @@ export const renderParkTab: TabRender = (root, { world }) => {
     const tag = el('span', 'tb-tag')
     name.append(nameText, tag)
     const stats = el('div', 'tb-small tb-muted')
+    const social = el('div', 'tb-small')
     const welfare = bar('#4ade80')
     const fenceRow = el('div', 'tb-row tb-small')
     const fenceLabel = el('span', 'tb-grow')
     const fenceBtn = button('', () => world.upgradeFence(id), 'funds')
     fenceRow.append(fenceLabel, fenceBtn)
-    body.append(name, stats, welfare.root, fenceRow)
+    body.append(name, stats, social, welfare.root, fenceRow)
     card.append(body)
     encl.append(card)
     rows.push(() => {
       const shown = park.isExhibited(id)
       setText(tag, t(shown ? 'ui.park.exhibit' : 'ui.park.reserve'))
       tag.classList.toggle('active', shown)
-      setText(stats, t('ui.park.enclosureStats', { count: e.count, rare: e.rare, welfare: Math.round(e.welfare) }))
+      setText(stats, `${t('ui.park.enclosureStats', { count: e.count, rare: e.rare, welfare: Math.round(e.welfare) })} · ${t('ui.park.temper', { t: temperamentName(TEMPERAMENT_OF[id]) })}`)
+      // (5) Vida social, (6) escasez y (10) cría natural.
+      const notes: string[] = []
+      if (park.isHerd(id)) notes.push(t('ui.park.herd'))
+      if (park.peacefulNeighbor(id)) notes.push(t('ui.park.peaceful'))
+      const rival = park.rivalNeighbor(id)
+      if (rival) notes.push(t('ui.park.rival', { name: SPECIES[rival].name }))
+      if (park.shortOf(id)) notes.push(t('ui.park.shortage'))
+      if (e.egg >= 0) notes.push(t('ui.park.egg', { m: Math.ceil(e.egg / 60) }))
+      if (e.babies > 0) notes.push(t('ui.park.baby'))
+      setText(social, notes.join(' · '))
+      social.hidden = notes.length === 0
+      social.classList.toggle('tb-warn', rival !== null || park.shortOf(id))
       welfare.set(e.welfare / 100)
       const low = e.fence < def.fenceReq
       setText(fenceLabel, t(low ? 'ui.park.fenceLow' : 'ui.park.fence', { level: e.fence, req: def.fenceReq }))
@@ -94,7 +138,18 @@ export const renderParkTab: TabRender = (root, { world }) => {
     }
     const inc = park.incident
     incident.hidden = inc === null
-    if (inc) setText(incident, t('ui.park.incident', { name: SPECIES[inc.species].name }))
+    if (inc) {
+      setText(incident, inc.kind === 'breach'
+        ? t('ui.park.incident', { name: SPECIES[inc.species].name })
+        : `${t(INCIDENT_TITLE[inc.kind])}: ${SPECIES[inc.species].name}`)
+    }
+    const rep = world.reputation
+    setText(starsLine, t('ui.park.stars', { n: rep.stars }))
+    setText(factors, t('ui.park.factors', { d: pct(rep.diversity), w: pct(rep.welfare), s: pct(rep.security), a: pct(rep.album), i: pct(rep.infra) }))
+    for (const p of VISITOR_PROFILES) visitorCount[p] = 0
+    for (const v of park.visitors) if (v.active) visitorCount[v.profile]++
+    setText(visitorsLine, t('ui.park.visitors', { f: visitorCount.family, p: visitorCount.photographer, s: visitorCount.scientist, v: visitorCount.vip, n: formatNumber(park.state.tips) }))
+    for (const r of supRows) r()
     setText(slots, t('ui.park.slots', { shown: park.exhibited().length, total: park.speciesCount }))
     slots.hidden = park.speciesCount === 0
     for (const r of rows) r()

@@ -1,6 +1,6 @@
-import { PARK } from './config'
+import { BREEDING, INCIDENTS, PARK, REPUTATION, SOCIAL, SUPPLIES, VISITORS } from './config'
 import { asRec, posInt } from './ExpeditionSystem'
-import { isSpeciesId, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
+import { isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { randRange, type Rng } from './types'
 
 /**
@@ -15,13 +15,30 @@ export interface EnclosureState {
   /** Individuos y cuántos de ellos son variante de color rara. */
   count: number
   rare: number
+  /** (10) Cría natural: segundos acumulados de bienestar alto, huevo (s restantes, −1 sin huevo), crías y su edad (s). */
+  bond: number
+  egg: number
+  babies: number
+  babyAge: number
 }
+
+/** (6) Suministros del santuario. */
+export type SupplyId = 'forage' | 'protein' | 'power'
+export const SUPPLY_IDS: readonly SupplyId[] = ['forage', 'protein', 'power']
 
 export interface ParkState {
   level: number
   enclosures: Partial<Record<SpeciesId, EnclosureState>>
   fundsEarned: number
   incidentsResolved: number
+  supplies: Record<SupplyId, number>
+  autoRestock: boolean
+  /** (7) Buena voluntad: sube al resolver incidentes (factor Seguridad de la reputación). */
+  goodwill: number
+  /** Subvenciones ya cobradas (una por estrella alcanzada). */
+  grantsClaimed: number
+  tips: number
+  naturalHatched: number
 }
 
 export type WalkerPose = 'walk' | 'idle' | 'eat' | 'roar'
@@ -30,6 +47,8 @@ export type WalkerPose = 'walk' | 'idle' | 'eat' | 'roar'
 export interface ParkWalker {
   species: SpeciesId
   rare: boolean
+  /** Cría natural (se dibuja más pequeña y juega en vez de rugir). */
+  baby: boolean
   x: number
   dir: 1 | -1
   pose: WalkerPose
@@ -41,19 +60,58 @@ export interface ParkWalker {
   phase: number
 }
 
+/** (4) Tipos de incidente: ninguno castiga ni hiere; todos se resuelven con un clic o solos. */
+export type IncidentKind = 'breach' | 'generator' | 'vet' | 'storm'
+
 export interface Incident {
+  kind: IncidentKind
   species: SpeciesId
   /** Segundos activos (el Veterinario lo calma solo a los `incidentAutoSeconds`). */
   time: number
   x: number
 }
 
+/** (8) Perfiles de visitante. */
+export type VisitorProfile = 'family' | 'photographer' | 'scientist' | 'vip'
+export const VISITOR_PROFILES: readonly VisitorProfile[] = ['family', 'photographer', 'scientist', 'vip']
+
+/** Visitante con perfil (estado de presentación reciclado; sus propinas sí son de juego). */
+export interface Visitor {
+  active: boolean
+  profile: VisitorProfile
+  x: number
+  dir: 1 | -1
+  /** Segundos que le quedan a la reacción visible (icono sobre la cabeza). */
+  react: number
+  cooldown: number
+  phase: number
+}
+
 export type ParkOutcome =
-  | { type: 'incident'; species: SpeciesId }
-  | { type: 'incidentResolved'; species: SpeciesId; manual: boolean; funds: number }
+  | { type: 'incident'; kind: IncidentKind; species: SpeciesId }
+  | { type: 'incidentResolved'; kind: IncidentKind; species: SpeciesId; manual: boolean; funds: number }
+  | { type: 'naturalEgg'; species: SpeciesId }
+  | { type: 'naturalHatch'; species: SpeciesId }
+  | { type: 'tip'; profile: VisitorProfile; amount: number; x: number }
+
+/** Contexto de un paso del parque (lo rellena GameWorld sin asignar). */
+export interface ParkStep {
+  vetPower: number
+  fundsMult: number
+  raining: boolean
+  stars: number
+}
 
 export function newParkState(): ParkState {
-  return { level: 1, enclosures: {}, fundsEarned: 0, incidentsResolved: 0 }
+  return {
+    level: 1, enclosures: {}, fundsEarned: 0, incidentsResolved: 0,
+    supplies: { forage: SUPPLIES.cap * 0.6, protein: SUPPLIES.cap * 0.6, power: SUPPLIES.cap * 0.6 },
+    autoRestock: true, goodwill: 0, grantsClaimed: 0, tips: 0, naturalHatched: 0,
+  }
+}
+
+function newEnclosure(rare: boolean): EnclosureState {
+  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0 }
 }
 
 export function fenceUpgradeCost(fence: number): number {
@@ -95,6 +153,11 @@ export class ParkSystem {
   private readonly out: ParkOutcome[] = []
   /** La plantilla cambió (llegada, carga, ancho): reconstruir paseantes en el próximo paso. */
   private rosterDirty = true
+  /** (8) Visitantes con perfil (pool fijo). */
+  readonly visitors: readonly Visitor[] = Array.from({ length: VISITORS.max }, () => ({
+    active: false, profile: 'family' as VisitorProfile, x: 0, dir: 1 as 1 | -1, react: 0, cooldown: 0, phase: 0,
+  }))
+  private incidentRoll = 0
 
   constructor(public state: ParkState, private readonly rng: Rng) {}
 
@@ -134,7 +197,7 @@ export class ParkSystem {
       e.count++
       if (rare) e.rare++
     } else {
-      this.state.enclosures[id] = { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0 }
+      this.state.enclosures[id] = newEnclosure(rare)
       this.shownDirty = true
     }
     this.rosterDirty = true
@@ -161,7 +224,117 @@ export class ParkSystem {
     let w = PARK.welfareBase + e.fence * PARK.welfarePerFence + vetPower * 10 + (this.state.level - 1) * 2
     w -= Math.max(0, e.count - 1) * PARK.crowdingPenalty
     if (e.fence < def.fenceReq) w -= PARK.underFencePenalty * (def.fenceReq - e.fence)
+    // (5) Vecinos: herbívoros pacíficos juntos están más tranquilos; carnívoros rivales se inquietan.
+    if (this.peacefulNeighbor(id)) w += SOCIAL.peacefulNeighbor
+    if (this.rivalNeighbor(id) !== null) w -= SOCIAL.rivalPenalty
+    // (6) Sin suministros, el bienestar objetivo baja (nunca mueren ni enferman).
+    if (this.shortOf(id)) w -= SUPPLIES.shortagePenalty
     return Math.max(5, Math.min(100, w))
+  }
+
+  /** Vecino inmediato (a la vista) a la izquierda (-1) o a la derecha (+1). */
+  private neighbor(id: SpeciesId, side: -1 | 1): SpeciesId | null {
+    const shown = this.exhibited()
+    const i = shown.indexOf(id)
+    if (i < 0) return null
+    return shown[i + side] ?? null
+  }
+
+  /** (5) ¿Herbívoro pacífico con un vecino herbívoro pacífico? */
+  peacefulNeighbor(id: SpeciesId): boolean {
+    if (!isPeacefulHerbivore(id)) return false
+    const l = this.neighbor(id, -1)
+    const r = this.neighbor(id, 1)
+    return (l !== null && isPeacefulHerbivore(l)) || (r !== null && isPeacefulHerbivore(r))
+  }
+
+  /** (5) Carnívoro rival vecino (aviso suave en la Tableta), o null. */
+  rivalNeighbor(id: SpeciesId): SpeciesId | null {
+    if (!isRivalCarnivore(id)) return null
+    const l = this.neighbor(id, -1)
+    if (l !== null && isRivalCarnivore(l)) return l
+    const r = this.neighbor(id, 1)
+    return r !== null && isRivalCarnivore(r) ? r : null
+  }
+
+  /** (5) Manada: especie social con 3+ individuos. */
+  isHerd(id: SpeciesId): boolean {
+    const e = this.state.enclosures[id]
+    return !!e && isSocial(id) && e.count >= SOCIAL.herdSize
+  }
+
+  /** (6) Suministro que consume la especie (forraje o proteína). */
+  static foodOf(id: SpeciesId): SupplyId {
+    return SPECIES[id].diet === 'herbivore' ? 'forage' : 'protein'
+  }
+
+  shortOf(id: SpeciesId): boolean {
+    const sup = this.state.supplies
+    return sup[ParkSystem.foodOf(id)] <= 0 || sup.power <= 0
+  }
+
+  /** (6) Producción y consumo por minuto de un suministro (objeto reutilizado: leerlo al momento). */
+  supplyRate(k: SupplyId): Readonly<{ prod: number; use: number }> {
+    const prod = SUPPLIES.stationPerMinute * this.state.level
+    let use = 0
+    for (const id of SPECIES_IDS) {
+      const e = this.state.enclosures[id]
+      if (!e) continue
+      if (k === 'power') use += SUPPLIES.powerPerEnclosure
+      else if (ParkSystem.foodOf(id) === k) use += e.count * (k === 'forage' ? SUPPLIES.foragePerDino : SUPPLIES.proteinPerDino)
+    }
+    this.rate.prod = prod
+    this.rate.use = use
+    return this.rate
+  }
+  private readonly rate = { prod: 0, use: 0 }
+
+  /** Avanza los suministros `seconds` (también ausente: lo limita GameWorld a 12 h). */
+  advanceSupplies(seconds: number): void {
+    for (const k of SUPPLY_IDS) {
+      const r = this.supplyRate(k)
+      const v = this.state.supplies[k] + ((r.prod - r.use) / 60) * seconds
+      this.state.supplies[k] = Math.max(0, Math.min(SUPPLIES.cap, v))
+    }
+  }
+
+  /** Compra un lote; devuelve el coste o 0 si ya está lleno. */
+  restock(k: SupplyId): number {
+    const room = SUPPLIES.cap - this.state.supplies[k]
+    if (room < 1) return 0
+    const n = Math.min(SUPPLIES.batch, room)
+    this.state.supplies[k] += n
+    return Math.ceil(n * SUPPLIES.costPerUnit)
+  }
+
+  static restockCost(): number {
+    return Math.ceil(SUPPLIES.batch * SUPPLIES.costPerUnit)
+  }
+
+  /** Bienestar medio (para la reputación). */
+  averageWelfare(): number {
+    let sum = 0
+    let n = 0
+    for (const id of SPECIES_IDS) {
+      const e = this.state.enclosures[id]
+      if (!e) continue
+      sum += e.welfare
+      n++
+    }
+    return n === 0 ? 0 : sum / n
+  }
+
+  /** Fracción de recintos con la cerca que piden. */
+  securityRatio(): number {
+    let ok = 0
+    let n = 0
+    for (const id of SPECIES_IDS) {
+      const e = this.state.enclosures[id]
+      if (!e) continue
+      n++
+      if (e.fence >= SPECIES[id].fenceReq) ok++
+    }
+    return n === 0 ? 0 : ok / n
   }
 
   /** Atractivo de un recinto (visitantes): crece con los individuos con rendimiento decreciente. */
@@ -171,7 +344,9 @@ export class ParkSystem {
     const def = SPECIES[id]
     const crowd = Math.pow(e.count, 0.8)
     const rareBonus = 1 + 0.5 * e.rare
-    return def.appeal * crowd * rareBonus * (0.4 + 0.6 * (e.welfare / 100))
+    const herd = this.isHerd(id) ? 1 + SOCIAL.herdAppeal : 1
+    const babies = e.babies > 0 ? 1 + BREEDING.babyAppeal : 1
+    return def.appeal * crowd * rareBonus * herd * babies * (0.4 + 0.6 * (e.welfare / 100))
   }
 
   /** Fondos por minuto sin multiplicadores externos (racha, Pomodoro, habilidades). */
@@ -214,29 +389,97 @@ export class ParkSystem {
     if (e) e.welfare = Math.min(100, e.welfare + PARK.incidentWelfareRestore)
     const funds = Math.round(PARK.incidentBonusFunds * (manual ? 2 : 1) * (1 + (this.state.level - 1) * 0.5))
     this.state.incidentsResolved++
-    this.out.push({ type: 'incidentResolved', species: inc.species, manual, funds })
+    this.state.goodwill += INCIDENTS.goodwill
+    if (inc.kind === 'generator') this.state.supplies.power = Math.max(this.state.supplies.power, SUPPLIES.cap * 0.3)
+    this.out.push({ type: 'incidentResolved', kind: inc.kind, species: inc.species, manual, funds })
     this.incident = null
   }
 
+  private openIncident(kind: IncidentKind, id: SpeciesId): void {
+    this.incident = { kind, species: id, time: 0, x: this.zoneCenter(id) }
+    this.out.push({ type: 'incident', kind, species: id })
+  }
+
+  /** (4) Incidentes de mantenimiento y tormenta (como mucho uno a la vez). */
+  private rollIncidents(dt: number, raining: boolean): void {
+    if (this.incident || this.speciesCount === 0) return
+    const shown = this.exhibited()
+    const pick = shown[Math.floor(this.rng() * shown.length)]
+    if (!pick) return
+    const r = this.rng()
+    if (raining && r < INCIDENTS.stormChancePerSecond * dt) return this.openIncident('storm', pick)
+    if (r < INCIDENTS.maintenanceChancePerSecond * dt) {
+      const e = this.state.enclosures[pick]
+      return this.openIncident(e && e.welfare < INCIDENTS.vetWelfare ? 'vet' : 'generator', pick)
+    }
+  }
+
+  /** (10) Cría natural: pareja feliz → huevo → cría visible → adulto. */
+  private breed(id: SpeciesId, e: EnclosureState, dt: number): void {
+    if (e.babies > 0) {
+      e.babyAge += dt
+      if (e.babyAge >= BREEDING.growAfter) {
+        e.babies = 0
+        e.babyAge = 0
+        this.rosterDirty = true
+      }
+    }
+    if (e.egg >= 0) {
+      e.egg -= dt
+      if (e.egg <= 0) {
+        e.egg = -1
+        e.count++
+        e.babies++
+        e.babyAge = 0
+        this.state.naturalHatched++
+        this.rosterDirty = true
+        this.out.push({ type: 'naturalHatch', species: id })
+      }
+      return
+    }
+    if (e.count < 2 || e.count >= BREEDING.maxCount || e.welfare < BREEDING.minWelfare) {
+      e.bond = Math.max(0, e.bond - dt)
+      return
+    }
+    e.bond += dt
+    if (e.bond >= BREEDING.layAfter) {
+      e.bond = 0
+      e.egg = BREEDING.hatchAfter
+      this.out.push({ type: 'naturalEgg', species: id })
+    }
+  }
+
   /** Avanza `dt` s. Devuelve los fondos ganados en el paso por `fundsOut[0]` y los sucesos. */
-  update(dt: number, vetPower: number, fundsMult: number, fundsOut: number[]): readonly ParkOutcome[] {
+  update(dt: number, step: ParkStep, fundsOut: number[]): readonly ParkOutcome[] {
     this.out.length = 0
+    this.advanceSupplies(dt)
     for (const id of SPECIES_IDS) {
       const e = this.state.enclosures[id]
       if (!e) continue
-      const target = this.targetWelfare(id, vetPower)
-      const step = PARK.welfareDrift * dt
-      e.welfare = e.welfare < target ? Math.min(target, e.welfare + step) : Math.max(target, e.welfare - step)
+      const target = this.targetWelfare(id, step.vetPower)
+      const drift = PARK.welfareDrift * dt
+      e.welfare = e.welfare < target ? Math.min(target, e.welfare + drift) : Math.max(target, e.welfare - drift)
       if (!this.incident && SPECIES[id].diet === 'carnivore' && e.welfare < PARK.incidentWelfare && this.rng() < PARK.incidentChancePerSecond * dt) {
-        this.incident = { species: id, time: 0, x: this.zoneCenter(id) }
-        this.out.push({ type: 'incident', species: id })
+        this.openIncident('breach', id)
       }
+      this.breed(id, e, dt)
+    }
+    // Las tiradas de incidentes de mantenimiento van a 1 Hz (no dependen de los FPS).
+    this.incidentRoll += dt
+    if (this.incidentRoll >= 1) {
+      this.incidentRoll -= 1
+      this.rollIncidents(1, step.raining)
     }
     if (this.incident) {
-      this.incident.time += dt
-      if (this.incident.time >= PARK.incidentAutoSeconds) this.resolveIncident(false)
+      const inc = this.incident
+      inc.time += dt
+      const e = this.state.enclosures[inc.species]
+      if (e && inc.kind !== 'breach') e.welfare = Math.max(5, e.welfare - INCIDENTS.drainPerSecond * dt)
+      if (inc.time >= PARK.incidentAutoSeconds) this.resolveIncident(false)
     }
-    const funds = (this.baseFundsPerMinute() / 60) * dt * fundsMult
+    this.updateVisitors(dt, step.stars)
+    const visitors = 1 + REPUTATION.visitorsPerStar * step.stars
+    const funds = (this.baseFundsPerMinute() / 60) * dt * step.fundsMult * visitors
     this.state.fundsEarned += funds
     fundsOut[0] = funds
     this.updateWalkers(dt)
@@ -297,11 +540,14 @@ export class ParkSystem {
       const e = this.state.enclosures[id]
       if (!e) continue
       const z = this.zoneOf(id)
-      const shown = Math.min(MAX_WALKERS_PER_ENCLOSURE, e.count)
+      const adults = Math.max(1, e.count - e.babies)
+      const shown = Math.min(MAX_WALKERS_PER_ENCLOSURE, adults) + Math.min(1, e.babies)
       for (let i = 0; i < shown; i++) {
+        const baby = e.babies > 0 && i === shown - 1
         this.walkers.push({
           species: id,
           rare: i < e.rare,
+          baby,
           x: randRange(this.rng, z.min, Math.max(z.min + 1, z.max)),
           dir: this.rng() < 0.5 ? 1 : -1,
           pose: 'walk',
@@ -322,12 +568,16 @@ export class ParkSystem {
       if (w.timer <= 0) {
         const r = this.rng()
         const carn = SPECIES[w.species].diet === 'carnivore'
-        w.pose = r < 0.5 ? 'walk' : r < 0.75 ? 'idle' : r < 0.92 ? 'eat' : carn || r > 0.97 ? 'roar' : 'idle'
+        // Las crías no rugen: corretean (paseo rápido) y juegan.
+        if (w.baby) w.pose = r < 0.75 ? 'walk' : 'idle'
+        else w.pose = r < 0.5 ? 'walk' : r < 0.75 ? 'idle' : r < 0.92 ? 'eat' : carn || r > 0.97 ? 'roar' : 'idle'
         w.timer = w.pose === 'roar' ? 1.4 : randRange(this.rng, 2, 5)
         if (w.pose === 'walk' && this.rng() < 0.4) w.dir = w.dir === 1 ? -1 : 1
+        // (8) Un rugido, una comida o una cría jugando: los visitantes cercanos reaccionan y dan propina.
+        if (w.pose === 'roar' || w.pose === 'eat' || (w.baby && w.pose === 'walk')) this.wow(w.x)
       }
       if (w.pose !== 'walk') continue
-      w.x += w.dir * SPECIES[w.species].walkSpeed * dt
+      w.x += w.dir * SPECIES[w.species].walkSpeed * (w.baby ? 1.4 : 1) * dt
       if (w.x < w.minX) {
         w.x = w.minX
         w.dir = 1
@@ -338,10 +588,64 @@ export class ParkSystem {
     }
   }
 
-  /** Clic en un paseante: ruge o come (pequeño gesto, sin efecto de juego más que la alegría). */
+  /** Clic en un paseante: ruge o come (los visitantes cercanos reaccionan). */
   pokeWalker(w: ParkWalker): void {
-    w.pose = SPECIES[w.species].diet === 'carnivore' ? 'roar' : 'eat'
+    w.pose = w.baby ? 'walk' : SPECIES[w.species].diet === 'carnivore' ? 'roar' : 'eat'
     w.timer = 1.4
+    this.wow(w.x)
+  }
+
+  // ---------------------------------------------------------------- (8) visitantes con perfil
+
+  private updateVisitors(dt: number, stars: number): void {
+    const want = this.speciesCount === 0 ? 0 : Math.min(VISITORS.max, VISITORS.base + VISITORS.perStar * stars)
+    let n = 0
+    for (const v of this.visitors) {
+      if (!v.active) continue
+      n++
+      v.phase += dt
+      if (v.react > 0) v.react -= dt
+      if (v.cooldown > 0) v.cooldown -= dt
+      // Se paran mientras reaccionan.
+      if (v.react <= 0) v.x += v.dir * VISITORS.walkSpeed * dt
+      if (v.x < LAB_WIDTH + 4 || v.x > this.width - 12) {
+        v.active = false
+        n--
+      }
+    }
+    if (n >= want) return
+    for (const v of this.visitors) {
+      if (v.active) continue
+      v.active = true
+      v.profile = this.rollProfile()
+      v.dir = this.rng() < 0.5 ? 1 : -1
+      v.x = v.dir === 1 ? LAB_WIDTH + 6 : this.width - 14
+      v.react = 0
+      v.cooldown = 0
+      v.phase = this.rng() * 10
+      return
+    }
+  }
+
+  private rollProfile(): VisitorProfile {
+    const w = VISITORS.weight
+    let r = this.rng() * (w.family + w.photographer + w.scientist + w.vip)
+    if ((r -= w.family) < 0) return 'family'
+    if ((r -= w.photographer) < 0) return 'photographer'
+    if ((r -= w.scientist) < 0) return 'scientist'
+    return 'vip'
+  }
+
+  /** Algo emocionante en `x`: los visitantes cercanos reaccionan (icono) y dejan propina. */
+  private wow(x: number): void {
+    for (const v of this.visitors) {
+      if (!v.active || v.cooldown > 0 || Math.abs(v.x - x) > VISITORS.sight) continue
+      v.react = 2.2
+      v.cooldown = VISITORS.tipCooldown
+      const amount = Math.max(1, Math.round(VISITORS.tipBase * VISITORS.tipMult[v.profile] * this.state.level))
+      this.state.tips += amount
+      this.out.push({ type: 'tip', profile: v.profile, amount, x: Math.round(v.x) })
+    }
   }
 }
 
@@ -357,12 +661,30 @@ export function parsePark(v: unknown): ParkState {
     const e = asRec(raw)
     const count = posInt(e['count'], 0, 0, 999)
     if (count === 0) continue
+    const babies = posInt(e['babies'], 0, 0, Math.max(0, count - 1))
     base.enclosures[k] = {
       welfare: typeof e['welfare'] === 'number' && Number.isFinite(e['welfare']) ? Math.min(100, Math.max(0, e['welfare'])) : 70,
       fence: posInt(e['fence'], 1, 1, PARK.maxFence),
       count,
       rare: posInt(e['rare'], 0, 0, count),
+      // v2: cría natural (las partidas v1 empiezan sin huevos ni crías).
+      bond: num(e['bond'], 0, 0, BREEDING.layAfter),
+      egg: typeof e['egg'] === 'number' && Number.isFinite(e['egg']) && e['egg'] >= 0 ? Math.min(BREEDING.hatchAfter, e['egg']) : -1,
+      babies,
+      babyAge: babies > 0 ? num(e['babyAge'], 0, 0, BREEDING.growAfter) : 0,
     }
   }
+  // v2: suministros, reputación y propinas.
+  const sup = asRec(o['supplies'])
+  for (const k of SUPPLY_IDS) base.supplies[k] = num(sup[k], base.supplies[k], 0, SUPPLIES.cap)
+  base.autoRestock = o['autoRestock'] !== false
+  base.goodwill = posInt(o['goodwill'], 0, 0, 1e9)
+  base.grantsClaimed = posInt(o['grantsClaimed'], 0, 0, 5)
+  base.tips = num(o['tips'], 0, 0, 1e15)
+  base.naturalHatched = posInt(o['naturalHatched'], 0, 0, 1e9)
   return base
+}
+
+function num(v: unknown, fallback: number, min: number, max: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback
 }

@@ -1,9 +1,10 @@
 import { t, type TranslationKey } from '../../i18n'
-import { EXPEDITION } from '../../game/config'
-import { isBiomeUnlocked } from '../../game/ExpeditionSystem'
+import { EXPEDITION, REPUTATION } from '../../game/config'
+import { BAIT_IDS, isBiomeUnlocked } from '../../game/ExpeditionSystem'
+import { formatNumber } from '../../game/format'
 import { BIOME_IDS, BIOMES, isPlayableBiome, type BiomeId } from '../../game/world/biomes'
 import type { IconId } from '../../render/IconArt'
-import { bar, button, el, section, setText } from '../dom'
+import { bar, button, el, section, setDisabled, setText } from '../dom'
 import { iconImg } from '../../render/IconArt'
 import type { TabRender } from '../types'
 
@@ -26,8 +27,32 @@ export const renderMapTab: TabRender = (root, { world }) => {
   const stageBar = bar('#f59e0b')
   const info = el('div', 'tb-row tb-muted')
   const weatherIcon = el('span')
-  status.append(stageLine, stageBar.root, info, weatherIcon)
+  const radarLine = el('div', 'tb-small')
+  const radarBar = bar('#c084fc')
+  const clueLine = el('div', 'tb-small tb-muted')
+  const worldLine = el('div', 'tb-small tb-strong')
+  status.append(stageLine, stageBar.root, info, weatherIcon, radarLine, radarBar.root, clueLine, worldLine)
   root.append(status)
+
+  // (3) Cebo: uno por expedición.
+  const baitSec = section(t('ui.map.bait'), 'dna')
+  const baitInfo = el('div', 'tb-small tb-muted')
+  baitSec.append(baitInfo)
+  const baitBtns: HTMLButtonElement[] = []
+  const baitTexts: Text[] = []
+  for (const b of BAIT_IDS) {
+    const row = el('div', 'tb-row tb-small')
+    const label = el('span', 'tb-grow')
+    label.append(el('span', 'tb-strong', t(`bait.${b}.name` as TranslationKey)), document.createTextNode(` · ${t(`bait.${b}.text` as TranslationKey)}`))
+    const btn = button('', () => world.setBait(b), 'funds')
+    const txt = document.createTextNode('')
+    btn.append(txt)
+    baitBtns.push(btn)
+    baitTexts.push(txt)
+    row.append(label, btn)
+    baitSec.append(row)
+  }
+  root.append(baitSec)
 
   const list = section(t('ui.map.biomes'), 'map')
   for (const id of BIOME_IDS) {
@@ -40,9 +65,10 @@ export const renderMapTab: TabRender = (root, { world }) => {
     if (!isPlayableBiome(id)) {
       row.classList.add('locked')
       row.append(el('span', 'tb-tag', t('ui.map.soon')))
-    } else if (!isBiomeUnlocked(exp.state, id)) {
+    } else if (!isBiomeUnlocked(exp.state, id, world.stars)) {
       row.classList.add('locked')
-      row.append(iconImg('lock_closed'), el('span', 'tb-tag', t('ui.map.unlockAfter', { n: b.unlockExpeditions })))
+      const tag = t('ui.map.unlockAfter', { n: b.unlockExpeditions }) + (id === 'coral_lagoon' ? ` ${t('ui.map.unlockStars', { n: REPUTATION.lagoonStars })}` : '')
+      row.append(iconImg('lock_closed'), el('span', 'tb-tag', tag))
     } else if (exp.biome === id) {
       row.append(el('span', 'tb-tag active', t('ui.map.here')))
     } else {
@@ -58,6 +84,24 @@ export const renderMapTab: TabRender = (root, { world }) => {
     setText(stageLine, t('ui.map.stage', { biome: BIOMES[s.biome].name, stage: s.stage, total: EXPEDITION.stages, level: exp.level }))
     stageBar.set(s.eventsDone / EXPEDITION.eventsPerStage)
     setText(info, t('ui.map.info', { rescues: s.rescues, phase: t(`phase.${world.dayNight.phase}` as TranslationKey) }))
+    setText(radarLine, s.revealed ? t('ui.map.revealed') : t('ui.map.radar', { n: Math.round(s.radar) }))
+    radarBar.set(s.revealed ? 1 : s.radar / 100)
+    setText(clueLine, t('ui.map.clues', { n: s.cluesFound, e: s.escapes }))
+    const we = world.worldEvents.event
+    worldLine.hidden = !we.active
+    if (we.active) setText(worldLine, t('ui.map.world', { name: t(`world.${we.kind}.name` as TranslationKey) }))
+    const bait = s.bait
+    setText(baitInfo, bait ? t('ui.map.baitActive', { name: t(`bait.${bait}.name` as TranslationKey) }) : t('ui.map.baitCost', { n: formatNumber(world.baitCost()) }))
+    const cost = formatNumber(world.baitCost())
+    BAIT_IDS.forEach((b, i) => {
+      const btn = baitBtns[i]
+      const txt = baitTexts[i]
+      if (!btn || !txt) return
+      const label = bait === b ? t('ui.map.here') : cost
+      if (txt.data !== label) txt.data = label
+      btn.classList.toggle('active', bait === b)
+      setDisabled(btn, bait !== null || world.funds < world.baitCost())
+    })
     const w = world.weather.kind
     if (w !== lastWeather) {
       lastWeather = w

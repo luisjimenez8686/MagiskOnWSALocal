@@ -5,7 +5,7 @@ la barra de tareas. Proyecto hermano de `../taskbar-hero/`, del que hereda la ar
 Nombre provisional: nunca usar la marca «Jurassic».
 
 - **No modificar nada dentro de `../taskbar-hero/`.**
-- Antes de tocar el juego, leer `docs/DOCUMENTO_MAESTRO.md` (§2: reglas técnicas obligatorias).
+- Antes de tocar el juego, leer el Documento Maestro en Google Drive (§2: reglas técnicas obligatorias).
 - `src/game/` lógica pura (sin DOM ni Electron). `src/render/` solo lee y no asigna por frame.
 - 30 FPS, `MAX_DT = 0.1`, tick de 1 Hz oculto, partículas 60 + 15, textos flotantes 24,
   sacudida solo con `ctx.translate()`.
@@ -13,7 +13,10 @@ Nombre provisional: nunca usar la marca «Jurassic».
 - `uiohook-napi`: solo pulsos genéricos; jamás qué tecla.
 - Arte procedural con `hdDraw` + `refine` + `toonPass`, sin emojis en la UI.
 - Textos con `t('clave')` en es y en.
-- Tras cada cambio: `npm run typecheck` y `npm run build`; actualizar el Documento Maestro.
+- Tras cada cambio: `npm run typecheck` y `npm run build`; actualizar el Documento Maestro, que vive
+  **solo en Google Drive** («Amber Frontier — Documento Maestro», id
+  `1FX0uZecMt_ztKPy2ZdoGXfDoD-fbca9QVHgVh8Gl35s`): editar ese mismo documento, nunca crear otro ni
+  mantener una copia en el repositorio.
 
 ## Comandos
 - `npm run dev` — Vite + Electron con recarga

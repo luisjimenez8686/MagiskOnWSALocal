@@ -1,10 +1,11 @@
-import { FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
+import { BREEDING, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
 import type { GameEvent } from '../game/events/FxEvents'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import type { TrailEvent } from '../game/ExpeditionSystem'
 import { SPECIALIST_COLOR, type SpecialistId } from '../game/SpecialistSystem'
 import { SPECIES } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
+import { FieldArt } from './FieldArt'
 import { toonPass } from './backgrounds/toonPass'
 import { ParkRenderer } from './ParkRenderer'
 import { dinoSheets } from './sprites/HdDinosaurs'
@@ -33,6 +34,7 @@ export class Renderer {
   private readonly weather = new WeatherRenderer()
   private readonly park = new ParkRenderer()
   private readonly dolls = new SpecialistPaperDollCache()
+  private readonly field = new FieldArt()
   private readonly icons: { track: HTMLCanvasElement; nest: HTMLCanvasElement; fossil: HTMLCanvasElement; amber: HTMLCanvasElement; bubbles: HTMLCanvasElement; ammonite: HTMLCanvasElement }
   /** Casco de buceo de los especialistas en la Laguna de Coral (horneado una vez). */
   private readonly helmet: HTMLCanvasElement
@@ -85,8 +87,11 @@ export class Renderer {
   private drawExpedition(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const exp = w.expedition
     const e = exp.event
+    this.field.drawClues(ctx, exp.clues, w.time)
     if (exp.hasEvent) this.drawEvent(ctx, w, e)
     const order = w.formation()
+    const we = w.worldEvents.event
+    if (we.active && we.kind === 'convoy') this.field.drawWorldEvent(ctx, we, w.time, w.specialistX(order.length - 1) - 40, 0, exp.walking)
     const underwater = exp.biome === 'coral_lagoon'
     for (let i = order.length - 1; i >= 0; i--) {
       const id = order[i]
@@ -114,6 +119,8 @@ export class Renderer {
       if (!full || Math.floor(w.time * 4) % 2 === 0) fill(ctx, x - 8, GROUND_Y + 5, Math.round(16 * m.energy / 100), 1, SPECIALIST_COLOR[id])
       if (i === 0) leaderMark(ctx, x, GROUND_Y - SPEC_FOOT - 4 + (Math.floor(w.time * 2) % 2))
     }
+    if (we.active && we.kind !== 'convoy') this.field.drawWorldEvent(ctx, we, w.time, 0, exp.hasEvent ? e.x : w.specialistX(0) + 40, exp.walking)
+    this.field.drawRadar(ctx, exp.state, w.time, ctx.canvas.width)
     if (this.debugHitboxes) {
       ctx.strokeStyle = '#ef4444'
       ctx.strokeRect(w.specialistX(0) - 15, GROUND_Y - 56, 30, 56)
@@ -123,7 +130,7 @@ export class Renderer {
   private drawEvent(ctx: CanvasRenderingContext2D, w: GameWorld, e: TrailEvent): void {
     if (e.kind === 'encounter') {
       const sheets = dinoSheets(e.species)
-      const sheet = e.flared ? sheets.rare : sheets.normal
+      const sheet = e.flared || e.rareVariant ? sheets.rare : sheets.normal
       const anim = e.active ? e.pose : 'walk'
       let top: number
       const diet = SPECIES[e.species].diet
@@ -151,6 +158,7 @@ export class Renderer {
   // ---------------------------------------------------------------- parque
 
   private drawPark(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    this.field.drawVisitors(ctx, w.park)
     for (const wk of w.park.walkers) {
       const sheets = dinoSheets(wk.species)
       const sheet = wk.rare ? sheets.rare : sheets.normal
@@ -163,7 +171,17 @@ export class Renderer {
         : swimmer
           ? Math.round(GROUND_Y - TANK_SWIM_ALTITUDE + Math.sin(wk.phase * 1.5) * 2 - sheet.frameHeight / 2)
           : GROUND_Y - sheet.frameHeight + 4
-      this.drawSheet(ctx, sheet, anim, Math.floor(wk.phase * (anim === 'walk' ? 6 : 4)), wk.x, top, wk.dir === 1)
+      const tick = Math.floor(wk.phase * (anim === 'walk' ? (wk.baby ? 9 : 6) : 4))
+      if (wk.baby) {
+        // Cría: el mismo sprite más pequeño, pegado al suelo (o al centro del tanque / del vuelo).
+        const row = sheet.rows[anim] ?? 0
+        const count = sheet.frames[anim] ?? 1
+        const k = BREEDING.babyScale
+        const bottom = flyer || swimmer ? Math.round(top + sheet.frameHeight * (1 + k) / 2) : GROUND_Y + 4
+        FieldArt.drawScaled(ctx, sheet.canvas, (tick % count) * sheet.frameWidth, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, wk.x, bottom, k, wk.dir === 1)
+        continue
+      }
+      this.drawSheet(ctx, sheet, anim, tick, wk.x, top, wk.dir === 1)
     }
     const inc = w.park.incident
     if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)

@@ -1,14 +1,18 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState } from './AlbumSystem'
-import { ENERGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, POMODORO, TEAM_LAYOUT } from './config'
+import { BAIT, CLUES, ENERGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
-import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
+import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
 import { formatNumber } from './format'
 import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
 import { CameraShake } from './graphics/CameraShake'
 import { ParticleSystem } from './graphics/ParticleSystem'
 import { IncubatorSystem, newIncubatorState, type IncubatorOutcome } from './IncubatorSystem'
-import { fenceUpgradeCost, newParkState, parkLevelCost, ParkSystem, type ParkOutcome, type ParkWalker } from './ParkSystem'
+import { fenceUpgradeCost, newParkState, parkLevelCost, ParkSystem, SUPPLY_IDS, type IncidentKind, type ParkOutcome, type ParkStep, type ParkWalker, type SupplyId } from './ParkSystem'
+import { ContractSystem, newContractState, type ContractKind } from './sanctuary/ContractSystem'
+import { newPrestigeState, patentsFor, type PrestigeState } from './sanctuary/Prestige'
+import { computeReputation, newReputation } from './sanctuary/Reputation'
+import { WorldEventSystem, type WorldEventKind, type WorldEventOutcome } from './sanctuary/WorldEventSystem'
 import { PomodoroSystem } from './PomodoroSystem'
 import { AchievementSystem, achievementName, type AchievementId, type AchievementStats } from './progression/AchievementSystem'
 import { computeOffline, type OfflineReport } from './progression/OfflineSystem'
@@ -20,7 +24,7 @@ import {
   ABILITY_OF, gearUpgradeCost, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
   type GearSlot, type SpecialistId,
 } from './SpecialistSystem'
-import { RARITY_COLOR, SPECIES, type BodySize, type SpeciesId } from './speciesCatalog'
+import { ALL_SPECIES, RARITY_COLOR, SPECIES, type BodySize, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
 import { BIOMES, type PlayableBiomeId } from './world/biomes'
 import { DayNightSystem } from './world/DayNightSystem'
@@ -54,6 +58,21 @@ function ambientFor(mode: GameMode, biome: PlayableBiomeId): AmbientKind {
 
 export type BuyResult = 'ok' | 'funds' | 'max' | 'locked'
 
+/** Caja de clic del dron perdido (centro a esta altura sobre el suelo). */
+export const DRONE_ALTITUDE = 70
+const INCIDENT_TITLE: Readonly<Record<IncidentKind, TranslationKey>> = {
+  breach: 'toast.incident',
+  generator: 'toast.incidentGenerator',
+  vet: 'toast.incidentVet',
+  storm: 'toast.incidentStorm',
+}
+const INCIDENT_TEXT: Readonly<Record<IncidentKind, TranslationKey>> = {
+  breach: 'toast.incidentText',
+  generator: 'toast.incidentGeneratorText',
+  vet: 'toast.incidentVetText',
+  storm: 'toast.incidentStormText',
+}
+
 export interface GameWorldOptions {
   rng?: Rng
   hourNow?: () => number
@@ -85,13 +104,21 @@ export class GameWorld {
   readonly floats = new FloatingTextPool()
   readonly toasts = new ToastQueue()
   readonly events = new EventQueue()
+  readonly contracts: ContractSystem
+  readonly worldEvents: WorldEventSystem
+  /** (7) Reputación recalculada a 1 Hz (objeto reutilizado). */
+  readonly reputation = newReputation()
+  prestige: PrestigeState = newPrestigeState()
+  /** Con la ventana oculta (1 Hz) los eventos del mundo no avanzan. */
+  private hidden = false
+  private readonly parkStep: ParkStep = { vetPower: 1, fundsMult: 1, raining: false, stars: 0 }
   /** Informe de producción ausente pendiente de mostrar (la UI lo consume). */
   offlineReport: OfflineReport | null = null
 
   /** Segundos desde el último pulso genérico de actividad. */
   private sinceActivity = Infinity
   private secondTimer = 0
-  private readonly powers: TeamPowers = { tracker: 1, vet: 1, photographer: 1, paleontologist: 1, findMult: 1, photoMult: 1 }
+  private readonly powers: TeamPowers = { tracker: 1, vet: 1, photographer: 1, paleontologist: 1, findMult: 1, photoMult: 1, fossilMult: 1, calmMult: 1 }
   private readonly formationBuf: SpecialistId[] = []
   private readonly levelUps: SpecialistId[] = []
   private readonly newAchievements: AchievementId[] = []
@@ -109,6 +136,8 @@ export class GameWorld {
     this.incubator = new IncubatorSystem(newIncubatorState(), this.rng)
     this.album = new AlbumSystem(newAlbumState())
     this.streak = new StreakSystem(newStreakState())
+    this.contracts = new ContractSystem(newContractState())
+    this.worldEvents = new WorldEventSystem(this.rng)
     this.weather = new WeatherSystem(this.rng)
     this.dayNight = new DayNightSystem(opts.hourNow ?? (() => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 }))
     this.particles = new ParticleSystem(this.rng)
@@ -182,14 +211,23 @@ export class GameWorld {
     return this.sinceActivity <= ENERGY.activityWindow || this.pomodoro.isFocus
   }
 
-  /** Multiplicador de fondos del parque: racha × Pomodoro × Ráfaga Documental. */
+  /** Multiplicador de fondos del parque: racha × Pomodoro × Ráfaga Documental × Patentes. */
   get fundsMult(): number {
-    return (1 + this.streak.bonus) * this.pomodoro.rewardMult * this.team.fundsMult
+    return (1 + this.streak.bonus) * this.pomodoro.rewardMult * this.team.fundsMult * this.patentMult
+  }
+
+  /** (11) Patentes Genéticas: +5 % de fondos cada una. */
+  get patentMult(): number {
+    return 1 + PRESTIGE.fundsPerPatent * this.prestige.patents
+  }
+
+  get stars(): number {
+    return this.reputation.stars
   }
 
   /** Fondos por minuto actuales (para la UI y la producción ausente). */
   fundsPerMinute(): number {
-    return this.park.baseFundsPerMinute() * this.fundsMult
+    return this.park.baseFundsPerMinute() * this.fundsMult * (1 + REPUTATION.visitorsPerStar * this.stars)
   }
 
   /** Avanza la simulación. `now` = reloj real (ms) para Pomodoro y racha. */
@@ -211,7 +249,13 @@ export class GameWorld {
     }
     if (!wasWalking && this.expedition.walking && this.mode === 'expedition') this.events.push({ type: 'track' })
 
-    this.handlePark(this.park.update(dt, this.powers.vet, this.fundsMult, this.fundsBuf))
+    const ps = this.parkStep
+    ps.vetPower = this.powers.vet
+    ps.fundsMult = this.fundsMult
+    ps.raining = this.weather.raining
+    ps.stars = this.stars
+    this.handlePark(this.park.update(dt, ps, this.fundsBuf))
+    this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition', this.width))
     this.earn(this.fundsBuf[0] ?? 0)
     this.handleIncubator(this.incubator.update(dt, this.focused, this.powers.paleontologist))
 
@@ -236,12 +280,14 @@ export class GameWorld {
 
   /** Paso con la ventana oculta (1 Hz): se trocea en pasos de MAX_DT sin efectos visuales. */
   hiddenTick(seconds: number, now: number): void {
+    this.hidden = true
     let left = seconds
     while (left > 0) {
       const step = Math.min(MAX_DT, left)
       this.update(step, now)
       left -= step
     }
+    this.hidden = false
   }
 
   private fillPowers(): void {
@@ -252,6 +298,8 @@ export class GameWorld {
     p.paleontologist = this.team.power('paleontologist')
     p.findMult = this.team.findMult
     p.photoMult = this.team.fundsMult
+    p.fossilMult = this.worldEvents.fossilMult
+    p.calmMult = 1 + PRESTIGE.calmPerPatent * this.prestige.patents
   }
 
   private everySecond(now: number): void {
@@ -274,6 +322,150 @@ export class GameWorld {
       this.toasts.push(t('toast.achievement'), achievementName(id), '#f59e0b', 5)
       this.events.push({ type: 'achievement', id })
     }
+    // (7) Reputación y subvenciones (una por estrella alcanzada en esta reserva).
+    const before = this.reputation.stars
+    computeReputation(this.park, this.album.state, this.reputation)
+    const ps = this.park.state
+    while (ps.grantsClaimed < this.reputation.stars) {
+      ps.grantsClaimed++
+      const grant = REPUTATION.grantPerStar * ps.grantsClaimed
+      this.earn(grant)
+      this.toasts.push(t('toast.star', { n: ps.grantsClaimed }), t('toast.grant', { n: formatNumber(grant) }), '#fde047', 6)
+      this.events.push({ type: 'progressChanged' })
+    }
+    if (before < REPUTATION.lagoonStars && this.reputation.stars >= REPUTATION.lagoonStars && !isBiomeUnlocked(this.expedition.state, 'coral_lagoon')) {
+      this.toasts.push(t('toast.biomeUnlocked'), BIOMES.coral_lagoon.name, '#22d3ee', 6)
+    }
+    // (9) Contratos (anti-retroceso del reloj dentro del sistema).
+    if (this.contracts.tick(now, 1 + 0.5 * (this.park.state.level - 1))) {
+      if (before > 0 || this.contracts.state.completed > 0) this.toasts.push(t('toast.contracts'), t('toast.contractsText'), '#93c5fd', 5)
+      this.events.push({ type: 'progressChanged' })
+    }
+    // (6) Reabastecimiento automático.
+    if (ps.autoRestock) for (const k of SUPPLY_IDS) if (ps.supplies[k] < SUPPLIES.cap * SUPPLIES.restockBelow) this.restock(k)
+  }
+
+  // ---------------------------------------------------------------- Fase 1: acciones nuevas
+
+  /** (3) Compra el cebo de la expedición en curso. */
+  setBait(b: BaitId): BuyResult {
+    if (this.expedition.state.bait !== null) return 'max'
+    if (!this.spend(BAIT.costPerLevel * this.expedition.level)) return 'funds'
+    this.expedition.setBait(b)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  baitCost(): number {
+    return BAIT.costPerLevel * this.expedition.level
+  }
+
+  /** (6) Compra un lote de suministro. */
+  restock(k: SupplyId): BuyResult {
+    const cost = ParkSystem.restockCost()
+    if (this.funds < cost) return 'funds'
+    const paid = this.park.restock(k)
+    if (paid === 0) return 'max'
+    this.funds -= paid
+    return 'ok'
+  }
+
+  setAutoRestock(on: boolean): void {
+    this.park.state.autoRestock = on
+  }
+
+  /** (9) Cobra un contrato. */
+  claimContract(i: number): boolean {
+    const c = this.contracts.claim(i)
+    if (!c) return false
+    this.earn(c.funds)
+    this.toasts.push(t('toast.contractDone'), t('toast.contractReward', { n: formatNumber(c.funds), f: c.fossils, m: c.medals }), '#93c5fd', 5)
+    this.events.push({ type: 'coin' })
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** Canje: Fósiles → Huevo de Ámbar de una especie ya vista. */
+  exchangeFossils(): boolean {
+    let n = 0
+    for (const d of ALL_SPECIES) if (this.album.state.entries[d.id].seen) n++
+    if (n === 0 || !this.contracts.spendFossils(FOSSILS_PER_EGG)) return false
+    let k = Math.floor(this.rng() * n)
+    for (const d of ALL_SPECIES) {
+      if (!this.album.state.entries[d.id].seen) continue
+      if (k-- === 0) {
+        const kept = this.incubator.addAmberEgg(d.id)
+        this.toasts.push(t('toast.amberEgg'), kept ? d.name : t('toast.amberEggToDna'), '#f59e0b')
+        break
+      }
+    }
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** (11) ¿Se puede fundar una Nueva Reserva? (5 estrellas o Crónica principal completa) */
+  get canPrestige(): boolean {
+    return this.stars >= PRESTIGE.stars || this.chronicleComplete
+  }
+
+  /** La Crónica principal (Fase 4) la marca su sistema; hasta entonces, falso. */
+  chronicleComplete = false
+
+  patentsOnPrestige(): number {
+    return patentsFor(this.park.speciesCount)
+  }
+
+  /** (11) Nueva Reserva: conserva álbum, logros, ajustes, racha, contratos y patentes. */
+  newReserve(): boolean {
+    if (!this.canPrestige) return false
+    const gained = this.patentsOnPrestige()
+    this.prestige.count++
+    this.prestige.patents += gained
+    this.funds = 0
+    this.team.state = newTeamState()
+    this.expedition.state = newExpeditionState()
+    this.expedition.hasEvent = false
+    this.park.state = newParkState()
+    this.park.incident = null
+    this.park.markRosterDirty()
+    this.incubator.state = newIncubatorState()
+    computeReputation(this.park, this.album.state, this.reputation)
+    this.toasts.push(t('toast.newReserve', { n: this.prestige.count }), t('toast.patents', { n: gained }), '#c084fc', 7)
+    this.events.push({ type: 'complete' })
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** Depuración: lanza un evento del mundo ya. */
+  forceWorldEvent(kind: WorldEventKind): void {
+    this.worldEvents.force(kind, this.width)
+  }
+
+  private handleWorld(list: readonly WorldEventOutcome[]): void {
+    for (const o of list) {
+      if (o.type === 'worldStart') {
+        this.toasts.push(t(`world.${o.kind}.name` as TranslationKey), t(`world.${o.kind}.start` as TranslationKey), '#38bdf8', 5)
+        this.events.push({ type: 'track' })
+        continue
+      }
+      if (!o.success) continue
+      if (o.kind === 'drone') {
+        const id = this.expedition.event.species
+        this.incubator.addDna(id, WORLD_EVENTS.droneDna)
+        this.album.see(id)
+        const x = this.worldEvents.event.x
+        this.floats.spawn(t('float.dna', { n: WORLD_EVENTS.droneDna }), x, GROUND_Y - DRONE_ALTITUDE - 14, '#fbbf24')
+        this.particles.dnaSparkle(x, GROUND_Y - DRONE_ALTITUDE)
+        this.contracts.add('dna', WORLD_EVENTS.droneDna)
+        this.events.push({ type: 'dna' })
+      } else if (o.kind === 'convoy') {
+        const funds = Math.round(WORLD_EVENTS.convoyFunds * this.expedition.level)
+        this.earn(funds)
+        for (const k of SUPPLY_IDS) this.park.state.supplies[k] = Math.min(SUPPLIES.cap, this.park.state.supplies[k] + WORLD_EVENTS.convoySupplies)
+        this.toasts.push(t('world.convoy.name'), t('world.convoy.done', { n: formatNumber(funds) }), '#38bdf8', 5)
+        this.events.push({ type: 'coin' })
+      }
+    }
   }
 
   private earn(amount: number): void {
@@ -290,6 +482,7 @@ export class GameWorld {
       switch (o.type) {
         case 'dna': {
           this.incubator.addDna(o.species, o.amount)
+          this.contracts.add('dna', o.amount)
           this.album.see(o.species)
           this.teamXp(EXPEDITION.eventXp)
           if (show) {
@@ -318,22 +511,36 @@ export class GameWorld {
           const value = Math.round(o.value * (1 + this.streak.bonus))
           this.earn(value)
           const isNew = this.album.photo(o.species, value, momentOf(o.pose, this.weather.raining))
+          this.contracts.add('photo')
           if (isNew) this.toasts.push(t('toast.newSpecies'), SPECIES[o.species].name, RARITY_COLOR[SPECIES[o.species].rarity])
           if (show) this.floats.spawn(t('float.photo', { n: formatNumber(value) }), o.x, GROUND_Y - 70, '#fef3c7')
           this.events.push({ type: 'photo' })
           break
         }
         case 'rescued':
-          this.onRescued(o.species, o.x, show)
+          this.onRescued(o.species, o.rare, o.x, show)
           break
         case 'fled': {
+          this.teamXp(o.xp)
           if (show) this.floats.spawn(t('float.fled'), o.x, GROUND_Y - 64, '#cbd5e1')
           break
         }
+        case 'radar': {
+          this.contracts.add('clue')
+          this.teamXp(CLUES.xp)
+          if (o.full && o.species) {
+            this.toasts.push(t('toast.radarFull'), t('toast.radarText', { name: SPECIES[o.species].name }), '#c084fc', 5)
+            this.events.push({ type: 'ability', id: 'scan' })
+          }
+          this.events.push({ type: 'click' })
+          break
+        }
         case 'stage':
+          this.handleWorld(this.worldEvents.stageDone())
           this.events.push({ type: 'progressChanged' })
           break
         case 'complete': {
+          this.handleWorld(this.worldEvents.stageDone())
           this.earn(o.funds)
           this.teamXp(o.xp)
           this.toasts.push(t('toast.expeditionDone', { biome: BIOMES[o.biome].name, level: o.level }), t('toast.expeditionReward', { n: formatNumber(o.funds) }), '#a3e635', 5)
@@ -351,9 +558,10 @@ export class GameWorld {
     }
   }
 
-  private onRescued(id: SpeciesId, x: number, show: boolean): void {
+  private onRescued(id: SpeciesId, rare: boolean, x: number, show: boolean): void {
     const def = SPECIES[id]
     this.album.rescued(id)
+    this.contracts.add('rescue')
     this.teamXp(EXPEDITION.rescueXp)
     if (this.streak.rescue(dateKey(new Date()))) this.onStreakDay()
     if (this.park.enclosure(id)) {
@@ -364,7 +572,7 @@ export class GameWorld {
       this.earn(funds)
       this.toasts.push(t('toast.duplicate', { name: def.name }), t('toast.duplicateReward', { dna, n: formatNumber(funds) }), '#5eead4')
     } else {
-      this.park.addDino(id, false)
+      this.park.addDino(id, rare)
       this.toasts.push(t('toast.rescued'), t('toast.toPark', { name: def.name }), RARITY_COLOR[def.rarity], 5)
     }
     if (show) {
@@ -379,9 +587,22 @@ export class GameWorld {
   private handlePark(list: readonly ParkOutcome[]): void {
     for (const o of list) {
       if (o.type === 'incident') {
-        this.toasts.push(t('toast.incident'), t('toast.incidentText', { name: SPECIES[o.species].name }), '#f87171', 6)
+        this.toasts.push(t(INCIDENT_TITLE[o.kind]), t(INCIDENT_TEXT[o.kind], { name: SPECIES[o.species].name }), o.kind === 'breach' ? '#f87171' : '#fb923c', 6)
         this.events.push({ type: 'incident' })
+      } else if (o.type === 'tip') {
+        this.earn(o.amount)
+        if (this.mode === 'park') this.floats.spawn(t('float.tip', { n: o.amount }), o.x, GROUND_Y - 46, '#fde68a')
+      } else if (o.type === 'naturalEgg') {
+        this.toasts.push(t('toast.naturalEgg'), SPECIES[o.species].name, '#fbbf24', 5)
+      } else if (o.type === 'naturalHatch') {
+        this.album.hatched(o.species)
+        this.contracts.add('hatch')
+        this.toasts.push(t('toast.naturalHatch'), SPECIES[o.species].name, '#86efac', 6)
+        if (this.mode === 'park') this.particles.goldenAura(this.park.zoneCenter(o.species), GROUND_Y - 16, 20, 12)
+        this.events.push({ type: 'hatch', rare: false })
+        this.events.push({ type: 'progressChanged' })
       } else {
+        this.contracts.add('incident')
         this.earn(o.funds)
         if (this.mode === 'park') {
           const x = this.park.zoneCenter(o.species)
@@ -400,6 +621,7 @@ export class GameWorld {
         continue
       }
       this.album.hatched(o.species)
+      this.contracts.add('hatch')
       this.park.addDino(o.species, o.rare)
       if (this.streak.rescue(dateKey(new Date()))) this.onStreakDay()
       this.toasts.push(t(o.rare ? 'toast.hatchedRare' : 'toast.hatched'), SPECIES[o.species].name, o.rare ? '#c084fc' : '#fbbf24', 6)
@@ -512,8 +734,8 @@ export class GameWorld {
   }
 
   setBiome(biome: PlayableBiomeId): boolean {
-    if (!isBiomeUnlocked(this.expedition.state, biome)) return false
-    const ok = this.expedition.setBiome(biome)
+    if (!isBiomeUnlocked(this.expedition.state, biome, this.stars)) return false
+    const ok = this.expedition.setBiome(biome, this.stars)
     if (ok) {
       this.ambient.setKind(ambientFor(this.mode, biome))
       this.weather.sanitize(this.weatherOptions())
@@ -548,9 +770,25 @@ export class GameWorld {
     return this.targetAt(x, y) !== null
   }
 
-  private targetAt(x: number, y: number): 'leader' | 'event' | 'incident' | ParkWalker | null {
+  private targetAt(x: number, y: number): 'leader' | 'event' | 'incident' | 'drone' | ClueSpot | ParkWalker | null {
     const h = this.hit
     if (this.mode === 'expedition') {
+      const we = this.worldEvents.event
+      if (we.active && we.kind === 'drone') {
+        h.width = 30
+        h.height = 24
+        h.x = we.x - 15
+        h.y = GROUND_Y - DRONE_ALTITUDE - 12
+        if (pointInRect(x, y, h, 4)) return 'drone'
+      }
+      for (const c of this.expedition.clues) {
+        if (!c.active) continue
+        h.width = CLUES.hitW
+        h.height = CLUES.hitH
+        h.x = c.x - CLUES.hitW / 2
+        h.y = GROUND_Y - CLUES.hitH + 4
+        if (pointInRect(x, y, h, 2)) return c
+      }
       h.width = TEAM_LAYOUT.hitWidth
       h.height = TEAM_LAYOUT.hitHeight
       h.x = this.specialistX(0) - h.width / 2
@@ -600,6 +838,17 @@ export class GameWorld {
       this.events.push({ type: 'click' })
       return true
     }
+    if (target === 'drone') {
+      this.handleWorld(this.worldEvents.collectDrone())
+      this.events.push({ type: 'click' })
+      return true
+    }
+    if (typeof target === 'object' && 'kind' in target) {
+      const c = target
+      this.particles.puff(c.x, GROUND_Y - 4, ['#fde68a', '#a3e635'], 5, 4)
+      this.handleExpedition(this.expedition.clickClue(c))
+      return true
+    }
     if (target === 'incident') {
       this.handlePark(this.park.clickIncident())
       this.shake.shake('light')
@@ -631,6 +880,8 @@ export class GameWorld {
       album: this.album.state,
       streak: this.streak.state,
       achievements: this.achievements.list(),
+      contracts: this.contracts.state,
+      prestige: this.prestige,
     }
   }
 
@@ -650,10 +901,16 @@ export class GameWorld {
     this.album.state = g.album
     this.streak.state = g.streak
     this.achievements.load(g.achievements)
+    this.contracts.state = g.contracts
+    this.prestige = g.prestige
     this.weather.enabled = g.settings.weatherEnabled
     this.mode = g.mode
     this.ambient.setKind(ambientFor(this.mode, this.expedition.biome))
-    const fpm = this.park.baseFundsPerMinute() * (1 + this.streak.bonus)
+    const fpm = this.park.baseFundsPerMinute() * (1 + this.streak.bonus) * this.patentMult
+    // (6) Suministros ausente: producción y consumo hasta el tope de 12 h.
+    const away = Math.min(OFFLINE.maxSeconds, Math.max(0, (now - g.lastSavedTimestamp) / 1000))
+    if (away > 0) this.park.advanceSupplies(away)
+    computeReputation(this.park, this.album.state, this.reputation)
     const report = computeOffline(g.lastSavedTimestamp, now, fpm)
     if (report) {
       this.earn(report.funds)
@@ -661,6 +918,11 @@ export class GameWorld {
     }
   }
 }
+
+/** Fósiles por Huevo de Ámbar en el canje. */
+export const FOSSILS_PER_EGG = 5
+
+export type { ContractKind }
 
 function specialistLabel(id: SpecialistId): string {
   return t(`spec.${id}.name`)

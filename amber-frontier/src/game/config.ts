@@ -1,6 +1,6 @@
 /**
  * Constantes de Amber Frontier. Todo número de gameplay vive aquí (nunca números mágicos repartidos).
- * Las reglas técnicas son las heredadas de Taskbar Hero (ver docs/DOCUMENTO_MAESTRO.md §2).
+ * Las reglas técnicas son las heredadas de Taskbar Hero (ver el Documento Maestro en Google Drive, §2).
  */
 
 /** Bucle limitado a 30 FPS. No subirlo. */
@@ -30,7 +30,7 @@ export const LIMITS = {
 export const SAVE = {
   /** Clave de localStorage (navegador) y respaldo de emergencia en Electron. */
   key: 'amber-frontier.save',
-  version: 1,
+  version: 2,
   intervalSeconds: 10,
 } as const
 
@@ -201,4 +201,173 @@ export const WEATHER = {
 export const FLOATING_TEXT = {
   life: 1.1,
   rise: 22,
+} as const
+
+// ======================================================================= Fase 1 (mejoras 1–12)
+
+/** (1) Pistas en el suelo durante la marcha: rellenan el radar de especies raras. */
+export const CLUES = {
+  /** Como mucho estas pistas a la vez en la franja. */
+  max: 3,
+  /** Cada cuántos px recorridos aparece una pista (rango). */
+  gapMin: 260,
+  gapMax: 520,
+  /** Radar que suma cada pista clicada (0–100). */
+  radarPerClue: 25,
+  /** Ancho y alto de la caja de clic de una pista. */
+  hitW: 26,
+  hitH: 20,
+  /** XP al equipo por pista. */
+  xp: 3,
+} as const
+
+/** (2) Temperamento: multiplicadores de calma y estrés, estrés inicial y botín al escapar. */
+export const TEMPERAMENT = {
+  docile: { calm: 1.2, stress: 0.8, startStress: 5 },
+  territorial: { calm: 0.95, stress: 1.2, startStress: 15 },
+  elusive: { calm: 1.05, stress: 1.1, startStress: 25 },
+  apex: { calm: 0.85, stress: 1.35, startStress: 20 },
+  /** Al escapar (estrés 100) deja ADN según rareza y XP al equipo. */
+  fleeDna: [1, 2, 3, 4] as readonly number[],
+  fleeXp: 10,
+} as const
+
+/** (3) Cebos: uno por expedición; +30 % al grupo elegido (o a la variante rara). */
+export const BAIT = {
+  bonus: 0.3,
+  /** Coste del cebo en fondos (× nivel de expedición). */
+  costPerLevel: 25,
+} as const
+
+/** (4) Incidentes no punitivos del santuario. */
+export const INCIDENTS = {
+  /** Probabilidad por segundo de un incidente de mantenimiento (generador / revisión). */
+  maintenanceChancePerSecond: 1 / 600,
+  /** Probabilidad por segundo de estrés por tormenta cuando llueve. */
+  stormChancePerSecond: 1 / 180,
+  /** Bienestar por debajo del cual un recinto pide revisión veterinaria urgente. */
+  vetWelfare: 60,
+  /** Reputación (buena voluntad) que da resolver uno. */
+  goodwill: 1,
+  /** Bienestar que pierde el recinto mientras el incidente sigue abierto (por segundo, suave). */
+  drainPerSecond: 0.15,
+} as const
+
+/** (5) Compatibilidad social. */
+export const SOCIAL = {
+  /** Herbívoros pacíficos con un vecino herbívoro pacífico: +15 de bienestar. */
+  peacefulNeighbor: 15,
+  /** Manada: 3+ individuos de una especie social → +20 % de atractivo. */
+  herdSize: 3,
+  herdAppeal: 0.2,
+  /** Carnívoros territoriales o ápex vecinos: aviso suave y −5 de bienestar. */
+  rivalPenalty: 5,
+} as const
+
+/** (6) Suministros del santuario (por minuto). */
+export const SUPPLIES = {
+  cap: 500,
+  /** Producción por minuto de cada estación, × nivel del parque. */
+  stationPerMinute: 6,
+  /** Consumo por minuto por individuo: forraje (herbívoros), proteína (carnívoros, voladores, nadadores). */
+  foragePerDino: 1.2,
+  proteinPerDino: 1.5,
+  /** Energía por recinto y minuto. */
+  powerPerEnclosure: 1,
+  /** Sin suministro, el bienestar objetivo baja esto. */
+  shortagePenalty: 15,
+  /** Reabastecimiento automático: compra cuando baja de este porcentaje. */
+  restockBelow: 0.25,
+  /** Fondos por unidad comprada. */
+  costPerUnit: 0.6,
+  /** Lote comprado a mano o en automático. */
+  batch: 100,
+} as const
+
+/** (7) Reputación 0–5 estrellas: cada factor aporta hasta 1 estrella. */
+export const REPUTATION = {
+  /** Especies distintas para el factor Diversidad completo. */
+  diversityFull: 20,
+  /** Puntos de buena voluntad (incidentes resueltos) para el factor Seguridad completo junto a las cercas. */
+  goodwillFull: 30,
+  /** Subvención al alcanzar cada estrella (× estrella). */
+  grantPerStar: 400,
+  /** +6 % de visitantes por estrella. */
+  visitorsPerStar: 0.06,
+  /** Estrellas que desbloquean la Laguna de Coral aunque falten expediciones. */
+  lagoonStars: 3,
+} as const
+
+/** (8) Visitantes con perfil (Familias, Fotógrafos, Científicos, VIP). */
+export const VISITORS = {
+  /** Visitantes simulados a la vez (más con las estrellas). */
+  base: 3,
+  perStar: 1,
+  max: 8,
+  /** Distancia (px) a la que un visitante ve un rugido, una comida o una cría jugando. */
+  sight: 90,
+  /** Propina base (× multiplicador del perfil × nivel del parque). */
+  tipBase: 3,
+  /** Segundos mínimos entre propinas del mismo visitante. */
+  tipCooldown: 12,
+  /** Multiplicador de propina por perfil. */
+  tipMult: { family: 1, photographer: 1.4, scientist: 1.2, vip: 3 },
+  /** Peso de aparición por perfil. */
+  weight: { family: 5, photographer: 3, scientist: 2, vip: 1 },
+  walkSpeed: 14,
+} as const
+
+/** (9) Contratos rotativos. */
+export const CONTRACTS = {
+  count: 3,
+  /** Rotan cada 4 h (bloques de reloj fijos, con protección contra retroceso del reloj). */
+  rotateMs: 4 * 60 * 60 * 1000,
+  /** Tolerancia de retroceso del reloj antes de considerar que lo han atrasado. */
+  rollbackToleranceMs: 5 * 60 * 1000,
+} as const
+
+/** (10) Cría natural. */
+export const BREEDING = {
+  /** Bienestar mínimo de una pareja. */
+  minWelfare: 90,
+  /** Segundos de bienestar alto para poner un huevo natural. */
+  layAfter: 20 * 60,
+  /** Segundos que tarda el huevo natural en eclosionar. */
+  hatchAfter: 10 * 60,
+  /** Segundos que la cría se ve como cría (luego es un adulto más). */
+  growAfter: 60 * 60,
+  /** Atractivo extra del recinto mientras tiene crías. */
+  babyAppeal: 0.25,
+  /** Escala de dibujo de una cría. */
+  babyScale: 0.6,
+  /** Individuos máximos por recinto por cría natural. */
+  maxCount: 8,
+} as const
+
+/** (11) Prestigio «Nueva Reserva». */
+export const PRESTIGE = {
+  /** Estrellas necesarias (o la Crónica completa). */
+  stars: 5,
+  /** Patentes Genéticas base + 1 por cada 5 especies en el santuario. */
+  basePatents: 3,
+  speciesPerPatent: 5,
+  /** Cada patente: +5 % de fondos y +3 % de calma (permanente). */
+  fundsPerPatent: 0.05,
+  calmPerPatent: 0.03,
+} as const
+
+/** (12) Eventos del mundo durante la expedición. */
+export const WORLD_EVENTS = {
+  /** Intervalo aleatorio entre eventos (s de juego visible). */
+  minSeconds: 15 * 60,
+  maxSeconds: 25 * 60,
+  /** Segundos que un dron perdido espera antes de irse. */
+  droneLife: 45,
+  droneDna: 3,
+  /** Excavación Relámpago: duración y multiplicador de fósiles. */
+  digSeconds: 30,
+  digMult: 2,
+  /** Convoy: recompensa al terminar el tramo escoltado. */
+  convoyFunds: 150,
+  convoySupplies: 120,
 } as const

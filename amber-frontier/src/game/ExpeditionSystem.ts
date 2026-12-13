@@ -1,5 +1,5 @@
-import { EXPEDITION } from './config'
-import { ALL_SPECIES, SPECIES, type SpeciesId } from './speciesCatalog'
+import { BAIT, CLUES, EXPEDITION, REPUTATION, TEMPERAMENT } from './config'
+import { ALL_SPECIES, isSpeciesId, RARITIES, SPECIES, TEMPERAMENT_OF, type Diet, type SpeciesId } from './speciesCatalog'
 import { randInt, randRange, type Rng } from './types'
 import { BIOMES, isPlayableBiome, PLAYABLE_BIOMES, type PlayableBiomeId } from './world/biomes'
 
@@ -33,7 +33,32 @@ export interface TrailEvent {
   flared: boolean
   /** Fósil con huevo de ámbar garantizado. */
   amber: boolean
+  /** Variante de color rara (Feromona de Ámbar o Bengala): llega al parque como rara. */
+  rareVariant: boolean
   active: boolean
+}
+
+/** (1) Pistas del suelo: huellas en lodo, ramas rotas, nidos vacíos, escamas mudadas. */
+export type ClueKind = 'mud' | 'branch' | 'nest' | 'scale'
+export const CLUE_KINDS: readonly ClueKind[] = ['mud', 'branch', 'nest', 'scale']
+export interface ClueSpot {
+  active: boolean
+  kind: ClueKind
+  x: number
+}
+
+/** (3) Cebos de expedición. */
+export type BaitId = 'ferns' | 'meat' | 'fish' | 'pheromone'
+export const BAIT_IDS: readonly BaitId[] = ['ferns', 'meat', 'fish', 'pheromone']
+/** Dietas a las que atrae cada cebo (la Feromona atrae a la variante rara). */
+const BAIT_DIETS: Readonly<Record<BaitId, readonly Diet[]>> = {
+  ferns: ['herbivore'],
+  meat: ['carnivore'],
+  fish: ['swimmer', 'flyer'],
+  pheromone: [],
+}
+export function isBaitId(v: unknown): v is BaitId {
+  return typeof v === 'string' && (BAIT_IDS as readonly string[]).includes(v)
 }
 
 export interface ExpeditionState {
@@ -44,6 +69,15 @@ export interface ExpeditionState {
   eventsDone: number
   completed: Record<PlayableBiomeId, number>
   rescues: number
+  /** Cebo de la expedición en curso (se gasta al completarla). */
+  bait: BaitId | null
+  /** Radar de especies raras 0–100 (lo llenan las pistas). */
+  radar: number
+  /** Especie revelada por el radar: el próximo encuentro (se ve su silueta). */
+  revealed: SpeciesId | null
+  /** Escapes sin daño (estrés 100). */
+  escapes: number
+  cluesFound: number
 }
 
 /** Fuerza del equipo que la expedición necesita (la rellena GameWorld cada frame, sin asignar). */
@@ -56,6 +90,10 @@ export interface TeamPowers {
   findMult: number
   /** Multiplicador de fondos de fotos (Ráfaga Documental). */
   photoMult: number
+  /** Multiplicador de ADN de fósiles (Excavación Relámpago). */
+  fossilMult: number
+  /** Multiplicador de calma (Patentes Genéticas). */
+  calmMult: number
 }
 
 export type ExpeditionOutcome =
@@ -63,8 +101,9 @@ export type ExpeditionOutcome =
   | { type: 'egg'; species: SpeciesId; x: number }
   | { type: 'funds'; amount: number; x: number }
   | { type: 'photo'; species: SpeciesId; value: number; pose: DinoPose; x: number }
-  | { type: 'rescued'; species: SpeciesId; x: number }
-  | { type: 'fled'; species: SpeciesId; x: number }
+  | { type: 'rescued'; species: SpeciesId; rare: boolean; x: number }
+  | { type: 'fled'; species: SpeciesId; x: number; xp: number }
+  | { type: 'radar'; full: boolean; species: SpeciesId | null }
   | { type: 'stage'; stage: number }
   | { type: 'complete'; biome: PlayableBiomeId; level: number; funds: number; xp: number }
 
@@ -76,6 +115,11 @@ export function newExpeditionState(): ExpeditionState {
     eventsDone: 0,
     completed: { fern_valley: 0, amber_canyon: 0, coral_lagoon: 0 },
     rescues: 0,
+    bait: null,
+    radar: 0,
+    revealed: null,
+    escapes: 0,
+    cluesFound: 0,
   }
 }
 
@@ -85,16 +129,21 @@ export function totalCompleted(s: ExpeditionState): number {
   return n
 }
 
-export function isBiomeUnlocked(s: ExpeditionState, biome: PlayableBiomeId): boolean {
-  return totalCompleted(s) >= BIOMES[biome].unlockExpeditions
+/** Desbloqueo por expediciones o, para la Laguna, por la reputación del santuario. */
+export function isBiomeUnlocked(s: ExpeditionState, biome: PlayableBiomeId, stars = 0): boolean {
+  if (totalCompleted(s) >= BIOMES[biome].unlockExpeditions) return true
+  return biome === 'coral_lagoon' && stars >= REPUTATION.lagoonStars
 }
 
 export class ExpeditionSystem {
   /** Evento en curso (o el próximo acercándose). Un solo objeto reciclado: sin asignaciones por frame. */
   readonly event: TrailEvent = {
     kind: 'track', x: 0, species: 'triceratops', progress: 0, calm: 0, stress: 0, calmNeeded: 100,
-    photoTimer: 0, pose: 'idle', poseTimer: 0, flared: false, amber: false, active: false,
+    photoTimer: 0, pose: 'idle', poseTimer: 0, flared: false, amber: false, rareVariant: false, active: false,
   }
+  /** Pistas del suelo (pool fijo, reciclado). */
+  readonly clues: readonly ClueSpot[] = Array.from({ length: CLUES.max }, () => ({ active: false, kind: 'mud' as ClueKind, x: 0 }))
+  private nextClue: number = CLUES.gapMin
   hasEvent = false
   /** El equipo camina (el mundo hace scroll) o está parado trabajando en un evento. */
   walking = true
@@ -123,9 +172,11 @@ export class ExpeditionSystem {
   }
 
   /** Cambia de bioma (reinicia la expedición en curso, sin perder nada guardado). */
-  setBiome(biome: PlayableBiomeId): boolean {
-    if (!isPlayableBiome(biome) || !isBiomeUnlocked(this.state, biome) || biome === this.state.biome) return false
+  setBiome(biome: PlayableBiomeId, stars = 0): boolean {
+    if (!isPlayableBiome(biome) || !isBiomeUnlocked(this.state, biome, stars) || biome === this.state.biome) return false
     this.state.biome = biome
+    this.state.revealed = null
+    for (const c of this.clues) c.active = false
     this.state.stage = 1
     this.state.eventsDone = 0
     this.hasEvent = false
@@ -137,6 +188,31 @@ export class ExpeditionSystem {
   flare(): void {
     if (this.hasEvent && !this.event.active) this.prepare(this.event, true)
     else this.flareQueued = true
+  }
+
+  /** Elige el cebo de esta expedición (uno por expedición: no se cambia hasta completarla). */
+  setBait(b: BaitId): boolean {
+    if (this.state.bait !== null) return false
+    this.state.bait = b
+    return true
+  }
+
+  /** Clic en una pista del suelo: llena el radar; al 100 % revela la silueta del próximo raro. */
+  clickClue(c: ClueSpot): readonly ExpeditionOutcome[] {
+    this.out.length = 0
+    if (!c.active) return this.out
+    c.active = false
+    const s = this.state
+    s.cluesFound++
+    s.radar = Math.min(100, s.radar + CLUES.radarPerClue)
+    const full = s.radar >= 100
+    if (full) {
+      s.radar = 0
+      s.revealed = this.rareSpecies()
+      this.flareQueued = true
+    }
+    this.out.push({ type: 'radar', full, species: full ? s.revealed : null })
+    return this.out
   }
 
   /** Impulso manual (clic en el líder o en el evento). */
@@ -174,6 +250,7 @@ export class ExpeditionSystem {
       const step = Math.min(EXPEDITION.walkSpeed * dt, Math.max(0, e.x - stopX))
       e.x -= step
       this.distance += step
+      this.scrollClues(step)
       if (e.x <= stopX + 0.01) {
         e.active = true
         this.walking = false
@@ -186,6 +263,25 @@ export class ExpeditionSystem {
     return this.out
   }
 
+  /** Las pistas se desplazan con el mundo y aparecen cada cierta distancia. */
+  private scrollClues(step: number): void {
+    for (const c of this.clues) {
+      if (!c.active) continue
+      c.x -= step
+      if (c.x < -20) c.active = false
+    }
+    this.nextClue -= step
+    if (this.nextClue > 0) return
+    this.nextClue = randRange(this.rng, CLUES.gapMin, CLUES.gapMax)
+    for (const c of this.clues) {
+      if (c.active) continue
+      c.active = true
+      c.kind = CLUE_KINDS[randInt(this.rng, 0, CLUE_KINDS.length - 1)] ?? 'mud'
+      c.x = this.width + randRange(this.rng, 10, 60)
+      return
+    }
+  }
+
   private prepare(e: TrailEvent, flared: boolean): void {
     const biome = BIOMES[this.state.biome]
     const lastOfStage = this.state.eventsDone === EXPEDITION.eventsPerStage - 1
@@ -193,14 +289,18 @@ export class ExpeditionSystem {
     if (flared) kind = this.rng() < 0.5 ? 'encounter' : 'fossil'
     // El último evento de cada tramo siempre es un encuentro (el momento fuerte del tramo).
     else if (lastOfStage) kind = 'encounter'
-    else kind = weighted(this.rng, biome.events)
+    else kind = weighted(this.rng, biome.events, this.state.bait !== null ? 1 + BAIT.bonus : 1)
     e.kind = kind
     e.flared = flared
     e.amber = flared && kind === 'fossil'
-    e.species = flared && kind === 'encounter' ? this.rarestSpecies() : this.rollSpecies()
+    const revealed = this.state.revealed
+    e.species = flared && kind === 'encounter' ? (revealed ?? this.rarestSpecies()) : this.rollSpecies()
+    if (flared && kind === 'encounter') this.state.revealed = null
+    e.rareVariant = kind === 'encounter' && (flared || (this.state.bait === 'pheromone' && this.rng() < BAIT.bonus))
     e.progress = 0
     e.calm = 0
-    e.stress = kind === 'encounter' ? randRange(this.rng, 5, 20) : 0
+    const temper = TEMPERAMENT[TEMPERAMENT_OF[e.species]]
+    e.stress = kind === 'encounter' ? temper.startStress + randRange(this.rng, 0, 12) : 0
     const def = SPECIES[e.species]
     e.calmNeeded = Math.round(EXPEDITION.calmMax * def.calmResist * (1 + (this.level - 1) * EXPEDITION.levelResistance))
     e.photoTimer = EXPEDITION.photoEvery * 0.5
@@ -210,16 +310,41 @@ export class ExpeditionSystem {
     this.gap = randRange(this.rng, EXPEDITION.eventGapMin, EXPEDITION.eventGapMax)
   }
 
+  /** Peso de aparición con el cebo aplicado (+30 % a las dietas que atrae). */
+  private weightOf(id: SpeciesId): number {
+    const d = SPECIES[id]
+    const bait = this.state.bait
+    return bait !== null && BAIT_DIETS[bait].includes(d.diet) ? d.weight * (1 + BAIT.bonus) : d.weight
+  }
+
   private rollSpecies(): SpeciesId {
-    const pool = ALL_SPECIES.filter((s) => s.biome === this.state.biome)
+    const biome = this.state.biome
     let total = 0
-    for (const s of pool) total += s.weight
+    let first: SpeciesId = 'triceratops'
+    for (const s of ALL_SPECIES) {
+      if (s.biome !== biome) continue
+      if (total === 0) first = s.id
+      total += this.weightOf(s.id)
+    }
     let r = this.rng() * total
-    for (const s of pool) {
-      r -= s.weight
+    for (const s of ALL_SPECIES) {
+      if (s.biome !== biome) continue
+      r -= this.weightOf(s.id)
       if (r <= 0) return s.id
     }
-    return pool[0]?.id ?? 'triceratops'
+    return first
+  }
+
+  /** Una especie rara o legendaria del bioma al azar (lo que revela el radar). */
+  private rareSpecies(): SpeciesId {
+    let n = 0
+    for (const s of ALL_SPECIES) if (s.biome === this.state.biome && RARITIES.indexOf(s.rarity) >= 2) n++
+    let k = randInt(this.rng, 0, Math.max(0, n - 1))
+    for (const s of ALL_SPECIES) {
+      if (s.biome !== this.state.biome || RARITIES.indexOf(s.rarity) < 2) continue
+      if (k-- === 0) return s.id
+    }
+    return this.rarestSpecies()
   }
 
   private rarestSpecies(): SpeciesId {
@@ -243,7 +368,7 @@ export class ExpeditionSystem {
       this.out.push({ type: 'dna', species: e.species, amount: Math.round(randInt(this.rng, 2, 3) * p.findMult), source: 'nest', x })
       if (this.rng() < EXPEDITION.nestEggChance * p.findMult) this.out.push({ type: 'egg', species: e.species, x })
     } else {
-      const dna = Math.round(randInt(this.rng, 2, 4) * p.findMult * Math.max(1, p.paleontologist * 0.8))
+      const dna = Math.round(randInt(this.rng, 2, 4) * p.findMult * p.fossilMult * Math.max(1, p.paleontologist * 0.8))
       this.out.push({ type: 'dna', species: e.species, amount: dna, source: 'fossil', x })
       this.out.push({ type: 'funds', amount: Math.round(10 * this.level * p.findMult), x })
       if (e.amber || this.rng() < EXPEDITION.fossilEggChance * p.findMult) this.out.push({ type: 'egg', species: e.species, x })
@@ -253,12 +378,13 @@ export class ExpeditionSystem {
 
   private workEncounter(e: TrailEvent, dt: number, p: TeamPowers): void {
     const x = Math.round(e.x)
-    // Estrés: sube solo y lo baja el Veterinario.
-    e.stress += (EXPEDITION.stressPerSecond - EXPEDITION.vetStressRelief * p.vet * 0.6) * dt
+    const temper = TEMPERAMENT[TEMPERAMENT_OF[e.species]]
+    // Estrés: sube solo (según el temperamento) y lo baja el Veterinario.
+    e.stress += (EXPEDITION.stressPerSecond * temper.stress - EXPEDITION.vetStressRelief * p.vet * 0.6) * dt
     if (e.stress < 0) e.stress = 0
     // Calma: cebo del Explorador; con estrés alto sube más despacio.
     const slow = e.stress > EXPEDITION.stressSlowdownFrom ? 0.5 : 1
-    e.calm += EXPEDITION.calmPerSecond * p.tracker * slow * dt
+    e.calm += EXPEDITION.calmPerSecond * p.tracker * slow * temper.calm * p.calmMult * dt
     // Fotos del Fotógrafo: fondos + álbum, y un poco de vínculo (el dinosaurio se acostumbra).
     e.photoTimer -= dt
     if (e.photoTimer <= 0) {
@@ -271,11 +397,14 @@ export class ExpeditionSystem {
     if (e.calm >= e.calmNeeded) {
       e.calm = e.calmNeeded
       this.state.rescues++
-      this.out.push({ type: 'rescued', species: e.species, x })
+      this.out.push({ type: 'rescued', species: e.species, rare: e.rareVariant, x })
       this.finishEvent()
     } else if (e.stress >= 100) {
-      this.out.push({ type: 'fled', species: e.species, x })
-      this.out.push({ type: 'dna', species: e.species, amount: 1, source: 'encounter', x })
+      // Escape no violento: se aleja tranquilo y deja ADN (según rareza) y experiencia al equipo.
+      this.state.escapes++
+      this.out.push({ type: 'fled', species: e.species, x, xp: TEMPERAMENT.fleeXp })
+      const dna = TEMPERAMENT.fleeDna[RARITIES.indexOf(SPECIES[e.species].rarity)] ?? 1
+      this.out.push({ type: 'dna', species: e.species, amount: dna, source: 'encounter', x })
       this.finishEvent()
     }
   }
@@ -297,6 +426,7 @@ export class ExpeditionSystem {
     s.completed[s.biome]++
     s.level[s.biome] = level + 1
     s.stage = 1
+    s.bait = null
     this.out.push({
       type: 'complete',
       biome: s.biome,
@@ -322,8 +452,9 @@ function rarityMult(id: SpeciesId): number {
   return r === 'legendary' ? 3 : r === 'rare' ? 2 : r === 'uncommon' ? 1.4 : 1
 }
 
-function weighted(rng: Rng, w: { readonly track: number; readonly nest: number; readonly fossil: number; readonly encounter: number }): TrailEventKind {
-  const total = w.track + w.nest + w.fossil + w.encounter
+function weighted(rng: Rng, w: { readonly track: number; readonly nest: number; readonly fossil: number; readonly encounter: number }, encounterMult: number): TrailEventKind {
+  const enc = w.encounter * encounterMult
+  const total = w.track + w.nest + w.fossil + enc
   let r = rng() * total
   if ((r -= w.track) < 0) return 'track'
   if ((r -= w.nest) < 0) return 'nest'
@@ -345,7 +476,13 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.stage = posInt(o['stage'], 1, 1, EXPEDITION.stages)
   base.eventsDone = posInt(o['eventsDone'], 0, 0, EXPEDITION.eventsPerStage - 1)
   base.rescues = posInt(o['rescues'], 0, 0, 1e9)
-  if (!isBiomeUnlocked(base, base.biome)) base.biome = 'fern_valley'
+  // v2: cebo, radar y silueta revelada (las partidas v1 empiezan sin ellos).
+  base.bait = isBaitId(o['bait']) ? o['bait'] : null
+  base.radar = posInt(o['radar'], 0, 0, 99)
+  base.revealed = isSpeciesId(o['revealed']) ? o['revealed'] : null
+  base.escapes = posInt(o['escapes'], 0, 0, 1e9)
+  base.cluesFound = posInt(o['cluesFound'], 0, 0, 1e9)
+  if (!isBiomeUnlocked(base, base.biome, 5)) base.biome = 'fern_valley'
   return base
 }
 

@@ -163,3 +163,49 @@ export const RARITY_COLOR: Readonly<Record<Rarity, string>> = {
   rare: '#60a5fa',
   legendary: '#f59e0b',
 }
+
+// ---------------------------------------------------------------- temperamento y vida social (Fase 1)
+
+/** Temperamento: decide cómo responden la calma y el estrés en un encuentro. */
+export type Temperament = 'docile' | 'territorial' | 'elusive' | 'apex'
+export const TEMPERAMENTS: readonly Temperament[] = ['docile', 'territorial', 'elusive', 'apex']
+
+/** Herbívoros con armas (cuernos, mazas, púas): territoriales aunque coman plantas. */
+const ARMED_HERBIVORES: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
+  'triceratops', 'styracosaurus', 'ankylosaurus', 'pachycephalosaurus', 'kentrosaurus', 'pachyrhinosaurus', 'chasmosaurus', 'stegosaurus',
+])
+
+/** Especies que viven en grupo (manadas, bandadas, cardúmenes). */
+const SOCIAL_SPECIES: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
+  'triceratops', 'velociraptor', 'parasaurolophus', 'compsognathus', 'gallimimus', 'iguanodon', 'protoceratops', 'corythosaurus',
+  'deinonychus', 'troodon', 'diplodocus', 'styracosaurus', 'edmontosaurus', 'pachyrhinosaurus', 'chasmosaurus', 'apatosaurus',
+  'brachiosaurus', 'utahraptor', 'pteranodon', 'dimorphodon', 'ichthyosaurus', 'nothosaurus',
+])
+
+export const TEMPERAMENT_OF: Readonly<Record<SpeciesId, Temperament>> = perSpecies((id) => {
+  const d = SPECIES[id]
+  if (d.diet === 'carnivore' || (d.diet === 'swimmer' && d.rarity !== 'common' && id !== 'archelon')) {
+    return d.rarity === 'legendary' || (d.size === 'huge' && d.rarity === 'rare') ? 'apex' : 'territorial'
+  }
+  if (d.diet === 'flyer' || d.diet === 'swimmer' || (d.size === 'small' && d.diet === 'herbivore')) return 'elusive'
+  return ARMED_HERBIVORES.has(id) ? 'territorial' : 'docile'
+})
+
+export function isSocial(id: SpeciesId): boolean {
+  return SOCIAL_SPECIES.has(id)
+}
+
+/** Herbívoro pacífico (dócil o esquivo, de tierra): convive feliz con otros iguales. */
+export function isPeacefulHerbivore(id: SpeciesId): boolean {
+  return SPECIES[id].diet === 'herbivore' && TEMPERAMENT_OF[id] !== 'territorial'
+}
+
+/** Carnívoro rival: territorial o ápex que come carne o caza en el agua. */
+export function isRivalCarnivore(id: SpeciesId): boolean {
+  const d = SPECIES[id].diet
+  return (d === 'carnivore' || d === 'swimmer') && (TEMPERAMENT_OF[id] === 'territorial' || TEMPERAMENT_OF[id] === 'apex')
+}
+
+export function temperamentName(t0: Temperament): string {
+  return t(`temperament.${t0}` as TranslationKey)
+}

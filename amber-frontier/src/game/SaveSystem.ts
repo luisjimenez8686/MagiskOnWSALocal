@@ -6,9 +6,13 @@ import { parsePark, type ParkState } from './ParkSystem'
 import { parseStreak, type StreakState } from './progression/StreakSystem'
 import { DEFAULT_SETTINGS, parseSettings, type Settings } from './Settings'
 import { parseTeam, type TeamState } from './SpecialistSystem'
+import { parseContracts, type ContractState } from './sanctuary/ContractSystem'
+import { parsePrestige, type PrestigeState } from './sanctuary/Prestige'
 
 /**
- * Guardado v1 de Amber Frontier (partida limpia: nada se hereda de Taskbar Hero).
+ * Guardado de Amber Frontier (partida limpia: nada se hereda de Taskbar Hero).
+ * v1 → v2 (Fase 1 de las 50 mejoras): contratos, prestigio, y campos nuevos en expedición y parque.
+ * Las partidas v1 se cargan tal cual: cada campo que falta toma su valor inicial.
  * La lógica solo produce y consume `SaveData`; escribir en disco (archivo atómico + bak.1/bak.2 +
  * Steam Cloud) o en localStorage es cosa de `src/platform/SaveStore.ts` y `electron/saveStorage.ts`.
  * Cada sección se valida por separado: un campo roto vuelve a su valor inicial sin perder el resto.
@@ -32,6 +36,9 @@ export interface SaveData {
   album: AlbumState
   streak: StreakState
   achievements: string[]
+  /** v2 */
+  contracts: ContractState
+  prestige: PrestigeState
 }
 
 export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
@@ -65,6 +72,8 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     album: parseAlbum(o['album']),
     streak: parseStreak(o['streak']),
     achievements: ach,
+    contracts: parseContracts(o['contracts']),
+    prestige: parsePrestige(o['prestige']),
   }
 }
 

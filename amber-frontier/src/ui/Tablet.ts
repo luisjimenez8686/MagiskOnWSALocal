@@ -3,6 +3,7 @@ import { t, type TranslationKey } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
 import { el } from './dom'
 import { renderAlbumTab } from './tabs/AlbumTab'
+import { renderContractsTab } from './tabs/ContractsTab'
 import { renderLabTab } from './tabs/LabTab'
 import { renderMapTab } from './tabs/MapTab'
 import { renderParkTab } from './tabs/ParkTab'
@@ -10,7 +11,7 @@ import { renderSettingsTab } from './tabs/SettingsTab'
 import { renderTeamTab } from './tabs/TeamTab'
 import type { TabContext, TabRender } from './types'
 
-export const TAB_IDS = ['map', 'team', 'park', 'lab', 'album', 'settings'] as const
+export const TAB_IDS = ['map', 'team', 'park', 'lab', 'contracts', 'album', 'settings'] as const
 export type TabId = (typeof TAB_IDS)[number]
 
 const TABS: Readonly<Record<TabId, { icon: IconId; render: TabRender; live: boolean }>> = {
@@ -18,6 +19,7 @@ const TABS: Readonly<Record<TabId, { icon: IconId; render: TabRender; live: bool
   team: { icon: 'team', render: renderTeamTab, live: true },
   park: { icon: 'park', render: renderParkTab, live: true },
   lab: { icon: 'lab', render: renderLabTab, live: true },
+  contracts: { icon: 'trophy', render: renderContractsTab, live: true },
   album: { icon: 'album', render: renderAlbumTab, live: true },
   // Ajustes no se reconstruye con el progreso (no interrumpe un deslizador en uso).
   settings: { icon: 'settings', render: renderSettingsTab, live: false },
