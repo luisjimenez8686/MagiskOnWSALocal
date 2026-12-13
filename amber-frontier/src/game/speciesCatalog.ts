@@ -2,7 +2,8 @@ import { t, type TranslationKey } from '../i18n'
 import type { BiomeId } from './world/biomes'
 
 /**
- * Catálogo de 33 especies repartidas entre los dos biomas jugables. Los ids son estables (se guardan
+ * Catálogo de 43 especies: 33 dinosaurios y pterosaurios (Valle y Cañón) y 10 reptiles marinos y
+ * peces acorazados de la Laguna de Coral. Los ids son estables (se guardan
  * en la partida): nunca renombrar, solo añadir al final.
  */
 export const SPECIES_IDS = [
@@ -14,12 +15,16 @@ export const SPECIES_IDS = [
   'ankylosaurus', 'pachycephalosaurus', 'kentrosaurus', 'edmontosaurus', 'nodosaurus', 'oviraptor',
   'pachyrhinosaurus', 'chasmosaurus', 'allosaurus', 'carnotaurus', 'apatosaurus', 'utahraptor',
   'quetzalcoatlus', 'giganotosaurus',
+  // Laguna de Coral (acuáticos)
+  'ichthyosaurus', 'nothosaurus', 'archelon', 'plesiosaurus', 'dunkleosteus', 'elasmosaurus',
+  'tylosaurus', 'liopleurodon', 'kronosaurus', 'mosasaurus',
 ] as const
 export type SpeciesId = (typeof SPECIES_IDS)[number]
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'legendary'
 export const RARITIES: readonly Rarity[] = ['common', 'uncommon', 'rare', 'legendary']
-export type Diet = 'herbivore' | 'carnivore' | 'flyer'
+/** `swimmer`: acuático; nada a media agua en la Laguna y vive en un tanque en el Parque. */
+export type Diet = 'herbivore' | 'carnivore' | 'flyer' | 'swimmer'
 /** Tamaño de dibujo: decide la escala del sprite HD (siluetas legibles en 140 px). */
 export type BodySize = 'small' | 'medium' | 'large' | 'huge'
 
@@ -57,7 +62,7 @@ function def(d: Omit<SpeciesDef, 'name' | 'fact'>): SpeciesDef {
   }
 }
 
-type Row = [SpeciesId, Rarity, Diet, 'fern_valley' | 'amber_canyon', BodySize, number, number]
+type Row = [SpeciesId, Rarity, Diet, 'fern_valley' | 'amber_canyon' | 'coral_lagoon', BodySize, number, number]
 /** id, rareza, dieta, bioma, tamaño, atractivo, velocidad de paseo. El resto sale de la rareza. */
 const ROWS: readonly Row[] = [
   ['parasaurolophus', 'common', 'herbivore', 'fern_valley', 'large', 7, 9],
@@ -87,6 +92,16 @@ const ROWS: readonly Row[] = [
   ['utahraptor', 'rare', 'carnivore', 'amber_canyon', 'medium', 13, 18],
   ['quetzalcoatlus', 'rare', 'flyer', 'amber_canyon', 'large', 15, 18],
   ['giganotosaurus', 'legendary', 'carnivore', 'amber_canyon', 'huge', 24, 10],
+  ['ichthyosaurus', 'common', 'swimmer', 'coral_lagoon', 'medium', 7, 22],
+  ['nothosaurus', 'common', 'swimmer', 'coral_lagoon', 'medium', 6, 16],
+  ['archelon', 'uncommon', 'swimmer', 'coral_lagoon', 'large', 10, 8],
+  ['plesiosaurus', 'uncommon', 'swimmer', 'coral_lagoon', 'large', 10, 12],
+  ['dunkleosteus', 'uncommon', 'swimmer', 'coral_lagoon', 'large', 9, 10],
+  ['elasmosaurus', 'rare', 'swimmer', 'coral_lagoon', 'huge', 15, 10],
+  ['tylosaurus', 'rare', 'swimmer', 'coral_lagoon', 'huge', 14, 14],
+  ['liopleurodon', 'rare', 'swimmer', 'coral_lagoon', 'large', 14, 13],
+  ['kronosaurus', 'legendary', 'swimmer', 'coral_lagoon', 'huge', 23, 11],
+  ['mosasaurus', 'legendary', 'swimmer', 'coral_lagoon', 'huge', 26, 13],
 ]
 
 /** Valores por rareza: [peso de aparición, ADN por huevo, minutos de incubación, resistencia]. */
@@ -100,7 +115,7 @@ const BY_RARITY: Readonly<Record<Rarity, readonly [number, number, number, numbe
 function fromRow([id, rarity, diet, biome, size, appeal, walkSpeed]: Row): SpeciesDef {
   const [weight, dnaForEgg, incubationMinutes, calmResist] = BY_RARITY[rarity]
   const tier = RARITIES.indexOf(rarity)
-  // Cercas: herbívoros 1–3; carnívoros y voladores piden una más (4 los legendarios).
+  // Cercas: herbívoros 1–3; carnívoros, voladores y nadadores piden una más (4 los legendarios).
   const fenceReq = Math.min(4, (diet === 'herbivore' ? 1 : 2) + Math.max(0, tier - 1))
   return def({ id, rarity, diet, biome, appeal, fenceReq, calmResist, dnaForEgg, incubationMinutes, weight, size, walkSpeed })
 }

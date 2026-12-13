@@ -1,13 +1,14 @@
 import { SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
-import { fill, ooval, orect, ostroke, otri, oval, tri } from './hdDraw'
+import { fill, ooval, orect, ostroke, otri, oval, stroke, tri } from './hdDraw'
 import { createCanvas, px, type Ctx2D } from './pixelArt'
 import { refineSheet } from './refine'
 import { bakeSheet, OUTLINE, type AnimRow, type BakedSheet } from './sheet'
 
 /**
- * Los 33 dinosaurios (y pterosaurios) del juego, dibujados con 6 planes corporales paramétricos:
+ * Las 43 especies del juego, dibujadas con 7 planes corporales paramétricos:
  * bípedo (terópodos, raptores, ornitomímidos, paquicefalosaurios), saurópodo, ceratopsio,
- * tireóforo (estegosaurios y anquilosaurios), hadrosaurio/iguanodonte y pterosaurio.
+ * tireóforo (estegosaurios y anquilosaurios), hadrosaurio/iguanodonte, pterosaurio y marino
+ * (plesiosaurios, pliosaurios, ictiosaurios, mosasaurios, tortuga gigante y pez acorazado).
  * Cada parte lleva su contorno; cuellos y colas son curvas con grosor decreciente; la piel tiene
  * contrasombreado, patrón propio (rayas, bandas, manchas, motas o silla) y los ojos llevan brillo.
  *
@@ -687,6 +688,138 @@ function pterosaur(ctx: Ctx2D, c: Pal, p: DPose, o: PteroOpts): void {
   }
 }
 
+
+// ---------------------------------------------------------------- 7. marino (Laguna de Coral)
+
+interface MarineOpts {
+  /** plesio (cuello largo), pliosaur (cabeza enorme), ichthy (forma de delfín), mosa (lagarto marino),
+   * turtle (tortuga gigante), fish (pez acorazado). */
+  kind: 'plesio' | 'pliosaur' | 'ichthy' | 'mosa' | 'turtle' | 'fish'
+  rx: number
+  ry: number
+  neck: number
+  hrx: number
+  hry: number
+  snout: number
+  tail: number
+  fluke: 'none' | 'shark' | 'mosa' | 'fish'
+  /** Largo de las aletas delanteras (las traseras miden 3/4). */
+  flipper: number
+  dorsal: boolean
+  teeth: boolean
+  pattern: Pattern
+  seed: number
+}
+
+/** Aleta: hueso con grosor que se afina, inclinada hacia atrás y abajo, girada por el aleteo. */
+function flipperAt(ctx: Ctx2D, x: number, y: number, len: number, ang: number, w: number, col: string, tip: string): void {
+  const tx = x + r(Math.cos(ang) * len)
+  const ty = y + r(Math.sin(ang) * len)
+  const mx = x + r(Math.cos(ang - 0.25) * len * 0.55)
+  const my = y + r(Math.sin(ang - 0.25) * len * 0.55)
+  taper(ctx, x, y, mx, my, tx, ty, w, 1, col)
+  taper(ctx, mx, my, r((mx + tx) / 2), r((my + ty) / 2) + 1, tx, ty, w, 1, col)
+  px(ctx, tx, ty, tip)
+}
+
+function marine(ctx: Ctx2D, c: Pal, p: DPose, o: MarineOpts): void {
+  const headLen = o.hrx * 2 + o.snout
+  const cx = X0 + headLen + o.neck + o.rx
+  const cy = G - 26 + p.oy
+  // Aleteo: el par lejano va a contrafase del cercano.
+  // Ángulos bajos: aletas planas hacia atrás (que no parezcan patas).
+  const strokeA = [0.1, 0.4, 0.75, 0.4][p.flap] ?? 0.4
+  const strokeB = [0.75, 0.4, 0.1, 0.4][p.flap] ?? 0.4
+  const fw = Math.max(2, r(o.flipper * 0.34))
+  const back = Math.max(2, r(o.flipper * 0.75))
+  const hasBack = o.kind !== 'fish'
+  // Aletas lejanas (más oscuras, detrás del cuerpo).
+  flipperAt(ctx, cx - r(o.rx * 0.45), cy + r(o.ry * 0.3), o.flipper, strokeB, fw, c.dark, c.dark)
+  if (hasBack) flipperAt(ctx, cx + r(o.rx * 0.55), cy + r(o.ry * 0.35), back, strokeB + 0.2, Math.max(2, fw - 1), c.dark, c.dark)
+  // Cola con ondulación vertical y su aleta caudal.
+  const wave = p.tail * 2
+  const tx = cx + o.rx + o.tail
+  const ty = cy + (o.fluke === 'mosa' ? 2 : 0) + wave
+  if (o.tail > 0) {
+    taper(ctx, cx + o.rx - 2, cy, cx + o.rx + r(o.tail * 0.5), cy - wave, tx, ty, Math.max(3, r(o.ry * 1.1)), o.fluke === 'none' ? 1 : 2, c.body)
+    if (o.fluke === 'shark') {
+      otri(ctx, tx - 2, ty, tx + 4, ty - 8, tx + 1, ty, c.body)
+      otri(ctx, tx - 2, ty, tx + 4, ty + 7, tx + 1, ty, c.body)
+    } else if (o.fluke === 'mosa') {
+      // Aleta caudal en forma de media luna con el lóbulo de abajo más grande.
+      const f = Math.max(5, o.ry + 2)
+      otri(ctx, tx - 7, ty, tx + 3, ty + f + 2, tx + 1, ty - 1, c.body)
+      otri(ctx, tx - 5, ty, tx + 3, ty - f + 1, tx + 1, ty + 1, c.body)
+    } else if (o.fluke === 'fish') {
+      otri(ctx, tx - 1, ty, tx + 5, ty - 9, tx + 3, ty, c.accent)
+      otri(ctx, tx - 1, ty, tx + 4, ty + 5, tx + 2, ty, c.accent)
+    }
+  }
+  // Aleta dorsal.
+  if (o.dorsal) otri(ctx, cx - 2, cy - o.ry + 1, cx + 2, cy - o.ry - r(o.ry * 0.9), cx + r(o.rx * 0.5), cy - o.ry + 2, c.accent)
+  // Cuerpo.
+  if (o.kind === 'turtle') {
+    ooval(ctx, cx, cy + 1, o.rx, Math.max(2, r(o.ry * 0.6)), c.belly)
+    ooval(ctx, cx, cy - 1, o.rx, o.ry, c.accent, cy + 2)
+    for (let i = -2; i <= 2; i++) stroke(ctx, cx + i * r(o.rx / 3), cy - o.ry + 2, cx + i * r(o.rx / 2.4), cy + 1, 1, c.dark)
+    oval(ctx, cx - 2, cy - o.ry + 2, r(o.rx * 0.5), 1, c.light)
+  } else {
+    ooval(ctx, cx, cy, o.rx, o.ry, c.body)
+    // Vientre claro de animal marino (contrasombreado): toda la mitad inferior.
+    oval(ctx, cx - 1, cy + r(o.ry * 0.45), Math.max(2, o.rx - 2), Math.max(1, r(o.ry * 0.5)), c.belly, cy + o.ry - 1)
+    markings(ctx, cx, cy, o.rx, o.ry, o.pattern, c, o.seed)
+    oval(ctx, cx - 1, cy - o.ry + 2, Math.max(2, r(o.rx * 0.55)), 1, c.light)
+  }
+  // Aletas cercanas.
+  flipperAt(ctx, cx - r(o.rx * 0.35), cy + r(o.ry * 0.45), o.flipper, strokeA, fw, c.body, c.dark)
+  if (hasBack) flipperAt(ctx, cx + r(o.rx * 0.6), cy + r(o.ry * 0.5), back, strokeA + 0.2, Math.max(2, fw - 1), c.body, c.dark)
+  // Cuello y cabeza.
+  const hx = X0 + o.snout + o.hrx
+  let hy = cy - 1 + p.head
+  if (o.neck > 4) {
+    hy = cy - r(o.neck * 0.35) + p.head
+    const nw = o.kind === 'plesio' ? Math.max(3, r(o.ry * 0.6)) : Math.max(3, o.hry * 2)
+    taper(ctx, cx - o.rx + 2, cy - 1, hx + r(o.neck * 0.45), cy + 1, hx + 1, hy, nw, Math.max(2, nw - 2), c.body)
+  } else {
+    // Cuello corto: transición suave del cuerpo a la cabeza (sin bulto).
+    const nw = Math.max(3, Math.min(o.ry * 2 - 2, o.hry * 2 + 1))
+    taper(ctx, cx - o.rx + 3, cy, hx + o.hrx + r(o.neck / 2) + 2, cy, hx + 2, hy, nw, nw, c.body)
+  }
+  if (o.kind === 'fish') {
+    // Placas óseas de la cabeza.
+    ooval(ctx, hx, hy, o.hrx, o.hry, c.accent)
+    stroke(ctx, hx + o.hrx - 2, hy - o.hry + 1, hx + o.hrx - 1, hy + o.hry - 1, 1, c.dark)
+    stroke(ctx, hx - o.hrx + 2, hy, hx + 1, hy - 2, 1, c.dark)
+  } else if (o.kind === 'turtle') {
+    ooval(ctx, hx, hy, o.hrx, o.hry, c.body)
+  } else {
+    ooval(ctx, hx, hy, o.hrx, o.hry, c.body)
+  }
+  // Morro y mandíbula.
+  const sy = hy + 1
+  const snoutCol = o.kind === 'fish' ? c.accent : c.body
+  if (o.kind === 'turtle') {
+    otri(ctx, hx - o.hrx - o.snout - 1, sy, hx - 1, hy - 2, hx - 1, sy + 2, BEAK)
+    if (p.jaw > 0) fill(ctx, hx - o.hrx - o.snout + 1, sy + 1, o.snout, 1, MOUTH)
+  } else {
+    orect(ctx, hx - o.hrx - o.snout, sy - 2, o.snout + 2, 2, snoutCol)
+    jaws(ctx, hx - o.hrx - o.snout, sy, o.snout + o.hrx, p.jaw, snoutCol, o.teeth, null)
+    if (o.kind === 'fish') {
+      // Hojas óseas en lugar de dientes.
+      px(ctx, hx - o.hrx - o.snout + 1, sy, HORN)
+      px(ctx, hx - o.hrx - o.snout + 1, sy + 1 + p.jaw, HORN)
+    }
+  }
+  eye(ctx, hx - 1, hy - 1, c, o.hrx >= 5 || o.kind === 'ichthy')
+  // Comer: un pez plateado en la boca.
+  if (p.head > 0) {
+    const fx = hx - o.hrx - o.snout - 3
+    oval(ctx, fx, sy + 1, 3, 1, '#cbd5e1')
+    otri(ctx, fx + 2, sy + 1, fx + 5, sy - 1, fx + 5, sy + 3, '#94a3b8')
+    px(ctx, fx - 2, sy, OUTLINE)
+  }
+}
+
 // ---------------------------------------------------------------- catálogo de arte
 
 type Art =
@@ -696,6 +829,7 @@ type Art =
   | { plan: 'thyreophoran'; o: ThyOpts }
   | { plan: 'hadrosaur'; o: HadroOpts }
   | { plan: 'pterosaur'; o: PteroOpts }
+  | { plan: 'marine'; o: MarineOpts }
 
 interface DinoArt {
   art: Art
@@ -714,6 +848,10 @@ const R = '#ef4444'
 
 function bp(o: Partial<BipedOpts> & Pick<BipedOpts, 'rx' | 'ry' | 'leg'>): Art {
   return { plan: 'biped', o: { nx: 3, ny: 4, nw: 4, hrx: 4, hry: 3, snout: 4, tail: 16, tailW: 5, arms: 'short', teeth: true, pattern: 'none', seed: 1, ...o } }
+}
+
+function mar(o: MarineOpts): Art {
+  return { plan: 'marine', o }
 }
 
 const ART: Readonly<Record<SpeciesId, DinoArt>> = {
@@ -889,6 +1027,57 @@ const ART: Readonly<Record<SpeciesId, DinoArt>> = {
     normal: P('#3f3f46', '#18181b', '#71717a', '#d4d4d8', '#eab308', '#fde047', '#facc15', '#18181b'),
     rare: P('#16a34a', '#14532d', '#4ade80', '#dcfce7', '#f97316', '#fdba74', '#fde047', '#14532d'),
   },
+  // ---- Laguna de Coral: reptiles marinos, tortuga gigante y pez acorazado
+  ichthyosaurus: {
+    art: mar({ kind: 'ichthy', rx: 9, ry: 5, neck: 0, hrx: 4, hry: 3, snout: 7, tail: 7, fluke: 'shark', flipper: 6, dorsal: true, teeth: true, pattern: 'none', seed: 41 }),
+    normal: P('#4b6a88', '#2f4560', '#7d9cbb', '#e2ecf3', '#3b5674', '#5b7d9e', '#fde047', '#2f4560'),
+    rare: P('#f472b6', '#9d174d', '#fbcfe8', '#fdf2f8', '#db2777', '#f9a8d4', '#22d3ee', '#9d174d'),
+  },
+  nothosaurus: {
+    art: mar({ kind: 'plesio', rx: 7, ry: 3, neck: 8, hrx: 3, hry: 2, snout: 5, tail: 13, fluke: 'none', flipper: 5, dorsal: false, teeth: true, pattern: 'stripes', seed: 42 }),
+    normal: P('#5e7d4a', '#3d5530', '#86a56c', '#d9e2c0', '#4a6a3a', '#86a56c', Y, '#3d5530'),
+    rare: P('#0ea5e9', '#075985', '#7dd3fc', '#e0f2fe', '#fbbf24', '#fde68a', '#fde047', '#075985'),
+  },
+  archelon: {
+    art: mar({ kind: 'turtle', rx: 11, ry: 6, neck: 2, hrx: 3, hry: 3, snout: 2, tail: 2, fluke: 'none', flipper: 12, dorsal: false, teeth: false, pattern: 'none', seed: 43 }),
+    normal: P('#7a8a6a', '#4b5640', '#a3b08f', '#e4dcb8', '#5f6f4c', '#8a9a72', '#1f2937', '#4b5640'),
+    rare: P('#c4b5fd', '#5b21b6', '#ede9fe', '#f5f3ff', '#7c3aed', '#a78bfa', '#facc15', '#5b21b6'),
+  },
+  plesiosaurus: {
+    art: mar({ kind: 'plesio', rx: 9, ry: 5, neck: 14, hrx: 3, hry: 2, snout: 4, tail: 6, fluke: 'none', flipper: 8, dorsal: false, teeth: true, pattern: 'spots', seed: 44 }),
+    normal: P('#3f7a7a', '#265252', '#6aa6a6', '#d6ece6', '#2f6363', '#5a9191', Y, '#265252'),
+    rare: P('#f97316', '#9a3412', '#fdba74', '#fff7ed', '#facc15', '#fde68a', '#22d3ee', '#9a3412'),
+  },
+  dunkleosteus: {
+    art: mar({ kind: 'fish', rx: 12, ry: 6, neck: 0, hrx: 6, hry: 5, snout: 3, tail: 10, fluke: 'fish', flipper: 6, dorsal: true, teeth: false, pattern: 'speckle', seed: 45 }),
+    normal: P('#5b6470', '#353b44', '#8a95a3', '#d8dde3', '#9a8f7a', '#c5b99f', '#ef4444', '#353b44'),
+    rare: P('#0f172a', '#020617', '#334155', '#64748b', '#facc15', '#fde047', '#22d3ee', '#020617'),
+  },
+  elasmosaurus: {
+    art: mar({ kind: 'plesio', rx: 10, ry: 5, neck: 24, hrx: 3, hry: 2, snout: 4, tail: 8, fluke: 'none', flipper: 9, dorsal: false, teeth: true, pattern: 'bands', seed: 46 }),
+    normal: P('#6b7a4e', '#454f32', '#94a473', '#e6e2c2', '#545f3b', '#8a9a6a', Y, '#454f32'),
+    rare: P('#e2e8f0', '#64748b', '#f8fafc', '#ffffff', '#38bdf8', '#7dd3fc', '#f43f5e', '#64748b'),
+  },
+  tylosaurus: {
+    art: mar({ kind: 'mosa', rx: 12, ry: 5, neck: 2, hrx: 6, hry: 3, snout: 8, tail: 22, fluke: 'mosa', flipper: 6, dorsal: false, teeth: true, pattern: 'saddle', seed: 47 }),
+    normal: P('#3d5a6b', '#24384a', '#6587a0', '#dbe6ec', '#2b4a5c', '#4f7590', O, '#24384a'),
+    rare: P('#16a34a', '#14532d', '#86efac', '#f0fdf4', '#facc15', '#fef08a', R, '#14532d'),
+  },
+  liopleurodon: {
+    art: mar({ kind: 'pliosaur', rx: 11, ry: 6, neck: 2, hrx: 6, hry: 4, snout: 7, tail: 6, fluke: 'none', flipper: 10, dorsal: false, teeth: true, pattern: 'spots', seed: 48 }),
+    normal: P('#5a4f6e', '#3a3148', '#857aa0', '#e3dcef', '#463c58', '#6f6490', Y, '#3a3148'),
+    rare: P('#dc2626', '#7f1d1d', '#fca5a5', '#fef2f2', '#fde047', '#fef9c3', '#fde047', '#7f1d1d'),
+  },
+  kronosaurus: {
+    art: mar({ kind: 'pliosaur', rx: 14, ry: 7, neck: 2, hrx: 8, hry: 5, snout: 8, tail: 8, fluke: 'none', flipper: 12, dorsal: false, teeth: true, pattern: 'saddle', seed: 49 }),
+    normal: P('#4a5a3c', '#2e3a25', '#76875f', '#dcd9b8', '#3a4a2e', '#627250', O, '#2e3a25'),
+    rare: P('#1e1b4b', '#0f0a2e', '#4338ca', '#a5b4fc', '#22d3ee', '#67e8f9', '#22d3ee', '#0f0a2e'),
+  },
+  mosasaurus: {
+    art: mar({ kind: 'mosa', rx: 14, ry: 6, neck: 3, hrx: 7, hry: 4, snout: 8, tail: 26, fluke: 'mosa', flipper: 8, dorsal: false, teeth: true, pattern: 'bands', seed: 50 }),
+    normal: P('#2f4d63', '#1b2f40', '#56789a', '#e2e8ee', '#1f3b52', '#3f6585', Y, '#1b2f40'),
+    rare: P('#fbbf24', '#92400e', '#fde68a', '#fffbeb', '#0ea5e9', '#7dd3fc', '#0ea5e9', '#92400e'),
+  },
 }
 
 // ---------------------------------------------------------------- horneado
@@ -901,6 +1090,7 @@ function drawArt(ctx: Ctx2D, a: Art, c: Pal, p: DPose): void {
     case 'thyreophoran': thyreophoran(ctx, c, p, a.o); break
     case 'hadrosaur': hadrosaur(ctx, c, p, a.o); break
     case 'pterosaur': pterosaur(ctx, c, p, a.o); break
+    case 'marine': marine(ctx, c, p, a.o); break
   }
 }
 

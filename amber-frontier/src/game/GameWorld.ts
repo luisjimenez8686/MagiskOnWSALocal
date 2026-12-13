@@ -2,9 +2,9 @@ import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState } from './AlbumSystem'
 import { ENERGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, POMODORO, TEAM_LAYOUT } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
-import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
+import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
 import { formatNumber } from './format'
-import { AmbientParticles } from './graphics/AmbientParticles'
+import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
 import { CameraShake } from './graphics/CameraShake'
 import { ParticleSystem } from './graphics/ParticleSystem'
 import { IncubatorSystem, newIncubatorState, type IncubatorOutcome } from './IncubatorSystem'
@@ -42,6 +42,15 @@ export const DINO_BOX: Readonly<Record<BodySize, { readonly w: number; readonly 
 }
 /** Altura de vuelo (centro) del Pteranodon sobre el suelo. */
 export const FLYER_ALTITUDE = 46
+/** Profundidad de nado (centro) de los acuáticos sobre el fondo de la Laguna. */
+export const SWIM_ALTITUDE = 40
+/** En el Parque los acuáticos nadan dentro de su tanque, más bajos. */
+export const TANK_SWIM_ALTITUDE = 24
+
+function ambientFor(mode: GameMode, biome: PlayableBiomeId): AmbientKind {
+  if (mode === 'park') return 'butterflies'
+  return biome === 'amber_canyon' ? 'dust' : biome === 'coral_lagoon' ? 'bubbles' : 'spores'
+}
 
 export type BuyResult = 'ok' | 'funds' | 'max' | 'locked'
 
@@ -114,7 +123,7 @@ export class GameWorld {
   setMode(mode: GameMode): void {
     if (mode === this.mode) return
     this.mode = mode
-    this.ambient.setKind(mode === 'park' ? 'butterflies' : this.expedition.biome === 'amber_canyon' ? 'dust' : 'spores')
+    this.ambient.setKind(ambientFor(mode, this.expedition.biome))
     this.weather.sanitize(this.weatherOptions())
     this.events.push({ type: 'modeChanged' })
   }
@@ -144,10 +153,14 @@ export class GameWorld {
   /** Centro de un dinosaurio del evento de expedición (y hacia arriba desde el suelo). */
   eventCenterY(species: SpeciesId): number {
     const box = DINO_BOX[SPECIES[species].size]
-    return SPECIES[species].diet === 'flyer' ? GROUND_Y - FLYER_ALTITUDE : GROUND_Y - box.h / 2
+    const diet = SPECIES[species].diet
+    if (diet === 'flyer') return GROUND_Y - FLYER_ALTITUDE
+    if (diet === 'swimmer') return GROUND_Y - SWIM_ALTITUDE
+    return GROUND_Y - box.h / 2
   }
 
   walkerCenterY(w: ParkWalker): number {
+    if (SPECIES[w.species].diet === 'swimmer') return GROUND_Y - TANK_SWIM_ALTITUDE
     return this.eventCenterY(w.species)
   }
 
@@ -327,6 +340,9 @@ export class GameWorld {
           if (o.biome === 'fern_valley' && this.expedition.state.completed.fern_valley === 1) {
             this.toasts.push(t('toast.biomeUnlocked'), BIOMES.amber_canyon.name, '#fb923c', 6)
           }
+          if (totalCompleted(this.expedition.state) === BIOMES.coral_lagoon.unlockExpeditions) {
+            this.toasts.push(t('toast.biomeUnlocked'), BIOMES.coral_lagoon.name, '#22d3ee', 6)
+          }
           this.events.push({ type: 'complete' })
           this.events.push({ type: 'progressChanged' })
           break
@@ -499,7 +515,7 @@ export class GameWorld {
     if (!isBiomeUnlocked(this.expedition.state, biome)) return false
     const ok = this.expedition.setBiome(biome)
     if (ok) {
-      if (this.mode === 'expedition') this.ambient.setKind(biome === 'amber_canyon' ? 'dust' : 'spores')
+      this.ambient.setKind(ambientFor(this.mode, biome))
       this.weather.sanitize(this.weatherOptions())
       this.events.push({ type: 'progressChanged' })
     }
@@ -636,7 +652,7 @@ export class GameWorld {
     this.achievements.load(g.achievements)
     this.weather.enabled = g.settings.weatherEnabled
     this.mode = g.mode
-    this.ambient.setKind(this.mode === 'park' ? 'butterflies' : this.expedition.biome === 'amber_canyon' ? 'dust' : 'spores')
+    this.ambient.setKind(ambientFor(this.mode, this.expedition.biome))
     const fpm = this.park.baseFundsPerMinute() * (1 + this.streak.bonus)
     const report = computeOffline(g.lastSavedTimestamp, now, fpm)
     if (report) {

@@ -10,7 +10,7 @@ import { toonPass } from './toonPass'
  * frame solo se hace drawImage. Todo vive dentro de la franja de 140 px y el cielo se desvanece a
  * alfa 0 en sus 24 px superiores.
  */
-export type Place = 'fern_valley' | 'amber_canyon' | 'park'
+export type Place = 'fern_valley' | 'amber_canyon' | 'coral_lagoon' | 'park'
 export const TILE_W = 480
 
 export interface SceneTiles {
@@ -28,6 +28,13 @@ function rngOf(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+}
+
+/** Agua de la Laguna: clara cerca de la superficie y más honda abajo. */
+const WATER: Readonly<Record<DayPhase, readonly [string, string]>> = {
+  day: ['#5eead4', '#0e7490'],
+  dusk: ['#a78bfa', '#134e4a'],
+  night: ['#1e3a8a', '#042f2e'],
 }
 
 const SKY: Readonly<Record<DayPhase, readonly [string, string]>> = {
@@ -65,6 +72,26 @@ function wrap(fn: (ox: number) => void): void {
 // ---------------------------------------------------------------- plano lejano
 
 function drawFar(ctx: Ctx2D, place: Place, r: () => number): void {
+  if (place === 'coral_lagoon') {
+    // Arrecife lejano: lomas de roca azuladas y siluetas de algas.
+    for (let x = 0; x < TILE_W; x += 2) {
+      const y = 92 + Math.round(Math.sin((x / TILE_W) * Math.PI * 6) * 6 + Math.sin((x / TILE_W) * Math.PI * 14) * 3)
+      fill(ctx, x, y, 2, GROUND_Y - y, '#2c7a86')
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = r() * TILE_W
+      const h = 22 + r() * 26
+      wrap((ox) => {
+        for (let y = 0; y < h; y += 2) fill(ctx, Math.round(x + ox + Math.sin(y * 0.25) * 2), GROUND_Y - 6 - y, 2, 2, '#246b6b')
+      })
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = r() * TILE_W
+      const y = 100 + r() * 10
+      wrap((ox) => oval(ctx, x + ox, y, 5 + Math.round(r() * 5), 3, '#327f8a'))
+    }
+    return
+  }
   if (place === 'amber_canyon') {
     // Mesetas de roca ocre con estratos.
     for (let i = 0; i < 4; i++) {
@@ -149,8 +176,67 @@ function broadTree(ctx: Ctx2D, x: number, base: number, h: number): void {
   oval(ctx, x - 3, base - h - 1, 5, 3, '#65a30d')
 }
 
+function kelp(ctx: Ctx2D, x: number, base: number, h: number, seed: number): void {
+  for (let y = 0; y < h; y++) {
+    const sx = Math.round(x + Math.sin(y * 0.18 + seed) * 3)
+    fill(ctx, sx - 1, base - y, 3, 1, '#14532d')
+    px(ctx, sx, base - y, '#3f8f3a')
+    if (y % 6 === 3) {
+      ooval(ctx, sx + (y % 12 === 3 ? 3 : -3), base - y, 2, 1, '#4d9e3f')
+    }
+  }
+}
+
+function branchCoral(ctx: Ctx2D, x: number, base: number, h: number, col: string, tip: string): void {
+  ostroke(ctx, x, base, x, base - h, 2, col)
+  ostroke(ctx, x, base - Math.round(h * 0.4), x - 5, base - h + 2, 2, col)
+  ostroke(ctx, x, base - Math.round(h * 0.55), x + 5, base - h + 1, 2, col)
+  px(ctx, x, base - h - 1, tip)
+  px(ctx, x - 5, base - h + 1, tip)
+  px(ctx, x + 5, base - h, tip)
+}
+
+function brainCoral(ctx: Ctx2D, x: number, base: number, s: number, col: string, line: string): void {
+  ooval(ctx, x, base - s, s + 2, s, col, base)
+  for (let i = -s; i <= s; i += 3) stroke(ctx, x + i, base - s - 1, x + i + 1, base - 1, 1, line)
+}
+
+function fanCoral(ctx: Ctx2D, x: number, base: number, s: number, col: string): void {
+  otri(ctx, x, base, x - s, base - s * 2, x + s, base - s * 2, col)
+  for (let i = -s + 2; i < s; i += 3) stroke(ctx, x, base - 1, x + i, base - s * 2 + 1, 1, '#be185d')
+}
+
 function drawMid(ctx: Ctx2D, place: Place, r: () => number): void {
   const base = GROUND_Y - 4
+  if (place === 'coral_lagoon') {
+    for (let i = 0; i < 7; i++) {
+      const x = 20 + i * 68 + r() * 30
+      const h = 30 + r() * 34
+      const seed = r() * 6
+      wrap((ox) => kelp(ctx, x + ox, base + 2, h, seed))
+    }
+    const CORALS = ['#f472b6', '#fb923c', '#facc15', '#a78bfa', '#f87171'] as const
+    for (let i = 0; i < 14; i++) {
+      const x = r() * TILE_W
+      const kind = i % 3
+      const col = CORALS[Math.floor(r() * CORALS.length)] ?? '#f472b6'
+      const s = 3 + Math.round(r() * 3)
+      wrap((ox) => {
+        if (kind === 0) branchCoral(ctx, x + ox, base + 3, 8 + s * 2, col, '#fde68a')
+        else if (kind === 1) brainCoral(ctx, x + ox, base + 3, s, col, '#9d174d')
+        else fanCoral(ctx, x + ox, base + 3, s + 1, col)
+      })
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = r() * TILE_W
+      const s = 3 + Math.round(r() * 3)
+      wrap((ox) => {
+        ooval(ctx, x + ox, base + 2 - s, s + 4, s, '#64748b')
+        oval(ctx, x + ox - 2, base - s, s, Math.max(1, s / 2), '#94a3b8')
+      })
+    }
+    return
+  }
   if (place === 'amber_canyon') {
     for (let i = 0; i < 5; i++) {
       const x = 40 + i * 96 + r() * 30
@@ -190,6 +276,26 @@ function drawMid(ctx: Ctx2D, place: Place, r: () => number): void {
 
 function drawGround(ctx: Ctx2D, place: Place, r: () => number): void {
   const top = GROUND_Y - 4
+  if (place === 'coral_lagoon') {
+    // Arena con ondas, conchas y alguna estrella de mar.
+    fill(ctx, 0, top, TILE_W, GAME_HEIGHT - top, '#e7d3a1')
+    fill(ctx, 0, top, TILE_W, 2, '#f5e6bd')
+    fill(ctx, 0, GROUND_Y + 7, TILE_W, GAME_HEIGHT, '#cdb47e')
+    for (let x = 0; x < TILE_W; x += 2) px(ctx, x, GROUND_Y + 2 + Math.round(Math.sin(x * 0.2) * 1.2), '#cdb47e')
+    for (let x = 0; x < TILE_W; x += 2) px(ctx, x, GROUND_Y + 9 + Math.round(Math.sin(x * 0.17 + 2) * 1.2), '#b89c66')
+    for (let i = 0; i < 10; i++) {
+      const x = Math.round(r() * TILE_W)
+      const y = GROUND_Y + 3 + Math.round(r() * 9)
+      if (i % 4 === 0) {
+        fill(ctx, x - 2, y, 5, 1, '#f97316')
+        fill(ctx, x, y - 2, 1, 5, '#f97316')
+      } else {
+        px(ctx, x, y, '#fff7ed')
+        px(ctx, x + 1, y, '#fda4af')
+      }
+    }
+    return
+  }
   if (place === 'amber_canyon') {
     fill(ctx, 0, top, TILE_W, GAME_HEIGHT - top, '#b45309')
     fill(ctx, 0, top, TILE_W, 2, '#d97706')
@@ -233,21 +339,49 @@ function fadeTop(c: HTMLCanvasElement): void {
   ctx.restore()
 }
 
-const SEED: Readonly<Record<Place, number>> = { fern_valley: 11, amber_canyon: 23, park: 37 }
+const SEED: Readonly<Record<Place, number>> = { fern_valley: 11, amber_canyon: 23, coral_lagoon: 53, park: 37 }
 
 export function bakeScene(place: Place, phase: DayPhase): SceneTiles {
   // Cielo con degradado de la fase (y estrellas de noche).
   const far = createCanvas(TILE_W, GAME_HEIGHT)
   const fctx = ctx2d(far)
-  const [top, bottom] = SKY[phase]
+  const water = place === 'coral_lagoon'
+  const [top, bottom] = water ? WATER[phase] : SKY[phase]
   const g = fctx.createLinearGradient(0, 0, 0, GROUND_Y)
   g.addColorStop(0, top)
   g.addColorStop(1, bottom)
   fctx.fillStyle = g
   fctx.fillRect(0, 0, TILE_W, GROUND_Y)
   const sr = rngOf(SEED[place] + 5)
-  if (phase === 'night') for (let i = 0; i < 40; i++) px(fctx, Math.round(sr() * TILE_W), 24 + Math.round(sr() * 60), sr() < 0.3 ? '#fef9c3' : '#cbd5e1')
-  if (phase === 'day') for (let i = 0; i < 3; i++) {
+  if (water) {
+    // Superficie ondulada (justo bajo el desvanecido) y rayos de luz diagonales.
+    for (let x = 0; x < TILE_W; x++) {
+      const y = 27 + Math.round(Math.sin((x / TILE_W) * Math.PI * 12) * 1.5)
+      px(fctx, x, y, phase === 'night' ? '#93c5fd' : '#ecfeff')
+      if (x % 3 === 0) px(fctx, x, y + 1, phase === 'night' ? '#60a5fa' : '#a5f3fc')
+    }
+    if (phase !== 'night') {
+      fctx.save()
+      fctx.globalAlpha = phase === 'day' ? 0.12 : 0.08
+      fctx.fillStyle = '#f0fdfa'
+      for (let i = 0; i < 6; i++) {
+        const x = 30 + i * 80 + sr() * 30
+        const w = 8 + sr() * 10
+        for (const ox of [0, -TILE_W]) {
+          fctx.beginPath()
+          fctx.moveTo(x + ox, 28)
+          fctx.lineTo(x + ox + w, 28)
+          fctx.lineTo(x + ox + w + 30, GROUND_Y)
+          fctx.lineTo(x + ox + 24, GROUND_Y)
+          fctx.closePath()
+          fctx.fill()
+        }
+      }
+      fctx.restore()
+    }
+  }
+  if (!water && phase === 'night') for (let i = 0; i < 40; i++) px(fctx, Math.round(sr() * TILE_W), 24 + Math.round(sr() * 60), sr() < 0.3 ? '#fef9c3' : '#cbd5e1')
+  if (!water && phase === 'day') for (let i = 0; i < 3; i++) {
     const x = 60 + i * 160 + sr() * 40
     const y = 34 + sr() * 18
     oval(fctx, x, y, 14, 3, '#f8fafc')

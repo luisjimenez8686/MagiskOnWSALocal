@@ -3,9 +3,10 @@ import { randRange, type Rng } from '../types'
 
 /**
  * Partículas ambientales del lugar (máx. 15, aparte de las 60 de efectos): esporas y luciérnagas
- * en el Valle de Helechos, polvo de ámbar en el Cañón, mariposas en el Parque. Pool fijo.
+ * en el Valle de Helechos, polvo de ámbar en el Cañón, burbujas en la Laguna, mariposas en el Parque.
+ * Pool fijo.
  */
-export type AmbientKind = 'spores' | 'dust' | 'butterflies'
+export type AmbientKind = 'spores' | 'dust' | 'butterflies' | 'bubbles'
 
 export interface AmbientMote {
   x: number
@@ -45,7 +46,8 @@ export class AmbientParticles {
     m.y = randRange(this.rng, 30, this.height - 20)
     m.phase = this.rng() * Math.PI * 2
     m.vx = this.kind === 'dust' ? randRange(this.rng, 8, 18) : randRange(this.rng, -6, 6)
-    m.vy = this.kind === 'spores' ? randRange(this.rng, -4, -1) : randRange(this.rng, -2, 2)
+    m.vy = this.kind === 'spores' ? randRange(this.rng, -4, -1) : this.kind === 'bubbles' ? randRange(this.rng, -12, -5) : randRange(this.rng, -2, 2)
+    if (this.kind === 'bubbles') m.vx = randRange(this.rng, -2, 2)
   }
 
   update(dt: number, scroll: number): void {
@@ -55,7 +57,9 @@ export class AmbientParticles {
       m.y += m.vy * dt + Math.sin(m.phase) * 0.15
       if (m.x < -8) this.place(m, this.width + 4)
       else if (m.x > this.width + 8) this.place(m, -4)
-      if (m.y < 26 || m.y > this.height - 10) m.y = randRange(this.rng, 40, this.height - 24)
+      // Las burbujas suben hasta la superficie y renacen en el fondo.
+      if (this.kind === 'bubbles' && m.y < 28) m.y = this.height - 18
+      else if (m.y < 26 || m.y > this.height - 10) m.y = randRange(this.rng, 40, this.height - 24)
     }
   }
 }

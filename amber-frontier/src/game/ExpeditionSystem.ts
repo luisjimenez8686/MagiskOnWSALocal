@@ -71,10 +71,10 @@ export type ExpeditionOutcome =
 export function newExpeditionState(): ExpeditionState {
   return {
     biome: 'fern_valley',
-    level: { fern_valley: 1, amber_canyon: 1 },
+    level: { fern_valley: 1, amber_canyon: 1, coral_lagoon: 1 },
     stage: 1,
     eventsDone: 0,
-    completed: { fern_valley: 0, amber_canyon: 0 },
+    completed: { fern_valley: 0, amber_canyon: 0, coral_lagoon: 0 },
     rescues: 0,
   }
 }
