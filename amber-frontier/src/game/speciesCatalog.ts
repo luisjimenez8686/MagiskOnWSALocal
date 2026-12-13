@@ -257,6 +257,15 @@ const SAUROPODS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['brachiosaurus', '
 const CERATOPSIANS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['triceratops', 'styracosaurus', 'protoceratops', 'pachyrhinosaurus', 'chasmosaurus'])
 const THYREOPHORANS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['stegosaurus', 'ankylosaurus', 'kentrosaurus', 'nodosaurus'])
 
+/** (21) Familia de voz de una especie. */
+export function vocalFamily(id: SpeciesId): 'theropod' | 'raptor' | 'hadrosaur' | 'sauropod' | 'ceratopsian' | 'thyreophoran' | 'pterosaur' | 'marine' {
+  const plan = PLAN_OF[id]
+  if (plan !== 'biped') return plan
+  const d = SPECIES[id]
+  if (d.diet !== 'carnivore') return 'hadrosaur'
+  return d.size === 'small' || d.size === 'medium' ? 'raptor' : 'theropod'
+}
+
 /** (21) Plano corporal de cada especie (vocalizaciones por familia). */
 export const PLAN_OF: Readonly<Record<SpeciesId, BodyPlanFamily>> = perSpecies((id) => {
   const d = SPECIES[id].diet

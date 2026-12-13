@@ -27,6 +27,8 @@ export type SoundName =
 /** Separación mínima entre sonidos iguales (ms) para no saturar con golpes rápidos. */
 const MIN_GAP_MS: Partial<Record<SoundName, number>> = { hit: 70, crit: 90, coin: 80, click: 40, pickup: 60 }
 
+import type { VocalFamily } from '../game/events/FxEvents'
+
 export class SoundSystem {
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
@@ -221,6 +223,63 @@ export class SoundSystem {
 
   /** Un oscilador con envolvente corta (ataque rápido, caída exponencial) y glissando opcional. */
   /** Ráfaga corta de ruido blanco filtrado (explosiones). El buffer se crea una sola vez. */
+  private lastVocal = -Infinity
+
+  /**
+   * (21) Vocalización procedural por familia (sin muestras). En modo oficina suena más baja, filtrada
+   * y como mucho una vez cada 20 s.
+   */
+  vocalize(family: VocalFamily, office: boolean): void {
+    if (this.muted || this.volume <= 0) return
+    const nowMs = performance.now()
+    if (nowMs - this.lastVocal < (office ? 20000 : 3500)) return
+    this.lastVocal = nowMs
+    const ctx = this.ensureContext()
+    if (!ctx) return
+    if (ctx.state === 'suspended') void ctx.resume()
+    const t = ctx.currentTime + 0.005
+    const g = office ? 0.35 : 1
+    const lp = office ? 900 : undefined
+    switch (family) {
+      case 'theropod':
+        // Rugido grave: diente de sierra que cae y ruido sordo.
+        this.tone('sawtooth', 95, t, 0.9, 0.12 * g, 48, lp ?? 600)
+        this.tone('square', 62, t + 0.05, 0.8, 0.06 * g, 40, 300)
+        this.noise(t, 0.7, 0.05 * g, 420)
+        break
+      case 'raptor':
+        // Ladrido-chirrido doble.
+        this.tone('square', 900, t, 0.09, 0.06 * g, 1300, lp)
+        this.tone('square', 1000, t + 0.13, 0.11, 0.06 * g, 1450, lp)
+        break
+      case 'hadrosaur':
+        // Trompa resonante de la cresta.
+        this.tone('triangle', 220, t, 0.7, 0.12 * g, 205, lp)
+        this.tone('triangle', 330, t + 0.02, 0.6, 0.05 * g, 310, lp)
+        break
+      case 'sauropod':
+        // Llamada profunda que sube y baja.
+        this.tone('sine', 55, t, 0.7, 0.18 * g, 82)
+        this.tone('sine', 82, t + 0.7, 0.7, 0.16 * g, 50)
+        break
+      case 'ceratopsian':
+      case 'thyreophoran':
+        // Resoplido corto con bufido.
+        this.tone('triangle', 180, t, 0.3, 0.1 * g, 120, lp)
+        this.noise(t, 0.25, 0.06 * g, 1200)
+        break
+      case 'pterosaur':
+        this.tone('square', 1500, t, 0.22, 0.05 * g, 1050, lp ?? 3000)
+        this.tone('square', 1300, t + 0.26, 0.16, 0.04 * g, 950, lp ?? 3000)
+        break
+      case 'marine':
+        // Gorgoteo grave bajo el agua.
+        this.tone('sine', 300, t, 0.5, 0.1 * g, 110, 500)
+        this.noise(t + 0.05, 0.4, 0.04 * g, 500)
+        break
+    }
+  }
+
   private noiseBuffer: AudioBuffer | null = null
   private noise(start: number, duration: number, gain: number, lowpassHz?: number): void {
     const ctx = this.ctx

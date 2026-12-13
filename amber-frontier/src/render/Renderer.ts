@@ -1,7 +1,8 @@
-import { BREEDING, COMBAT, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
+import { COMBAT, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
 import type { GameEvent } from '../game/events/FxEvents'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import type { TrailEvent } from '../game/ExpeditionSystem'
+import type { BubbleId } from '../game/ParkSystem'
 import { SPECIALIST_COLOR, type SpecialistId } from '../game/SpecialistSystem'
 import { SPECIES } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
@@ -9,6 +10,7 @@ import { FieldArt } from './FieldArt'
 import { toonPass } from './backgrounds/toonPass'
 import { ParkRenderer } from './ParkRenderer'
 import { dinoSheets } from './sprites/HdDinosaurs'
+import { variantSheet } from './sprites/DinoVariants'
 import { fill, ooval, orect, ostroke, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, whiteSilhouette } from './sprites/pixelArt'
 import { iconCanvas } from './IconArt'
@@ -40,6 +42,8 @@ export class Renderer {
   private readonly dolls = new SpecialistPaperDollCache()
   private readonly field = new FieldArt()
   private readonly shots = new ProjectilePool()
+  /** (19) Burbujas de estado 12x12 horneadas una vez. */
+  private readonly bubbles: Readonly<Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement>> = bakeBubbles()
   /** Siluetas blancas para el destello de impacto (horneadas la primera vez que se necesitan). */
   private readonly flashes = new Map<HTMLCanvasElement, HTMLCanvasElement>()
   /** Centro vertical del enemigo actual (para apuntar los proyectiles). */
@@ -228,28 +232,68 @@ export class Renderer {
   private drawPark(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     this.field.drawVisitors(ctx, w.park)
     for (const wk of w.park.walkers) {
-      const sheets = dinoSheets(wk.species)
-      const sheet = wk.rare ? sheets.rare : sheets.normal
+      // (16)(17) Morfo y dimorfismo: variante recoloreada (caché LRU, horneada una vez).
+      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female)
       const diet = SPECIES[wk.species].diet
       const flyer = diet === 'flyer'
       const swimmer = diet === 'swimmer'
-      const anim = flyer || swimmer ? (wk.pose === 'roar' ? 'roar' : wk.pose === 'eat' && swimmer ? 'eat' : 'walk') : wk.pose
-      const top = flyer
-        ? Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(wk.phase * 2) * 6 - sheet.frameHeight / 2)
-        : swimmer
-          ? Math.round(GROUND_Y - TANK_SWIM_ALTITUDE + Math.sin(wk.phase * 1.5) * 2 - sheet.frameHeight / 2)
-          : GROUND_Y - sheet.frameHeight + 4
-      const tick = Math.floor(wk.phase * (anim === 'walk' ? (wk.baby ? 9 : 6) : 4))
-      if (wk.baby) {
-        // Cría: el mismo sprite más pequeño, pegado al suelo (o al centro del tanque / del vuelo).
-        const row = sheet.rows[anim] ?? 0
-        const count = sheet.frames[anim] ?? 1
-        const k = BREEDING.babyScale
-        const bottom = flyer || swimmer ? Math.round(top + sheet.frameHeight * (1 + k) / 2) : GROUND_Y + 4
-        FieldArt.drawScaled(ctx, sheet.canvas, (tick % count) * sheet.frameWidth, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, wk.x, bottom, k, wk.dir === 1)
-        continue
+      const act = wk.act
+      // (14) Etología: cada acto elige animación y postura.
+      let anim: string = flyer || swimmer ? (wk.pose === 'roar' ? 'roar' : wk.pose === 'eat' && swimmer ? 'eat' : 'walk') : wk.pose
+      if (act === 'sleep') anim = 'idle'
+      else if (act === 'drink') anim = 'eat'
+      else if (act === 'display' || act === 'stretch') anim = 'roar'
+      else if (act === 'perch') anim = 'idle'
+      // (15) Etapa de crecimiento: cría, juvenil, adulto o Alfa.
+      const k = wk.stage === 'hatchling' ? GROWTH.hatchlingScale : wk.stage === 'juvenile' ? GROWTH.juvenileScale : wk.stage === 'alpha' ? Math.min(GROWTH.alphaScale, MAX_DINO_H / sheet.frameHeight) : 1
+      const h = Math.round(sheet.frameHeight * k)
+      let bottom: number
+      if (act === 'perch') bottom = GROUND_Y - 38
+      else if (flyer) bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(wk.phase * 2) * 6 + h / 2)
+      else if (swimmer) bottom = Math.round(GROUND_Y - TANK_SWIM_ALTITUDE + Math.sin(wk.phase * 1.5) * 2 + h / 2)
+      else bottom = GROUND_Y + 4
+      if (act === 'play') bottom -= Math.round(Math.abs(Math.sin(w.time * 9 + wk.phase)) * 4)
+      const still = act === 'sleep' || act === 'perch'
+      const tick = still ? 0 : Math.floor(wk.phase * (anim === 'walk' ? (wk.stage === 'hatchling' ? 9 : 6) : 4))
+      const row = sheet.rows[anim] ?? 0
+      const count = sheet.frames[anim] ?? 1
+      const sx = (tick % count) * sheet.frameWidth
+      const shakeX = act === 'shake' ? Math.round(Math.sin(w.time * 40) * 1.5) : 0
+      const cx = wk.x + shakeX
+      if (act === 'sleep') {
+        // Dormido: acurrucado (más bajo) y respirando.
+        const breathe = 0.82 + Math.sin(w.time * 2 + wk.phase) * 0.02
+        FieldArt.drawScaledXY(ctx, sheet.canvas, sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, k * breathe, wk.dir === 1)
+      } else {
+        FieldArt.drawScaled(ctx, sheet.canvas, sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, wk.dir === 1)
       }
-      this.drawSheet(ctx, sheet, anim, tick, wk.x, top, wk.dir === 1)
+      const top = bottom - h
+      if (act === 'shake') {
+        // Se sacude el agua de lluvia: gotas a los lados.
+        for (let d = 0; d < 3; d++) {
+          const ph = (w.time * 3 + d * 0.33) % 1
+          px(ctx, Math.round(cx - 14 - ph * 8), Math.round(top + 10 + d * 6 + ph * 4), '#93c5fd')
+          px(ctx, Math.round(cx + 14 + ph * 8), Math.round(top + 12 + d * 6 + ph * 4), '#93c5fd')
+        }
+      } else if (act === 'display') {
+        // Exhibición: gorguera del Dilophosaurus / maza del Ankylosaurus marcadas con un destello.
+        const pulse = Math.floor(w.time * 6) % 2 === 0
+        const hx = Math.round(cx + (wk.dir === 1 ? 1 : -1) * sheet.frameWidth * k * (wk.species === 'ankylosaurus' ? 0.4 : -0.3))
+        if (pulse) {
+          fill(ctx, hx - 4, top + 6, 1, 3, '#fde047')
+          fill(ctx, hx + 4, top + 6, 1, 3, '#fde047')
+          fill(ctx, hx - 1, top + 2, 3, 1, '#fde047')
+        }
+      }
+      if (wk.stage === 'alpha') fill(ctx, Math.round(cx - 2), top - 3, 5, 2, '#f59e0b')
+      // (19) Burbuja de estado 12x12 sobre la cabeza (aparece y se desvanece).
+      if (wk.bubble !== 'none') {
+        const icon = this.bubbles[wk.bubble]
+        const a = Math.min(1, wk.bubbleT * 3)
+        ctx.globalAlpha = a
+        ctx.drawImage(icon, Math.round(cx - 6), Math.max(26, top - 14 - (Math.floor(w.time * 2) % 2)))
+        ctx.globalAlpha = 1
+      }
     }
     const inc = w.park.incident
     if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
@@ -457,4 +501,57 @@ function divingHelmet(): HTMLCanvasElement {
   fill(ctx, cx - 10, cy + 16, 20, 1, '#fde68a')
   for (let x = cx - 8; x <= cx + 8; x += 4) px(ctx, x, cy + 17, '#92400e')
   return c
+}
+
+/** (19) Burbujas de estado 12x12: gota (sed), corazón (bienestar), nota (canto), rayo (tensión), zzz (sueño). */
+function bakeBubbles(): Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement> {
+  const make = (draw: (c: CanvasRenderingContext2D) => void): HTMLCanvasElement => {
+    const c = createCanvas(12, 12)
+    const x = ctx2d(c)
+    // Globo blanco con contorno y piquito.
+    fill(x, 1, 0, 10, 10, OUTLINE)
+    fill(x, 0, 1, 12, 8, OUTLINE)
+    fill(x, 1, 1, 10, 8, '#f8fafc')
+    fill(x, 2, 0, 8, 1, OUTLINE)
+    fill(x, 5, 10, 2, 1, OUTLINE)
+    fill(x, 5, 9, 2, 1, '#f8fafc')
+    draw(x)
+    return c
+  }
+  return {
+    drop: make((x) => {
+      fill(x, 5, 2, 2, 1, '#3b82f6')
+      fill(x, 4, 3, 4, 3, '#3b82f6')
+      fill(x, 5, 6, 2, 1, '#3b82f6')
+      px(x, 5, 3, '#bfdbfe')
+    }),
+    heart: make((x) => {
+      fill(x, 3, 3, 2, 1, '#ef4444')
+      fill(x, 7, 3, 2, 1, '#ef4444')
+      fill(x, 2, 4, 8, 2, '#ef4444')
+      fill(x, 3, 6, 6, 1, '#ef4444')
+      fill(x, 5, 7, 2, 1, '#ef4444')
+      px(x, 3, 4, '#fecaca')
+    }),
+    note: make((x) => {
+      fill(x, 6, 2, 1, 5, '#7c3aed')
+      fill(x, 7, 2, 2, 1, '#7c3aed')
+      fill(x, 4, 6, 3, 2, '#7c3aed')
+    }),
+    bolt: make((x) => {
+      fill(x, 6, 2, 2, 2, '#f59e0b')
+      fill(x, 4, 4, 4, 1, '#f59e0b')
+      fill(x, 5, 5, 2, 2, '#f59e0b')
+      px(x, 4, 7, '#f59e0b')
+    }),
+    zzz: make((x) => {
+      fill(x, 3, 2, 4, 1, '#475569')
+      px(x, 5, 3, '#475569')
+      px(x, 4, 4, '#475569')
+      fill(x, 3, 5, 4, 1, '#475569')
+      fill(x, 7, 5, 2, 1, '#94a3b8')
+      px(x, 8, 6, '#94a3b8')
+      fill(x, 7, 7, 2, 1, '#94a3b8')
+    }),
+  }
 }

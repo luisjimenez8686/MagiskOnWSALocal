@@ -422,6 +422,8 @@ export const GENOME = {
 /** (14, 19, 20) Etología del parque. */
 export const ETHOLOGY = {
   bubbleSeconds: 2.6,
+  /** (21) Probabilidad por segundo de que un dinosaurio que ruge o se exhibe vocalice (Modo Parque). */
+  vocalChance: 0.3,
   /** De noche, probabilidad de que un dinosaurio diurno se eche a dormir en cada decisión. */
   nightSleep: 0.75,
   shakeSeconds: 1.3,

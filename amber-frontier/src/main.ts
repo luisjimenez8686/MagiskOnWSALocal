@@ -236,6 +236,7 @@ function updateDim(): void {
 function handleEvent(e: FxEvent): void {
   renderer.onEvent(e)
   tablet.onEvent(e)
+  if (e.type === 'vocal') sound.vocalize(e.family, world.settings.officeMode)
   const s = soundFor(e)
   if (s) sound.play(s)
   if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)

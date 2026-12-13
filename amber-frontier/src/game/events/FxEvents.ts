@@ -4,6 +4,9 @@ import { FLOATING_TEXT, LIMITS } from '../config'
  * Eventos de PRESENTACIÓN (sonidos, UI) que la lógica emite y main.ts vacía cada frame.
  * La lógica nunca llama al audio ni al almacenamiento.
  */
+/** Familias de voz: plano corporal, con los carnívoros bípedos separados en ágiles y grandes. */
+export type VocalFamily = 'theropod' | 'raptor' | 'hadrosaur' | 'sauropod' | 'ceratopsian' | 'thyreophoran' | 'pterosaur' | 'marine'
+
 export type GameEvent =
   | { type: 'click' }
   | { type: 'track' }
@@ -21,6 +24,8 @@ export type GameEvent =
   | { type: 'pomodoroDone' }
   | { type: 'modeChanged' }
   | { type: 'progressChanged' }
+  /** (21) Vocalización procedural de una familia de dinosaurios. */
+  | { type: 'vocal'; family: VocalFamily }
 
 export class EventQueue {
   private events: GameEvent[] = []

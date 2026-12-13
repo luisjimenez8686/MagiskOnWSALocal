@@ -149,6 +149,23 @@ export class FieldArt {
   }
 
   /** Cría: el mismo sprite a escala reducida (drawImage con destino escalado, sin asignar). */
+  /** Como drawScaled pero con escala vertical propia (dormir acurrucado). */
+  static drawScaledXY(ctx: CanvasRenderingContext2D, src: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: number, cx: number, bottom: number, kx: number, ky: number, flip: boolean): void {
+    const w = Math.round(sw * kx)
+    const h = Math.round(sh * ky)
+    const x = Math.round(cx - w / 2)
+    const y = bottom - h
+    if (!flip) {
+      ctx.drawImage(src, sx, sy, sw, sh, x, y, w, h)
+      return
+    }
+    ctx.save()
+    ctx.translate(x + w, y)
+    ctx.scale(-1, 1)
+    ctx.drawImage(src, sx, sy, sw, sh, 0, 0, w, h)
+    ctx.restore()
+  }
+
   static drawScaled(ctx: CanvasRenderingContext2D, src: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: number, cx: number, bottom: number, k: number, flip: boolean): void {
     const w = Math.round(sw * k)
     const h = Math.round(sh * k)

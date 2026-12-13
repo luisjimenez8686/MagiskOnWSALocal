@@ -2,7 +2,7 @@ import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState } from './AlbumSystem'
 import { COMBAT, GENOME, MORPHS, PARK_COMBAT, UNLOCK } from './config'
 import { computeSquad, defeatValue, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type SquadBuffs } from './combat/Combat'
-import { BAIT, CLUES, ENERGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
+import { BAIT, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
 import { formatNumber } from './format'
@@ -27,6 +27,7 @@ import {
   ABILITY_OF, gearUpgradeCost, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
   type GearSlot, type SpecialistId,
 } from './SpecialistSystem'
+import { vocalFamily } from './speciesCatalog'
 import { ALL_SPECIES, perSpecies, RARITY_COLOR, SPECIES, SPECIES_IDS, type BodySize, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
 import { BIOMES, type PlayableBiomeId } from './world/biomes'
@@ -382,6 +383,14 @@ export class GameWorld {
 
   private everySecond(now: number): void {
     this.refreshSquad()
+    // (21) Vocalizaciones del Parque: un dinosaurio que ruge o se exhibe puede llamar.
+    if (!this.hidden && this.mode === 'park' && this.rng() < ETHOLOGY.vocalChance) {
+      for (const wk of this.park.walkers) {
+        if (wk.pose !== 'roar' && wk.act !== 'display' && wk.act !== 'stretch') continue
+        this.events.push({ type: 'vocal', family: vocalFamily(wk.species) })
+        break
+      }
+    }
     const today = dateKey(new Date(now))
     if (this.sinceActivity <= ENERGY.activityWindow || this.pomodoro.isFocus) {
       if (this.streak.tick(today, 1)) this.onStreakDay()
@@ -666,7 +675,7 @@ export class GameWorld {
           if (show) this.floats.spawn(t('float.parry'), o.x, GROUND_Y - 90, '#7dd3fc', true)
           break
         case 'charge':
-          this.events.push({ type: 'click' })
+          this.events.push({ type: 'vocal', family: vocalFamily(this.expedition.event.species) })
           break
         case 'heal':
           if (show) this.floats.spawn(`+${o.amount}`, this.specialistX(1), GROUND_Y - 70, '#86efac')

@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../../i18n'
 import { ACHIEVEMENT_IDS, achievementName, achievementText } from '../../game/progression/AchievementSystem'
-import { dietName, rarityName, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
+import { dietName, PALEO, periodName, rarityName, RARITY_COLOR, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank, unlockDefeats } from '../../game/combat/Combat'
@@ -53,6 +53,7 @@ export const renderAlbumTab: TabRender = (root, { world }) => {
           moment: t(`ui.moment.${entry.bestMoment}` as TranslationKey), rescued: entry.rescued, hatched: entry.hatched,
         })),
         el('div', 'tb-small tb-fact', def.fact),
+        paleoBlock(id),
       )
       body.append(defeatsBlock(id, entry.defeats, world.park.enclosure(id) !== undefined))
     } else {
@@ -110,5 +111,56 @@ function defeatsBlock(id: SpeciesId, defeats: number, unlocked: boolean): HTMLDi
     b.set(next === undefined ? 1 : defeats / next)
   }
   box.append(line, b.root)
+  return box
+}
+
+/** (22) Ficha paleontológica: periodo, longitud real, dieta, segundo dato y escala frente a una persona. */
+function paleoBlock(id: SpeciesId): HTMLElement {
+  const [period, meters] = PALEO[id]
+  const box = el('div', 'tb-col')
+  box.append(
+    el('div', 'tb-small tb-strong', t('ui.paleo.title')),
+    el('div', 'tb-small tb-muted', t('ui.paleo.line', { period: periodName(period), m: String(meters), diet: dietName(SPECIES[id].diet) })),
+    el('div', 'tb-small tb-fact', speciesFact2(id)),
+    el('div', 'tb-small tb-muted', t('ui.paleo.scale')),
+  )
+  const c = document.createElement('canvas')
+  c.width = 200
+  c.height = 40
+  c.className = 'tb-paleo-scale'
+  const g = c.getContext('2d')
+  if (g) {
+    const span = Math.max(meters, 1.7) * 1.08
+    const k = 196 / span
+    g.fillStyle = '#5a4630'
+    g.fillRect(0, 37, 200, 3)
+    // persona de 1,7 m
+    const ph = Math.max(4, 1.7 * k)
+    const pw = Math.max(2, ph * 0.28)
+    g.fillStyle = '#e8d9b0'
+    g.fillRect(4, 37 - ph * 0.82, pw, ph * 0.82)
+    g.beginPath()
+    g.arc(4 + pw / 2, 37 - ph * 0.9, Math.max(1.2, ph * 0.09), 0, Math.PI * 2)
+    g.fill()
+    // silueta del animal: cuerpo ovalado + cola, largo real a escala
+    const len = meters * k
+    const h = Math.min(34, Math.max(3, len * 0.32))
+    const x0 = 8 + pw
+    g.fillStyle = RARITY_COLOR[SPECIES[id].rarity]
+    g.beginPath()
+    g.ellipse(x0 + len * 0.45, 37 - h * 0.6, len * 0.3, h * 0.4, 0, 0, Math.PI * 2)
+    g.fill()
+    g.beginPath()
+    g.moveTo(x0 + len * 0.2, 37 - h * 0.65)
+    g.lineTo(x0, 37 - h * 0.5)
+    g.lineTo(x0 + len * 0.25, 37 - h * 0.45)
+    g.fill()
+    g.beginPath()
+    g.ellipse(x0 + len * 0.86, 37 - h * 0.95, len * 0.1, h * 0.2, 0, 0, Math.PI * 2)
+    g.fill()
+    g.fillRect(x0 + len * 0.3, 37 - h * 0.4, Math.max(1, len * 0.05), h * 0.4)
+    g.fillRect(x0 + len * 0.58, 37 - h * 0.4, Math.max(1, len * 0.05), h * 0.4)
+  }
+  box.append(c)
   return box
 }
