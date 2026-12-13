@@ -402,9 +402,9 @@ function sauropod(ctx: Ctx2D, p: Pal, d: DPose, o: SauroO, s: Sc): void {
   // Cuello largo hacia arriba y cabeza pequeña y redonda.
   const nx0 = cx - rx + s(4)
   const ny0 = cy - s(3)
-  const hx = cx - rx - s(4)
+  const hx = cx - rx - s(4 + o.neck * 0.5)
   const hy = cy - s(o.neck) + d.head * 2
-  taper(ctx, nx0, ny0, hx - s(2), ny0 - s(o.neck * 0.45), hx + s(2), hy + s(3), Math.max(4, s(o.neckW)), Math.max(3, s(o.neckW - 2)), p.body, p.edge)
+  taper(ctx, nx0, ny0, nx0 - s(o.neck * 0.15), hy - s(1), hx + s(2), hy + s(3), Math.max(4, s(o.neckW)), Math.max(3, s(o.neckW - 2)), p.body, p.edge)
   const hr = Math.max(4, s(5))
   ooval(ctx, hx, hy, hr + 1, hr, p.body, Infinity, p.edge)
   ooval(ctx, hx - hr, hy + 1, Math.max(2, s(3)), Math.max(2, hr - 2), p.body, Infinity, p.edge)
@@ -745,9 +745,9 @@ const ART: Readonly<Record<SpeciesId, DinoArt>> = {
   edmontosaurus: { art: hadro({ head: 6, snout: 7, spots: 4, seed: 19 }), n: ['#93a464', '#eef0d8', '#5f6b3a'], r: ['#1590a8', '#ecfeff', '#f59e0b'] },
   iguanodon: { art: hadro({ bill: false, thumb: true, snout: 6, seed: 20 }), n: ['#77a03a', '#eef5d0', '#d4d4d8'], r: ['#c43a3a', '#fee2e2', '#fde047'] },
   // ---- saurópodos
-  brachiosaurus: { art: sau({ rx: 14, ry: 9, leg: 11, neck: 34, front: 4, neckW: 6, seed: 21 }), n: ['#5fa8a0', '#e6f4ef', '#3f7f78'], r: ['#ef7ab4', '#fdf2f8', '#be185d'] },
-  diplodocus: { art: sau({ rx: 14, ry: 8, leg: 9, tail: 30, neck: 24, neckW: 5, spots: 5, seed: 22 }), n: ['#a69a72', '#f1ecd8', '#6d6346'], r: ['#3b7be8', '#dbeafe', '#f59e0b'] },
-  apatosaurus: { art: sau({ rx: 15, ry: 10, leg: 9, tail: 26, neck: 22, neckW: 7, seed: 23 }), n: ['#8193a4', '#e8edf2', '#55636f'], r: ['#d4a017', '#fef9c3', '#7c2d12'] },
+  brachiosaurus: { art: sau({ rx: 14, ry: 9, leg: 9, neck: 16, front: 2, neckW: 6, seed: 21 }), n: ['#5fa8a0', '#e6f4ef', '#3f7f78'], r: ['#ef7ab4', '#fdf2f8', '#be185d'] },
+  diplodocus: { art: sau({ rx: 14, ry: 8, leg: 8, tail: 30, neck: 17, neckW: 5, spots: 5, seed: 22 }), n: ['#a69a72', '#f1ecd8', '#6d6346'], r: ['#3b7be8', '#dbeafe', '#f59e0b'] },
+  apatosaurus: { art: sau({ rx: 15, ry: 10, leg: 8, tail: 26, neck: 15, neckW: 7, seed: 23 }), n: ['#8193a4', '#e8edf2', '#55636f'], r: ['#d4a017', '#fef9c3', '#7c2d12'] },
   // ---- ceratopsios
   triceratops: { art: cera({ seed: 24 }), n: ['#6f8fa8', '#e8e0c4', '#a3bccf'], r: ['#d6d3d1', '#fafaf9', '#b38cf2'] },
   styracosaurus: { art: cera({ frill: 8, brow: 0, nose: 3, frillSpikes: 'long', seed: 25 }), n: ['#c97a45', '#f5e2c4', '#f4c27a'], r: ['#2f9a52', '#dcfce7', '#facc15'] },

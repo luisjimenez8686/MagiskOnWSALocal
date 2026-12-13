@@ -306,6 +306,9 @@ Picos de Ceniza.
 - **Estilo M**: a petición del usuario, el arte pasa al estilo M de las láminas de prueba: ojo blanco
   con pupila y brillo, cejas, vientre con rayas, sin mejillas ni luz de borde; las especies pequeñas
   son algo más grandes. Verificado en navegador (30 actualizaciones/s, 0 errores).
+- **Cuellos largos**: braquiosaurio, diplodoco y apatosaurio con el cuello arqueado hacia delante en
+  vez de vertical; alto máximo de sprite 98 px (antes 140), para que la cabeza no se corte arriba ni
+  quede bajo el HUD.
 
 ## 12. Probar en local
 
