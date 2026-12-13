@@ -139,7 +139,7 @@ Solo lee el estado del juego y no asigna memoria por frame: todo se hornea al ar
 | `Renderer.ts` | Orquesta: escenario → clima → expedición o parque → partículas ambientales → partículas → textos flotantes → avisos. Sacudida con `ctx.translate()` (los avisos no tiemblan). Elige la animación de cada especialista (camina, trabaja según el evento, celebra tras rescatar o eclosionar, reposo), su barra de energía y la marca del líder. |
 | `sprites/SpecialistPaperDoll.ts` | Chibi de 32x32 por capas (piernas, torso, cabeza, sombrero, herramienta, gadget) refinado x2 (64x64 en pantalla). Cada tier de equipo cambia el aspecto: pañuelo → gorra → gafas (Explorador); bata con linterna frontal (Veterinario); gorra al revés, cámara con objetivo largo y dron (Fotógrafo); sombrero de ala ancha, piqueta y maletín de ADN (Paleontólogo). Expresiones: normal, parpadeo, contenta, concentrada y sorprendida. Animaciones idle/walk/work/cheer. |
 | `sprites/SpecialistPaperDollCache.ts` | LRU de 16 hojas por especialista + tiers; en el frame normal solo compara 3 números. |
-| `sprites/HdDinosaurs.ts` | Generador paramétrico de las 33 especies con 6 planos corporales (bípedo, saurópodo, ceratopsio, tireóforo, hadrosaurio, pterosaurio) y opciones (crestas, cuernos, golas, placas, plumas, velas, garras, patrones de rayas/bandas/manchas). Cada especie tiene paleta normal y rara propia. Pierna de ave articulada, colas con curva, contorno en dos pasadas, recorte automático por especie y refinado x2. Se hornea perezosamente al aparecer cada especie. Animaciones idle, walk, roar y eat. |
+| `sprites/HdDinosaurs.ts` | Generador paramétrico de las 43 especies en estilo «pixel tierno»: cabeza grande y redonda, ojos oscuros grandes con dos brillos (parpadean en idle), mejillas rosadas, sonrisa (boca abierta con lengua y dientes en carnívoros, sonrisa cerrada en herbívoros) y contorno oscuro del mismo tono de cada pieza en vez de negro. 6 planos corporales (bípedo, saurópodo, ceratopsio, tireóforo, pterosaurio, marino) con opciones (crestas, cuernos, golas, placas, plumas, velas, garras, aletas). Paletas derivadas en HSL de 3 colores por especie (cuerpo, vientre, acento) y variante rara propia; sombreado de 3 tonos por pieza (luz arriba, sombra en el tercio inferior). El tamaño escala el cuerpo pero no ojos ni detalles. Dibujo nativo, recorte común por especie y ampliación x2 sin suavizar (píxel grueso, sin `refine`). Se hornea perezosamente al aparecer cada especie. Animaciones idle, walk, roar y eat. |
 | `backgrounds/ProceduralBackgrounds.ts` | Tiles de 480 px por (Valle, Cañón, Parque) × (día, atardecer, noche): cielo con degradado, nubes o estrellas; plano lejano (volcán humeante, mesetas con estratos, colinas), plano medio (helechos arborescentes, cícadas, agujas de roca con ámbar, arboleda) y suelo. Pasada `toonPass` y tinte de la fase al hornear. |
 | `backgrounds/BackgroundRenderer.ts` | Parallax 0,15x / 0,45x / 1x, modo «Solo Suelo» (12 px) y opacidad del escenario. |
 | `WeatherRenderer.ts` | Lluvia con salpicaduras, ceniza y bancos de niebla dentro de la franja (posiciones calculadas con el tiempo). |
@@ -297,6 +297,12 @@ Picos de Ceniza.
   reserva; Álbum en cuadrícula; Laboratorio filtrado; logro «Paleontólogo de leyenda» (11 logros); 326
   claves es/en. Las partidas antiguas cargan sin cambios. Verificado en navegador con 22 especies: 30
   actualizaciones/s, 9 recintos a la vista, 33 casillas en el Álbum, 0 controles sin marcar, 0 errores.
+
+- **Estilo tierno**: rehecho el arte de las 43 especies con un estilo propio de pixel art tierno
+  (cabeza grande, ojos brillantes, mejillas, sonrisa, contorno de color y 3 tonos), inspirado en la
+  referencia que eligió el usuario sin copiarla. Misma API de `HdDinosaurs` (sin cambios en render,
+  parque ni Álbum). Verificado en navegador: 30 actualizaciones/s, 43 casillas en el Álbum, 0
+  controles sin marcar, 0 errores.
 
 ## 12. Probar en local
 
