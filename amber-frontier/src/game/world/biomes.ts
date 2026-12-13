@@ -1,15 +1,23 @@
 import { t, type TranslationKey } from '../../i18n'
 
 /**
- * Biomas de expedición. Hay 3 jugables (Valle, Cañón y la Laguna de Coral, submarina); la tabla
- * admite 6 (los 3 restantes están declarados como "próximamente" para que el Mapa, el render y el guardado no cambien al añadirlos).
+ * Biomas de expedición: los 6 son jugables (F3·23). Los ids se conservan por compatibilidad con el
+ * guardado; los nombres visibles son Valle de Helechos, Cañón de Ámbar, Pantano del Manglar
+ * (`tar_marsh`), Bosque Boreal Cretácico (`frost_plateau`), Costa del Mar Interior (`coral_lagoon`,
+ * submarina) y Caldera Volcánica (`ash_peaks`).
  */
 export const BIOME_IDS = ['fern_valley', 'amber_canyon', 'tar_marsh', 'frost_plateau', 'coral_lagoon', 'ash_peaks'] as const
 export type BiomeId = (typeof BIOME_IDS)[number]
-export const PLAYABLE_BIOMES = ['fern_valley', 'amber_canyon', 'coral_lagoon'] as const
+export const PLAYABLE_BIOMES = BIOME_IDS
 export type PlayableBiomeId = (typeof PLAYABLE_BIOMES)[number]
 
-export type WeatherKind = 'clear' | 'rain' | 'fog' | 'ash'
+/** (F3·26) Soleado, Lluvia Tropical, Tormenta Eléctrica, Niebla Densa, Ceniza Volcánica, Aurora Boreal. */
+export type WeatherKind = 'clear' | 'rain' | 'storm' | 'fog' | 'ash' | 'aurora'
+export const WEATHER_KINDS: readonly WeatherKind[] = ['clear', 'rain', 'storm', 'fog', 'ash', 'aurora']
+/** Color del aviso de cada clima. */
+export const WEATHER_COLOR: Readonly<Record<WeatherKind, string>> = {
+  clear: '#facc15', rain: '#38bdf8', storm: '#a78bfa', fog: '#cbd5e1', ash: '#a8a29e', aurora: '#34d399',
+}
 
 export interface BiomeDef {
   readonly id: BiomeId
@@ -29,16 +37,17 @@ function biome(d: Omit<BiomeDef, 'name' | 'blurb'>): BiomeDef {
   return { ...d, get name() { return t(n) }, get blurb() { return t(b) } }
 }
 
-const SOON = { track: 1, nest: 1, fossil: 1, encounter: 1 } as const
-
 export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
-  fern_valley: biome({ id: 'fern_valley', playable: true, unlockExpeditions: 0, events: { track: 3, nest: 2, fossil: 1, encounter: 4 }, weathers: ['clear', 'clear', 'rain', 'fog'] }),
-  amber_canyon: biome({ id: 'amber_canyon', playable: true, unlockExpeditions: 1, events: { track: 2, nest: 1, fossil: 4, encounter: 3 }, weathers: ['clear', 'clear', 'ash', 'fog'] }),
-  tar_marsh: biome({ id: 'tar_marsh', playable: false, unlockExpeditions: 999, events: SOON, weathers: ['clear'] }),
-  frost_plateau: biome({ id: 'frost_plateau', playable: false, unlockExpeditions: 999, events: SOON, weathers: ['clear'] }),
+  fern_valley: biome({ id: 'fern_valley', playable: true, unlockExpeditions: 0, events: { track: 3, nest: 2, fossil: 1, encounter: 4 }, weathers: ['clear', 'clear', 'rain', 'rain', 'storm', 'fog'] }),
+  amber_canyon: biome({ id: 'amber_canyon', playable: true, unlockExpeditions: 1, events: { track: 2, nest: 1, fossil: 4, encounter: 3 }, weathers: ['clear', 'clear', 'clear', 'ash', 'fog', 'storm'] }),
+  // Manglar: mucha lluvia y niebla, nidos entre raíces.
+  tar_marsh: biome({ id: 'tar_marsh', playable: true, unlockExpeditions: 7, events: { track: 3, nest: 3, fossil: 1, encounter: 4 }, weathers: ['clear', 'rain', 'rain', 'fog', 'fog', 'storm'] }),
+  // Bosque boreal: frío, niebla y auroras de noche; huellas en la escarcha.
+  frost_plateau: biome({ id: 'frost_plateau', playable: true, unlockExpeditions: 11, events: { track: 4, nest: 1, fossil: 2, encounter: 4 }, weathers: ['clear', 'clear', 'fog', 'aurora', 'aurora', 'storm'] }),
   // Submarino: sin lluvia ni ceniza; la «niebla» es agua turbia. Muchos encuentros y fósiles de amonites.
   coral_lagoon: biome({ id: 'coral_lagoon', playable: true, unlockExpeditions: 4, events: { track: 1, nest: 2, fossil: 3, encounter: 5 }, weathers: ['clear', 'clear', 'fog'] }),
-  ash_peaks: biome({ id: 'ash_peaks', playable: false, unlockExpeditions: 999, events: SOON, weathers: ['clear'] }),
+  // Caldera: ceniza y tormentas eléctricas; muchos fósiles y ámbar en la roca.
+  ash_peaks: biome({ id: 'ash_peaks', playable: true, unlockExpeditions: 16, events: { track: 2, nest: 1, fossil: 4, encounter: 4 }, weathers: ['clear', 'ash', 'ash', 'storm', 'storm', 'fog'] }),
 }
 
 export function isPlayableBiome(v: unknown): v is PlayableBiomeId {

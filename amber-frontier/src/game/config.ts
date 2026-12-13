@@ -138,8 +138,9 @@ export const PARK = {
   maxFence: 5,
   fenceCostBase: 150,
   fenceCostGrowth: 2.4,
-  maxParkLevel: 5,
-  parkLevelCost: [0, 600, 2400, 9000, 30000] as readonly number[],
+  /** (F3·28) 6 etapas: tiendas, madera, eléctrico, cúpula, torre + monorraíl, santuario completo. */
+  maxParkLevel: 6,
+  parkLevelCost: [0, 600, 2400, 9000, 30000, 90000] as readonly number[],
   /** Bono a los fondos por nivel de parque. */
   parkLevelBonus: 0.15,
   /** Incidentes de contención (solo carnívoros con bienestar bajo). */
@@ -197,6 +198,55 @@ export const WEATHER = {
   minSeconds: 240,
   maxSeconds: 360,
 } as const
+
+/** (F3·27) Terreno interactivo de la expedición: vetas de ámbar, matorrales, géiseres y charcos. */
+export const TERRAIN = {
+  /** Como mucho estos elementos a la vez en la franja. */
+  max: 2,
+  /** Distancia recorrida (px) entre elementos (rango). */
+  gapMin: 700,
+  gapMax: 1400,
+  hitW: 34,
+  hitH: 30,
+  /** Veta de ámbar: fondos × nivel de la expedición y tirada de hallazgo (como un fósil). */
+  amberFunds: 18,
+  /** Matorral que se agita: radar de rareza. */
+  bushRadar: 10,
+  /** Géiser: energía de habilidad para todo el escuadrón; ciclo de erupción (s). */
+  geyserEnergy: 20,
+  geyserEvery: 7,
+  geyserErupt: 1.6,
+} as const
+
+/**
+ * (F3·26) Efectos de juego de cada clima (fracciones; 0 = sin efecto).
+ * funds: ingresos del parque · dna: ADN por baja · xp: XP del equipo · atk: daño del escuadrón ·
+ * enemyAtk: daño de los dinosaurios · rare: probabilidad extra de variante rara · luck: suerte de hallazgo único.
+ */
+export interface WeatherFx {
+  readonly funds: number
+  readonly dna: number
+  readonly xp: number
+  readonly atk: number
+  readonly enemyAtk: number
+  readonly rare: number
+  readonly luck: number
+}
+const NO_FX: WeatherFx = { funds: 0, dna: 0, xp: 0, atk: 0, enemyAtk: 0, rare: 0, luck: 0 }
+export const WEATHER_FX: Readonly<Record<'clear' | 'rain' | 'storm' | 'fog' | 'ash' | 'aurora', WeatherFx>> = {
+  /** Soleado: más visitantes. */
+  clear: { ...NO_FX, funds: 0.1 },
+  /** Lluvia Tropical: los rastros se marcan mejor (más ADN). */
+  rain: { ...NO_FX, dna: 0.2 },
+  /** Tormenta Eléctrica: el escuadrón pega menos, pero salen más variantes raras. */
+  storm: { ...NO_FX, atk: -0.1, rare: 0.08 },
+  /** Niebla Densa: los dinosaurios atacan a ciegas. */
+  fog: { ...NO_FX, enemyAtk: -0.15 },
+  /** Ceniza Volcánica: respirar cuesta, pero la ceniza destapa ámbar. */
+  ash: { ...NO_FX, atk: -0.05, luck: 0.5 },
+  /** Aurora Boreal: inspira al equipo y trae suerte. */
+  aurora: { ...NO_FX, xp: 0.25, luck: 0.5 },
+}
 
 export const FLOATING_TEXT = {
   life: 1.1,
@@ -550,7 +600,7 @@ export const COMBAT = {
 export const DIFFICULTY_CURVE = {
   hpGrowth: 1.38,
   atkGrowth: 1.24,
-  biome: { fern_valley: 1, amber_canyon: 1.7, coral_lagoon: 2.6 } as Readonly<Record<string, number>>,
+  biome: { fern_valley: 1, amber_canyon: 1.7, coral_lagoon: 2.6, tar_marsh: 3.4, frost_plateau: 4.4, ash_peaks: 5.6 } as Readonly<Record<string, number>>,
   /** Margen del Poder Recomendado sobre el estrictamente necesario contra el Jefe. */
   powerMargin: 1.2,
 } as const
@@ -560,6 +610,9 @@ export const APEX_BOSSES = {
   fern_valley: ['spinosaurus', 'baryonyx', 'dilophosaurus'],
   amber_canyon: ['trex', 'giganotosaurus', 'carnotaurus'],
   coral_lagoon: ['mosasaurus', 'kronosaurus', 'liopleurodon'],
+  tar_marsh: ['spinosaurus', 'baryonyx', 'deinonychus'],
+  frost_plateau: ['trex', 'utahraptor', 'therizinosaurus'],
+  ash_peaks: ['giganotosaurus', 'carnotaurus', 'allosaurus'],
 } as const
 
 /** (Fase 2) Bajas necesarias para desbloquear una especie, por rareza. */
@@ -649,4 +702,12 @@ export const RESOURCES = {
   fenceStone: 5,
   parkWood: 30,
   parkStone: 25,
+} as const
+
+/** (F3·29) Hábitats de recinto: bonificación de bienestar en el preferido y coste de reacondicionar. */
+export const HABITAT = {
+  welfareBonus: 15,
+  costBase: 120,
+  /** El coste crece con el nivel del santuario. */
+  costPerParkLevel: 80,
 } as const

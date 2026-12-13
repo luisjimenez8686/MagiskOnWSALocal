@@ -1,7 +1,7 @@
 import { GAME_HEIGHT, GROUND_Y } from '../game/config'
 import type { IncubatorSystem } from '../game/IncubatorSystem'
 import { eggSeconds } from '../game/IncubatorSystem'
-import { LAB_WIDTH, zoneLeft, type ParkSystem } from '../game/ParkSystem'
+import { HABITAT_IDS, LAB_WIDTH, zoneLeft, type HabitatId, type ParkSystem } from '../game/ParkSystem'
 import { PARK } from '../game/config'
 import { SPECIES, SPECIES_IDS } from '../game/speciesCatalog'
 import type { DayPhase } from '../game/world/DayNightSystem'
@@ -18,6 +18,7 @@ const EGG_X = 76
 const EGG_Y = GROUND_Y - 30
 
 const NIGHT_TINT: Readonly<Record<DayPhase, { c: string; a: number } | null>> = {
+  dawn: { c: '#f9a8d4', a: 0.12 },
   day: null,
   dusk: { c: '#c2410c', a: 0.2 },
   night: { c: '#0f1d4a', a: 0.45 },
@@ -49,8 +50,8 @@ export class ParkRenderer {
     // Huella de 32 bits (nivel, cercas en exhibición, fase y ancho): sin asignar memoria.
     let s = park.state.level
     for (const id of SPECIES_IDS) s = (Math.imul(s, 31) + (park.state.enclosures[id]?.fence ?? 7)) | 0
-    for (const id of park.exhibited()) s = (Math.imul(s, 37) + SPECIES_IDS.indexOf(id) + 1) | 0
-    s = (Math.imul(s, 31) + (phase === 'day' ? 0 : phase === 'dusk' ? 1 : 2)) | 0
+    for (const id of park.exhibited()) s = (Math.imul(s, 37) + SPECIES_IDS.indexOf(id) * 8 + HABITAT_IDS.indexOf(park.state.enclosures[id]?.habitat ?? 'plains') + 1) | 0
+    s = (Math.imul(s, 31) + (phase === 'day' ? 0 : phase === 'dusk' ? 1 : phase === 'dawn' ? 3 : 2)) | 0
     return (Math.imul(s, 31) + width) | 0
   }
 
@@ -70,6 +71,12 @@ export class ParkRenderer {
     shownBack.forEach((id, i) => {
       if (SPECIES[id].diet !== 'swimmer') return
       tank(b, Math.round(zoneLeft(i, shownBack.length, width)) + 4, Math.round(zoneLeft(i + 1, shownBack.length, width)) - 4)
+    })
+    // (F3·29) Decoración del hábitat elegido en cada recinto terrestre.
+    shownBack.forEach((id, i) => {
+      const e = park.state.enclosures[id]
+      if (!e || SPECIES[id].diet === 'swimmer') return
+      habitatDecor(b, e.habitat, Math.round(zoneLeft(i, shownBack.length, width)) + 6, Math.round(zoneLeft(i + 1, shownBack.length, width)) - 6, i)
     })
 
     const front = createCanvas(width, GAME_HEIGHT)
@@ -255,6 +262,63 @@ function railing(ctx: Ctx2D, x0: number, x1: number): void {
 }
 
 /** Separador entre recintos según el nivel de cerca: madera, eléctrica o muro reforzado. */
+/** (F3·29) Suelo y atrezo del hábitat entre x0 y x1 (horneado; nunca por frame). */
+function habitatDecor(ctx: Ctx2D, h: HabitatId, x0: number, x1: number, seed: number): void {
+  const w = x1 - x0
+  if (w < 30) return
+  const g = GROUND_Y
+  const at = (k: number): number => Math.round(x0 + w * k)
+  switch (h) {
+    case 'forest':
+      for (const k of [0.18, 0.78]) {
+        const x = at(k)
+        fill(ctx, x - 2, g - 30, 4, 28, '#5b3a1e')
+        ooval(ctx, x, g - 34, 12, 10, '#166534')
+        ooval(ctx, x - 5, g - 38, 7, 6, '#15803d')
+        oval(ctx, x + 3, g - 39, 3, 2, '#4ade80')
+      }
+      ooval(ctx, at(0.5), g - 4, 8, 4, '#15803d')
+      break
+    case 'plains':
+      for (let k = 0; k < 6; k++) {
+        const x = at(0.1 + k * 0.16 + ((seed + k) % 3) * 0.01)
+        otri(ctx, x - 2, g - 1, x, g - 7, x + 2, g - 1, '#a3a345')
+        otri(ctx, x + 1, g - 1, x + 3, g - 5, x + 5, g - 1, '#bef264')
+      }
+      oval(ctx, at(0.62), g - 3, 1, 1, '#facc15')
+      break
+    case 'swamp':
+      ooval(ctx, at(0.5), g - 2, Math.round(w * 0.22), 3, '#365314')
+      oval(ctx, at(0.5), g - 3, Math.round(w * 0.16), 1, '#84cc16')
+      for (const k of [0.22, 0.27, 0.74]) {
+        const x = at(k)
+        fill(ctx, x, g - 16, 1, 15, '#4d7c0f')
+        orect(ctx, x - 1, g - 19, 3, 5, '#78350f')
+      }
+      break
+    case 'rocky':
+      ooval(ctx, at(0.2), g - 7, 10, 7, '#78716c')
+      oval(ctx, at(0.2) - 3, g - 10, 4, 2, '#a8a29e')
+      ooval(ctx, at(0.8), g - 5, 7, 5, '#57534e')
+      otri(ctx, at(0.5) - 8, g - 1, at(0.5), g - 16, at(0.5) + 8, g - 1, '#6b7280')
+      break
+    case 'snow':
+      ooval(ctx, at(0.5), g - 2, Math.round(w * 0.36), 4, '#f1f5f9')
+      ooval(ctx, at(0.2), g - 5, 6, 5, '#e2e8f0')
+      for (const k of [0.78]) {
+        const x = at(k)
+        fill(ctx, x - 1, g - 6, 2, 5, '#5b3a1e')
+        otri(ctx, x - 7, g - 6, x, g - 24, x + 7, g - 6, '#14532d')
+        otri(ctx, x - 5, g - 14, x, g - 26, x + 5, g - 14, '#f8fafc')
+      }
+      break
+    case 'water':
+      ooval(ctx, at(0.5), g - 2, Math.round(w * 0.3), 3, '#0e7490')
+      oval(ctx, at(0.45), g - 3, Math.round(w * 0.12), 1, '#67e8f9')
+      break
+  }
+}
+
 function divider(ctx: Ctx2D, x: number, fence: number): void {
   const top = GROUND_Y - 30
   if (fence >= 5) {

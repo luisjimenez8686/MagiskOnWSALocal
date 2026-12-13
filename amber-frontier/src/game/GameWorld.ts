@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState } from './AlbumSystem'
-import { COMBAT, GENOME, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
+import { COMBAT, GENOME, HABITAT, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { computeSquad, defeatValue, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type SquadBuffs } from './combat/Combat'
 import { BAIT, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
@@ -10,7 +10,7 @@ import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
 import { CameraShake } from './graphics/CameraShake'
 import { ParticleSystem } from './graphics/ParticleSystem'
 import { IncubatorSystem, newIncubatorState, type IncubatorOutcome } from './IncubatorSystem'
-import { fenceUpgradeCost, newParkState, parkLevelCost, ParkSystem, SUPPLY_IDS, type IncidentKind, type ParkOutcome, type ParkStep, type ParkWalker, type SupplyId } from './ParkSystem'
+import { fenceUpgradeCost, HABITAT_IDS, newParkState, parkLevelCost, ParkSystem, SUPPLY_IDS, type IncidentKind, type ParkOutcome, type ParkStep, type ParkWalker, type SupplyId } from './ParkSystem'
 import { ContractSystem, newContractState, type ContractKind } from './sanctuary/ContractSystem'
 import { GenomeSystem, newGenome, type MorphId, SPECIAL_MORPHS } from './sanctuary/Genome'
 import { newPrestigeState, patentsFor, type PrestigeState } from './sanctuary/Prestige'
@@ -30,8 +30,9 @@ import {
 import { vocalFamily } from './speciesCatalog'
 import { ALL_SPECIES, perSpecies, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type BodySize, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
-import { BIOMES, type PlayableBiomeId } from './world/biomes'
+import { BIOMES, WEATHER_COLOR, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { DayNightSystem } from './world/DayNightSystem'
+import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
 import { WeatherSystem } from './world/WeatherSystem'
 
 /**
@@ -61,7 +62,7 @@ export const TANK_SWIM_ALTITUDE = 24
 
 function ambientFor(mode: GameMode, biome: PlayableBiomeId): AmbientKind {
   if (mode === 'park') return 'butterflies'
-  return biome === 'amber_canyon' ? 'dust' : biome === 'coral_lagoon' ? 'bubbles' : 'spores'
+  return biome === 'amber_canyon' ? 'dust' : biome === 'coral_lagoon' ? 'bubbles' : biome === 'frost_plateau' ? 'snow' : biome === 'ash_peaks' ? 'embers' : 'spores'
 }
 
 export type BuyResult = 'ok' | 'funds' | 'max' | 'locked' | 'materials'
@@ -110,6 +111,8 @@ export class GameWorld {
   readonly achievements = new AchievementSystem()
   readonly pomodoro = new PomodoroSystem()
   readonly weather: WeatherSystem
+  /** (F3·27) Terreno interactivo de la expedición. */
+  readonly terrain: TerrainSystem
   readonly dayNight: DayNightSystem
   readonly particles: ParticleSystem
   readonly ambient: AmbientParticles
@@ -126,7 +129,7 @@ export class GameWorld {
   readonly genome = new GenomeSystem(newGenome())
   /** (Combate F3) Foco del Escuadrón tras un Pomodoro: segundos restantes. */
   focusLeft = 0
-  private readonly squadBuffs: SquadBuffs = { focus: false, hungry: false }
+  private readonly squadBuffs: SquadBuffs = { focus: false, hungry: false, weatherAtk: 0 }
   /** Raciones, madera y piedra. */
   resources: ResourceState = newResourceState()
   private readonly offlineKills: Record<SpeciesId, number> = perSpecies(() => 0)
@@ -162,6 +165,7 @@ export class GameWorld {
     this.contracts = new ContractSystem(newContractState())
     this.worldEvents = new WorldEventSystem(this.rng)
     this.weather = new WeatherSystem(this.rng)
+    this.terrain = new TerrainSystem(this.rng)
     this.dayNight = new DayNightSystem(opts.hourNow ?? (() => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 }))
     this.particles = new ParticleSystem(this.rng)
     this.particles.groundY = GROUND_Y
@@ -179,6 +183,7 @@ export class GameWorld {
     this.mode = mode
     this.ambient.setKind(ambientFor(mode, this.expedition.biome))
     this.weather.sanitize(this.weatherOptions())
+    this.applyWeatherFx()
     this.events.push({ type: 'modeChanged' })
   }
 
@@ -219,7 +224,12 @@ export class GameWorld {
     return this.eventCenterY(w.species)
   }
 
-  private weatherOptions(): readonly ('clear' | 'rain' | 'fog' | 'ash')[] {
+  /** (F3·26) Efectos del clima actual (ninguno si el clima dinámico está apagado). */
+  get weatherFx(): WeatherFx {
+    return WEATHER_FX[this.weather.enabled ? this.weather.kind : 'clear']
+  }
+
+  private weatherOptions(): readonly WeatherKind[] {
     return this.mode === 'park' ? BIOMES.fern_valley.weathers : BIOMES[this.expedition.biome].weathers
   }
 
@@ -306,7 +316,7 @@ export class GameWorld {
 
   /** Multiplicador de fondos del parque: racha × Pomodoro × Ráfaga Documental × Patentes. */
   get fundsMult(): number {
-    return (1 + this.streak.bonus) * this.pomodoro.rewardMult * this.team.fundsMult * this.patentMult
+    return (1 + this.streak.bonus) * this.pomodoro.rewardMult * this.team.fundsMult * this.patentMult * (1 + this.weatherFx.funds)
   }
 
   /** (11) Patentes Genéticas: +5 % de fondos cada una. */
@@ -338,6 +348,7 @@ export class GameWorld {
     this.handleExpedition(this.expedition.update(dt, this.powers))
     if (this.expedition.hasEvent && this.expedition.event.kind === 'encounter' && this.expedition.event.active) this.eat(dt)
     const scrolled = this.expedition.distance - before
+    if (this.mode === 'expedition') this.terrain.update(dt, Math.max(0, scrolled), this.expedition.width, this.expedition.biome, this.weather.raining || (this.weather.enabled && this.weather.kind === 'storm'))
     if (this.mode === 'expedition' && scrolled > 0) {
       this.particles.scroll(scrolled)
       this.floats.scroll(scrolled)
@@ -366,7 +377,7 @@ export class GameWorld {
     }
 
     if (this.weather.enabled !== this.settings.weatherEnabled) this.weather.enabled = this.settings.weatherEnabled
-    this.weather.update(dt, this.weatherOptions())
+    if (this.weather.update(dt, this.weatherOptions())) this.onWeatherChange()
     this.dayNight.update(dt)
     this.particles.update(dt)
     this.ambient.update(dt, this.mode === 'expedition' ? scrolled : 0)
@@ -662,7 +673,7 @@ export class GameWorld {
           const focus = this.focusLeft > 0
           const loot = this.park.enclosure(o.species) && masteryRank(this.album.state.entries[o.species].defeats) > 0 ? 1 + UNLOCK.masteryLoot : 1
           const funds = Math.round(o.funds * loot * (1 + this.streak.bonus) * (1 + this.uniques.bonus('funds')))
-          const dna = Math.max(1, Math.round(o.dna * loot * (focus ? 1 + PARK_COMBAT.focusDna : 1) * (1 + this.uniques.bonus('dna'))))
+          const dna = Math.max(1, Math.round(o.dna * loot * (focus ? 1 + PARK_COMBAT.focusDna : 1) * (1 + this.uniques.bonus('dna')) * (1 + this.weatherFx.dna)))
           this.earn(funds)
           this.incubator.addDna(o.species, dna)
           this.addGenome(o.species, dna)
@@ -936,9 +947,47 @@ export class GameWorld {
     return ok
   }
 
+  /** (F3·27) Recompensas del terreno interactivo. */
+  private handleTerrain(out: readonly TerrainOutcome[]): void {
+    for (const o of out) {
+      if (o.type === 'amber') {
+        const funds = Math.round(TERRAIN.amberFunds * this.expedition.level * (1 + this.uniques.bonus('funds')))
+        this.funds += funds
+        this.particles.coins(o.x, GROUND_Y - 10, 8)
+        this.particles.goldenAura(o.x, GROUND_Y - 8, 26, 10)
+        this.floats.spawn(t('float.funds', { n: formatNumber(funds) }), o.x, GROUND_Y - 40, '#fbbf24')
+        this.rollUnique('fossil', o.x, true)
+      } else if (o.type === 'bush') {
+        this.particles.puff(o.x, GROUND_Y - 12, ['#4d7c0f', '#65a30d', '#a3e635'], 10, 8)
+        this.floats.spawn(t('float.rustle'), o.x, GROUND_Y - 40, '#a3e635')
+        this.handleExpedition(this.expedition.addRadar(TERRAIN.bushRadar))
+      } else {
+        this.team.chargeAll(TERRAIN.geyserEnergy)
+        this.particles.puff(o.x, GROUND_Y - 30, ['#f1f5f9', '#e2e8f0', '#bae6fd'], 14, 10)
+        this.floats.spawn(t('float.geyser'), o.x, GROUND_Y - 60, '#bae6fd')
+        this.shake.shake('light')
+      }
+    }
+  }
+
+  /** (F3·26) Aplica los efectos del nuevo clima y lo anuncia. */
+  private onWeatherChange(): void {
+    this.applyWeatherFx()
+    const k = this.weather.kind
+    this.toasts.push(t(`weather.${k}.name` as TranslationKey), t(`weather.${k}.fx` as TranslationKey), WEATHER_COLOR[k], 6)
+  }
+
+  private applyWeatherFx(): void {
+    const fx = this.weatherFx
+    this.squadBuffs.weatherAtk = fx.atk
+    this.expedition.weatherEnemyAtk = fx.enemyAtk
+    this.expedition.weatherRare = fx.rare
+    this.refreshSquad()
+  }
+
   /** Tirada de hallazgo único (muy rara). */
   private rollUnique(source: UniqueSource, x: number, show: boolean): void {
-    const d = this.uniques.roll(source, Date.now())
+    const d = this.uniques.roll(source, Date.now(), 1 + this.weatherFx.luck)
     if (!d) return
     const name = t(`unique.${d.id}.name` as TranslationKey)
     this.toasts.push(t('toast.unique', { tier: t(`unique.tier.${d.tier}` as TranslationKey) }), name, UNIQUE_TIER_COLOR[d.tier], 8)
@@ -953,7 +1002,7 @@ export class GameWorld {
   }
 
   private teamXp(amount: number): void {
-    amount = Math.round(amount * (1 + this.uniques.bonus('xp')))
+    amount = Math.round(amount * (1 + this.uniques.bonus('xp')) * (1 + this.weatherFx.xp))
     for (const id of this.team.addTeamXp(amount, this.levelUps)) {
       this.toasts.push(t('toast.levelUp'), t('toast.levelUpText', { name: specialistLabel(id), level: this.team.member(id).level }), SPECIALIST_COLOR[id])
       this.events.push({ type: 'levelUp' })
@@ -1046,6 +1095,23 @@ export class GameWorld {
     return 'ok'
   }
 
+  /** (F3·29) Coste de reacondicionar un recinto a otro hábitat. */
+  habitatCost(): number {
+    return HABITAT.costBase + HABITAT.costPerParkLevel * (this.park.state.level - 1)
+  }
+
+  /** (F3·29) Pasa el recinto al siguiente hábitat de la lista. */
+  cycleHabitat(id: SpeciesId): BuyResult {
+    const e = this.park.enclosure(id)
+    if (!e) return 'locked'
+    const i = HABITAT_IDS.indexOf(e.habitat)
+    const next = HABITAT_IDS[(i + 1) % HABITAT_IDS.length] ?? 'plains'
+    if (!this.spend(this.habitatCost())) return 'funds'
+    this.park.setHabitat(id, next)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
   upgradePark(): BuyResult {
     const cost = parkLevelCost(this.park.state.level)
     if (cost === null) return 'max'
@@ -1074,6 +1140,8 @@ export class GameWorld {
     if (ok) {
       this.ambient.setKind(ambientFor(this.mode, biome))
       this.weather.sanitize(this.weatherOptions())
+      this.applyWeatherFx()
+      this.terrain.clear()
       this.events.push({ type: 'progressChanged' })
     }
     return ok
@@ -1105,7 +1173,7 @@ export class GameWorld {
     return this.targetAt(x, y) !== null
   }
 
-  private targetAt(x: number, y: number): 'leader' | 'event' | 'incident' | 'drone' | ClueSpot | ParkWalker | null {
+  private targetAt(x: number, y: number): 'leader' | 'event' | 'incident' | 'drone' | ClueSpot | TerrainSpot | ParkWalker | null {
     const h = this.hit
     if (this.mode === 'expedition') {
       const we = this.worldEvents.event
@@ -1115,6 +1183,14 @@ export class GameWorld {
         h.x = we.x - 15
         h.y = GROUND_Y - DRONE_ALTITUDE - 12
         if (pointInRect(x, y, h, 4)) return 'drone'
+      }
+      for (const sp of this.terrain.spots) {
+        if (!this.terrain.clickable(sp)) continue
+        h.width = TERRAIN.hitW
+        h.height = TERRAIN.hitH
+        h.x = sp.x - TERRAIN.hitW / 2
+        h.y = GROUND_Y - TERRAIN.hitH + 4
+        if (pointInRect(x, y, h, 2)) return sp
       }
       for (const c of this.expedition.clues) {
         if (!c.active) continue
@@ -1175,6 +1251,11 @@ export class GameWorld {
     }
     if (target === 'drone') {
       this.handleWorld(this.worldEvents.collectDrone())
+      this.events.push({ type: 'click' })
+      return true
+    }
+    if (typeof target === 'object' && 'used' in target) {
+      this.handleTerrain(this.terrain.click(target))
       this.events.push({ type: 'click' })
       return true
     }
@@ -1248,6 +1329,8 @@ export class GameWorld {
     this.weather.enabled = g.settings.weatherEnabled
     this.mode = g.mode
     this.ambient.setKind(ambientFor(this.mode, this.expedition.biome))
+    this.weather.sanitize(this.weatherOptions())
+    this.applyWeatherFx()
     const fpm = this.park.baseFundsPerMinute() * (1 + this.streak.bonus) * this.patentMult
     // (6) Suministros ausente: producción y consumo hasta el tope de 12 h.
     const away = Math.min(OFFLINE.maxSeconds, Math.max(0, (now - g.lastSavedTimestamp) / 1000))

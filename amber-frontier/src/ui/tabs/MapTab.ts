@@ -13,13 +13,13 @@ import type { TabRender } from '../types'
 const BIOME_ICON: Readonly<Record<BiomeId, IconId>> = {
   fern_valley: 'biome_fern',
   amber_canyon: 'biome_canyon',
-  tar_marsh: 'biome_soon',
-  frost_plateau: 'biome_soon',
+  tar_marsh: 'biome_marsh',
+  frost_plateau: 'biome_boreal',
   coral_lagoon: 'biome_lagoon',
-  ash_peaks: 'biome_soon',
+  ash_peaks: 'biome_caldera',
 }
 
-const WEATHER_ICON: Readonly<Record<string, IconId>> = { clear: 'sun', rain: 'rain', fog: 'fog', ash: 'ash' }
+const WEATHER_ICON: Readonly<Record<string, IconId>> = { clear: 'sun', rain: 'rain', storm: 'storm', fog: 'fog', ash: 'ash', aurora: 'aurora' }
 
 /** Mapa: progreso de la expedición en curso y selección de bioma. */
 export const renderMapTab: TabRender = (root, { world }) => {

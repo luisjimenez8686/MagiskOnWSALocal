@@ -13,6 +13,8 @@ export interface AmbientTarget {
   /** Bioma de la expedición o 'park' en el Modo Parque. */
   biome: BiomeId | 'park'
   weather: WeatherKind
+  /** (F3·30) De noche se suaviza la mezcla. */
+  night: boolean
   enabled: boolean
   muted: boolean
   volume: number
@@ -29,7 +31,7 @@ interface LayerNodes {
   lfo: OscillatorNode | null
 }
 
-function mix(biome: BiomeId | 'park', weather: WeatherKind): Record<Layer, number> {
+function mix(biome: BiomeId | 'park', weather: WeatherKind, night: boolean): Record<Layer, number> {
   const m: Record<Layer, number> = { rain: 0, wind: 0, embers: 0, waves: 0, breeze: 0 }
   if (biome === 'fern_valley') m.breeze = 0.6
   if (biome === 'amber_canyon') {
@@ -37,15 +39,37 @@ function mix(biome: BiomeId | 'park', weather: WeatherKind): Record<Layer, numbe
     m.embers = 0.2
   }
   if (biome === 'coral_lagoon') m.waves = 0.75
+  // (F3·30) Manglar: agua que lame las raíces y brisa húmeda; boreal: viento frío; caldera: brasas y viento.
+  if (biome === 'tar_marsh') {
+    m.waves = 0.3
+    m.breeze = 0.45
+  }
   if (biome === 'frost_plateau') m.wind = 0.7
-  if (biome === 'ash_peaks' || biome === 'tar_marsh') m.embers = 0.5
+  if (biome === 'ash_peaks') {
+    m.embers = 0.6
+    m.wind = 0.25
+  }
   if (biome === 'park') m.breeze = 0.35
   if (weather === 'rain') {
     m.rain = 0.85
     m.breeze *= 0.5
   }
+  if (weather === 'storm') {
+    m.rain = 1
+    m.wind = Math.max(m.wind, 0.5)
+    m.breeze *= 0.3
+  }
   if (weather === 'ash') m.embers = Math.max(m.embers, 0.7)
   if (weather === 'fog') m.breeze *= 0.6
+  if (weather === 'aurora') {
+    m.wind *= 0.5
+    m.breeze = Math.max(m.breeze, 0.25)
+  }
+  // De noche el viento amaina.
+  if (night) {
+    m.breeze *= 0.6
+    m.wind *= 0.8
+  }
   return m
 }
 
@@ -61,7 +85,7 @@ export class AmbientSoundscape {
   /** Llamar a 5 Hz. */
   update(t: AmbientTarget): void {
     const audible = t.enabled && !t.muted && !t.quiet && t.volume > 0
-    const key = audible ? `${t.biome}|${t.weather}|${t.volume.toFixed(2)}` : 'off'
+    const key = audible ? `${t.biome}|${t.weather}|${t.night ? 1 : 0}|${t.volume.toFixed(2)}` : 'off'
     if (key !== this.key) {
       this.key = key
       this.apply(audible, t)
@@ -86,7 +110,7 @@ export class AmbientSoundscape {
     } else this.silentSince = ctx.currentTime
     const now = ctx.currentTime
     this.master.gain.setTargetAtTime(audible ? t.volume * 0.5 : 0, now, FADE_TAU)
-    const m = mix(t.biome, t.weather)
+    const m = mix(t.biome, t.weather, t.night)
     for (const layer of LAYERS) {
       const n = this.nodes.get(layer)
       if (n) n.gain.gain.setTargetAtTime(audible ? m[layer] : 0, now, FADE_TAU)

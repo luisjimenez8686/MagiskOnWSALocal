@@ -282,6 +282,7 @@ function tickAudio(): void {
   soundscape.update({
     biome: world.mode === 'park' ? 'park' : world.expedition.biome,
     weather: world.weather.kind,
+    night: world.dayNight.isNight,
     enabled: s.ambientOn,
     muted: s.muted,
     volume: s.ambientVolume,

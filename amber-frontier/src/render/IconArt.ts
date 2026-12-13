@@ -9,8 +9,8 @@ export type IconId =
   | 'map' | 'team' | 'park' | 'lab' | 'album' | 'settings' | 'tablet'
   | 'funds' | 'dna' | 'egg' | 'leader' | 'timer' | 'flame' | 'expedition' | 'rotate'
   | 'lock_closed' | 'lock_open' | 'camera' | 'fence' | 'trophy' | 'card'
-  | 'biome_fern' | 'biome_canyon' | 'biome_lagoon' | 'biome_soon'
-  | 'sun' | 'rain' | 'fog' | 'ash' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert' | 'charge'
+  | 'biome_fern' | 'biome_canyon' | 'biome_lagoon' | 'biome_soon' | 'biome_marsh' | 'biome_boreal' | 'biome_caldera'
+  | 'sun' | 'rain' | 'fog' | 'ash' | 'storm' | 'aurora' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert' | 'charge'
 
 const SIZE = 16
 
@@ -204,6 +204,30 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
     otri(ctx, 9, 15, 11, 11, 13, 15, '#f43f5e')
     ooval(ctx, 11, 4, 1, 1, '#e0f2fe')
   },
+  biome_marsh: (ctx) => {
+    // Manglar con raíces sobre el agua.
+    fill(ctx, 1, 12, 14, 3, '#4f8f86')
+    fill(ctx, 2, 12, 5, 1, '#a7d3c6')
+    for (const x of [5, 8, 11] as const) ostroke(ctx, 8, 9, x, 13, 1, '#5b4630')
+    ooval(ctx, 8, 6, 6, 4, '#2f5d3a')
+    px(ctx, 6, 5, '#4f8a4f')
+  },
+  biome_boreal: (ctx) => {
+    // Conífera nevada y montaña.
+    otri(ctx, 9, 14, 13, 4, 16, 14, '#8d9ec4')
+    otri(ctx, 2, 14, 6, 2, 10, 14, '#1f4d3a')
+    fill(ctx, 4, 7, 4, 1, '#f8fafc')
+    fill(ctx, 3, 11, 6, 1, '#f8fafc')
+    fill(ctx, 5, 14, 2, 1, '#5b4630')
+  },
+  biome_caldera: (ctx) => {
+    // Volcán con cráter de lava y humo.
+    otri(ctx, 1, 15, 8, 5, 15, 15, '#3b2f36')
+    fill(ctx, 6, 5, 4, 2, '#f97316')
+    px(ctx, 7, 5, '#fde047')
+    stroke(ctx, 8, 7, 6, 12, 1, '#ea580c')
+    ooval(ctx, 10, 2, 2, 1, '#a8a29e')
+  },
   biome_soon: (ctx) => {
     ooval(ctx, 8, 8, 6, 6, '#334155')
     fill(ctx, 6, 5, 4, 1, '#94a3b8')
@@ -226,6 +250,20 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
     otri(ctx, 1, 14, 15, 14, 8, 4, '#57534e')
     fill(ctx, 6, 5, 4, 2, '#f97316')
     for (const [x, y] of [[4, 2], [9, 1], [12, 3]] as const) px(ctx, x, y, '#a8a29e')
+  },
+  storm: (ctx) => {
+    ooval(ctx, 8, 4, 6, 3, '#64748b')
+    otri(ctx, 9, 6, 5, 11, 8, 11, '#facc15')
+    otri(ctx, 8, 10, 11, 10, 6, 15, '#facc15')
+  },
+  aurora: (ctx) => {
+    for (let x = 1; x < 15; x++) {
+      const y = 6 + Math.round(Math.sin(x * 0.6) * 2)
+      fill(ctx, x, y, 1, 3, x % 2 ? '#34d399' : '#6ee7b7')
+      px(ctx, x, y + 3, '#a78bfa')
+    }
+    px(ctx, 3, 2, '#f8fafc')
+    px(ctx, 12, 1, '#f8fafc')
   },
   sound: (ctx) => {
     orect(ctx, 2, 6, 3, 4, '#e7e5e4')

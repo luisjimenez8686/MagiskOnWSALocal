@@ -1,5 +1,5 @@
 import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
-import { BREEDING, ETHOLOGY, GENOME, GROWTH, INCIDENTS, MORPHS, PARK, PARK_COMBAT, REPUTATION, SOCIAL, SUPPLIES, VISITORS } from './config'
+import { BREEDING, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, MORPHS, PARK, PARK_COMBAT, REPUTATION, SOCIAL, SUPPLIES, VISITORS } from './config'
 import { SPECIAL_MORPHS, type GenomeSystem, type MorphId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, type SpeciesId } from './speciesCatalog'
@@ -24,6 +24,28 @@ export interface EnclosureState {
   babyAge: number
   /** (16) Individuos con morfo especial: [albino, melanístico, ámbar dorado, emplumado]. */
   morphs: number[]
+  /** (F3·29) Hábitat elegido para el recinto; el preferido de la especie da +15 de bienestar. */
+  habitat: HabitatId
+}
+
+/** (F3·29) Hábitats personalizables por recinto. */
+export type HabitatId = 'forest' | 'plains' | 'swamp' | 'rocky' | 'snow' | 'water'
+export const HABITAT_IDS: readonly HabitatId[] = ['forest', 'plains', 'swamp', 'rocky', 'snow', 'water']
+const HABITAT_OF_BIOME = {
+  fern_valley: 'forest', amber_canyon: 'plains', tar_marsh: 'swamp',
+  frost_plateau: 'snow', ash_peaks: 'rocky', coral_lagoon: 'water',
+} as const satisfies Record<string, HabitatId>
+
+/** Hábitat preferido: acuáticos en agua, voladores en roquedal y el resto según su bioma de origen. */
+export function preferredHabitat(id: SpeciesId): HabitatId {
+  const def = SPECIES[id]
+  if (def.diet === 'swimmer') return 'water'
+  if (def.diet === 'flyer') return 'rocky'
+  return HABITAT_OF_BIOME[def.biome]
+}
+
+function isHabitat(v: unknown): v is HabitatId {
+  return typeof v === 'string' && (HABITAT_IDS as readonly string[]).includes(v)
 }
 
 /** (6) Suministros del santuario. */
@@ -129,8 +151,8 @@ export function newParkState(): ParkState {
   }
 }
 
-function newEnclosure(rare: boolean): EnclosureState {
-  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: [0, 0, 0, 0] }
+function newEnclosure(rare: boolean, habitat: HabitatId): EnclosureState {
+  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: [0, 0, 0, 0], habitat }
 }
 
 export function fenceUpgradeCost(fence: number): number {
@@ -276,7 +298,7 @@ export class ParkSystem {
       e.count++
       if (rare) e.rare++
     } else {
-      e = newEnclosure(rare)
+      e = newEnclosure(rare, SPECIES[id].diet === 'swimmer' ? 'water' : 'plains')
       this.state.enclosures[id] = e
       this.shownDirty = true
     }
@@ -314,6 +336,19 @@ export class ParkSystem {
     return true
   }
 
+  /** (F3·29) Cambia el hábitat del recinto (el coste lo cobra GameWorld). */
+  setHabitat(id: SpeciesId, h: HabitatId): boolean {
+    const e = this.state.enclosures[id]
+    if (!e || e.habitat === h) return false
+    e.habitat = h
+    return true
+  }
+
+  habitatMatches(id: SpeciesId): boolean {
+    const e = this.state.enclosures[id]
+    return !!e && e.habitat === preferredHabitat(id)
+  }
+
   upgradeLevel(): boolean {
     if (this.state.level >= PARK.maxParkLevel) return false
     this.state.level++
@@ -337,6 +372,7 @@ export class ParkSystem {
     if (this.rivalNeighbor(id) !== null) w -= SOCIAL.rivalPenalty
     // (6) Sin suministros, el bienestar objetivo baja (nunca mueren ni enferman).
     if (this.shortOf(id)) w -= SUPPLIES.shortagePenalty
+    if (e.habitat === preferredHabitat(id)) w += HABITAT.welfareBonus
     return Math.max(5, Math.min(100, w))
   }
 
@@ -932,6 +968,8 @@ export function parsePark(v: unknown): ParkState {
       babies,
       babyAge: babies > 0 ? num(e['babyAge'], 0, 0, BREEDING.growAfter) : 0,
       morphs,
+      // v4: hábitats (las partidas anteriores empiezan en llanura).
+      habitat: isHabitat(e['habitat']) ? e['habitat'] : SPECIES[k].diet === 'swimmer' ? 'water' : 'plains',
     }
   }
   // v2: suministros, reputación y propinas.

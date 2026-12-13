@@ -19,6 +19,8 @@ import { ProjectilePool } from './ProjectilePool'
 import { SafariRenderer } from './SafariRenderer'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import { SpecialistPaperDollCache } from './sprites/SpecialistPaperDollCache'
+import { NightLifeRenderer } from './NightLifeRenderer'
+import { TerrainRenderer } from './TerrainRenderer'
 import { WeatherRenderer } from './WeatherRenderer'
 
 /** Píxel del sprite refinado (64x64) donde apoyan los pies. */
@@ -40,6 +42,8 @@ const MAX_DINO_H = 98
 export class Renderer {
   private readonly bg = new BackgroundRenderer()
   private readonly weather = new WeatherRenderer()
+  private readonly night = new NightLifeRenderer()
+  private readonly terrain = new TerrainRenderer()
   private readonly park = new ParkRenderer()
   private readonly dolls = new SpecialistPaperDollCache()
   private readonly field = new FieldArt()
@@ -86,15 +90,19 @@ export class Renderer {
     const scenery = s.sceneryOpacity
     if (w.mode === 'expedition') {
       this.bg.draw(ctx, w.expedition.biome, phase, w.expedition.distance, width, s.sceneryMode, scenery)
+      this.night.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
+      this.terrain.draw(ctx, w.terrain.spots, w.time, phase)
       if (s.weatherEnabled) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       this.drawExpedition(ctx, w)
+      this.bg.drawNear(ctx, w.expedition.biome, phase, w.expedition.distance, width, s.sceneryMode, scenery)
+      this.night.drawFront(ctx, w.expedition.biome, phase, w.time, width, w.specialistX(0), GROUND_Y - SPEC_FOOT + HELMET_HEAD_Y - 4)
     } else if (s.parkView === 'safari') {
       this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart, this.helmet)
       if (s.weatherEnabled) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       const inc = w.park.incident
       if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
     } else {
-      this.bg.draw(ctx, 'park', phase, 0, width, s.sceneryMode, scenery)
+      this.bg.draw(ctx, 'park', phase, 0, width, s.sceneryMode, scenery, w.park.state.level)
       if (s.sceneryMode === 'full') this.park.drawBack(ctx, w.park, w.incubator, phase, w.time, width)
       if (s.weatherEnabled) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       this.drawPark(ctx, w)
@@ -436,8 +444,9 @@ export class Renderer {
         ctx.fillStyle = OUTLINE
         ctx.fillRect(x, y, 1, 2)
       } else {
-        ctx.fillStyle = kind === 'dust' ? 'rgba(251, 191, 36, 0.7)' : 'rgba(217, 249, 157, 0.75)'
-        ctx.fillRect(x, y, 1, 1)
+        ctx.fillStyle = kind === 'dust' ? 'rgba(251, 191, 36, 0.7)' : kind === 'snow' ? 'rgba(248, 250, 252, 0.9)' : kind === 'embers' ? 'rgba(251, 146, 60, 0.85)' : 'rgba(217, 249, 157, 0.75)'
+        const big = kind === 'snow' && (m.phase | 0) % 2 === 0
+        ctx.fillRect(x, y, big ? 2 : 1, big ? 2 : 1)
       }
     }
   }

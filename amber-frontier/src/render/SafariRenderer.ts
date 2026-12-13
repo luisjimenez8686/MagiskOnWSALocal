@@ -28,6 +28,7 @@ const ROVER_TOP = GROUND_Y + 2 - 100
 const AVIARY_X = 240
 /** Alto del monitor de especie sobre cada cápsula. */
 const HOLO_H = 32
+const PHASE_INDEX: Readonly<Record<DayPhase, number>> = { dawn: 0, day: 1, dusk: 2, night: 3 }
 const FONT = 'bold 10px "Courier New", monospace'
 
 /**
@@ -37,7 +38,7 @@ const FONT = 'bold 10px "Courier New", monospace'
  */
 export class SafariRenderer {
   private readonly sea = new Map<DayPhase, HTMLCanvasElement>()
-  private readonly far = new Map<DayPhase, SceneTiles>()
+  private readonly far = new Map<number, SceneTiles>()
   private island: HTMLCanvasElement | null = null
   private readonly rover: HTMLCanvasElement[] = []
   private beam: HTMLCanvasElement | null = null
@@ -61,7 +62,7 @@ export class SafariRenderer {
     const cam = Math.round(s.camX)
     const span = SAFARI.islandW + SAFARI.bridgeW
     // Cielo y montañas lejanas (parallax lento) + mar.
-    const tiles = this.farTiles(phase)
+    const tiles = this.farTiles(phase, w.park.state.level)
     const off = -Math.floor((cam * 0.1) % TILE_W) - (cam < 0 ? TILE_W : 0)
     for (let x = off; x < width; x += TILE_W) ctx.drawImage(tiles.far, 0, 0, TILE_W, GAME_HEIGHT, x, 0, TILE_W, GAME_HEIGHT)
     const sea = this.seaTile(phase)
@@ -352,11 +353,13 @@ export class SafariRenderer {
     ctx.restore()
   }
 
-  private farTiles(phase: DayPhase): SceneTiles {
-    let tl = this.far.get(phase)
+  /** Cielo y horizonte del santuario: se hornea por (fase, nivel del parque). */
+  private farTiles(phase: DayPhase, level: number): SceneTiles {
+    const key = level * 8 + PHASE_INDEX[phase]
+    let tl = this.far.get(key)
     if (!tl) {
-      tl = bakeScene('park', phase)
-      this.far.set(phase, tl)
+      tl = bakeScene('park', phase, level)
+      this.far.set(key, tl)
     }
     return tl
   }
@@ -366,7 +369,7 @@ export class SafariRenderer {
     if (c) return c
     c = createCanvas(240, GAME_HEIGHT - SEA_Y)
     const g = ctx2d(c)
-    const top = phase === 'night' ? '#1e3a5f' : phase === 'dusk' ? '#4f6fa8' : '#38bdf8'
+    const top = phase === 'night' ? '#1e3a5f' : phase === 'dusk' ? '#4f6fa8' : phase === 'dawn' ? '#7cc4f0' : '#38bdf8'
     const deep = phase === 'night' ? '#0b1a33' : phase === 'dusk' ? '#1e3a5f' : '#0e7490'
     const grad = g.createLinearGradient(0, 0, 0, c.height)
     grad.addColorStop(0, top)

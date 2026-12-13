@@ -54,6 +54,23 @@ export interface SpeciesDef {
   readonly fact: string
 }
 
+/**
+ * (F3·23) Especies que además habitan los biomas nuevos. Su bioma de origen (Álbum, ficha) no cambia;
+ * solo amplía dónde aparecen en la expedición.
+ */
+export const ALSO_IN: Readonly<Partial<Record<BiomeId, readonly SpeciesId[]>>> = {
+  tar_marsh: ['spinosaurus', 'baryonyx', 'parasaurolophus', 'corythosaurus', 'compsognathus', 'dimorphodon', 'iguanodon', 'deinonychus', 'edmontosaurus', 'brachiosaurus'],
+  frost_plateau: ['edmontosaurus', 'pachyrhinosaurus', 'troodon', 'nodosaurus', 'gallimimus', 'oviraptor', 'therizinosaurus', 'utahraptor', 'quetzalcoatlus', 'trex'],
+  ash_peaks: ['ankylosaurus', 'carnotaurus', 'giganotosaurus', 'kentrosaurus', 'pachycephalosaurus', 'allosaurus', 'dilophosaurus', 'quetzalcoatlus', 'stegosaurus', 'chasmosaurus'],
+}
+
+/** ¿Aparece esta especie en la expedición de este bioma? */
+export function livesIn(s: SpeciesDef, biome: BiomeId): boolean {
+  if (s.biome === biome) return true
+  const extra = ALSO_IN[biome]
+  return extra !== undefined && extra.includes(s.id)
+}
+
 function def(d: Omit<SpeciesDef, 'name' | 'fact'>): SpeciesDef {
   const nameKey = `species.${d.id}.name` as TranslationKey
   const factKey = `species.${d.id}.fact` as TranslationKey

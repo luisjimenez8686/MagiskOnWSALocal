@@ -1,7 +1,7 @@
 import { t, type TranslationKey } from '../../i18n'
 import { PARK, SUPPLIES } from '../../game/config'
 import { formatNumber } from '../../game/format'
-import { fenceUpgradeCost, parkLevelCost, ParkSystem, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
+import { fenceUpgradeCost, parkLevelCost, preferredHabitat, ParkSystem, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_COLOR, SPECIES, SPECIES_IDS, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
@@ -91,7 +91,12 @@ export const renderParkTab: TabRender = (root, { world }) => {
     const fenceLabel = el('span', 'tb-grow')
     const fenceBtn = button('', () => world.upgradeFence(id), 'funds')
     fenceRow.append(fenceLabel, fenceBtn)
-    body.append(name, stats, social, welfare.root, fenceRow)
+    // (F3·29) Hábitat del recinto: el preferido de la especie da +15 de bienestar.
+    const habRow = el('div', 'tb-row tb-small')
+    const habLabel = el('span', 'tb-grow')
+    const habBtn = button(t('ui.habitat.change'), () => world.cycleHabitat(id), 'funds')
+    habRow.append(habLabel, habBtn)
+    body.append(name, stats, social, welfare.root, fenceRow, habRow)
     card.append(body)
     encl.append(card)
     rows.push(() => {
@@ -112,6 +117,14 @@ export const renderParkTab: TabRender = (root, { world }) => {
       social.hidden = notes.length === 0
       social.classList.toggle('tb-warn', rival !== null || park.shortOf(id))
       welfare.set(e.welfare / 100)
+      const pref = preferredHabitat(id)
+      const match = e.habitat === pref
+      setText(habLabel, match
+        ? t('ui.habitat.ok', { h: t(`habitat.${e.habitat}` as TranslationKey) })
+        : t('ui.habitat.want', { h: t(`habitat.${e.habitat}` as TranslationKey), p: t(`habitat.${pref}` as TranslationKey) }))
+      habLabel.classList.toggle('tb-good', match)
+      costLabel(habBtn, world.habitatCost())
+      setDisabled(habBtn, world.funds < world.habitatCost())
       const low = e.fence < def.fenceReq
       setText(fenceLabel, t(low ? 'ui.park.fenceLow' : 'ui.park.fence', { level: e.fence, req: def.fenceReq }))
       fenceLabel.classList.toggle('tb-warn', low)

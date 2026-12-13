@@ -1,7 +1,7 @@
 import { BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, REPUTATION } from './config'
 import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, Squad, type EnemyAffix, type ShotKind } from './combat/Combat'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
-import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, type BodySize, type Diet, type SpeciesId } from './speciesCatalog'
+import { ALL_SPECIES, isSpeciesId, livesIn, perSpecies, RARITIES, SPECIES, type BodySize, type Diet, type SpeciesId } from './speciesCatalog'
 import { randInt, randRange, type Rng } from './types'
 import { BIOMES, isPlayableBiome, PLAYABLE_BIOMES, type PlayableBiomeId } from './world/biomes'
 
@@ -150,10 +150,10 @@ export type ExpeditionOutcome =
 export function newExpeditionState(): ExpeditionState {
   return {
     biome: 'fern_valley',
-    level: { fern_valley: 1, amber_canyon: 1, coral_lagoon: 1 },
+    level: { fern_valley: 1, amber_canyon: 1, tar_marsh: 1, frost_plateau: 1, coral_lagoon: 1, ash_peaks: 1 },
     stage: 1,
     eventsDone: 0,
-    completed: { fern_valley: 0, amber_canyon: 0, coral_lagoon: 0 },
+    completed: { fern_valley: 0, amber_canyon: 0, tar_marsh: 0, frost_plateau: 0, coral_lagoon: 0, ash_peaks: 0 },
     rescues: 0,
     bait: null,
     radar: 0,
@@ -216,6 +216,9 @@ export class ExpeditionSystem {
   teamFrontX = 200
   width = 1280
   private flareQueued = false
+  /** (F3·26) Efecto del clima en el daño enemigo y en las variantes raras (lo fija GameWorld). */
+  weatherEnemyAtk = 0
+  weatherRare = 0
   private readonly out: ExpeditionOutcome[] = []
 
   constructor(public state: ExpeditionState, private readonly rng: Rng) {}
@@ -265,9 +268,15 @@ export class ExpeditionSystem {
     this.out.length = 0
     if (!c.active) return this.out
     c.active = false
+    this.state.cluesFound++
+    return this.addRadar(CLUES.radarPerClue)
+  }
+
+  /** Suma al radar de rareza (pistas del suelo y matorrales del terreno). */
+  addRadar(amount: number): readonly ExpeditionOutcome[] {
+    this.out.length = 0
     const s = this.state
-    s.cluesFound++
-    s.radar = Math.min(100, s.radar + CLUES.radarPerClue)
+    s.radar = Math.min(100, s.radar + amount)
     const full = s.radar >= 100
     if (full) {
       s.radar = 0
@@ -406,7 +415,7 @@ export class ExpeditionSystem {
     e.species = id
     e.flared = flared
     e.amber = false
-    e.rareVariant = flared || (s.bait === 'pheromone' && this.rng() < BAIT.bonus)
+    e.rareVariant = flared || (s.bait === 'pheromone' && this.rng() < BAIT.bonus) || this.rng() < this.weatherRare
     e.boss = this.isBossWave
     e.elite = !e.boss && this.rng() < (COMBAT.eliteChance[s.stage - 1] ?? 0)
     e.affix = e.elite ? (ELITE_AFFIXES[randInt(this.rng, 0, ELITE_AFFIXES.length - 1)] ?? 'armored') : 'none'
@@ -416,7 +425,7 @@ export class ExpeditionSystem {
     e.maxHp = Math.round(enemyHp(id, s.biome, level) * hpMult)
     e.hp = Math.max(1, e.maxHp - Math.round(this.splashNext))
     this.splashNext = 0
-    e.atk = enemyAtk(id, s.biome, level) * atkMult * (e.affix === 'frenzy' ? 1 + COMBAT.frenzyAtk : 1)
+    e.atk = enemyAtk(id, s.biome, level) * atkMult * (e.affix === 'frenzy' ? 1 + COMBAT.frenzyAtk : 1) * (1 + this.weatherEnemyAtk)
     e.maxShield = e.affix === 'current' ? Math.round(e.maxHp * COMBAT.currentShield) : e.boss && level >= COMBAT.bossShieldFrom ? Math.round(e.maxHp * COMBAT.bossShield) : 0
     e.shield = e.maxShield
     e.stun = 0
@@ -450,13 +459,13 @@ export class ExpeditionSystem {
     let total = 0
     let first: SpeciesId = 'triceratops'
     for (const s of ALL_SPECIES) {
-      if (s.biome !== biome) continue
+      if (!livesIn(s, biome)) continue
       if (total === 0) first = s.id
       total += this.weightOf(s.id)
     }
     let r = this.rng() * total
     for (const s of ALL_SPECIES) {
-      if (s.biome !== biome) continue
+      if (!livesIn(s, biome)) continue
       r -= this.weightOf(s.id)
       if (r <= 0) return s.id
     }
@@ -466,10 +475,10 @@ export class ExpeditionSystem {
   /** Una especie rara o legendaria del bioma al azar (lo que revela el radar). */
   private rareSpecies(): SpeciesId {
     let n = 0
-    for (const s of ALL_SPECIES) if (s.biome === this.state.biome && RARITIES.indexOf(s.rarity) >= 2) n++
+    for (const s of ALL_SPECIES) if (livesIn(s, this.state.biome) && RARITIES.indexOf(s.rarity) >= 2) n++
     let k = randInt(this.rng, 0, Math.max(0, n - 1))
     for (const s of ALL_SPECIES) {
-      if (s.biome !== this.state.biome || RARITIES.indexOf(s.rarity) < 2) continue
+      if (!livesIn(s, this.state.biome) || RARITIES.indexOf(s.rarity) < 2) continue
       if (k-- === 0) return s.id
     }
     return this.rarestSpecies()
@@ -478,7 +487,7 @@ export class ExpeditionSystem {
   private rarestSpecies(): SpeciesId {
     let best: SpeciesId = this.rollSpecies()
     let w = Infinity
-    for (const s of ALL_SPECIES) if (s.biome === this.state.biome && s.weight < w) { w = s.weight; best = s.id }
+    for (const s of ALL_SPECIES) if (livesIn(s, this.state.biome) && s.weight < w) { w = s.weight; best = s.id }
     return best
   }
 

@@ -4,6 +4,8 @@ import type { WeatherKind } from '../game/world/biomes'
 const RAIN_DROPS = 45
 const ASH_FLAKES = 30
 const FOG_BANDS = 3
+const FLASH_STRONG = 'rgba(226,232,255,0.16)'
+const FLASH_SOFT = 'rgba(226,232,255,0.07)'
 
 /**
  * Clima dentro de la franja de 140 px: lluvia tropical, niebla y ceniza suave. Las posiciones salen
@@ -16,7 +18,9 @@ export class WeatherRenderer {
     ctx.save()
     ctx.globalAlpha = opacity
     if (kind === 'rain') this.rain(ctx, time, width)
+    else if (kind === 'storm') this.storm(ctx, time, width)
     else if (kind === 'ash') this.ash(ctx, time, width)
+    else if (kind === 'aurora') this.aurora(ctx, time, width)
     else this.fog(ctx, time, width)
     ctx.restore()
   }
@@ -36,6 +40,37 @@ export class WeatherRenderer {
     for (let i = 0; i < 12; i++) {
       const x = ((i * 977 + Math.floor(time * 6) * 131) % width) | 0
       ctx.fillRect(x, GROUND_Y - 1, 2, 1)
+    }
+  }
+
+  /** Tormenta: lluvia más densa y un relámpago suave cada ~9 s (sin destellos fuertes). */
+  private storm(ctx: CanvasRenderingContext2D, time: number, width: number): void {
+    this.rain(ctx, time, width)
+    this.rain(ctx, time + 3.7, width)
+    const cycle = time % 9
+    if (cycle < 0.35) {
+      ctx.fillStyle = cycle < 0.12 ? FLASH_STRONG : FLASH_SOFT
+      ctx.fillRect(0, SKY_FADE, width, GAME_HEIGHT - SKY_FADE)
+      // Rayo quebrado en una x que cambia con cada ciclo.
+      const x0 = ((Math.floor(time / 9) * 389) % Math.max(1, width - 80)) + 40
+      ctx.fillStyle = '#fef9c3'
+      let x = x0
+      for (let y = SKY_FADE; y < 84; y += 6) {
+        ctx.fillRect(x, y, 1, 6)
+        x += ((y * 7) % 5) - 2
+      }
+    }
+  }
+
+  /** Aurora boreal: cintas verdes y violetas ondulando en la parte alta del cielo. */
+  private aurora(ctx: CanvasRenderingContext2D, time: number, width: number): void {
+    for (let band = 0; band < 2; band++) {
+      ctx.fillStyle = band === 0 ? 'rgba(52, 211, 153, 0.28)' : 'rgba(167, 139, 250, 0.22)'
+      for (let x = 0; x < width; x += 3) {
+        const y = SKY_FADE + 6 + band * 10 + Math.sin(x * 0.012 + time * 0.5 + band) * 6 + Math.sin(x * 0.031 - time * 0.3) * 3
+        const h = 10 + Math.sin(x * 0.02 + time * 0.8 + band * 2) * 5
+        ctx.fillRect(x, y | 0, 3, h | 0)
+      }
     }
   }
 
