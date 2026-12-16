@@ -3,7 +3,7 @@ import { pick, randRange, type Rng } from '../types'
 import type { BiomeId } from './biomes'
 
 /** (F3·27) Elemento interactivo del terreno. */
-export type TerrainKind = 'amber' | 'bush' | 'geyser' | 'puddle'
+export type TerrainKind = 'amber' | 'bush' | 'geyser' | 'puddle' | 'tarpit' | 'coral' | 'fissure'
 
 export interface TerrainSpot {
   active: boolean
@@ -16,16 +16,17 @@ export interface TerrainSpot {
   t: number
 }
 
-export type TerrainOutcome = { type: 'amber' | 'bush' | 'geyser'; x: number }
+export type TerrainOutcome = { type: Exclude<TerrainKind, 'puddle'>; x: number }
 
 /** Qué puede aparecer en cada bioma (los charcos solo cuando llueve, fuera del agua). */
 const KINDS: Readonly<Record<BiomeId, readonly TerrainKind[]>> = {
   fern_valley: ['bush', 'bush', 'amber'],
   amber_canyon: ['amber', 'amber', 'bush'],
-  tar_marsh: ['bush', 'bush', 'amber'],
+  // (L2·6) Pozo burbujeante en la Marisma, coral brillante en la Laguna, fisura de basalto en los Picos.
+  tar_marsh: ['tarpit', 'tarpit', 'bush', 'amber'],
   frost_plateau: ['bush', 'geyser', 'geyser'],
-  coral_lagoon: [],
-  ash_peaks: ['geyser', 'geyser', 'amber'],
+  coral_lagoon: ['coral'],
+  ash_peaks: ['fissure', 'fissure', 'geyser', 'amber'],
 }
 
 /**
@@ -57,7 +58,7 @@ export class TerrainSystem {
     this.gap = randRange(this.rng, TERRAIN.gapMin, TERRAIN.gapMax)
     const options = KINDS[biome]
     if (options.length === 0) return
-    const kind: TerrainKind = raining && this.rng() < 0.5 ? 'puddle' : pick(this.rng, options)
+    const kind: TerrainKind = raining && biome !== 'coral_lagoon' && this.rng() < 0.5 ? 'puddle' : pick(this.rng, options)
     for (const s of this.spots) {
       if (s.active) continue
       s.active = true

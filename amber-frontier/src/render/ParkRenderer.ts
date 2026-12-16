@@ -69,6 +69,8 @@ export class ParkRenderer {
     // Tanques de agua para los reptiles marinos en exhibición (detrás de ellos).
     const shownBack = park.exhibited()
     shownBack.forEach((id, i) => {
+      // (L2·4) Aviario con cúpula de cristal y malla para los voladores en exhibición.
+      if (SPECIES[id].diet === 'flyer') aviary(b, Math.round(zoneLeft(i, shownBack.length, width)) + 4, Math.round(zoneLeft(i + 1, shownBack.length, width)) - 4)
       if (SPECIES[id].diet !== 'swimmer') return
       tank(b, Math.round(zoneLeft(i, shownBack.length, width)) + 4, Math.round(zoneLeft(i + 1, shownBack.length, width)) - 4)
     })
@@ -101,6 +103,20 @@ export class ParkRenderer {
       ctx.fillStyle = t.c
       ctx.fillRect(0, 0, width, GAME_HEIGHT)
     }
+    // (L2·8) De noche: ventanas encendidas en el Centro de Visitantes y la torre, focos en los tanques.
+    if (phase === 'night') {
+      if (level >= 3) {
+        const vx = Math.round(LAB_WIDTH + (right - LAB_WIDTH) * 0.46)
+        for (let i = 0; i < 5; i++) if (i !== 3) fill(b, vx - 39 + i * 17, RAIL_TOP + 4 - 29, 8, 8, '#fcd34d')
+      }
+      if (level >= 4) fill(b, Math.round(LAB_WIDTH + (right - LAB_WIDTH) * 0.74) - 8, RAIL_TOP + 4 - 70, 16, 4, '#fde68a')
+      b.fillStyle = 'rgba(224,242,254,0.10)'
+      shownBack.forEach((id, i) => {
+        if (SPECIES[id].diet !== 'swimmer') return
+        const cx = Math.round((zoneLeft(i, shownBack.length, width) + zoneLeft(i + 1, shownBack.length, width)) / 2)
+        for (let j = 0; j < 5; j++) b.fillRect(cx - 3 - j * 3, GROUND_Y - 60 + j * 11, 6 + j * 6, 11)
+      })
+    }
     this.back = back
     this.front = front
   }
@@ -115,6 +131,16 @@ export class ParkRenderer {
     if (this.back) ctx.drawImage(this.back, 0, 0)
     this.drawVisitors(ctx, park.state.level, time, width)
     if (this.front) ctx.drawImage(this.front, 0, 0)
+    // (L2·8) Destellos eléctricos en la cerca del fondo (Nv. 2+) de noche.
+    if (phase === 'night' && park.state.level >= 2) {
+      const top = GROUND_Y - 44
+      for (let x = LAB_WIDTH, n = 0; x < width; x += 28, n++) {
+        if (Math.floor(time * 6 + n * 7) % 23 !== 0) continue
+        fill(ctx, x - 2, top + 4, 7, 1, '#fef08a')
+        fill(ctx, x + 1, top + 2, 1, 5, '#fef08a')
+        fill(ctx, x, top + 3, 3, 3, '#ffffff')
+      }
+    }
     this.drawIncubator(ctx, inc, time)
   }
 
@@ -251,6 +277,49 @@ function tank(ctx: Ctx2D, x0: number, x1: number): void {
   for (let k = 0; k < 6; k++) px(ctx, x0 + 4 + ((k * 37) % Math.max(1, w - 8)), top + 10 + ((k * 23) % 40), '#bae6fd')
   fill(ctx, x0 + 3, top + 6, 1, 18, 'rgba(255,255,255,0.35)')
   orect(ctx, x0 - 2, top - 3, w + 4, 3, '#94a3b8')
+}
+
+/** (L2·4) Aviario: cúpula baja de cristal con malla sutil, aro de anclaje y dos perchas. */
+function aviary(ctx: Ctx2D, x0: number, x1: number): void {
+  const w = x1 - x0
+  if (w < 30) return
+  const cx = (x0 + x1) / 2
+  const rx = w / 2
+  const base = GROUND_Y - 2
+  const ry = 72
+  // Cristal (muy transparente) y malla: meridianos y paralelos.
+  ctx.globalAlpha = 0.12
+  for (let y = 0; y < ry; y++) {
+    const half = rx * Math.sqrt(1 - (y / ry) * (y / ry))
+    ctx.fillStyle = '#bae6fd'
+    ctx.fillRect(Math.round(cx - half), base - y, Math.round(half * 2), 1)
+  }
+  ctx.globalAlpha = 0.4
+  for (let k = -3; k <= 3; k++) {
+    const kx = k / 4
+    for (let y = 0; y < ry; y += 2) {
+      const half = rx * Math.sqrt(1 - (y / ry) * (y / ry))
+      px(ctx, Math.round(cx + half * kx), base - y, '#e2e8f0')
+    }
+  }
+  for (const f of [0.3, 0.6, 0.85]) {
+    const y = Math.round(ry * f)
+    const half = rx * Math.sqrt(1 - f * f)
+    fill(ctx, Math.round(cx - half), base - y, Math.round(half * 2), 1, '#e2e8f0')
+  }
+  ctx.globalAlpha = 1
+  // Contorno de la cúpula.
+  for (let a = 0; a <= Math.PI; a += 0.01) px(ctx, Math.round(cx + Math.cos(a) * rx), Math.round(base - Math.sin(a) * ry), '#94a3b8')
+  fill(ctx, x0, base - 1, w, 3, '#64748b')
+  fill(ctx, x0, base - 1, w, 1, '#cbd5e1')
+  // Perchas.
+  for (const fx of [0.3, 0.7]) {
+    const pxx = Math.round(x0 + w * fx)
+    fill(ctx, pxx - 1, base - 36, 3, 36, OUTLINE)
+    fill(ctx, pxx, base - 36, 1, 36, '#7c5a3a')
+    fill(ctx, pxx - 10, base - 38, 21, 3, OUTLINE)
+    fill(ctx, pxx - 9, base - 37, 19, 1, '#a07a44')
+  }
 }
 
 function railing(ctx: Ctx2D, x0: number, x1: number): void {

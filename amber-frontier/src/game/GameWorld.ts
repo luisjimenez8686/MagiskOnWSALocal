@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ONBOARDING, PHOTO_STARS, PRODUCTIVITY } from './config'
+import { ABYSS, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SEASON_BY_MONTH } from './config'
 import { DEMO_MODE } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
@@ -158,6 +158,10 @@ export class GameWorld {
   /** (F6·48) Segundos de actividad continua y si el flujo está activo (+20 % fondos y XP). */
   flowSeconds = 0
   flowActive = false
+  /** (L2·5) Fosa Abisal activa (Laguna avanzada de noche). */
+  abyss = false
+  /** (L2·7) Estación del parque (mes real). */
+  season: (typeof SEASON_BY_MONTH)[number] = 'summer'
   /** (F6·48) El descanso del Pomodoro llevó al Parque: al acabar se vuelve a la expedición. */
   private breakParked = false
   private secondTimer = 0
@@ -439,6 +443,14 @@ export class GameWorld {
   }
 
   private everySecond(now: number): void {
+    // (L2·7) Estación del parque según el mes real.
+    this.season = SEASON_BY_MONTH[new Date(now).getMonth()] ?? 'summer'
+    // (L2·5) Fosa Abisal: la Laguna avanzada de noche.
+    const abyss = this.expedition.biome === 'coral_lagoon' && this.dayNight.phase === 'night' && this.expedition.state.completed.coral_lagoon >= ABYSS.minRuns
+    if (abyss !== this.abyss) {
+      this.abyss = abyss
+      if (abyss && this.mode === 'expedition') this.toasts.push(t('toast.abyss'), t('toast.abyssText'), '#22d3ee', 6)
+    }
     if (this.routine.ensureDay(dateKey(new Date(now)))) this.events.push({ type: 'progressChanged' })
     this.atlasSecond()
     this.vehicleSecond()
@@ -1019,6 +1031,27 @@ export class GameWorld {
         this.particles.puff(o.x, GROUND_Y - 12, ['#4d7c0f', '#65a30d', '#a3e635'], 10, 8)
         this.floats.spawn(t('float.rustle'), o.x, GROUND_Y - 40, '#a3e635')
         this.handleExpedition(this.expedition.addRadar(TERRAIN.bushRadar))
+      } else if (o.type === 'tarpit' || o.type === 'coral') {
+        const id = this.expedition.event.species
+        const dna = o.type === 'tarpit' ? TERRAIN.tarpitDna : TERRAIN.coralDna
+        this.incubator.addDna(id, dna)
+        this.album.see(id)
+        this.contracts.add('dna', dna)
+        this.particles.dnaSparkle(o.x, GROUND_Y - 10)
+        if (o.type === 'coral') {
+          const funds = Math.round(TERRAIN.coralFunds * this.expedition.level * (1 + this.uniques.bonus('funds')))
+          this.funds += funds
+          this.particles.coins(o.x, GROUND_Y - 10, 6)
+          this.floats.spawn(t('float.coral', { n: formatNumber(funds), d: dna }), o.x, GROUND_Y - 40, '#f9a8d4')
+        } else {
+          this.particles.puff(o.x, GROUND_Y - 8, ['#1c1917', '#44403c', '#78716c'], 8, 6)
+          this.floats.spawn(t('float.tarpit', { n: dna }), o.x, GROUND_Y - 40, '#fbbf24')
+        }
+        this.events.push({ type: 'dna' })
+      } else if (o.type === 'fissure') {
+        this.particles.puff(o.x, GROUND_Y - 10, ['#f97316', '#fbbf24', '#57534e'], 10, 8)
+        this.floats.spawn(t('float.fissure', { n: TERRAIN.fissureRadar }), o.x, GROUND_Y - 40, '#fb923c')
+        this.handleExpedition(this.expedition.addRadar(TERRAIN.fissureRadar))
       } else {
         this.team.chargeAll(TERRAIN.geyserEnergy)
         this.particles.puff(o.x, GROUND_Y - 30, ['#f1f5f9', '#e2e8f0', '#bae6fd'], 14, 10)
@@ -1041,6 +1074,10 @@ export class GameWorld {
     const fx = this.fx
     fx.funds = w.funds; fx.dna = w.dna; fx.xp = w.xp; fx.atk = w.atk; fx.enemyAtk = w.enemyAtk; fx.rare = w.rare; fx.luck = w.luck
     const b = this.expedition.biome
+    if (this.abyss) {
+      fx.rare += ABYSS.rare
+      fx.dna += ABYSS.dna
+    }
     // (F4·34) Campamento base del bioma actual.
     const camp = this.atlas.state.camps[b]
     fx.funds += camp * ATLAS.campFundsPerLevel

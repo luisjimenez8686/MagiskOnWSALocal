@@ -56,6 +56,8 @@ export interface Settings {
   autoParkBreak: boolean
   /** (F6·49) Sacudidas de cámara (pisadas, impactos). */
   screenShake: boolean
+  /** (L2·7) Estaciones sutiles en el parque según el mes real. */
+  seasonalPark: boolean
 }
 
 export type ViewMode = 'diorama' | 'focus'
@@ -98,6 +100,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pomoPreset: 'short',
   autoParkBreak: true,
   screenShake: true,
+  seasonalPark: true,
 }
 
 export function clampOpacity(v: number): number {
@@ -151,5 +154,6 @@ export function parseSettings(raw: unknown): Settings {
     pomoPreset: r['pomoPreset'] === 'long' ? 'long' : 'short',
     autoParkBreak: bool(r['autoParkBreak'], d.autoParkBreak),
     screenShake: bool(r['screenShake'], d.screenShake),
+    seasonalPark: bool(r['seasonalPark'], d.seasonalPark),
   }
 }

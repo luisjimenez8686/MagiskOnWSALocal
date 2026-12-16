@@ -222,6 +222,13 @@ export const TERRAIN = {
   geyserEnergy: 20,
   geyserEvery: 7,
   geyserErupt: 1.6,
+  /** (L2·6) Pozo de brea: ADN de la especie del tramo. */
+  tarpitDna: 2,
+  /** (L2·6) Coral brillante: fondos × nivel y algo de ADN. */
+  coralFunds: 12,
+  coralDna: 1,
+  /** (L2·6) Fisura de basalto: radar (revela antes el encuentro). */
+  fissureRadar: 14,
 } as const
 
 /**
@@ -821,6 +828,17 @@ export const PHOTO_STARS = {
 } as const
 
 /** (49) Game feel. */
+/** (L2·5) Fosa Abisal: la Laguna de noche, tras estas expediciones completadas allí. */
+export const ABYSS = {
+  minRuns: 3,
+  /** Probabilidad extra de variante rara y ADN extra mientras dura. */
+  rare: 0.25,
+  dna: 0.15,
+} as const
+
+/** (L2·7) Estaciones del parque por mes real (0 = enero). Hemisferio norte. */
+export const SEASON_BY_MONTH = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'] as const
+
 export const FEEL = {
   /** Flash del obturador (s) y opacidad máxima. */
   shutterSeconds: 0.18,

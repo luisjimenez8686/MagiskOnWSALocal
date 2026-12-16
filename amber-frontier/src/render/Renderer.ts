@@ -21,6 +21,7 @@ import { ProjectilePool } from './ProjectilePool'
 import { SafariRenderer } from './SafariRenderer'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import { SpecialistPaperDollCache } from './sprites/SpecialistPaperDollCache'
+import { bakeBiomeGear, GEAR_SIZE, isGearBiome, type GearBiome } from './sprites/BiomeGearArt'
 import { NightLifeRenderer } from './NightLifeRenderer'
 import { TerrainRenderer } from './TerrainRenderer'
 import { WeatherRenderer } from './WeatherRenderer'
@@ -41,6 +42,17 @@ const SMALL_FONT = '9px "Courier New", monospace'
 const TOAST_W = 232
 /** Centro de la cabeza del especialista, en píxeles desde el borde superior de su celda (64x64). */
 const HELMET_HEAD_Y = 20
+/** Haz suave de linterna de cada miembro (L2·8). */
+const BEAM = 'rgba(254,249,195,0.07)'
+const SEASON_LOOK: Readonly<Record<GameWorld['season'], { veil: string; a: string; b: string }>> = {
+  spring: { veil: 'rgba(244,114,182,0.035)', a: '#fbcfe8', b: '#f9a8d4' },
+  summer: { veil: 'rgba(250,204,21,0.03)', a: '#ecfccb', b: '#d9f99d' },
+  autumn: { veil: 'rgba(234,88,12,0.06)', a: '#f59e0b', b: '#c2410c' },
+  winter: { veil: 'rgba(226,232,240,0.07)', a: '#ffffff', b: '#e2e8f0' },
+}
+const ABYSS_SHADE = 'rgba(2,6,23,0.38)'
+const ABYSS_CYAN_HALO = 'rgba(34,211,238,0.30)'
+const ABYSS_PINK_HALO = 'rgba(232,121,249,0.28)'
 const BUBBLE = 'rgba(224, 242, 254, 0.85)'
 /** Altura máxima de un dinosaurio en la franja (Estilo M). */
 const MAX_DINO_H = 98
@@ -70,6 +82,8 @@ export class Renderer {
   private readonly icons: { track: HTMLCanvasElement; nest: HTMLCanvasElement; fossil: HTMLCanvasElement; amber: HTMLCanvasElement; bubbles: HTMLCanvasElement; ammonite: HTMLCanvasElement }
   /** Casco de buceo de los especialistas en la Laguna de Coral (horneado una vez). */
   private readonly helmet: HTMLCanvasElement
+  /** (L2·1–3) Linterna + mascarilla, parka o visor térmico según el bioma (horneados una vez). */
+  private readonly gear: Readonly<Record<GearBiome, HTMLCanvasElement>> = bakeBiomeGear()
   /** Temporizador visual de celebración del equipo (estado de presentación, no de juego). */
   private cheer = 0
   private bossBanner = 0
@@ -121,6 +135,7 @@ export class Renderer {
     if (w.mode === 'expedition') {
       this.bg.draw(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery)
       if (!focus) this.night.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
+      if (w.abyss) drawAbyss(ctx, w.time, width)
       this.terrain.draw(ctx, w.terrain.spots, w.time, phase)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       this.drawExpedition(ctx, w)
@@ -138,6 +153,7 @@ export class Renderer {
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       this.drawPark(ctx, w)
     }
+    if (w.mode === 'park' && s.seasonalPark && !focus) drawSeason(ctx, w.season, w.time, width)
     if (this.crack > 0 && w.mode === 'park') this.drawEggCrack(ctx, 70, GROUND_Y - 14)
     if (!focus) this.drawAmbient(ctx, w)
     this.drawParticles(ctx, w)
@@ -218,6 +234,8 @@ export class Renderer {
     const we = w.worldEvents.event
     if (we.active && we.kind === 'convoy') this.field.drawWorldEvent(ctx, we, w.time, w.specialistX(order.length - 1) - 40, 0, exp.walking)
     const underwater = exp.biome === 'coral_lagoon'
+    const gear = isGearBiome(exp.biome) ? this.gear[exp.biome] : null
+    const nightBeams = w.dayNight.phase === 'night' && !underwater
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo (en tierra firme).
     if (w.hasJeep && !underwater) this.vehicles.drawJeep(ctx, w.specialistX(order.length - 1) - 50, w.time, exp.walking)
@@ -240,6 +258,13 @@ export class Renderer {
       if (fired > 0.5) {
         fill(ctx, x + 12, GROUND_Y - 34, 3, 3, '#fde047')
         fill(ctx, x + 15, GROUND_Y - 33, 2, 1, '#fef3c7')
+      }
+      if (gear) ctx.drawImage(gear, x - GEAR_SIZE / 2, GROUND_Y - SPEC_FOOT + HELMET_HEAD_Y - GEAR_SIZE / 2)
+      // (L2·8) De noche cada miembro lleva su haz de linterna (el del líder lo dibuja la vida nocturna).
+      if (nightBeams && i > 0) {
+        const hy = GROUND_Y - SPEC_FOOT + HELMET_HEAD_Y - 4
+        ctx.fillStyle = BEAM
+        for (let k = 0; k < 4; k++) ctx.fillRect(x + 8 + k * 7, hy - k, 7, 5 + k * 3)
       }
       if (underwater) {
         const hy = GROUND_Y - SPEC_FOOT + HELMET_HEAD_Y
@@ -698,6 +723,51 @@ function ammoniteIcon(): HTMLCanvasElement {
     ooval(ctx, 10, 6, 1, 1, '#b07d4f')
     for (const [x, y] of [[6, 4], [8, 2], [12, 2], [14, 5], [13, 9]] as const) px(ctx, x, y, '#8a5a35')
   })
+}
+
+/**
+ * (L2·7) Estación del parque: un velo de color muy suave y partículas propias (pétalos en primavera,
+ * luciérnagas en verano, hojas doradas en otoño, nieve ligera en invierno). Fórmulas del tiempo, sin estado.
+ */
+function drawSeason(ctx: CanvasRenderingContext2D, season: GameWorld['season'], time: number, width: number): void {
+  const look = SEASON_LOOK[season]
+  ctx.fillStyle = look.veil
+  ctx.fillRect(0, 24, width, GAME_HEIGHT - 24)
+  const n = Math.min(22, Math.round(width / 60))
+  for (let i = 0; i < n; i++) {
+    const speed = 8 + (i % 5) * 3
+    const fall = season === 'summer' ? 0 : speed
+    const y0 = ((i * 53 + time * fall) % 110) + 28
+    const x = (((i * 137 + Math.sin(time * 0.7 + i) * 18 + time * (season === 'winter' ? 3 : 9)) % width) + width) % width
+    const y = season === 'summer' ? 60 + ((i * 29) % 50) + Math.sin(time * 1.1 + i) * 6 : y0
+    if (season === 'summer' && Math.sin(time * 2 + i * 1.9) < 0.3) continue
+    ctx.fillStyle = i % 2 === 0 ? look.a : look.b
+    if (season === 'autumn') {
+      const flip = Math.floor(time * 3 + i) % 2
+      ctx.fillRect(x | 0, y | 0, flip ? 3 : 2, flip ? 2 : 3)
+    } else if (season === 'spring') {
+      ctx.fillRect(x | 0, y | 0, 2, 2)
+      ctx.fillRect((x | 0) + 1, (y | 0) - 1, 1, 1)
+    } else {
+      ctx.fillRect(x | 0, y | 0, season === 'summer' ? 2 : 1 + (i % 2), season === 'summer' ? 2 : 1 + (i % 2))
+    }
+  }
+}
+
+/** (L2·5) Fosa Abisal: agua más oscura y motas bioluminiscentes que derivan (fórmulas del tiempo, sin estado). */
+function drawAbyss(ctx: CanvasRenderingContext2D, time: number, width: number): void {
+  ctx.fillStyle = ABYSS_SHADE
+  ctx.fillRect(0, 0, width, GROUND_Y + 12)
+  for (let i = 0; i < 18; i++) {
+    const glow = Math.sin(time * 1.7 + i * 2.3)
+    if (glow < -0.2) continue
+    const x = ((i * 157 + Math.sin(time * 0.3 + i) * 40 + time * 4) % width + width) % width
+    const y = 28 + ((i * 41) % 70) + Math.sin(time * 0.9 + i * 1.3) * 6
+    ctx.fillStyle = i % 3 === 0 ? ABYSS_PINK_HALO : ABYSS_CYAN_HALO
+    ctx.fillRect((x | 0) - 1, (y | 0) - 1, 3, 3)
+    ctx.fillStyle = i % 3 === 0 ? '#f0abfc' : '#a5f3fc'
+    ctx.fillRect(x | 0, y | 0, 1, 1)
+  }
 }
 
 /** Casco de buceo: burbuja de cristal translúcida con brillo y collar de latón. */

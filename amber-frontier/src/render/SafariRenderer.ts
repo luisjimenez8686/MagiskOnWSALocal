@@ -21,6 +21,9 @@ const HELMET_HEAD_Y = 20
 const MAX_DINO_H = 98
 /** Línea del mar (px desde arriba de la franja). */
 const SEA_Y = 100
+/** (L2·8) Luces nocturnas. */
+const WINDOW_LIT = '#fcd34d'
+const SPOT = 'rgba(224,242,254,0.06)'
 const ISLAND_H = GAME_HEIGHT - SEA_Y + 6
 const BRIDGE_Y = GROUND_Y - 4
 const ROVER_TOP = GROUND_Y + 2 - 100
@@ -81,7 +84,17 @@ export class SafariRenderer {
       if (bx1 > 0 && bx0 < width) bridge(ctx, bx0, bx1)
       if (env === 'aquatic' || x0 + SAFARI.islandW <= 0) continue
       ctx.drawImage(isl, x0, GAME_HEIGHT - ISLAND_H)
-      if (env === 'lab') ctx.drawImage(this.labArt(), x0 + 330, GROUND_Y - LAB_H + 2)
+      if (env === 'lab') {
+        ctx.drawImage(this.labArt(), x0 + 330, GROUND_Y - LAB_H + 2)
+        // (L2·8) De noche se encienden las ventanas de la torre del laboratorio.
+        if (phase === 'night') {
+          for (let r = 0; r < 3; r++) for (let k = 0; k < 2; k++) {
+            if ((r + k * 2 + Math.floor(w.time * 0.05)) % 5 === 4) continue
+            fill(ctx, x0 + 331 + k * 30, GROUND_Y + 2 - 83 + r * 24, 20, 13, WINDOW_LIT)
+            fill(ctx, x0 + 332 + k * 30, GROUND_Y + 2 - 82 + r * 24, 5, 2, '#fffbeb')
+          }
+        }
+      }
       if (env === 'aviary') ctx.drawImage(this.aviaryBack(), x0 + AVIARY_X, GROUND_Y - AVIARY_H + 4)
     }
     for (let i = first; i <= first + 3; i++) {
@@ -90,6 +103,14 @@ export class SafariRenderer {
       const x1 = x0 + span
       if (x0 > width || x1 < 0) continue
       this.underwater(ctx, x0, x1, cam, w.time)
+      // (L2·8) Focos submarinos de la laguna de noche.
+      if (phase === 'night') {
+        ctx.fillStyle = SPOT
+        for (let k = 0; k < 3; k++) {
+          const sx = Math.round(x0 + (x1 - x0) * (0.25 + k * 0.25) + Math.sin(w.time * 0.5 + k) * 10)
+          for (let j = 0; j < 6; j++) ctx.fillRect(sx - 3 - j * 3, SEA_Y + 6 + j * 10, 6 + j * 6, 10)
+        }
+      }
     }
 
     // Dinosaurios (o puestos del laboratorio) de la isla actual.

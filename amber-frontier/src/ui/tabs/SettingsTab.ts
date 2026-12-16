@@ -79,6 +79,7 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
     slider(t('ui.set.opacity'), s().sceneryOpacity, 0.35, 1, 0.05, (v) => set({ sceneryOpacity: clampOpacity(v) })),
     toggle(t('ui.set.dim'), s().dimOnHover, (v) => set({ dimOnHover: v })),
     toggle(t('ui.set.weather'), s().weatherEnabled, (v) => set({ weatherEnabled: v })),
+    toggle(t('ui.set.seasonal'), s().seasonalPark, (v) => set({ seasonalPark: v })),
   )
   root.append(scene)
 
