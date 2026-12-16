@@ -1,9 +1,9 @@
 import { t, type TranslationKey } from '../i18n'
-import { COMBAT, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
+import { COMBAT, ETHOLOGY, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
 import type { GameEvent } from '../game/events/FxEvents'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import type { TrailEvent } from '../game/ExpeditionSystem'
-import type { BubbleId } from '../game/ParkSystem'
+import { ParkSystem, type BubbleId } from '../game/ParkSystem'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import { SPECIES, vocalFamily } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
@@ -75,6 +75,8 @@ export class Renderer {
   private readonly safari = new SafariRenderer()
   /** (19) Burbujas de estado 12x12 horneadas una vez. */
   private readonly bubbles: Readonly<Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement>> = bakeBubbles()
+  /** (L2·16) Insignia dorada del Favorito (horneada una vez). */
+  private readonly favBadge: HTMLCanvasElement = favBadge()
   /** Siluetas blancas para el destello de impacto (horneadas la primera vez que se necesitan). */
   private readonly flashes = new Map<HTMLCanvasElement, HTMLCanvasElement>()
   /** Centro vertical del enemigo actual (para apuntar los proyectiles). */
@@ -474,7 +476,7 @@ export class Renderer {
     this.field.drawVisitors(ctx, w.park)
     for (const wk of w.park.walkers) {
       // (16)(17) Morfo y dimorfismo: variante recoloreada (caché LRU, horneada una vez).
-      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female)
+      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed)
       const diet = SPECIES[wk.species].diet
       const flyer = diet === 'flyer'
       const swimmer = diet === 'swimmer'
@@ -494,6 +496,9 @@ export class Renderer {
       else if (swimmer) bottom = Math.round(GROUND_Y - TANK_SWIM_ALTITUDE + Math.sin(wk.phase * 1.5) * 2 + h / 2)
       else bottom = GROUND_Y + 4
       if (act === 'play') bottom -= Math.round(Math.abs(Math.sin(w.time * 9 + wk.phase)) * 4)
+      const leap = act === 'leap' ? ParkSystem.leapProgress(wk) : 0
+      const waterline = bottom - Math.round(h / 2)
+      if (leap > 0) bottom -= Math.round(Math.sin(leap * Math.PI) * ETHOLOGY.leapHeight)
       const still = act === 'sleep' || act === 'perch'
       const tick = still ? 0 : Math.floor(wk.phase * (anim === 'walk' ? (wk.stage === 'hatchling' ? 9 : 6) : 4))
       const row = sheet.rows[anim] ?? 0
@@ -509,6 +514,10 @@ export class Renderer {
         FieldArt.drawScaled(ctx, sheet.canvas, sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, wk.dir === 1)
       }
       const top = bottom - h
+      if (leap > 0 && (leap < 0.18 || leap > 0.82)) {
+        // Salpicadura al salir y al volver a entrar.
+        for (let d = -2; d <= 2; d++) px(ctx, Math.round(cx + d * 5), waterline - 2 - (d & 1) * 3, '#dbeafe')
+      }
       if (act === 'shake') {
         // Se sacude el agua de lluvia: gotas a los lados.
         for (let d = 0; d < 3; d++) {
@@ -527,6 +536,7 @@ export class Renderer {
         }
       }
       if (wk.stage === 'alpha') fill(ctx, Math.round(cx - 2), top - 3, 5, 2, '#f59e0b')
+      if (wk.fav) ctx.drawImage(this.favBadge, Math.round(cx + 6), Math.max(24, top - 8))
       // (19) Burbuja de estado 12x12 sobre la cabeza (aparece y se desvanece).
       if (wk.bubble !== 'none') {
         const icon = this.bubbles[wk.bubble]
@@ -703,6 +713,21 @@ function fossilIcon(amber: boolean): HTMLCanvasElement {
       orect(ctx, 15, 6, 2, 2, '#f5efe0')
     }
   })
+}
+
+/** (L2·16) Insignia del Favorito: estrella dorada de 7x7 con contorno. */
+function favBadge(): HTMLCanvasElement {
+  const c = createCanvas(9, 9)
+  const g = ctx2d(c)
+  const rows = ['....#....', '...#o#...', '...#o#...', '###ooo###', '#ooooooo#', '.#ooooo#.', '.#oo#oo#.', '#o#...#o#', '##.....##']
+  rows.forEach((r, y) => {
+    for (let x = 0; x < r.length; x++) {
+      const ch = r[x]
+      if (ch === '#') px(g, x, y, '#5a3a0a')
+      else if (ch === 'o') px(g, x, y, y < 4 ? '#fde68a' : '#f59e0b')
+    }
+  })
+  return c
 }
 
 function bubbleTrailIcon(): HTMLCanvasElement {

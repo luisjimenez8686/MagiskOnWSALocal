@@ -14,8 +14,8 @@ export function morphName(m: MorphId): string {
 }
 
 /** (18) Rasgos genómicos. */
-export type TraitId = 'resilient' | 'social' | 'bright' | 'efficient'
-export const TRAIT_IDS: readonly TraitId[] = ['resilient', 'social', 'bright', 'efficient']
+export type TraitId = 'resilient' | 'social' | 'bright' | 'efficient' | 'docile'
+export const TRAIT_IDS: readonly TraitId[] = ['docile', 'bright', 'social', 'resilient', 'efficient']
 
 export function traitName(id: TraitId): string {
   return t(`trait.${id}.name` as TranslationKey)

@@ -1494,6 +1494,18 @@ export class GameWorld {
     this.events.push({ type: 'progressChanged' })
   }
 
+  /** (L2·16) Apodo de un recinto. */
+  setNickname(id: SpeciesId, name: string): void {
+    this.park.setNickname(id, name)
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L2·16) Marca o desmarca el Favorito. */
+  toggleFavorite(id: SpeciesId): void {
+    this.park.setFavorite(id)
+    this.events.push({ type: 'progressChanged' })
+  }
+
   /** (F3·29) Coste de reacondicionar un recinto a otro hábitat. */
   habitatCost(): number {
     return HABITAT.costBase + HABITAT.costPerParkLevel * (this.park.state.level - 1)

@@ -193,3 +193,4 @@
 .tb-daily { display: flex; align-items: center; gap: 6px; }
 .tb-daily .tb-grow { min-width: 0; }
 .tb-daily.done { opacity: 0.55; }
+.tb-fav-name::before { content: '\2605  '; color: #fbbf24; }

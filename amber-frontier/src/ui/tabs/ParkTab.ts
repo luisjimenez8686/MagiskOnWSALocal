@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../../i18n'
-import { PARK, SUPPLIES } from '../../game/config'
+import { NICKNAME_MAX, PARK, SUPPLIES } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import { fenceUpgradeCost, parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_COLOR, SPECIES, SPECIES_IDS, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
@@ -131,12 +131,28 @@ export const renderParkTab: TabRender = (root, { world }) => {
     const habLabel = el('span', 'tb-grow')
     const habBtn = button(t('ui.habitat.change'), () => world.cycleHabitat(id), 'funds')
     habRow.append(habLabel, habBtn)
-    body.append(name, stats, social, welfare.root, fenceRow, habRow)
+    // (L2·16) Apodo y Favorito (uno solo en todo el santuario).
+    const nickRow = el('div', 'tb-row tb-small')
+    const nick = el('input', 'tb-input tb-grow')
+    nick.placeholder = t('ui.park.nickname')
+    nick.maxLength = NICKNAME_MAX
+    nick.value = park.nickname(id) ?? ''
+    nick.dataset['interactive'] = ''
+    nick.addEventListener('change', () => world.setNickname(id, nick.value))
+    const favBtn = button(t('ui.park.favorite'), () => world.toggleFavorite(id))
+    nickRow.append(nick, favBtn)
+    body.append(name, stats, social, welfare.root, fenceRow, habRow, nickRow)
     card.append(body)
     encl.append(card)
     rows.push(() => {
       const shown = park.isExhibited(id)
       setText(tag, t(shown ? 'ui.park.exhibit' : 'ui.park.reserve'))
+      const isFav = park.state.favorite === id
+      favBtn.classList.toggle('active', isFav)
+      favBtn.classList.toggle('tb-fav', isFav)
+      const nn = park.nickname(id)
+      setText(nameText, nn ? `${nn} (${def.name})` : def.name)
+      nameText.classList.toggle('tb-fav-name', isFav)
       tag.classList.toggle('active', shown)
       setText(stats, `${t('ui.park.enclosureStats', { count: e.count, rare: e.rare, welfare: Math.round(e.welfare) })} · ${t('ui.park.temper', { t: temperamentName(TEMPERAMENT_OF[id]) })}`)
       // (5) Vida social, (6) escasez y (10) cría natural.

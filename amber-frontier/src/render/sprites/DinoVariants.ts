@@ -1,5 +1,5 @@
-import type { MorphId } from '../../game/sanctuary/Genome'
-import type { SpeciesId } from '../../game/speciesCatalog'
+import { MORPH_IDS, type MorphId } from '../../game/sanctuary/Genome'
+import { SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
 import { dinoSheets } from './HdDinosaurs'
 import { createCanvas, ctx2d } from './pixelArt'
 import type { BakedSheet } from './sheet'
@@ -9,13 +9,18 @@ import type { BakedSheet } from './sheet'
  * combinación) y la guarda en una caché LRU de tamaño fijo. Nunca se llama con valores nuevos por frame:
  * la plantilla del Parque cambia pocas veces y cada variante se reutiliza.
  */
-const LRU_MAX = 32
-const cache = new Map<string, BakedSheet>()
+const LRU_MAX = 48
+const cache = new Map<number, BakedSheet>()
 
-export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean): BakedSheet {
+/**
+ * (L2·12) `pattern` (patternSeed 0–3) da una variación sutil por individuo: 0 es la hoja base; 1 más
+ * cálida, 2 más fría y 3 algo más oscura. La clave de la caché es numérica (sin cadenas por frame).
+ */
+export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pattern = 0): BakedSheet {
   const base = rare ? dinoSheets(id).rare : dinoSheets(id).normal
-  if (morph === 'normal' && !female) return base
-  const key = `${id}|${rare ? 1 : 0}|${morph}|${female ? 1 : 0}`
+  const pat = pattern & 3
+  if (morph === 'normal' && !female && pat === 0) return base
+  const key = ((SPECIES_IDS.indexOf(id) * 2 + (rare ? 1 : 0)) * 8 + MORPH_IDS.indexOf(morph)) * 8 + (female ? 4 : 0) + pat
   const hit = cache.get(key)
   if (hit) {
     // Mover al final (más reciente).
@@ -23,7 +28,7 @@ export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, femal
     cache.set(key, hit)
     return hit
   }
-  const sheet: BakedSheet = { ...base, canvas: recolor(base.canvas, morph, female) }
+  const sheet: BakedSheet = { ...base, canvas: recolor(base.canvas, morph, female, pat) }
   cache.set(key, sheet)
   if (cache.size > LRU_MAX) {
     const oldest = cache.keys().next().value
@@ -32,7 +37,7 @@ export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, femal
   return sheet
 }
 
-function recolor(src: HTMLCanvasElement, morph: MorphId, female: boolean): HTMLCanvasElement {
+function recolor(src: HTMLCanvasElement, morph: MorphId, female: boolean, pat: number): HTMLCanvasElement {
   const c = createCanvas(src.width, src.height)
   const ctx = ctx2d(c)
   ctx.drawImage(src, 0, 0)
@@ -85,10 +90,22 @@ function recolor(src: HTMLCanvasElement, morph: MorphId, female: boolean): HTMLC
         g = (g * 0.82 + m * 0.18) * 1.06
         b = (b * 0.82 + m * 0.18) * 1.06
       }
+      // (L2·12) Variación individual sutil.
+      if (pat === 1) {
+        r += 10
+        b -= 6
+      } else if (pat === 2) {
+        r -= 6
+        b += 10
+      } else if (pat === 3) {
+        r *= 0.92
+        g *= 0.92
+        b *= 0.92
+      }
     }
-    d[i] = Math.min(255, r)
-    d[i + 1] = Math.min(255, g)
-    d[i + 2] = Math.min(255, b)
+    d[i] = Math.max(0, Math.min(255, r))
+    d[i + 1] = Math.max(0, Math.min(255, g))
+    d[i + 2] = Math.max(0, Math.min(255, b))
   }
   ctx.putImageData(img, 0, 0)
   return c

@@ -480,7 +480,12 @@ export const GENOME = {
   brightAppeal: 0.1,
   /** Metabolismo Eficiente: menos forraje o proteína. */
   efficient: 0.3,
+  /** (L2·13) Dócil: −20 % de estrés (desgaste de bienestar en incidentes y tormentas). */
+  docile: 0.2,
 } as const
+
+/** (L2·16) Apodos: longitud máxima. */
+export const NICKNAME_MAX = 14
 
 /** (14, 19, 20) Etología del parque. */
 export const ETHOLOGY = {
@@ -490,6 +495,10 @@ export const ETHOLOGY = {
   /** De noche, probabilidad de que un dinosaurio diurno se eche a dormir en cada decisión. */
   nightSleep: 0.75,
   shakeSeconds: 1.3,
+  /** (L2·14) Salto de los acuáticos: probabilidad por decisión y duración. */
+  leapChance: 0.12,
+  leapSeconds: 1.2,
+  leapHeight: 26,
   /** Escenas emergentes: segundos entre escenas por recinto. */
   sceneMin: 45,
   sceneMax: 110,
@@ -627,9 +636,9 @@ export const APEX_BOSSES = {
   fern_valley: ['spinosaurus', 'baryonyx', 'dilophosaurus'],
   amber_canyon: ['trex', 'giganotosaurus', 'carnotaurus'],
   coral_lagoon: ['mosasaurus', 'kronosaurus', 'liopleurodon'],
-  tar_marsh: ['spinosaurus', 'baryonyx', 'deinonychus'],
-  frost_plateau: ['trex', 'utahraptor', 'therizinosaurus'],
-  ash_peaks: ['giganotosaurus', 'carnotaurus', 'allosaurus'],
+  tar_marsh: ['suchomimus', 'postosuchus', 'spinosaurus'],
+  frost_plateau: ['yutyrannus', 'nanuqsaurus', 'trex'],
+  ash_peaks: ['carcharodontosaurus', 'mapusaurus', 'saurophaganax'],
 } as const
 
 /** (Fase 2) Bajas necesarias para desbloquear una especie, por rareza. */

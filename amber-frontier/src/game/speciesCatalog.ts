@@ -2,8 +2,8 @@ import { t, type TranslationKey } from '../i18n'
 import type { BiomeId } from './world/biomes'
 
 /**
- * Catálogo de 45 especies: 35 dinosaurios y pterosaurios (Valle y Cañón) y 10 reptiles marinos y
- * peces acorazados de la Laguna de Coral. Los ids son estables (se guardan
+ * Catálogo de 72 especies: dinosaurios y pterosaurios de Valle, Cañón, Marisma, Meseta y Picos, y 10
+ * reptiles marinos y peces acorazados de la Laguna de Coral. Los ids son estables (se guardan
  * en la partida): nunca renombrar, solo añadir al final.
  */
 export const SPECIES_IDS = [
@@ -20,6 +20,12 @@ export const SPECIES_IDS = [
   'tylosaurus', 'liopleurodon', 'kronosaurus', 'mosasaurus',
   // Fase 2
   'baryonyx', 'therizinosaurus',
+  // (L2·9) Marisma de Brea
+  'ouranosaurus', 'maiasaura', 'psittacosaurus', 'irritator', 'lambeosaurus', 'tupandactylus', 'suchomimus', 'postosuchus', 'deinocheirus',
+  // (L2·9) Meseta Helada
+  'leaellynasaura', 'ugrunaaluk', 'ornithomimus', 'alaskacephale', 'edmontonia', 'cryolophosaurus', 'nanuqsaurus', 'muttaburrasaurus', 'yutyrannus',
+  // (L2·9) Picos de Ceniza
+  'amargasaurus', 'majungasaurus', 'torvosaurus', 'hatzegopteryx', 'mapusaurus', 'saurophaganax', 'dreadnoughtus', 'carcharodontosaurus', 'argentinosaurus',
 ] as const
 export type SpeciesId = (typeof SPECIES_IDS)[number]
 
@@ -81,7 +87,7 @@ function def(d: Omit<SpeciesDef, 'name' | 'fact'>): SpeciesDef {
   }
 }
 
-type Row = [SpeciesId, Rarity, Diet, 'fern_valley' | 'amber_canyon' | 'coral_lagoon', BodySize, number, number]
+type Row = [SpeciesId, Rarity, Diet, BiomeId, BodySize, number, number]
 /** id, rareza, dieta, bioma, tamaño, atractivo, velocidad de paseo. El resto sale de la rareza. */
 const ROWS: readonly Row[] = [
   ['parasaurolophus', 'common', 'herbivore', 'fern_valley', 'large', 7, 9],
@@ -123,6 +129,36 @@ const ROWS: readonly Row[] = [
   ['mosasaurus', 'legendary', 'swimmer', 'coral_lagoon', 'huge', 26, 13],
   ['baryonyx', 'rare', 'carnivore', 'fern_valley', 'large', 14, 12],
   ['therizinosaurus', 'rare', 'herbivore', 'amber_canyon', 'large', 14, 7],
+  // (L2·9) Marisma de Brea
+  ['ouranosaurus', 'common', 'herbivore', 'tar_marsh', 'large', 7, 8],
+  ['maiasaura', 'common', 'herbivore', 'tar_marsh', 'large', 6, 8],
+  ['psittacosaurus', 'common', 'herbivore', 'tar_marsh', 'small', 5, 12],
+  ['irritator', 'uncommon', 'carnivore', 'tar_marsh', 'medium', 9, 14],
+  ['lambeosaurus', 'uncommon', 'herbivore', 'tar_marsh', 'large', 9, 9],
+  ['tupandactylus', 'uncommon', 'flyer', 'tar_marsh', 'medium', 10, 20],
+  ['suchomimus', 'rare', 'carnivore', 'tar_marsh', 'large', 14, 12],
+  ['postosuchus', 'rare', 'carnivore', 'tar_marsh', 'large', 13, 13],
+  ['deinocheirus', 'legendary', 'herbivore', 'tar_marsh', 'huge', 24, 7],
+  // (L2·9) Meseta Helada
+  ['leaellynasaura', 'common', 'herbivore', 'frost_plateau', 'small', 6, 18],
+  ['ugrunaaluk', 'common', 'herbivore', 'frost_plateau', 'large', 6, 8],
+  ['ornithomimus', 'common', 'herbivore', 'frost_plateau', 'medium', 6, 24],
+  ['alaskacephale', 'uncommon', 'herbivore', 'frost_plateau', 'medium', 8, 13],
+  ['edmontonia', 'uncommon', 'herbivore', 'frost_plateau', 'large', 9, 6],
+  ['cryolophosaurus', 'uncommon', 'carnivore', 'frost_plateau', 'medium', 10, 15],
+  ['nanuqsaurus', 'rare', 'carnivore', 'frost_plateau', 'large', 14, 13],
+  ['muttaburrasaurus', 'rare', 'herbivore', 'frost_plateau', 'large', 13, 8],
+  ['yutyrannus', 'legendary', 'carnivore', 'frost_plateau', 'huge', 25, 10],
+  // (L2·9) Picos de Ceniza
+  ['amargasaurus', 'common', 'herbivore', 'ash_peaks', 'large', 7, 7],
+  ['majungasaurus', 'common', 'carnivore', 'ash_peaks', 'medium', 7, 14],
+  ['torvosaurus', 'uncommon', 'carnivore', 'ash_peaks', 'large', 10, 12],
+  ['hatzegopteryx', 'uncommon', 'flyer', 'ash_peaks', 'large', 11, 18],
+  ['mapusaurus', 'uncommon', 'carnivore', 'ash_peaks', 'large', 10, 13],
+  ['saurophaganax', 'rare', 'carnivore', 'ash_peaks', 'large', 14, 12],
+  ['dreadnoughtus', 'rare', 'herbivore', 'ash_peaks', 'huge', 15, 5],
+  ['carcharodontosaurus', 'rare', 'carnivore', 'ash_peaks', 'huge', 15, 11],
+  ['argentinosaurus', 'legendary', 'herbivore', 'ash_peaks', 'huge', 26, 5],
 ]
 
 /** Valores por rareza: [peso de aparición, ADN por huevo, minutos de incubación, resistencia]. */
@@ -208,22 +244,25 @@ export const TEMPERAMENTS: readonly Temperament[] = ['docile', 'territorial', 'e
 /** Herbívoros con armas (cuernos, mazas, púas): territoriales aunque coman plantas. */
 const ARMED_HERBIVORES: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
   'triceratops', 'styracosaurus', 'ankylosaurus', 'pachycephalosaurus', 'kentrosaurus', 'pachyrhinosaurus', 'chasmosaurus', 'stegosaurus',
+  'edmontonia', 'alaskacephale', 'psittacosaurus',
 ])
 
 /** Especies que viven en grupo (manadas, bandadas, cardúmenes). */
 /** Rapaces que corren en manada (escena emergente del parque). */
 export const PACK_HUNTERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['velociraptor', 'deinonychus', 'utahraptor', 'troodon', 'compsognathus'])
 /** Saurópodos que estiran el cuello hacia las copas. */
-export const TREETOP_BROWSERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['brachiosaurus', 'diplodocus', 'apatosaurus', 'therizinosaurus'])
+export const TREETOP_BROWSERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['brachiosaurus', 'diplodocus', 'apatosaurus', 'therizinosaurus', 'deinocheirus', 'dreadnoughtus', 'argentinosaurus', 'amargasaurus'])
 /** Ceratopsios que juegan con los cuernos. */
-export const HORN_PLAYERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['triceratops', 'styracosaurus', 'protoceratops', 'pachyrhinosaurus', 'chasmosaurus', 'pachycephalosaurus'])
+export const HORN_PLAYERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['triceratops', 'styracosaurus', 'protoceratops', 'pachyrhinosaurus', 'chasmosaurus', 'pachycephalosaurus', 'psittacosaurus', 'alaskacephale'])
 /** Activos de noche (no duermen). */
-export const NOCTURNAL: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['troodon', 'velociraptor', 'compsognathus', 'deinonychus'])
+export const NOCTURNAL: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['troodon', 'velociraptor', 'compsognathus', 'deinonychus', 'leaellynasaura'])
 
 const SOCIAL_SPECIES: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
   'triceratops', 'velociraptor', 'parasaurolophus', 'compsognathus', 'gallimimus', 'iguanodon', 'protoceratops', 'corythosaurus',
   'deinonychus', 'troodon', 'diplodocus', 'styracosaurus', 'edmontosaurus', 'pachyrhinosaurus', 'chasmosaurus', 'apatosaurus',
   'brachiosaurus', 'utahraptor', 'pteranodon', 'dimorphodon', 'ichthyosaurus', 'nothosaurus',
+  'ouranosaurus', 'maiasaura', 'psittacosaurus', 'lambeosaurus', 'leaellynasaura', 'ugrunaaluk', 'ornithomimus', 'mapusaurus',
+  'amargasaurus', 'dreadnoughtus', 'argentinosaurus',
 ])
 
 export const TEMPERAMENT_OF: Readonly<Record<SpeciesId, Temperament>> = perSpecies((id) => {
@@ -273,6 +312,13 @@ export const PALEO: Readonly<Record<SpeciesId, readonly [Period, number]>> = {
   plesiosaurus: ['jurassic', 3.5], dunkleosteus: ['devonian', 4], elasmosaurus: ['cretaceous', 10], tylosaurus: ['cretaceous', 13],
   liopleurodon: ['jurassic', 7], kronosaurus: ['cretaceous', 10], mosasaurus: ['cretaceous', 15], baryonyx: ['cretaceous', 9],
   therizinosaurus: ['cretaceous', 10],
+  ouranosaurus: ['cretaceous', 8], maiasaura: ['cretaceous', 9], psittacosaurus: ['cretaceous', 2], irritator: ['cretaceous', 7],
+  lambeosaurus: ['cretaceous', 9], tupandactylus: ['cretaceous', 4], suchomimus: ['cretaceous', 10], postosuchus: ['triassic', 5],
+  deinocheirus: ['cretaceous', 11], leaellynasaura: ['cretaceous', 2], ugrunaaluk: ['cretaceous', 9], ornithomimus: ['cretaceous', 3.8],
+  alaskacephale: ['cretaceous', 2.5], edmontonia: ['cretaceous', 6], cryolophosaurus: ['jurassic', 6.5], nanuqsaurus: ['cretaceous', 6],
+  muttaburrasaurus: ['cretaceous', 8], yutyrannus: ['cretaceous', 9], amargasaurus: ['cretaceous', 10], majungasaurus: ['cretaceous', 7],
+  torvosaurus: ['jurassic', 10], hatzegopteryx: ['cretaceous', 11], mapusaurus: ['cretaceous', 11], saurophaganax: ['jurassic', 11],
+  dreadnoughtus: ['cretaceous', 26], carcharodontosaurus: ['cretaceous', 12], argentinosaurus: ['cretaceous', 35],
 }
 
 export function periodName(p: Period): string {
@@ -284,9 +330,9 @@ export function speciesFact2(id: SpeciesId): string {
   return t(`species.${id}.fact2` as TranslationKey)
 }
 
-const SAUROPODS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['brachiosaurus', 'diplodocus', 'apatosaurus'])
-const CERATOPSIANS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['triceratops', 'styracosaurus', 'protoceratops', 'pachyrhinosaurus', 'chasmosaurus'])
-const THYREOPHORANS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['stegosaurus', 'ankylosaurus', 'kentrosaurus', 'nodosaurus'])
+const SAUROPODS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['brachiosaurus', 'diplodocus', 'apatosaurus', 'amargasaurus', 'dreadnoughtus', 'argentinosaurus'])
+const CERATOPSIANS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['triceratops', 'styracosaurus', 'protoceratops', 'pachyrhinosaurus', 'chasmosaurus', 'psittacosaurus'])
+const THYREOPHORANS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['stegosaurus', 'ankylosaurus', 'kentrosaurus', 'nodosaurus', 'edmontonia'])
 
 /** (21) Familia de voz de una especie. */
 export function vocalFamily(id: SpeciesId): 'theropod' | 'raptor' | 'hadrosaur' | 'sauropod' | 'ceratopsian' | 'thyreophoran' | 'pterosaur' | 'marine' {

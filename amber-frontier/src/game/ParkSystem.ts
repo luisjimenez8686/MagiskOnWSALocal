@@ -1,5 +1,5 @@
 import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
-import { BREEDING, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, MORPHS, PARK, PARK_COMBAT, REPUTATION, SOCIAL, SUPPLIES, VISITORS } from './config'
+import { BREEDING, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, MORPHS, NICKNAME_MAX, PARK, PARK_COMBAT, REPUTATION, SOCIAL, SUPPLIES, VISITORS } from './config'
 import { SPECIAL_MORPHS, type GenomeSystem, type MorphId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, type SpeciesId } from './speciesCatalog'
@@ -65,13 +65,16 @@ export interface ParkState {
   grantsClaimed: number
   tips: number
   naturalHatched: number
+  /** (L2·16) Apodos por especie y un único Favorito (insignia dorada en la tira y en la tarjeta). */
+  nicknames: Partial<Record<SpeciesId, string>>
+  favorite: SpeciesId | null
 }
 
 export type WalkerPose = 'walk' | 'idle' | 'eat' | 'roar'
 /** (15) Etapas de crecimiento. */
 export type GrowthStage = 'hatchling' | 'juvenile' | 'adult' | 'alpha'
 /** (14, 20) Conducta visible encima de la pose: dormir, beber, sacudirse, exhibirse y escenas. */
-export type WalkerAct = 'none' | 'sleep' | 'drink' | 'shake' | 'display' | 'stretch' | 'play' | 'perch' | 'pack'
+export type WalkerAct = 'none' | 'sleep' | 'drink' | 'shake' | 'display' | 'stretch' | 'play' | 'perch' | 'pack' | 'leap'
 /** (19) Burbujas de estado 12×12. */
 export type BubbleId = 'none' | 'drop' | 'heart' | 'note' | 'bolt' | 'zzz'
 
@@ -85,7 +88,10 @@ export interface ParkWalker {
   morph: MorphId
   /** (17) Dimorfismo sutil y (variación) patrón 0/1. */
   female: boolean
-  pattern: number
+  /** (L2·12) patternSeed 0–3: variación sutil por individuo (caché LRU de variantes). */
+  patternSeed: number
+  /** (L2·16) Es el Favorito (el primero de su recinto lleva la insignia dorada). */
+  fav: boolean
   act: WalkerAct
   bubble: BubbleId
   bubbleT: number
@@ -149,7 +155,7 @@ export function newParkState(): ParkState {
   return {
     level: 1, enclosures: {}, fundsEarned: 0, incidentsResolved: 0,
     supplies: { forage: SUPPLIES.cap * 0.6, protein: SUPPLIES.cap * 0.6, power: SUPPLIES.cap * 0.6 },
-    autoRestock: true, goodwill: 0, grantsClaimed: 0, tips: 0, naturalHatched: 0,
+    autoRestock: true, goodwill: 0, grantsClaimed: 0, tips: 0, naturalHatched: 0, nicknames: {}, favorite: null,
   }
 }
 
@@ -651,7 +657,8 @@ export class ParkSystem {
       const inc = this.incident
       inc.time += dt
       const e = this.state.enclosures[inc.species]
-      if (e && inc.kind !== 'breach') e.welfare = Math.max(5, e.welfare - INCIDENTS.drainPerSecond * dt)
+      const calm = this.genome && this.genome.has(inc.species, 'docile') ? 1 - GENOME.docile : 1
+      if (e && inc.kind !== 'breach') e.welfare = Math.max(5, e.welfare - INCIDENTS.drainPerSecond * calm * dt)
       // (F5·38) El Guardabosques acude antes que nadie: cuanto más fuerte, antes lo resuelve solo.
       const auto = PARK.incidentAutoSeconds / (1 + PARK.rangerAutoPerPower * Math.max(0, step.rangerPower))
       if (inc.time >= auto) this.resolveIncident(false)
@@ -697,6 +704,23 @@ export class ParkSystem {
     return this.shown
   }
 
+  /** (L2·16) Apodo del recinto (vacío lo borra). */
+  setNickname(id: SpeciesId, name: string): void {
+    const clean = cleanNickname(name)
+    if (clean) this.state.nicknames[id] = clean
+    else delete this.state.nicknames[id]
+  }
+
+  nickname(id: SpeciesId): string | null {
+    return this.state.nicknames[id] ?? null
+  }
+
+  /** (L2·16) Marca (o desmarca) el único Favorito del santuario. */
+  setFavorite(id: SpeciesId | null): void {
+    this.state.favorite = id !== null && this.state.favorite === id ? null : id
+    this.rosterDirty = true
+  }
+
   isExhibited(id: SpeciesId): boolean {
     return this.exhibited().includes(id)
   }
@@ -726,6 +750,7 @@ export class ParkSystem {
       const shown = nAdults + Math.min(1, e.babies)
       const alpha = this.hasAlpha(id)
       const babyStage = ParkSystem.babyStage(e)
+      const seedBase = SPECIES_IDS.indexOf(id)
       // Morfos repartidos entre los paseantes adultos (los raros de color van primero).
       let morphIdx = 0
       let morphLeft = e.morphs[0] ?? 0
@@ -747,7 +772,8 @@ export class ParkSystem {
           stage: baby ? babyStage : alpha && i === 0 ? 'alpha' : 'adult',
           morph,
           female: i % 2 === 1,
-          pattern: (i >> 1) & 1,
+          patternSeed: (i * 3 + seedBase) & 3,
+          fav: i === 0 && this.state.favorite === id,
           act: 'none',
           bubble: 'none',
           bubbleT: 0,
@@ -898,9 +924,20 @@ export class ParkSystem {
       w.act = 'perch'
       w.timer = randRange(this.rng, 4, 7)
     }
+    // (L2·14) Los acuáticos saltan fuera del agua de vez en cuando (los visitantes lo celebran).
+    if (diet === 'swimmer' && !w.baby && r2 < ETHOLOGY.leapChance) {
+      w.act = 'leap'
+      w.pose = 'roar'
+      w.timer = ETHOLOGY.leapSeconds
+    }
     if (w.bubbleT <= 0) this.moodBubble(w)
     // (8) Un rugido, una comida o una cría jugando: los visitantes cercanos reaccionan y dan propina.
     if (w.pose === 'roar' || w.pose === 'eat' || (w.baby && w.pose === 'walk')) this.wow(w.x)
+  }
+
+  /** (L2·14) Progreso 0–1 de un salto en curso (0 si no salta). */
+  static leapProgress(w: ParkWalker): number {
+    return w.act === 'leap' ? Math.min(1, Math.max(0, 1 - w.timer / ETHOLOGY.leapSeconds)) : 0
   }
 
   /** Clic en un paseante: ruge o come (los visitantes cercanos reaccionan). */
@@ -1004,7 +1041,29 @@ export function parsePark(v: unknown): ParkState {
   base.grantsClaimed = posInt(o['grantsClaimed'], 0, 0, 5)
   base.tips = num(o['tips'], 0, 0, 1e15)
   base.naturalHatched = posInt(o['naturalHatched'], 0, 0, 1e9)
+  // L2: apodos y Favorito (las partidas anteriores empiezan sin ellos).
+  const nick = asRec(o['nicknames'])
+  for (const id of SPECIES_IDS) {
+    const v = nick[id]
+    if (typeof v === 'string') {
+      const clean = cleanNickname(v)
+      if (clean) base.nicknames[id] = clean
+    }
+  }
+  const fav = o['favorite']
+  base.favorite = isSpeciesId(fav) ? fav : null
   return base
+}
+
+/** (L2·16) Apodo limpio: sin caracteres de control, espacios recortados y longitud máxima. */
+export function cleanNickname(v: string): string {
+  let out = ''
+  for (const ch of v) {
+    const c = ch.codePointAt(0) ?? 0
+    if (c < 32 || c === 127) continue
+    out += ch
+  }
+  return [...out.trim()].slice(0, NICKNAME_MAX).join('')
 }
 
 function num(v: unknown, fallback: number, min: number, max: number): number {

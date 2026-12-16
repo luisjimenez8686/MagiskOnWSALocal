@@ -64,6 +64,8 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
         })),
         starsLine(entry.stars),
         el('div', 'tb-small tb-fact', def.fact),
+        // (L2·18) Pureza genómica y morfos vistos X/4.
+        el('div', 'tb-small tb-strong', t('ui.album.genomeLine', { p: Math.floor(world.genome.purity(id)), n: morphsSeen(entry.morphs) })),
         paleoBlock(id),
       )
       body.append(defeatsBlock(id, entry.defeats, world.park.enclosure(id) !== undefined))
@@ -138,6 +140,12 @@ function defeatsBlock(id: SpeciesId, defeats: number, unlocked: boolean): HTMLDi
 }
 
 /** (22) Ficha paleontológica: periodo, longitud real, dieta, segundo dato y escala frente a una persona. */
+function morphsSeen(mask: number): number {
+  let n = 0
+  for (let m = mask & 15; m !== 0; m >>>= 1) n += m & 1
+  return n
+}
+
 function paleoBlock(id: SpeciesId): HTMLElement {
   const [period, meters] = PALEO[id]
   const box = el('div', 'tb-col')

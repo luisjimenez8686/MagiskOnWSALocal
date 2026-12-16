@@ -777,6 +777,36 @@ const ART: Readonly<Record<SpeciesId, DinoArt>> = {
   // ---- Fase 2
   baryonyx: { art: bp({ head: 5, snout: 10, slim: 0.9, tall: 1, tail: 24, arms: 'long', thumb: true, teeth: true, open: true, spots: 3, seed: 46 }), n: ['#5f7d4e', '#eadfc4', '#c2703a'], r: ['#3b5ba8', '#e6eefc', '#f2c72e'] },
   therizinosaurus: { art: bp({ head: 3, snout: 3, slim: 1.15, tall: 5, tail: 14, arms: 'long', thumb: true, feathers: true, neck: 5, seed: 47 }), n: ['#9a7650', '#f0e4cc', '#d9a441'], r: ['#e9e4dc', '#ffffff', '#e05a6a'] },
+  // ---- (L2·9) Marisma de Brea
+  ouranosaurus: { art: hadro({ head: 5, snout: 7, sail: true, thumb: true, spots: 3, seed: 51 }), n: ['#8a7a4a', '#efe6c6', '#c8502e'], r: ['#3d6fa8', '#e2ecf8', '#f5c542'] },
+  maiasaura: { art: hadro({ head: 6, snout: 6, crest: 'brow', spots: 4, seed: 52 }), n: ['#7d8a56', '#eef0d4', '#b0703a'], r: ['#b05ad0', '#f6e8fc', '#fde047'] },
+  psittacosaurus: { art: cera({ rx: 10, ry: 7, leg: 7, tail: 14, frill: 3, brow: 0, nose: 0, frillSpikes: 'none', spots: 3, seed: 53 }), n: ['#a88a52', '#f5ead0', '#5c4a2a'], r: ['#2fb39a', '#dcfcf2', '#f472b6'] },
+  irritator: { art: bp({ head: 4, snout: 9, slim: 0.85, tall: 1, tail: 22, arms: 'long', crest: 'brow', thumb: true, teeth: true, open: true, spots: 2, seed: 54 }), n: ['#6a6f3e', '#ebe5c2', '#d9883a'], r: ['#c23a5a', '#fde4ea', '#60e0f0'] },
+  lambeosaurus: { art: hadro({ crest: 'casque', seed: 55 }), n: ['#4f7a5e', '#e4f0e6', '#e6a23a'], r: ['#d4683a', '#fff1e6', '#3b82f6'] },
+  tupandactylus: { art: ptero({ span: 15, body: 4, head: 5, beak: 6, crest: 'tall', tail: 0, teeth: false, neck: 3 }), n: ['#6b8a4a', '#f1f5e4', '#e0472e'], r: ['#2a3f8f', '#dbe4fb', '#fbbf24'] },
+  suchomimus: { art: bp({ head: 5, snout: 11, slim: 0.95, tall: 2, tail: 26, arms: 'long', thumb: true, teeth: true, open: true, spots: 4, seed: 56 }), n: ['#7a6a42', '#efe4c6', '#3f6a8a'], r: ['#e8e2d6', '#ffffff', '#16a3b8'] },
+  postosuchus: { art: bp({ head: 6, snout: 8, slim: 1.05, tall: 0, lean: 1, tail: 24, arms: 'short', teeth: true, open: true, spots: 5, seed: 57 }), n: ['#6e4a36', '#e8d6be', '#a83a26'], r: ['#2f4f3a', '#cfe6d6', '#facc15'] },
+  deinocheirus: { art: bp({ head: 4, snout: 5, slim: 1.2, tall: 5, tail: 18, arms: 'long', bill: true, sail: true, thumb: true, feathers: true, neck: 5, seed: 58 }), n: ['#8a5a3a', '#f2e2c8', '#e0a03a'], r: ['#3a3a52', '#d6d6e8', '#f43f5e'] },
+  // ---- (L2·9) Meseta Helada
+  leaellynasaura: { art: bp({ head: 4, snout: 4, slim: 0.7, tall: 1, tail: 30, arms: 'short', bill: true, seed: 59 }), n: ['#8c96a3', '#f1f4f7', '#5a8ac0'], r: ['#e8c07a', '#fffaf0', '#c2410c'] },
+  ugrunaaluk: { art: hadro({ head: 6, snout: 7, spots: 3, seed: 60 }), n: ['#6f7e8a', '#eef2f5', '#3e5468'], r: ['#c8a46a', '#fbf4e4', '#b91c1c'] },
+  ornithomimus: { art: bp({ head: 3, snout: 5, slim: 0.8, tall: 4, tail: 20, arms: 'wing', bill: true, feathers: true, neck: 6, seed: 61 }), n: ['#b3a38a', '#f8f3ea', '#5d6d7e'], r: ['#5a3aa8', '#ede4fb', '#22d3ee'] },
+  alaskacephale: { art: bp({ head: 5, snout: 4, tall: 1, tail: 20, arms: 'short', crest: 'dome', spots: 2, seed: 62 }), n: ['#7c8a96', '#eef1f4', '#c9d6e2'], r: ['#a8452a', '#fde7dc', '#fde047'] },
+  edmontonia: { art: thy({ kind: 'nodo', rx: 14, ry: 8, leg: 6, seed: 63 }), n: ['#6a7468', '#e6ebe4', '#d2dccb'], r: ['#2a6fa8', '#dbeafe', '#f59e0b'] },
+  cryolophosaurus: { art: bp({ head: 5, snout: 6, slim: 0.9, tall: 1, tail: 22, arms: 'long', crest: 'helmet', teeth: true, open: true, spots: 2, seed: 64 }), n: ['#5f7896', '#e8eef5', '#e8a63a'], r: ['#d8d2c6', '#ffffff', '#e0392b'] },
+  nanuqsaurus: { art: bp({ head: 6, snout: 6, slim: 0.95, tall: 1, tail: 22, arms: 'tiny', feathers: true, teeth: true, open: true, spots: 3, seed: 65 }), n: ['#a89c8c', '#f6f2ea', '#4a5668'], r: ['#2b2f3a', '#a8b0c0', '#38bdf8'] },
+  muttaburrasaurus: { art: hadro({ head: 6, snout: 6, bill: false, thumb: true, crest: 'dome', seed: 66 }), n: ['#7a8f86', '#eaf2ee', '#b6553a'], r: ['#e0b050', '#fff8e6', '#7c3aed'] },
+  yutyrannus: { art: bp({ head: 7, snout: 7, slim: 1.05, tall: 2, tail: 24, arms: 'short', crest: 'casque', feathers: true, teeth: true, open: true, spots: 3, seed: 67 }), n: ['#e6e0d4', '#ffffff', '#c2410c'], r: ['#3a2f52', '#cfc6e6', '#22d3ee'] },
+  // ---- (L2·9) Picos de Ceniza
+  amargasaurus: { art: sau({ rx: 12, ry: 8, leg: 8, tail: 22, neck: 11, neckW: 6, spots: 3, seed: 68 }), n: ['#8a6a5a', '#f0e2d8', '#3a2a24'], r: ['#2a8a7a', '#d6f8f0', '#f59e0b'] },
+  majungasaurus: { art: bp({ head: 6, snout: 5, slim: 1, tall: 0, tail: 22, arms: 'tiny', crest: 'dome', teeth: true, open: true, spots: 3, seed: 69 }), n: ['#9a4a3a', '#f2d8c8', '#3a2a2a'], r: ['#e2e6ec', '#ffffff', '#f97316'] },
+  torvosaurus: { art: bp({ head: 7, snout: 7, slim: 1.05, tall: 1, tail: 24, arms: 'short', teeth: true, open: true, spots: 4, seed: 70 }), n: ['#6a5a52', '#ebe0d6', '#d0402a'], r: ['#2f6a3a', '#dcf5e2', '#facc15'] },
+  hatzegopteryx: { art: ptero({ span: 21, body: 6, head: 7, beak: 10, crest: 'back', tail: 0, teeth: false, neck: 4 }), n: ['#4a4650', '#ece8f0', '#e05a2a'], r: ['#e6dcc8', '#ffffff', '#7c3aed'] },
+  mapusaurus: { art: bp({ head: 7, snout: 8, slim: 1.05, tall: 2, tail: 26, arms: 'short', crest: 'brow', teeth: true, open: true, spots: 3, seed: 71 }), n: ['#8a5236', '#f4dcc4', '#2a2420'], r: ['#5a6a7e', '#e2e8f0', '#fde047'] },
+  saurophaganax: { art: bp({ head: 7, snout: 7, slim: 1.1, tall: 2, tail: 26, arms: 'long', crest: 'horns', teeth: true, open: true, spots: 4, seed: 72 }), n: ['#5a4a4a', '#e6dad6', '#f08a2a'], r: ['#b8c4d0', '#ffffff', '#dc2626'] },
+  dreadnoughtus: { art: sau({ rx: 16, ry: 10, leg: 9, tail: 26, neck: 15, neckW: 7, spots: 4, seed: 73 }), n: ['#6e6a64', '#eceae6', '#a8502e'], r: ['#3a5aa8', '#dbe6fb', '#fbbf24'] },
+  carcharodontosaurus: { art: bp({ head: 8, snout: 8, slim: 1.1, tall: 2, tail: 26, arms: 'short', crest: 'brow', teeth: true, open: true, spots: 5, seed: 74 }), n: ['#b0603a', '#f6dcc0', '#3a2a24'], r: ['#2a2a30', '#9a9aa8', '#ef4444'] },
+  argentinosaurus: { art: sau({ rx: 16, ry: 10, leg: 10, tail: 26, neck: 17, front: 1, neckW: 7, spots: 3, seed: 75 }), n: ['#7a6450', '#efe4d6', '#4a3a2e'], r: ['#d8c27a', '#fffbe6', '#b91c1c'] },
 }
 
 // ---------------------------------------------------------------- horneado

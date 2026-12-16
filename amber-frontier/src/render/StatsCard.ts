@@ -45,17 +45,30 @@ export function renderStatsCard(world: GameWorld): HTMLCanvasElement {
     ctx.fillText(t('card.level', { level: m.level }), 24 + i * 60, 126)
   })
 
-  // Especies del parque (silueta si aún no está).
-  SPECIES_IDS.forEach((id, i) => {
+  // Seis especies del parque (el Favorito primero, con insignia dorada y apodo); siluetas si faltan.
+  const fav = world.park.state.favorite
+  const owned = SPECIES_IDS.filter((id) => world.park.enclosure(id) !== undefined)
+  const pick = fav !== null && owned.includes(fav) ? [fav, ...owned.filter((id) => id !== fav)] : owned
+  const shown = [...pick, ...SPECIES_IDS.filter((id) => !owned.includes(id))].slice(0, 6)
+  shown.forEach((id, i) => {
     const has = world.park.enclosure(id) !== undefined
     const img = dinoPortrait(id, (world.park.enclosure(id)?.rare ?? 0) > 0)
     const x = 18 + (i % 3) * 80
-    const y = 144 + Math.floor(i / 3) * 60
+    const y = 144 + Math.floor(i / 3) * 62
     ctx.fillStyle = '#24312d'
-    ctx.fillRect(x, y, 76, 54)
+    ctx.fillRect(x, y, 76, 56)
+    const k = Math.min(1.5, 52 / img.height, 72 / img.width)
     ctx.globalAlpha = has ? 1 : 0.18
-    ctx.drawImage(img, x + (76 - img.width * 1.5) / 2, y + 52 - img.height * 1.5, img.width * 1.5, img.height * 1.5)
+    ctx.drawImage(img, x + (76 - img.width * k) / 2, y + 54 - img.height * k, img.width * k, img.height * k)
     ctx.globalAlpha = 1
+    if (has && id === fav) {
+      ctx.strokeStyle = '#fbbf24'
+      ctx.lineWidth = 2
+      ctx.strokeRect(x + 1, y + 1, 74, 54)
+      ctx.fillStyle = '#fbbf24'
+      ctx.font = `bold 10px ${FONT}`
+      ctx.fillText(`\u2605 ${world.park.nickname(id) ?? t('card.favorite')}`, x + 4, y + 12)
+    }
   })
 
   const rows: readonly (readonly [string, string])[] = [
