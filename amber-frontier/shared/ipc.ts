@@ -44,7 +44,66 @@ export const IpcChannel = {
   SteamSyncAchievements: 'steam:syncAchievements',
   /** renderer → main: Rich Presence. Payload: SteamRichPresence. */
   SteamSetRichPresence: 'steam:setRichPresence',
+  /** main → renderer: un ajuste cambiado desde la bandeja (el renderer lo guarda y lo devuelve por SyncSettings). Payload: TrayPref */
+  TrayPref: 'tray:pref',
 } as const
+
+/** (F6·45/46) Ajustes de ventana que también se cambian desde la bandeja. */
+export type WindowAnchor = 'full' | 'left' | 'center' | 'right'
+export const WINDOW_ANCHORS: readonly WindowAnchor[] = ['full', 'left', 'center', 'right']
+
+export interface WindowPrefs {
+  /** Franja compacta de 96 px en vez de 140. */
+  compact: boolean
+  anchor: WindowAnchor
+  /** Escala de la UI (1, 1.25, 1.5): agranda la zona del panel. */
+  uiScale: number
+  /** Ocultar mientras otra app está a pantalla completa (Windows). */
+  autoHideFullscreen: boolean
+  /** Vista Foco (true) o Diorama (false). */
+  focusView: boolean
+}
+
+export const DEFAULT_WINDOW_PREFS: WindowPrefs = { compact: false, anchor: 'full', uiScale: 1, autoHideFullscreen: true, focusView: false }
+
+/** Alto de la franja de juego en pantalla y del área reservada al panel. */
+export const STRIP_HEIGHT = 140
+export const COMPACT_STRIP_HEIGHT = 96
+export const PANEL_AREA = 280
+
+export function stripHeight(p: WindowPrefs): number {
+  return p.compact ? COMPACT_STRIP_HEIGHT : STRIP_HEIGHT
+}
+
+/** Alto total de la ventana: franja + panel escalado. */
+export function windowHeight(p: WindowPrefs): number {
+  return stripHeight(p) + Math.round(PANEL_AREA * p.uiScale)
+}
+
+export function sanitizeWindowPrefs(v: unknown): WindowPrefs {
+  const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
+  const d = DEFAULT_WINDOW_PREFS
+  const scale = o['uiScale']
+  return {
+    compact: typeof o['compact'] === 'boolean' ? o['compact'] : d.compact,
+    anchor: (WINDOW_ANCHORS as readonly unknown[]).includes(o['anchor']) ? (o['anchor'] as WindowAnchor) : d.anchor,
+    uiScale: scale === 1.25 || scale === 1.5 ? scale : 1,
+    autoHideFullscreen: typeof o['autoHideFullscreen'] === 'boolean' ? o['autoHideFullscreen'] : d.autoHideFullscreen,
+    focusView: typeof o['focusView'] === 'boolean' ? o['focusView'] : d.focusView,
+  }
+}
+
+/** Cambio pedido desde la bandeja. */
+export type TrayPref =
+  | { kind: 'focusView' | 'compact' | 'autoHideFullscreen'; value: boolean }
+  | { kind: 'anchor'; value: WindowAnchor }
+
+export function isTrayPref(v: unknown): v is TrayPref {
+  if (typeof v !== 'object' || v === null) return false
+  const o = v as Record<string, unknown>
+  if (o['kind'] === 'anchor') return (WINDOW_ANCHORS as readonly unknown[]).includes(o['value'])
+  return (o['kind'] === 'focusView' || o['kind'] === 'compact' || o['kind'] === 'autoHideFullscreen') && typeof o['value'] === 'boolean'
+}
 
 /** Estado de Steam visto desde el renderer (todo false/null sin Steam: modo offline silencioso). */
 export interface SteamStatusInfo {
@@ -136,6 +195,7 @@ export interface MainSettings {
   openAtLogin: boolean
   /** Idioma de la bandeja y los diálogos nativos (el renderer ya lo resolvió). */
   locale: Locale
+  window: WindowPrefs
 }
 
 /** API que el preload expone en `window.amberFrontier`. */
@@ -153,6 +213,8 @@ export interface AmberFrontierApi {
   pickMusicFiles(): Promise<string[]>
   readMusicFile(path: string): Promise<Uint8Array | null>
   onMusicToggle(listener: () => void): () => void
+  /** (F6·45/46) Ajuste cambiado desde la bandeja. */
+  onTrayPref(listener: (pref: TrayPref) => void): () => void
   /** Guardado en archivo (`userData/saves/`), listo para mapear a Steam Cloud. */
   loadSave(): Promise<SaveLoadResult>
   writeSave(json: string): Promise<SaveWriteResult>

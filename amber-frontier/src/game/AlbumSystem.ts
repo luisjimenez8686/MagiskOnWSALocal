@@ -22,6 +22,8 @@ export interface AlbumEntry {
   morphs: number
   /** (Combate F2) Ejemplares sometidos en combate (Élite +2, Jefe Apex +15). */
   defeats: number
+  /** (F6·47) Mejor puntuación de foto: 0 (sin foto) a 3 estrellas. */
+  stars: number
 }
 
 export interface AlbumState {
@@ -31,7 +33,7 @@ export interface AlbumState {
 }
 
 function newEntry(): AlbumEntry {
-  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, defeats: 0 }
+  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, defeats: 0, stars: 0 }
 }
 
 export function newAlbumState(): AlbumState {
@@ -40,6 +42,14 @@ export function newAlbumState(): AlbumState {
     totalPhotos: 0,
     photoFunds: 0,
   }
+}
+
+/**
+ * (F6·47) Estrellas de una foto: 1 base, +1 si el momento es especial (comer, rugir, lluvia) y +1
+ * con luz dorada (amanecer/atardecer) o durante la Ráfaga de la fotógrafa.
+ */
+export function photoStars(moment: PhotoMoment, goldenLight: boolean): number {
+  return 1 + (moment !== 'idle' ? 1 : 0) + (goldenLight ? 1 : 0)
 }
 
 export function momentOf(pose: DinoPose, raining: boolean): PhotoMoment {
@@ -58,11 +68,13 @@ export class AlbumSystem {
     return true
   }
 
-  photo(id: SpeciesId, value: number, moment: PhotoMoment): boolean {
+  photo(id: SpeciesId, value: number, moment: PhotoMoment, stars = 1): boolean {
     const e = this.state.entries[id]
     const isNew = this.see(id)
     e.photos++
-    e.moments |= 1 << PHOTO_MOMENTS.indexOf(moment)
+    if (stars > e.stars) e.stars = Math.min(3, stars)
+    const bit = PHOTO_MOMENTS.indexOf(moment)
+    if (bit >= 0) e.moments |= 1 << bit
     if (value > e.bestPhoto) {
       e.bestPhoto = value
       e.bestMoment = moment
@@ -99,6 +111,13 @@ export class AlbumSystem {
     return e.defeats
   }
 
+  /** Especies con foto de 3 estrellas. */
+  get threeStarCount(): number {
+    let n = 0
+    for (const id of SPECIES_IDS) if (this.state.entries[id].stars >= 3) n++
+    return n
+  }
+
   get seenCount(): number {
     let n = 0
     for (const id of SPECIES_IDS) if (this.state.entries[id].seen) n++
@@ -123,6 +142,8 @@ export function parseAlbum(v: unknown): AlbumState {
       moments: posInt(e['moments'], 0, 0, 15),
       morphs: posInt(e['morphs'], 0, 0, 15),
       defeats: posInt(e['defeats'], 0, 0, 1e9),
+      // Fotos de antes de la Fase 6: valen 1 estrella.
+      stars: posInt(e['stars'], posInt(e['photos'], 0, 0, 1e9) > 0 ? 1 : 0, 0, 3),
     }
   }
   base.totalPhotos = posInt(o['totalPhotos'], 0, 0, 1e12)

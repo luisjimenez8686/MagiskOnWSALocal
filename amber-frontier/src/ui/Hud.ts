@@ -26,8 +26,12 @@ export class Hud {
   private readonly enBar = bar('#38bdf8')
   private readonly autoUlt: HTMLButtonElement
   private readonly autoLvl: HTMLButtonElement
+  /** (F6·45) Diorama ⇄ Foco y (F6·48) chip de flujo. */
+  private readonly viewBtn: HTMLButtonElement
+  private readonly flowChip: HTMLSpanElement
+  private lastView = ''
 
-  constructor(parent: HTMLElement, private readonly world: GameWorld, onTablet: () => void) {
+  constructor(parent: HTMLElement, private readonly world: GameWorld, onTablet: () => void, private readonly setView: (focus: boolean) => void) {
     this.root = el('div', 'hud')
     this.tabletBtn = button('', onTablet, 'tablet', 'hud-btn hud-tablet')
     const fundsBox = el('span', 'hud-chip')
@@ -37,7 +41,9 @@ export class Hud {
     this.streak = el('span')
     streakBox.append(iconImg('flame'), this.streak)
     this.modeBtn = button('', () => world.toggleMode(), 'park', 'hud-btn')
-    this.leaderBtn = button('', () => world.rotateLeader(), 'rotate', 'hud-btn')
+    this.leaderBtn = button('', () => world.rotateLeader(), 'rotate', 'hud-btn hud-leader')
+    this.viewBtn = button('', () => this.toggleView(), undefined, 'hud-btn')
+    this.flowChip = el('span', 'hud-chip hud-flow hidden')
     this.pomoBtn = button('', () => this.togglePomodoro(), 'timer', 'hud-btn')
     this.waveChip = el('span', 'hud-chip hud-combat')
     this.waveText = el('span')
@@ -46,7 +52,7 @@ export class Hud {
     this.waveChip.append(this.waveText, this.hpBar.root, this.enBar.root)
     this.autoUlt = button('', () => world.setAutoUltimate(!world.expedition.state.autoUltimate), undefined, 'hud-btn hud-toggle')
     this.autoLvl = button('', () => world.setAutoAdvance(!world.expedition.state.autoAdvance), undefined, 'hud-btn hud-toggle')
-    this.root.append(this.tabletBtn, fundsBox, streakBox, this.modeBtn, this.leaderBtn, this.pomoBtn, this.waveChip, this.autoUlt, this.autoLvl)
+    this.root.append(this.tabletBtn, fundsBox, streakBox, this.modeBtn, this.leaderBtn, this.pomoBtn, this.flowChip, this.viewBtn, this.waveChip, this.autoUlt, this.autoLvl)
     parent.append(this.root)
     this.relabel()
   }
@@ -64,7 +70,14 @@ export class Hud {
     this.autoLvl.textContent = t('hud.autoLvl')
     this.autoLvl.title = t('hud.autoLvlTip')
     this.lastMode = ''
+    this.lastView = ''
+    this.flowChip.textContent = t('hud.flow')
+    this.flowChip.title = t('hud.flowTip')
     this.update()
+  }
+
+  private toggleView(): void {
+    this.setView(this.world.settings.viewMode !== 'focus')
   }
 
   private togglePomodoro(): void {
@@ -91,6 +104,15 @@ export class Hud {
     if (this.pomoBtn.lastChild?.textContent !== label) this.pomoBtn.replaceChildren(iconImg('timer'), document.createTextNode(label))
     this.pomoBtn.classList.toggle('active', p.state !== 'idle')
     this.pomoBtn.title = t(p.state === 'idle' ? 'ui.hud.focusStart' : 'ui.hud.focusCancel')
+    // (F6·45) El botón muestra la vista a la que se cambia.
+    const view = w.settings.viewMode
+    if (view !== this.lastView) {
+      this.lastView = view
+      this.viewBtn.textContent = t(view === 'focus' ? 'hud.toDiorama' : 'hud.toFocus')
+      this.viewBtn.title = t('hud.viewTip')
+      this.root.classList.toggle('focus', view === 'focus')
+    }
+    this.flowChip.classList.toggle('hidden', !w.flowActive)
     // Combate (siempre visible: la expedición sigue en segundo plano en el Modo Parque).
     const ex = w.expedition
     const sq = ex.squad

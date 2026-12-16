@@ -1,4 +1,5 @@
 import { Menu, Tray } from 'electron'
+import { WINDOW_ANCHORS, type WindowAnchor } from '../shared/ipc'
 import { t } from '../src/i18n'
 import { createTrayIcon } from './trayIcon'
 
@@ -18,6 +19,15 @@ export interface TrayActions {
   resetPosition(): void
   isHidden(): boolean
   toggleHidden(): void
+  /** (F6·45/46) Vista Foco, franja compacta, anclaje y ocultar con pantalla completa. */
+  isFocusView(): boolean
+  toggleFocusView(): void
+  isCompact(): boolean
+  toggleCompact(): void
+  anchor(): WindowAnchor
+  setAnchor(a: WindowAnchor): void
+  isAutoHide(): boolean
+  toggleAutoHide(): void
   displays(): DisplayOption[]
   selectDisplay(id: number): void
   /** Solo en desarrollo: abrir DevTools para inspeccionar (p. ej. localStorage). */
@@ -41,6 +51,19 @@ export class AppTray {
       { label: t('tray.mute'), type: 'checkbox', checked: a.isMuted(), click: () => a.toggleMute() },
       { label: t('tray.music'), click: () => a.toggleMusic() },
       { label: a.isHidden() ? t('tray.show') : t('tray.hide'), click: () => a.toggleHidden() },
+      { type: 'separator' },
+      { label: t('tray.focusView'), type: 'checkbox', checked: a.isFocusView(), click: () => a.toggleFocusView() },
+      { label: t('tray.compact'), type: 'checkbox', checked: a.isCompact(), click: () => a.toggleCompact() },
+      { label: t('tray.autoHide'), type: 'checkbox', checked: a.isAutoHide(), click: () => a.toggleAutoHide() },
+      {
+        label: t('tray.anchor'),
+        submenu: WINDOW_ANCHORS.map((id) => ({
+          label: t(`tray.anchor.${id}`),
+          type: 'radio' as const,
+          checked: a.anchor() === id,
+          click: () => a.setAnchor(id),
+        })),
+      },
       { label: t('tray.resetPosition'), click: () => a.resetPosition() },
       {
         label: t('tray.monitor'),

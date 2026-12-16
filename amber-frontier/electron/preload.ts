@@ -3,6 +3,9 @@ import { isLocale } from '../src/i18n/types'
 import {
   IpcChannel,
   isSteamStatus,
+  isTrayPref,
+  sanitizeWindowPrefs,
+  type TrayPref,
   STEAM_OFFLINE,
   type MainSettings,
   type SaveImportResult,
@@ -62,6 +65,7 @@ const api: AmberFrontierApi = {
       activityEnabled: settings.activityEnabled === true,
       openAtLogin: settings.openAtLogin === true,
       locale: isLocale(settings.locale) ? settings.locale : 'es',
+      window: sanitizeWindowPrefs(settings.window),
     })
   },
   onSetPaused: (listener) => subscribe(IpcChannel.SetPaused, (p) => p === true, listener),
@@ -79,6 +83,10 @@ const api: AmberFrontierApi = {
     return r instanceof Uint8Array ? r : null
   },
   onMusicToggle: (listener) => subscribe(IpcChannel.MusicToggle, () => undefined, () => listener()),
+  onTrayPref: (listener) =>
+    subscribe<TrayPref | null>(IpcChannel.TrayPref, (p) => (isTrayPref(p) ? p : null), (p) => {
+      if (p) listener(p)
+    }),
   loadSave: async () => toLoadResult(await ipcRenderer.invoke(IpcChannel.SaveLoad)),
   writeSave: async (json) => toWriteResult(await ipcRenderer.invoke(IpcChannel.SaveWrite, String(json))),
   writeSaveSync: (json) => toWriteResult(ipcRenderer.sendSync(IpcChannel.SaveWriteSync, String(json))),

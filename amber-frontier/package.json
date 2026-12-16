@@ -10,7 +10,8 @@
     "build": "npm run typecheck && vite build",
     "start": "electron .",
     "dist:win": "npm run build && electron-builder --win",
-    "icon": "node scripts/generate-icon.mjs"
+    "icon": "node scripts/generate-icon.mjs",
+    "build:demo": "npm run typecheck && AF_DEMO=1 vite build"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

@@ -13,9 +13,13 @@ export class PomodoroSystem {
   duration: number = POMODORO.defaultSeconds
   completed = 0
 
-  start(seconds: number, now: number): void {
+  /** Descanso que sigue al foco actual (s). */
+  private breakSeconds: number = POMODORO.breakSeconds
+
+  start(seconds: number, now: number, breakSeconds: number = POMODORO.breakSeconds): void {
     this.state = 'focus'
     this.duration = seconds
+    this.breakSeconds = breakSeconds
     this.endsAt = now + seconds * 1000
   }
 
@@ -41,7 +45,7 @@ export class PomodoroSystem {
     if (this.state === 'focus' && now >= this.endsAt) {
       this.state = 'break'
       this.completed++
-      const breakSeconds = this.duration <= POMODORO.testSeconds ? POMODORO.testSeconds : POMODORO.breakSeconds
+      const breakSeconds = this.duration <= POMODORO.testSeconds ? POMODORO.testSeconds : this.breakSeconds
       this.duration = breakSeconds
       this.endsAt = now + breakSeconds * 1000
       return 'completed'

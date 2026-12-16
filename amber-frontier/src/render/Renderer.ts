@@ -1,16 +1,17 @@
 import { t, type TranslationKey } from '../i18n'
-import { COMBAT, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
+import { COMBAT, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
 import type { GameEvent } from '../game/events/FxEvents'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import type { TrailEvent } from '../game/ExpeditionSystem'
 import type { BubbleId } from '../game/ParkSystem'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
-import { SPECIES } from '../game/speciesCatalog'
+import { SPECIES, vocalFamily } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { FieldArt } from './FieldArt'
 import { FieldVehicles } from './FieldVehicles'
 import { toonPass } from './backgrounds/toonPass'
 import { ParkRenderer } from './ParkRenderer'
+import { renderPostcard } from './Postcard'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { variantSheet } from './sprites/DinoVariants'
 import { fill, ooval, orect, ostroke, oval } from './sprites/hdDraw'
@@ -76,6 +77,11 @@ export class Renderer {
   private lastTime = 0
   /** Depuración: dibuja las cajas de clic. */
   debugHitboxes = false
+  /** (F6·49) Game feel: flash del obturador, ping de sonar y cáscaras al eclosionar (temporizadores). */
+  private shutter = 0
+  private sonar = 0
+  private crack = 0
+  private crackRare = false
 
   constructor() {
     this.icons = { track: trackIcon(), nest: nestIcon(), fossil: fossilIcon(false), amber: fossilIcon(true), bubbles: bubbleTrailIcon(), ammonite: ammoniteIcon() }
@@ -85,6 +91,12 @@ export class Renderer {
   /** Eventos de presentación (los vacía main.ts cada frame). */
   onEvent(e: GameEvent): void {
     if (e.type === 'rescue' || e.type === 'complete' || e.type === 'hatch') this.cheer = 1.6
+    if (e.type === 'photo') this.shutter = FEEL.shutterSeconds
+    else if (e.type === 'sonar') this.sonar = FEEL.sonarSeconds
+    else if (e.type === 'hatch') {
+      this.crack = 1
+      this.crackRare = e.rare
+    }
   }
 
   draw(ctx: CanvasRenderingContext2D, w: GameWorld): void {
@@ -93,36 +105,106 @@ export class Renderer {
     this.lastTime = w.time
     if (this.cheer > 0) this.cheer -= dt
     if (this.bossBanner > 0) this.bossBanner = Math.max(0, this.bossBanner - dt)
+    if (this.shutter > 0) this.shutter = Math.max(0, this.shutter - dt)
+    if (this.sonar > 0) this.sonar = Math.max(0, this.sonar - dt)
+    if (this.crack > 0) this.crack = Math.max(0, this.crack - dt * 1.4)
     const s = w.settings
+    // (F6·45) Modo Foco: solo suelo y personajes (sin cielo, clima, ambiente ni diálogos).
+    const focus = s.viewMode === 'focus'
+    const scenery0 = focus ? 'ground' : s.sceneryMode
+    const weatherOn = s.weatherEnabled && !focus
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, width, GAME_HEIGHT)
-    ctx.translate(w.shake.offsetX, w.shake.offsetY)
+    if (s.screenShake) ctx.translate(w.shake.offsetX, w.shake.offsetY + this.footstep(w))
     const phase = w.dayNight.phase
     const scenery = s.sceneryOpacity
     if (w.mode === 'expedition') {
-      this.bg.draw(ctx, w.expedition.biome, phase, w.expedition.distance, width, s.sceneryMode, scenery)
-      this.night.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
+      this.bg.draw(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery)
+      if (!focus) this.night.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
       this.terrain.draw(ctx, w.terrain.spots, w.time, phase)
-      if (s.weatherEnabled) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
+      if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       this.drawExpedition(ctx, w)
-      this.bg.drawNear(ctx, w.expedition.biome, phase, w.expedition.distance, width, s.sceneryMode, scenery)
-      this.night.drawFront(ctx, w.expedition.biome, phase, w.time, width, w.specialistX(0), GROUND_Y - SPEC_FOOT + HELMET_HEAD_Y - 4)
+      this.bg.drawNear(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery)
+      if (!focus) this.night.drawFront(ctx, w.expedition.biome, phase, w.time, width, w.specialistX(0), GROUND_Y - SPEC_FOOT + HELMET_HEAD_Y - 4)
+      if (this.sonar > 0) this.drawSonar(ctx, w.specialistX(0) + 26, GROUND_Y - 70)
     } else if (s.parkView === 'safari') {
       this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart, this.helmet)
-      if (s.weatherEnabled) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
+      if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       const inc = w.park.incident
       if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
     } else {
-      this.bg.draw(ctx, 'park', phase, 0, width, s.sceneryMode, scenery, w.park.state.level)
-      if (s.sceneryMode === 'full') this.park.drawBack(ctx, w.park, w.incubator, phase, w.time, width)
-      if (s.weatherEnabled) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
+      this.bg.draw(ctx, 'park', phase, 0, width, scenery0, scenery, w.park.state.level)
+      if (scenery0 === 'full') this.park.drawBack(ctx, w.park, w.incubator, phase, w.time, width)
+      if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       this.drawPark(ctx, w)
     }
-    this.drawAmbient(ctx, w)
+    if (this.crack > 0 && w.mode === 'park') this.drawEggCrack(ctx, 70, GROUND_Y - 14)
+    if (!focus) this.drawAmbient(ctx, w)
     this.drawParticles(ctx, w)
     this.drawFloats(ctx, w)
     ctx.setTransform(1, 0, 0, 1, 0, 0)
+    // Flash del obturador: toda la franja, sin sacudida.
+    if (this.shutter > 0) {
+      ctx.globalAlpha = FEEL.shutterAlpha * (this.shutter / FEEL.shutterSeconds)
+      ctx.fillStyle = '#fffbeb'
+      ctx.fillRect(0, 0, width, GAME_HEIGHT)
+      ctx.globalAlpha = 1
+    }
     this.drawToasts(ctx, w, width)
+  }
+
+  /** (F6·47) Postal del Santuario para exportar (no se llama por frame). */
+  postcard(w: GameWorld): HTMLCanvasElement {
+    return renderPostcard(w, this.bg, this.dolls)
+  }
+
+  // ---------------------------------------------------------------- (F6·49) game feel
+
+  /** Pisada de saurópodo en el Parque: golpe vertical corto cada FEEL.footstepEvery s. */
+  private footstep(w: GameWorld): number {
+    if (w.mode !== 'park' || !this.hasSauropod(w)) return 0
+    const p = (w.time % FEEL.footstepEvery) / FEEL.footstepEvery
+    return p < 0.12 ? Math.round(FEEL.footstepShake * (1 - p / 0.12)) : 0
+  }
+
+  private hasSauropod(w: GameWorld): boolean {
+    if (w.settings.parkView === 'safari') {
+      for (const d of w.safari.dinos) if (d.station < 0 && vocalFamily(d.species) === 'sauropod') return true
+      return false
+    }
+    for (const wk of w.park.walkers) if (wk.stage !== 'hatchling' && wk.pose === 'walk' && vocalFamily(wk.species) === 'sauropod') return true
+    return false
+  }
+
+  /** Anillos de sonar que se expanden desde el dron (dos ondas desfasadas). */
+  private drawSonar(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const k = 1 - this.sonar / FEEL.sonarSeconds
+    ctx.lineWidth = 1
+    for (let i = 0; i < 2; i++) {
+      const p = k - i * 0.25
+      if (p <= 0 || p >= 1) continue
+      ctx.globalAlpha = (1 - p) * 0.8
+      ctx.strokeStyle = '#67e8f9'
+      ctx.beginPath()
+      ctx.arc(x, y, 4 + p * FEEL.sonarRadius, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** Cáscaras del huevo que saltan en abanico (trayectoria analítica, sin estado por pieza). */
+  private drawEggCrack(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const tt = 1 - this.crack
+    ctx.globalAlpha = Math.min(1, this.crack * 2)
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI * (0.15 + 0.7 * (i / 7))
+      const v = 34 + (i % 3) * 10
+      const sx = Math.round(x + Math.cos(a) * v * tt)
+      const sy = Math.round(y - Math.sin(a) * v * tt + 60 * tt * tt)
+      fill(ctx, sx, sy, i % 2 === 0 ? 3 : 2, 2, this.crackRare ? '#e9d5ff' : '#fef3c7')
+      fill(ctx, sx, sy + 2, 2, 1, this.crackRare ? '#a855f7' : '#d6b37a')
+    }
+    ctx.globalAlpha = 1
   }
 
   // ---------------------------------------------------------------- expedición
@@ -183,7 +265,7 @@ export class Renderer {
     if (w.hasDrone && !underwater) this.vehicles.drawDrone(ctx, w.specialistX(0) + 26, w.time, w.droneSweep)
     // (F5·43) Burbuja de diálogo del que habla.
     const bt = w.banter
-    if (bt.left > 0 && w.settings.banter) {
+    if (bt.left > 0 && w.settings.banter && w.settings.viewMode !== 'focus') {
       const slot = order.indexOf(bt.who)
       const key = BANTER_KEYS[bt.who][bt.line - 1]
       if (slot >= 0 && key) this.vehicles.drawBubble(ctx, t(key), w.specialistX(slot), GROUND_Y - SPEC_FOOT - 8, SPECIALIST_COLOR[bt.who])

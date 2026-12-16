@@ -1,5 +1,8 @@
 import { en } from './locales/en'
 import { es } from './locales/es'
+import { de } from './locales/de'
+import { fr } from './locales/fr'
+import { pt } from './locales/pt'
 import { isLocale, LOCALES, type PartialDictionary, type Locale, type TranslationKey, type TranslationParams } from './types'
 
 /**
@@ -10,7 +13,7 @@ import { isLocale, LOCALES, type PartialDictionary, type Locale, type Translatio
 export { isLocale, LOCALE_INFO, LOCALES, type Locale, type TranslationKey, type TranslationParams } from './types'
 
 /** Español es la base (define las claves); inglés está completo y sirve de respaldo para los demás. */
-const DICTIONARIES: Readonly<Record<Locale, PartialDictionary>> = { es, en }
+const DICTIONARIES: Readonly<Record<Locale, PartialDictionary>> = { es, en, pt, fr, de }
 
 let current: Locale = 'es'
 const listeners = new Set<(locale: Locale) => void>()

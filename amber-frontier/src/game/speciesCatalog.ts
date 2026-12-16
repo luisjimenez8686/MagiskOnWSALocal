@@ -170,8 +170,22 @@ export function isSpeciesId(v: unknown): v is SpeciesId {
   return typeof v === 'string' && (SPECIES_IDS as readonly string[]).includes(v)
 }
 
+/**
+ * (F6·50) Modo daltónico: cada rareza lleva además una forma (círculo, triángulo, cuadrado, rombo,
+ * estrella), así no depende solo del color. Lo activa la UI desde Ajustes.
+ */
+export const RARITY_MARK: Readonly<Record<Rarity, string>> = { common: '\u25CB', uncommon: '\u25B3', rare: '\u25C7', legendary: '\u2605' }
+let rarityMarks = false
+export function setRarityMarks(on: boolean): void {
+  rarityMarks = on
+}
+export function rarityMarksOn(): boolean {
+  return rarityMarks
+}
+
 export function rarityName(r: Rarity): string {
-  return t(`rarity.${r}` as TranslationKey)
+  const name = t(`rarity.${r}` as TranslationKey)
+  return rarityMarks ? `${RARITY_MARK[r]} ${name}` : name
 }
 
 export function dietName(d: Diet): string {

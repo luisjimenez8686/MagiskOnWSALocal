@@ -42,6 +42,13 @@ export const PROGRESSIONS: readonly (readonly ChordName[])[] = [
   ['Dm', 'F', 'C', 'Am'],
 ]
 
+/** (F6·49) Exploración: progresiones más abiertas y un punteo sincopado que sube (sensación de avance). */
+export const EXPLORE_PROGRESSIONS: readonly (readonly ChordName[])[] = [
+  ['F', 'G', 'Am', 'C'],
+  ['Dm', 'G', 'C', 'F'],
+]
+export type MusicMood = 'park' | 'explore'
+
 export interface LuteNote {
   /** Tiempo dentro del compás, en pulsos (0..3.5). */
   beat: number
@@ -78,16 +85,18 @@ export function bpmFor(night: boolean): number {
  * Compás `bar` (0..∞): arpegio suave del acorde con alguna nota de paso, nunca agudo.
  * La progresión cambia cada 4 compases (alterna entre las dos).
  */
-export function composeBar(rng: Rng, bar: number): BarPlan {
-  const prog = PROGRESSIONS[Math.floor(bar / 4) % PROGRESSIONS.length] ?? PROGRESSIONS[0] ?? ['Dm']
+export function composeBar(rng: Rng, bar: number, mood: MusicMood = 'park'): BarPlan {
+  const list = mood === 'explore' ? EXPLORE_PROGRESSIONS : PROGRESSIONS
+  const prog = list[Math.floor(bar / 4) % list.length] ?? PROGRESSIONS[0] ?? ['Dm']
   const chord = prog[bar % 4] ?? 'Dm'
   const tones = CHORDS[chord]
   const root = tones[0] ?? 0
   const notes: LuteNote[] = []
-  // Patrón de 8 corcheas con silencios: suena a punteo relajado.
-  const pattern = [0, 1, 2, 1, 2, 3, 1, 2]
+  // Patrón de 8 corcheas con silencios: punteo relajado (parque) o arpegio que sube (exploración).
+  const pattern = mood === 'explore' ? EXPLORE_PATTERN : PARK_PATTERN
+  const rest = mood === 'explore' ? 0.22 : 0.32
   for (let i = 0; i < 8; i++) {
-    if (i > 0 && rng() < 0.32) continue
+    if (i > 0 && rng() < rest) continue
     const slot = pattern[i] ?? 0
     let degree = slot === 3 ? root + 7 : (tones[slot % 3] ?? root)
     if (rng() < 0.12) degree += rng() < 0.5 ? 1 : -1 // nota de paso
@@ -102,6 +111,9 @@ export function composeBar(rng: Rng, bar: number): BarPlan {
   if (rng() < 0.25) notes.push({ beat: 3, midi: Math.min(81, degreeToMidi((tones[2] ?? 4) + 7) + 12), length: 1, velocity: 0.35 })
   return { chord, droneRoot: degreeToMidi(root, 38), notes }
 }
+
+const PARK_PATTERN: readonly number[] = [0, 1, 2, 1, 2, 3, 1, 2]
+const EXPLORE_PATTERN: readonly number[] = [0, 2, 1, 3, 2, 1, 3, 2]
 
 /** Cadencia de 3 notas de arpa/campana al invocar al Jefe Pomodoro (A4 → C5 → D5). */
 export const POMODORO_CADENCE: readonly { midi: number; at: number }[] = [

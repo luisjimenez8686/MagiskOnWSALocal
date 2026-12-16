@@ -1,6 +1,6 @@
 import './style.css'
 import './ui/ui.css'
-import { STEAM_OFFLINE } from '../shared/ipc'
+import { STEAM_OFFLINE, stripHeight, type TrayPref, type WindowPrefs } from '../shared/ipc'
 import { AmbientSoundscape } from './audio/AmbientSoundscape'
 import { MusicPlayer } from './audio/MusicPlayer'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
@@ -9,6 +9,7 @@ import { MusicSystem, trackNameFromPath, type MusicTrack } from './game/audio/Mu
 import { GAME_HEIGHT, HIDDEN_TICK_MS, SAVE } from './game/config'
 import type { GameEvent as FxEvent } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
+import { setRarityMarks } from './game/speciesCatalog'
 import { parseSaveText } from './game/SaveSystem'
 import type { Settings } from './game/Settings'
 import { BIOMES } from './game/world/biomes'
@@ -16,9 +17,10 @@ import { getLocale, LOCALE_INFO, onLocaleChange, resolveLocale, setLocale, t } f
 import { ClickThroughController } from './input/ClickThroughController'
 import { PointerInput } from './input/PointerInput'
 import { createSaveStore } from './platform/SaveStore'
-import { createSteamBridge, type SteamSource } from './platform/SteamBridge'
+import { createPlatformBridge, type PlatformSource } from './platform/PlatformBridge'
 import { Renderer } from './render/Renderer'
 import { renderStatsCard } from './render/StatsCard'
+import { Coach } from './ui/Coach'
 import { Hud } from './ui/Hud'
 import { Tablet } from './ui/Tablet'
 import type { UiActions } from './ui/types'
@@ -30,7 +32,6 @@ import type { UiActions } from './ui/types'
 const found = document.querySelector<HTMLCanvasElement>('#game')
 if (!found) throw new Error('Falta #game en index.html')
 const canvas: HTMLCanvasElement = found
-canvas.style.height = `${GAME_HEIGHT}px`
 const ctx2d = canvas.getContext('2d')
 if (!ctx2d) throw new Error('Canvas 2D no disponible')
 const ctx: CanvasRenderingContext2D = ctx2d
@@ -41,7 +42,8 @@ const saveStore = createSaveStore(bridge, window.localStorage, SAVE.key)
 const world = new GameWorld()
 const renderer = new Renderer()
 // Depuración local: `?debug` expone el mundo en la consola (nunca en uso normal).
-if (new URLSearchParams(location.search).has('debug')) (window as unknown as { amberDebug: GameWorld }).amberDebug = world
+const DEBUG = new URLSearchParams(location.search).has('debug')
+if (DEBUG) (window as unknown as { amberDebug: GameWorld }).amberDebug = world
 const loaded = parseSaveText((await saveStore.load()).text)
 if (loaded) world.load(loaded, Date.now())
 setLocale(resolveLocale(world.settings.locale, navigator.language))
@@ -53,9 +55,24 @@ function saveText(): string {
 function persist(): void {
   saveStore.write(saveText())
 }
+function windowPrefsOf(s: Settings): WindowPrefs {
+  return { compact: s.compact, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus' }
+}
 const syncMain = (): void => {
   const s = world.settings
-  bridge?.syncSettings({ muted: s.muted, activityEnabled: s.activityEnabled, openAtLogin: s.openAtLogin, locale: getLocale() })
+  bridge?.syncSettings({ muted: s.muted, activityEnabled: s.activityEnabled, openAtLogin: s.openAtLogin, locale: getLocale(), window: windowPrefsOf(s) })
+}
+/** (F6·46/50) Alto visible de la franja (140 o 96 px) y escala de la UI, como variables CSS. */
+let strip = GAME_HEIGHT
+function applyLayout(): void {
+  const s = world.settings
+  strip = stripHeight(windowPrefsOf(s))
+  const root = document.documentElement.style
+  root.setProperty('--strip', `${strip}px`)
+  root.setProperty('--ui-scale', String(s.uiScale))
+  canvas.style.height = `${strip}px`
+  setRarityMarks(s.colorblind)
+  resize()
 }
 
 // ---------- Audio ----------
@@ -77,9 +94,11 @@ function soundFor(e: FxEvent): SoundName | null {
     case 'click': return 'click'
     case 'track': return 'pickup'
     case 'dna': return 'pickup'
-    case 'photo': return 'parry'
+    case 'photo': return 'shutter'
+    case 'sonar': return 'sonar'
+    case 'flow': return 'flow'
     case 'rescue': return 'loot'
-    case 'hatch': return e.rare ? 'questReady' : 'build'
+    case 'hatch': return 'eggCrack'
     case 'levelUp': return 'levelUp'
     case 'ability': return ABILITY_SOUND[e.id] ?? null
     case 'incident': return 'telegraph'
@@ -100,12 +119,13 @@ function applySettings(): void {
   music.applyPrefs(s)
   renderer.debugHitboxes = s.debugHitboxes
   if (s.muted || s.musicMuted) music.pause()
+  applyLayout()
 }
 
 // ---------- Steam ----------
-const steam = createSteamBridge(bridge)
+const steam = createPlatformBridge(bridge)
 const achievementListeners: ((id: string) => void)[] = []
-const steamSource: SteamSource = {
+const steamSource: PlatformSource = {
   unlockedAchievements: () => world.achievements.list(),
   onAchievement: (fn) => achievementListeners.push(fn),
   presence: () => {
@@ -122,6 +142,7 @@ const steamSource: SteamSource = {
 void steam.attach(steamSource)
 
 // ---------- UI: Tableta de Campo + HUD ----------
+if (DEBUG) (window as unknown as { amberSetSettings: typeof changeSettings }).amberSetSettings = changeSettings
 function changeSettings(patch: Partial<Settings>): void {
   const prevLocale = world.settings.locale
   world.settings = { ...world.settings, ...patch }
@@ -149,6 +170,19 @@ async function importSave(): Promise<void> {
   tablet.rebuild()
   hud.relabel()
   world.toasts.push(t('toast.imported'), '', '#f59e0b', 4)
+}
+
+function savePngTo(url: string, name: string, toastKey: 'toast.cardSaved' | 'toast.postcardSaved'): void {
+  if (bridge) {
+    void bridge.savePng(url, name).then((ok) => {
+      if (ok) world.toasts.push(t(toastKey), '', '#f59e0b', 3)
+    })
+  } else {
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    a.click()
+  }
 }
 
 function cardDataUrl(): string {
@@ -191,22 +225,40 @@ const actions: UiActions = {
       tablet.rebuild()
     })
   },
+  exportPostcard: () => savePngTo(renderer.postcard(world).toDataURL('image/png'), 'amber-frontier-postal.png', 'toast.postcardSaved'),
+  tabletOpened: () => world.onboard('tablet'),
   steamStatus: () => (bridge ? steam.status : STEAM_OFFLINE),
   desktop: bridge !== undefined,
 }
 
-const hud = new Hud(uiRoot, world, () => tablet.toggle())
-const tablet = new Tablet(uiRoot, { world, actions }, (open) => hud.setTabletOpen(open))
+const hud = new Hud(uiRoot, world, () => tablet.toggle(), (focus) => changeSettings({ viewMode: focus ? 'focus' : 'diorama' }))
+const tablet = new Tablet(uiRoot, { world, actions }, (open) => {
+  hud.setTabletOpen(open)
+  if (open) actions.tabletOpened()
+})
+const coach = new Coach(uiRoot, world)
 onLocaleChange((l) => {
   document.documentElement.lang = LOCALE_INFO[l].htmlLang
   tablet.rebuild()
   hud.relabel()
+  coach.relabel()
 })
 
 applySettings()
 rebuildTracks()
 syncMain()
 if (!world.settings.muted && !world.settings.musicMuted) music.play()
+// (F6·45/46) Ajustes de ventana desde la bandeja: se aplican y guardan aquí y vuelven al proceso principal.
+if (typeof bridge?.onTrayPref === 'function') {
+  bridge.onTrayPref((p: TrayPref) => {
+    if (p.kind === 'anchor') changeSettings({ anchor: p.value })
+    else if (p.kind === 'focusView') changeSettings({ viewMode: p.value ? 'focus' : 'diorama' })
+    else if (p.kind === 'compact') changeSettings({ compact: p.value })
+    else changeSettings({ autoHideFullscreen: p.value })
+    tablet.rebuild()
+    hud.relabel()
+  })
+}
 if (typeof bridge?.onMusicToggle === 'function') {
   bridge.onMusicToggle(() => {
     music.applyPrefs(world.settings)
@@ -221,8 +273,10 @@ if (world.offlineReport && world.offlineReport.defeats > 0) {
 
 // ---------- Entrada y click-through ----------
 const clickThrough = new ClickThroughController((interactive) => bridge?.setInteractive(interactive))
-const gameTop = (): number => window.innerHeight - GAME_HEIGHT
-clickThrough.addHitTester((x, y) => y >= gameTop() && world.isInteractiveAt(x, y - gameTop()))
+const gameTop = (): number => window.innerHeight - strip
+/** Pantalla → coordenadas lógicas de la franja (en modo compacto la franja de 140 px se ve a 96). */
+const toGame = (): number => GAME_HEIGHT / strip
+clickThrough.addHitTester((x, y) => y >= gameTop() && world.isInteractiveAt(x * toGame(), (y - gameTop()) * toGame()))
 new PointerInput(canvas, (x, y) => world.click(x, y))
 bridge?.onActivityPulse(() => world.activityPulse())
 
@@ -260,6 +314,7 @@ const loop = new GameLoop({
     if (uiTimer >= 0.25) {
       uiTimer = 0
       hud.update()
+      coach.update()
       tablet.tick()
     }
     audioTimer += dt
@@ -278,6 +333,7 @@ function tickAudio(): void {
   const s = world.settings
   music.applyPrefs(s)
   music.syncPomodoro(world.pomodoro.state)
+  musicPlayer.mood = world.mode === 'expedition' ? 'explore' : 'park'
   musicPlayer.sync(music, world.dayNight.isNight, s.muted || paused)
   soundscape.update({
     biome: world.mode === 'park' ? 'park' : world.expedition.biome,
@@ -291,7 +347,7 @@ function tickAudio(): void {
 }
 
 function resize(): void {
-  canvas.width = window.innerWidth
+  canvas.width = Math.round(window.innerWidth * (GAME_HEIGHT / strip))
   canvas.height = GAME_HEIGHT
   ctx.imageSmoothingEnabled = false
   world.resize(canvas.width)

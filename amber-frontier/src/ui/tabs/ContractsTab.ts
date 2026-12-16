@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../../i18n'
-import { PRESTIGE } from '../../game/config'
+import { PRESTIGE, PRODUCTIVITY } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import { FOSSILS_PER_EGG } from '../../game/GameWorld'
 import { bar, button, el, section, setDisabled, setText } from '../dom'
@@ -13,6 +13,32 @@ function clock(ms: number): string {
 /** (9) Contratos de Campo y (11) Nueva Reserva. */
 export const renderContractsTab: TabRender = (root, { world }) => {
   const cs = world.contracts
+  // (F6·48) Tres tareas del día (iguales para todos; cambian a medianoche).
+  const daily = section(t('ui.daily.title'), 'timer')
+  const dailyNote = el('div', 'tb-small tb-muted')
+  daily.append(dailyNote)
+  const dailyRows: (() => void)[] = []
+  const r = world.routine
+  r.state.tasks.forEach((task, i) => {
+    const row = el('div', 'tb-daily')
+    const body = el('div', 'tb-grow tb-col')
+    const label = el('div', 'tb-small tb-strong', t(`daily.${task.kind}`, { n: task.target }))
+    const prog = el('div', 'tb-small tb-muted')
+    const b = bar('#86efac')
+    body.append(label, prog, b.root)
+    const btn = button(t('ui.contracts.claim'), () => world.claimDaily(i), 'trophy')
+    row.append(body, btn)
+    daily.append(row)
+    dailyRows.push(() => {
+      b.set(task.progress / task.target)
+      setText(prog, `${formatNumber(task.progress)} / ${formatNumber(task.target)}`)
+      row.classList.toggle('done', task.claimed)
+      if (task.claimed) setText(btn, t('ui.contracts.done'))
+      setDisabled(btn, task.claimed || task.progress < task.target)
+    })
+  })
+  if (r.state.tasks.length === 0) daily.append(el('div', 'tb-small tb-muted', t('ui.daily.none')))
+  root.append(daily)
   const sec = section(t('ui.contracts.title'), 'trophy')
   const rotate = el('div', 'tb-small tb-muted')
   const wallet = el('div', 'tb-small tb-strong')
@@ -58,6 +84,8 @@ export const renderContractsTab: TabRender = (root, { world }) => {
   root.append(pre)
 
   return () => {
+    setText(dailyNote, t('ui.daily.note', { n: formatNumber(world.dailyReward()), xp: PRODUCTIVITY.dailyXp, done: r.state.tasksDone }))
+    for (const d of dailyRows) d()
     setText(rotate, t('ui.contracts.rotate', { t: clock(cs.msToRotate(Date.now())) }))
     setText(wallet, t('ui.contracts.wallet', { f: cs.state.fossils, m: cs.state.medals }))
     for (const r of rows) r()

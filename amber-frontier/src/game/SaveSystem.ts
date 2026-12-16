@@ -13,6 +13,7 @@ import { DEFAULT_SETTINGS, parseSettings, type Settings } from './Settings'
 import { parseTeam, type TeamState } from './SpecialistSystem'
 import { parseContracts, type ContractState } from './sanctuary/ContractSystem'
 import { parsePrestige, type PrestigeState } from './sanctuary/Prestige'
+import { parseRoutine, type RoutineState } from './progression/Routine'
 
 /**
  * Guardado de Amber Frontier (partida limpia: nada se hereda de Taskbar Hero).
@@ -54,6 +55,10 @@ export interface SaveData {
   atlas: AtlasState
   /** v7: guardarropa cosmético (Fase 5; sobrevive a la Nueva Reserva). */
   wardrobe: WardrobeState
+  /** v8: tutorial, tareas diarias y flujo (Fase 6). */
+  routine: RoutineState
+  /** v8: guardado por la versión demo (se transfiere tal cual a la completa). */
+  demo: boolean
 }
 
 export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
@@ -94,6 +99,9 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     resources: parseResources(o['resources']),
     atlas: parseAtlas(o['atlas']),
     wardrobe: parseWardrobe(o['wardrobe']),
+    // Sin `routine` y con versión < 8 es una partida anterior al tutorial: no se repite.
+    routine: parseRoutine(o['routine'], o['routine'] === undefined && o['version'] < 8),
+    demo: o['demo'] === true,
   }
 }
 

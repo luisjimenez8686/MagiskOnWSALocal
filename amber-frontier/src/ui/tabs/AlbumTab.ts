@@ -1,10 +1,10 @@
 import { t, type TranslationKey } from '../../i18n'
 import { ACHIEVEMENT_IDS, achievementName, achievementText } from '../../game/progression/AchievementSystem'
-import { dietName, PALEO, periodName, rarityName, RARITY_COLOR, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
+import { dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_COLOR, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank, unlockDefeats } from '../../game/combat/Combat'
-import { bar, el, section } from '../dom'
+import { bar, button, el, section } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
 import type { TabRender } from '../types'
 import { UNIQUE_DEFS, UNIQUE_TIER_COLOR } from '../../game/progression/UniqueSystem'
@@ -17,10 +17,17 @@ let remembered: SpeciesId | null = null
  * Álbum: cuadrícula de retratos de las 33 especies; al tocar una se muestra su ficha (fotos, mejor
  * momento, dato) encima de la cuadrícula. Después, los logros. Se reconstruye con el progreso.
  */
-export const renderAlbumTab: TabRender = (root, { world }) => {
+export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   const album = world.album.state
   const head = section(t('ui.album.title', { seen: world.album.seenCount, total: SPECIES_IDS.length }), 'album')
   head.append(el('div', 'tb-small tb-muted', t('ui.album.photos', { n: album.totalPhotos })))
+  // (F6·47) Estrellas y postal.
+  const starRow = el('div', 'tb-row tb-wrap')
+  starRow.append(
+    el('div', 'tb-small tb-grow', t('ui.album.starsLine', { n: world.album.threeStarCount, total: SPECIES_IDS.length })),
+    button(t('ui.album.postcard'), () => actions.exportPostcard(), 'camera'),
+  )
+  head.append(starRow, el('div', 'tb-small tb-muted', t('ui.album.starsHint')))
   const detail = el('div', 'tb-card')
   head.append(detail)
   const grid = el('div', 'tb-grid')
@@ -55,6 +62,7 @@ export const renderAlbumTab: TabRender = (root, { world }) => {
           photos: entry.photos, best: Math.round(entry.bestPhoto),
           moment: t(`ui.moment.${entry.bestMoment}` as TranslationKey), rescued: entry.rescued, hatched: entry.hatched,
         })),
+        starsLine(entry.stars),
         el('div', 'tb-small tb-fact', def.fact),
         paleoBlock(id),
       )
@@ -75,6 +83,8 @@ export const renderAlbumTab: TabRender = (root, { world }) => {
     tile.style.borderColor = entry.seen ? RARITY_COLOR[SPECIES[id].rarity] : ''
     tile.append(portraitImg(dinoPortraitUrl(id, false), entry.seen ? 'tb-tile-img' : 'tb-tile-img unknown'))
     if (entry.photos > 0) tile.append(iconImg('camera'))
+    if (entry.stars > 0) tile.append(el('span', 'tb-tile-stars', '\u2605'.repeat(entry.stars)))
+    if (rarityMarksOn()) tile.append(el('span', 'tb-tile-mark', RARITY_MARK[SPECIES[id].rarity]))
     tile.addEventListener('click', (ev) => {
       ev.stopPropagation()
       showDetail(selected === id ? null : id)
@@ -96,6 +106,16 @@ export const renderAlbumTab: TabRender = (root, { world }) => {
   }
   root.append(ach)
   return () => {}
+}
+
+/** (F6·47) «Mejor foto: ★★☆». */
+function starsLine(stars: number): HTMLDivElement {
+  const line = el('div', 'tb-small')
+  line.append(document.createTextNode(`${t('ui.album.bestStars')} `))
+  const s = el('span', 'tb-stars')
+  for (let i = 0; i < 3; i++) s.append(el('span', i < stars ? '' : 'off', '\u2605'))
+  line.append(s)
+  return line
 }
 
 /** Bajas y barra de desbloqueo (`Sometidos: 8 / 12`) o rango de Maestría tras desbloquear. */

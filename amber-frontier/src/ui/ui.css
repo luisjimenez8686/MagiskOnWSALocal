@@ -16,7 +16,9 @@
 .hud {
   position: fixed;
   left: 8px;
-  bottom: 114px;
+  /* (F6·46/50) Sobre la franja (140 o 96 px) y con la escala de UI (zoom compensado en bottom). */
+  bottom: calc((var(--strip, 140px) - 26px) / var(--ui-scale, 1));
+  zoom: var(--ui-scale, 1);
   display: flex;
   gap: 4px;
   align-items: center;
@@ -53,7 +55,8 @@
 .tablet {
   position: fixed;
   left: 8px;
-  bottom: 144px;
+  bottom: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1));
+  zoom: var(--ui-scale, 1);
   width: 360px;
   max-height: 270px;
   height: 270px;
@@ -146,3 +149,47 @@
 /* (F5·41) Muestras de paleta del guardarropa. */
 .tb-swatch { width: 16px; height: 16px; border: 1px solid #0b1210; border-radius: 3px; cursor: pointer; padding: 0; margin: 1px; }
 .tb-swatch.active { outline: 2px solid var(--amber); outline-offset: 0; }
+
+/* ---------- Fase 6 ---------- */
+/* (44) Tutorial: tarjeta del entrenador sobre la HUD. */
+.coach {
+  position: fixed;
+  /* A la derecha de la Tableta (360 px) para no taparla. */
+  left: 376px;
+  bottom: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1));
+  zoom: var(--ui-scale, 1);
+  width: 300px;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--slate);
+  border: 2px solid #0b1210;
+  outline: 1px solid #38bdf8;
+  outline-offset: -4px;
+  border-radius: 4px;
+  font: 11px var(--font);
+  color: var(--ink);
+  pointer-events: auto;
+}
+.coach.hidden { display: none; }
+.coach-step { color: #38bdf8; font-weight: bold; }
+.coach-dots { display: flex; gap: 3px; }
+.coach-dots > span { width: 14px; height: 3px; background: #3d4f49; }
+.coach-dots > span.on { background: #38bdf8; }
+.coach-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+/* (45) Modo Foco: HUD mínima. */
+.hud.focus .hud-combat, .hud.focus .hud-toggle, .hud.focus .hud-leader { display: none; }
+/* (48) Chip de flujo. */
+.hud-flow { color: #c4b5fd; border-color: #7c3aed; }
+.hud-flow.hidden { display: none; }
+/* (47) Estrellas de foto. */
+.tb-stars { color: #fde047; letter-spacing: 1px; }
+.tb-stars .off { color: #475569; }
+.tb-tile .tb-tile-stars { position: absolute; left: 1px; top: 0; font-size: 7px; line-height: 7px; color: #fde047; }
+.tb-tile .tb-tile-mark { position: absolute; right: 1px; top: 0; font-size: 8px; line-height: 8px; color: #e7e5e4; }
+/* (48) Tareas diarias. */
+.tb-daily { display: flex; align-items: center; gap: 6px; }
+.tb-daily .tb-grow { min-width: 0; }
+.tb-daily.done { opacity: 0.55; }

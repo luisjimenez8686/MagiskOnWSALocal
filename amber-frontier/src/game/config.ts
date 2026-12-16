@@ -30,7 +30,7 @@ export const LIMITS = {
 export const SAVE = {
   /** Clave de localStorage (navegador) y respaldo de emergencia en Electron. */
   key: 'amber-frontier.save',
-  version: 7,
+  version: 8,
   intervalSeconds: 10,
 } as const
 
@@ -787,4 +787,56 @@ export const SYNERGY = {
   banterMax: 90,
   banterLife: 5,
   banterLines: 6,
+} as const
+
+// ---------------------------------------------------------------- Fase 6 (44–50)
+
+/** (44) Tutorial de 4 pasos (~3 min). Recompensa al completarlo. */
+export const ONBOARDING = {
+  steps: 4,
+  rewardFunds: 300,
+} as const
+
+/** (48) Productividad: presets de Pomodoro, tareas diarias y estado de flujo. */
+export const PRODUCTIVITY = {
+  /** [foco, descanso] en segundos. */
+  presets: { short: [25 * 60, 5 * 60], long: [50 * 60, 10 * 60] },
+  /** Actividad continua necesaria para entrar en flujo (s). */
+  flowSeconds: 5 * 60,
+  /** Silencio que rompe el flujo (s). */
+  flowGap: 60,
+  /** +20 % de fondos y XP en flujo. */
+  flowBonus: 0.2,
+  dailyCount: 3,
+  /** Recompensa por tarea: fondos base × (1 + 0,5 × (nivel del santuario − 1)) y ADN. */
+  dailyFunds: 250,
+  dailyXp: 120,
+  /** Objetivos por tipo de tarea. */
+  dailyTargets: { photo: 12, rescue: 3, defeat: 40, hatch: 1, incident: 2, pomodoro: 1, explore: 3000 },
+} as const
+
+/** (47) Estrellas de foto: valor × (1 + 0,25 × (estrellas − 1)). */
+export const PHOTO_STARS = {
+  bonusPerStar: 0.25,
+} as const
+
+/** (49) Game feel. */
+export const FEEL = {
+  /** Flash del obturador (s) y opacidad máxima. */
+  shutterSeconds: 0.18,
+  shutterAlpha: 0.55,
+  /** Ping de sonar del dron/radar (s) y radio máximo (px). */
+  sonarSeconds: 0.9,
+  sonarRadius: 70,
+  /** Pisada de saurópodo en el parque: cada cuántos segundos y amplitud (px). */
+  footstepEvery: 1.1,
+  footstepShake: 1.5,
+} as const
+
+/** (50) Versión demo: 2 biomas y 8 especies; la partida se transfiere a la versión completa. */
+export const DEMO = {
+  biomes: ['fern_valley', 'amber_canyon'],
+  species: ['triceratops', 'velociraptor', 'brachiosaurus', 'stegosaurus', 'pteranodon', 'trex', 'parasaurolophus', 'ankylosaurus'],
+  /** Especies que en la demo aparecen además en un bioma de la demo. */
+  extra: { fern_valley: ['parasaurolophus'], amber_canyon: ['ankylosaurus'] },
 } as const

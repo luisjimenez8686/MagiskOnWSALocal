@@ -6,6 +6,9 @@ export const ACHIEVEMENT_IDS = [
   'first_rescue', 'rescues_25', 'all_species', 'first_hatch', 'rare_variant',
   'park_level_5', 'funds_100k', 'pomodoro_10', 'expedition_canyon', 'incident_10',
   'album_complete',
+  // Fase 6: hasta 25 (Steam).
+  'photos_100', 'three_stars', 'three_stars_10', 'hatch_10', 'sectors_10', 'camps_3', 'chronicle_done',
+  'ranger_20', 'spec_full', 'synergy_max', 'daily_10', 'flow_first', 'prestige_1', 'onboarding',
 ] as const
 export type AchievementId = (typeof ACHIEVEMENT_IDS)[number]
 
@@ -22,6 +25,18 @@ export interface AchievementStats {
   incidents: number
   /** Especies vistas en el Álbum. */
   albumSeen: number
+  photos: number
+  threeStars: number
+  sectors: number
+  camps: number
+  chronicle: boolean
+  rangerLevel: number
+  specFull: boolean
+  synergyMax: boolean
+  dailyDone: number
+  flows: number
+  prestiges: number
+  onboarded: boolean
 }
 
 const CHECK: Readonly<Record<AchievementId, (s: AchievementStats) => boolean>> = {
@@ -36,6 +51,20 @@ const CHECK: Readonly<Record<AchievementId, (s: AchievementStats) => boolean>> =
   expedition_canyon: (s) => s.canyonExpeditions >= 1,
   incident_10: (s) => s.incidents >= 10,
   album_complete: (s) => s.albumSeen >= SPECIES_IDS.length,
+  photos_100: (s) => s.photos >= 100,
+  three_stars: (s) => s.threeStars >= 1,
+  three_stars_10: (s) => s.threeStars >= 10,
+  hatch_10: (s) => s.hatched >= 10,
+  sectors_10: (s) => s.sectors >= 10,
+  camps_3: (s) => s.camps >= 3,
+  chronicle_done: (s) => s.chronicle,
+  ranger_20: (s) => s.rangerLevel >= 20,
+  spec_full: (s) => s.specFull,
+  synergy_max: (s) => s.synergyMax,
+  daily_10: (s) => s.dailyDone >= 10,
+  flow_first: (s) => s.flows >= 1,
+  prestige_1: (s) => s.prestiges >= 1,
+  onboarding: (s) => s.onboarded,
 }
 
 export function achievementName(id: AchievementId): string {

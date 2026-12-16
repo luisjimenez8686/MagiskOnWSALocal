@@ -1,5 +1,8 @@
 import { t, type TranslationKey } from '../i18n'
-import { AlbumSystem, momentOf, newAlbumState } from './AlbumSystem'
+import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
+import { ONBOARDING, PHOTO_STARS, PRODUCTIVITY } from './config'
+import { DEMO_MODE } from './demo'
+import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { computeSquad, defeatValue, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type SquadBuffs } from './combat/Combat'
 import { BAIT, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
@@ -150,6 +153,13 @@ export class GameWorld {
 
   /** Segundos desde el último pulso genérico de actividad. */
   private sinceActivity = Infinity
+  /** (F6·44/48) Tutorial, tareas diarias y flujo. */
+  readonly routine = new Routine(newRoutineState())
+  /** (F6·48) Segundos de actividad continua y si el flujo está activo (+20 % fondos y XP). */
+  flowSeconds = 0
+  flowActive = false
+  /** (F6·48) El descanso del Pomodoro llevó al Parque: al acabar se vuelve a la expedición. */
+  private breakParked = false
   private secondTimer = 0
   private readonly powers: TeamPowers = { tracker: 1, vet: 1, photographer: 1, paleontologist: 1, findMult: 1, photoMult: 1, fossilMult: 1, calmMult: 1 }
   private readonly formationBuf: SpecialistId[] = []
@@ -158,6 +168,8 @@ export class GameWorld {
   private readonly fundsBuf: number[] = [0]
   private readonly stats: AchievementStats = {
     rescues: 0, speciesInPark: 0, hatched: 0, rareHatched: 0, parkLevel: 1, fundsEarned: 0, pomodoros: 0, canyonExpeditions: 0, incidents: 0, albumSeen: 0,
+    photos: 0, threeStars: 0, sectors: 0, camps: 0, chronicle: false, rangerLevel: 1, specFull: false, synergyMax: false,
+    dailyDone: 0, flows: 0, prestiges: 0, onboarded: false,
   }
   private readonly hit: Rect = { x: 0, y: 0, width: 0, height: 0 }
 
@@ -191,6 +203,7 @@ export class GameWorld {
   setMode(mode: GameMode): void {
     if (mode === this.mode) return
     this.mode = mode
+    if (mode === 'park') this.onboard('park')
     this.ambient.setKind(ambientFor(mode, this.expedition.biome))
     this.weather.sanitize(this.weatherOptions())
     this.applyWeatherFx()
@@ -305,6 +318,7 @@ export class GameWorld {
   private addDefeats(id: SpeciesId, n: number, rare: boolean, x: number, show: boolean, toast: boolean): boolean {
     const before = this.album.state.entries[id].defeats
     const total = this.album.defeat(id, n)
+    this.daily('defeat', n)
     const need = unlockDefeats(id)
     if (this.park.enclosure(id)) {
       const r0 = masteryRank(before)
@@ -381,6 +395,8 @@ export class GameWorld {
 
     const pomo = this.pomodoro.update(now)
     if (pomo === 'completed') this.onPomodoroDone()
+    else if (pomo === 'breakOver') this.onBreakOver()
+    this.updateFlow(dt)
 
     this.secondTimer += dt
     if (this.secondTimer >= 1) {
@@ -423,6 +439,7 @@ export class GameWorld {
   }
 
   private everySecond(now: number): void {
+    if (this.routine.ensureDay(dateKey(new Date(now)))) this.events.push({ type: 'progressChanged' })
     this.atlasSecond()
     this.vehicleSecond()
     this.banterSecond()
@@ -452,6 +469,18 @@ export class GameWorld {
     s.canyonExpeditions = this.expedition.state.completed.amber_canyon
     s.incidents = this.park.state.incidentsResolved
     s.albumSeen = this.album.seenCount
+    s.photos = this.album.state.totalPhotos
+    s.threeStars = this.album.threeStarCount
+    s.sectors = this.atlas.totalSectors()
+    s.camps = this.totalCamps()
+    s.chronicle = this.chronicleComplete
+    s.rangerLevel = this.team.member('ranger').level
+    s.specFull = this.anySpecFull()
+    s.synergyMax = this.anySynergyMax()
+    s.dailyDone = this.routine.state.tasksDone
+    s.flows = this.routine.state.flows
+    s.prestiges = this.prestige.count
+    s.onboarded = !this.routine.onboarding
     for (const id of this.achievements.check(s, this.newAchievements)) {
       this.toasts.push(t('toast.achievement'), achievementName(id), '#f59e0b', 5)
       this.events.push({ type: 'achievement', id })
@@ -647,12 +676,16 @@ export class GameWorld {
         }
         case 'photo': {
           const bright = this.genome.has(o.species, 'bright') ? 1 + GENOME.bright : 1
-          const value = Math.round(o.value * (1 + this.streak.bonus) * bright)
+          const moment = momentOf(o.pose, this.weather.raining)
+          const stars = photoStars(moment, this.goldenLight)
+          const value = Math.round(o.value * (1 + this.streak.bonus) * bright * (1 + PHOTO_STARS.bonusPerStar * (stars - 1)))
           this.earn(value)
-          const isNew = this.album.photo(o.species, value, momentOf(o.pose, this.weather.raining))
+          const isNew = this.album.photo(o.species, value, moment, stars)
           this.contracts.add('photo')
+          this.daily('photo', 1)
+          this.onboard('photo')
           if (isNew) this.toasts.push(t('toast.newSpecies'), SPECIES[o.species].name, RARITY_COLOR[SPECIES[o.species].rarity])
-          if (show) this.floats.spawn(t('float.photo', { n: formatNumber(value) }), o.x, GROUND_Y - 70, '#fef3c7')
+          if (show) this.floats.spawn(t('float.photoStars', { n: formatNumber(value), s: stars }), o.x, GROUND_Y - 70, stars >= 3 ? '#fde047' : '#fef3c7')
           this.events.push({ type: 'photo' })
           break
         }
@@ -755,6 +788,7 @@ export class GameWorld {
     const def = SPECIES[id]
     this.album.rescued(id)
     this.contracts.add('rescue')
+    this.daily('rescue', 1)
     this.teamXp(EXPEDITION.rescueXp)
     if (this.streak.rescue(dateKey(new Date()))) this.onStreakDay()
     if (this.park.enclosure(id)) {
@@ -863,8 +897,11 @@ export class GameWorld {
           break
         }
         case 'photo': {
-          this.album.photo(o.species, SAFARI.photoValue, momentOf('idle', this.weather.raining))
+          const moment = momentOf('idle', this.weather.raining)
+          this.album.photo(o.species, SAFARI.photoValue, moment, photoStars(moment, this.goldenLight))
           this.contracts.add('photo')
+          this.daily('photo', 1)
+          this.onboard('photo')
           if (show) {
             this.floats.spawn(t('float.photo', { n: SAFARI.photoValue }), x, GROUND_Y - 90, '#fef3c7')
             this.events.push({ type: 'photo' })
@@ -908,6 +945,7 @@ export class GameWorld {
           this.floats.spawn(t(o.manual ? 'float.calmedManual' : 'float.calmedVet'), x, GROUND_Y - 70, '#5eead4')
           this.particles.bond(x, GROUND_Y - 30)
         }
+        this.daily('incident', 1)
         this.events.push({ type: 'incidentResolved' })
       }
     }
@@ -921,6 +959,7 @@ export class GameWorld {
       }
       this.album.hatched(o.species)
       this.contracts.add('hatch')
+      this.daily('hatch', 1)
       // (15) Los nacidos en la incubadora llegan como cría; (16) pueden traer morfo.
       const morph = this.rollMorph(o.species)
       this.park.addDino(o.species, o.rare, morph, true)
@@ -1031,6 +1070,11 @@ export class GameWorld {
     }
     // (F5·42) Todoterreno.
     this.expedition.speedBonus = this.hasJeep ? VEHICLES.jeepSpeed : 0
+    // (F6·48) Flujo.
+    if (this.flowActive) {
+      fx.funds += PRODUCTIVITY.flowBonus
+      fx.xp += PRODUCTIVITY.flowBonus
+    }
     // (F4·36) Decisión final de la Crónica.
     const d = this.atlas.state.decision
     if (d === 'genomics') fx.dna += ATLAS.decisionDna
@@ -1050,6 +1094,7 @@ export class GameWorld {
   /** (F4·32) Metros recorridos: revelan sectores del bioma actual. */
   private explore(meters: number): void {
     const b = this.expedition.biome
+    this.daily('explore', meters)
     if (!this.atlas.explore(b, meters)) return
     const n = this.atlas.sectors(b)
     this.toasts.push(t('toast.sector', { n, max: SECTORS }), BIOMES[b].name, '#93c5fd', 5)
@@ -1105,6 +1150,7 @@ export class GameWorld {
     if (this.droneTimer > 0) return
     this.droneTimer = VEHICLES.droneEvery
     this.droneSweep = 0
+    this.events.push({ type: 'sonar' })
     this.handleExpedition(this.expedition.addRadar(VEHICLES.droneRadar))
   }
 
@@ -1201,6 +1247,99 @@ export class GameWorld {
     this.toasts.push(t('toast.focus'), t('toast.focusText'), '#38bdf8', 6)
     this.particles.goldenAura(this.mode === 'park' ? 70 : this.specialistX(0), GROUND_Y - 20, 40, 18)
     this.events.push({ type: 'pomodoroDone' })
+    this.daily('pomodoro', 1)
+    // (F6·48) Descanso: el equipo vuelve al Parque y regresa a la expedición al terminar.
+    if (this.settings.autoParkBreak && this.mode === 'expedition') {
+      this.setMode('park')
+      this.breakParked = true
+    }
+  }
+
+  private onBreakOver(): void {
+    if (this.breakParked && this.mode === 'park') this.setMode('expedition')
+    this.breakParked = false
+    this.toasts.push(t('toast.breakOver'), t('toast.breakOverText'), '#38bdf8', 5)
+  }
+
+  // ---------------------------------------------------------------- (F6) rutina
+
+  /** Luz dorada (amanecer/atardecer) o Ráfaga activa: +1 estrella en las fotos. */
+  private get goldenLight(): boolean {
+    const p = this.dayNight.phase
+    return p === 'dawn' || p === 'dusk' || this.team.effects.burst > 0
+  }
+
+  /** (F6·48) Flujo: 5 min de actividad sin pausas de más de 60 s. */
+  private updateFlow(dt: number): void {
+    if (this.sinceActivity <= PRODUCTIVITY.flowGap) this.flowSeconds += dt
+    else {
+      if (this.flowActive) this.routine.state.flowBest = Math.max(this.routine.state.flowBest, Math.floor(this.flowSeconds))
+      this.flowSeconds = 0
+    }
+    const active = this.flowSeconds >= PRODUCTIVITY.flowSeconds
+    if (active === this.flowActive) return
+    this.flowActive = active
+    if (active) {
+      this.routine.state.flows++
+      this.toasts.push(t('toast.flow'), t('toast.flowText', { n: Math.round(PRODUCTIVITY.flowBonus * 100) }), '#a78bfa', 5)
+      this.events.push({ type: 'flow' })
+    }
+    this.applyWeatherFx()
+  }
+
+  private daily(kind: DailyKind, n: number): void {
+    if (this.routine.add(kind, n) > 0) {
+      this.toasts.push(t('toast.dailyReady'), t(`daily.${kind}`, { n: PRODUCTIVITY.dailyTargets[kind] }), '#86efac', 4)
+      this.events.push({ type: 'progressChanged' })
+    }
+  }
+
+  /** Recompensa de una tarea diaria (escala con el nivel del santuario). */
+  dailyReward(): number {
+    return Math.round(PRODUCTIVITY.dailyFunds * (1 + 0.5 * (this.park.state.level - 1)))
+  }
+
+  claimDaily(i: number): boolean {
+    if (!this.routine.claim(i)) return false
+    const funds = this.dailyReward()
+    this.earn(funds)
+    this.teamXp(PRODUCTIVITY.dailyXp)
+    this.toasts.push(t('toast.dailyClaimed'), t('float.funds', { n: formatNumber(funds) }), '#86efac', 4)
+    this.events.push({ type: 'coin' })
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** (F6·44) Señal del tutorial. La UI avisa de 'tablet'; el resto sale de la propia simulación. */
+  onboard(step: OnboardStep): void {
+    if (!this.routine.onboarding) return
+    const done = this.routine.signal(step)
+    this.events.push({ type: 'progressChanged' })
+    if (!done) return
+    this.earn(ONBOARDING.rewardFunds)
+    this.toasts.push(t('toast.onboardDone'), t('toast.onboardDoneText', { n: ONBOARDING.rewardFunds }), '#f59e0b', 6)
+    this.events.push({ type: 'complete' })
+  }
+
+  skipOnboarding(): void {
+    this.routine.skipOnboarding()
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  private totalCamps(): number {
+    let n = 0
+    for (const v of Object.values(this.atlas.state.camps)) n += v
+    return n
+  }
+
+  private anySpecFull(): boolean {
+    for (const id of SPECIALIST_IDS) if (this.team.member(id).spec.every((b) => b !== 0)) return true
+    return false
+  }
+
+  private anySynergyMax(): boolean {
+    for (const s of SYNERGIES) if (synergyLevel(this.team.state, s.a, s.b) >= 3) return true
+    return false
   }
 
   private onStreakDay(): void {
@@ -1227,6 +1366,7 @@ export class GameWorld {
         break
       case 'scan':
         this.team.startScan()
+        this.events.push({ type: 'sonar' })
         break
       case 'perimeter':
         // (F5·38) Perímetro Seguro: 15 s de −50 % de daño y el incidente abierto queda resuelto.
@@ -1236,6 +1376,7 @@ export class GameWorld {
     }
     this.toasts.push(t(`ability.${ability}.name`), t(`ability.${ability}.text`), SPECIALIST_COLOR[id], 3)
     this.events.push({ type: 'ability', id: ability })
+    this.onboard('focus')
     return true
   }
 
@@ -1380,7 +1521,9 @@ export class GameWorld {
   }
 
   startPomodoro(now: number, testMode = false): void {
-    this.pomodoro.start(testMode ? POMODORO.testSeconds : POMODORO.defaultSeconds, now)
+    const [focus, rest] = PRODUCTIVITY.presets[this.settings.pomoPreset]
+    this.pomodoro.start(testMode ? POMODORO.testSeconds : focus, now, rest)
+    this.onboard('focus')
   }
 
   cancelPomodoro(): void {
@@ -1524,6 +1667,8 @@ export class GameWorld {
       resources: this.resources,
       atlas: this.atlas.state,
       wardrobe: this.wardrobe,
+      routine: this.routine.state,
+      demo: DEMO_MODE,
     }
   }
 
@@ -1551,6 +1696,12 @@ export class GameWorld {
     this.resources = g.resources
     this.atlas.state = g.atlas
     this.wardrobe = g.wardrobe
+    this.routine.state = g.routine
+    // (F6·50) Partida de la demo cargada en la versión completa: se transfiere tal cual.
+    if (g.demo && !DEMO_MODE && !g.routine.fromDemo) {
+      this.routine.state.fromDemo = true
+      this.toasts.push(t('toast.demoTransfer'), t('toast.demoTransferText'), '#f59e0b', 8)
+    }
     this.chronicleComplete = this.atlas.complete
     this.weather.enabled = g.settings.weatherEnabled
     this.mode = g.mode

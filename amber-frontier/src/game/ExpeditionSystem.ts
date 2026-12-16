@@ -1,7 +1,8 @@
 import { BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, REPUTATION } from './config'
 import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, Squad, type EnemyAffix, type ShotKind } from './combat/Combat'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
-import { ALL_SPECIES, isSpeciesId, livesIn, perSpecies, RARITIES, SPECIES, type BodySize, type Diet, type SpeciesId } from './speciesCatalog'
+import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, type BodySize, type Diet, type SpeciesId } from './speciesCatalog'
+import { appearsIn, demoBiomeAllowed } from './demo'
 import { randInt, randRange, type Rng } from './types'
 import { BIOMES, isPlayableBiome, PLAYABLE_BIOMES, type PlayableBiomeId } from './world/biomes'
 
@@ -175,6 +176,7 @@ export function totalCompleted(s: ExpeditionState): number {
 
 /** Desbloqueo por expediciones o, para la Laguna, por la reputación del santuario. */
 export function isBiomeUnlocked(s: ExpeditionState, biome: PlayableBiomeId, stars = 0): boolean {
+  if (!demoBiomeAllowed(biome)) return false
   if (totalCompleted(s) >= BIOMES[biome].unlockExpeditions) return true
   return biome === 'coral_lagoon' && stars >= REPUTATION.lagoonStars
 }
@@ -461,13 +463,13 @@ export class ExpeditionSystem {
     let total = 0
     let first: SpeciesId = 'triceratops'
     for (const s of ALL_SPECIES) {
-      if (!livesIn(s, biome)) continue
+      if (!appearsIn(s, biome)) continue
       if (total === 0) first = s.id
       total += this.weightOf(s.id)
     }
     let r = this.rng() * total
     for (const s of ALL_SPECIES) {
-      if (!livesIn(s, biome)) continue
+      if (!appearsIn(s, biome)) continue
       r -= this.weightOf(s.id)
       if (r <= 0) return s.id
     }
@@ -477,10 +479,10 @@ export class ExpeditionSystem {
   /** Una especie rara o legendaria del bioma al azar (lo que revela el radar). */
   private rareSpecies(): SpeciesId {
     let n = 0
-    for (const s of ALL_SPECIES) if (livesIn(s, this.state.biome) && RARITIES.indexOf(s.rarity) >= 2) n++
+    for (const s of ALL_SPECIES) if (appearsIn(s, this.state.biome) && RARITIES.indexOf(s.rarity) >= 2) n++
     let k = randInt(this.rng, 0, Math.max(0, n - 1))
     for (const s of ALL_SPECIES) {
-      if (!livesIn(s, this.state.biome) || RARITIES.indexOf(s.rarity) < 2) continue
+      if (!appearsIn(s, this.state.biome) || RARITIES.indexOf(s.rarity) < 2) continue
       if (k-- === 0) return s.id
     }
     return this.rarestSpecies()
@@ -489,7 +491,7 @@ export class ExpeditionSystem {
   private rarestSpecies(): SpeciesId {
     let best: SpeciesId = this.rollSpecies()
     let w = Infinity
-    for (const s of ALL_SPECIES) if (livesIn(s, this.state.biome) && s.weight < w) { w = s.weight; best = s.id }
+    for (const s of ALL_SPECIES) if (appearsIn(s, this.state.biome) && s.weight < w) { w = s.weight; best = s.id }
     return best
   }
 

@@ -1,5 +1,6 @@
 import { APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES } from '../config'
-import { ALL_SPECIES, livesIn, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
+import { ALL_SPECIES, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
+import { appearsIn } from '../demo'
 import { SPECIALIST_IDS, specBonus, type SpecialistId, type TeamState } from '../SpecialistSystem'
 import type { PlayableBiomeId } from '../world/biomes'
 
@@ -197,7 +198,7 @@ export function simulateOfflineCombat(stats: SquadStats, biome: PlayableBiomeId,
   let total = 0
   let hp = 0
   for (const s of ALL_SPECIES) {
-    if (!livesIn(s, biome)) continue
+    if (!appearsIn(s, biome)) continue
     total += s.weight
     hp += s.weight * enemyHp(s.id, biome, level)
   }
@@ -209,7 +210,7 @@ export function simulateOfflineCombat(stats: SquadStats, biome: PlayableBiomeId,
   if (kills <= 0) return res
   const bm = DIFFICULTY_CURVE.biome[biome] ?? 1
   for (const s of ALL_SPECIES) {
-    if (!livesIn(s, biome)) continue
+    if (!appearsIn(s, biome)) continue
     const n = Math.floor((kills * s.weight) / total)
     if (n <= 0) continue
     perSpecies[s.id] += n

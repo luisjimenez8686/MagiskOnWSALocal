@@ -23,6 +23,10 @@ export type SoundName =
   | 'parryPerfect'
   | 'pickup'
   | 'bardSong'
+  | 'shutter'
+  | 'sonar'
+  | 'eggCrack'
+  | 'flow'
 
 /** Separación mínima entre sonidos iguales (ms) para no saturar con golpes rápidos. */
 const MIN_GAP_MS: Partial<Record<SoundName, number>> = { hit: 70, crit: 90, coin: 80, click: 40, pickup: 60 }
@@ -173,6 +177,27 @@ export class SoundSystem {
         this.tone('triangle', 2637, t + 0.02, 0.22, 0.12)
         this.tone('triangle', 3520, t + 0.1, 0.25, 0.07)
         this.tone('square', 110, t, 0.18, 0.12, 55)
+        break
+      case 'shutter':
+        // Obturador: clic seco + arrastre corto de la cortinilla.
+        this.noise(t, 0.03, 0.18, 4000)
+        this.noise(t + 0.05, 0.05, 0.1, 2500)
+        break
+      case 'sonar':
+        // Ping con eco descendente.
+        this.tone('sine', 1480, t, 0.35, 0.12, 1380)
+        this.tone('sine', 1480, t + 0.32, 0.3, 0.05, 1380)
+        break
+      case 'eggCrack':
+        // Tres crujidos y un pío.
+        this.noise(t, 0.04, 0.2, 3000)
+        this.noise(t + 0.09, 0.04, 0.16, 2600)
+        this.noise(t + 0.2, 0.06, 0.22, 2200)
+        this.tone('square', 1760, t + 0.32, 0.06, 0.08, 2093)
+        this.tone('square', 1976, t + 0.4, 0.08, 0.07, 2349)
+        break
+      case 'flow':
+        ;[392, 523.25, 659.25, 783.99].forEach((f, i) => this.tone('sine', f, t + i * 0.07, 0.4, 0.06))
         break
       case 'pickup':
         this.tone('triangle', 1319, t, 0.05, 0.12)

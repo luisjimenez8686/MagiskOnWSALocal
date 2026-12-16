@@ -6,6 +6,7 @@ import {
   midiToFreq,
   POMODORO_CADENCE,
   type BarPlan,
+  type MusicMood,
 } from '../game/audio/ProceduralLofi'
 
 const MUSIC_DIR = `${import.meta.env.BASE_URL}assets/music/`
@@ -35,6 +36,8 @@ export class MusicPlayer {
   private nextBarTime = 0
   private bar = 0
   private night = false
+  /** (F6·49) Expedición = exploración; Parque = punteo tranquilo. Cambia en el siguiente compás. */
+  mood: MusicMood = 'park'
 
   private audio: HTMLAudioElement | null = null
   private audioNode: MediaElementAudioSourceNode | null = null
@@ -202,7 +205,7 @@ export class MusicPlayer {
     const ctx = this.ctx
     if (!ctx) return
     while (this.nextBarTime < ctx.currentTime + LOOKAHEAD) {
-      const plan = composeBar(this.rng, this.bar)
+      const plan = composeBar(this.rng, this.bar, this.mood)
       const beat = 60 / bpmFor(this.night)
       this.playBar(ctx, plan, this.nextBarTime, beat)
       this.nextBarTime += beat * 4

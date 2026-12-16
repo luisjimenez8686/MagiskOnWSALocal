@@ -26,6 +26,10 @@ export type GameEvent =
   | { type: 'progressChanged' }
   /** (21) Vocalización procedural de una familia de dinosaurios. */
   | { type: 'vocal'; family: VocalFamily }
+  /** (F6·49) Ping de sonar (dron o Escaneo del rastreador). */
+  | { type: 'sonar' }
+  /** (F6·48) Entrada en estado de flujo. */
+  | { type: 'flow' }
 
 export class EventQueue {
   private events: GameEvent[] = []

@@ -38,7 +38,32 @@ export interface Settings {
   musicTracks: string[]
   /** Debug: dibuja hitboxes y línea de suelo. */
   debugHitboxes: boolean
+  /** (F6·45) Diorama (todo el paisaje) o Foco (solo suelo y personajes, HUD mínimo). */
+  viewMode: ViewMode
+  /** (F6·46) Franja compacta de 96 px. */
+  compact: boolean
+  /** (F6·46) Anclaje horizontal de la ventana en el monitor. */
+  anchor: Anchor
+  /** (F6·46) Ocultar la ventana cuando otra app está a pantalla completa (Windows). */
+  autoHideFullscreen: boolean
+  /** (F6·50) Escala de la UI: 1, 1.25 o 1.5. */
+  uiScale: UiScale
+  /** (F6·50) Símbolos de rareza para daltonismo. */
+  colorblind: boolean
+  /** (F6·48) Pomodoro 25/5 o 50/10. */
+  pomoPreset: PomoPreset
+  /** (F6·48) Ir al Parque en los descansos del Pomodoro y volver al terminar. */
+  autoParkBreak: boolean
+  /** (F6·49) Sacudidas de cámara (pisadas, impactos). */
+  screenShake: boolean
 }
+
+export type ViewMode = 'diorama' | 'focus'
+export type Anchor = 'full' | 'left' | 'center' | 'right'
+export const ANCHORS: readonly Anchor[] = ['full', 'left', 'center', 'right']
+export type UiScale = 1 | 1.25 | 1.5
+export const UI_SCALES: readonly UiScale[] = [1, 1.25, 1.5]
+export type PomoPreset = 'short' | 'long'
 
 export const DEFAULT_SETTINGS: Settings = {
   volume: 0.5,
@@ -64,6 +89,15 @@ export const DEFAULT_SETTINGS: Settings = {
   musicShuffle: false,
   musicTracks: [],
   debugHitboxes: false,
+  viewMode: 'diorama',
+  compact: false,
+  anchor: 'full',
+  autoHideFullscreen: true,
+  uiScale: 1,
+  colorblind: false,
+  pomoPreset: 'short',
+  autoParkBreak: true,
+  screenShake: true,
 }
 
 export function clampOpacity(v: number): number {
@@ -108,5 +142,14 @@ export function parseSettings(raw: unknown): Settings {
     musicShuffle: bool(r['musicShuffle'], d.musicShuffle),
     musicTracks: tracks,
     debugHitboxes: bool(r['debugHitboxes'], d.debugHitboxes),
+    viewMode: r['viewMode'] === 'focus' ? 'focus' : 'diorama',
+    compact: bool(r['compact'], d.compact),
+    anchor: (ANCHORS as readonly unknown[]).includes(r['anchor']) ? (r['anchor'] as Anchor) : d.anchor,
+    autoHideFullscreen: bool(r['autoHideFullscreen'], d.autoHideFullscreen),
+    uiScale: (UI_SCALES as readonly unknown[]).includes(r['uiScale']) ? (r['uiScale'] as UiScale) : d.uiScale,
+    colorblind: bool(r['colorblind'], d.colorblind),
+    pomoPreset: r['pomoPreset'] === 'long' ? 'long' : 'short',
+    autoParkBreak: bool(r['autoParkBreak'], d.autoParkBreak),
+    screenShake: bool(r['screenShake'], d.screenShake),
   }
 }

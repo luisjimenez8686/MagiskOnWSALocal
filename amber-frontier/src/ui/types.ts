@@ -8,6 +8,10 @@ export interface UiActions {
   exportSave(): void
   importSave(): void
   exportCard(): void
+  /** (F6·47) Postal del Santuario en PNG. */
+  exportPostcard(): void
+  /** (F6·44) Se abrió la Tableta (paso 1 del tutorial). */
+  tabletOpened(): void
   copyCard(): void
   pickMusic(): void
   steamStatus(): SteamStatusInfo

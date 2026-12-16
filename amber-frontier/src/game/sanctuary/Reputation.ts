@@ -36,10 +36,11 @@ export function computeReputation(park: ParkSystem, album: AlbumState, out: Repu
   for (const id of SPECIES_IDS) {
     const e = album.entries[id]
     if (e.photos > 0) photographed++
-    let m = e.moments
-    while (m) {
+    // Solo los bits de PHOTO_MOMENTS y desplazamiento sin signo: nunca un bucle infinito con máscaras negativas.
+    let m = e.moments & 0xf
+    while (m !== 0) {
       moments += m & 1
-      m >>= 1
+      m >>>= 1
     }
   }
   out.album = clamp01((photographed / SPECIES_IDS.length) * 0.7 + (moments / (SPECIES_IDS.length * 4)) * 0.6)

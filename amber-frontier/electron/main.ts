@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import path from 'node:path'
-import { IpcChannel, type MainSettings } from '../shared/ipc'
+import { DEFAULT_WINDOW_PREFS, IpcChannel, sanitizeWindowPrefs, type MainSettings, type TrayPref } from '../shared/ipc'
 import { isLocale, localeFromSystem, setLocale } from '../src/i18n'
 import { ActivityTracker } from './activityTracker'
 import { registerBossKey, unregisterBossKey } from './bossKey'
@@ -9,14 +9,36 @@ import { registerMusicFiles } from './musicFiles'
 import { registerSaveStorage } from './saveStorage'
 import { initSteam, registerSteamIpc, steamService } from './steamService'
 import { displayLabel, loadDisplayPreference, setDisplayPreference, targetDisplay } from './displayPrefs'
+import { FullscreenWatch } from './fullscreenWatch'
 import { AppTray } from './tray'
-import { createOverlayWindow, resetOverlayPosition } from './window'
+import { createOverlayWindow, resetOverlayPosition, setWindowPrefs, windowPrefs } from './window'
 
 let overlay: BrowserWindow | null = null
 let tray: AppTray | null = null
 let paused = false
 let interactive = false
-const settings: MainSettings = { muted: false, activityEnabled: true, openAtLogin: false, locale: 'es' }
+const settings: MainSettings = { muted: false, activityEnabled: true, openAtLogin: false, locale: 'es', window: DEFAULT_WINDOW_PREFS }
+/** (F6·46) La ventana se ocultó sola porque otra app está a pantalla completa. */
+let autoHidden = false
+const fullscreen = new FullscreenWatch((fs) => {
+  if (!overlay || overlay.isDestroyed()) return
+  if (fs && overlay.isVisible()) {
+    autoHidden = true
+    setInteractive(false)
+    overlay.hide()
+    notifyHidden(true)
+  } else if (!fs && autoHidden) {
+    autoHidden = false
+    overlay.showInactive()
+    overlay.setAlwaysOnTop(true, 'screen-saver')
+    notifyHidden(false)
+  }
+})
+
+/** Cambio desde la bandeja: lo aplica y guarda el renderer, que lo devuelve por SyncSettings. */
+function sendTrayPref(pref: TrayPref): void {
+  overlay?.webContents.send(IpcChannel.TrayPref, pref)
+}
 
 // Una sola instancia: el overlay no debe duplicarse.
 if (!app.requestSingleInstanceLock()) {
@@ -56,7 +78,9 @@ function isMainSettings(v: unknown): v is MainSettings {
     typeof o['muted'] === 'boolean' &&
     typeof o['activityEnabled'] === 'boolean' &&
     typeof o['openAtLogin'] === 'boolean' &&
-    isLocale(o['locale'])
+    isLocale(o['locale']) &&
+    typeof o['window'] === 'object' &&
+    o['window'] !== null
   )
 }
 
@@ -71,6 +95,9 @@ function registerIpc(): void {
     if (!overlay || event.sender !== overlay.webContents || !isMainSettings(value)) return
     const loginChanged = value.openAtLogin !== settings.openAtLogin
     Object.assign(settings, value)
+    settings.window = sanitizeWindowPrefs(value.window)
+    if (setWindowPrefs(settings.window) && overlay) resetOverlayPosition(overlay)
+    fullscreen.setEnabled(settings.window.autoHideFullscreen)
     activity.setEnabled(settings.activityEnabled)
     if (loginChanged) applyOpenAtLogin(settings.openAtLogin)
     setLocale(settings.locale)
@@ -145,7 +172,18 @@ function createApp(): void {
       if (overlay) resetOverlayPosition(overlay)
     },
     isHidden: () => overlay !== null && !overlay.isVisible(),
-    toggleHidden: () => setHidden(overlay?.isVisible() === true),
+    toggleHidden: () => {
+      autoHidden = false
+      setHidden(overlay?.isVisible() === true)
+    },
+    isFocusView: () => windowPrefs().focusView,
+    toggleFocusView: () => sendTrayPref({ kind: 'focusView', value: !windowPrefs().focusView }),
+    isCompact: () => windowPrefs().compact,
+    toggleCompact: () => sendTrayPref({ kind: 'compact', value: !windowPrefs().compact }),
+    anchor: () => windowPrefs().anchor,
+    setAnchor: (a) => sendTrayPref({ kind: 'anchor', value: a }),
+    isAutoHide: () => windowPrefs().autoHideFullscreen,
+    toggleAutoHide: () => sendTrayPref({ kind: 'autoHideFullscreen', value: !windowPrefs().autoHideFullscreen }),
     displays: () => {
       const current = targetDisplay().id
       return screen.getAllDisplays().map((d, i) => ({ id: d.id, label: displayLabel(d, i), selected: d.id === current }))
@@ -195,6 +233,7 @@ app.on('will-quit', () => {
 
 app.on('before-quit', () => {
   steamService.clearRichPresence()
+  fullscreen.stop()
   activity.stop()
   tray?.destroy()
   tray = null

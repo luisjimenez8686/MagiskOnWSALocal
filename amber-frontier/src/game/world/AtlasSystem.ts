@@ -1,6 +1,7 @@
 import { ATLAS } from '../config'
 import { asRec, posInt } from '../ExpeditionSystem'
-import { livesIn, SPECIES, SPECIES_IDS, isSpeciesId, type SpeciesId } from '../speciesCatalog'
+import { SPECIES, SPECIES_IDS, isSpeciesId, type SpeciesId } from '../speciesCatalog'
+import { appearsIn } from '../demo'
 import type { Rng } from '../types'
 import { BIOME_IDS, type BiomeId } from './biomes'
 
@@ -67,7 +68,7 @@ export function newAtlasState(): AtlasState {
 }
 
 /** PRNG determinista (mulberry32). */
-function mulberry(seed: number): Rng {
+export function mulberry(seed: number): Rng {
   let a = seed >>> 0
   return () => {
     a = (a + 0x6d2b79f5) | 0
@@ -82,7 +83,7 @@ export function seededSector(code: number): SeededSector {
   const r = mulberry(code * 2654435761 + 4092)
   const biome = BIOME_IDS[Math.floor(r() * BIOME_IDS.length)] ?? 'fern_valley'
   const mod = SECTOR_MODS[Math.floor(r() * SECTOR_MODS.length)] ?? 'rich'
-  const pool = SPECIES_IDS.filter((id) => livesIn(SPECIES[id], biome))
+  const pool = SPECIES_IDS.filter((id) => appearsIn(SPECIES[id], biome))
   const species = pool[Math.floor(r() * pool.length)] ?? 'triceratops'
   return { code, biome, mod, species }
 }
@@ -171,7 +172,7 @@ export class AtlasSystem {
     const open = BIOME_IDS.filter((b) => unlocked(b) && this.sectors(b) > 0 && !this.state.sightings.some((s) => s.biome === b))
     const biome = open[Math.floor(this.rng() * open.length)]
     if (!biome) return null
-    const pool = SPECIES_IDS.filter((id) => livesIn(SPECIES[id], biome))
+    const pool = SPECIES_IDS.filter((id) => appearsIn(SPECIES[id], biome))
     const species = pool[Math.floor(this.rng() * pool.length)]
     if (!species) return null
     const s: Sighting = { biome, species, sector: Math.floor(this.rng() * this.sectors(biome)), left: ATLAS.sightingLife }

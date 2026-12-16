@@ -1,27 +1,43 @@
 import { BrowserWindow, type Rectangle } from 'electron'
 import path from 'node:path'
+import { DEFAULT_WINDOW_PREFS, windowHeight, type WindowPrefs } from '../shared/ipc'
 import { targetDisplay } from './displayPrefs'
 
 /**
- * Alto total de la ventana: 140 px de juego + 280 px reservados para el panel desplegable.
- * La ventana nunca se redimensiona al abrir menús (evita parpadeos); la zona superior es
- * transparente y deja pasar los clics mientras no haya nada interactivo encima.
+ * Alto total de la ventana: franja de juego (140 px, o 96 en modo compacto) + zona del panel
+ * (280 px × escala de UI). La ventana nunca se redimensiona al abrir menús (evita parpadeos); la zona
+ * superior es transparente y deja pasar los clics mientras no haya nada interactivo encima.
  */
-export const WINDOW_HEIGHT = 420
+let prefs: WindowPrefs = DEFAULT_WINDOW_PREFS
+
+export function setWindowPrefs(next: WindowPrefs): boolean {
+  const changed = next.compact !== prefs.compact || next.anchor !== prefs.anchor || next.uiScale !== prefs.uiScale
+  prefs = next
+  return changed
+}
+
+export function windowPrefs(): WindowPrefs {
+  return prefs
+}
 
 /**
- * Calcula los bounds para que la ventana ocupe todo el ancho del área de trabajo
- * y quede apoyada exactamente sobre el borde superior de la barra de tareas.
+ * Bounds sobre el borde superior de la barra de tareas del monitor elegido. (F6·46) Anclaje:
+ * todo el ancho, mitad izquierda, centro (60 %) o mitad derecha.
  */
 export function computeOverlayBounds(): Rectangle {
-  // Monitor elegido en la bandeja ("Cambiar Monitor"), o el principal.
   const { workArea } = targetDisplay()
-  return {
-    x: workArea.x,
-    y: workArea.y + workArea.height - WINDOW_HEIGHT,
-    width: workArea.width,
-    height: WINDOW_HEIGHT,
+  const height = windowHeight(prefs)
+  let x = workArea.x
+  let width = workArea.width
+  if (prefs.anchor === 'left' || prefs.anchor === 'right') {
+    width = Math.max(640, Math.round(workArea.width / 2))
+    if (prefs.anchor === 'right') x = workArea.x + workArea.width - width
+  } else if (prefs.anchor === 'center') {
+    width = Math.max(640, Math.round(workArea.width * 0.6))
+    x = workArea.x + Math.round((workArea.width - width) / 2)
   }
+  width = Math.min(width, workArea.width)
+  return { x, y: workArea.y + workArea.height - height, width, height }
 }
 
 export function createOverlayWindow(): BrowserWindow {

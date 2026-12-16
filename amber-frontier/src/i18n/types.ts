@@ -10,6 +10,9 @@ import type { es } from './locales/es'
 export const LOCALE_INFO = {
   es: { native: 'Español', htmlLang: 'es' },
   en: { native: 'English', htmlLang: 'en' },
+  pt: { native: 'Português', htmlLang: 'pt' },
+  fr: { native: 'Français', htmlLang: 'fr' },
+  de: { native: 'Deutsch', htmlLang: 'de' },
 } as const
 
 export type Locale = keyof typeof LOCALE_INFO

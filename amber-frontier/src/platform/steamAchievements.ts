@@ -14,6 +14,20 @@ export const STEAM_ACHIEVEMENTS: Readonly<Record<string, string>> = {
   expedition_canyon: 'ACH_AMBER_CANYON',
   incident_10: 'ACH_STEADY_HANDS_10',
   album_complete: 'ACH_FULL_ALBUM_33',
+  photos_100: 'ACH_PHOTOS_100',
+  three_stars: 'ACH_THREE_STAR_SHOT',
+  three_stars_10: 'ACH_THREE_STAR_10',
+  hatch_10: 'ACH_HATCHERY_10',
+  sectors_10: 'ACH_CARTOGRAPHER_10',
+  camps_3: 'ACH_BASE_CAMPS_3',
+  chronicle_done: 'ACH_CHRONICLE_DONE',
+  ranger_20: 'ACH_RANGER_LEVEL_20',
+  spec_full: 'ACH_FULL_SPECIALIZATION',
+  synergy_max: 'ACH_PERFECT_PAIR',
+  daily_10: 'ACH_DAILY_ROUTINE_10',
+  flow_first: 'ACH_IN_THE_FLOW',
+  prestige_1: 'ACH_NEW_RESERVE',
+  onboarding: 'ACH_FIELD_TRAINING',
 }
 
 export function steamApiName(achievementId: string): string | null {

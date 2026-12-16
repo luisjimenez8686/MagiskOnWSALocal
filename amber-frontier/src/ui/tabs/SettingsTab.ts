@@ -1,16 +1,51 @@
-import { getLocale, LOCALE_INFO, LOCALES, t, type TranslationKey } from '../../i18n'
-import { clampOpacity } from '../../game/Settings'
+import { getLocale, LOCALE_INFO, LOCALES, localeCoverage, t, type TranslationKey } from '../../i18n'
+import { ANCHORS, clampOpacity, UI_SCALES, type UiScale } from '../../game/Settings'
 import { button, choice, el, section, setText, slider, toggle } from '../dom'
 import type { TabRender } from '../types'
+import { DEMO_MODE } from '../../game/demo'
 
 /** Ajustes: idioma, audio y paisajes sonoros, escenario, atenuar, privacidad, guardado, Steam y depuración. */
 export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   const s = (): typeof world.settings => world.settings
   const set = actions.setSettings
 
+  if (DEMO_MODE) root.append(el('div', 'tb-small tb-muted', t('ui.demo.banner')))
   const lang = section(t('ui.set.language'), 'settings')
   lang.append(choice(LOCALES.map((l) => ({ value: l, label: LOCALE_INFO[l].native })), getLocale(), (v) => set({ locale: v })))
+  const cov = localeCoverage(getLocale())
+  if (cov < 100) lang.append(el('div', 'tb-small tb-muted', t('ui.set.langPartial', { n: cov })))
   root.append(lang)
+
+  // (F6·45/46/50) Vista, ventana y accesibilidad.
+  const view = section(t('ui.set.view'), 'biome_fern')
+  view.append(
+    choice([{ value: 'diorama' as const, label: t('ui.set.viewDiorama') }, { value: 'focus' as const, label: t('ui.set.viewFocus') }], s().viewMode, (v) => set({ viewMode: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.uiScale')),
+    choice(UI_SCALES.map((k) => ({ value: String(k), label: `${Math.round(k * 100)} %` })), String(s().uiScale), (v) => {
+      const k = UI_SCALES.find((x) => String(x) === v)
+      if (k !== undefined) set({ uiScale: k as UiScale })
+    }),
+    toggle(t('ui.set.colorblind'), s().colorblind, (v) => set({ colorblind: v })),
+    toggle(t('ui.set.shake'), s().screenShake, (v) => set({ screenShake: v })),
+  )
+  if (actions.desktop) {
+    view.append(
+      toggle(t('ui.set.compact'), s().compact, (v) => set({ compact: v })),
+      toggle(t('ui.set.autoHide'), s().autoHideFullscreen, (v) => set({ autoHideFullscreen: v })),
+      el('div', 'tb-small tb-muted', t('ui.set.anchor')),
+      choice(ANCHORS.map((a) => ({ value: a, label: t(`tray.anchor.${a}`) })), s().anchor, (v) => set({ anchor: v })),
+    )
+  }
+  root.append(view)
+
+  // (F6·48) Productividad.
+  const prod = section(t('ui.set.productivity'), 'timer')
+  prod.append(
+    choice([{ value: 'short' as const, label: t('ui.set.pomoShort') }, { value: 'long' as const, label: t('ui.set.pomoLong') }], s().pomoPreset, (v) => set({ pomoPreset: v })),
+    toggle(t('ui.set.autoParkBreak'), s().autoParkBreak, (v) => set({ autoParkBreak: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.flowNote')),
+  )
+  root.append(prod)
 
   const audio = section(t('ui.set.audio'), 'sound')
   audio.append(
@@ -61,6 +96,7 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
     button(t('ui.set.export'), () => actions.exportSave(), 'export'),
     button(t('ui.set.import'), () => actions.importSave(), 'import'),
     button(t('ui.set.card'), () => actions.exportCard(), 'card'),
+    button(t('ui.set.postcard'), () => actions.exportPostcard(), 'camera'),
   )
   if (actions.desktop) saveRow.append(button(t('ui.set.copyCard'), () => actions.copyCard(), 'card'))
   save.append(saveRow, el('div', 'tb-small tb-muted', t('ui.set.saveNote')))
