@@ -25,10 +25,11 @@ const pct = (v: number): number => Math.round(v * 100)
 const visitorCount: Record<VisitorProfile, number> = { family: 0, photographer: 0, scientist: 0, vip: 0 }
 const INCIDENT_TITLE = {
   breach: 'toast.incident', generator: 'toast.incidentGenerator', vet: 'toast.incidentVet', storm: 'toast.incidentStorm',
+  filter: 'toast.incidentFilter', mesh: 'toast.incidentMesh',
 } as const satisfies Record<string, TranslationKey>
 
 /** Parque: nivel del santuario, ingresos, recintos (bienestar y cercas) e incidentes. */
-export const renderParkTab: TabRender = (root, { world }) => {
+export const renderParkTab: TabRender = (root, { world, actions }) => {
   const park = world.park
   const head = section(t('ui.park.title'), 'park')
   const levelLine = el('div', 'tb-row tb-strong')
@@ -103,7 +104,8 @@ export const renderParkTab: TabRender = (root, { world }) => {
 
   const encl = section(t('ui.park.enclosures'), 'fence')
   const slots = el('div', 'tb-small tb-muted')
-  encl.append(slots)
+  // (L2·29–30) Recintos fijados y Modo Vitrina.
+  encl.append(slots, toggle(t('ui.park.showcase'), world.settings.showcase, (v) => actions.setSettings({ showcase: v })), el('div', 'tb-small tb-muted', t('ui.park.pinHint')))
   const rows: (() => void)[] = []
   // Primero los recintos a la vista, después la reserva (orden de catálogo dentro de cada grupo).
   const order = [...SPECIES_IDS].sort((a, b) => Number(park.isExhibited(b)) - Number(park.isExhibited(a)))
@@ -141,7 +143,13 @@ export const renderParkTab: TabRender = (root, { world }) => {
     nick.addEventListener('change', () => world.setNickname(id, nick.value))
     const favBtn = button(t('ui.park.favorite'), () => world.toggleFavorite(id))
     nickRow.append(nick, favBtn)
-    body.append(name, stats, social, welfare.root, fenceRow, habRow, nickRow)
+    // (L2·29) Fijar en exhibición y (L2·36) enriquecimiento por dieta.
+    const extraRow = el('div', 'tb-row tb-small')
+    const enrichLabel = el('span', 'tb-grow')
+    const pinBtn = button(t('ui.park.pin'), () => world.togglePin(id))
+    const enrichBtn = button('', () => world.buyEnrichment(id), 'funds')
+    extraRow.append(enrichLabel, enrichBtn, pinBtn)
+    body.append(name, stats, social, welfare.root, fenceRow, habRow, nickRow, extraRow)
     card.append(body)
     encl.append(card)
     rows.push(() => {
@@ -154,6 +162,18 @@ export const renderParkTab: TabRender = (root, { world }) => {
       setText(nameText, nn ? `${nn} (${def.name})` : def.name)
       nameText.classList.toggle('tb-fav-name', isFav)
       tag.classList.toggle('active', shown)
+      const pinned = park.isPinned(id)
+      setText(pinBtn, t(pinned ? 'ui.park.pinned' : 'ui.park.pin'))
+      pinBtn.classList.toggle('active', pinned)
+      const item = t(`enrich.${def.diet}` as TranslationKey)
+      enrichBtn.hidden = e.enrich
+      if (e.enrich) setText(enrichLabel, t('ui.park.enriched', { item }))
+      else {
+        setText(enrichLabel, item)
+        costLabel(enrichBtn, world.enrichCost())
+        setDisabled(enrichBtn, world.funds < world.enrichCost())
+      }
+      enrichLabel.classList.toggle('tb-good', e.enrich)
       setText(stats, `${t('ui.park.enclosureStats', { count: e.count, rare: e.rare, welfare: Math.round(e.welfare) })} · ${t('ui.park.temper', { t: temperamentName(TEMPERAMENT_OF[id]) })}`)
       // (5) Vida social, (6) escasez y (10) cría natural.
       const notes: string[] = []

@@ -50,7 +50,7 @@ export class ParkRenderer {
     // Huella de 32 bits (nivel, cercas en exhibición, fase y ancho): sin asignar memoria.
     let s = park.state.level
     for (const id of SPECIES_IDS) s = (Math.imul(s, 31) + (park.state.enclosures[id]?.fence ?? 7)) | 0
-    for (const id of park.exhibited()) s = (Math.imul(s, 37) + SPECIES_IDS.indexOf(id) * 8 + HABITAT_IDS.indexOf(park.state.enclosures[id]?.habitat ?? 'plains') + 1) | 0
+    for (const id of park.exhibited()) s = (Math.imul(s, 37) + SPECIES_IDS.indexOf(id) * 16 + HABITAT_IDS.indexOf(park.state.enclosures[id]?.habitat ?? 'plains') + (park.state.enclosures[id]?.enrich ? 8 : 0) + 1) | 0
     s = (Math.imul(s, 31) + (phase === 'day' ? 0 : phase === 'dusk' ? 1 : phase === 'dawn' ? 3 : 2)) | 0
     return (Math.imul(s, 31) + width) | 0
   }
@@ -79,6 +79,11 @@ export class ParkRenderer {
       const e = park.state.enclosures[id]
       if (!e || SPECIES[id].diet === 'swimmer') return
       habitatDecor(b, e.habitat, Math.round(zoneLeft(i, shownBack.length, width)) + 6, Math.round(zoneLeft(i + 1, shownBack.length, width)) - 6, i)
+    })
+    // (L2·36) Enriquecimiento por dieta, al fondo de cada recinto que lo tiene.
+    shownBack.forEach((id, i) => {
+      if (!park.state.enclosures[id]?.enrich) return
+      enrichment(b, SPECIES[id].diet, Math.round(zoneLeft(i, shownBack.length, width)) + 6, Math.round(zoneLeft(i + 1, shownBack.length, width)) - 6)
     })
 
     const front = createCanvas(width, GAME_HEIGHT)
@@ -319,6 +324,47 @@ function aviary(ctx: Ctx2D, x0: number, x1: number): void {
     fill(ctx, pxx, base - 36, 1, 36, '#7c5a3a')
     fill(ctx, pxx - 10, base - 38, 21, 3, OUTLINE)
     fill(ctx, pxx - 9, base - 37, 19, 1, '#a07a44')
+  }
+}
+
+/** (L2·36) Objeto de enriquecimiento: comedero de follaje, alimentador submarino, percha térmica o tronco rascador. */
+export function enrichX(x0: number, x1: number): number {
+  return Math.round(x0 + (x1 - x0) * 0.82)
+}
+
+function enrichment(ctx: Ctx2D, diet: string, x0: number, x1: number): void {
+  if (x1 - x0 < 40) return
+  const x = enrichX(x0, x1)
+  const g = GROUND_Y
+  if (diet === 'herbivore') {
+    // Poste alto con cesta de ramas colgada.
+    fill(ctx, x - 1, g - 64, 4, 64, OUTLINE)
+    fill(ctx, x, g - 63, 2, 63, '#7c5a3a')
+    fill(ctx, x - 14, g - 66, 18, 3, OUTLINE)
+    fill(ctx, x - 13, g - 65, 16, 1, '#a07a44')
+    orect(ctx, x - 20, g - 62, 14, 12, '#8b6a3e')
+    for (let k = 0; k < 7; k++) px(ctx, x - 22 + k * 3, g - 62 - (k % 2) * 3, k % 2 ? '#4ade80' : '#16a34a')
+    fill(ctx, x - 18, g - 60, 10, 2, '#22c55e')
+    fill(ctx, x - 17, g - 55, 8, 2, '#15803d')
+  } else if (diet === 'swimmer') {
+    // Dispensador en el fondo del tanque con burbujas.
+    orect(ctx, x - 7, g - 16, 14, 10, '#64748b')
+    fill(ctx, x - 5, g - 14, 10, 2, '#fbbf24')
+    fill(ctx, x - 2, g - 22, 4, 6, '#94a3b8')
+    for (let k = 0; k < 4; k++) px(ctx, x - 1 + (k % 2) * 2, g - 28 - k * 6, '#e0f2fe')
+  } else if (diet === 'flyer') {
+    // Percha térmica: barra con resistencia naranja.
+    fill(ctx, x - 1, g - 46, 3, 46, OUTLINE)
+    fill(ctx, x, g - 46, 1, 46, '#64748b')
+    fill(ctx, x - 12, g - 48, 25, 4, OUTLINE)
+    fill(ctx, x - 11, g - 47, 23, 2, '#f97316')
+    for (let k = 0; k < 6; k++) px(ctx, x - 10 + k * 4, g - 47, '#fde68a')
+  } else {
+    // Tronco rascador tumbado con marcas de garra.
+    orect(ctx, x - 18, g - 12, 34, 10, '#7c4a24')
+    fill(ctx, x - 16, g - 11, 30, 2, '#a0643a')
+    fill(ctx, x + 14, g - 11, 3, 8, '#d6a26a')
+    for (let k = 0; k < 3; k++) fill(ctx, x - 12 + k * 5, g - 10, 1, 6, '#3b2414')
   }
 }
 

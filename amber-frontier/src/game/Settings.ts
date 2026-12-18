@@ -58,6 +58,8 @@ export interface Settings {
   screenShake: boolean
   /** (L2·7) Estaciones sutiles en el parque según el mes real. */
   seasonalPark: boolean
+  /** (L2·30) Modo Vitrina: rota los recintos no fijados cada 10–15 min. */
+  showcase: boolean
 }
 
 export type ViewMode = 'diorama' | 'focus'
@@ -101,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoParkBreak: true,
   screenShake: true,
   seasonalPark: true,
+  showcase: false,
 }
 
 export function clampOpacity(v: number): number {
@@ -155,5 +158,6 @@ export function parseSettings(raw: unknown): Settings {
     autoParkBreak: bool(r['autoParkBreak'], d.autoParkBreak),
     screenShake: bool(r['screenShake'], d.screenShake),
     seasonalPark: bool(r['seasonalPark'], d.seasonalPark),
+    showcase: bool(r['showcase'], d.showcase),
   }
 }

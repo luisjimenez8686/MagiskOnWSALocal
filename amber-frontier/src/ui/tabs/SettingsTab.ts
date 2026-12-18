@@ -80,6 +80,7 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
     toggle(t('ui.set.dim'), s().dimOnHover, (v) => set({ dimOnHover: v })),
     toggle(t('ui.set.weather'), s().weatherEnabled, (v) => set({ weatherEnabled: v })),
     toggle(t('ui.set.seasonal'), s().seasonalPark, (v) => set({ seasonalPark: v })),
+    toggle(t('ui.set.showcase'), s().showcase, (v) => set({ showcase: v })),
   )
   root.append(scene)
 

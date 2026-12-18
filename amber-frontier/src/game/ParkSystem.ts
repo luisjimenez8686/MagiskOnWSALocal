@@ -1,5 +1,5 @@
 import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
-import { BREEDING, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, MORPHS, NICKNAME_MAX, PARK, PARK_COMBAT, REPUTATION, SOCIAL, SUPPLIES, VISITORS } from './config'
+import { BREEDING, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, MORPHS, NICKNAME_MAX, PARK, SHOWCASE, PARK_COMBAT, REPUTATION, SOCIAL, SUPPLIES, VISITORS } from './config'
 import { SPECIAL_MORPHS, type GenomeSystem, type MorphId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, type SpeciesId } from './speciesCatalog'
@@ -26,6 +26,8 @@ export interface EnclosureState {
   morphs: number[]
   /** (F3·29) Hábitat elegido para el recinto; el preferido de la especie da +15 de bienestar. */
   habitat: HabitatId
+  /** (L2·36) Enriquecimiento instalado (comedero, alimentador, percha térmica o tronco rascador). */
+  enrich: boolean
 }
 
 /** (F3·29) Hábitats personalizables por recinto. */
@@ -68,6 +70,8 @@ export interface ParkState {
   /** (L2·16) Apodos por especie y un único Favorito (insignia dorada en la tira y en la tarjeta). */
   nicknames: Partial<Record<SpeciesId, string>>
   favorite: SpeciesId | null
+  /** (L2·29) Recintos fijados en exhibición (prioridad sobre el orden automático). */
+  pinned: SpeciesId[]
 }
 
 export type WalkerPose = 'walk' | 'idle' | 'eat' | 'roar'
@@ -107,7 +111,7 @@ export interface ParkWalker {
 }
 
 /** (4) Tipos de incidente: ninguno castiga ni hiere; todos se resuelven con un clic o solos. */
-export type IncidentKind = 'breach' | 'generator' | 'vet' | 'storm'
+export type IncidentKind = 'breach' | 'generator' | 'vet' | 'storm' | 'filter' | 'mesh'
 
 export interface Incident {
   kind: IncidentKind
@@ -155,12 +159,12 @@ export function newParkState(): ParkState {
   return {
     level: 1, enclosures: {}, fundsEarned: 0, incidentsResolved: 0,
     supplies: { forage: SUPPLIES.cap * 0.6, protein: SUPPLIES.cap * 0.6, power: SUPPLIES.cap * 0.6 },
-    autoRestock: true, goodwill: 0, grantsClaimed: 0, tips: 0, naturalHatched: 0, nicknames: {}, favorite: null,
+    autoRestock: true, goodwill: 0, grantsClaimed: 0, tips: 0, naturalHatched: 0, nicknames: {}, favorite: null, pinned: [],
   }
 }
 
 function newEnclosure(rare: boolean, habitat: HabitatId): EnclosureState {
-  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: [0, 0, 0, 0], habitat }
+  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: [0, 0, 0, 0], habitat, enrich: false }
 }
 
 export function fenceUpgradeCost(fence: number): number {
@@ -199,6 +203,10 @@ export class ParkSystem {
   /** Recintos a la vista (los más atractivos); el resto vive en la reserva y cuenta igual. */
   private readonly shown: SpeciesId[] = []
   private shownDirty = true
+  /** (L2·30) Modo Vitrina: rota los recintos no fijados cada 10–15 min (lo enciende GameWorld desde Ajustes). */
+  showcase = false
+  private showcaseOffset = 0
+  private showcaseTimer: number = SHOWCASE.minSeconds
   incident: Incident | null = null
   width = 1280
   private readonly out: ParkOutcome[] = []
@@ -385,6 +393,9 @@ export class ParkSystem {
     const fenceK = g && g.has(id, 'resilient') ? 1 - GENOME.resilient : 1
     if (e.fence < def.fenceReq) w -= PARK.underFencePenalty * (def.fenceReq - e.fence) * fenceK
     if (g && g.has(id, 'social') && e.count >= 2) w += GENOME.social
+    // (L2·32) Bono de Manada (compensa el hacinamiento) y (L2·36) enriquecimiento.
+    if (this.isHerd(id)) w += SOCIAL.herdWelfare
+    if (e.enrich) w += ENRICH.welfare
     // (5) Vecinos: herbívoros pacíficos juntos están más tranquilos; carnívoros rivales se inquietan.
     if (this.peacefulNeighbor(id)) w += SOCIAL.peacefulNeighbor
     if (this.rivalNeighbor(id) !== null) w -= SOCIAL.rivalPenalty
@@ -585,10 +596,17 @@ export class ParkSystem {
     const pick = shown[Math.floor(this.rng() * shown.length)]
     if (!pick) return
     const r = this.rng()
-    if (raining && r < INCIDENTS.stormChancePerSecond * dt) return this.openIncident('storm', pick)
+    // (L2·31) Tormenta: asusta a los herbívoros grandes en exhibición.
+    if (raining && r < INCIDENTS.stormChancePerSecond * dt) {
+      const big = shown.find((id) => SPECIES[id].diet === 'herbivore' && (SPECIES[id].size === 'large' || SPECIES[id].size === 'huge'))
+      if (big) return this.openIncident('storm', big)
+    }
     if (r < INCIDENTS.maintenanceChancePerSecond * dt) {
       const e = this.state.enclosures[pick]
-      return this.openIncident(e && e.welfare < INCIDENTS.vetWelfare ? 'vet' : 'generator', pick)
+      const diet = SPECIES[pick].diet
+      // (L2·31) Incidentes temáticos: filtro del tanque (acuáticos) y revisión de malla (aviarios).
+      const kind: IncidentKind = diet === 'swimmer' ? 'filter' : diet === 'flyer' ? 'mesh' : e && e.welfare < INCIDENTS.vetWelfare ? 'vet' : 'generator'
+      return this.openIncident(kind, pick)
     }
   }
 
@@ -635,6 +653,15 @@ export class ParkSystem {
     if (this.raining && !step.raining) this.shakeAll = true
     this.raining = step.raining
     this.night = step.night
+    // (L2·30) Modo Vitrina: siguiente turno de recintos cada 10–15 min.
+    if (this.showcase) {
+      this.showcaseTimer -= dt
+      if (this.showcaseTimer <= 0) {
+        this.showcaseTimer = randRange(this.rng, SHOWCASE.minSeconds, SHOWCASE.maxSeconds)
+        this.showcaseOffset += Math.max(1, exhibitSlots(this.width) - this.state.pinned.length)
+        this.markRosterDirty()
+      }
+    }
     this.advanceSupplies(dt)
     for (const id of SPECIES_IDS) {
       const e = this.state.enclosures[id]
@@ -664,7 +691,7 @@ export class ParkSystem {
       if (inc.time >= auto) this.resolveIncident(false)
     }
     this.updateVisitors(dt, step.stars)
-    const visitors = 1 + REPUTATION.visitorsPerStar * step.stars
+    const visitors = 1 + REPUTATION.fundsPerStar * step.stars
     const funds = (this.baseFundsPerMinute() / 60) * dt * step.fundsMult * visitors
     this.state.fundsEarned += funds
     fundsOut[0] = funds
@@ -695,6 +722,17 @@ export class ParkSystem {
       this.shown.length = 0
       for (const id of SPECIES_IDS) if (this.state.enclosures[id]) this.shown.push(id)
       this.shown.sort((a, b) => SPECIES[b].appeal - SPECIES[a].appeal || SPECIES_IDS.indexOf(a) - SPECIES_IDS.indexOf(b))
+      // (L2·30) Modo Vitrina: el resto de la lista gira por turnos.
+      const n = this.shown.length
+      if (this.showcase && n > 0) {
+        const off = this.showcaseOffset % n
+        const rotated = this.shown.slice(off).concat(this.shown.slice(0, off))
+        this.shown.length = 0
+        for (const id of rotated) this.shown.push(id)
+      }
+      // (L2·29) Los fijados van primero.
+      const pins = this.state.pinned
+      this.shown.sort((a, b) => Number(pins.includes(b)) - Number(pins.includes(a)))
       this.shown.length = Math.min(this.shown.length, exhibitSlots(this.width))
       const f = this.focus
       if (f && this.state.enclosures[f] && !this.shown.includes(f)) this.shown[this.shown.length - 1] = f
@@ -702,6 +740,32 @@ export class ParkSystem {
       this.shown.sort((a, b) => SPECIES_IDS.indexOf(a) - SPECIES_IDS.indexOf(b))
     }
     return this.shown
+  }
+
+  /** (L2·29) Fija o suelta un recinto en exhibición (como mucho tantos como huecos hay en la franja). */
+  togglePin(id: SpeciesId): boolean {
+    const pins = this.state.pinned
+    const i = pins.indexOf(id)
+    if (i >= 0) pins.splice(i, 1)
+    else {
+      if (!this.state.enclosures[id] || pins.length >= exhibitSlots(this.width)) return false
+      pins.push(id)
+    }
+    this.markRosterDirty()
+    return true
+  }
+
+  isPinned(id: SpeciesId): boolean {
+    return this.state.pinned.includes(id)
+  }
+
+  /** (L2·36) Instala el enriquecimiento de un recinto. */
+  enrich(id: SpeciesId): boolean {
+    const e = this.state.enclosures[id]
+    if (!e || e.enrich) return false
+    e.enrich = true
+    this.markRosterDirty()
+    return true
   }
 
   /** (L2·16) Apodo del recinto (vacío lo borra). */
@@ -930,6 +994,15 @@ export class ParkSystem {
       w.pose = 'roar'
       w.timer = ETHOLOGY.leapSeconds
     }
+    // (L2·36) Enriquecimiento: de vez en cuando se acerca a usarlo (come, se calienta o se rasca) con un corazón.
+    if (!w.baby && w.act === 'none' && this.state.enclosures[w.species]?.enrich && r2 > 1 - ENRICH.useChance) {
+      w.x = Math.max(w.minX, w.maxX - 6)
+      w.dir = 1
+      w.pose = diet === 'flyer' ? 'idle' : 'eat'
+      if (diet === 'flyer') w.act = 'perch'
+      w.timer = randRange(this.rng, 3, 5)
+      this.bubble(w, 'heart')
+    }
     if (w.bubbleT <= 0) this.moodBubble(w)
     // (8) Un rugido, una comida o una cría jugando: los visitantes cercanos reaccionan y dan propina.
     if (w.pose === 'roar' || w.pose === 'eat' || (w.baby && w.pose === 'walk')) this.wow(w.x)
@@ -1031,6 +1104,8 @@ export function parsePark(v: unknown): ParkState {
       morphs,
       // v4: hábitats (las partidas anteriores empiezan en llanura).
       habitat: isHabitat(e['habitat']) ? e['habitat'] : SPECIES[k].diet === 'swimmer' ? 'water' : 'plains',
+      // L2: enriquecimiento (las partidas anteriores empiezan sin él).
+      enrich: e['enrich'] === true,
     }
   }
   // v2: suministros, reputación y propinas.
@@ -1052,6 +1127,8 @@ export function parsePark(v: unknown): ParkState {
   }
   const fav = o['favorite']
   base.favorite = isSpeciesId(fav) ? fav : null
+  const pins = Array.isArray(o['pinned']) ? o['pinned'] : []
+  for (const v of pins) if (isSpeciesId(v) && base.enclosures[v] && !base.pinned.includes(v) && base.pinned.length < 10) base.pinned.push(v)
   return base
 }
 

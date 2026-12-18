@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ABYSS, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SEASON_BY_MONTH } from './config'
+import { ABYSS, ENRICH, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SEASON_BY_MONTH } from './config'
 import { DEMO_MODE } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
@@ -80,12 +80,16 @@ const INCIDENT_TITLE: Readonly<Record<IncidentKind, TranslationKey>> = {
   generator: 'toast.incidentGenerator',
   vet: 'toast.incidentVet',
   storm: 'toast.incidentStorm',
+  filter: 'toast.incidentFilter',
+  mesh: 'toast.incidentMesh',
 }
 const INCIDENT_TEXT: Readonly<Record<IncidentKind, TranslationKey>> = {
   breach: 'toast.incidentText',
   generator: 'toast.incidentGeneratorText',
   vet: 'toast.incidentVetText',
   storm: 'toast.incidentStormText',
+  filter: 'toast.incidentFilterText',
+  mesh: 'toast.incidentMeshText',
 }
 
 export interface GameWorldOptions {
@@ -362,7 +366,7 @@ export class GameWorld {
 
   /** Fondos por minuto actuales (para la UI y la producción ausente). */
   fundsPerMinute(): number {
-    return this.park.baseFundsPerMinute() * this.fundsMult * (1 + REPUTATION.visitorsPerStar * this.stars)
+    return this.park.baseFundsPerMinute() * this.fundsMult * (1 + REPUTATION.fundsPerStar * this.stars)
   }
 
   /** Avanza la simulación. `now` = reloj real (ms) para Pomodoro y racha. */
@@ -413,6 +417,10 @@ export class GameWorld {
     }
 
     if (this.weather.enabled !== this.settings.weatherEnabled) this.weather.enabled = this.settings.weatherEnabled
+    if (this.park.showcase !== this.settings.showcase) {
+      this.park.showcase = this.settings.showcase
+      this.park.markRosterDirty()
+    }
     if (this.weather.update(dt, this.weatherOptions())) this.onWeatherChange()
     this.dayNight.update(dt)
     this.particles.update(dt)
@@ -1509,6 +1517,29 @@ export class GameWorld {
     this.park.setFocus(this.park.focus === id ? null : id)
     if (this.park.focus && this.mode !== 'park') this.setMode('park')
     this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L2·29) Fija o suelta un recinto en la franja. */
+  togglePin(id: SpeciesId): boolean {
+    const ok = this.park.togglePin(id)
+    this.events.push({ type: 'progressChanged' })
+    return ok
+  }
+
+  /** (L2·36) Coste del enriquecimiento de un recinto. */
+  enrichCost(): number {
+    return ENRICH.costBase * this.park.state.level
+  }
+
+  /** (L2·36) Instala el enriquecimiento de un recinto. */
+  buyEnrichment(id: SpeciesId): BuyResult {
+    const e = this.park.enclosure(id)
+    if (!e) return 'locked'
+    if (e.enrich) return 'max'
+    if (!this.spend(this.enrichCost())) return 'funds'
+    this.park.enrich(id)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
   }
 
   /** (L2·16) Apodo de un recinto. */

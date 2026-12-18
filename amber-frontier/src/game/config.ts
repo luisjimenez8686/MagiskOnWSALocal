@@ -339,9 +339,17 @@ export const SOCIAL = {
   /** Manada: 3+ individuos de una especie social → +20 % de atractivo. */
   herdSize: 3,
   herdAppeal: 0.2,
+  /** (L2·32) Bono de Manada: +15 de bienestar (compensa el −4 por individuo extra). */
+  herdWelfare: 15,
   /** Carnívoros territoriales o ápex vecinos: aviso suave y −5 de bienestar. */
   rivalPenalty: 5,
 } as const
+
+/** (L2·30) Modo Vitrina: cada cuánto rotan los recintos no fijados (s). */
+export const SHOWCASE = { minSeconds: 600, maxSeconds: 900 } as const
+
+/** (L2·36) Enriquecimiento de recintos: +8 de bienestar; coste = base × nivel del parque. */
+export const ENRICH = { welfare: 8, costBase: 250, useChance: 0.2 } as const
 
 /** (6) Suministros del santuario (por minuto). */
 export const SUPPLIES = {
@@ -373,6 +381,8 @@ export const REPUTATION = {
   grantPerStar: 400,
   /** +6 % de visitantes por estrella. */
   visitorsPerStar: 0.06,
+  /** (L2·33) +10 % de fondos por estrella. */
+  fundsPerStar: 0.1,
   /** Estrellas que desbloquean la Laguna de Coral aunque falten expediciones. */
   lagoonStars: 3,
 } as const
