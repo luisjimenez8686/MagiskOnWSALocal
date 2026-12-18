@@ -2,6 +2,7 @@ import { GROUND_Y } from '../game/config'
 import { fill, ooval, orect, ostroke, otri, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { toonPass } from './backgrounds/toonPass'
+import { submarineSprite } from './sprites/VehicleArt'
 import { OUTLINE } from './sprites/sheet'
 
 /**
@@ -15,10 +16,15 @@ const DRONE_W = 22
 const DRONE_H = 12
 const BUBBLE_FONT = '9px "Courier New", monospace'
 const CONE = 'rgba(125, 211, 252, 0.28)'
+const HEADLIGHT = 'rgba(254, 240, 138, 0.4)'
+/** (L2·26) Minisubmarino de la Laguna: el submarino del safari a escala 0,55. */
+const SUB_W = 65
+const SUB_H = 28
 
 export class FieldVehicles {
   private readonly jeep: HTMLCanvasElement[] = []
   private readonly drone: HTMLCanvasElement[] = []
+  private readonly sub: HTMLCanvasElement[] = []
   private readonly bubbles = new Map<string, HTMLCanvasElement>()
 
   /** Todoterreno detrás del grupo; las ruedas giran solo al avanzar. */
@@ -26,6 +32,40 @@ export class FieldVehicles {
     const f = moving ? Math.floor(time * 10) % 2 : 0
     const bob = moving && Math.floor(time * 6) % 2 === 0 ? 1 : 0
     ctx.drawImage(this.jeepArt(f), Math.round(x - JEEP_W / 2), GROUND_Y - JEEP_H + 2 - bob)
+  }
+
+  /** (L2·26) Faros del todoterreno de noche: cono cálido hacia delante. */
+  drawJeepLights(ctx: CanvasRenderingContext2D, x: number): void {
+    const hx = Math.round(x + JEEP_W / 2 - 4)
+    const hy = GROUND_Y - 14
+    ctx.fillStyle = HEADLIGHT
+    ctx.beginPath()
+    ctx.moveTo(hx, hy - 2)
+    ctx.lineTo(hx + 70, hy - 12)
+    ctx.lineTo(hx + 70, GROUND_Y)
+    ctx.lineTo(hx, hy + 3)
+    ctx.closePath()
+    ctx.fill()
+    fill(ctx, hx - 1, hy - 1, 3, 3, '#fef9c3')
+  }
+
+  /** (L2·26) Minisubmarino detrás del grupo en la Laguna de Coral (hélice animada al avanzar). */
+  drawSub(ctx: CanvasRenderingContext2D, x: number, time: number, moving: boolean): void {
+    const f = moving ? Math.floor(time * 10) % 2 : 0
+    const bob = Math.round(Math.sin(time * 1.6) * 2)
+    ctx.drawImage(this.subArt(f), Math.round(x - SUB_W / 2), GROUND_Y - 58 + bob)
+  }
+
+  private subArt(f: number): HTMLCanvasElement {
+    const hit = this.sub[f]
+    if (hit) return hit
+    const src = submarineSprite(f)
+    const c = createCanvas(SUB_W, SUB_H)
+    const g = ctx2d(c)
+    g.imageSmoothingEnabled = false
+    g.drawImage(src, 0, 0, src.width, src.height, 0, 0, SUB_W, SUB_H)
+    this.sub[f] = c
+    return c
   }
 
   /** Dron sobre el líder; `sweep` (s desde el último barrido) muestra el cono del escáner. */

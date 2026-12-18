@@ -77,6 +77,8 @@ export class Renderer {
   private readonly bubbles: Readonly<Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement>> = bakeBubbles()
   /** (L2·16) Insignia dorada del Favorito (horneada una vez). */
   private readonly favBadge: HTMLCanvasElement = favBadge()
+  /** (L2·21) Destello suave 16x16 de la ventana curiosa (Calma Perfecta). */
+  private readonly curiousGlint: HTMLCanvasElement = curiousGlint()
   /** Siluetas blancas para el destello de impacto (horneadas la primera vez que se necesitan). */
   private readonly flashes = new Map<HTMLCanvasElement, HTMLCanvasElement>()
   /** Centro vertical del enemigo actual (para apuntar los proyectiles). */
@@ -240,7 +242,13 @@ export class Renderer {
     const nightBeams = w.dayNight.phase === 'night' && !underwater
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo (en tierra firme).
-    if (w.hasJeep && !underwater) this.vehicles.drawJeep(ctx, w.specialistX(order.length - 1) - 50, w.time, exp.walking)
+    if (w.hasJeep && !underwater) {
+      const jx = w.specialistX(order.length - 1) - 50
+      if (nightBeams) this.vehicles.drawJeepLights(ctx, jx)
+      this.vehicles.drawJeep(ctx, jx, w.time, exp.walking)
+    }
+    // (L2·26) Minisubmarino en la Laguna (mismo desbloqueo que el todoterreno).
+    if (w.hasJeep && underwater) this.vehicles.drawSub(ctx, w.specialistX(order.length - 1) - 56, w.time, exp.walking)
     for (let i = order.length - 1; i >= 0; i--) {
       const id = order[i]
       if (!id) continue
@@ -370,6 +378,12 @@ export class Renderer {
       if (e.stun > 0) {
         const a = w.time * 7
         for (let i = 0; i < 3; i++) px(ctx, Math.round(cx + Math.cos(a + i * 2.1) * 8), Math.round(top + 2 + Math.sin(a + i * 2.1) * 2), '#fde047')
+      }
+      if (e.curious > 0) {
+        // Ventana curiosa: un clic ahora da Calma Perfecta.
+        ctx.globalAlpha = 0.55 + 0.45 * Math.sin(e.curious * 14)
+        ctx.drawImage(this.curiousGlint, cx - 8, Math.max(26, top - 18))
+        ctx.globalAlpha = 1
       }
       // Barras compactas bajo las patas (la franja superior la ocupa el HUD): HP y escudo azul.
       const bw = e.boss ? 64 : 44
@@ -713,6 +727,22 @@ function fossilIcon(amber: boolean): HTMLCanvasElement {
       orect(ctx, 15, 6, 2, 2, '#f5efe0')
     }
   })
+}
+
+/** (L2·21) Destello de curiosidad: rombo suave verde menta con centro claro. */
+function curiousGlint(): HTMLCanvasElement {
+  const c = createCanvas(16, 16)
+  const g = ctx2d(c)
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const d = Math.abs(x - 7.5) + Math.abs(y - 7.5)
+      if (d > 7.5) continue
+      if (d < 2.5) px(g, x, y, '#f0fdf4')
+      else if (d < 5) px(g, x, y, '#a7f3d0')
+      else if ((x + y) % 2 === 0) px(g, x, y, '#34d399')
+    }
+  }
+  return c
 }
 
 /** (L2·16) Insignia del Favorito: estrella dorada de 7x7 con contorno. */

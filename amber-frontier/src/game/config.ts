@@ -286,13 +286,29 @@ export const CLUES = {
 
 /** (2) Temperamento: multiplicadores de calma y estrés, estrés inicial y botín al escapar. */
 export const TEMPERAMENT = {
-  docile: { calm: 1.2, stress: 0.8, startStress: 5 },
-  territorial: { calm: 0.95, stress: 1.2, startStress: 15 },
-  elusive: { calm: 1.05, stress: 1.1, startStress: 25 },
-  apex: { calm: 0.85, stress: 1.35, startStress: 20 },
+  // `atk`: ataque del dinosaurio en combate; `best`: especialista que mejor lo lee (+`bestBonus` de daño).
+  docile: { calm: 1.2, stress: 0.8, startStress: 5, atk: 0.9, best: 'vet' },
+  curious: { calm: 1.1, stress: 0.9, startStress: 10, atk: 0.95, best: 'photographer' },
+  territorial: { calm: 0.95, stress: 1.2, startStress: 15, atk: 1.1, best: 'ranger' },
+  elusive: { calm: 1.05, stress: 1.1, startStress: 25, atk: 1, best: 'tracker' },
+  apex: { calm: 0.85, stress: 1.35, startStress: 20, atk: 1.15, best: 'paleontologist' },
+  bestBonus: 0.15,
   /** Al escapar (estrés 100) deja ADN según rareza y XP al equipo. */
   fleeDna: [1, 2, 3, 4] as readonly number[],
   fleeXp: 10,
+} as const
+
+/** (L2·21) Calma Perfecta: ventana opcional de 0,9 s; un clic a tiempo da +20 % de calma y −15 % de estrés. */
+export const PERFECT_CALM = {
+  window: 0.9,
+  firstMin: 3,
+  firstMax: 6,
+  everyMin: 7,
+  everyMax: 12,
+  /** Calma: fracción de la vida máxima que se somete al instante. */
+  calm: 0.2,
+  /** Estrés: reduce el ataque del dinosaurio el resto del encuentro. */
+  stress: 0.15,
 } as const
 
 /** (3) Cebos: uno por expedición; +30 % al grupo elegido (o a la variante rara). */
@@ -798,6 +814,10 @@ export const SYNERGY = {
   reportFunds: 0.04,
   rescueEnemyAtk: -0.03,
   fieldXp: 0.05,
+  /** (L2·24) Combos con enfriamiento interno: Foto de Portada (×2 fondos) y Muestra Intacta (+50 % ADN). */
+  procCooldown: 120,
+  coverFunds: 2,
+  intactDna: 0.5,
   /** Diálogos: cada cuánto (s, aleatorio entre min y max) y cuánto dura la burbuja. */
   banterMin: 45,
   banterMax: 90,

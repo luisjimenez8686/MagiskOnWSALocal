@@ -238,8 +238,14 @@ export const RARITY_COLOR: Readonly<Record<Rarity, string>> = {
 // ---------------------------------------------------------------- temperamento y vida social (Fase 1)
 
 /** Temperamento: decide cómo responden la calma y el estrés en un encuentro. */
-export type Temperament = 'docile' | 'territorial' | 'elusive' | 'apex'
-export const TEMPERAMENTS: readonly Temperament[] = ['docile', 'territorial', 'elusive', 'apex']
+export type Temperament = 'docile' | 'curious' | 'territorial' | 'elusive' | 'apex'
+export const TEMPERAMENTS: readonly Temperament[] = ['docile', 'curious', 'territorial', 'elusive', 'apex']
+
+/** (L2·20) Especies curiosas: se acercan al equipo (omnívoros de pico y herbívoros pequeños inquietos). */
+const CURIOUS: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
+  'oviraptor', 'gallimimus', 'ornithomimus', 'troodon', 'therizinosaurus', 'deinocheirus', 'leaellynasaura', 'protoceratops',
+  'psittacosaurus', 'archelon', 'tupandactylus', 'dimorphodon',
+])
 
 /** Herbívoros con armas (cuernos, mazas, púas): territoriales aunque coman plantas. */
 const ARMED_HERBIVORES: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
@@ -266,6 +272,7 @@ const SOCIAL_SPECIES: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
 ])
 
 export const TEMPERAMENT_OF: Readonly<Record<SpeciesId, Temperament>> = perSpecies((id) => {
+  if (CURIOUS.has(id)) return 'curious'
   const d = SPECIES[id]
   if (d.diet === 'carnivore' || (d.diet === 'swimmer' && d.rarity !== 'common' && id !== 'archelon')) {
     return d.rarity === 'legendary' || (d.size === 'huge' && d.rarity === 'rare') ? 'apex' : 'territorial'

@@ -106,6 +106,9 @@ export class GameWorld {
   settings: Settings = { ...DEFAULT_SETTINGS }
   width = 1280
   time = 0
+  /** (L2·24) Último disparo de los combos Foto de Portada y Muestra Intacta (s de juego). */
+  private coverAt = -1e9
+  private intactAt = -1e9
 
   readonly rng: Rng
   readonly team: SpecialistSystem
@@ -183,6 +186,7 @@ export class GameWorld {
     this.expedition = new ExpeditionSystem(newExpeditionState(), this.rng)
     this.park = new ParkSystem(newParkState(), this.rng)
     this.park.genome = this.genome
+    this.expedition.undiscovered = (id) => !this.album.state.entries[id].seen
     this.incubator = new IncubatorSystem(newIncubatorState(), this.rng)
     this.album = new AlbumSystem(newAlbumState())
     this.uniques = new UniqueSystem(newUniqueState(), this.rng)
@@ -421,6 +425,7 @@ export class GameWorld {
   /** Paso con la ventana oculta (1 Hz): se trocea en pasos de MAX_DT sin efectos visuales. */
   hiddenTick(seconds: number, now: number): void {
     this.hidden = true
+    this.expedition.windows = false
     let left = seconds
     while (left > 0) {
       const step = Math.min(MAX_DT, left)
@@ -428,6 +433,7 @@ export class GameWorld {
       left -= step
     }
     this.hidden = false
+    this.expedition.windows = true
   }
 
   private fillPowers(): void {
@@ -735,8 +741,19 @@ export class GameWorld {
         case 'defeated': {
           const focus = this.focusLeft > 0
           const loot = this.park.enclosure(o.species) && masteryRank(this.album.state.entries[o.species].defeats) > 0 ? 1 + UNLOCK.masteryLoot : 1
-          const funds = Math.round(o.funds * loot * (1 + this.streak.bonus) * (1 + this.uniques.bonus('funds')))
-          const dna = Math.max(1, Math.round(o.dna * loot * (focus ? 1 + PARK_COMBAT.focusDna : 1) * (1 + this.uniques.bonus('dna')) * (1 + this.fx.dna)))
+          // (L2·24) Combos pasivos con enfriamiento: Rastreador + Fotógrafo y Veterinario + Paleontóloga.
+          const tm = this.team.state
+          const cover = this.time - this.coverAt >= SYNERGY.procCooldown && synergyLevel(tm, 'tracker', 'photographer') > 0
+          const intact = this.time - this.intactAt >= SYNERGY.procCooldown && synergyLevel(tm, 'vet', 'paleontologist') > 0
+          if (cover) this.coverAt = this.time
+          if (intact) this.intactAt = this.time
+          const funds = Math.round(o.funds * loot * (1 + this.streak.bonus) * (1 + this.uniques.bonus('funds')) * (cover ? SYNERGY.coverFunds : 1))
+          const dna = Math.max(1, Math.round(o.dna * loot * (focus ? 1 + PARK_COMBAT.focusDna : 1) * (1 + this.uniques.bonus('dna')) * (1 + this.fx.dna) * (intact ? 1 + SYNERGY.intactDna : 1)))
+          if (cover || intact) {
+            const key = cover && intact ? 'float.comboBoth' : cover ? 'float.comboCover' : 'float.comboIntact'
+            if (show) this.floats.spawn(t(key), o.x, GROUND_Y - 100, '#f0abfc', true)
+            this.events.push({ type: 'synergyProc', cover, intact })
+          }
           this.earn(funds)
           this.incubator.addDna(o.species, dna)
           this.addGenome(o.species, dna)
@@ -1658,6 +1675,12 @@ export class GameWorld {
       const r = this.expedition.impulse()
       const e = this.expedition.event
       if (r === 'parry') this.handleExpedition([{ type: 'parried', x: Math.round(e.x) }])
+      else if (r === 'perfect') {
+        // (L2·21) Calma Perfecta: destello suave, texto flotante y pequeño bono de equipo.
+        this.particles.goldenAura(e.x, GROUND_Y - 30, 14, 10)
+        this.floats.spawn(t('float.perfectCalm'), Math.round(e.x), GROUND_Y - 90, '#a7f3d0', true)
+        this.contracts.add('photo', 1)
+      }
       else if (r === 'boost') this.particles.puff(e.x, GROUND_Y - 8, ['#a3e635', '#fef3c7'], 5, 4)
       this.events.push({ type: 'click' })
       return true

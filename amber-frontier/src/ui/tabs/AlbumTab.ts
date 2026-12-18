@@ -1,6 +1,7 @@
 import { t, type TranslationKey } from '../../i18n'
 import { ACHIEVEMENT_IDS, achievementName, achievementText } from '../../game/progression/AchievementSystem'
-import { dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_COLOR, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
+import { TEMPERAMENT } from '../../game/config'
+import { TEMPERAMENT_OF, temperamentName, dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_COLOR, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank, unlockDefeats } from '../../game/combat/Combat'
@@ -58,6 +59,8 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
       body.append(
         name,
         el('div', 'tb-small tb-muted', `${rarityName(def.rarity)} · ${dietName(def.diet)}`),
+        // (L2·20) Temperamento y especialista que mejor lo lee.
+        el('div', 'tb-small tb-muted', t('ui.album.temper', { t: temperamentName(TEMPERAMENT_OF[id]), who: t(`spec.${TEMPERAMENT[TEMPERAMENT_OF[id]].best}.name` as TranslationKey) })),
         el('div', 'tb-small', t('ui.album.entry', {
           photos: entry.photos, best: Math.round(entry.bestPhoto),
           moment: t(`ui.moment.${entry.bestMoment}` as TranslationKey), rescued: entry.rescued, hatched: entry.hatched,

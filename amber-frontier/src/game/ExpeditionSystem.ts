@@ -1,7 +1,7 @@
-import { BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, REPUTATION } from './config'
+import { BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, PERFECT_CALM, REPUTATION, TEMPERAMENT } from './config'
 import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, Squad, type EnemyAffix, type ShotKind } from './combat/Combat'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
-import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, type BodySize, type Diet, type SpeciesId } from './speciesCatalog'
+import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, type BodySize, type Diet, type SpeciesId } from './speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from './demo'
 import { randInt, randRange, type Rng } from './types'
 import { BIOMES, isPlayableBiome, PLAYABLE_BIOMES, type PlayableBiomeId } from './world/biomes'
@@ -59,6 +59,11 @@ export interface TrailEvent {
   hitFlash: number
   /** Animación de sometimiento (s restantes, −1 = combatiendo). */
   subdue: number
+  /** (L2·21) Ventana «curiosa» de Calma Perfecta: s restantes (≤0 cerrada) y espera hasta la próxima. */
+  curious: number
+  curiousCd: number
+  /** Calma Perfecta ya lograda en este encuentro. */
+  perfect: boolean
 }
 
 /** (1) Pistas del suelo: huellas en lodo, ramas rotas, nidos vacíos, escamas mudadas. */
@@ -71,15 +76,23 @@ export interface ClueSpot {
 }
 
 /** (3) Cebos de expedición. */
-export type BaitId = 'ferns' | 'meat' | 'fish' | 'pheromone'
-export const BAIT_IDS: readonly BaitId[] = ['ferns', 'meat', 'fish', 'pheromone']
+export type BaitId = 'ferns' | 'meat' | 'fish' | 'pheromone' | 'resin'
+export const BAIT_IDS: readonly BaitId[] = ['ferns', 'meat', 'fish', 'pheromone', 'resin']
 /** Dietas a las que atrae cada cebo (la Feromona atrae a la variante rara). */
 const BAIT_DIETS: Readonly<Record<BaitId, readonly Diet[]>> = {
   ferns: ['herbivore'],
   meat: ['carnivore'],
   fish: ['swimmer', 'flyer'],
   pheromone: [],
+  /** (L2·19) Resina de Ámbar: atrae a las especies del bioma aún no descubiertas. */
+  resin: [],
 }
+/** (L2·21) Encuentros con ventana de Calma Perfecta: raros, legendarios y especies curiosas. */
+export function curiousEligible(id: SpeciesId): boolean {
+  const r = SPECIES[id].rarity
+  return r === 'rare' || r === 'legendary' || TEMPERAMENT_OF[id] === 'curious'
+}
+
 export function isBaitId(v: unknown): v is BaitId {
   return typeof v === 'string' && (BAIT_IDS as readonly string[]).includes(v)
 }
@@ -193,7 +206,7 @@ export class ExpeditionSystem {
     kind: 'encounter', x: 0, species: 'triceratops', progress: 0, calm: 0, stress: 0, calmNeeded: 100,
     photoTimer: 0, pose: 'idle', poseTimer: 0, flared: false, amber: false, rareVariant: false, active: false,
     hp: 1, maxHp: 1, shield: 0, maxShield: 0, atk: 1, elite: false, boss: false, affix: 'none', stun: 0, sedate: 0,
-    charge: -1, chargeCd: 0, shieldCd: 0, attackT: 0, hitFlash: 0, subdue: -1,
+    charge: -1, chargeCd: 0, shieldCd: 0, attackT: 0, hitFlash: 0, subdue: -1, curious: 0, curiousCd: 0, perfect: false,
   }
   /** Cola de la oleada (especies); `event` es `queue[eventsDone]`. Array fijo reutilizado. */
   readonly queue: SpeciesId[] = ['triceratops', 'triceratops', 'triceratops', 'triceratops']
@@ -218,6 +231,10 @@ export class ExpeditionSystem {
   teamFrontX = 200
   width = 1280
   private flareQueued = false
+  /** (L2·21) Ventanas de Calma Perfecta activas (GameWorld las apaga en el tick oculto). */
+  windows = true
+  /** (L2·19) ¿Especie aún no descubierta? (lo enlaza GameWorld con el Álbum para la Resina de Ámbar). */
+  undiscovered: ((id: SpeciesId) => boolean) | null = null
   /** (F3·26) Efecto del clima en el daño enemigo y en las variantes raras (lo fija GameWorld). */
   weatherEnemyAtk = 0
   /** (F5·42) Velocidad extra entre encuentros (todoterreno). */
@@ -295,8 +312,17 @@ export class ExpeditionSystem {
    * Clic opcional sobre el enemigo o el líder: bloquea el ataque cargado del Jefe si está en el
    * aviso; si no, impulso de velocidad de ataque durante 3 s (con enfriamiento).
    */
-  impulse(): 'parry' | 'boost' | null {
+  impulse(): 'parry' | 'boost' | 'perfect' | null {
     const e = this.event
+    // (L2·21) Calma Perfecta: clic durante la ventana curiosa.
+    if (this.hasEvent && e.active && e.subdue < 0 && e.curious > 0 && !e.perfect) {
+      e.curious = 0
+      e.perfect = true
+      e.hp = Math.max(1, e.hp - e.maxHp * PERFECT_CALM.calm)
+      e.atk *= 1 - PERFECT_CALM.stress
+      e.pose = 'idle'
+      return 'perfect'
+    }
     if (this.hasEvent && e.active && e.boss && e.charge >= 0) {
       e.charge = -1
       e.chargeCd = COMBAT.bossChargeEvery
@@ -429,7 +455,10 @@ export class ExpeditionSystem {
     e.maxHp = Math.round(enemyHp(id, s.biome, level) * hpMult)
     e.hp = Math.max(1, e.maxHp - Math.round(this.splashNext))
     this.splashNext = 0
-    e.atk = enemyAtk(id, s.biome, level) * atkMult * (e.affix === 'frenzy' ? 1 + COMBAT.frenzyAtk : 1) * (1 + this.weatherEnemyAtk)
+    e.atk = enemyAtk(id, s.biome, level) * atkMult * (e.affix === 'frenzy' ? 1 + COMBAT.frenzyAtk : 1) * (1 + this.weatherEnemyAtk) * TEMPERAMENT[TEMPERAMENT_OF[id]].atk
+    e.curious = 0
+    e.curiousCd = randRange(this.rng, PERFECT_CALM.firstMin, PERFECT_CALM.firstMax)
+    e.perfect = false
     e.maxShield = e.affix === 'current' ? Math.round(e.maxHp * COMBAT.currentShield) : e.boss && level >= COMBAT.bossShieldFrom ? Math.round(e.maxHp * COMBAT.bossShield) : 0
     e.shield = e.maxShield
     e.stun = 0
@@ -455,6 +484,7 @@ export class ExpeditionSystem {
   private weightOf(id: SpeciesId): number {
     const d = SPECIES[id]
     const bait = this.state.bait
+    if (bait === 'resin') return this.undiscovered !== null && this.undiscovered(id) ? d.weight * (1 + BAIT.bonus) : d.weight
     return bait !== null && BAIT_DIETS[bait].includes(d.diet) ? d.weight * (1 + BAIT.bonus) : d.weight
   }
 
@@ -506,6 +536,8 @@ export class ExpeditionSystem {
     const lagoon = this.state.biome === 'coral_lagoon'
     const crit = this.rng() < sq.critNow
     let dmg = st.atk[id] * COMBAT.role[id][0] * mult * (1 + (this.mastery[e.species] ?? 0))
+    // (L2·20) El especialista que mejor lee el temperamento de la especie rinde más.
+    if (TEMPERAMENT[TEMPERAMENT_OF[e.species]].best === id) dmg *= 1 + TEMPERAMENT.bestBonus
     if (SPECIES[e.species].diet === 'flyer') dmg *= 1 + st.airDmg
     if (crit) dmg *= st.critMult
     // Defensa del enemigo: Piel Acorazada; el sedante del Veterinario la reduce.
@@ -543,6 +575,15 @@ export class ExpeditionSystem {
     }
     if (e.stun > 0) e.stun -= dt
     if (e.sedate > 0) e.sedate -= dt
+    // (L2·21) Ventana curiosa en raros/legendarios y especies curiosas (no en el tick oculto de 1 Hz).
+    if (e.curious > 0) e.curious -= dt
+    else if (this.windows && !e.perfect && curiousEligible(e.species)) {
+      e.curiousCd -= dt
+      if (e.curiousCd <= 0) {
+        e.curious = PERFECT_CALM.window
+        e.curiousCd = randRange(this.rng, PERFECT_CALM.everyMin, PERFECT_CALM.everyMax)
+      }
+    }
     if (e.affix === 'regen') e.hp = Math.min(e.maxHp, e.hp + e.maxHp * COMBAT.regenPerSecond * dt)
     // Escudo periódico del Jefe en niveles avanzados.
     if (e.boss && e.maxShield > 0 && e.shield <= 0) {

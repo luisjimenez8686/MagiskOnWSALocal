@@ -9,6 +9,8 @@ export type VocalFamily = 'theropod' | 'raptor' | 'hadrosaur' | 'sauropod' | 'ce
 
 export type GameEvent =
   | { type: 'click' }
+  /** (L2·24) Combo de sinergia (Foto de Portada y/o Muestra Intacta). */
+  | { type: 'synergyProc'; cover: boolean; intact: boolean }
   | { type: 'track' }
   | { type: 'photo' }
   | { type: 'dna' }
