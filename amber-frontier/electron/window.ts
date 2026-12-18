@@ -11,7 +11,7 @@ import { targetDisplay } from './displayPrefs'
 let prefs: WindowPrefs = DEFAULT_WINDOW_PREFS
 
 export function setWindowPrefs(next: WindowPrefs): boolean {
-  const changed = next.compact !== prefs.compact || next.anchor !== prefs.anchor || next.uiScale !== prefs.uiScale
+  const changed = next.compact !== prefs.compact || next.anchor !== prefs.anchor || next.uiScale !== prefs.uiScale || next.edge !== prefs.edge
   prefs = next
   return changed
 }
@@ -37,7 +37,9 @@ export function computeOverlayBounds(): Rectangle {
     x = workArea.x + Math.round((workArea.width - width) / 2)
   }
   width = Math.min(width, workArea.width)
-  return { x, y: workArea.y + workArea.height - height, width, height }
+  // (L2·42) Arriba: pegada al borde superior del área de trabajo (la franja queda arriba y el panel debajo).
+  const y = prefs.edge === 'top' ? workArea.y : workArea.y + workArea.height - height
+  return { x, y, width, height }
 }
 
 export function createOverlayWindow(): BrowserWindow {

@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ABYSS, ENRICH, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SEASON_BY_MONTH } from './config'
+import { ABYSS, DESK, ENRICH, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SEASON_BY_MONTH } from './config'
 import { DEMO_MODE } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
@@ -403,7 +403,8 @@ export class GameWorld {
     this.handleSafari(this.safari.update(dt, (this.sinceActivity <= ENERGY.activityWindow ? 1.5 : 1) * (1 + this.uniques.bonus('safari'))))
     this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition', this.width))
     this.earn(this.fundsBuf[0] ?? 0)
-    this.handleIncubator(this.incubator.update(dt, this.focused, this.powers.paleontologist))
+    // (L2·39) Concentración de Campo: la incubación avanza un 20 % más rápido.
+    this.handleIncubator(this.incubator.update(this.flowActive ? dt * (1 + PRODUCTIVITY.flowHatch) : dt, this.focused, this.powers.paleontologist))
 
     const pomo = this.pomodoro.update(now)
     if (pomo === 'completed') this.onPomodoroDone()
@@ -417,6 +418,9 @@ export class GameWorld {
     }
 
     if (this.weather.enabled !== this.settings.weatherEnabled) this.weather.enabled = this.settings.weatherEnabled
+    // (L2·40) Diorama Pacífico: sin incidentes nuevos ni avisos.
+    this.park.quiet = this.settings.peaceful
+    this.toasts.muted = this.settings.peaceful
     if (this.park.showcase !== this.settings.showcase) {
       this.park.showcase = this.settings.showcase
       this.park.markRosterDirty()
@@ -709,7 +713,7 @@ export class GameWorld {
           const isNew = this.album.photo(o.species, value, moment, stars)
           this.contracts.add('photo')
           this.daily('photo', 1)
-          this.onboard('photo')
+          this.onboard('clue')
           if (isNew) this.toasts.push(t('toast.newSpecies'), SPECIES[o.species].name, RARITY_COLOR[SPECIES[o.species].rarity])
           if (show) this.floats.spawn(t('float.photoStars', { n: formatNumber(value), s: stars }), o.x, GROUND_Y - 70, stars >= 3 ? '#fde047' : '#fef3c7')
           this.events.push({ type: 'photo' })
@@ -717,6 +721,7 @@ export class GameWorld {
         }
         case 'rescued':
           this.onRescued(o.species, o.rare, o.x, show)
+          this.onboard('rescue')
           break
         case 'fled': {
           this.teamXp(o.xp)
@@ -725,6 +730,7 @@ export class GameWorld {
         }
         case 'radar': {
           this.contracts.add('clue')
+          this.onboard('clue')
           this.teamXp(CLUES.xp)
           if (o.full && o.species) {
             this.toasts.push(t('toast.radarFull'), t('toast.radarText', { name: SPECIES[o.species].name }), '#c084fc', 5)
@@ -938,7 +944,7 @@ export class GameWorld {
           this.album.photo(o.species, SAFARI.photoValue, moment, photoStars(moment, this.goldenLight))
           this.contracts.add('photo')
           this.daily('photo', 1)
-          this.onboard('photo')
+          this.onboard('clue')
           if (show) {
             this.floats.spawn(t('float.photo', { n: SAFARI.photoValue }), x, GROUND_Y - 90, '#fef3c7')
             this.events.push({ type: 'photo' })
@@ -1131,7 +1137,7 @@ export class GameWorld {
       else fx.xp += lv * SYNERGY.fieldXp
     }
     // (F5·42) Todoterreno.
-    this.expedition.speedBonus = this.hasJeep ? VEHICLES.jeepSpeed : 0
+    this.expedition.speedBonus = (this.hasJeep ? VEHICLES.jeepSpeed : 0) + (this.flowActive ? PRODUCTIVITY.flowTrack : 0)
     // (F6·48) Flujo.
     if (this.flowActive) {
       fx.funds += PRODUCTIVITY.flowBonus
@@ -1438,7 +1444,6 @@ export class GameWorld {
     }
     this.toasts.push(t(`ability.${ability}.name`), t(`ability.${ability}.text`), SPECIALIST_COLOR[id], 3)
     this.events.push({ type: 'ability', id: ability })
-    this.onboard('focus')
     return true
   }
 
@@ -1519,6 +1524,25 @@ export class GameWorld {
     this.events.push({ type: 'progressChanged' })
   }
 
+  /** (L2·38) Marca o desmarca una Misión del Escritorio; la primera vez del día da +15 % al huevo y fondos. */
+  toggleDesk(i: number): boolean {
+    const pay = this.routine.toggleDesk(i)
+    if (pay) {
+      const funds = Math.round(DESK.funds * (1 + 0.5 * (this.park.state.level - 1)))
+      this.earn(funds)
+      this.handleIncubator(this.incubator.boost(DESK.eggBoost))
+      this.toasts.push(t('toast.deskDone'), t('toast.deskDoneText', { n: funds, p: Math.round(DESK.eggBoost * 100) }), '#86efac', 4)
+      this.events.push({ type: 'coin' })
+    }
+    this.events.push({ type: 'progressChanged' })
+    return pay
+  }
+
+  setDeskText(i: number, text: string): void {
+    this.routine.setDeskText(i, text)
+    this.events.push({ type: 'progressChanged' })
+  }
+
   /** (L2·29) Fija o suelta un recinto en la franja. */
   togglePin(id: SpeciesId): boolean {
     const ok = this.park.togglePin(id)
@@ -1589,7 +1613,10 @@ export class GameWorld {
     // Solo especies ya desbloqueadas: los huevos suman individuos, no especies nuevas.
     if (!this.park.enclosure(id)) return false
     const ok = this.incubator.prepare(id)
-    if (ok) this.events.push({ type: 'progressChanged' })
+    if (ok) {
+      this.events.push({ type: 'progressChanged' })
+      this.onboard('egg')
+    }
     return ok
   }
 
@@ -1620,7 +1647,6 @@ export class GameWorld {
   startPomodoro(now: number, testMode = false): void {
     const [focus, rest] = PRODUCTIVITY.presets[this.settings.pomoPreset]
     this.pomodoro.start(testMode ? POMODORO.testSeconds : focus, now, rest)
-    this.onboard('focus')
   }
 
   cancelPomodoro(): void {

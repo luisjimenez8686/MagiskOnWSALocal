@@ -114,8 +114,11 @@ export interface Toast {
 
 export class ToastQueue {
   readonly items: Toast[] = []
+  /** (L2·40) Diorama Pacífico: los avisos no se muestran. */
+  muted = false
 
   push(title: string, text: string, color = '#f59e0b', life = 4): void {
+    if (this.muted) return
     if (this.items.length >= 3) this.items.shift()
     this.items.push({ title, text, color, time: 0, life })
   }

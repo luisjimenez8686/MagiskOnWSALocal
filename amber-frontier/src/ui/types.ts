@@ -10,6 +10,8 @@ export interface UiActions {
   exportCard(): void
   /** (F6·47) Postal del Santuario en PNG. */
   exportPostcard(): void
+  /** (L2·43) Copiar la postal al portapapeles. */
+  copyPostcard(): void
   /** (F6·44) Se abrió la Tableta (paso 1 del tutorial). */
   tabletOpened(): void
   copyCard(): void

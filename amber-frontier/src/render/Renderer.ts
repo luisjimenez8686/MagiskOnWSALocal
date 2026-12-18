@@ -62,6 +62,9 @@ const MAX_DINO_H = 98
  * hojas horneadas al arrancar o vía caché, posiciones calculadas y textos ya creados por la lógica.
  * La sacudida se aplica con ctx.translate() sobre el mundo (los avisos no tiemblan).
  */
+/** (L2·39) Color del aura de Concentración de Campo. */
+const FLOW_AURA = '#f59e0b'
+
 export class Renderer {
   private readonly bg = new BackgroundRenderer()
   private readonly weather = new WeatherRenderer()
@@ -168,6 +171,17 @@ export class Renderer {
       ctx.globalAlpha = FEEL.shutterAlpha * (this.shutter / FEEL.shutterSeconds)
       ctx.fillStyle = '#fffbeb'
       ctx.fillRect(0, 0, width, GAME_HEIGHT)
+      ctx.globalAlpha = 1
+    }
+    // (L2·39) Concentración de Campo: aura ámbar de 2 px en los bordes de la franja, con un pulso lento.
+    if (w.flowActive) {
+      ctx.globalAlpha = 0.55 + 0.2 * Math.sin(w.time * 1.6)
+      ctx.fillStyle = FLOW_AURA
+      ctx.fillRect(0, 0, width, 2)
+      ctx.fillRect(0, GAME_HEIGHT - 2, width, 2)
+      ctx.globalAlpha = 0.18 + 0.1 * Math.sin(w.time * 1.6)
+      ctx.fillRect(0, 2, width, 1)
+      ctx.fillRect(0, GAME_HEIGHT - 3, width, 1)
       ctx.globalAlpha = 1
     }
     this.drawToasts(ctx, w, width)

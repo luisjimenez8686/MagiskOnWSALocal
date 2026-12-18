@@ -60,6 +60,10 @@ export interface Settings {
   seasonalPark: boolean
   /** (L2·30) Modo Vitrina: rota los recintos no fijados cada 10–15 min. */
   showcase: boolean
+  /** (L2·40) Diorama Pacífico: sin incidentes ni avisos en pantalla (reuniones, estudio). */
+  peaceful: boolean
+  /** (L2·42) Borde del monitor donde se ancla la franja. */
+  edge: Edge
 }
 
 export type ViewMode = 'diorama' | 'focus'
@@ -67,7 +71,8 @@ export type Anchor = 'full' | 'left' | 'center' | 'right'
 export const ANCHORS: readonly Anchor[] = ['full', 'left', 'center', 'right']
 export type UiScale = 1 | 1.25 | 1.5
 export const UI_SCALES: readonly UiScale[] = [1, 1.25, 1.5]
-export type PomoPreset = 'short' | 'long'
+export type PomoPreset = 'micro' | 'short' | 'long'
+export type Edge = 'bottom' | 'top'
 
 export const DEFAULT_SETTINGS: Settings = {
   volume: 0.5,
@@ -104,6 +109,8 @@ export const DEFAULT_SETTINGS: Settings = {
   screenShake: true,
   seasonalPark: true,
   showcase: false,
+  peaceful: false,
+  edge: 'bottom',
 }
 
 export function clampOpacity(v: number): number {
@@ -154,10 +161,12 @@ export function parseSettings(raw: unknown): Settings {
     autoHideFullscreen: bool(r['autoHideFullscreen'], d.autoHideFullscreen),
     uiScale: (UI_SCALES as readonly unknown[]).includes(r['uiScale']) ? (r['uiScale'] as UiScale) : d.uiScale,
     colorblind: bool(r['colorblind'], d.colorblind),
-    pomoPreset: r['pomoPreset'] === 'long' ? 'long' : 'short',
+    pomoPreset: r['pomoPreset'] === 'long' || r['pomoPreset'] === 'micro' ? r['pomoPreset'] : 'short',
     autoParkBreak: bool(r['autoParkBreak'], d.autoParkBreak),
     screenShake: bool(r['screenShake'], d.screenShake),
     seasonalPark: bool(r['seasonalPark'], d.seasonalPark),
     showcase: bool(r['showcase'], d.showcase),
+    peaceful: bool(r['peaceful'], d.peaceful),
+    edge: r['edge'] === 'top' ? 'top' : 'bottom',
   }
 }

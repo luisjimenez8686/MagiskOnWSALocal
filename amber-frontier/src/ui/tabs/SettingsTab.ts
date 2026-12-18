@@ -34,6 +34,8 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
       toggle(t('ui.set.autoHide'), s().autoHideFullscreen, (v) => set({ autoHideFullscreen: v })),
       el('div', 'tb-small tb-muted', t('ui.set.anchor')),
       choice(ANCHORS.map((a) => ({ value: a, label: t(`tray.anchor.${a}`) })), s().anchor, (v) => set({ anchor: v })),
+      el('div', 'tb-small tb-muted', t('ui.set.edge')),
+      choice([{ value: 'bottom' as const, label: t('ui.set.edgeBottom') }, { value: 'top' as const, label: t('ui.set.edgeTop') }], s().edge, (v) => set({ edge: v })),
     )
   }
   root.append(view)
@@ -41,7 +43,8 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   // (F6·48) Productividad.
   const prod = section(t('ui.set.productivity'), 'timer')
   prod.append(
-    choice([{ value: 'short' as const, label: t('ui.set.pomoShort') }, { value: 'long' as const, label: t('ui.set.pomoLong') }], s().pomoPreset, (v) => set({ pomoPreset: v })),
+    choice([{ value: 'micro' as const, label: t('ui.set.pomoMicro') }, { value: 'short' as const, label: t('ui.set.pomoShort') }, { value: 'long' as const, label: t('ui.set.pomoLong') }], s().pomoPreset, (v) => set({ pomoPreset: v })),
+    toggle(t('ui.set.peaceful'), s().peaceful, (v) => set({ peaceful: v })),
     toggle(t('ui.set.autoParkBreak'), s().autoParkBreak, (v) => set({ autoParkBreak: v })),
     el('div', 'tb-small tb-muted', t('ui.set.flowNote')),
   )

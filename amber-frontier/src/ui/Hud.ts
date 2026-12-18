@@ -30,8 +30,10 @@ export class Hud {
   private readonly viewBtn: HTMLButtonElement
   private readonly flowChip: HTMLSpanElement
   private lastView = ''
+  /** (L2·40) Diorama Pacífico en un clic. */
+  private readonly peaceBtn: HTMLButtonElement
 
-  constructor(parent: HTMLElement, private readonly world: GameWorld, onTablet: () => void, private readonly setView: (focus: boolean) => void) {
+  constructor(parent: HTMLElement, private readonly world: GameWorld, onTablet: () => void, private readonly setView: (focus: boolean) => void, setPeaceful: (on: boolean) => void) {
     this.root = el('div', 'hud')
     this.tabletBtn = button('', onTablet, 'tablet', 'hud-btn hud-tablet')
     const fundsBox = el('span', 'hud-chip')
@@ -44,6 +46,7 @@ export class Hud {
     this.leaderBtn = button('', () => world.rotateLeader(), 'rotate', 'hud-btn hud-leader')
     this.viewBtn = button('', () => this.toggleView(), undefined, 'hud-btn')
     this.flowChip = el('span', 'hud-chip hud-flow hidden')
+    this.peaceBtn = button('', () => setPeaceful(!world.settings.peaceful), undefined, 'hud-btn hud-toggle')
     this.pomoBtn = button('', () => this.togglePomodoro(), 'timer', 'hud-btn')
     this.waveChip = el('span', 'hud-chip hud-combat')
     this.waveText = el('span')
@@ -52,7 +55,7 @@ export class Hud {
     this.waveChip.append(this.waveText, this.hpBar.root, this.enBar.root)
     this.autoUlt = button('', () => world.setAutoUltimate(!world.expedition.state.autoUltimate), undefined, 'hud-btn hud-toggle')
     this.autoLvl = button('', () => world.setAutoAdvance(!world.expedition.state.autoAdvance), undefined, 'hud-btn hud-toggle')
-    this.root.append(this.tabletBtn, fundsBox, streakBox, this.modeBtn, this.leaderBtn, this.pomoBtn, this.flowChip, this.viewBtn, this.waveChip, this.autoUlt, this.autoLvl)
+    this.root.append(this.tabletBtn, fundsBox, streakBox, this.modeBtn, this.leaderBtn, this.pomoBtn, this.flowChip, this.viewBtn, this.peaceBtn, this.waveChip, this.autoUlt, this.autoLvl)
     parent.append(this.root)
     this.relabel()
   }
@@ -72,6 +75,8 @@ export class Hud {
     this.lastMode = ''
     this.lastView = ''
     this.flowChip.textContent = t('hud.flow')
+    this.peaceBtn.textContent = t('ui.hud.peaceful')
+    this.peaceBtn.title = t('ui.set.peaceful')
     this.flowChip.title = t('hud.flowTip')
     this.update()
   }
@@ -113,6 +118,7 @@ export class Hud {
       this.root.classList.toggle('focus', view === 'focus')
     }
     this.flowChip.classList.toggle('hidden', !w.flowActive)
+    this.peaceBtn.classList.toggle('active', w.settings.peaceful)
     // Combate (siempre visible: la expedición sigue en segundo plano en el Modo Parque).
     const ex = w.expedition
     const sq = ex.squad

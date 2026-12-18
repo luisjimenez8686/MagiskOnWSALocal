@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../../i18n'
-import { PRESTIGE, PRODUCTIVITY } from '../../game/config'
+import { DESK, PRESTIGE, PRODUCTIVITY } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import { FOSSILS_PER_EGG } from '../../game/GameWorld'
 import { bar, button, el, section, setDisabled, setText } from '../dom'
@@ -13,6 +13,28 @@ function clock(ms: number): string {
 /** (9) Contratos de Campo y (11) Nueva Reserva. */
 export const renderContractsTab: TabRender = (root, { world }) => {
   const cs = world.contracts
+  // (L2·38) Misiones del Escritorio: 3 tareas reales del jugador (marcar = +15 % al huevo y fondos).
+  const desk = section(t('ui.desk.title'), 'trophy')
+  desk.append(el('div', 'tb-small tb-muted', t('ui.desk.hint')))
+  const deskRows: (() => void)[] = []
+  world.routine.state.desk.forEach((d, i) => {
+    const row = el('div', 'tb-row tb-small')
+    const box = button('', () => world.toggleDesk(i), undefined, 'tb-check')
+    const input = el('input', 'tb-input tb-grow')
+    input.placeholder = t('ui.desk.placeholder')
+    input.maxLength = DESK.maxLength
+    input.value = d.text
+    input.dataset['interactive'] = ''
+    input.addEventListener('change', () => world.setDeskText(i, input.value))
+    row.append(box, input)
+    desk.append(row)
+    deskRows.push(() => {
+      box.classList.toggle('active', d.done)
+      input.classList.toggle('tb-done', d.done)
+      setDisabled(box, d.text === '')
+    })
+  })
+  root.append(desk)
   // (F6·48) Tres tareas del día (iguales para todos; cambian a medianoche).
   const daily = section(t('ui.daily.title'), 'timer')
   const dailyNote = el('div', 'tb-small tb-muted')
@@ -84,6 +106,7 @@ export const renderContractsTab: TabRender = (root, { world }) => {
   root.append(pre)
 
   return () => {
+    for (const d of deskRows) d()
     setText(dailyNote, t('ui.daily.note', { n: formatNumber(world.dailyReward()), xp: PRODUCTIVITY.dailyXp, done: r.state.tasksDone }))
     for (const d of dailyRows) d()
     setText(rotate, t('ui.contracts.rotate', { t: clock(cs.msToRotate(Date.now())) }))

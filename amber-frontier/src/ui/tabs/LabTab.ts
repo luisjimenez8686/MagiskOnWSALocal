@@ -24,7 +24,7 @@ export const renderLabTab: TabRender = (root, { world }) => {
   for (const id of SPECIES_IDS) {
     const def = SPECIES[id]
     const seen = world.album.state.entries[id].seen
-    // Con 33 especies, solo se listan las vistas o con ADN; el resto se resume en una línea.
+    // Con tantas especies, solo se listan las vistas o con ADN; el resto se resume en una línea.
     if (!seen && inc.state.dna[id] <= 0) {
       hidden++
       continue

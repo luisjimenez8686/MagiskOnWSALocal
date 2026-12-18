@@ -1,21 +1,37 @@
 import { t, type TranslationKey } from '../../i18n'
 import { ACHIEVEMENT_IDS, achievementName, achievementText } from '../../game/progression/AchievementSystem'
 import { TEMPERAMENT } from '../../game/config'
-import { TEMPERAMENT_OF, temperamentName, dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_COLOR, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
+import { livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_COLOR, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank, unlockDefeats } from '../../game/combat/Combat'
 import { bar, button, el, section } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
 import type { TabRender } from '../types'
+import { BIOME_IDS } from '../../game/world/biomes'
 import { UNIQUE_DEFS, UNIQUE_TIER_COLOR } from '../../game/progression/UniqueSystem'
 import { uniqueIcon } from '../uniqueIcon'
 
 /** Ficha abierta; sobrevive a las reconstrucciones de la pestaña (foto nueva, rescate...). */
 let remembered: SpeciesId | null = null
 
+/** (L2·44) Filtro del Álbum: Todos · Bioma (gira por los 6) · Dieta (gira por las 4) · Raros. */
+type AlbumFilter = 'all' | 'biome' | 'diet' | 'rare'
+const DIETS: readonly Diet[] = ['herbivore', 'carnivore', 'flyer', 'swimmer']
+let filter: AlbumFilter = 'all'
+let biomeIdx = 0
+let dietIdx = 0
+
+function matches(id: SpeciesId): boolean {
+  const s = SPECIES[id]
+  if (filter === 'biome') return livesIn(s, BIOME_IDS[biomeIdx] ?? 'fern_valley')
+  if (filter === 'diet') return s.diet === DIETS[dietIdx]
+  if (filter === 'rare') return s.rarity === 'rare' || s.rarity === 'legendary'
+  return true
+}
+
 /**
- * Álbum: cuadrícula de retratos de las 33 especies; al tocar una se muestra su ficha (fotos, mejor
+ * Álbum: cuadrícula de retratos de todas las especies del catálogo; al tocar una se muestra su ficha (fotos, mejor
  * momento, dato) encima de la cuadrícula. Después, los logros. Se reconstruye con el progreso.
  */
 export const renderAlbumTab: TabRender = (root, { world, actions }) => {
@@ -27,12 +43,22 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   starRow.append(
     el('div', 'tb-small tb-grow', t('ui.album.starsLine', { n: world.album.threeStarCount, total: SPECIES_IDS.length })),
     button(t('ui.album.postcard'), () => actions.exportPostcard(), 'camera'),
+    ...(actions.desktop ? [button(t('ui.album.postcardCopy'), () => actions.copyPostcard(), 'card')] : []),
   )
   head.append(starRow, el('div', 'tb-small tb-muted', t('ui.album.starsHint')))
   const detail = el('div', 'tb-card')
   head.append(detail)
   const grid = el('div', 'tb-grid')
-  head.append(grid)
+  const filters = el('div', 'tb-choice tb-filters')
+  const count = el('div', 'tb-small tb-muted')
+  const fBtns: Record<AlbumFilter, HTMLButtonElement> = {
+    all: button('', () => pick('all')),
+    biome: button('', () => pick('biome')),
+    diet: button('', () => pick('diet')),
+    rare: button('', () => pick('rare')),
+  }
+  filters.append(fBtns.all, fBtns.biome, fBtns.diet, fBtns.rare)
+  head.append(filters, count, grid)
   root.append(head)
   root.append(uniquesBlock(world.uniques))
 
@@ -98,6 +124,29 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     grid.append(tile)
   }
   showDetail(remembered)
+
+  function applyFilter(): void {
+    fBtns.all.textContent = t('ui.album.fAll')
+    fBtns.biome.textContent = filter === 'biome' ? t(`biome.${BIOME_IDS[biomeIdx] ?? 'fern_valley'}.name` as TranslationKey) : t('ui.album.fBiome')
+    fBtns.diet.textContent = filter === 'diet' ? dietName(DIETS[dietIdx] ?? 'herbivore') : t('ui.album.fDiet')
+    fBtns.rare.textContent = t('ui.album.fRare')
+    let shown = 0
+    for (const [id, tile] of tiles) {
+      const ok = matches(id)
+      tile.hidden = !ok
+      if (ok) shown++
+    }
+    for (const k of ['all', 'biome', 'diet', 'rare'] as const) fBtns[k].classList.toggle('active', filter === k)
+    count.textContent = `${shown} / ${SPECIES_IDS.length}`
+  }
+  // Pulsar de nuevo Bioma o Dieta pasa al siguiente.
+  function pick(f: AlbumFilter): void {
+    if (f === filter && f === 'biome') biomeIdx = (biomeIdx + 1) % BIOME_IDS.length
+    else if (f === filter && f === 'diet') dietIdx = (dietIdx + 1) % DIETS.length
+    filter = f
+    applyFilter()
+  }
+  applyFilter()
 
   const ach = section(t('ui.album.achievements', { n: world.achievements.unlocked.size, total: ACHIEVEMENT_IDS.length }), 'trophy')
   for (const id of ACHIEVEMENT_IDS) {

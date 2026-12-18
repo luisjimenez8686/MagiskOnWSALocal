@@ -93,6 +93,16 @@ export class IncubatorSystem {
     return true
   }
 
+  /** (L2·38) Empujón al huevo actual (fracción de su tiempo total). */
+  boost(fraction: number): readonly IncubatorOutcome[] {
+    this.out.length = 0
+    const e = this.current
+    if (!e) return this.out
+    e.progress += eggSeconds(e.species) * fraction
+    this.checkHatch()
+    return this.out
+  }
+
   /** Pomodoro completado: +35 % al huevo actual y 25 % de variante rara. */
   pomodoroCompleted(): readonly IncubatorOutcome[] {
     this.out.length = 0

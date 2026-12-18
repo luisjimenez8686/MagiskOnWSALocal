@@ -1,12 +1,13 @@
-import { ONBOARDING, PRODUCTIVITY } from '../config'
+import { DESK, ONBOARDING, PRODUCTIVITY } from '../config'
 import { mulberry } from '../world/AtlasSystem'
 
 /**
  * (F6·44 y 48) Rutina del jugador: tutorial de 4 pasos, 3 tareas diarias y récords de flujo.
  * Lógica pura: GameWorld avisa con `signal()` / `addDaily()` desde los puntos donde ya ocurre cada cosa.
  */
-export type OnboardStep = 'tablet' | 'photo' | 'park' | 'focus'
-export const ONBOARD_STEPS: readonly OnboardStep[] = ['tablet', 'photo', 'park', 'focus']
+/** (L2·44) Pista → primer rescate → Parque → huevo. */
+export type OnboardStep = 'clue' | 'rescue' | 'park' | 'egg'
+export const ONBOARD_STEPS: readonly OnboardStep[] = ['clue', 'rescue', 'park', 'egg']
 
 export type DailyKind = keyof typeof PRODUCTIVITY.dailyTargets
 export const DAILY_KINDS: readonly DailyKind[] = ['photo', 'rescue', 'defeat', 'hatch', 'incident', 'pomodoro', 'explore']
@@ -31,10 +32,20 @@ export interface RoutineState {
   flowBest: number
   /** La partida empezó en la demo (se transfiere a la versión completa). */
   fromDemo: boolean
+  /** (L2·38) Misiones del Escritorio: 3 tareas reales que escribe el jugador. `paid` evita cobrar dos veces el mismo día. */
+  desk: DeskTask[]
 }
 
+export interface DeskTask {
+  text: string
+  done: boolean
+  paid: boolean
+}
+
+const newDesk = (): DeskTask[] => Array.from({ length: DESK.count }, () => ({ text: '', done: false, paid: false }))
+
 export function newRoutineState(): RoutineState {
-  return { onboard: 0, day: '', tasks: [], tasksDone: 0, flows: 0, flowBest: 0, fromDemo: false }
+  return { onboard: 0, day: '', tasks: [], tasksDone: 0, flows: 0, flowBest: 0, fromDemo: false, desk: newDesk() }
 }
 
 function hashDay(day: string): number {
@@ -82,6 +93,11 @@ export class Routine {
   /** Cambia de día si toca. Devuelve true si se generaron tareas nuevas. */
   ensureDay(day: string): boolean {
     if (this.state.day === day && this.state.tasks.length > 0) return false
+    // (L2·38) Día nuevo: las Misiones del Escritorio se desmarcan (el texto se conserva).
+    if (this.state.day !== day) for (const d of this.state.desk) {
+      d.done = false
+      d.paid = false
+    }
     this.state.day = day
     this.state.tasks = rollDaily(day)
     return true
@@ -96,6 +112,25 @@ export class Routine {
       if (task.progress >= task.target) ready++
     }
     return ready
+  }
+
+  /** (L2·38) Marca o desmarca una Misión del Escritorio. Devuelve true si toca pagar (primera vez hoy). */
+  toggleDesk(i: number): boolean {
+    const d = this.state.desk[i]
+    if (!d || d.text.trim() === '') return false
+    d.done = !d.done
+    if (!d.done || d.paid) return false
+    d.paid = true
+    return true
+  }
+
+  setDeskText(i: number, text: string): void {
+    const d = this.state.desk[i]
+    if (!d) return
+    const clean = text.replace(/[\u0000-\u001f]/g, '').trim().slice(0, DESK.maxLength)
+    // Cambiar el texto de una tarea ya cobrada no permite cobrarla otra vez hoy.
+    if (clean !== d.text) d.done = false
+    d.text = clean
   }
 
   /** Cobra la tarea i si está completa. */
@@ -136,5 +171,15 @@ export function parseRoutine(v: unknown, legacy: boolean): RoutineState {
     }
   }
   if (s.tasks.length === 0) s.day = ''
+  if (Array.isArray(o['desk'])) {
+    o['desk'].slice(0, DESK.count).forEach((raw: unknown, i: number) => {
+      const d = s.desk[i]
+      if (!d || typeof raw !== 'object' || raw === null) return
+      const r = raw as Record<string, unknown>
+      d.text = typeof r['text'] === 'string' ? r['text'].slice(0, DESK.maxLength) : ''
+      d.done = r['done'] === true
+      d.paid = r['paid'] === true
+    })
+  }
   return s
 }

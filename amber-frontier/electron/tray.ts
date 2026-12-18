@@ -1,5 +1,5 @@
 import { Menu, Tray } from 'electron'
-import { WINDOW_ANCHORS, type WindowAnchor } from '../shared/ipc'
+import { WINDOW_ANCHORS, WINDOW_EDGES, type WindowAnchor, type WindowEdge } from '../shared/ipc'
 import { t } from '../src/i18n'
 import { createTrayIcon } from './trayIcon'
 
@@ -27,6 +27,11 @@ export interface TrayActions {
   anchor(): WindowAnchor
   setAnchor(a: WindowAnchor): void
   isAutoHide(): boolean
+  /** (L2·40/42) Diorama Pacífico y borde superior/inferior. */
+  isPeaceful(): boolean
+  togglePeaceful(): void
+  edge(): WindowEdge
+  setEdge(e: WindowEdge): void
   toggleAutoHide(): void
   displays(): DisplayOption[]
   selectDisplay(id: number): void
@@ -55,6 +60,16 @@ export class AppTray {
       { label: t('tray.focusView'), type: 'checkbox', checked: a.isFocusView(), click: () => a.toggleFocusView() },
       { label: t('tray.compact'), type: 'checkbox', checked: a.isCompact(), click: () => a.toggleCompact() },
       { label: t('tray.autoHide'), type: 'checkbox', checked: a.isAutoHide(), click: () => a.toggleAutoHide() },
+      { label: t('tray.peaceful'), type: 'checkbox', checked: a.isPeaceful(), click: () => a.togglePeaceful() },
+      {
+        label: t('tray.edge'),
+        submenu: WINDOW_EDGES.map((id) => ({
+          label: t(`tray.edge.${id}`),
+          type: 'radio' as const,
+          checked: a.edge() === id,
+          click: () => a.setEdge(id),
+        })),
+      },
       {
         label: t('tray.anchor'),
         submenu: WINDOW_ANCHORS.map((id) => ({

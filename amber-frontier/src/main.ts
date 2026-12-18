@@ -56,7 +56,7 @@ function persist(): void {
   saveStore.write(saveText())
 }
 function windowPrefsOf(s: Settings): WindowPrefs {
-  return { compact: s.compact, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus' }
+  return { compact: s.compact, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus', edge: s.edge, peaceful: s.peaceful }
 }
 const syncMain = (): void => {
   const s = world.settings
@@ -71,6 +71,7 @@ function applyLayout(): void {
   root.setProperty('--strip', `${strip}px`)
   root.setProperty('--ui-scale', String(s.uiScale))
   canvas.style.height = `${strip}px`
+  document.documentElement.classList.toggle('edge-top', s.edge === 'top')
   setRarityMarks(s.colorblind)
   resize()
 }
@@ -215,6 +216,12 @@ const actions: UiActions = {
       if (ok) world.toasts.push(t('toast.cardCopied'), '', '#f59e0b', 3)
     })
   },
+  // (L2·43) Postal al portapapeles.
+  copyPostcard: () => {
+    void bridge?.copyImage(renderer.postcard(world).toDataURL('image/png')).then((ok) => {
+      if (ok) world.toasts.push(t('toast.postcardCopied'), '', '#f59e0b', 3)
+    })
+  },
   pickMusic: () => {
     if (typeof bridge?.pickMusicFiles !== 'function') return
     void bridge.pickMusicFiles().then((picked) => {
@@ -226,12 +233,12 @@ const actions: UiActions = {
     })
   },
   exportPostcard: () => savePngTo(renderer.postcard(world).toDataURL('image/png'), 'amber-frontier-postal.png', 'toast.postcardSaved'),
-  tabletOpened: () => world.onboard('tablet'),
+  tabletOpened: () => undefined,
   steamStatus: () => (bridge ? steam.status : STEAM_OFFLINE),
   desktop: bridge !== undefined,
 }
 
-const hud = new Hud(uiRoot, world, () => tablet.toggle(), (focus) => changeSettings({ viewMode: focus ? 'focus' : 'diorama' }))
+const hud = new Hud(uiRoot, world, () => tablet.toggle(), (focus) => changeSettings({ viewMode: focus ? 'focus' : 'diorama' }), (on) => changeSettings({ peaceful: on }))
 const tablet = new Tablet(uiRoot, { world, actions }, (open) => {
   hud.setTabletOpen(open)
   if (open) actions.tabletOpened()
@@ -254,6 +261,8 @@ if (typeof bridge?.onTrayPref === 'function') {
     if (p.kind === 'anchor') changeSettings({ anchor: p.value })
     else if (p.kind === 'focusView') changeSettings({ viewMode: p.value ? 'focus' : 'diorama' })
     else if (p.kind === 'compact') changeSettings({ compact: p.value })
+    else if (p.kind === 'edge') changeSettings({ edge: p.value })
+    else if (p.kind === 'peaceful') changeSettings({ peaceful: p.value })
     else changeSettings({ autoHideFullscreen: p.value })
     tablet.rebuild()
     hud.relabel()
@@ -273,17 +282,17 @@ if (world.offlineReport && world.offlineReport.defeats > 0) {
 
 // ---------- Entrada y click-through ----------
 const clickThrough = new ClickThroughController((interactive) => bridge?.setInteractive(interactive))
-const gameTop = (): number => window.innerHeight - strip
+const gameTop = (): number => (world.settings.edge === 'top' ? 0 : window.innerHeight - strip)
 /** Pantalla → coordenadas lógicas de la franja (en modo compacto la franja de 140 px se ve a 96). */
 const toGame = (): number => GAME_HEIGHT / strip
-clickThrough.addHitTester((x, y) => y >= gameTop() && world.isInteractiveAt(x * toGame(), (y - gameTop()) * toGame()))
+clickThrough.addHitTester((x, y) => y >= gameTop() && y < gameTop() + strip && world.isInteractiveAt(x * toGame(), (y - gameTop()) * toGame()))
 new PointerInput(canvas, (x, y) => world.click(x, y))
 bridge?.onActivityPulse(() => world.activityPulse())
 
 /** Atenuar con el cursor encima de la franja, sin nada clicable debajo y con la Tableta cerrada. */
 function updateDim(): void {
   const c = clickThrough.cursorPos
-  const dim = world.settings.dimOnHover && !tablet.isOpen && c !== null && c.y >= gameTop() && !clickThrough.isInteractive
+  const dim = world.settings.dimOnHover && !tablet.isOpen && c !== null && c.y >= gameTop() && c.y < gameTop() + strip && !clickThrough.isInteractive
   if (canvas.classList.contains('dimmed') !== dim) canvas.classList.toggle('dimmed', dim)
 }
 

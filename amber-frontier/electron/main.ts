@@ -183,6 +183,10 @@ function createApp(): void {
     anchor: () => windowPrefs().anchor,
     setAnchor: (a) => sendTrayPref({ kind: 'anchor', value: a }),
     isAutoHide: () => windowPrefs().autoHideFullscreen,
+    isPeaceful: () => windowPrefs().peaceful,
+    togglePeaceful: () => sendTrayPref({ kind: 'peaceful', value: !windowPrefs().peaceful }),
+    edge: () => windowPrefs().edge,
+    setEdge: (e) => sendTrayPref({ kind: 'edge', value: e }),
     toggleAutoHide: () => sendTrayPref({ kind: 'autoHideFullscreen', value: !windowPrefs().autoHideFullscreen }),
     displays: () => {
       const current = targetDisplay().id

@@ -194,3 +194,13 @@
 .tb-daily .tb-grow { min-width: 0; }
 .tb-daily.done { opacity: 0.55; }
 .tb-fav-name::before { content: '\2605  '; color: #fbbf24; }
+
+/* (L2·38) Misiones del Escritorio: casilla pixelada y tarea tachada al cumplirla. */
+.tb-check { width: 14px; height: 14px; min-width: 14px; padding: 0; }
+.tb-check.active { background: #86efac; box-shadow: inset 0 0 0 2px #14532d; }
+.tb-input.tb-done { text-decoration: line-through; opacity: 0.7; }
+
+/* (L2·42) Franja anclada al borde superior: el panel y el HUD se abren hacia abajo. */
+html.edge-top #game { top: 0; bottom: auto; }
+html.edge-top .hud { bottom: auto; top: 0; }
+html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1)); }

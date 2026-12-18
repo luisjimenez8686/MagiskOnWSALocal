@@ -846,13 +846,16 @@ export const ONBOARDING = {
 /** (48) Productividad: presets de Pomodoro, tareas diarias y estado de flujo. */
 export const PRODUCTIVITY = {
   /** [foco, descanso] en segundos. */
-  presets: { short: [25 * 60, 5 * 60], long: [50 * 60, 10 * 60] },
+  presets: { micro: [15 * 60, 3 * 60], short: [25 * 60, 5 * 60], long: [50 * 60, 10 * 60] },
   /** Actividad continua necesaria para entrar en flujo (s). */
   flowSeconds: 5 * 60,
-  /** Silencio que rompe el flujo (s). */
-  flowGap: 60,
+  /** (L2·39) Silencio que rompe el flujo (s). */
+  flowGap: 120,
   /** +20 % de fondos y XP en flujo. */
   flowBonus: 0.2,
+  /** (L2·39) Concentración de Campo: +20 % de incubación y de velocidad de rastreo. */
+  flowHatch: 0.2,
+  flowTrack: 0.2,
   dailyCount: 3,
   /** Recompensa por tarea: fondos base × (1 + 0,5 × (nivel del santuario − 1)) y ADN. */
   dailyFunds: 250,
@@ -860,6 +863,9 @@ export const PRODUCTIVITY = {
   /** Objetivos por tipo de tarea. */
   dailyTargets: { photo: 12, rescue: 3, defeat: 40, hatch: 1, incident: 2, pomodoro: 1, explore: 3000 },
 } as const
+
+/** (L2·38) Misiones del Escritorio: +15 % al huevo y fondos por tarea (como mucho 3 al día). */
+export const DESK = { count: 3, maxLength: 40, eggBoost: 0.15, funds: 150 } as const
 
 /** (47) Estrellas de foto: valor × (1 + 0,25 × (estrellas − 1)). */
 export const PHOTO_STARS = {

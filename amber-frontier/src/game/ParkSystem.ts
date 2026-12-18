@@ -205,6 +205,8 @@ export class ParkSystem {
   private shownDirty = true
   /** (L2·30) Modo Vitrina: rota los recintos no fijados cada 10–15 min (lo enciende GameWorld desde Ajustes). */
   showcase = false
+  /** (L2·40) Diorama Pacífico: no se abren incidentes nuevos. */
+  quiet = false
   private showcaseOffset = 0
   private showcaseTimer: number = SHOWCASE.minSeconds
   incident: Incident | null = null
@@ -591,7 +593,7 @@ export class ParkSystem {
 
   /** (4) Incidentes de mantenimiento y tormenta (como mucho uno a la vez). */
   private rollIncidents(dt: number, raining: boolean): void {
-    if (this.incident || this.speciesCount === 0) return
+    if (this.incident || this.quiet || this.speciesCount === 0) return
     const shown = this.exhibited()
     const pick = shown[Math.floor(this.rng() * shown.length)]
     if (!pick) return
