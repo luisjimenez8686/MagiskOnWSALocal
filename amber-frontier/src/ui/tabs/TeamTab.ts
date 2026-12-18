@@ -16,9 +16,26 @@ import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
 import type { TabRender } from '../types'
 
+/** (L2·46) Sub-vista de la pestaña: Equipo o Guardarropa (sobrevive a las reconstrucciones). */
+let wardrobeView = false
+
 /** Equipo: nivel, energía, habilidad, líder y mejoras de equipo de campo de cada especialista. */
 export const renderTeamTab: TabRender = (root, { world }) => {
   const team = world.team
+  const views = el('div', 'tb-choice')
+  const equipBtn = button(t('ui.team.viewEquip'), () => setView(false))
+  const wardBtn = button(t('ui.team.viewWard'), () => setView(true))
+  views.append(equipBtn, wardBtn)
+  root.append(views)
+  const equipEls: HTMLElement[] = []
+  const wardEls: HTMLElement[] = []
+  function setView(w: boolean): void {
+    wardrobeView = w
+    equipBtn.classList.toggle('active', !w)
+    wardBtn.classList.toggle('active', w)
+    for (const e of equipEls) e.hidden = w
+    for (const e of wardEls) e.hidden = !w
+  }
   const top = section(t('ui.team.title'), 'team')
   top.append(
     toggle(t('ui.team.auto'), team.state.autoAbilities, (v) => {
@@ -28,6 +45,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     toggle(t('hud.autoLvlTip'), world.expedition.state.autoAdvance, (v) => world.setAutoAdvance(v)),
   )
   root.append(top)
+  equipEls.push(top)
 
   // (F5·42–43) Vehículos, sinergias de pareja y diálogos.
   const crew = section(t('ui.crew.title'), 'expedition')
@@ -50,6 +68,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
   root.append(res.root)
   const bonus = parkBonusBlock(world)
   root.append(bonus.root)
+  equipEls.push(crew, res.root, bonus.root)
 
   const updaters: (() => void)[] = []
   for (const id of SPECIALIST_IDS) {
@@ -75,6 +94,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     const energyRow = el('div', 'tb-row')
     energyRow.append(energy.root, abilityBtn)
     card.append(xp.root, energyRow)
+    equipEls.push(xp.root, energyRow)
 
     const gearRows: { btn: HTMLButtonElement; label: HTMLSpanElement; slot: (typeof GEAR_SLOTS)[number] }[] = []
     for (const slot of GEAR_SLOTS) {
@@ -83,6 +103,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       const btn = button('', () => world.upgradeGear(id, slot), 'funds')
       row.append(label, btn)
       card.append(row)
+      equipEls.push(row)
       gearRows.push({ btn, label, slot })
     }
     // (F5·39) Árbol de especialización y (F5·41) guardarropa, plegados tras un botón.
@@ -93,6 +114,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       moreBtn.classList.toggle('active', !more.hidden)
     })
     card.append(moreBtn, more)
+    equipEls.push(moreBtn, more)
     const treeTitle = el('div', 'tb-small tb-strong', t('ui.spec.tree'))
     more.append(treeTitle)
     const tierRows: { label: HTMLSpanElement; a: HTMLButtonElement; b: HTMLButtonElement }[] = []
@@ -108,6 +130,9 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       tierRows.push({ label, a, b })
       void lvl
     })
+    const ward = el('div', 'tb-col')
+    card.append(ward)
+    wardEls.push(ward)
     const wardTitle = el('div', 'tb-small tb-strong', t('ui.wardrobe.title'))
     const swatches = el('div', 'tb-row tb-wrap')
     const swBtns: HTMLButtonElement[] = []
@@ -122,18 +147,37 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     }
     const hat = toggle(t('ui.wardrobe.hideHat'), world.wardrobe[id].hideHat, (v) => world.setHideHat(id, v))
     const pieces = el('div', 'tb-small tb-muted')
-    more.append(wardTitle, swatches, hat, pieces)
+    // (L2·46) Tier visual: Auto (el del equipo) o cualquiera ya alcanzado; cero estadísticas.
+    const lookRow = el('div', 'tb-choice')
+    const lookBtns: HTMLButtonElement[] = []
+    for (let k = -1; k <= SPECIALIST.maxGearTier; k++) {
+      const lb = button(k < 0 ? t('ui.wardrobe.lookAuto') : String(k), () => world.setLook(id, k))
+      lookBtns.push(lb)
+      lookRow.append(lb)
+    }
+    const palNote = el('div', 'tb-small tb-muted')
+    ward.append(wardTitle, el('div', 'tb-small tb-muted', t('ui.wardrobe.look')), lookRow, swatches, palNote, hat, pieces)
     root.append(card)
 
     let lastLook = ''
     updaters.push(() => {
       // Retrato al día con el guardarropa y el equipo.
       const c = world.wardrobe[id]
-      const look = `${m.gear.gear}${m.gear.outfit}${m.gear.gadget}${c.palette}${c.hideHat ? 1 : 0}`
+      const unlocked = world.palettesUnlocked()
+      const look = `${m.gear.gear}${m.gear.outfit}${m.gear.gadget}${c.palette}${c.hideHat ? 1 : 0}${c.look}${c.best}${unlocked}`
       if (look !== lastLook) {
         lastLook = look
         portrait.src = specialistPortraitUrl(id, m, c)
-        swBtns.forEach((s, i) => s.classList.toggle('active', i === c.palette))
+        swBtns.forEach((s, i) => {
+          s.classList.toggle('active', i === c.palette)
+          s.classList.toggle('locked', i >= unlocked)
+          setDisabled(s, i >= unlocked)
+        })
+        lookBtns.forEach((b, i) => {
+          b.classList.toggle('active', c.look === i - 1)
+          setDisabled(b, i - 1 > c.best)
+        })
+        setText(palNote, t('ui.wardrobe.palettes', { n: unlocked, max: PALETTE_COUNT }))
         const names: string[] = []
         for (const slot of GEAR_SLOTS) for (let k = 1; k <= m.gear[slot]; k++) names.push(t(`piece.${slot}.${k}` as TranslationKey))
         setText(pieces, `${t('ui.pieces.count', { n: names.length, max: 15 })}${names.length ? ` · ${names.join(', ')}` : ''}`)
@@ -169,6 +213,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       }
     })
   }
+  setView(wardrobeView)
   return () => {
     setText(jeepLine, world.hasJeep ? t('ui.crew.jeep') : t('ui.crew.jeepLocked', { n: VEHICLES.jeepParkLevel }))
     setText(droneLine, world.hasDrone ? t('ui.crew.drone') : t('ui.crew.droneLocked', { n: world.atlas.totalSectors(), max: VEHICLES.droneSectors }))

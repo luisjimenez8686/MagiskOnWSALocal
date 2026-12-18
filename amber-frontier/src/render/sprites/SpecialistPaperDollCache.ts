@@ -1,6 +1,6 @@
 import { SPECIALIST_IDS, type SpecialistId, type SpecialistState } from '../../game/SpecialistSystem'
 import type { BakedSheet } from './sheet'
-import type { Cosmetic } from '../../game/progression/Wardrobe'
+import { shownGear, type Cosmetic } from '../../game/progression/Wardrobe'
 import { specialistSheet } from './SpecialistPaperDoll'
 
 /** Último equipo visto por especialista: si no cambia, se devuelve la hoja sin construir claves. */
@@ -29,7 +29,7 @@ export class SpecialistPaperDollCache {
 
   sheetFor(id: SpecialistId, m: SpecialistState, c: Cosmetic): BakedSheet {
     const slot = this.slots[id]
-    const g = m.gear
+    const g = shownGear(m.gear, c)
     if (slot.sheet && slot.gear === g.gear && slot.outfit === g.outfit && slot.gadget === g.gadget && slot.palette === c.palette && slot.hat === c.hideHat) return slot.sheet
     slot.gear = g.gear
     slot.outfit = g.outfit

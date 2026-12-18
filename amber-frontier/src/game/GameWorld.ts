@@ -33,9 +33,9 @@ import {
 import { vocalFamily } from './speciesCatalog'
 import { ALL_SPECIES, perSpecies, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type BodySize, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
-import { BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
+import { BIOME_IDS, BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
-import { newWardrobe, PALETTE_COUNT, type WardrobeState } from './progression/Wardrobe'
+import { newWardrobe, PALETTE_COUNT, palettesUnlocked, type WardrobeState } from './progression/Wardrobe'
 import { AtlasSystem, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
@@ -180,7 +180,7 @@ export class GameWorld {
   private readonly stats: AchievementStats = {
     rescues: 0, speciesInPark: 0, hatched: 0, rareHatched: 0, parkLevel: 1, fundsEarned: 0, pomodoros: 0, canyonExpeditions: 0, incidents: 0, albumSeen: 0,
     photos: 0, threeStars: 0, sectors: 0, camps: 0, chronicle: false, rangerLevel: 1, specFull: false, synergyMax: false,
-    dailyDone: 0, flows: 0, prestiges: 0, onboarded: false,
+    dailyDone: 0, flows: 0, prestiges: 0, onboarded: false, lagoonRuns: 0, frontierBiomes: 0, morphsSeen: 0, stars: 0,
   }
   private readonly hit: Rect = { x: 0, y: 0, width: 0, height: 0 }
 
@@ -461,6 +461,12 @@ export class GameWorld {
   }
 
   private everySecond(now: number): void {
+    // (L2·46) Tiers visuales desbloqueados: el mejor equipo alcanzado por cada especialista.
+    for (const id of SPECIALIST_IDS) {
+      const g = this.team.member(id).gear
+      const c = this.wardrobe[id]
+      c.best = Math.max(c.best, g.gear, g.outfit, g.gadget)
+    }
     // (L2·7) Estación del parque según el mes real.
     this.season = SEASON_BY_MONTH[new Date(now).getMonth()] ?? 'summer'
     // (L2·5) Fosa Abisal: la Laguna avanzada de noche.
@@ -511,6 +517,13 @@ export class GameWorld {
     s.flows = this.routine.state.flows
     s.prestiges = this.prestige.count
     s.onboarded = !this.routine.onboarding
+    const done = this.expedition.state.completed
+    s.lagoonRuns = done.coral_lagoon
+    s.frontierBiomes = (done.tar_marsh > 0 ? 1 : 0) + (done.frost_plateau > 0 ? 1 : 0) + (done.ash_peaks > 0 ? 1 : 0)
+    let morphs = 0
+    for (const id of SPECIES_IDS) if (this.album.state.entries[id].morphs > 0) morphs++
+    s.morphsSeen = morphs
+    s.stars = this.stars
     for (const id of this.achievements.check(s, this.newAchievements)) {
       this.toasts.push(t('toast.achievement'), achievementName(id), '#f59e0b', 5)
       this.events.push({ type: 'achievement', id })
@@ -706,8 +719,8 @@ export class GameWorld {
         }
         case 'photo': {
           const bright = this.genome.has(o.species, 'bright') ? 1 + GENOME.bright : 1
-          const moment = momentOf(o.pose, this.weather.raining)
-          const stars = photoStars(moment, this.goldenLight)
+          const moment = momentOf(o.pose, this.weather.raining, SPECIES[o.species].diet === 'swimmer')
+          const stars = photoStars(moment, this.goldenLight, o.rare)
           const value = Math.round(o.value * (1 + this.streak.bonus) * bright * (1 + PHOTO_STARS.bonusPerStar * (stars - 1)))
           this.earn(value)
           const isNew = this.album.photo(o.species, value, moment, stars)
@@ -1146,6 +1159,8 @@ export class GameWorld {
     // (F4·36) Decisión final de la Crónica.
     const d = this.atlas.state.decision
     if (d === 'genomics') fx.dna += ATLAS.decisionDna
+    // (L2·47) Las dos Notas Perdidas del bioma actual: +5 % de ADN en él.
+    if (this.atlas.state.notes >= 2 * BIOME_IDS.indexOf(this.expedition.biome) + 2) fx.dna += ATLAS.noteDna
     if (d === 'outreach') fx.funds += ATLAS.decisionFunds
     this.park.welfareBonus = d === 'conservation' ? ATLAS.decisionWelfare : 0
     this.squadBuffs.weatherAtk = fx.atk
@@ -1473,12 +1488,25 @@ export class GameWorld {
   /** (F5·41) Guardarropa: siguiente paleta del chaleco. */
   cyclePalette(id: SpecialistId): void {
     const c = this.wardrobe[id]
-    c.palette = (c.palette + 1) % PALETTE_COUNT
+    c.palette = (c.palette + 1) % this.palettesUnlocked()
     this.events.push({ type: 'progressChanged' })
   }
 
+  /** (L2·46) Paletas desbloqueadas por estrellas y logros. */
+  palettesUnlocked(): number {
+    return palettesUnlocked(this.stars, this.achievements.unlocked.size)
+  }
+
   setPalette(id: SpecialistId, p: number): void {
+    if (p >= this.palettesUnlocked()) return
     this.wardrobe[id].palette = Math.max(0, Math.min(PALETTE_COUNT - 1, Math.floor(p)))
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L2·46) Tier visual (−1 = el del equipo real); solo los ya alcanzados. */
+  setLook(id: SpecialistId, tier: number): void {
+    const c = this.wardrobe[id]
+    c.look = tier < 0 ? -1 : Math.min(c.best, Math.floor(tier))
     this.events.push({ type: 'progressChanged' })
   }
 

@@ -1,7 +1,7 @@
 import type { SpecialistState } from '../game/SpecialistSystem'
 import type { SpecialistId } from '../game/SpecialistSystem'
 import type { SpeciesId } from '../game/speciesCatalog'
-import type { Cosmetic } from '../game/progression/Wardrobe'
+import { shownGear, type Cosmetic } from '../game/progression/Wardrobe'
 import { dinoPortrait } from '../render/sprites/HdDinosaurs'
 import { specialistPortrait } from '../render/sprites/SpecialistPaperDoll'
 
@@ -28,7 +28,7 @@ export function portraitImg(url: string, cls = 'tb-portrait'): HTMLImageElement 
 }
 
 export function specialistPortraitUrl(id: SpecialistId, m: SpecialistState, c: Cosmetic): string {
-  const g = m.gear
+  const g = shownGear(m.gear, c)
   return cached(`s:${id}:${g.gear}:${g.outfit}:${g.gadget}:${c.palette}:${c.hideHat ? 1 : 0}`, () => specialistPortrait(id, { ...g, ...c }))
 }
 

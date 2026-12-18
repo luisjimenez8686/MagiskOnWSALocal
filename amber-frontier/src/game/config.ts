@@ -792,6 +792,8 @@ export const ATLAS = {
   /** Decisiones finales. */
   decisionWelfare: 10,
   decisionDna: 0.2,
+  /** (L2·47) Notas por pares: las notas 2b+1 y 2b+2 son del bioma b; con ambas, +5 % de ADN allí. */
+  noteDna: 0.05,
   decisionFunds: 0.15,
   /** Sector sembrado: duración en segundos activos. */
   sectorLife: 1200,
@@ -829,8 +831,8 @@ export const SYNERGY = {
   coverFunds: 2,
   intactDna: 0.5,
   /** Diálogos: cada cuánto (s, aleatorio entre min y max) y cuánto dura la burbuja. */
-  banterMin: 45,
-  banterMax: 90,
+  banterMin: 240,
+  banterMax: 420,
   banterLife: 5,
   banterLines: 6,
 } as const

@@ -137,6 +137,13 @@ const steamSource: PlatformSource = {
         : world.mode === 'park'
           ? t('steam.presence.park', { level: world.park.state.level })
           : t('steam.presence.expedition', { biome, stage: world.expedition.state.stage }),
+      // (L2·50) Rich Presence localizada por Steam (tokens en docs/steam_rich_presence_loc.vdf).
+      details: {
+        steam_display: world.pomodoro.isFocus ? '#Status_Pomodoro' : world.mode === 'park' ? '#Status_Park' : '#Status_Expedition',
+        biome: world.expedition.biome,
+        stage: String(world.expedition.state.stage),
+        level: String(world.park.state.level),
+      },
     }
   },
 }

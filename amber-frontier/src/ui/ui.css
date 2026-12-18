@@ -204,3 +204,6 @@
 html.edge-top #game { top: 0; bottom: auto; }
 html.edge-top .hud { bottom: auto; top: 0; }
 html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1)); }
+.tb-swatch.locked { opacity: 0.25; cursor: default; }
+.tb-row > .tb-tile-mark { margin-right: 3px; color: #e7e5e4; }
+.tablet-body [hidden] { display: none !important; }

@@ -146,7 +146,7 @@ export type ExpeditionOutcome =
   | { type: 'dna'; species: SpeciesId; amount: number; source: TrailEventKind; x: number }
   | { type: 'egg'; species: SpeciesId; x: number }
   | { type: 'funds'; amount: number; x: number }
-  | { type: 'photo'; species: SpeciesId; value: number; pose: DinoPose; x: number }
+  | { type: 'photo'; species: SpeciesId; value: number; pose: DinoPose; x: number; rare: boolean }
   | { type: 'rescued'; species: SpeciesId; rare: boolean; x: number }
   | { type: 'fled'; species: SpeciesId; x: number; xp: number }
   | { type: 'radar'; full: boolean; species: SpeciesId | null }
@@ -616,7 +616,7 @@ export class ExpeditionSystem {
       sq.weakSpot = COMBAT.weakSpotSeconds
       const poseMult = e.pose === 'roar' ? 1.6 : e.pose === 'eat' ? 1.3 : 1
       const value = Math.round(EXPEDITION.photoFundsBase * p.photographer * poseMult * p.photoMult * (1 + (this.level - 1) * 0.15) * rarityMult(e.species))
-      this.out.push({ type: 'photo', species: e.species, value, pose: e.pose, x })
+      this.out.push({ type: 'photo', species: e.species, value, pose: e.pose, x, rare: e.rareVariant })
     }
     // Definitiva automática del líder.
     if (sq.autoUltimate && sq.energy >= COMBAT.energyMax && e.hp > 0) this.ultimate()

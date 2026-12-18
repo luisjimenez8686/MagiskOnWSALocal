@@ -2,7 +2,7 @@ import { t, type TranslationKey } from '../../i18n'
 import { NICKNAME_MAX, PARK, SUPPLIES } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import { fenceUpgradeCost, parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
-import { RARITY_COLOR, SPECIES, SPECIES_IDS, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
+import { RARITY_COLOR, RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
@@ -120,6 +120,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const nameText = el('span', 'tb-strong tb-grow', def.name)
     nameText.style.color = RARITY_COLOR[def.rarity]
     const tag = el('span', 'tb-tag')
+    if (rarityMarksOn()) name.append(el('span', 'tb-tile-mark', RARITY_MARK[def.rarity]))
     name.append(nameText, tag)
     const stats = el('div', 'tb-small tb-muted')
     const social = el('div', 'tb-small')

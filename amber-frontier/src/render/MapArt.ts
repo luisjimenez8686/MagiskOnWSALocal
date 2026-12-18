@@ -23,6 +23,13 @@ export const ISLES: Readonly<Record<BiomeId, Isle>> = {
   ash_peaks: { cx: 304, cy: 78, rx: 29, ry: 31 },
 }
 
+/** (L2·50) Rutas de navegación dibujadas en la carta (orden de exploración). */
+const ROUTES: ReadonlyArray<readonly [BiomeId, BiomeId]> = [
+  ['fern_valley', 'amber_canyon'], ['fern_valley', 'tar_marsh'], ['amber_canyon', 'tar_marsh'],
+  ['amber_canyon', 'frost_plateau'], ['tar_marsh', 'coral_lagoon'], ['frost_plateau', 'coral_lagoon'],
+  ['frost_plateau', 'ash_peaks'], ['coral_lagoon', 'ash_peaks'],
+]
+
 const LAND: Readonly<Record<BiomeId, readonly [string, string, string]>> = {
   fern_valley: ['#4d7c0f', '#65a30d', '#166534'],
   amber_canyon: ['#c2410c', '#ea580c', '#fbbf24'],
@@ -126,6 +133,16 @@ export class MapArt {
       const x = Math.floor(hash(i, 7) * MAP_W)
       const y = Math.floor(hash(i, 13) * MAP_H)
       fill(g, x, y, 3, 1, hash(i, 3) < 0.5 ? '#0e7490' : '#38bdf8')
+    }
+    // (L2·50) Rutas punteadas de navegación entre islas, bajo la tierra.
+    for (const [from, to] of ROUTES) {
+      const p = ISLES[from]
+      const q = ISLES[to]
+      const steps = Math.max(1, Math.round(Math.hypot(q.cx - p.cx, q.cy - p.cy) / 2))
+      for (let i = 0; i <= steps; i += 3) {
+        const k = i / steps
+        fill(g, Math.round(p.cx + (q.cx - p.cx) * k), Math.round(p.cy + (q.cy - p.cy) * k), 2, 1, '#fef3c7')
+      }
     }
     for (const id of BIOME_IDS) this.island(g, id)
     toonPass(c, 'mid')

@@ -28,6 +28,11 @@ export const STEAM_ACHIEVEMENTS: Readonly<Record<string, string>> = {
   flow_first: 'ACH_IN_THE_FLOW',
   prestige_1: 'ACH_NEW_RESERVE',
   onboarding: 'ACH_FIELD_TRAINING',
+  lagoon_dive: 'ACH_CORAL_DIVE',
+  frontier_biomes: 'ACH_FRONTIER_BIOMES',
+  morph_first: 'ACH_FIRST_MORPH',
+  stars_5: 'ACH_FIVE_STARS',
+  pomodoro_50: 'ACH_FOCUSED_KEEPER_50',
 }
 
 export function steamApiName(achievementId: string): string | null {

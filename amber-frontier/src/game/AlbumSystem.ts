@@ -6,8 +6,8 @@ import { perSpecies, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
  * Álbum de Campo: enciclopedia de especies vistas, mejor foto de cada una y estadísticas.
  * Una especie se descubre al encontrarla en expedición, al rescatarla o al incubarla.
  */
-export type PhotoMoment = 'idle' | 'eat' | 'roar' | 'rain'
-export const PHOTO_MOMENTS: readonly PhotoMoment[] = ['idle', 'eat', 'roar', 'rain']
+export type PhotoMoment = 'idle' | 'eat' | 'roar' | 'rain' | 'breach'
+export const PHOTO_MOMENTS: readonly PhotoMoment[] = ['idle', 'eat', 'roar', 'rain', 'breach']
 
 export interface AlbumEntry {
   seen: boolean
@@ -45,15 +45,19 @@ export function newAlbumState(): AlbumState {
 }
 
 /**
- * (F6·47) Estrellas de una foto: 1 base, +1 si el momento es especial (comer, rugir, lluvia) y +1
- * con luz dorada (amanecer/atardecer) o durante la Ráfaga de la fotógrafa.
+ * (F6·47, L2·48) Estrellas de una foto (1–3). Puntos: rugido, lluvia o salto fuera del agua = 2;
+ * comer = 1; en calma = 0. Suman +1 la luz dorada (amanecer/atardecer o Ráfaga) y +1 un ejemplar
+ * raro (variante o morfo). Estrellas = 1 + mín(2, puntos).
  */
-export function photoStars(moment: PhotoMoment, goldenLight: boolean): number {
-  return 1 + (moment !== 'idle' ? 1 : 0) + (goldenLight ? 1 : 0)
+export function photoStars(moment: PhotoMoment, goldenLight: boolean, rare = false): number {
+  const m = moment === 'idle' ? 0 : moment === 'eat' ? 1 : 2
+  return 1 + Math.min(2, m + (goldenLight ? 1 : 0) + (rare ? 1 : 0))
 }
 
-export function momentOf(pose: DinoPose, raining: boolean): PhotoMoment {
+export function momentOf(pose: DinoPose, raining: boolean, swimmer = false): PhotoMoment {
   if (raining) return 'rain'
+  // (L2·48) Un nadador que «ruge» está saltando fuera del agua.
+  if (pose === 'roar' && swimmer) return 'breach'
   return pose === 'eat' ? 'eat' : pose === 'roar' ? 'roar' : 'idle'
 }
 

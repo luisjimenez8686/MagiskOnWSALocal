@@ -10,13 +10,41 @@ export const PALETTE_COUNT = 8
 export interface Cosmetic {
   palette: number
   hideHat: boolean
+  /** (L2·46) Tier visual elegido (0–5) o -1 = el del equipo real. Solo estética. */
+  look: number
+  /** Mayor tier de equipo alcanzado alguna vez (desbloquea los tiers visuales; sobrevive a la Nueva Reserva). */
+  best: number
+}
+
+/** Piezas de equipo que se dibujan (sin asignar: un objeto de trabajo por especialista). */
+export interface ShownGear {
+  gear: number
+  outfit: number
+  gadget: number
+}
+
+const scratch: ShownGear = { gear: 0, outfit: 0, gadget: 0 }
+
+/** (L2·46) Equipo visible: el real o el tier visual elegido en todas las piezas. Reutiliza un objeto. */
+export function shownGear(real: ShownGear, c: Cosmetic): ShownGear {
+  if (c.look < 0) return real
+  const v = Math.min(c.look, c.best)
+  scratch.gear = v
+  scratch.outfit = v
+  scratch.gadget = v
+  return scratch
+}
+
+/** (L2·46) Paletas desbloqueadas: 2 de inicio, +1 por estrella de reputación y +1 cada 6 logros. */
+export function palettesUnlocked(stars: number, achievements: number): number {
+  return Math.min(PALETTE_COUNT, 2 + Math.max(0, Math.floor(stars)) + Math.floor(achievements / 6))
 }
 
 export type WardrobeState = Record<SpecialistId, Cosmetic>
 
 export function newWardrobe(): WardrobeState {
   const w = {} as WardrobeState
-  for (const id of SPECIALIST_IDS) w[id] = { palette: 0, hideHat: false }
+  for (const id of SPECIALIST_IDS) w[id] = { palette: 0, hideHat: false, look: -1, best: 0 }
   return w
 }
 
@@ -27,6 +55,9 @@ export function parseWardrobe(raw: unknown): WardrobeState {
     const c = asRec(o[id])
     base[id].palette = posInt(c['palette'], 0, 0, PALETTE_COUNT - 1)
     base[id].hideHat = c['hideHat'] === true
+    base[id].best = posInt(c['best'], 0, 0, 5)
+    const look = c['look']
+    base[id].look = typeof look === 'number' && Number.isInteger(look) && look >= 0 && look <= 5 ? look : -1
   }
   return base
 }

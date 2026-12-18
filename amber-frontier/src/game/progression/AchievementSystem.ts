@@ -9,6 +9,8 @@ export const ACHIEVEMENT_IDS = [
   // Fase 6: hasta 25 (Steam).
   'photos_100', 'three_stars', 'three_stars_10', 'hatch_10', 'sectors_10', 'camps_3', 'chronicle_done',
   'ranger_20', 'spec_full', 'synergy_max', 'daily_10', 'flow_first', 'prestige_1', 'onboarding',
+  // L2·50: hasta 30 (Laguna, biomas 4–6, morfos, 5 estrellas, Pomodoro).
+  'lagoon_dive', 'frontier_biomes', 'morph_first', 'stars_5', 'pomodoro_50',
 ] as const
 export type AchievementId = (typeof ACHIEVEMENT_IDS)[number]
 
@@ -37,6 +39,11 @@ export interface AchievementStats {
   flows: number
   prestiges: number
   onboarded: boolean
+  lagoonRuns: number
+  /** Biomas 4–6 (Marisma, Meseta, Picos) con al menos una expedición. */
+  frontierBiomes: number
+  morphsSeen: number
+  stars: number
 }
 
 const CHECK: Readonly<Record<AchievementId, (s: AchievementStats) => boolean>> = {
@@ -65,6 +72,11 @@ const CHECK: Readonly<Record<AchievementId, (s: AchievementStats) => boolean>> =
   flow_first: (s) => s.flows >= 1,
   prestige_1: (s) => s.prestiges >= 1,
   onboarding: (s) => s.onboarded,
+  lagoon_dive: (s) => s.lagoonRuns >= 1,
+  frontier_biomes: (s) => s.frontierBiomes >= 3,
+  morph_first: (s) => s.morphsSeen >= 1,
+  stars_5: (s) => s.stars >= 5,
+  pomodoro_50: (s) => s.pomodoros >= 50,
 }
 
 export function achievementName(id: AchievementId): string {

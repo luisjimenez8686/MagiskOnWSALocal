@@ -306,7 +306,10 @@ const renderChroniclePane: TabRender = (root, { world }) => {
   }
   const notesSec = section(t('ui.chronicle.notes'), 'album')
   const notes: HTMLDivElement[] = []
+  notesSec.append(el('div', 'tb-small tb-muted', t('ui.chronicle.notesHint')))
   for (let i = 1; i <= NOTES; i++) {
+    // (L2·47) Dos notas por bioma: cabecera con el bioma antes de cada par.
+    if (i % 2 === 1) notesSec.append(el('div', 'tb-small tb-strong', t(`biome.${BIOME_IDS[(i - 1) / 2] ?? 'fern_valley'}.name` as TranslationKey)))
     const n = el('div', 'tb-small')
     notes.push(n)
     notesSec.append(n)
