@@ -1,7 +1,8 @@
 import { t, type TranslationKey } from '../i18n'
-import { COMBAT, ETHOLOGY, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
+import { COMBAT, DESTINATION, ETHOLOGY, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
 import type { GameEvent } from '../game/events/FxEvents'
-import { FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
+import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
+import { DestinationArt } from './DestinationArt'
 import type { TrailEvent } from '../game/ExpeditionSystem'
 import type { EnemyAffix } from '../game/combat/Combat'
 import { ParkSystem, type BubbleId } from '../game/ParkSystem'
@@ -70,6 +71,7 @@ const AFFIX_LABEL: Readonly<Record<EnemyAffix, TranslationKey | null>> = {
   spores: 'combat.affix.spores',
 }
 const AFFIX_FONT = 'bold 8px "Courier New", monospace'
+const DEST_FONT = 'bold 9px "Courier New", monospace'
 
 /**
  * Dibuja el estado del juego. SOLO lee el mundo (nunca lo muta) y no asigna memoria por frame:
@@ -88,6 +90,9 @@ export class Renderer {
   private readonly dolls = new SpecialistPaperDollCache()
   private readonly field = new FieldArt()
   private readonly vehicles = new FieldVehicles()
+  private readonly destArt = new DestinationArt()
+  /** Ancho medido de cada rótulo del destino (se mide una vez por texto: sin asignar por frame). */
+  private readonly destLabelW = new Map<string, number>()
   private readonly shots = new ProjectilePool()
   private readonly safari = new SafariRenderer()
   /** (19) Burbujas de estado 12x12 horneadas una vez. */
@@ -161,6 +166,7 @@ export class Renderer {
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       this.drawExpedition(ctx, w)
       this.bg.drawNear(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery)
+      this.drawDestinationLabel(ctx, w)
       if (!focus) this.night.drawFront(ctx, w.expedition.biome, phase, w.time, width, w.specialistX(0), GROUND_Y - SPEC_FOOT + HELMET_HEAD_Y - 4)
       if (this.sonar > 0) this.drawSonar(ctx, w.specialistX(0) + 26, GROUND_Y - 70)
     } else if (s.parkView === 'safari') {
@@ -260,6 +266,7 @@ export class Renderer {
   private drawExpedition(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const exp = w.expedition
     const e = exp.event
+    this.drawDestination(ctx, w)
     this.field.drawClues(ctx, exp.clues, w.time)
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
     if (exp.hasEvent && e.kind === 'encounter') for (let k = exp.waitingCount; k >= 1; k--) this.drawWaiting(ctx, w, k)
@@ -342,6 +349,48 @@ export class Renderer {
       ctx.strokeStyle = '#ef4444'
       ctx.strokeRect(w.specialistX(0) - 15, GROUND_Y - 56, 30, 56)
     }
+  }
+
+  /** (L3·ajuste) Destino de la expedición al borde derecho (el explorado se desvanece y entra el siguiente). */
+  private drawDestination(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const exp = w.expedition
+    const leaving = exp.destOutT > 0
+    const kind = leaving ? exp.destPrevKind : exp.state.destination
+    const x = Math.round(leaving ? exp.destPrevX : exp.destX)
+    const a = leaving ? exp.destOutT / DESTINATION.fadeSeconds : exp.destFadeIn
+    if (a <= 0 || x >= w.width) return
+    ctx.globalAlpha = a
+    ctx.drawImage(this.destArt.get(kind, exp.biome, leaving), x, GROUND_Y - DESTINATION.height + 3)
+    ctx.globalAlpha = 1
+  }
+
+  /** Rótulo del destino sobre la franja de tierra (después de la hierba cercana, para que se lea). */
+  private drawDestinationLabel(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const exp = w.expedition
+    const leaving = exp.destOutT > 0
+    const kind = leaving ? exp.destPrevKind : exp.state.destination
+    const x = Math.round(leaving ? exp.destPrevX : exp.destX)
+    const a = leaving ? exp.destOutT / DESTINATION.fadeSeconds : exp.destFadeIn
+    if (a <= 0.5 || x >= w.width) return
+    ctx.globalAlpha = a
+    {
+      const name = t(DEST_NAME[kind])
+      ctx.font = DEST_FONT
+      ctx.textAlign = 'center'
+      let lw = this.destLabelW.get(name)
+      if (lw === undefined) {
+        lw = ctx.measureText(name).width
+        this.destLabelW.set(name, lw)
+      }
+      const cx = Math.min(x + DESTINATION.width / 2, w.width - lw / 2 - 6)
+      ctx.lineWidth = 3
+      ctx.strokeStyle = OUTLINE
+      ctx.strokeText(name, cx, GROUND_Y + 13)
+      ctx.fillStyle = '#fde68a'
+      ctx.fillText(name, cx, GROUND_Y + 13)
+      ctx.textAlign = 'left'
+    }
+    ctx.globalAlpha = 1
   }
 
   /** (L3·ajuste) Un dinosaurio de la oleada esperando turno: quieto mientras se combate, camina en las transiciones. */

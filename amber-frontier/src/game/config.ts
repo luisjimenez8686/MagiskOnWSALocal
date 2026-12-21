@@ -968,7 +968,7 @@ export const WAVE_VIEW = {
   fightOffset: 90,
   firstGap: 170,
   /** Los que esperan se reparten hasta este margen del borde derecho, con esta separación mínima. */
-  rightMargin: 110,
+  rightMargin: 340,
   gapMin: 120,
   /** Las distancias crecen con ventanas más anchas, hasta este factor. */
   gapScaleMax: 1.5,
@@ -978,4 +978,34 @@ export const WAVE_VIEW = {
   entrySeconds: 4.2,
   /** El fondo se desplaza como mucho QUEUE_GAP px por transición; el resto lo camina el dinosaurio. */
   scrollPerTransition: 70,
+} as const
+
+/**
+ * (L3·ajuste) Destino de la expedición en el borde derecho: Guarida del Apex (cueva), Hábitat del Apex
+ * (nido) o Base de investigación abandonada. Se acerca tramo a tramo y se explora al vencer al Jefe.
+ */
+export const DESTINATION = {
+  /** Tamaño del dibujo (px). */
+  width: 300,
+  height: 118,
+  /** Fracción visible en el tramo 1; llega a 1 en el tramo del Jefe. */
+  peekStart: 0.45,
+  /** Margen al borde derecho con el destino entero a la vista. */
+  margin: 18,
+  /** Velocidad a la que se acerca mientras el escuadrón camina (px/s). */
+  approachSpeed: 36,
+  /** Fundido al cambiar de destino (s). */
+  fadeSeconds: 1.6,
+  /** Pesos de aparición (el nido no aparece bajo el agua). */
+  weights: { cave: 40, nest: 30, outpost: 30 },
+  /** Botín al explorar; `funds` es una fracción de los fondos de completar la expedición. */
+  loot: {
+    cave: { rations: 0, wood: 4, stone: 14, funds: 0.6 },
+    nest: { rations: 10, wood: 8, stone: 2, funds: 0.4 },
+    outpost: { rations: 4, wood: 6, stone: 6, funds: 1.2 },
+  },
+  /** Recursos +15 % por nivel por encima del 1. */
+  levelScale: 0.15,
+  /** Probabilidad de Huevo de Ámbar en el Hábitat; la Base siempre guarda 1 insumo de campo. */
+  nestEggChance: 0.15,
 } as const

@@ -1,14 +1,14 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ABYSS, DESK, ENRICH, FIELD_SUPPLIES, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SEASON_BY_MONTH, TACTICS } from './config'
-import { craftSupply, newSupplies, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
+import { ABYSS, DESK, DESTINATION, ENRICH, FIELD_SUPPLIES, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SEASON_BY_MONTH, TACTICS } from './config'
+import { craftSupply, newSupplies, SUPPLY_IDS as FIELD_SUPPLY_IDS, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
 import { DEMO_MODE } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { computeSquad, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
 import { BAIT, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
-import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
+import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
 import { formatNumber } from './format'
 import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
 import { CameraShake } from './graphics/CameraShake'
@@ -76,6 +76,10 @@ export type BuyResult = 'ok' | 'funds' | 'max' | 'locked' | 'materials'
 
 /** Caja de clic del dron perdido (centro a esta altura sobre el suelo). */
 export const DRONE_ALTITUDE = 70
+/** (L3·ajuste) Nombres del destino de la expedición y de los insumos de campo. */
+export const DEST_NAME: Readonly<Record<DestinationKind, TranslationKey>> = { cave: 'dest.cave', nest: 'dest.nest', outpost: 'dest.outpost' }
+const SUPPLY_NAME: Readonly<Record<FieldSupplyId, TranslationKey>> = { darts: 'ui.supplies.darts', lure: 'ui.supplies.lure', extraction: 'ui.supplies.extraction' }
+
 const INCIDENT_TITLE: Readonly<Record<IncidentKind, TranslationKey>> = {
   breach: 'toast.incident',
   generator: 'toast.incidentGenerator',
@@ -792,6 +796,8 @@ export class GameWorld {
           break
         }
         case 'stage':
+          // (L3·ajuste) Tramo del Jefe: el destino ya está a la vista.
+          if (o.stage === COMBAT.waves) this.toasts.push(t('toast.destReached', { name: t(DEST_NAME[this.expedition.state.destination]) }), t('toast.destReachedText'), '#fbbf24', 4)
           this.addResources(RESOURCES.wave.rations, RESOURCES.wave.wood, RESOURCES.wave.stone, this.specialistX(0), false)
           this.handleWorld(this.worldEvents.stageDone())
           this.events.push({ type: 'progressChanged' })
@@ -887,6 +893,29 @@ export class GameWorld {
         case 'heal':
           if (show) this.floats.spawn(`+${o.amount}`, this.specialistX(1), GROUND_Y - 70, '#86efac')
           break
+        case 'destination': {
+          // (L3·ajuste) Exploración del destino tras vencer al Jefe Apex.
+          const name = t(DEST_NAME[o.kind])
+          const x = this.expedition.destX + DESTINATION.width / 2
+          this.earn(o.funds)
+          this.addResources(o.rations, o.wood, o.stone, x, show)
+          this.toasts.push(t('toast.destExplored', { name }), t('toast.destLoot', { f: formatNumber(o.funds), r: o.rations, w: o.wood, s: o.stone }), '#fbbf24', 6)
+          if (o.supply) {
+            const free = FIELD_SUPPLY_IDS.filter((id) => this.supplies[id] < FIELD_SUPPLIES.max)
+            const id = free[Math.floor(this.rng() * free.length)]
+            if (id !== undefined) {
+              this.supplies[id]++
+              this.toasts.push(t('toast.destSupply'), t(SUPPLY_NAME[id]), '#a3e635', 5)
+            }
+          }
+          if (o.egg !== null) {
+            const kept = this.incubator.addAmberEgg(o.egg)
+            this.toasts.push(t('toast.amberEgg'), kept ? SPECIES[o.egg].name : t('toast.amberEggToDna'), '#f59e0b')
+          }
+          if (show) this.particles.goldenAura(x, GROUND_Y - 20, 30, 16)
+          this.events.push({ type: 'progressChanged' })
+          break
+        }
         case 'complete': {
           // (L3·5) Señuelo y Bengala de Extracción duran una expedición.
           useSupply(this.supplies, 'lure')

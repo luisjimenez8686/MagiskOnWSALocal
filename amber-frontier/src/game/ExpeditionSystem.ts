@@ -1,4 +1,4 @@
-import { BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, FIELD_SUPPLIES, PERFECT_CALM, REPUTATION, TACTICS, TEMPERAMENT, WAVE_VIEW } from './config'
+import { BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, FIELD_SUPPLIES, PERFECT_CALM, REPUTATION, TACTICS, TEMPERAMENT, WAVE_VIEW, DESTINATION } from './config'
 import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, Squad, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
 import { useSupply, type SuppliesState } from './combat/FieldSupplies'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
@@ -148,6 +148,15 @@ export interface ExpeditionState {
   formation: Formation
   /** (L3·7) Ímpetu: oleadas seguidas superadas sin caer (0–10). */
   momentum: number
+  /** (L3·ajuste) Destino de la expedición en curso (se explora al vencer al Jefe Apex). */
+  destination: DestinationKind
+}
+
+/** (L3·ajuste) Destinos: Guarida del Apex, Hábitat del Apex y Base de investigación abandonada. */
+export type DestinationKind = 'cave' | 'nest' | 'outpost'
+export const DESTINATION_KINDS: readonly DestinationKind[] = ['cave', 'nest', 'outpost']
+export function isDestinationKind(v: unknown): v is DestinationKind {
+  return typeof v === 'string' && (DESTINATION_KINDS as readonly string[]).includes(v)
 }
 
 /** Poderes de equipo para las tareas que no son de combate (fotos, ADN extra, fósiles). */
@@ -187,6 +196,7 @@ export type ExpeditionOutcome =
   | { type: 'unleashed'; ram: boolean; x: number }
   | { type: 'combo'; combo: ComboId; a: SpecialistId; b: SpecialistId; x: number }
   | { type: 'momentum'; n: number }
+  | { type: 'destination'; kind: DestinationKind; rations: number; wood: number; stone: number; funds: number; supply: boolean; egg: SpeciesId | null }
 
 export function newExpeditionState(): ExpeditionState {
   return {
@@ -207,6 +217,7 @@ export function newExpeditionState(): ExpeditionState {
     clears: 0,
     formation: 'balanced',
     momentum: 0,
+    destination: 'cave',
   }
 }
 
@@ -250,6 +261,12 @@ export class ExpeditionSystem {
   waitGap = 140
   /** La transición en curso es la entrada de una oleada nueva desde el borde (todos caminan juntos). */
   private entering = false
+  /** (L3·ajuste) Borde izquierdo del destino; destino anterior desvaneciéndose y fundido de entrada del nuevo. */
+  destX = 2000
+  destFadeIn = 1
+  destOutT = 0
+  destPrevKind: DestinationKind = 'cave'
+  destPrevX = 0
   /** Distancia inicial y duración de la transición en curso (tiempo constante aunque la distancia cambie). */
   private approach = 1
   private approachTime = 1
@@ -315,6 +332,33 @@ export class ExpeditionSystem {
     this.gapScale = Math.min(WAVE_VIEW.gapScaleMax, Math.max(1, width / 1280))
     const firstSlot = this.teamFrontX + WAVE_VIEW.fightOffset + WAVE_VIEW.firstGap * this.gapScale
     this.waitGap = Math.max(WAVE_VIEW.gapMin, (width - WAVE_VIEW.rightMargin - firstSlot) / Math.max(1, WAVE_VIEW.maxWaiting - 1))
+    this.destX = this.destTarget()
+  }
+
+  /** (L3·ajuste) Posición objetivo del destino: asoma en el tramo 1 y se ve entero en el del Jefe. */
+  destTarget(): number {
+    const s = this.state
+    const p = Math.min(1, Math.max(0, (s.stage - 1 + s.eventsDone / Math.max(1, this.queueLen)) / Math.max(1, COMBAT.waves - 1)))
+    const visible = DESTINATION.peekStart + (1 - DESTINATION.peekStart) * p
+    return this.width - (DESTINATION.width + DESTINATION.margin) * visible
+  }
+
+  /** Se acerca mientras el escuadrón camina; retrocede despacio si se repite una oleada. */
+  private tickDestination(dt: number): void {
+    const target = this.destTarget()
+    if (this.destX > target && this.walking) this.destX = Math.max(target, this.destX - DESTINATION.approachSpeed * dt)
+    else if (this.destX < target) this.destX = Math.min(target, this.destX + DESTINATION.approachSpeed * dt)
+    if (this.destOutT > 0) this.destOutT = Math.max(0, this.destOutT - dt)
+    else if (this.destFadeIn < 1) this.destFadeIn = Math.min(1, this.destFadeIn + dt / DESTINATION.fadeSeconds)
+  }
+
+  private rollDestination(): DestinationKind {
+    const w = DESTINATION.weights
+    const nest = this.state.biome === 'coral_lagoon' ? 0 : w.nest
+    let r = this.rng() * (w.cave + nest + w.outpost)
+    if ((r -= w.cave) < 0) return 'cave'
+    if ((r -= nest) < 0) return 'nest'
+    return 'outpost'
   }
 
   /** Cambia de bioma (reinicia la expedición en curso, sin perder nada guardado). */
@@ -427,6 +471,7 @@ export class ExpeditionSystem {
     this.out.length = 0
     const sq = this.squad
     sq.tickBuffs(dt)
+    this.tickDestination(dt)
     if (sq.regroup > 0) {
       // Reagrupamiento tras caer: quietos, luego HP al 100 % y se repite la oleada.
       this.walking = false
@@ -972,6 +1017,26 @@ export class ExpeditionSystem {
     s.stage = 1
     s.bossFails = 0
     s.bait = null
+    // (L3·ajuste) Exploración del destino: botín según el tipo y el nivel; después se elige el siguiente.
+    const kind = s.destination
+    const loot = DESTINATION.loot[kind]
+    const lv = 1 + DESTINATION.levelScale * (level - 1)
+    this.out.push({
+      type: 'destination',
+      kind,
+      rations: Math.round(loot.rations * lv),
+      wood: Math.round(loot.wood * lv),
+      stone: Math.round(loot.stone * lv),
+      funds: Math.round(EXPEDITION.completeFunds * level * loot.funds),
+      supply: kind === 'outpost',
+      egg: kind === 'nest' && this.rng() < DESTINATION.nestEggChance ? this.rollSpecies() : null,
+    })
+    this.destPrevKind = kind
+    this.destPrevX = this.destX
+    this.destOutT = DESTINATION.fadeSeconds
+    this.destFadeIn = 0
+    s.destination = this.rollDestination()
+    this.destX = this.destTarget()
     this.out.push({
       type: 'complete',
       biome: s.biome,
@@ -1017,6 +1082,7 @@ export function parseExpedition(v: unknown): ExpeditionState {
   // (L3) Formación e Ímpetu (opcionales: las partidas anteriores empiezan en equilibrada y 0).
   base.formation = isFormation(o['formation']) ? o['formation'] : 'balanced'
   base.momentum = posInt(o['momentum'], 0, 0, TACTICS.momentumMax)
+  base.destination = isDestinationKind(o['destination']) ? o['destination'] : 'cave'
   // v2: cebo, radar y silueta revelada (las partidas v1 empiezan sin ellos).
   base.bait = isBaitId(o['bait']) ? o['bait'] : null
   base.radar = posInt(o['radar'], 0, 0, 99)
