@@ -15,6 +15,7 @@ import { parseContracts, type ContractState } from './sanctuary/ContractSystem'
 import { parsePrestige, type PrestigeState } from './sanctuary/Prestige'
 import { parseRoutine, type RoutineState } from './progression/Routine'
 import { parseSupplies, type SuppliesState } from './combat/FieldSupplies'
+import { parseLab, type LabState } from './sanctuary/Lab'
 
 /**
  * Guardado de Amber Frontier (partida limpia: nada se hereda de Taskbar Hero).
@@ -62,6 +63,8 @@ export interface SaveData {
   demo: boolean
   /** (L3·5) Insumos de Campo (opcional: sin la sección empiezan a 0). */
   supplies: SuppliesState
+  /** (L3·9–16) Laboratorio Vivo (opcional: sin la sección empieza vacío). */
+  lab: LabState
 }
 
 export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
@@ -106,6 +109,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     routine: parseRoutine(o['routine'], o['routine'] === undefined && o['version'] < 8),
     demo: o['demo'] === true,
     supplies: parseSupplies(o['supplies']),
+    lab: parseLab(o['lab']),
   }
 }
 

@@ -4,6 +4,8 @@ Idle de escritorio para Windows (expediciones humanas + santuario de dinosaurios
 la barra de tareas. Proyecto hermano de `../taskbar-hero/`, del que hereda la arquitectura.
 Nombre provisional: nunca usar la marca «Jurassic».
 
+- **Regla inquebrantable: en todas las acciones, esforzarse al máximo** (calidad, detalle, escala y
+  verificación completa; nunca entregar a medias ni conformarse con lo mínimo).
 - **No modificar nada dentro de `../taskbar-hero/`.**
 - Antes de tocar el juego, leer el Documento Maestro en Google Drive (§2: reglas técnicas obligatorias).
 - `src/game/` lógica pura (sin DOM ni Electron). `src/render/` solo lee y no asigna por frame.

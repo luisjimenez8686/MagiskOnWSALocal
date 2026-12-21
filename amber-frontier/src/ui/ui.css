@@ -207,3 +207,12 @@ html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--str
 .tb-swatch.locked { opacity: 0.25; cursor: default; }
 .tb-row > .tb-tile-mark { margin-right: 3px; color: #e7e5e4; }
 .tablet-body [hidden] { display: none !important; }
+
+/* (L3·9/16) Laboratorio Vivo: placas de esqueleto y vitrina de inclusiones. */
+.tb-skeleton { align-items: center; }
+.tb-plate { width: 120px; height: 48px; image-rendering: pixelated; flex: none; }
+.tb-gem-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+.tb-gem { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px; }
+.tb-gem.locked { opacity: 0.6; }
+.tb-gem-img { width: 32px; height: 32px; image-rendering: pixelated; }
+.tb-btn[hidden] { display: none; }

@@ -1,5 +1,5 @@
 import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
-import { BREEDING, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, MORPHS, NICKNAME_MAX, PARK, SHOWCASE, PARK_COMBAT, REPUTATION, SOCIAL, SUPPLIES, VISITORS } from './config'
+import { BREEDING, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, PARK, SHOWCASE, PARK_COMBAT, REPUTATION, SOCIAL, SUPPLIES, VISITORS } from './config'
 import { SPECIAL_MORPHS, type GenomeSystem, type MorphId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, type SpeciesId } from './speciesCatalog'
@@ -28,6 +28,8 @@ export interface EnclosureState {
   habitat: HabitatId
   /** (L2·36) Enriquecimiento instalado (comedero, alimentador, percha térmica o tronco rascador). */
   enrich: boolean
+  /** (L3·14) Generación más alta nacida en el Parque (1 = fundadores; G2, G3... por cría natural). */
+  gen: number
 }
 
 /** (F3·29) Hábitats personalizables por recinto. */
@@ -164,7 +166,7 @@ export function newParkState(): ParkState {
 }
 
 function newEnclosure(rare: boolean, habitat: HabitatId): EnclosureState {
-  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: [0, 0, 0, 0], habitat, enrich: false }
+  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: [0, 0, 0, 0], habitat, enrich: false, gen: 1 }
 }
 
 export function fenceUpgradeCost(fence: number): number {
@@ -257,9 +259,14 @@ export class ParkSystem {
   getParkCombatBonuses(): ParkCombatBonuses {
     const b = this.combat
     b.atk = b.hp = b.def = b.crit = b.critDmg = b.aps = b.energy = b.regen = b.shieldPen = b.bossRes = b.airDmg = 0
+    let vigorous = 0
+    let silent = 0
     for (const id of SPECIES_IDS) {
       const en = this.state.enclosures[id]
       if (!en || en.count <= 0) continue
+      // (L3·10) Vigoroso y Cazador Silencioso: bonos al escuadrón por especie con el rasgo (con tope).
+      if (this.genome && this.genome.has(id, 'vigorous')) vigorous++
+      if (this.genome && this.genome.has(id, 'silent')) silent++
       const def = SPECIES[id]
       const eff = en.welfare >= PARK_COMBAT.euphoria ? PARK_COMBAT.euphoriaMult : en.welfare >= PARK_COMBAT.okFrom ? 1 : PARK_COMBAT.lowMult
       const v = (PARK_COMBAT.rarity[RARITIES.indexOf(def.rarity)] ?? 0) * (1 + PARK_COMBAT.perFence * (en.fence - 1)) * eff
@@ -294,7 +301,14 @@ export class ParkSystem {
           }
       }
     }
+    b.hp += Math.min(LAB.vigorousCap, vigorous * LAB.vigorousHp)
+    b.crit += Math.min(LAB.silentCap, silent * LAB.silentCrit)
     return b
+  }
+
+  /** (L3·14) Bono de atractivo del linaje de un recinto. */
+  static lineageBonus(e: EnclosureState): number {
+    return Math.min(LAB.lineageCap, LAB.lineageAppeal * (e.gen - 1))
   }
 
   /** Especies con recinto, en orden fijo del catálogo. */
@@ -401,6 +415,8 @@ export class ParkSystem {
     // (5) Vecinos: herbívoros pacíficos juntos están más tranquilos; carnívoros rivales se inquietan.
     if (this.peacefulNeighbor(id)) w += SOCIAL.peacefulNeighbor
     if (this.rivalNeighbor(id) !== null) w -= SOCIAL.rivalPenalty
+    // (L3·10) Instinto de Manada: un vecino con el rasgo tranquiliza al recinto.
+    if (g && (this.neighborHas(id, -1, 'pack') || this.neighborHas(id, 1, 'pack'))) w += LAB.packWelfare
     // (6) Sin suministros, el bienestar objetivo baja (nunca mueren ni enferman).
     if (this.shortOf(id)) w -= SUPPLIES.shortagePenalty
     if (e.habitat === preferredHabitat(id)) w += HABITAT.welfareBonus
@@ -414,6 +430,11 @@ export class ParkSystem {
     const i = shown.indexOf(id)
     if (i < 0) return null
     return shown[i + side] ?? null
+  }
+
+  private neighborHas(id: SpeciesId, side: -1 | 1, trait: 'pack'): boolean {
+    const n = this.neighbor(id, side)
+    return n !== null && this.genome !== null && this.genome.has(n, trait)
   }
 
   /** (5) ¿Herbívoro pacífico con un vecino herbívoro pacífico? */
@@ -530,7 +551,10 @@ export class ParkSystem {
     const morphs = 1 + MORPHS.appeal * ParkSystem.morphCount(e)
     const g = this.genome
     const gene = g ? (1 + (g.purity(id) >= 75 ? GENOME.appealAt75 : 0) + (g.has(id, 'bright') ? GENOME.brightAppeal : 0)) : 1
-    return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * (0.4 + 0.6 * (e.welfare / 100))
+    // (L3·10/14) Bioluminiscente de noche y linaje por generaciones.
+    const glow = g && this.night && g.has(id, 'glow') ? 1 + LAB.bioluminescentNight : 1
+    const lineage = 1 + ParkSystem.lineageBonus(e)
+    return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * (0.4 + 0.6 * (e.welfare / 100))
   }
 
   /** Fondos por minuto sin multiplicadores externos (racha, Pomodoro, habilidades). */
@@ -631,6 +655,8 @@ export class ParkSystem {
         e.count++
         e.babies++
         e.babyAge = 0
+        // (L3·14) La cría registra su generación: una más que la más alta del recinto.
+        e.gen = Math.min(99, e.gen + 1)
         this.state.naturalHatched++
         this.rosterDirty = true
         this.out.push({ type: 'naturalHatch', species: id })
@@ -1108,6 +1134,8 @@ export function parsePark(v: unknown): ParkState {
       habitat: isHabitat(e['habitat']) ? e['habitat'] : SPECIES[k].diet === 'swimmer' ? 'water' : 'plains',
       // L2: enriquecimiento (las partidas anteriores empiezan sin él).
       enrich: e['enrich'] === true,
+      // L3·14: linaje (las partidas anteriores empiezan en la generación fundadora).
+      gen: posInt(e['gen'], 1, 1, 99),
     }
   }
   // v2: suministros, reputación y propinas.

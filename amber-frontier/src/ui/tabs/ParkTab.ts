@@ -175,7 +175,8 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
         setDisabled(enrichBtn, world.funds < world.enrichCost())
       }
       enrichLabel.classList.toggle('tb-good', e.enrich)
-      setText(stats, `${t('ui.park.enclosureStats', { count: e.count, rare: e.rare, welfare: Math.round(e.welfare) })} · ${t('ui.park.temper', { t: temperamentName(TEMPERAMENT_OF[id]) })}`)
+      // (L3·14) Generación del linaje (G2, G3...) junto a las cifras del recinto.
+      setText(stats, `${t('ui.park.enclosureStats', { count: e.count, rare: e.rare, welfare: Math.round(e.welfare) })} · ${t('ui.park.temper', { t: temperamentName(TEMPERAMENT_OF[id]) })}${e.gen > 1 ? ` · ${t('ui.park.gen', { g: e.gen, n: Math.round(ParkSystem.lineageBonus(e) * 100) })}` : ''}`)
       // (5) Vida social, (6) escasez y (10) cría natural.
       const notes: string[] = []
       if (park.isHerd(id)) notes.push(t('ui.park.herd'))

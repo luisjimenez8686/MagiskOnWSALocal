@@ -17,6 +17,8 @@ export interface Egg {
   rare: boolean
   /** Hallado entero en un nido o fósil (no gastó ADN). */
   amber: boolean
+  /** (L3·11) Preparado con Catalizador de Morfo. */
+  catalyst: boolean
 }
 
 export interface IncubatorState {
@@ -29,7 +31,7 @@ export interface IncubatorState {
 }
 
 export type IncubatorOutcome =
-  | { type: 'hatched'; species: SpeciesId; rare: boolean }
+  | { type: 'hatched'; species: SpeciesId; rare: boolean; catalyst: boolean }
   | { type: 'rareSecured'; species: SpeciesId }
 
 export function newIncubatorState(): IncubatorState {
@@ -50,6 +52,8 @@ export class IncubatorSystem {
   private readonly out: IncubatorOutcome[] = []
   /** ¿Avanzó en el último paso? (el render hace latir el huevo más deprisa). */
   focusing = false
+  /** (L3·12/16/9) Multiplicador de velocidad: Cámara Climática, inclusiones y esqueleto (lo fija GameWorld). */
+  speedMult = 1
 
   constructor(public state: IncubatorState, private readonly rng: Rng) {}
 
@@ -76,10 +80,10 @@ export class IncubatorSystem {
   }
 
   /** Prepara un huevo gastando ADN. */
-  prepare(id: SpeciesId): boolean {
+  prepare(id: SpeciesId, catalyst = false): boolean {
     if (!this.canPrepare(id)) return false
     this.state.dna[id] -= SPECIES[id].dnaForEgg
-    this.state.queue.push({ species: id, progress: 0, rare: false, amber: false })
+    this.state.queue.push({ species: id, progress: 0, rare: false, amber: false, catalyst })
     return true
   }
 
@@ -89,7 +93,7 @@ export class IncubatorSystem {
       this.addDna(id, Math.ceil(SPECIES[id].dnaForEgg / 2))
       return false
     }
-    this.state.queue.push({ species: id, progress: 0, rare: false, amber: true })
+    this.state.queue.push({ species: id, progress: 0, rare: false, amber: true, catalyst: false })
     return true
   }
 
@@ -128,7 +132,7 @@ export class IncubatorSystem {
     this.state.focusSeconds += dt
     const e = this.current
     if (!e) return this.out
-    e.progress += dt * INCUBATOR.focusRate * (1 + (paleoPower - 1) * 0.5)
+    e.progress += dt * INCUBATOR.focusRate * (1 + (paleoPower - 1) * 0.5) * this.speedMult
     this.checkHatch()
     return this.out
   }
@@ -140,7 +144,7 @@ export class IncubatorSystem {
     const rare = e.rare || this.rng() < INCUBATOR.baseRareChance
     this.state.hatched++
     if (rare) this.state.rareHatched++
-    this.out.push({ type: 'hatched', species: e.species, rare })
+    this.out.push({ type: 'hatched', species: e.species, rare, catalyst: e.catalyst })
     // El sobrante pasa al siguiente huevo (un Pomodoro largo no se desperdicia).
     const next = this.current
     if (next) next.progress += Math.max(0, e.progress - eggSeconds(e.species))
@@ -158,7 +162,7 @@ export function parseIncubator(v: unknown): IncubatorState {
       const species = e['species']
       if (!isSpeciesId(species)) continue
       const progress = typeof e['progress'] === 'number' && Number.isFinite(e['progress']) ? Math.max(0, e['progress']) : 0
-      base.queue.push({ species, progress: Math.min(progress, eggSeconds(species)), rare: e['rare'] === true, amber: e['amber'] === true })
+      base.queue.push({ species, progress: Math.min(progress, eggSeconds(species)), rare: e['rare'] === true, amber: e['amber'] === true, catalyst: e['catalyst'] === true })
     }
   }
   base.hatched = posInt(o['hatched'], 0, 0, 1e9)

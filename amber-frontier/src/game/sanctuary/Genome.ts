@@ -14,8 +14,14 @@ export function morphName(m: MorphId): string {
 }
 
 /** (18) Rasgos genómicos. */
-export type TraitId = 'resilient' | 'social' | 'bright' | 'efficient' | 'docile'
-export const TRAIT_IDS: readonly TraitId[] = ['docile', 'bright', 'social', 'resilient', 'efficient']
+export type TraitId = 'resilient' | 'social' | 'bright' | 'efficient' | 'docile' | 'vigorous' | 'pack' | 'glow' | 'silent'
+/** (L3·10) Vigoroso, Instinto de Manada, Bioluminiscente y Cazador Silencioso se suman a los 5 de antes. */
+export const TRAIT_IDS: readonly TraitId[] = ['docile', 'bright', 'social', 'resilient', 'efficient', 'vigorous', 'pack', 'glow', 'silent']
+
+/** Huecos de rasgo según la pureza (50 / 75 / 100 %). */
+export function slotsFor(purity: number): number {
+  return (purity >= GENOME.slot1 ? 1 : 0) + (purity >= GENOME.slot2 ? 1 : 0) + (purity >= GENOME.slot3 ? 1 : 0)
+}
 
 export function traitName(id: TraitId): string {
   return t(`trait.${id}.name` as TranslationKey)
@@ -61,8 +67,14 @@ export class GenomeSystem {
   }
 
   slots(id: SpeciesId): number {
-    const p = this.state[id].purity
-    return (p >= GENOME.slot1 ? 1 : 0) + (p >= GENOME.slot2 ? 1 : 0)
+    return slotsFor(this.state[id].purity)
+  }
+
+  /** Especies con el rasgo (para bonos globales). */
+  count(trait: TraitId, filter: (id: SpeciesId) => boolean): number {
+    let n = 0
+    for (const id of SPECIES_IDS) if (this.state[id].traits.includes(trait) && filter(id)) n++
+    return n
   }
 
   has(id: SpeciesId, trait: TraitId): boolean {
@@ -101,8 +113,7 @@ export function parseGenome(v: unknown): GenomeState {
     for (const x of tr) {
       if (typeof x === 'string' && (TRAIT_IDS as readonly string[]).includes(x) && !base[id].traits.includes(x as TraitId)) base[id].traits.push(x as TraitId)
     }
-    const slots = (base[id].purity >= GENOME.slot1 ? 1 : 0) + (base[id].purity >= GENOME.slot2 ? 1 : 0)
-    base[id].traits.length = Math.min(base[id].traits.length, slots)
+    base[id].traits.length = Math.min(base[id].traits.length, slotsFor(base[id].purity))
   }
   return base
 }

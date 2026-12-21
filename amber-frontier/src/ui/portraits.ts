@@ -4,6 +4,8 @@ import type { SpeciesId } from '../game/speciesCatalog'
 import { shownGear, type Cosmetic } from '../game/progression/Wardrobe'
 import { dinoPortrait } from '../render/sprites/HdDinosaurs'
 import { specialistPortrait } from '../render/sprites/SpecialistPaperDoll'
+import type { SkeletonId } from '../game/sanctuary/Lab'
+import { inclusionGem, skeletonPlate } from '../render/LabArt'
 
 /** Retratos para la Tableta como data URL (se hornean una vez; un <img> nuevo por pestaña es barato). */
 const cache = new Map<string, string>()
@@ -34,4 +36,13 @@ export function specialistPortraitUrl(id: SpecialistId, m: SpecialistState, c: C
 
 export function dinoPortraitUrl(id: SpeciesId, rare: boolean): string {
   return cached(`d:${id}:${rare ? 1 : 0}`, () => dinoPortrait(id, rare))
+}
+
+/** (L3·9/16) Placa de esqueleto y gema de inclusión del Laboratorio Vivo. */
+export function skeletonPlateUrl(id: SkeletonId, mask: number): string {
+  return cached(`k:${id}:${mask}`, () => skeletonPlate(id, mask))
+}
+
+export function inclusionGemUrl(i: number, found: boolean): string {
+  return cached(`i:${i}:${found ? 1 : 0}`, () => inclusionGem(i, found))
 }

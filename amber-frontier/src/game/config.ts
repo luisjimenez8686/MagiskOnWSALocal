@@ -492,9 +492,10 @@ export const GENOME = {
   /** Pureza que suma cada muestra de ADN (con rendimiento decreciente por rareza). */
   perDna: 1.6,
   tiers: [25, 50, 75, 100] as readonly number[],
-  /** Tier que abre el 1.er y el 2.º rasgo. */
+  /** Tier que abre el 1.er, el 2.º y (L3·10) el 3.er rasgo. */
   slot1: 50,
-  slot2: 100,
+  slot2: 75,
+  slot3: 100,
   /** Atractivo extra al 75 %. */
   appealAt75: 0.1,
   /** Escamas Resilientes: reduce la penalización por cerca insuficiente. */
@@ -1008,4 +1009,42 @@ export const DESTINATION = {
   levelScale: 0.15,
   /** Probabilidad de Huevo de Ámbar en el Hábitat; la Base siempre guarda 1 insumo de campo. */
   nestEggChance: 0.15,
+} as const
+
+/** (L3·9–16) Fase 2: genética avanzada, fósiles y laboratorio vivo. */
+export const LAB = {
+  /** (9) Probabilidad de pieza de esqueleto por fuente. */
+  skeletonChance: { fossil: 0.08, tarpit: 0.15, boss: 0.12, destination: 0.35 },
+  /** (9) Bono permanente de cada esqueleto completo. */
+  skeletonBonus: 0.04,
+  /** (10) Rasgos nuevos. Topes al sumar varias especies con el mismo rasgo. */
+  vigorousHp: 0.1,
+  vigorousCap: 0.3,
+  packWelfare: 10,
+  bioluminescentNight: 0.2,
+  silentCrit: 0.08,
+  silentCap: 0.24,
+  /** (11) Catalizador de Morfo: multiplica la probabilidad de morfo y su coste. */
+  catalystMult: 3,
+  catalystAmber: 2,
+  catalystFossils: 4,
+  /** (12) Cámara Climática: incubación más rápida con el bioma de origen; auto con Paleontóloga Nv. 15. */
+  chamberBonus: 0.15,
+  chamberAutoLevel: 15,
+  /** (13) Refinado: ADN por cada Ámbar Puro; inyección de Ámbar Puro a la incubadora. */
+  dnaPerAmber: 10,
+  injectCost: 1,
+  injectBoost: 0.2,
+  /** (14) Linaje: atractivo por generación y tope. */
+  lineageAppeal: 0.03,
+  lineageCap: 0.15,
+  /** (15) Micro-ámbar: cada 30 min activos; espera 2 min y se recoge sola; +10 % ADN durante 5 min. */
+  sampleEvery: 1800,
+  sampleWait: 120,
+  sampleBoost: 0.1,
+  sampleBoostSeconds: 300,
+  /** (16) Inclusiones: probabilidad por fuente y bono por inclusión. */
+  inclusionChance: { vein: 0.2, excavation: 0.25, fossil: 0.04 },
+  inclusionHatch: 0.01,
+  inclusionLuck: 0.01,
 } as const

@@ -1,12 +1,16 @@
 import { t, type TranslationKey } from '../../i18n'
 import { ACHIEVEMENT_IDS, achievementName, achievementText } from '../../game/progression/AchievementSystem'
-import { TEMPERAMENT } from '../../game/config'
+import { LAB, TEMPERAMENT } from '../../game/config'
+import { INCLUSION_IDS } from '../../game/sanctuary/Lab'
+import { TRAIT_IDS, traitName, traitText } from '../../game/sanctuary/Genome'
+import { ParkSystem } from '../../game/ParkSystem'
+import type { GameWorld } from '../../game/GameWorld'
 import { livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_COLOR, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank, unlockDefeats } from '../../game/combat/Combat'
 import { bar, button, el, section } from '../dom'
-import { dinoPortraitUrl, portraitImg } from '../portraits'
+import { dinoPortraitUrl, inclusionGemUrl, portraitImg } from '../portraits'
 import type { TabRender } from '../types'
 import { BIOME_IDS } from '../../game/world/biomes'
 import { UNIQUE_DEFS, UNIQUE_TIER_COLOR } from '../../game/progression/UniqueSystem'
@@ -61,6 +65,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   head.append(filters, count, grid)
   root.append(head)
   root.append(uniquesBlock(world.uniques))
+  root.append(inclusionsBlock(world))
 
   const tiles = new Map<SpeciesId, HTMLButtonElement>()
   let selected: SpeciesId | null = null
@@ -95,6 +100,8 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
         el('div', 'tb-small tb-fact', def.fact),
         // (L2·18) Pureza genómica y morfos vistos X/4.
         el('div', 'tb-small tb-strong', t('ui.album.genomeLine', { p: Math.floor(world.genome.purity(id)), n: morphsSeen(entry.morphs) })),
+        traitsBlock(world, id),
+        lineageLine(world, id),
         paleoBlock(id),
       )
       body.append(defeatsBlock(id, entry.defeats, world.park.enclosure(id) !== undefined))
@@ -246,6 +253,56 @@ function paleoBlock(id: SpeciesId): HTMLElement {
   }
   box.append(c)
   return box
+}
+
+/** (L3·10) Rasgos genómicos: huecos según la pureza (50/75/100 %) y un botón por rasgo. */
+function traitsBlock(world: GameWorld, id: SpeciesId): HTMLElement {
+  const box = el('div', 'tb-col')
+  const g = world.genome
+  const slots = g.slots(id)
+  const used = g.state[id].traits.length
+  box.append(el('div', 'tb-small tb-strong', t('ui.genome.traits', { n: used, max: slots })))
+  if (slots === 0) {
+    box.append(el('div', 'tb-small tb-muted', t('ui.genome.locked')))
+    return box
+  }
+  const row = el('div', 'tb-choice tb-wrap')
+  for (const tr of TRAIT_IDS) {
+    const on = g.has(id, tr)
+    const b = button(traitName(tr), () => world.toggleTrait(id, tr), undefined, on ? 'active' : '')
+    b.title = traitText(tr)
+    if (!on && used >= slots) b.disabled = true
+    row.append(b)
+  }
+  box.append(row, el('div', 'tb-small tb-muted', t('ui.genome.hint')))
+  return box
+}
+
+/** (L3·14) Linaje del recinto: generación más alta y su bono de atractivo. */
+function lineageLine(world: GameWorld, id: SpeciesId): HTMLElement {
+  const e = world.park.enclosure(id)
+  if (!e) return el('div')
+  const b = Math.round(ParkSystem.lineageBonus(e) * 100)
+  return el('div', 'tb-small', e.gen > 1 ? t('ui.lineage.line', { g: e.gen, n: b, max: Math.round(LAB.lineageCap * 100) }) : t('ui.lineage.founders'))
+}
+
+/** (L3·16) Vitrina de las 12 inclusiones de ámbar y su bono acumulado. */
+function inclusionsBlock(world: GameWorld): HTMLElement {
+  const lab = world.lab
+  const n = lab.inclusionCount
+  const sec = section(t('ui.inclusion.title', { n, total: INCLUSION_IDS.length }), 'album')
+  sec.append(el('div', 'tb-small tb-muted', t('ui.inclusion.bonus', { h: Math.round(n * LAB.inclusionHatch * 100), l: Math.round(n * LAB.inclusionLuck * 100) })))
+  const grid = el('div', 'tb-gem-grid')
+  INCLUSION_IDS.forEach((inc, i) => {
+    const found = lab.hasInclusion(i)
+    const cell = el('div', found ? 'tb-gem' : 'tb-gem locked')
+    cell.append(portraitImg(inclusionGemUrl(i, found), 'tb-gem-img'))
+    cell.append(el('div', 'tb-small', found ? t(`inclusion.${inc}` as TranslationKey) : t('ui.inclusion.unknown')))
+    cell.title = found ? t(`inclusion.${inc}.text` as TranslationKey) : t('ui.inclusion.hint')
+    grid.append(cell)
+  })
+  sec.append(grid)
+  return sec
 }
 
 /** Vitrina de hallazgos únicos: icono, nombre, bono y texto (los no hallados, en gris). */

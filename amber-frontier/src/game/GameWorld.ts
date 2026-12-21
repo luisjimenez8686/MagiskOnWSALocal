@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ABYSS, DESK, DESTINATION, ENRICH, FIELD_SUPPLIES, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SEASON_BY_MONTH, TACTICS } from './config'
+import { ABYSS, DESK, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SEASON_BY_MONTH, TACTICS } from './config'
 import { craftSupply, newSupplies, SUPPLY_IDS as FIELD_SUPPLY_IDS, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
 import { DEMO_MODE } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
@@ -17,6 +17,7 @@ import { IncubatorSystem, newIncubatorState, type IncubatorOutcome } from './Inc
 import { fenceUpgradeCost, HABITAT_IDS, newParkState, parkLevelCost, ParkSystem, SUPPLY_IDS, type IncidentKind, type ParkOutcome, type ParkStep, type ParkWalker, type SupplyId } from './ParkSystem'
 import { ContractSystem, newContractState, type ContractKind } from './sanctuary/ContractSystem'
 import { GenomeSystem, newGenome, type MorphId, SPECIAL_MORPHS } from './sanctuary/Genome'
+import { INCLUSION_IDS, LabSystem, newLabState, SKELETON_BONUS, type SkeletonId } from './sanctuary/Lab'
 import { newPrestigeState, patentsFor, type PrestigeState } from './sanctuary/Prestige'
 import { computeReputation, newReputation } from './sanctuary/Reputation'
 import { WorldEventSystem, type WorldEventKind, type WorldEventOutcome } from './sanctuary/WorldEventSystem'
@@ -151,6 +152,8 @@ export class GameWorld {
   prestige: PrestigeState = newPrestigeState()
   /** (18) Genoma por especie (se conserva al fundar una nueva reserva). */
   readonly genome = new GenomeSystem(newGenome())
+  /** (L3·9–16) Laboratorio Vivo: esqueletos, Ámbar Puro, cámara, catalizador, micro-ámbar e inclusiones. */
+  readonly lab: LabSystem
   /** (Combate F3) Foco del Escuadrón tras un Pomodoro: segundos restantes. */
   focusLeft = 0
   private readonly squadBuffs: SquadBuffs = { focus: false, hungry: false, weatherAtk: 0, formation: 'balanced', momentum: 0 }
@@ -200,6 +203,7 @@ export class GameWorld {
     this.expedition.undiscovered = (id) => !this.album.state.entries[id].seen
     this.incubator = new IncubatorSystem(newIncubatorState(), this.rng)
     this.album = new AlbumSystem(newAlbumState())
+    this.lab = new LabSystem(newLabState(), this.rng)
     this.uniques = new UniqueSystem(newUniqueState(), this.rng)
     this.streak = new StreakSystem(newStreakState())
     this.contracts = new ContractSystem(newContractState())
@@ -295,6 +299,8 @@ export class GameWorld {
     this.squadBuffs.hungry = this.resources.rations <= 0
     const pb = this.park.getParkCombatBonuses()
     this.uniques.applyCombat(pb)
+    // (L3·9) Esqueletos completos de ataque.
+    pb.atk += this.lab.skeletonBonus('atk')
     this.squadBuffs.formation = this.expedition.state.formation
     this.squadBuffs.momentum = this.expedition.state.momentum
     computeSquad(this.team.state, pb, this.squadBuffs, sq.stats)
@@ -394,7 +400,7 @@ export class GameWorld {
 
   /** Multiplicador de fondos del parque: racha × Pomodoro × Ráfaga Documental × Patentes. */
   get fundsMult(): number {
-    return (1 + this.streak.bonus) * this.pomodoro.rewardMult * this.team.fundsMult * this.patentMult * (1 + this.fx.funds)
+    return (1 + this.streak.bonus) * this.pomodoro.rewardMult * this.team.fundsMult * this.patentMult * (1 + this.fx.funds) * (1 + this.lab.skeletonBonus('funds'))
   }
 
   /** (11) Patentes Genéticas: +5 % de fondos cada una. */
@@ -446,6 +452,7 @@ export class GameWorld {
     this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition', this.width))
     this.earn(this.fundsBuf[0] ?? 0)
     // (L2·39) Concentración de Campo: la incubación avanza un 20 % más rápido.
+    this.incubator.speedMult = this.incubatorSpeed()
     this.handleIncubator(this.incubator.update(this.flowActive ? dt * (1 + PRODUCTIVITY.flowHatch) : dt, this.focused, this.powers.paleontologist))
 
     const pomo = this.pomodoro.update(now)
@@ -521,6 +528,7 @@ export class GameWorld {
     if (this.routine.ensureDay(dateKey(new Date(now)))) this.events.push({ type: 'progressChanged' })
     this.atlasSecond()
     this.vehicleSecond()
+    this.labSecond()
     this.banterSecond()
     // Recalcula efectos (sinergias por nivel) y el escuadrón.
     this.applyWeatherFx()
@@ -738,6 +746,8 @@ export class GameWorld {
           this.album.see(o.species)
           this.teamXp(EXPEDITION.eventXp)
           this.rollUnique('fossil', o.x, show)
+          this.rollSkeleton(LAB.skeletonChance.fossil, o.x, show)
+          this.rollInclusion(LAB.inclusionChance.fossil, o.x, show)
           if (show) {
             this.floats.spawn(t('float.dna', { n: o.amount }), o.x, GROUND_Y - 40, '#fbbf24')
             this.particles.dnaSparkle(o.x, GROUND_Y - 10)
@@ -846,6 +856,7 @@ export class GameWorld {
           if (o.boss) this.toasts.push(t('toast.apexDown'), SPECIES[o.species].name, '#f59e0b', 5)
           this.addDefeats(o.species, defeatValue(o.elite, o.boss), o.rare, o.x, show, true)
           this.rollUnique(o.boss ? 'boss' : o.elite ? 'elite' : 'normal', o.x, show)
+          if (o.boss) this.rollSkeleton(LAB.skeletonChance.boss, o.x, show)
           this.events.push({ type: 'coin' })
           break
         }
@@ -912,6 +923,9 @@ export class GameWorld {
             const kept = this.incubator.addAmberEgg(o.egg)
             this.toasts.push(t('toast.amberEgg'), kept ? SPECIES[o.egg].name : t('toast.amberEggToDna'), '#f59e0b')
           }
+          // (L3·9/16) La exploración puede destapar una pieza fósil o, excavando, una inclusión.
+          this.rollSkeleton(LAB.skeletonChance.destination, x, show)
+          if (o.kind !== 'nest') this.rollInclusion(LAB.inclusionChance.excavation, x, show)
           if (show) this.particles.goldenAura(x, GROUND_Y - 20, 30, 16)
           this.events.push({ type: 'progressChanged' })
           break
@@ -1116,7 +1130,7 @@ export class GameWorld {
       this.contracts.add('hatch')
       this.daily('hatch', 1)
       // (15) Los nacidos en la incubadora llegan como cría; (16) pueden traer morfo.
-      const morph = this.rollMorph(o.species)
+      const morph = this.rollMorph(o.species, o.catalyst)
       this.park.addDino(o.species, o.rare, morph, true)
       if (morph !== 'normal') this.sealMorph(o.species, morph)
       if (this.streak.rescue(dateKey(new Date()))) this.onStreakDay()
@@ -1131,16 +1145,32 @@ export class GameWorld {
   private addGenome(id: SpeciesId, samples: number): void {
     const tier = this.genome.addDna(id, samples)
     if (tier > 0) {
-      const slot = tier === GENOME.slot1 || tier === GENOME.slot2
+      const slot = tier === GENOME.slot1 || tier === GENOME.slot2 || tier === GENOME.slot3
       this.toasts.push(t('toast.genomeTier', { n: tier }), t(slot ? 'toast.genomeSlot' : 'toast.genomeTierText', { name: SPECIES[id].name }), '#a78bfa', 5)
     }
   }
 
   /** (16) Tirada de morfo (más probable con pureza genómica del 25 %). */
-  private rollMorph(id: SpeciesId): MorphId {
-    const chance = MORPHS.chance * (this.genome.purity(id) >= MORPHS.purityTier ? MORPHS.purityMult : 1)
+  private rollMorph(id: SpeciesId, catalyst = false): MorphId {
+    const chance = MORPHS.chance * (this.genome.purity(id) >= MORPHS.purityTier ? MORPHS.purityMult : 1) * (catalyst ? LAB.catalystMult : 1)
     if (this.rng() >= chance) return 'normal'
+    // (L3·11) Con catalizador, el morfo sale entre los que aún faltan en el Álbum.
+    const seen = this.album.state.entries[id].morphs
+    const missing = catalyst ? SPECIAL_MORPHS.length - this.bitCount(seen) : 0
+    if (missing > 0) {
+      let k = Math.floor(this.rng() * missing)
+      for (let i = 0; i < SPECIAL_MORPHS.length; i++) {
+        if (seen & (1 << i) || k-- > 0) continue
+        return SPECIAL_MORPHS[i] ?? 'albino'
+      }
+    }
     return SPECIAL_MORPHS[Math.floor(this.rng() * SPECIAL_MORPHS.length)] ?? 'albino'
+  }
+
+  private bitCount(v: number): number {
+    let n = 0
+    for (let x = v; x > 0; x >>= 1) n += x & 1
+    return n
   }
 
   private sealMorph(id: SpeciesId, morph: MorphId): void {
@@ -1170,6 +1200,7 @@ export class GameWorld {
         this.particles.goldenAura(o.x, GROUND_Y - 8, 26, 10)
         this.floats.spawn(t('float.funds', { n: formatNumber(funds) }), o.x, GROUND_Y - 40, '#fbbf24')
         this.rollUnique('fossil', o.x, true)
+        this.rollInclusion(LAB.inclusionChance.vein, o.x, true)
       } else if (o.type === 'bush') {
         this.particles.puff(o.x, GROUND_Y - 12, ['#4d7c0f', '#65a30d', '#a3e635'], 10, 8)
         this.floats.spawn(t('float.rustle'), o.x, GROUND_Y - 40, '#a3e635')
@@ -1189,6 +1220,7 @@ export class GameWorld {
         } else {
           this.particles.puff(o.x, GROUND_Y - 8, ['#1c1917', '#44403c', '#78716c'], 8, 6)
           this.floats.spawn(t('float.tarpit', { n: dna }), o.x, GROUND_Y - 40, '#fbbf24')
+          this.rollSkeleton(LAB.skeletonChance.tarpit, o.x, true)
         }
         this.events.push({ type: 'dna' })
       } else if (o.type === 'fissure') {
@@ -1261,6 +1293,9 @@ export class GameWorld {
     // (L2·47) Las dos Notas Perdidas del bioma actual: +5 % de ADN en él.
     if (this.atlas.state.notes >= 2 * BIOME_IDS.indexOf(this.expedition.biome) + 2) fx.dna += ATLAS.noteDna
     if (d === 'outreach') fx.funds += ATLAS.decisionFunds
+    // (L3·9/15/16) Esqueletos de ADN, impulso del micro-ámbar y suerte de las inclusiones.
+    fx.dna += this.lab.skeletonBonus('dna') + this.lab.sampleDna
+    fx.luck += this.lab.inclusionCount * LAB.inclusionLuck
     this.park.welfareBonus = d === 'conservation' ? ATLAS.decisionWelfare : 0
     this.squadBuffs.weatherAtk = fx.atk
     this.expedition.weatherEnemyAtk = fx.enemyAtk
@@ -1395,6 +1430,135 @@ export class GameWorld {
   /** Código aleatorio para un sector nuevo. */
   randomSectorCode(): number {
     return Math.floor(this.rng() * 10000)
+  }
+
+  // ---------------------------------------------------------------- (L3·9–16) Laboratorio Vivo
+
+  /** (9) Tirada de pieza de esqueleto fósil. */
+  private rollSkeleton(chance: number, x: number, show: boolean): void {
+    if (this.rng() >= chance * (1 + this.fx.luck)) return
+    const d = this.lab.dropPiece()
+    if (!d) return
+    const name = t(`skeleton.${d.skeleton}` as TranslationKey)
+    const piece = t(`skeleton.piece.${d.piece}` as TranslationKey)
+    if (d.complete) {
+      this.toasts.push(t('toast.skeletonDone', { name }), t(`skeleton.bonus.${SKELETON_BONUS_KEY[d.skeleton]}` as TranslationKey, { n: Math.round(LAB.skeletonBonus * 100) }), '#fde68a', 8)
+      this.events.push({ type: 'complete' })
+      this.applyWeatherFx()
+    } else {
+      this.toasts.push(t('toast.skeletonPiece'), t('toast.skeletonPieceText', { piece, name, n: this.lab.pieces(d.skeleton) }), '#e7e5e4', 5)
+    }
+    if (show) {
+      this.floats.spawn(t('float.fossilPiece'), x, GROUND_Y - 92, '#e7e5e4', true)
+      this.particles.puff(x, GROUND_Y - 10, ['#e7e5e4', '#d6d3d1', '#a8a29e'], 10, 8)
+    }
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (16) Tirada de inclusión de ámbar. */
+  private rollInclusion(chance: number, x: number, show: boolean): void {
+    if (this.rng() >= chance * (1 + this.fx.luck)) return
+    const id = this.lab.dropInclusion()
+    if (!id) return
+    this.toasts.push(t('toast.inclusion', { n: this.lab.inclusionCount, max: INCLUSION_IDS.length }), t(`inclusion.${id}` as TranslationKey), '#f59e0b', 6)
+    if (show) {
+      this.floats.spawn(t(`inclusion.${id}` as TranslationKey), x, GROUND_Y - 80, '#fbbf24', true)
+      this.particles.goldenAura(x, GROUND_Y - 14, 18, 10)
+    }
+    this.applyWeatherFx()
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (9/12/16) Velocidad de la incubadora: esqueleto de incubación, inclusiones y Cámara Climática. */
+  private incubatorSpeed(): number {
+    let k = 1 + this.lab.skeletonBonus('hatch') + this.lab.inclusionCount * LAB.inclusionHatch
+    if (this.chamberMatches) k += LAB.chamberBonus
+    return k
+  }
+
+  /** (12) ¿La Cámara Climática está sintonizada con el bioma de origen del huevo actual? */
+  get chamberMatches(): boolean {
+    const e = this.incubator.current
+    return e !== null && this.lab.state.chamber === SPECIES[e.species].biome
+  }
+
+  /** (12) Sintonía automática con la Paleontóloga de nivel 15 o más. */
+  get chamberAuto(): boolean {
+    return this.team.member('paleontologist').level >= LAB.chamberAutoLevel
+  }
+
+  setChamber(b: PlayableBiomeId): void {
+    this.lab.state.chamber = b
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  setCatalyst(on: boolean): void {
+    this.lab.state.catalystNext = on
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (13) Especie lista para refinar: 100 % de genoma y los 4 morfos en el Álbum. */
+  canRefine(id: SpeciesId): boolean {
+    return this.genome.purity(id) >= 100 && this.album.state.entries[id].morphs === (1 << SPECIAL_MORPHS.length) - 1 && this.incubator.state.dna[id] >= LAB.dnaPerAmber
+  }
+
+  /** (13) Refina todo el ADN de una especie en Ámbar Puro; devuelve el Ámbar obtenido. */
+  refine(id: SpeciesId, quiet = false): number {
+    if (!this.canRefine(id)) return 0
+    const used = this.lab.refine(this.incubator.state.dna[id])
+    this.incubator.state.dna[id] -= used
+    const n = used / LAB.dnaPerAmber
+    if (!quiet) this.toasts.push(t('toast.refined', { n }), SPECIES[id].name, '#fbbf24', 4)
+    this.events.push({ type: 'progressChanged' })
+    return n
+  }
+
+  setAutoRefine(on: boolean): void {
+    this.lab.state.autoRefine = on
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (13) Inyecta Ámbar Puro a la incubadora: empujón al huevo actual. */
+  injectAmber(): boolean {
+    if (!this.incubator.current || !this.lab.spendAmber(LAB.injectCost)) return false
+    this.handleIncubator(this.incubator.boost(LAB.injectBoost))
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** (15) Recoge la micro-muestra lista. */
+  collectSample(): boolean {
+    const kind = this.lab.state.sample
+    if (!kind || !this.lab.collect()) return false
+    this.onSampleCollected(kind)
+    return true
+  }
+
+  private onSampleCollected(kind: string): void {
+    this.toasts.push(t('toast.sampleDone'), t('toast.sampleDoneText', { k: t(`sample.${kind}` as TranslationKey), n: Math.round(LAB.sampleBoost * 100), m: Math.round(LAB.sampleBoostSeconds / 60) }), '#a3e635', 5)
+    this.applyWeatherFx()
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  private labSecond(): void {
+    const lab = this.lab
+    const kind = lab.state.sample
+    const boosting = lab.state.boostLeft > 0
+    const r = lab.second(this.focused)
+    if (r === 'ready') {
+      this.toasts.push(t('toast.sampleReady'), t(`sample.${lab.state.sample ?? 'resin'}` as TranslationKey), '#a3e635', 5)
+      this.events.push({ type: 'progressChanged' })
+    } else if (r === 'auto' && kind) this.onSampleCollected(kind)
+    if (boosting && lab.state.boostLeft === 0) this.events.push({ type: 'progressChanged' })
+    // (12) Sintonía automática.
+    const egg = this.incubator.current
+    if (egg && this.chamberAuto && lab.state.chamber !== SPECIES[egg.species].biome) lab.state.chamber = SPECIES[egg.species].biome
+    // (13) Refinado automático.
+    if (lab.state.autoRefine) {
+      let n = 0
+      for (const id of SPECIES_IDS) n += this.refine(id, true)
+      if (n > 0) this.toasts.push(t('toast.refined', { n }), t('toast.refinedAuto'), '#fbbf24', 3)
+    }
   }
 
   /** Tirada de hallazgo único (muy rara). */
@@ -1738,8 +1902,20 @@ export class GameWorld {
 
   prepareEgg(id: SpeciesId): boolean {
     // Solo especies ya desbloqueadas: los huevos suman individuos, no especies nuevas.
-    if (!this.park.enclosure(id)) return false
-    const ok = this.incubator.prepare(id)
+    if (!this.park.enclosure(id) || !this.incubator.canPrepare(id)) return false
+    // (L3·11) Catalizador de Morfo: Ámbar Puro primero; si no alcanza, Fósiles. Sin pago, huevo normal.
+    let catalyst = false
+    if (this.lab.state.catalystNext) {
+      if (this.lab.spendAmber(LAB.catalystAmber)) catalyst = true
+      else if (this.contracts.spendFossils(LAB.catalystFossils)) catalyst = true
+      else this.toasts.push(t('toast.catalystShort'), t('toast.catalystShortText', { a: LAB.catalystAmber, f: LAB.catalystFossils }), '#fb923c', 4)
+    }
+    const ok = this.incubator.prepare(id, catalyst)
+    if (ok && catalyst) {
+      // Solo para el próximo huevo: se apaga tras usarse para no gastar recursos sin querer.
+      this.lab.state.catalystNext = false
+      this.toasts.push(t('toast.catalyst'), SPECIES[id].name, '#f0abfc', 4)
+    }
     if (ok) {
       this.events.push({ type: 'progressChanged' })
       this.onboard('egg')
@@ -1933,6 +2109,7 @@ export class GameWorld {
       routine: this.routine.state,
       demo: DEMO_MODE,
       supplies: this.supplies,
+      lab: this.lab.state,
     }
   }
 
@@ -1962,6 +2139,7 @@ export class GameWorld {
     this.wardrobe = g.wardrobe
     this.routine.state = g.routine
     this.supplies = g.supplies
+    this.lab.state = g.lab
     // (F6·50) Partida de la demo cargada en la versión completa: se transfiere tal cual.
     if (g.demo && !DEMO_MODE && !g.routine.fromDemo) {
       this.routine.state.fromDemo = true
@@ -2018,6 +2196,9 @@ export class GameWorld {
     report.dna = dnaTotal
   }
 }
+
+/** (L3·9) Clave del texto del bono de cada esqueleto. */
+const SKELETON_BONUS_KEY: Readonly<Record<SkeletonId, string>> = SKELETON_BONUS
 
 /** Fósiles por Huevo de Ámbar en el canje. */
 export const FOSSILS_PER_EGG = 5
