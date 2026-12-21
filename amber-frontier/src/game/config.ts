@@ -957,3 +957,23 @@ export const FIELD_SUPPLIES = {
   lure: { wood: 10, stone: 4, rations: 6, effect: 0.15 },
   extraction: { wood: 6, stone: 10, rations: 6, effect: 0.25 },
 } as const
+
+/** (L3·ajuste) Escena centrada y oleada en espera a la derecha. */
+export const WAVE_VIEW = {
+  /** Frente del escuadrón como fracción del ancho de la ventana. */
+  frontRatio: 0.42,
+  frontMin: 170,
+  /** Espacio mínimo a la derecha del frente para el combate y la cola. */
+  rightRoom: 460,
+  /** Distancia del dinosaurio en combate al primero en espera, y entre los que esperan (a 1280 px). */
+  firstGap: 170,
+  gap: 140,
+  /** Las distancias crecen con ventanas más anchas, hasta este factor. */
+  gapScaleMax: 1.5,
+  /** Dinosaurios en espera visibles como máximo. */
+  maxWaiting: 3,
+  /** Segundos que tarda una oleada nueva en entrar desde el borde derecho. */
+  entrySeconds: 4.2,
+  /** El fondo se desplaza como mucho QUEUE_GAP px por transición; el resto lo camina el dinosaurio. */
+  scrollPerTransition: 70,
+} as const

@@ -1,4 +1,4 @@
-import { BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, FIELD_SUPPLIES, PERFECT_CALM, REPUTATION, TACTICS, TEMPERAMENT } from './config'
+import { BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, FIELD_SUPPLIES, PERFECT_CALM, REPUTATION, TACTICS, TEMPERAMENT, WAVE_VIEW } from './config'
 import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, Squad, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
 import { useSupply, type SuppliesState } from './combat/FieldSupplies'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
@@ -241,6 +241,14 @@ export class ExpeditionSystem {
   /** Cola de la oleada (especies); `event` es `queue[eventsDone]`. Array fijo reutilizado. */
   readonly queue: SpeciesId[] = ['triceratops', 'triceratops', 'triceratops', 'triceratops']
   queueLen = 1
+  /** (L3·ajuste) Élite y afijo de cada puesto de la cola, decididos al formarse la oleada (se ven antes de llegar). */
+  readonly queueElite: boolean[] = [false, false, false, false]
+  readonly queueAffix: EnemyAffix[] = ['none', 'none', 'none', 'none']
+  /** Escala de las distancias de la cola según el ancho de la ventana. */
+  gapScale = 1
+  /** Distancia inicial y duración de la transición en curso (tiempo constante aunque la distancia cambie). */
+  private approach = 1
+  private approachTime = 1
   /** Daño salpicado por el Paleontólogo al siguiente de la cola. */
   private splashNext = 0
   /** Escuadrón en combate (HP, energía, buffs y proyectiles). */
@@ -297,7 +305,10 @@ export class ExpeditionSystem {
 
   resize(width: number): void {
     this.width = width
-    this.teamFrontX = Math.round(Math.min(360, Math.max(170, width * 0.24)))
+    // (L3·ajuste) Escena centrada: el combate ocupa el centro y la oleada espera a la derecha.
+    const front = Math.min(width * WAVE_VIEW.frontRatio, width - WAVE_VIEW.rightRoom)
+    this.teamFrontX = Math.round(Math.max(WAVE_VIEW.frontMin, front))
+    this.gapScale = Math.min(WAVE_VIEW.gapScaleMax, Math.max(1, width / 1280))
   }
 
   /** Cambia de bioma (reinicia la expedición en curso, sin perder nada guardado). */
@@ -426,15 +437,17 @@ export class ExpeditionSystem {
       this.hasEvent = true
     }
     const e = this.event
-    const stopX = this.teamFrontX + STOP_GAP[SPECIES[e.species].size] * (e.boss ? 1.2 : e.elite ? 1.1 : 1)
+    const stopX = this.stopXOf(e)
     if (!e.active) {
-      // Transición: el escuadrón avanza hasta el siguiente dinosaurio de la cola.
+      // Transición: el escuadrón avanza y el dinosaurio camina hacia él (duración constante).
       this.walking = true
-      const speed = (QUEUE_GAP / COMBAT.transition) * (1 + this.speedBonus)
+      const speed = (this.approach / this.approachTime) * (1 + this.speedBonus)
       const step = Math.min(speed * dt, Math.max(0, e.x - stopX))
       e.x -= step
-      this.distance += step
-      this.scrollClues(step)
+      // El fondo avanza como antes; el resto del acercamiento lo camina el dinosaurio.
+      const scroll = step * Math.min(1, WAVE_VIEW.scrollPerTransition / this.approach)
+      this.distance += scroll
+      this.scrollClues(scroll)
       if (e.x <= stopX + 0.01) {
         e.active = true
         this.walking = false
@@ -483,7 +496,28 @@ export class ExpeditionSystem {
       return
     }
     this.queueLen = Math.min(MAX_QUEUE, enemiesInWave(this.level))
-    for (let i = 0; i < this.queueLen; i++) this.queue[i] = this.rollSpecies()
+    // (L3·5) Señuelo Acústico: +15 % de aparición de Élites.
+    const lure = this.supplies !== null && this.supplies.lure > 0 ? 1 + FIELD_SUPPLIES.lure.effect : 1
+    const chance = (COMBAT.eliteChance[this.state.stage - 1] ?? 0) * lure
+    for (let i = 0; i < this.queueLen; i++) {
+      this.queue[i] = this.rollSpecies()
+      const elite = this.rng() < chance
+      let affix: EnemyAffix = elite ? (ELITE_AFFIXES[randInt(this.rng, 0, ELITE_AFFIXES.length - 1)] ?? 'armored') : 'none'
+      if (elite && this.state.biome === 'coral_lagoon' && this.rng() < 0.4) affix = 'current'
+      this.queueElite[i] = elite
+      this.queueAffix[i] = affix
+    }
+  }
+
+  /** (L3·ajuste) Posición del k-ésimo dinosaurio en espera (k ≥ 1), relativa al que combate. */
+  waitingX(k: number): number {
+    return this.event.x + (WAVE_VIEW.firstGap + (k - 1) * WAVE_VIEW.gap) * this.gapScale
+  }
+
+  /** Cuántos dinosaurios de la oleada esperan detrás del actual (se dibujan a la derecha). */
+  get waitingCount(): number {
+    if (!this.hasEvent || this.event.boss) return 0
+    return Math.max(0, Math.min(WAVE_VIEW.maxWaiting, this.queueLen - 1 - this.state.eventsDone))
   }
 
   private prepare(e: TrailEvent): void {
@@ -502,11 +536,9 @@ export class ExpeditionSystem {
     e.amber = false
     e.rareVariant = flared || (s.bait === 'pheromone' && this.rng() < BAIT.bonus) || this.rng() < this.weatherRare
     e.boss = this.isBossWave
-    // (L3·5) Señuelo Acústico: +15 % de aparición de Élites.
-    const lure = this.supplies !== null && this.supplies.lure > 0 ? 1 + FIELD_SUPPLIES.lure.effect : 1
-    e.elite = !e.boss && this.rng() < (COMBAT.eliteChance[s.stage - 1] ?? 0) * lure
-    e.affix = e.elite ? (ELITE_AFFIXES[randInt(this.rng, 0, ELITE_AFFIXES.length - 1)] ?? 'armored') : 'none'
-    if (e.elite && s.biome === 'coral_lagoon' && this.rng() < 0.4) e.affix = 'current'
+    // Élite y afijo ya decididos al formarse la oleada (se veían en la cola).
+    e.elite = !e.boss && (this.queueElite[s.eventsDone] ?? false)
+    e.affix = e.elite ? (this.queueAffix[s.eventsDone] ?? 'armored') : 'none'
     e.unleashed = false
     e.ram = false
     e.ramFollow = -1
@@ -543,7 +575,16 @@ export class ExpeditionSystem {
     e.poseTimer = randRange(this.rng, 1, 3)
     e.active = false
     this.squad.doubleDna = false
-    e.x = this.teamFrontX + STOP_GAP[SPECIES[id].size] * 1.2 + (s.eventsDone === 0 ? QUEUE_GAP * 1.6 : QUEUE_GAP)
+    // (L3·ajuste) La oleada entra desde el borde derecho; los siguientes salen de su puesto de espera.
+    const prevX = e.x
+    const stopX = this.stopXOf(e)
+    e.x = s.eventsDone === 0 ? Math.max(this.width + 30, stopX + QUEUE_GAP) : Math.max(prevX + WAVE_VIEW.firstGap * this.gapScale, stopX + QUEUE_GAP)
+    this.approach = Math.max(1, e.x - stopX)
+    this.approachTime = s.eventsDone === 0 ? WAVE_VIEW.entrySeconds : COMBAT.transition
+  }
+
+  private stopXOf(e: TrailEvent): number {
+    return this.teamFrontX + STOP_GAP[SPECIES[e.species].size] * (e.boss ? 1.2 : e.elite ? 1.1 : 1)
   }
 
   /** Peso de aparición con el cebo aplicado (+30 % a las dietas que atrae). */

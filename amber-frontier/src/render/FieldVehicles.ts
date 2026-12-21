@@ -1,5 +1,5 @@
 import { GROUND_Y } from '../game/config'
-import { fill, ooval, orect, ostroke, otri, oval } from './sprites/hdDraw'
+import { fill, ooval, orect, ostroke, otri, oval, stroke } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { toonPass } from './backgrounds/toonPass'
 import { submarineSprite } from './sprites/VehicleArt'
@@ -10,8 +10,8 @@ import { OUTLINE } from './sprites/sheet'
  * Todo se hornea una vez (2 frames por vehículo; una burbuja por texto, en caché): por frame solo
  * se copian lienzos.
  */
-const JEEP_W = 64
-const JEEP_H = 34
+const JEEP_W = 132
+const JEEP_H = 64
 const DRONE_W = 22
 const DRONE_H = 12
 const BUBBLE_FONT = '9px "Courier New", monospace'
@@ -37,7 +37,7 @@ export class FieldVehicles {
   /** (L2·26) Faros del todoterreno de noche: cono cálido hacia delante. */
   drawJeepLights(ctx: CanvasRenderingContext2D, x: number): void {
     const hx = Math.round(x + JEEP_W / 2 - 4)
-    const hy = GROUND_Y - 14
+    const hy = GROUND_Y - 30
     ctx.fillStyle = HEADLIGHT
     ctx.beginPath()
     ctx.moveTo(hx, hy - 2)
@@ -120,29 +120,46 @@ export class FieldVehicles {
     if (hit) return hit
     const c = createCanvas(JEEP_W, JEEP_H)
     const g = ctx2d(c)
-    // Carrocería abierta de campo (arena y oliva), barra antivuelco, rueda de repuesto y franja ámbar.
-    ooval(g, 9, 17, 6, 6, '#27272a')
-    oval(g, 9, 17, 3, 3, '#52525b')
-    orect(g, 6, 15, 50, 9, '#c8b07a')
-    orect(g, 40, 10, 16, 6, '#c8b07a')
-    fill(g, 41, 10, 13, 2, '#94a3b8')
-    px(g, 44, 10, '#e0f2fe')
-    fill(g, 7, 19, 48, 2, '#f59e0b')
-    fill(g, 7, 16, 48, 1, '#e3cf9f')
-    orect(g, 52, 18, 5, 4, '#475569')
-    px(g, 56, 17, '#fef08a')
-    ostroke(g, 20, 15, 22, 4, 2, '#3f3f46')
-    ostroke(g, 34, 15, 32, 4, 2, '#3f3f46')
-    fill(g, 21, 3, 13, 2, '#3f3f46')
-    orect(g, 24, 10, 8, 5, '#57534e')
-    fill(g, 13, 15, 6, 2, '#4d5b1a')
-    for (const wx of [17, 46]) {
-      ooval(g, wx, 25, 6, 6, '#1c1917')
-      oval(g, wx, 25, 3, 3, '#a8a29e')
+    // (L3·ajuste) Todoterreno de safari a escala del equipo: tan alto como un especialista y el doble de largo.
+    // Rueda de repuesto y bidón atrás, techo de lona, barra antivuelco, esnórquel, rejilla y franja ámbar.
+    ooval(g, 8, 37, 7, 10, '#1c1917')
+    oval(g, 8, 37, 3, 5, '#57534e')
+    orect(g, 12, 19, 8, 10, '#4d5b1a')
+    fill(g, 13, 22, 6, 1, '#65762a')
+    orect(g, 28, 8, 58, 5, '#6b7a3a')
+    fill(g, 29, 9, 56, 1, '#8a9a52')
+    fill(g, 30, 12, 2, 17, '#3f3f46')
+    fill(g, 56, 12, 2, 17, '#3f3f46')
+    stroke(g, 34, 8, 31, 0, 1, '#3f3f46')
+    orect(g, 42, 19, 8, 10, '#57534e')
+    orect(g, 63, 19, 8, 10, '#57534e')
+    orect(g, 80, 11, 5, 18, '#bfe3f5')
+    fill(g, 81, 12, 1, 15, '#e0f2fe')
+    orect(g, 88, 13, 3, 17, '#27272a')
+    orect(g, 10, 28, 112, 20, '#c8b07a')
+    fill(g, 11, 29, 110, 2, '#e3cf9f')
+    fill(g, 11, 36, 110, 3, '#f59e0b')
+    fill(g, 11, 42, 110, 5, '#a8915c')
+    fill(g, 58, 30, 1, 12, '#8a744a')
+    fill(g, 84, 30, 1, 12, '#8a744a')
+    fill(g, 70, 32, 5, 1, '#3f3f46')
+    fill(g, 87, 24, 4, 2, '#3f3f46')
+    orect(g, 121, 29, 6, 17, '#3f3f46')
+    for (let j = 0; j < 6; j++) fill(g, 122, 31 + j * 2, 4, 1, '#71717a')
+    ooval(g, 124, 32, 2, 2, '#fef08a')
+    orect(g, 118, 46, 12, 4, '#52525b')
+    orect(g, 5, 44, 10, 4, '#52525b')
+    for (const wx of [30, 104]) {
+      oval(g, wx, 50, 15, 13, '#2a2a2e', 49)
+      ooval(g, wx, 51, 11, 11, '#1c1917')
+      oval(g, wx, 51, 6, 6, '#a8a29e')
+      oval(g, wx, 51, 2, 2, '#57534e')
       if (f === 0) {
-        fill(g, wx - 1, 22, 2, 6, '#57534e')
+        fill(g, wx - 1, 45, 2, 12, '#57534e')
+        fill(g, wx - 6, 50, 12, 2, '#78716c')
       } else {
-        fill(g, wx - 3, 24, 6, 2, '#57534e')
+        stroke(g, wx - 4, 47, wx + 4, 55, 2, '#57534e')
+        stroke(g, wx - 4, 55, wx + 4, 47, 2, '#78716c')
       }
     }
     toonPass(c, 'mid')

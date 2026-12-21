@@ -3,6 +3,7 @@ import { COMBAT, ETHOLOGY, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } 
 import type { GameEvent } from '../game/events/FxEvents'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import type { TrailEvent } from '../game/ExpeditionSystem'
+import type { EnemyAffix } from '../game/combat/Combat'
 import { ParkSystem, type BubbleId } from '../game/ParkSystem'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import { SPECIES, vocalFamily } from '../game/speciesCatalog'
@@ -56,6 +57,19 @@ const ABYSS_PINK_HALO = 'rgba(232,121,249,0.28)'
 const BUBBLE = 'rgba(224, 242, 254, 0.85)'
 /** Altura máxima de un dinosaurio en la franja (Estilo M). */
 const MAX_DINO_H = 98
+/** (L3·ajuste) Etiqueta del afijo sobre un Élite que espera en la cola. */
+const AFFIX_LABEL: Readonly<Record<EnemyAffix, TranslationKey | null>> = {
+  none: null,
+  armored: 'combat.affix.armored',
+  frenzy: 'combat.affix.frenzy',
+  regen: 'combat.affix.regen',
+  current: 'combat.affix.current',
+  pack_call: 'combat.affix.pack_call',
+  chameleon: 'combat.affix.chameleon',
+  heavy: 'combat.affix.heavy',
+  spores: 'combat.affix.spores',
+}
+const AFFIX_FONT = 'bold 8px "Courier New", monospace'
 
 /**
  * Dibuja el estado del juego. SOLO lee el mundo (nunca lo muta) y no asigna memoria por frame:
@@ -247,6 +261,8 @@ export class Renderer {
     const exp = w.expedition
     const e = exp.event
     this.field.drawClues(ctx, exp.clues, w.time)
+    // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
+    if (exp.hasEvent && e.kind === 'encounter') for (let k = exp.waitingCount; k >= 1; k--) this.drawWaiting(ctx, w, k)
     if (exp.hasEvent) this.drawEvent(ctx, w, e)
     const order = w.formation()
     const we = w.worldEvents.event
@@ -257,7 +273,7 @@ export class Renderer {
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo (en tierra firme).
     if (w.hasJeep && !underwater) {
-      const jx = w.specialistX(order.length - 1) - 50
+      const jx = w.specialistX(order.length - 1) - 84
       if (nightBeams) this.vehicles.drawJeepLights(ctx, jx)
       this.vehicles.drawJeep(ctx, jx, w.time, exp.walking)
     }
@@ -325,6 +341,50 @@ export class Renderer {
     if (this.debugHitboxes) {
       ctx.strokeStyle = '#ef4444'
       ctx.strokeRect(w.specialistX(0) - 15, GROUND_Y - 56, 30, 56)
+    }
+  }
+
+  /** (L3·ajuste) Un dinosaurio de la oleada esperando turno: quieto mientras se combate, camina en las transiciones. */
+  private drawWaiting(ctx: CanvasRenderingContext2D, w: GameWorld, k: number): void {
+    const exp = w.expedition
+    const i = exp.state.eventsDone + k
+    const id = exp.queue[i]
+    if (id === undefined) return
+    const x = Math.round(exp.waitingX(k))
+    if (x > w.width + 90) return
+    const elite = exp.queueElite[i] ?? false
+    const sheet = dinoSheets(id).normal
+    const anim = exp.event.active ? 'idle' : 'walk'
+    const fw = sheet.frameWidth
+    const fh = sheet.frameHeight
+    const s = Math.min(elite ? COMBAT.eliteScale : 1, MAX_DINO_H / fh)
+    const h = Math.round(fh * s)
+    const diet = SPECIES[id].diet
+    let bottom: number
+    if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(w.time * 2.2 + k) * 3 + h / 2)
+    else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(w.time * 1.6 + k) * 3 + h / 2)
+    else bottom = GROUND_Y + 2
+    const row = sheet.rows[anim] ?? 0
+    const count = sheet.frames[anim] ?? 1
+    const sx = (Math.floor(w.time * 6 + k * 2) % count) * fw
+    if (elite) {
+      ctx.globalAlpha = 0.3 + 0.12 * Math.sin(w.time * 5 + k)
+      oval(ctx, x, bottom - 2, Math.round(fw * s * 0.42), 4, '#f59e0b')
+      ctx.globalAlpha = 1
+    }
+    FieldArt.drawScaled(ctx, sheet.canvas, sx, row * fh, fw, fh, x, bottom, s, false)
+    const key = elite ? AFFIX_LABEL[exp.queueAffix[i] ?? 'none'] : null
+    if (key !== null) {
+      // Aviso táctico: el afijo del Élite se ve antes de que llegue.
+      const ty = Math.max(30, bottom - h - 4)
+      ctx.font = AFFIX_FONT
+      ctx.textAlign = 'center'
+      ctx.lineWidth = 3
+      ctx.strokeStyle = OUTLINE
+      ctx.strokeText(t(key), x, ty)
+      ctx.fillStyle = '#fbbf24'
+      ctx.fillText(t(key), x, ty)
+      ctx.textAlign = 'left'
     }
   }
 
