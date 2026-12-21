@@ -1,5 +1,6 @@
-import { BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, PERFECT_CALM, REPUTATION, TEMPERAMENT } from './config'
-import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, Squad, type EnemyAffix, type ShotKind } from './combat/Combat'
+import { BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, FIELD_SUPPLIES, PERFECT_CALM, REPUTATION, TACTICS, TEMPERAMENT } from './config'
+import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, Squad, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
+import { useSupply, type SuppliesState } from './combat/FieldSupplies'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
 import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, type BodySize, type Diet, type SpeciesId } from './speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from './demo'
@@ -64,6 +65,25 @@ export interface TrailEvent {
   curiousCd: number
   /** Calma Perfecta ya lograda en este encuentro. */
   perfect: boolean
+  /** (L3·1) Jefe Apex Desatado (2.ª fase) y su variante: embestida doble o escudo de emergencia. */
+  unleashed: boolean
+  ram: boolean
+  /** Segundo golpe de la embestida doble: s restantes (−1 = ninguno). */
+  ramFollow: number
+  /** (L3·4) Llamada de Manada: este dinosaurio ataca más rápido. */
+  haste: boolean
+  /** (L3·4) Nube de Esporas: s hasta la próxima nube. */
+  sporeT: number
+  /** (L3·5) Dardos de Ámbar cargados contra este Jefe. */
+  darted: boolean
+}
+
+/** (L3·2) Maniobras Coordinadas (Definitiva Combinada). */
+export type ComboId = 'seismic_net' | 'sedative_flash' | 'biosonic'
+export function comboOf(a: SpecialistId, b: SpecialistId): ComboId {
+  if (a === 'photographer' || b === 'photographer') return 'sedative_flash'
+  if (a === 'vet' || b === 'vet') return 'biosonic'
+  return 'seismic_net'
 }
 
 /** (1) Pistas del suelo: huellas en lodo, ramas rotas, nidos vacíos, escamas mudadas. */
@@ -124,6 +144,10 @@ export interface ExpeditionState {
   bossFails: number
   /** Victorias contra el Jefe del nivel actual (Dominio: hacen falta COMBAT.clearsToAdvance). */
   clears: number
+  /** (L3·3) Formación del escuadrón. */
+  formation: Formation
+  /** (L3·7) Ímpetu: oleadas seguidas superadas sin caer (0–10). */
+  momentum: number
 }
 
 /** Poderes de equipo para las tareas que no son de combate (fotos, ADN extra, fósiles). */
@@ -154,12 +178,15 @@ export type ExpeditionOutcome =
   | { type: 'complete'; biome: PlayableBiomeId; level: number; funds: number; xp: number }
   // ---- combate
   | { type: 'hit'; amount: number; crit: boolean; x: number; onSquad: boolean }
-  | { type: 'defeated'; species: SpeciesId; elite: boolean; boss: boolean; rare: boolean; funds: number; dna: number; xp: number; x: number }
+  | { type: 'defeated'; species: SpeciesId; elite: boolean; boss: boolean; rare: boolean; funds: number; dna: number; xp: number; x: number; by: SpecialistId }
   | { type: 'ultimate'; id: SpecialistId; x: number }
   | { type: 'squadDown'; levelDown: boolean }
   | { type: 'parried'; x: number }
   | { type: 'charge'; x: number }
   | { type: 'heal'; amount: number }
+  | { type: 'unleashed'; ram: boolean; x: number }
+  | { type: 'combo'; combo: ComboId; a: SpecialistId; b: SpecialistId; x: number }
+  | { type: 'momentum'; n: number }
 
 export function newExpeditionState(): ExpeditionState {
   return {
@@ -178,6 +205,8 @@ export function newExpeditionState(): ExpeditionState {
     autoUltimate: true,
     bossFails: 0,
     clears: 0,
+    formation: 'balanced',
+    momentum: 0,
   }
 }
 
@@ -207,6 +236,7 @@ export class ExpeditionSystem {
     photoTimer: 0, pose: 'idle', poseTimer: 0, flared: false, amber: false, rareVariant: false, active: false,
     hp: 1, maxHp: 1, shield: 0, maxShield: 0, atk: 1, elite: false, boss: false, affix: 'none', stun: 0, sedate: 0,
     charge: -1, chargeCd: 0, shieldCd: 0, attackT: 0, hitFlash: 0, subdue: -1, curious: 0, curiousCd: 0, perfect: false,
+    unleashed: false, ram: false, ramFollow: -1, haste: false, sporeT: 0, darted: false,
   }
   /** Cola de la oleada (especies); `event` es `queue[eventsDone]`. Array fijo reutilizado. */
   readonly queue: SpeciesId[] = ['triceratops', 'triceratops', 'triceratops', 'triceratops']
@@ -240,6 +270,15 @@ export class ExpeditionSystem {
   /** (F5·42) Velocidad extra entre encuentros (todoterreno). */
   speedBonus = 0
   weatherRare = 0
+  /** (L3·2) Pareja del líder para la Maniobra Coordinada y si la sinergia la habilita en cada Definitiva. */
+  comboPartner: SpecialistId | null = null
+  comboAlways = false
+  /** (L3·5) Insumos de Campo (los enlaza GameWorld). */
+  supplies: SuppliesState | null = null
+  /** (L3·4) La última Élite con Llamada de Manada acelera al siguiente de la cola. */
+  private packNext = false
+  /** (L3·8) Último especialista en golpear (a quien se atribuye el ADN de la baja). */
+  private lastHit: SpecialistId = 'tracker'
   private readonly out: ExpeditionOutcome[] = []
 
   constructor(public state: ExpeditionState, private readonly rng: Rng) {}
@@ -312,21 +351,27 @@ export class ExpeditionSystem {
    * Clic opcional sobre el enemigo o el líder: bloquea el ataque cargado del Jefe si está en el
    * aviso; si no, impulso de velocidad de ataque durante 3 s (con enfriamiento).
    */
-  impulse(): 'parry' | 'boost' | 'perfect' | null {
+  impulse(): 'parry' | 'counter' | 'boost' | 'perfect' | null {
     const e = this.event
+    // (L3·6) El golpe cargado en curso tiene prioridad: bloquearlo.
+    if (this.hasEvent && e.active && (e.boss || e.affix === 'heavy') && e.charge >= 0) {
+      e.charge = -1
+      e.ramFollow = -1
+      e.chargeCd = this.chargeEvery(e)
+      this.squad.perf.add('block', this.leader, e.atk * (e.boss ? COMBAT.bossChargeMult : TACTICS.heavyMult))
+      // (L3·6) Contragolpe: interceptar el golpe del Jefe da Adrenalina al escuadrón.
+      if (e.boss) this.squad.adrenaline = TACTICS.adrenalineSeconds
+      return e.boss ? 'counter' : 'parry'
+    }
     // (L2·21) Calma Perfecta: clic durante la ventana curiosa.
     if (this.hasEvent && e.active && e.subdue < 0 && e.curious > 0 && !e.perfect) {
       e.curious = 0
       e.perfect = true
-      e.hp = Math.max(1, e.hp - e.maxHp * PERFECT_CALM.calm)
+      // (L3·1) La ventana del Jefe Desatado vale más.
+      e.hp = Math.max(1, e.hp - e.maxHp * PERFECT_CALM.calm * (e.unleashed ? TACTICS.unleashCalm : 1))
       e.atk *= 1 - PERFECT_CALM.stress
       e.pose = 'idle'
       return 'perfect'
-    }
-    if (this.hasEvent && e.active && e.boss && e.charge >= 0) {
-      e.charge = -1
-      e.chargeCd = COMBAT.bossChargeEvery
-      return 'parry'
     }
     const sq = this.squad
     if (sq.boostCd > 0 || sq.regroup > 0) return null
@@ -348,6 +393,16 @@ export class ExpeditionSystem {
   setAutoUltimate(v: boolean): void {
     this.state.autoUltimate = v
     this.squad.autoUltimate = v
+  }
+
+  /** (L3·3) Cambia la formación (sin interrumpir el combate). */
+  setFormation(f: Formation): void {
+    this.state.formation = f
+  }
+
+  /** Cadencia del golpe cargado: Jefe (más rápido en embestida doble) o Carga Pesada. */
+  private chargeEvery(e: TrailEvent): number {
+    return e.boss ? COMBAT.bossChargeEvery * (e.ram ? TACTICS.ramChargeEvery : 1) : TACTICS.heavyEvery
   }
 
   /** Avanza `dt` s. Devuelve los resultados de este paso (lista reutilizada: no guardarla). */
@@ -447,9 +502,20 @@ export class ExpeditionSystem {
     e.amber = false
     e.rareVariant = flared || (s.bait === 'pheromone' && this.rng() < BAIT.bonus) || this.rng() < this.weatherRare
     e.boss = this.isBossWave
-    e.elite = !e.boss && this.rng() < (COMBAT.eliteChance[s.stage - 1] ?? 0)
+    // (L3·5) Señuelo Acústico: +15 % de aparición de Élites.
+    const lure = this.supplies !== null && this.supplies.lure > 0 ? 1 + FIELD_SUPPLIES.lure.effect : 1
+    e.elite = !e.boss && this.rng() < (COMBAT.eliteChance[s.stage - 1] ?? 0) * lure
     e.affix = e.elite ? (ELITE_AFFIXES[randInt(this.rng, 0, ELITE_AFFIXES.length - 1)] ?? 'armored') : 'none'
     if (e.elite && s.biome === 'coral_lagoon' && this.rng() < 0.4) e.affix = 'current'
+    e.unleashed = false
+    e.ram = false
+    e.ramFollow = -1
+    e.haste = this.packNext
+    this.packNext = false
+    e.sporeT = TACTICS.sporesEvery * 0.5
+    e.darted = e.boss && this.supplies !== null && useSupply(this.supplies, 'darts')
+    this.squad.camouflaged = e.affix === 'chameleon'
+    this.squad.slowed = false
     const hpMult = e.boss ? COMBAT.bossHp : e.elite ? COMBAT.eliteHp : 1
     const atkMult = e.boss ? COMBAT.bossAtk : e.elite ? COMBAT.eliteAtk : 1
     e.maxHp = Math.round(enemyHp(id, s.biome, level) * hpMult)
@@ -464,7 +530,7 @@ export class ExpeditionSystem {
     e.stun = 0
     e.sedate = 0
     e.charge = -1
-    e.chargeCd = COMBAT.bossChargeEvery
+    e.chargeCd = this.chargeEvery(e)
     e.shieldCd = COMBAT.bossShieldEvery
     e.attackT = COMBAT.enemyAttackEvery
     e.hitFlash = 0
@@ -539,6 +605,7 @@ export class ExpeditionSystem {
     // (L2·20) El especialista que mejor lee el temperamento de la especie rinde más.
     if (TEMPERAMENT[TEMPERAMENT_OF[e.species]].best === id) dmg *= 1 + TEMPERAMENT.bestBonus
     if (SPECIES[e.species].diet === 'flyer') dmg *= 1 + st.airDmg
+    if (e.darted) dmg *= 1 + FIELD_SUPPLIES.darts.effect
     if (crit) dmg *= st.critMult
     // Defensa del enemigo: Piel Acorazada; el sedante del Veterinario la reduce.
     const def = (e.affix === 'armored' ? COMBAT.armoredDef : 0) * (e.sedate > 0 ? 1 - COMBAT.sedate : 1)
@@ -552,6 +619,10 @@ export class ExpeditionSystem {
     }
     e.hp -= dmg
     e.hitFlash = 0.07
+    sq.perf.add('dmg', id, dmg)
+    this.lastHit = id
+    // (L3·4) El Veterinario o el Guardabosques disipan la Nube de Esporas.
+    if (sq.slowed && (id === 'vet' || id === 'ranger')) sq.slowed = false
     sq.addEnergy(COMBAT.energyPerHit)
     const x = Math.round(e.x)
     if (id === 'tracker' && crit) e.stun = Math.max(e.stun, COMBAT.stunOnCrit)
@@ -585,6 +656,15 @@ export class ExpeditionSystem {
       }
     }
     if (e.affix === 'regen') e.hp = Math.min(e.maxHp, e.hp + e.maxHp * COMBAT.regenPerSecond * dt)
+    if (e.affix === 'spores') {
+      e.sporeT -= dt
+      if (e.sporeT <= 0) {
+        e.sporeT = TACTICS.sporesEvery
+        sq.slowed = true
+      }
+    }
+    // (L3·1) Jefe Apex Desatado al 50 %.
+    if (e.boss && !e.unleashed && e.hp > 0 && e.hp <= e.maxHp * TACTICS.unleashAt) this.unleash(e)
     // Escudo periódico del Jefe en niveles avanzados.
     if (e.boss && e.maxShield > 0 && e.shield <= 0) {
       e.shieldCd -= dt
@@ -594,7 +674,7 @@ export class ExpeditionSystem {
       }
     }
     // Ataques del escuadrón (los 4 a la vez, cada uno a su ritmo).
-    const aps = st.aps * (sq.boost > 0 ? 1 + COMBAT.boostAps : 1)
+    const aps = st.aps * sq.apsMult
     for (const id of SPECIALIST_IDS) {
       sq.timers[id] -= dt * aps
       if (sq.timers[id] > 0) continue
@@ -606,14 +686,16 @@ export class ExpeditionSystem {
     sq.healTimer -= dt
     if (sq.healTimer <= 0) {
       sq.healTimer = COMBAT.vetHealEvery
-      const before = sq.hp
-      sq.heal(COMBAT.vetHeal + st.regen * 0.25)
-      if (sq.hp > before + 0.5) this.out.push({ type: 'heal', amount: Math.round(sq.hp - before) })
+      const healed = sq.heal(COMBAT.vetHeal + st.regen * 0.25)
+      if (sq.slowed) sq.slowed = false
+      if (healed > 0.5) this.out.push({ type: 'heal', amount: Math.round(healed) })
     }
     sq.flashTimer -= dt
     if (sq.flashTimer <= 0) {
       sq.flashTimer = COMBAT.weakSpotEvery
       sq.weakSpot = COMBAT.weakSpotSeconds
+      // (L3·4) El flash del Fotógrafo revela la Piel Camaleónica.
+      sq.camouflaged = false
       const poseMult = e.pose === 'roar' ? 1.6 : e.pose === 'eat' ? 1.3 : 1
       const value = Math.round(EXPEDITION.photoFundsBase * p.photographer * poseMult * p.photoMult * (1 + (this.level - 1) * 0.15) * rarityMult(e.species))
       this.out.push({ type: 'photo', species: e.species, value, pose: e.pose, x, rare: e.rareVariant })
@@ -630,13 +712,23 @@ export class ExpeditionSystem {
     const sq = this.squad
     const x = Math.round(e.x)
     const atk = e.atk * (e.sedate > 0 ? 1 - COMBAT.sedate : 1)
-    if (e.boss) {
+    // (L3·1) Segundo golpe de la embestida doble.
+    if (e.ramFollow >= 0) {
+      e.ramFollow -= dt
+      if (e.ramFollow < 0) {
+        const d = sq.takeHit(atk * COMBAT.bossChargeMult * TACTICS.ramSecond, true)
+        this.out.push({ type: 'hit', amount: Math.round(d), crit: true, x: this.teamFrontX, onSquad: true })
+      }
+    }
+    const heavy = e.affix === 'heavy'
+    if (e.boss || heavy) {
       if (e.charge >= 0) {
         e.charge -= dt
         if (e.charge < 0) {
           // Golpe cargado: lo absorben DEF, escudo y curación (o se bloquea con un clic a tiempo).
-          const d = sq.takeHit(atk * COMBAT.bossChargeMult, true)
-          e.chargeCd = COMBAT.bossChargeEvery
+          const d = sq.takeHit(atk * (heavy ? TACTICS.heavyMult : COMBAT.bossChargeMult), e.boss)
+          e.chargeCd = this.chargeEvery(e)
+          if (e.ram) e.ramFollow = 0.35
           e.pose = 'roar'
           e.poseTimer = 1
           this.out.push({ type: 'hit', amount: Math.round(d), crit: true, x: this.teamFrontX, onSquad: true })
@@ -645,14 +737,16 @@ export class ExpeditionSystem {
       }
       e.chargeCd -= dt
       if (e.chargeCd <= 0) {
-        e.charge = COMBAT.bossChargeTime
+        e.charge = heavy ? TACTICS.heavyTime : COMBAT.bossChargeTime
         this.out.push({ type: 'charge', x })
         return
       }
+      // (L3·4) Carga Pesada: solo golpea con el ataque telegrafiado.
+      if (heavy) return
     }
     e.attackT -= dt
     if (e.attackT > 0) return
-    e.attackT += COMBAT.enemyAttackEvery
+    e.attackT += COMBAT.enemyAttackEvery * (e.haste ? 1 - TACTICS.packCallAps : 1)
     const d = sq.takeHit(atk, e.boss)
     if (e.pose !== 'roar') {
       e.pose = 'roar'
@@ -667,40 +761,76 @@ export class ExpeditionSystem {
     const e = this.event
     if (sq.energy < COMBAT.energyMax || !this.hasEvent || !e.active || e.subdue >= 0 || sq.regroup > 0) return false
     sq.energy = 0
-    const atk = sq.stats.atk[this.leader]
+    sq.ultCount++
     const x = Math.round(e.x)
-    switch (this.leader) {
+    // (L3·2) Maniobra Coordinada: con sinergia plena en cada Definitiva, o cada 3 Definitivas.
+    const partner = this.comboPartner
+    if (partner !== null && partner !== this.leader && (this.comboAlways || sq.ultCount % TACTICS.comboEvery === 0)) {
+      const power = 1 + TACTICS.comboPower
+      this.castUlt(this.leader, power)
+      if (e.hp > 0) this.castUlt(partner, power)
+      this.out.push({ type: 'combo', combo: comboOf(this.leader, partner), a: this.leader, b: partner, x })
+    } else this.castUlt(this.leader, 1)
+    this.out.push({ type: 'ultimate', id: this.leader, x })
+    return true
+  }
+
+  /** Efecto de la Definitiva de un especialista con potencia `power` (1 = normal). */
+  private castUlt(id: SpecialistId, power: number): void {
+    const sq = this.squad
+    const e = this.event
+    const atk = sq.stats.atk[id]
+    switch (id) {
       case 'tracker':
         // Red de Choque Masiva: daño masivo + aturdimiento.
-        e.stun = COMBAT.ultNetStun
-        this.attack('tracker', COMBAT.ultNetDamage / COMBAT.role.tracker[0])
+        e.stun = COMBAT.ultNetStun * power
+        this.attack('tracker', (COMBAT.ultNetDamage / COMBAT.role.tracker[0]) * power)
         break
       case 'vet':
         // Protocolo de Emergencia: cura 35 % + escudo temporal.
-        sq.heal(COMBAT.ultHeal)
-        sq.shield = sq.stats.maxHp * COMBAT.ultShield
+        sq.heal(COMBAT.ultHeal * power)
+        sq.shield = sq.stats.maxHp * COMBAT.ultShield * power
         sq.shieldTime = COMBAT.ultShieldSeconds
+        sq.slowed = false
         break
       case 'photographer':
         // Flash Estroboscópico: 5 s de críticos garantizados y fondos ×1,5.
-        sq.strobe = COMBAT.ultStrobeSeconds
+        sq.strobe = COMBAT.ultStrobeSeconds * power
+        sq.camouflaged = false
         break
       case 'paleontologist':
         // Pulso Sísmico de Escaneo: gran daño en área, escudo roto y ADN doble.
         e.shield = 0
         sq.doubleDna = true
-        this.attack('paleontologist', COMBAT.ultQuakeDamage / COMBAT.role.paleontologist[0])
-        this.splashNext += atk * COMBAT.ultQuakeDamage * COMBAT.splash
+        this.attack('paleontologist', (COMBAT.ultQuakeDamage / COMBAT.role.paleontologist[0]) * power)
+        this.splashNext += atk * COMBAT.ultQuakeDamage * COMBAT.splash * power
         break
       case 'ranger':
         // (F5·38) Perímetro Seguro: el grupo recibe la mitad de daño y el objetivo queda aturdido.
-        sq.perimeter = COMBAT.perimeterSeconds
-        e.stun = COMBAT.ultNetStun * 0.5
-        this.attack('ranger')
+        sq.perimeter = COMBAT.perimeterSeconds * power
+        e.stun = COMBAT.ultNetStun * 0.5 * power
+        sq.slowed = false
+        this.attack('ranger', power)
         break
     }
-    this.out.push({ type: 'ultimate', id: this.leader, x })
-    return true
+  }
+
+  /** (L3·1) Segunda fase del Jefe Apex: rugido, más ataque, embestida doble o escudo y ventana de calma. */
+  private unleash(e: TrailEvent): void {
+    e.unleashed = true
+    e.atk *= TACTICS.unleashAtk
+    e.ram = this.rng() < 0.5
+    if (e.ram) e.chargeCd = Math.min(e.chargeCd, 1.5)
+    else {
+      const sh = Math.round(e.maxHp * TACTICS.emergencyShield)
+      e.maxShield = Math.max(e.maxShield, sh)
+      e.shield = Math.max(e.shield, sh)
+    }
+    e.curious = TACTICS.unleashWindow
+    e.perfect = false
+    e.pose = 'roar'
+    e.poseTimer = 1.4
+    this.out.push({ type: 'unleashed', ram: e.ram, x: Math.round(e.x) })
   }
 
   private subdue(e: TrailEvent): void {
@@ -718,7 +848,8 @@ export class ExpeditionSystem {
     const dna = Math.max(1, Math.round(COMBAT.dnaBase * r * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (1 + COMBAT.paleoDna) * (sq.doubleDna ? 2 : 1)))
     const xp = Math.round(COMBAT.xpBase * (1 + 0.3 * (level - 1)) * (e.boss ? 5 : e.elite ? 2 : 1))
     const x = Math.round(e.x)
-    this.out.push({ type: 'defeated', species: e.species, elite: e.elite, boss: e.boss, rare: e.rareVariant, funds, dna, xp, x })
+    if (e.affix === 'pack_call') this.packNext = true
+    this.out.push({ type: 'defeated', species: e.species, elite: e.elite, boss: e.boss, rare: e.rareVariant, funds, dna, xp, x, by: this.lastHit })
     if (e.boss && this.rng() < 0.25) this.out.push({ type: 'egg', species: e.species, x })
   }
 
@@ -727,7 +858,14 @@ export class ExpeditionSystem {
     const sq = this.squad
     sq.regroup = COMBAT.regroupSeconds
     sq.energy = Math.min(sq.energy, COMBAT.energyMax * 0.5)
+    sq.slowed = false
+    sq.adrenaline = 0
     s.escapes++
+    // (L3·7) Al caer se pierde el Ímpetu.
+    if (s.momentum > 0) {
+      s.momentum = 0
+      this.out.push({ type: 'momentum', n: 0 })
+    }
     let levelDown = false
     if (e.boss) {
       s.bossFails++
@@ -751,6 +889,11 @@ export class ExpeditionSystem {
     s.eventsDone = 0
     // Oleada superada: recuperación parcial (más con saurópodos en el Parque).
     this.squad.heal(COMBAT.waveHeal + this.squad.stats.regen)
+    // (L3·7) Ímpetu: +1 carga por oleada superada sin reagruparse.
+    if (s.momentum < TACTICS.momentumMax) {
+      s.momentum++
+      this.out.push({ type: 'momentum', n: s.momentum })
+    }
     if (s.stage < COMBAT.waves) {
       s.stage++
       this.out.push({ type: 'stage', stage: s.stage })
@@ -809,6 +952,9 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.bossFails = posInt(o['bossFails'], 0, 0, COMBAT.bossFailsToLevelDown)
   base.clears = posInt(o['clears'], 0, 0, COMBAT.clearsToAdvance)
   base.rescues = posInt(o['rescues'], 0, 0, 1e9)
+  // (L3) Formación e Ímpetu (opcionales: las partidas anteriores empiezan en equilibrada y 0).
+  base.formation = isFormation(o['formation']) ? o['formation'] : 'balanced'
+  base.momentum = posInt(o['momentum'], 0, 0, TACTICS.momentumMax)
   // v2: cebo, radar y silueta revelada (las partidas v1 empiezan sin ellos).
   base.bait = isBaitId(o['bait']) ? o['bait'] : null
   base.radar = posInt(o['radar'], 0, 0, 99)

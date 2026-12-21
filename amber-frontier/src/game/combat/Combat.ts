@@ -1,4 +1,5 @@
-import { APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES } from '../config'
+import { APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES, TACTICS } from '../config'
+import { PerfMonitor } from './PerfMonitor'
 import { ALL_SPECIES, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { appearsIn } from '../demo'
 import { SPECIALIST_IDS, specBonus, type SpecialistId, type TeamState } from '../SpecialistSystem'
@@ -43,12 +44,14 @@ export interface SquadStats {
   shieldPen: number
   bossRes: number
   airDmg: number
+  /** (L3·3) Multiplicador de curación (Formación de Contención). */
+  healMult: number
 }
 
 export function newSquadStats(): SquadStats {
   return {
     maxHp: COMBAT.baseHp, atk: { tracker: COMBAT.baseAtk, vet: COMBAT.baseAtk, photographer: COMBAT.baseAtk, paleontologist: COMBAT.baseAtk, ranger: COMBAT.baseAtk },
-    def: COMBAT.baseDef, crit: COMBAT.baseCrit, critMult: COMBAT.critMult, aps: 1, energyGain: 1, regen: 0, shieldPen: 0, bossRes: 0, airDmg: 0,
+    def: COMBAT.baseDef, crit: COMBAT.baseCrit, critMult: COMBAT.critMult, aps: 1, energyGain: 1, regen: 0, shieldPen: 0, bossRes: 0, airDmg: 0, healMult: 1,
   }
 }
 
@@ -60,6 +63,27 @@ export interface SquadBuffs {
   hungry: boolean
   /** (F3·26) Modificador de daño del clima (fracción). */
   weatherAtk: number
+  /** (L3·3) Formación del escuadrón. */
+  formation: Formation
+  /** (L3·7) Cargas de Ímpetu (0–10). */
+  momentum: number
+}
+
+/** (L3·3) Formaciones de Escuadrón: equilibrada (sin efecto) y los 3 presets. */
+export type Formation = 'balanced' | 'vanguard' | 'containment' | 'harvest'
+export const FORMATIONS: readonly Formation[] = ['balanced', 'vanguard', 'containment', 'harvest']
+export function isFormation(v: unknown): v is Formation {
+  return typeof v === 'string' && (FORMATIONS as readonly string[]).includes(v)
+}
+
+/** ATK extra (fracción) de la formación. */
+export function formationAtk(f: Formation): number {
+  return f === 'vanguard' ? TACTICS.vanguardAtk : f === 'containment' ? TACTICS.containmentAtk : f === 'harvest' ? TACTICS.harvestAtk : 0
+}
+
+/** Botín extra (fondos y ADN, fracción) de la formación. */
+export function formationLoot(f: Formation): number {
+  return f === 'harvest' ? TACTICS.harvestLoot : 0
 }
 
 /** Estadísticas reales del escuadrón (escribe en `out`, sin asignar). */
@@ -74,6 +98,7 @@ export function computeSquad(team: TeamState, park: ParkCombatBonuses, buffs: Sq
     gadget += m.gear.gadget
   }
   const focus = (buffs.focus ? 1 + PARK_COMBAT.focusAtk : 1) * (buffs.hungry ? 1 - RESOURCES.hungryAtk : 1) * (1 + buffs.weatherAtk)
+    * (1 + formationAtk(buffs.formation)) * (1 + TACTICS.momentumPer * Math.max(0, Math.min(TACTICS.momentumMax, buffs.momentum)))
   for (const id of SPECIALIST_IDS) {
     const m = team.members[id]
     let a = COMBAT.baseAtk * (1 + COMBAT.atkPerLevel * (m.level - 1)) * (1 + COMBAT.atkPerGear * m.gear.gear)
@@ -82,7 +107,9 @@ export function computeSquad(team: TeamState, park: ParkCombatBonuses, buffs: Sq
     out.atk[id] = a * (1 + park.atk) * focus
   }
   out.maxHp = Math.round(COMBAT.baseHp * (1 + COMBAT.hpPerLevel * (levels - SPECIALIST_IDS.length) / SPECIALIST_IDS.length) * (1 + COMBAT.hpPerOutfit * outfit) * (1 + park.hp))
-  out.def = Math.min(COMBAT.defCap, COMBAT.baseDef + COMBAT.defPerOutfit * outfit + park.def)
+  const fDef = buffs.formation === 'vanguard' ? 1 + TACTICS.vanguardDef : buffs.formation === 'containment' ? 1 + TACTICS.containmentDef : 1
+  out.def = Math.min(COMBAT.defCap, (COMBAT.baseDef + COMBAT.defPerOutfit * outfit + park.def) * fDef)
+  out.healMult = buffs.formation === 'containment' ? 1 + TACTICS.containmentHeal : 1
   out.crit = Math.min(COMBAT.critCap, COMBAT.baseCrit + COMBAT.critPerGadget * gadget + park.crit)
   out.critMult = COMBAT.critMult + park.critDmg
   out.aps = 1 + COMBAT.apsPerGadget * gadget + park.aps
@@ -118,8 +145,9 @@ export function squadPower(s: SquadStats): number {
 
 // ---------------------------------------------------------------- enemigos
 
-export type EnemyAffix = 'none' | 'armored' | 'frenzy' | 'regen' | 'current'
-export const ELITE_AFFIXES: readonly EnemyAffix[] = ['armored', 'frenzy', 'regen']
+/** Afijos de Élite; (L3·4) llamada de manada, piel camaleónica, carga pesada y nube de esporas. */
+export type EnemyAffix = 'none' | 'armored' | 'frenzy' | 'regen' | 'current' | 'pack_call' | 'chameleon' | 'heavy' | 'spores'
+export const ELITE_AFFIXES: readonly EnemyAffix[] = ['armored', 'frenzy', 'regen', 'pack_call', 'chameleon', 'heavy', 'spores']
 
 function biomeMult(biome: PlayableBiomeId): number {
   return DIFFICULTY_CURVE.biome[biome] ?? 1
@@ -264,6 +292,16 @@ export class Squad {
   perimeter = 0
   /** Segundos de «golpe recibido» (sacudida y destello del escuadrón en el render). */
   hurt = 0
+  /** (L3·6) Segundos de Adrenalina tras un bloqueo perfecto. */
+  adrenaline = 0
+  /** (L3·4) Ralentizado por Nube de Esporas (hasta que actúe el Veterinario o el Guardabosques). */
+  slowed = false
+  /** (L3·2) Definitivas lanzadas (cada TACTICS.comboEvery hay Maniobra Coordinada). */
+  ultCount = 0
+  /** (L3·4) Piel Camaleónica sin marcar: el crítico se reduce. */
+  camouflaged = false
+  /** (L3·8) Monitor de desempeño (ring buffer de 60 s). */
+  readonly perf = new PerfMonitor()
   readonly timers: Record<SpecialistId, number> = { tracker: 0.2, vet: 0.5, photographer: 0.8, paleontologist: 1.1, ranger: 1.4 }
   healTimer = COMBAT.vetHealEvery
   flashTimer = COMBAT.weakSpotEvery
@@ -272,7 +310,13 @@ export class Squad {
 
   get critNow(): number {
     if (this.strobe > 0) return 1
-    return Math.min(COMBAT.critCapBuffed, this.stats.crit + (this.weakSpot > 0 ? COMBAT.weakSpotCrit : 0))
+    const c = Math.min(COMBAT.critCapBuffed, this.stats.crit + (this.weakSpot > 0 ? COMBAT.weakSpotCrit : 0) + (this.adrenaline > 0 ? TACTICS.adrenalineCrit : 0))
+    return this.camouflaged ? c * TACTICS.chameleonCrit : c
+  }
+
+  /** (L3) Multiplicador de velocidad de ataque de los buffs temporales. */
+  get apsMult(): number {
+    return (this.boost > 0 ? 1 + COMBAT.boostAps : 1) * (this.adrenaline > 0 ? 1 + TACTICS.adrenalineAps : 1) * (this.slowed ? 1 - TACTICS.sporesAps : 1)
   }
 
   fire(kind: ShotKind, from: number, to: number, y: number, crit: boolean): void {
@@ -295,6 +339,7 @@ export class Squad {
     if (this.boost > 0) this.boost -= dt
     if (this.boostCd > 0) this.boostCd -= dt
     if (this.hurt > 0) this.hurt = Math.max(0, this.hurt - dt)
+    if (this.adrenaline > 0) this.adrenaline = Math.max(0, this.adrenaline - dt)
     if (this.perimeter > 0) this.perimeter = Math.max(0, this.perimeter - dt)
     if (this.shieldTime > 0) {
       this.shieldTime -= dt
@@ -307,8 +352,12 @@ export class Squad {
     }
   }
 
-  heal(frac: number): void {
-    this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.maxHp * frac)
+  heal(frac: number): number {
+    const before = this.hp
+    this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.maxHp * frac * this.stats.healMult)
+    const done = this.hp - before
+    this.perf.add('heal', 'vet', done)
+    return done
   }
 
   addEnergy(n: number): void {
@@ -318,11 +367,15 @@ export class Squad {
   /** Daño recibido (escudo primero). Devuelve el daño aplicado al HP. */
   takeHit(raw: number, boss: boolean): number {
     let d = raw * (1 - this.stats.def) * (boss ? 1 - this.stats.bossRes : 1)
-    if (this.perimeter > 0) d *= 1 - COMBAT.perimeterReduce
+    if (this.perimeter > 0) {
+      this.perf.add('block', 'ranger', d * COMBAT.perimeterReduce)
+      d *= 1 - COMBAT.perimeterReduce
+    }
     if (this.shield > 0) {
       const a = Math.min(this.shield, d)
       this.shield -= a
       d -= a
+      this.perf.add('block', 'vet', a)
     }
     this.hp = Math.max(0, this.hp - d)
     if (d > 0) this.hurt = 0.28

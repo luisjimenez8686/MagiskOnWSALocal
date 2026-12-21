@@ -905,3 +905,55 @@ export const DEMO = {
   /** Especies que en la demo aparecen además en un bioma de la demo. */
   extra: { fern_valley: ['parasaurolophus'], amber_canyon: ['ankylosaurus'] },
 } as const
+
+// ---------------------------------------------------------------- Tercera lista · Fase 1 (1–8): combate táctico
+export const TACTICS = {
+  /** (1) Jefe Apex Desatado al bajar de esta fracción de vida. */
+  unleashAt: 0.5,
+  unleashAtk: 1.25,
+  /** Embestida doble: la carga llega antes y golpea dos veces (el segundo golpe a esta fracción). */
+  ramChargeEvery: 0.6,
+  ramSecond: 0.5,
+  /** Escudo de emergencia: fracción de la vida máxima. */
+  emergencyShield: 0.2,
+  /** Ventana extra de Calma Perfecta al desatarse (s) y su valor multiplicado. */
+  unleashWindow: 1.4,
+  unleashCalm: 2,
+  /** (2) Maniobra Coordinada: cada cuántas Definitivas y nivel de sinergia que la habilita siempre. */
+  comboEvery: 3,
+  comboSynergyLevel: 3,
+  comboPower: 0.35,
+  /** (3) Formaciones (fracciones). */
+  vanguardAtk: 0.15,
+  vanguardDef: -0.1,
+  containmentDef: 0.2,
+  containmentHeal: 0.2,
+  containmentAtk: -0.1,
+  harvestLoot: 0.15,
+  harvestAtk: -0.1,
+  /** (4) Afijos de Élite avanzados. */
+  packCallAps: 0.3,
+  chameleonCrit: 0.3,
+  heavyEvery: 4.5,
+  heavyTime: 1.1,
+  heavyMult: 2.6,
+  sporesEvery: 6,
+  sporesAps: 0.25,
+  /** (6) Adrenalina por bloqueo perfecto. */
+  adrenalineSeconds: 5,
+  adrenalineAps: 0.25,
+  adrenalineCrit: 0.15,
+  /** (7) Ímpetu: por oleada sin caer. */
+  momentumMax: 10,
+  momentumPer: 0.02,
+  /** (8) Monitor: segundos de la ventana móvil. */
+  monitorSeconds: 60,
+} as const
+
+/** (5) Insumos de Campo: coste (Madera, Piedra, Raciones), efecto y existencias máximas. */
+export const FIELD_SUPPLIES = {
+  max: 9,
+  darts: { wood: 12, stone: 8, rations: 4, effect: 0.2 },
+  lure: { wood: 10, stone: 4, rations: 6, effect: 0.15 },
+  extraction: { wood: 6, stone: 10, rations: 6, effect: 0.25 },
+} as const

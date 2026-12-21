@@ -352,6 +352,11 @@ export class Renderer {
       if ((e.elite || e.boss) && e.subdue < 0) {
         ctx.globalAlpha = 0.35 + 0.15 * Math.sin(w.time * 5)
         oval(ctx, Math.round(e.x), bottom - 2, Math.round(fw * k * 0.42), 4, e.boss ? '#dc2626' : '#f59e0b')
+        // (L3·1) Jefe Desatado: aura carmesí intensa que late alrededor del cuerpo.
+        if (e.unleashed) {
+          ctx.globalAlpha = 0.16 + 0.1 * Math.sin(w.time * 9)
+          oval(ctx, Math.round(e.x), Math.round(top + h / 2), Math.round(fw * k * 0.55), Math.round(h * 0.55), '#ef4444')
+        }
         ctx.globalAlpha = 1
       }
       const sub = e.subdue >= 0 ? e.subdue / 0.4 : 1
@@ -361,6 +366,8 @@ export class Renderer {
       // Al ser sometido se inclina y cae hacia atrás.
       const ex = e.x + lunge + (e.subdue >= 0 ? Math.round((1 - sub) * 10) : 0)
       if (sub < 1) ctx.globalAlpha = Math.max(0, sub)
+      // (L3·4) Piel Camaleónica sin revelar: medio transparente.
+      else if (e.affix === 'chameleon' && w.expedition.squad.camouflaged) ctx.globalAlpha = 0.5 + 0.1 * Math.sin(w.time * 3)
       FieldArt.drawScaled(ctx, sheet.canvas, sx, row * fh, fw, fh, ex, bottom, k, false)
       if (e.hitFlash > 0 && e.subdue < 0) {
         ctx.globalAlpha = 0.7
@@ -404,7 +411,7 @@ export class Renderer {
       bar(ctx, cx - bw / 2, GROUND_Y + 5, bw, e.hp / e.maxHp, e.boss ? '#ef4444' : e.elite ? '#f59e0b' : '#4ade80')
       if (e.maxShield > 0 && e.shield > 0) bar(ctx, cx - bw / 2, GROUND_Y + 10, bw, e.shield / e.maxShield, '#38bdf8')
       // Aviso del golpe cargado del Jefe: «¡!» delante de la cabeza durante 0,85 s.
-      if (e.boss && e.charge >= 0) {
+      if ((e.boss || e.affix === 'heavy') && e.charge >= 0) {
         const icon = iconCanvas('charge')
         const bob = Math.floor(w.time * 8) % 2
         ctx.drawImage(icon, Math.round(cx - (fw * k) / 2 - 10), Math.max(28, top + 4) - bob)
@@ -441,6 +448,21 @@ export class Renderer {
     const ratio = sq.hp / Math.max(1, sq.stats.maxHp)
     bar(ctx, x0, GROUND_Y + 10, x1 - x0, ratio, ratio < 0.3 ? '#ef4444' : ratio < 0.6 ? '#f59e0b' : '#22c55e')
     if (sq.shield > 0) bar(ctx, x0, GROUND_Y + 14, x1 - x0, sq.shield / Math.max(1, sq.stats.maxHp * COMBAT.ultShield), '#38bdf8')
+    // (L3·4) Nube de Esporas: motas verdes que flotan sobre el escuadrón.
+    if (sq.slowed) {
+      for (let i = 0; i < 8; i++) {
+        const ph = (w.time * 0.6 + i * 0.125) % 1
+        const sx = Math.round(x0 + ((i * 37) % Math.max(1, x1 - x0)) + Math.sin(w.time * 2 + i) * 4)
+        ctx.globalAlpha = 0.8 * (1 - ph)
+        fill(ctx, sx, Math.round(GROUND_Y - 20 - ph * 34), 2, 2, i % 2 === 0 ? '#a3e635' : '#bef264')
+      }
+      ctx.globalAlpha = 1
+    }
+    // (L3·6) Icono de Adrenalina sobre el líder.
+    if (sq.adrenaline > 0) {
+      const bob = Math.floor(w.time * 6) % 2
+      ctx.drawImage(iconCanvas('adrenaline'), Math.round(x1 - 8), 26 - bob)
+    }
     // Oleadas: 5 casillas y la del Jefe (más ancha, roja).
     const st = exp.state.stage
     let px0 = x1 + 8

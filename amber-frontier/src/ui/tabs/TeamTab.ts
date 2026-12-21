@@ -14,6 +14,7 @@ import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
 import { portraitImg, specialistPortraitUrl } from '../portraits'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
+import { tacticsBlock } from '../tactics'
 import type { TabRender } from '../types'
 
 /** (L2·46) Sub-vista de la pestaña: Equipo o Guardarropa (sobrevive a las reconstrucciones). */
@@ -46,6 +47,10 @@ export const renderTeamTab: TabRender = (root, { world }) => {
   )
   root.append(top)
   equipEls.push(top)
+  // (L3) Formación, Ímpetu, Insumos de Campo y monitor de desempeño.
+  const tac = tacticsBlock(world)
+  root.append(tac.root)
+  equipEls.push(tac.root)
 
   // (F5·42–43) Vehículos, sinergias de pareja y diálogos.
   const crew = section(t('ui.crew.title'), 'expedition')
@@ -231,6 +236,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     }
     setText(piecesLine, t('ui.pieces.team', { n: total, max: SPECIALIST_IDS.length * 15 }))
     res.update()
+    tac.update()
     bonus.update()
     for (const u of updaters) u()
   }

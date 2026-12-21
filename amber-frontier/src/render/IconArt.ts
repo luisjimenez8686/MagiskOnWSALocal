@@ -11,6 +11,7 @@ export type IconId =
   | 'lock_closed' | 'lock_open' | 'camera' | 'fence' | 'trophy' | 'card'
   | 'biome_fern' | 'biome_canyon' | 'biome_lagoon' | 'biome_soon' | 'biome_marsh' | 'biome_boreal' | 'biome_caldera'
   | 'sun' | 'rain' | 'fog' | 'ash' | 'storm' | 'aurora' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert' | 'charge'
+  | 'adrenaline'
 
 const SIZE = 16
 
@@ -307,6 +308,16 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
     fill(ctx, 9, 3, 2, 6, '#fff7ed')
     fill(ctx, 9, 10, 2, 2, '#fff7ed')
     px(ctx, 4, 4, '#fca5a5')
+  },
+  adrenaline: (ctx) => {
+    // (L3·6) Adrenalina: corazón rosado atravesado por un rayo ámbar.
+    ooval(ctx, 5, 6, 3, 3, '#fb7185', Infinity, '#1a2421')
+    ooval(ctx, 10, 6, 3, 3, '#fb7185', Infinity, '#1a2421')
+    otri(ctx, 2, 7, 13, 7, 8, 14, '#fb7185')
+    fill(ctx, 4, 6, 7, 2, '#fb7185')
+    otri(ctx, 9, 2, 5, 9, 8, 9, '#fde047')
+    otri(ctx, 8, 8, 11, 8, 6, 14, '#fde047')
+    px(ctx, 4, 4, '#fecdd3')
   },
 }
 

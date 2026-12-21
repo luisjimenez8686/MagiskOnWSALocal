@@ -1,10 +1,11 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ABYSS, DESK, ENRICH, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SEASON_BY_MONTH } from './config'
+import { ABYSS, DESK, ENRICH, FIELD_SUPPLIES, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SEASON_BY_MONTH, TACTICS } from './config'
+import { craftSupply, newSupplies, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
 import { DEMO_MODE } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
-import { computeSquad, defeatValue, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type SquadBuffs } from './combat/Combat'
+import { computeSquad, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
 import { BAIT, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
@@ -148,7 +149,9 @@ export class GameWorld {
   readonly genome = new GenomeSystem(newGenome())
   /** (Combate F3) Foco del Escuadrón tras un Pomodoro: segundos restantes. */
   focusLeft = 0
-  private readonly squadBuffs: SquadBuffs = { focus: false, hungry: false, weatherAtk: 0 }
+  private readonly squadBuffs: SquadBuffs = { focus: false, hungry: false, weatherAtk: 0, formation: 'balanced', momentum: 0 }
+  /** (L3·5) Insumos de Campo fabricados. */
+  supplies: SuppliesState = newSupplies()
   /** Raciones, madera y piedra. */
   resources: ResourceState = newResourceState()
   private readonly offlineKills: Record<SpeciesId, number> = perSpecies(() => 0)
@@ -288,9 +291,26 @@ export class GameWorld {
     this.squadBuffs.hungry = this.resources.rations <= 0
     const pb = this.park.getParkCombatBonuses()
     this.uniques.applyCombat(pb)
+    this.squadBuffs.formation = this.expedition.state.formation
+    this.squadBuffs.momentum = this.expedition.state.momentum
     computeSquad(this.team.state, pb, this.squadBuffs, sq.stats)
     if (sq.hp > sq.stats.maxHp) sq.hp = sq.stats.maxHp
     this.expedition.leader = this.team.state.leader
+    this.expedition.supplies = this.supplies
+    // (L3·2) Pareja del líder para la Maniobra Coordinada: la de mayor sinergia.
+    const lead = this.team.state.leader
+    let partner: SpecialistId | null = null
+    let best = -1
+    for (const s of SYNERGIES) {
+      if (s.a !== lead && s.b !== lead) continue
+      const lv = synergyLevel(this.team.state, s.a, s.b)
+      if (lv > best) {
+        best = lv
+        partner = s.a === lead ? s.b : s.a
+      }
+    }
+    this.expedition.comboPartner = partner
+    this.expedition.comboAlways = best >= TACTICS.comboSynergyLevel
     sq.autoUltimate = this.expedition.state.autoUltimate
   }
 
@@ -306,6 +326,24 @@ export class GameWorld {
   setAutoUltimate(v: boolean): void {
     this.expedition.setAutoUltimate(v)
     this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L3·3) Formación del escuadrón (1 clic). */
+  setFormation(f: Formation): void {
+    this.expedition.setFormation(f)
+    this.refreshSquad()
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L3·5) Fabrica un Insumo de Campo con Madera, Piedra y Raciones. */
+  craft(id: FieldSupplyId): CraftResult {
+    const r = craftSupply(this.supplies, id, this.resources)
+    if (r === 'ok') {
+      if (this.resources.rations <= 0) this.refreshSquad()
+      this.events.push({ type: 'coin' })
+      this.events.push({ type: 'progressChanged' })
+    }
+    return r
   }
 
   setAutoAdvance(v: boolean): void {
@@ -461,6 +499,7 @@ export class GameWorld {
   }
 
   private everySecond(now: number): void {
+    this.expedition.squad.perf.second()
     // (L2·46) Tiers visuales desbloqueados: el mejor equipo alcanzado por cada especialista.
     for (const id of SPECIALIST_IDS) {
       const g = this.team.member(id).gear
@@ -774,8 +813,14 @@ export class GameWorld {
           const intact = this.time - this.intactAt >= SYNERGY.procCooldown && synergyLevel(tm, 'vet', 'paleontologist') > 0
           if (cover) this.coverAt = this.time
           if (intact) this.intactAt = this.time
-          const funds = Math.round(o.funds * loot * (1 + this.streak.bonus) * (1 + this.uniques.bonus('funds')) * (cover ? SYNERGY.coverFunds : 1))
-          const dna = Math.max(1, Math.round(o.dna * loot * (focus ? 1 + PARK_COMBAT.focusDna : 1) * (1 + this.uniques.bonus('dna')) * (1 + this.fx.dna) * (intact ? 1 + SYNERGY.intactDna : 1)))
+          // (L3·3/5/7) Formación de Recolección, Bengala de Extracción e Ímpetu.
+          const es = this.expedition.state
+          const tactic = 1 + formationLoot(es.formation)
+          const momentum = 1 + TACTICS.momentumPer * es.momentum
+          const extraction = this.supplies.extraction > 0 ? 1 + FIELD_SUPPLIES.extraction.effect : 1
+          const funds = Math.round(o.funds * loot * tactic * momentum * (1 + this.streak.bonus) * (1 + this.uniques.bonus('funds')) * (cover ? SYNERGY.coverFunds : 1))
+          const dna = Math.max(1, Math.round(o.dna * loot * tactic * extraction * (focus ? 1 + PARK_COMBAT.focusDna : 1) * (1 + this.uniques.bonus('dna')) * (1 + this.fx.dna) * (intact ? 1 + SYNERGY.intactDna : 1)))
+          this.expedition.squad.perf.add('dna', o.by, dna)
           if (cover || intact) {
             const key = cover && intact ? 'float.comboBoth' : cover ? 'float.comboCover' : 'float.comboIntact'
             if (show) this.floats.spawn(t(key), o.x, GROUND_Y - 100, '#f0abfc', true)
@@ -814,6 +859,28 @@ export class GameWorld {
         case 'parried':
           if (show) this.floats.spawn(t('float.parry'), o.x, GROUND_Y - 90, '#7dd3fc', true)
           break
+        case 'unleashed':
+          this.toasts.push(t('toast.unleashed'), t(o.ram ? 'toast.unleashedRam' : 'toast.unleashedShield', { name: SPECIES[this.expedition.event.species].name }), '#ef4444', 4)
+          this.events.push({ type: 'vocal', family: vocalFamily(this.expedition.event.species) })
+          if (show) {
+            this.floats.spawn(t('float.unleashed'), o.x, GROUND_Y - 96, '#f87171', true)
+            this.particles.puff(o.x, GROUND_Y - 30, ['#ef4444', '#f97316', '#fde047'], 12, 10)
+            this.shake.shake('medium')
+          }
+          break
+        case 'combo':
+          this.toasts.push(t(`combo.${o.combo}` as TranslationKey), t('toast.comboText', { a: t(`spec.${o.a}.name` as TranslationKey), b: t(`spec.${o.b}.name` as TranslationKey) }), '#f0abfc', 4)
+          if (show) {
+            this.floats.spawn(t(`combo.${o.combo}` as TranslationKey), o.x, GROUND_Y - 104, '#f0abfc', true)
+            this.particles.goldenAura(o.x, GROUND_Y - 30, 40, 22)
+            this.shake.shake('medium')
+          }
+          this.events.push({ type: 'ability', id: ABILITY_OF[o.b] })
+          break
+        case 'momentum':
+          this.refreshSquad()
+          if (show && o.n > 0) this.floats.spawn(t('float.momentum', { n: o.n }), this.specialistX(0), GROUND_Y - 92, '#fbbf24')
+          break
         case 'charge':
           this.events.push({ type: 'vocal', family: vocalFamily(this.expedition.event.species) })
           break
@@ -821,6 +888,9 @@ export class GameWorld {
           if (show) this.floats.spawn(`+${o.amount}`, this.specialistX(1), GROUND_Y - 70, '#86efac')
           break
         case 'complete': {
+          // (L3·5) Señuelo y Bengala de Extracción duran una expedición.
+          useSupply(this.supplies, 'lure')
+          useSupply(this.supplies, 'extraction')
           this.addResources(RESOURCES.level.rations, RESOURCES.level.wood, RESOURCES.level.stone, this.specialistX(0), show)
           this.handleWorld(this.worldEvents.stageDone())
           this.earn(o.funds)
@@ -1760,6 +1830,13 @@ export class GameWorld {
       const r = this.expedition.impulse()
       const e = this.expedition.event
       if (r === 'parry') this.handleExpedition([{ type: 'parried', x: Math.round(e.x) }])
+      else if (r === 'counter') {
+        // (L3·6) Contragolpe al bloqueo perfecto: Adrenalina para el escuadrón.
+        this.handleExpedition([{ type: 'parried', x: Math.round(e.x) }])
+        this.floats.spawn(t('float.adrenaline'), this.specialistX(0), GROUND_Y - 104, '#fb7185', true)
+        this.particles.puff(this.specialistX(0), GROUND_Y - 24, ['#fb7185', '#fef3c7'], 8, 6)
+        this.shake.shake('light')
+      }
       else if (r === 'perfect') {
         // (L2·21) Calma Perfecta: destello suave, texto flotante y pequeño bono de equipo.
         this.particles.goldenAura(e.x, GROUND_Y - 30, 14, 10)
@@ -1826,6 +1903,7 @@ export class GameWorld {
       wardrobe: this.wardrobe,
       routine: this.routine.state,
       demo: DEMO_MODE,
+      supplies: this.supplies,
     }
   }
 
@@ -1854,6 +1932,7 @@ export class GameWorld {
     this.atlas.state = g.atlas
     this.wardrobe = g.wardrobe
     this.routine.state = g.routine
+    this.supplies = g.supplies
     // (F6·50) Partida de la demo cargada en la versión completa: se transfiere tal cual.
     if (g.demo && !DEMO_MODE && !g.routine.fromDemo) {
       this.routine.state.fromDemo = true
