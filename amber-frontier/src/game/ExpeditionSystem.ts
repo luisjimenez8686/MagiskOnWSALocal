@@ -246,6 +246,10 @@ export class ExpeditionSystem {
   readonly queueAffix: EnemyAffix[] = ['none', 'none', 'none', 'none']
   /** Escala de las distancias de la cola según el ancho de la ventana. */
   gapScale = 1
+  /** Separación entre los dinosaurios en espera (se reparten hasta el borde derecho). */
+  waitGap = 140
+  /** La transición en curso es la entrada de una oleada nueva desde el borde (todos caminan juntos). */
+  private entering = false
   /** Distancia inicial y duración de la transición en curso (tiempo constante aunque la distancia cambie). */
   private approach = 1
   private approachTime = 1
@@ -305,10 +309,12 @@ export class ExpeditionSystem {
 
   resize(width: number): void {
     this.width = width
-    // (L3·ajuste) Escena centrada: el combate ocupa el centro y la oleada espera a la derecha.
-    const front = Math.min(width * WAVE_VIEW.frontRatio, width - WAVE_VIEW.rightRoom)
-    this.teamFrontX = Math.round(Math.max(WAVE_VIEW.frontMin, front))
+    // (L3·ajuste) Escuadra a la izquierda; la oleada en espera se reparte por todo el lado derecho.
+    const front = Math.min(WAVE_VIEW.frontMax, Math.max(WAVE_VIEW.frontMin, width * WAVE_VIEW.frontRatio))
+    this.teamFrontX = Math.round(Math.min(front, Math.max(170, width * 0.4)))
     this.gapScale = Math.min(WAVE_VIEW.gapScaleMax, Math.max(1, width / 1280))
+    const firstSlot = this.teamFrontX + WAVE_VIEW.fightOffset + WAVE_VIEW.firstGap * this.gapScale
+    this.waitGap = Math.max(WAVE_VIEW.gapMin, (width - WAVE_VIEW.rightMargin - firstSlot) / Math.max(1, WAVE_VIEW.maxWaiting - 1))
   }
 
   /** Cambia de bioma (reinicia la expedición en curso, sin perder nada guardado). */
@@ -509,9 +515,23 @@ export class ExpeditionSystem {
     }
   }
 
-  /** (L3·ajuste) Posición del k-ésimo dinosaurio en espera (k ≥ 1), relativa al que combate. */
+  /** Puesto fijo k (k ≥ 1) de la cola de espera. */
+  private slotX(k: number): number {
+    return this.teamFrontX + WAVE_VIEW.fightOffset + WAVE_VIEW.firstGap * this.gapScale + (k - 1) * this.waitGap
+  }
+
+  /**
+   * (L3·ajuste) Posición del k-ésimo dinosaurio en espera. Quietos en su puesto durante el combate; en una
+   * transición cada uno avanza al puesto siguiente a la vez que el nuevo rival llega al frente, y al entrar
+   * una oleada caminan todos juntos desde el borde derecho.
+   */
   waitingX(k: number): number {
-    return this.event.x + (WAVE_VIEW.firstGap + (k - 1) * WAVE_VIEW.gap) * this.gapScale
+    const e = this.event
+    const slot = this.slotX(k)
+    if (e.active) return slot
+    const rem = Math.max(0, e.x - this.stopXOf(e))
+    if (this.entering) return slot + rem
+    return slot + this.waitGap * Math.min(1, rem / this.approach)
   }
 
   /** Cuántos dinosaurios de la oleada esperan detrás del actual (se dibujan a la derecha). */
@@ -578,9 +598,10 @@ export class ExpeditionSystem {
     // (L3·ajuste) La oleada entra desde el borde derecho; los siguientes salen de su puesto de espera.
     const prevX = e.x
     const stopX = this.stopXOf(e)
-    e.x = s.eventsDone === 0 ? Math.max(this.width + 30, stopX + QUEUE_GAP) : Math.max(prevX + WAVE_VIEW.firstGap * this.gapScale, stopX + QUEUE_GAP)
+    this.entering = s.eventsDone === 0
+    e.x = this.entering ? Math.max(this.width + 30, stopX + QUEUE_GAP) : Math.max(prevX, this.slotX(1), stopX + QUEUE_GAP)
     this.approach = Math.max(1, e.x - stopX)
-    this.approachTime = s.eventsDone === 0 ? WAVE_VIEW.entrySeconds : COMBAT.transition
+    this.approachTime = this.entering ? WAVE_VIEW.entrySeconds : COMBAT.transition
   }
 
   private stopXOf(e: TrailEvent): number {
