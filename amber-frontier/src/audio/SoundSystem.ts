@@ -27,6 +27,7 @@ export type SoundName =
   | 'sonar'
   | 'eggCrack'
   | 'flow'
+  | 'domePulse'
 
 /** Separación mínima entre sonidos iguales (ms) para no saturar con golpes rápidos. */
 const MIN_GAP_MS: Partial<Record<SoundName, number>> = { hit: 70, crit: 90, coin: 80, click: 40, pickup: 60 }
@@ -198,6 +199,13 @@ export class SoundSystem {
         break
       case 'flow':
         ;[392, 523.25, 659.25, 783.99].forEach((f, i) => this.tone('sine', f, t + i * 0.07, 0.4, 0.06))
+        break
+      case 'domePulse':
+        // (L4·8) Domo de Emergencia: pulso grave que se abre y un velo agudo que queda flotando.
+        this.tone('sine', 82, t, 0.45, 0.24, 164)
+        this.tone('triangle', 330, t + 0.06, 0.4, 0.1, 660)
+        this.tone('sine', 990, t + 0.18, 0.6, 0.06, 1320)
+        this.noise(t, 0.12, 0.08, 900)
         break
       case 'pickup':
         this.tone('triangle', 1319, t, 0.05, 0.12)

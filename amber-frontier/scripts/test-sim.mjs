@@ -32,6 +32,7 @@ const ENTRY = '\0sim-entry'
 const MODULES = [
   'src/game/GameWorld', 'src/game/SaveSystem', 'src/game/config', 'src/game/speciesCatalog', 'src/game/speciesQuery', 'src/game/SavePreview',
   'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/game/audio/ProceduralLofi', 'shared/ipc',
+  'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat',
   'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
@@ -261,6 +262,271 @@ for (const [name, p] of Object.entries(m.FIELD_PROPS)) {
   check(`${name} a escala de una persona`, off <= 0.1, `${(off * 100).toFixed(0)} % de desvío`)
 }
 
+// ---------------------------------------------------------------- combate táctico avanzado (Lista 4, Fase 1)
+section('Combate táctico: afinidades, estados, eventos, dúo, fiebre, domo y registro')
+{
+  const { PULSE_KINDS, DINO_FAMILIES, FAMILY_AFFINITY, SPECIES } = m
+  const count = (i) => PULSE_KINDS.map((p) => DINO_FAMILIES.filter((f) => FAMILY_AFFINITY[f][i] === p).length).join()
+  check('cada pulso vence a 2 familias y pierde ante 2', count(0) === '2,2,2,2' && count(1) === '2,2,2,2', `${count(0)} / ${count(1)}`)
+  check('ninguna familia resiste su propia debilidad', DINO_FAMILIES.every((f) => FAMILY_AFFINITY[f][0] !== FAMILY_AFFINITY[f][1]))
+  check('+20 % / -15 %', m.affinityMult(1) === 1.2 && m.affinityMult(-1) === 0.85 && m.affinityMult(0) === 1)
+  check('todas las especies tienen familia', m.SPECIES_IDS.every((id) => m.vulnerableTo(id) && m.resistantTo(id)))
+  const emitted = new Set(m.SPECIALIST_IDS.flatMap((id) => m.STANCES.map((s) => m.pulseOf(id, s))))
+  check('el escuadrón puede emitir los 4 pulsos', emitted.size === 4)
+
+  // Estados.
+  const st = new m.StatusSet()
+  check('Sedación Profunda a la 3.ª carga', !st.dose() && !st.dose() && st.dose() && st.deep === m.STATUS.deepSeconds)
+  check('no se encadena (espera)', !st.dose() && !st.dose() && !st.dose())
+  st.reset()
+  st.apply('static', 3)
+  st.hurt(100)
+  st.apply('static', 3)
+  let burst = 0
+  for (let i = 0; i < 40; i++) burst += st.tick(0.1)
+  check('la Sobrecarga estalla una vez con el 20 %', Math.abs(burst - 20) < 1e-9 && st.static === 0, String(burst))
+
+  /** Expedición preparada en un nivel y oleada, con el escuadrón tan fuerte como haga falta. */
+  const rig = (seed, { biome = 'fern_valley', level = 5, stage = 2, atk = 1, hp = 1 } = {}) => {
+    const w = newWorld(seed)
+    w.skipOnboarding()
+    w.setMode('expedition')
+    const x = w.expedition
+    x.state.biome = biome
+    x.state.level[biome] = level
+    x.restart(stage)
+    x.windows = true
+    w.update(0.03)
+    for (const id of m.SPECIALIST_IDS) x.squad.stats.atk[id] *= atk
+    x.squad.stats.maxHp *= hp
+    x.squad.hp = x.squad.stats.maxHp
+    return { w, x }
+  }
+  /** Avanza la expedición a pasos de 0,05 s y junta los avisos. */
+  const run = (x, seconds, stop = () => false) => {
+    const seen = []
+    for (let t = 0; t < seconds; t += 0.05) {
+      for (const o of x.update(0.05, POWERS)) seen.push({ ...o })
+      if (stop(seen)) break
+    }
+    return seen
+  }
+  const POWERS = newWorld(1).powers
+  const only = (seen, type) => seen.filter((o) => o.type === type)
+
+  // Afinidad real en el daño: mismo dinosaurio y pulso contrario.
+  {
+    const { x } = rig(3)
+    const seen = run(x, 60)
+    const eff = new Set(only(seen, 'hit').filter((o) => !o.onSquad).map((o) => o.effect))
+    check('los golpes señalan su eficacia', eff.has(1) && (eff.has(-1) || eff.has(0)), [...eff].join())
+  }
+
+  // Eventos de oleada: los 4 aparecen, cada 3-5 oleadas, y no rompen el avance.
+  {
+    const kinds = new Set()
+    const gaps = []
+    let calves = 0
+    let waves = 0
+    for (let seed = 1; seed <= 10; seed++) {
+      const { x } = rig(seed, { atk: 400, hp: 1e6, level: 3 })
+      const fill = x.fillQueue.bind(x)
+      let since = -1
+      x.fillQueue = () => {
+        fill()
+        if (x.isBossWave) return
+        if (x.state.stage >= 2) waves++
+        if (x.calf.state === 'waiting') calves++
+        if (since >= 0) since++
+        if (x.waveEvent === null) return
+        kinds.add(x.waveEvent)
+        if (since > 0) gaps.push(since)
+        since = 0
+      }
+      run(x, 700)
+    }
+    check('aparecen los 4 eventos de oleada', kinds.size === 4, [...kinds].join())
+    const mid = gaps.filter((g) => g >= 3 && g <= 5).length / gaps.length
+    check('un evento cada 3-5 oleadas', mid === 1, `${(mid * 100).toFixed(0)} % de ${gaps.length}`)
+    check('cría perdida cerca del 8 % de las oleadas', calves / waves > 0.03 && calves / waves < 0.1, `${calves}/${waves}`)
+  }
+  {
+    const { x } = rig(5)
+    x.restart(3)
+    x.fillQueue()
+    const small = x.pickSpecies('herbivore', true)
+    check('Estampida: 4 herbívoros pequeños', x.setWaveEvent('stampede', small) && x.queueLen === 4 && SPECIES[small].diet === 'herbivore' && SPECIES[small].size === 'small')
+    x.hasEvent = true
+    x.prepare(x.event)
+    const rush = x.approachTime
+    check('Estampida: entra más rápido y con +30 % de fondos', x.event.bounty === m.WAVE_EVENTS.stampede.funds && rush < m.WAVE_VIEW.entrySeconds)
+    x.fillQueue()
+    x.setWaveEvent('ambush', x.pickSpecies('flyer', false))
+    x.prepare(x.event)
+    check('Emboscada: volador en picado', x.event.ambush && x.diveHeight > 60 && SPECIES[x.event.species].diet === 'flyer')
+    run(x, 6, () => x.event.charge >= 0)
+    const got = x.impulse()
+    check('Emboscada: el picado se puede bloquear', got === 'parry' && x.event.status.stun > 0 && !x.event.ambush, String(got))
+    x.fillQueue()
+    x.setWaveEvent('guard', null)
+    x.prepare(x.event)
+    const turns = new Set()
+    x.squad.stats.maxHp = x.squad.hp = 1e9
+    for (const id of m.SPECIALIST_IDS) x.squad.stats.atk[id] = 0.01
+    for (let t = 0; t < 14; t += 0.05) {
+      x.update(0.05, POWERS)
+      if (x.event.active) turns.add(x.guardFront)
+    }
+    check('Manada Protectora: dos iguales que se turnan', x.queueLen === 2 && x.queue[0] === x.queue[1] && turns.size === 2)
+    check('la Laguna no recibe estampidas ni emboscadas', (() => {
+      const { x: l } = rig(8, { biome: 'coral_lagoon' })
+      for (let i = 0; i < 60; i++) {
+        l.fillQueue()
+        l.startWaveEvent()
+        if (l.waveEvent !== 'guard' && l.waveEvent !== 'meteors') return false
+      }
+      return true
+    })())
+  }
+
+  // Cría: clic, sometimiento a tiempo y plazo agotado.
+  for (const mode of ['clic', 'adulto', 'tarde']) {
+    const { x } = rig(11, { atk: mode === 'adulto' ? 500 : 0.001, hp: 1e6 })
+    x.restart(3)
+    x.fillQueue()
+    x.waveEvent = null
+    x.prepare(x.event)
+    x.hasEvent = true
+    x.placeCalf()
+    let seen
+    if (mode === 'clic') {
+      run(x, 4)
+      seen = [...x.saveCalf()].map((o) => ({ ...o }))
+      check('la cría solo se salva una vez', x.saveCalf().length === 0)
+    } else seen = run(x, 30, (s) => s.some((o) => o.type === 'calf'))
+    check(`cría perdida (${mode})`, only(seen, 'calf')[0]?.saved === (mode !== 'tarde'), JSON.stringify(only(seen, 'calf')))
+  }
+
+  // Dúo de Caza.
+  check('Dúo en los niveles 10, 13, 16…', [10, 13, 16, 19].every(m.isDuoLevel) && ![1, 9, 11, 12, 14].some(m.isDuoLevel))
+  for (const level of [10, 13]) {
+    const { x } = rig(21, { level, stage: 6, atk: 60, hp: 1e6 })
+    const two = x.duo && x.queueLen === 2 && (level === 13) === (x.queue[0] === x.queue[1])
+    x.state.autoAdvance = false
+    const seen = run(x, 200, (s) => s.some((o) => o.type === 'complete'))
+    const falls = only(seen, 'defeated')
+    const { x: solo } = rig(21, { level: level + 1, stage: 6, atk: 60, hp: 1e6 })
+    const one = only(run(solo, 200, (s) => s.some((o) => o.type === 'complete')), 'defeated')
+    check(`Dúo Nv. ${level}: dos Jefes y una sola victoria`, two && falls.length === 2 && falls[0].duo === 1 && falls[1].duo === 2 && only(seen, 'complete').length === 1, JSON.stringify(falls.map((f) => f.duo)))
+    check(`Dúo Nv. ${level}: +50 % de ADN`, one.length === 1 && (falls[0].dna / m.COMBAT.dnaBase + falls[1].dna / m.COMBAT.dnaBase) > 4)
+  }
+  {
+    // La biomasa del segundo Jefe conserva las heridas de la salpicadura.
+    const { x } = rig(22, { level: 10, stage: 6, atk: 0.001, hp: 1e6 })
+    run(x, 3)
+    x.splash(x.hpAt(1) * 0.2)
+    check('el segundo Jefe recibe salpicadura', Math.abs(x.waitingHp(1) - 0.8) < 0.02, String(x.waitingHp(1)))
+  }
+
+  // Fiebre de Ámbar.
+  {
+    let opened = 0
+    let won = 0
+    let clean = true
+    for (let seed = 1; seed <= 60; seed++) {
+      const { x } = rig(seed, { stage: 6, atk: 80, hp: 1e6 })
+      x.state.momentum = m.TACTICS.momentumMax
+      const seen = run(x, 60, (s) => s.some((o) => o.type === 'complete'))
+      if (!x.feverPending) continue
+      opened++
+      const stage = x.state.stage
+      const hp = x.squad.hp
+      const f = run(x, 25, (s) => s.some((o) => o.type === 'feverEnd'))
+      const end = only(f, 'feverEnd')[0]
+      if (end?.won) won++
+      clean &&= end !== undefined && x.state.stage === stage && x.squad.hp >= hp && only(f, 'hit').every((o) => !o.onSquad) && only(f, 'feverDrop').length > 0 && only(seen, 'complete').length === 1
+      run(x, 3)
+      clean &&= !x.event.fever
+    }
+    check('Fiebre de Ámbar en torno al 25 %', opened >= 7 && opened <= 24, `${opened}/60`)
+    check('la Fiebre es pacífica, suelta botín y no toca la oleada', clean)
+    check('el portador se puede someter', won > 0, `${won}/${opened}`)
+    const { x } = rig(4, { stage: 6, atk: 80, hp: 1e6 })
+    x.state.momentum = 3
+    run(x, 60, (s) => s.some((o) => o.type === 'complete'))
+    check('sin Ímpetu máximo no hay Fiebre', !x.feverPending)
+    x.state.amberShards = m.FEVER.shardsPerEgg - 1
+    x.feverPending = true
+    x.hasEvent = false
+    const f = run(x, 30, (s) => s.some((o) => o.type === 'feverEnd'))
+    check('12 esquirlas dan un Huevo de Ámbar', only(f, 'feverEnd')[0]?.egg !== null && x.state.amberShards < m.FEVER.shardsPerEgg)
+  }
+
+  // Domo de Emergencia.
+  {
+    const { x } = rig(31, { level: 5, stage: 6, atk: 0.001 })
+    run(x, 5, () => x.event.active)
+    x.squad.hp = x.squad.stats.maxHp * 0.26
+    x.event.atk = x.squad.stats.maxHp * 5
+    const seen = run(x, 8, (s) => s.some((o) => o.type === 'dome'))
+    check('el Domo frena el golpe letal', only(seen, 'dome').length === 1 && x.squad.hp >= 1 && Math.abs(x.squad.shield / x.squad.stats.maxHp - 0.25) < 0.01 && x.state.domeUsed)
+    const again = run(x, 20, (s) => s.some((o) => o.type === 'squadDown'))
+    check('el Domo solo actúa una vez por expedición', only(again, 'dome').length === 0 && only(again, 'squadDown').length === 1)
+    const r = x.state.report
+    check('caer ante el Jefe deja registro', r !== null && !r.won && r.downs === 1 && r.mitigated > 0, JSON.stringify(r))
+  }
+
+  // Objetivo prioritario.
+  {
+    let ok = false
+    for (let seed = 1; seed < 40 && !ok; seed++) {
+      const { x } = rig(seed, { stage: 4, atk: 0.001, hp: 1e6 })
+      if (x.waitingCount < 2) continue
+      run(x, 4)
+      ok = x.toggleLock(2) && x.isLocked(2) && !x.isLocked(1)
+      x.splash(x.hpAt(2) * 0.3)
+      ok &&= x.waitingHp(2) < 0.72 && x.waitingHp(1) === 1
+      ok &&= !x.toggleLock(2) && x.toggleLock(2)
+      const base = x.event
+      x.state.eventsDone = 2
+      x.prepare(base)
+      ok &&= base.hp < base.maxHp && base.status.slow > 0 && !x.isLocked(1)
+      if (!ok) break
+    }
+    check('objetivo prioritario: recibe la salpicadura y llega debilitado', ok)
+  }
+
+  // Registro táctico y su lectura.
+  {
+    const { w, x } = rig(41, { stage: 6, atk: 60, hp: 1e6 })
+    let guard = 0
+    while (x.state.report === null && guard++ < 4000) {
+      x.squad.hp = x.squad.stats.maxHp
+      if (x.event.active) x.event.hp = Math.min(x.event.hp, 1)
+      w.update(0.05)
+    }
+    const r = x.state.report
+    check('completar deja registro con consejo', r !== null && r.won && r.share > 0 && r.share <= 100 && r.tip !== null, JSON.stringify(r))
+    w.setStance('vet', 'tactical')
+    const g = parseSaveText(saveText(w))
+    check('modos y registro sobreviven al guardado', g.expedition.stances.vet === 'tactical' && g.expedition.stances.tracker === 'standard' && JSON.stringify(g.expedition.report) === JSON.stringify(r))
+    const junk = JSON.parse(saveText(w))
+    for (const bad of [null, 7, 'x', [], { tracker: 9 }, { biome: 'fern_valley', pulse: 'laser' }]) {
+      junk.expedition.stances = bad
+      junk.expedition.report = bad
+      junk.expedition.amberShards = bad
+      junk.expedition.domeUsed = bad
+      const p = parseSaveText(JSON.stringify(junk))
+      if (p === null || p.expedition.report !== null || p.expedition.stances.tracker !== 'standard' || p.expedition.amberShards !== (bad === 7 ? 7 : 0) || p.expedition.domeUsed) {
+        check(`campos tácticos dañados (${JSON.stringify(bad)})`, false)
+      }
+    }
+    delete junk.expedition.stances
+    delete junk.expedition.report
+    check('una partida anterior carga con el modo estándar', parseSaveText(JSON.stringify(junk))?.expedition.stances.ranger === 'standard')
+  }
+}
+
 // ---------------------------------------------------------------- 8. textos dinámicos
 section('8. Textos con clave numérica o de catálogo (5 idiomas)')
 {
@@ -274,6 +540,10 @@ section('8. Textos con clave numérica o de catálogo (5 idiomas)')
     'diálogos': m.SPECIALIST_IDS.flatMap((s) => upTo(6, (n) => `banter.${s}.${n}`)),
     'objetos únicos': m.UNIQUE_DEFS.flatMap((d) => [`unique.${d.id}.name`, `unique.${d.id}.text`]),
     'muestras': m.SAMPLE_KINDS.map((k) => `sample.${k}`),
+    'pulsos y familias': [...m.PULSE_KINDS.map((k) => `pulse.${k}`), ...m.DINO_FAMILIES.map((f) => `family.${f}`)],
+    'modos de disparo': m.SPECIALIST_IDS.flatMap((s) => m.STANCES.flatMap((x) => [`stance.${s}.${x}.name`, `stance.${s}.${x}.hint`])),
+    'estados alterados': m.STATUS_IDS.map((k) => `status.${k}`),
+    'eventos de oleada': [...m.WAVE_EVENT_KINDS, 'fever'].flatMap((k) => [`wave.${k}.name`, `wave.${k}.text`]),
     'esqueletos': m.SKELETON_IDS.map((k) => `skeleton.bonus.${m.SKELETON_BONUS[k]}`),
   }
   for (const [name, keys] of Object.entries(families)) {

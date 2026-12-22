@@ -1,5 +1,9 @@
-import { ANCESTRAL, BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, FIELD_SUPPLIES, PERFECT_CALM, REPUTATION, TACTICS, TEMPERAMENT, WAVE_VIEW, DESTINATION } from './config'
-import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, Squad, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
+import { ANCESTRAL, BAIT, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FEVER, FIELD_SUPPLIES, PERFECT_CALM, REPUTATION, STANCE, STATUS, TACTICS, TARGET_LOCK, TEMPERAMENT, WAVE_EVENTS, WAVE_VIEW, DESTINATION } from './config'
+import { affinityMult, affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
+import { StatusSet } from './combat/Status'
+import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
+import { duoPartner, isDuoLevel, type WaveEventKind } from './combat/WaveEvents'
+import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, Squad, squadDps, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
 import { useSupply, type SuppliesState } from './combat/FieldSupplies'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
 import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, type BodySize, type Diet, type SpeciesDef, type SpeciesId } from './speciesCatalog'
@@ -49,7 +53,8 @@ export interface TrailEvent {
   elite: boolean
   boss: boolean
   affix: EnemyAffix
-  stun: number
+  /** (L4·3) Estados alterados (objeto propio, reciclado). */
+  readonly status: StatusSet
   sedate: number
   /** Ataque cargado del Jefe: segundos restantes del aviso (−1 = sin carga). */
   charge: number
@@ -78,6 +83,27 @@ export interface TrailEvent {
   darted: boolean
   /** (L3·27) Variante Ancestral (Sima Geotérmica o modificador semanal): más dura, más ADN y fondos. */
   ancestral: boolean
+  /** (L4·4) Emboscada Aérea: cae en picado y abre con un golpe telegrafiado (se apaga tras darlo). */
+  ambush: boolean
+  /** (L4·4) Cae en picado mientras se acerca (solo presentación). */
+  diving: boolean
+  /** (L4·4) Botín extra del evento de oleada (fracción de fondos). */
+  bounty: number
+  /** (L4·7) Portador de la Fiebre de Ámbar: huye sin atacar. */
+  fever: boolean
+}
+
+/** (L4·5) Cría perdida detrás de su adulto. */
+export interface LostCalf {
+  /** `waiting`: asustada; `saved`: corre hacia el equipo; `gone`: se marcha. */
+  state: 'none' | 'waiting' | 'saved' | 'gone'
+  species: SpeciesId
+  /** Segundos que quedan (empieza a contar al trabar combate). */
+  left: number
+  /** Salida de escena: s restantes. */
+  leave: number
+  /** Centro en la franja (px). */
+  x: number
 }
 
 /**
@@ -172,6 +198,14 @@ export interface ExpeditionState {
   destination: DestinationKind
   /** (L3·27) Sima Geotérmica abierta (Crónica completa o 1 Nueva Reserva); no se pierde nunca. */
   riftOpen: boolean
+  /** (L4·2) Modo de disparo de cada especialista. */
+  stances: StanceState
+  /** (L4·8) El Domo de Emergencia ya se usó en esta expedición. */
+  domeUsed: boolean
+  /** (L4·7) Esquirlas de ámbar reunidas para el próximo Huevo de Ámbar. */
+  amberShards: number
+  /** (L4·10) Último Registro Táctico. */
+  report: TacticalReport | null
 }
 
 /** (L3·ajuste) Destinos: Guarida del Apex, Hábitat del Apex y Base de investigación abandonada. */
@@ -208,8 +242,8 @@ export type ExpeditionOutcome =
   | { type: 'stage'; stage: number }
   | { type: 'complete'; biome: PlayableBiomeId; level: number; funds: number; xp: number }
   // ---- combate
-  | { type: 'hit'; amount: number; crit: boolean; x: number; onSquad: boolean }
-  | { type: 'defeated'; species: SpeciesId; elite: boolean; boss: boolean; rare: boolean; ancestral: boolean; funds: number; dna: number; xp: number; x: number; by: SpecialistId }
+  | { type: 'hit'; amount: number; crit: boolean; x: number; onSquad: boolean; effect: AffinityEffect }
+  | { type: 'defeated'; species: SpeciesId; elite: boolean; boss: boolean; rare: boolean; ancestral: boolean; funds: number; dna: number; xp: number; x: number; by: SpecialistId; /** (L4·6) Dúo: 0 = Jefe normal, 1 = cae el primero, 2 = cae el último. */ duo: 0 | 1 | 2 }
   | { type: 'ultimate'; id: SpecialistId; x: number }
   | { type: 'squadDown'; levelDown: boolean }
   | { type: 'parried'; x: number }
@@ -219,6 +253,17 @@ export type ExpeditionOutcome =
   | { type: 'combo'; combo: ComboId; a: SpecialistId; b: SpecialistId; x: number }
   | { type: 'momentum'; n: number }
   | { type: 'destination'; kind: DestinationKind; rations: number; wood: number; stone: number; funds: number; supply: boolean; egg: SpeciesId | null }
+  // ---- (L4) combate táctico avanzado
+  | { type: 'miss'; x: number }
+  | { type: 'overload'; amount: number; x: number }
+  | { type: 'deepSedation'; x: number }
+  | { type: 'waveEvent'; kind: WaveEventKind; species: SpeciesId }
+  | { type: 'calf'; saved: boolean; species: SpeciesId; x: number }
+  | { type: 'dome' }
+  | { type: 'feverStart'; species: SpeciesId }
+  | { type: 'feverDrop'; funds: number; x: number }
+  | { type: 'feverEnd'; won: boolean; species: SpeciesId; funds: number; shards: number; egg: SpeciesId | null; x: number }
+  | { type: 'report'; report: TacticalReport }
 
 export function newExpeditionState(): ExpeditionState {
   return {
@@ -241,6 +286,10 @@ export function newExpeditionState(): ExpeditionState {
     momentum: 0,
     destination: 'cave',
     riftOpen: false,
+    stances: newStances(),
+    domeUsed: false,
+    amberShards: 0,
+    report: null,
   }
 }
 
@@ -263,15 +312,17 @@ export const QUEUE_GAP = 70
 /** Distancia (centro a centro) a la que se detiene un dinosaurio frente al líder, por tamaño. */
 const STOP_GAP: Readonly<Record<BodySize, number>> = { small: 58, medium: 76, large: 98, huge: 114 }
 const MAX_QUEUE = 4
+const SIZE_ORDER: readonly BodySize[] = ['small', 'medium', 'large', 'huge']
 
 export class ExpeditionSystem {
   /** Enemigo en curso. Un solo objeto reciclado: sin asignaciones por frame. */
   readonly event: TrailEvent = {
     kind: 'encounter', x: 0, species: 'triceratops', progress: 0, calm: 0, stress: 0, calmNeeded: 100,
     photoTimer: 0, pose: 'idle', poseTimer: 0, flared: false, amber: false, rareVariant: false, active: false,
-    hp: 1, maxHp: 1, shield: 0, maxShield: 0, atk: 1, elite: false, boss: false, affix: 'none', stun: 0, sedate: 0,
+    hp: 1, maxHp: 1, shield: 0, maxShield: 0, atk: 1, elite: false, boss: false, affix: 'none', status: new StatusSet(), sedate: 0,
     charge: -1, chargeCd: 0, shieldCd: 0, attackT: 0, hitFlash: 0, subdue: -1, curious: 0, curiousCd: 0, perfect: false,
     unleashed: false, ram: false, ramFollow: -1, haste: false, sporeT: 0, darted: false, ancestral: false,
+    ambush: false, diving: false, bounty: 0, fever: false,
   }
   /** (L3·25/27/29) Modificadores activos (los rellena GameWorld; objeto reutilizado). */
   readonly mods: ExpeditionMods = { diet: null, eliteMult: 1, enemyHpMult: 1, enemyAtkMult: 1, lootMult: 1, ancestral: false, migrant: null, migrantBiome: null }
@@ -296,8 +347,28 @@ export class ExpeditionSystem {
   /** Distancia inicial y duración de la transición en curso (tiempo constante aunque la distancia cambie). */
   private approach = 1
   private approachTime = 1
-  /** Daño salpicado por el Paleontólogo al siguiente de la cola. */
-  private splashNext = 0
+  /** Daño ya sufrido por cada puesto de la cola antes de llegar al frente (salpicadura). */
+  private readonly wounds = new Float64Array(MAX_QUEUE)
+  /** (L4·4) Evento de la oleada en curso y oleadas que faltan para el próximo. */
+  waveEvent: WaveEventKind | null = null
+  private wavesToEvent: number
+  /** (L4·4) Manada Protectora: turno del escudo (true = el del frente) y s restantes. */
+  guardFront = true
+  private guardT = 0
+  /** (L4·5) Cría perdida (objeto reciclado). */
+  readonly calf: LostCalf = { state: 'none', species: 'triceratops', left: 0, leave: 0, x: 0 }
+  /** (L4·6) Dúo de Caza: el Jefe de la oleada viene en pareja; s hasta el próximo golpe de apoyo. */
+  duo = false
+  twinT = 0
+  private twinFromX = 0
+  /** (L4·7) Fiebre de Ámbar: pendiente de empezar, s restantes y último décimo de vida que soltó botín. */
+  private feverPending = false
+  feverT = 0
+  private feverMark = 1
+  /** (L4·9) Puesto de la cola marcado como objetivo prioritario (−1 = ninguno). */
+  private lockSlot = -1
+  /** (L4·10) Contadores de la expedición en curso. */
+  readonly log = new TacticalLog()
   /** Escuadrón en combate (HP, energía, buffs y proyectiles). */
   readonly squad = new Squad()
   /** Líder actual (lo fija GameWorld): su Definitiva es la que se dispara. */
@@ -336,7 +407,21 @@ export class ExpeditionSystem {
   private lastHit: SpecialistId = 'tracker'
   private readonly out: ExpeditionOutcome[] = []
 
-  constructor(public state: ExpeditionState, private readonly rng: Rng) {}
+  constructor(public state: ExpeditionState, private readonly rng: Rng) {
+    this.wavesToEvent = randInt(rng, WAVE_EVENTS.everyMin, WAVE_EVENTS.everyMax)
+  }
+
+  /** Partida cargada: se olvida lo que pasaba en la oleada anterior (los contadores empiezan de cero). */
+  reload(): void {
+    this.restartWave(false)
+    this.resetRun()
+  }
+
+  /** (L4·8/10) Nueva expedición: registro a cero. El Domo se rearma aparte (se guarda en la partida). */
+  private resetRun(): void {
+    this.log.reset()
+    this.squad.mitigated = 0
+  }
 
   get biome(): PlayableBiomeId {
     return this.state.biome
@@ -441,11 +526,18 @@ export class ExpeditionSystem {
   impulse(): 'parry' | 'counter' | 'boost' | 'perfect' | null {
     const e = this.event
     // (L3·6) El golpe cargado en curso tiene prioridad: bloquearlo.
-    if (this.hasEvent && e.active && (e.boss || e.affix === 'heavy') && e.charge >= 0) {
+    if (this.hasEvent && e.active && telegraphs(e) && e.charge >= 0) {
       e.charge = -1
       e.ramFollow = -1
       e.chargeCd = this.chargeEvery(e)
-      this.squad.perf.add('block', this.leader, e.atk * (e.boss ? COMBAT.bossChargeMult : TACTICS.heavyMult))
+      const stopped = e.atk * chargeMult(e)
+      this.squad.perf.add('block', this.leader, stopped)
+      this.squad.mitigated += stopped
+      // (L4·4) Bloquear el picado de la Emboscada Aérea deja al volador aturdido.
+      if (e.ambush) {
+        e.ambush = false
+        e.status.apply('stun', WAVE_EVENTS.ambush.parryStun)
+      }
       // (L3·6) Contragolpe: interceptar el golpe del Jefe da Adrenalina al escuadrón.
       if (e.boss) this.squad.adrenaline = TACTICS.adrenalineSeconds
       return e.boss ? 'counter' : 'parry'
@@ -509,8 +601,11 @@ export class ExpeditionSystem {
       return this.out
     }
     if (!this.hasEvent) {
-      if (this.state.eventsDone === 0) this.fillQueue()
-      this.prepare(this.event)
+      if (this.feverPending) this.prepareFever(this.event)
+      else {
+        if (this.state.eventsDone === 0) this.fillQueue()
+        this.prepare(this.event)
+      }
       this.hasEvent = true
     }
     const e = this.event
@@ -529,10 +624,12 @@ export class ExpeditionSystem {
         e.active = true
         this.walking = false
       }
-    } else {
+    } else if (e.fever) this.chase(e, dt)
+    else {
       this.walking = false
       this.fight(e, dt, p)
     }
+    this.tickCalf(dt)
     this.animatePose(e, dt)
     return this.out
   }
@@ -541,9 +638,24 @@ export class ExpeditionSystem {
   private restartWave(fromStart: boolean): void {
     if (fromStart) this.state.stage = 1
     this.state.eventsDone = 0
-    this.splashNext = 0
+    if (fromStart) {
+      this.state.domeUsed = false
+      this.resetRun()
+    }
+    this.clearWave()
+    this.feverPending = false
+    this.event.fever = false
     this.hasEvent = false
     this.walking = true
+  }
+
+  /** Olvida lo propio de una oleada: evento, cría, heridas en espera y objetivo marcado. */
+  private clearWave(): void {
+    this.wounds.fill(0)
+    this.lockSlot = -1
+    this.waveEvent = null
+    this.duo = false
+    this.calf.state = 'none'
   }
 
   /** (L3·25) Empieza la expedición de cero en la isla actual (al activar la semanal). */
@@ -573,9 +685,17 @@ export class ExpeditionSystem {
 
   /** Especies de la oleada (sin asignar: reescribe el array fijo). */
   private fillQueue(): void {
+    this.clearWave()
     if (this.isBossWave) {
       this.queue[0] = apexOf(this.state.biome, this.level)
       this.queueLen = 1
+      // (L4·6) Dúo de Caza cada 3 niveles desde el 10.
+      if (isDuoLevel(this.level)) {
+        this.duo = true
+        this.queue[1] = duoPartner(this.state.biome, this.level)
+        this.queueLen = 2
+        this.twinT = COMBAT.enemyAttackEvery * 1.5
+      }
       return
     }
     this.queueLen = Math.min(MAX_QUEUE, enemiesInWave(this.level))
@@ -590,6 +710,230 @@ export class ExpeditionSystem {
       this.queueElite[i] = elite
       this.queueAffix[i] = affix
     }
+    if (--this.wavesToEvent <= 0 && this.startWaveEvent()) this.wavesToEvent = randInt(this.rng, WAVE_EVENTS.everyMin, WAVE_EVENTS.everyMax)
+    // (L4·5) Cría perdida tras el primer dinosaurio de la oleada (no en estampidas ni emboscadas).
+    if (this.state.stage >= CALF.fromStage && this.waveEvent !== 'stampede' && this.waveEvent !== 'ambush' && this.rng() < CALF.chance) this.placeCalf()
+  }
+
+  /** (L4·4) Elige y prepara el evento de la oleada. Devuelve false si ninguno encaja en esta isla. */
+  private startWaveEvent(): boolean {
+    const diet = this.mods.diet
+    const lagoon = this.state.biome === 'coral_lagoon'
+    const small = lagoon || (diet !== null && diet !== 'herbivore') ? null : this.pickSpecies('herbivore', true)
+    const flyer = lagoon || (diet !== null && diet !== 'flyer') ? null : this.pickSpecies('flyer', false)
+    let r = randInt(this.rng, 0, 1 + (small !== null ? 1 : 0) + (flyer !== null ? 1 : 0))
+    let kind: WaveEventKind
+    if (r-- === 0) kind = 'guard'
+    else if (r-- === 0) kind = 'meteors'
+    else if (small !== null && r-- === 0) kind = 'stampede'
+    else kind = 'ambush'
+    return this.setWaveEvent(kind, kind === 'stampede' ? small : flyer)
+  }
+
+  /** Aplica un evento a la oleada recién formada (`id` = protagonista de la Estampida o la Emboscada). */
+  private setWaveEvent(kind: WaveEventKind, id: SpeciesId | null): boolean {
+    if ((kind === 'stampede' || kind === 'ambush') && id === null) return false
+    this.waveEvent = kind
+    if (kind === 'stampede' && id !== null) {
+      this.queueLen = Math.min(MAX_QUEUE, WAVE_EVENTS.stampede.count)
+      for (let i = 0; i < this.queueLen; i++) this.plain(i, id)
+    } else if (kind === 'ambush' && id !== null) this.plain(0, id)
+    else if (kind === 'guard') {
+      // Dos de la misma especie que se turnan el escudo.
+      this.queueLen = WAVE_EVENTS.guard.count
+      const pair = this.queue[0] ?? this.rollSpecies()
+      for (let i = 0; i < this.queueLen; i++) this.plain(i, pair)
+      this.guardFront = false
+      this.guardT = 0
+    }
+    this.out.push({ type: 'waveEvent', kind, species: this.queue[0] ?? 'triceratops' })
+    return true
+  }
+
+  /** Puesto de la cola sin Élite ni afijo. */
+  private plain(i: number, id: SpeciesId): void {
+    this.queue[i] = id
+    this.queueElite[i] = false
+    this.queueAffix[i] = 'none'
+  }
+
+  /** Especie de una dieta que vive aquí, al azar (con `smallest`, solo entre las de menor tamaño). */
+  private pickSpecies(diet: Diet, smallest: boolean): SpeciesId | null {
+    let rank = SIZE_ORDER.length
+    if (smallest) for (const s of ALL_SPECIES) if (s.diet === diet && this.here(s)) rank = Math.min(rank, SIZE_ORDER.indexOf(s.size))
+    let n = 0
+    for (const s of ALL_SPECIES) if (s.diet === diet && this.here(s) && (!smallest || SIZE_ORDER.indexOf(s.size) === rank)) n++
+    if (n === 0) return null
+    let k = randInt(this.rng, 0, n - 1)
+    for (const s of ALL_SPECIES) {
+      if (s.diet !== diet || !this.here(s) || (smallest && SIZE_ORDER.indexOf(s.size) !== rank)) continue
+      if (k-- === 0) return s.id
+    }
+    return null
+  }
+
+  // ---------------------------------------------------------------- (L4·5) cría perdida
+
+  private placeCalf(): void {
+    this.calf.state = 'waiting'
+    this.calf.species = this.queue[0] ?? 'triceratops'
+    this.calf.left = CALF.seconds
+    this.calf.leave = 0
+  }
+
+  /** Clic en la cría: queda a salvo al momento. */
+  saveCalf(): readonly ExpeditionOutcome[] {
+    this.out.length = 0
+    if (this.calf.state === 'waiting') this.endCalf(true)
+    return this.out
+  }
+
+  private endCalf(saved: boolean): void {
+    const c = this.calf
+    if (c.state !== 'waiting') return
+    c.state = saved ? 'saved' : 'gone'
+    c.leave = CALF.leaveSeconds
+    this.out.push({ type: 'calf', saved, species: c.species, x: Math.round(this.event.x) })
+  }
+
+  private tickCalf(dt: number): void {
+    const c = this.calf
+    if (c.state === 'none') return
+    if (c.state === 'waiting') {
+      // Pegada a la cola de su adulto.
+      c.x = this.event.x + DINO_BOX[SPECIES[c.species].size].w / 2 + CALF.gap
+      if (!this.event.active || this.event.subdue >= 0) return
+      c.left -= dt
+      if (c.left <= 0) this.endCalf(false)
+      return
+    }
+    // Al salir de escena corre hacia el equipo o se pierde entre la maleza.
+    c.x += c.state === 'saved' ? ((this.teamFrontX - c.x) * dt) / Math.max(dt, c.leave) : CALF.runSpeed * dt
+    c.leave -= dt
+    if (c.leave <= 0) c.state = 'none'
+  }
+
+  // ---------------------------------------------------------------- (L4·6/9) pareja y objetivo prioritario
+
+  /** ¿Sigue en pie el segundo Jefe del Dúo detrás del primero? */
+  get twinStanding(): boolean {
+    return this.duo && this.hasEvent && this.event.boss && this.state.eventsDone === 0
+  }
+
+  twinX(): number {
+    return this.event.x + DUO.gap
+  }
+
+  /** Marca (o desmarca) al k-ésimo dinosaurio en espera como objetivo prioritario. */
+  toggleLock(k: number): boolean {
+    if (k < 1 || k > this.waitingCount) return false
+    const slot = this.state.eventsDone + k
+    this.lockSlot = this.lockSlot === slot ? -1 : slot
+    return this.lockSlot === slot
+  }
+
+  /** ¿Es el k-ésimo en espera el objetivo prioritario? */
+  isLocked(k: number): boolean {
+    return this.lockSlot >= 0 && this.lockSlot === this.state.eventsDone + k
+  }
+
+  /** Vida (0–1) con la que llegará al frente el k-ésimo en espera. */
+  waitingHp(k: number): number {
+    const i = this.state.eventsDone + k
+    return i < this.queueLen ? 1 - (this.wounds[i] ?? 0) / this.hpAt(i) : 1
+  }
+
+  /** Vida máxima del puesto `i` de la cola (cálculo puro: sirve para dibujar barras antes de que llegue). */
+  private hpAt(i: number): number {
+    const boss = this.isBossWave
+    const elite = !boss && (this.queueElite[i] ?? false)
+    const kind = boss ? COMBAT.bossHp * (this.duo ? DUO.hp : 1) : elite ? COMBAT.eliteHp : 1
+    const event = this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.hp : this.waveEvent === 'guard' ? WAVE_EVENTS.guard.hp : 1
+    return Math.max(1, Math.round(enemyHp(this.queue[i] ?? 'triceratops', this.state.biome, this.level) * kind * event * this.mods.enemyHpMult * (this.isAncestral ? ANCESTRAL.hp : 1)))
+  }
+
+  /** Daño salpicado: al objetivo prioritario o, si no hay, al siguiente de la cola. */
+  private splash(amount: number): void {
+    const next = this.state.eventsDone + 1
+    if (next >= this.queueLen) return
+    const i = this.lockSlot >= next && this.lockSlot < this.queueLen ? this.lockSlot : next
+    // (L4·4) En su turno, el compañero de la Manada Protectora está cubierto.
+    if (this.waveEvent === 'guard' && !this.guardFront) return
+    this.wounds[i] = Math.min(this.hpAt(i) * TARGET_LOCK.woundCap, (this.wounds[i] ?? 0) + amount)
+  }
+
+  // ---------------------------------------------------------------- (L4·7) Fiebre de Ámbar
+
+  /** Un portador de ámbar pacífico entra corriendo. Reutiliza el enemigo único. */
+  private prepareFever(e: TrailEvent): void {
+    this.feverPending = false
+    this.clearWave()
+    this.queueLen = 1
+    this.plain(0, this.rollSpecies())
+    // La Bengala y la silueta del radar se reservan para el próximo dinosaurio salvaje.
+    const flare = this.flareQueued
+    this.flareQueued = false
+    this.prepare(e)
+    this.flareQueued = flare
+    e.fever = true
+    e.rareVariant = false
+    e.elite = false
+    e.maxHp = Math.max(1, Math.round(squadDps(this.squad.stats) * FEVER.killSeconds))
+    e.hp = e.maxHp
+    e.maxShield = e.shield = 0
+    e.perfect = true
+    this.feverT = FEVER.seconds
+    this.feverMark = 1
+    this.approachTime = FEVER.entrySeconds
+    this.out.push({ type: 'feverStart', species: e.species })
+  }
+
+  /** Persecución: el equipo corre detrás, el portador huye y suelta botín con cada décimo de vida. */
+  private chase(e: TrailEvent, dt: number): void {
+    this.walking = true
+    const step = FEVER.runSpeed * dt
+    this.distance += step
+    this.scrollClues(step)
+    if (e.hitFlash > 0) e.hitFlash -= dt
+    if (e.subdue >= 0) {
+      e.subdue -= dt
+      if (e.subdue < 0) this.endFever()
+      return
+    }
+    if (this.feverT <= 0) {
+      e.x += FEVER.fleeSpeed * dt
+      if (e.x > this.width + 80) this.endFever()
+      return
+    }
+    this.feverT -= dt
+    const wobble = Math.sin(this.feverT * 1.7) * 12
+    const goal = this.stopXOf(e) + FEVER.runOffset + wobble
+    e.x += Math.max(-60 * dt, Math.min(60 * dt, goal - e.x))
+    this.volley(e, dt)
+    const normal = this.killFunds(e, 1)
+    while (this.feverMark > FEVER.dropEvery && e.hp <= e.maxHp * (this.feverMark - FEVER.dropEvery)) {
+      this.feverMark -= FEVER.dropEvery
+      this.out.push({ type: 'feverDrop', funds: Math.max(1, Math.round(normal * FEVER.dropFunds)), x: Math.round(e.x) })
+    }
+    const won = e.hp <= 0
+    if (!won && this.feverT > 0) return
+    if (won) {
+      e.hp = 0
+      e.subdue = 0.4
+    }
+    this.feverT = 0
+    const s = this.state
+    const shards = won ? randInt(this.rng, FEVER.shardsMin, FEVER.shardsMax) : FEVER.shardsFled
+    s.amberShards += shards
+    const egg = s.amberShards >= FEVER.shardsPerEgg ? this.rareSpecies() : null
+    if (egg !== null) s.amberShards -= FEVER.shardsPerEgg
+    this.out.push({ type: 'feverEnd', won, species: e.species, funds: won ? Math.round(normal * FEVER.winFunds) : 0, shards, egg, x: Math.round(e.x) })
+  }
+
+  private endFever(): void {
+    this.event.fever = false
+    this.hasEvent = false
+    this.walking = true
   }
 
   /** Puesto fijo k (k ≥ 1) de la cola de espera. */
@@ -609,6 +953,14 @@ export class ExpeditionSystem {
     const rem = Math.max(0, e.x - this.stopXOf(e))
     if (this.entering) return slot + rem
     return slot + this.waitGap * Math.min(1, rem / this.approach)
+  }
+
+  /** (L4·4) Altura extra (px) de la Emboscada Aérea mientras cae en picado. */
+  get diveHeight(): number {
+    const e = this.event
+    if (!e.diving || !this.hasEvent) return 0
+    const p = Math.max(0, Math.min(1, (e.x - this.stopXOf(e)) / this.approach))
+    return WAVE_EVENTS.ambush.dive * p
   }
 
   /** Cuántos dinosaurios de la oleada esperan detrás del actual (se dibujan a la derecha). */
@@ -643,25 +995,34 @@ export class ExpeditionSystem {
     this.packNext = false
     e.sporeT = TACTICS.sporesEvery * 0.5
     e.ancestral = this.isAncestral
-    e.darted = e.boss && this.supplies !== null && useSupply(this.supplies, 'darts')
+    // Los Dardos de Ámbar duran todo el combate contra el Jefe: también para el segundo del Dúo.
+    if (!(this.duo && s.eventsDone > 0)) e.darted = e.boss && this.supplies !== null && useSupply(this.supplies, 'darts')
     this.squad.camouflaged = e.affix === 'chameleon'
     this.squad.slowed = false
     const anc = e.ancestral ? ANCESTRAL : null
-    const hpMult = (e.boss ? COMBAT.bossHp : e.elite ? COMBAT.eliteHp : 1) * this.mods.enemyHpMult * (anc ? anc.hp : 1)
-    const atkMult = (e.boss ? COMBAT.bossAtk : e.elite ? COMBAT.eliteAtk : 1) * this.mods.enemyAtkMult * (anc ? anc.atk : 1)
-    e.maxHp = Math.round(enemyHp(id, s.biome, level) * hpMult)
-    e.hp = Math.max(1, e.maxHp - Math.round(this.splashNext))
-    this.splashNext = 0
+    const locked = this.lockSlot === s.eventsDone && s.eventsDone > 0
+    if (this.lockSlot <= s.eventsDone) this.lockSlot = -1
+    const eventAtk = this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.atk : 1
+    const atkMult = (e.boss ? COMBAT.bossAtk * (this.duo ? DUO.atk : 1) : e.elite ? COMBAT.eliteAtk : 1) * this.mods.enemyAtkMult * (anc ? anc.atk : 1) * eventAtk * (locked ? 1 - TARGET_LOCK.atk : 1)
+    e.maxHp = this.hpAt(s.eventsDone)
+    e.hp = Math.max(1, e.maxHp - Math.round(this.wounds[s.eventsDone] ?? 0))
+    e.bounty = this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.funds : this.waveEvent === 'guard' ? WAVE_EVENTS.guard.funds : 0
+    e.fever = false
+    // (Si la Bengala cambió al protagonista por uno de tierra, no hay picado.)
+    e.ambush = e.diving = this.waveEvent === 'ambush' && s.eventsDone === 0 && SPECIES[id].diet === 'flyer'
+    if (s.eventsDone === 0 && this.calf.state === 'waiting') this.calf.species = id
     e.atk = enemyAtk(id, s.biome, level) * atkMult * (e.affix === 'frenzy' ? 1 + COMBAT.frenzyAtk : 1) * (1 + this.weatherEnemyAtk) * TEMPERAMENT[TEMPERAMENT_OF[id]].atk
     e.curious = 0
     e.curiousCd = randRange(this.rng, PERFECT_CALM.firstMin, PERFECT_CALM.firstMax)
     e.perfect = false
     e.maxShield = e.affix === 'current' ? Math.round(e.maxHp * COMBAT.currentShield) : e.boss && level >= COMBAT.bossShieldFrom ? Math.round(e.maxHp * COMBAT.bossShield) : 0
     e.shield = e.maxShield
-    e.stun = 0
+    e.status.reset()
+    // (L4·9) El objetivo prioritario llega ralentizado.
+    if (locked) e.status.apply('slow', TARGET_LOCK.slowSeconds)
     e.sedate = 0
     e.charge = -1
-    e.chargeCd = this.chargeEvery(e)
+    e.chargeCd = e.ambush ? WAVE_EVENTS.ambush.delay : this.chargeEvery(e)
     e.shieldCd = COMBAT.bossShieldEvery
     e.attackT = COMBAT.enemyAttackEvery
     e.hitFlash = 0
@@ -679,8 +1040,10 @@ export class ExpeditionSystem {
     const stopX = this.stopXOf(e)
     this.entering = s.eventsDone === 0
     e.x = this.entering ? Math.max(this.width + 30, stopX + QUEUE_GAP) : Math.max(prevX, this.slotX(1), stopX + QUEUE_GAP)
+    // (L4·6) El segundo Jefe del Dúo avanza desde donde estaba, no desde la cola.
+    if (this.duo && s.eventsDone > 0) e.x = Math.max(this.twinFromX, stopX + 1)
     this.approach = Math.max(1, e.x - stopX)
-    this.approachTime = this.entering ? WAVE_VIEW.entrySeconds : COMBAT.transition
+    this.approachTime = (this.entering ? WAVE_VIEW.entrySeconds : COMBAT.transition) * (this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.time : 1)
   }
 
   private stopXOf(e: TrailEvent): number {
@@ -771,7 +1134,14 @@ export class ExpeditionSystem {
     const st = sq.stats
     const lagoon = this.state.biome === 'coral_lagoon'
     const crit = this.rng() < sq.critNow
+    const tactical = this.state.stances[id] === 'tactical'
     let dmg = st.atk[id] * COMBAT.role[id][0] * mult * (1 + (this.mastery[e.species] ?? 0))
+    // (L4·1) Afinidad del pulso con la familia del dinosaurio.
+    const pulse = pulseOf(id, this.state.stances[id])
+    const effect = affinityOf(e.species, pulse)
+    dmg *= affinityMult(effect)
+    // (L4·2) Escáner Focalizado: más daño a Jefes.
+    if (tactical && id === 'paleontologist' && e.boss) dmg *= 1 + STANCE.scanBoss
     // (L2·20) El especialista que mejor lee el temperamento de la especie rinde más.
     if (TEMPERAMENT[TEMPERAMENT_OF[e.species]].best === id) dmg *= 1 + TEMPERAMENT.bestBonus
     if (SPECIES[e.species].diet === 'flyer') dmg *= 1 + st.airDmg
@@ -788,19 +1158,60 @@ export class ExpeditionSystem {
       dmg -= absorbed
     }
     e.hp -= dmg
+    e.status.hurt(dmg)
+    this.log.add(pulse, dmg, effect)
     e.hitFlash = 0.07
     sq.perf.add('dmg', id, dmg)
     this.lastHit = id
     // (L3·4) El Veterinario o el Guardabosques disipan la Nube de Esporas.
     if (sq.slowed && (id === 'vet' || id === 'ranger')) sq.slowed = false
-    sq.addEnergy(COMBAT.energyPerHit)
+    sq.addEnergy(COMBAT.energyPerHit * (this.waveEvent === 'meteors' ? 1 + WAVE_EVENTS.meteors.perHit : 1))
     const x = Math.round(e.x)
-    if (id === 'tracker' && crit) e.stun = Math.max(e.stun, COMBAT.stunOnCrit)
-    if (id === 'vet') e.sedate = COMBAT.sedateSeconds
-    if (id === 'paleontologist' && this.state.eventsDone + 1 < this.queueLen) this.splashNext += dmg * COMBAT.splash
-    const kind: ShotKind = id === 'tracker' ? (lagoon ? 'harpoon_bubble' : crit ? 'shock_arc' : 'dart') : id === 'vet' ? 'dart' : id === 'photographer' ? 'camera_flash' : 'sonic_wave'
-    sq.fire(kind, SPECIALIST_IDS.indexOf(id), x, 0, crit)
-    this.out.push({ type: 'hit', amount: Math.max(1, Math.round(dmg)), crit, x, onSquad: false })
+    if (!e.fever) this.afflict(id, tactical, crit, x)
+    if (id === 'paleontologist' && !tactical) this.splash(dmg * COMBAT.splash)
+    sq.fire(tactical ? TACTICAL_SHOT[id] : id === 'tracker' ? (lagoon ? 'harpoon_bubble' : crit ? 'shock_arc' : 'dart') : STANDARD_SHOT[id], SPECIALIST_IDS.indexOf(id), x, 0, crit)
+    this.out.push({ type: 'hit', amount: Math.max(1, Math.round(dmg)), crit, x, onSquad: false, effect })
+  }
+
+  /** (L4·3) Estados que deja cada herramienta según el modo de disparo. */
+  private afflict(id: SpecialistId, tactical: boolean, crit: boolean, x: number): void {
+    const e = this.event
+    const st = e.status
+    switch (id) {
+      case 'tracker':
+        if (crit) st.apply('stun', COMBAT.stunOnCrit)
+        if (tactical) st.apply('slow', STANCE.netSlow)
+        break
+      case 'vet':
+        // La Crioterapia cura más, pero no seda.
+        if (tactical) break
+        e.sedate = COMBAT.sedateSeconds
+        if (st.dose()) this.out.push({ type: 'deepSedation', x })
+        break
+      case 'photographer':
+        if (tactical) st.apply('disorient', STANCE.strobeDisorient)
+        else if (crit) st.apply('disorient', STATUS.disorientOnCrit)
+        break
+      case 'paleontologist':
+        break
+      case 'ranger':
+        if (tactical || crit) st.apply('static', STATUS.staticSeconds)
+        break
+    }
+  }
+
+  /** Ataques automáticos del escuadrón, cada uno a su ritmo y en su modo. */
+  private volley(e: TrailEvent, dt: number): void {
+    const sq = this.squad
+    const aps = sq.stats.aps * sq.apsMult
+    for (const id of SPECIALIST_IDS) {
+      sq.timers[id] -= dt * aps
+      if (sq.timers[id] > 0) continue
+      const tactical = this.state.stances[id] === 'tactical'
+      sq.timers[id] += 1 / (COMBAT.role[id][1] * (tactical ? STANCE.aps[id] : 1))
+      this.attack(id, tactical ? STANCE.dmg[id] : 1)
+      if (e.hp <= 0) break
+    }
   }
 
   private fight(e: TrailEvent, dt: number, p: TeamPowers): void {
@@ -814,8 +1225,19 @@ export class ExpeditionSystem {
       if (e.subdue < 0) this.finishEvent()
       return
     }
-    if (e.stun > 0) e.stun -= dt
+    this.log.seconds += dt
+    // (L4·3) Estados alterados; la Sobrecarga Estática atraviesa el escudo al estallar.
+    const burst = e.status.tick(dt)
+    if (burst > 0) {
+      e.hp -= burst
+      e.hitFlash = 0.07
+      sq.perf.add('dmg', 'ranger', burst)
+      this.log.add(pulseOf('ranger', this.state.stances.ranger), burst, 0)
+      this.out.push({ type: 'overload', amount: Math.max(1, Math.round(burst)), x })
+    }
     if (e.sedate > 0) e.sedate -= dt
+    if (this.waveEvent === 'meteors') sq.addEnergy(WAVE_EVENTS.meteors.perSecond * dt)
+    if (this.waveEvent === 'guard') this.tickGuard(e, dt)
     // (L2·21) Ventana curiosa en raros/legendarios y especies curiosas (no en el tick oculto de 1 Hz).
     if (e.curious > 0) e.curious -= dt
     else if (this.windows && !e.perfect && curiousEligible(e.species)) {
@@ -844,85 +1266,120 @@ export class ExpeditionSystem {
       }
     }
     // Ataques del escuadrón (los 4 a la vez, cada uno a su ritmo).
-    const aps = st.aps * sq.apsMult
-    for (const id of SPECIALIST_IDS) {
-      sq.timers[id] -= dt * aps
-      if (sq.timers[id] > 0) continue
-      sq.timers[id] += 1 / COMBAT.role[id][1]
-      this.attack(id)
-      if (e.hp <= 0) break
-    }
+    if (e.hp > 0) this.volley(e, dt)
     // Veterinario: cura periódica. Fotógrafo: flash de punto débil y fotos para el Álbum.
     sq.healTimer -= dt
     if (sq.healTimer <= 0) {
       sq.healTimer = COMBAT.vetHealEvery
-      const healed = sq.heal(COMBAT.vetHeal + st.regen * 0.25)
+      const healed = sq.heal((COMBAT.vetHeal + st.regen * 0.25) * (this.state.stances.vet === 'tactical' ? 1 + STANCE.cryoHeal : 1))
       if (sq.slowed) sq.slowed = false
       if (healed > 0.5) this.out.push({ type: 'heal', amount: Math.round(healed) })
     }
     sq.flashTimer -= dt
     if (sq.flashTimer <= 0) {
       sq.flashTimer = COMBAT.weakSpotEvery
-      sq.weakSpot = COMBAT.weakSpotSeconds
+      const strobe = this.state.stances.photographer === 'tactical'
+      sq.weakSpot = COMBAT.weakSpotSeconds * (strobe ? STANCE.strobeWeakSpot : 1)
       // (L3·4) El flash del Fotógrafo revela la Piel Camaleónica.
       sq.camouflaged = false
       const poseMult = e.pose === 'roar' ? 1.6 : e.pose === 'eat' ? 1.3 : 1
-      const value = Math.round(EXPEDITION.photoFundsBase * p.photographer * poseMult * p.photoMult * (1 + (this.level - 1) * 0.15) * rarityMult(e.species))
+      const value = Math.round(EXPEDITION.photoFundsBase * p.photographer * poseMult * p.photoMult * (1 + (this.level - 1) * 0.15) * rarityMult(e.species) * (strobe ? STANCE.strobePhoto : 1))
       this.out.push({ type: 'photo', species: e.species, value, pose: e.pose, x, rare: e.rareVariant })
     }
     // Definitiva automática del líder.
     if (sq.autoUltimate && sq.energy >= COMBAT.energyMax && e.hp > 0) this.ultimate()
     if (e.hp <= 0) return this.subdue(e)
     // Ataques del enemigo (el aturdimiento los detiene).
-    if (e.stun <= 0) this.enemyTurn(e, dt)
+    if (e.status.stun <= 0 && e.status.deep <= 0) this.enemyTurn(e, dt)
+    if (this.twinStanding) this.twinTurn(dt)
+    // (L4·8) Domo de Emergencia: también frena el golpe que habría tumbado al escuadrón.
+    if (!this.state.domeUsed && sq.hp < st.maxHp * DOME.at) this.deployDome()
     if (sq.hp <= 0) this.squadDown(e)
   }
 
-  private enemyTurn(e: TrailEvent, dt: number): void {
+  /** (L4·8) Una vez por expedición: escudo del 25 % de la vida durante 6 s. */
+  private deployDome(): void {
     const sq = this.squad
+    this.state.domeUsed = true
+    sq.hp = Math.max(1, sq.hp)
+    sq.raiseShield(sq.stats.maxHp * DOME.shield, DOME.seconds, 'ranger')
+    sq.dome = DOME.seconds
+    this.out.push({ type: 'dome' })
+  }
+
+  /** (L4·4) Manada Protectora: el escudo pasa de uno a otro mientras los dos sigan en pie. */
+  private tickGuard(e: TrailEvent, dt: number): void {
+    if (this.state.eventsDone + 1 >= this.queueLen) return
+    this.guardT -= dt
+    if (this.guardT > 0) return
+    this.guardFront = !this.guardFront
+    this.guardT = WAVE_EVENTS.guard.turn
+    e.maxShield = Math.max(1, Math.round(e.maxHp * WAVE_EVENTS.guard.shield))
+    e.shield = this.guardFront ? e.maxShield : 0
+  }
+
+  /** (L4·6) El segundo Jefe del Dúo apoya a contratiempo. */
+  private twinTurn(dt: number): void {
+    this.twinT -= dt
+    if (this.twinT > 0) return
+    this.twinT += COMBAT.enemyAttackEvery
+    const d = this.squad.takeHit(this.event.atk * DUO.support, true)
+    this.out.push({ type: 'hit', amount: Math.round(d), crit: false, x: this.teamFrontX, onSquad: true, effect: 0 })
+  }
+
+  /** (L4·3) Un golpe contra el escuadrón: si está desorientado, puede fallar. */
+  private strike(e: TrailEvent, raw: number, crit: boolean): void {
+    if (e.status.disorient > 0 && this.rng() < STATUS.disorientMiss) {
+      this.squad.mitigated += raw
+      this.out.push({ type: 'miss', x: Math.round(e.x) })
+      return
+    }
+    const d = this.squad.takeHit(raw, e.boss)
+    this.out.push({ type: 'hit', amount: Math.round(d), crit, x: this.teamFrontX, onSquad: true, effect: 0 })
+  }
+
+  private enemyTurn(e: TrailEvent, dt: number): void {
     const x = Math.round(e.x)
+    // (L4·3) Ralentizado: prepara los golpes más despacio (el aviso ya empezado no se alarga).
+    const pace = dt * (e.status.slow > 0 ? 1 - STATUS.slow : 1)
     const atk = e.atk * (e.sedate > 0 ? 1 - COMBAT.sedate : 1)
     // (L3·1) Segundo golpe de la embestida doble.
     if (e.ramFollow >= 0) {
       e.ramFollow -= dt
-      if (e.ramFollow < 0) {
-        const d = sq.takeHit(atk * COMBAT.bossChargeMult * TACTICS.ramSecond, true)
-        this.out.push({ type: 'hit', amount: Math.round(d), crit: true, x: this.teamFrontX, onSquad: true })
-      }
+      if (e.ramFollow < 0) this.strike(e, atk * COMBAT.bossChargeMult * TACTICS.ramSecond, true)
     }
     const heavy = e.affix === 'heavy'
-    if (e.boss || heavy) {
+    if (telegraphs(e)) {
       if (e.charge >= 0) {
         e.charge -= dt
         if (e.charge < 0) {
           // Golpe cargado: lo absorben DEF, escudo y curación (o se bloquea con un clic a tiempo).
-          const d = sq.takeHit(atk * (heavy ? TACTICS.heavyMult : COMBAT.bossChargeMult), e.boss)
+          this.strike(e, atk * chargeMult(e), true)
+          e.ambush = false
           e.chargeCd = this.chargeEvery(e)
           if (e.ram) e.ramFollow = 0.35
           e.pose = 'roar'
           e.poseTimer = 1
-          this.out.push({ type: 'hit', amount: Math.round(d), crit: true, x: this.teamFrontX, onSquad: true })
         }
         return
       }
-      e.chargeCd -= dt
+      e.chargeCd -= pace
       if (e.chargeCd <= 0) {
-        e.charge = heavy ? TACTICS.heavyTime : COMBAT.bossChargeTime
+        e.charge = e.ambush ? WAVE_EVENTS.ambush.warn : heavy ? TACTICS.heavyTime : COMBAT.bossChargeTime
         this.out.push({ type: 'charge', x })
         return
       }
       // (L3·4) Carga Pesada: solo golpea con el ataque telegrafiado.
       if (heavy) return
     }
-    e.attackT -= dt
+    e.attackT -= pace
     if (e.attackT > 0) return
     e.attackT += COMBAT.enemyAttackEvery * (e.haste ? 1 - TACTICS.packCallAps : 1)
-    const d = sq.takeHit(atk, e.boss)
+    this.strike(e, atk, false)
     if (e.pose !== 'roar') {
       e.pose = 'roar'
       e.poseTimer = 0.6
     }
-    this.out.push({ type: 'hit', amount: Math.round(d), crit: false, x: this.teamFrontX, onSquad: true })
   }
 
   /** Definitiva del líder (la energía debe estar llena). */
@@ -953,19 +1410,19 @@ export class ExpeditionSystem {
     switch (id) {
       case 'tracker':
         // Red de Choque Masiva: daño masivo + aturdimiento.
-        e.stun = COMBAT.ultNetStun * power
+        e.status.apply('stun', COMBAT.ultNetStun * power)
         this.attack('tracker', (COMBAT.ultNetDamage / COMBAT.role.tracker[0]) * power)
         break
       case 'vet':
         // Protocolo de Emergencia: cura 35 % + escudo temporal.
         sq.heal(COMBAT.ultHeal * power)
-        sq.shield = sq.stats.maxHp * COMBAT.ultShield * power
-        sq.shieldTime = COMBAT.ultShieldSeconds
+        sq.raiseShield(sq.stats.maxHp * COMBAT.ultShield * power, COMBAT.ultShieldSeconds, 'vet')
         sq.slowed = false
         break
       case 'photographer':
         // Flash Estroboscópico: 5 s de críticos garantizados y fondos ×1,5.
         sq.strobe = COMBAT.ultStrobeSeconds * power
+        e.status.apply('disorient', STATUS.disorientUlt)
         sq.camouflaged = false
         break
       case 'paleontologist':
@@ -973,12 +1430,12 @@ export class ExpeditionSystem {
         e.shield = 0
         sq.doubleDna = true
         this.attack('paleontologist', (COMBAT.ultQuakeDamage / COMBAT.role.paleontologist[0]) * power)
-        this.splashNext += atk * COMBAT.ultQuakeDamage * COMBAT.splash * power
+        this.splash(atk * COMBAT.ultQuakeDamage * COMBAT.splash * power)
         break
       case 'ranger':
         // (F5·38) Perímetro Seguro: el grupo recibe la mitad de daño y el objetivo queda aturdido.
         sq.perimeter = COMBAT.perimeterSeconds * power
-        e.stun = COMBAT.ultNetStun * 0.5 * power
+        e.status.apply('stun', COMBAT.ultNetStun * 0.5 * power)
         sq.slowed = false
         this.attack('ranger', power)
         break
@@ -1003,6 +1460,13 @@ export class ExpeditionSystem {
     this.out.push({ type: 'unleashed', ram: e.ram, x: Math.round(e.x) })
   }
 
+  /** Fondos por someter al dinosaurio en curso (`mult` = Élite, Jefe…). */
+  private killFunds(e: TrailEvent, mult: number): number {
+    const level = this.level
+    const loot = this.mods.lootMult * (e.ancestral ? ANCESTRAL.funds : 1)
+    return COMBAT.fundsBase * (1 + 0.35 * (level - 1)) * (DIFFICULTY_CURVE.biome[this.state.biome] ?? 1) * rarityMult(e.species) * mult * (1 + COMBAT.photoFunds) * (this.squad.strobe > 0 ? COMBAT.ultStrobeFunds : 1) * loot
+  }
+
   private subdue(e: TrailEvent): void {
     const s = this.state
     const sq = this.squad
@@ -1012,17 +1476,20 @@ export class ExpeditionSystem {
     s.rescues++
     const level = this.level
     const r = rarityMult(e.species)
-    const mult = e.boss ? 6 : e.elite ? COMBAT.eliteFunds : 1
-    const bm = DIFFICULTY_CURVE.biome[s.biome] ?? 1
-    // (L3·25/27) Botín del modificador semanal y de las variantes Ancestrales.
-    const loot = this.mods.lootMult * (e.ancestral ? ANCESTRAL.funds : 1)
-    const funds = Math.round(COMBAT.fundsBase * (1 + 0.35 * (level - 1)) * bm * r * mult * (1 + COMBAT.photoFunds) * (sq.strobe > 0 ? COMBAT.ultStrobeFunds : 1) * loot)
-    const dna = Math.max(1, Math.round(COMBAT.dnaBase * r * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (1 + COMBAT.paleoDna) * (sq.doubleDna ? 2 : 1) * (e.ancestral ? ANCESTRAL.dna : 1) * this.mods.lootMult))
-    const xp = Math.round(COMBAT.xpBase * (1 + 0.3 * (level - 1)) * (e.boss ? 5 : e.elite ? 2 : 1))
+    // (L4·6) Cada Jefe del Dúo da la mitad del botín (y entre los dos, +50 % de ADN).
+    const duo = !e.boss || !this.duo ? 0 : s.eventsDone === 0 ? 1 : 2
+    const share = duo === 0 ? 1 : DUO.share
+    // (L3·25/27) `killFunds` incluye el modificador semanal y las variantes Ancestrales; (L4·4) y el evento.
+    const funds = Math.round(this.killFunds(e, (e.boss ? 6 : e.elite ? COMBAT.eliteFunds : 1) * share * (1 + e.bounty)))
+    const dna = Math.max(1, Math.round(COMBAT.dnaBase * r * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (duo === 0 ? 1 : share * (1 + DUO.bonus)) * (1 + COMBAT.paleoDna) * (sq.doubleDna ? 2 : 1) * (e.ancestral ? ANCESTRAL.dna : 1) * this.mods.lootMult))
+    const xp = Math.round(COMBAT.xpBase * (1 + 0.3 * (level - 1)) * (e.boss ? 5 * share : e.elite ? 2 : 1))
     const x = Math.round(e.x)
     if (e.affix === 'pack_call') this.packNext = true
-    this.out.push({ type: 'defeated', species: e.species, elite: e.elite, boss: e.boss, rare: e.rareVariant, ancestral: e.ancestral, funds, dna, xp, x, by: this.lastHit })
-    if (e.boss && this.rng() < 0.25) this.out.push({ type: 'egg', species: e.species, x })
+    this.out.push({ type: 'defeated', species: e.species, elite: e.elite, boss: e.boss, rare: e.rareVariant, ancestral: e.ancestral, funds, dna, xp, x, by: this.lastHit, duo })
+    // (L4·5) Con el adulto dormido, la cría ya puede acercarse.
+    this.endCalf(true)
+    if (duo === 1) this.twinFromX = this.twinX()
+    if (e.boss && duo !== 1 && this.rng() < 0.25) this.out.push({ type: 'egg', species: e.species, x })
   }
 
   private squadDown(e: TrailEvent): void {
@@ -1033,6 +1500,8 @@ export class ExpeditionSystem {
     sq.slowed = false
     sq.adrenaline = 0
     s.escapes++
+    sq.dome = 0
+    this.log.downs++
     // (L3·7) Al caer se pierde el Ímpetu.
     if (s.momentum > 0) {
       s.momentum = 0
@@ -1040,6 +1509,8 @@ export class ExpeditionSystem {
     }
     let levelDown = false
     if (e.boss) {
+      // (L4·10) Registro Táctico de la caída.
+      this.pushReport(this.level, false)
       s.bossFails++
       if (s.bossFails >= COMBAT.bossFailsToLevelDown && s.level[s.biome] > 1) {
         s.level[s.biome]--
@@ -1050,6 +1521,13 @@ export class ExpeditionSystem {
     }
     this.out.push({ type: 'squadDown', levelDown })
     this.restartWave(levelDown)
+  }
+
+  /** (L4·10) Guarda y anuncia el Registro Táctico (GameWorld añade la mejora recomendada). */
+  private pushReport(level: number, won: boolean): void {
+    const report = this.log.report(this.state.biome, level, won, this.squad.mitigated)
+    this.state.report = report
+    this.out.push({ type: 'report', report })
   }
 
   private finishEvent(): void {
@@ -1073,6 +1551,12 @@ export class ExpeditionSystem {
     }
     // Jefe Apex vencido: nivel superado.
     const level = s.level[s.biome]
+    // (L4·10) Registro de la expedición y contadores a cero; (L4·8) el Domo vuelve a estar listo.
+    this.pushReport(level, true)
+    this.resetRun()
+    s.domeUsed = false
+    // (L4·7) Con el Ímpetu al máximo, el Jefe puede abrir la Fiebre de Ámbar.
+    this.feverPending = s.momentum >= TACTICS.momentumMax && this.rng() < FEVER.chance
     s.completed[s.biome]++
     s.clears++
     if (s.autoAdvance && s.clears >= COMBAT.clearsToAdvance) {
@@ -1120,6 +1604,20 @@ export class ExpeditionSystem {
   }
 }
 
+/** ¿Avisa de sus golpes cargados? (Jefes, Carga Pesada y el picado de la Emboscada Aérea). */
+export function telegraphs(e: TrailEvent): boolean {
+  return e.boss || e.affix === 'heavy' || e.ambush
+}
+
+function chargeMult(e: TrailEvent): number {
+  return e.ambush ? WAVE_EVENTS.ambush.mult : e.boss ? COMBAT.bossChargeMult : TACTICS.heavyMult
+}
+
+/** Disparo de cada especialista en su modo estándar (el del Explorador depende del crítico y la isla). */
+const STANDARD_SHOT: Readonly<Record<SpecialistId, ShotKind>> = { tracker: 'dart', vet: 'dart', photographer: 'camera_flash', paleontologist: 'sonic_wave', ranger: 'thermal_flare' }
+/** (L4·2) Disparo del modo táctico. */
+const TACTICAL_SHOT: Readonly<Record<SpecialistId, ShotKind>> = { tracker: 'heavy_net', vet: 'cryo_mist', photographer: 'camera_flash', paleontologist: 'scan_beam', ranger: 'static_bolt' }
+
 function rarityMult(id: SpeciesId): number {
   const r = SPECIES[id].rarity
   return r === 'legendary' ? 3 : r === 'rare' ? 2 : r === 'uncommon' ? 1.4 : 1
@@ -1149,6 +1647,11 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.momentum = posInt(o['momentum'], 0, 0, TACTICS.momentumMax)
   base.destination = isDestinationKind(o['destination']) ? o['destination'] : 'cave'
   base.riftOpen = o['riftOpen'] === true
+  // (L4) Modos de disparo, Domo, esquirlas y último registro (opcionales).
+  base.stances = parseStances(o['stances'])
+  base.domeUsed = o['domeUsed'] === true
+  base.amberShards = posInt(o['amberShards'], 0, 0, FEVER.shardsPerEgg - 1)
+  base.report = parseReport(o['report'])
   // v2: cebo, radar y silueta revelada (las partidas v1 empiezan sin ellos).
   base.bait = isBaitId(o['bait']) ? o['bait'] : null
   base.radar = posInt(o['radar'], 0, 0, 99)

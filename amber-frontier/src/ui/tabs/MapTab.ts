@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../../i18n'
-import { ATLAS, COMBAT, ENDGAME, REPUTATION } from '../../game/config'
+import { ATLAS, COMBAT, ENDGAME, REPUTATION, SPECIALIST } from '../../game/config'
 import { clock, weeklyReward } from '../../game/endgame/Endgame'
 import { CHAPTERS, DECISIONS, NOTES, parseSectorCode, SECTORS, sectorCodeText, seededSector } from '../../game/world/AtlasSystem'
 import { isleAt, MAP_H, MAP_W, MapArt } from '../../render/MapArt'
@@ -7,6 +7,7 @@ import { apexOf } from '../../game/combat/Combat'
 import { SPECIES } from '../../game/speciesCatalog'
 import { BAIT_IDS, isBiomeUnlocked } from '../../game/ExpeditionSystem'
 import { formatNumber } from '../../game/format'
+import { gearName, specialistName } from '../../game/SpecialistSystem'
 import { BIOME_IDS, BIOMES, isPlayableBiome, type BiomeId } from '../../game/world/biomes'
 import type { IconId } from '../../render/IconArt'
 import { bar, button, copyText, el, section, setDisabled, setLabel, setText } from '../dom'
@@ -63,6 +64,9 @@ const MAP_VIEWS: readonly MapView[] = ['expedition', 'atlas', 'chronicle']
 /** La vista elegida se recuerda mientras la app está abierta. */
 let currentView: MapView = 'expedition'
 
+/** (L4·10) El registro se recuerda abierto o cerrado. */
+let reportOpen = false
+
 const renderExpeditionPane: TabRender = (root, { world }) => {
   const exp = world.expedition
   const status = section(t('ui.map.current'), 'expedition')
@@ -101,6 +105,34 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
   wk.append(wkMods, wkFx, wkIsle, wkTiers, wkState, wkBtn, wkLock)
   root.append(wk)
   let lastWk = ''
+
+  // (L4·10) Registro Táctico de la última expedición (4 líneas, plegable).
+  const rep = section(t('ui.report.title'), 'scroll')
+  const repBtn = button('', () => {
+    reportOpen = !reportOpen
+    paintReport()
+  })
+  const repBody = el('div', 'tb-col tb-small')
+  const repLines = [el('div', 'tb-strong'), el('div'), el('div'), el('div')] as const
+  repBody.append(...repLines)
+  rep.append(repBtn, repBody)
+  root.append(rep)
+  function paintReport(): void {
+    setText(repBtn, t(reportOpen ? 'ui.report.hide' : 'ui.report.show'))
+    repBody.hidden = !reportOpen
+    if (!reportOpen) return
+    const r = exp.state.report
+    if (r === null) {
+      setText(repLines[0], t('ui.report.none'))
+      for (const i of [1, 2, 3] as const) setText(repLines[i], '')
+      return
+    }
+    setText(repLines[0], t(r.won ? 'ui.report.won' : 'ui.report.lost', { biome: BIOMES[r.biome].name, level: r.level, time: clock(r.seconds), downs: r.downs }))
+    setText(repLines[1], t('ui.report.pulse', { pulse: t(`pulse.${r.pulse}`), share: r.share, weak: r.weak }))
+    setText(repLines[2], t('ui.report.mitigated', { n: formatNumber(r.mitigated) }))
+    setText(repLines[3], r.tip === null ? t('ui.report.maxed') : t('ui.report.tip', { who: specialistName(r.tip.id), gear: gearName(r.tip.id, r.tip.slot, Math.min(SPECIALIST.maxGearTier, world.team.member(r.tip.id).gear[r.tip.slot] + 1)) }))
+  }
+  paintReport()
 
   // (3) Cebo: uno por expedición.
   const baitSec = section(t('ui.map.bait'), 'dna')
@@ -159,6 +191,7 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
 
   let lastWeather = ''
   return () => {
+    if (reportOpen) paintReport()
     const s = exp.state
     // Semanal.
     const ew = world.endgame.weekly

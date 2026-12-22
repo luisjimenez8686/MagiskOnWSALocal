@@ -8,11 +8,13 @@ const LAB_SKELETONS = SKELETON_IDS.length
 import { TRAIT_IDS, traitName, traitText } from '../../game/sanctuary/Genome'
 import { ParkSystem } from '../../game/ParkSystem'
 import type { GameWorld } from '../../game/GameWorld'
-import { livesIn, RARITY_COLOR, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
+import { vocalFamily, livesIn, RARITY_COLOR, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank, unlockDefeats } from '../../game/combat/Combat'
 import { bar, button, el, section } from '../dom'
+import { resistantTo, vulnerableTo } from '../../game/combat/Affinity'
+import { AFFINITY } from '../../game/config'
 import { dinoPortraitUrl, inclusionGemUrl, portraitImg } from '../portraits'
 import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
@@ -102,6 +104,8 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
         el('div', 'tb-small tb-muted', `${rarityName(def.rarity)} · ${dietName(def.diet)}`),
         // (L2·20) Temperamento y especialista que mejor lo lee.
         el('div', 'tb-small tb-muted', t('ui.album.temper', { t: temperamentName(TEMPERAMENT_OF[id]), who: t(`spec.${TEMPERAMENT[TEMPERAMENT_OF[id]].best}.name`) })),
+        // (L4·1) Afinidad táctica de su familia.
+        affinityLines(id),
         el('div', 'tb-small', t('ui.album.entry', {
           photos: entry.photos, best: Math.round(entry.bestPhoto),
           moment: t(`ui.moment.${entry.bestMoment}`), rescued: entry.rescued, hatched: entry.hatched,
@@ -383,4 +387,18 @@ function uniquesBlock(u: { count: number; has(id: string): boolean }): HTMLEleme
   }
   sec.append(grid)
   return sec
+}
+
+/** (L4·1) Familia, pulso al que es vulnerable y pulso que resiste. */
+function affinityLines(id: SpeciesId): HTMLDivElement {
+  const box = el('div', 'tb-col tb-small')
+  box.append(el('div', 'tb-strong', t('ui.affinity.title', { family: t(`family.${vocalFamily(id)}`) })))
+  const weak = vulnerableTo(id)
+  const tough = resistantTo(id)
+  const a = el('div', 'tb-row tb-good')
+  a.append(iconImg(`pulse_${weak}`), document.createTextNode(t('ui.affinity.weak', { pulse: t(`pulse.${weak}`), p: Math.round(AFFINITY.vulnerable * 100) })))
+  const b = el('div', 'tb-row tb-muted')
+  b.append(iconImg(`pulse_${tough}`), document.createTextNode(t('ui.affinity.resist', { pulse: t(`pulse.${tough}`), p: Math.round(AFFINITY.resistant * 100) })))
+  box.append(a, b)
+  return box
 }

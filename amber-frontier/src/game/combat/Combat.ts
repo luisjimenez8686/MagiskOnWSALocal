@@ -264,7 +264,7 @@ export function simulateOfflineCombat(stats: SquadStats, biome: PlayableBiomeId,
 
 // ---------------------------------------------------------------- estado del escuadrón en combate
 
-export type ShotKind = 'dart' | 'shock_arc' | 'sonic_wave' | 'camera_flash' | 'harpoon_bubble'
+export type ShotKind = 'dart' | 'shock_arc' | 'sonic_wave' | 'camera_flash' | 'harpoon_bubble' | 'heavy_net' | 'cryo_mist' | 'scan_beam' | 'thermal_flare' | 'static_bolt'
 
 /** Proyectil de presentación (pool fijo de 24, reciclado). */
 export interface Shot {
@@ -302,6 +302,13 @@ export class Squad {
   adrenaline = 0
   /** (L3·4) Ralentizado por Nube de Esporas (hasta que actúe el Veterinario o el Guardabosques). */
   slowed = false
+  /** (L4·8) Segundos restantes del Domo de Emergencia (0 = no desplegado). */
+  dome = 0
+  /** Escudo con el que empezó el escudo actual (para la barra) y quién lo puso (para el monitor). */
+  shieldMax = 1
+  private shieldBy: SpecialistId = 'vet'
+  /** (L4·10) Daño que no llegó al escuadrón en esta expedición. */
+  mitigated = 0
   /** (L3·2) Definitivas lanzadas (cada TACTICS.comboEvery hay Maniobra Coordinada). */
   ultCount = 0
   /** (L3·4) Piel Camaleónica sin marcar: el crítico se reduce. */
@@ -351,6 +358,7 @@ export class Squad {
       this.shieldTime -= dt
       if (this.shieldTime <= 0) this.shield = 0
     }
+    if (this.dome > 0) this.dome = this.shield > 0 ? Math.max(0, this.dome - dt) : 0
     for (const s of this.shots) {
       if (!s.active) continue
       s.t += dt * 4
@@ -364,6 +372,15 @@ export class Squad {
     const done = this.hp - before
     this.perf.add('heal', 'vet', done)
     return done
+  }
+
+  /** Pone un escudo temporal (nunca reduce uno mayor que ya esté puesto). */
+  raiseShield(amount: number, seconds: number, by: SpecialistId): void {
+    this.shieldTime = Math.max(this.shieldTime, seconds)
+    if (amount <= this.shield) return
+    this.shield = amount
+    this.shieldMax = Math.max(1, amount)
+    this.shieldBy = by
   }
 
   addEnergy(n: number): void {
@@ -381,8 +398,9 @@ export class Squad {
       const a = Math.min(this.shield, d)
       this.shield -= a
       d -= a
-      this.perf.add('block', 'vet', a)
+      this.perf.add('block', this.shieldBy, a)
     }
+    this.mitigated += Math.max(0, raw - d)
     this.hp = Math.max(0, this.hp - d)
     if (d > 0) this.hurt = 0.28
     return d

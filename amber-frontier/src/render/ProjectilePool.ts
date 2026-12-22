@@ -7,10 +7,11 @@ import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 
 /**
  * Pool de proyectiles del combate (24, preasignados en `Squad.shots`): dardo tranquilizante, arco de
- * choque, onda sónica, flash de cámara y burbuja de arpón (Laguna). Los sprites se hornean una vez; el
+ * choque, onda sónica, flash de cámara, burbuja de arpón (Laguna) y los de los modos tácticos (red,
+ * crioterapia, escáner, bengala y descarga estática). Los sprites se hornean una vez; el
  * dibujo solo lee el estado de cada proyectil (sin `new` ni cierres en el bucle de 30 FPS).
  */
-const SHOT_KINDS: readonly ShotKind[] = ['dart', 'shock_arc', 'sonic_wave', 'camera_flash', 'harpoon_bubble']
+const SHOT_KINDS: readonly ShotKind[] = ['dart', 'shock_arc', 'sonic_wave', 'camera_flash', 'harpoon_bubble', 'heavy_net', 'cryo_mist', 'scan_beam', 'thermal_flare', 'static_bolt']
 
 export class ProjectilePool {
   private readonly sprites: readonly HTMLCanvasElement[]
@@ -39,7 +40,7 @@ export class ProjectilePool {
     const img = this.sprites[SHOT_KINDS.indexOf(s.kind)]
     if (!img) return
     // Trayectoria: el dardo y el arpón van en arco suave; la onda y el arco, rectos.
-    const arc = s.kind === 'dart' || s.kind === 'harpoon_bubble' ? Math.sin(t * Math.PI) * 10 : 0
+    const arc = s.kind === 'dart' || s.kind === 'harpoon_bubble' || s.kind === 'heavy_net' || s.kind === 'thermal_flare' ? Math.sin(t * Math.PI) * 10 : 0
     const x = Math.round(x0 + (x1 - x0) * t)
     const y = Math.round(y0 + (y1 - y0) * t - arc)
     if (s.kind === 'camera_flash') {
@@ -48,6 +49,40 @@ export class ProjectilePool {
       ctx.drawImage(img, Math.round(x1 - img.width / 2), Math.round(y1 - img.height / 2))
       ctx.globalAlpha = 1
       return
+    }
+    if (s.kind === 'scan_beam') {
+      // Haz de escáner: línea continua que barre al objetivo y se apaga.
+      const a = Math.max(0, 1 - t)
+      const n = Math.max(1, Math.ceil((x1 - x0) / 4))
+      const sweep = Math.sin(t * Math.PI * 2) * 9
+      for (let i = 0; i <= n; i++) {
+        const bx = Math.round(x0 + ((x1 - x0) * i) / n)
+        const by = Math.round(y0 + ((y1 + sweep - y0) * i) / n)
+        ctx.globalAlpha = a * 0.35
+        fill(ctx, bx, by - 1, 4, 4, '#22d3ee')
+        ctx.globalAlpha = a
+        fill(ctx, bx, by, 4, 2, '#cffafe')
+      }
+      ctx.drawImage(img, Math.round(x1 - img.width / 2), Math.round(y1 + sweep - img.height / 2))
+      ctx.globalAlpha = 1
+      return
+    }
+    if (s.kind === 'heavy_net') {
+      // La red se abre en vuelo hasta unos 1,3 m y envuelve al objetivo.
+      const k = 0.7 + t * 1.4
+      const nw = Math.round(img.width * k)
+      const nh = Math.round(img.height * k)
+      ctx.drawImage(img, Math.round(x - nw / 2), Math.round(y - nh / 2), nw, nh)
+      return
+    }
+    if (s.kind === 'cryo_mist') ctx.globalAlpha = Math.max(0.25, 1 - t * 0.5)
+    if (s.kind === 'thermal_flare') {
+      // Estela de humo cálido.
+      for (let i = 1; i <= 4; i++) {
+        ctx.globalAlpha = 0.5 - i * 0.1
+        fill(ctx, x - i * 6, y + Math.round(Math.sin(t * 9 + i)), 3, 3, i < 3 ? '#fdba74' : '#a8a29e')
+      }
+      ctx.globalAlpha = 1
     }
     if (s.kind === 'sonic_wave') ctx.globalAlpha = Math.max(0.2, 1 - t * 0.6)
     ctx.drawImage(img, Math.round(x - img.width / 2), Math.round(y - img.height / 2))
@@ -77,7 +112,7 @@ export class ProjectilePool {
 }
 
 function bake(kind: ShotKind): HTMLCanvasElement {
-  const c = createCanvas(14, 12)
+  const c = kind === 'heavy_net' ? createCanvas(22, 22) : createCanvas(14, 12)
   const ctx = ctx2d(c)
   switch (kind) {
     case 'dart':
@@ -107,6 +142,44 @@ function bake(kind: ShotKind): HTMLCanvasElement {
       fill(ctx, 8, 4, 3, 3, '#e2e8f0')
       ooval(ctx, 3, 3, 1, 1, '#bae6fd')
       ooval(ctx, 11, 9, 1, 1, '#bae6fd')
+      break
+    case 'heavy_net':
+      // Malla con contrapesos en las esquinas.
+      for (let i = 2; i < 21; i += 4) {
+        fill(ctx, i, 2, 1, 18, '#cbd5e1')
+        fill(ctx, 2, i, 18, 1, '#cbd5e1')
+        for (let j = 2; j < 21; j += 4) px(ctx, i, j, '#7dd3fc')
+      }
+      for (const [x, y] of [[0, 0], [18, 0], [0, 18], [18, 18]] as const) {
+        fill(ctx, x, y, 4, 4, '#1a2421')
+        fill(ctx, x + 1, y + 1, 2, 2, '#64748b')
+      }
+      break
+    case 'cryo_mist':
+      oval(ctx, 5, 6, 4, 3, '#bae6fd')
+      oval(ctx, 9, 5, 3, 2, '#e0f2fe')
+      for (const [x, y] of [[2, 3], [7, 2], [11, 8], [5, 9]] as const) px(ctx, x, y, '#ffffff')
+      fill(ctx, 11, 4, 1, 3, '#7dd3fc')
+      fill(ctx, 10, 5, 3, 1, '#7dd3fc')
+      break
+    case 'scan_beam':
+      // Cruz de medición del escáner.
+      fill(ctx, 1, 5, 12, 2, '#22d3ee')
+      fill(ctx, 6, 0, 2, 12, '#22d3ee')
+      fill(ctx, 5, 4, 4, 4, '#ecfeff')
+      break
+    case 'thermal_flare':
+      oval(ctx, 7, 6, 4, 4, '#ea580c')
+      oval(ctx, 8, 6, 3, 3, '#fb923c')
+      oval(ctx, 9, 6, 1, 1, '#fef3c7')
+      fill(ctx, 1, 5, 4, 1, '#fdba74')
+      fill(ctx, 2, 7, 3, 1, '#fdba74')
+      break
+    case 'static_bolt':
+      for (const [x, y] of [[0, 3], [2, 5], [4, 7], [6, 5], [8, 3], [10, 5], [12, 7]] as const) fill(ctx, x, y, 2, 2, '#fde047')
+      fill(ctx, 3, 6, 8, 1, '#fefce8')
+      px(ctx, 5, 1, '#fde047')
+      px(ctx, 9, 10, '#fde047')
       break
   }
   return c

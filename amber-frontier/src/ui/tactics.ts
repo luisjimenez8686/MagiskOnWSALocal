@@ -1,9 +1,10 @@
 import { t } from '../i18n'
-import { FIELD_SUPPLIES, TACTICS } from '../game/config'
+import { FEVER, FIELD_SUPPLIES, TACTICS } from '../game/config'
 import { FORMATIONS, type Formation } from '../game/combat/Combat'
 import { SUPPLY_IDS, supplyCost } from '../game/combat/FieldSupplies'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
+import { STATUS_IDS } from '../game/combat/Status'
 import { SPECIALIST_IDS, specialistName } from '../game/SpecialistSystem'
 import { button, el, section, setDisabled, setText } from './dom'
 
@@ -29,7 +30,10 @@ export function tacticsBlock(world: GameWorld): { root: HTMLElement; update: () 
   const formHint = el('div', 'tb-small tb-muted')
   const momentum = el('div', 'tb-small')
   const combo = el('div', 'tb-small tb-muted')
-  root.append(forms, formHint, momentum, combo)
+  // (L4·7–9) Domo de Emergencia, esquirlas de ámbar y objetivo prioritario.
+  const dome = el('div', 'tb-small')
+  const shards = el('div', 'tb-small')
+  root.append(forms, formHint, momentum, combo, dome, shards, el('div', 'tb-small tb-muted', t('ui.lock.hint')))
 
   // Insumos de Campo.
   root.append(el('div', 'tb-small tb-strong', t('ui.supplies.title')))
@@ -67,7 +71,7 @@ export function tacticsBlock(world: GameWorld): { root: HTMLElement; update: () 
   mon.append(status)
   root.append(monBtn, mon)
 
-  const statusLines = [el('div', 'tb-small'), el('div', 'tb-small'), el('div', 'tb-small'), el('div', 'tb-small'), el('div', 'tb-small')]
+  const statusLines = [el('div', 'tb-small'), el('div', 'tb-small'), el('div', 'tb-small'), el('div', 'tb-small'), el('div', 'tb-small'), el('div', 'tb-small')]
   status.append(...statusLines)
 
   function paint(): void {
@@ -83,6 +87,9 @@ export function tacticsBlock(world: GameWorld): { root: HTMLElement; update: () 
     setText(momentum, t('ui.momentum', { n: st.momentum, p: Math.round(st.momentum * TACTICS.momentumPer * 100) }))
     const partner = exp.comboPartner
     setText(combo, partner === null ? '' : t('ui.combo.hint', { name: specialistName(exp.leader), partner: specialistName(partner) }))
+    setText(dome, t(st.domeUsed ? 'ui.dome.used' : 'ui.dome.ready'))
+    dome.classList.toggle('tb-muted', st.domeUsed)
+    setText(shards, t('ui.fever.shards', { n: st.amberShards, max: FEVER.shardsPerEgg }))
     for (const r of rows) {
       setText(r.stock, t('ui.supplies.stock', { n: world.supplies[r.id], max: FIELD_SUPPLIES.max }))
       setDisabled(r.btn, world.supplies[r.id] >= FIELD_SUPPLIES.max)
@@ -101,12 +108,14 @@ export function tacticsBlock(world: GameWorld): { root: HTMLElement; update: () 
     const e = exp.event
     const sq = exp.squad
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active
+    const active = fighting ? STATUS_IDS.filter((s) => e.status[s] > 0).map((s) => t(`status.${s}`)) : []
     const lines = [
       fighting && e.elite && e.affix !== 'none' ? t('ui.combat.elite', { affix: t(`combat.affix.${e.affix}`) }) : '',
       sq.adrenaline > 0 ? t('ui.combat.adrenaline', { s: Math.ceil(sq.adrenaline) }) : '',
       sq.slowed ? t('ui.combat.slowed') : '',
       fighting && sq.camouflaged ? t('ui.combat.camo') : '',
       fighting && e.boss && e.unleashed ? t('ui.combat.unleashed') : '',
+      active.length > 0 ? t('ui.combat.status', { list: active.join(', ') }) : '',
     ]
     for (let i = 0; i < statusLines.length; i++) {
       const node = statusLines[i]

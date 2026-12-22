@@ -1,12 +1,12 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ABYSS, DESK, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS } from './config'
+import { ABYSS, CALF, DESK, DINO_BOX, DUO, FEVER, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS } from './config'
 import { CommentFeed, FESTIVAL_OF_SEASON, isHarshWeather, Monorail, panoramaSubject, stallCost, weatherWelfarePenalty, workshopCost, type CommentContext, type FestivalId, type StallId, type WorkshopId } from './park/Sanctuary'
 import { craftSupply, newSupplies, SUPPLY_IDS as FIELD_SUPPLY_IDS, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
 import { DEMO_MODE } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
-import { computeSquad, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
+import { apexOf, computeSquad, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
 import { BAIT, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
@@ -36,8 +36,10 @@ import {
   ABILITY_OF, gearUpgradeCost, type SpecBranch, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
   type GearSlot, type SpecialistId,
 } from './SpecialistSystem'
+import type { Stance } from './combat/Affinity'
+import { recommendUpgrade } from './combat/TacticalLog'
 import { vocalFamily } from './speciesCatalog'
-import { ALL_SPECIES, perSpecies, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type BodySize, type SpeciesId } from './speciesCatalog'
+import { ALL_SPECIES, perSpecies, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
 import { BIOME_IDS, BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
@@ -70,13 +72,7 @@ export type GameMode = 'expedition' | 'park'
 /** (L3·25) Clima único con Niebla Perpetua. */
 const FOG_ONLY: readonly WeatherKind[] = ['fog']
 
-/** Caja de clic de un dinosaurio según su tamaño (px en pantalla, a escala de personaje). */
-export const DINO_BOX: Readonly<Record<BodySize, { readonly w: number; readonly h: number }>> = {
-  small: { w: 48, h: 44 },
-  medium: { w: 64, h: 36 },
-  large: { w: 70, h: 50 },
-  huge: { w: 84, h: 80 },
-}
+export { DINO_BOX }
 /** Altura de vuelo (centro) del Pteranodon sobre el suelo. */
 export const FLYER_ALTITUDE = 46
 /** Profundidad de nado (centro) de los acuáticos sobre el fondo de la Laguna. */
@@ -316,6 +312,13 @@ export class GameWorld {
     return GROUND_Y - box.h / 2
   }
 
+  /** (L4·5) Centro de la cría perdida (a la altura del vientre de su adulto). */
+  calfCenterY(species: SpeciesId): number {
+    const diet = SPECIES[species].diet
+    if (diet === 'flyer' || diet === 'swimmer') return this.eventCenterY(species) + CALF.floatDrop
+    return GROUND_Y - (DINO_BOX[SPECIES[species].size].h * GROWTH.hatchlingScale) / 2
+  }
+
   walkerCenterY(w: ParkWalker): number {
     if (SPECIES[w.species].diet === 'swimmer') return GROUND_Y - TANK_SWIM_ALTITUDE
     return this.eventCenterY(w.species)
@@ -396,6 +399,13 @@ export class GameWorld {
   setFormation(f: Formation): void {
     this.expedition.setFormation(f)
     this.refreshSquad()
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L4·2) Modo de disparo de un especialista. */
+  setStance(id: SpecialistId, stance: Stance): void {
+    this.expedition.state.stances[id] = stance
+    this.events.push({ type: 'click' })
     this.events.push({ type: 'progressChanged' })
   }
 
@@ -943,7 +953,9 @@ export class GameWorld {
           if (o.crit && !o.onSquad && o.amount > this.endgame.archive.maxCrit) this.endgame.archive.maxCrit = Math.round(o.amount)
           if (show && (o.crit || o.onSquad || o.amount >= 10)) {
             const y = o.onSquad ? GROUND_Y - 62 : GROUND_Y - 58 - (this.time * 37 % 14)
-            this.floats.spawn(formatNumber(o.amount), o.x + (o.onSquad ? 0 : (this.time * 53 % 20) - 10), y, o.onSquad ? '#f87171' : o.crit ? '#fde047' : '#f8fafc', o.crit)
+            // (L4·1) Verde: vulnerable al pulso; gris: lo resiste.
+            const color = o.onSquad ? '#f87171' : o.effect > 0 ? '#86efac' : o.effect < 0 ? '#94a3b8' : o.crit ? '#fde047' : '#f8fafc'
+            this.floats.spawn(formatNumber(o.amount), o.x + (o.onSquad ? 0 : (this.time * 53 % 20) - 10), y, color, o.crit)
           }
           if (show && o.crit && !o.onSquad && this.expedition.event.boss) this.shake.shake('light')
           break
@@ -983,8 +995,9 @@ export class GameWorld {
           }
           if (o.boss) this.toasts.push(t('toast.apexDown'), SPECIES[o.species].name, '#f59e0b', 5)
           this.addDefeats(o.species, defeatValue(o.elite, o.boss), o.rare, o.x, show, true)
-          this.rollUnique(o.boss ? 'boss' : o.elite ? 'elite' : 'normal', o.x, show)
-          if (o.boss) this.rollSkeleton(LAB.skeletonChance.boss, o.x, show)
+          // (L4·6) El Dúo tira el hallazgo único una sola vez y suma +50 % de probabilidad de fósil entre los dos.
+          if (o.duo !== 1) this.rollUnique(o.boss ? 'boss' : o.elite ? 'elite' : 'normal', o.x, show)
+          if (o.boss) this.rollSkeleton(LAB.skeletonChance.boss * (o.duo === 0 ? 1 : DUO.share * (1 + DUO.bonus)), o.x, show)
           this.noteDefeat(o.species, o.ancestral)
           this.events.push({ type: 'coin' })
           break
@@ -1022,6 +1035,80 @@ export class GameWorld {
             this.shake.shake('medium')
           }
           this.events.push({ type: 'ability', id: ABILITY_OF[o.b] })
+          break
+        case 'miss':
+          if (show) this.floats.spawn(t('float.miss'), o.x, GROUND_Y - 88, '#c4b5fd')
+          break
+        case 'overload':
+          if (show) {
+            this.floats.spawn(t('float.overload', { n: formatNumber(o.amount) }), o.x, GROUND_Y - 78, '#fde047', true)
+            this.particles.puff(o.x, GROUND_Y - 34, ['#fde047', '#7dd3fc', '#fef9c3'], 8, 9)
+          }
+          break
+        case 'deepSedation':
+          if (show) this.floats.spawn(t('float.deepSedation'), o.x, GROUND_Y - 96, '#93c5fd', true)
+          break
+        case 'waveEvent':
+          this.events.push({ type: 'waveEvent', kind: o.kind })
+          break
+        case 'calf': {
+          if (!o.saved) {
+            if (show) this.floats.spawn(t('float.calfLost'), o.x, GROUND_Y - 72, '#cbd5e1')
+            break
+          }
+          // (L4·5) Cría a salvo: ADN extra y un empujón a la incubadora.
+          const dna = Math.max(1, Math.round(SPECIES[o.species].dnaForEgg * CALF.dna))
+          this.incubator.addDna(o.species, dna)
+          this.addGenome(o.species, dna)
+          const hasEgg = this.incubator.current !== null
+          this.toasts.push(t('toast.calf'), t(hasEgg ? 'toast.calfText' : 'toast.calfDna', { name: SPECIES[o.species].name, dna, p: Math.round(CALF.incubator * 100) }), '#86efac', 5)
+          if (hasEgg) this.handleIncubator(this.incubator.boost(CALF.incubator))
+          if (show) this.particles.bond(o.x, GROUND_Y - 24)
+          this.events.push({ type: 'rescue', species: o.species })
+          this.events.push({ type: 'progressChanged' })
+          break
+        }
+        case 'dome':
+          this.events.push({ type: 'dome' })
+          if (show) {
+            this.floats.spawn(t('float.dome'), this.specialistX(2), GROUND_Y - 88, '#7dd3fc', true)
+            this.shake.shake('light')
+          }
+          break
+        case 'feverStart':
+          this.events.push({ type: 'fever' })
+          break
+        case 'feverDrop': {
+          const amount = o.funds * this.sundayMult
+          this.earn(amount)
+          if (show) {
+            this.floats.spawn(t('float.funds', { n: formatNumber(amount) }), o.x, GROUND_Y - 74, '#fde68a')
+            this.particles.coins(o.x, GROUND_Y - 24, 3)
+          }
+          this.events.push({ type: 'coin' })
+          break
+        }
+        case 'feverEnd': {
+          const amount = o.funds * this.sundayMult
+          this.earn(amount)
+          if (o.won) {
+            this.rollSkeleton(FEVER.fossilChance, o.x, show)
+            this.rollUnique('fossil', o.x, show)
+            this.rollInclusion(LAB.inclusionChance.vein, o.x, show)
+          }
+          this.toasts.push(t(o.won ? 'toast.feverWon' : 'toast.feverFled'), t(o.won ? 'toast.feverWonText' : 'toast.feverFledText', { f: formatNumber(amount), s: o.shards, n: this.expedition.state.amberShards, max: FEVER.shardsPerEgg }), '#fbbf24', 6)
+          if (o.egg !== null) {
+            const kept = this.incubator.addAmberEgg(o.egg)
+            this.toasts.push(t('toast.amberEgg'), kept ? SPECIES[o.egg].name : t('toast.amberEggToDna'), '#f59e0b')
+          }
+          if (show && o.won) this.particles.goldenAura(o.x, GROUND_Y - 30, 40, 20)
+          this.events.push({ type: o.won ? 'complete' : 'coin' })
+          this.events.push({ type: 'progressChanged' })
+          break
+        }
+        case 'report':
+          // (L4·10) El consejo mira al Jefe que toca ahora (tras vencer ya puede ser el del nivel siguiente).
+          o.report.tip = recommendUpgrade(this.team.state, this.expedition.state.stances, apexOf(this.expedition.biome, this.expedition.level), o.report.won)
           break
         case 'momentum':
           this.refreshSquad()
@@ -2635,7 +2722,7 @@ export class GameWorld {
     return this.targetAt(x, y) !== null
   }
 
-  private targetAt(x: number, y: number): 'leader' | 'event' | 'incident' | 'drone' | 'tour' | ClueSpot | TerrainSpot | ParkWalker | null {
+  private targetAt(x: number, y: number): 'leader' | 'event' | 'calf' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'drone' | 'tour' | ClueSpot | TerrainSpot | ParkWalker | null {
     const h = this.hit
     if (this.mode === 'expedition') {
       const we = this.worldEvents.event
@@ -2668,6 +2755,16 @@ export class GameWorld {
       h.y = GROUND_Y - h.height
       if (pointInRect(x, y, h, 2)) return 'leader'
       const e = this.expedition.event
+      // (L4·5) La cría, delante de los demás: es pequeña y tiene prisa.
+      const c = this.expedition.calf
+      if (c.state === 'waiting' && this.expedition.hasEvent) {
+        const box = DINO_BOX[SPECIES[c.species].size]
+        h.width = Math.max(24, box.w * GROWTH.hatchlingScale)
+        h.height = Math.max(24, box.h * GROWTH.hatchlingScale)
+        h.x = c.x - h.width / 2
+        h.y = this.calfCenterY(c.species) - h.height / 2
+        if (pointInRect(x, y, h, CALF.hitPad)) return 'calf'
+      }
       if (this.expedition.hasEvent && e.active) {
         const box = e.kind === 'encounter' ? DINO_BOX[SPECIES[e.species].size] : DINO_BOX.small
         h.width = box.w
@@ -2675,6 +2772,17 @@ export class GameWorld {
         h.x = e.x - box.w / 2
         h.y = (e.kind === 'encounter' ? this.eventCenterY(e.species) : GROUND_Y - box.h / 2) - box.h / 2
         if (pointInRect(x, y, h, 2)) return 'event'
+      }
+      // (L4·9) Dinosaurios en espera: se pueden marcar como objetivo prioritario.
+      for (let k = this.expedition.waitingCount; k >= 1; k--) {
+        const id = this.expedition.queue[this.expedition.state.eventsDone + k]
+        if (id === undefined) continue
+        const box = DINO_BOX[SPECIES[id].size]
+        h.width = box.w
+        h.height = box.h
+        h.x = this.expedition.waitingX(k) - box.w / 2
+        h.y = this.eventCenterY(id) - box.h / 2
+        if (pointInRect(x, y, h, 2)) return k === 1 ? 'wait1' : k === 2 ? 'wait2' : 'wait3'
       }
       return null
     }
@@ -2722,6 +2830,17 @@ export class GameWorld {
         this.contracts.add('photo', 1)
       }
       else if (r === 'boost') this.particles.puff(e.x, GROUND_Y - 8, ['#a3e635', '#fef3c7'], 5, 4)
+      this.events.push({ type: 'click' })
+      return true
+    }
+    if (target === 'calf') {
+      this.handleExpedition(this.expedition.saveCalf())
+      this.events.push({ type: 'click' })
+      return true
+    }
+    if (target === 'wait1' || target === 'wait2' || target === 'wait3') {
+      const k = target === 'wait1' ? 1 : target === 'wait2' ? 2 : 3
+      if (this.expedition.toggleLock(k)) this.floats.spawn(t('float.locked'), Math.round(this.expedition.waitingX(k)), GROUND_Y - 80, '#fbbf24', true)
       this.events.push({ type: 'click' })
       return true
     }
@@ -2801,7 +2920,7 @@ export class GameWorld {
     this.pomodoro.completed = g.pomodoros
     this.team.state = g.team
     this.expedition.state = g.expedition
-    this.expedition.hasEvent = false
+    this.expedition.reload()
     this.park.state = g.park
     this.park.incident = null
     this.park.markRosterDirty()

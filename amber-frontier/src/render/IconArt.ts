@@ -14,6 +14,7 @@ export type IconId =
   | 'adrenaline'
   | 'shield' | 'eye' | 'briefcase' | 'moon' | 'battery'
   | 'biome_rift' | 'medal' | 'calendar' | 'migrate' | 'patent' | 'scroll'
+  | 'pulse_acoustic' | 'pulse_sedative' | 'pulse_light' | 'pulse_thermal'
 
 const SIZE = 16
 
@@ -408,6 +409,41 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
     otri(ctx, 9, 2, 5, 9, 8, 9, '#fde047')
     otri(ctx, 8, 8, 11, 8, 6, 14, '#fde047')
     px(ctx, 4, 4, '#fecdd3')
+  },
+  pulse_acoustic: (ctx) => {
+    // Altavoz de campo con ondas.
+    otri(ctx, 1, 8, 7, 3, 7, 13, '#a78bfa')
+    orect(ctx, 1, 6, 3, 5, '#7c3aed')
+    for (const [x, y, h] of [[9, 6, 5], [11, 4, 9], [13, 2, 13]] as const) {
+      fill(ctx, x, y, 1, h, '#ddd6fe')
+      px(ctx, x - 1, y - 1, '#c4b5fd')
+      px(ctx, x - 1, y + h, '#c4b5fd')
+    }
+  },
+  pulse_sedative: (ctx) => {
+    // Gota de sedante.
+    otri(ctx, 8, 1, 4, 9, 12, 9, '#4ade80')
+    ooval(ctx, 8, 10, 4, 4, '#4ade80')
+    tri(ctx, 8, 3, 6, 9, 10, 9, '#4ade80')
+    fill(ctx, 6, 9, 2, 3, '#dcfce7')
+    px(ctx, 10, 12, '#16a34a')
+  },
+  pulse_light: (ctx) => {
+    // Destello de ocho puntas.
+    for (const [x, y] of [[3, 3], [12, 3], [3, 12], [12, 12]] as const) orect(ctx, x, y, 1, 1, '#fde047')
+    orect(ctx, 7, 1, 2, 14, '#fde047')
+    orect(ctx, 1, 7, 14, 2, '#fde047')
+    ooval(ctx, 8, 8, 3, 3, '#fef9c3')
+    oval(ctx, 8, 8, 1, 1, '#ffffff')
+  },
+  pulse_thermal: (ctx) => {
+    // Llama y copo: calor y frío.
+    otri(ctx, 6, 1, 1, 10, 10, 10, '#fb923c')
+    ooval(ctx, 5, 11, 4, 3, '#ea580c')
+    oval(ctx, 5, 11, 2, 2, '#fde047')
+    fill(ctx, 12, 6, 1, 9, '#7dd3fc')
+    fill(ctx, 9, 10, 7, 1, '#7dd3fc')
+    for (const [x, y] of [[10, 8], [14, 8], [10, 12], [14, 12]] as const) px(ctx, x, y, '#e0f2fe')
   },
 }
 

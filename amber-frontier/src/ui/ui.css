@@ -310,6 +310,7 @@
 .tb-strong { font-weight: bold; }
 .tb-small { font-size: 10px; }
 .tb-muted { color: var(--muted); }
+.tb-good { color: var(--ok); }
 .tb-warn { color: var(--bad); }
 .tb-fact { color: var(--paper); font-style: italic; }
 .tb-tag { font-size: 9px; color: var(--muted); border: 1px solid var(--line); border-radius: 2px; padding: 0 3px; }

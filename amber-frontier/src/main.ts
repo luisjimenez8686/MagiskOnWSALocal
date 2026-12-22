@@ -119,6 +119,9 @@ function soundFor(e: FxEvent): SoundName | null {
     case 'hatch': return 'eggCrack'
     case 'levelUp': return 'levelUp'
     case 'ability': return ABILITY_SOUND[e.id] ?? null
+    case 'waveEvent': return e.kind === 'ambush' ? 'telegraph' : e.kind === 'meteors' ? 'flow' : 'questReady'
+    case 'dome': return 'domePulse'
+    case 'fever': return 'questReady'
     case 'incident': return 'telegraph'
     case 'incidentResolved': return 'parryPerfect'
     case 'coin': return 'coin'

@@ -1,3 +1,4 @@
+import type { WaveEventKind } from '../combat/WaveEvents'
 import { FLOATING_TEXT, LIMITS } from '../config'
 
 /**
@@ -23,6 +24,12 @@ export type GameEvent =
   | { type: 'incident' }
   | { type: 'incidentResolved' }
   | { type: 'coin' }
+  /** (L4·4) Evento en plena oleada (cartel en la franja). */
+  | { type: 'waveEvent'; kind: WaveEventKind }
+  /** (L4·8) Domo de Emergencia desplegado. */
+  | { type: 'dome' }
+  /** (L4·7) Empieza la Fiebre de Ámbar. */
+  | { type: 'fever' }
   | { type: 'complete' }
   | { type: 'achievement'; id: string }
   | { type: 'pomodoroDone' }

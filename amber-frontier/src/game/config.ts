@@ -1002,6 +1002,112 @@ export const TACTICS = {
   monitorSeconds: 60,
 } as const
 
+/** Caja (px) de cada tamaño de dinosaurio en la franja: clics y separaciones. */
+export const DINO_BOX: Readonly<Record<'small' | 'medium' | 'large' | 'huge', { readonly w: number; readonly h: number }>> = {
+  small: { w: 48, h: 44 },
+  medium: { w: 64, h: 36 },
+  large: { w: 70, h: 50 },
+  huge: { w: 84, h: 80 },
+}
+
+/** (L4·1) Afinidades: daño extra contra la familia vulnerable y reducción contra la resistente. */
+export const AFFINITY = { vulnerable: 0.2, resistant: 0.15 } as const
+
+/**
+ * (L4·2) Modos tácticos de cada especialista. `dmg` y `aps` multiplican su ataque automático; el resto son
+ * efectos propios del modo (el estándar no cambia nada).
+ */
+export const STANCE = {
+  dmg: { tracker: 1.5, vet: 0.9, photographer: 0.9, paleontologist: 1, ranger: 0.8 } as Readonly<Record<'tracker' | 'vet' | 'photographer' | 'paleontologist' | 'ranger', number>>,
+  aps: { tracker: 0.6, vet: 1, photographer: 1, paleontologist: 1, ranger: 1 } as Readonly<Record<'tracker' | 'vet' | 'photographer' | 'paleontologist' | 'ranger', number>>,
+  /** Red Pesada: ralentiza (s). */
+  netSlow: 3,
+  /** Crioterapia: curación extra a cambio de no sedar. */
+  cryoHeal: 0.35,
+  /** Estrobo: desorienta (s) en cada disparo; el punto débil dura la mitad y las fotos valen menos. */
+  strobeDisorient: 2.5,
+  strobeWeakSpot: 0.5,
+  strobePhoto: 0.6,
+  /** Escáner Focalizado: daño extra a Jefes (sin salpicadura). */
+  scanBoss: 0.25,
+} as const
+
+/** (L4·3) Estados alterados. */
+export const STATUS = {
+  /** Ralentizado: velocidad de ataque del enemigo. */
+  slow: 0.25,
+  /** Desorientado: probabilidad de fallar y duración del flash crítico del Fotógrafo (s). */
+  disorientMiss: 0.2,
+  disorientOnCrit: 2,
+  disorientUlt: 5,
+  /** Sobrecarga Estática: duración (s) y fracción del daño recibido que estalla al expirar. */
+  staticSeconds: 3,
+  staticShare: 0.2,
+  /** Sedación Profunda: cargas, caducidad de la carga (s), parada (s) y espera hasta poder repetirse (s). */
+  deepCharges: 3,
+  deepChargeSeconds: 8,
+  deepSeconds: 1.2,
+  deepCooldown: 7,
+} as const
+
+/** (L4·4) Eventos en plena oleada: uno cada 3–5 oleadas normales. */
+export const WAVE_EVENTS = {
+  everyMin: 3,
+  everyMax: 5,
+  /** Estampida: 4 pequeños, frágiles y rápidos, con más fondos. */
+  stampede: { count: 4, hp: 0.5, atk: 0.7, funds: 0.3, time: 0.5 },
+  /** Emboscada Aérea: altura (px) desde la que se lanza, primer aviso (s), daño del picado y aturdimiento al bloquearlo. */
+  ambush: { dive: 72, delay: 0.35, warn: 1.2, mult: 2.4, parryStun: 1.5 },
+  /** Manada Protectora: segundos por turno de escudo y escudo (fracción de la vida). */
+  guard: { count: 2, turn: 4, shield: 0.12, hp: 1.15, funds: 0.15 },
+  /** Lluvia de Micro-Meteoritos: energía por segundo y energía extra por golpe. */
+  meteors: { perSecond: 2, perHit: 0.5 },
+} as const
+
+/** (L4·5) Cría perdida: probabilidad (oleadas 2–5), plazo (s), ADN (fracción de un huevo) e impulso a la incubadora. */
+export const CALF = { chance: 0.08, fromStage: 2, seconds: 18, dna: 0.3, incubator: 0.15, gap: 42, leaveSeconds: 1.2, runSpeed: 130, hitPad: 6, floatDrop: 16 } as const
+
+/** (L4·6) Dúo de Caza: cada 3 niveles desde el 10. Cada Jefe tiene esta fracción de vida, ataque y botín. */
+export const DUO = {
+  fromLevel: 10,
+  every: 3,
+  hp: 0.58,
+  atk: 0.7,
+  share: 0.5,
+  bonus: 0.5,
+  /** El segundo Jefe apoya con golpes a esta fracción de su ataque, a contratiempo del primero. */
+  support: 0.45,
+  gap: 124,
+} as const
+
+/** (L4·7) Fiebre de Ámbar. */
+export const FEVER = {
+  chance: 0.25,
+  seconds: 15,
+  /** Vida del portador: segundos de daño del escuadrón. */
+  killSeconds: 9.5,
+  /** Suelta fondos cada vez que pierde esta fracción de vida (y cuánto, en bajas normales). */
+  dropEvery: 0.1,
+  dropFunds: 0.5,
+  winFunds: 3,
+  shardsMin: 3,
+  shardsMax: 5,
+  shardsFled: 1,
+  /** Esquirlas para un Huevo de Ámbar. */
+  shardsPerEgg: 12,
+  fossilChance: 0.35,
+  runSpeed: 74,
+  runOffset: 46,
+  fleeSpeed: 190,
+  entrySeconds: 1.8,
+} as const
+
+/** (L4·8) Domo de Emergencia del Guardabosques: una vez por expedición. */
+export const DOME = { at: 0.25, shield: 0.25, seconds: 6 } as const
+
+/** (L4·9) Objetivo Prioritario: entra con menos ataque y ralentizado; tope de daño salpicado en espera. */
+export const TARGET_LOCK = { atk: 0.12, slowSeconds: 4, woundCap: 0.6 } as const
+
 /** (5) Insumos de Campo: coste (Madera, Piedra, Raciones), efecto y existencias máximas. */
 export const FIELD_SUPPLIES = {
   max: 9,

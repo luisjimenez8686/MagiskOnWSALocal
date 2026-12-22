@@ -15,6 +15,7 @@ import { portraitImg, specialistPortraitUrl } from '../portraits'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
 import { tacticsBlock } from '../tactics'
+import { pulseOf, STANCES, type Stance } from '../../game/combat/Affinity'
 import type { TabRender } from '../types'
 
 /** (L2·46) Sub-vista de la pestaña: Equipo o Guardarropa (sobrevive a las reconstrucciones). */
@@ -100,6 +101,28 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     energyRow.append(energy.root, abilityBtn)
     card.append(xp.root, energyRow)
     equipEls.push(xp.root, energyRow)
+
+    // (L4·2) Modo de disparo: estándar o táctico, con el pulso que emite cada uno.
+    const stance = el('div', 'tb-col')
+    stance.append(el('div', 'tb-small tb-strong', t('ui.stance.title')))
+    const stanceRow = el('div', 'tb-choice')
+    const stanceBtns: { s: Stance; b: HTMLButtonElement }[] = []
+    for (const s of STANCES) {
+      const pulse = pulseOf(id, s)
+      const b = button(t(`stance.${id}.${s}.name`), () => world.setStance(id, s), `pulse_${pulse}`)
+      b.title = t('ui.stance.emits', { pulse: t(`pulse.${pulse}`) })
+      stanceBtns.push({ s, b })
+      stanceRow.append(b)
+    }
+    const stanceHint = el('div', 'tb-small tb-muted')
+    stance.append(stanceRow, stanceHint)
+    card.append(stance)
+    equipEls.push(stance)
+    updaters.push(() => {
+      const cur = world.expedition.state.stances[id]
+      for (const { s, b } of stanceBtns) b.classList.toggle('active', s === cur)
+      setText(stanceHint, `${t('ui.stance.emits', { pulse: t(`pulse.${pulseOf(id, cur)}`) })}. ${t(`stance.${id}.${cur}.hint`)}`)
+    })
 
     const gearRows: { btn: HTMLButtonElement; label: HTMLSpanElement; slot: (typeof GEAR_SLOTS)[number] }[] = []
     for (const slot of GEAR_SLOTS) {
