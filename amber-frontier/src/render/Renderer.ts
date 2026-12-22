@@ -268,7 +268,10 @@ export class Renderer {
       // El parque es más ancho que la pantalla: todo lo suyo se dibuja en sus propios px.
       ctx.translate(-cam, 0)
       this.park.layer(ctx, 0)
-      if (!how.ground) this.field.drawVisitors(ctx, w.park)
+      if (!how.ground) {
+        if (w.park.speciesCount > 0) this.field.drawStrollers(ctx, w.park, w.lowPower ? 0 : w.time)
+        this.field.drawVisitors(ctx, w.park)
+      }
       this.park.layer(ctx, 1)
       this.park.drawDome(ctx)
       this.park.drawIncubator(ctx, w.incubator)

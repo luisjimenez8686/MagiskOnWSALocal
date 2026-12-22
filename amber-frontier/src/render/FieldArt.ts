@@ -12,6 +12,12 @@ import { OUTLINE } from './sprites/sheet'
 
 /** Pie de los visitantes con perfil (misma línea que el público de fondo). */
 const VISITOR_FEET = GROUND_Y - 22
+/** Paseantes de ambiente: uno de cada `every` px, en el `share` % de los sitios. */
+const STROLL = { every: 62, share: 78 } as const
+const STROLLERS = [
+  ['#ef4444', '#1f3a5f', 'kid'], ['#facc15', '#374151', 'hat'], ['#22c55e', '#4b3621', 'camera'], ['#f97316', '#1e293b', 'kid'], ['#60a5fa', '#3f3f46', 'hat'],
+  ['#a78bfa', '#1e3a8a', 'camera'], ['#fb7185', '#57534e', 'kid'], ['#e2e8f0', '#7c2d12', 'hat'], ['#14b8a6', '#312e81', 'camera'],
+] as const
 /** El radar queda a la izquierda de la columna de avisos (232 px + márgenes). */
 const RADAR_RIGHT = 280
 
@@ -28,6 +34,8 @@ export class FieldArt {
   private readonly dish: HTMLCanvasElement
   private readonly people: Readonly<Record<VisitorProfile, readonly [HTMLCanvasElement, HTMLCanvasElement]>>
   private readonly reactions: Readonly<Record<VisitorProfile, HTMLCanvasElement>>
+  /** Paseantes de ambiente: solo se dibujan, no dan propinas. */
+  private readonly strollers: readonly (readonly [HTMLCanvasElement, HTMLCanvasElement])[]
   /** Siluetas negras horneadas la primera vez que el radar revela cada especie. */
   private readonly silhouettes = new Map<SpeciesId, HTMLCanvasElement>()
 
@@ -43,6 +51,7 @@ export class FieldArt {
       scientist: [personArt('#f8fafc', '#475569', 0, 'coat'), personArt('#f8fafc', '#475569', 1, 'coat')],
       vip: [personArt('#7c3aed', '#1f2937', 0, 'hat'), personArt('#7c3aed', '#1f2937', 1, 'hat')],
     }
+    this.strollers = STROLLERS.map(([top, legs, kind]) => [personArt(top, legs, 0, kind), personArt(top, legs, 1, kind)])
     this.reactions = { family: icon(heart), photographer: icon(flash), scientist: icon(note), vip: icon(star) }
   }
 
@@ -126,6 +135,36 @@ export class FieldArt {
   }
 
   // ---------------------------------------------------------------- parque
+
+  /** Gente paseando por todo el parque: van y vienen, se paran a mirar y nunca faltan en la vista. */
+  drawStrollers(ctx: CanvasRenderingContext2D, park: ParkSystem, time: number): void {
+    const cam = park.camera.px
+    const from = Math.max(3, Math.floor((cam - 60) / STROLL.every))
+    const to = Math.min(Math.floor((park.worldWidth - 90) / STROLL.every), Math.ceil((cam + park.width + 60) / STROLL.every))
+    for (let k = from; k <= to; k++) {
+      // Cada cual con su paso, su tramo y sus pausas (dos por vuelta).
+      const r = ((k * 73856093) ^ 0x5bd1e995) >>> 0
+      if (r % 100 >= STROLL.share) continue
+      const reach = 34 + (r >>> 7) % 40
+      const lap = (reach * 4) / (9 + (r >>> 13) % 7)
+      const t = (((time / lap + (r % 97) / 97) % 1) + 1) % 1
+      const half = t < 0.5 ? t * 2 : t * 2 - 1
+      const go = Math.min(1, half / 0.72)
+      const dir = t < 0.5 ? 1 : -1
+      const x = Math.round(k * STROLL.every + (r >>> 3) % 50 + dir * (go * 2 - 1) * reach)
+      const frames = this.strollers[(r >>> 5) % this.strollers.length] ?? this.people.family
+      const img = frames[go < 1 && Math.floor(time * 4 + k) % 2 === 0 ? 1 : 0]
+      const top = VISITOR_FEET - img.height
+      if (dir === 1) ctx.drawImage(img, x, top)
+      else {
+        ctx.save()
+        ctx.translate(x + img.width, top)
+        ctx.scale(-1, 1)
+        ctx.drawImage(img, 0, 0)
+        ctx.restore()
+      }
+    }
+  }
 
   drawVisitors(ctx: CanvasRenderingContext2D, park: ParkSystem): void {
     for (const v of park.visitors) {
