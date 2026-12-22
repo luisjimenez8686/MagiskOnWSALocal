@@ -5,14 +5,25 @@ import {
   LOFI,
   midiToFreq,
   POMODORO_CADENCE,
+  SCENE_SCORES,
   type BarPlan,
-  type MusicMood,
+  type MusicScene,
 } from '../game/audio/ProceduralLofi'
 
 const MUSIC_DIR = `${import.meta.env.BASE_URL}assets/music/`
 /** Planificador ligero: cada 250 ms programa lo que cae en el próximo segundo. */
 const TICK_MS = 250
 const LOOKAHEAD = 1.2
+
+/** (L3·44) Una escena sonando: su propio bus seco, su envío al eco y su bordón, para poder fundirla entera. */
+interface SceneVoice {
+  scene: MusicScene
+  dry: GainNode
+  send: GainNode
+  drone: { oscs: OscillatorNode[]; gain: GainNode; lfo: OscillatorNode; lfoGain: GainNode }
+  nextBarTime: number
+  bar: number
+}
 
 /** Lector de archivos locales (preload de Electron). null en el navegador. */
 export type MusicFileReader = ((path: string) => Promise<Uint8Array | null>) | null
@@ -31,13 +42,12 @@ export class MusicPlayer {
   private delayIn: GainNode | null = null
   private crackleGain: GainNode | null = null
   private crackleSrc: AudioBufferSourceNode | null = null
-  private drone: { oscs: OscillatorNode[]; gain: GainNode; lfo: OscillatorNode } | null = null
+  /** Escena que suena; la saliente se funde y se retira sola (`retire`). */
+  private voice: SceneVoice | null = null
   private timer: number | null = null
-  private nextBarTime = 0
-  private bar = 0
   private night = false
-  /** (F6·49) Expedición = exploración; Parque = punteo tranquilo. Cambia en el siguiente compás. */
-  mood: MusicMood = 'park'
+  /** (L3·44) Escenario actual: al cambiar, fundido cruzado de 1,5 s entre las dos piezas. */
+  scene: MusicScene = 'sanctuary'
 
   private audio: HTMLAudioElement | null = null
   private audioNode: MediaElementAudioSourceNode | null = null
@@ -82,8 +92,8 @@ export class MusicPlayer {
     bus.connect(lowpass)
     this.lofiBus = bus
     // Eco sutil del laúd (380 ms, feedback 0.25).
+    // La cantidad de eco la pone cada escena en su envío.
     const delayIn = ctx.createGain()
-    delayIn.gain.value = 0.3
     const delay = ctx.createDelay(1)
     delay.delayTime.value = LOFI.delaySeconds
     const fb = ctx.createGain()
@@ -124,6 +134,7 @@ export class MusicPlayer {
         this.ramp(master, 0, now, 0.01)
         this.lastGain = -1
       }
+      if (this.active === 'generative' && this.voice && this.voice.scene !== this.scene) this.crossfade(ctx)
       if (this.active === 'generative') this.setCrackle(music.prefs.musicCrackle)
       if (this.audio && this.audio.paused && this.active === 'local' && this.audio.src) void this.audio.play().catch(() => undefined)
       if (target !== this.lastGain || !this.lastPlaying) {
@@ -161,12 +172,8 @@ export class MusicPlayer {
       window.clearInterval(this.timer)
       this.timer = null
     }
-    if (this.drone) {
-      for (const o of this.drone.oscs) o.stop()
-      this.drone.lfo.stop()
-      this.drone.gain.disconnect()
-      this.drone = null
-    }
+    if (this.voice && this.ctx) this.retire(this.ctx, this.voice, 0.05)
+    this.voice = null
     this.setCrackle(false)
     if (this.audio) this.audio.pause()
   }
@@ -174,8 +181,32 @@ export class MusicPlayer {
   // ---------- Generador lo-fi ----------
 
   private startGenerative(ctx: AudioContext): void {
+    // El fundido de entrada general lo hace `master`: la primera escena arranca a pleno volumen.
+    this.voice = this.openVoice(ctx, this.scene, 0.01)
+    this.timer = window.setInterval(() => this.schedule(), TICK_MS)
+    this.schedule()
+  }
+
+  /** (L3·44) Cambio de escenario: entra la pieza nueva mientras la anterior se apaga, sin silencio en medio. */
+  private crossfade(ctx: AudioContext): void {
+    const old = this.voice
+    this.voice = this.openVoice(ctx, this.scene, LOFI.crossfadeSeconds)
+    if (old) this.retire(ctx, old, LOFI.crossfadeSeconds)
+    this.schedule()
+  }
+
+  private openVoice(ctx: AudioContext, scene: MusicScene, fade: number): SceneVoice | null {
     const bus = this.lofiBus
-    if (!bus) return
+    if (!bus) return null
+    const now = ctx.currentTime
+    const dry = ctx.createGain()
+    dry.gain.setValueAtTime(0, now)
+    dry.gain.linearRampToValueAtTime(1, now + fade)
+    dry.connect(bus)
+    const send = ctx.createGain()
+    send.gain.setValueAtTime(0, now)
+    send.gain.linearRampToValueAtTime(SCENE_SCORES[scene].echo, now + fade)
+    if (this.delayIn) send.connect(this.delayIn)
     // Bordón: D2 + A2 en quinta justa con una modulación muy lenta.
     const gain = ctx.createGain()
     gain.gain.value = 0.05
@@ -194,56 +225,86 @@ export class MusicPlayer {
       return o
     })
     lfo.start()
-    gain.connect(bus)
-    this.drone = { oscs, gain, lfo }
-    this.nextBarTime = ctx.currentTime + 0.1
-    this.timer = window.setInterval(() => this.schedule(), TICK_MS)
-    this.schedule()
+    gain.connect(dry)
+    return { scene, dry, send, drone: { oscs, gain, lfo, lfoGain }, nextBarTime: now + 0.1, bar: 0 }
+  }
+
+  /** Apaga una escena en `fade` segundos y suelta sus nodos (las notas ya programadas se funden con ella). */
+  private retire(ctx: AudioContext, v: SceneVoice, fade: number): void {
+    const now = ctx.currentTime
+    for (const g of [v.dry, v.send]) this.ramp(g, 0, now, fade)
+    const end = now + fade + 0.05
+    for (const o of v.drone.oscs) o.stop(end)
+    v.drone.lfo.stop(end)
+    v.drone.lfo.onended = () => {
+      for (const o of v.drone.oscs) o.disconnect()
+      v.drone.lfo.disconnect()
+      v.drone.lfoGain.disconnect()
+      v.drone.gain.disconnect()
+      v.dry.disconnect()
+      v.send.disconnect()
+    }
   }
 
   private schedule(): void {
     const ctx = this.ctx
-    if (!ctx) return
-    while (this.nextBarTime < ctx.currentTime + LOOKAHEAD) {
-      const plan = composeBar(this.rng, this.bar, this.mood)
-      const beat = 60 / bpmFor(this.night)
-      this.playBar(ctx, plan, this.nextBarTime, beat)
-      this.nextBarTime += beat * 4
-      this.bar++
+    const v = this.voice
+    if (!ctx || !v) return
+    while (v.nextBarTime < ctx.currentTime + LOOKAHEAD) {
+      const plan = composeBar(this.rng, v.bar, v.scene)
+      const beat = 60 / bpmFor(this.night, v.scene)
+      this.playBar(ctx, v, plan, beat)
+      v.nextBarTime += beat * 4
+      v.bar++
     }
     if (this.crackleGain && this.rng() < 0.35) this.crackle(ctx)
   }
 
-  private playBar(ctx: AudioContext, plan: BarPlan, start: number, beat: number): void {
+  private playBar(ctx: AudioContext, v: SceneVoice, plan: BarPlan, beat: number): void {
     // El bordón sigue la fundamental del acorde con un deslizamiento suave.
-    if (this.drone) {
-      const [a, b] = this.drone.oscs
-      a?.frequency.setTargetAtTime(midiToFreq(plan.droneRoot), start, 0.4)
-      b?.frequency.setTargetAtTime(midiToFreq(plan.droneRoot + 7), start, 0.4)
-    }
-    for (const n of plan.notes) this.pluck(ctx, midiToFreq(n.midi), start + n.beat * beat, n.length * beat, n.velocity)
+    const [a, b] = v.drone.oscs
+    a?.frequency.setTargetAtTime(midiToFreq(plan.droneRoot), v.nextBarTime, 0.4)
+    b?.frequency.setTargetAtTime(midiToFreq(plan.droneRoot + 7), v.nextBarTime, 0.4)
+    for (const n of plan.notes) this.pluck(ctx, v, midiToFreq(n.midi), v.nextBarTime + n.beat * beat, n.length * beat, n.velocity)
   }
 
-  /** Laúd/arpa: triangle con ataque suave y caída exponencial, con envío al eco. */
-  private pluck(ctx: AudioContext, freq: number, at: number, length: number, velocity: number): void {
-    const bus = this.lofiBus
-    if (!bus) return
-    const osc = ctx.createOscillator()
-    osc.type = 'triangle'
-    osc.frequency.value = freq
+  /** Punteo con el timbre de la escena: ataque suave y caída exponencial, con envío al eco. */
+  private pluck(ctx: AudioContext, v: SceneVoice, freq: number, at: number, length: number, velocity: number): void {
+    const score = SCENE_SCORES[v.scene]
     const env = ctx.createGain()
-    const peak = 0.11 * velocity
-    const end = at + Math.min(2.4, length + 0.9)
+    // El seno tiene menos armónicos: se compensa para que las cuatro escenas suenen igual de fuerte.
+    const peak = (score.wave === 'sine' ? 0.13 : 0.11) * velocity
+    const end = at + Math.min(3.6, length + 0.9)
     env.gain.setValueAtTime(0.0001, at)
-    env.gain.linearRampToValueAtTime(peak, at + 0.015)
+    env.gain.linearRampToValueAtTime(peak, at + score.attack)
     env.gain.exponentialRampToValueAtTime(0.0001, end)
+    env.connect(v.dry)
+    env.connect(v.send)
+    const osc = ctx.createOscillator()
+    osc.type = score.wave
+    osc.frequency.value = freq
     osc.connect(env)
-    env.connect(bus)
-    if (this.delayIn) env.connect(this.delayIn)
     osc.start(at)
     osc.stop(end + 0.05)
+    // Meseta Helada: un parcial inarmónico tenue da el brillo de cristal.
+    let over: OscillatorNode | null = null
+    let overGain: GainNode | null = null
+    if (score.overtone > 0) {
+      over = ctx.createOscillator()
+      over.type = 'sine'
+      over.frequency.value = freq * 2.76
+      overGain = ctx.createGain()
+      overGain.gain.setValueAtTime(score.overtone, at)
+      overGain.gain.exponentialRampToValueAtTime(0.0001, at + 0.5)
+      over.connect(overGain)
+      overGain.connect(env)
+      over.start(at)
+      over.stop(at + 0.55)
+    }
     osc.onended = () => {
       osc.disconnect()
+      over?.disconnect()
+      overGain?.disconnect()
       env.disconnect()
     }
   }

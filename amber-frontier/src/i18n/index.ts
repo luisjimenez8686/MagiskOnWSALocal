@@ -3,7 +3,7 @@ import { es } from './locales/es'
 import { de } from './locales/de'
 import { fr } from './locales/fr'
 import { pt } from './locales/pt'
-import { isLocale, LOCALES, type PartialDictionary, type Locale, type TranslationKey, type TranslationParams } from './types'
+import { isLocale, LOCALES, type Dictionary, type Locale, type TranslationKey, type TranslationParams } from './types'
 
 /**
  * i18n ligero y 100 % tipado, sin dependencias ni DOM: lo usan la lógica (src/game), la UI y el
@@ -12,15 +12,15 @@ import { isLocale, LOCALES, type PartialDictionary, type Locale, type Translatio
 
 export { isLocale, LOCALE_INFO, LOCALES, type Locale, type TranslationKey, type TranslationParams } from './types'
 
-/** Español es la base (define las claves); inglés está completo y sirve de respaldo para los demás. */
-const DICTIONARIES: Readonly<Record<Locale, PartialDictionary>> = { es, en, pt, fr, de }
+/** Español es la base (define las claves); los demás tienen exactamente las mismas. */
+const DICTIONARIES: Readonly<Record<Locale, Dictionary>> = { es, en, pt, fr, de }
 
 let current: Locale = 'es'
 const listeners = new Set<(locale: Locale) => void>()
 
 /** Texto traducido. `{variable}` se sustituye por `params.variable` (si falta, se deja tal cual). */
 export function t(key: TranslationKey, params?: TranslationParams): string {
-  const text = DICTIONARIES[current][key] ?? en[key] ?? es[key]
+  const text = DICTIONARIES[current][key]
   if (!params) return text
   return text.replace(/\{(\w+)\}/g, (match, name: string) => {
     const v = params[name]
@@ -54,15 +54,6 @@ export function localeFromSystem(language: string | null | undefined): Locale {
   if (typeof language !== 'string' || language === '') return 'en'
   const base = language.toLowerCase().split(/[-_]/)[0] ?? ''
   return LOCALES.find((l) => l === base) ?? 'en'
-}
-
-/** Porcentaje de claves traducidas (sin respaldo) de un idioma: 100 para es/en. */
-export function localeCoverage(locale: Locale): number {
-  const total = Object.keys(es).length
-  const dict = DICTIONARIES[locale]
-  let n = 0
-  for (const k of Object.keys(es)) if (Object.prototype.hasOwnProperty.call(dict, k)) n++
-  return Math.round((n / total) * 100)
 }
 
 /** Idioma guardado en los ajustes; si no hay ninguno, el del sistema. */

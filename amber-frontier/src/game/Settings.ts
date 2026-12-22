@@ -1,5 +1,6 @@
 import { isLocale, type Locale } from '../i18n/types'
 import { isFocusTag, type FocusTag } from './wellbeing/FocusLog'
+import { isPhotoFrame, type PhotoFrameId } from './PhotoFrames'
 import { isAudioFileName, MUSIC, type BreakBehavior, type MusicSource } from './audio/MusicSystem'
 
 /** Escenario completo con parallax o solo la franja de suelo (cero obstrucción). */
@@ -78,7 +79,15 @@ export interface Settings {
   batterySaver: boolean
   /** (L3·40) Notificación nativa al terminar un Pomodoro con la ventana oculta. */
   pomoNotify: boolean
+  /** (L3·43) Tema visual de la Tableta y el HUD. */
+  theme: UiTheme
+  /** (L3·42) Último marco elegido en el Modo Fotografía. */
+  photoFrame: PhotoFrameId
 }
+
+/** (L3·43) Temas: solo cambian variables CSS (`src/ui/ui.css`). */
+export type UiTheme = 'slate' | 'parchment' | 'sub' | 'contrast'
+export const UI_THEMES: readonly UiTheme[] = ['slate', 'parchment', 'sub', 'contrast']
 
 /** (L3·37) Atajos disponibles para el Modo Reunión (lista cerrada: nunca se captura una tecla). */
 export type MeetingKey = 'none' | 'ctrl_shift_f8' | 'ctrl_alt_m' | 'ctrl_shift_j'
@@ -163,6 +172,8 @@ export const DEFAULT_SETTINGS: Settings = {
   meetingKey: 'ctrl_shift_f8',
   batterySaver: true,
   pomoNotify: false,
+  theme: 'slate',
+  photoFrame: 'amber',
 }
 
 export function clampOpacity(v: number): number {
@@ -227,5 +238,7 @@ export function parseSettings(raw: unknown): Settings {
     meetingKey: (MEETING_KEYS as readonly unknown[]).includes(r['meetingKey']) ? (r['meetingKey'] as MeetingKey) : d.meetingKey,
     batterySaver: bool(r['batterySaver'], d.batterySaver),
     pomoNotify: bool(r['pomoNotify'], d.pomoNotify),
+    theme: (UI_THEMES as readonly unknown[]).includes(r['theme']) ? (r['theme'] as UiTheme) : d.theme,
+    photoFrame: isPhotoFrame(r['photoFrame']) ? r['photoFrame'] : d.photoFrame,
   }
 }

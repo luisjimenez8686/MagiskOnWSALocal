@@ -2,7 +2,7 @@ import { t, type TranslationKey } from '../../i18n'
 import { NICKNAME_MAX, PARK, SUPPLIES } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import { fenceUpgradeCost, parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
-import { RARITY_COLOR, RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
+import { RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, type SpeciesId, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
@@ -10,6 +10,7 @@ import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
 import { sanctuaryBlocks } from '../sanctuaryBlock'
 import { fenceMaterials, parkMaterials } from '../../game/sanctuary/Resources'
+import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
 
 function costLabel(btn: HTMLButtonElement, cost: number): void {
@@ -40,11 +41,12 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   const upLabel = el('span', 'tb-grow tb-small')
   const upBtn = button('', () => world.upgradePark(), 'funds')
   upRow.append(upLabel, upBtn)
+  const photoBtn = button(t('photo.title'), () => actions.openPhoto(), 'camera')
   const incident = el('div', 'tb-alert')
   const starsLine = el('div', 'tb-row tb-strong')
   const factors = el('div', 'tb-small tb-muted')
   const visitorsLine = el('div', 'tb-small tb-muted')
-  head.append(levelLine, levelText, income, upRow, incident, starsLine, factors, visitorsLine)
+  head.append(levelLine, levelText, income, upRow, incident, starsLine, factors, visitorsLine, photoBtn)
   root.append(head)
   const res = resourcesBlock(world)
   root.append(res.root)
@@ -99,7 +101,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     grid.append(tile)
     planTiles.push(() => {
       tile.style.background = HABITAT_TINT[e.habitat]
-      tile.style.borderColor = e.welfare >= 75 ? '#4ade80' : e.welfare >= 45 ? '#facc15' : '#f87171'
+      tile.style.borderColor = e.welfare >= 75 ? 'var(--ok)' : e.welfare >= 45 ? 'var(--gold)' : 'var(--bad)'
       tile.classList.toggle('active', park.focus === id)
       tile.title = `${SPECIES[id].name} · ${t(`habitat.${e.habitat}` as TranslationKey)} · ${Math.round(e.welfare)} %${park.focus === id ? ` · ${t('ui.park.focus')}` : ''}`
     })
@@ -110,10 +112,28 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   const slots = el('div', 'tb-small tb-muted')
   // (L2·29–30) Recintos fijados y Modo Vitrina.
   encl.append(slots, toggle(t('ui.park.showcase'), world.settings.showcase, (v) => actions.setSettings({ showcase: v })), el('div', 'tb-small tb-muted', t('ui.park.pinHint')))
-  const rows: (() => void)[] = []
+  const rows = new Map<SpeciesId, () => void>()
+  const cards = new Map<SpeciesId, HTMLElement>()
   // Primero los recintos a la vista, después la reserva (orden de catálogo dentro de cada grupo).
   const order = [...SPECIES_IDS].sort((a, b) => Number(park.isExhibited(b)) - Number(park.isExhibited(a)))
-  for (const id of order) {
+  const owned = order.filter((id) => park.enclosure(id) !== undefined)
+  // (L3·46) Búsqueda y orden.
+  const list = el('div', 'tb-col tb-list')
+  let visible: SpeciesId[] = []
+  const tools = speciesTools(world, 'park', () => arrange())
+  const arrange = (): void => {
+    visible = tools.apply(owned, (id) => park.nickname(id) ?? undefined)
+    const nodes: HTMLElement[] = []
+    for (const id of visible) {
+      const c = cards.get(id)
+      if (c) nodes.push(c)
+      rows.get(id)?.()
+    }
+    list.replaceChildren(...nodes)
+  }
+  if (owned.length > 1) encl.append(tools.root)
+  encl.append(list)
+  for (const id of owned) {
     const e = park.enclosure(id)
     if (!e) continue
     const def = SPECIES[id]
@@ -122,7 +142,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const body = el('div', 'tb-grow tb-col')
     const name = el('div', 'tb-row')
     const nameText = el('span', 'tb-strong tb-grow', def.name)
-    nameText.style.color = RARITY_COLOR[def.rarity]
+    nameText.style.color = `var(--r-${def.rarity})`
     const tag = el('span', 'tb-tag')
     if (rarityMarksOn()) name.append(el('span', 'tb-tile-mark', RARITY_MARK[def.rarity]))
     name.append(nameText, tag)
@@ -156,8 +176,8 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     extraRow.append(enrichLabel, enrichBtn, pinBtn)
     body.append(name, stats, social, welfare.root, fenceRow, habRow, nickRow, extraRow)
     card.append(body)
-    encl.append(card)
-    rows.push(() => {
+    cards.set(id, card)
+    rows.set(id, () => {
       const shown = park.isExhibited(id)
       setText(tag, t(shown ? 'ui.park.exhibit' : 'ui.park.reserve'))
       const isFav = park.state.favorite === id
@@ -218,7 +238,8 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       }
     })
   }
-  if (rows.length === 0) encl.append(el('div', 'tb-muted tb-small', t('ui.park.empty')))
+  arrange()
+  if (owned.length === 0) encl.append(el('div', 'tb-muted tb-small', t('ui.park.empty')))
   root.append(encl)
 
   return () => {
@@ -228,6 +249,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     sanct.update()
     const lvl = park.state.level
     setText(levelLine, t('ui.park.level', { level: lvl, max: PARK.maxParkLevel }))
+    setDisabled(photoBtn, park.dinoCount === 0)
     setText(levelText, t(`parkLevel.${lvl}` as TranslationKey))
     setText(income, t('ui.park.income', { fpm: formatNumber(world.fundsPerMinute()), dinos: park.dinoCount, species: park.speciesCount }))
     const cost = parkLevelCost(lvl)
@@ -257,6 +279,6 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     for (const r of supRows) r()
     setText(slots, t('ui.park.slots', { shown: park.exhibited().length, total: park.speciesCount }))
     slots.hidden = park.speciesCount === 0
-    for (const r of rows) r()
+    for (const id of visible) rows.get(id)?.()
   }
 }

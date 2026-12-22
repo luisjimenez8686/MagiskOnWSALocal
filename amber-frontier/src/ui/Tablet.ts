@@ -9,6 +9,7 @@ import { renderMapTab } from './tabs/MapTab'
 import { renderParkTab } from './tabs/ParkTab'
 import { renderSettingsTab } from './tabs/SettingsTab'
 import { renderTeamTab } from './tabs/TeamTab'
+import { KEEP_FOCUS } from './speciesTools'
 import type { TabContext, TabRender } from './types'
 
 export const TAB_IDS = ['map', 'team', 'park', 'lab', 'contracts', 'album', 'settings'] as const
@@ -117,14 +118,29 @@ export class Tablet {
   /** 4 Hz: refresca números; reconstruye si cambió la estructura (conservando el scroll). */
   tick(): void {
     if (!this.openState) return
-    if (this.dirty && TABS[this.current].live) {
+    if (this.dirty && TABS[this.current].live && !this.typing()) {
       this.dirty = false
       const scroll = this.body.scrollTop
+      // (L3·46) El buscador conserva el foco y el cursor aunque la lista cambie mientras se escribe.
+      const a = document.activeElement
+      const keep = a instanceof HTMLInputElement && this.body.contains(a) ? a.dataset[KEEP_FOCUS] : undefined
+      const caret = a instanceof HTMLInputElement && keep !== undefined ? a.selectionStart : null
       this.buildBody()
+      if (keep !== undefined) {
+        const again = this.body.querySelector<HTMLInputElement>(`input[data-${KEEP_FOCUS}="${keep}"]`)
+        again?.focus({ preventScroll: true })
+        if (again && caret !== null) again.setSelectionRange(caret, caret)
+      }
       this.body.scrollTop = scroll
       return
     }
     this.updater?.()
+  }
+
+  /** Se está escribiendo un apodo o una tarea: reconstruir ahora borraría lo que aún no se confirmó. */
+  private typing(): boolean {
+    const a = document.activeElement
+    return a instanceof HTMLInputElement && a.type === 'text' && a.dataset[KEEP_FOCUS] === undefined && this.body.contains(a)
   }
 
   private build(): void {

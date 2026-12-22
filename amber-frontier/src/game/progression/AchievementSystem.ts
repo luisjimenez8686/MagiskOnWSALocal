@@ -1,4 +1,5 @@
 import { t, type TranslationKey } from '../../i18n'
+import { SKELETON_IDS } from '../sanctuary/Lab'
 import { SPECIES_IDS } from '../speciesCatalog'
 
 /** Logros (ids estables: se guardan y se mapean a Steam en `src/platform/steamAchievements.ts`). */
@@ -11,6 +12,9 @@ export const ACHIEVEMENT_IDS = [
   'ranger_20', 'spec_full', 'synergy_max', 'daily_10', 'flow_first', 'prestige_1', 'onboarding',
   // L2·50: hasta 30 (Laguna, biomas 4–6, morfos, 5 estrellas, Pomodoro).
   'lagoon_dive', 'frontier_biomes', 'morph_first', 'stars_5', 'pomodoro_50',
+  // L3·48: hasta 45 (laboratorio vivo, endgame, rachas y enfoque).
+  'skeleton_first', 'skeletons_all', 'rift_first', 'ancestral_first', 'weekly_full', 'research_5', 'depth_25', 'abyss_10',
+  'migrant_5', 'defeats_1000', 'streak_7', 'streak_30', 'focus_25h', 'visitor_services', 'morphs_10',
 ] as const
 export type AchievementId = (typeof ACHIEVEMENT_IDS)[number]
 
@@ -44,6 +48,20 @@ export interface AchievementStats {
   frontierBiomes: number
   morphsSeen: number
   stars: number
+  /** (L3·48) Esqueletos completos, expediciones a la Sima, archivo histórico, encargos y servicios. */
+  skeletons: number
+  riftRuns: number
+  ancestralKills: number
+  fullWeeks: number
+  researchSteps: number
+  deepest: number
+  abyssKills: number
+  migrantKills: number
+  kills: number
+  bestStreak: number
+  focusSeconds: number
+  /** Museo, Cafetería y Tienda de Fósiles abiertos (0–3). */
+  services: number
 }
 
 const CHECK: Readonly<Record<AchievementId, (s: AchievementStats) => boolean>> = {
@@ -77,6 +95,21 @@ const CHECK: Readonly<Record<AchievementId, (s: AchievementStats) => boolean>> =
   morph_first: (s) => s.morphsSeen >= 1,
   stars_5: (s) => s.stars >= 5,
   pomodoro_50: (s) => s.pomodoros >= 50,
+  skeleton_first: (s) => s.skeletons >= 1,
+  skeletons_all: (s) => s.skeletons >= SKELETON_IDS.length,
+  rift_first: (s) => s.riftRuns >= 1,
+  ancestral_first: (s) => s.ancestralKills >= 1,
+  weekly_full: (s) => s.fullWeeks >= 1,
+  research_5: (s) => s.researchSteps >= 5,
+  depth_25: (s) => s.deepest >= 25,
+  abyss_10: (s) => s.abyssKills >= 10,
+  migrant_5: (s) => s.migrantKills >= 5,
+  defeats_1000: (s) => s.kills >= 1_000,
+  streak_7: (s) => s.bestStreak >= 7,
+  streak_30: (s) => s.bestStreak >= 30,
+  focus_25h: (s) => s.focusSeconds >= 25 * 3600,
+  visitor_services: (s) => s.services >= 3,
+  morphs_10: (s) => s.morphsSeen >= 10,
 }
 
 export function achievementName(id: AchievementId): string {

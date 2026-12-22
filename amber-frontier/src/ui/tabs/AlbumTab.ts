@@ -8,16 +8,20 @@ const LAB_SKELETONS = SKELETON_IDS.length
 import { TRAIT_IDS, traitName, traitText } from '../../game/sanctuary/Genome'
 import { ParkSystem } from '../../game/ParkSystem'
 import type { GameWorld } from '../../game/GameWorld'
-import { livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_COLOR, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
+import { livesIn, RARITY_COLOR, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank, unlockDefeats } from '../../game/combat/Combat'
 import { bar, button, el, section } from '../dom'
 import { dinoPortraitUrl, inclusionGemUrl, portraitImg } from '../portraits'
+import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
 import { BIOME_IDS } from '../../game/world/biomes'
 import { UNIQUE_DEFS, UNIQUE_TIER_COLOR } from '../../game/progression/UniqueSystem'
 import { uniqueIcon } from '../uniqueIcon'
+
+/** (L3·43) Color del nombre por rango, según el tema. */
+const TIER_INK = { rare: 'var(--r-rare)', epic: 'var(--u-epic)', legendary: 'var(--s-photographer)', mythic: 'var(--u-mythic)' } as const
 
 /** Ficha abierta; sobrevive a las reconstrucciones de la pestaña (foto nueva, rescate...). */
 let remembered: SpeciesId | null = null
@@ -57,7 +61,6 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   head.append(detail)
   const grid = el('div', 'tb-grid')
   const filters = el('div', 'tb-choice tb-filters')
-  const count = el('div', 'tb-small tb-muted')
   const fBtns: Record<AlbumFilter, HTMLButtonElement> = {
     all: button('', () => pick('all')),
     biome: button('', () => pick('biome')),
@@ -65,7 +68,9 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     rare: button('', () => pick('rare')),
   }
   filters.append(fBtns.all, fBtns.biome, fBtns.diet, fBtns.rare)
-  head.append(filters, count, grid)
+  // (L3·46) Buscador y orden, además de los filtros.
+  const tools = speciesTools(world, 'album', () => applyFilter())
+  head.append(filters, tools.root, grid)
   root.append(head)
   const archive = archiveBlock(world)
   root.append(archive.root)
@@ -91,7 +96,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     const body = el('div', 'tb-grow tb-col')
     if (entry.seen) {
       const name = el('div', 'tb-strong', def.name)
-      name.style.color = RARITY_COLOR[def.rarity]
+      name.style.color = `var(--r-${def.rarity})`
       body.append(
         name,
         el('div', 'tb-small tb-muted', `${rarityName(def.rarity)} · ${dietName(def.diet)}`),
@@ -123,7 +128,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     tile.type = 'button'
     tile.setAttribute('data-interactive', '')
     tile.title = entry.seen ? SPECIES[id].name : t('ui.album.unknown')
-    tile.style.borderColor = entry.seen ? RARITY_COLOR[SPECIES[id].rarity] : ''
+    tile.style.borderColor = entry.seen ? `var(--r-${SPECIES[id].rarity})` : ''
     tile.append(portraitImg(dinoPortraitUrl(id, false), entry.seen ? 'tb-tile-img' : 'tb-tile-img unknown'))
     if (entry.photos > 0) tile.append(iconImg('camera'))
     if (entry.stars > 0) tile.append(el('span', 'tb-tile-stars', '\u2605'.repeat(entry.stars)))
@@ -133,7 +138,6 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
       showDetail(selected === id ? null : id)
     })
     tiles.set(id, tile)
-    grid.append(tile)
   }
   showDetail(remembered)
 
@@ -142,14 +146,13 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     fBtns.biome.textContent = filter === 'biome' ? t(`biome.${BIOME_IDS[biomeIdx] ?? 'fern_valley'}.name` as TranslationKey) : t('ui.album.fBiome')
     fBtns.diet.textContent = filter === 'diet' ? dietName(DIETS[dietIdx] ?? 'herbivore') : t('ui.album.fDiet')
     fBtns.rare.textContent = t('ui.album.fRare')
-    let shown = 0
-    for (const [id, tile] of tiles) {
-      const ok = matches(id)
-      tile.hidden = !ok
-      if (ok) shown++
+    const nodes: HTMLElement[] = []
+    for (const id of tools.apply(SPECIES_IDS.filter(matches), undefined, SPECIES_IDS.length)) {
+      const tile = tiles.get(id)
+      if (tile) nodes.push(tile)
     }
+    grid.replaceChildren(...nodes)
     for (const k of ['all', 'biome', 'diet', 'rare'] as const) fBtns[k].classList.toggle('active', filter === k)
-    count.textContent = `${shown} / ${SPECIES_IDS.length}`
   }
   // Pulsar de nuevo Bioma o Dieta pasa al siguiente.
   function pick(f: AlbumFilter): void {
@@ -371,7 +374,7 @@ function uniquesBlock(u: { count: number; has(id: string): boolean }): HTMLEleme
     cell.append(uniqueIcon(d.shape, UNIQUE_TIER_COLOR[d.tier], known))
     const txt = el('div', 'tb-col')
     const name = el('div', 'tb-small tb-strong', known ? t(`unique.${d.id}.name` as TranslationKey) : t('ui.unique.unknown'))
-    name.style.color = known ? UNIQUE_TIER_COLOR[d.tier] : ''
+    name.style.color = known ? TIER_INK[d.tier] : ''
     txt.append(name, el('div', 'tb-small tb-muted', `${t(`unique.tier.${d.tier}` as TranslationKey)} · ${t(`ui.unique.bonus.${d.bonus}` as TranslationKey, { n: Math.round(d.value * 100) })}`))
     if (known) txt.append(el('div', 'tb-small tb-fact', t(`unique.${d.id}.text` as TranslationKey)))
     cell.title = known ? t(`unique.${d.id}.text` as TranslationKey) : ''

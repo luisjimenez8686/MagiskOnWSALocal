@@ -44,6 +44,8 @@ export const IpcChannel = {
   SteamSyncAchievements: 'steam:syncAchievements',
   /** renderer → main: Rich Presence. Payload: SteamRichPresence. */
   SteamSetRichPresence: 'steam:setRichPresence',
+  /** (L3·48) renderer → main: estadísticas numéricas. Payload: Record<STAT_..., entero>. */
+  SteamSetStats: 'steam:setStats',
   /** main → renderer: un ajuste cambiado desde la bandeja (el renderer lo guarda y lo devuelve por SyncSettings). Payload: TrayPref */
   TrayPref: 'tray:pref',
   /** (L3·37) main → renderer: ¿se pudo registrar el atajo del Modo Reunión? Payload: boolean */
@@ -148,9 +150,13 @@ export interface SteamStatusInfo {
   available: boolean
   personaName: string | null
   cloudEnabled: boolean
+  /** (L3·48) Última subida correcta (o descarga) de Steam Cloud en esta sesión, en ms; null si aún no hubo. */
+  cloudSyncedAt: number | null
+  /** La última subida falló y se reintentará con el siguiente guardado. */
+  cloudFailed: boolean
 }
 
-export const STEAM_OFFLINE: SteamStatusInfo = { available: false, personaName: null, cloudEnabled: false }
+export const STEAM_OFFLINE: SteamStatusInfo = { available: false, personaName: null, cloudEnabled: false, cloudSyncedAt: null, cloudFailed: false }
 
 /**
  * Rich Presence. `statusText` es el texto legible (clave `status`); `details` son claves de Steam
@@ -163,6 +169,9 @@ export interface SteamRichPresence {
 
 /** API Name válido en Steamworks: mayúsculas, dígitos y `_`. */
 export const STEAM_API_NAME_RE = /^[A-Z0-9_]{1,64}$/
+/** (L3·48) Como mucho 32 estadísticas por envío, enteros de 32 bits sin signo negativo. */
+export const STEAM_MAX_STATS = 32
+export const STEAM_STAT_MAX = 2_147_483_647
 /** Clave de Rich Presence válida (Steam: máx. 64 bytes; valores máx. 256). */
 export const STEAM_PRESENCE_KEY_RE = /^[a-z_][a-z0-9_]{0,63}$/
 export const STEAM_PRESENCE_MAX_VALUE = 256
@@ -175,6 +184,8 @@ export function isSteamStatus(v: unknown): v is SteamStatusInfo {
   return (
     typeof o['available'] === 'boolean' &&
     typeof o['cloudEnabled'] === 'boolean' &&
+    typeof o['cloudFailed'] === 'boolean' &&
+    (o['cloudSyncedAt'] === null || (typeof o['cloudSyncedAt'] === 'number' && Number.isFinite(o['cloudSyncedAt']))) &&
     (o['personaName'] === null || typeof o['personaName'] === 'string')
   )
 }
@@ -272,4 +283,5 @@ export interface AmberFrontierApi {
   steamUnlockAchievement(apiName: string): void
   steamSyncAchievements(apiNames: string[]): void
   steamSetRichPresence(presence: SteamRichPresence): void
+  steamSetStats(stats: Record<string, number>): void
 }

@@ -1,16 +1,17 @@
 import { t, type TranslationKey } from '../i18n'
 import { COMBAT, DESTINATION, ETHOLOGY, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
-import type { GameEvent } from '../game/events/FxEvents'
+import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { DestinationArt } from './DestinationArt'
 import type { TrailEvent } from '../game/ExpeditionSystem'
 import type { EnemyAffix } from '../game/combat/Combat'
 import { ParkSystem, type BubbleId } from '../game/ParkSystem'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
-import { SPECIES, vocalFamily } from '../game/speciesCatalog'
+import { SPECIES, vocalFamily, type SpeciesId } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { FieldArt } from './FieldArt'
 import { FieldVehicles } from './FieldVehicles'
+import { GroundTraces } from './GroundTraces'
 import { toonPass } from './backgrounds/toonPass'
 import { ParkRenderer, type ParkExtras } from './ParkRenderer'
 import { SanctuaryRenderer } from './SanctuaryRenderer'
@@ -32,6 +33,16 @@ import { WeatherRenderer } from './WeatherRenderer'
 
 /** Píxel del sprite refinado (64x64) donde apoyan los pies. */
 const SPEC_FOOT = 61
+/** Rueda trasera del todoterreno respecto a su centro (px). */
+const JEEP_REAR = 74
+
+/** (L3·42) Fotograma congelado y su sujeto (centro en px de la franja). */
+export interface CleanFrame {
+  canvas: HTMLCanvasElement
+  species: SpeciesId
+  x: number
+  y: number
+}
 /** (F5·43) Claves de diálogo precalculadas (sin componer cadenas por frame). */
 const BANTER_KEYS: Readonly<Record<SpecialistId, readonly TranslationKey[]>> = (() => {
   const out = {} as Record<SpecialistId, TranslationKey[]>
@@ -44,6 +55,9 @@ const BANTER_KEYS: Readonly<Record<SpecialistId, readonly TranslationKey[]>> = (
 const FONT = 'bold 10px "Courier New", monospace'
 const SMALL_FONT = '9px "Courier New", monospace'
 const TOAST_W = 232
+/** Renglones de texto de un aviso y su alto (px). */
+const TOAST_LINES = 3
+const TOAST_LINE_H = 9
 /** Centro de la cabeza del especialista, en píxeles desde el borde superior de su celda (64x64). */
 const HELMET_HEAD_Y = 20
 /** Haz suave de linterna de cada miembro (L2·8). */
@@ -96,11 +110,13 @@ export class Renderer {
   private readonly field = new FieldArt()
   private readonly vehicles = new FieldVehicles()
   private readonly destArt = new DestinationArt()
-  /** Ancho medido de cada rótulo del destino (se mide una vez por texto: sin asignar por frame). */
   /** Borde derecho del HUD en px de la franja (lo mide main.ts). */
   hudRight = 0
+  /** Renglones ya cortados de cada aviso. */
+  private readonly toastCache = new WeakMap<Toast, readonly string[]>()
   private eyeLabel = ''
   private eyeWidth = 0
+  /** Ancho medido de cada rótulo del destino (se mide una vez por texto: sin asignar por frame). */
   private readonly destLabelW = new Map<string, number>()
   private readonly shots = new ProjectilePool()
   private readonly safari = new SafariRenderer()
@@ -131,6 +147,15 @@ export class Renderer {
   private sonar = 0
   private crack = 0
   private crackRare = false
+
+  /** (L3·45) Huellas y ondas: pools fijos. */
+  private readonly traces = new GroundTraces()
+  private footW: GameWorld | null = null
+  private readonly footX = (i: number): number => this.footW?.specialistX(i) ?? 0
+  /** (L3·42/50) Fotograma limpio: sin avisos, cifras flotantes, barras ni sacudida. */
+  private clean = false
+  /** (L3·50) Avisos en la franja (el Modo Captura los apaga). */
+  notices = true
 
   constructor() {
     this.icons = { track: trackIcon(), nest: nestIcon(), fossil: fossilIcon(false), amber: fossilIcon(true), bubbles: bubbleTrailIcon(), ammonite: ammoniteIcon() }
@@ -164,7 +189,7 @@ export class Renderer {
     const weatherOn = s.weatherEnabled && !focus
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, width, GAME_HEIGHT)
-    if (s.screenShake) ctx.translate(w.shake.offsetX, w.shake.offsetY + this.footstep(w))
+    if (s.screenShake && !this.clean) ctx.translate(w.shake.offsetX, w.shake.offsetY + this.footstep(w))
     const phase = w.dayNight.phase
     const scenery = s.sceneryOpacity
     if (w.mode === 'expedition') {
@@ -172,6 +197,7 @@ export class Renderer {
       if (!focus) this.night.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
       if (w.abyss) drawAbyss(ctx, w.time, width)
       this.terrain.draw(ctx, w.terrain.spots, w.time, phase)
+      this.drawTraces(ctx, w, width)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       this.drawExpedition(ctx, w)
       this.bg.drawNear(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery)
@@ -198,10 +224,13 @@ export class Renderer {
     }
     if (w.mode === 'park' && s.seasonalPark && !focus) drawSeason(ctx, w.season, w.time, width)
     if (this.crack > 0 && w.mode === 'park') this.drawEggCrack(ctx, 70, GROUND_Y - 14)
-    if (!focus && !w.lowPower) this.drawAmbient(ctx, w)
+    // Bajo el agua de la laguna del Safari no vuelan mariposas.
+    const sunk = w.mode === 'park' && s.parkView === 'safari' && w.safari.env === 'aquatic' && w.safari.phase !== 'drive'
+    if (!focus && !w.lowPower && !sunk) this.drawAmbient(ctx, w)
     this.drawParticles(ctx, w)
-    this.drawFloats(ctx, w)
+    if (!this.clean) this.drawFloats(ctx, w)
     ctx.setTransform(1, 0, 0, 1, 0, 0)
+    if (this.clean) return
     // Flash del obturador: toda la franja, sin sacudida.
     if (this.shutter > 0) {
       ctx.globalAlpha = FEEL.shutterAlpha * (this.shutter / FEEL.shutterSeconds)
@@ -220,7 +249,7 @@ export class Renderer {
       ctx.fillRect(0, GAME_HEIGHT - 3, width, 1)
       ctx.globalAlpha = 1
     }
-    this.drawToasts(ctx, w, width)
+    if (this.notices) this.drawToasts(ctx, w, width)
     if (w.eyeBreak.active) this.drawEyeBreak(ctx, w, width)
   }
 
@@ -246,6 +275,58 @@ export class Renderer {
     ctx.fillText(label, x + 23, y + 11)
     ctx.fillStyle = '#7dd3fc'
     ctx.fillRect(x, y + 16, Math.round(pw * w.eyeBreak.progress), 2)
+  }
+
+  /** (L3·45) Rastro en la Meseta (nieve) y la Laguna (arena); los charcos ondulan en cualquier bioma. */
+  private drawTraces(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
+    if (w.lowPower) return
+    const exp = w.expedition
+    const biome = exp.biome
+    const ground = biome === 'frost_plateau' ? 'snow' : biome === 'coral_lagoon' && !w.abyss ? 'sand' : 'none'
+    const n = w.formation().length
+    this.footW = w
+    const wheel = w.hasJeep && biome !== 'coral_lagoon' ? w.specialistX(n - 1) - 84 - JEEP_REAR : NaN
+    this.traces.step(exp.distance, w.time, ground, n, this.footX, wheel, w.terrain.spots)
+    this.traces.draw(ctx, exp.distance, w.time, width, w.terrain.spots)
+  }
+
+  /**
+   * (L3·42) Fotografía: un fotograma limpio del Santuario, en un lienzo aparte, y dónde está el sujeto.
+   * El sujeto es la especie enfocada en el plano; si no está en la isla actual del Safari se usa la vista clásica
+   * (que siempre la enseña). Sin enfoque, el dinosaurio más cercano al centro de la vista actual.
+   */
+  photo(w: GameWorld): CleanFrame | null {
+    const width = Math.max(320, w.expedition.width)
+    let best: { species: SpeciesId; x: number; y: number } | null = null
+    let d0 = Infinity
+    const focus = w.park.focus
+    const offer = (species: SpeciesId, x: number): void => {
+      const d = Math.abs(x - width / 2)
+      if ((focus !== null && species !== focus) || d >= d0 || x < 0 || x > width) return
+      d0 = d
+      const diet = SPECIES[species].diet
+      best = { species, x, y: diet === 'flyer' ? GROUND_Y - 58 : diet === 'swimmer' ? GROUND_Y - 40 : GROUND_Y - 34 }
+    }
+    let view = w.settings.parkView
+    if (view === 'safari') for (const d of w.safari.dinos) if (d.station < 0) offer(d.species, d.x - w.safari.camX)
+    if (best === null) {
+      view = 'classic'
+      for (const wk of w.park.walkers) offer(wk.species, wk.x)
+    }
+    // (TypeScript no ve la asignación hecha dentro de `offer`.)
+    const hit = best as { species: SpeciesId; x: number; y: number } | null
+    if (!hit) return null
+    const canvas = createCanvas(width, GAME_HEIGHT)
+    const settings = w.settings
+    w.settings = { ...settings, parkView: view, viewMode: 'diorama', sceneryMode: 'full', sceneryOpacity: 1 }
+    this.clean = this.safari.clean = true
+    try {
+      this.draw(ctx2d(canvas), w)
+    } finally {
+      this.clean = this.safari.clean = false
+      w.settings = settings
+    }
+    return { canvas, species: hit.species, x: hit.x, y: hit.y }
   }
 
   /** (F6·47) Postal del Santuario para exportar (no se llama por frame). */
@@ -770,6 +851,7 @@ export class Renderer {
         ctx.globalAlpha = 1
       }
     }
+    if (w.dayNight.phase === 'night' && !w.lowPower) this.park.drawGlass(ctx, w.time)
     const inc = w.park.incident
     if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
   }
@@ -837,6 +919,25 @@ export class Renderer {
     ctx.textAlign = 'left'
   }
 
+  /** Renglones de un aviso, calculados una sola vez (los idiomas largos necesitan dos o tres). */
+  private toastLines(ctx: CanvasRenderingContext2D, toast: Toast): readonly string[] {
+    const known = this.toastCache.get(toast)
+    if (known) return known
+    const lines: string[] = []
+    let line = ''
+    // Solo se corta en espacios normales: los duros («12 %», « : ») mantienen unido lo que va junto.
+    for (const word of toast.text.split(' ')) {
+      const next = line === '' ? word : `${line} ${word}`
+      if (line !== '' && lines.length < TOAST_LINES - 1 && ctx.measureText(next).width > TOAST_W - 14) {
+        lines.push(line)
+        line = word
+      } else line = next
+    }
+    if (line !== '') lines.push(line)
+    this.toastCache.set(toast, lines)
+    return lines
+  }
+
   private drawToasts(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
     // Bajo el HUD si llega hasta aquí (monitores estrechos): los avisos nunca quedan tapados.
     let y = this.hudRight > width - TOAST_W - 12 ? 28 : 4
@@ -844,19 +945,20 @@ export class Renderer {
       const fade = Math.min(1, t.time * 4, (t.life - t.time) * 3)
       ctx.globalAlpha = Math.max(0, fade)
       const x = width - TOAST_W - 8
-      ctx.fillStyle = OUTLINE
-      ctx.fillRect(x - 1, y - 1, TOAST_W + 2, 24)
-      ctx.fillStyle = '#1a2421'
-      ctx.fillRect(x, y, TOAST_W, 22)
-      ctx.fillStyle = t.color
-      ctx.fillRect(x, y, 3, 22)
-      ctx.font = FONT
-      // Un texto largo se comprime para no salirse de su caja.
-      ctx.fillText(t.title, x + 8, y + 10, TOAST_W - 14)
       ctx.font = SMALL_FONT
+      const lines = this.toastLines(ctx, t)
+      const h = (lines.length === 0 ? 15 : 13) + lines.length * TOAST_LINE_H
+      ctx.fillStyle = OUTLINE
+      ctx.fillRect(x - 1, y - 1, TOAST_W + 2, h + 2)
+      ctx.fillStyle = '#1a2421'
+      ctx.fillRect(x, y, TOAST_W, h)
       ctx.fillStyle = '#e7e5e4'
-      ctx.fillText(t.text, x + 8, y + 19, TOAST_W - 14)
-      y += 26
+      for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i] ?? '', x + 8, y + 19 + i * TOAST_LINE_H, TOAST_W - 14)
+      ctx.fillStyle = t.color
+      ctx.fillRect(x, y, 3, h)
+      ctx.font = FONT
+      ctx.fillText(t.title, x + 8, y + 10, TOAST_W - 14)
+      y += h + 4
     }
     ctx.globalAlpha = 1
   }

@@ -20,6 +20,8 @@ export interface IPlatformBridge {
   attach(source: PlatformSource): Promise<SteamStatusInfo>
   /** A ritmo de UI: la implementación limita la frecuencia. */
   updatePresence(source: PlatformSource, now: number): void
+  /** (L3·48) Estadísticas numéricas y estado de la nube (también limitada por la implementación). */
+  syncStats(source: PlatformSource, now: number): void
 }
 
 /** Sin tienda (navegador, versión DRM-free o demo sin Steam): los logros siguen en la partida. */
@@ -31,6 +33,7 @@ export class OfflineBridge implements IPlatformBridge {
     return Promise.resolve(STEAM_OFFLINE)
   }
   updatePresence(): void {}
+  syncStats(): void {}
 }
 
 /**
@@ -45,9 +48,10 @@ export class EpicBridge implements IPlatformBridge {
     return Promise.resolve(STEAM_OFFLINE)
   }
   updatePresence(): void {}
+  syncStats(): void {}
 }
 
-/** Adaptador de Steamworks (25 logros, Steam Cloud en el proceso principal, Rich Presence). */
+/** Adaptador de Steamworks (45 logros, 11 estadísticas, Steam Cloud en el proceso principal, Rich Presence). */
 export class SteamPlatform implements IPlatformBridge {
   readonly id: PlatformId = 'steam'
   private readonly steam: SteamBridge
@@ -65,6 +69,9 @@ export class SteamPlatform implements IPlatformBridge {
   }
   updatePresence(source: PlatformSource, now: number): void {
     this.steam.updatePresence(source, now)
+  }
+  syncStats(source: PlatformSource, now: number): void {
+    this.steam.syncStats(source, now)
   }
 }
 

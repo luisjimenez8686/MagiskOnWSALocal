@@ -233,10 +233,13 @@ export class GameWorld {
   private readonly levelUps: SpecialistId[] = []
   private readonly newAchievements: AchievementId[] = []
   private readonly fundsBuf: number[] = [0]
-  private readonly stats: AchievementStats = {
+  /** (L3·48) También alimenta las estadísticas de Steam (`src/platform/steamStats.ts`). */
+  readonly stats: AchievementStats = {
     rescues: 0, speciesInPark: 0, hatched: 0, rareHatched: 0, parkLevel: 1, fundsEarned: 0, pomodoros: 0, canyonExpeditions: 0, incidents: 0, albumSeen: 0,
     photos: 0, threeStars: 0, sectors: 0, camps: 0, chronicle: false, rangerLevel: 1, specFull: false, synergyMax: false,
     dailyDone: 0, flows: 0, prestiges: 0, onboarded: false, lagoonRuns: 0, frontierBiomes: 0, morphsSeen: 0, stars: 0,
+    skeletons: 0, riftRuns: 0, ancestralKills: 0, fullWeeks: 0, researchSteps: 0, deepest: 0, abyssKills: 0, migrantKills: 0, kills: 0,
+    bestStreak: 0, focusSeconds: 0, services: 0,
   }
   private readonly hit: Rect = { x: 0, y: 0, width: 0, height: 0 }
 
@@ -674,6 +677,20 @@ export class GameWorld {
     for (const id of SPECIES_IDS) if (this.album.state.entries[id].morphs > 0) morphs++
     s.morphsSeen = morphs
     s.stars = this.stars
+    // (L3·48) El archivo histórico cuenta toda la cuenta, no solo la reserva actual.
+    const eg = this.endgame
+    s.skeletons = eg.archive.skeletons
+    s.riftRuns = done.geothermal_rift
+    s.ancestralKills = eg.archive.ancestralKills
+    s.fullWeeks = eg.weekly.fullWeeks
+    s.researchSteps = eg.research.step
+    s.deepest = eg.archive.deepest
+    s.abyssKills = eg.counters.abyssKills
+    s.migrantKills = eg.counters.migrantKills
+    s.kills = eg.archive.kills
+    s.bestStreak = eg.archive.bestStreak
+    s.focusSeconds = eg.archive.focusSeconds
+    s.services = (this.museumOpen ? 1 : 0) + (this.park.state.cafe > 0 ? 1 : 0) + (this.park.state.shop > 0 ? 1 : 0)
     for (const id of this.achievements.check(s, this.newAchievements)) {
       this.toasts.push(t('toast.achievement'), achievementName(id), '#f59e0b', 5)
       this.events.push({ type: 'achievement', id })

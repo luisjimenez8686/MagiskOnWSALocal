@@ -59,6 +59,9 @@ export class ParkRenderer {
   /** Señal de incidente horneada en dos tamaños (late alternando). */
   private readonly signs: readonly [HTMLCanvasElement, HTMLCanvasElement] = [warningSign(12), warningSign(13)]
 
+  /** (L3·45) Reflejo horneado y bordes x0,x1 de cada tanque (solo de noche). */
+  private glass: HTMLCanvasElement | null = null
+  private readonly tanks: number[] = []
   constructor(private readonly sanct: SanctuaryRenderer) {
     const palettes: readonly (readonly [string, string, string])[] = [
       ['#ef4444', '#1e3a8a', '#fcd5b5'], ['#22c55e', '#57534e', '#8d5524'], ['#f59e0b', '#334155', '#f1c27d'],
@@ -183,8 +186,41 @@ export class ParkRenderer {
         for (let j = 0; j < 5; j++) b.fillRect(cx - 3 - j * 3, GROUND_Y - 60 + j * 11, 6 + j * 6, 11)
       })
     }
+    // (L3·45) Reflejo nocturno en el cristal: luna y vetas diagonales, horneados una vez.
+    this.tanks.length = 0
+    this.glass = null
+    if (phase === 'night') {
+      shownBack.forEach((id, i) => {
+        if (SPECIES[id].diet !== 'swimmer') return
+        const x0 = Math.round(zoneLeft(i, shownBack.length, width)) + 4
+        const x1 = Math.round(zoneLeft(i + 1, shownBack.length, width)) - 4
+        if (x1 - x0 >= 40) this.tanks.push(x0, x1)
+      })
+      if (this.tanks.length > 0) {
+        const g = ctx2d(createCanvas(width, GAME_HEIGHT))
+        for (let k = 0; k < this.tanks.length; k += 2) nightGlass(g, this.tanks[k] ?? 0, this.tanks[k + 1] ?? 0)
+        this.glass = g.canvas
+      }
+    }
     this.back = back
     this.front = front
+  }
+
+  /** (L3·45) Cristal de los tanques de noche, por delante de quien nada: reflejo fijo y un destello que lo recorre. */
+  drawGlass(ctx: CanvasRenderingContext2D, time: number): void {
+    if (!this.glass) return
+    ctx.drawImage(this.glass, 0, 0)
+    ctx.fillStyle = '#e0f2fe'
+    for (let k = 0; k < this.tanks.length; k += 2) {
+      const x0 = this.tanks[k] ?? 0
+      const w = (this.tanks[k + 1] ?? 0) - x0
+      const p = (time / 9 + k * 0.17) % 1
+      if (p > 0.45) continue
+      const gx = x0 + 4 + Math.round((w - 26) * (p / 0.45))
+      ctx.globalAlpha = 0.24 * Math.sin((p / 0.45) * Math.PI)
+      for (let j = 0; j < 14; j++) ctx.fillRect(gx + 14 - j, GROUND_Y - 58 + j * 4, 5, 4)
+    }
+    ctx.globalAlpha = 1
   }
 
   /** Detrás de los dinosaurios: horizonte, laboratorio, visitantes y baranda. */
@@ -352,6 +388,34 @@ function tank(ctx: Ctx2D, x0: number, x1: number): void {
   for (let k = 0; k < 6; k++) px(ctx, x0 + 4 + ((k * 37) % Math.max(1, w - 8)), top + 10 + ((k * 23) % 40), '#bae6fd')
   fill(ctx, x0 + 3, top + 6, 1, 18, 'rgba(255,255,255,0.35)')
   orect(ctx, x0 - 2, top - 3, w + 4, 3, '#94a3b8')
+}
+
+/** (L3·45) Reflejo nocturno del cristal: luna creciente con su halo, dos vetas diagonales y canto iluminado. */
+function nightGlass(ctx: Ctx2D, x0: number, x1: number): void {
+  const top = GROUND_Y - 59
+  const h = 50
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x0, top, x1 - x0, h)
+  ctx.clip()
+  for (const [off, w, a] of [[0.12, 9, 0.13], [0.2, 3, 0.18], [0.66, 6, 0.1]] as const) {
+    ctx.globalAlpha = a
+    const sx = x0 + Math.round((x1 - x0) * off)
+    for (let j = 0; j < h; j += 2) fill(ctx, sx + 22 - (j >> 1), top + j, w, 2, '#dbeafe')
+  }
+  const mx = x1 - 20
+  const my = top + 14
+  ctx.globalAlpha = 0.12
+  oval(ctx, mx, my, 11, 10, '#fef9c3')
+  ctx.globalAlpha = 0.5
+  oval(ctx, mx, my, 5, 5, '#fefce8')
+  ctx.globalAlpha = 0.55
+  oval(ctx, mx + 3, my - 1, 4, 4, '#2f7fb0')
+  ctx.globalAlpha = 0.3
+  for (let j = 0; j < 4; j++) fill(ctx, mx - 5 + ((j * 5) % 4), my + 9 + j * 4, 9 - j * 2, 1, '#fefce8')
+  ctx.globalAlpha = 0.35
+  fill(ctx, x0, top, 1, h, '#e0f2fe')
+  ctx.restore()
 }
 
 /** (L2·4) Aviario: cúpula baja de cristal con malla sutil, aro de anclaje y dos perchas. */

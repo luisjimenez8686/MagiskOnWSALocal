@@ -33,6 +33,22 @@ export const STEAM_ACHIEVEMENTS: Readonly<Record<string, string>> = {
   morph_first: 'ACH_FIRST_MORPH',
   stars_5: 'ACH_FIVE_STARS',
   pomodoro_50: 'ACH_FOCUSED_KEEPER_50',
+  // (L3·48)
+  skeleton_first: 'ACH_FIRST_SKELETON',
+  skeletons_all: 'ACH_BONE_HALL',
+  rift_first: 'ACH_GEOTHERMAL_RIFT',
+  ancestral_first: 'ACH_ANCESTRAL',
+  weekly_full: 'ACH_WEEKLY_CLEAR',
+  research_5: 'ACH_FIELD_RESEARCH_5',
+  depth_25: 'ACH_DEPTH_25',
+  abyss_10: 'ACH_ABYSS_10',
+  migrant_5: 'ACH_MIGRATION_5',
+  defeats_1000: 'ACH_VETERAN_1000',
+  streak_7: 'ACH_STREAK_7',
+  streak_30: 'ACH_STREAK_30',
+  focus_25h: 'ACH_FOCUS_25H',
+  visitor_services: 'ACH_VISITOR_SERVICES',
+  morphs_10: 'ACH_MORPHS_10',
 }
 
 export function steamApiName(achievementId: string): string | null {

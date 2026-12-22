@@ -5,10 +5,12 @@ import path from 'node:path'
 import {
   IpcChannel,
   STEAM_API_NAME_RE,
+  STEAM_MAX_STATS,
   STEAM_OFFLINE,
   STEAM_PRESENCE_KEY_RE,
   STEAM_PRESENCE_MAX_KEYS,
   STEAM_PRESENCE_MAX_VALUE,
+  STEAM_STAT_MAX,
   type SteamStatusInfo,
 } from '../shared/ipc'
 
@@ -44,7 +46,7 @@ interface SteamClient {
     getName(): string
     setRichPresence(key: string, value?: string | null): void
   }
-  stats: { store(): boolean }
+  stats: { getInt(name: string): number | null; setInt(name: string, value: number): boolean; store(): boolean }
 }
 
 interface SteamworksModule {
@@ -54,6 +56,9 @@ interface SteamworksModule {
 let client: SteamClient | null = null
 let steamId: string | null = null
 let personaName: string | null = null
+/** (L3·48) Estado de Steam Cloud para Ajustes. */
+let cloudSyncedAt: number | null = null
+let cloudFailed = false
 /** Claves de Rich Presence puestas (para borrarlas). */
 const presenceKeys = new Set<string>()
 
@@ -159,17 +164,38 @@ export const steamService = {
 
   cloudWrite(filename: string, content: string): boolean {
     if (!this.cloudIsEnabled()) return false
-    return safe(false, (c) => c.cloud.writeFile(filename, content))
+    const ok = safe(false, (c) => c.cloud.writeFile(filename, content))
+    cloudFailed = !ok
+    if (ok) cloudSyncedAt = Date.now()
+    return ok
   },
 
   cloudRead(filename: string): string | null {
     if (!this.cloudIsEnabled()) return null
-    return safe(null, (c) => (c.cloud.fileExists(filename) ? c.cloud.readFile(filename) : null))
+    const text = safe(null, (c) => (c.cloud.fileExists(filename) ? c.cloud.readFile(filename) : null))
+    if (text !== null) cloudSyncedAt = Date.now()
+    return text
+  },
+
+  /**
+   * (L3·48) Sube las estadísticas que crecieron. Steam manda: un valor menor que el ya guardado se ignora
+   * y una estadística no dada de alta en Partner (getInt → null) no interrumpe las demás.
+   */
+  setStats(stats: ReadonlyMap<string, number>): number {
+    return safe(0, (c) => {
+      let changed = 0
+      for (const [name, value] of stats) {
+        const cur = c.stats.getInt(name)
+        if (cur !== null && value > cur && c.stats.setInt(name, value)) changed++
+      }
+      if (changed > 0) c.stats.store()
+      return changed
+    })
   },
 
   status(): SteamStatusInfo {
     if (!client) return STEAM_OFFLINE
-    return { available: true, personaName, cloudEnabled: this.cloudIsEnabled() }
+    return { available: true, personaName, cloudEnabled: this.cloudIsEnabled(), cloudSyncedAt, cloudFailed }
   },
 }
 
@@ -194,6 +220,16 @@ export function registerSteamIpc(getWindow: () => BrowserWindow | null): void {
       if (typeof apiName === 'string' && !steamService.isAchievementUnlocked(apiName) && steamService.unlockAchievement(apiName)) unlocked++
     }
     if (unlocked > 0) console.info(`[steam] ${unlocked} logros sincronizados retroactivamente`)
+  })
+
+  ipcMain.on(IpcChannel.SteamSetStats, (event, payload: unknown) => {
+    if (!fromOverlay(event) || !steamService.isAvailable || typeof payload !== 'object' || payload === null) return
+    const clean = new Map<string, number>()
+    for (const [name, v] of Object.entries(payload as Record<string, unknown>)) {
+      if (clean.size >= STEAM_MAX_STATS) break
+      if (STEAM_API_NAME_RE.test(name) && typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= STEAM_STAT_MAX) clean.set(name, v)
+    }
+    steamService.setStats(clean)
   })
 
   ipcMain.on(IpcChannel.SteamSetRichPresence, (event, payload: unknown) => {

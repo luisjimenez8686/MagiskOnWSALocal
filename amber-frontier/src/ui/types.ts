@@ -9,6 +9,8 @@ export interface UiActions {
   importSave(): void
   exportCard(): void
   /** (F6·47) Postal del Santuario en PNG. */
+  /** (L3·42) Abre el Modo Fotografía en el Santuario. */
+  openPhoto(): void
   exportPostcard(): void
   /** (L2·43) Copiar la postal al portapapeles. */
   copyPostcard(): void

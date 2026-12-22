@@ -6,11 +6,13 @@ import { MusicPlayer } from './audio/MusicPlayer'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
 import { GameLoop } from './engine/GameLoop'
 import { MusicSystem, trackNameFromPath, type MusicTrack } from './game/audio/MusicSystem'
+import { sceneFor } from './game/audio/ProceduralLofi'
 import { BATTERY_FPS, GAME_HEIGHT, HIDDEN_TICK_MS, SAVE, TARGET_FPS } from './game/config'
 import type { GameEvent as FxEvent } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
 import { setRarityMarks } from './game/speciesCatalog'
 import { parseSaveText } from './game/SaveSystem'
+import { previewOf, saveVersionOf } from './game/SavePreview'
 import { isQuiet, WINDOW_PROFILES, type Settings } from './game/Settings'
 import { BIOMES } from './game/world/biomes'
 import { getLocale, LOCALE_INFO, onLocaleChange, resolveLocale, setLocale, t } from './i18n'
@@ -18,10 +20,13 @@ import { ClickThroughController } from './input/ClickThroughController'
 import { PointerInput } from './input/PointerInput'
 import { createSaveStore } from './platform/SaveStore'
 import { createPlatformBridge, type PlatformSource } from './platform/PlatformBridge'
+import { steamStatValues } from './platform/steamStats'
 import { Renderer } from './render/Renderer'
 import { renderStatsCard } from './render/StatsCard'
 import { Coach } from './ui/Coach'
 import { Hud } from './ui/Hud'
+import { confirmImport } from './ui/ImportDialog'
+import { PhotoMode } from './ui/PhotoMode'
 import { Tablet } from './ui/Tablet'
 import type { UiActions } from './ui/types'
 
@@ -44,7 +49,11 @@ const renderer = new Renderer()
 // Depuración local: `?debug` expone el mundo en la consola (nunca en uso normal).
 const DEBUG = new URLSearchParams(location.search).has('debug')
 if (DEBUG) (window as unknown as { amberDebug: GameWorld }).amberDebug = world
-const loaded = parseSaveText((await saveStore.load()).text)
+/** (L3·50) Modo Captura: solo existe en desarrollo y nunca lee ni escribe la partida real. */
+const TRAILER = import.meta.env.DEV && new URLSearchParams(location.search).has('trailer')
+let trailer: { afterDraw(): void } | null = null
+const stored = TRAILER ? null : await saveStore.load()
+const loaded = stored ? parseSaveText(stored.text) : null
 if (loaded) world.load(loaded, Date.now())
 setLocale(resolveLocale(world.settings.locale, navigator.language))
 document.documentElement.lang = LOCALE_INFO[getLocale()].htmlLang
@@ -53,6 +62,7 @@ function saveText(): string {
   return JSON.stringify(world.toSaveData(Date.now()))
 }
 function persist(): void {
+  if (TRAILER) return
   saveStore.write(saveText())
 }
 function windowPrefsOf(s: Settings): WindowPrefs {
@@ -74,6 +84,8 @@ function applyLayout(): void {
   document.documentElement.classList.toggle('edge-top', s.edge === 'top')
   // (L3·37) Modo Reunión: franja y HUD al 40 % (solo CSS).
   document.documentElement.classList.toggle('meeting', s.meeting)
+  // (L3·43) Tema de la Tableta y el HUD: solo variables CSS.
+  document.documentElement.dataset['theme'] = s.theme
   setRarityMarks(s.colorblind)
   resize()
 }
@@ -132,6 +144,7 @@ const achievementListeners: ((id: string) => void)[] = []
 const steamSource: PlatformSource = {
   unlockedAchievements: () => world.achievements.list(),
   onAchievement: (fn) => achievementListeners.push(fn),
+  stats: () => steamStatValues(world.stats),
   presence: () => {
     const biome = BIOMES[world.expedition.biome].name
     return {
@@ -170,14 +183,22 @@ function changeSettings(patch: Partial<Settings>): void {
   persist()
 }
 
+let importing = false
 async function importSave(): Promise<void> {
+  if (importing) return
   const r = await saveStore.importSave()
   if (r.canceled) return
   const g = r.ok ? parseSaveText(r.data) : null
-  if (!g) {
+  if (!g || r.data === null) {
     world.toasts.push(t('toast.importFailed'), t('toast.importFailedText'), '#f87171', 5)
     return
   }
+  // (L3·47) Nada se sobrescribe hasta confirmar la comparación.
+  importing = true
+  const mine = parseSaveText(saveText())
+  const ok = mine === null || (await confirmImport(uiRoot, previewOf(mine, SAVE.version), previewOf(g, saveVersionOf(r.data))))
+  importing = false
+  if (!ok) return
   world.load(g, Date.now())
   world.offlineReport = null
   setLocale(resolveLocale(world.settings.locale, navigator.language))
@@ -191,16 +212,17 @@ async function importSave(): Promise<void> {
   world.toasts.push(t('toast.imported'), '', '#f59e0b', 4)
 }
 
-function savePngTo(url: string, name: string, toastKey: 'toast.cardSaved' | 'toast.postcardSaved'): void {
+async function savePngTo(url: string, name: string, toastKey: 'toast.cardSaved' | 'toast.postcardSaved' | null): Promise<boolean> {
   if (bridge) {
-    void bridge.savePng(url, name).then((ok) => {
-      if (ok) world.toasts.push(t(toastKey), '', '#f59e0b', 3)
-    })
+    const ok = await bridge.savePng(url, name)
+    if (ok && toastKey) world.toasts.push(t(toastKey), '', '#f59e0b', 3)
+    return ok
   } else {
     const a = document.createElement('a')
     a.href = url
     a.download = name
     a.click()
+    return true
   }
 }
 
@@ -250,7 +272,8 @@ const actions: UiActions = {
       tablet.rebuild()
     })
   },
-  exportPostcard: () => savePngTo(renderer.postcard(world).toDataURL('image/png'), 'amber-frontier-postal.png', 'toast.postcardSaved'),
+  openPhoto,
+  exportPostcard: () => void savePngTo(renderer.postcard(world).toDataURL('image/png'), 'amber-frontier-postal.png', 'toast.postcardSaved'),
   tabletOpened: () => undefined,
   applyProfile: (id) => {
     changeSettings(WINDOW_PROFILES[id])
@@ -269,6 +292,40 @@ const tablet = new Tablet(uiRoot, { world, actions }, (open) => {
   if (open) actions.tabletOpened()
 })
 const coach = new Coach(uiRoot, world)
+
+// ---------- (L3·42) Modo Fotografía ----------
+let photoFromTablet = false
+/** Portapapeles: el puente nativo o el del navegador; null si ninguno admite imágenes. */
+function photoCopier(): ((c: HTMLCanvasElement) => Promise<boolean>) | null {
+  if (bridge) return (c) => bridge.copyImage(c.toDataURL('image/png'))
+  if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) return null
+  return async (c) => {
+    try {
+      const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'))
+      if (!blob) return false
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+      return true
+    } catch {
+      return false
+    }
+  }
+}
+const photo = new PhotoMode(uiRoot, {
+  world,
+  capture: () => renderer.photo(world),
+  save: (url) => savePngTo(url, 'amber-frontier-foto.png', null),
+  copy: photoCopier(),
+  chooseFrame: (id) => changeSettings({ photoFrame: id }),
+  closed: () => {
+    if (photoFromTablet) tablet.root.querySelector<HTMLElement>('.tablet-tab.active')?.focus()
+    photoFromTablet = false
+  },
+})
+function openPhoto(): void {
+  photoFromTablet = tablet.isOpen
+  if (world.mode !== 'park') world.setMode('park')
+  if (!photo.open()) world.toasts.push(t('photo.none'), '', '#fb923c', 4)
+}
 onLocaleChange((l) => {
   document.documentElement.lang = LOCALE_INFO[l].htmlLang
   tablet.rebuild()
@@ -308,6 +365,7 @@ if (typeof bridge?.onMusicToggle === 'function') {
     music.toggle()
   })
 }
+if (stored?.recovered && loaded) world.toasts.push(t('save.recoveredTitle'), t('save.recoveredText'), '#fb923c', 8)
 if (world.offlineReport) world.toasts.push(t('toast.offline'), t('toast.offlineText', { n: Math.floor(world.offlineReport.funds) }), '#f59e0b', 8)
 if (world.offlineReport && world.offlineReport.defeats > 0) {
   const r = world.offlineReport
@@ -319,8 +377,8 @@ const clickThrough = new ClickThroughController((interactive) => bridge?.setInte
 const gameTop = (): number => (world.settings.edge === 'top' ? 0 : window.innerHeight - strip)
 /** Pantalla → coordenadas lógicas de la franja (en modo compacto la franja de 140 px se ve a 96). */
 const toGame = (): number => GAME_HEIGHT / strip
-clickThrough.addHitTester((x, y) => y >= gameTop() && y < gameTop() + strip && world.isInteractiveAt(x * toGame(), (y - gameTop()) * toGame()))
-new PointerInput(canvas, (x, y) => world.click(x, y))
+clickThrough.addHitTester((x, y) => y >= gameTop() && y < gameTop() + strip && !photo.isOpen && world.isInteractiveAt(x * toGame(), (y - gameTop()) * toGame()))
+new PointerInput(canvas, (x, y) => { if (!photo.isOpen) world.click(x, y) })
 bridge?.onActivityPulse(() => world.activityPulse())
 
 /** Atenuar con el cursor encima de la franja, sin nada clicable debajo y con la Tableta cerrada. */
@@ -367,18 +425,24 @@ const loop = new GameLoop({
       audioTimer = 0
       tickAudio()
       steam.updatePresence(steamSource, Date.now())
+      steam.syncStats(steamSource, Date.now())
     }
     clickThrough.evaluate()
     updateDim()
   },
-  render: () => renderer.draw(ctx, world),
+  // (L3·42) Con la cámara abierta la franja se queda congelada en el último fotograma.
+  render: () => {
+    if (photo.isOpen) return
+    renderer.draw(ctx, world)
+    if (import.meta.env.DEV) trailer?.afterDraw()
+  },
 })
 
 function tickAudio(): void {
   const s = world.settings
   music.applyPrefs(s)
   music.syncPomodoro(world.pomodoro.state)
-  musicPlayer.mood = world.mode === 'expedition' ? 'explore' : 'park'
+  musicPlayer.scene = sceneFor(world.mode === 'park', world.expedition.biome)
   musicPlayer.sync(music, world.dayNight.isNight, isQuiet(s) || paused)
   soundscape.update({
     biome: world.mode === 'park' ? 'park' : world.expedition.biome,
@@ -456,5 +520,13 @@ bridge?.onSetMuted((muted) => {
   persist()
 })
 document.addEventListener('visibilitychange', applyRunState)
-window.addEventListener('beforeunload', () => saveStore.writeNow(saveText()))
+window.addEventListener('beforeunload', () => {
+  if (!TRAILER) saveStore.writeNow(saveText())
+})
 applyRunState()
+
+// (L3·50) Import dinámico dentro de DEV: la compilación de producción no contiene este módulo.
+if (import.meta.env.DEV && TRAILER) {
+  const { Trailer } = await import('./trailer/Trailer')
+  trailer = new Trailer({ world, canvas, setSettings: (p) => changeSettings(p), setNotices: (v) => { renderer.notices = v } })
+}

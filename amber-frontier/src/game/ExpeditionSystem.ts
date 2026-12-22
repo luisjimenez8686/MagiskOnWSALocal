@@ -547,8 +547,9 @@ export class ExpeditionSystem {
   }
 
   /** (L3·25) Empieza la expedición de cero en la isla actual (al activar la semanal). */
-  restart(): void {
+  restart(stage = 1): void {
     this.restartWave(true)
+    this.state.stage = Math.min(COMBAT.waves, Math.max(1, stage))
   }
 
   /** Las pistas se desplazan con el mundo y aparecen cada cierta distancia. */

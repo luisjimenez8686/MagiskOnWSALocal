@@ -1,7 +1,9 @@
 import { GAME_HEIGHT, GROUND_Y, SKY_FADE } from '../game/config'
 import type { WeatherKind } from '../game/world/biomes'
 
-const RAIN_DROPS = 45
+/** Píxeles de ancho por gota (la densidad no depende del monitor) y tope de gotas. */
+const RAIN_SPACING = 7
+const RAIN_MAX = 420
 const ASH_FLAKES = 30
 const FOG_BANDS = 3
 const FLASH_STRONG = 'rgba(226,232,255,0.16)'
@@ -17,8 +19,10 @@ export class WeatherRenderer {
     if (kind === 'clear') return
     ctx.save()
     ctx.globalAlpha = opacity
-    if (kind === 'rain') this.rain(ctx, time, width)
-    else if (kind === 'storm') this.storm(ctx, time, width)
+    if (kind === 'rain') {
+      this.overcast(ctx, width, 'rgba(71, 85, 105, 0.2)')
+      this.rain(ctx, time, width)
+    } else if (kind === 'storm') this.storm(ctx, time, width)
     else if (kind === 'ash') this.ash(ctx, time, width)
     else if (kind === 'aurora') this.aurora(ctx, time, width)
     else this.fog(ctx, time, width)
@@ -26,25 +30,42 @@ export class WeatherRenderer {
   }
 
   private rain(ctx: CanvasRenderingContext2D, time: number, width: number): void {
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.75)'
     const span = GROUND_Y - SKY_FADE
-    for (let i = 0; i < RAIN_DROPS; i++) {
-      const seed = (i * 7919) % 1000
-      const x = (seed * 13.37 + time * 40) % (width + 40) - 20
-      const y = SKY_FADE + ((seed * 3.1 + time * 220) % span)
-      ctx.fillRect(x | 0, y | 0, 1, 5)
-      ctx.fillRect((x | 0) - 1, (y | 0) + 5, 1, 1)
+    const drops = Math.min(RAIN_MAX, Math.ceil(width / RAIN_SPACING))
+    // Lluvia lejana (tenue, corta, lenta) y cercana (larga, rápida): dos pasadas de un solo color.
+    for (let near = 0; near < 2; near++) {
+      ctx.fillStyle = near === 1 ? 'rgba(232, 244, 255, 0.85)' : 'rgba(96, 133, 170, 0.6)'
+      const speed = near === 1 ? 300 : 190
+      const len = near === 1 ? 6 : 4
+      for (let i = near; i < drops; i += 2) {
+        const fall = (i * 61.7 + time * speed) % span
+        // Cada gota cae en diagonal: x depende de su altura.
+        const x = ((i * RAIN_SPACING + ((i * 7919) % 11) + 12 - fall * 0.16) % width + width) % width
+        ctx.fillRect(x | 0, (SKY_FADE + fall) | 0, 1, len)
+        ctx.fillRect((x | 0) - 1, ((SKY_FADE + fall) | 0) + len, 1, 2)
+      }
     }
     // Salpicaduras en el suelo.
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.6)'
-    for (let i = 0; i < 12; i++) {
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.75)'
+    const splashes = Math.ceil(width / 40)
+    for (let i = 0; i < splashes; i++) {
       const x = ((i * 977 + Math.floor(time * 6) * 131) % width) | 0
-      ctx.fillRect(x, GROUND_Y - 1, 2, 1)
+      ctx.fillRect(x, GROUND_Y + (i % 3), 3, 1)
+      ctx.fillRect(x + 1, GROUND_Y + (i % 3) - 2, 1, 1)
     }
+  }
+
+  /** Cielo encapotado: velo gris solo sobre lo ya pintado (respeta el desvanecido superior de la franja). */
+  private overcast(ctx: CanvasRenderingContext2D, width: number, color: string): void {
+    ctx.globalCompositeOperation = 'source-atop'
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, width, GAME_HEIGHT)
+    ctx.globalCompositeOperation = 'source-over'
   }
 
   /** Tormenta: lluvia más densa y un relámpago suave cada ~9 s (sin destellos fuertes). */
   private storm(ctx: CanvasRenderingContext2D, time: number, width: number): void {
+    this.overcast(ctx, width, 'rgba(51, 65, 85, 0.32)')
     this.rain(ctx, time, width)
     this.rain(ctx, time + 3.7, width)
     const cycle = time % 9

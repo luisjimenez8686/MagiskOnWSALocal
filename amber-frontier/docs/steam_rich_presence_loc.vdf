@@ -13,6 +13,7 @@
 			"#Biome_frost_plateau"	"Cretaceous Boreal Forest"
 			"#Biome_coral_lagoon"	"Inland Sea Coast"
 			"#Biome_ash_peaks"	"Volcanic Caldera"
+			"#Biome_geothermal_rift"	"Geothermal Rift"
 		}
 	}
 	"spanish"
@@ -28,6 +29,7 @@
 			"#Biome_frost_plateau"	"Bosque Boreal Cretácico"
 			"#Biome_coral_lagoon"	"Costa del Mar Interior"
 			"#Biome_ash_peaks"	"Caldera Volcánica"
+			"#Biome_geothermal_rift"	"Sima Geotérmica"
 		}
 	}
 	"latam"
@@ -43,6 +45,7 @@
 			"#Biome_frost_plateau"	"Bosque Boreal Cretácico"
 			"#Biome_coral_lagoon"	"Costa del Mar Interior"
 			"#Biome_ash_peaks"	"Caldera Volcánica"
+			"#Biome_geothermal_rift"	"Sima Geotérmica"
 		}
 	}
 	"brazilian"
@@ -58,6 +61,7 @@
 			"#Biome_frost_plateau"	"Floresta Boreal do Cretáceo"
 			"#Biome_coral_lagoon"	"Costa do Mar Interior"
 			"#Biome_ash_peaks"	"Caldeira Vulcânica"
+			"#Biome_geothermal_rift"	"Fenda Geotérmica"
 		}
 	}
 	"portuguese"
@@ -73,6 +77,7 @@
 			"#Biome_frost_plateau"	"Floresta Boreal do Cretáceo"
 			"#Biome_coral_lagoon"	"Costa do Mar Interior"
 			"#Biome_ash_peaks"	"Caldeira Vulcânica"
+			"#Biome_geothermal_rift"	"Fenda Geotérmica"
 		}
 	}
 	"french"
@@ -88,6 +93,7 @@
 			"#Biome_frost_plateau"	"Forêt boréale du Crétacé"
 			"#Biome_coral_lagoon"	"Côte de la mer intérieure"
 			"#Biome_ash_peaks"	"Caldeira volcanique"
+			"#Biome_geothermal_rift"	"Faille géothermique"
 		}
 	}
 	"german"
@@ -103,6 +109,7 @@
 			"#Biome_frost_plateau"	"Kreidezeitlicher Nordwald"
 			"#Biome_coral_lagoon"	"Küste des Binnenmeers"
 			"#Biome_ash_peaks"	"Vulkankaldera"
+			"#Biome_geothermal_rift"	"Geothermale Kluft"
 		}
 	}
 }

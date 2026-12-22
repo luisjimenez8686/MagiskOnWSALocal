@@ -100,7 +100,7 @@ const api: AmberFrontierApi = {
   importSave: async () => toImportResult(await ipcRenderer.invoke(IpcChannel.SaveImport)),
   steamStatus: async () => {
     const r: unknown = await ipcRenderer.invoke(IpcChannel.SteamStatus)
-    return isSteamStatus(r) ? { available: r.available, personaName: r.personaName, cloudEnabled: r.cloudEnabled } : STEAM_OFFLINE
+    return isSteamStatus(r) ? { available: r.available, personaName: r.personaName, cloudEnabled: r.cloudEnabled, cloudSyncedAt: r.cloudSyncedAt, cloudFailed: r.cloudFailed } : STEAM_OFFLINE
   },
   steamUnlockAchievement(apiName) {
     ipcRenderer.send(IpcChannel.SteamUnlockAchievement, String(apiName))
@@ -112,6 +112,11 @@ const api: AmberFrontierApi = {
     const details: Record<string, string> = {}
     for (const [k, v] of Object.entries(presence.details ?? {})) details[String(k)] = String(v)
     ipcRenderer.send(IpcChannel.SteamSetRichPresence, { statusText: String(presence.statusText), details })
+  },
+  steamSetStats(stats) {
+    const clean: Record<string, number> = {}
+    for (const [k, v] of Object.entries(stats)) clean[String(k)] = Number(v)
+    ipcRenderer.send(IpcChannel.SteamSetStats, clean)
   },
 }
 

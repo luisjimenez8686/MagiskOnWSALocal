@@ -14,15 +14,21 @@ export interface SteamSource {
   unlockedAchievements(): readonly string[]
   onAchievement(listener: (id: string) => void): void
   presence(): SteamRichPresence
+  /** (L3·48) Estadísticas numéricas (API Name → entero). */
+  stats(): Record<string, number>
 }
 
 /** Rich Presence: como mucho una actualización cada 15 s, y solo si cambió el texto. */
 const PRESENCE_MIN_INTERVAL_MS = 15_000
+/** (L3·48) Estadísticas y estado de la nube: una vez por minuto (y al arrancar). */
+const STATS_INTERVAL_MS = 60_000
 
 export class SteamBridge {
   private statusInfo: SteamStatusInfo = STEAM_OFFLINE
   private lastPresenceKey = ''
   private lastPresenceAt = -Infinity
+  private lastStatsAt = -Infinity
+  private lastStatsKey = ''
 
   constructor(private readonly api: AmberFrontierApi | undefined) {}
 
@@ -55,6 +61,20 @@ export class SteamBridge {
       this.updatePresence(source, Date.now())
     }
     return this.statusInfo
+  }
+
+  /** (L3·48) Envía las estadísticas si cambiaron y refresca el estado de Steam Cloud. Nunca lanza. */
+  syncStats(source: SteamSource, now: number): void {
+    const api = this.api
+    if (!api || !this.statusInfo.available || now - this.lastStatsAt < STATS_INTERVAL_MS) return
+    this.lastStatsAt = now
+    const stats = source.stats()
+    const key = JSON.stringify(stats)
+    if (key !== this.lastStatsKey) {
+      this.lastStatsKey = key
+      api.steamSetStats(stats)
+    }
+    void api.steamStatus().then((s) => { this.statusInfo = s }, () => undefined)
   }
 
   /** Llamar a ritmo de UI (cada 0.2 s): solo envía si cambió el texto y pasaron 15 s. */

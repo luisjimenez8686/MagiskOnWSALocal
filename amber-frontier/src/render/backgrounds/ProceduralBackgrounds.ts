@@ -453,9 +453,17 @@ function drawGround(ctx: Ctx2D, place: Place, r: () => number): void {
         fill(ctx, Math.round(x + ox) + 2, top + 3, Math.round(w) - 4, 1, '#cbd5e1')
       })
     }
+    // (L3·45) Sendero nevado por donde camina el equipo: aquí quedan las huellas.
+    fill(ctx, 0, GROUND_Y, TILE_W, 7, '#e8eef6')
+    fill(ctx, 0, GROUND_Y, TILE_W, 1, '#ffffff')
+    for (let x = 0; x < TILE_W; x += 2) {
+      const h = (x * 7) % 16 < 6 ? 2 : (x * 5) % 12 < 5 ? 1 : 0
+      fill(ctx, x, GROUND_Y + 7, 2, h, '#e8eef6')
+      fill(ctx, x, GROUND_Y + 7 + h, 2, 1, '#b8c6d9')
+    }
     for (let i = 0; i < 4; i++) {
       const x = Math.round(r() * TILE_W)
-      wrap((ox) => fill(ctx, x + ox, GROUND_Y + 8, 14, 2, '#bae6fd'))
+      wrap((ox) => fill(ctx, x + ox, GROUND_Y + 11, 14, 2, '#bae6fd'))
     }
     return
   }

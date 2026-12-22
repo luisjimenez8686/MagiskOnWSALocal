@@ -55,6 +55,8 @@ const SHIELD_H = 112
  * cambiar de isla o de idioma. Por frame solo hay drawImage/fillRect.
  */
 export class SafariRenderer {
+  /** Fotografía: sin barras de progreso. */
+  clean = false
   private readonly sea = new Map<DayPhase, HTMLCanvasElement>()
   private readonly far = new Map<number, SceneTiles>()
   private island: HTMLCanvasElement | null = null
@@ -167,7 +169,20 @@ export class SafariRenderer {
         ctx.fillStyle = SPOT
         for (let k = 0; k < 3; k++) {
           const sx = Math.round(x0 + (x1 - x0) * (0.25 + k * 0.25) + Math.sin(w.time * 0.5 + k) * 10)
-          for (let j = 0; j < 6; j++) ctx.fillRect(sx - 3 - j * 3, SEA_Y + 6 + j * 10, 6 + j * 6, 10)
+          for (let j = 0; j < 9; j++) ctx.fillRect(sx - 3 - j * 2, 32 + j * 10, 6 + j * 4, 10)
+        }
+        // (L3·45) Senda de luna sobre la superficie: rayitas que titilan, más anchas cuanto más cerca.
+        if (!w.lowPower) {
+          const mx = Math.round(x0 + (x1 - x0) * 0.62)
+          ctx.fillStyle = '#fefce8'
+          for (let j = 0; j < 9; j++) {
+            const tw = Math.sin(w.time * 1.8 + j * 2.1)
+            if (tw < -0.35) continue
+            ctx.globalAlpha = 0.35 + tw * 0.3
+            const len = 4 + j * 2
+            ctx.fillRect(mx - (len >> 1) + Math.round(Math.sin(w.time * 0.9 + j) * 3), 29 + j, len, 1)
+          }
+          ctx.globalAlpha = 1
         }
       }
     }
@@ -223,7 +238,7 @@ export class SafariRenderer {
         top = bottom - h
       }
       if (k === s.panoTarget) panoTop = top
-      if (s.phase === 'tasks' || d.progress > 0) {
+      if (!this.clean && (s.phase === 'tasks' || d.progress > 0)) {
         const bw = 60
         bar(ctx, cx - bw / 2, Math.max(30, top - 8), bw, d.progress, d.progress >= 1 ? '#4ade80' : '#fbbf24')
       }

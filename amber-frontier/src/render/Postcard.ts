@@ -2,7 +2,7 @@ import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIALIST_IDS } from '../game/SpecialistSystem'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
-import { t } from '../i18n'
+import { getLocale, LOCALE_INFO, t } from '../i18n'
 import type { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
@@ -105,7 +105,7 @@ export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: Spec
   ctx.font = `11px ${FONT}`
   const species = w.park.speciesCount
   ctx.fillText(t('postcard.stats', { species, photos: formatNumber(w.album.state.totalPhotos), funds: formatNumber(w.totalFunds) }), 16, 316)
-  ctx.fillText(t('postcard.date', { date: new Date().toLocaleDateString() }), 16, 331)
+  ctx.fillText(t('postcard.date', { date: new Date().toLocaleDateString(LOCALE_INFO[getLocale()].htmlLang) }), 16, 331)
   const three = w.album.threeStarCount
   ctx.fillText(t('postcard.stars', { n: three }), POSTCARD_WIDTH - 210, 316)
   for (let i = 0; i < 3; i++) star(ctx, POSTCARD_WIDTH - 210 + i * 12, 322, three > i * 5)

@@ -1,10 +1,15 @@
-import { getLocale, LOCALE_INFO, LOCALES, localeCoverage, t, type TranslationKey } from '../../i18n'
+import { getLocale, LOCALE_INFO, LOCALES, t, type TranslationKey } from '../../i18n'
 import { meetingKeyLabel } from '../../../shared/ipc'
-import { ANCHORS, clampOpacity, MEETING_KEYS, PROFILE_IDS, profileOf, UI_SCALES, type UiScale } from '../../game/Settings'
+import { ANCHORS, clampOpacity, MEETING_KEYS, PROFILE_IDS, profileOf, UI_SCALES, UI_THEMES, type UiScale } from '../../game/Settings'
 import { button, choice, el, section, setText, slider, toggle } from '../dom'
 import { iconImg } from '../../render/IconArt'
 import type { TabRender } from '../types'
 import { DEMO_MODE } from '../../game/demo'
+import { ACHIEVEMENT_IDS } from '../../game/progression/AchievementSystem'
+
+function clockTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString(LOCALE_INFO[getLocale()].htmlLang, { hour: '2-digit', minute: '2-digit' })
+}
 
 /** Ajustes: idioma, audio y paisajes sonoros, escenario, atenuar, privacidad, guardado, Steam y depuración. */
 export const renderSettingsTab: TabRender = (root, { world, actions }) => {
@@ -14,8 +19,6 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   if (DEMO_MODE) root.append(el('div', 'tb-small tb-muted', t('ui.demo.banner')))
   const lang = section(t('ui.set.language'), 'settings')
   lang.append(choice(LOCALES.map((l) => ({ value: l, label: LOCALE_INFO[l].native })), getLocale(), (v) => set({ locale: v })))
-  const cov = localeCoverage(getLocale())
-  if (cov < 100) lang.append(el('div', 'tb-small tb-muted', t('ui.set.langPartial', { n: cov })))
   root.append(lang)
 
   // (L3·37/38) Perfiles rápidos y Modo Reunión.
@@ -47,6 +50,34 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   let lastStreak = ''
 
   // (F6·45/46/50) Vista, ventana y accesibilidad.
+  // (L3·43) Tema: cada botón lleva `data-theme`, así que se ve con sus propios colores.
+  const looks = section(t('ui.set.theme'), 'tablet')
+  const themes = el('div', 'tb-themes')
+  const themeBtns = UI_THEMES.map((id) => {
+    const b = el('button', 'tb-theme')
+    b.type = 'button'
+    b.dataset['interactive'] = ''
+    b.dataset['theme'] = id
+    b.append(el('span', 'tb-theme-dot'), el('span', '', t(`theme.${id}` as TranslationKey)))
+    b.addEventListener('click', (e) => {
+      e.stopPropagation()
+      set({ theme: id })
+      paintThemes()
+    })
+    themes.append(b)
+    return b
+  })
+  const paintThemes = (): void => {
+    for (const b of themeBtns) {
+      const on = b.dataset['theme'] === s().theme
+      b.classList.toggle('active', on)
+      b.setAttribute('aria-pressed', String(on))
+    }
+  }
+  paintThemes()
+  looks.append(themes)
+  root.append(looks)
+
   const view = section(t('ui.set.view'), 'biome_fern')
   view.append(
     choice([{ value: 'diorama' as const, label: t('ui.set.viewDiorama') }, { value: 'focus' as const, label: t('ui.set.viewFocus') }], s().viewMode, (v) => set({ viewMode: v })),
@@ -147,7 +178,8 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
 
   const steam = section(t('ui.set.steam'), 'steam')
   const steamLine = el('div', 'tb-small')
-  steam.append(steamLine)
+  const cloudLine = el('div', 'tb-small tb-muted')
+  steam.append(steamLine, cloudLine, el('div', 'tb-small tb-muted', t('ui.set.steamAch', { n: world.achievements.unlocked.size, total: ACHIEVEMENT_IDS.length })))
   root.append(steam)
 
   const debug = section(t('ui.set.debug'), 'alert')
@@ -175,6 +207,9 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
       streakLine.replaceChildren(...row)
     }
     const st = actions.steamStatus()
+    // (L3·48) Hora de la última sincronización de Steam Cloud.
+    setText(cloudLine, !st.available || !st.cloudEnabled ? '' : st.cloudFailed ? t('ui.set.cloudFailed') : st.cloudSyncedAt === null ? t('ui.set.cloudWaiting') : t('ui.set.cloudSynced', { time: clockTime(st.cloudSyncedAt) }))
+    cloudLine.classList.toggle('tb-warn', st.cloudFailed)
     setText(steamLine, st.available
       ? t('ui.set.steamOn', { name: st.personaName ?? '-', cloud: t(st.cloudEnabled ? 'ui.on' : 'ui.off') })
       : t('ui.set.steamOff'))

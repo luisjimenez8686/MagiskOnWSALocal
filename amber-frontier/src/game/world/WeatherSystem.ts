@@ -27,6 +27,11 @@ export class WeatherSystem {
     return true
   }
 
+  /** (L3·50) Mantiene el clima actual (modo Captura). */
+  hold(): void {
+    this.timer = Number.MAX_SAFE_INTEGER
+  }
+
   /** Al cambiar de bioma el clima debe ser válido allí. */
   sanitize(options: readonly WeatherKind[]): void {
     if (!options.includes(this.kind)) this.kind = 'clear'

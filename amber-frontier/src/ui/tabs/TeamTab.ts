@@ -84,7 +84,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     head.append(portrait)
     const who = el('div', 'tb-grow')
     const name = el('div', 'tb-strong', specialistName(id))
-    name.style.color = SPECIALIST_COLOR[id]
+    name.style.color = `var(--s-${id})`
     const role = el('div', 'tb-muted tb-small')
     who.append(name, role)
     head.append(who)

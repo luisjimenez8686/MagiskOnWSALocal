@@ -3,11 +3,12 @@ import { INCUBATOR, LAB } from '../../game/config'
 import { formatClock } from '../../game/format'
 import { eggSeconds } from '../../game/IncubatorSystem'
 import { SKELETON_BONUS, SKELETON_IDS, SKELETON_PIECES } from '../../game/sanctuary/Lab'
-import { RARITY_COLOR, SPECIES, SPECIES_IDS } from '../../game/speciesCatalog'
+import { SPECIES, SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../../game/world/biomes'
 import type { IconId } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
 import { dinoPortraitUrl, portraitImg, skeletonPlateUrl } from '../portraits'
+import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
 
 const BIOME_ICON: Readonly<Record<PlayableBiomeId, IconId>> = {
@@ -65,7 +66,9 @@ export const renderLabTab: TabRender = (root, { world }) => {
   root.append(live)
 
   const dna = section(t('ui.lab.dna'), 'dna')
-  const rows: (() => void)[] = []
+  const rows = new Map<SpeciesId, () => void>()
+  const cards = new Map<SpeciesId, HTMLElement>()
+  const listed: SpeciesId[] = []
   let hidden = 0
   for (const id of SPECIES_IDS) {
     const def = SPECIES[id]
@@ -79,20 +82,38 @@ export const renderLabTab: TabRender = (root, { world }) => {
     row.append(portraitImg(dinoPortraitUrl(id, false), seen ? 'tb-portrait-dino' : 'tb-portrait-dino unknown'))
     const body = el('div', 'tb-grow tb-col')
     const name = el('div', 'tb-strong', seen ? def.name : t('ui.album.unknown'))
-    name.style.color = RARITY_COLOR[def.rarity]
+    name.style.color = `var(--r-${def.rarity})`
     const amount = el('div', 'tb-small tb-muted')
     const b = bar('#5eead4')
     body.append(name, amount, b.root)
     const btn = button(t('ui.lab.prepare'), () => world.prepareEgg(id), 'egg')
     row.append(body, btn)
-    dna.append(row)
-    rows.push(() => {
+    listed.push(id)
+    cards.set(id, row)
+    rows.set(id, () => {
       const have = inc.state.dna[id]
       setText(amount, t('ui.lab.dnaAmount', { have, need: def.dnaForEgg }))
       b.set(have / def.dnaForEgg)
       setDisabled(btn, !inc.canPrepare(id) || !world.park.enclosure(id))
     })
   }
+  // (L3·46) Búsqueda y orden del ADN.
+  const list = el('div', 'tb-col tb-list')
+  let visible: SpeciesId[] = []
+  const tools = speciesTools(world, 'lab', () => arrange())
+  const arrange = (): void => {
+    visible = tools.apply(listed)
+    const nodes: HTMLElement[] = []
+    for (const id of visible) {
+      const c = cards.get(id)
+      if (c) nodes.push(c)
+      rows.get(id)?.()
+    }
+    list.replaceChildren(...nodes)
+  }
+  if (listed.length > 1) dna.append(tools.root)
+  dna.append(list)
+  arrange()
   if (hidden > 0) dna.append(el('div', 'tb-small tb-muted', t('ui.lab.undiscovered', { n: hidden })))
   root.append(dna)
 
@@ -168,7 +189,7 @@ export const renderLabTab: TabRender = (root, { world }) => {
         : t('ui.lab.sampleNext', { time: formatClock(LAB.sampleEvery - s.sampleTimer) }))
     setDisabled(sampleBtn, s.sample === null)
     sampleBtn.hidden = s.sample === null
-    for (const r of rows) r()
+    for (const id of visible) rows.get(id)?.()
     for (const p of plates) p()
   }
 }

@@ -69,7 +69,7 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
   const stageLine = el('div', 'tb-row')
   const stageBar = bar('#f59e0b')
   const info = el('div', 'tb-row tb-muted')
-  const weatherIcon = el('span')
+  const weatherIcon = el('div', 'tb-row')
   const radarLine = el('div', 'tb-small')
   const radarBar = bar('#c084fc')
   const clueLine = el('div', 'tb-small tb-muted')
@@ -141,11 +141,13 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
       row.append(el('span', 'tb-tag', t('ui.map.soon')))
     } else if (id === 'geothermal_rift' && !isBiomeUnlocked(exp.state, id, world.stars)) {
       row.classList.add('locked', 'tb-secret')
-      row.append(iconImg('lock_closed'), el('span', 'tb-tag', t('ui.map.riftLock')))
+      body.append(el('div', 'tb-small tb-lock-req', t('ui.map.riftLock')))
+      row.append(iconImg('lock_closed'))
     } else if (!isBiomeUnlocked(exp.state, id, world.stars)) {
       row.classList.add('locked')
       const tag = t('ui.map.unlockAfter', { n: b.unlockExpeditions }) + (id === 'coral_lagoon' ? ` ${t('ui.map.unlockStars', { n: REPUTATION.lagoonStars })}` : '')
-      row.append(iconImg('lock_closed'), el('span', 'tb-tag', tag))
+      body.append(el('div', 'tb-small tb-lock-req', tag))
+      row.append(iconImg('lock_closed'))
     } else if (exp.biome === id) {
       row.append(el('span', 'tb-tag active', t('ui.map.here')))
     } else {
