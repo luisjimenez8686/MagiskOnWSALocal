@@ -9,6 +9,7 @@ import { AMPHIBIOUS, SPECIES, SPECIES_IDS, type SpeciesId } from '../game/specie
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { drawMotion, drawSway, type Motion } from './Motion'
 import { PlotBuilder, type PlotLayers, type PlotSpec } from './park/PlotArt'
+import { LAB_EGG_X, LAB_SHELF_X } from './park/LabHouse'
 import { plotSteps } from './park/plots'
 import type { SanctuaryRenderer } from './SanctuaryRenderer'
 import { hash } from './sprites/dino/Raster'
@@ -27,7 +28,7 @@ export interface ParkExtras {
   decor: number
 }
 
-const EGG_X = 76
+const EGG_X = LAB_EGG_X
 const EGG_Y = GROUND_Y - 30
 /** Altura del escudo de la Cúpula sobre los recintos. */
 const SHIELD_H = 86
@@ -409,7 +410,7 @@ export class ParkRenderer {
       fill(ctx, EGG_X - 20, GROUND_Y - 12, Math.round(40 * ratio), 3, inc.focusing ? '#f59e0b' : '#b45309')
       // Huevos en espera en la balda.
       const waiting = Math.min(5, inc.state.queue.length - 1)
-      for (let i = 0; i < waiting; i++) ooval(ctx, 22 + i * 7, GROUND_Y - 46, 2, 3, '#e7e5e4')
+      for (let i = 0; i < waiting; i++) ooval(ctx, LAB_SHELF_X + i * 9, GROUND_Y - 47, 3, 4, '#efe3c8')
     }
     // Cúpula de cristal encima.
     ctx.fillStyle = 'rgba(186, 230, 253, 0.25)'

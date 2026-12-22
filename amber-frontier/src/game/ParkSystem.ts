@@ -860,12 +860,13 @@ export class ParkSystem {
     if (this.plotOf(id)) this.camera.go(this.zoneCenter(id) - this.width / 2, this.worldWidth, this.width, hold)
   }
 
-  /** Siguiente parada del paseo: el próximo recinto o la plaza, centrados en la vista. */
+  /** Siguiente parada del paseo: el próximo recinto o edificio, centrado en la vista. */
   private readonly nextStop = (x: number): number => {
     for (const p of this.plotList) {
-      if (p.id === null && p.kind !== 'plaza') continue
-      const at = Math.round((p.left + p.right - this.width) / 2)
-      if (at > x + 1) return at
+      for (const c of p.stops) {
+        const at = Math.round(c - this.width / 2)
+        if (at > x + 1) return at
+      }
     }
     return Infinity
   }

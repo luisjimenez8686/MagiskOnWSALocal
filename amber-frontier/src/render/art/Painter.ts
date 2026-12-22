@@ -63,6 +63,9 @@ export function tone(r: Ramp, l: number): RGB {
   return r[clamp(Math.round(3 + l * 3), 0, 6)] ?? r[3]
 }
 
+/** Color en un solo número, para buscarlo en un conjunto. */
+export const packed = (c: RGB): number => (Math.round(c[0]) << 16) | (Math.round(c[1]) << 8) | Math.round(c[2])
+
 /** Color en hexadecimal (el de las piezas animadas). */
 export function hex(c: RGB): string {
   const h = (v: number): string => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')
@@ -338,8 +341,11 @@ export class Painter {
     out.crack = d2 - d1 < 1
   }
 
-  /** Recolorea todo lo pintado: `m` = [saturación, ×r, ×g, ×b, +r, +g, +b] y después bruma hacia `to`. */
-  grade(m: readonly number[], to: RGB, haze: number): void {
+  /**
+   * Recolorea todo lo pintado: `m` = [saturación, ×r, ×g, ×b, +r, +g, +b] y después bruma hacia `to`. Los
+   * colores de `lights` (ventanas y faroles encendidos, ver `packed`) apenas cambian: siguen brillando.
+   */
+  grade(m: readonly number[], to: RGB, haze: number, lights?: ReadonlySet<number>): void {
     const [sat = 1, mr = 1, mg = 1, mb = 1, ar = 0, ag = 0, ab = 0] = m
     const d = this.buf
     const k = 1 - haze
@@ -348,12 +354,13 @@ export class Painter {
       const l = (r * 0.3 + g * 0.55 + b * 0.15) * (1 - sat)
       return hex([((r * sat + l) * mr + ar) * k + to[0] * haze, ((g * sat + l) * mg + ag) * k + to[1] * haze, ((b * sat + l) * mb + ab) * k + to[2] * haze])
     }
-    this.life = this.life.map((m) => (m.k === 'glow' || m.k === 'ember' || m.k === 'spark' || m.k === 'moth' || m.k === 'eyes' || m.k === 'beacon' || m.k === 'zap' ? m : { ...m, c: dye(m.c), c2: dye(m.c2) }))
+    this.life = this.life.map((m) => (m.k === 'glow' || m.k === 'ember' || m.k === 'spark' || m.k === 'moth' || m.k === 'eyes' || m.k === 'beacon' || m.k === 'zap' || m.k === 'helix' || m.k === 'scope' ? m : { ...m, c: dye(m.c), c2: dye(m.c2) }))
     for (let i = 0; i < d.length; i += 4) {
       if (!d[i + 3]) continue
       const r = d[i] ?? 0
       const g = d[i + 1] ?? 0
       const b = d[i + 2] ?? 0
+      if (lights?.has((r << 16) | (g << 8) | b)) continue
       const l = (r * 0.3 + g * 0.55 + b * 0.15) * (1 - sat)
       d[i] = ((r * sat + l) * mr + ar) * k + to[0] * haze
       d[i + 1] = ((g * sat + l) * mg + ag) * k + to[1] * haze

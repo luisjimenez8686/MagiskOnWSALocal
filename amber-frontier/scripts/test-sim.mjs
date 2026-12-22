@@ -1082,8 +1082,8 @@ section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por es
     prev = cam.x
     if (Math.abs(still - m.PARK_CAM.linger * 0.8) < 0.025) stops.push(cam.x)
   })
-  const mids = mix.park.plots().filter((p) => p.id !== null).map((p) => (p.left + p.right - mix.park.width) / 2)
-  check('y se detiene delante de cada recinto', stops.length >= 1 && stops.every((x) => mids.some((c) => Math.abs(c - x) < 1)), stops.map((x) => x.toFixed(0)).join())
+  const mids = mix.park.plots().flatMap((p) => p.stops).map((c) => c - mix.park.width / 2)
+  check('y se detiene delante de cada recinto y de cada edificio', stops.length >= 1 && stops.every((x) => mids.some((c) => Math.abs(c - x) < 1)), stops.map((x) => x.toFixed(0)).join())
   mix.settings = { ...mix.settings, parkTour: false }
   run(0.05)
   const held = cam.x

@@ -640,9 +640,9 @@ export const ETHOLOGY = {
  * túnel, Oceanario y mirador. Un recinto por especie, a la medida de su largo real.
  */
 export const PARK_MAP = {
-  lab: 150,
+  lab: 600,
   /** Plaza de entrada, y lo que crece con el Centro de Visitantes (Nv. 3) y el Museo. */
-  entrance: { base: 170, centre: 150, museum: 168 },
+  entrance: { base: 216, centre: 332, museum: 416 },
   /** Ancho de un recinto: fijo + factor · √(largo real en metros), para que a cada animal le sobre sitio. */
   land: { base: 370, perRoot: 124 },
   aviary: { base: 400, perRoot: 112 },
@@ -653,11 +653,11 @@ export const PARK_MAP = {
   trail: 72,
   garden: 110,
   isthmus: 96,
-  plaza: { base: 300, stall: 88 },
-  glasshouse: 210,
-  tunnel: 270,
-  /** Mirador del final, y lo que crece con la torre (Nv. 4) y el helipuerto (Nv. 5). */
-  end: { base: 240, tower: 60, heliport: 140 },
+  plaza: { base: 440, stall: 142 },
+  glasshouse: 430,
+  tunnel: 440,
+  /** Puerto del final (las casetas ocupan `huts`), y lo que crece con la estación (Nv. 4) y el aeródromo (Nv. 5). */
+  end: { base: 572, huts: 130, tower: 150, heliport: 270 },
 } as const
 
 /** Cámara del Parque: avanza despacio hacia la derecha; se puede mover, parar o llevar a cualquier punto. */

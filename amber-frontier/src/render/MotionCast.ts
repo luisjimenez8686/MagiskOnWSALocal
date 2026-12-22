@@ -6,11 +6,12 @@ import { createCanvas, ctx2d } from './sprites/pixelArt'
 
 /**
  * Elenco menudo del paisaje: bichos (mariposas, libélulas, medusas, amonites, cangrejos), rodadoras y los
- * aparatos que siguen funcionando en los destinos (ventilador, anemómetro, veleta, baliza). Igual que el
+ * aparatos en marcha (ventilador, anemómetro, veleta, baliza, monitores, doble hélice, rotor) y las crías. Igual que el
  * resto de `Motion`: salen de fórmulas del tiempo y no reservan memoria por fotograma.
  */
 export type CastKind =
   | 'flit' | 'moth' | 'dragonfly' | 'jelly' | 'ammonite' | 'crab' | 'tumble' | 'eyes' | 'hatch' | 'fan' | 'cups' | 'vane' | 'beacon' | 'zap'
+  | 'helix' | 'scope' | 'chick' | 'rotor' | 'ride'
 
 const TAU = Math.PI * 2
 const INK = '#1f1a2b'
@@ -92,6 +93,61 @@ function crab(m: Motion): HTMLCanvasElement {
       for (let x = 0; x < row.length; x++) {
         const ch = row[x]
         if (ch && ch !== '.') p.put(x, y, ch === 'k' ? tone(r, -1) : ch === 'h' ? tone(r, 0.8) : ch === 'd' ? tone(r, -0.5) : tone(r, 0.1))
+      }
+    })
+  })
+}
+
+const CHICK = 22
+/** Cría de medio metro, recién salida del cascarón: quieta, dos pasos y picoteando; luego, lo mismo hacia el otro lado. */
+function chick(m: Motion): HTMLCanvasElement {
+  return strip(m, CHICK, CHICK, 8, (p, i) => {
+    const d = i < 4 ? 1 : -1
+    const f = i % 4
+    const r = dim(m.c, '#2a2a4a')
+    const belly = dim(m.c2, '#6a4a5a')
+    const X = (x: number): number => 10.5 + d * (x - 10)
+    const peck = f === 3
+    const by = f === 1 ? 12 : 13
+    // Patas.
+    p.begin()
+    for (const [a, b] of (f === 1 ? [[8, 5], [11, 14]] : f === 2 ? [[8, 11], [11, 8]] : [[8, 8], [12, 12]]) as [number, number][]) {
+      p.line(X(a), by + 3, X(b), 20, 2, tone(r, -0.4))
+      p.rect(X(b) - (d > 0 ? 0 : 2), 20, 3, 1, tone(r, -0.5))
+    }
+    // Cola, cuerpo y cabeza grande.
+    for (let k = 0; k < 7; k++) p.rect(X(5 - k * 0.8) - 1, by - 1 - k * (peck ? 0.9 : 0.5), 2, k < 4 ? 3 : 2, tone(r, 0.1 - k * 0.06))
+    ball(p, X(9.5), by, 5.2, 4.4, r, { bare: true, color: (_x, y) => (y > by + 1 ? belly : null) })
+    const hx = X(peck ? 16 : 14)
+    const hy = peck ? 15 : by - 6
+    p.line(X(12), by - 1, hx, hy + 1, 4, tone(r, 0.1))
+    ball(p, hx, hy, 4.1, 3.9, r, { bare: true })
+    ball(p, hx + d * 3.4, hy + 1.2, 2.7, 1.9, belly, { bare: true })
+    p.end({ ink: 0.62, shadow: 0.1 })
+    p.rect(hx + (d > 0 ? 0 : -1), hy - 2, 2, 3, rgb('#1d1016'))
+    p.put(hx + (d > 0 ? 0 : -1), hy - 2, rgb('#ffffff'))
+    p.put(X(9), by - 3, tone(r, -0.6))
+    p.put(X(7), by - 2, tone(r, -0.6))
+  })
+}
+
+const MOUNT_W = 13
+const MOUNTS = [
+  // Triceratops, cuello largo, tiranosaurio y estegosaurio, de perfil.
+  ['.............', '.........k.k.', '........ka.a.', '...kkkkkkaak.', '..kaaaaaaaaak', '.kaaaaaaahaak', 'kaaaaaaaakkk.', '.kdaakdaak...', '..kak.kak....'],
+  ['.........kkk.', '.........kaak', '.........kak.', '........kak..', '..kkkkkkaak..', '.kaaaaaaaak..', 'kaaahhhaak...', '.kdakkdak....', '..kk..kk.....'],
+  ['........kkkk.', '.......kaaaak', '.......kaahkk', '..kkkkkaaak..', '.kaaaaaaak...', 'kkaaahhak....', '..kkdakk.....', '...kdak......', '...kakk......'],
+  ['....k.k.k....', '...kykykyk...', '..kaaaaaaak..', '.kaaaaaaaaak.', 'kaaahhhhaaaak', '.kaaaaaaaakkk', '..kdakkdak...', '..kak.kak....', '.............'],
+] as const
+/** Monturas del tiovivo, en cuatro especies y dos sentidos. */
+function mounts(m: Motion): HTMLCanvasElement {
+  return strip(m, MOUNT_W, 9, 8, (p, i) => {
+    const r = dim(['#5fae5a', '#4f8fd0', '#e0673c', '#e8a83a'][i % 4] ?? m.c, '#2a1a3e')
+    ;(MOUNTS[i % 4] ?? MOUNTS[0]).forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        const ch = row[x]
+        if (!ch || ch === '.') continue
+        p.put(i < 4 ? x : MOUNT_W - 1 - x, y, ch === 'k' ? tone(r, -1) : ch === 'h' ? tone(r, 0.8) : ch === 'd' ? tone(r, -0.5) : ch === 'y' ? rgb('#ffe08a') : tone(r, 0.1))
       }
     })
   })
@@ -410,6 +466,89 @@ export function drawCast(ctx: CanvasRenderingContext2D, m: Motion, x: number, ti
         ctx.globalAlpha = A * (1 - q / 1.3)
         ctx.fillStyle = i % 3 === 0 ? '#ffffff' : m.c
         ctx.fillRect(Math.round(x + (i - 4) * 9 * q), Math.round(py), 1, 1 + (i & 1))
+      }
+      break
+    }
+    case 'helix': {
+      // Doble hélice que gira sobre su eje: `w` de radio y `h` de alto; cada par de bases, de un color.
+      const n = Math.floor(h / 3)
+      for (let pass = 0; pass < 2; pass++) for (let i = 0; i <= n; i++) {
+        const a = time * 1.1 + i * 0.36 + s
+        const cx = Math.cos(a) * w
+        const front = Math.sin(a) > 0
+        const py = y + i * 3
+        if (pass === 0 && i % 2 === 0) {
+          ctx.globalAlpha = A * 0.75
+          const l = Math.round(Math.abs(cx))
+          ctx.fillStyle = i % 4 ? '#ff7ab0' : '#eaffff'
+          ctx.fillRect(x - l, py + 1, l, 1)
+          ctx.fillStyle = i % 4 ? '#eaffff' : '#8ab4ff'
+          ctx.fillRect(x, py + 1, l, 1)
+        }
+        // Primero la hebra de detrás, más apagada.
+        const one = front === (pass === 1)
+        ctx.globalAlpha = A * (pass ? 1 : 0.55)
+        ctx.fillStyle = one ? m.c : m.c2
+        ctx.fillRect(Math.round(x + (one ? cx : -cx)) - 1, py, 3, 3)
+        if (pass) {
+          ctx.fillStyle = '#ffffff'
+          ctx.fillRect(Math.round(x + (one ? cx : -cx)) - 1, py, 1, 1)
+        }
+      }
+      break
+    }
+    case 'scope': {
+      // Monitor de constantes: la traza corre y la punta deja una estela.
+      const head = (time * 14 + s * 5) % (w + 6)
+      ctx.fillStyle = m.c
+      for (let i = 0; i < w; i++) {
+        const age = (head - i + w + 6) % (w + 6)
+        const q = ((i * 1.7 + s * 3) % 13) / 13
+        const beat = q < 0.12 ? -0.25 : q < 0.24 ? 1 : q < 0.36 ? -0.7 : q < 0.5 ? 0.2 : 0
+        ctx.globalAlpha = A * Math.max(0.12, 1 - age / w)
+        ctx.fillRect(x + i, Math.round(y + h * 0.55 - beat * h * 0.45), 1, 2)
+      }
+      break
+    }
+    case 'chick': {
+      // Carrerita, parada y picoteo; `w` es lo que recorren.
+      const t = time * 0.31 + s * 1.37
+      const k = Math.floor(t)
+      const a = hash(k, s, 3)
+      const b = hash(k + 1, s, 3)
+      const run = Math.min(1, (t - k) * 2.4)
+      const px = Math.round(x + (a + (b - a) * run) * w)
+      const step = run < 1 ? 1 + (Math.floor(time * 8 + s) % 2) : Math.floor(time * 2.6 + s) % 3 === 0 ? 3 : 0
+      ctx.globalAlpha = A
+      ctx.drawImage(chick(m), (step + (b >= a ? 0 : 4)) * CHICK, 0, CHICK, CHICK, px - (CHICK >> 1), y - CHICK + 1, CHICK, CHICK)
+      break
+    }
+    case 'rotor': {
+      // Rotor al ralentí visto de canto: las palas se acortan al girar.
+      const a = time * 3.2 + s
+      ctx.globalAlpha = A
+      for (let b = 0; b < 2; b++) {
+        const l = Math.cos(a + b * 1.57) * w
+        const q = Math.round(Math.abs(l))
+        ctx.fillStyle = INK
+        ctx.fillRect(x - q - 1, y - 1, q * 2 + 2, 3)
+        ctx.fillStyle = b ? m.c2 : m.c
+        ctx.fillRect(x - q, y, q * 2, 1)
+      }
+      break
+    }
+    case 'ride': {
+      // Tiovivo: ocho monturas en torno al eje, cada una subiendo y bajando por su barra. `h` = alto libre.
+      for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 8; i++) {
+        const a = time * 0.42 + (i * TAU) / 8
+        const z = Math.sin(a)
+        if (z >= 0 !== (pass === 1)) continue
+        const px = Math.round(x + Math.cos(a) * w)
+        const py = Math.round(y + z * 2 - h * 0.34 + Math.sin(time * 2.1 + i * 2.4) * h * 0.13)
+        ctx.globalAlpha = A * (pass ? 1 : 0.62)
+        ctx.fillStyle = m.c
+        ctx.fillRect(px, y - h, 1, Math.round(h + z * 2))
+        ctx.drawImage(mounts(m), ((i % 4) + (pass ? 4 : 0)) * MOUNT_W, 0, MOUNT_W, 9, px - 6, py - 4, MOUNT_W, 9)
       }
       break
     }

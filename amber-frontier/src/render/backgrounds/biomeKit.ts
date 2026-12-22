@@ -116,6 +116,11 @@ export function gradePhase(p: Painter, phase: DayPhase, k = 1): void {
 }
 const NO_HAZE: RGB = [0, 0, 0]
 
+/** Lo mismo, con las luces encendidas: `lights` son los colores que no se apagan con la noche. */
+export function gradeLit(p: Painter, phase: DayPhase, lights: ReadonlySet<number>, k = 1): void {
+  if (phase !== 'day') p.grade(lerpGrade(GRADE[phase], k), NO_HAZE, 0, phase === 'dawn' ? undefined : lights)
+}
+
 /** Tiñe una pieza suelta como un plano del bioma: la hora del día y su bruma. */
 export function tint(p: Painter, b: Recipe, phase: DayPhase, haze: number): void {
   const stops = b.sky[phase]

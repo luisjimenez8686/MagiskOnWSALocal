@@ -16,6 +16,8 @@ export interface Plot {
   readonly id: SpeciesId | null
   readonly left: number
   readonly right: number
+  /** Puntos (px del parque) ante los que se detiene el paseo: el recinto, o cada edificio del tramo. */
+  readonly stops: readonly number[]
 }
 
 /** Lugares a los que se puede saltar. */
@@ -74,8 +76,8 @@ export function buildMap(s: MapSpec): Plot[] {
   const M = PARK_MAP
   const plots: Plot[] = []
   let x = 0
-  const add = (kind: PlotKind, w: number, id: SpeciesId | null = null): void => {
-    plots.push({ kind, id, left: x, right: x + w })
+  const add = (kind: PlotKind, w: number, id: SpeciesId | null = null, at: readonly number[] = [w / 2]): void => {
+    plots.push({ kind, id, left: x, right: x + w, stops: at.map((d) => x + d) })
     x += w
   }
   const of = (k: DistrictKind): SpeciesId[] => {
@@ -85,14 +87,18 @@ export function buildMap(s: MapSpec): Plot[] {
   }
   const row = (list: readonly SpeciesId[], kind: DistrictKind, gap: PlotKind, gapW: number): void => {
     list.forEach((id, i) => {
-      if (i > 0) add(gap, gapW)
+      if (i > 0) add(gap, gapW, null, [])
       add(kind, plotWidth(id), id)
     })
   }
   const land = of('land')
   const air = of('aviary')
   const sea = of('lagoon')
-  add('entrance', M.lab + M.entrance.base + (s.level >= 3 ? M.entrance.centre : 0) + (s.museum ? M.entrance.museum : 0))
+  // Entrada: el Laboratorio, el Centro de Visitantes con el pórtico y el Museo, uno detrás de otro.
+  const gate = M.lab + M.entrance.base
+  const centre = s.level >= 3 ? M.entrance.centre : 0
+  const museum = s.museum ? M.entrance.museum : 0
+  add('entrance', gate + centre + museum, null, [M.lab / 2, gate + centre / 2, ...(museum ? [gate + centre + museum / 2] : [])])
   row(land, 'land', 'trail', M.trail)
   add('plaza', M.plaza.base + (s.cafe ? M.plaza.stall : 0) + (s.shop ? M.plaza.stall : 0))
   if (air.length > 0) {
@@ -104,7 +110,9 @@ export function buildMap(s: MapSpec): Plot[] {
     row(sea, 'lagoon', 'isthmus', M.isthmus)
   }
   // El último tramo llega siempre, como poco, al borde de la pantalla.
-  add('end', Math.max(M.end.base + (s.level >= 4 ? M.end.tower : 0) + (s.level >= 5 ? M.end.heliport : 0), s.view - x))
+  const extra = (s.level >= 4 ? M.end.tower : 0) + (s.level >= 5 ? M.end.heliport : 0)
+  const end = Math.max(M.end.base + extra, s.view - x)
+  add('end', end, null, extra > 0 ? [end - M.end.base - extra / 2 + M.end.huts] : [])
   return plots
 }
 
