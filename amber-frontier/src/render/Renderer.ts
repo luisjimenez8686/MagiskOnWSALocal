@@ -629,7 +629,8 @@ export class Renderer {
         lw = ctx.measureText(name).width
         this.destLabelW.set(name, lw)
       }
-      const cx = Math.min(x + DESTINATION.width / 2, w.width - lw / 2 - 6)
+      // Centrado en la parte del destino que ya asoma.
+      const cx = Math.min((x + Math.min(w.width, x + DESTINATION.span[kind])) / 2, w.width - lw / 2 - 6)
       // (L4·6) En ventanas estrechas, la barra del segundo Jefe ocupa ese sitio: el rótulo cede el paso.
       if (!exp.twinStanding || exp.twinX() + 40 < cx - lw / 2) {
         ctx.lineWidth = 3

@@ -9,8 +9,7 @@ import { clamp, hex, ramp, rgb, tone, type Painter, type Ramp } from '../art/Pai
 import { motion } from '../Motion'
 import type { Stage } from './Stage'
 
-/** Lienzo de los destinos. La escala es la del equipo: 35 px por metro (una persona de 1,75 m = 62 px). */
-export const W = DESTINATION.width
+/** Alto de los destinos. La escala es la del equipo: 35 px por metro (una persona de 1,75 m = 62 px). */
 export const H = DESTINATION.height
 /** Fila del suelo. */
 export const B = H - 1

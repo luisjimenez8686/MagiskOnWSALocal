@@ -486,7 +486,7 @@ export class ExpeditionSystem {
     const s = this.state
     const p = Math.min(1, Math.max(0, (s.stage - 1 + s.eventsDone / Math.max(1, this.queueLen)) / Math.max(1, COMBAT.waves - 1)))
     const visible = DESTINATION.peekStart + (1 - DESTINATION.peekStart) * p
-    return this.width - (DESTINATION.width + DESTINATION.margin) * visible
+    return Math.max(this.width - (DESTINATION.span[s.destination] + DESTINATION.margin) * visible, this.teamFrontX + DESTINATION.clear)
   }
 
   /** Se acerca mientras el escuadrón camina; retrocede despacio si se repite una oleada. */

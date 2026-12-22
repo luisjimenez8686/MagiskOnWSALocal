@@ -1212,7 +1212,7 @@ export class GameWorld {
         case 'destination': {
           // (L3·ajuste) Exploración del destino tras vencer al Jefe Apex.
           const name = t(DEST_NAME[o.kind])
-          const x = this.expedition.destX + DESTINATION.width / 2
+          const x = Math.min(this.width - 60, this.expedition.destPrevX + DESTINATION.span[o.kind] / 2)
           const destFunds = o.funds * this.sundayMult
           this.earn(destFunds)
           this.addResources(o.rations, o.wood, o.stone, x, show)

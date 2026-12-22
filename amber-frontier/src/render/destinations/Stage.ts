@@ -2,8 +2,14 @@ import { DESTINATION } from '../../game/config'
 import { Painter, type RGB } from '../art/Painter'
 import { sway, type Motion, type Sway } from '../Motion'
 
-const W = DESTINATION.width
 const H = DESTINATION.height
+
+/** Módulo de un destino: se pinta (y se ilumina, ya teñido) en sus propias coordenadas, a `x` px del borde. */
+export interface Part {
+  readonly x: number
+  paint(p: Stage): void
+  light?(p: Stage, night: boolean): void
+}
 
 interface Loose {
   readonly p: Painter
@@ -30,13 +36,14 @@ export class Stage extends Painter {
   private readonly named = new Map<string, Painter>()
 
   /** `wet` = bajo el agua: el vaivén es más ancho. */
-  constructor(readonly wet = false) {
-    super(W, H)
+  constructor(w: number, readonly wet = false) {
+    super(w, H)
   }
 
   /** Pieza suelta con su propio movimiento. */
   part(base: number | null, amp: number, s: number, z: 0 | 1 | 2 = 1): Painter {
-    const p = new Painter(W, H)
+    const p = new Painter(this.w, H)
+    p.ox = this.ox
     this.loose.push({ p, base, amp, s, z })
     return p
   }
@@ -63,6 +70,16 @@ export class Stage extends Painter {
   /** Matas del primer término. */
   get front(): Painter {
     return this.layer('front', H - 1, this.wet ? 2.4 : 1.8, 0.4, 2)
+  }
+
+  override at(dx: number, fn: () => void): void {
+    const from = this.loose.map((l) => l.p.life.length)
+    for (const l of this.loose) l.p.ox += dx
+    super.at(dx, fn)
+    this.loose.forEach((l, i) => {
+      l.p.ox = this.ox
+      l.p.carry(from[i] ?? 0, dx)
+    })
   }
 
   override grade(m: readonly number[], to: RGB, haze: number): void {

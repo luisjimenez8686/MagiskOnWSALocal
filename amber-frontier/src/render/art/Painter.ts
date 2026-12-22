@@ -84,6 +84,8 @@ export class Painter {
   readonly wrap: boolean
   /** Lo que se moverá por encima de este dibujo: agua, luces, humo… (cada pieza apunta lo suyo al pintarse). */
   life: Motion[] = []
+  /** Origen horizontal: lo que se pinta en `x` cae en `x + ox` (construcciones por módulos). */
+  ox = 0
   private readonly buf: Uint8ClampedArray
   private readonly piece: Uint8ClampedArray
   private open = false
@@ -107,7 +109,7 @@ export class Painter {
   }
 
   put(x: number, y: number, c: RGB, a = 1): void {
-    x = Math.round(x)
+    x = Math.round(x) + this.ox
     y = Math.round(y)
     if (y < 0 || y >= this.h || a <= 0) return
     x = this.col(x)
@@ -137,7 +139,7 @@ export class Painter {
 
   /** Color ya pintado (pieza abierta o fondo), o null si está vacío. */
   get(x: number, y: number): RGB | null {
-    x = this.col(Math.round(x))
+    x = this.col(Math.round(x) + this.ox)
     y = Math.round(y)
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return null
     const i = (y * this.w + x) * 4
@@ -146,10 +148,24 @@ export class Painter {
   }
 
   has(x: number, y: number): boolean {
-    x = this.col(Math.round(x))
+    x = this.col(Math.round(x) + this.ox)
     y = Math.round(y)
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return false
     return ((this.open ? this.piece : this.buf)[(y * this.w + x) * 4 + 3] ?? 0) > 100
+  }
+
+  /** Pinta un módulo con el origen desplazado `dx` px: su dibujo y sus piezas animadas. */
+  at(dx: number, fn: () => void): void {
+    const from = this.life.length
+    this.ox += dx
+    fn()
+    this.ox -= dx
+    this.carry(from, dx)
+  }
+
+  /** Desplaza las piezas animadas apuntadas desde la `from`-ésima. */
+  carry(from: number, dx: number): void {
+    if (dx !== 0) this.life = this.life.map((m, i) => (i < from ? m : { ...m, x: m.x + dx, ...(m.path && m.k === 'flow' ? { path: m.path.map((v, k) => (k % 2 ? v : v + dx)) } : {}) }))
   }
 
   begin(): void {

@@ -1411,15 +1411,17 @@ export const WAVE_VIEW = {
  * (nido) o Base de investigación abandonada. Se acerca tramo a tramo y se explora al vencer al Jefe.
  */
 export const DESTINATION = {
-  /** Tamaño del dibujo (px). */
-  width: 300,
+  /** Largo de cada destino (px; 35 por metro) y alto común del dibujo. */
+  span: { cave: 560, nest: 560, outpost: 770, pit: 680, tower: 650, geode: 580, station: 700, dock: 660 },
   height: 118,
   /** Fracción visible en el tramo 1; llega a 1 en el tramo del Jefe. */
-  peekStart: 0.45,
+  peekStart: 0.36,
+  /** En pantallas estrechas no se mete bajo el escuadrón: deja libre esta distancia tras el líder. */
+  clear: 90,
   /** Margen al borde derecho con el destino entero a la vista. */
   margin: 18,
   /** Velocidad a la que se acerca mientras el escuadrón camina (px/s). */
-  approachSpeed: 36,
+  approachSpeed: 64,
   /** Fundido al cambiar de destino (s). */
   fadeSeconds: 1.6,
   /** Pesos de aparición (cada bioma excluye los que no caben allí; el Muelle solo sale en la Laguna). */

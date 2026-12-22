@@ -305,8 +305,28 @@ export function drawCast(ctx: CanvasRenderingContext2D, m: Motion, x: number, ti
     }
     case 'fan': {
       // Aspas del extractor: aún giran, a tirones, con la batería de emergencia.
-      const a = time * 5 + Math.sin(time * 1.3 + s) * 1.4
+      const big = w > 12
+      const a = big ? time * 1.7 + Math.sin(time * 0.4 + s) * 0.8 : time * 5 + Math.sin(time * 1.3 + s) * 1.4
       ctx.globalAlpha = A
+      if (big) {
+        // Aerogenerador: tres palas que se afinan hacia la punta.
+        for (let b = 0; b < 3; b++) {
+          const ca = Math.cos(a + (b * TAU) / 3)
+          const sa = Math.sin(a + (b * TAU) / 3)
+          for (let pass = 0; pass < 2; pass++) {
+            ctx.fillStyle = pass ? (sa < 0 ? m.c : m.c2) : INK
+            for (let i = 3; i <= w; i++) {
+              const t = pass ? (i > w * 0.6 ? 2 : 3) : i > w * 0.6 ? 4 : 5
+              ctx.fillRect(Math.round(x + ca * i - t / 2), Math.round(y + sa * i - t / 2), t, t)
+            }
+          }
+        }
+        ctx.fillStyle = INK
+        ctx.fillRect(x - 4, y - 4, 8, 8)
+        ctx.fillStyle = m.c
+        ctx.fillRect(x - 3, y - 3, 6, 6)
+        break
+      }
       for (let b = 0; b < 4; b++) {
         const ca = Math.cos(a + (b * TAU) / 4)
         const sa = Math.sin(a + (b * TAU) / 4)
