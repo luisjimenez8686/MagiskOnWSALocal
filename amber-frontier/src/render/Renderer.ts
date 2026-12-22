@@ -3,7 +3,7 @@ import { COMBAT, DESTINATION, ETHOLOGY, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT
 import type { PetId } from '../game/crew/FieldCrew'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
-import { DestinationArt } from './DestinationArt'
+import { DestinationArt } from './destinations'
 import { telegraphs, type TrailEvent } from '../game/ExpeditionSystem'
 import { duoPartner, type WaveEventKind } from '../game/combat/WaveEvents'
 import type { EnemyAffix } from '../game/combat/Combat'
@@ -557,7 +557,7 @@ export class Renderer {
     const a = leaving ? exp.destOutT / DESTINATION.fadeSeconds : exp.destFadeIn
     if (a <= 0 || x >= w.width) return
     ctx.globalAlpha = a
-    ctx.drawImage(this.destArt.get(kind, exp.biome, leaving), x, GROUND_Y - DESTINATION.height + 3)
+    ctx.drawImage(this.destArt.get(kind, exp.biome, leaving, w.dayNight.phase), x, GROUND_Y - DESTINATION.height + 3)
     ctx.globalAlpha = 1
   }
 

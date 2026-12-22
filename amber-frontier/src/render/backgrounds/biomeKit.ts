@@ -74,6 +74,12 @@ const CLOUD: Readonly<Record<DayPhase, Ramp>> = {
 }
 const STARS = ['#ffffff', '#fef3c7', '#bfdbfe', '#fbcfe8'].map(rgb)
 
+/** Tiñe una pieza suelta (destino, edificio, isla) como el escenario de esa fase; `k` = fuerza. */
+export function gradePhase(p: Painter, phase: DayPhase, k = 1): void {
+  if (phase !== 'day') p.grade(lerpGrade(GRADE[phase], k), NO_HAZE, 0)
+}
+const NO_HAZE: RGB = [0, 0, 0]
+
 function lerpGrade(g: readonly number[], k: number): readonly number[] {
   return g.map((v, i) => (i < 4 ? 1 : 0) * (1 - k) + v * k)
 }

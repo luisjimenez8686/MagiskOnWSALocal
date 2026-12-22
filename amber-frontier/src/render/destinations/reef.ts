@@ -1,0 +1,281 @@
+import { hash } from '../sprites/dino/Raster'
+import { AMBER, ball, bar, barrel, cable, crate, DARK_STEEL, GLASS, LIT, OAK, PINE, poly, post, RUST, STEEL, WHITE } from '../art/build'
+import { anemone, brainCoral, branchCoral, fanCoral, kelp, tubes } from '../art/flora'
+import { limb, mass } from '../art/nature'
+import { ramp, rgb, tone, type Painter } from '../art/Painter'
+import { B, CORAL_O, DARK, flag, lantern, PINK, PURPLE, TIP, type Mats } from './kit'
+
+const DRIFT = ramp('#8b9478', 1, '#1f3a4a', '#f0f6d8')
+const DRIFT_D = ramp('#66735f', 1, '#14303f', '#dbe8c4')
+const ROPE = rgb('#c9ad7a')
+const TEAL = ramp('#23a3b8', 1, '#0a3450', '#e4ffff')
+const YELLOW = ramp('#e8b32a', 1, '#6a3418', '#fff8cc')
+
+function sand(p: Painter, m: Mats): void {
+  mass(p, 0, 300, (x) => B - 7 - Math.sin(x * 0.028 + 0.6) * 4 - Math.sin(x * 0.1) * 1.2, B + 1, m.soil, { relief: 7, seed: 5, end: { ink: 0.25, shadow: 0 } })
+}
+
+/** Percebes y mejillones pegados a un pilote. */
+function barnacles(p: Painter, x: number, y0: number, y1: number, w: number, seed: number): void {
+  for (let i = 0; i < (y1 - y0) / 4; i++) {
+    const a = x + (hash(i, seed) - 0.5) * w
+    const b = y1 - hash(i, seed + 1) ** 1.6 * (y1 - y0)
+    p.rect(a, b, 2, 2, tone(TIP, 0.2))
+    p.put(a, b, tone(TIP, 0.8))
+    p.put(a + 1, b + 1, tone(DARK, 0.2))
+  }
+}
+
+// ------------------------------------------------------------------ Muelle Hundido
+
+export function dock(p: Painter, m: Mats, explored: boolean): void {
+  kelp(p, 292, B, 96, m.leaf, 4)
+  kelp(p, 12, B, 78, m.leaf, 7)
+  // Pilotes de atrás y largueros.
+  for (const [x, top] of [[120, 30], [172, 18], [224, 14], [276, 12]] as const) post(p, x, top, B - 2, 7, DRIFT_D, { kind: 'wood' })
+  const deck = (x: number): number => (x > 150 ? 29 : 29 + (150 - x) * 0.42)
+  limb(p, [[86, deck(86) + 9], [150, 38], [300, 38]], 5, 5, DRIFT_D, 3)
+  // Tablero: tablas sueltas, faltan dos y algunas se han vencido.
+  for (let i = 0; i < 27; i++) {
+    const x = 82 + i * 8.2
+    if (i === 6 || i === 7 || i === 16) continue
+    const y = deck(x) + (hash(i, 5) > 0.8 ? 3 : 0)
+    const t = (hash(i, 8) - 0.5) * 2.4
+    poly(p, [[x, y + t], [x + 7, y - t], [x + 7, y + 6 - t], [x, y + 6 + t]], (px, py) => tone(i % 3 ? DRIFT : DRIFT_D, (py < y + 2 ? 0.65 : -0.25) + (p.noise(px * 2, py, 3, i) - 0.5) * 0.8), { end: { ink: 0.55, shadow: 0.25 } })
+  }
+  // Pilotes de delante, con amarras y colonias de percebes.
+  for (const [x, top] of [[104, 38], [156, 9], [206, 7], [256, 4]] as const) {
+    post(p, x, top, B, 10, DRIFT, { kind: 'wood', cap: true })
+    barnacles(p, x, top + 34, B - 6, 8, x)
+    for (let k = 0; k < 4; k++) {
+      p.begin()
+      p.rect(x - 6, top + 8 + k * 3, 13, 3, k % 2 ? [201, 173, 122] : [168, 138, 92])
+      p.rect(x - 6, top + 8 + k * 3, 6, 1, [236, 214, 168])
+      p.end({ ink: 0.4, shadow: 0.15 })
+    }
+  }
+  cable(p, 161, 16, 201, 15, 15, ROPE)
+  cable(p, 211, 14, 251, 12, 17, ROPE)
+  cable(p, 99, 48, 88, 88, -6, ROPE)
+  // Farol del embarcadero.
+  post(p, 236, 0, 30, 3, DARK_STEEL)
+  bar(p, 236, 3, 248, 3, 2, DARK_STEEL)
+  p.begin()
+  p.rect(244, 5, 9, 2, tone(DARK_STEEL, 0.4))
+  p.rect(245, 7, 7, 9, explored ? rgb('#fff0b0') : tone(GLASS, -0.4))
+  p.rect(248, 7, 1, 9, tone(DARK_STEEL, 0))
+  p.rect(244, 16, 9, 2, tone(DARK_STEEL, -0.2))
+  p.end()
+  sand(p, m)
+  // Barca de remos de 3 m, escorada, con el costado abierto.
+  const tilt = (x: number): number => (x - 60) * 0.1
+  poly(p, [[8, B - 44], [30, B - 37], [62, B - 32], [96, B - 32], [122, B - 36], [118, B - 26], [40, B - 27]], (x, y) => tone(OAK, -0.75 + (p.noise(x, y, 5, 3) - 0.5) * 0.4))
+  for (const x of [44, 74, 100] as const) limb(p, [[x - 3, B - 34 + tilt(x)], [x + 8, B - 27 + tilt(x)]], 4, 4, PINE, x)
+  poly(p, [[6, B - 45], [30, B - 36], [62, B - 30], [96, B - 29], [124, B - 34], [116, B - 14], [100, B - 2], [40, B - 5], [20, B - 20]], (x, y) => {
+    const yy = y - tilt(x)
+    const k = Math.floor((yy - B + 60) / 6)
+    const j = (((yy - B + 60) % 6) + 6) % 6
+    if (Math.hypot((x - 84) / 13, (y - B + 15) / 7.5) + (p.noise(x, y, 4, 6) - 0.5) * 0.5 < 1) return tone(DARK, -0.3)
+    const paint = k < 4 ? WHITE : k < 8 ? ramp('#c2553a') : ramp('#7a3a30')
+    const bare = p.noise(x, y, 6, 9) > 0.6
+    return tone(bare ? PINE : paint, (j < 1 ? 0.5 : j >= 5 ? -0.75 : 0.05) - (y - B + 40) * 0.012 + (p.noise(x, y * 2, 4, 2) - 0.5) * 0.5)
+  })
+  for (const [x, y] of [[72, 18], [79, 22], [90, 21], [96, 15]] as const) limb(p, [[x, B - y], [x + 2, B - y + 7]], 2, 1.2, PINE, x)
+  limb(p, [[16, B - 53], [68, B - 26]], 2.6, 2.6, PINE, 2)
+  ball(p, 14, B - 54, 7, 3.4, PINE)
+  // Ancla de 60 cm con su cadena.
+  bar(p, 142, B - 27, 142, B - 5, 3, STEEL)
+  bar(p, 134, B - 23, 151, B - 23, 2.4, STEEL)
+  limb(p, [[130, B - 13], [134, B - 6], [142, B - 3], [150, B - 6], [154, B - 13]], 3, 3, STEEL, 3, { bark: 0 })
+  for (const [x, s] of [[130, -1], [154, 1]] as const) poly(p, [[x - 3 * s, B - 11], [x + s, B - 18], [x + 4 * s, B - 11]], STEEL)
+  for (let i = 0; i < 13; i++) {
+    const x = 144 + i * 3.4
+    const y = B - 29 + Math.sin(i * 0.5) * 3 + i * 1.9
+    if (i % 2) p.rect(x, y, 3, 1, tone(STEEL, 0.4))
+    else for (const [a, b] of [[0, -1], [1, -1], [2, 0], [1, 1], [0, 1], [-1, 0]] as const) p.put(x + a, y + b, tone(STEEL, b < 0 ? 0.6 : -0.4))
+  }
+  // Cofre de muestras y barriles del cargamento.
+  if (explored) poly(p, [[184, B - 21], [190, B - 37], [216, B - 37], [214, B - 21]], TEAL, { l: -0.2 })
+  p.begin()
+  p.area(183, B - (explored ? 22 : 27), 216, B - 3, (x, y) => {
+    const e = x < 186 || x > 212 || y > B - 6
+    const lid = !explored && y < B - 20
+    if (explored && y < B - 18 && !e) return x % 7 < 4 ? tone(AMBER, 0.5) : tone(DARK, -0.3)
+    return tone(e || y === B - 20 ? STEEL : TEAL, (lid ? 0.35 : 0) + (e ? 0.2 : 0) - (y - B + 27) * 0.02 - (x - 183) * 0.008)
+  })
+  p.end()
+  if (!explored) {
+    p.begin()
+    p.rect(196, B - 23, 7, 8, tone(AMBER, 0.2))
+    p.rect(199, B - 20, 1, 3, rgb('#4a1a08'))
+    p.end({ ink: 0.5, shadow: 0 })
+  }
+  barrel(p, 230, B - 2, 20, 28, OAK, { hoops: STEEL, wood: true })
+  p.begin()
+  p.area(260, B - 20, 290, B - 1, (x, y) => {
+    const v = (y - B + 10) / 9.5
+    const w = 13 - Math.pow(Math.abs(x - 275) / 15, 2) * 3
+    if (Math.abs(y - B + 10) > w * 0.72) return null
+    const hoop = Math.abs(Math.abs(x - 275) - 8) < 1
+    return tone(hoop ? STEEL : OAK, -v * 0.7 + 0.05 + ((y - B + 30) % 4 === 0 ? -0.35 : 0))
+  })
+  p.end()
+  // Arrecife que lo coloniza.
+  branchCoral(p, 124, B - 2, 30, PINK, TIP, 4)
+  brainCoral(p, 170, B - 1, 13, 10, YELLOW, 6)
+  branchCoral(p, 252, B, 24, CORAL_O, TIP, 9)
+  fanCoral(p, 292, B, 19, PURPLE, 11)
+  tubes(p, 12, B, 22, PURPLE, 5, 4)
+  anemone(p, 58, B, 9, PINK, TIP, 6)
+  anemone(p, 212, B, 8, TEAL, TIP, 8)
+  fanCoral(p, 160, 72, 9, CORAL_O, 3)
+  tubes(p, 209, 86, 12, PINK, 7, 3)
+  if (explored) {
+    lantern(p, 160, B - 3)
+    flag(p, 172, B - 5)
+  }
+}
+
+export function dockLights(p: Painter, explored: boolean): void {
+  if (!explored) return
+  p.glow(248, 11, 22, 18, rgb('#ffe08a'), 0.5, true)
+  p.glow(160, B - 9, 22, 18, rgb('#ffe08a'), 0.45)
+}
+
+// ------------------------------------------------------------------ Base submarina abandonada
+
+/** Ojo de buey con aro remachado. */
+function porthole(p: Painter, x: number, y: number, r: number, lit: boolean, broken = false): void {
+  p.begin()
+  p.area(x - r - 4, y - r - 4, x + r + 5, y + r + 5, (px, py) => {
+    const d = Math.hypot(px - x, py - y)
+    if (d > r + 3.4) return null
+    if (d > r + 0.6) return tone(STEEL, -((px - x) + (py - y)) / (r * 2.6) + (Math.abs(((Math.atan2(py - y, px - x) / Math.PI) * 4 + 8) % 1 - 0.5) < 0.14 ? -0.7 : 0.1))
+    if (broken && p.noise(px, py, 4, x) > 0.5) return tone(DARK, -0.3)
+    const s = (px - x + py - y) / r
+    return tone(lit ? LIT : GLASS, lit ? 0.6 - d / r : -0.7 + (s > -0.9 && s < -0.5 ? 1.1 : 0) + (d / r) * 0.3)
+  })
+  p.end({ ink: 0.55, shadow: 0.25 })
+}
+
+/** Cilindro a presión tumbado, con testeros abombados y cuadernas. */
+function hull(p: Painter, x0: number, y0: number, x1: number, y1: number): void {
+  const cy = (y0 + y1) / 2
+  const ry = (y1 - y0) / 2
+  p.begin()
+  p.area(x0, y0, x1, y1, (x, y) => {
+    const v = (y - cy) / ry
+    const cap = 20 * (1 - Math.sqrt(Math.max(0, 1 - v * v)))
+    const e = Math.min(x - x0, x1 - 1 - x) - cap
+    if (e < 0) return null
+    const ring = Math.abs(((x - x0 - 28) % 44) - 22) < 2.4 && x > x0 + 24 && x < x1 - 20
+    const n = p.fbm(x, y, 15, 3)
+    const rust = n > 0.62 || (p.noise(x, y * 0.16, 4, 8) > 0.74 && v > -0.4)
+    let l = -v * 0.72 + Math.sqrt(1 - v * v) * 0.2 + (p.noise(x, y, 5, 6) - 0.5) * 0.3 + (e < 3 ? -0.3 : 0)
+    if (ring) l += ((x - x0 - 28) % 44) - 22 < 0 ? 0.45 : -0.45
+    // Franja blanca de identificación.
+    const band = Math.abs(v + 0.62) < 0.07
+    return tone(rust ? RUST : band ? WHITE : YELLOW, l)
+  })
+  p.end()
+}
+
+export function habitat(p: Painter, m: Mats, explored: boolean): void {
+  kelp(p, 214, B, 92, m.leaf, 5)
+  kelp(p, 6, B, 70, m.leaf, 9)
+  // Patas con zapatas.
+  for (const [x, d] of [[34, -8], [84, -4], [150, 4], [182, 8]] as const) {
+    limb(p, [[x, B - 24], [x + d, B - 3]], 5, 5, DARK_STEEL, x, { bark: 0 })
+    p.begin()
+    p.rect(x + d - 10, B - 4, 21, 4, tone(DARK_STEEL, 0.3))
+    p.end()
+  }
+  for (const [x, d] of [[240, -8], [274, 8]] as const) limb(p, [[x, B - 20], [x + d, B - 2]], 5, 5, DARK_STEEL, x, { bark: 0 })
+  // Túnel corrugado y esfera-laboratorio.
+  p.begin()
+  p.area(192, 52, 236, 84, (x, y) => tone(STEEL, (0.75 - ((y - 52) / 32) * 1.5) * 0.7 + (x % 6 < 2 ? -0.45 : x % 6 === 2 ? 0.35 : 0)))
+  p.end()
+  ball(p, 258, 68, 36, 36, WHITE, {
+    tex: (x, y) => (Math.abs(y - 68) < 3 ? -0.2 : 0) + (p.noise(x, y, 6, 4) - 0.5) * 0.3 + (Math.abs(((x - 258) * 1.1) % 24) < 1 ? -0.4 : 0),
+    color: (x, y) => (Math.abs(y - 80) < 4 ? TEAL : p.fbm(x, y, 13, 9) > 0.66 ? RUST : null),
+  })
+  porthole(p, 258, 58, 13, explored)
+  hull(p, 6, 14, 204, B - 13)
+  // Cúpula de observación y baliza.
+  p.begin()
+  p.area(118, 0, 168, 16, (x, y) => {
+    if (y > 11) return tone(STEEL, y === 12 ? 0.7 : -0.1 - (x - 118) * 0.01)
+    const d = Math.hypot((x - 143) / 20, (y - 13) / 13)
+    if (d > 1) return null
+    return d > 0.88 || Math.abs((x - 143) % 9) < 1 ? tone(STEEL, 0.4) : tone(explored ? LIT : TEAL, explored ? 0.5 - d * 0.5 : -0.35 + (x < 137 && y < 8 ? 0.8 : 0))
+  })
+  p.end()
+  post(p, 88, 6, 15, 12, DARK_STEEL)
+  p.begin()
+  p.rect(84, 0, 9, 6, explored ? rgb('#ffe88a') : rgb('#8a2a26'))
+  p.rect(84, 0, 3, 5, explored ? rgb('#fffbe0') : rgb('#d0584a'))
+  p.end()
+  porthole(p, 48, 54, 13, explored)
+  porthole(p, 164, 54, 13, explored, !explored)
+  // Esclusa de 2,1 m con volante central y rampa.
+  p.begin()
+  p.area(82, B - 78, 126, B - 2, (x, y) => {
+    const cx = Math.max(0, Math.abs(x - 103.5) - 13)
+    const cy = Math.max(0, B - 70 - y)
+    if (Math.hypot(cx, cy) > 9) return null
+    const rim = Math.hypot(cx, cy) > 5.6 || y > B - 6
+    if (rim) return tone(STEEL, (x < 103 ? 0.4 : -0.3) + ((x + y) % 9 === 0 ? -0.5 : 0))
+    if (explored) return tone(LIT, 0.55 - (y - B + 78) * 0.01)
+    return tone(DARK_STEEL, 0.1 - (x - 82) * 0.012 + (y % 26 === 0 ? -0.5 : 0) + (p.noise(x, y, 7, 3) > 0.7 ? -0.3 : 0))
+  })
+  p.end()
+  if (explored) {
+    p.begin()
+    p.area(126, B - 74, 136, B - 6, (x, y) => tone(STEEL, 0.3 - (x - 126) * 0.08 + (y % 20 === 0 ? -0.5 : 0)))
+    p.end()
+  } else {
+    const red = ramp('#cc3a30')
+    p.begin()
+    for (let a = 0; a < 48; a++) for (const r of [10, 11, 12] as const) p.put(103.5 + Math.cos((a / 24) * Math.PI) * r, B - 40 + Math.sin((a / 24) * Math.PI) * r, tone(red, -Math.sin((a / 24) * Math.PI) * 0.5))
+    for (const [dx, dy] of [[1, 0], [0.5, 0.87], [-0.5, 0.87]] as const) bar(p, 103.5 - dx * 10, B - 40 - dy * 10, 103.5 + dx * 10, B - 40 + dy * 10, 2, red, undefined, true)
+    ball(p, 103.5, B - 40, 3, 3, STEEL, { bare: true })
+    p.end({ ink: 0.55, shadow: 0.35 })
+    porthole(p, 104, B - 63, 5, false)
+  }
+  p.begin()
+  p.area(74, B - 4, 136, B + 1, (x, y) => tone(STEEL, y === B - 4 ? 0.6 : x % 6 < 2 ? -0.6 : -0.1))
+  p.end()
+  // Botellas de aire y manguera.
+  for (let k = 0; k < 3; k++) {
+    barrel(p, 146 + k * 12, B, 11, 34, k % 2 ? TEAL : ramp('#e07a30'), { hoops: WHITE })
+    post(p, 146 + k * 12, B - 39, B - 34, 5, STEEL)
+  }
+  limb(p, [[174, B - 36], [188, B - 30], [192, B - 8], [206, B - 3], [222, B - 8], [232, B - 3]], 3, 3, ramp('#34384c'), 5, { bark: 0, rings: 4 })
+  sandFront(p, m)
+  // El arrecife se lo queda.
+  branchCoral(p, 26, 20, 16, PINK, TIP, 4)
+  fanCoral(p, 60, 15, 12, PURPLE, 6)
+  tubes(p, 184, 24, 14, CORAL_O, 8, 4)
+  anemone(p, 112, 14, 6, PINK, TIP, 9)
+  branchCoral(p, 238, 40, 15, CORAL_O, TIP, 11)
+  brainCoral(p, 280, 46, 9, 7, PINK, 12)
+  brainCoral(p, 22, B, 15, 12, TEAL, 14)
+  tubes(p, 56, B, 21, PURPLE, 15, 4)
+  branchCoral(p, 288, B, 32, PINK, TIP, 17)
+  anemone(p, 220, B, 9, CORAL_O, TIP, 19)
+  fanCoral(p, 262, B, 15, YELLOW, 21)
+  if (explored) {
+    crate(p, 66, B, 16, 13, PINE, 5)
+    flag(p, 208, B - 2)
+  }
+}
+
+function sandFront(p: Painter, m: Mats): void {
+  mass(p, 0, 300, (x) => B - 2 - Math.sin(x * 0.05 + 1) * 2 - Math.sin(x * 0.13) * 1, B + 1, m.soil, { relief: 7, seed: 7, end: { ink: 0.25, shadow: 0 } })
+}
+
+export function habitatLights(p: Painter, explored: boolean): void {
+  if (!explored) return
+  for (const [x, y, r] of [[48, 54, 25], [164, 54, 25], [258, 58, 26], [104, B - 40, 32], [143, 6, 24]] as const) p.glow(x, y, r, r, rgb('#ffe08a'), 0.3)
+  p.glow(88, 2, 14, 10, rgb('#fff0b0'), 0.6, true)
+}
