@@ -639,6 +639,30 @@ export const ETHOLOGY = {
   packSpeed: 1.7,
 } as const
 
+/** (L4·38) Recintos mixtos de los semiacuáticos: orilla de piedra a la izquierda y poza a la derecha. */
+export const AMPHIBIAN = {
+  /** Parte del recinto que es orilla (el resto es poza). */
+  shore: 0.4,
+  /** Distancia (px) en la que el fondo baja de la orilla a lo hondo. */
+  bank: 30,
+  /** Cuánto se hunde (px) al vadear lo hondo y al bucear del todo. */
+  sink: 14,
+  dive: 13,
+  /** Superficie del agua sobre el suelo (px). */
+  surface: 7,
+  diveChance: 0.55,
+  diveSeconds: 6,
+  /** Segundos que tarda en sumergirse o salir. */
+  diveEase: 1.1,
+  /** Safari: segundos en tierra y en el agua, y lo que tarda en pasar de un sitio a otro. */
+  safariStay: 7,
+  safariMove: 4.2,
+  /** Safari: distancia (px) de la orilla donde descansa a lo hondo, y x de las orillas y de la poza en la isla. */
+  safariReach: 130,
+  safariHomes: [320, 690],
+  safariPool: [386, 624],
+} as const
+
 // ---------------------------------------------------------------- combate automático por oleadas
 
 /**
@@ -776,10 +800,11 @@ export const APEX_BOSSES = {
   /** (L3·27) Jefe Apex rotativo de la Sima (cambia con el nivel y con la semana ISO). */
   geothermal_rift: ['trex', 'spinosaurus', 'giganotosaurus', 'carcharodontosaurus', 'yutyrannus', 'mapusaurus'],
   // (L4·21–23) Islas de la ampliación.
-  ochre_dunes: ['saurophaganax', 'carcharodontosaurus', 'carnotaurus'],
-  primordial_canopy: ['yutyrannus', 'allosaurus', 'spinosaurus'],
+  // (L4·35) Tres Jefes nativos y rotativos en Dunas, Dosel y Pérmico.
+  ochre_dunes: ['tarbosaurus', 'gigantoraptor', 'saichania'],
+  primordial_canopy: ['acrocanthosaurus', 'concavenator', 'austroraptor'],
   magnolia_vale: ['trex', 'baryonyx', 'nanuqsaurus'],
-  permian_basin: ['postosuchus', 'torvosaurus', 'cryolophosaurus'],
+  permian_basin: ['inostrancevia', 'dimetrodon', 'deinosuchus'],
   mirror_salt: ['giganotosaurus', 'mapusaurus', 'spinosaurus'],
 } as const
 
@@ -860,6 +885,7 @@ export const RESOURCES = {
     land: { rations: 3, wood: 4, stone: 2 },
     aviary: { rations: 2, wood: 3, stone: 1 },
     aquatic: { rations: 4, wood: 0, stone: 3 },
+    shore: { rations: 4, wood: 2, stone: 3 },
   },
   /** Expedición: por oleada superada y por nivel completado. */
   wave: { rations: 0, wood: 1, stone: 1 },

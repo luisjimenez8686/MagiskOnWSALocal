@@ -8,14 +8,14 @@ const LAB_SKELETONS = SKELETON_IDS.length
 import { TRAIT_IDS, traitName, traitText } from '../../game/sanctuary/Genome'
 import { ParkSystem } from '../../game/ParkSystem'
 import type { GameWorld } from '../../game/GameWorld'
-import { vocalFamily, livesIn, RARITY_COLOR, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
+import { AMPHIBIOUS, vocalFamily, livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank, unlockDefeats } from '../../game/combat/Combat'
 import { bar, button, el, section } from '../dom'
 import { resistantTo, vulnerableTo } from '../../game/combat/Affinity'
 import { AFFINITY } from '../../game/config'
-import { dinoPortraitUrl, inclusionGemUrl, portraitImg } from '../portraits'
+import { dinoPortraitUrl, inclusionGemUrl, portraitImg, scaleChartUrl } from '../portraits'
 import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
 import { BIOME_IDS } from '../../game/world/biomes'
@@ -274,45 +274,17 @@ function paleoBlock(id: SpeciesId): HTMLElement {
     el('div', 'tb-small tb-strong', t('ui.paleo.title')),
     el('div', 'tb-small tb-muted', t('ui.paleo.line', { period: periodName(period), m: String(meters), diet: dietName(SPECIES[id].diet) })),
     el('div', 'tb-small tb-fact', speciesFact2(id)),
+  )
+  // (L4·38) Semiacuático: su recinto es mixto.
+  if (AMPHIBIOUS.has(id)) box.append(el('div', 'tb-small', t('ui.album.amphibious')))
+  box.append(
     el('div', 'tb-small tb-muted', t('ui.paleo.scale')),
   )
-  const c = document.createElement('canvas')
-  c.width = 200
-  c.height = 40
+  const c = document.createElement('img')
   c.className = 'tb-paleo-scale'
-  const g = c.getContext('2d')
-  if (g) {
-    const span = Math.max(meters, 1.7) * 1.08
-    const k = 196 / span
-    g.fillStyle = '#5a4630'
-    g.fillRect(0, 37, 200, 3)
-    // persona de 1,7 m
-    const ph = Math.max(4, 1.7 * k)
-    const pw = Math.max(2, ph * 0.28)
-    g.fillStyle = '#e8d9b0'
-    g.fillRect(4, 37 - ph * 0.82, pw, ph * 0.82)
-    g.beginPath()
-    g.arc(4 + pw / 2, 37 - ph * 0.9, Math.max(1.2, ph * 0.09), 0, Math.PI * 2)
-    g.fill()
-    // silueta del animal: cuerpo ovalado + cola, largo real a escala
-    const len = meters * k
-    const h = Math.min(34, Math.max(3, len * 0.32))
-    const x0 = 8 + pw
-    g.fillStyle = RARITY_COLOR[SPECIES[id].rarity]
-    g.beginPath()
-    g.ellipse(x0 + len * 0.45, 37 - h * 0.6, len * 0.3, h * 0.4, 0, 0, Math.PI * 2)
-    g.fill()
-    g.beginPath()
-    g.moveTo(x0 + len * 0.2, 37 - h * 0.65)
-    g.lineTo(x0, 37 - h * 0.5)
-    g.lineTo(x0 + len * 0.25, 37 - h * 0.45)
-    g.fill()
-    g.beginPath()
-    g.ellipse(x0 + len * 0.86, 37 - h * 0.95, len * 0.1, h * 0.2, 0, 0, Math.PI * 2)
-    g.fill()
-    g.fillRect(x0 + len * 0.3, 37 - h * 0.4, Math.max(1, len * 0.05), h * 0.4)
-    g.fillRect(x0 + len * 0.58, 37 - h * 0.4, Math.max(1, len * 0.05), h * 0.4)
-  }
+  c.src = scaleChartUrl(id, meters)
+  c.alt = ''
+  c.draggable = false
   box.append(c)
   return box
 }
@@ -375,12 +347,17 @@ function uniquesBlock(u: { count: number; has(id: string): boolean }): HTMLEleme
   for (const d of UNIQUE_DEFS) {
     const known = u.has(d.id)
     const cell = el('div', known ? 'tb-unique' : 'tb-unique locked')
-    cell.append(uniqueIcon(d.shape, UNIQUE_TIER_COLOR[d.tier], known))
+    cell.append(uniqueIcon(d, UNIQUE_TIER_COLOR[d.tier], known))
     const txt = el('div', 'tb-col')
     const name = el('div', 'tb-small tb-strong', known ? t(`unique.${d.id}.name` as TranslationKey) : t('ui.unique.unknown'))
     name.style.color = known ? TIER_INK[d.tier] : ''
     txt.append(name, el('div', 'tb-small tb-muted', `${t(`unique.tier.${d.tier}`)} · ${t(`ui.unique.bonus.${d.bonus}`, { n: Math.round(d.value * 100) })}`))
     if (known) txt.append(el('div', 'tb-small tb-fact', t(`unique.${d.id}.text` as TranslationKey)))
+    else if (d.biomes.length > 0) {
+      // (L4·40) Pista de dónde buscarlo.
+      const only = d.biomes[0]
+      txt.append(el('div', 'tb-small tb-muted', d.biomes.length === 1 && only ? t('ui.unique.only', { biome: t(`biome.${only}.name`) }) : t('ui.unique.onlyNew')))
+    }
     cell.title = known ? t(`unique.${d.id}.text` as TranslationKey) : ''
     cell.append(txt)
     grid.append(cell)

@@ -349,7 +349,7 @@
 .tb-tile-img { width: 34px; height: 34px; image-rendering: pixelated; object-fit: contain; }
 .tb-tile-img.unknown { filter: brightness(0) opacity(0.5); }
 .tb-tile > .icon, .tb-tile > img:not(.tb-tile-img) { position: absolute; right: 0; bottom: 0; width: 9px; height: 9px; }
-.tb-paleo-scale { width: 200px; height: 40px; image-rendering: pixelated; margin-top: 2px; }
+.tb-paleo-scale { width: 200px; height: 52px; margin-top: 2px; }
 .tb-unique-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px; }
 .tb-unique { display: flex; gap: 4px; align-items: flex-start; padding: 3px; border: 1px solid var(--line); border-radius: 3px; background: var(--slate-2); }
 .tb-unique.locked { opacity: var(--locked); }

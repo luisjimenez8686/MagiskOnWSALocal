@@ -109,7 +109,7 @@ function teeth(g: Ctx2D, x0: number, x1: number, y: number, step: number, len: n
 
 // ------------------------------------------------------------------ cráneos
 
-type SkullKind = 'rex' | 'yuty' | 'spino'
+type SkullKind = 'rex' | 'yuty' | 'spino' | 'beak'
 
 function skull(g: Ctx2D, kind: SkullKind, p: Pal): void {
   if (kind === 'rex') {
@@ -138,6 +138,19 @@ function skull(g: Ctx2D, kind: SkullKind, p: Pal): void {
     px(g, 207, 30, p.hole)
     teeth(g, 180, 210, 37, 3, 3, 1, p)
     teeth(g, 184, 206, 38, 4, -2, -1, p)
+  } else if (kind === 'beak') {
+    // Cráneo corto y alto de oviraptorosaurio: pico sin dientes, órbita enorme y ventanas grandes.
+    poly(g, [[150, 14], [153, 6], [162, 2], [172, 3], [181, 9], [186, 16], [184, 21], [174, 20], [156, 21]], p.c)
+    poly(g, [[156, 21], [174, 21], [183, 22], [180, 27], [168, 29], [158, 26]], p.c)
+    oval(g, 162, 10, 4, 4, p.hole)
+    oval(g, 172, 13, 3, 3, p.hole)
+    oval(g, 154, 14, 1, 3, p.hole)
+    oval(g, 180, 13, 2, 1, p.hole)
+    oval(g, 169, 25, 4, 1, p.hole)
+    stroke(g, 158, 4, 172, 4, 1, p.s)
+    // Dos puntas del paladar en lugar de dientes.
+    tri(g, 172, 20, 175, 20, 174, 24, p.tooth)
+    stroke(g, 184, 20, 185, 24, 1, p.tooth)
   } else {
     // Hocico de cocodrilo, largo y estrecho, con roseta de dientes en la punta.
     poly(g, [[156, 34], [164, 27], [178, 26], [200, 30], [224, 34], [226, 38], [196, 38], [160, 40]], p.c)
@@ -167,7 +180,7 @@ type TheroOpts = {
   feathers: boolean
 }
 
-const THERO: Readonly<Record<'trex' | 'yutyrannus' | 'spinosaurus', TheroOpts>> = {
+const THERO: Readonly<Record<'trex' | 'yutyrannus' | 'spinosaurus' | 'gigantoraptor', TheroOpts>> = {
   trex: {
     hip: [96, 44], tail: [[92, 43], [62, 38], [32, 39], [6, 46]], back: [[96, 42], [120, 44], [144, 47]], neck: [[144, 47], [152, 41], [160, 34]],
     sail: 0, ribLen: 22, leg: 1, arm: 'tiny', skull: 'rex', tailFin: false, feathers: false,
@@ -179,6 +192,11 @@ const THERO: Readonly<Record<'trex' | 'yutyrannus' | 'spinosaurus', TheroOpts>> 
   spinosaurus: {
     hip: [92, 52], tail: [[88, 51], [60, 50], [32, 54], [6, 58]], back: [[92, 50], [118, 48], [140, 49]], neck: [[140, 49], [148, 42], [158, 38]],
     sail: 1, ribLen: 20, leg: 0.78, arm: 'claw', skull: 'spino', tailFin: true, feathers: false,
+  },
+  // (L4·39) Cola corta que acaba en pigóstilo, patas de corredor, brazos largos y cuello en S.
+  gigantoraptor: {
+    hip: [90, 38], tail: [[86, 37], [66, 34], [48, 36], [38, 40]], back: [[90, 36], [108, 37], [126, 40]], neck: [[126, 40], [138, 36], [142, 25], [152, 16]],
+    sail: 0, ribLen: 18, leg: 1.12, arm: 'long', skull: 'beak', tailFin: false, feathers: true,
   },
 }
 
@@ -377,10 +395,178 @@ function marine(g: Ctx2D, piece: Piece, p: Pal): void {
 
 type Piece = (typeof SKELETON_PIECES)[number]
 
+/** Pata de cuadrúpedo: dos huesos, tobillo y pie corto con dedos. `bend` lleva la rodilla hacia delante. */
+function quadLeg(g: Ctx2D, x: number, y: number, bend: number, w: number, foot: number, far: boolean, p: Pal): void {
+  const q = far ? { ...p, c: p.s } : p
+  const ky = y + (BASE_Y - y) * 0.5
+  bone(g, x, y, x + bend, ky, w, q)
+  bone(g, x + bend, ky, x - 1, BASE_Y - 4, Math.max(2, w - 1), q)
+  stroke(g, x + bend - 2, ky + 1, x - 3, BASE_Y - 5, 1, q.c)
+  fill(g, x - Math.round(foot * 0.4), BASE_Y - 3, foot, 2, q.c)
+  for (let d = 0; d < 4; d++) fill(g, x - Math.round(foot * 0.4) + 1 + Math.round((d * (foot - 1)) / 4), BASE_Y - 1, 2, 2, q.c)
+}
+
+/** (L4·39) Triceratops: gola maciza, tres cuernos, pico y tronco en barril sobre patas robustas. */
+function ceratops(g: Ctx2D, piece: Piece, p: Pal): void {
+  if (piece === 'tail') {
+    chain(g, [[70, 40], [48, 44], [28, 54], [10, 66]], { n: 16, r0: 4, r1: 1, sp0: 6, sp1: 1, chev: 6 }, p)
+  } else if (piece === 'spine') {
+    chain(g, [[74, 38], [98, 32], [124, 34], [140, 42]], { n: 13, r0: 4, r1: 4, sp0: 9, sp1: 6 }, p)
+    // Tendones osificados que tensan el lomo.
+    for (const k of [0, 3]) stroke(g, 66, 34 + k, 116, 26 + k, 1, p.s)
+    // Vértebras del cuello soldadas (sincervical).
+    bone(g, 140, 42, 152, 46, 6, p)
+  } else if (piece === 'ribs') {
+    for (let i = 0; i < 10; i++) {
+      const t = i / 9
+      const [x, y] = along([[84, 36], [104, 33], [134, 38]], t)
+      rib(g, x, y + 2, 21 + Math.sin(t * Math.PI) * 11, -5, 2, p)
+    }
+    bone(g, 134, 38, 146, 58, 4, p)
+  } else if (piece === 'limbs') {
+    oval(g, 76, 38, 14, 5, p.c)
+    stroke(g, 64, 40, 88, 40, 1, p.s)
+    bone(g, 74, 42, 64, 56, 2, p)
+    quadLeg(g, 86, 42, 6, 5, 11, true, p)
+    quadLeg(g, 148, 56, -4, 5, 10, true, p)
+    quadLeg(g, 78, 42, 7, 7, 13, false, p)
+    // Brazo delantero en semiflexión: húmero hacia atrás y antebrazo vertical.
+    bone(g, 142, 56, 136, 68, 6, p)
+    bone(g, 136, 68, 140, BASE_Y - 4, 5, p)
+    fill(g, 135, BASE_Y - 3, 11, 2, p.c)
+    for (let d = 0; d < 3; d++) fill(g, 136 + d * 4, BASE_Y - 1, 2, 2, p.c)
+  } else {
+    // Gola con reborde de huesecillos (epioccipitales).
+    poly(g, [[166, 46], [150, 38], [140, 26], [142, 15], [154, 9], [168, 10], [178, 19], [180, 34], [174, 46]], p.c)
+    for (const [x, y] of [[149, 38], [142, 32], [138, 25], [140, 17], [146, 11], [155, 8], [164, 8]] as const) tri(g, x - 2, y + 2, x + 2, y - 2, x - 4, y - 3, p.c)
+    stroke(g, 148, 14, 164, 40, 1, p.s)
+    stroke(g, 156, 9, 170, 38, 1, p.s)
+    stroke(g, 146, 24, 160, 42, 1, p.s)
+    // Cara, hocico y pico de loro.
+    poly(g, [[164, 34], [176, 28], [190, 34], [208, 44], [216, 52], [213, 60], [206, 58], [184, 58], [168, 52]], p.c)
+    poly(g, [[170, 54], [186, 58], [206, 60], [211, 63], [200, 66], [180, 64]], p.c)
+    oval(g, 180, 38, 3, 3, p.hole)
+    oval(g, 174, 47, 1, 3, p.hole)
+    oval(g, 204, 48, 4, 3, p.hole)
+    stroke(g, 184, 57, 204, 58, 1, p.s)
+    for (let x = 184; x <= 198; x += 2) stroke(g, x, 57, x, 60, 1, p.tooth)
+    // Cuernos: dos largos sobre los ojos y uno corto en la nariz.
+    tri(g, 172, 30, 178, 28, 204, 8, p.s)
+    tri(g, 176, 32, 184, 32, 214, 12, p.c)
+    tri(g, 200, 41, 207, 44, 210, 32, p.c)
+  }
+}
+
+/** (L4·39) Dimetrodon: vela de espinas altísimas, cráneo alto con colmillos y andar reptante. */
+function sailback(g: Ctx2D, piece: Piece, p: Pal): void {
+  const back: readonly Pt[] = [[92, 58], [112, 55], [134, 54], [156, 57]]
+  if (piece === 'tail') {
+    chain(g, [[90, 59], [64, 63], [36, 72], [8, 80]], { n: 24, r0: 3, r1: 1, sp0: 4, sp1: 1, chev: 4 }, p)
+  } else if (piece === 'spine') {
+    for (let i = 0; i <= 18; i++) {
+      const t = i / 18
+      const [x, y] = along(back, t)
+      const h = 12 + Math.sin(Math.min(1, t * 1.06) * Math.PI) * 33
+      const lean = (t - 0.5) * 16
+      stroke(g, x, y - 3, x + lean * 0.5, y - 3 - h * 0.55, 2, p.c)
+      stroke(g, x + lean * 0.5, y - 3 - h * 0.55, x + lean, y - 3 - h, 1, p.c)
+      px(g, x + lean * 0.5, y - 3 - Math.round(h * 0.5), p.s)
+    }
+    chain(g, back, { n: 16, r0: 3, r1: 3, sp0: 0, sp1: 0 }, p)
+    chain(g, [[156, 57], [166, 54], [172, 52]], { n: 3, r0: 3, r1: 3, sp0: 3, sp1: 2 }, p)
+  } else if (piece === 'ribs') {
+    for (let i = 0; i < 12; i++) {
+      const t = i / 11
+      const [x, y] = along(back, 0.04 + t * 0.9)
+      rib(g, x, y + 2, 12 + Math.sin(t * Math.PI) * 7, -3, 1, p)
+    }
+    bone(g, 156, 58, 162, 69, 4, p)
+  } else if (piece === 'limbs') {
+    oval(g, 92, 60, 8, 4, p.c)
+    bone(g, 92, 62, 84, 70, 3, p)
+    // Patas abiertas a los lados: codo y rodilla altos, dedos largos.
+    for (const [x, y, d, far] of [[100, 62, 1, true], [166, 64, 1, true], [92, 62, -1, false], [158, 64, -1, false]] as const) {
+      const q = far ? { ...p, c: p.s } : p
+      const ex = x + 11 * (d > 0 ? 0.7 : 1)
+      bone(g, x, y, ex, y + 7, far ? 3 : 5, q)
+      bone(g, ex, y + 7, ex - 5, BASE_Y - 3, far ? 3 : 4, q)
+      for (let k = 0; k < 4; k++) stroke(g, ex - 5, BASE_Y - 2, ex - 2 + k * 3, BASE_Y - (k === 0 ? 1 : 0), 1, q.c)
+    }
+  } else {
+    poly(g, [[170, 50], [176, 40], [186, 36], [200, 40], [214, 47], [218, 53], [214, 57], [196, 57], [174, 59]], p.c)
+    poly(g, [[172, 59], [194, 60], [214, 60], [212, 65], [194, 68], [176, 66]], p.c)
+    oval(g, 182, 43, 3, 3, p.hole)
+    // Una sola ventana tras el ojo: la marca de los sinápsidos.
+    oval(g, 176, 51, 2, 3, p.hole)
+    oval(g, 212, 49, 2, 1, p.hole)
+    stroke(g, 186, 41, 206, 46, 1, p.s)
+    oval(g, 184, 63, 4, 1, p.s)
+    // Dos medidas de dientes: colmillos delante y pequeños detrás.
+    teeth(g, 188, 202, 57, 3, 3, 1, p)
+    for (const x of [205, 209]) tri(g, x - 1, 57, x + 2, 57, x, 65, p.tooth)
+    teeth(g, 213, 216, 57, 3, 4, 1, p)
+    teeth(g, 188, 204, 60, 4, -3, -1, p)
+    tri(g, 210, 60, 213, 60, 212, 54, p.tooth)
+  }
+}
+
+/** (L4·39) Sarcosuchus: hocico larguísimo con bulbo, coraza de osteodermos y cola poderosa. */
+function crocodile(g: Ctx2D, piece: Piece, p: Pal): void {
+  const back: readonly Pt[] = [[82, 62], [104, 58], [126, 58], [146, 61]]
+  if (piece === 'tail') {
+    chain(g, [[80, 63], [56, 66], [30, 72], [5, 80]], { n: 22, r0: 4, r1: 1, sp0: 5, sp1: 2, chev: 5 }, p)
+    for (let i = 0; i < 9; i++) {
+      const [x, y] = along([[78, 57], [54, 60], [30, 67], [12, 74]], i / 8)
+      tri(g, x - 3, y + 1, x + 3, y + 1, x - 2, y - 3, p.c)
+    }
+  } else if (piece === 'spine') {
+    chain(g, back, { n: 14, r0: 4, r1: 4, sp0: 2, sp1: 2 }, p)
+    chain(g, [[146, 61], [156, 60]], { n: 2, r0: 4, r1: 3, sp0: 2, sp1: 2 }, p)
+    // Coraza dorsal: tejas óseas imbricadas.
+    for (let i = 0; i <= 13; i++) {
+      const [x, y] = along([[80, 54], [104, 50], [126, 50], [150, 54]], i / 13)
+      fill(g, x - 3, y, 6, 2, p.c)
+      px(g, x - 3, y + 2, p.s)
+      px(g, x + 1, y - 1, p.c)
+    }
+  } else if (piece === 'ribs') {
+    for (let i = 0; i < 12; i++) {
+      const t = i / 11
+      const [x, y] = along(back, 0.06 + t * 0.88)
+      rib(g, x, y + 2, 11 + Math.sin(t * Math.PI) * 6, -3, 2, p)
+    }
+    for (let x = 92; x < 140; x += 5) stroke(g, x, 78, x + 3, 77, 1, p.s)
+    bone(g, 144, 60, 150, 71, 3, p)
+  } else if (piece === 'limbs') {
+    oval(g, 82, 63, 8, 4, p.c)
+    for (const [x, y, far] of [[92, 66, true], [152, 68, true], [82, 66, false], [144, 68, false]] as const) {
+      const q = far ? { ...p, c: p.s } : p
+      bone(g, x, y, x + 9, y + 6, far ? 3 : 5, q)
+      bone(g, x + 9, y + 6, x + 4, BASE_Y - 3, far ? 3 : 4, q)
+      for (let k = 0; k < 4; k++) stroke(g, x + 4, BASE_Y - 2, x + 7 + k * 3, BASE_Y - (k === 0 ? 1 : 0), 1, q.c)
+    }
+  } else {
+    poly(g, [[156, 58], [160, 49], [172, 46], [182, 51], [204, 57], [226, 57], [231, 62], [204, 65], [160, 66]], p.c)
+    poly(g, [[156, 67], [180, 67], [228, 65], [227, 70], [196, 71], [166, 73]], p.c)
+    // Bulbo del hocico.
+    oval(g, 228, 57, 6, 5, p.c)
+    oval(g, 227, 55, 2, 1, p.hole)
+    oval(g, 171, 51, 3, 2, p.hole)
+    oval(g, 162, 55, 3, 3, p.hole)
+    stroke(g, 180, 54, 216, 60, 1, p.s)
+    oval(g, 166, 69, 3, 1, p.hole)
+    teeth(g, 182, 232, 64, 3, 4, 1, p)
+    teeth(g, 184, 228, 66, 4, -3, -1, p)
+  }
+}
+
 function drawPiece(g: Ctx2D, id: SkeletonId, piece: Piece, p: Pal): void {
   if (id === 'argentinosaurus') sauropod(g, piece, p)
   else if (id === 'quetzalcoatlus') pterosaur(g, piece, p)
   else if (id === 'mosasaurus') marine(g, piece, p)
+  else if (id === 'triceratops') ceratops(g, piece, p)
+  else if (id === 'dimetrodon') sailback(g, piece, p)
+  else if (id === 'sarcosuchus') crocodile(g, piece, p)
   else theropod(g, THERO[id], piece, p)
 }
 
@@ -392,6 +578,10 @@ const RODS: Readonly<Record<SkeletonId, readonly Pt[]>> = {
   argentinosaurus: [[118, 34], [178, 24], [44, 50]],
   quetzalcoatlus: [[96, 48], [116, 30]],
   mosasaurus: [[72, 46], [126, 44], [184, 50], [30, 52]],
+  triceratops: [[104, 40], [160, 44], [36, 52]],
+  dimetrodon: [[112, 58], [146, 58], [44, 70]],
+  sarcosuchus: [[104, 62], [166, 66], [44, 70]],
+  gigantoraptor: [[88, 44], [122, 44]],
 }
 
 // ------------------------------------------------------------------ pasadas de acabado

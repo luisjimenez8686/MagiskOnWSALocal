@@ -359,7 +359,7 @@ export class GameWorld {
 
   walkerCenterY(w: ParkWalker): number {
     if (SPECIES[w.species].diet === 'swimmer') return GROUND_Y - TANK_SWIM_ALTITUDE
-    return this.eventCenterY(w.species)
+    return this.eventCenterY(w.species) + ParkSystem.sink(w)
   }
 
   /** (F3·26) Efectos del clima actual (ninguno si el clima dinámico está apagado). */
@@ -401,8 +401,11 @@ export class GameWorld {
     this.squadBuffs.hungry = this.resources.rations <= 0
     const pb = this.park.getParkCombatBonuses()
     this.uniques.applyCombat(pb)
-    // (L3·9) Esqueletos completos de ataque.
+    // (L3·9, L4·39) Esqueletos completos de combate.
     pb.atk += this.lab.skeletonBonus('atk') + this.treeFx.damage
+    pb.hp += this.lab.skeletonBonus('hp')
+    pb.def += this.lab.skeletonBonus('def')
+    pb.crit += this.lab.skeletonBonus('crit')
     // (L4·13–15) Reliquias, mascota y Malla Inteligente.
     const c = this.crewFx
     pb.atk += c.atk
@@ -2651,7 +2654,7 @@ export class GameWorld {
 
   /** Tirada de hallazgo único (muy rara). */
   private rollUnique(source: UniqueSource, x: number, show: boolean): void {
-    const d = this.uniques.roll(source, Date.now(), 1 + this.fx.luck)
+    const d = this.uniques.roll(source, Date.now(), 1 + this.fx.luck, source === 'safari' ? null : this.expedition.biome)
     if (!d) return
     const name = t(`unique.${d.id}.name` as TranslationKey)
     this.toasts.push(t('toast.unique', { tier: t(`unique.tier.${d.tier}`) }), name, UNIQUE_TIER_COLOR[d.tier], 8)

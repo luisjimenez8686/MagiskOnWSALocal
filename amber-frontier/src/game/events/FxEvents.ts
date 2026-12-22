@@ -6,7 +6,7 @@ import { FLOATING_TEXT, LIMITS } from '../config'
  * La lógica nunca llama al audio ni al almacenamiento.
  */
 /** Familias de voz: plano corporal, con los carnívoros bípedos separados en ágiles y grandes. */
-export type VocalFamily = 'theropod' | 'raptor' | 'hadrosaur' | 'sauropod' | 'ceratopsian' | 'thyreophoran' | 'pterosaur' | 'marine'
+export type VocalFamily = 'theropod' | 'raptor' | 'hadrosaur' | 'sauropod' | 'ceratopsian' | 'thyreophoran' | 'pterosaur' | 'marine' | 'crocodilian' | 'glider' | 'synapsid' | 'fish'
 
 export type GameEvent =
   | { type: 'click' }

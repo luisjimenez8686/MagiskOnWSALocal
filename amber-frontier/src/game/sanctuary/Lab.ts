@@ -8,17 +8,18 @@ import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../world/biomes'
  * micro-muestras de ámbar e inclusiones. Lógica pura; GameWorld decide cuándo se tira cada hallazgo.
  */
 
-/** (9) Seis esqueletos icónicos, cinco piezas cada uno. */
-export const SKELETON_IDS = ['trex', 'mosasaurus', 'argentinosaurus', 'quetzalcoatlus', 'spinosaurus', 'yutyrannus'] as const
+/** (9, L4·39) Diez esqueletos icónicos, cinco piezas cada uno. El orden es estable (máscara de bits): añadir solo al final. */
+export const SKELETON_IDS = ['trex', 'mosasaurus', 'argentinosaurus', 'quetzalcoatlus', 'spinosaurus', 'yutyrannus', 'triceratops', 'dimetrodon', 'sarcosuchus', 'gigantoraptor'] as const
 export type SkeletonId = (typeof SKELETON_IDS)[number]
 export const SKELETON_PIECES = ['skull', 'spine', 'ribs', 'limbs', 'tail'] as const
 export type SkeletonPiece = (typeof SKELETON_PIECES)[number]
 const FULL = (1 << SKELETON_PIECES.length) - 1
 
 /** Bono permanente de cada esqueleto completo. */
-export type SkeletonBonus = 'funds' | 'atk' | 'dna' | 'hatch'
+export type SkeletonBonus = 'funds' | 'atk' | 'dna' | 'hatch' | 'hp' | 'def' | 'crit'
 export const SKELETON_BONUS: Readonly<Record<SkeletonId, SkeletonBonus>> = {
   trex: 'atk', spinosaurus: 'atk', mosasaurus: 'dna', yutyrannus: 'dna', argentinosaurus: 'funds', quetzalcoatlus: 'hatch',
+  triceratops: 'def', dimetrodon: 'hp', sarcosuchus: 'crit', gigantoraptor: 'hatch',
 }
 
 /** (16) Doce inclusiones de ámbar. */
@@ -52,7 +53,7 @@ export interface LabState {
 
 export function newLabState(): LabState {
   return {
-    skeletons: { trex: 0, mosasaurus: 0, argentinosaurus: 0, quetzalcoatlus: 0, spinosaurus: 0, yutyrannus: 0 },
+    skeletons: { trex: 0, mosasaurus: 0, argentinosaurus: 0, quetzalcoatlus: 0, spinosaurus: 0, yutyrannus: 0, triceratops: 0, dimetrodon: 0, sarcosuchus: 0, gigantoraptor: 0 },
     inclusions: 0, pureAmber: 0, autoRefine: false, catalystNext: false, chamber: null,
     sampleTimer: 0, sample: null, sampleLeft: 0, boostLeft: 0,
   }

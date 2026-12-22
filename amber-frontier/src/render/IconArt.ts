@@ -1,6 +1,7 @@
 import { fill, ooval, orect, ostroke, otri, oval, stroke, tri } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, type Ctx2D } from './sprites/pixelArt'
 import type { DroneMode, RelicId } from '../game/crew/FieldCrew'
+import { isNewFind, type NewFindId } from '../game/progression/UniqueSystem'
 
 /**
  * Iconos de la Tableta de Campo y del HUD en pixel art 16x16 con contorno (sustituyen a los emojis,
@@ -17,11 +18,14 @@ export type IconId =
   | 'shield' | 'eye' | 'briefcase' | 'moon' | 'battery'
   | 'biome_dunes' | 'biome_canopy' | 'biome_magnolia' | 'biome_permian' | 'biome_salt' | 'sandstorm' | 'spores' | 'mineral' | 'eclipse' | 'traverse'
   | 'biome_rift' | 'medal' | 'calendar' | 'migrate' | 'patent' | 'scroll'
+  | `find_${NewFindId}`
   | 'pulse_acoustic' | 'pulse_sedative' | 'pulse_light' | 'pulse_thermal'
 
 const SIZE = 16
 
-const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
+type FindIcon = `find_${NewFindId}`
+
+const DRAW: Readonly<Record<Exclude<IconId, FindIcon>, (ctx: Ctx2D) => void>> = {
   map: (ctx) => {
     // Mapa plegado con ruta y marca ámbar.
     orect(ctx, 2, 3, 12, 10, '#e7d9b0')
@@ -661,6 +665,251 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
   },
 }
 
+// ------------------------------------------------------------------ (L4·40) hallazgos de Dunas, Dosel y Pérmico
+
+/** Mapa de bits de 16x16: cada letra es un color de `pal` (el punto es transparente). */
+function bitmap(ctx: Ctx2D, rows: readonly string[], pal: Readonly<Record<string, string>>): void {
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const c = pal[row.charAt(x)]
+      if (c !== undefined) px(ctx, x, y, c)
+    }
+  })
+}
+
+const O = '#1a1c2c'
+
+const FIND: Readonly<Record<NewFindId, (ctx: Ctx2D) => void>> = {
+  // Reloj de arena de latón con arena ocre cayendo.
+  ochre_hourglass: (ctx) => bitmap(ctx, [
+    '................',
+    '..OOOOOOOOOOOO..',
+    '..OYYLLYYYYYDO..',
+    '..OOOOOOOOOOOO..',
+    '...OGWGGGGGO....',
+    '...OGWSSSSGO....',
+    '...OGWSSSSGO....',
+    '....OGSSSGO.....',
+    '.....OGSGO......',
+    '.....OGsGO......',
+    '....OGWsGGO.....',
+    '...OGWGsGGGO....',
+    '...OGWssSSGO....',
+    '...OGsSSSSSO....',
+    '..OOOOOOOOOOOO..',
+    '..OYYLLYYYYYDO..',
+  ], { O, Y: '#c98a2b', L: '#fbd983', D: '#8a5514', G: '#cfe6ee', W: '#ffffff', S: '#d98a3d', s: '#f2b765' }),
+  // Huevo alargado verde azulado con motas y grietas, sobre arena.
+  blue_egg: (ctx) => bitmap(ctx, [
+    '................',
+    '......OOOO......',
+    '.....OCcCCO.....',
+    '....OCccCCCO....',
+    '....OcWcCdCO....',
+    '...OCWccCCCDO...',
+    '...OCWcCCCCDO...',
+    '...OCccdCCCDO...',
+    '...OCcCCCdCDO...',
+    '...OCCCCCCCDO...',
+    '...OCdCCCCDDO...',
+    '....OCCdCCDO....',
+    '..SSOCCCCDDOSS..',
+    '.SssSODDDDOSssS.',
+    '.SsssSOOOOSsssS.',
+    '..SSSSSSSSSSSS..',
+  ], { O, C: '#4fa7a5', c: '#7fd0c8', W: '#d6fff6', D: '#2f7378', d: '#23525c', S: '#b0702f', s: '#e2a65c' }),
+  // Pluma negra que tornasola en azul, verde y violeta.
+  iridescent_feather: (ctx) => bitmap(ctx, [
+    '............OOO.',
+    '..........OOvbO.',
+    '.........OvbcbO.',
+    '........OvbcwKO.',
+    '.......OvbcwgKO.',
+    '......OvbcwgKKO.',
+    '.....OvbcwggKO..',
+    '.....ObcwgKKKO..',
+    '....OvcwggKKO...',
+    '....ObwgKOKO....',
+    '...OvwgKKKO.....',
+    '...OwgKKOO......',
+    '..OwKKOO........',
+    '..OwOO..........',
+    '.OwO............',
+    '.OO.............',
+  ], { O, K: '#20233a', v: '#7c4fd6', b: '#3b6fe0', c: '#22b8cf', g: '#2fa36b', w: '#e8edf5' }),
+  // Piña globosa de araucaria con escamas en espiral.
+  giant_cone: (ctx) => bitmap(ctx, [
+    '.......OO.......',
+    '......OggO......',
+    '....OOOggOOO....',
+    '...OBlBBlBBdO...',
+    '..OBlBdBlBdBdO..',
+    '.OlBBlBBBlBBddO.',
+    '.OBdBBdBBBdBBdO.',
+    'OlBBlBBBlBBlBBdO',
+    'OBBdBBlBBBdBBBdO',
+    'OBlBBBdBBlBBdBdO',
+    'OBBBlBBBdBBBlddO',
+    '.OBdBBlBBBlBBdO.',
+    '.OBBBdBBdBBddOO.',
+    '..OBlBBlBBdddO..',
+    '...OOBBBBddOO...',
+    '.....OOOOOO.....',
+  ], { O, B: '#9a5f2b', l: '#d9a15a', d: '#5f3513', g: '#6f9a3a' }),
+  // Abanico de plumas de cola con bandas.
+  citipati_fan: (ctx) => bitmap(ctx, [
+    '.....OOOOOO.....',
+    '...OOrOrrOrOO...',
+    '..OrOroOorOrOO..',
+    '.OrrOooOooOrrOO.',
+    '.OroOwwOwwOoroO.',
+    'OrOwwOkOOkOwwOrO',
+    'OroOwkkOOkkwOorO',
+    'OoowOkkOOkkOwooO',
+    '.OwwkOkOOkOkwwO.',
+    '..OwkkOkkOkkwO..',
+    '...OOkkOOkkOO...',
+    '.....OkkkkO.....',
+    '......OyyO......',
+    '......OyyO......',
+    '.......OO.......',
+    '................',
+  ], { O, r: '#d9482f', o: '#f59a3c', w: '#fff0d2', k: '#3b6f9e', y: '#d4a94e' }),
+  // Libélula completa dentro de una gota de resina.
+  dragonfly_amber: (ctx) => bitmap(ctx, [
+    '......OOOO......',
+    '....OOyyaaOO....',
+    '...OywyaaaaAO...',
+    '..OywyaakaaaAO..',
+    '..OywaakkkaaAO..',
+    '.OyaccwakawccAO.',
+    '.OyacccckccccAO.',
+    '.OyaaaccKccaaAO.',
+    '.OyacccckccccAO.',
+    '.OyaccaakaaccAO.',
+    '.OyaaaaakaaaaAO.',
+    '..OyaaaakaaaAO..',
+    '..OyaaaakaaaAO..',
+    '...OaaaakaaAO...',
+    '....OOAAAAOO....',
+    '......OOOO......',
+  ], { O, y: '#ffd978', w: '#fff7da', a: '#f0a62e', A: '#b86a12', k: '#4a2408', K: '#2c1504', c: '#ffeec2' }),
+  // Espiral de dientes de sierra en su matriz de roca.
+  tooth_whorl: (ctx) => bitmap(ctx, [
+    '....O.OO.OO.O...',
+    '...OWOWWOWWOWO..',
+    '..OwWwWWwWWwWwO.',
+    '.OWwwggggggwwWO.',
+    'OWwwgOOOOOOgwwWO',
+    'OwwgOWOWWOWOgwwO',
+    'OWwgOwwwwwwWOgwO',
+    'OwwgOwgOOgwwOgWO',
+    'OWwgOWgOWOgwOgwO',
+    'OwwgOwwgOOwOggWO',
+    'OWwwgOWwwwOggwwO',
+    '.OwwggOOOOggwwO.',
+    '.OWwwgggggggwWO.',
+    '..OwWwwwwwwWwO..',
+    '...OOWOWWOWOO...',
+    '.....OOOOOO.....',
+  ], { O, W: '#ffffff', w: '#e8dcc0', g: '#a48d6a' }),
+  // Espina dorsal altísima con un resto de vela rojiza.
+  sail_spine: (ctx) => bitmap(ctx, [
+    '...........OOO..',
+    '..........OWwO..',
+    '.........OWwgO..',
+    '....OO..OWwgOO..',
+    '...OrrOOWwgOrrO.',
+    '...OrsrOWwgOrsO.',
+    '..OrssrWwgOrssO.',
+    '..OrsrOWwgOrsrO.',
+    '..OssrWwgOrssO..',
+    '..OrsOWwgOrsrO..',
+    '..OsrOWwgOssO...',
+    '...OOWwgOOOO....',
+    '..OOWwwgOO......',
+    '.OWwwwwwggO.....',
+    '.OwggOOggOO.....',
+    '..OOO..OO.......',
+  ], { O, W: '#ffffff', w: '#e6d8b8', g: '#a68f66', r: '#c2452d', s: '#f08a4b' }),
+  // Mandíbula de tiranosaurio con dientes enormes.
+  dune_lord_jaw: (ctx) => bitmap(ctx, [
+    '................',
+    '.OOO............',
+    'OWwwO...........',
+    'OwOwwO..O...O.O.',
+    'OwwwwwOOWO.OWOWO',
+    '.OwwgwwOWwOOWOWO',
+    '.OwggwwwWwwOWwWO',
+    '..OwgOwwwwwwwwwO',
+    '..OwwggwwwwwwwgO',
+    '...OwwwggwwwwgO.',
+    '....OOwwwggggO..',
+    '......OOOOOOO...',
+    '....sSSSSSSSSs..',
+    '..sSSSSSSSSSSSs.',
+    '................',
+    '................',
+  ], { O, W: '#ffffff', w: '#e9d6ae', g: '#a87f4a', S: '#c9803a', s: '#e7ae6b' }),
+  // Losa caliza con un ave impresa: alas abiertas, cola larga y cuello atrás.
+  feathered_slab: (ctx) => bitmap(ctx, [
+    'OOOOOOOOOOOOOO..',
+    'OLLLLLLLLLLLLSO.',
+    'OLSSbbbSSSSSSSO.',
+    'OLSbSSbSSSffSSSO',
+    'OLSkSSbSSffnfSSO',
+    'OLSSSbbSffnffSSO',
+    'OLSffSbbfnffSSSO',
+    'OLfnnfSbbffSSSSO',
+    'OLSfnnfbbbSSSSSO',
+    'OLSSfffSbbSSSSSO',
+    'OLSSSSbbSbbfSSSO',
+    'OLSSSbbSSSfbfSSO',
+    'OLSSbSbSSSSfbfSO',
+    'OLSSSSSSSSSSfbdO',
+    '.OSddddddddddddO',
+    '..OOOOOOOOOOOOO.',
+  ], { O, L: '#f7e7bd', S: '#e0c88f', d: '#a98a4f', b: '#5b3a1c', k: '#2c1a0b', f: '#b98f52', n: '#8a6231' }),
+  // Colmillo de sable curvo y aserrado, con su raíz.
+  permian_saber: (ctx) => bitmap(ctx, [
+    '..OOOO..........',
+    '.OrrrRO.........',
+    '.OrRrRRO........',
+    '.OrrRrRRO.......',
+    '..OrrWwwgO......',
+    '..OWWWwwwgO.....',
+    '...OWWwwwggO....',
+    '...OWWWwwwgO....',
+    '....OWWwwwggO...',
+    '....OWWWwwwgO...',
+    '.....OWWwwwgO...',
+    '......OWWwwgO...',
+    '.......OWWwgO...',
+    '........OWwgO...',
+    '.........OWgO...',
+    '..........OO....',
+  ], { O, W: '#ffffff', w: '#efe3c6', g: '#b39a6c', r: '#9c6b3b', R: '#6f4520' }),
+  // Corazón facetado de resina con luz propia y vetas de lava.
+  primordial_heart: (ctx) => bitmap(ctx, [
+    '..e..........e..',
+    '...OOOO..OOOO...',
+    '..OyyaaOOaaaAO..',
+    '.OywwyaaaaaaaAO.',
+    'OywwyaaffaaaaaAO',
+    'OywyaaffffaaraAO',
+    'OyyaaffWWffaraAO',
+    'OyaaafWWWWffraAO',
+    'OaaraffWWffaaaAO',
+    '.OaraaffffaaaAO.',
+    '..OaraaffaaaAO..',
+    '...OaraaaaaAO...',
+    '....OaaraaAO....',
+    '.e...OaaaAO...e.',
+    '......OAAO......',
+    '...e...OO...e...',
+  ], { O, y: '#ffe08a', w: '#fffbe6', a: '#f59b23', A: '#a9500c', f: '#ffcf4a', W: '#ffffff', r: '#e0382a', e: '#ffd35c' }),
+}
+
 /** (L4·16) Dron visto de frente con el LED del módulo. */
 function droneIcon(ctx: Ctx2D, led: string): void {
   fill(ctx, 0, 4, 6, 1, '#cbd5e1')
@@ -674,6 +923,17 @@ function droneIcon(ctx: Ctx2D, led: string): void {
   px(ctx, 10, 14, led)
 }
 
+function isFindIcon(id: IconId): id is FindIcon {
+  return id.startsWith('find_')
+}
+
+function drawIcon(id: IconId, ctx: Ctx2D): void {
+  if (isFindIcon(id)) {
+    const find = id.slice(5)
+    if (isNewFind(find)) FIND[find](ctx)
+  } else DRAW[id](ctx)
+}
+
 const cache = new Map<IconId, string>()
 const canvases = new Map<IconId, HTMLCanvasElement>()
 
@@ -682,7 +942,7 @@ export function iconCanvas(id: IconId): HTMLCanvasElement {
   const hit = canvases.get(id)
   if (hit) return hit
   const c = createCanvas(SIZE, SIZE)
-  DRAW[id](ctx2d(c))
+  drawIcon(id, ctx2d(c))
   canvases.set(id, c)
   return c
 }
@@ -692,7 +952,7 @@ export function iconUrl(id: IconId): string {
   const hit = cache.get(id)
   if (hit) return hit
   const c = createCanvas(SIZE, SIZE)
-  DRAW[id](ctx2d(c))
+  drawIcon(id, ctx2d(c))
   const url = c.toDataURL('image/png')
   cache.set(id, url)
   return url

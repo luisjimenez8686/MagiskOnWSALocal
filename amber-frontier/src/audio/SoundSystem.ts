@@ -310,6 +310,34 @@ export class SoundSystem {
         this.tone('sine', 300, t, 0.5, 0.1 * g, 110, 500)
         this.noise(t + 0.05, 0.4, 0.04 * g, 500)
         break
+      // (L4·37) Cuatro planos corporales nuevos.
+      case 'crocodilian':
+        // Gruñido grave de anfibio o cocodrilo: pulsos casi infrasónicos con aire entre las fauces.
+        for (let i = 0; i < 5; i++) this.tone('sawtooth', 58 - i * 2, t + i * 0.13, 0.12, 0.1 * g, 42, lp ?? 340)
+        this.tone('sine', 44, t, 0.85, 0.16 * g, 36)
+        this.noise(t + 0.6, 0.45, 0.035 * g, 700)
+        break
+      case 'glider':
+        // Trino agudo del planeador emplumado: tres notas rápidas que suben y una que cae.
+        this.tone('triangle', 2100, t, 0.06, 0.05 * g, 2700, lp ?? 5200)
+        this.tone('triangle', 2300, t + 0.09, 0.06, 0.05 * g, 3000, lp ?? 5200)
+        this.tone('triangle', 2600, t + 0.18, 0.06, 0.05 * g, 3300, lp ?? 5200)
+        this.tone('triangle', 3100, t + 0.28, 0.2, 0.045 * g, 1900, lp ?? 5200)
+        break
+      case 'synapsid':
+        // Rugido gutural pérmico: áspero, a dos voces desafinadas y con un bufido al final.
+        this.tone('sawtooth', 132, t, 0.6, 0.09 * g, 70, lp ?? 720)
+        this.tone('square', 97, t + 0.04, 0.55, 0.05 * g, 58, lp ?? 420)
+        this.noise(t + 0.02, 0.35, 0.045 * g, 560)
+        this.noise(t + 0.55, 0.22, 0.05 * g, 1300)
+        break
+      case 'fish':
+        // Chasquido submarino profundo: dos golpes secos de mandíbula y su eco apagado.
+        this.tone('square', 210, t, 0.03, 0.1 * g, 70, 900)
+        this.tone('square', 190, t + 0.11, 0.03, 0.09 * g, 64, 900)
+        this.tone('sine', 70, t + 0.02, 0.5, 0.13 * g, 38, 300)
+        this.tone('sine', 62, t + 0.34, 0.45, 0.05 * g, 36, 260)
+        break
     }
   }
 

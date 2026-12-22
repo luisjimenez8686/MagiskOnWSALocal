@@ -23,6 +23,7 @@ import { variantSheet } from './sprites/DinoVariants'
 import { fill, ooval, orect, ostroke, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, whiteSilhouette } from './sprites/pixelArt'
 import { iconCanvas } from './IconArt'
+import { clipPool, wadeRipples } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
 import { ProjectilePool } from './ProjectilePool'
 import { SafariRenderer } from './SafariRenderer'
@@ -1010,6 +1011,9 @@ export class Renderer {
       else if (flyer) bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(wk.phase * 2) * 6 + h / 2)
       else if (swimmer) bottom = Math.round(GROUND_Y - TANK_SWIM_ALTITUDE + Math.sin(wk.phase * 1.5) * 2 + h / 2)
       else bottom = GROUND_Y + 4
+      const sink = Math.round(ParkSystem.sink(wk))
+      bottom += sink
+      if (sink > 0) clipPool(ctx, wk.shoreX, wk.maxX + 14)
       if (act === 'play') bottom -= Math.round(Math.abs(Math.sin(w.time * 9 + wk.phase)) * 4)
       const leap = act === 'leap' ? ParkSystem.leapProgress(wk) : 0
       const waterline = bottom - Math.round(h / 2)
@@ -1029,6 +1033,10 @@ export class Renderer {
         FieldArt.drawScaledXY(ctx, sheet.canvas, sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, k * breathe, wk.dir === 1)
       } else {
         FieldArt.drawScaled(ctx, sheet.canvas, sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, wk.dir === 1)
+      }
+      if (sink > 0) {
+        ctx.restore()
+        wadeRipples(ctx, wk.x, sheet.frameWidth * k * 0.36, w.time + wk.phase, act === 'dive')
       }
       const top = bottom - h
       if (leap > 0 && (leap < 0.18 || leap > 0.82)) {
@@ -1063,6 +1071,7 @@ export class Renderer {
         ctx.globalAlpha = 1
       }
     }
+    this.park.drawPools(ctx, w.time)
     if (w.dayNight.phase === 'night' && !w.lowPower) this.park.drawGlass(ctx, w.time)
     const inc = w.park.incident
     if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)

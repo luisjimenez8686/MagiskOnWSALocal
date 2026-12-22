@@ -14,12 +14,15 @@ export function isPulseKind(v: unknown): v is PulseKind {
 }
 
 export type DinoFamily = ReturnType<typeof vocalFamily>
-export const DINO_FAMILIES: readonly DinoFamily[] = ['theropod', 'raptor', 'hadrosaur', 'sauropod', 'ceratopsian', 'thyreophoran', 'pterosaur', 'marine']
+export const DINO_FAMILIES: readonly DinoFamily[] = ['theropod', 'raptor', 'hadrosaur', 'sauropod', 'ceratopsian', 'thyreophoran', 'pterosaur', 'marine', 'crocodilian', 'glider', 'synapsid', 'fish']
 
 /**
- * [vulnerable, resistente] por familia. Cada pulso es bueno contra dos familias y malo contra otras dos:
- * grandes terópodos y hadrosaurios oyen muy bien los graves; raptores y pterosaurios se deslumbran;
- * a saurópodos y reptiles marinos les cuesta regular el calor; los acorazados tienen metabolismo lento.
+ * [vulnerable, resistente] por familia. Cada pulso es bueno contra tres familias y malo contra otras tres:
+ * grandes terópodos y hadrosaurios oyen muy bien los graves; raptores, pterosaurios y planeadores se
+ * deslumbran; a saurópodos, reptiles marinos y cocodrilos les cuesta regular el calor; los acorazados tienen
+ * metabolismo lento. (L4·31) Los cocodrilos cierran los oídos con un pliegue (resisten lo acústico), los
+ * planeadores queman el sedante muy deprisa, los sinápsidos ya regulaban su temperatura (resisten lo térmico)
+ * y los peces sienten cada vibración del agua con la línea lateral.
  */
 export const FAMILY_AFFINITY: Readonly<Record<DinoFamily, readonly [PulseKind, PulseKind]>> = {
   theropod: ['acoustic', 'sedative'],
@@ -30,6 +33,10 @@ export const FAMILY_AFFINITY: Readonly<Record<DinoFamily, readonly [PulseKind, P
   thyreophoran: ['sedative', 'thermal'],
   pterosaur: ['light', 'acoustic'],
   marine: ['thermal', 'light'],
+  crocodilian: ['thermal', 'acoustic'],
+  glider: ['light', 'sedative'],
+  synapsid: ['sedative', 'thermal'],
+  fish: ['acoustic', 'light'],
 }
 
 export function vulnerableTo(id: SpeciesId): PulseKind {

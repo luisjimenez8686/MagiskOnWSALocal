@@ -36,6 +36,7 @@ const MODULES = [
   'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
+  'src/game/park/SafariSystem',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -56,6 +57,7 @@ const m = Object.assign({}, ...MODULES.map((_, i) => bundle[`m${i}`]))
 const { GameWorld, parseSaveText, SAVE } = m
 
 /** Generador determinista (mulberry32): un fallo se puede repetir. */
+const near4 = (a, b) => Math.abs(a - b) < 1e-9
 const rngOf = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
@@ -269,7 +271,7 @@ section('Combate táctico: afinidades, estados, eventos, dúo, fiebre, domo y re
 {
   const { PULSE_KINDS, DINO_FAMILIES, FAMILY_AFFINITY, SPECIES } = m
   const count = (i) => PULSE_KINDS.map((p) => DINO_FAMILIES.filter((f) => FAMILY_AFFINITY[f][i] === p).length).join()
-  check('cada pulso vence a 2 familias y pierde ante 2', count(0) === '2,2,2,2' && count(1) === '2,2,2,2', `${count(0)} / ${count(1)}`)
+  check('cada pulso vence a 3 familias y pierde ante 3', count(0) === '3,3,3,3' && count(1) === '3,3,3,3', `${count(0)} / ${count(1)}`)
   check('ninguna familia resiste su propia debilidad', DINO_FAMILIES.every((f) => FAMILY_AFFINITY[f][0] !== FAMILY_AFFINITY[f][1]))
   check('+20 % / -15 %', m.affinityMult(1) === 1.2 && m.affinityMult(-1) === 0.85 && m.affinityMult(0) === 1)
   check('todas las especies tienen familia', m.SPECIES_IDS.every((id) => m.vulnerableTo(id) && m.resistantTo(id)))
@@ -933,6 +935,97 @@ section('Islas exteriores: 5 biomas, 5 destinos, climas, terrenos, noches y Trav
       return s && s.active === false && Number.isFinite(s.funds) && s.runs === 0
     })
     check('sección de Travesía dañada: se sanea', ok)
+  }
+}
+
+// ---------------------------------------------------------------- Lista 4, Fase 4
+section('Catálogo de 108 especies: planos, biomas, Apex, fichas, semiacuáticos, esqueletos y hallazgos')
+{
+  const { SPECIES, SPECIES_IDS, PLAN_OF, PALEO, AMPHIBIOUS, APEX_BOSSES, BIOME_IDS, ALSO_IN, AMPHIBIAN, SKELETON_IDS, SKELETON_BONUS, UNIQUE_DEFS, NEW_FIND_IDS, ParkSystem } = m
+  const native = (b) => SPECIES_IDS.filter((id) => SPECIES[id].biome === b)
+  const news = SPECIES_IDS.slice(72)
+  // 31–34
+  check('108 especies sin repetir y las 72 primeras en su sitio', SPECIES_IDS.length === 108 && new Set(SPECIES_IDS).size === 108 && SPECIES_IDS[0] === 'triceratops' && SPECIES_IDS[71] === 'argentinosaurus' && SPECIES_IDS[72] === 'shuvuuia')
+  const plans = (p) => SPECIES_IDS.filter((id) => PLAN_OF[id] === p).length
+  check('los 4 planos nuevos tienen fauna', ['crocodilian', 'glider', 'synapsid', 'fish'].every((p) => plans(p) >= 2))
+  check('nativas: 12 de Dunas, 12 de Dosel y 12 del Pérmico y las aguas', native('ochre_dunes').length === 12 && native('primordial_canopy').length === 12 && news.length - 24 === 12 && native('permian_basin').length >= 10, `${native('permian_basin').length}`)
+  const swims = (id) => SPECIES[id].diet === 'swimmer'
+  const wet = BIOME_IDS.flatMap((b) => SPECIES_IDS.filter((id) => m.livesIn(SPECIES[id], b) && swims(id) !== (b === 'coral_lagoon')).map((id) => `${id}@${b}`))
+  check('los nadadores solo viven en la Laguna y nadie de tierra en ella', wet.length === 0, wet.slice(0, 5).join())
+  check('ningún bioma repite especie como nativa y visitante', Object.entries(ALSO_IN).every(([b, l]) => new Set(l).size === l.length && l.every((id) => SPECIES[id].biome !== b)))
+  // 35
+  check('cada bioma tiene al menos 3 Jefes: marinos en la Laguna y de tierra en el resto', BIOME_IDS.every((b) => APEX_BOSSES[b].length >= 3 && APEX_BOSSES[b].every((id) => swims(id) === (b === 'coral_lagoon'))))
+  check('los Jefes nuevos viven en su bioma', ['ochre_dunes', 'primordial_canopy', 'permian_basin'].every((b) => APEX_BOSSES[b].every((id) => m.livesIn(SPECIES[id], b))))
+  check('los Jefes de Dunas, Dosel y Pérmico son los pedidos', APEX_BOSSES.ochre_dunes.join() === 'tarbosaurus,gigantoraptor,saichania' && APEX_BOSSES.primordial_canopy.join() === 'acrocanthosaurus,concavenator,austroraptor' && APEX_BOSSES.permian_basin.join() === 'inostrancevia,dimetrodon,deinosuchus')
+  // 36
+  check('las 108 tienen periodo y longitud real', SPECIES_IDS.every((id) => ['devonian', 'permian', 'triassic', 'jurassic', 'cretaceous'].includes(PALEO[id][0]) && PALEO[id][1] > 0.2 && PALEO[id][1] < 40))
+  check('dimetrodon es del Pérmico y archaeopteryx, un pequeño volador del Jurásico', PALEO.dimetrodon[0] === 'permian' && PALEO.archaeopteryx[0] === 'jurassic' && PALEO.archaeopteryx[1] <= 0.8)
+  check('dos datos por especie', SPECIES_IDS.every((id) => SPECIES[id].fact.length > 20 && m.speciesFact2(id).length > 20 && SPECIES[id].fact !== m.speciesFact2(id)))
+  // 38: recinto mixto en el Parque.
+  {
+    const w = newWorld(12)
+    w.skipOnboarding()
+    w.park.addDino('sarcosuchus', false)
+    w.park.addDino('triceratops', false)
+    w.setMode('park')
+    const seen = { shore: 0, pool: 0, dive: 0 }
+    let bad = 0
+    for (let i = 0; i < 24000; i++) {
+      w.update(0.05)
+      for (const k of w.park.walkers) {
+        const s = ParkSystem.sink(k)
+        if (k.species === 'triceratops') { if (s !== 0 || k.shoreX >= 0) bad++; continue }
+        if (!(s >= 0 && s <= AMPHIBIAN.sink + AMPHIBIAN.dive)) bad++
+        if (k.act === 'dive') seen.dive++
+        if (ParkSystem.wade(k) >= 1) seen.pool++
+        else if (s === 0) seen.shore++
+        if (k.act === 'sleep' && s > 0) bad++
+      }
+    }
+    check('el semiacuático pasea por la orilla, vadea y bucea; el terrestre nunca se hunde', bad === 0 && seen.shore > 500 && seen.pool > 500 && seen.dive > 100, `${JSON.stringify(seen)} · ${bad} fallos`)
+    check('las semiacuáticas son de tierra firme (no van al tanque)', [...AMPHIBIOUS].every((id) => !swims(id)))
+    // Safari: comparten isla de ribera y el resto no pisa la poza.
+    w.park.addDino('spinosaurus', false)
+    const kinds = Array.from({ length: 12 }, (_, i) => w.safari.envAt(i))
+    check('el Safari tiene ribera mixta', kinds.includes('shore'), kinds.join())
+    const d = { species: 'spinosaurus', station: -1, x: 0, dir: -1, progress: 0, happy: 0, wade: 0, clock: 0 }
+    const dry = m.SafariSystem.shoreSink(d)
+    d.wade = 1
+    check('en la ribera: seco en la roca y hundido en el centro de la poza', dry === 0 && m.SafariSystem.shoreSink(d) > AMPHIBIAN.sink * 0.9 && AMPHIBIAN.safariHomes[0] + m.SafariSystem.shoreShift(d) > AMPHIBIAN.safariPool[0] + AMPHIBIAN.bank)
+  }
+  // 39
+  {
+    const lab = newWorld(3).lab
+    const drops = new Map()
+    for (let i = 0; i < SKELETON_IDS.length * 5; i++) {
+      const p = lab.dropPiece()
+      if (p) drops.set(p.skeleton, (drops.get(p.skeleton) ?? 0) + 1)
+    }
+    check('10 esqueletos de 5 piezas; al completarlos no sale ninguna más', SKELETON_IDS.length === 10 && drops.size === 10 && [...drops.values()].every((n) => n === 5) && lab.dropPiece() === null && lab.completeCount === 10)
+    check('cada esqueleto da un bono', ['funds', 'atk', 'dna', 'hatch', 'hp', 'def', 'crit'].every((k) => near4(lab.skeletonBonus(k), SKELETON_IDS.filter((id) => SKELETON_BONUS[id] === k).length * m.LAB.skeletonBonus)) && lab.skeletonBonus('def') > 0)
+  }
+  // 40
+  {
+    const fresh = NEW_FIND_IDS.map((id) => UNIQUE_DEFS.find((d) => d.id === id))
+    const tiers = (t) => fresh.filter((d) => d.tier === t).length
+    check('36 hallazgos: 12 nuevos (4 raros, 4 épicos, 3 legendarios y 1 mítico)', UNIQUE_DEFS.length === 36 && fresh.every(Boolean) && tiers('rare') === 4 && tiers('epic') === 4 && tiers('legendary') === 3 && tiers('mythic') === 1)
+    const u = new m.UniqueSystem(m.newUniqueState(), rngOf(77))
+    const wrong = []
+    for (let i = 0; i < 4000; i++) {
+      const d = u.roll('fossil', 1, 1e6, 'fern_valley')
+      if (d && d.biomes.length && !d.biomes.includes('fern_valley')) wrong.push(d.id)
+    }
+    const before = u.count
+    for (const b of ['ochre_dunes', 'primordial_canopy', 'permian_basin']) for (let i = 0; i < 4000; i++) for (const src of ['normal', 'elite', 'boss', 'fossil']) u.roll(src, 1, 1e6, b)
+    check('los temáticos solo salen en su bioma y todos se pueden encontrar', wrong.length === 0 && u.count === 36 && before < 36, `${before} → ${u.count} · ${wrong.join()}`)
+  }
+  // Partida anterior a la ampliación: seis esqueletos y sin campos nuevos.
+  {
+    const old = JSON.parse(saveText(newWorld(5)))
+    const sk = old.sanctuaryLab?.skeletons ?? old.lab?.skeletons
+    if (sk) for (const id of SKELETON_IDS.slice(6)) delete sk[id]
+    const s = parseSaveText(JSON.stringify(old))
+    check('una partida con 6 esqueletos se abre con 10', Boolean(sk) && Boolean(s) && Object.keys((s.sanctuaryLab ?? s.lab).skeletons).length === 10)
   }
 }
 

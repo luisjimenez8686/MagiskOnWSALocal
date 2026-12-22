@@ -6,6 +6,7 @@ import { dinoPortrait } from '../render/sprites/HdDinosaurs'
 import { specialistPortrait } from '../render/sprites/SpecialistPaperDoll'
 import type { SkeletonId } from '../game/sanctuary/Lab'
 import { inclusionGem, skeletonPlate } from '../render/LabArt'
+import { scaleChart } from '../render/ScaleArt'
 
 /** Retratos para la Tableta como data URL (se hornean una vez; un <img> nuevo por pestaña es barato). */
 const cache = new Map<string, string>()
@@ -45,4 +46,9 @@ export function skeletonPlateUrl(id: SkeletonId, mask: number): string {
 
 export function inclusionGemUrl(i: number, found: boolean): string {
   return cached(`i:${i}:${found ? 1 : 0}`, () => inclusionGem(i, found))
+}
+
+/** (L4·36) Lámina de escala de la ficha: silueta real junto a una persona de 1,7 m. */
+export function scaleChartUrl(id: SpeciesId, metres: number): string {
+  return cached(`e:${id}`, () => scaleChart(id, metres))
 }

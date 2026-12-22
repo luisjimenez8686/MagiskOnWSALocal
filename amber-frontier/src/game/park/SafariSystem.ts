@@ -1,5 +1,5 @@
-import { SAFARI, SANCTUARY } from '../config'
-import { SPECIES, type SpeciesId } from '../speciesCatalog'
+import { AMPHIBIAN, SAFARI, SANCTUARY } from '../config'
+import { AMPHIBIOUS, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 
 /** Media anchura aproximada (px) de cada tamaño, para no pisar al animal. */
@@ -14,9 +14,9 @@ export const TASK_OF: Readonly<Record<SpecialistId, SafariTask>> = {
   tracker: 'feed', vet: 'checkup', photographer: 'photo', paleontologist: 'sample', ranger: 'patrol', engineer: 'repair',
 }
 /** Grupo de la isla para su cartel. */
-export type IslandKind = 'herbivore' | 'carnivore' | 'flyer' | 'swimmer' | 'mixed' | 'lab' | 'museum'
-/** Ambiente de la isla: terrestre, aviario (voladores), laguna marina (nadadores), laboratorio o (L3·17) museo. */
-export type IslandEnv = 'land' | 'aviary' | 'aquatic' | 'lab' | 'museum'
+export type IslandKind = 'herbivore' | 'carnivore' | 'flyer' | 'swimmer' | 'mixed' | 'amphibious' | 'lab' | 'museum'
+/** Ambiente de la isla: terrestre, (L4·38) ribera mixta, aviario, laguna marina, laboratorio o (L3·17) museo. */
+export type IslandEnv = 'land' | 'shore' | 'aviary' | 'aquatic' | 'lab' | 'museum'
 /** Islas con animales (dan cosecha de recursos). */
 export type WildEnv = Exclude<IslandEnv, 'lab' | 'museum'>
 
@@ -47,6 +47,9 @@ export interface SafariDino {
   dir: 1 | -1
   progress: number
   happy: number
+  /** (L4·38) Ribera mixta: 0 en la roca, 1 en lo hondo de la poza; y su reloj propio. */
+  wade: number
+  clock: number
 }
 
 export type SafariOutcome =
@@ -108,7 +111,8 @@ export class SafariSystem {
     const sig = species.join(',') + (museum ? '|m' : '')
     if (sig === this.signature) return
     this.signature = sig
-    const land = species.filter((id) => SPECIES[id].diet === 'herbivore').concat(species.filter((id) => SPECIES[id].diet === 'carnivore'))
+    const land = species.filter((id) => SPECIES[id].diet === 'herbivore').concat(species.filter((id) => SPECIES[id].diet === 'carnivore')).filter((id) => !AMPHIBIOUS.has(id))
+    const shore = species.filter((id) => AMPHIBIOUS.has(id))
     const air = species.filter((id) => SPECIES[id].diet === 'flyer')
     const sea = species.filter((id) => SPECIES[id].diet === 'swimmer')
     const groups: IslandPlan[] = []
@@ -116,6 +120,7 @@ export class SafariSystem {
       for (let i = 0; i < list.length; i += SAFARI.dinosPerIsland) groups.push({ env, species: list.slice(i, i + SAFARI.dinosPerIsland) })
     }
     chunk(land, 'land')
+    chunk(shore, 'shore')
     chunk(air, 'aviary')
     chunk(sea, 'aquatic')
     this.plan = []
@@ -162,23 +167,24 @@ export class SafariSystem {
     this.env = plan.env
     const s = SafariSystem.islandStart(this.island)
     if (plan.env === 'lab') {
-      this.dinos.push({ species: 'triceratops', station: 0, x: s + 400, dir: -1, progress: 0, happy: 0 })
-      this.dinos.push({ species: 'triceratops', station: 1, x: s + 650, dir: 1, progress: 0, happy: 0 })
+      this.dinos.push({ species: 'triceratops', station: 0, x: s + 400, dir: -1, progress: 0, happy: 0, wade: 0, clock: 0 })
+      this.dinos.push({ species: 'triceratops', station: 1, x: s + 650, dir: 1, progress: 0, happy: 0, wade: 0, clock: 0 })
       this.kind = 'lab'
       return
     }
     if (plan.env === 'museum') {
-      this.dinos.push({ species: 'triceratops', station: 2, x: s + 452, dir: -1, progress: 0, happy: 0 })
-      this.dinos.push({ species: 'triceratops', station: 3, x: s + 690, dir: 1, progress: 0, happy: 0 })
+      this.dinos.push({ species: 'triceratops', station: 2, x: s + 452, dir: -1, progress: 0, happy: 0, wade: 0, clock: 0 })
+      this.dinos.push({ species: 'triceratops', station: 3, x: s + 690, dir: 1, progress: 0, happy: 0, wade: 0, clock: 0 })
       this.kind = 'museum'
       return
     }
     plan.species.forEach((species, k) => {
-      this.dinos.push({ species, station: -1, x: s + 360 + k * 270, dir: k === 0 ? -1 : 1, progress: 0, happy: 0 })
+      const home = plan.env === 'shore' ? (AMPHIBIAN.safariHomes[k] ?? 360) : 360 + k * 270
+      this.dinos.push({ species, station: -1, x: s + home, dir: k === 0 ? -1 : 1, progress: 0, happy: 0, wade: 0, clock: k * AMPHIBIAN.safariStay * 0.6 })
     })
     const d0 = plan.species[0]
     const diets = new Set(plan.species.map((id) => SPECIES[id].diet))
-    this.kind = !d0 ? 'mixed' : diets.size === 1 ? SPECIES[d0].diet : 'mixed'
+    this.kind = plan.env === 'shore' ? 'amphibious' : !d0 ? 'mixed' : diets.size === 1 ? SPECIES[d0].diet : 'mixed'
   }
 
   get isLab(): boolean {
@@ -329,10 +335,43 @@ export class SafariSystem {
         }
         break
     }
+    if (this.env === 'shore') this.updateShore(dt)
     for (const d of this.dinos) if (d.happy > 0 && this.phase !== 'tasks') d.happy = Math.max(0, d.happy - dt)
     const target = this.cameraTarget()
     this.camX += (target - this.camX) * Math.min(1, dt * 2.5)
     return this.out
+  }
+
+  /**
+   * (L4·38) Ribera mixta: cada animal alterna un rato en la roca y un rato en lo hondo. Mientras el
+   * equipo baja y lo atiende espera en la roca, que es donde lo buscan.
+   */
+  private updateShore(dt: number): void {
+    const { safariStay, safariMove } = AMPHIBIAN
+    const lap = (safariStay + safariMove) * 2
+    const busy = this.phase === 'out' || this.phase === 'tasks'
+    for (const d of this.dinos) {
+      let goal = 0
+      if (busy && d.progress < 1) d.clock = 0
+      else {
+        d.clock = (d.clock + dt) % lap
+        goal = d.clock >= safariStay && d.clock < safariStay * 2 + safariMove ? 1 : 0
+      }
+      const step = dt / safariMove
+      d.wade = goal > d.wade ? Math.min(goal, d.wade + step) : Math.max(goal, d.wade - step)
+    }
+  }
+
+  /** (L4·38) Desplazamiento en x de un animal de la ribera (hacia la poza del centro). */
+  static shoreShift(d: SafariDino): number {
+    return -d.dir * d.wade * AMPHIBIAN.safariReach
+  }
+
+  /** (L4·38) Píxeles que se hunde: nada en la orilla y del todo en el centro de la poza. */
+  static shoreSink(d: SafariDino): number {
+    const { safariReach, bank, sink, dive, safariHomes, safariPool } = AMPHIBIAN
+    const k = Math.min(1, Math.max(0, (d.wade * safariReach - (safariPool[0] - safariHomes[0])) / bank))
+    return k * (sink + dive * 0.4)
   }
 
   /** Mueve a un miembro hacia su meta; devuelve true si ya llegó. */

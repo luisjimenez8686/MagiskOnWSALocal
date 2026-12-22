@@ -1,8 +1,8 @@
 import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
-import { BREEDING, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, PARK, SHOWCASE, PARK_COMBAT, REPUTATION, SANCTUARY, SOCIAL, SUPPLIES, VISITORS } from './config'
+import { AMPHIBIAN, BREEDING, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, PARK, SHOWCASE, PARK_COMBAT, REPUTATION, SANCTUARY, SOCIAL, SUPPLIES, VISITORS } from './config'
 import { SPECIAL_MORPHS, type GenomeSystem, type MorphId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
-import { HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, type SpeciesId } from './speciesCatalog'
+import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, type SpeciesId } from './speciesCatalog'
 import { randRange, type Rng } from './types'
 
 /**
@@ -46,6 +46,8 @@ export function preferredHabitat(id: SpeciesId): HabitatId {
   const def = SPECIES[id]
   if (def.diet === 'swimmer') return 'water'
   if (def.diet === 'flyer') return 'rocky'
+  // (L4·38) Los semiacuáticos quieren orilla y agua: marisma, sea cual sea su bioma.
+  if (AMPHIBIOUS.has(id)) return 'swamp'
   return HABITAT_OF_BIOME[def.biome]
 }
 
@@ -93,7 +95,7 @@ export type WalkerPose = 'walk' | 'idle' | 'eat' | 'roar'
 /** (15) Etapas de crecimiento. */
 export type GrowthStage = 'hatchling' | 'juvenile' | 'adult' | 'alpha'
 /** (14, 20) Conducta visible encima de la pose: dormir, beber, sacudirse, exhibirse y escenas. */
-export type WalkerAct = 'none' | 'sleep' | 'drink' | 'shake' | 'display' | 'stretch' | 'play' | 'perch' | 'pack' | 'leap'
+export type WalkerAct = 'none' | 'sleep' | 'drink' | 'shake' | 'display' | 'stretch' | 'play' | 'perch' | 'pack' | 'leap' | 'dive'
 /** (19) Burbujas de estado 12×12. */
 export type BubbleId = 'none' | 'drop' | 'heart' | 'note' | 'bolt' | 'zzz'
 
@@ -121,6 +123,8 @@ export interface ParkWalker {
   /** Zona del recinto (px) donde pasea. */
   minX: number
   maxX: number
+  /** (L4·38) x donde empieza la poza del recinto mixto (−1 si no es semiacuático). */
+  shoreX: number
   /** Fase propia para el vuelo sinusoidal y el ciclo de pasos. */
   phase: number
 }
@@ -201,6 +205,11 @@ const MAX_WALKERS_PER_ENCLOSURE = 3
 export function zoneLeft(index: number, count: number, width: number): number {
   const usable = Math.max(200, width - LAB_WIDTH - 20)
   return LAB_WIDTH + (index * usable) / Math.max(1, count)
+}
+
+/** (L4·38) x donde empieza la poza de un recinto mixto que ocupa de `left` a `right`. */
+export function poolLeft(left: number, right: number): number {
+  return left + (right - left) * AMPHIBIAN.shore
 }
 
 /** Ancho mínimo de un recinto en exhibición; decide cuántos caben a la vista (2–10). */
@@ -311,6 +320,23 @@ export class ParkSystem {
           b.shieldPen += v * 2
           b.bossRes += v
           break
+        // (L4·31) Los cuatro planos nuevos.
+        case 'crocodilian':
+          b.def += v * 0.5
+          b.shieldPen += v * 1.5
+          break
+        case 'glider':
+          b.crit += v * 0.5
+          b.airDmg += v * 2
+          break
+        case 'synapsid':
+          b.hp += v * 0.8
+          b.atk += v * 0.5
+          break
+        case 'fish':
+          b.shieldPen += v * 1.5
+          b.critDmg += v * 2
+          break
         default:
           if (def.diet !== 'carnivore') {
             b.hp += v * 0.6
@@ -363,7 +389,7 @@ export class ParkSystem {
       e.count++
       if (rare) e.rare++
     } else {
-      e = newEnclosure(rare, SPECIES[id].diet === 'swimmer' ? 'water' : 'plains')
+      e = newEnclosure(rare, SPECIES[id].diet === 'swimmer' ? 'water' : AMPHIBIOUS.has(id) ? 'swamp' : 'plains')
       this.state.enclosures[id] = e
       this.shownDirty = true
     }
@@ -843,15 +869,15 @@ export class ParkSystem {
     return this.exhibited().includes(id)
   }
 
-  private zoneOf(id: SpeciesId): { min: number; max: number } {
+  private zoneOf(id: SpeciesId): { min: number; max: number; shore: number } {
     const shown = this.exhibited()
     const idx = shown.indexOf(id)
     // En la reserva: el aviso de incidente aparece en el extremo derecho de la franja.
-    if (idx < 0) return { min: this.width - 70, max: this.width - 30 }
+    if (idx < 0) return { min: this.width - 70, max: this.width - 30, shore: -1 }
     const n = shown.length
     const left = zoneLeft(idx, n, this.width)
-    const min = left + 16
-    return { min, max: zoneLeft(idx + 1, n, this.width) - 16 }
+    const right = zoneLeft(idx + 1, n, this.width)
+    return { min: left + 16, max: right - 16, shore: poolLeft(left, right) }
   }
 
   /** Reconstruye la lista de paseantes solo cuando cambia la plantilla (nunca por frame). */
@@ -901,6 +927,7 @@ export class ParkSystem {
           timer: randRange(this.rng, 1, 4),
           minX: z.min,
           maxX: Math.max(z.min + 1, z.max),
+          shoreX: AMPHIBIOUS.has(id) ? z.shore : -1,
           phase: this.rng() * Math.PI * 2,
         })
       }
@@ -1038,7 +1065,15 @@ export class ParkSystem {
       return
     }
     // (14) De noche duermen acurrucados (los nocturnos y los nadadores siguen activos).
+    const wade = ParkSystem.wade(w)
     if (this.night && !NOCTURNAL.has(w.species) && diet !== 'swimmer' && r < ETHOLOGY.nightSleep) {
+      if (wade > 0) {
+        // (L4·38) Los semiacuáticos salen a dormir a la orilla.
+        w.pose = 'walk'
+        w.dir = -1
+        w.timer = 2
+        return
+      }
       w.act = 'sleep'
       w.pose = 'idle'
       w.timer = randRange(this.rng, 6, 12)
@@ -1069,6 +1104,15 @@ export class ParkSystem {
       w.pose = 'roar'
       w.timer = ETHOLOGY.leapSeconds
     }
+    // (L4·38) Recinto mixto: alternan paseo por la piedra, vadeo y buceo.
+    if (w.shoreX >= 0 && !w.baby && w.act === 'none') {
+      if (w.pose === 'walk') w.dir = this.rng() < 0.7 ? (wade > 0.5 ? -1 : 1) : w.dir
+      else if (wade >= 1 && w.pose !== 'roar' && r2 < AMPHIBIAN.diveChance) {
+        w.act = 'dive'
+        w.pose = 'idle'
+        w.timer = AMPHIBIAN.diveSeconds
+      }
+    }
     // (L2·36) Enriquecimiento: de vez en cuando se acerca a usarlo (come, se calienta o se rasca) con un corazón.
     if (!w.baby && w.act === 'none' && this.state.enclosures[w.species]?.enrich && r2 > 1 - ENRICH.useChance) {
       w.x = Math.max(w.minX, w.maxX - 6)
@@ -1081,6 +1125,19 @@ export class ParkSystem {
     if (w.bubbleT <= 0) this.moodBubble(w)
     // (8) Un rugido, una comida o una cría jugando: los visitantes cercanos reaccionan y dan propina.
     if (w.pose === 'roar' || w.pose === 'eat' || (w.baby && w.pose === 'walk')) this.wow(w.x)
+  }
+
+  /** (L4·38) Cuánto se ha metido en la poza: 0 en la orilla, 1 en lo hondo. */
+  static wade(w: ParkWalker): number {
+    return w.shoreX < 0 ? 0 : Math.min(1, Math.max(0, (w.x - w.shoreX) / AMPHIBIAN.bank))
+  }
+
+  /** (L4·38) Píxeles que se hunde bajo el nivel del suelo (vadeando o buceando). */
+  static sink(w: ParkWalker): number {
+    const wade = ParkSystem.wade(w)
+    if (wade <= 0) return 0
+    const dive = w.act === 'dive' ? Math.min(1, w.timer / AMPHIBIAN.diveEase, (AMPHIBIAN.diveSeconds - w.timer) / AMPHIBIAN.diveEase) : 0
+    return wade * AMPHIBIAN.sink + Math.max(0, dive) * AMPHIBIAN.dive
   }
 
   /** (L2·14) Progreso 0–1 de un salto en curso (0 si no salta). */

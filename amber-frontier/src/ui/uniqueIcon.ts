@@ -1,9 +1,10 @@
-import type { UniqueShape } from '../game/progression/UniqueSystem'
+import { isNewFind, type UniqueDef } from '../game/progression/UniqueSystem'
+import { iconCanvas } from '../render/IconArt'
 
 const O = '#1a1c2c'
 
 /** Icono pixel art 16×16 de un hallazgo único (se crea al construir la UI, nunca por frame). */
-export function uniqueIcon(shape: UniqueShape, color: string, known: boolean): HTMLCanvasElement {
+export function uniqueIcon(def: UniqueDef, color: string, known: boolean): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = 16
   c.height = 16
@@ -16,7 +17,16 @@ export function uniqueIcon(shape: UniqueShape, color: string, known: boolean): H
   }
   const main = known ? color : '#475569'
   const light = known ? '#ffffffaa' : '#64748b'
-  switch (shape) {
+  // (L4·40) Los hallazgos nuevos tienen icono propio; sin descubrir se ve solo su silueta.
+  if (isNewFind(def.id)) {
+    g.drawImage(iconCanvas(`find_${def.id}`), 0, 0)
+    if (!known) {
+      g.globalCompositeOperation = 'source-atop'
+      f(0, 0, 16, 16, main)
+    }
+    return c
+  }
+  switch (def.shape) {
     case 'tooth':
       f(5, 2, 6, 2, O); f(4, 4, 8, 5, O); f(5, 9, 6, 3, O); f(6, 12, 4, 2, O); f(7, 14, 2, 1, O)
       f(5, 3, 6, 6, main); f(6, 9, 4, 3, main); f(7, 12, 2, 2, main); f(6, 4, 1, 4, light)

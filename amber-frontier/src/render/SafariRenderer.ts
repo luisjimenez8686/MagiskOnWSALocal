@@ -1,4 +1,4 @@
-import { GAME_HEIGHT, GROUND_Y, SAFARI } from '../game/config'
+import { AMPHIBIAN, GAME_HEIGHT, GROUND_Y, SAFARI } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { SafariSystem, TASK_OF, type IslandKind, type SafariTask } from '../game/park/SafariSystem'
 import { SPECIALIST_COLOR } from '../game/SpecialistSystem'
@@ -7,6 +7,7 @@ import type { DayPhase } from '../game/world/DayNightSystem'
 import { t } from '../i18n'
 import { bakeScene, TILE_W, type SceneTiles } from './backgrounds/ProceduralBackgrounds'
 import { FieldArt } from './FieldArt'
+import { clipPool, FOOTBRIDGE_H, footbridgeArt, poolArt, poolGlints, POOL_Y, wadeRipples, type PoolLayers } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
 import { variantSheet } from './sprites/DinoVariants'
 import { fill, oval } from './sprites/hdDraw'
@@ -69,6 +70,9 @@ export class SafariRenderer {
   private pod: HTMLCanvasElement | null = null
   private shed: HTMLCanvasElement | null = null
   private readonly eggs = new Map<EggLook, HTMLCanvasElement>()
+  /** (L4·38) Poza de la ribera mixta y su pasarela. */
+  private pool: PoolLayers | null = null
+  private footbridge: HTMLCanvasElement | null = null
   private readonly holos = new Map<SpeciesId, HTMLCanvasElement>()
   private readonly subs: HTMLCanvasElement[] = []
   private labelIsland = -1
@@ -118,6 +122,7 @@ export class SafariRenderer {
           }
         }
       }
+      if (env === 'shore') ctx.drawImage(this.poolLayers().back, x0 + AMPHIBIAN.safariPool[0], POOL_Y)
       if (env === 'aviary') ctx.drawImage(this.aviaryBack(), x0 + AVIARY_X, GROUND_Y - AVIARY_H + 4)
       // (L3·17) Museo de Esqueletos: gran salón con los esqueletos restaurados tras sus ventanales.
       if (env === 'museum') ctx.drawImage(sanct.hall(w.museumMask), x0 + MUSEUM_X, GROUND_Y + 2 - MUSEUM_H)
@@ -194,7 +199,7 @@ export class SafariRenderer {
     for (let k = 0; k < s.dinos.length; k++) {
       const d = s.dinos[k]
       if (!d) continue
-      const cx = Math.round(d.x - cam)
+      const cx = Math.round(d.x - cam + (env === 'shore' ? SafariSystem.shoreShift(d) : 0))
       const attended = s.phase === 'tasks' && d.progress < 1
       let top: number
       if (d.station >= 2) {
@@ -226,6 +231,12 @@ export class SafariRenderer {
             bottom = GROUND_Y - 34 + Math.round(Math.sin(w.time * 2 + k) * 6)
             anim = 'walk'
           }
+        } else if (env === 'shore') {
+          // (L4·38) Ribera mixta: camina por la piedra y se mete en la poza.
+          const sink = Math.round(SafariSystem.shoreSink(d))
+          bottom += sink
+          if (sink === 0) oval(ctx, cx, GROUND_Y + 2, Math.round(sheet.frameWidth * k2 * 0.36), 3, '#00000033')
+          if (d.wade > 0 && d.wade < 1 && d.happy <= 0) anim = 'walk'
         } else {
           oval(ctx, cx, GROUND_Y + 2, Math.round(sheet.frameWidth * k2 * 0.36), 3, '#00000033')
           // (L3·34) Pausa visual: beben mientras descansas la vista.
@@ -234,7 +245,14 @@ export class SafariRenderer {
             drawPuddle(ctx, Math.round(cx + d.dir * sheet.frameWidth * k2 * 0.34), GROUND_Y + 3, w.time)
           }
         }
-        this.sheet(ctx, sheet, anim, Math.floor(w.time * (anim === 'eat' ? 5 : anim === 'walk' ? 6 : 4) + k), cx, bottom, k2, d.dir === 1)
+        const tick = Math.floor(w.time * (anim === 'eat' ? 5 : anim === 'walk' ? 6 : 4) + k)
+        if (env === 'shore' && bottom > GROUND_Y + 2) {
+          const px0 = SafariSystem.islandStart(s.island) + AMPHIBIAN.safariPool[0] - cam
+          clipPool(ctx, px0, px0 + AMPHIBIAN.safariPool[1] - AMPHIBIAN.safariPool[0])
+          this.sheet(ctx, sheet, anim, tick, cx, bottom, k2, d.dir === -1)
+          ctx.restore()
+          wadeRipples(ctx, cx, sheet.frameWidth * k2 * 0.36, w.time + k, false)
+        } else this.sheet(ctx, sheet, anim, tick, cx, bottom, k2, d.dir === (env === 'shore' && !attended && d.wade > 0 ? -1 : 1))
         top = bottom - h
       }
       if (k === s.panoTarget) panoTop = top
@@ -247,6 +265,14 @@ export class SafariRenderer {
         ctx.drawImage(bubbleHeart, cx - 6, Math.max(26, top - 24) - (Math.floor(w.time * 3) % 2))
         ctx.globalAlpha = 1
       }
+    }
+    if (env === 'shore') {
+      const x0 = SafariSystem.islandStart(s.island) - cam + AMPHIBIAN.safariPool[0]
+      const span0 = AMPHIBIAN.safariPool[1] - AMPHIBIAN.safariPool[0]
+      ctx.drawImage(this.poolLayers().front, x0, POOL_Y)
+      poolGlints(ctx, x0, span0, w.time)
+      if (!this.footbridge) this.footbridge = footbridgeArt(span0 + 44)
+      ctx.drawImage(this.footbridge, x0 - 22, GAME_HEIGHT - FOOTBRIDGE_H)
     }
     // (L3·21) Visor de la parada panorámica: encuadre, piloto REC y destello al disparar.
     const pd = s.panoLeft > 0 ? s.dinos[s.panoTarget] : undefined
@@ -316,7 +342,7 @@ export class SafariRenderer {
     const lx = Math.round(SafariSystem.islandStart(s.island) + SAFARI.islandW - 70 - cam)
     if (s.hasDinos && lx > -100 && lx < width + 100) {
       const x = lx - this.labelW / 2
-      fill(ctx, x - 1, 29, this.labelW + 2, 15, env === 'aquatic' ? '#38bdf8' : env === 'lab' ? '#a78bfa' : env === 'museum' ? '#e9dfc7' : '#f59e0b')
+      fill(ctx, x - 1, 29, this.labelW + 2, 15, env === 'aquatic' ? '#38bdf8' : env === 'shore' ? '#34d399' : env === 'lab' ? '#a78bfa' : env === 'museum' ? '#e9dfc7' : '#f59e0b')
       fill(ctx, x, 30, this.labelW, 13, 'rgba(26,28,44,0.88)')
       ctx.font = FONT
       ctx.fillStyle = '#fde68a'
@@ -407,6 +433,11 @@ export class SafariRenderer {
     const top = GROUND_Y + 2 - SHED_H
     ctx.drawImage(shed, Math.round(cx - 40), top)
     return top
+  }
+
+  private poolLayers(): PoolLayers {
+    this.pool ??= poolArt(AMPHIBIAN.safariPool[1] - AMPHIBIAN.safariPool[0], true, 5)
+    return this.pool
   }
 
   private podArt(): HTMLCanvasElement {

@@ -2,9 +2,9 @@ import { t } from '../i18n'
 import type { BiomeId } from './world/biomes'
 
 /**
- * Catálogo de 72 especies: dinosaurios y pterosaurios de Valle, Cañón, Marisma, Meseta y Picos, y 10
- * reptiles marinos y peces acorazados de la Laguna de Coral. Los ids son estables (se guardan
- * en la partida): nunca renombrar, solo añadir al final.
+ * Catálogo de 108 especies: dinosaurios y pterosaurios de Valle, Cañón, Marisma, Meseta y Picos; reptiles
+ * marinos y peces de la Laguna de Coral; y (L4·31–34) la fauna nativa de Dunas de Ocre, Dosel Primordial y
+ * Cuenca del Pérmico. Los ids son estables (se guardan en la partida): nunca renombrar, solo añadir al final.
  */
 export const SPECIES_IDS = [
   'triceratops', 'velociraptor', 'brachiosaurus', 'stegosaurus', 'pteranodon', 'trex',
@@ -26,6 +26,12 @@ export const SPECIES_IDS = [
   'leaellynasaura', 'ugrunaaluk', 'ornithomimus', 'alaskacephale', 'edmontonia', 'cryolophosaurus', 'nanuqsaurus', 'muttaburrasaurus', 'yutyrannus',
   // (L2·9) Picos de Ceniza
   'amargasaurus', 'majungasaurus', 'torvosaurus', 'hatzegopteryx', 'mapusaurus', 'saurophaganax', 'dreadnoughtus', 'carcharodontosaurus', 'argentinosaurus',
+  // (L4·32) Dunas de Ocre
+  'shuvuuia', 'khaan', 'prenocephale', 'citipati', 'mononykus', 'saichania', 'alioramus', 'nemegtosaurus', 'conchoraptor', 'pinacosaurus', 'gigantoraptor', 'tarbosaurus',
+  // (L4·33) Dosel Primordial
+  'sinosauropteryx', 'caudipteryx', 'microraptor', 'archaeopteryx', 'yi_qi', 'jeholopterus', 'confuciusornis', 'beipiaosaurus', 'sinornithosaurus', 'concavenator', 'austroraptor', 'acrocanthosaurus',
+  // (L4·34) Cuenca del Pérmico y aguas antiguas
+  'lystrosaurus', 'diplocaulus', 'eryops', 'scutosaurus', 'moschops', 'edaphosaurus', 'dimetrodon', 'inostrancevia', 'koolasuchus', 'sarcosuchus', 'helicoprion', 'deinosuchus',
 ] as const
 export type SpeciesId = (typeof SPECIES_IDS)[number]
 
@@ -65,25 +71,26 @@ export interface SpeciesDef {
  * solo amplía dónde aparecen en la expedición.
  */
 export const ALSO_IN: Readonly<Partial<Record<BiomeId, readonly SpeciesId[]>>> = {
-  tar_marsh: ['spinosaurus', 'baryonyx', 'parasaurolophus', 'corythosaurus', 'compsognathus', 'dimorphodon', 'iguanodon', 'deinonychus', 'edmontosaurus', 'brachiosaurus'],
-  frost_plateau: ['edmontosaurus', 'pachyrhinosaurus', 'troodon', 'nodosaurus', 'gallimimus', 'oviraptor', 'therizinosaurus', 'utahraptor', 'quetzalcoatlus', 'trex'],
+  tar_marsh: ['spinosaurus', 'baryonyx', 'parasaurolophus', 'corythosaurus', 'compsognathus', 'dimorphodon', 'iguanodon', 'deinonychus', 'edmontosaurus', 'brachiosaurus', 'sarcosuchus'],
+  frost_plateau: ['edmontosaurus', 'pachyrhinosaurus', 'troodon', 'nodosaurus', 'gallimimus', 'oviraptor', 'therizinosaurus', 'utahraptor', 'quetzalcoatlus', 'trex', 'koolasuchus'],
   ash_peaks: ['ankylosaurus', 'carnotaurus', 'giganotosaurus', 'kentrosaurus', 'pachycephalosaurus', 'allosaurus', 'dilophosaurus', 'quetzalcoatlus', 'stegosaurus', 'chasmosaurus'],
   // (L3·27) Sima Geotérmica: variantes Ancestrales de especies de todo el archipiélago (ninguna nativa).
   geothermal_rift: ['trex', 'triceratops', 'velociraptor', 'stegosaurus', 'ankylosaurus', 'allosaurus', 'carnotaurus', 'therizinosaurus', 'pachycephalosaurus', 'dilophosaurus', 'styracosaurus', 'utahraptor', 'deinocheirus', 'quetzalcoatlus', 'torvosaurus', 'cryolophosaurus'],
-  // (L4·21) Dunas de Ocre: fauna del desierto cretácico.
-  ochre_dunes: ['protoceratops', 'velociraptor', 'oviraptor', 'gallimimus', 'psittacosaurus', 'pachycephalosaurus', 'ankylosaurus', 'therizinosaurus', 'carnotaurus', 'saurophaganax', 'quetzalcoatlus', 'deinocheirus'],
-  // (L4·22) Dosel Primordial: emplumados y planeadores entre gigantes que ramonean las copas.
-  primordial_canopy: ['compsognathus', 'leaellynasaura', 'deinonychus', 'troodon', 'dimorphodon', 'tupandactylus', 'dilophosaurus', 'brachiosaurus', 'diplodocus', 'utahraptor', 'allosaurus', 'yutyrannus'],
+  // (L4·21, 32) Dunas de Ocre: además de sus doce nativas, vecinas reales del desierto cretácico.
+  ochre_dunes: ['protoceratops', 'velociraptor', 'oviraptor', 'gallimimus', 'psittacosaurus', 'therizinosaurus', 'quetzalcoatlus', 'deinocheirus'],
+  // (L4·22, 33) Dosel Primordial: sus nativas emplumadas conviven con gigantes que ramonean las copas.
+  primordial_canopy: ['compsognathus', 'deinonychus', 'troodon', 'dimorphodon', 'tupandactylus', 'brachiosaurus', 'utahraptor', 'therizinosaurus', 'yutyrannus'],
   // (L4·ampliación) Valle de las Magnolias: grandes manadas de herbívoros entre las primeras flores.
-  magnolia_vale: ['triceratops', 'maiasaura', 'parasaurolophus', 'ornithomimus', 'corythosaurus', 'lambeosaurus', 'chasmosaurus', 'pachyrhinosaurus', 'styracosaurus', 'muttaburrasaurus', 'baryonyx', 'trex'],
-  // (L4·23) Cuenca del Pérmico: arcosaurios y acorazados de aspecto primitivo.
-  permian_basin: ['nodosaurus', 'kentrosaurus', 'majungasaurus', 'compsognathus', 'edmontonia', 'torvosaurus', 'cryolophosaurus', 'dilophosaurus', 'dimorphodon', 'postosuchus', 'irritator', 'suchomimus'],
+  magnolia_vale: ['triceratops', 'maiasaura', 'parasaurolophus', 'ornithomimus', 'corythosaurus', 'lambeosaurus', 'chasmosaurus', 'pachyrhinosaurus', 'styracosaurus', 'muttaburrasaurus', 'baryonyx', 'confuciusornis', 'deinosuchus', 'trex'],
+  // (L4·23, 34) Cuenca del Pérmico: fauna anterior a los dinosaurios y cazadores de sus ríos.
+  permian_basin: ['postosuchus', 'dimorphodon', 'irritator', 'suchomimus', 'baryonyx'],
   // (L4·ampliación) Salar Espejo: gigantes y voladores que cruzan la llanura.
-  mirror_salt: ['amargasaurus', 'ouranosaurus', 'gallimimus', 'ugrunaaluk', 'hatzegopteryx', 'mapusaurus', 'apatosaurus', 'quetzalcoatlus', 'dreadnoughtus', 'carcharodontosaurus', 'giganotosaurus', 'argentinosaurus'],
+  mirror_salt: ['amargasaurus', 'ouranosaurus', 'gallimimus', 'ugrunaaluk', 'hatzegopteryx', 'mapusaurus', 'apatosaurus', 'quetzalcoatlus', 'dreadnoughtus', 'carcharodontosaurus', 'giganotosaurus', 'austroraptor', 'argentinosaurus'],
 }
 
 /** (L4·26) Especies emplumadas: el Nido Colgante del Dosel guarda su ADN o su huevo. */
-export const FEATHERED: readonly SpeciesId[] = ['velociraptor', 'deinonychus', 'troodon', 'utahraptor', 'oviraptor', 'gallimimus', 'ornithomimus', 'therizinosaurus', 'deinocheirus', 'yutyrannus', 'compsognathus', 'leaellynasaura']
+export const FEATHERED: readonly SpeciesId[] = ['velociraptor', 'deinonychus', 'troodon', 'utahraptor', 'oviraptor', 'gallimimus', 'ornithomimus', 'therizinosaurus', 'deinocheirus', 'yutyrannus', 'compsognathus', 'leaellynasaura',
+  'shuvuuia', 'khaan', 'citipati', 'mononykus', 'conchoraptor', 'gigantoraptor', 'sinosauropteryx', 'caudipteryx', 'microraptor', 'archaeopteryx', 'yi_qi', 'confuciusornis', 'beipiaosaurus', 'sinornithosaurus', 'austroraptor']
 
 /** ¿Aparece esta especie en la expedición de este bioma? */
 export function livesIn(s: SpeciesDef, biome: BiomeId): boolean {
@@ -174,6 +181,45 @@ const ROWS: readonly Row[] = [
   ['dreadnoughtus', 'rare', 'herbivore', 'ash_peaks', 'huge', 15, 5],
   ['carcharodontosaurus', 'rare', 'carnivore', 'ash_peaks', 'huge', 15, 11],
   ['argentinosaurus', 'legendary', 'herbivore', 'ash_peaks', 'huge', 26, 5],
+  // (L4·32) Dunas de Ocre
+  ['shuvuuia', 'common', 'carnivore', 'ochre_dunes', 'small', 6, 23],
+  ['khaan', 'common', 'herbivore', 'ochre_dunes', 'small', 6, 20],
+  ['prenocephale', 'common', 'herbivore', 'ochre_dunes', 'small', 6, 13],
+  ['citipati', 'uncommon', 'herbivore', 'ochre_dunes', 'medium', 10, 18],
+  ['mononykus', 'uncommon', 'carnivore', 'ochre_dunes', 'small', 8, 24],
+  ['saichania', 'uncommon', 'herbivore', 'ochre_dunes', 'large', 10, 6],
+  ['alioramus', 'uncommon', 'carnivore', 'ochre_dunes', 'large', 10, 15],
+  ['nemegtosaurus', 'rare', 'herbivore', 'ochre_dunes', 'huge', 14, 6],
+  ['conchoraptor', 'common', 'herbivore', 'ochre_dunes', 'small', 6, 21],
+  ['pinacosaurus', 'common', 'herbivore', 'ochre_dunes', 'medium', 7, 7],
+  ['gigantoraptor', 'rare', 'herbivore', 'ochre_dunes', 'large', 15, 17],
+  ['tarbosaurus', 'legendary', 'carnivore', 'ochre_dunes', 'huge', 25, 10],
+  // (L4·33) Dosel Primordial
+  ['sinosauropteryx', 'common', 'carnivore', 'primordial_canopy', 'small', 7, 22],
+  ['caudipteryx', 'common', 'herbivore', 'primordial_canopy', 'small', 6, 21],
+  ['microraptor', 'uncommon', 'flyer', 'primordial_canopy', 'small', 11, 24],
+  ['archaeopteryx', 'common', 'flyer', 'primordial_canopy', 'small', 8, 24],
+  ['yi_qi', 'uncommon', 'flyer', 'primordial_canopy', 'small', 10, 22],
+  ['jeholopterus', 'common', 'flyer', 'primordial_canopy', 'small', 6, 22],
+  ['confuciusornis', 'common', 'flyer', 'primordial_canopy', 'small', 7, 25],
+  ['beipiaosaurus', 'uncommon', 'herbivore', 'primordial_canopy', 'medium', 9, 10],
+  ['sinornithosaurus', 'uncommon', 'carnivore', 'primordial_canopy', 'small', 9, 20],
+  ['concavenator', 'rare', 'carnivore', 'primordial_canopy', 'large', 14, 14],
+  ['austroraptor', 'rare', 'carnivore', 'primordial_canopy', 'large', 14, 16],
+  ['acrocanthosaurus', 'legendary', 'carnivore', 'primordial_canopy', 'huge', 25, 10],
+  // (L4·34) Cuenca del Pérmico y aguas antiguas (el Helicoprion nada en la Laguna: es un pez de mar)
+  ['lystrosaurus', 'common', 'herbivore', 'permian_basin', 'small', 6, 8],
+  ['diplocaulus', 'common', 'carnivore', 'permian_basin', 'small', 7, 7],
+  ['eryops', 'common', 'carnivore', 'permian_basin', 'medium', 6, 7],
+  ['scutosaurus', 'common', 'herbivore', 'permian_basin', 'large', 7, 6],
+  ['moschops', 'uncommon', 'herbivore', 'permian_basin', 'large', 9, 7],
+  ['edaphosaurus', 'uncommon', 'herbivore', 'permian_basin', 'medium', 10, 7],
+  ['dimetrodon', 'uncommon', 'carnivore', 'permian_basin', 'medium', 12, 10],
+  ['inostrancevia', 'rare', 'carnivore', 'permian_basin', 'large', 14, 13],
+  ['koolasuchus', 'uncommon', 'carnivore', 'permian_basin', 'large', 10, 7],
+  ['sarcosuchus', 'rare', 'carnivore', 'permian_basin', 'huge', 15, 8],
+  ['helicoprion', 'rare', 'swimmer', 'coral_lagoon', 'large', 15, 15],
+  ['deinosuchus', 'legendary', 'carnivore', 'permian_basin', 'huge', 26, 8],
 ]
 
 /** Valores por rareza: [peso de aparición, ADN por huevo, minutos de incubación, resistencia]. */
@@ -260,39 +306,46 @@ export const TEMPERAMENTS: readonly Temperament[] = ['docile', 'curious', 'terri
 const CURIOUS: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
   'oviraptor', 'gallimimus', 'ornithomimus', 'troodon', 'therizinosaurus', 'deinocheirus', 'leaellynasaura', 'protoceratops',
   'psittacosaurus', 'archelon', 'tupandactylus', 'dimorphodon',
+  'khaan', 'citipati', 'conchoraptor', 'caudipteryx', 'confuciusornis', 'beipiaosaurus', 'lystrosaurus',
 ])
+
+/** (L4·36) Cazadores de insectos y presas diminutas, y anfibios que se entierran: huyen antes que plantar cara. */
+const SHY_HUNTERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['shuvuuia', 'mononykus', 'sinosauropteryx', 'diplocaulus'])
 
 /** Herbívoros con armas (cuernos, mazas, púas): territoriales aunque coman plantas. */
 const ARMED_HERBIVORES: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
   'triceratops', 'styracosaurus', 'ankylosaurus', 'pachycephalosaurus', 'kentrosaurus', 'pachyrhinosaurus', 'chasmosaurus', 'stegosaurus',
   'edmontonia', 'alaskacephale', 'psittacosaurus',
+  'prenocephale', 'saichania', 'pinacosaurus', 'gigantoraptor', 'scutosaurus', 'moschops',
 ])
 
-/** Especies que viven en grupo (manadas, bandadas, cardúmenes). */
 /** Rapaces que corren en manada (escena emergente del parque). */
-export const PACK_HUNTERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['velociraptor', 'deinonychus', 'utahraptor', 'troodon', 'compsognathus'])
+export const PACK_HUNTERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['velociraptor', 'deinonychus', 'utahraptor', 'troodon', 'compsognathus', 'sinornithosaurus'])
 /** Saurópodos que estiran el cuello hacia las copas. */
-export const TREETOP_BROWSERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['brachiosaurus', 'diplodocus', 'apatosaurus', 'therizinosaurus', 'deinocheirus', 'dreadnoughtus', 'argentinosaurus', 'amargasaurus'])
-/** Ceratopsios que juegan con los cuernos. */
-export const HORN_PLAYERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['triceratops', 'styracosaurus', 'protoceratops', 'pachyrhinosaurus', 'chasmosaurus', 'pachycephalosaurus', 'psittacosaurus', 'alaskacephale'])
+export const TREETOP_BROWSERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['brachiosaurus', 'diplodocus', 'apatosaurus', 'therizinosaurus', 'deinocheirus', 'dreadnoughtus', 'argentinosaurus', 'amargasaurus', 'nemegtosaurus'])
+/** Ceratopsios que juegan con los cuernos y cabezas de domo que se empujan. */
+export const HORN_PLAYERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['triceratops', 'styracosaurus', 'protoceratops', 'pachyrhinosaurus', 'chasmosaurus', 'pachycephalosaurus', 'psittacosaurus', 'alaskacephale', 'prenocephale', 'moschops'])
 /** Activos de noche (no duermen). */
-export const NOCTURNAL: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['troodon', 'velociraptor', 'compsognathus', 'deinonychus', 'leaellynasaura'])
+export const NOCTURNAL: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['troodon', 'velociraptor', 'compsognathus', 'deinonychus', 'leaellynasaura', 'shuvuuia', 'mononykus', 'jeholopterus', 'sinornithosaurus'])
 
+/** Especies que viven en grupo (manadas, bandadas, cardúmenes). */
 const SOCIAL_SPECIES: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
   'triceratops', 'velociraptor', 'parasaurolophus', 'compsognathus', 'gallimimus', 'iguanodon', 'protoceratops', 'corythosaurus',
   'deinonychus', 'troodon', 'diplodocus', 'styracosaurus', 'edmontosaurus', 'pachyrhinosaurus', 'chasmosaurus', 'apatosaurus',
   'brachiosaurus', 'utahraptor', 'pteranodon', 'dimorphodon', 'ichthyosaurus', 'nothosaurus',
   'ouranosaurus', 'maiasaura', 'psittacosaurus', 'lambeosaurus', 'leaellynasaura', 'ugrunaaluk', 'ornithomimus', 'mapusaurus',
   'amargasaurus', 'dreadnoughtus', 'argentinosaurus',
+  'khaan', 'conchoraptor', 'pinacosaurus', 'nemegtosaurus', 'caudipteryx', 'confuciusornis', 'lystrosaurus', 'diplocaulus', 'scutosaurus', 'moschops',
 ])
 
 export const TEMPERAMENT_OF: Readonly<Record<SpeciesId, Temperament>> = perSpecies((id) => {
   if (CURIOUS.has(id)) return 'curious'
+  if (SHY_HUNTERS.has(id)) return 'elusive'
   const d = SPECIES[id]
   if (d.diet === 'carnivore' || (d.diet === 'swimmer' && d.rarity !== 'common' && id !== 'archelon')) {
     return d.rarity === 'legendary' || (d.size === 'huge' && d.rarity === 'rare') ? 'apex' : 'territorial'
   }
-  if (d.diet === 'flyer' || d.diet === 'swimmer' || (d.size === 'small' && d.diet === 'herbivore')) return 'elusive'
+  if (d.diet === 'flyer' || d.diet === 'swimmer' || (d.size === 'small' && d.diet === 'herbivore' && !ARMED_HERBIVORES.has(id))) return 'elusive'
   return ARMED_HERBIVORES.has(id) ? 'territorial' : 'docile'
 })
 
@@ -317,8 +370,9 @@ export function temperamentName(t0: Temperament): string {
 
 // ---------------------------------------------------------------- ficha paleontológica (Fase 2)
 
-export type Period = 'devonian' | 'triassic' | 'jurassic' | 'cretaceous'
-export type BodyPlanFamily = 'biped' | 'sauropod' | 'ceratopsian' | 'thyreophoran' | 'pterosaur' | 'marine'
+export type Period = 'devonian' | 'permian' | 'triassic' | 'jurassic' | 'cretaceous'
+/** (L4·31) Cuatro planos nuevos: cocodrilo o anfibio gigante, planeador emplumado, sinápsido pérmico y pez. */
+export type BodyPlanFamily = 'biped' | 'sauropod' | 'ceratopsian' | 'thyreophoran' | 'pterosaur' | 'marine' | 'crocodilian' | 'glider' | 'synapsid' | 'fish'
 
 /** (22) Periodo geológico y longitud real aproximada en metros (envergadura en los voladores). */
 export const PALEO: Readonly<Record<SpeciesId, readonly [Period, number]>> = {
@@ -341,6 +395,15 @@ export const PALEO: Readonly<Record<SpeciesId, readonly [Period, number]>> = {
   muttaburrasaurus: ['cretaceous', 8], yutyrannus: ['cretaceous', 9], amargasaurus: ['cretaceous', 10], majungasaurus: ['cretaceous', 7],
   torvosaurus: ['jurassic', 10], hatzegopteryx: ['cretaceous', 11], mapusaurus: ['cretaceous', 11], saurophaganax: ['jurassic', 11],
   dreadnoughtus: ['cretaceous', 26], carcharodontosaurus: ['cretaceous', 12], argentinosaurus: ['cretaceous', 35],
+  shuvuuia: ['cretaceous', 0.6], khaan: ['cretaceous', 1.2], prenocephale: ['cretaceous', 2.4], citipati: ['cretaceous', 2.5],
+  mononykus: ['cretaceous', 1], saichania: ['cretaceous', 5.2], alioramus: ['cretaceous', 5.5], nemegtosaurus: ['cretaceous', 13],
+  conchoraptor: ['cretaceous', 1.5], pinacosaurus: ['cretaceous', 5], gigantoraptor: ['cretaceous', 8], tarbosaurus: ['cretaceous', 10],
+  sinosauropteryx: ['cretaceous', 1.1], caudipteryx: ['cretaceous', 0.9], microraptor: ['cretaceous', 0.9], archaeopteryx: ['jurassic', 0.7],
+  yi_qi: ['jurassic', 0.6], jeholopterus: ['jurassic', 0.9], confuciusornis: ['cretaceous', 0.7], beipiaosaurus: ['cretaceous', 2.2],
+  sinornithosaurus: ['cretaceous', 1.2], concavenator: ['cretaceous', 6], austroraptor: ['cretaceous', 6], acrocanthosaurus: ['cretaceous', 11.5],
+  lystrosaurus: ['permian', 1], diplocaulus: ['permian', 1], eryops: ['permian', 2], scutosaurus: ['permian', 2.8],
+  moschops: ['permian', 2.7], edaphosaurus: ['permian', 3.2], dimetrodon: ['permian', 3.3], inostrancevia: ['permian', 3.5],
+  koolasuchus: ['cretaceous', 4], sarcosuchus: ['cretaceous', 9.5], helicoprion: ['permian', 7], deinosuchus: ['cretaceous', 10.5],
 }
 
 export function periodName(p: Period): string {
@@ -352,12 +415,21 @@ export function speciesFact2(id: SpeciesId): string {
   return t(`species.${id}.fact2`)
 }
 
-const SAUROPODS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['brachiosaurus', 'diplodocus', 'apatosaurus', 'amargasaurus', 'dreadnoughtus', 'argentinosaurus'])
+const SAUROPODS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['brachiosaurus', 'diplodocus', 'apatosaurus', 'amargasaurus', 'dreadnoughtus', 'argentinosaurus', 'nemegtosaurus'])
 const CERATOPSIANS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['triceratops', 'styracosaurus', 'protoceratops', 'pachyrhinosaurus', 'chasmosaurus', 'psittacosaurus'])
-const THYREOPHORANS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['stegosaurus', 'ankylosaurus', 'kentrosaurus', 'nodosaurus', 'edmontonia'])
+const THYREOPHORANS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['stegosaurus', 'ankylosaurus', 'kentrosaurus', 'nodosaurus', 'edmontonia', 'saichania', 'pinacosaurus'])
+/** (L4·31) Parientes de los cocodrilos y anfibios gigantes: cuerpo bajo, cola larga y andar reptante. */
+const CROCODILIANS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['postosuchus', 'sarcosuchus', 'deinosuchus', 'koolasuchus', 'eryops', 'diplocaulus'])
+const GLIDERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['microraptor', 'archaeopteryx', 'yi_qi', 'confuciusornis'])
+/** Sinápsidos (y el pareiasaurio, su vecino acorazado del Pérmico). */
+const SYNAPSIDS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['lystrosaurus', 'moschops', 'edaphosaurus', 'dimetrodon', 'inostrancevia', 'scutosaurus'])
+const FISHES: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['dunkleosteus', 'helicoprion'])
+
+/** (L4·38) Semiacuáticas: su recinto tiene orilla de piedra y poza, y alternan entre caminar y sumergirse. */
+export const AMPHIBIOUS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['sarcosuchus', 'deinosuchus', 'koolasuchus', 'spinosaurus', 'baryonyx', 'suchomimus', 'eryops', 'diplocaulus'])
 
 /** (21) Familia de voz de una especie. */
-export function vocalFamily(id: SpeciesId): 'theropod' | 'raptor' | 'hadrosaur' | 'sauropod' | 'ceratopsian' | 'thyreophoran' | 'pterosaur' | 'marine' {
+export function vocalFamily(id: SpeciesId): 'theropod' | 'raptor' | 'hadrosaur' | 'sauropod' | 'ceratopsian' | 'thyreophoran' | 'pterosaur' | 'marine' | 'crocodilian' | 'glider' | 'synapsid' | 'fish' {
   const plan = PLAN_OF[id]
   if (plan !== 'biped') return plan
   const d = SPECIES[id]
@@ -368,6 +440,10 @@ export function vocalFamily(id: SpeciesId): 'theropod' | 'raptor' | 'hadrosaur' 
 /** (21) Plano corporal de cada especie (vocalizaciones por familia). */
 export const PLAN_OF: Readonly<Record<SpeciesId, BodyPlanFamily>> = perSpecies((id) => {
   const d = SPECIES[id].diet
+  if (CROCODILIANS.has(id)) return 'crocodilian'
+  if (GLIDERS.has(id)) return 'glider'
+  if (SYNAPSIDS.has(id)) return 'synapsid'
+  if (FISHES.has(id)) return 'fish'
   if (d === 'flyer') return 'pterosaur'
   if (d === 'swimmer') return 'marine'
   if (SAUROPODS.has(id)) return 'sauropod'

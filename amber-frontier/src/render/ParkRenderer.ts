@@ -1,12 +1,13 @@
 import { GAME_HEIGHT, GROUND_Y } from '../game/config'
 import type { IncubatorSystem } from '../game/IncubatorSystem'
 import { eggSeconds } from '../game/IncubatorSystem'
-import { HABITAT_IDS, LAB_WIDTH, zoneLeft, type HabitatId, type ParkSystem } from '../game/ParkSystem'
+import { HABITAT_IDS, LAB_WIDTH, poolLeft, zoneLeft, type HabitatId, type ParkSystem } from '../game/ParkSystem'
 import { PARK } from '../game/config'
-import { SPECIES, SPECIES_IDS } from '../game/speciesCatalog'
+import { AMPHIBIOUS, SPECIES, SPECIES_IDS } from '../game/speciesCatalog'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { toonPass } from './backgrounds/toonPass'
 import { fill, ooval, orect, ostroke, otri, oval } from './sprites/hdDraw'
+import { POOL_Y, poolArt, poolGlints } from './PoolArt'
 import { createCanvas, ctx2d, px, type Ctx2D } from './sprites/pixelArt'
 import { dinoEggColor } from './sprites/HdDinosaurs'
 import { OUTLINE } from './sprites/sheet'
@@ -62,6 +63,8 @@ export class ParkRenderer {
   /** (L3·45) Reflejo horneado y bordes x0,x1 de cada tanque (solo de noche). */
   private glass: HTMLCanvasElement | null = null
   private readonly tanks: number[] = []
+  /** (L4·38) Pozas de los semiacuáticos: capa delantera y su x. */
+  private readonly pools: { x: number; w: number; front: HTMLCanvasElement }[] = []
   constructor(private readonly sanct: SanctuaryRenderer) {
     const palettes: readonly (readonly [string, string, string])[] = [
       ['#ef4444', '#1e3a8a', '#fcd5b5'], ['#22c55e', '#57534e', '#8d5524'], ['#f59e0b', '#334155', '#f1c27d'],
@@ -125,6 +128,16 @@ export class ParkRenderer {
       const e = park.state.enclosures[id]
       if (!e || SPECIES[id].diet === 'swimmer') return
       habitatDecor(b, e.habitat, Math.round(zoneLeft(i, shownBack.length, width)) + 6, Math.round(zoneLeft(i + 1, shownBack.length, width)) - 6, i)
+    })
+    // (L4·38) Poza cristalina en los recintos mixtos (la orilla de piedra ocupa el resto).
+    this.pools.length = 0
+    shownBack.forEach((id, i) => {
+      if (!AMPHIBIOUS.has(id)) return
+      const right = Math.round(zoneLeft(i + 1, shownBack.length, width)) - 5
+      const x = Math.round(poolLeft(zoneLeft(i, shownBack.length, width), zoneLeft(i + 1, shownBack.length, width)))
+      const art = poolArt(Math.max(40, right - x), false, i + 3)
+      b.drawImage(art.back, x, POOL_Y)
+      this.pools.push({ x, w: art.front.width, front: art.front })
     })
     // (L2·36) Enriquecimiento por dieta, al fondo de cada recinto que lo tiene.
     shownBack.forEach((id, i) => {
@@ -202,8 +215,23 @@ export class ParkRenderer {
         this.glass = g.canvas
       }
     }
+    if (t) for (const q of this.pools) {
+      const ctx = ctx2d(q.front)
+      ctx.globalCompositeOperation = 'source-atop'
+      ctx.globalAlpha = t.a
+      ctx.fillStyle = t.c
+      ctx.fillRect(0, 0, q.w, q.front.height)
+    }
     this.back = back
     this.front = front
+  }
+
+  /** (L4·38) Agua de las pozas por delante de los animales, con destellos que la recorren. */
+  drawPools(ctx: CanvasRenderingContext2D, time: number): void {
+    for (const q of this.pools) {
+      ctx.drawImage(q.front, q.x, POOL_Y)
+      poolGlints(ctx, q.x, q.w, time)
+    }
   }
 
   /** (L3·45) Cristal de los tanques de noche, por delante de quien nada: reflejo fijo y un destello que lo recorre. */
