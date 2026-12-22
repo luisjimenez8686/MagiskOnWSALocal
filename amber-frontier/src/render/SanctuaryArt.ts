@@ -1,5 +1,5 @@
 import { SKELETON_IDS, type SkeletonId } from '../game/sanctuary/Lab'
-import { FESTIVAL_COLORS, type FestivalId, type StallId } from '../game/park/Sanctuary'
+import { FESTIVAL_COLORS, type FestivalId } from '../game/park/Sanctuary'
 import { toonPass } from './backgrounds/toonPass'
 import { skeletonMount } from './LabArt'
 import { fill, ooval, orect, otri, oval, stroke, tri } from './sprites/hdDraw'
@@ -331,50 +331,6 @@ export function museumHallArt(complete: readonly boolean[]): HTMLCanvasElement {
   return c
 }
 
-export const MUSEUM_SMALL_W = 136
-export const MUSEUM_SMALL_H = 66
-
-/**
- * Fachada compacta del Museo para el horizonte del Parque clásico: pórtico de cuatro columnas,
- * cúpula, y dos ventanales que muestran los dos primeros esqueletos restaurados.
- */
-export function museumFacadeArt(complete: readonly boolean[]): HTMLCanvasElement {
-  const c = createCanvas(MUSEUM_SMALL_W, MUSEUM_SMALL_H)
-  const g = ctx2d(c)
-  const B = MUSEUM_SMALL_H
-  const cx = MUSEUM_SMALL_W / 2
-  // Cúpula.
-  orect(g, cx - 20, B - 56, 40, 8, STONE)
-  ooval(g, cx, B - 56, 18, 9, COPPER, B - 56)
-  oval(g, cx - 7, B - 61, 4, 1, COPPER_L)
-  orect(g, cx - 2, B - 66 + 1, 4, 4, STONE_L)
-  // Alas.
-  for (const wx of [2, MUSEUM_SMALL_W - 2 - 46]) {
-    orect(g, wx, B - 44, 46, 42, STONE)
-    ashlar(g, wx, B - 44, 46, 42)
-    orect(g, wx - 2, B - 48, 50, 4, STONE_L)
-  }
-  const shown: SkeletonId[] = []
-  for (let i = 0; i < SKELETON_IDS.length && shown.length < 2; i++) if (complete[i]) shown.push(SKELETON_IDS[i] ?? 'trex')
-  archWindow(g, 6, B - 42, 38, 38, shown[0] ?? null, 17)
-  archWindow(g, MUSEUM_SMALL_W - 44, B - 42, 38, 38, shown[1] ?? null, 17)
-  // Pórtico.
-  const px0 = cx - 22
-  orect(g, px0, B - 44, 44, 42, '#d9cba8')
-  orect(g, cx - 7, B - 24, 14, 22, BRONZE)
-  ooval(g, cx, B - 24, 7, 5, AMBER_L, B - 24)
-  fill(g, cx, B - 24, 1, 22, OUTLINE)
-  for (let k = 0; k < 4; k++) column(g, px0 + 2 + k * 12 - (k > 1 ? 2 : 0), B - 44, B - 2, 5)
-  orect(g, px0 - 4, B - 50, 52, 6, STONE_L)
-  otri(g, px0 - 6, B - 50, cx, B - 62, px0 + 50, B - 50, STONE_L)
-  ammonite(g, cx, B - 54, 3)
-  for (let s = 0; s < 2; s++) orect(g, px0 - 6 + s * 3, B - 2 - s * 0, 56 - s * 6, 2, STONE_D)
-  banner(g, 1, B - 40, 14)
-  banner(g, MUSEUM_SMALL_W - 11, B - 40, 14)
-  toonPass(c, 'mid')
-  return c
-}
-
 export const MOUNT_W = 132
 export const MOUNT_H = 74
 
@@ -455,94 +411,6 @@ export function tourMarkerArt(frame: number): HTMLCanvasElement {
 }
 
 // ------------------------------------------------------------------ puestos de visitantes
-
-export const STALL_W = 60
-export const STALL_H = 38
-
-/** Puesto de visitantes por nivel (1–5): más mesas, luces, pizarra y estrella dorada. */
-export function stallArt(kind: StallId, level: number): HTMLCanvasElement {
-  const c = createCanvas(STALL_W, STALL_H)
-  const g = ctx2d(c)
-  const B = STALL_H
-  const cafe = kind === 'cafe'
-  const stripeA = cafe ? '#dc2626' : '#15803d'
-  const stripeB = '#fff7ed'
-  const x0 = 12
-  const w = 34
-  // Mostrador de madera y estructura.
-  orect(g, x0, B - 16, w, 15, '#a16207')
-  fill(g, x0, B - 16, w, 2, '#ca8a04')
-  for (let x = x0 + 5; x < x0 + w; x += 6) fill(g, x, B - 13, 1, 11, '#854d0e')
-  orect(g, x0 + 1, B - 30, 2, 14, '#78350f')
-  orect(g, x0 + w - 3, B - 30, 2, 14, '#78350f')
-  // Toldo a rayas con festón.
-  fill(g, x0 - 3, B - 33, w + 6, 6, OUTLINE)
-  for (let i = 0; i < w + 4; i += 4) fill(g, x0 - 2 + i, B - 32, 4, 4, (i / 4) % 2 ? stripeB : stripeA)
-  for (let i = 0; i < w + 4; i += 4) {
-    oval(g, x0 + i, B - 28, 2, 1, OUTLINE, B - 27)
-    oval(g, x0 + i, B - 28, 1, 1, (i / 4) % 2 ? stripeB : stripeA, B - 28)
-  }
-  // Letrero con el icono del puesto.
-  orect(g, x0 + w / 2 - 7, B - 38 + 1, 14, 5, '#fef3c7')
-  if (cafe) {
-    fill(g, x0 + w / 2 - 3, B - 36, 5, 3, '#7c2d12')
-    fill(g, x0 + w / 2 + 2, B - 35, 1, 1, '#7c2d12')
-  } else ammonite(g, x0 + w / 2, B - 35, 1)
-  // Género sobre el mostrador.
-  if (cafe) {
-    for (let k = 0; k < 4; k++) {
-      orect(g, x0 + 4 + k * 7, B - 20, 3, 3, '#f8fafc')
-      fill(g, x0 + 5 + k * 7, B - 23, 1, 2, '#e2e8f0')
-    }
-    orect(g, x0 + w - 8, B - 22, 5, 5, '#a8a29e')
-  } else {
-    for (let k = 0; k < 4; k++) ooval(g, x0 + 5 + k * 7, B - 19, 2, 2, k % 2 ? AMBER : '#fbbf24')
-    oval(g, x0 + w - 6, B - 19, 3, 2, '#eee3c8')
-    px(g, x0 + w - 7, B - 20, '#2a1f17')
-  }
-  // Nv. 2: mesa con sombrilla (café) o vitrina de cristal (fósiles).
-  if (level >= 2) {
-    if (cafe) {
-      fill(g, 53, B - 22, 1, 20, '#475569')
-      ooval(g, 53, B - 22, 7, 3, '#f97316', B - 22)
-      orect(g, 49, B - 8, 9, 2, '#78350f')
-      fill(g, 50, B - 6, 1, 5, '#78350f')
-      fill(g, 56, B - 6, 1, 5, '#78350f')
-    } else {
-      orect(g, 48, B - 14, 10, 13, '#bae6fd')
-      fill(g, 49, B - 9, 8, 1, '#64748b')
-      ooval(g, 53, B - 11, 1, 1, AMBER)
-      fill(g, 49, B - 13, 2, 3, '#ffffff')
-    }
-  }
-  // Nv. 3: guirnalda de bombillas bajo el toldo.
-  if (level >= 3) for (let i = 0; i < w + 2; i += 5) fill(g, x0 - 1 + i, B - 26 + (i % 10 ? 1 : 0), 2, 2, '#fde047')
-  // Nv. 4: pizarra de caballete (café) o peluche de dinosaurio en el techo (fósiles).
-  if (level >= 4) {
-    if (cafe) {
-      otri(g, 2, B - 1, 6, B - 16, 10, B - 1, '#1f2937')
-      fill(g, 4, B - 11, 4, 1, '#f8fafc')
-      fill(g, 4, B - 8, 3, 1, '#fde68a')
-    } else {
-      ooval(g, 6, B - 6, 5, 4, '#4ade80')
-      ooval(g, 9, B - 10, 3, 3, '#4ade80')
-      px(g, 10, B - 11, OUTLINE)
-      for (let k = 0; k < 3; k++) px(g, 3 + k * 2, B - 10 - (k % 2), '#16a34a')
-    }
-  }
-  // Nv. 5: estrella dorada y macetas.
-  if (level >= 5) {
-    otri(g, x0 + w / 2 - 4, B - 37, x0 + w / 2, B - 42 + 4, x0 + w / 2 + 4, B - 37, AMBER_L)
-    for (const mx of [x0 - 6, x0 + w + 2]) {
-      orect(g, mx, B - 5, 4, 4, '#b45309')
-      ooval(g, mx + 2, B - 7, 3, 2, '#22c55e')
-    }
-  }
-  toonPass(c, 'mid')
-  return c
-}
-
-// ------------------------------------------------------------------ festival y cúpula
 
 /**
  * Banderines del festival entre `x0` y `x1` colgando de una cuerda en catenaria a la altura `y`

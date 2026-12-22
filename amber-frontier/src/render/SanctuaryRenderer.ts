@@ -1,8 +1,8 @@
 import { SKELETON_IDS, type SkeletonId } from '../game/sanctuary/Lab'
-import { Monorail, type StallId } from '../game/park/Sanctuary'
+import { Monorail } from '../game/park/Sanctuary'
 import type { GameWorld } from '../game/GameWorld'
 import type { DayPhase } from '../game/world/DayNightSystem'
-import { domeLampArt, domeShieldArt, museumFacadeArt, museumHallArt, museumMountArt, stallArt, tourMarkerArt, trainArt } from './SanctuaryArt'
+import { domeLampArt, domeShieldArt, museumHallArt, museumMountArt, tourMarkerArt, trainArt } from './SanctuaryArt'
 import { amberLanternArt, amberStatueArt, decorSmall, entranceArchArt } from './DecorArt'
 import { fill } from './sprites/hdDraw'
 
@@ -13,14 +13,12 @@ const DECOR_SMALL_H: Readonly<Record<DecorPiece, number>> = { statue: 40, arch: 
 
 /**
  * (L3·17–21) Cachés y dibujo por frame del Santuario profundo. Todo lo costoso se hornea una vez por
- * estado (máscara de esqueletos, nivel de puesto, tamaño del escudo); por frame solo hay drawImage y
+ * estado (máscara de esqueletos, tamaño del escudo); por frame solo hay drawImage y
  * fillRect, sin asignar memoria.
  */
 export class SanctuaryRenderer {
   private readonly halls = new Map<number, HTMLCanvasElement>()
-  private readonly facades = new Map<number, HTMLCanvasElement>()
   private readonly mounts = new Map<SkeletonId | 'none', HTMLCanvasElement>()
-  private readonly stalls = new Map<string, HTMLCanvasElement>()
   private readonly shields = new Map<number, HTMLCanvasElement>()
   private readonly trains: HTMLCanvasElement[] = []
   private readonly markers: HTMLCanvasElement[] = []
@@ -42,15 +40,6 @@ export class SanctuaryRenderer {
     return c
   }
 
-  facade(mask: number): HTMLCanvasElement {
-    let c = this.facades.get(mask)
-    if (!c) {
-      c = museumFacadeArt(this.maskArray(mask))
-      this.facades.set(mask, c)
-    }
-    return c
-  }
-
   /** Esqueleto montado de la parada `k` (0/1): el k-ésimo restaurado, o el bloque en restauración. */
   mount(mask: number, k: number): HTMLCanvasElement {
     let id: SkeletonId | 'none' = 'none'
@@ -67,16 +56,6 @@ export class SanctuaryRenderer {
     if (!c) {
       c = museumMountArt(id === 'none' ? null : id)
       this.mounts.set(id, c)
-    }
-    return c
-  }
-
-  stall(kind: StallId, level: number): HTMLCanvasElement {
-    const key = `${kind}${level}`
-    let c = this.stalls.get(key)
-    if (!c) {
-      c = stallArt(kind, level)
-      this.stalls.set(key, c)
     }
     return c
   }

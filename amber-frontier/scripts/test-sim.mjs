@@ -968,6 +968,10 @@ section('Catálogo de 108 especies: planos, biomas, Apex, fichas, semiacuáticos
     w.park.addDino('sarcosuchus', false)
     w.park.addDino('triceratops', false)
     w.setMode('park')
+    // Los animales solo se mueven cerca de la vista: la cámara espera en la poza.
+    w.settings = { ...w.settings, parkTour: false }
+    w.update(0.05)
+    w.park.lookAt('sarcosuchus')
     const seen = { shore: 0, pool: 0, dive: 0 }
     let bad = 0
     for (let i = 0; i < 24000; i++) {
@@ -1027,6 +1031,91 @@ section('Catálogo de 108 especies: planos, biomas, Apex, fichas, semiacuáticos
     const s = parseSaveText(JSON.stringify(old))
     check('una partida con 6 esqueletos se abre con 10', Boolean(sk) && Boolean(s) && Object.keys((s.sanctuaryLab ?? s.lab).skeletons).length === 10)
   }
+}
+
+// ---------------------------------------------------------------- tres parques a lo largo
+section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por especie y cámara viajera')
+{
+  const { SPECIES, SPECIES_IDS } = m
+  const PASS = new Set(['entrance', 'trail', 'plaza', 'glasshouse', 'garden', 'tunnel', 'isthmus', 'end'])
+  const world = (ids, n = 2) => {
+    const w = newWorld(21)
+    w.skipOnboarding()
+    w.settings = { ...w.settings, parkView: 'classic', peaceful: true }
+    for (const id of ids) for (let i = 0; i < n; i++) w.park.addDino(id, false)
+    w.setMode('park')
+    w.update(0.05)
+    return w
+  }
+  const w = world(SPECIES_IDS, 1)
+  const plots = w.park.plots()
+  const homes = plots.filter((p) => p.id !== null && !PASS.has(p.kind))
+  check('las 108 especies tienen su propio recinto', homes.length === SPECIES_IDS.length && new Set(homes.map((p) => p.id)).size === SPECIES_IDS.length, `${homes.length}`)
+  check('los tramos van seguidos, sin huecos ni solapes', plots.every((p, i) => p.right > p.left && (i === 0 ? p.left === 0 : p.left === plots[i - 1].right)) && w.park.worldWidth === plots[plots.length - 1].right)
+  check('nunca hay dos recintos pared con pared', plots.every((p, i) => i === 0 || p.id === null || PASS.has(p.kind) || PASS.has(plots[i - 1].kind)))
+  const order = homes.map((p) => p.kind).filter((k, i, a) => i === 0 || a[i - 1] !== k)
+  check('tres parques seguidos: Reserva, Gran Aviario y Oceanario', order.join() === 'land,aviary,lagoon', order.join())
+  check('voladores en el Aviario, nadadores en el Oceanario y el resto en la Reserva', homes.every((p) => p.kind === (SPECIES[p.id].diet === 'flyer' ? 'aviary' : SPECIES[p.id].diet === 'swimmer' ? 'lagoon' : 'land')))
+  const kinds = plots.map((p) => p.kind)
+  check('de un parque a otro se pasa por la plaza, el invernadero y el túnel', kinds.indexOf('plaza') > kinds.lastIndexOf('land') && kinds.indexOf('glasshouse') === kinds.indexOf('aviary') - 1 && kinds.indexOf('tunnel') === kinds.indexOf('lagoon') - 1 && kinds[0] === 'entrance' && kinds[kinds.length - 1] === 'end')
+  const small = world(['triceratops'])
+  const before = small.park.worldWidth
+  small.park.addDino('mosasaurus', false)
+  check('el parque crece a lo largo con cada especie', small.park.worldWidth > before && small.park.has('lagoon') && !small.park.has('aviary'))
+
+  // Cámara: pasea sola, se detiene, se mueve a mano y vuelve al principio.
+  const mix = world(['triceratops', 'trex', 'brachiosaurus', 'pteranodon', 'dimorphodon', 'mosasaurus', 'ichthyosaurus'])
+  const cam = mix.park.camera
+  const run = (seconds, each) => { for (let i = 0; i < seconds * 20; i++) { mix.update(0.05); each?.() } }
+  run(m.PARK_CAM.first + 20)
+  check('la cámara avanza sola despacio hacia la derecha', Math.abs(cam.x - 20 * m.PARK_CAM.drift) < 8, cam.x.toFixed(1))
+  mix.settings = { ...mix.settings, parkTour: false }
+  run(0.05)
+  const held = cam.x
+  run(20)
+  check('y se queda quieta al detener el paseo', cam.x === held)
+  mix.park.pan(1)
+  run(4)
+  const step = cam.x
+  mix.park.camera.push(-1)
+  run(1.5)
+  mix.park.camera.push(0)
+  run(2)
+  check('las flechas la mueven (toque y mantener)', step > held + 200 && cam.x < step - 200, `${held.toFixed(0)} → ${step.toFixed(0)} → ${cam.x.toFixed(0)}`)
+  mix.park.scrub(1)
+  const end = cam.x
+  mix.park.scrub(-3)
+  check('la barra la lleva de punta a punta sin salirse', Math.abs(end - (mix.park.worldWidth - mix.park.width)) < 1 && cam.x === 0)
+  mix.park.visit('lagoon')
+  run(4)
+  check('un botón la lleva al Oceanario', mix.park.inView(...Object.values(mix.park.plotOf('ichthyosaurus')).filter((v) => typeof v === 'number')) && mix.park.place === 'lagoon')
+  mix.settings = { ...mix.settings, parkTour: true }
+  mix.park.scrub(1)
+  run(m.PARK_CAM.manualHold + m.PARK_CAM.rest)
+  check('al llegar al final vuelve a la entrada', cam.x < 60, cam.x.toFixed(1))
+
+  // Cada animal en su recinto y sin subirse encima de otro.
+  mix.settings = { ...mix.settings, parkTour: false }
+  let out = 0
+  let packed = 0
+  let samples = 0
+  let leaps = 0
+  for (const id of ['triceratops', 'trex', 'brachiosaurus', 'pteranodon', 'mosasaurus']) {
+    mix.park.lookAt(id)
+    run(6)
+    run(70, () => {
+      const p = mix.park.plotOf(id)
+      const own = mix.park.walkers.filter((k) => k.species === id && !k.baby)
+      for (const k of own) if (k.x < p.left || k.x > p.right || k.x < k.minX - 1 || k.x > k.maxX + 1) out++
+      if (own.some((k) => k.act === 'leap')) { leaps++; return }
+      if (id === 'pteranodon' || own.length < 2) return
+      samples++
+      if (Math.abs(own[0].x - own[1].x) < m.DISTRICTS.landHalf[SPECIES[id].size]) packed++
+    })
+  }
+  check('nadie sale de su recinto', out === 0, `${out}`)
+  check('los adultos no se enciman', packed / samples < 0.08, `${packed}/${samples}`)
+  check('el Oceanario tiene función con saltos', leaps > 100, `${leaps}`)
 }
 
 // ---------------------------------------------------------------- 8. textos dinámicos

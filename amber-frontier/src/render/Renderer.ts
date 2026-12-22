@@ -354,8 +354,8 @@ export class Renderer {
 
   /**
    * (L3·42) Fotografía: un fotograma limpio del Santuario, en un lienzo aparte, y dónde está el sujeto.
-   * El sujeto es la especie enfocada en el plano; si no está en la isla actual del Safari se usa la vista clásica
-   * (que siempre la enseña). Sin enfoque, el dinosaurio más cercano al centro de la vista actual.
+   * El sujeto es la especie enfocada en el plano; si no está en la isla actual del Safari se usa el Parque, que
+   * tiene un recinto para cada una. Sin enfoque, el dinosaurio más cercano al centro de la vista actual.
    */
   photo(w: GameWorld): CleanFrame | null {
     const width = Math.max(320, w.expedition.width)
@@ -370,10 +370,25 @@ export class Renderer {
       best = { species, x, y: diet === 'flyer' ? GROUND_Y - 58 : diet === 'swimmer' ? GROUND_Y - 40 : GROUND_Y - 34 }
     }
     let view = w.settings.parkView
+    const at = w.park.camera.x
+    let cam = w.park.camera.px
     if (view === 'safari') for (const d of w.safari.dinos) if (d.station < 0) offer(d.species, d.x - w.safari.camX)
     if (best === null) {
       view = 'classic'
-      for (const wk of w.park.walkers) offer(wk.species, wk.x - w.park.camera.px)
+      for (const wk of w.park.walkers) offer(wk.species, wk.x - cam)
+      if (best === null) {
+        // Su recinto queda fuera de la vista: se encuadra allí (la cámara del parque vuelve a su sitio al terminar).
+        let near = Infinity
+        let to = cam
+        for (const wk of w.park.walkers) {
+          const d = Math.abs(wk.x - cam - width / 2)
+          if ((focus !== null && wk.species !== focus) || d >= near) continue
+          near = d
+          to = Math.round(Math.max(0, Math.min(w.park.worldWidth - width, w.park.zoneCenter(wk.species) - width / 2)))
+        }
+        cam = to
+        for (const wk of w.park.walkers) offer(wk.species, wk.x - cam)
+      }
     }
     // (TypeScript no ve la asignación hecha dentro de `offer`.)
     const hit = best as { species: SpeciesId; x: number; y: number } | null
@@ -382,10 +397,12 @@ export class Renderer {
     const settings = w.settings
     w.settings = { ...settings, parkView: view, viewMode: 'diorama', sceneryMode: 'full', sceneryOpacity: 1 }
     this.clean = this.safari.clean = true
+    w.park.camera.x = cam
     try {
       this.draw(ctx2d(canvas), w)
     } finally {
       this.clean = this.safari.clean = false
+      w.park.camera.x = at
       w.settings = settings
     }
     return { canvas, species: hit.species, x: hit.x, y: hit.y }

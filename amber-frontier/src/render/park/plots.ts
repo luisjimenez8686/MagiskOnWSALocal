@@ -19,6 +19,8 @@ import type { PlotBuilder, PlotSpec } from './PlotArt'
  * siguiente. El dibujante avanza un tramo cada vez, así que recorrer el parque nunca da tirones.
  */
 const FEET = GROUND_Y - 22
+/** Cuánto asoma la vegetación de un recinto fuera de su tramo (px). */
+const OVERHANG = 26
 const PANEL = ramp('#e2c88a')
 
 export function plotSteps(s: PlotSpec, out: PlotBuilder, endBase: number): Generator<void, void> {
@@ -65,22 +67,25 @@ function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
     out.still(c, 1)
   }
   yield
-  const left = new Painter(w, GAME_HEIGHT)
-  const right = new Painter(w, GAME_HEIGHT)
-  const ground = new Painter(w, GAME_HEIGHT)
-  landFlora(left, right, ground, z)
+  // Las copas y las rocas de los costados pueden asomar sobre el sendero vecino.
+  const O = OVERHANG
+  const zo: LandZone = { ...z, x0: O, x1: w + O, ...(shore === undefined ? {} : { shore: shore + O }) }
+  const left = new Painter(w + O * 2, GAME_HEIGHT)
+  const right = new Painter(w + O * 2, GAME_HEIGHT)
+  const ground = new Painter(w + O * 2, GAME_HEIGHT)
+  landFlora(left, right, ground, zo)
   gradePhase(left, phase)
   gradePhase(right, phase)
   const stiff = s.habitat === 'snow' ? 1.3 : s.habitat === 'rocky' ? 1 : 2.1
-  out.swing(left, 1, GROUND_Y + 3, stiff, seed)
-  out.swing(right, 1, GROUND_Y + 3, stiff, seed + 2.4)
+  out.swing(left, 1, GROUND_Y + 3, stiff, seed, -O)
+  out.swing(right, 1, GROUND_Y + 3, stiff, seed + 2.4, -O)
   yield
-  landGround(ground, z)
-  if (s.enrich && s.diet) enrichment(ground, s.diet, shore === undefined ? w - DISTRICTS.enrich : Math.max(40, shore - 34))
+  landGround(ground, zo)
+  if (s.enrich && s.diet) enrichment(ground, s.diet, O + (shore === undefined ? w - DISTRICTS.enrich : Math.max(40, shore - 34)))
   gradePhase(ground, phase)
   // Vida del recinto: brillo del agua en las charcas, mariposas de polen o brasas de nieve.
-  if (shore === undefined && (s.habitat === 'water' || s.habitat === 'swamp')) ground.life.push(motion('glint', w * 0.36, GROUND_Y + 2, w * 0.36, 6, '#eaffff', { s: seed }))
-  out.still(ground, 1)
+  if (shore === undefined && (s.habitat === 'water' || s.habitat === 'swamp')) ground.life.push(motion('glint', O + w * 0.36, GROUND_Y + 2, w * 0.36, 6, '#eaffff', { s: seed }))
+  out.still(ground, 1, -O)
   if (s.dome) {
     const l = domeLampArt()
     const c = createCanvas(w, GAME_HEIGHT)
