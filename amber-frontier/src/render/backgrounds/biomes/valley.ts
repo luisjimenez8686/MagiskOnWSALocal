@@ -5,6 +5,7 @@ import { motion } from '../../Motion'
 import { clump, ground, mass, rock, spread, tuft } from '../../art/nature'
 import { ramp, tone, type Painter, type Rand, type Ramp } from '../../art/Painter'
 import { meadow, MID_BASE, SKY, W, wave, windy, type Recipe } from '../biomeKit'
+import { valleyCritters } from '../critters'
 
 /** Paletas verdes compartidas por el Valle y el Parque. */
 export const LEAF = ramp('#4f8f34')
@@ -88,6 +89,7 @@ export const VALLEY: Recipe = {
       },
     },
   ],
+  critters: valleyCritters,
   ground: [
     {
       haze: 0,

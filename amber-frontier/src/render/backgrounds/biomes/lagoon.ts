@@ -5,6 +5,7 @@ import { ground, mass, rock, spread } from '../../art/nature'
 import { bayer, clamp, ramp, rgb, tone, type Painter } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { breath, MID_BASE, tide, W, wave, type Env, type Recipe } from '../biomeKit'
+import { lagoonCritters } from '../critters'
 
 const REEF = ramp('#6f8f94', 1, '#123a5e', '#e8fff2')
 const ALGAE = ramp('#7f9c4a')
@@ -156,6 +157,7 @@ export const LAGOON: Recipe = {
       },
     },
   ],
+  critters: lagoonCritters,
   ground: [
     {
       haze: 0,

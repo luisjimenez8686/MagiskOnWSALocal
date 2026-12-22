@@ -5,6 +5,7 @@ import { ground, mass, rock, spread, tuft } from '../../art/nature'
 import { ramp, rgb, tone, type Painter } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { meadow, MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
+import { permianCritters } from '../critters'
 
 const RED = [ramp('#b04a34'), ramp('#c96a44'), ramp('#93392c'), ramp('#dc946a'), ramp('#a8543c'), ramp('#e8b48c')] as const
 const LEAF = ramp('#6f8f3c')
@@ -123,6 +124,7 @@ export const PERMIAN: Recipe = {
       },
     },
   ],
+  critters: permianCritters,
   ground: [
     {
       haze: 0,

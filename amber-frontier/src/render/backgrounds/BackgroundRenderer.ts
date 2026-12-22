@@ -2,6 +2,7 @@ import { GAME_HEIGHT } from '../../game/config'
 import type { SceneryMode } from '../../game/Settings'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import { drawBand, drawPlane } from './drawPlane'
+import { Fauna } from './Fauna'
 import { bakeScene, sceneSteps, type Place, type SceneTiles } from './ProceduralBackgrounds'
 
 /** Parallax de los 4 planos: el lejano casi quieto, el medio a media velocidad, el suelo a 1x y el primer plano más rápido. */
@@ -20,6 +21,7 @@ const KEEP = 12
  */
 export class BackgroundRenderer {
   private readonly cache = new Map<string, SceneTiles>()
+  private readonly fauna = new Fauna()
   private lastPlace: Place | null = null
   private lastPhase: DayPhase | null = null
   private lastLevel = 0
@@ -78,7 +80,10 @@ export class BackgroundRenderer {
       return
     }
     drawPlane(ctx, t.far, distance * PARALLAX.far, width, time, still, opacity)
+    const live = mode === 'full'
+    if (live) this.fauna.draw(ctx, place, phase, 0, distance * PARALLAX.far, width, still ? 0 : time, opacity)
     drawPlane(ctx, t.mid, distance * PARALLAX.mid, width, time, still, opacity)
+    if (live) this.fauna.draw(ctx, place, phase, 1, distance * PARALLAX.mid, width, still ? 0 : time, opacity)
     drawPlane(ctx, t.ground, distance * PARALLAX.ground, width, time, still, opacity)
   }
 

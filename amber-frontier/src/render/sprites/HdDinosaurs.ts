@@ -143,9 +143,9 @@ function scaleOf(id: SpeciesId): number {
 interface Cells { w: number; h: number; data: Uint8Array; rows: readonly AnimRow[] }
 
 /** `k` dibuja al animal más pequeño (otro plano de la escena) con el mismo trazo limpio. */
-function cellsOf(id: SpeciesId, k = 1): Cells {
+function cellsOf(id: SpeciesId, k = 1, only?: readonly string[]): Cells {
   const a = ART[id]
-  const rows = rowsOf(id)
+  const rows = only ? rowsOf(id).filter((r) => only.includes(r.name)) : rowsOf(id)
   let s = scaleOf(id) * k
   let b = emptyBox()
   // Cada celda se dibuja una vez y se guarda con su propio recorte; al final todas comparten el común.
@@ -260,6 +260,15 @@ export function dinoSheets(id: SpeciesId, park = false): DinoSheets {
     m.set(id, s)
   }
   return s
+}
+
+/** Versión lejana de una especie (fondo de los biomas): solo anda y pasta. Quien la pide la guarda ya teñida. */
+export function dinoMini(id: SpeciesId, k: number): BakedSheet {
+  const s = scaleOf(id)
+  const sheet = paintSheet(cellsOf(id, k, ['walk', 'idle', 'eat']), colorTable(ART[id].n))
+  // El redondeo de un dibujo tan pequeño no debe cambiar la talla de la especie en primer plano.
+  scales.set(id, s)
+  return sheet
 }
 
 /** Hornea todas las especies de golpe (pruebas y hoja de contacto). */

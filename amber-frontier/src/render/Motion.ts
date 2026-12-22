@@ -1,6 +1,7 @@
 import { GAME_HEIGHT } from '../game/config'
 import { cloud } from './art/nature'
 import { hex, mix, Painter, ramp, rgb } from './art/Painter'
+import { drawCast, type CastKind } from './MotionCast'
 import { hash } from './sprites/dino/Raster'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
@@ -10,7 +11,7 @@ import { createCanvas, ctx2d } from './sprites/pixelArt'
  * como las mece el viento, con el pie fijo; y las piezas animadas (`Motion`): agua que cae, surtidores,
  * destellos, banderas, humo, brasas, luces que respiran y chispas.
  */
-export type MotionKind =
+export type MotionKind = CastKind
   | 'fall' | 'jet' | 'glint' | 'flag' | 'smoke' | 'ember' | 'glow' | 'bubbles' | 'spark' | 'drip' | 'fish' | 'bird' | 'foam' | 'beam'
   | 'twinkle' | 'plume' | 'dust' | 'boil' | 'flow' | 'sparkle' | 'mist'
 
@@ -25,7 +26,7 @@ export interface Motion {
   readonly s: number
   /** 0 detrás del público · 1 delante del público y detrás de los animales · 2 delante de todo. */
   readonly z: 0 | 1 | 2
-  /** Recorrido `[x, y, x, y…]` de lo que fluye por un cauce (colada de lava). */
+  /** Recorrido `[x, y, x, y…]` de lo que fluye por un cauce (colada de lava); en las libélulas, su envergadura. */
   readonly path?: readonly number[]
 }
 
@@ -139,8 +140,12 @@ export function motionAlpha(a: number): void {
 
 const PUFFS = 6
 const puffs = new Map<string, readonly HTMLCanvasElement[]>()
+const puffsBy = new WeakMap<Motion, readonly HTMLCanvasElement[]>()
 /** Volutas de humo de seis tamaños, con luz arriba y panza en sombra. */
-function puffsOf(c: string, c2: string): readonly HTMLCanvasElement[] {
+function puffsOf(m: Motion): readonly HTMLCanvasElement[] {
+  const known = puffsBy.get(m)
+  if (known) return known
+  const { c, c2 } = m
   const key = c + c2
   let l = puffs.get(key)
   if (!l) {
@@ -152,6 +157,7 @@ function puffsOf(c: string, c2: string): readonly HTMLCanvasElement[] {
     })
     puffs.set(key, l)
   }
+  puffsBy.set(m, l)
   return l
 }
 
@@ -370,7 +376,7 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
     }
     case 'plume': {
       // Penacho: las volutas nacen en la boca, crecen, el viento las tumba y se deshacen.
-      const l = puffsOf(m.c, m.c2)
+      const l = puffsOf(m)
       const n = 20
       for (let i = n - 1; i >= 0; i--) {
         const p = (time * 0.022 + i / n) % 1
@@ -490,7 +496,10 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
         ctx.globalAlpha = A * (0.45 + 0.4 * Math.sin(i * 0.37 + time * 1.4))
         if (hash(i, s) > 0.3) ctx.fillRect(x + i, Math.round(y + o), 3, 1)
       }
+      break
     }
+    default:
+      drawCast(ctx, m, x, time, A, glowOf)
   }
 }
 

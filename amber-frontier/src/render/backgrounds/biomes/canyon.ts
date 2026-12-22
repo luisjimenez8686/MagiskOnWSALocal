@@ -5,6 +5,7 @@ import { ground, mass, rock, spread, tuft } from '../../art/nature'
 import { ramp, rgb, tone } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { meadow, MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
+import { canyonCritters } from '../critters'
 import { ammonite } from './valley'
 
 const ROCK = [ramp('#c8743c'), ramp('#d98f52'), ramp('#b45f34'), ramp('#e2a868'), ramp('#a5522f')] as const
@@ -87,6 +88,7 @@ export const CANYON: Recipe = {
       },
     },
   ],
+  critters: canyonCritters,
   ground: [
     {
       haze: 0,

@@ -60,10 +60,12 @@ export function drawPlane(ctx: CanvasRenderingContext2D, sheets: readonly Sheet[
       }
     }
     if (still || s.life.length === 0) continue
-    for (let x = start - TILE_W; x < width; x += TILE_W) for (const m of s.life) {
+    // Cada tile lleva su propio reloj: dos copias de la misma mariposa nunca van a la vez.
+    let tile = Math.floor(offset / TILE_W) - 1
+    for (let x = start - TILE_W; x < width; x += TILE_W, tile++) for (const m of s.life) {
       const a = m.x + x
-      const r = m.path ? 140 : Math.abs(m.w)
-      if (a - r < width && a + r > 0) drawMotion(ctx, m, x, time)
+      const r = m.path && m.k === 'flow' ? 140 : Math.abs(m.w)
+      if (a - r < width && a + r > 0) drawMotion(ctx, m, x, time + (((tile % 16) + 16) % 16) * 37.7)
     }
   }
   motionAlpha(1)

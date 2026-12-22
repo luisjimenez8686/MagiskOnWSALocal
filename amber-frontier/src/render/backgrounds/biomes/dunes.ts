@@ -6,6 +6,7 @@ import { ground, rock, spread, tuft } from '../../art/nature'
 import { bayer, clamp, ramp, rgb, tone, type Painter, type Ramp } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { meadow, MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
+import { dunesCritters } from '../critters'
 
 const SAND = ramp('#e2ab63', 1, '#6a2f3a', '#fff4d0')
 const SAND2 = ramp('#d8955a', 1, '#5a2840', '#ffeac0')
@@ -125,6 +126,7 @@ export const DUNES: Recipe = {
       },
     },
   ],
+  critters: dunesCritters,
   ground: [
     {
       haze: 0,

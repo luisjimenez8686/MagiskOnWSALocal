@@ -4,6 +4,7 @@ import { clump, frond, ground, limb, mass, rock, spread, tuft } from '../../art/
 import { bayer, ramp, rgb, tone, type Painter, type Ramp } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { breath, MID_BASE, W, wave, windy, type Env, type Recipe } from '../biomeKit'
+import { canopyCritters } from '../critters'
 
 const BARK = ramp('#8a5238', 1, '#1f1428')
 const BARK2 = ramp('#74503c', 1, '#1a1428')
@@ -182,6 +183,7 @@ export const CANOPY: Recipe = {
     { haze: 0.04, move: windy(1.7, 3.1, 4), paint: (p) => roof(p, (x) => 13 + wave(x, [3, 5, 0]), 17, LEAF2, 9, 19) },
   ],
   lightMid: [{ haze: 0, move: breath(5, 1.2), paint: (p, e) => beams(p, e, e.night ? 0.07 : 0.15, [[106, 18], [262, 14], [386, 20]]) }],
+  critters: canopyCritters,
   ground: [
     {
       haze: 0,

@@ -4,6 +4,7 @@ import { clump, ground, mass, spread, tuft, water } from '../../art/nature'
 import { ramp, rgb, tone, type Painter } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { MID_BASE, W, wave, windy, type Env, type Recipe } from '../biomeKit'
+import { marshCritters } from '../critters'
 import { woods } from './valley'
 
 const LEAF = ramp('#5c7d3c')
@@ -114,6 +115,7 @@ export const MARSH: Recipe = {
       },
     },
   ],
+  critters: marshCritters,
   ground: [
     {
       haze: 0,

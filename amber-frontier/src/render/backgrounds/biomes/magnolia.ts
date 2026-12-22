@@ -5,6 +5,7 @@ import { clump, ground, mass, rock, spread, tuft, water } from '../../art/nature
 import { ramp, rgb, tone, type Painter } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { meadow, MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
+import { magnoliaCritters } from '../critters'
 import { flower, woods } from './valley'
 
 const PINK = ramp('#f0a3c0', 0.95, '#7a3a86', '#ffffff')
@@ -116,6 +117,7 @@ export const MAGNOLIA: Recipe = {
       },
     },
   ],
+  critters: magnoliaCritters,
   ground: [
     {
       haze: 0,

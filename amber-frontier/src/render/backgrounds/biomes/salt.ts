@@ -4,6 +4,7 @@ import { mass, rock, spread } from '../../art/nature'
 import { clamp, mix, ramp, rgb, tone, type Painter } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { W, wave, type Env, type Recipe } from '../biomeKit'
+import { saltCritters } from '../critters'
 import { milkyWay } from './dunes'
 
 const SALT = ramp('#e6eaf2', 0.9, '#7a8cc0', '#ffffff')
@@ -94,6 +95,7 @@ export const SALT_FLAT: Recipe = {
     },
   ],
   afterMid: (p, e) => mirror(p, 113, 126, 0.55, e.night ? '#1c2766' : '#d6ecfa', 0.25),
+  critters: saltCritters,
   ground: [
     {
       haze: 0,

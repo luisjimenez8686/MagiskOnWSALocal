@@ -2,8 +2,9 @@ import { GAME_HEIGHT, GROUND_Y } from '../../game/config'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import { cloud, sky, spread, tuft } from '../art/nature'
 import { Painter, ramp, rgb, type Rand, type Ramp, type RGB } from '../art/Painter'
-import { motion } from '../Motion'
+import { motion, type Motion } from '../Motion'
 import { ctx2d } from '../sprites/pixelArt'
+import type { Critters } from './critters'
 import { fadeTop, rngOf, TILE_W, type Moves, type SceneTiles, type Sheet } from './bakeKit'
 
 /**
@@ -80,6 +81,8 @@ export interface Recipe {
   afterMid?(p: Painter, e: Env): void
   readonly lightMid?: readonly Plane[]
   readonly ground: readonly Plane[]
+  /** Bichos a ras del camino. */
+  readonly critters?: Critters
   readonly near: readonly Plane[]
   /** Fuerza del tinte de la fase (cueva: 0). */
   readonly grade?: number
@@ -112,6 +115,12 @@ export function gradePhase(p: Painter, phase: DayPhase, k = 1): void {
   if (phase !== 'day') p.grade(lerpGrade(GRADE[phase], k), NO_HAZE, 0)
 }
 const NO_HAZE: RGB = [0, 0, 0]
+
+/** Tiñe una pieza suelta como un plano del bioma: la hora del día y su bruma. */
+export function tint(p: Painter, b: Recipe, phase: DayPhase, haze: number): void {
+  const stops = b.sky[phase]
+  p.grade(lerpGrade(GRADE[phase], b.grade ?? 1), rgb(stops[stops.length - 1]?.[1] ?? '#ffffff'), haze)
+}
 /** Pie de lo que crece en el plano lejano. */
 const FAR_BASE = 116
 
@@ -152,7 +161,7 @@ export function* bakeSteps(b: Recipe, phase: DayPhase, level = 1): Generator<voi
   const k = b.grade ?? 1
 
   /** Pinta los planos: los quietos seguidos se funden en una sola lámina; los que se mueven van aparte. */
-  function* stack(out: Sheet[], list: readonly Plane[], n: number, root: number, o: { table?: typeof GRADE; raw?: boolean; onto?: Painter; done?: (p: Painter) => void; fade?: boolean; band?: boolean } = {}): Generator<void, void> {
+  function* stack(out: Sheet[], list: readonly Plane[], n: number, root: number, o: { table?: typeof GRADE; raw?: boolean; onto?: Painter; extra?: (e: Env) => readonly Motion[]; done?: (p: Painter) => void; fade?: boolean; band?: boolean } = {}): Generator<void, void> {
     let still: Painter | null = o.onto ?? null
     const flush = (): void => {
       if (!still) return
@@ -160,10 +169,13 @@ export function* bakeSteps(b: Recipe, phase: DayPhase, level = 1): Generator<voi
       out.push(sheet(still, undefined, root, o.fade ?? true))
       still = null
     }
+    let { extra } = o
     for (const l of list) {
       const e = env(n)
       const p = new Painter(W, GAME_HEIGHT, true)
       l.paint(p, e)
+      if (extra) p.life = [...p.life, ...extra(e)]
+      extra = undefined
       p.grade(o.raw ? RAW : lerpGrade((o.table ?? GRADE)[phase], k), horizon, l.haze)
       l.glow?.(p, e)
       if (o.band) p.clear((_x, y) => y < GAME_HEIGHT - NEAR_BAND)
@@ -225,7 +237,7 @@ export function* bakeSteps(b: Recipe, phase: DayPhase, level = 1): Generator<voi
   yield* stack(mid, b.mid, 2, MID_BASE + 1, afterMid ? { done: (p) => afterMid(p, env(7)) } : {})
   if (b.lightMid) yield* stack(mid, b.lightMid, 7, MID_BASE, { raw: true })
   const ground: Sheet[] = []
-  yield* stack(ground, b.ground, 3, GROUND_Y, { fade: false })
+  yield* stack(ground, b.ground, 3, GROUND_Y, { fade: false, ...(b.critters ? { extra: b.critters } : {}) })
   const near: Sheet[] = []
   yield* stack(near, b.near, 4, GAME_HEIGHT, { fade: false, table: NEAR, band: true })
   return { far, mid, ground, near }

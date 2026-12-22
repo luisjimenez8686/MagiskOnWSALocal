@@ -5,6 +5,7 @@ import { ground, mass, rock, spread } from '../../art/nature'
 import { ramp, rgb, tone, type Painter } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { MID_BASE, W, wave, windy, type Recipe, type Stops } from '../biomeKit'
+import { riftCritters } from '../critters'
 import { CORE, CRUST, DEEP, HOT } from './peaks'
 
 const WALL = ramp('#6a4a5c', 1, '#140a1e', '#ffb884')
@@ -103,6 +104,7 @@ export const RIFT: Recipe = {
       },
     })),
   ],
+  critters: riftCritters,
   ground: [
     {
       haze: 0,
