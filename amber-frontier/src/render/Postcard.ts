@@ -65,7 +65,7 @@ export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: Spec
   })
   SPECIALIST_IDS.forEach((id, i) => {
     const sheet = dolls.sheetFor(id, w.team.member(id), w.wardrobe[id])
-    frame(sc, sheet, 'cheer', 34 + i * 40, GROUND + 14, false)
+    frame(sc, sheet, 'cheer', 30 + i * 38, GROUND + 14, false)
   })
 
   const canvas = createCanvas(POSTCARD_WIDTH, POSTCARD_HEIGHT)

@@ -678,6 +678,13 @@ function taskMark(ctx: CanvasRenderingContext2D, task: SafariTask | 'lab' | 'mus
       fill(ctx, x - 3, yy - 2, 7, 5, '#334155')
       fill(ctx, x - 1, yy - 1, 3, 3, Math.floor(time * 6) % 3 === 0 ? '#fef9c3' : '#94a3b8')
       break
+    case 'repair':
+      // Llave inglesa.
+      fill(ctx, x - 1, yy - 1, 2, 5, '#64748b')
+      fill(ctx, x - 3, yy - 3, 2, 3, '#64748b')
+      fill(ctx, x + 2, yy - 3, 2, 3, '#64748b')
+      fill(ctx, x - 2, yy - 1, 5, 1, '#64748b')
+      break
     case 'sample':
       fill(ctx, x - 1, yy - 3, 3, 7, color)
       fill(ctx, x - 1, yy + 1, 3, 3, '#f59e0b')

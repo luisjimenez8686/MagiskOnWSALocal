@@ -1,3 +1,4 @@
+import { parseCrew, type CrewState } from './crew/FieldCrew'
 import { parseGenome, type GenomeState } from './sanctuary/Genome'
 import { parseAlbum, type AlbumState } from './AlbumSystem'
 import { parseUniqueState, type UniqueState } from './progression/UniqueSystem'
@@ -71,6 +72,8 @@ export interface SaveData {
   endgame: EndgameState
   /** (L3·35) Diario de enfoque (opcional en guardados anteriores). */
   focusLog: FocusDay[]
+  /** (L4·14–19) Reliquias, mascota, módulo del dron, vehículo e insumos automáticos (opcional). */
+  crew: CrewState
 }
 
 export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
@@ -118,6 +121,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     lab: parseLab(o['lab']),
     endgame: parseEndgame(o['endgame']),
     focusLog: parseFocusLog(o['focusLog']),
+    crew: parseCrew(o['crew']),
   }
 }
 

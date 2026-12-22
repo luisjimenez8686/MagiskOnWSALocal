@@ -1,7 +1,7 @@
 import { t, type TranslationKey } from '../../i18n'
 import { NICKNAME_MAX, PARK, SUPPLIES } from '../../game/config'
 import { formatNumber } from '../../game/format'
-import { fenceUpgradeCost, parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
+import { parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, type SpeciesId, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
@@ -9,7 +9,7 @@ import { dinoPortraitUrl, portraitImg } from '../portraits'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
 import { sanctuaryBlocks } from '../sanctuaryBlock'
-import { fenceMaterials, parkMaterials } from '../../game/sanctuary/Resources'
+import { parkMaterials } from '../../game/sanctuary/Resources'
 import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
 
@@ -229,8 +229,8 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
         setText(fenceBtn, t('ui.max'))
         setDisabled(fenceBtn, true)
       } else {
-        const cost = fenceUpgradeCost(e.fence)
-        const mat = fenceMaterials(e.fence)
+        const cost = world.fenceCost(e.fence)
+        const mat = world.fenceMats(e.fence)
         costLabel(fenceBtn, cost)
         fenceBtn.title = t('ui.res.cost', { w: mat.wood, s: mat.stone })
         setText(fenceLabel, `${t(low ? 'ui.park.fenceLow' : 'ui.park.fence', { level: e.fence, req: def.fenceReq })} · ${t('ui.res.cost', { w: mat.wood, s: mat.stone })}`)

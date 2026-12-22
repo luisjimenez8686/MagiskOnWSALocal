@@ -33,17 +33,17 @@ export function renderStatsCard(world: GameWorld): HTMLCanvasElement {
   ctx.fillStyle = '#a8b5ad'
   ctx.fillText(t('card.subtitle'), 18, 46)
 
-  // Equipo: los cinco especialistas ocupan el mismo ancho que la rejilla de especies (18–254).
+  // Equipo: los seis especialistas ocupan el mismo ancho que la rejilla de especies (18–254).
   ctx.textAlign = 'center'
   SPECIALIST_IDS.forEach((id, i) => {
     const m = world.team.member(id)
     const p = specialistPortrait(id, { ...m.gear, ...world.wardrobe[id] })
     ctx.fillStyle = '#24312d'
-    ctx.fillRect(18 + i * 48, 58, 44, 74)
-    ctx.drawImage(p, 0, 0, 32, 32, 16 + i * 48, 62, 48, 48)
+    ctx.fillRect(18 + i * 40, 58, 36, 74)
+    ctx.drawImage(p, 0, 0, 32, 32, 14 + i * 40, 64, 44, 44)
     ctx.fillStyle = '#e7e5e4'
     ctx.font = `10px ${FONT}`
-    ctx.fillText(t('card.level', { level: m.level }), 40 + i * 48, 125, 42)
+    ctx.fillText(t('card.level', { level: m.level }), 36 + i * 40, 125, 34)
   })
   ctx.textAlign = 'left'
 

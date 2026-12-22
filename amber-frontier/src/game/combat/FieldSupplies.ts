@@ -5,10 +5,11 @@ import { FIELD_SUPPLIES } from '../config'
  * - Dardos de Ámbar: +20 % de daño contra un Jefe Apex (se gasta 1 al empezar cada combate de Jefe).
  * - Señuelo Acústico: +15 % de aparición de Élites durante 1 expedición.
  * - Bengala de Extracción: +25 % de ADN durante 1 expedición.
+ * - (L4·19) Batería de Sobrecarga: +40 % de energía al instante. Kit de Reparación: +30 % de vida.
  * Señuelo y Bengala se gastan al completar la expedición (al vencer al Jefe Apex).
  */
-export type SupplyId = 'darts' | 'lure' | 'extraction'
-export const SUPPLY_IDS: readonly SupplyId[] = ['darts', 'lure', 'extraction']
+export type SupplyId = 'darts' | 'lure' | 'extraction' | 'battery' | 'repair'
+export const SUPPLY_IDS: readonly SupplyId[] = ['darts', 'lure', 'extraction', 'battery', 'repair']
 
 export type SuppliesState = Record<SupplyId, number>
 
@@ -19,7 +20,7 @@ export interface Stock {
 }
 
 export function newSupplies(): SuppliesState {
-  return { darts: 0, lure: 0, extraction: 0 }
+  return { darts: 0, lure: 0, extraction: 0, battery: 0, repair: 0 }
 }
 
 export function supplyCost(id: SupplyId): Stock {

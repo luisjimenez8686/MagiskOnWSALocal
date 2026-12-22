@@ -20,7 +20,7 @@ export type GameEvent =
   | { type: 'rescue'; species: string }
   | { type: 'hatch'; rare: boolean }
   | { type: 'levelUp' }
-  | { type: 'ability'; id: 'flare' | 'calmProtocol' | 'burst' | 'scan' | 'perimeter' }
+  | { type: 'ability'; id: 'flare' | 'calmProtocol' | 'burst' | 'scan' | 'perimeter' | 'turret' }
   | { type: 'incident' }
   | { type: 'incidentResolved' }
   | { type: 'coin' }

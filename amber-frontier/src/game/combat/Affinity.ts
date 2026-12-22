@@ -57,7 +57,7 @@ export const STANCES: readonly Stance[] = ['standard', 'tactical']
 export type StanceState = Record<SpecialistId, Stance>
 
 export function newStances(): StanceState {
-  return { tracker: 'standard', vet: 'standard', photographer: 'standard', paleontologist: 'standard', ranger: 'standard' }
+  return { tracker: 'standard', vet: 'standard', photographer: 'standard', paleontologist: 'standard', ranger: 'standard', engineer: 'standard' }
 }
 
 export function parseStances(v: unknown): StanceState {
@@ -80,6 +80,8 @@ const PULSE_OF: Readonly<Record<SpecialistId, Readonly<Record<Stance, PulseKind>
   paleontologist: { standard: 'acoustic', tactical: 'light' },
   /** Bengala térmica / Bastón Estático (chasquido sónico). */
   ranger: { standard: 'thermal', tactical: 'acoustic' },
+  /** Pulso Biosónico / Arco de Plasma. */
+  engineer: { standard: 'acoustic', tactical: 'thermal' },
 }
 
 export function pulseOf(id: SpecialistId, stance: Stance): PulseKind {

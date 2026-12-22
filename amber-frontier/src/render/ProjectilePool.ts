@@ -1,4 +1,4 @@
-import { GROUND_Y } from '../game/config'
+import { GROUND_Y, TURRET } from '../game/config'
 import type { Shot, ShotKind } from '../game/combat/Combat'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIALIST_IDS } from '../game/SpecialistSystem'
@@ -11,7 +11,7 @@ import { createCanvas, ctx2d, px } from './sprites/pixelArt'
  * crioterapia, escáner, bengala y descarga estática). Los sprites se hornean una vez; el
  * dibujo solo lee el estado de cada proyectil (sin `new` ni cierres en el bucle de 30 FPS).
  */
-const SHOT_KINDS: readonly ShotKind[] = ['dart', 'shock_arc', 'sonic_wave', 'camera_flash', 'harpoon_bubble', 'heavy_net', 'cryo_mist', 'scan_beam', 'thermal_flare', 'static_bolt']
+const SHOT_KINDS: readonly ShotKind[] = ['dart', 'shock_arc', 'sonic_wave', 'camera_flash', 'harpoon_bubble', 'heavy_net', 'cryo_mist', 'scan_beam', 'thermal_flare', 'static_bolt', 'sonic_ring', 'plasma_arc', 'turret_pulse']
 
 export class ProjectilePool {
   private readonly sprites: readonly HTMLCanvasElement[]
@@ -29,8 +29,10 @@ export class ProjectilePool {
       const id = SPECIALIST_IDS[s.from]
       if (!id) continue
       const slot = order.indexOf(id)
-      const x0 = w.specialistX(slot < 0 ? 0 : slot) + 10
-      const y0 = GROUND_Y - 30
+      // (L4·12) Los pulsos de la torreta salen de su bocina.
+      const turret = s.kind === 'turret_pulse'
+      const x0 = turret ? w.specialistX(0) + TURRET.ahead + 14 : w.specialistX(slot < 0 ? 0 : slot) + 10
+      const y0 = GROUND_Y - (turret ? 27 : 30)
       this.drawShot(ctx, s, x0, y0, s.to - 18, targetY)
     }
   }
@@ -67,6 +69,21 @@ export class ProjectilePool {
       ctx.globalAlpha = 1
       return
     }
+    if (s.kind === 'plasma_arc') {
+      // (L4·11) Arco de plasma: rayo quebrado continuo que se apaga.
+      ctx.globalAlpha = Math.max(0, 1 - t)
+      const n = Math.max(1, Math.ceil((x1 - x0) / 6))
+      for (let i = 0; i <= n; i++) {
+        const j = i === 0 || i === n ? 0 : Math.round(Math.sin(i * 2.6 + Math.floor(t * 8) * 1.9) * 4)
+        const bx = Math.round(x0 + ((x1 - x0) * i) / n)
+        const by = Math.round(y0 + ((y1 - y0) * i) / n) + j
+        fill(ctx, bx - 1, by - 1, 8, 4, '#34d399')
+        fill(ctx, bx, by, 6, 2, '#ecfdf5')
+      }
+      ctx.drawImage(img, Math.round(x1 - img.width / 2), Math.round(y1 - img.height / 2))
+      ctx.globalAlpha = 1
+      return
+    }
     if (s.kind === 'heavy_net') {
       // La red se abre en vuelo hasta unos 1,3 m y envuelve al objetivo.
       const k = 0.7 + t * 1.4
@@ -84,7 +101,7 @@ export class ProjectilePool {
       }
       ctx.globalAlpha = 1
     }
-    if (s.kind === 'sonic_wave') ctx.globalAlpha = Math.max(0.2, 1 - t * 0.6)
+    if (s.kind === 'sonic_wave' || s.kind === 'sonic_ring' || s.kind === 'turret_pulse') ctx.globalAlpha = Math.max(0.2, 1 - t * 0.6)
     ctx.drawImage(img, Math.round(x - img.width / 2), Math.round(y - img.height / 2))
     if (s.crit) {
       fill(ctx, x - 1, y - 4, 2, 1, '#fde047')
@@ -180,6 +197,22 @@ function bake(kind: ShotKind): HTMLCanvasElement {
       fill(ctx, 3, 6, 8, 1, '#fefce8')
       px(ctx, 5, 1, '#fde047')
       px(ctx, 9, 10, '#fde047')
+      break
+    case 'sonic_ring':
+      // Anillo biosónico: dos óvalos verdes con brillo.
+      ooval(ctx, 5, 6, 2, 4, '#34d399')
+      oval(ctx, 5, 6, 1, 2, '#065f46')
+      ooval(ctx, 10, 6, 1, 3, '#a7f3d0')
+      px(ctx, 5, 2, '#ecfdf5')
+      break
+    case 'plasma_arc':
+      oval(ctx, 7, 6, 5, 4, '#34d399')
+      oval(ctx, 7, 6, 3, 2, '#ecfdf5')
+      for (const [x, y] of [[1, 1], [12, 2], [2, 10], [12, 10]] as const) px(ctx, x, y, '#a7f3d0')
+      break
+    case 'turret_pulse':
+      // Tres frentes de onda cortos que se abren.
+      for (let r = 0; r < 3; r++) fill(ctx, 2 + r * 4, 4 - r, 2, 4 + r * 2, r === 2 ? '#fde047' : '#6ee7b7')
       break
   }
   return c

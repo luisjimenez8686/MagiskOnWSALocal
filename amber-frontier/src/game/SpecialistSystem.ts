@@ -2,18 +2,18 @@ import { t } from '../i18n'
 import { ENERGY, SPECIALIST } from './config'
 
 /**
- * Equipo de campo: 4 especialistas humanos. Lógica pura (sin DOM). Caminan juntos en expedición:
- * el líder va delante y suma +25 % a su propia contribución; los otros tres apoyan detrás.
+ * Equipo de campo: 6 especialistas humanos. Lógica pura (sin DOM). Caminan juntos en expedición:
+ * el líder va delante y suma +25 % a su propia contribución; los demás apoyan detrás.
  * Nadie combate: rastrean, calman, fotografían y extraen ADN.
  */
-/** (F5·38) `ranger`: Guardabosques, el 5.º especialista (seguridad del santuario y del grupo). */
-export const SPECIALIST_IDS = ['tracker', 'vet', 'photographer', 'paleontologist', 'ranger'] as const
+/** (F5·38) `ranger`: Guardabosques, el 5.º especialista (seguridad del santuario y del grupo). (L4·11) `engineer`: Bio-Ingeniera, la 6.ª (tecnología de campo). */
+export const SPECIALIST_IDS = ['tracker', 'vet', 'photographer', 'paleontologist', 'ranger', 'engineer'] as const
 export type SpecialistId = (typeof SPECIALIST_IDS)[number]
 
 export const GEAR_SLOTS = ['gear', 'outfit', 'gadget'] as const
 export type GearSlot = (typeof GEAR_SLOTS)[number]
 
-export type AbilityId = 'flare' | 'calmProtocol' | 'burst' | 'scan' | 'perimeter'
+export type AbilityId = 'flare' | 'calmProtocol' | 'burst' | 'scan' | 'perimeter' | 'turret'
 
 export const ABILITY_OF: Readonly<Record<SpecialistId, AbilityId>> = {
   tracker: 'flare',
@@ -21,6 +21,7 @@ export const ABILITY_OF: Readonly<Record<SpecialistId, AbilityId>> = {
   photographer: 'burst',
   paleontologist: 'scan',
   ranger: 'perimeter',
+  engineer: 'turret',
 }
 
 /** Color de acento de cada especialista (UI, retrato, partículas). */
@@ -30,6 +31,7 @@ export const SPECIALIST_COLOR: Readonly<Record<SpecialistId, string>> = {
   photographer: '#fbbf24',
   paleontologist: '#fb923c',
   ranger: '#93c5fd',
+  engineer: '#34d399',
 }
 
 export interface SpecialistState {
@@ -62,6 +64,18 @@ export function pendingSpec(m: SpecialistState): number {
   return -1
 }
 
+/** (L4·18) Rango de la insignia de Maestría (0 = sin insignia, 1 Novato, 2 Veterano, 3 Leyenda de Campo). */
+export function specialistRank(level: number): number {
+  let r = 0
+  for (const need of SPECIALIST.masteryLevels) if (level >= need) r++
+  return r
+}
+
+/** (L4·18) Multiplicador permanente de contribución por rango. */
+export function rankBonus(m: SpecialistState): number {
+  return 1 + SPECIALIST.masteryPerRank * specialistRank(m.level)
+}
+
 export interface TeamState {
   leader: SpecialistId
   members: Record<SpecialistId, SpecialistState>
@@ -83,6 +97,7 @@ export function newTeamState(): TeamState {
       photographer: newSpecialistState(),
       paleontologist: newSpecialistState(),
       ranger: newSpecialistState(),
+      engineer: newSpecialistState(),
     },
   }
 }
@@ -160,7 +175,7 @@ export class SpecialistSystem {
     const gearTiers = m.gear.gear + m.gear.outfit + m.gear.gadget
     let p = 1 + (m.level - 1) * SPECIALIST.perLevel + gearTiers * SPECIALIST.gearPerTier
     if (this.state.leader === id) p *= 1 + SPECIALIST.leaderBonus
-    return p * (1 + specBonus(m, 2))
+    return p * (1 + specBonus(m, 2)) * rankBonus(m)
   }
 
   /** Suma XP; devuelve cuántos niveles subió. */
@@ -289,16 +304,15 @@ export function parseTeam(v: unknown): TeamState {
       return v === 1 || v === 2 ? v : 0
     })
   }
-  // (F5·38) Partidas sin Guardabosques: llega con el 60 % del nivel medio del equipo.
-  if (typeof members['ranger'] !== 'object' || members['ranger'] === null) {
-    let sum = 0
-    let n = 0
-    for (const id of SPECIALIST_IDS) {
-      if (id === 'ranger') continue
-      sum += base.members[id].level
-      n++
-    }
-    base.members.ranger.level = Math.max(1, Math.floor((sum / Math.max(1, n)) * 0.6))
+  // (F5·38, L4·11) Quien falte en la partida (Guardabosques, Bio-Ingeniera) llega con el 60 % del nivel medio.
+  const has = (id: SpecialistId): boolean => typeof members[id] === 'object' && members[id] !== null
+  let sum = 0
+  let n = 0
+  for (const id of SPECIALIST_IDS) {
+    if (!has(id)) continue
+    sum += base.members[id].level
+    n++
   }
+  if (n > 0) for (const id of SPECIALIST_IDS) if (!has(id)) base.members[id].level = Math.max(1, Math.floor((sum / n) * SPECIALIST.joinLevel))
   return base
 }

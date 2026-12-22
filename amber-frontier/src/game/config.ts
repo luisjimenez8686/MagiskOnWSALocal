@@ -52,7 +52,12 @@ export const SPECIALIST = {
   /** XP para pasar del nivel n al n+1: base * n^curve. */
   xpBase: 120,
   xpCurve: 2.2,
-  maxLevel: 50,
+  maxLevel: 80,
+  /** (L4·18) Insignias de Maestría: niveles de Novato, Veterano y Leyenda de Campo, y contribución permanente por rango. */
+  masteryLevels: [25, 50, 75] as readonly number[],
+  masteryPerRank: 0.05,
+  /** Nivel con el que se incorpora un especialista nuevo a una partida antigua (fracción del nivel medio). */
+  joinLevel: 0.6,
   /** Bono del líder sobre su propia contribución. */
   leaderBonus: 0.25,
   /** Cada nivel de especialista suma este % a su contribución. */
@@ -128,6 +133,8 @@ export const FIELD_PROPS = {
   sub: { w: 166, h: 80, lengthM: 4.7, heightM: 2.3 },
   truck: { w: 212, h: 96, lengthM: 6, heightM: 2.7 },
   drone: { w: 24, h: 13, lengthM: 0.68, heightM: 0.36 },
+  /** (L4·12) Torreta Bio-Sónica desplegada sobre su trípode. */
+  turret: { w: 30, h: 44, lengthM: 0.85, heightM: 1.24 },
 } as const
 
 /** Aire (px) entre el morro del vehículo y el centro del último especialista. */
@@ -136,6 +143,8 @@ export const VEHICLE_GAP = 22
 /** Disposición del equipo en la franja (px entre especialistas, de líder hacia atrás). */
 export const TEAM_LAYOUT = {
   spacing: 42,
+  /** (L4·20) Con 6 especialistas la fila se compacta hasta este mínimo para dejar sitio al vehículo y a la mascota. */
+  spacingMin: 31,
   /** Caja de clic de cada especialista (32x32 a x2). */
   hitWidth: 30,
   hitHeight: 56,
@@ -622,7 +631,8 @@ export const COMBAT = {
     photographer: [0.5, 0.7],
     paleontologist: [0.8, 0.6],
     ranger: [0.55, 0.8],
-  } as Readonly<Record<'tracker' | 'vet' | 'photographer' | 'paleontologist' | 'ranger', readonly [number, number]>>,
+    engineer: [0.5, 0.8],
+  } as Readonly<Record<'tracker' | 'vet' | 'photographer' | 'paleontologist' | 'ranger' | 'engineer', readonly [number, number]>>,
   /** (F5·38) Perímetro Seguro: 15 s con −50 % de daño recibido. */
   perimeterSeconds: 15,
   perimeterReduce: 0.5,
@@ -786,6 +796,8 @@ export const UNIQUES = {
 /** Recursos de campo: raciones para el escuadrón, madera y piedra para construir el santuario. */
 export const RESOURCES = {
   start: { rations: 30, wood: 25, stone: 15 },
+  /** (L4·17) Raciones que caben en el vehículo sin mejoras (lo que ya se tenía de más no se pierde). */
+  rationCap: 60,
   /** El escuadrón come 1 ración por cada N s de combate; sin raciones pelea con −25 % de daño. */
   eatEvery: 60,
   hungryAtk: 0.25,
@@ -861,13 +873,26 @@ export const SECTOR_FX: Readonly<Record<'rich' | 'wild' | 'calm' | 'ancient', We
 
 /** (F5·42) Vehículos del grupo: todoterreno de campo y dron de reconocimiento. */
 export const VEHICLES = {
-  /** El todoterreno llega con el santuario de nivel 2: +10 % de velocidad entre encuentros. */
+  /** Los vehículos acompañan al equipo desde el principio; el santuario de nivel 2 paga el motor: +10 % de velocidad entre encuentros. */
   jeepParkLevel: 2,
   jeepSpeed: 0.1,
-  /** El dron llega con 6 sectores cartografiados: radar +2 cada 10 s de marcha. */
+  /** El dron llega con 6 sectores cartografiados. */
   droneSectors: 6,
+  /** (L4·16) Escaneo: radar cada N s de marcha y probabilidad de que el barrido destape una pista. */
   droneEvery: 10,
-  droneRadar: 2,
+  droneRadar: 3,
+  droneClue: 0.35,
+  /** Fotografía Aérea: una foto extra cada N s de combate, a esta fracción de su valor. */
+  dronePhotoEvery: 14,
+  dronePhotoValue: 0.5,
+  /** Soporte Médico: micro-curación (fracción de la vida) cada N s de combate. */
+  droneMedEvery: 15,
+  droneMedHeal: 0.05,
+  /** (L4·17) Mejoras de chasis: coste por nivel, raciones extra por nivel y hallazgo de fósiles de la sonda (nivel 3). */
+  upgrades: [{ wood: 40, stone: 30 }, { wood: 110, stone: 90 }, { wood: 240, stone: 220 }] as readonly { readonly wood: number; readonly stone: number }[],
+  rationsPerLevel: 20,
+  probeLevel: 3,
+  probeFossil: 0.1,
 } as const
 
 /** (F5·43) Sinergias de pareja: nivel = umbrales (5/12/20) que superan ambos; bono por nivel. */
@@ -878,6 +903,11 @@ export const SYNERGY = {
   reportFunds: 0.04,
   rescueEnemyAtk: -0.03,
   fieldXp: 0.05,
+  /** (L4·13) Malla Inteligente (defensa y escudo en su Maniobra) y Escáner Láser (hallazgo de fósiles y piezas). */
+  meshDef: 0.1,
+  meshShield: 0.18,
+  meshShieldSeconds: 8,
+  laserFossil: 0.1,
   /** (L2·24) Combos con enfriamiento interno: Foto de Portada (×2 fondos) y Muestra Intacta (+50 % ADN). */
   procCooldown: 120,
   coverFunds: 2,
@@ -887,6 +917,9 @@ export const SYNERGY = {
   banterMax: 420,
   banterLife: 5,
   banterLines: 6,
+  /** (L4·13) Diálogos a dúo de la Bio-Ingeniera: líneas por pareja y probabilidad de que salga uno. */
+  duoLines: 3,
+  duoChance: 0.3,
 } as const
 
 // ---------------------------------------------------------------- Fase 6 (44–50)
@@ -1018,8 +1051,8 @@ export const AFFINITY = { vulnerable: 0.2, resistant: 0.15 } as const
  * efectos propios del modo (el estándar no cambia nada).
  */
 export const STANCE = {
-  dmg: { tracker: 1.5, vet: 0.9, photographer: 0.9, paleontologist: 1, ranger: 0.8 } as Readonly<Record<'tracker' | 'vet' | 'photographer' | 'paleontologist' | 'ranger', number>>,
-  aps: { tracker: 0.6, vet: 1, photographer: 1, paleontologist: 1, ranger: 1 } as Readonly<Record<'tracker' | 'vet' | 'photographer' | 'paleontologist' | 'ranger', number>>,
+  dmg: { tracker: 1.5, vet: 0.9, photographer: 0.9, paleontologist: 1, ranger: 0.8, engineer: 1.6 } as Readonly<Record<'tracker' | 'vet' | 'photographer' | 'paleontologist' | 'ranger' | 'engineer', number>>,
+  aps: { tracker: 0.6, vet: 1, photographer: 1, paleontologist: 1, ranger: 1, engineer: 0.6 } as Readonly<Record<'tracker' | 'vet' | 'photographer' | 'paleontologist' | 'ranger' | 'engineer', number>>,
   /** Red Pesada: ralentiza (s). */
   netSlow: 3,
   /** Crioterapia: curación extra a cambio de no sedar. */
@@ -1030,6 +1063,8 @@ export const STANCE = {
   strobePhoto: 0.6,
   /** Escáner Focalizado: daño extra a Jefes (sin salpicadura). */
   scanBoss: 0.25,
+  /** (L4·11) Arco de Plasma: daño multiplicado mientras el objetivo tenga escudo. */
+  plasmaShield: 1.8,
 } as const
 
 /** (L4·3) Estados alterados. */
@@ -1114,14 +1149,52 @@ export const FIELD_SUPPLIES = {
   darts: { wood: 12, stone: 8, rations: 4, effect: 0.2 },
   lure: { wood: 10, stone: 4, rations: 6, effect: 0.15 },
   extraction: { wood: 6, stone: 10, rations: 6, effect: 0.25 },
+  /** (L4·19) Uso inmediato: +40 % de energía y +30 % de la vida del escuadrón. */
+  battery: { wood: 6, stone: 14, rations: 2, effect: 0.4 },
+  repair: { wood: 14, stone: 4, rations: 4, effect: 0.3 },
+} as const
+
+/** (L4·19) Uso automático contra Jefes Apex: umbrales (fracción de vida y energía) y espera (s) entre usos. */
+export const QUICK_USE = { repairBelow: 0.35, batteryBelow: 0.4, cooldown: 15 } as const
+
+/**
+ * (L4·12) Torreta Bio-Sónica: duración y cadencia (s), daño de cada pulso (fracción del ataque de la
+ * Bio-Ingeniera) y su sitio delante del líder. Solo cuenta en combate: durante la marcha va plegada. Pasivas: cercas más baratas y más producción de suministros.
+ */
+export const TURRET = { seconds: 14, every: 0.55, damage: 0.26, ahead: 25, deploySeconds: 0.4 } as const
+export const ENGINEER = { fenceDiscount: 0.15, supplyBoost: 0.1 } as const
+
+/** (L4·14) Reliquias de Expedición: hito que las desbloquea y efectos (fracciones). */
+type FxTable = Readonly<Partial<Record<'atk' | 'hp' | 'def' | 'crit' | 'aps' | 'energy' | 'heal' | 'funds' | 'dna' | 'xp' | 'radar' | 'photo' | 'elite' | 'thrift' | 'fossil', number>>>
+export const RELICS = {
+  amber_compass: { stat: 'sectors', need: 3, fx: { radar: 0.3 } as FxTable },
+  ultrasonic_whistle: { stat: 'kills', need: 60, fx: { elite: 0.25, atk: 0.05 } as FxTable },
+  polarized_lens: { stat: 'photos', need: 40, fx: { crit: 0.05, photo: 0.3 } as FxTable },
+  geo_battery: { stat: 'parkLevel', need: 3, fx: { energy: 0.2, hp: -0.05 } as FxTable },
+  field_journal: { stat: 'albumSeen', need: 10, fx: { xp: 0.15 } as FxTable },
+  obsidian_amulet: { stat: 'deepest', need: 5, fx: { atk: 0.14, def: -0.1 } as FxTable },
+  fossil_shell: { stat: 'incidents', need: 5, fx: { def: 0.2, aps: -0.06 } as FxTable },
+  raptor_feather: { stat: 'threeStars', need: 3, fx: { aps: 0.1, hp: -0.08 } as FxTable },
+  amber_tear: { stat: 'hatched', need: 3, fx: { heal: 0.25, energy: 0.05 } as FxTable },
+  field_canteen: { stat: 'rescues', need: 120, fx: { thrift: 0.5, hp: 0.05 } as FxTable },
+  genetic_prism: { stat: 'speciesInPark', need: 8, fx: { dna: 0.15, funds: -0.05 } as FxTable },
+  dig_trowel: { stat: 'camps', need: 2, fx: { fossil: 0.25 } as FxTable },
+} as const
+
+/** (L4·15) Crías acompañantes: efecto, y si solo rinde en el agua. `scale`: tamaño de cría entrenada; `room`: px que ocupa en la fila. */
+export const PETS = {
+  compsognathus: { fx: { funds: 0.08 } as FxTable, waterOnly: false, scale: 0.6, room: 34 },
+  protoceratops: { fx: { def: 0.08 } as FxTable, waterOnly: false, scale: 0.55, room: 38 },
+  dimorphodon: { fx: { radar: 0.1 } as FxTable, waterOnly: false, scale: 0.6, room: 34 },
+  archelon: { fx: { dna: 0.1 } as FxTable, waterOnly: true, scale: 0.45, room: 40 },
 } as const
 
 /** (L3·ajuste) Escuadra a la izquierda y oleada en espera repartida por el lado derecho. */
 export const WAVE_VIEW = {
   /** Frente del escuadrón como fracción del ancho (con margen para el todoterreno a la izquierda). */
   frontRatio: 0.28,
-  frontMin: 358,
-  frontMax: 400,
+  frontMin: 392,
+  frontMax: 430,
   /** Punto de combate respecto al frente y distancia de ahí al primer dinosaurio en espera (a 1280 px). */
   fightOffset: 90,
   firstGap: 170,

@@ -1,11 +1,13 @@
 import { fill, ooval, orect, ostroke, otri, oval, stroke, tri } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, type Ctx2D } from './sprites/pixelArt'
+import type { DroneMode, RelicId } from '../game/crew/FieldCrew'
 
 /**
  * Iconos de la Tableta de Campo y del HUD en pixel art 16x16 con contorno (sustituyen a los emojis,
  * que cambian según el sistema y rompen la estética). Se generan una vez y se sirven como data URL.
  */
 export type IconId =
+  | `relic_${RelicId}` | `drone_${DroneMode}` | 'overcharge' | 'repairkit' | 'turret' | 'vehicle'
   | 'map' | 'team' | 'park' | 'lab' | 'album' | 'settings' | 'tablet'
   | 'funds' | 'dna' | 'egg' | 'leader' | 'timer' | 'flame' | 'expedition' | 'rotate'
   | 'lock_closed' | 'lock_open' | 'camera' | 'fence' | 'trophy' | 'card'
@@ -445,6 +447,147 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
     fill(ctx, 9, 10, 7, 1, '#7dd3fc')
     for (const [x, y] of [[10, 8], [14, 8], [10, 12], [14, 12]] as const) px(ctx, x, y, '#e0f2fe')
   },
+  // ---- (L4·14) reliquias de expedición
+  relic_amber_compass: (ctx) => {
+    ooval(ctx, 8, 9, 6, 6, '#d97706')
+    oval(ctx, 8, 9, 4, 4, '#fef3c7')
+    orect(ctx, 7, 1, 2, 2, '#fbbf24')
+    tri(ctx, 11, 6, 7, 8, 9, 10, '#dc2626')
+    tri(ctx, 5, 12, 7, 8, 9, 10, '#334155')
+  },
+  relic_ultrasonic_whistle: (ctx) => {
+    ooval(ctx, 5, 10, 4, 4, '#94a3b8')
+    orect(ctx, 6, 6, 8, 3, '#cbd5e1')
+    oval(ctx, 5, 10, 2, 2, '#1e293b')
+    fill(ctx, 9, 6, 2, 1, '#1e293b')
+    for (const [x, y] of [[12, 2], [14, 3], [9, 3]] as const) px(ctx, x, y, '#a78bfa')
+    px(ctx, 2, 5, '#f59e0b')
+  },
+  relic_polarized_lens: (ctx) => {
+    ooval(ctx, 7, 7, 6, 6, '#334155')
+    oval(ctx, 7, 7, 4, 4, '#a78bfa')
+    tri(ctx, 3, 9, 7, 11, 10, 5, '#22d3ee')
+    fill(ctx, 5, 4, 2, 2, '#ecfeff')
+    orect(ctx, 12, 12, 3, 3, '#92400e')
+  },
+  relic_geo_battery: (ctx) => {
+    orect(ctx, 3, 4, 10, 11, '#44403c')
+    orect(ctx, 6, 1, 4, 2, '#a8a29e')
+    fill(ctx, 4, 10, 8, 4, '#ea580c')
+    fill(ctx, 4, 9, 3, 1, '#fb923c')
+    fill(ctx, 9, 8, 3, 2, '#fb923c')
+    fill(ctx, 7, 5, 2, 4, '#fde047')
+    px(ctx, 6, 8, '#fde047')
+  },
+  relic_field_journal: (ctx) => {
+    orect(ctx, 2, 2, 11, 13, '#78350f')
+    fill(ctx, 4, 3, 8, 11, '#fef3c7')
+    for (const y of [5, 7, 9]) fill(ctx, 5, y, 6, 1, '#a8a29e')
+    fill(ctx, 10, 2, 2, 6, '#dc2626')
+    ostroke(ctx, 14, 5, 9, 12, 1, '#f59e0b')
+  },
+  relic_obsidian_amulet: (ctx) => {
+    ostroke(ctx, 3, 1, 8, 6, 1, '#d6c08f')
+    ostroke(ctx, 13, 1, 8, 6, 1, '#d6c08f')
+    otri(ctx, 3, 8, 13, 8, 8, 15, '#1c1917')
+    tri(ctx, 5, 9, 8, 9, 8, 13, '#57534e')
+    fill(ctx, 7, 7, 2, 2, '#f97316')
+  },
+  relic_fossil_shell: (ctx) => {
+    ooval(ctx, 8, 10, 7, 5, '#d6c08f', 12)
+    for (const x of [4, 8, 12]) fill(ctx, x, 7, 1, 5, '#8b7349')
+    fill(ctx, 2, 10, 13, 1, '#8b7349')
+    fill(ctx, 5, 6, 3, 1, '#f5efe0')
+    orect(ctx, 1, 13, 14, 1, '#a3895b')
+  },
+  relic_raptor_feather: (ctx) => {
+    ostroke(ctx, 3, 14, 12, 3, 5, '#0e7490')
+    stroke(ctx, 5, 12, 12, 3, 2, '#22d3ee')
+    stroke(ctx, 2, 15, 12, 3, 1, '#fef3c7')
+    px(ctx, 12, 2, '#f59e0b')
+    fill(ctx, 8, 10, 2, 1, '#1a2421')
+  },
+  relic_amber_tear: (ctx) => {
+    otri(ctx, 8, 1, 4, 9, 12, 9, '#f59e0b')
+    ooval(ctx, 8, 10, 5, 5, '#f59e0b')
+    tri(ctx, 8, 3, 5, 9, 11, 9, '#f59e0b')
+    fill(ctx, 5, 8, 2, 4, '#fef3c7')
+    fill(ctx, 8, 10, 3, 1, '#7c2d12')
+    px(ctx, 9, 9, '#7c2d12')
+  },
+  relic_field_canteen: (ctx) => {
+    orect(ctx, 6, 1, 4, 3, '#a8a29e')
+    ooval(ctx, 8, 9, 6, 6, '#4d7c0f')
+    oval(ctx, 7, 7, 3, 2, '#84cc16')
+    fill(ctx, 2, 9, 13, 2, '#78350f')
+    fill(ctx, 7, 9, 2, 2, '#fbbf24')
+  },
+  relic_genetic_prism: (ctx) => {
+    otri(ctx, 8, 2, 2, 13, 14, 13, '#e0f2fe')
+    tri(ctx, 8, 5, 5, 12, 8, 12, '#a78bfa')
+    tri(ctx, 8, 5, 8, 12, 11, 12, '#4ade80')
+    fill(ctx, 13, 8, 3, 1, '#f472b6')
+    fill(ctx, 13, 10, 3, 1, '#fde047')
+    fill(ctx, 0, 9, 4, 1, '#ffffff')
+  },
+  relic_dig_trowel: (ctx) => {
+    otri(ctx, 1, 15, 2, 7, 9, 13, '#cbd5e1')
+    tri(ctx, 3, 13, 3, 9, 6, 11, '#f8fafc')
+    ostroke(ctx, 7, 9, 9, 7, 1, '#64748b')
+    ostroke(ctx, 10, 6, 13, 3, 3, '#b45309')
+    px(ctx, 13, 2, '#fbbf24')
+  },
+  // ---- (L4·16–19) dron, vehículo e insumos rápidos
+  drone_scan: (ctx) => droneIcon(ctx, '#38bdf8'),
+  drone_photo: (ctx) => droneIcon(ctx, '#fde047'),
+  drone_medic: (ctx) => droneIcon(ctx, '#34d399'),
+  overcharge: (ctx) => {
+    orect(ctx, 2, 4, 11, 9, '#334155')
+    orect(ctx, 14, 7, 1, 3, '#94a3b8')
+    fill(ctx, 3, 5, 9, 7, '#ca8a04')
+    tri(ctx, 9, 4, 5, 9, 8, 9, '#fef9c3')
+    tri(ctx, 6, 13, 10, 8, 7, 8, '#fef9c3')
+  },
+  repairkit: (ctx) => {
+    orect(ctx, 5, 2, 6, 3, '#64748b')
+    orect(ctx, 1, 5, 14, 9, '#dc2626')
+    fill(ctx, 1, 9, 14, 1, '#7f1d1d')
+    orect(ctx, 6, 8, 4, 3, '#f8fafc')
+    fill(ctx, 2, 6, 12, 1, '#fca5a5')
+  },
+  turret: (ctx) => {
+    ostroke(ctx, 7, 9, 3, 14, 1, '#94a3b8')
+    ostroke(ctx, 7, 9, 11, 14, 1, '#94a3b8')
+    orect(ctx, 3, 4, 7, 5, '#059669')
+    fill(ctx, 4, 5, 5, 1, '#6ee7b7')
+    otri(ctx, 9, 6, 14, 2, 14, 11, '#cbd5e1')
+    fill(ctx, 5, 1, 1, 3, '#cbd5e1')
+    px(ctx, 5, 0, '#fde047')
+  },
+  vehicle: (ctx) => {
+    orect(ctx, 2, 3, 8, 1, '#6b7a3a')
+    fill(ctx, 2, 4, 1, 4, '#52525b')
+    ostroke(ctx, 9, 4, 11, 7, 1, '#7dd3fc')
+    orect(ctx, 1, 8, 14, 4, '#d8bd84')
+    fill(ctx, 1, 10, 14, 1, '#f59e0b')
+    for (const x of [4, 12]) {
+      ooval(ctx, x, 13, 2, 2, '#1f2027')
+      px(ctx, x, 13, '#d6d3d1')
+    }
+  },
+}
+
+/** (L4·16) Dron visto de frente con el LED del módulo. */
+function droneIcon(ctx: Ctx2D, led: string): void {
+  fill(ctx, 0, 4, 6, 1, '#cbd5e1')
+  fill(ctx, 10, 4, 6, 1, '#cbd5e1')
+  ostroke(ctx, 3, 6, 12, 6, 1, '#64748b')
+  orect(ctx, 5, 5, 6, 4, '#334155')
+  fill(ctx, 6, 7, 4, 1, led)
+  ooval(ctx, 8, 11, 2, 1, '#0f172a')
+  px(ctx, 8, 11, led)
+  px(ctx, 6, 14, led)
+  px(ctx, 10, 14, led)
 }
 
 const cache = new Map<IconId, string>()

@@ -14,13 +14,13 @@ export function resourcesBlock(world: GameWorld): { root: HTMLElement; update: (
   let last = ''
   const update = (): void => {
     const r = world.resources
-    const key = `${r.rations}|${r.wood}|${r.stone}`
+    const key = `${r.rations}|${r.wood}|${r.stone}|${world.rationCap}`
     if (key !== last) {
       last = key
-      setText(line, t('ui.res.line', { r: r.rations, w: r.wood, s: r.stone }))
+      setText(line, t('ui.res.line', { r: r.rations, max: world.rationCap, w: r.wood, s: r.stone }))
     }
     warn.hidden = r.rations > 0
-    setDisabled(buy, world.funds < RESOURCES.buyCost)
+    setDisabled(buy, world.funds < RESOURCES.buyCost || r.rations >= world.rationCap)
   }
   update()
   return { root, update }

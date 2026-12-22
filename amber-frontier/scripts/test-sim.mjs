@@ -34,6 +34,7 @@ const MODULES = [
   'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/game/audio/ProceduralLofi', 'shared/ipc',
   'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat',
   'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
+  'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -527,6 +528,221 @@ section('Combate táctico: afinidades, estados, eventos, dúo, fiebre, domo y re
   }
 }
 
+// ---------------------------------------------------------------- Lista 4, Fase 2
+section('Sexto especialista, reliquias, mascota, dron, vehículo, maestría e insumos')
+{
+  const { SPECIALIST_IDS, RELIC_IDS, RELICS, PETS, PET_IDS, VEHICLES, TURRET, SPECIALIST } = m
+  const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b))
+  const expedition = (seed, level = 5, stage = 2) => {
+    const w = newWorld(seed)
+    w.skipOnboarding()
+    w.setMode('expedition')
+    const x = w.expedition
+    x.state.biome = 'fern_valley'
+    x.state.level.fern_valley = level
+    x.restart(stage)
+    x.windows = true
+    w.update(0.03)
+    return { w, x }
+  }
+  /** Avanza el mundo hasta tener un dinosaurio delante al que no se puede someter todavía. */
+  const engage = (w, x) => {
+    for (let i = 0; i < 4000 && !(x.hasEvent && x.event.kind === 'encounter' && x.event.active); i++) w.update(0.05)
+    x.event.maxHp = 1e9
+    x.event.hp = 1e9
+    x.squad.stats.maxHp = 1e9
+    x.squad.hp = 1e9
+    return x.hasEvent && x.event.active
+  }
+
+  // 11: seis especialistas y migración al 60 % del nivel medio.
+  {
+    check('seis especialistas con la Bio-Ingeniera al final', SPECIALIST_IDS.length === 6 && SPECIALIST_IDS[5] === 'engineer' && m.SPECIALIST_COLOR.engineer === '#34d399')
+    const w = newWorld(5)
+    for (const id of SPECIALIST_IDS) w.team.member(id).level = 30
+    const old = JSON.parse(saveText(w))
+    delete old.team.members.engineer
+    delete old.crew
+    const g = parseSaveText(JSON.stringify(old))
+    check('partida de cinco: se une al 60 % del nivel medio', g !== null && g.team.members.engineer.level === 18 && g.team.members.tracker.level === 30, String(g?.team.members.engineer?.level))
+    check('partida sin preparativos: valores iniciales', g !== null && g.crew.vehicle === 0 && g.crew.relics.length === 0 && g.crew.drone === 'scan' && g.crew.pet === null)
+  }
+
+  // 12: torreta y pasivas.
+  {
+    const { w, x } = expedition(11)
+    engage(w, x)
+    const hp0 = x.event.hp
+    w.team.member('engineer').energy = 100
+    check('la habilidad despliega la torreta', w.useAbility('engineer') && x.squad.turret === TURRET.seconds)
+    let pulses = 0
+    let overcharged = false
+    for (let i = 0; i < 400; i++) {
+      const before = x.squad.turretT
+      w.update(0.05)
+      x.squad.hp = x.squad.stats.maxHp
+      if (x.squad.turretT > before) pulses++
+      if (x.event.status.static > 0) overcharged = true
+      if (i === 100) check('la torreta sigue a los 5 s', x.squad.turret > 0)
+    }
+    const expected = TURRET.seconds / TURRET.every
+    check('dispara a su cadencia, sobrecarga y se pliega', pulses >= expected - 3 && pulses <= expected + 1 && overcharged && x.squad.turret === 0 && x.event.hp < hp0, `${pulses} pulsos`)
+    check('cercas un 15 % más baratas', w.fenceCost(1) === Math.ceil(m.fenceUpgradeCost(1) * 0.85))
+    check('suministros +10 %', near(w.park.supplyMult, 1.1))
+  }
+
+  // 13: sinergias y maniobras.
+  {
+    check('maniobras propias', m.comboOf('engineer', 'ranger') === 'smart_mesh' && m.comboOf('paleontologist', 'engineer') === 'laser_scan')
+    const w = newWorld(3)
+    const before = w.fossilBonus
+    for (const id of ['engineer', 'paleontologist']) w.team.member(id).level = 40
+    check('Escáner Láser: +10 % de fósiles', near(w.fossilBonus - before, before > 0 ? 0 : 0.1) || near(w.fossilBonus, 0.1), `${before} → ${w.fossilBonus}`)
+  }
+
+  // 14: reliquias.
+  {
+    const w = newWorld(3)
+    check('12 reliquias y ninguna de entrada', RELIC_IDS.length === 12 && w.crew.relics.length === 0)
+    check('no se equipa lo que no se tiene', !w.toggleRelic('amber_compass') && w.crew.slots.every((s) => s === null))
+    const stats = { ...w.stats }
+    for (const id of RELIC_IDS) stats[RELICS[id].stat] = Math.max(stats[RELICS[id].stat], RELICS[id].need)
+    let n = 0
+    while (m.unlockRelic(w.crew, stats) !== null) n++
+    check('los hitos las desbloquean una a una', n === 12 && w.crew.relics.length === 12)
+    const funds = w.funds
+    for (const id of RELIC_IDS.slice(0, 4)) w.toggleRelic(id)
+    check('tres ranuras: la cuarta releva a la más antigua y no cuesta', w.crew.slots.join() === RELIC_IDS.slice(1, 4).join() && w.funds === funds, w.crew.slots.join())
+    for (const id of [...w.crew.slots]) if (id) w.toggleRelic(id)
+    w.toggleRelic('obsidian_amulet')
+    check('el efecto llega al equipo', near(w.crewFx.atk, 0.14) && near(w.crewFx.def, -0.1), JSON.stringify(w.crewFx))
+    const g = parseSaveText(saveText(w))
+    check('las reliquias sobreviven al guardado', g.crew.relics.length === 12 && g.crew.slots.includes('obsidian_amulet'))
+  }
+
+  // 15: mascota.
+  {
+    const { w, x } = expedition(9)
+    check('sin rescate no hay cría', PET_IDS.every((id) => !w.petAvailable(id)) && !w.setPet('archelon'))
+    for (const id of PET_IDS) w.album.state.entries[id].rescued = 1
+    check('elegible tras el rescate', w.setPet('compsognathus') && near(w.crewFx.funds, 0.08))
+    w.setPet('archelon')
+    const dry = w.crewFx.dna
+    x.state.biome = 'coral_lagoon'
+    w.setPet('archelon')
+    check('Archelon solo rinde en el agua', dry === 0 && near(w.crewFx.dna, 0.1), `${dry} / ${w.crewFx.dna}`)
+  }
+
+  // 16: módulos del dron.
+  {
+    const count = (mode) => {
+      const { w, x } = expedition(21)
+      engage(w, x)
+      x.drone = mode
+      const seen = []
+      for (let i = 0; i < 640; i++) {
+        x.squad.hp = x.squad.stats.maxHp / 2
+        for (const o of x.update(0.05, w.powers)) if (o.type === 'drone') seen.push(o.mode)
+      }
+      return seen
+    }
+    const photo = count('photo')
+    const medic = count('medic')
+    check('dron: foto cada 14 s y cura cada 15 s', photo.length === 2 && photo.every((k) => k === 'photo') && medic.length === 2 && medic.every((k) => k === 'medic') && count('scan').length === 0 && count(null).length === 0, `${photo} / ${medic}`)
+  }
+
+  // 17: vehículo y raciones.
+  {
+    const w = newWorld(3)
+    const cap0 = w.rationCap
+    w.resources.wood = 0
+    w.resources.stone = 0
+    check('sin material no hay mejora', w.upgradeVehicle() === 'materials' && w.crew.vehicle === 0)
+    w.resources.wood = 1000
+    w.resources.stone = 1000
+    const r = VEHICLES.upgrades.map(() => w.upgradeVehicle())
+    const spent = VEHICLES.upgrades.reduce((a, u) => a + u.wood, 0)
+    check('tres niveles, +20 raciones cada uno', r.every((k) => k === 'ok') && w.upgradeVehicle() === 'max' && w.rationCap === cap0 + 60 && w.resources.wood === 1000 - spent, `${r} ${w.rationCap}`)
+    check('sonda de fósiles al nivel 3', near(w.crewFx.fossil, VEHICLES.probeFossil))
+    w.funds = 1e9
+    w.resources.rations = w.rationCap - 1
+    w.buyRations()
+    check('comprar respeta el tope', w.resources.rations === w.rationCap && w.buyRations() === 'max')
+  }
+
+  // 18: maestría.
+  {
+    check('rangos en 25, 50 y 75', [24, 25, 49, 50, 74, 75, 80].map(m.specialistRank).join() === '0,1,1,2,2,3,3')
+    const member = newWorld(1).team.member('vet')
+    member.level = SPECIALIST.masteryLevels[2]
+    check('+5 % por rango', near(m.rankBonus(member), 1.15))
+  }
+
+  // 19: insumos rápidos.
+  {
+    const { w, x } = expedition(13)
+    engage(w, x)
+    const sq = x.squad
+    sq.autoUltimate = false
+    sq.energy = 10
+    check('sin existencias no hay uso', !w.useQuick('battery'))
+    w.supplies.battery = 2
+    w.supplies.repair = 3
+    check('batería: +40 % al instante', w.useQuick('battery') && near(sq.energy, 50) && w.supplies.battery === 1, String(sq.energy))
+    sq.hp = sq.stats.maxHp * 0.2
+    check('kit: +30 % de vida', w.useQuick('repair') && near(sq.hp, sq.stats.maxHp * 0.5) && w.supplies.repair === 2)
+    sq.hp = sq.stats.maxHp
+    check('no se gasta con la vida llena', !w.useQuick('repair') && w.supplies.repair === 2)
+    // Automático: solo ante un Jefe y si está activado.
+    x.autoQuick = { battery: false, repair: true }
+    const drain = (boss) => {
+      x.event.boss = boss
+      sq.quickCd = 0
+      const n = w.supplies.repair
+      for (let i = 0; i < 20; i++) {
+        sq.hp = sq.stats.maxHp * 0.3
+        x.update(0.05, w.powers)
+      }
+      return n - w.supplies.repair
+    }
+    const normal = drain(false)
+    const boss = drain(true)
+    x.autoQuick = { battery: false, repair: false }
+    check('auto-uso solo ante Jefes, con espera y si se activa', normal === 0 && boss === 1 && drain(true) === 0, `${normal} / ${boss}`)
+  }
+
+  // 20: la fila de seis cabe con mascota y vehículo a cualquier ancho.
+  {
+    const w = newWorld(3)
+    for (const id of PET_IDS) w.album.state.entries[id].rescued = 1
+    const bad = []
+    for (const width of [1100, 1280, 1600, 1920, 2560]) for (const pet of [null, ...PET_IDS]) {
+      w.resize(width)
+      w.update(0.05)
+      w.setPet(pet)
+      const left = w.vehicleX - m.VEHICLE_GAP - m.FIELD_PROPS.jeep.w
+      const gap = w.specialistX(4) - w.specialistX(5)
+      if (width >= 1280 && left < -2) bad.push(`${width}/${pet}: vehículo en ${Math.round(left)}`)
+      if (gap < m.TEAM_LAYOUT.spacingMin - 1) bad.push(`${width}/${pet}: fila a ${gap}`)
+      if (pet && !(w.petX < w.specialistX(5) && w.petX > w.vehicleX - m.VEHICLE_GAP)) bad.push(`${width}/${pet}: mascota en ${w.petX}`)
+    }
+    check('equipo, mascota y vehículo caben sin pisarse', bad.length === 0, bad.join('; '))
+  }
+
+  // Sección dañada: nunca lanza y vuelve a valores válidos.
+  {
+    const w = newWorld(3)
+    const junk = JSON.parse(saveText(w))
+    const bads = [null, 7, 'x', [], { relics: 'a', slots: 9, pet: 'gato', drone: {}, vehicle: 'z', auto: 4 }, { relics: ['nada', 'amber_compass'], slots: ['amber_compass', 'amber_compass', 'nada'], vehicle: 99, auto: { battery: 'sí' } }]
+    const ok = bads.every((bad) => {
+      junk.crew = bad
+      const c = parseSaveText(JSON.stringify(junk))?.crew
+      return c && c.slots.length === 3 && c.vehicle >= 0 && c.vehicle <= 3 && c.pet === null && c.drone === 'scan' && typeof c.auto.battery === 'boolean' && c.slots.filter((s) => s === 'amber_compass').length <= 1
+    })
+    check('sección de preparativos dañada: se sanea', ok)
+  }
+}
+
 // ---------------------------------------------------------------- 8. textos dinámicos
 section('8. Textos con clave numérica o de catálogo (5 idiomas)')
 {
@@ -544,6 +760,11 @@ section('8. Textos con clave numérica o de catálogo (5 idiomas)')
     'modos de disparo': m.SPECIALIST_IDS.flatMap((s) => m.STANCES.flatMap((x) => [`stance.${s}.${x}.name`, `stance.${s}.${x}.hint`])),
     'estados alterados': m.STATUS_IDS.map((k) => `status.${k}`),
     'eventos de oleada': [...m.WAVE_EVENT_KINDS, 'fever'].flatMap((k) => [`wave.${k}.name`, `wave.${k}.text`]),
+    'reliquias': [...m.RELIC_IDS.flatMap((k) => [`relic.${k}.name`, `relic.${k}.fx`]), ...new Set(m.RELIC_IDS.map((k) => `relic.goal.${m.RELICS[k].stat}`))],
+    'mascotas y dron': [...m.PET_IDS.map((k) => `pet.${k}.fx`), ...m.DRONE_MODES.flatMap((k) => [`drone.${k}.name`, `drone.${k}.hint`])],
+    'vehículo y rangos': [...upTo(m.VEHICLES.upgrades.length, (n) => `vehicle.level.${n}`), ...upTo(m.SPECIALIST.masteryLevels.length, (n) => `rank.${n}`)],
+    'sinergias y sus diálogos': [...m.SYNERGIES.flatMap((s) => [`synergy.${s.id}.name`, `synergy.${s.id}.fx`]), ...['mesh', 'laser'].flatMap((k) => upTo(m.SYNERGY.duoLines, (n) => `banter.${k}.${n}`))],
+    'insumos': ['darts', 'lure', 'extraction', 'battery', 'repair'].flatMap((k) => [`ui.supplies.${k}`, `ui.supplies.${k}.hint`]),
     'esqueletos': m.SKELETON_IDS.map((k) => `skeleton.bonus.${m.SKELETON_BONUS[k]}`),
   }
   for (const [name, keys] of Object.entries(families)) {

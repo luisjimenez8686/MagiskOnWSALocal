@@ -218,6 +218,8 @@ export class ParkSystem {
   weatherPenalty = 0
   /** (L3·17) Esqueletos expuestos en el Museo (más VIPs). */
   museum = 0
+  /** (L4·12) Pasiva de la Bio-Ingeniera: producción de suministros. */
+  supplyMult = 1
   /** (L3·23) Festivales: ritmo de cría natural y atractivo nocturno. */
   bondMult = 1
   nightAppealMult = 1
@@ -493,7 +495,7 @@ export class ParkSystem {
 
   /** (6) Producción y consumo por minuto de un suministro (objeto reutilizado: leerlo al momento). */
   supplyRate(k: SupplyId): Readonly<{ prod: number; use: number }> {
-    const prod = SUPPLIES.stationPerMinute * this.state.level
+    const prod = SUPPLIES.stationPerMinute * this.state.level * this.supplyMult
     let use = 0
     for (const id of SPECIES_IDS) {
       const e = this.state.enclosures[id]

@@ -1,5 +1,4 @@
 import { t, type TranslationKey } from '../../i18n'
-import { VEHICLES } from '../../game/config'
 import { PALETTE_COUNT, TOTAL_PALETTES } from '../../game/progression/Wardrobe'
 import { SYNERGIES, synergyLevel, type SynergyId } from '../../game/progression/Synergy'
 import { PALETTES } from '../../render/sprites/SpecialistPaperDoll'
@@ -7,13 +6,14 @@ import { ENERGY, SPECIALIST } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import {
   ABILITY_OF, abilityName, gearName, gearUpgradeCost, GEAR_SLOTS, SPECIALIST_COLOR, SPECIALIST_IDS,
-  specialistName, specialistRole, xpToNext, pendingSpec, type SpecialistId,
+  specialistName, specialistRole, xpToNext, pendingSpec, specialistRank, type SpecialistId,
 } from '../../game/SpecialistSystem'
 import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
 import { portraitImg, specialistPortraitUrl } from '../portraits'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
+import { crewBlock } from '../crewBlock'
 import { tacticsBlock } from '../tactics'
 import { pulseOf, STANCES, type Stance } from '../../game/combat/Affinity'
 import type { TabRender } from '../types'
@@ -53,11 +53,13 @@ export const renderTeamTab: TabRender = (root, { world }) => {
   root.append(tac.root)
   equipEls.push(tac.root)
 
-  // (F5·42–43) Vehículos, sinergias de pareja y diálogos.
+  // (L4·14–17) Reliquias, cría acompañante, dron y vehículo.
+  const gearUp = crewBlock(world)
+  root.append(gearUp.root)
+  equipEls.push(gearUp.root)
+
+  // (F5·43) Sinergias de pareja y diálogos.
   const crew = section(t('ui.crew.title'), 'expedition')
-  const jeepLine = el('div', 'tb-small')
-  const droneLine = el('div', 'tb-small')
-  crew.append(jeepLine, droneLine)
   const synLines: { node: HTMLDivElement; a: SpecialistId; b: SpecialistId; id: SynergyId }[] = []
   for (const s of SYNERGIES) {
     const node = el('div', 'tb-small')
@@ -87,7 +89,9 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     const name = el('div', 'tb-strong', specialistName(id))
     name.style.color = `var(--s-${id})`
     const role = el('div', 'tb-muted tb-small')
-    who.append(name, role)
+    // (L4·18) Insignia de maestría: rango actual o el siguiente nivel que la otorga.
+    const rank = el('div', 'tb-small tb-rank')
+    who.append(name, role, rank)
     head.append(who)
     const leaderBtn = button('', () => world.setLeader(id), 'leader', 'tb-icon-btn')
     leaderBtn.title = t('ui.team.makeLeader')
@@ -96,7 +100,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
 
     const xp = bar('#a3e635')
     const energy = bar(SPECIALIST_COLOR[id])
-    const abilityBtn = button(abilityName(ABILITY_OF[id]), () => world.useAbility(id), 'flame')
+    const abilityBtn = button(abilityName(ABILITY_OF[id]), () => world.useAbility(id), id === 'engineer' ? 'turret' : 'flame')
     const energyRow = el('div', 'tb-row')
     energyRow.append(energy.root, abilityBtn)
     card.append(xp.root, energyRow)
@@ -223,6 +227,13 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       const isLeader = team.leader === id
       leaderBtn.classList.toggle('active', isLeader)
       setText(role, `${specialistRole(id)} · ${t('ui.level', { n: m.level })}${isLeader ? ` · ${t('ui.team.leader')}` : ''}`)
+      const rk = specialistRank(m.level)
+      portrait.className = `tb-portrait rank-${rk}`
+      rank.classList.toggle('tb-muted', rk === 0)
+      const need = SPECIALIST.masteryLevels[rk]
+      const now = rk > 0 ? t('ui.rank.now', { name: t(`rank.${rk}` as TranslationKey), p: Math.round(rk * SPECIALIST.masteryPerRank * 100) }) : ''
+      setText(rank, now || (need === undefined ? '' : t('ui.rank.next', { name: t(`rank.${rk + 1}` as TranslationKey), n: need })))
+      rank.title = need === undefined ? '' : t('ui.rank.next', { name: t(`rank.${rk + 1}` as TranslationKey), n: need })
       xp.set(m.level >= SPECIALIST.maxLevel ? 1 : m.xp / xpToNext(m.level))
       energy.set(m.energy / ENERGY.max)
       setDisabled(abilityBtn, !team.isReady(id))
@@ -243,10 +254,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
   }
   setView(wardrobeView)
   return () => {
-    setText(jeepLine, world.hasJeep ? t('ui.crew.jeep') : t('ui.crew.jeepLocked', { n: VEHICLES.jeepParkLevel }))
-    setText(droneLine, world.hasDrone ? t('ui.crew.drone') : t('ui.crew.droneLocked', { n: world.atlas.totalSectors(), max: VEHICLES.droneSectors }))
-    jeepLine.classList.toggle('tb-muted', !world.hasJeep)
-    droneLine.classList.toggle('tb-muted', !world.hasDrone)
+    gearUp.update()
     for (const s of synLines) {
       const lv = synergyLevel(team.state, s.a, s.b)
       setText(s.node, t('ui.crew.synergy', { name: t(`synergy.${s.id}.name`), a: specialistName(s.a), b: specialistName(s.b), lv, fx: t(`synergy.${s.id}.fx`) }))

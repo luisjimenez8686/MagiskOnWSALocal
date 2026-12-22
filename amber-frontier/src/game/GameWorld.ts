@@ -3,6 +3,11 @@ import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
 import { ABYSS, CALF, DESK, DINO_BOX, DUO, FEVER, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS } from './config'
 import { CommentFeed, FESTIVAL_OF_SEASON, isHarshWeather, Monorail, panoramaSubject, stallCost, weatherWelfarePenalty, workshopCost, type CommentContext, type FestivalId, type StallId, type WorkshopId } from './park/Sanctuary'
 import { craftSupply, newSupplies, SUPPLY_IDS as FIELD_SUPPLY_IDS, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
+import {
+  crewFx, newCrew, newCrewFx, PET_IDS, rationCap, toggleRelic, unlockRelic, vehicleCost, type CrewState, type DroneMode, type PetId, type QuickId,
+  type RelicId,
+} from './crew/FieldCrew'
+import { ENGINEER, FIELD_PROPS, PETS, VEHICLE_GAP } from './config'
 import { DEMO_MODE } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
@@ -91,7 +96,7 @@ export type BuyResult = 'ok' | 'funds' | 'max' | 'locked' | 'materials'
 export const DRONE_ALTITUDE = 70
 /** (L3·ajuste) Nombres del destino de la expedición y de los insumos de campo. */
 export const DEST_NAME: Readonly<Record<DestinationKind, TranslationKey>> = { cave: 'dest.cave', nest: 'dest.nest', outpost: 'dest.outpost' }
-const SUPPLY_NAME: Readonly<Record<FieldSupplyId, TranslationKey>> = { darts: 'ui.supplies.darts', lure: 'ui.supplies.lure', extraction: 'ui.supplies.extraction' }
+const SUPPLY_NAME: Readonly<Record<FieldSupplyId, TranslationKey>> = { darts: 'ui.supplies.darts', lure: 'ui.supplies.lure', extraction: 'ui.supplies.extraction', battery: 'ui.supplies.battery', repair: 'ui.supplies.repair' }
 
 const INCIDENT_TITLE: Readonly<Record<IncidentKind, TranslationKey>> = {
   breach: 'toast.incident',
@@ -175,9 +180,12 @@ export class GameWorld {
   readonly lab: LabSystem
   /** (Combate F3) Foco del Escuadrón tras un Pomodoro: segundos restantes. */
   focusLeft = 0
-  private readonly squadBuffs: SquadBuffs = { focus: false, hungry: false, weatherAtk: 0, formation: 'balanced', momentum: 0 }
+  private readonly squadBuffs: SquadBuffs = { focus: false, hungry: false, weatherAtk: 0, formation: 'balanced', momentum: 0, defMult: 0, healMult: 0 }
   /** (L3·5) Insumos de Campo fabricados. */
   supplies: SuppliesState = newSupplies()
+  /** (L4·14–19) Reliquias, mascota, módulo del dron y vehículo; `crewFx` es la suma de sus efectos. */
+  crew: CrewState = newCrew()
+  readonly crewFx = newCrewFx()
   /** Raciones, madera y piedra. */
   resources: ResourceState = newResourceState()
   private readonly offlineKills: Record<SpeciesId, number> = perSpecies(() => 0)
@@ -300,7 +308,27 @@ export class GameWorld {
 
   /** x (centro) del especialista en la posición `slot` de la fila (0 = líder, delante). */
   specialistX(slot: number): number {
-    return this.expedition.teamFrontX - slot * TEAM_LAYOUT.spacing
+    return this.expedition.teamFrontX - Math.round(slot * this.teamSpacing)
+  }
+
+  /** (L4·20) Separación de la fila: se compacta para que quepan los 6, la mascota y el vehículo. */
+  get teamSpacing(): number {
+    const room = this.expedition.teamFrontX - VEHICLE_GAP - FIELD_PROPS.jeep.w - this.petRoom
+    return Math.max(TEAM_LAYOUT.spacingMin, Math.min(TEAM_LAYOUT.spacing, room / (SPECIALIST_IDS.length - 1)))
+  }
+
+  private get petRoom(): number {
+    return this.crew.pet === null ? 0 : PETS[this.crew.pet].room
+  }
+
+  /** (L4·15) Centro de la mascota: entre el último de la fila y el vehículo. */
+  get petX(): number {
+    return this.specialistX(SPECIALIST_IDS.length - 1) - TEAM_LAYOUT.hitWidth / 2 - Math.round(this.petRoom / 2) - 4
+  }
+
+  /** (L4·20) Punto de referencia del vehículo (la mascota camina delante de él). */
+  get vehicleX(): number {
+    return this.specialistX(SPECIALIST_IDS.length - 1) - this.petRoom
   }
 
   /** Centro de un dinosaurio del evento de expedición (y hacia arriba desde el suelo). */
@@ -358,6 +386,15 @@ export class GameWorld {
     this.uniques.applyCombat(pb)
     // (L3·9) Esqueletos completos de ataque.
     pb.atk += this.lab.skeletonBonus('atk') + this.treeFx.damage
+    // (L4·13–15) Reliquias, mascota y Malla Inteligente.
+    const c = this.crewFx
+    pb.atk += c.atk
+    pb.hp += c.hp
+    pb.crit += c.crit
+    pb.aps += c.aps
+    pb.energy += c.energy
+    this.squadBuffs.defMult = c.def + (synergyLevel(this.team.state, 'engineer', 'ranger') > 0 ? SYNERGY.meshDef : 0)
+    this.squadBuffs.healMult = c.heal
     this.squadBuffs.formation = this.expedition.state.formation
     this.squadBuffs.momentum = this.expedition.state.momentum
     computeSquad(this.team.state, pb, this.squadBuffs, sq.stats)
@@ -614,12 +651,13 @@ export class GameWorld {
     p.paleontologist = this.team.power('paleontologist')
     p.findMult = this.team.findMult
     p.photoMult = this.team.fundsMult
-    p.fossilMult = this.worldEvents.fossilMult
+    p.fossilMult = this.worldEvents.fossilMult * (1 + this.fossilBonus)
     p.calmMult = 1 + PRESTIGE.calmPerPatent * this.prestige.patents
   }
 
   private everySecond(now: number): void {
     this.expedition.squad.perf.second()
+    this.crewSecond()
     // (L2·46) Tiers visuales desbloqueados: el mejor equipo alcanzado por cada especialista.
     for (const id of SPECIALIST_IDS) {
       const g = this.team.member(id).gear
@@ -819,6 +857,8 @@ export class GameWorld {
     this.expedition.state.riftOpen = true
     this.endgame.tree.freeRespec = true
     this.endgame.weekly.active = false
+    // (L4·14–17) Reliquias, mascota y dron se conservan; el vehículo se vuelve a equipar.
+    this.crew.vehicle = 0
     this.applyWeatherFx()
     computeReputation(this.park, this.album.state, this.reputation)
     this.toasts.push(t('toast.newReserve', { n: this.prestige.count }), t('toast.patents', { n: gained }), '#c084fc', 7)
@@ -907,7 +947,7 @@ export class GameWorld {
           const bright = this.genome.has(o.species, 'bright') ? 1 + GENOME.bright : 1
           const moment = momentOf(o.pose, this.weather.raining, SPECIES[o.species].diet === 'swimmer')
           const stars = photoStars(moment, this.goldenLight, o.rare)
-          const value = Math.round(o.value * this.sundayMult * (1 + this.streak.bonus) * bright * (1 + PHOTO_STARS.bonusPerStar * (stars - 1)))
+          const value = Math.round(o.value * this.sundayMult * (1 + this.streak.bonus) * bright * (1 + this.crewFx.photo) * (1 + PHOTO_STARS.bonusPerStar * (stars - 1)))
           this.earn(value)
           const isNew = this.album.photo(o.species, value, moment, stars)
           // (L3·26/32) Archivo y encargo de Mar Arce: un Alfa (Élite o Apex) fotografiado bajo la lluvia.
@@ -974,7 +1014,7 @@ export class GameWorld {
           const tactic = 1 + formationLoot(es.formation)
           const momentum = 1 + TACTICS.momentumPer * es.momentum
           const extraction = this.supplies.extraction > 0 ? 1 + FIELD_SUPPLIES.extraction.effect : 1
-          const funds = Math.round(o.funds * this.sundayMult * loot * tactic * momentum * (1 + this.streak.bonus) * (1 + this.uniques.bonus('funds')) * (cover ? SYNERGY.coverFunds : 1))
+          const funds = Math.round(o.funds * this.sundayMult * loot * tactic * momentum * (1 + this.streak.bonus) * (1 + this.uniques.bonus('funds')) * (1 + this.crewFx.funds) * (cover ? SYNERGY.coverFunds : 1))
           const dna = Math.max(1, Math.round(o.dna * loot * tactic * extraction * (focus ? 1 + PARK_COMBAT.focusDna : 1) * (1 + this.uniques.bonus('dna')) * (1 + this.fx.dna) * (intact ? 1 + SYNERGY.intactDna : 1)))
           this.expedition.squad.perf.add('dna', o.by, dna)
           if (cover || intact) {
@@ -1035,6 +1075,16 @@ export class GameWorld {
             this.shake.shake('medium')
           }
           this.events.push({ type: 'ability', id: ABILITY_OF[o.b] })
+          break
+        case 'quick':
+          this.quickFeedback(o.id, show)
+          break
+        case 'drone':
+          this.droneSweep = 0
+          if (show && o.mode === 'medic' && o.amount > 0) {
+            this.floats.spawn(t('float.droneMed', { n: formatNumber(o.amount) }), this.droneX, GROUND_Y - 84, '#6ee7b7')
+            this.particles.goldenAura(this.droneX, GROUND_Y - 40, 26, 8)
+          }
           break
         case 'miss':
           if (show) this.floats.spawn(t('float.miss'), o.x, GROUND_Y - 88, '#c4b5fd')
@@ -1222,7 +1272,12 @@ export class GameWorld {
       stone *= this.sundayMult
     }
     const wasHungry = r.rations <= 0
-    r.rations += rations
+    // (L4·17) El vehículo tiene un tope de raciones; lo que ya se llevaba de más no se pierde.
+    if (rations > 0) {
+      const before = r.rations
+      r.rations = Math.max(before, Math.min(this.rationCap, before + rations))
+      rations = r.rations - before
+    }
     r.wood += wood
     r.stone += stone
     if (wasHungry && r.rations > 0) this.refreshSquad()
@@ -1234,6 +1289,7 @@ export class GameWorld {
 
   /** Compra raciones con fondos. */
   buyRations(): BuyResult {
+    if (this.resources.rations >= this.rationCap) return 'max'
     if (!this.spend(RESOURCES.buyCost)) return 'funds'
     this.addResources(RESOURCES.buyAmount, 0, 0, 0, false, true)
     return 'ok'
@@ -1243,8 +1299,9 @@ export class GameWorld {
   private eat(dt: number): void {
     const r = this.resources
     r.eatTimer += dt
-    if (r.eatTimer < RESOURCES.eatEvery) return
-    r.eatTimer -= RESOURCES.eatEvery
+    const every = RESOURCES.eatEvery * (1 + this.crewFx.thrift)
+    if (r.eatTimer < every) return
+    r.eatTimer -= every
     if (r.rations <= 0) return
     r.rations--
     if (r.rations === 0) {
@@ -1313,6 +1370,7 @@ export class GameWorld {
       switch (o.task) {
         case 'feed':
         case 'patrol':
+        case 'repair':
         case 'checkup': {
           if (en) en.welfare = Math.min(100, en.welfare + SAFARI.welfarePerTask)
           const funds = Math.round(SAFARI.fundsPerTask * tier * this.fundsMult)
@@ -1535,9 +1593,19 @@ export class GameWorld {
       else if (s.id === 'bioarchive') fx.dna += lv * SYNERGY.bioarchiveDna
       else if (s.id === 'report') fx.funds += lv * SYNERGY.reportFunds
       else if (s.id === 'rescue') fx.enemyAtk += lv * SYNERGY.rescueEnemyAtk
-      else fx.xp += lv * SYNERGY.fieldXp
+      else if (s.id === 'field') fx.xp += lv * SYNERGY.fieldXp
     }
-    // (F5·42) Todoterreno.
+    // (L4·14–17) Reliquias, mascota, sonda del vehículo y módulo del dron.
+    const c = crewFx(this.crew, b, this.crewFx)
+    fx.funds += c.funds
+    fx.dna += c.dna
+    fx.xp += c.xp
+    this.expedition.radarMult = 1 + c.radar
+    this.expedition.eliteBonus = c.elite
+    this.expedition.drone = this.hasDrone ? this.crew.drone : null
+    this.expedition.autoQuick = this.crew.auto
+    this.park.supplyMult = 1 + ENGINEER.supplyBoost
+    // (F5·42) Motor del vehículo de campo (santuario de nivel 2).
     this.expedition.speedBonus = (this.hasJeep ? VEHICLES.jeepSpeed : 0) + (this.flowActive ? PRODUCTIVITY.flowTrack : 0)
     // (F6·48) Flujo.
     if (this.flowActive) {
@@ -1609,7 +1677,7 @@ export class GameWorld {
 
   private chronicleTimer = 0
 
-  /** (F5·42) Todoterreno de campo (santuario de nivel 2). */
+  /** (F5·42) Motor mejorado del vehículo (santuario de nivel 2): +10 % de velocidad. El vehículo acompaña al equipo desde el principio. */
   get hasJeep(): boolean {
     return this.park.state.level >= VEHICLES.jeepParkLevel
   }
@@ -1625,17 +1693,123 @@ export class GameWorld {
 
   private vehicleSecond(): void {
     if (this.droneSweep < 9) this.droneSweep++
-    if (!this.hasDrone || this.mode !== 'expedition' || !this.expedition.walking) return
+    if (!this.hasDrone || this.crew.drone !== 'scan' || this.mode !== 'expedition' || !this.expedition.walking) return
     this.droneTimer--
     if (this.droneTimer > 0) return
     this.droneTimer = VEHICLES.droneEvery
     this.droneSweep = 0
     this.events.push({ type: 'sonar' })
+    if (this.rng() < VEHICLES.droneClue) this.expedition.revealClue()
     this.handleExpedition(this.expedition.addRadar(VEHICLES.droneRadar))
   }
 
+  // ---------------------------------------------------------------- (L4·14–19) preparativos de la expedición
+
+  /** x del dron (vuela sobre la segunda mitad de la fila). */
+  get droneX(): number {
+    return this.specialistX(0) - 64
+  }
+
+  /** (L4·13/14/17) Hallazgo extra de fósiles y piezas de esqueleto. */
+  get fossilBonus(): number {
+    return this.crewFx.fossil + (synergyLevel(this.team.state, 'engineer', 'paleontologist') > 0 ? SYNERGY.laserFossil : 0)
+  }
+
+  /** (L4·17) Raciones que caben en el vehículo. */
+  get rationCap(): number {
+    return rationCap(this.crew)
+  }
+
+  private crewSecond(): void {
+    const id = unlockRelic(this.crew, this.stats)
+    if (id !== null) {
+      this.toasts.push(t('toast.relic', { name: t(`relic.${id}.name`) }), t('toast.relicText'), '#f59e0b', 6)
+      this.events.push({ type: 'complete' })
+      this.events.push({ type: 'progressChanged' })
+    }
+  }
+
+  /** (L4·14) Equipa o guarda una reliquia (sin coste). */
+  toggleRelic(id: RelicId): boolean {
+    if (!toggleRelic(this.crew, id)) return false
+    this.crewChanged()
+    return true
+  }
+
+  /** (L4·15) ¿Hay ya una cría rescatada de esta especie? */
+  petAvailable(id: PetId): boolean {
+    return this.album.state.entries[id].rescued > 0 || this.park.enclosure(id) !== undefined
+  }
+
+  /** Lleva una cría con el equipo, o la deja en el Parque (null). */
+  setPet(id: PetId | null): boolean {
+    if (id !== null && (!PET_IDS.includes(id) || !this.petAvailable(id))) return false
+    this.crew.pet = id
+    this.crewChanged()
+    return true
+  }
+
+  /** (L4·16) Módulo del dron. */
+  setDroneMode(mode: DroneMode): void {
+    this.crew.drone = mode
+    this.expedition.squad.droneT = 0
+    this.crewChanged()
+  }
+
+  /** (L4·17) Siguiente mejora de chasis del vehículo de campo (Madera y Piedra). */
+  upgradeVehicle(): BuyResult {
+    const cost = vehicleCost(this.crew)
+    if (cost === null) return 'max'
+    if (this.resources.wood < cost.wood || this.resources.stone < cost.stone) return 'materials'
+    this.resources.wood -= cost.wood
+    this.resources.stone -= cost.stone
+    this.crew.vehicle++
+    this.toasts.push(t('toast.vehicle', { n: this.crew.vehicle }), t(`vehicle.level.${this.crew.vehicle}` as TranslationKey), '#fbbf24', 5)
+    this.events.push({ type: 'coin' })
+    this.crewChanged()
+    return 'ok'
+  }
+
+  /** (L4·19) Uso automático de un insumo rápido ante Jefes Apex. */
+  setAutoQuick(id: QuickId, v: boolean): void {
+    this.crew.auto[id] = v
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L4·19) Usa ya una Batería de Sobrecarga o un Kit de Reparación. */
+  useQuick(id: QuickId): boolean {
+    if (!this.expedition.useQuick(id)) return false
+    this.quickFeedback(id, this.mode === 'expedition')
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  private quickFeedback(id: QuickId, show: boolean): void {
+    if (show) {
+      this.floats.spawn(t(id === 'battery' ? 'float.battery' : 'float.repair'), this.specialistX(1), GROUND_Y - 88, id === 'battery' ? '#fde047' : '#6ee7b7', true)
+      this.particles.goldenAura(this.specialistX(2), GROUND_Y - 26, 40, 14)
+    }
+    this.events.push({ type: 'ability', id: id === 'battery' ? 'flare' : 'calmProtocol' })
+  }
+
+  private crewChanged(): void {
+    this.applyWeatherFx()
+    this.events.push({ type: 'click' })
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L4·12) Coste de subir una cerca con el descuento de la Bio-Ingeniera. */
+  fenceCost(fence: number): number {
+    return Math.ceil(fenceUpgradeCost(fence) * (1 - ENGINEER.fenceDiscount))
+  }
+
+  fenceMats(fence: number): { wood: number; stone: number } {
+    const m = fenceMaterials(fence)
+    return { wood: Math.ceil(m.wood * (1 - ENGINEER.fenceDiscount)), stone: Math.ceil(m.stone * (1 - ENGINEER.fenceDiscount)) }
+  }
+
   /** (F5·43) Burbuja de diálogo activa: quién habla, qué línea y cuánto le queda. */
-  readonly banter = { who: 'tracker' as SpecialistId, line: 0, left: 0 }
+  readonly banter = { who: 'tracker' as SpecialistId, line: 0, left: 0, duo: null as 'mesh' | 'laser' | null }
   private banterTimer: number = SYNERGY.banterMin
 
   private banterSecond(): void {
@@ -1648,6 +1822,12 @@ export class GameWorld {
     this.banter.who = who
     this.banter.line = 1 + Math.floor(this.rng() * SYNERGY.banterLines)
     this.banter.left = SYNERGY.banterLife
+    this.banter.duo = null
+    // (L4·13) La Bio-Ingeniera a veces habla con su pareja de sinergia.
+    if (who === 'engineer' && this.rng() < SYNERGY.duoChance) {
+      this.banter.duo = this.rng() < 0.5 ? 'mesh' : 'laser'
+      this.banter.line = 1 + Math.floor(this.rng() * SYNERGY.duoLines)
+    }
   }
 
   /** (F4·34) Construye o mejora el campamento base de un bioma. */
@@ -2011,7 +2191,7 @@ export class GameWorld {
 
   /** (9) Tirada de pieza de esqueleto fósil. */
   private rollSkeleton(chance: number, x: number, show: boolean): void {
-    if (this.rng() >= chance * (1 + this.fx.luck)) return
+    if (this.rng() >= chance * (1 + this.fx.luck + this.fossilBonus)) return
     const d = this.lab.dropPiece()
     if (!d) return
     const name = t(`skeleton.${d.skeleton}`)
@@ -2461,6 +2641,10 @@ export class GameWorld {
         this.expedition.squad.perimeter = COMBAT.perimeterSeconds
         this.handlePark(this.park.secureIncident())
         break
+      case 'turret':
+        // (L4·12) Torreta Bio-Sónica: 14 s de combate delante del equipo.
+        this.expedition.squad.deployTurret(1)
+        break
     }
     this.toasts.push(t(`ability.${ability}.name`), t(`ability.${ability}.text`), SPECIALIST_COLOR[id], 3)
     this.events.push({ type: 'ability', id: ability })
@@ -2477,7 +2661,8 @@ export class GameWorld {
           ? this.park.incident !== null || (this.expedition.hasEvent && e.kind === 'encounter' && e.stress > EXPEDITION.stressSlowdownFrom)
           : id === 'photographer'
             ? this.park.dinoCount > 0 || (e.kind === 'encounter' && e.active)
-            : true
+            // (L4·12) La torreta solo se despliega con un dinosaurio delante.
+            : id === 'engineer' ? this.expedition.hasEvent && e.kind === 'encounter' && e.active : true
       if (useful) this.useAbility(id)
     }
   }
@@ -2547,9 +2732,9 @@ export class GameWorld {
     const e = this.park.enclosure(id)
     if (!e) return 'locked'
     if (e.fence >= 5) return 'max'
-    const mat = fenceMaterials(e.fence)
+    const mat = this.fenceMats(e.fence)
     if (this.resources.wood < mat.wood || this.resources.stone < mat.stone) return 'materials'
-    if (!this.spend(fenceUpgradeCost(e.fence))) return 'funds'
+    if (!this.spend(this.fenceCost(e.fence))) return 'funds'
     this.resources.wood -= mat.wood
     this.resources.stone -= mat.stone
     this.park.upgradeFence(id)
@@ -2909,6 +3094,7 @@ export class GameWorld {
       lab: this.lab.state,
       endgame: this.endgame,
       focusLog: this.focusLog.days,
+      crew: this.crew,
     }
   }
 
@@ -2941,6 +3127,7 @@ export class GameWorld {
     this.lab.state = g.lab
     this.endgame = g.endgame
     this.focusLog.days = g.focusLog
+    this.crew = g.crew
     this.sundayMult = 1
     this.eyeBreak.cancel()
     // (F6·50) Partida de la demo cargada en la versión completa: se transfiere tal cual.

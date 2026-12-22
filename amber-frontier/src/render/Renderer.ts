@@ -1,5 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
-import { COMBAT, DESTINATION, ETHOLOGY, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y } from '../game/config'
+import { COMBAT, DESTINATION, ETHOLOGY, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, TURRET } from '../game/config'
+import type { PetId } from '../game/crew/FieldCrew'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { DestinationArt } from './DestinationArt'
@@ -44,6 +45,11 @@ export interface CleanFrame {
   y: number
 }
 /** (F5·43) Claves de diálogo precalculadas (sin componer cadenas por frame). */
+/** (L4·13) Diálogos a dúo de la Bio-Ingeniera con el Guardabosques y la Paleontóloga. */
+const DUO_KEYS: Readonly<Record<'mesh' | 'laser', readonly TranslationKey[]>> = {
+  mesh: ['banter.mesh.1', 'banter.mesh.2', 'banter.mesh.3'],
+  laser: ['banter.laser.1', 'banter.laser.2', 'banter.laser.3'],
+}
 const BANTER_KEYS: Readonly<Record<SpecialistId, readonly TranslationKey[]>> = (() => {
   const out = {} as Record<SpecialistId, TranslationKey[]>
   for (const id of SPECIALIST_IDS) {
@@ -311,7 +317,7 @@ export class Renderer {
     const ground = biome === 'frost_plateau' ? 'snow' : biome === 'coral_lagoon' && !w.abyss ? 'sand' : 'none'
     const n = w.formation().length
     this.footW = w
-    const wheel = w.hasJeep && biome !== 'coral_lagoon' ? w.specialistX(n - 1) - JEEP_REAR_WHEEL : NaN
+    const wheel = biome !== 'coral_lagoon' ? w.vehicleX - JEEP_REAR_WHEEL : NaN
     this.traces.step(exp.distance, w.time, ground, n, this.footX, wheel, w.terrain.spots)
     this.traces.draw(ctx, exp.distance, w.time, width, w.terrain.spots)
   }
@@ -429,14 +435,18 @@ export class Renderer {
     const gear = gb ? this.gear[gb] : null
     const nightBeams = w.dayNight.phase === 'night' && !underwater
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
-    // (F5·42) Todoterreno detrás del grupo (en tierra firme).
-    if (w.hasJeep && !underwater) {
-      const jx = w.specialistX(order.length - 1)
-      if (nightBeams) this.vehicles.drawJeepLights(ctx, jx)
-      this.vehicles.drawJeep(ctx, jx, w.time, exp.walking)
+    // (F5·42) Todoterreno detrás del grupo; (L2·26) minisubmarino en la Laguna. Acompañan desde el principio.
+    if (underwater) this.vehicles.drawSub(ctx, w.vehicleX, w.time, exp.walking, w.crew.vehicle)
+    else {
+      if (nightBeams) this.vehicles.drawJeepLights(ctx, w.vehicleX, w.crew.vehicle)
+      this.vehicles.drawJeep(ctx, w.vehicleX, w.time, exp.walking, w.crew.vehicle)
     }
-    // (L2·26) Minisubmarino en la Laguna (mismo desbloqueo que el todoterreno).
-    if (w.hasJeep && underwater) this.vehicles.drawSub(ctx, w.specialistX(order.length - 1), w.time, exp.walking)
+    // (L4·12) Torreta Bio-Sónica delante del líder: solo en combate; se despliega y se pliega.
+    const sq = exp.squad
+    if (sq.turret > 0 && fighting) {
+      const rise = Math.min(1, (TURRET.seconds - sq.turret) / TURRET.deploySeconds, sq.turret / TURRET.deploySeconds)
+      this.vehicles.drawTurret(ctx, w.specialistX(0) + TURRET.ahead, rise, rise >= 1 && sq.turretT > TURRET.every - 0.16)
+    }
     for (let i = order.length - 1; i >= 0; i--) {
       const id = order[i]
       if (!id) continue
@@ -483,14 +493,16 @@ export class Renderer {
       if (!full || Math.floor(w.time * 4) % 2 === 0) fill(ctx, x - 8, GROUND_Y + 5, Math.round(16 * m.energy / 100), 1, SPECIALIST_COLOR[id])
       if (i === 0) leaderMark(ctx, x, GROUND_Y - SPEC_FOOT - 4 + (Math.floor(w.time * 2) % 2))
     }
+    // (L4·15) La cría va en primer plano, para que nadie la tape.
+    if (w.crew.pet !== null) this.drawPet(ctx, w, w.crew.pet, underwater)
     if (we.active && we.kind !== 'convoy') this.field.drawWorldEvent(ctx, we, w.time, 0, exp.hasEvent ? e.x : w.specialistX(0) + 40, exp.walking)
     // (F5·42) Dron de reconocimiento sobre el equipo, por debajo de la barra y sin tapar al dinosaurio.
-    if (w.hasDrone && !underwater) this.vehicles.drawDrone(ctx, w.specialistX(0) - 64, w.time, w.droneSweep)
+    if (w.hasDrone && !underwater) this.vehicles.drawDrone(ctx, w.droneX, w.time, w.droneSweep, w.crew.drone)
     // (F5·43) Burbuja de diálogo del que habla.
     const bt = w.banter
     if (bt.left > 0 && w.settings.banter && w.settings.viewMode !== 'focus') {
       const slot = order.indexOf(bt.who)
-      const key = BANTER_KEYS[bt.who][bt.line - 1]
+      const key = (bt.duo === null ? BANTER_KEYS[bt.who] : DUO_KEYS[bt.duo])[bt.line - 1]
       if (slot >= 0 && key) this.vehicles.drawBubble(ctx, t(key), w.specialistX(slot), GROUND_Y - SPEC_FOOT - 8, SPECIALIST_COLOR[bt.who])
     }
     // (L4·8) Domo de Emergencia y (L4·4) micro-meteoritos sobre el escuadrón.
@@ -507,6 +519,27 @@ export class Renderer {
       ctx.strokeStyle = '#ef4444'
       ctx.strokeRect(w.specialistX(0) - 15, GROUND_Y - 56, 30, 56)
     }
+  }
+
+  /** (L4·15) Cría acompañante entre la fila y el vehículo: corre, vuela o nada; las terrestres bucean en una burbuja de aire. */
+  private drawPet(ctx: CanvasRenderingContext2D, w: GameWorld, id: PetId, underwater: boolean): void {
+    const sheet = dinoSheets(id).normal
+    const k = PETS[id].scale
+    const fw = sheet.frameWidth
+    const fh = sheet.frameHeight
+    const h = Math.round(fh * k)
+    const walking = w.expedition.walking
+    const diet = SPECIES[id].diet
+    const anim = walking ? 'walk' : this.cheer > 0 ? 'roar' : 'idle'
+    const row = sheet.rows[anim] ?? sheet.rows['idle'] ?? 0
+    const fps = walking ? 11 : 5
+    const sx = (Math.floor(w.time * fps + 1) % (sheet.frames[anim] ?? 1)) * fw
+    const x = Math.round(w.petX + (walking ? Math.sin(w.time * 2.1) * 2 : 0))
+    let bottom = GROUND_Y + 2
+    if (diet === 'flyer') bottom = Math.round(GROUND_Y - 34 + Math.sin(w.time * 3) * 3)
+    else if (underwater) bottom = Math.round(GROUND_Y - 14 + Math.sin(w.time * 1.8) * 3)
+    FieldArt.drawScaled(ctx, sheet.canvas, sx, row * fh, fw, fh, x, bottom, k, true)
+    if (underwater && diet !== 'swimmer') this.tactical.drawBubble(ctx, x, bottom - h / 2, fw * k + 6, h + 8, w.time)
   }
 
   /** (L3·ajuste) Destino de la expedición al borde derecho (el explorado se desvanece y entra el siguiente). */

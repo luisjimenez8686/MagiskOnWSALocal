@@ -1,10 +1,11 @@
-import { ANCESTRAL, BAIT, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FEVER, FIELD_SUPPLIES, PERFECT_CALM, REPUTATION, STANCE, STATUS, TACTICS, TARGET_LOCK, TEMPERAMENT, WAVE_EVENTS, WAVE_VIEW, DESTINATION } from './config'
+import { ANCESTRAL, BAIT, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FEVER, FIELD_SUPPLIES, PERFECT_CALM, QUICK_USE, REPUTATION, STANCE, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION } from './config'
 import { affinityMult, affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
 import { duoPartner, isDuoLevel, type WaveEventKind } from './combat/WaveEvents'
 import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, Squad, squadDps, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
 import { useSupply, type SuppliesState } from './combat/FieldSupplies'
+import type { DroneMode, QuickId } from './crew/FieldCrew'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
 import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, type BodySize, type Diet, type SpeciesDef, type SpeciesId } from './speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from './demo'
@@ -125,8 +126,14 @@ export interface ExpeditionMods {
 }
 
 /** (L3·2) Maniobras Coordinadas (Definitiva Combinada). */
-export type ComboId = 'seismic_net' | 'sedative_flash' | 'biosonic'
+export type ComboId = 'seismic_net' | 'sedative_flash' | 'biosonic' | 'smart_mesh' | 'laser_scan'
 export function comboOf(a: SpecialistId, b: SpecialistId): ComboId {
+  // (L4·13) Las dos Maniobras propias de la Bio-Ingeniera.
+  if (a === 'engineer' || b === 'engineer') {
+    const other = a === 'engineer' ? b : a
+    if (other === 'ranger') return 'smart_mesh'
+    if (other === 'paleontologist') return 'laser_scan'
+  }
   if (a === 'photographer' || b === 'photographer') return 'sedative_flash'
   if (a === 'vet' || b === 'vet') return 'biosonic'
   return 'seismic_net'
@@ -264,6 +271,9 @@ export type ExpeditionOutcome =
   | { type: 'feverDrop'; funds: number; x: number }
   | { type: 'feverEnd'; won: boolean; species: SpeciesId; funds: number; shards: number; egg: SpeciesId | null; x: number }
   | { type: 'report'; report: TacticalReport }
+  /** (L4·19) Insumo rápido usado solo, y (L4·16) actuación del dron en combate. */
+  | { type: 'quick'; id: QuickId }
+  | { type: 'drone'; mode: DroneMode; amount: number }
 
 export function newExpeditionState(): ExpeditionState {
   return {
@@ -395,6 +405,11 @@ export class ExpeditionSystem {
   weatherEnemyAtk = 0
   /** (F5·42) Velocidad extra entre encuentros (todoterreno). */
   speedBonus = 0
+  /** (L4·14–16) Los fija el mundo: radar y Élites extra, módulo del dron (null = sin dron) y uso automático de insumos. */
+  radarMult = 1
+  eliteBonus = 0
+  drone: DroneMode | null = null
+  autoQuick: Readonly<Record<QuickId, boolean>> = { battery: false, repair: false }
   weatherRare = 0
   /** (L3·2) Pareja del líder para la Maniobra Coordinada y si la sinergia la habilita en cada Definitiva. */
   comboPartner: SpecialistId | null = null
@@ -504,11 +519,39 @@ export class ExpeditionSystem {
     return this.addRadar(CLUES.radarPerClue)
   }
 
+  /** (L4·16) El dron señala una pista nueva delante del equipo. Devuelve si quedaba sitio. */
+  revealClue(): boolean {
+    for (const c of this.clues) {
+      if (c.active) continue
+      c.active = true
+      c.kind = CLUE_KINDS[randInt(this.rng, 0, CLUE_KINDS.length - 1)] ?? 'mud'
+      c.x = this.teamFrontX + 150 + Math.floor(this.rng() * 160)
+      return true
+    }
+    return false
+  }
+
+  /** ¿Hay existencias y sirve de algo usar este insumo ahora? */
+  canQuick(id: QuickId): boolean {
+    const sq = this.squad
+    if (this.supplies === null || this.supplies[id] <= 0 || sq.regroup > 0) return false
+    return id === 'battery' ? sq.energy < COMBAT.energyMax : sq.hp < sq.stats.maxHp
+  }
+
+  /** (L4·19) Batería de Sobrecarga (+40 % de energía) o Kit de Reparación (+30 % de vida). */
+  useQuick(id: QuickId): boolean {
+    const sq = this.squad
+    if (this.supplies === null || !this.canQuick(id) || !useSupply(this.supplies, id)) return false
+    if (id === 'battery') sq.energy = Math.min(COMBAT.energyMax, sq.energy + COMBAT.energyMax * FIELD_SUPPLIES.battery.effect)
+    else sq.heal(FIELD_SUPPLIES.repair.effect, 'engineer', true)
+    return true
+  }
+
   /** Suma al radar de rareza (pistas del suelo y matorrales del terreno). */
   addRadar(amount: number): readonly ExpeditionOutcome[] {
     this.out.length = 0
     const s = this.state
-    s.radar = Math.min(100, s.radar + amount)
+    s.radar = Math.min(100, s.radar + amount * this.radarMult)
     const full = s.radar >= 100
     if (full) {
       s.radar = 0
@@ -701,7 +744,7 @@ export class ExpeditionSystem {
     this.queueLen = Math.min(MAX_QUEUE, enemiesInWave(this.level))
     // (L3·5) Señuelo Acústico: +15 % de aparición de Élites.
     const lure = this.supplies !== null && this.supplies.lure > 0 ? 1 + FIELD_SUPPLIES.lure.effect : 1
-    const chance = Math.min(0.9, (COMBAT.eliteChance[this.state.stage - 1] ?? 0) * lure * this.mods.eliteMult)
+    const chance = Math.min(0.9, (COMBAT.eliteChance[this.state.stage - 1] ?? 0) * lure * this.mods.eliteMult * (1 + this.eliteBonus))
     for (let i = 0; i < this.queueLen; i++) {
       this.queue[i] = this.rollSpecies()
       const elite = this.rng() < chance
@@ -1150,6 +1193,8 @@ export class ExpeditionSystem {
     // Defensa del enemigo: Piel Acorazada; el sedante del Veterinario la reduce.
     const def = (e.affix === 'armored' ? COMBAT.armoredDef : 0) * (e.sedate > 0 ? 1 - COMBAT.sedate : 1)
     dmg *= 1 - def
+    // (L4·11) Arco de Plasma: corta los escudos.
+    if (tactical && id === 'engineer' && e.shield > 0) dmg *= STANCE.plasmaShield
     if (e.shield > 0) {
       // La penetración de escudo (nadadores del Parque) atraviesa parte del daño.
       const through = dmg * st.shieldPen
@@ -1163,8 +1208,8 @@ export class ExpeditionSystem {
     e.hitFlash = 0.07
     sq.perf.add('dmg', id, dmg)
     this.lastHit = id
-    // (L3·4) El Veterinario o el Guardabosques disipan la Nube de Esporas.
-    if (sq.slowed && (id === 'vet' || id === 'ranger')) sq.slowed = false
+    // (L3·4) Medicina de campo, Guardabosques o Bio-Ingeniera disipan la Nube de Esporas.
+    if (sq.slowed && (id === 'vet' || id === 'ranger' || id === 'engineer')) sq.slowed = false
     sq.addEnergy(COMBAT.energyPerHit * (this.waveEvent === 'meteors' ? 1 + WAVE_EVENTS.meteors.perHit : 1))
     const x = Math.round(e.x)
     if (!e.fever) this.afflict(id, tactical, crit, x)
@@ -1195,9 +1240,83 @@ export class ExpeditionSystem {
       case 'paleontologist':
         break
       case 'ranger':
-        if (tactical || crit) st.apply('static', STATUS.staticSeconds)
+        if (tactical || crit) this.overcharge('ranger')
+        break
+      case 'engineer':
+        if (crit) this.overcharge('engineer')
         break
     }
+  }
+
+  /** (L4·3/12) Sobrecarga Estática, con su autor para el monitor. */
+  private overcharge(by: SpecialistId): void {
+    const st = this.event.status
+    if (st.static > 0) return
+    st.apply('static', STATUS.staticSeconds)
+    this.squad.staticBy = by
+  }
+
+  /** (L4·12) Torreta Bio-Sónica: pulsos rápidos que sobrecargan al objetivo. */
+  private tickTurret(e: TrailEvent, dt: number): void {
+    const sq = this.squad
+    if (sq.turret <= 0) return
+    sq.turret = Math.max(0, sq.turret - dt)
+    sq.turretT -= dt
+    if (sq.turretT > 0 || e.hp <= 0) return
+    sq.turretT = Math.max(0, sq.turretT + TURRET.every)
+    const effect = affinityOf(e.species, 'acoustic')
+    let dmg = sq.stats.atk.engineer * TURRET.damage * sq.turretPower * affinityMult(effect)
+    dmg *= 1 - (e.affix === 'armored' ? COMBAT.armoredDef : 0) * (e.sedate > 0 ? 1 - COMBAT.sedate : 1)
+    if (e.shield > 0) {
+      const absorbed = Math.min(e.shield, dmg * (1 - sq.stats.shieldPen))
+      e.shield -= absorbed
+      dmg -= absorbed
+    }
+    e.hp -= dmg
+    e.status.hurt(dmg)
+    e.hitFlash = 0.05
+    this.log.add('acoustic', dmg, effect)
+    sq.perf.add('dmg', 'engineer', dmg)
+    this.lastHit = 'engineer'
+    if (!e.fever) this.overcharge('engineer')
+    const x = Math.round(e.x)
+    sq.fire('turret_pulse', 0, x, 0, false)
+    this.out.push({ type: 'hit', amount: Math.max(1, Math.round(dmg)), crit: false, x, onSquad: false, effect })
+  }
+
+  /** (L4·16) Dron en combate: fotos extra o micro-curación, según su módulo. */
+  private tickDrone(e: TrailEvent, dt: number, p: TeamPowers, x: number): void {
+    const sq = this.squad
+    if (this.drone === null || this.drone === 'scan') return
+    sq.droneT += dt
+    if (this.drone === 'photo') {
+      if (sq.droneT < VEHICLES.dronePhotoEvery) return
+      sq.droneT = 0
+      const value = this.photoValue(e, p, VEHICLES.dronePhotoValue)
+      this.out.push({ type: 'drone', mode: 'photo', amount: value })
+      this.out.push({ type: 'photo', species: e.species, value, pose: e.pose, x, rare: e.rareVariant })
+    } else if (sq.droneT >= VEHICLES.droneMedEvery) {
+      sq.droneT = 0
+      this.out.push({ type: 'drone', mode: 'medic', amount: Math.round(sq.heal(VEHICLES.droneMedHeal, 'engineer', true)) })
+    }
+  }
+
+  /** Valor de una foto del objetivo en curso. */
+  private photoValue(e: TrailEvent, p: TeamPowers, mult: number): number {
+    const poseMult = e.pose === 'roar' ? 1.6 : e.pose === 'eat' ? 1.3 : 1
+    return Math.round(EXPEDITION.photoFundsBase * p.photographer * poseMult * p.photoMult * (1 + (this.level - 1) * 0.15) * rarityMult(e.species) * mult)
+  }
+
+  /** (L4·19) Insumos rápidos automáticos ante un Jefe Apex. */
+  private autoQuickUse(e: TrailEvent, dt: number): void {
+    const sq = this.squad
+    if (sq.quickCd > 0) sq.quickCd -= dt
+    if (!e.boss || sq.quickCd > 0 || sq.hp <= 0) return
+    const id: QuickId | null = this.autoQuick.repair && sq.hp < sq.stats.maxHp * QUICK_USE.repairBelow ? 'repair'
+      : this.autoQuick.battery && sq.energy < COMBAT.energyMax * QUICK_USE.batteryBelow ? 'battery' : null
+    if (id === null || !this.useQuick(id)) return
+    sq.quickCd = QUICK_USE.cooldown
+    this.out.push({ type: 'quick', id })
   }
 
   /** Ataques automáticos del escuadrón, cada uno a su ritmo y en su modo. */
@@ -1231,8 +1350,8 @@ export class ExpeditionSystem {
     if (burst > 0) {
       e.hp -= burst
       e.hitFlash = 0.07
-      sq.perf.add('dmg', 'ranger', burst)
-      this.log.add(pulseOf('ranger', this.state.stances.ranger), burst, 0)
+      sq.perf.add('dmg', sq.staticBy, burst)
+      this.log.add(pulseOf(sq.staticBy, this.state.stances[sq.staticBy]), burst, 0)
       this.out.push({ type: 'overload', amount: Math.max(1, Math.round(burst)), x })
     }
     if (e.sedate > 0) e.sedate -= dt
@@ -1265,8 +1384,10 @@ export class ExpeditionSystem {
         e.shieldCd = COMBAT.bossShieldEvery
       }
     }
-    // Ataques del escuadrón (los 4 a la vez, cada uno a su ritmo).
+    // Ataques del escuadrón (todos a la vez, cada uno a su ritmo).
     if (e.hp > 0) this.volley(e, dt)
+    this.tickTurret(e, dt)
+    this.tickDrone(e, dt, p, x)
     // Veterinario: cura periódica. Fotógrafo: flash de punto débil y fotos para el Álbum.
     sq.healTimer -= dt
     if (sq.healTimer <= 0) {
@@ -1282,8 +1403,7 @@ export class ExpeditionSystem {
       sq.weakSpot = COMBAT.weakSpotSeconds * (strobe ? STANCE.strobeWeakSpot : 1)
       // (L3·4) El flash del Fotógrafo revela la Piel Camaleónica.
       sq.camouflaged = false
-      const poseMult = e.pose === 'roar' ? 1.6 : e.pose === 'eat' ? 1.3 : 1
-      const value = Math.round(EXPEDITION.photoFundsBase * p.photographer * poseMult * p.photoMult * (1 + (this.level - 1) * 0.15) * rarityMult(e.species) * (strobe ? STANCE.strobePhoto : 1))
+      const value = this.photoValue(e, p, strobe ? STANCE.strobePhoto : 1)
       this.out.push({ type: 'photo', species: e.species, value, pose: e.pose, x, rare: e.rareVariant })
     }
     // Definitiva automática del líder.
@@ -1292,6 +1412,7 @@ export class ExpeditionSystem {
     // Ataques del enemigo (el aturdimiento los detiene).
     if (e.status.stun <= 0 && e.status.deep <= 0) this.enemyTurn(e, dt)
     if (this.twinStanding) this.twinTurn(dt)
+    this.autoQuickUse(e, dt)
     // (L4·8) Domo de Emergencia: también frena el golpe que habría tumbado al escuadrón.
     if (!this.state.domeUsed && sq.hp < st.maxHp * DOME.at) this.deployDome()
     if (sq.hp <= 0) this.squadDown(e)
@@ -1396,7 +1517,11 @@ export class ExpeditionSystem {
       const power = 1 + TACTICS.comboPower
       this.castUlt(this.leader, power)
       if (e.hp > 0) this.castUlt(partner, power)
-      this.out.push({ type: 'combo', combo: comboOf(this.leader, partner), a: this.leader, b: partner, x })
+      const combo = comboOf(this.leader, partner)
+      // (L4·13) Malla Inteligente: escudo para todos. Escáner Láser: marca el punto débil.
+      if (combo === 'smart_mesh') sq.raiseShield(sq.stats.maxHp * SYNERGY.meshShield, SYNERGY.meshShieldSeconds, 'engineer')
+      else if (combo === 'laser_scan') sq.weakSpot = Math.max(sq.weakSpot, COMBAT.weakSpotSeconds * 2)
+      this.out.push({ type: 'combo', combo, a: this.leader, b: partner, x })
     } else this.castUlt(this.leader, 1)
     this.out.push({ type: 'ultimate', id: this.leader, x })
     return true
@@ -1438,6 +1563,12 @@ export class ExpeditionSystem {
         e.status.apply('stun', COMBAT.ultNetStun * 0.5 * power)
         sq.slowed = false
         this.attack('ranger', power)
+        break
+      case 'engineer':
+        // (L4·12) Torreta Bio-Sónica: 14 s de pulsos rápidos que sobrecargan.
+        sq.deployTurret(power)
+        this.overcharge('engineer')
+        this.attack('engineer', power)
         break
     }
   }
@@ -1614,9 +1745,9 @@ function chargeMult(e: TrailEvent): number {
 }
 
 /** Disparo de cada especialista en su modo estándar (el del Explorador depende del crítico y la isla). */
-const STANDARD_SHOT: Readonly<Record<SpecialistId, ShotKind>> = { tracker: 'dart', vet: 'dart', photographer: 'camera_flash', paleontologist: 'sonic_wave', ranger: 'thermal_flare' }
+const STANDARD_SHOT: Readonly<Record<SpecialistId, ShotKind>> = { tracker: 'dart', vet: 'dart', photographer: 'camera_flash', paleontologist: 'sonic_wave', ranger: 'thermal_flare', engineer: 'sonic_ring' }
 /** (L4·2) Disparo del modo táctico. */
-const TACTICAL_SHOT: Readonly<Record<SpecialistId, ShotKind>> = { tracker: 'heavy_net', vet: 'cryo_mist', photographer: 'camera_flash', paleontologist: 'scan_beam', ranger: 'static_bolt' }
+const TACTICAL_SHOT: Readonly<Record<SpecialistId, ShotKind>> = { tracker: 'heavy_net', vet: 'cryo_mist', photographer: 'camera_flash', paleontologist: 'scan_beam', ranger: 'static_bolt', engineer: 'plasma_arc' }
 
 function rarityMult(id: SpeciesId): number {
   const r = SPECIES[id].rarity

@@ -12,7 +12,7 @@ export const PERF_STATS: readonly PerfStat[] = ['dmg', 'heal', 'block', 'dna']
 const SLOTS = TACTICS.monitorSeconds
 const N = SPECIALIST_IDS.length
 const STAT_INDEX: Readonly<Record<PerfStat, number>> = { dmg: 0, heal: 1, block: 2, dna: 3 }
-const SPEC_INDEX: Readonly<Record<SpecialistId, number>> = { tracker: 0, vet: 1, photographer: 2, paleontologist: 3, ranger: 4 }
+const SPEC_INDEX: Readonly<Record<SpecialistId, number>> = { tracker: 0, vet: 1, photographer: 2, paleontologist: 3, ranger: 4, engineer: 5 }
 
 export class PerfMonitor {
   /** [slot][stat][especialista] aplanado. */

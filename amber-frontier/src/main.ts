@@ -105,7 +105,7 @@ function rebuildTracks(): void {
   music.setTracks(custom)
 }
 
-const ABILITY_SOUND: Readonly<Record<string, SoundName>> = { flare: 'ultHoly', calmProtocol: 'bardSong', burst: 'ultArrowRain', scan: 'telegraph', perimeter: 'bardSong' }
+const ABILITY_SOUND: Readonly<Record<string, SoundName>> = { flare: 'ultHoly', calmProtocol: 'bardSong', burst: 'ultArrowRain', scan: 'telegraph', perimeter: 'bardSong', turret: 'telegraph' }
 function soundFor(e: FxEvent): SoundName | null {
   switch (e.type) {
     case 'click': return 'click'

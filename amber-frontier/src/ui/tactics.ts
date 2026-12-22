@@ -1,12 +1,13 @@
 import { t } from '../i18n'
 import { FEVER, FIELD_SUPPLIES, TACTICS } from '../game/config'
 import { FORMATIONS, type Formation } from '../game/combat/Combat'
+import { QUICK_IDS } from '../game/crew/FieldCrew'
 import { SUPPLY_IDS, supplyCost } from '../game/combat/FieldSupplies'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { STATUS_IDS } from '../game/combat/Status'
 import { SPECIALIST_IDS, specialistName } from '../game/SpecialistSystem'
-import { button, el, section, setDisabled, setText } from './dom'
+import { button, el, section, setDisabled, setText, toggle } from './dom'
 
 /** Módulo de vista: el monitor se recuerda abierto o cerrado entre reconstrucciones. */
 let monitorOpen = false
@@ -38,6 +39,7 @@ export function tacticsBlock(world: GameWorld): { root: HTMLElement; update: () 
   // Insumos de Campo.
   root.append(el('div', 'tb-small tb-strong', t('ui.supplies.title')))
   const rows: { id: (typeof SUPPLY_IDS)[number]; stock: HTMLDivElement; btn: HTMLButtonElement; msg: HTMLDivElement }[] = []
+  const useBtns: { id: (typeof QUICK_IDS)[number]; use: HTMLButtonElement }[] = []
   for (const id of SUPPLY_IDS) {
     const c = supplyCost(id)
     const row = el('div', 'tb-col')
@@ -51,6 +53,15 @@ export function tacticsBlock(world: GameWorld): { root: HTMLElement; update: () 
       setText(msg, r === 'materials' ? t('ui.supplies.missing') : r === 'max' ? t('ui.supplies.full') : '')
     })
     row.append(head, el('div', 'tb-small tb-muted', t(`ui.supplies.${id}.hint`)), btn, msg)
+    // (L4·19) Batería y Kit: uso inmediato y automático contra Jefes Apex.
+    const quick = QUICK_IDS.find((q) => q === id)
+    if (quick !== undefined) {
+      const line = el('div', 'tb-row tb-wrap')
+      const use = button(t('ui.supplies.use'), () => world.useQuick(quick), quick === 'battery' ? 'overcharge' : 'repairkit')
+      line.append(use, toggle(t('ui.supplies.auto'), world.crew.auto[quick], (v) => world.setAutoQuick(quick, v)))
+      row.append(line)
+      useBtns.push({ id: quick, use })
+    }
     root.append(row)
     rows.push({ id, stock, btn, msg })
   }
@@ -94,6 +105,7 @@ export function tacticsBlock(world: GameWorld): { root: HTMLElement; update: () 
       setText(r.stock, t('ui.supplies.stock', { n: world.supplies[r.id], max: FIELD_SUPPLIES.max }))
       setDisabled(r.btn, world.supplies[r.id] >= FIELD_SUPPLIES.max)
     }
+    for (const u of useBtns) setDisabled(u.use, !exp.canQuick(u.id))
     if (!monitorOpen) return
     const perf = exp.squad.perf
     for (const { id, r } of monRows) {

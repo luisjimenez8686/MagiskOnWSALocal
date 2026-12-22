@@ -54,6 +54,7 @@
   --s-photographer: #fbbf24;
   --s-paleontologist: #fb923c;
   --s-ranger: #93c5fd;
+  --s-engineer: #34d399;
 }
 [data-theme="parchment"] {
   --slate: #efe2c0;
@@ -107,6 +108,7 @@
   --s-photographer: #6b4300;
   --s-paleontologist: #8a3400;
   --s-ranger: #1b4680;
+  --s-engineer: #0b5a3c;
 }
 [data-theme="sub"] {
   --slate: #06202b;
@@ -160,6 +162,7 @@
   --s-photographer: #ffd257;
   --s-paleontologist: #ffa765;
   --s-ranger: #a3cbff;
+  --s-engineer: #5ee6b0;
 }
 [data-theme="contrast"] {
   --slate: #000000;
@@ -213,6 +216,7 @@
   --s-photographer: #ffe04d;
   --s-paleontologist: #ffb870;
   --s-ranger: #b8d8ff;
+  --s-engineer: #8dffd0;
 }
 
 .pix-icon { width: 16px; height: 16px; image-rendering: pixelated; flex: none; vertical-align: middle; }
@@ -520,3 +524,20 @@ html.photo .hud, html.photo .coach, html.photo .tablet:not(.tb-dialog) { display
 .photo-row { display: flex; align-items: center; gap: 3px; padding: 3px 10px 0; }
 .photo-row > .tb-btn { flex: 1; justify-content: center; padding: 2px 3px; font-size: 10px; }
 .photo-status { padding: 2px 10px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* (L4·14–18) Preparativos de la expedición e insignias de maestría. */
+.tb-crew { display: flex; flex-direction: column; gap: 6px; }
+.tb-crew[hidden] { display: none; }
+.tb-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.tb-slot { flex-direction: column; justify-content: center; min-height: 44px; padding: 3px; text-align: center; font-size: 10px; line-height: 1.15; white-space: normal; }
+.tb-slot:disabled { border-style: dashed; opacity: 0.7; }
+.tb-relic { padding: 3px 0; border-top: 1px solid var(--line); }
+.tb-relic.locked > .pix-icon { filter: grayscale(1) opacity(0.6); }
+.tb-relic > .tb-btn[hidden] { display: none; }
+.pix-icon.big { width: 32px; height: 32px; flex: none; }
+.tb-pets { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; }
+.tb-pet { flex-direction: column; justify-content: center; padding: 3px; font-size: 10px; line-height: 1.15; white-space: normal; text-align: center; min-width: 0; }
+.tb-pet > span { max-width: 100%; overflow-wrap: anywhere; }
+.tb-portrait.rank-1 { border: 2px solid #b87333; }
+.tb-portrait.rank-2 { border: 2px solid #cbd5e1; box-shadow: 0 0 0 1px #475569; }
+.tb-portrait.rank-3 { border: 2px solid #fbbf24; box-shadow: 0 0 0 1px #78350f, 0 0 6px #f59e0b; }

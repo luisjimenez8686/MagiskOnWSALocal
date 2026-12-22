@@ -1,12 +1,12 @@
-import { ANCESTRAL, APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES, TACTICS } from '../config'
+import { ANCESTRAL, APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES, TACTICS, TURRET } from '../config'
 import { PerfMonitor } from './PerfMonitor'
 import { ALL_SPECIES, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { appearsIn } from '../demo'
-import { SPECIALIST_IDS, specBonus, type SpecialistId, type TeamState } from '../SpecialistSystem'
+import { SPECIALIST_IDS, rankBonus, specBonus, type SpecialistId, type TeamState } from '../SpecialistSystem'
 import { RIFT, type PlayableBiomeId } from '../world/biomes'
 
 /**
- * Combate automático no sangriento: el escuadrón de 4 especialistas somete dinosaurios salvajes con
+ * Combate automático no sangriento: el escuadrón de 6 especialistas somete dinosaurios salvajes con
  * dardos, bastón de choque, pulsos sónicos y drones. Lógica pura (sin DOM). Todo el estado vive en
  * objetos reutilizados: nada se asigna en el bucle de 30 FPS.
  */
@@ -50,7 +50,7 @@ export interface SquadStats {
 
 export function newSquadStats(): SquadStats {
   return {
-    maxHp: COMBAT.baseHp, atk: { tracker: COMBAT.baseAtk, vet: COMBAT.baseAtk, photographer: COMBAT.baseAtk, paleontologist: COMBAT.baseAtk, ranger: COMBAT.baseAtk },
+    maxHp: COMBAT.baseHp, atk: { tracker: COMBAT.baseAtk, vet: COMBAT.baseAtk, photographer: COMBAT.baseAtk, paleontologist: COMBAT.baseAtk, ranger: COMBAT.baseAtk, engineer: COMBAT.baseAtk },
     def: COMBAT.baseDef, crit: COMBAT.baseCrit, critMult: COMBAT.critMult, aps: 1, energyGain: 1, regen: 0, shieldPen: 0, bossRes: 0, airDmg: 0, healMult: 1,
   }
 }
@@ -67,6 +67,9 @@ export interface SquadBuffs {
   formation: Formation
   /** (L3·7) Cargas de Ímpetu (0–10). */
   momentum: number
+  /** (L4·13–15) Defensa relativa y curación extra (Malla Inteligente, reliquias y mascota). */
+  defMult: number
+  healMult: number
 }
 
 /** (L3·3) Formaciones de Escuadrón: equilibrada (sin efecto) y los 3 presets. */
@@ -103,13 +106,14 @@ export function computeSquad(team: TeamState, park: ParkCombatBonuses, buffs: Sq
     const m = team.members[id]
     let a = COMBAT.baseAtk * (1 + COMBAT.atkPerLevel * (m.level - 1)) * (1 + COMBAT.atkPerGear * m.gear.gear)
     if (team.leader === id) a *= 1 + COMBAT.leaderBonus
-    a *= 1 + specBonus(m, 1)
+    a *= (1 + specBonus(m, 1)) * rankBonus(m)
     out.atk[id] = a * (1 + park.atk) * focus
   }
   out.maxHp = Math.round(COMBAT.baseHp * (1 + COMBAT.hpPerLevel * (levels - SPECIALIST_IDS.length) / SPECIALIST_IDS.length) * (1 + COMBAT.hpPerOutfit * outfit) * (1 + park.hp))
   const fDef = buffs.formation === 'vanguard' ? 1 + TACTICS.vanguardDef : buffs.formation === 'containment' ? 1 + TACTICS.containmentDef : 1
-  out.def = Math.min(COMBAT.defCap, (COMBAT.baseDef + COMBAT.defPerOutfit * outfit + park.def) * fDef)
+  out.def = Math.min(COMBAT.defCap, (COMBAT.baseDef + COMBAT.defPerOutfit * outfit + park.def) * fDef * (1 + buffs.defMult))
   out.healMult = buffs.formation === 'containment' ? 1 + TACTICS.containmentHeal : 1
+  out.healMult *= 1 + buffs.healMult
   out.crit = Math.min(COMBAT.critCap, COMBAT.baseCrit + COMBAT.critPerGadget * gadget + park.crit)
   out.critMult = COMBAT.critMult + park.critDmg
   out.aps = 1 + COMBAT.apsPerGadget * gadget + park.aps
@@ -264,7 +268,7 @@ export function simulateOfflineCombat(stats: SquadStats, biome: PlayableBiomeId,
 
 // ---------------------------------------------------------------- estado del escuadrón en combate
 
-export type ShotKind = 'dart' | 'shock_arc' | 'sonic_wave' | 'camera_flash' | 'harpoon_bubble' | 'heavy_net' | 'cryo_mist' | 'scan_beam' | 'thermal_flare' | 'static_bolt'
+export type ShotKind = 'dart' | 'shock_arc' | 'sonic_wave' | 'camera_flash' | 'harpoon_bubble' | 'heavy_net' | 'cryo_mist' | 'scan_beam' | 'thermal_flare' | 'static_bolt' | 'sonic_ring' | 'plasma_arc' | 'turret_pulse'
 
 /** Proyectil de presentación (pool fijo de 24, reciclado). */
 export interface Shot {
@@ -296,6 +300,15 @@ export class Squad {
   autoUltimate = true
   /** (F5·38) Segundos restantes de Perímetro Seguro del Guardabosques. */
   perimeter = 0
+  /** (L4·12) Segundos restantes de la Torreta Bio-Sónica, potencia y s hasta su próximo pulso. */
+  turret = 0
+  turretPower = 1
+  turretT = 0
+  /** (L4·12) Quién dejó la Sobrecarga en curso (para el monitor de desempeño). */
+  staticBy: SpecialistId = 'ranger'
+  /** (L4·19) s hasta poder repetir un insumo rápido automático, y (L4·16) reloj del módulo del dron en combate. */
+  quickCd = 0
+  droneT = 0
   /** Segundos de «golpe recibido» (sacudida y destello del escuadrón en el render). */
   hurt = 0
   /** (L3·6) Segundos de Adrenalina tras un bloqueo perfecto. */
@@ -315,7 +328,7 @@ export class Squad {
   camouflaged = false
   /** (L3·8) Monitor de desempeño (ring buffer de 60 s). */
   readonly perf = new PerfMonitor()
-  readonly timers: Record<SpecialistId, number> = { tracker: 0.2, vet: 0.5, photographer: 0.8, paleontologist: 1.1, ranger: 1.4 }
+  readonly timers: Record<SpecialistId, number> = { tracker: 0.2, vet: 0.5, photographer: 0.8, paleontologist: 1.1, ranger: 1.4, engineer: 1.7 }
   healTimer = COMBAT.vetHealEvery
   flashTimer = COMBAT.weakSpotEvery
   readonly shots: readonly Shot[] = Array.from({ length: SHOT_POOL }, () => ({ active: false, kind: 'dart' as ShotKind, from: 0, to: 0, y: 0, t: 0, crit: false }))
@@ -366,11 +379,19 @@ export class Squad {
     }
   }
 
-  heal(frac: number): number {
+  /** (L4·12) Despliega la torreta (o renueva la que ya está). */
+  deployTurret(power: number): void {
+    this.turret = TURRET.seconds
+    this.turretPower = power
+    this.turretT = TURRET.deploySeconds
+  }
+
+  /** Cura una fracción de la vida máxima. `flat`: sin los bonos de curación (Kit de Reparación, dron). */
+  heal(frac: number, by: SpecialistId = 'vet', flat = false): number {
     const before = this.hp
-    this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.maxHp * frac * this.stats.healMult)
+    this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.maxHp * frac * (flat ? 1 : this.stats.healMult))
     const done = this.hp - before
-    this.perf.add('heal', 'vet', done)
+    this.perf.add('heal', by, done)
     return done
   }
 

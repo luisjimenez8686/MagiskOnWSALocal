@@ -59,8 +59,11 @@ function seat(g: Ctx2D, x: number, door: number): void {
   orect(g, x, door - 25, 6, 5, '#8a5a34', '#3b2414')
 }
 
-/** Todoterreno de campo abierto, 4,6 m: dos filas de asientos en las que cabe el equipo. */
-export function fieldJeepSprite(f: number): HTMLCanvasElement {
+/**
+ * Todoterreno de campo abierto, 4,6 m: dos filas de asientos en las que cabe el equipo. (L4·17) `level`
+ * 1: defensa y faros auxiliares; 2: placas remachadas y más carga; 3: sonda de fósiles bajo el morro.
+ */
+export function fieldJeepSprite(f: number, level = 0): HTMLCanvasElement {
   const { w, h } = FIELD_PROPS.jeep
   return bake(w, h, (g) => {
     const door = 40
@@ -123,12 +126,51 @@ export function fieldJeepSprite(f: number): HTMLCanvasElement {
       oval(g, x, axle, 16, 15, '#1a1a1f')
       wheel(g, x, axle, 14, f)
     }
+    if (level > 0) jeepUpgrades(g, door, level, f)
     for (const [x, y] of [[16, 19], [57, 20], [90, 19], [104, 20], [148, 17]] as const) fill(g, x, door + y, 2, 1, '#7a5a30')
   })
 }
 
+/** (L4·17) Mejoras del todoterreno sobre la carrocería base. */
+function jeepUpgrades(g: Ctx2D, door: number, level: number, f: number): void {
+  // Defensa tubular, cable del cabrestante y dos faros auxiliares de 20 cm.
+  ostroke(g, 160, door, 160, door + 20, 2, STEEL_L)
+  ostroke(g, 152, door - 1, 160, door - 1, 2, STEEL_L)
+  ostroke(g, 154, door + 13, 160, door + 13, 1, STEEL_L)
+  for (const x of [136, 146]) {
+    orect(g, x, door - 6, 6, 6, STEEL_D)
+    fill(g, x + 4, door - 5, 2, 4, '#fef9c3')
+    ostroke(g, x + 2, door, x + 2, door + 1, 1, STEEL)
+  }
+  if (level >= 2) {
+    // Placas de blindaje remachadas en las puertas y el lateral de la caja.
+    for (const [x, w] of [[15, 36], [57, 32], [95, 15]] as const) {
+      orect(g, x, door + 4, w, 14, '#8b98a9')
+      fill(g, x + 1, door + 5, w - 2, 2, STEEL_L)
+      fill(g, x + 1, door + 15, w - 2, 2, STEEL)
+      for (const rx of [x + 2, x + w - 3]) for (const ry of [door + 7, door + 13]) px(g, rx, ry, STEEL_D)
+    }
+    emblem(g, 73, door + 11)
+    // Cajas de raciones entre los asientos y dos bidones en la baca.
+    orect(g, 41, door - 12, 12, 13, '#c8925a')
+    fill(g, 42, door - 11, 10, 2, '#e8b780')
+    fill(g, 46, door - 12, 2, 13, '#7c4a22')
+    for (const x of [79, 84]) orect(g, x, 1, 4, 5, '#b91c1c')
+  }
+  if (level >= 3) {
+    // Sonda de fósiles: georradar en un brazo bajo el parachoques y antena parabólica atrás.
+    ostroke(g, 152, door + 25, 156, door + 30, 2, AMBER)
+    orect(g, 149, door + 30, 13, 5, STEEL_D)
+    fill(g, 150, door + 33, 11, 1, f === 0 ? '#22d3ee' : '#a5f3fc')
+    px(g, 151, door + 31, '#4ade80')
+    ostroke(g, 18, 8, 18, 5, 1, STEEL)
+    otri(g, 12, 1, 22, 1, 17, 6, STEEL_L)
+    px(g, 17, 0, '#22d3ee')
+  }
+}
+
 /** Submarino de investigación biplaza, 4,7 m: por la burbuja delantera cabe un buzo con casco. */
-export function fieldSubSprite(f: number): HTMLCanvasElement {
+export function fieldSubSprite(f: number, level = 0): HTMLCanvasElement {
   const { w, h } = FIELD_PROPS.sub
   return bake(w, h, (g) => {
     const cy = 38
@@ -224,6 +266,66 @@ export function fieldSubSprite(f: number): HTMLCanvasElement {
     ostroke(g, 144, cy + 31, 156, cy + 25, 2, AMBER)
     ostroke(g, 157, cy + 24, 163, cy + 21, 1, STEEL_L)
     ostroke(g, 157, cy + 26, 163, cy + 28, 1, STEEL_L)
+    if (level > 0) subUpgrades(g, cy, level, f)
+  })
+}
+
+/** (L4·17) Mejoras del submarino: foco inferior, blindaje con carga y sonda de fósiles en el brazo. */
+function subUpgrades(g: Ctx2D, cy: number, level: number, f: number): void {
+  ostroke(g, 138, cy + 25, 144, cy + 21, 2, STEEL)
+  orect(g, 143, cy + 18, 8, 7, STEEL_D)
+  fill(g, 150, cy + 19, 2, 5, '#fef9c3')
+  orect(g, 101, 2, 8, 6, STEEL_D)
+  fill(g, 107, 3, 2, 4, '#fef9c3')
+  fill(g, 33, cy + 40, 88, 1, AMBER)
+  if (level >= 2) {
+    // Cuadernas exteriores remachadas y cajas estancas en la cesta.
+    for (const x of [56, 92]) {
+      ostroke(g, x, cy - 20, x, cy + 21, 3, '#8b98a9')
+      for (let y = cy - 17; y <= cy + 18; y += 7) px(g, x, y, STEEL_D)
+    }
+    for (const x of [40, 60, 80]) {
+      orect(g, x, cy + 21, 14, 9, '#c8925a')
+      fill(g, x + 1, cy + 22, 12, 2, '#e8b780')
+      fill(g, x + 6, cy + 21, 2, 9, '#7c4a22')
+    }
+  }
+  if (level >= 3) {
+    ooval(g, 157, cy + 32, 6, 4, STEEL_D)
+    oval(g, 157, cy + 34, 4, 1, f === 0 ? '#22d3ee' : '#a5f3fc')
+    px(g, 154, cy + 30, '#4ade80')
+  }
+}
+
+/** (L4·12) Torreta Bio-Sónica de 1,24 m: trípode, batería y bocina que vibra al disparar (`f` = 1). */
+export function turretSprite(f: number): HTMLCanvasElement {
+  const { w, h } = FIELD_PROPS.turret
+  return bake(w, h, (g) => {
+    // Trípode con pies de goma.
+    ostroke(g, 13, 22, 4, h - 3, 2, STEEL)
+    ostroke(g, 13, 22, 22, h - 3, 2, STEEL)
+    ostroke(g, 13, 22, 13, h - 4, 2, STEEL_L)
+    for (const x of [2, 11, 21]) orect(g, x, h - 3, 4, 2, RUBBER)
+    ostroke(g, 8, 32, 18, 32, 1, STEEL_D)
+    // Batería colgante con testigo.
+    orect(g, 10, 25, 7, 7, '#065f46')
+    fill(g, 11, 26, 5, 1, '#34d399')
+    px(g, 13, 29, f === 1 ? '#fde047' : '#a7f3d0')
+    // Cabezal, asa y bocina.
+    const k = f === 1 ? -1 : 0
+    orect(g, 5 + k, 10, 13, 11, '#059669')
+    fill(g, 6 + k, 11, 11, 2, '#6ee7b7')
+    fill(g, 6 + k, 18, 11, 2, '#065f46')
+    orect(g, 2 + k, 13, 3, 5, STEEL_D)
+    ostroke(g, 7 + k, 7, 14 + k, 7, 1, STEEL_L)
+    ooval(g, 10 + k, 15, 2, 2, '#0f172a')
+    px(g, 10 + k, 14, '#34d399')
+    otri(g, 18 + k, 15, 26 + k, 6, 26 + k, 24, STEEL_L)
+    ooval(g, 26 + k, 15, 2, 9, '#0f172a')
+    oval(g, 26 + k, 15, 1, 6, f === 1 ? '#a7f3d0' : '#0f766e')
+    // Antena.
+    ostroke(g, 4 + k, 10, 4 + k, 2, 1, STEEL_L)
+    px(g, 4 + k, 1, f === 1 ? '#fde047' : '#ef4444')
   })
 }
 
@@ -286,7 +388,7 @@ export function supplyTruckSprite(f: number): HTMLCanvasElement {
 }
 
 /** Dron de reconocimiento de 68 cm, con cámara colgante. `lost` cambia los colores al del dron perdido. */
-export function droneSprite(f: number, lost: boolean): HTMLCanvasElement {
+export function droneSprite(f: number, lost: boolean, led = ''): HTMLCanvasElement {
   const { w, h } = FIELD_PROPS.drone
   const c = createCanvas(w, h)
   const g = ctx2d(c)
@@ -302,7 +404,12 @@ export function droneSprite(f: number, lost: boolean): HTMLCanvasElement {
   fill(g, w - 7, 2, 7, 1, b)
   px(g, 3, 3, OUTLINE)
   px(g, w - 4, 3, OUTLINE)
-  px(g, 8, 5, lost ? '#fbbf24' : '#f87171')
-  px(g, 15, 5, lost ? '#fbbf24' : '#4ade80')
+  px(g, 8, 5, lost ? '#fbbf24' : led || '#f87171')
+  px(g, 15, 5, lost ? '#fbbf24' : led || '#4ade80')
+  if (led) {
+    // (L4·16) Franja de LED y lente del color del módulo.
+    fill(g, 10, 6, 4, 1, led)
+    px(g, 12, 10, led)
+  }
   return c
 }

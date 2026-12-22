@@ -77,6 +77,7 @@ const LOOKS: Readonly<Record<SpecialistId, Look>> = {
   photographer: { skin: '#ffdbac', skinShade: '#e7b98a', hair: '#facc15', hairDark: '#a16207', iris: '#1d4ed8', shirt: '#fef3c7', vest: '#b45309', vestDark: '#78350f', vestLight: '#f59e0b', pants: '#57534e', boots: '#292524' },
   paleontologist: { skin: '#8d5524', skinShade: '#6b3e18', hair: '#d6d3d1', hairDark: '#78716c', iris: '#292524', shirt: '#fde68a', vest: '#a16207', vestDark: '#713f12', vestLight: '#ca8a04', pants: '#6b5a45', boots: '#3f2d1d' },
   ranger: { skin: '#e0ac69', skinShade: '#b9854a', hair: '#3b2416', hairDark: '#1f130b', iris: '#14532d', shirt: '#d6c08f', vest: '#475569', vestDark: '#334155', vestLight: '#94a3b8', pants: '#57534e', boots: '#292524' },
+  engineer: { skin: '#a96b43', skinShade: '#83502f', hair: '#9a3412', hairDark: '#6b2209', iris: '#0f766e', shirt: '#fed7aa', vest: '#059669', vestDark: '#065f46', vestLight: '#34d399', pants: '#3f4a5a', boots: '#292524' },
 }
 
 /** Aspecto con la paleta del guardarropa aplicada (se calcula al hornear, nunca por frame). */
@@ -118,6 +119,17 @@ function drawTorso(ctx: Ctx2D, id: SpecialistId, l: Look, t: GearTiers, p: Pose)
     fill(ctx, 18, 21 + oy, 3, 2, l.vestDark)
     px(ctx, 19, 20 + oy, accent(t.outfit))
     if (t.outfit >= 3) fill(ctx, 11, 26 + oy, 11, 1, accent(t.outfit))
+  } else if (id === 'engineer') {
+    // (L4·11) Mono de taller con peto y tirantes; más tiers = bolsillo, rodilleras de luz y ribete.
+    fill(ctx, 12, 21 + oy, 9, 4, l.vest)
+    fill(ctx, 14, 19 + oy, 5, 3, l.vest)
+    fill(ctx, 13, 18 + oy, 1, 4, l.vestDark)
+    fill(ctx, 19, 18 + oy, 1, 4, l.vestDark)
+    fill(ctx, 12, 21 + oy, 1, 4, l.vestDark)
+    if (t.outfit >= 1) fill(ctx, 15, 21 + oy, 3, 2, l.vestDark)
+    if (t.outfit >= 2) px(ctx, 18, 20 + oy, l.vestLight)
+    if (t.outfit >= 3) px(ctx, 16, 20 + oy, accent(t.outfit))
+    if (t.outfit >= 4) fill(ctx, 14, 19 + oy, 5, 1, accent(t.outfit))
   } else if (t.outfit >= 1) {
     // Chaleco de campo con bolsillos; más tiers = más bolsillos y ribete.
     fill(ctx, 12, 18 + oy, 3, 7, l.vest)
@@ -211,6 +223,12 @@ function drawHair(ctx: Ctx2D, id: SpecialistId, l: Look, oy: number): void {
       // Pelo corto por detrás.
       ooval(ctx, 11, 12 + oy, 2, 3, l.hair)
       break
+    case 'engineer':
+      // Moño bajo cobrizo con un lápiz atravesado.
+      ooval(ctx, 9, 13 + oy, 3, 3, l.hair)
+      ostroke(ctx, 6, 10 + oy, 10, 13 + oy, 1, '#fbbf24')
+      px(ctx, 9, 12 + oy, '#c2571f')
+      break
   }
 }
 
@@ -239,6 +257,22 @@ function drawHeadwear(ctx: Ctx2D, id: SpecialistId, l: Look, t: GearTiers, oy: n
       fill(ctx, 11, 6 + oy, 11, 1, tier >= 3 ? accent(tier) : '#57534e')
       if (tier >= 5) px(ctx, 13, 5 + oy, '#fde047')
       fill(ctx, 9, 9 + oy, 3, 2, l.hair)
+      break
+    }
+    case 'engineer': {
+      // (L4·11) Gafas de soldadura subidas a la frente; el cristal toma el color del tier.
+      ooval(ctx, 16, 6 + oy, 7, 4, l.hair, 7 + oy)
+      fill(ctx, 9, 7 + oy, 4, 4, l.hair)
+      fill(ctx, 20, 7 + oy, 3, 2, l.hair)
+      fill(ctx, 13, 3 + oy, 5, 1, '#c2571f')
+      fill(ctx, 9, 6 + oy, 15, 2, '#292524')
+      for (const x of [13, 18]) {
+        orect(ctx, x, 5 + oy, 4, 3, '#57534e')
+        fill(ctx, x + 1, 6 + oy, 2, 1, tier === 0 ? '#5eead4' : accent(tier))
+        px(ctx, x + 1, 5 + oy, '#ecfeff')
+      }
+      if (tier >= 3) px(ctx, 11, 6 + oy, accent(tier))
+      if (tier >= 5) fill(ctx, 13, 4 + oy, 9, 1, '#fde047')
       break
     }
     case 'tracker':
@@ -301,6 +335,7 @@ function drawFaceExtra(ctx: Ctx2D, id: SpecialistId, l: Look, oy: number): void 
     fill(ctx, 13, 17 + oy, 7, 1, l.hair)
     fill(ctx, 16, 15 + oy, 3, 1, l.skin)
   }
+  if (id === 'engineer') px(ctx, 20, 13 + oy, '#44403c') // tizne del taller
   if (id === 'tracker') fill(ctx, 12, 10 + oy, 1, 1, '#365314') // pintura de camuflaje
 }
 
@@ -324,6 +359,14 @@ function frontArm(ctx: Ctx2D, l: Look, sleeve: string, x1: number, y1: number): 
   fill(ctx, x1 - 1, y1 - 1, 2, 2, l.skin)
 }
 
+/** (L4·11) Exobrazalete de la Bio-Ingeniera: placas de metal del tier y testigo verde. */
+function exoBracer(ctx: Ctx2D, x: number, y: number, tier: number): void {
+  orect(ctx, x, y, 3, 3, tier === 0 ? '#64748b' : accent(tier))
+  px(ctx, x + 1, y + 1, '#34d399')
+  if (tier >= 3) px(ctx, x + 2, y, '#ecfeff')
+  if (tier >= 5) px(ctx, x, y + 2, '#fff7d6')
+}
+
 function drawTool(ctx: Ctx2D, id: SpecialistId, l: Look, t: GearTiers, p: Pose): void {
   const oy = p.oy
   const tier = t.gear
@@ -331,6 +374,7 @@ function drawTool(ctx: Ctx2D, id: SpecialistId, l: Look, t: GearTiers, p: Pose):
   if (p.cheer) {
     ostroke(ctx, 20, 19 + oy, 24, 12 + oy, 3, sleeve)
     fill(ctx, 23, 10 + oy, 2, 2, l.skin)
+    if (id === 'engineer') exoBracer(ctx, 22, 13 + oy, tier)
     return
   }
   const w = p.work
@@ -388,6 +432,27 @@ function drawTool(ctx: Ctx2D, id: SpecialistId, l: Look, t: GearTiers, p: Pose):
       }
       break
     }
+    case 'engineer': {
+      // (L4·11) Exobrazalete con soldador; al trabajar saltan chispas.
+      const ty = w >= 0 ? (w === 1 || w === 3 ? 20 : 18) + oy : 23 + oy
+      frontArm(ctx, l, sleeve, w >= 0 ? 23 : 21, ty)
+      exoBracer(ctx, w >= 0 ? 21 : 20, ty - 2, tier)
+      if (w >= 0) {
+        ostroke(ctx, 24, ty, 27, ty, 1, '#94a3b8')
+        px(ctx, 28, ty, '#fef9c3')
+        if (w === 1 || w === 3) {
+          px(ctx, 30, ty - 2, '#fde047')
+          px(ctx, 30, ty + 2, '#fb923c')
+          px(ctx, 29, ty + 1, '#fef9c3')
+        }
+      } else {
+        // Llave inglesa en la mano.
+        ostroke(ctx, 21, ty + 1, 24, ty + 3, 1, tier >= 3 ? accent(tier) : '#94a3b8')
+        px(ctx, 25, ty + 2, '#cbd5e1')
+        px(ctx, 24, ty + 4, '#cbd5e1')
+      }
+      break
+    }
     case 'paleontologist': {
       // Piqueta: golpea en la fase de trabajo; tier = color del metal.
       const up = w === 0 || w === 2
@@ -429,6 +494,24 @@ function drawGadgetBack(ctx: Ctx2D, id: SpecialistId, t: GearTiers, p: Pose): vo
       orect(ctx, 8, 16 + oy, 4, 6, '#334155')
       fill(ctx, 9, 11 + oy, 1, 5, '#111827')
       px(ctx, 9, 10 + oy, '#f87171')
+    }
+    return
+  }
+  if (id === 'engineer') {
+    // (L4·11) Torreta plegada a la espalda: trípode recogido, cabezal (1+), altavoz (3+) y baliza (5).
+    ostroke(ctx, 13, 19 + oy, 11, 24 + oy, 3, l.shirt)
+    px(ctx, 11, 25 + oy, l.skin)
+    ostroke(ctx, 8, 14 + oy, 8, 25 + oy, 1, '#94a3b8')
+    ostroke(ctx, 6, 15 + oy, 7, 25 + oy, 1, '#64748b')
+    if (tier >= 1) {
+      orect(ctx, 5, 12 + oy, 5, 4, '#334155')
+      px(ctx, 6, 13 + oy, '#34d399')
+    }
+    if (tier >= 2) fill(ctx, 5, 15 + oy, 5, 1, accent(tier))
+    if (tier >= 3) ooval(ctx, 5, 13 + oy, 1, 2, '#a7f3d0')
+    if (tier >= 5) {
+      fill(ctx, 8, 9 + oy, 1, 3, '#94a3b8')
+      px(ctx, 8, 8 + oy, '#fde047')
     }
     return
   }
