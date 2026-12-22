@@ -84,7 +84,9 @@ export const SCENE_SCORES: Readonly<Record<MusicScene, SceneScore>> = {
 export function sceneFor(inPark: boolean, biome: BiomeId): MusicScene {
   if (inPark) return 'sanctuary'
   if (biome === 'coral_lagoon') return 'lagoon'
-  return biome === 'frost_plateau' ? 'frost' : 'land'
+  // (L4) El Salar comparte las notas altas y espaciadas de la Meseta; las Magnolias, el punteo tranquilo del santuario.
+  if (biome === 'magnolia_vale') return 'sanctuary'
+  return biome === 'frost_plateau' || biome === 'mirror_salt' ? 'frost' : 'land'
 }
 
 export interface LuteNote {

@@ -1,4 +1,5 @@
 import { GROUND_Y } from '../game/config'
+import { SPECIALIST_IDS } from '../game/SpecialistSystem'
 import type { TerrainSpot } from '../game/world/TerrainSystem'
 
 /**
@@ -15,7 +16,7 @@ const PRINT_LIFE = 16
 const RIPPLE_LIFE = 0.9
 /** Semiancho útil del charco (coincide con TerrainRenderer.puddle). */
 const PUDDLE_R = 21
-const MAX_SLOTS = 5
+const MAX_SLOTS = SPECIALIST_IDS.length
 
 export type TraceGround = 'snow' | 'sand' | 'none'
 

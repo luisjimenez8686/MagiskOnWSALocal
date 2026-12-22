@@ -38,6 +38,7 @@ export const HABITAT_IDS: readonly HabitatId[] = ['forest', 'plains', 'swamp', '
 const HABITAT_OF_BIOME = {
   fern_valley: 'forest', amber_canyon: 'plains', tar_marsh: 'swamp',
   frost_plateau: 'snow', ash_peaks: 'rocky', coral_lagoon: 'water', geothermal_rift: 'rocky',
+  ochre_dunes: 'plains', primordial_canopy: 'forest', magnolia_vale: 'forest', permian_basin: 'rocky', mirror_salt: 'plains',
 } as const satisfies Record<string, HabitatId>
 
 /** Hábitat preferido: acuáticos en agua, voladores en roquedal y el resto según su bioma de origen. */

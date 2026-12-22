@@ -1,9 +1,14 @@
-import { GAME_HEIGHT, GROUND_Y, SKY_FADE } from '../../game/config'
+import { GAME_HEIGHT, GROUND_Y } from '../../game/config'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import { fill, ooval, ostroke, otri, oval, stroke, tri } from '../sprites/hdDraw'
 import { createCanvas, ctx2d, px, type Ctx2D } from '../sprites/pixelArt'
 import { toonPass } from './toonPass'
+import { isOuterBiome, type OuterBiomeId } from '../../game/world/biomes'
+import { fadeTop, rngOf, TILE_W, tint, wrap, type SceneTiles } from './bakeKit'
+import { bakeOuter } from './OuterBackground'
 import { bakeRift } from './RiftBackground'
+
+export { TILE_W, type SceneTiles } from './bakeKit'
 
 /**
  * Escenarios procedurales de 3 planos (lejano, medio, suelo) por lugar y fase del día. Se hornean
@@ -11,28 +16,7 @@ import { bakeRift } from './RiftBackground'
  * frame solo se hace drawImage. Todo vive dentro de la franja de 140 px y el cielo se desvanece a
  * alfa 0 en sus 24 px superiores.
  */
-export type Place = 'fern_valley' | 'amber_canyon' | 'tar_marsh' | 'frost_plateau' | 'coral_lagoon' | 'ash_peaks' | 'geothermal_rift' | 'park'
-export const TILE_W = 480
-
-/** (F3·24) 4 planos: lejano (cielo + montes), medio, suelo y primer plano (por delante del equipo). */
-export interface SceneTiles {
-  far: HTMLCanvasElement
-  mid: HTMLCanvasElement
-  ground: HTMLCanvasElement
-  near: HTMLCanvasElement
-}
-
-function rngOf(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
+export type Place = 'fern_valley' | 'amber_canyon' | 'tar_marsh' | 'frost_plateau' | 'coral_lagoon' | 'ash_peaks' | 'geothermal_rift' | 'park' | OuterBiomeId
 /** Agua de la Laguna: clara cerca de la superficie y más honda abajo. */
 const WATER: Readonly<Record<DayPhase, readonly [string, string]>> = {
   dawn: ['#7dd3fc', '#155e75'],
@@ -53,33 +37,6 @@ const SKY_OF: Readonly<Partial<Record<Place, Readonly<Record<DayPhase, readonly 
   tar_marsh: { dawn: ['#a7c4a0', '#fde2c4'], day: ['#9cc9b4', '#e2f2df'], dusk: ['#5b4b8a', '#e9a86d'], night: ['#081a1a', '#1d3b35'] },
   frost_plateau: { dawn: ['#a5b4fc', '#fce7f3'], day: ['#a5d8ff', '#f1f8ff'], dusk: ['#4c3d8f', '#f4b6a0'], night: ['#050b1f', '#14254f'] },
   ash_peaks: { dawn: ['#b4838a', '#fdba74'], day: ['#c9a59a', '#f6d2b8'], dusk: ['#5b1a2e', '#f97316'], night: ['#12070b', '#3b1020'] },
-}
-
-/** Tinte que se aplica (source-atop) sobre montes y decorados para la fase. */
-const TINT: Readonly<Record<DayPhase, { color: string; alpha: number } | null>> = {
-  dawn: { color: '#f9a8d4', alpha: 0.16 },
-  day: null,
-  dusk: { color: '#c2410c', alpha: 0.28 },
-  night: { color: '#0f1d4a', alpha: 0.55 },
-}
-
-function tint(c: HTMLCanvasElement, phase: DayPhase): void {
-  const t = TINT[phase]
-  if (!t) return
-  const ctx = ctx2d(c)
-  ctx.save()
-  ctx.globalCompositeOperation = 'source-atop'
-  ctx.globalAlpha = t.alpha
-  ctx.fillStyle = t.color
-  ctx.fillRect(0, 0, c.width, c.height)
-  ctx.restore()
-}
-
-/** Dibuja `fn` en x y en x±TILE_W para que lo que cruce el borde del tile envuelva sin costura. */
-function wrap(fn: (ox: number) => void): void {
-  fn(0)
-  fn(-TILE_W)
-  fn(TILE_W)
 }
 
 // ---------------------------------------------------------------- plano lejano
@@ -677,23 +634,10 @@ function drawNear(ctx: Ctx2D, place: Place, r: () => number): void {
 
 // ---------------------------------------------------------------- horneado
 
-function fadeTop(c: HTMLCanvasElement): void {
-  const ctx = ctx2d(c)
-  // destination-in conserva solo lo cubierto: el degradado va de alfa 0 (arriba) a 1 en 24 px y
-  // sigue opaco hasta abajo, así el resto del escenario queda intacto.
-  const g = ctx.createLinearGradient(0, 0, 0, SKY_FADE)
-  g.addColorStop(0, 'rgba(0,0,0,0)')
-  g.addColorStop(1, 'rgba(0,0,0,1)')
-  ctx.save()
-  ctx.globalCompositeOperation = 'destination-in'
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, c.width, c.height)
-  ctx.restore()
-}
-
-const SEED: Readonly<Record<Place, number>> = { fern_valley: 11, amber_canyon: 23, tar_marsh: 61, frost_plateau: 71, coral_lagoon: 53, ash_peaks: 83, geothermal_rift: 97, park: 37 }
+const SEED: Readonly<Record<Exclude<Place, OuterBiomeId>, number>> = { fern_valley: 11, amber_canyon: 23, tar_marsh: 61, frost_plateau: 71, coral_lagoon: 53, ash_peaks: 83, geothermal_rift: 97, park: 37 }
 
 export function bakeScene(place: Place, phase: DayPhase, parkLevel = 1): SceneTiles {
+  if (place !== 'park' && isOuterBiome(place)) return bakeOuter(place, phase)
   // (L3·27) La Sima Geotérmica es subterránea: su propia caverna, sin cielo ni tinte de fase.
   if (place === 'geothermal_rift') return bakeRift(SEED[place])
   // Cielo con degradado de la fase (y estrellas de noche).

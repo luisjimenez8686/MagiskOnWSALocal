@@ -1,14 +1,15 @@
 import { t, type TranslationKey } from '../../i18n'
-import { ATLAS, COMBAT, ENDGAME, REPUTATION, SPECIALIST } from '../../game/config'
+import { ATLAS, COMBAT, ENDGAME, REPUTATION, SPECIALIST, TRAVERSE } from '../../game/config'
 import { clock, weeklyReward } from '../../game/endgame/Endgame'
 import { CHAPTERS, DECISIONS, NOTES, parseSectorCode, SECTORS, sectorCodeText, seededSector } from '../../game/world/AtlasSystem'
+import { currentLeg, TRAVERSE_WAVES } from '../../game/world/Traverse'
 import { isleAt, MAP_H, MAP_W, MapArt } from '../../render/MapArt'
 import { apexOf } from '../../game/combat/Combat'
 import { SPECIES } from '../../game/speciesCatalog'
 import { BAIT_IDS, isBiomeUnlocked } from '../../game/ExpeditionSystem'
 import { formatNumber } from '../../game/format'
 import { gearName, specialistName } from '../../game/SpecialistSystem'
-import { BIOME_IDS, BIOMES, isPlayableBiome, type BiomeId } from '../../game/world/biomes'
+import { BIOME_IDS, BIOMES, isOuterBiome, isPlayableBiome, type BiomeId } from '../../game/world/biomes'
 import type { IconId } from '../../render/IconArt'
 import { bar, button, copyText, el, section, setDisabled, setLabel, setText } from '../dom'
 import { iconImg } from '../../render/IconArt'
@@ -25,9 +26,10 @@ const BIOME_ICON: Readonly<Record<BiomeId, IconId>> = {
   coral_lagoon: 'biome_lagoon',
   ash_peaks: 'biome_caldera',
   geothermal_rift: 'biome_rift',
+  ochre_dunes: 'biome_dunes', primordial_canopy: 'biome_canopy', magnolia_vale: 'biome_magnolia', permian_basin: 'biome_permian', mirror_salt: 'biome_salt',
 }
 
-const WEATHER_ICON: Readonly<Record<string, IconId>> = { clear: 'sun', rain: 'rain', storm: 'storm', fog: 'fog', ash: 'ash', aurora: 'aurora' }
+const WEATHER_ICON: Readonly<Record<string, IconId>> = { clear: 'sun', rain: 'rain', storm: 'storm', fog: 'fog', ash: 'ash', aurora: 'aurora', sandstorm: 'sandstorm', spores: 'spores', mineral: 'mineral', eclipse: 'eclipse' }
 
 /** Mapa: progreso de la expedición en curso y selección de bioma. */
 export const renderMapTab: TabRender = (outer, ctx) => {
@@ -106,6 +108,43 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
   root.append(wk)
   let lastWk = ''
 
+  // (L4·30) Travesía del Archipiélago: tres islas encadenadas, 18 oleadas y prima al final.
+  const tv = section(t('ui.traverse.title'), 'traverse')
+  const tvHint = el('div', 'tb-small tb-muted', t('ui.traverse.hint', { w: TRAVERSE_WAVES, p: Math.round(TRAVERSE.bonus * 100) }))
+  const tvLegs = el('div', 'tb-row tb-wrap tb-small')
+  const tvLegEls: HTMLSpanElement[] = []
+  for (let k = 0; k < TRAVERSE.legs; k++) {
+    const s = el('span', 'tb-tier')
+    tvLegEls.push(s)
+    tvLegs.append(s)
+  }
+  const tvState = el('div', 'tb-small tb-strong')
+  const tvBar = bar('#67e8f9')
+  const tvGains = el('div', 'tb-small tb-muted')
+  const tvBtn = button('', () => (world.endgame.traverse.active ? world.stopTraverse() : world.startTraverse()), 'traverse')
+  tv.append(tvHint, tvLegs, tvState, tvBar.root, tvGains, tvBtn)
+  root.append(tv)
+  const paintTraverse = (): void => {
+    const s = world.endgame.traverse
+    const ok = world.traverseAvailable
+    tvLegs.hidden = tvBar.root.hidden = tvGains.hidden = !s.active
+    if (s.active) {
+      tvLegEls.forEach((e, k) => {
+        const b = s.legs[k]
+        setText(e, b === undefined ? '' : `${k + 1}. ${BIOMES[b].name}`)
+        e.classList.toggle('done', k < s.leg)
+      })
+      const here = currentLeg(s)
+      setText(tvState, t('ui.traverse.progress', { n: Math.min(TRAVERSE_WAVES, world.traverseWaves + 1), max: TRAVERSE_WAVES, leg: here === null ? '' : BIOMES[here].name }))
+      tvBar.set(world.traverseWaves / TRAVERSE_WAVES)
+      setText(tvGains, t('ui.traverse.gains', { f: formatNumber(s.funds), x: formatNumber(s.xp), b: formatNumber(Math.round(s.funds * TRAVERSE.bonus)) }))
+    } else setText(tvState, ok ? t('ui.traverse.runs', { n: s.runs }) : t('ui.traverse.need', { n: TRAVERSE.legs, h: world.openIsles }))
+    setLabel(tvBtn, t(s.active ? 'ui.traverse.stop' : 'ui.traverse.start'))
+    setDisabled(tvBtn, !s.active && !ok)
+    tv.classList.toggle('tb-weekly-on', s.active)
+  }
+  paintTraverse()
+
   // (L4·10) Registro Táctico de la última expedición (4 líneas, plegable).
   const rep = section(t('ui.report.title'), 'scroll')
   const repBtn = button('', () => {
@@ -162,6 +201,8 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
     row.append(iconImg(BIOME_ICON[id], 'tb-icon-lg'))
     const body = el('div', 'tb-grow')
     body.append(el('div', 'tb-strong', b.name), el('div', 'tb-muted tb-small', b.blurb))
+    // (L4·29) Fenómeno nocturno de las islas exteriores.
+    if (isOuterBiome(id)) body.append(el('div', 'tb-small tb-muted', `${t('ui.map.night', { name: t(`night.${id}.name`) })} · ${t(`night.${id}.fx`)}`))
     if (isPlayableBiome(id)) {
       const line = el('div', 'tb-small')
       body.append(line)
@@ -177,7 +218,7 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
       row.append(iconImg('lock_closed'))
     } else if (!isBiomeUnlocked(exp.state, id, world.stars)) {
       row.classList.add('locked')
-      const tag = t('ui.map.unlockAfter', { n: b.unlockExpeditions }) + (id === 'coral_lagoon' ? ` ${t('ui.map.unlockStars', { n: REPUTATION.lagoonStars })}` : '')
+      const tag = id === 'permian_basin' ? t('ui.map.permianLock', { n: b.unlockExpeditions }) : t('ui.map.unlockAfter', { n: b.unlockExpeditions }) + (id === 'coral_lagoon' ? ` ${t('ui.map.unlockStars', { n: REPUTATION.lagoonStars })}` : '')
       body.append(el('div', 'tb-small tb-lock-req', tag))
       row.append(iconImg('lock_closed'))
     } else if (exp.biome === id) {
@@ -192,6 +233,7 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
   let lastWeather = ''
   return () => {
     if (reportOpen) paintReport()
+    paintTraverse()
     const s = exp.state
     // Semanal.
     const ew = world.endgame.weekly

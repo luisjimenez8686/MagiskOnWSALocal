@@ -14,7 +14,7 @@ export class NightLifeRenderer {
   /** Detrás del equipo: ojos en el plano medio (parallax 0.45). */
   drawBack(ctx: CanvasRenderingContext2D, biome: BiomeId, phase: DayPhase, time: number, distance: number, width: number): void {
     if (phase !== 'night' && phase !== 'dusk') return
-    if (biome === 'coral_lagoon') return
+    if (biome === 'coral_lagoon' || biome === 'mirror_salt') return
     const span = width + 200
     for (let i = 0; i < EYES; i++) {
       // Parpadeo: cerrados una fracción corta de cada ciclo y apagados la mitad del tiempo.
@@ -39,7 +39,8 @@ export class NightLifeRenderer {
       ctx.fillStyle = '#fef9c3'
       ctx.fillRect(leadX + 6, leadHeadY + 1, 2, 2)
     }
-    if (underwater || biome === 'ash_peaks' || biome === 'geothermal_rift') return
+    // Sin luciérnagas en roca, arena, azufre ni sal.
+    if (underwater || biome === 'ash_peaks' || biome === 'geothermal_rift' || biome === 'ochre_dunes' || biome === 'permian_basin' || biome === 'mirror_salt') return
     for (let i = 0; i < FIREFLIES; i++) {
       const on = Math.sin(time * 2.1 + i * 1.7) > 0.1
       if (!on) continue

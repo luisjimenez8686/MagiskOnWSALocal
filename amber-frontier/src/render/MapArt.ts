@@ -15,21 +15,28 @@ export const MAP_H = 150
 interface Isle { readonly cx: number; readonly cy: number; readonly rx: number; readonly ry: number }
 
 export const ISLES: Readonly<Record<BiomeId, Isle>> = {
-  fern_valley: { cx: 58, cy: 92, rx: 40, ry: 27 },
-  amber_canyon: { cx: 140, cy: 46, rx: 35, ry: 23 },
-  tar_marsh: { cx: 152, cy: 114, rx: 37, ry: 22 },
-  frost_plateau: { cx: 232, cy: 38, rx: 37, ry: 23 },
-  coral_lagoon: { cx: 240, cy: 110, rx: 40, ry: 25 },
-  ash_peaks: { cx: 304, cy: 78, rx: 29, ry: 31 },
-  // (L3·27) Sima Geotérmica: isla volcánica secreta en el rincón noroeste.
-  geothermal_rift: { cx: 66, cy: 32, rx: 26, ry: 17 },
+  // (L4·28) Doce islas en tres filas; ninguna costa toca a otra y la rosa de los vientos queda al sureste.
+  geothermal_rift: { cx: 58, cy: 27, rx: 25, ry: 15 },
+  amber_canyon: { cx: 131, cy: 28, rx: 31, ry: 18 },
+  frost_plateau: { cx: 211, cy: 27, rx: 32, ry: 17 },
+  mirror_salt: { cx: 296, cy: 28, rx: 33, ry: 17 },
+  fern_valley: { cx: 42, cy: 76, rx: 33, ry: 20 },
+  tar_marsh: { cx: 114, cy: 77, rx: 28, ry: 17 },
+  primordial_canopy: { cx: 181, cy: 75, rx: 28, ry: 19 },
+  ash_peaks: { cx: 244, cy: 74, rx: 24, ry: 20 },
+  permian_basin: { cx: 306, cy: 77, rx: 27, ry: 19 },
+  coral_lagoon: { cx: 78, cy: 125, rx: 34, ry: 18 },
+  magnolia_vale: { cx: 160, cy: 125, rx: 32, ry: 18 },
+  ochre_dunes: { cx: 242, cy: 124, rx: 33, ry: 18 },
 }
 
 /** (L2·50) Rutas de navegación dibujadas en la carta (orden de exploración). */
 const ROUTES: ReadonlyArray<readonly [BiomeId, BiomeId]> = [
-  ['fern_valley', 'amber_canyon'], ['fern_valley', 'tar_marsh'], ['amber_canyon', 'tar_marsh'],
-  ['amber_canyon', 'frost_plateau'], ['tar_marsh', 'coral_lagoon'], ['frost_plateau', 'coral_lagoon'],
-  ['frost_plateau', 'ash_peaks'], ['coral_lagoon', 'ash_peaks'], ['fern_valley', 'geothermal_rift'],
+  ['fern_valley', 'geothermal_rift'], ['fern_valley', 'amber_canyon'], ['fern_valley', 'tar_marsh'], ['fern_valley', 'coral_lagoon'],
+  ['amber_canyon', 'tar_marsh'], ['amber_canyon', 'frost_plateau'], ['tar_marsh', 'primordial_canopy'], ['frost_plateau', 'ash_peaks'],
+  ['frost_plateau', 'mirror_salt'], ['primordial_canopy', 'ash_peaks'], ['primordial_canopy', 'magnolia_vale'], ['ash_peaks', 'ochre_dunes'],
+  ['ash_peaks', 'permian_basin'], ['permian_basin', 'mirror_salt'], ['coral_lagoon', 'magnolia_vale'], ['magnolia_vale', 'ochre_dunes'],
+  ['ochre_dunes', 'permian_basin'],
 ]
 
 const LAND: Readonly<Record<BiomeId, readonly [string, string, string]>> = {
@@ -39,6 +46,11 @@ const LAND: Readonly<Record<BiomeId, readonly [string, string, string]>> = {
   frost_plateau: ['#e2e8f0', '#f8fafc', '#14532d'],
   coral_lagoon: ['#fde68a', '#fcd34d', '#22d3ee'],
   ash_peaks: ['#44403c', '#57534e', '#f97316'],
+  ochre_dunes: ['#e0a558', '#edbf78', '#a34a28'],
+  primordial_canopy: ['#2f6b3a', '#3f7f3a', '#8a4b2e'],
+  magnolia_vale: ['#79ad66', '#9cc68a', '#f4a3c6'],
+  permian_basin: ['#a8412b', '#c45a37', '#2dd4bf'],
+  mirror_salt: ['#dbe7fa', '#f8fbff', '#f4b9d0'],
   geothermal_rift: ['#2a2238', '#3b3150', '#22d3ee'],
 }
 
@@ -137,7 +149,7 @@ export class MapArt {
     const p = ISLES[m.from]
     const q = ISLES[m.to]
     const mx = (p.cx + q.cx) / 2
-    const my = Math.min(p.cy, q.cy) - 26
+    const my = Math.max(8, Math.min(p.cy, q.cy) - 26)
     const steps = 28
     const head = (time * 0.5) % 1
     for (let i = 0; i <= steps; i++) {
@@ -200,9 +212,15 @@ export class MapArt {
     for (let x = 34; x < MAP_W; x += 34) fill(g, x, 0, 1, MAP_H, '#e0f2fe')
     for (let y = 30; y < MAP_H; y += 30) fill(g, 0, y, MAP_W, 1, '#e0f2fe')
     g.globalAlpha = 1
-    otri(g, 14, 6, 17, 16, 20, 6, '#f8fafc')
-    otri(g, 14, 26, 17, 16, 20, 26, '#94a3b8')
-    fill(g, 16, 2, 3, 3, '#f59e0b')
+    // Rosa de los vientos en el mar libre del sureste.
+    const rx = 311
+    const ry = 126
+    ooval(g, rx, ry, 14, 14, '#0c4a6e', undefined, '#7dd3fc')
+    otri(g, rx - 3, ry, rx, ry - 12, rx + 3, ry, '#f8fafc')
+    otri(g, rx - 3, ry, rx, ry + 12, rx + 3, ry, '#94a3b8')
+    otri(g, rx, ry - 3, rx - 11, ry, rx, ry + 3, '#cbd5e1')
+    otri(g, rx, ry - 3, rx + 11, ry, rx, ry + 3, '#94a3b8')
+    fill(g, rx - 1, ry - 1, 3, 3, '#f59e0b')
     this.base = c
     return c
   }
@@ -222,7 +240,7 @@ export class MapArt {
         if (!inside(s, x, y)) continue
         const edge = !inside(s, x + 1, y) || !inside(s, x - 1, y) || !inside(s, x, y + 1) || !inside(s, x, y - 1)
         const n = hash(x, y)
-        px(g, x, y, edge ? (id === 'frost_plateau' ? '#cbd5e1' : '#fcd34d') : n < 0.55 ? a : b)
+        px(g, x, y, edge ? (id === 'frost_plateau' || id === 'mirror_salt' ? '#cbd5e1' : '#fcd34d') : n < 0.55 ? a : b)
       }
     }
     // Atrezo propio de cada bioma.
@@ -251,6 +269,54 @@ export class MapArt {
         otri(g, s.cx - 18, s.cy + 12, s.cx, s.cy - 20, s.cx + 18, s.cy + 12, '#292524')
         fill(g, s.cx - 3, s.cy - 18, 7, 3, f)
         fill(g, s.cx - 1, s.cy - 15, 2, 14, '#ea580c')
+        break
+      case 'ochre_dunes':
+        // Dunas en media luna y un arco de arenisca.
+        for (let i = 0; i < 4; i++) {
+          stroke(g, s.cx - 24 + i * 11, s.cy + 8 - (i % 2) * 5, s.cx - 18 + i * 11, s.cy + 4 - (i % 2) * 5, 1, '#f8d99c')
+          stroke(g, s.cx - 18 + i * 11, s.cy + 4 - (i % 2) * 5, s.cx - 12 + i * 11, s.cy + 9 - (i % 2) * 5, 1, '#b97a3a')
+        }
+        ooval(g, s.cx + 2, s.cy - 3, 9, 8, f, s.cy + 2)
+        oval(g, s.cx + 2, s.cy - 1, 5, 5, a, s.cy + 2)
+        fill(g, s.cx - 6, s.cy - 6, 5, 1, '#efc083')
+        break
+      case 'primordial_canopy':
+        // Secuoyas que sobresalen del dosel.
+        for (let i = 0; i < 11; i++) ooval(g, Math.round(s.cx - s.rx * 0.65 + r(i) * s.rx * 1.3), Math.round(s.cy - s.ry * 0.3 + r(i + 20) * s.ry * 0.95), 4, 3, i % 2 ? '#4b8f45' : b)
+        for (let i = 0; i < 4; i++) {
+          const x = s.cx - 16 + i * 11
+          fill(g, x, s.cy - 10 + (i % 2) * 4, 2, 11, f)
+          otri(g, x - 4, s.cy - 6 + (i % 2) * 4, x + 1, s.cy - 16 + (i % 2) * 4, x + 6, s.cy - 6 + (i % 2) * 4, '#5d9d4a')
+        }
+        break
+      case 'magnolia_vale':
+        for (let i = 0; i < 9; i++) {
+          const x = Math.round(s.cx - s.rx * 0.65 + r(i) * s.rx * 1.3)
+          const y = Math.round(s.cy - s.ry * 0.45 + r(i + 20) * s.ry * 0.9)
+          fill(g, x, y + 2, 1, 3, '#7b5a56')
+          ooval(g, x, y, 3, 2, i % 3 ? f : '#fbd3e3')
+          px(g, x - 1, y - 1, '#fff1f6')
+        }
+        stroke(g, s.cx - 6, s.cy - 12, s.cx + 4, s.cy + 12, 1, '#7dd3fc')
+        break
+      case 'permian_basin':
+        for (let i = 0; i < 3; i++) {
+          ooval(g, s.cx - 13 + i * 13, s.cy + 3 - (i % 2) * 9, 5, 2, '#edc75c')
+          oval(g, s.cx - 13 + i * 13, s.cy + 3 - (i % 2) * 9, 3, 1, f)
+        }
+        for (const dx of [-8, 14] as const) {
+          otri(g, s.cx + dx - 4, s.cy - 4, s.cx + dx, s.cy - 11, s.cx + dx + 4, s.cy - 4, '#8a2f24')
+          oval(g, s.cx + dx, s.cy - 14, 2, 1, '#d8b4fe')
+        }
+        for (let i = 0; i < 5; i++) fill(g, Math.round(s.cx - 18 + r(i) * 36), Math.round(s.cy + 6 + r(i + 9) * 6), 1, 3, '#5a7a34')
+        break
+      case 'mirror_salt':
+        // Lámina de agua con el cielo dentro y conos de sal.
+        ooval(g, s.cx, s.cy + 1, Math.round(s.rx * 0.66), Math.round(s.ry * 0.5), '#8ec9f7', undefined, '#7f93c9')
+        fill(g, s.cx - 12, s.cy, 9, 1, '#ffffff')
+        fill(g, s.cx + 2, s.cy + 4, 11, 1, '#ffd6e7')
+        for (const dx of [-20, -11, 14, 22] as const) otri(g, s.cx + dx - 4, s.cy - 3, s.cx + dx, s.cy - 11, s.cx + dx + 4, s.cy - 3, '#ffffff')
+        fill(g, s.cx - 1, s.cy - 10, 3, 6, f)
         break
       case 'geothermal_rift':
         // Boca de la sima: cráter oscuro con río de magma y hongos luminosos en el borde.

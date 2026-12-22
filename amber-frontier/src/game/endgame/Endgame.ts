@@ -2,6 +2,7 @@ import { ENDGAME } from '../config'
 import { asRec, posInt } from '../ExpeditionSystem'
 import { ALL_SPECIES, isSpeciesId, livesIn, type Diet, type SpeciesId } from '../speciesCatalog'
 import { mulberry } from '../world/AtlasSystem'
+import { newTraverse, parseTraverse, type TraverseState } from '../world/Traverse'
 import { BASE_BIOMES, type BaseBiomeId, type BiomeId } from '../world/biomes'
 
 /**
@@ -325,6 +326,8 @@ export interface EndgameState {
   records: SectorRecord[]
   shop: ShopState
   archive: ArchiveState
+  /** (L4·30) Travesía del Archipiélago (opcional en guardados anteriores). */
+  traverse: TraverseState
 }
 
 export function newEndgame(): EndgameState {
@@ -337,6 +340,7 @@ export function newEndgame(): EndgameState {
     records: [],
     shop: { palettes: 0, decor: 0, catalysts: 0 },
     archive: { maxCrit: 0, deepest: 0, focusSeconds: 0, bestStreak: 0, skeletons: 0, kills: 0, ancestralKills: 0, photos: 0 },
+    traverse: newTraverse(),
   }
 }
 
@@ -391,6 +395,7 @@ export function parseEndgame(v: unknown): EndgameState {
   base.archive.kills = posInt(a['kills'], 0, 0, BIG)
   base.archive.ancestralKills = posInt(a['ancestralKills'], 0, 0, BIG)
   base.archive.photos = posInt(a['photos'], 0, 0, BIG)
+  base.traverse = parseTraverse(o['traverse'])
   return base
 }
 

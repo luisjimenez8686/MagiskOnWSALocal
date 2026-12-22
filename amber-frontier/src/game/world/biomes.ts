@@ -6,7 +6,7 @@ import { t } from '../../i18n'
  * (`tar_marsh`), Bosque Boreal Cretácico (`frost_plateau`), Costa del Mar Interior (`coral_lagoon`,
  * submarina) y Caldera Volcánica (`ash_peaks`).
  */
-export const BIOME_IDS = ['fern_valley', 'amber_canyon', 'tar_marsh', 'frost_plateau', 'coral_lagoon', 'ash_peaks', 'geothermal_rift'] as const
+export const BIOME_IDS = ['fern_valley', 'amber_canyon', 'tar_marsh', 'frost_plateau', 'coral_lagoon', 'ash_peaks', 'geothermal_rift', 'ochre_dunes', 'primordial_canopy', 'magnolia_vale', 'permian_basin', 'mirror_salt'] as const
 export type BiomeId = (typeof BIOME_IDS)[number]
 /**
  * (L3·27) Los 6 biomas del archipiélago (sin la Sima Geotérmica secreta): cartografía, Crónica,
@@ -16,15 +16,25 @@ export const BASE_BIOMES = ['fern_valley', 'amber_canyon', 'tar_marsh', 'frost_p
 export type BaseBiomeId = (typeof BASE_BIOMES)[number]
 /** (L3·27) 7.º bioma secreto de endgame. */
 export const RIFT: BiomeId = 'geothermal_rift'
+/** (L4·21–23) Las 5 islas de la ampliación: Dunas de Ocre, Dosel Primordial, Valle de las Magnolias, Cuenca del Pérmico y Salar Espejo. */
+export const OUTER_BIOMES = ['ochre_dunes', 'primordial_canopy', 'magnolia_vale', 'permian_basin', 'mirror_salt'] as const satisfies readonly BiomeId[]
+export type OuterBiomeId = (typeof OUTER_BIOMES)[number]
+export function isOuterBiome(b: BiomeId): b is OuterBiomeId {
+  return (OUTER_BIOMES as readonly BiomeId[]).includes(b)
+}
 export const PLAYABLE_BIOMES = BIOME_IDS
 export type PlayableBiomeId = (typeof PLAYABLE_BIOMES)[number]
 
-/** (F3·26) Soleado, Lluvia Tropical, Tormenta Eléctrica, Niebla Densa, Ceniza Volcánica, Aurora Boreal. */
-export type WeatherKind = 'clear' | 'rain' | 'storm' | 'fog' | 'ash' | 'aurora'
-export const WEATHER_KINDS: readonly WeatherKind[] = ['clear', 'rain', 'storm', 'fog', 'ash', 'aurora']
+/**
+ * (F3·26) Soleado, Lluvia Tropical, Tormenta Eléctrica, Niebla Densa, Ceniza Volcánica, Aurora Boreal.
+ * (L4·25) Tormenta de Arena, Lluvia de Esporas Luminosas, Viento Mineral y Eclipse Breve (evento raro).
+ */
+export type WeatherKind = 'clear' | 'rain' | 'storm' | 'fog' | 'ash' | 'aurora' | 'sandstorm' | 'spores' | 'mineral' | 'eclipse'
+export const WEATHER_KINDS: readonly WeatherKind[] = ['clear', 'rain', 'storm', 'fog', 'ash', 'aurora', 'sandstorm', 'spores', 'mineral', 'eclipse']
 /** Color del aviso de cada clima. */
 export const WEATHER_COLOR: Readonly<Record<WeatherKind, string>> = {
   clear: '#facc15', rain: '#38bdf8', storm: '#a78bfa', fog: '#cbd5e1', ash: '#a8a29e', aurora: '#34d399',
+  sandstorm: '#e0a458', spores: '#5eead4', mineral: '#c084fc', eclipse: '#fbbf24',
 }
 
 export interface BiomeDef {
@@ -57,8 +67,18 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
   // Caldera: ceniza y tormentas eléctricas; muchos fósiles y ámbar en la roca.
   // (L3·27) Sima Geotérmica: caverna de hongos bioluminiscentes y ríos de magma; se abre con la Crónica
   // completa o tras 1 Nueva Reserva (no por expediciones). Sin lluvia: vapor (niebla) y ceniza.
-  geothermal_rift: biome({ id: 'geothermal_rift', playable: true, unlockExpeditions: 1e9, events: { track: 2, nest: 1, fossil: 5, encounter: 5 }, weathers: ['clear', 'clear', 'fog', 'fog', 'ash'] }),
+  geothermal_rift: biome({ id: 'geothermal_rift', playable: true, unlockExpeditions: 1e9, events: { track: 2, nest: 1, fossil: 5, encounter: 5 }, weathers: ['clear', 'clear', 'fog', 'fog', 'ash', 'spores'] }),
   ash_peaks: biome({ id: 'ash_peaks', playable: true, unlockExpeditions: 16, events: { track: 2, nest: 1, fossil: 4, encounter: 4 }, weathers: ['clear', 'ash', 'ash', 'storm', 'storm', 'fog'] }),
+  // (L4·21) Dunas de Ocre: desierto cretácico de arcos de arenisca; fósiles por todas partes y tormentas de arena.
+  ochre_dunes: biome({ id: 'ochre_dunes', playable: true, unlockExpeditions: 20, events: { track: 3, nest: 2, fossil: 5, encounter: 4 }, weathers: ['clear', 'clear', 'sandstorm', 'sandstorm', 'fog'] }),
+  // (L4·22) Dosel Primordial: secuoyas gigantes entre la neblina; nidos en altura y esporas luminosas.
+  primordial_canopy: biome({ id: 'primordial_canopy', playable: true, unlockExpeditions: 25, events: { track: 3, nest: 4, fossil: 1, encounter: 5 }, weathers: ['clear', 'fog', 'rain', 'spores', 'spores'] }),
+  // (L4·ampliación) Valle de las Magnolias: las primeras flores del Cretácico; manadas tranquilas y lluvia suave.
+  magnolia_vale: biome({ id: 'magnolia_vale', playable: true, unlockExpeditions: 28, events: { track: 4, nest: 4, fossil: 1, encounter: 4 }, weathers: ['clear', 'clear', 'rain', 'spores', 'aurora'] }),
+  // (L4·23) Cuenca del Pérmico: tierras rojas anteriores a los dinosaurios; se abre con 32 expediciones o tras 1 Nueva Reserva.
+  permian_basin: biome({ id: 'permian_basin', playable: true, unlockExpeditions: 32, events: { track: 2, nest: 1, fossil: 6, encounter: 5 }, weathers: ['clear', 'mineral', 'mineral', 'fog', 'storm'] }),
+  // (L4·ampliación) Salar Espejo: una lámina de agua sobre sal blanca que refleja el cielo.
+  mirror_salt: biome({ id: 'mirror_salt', playable: true, unlockExpeditions: 38, events: { track: 5, nest: 1, fossil: 3, encounter: 5 }, weathers: ['clear', 'clear', 'aurora', 'mineral', 'sandstorm'] }),
 }
 
 export function isPlayableBiome(v: unknown): v is PlayableBiomeId {

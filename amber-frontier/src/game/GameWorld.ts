@@ -7,8 +7,10 @@ import {
   crewFx, newCrew, newCrewFx, PET_IDS, rationCap, toggleRelic, unlockRelic, vehicleCost, type CrewState, type DroneMode, type PetId, type QuickId,
   type RelicId,
 } from './crew/FieldCrew'
+import { NIGHT_FX, TRAVERSE, WEATHER } from './config'
+import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { ENGINEER, FIELD_PROPS, PETS, VEHICLE_GAP } from './config'
-import { DEMO_MODE } from './demo'
+import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { apexOf, computeSquad, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
@@ -44,7 +46,7 @@ import {
 import type { Stance } from './combat/Affinity'
 import { recommendUpgrade } from './combat/TacticalLog'
 import { vocalFamily } from './speciesCatalog'
-import { ALL_SPECIES, perSpecies, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
+import { FEATHERED, livesIn, ALL_SPECIES, perSpecies, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
 import { BIOME_IDS, BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
@@ -57,7 +59,7 @@ import {
   type ShopItem, type TreeBonus, type WeeklyEffect, type WeeklyPlan,
 } from './endgame/Endgame'
 import { RESEARCH_COUNT, researchReward, researchView, type ResearchCtx, type ResearchView } from './endgame/Research'
-import { BASE_BIOMES, RIFT, type BaseBiomeId } from './world/biomes'
+import { BASE_BIOMES, isOuterBiome, RIFT, type BaseBiomeId, type OuterBiomeId } from './world/biomes'
 import { AtlasSystem, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
@@ -87,7 +89,9 @@ export const TANK_SWIM_ALTITUDE = 24
 
 function ambientFor(mode: GameMode, biome: PlayableBiomeId): AmbientKind {
   if (mode === 'park') return 'butterflies'
-  return biome === 'amber_canyon' ? 'dust' : biome === 'coral_lagoon' ? 'bubbles' : biome === 'frost_plateau' ? 'snow' : biome === 'ash_peaks' || biome === 'geothermal_rift' ? 'embers' : 'spores'
+  if (biome === 'magnolia_vale') return 'petals'
+  if (biome === 'mirror_salt') return 'glints'
+  return biome === 'amber_canyon' || biome === 'ochre_dunes' || biome === 'permian_basin' ? 'dust' : biome === 'coral_lagoon' ? 'bubbles' : biome === 'frost_plateau' ? 'snow' : biome === 'ash_peaks' || biome === 'geothermal_rift' ? 'embers' : 'spores'
 }
 
 export type BuyResult = 'ok' | 'funds' | 'max' | 'locked' | 'materials'
@@ -95,7 +99,7 @@ export type BuyResult = 'ok' | 'funds' | 'max' | 'locked' | 'materials'
 /** Caja de clic del dron perdido (centro a esta altura sobre el suelo). */
 export const DRONE_ALTITUDE = 70
 /** (L3·ajuste) Nombres del destino de la expedición y de los insumos de campo. */
-export const DEST_NAME: Readonly<Record<DestinationKind, TranslationKey>> = { cave: 'dest.cave', nest: 'dest.nest', outpost: 'dest.outpost' }
+export const DEST_NAME: Readonly<Record<DestinationKind, TranslationKey>> = { cave: 'dest.cave', nest: 'dest.nest', outpost: 'dest.outpost', pit: 'dest.pit', tower: 'dest.tower', geode: 'dest.geode', station: 'dest.station', dock: 'dest.dock' }
 const SUPPLY_NAME: Readonly<Record<FieldSupplyId, TranslationKey>> = { darts: 'ui.supplies.darts', lure: 'ui.supplies.lure', extraction: 'ui.supplies.extraction', battery: 'ui.supplies.battery', repair: 'ui.supplies.repair' }
 
 const INCIDENT_TITLE: Readonly<Record<IncidentKind, TranslationKey>> = {
@@ -161,7 +165,7 @@ export class GameWorld {
   /** (F4) Atlas del archipiélago. */
   readonly atlas: AtlasSystem
   /** (F4) Efectos combinados de clima, campamento, avistamiento, sector sembrado y decisión final. */
-  private readonly fx = { funds: 0, dna: 0, xp: 0, atk: 0, enemyAtk: 0, rare: 0, luck: 0 }
+  private readonly fx = { funds: 0, dna: 0, xp: 0, atk: 0, enemyAtk: 0, rare: 0, luck: 0, miss: 0, fossil: 0, heal: 0, energy: 0 }
   readonly dayNight: DayNightSystem
   readonly particles: ParticleSystem
   readonly ambient: AmbientParticles
@@ -225,6 +229,12 @@ export class GameWorld {
   private researchToasted = -1
   /** (L3·30) Segundos de la expedición en curso en el nivel actual (récord de tiempo del sector). */
   levelTime = 0
+  /** (L4·29) Isla cuyo fenómeno nocturno está activo (null de día o en las demás islas). */
+  nightBiome: OuterBiomeId | null = null
+  /** (L4·30) Se están cobrando resultados de la expedición (solo eso cuenta para la prima de la Travesía). */
+  private onTrail = false
+  /** (L4·30) La etapa actual de la Travesía acaba de terminar: se cambia de isla al acabar de cobrar. */
+  private legDone = false
   /** (L2·5) Fosa Abisal activa (Laguna avanzada de noche). */
   abyss = false
   /** (L2·7) Estación del parque (mes real). */
@@ -357,6 +367,13 @@ export class GameWorld {
     return WEATHER_FX[this.weather.enabled ? this.weather.kind : 'clear']
   }
 
+  /** (L4·25) Eclipse Breve: solo de día y a cielo abierto (ni bajo el agua, ni en la Sima, ni con niebla perpetua). */
+  private get eclipseChance(): number {
+    const b = this.expedition.biome
+    if (this.mode === 'park' || b === 'coral_lagoon' || b === RIFT || this.dayNight.phase === 'night' || (this.weeklyInPlay && this.weeklyFx.fog)) return 0
+    return WEATHER.eclipseChance
+  }
+
   private weatherOptions(): readonly WeatherKind[] {
     if (this.mode === 'park') return BIOMES.fern_valley.weathers
     // (L3·25) Niebla Perpetua de la Expedición Semanal.
@@ -392,9 +409,9 @@ export class GameWorld {
     pb.hp += c.hp
     pb.crit += c.crit
     pb.aps += c.aps
-    pb.energy += c.energy
+    pb.energy += c.energy + this.fx.energy
     this.squadBuffs.defMult = c.def + (synergyLevel(this.team.state, 'engineer', 'ranger') > 0 ? SYNERGY.meshDef : 0)
-    this.squadBuffs.healMult = c.heal
+    this.squadBuffs.healMult = c.heal + this.fx.heal
     this.squadBuffs.formation = this.expedition.state.formation
     this.squadBuffs.momentum = this.expedition.state.momentum
     computeSquad(this.team.state, pb, this.squadBuffs, sq.stats)
@@ -620,7 +637,7 @@ export class GameWorld {
       this.park.showcase = this.settings.showcase
       this.park.markRosterDirty()
     }
-    if (this.weather.update(dt, this.weatherOptions())) this.onWeatherChange()
+    if (this.weather.update(dt, this.weatherOptions(), this.eclipseChance)) this.onWeatherChange()
     this.dayNight.update(dt)
     this.particles.update(dt)
     if (!this.lowPower) this.ambient.update(dt, this.mode === 'expedition' ? scrolled : 0)
@@ -671,6 +688,13 @@ export class GameWorld {
     if (abyss !== this.abyss) {
       this.abyss = abyss
       if (abyss && this.mode === 'expedition') this.toasts.push(t('toast.abyss'), t('toast.abyssText'), '#22d3ee', 6)
+    }
+    // (L4·29) Fenómeno nocturno de las islas nuevas.
+    const b = this.expedition.biome
+    const night = this.dayNight.phase === 'night' && isOuterBiome(b) ? b : null
+    if (night !== this.nightBiome) {
+      this.nightBiome = night
+      if (night && this.mode === 'expedition') this.toasts.push(t(`night.${night}.name`), t(`night.${night}.fx`), '#a5b4fc', 6)
     }
     if (this.routine.ensureDay(dateKey(new Date(now)))) this.events.push({ type: 'progressChanged' })
     this.atlasSecond()
@@ -855,8 +879,10 @@ export class GameWorld {
     this.atlas.resetForPrestige()
     // (L3·27/28) La Sima sigue abierta y el Árbol de Patentes se puede reasignar gratis.
     this.expedition.state.riftOpen = true
+    this.expedition.state.permianOpen = true
     this.endgame.tree.freeRespec = true
     this.endgame.weekly.active = false
+    endTraverse(this.endgame.traverse)
     // (L4·14–17) Reliquias, mascota y dron se conservan; el vehículo se vuelve a equipar.
     this.crew.vehicle = 0
     this.applyWeatherFx()
@@ -903,11 +929,20 @@ export class GameWorld {
     if (amount <= 0) return
     this.funds += amount
     this.totalFunds += amount
+    if (this.onTrail && this.endgame.traverse.active) this.endgame.traverse.funds += amount
   }
 
   // ---------------------------------------------------------------- resultados
 
   private handleExpedition(list: readonly ExpeditionOutcome[]): void {
+    const nested = this.onTrail
+    this.onTrail = true
+    this.resolveExpedition(list)
+    this.onTrail = nested
+    if (!nested && this.legDone) this.nextLeg()
+  }
+
+  private resolveExpedition(list: readonly ExpeditionOutcome[]): void {
     const show = this.mode === 'expedition'
     for (const o of list) {
       switch (o.type) {
@@ -1191,8 +1226,9 @@ export class GameWorld {
             this.toasts.push(t('toast.amberEgg'), kept ? SPECIES[o.egg].name : t('toast.amberEggToDna'), '#f59e0b')
           }
           // (L3·9/16) La exploración puede destapar una pieza fósil o, excavando, una inclusión.
-          this.rollSkeleton(LAB.skeletonChance.destination, x, show)
-          if (o.kind !== 'nest') this.rollInclusion(LAB.inclusionChance.excavation, x, show)
+          this.rollSkeleton(o.kind === 'pit' ? DESTINATION.pitSkeleton : LAB.skeletonChance.destination, x, show)
+          if (o.kind !== 'nest') this.rollInclusion(o.kind === 'geode' ? DESTINATION.geodeInclusion : LAB.inclusionChance.excavation, x, show)
+          this.destinationExtra(o.kind)
           if (show) this.particles.goldenAura(x, GROUND_Y - 20, 30, 16)
           this.events.push({ type: 'progressChanged' })
           break
@@ -1208,17 +1244,51 @@ export class GameWorld {
           this.teamXp(o.xp)
           this.toasts.push(t('toast.expeditionDone', { biome: BIOMES[o.biome].name, level: o.level }), t('toast.expeditionReward', { n: formatNumber(levelFunds) }), '#a3e635', 5)
           this.onLevelComplete(o.biome, o.level)
-          if (o.biome === 'fern_valley' && this.expedition.state.completed.fern_valley === 1) {
-            this.toasts.push(t('toast.biomeUnlocked'), BIOMES.amber_canyon.name, '#fb923c', 6)
-          }
-          if (totalCompleted(this.expedition.state) === BIOMES.coral_lagoon.unlockExpeditions) {
-            this.toasts.push(t('toast.biomeUnlocked'), BIOMES.coral_lagoon.name, '#22d3ee', 6)
+          // Isla nueva al alcanzar sus expediciones (la Cuenca del Pérmico puede estar abierta desde antes).
+          const total = totalCompleted(this.expedition.state)
+          for (const b of BIOME_IDS) {
+            if (BIOMES[b].unlockExpeditions !== total || !demoBiomeAllowed(b) || (b === 'permian_basin' && this.expedition.state.permianOpen)) continue
+            this.toasts.push(t('toast.biomeUnlocked'), BIOMES[b].name, b === 'coral_lagoon' ? '#22d3ee' : '#fb923c', 6)
           }
           this.events.push({ type: 'complete' })
           this.events.push({ type: 'progressChanged' })
           break
         }
       }
+    }
+  }
+
+  /** (L4·27) Hallazgo propio de cada destino nuevo. */
+  private destinationExtra(kind: DestinationKind): void {
+    const k = this.sundayMult
+    if (kind === 'pit') {
+      const n = DESTINATION.pitFossils * k
+      this.contracts.state.fossils += n
+      this.toasts.push(t('dest.pit'), t('toast.destPit', { n }), '#e7e5e4', 5)
+    } else if (kind === 'tower') {
+      const n = DESTINATION.towerMedals * k
+      this.contracts.state.medals += n
+      const s = this.expedition.state
+      s.radar = Math.min(99, s.radar + DESTINATION.towerRadar)
+      this.toasts.push(t('dest.tower'), t('toast.destTower', { n }), '#7dd3fc', 5)
+    } else if (kind === 'geode') {
+      const n = DESTINATION.geodeAmber * k
+      this.lab.state.pureAmber = Math.min(99999, this.lab.state.pureAmber + n)
+      this.toasts.push(t('dest.geode'), t('toast.destGeode', { n }), '#fbbf24', 5)
+    } else if (kind === 'station') {
+      this.teamXp(Math.round(EXPEDITION.completeXp * DESTINATION.stationXp * (1 + (this.expedition.level - 1) * 0.3)))
+      if (this.weather.enabled) this.weather.forecast(this.weatherOptions())
+      this.applyWeatherFx()
+      this.toasts.push(t('dest.station'), t('toast.destStation', { w: t(`weather.${this.weather.kind}.name`) }), '#93c5fd', 5)
+    } else if (kind === 'dock') {
+      const pool = ALL_SPECIES.filter((s) => s.diet === 'swimmer')
+      for (let i = 0; i < 2; i++) {
+        const s = pool[Math.floor(this.rng() * pool.length)]
+        if (!s) continue
+        this.incubator.addDna(s.id, DESTINATION.dockDna * k)
+        this.addGenome(s.id, DESTINATION.dockDna * k)
+      }
+      this.toasts.push(t('dest.dock'), t('toast.destDock', { n: DESTINATION.dockDna * 2 * k }), '#5eead4', 5)
     }
   }
 
@@ -1270,6 +1340,12 @@ export class GameWorld {
       rations *= this.sundayMult
       wood *= this.sundayMult
       stone *= this.sundayMult
+      const tr = this.endgame.traverse
+      if (this.onTrail && tr.active) {
+        tr.rations += rations
+        tr.wood += wood
+        tr.stone += stone
+      }
     }
     const wasHungry = r.rations <= 0
     // (L4·17) El vehículo tiene un tope de raciones; lo que ya se llevaba de más no se pierde.
@@ -1542,6 +1618,32 @@ export class GameWorld {
         this.particles.puff(o.x, GROUND_Y - 10, ['#f97316', '#fbbf24', '#57534e'], 10, 8)
         this.floats.spawn(t('float.fissure', { n: TERRAIN.fissureRadar }), o.x, GROUND_Y - 40, '#fb923c')
         this.handleExpedition(this.expedition.addRadar(TERRAIN.fissureRadar))
+      } else if (o.type === 'bone') {
+        // (L4·26) Hueso Semienterrado: pieza de esqueleto o fósiles.
+        this.particles.puff(o.x, GROUND_Y - 10, ['#e7e5e4', '#d6b27a', '#c08a4a'], 12, 8)
+        if (!this.rollSkeleton(TERRAIN.boneSkeleton, o.x, true)) {
+          this.contracts.state.fossils += TERRAIN.boneFossils
+          this.floats.spawn(t('float.bone', { n: TERRAIN.boneFossils }), o.x, GROUND_Y - 40, '#fde68a')
+        }
+      } else if (o.type === 'hangnest') {
+        this.openNest(o.x)
+      } else if (o.type === 'thermal') {
+        const sq = this.expedition.squad
+        const hp = Math.round(sq.heal(TERRAIN.thermalHeal, 'vet', true))
+        this.team.chargeAll(TERRAIN.thermalEnergy)
+        this.particles.puff(o.x, GROUND_Y - 16, ['#e9d5ff', '#c4b5fd', '#99f6e4'], 14, 10)
+        this.floats.spawn(t('float.thermal', { n: formatNumber(hp), e: TERRAIN.thermalEnergy }), o.x, GROUND_Y - 46, '#c4b5fd')
+      } else if (o.type === 'blossom') {
+        this.teamXp(TERRAIN.blossomXp * this.expedition.level)
+        this.addResources(TERRAIN.blossomRations, 0, 0, o.x, true)
+        this.particles.puff(o.x, GROUND_Y - 34, ['#fbcfe8', '#f9a8d4', '#fef9c3'], 14, 10)
+        this.floats.spawn(t('float.blossom', { n: TERRAIN.blossomXp * this.expedition.level }), o.x, GROUND_Y - 56, '#f9a8d4')
+      } else if (o.type === 'salt') {
+        const funds = Math.round(TERRAIN.saltFunds * this.expedition.level * (1 + this.uniques.bonus('funds')))
+        this.earn(funds)
+        this.addResources(0, 0, TERRAIN.saltStone, o.x, true)
+        this.particles.puff(o.x, GROUND_Y - 12, ['#ffffff', '#fbcfe8', '#bae6fd'], 12, 8)
+        this.floats.spawn(t('float.funds', { n: formatNumber(funds) }), o.x, GROUND_Y - 40, '#e0f2fe')
       } else {
         this.team.chargeAll(TERRAIN.geyserEnergy)
         this.particles.puff(o.x, GROUND_Y - 30, ['#f1f5f9', '#e2e8f0', '#bae6fd'], 14, 10)
@@ -1549,6 +1651,28 @@ export class GameWorld {
         this.shake.shake('light')
       }
     }
+  }
+
+  /** (L4·26) Nido Colgante: Huevo de Ámbar o ADN de una especie emplumada que vive en la isla. */
+  private openNest(x: number): void {
+    const local = FEATHERED.filter((id) => livesIn(SPECIES[id], this.expedition.biome))
+    const list = local.length > 0 ? local : FEATHERED
+    const id = list[Math.floor(this.rng() * list.length)] ?? 'deinonychus'
+    this.album.see(id)
+    this.particles.puff(x, GROUND_Y - 44, ['#a16207', '#fef3c7', '#4d7c0f'], 10, 8)
+    if (this.rng() < TERRAIN.nestEgg) {
+      const kept = this.incubator.addAmberEgg(id)
+      this.toasts.push(t('toast.amberEgg'), kept ? SPECIES[id].name : t('toast.amberEggToDna'), '#f59e0b')
+      this.particles.goldenAura(x, GROUND_Y - 44, 24, 12)
+    } else {
+      this.incubator.addDna(id, TERRAIN.nestDna)
+      this.addGenome(id, TERRAIN.nestDna)
+      this.contracts.add('dna', TERRAIN.nestDna)
+      this.particles.dnaSparkle(x, GROUND_Y - 44)
+      this.floats.spawn(t('float.nestDna', { n: TERRAIN.nestDna, name: SPECIES[id].name }), x, GROUND_Y - 66, '#fde68a')
+    }
+    this.events.push({ type: 'dna' })
+    this.events.push({ type: 'progressChanged' })
   }
 
   /** (F3·26) Aplica los efectos del nuevo clima y lo anuncia. */
@@ -1563,7 +1687,13 @@ export class GameWorld {
     const w = this.weatherFx
     const fx = this.fx
     fx.funds = w.funds; fx.dna = w.dna; fx.xp = w.xp; fx.atk = w.atk; fx.enemyAtk = w.enemyAtk; fx.rare = w.rare; fx.luck = w.luck
+    fx.miss = w.miss; fx.fossil = w.fossil; fx.heal = w.heal; fx.energy = w.energy
     const b = this.expedition.biome
+    // (L4·29) Fenómeno nocturno de la isla.
+    const nf = this.nightBiome !== null && this.nightBiome === b ? NIGHT_FX[this.nightBiome] : null
+    if (nf) {
+      fx.funds += nf.funds; fx.dna += nf.dna; fx.xp += nf.xp; fx.rare += nf.rare; fx.luck += nf.luck; fx.heal += nf.heal
+    }
     if (this.abyss) {
       fx.rare += ABYSS.rare
       fx.dna += ABYSS.dna
@@ -1627,10 +1757,11 @@ export class GameWorld {
     fx.dna += this.treeFx.dna
     fx.xp += this.treeFx.xp
     fx.luck += this.lab.inclusionCount * LAB.inclusionLuck
-    this.park.welfareBonus = d === 'conservation' ? ATLAS.decisionWelfare : 0
+    this.park.welfareBonus = (d === 'conservation' ? ATLAS.decisionWelfare : 0) + (nf ? nf.welfare : 0)
     this.squadBuffs.weatherAtk = fx.atk
     this.expedition.weatherEnemyAtk = fx.enemyAtk
     this.expedition.weatherRare = fx.rare
+    this.expedition.weatherMiss = fx.miss
     this.refreshSquad()
   }
 
@@ -1712,7 +1843,7 @@ export class GameWorld {
 
   /** (L4·13/14/17) Hallazgo extra de fósiles y piezas de esqueleto. */
   get fossilBonus(): number {
-    return this.crewFx.fossil + (synergyLevel(this.team.state, 'engineer', 'paleontologist') > 0 ? SYNERGY.laserFossil : 0)
+    return this.crewFx.fossil + this.fx.fossil + (synergyLevel(this.team.state, 'engineer', 'paleontologist') > 0 ? SYNERGY.laserFossil : 0)
   }
 
   /** (L4·17) Raciones que caben en el vehículo. */
@@ -1905,6 +2036,12 @@ export class GameWorld {
       this.toasts.push(t('toast.biomeUnlocked'), BIOMES.geothermal_rift.name, '#22d3ee', 8)
       this.events.push({ type: 'progressChanged' })
     }
+    // (L4·23) Una Nueva Reserva abre también la Cuenca del Pérmico.
+    if (this.prestige.count >= 1 && !this.expedition.state.permianOpen) {
+      const already = isBiomeUnlocked(this.expedition.state, 'permian_basin')
+      this.expedition.state.permianOpen = true
+      if (!already) this.toasts.push(t('toast.biomeUnlocked'), BIOMES.permian_basin.name, '#fb923c', 8)
+    }
     // (26) Encargos de la Dra. Mar Arce tras la Crónica.
     if (opens && !eg.research.unlocked) {
       eg.research.unlocked = true
@@ -1963,6 +2100,7 @@ export class GameWorld {
       this.toasts.push(t('toast.sectorRecord'), t('toast.sectorRecordText', { code: sectorCodeText(this.atlas.state.sectorCode), level, time: clock(this.levelTime) }), '#67e8f9', 5)
     }
     this.levelTime = 0
+    if (currentLeg(eg.traverse) === biome) this.legDone = true
     if (!this.weeklyInPlay || biome !== this.weeklyBiomeNow || eg.weekly.clears >= ENDGAME.weeklyTiers) return
     eg.weekly.clears++
     const r = weeklyReward(eg.weekly.clears)
@@ -2006,6 +2144,7 @@ export class GameWorld {
   startWeekly(): boolean {
     const w = this.endgame.weekly
     if (!this.weeklyAvailable || w.clears >= ENDGAME.weeklyTiers) return false
+    this.stopTraverse()
     w.active = true
     const b = this.weeklyBiomeNow
     this.applyEndgameMods()
@@ -2026,6 +2165,85 @@ export class GameWorld {
     this.applyEndgameMods()
     this.weather.sanitize(this.weatherOptions())
     this.applyWeatherFx()
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  // ---------------------------------------------------------------- (L4·30) Travesía del Archipiélago
+
+  /** Islas abiertas ahora mismo. */
+  get openIsles(): number {
+    let n = 0
+    for (const b of BIOME_IDS) if (isBiomeUnlocked(this.expedition.state, b, this.stars)) n++
+    return n
+  }
+
+  get traverseAvailable(): boolean {
+    return !DEMO_MODE && this.openIsles >= TRAVERSE.legs
+  }
+
+  /** Oleadas superadas del viaje en curso (0..18). */
+  get traverseWaves(): number {
+    return wavesDone(this.endgame.traverse, this.expedition.state.stage)
+  }
+
+  startTraverse(): boolean {
+    const tr = this.endgame.traverse
+    if (!this.traverseAvailable || tr.active) return false
+    const legs = rollLegs(this.rng, (b) => isBiomeUnlocked(this.expedition.state, b, this.stars))
+    if (!legs) return false
+    if (this.endgame.weekly.active) this.stopWeekly()
+    beginTraverse(tr, legs)
+    this.legDone = false
+    this.toasts.push(t('toast.traverseStart'), legs.map((b) => BIOMES[b].name).join(' · '), '#67e8f9', 7)
+    this.enterLeg()
+    return true
+  }
+
+  stopTraverse(): void {
+    if (!this.endgame.traverse.active) return
+    endTraverse(this.endgame.traverse)
+    this.legDone = false
+    this.toasts.push(t('toast.traverseStop'), t('toast.traverseStopText'), '#a8a29e', 4)
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Lleva al equipo a la isla de la etapa en curso, desde la oleada 1. */
+  private enterLeg(): void {
+    const b = currentLeg(this.endgame.traverse)
+    if (b === null) return
+    if (this.expedition.biome === b) this.expedition.restart()
+    else if (!this.setBiome(b)) {
+      this.stopTraverse()
+      return
+    }
+    this.levelTime = 0
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Jefe de la etapa vencido: siguiente isla o, tras la tercera, prima del 35 % sobre todo lo ganado. */
+  private nextLeg(): void {
+    this.legDone = false
+    const tr = this.endgame.traverse
+    if (!tr.active) return
+    if (tr.leg < TRAVERSE.legs - 1) {
+      tr.leg++
+      const b = currentLeg(tr)
+      if (b !== null) this.toasts.push(t('toast.traverseLeg', { n: tr.leg + 1, max: TRAVERSE.legs }), BIOMES[b].name, '#67e8f9', 6)
+      this.enterLeg()
+      return
+    }
+    const k = TRAVERSE.bonus
+    const funds = Math.round(tr.funds * k)
+    const xp = Math.round(tr.xp * k)
+    const [r, w, s] = [Math.round(tr.rations * k), Math.round(tr.wood * k), Math.round(tr.stone * k)]
+    tr.runs++
+    endTraverse(tr)
+    this.earn(funds)
+    this.teamXp(xp)
+    this.addResources(r, w, s, this.specialistX(0), this.mode === 'expedition', true)
+    this.toasts.push(t('toast.traverseDone'), t('toast.traverseReward', { f: formatNumber(funds), x: formatNumber(xp), r, w, s }), '#fde047', 9)
+    if (this.mode === 'expedition') this.particles.goldenAura(this.specialistX(2), GROUND_Y - 30, 60, 24)
+    this.events.push({ type: 'complete' })
     this.events.push({ type: 'progressChanged' })
   }
 
@@ -2190,10 +2408,10 @@ export class GameWorld {
   // ---------------------------------------------------------------- (L3·9–16) Laboratorio Vivo
 
   /** (9) Tirada de pieza de esqueleto fósil. */
-  private rollSkeleton(chance: number, x: number, show: boolean): void {
-    if (this.rng() >= chance * (1 + this.fx.luck + this.fossilBonus)) return
+  private rollSkeleton(chance: number, x: number, show: boolean): boolean {
+    if (this.rng() >= chance * (1 + this.fx.luck + this.fossilBonus)) return false
     const d = this.lab.dropPiece()
-    if (!d) return
+    if (!d) return false
     const name = t(`skeleton.${d.skeleton}`)
     const piece = t(`skeleton.piece.${d.piece}`)
     if (d.complete) {
@@ -2208,6 +2426,7 @@ export class GameWorld {
       this.particles.puff(x, GROUND_Y - 10, ['#e7e5e4', '#d6d3d1', '#a8a29e'], 10, 8)
     }
     this.events.push({ type: 'progressChanged' })
+    return true
   }
 
   /** (16) Tirada de inclusión de ámbar. */
@@ -2447,6 +2666,7 @@ export class GameWorld {
   }
 
   private teamXp(amount: number): void {
+    if (this.onTrail && this.endgame.traverse.active) this.endgame.traverse.xp += amount
     const rested = this.streak.state.restedLeft > 0 ? 1 + WEEKEND.restedXp : 1
     amount = Math.round(amount * this.sundayMult * rested * (1 + this.uniques.bonus('xp')) * (1 + this.fx.xp))
     for (const id of this.team.addTeamXp(amount, this.levelUps)) {
@@ -2864,6 +3084,8 @@ export class GameWorld {
 
   setBiome(biome: PlayableBiomeId): boolean {
     if (!isBiomeUnlocked(this.expedition.state, biome, this.stars)) return false
+    // (L4·30) Elegir otra isla a mano abandona la Travesía.
+    if (this.endgame.traverse.active && currentLeg(this.endgame.traverse) !== biome) this.stopTraverse()
     const ok = this.expedition.setBiome(biome, this.stars)
     if (ok) {
       this.ambient.setKind(ambientFor(this.mode, biome))
@@ -2921,9 +3143,9 @@ export class GameWorld {
       for (const sp of this.terrain.spots) {
         if (!this.terrain.clickable(sp)) continue
         h.width = TERRAIN.hitW
-        h.height = TERRAIN.hitH
+        h.height = sp.kind === 'hangnest' ? TERRAIN.nestHitH : TERRAIN.hitH
         h.x = sp.x - TERRAIN.hitW / 2
-        h.y = GROUND_Y - TERRAIN.hitH + 4
+        h.y = GROUND_Y - h.height + 4
         if (pointInRect(x, y, h, 2)) return sp
       }
       for (const c of this.expedition.clues) {
@@ -3128,6 +3350,9 @@ export class GameWorld {
     this.endgame = g.endgame
     this.focusLog.days = g.focusLog
     this.crew = g.crew
+    // (L4·30) Un viaje guardado solo sigue si la expedición está en su isla.
+    if (g.endgame.traverse.active && currentLeg(g.endgame.traverse) !== g.expedition.biome) endTraverse(g.endgame.traverse)
+    this.legDone = false
     this.sundayMult = 1
     this.eyeBreak.cancel()
     // (F6·50) Partida de la demo cargada en la versión completa: se transfiere tal cual.

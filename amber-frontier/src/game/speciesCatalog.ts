@@ -70,7 +70,20 @@ export const ALSO_IN: Readonly<Partial<Record<BiomeId, readonly SpeciesId[]>>> =
   ash_peaks: ['ankylosaurus', 'carnotaurus', 'giganotosaurus', 'kentrosaurus', 'pachycephalosaurus', 'allosaurus', 'dilophosaurus', 'quetzalcoatlus', 'stegosaurus', 'chasmosaurus'],
   // (L3·27) Sima Geotérmica: variantes Ancestrales de especies de todo el archipiélago (ninguna nativa).
   geothermal_rift: ['trex', 'triceratops', 'velociraptor', 'stegosaurus', 'ankylosaurus', 'allosaurus', 'carnotaurus', 'therizinosaurus', 'pachycephalosaurus', 'dilophosaurus', 'styracosaurus', 'utahraptor', 'deinocheirus', 'quetzalcoatlus', 'torvosaurus', 'cryolophosaurus'],
+  // (L4·21) Dunas de Ocre: fauna del desierto cretácico.
+  ochre_dunes: ['protoceratops', 'velociraptor', 'oviraptor', 'gallimimus', 'psittacosaurus', 'pachycephalosaurus', 'ankylosaurus', 'therizinosaurus', 'carnotaurus', 'saurophaganax', 'quetzalcoatlus', 'deinocheirus'],
+  // (L4·22) Dosel Primordial: emplumados y planeadores entre gigantes que ramonean las copas.
+  primordial_canopy: ['compsognathus', 'leaellynasaura', 'deinonychus', 'troodon', 'dimorphodon', 'tupandactylus', 'dilophosaurus', 'brachiosaurus', 'diplodocus', 'utahraptor', 'allosaurus', 'yutyrannus'],
+  // (L4·ampliación) Valle de las Magnolias: grandes manadas de herbívoros entre las primeras flores.
+  magnolia_vale: ['triceratops', 'maiasaura', 'parasaurolophus', 'ornithomimus', 'corythosaurus', 'lambeosaurus', 'chasmosaurus', 'pachyrhinosaurus', 'styracosaurus', 'muttaburrasaurus', 'baryonyx', 'trex'],
+  // (L4·23) Cuenca del Pérmico: arcosaurios y acorazados de aspecto primitivo.
+  permian_basin: ['nodosaurus', 'kentrosaurus', 'majungasaurus', 'compsognathus', 'edmontonia', 'torvosaurus', 'cryolophosaurus', 'dilophosaurus', 'dimorphodon', 'postosuchus', 'irritator', 'suchomimus'],
+  // (L4·ampliación) Salar Espejo: gigantes y voladores que cruzan la llanura.
+  mirror_salt: ['amargasaurus', 'ouranosaurus', 'gallimimus', 'ugrunaaluk', 'hatzegopteryx', 'mapusaurus', 'apatosaurus', 'quetzalcoatlus', 'dreadnoughtus', 'carcharodontosaurus', 'giganotosaurus', 'argentinosaurus'],
 }
+
+/** (L4·26) Especies emplumadas: el Nido Colgante del Dosel guarda su ADN o su huevo. */
+export const FEATHERED: readonly SpeciesId[] = ['velociraptor', 'deinonychus', 'troodon', 'utahraptor', 'oviraptor', 'gallimimus', 'ornithomimus', 'therizinosaurus', 'deinocheirus', 'yutyrannus', 'compsognathus', 'leaellynasaura']
 
 /** ¿Aparece esta especie en la expedición de este bioma? */
 export function livesIn(s: SpeciesDef, biome: BiomeId): boolean {

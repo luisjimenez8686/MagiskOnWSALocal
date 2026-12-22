@@ -1,6 +1,7 @@
-import { GAME_HEIGHT, GROUND_Y, SKY_FADE } from '../../game/config'
+import { GAME_HEIGHT, GROUND_Y } from '../../game/config'
 import { fill, ooval, ostroke, otri, oval, stroke, tri } from '../sprites/hdDraw'
 import { createCanvas, ctx2d, px, type Ctx2D } from '../sprites/pixelArt'
+import { fadeTop, halo, rngOf, TILE_W, wrap, type SceneTiles } from './bakeKit'
 import { toonPass } from './toonPass'
 
 /**
@@ -14,14 +15,7 @@ import { toonPass } from './toonPass'
  * después del contorno toon para que brillen sin borde.
  */
 
-export interface RiftTiles {
-  far: HTMLCanvasElement
-  mid: HTMLCanvasElement
-  ground: HTMLCanvasElement
-  near: HTMLCanvasElement
-}
-
-const W = 480
+const W = TILE_W
 const MAGMA = '#f97316'
 const MAGMA_HOT = '#fde047'
 const MAGMA_DEEP = '#c2410c'
@@ -31,33 +25,6 @@ const VIOLET = '#a78bfa'
 const VIOLET_D = '#6d28d9'
 const STEM = '#ddd6fe'
 const STEM_D = '#a79fc4'
-
-function rngOf(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-function wrap(fn: (ox: number) => void): void {
-  fn(0)
-  fn(-W)
-  fn(W)
-}
-
-/** Halo suave (3 capas) para luz de magma u hongo; se pinta tras el contorno. */
-function halo(ctx: Ctx2D, x: number, y: number, rx: number, ry: number, c: string, a: number): void {
-  ctx.save()
-  for (let k = 3; k >= 1; k--) {
-    ctx.globalAlpha = a * (0.45 / k)
-    oval(ctx, x, y, rx * (0.6 + k * 0.35), ry * (0.6 + k * 0.35), c)
-  }
-  ctx.restore()
-}
 
 // ---------------------------------------------------------------- plano lejano
 
@@ -305,20 +272,8 @@ function nearGlow(ctx: Ctx2D, spots: readonly Spot[]): void {
 
 // ---------------------------------------------------------------- horneado
 
-function fadeTop(c: HTMLCanvasElement): void {
-  const ctx = ctx2d(c)
-  const g = ctx.createLinearGradient(0, 0, 0, SKY_FADE)
-  g.addColorStop(0, 'rgba(0,0,0,0)')
-  g.addColorStop(1, 'rgba(0,0,0,1)')
-  ctx.save()
-  ctx.globalCompositeOperation = 'destination-in'
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, c.width, c.height)
-  ctx.restore()
-}
-
 /** Hornea los 4 planos de la Sima (sin variación por fase: bajo tierra siempre es «noche»). */
-export function bakeRift(seed: number): RiftTiles {
+export function bakeRift(seed: number): SceneTiles {
   const falls: Fall[] = []
   const far = createCanvas(W, GAME_HEIGHT)
   const fctx = ctx2d(far)

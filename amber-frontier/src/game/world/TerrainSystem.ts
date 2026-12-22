@@ -3,7 +3,7 @@ import { pick, randRange, type Rng } from '../types'
 import type { BiomeId } from './biomes'
 
 /** (F3·27) Elemento interactivo del terreno. */
-export type TerrainKind = 'amber' | 'bush' | 'geyser' | 'puddle' | 'tarpit' | 'coral' | 'fissure'
+export type TerrainKind = 'amber' | 'bush' | 'geyser' | 'puddle' | 'tarpit' | 'coral' | 'fissure' | 'bone' | 'hangnest' | 'thermal' | 'blossom' | 'salt'
 
 export interface TerrainSpot {
   active: boolean
@@ -29,6 +29,12 @@ const KINDS: Readonly<Record<BiomeId, readonly TerrainKind[]>> = {
   ash_peaks: ['fissure', 'fissure', 'geyser', 'amber'],
   // (L3·27) Sima: géiseres de vapor, fisuras de magma y vetas de ámbar.
   geothermal_rift: ['geyser', 'fissure', 'amber', 'amber'],
+  // (L4·26) Hueso Semienterrado, Nido Colgante, Magnolia Gigante, Fuente Termomineral y Cristal de Sal.
+  ochre_dunes: ['bone', 'bone', 'amber'],
+  primordial_canopy: ['hangnest', 'hangnest', 'bush'],
+  magnolia_vale: ['blossom', 'blossom', 'bush'],
+  permian_basin: ['thermal', 'thermal', 'fissure', 'amber'],
+  mirror_salt: ['salt', 'salt', 'amber'],
 }
 
 /**

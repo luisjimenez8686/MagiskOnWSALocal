@@ -57,7 +57,7 @@ export const NOTES = 12
 export const SECTORS = 4
 
 function perBiome(v: number): Record<BiomeId, number> {
-  return { fern_valley: v, amber_canyon: v, tar_marsh: v, frost_plateau: v, coral_lagoon: v, ash_peaks: v, geothermal_rift: v }
+  return { fern_valley: v, amber_canyon: v, tar_marsh: v, frost_plateau: v, coral_lagoon: v, ash_peaks: v, geothermal_rift: v, ochre_dunes: v, primordial_canopy: v, magnolia_vale: v, permian_basin: v, mirror_salt: v }
 }
 
 export function newAtlasState(): AtlasState {

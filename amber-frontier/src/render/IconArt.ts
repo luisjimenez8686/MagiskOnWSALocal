@@ -15,6 +15,7 @@ export type IconId =
   | 'sun' | 'rain' | 'fog' | 'ash' | 'storm' | 'aurora' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert' | 'charge'
   | 'adrenaline'
   | 'shield' | 'eye' | 'briefcase' | 'moon' | 'battery'
+  | 'biome_dunes' | 'biome_canopy' | 'biome_magnolia' | 'biome_permian' | 'biome_salt' | 'sandstorm' | 'spores' | 'mineral' | 'eclipse' | 'traverse'
   | 'biome_rift' | 'medal' | 'calendar' | 'migrate' | 'patent' | 'scroll'
   | 'pulse_acoustic' | 'pulse_sedative' | 'pulse_light' | 'pulse_thermal'
 
@@ -279,6 +280,89 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
     fill(ctx, 5, 12, 1, 2, '#e0f2fe')
     ooval(ctx, 11, 10, 1, 1, '#a78bfa', 11)
     fill(ctx, 11, 11, 1, 2, '#ede9fe')
+  },
+  biome_dunes: (ctx) => {
+    // (L4·21) Arco de arenisca sobre la duna.
+    ooval(ctx, 8, 8, 6, 6, '#c96f3b', 11)
+    oval(ctx, 8, 9, 3, 4, '#fdf0cf', 11)
+    fill(ctx, 4, 4, 5, 1, '#efc083')
+    fill(ctx, 1, 11, 14, 3, '#e7b267')
+    fill(ctx, 1, 11, 14, 1, '#f8d99c')
+    for (const x of [3, 8, 12] as const) px(ctx, x, 13, '#b97a3a')
+  },
+  biome_canopy: (ctx) => {
+    // (L4·22) Secuoya con plataforma y haz de luz.
+    orect(ctx, 6, 1, 4, 13, '#8a4b2e')
+    fill(ctx, 6, 1, 1, 13, '#c07a4c')
+    ooval(ctx, 8, 3, 6, 2, '#4b8f45')
+    fill(ctx, 4, 2, 4, 1, '#97c863')
+    orect(ctx, 3, 8, 10, 1, '#e0b074')
+    fill(ctx, 3, 6, 1, 2, '#8a5d34')
+    fill(ctx, 12, 6, 1, 2, '#8a5d34')
+    fill(ctx, 2, 14, 12, 1, '#4c8037')
+  },
+  biome_magnolia: (ctx) => {
+    // (L4) Magnolia abierta.
+    ooval(ctx, 4, 8, 3, 4, '#ef94bb')
+    ooval(ctx, 12, 8, 3, 4, '#ef94bb')
+    ooval(ctx, 8, 7, 3, 5, '#fac4d9')
+    fill(ctx, 7, 4, 1, 5, '#fff1f6')
+    ooval(ctx, 8, 11, 2, 1, '#fde047')
+    fill(ctx, 6, 14, 5, 1, '#4a8440')
+  },
+  biome_permian: (ctx) => {
+    // (L4·23) Cono de géiser rojo con vapor violeta y charca mineral.
+    otri(ctx, 3, 12, 8, 5, 13, 12, '#a8412b')
+    fill(ctx, 6, 9, 5, 1, '#e8a878')
+    oval(ctx, 7, 3, 2, 1, '#d8b4fe')
+    oval(ctx, 10, 2, 2, 1, '#c084fc')
+    ooval(ctx, 8, 13, 6, 1, '#edc75c')
+    fill(ctx, 5, 13, 7, 1, '#2dd4bf')
+  },
+  biome_salt: (ctx) => {
+    // (L4) Cono de sal y su reflejo.
+    otri(ctx, 3, 8, 8, 1, 13, 8, '#ffffff')
+    tri(ctx, 8, 1, 13, 8, 9, 8, '#b9cbe8')
+    fill(ctx, 1, 9, 14, 6, '#5fb6f5')
+    fill(ctx, 4, 10, 9, 1, '#dbeafe')
+    fill(ctx, 6, 11, 5, 1, '#dbeafe')
+    fill(ctx, 7, 13, 3, 1, '#dbeafe')
+    fill(ctx, 1, 9, 14, 1, '#ffffff')
+  },
+  sandstorm: (ctx) => {
+    for (const [x, y, w] of [[3, 3, 10], [1, 6, 9], [5, 9, 10], [2, 12, 8]] as const) {
+      fill(ctx, x, y, w, 2, '#e7b267')
+      fill(ctx, x, y, w - 2, 1, '#fbe0a8')
+    }
+    for (const [x, y] of [[12, 6], [14, 12], [2, 10], [12, 1]] as const) px(ctx, x, y, '#c08440')
+  },
+  spores: (ctx) => {
+    for (const [x, y, c] of [[4, 4, '#2dd4bf'], [11, 3, '#fde047'], [8, 9, '#5eead4'], [3, 12, '#fde047'], [13, 12, '#2dd4bf']] as const) {
+      ooval(ctx, x, y, 1, 1, c)
+      px(ctx, x, y, '#ffffff')
+      px(ctx, x, y - 3, c)
+    }
+  },
+  mineral: (ctx) => {
+    otri(ctx, 4, 8, 8, 1, 12, 8, '#e879f9')
+    otri(ctx, 4, 8, 8, 14, 12, 8, '#a855f7')
+    fill(ctx, 7, 4, 1, 7, '#fdf4ff')
+    for (const y of [5, 11] as const) {
+      fill(ctx, 0, y, 3, 1, '#c4b5fd')
+      fill(ctx, 13, y - 2, 3, 1, '#c4b5fd')
+    }
+  },
+  eclipse: (ctx) => {
+    oval(ctx, 8, 8, 7, 7, '#fde68a')
+    oval(ctx, 8, 8, 6, 6, '#fff7d6')
+    oval(ctx, 8, 8, 5, 5, '#0b0a1c')
+    fill(ctx, 11, 3, 2, 2, '#ffffff')
+  },
+  traverse: (ctx) => {
+    // (L4·30) Tres islas unidas por una ruta punteada.
+    for (const [x, y, c] of [[3, 12, '#65a30d'], [8, 5, '#e7b267'], [13, 10, '#f4a3c6']] as const) ooval(ctx, x, y, 2, 1, c)
+    for (const [x, y] of [[4, 9], [5, 7], [10, 6], [12, 7]] as const) px(ctx, x, y, '#f8fafc')
+    otri(ctx, 8, 0, 11, 1, 8, 3, '#f59e0b')
   },
   medal: (ctx) => {
     // Medalla de Campo: cinta verde y disco de bronce con hoja.

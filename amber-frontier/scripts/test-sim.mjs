@@ -35,6 +35,7 @@ const MODULES = [
   'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat',
   'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
+  'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -743,6 +744,198 @@ section('Sexto especialista, reliquias, mascota, dron, vehículo, maestría e in
   }
 }
 
+// ---------------------------------------------------------------- Lista 4, Fase 3
+section('Islas exteriores: 5 biomas, 5 destinos, climas, terrenos, noches y Travesía')
+{
+  const { OUTER_BIOMES, BIOME_IDS, BIOMES, SPECIES, SPECIES_IDS, DESTINATION, DESTINATION_KINDS, TERRAIN, TRAVERSE, NIGHT_FX, WEATHER_FX } = m
+  const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b))
+  /** Mundo con todas las islas abiertas, ya en `biome`. */
+  const at = (biome, seed = 9) => {
+    const w = newWorld(seed)
+    w.skipOnboarding()
+    w.setMode('expedition')
+    w.expedition.state.completed.fern_valley = 60
+    if (biome !== 'fern_valley') w.setBiome(biome)
+    w.weather.kind = 'clear'
+    w.weather.hold()
+    w.dayNight.setOverride('day')
+    w.update(0.03)
+    return w
+  }
+
+  // 21–23: desbloqueo, especies y Apex.
+  {
+    const open = (n, extra) => {
+      const s = newWorld(1).expedition.state
+      s.completed.fern_valley = n
+      Object.assign(s, extra)
+      return OUTER_BIOMES.filter((b) => m.isBiomeUnlocked(s, b))
+    }
+    check('12 biomas; se abren con 20, 25, 28, 32 y 38 expediciones', BIOME_IDS.length === 12 && [19, 20, 25, 28, 32, 38].map((n) => open(n).length).join() === '0,1,2,3,4,5')
+    check('la Cuenca del Pérmico se abre tras una Nueva Reserva', open(0, { permianOpen: true }).join() === 'permian_basin')
+    const poor = OUTER_BIOMES.filter((b) => {
+      const pool = SPECIES_IDS.filter((id) => m.appearsIn(SPECIES[id], b))
+      return pool.length < 6 || new Set(pool.map((id) => SPECIES[id].diet)).size < 2
+    })
+    check('cada isla nueva tiene fauna variada', poor.length === 0, poor.join())
+    const bad = OUTER_BIOMES.filter((b) => {
+      const w = at(b)
+      w.expedition.restart(m.COMBAT.waves)
+      for (let i = 0; i < 4000 && !(w.expedition.hasEvent && w.expedition.event.active); i++) w.update(0.05)
+      return w.expedition.biome !== b || !w.expedition.event.boss
+    })
+    check('las cinco se juegan hasta su Jefe Apex', bad.length === 0, bad.join())
+  }
+
+  // 25: climas nuevos y eclipse.
+  {
+    const near3 = (k, o) => Object.entries(o).every(([f, v]) => near(WEATHER_FX[k][f], v))
+    check('efectos de los climas nuevos', near3('sandstorm', { miss: 0.1, fossil: 0.25 }) && near3('spores', { heal: 0.15, energy: 0.2 }) && near3('mineral', { xp: 0.35, rare: 0.15 }) && near3('eclipse', { xp: 0.35, rare: 0.15 }))
+    check('cada clima en su isla', BIOMES.ochre_dunes.weathers.includes('sandstorm') && BIOMES.primordial_canopy.weathers.includes('spores') && BIOMES.geothermal_rift.weathers.includes('spores') && BIOMES.permian_basin.weathers.includes('mineral') && BIOME_IDS.every((b) => !BIOMES[b].weathers.includes('eclipse')))
+    const sys = new m.WeatherSystem(rngOf(4))
+    const changed = sys.update(1e6, BIOMES.ochre_dunes.weathers, 1)
+    const was = sys.kind
+    sys.update(m.WEATHER.eclipseSeconds + 1, BIOMES.ochre_dunes.weathers, 0)
+    check('el Eclipse es breve y deja paso al clima del lugar', changed && was === 'eclipse' && BIOMES.ochre_dunes.weathers.includes(sys.kind), `${was} → ${sys.kind}`)
+  }
+
+  // 26: terrenos.
+  {
+    const run = (biome, kind, prep = () => {}) => {
+      const w = at(biome, 31)
+      const s = w.terrain.spots[0]
+      Object.assign(s, { active: true, used: false, t: 0, kind, x: 600 })
+      prep(w)
+      const snap = () => ({ fossils: w.contracts.state.fossils, hp: w.expedition.squad.hp, energy: w.team.member('vet').energy, funds: w.funds, stone: w.resources.stone, rations: w.resources.rations })
+      const a = snap()
+      w.handleTerrain(w.terrain.click(s))
+      return { a, b: snap(), again: w.terrain.click(s).length, w }
+    }
+    const kinds = { ochre_dunes: 'bone', primordial_canopy: 'hangnest', magnolia_vale: 'blossom', permian_basin: 'thermal', mirror_salt: 'salt' }
+    const once = Object.entries(kinds).filter(([b, k]) => run(b, k).again !== 0)
+    check('cada terreno nuevo se recoge una sola vez', once.length === 0, once.join())
+    const hot = run('permian_basin', 'thermal', (w) => {
+      w.expedition.squad.hp = w.expedition.squad.stats.maxHp * 0.4
+      for (const id of m.SPECIALIST_IDS) w.team.member(id).energy = 10
+    })
+    const cured = (hot.b.hp - hot.a.hp) / hot.w.expedition.squad.stats.maxHp
+    check('Fuente Termomineral: cura desde el 25 % y +25 de energía', cured >= 0.249 && cured < 0.45 && hot.b.energy === 10 + TERRAIN.thermalEnergy, `${cured.toFixed(3)} / ${hot.b.energy}`)
+    const salt = run('mirror_salt', 'salt')
+    check('Cristal de Sal: fondos y piedra', salt.b.funds > salt.a.funds && salt.b.stone === salt.a.stone + TERRAIN.saltStone, `${salt.a.stone} → ${salt.b.stone}`)
+  }
+
+  // 27: destinos.
+  {
+    check('8 destinos; el Muelle solo existe en la Laguna', DESTINATION_KINDS.length === 8 && BIOME_IDS.every((b) => m.destinationAllowed('dock', b) === (b === 'coral_lagoon')))
+    const land = ['nest', 'pit', 'tower', 'geode', 'station']
+    check('ningún destino de tierra bajo el agua', land.every((k) => !m.destinationAllowed(k, 'coral_lagoon')))
+    {
+      // Al salir de la Laguna, ni el destino a la vista ni el que se desvanece pueden seguir siendo de agua.
+      const w = at('fern_valley', 41)
+      const x = w.expedition
+      const wrong = []
+      for (const b of BIOME_IDS) {
+        if (b === 'coral_lagoon' || b === 'geothermal_rift') continue
+        w.setBiome('coral_lagoon')
+        x.state.destination = 'dock'
+        x.destPrevKind = 'dock'
+        x.destOutT = 1
+        w.setBiome(b)
+        if (x.biome !== b || x.destOutT > 0 || !m.destinationAllowed(x.state.destination, b)) wrong.push(b)
+        for (let i = 0; i < 200; i++) if (!m.destinationAllowed(x.rollDestination(), b)) wrong.push(b)
+      }
+      check('el Muelle Hundido nunca aparece en tierra', wrong.length === 0, [...new Set(wrong)].join())
+      const old = JSON.parse(saveText(w))
+      old.expedition.destination = 'dock'
+      check('partida con un destino de otra isla: se corrige', m.destinationAllowed(parseSaveText(JSON.stringify(old)).expedition.destination, x.biome))
+    }
+    const none = BIOME_IDS.filter((b) => DESTINATION_KINDS.filter((k) => m.destinationAllowed(k, b)).length < 3)
+    check('en toda isla hay al menos tres destinos posibles', none.length === 0, none.join())
+    const w = at('ochre_dunes')
+    const c = w.contracts.state
+    const before = { f: c.fossils, m: c.medals, a: w.lab.state.pureAmber }
+    w.destinationExtra('pit')
+    w.destinationExtra('tower')
+    w.destinationExtra('geode')
+    check('Fosa: fósiles; Torre: medallas; Geoda: Ámbar Puro', c.fossils >= before.f + DESTINATION.pitFossils && c.medals === before.m + DESTINATION.towerMedals && w.lab.state.pureAmber === before.a + DESTINATION.geodeAmber, JSON.stringify({ before, f: c.fossils, m: c.medals, a: w.lab.state.pureAmber }))
+    w.weather.kind = 'fog'
+    w.destinationExtra('station')
+    check('Estación: pronostica el mejor clima de la isla', w.weather.kind === 'sandstorm', w.weather.kind)
+  }
+
+  // 28: niebla de guerra y campamentos.
+  {
+    const w = at('ochre_dunes')
+    const fresh = JSON.parse(saveText(newWorld(2)))
+    for (const b of OUTER_BIOMES) {
+      delete fresh.atlas.camps[b]
+      delete fresh.expedition.completed[b]
+      delete fresh.expedition.level[b]
+    }
+    const g = parseSaveText(JSON.stringify(fresh))
+    check('partida anterior a las islas: campamentos y niveles de serie', g !== null && OUTER_BIOMES.every((b) => g.atlas.camps[b] === 0 && g.expedition.completed[b] === 0 && g.expedition.level[b] >= 1))
+    check('4 sectores por isla nueva', m.SECTORS === 4 && OUTER_BIOMES.every((b) => w.atlas.sectors(b) >= 0 && w.atlas.sectors(b) <= 4))
+  }
+
+  // 29: noches.
+  {
+    const night = OUTER_BIOMES.filter((b) => {
+      const w = at(b)
+      const day = { ...w.fx }
+      const wasDay = w.nightBiome === null
+      w.dayNight.setOverride('night')
+      for (let i = 0; i < 40; i++) w.update(0.05)
+      const fx = NIGHT_FX[b]
+      return !(wasDay && w.nightBiome === b && ['xp', 'dna', 'luck', 'rare', 'heal'].every((k) => near(w.fx[k] - day[k], fx[k], 1e-3)))
+    })
+    check('cada isla nueva tiene su fenómeno nocturno', night.length === 0, night.join())
+    check('valores pedidos: Dunas +20 % XP, Dosel +15, Pérmico +20 % suerte', NIGHT_FX.ochre_dunes.xp === 0.2 && NIGHT_FX.primordial_canopy.welfare === 15 && NIGHT_FX.primordial_canopy.dna === 0.15 && NIGHT_FX.permian_basin.luck === 0.2)
+  }
+
+  // 30: Travesía completa, abandono y guardado.
+  {
+    const few = newWorld(3)
+    few.setMode('expedition')
+    check('la Travesía pide tres islas abiertas', !few.traverseAvailable && !few.startTraverse())
+    const w = at('fern_valley', 17)
+    check('tres islas distintas y 18 oleadas', w.startTraverse() && new Set(w.endgame.traverse.legs).size === 3 && m.TRAVERSE_WAVES === 18 && w.expedition.biome === w.endgame.traverse.legs[0] && w.traverseWaves === 0)
+    const tr = w.endgame.traverse
+    const legs = [...tr.legs]
+    const mid = parseSaveText(saveText(w))
+    check('el viaje en curso sobrevive al guardado', mid !== null && mid.endgame.traverse.active && mid.endgame.traverse.legs.join() === legs.join())
+    const visited = []
+    let paid = null
+    const earn = w.earn.bind(w)
+    w.earn = (n) => {
+      if (!tr.active && tr.runs === 1 && paid === null) paid = { n, base: tr.funds }
+      return earn(n)
+    }
+    const span = m.COMBAT.waves
+    let peak = 0
+    for (let i = 0; i < 60000 && tr.active; i++) {
+      const x = w.expedition
+      if (visited.at(-1) !== x.biome) visited.push(x.biome)
+      x.squad.hp = x.squad.stats.maxHp
+      if (x.hasEvent && x.event.active) x.event.hp = Math.min(x.event.hp, 1)
+      w.update(0.1)
+      if (tr.active) peak = Math.max(peak, w.traverseWaves)
+    }
+    check('recorre las tres islas en orden y termina', !tr.active && tr.runs === 1 && visited.join() === legs.join() && peak === TRAVERSE.legs * span - 1, `${visited} | ${legs} | ${peak}`)
+    check('prima del 35 % sobre todo lo ganado', paid !== null && paid.base > 0 && paid.n === Math.round(paid.base * 0.35), JSON.stringify(paid))
+    const q = at('fern_valley', 23)
+    q.startTraverse()
+    q.setBiome(q.endgame.traverse.legs.includes('amber_canyon') && q.expedition.biome === 'amber_canyon' ? 'tar_marsh' : 'amber_canyon')
+    check('cambiar de isla a mano abandona el viaje sin prima', !q.endgame.traverse.active && q.endgame.traverse.runs === 0)
+    const junk = JSON.parse(saveText(q))
+    const ok = [null, 7, 'x', [], { active: true, legs: 'no' }, { active: true, legs: ['nada', 'fern_valley'], leg: 9 }, { active: true, legs: ['fern_valley', 'fern_valley', 'fern_valley'], leg: -3, funds: 'mil' }].every((bad) => {
+      junk.endgame.traverse = bad
+      const s = parseSaveText(JSON.stringify(junk))?.endgame.traverse
+      return s && s.active === false && Number.isFinite(s.funds) && s.runs === 0
+    })
+    check('sección de Travesía dañada: se sanea', ok)
+  }
+}
+
 // ---------------------------------------------------------------- 8. textos dinámicos
 section('8. Textos con clave numérica o de catálogo (5 idiomas)')
 {
@@ -761,6 +954,8 @@ section('8. Textos con clave numérica o de catálogo (5 idiomas)')
     'estados alterados': m.STATUS_IDS.map((k) => `status.${k}`),
     'eventos de oleada': [...m.WAVE_EVENT_KINDS, 'fever'].flatMap((k) => [`wave.${k}.name`, `wave.${k}.text`]),
     'reliquias': [...m.RELIC_IDS.flatMap((k) => [`relic.${k}.name`, `relic.${k}.fx`]), ...new Set(m.RELIC_IDS.map((k) => `relic.goal.${m.RELICS[k].stat}`))],
+    'biomas y climas': [...m.BIOME_IDS.map((k) => [`biome.${k}.name`, `biome.${k}.blurb`]).flat(), ...m.WEATHER_KINDS.flatMap((k) => [`weather.${k}.name`, `weather.${k}.fx`]), ...m.OUTER_BIOMES.flatMap((k) => [`night.${k}.name`, `night.${k}.fx`])],
+    'destinos': m.DESTINATION_KINDS.map((k) => `dest.${k}`),
     'mascotas y dron': [...m.PET_IDS.map((k) => `pet.${k}.fx`), ...m.DRONE_MODES.flatMap((k) => [`drone.${k}.name`, `drone.${k}.hint`])],
     'vehículo y rangos': [...upTo(m.VEHICLES.upgrades.length, (n) => `vehicle.level.${n}`), ...upTo(m.SPECIALIST.masteryLevels.length, (n) => `rank.${n}`)],
     'sinergias y sus diálogos': [...m.SYNERGIES.flatMap((s) => [`synergy.${s.id}.name`, `synergy.${s.id}.fx`]), ...['mesh', 'laser'].flatMap((k) => upTo(m.SYNERGY.duoLines, (n) => `banter.${k}.${n}`))],

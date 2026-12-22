@@ -6,8 +6,8 @@ import { randRange, type Rng } from '../types'
  * en el Valle de Helechos, polvo de ámbar en el Cañón, burbujas en la Laguna, mariposas en el Parque.
  * Pool fijo.
  */
-/** (F3·23) `snow`: copos en el Bosque Boreal; `embers`: brasas que suben en la Caldera. */
-export type AmbientKind = 'spores' | 'dust' | 'butterflies' | 'bubbles' | 'snow' | 'embers'
+/** (L4) `petals`: pétalos de magnolia que caen; `glints`: destellos de sal. (F3·23) `snow`: copos en el Bosque Boreal; `embers`: brasas que suben en la Caldera. */
+export type AmbientKind = 'spores' | 'dust' | 'butterflies' | 'bubbles' | 'snow' | 'embers' | 'petals' | 'glints'
 
 export interface AmbientMote {
   x: number
@@ -51,6 +51,11 @@ export class AmbientParticles {
     if (this.kind === 'bubbles') m.vx = randRange(this.rng, -2, 2)
     if (this.kind === 'snow') m.vy = randRange(this.rng, 6, 12)
     if (this.kind === 'embers') m.vy = randRange(this.rng, -14, -6)
+    if (this.kind === 'petals') {
+      m.vx = randRange(this.rng, -14, -4)
+      m.vy = randRange(this.rng, 5, 10)
+    }
+    if (this.kind === 'glints') m.vx = m.vy = 0
   }
 
   update(dt: number, scroll: number): void {
@@ -62,7 +67,7 @@ export class AmbientParticles {
       else if (m.x > this.width + 8) this.place(m, -4)
       // Las burbujas suben hasta la superficie y renacen en el fondo.
       if ((this.kind === 'bubbles' || this.kind === 'embers') && m.y < 28) m.y = this.height - 18
-      else if (this.kind === 'snow' && m.y > this.height - 12) m.y = 30
+      else if ((this.kind === 'snow' || this.kind === 'petals') && m.y > this.height - 12) m.y = 30
       else if (m.y < 26 || m.y > this.height - 10) m.y = randRange(this.rng, 40, this.height - 24)
     }
   }

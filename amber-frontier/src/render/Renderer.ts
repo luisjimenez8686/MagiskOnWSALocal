@@ -32,6 +32,7 @@ import { SpecialistPaperDollCache } from './sprites/SpecialistPaperDollCache'
 import { bakeBiomeGear, GEAR_SIZE, gearOf, type GearBiome } from './sprites/BiomeGearArt'
 import { NightLifeRenderer } from './NightLifeRenderer'
 import { TerrainRenderer } from './TerrainRenderer'
+import { BiomeLifeRenderer } from './BiomeLifeRenderer'
 import { WeatherRenderer } from './WeatherRenderer'
 
 /** Píxel del sprite refinado (64x64) donde apoyan los pies. */
@@ -111,6 +112,8 @@ export class Renderer {
   private readonly bg = new BackgroundRenderer()
   private readonly weather = new WeatherRenderer()
   private readonly night = new NightLifeRenderer()
+  /** (L4·29) Vida ambiental y fenómenos nocturnos de las islas exteriores. */
+  private readonly life = new BiomeLifeRenderer()
   private readonly terrain = new TerrainRenderer()
   /** (L3·17–21) Santuario profundo: Museo, tren, puestos, Cúpula. */
   private readonly sanct = new SanctuaryRenderer()
@@ -222,11 +225,13 @@ export class Renderer {
     if (w.mode === 'expedition') {
       this.bg.draw(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery)
       if (!focus) this.night.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
+      if (!focus && scenery0 === 'full') this.life.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width, w.lowPower)
       if (w.abyss) drawAbyss(ctx, w.time, width)
       this.terrain.draw(ctx, w.terrain.spots, w.time, phase)
       this.drawTraces(ctx, w, width)
-      if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
+      if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery, phase)
       this.drawExpedition(ctx, w)
+      if (w.expedition.biome === 'mirror_salt' && !focus && !w.lowPower) this.life.drawMirror(ctx, width, scenery)
       this.bg.drawNear(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery)
       this.drawDestinationLabel(ctx, w)
       // Barras, afinidades y carteles por delante de la hierba cercana, para que se lean siempre.
@@ -309,12 +314,12 @@ export class Renderer {
     ctx.fillRect(x, y + 16, Math.round(pw * w.eyeBreak.progress), 2)
   }
 
-  /** (L3·45) Rastro en la Meseta (nieve) y la Laguna (arena); los charcos ondulan en cualquier bioma. */
+  /** (L3·45) Rastro en la Meseta (nieve), la Laguna y las Dunas (arena); los charcos ondulan en cualquier bioma. */
   private drawTraces(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
     if (w.lowPower) return
     const exp = w.expedition
     const biome = exp.biome
-    const ground = biome === 'frost_plateau' ? 'snow' : biome === 'coral_lagoon' && !w.abyss ? 'sand' : 'none'
+    const ground = biome === 'frost_plateau' ? 'snow' : (biome === 'coral_lagoon' && !w.abyss) || biome === 'ochre_dunes' ? 'sand' : 'none'
     const n = w.formation().length
     this.footW = w
     const wheel = biome !== 'coral_lagoon' ? w.vehicleX - JEEP_REAR_WHEEL : NaN
@@ -1096,7 +1101,24 @@ export class Renderer {
         ctx.fillStyle = OUTLINE
         ctx.fillRect(x, y, 1, 2)
       } else {
-        ctx.fillStyle = kind === 'dust' ? 'rgba(251, 191, 36, 0.7)' : kind === 'snow' ? 'rgba(248, 250, 252, 0.9)' : kind === 'embers' ? 'rgba(251, 146, 60, 0.85)' : 'rgba(217, 249, 157, 0.75)'
+        ctx.fillStyle = kind === 'dust' ? 'rgba(251, 191, 36, 0.7)' : kind === 'snow' ? 'rgba(248, 250, 252, 0.9)' : kind === 'embers' ? 'rgba(251, 146, 60, 0.85)' : kind === 'petals' ? ((m.phase | 0) % 3 === 0 ? 'rgba(255, 241, 245, 0.95)' : 'rgba(244, 163, 198, 0.95)') : kind === 'glints' ? 'rgba(255, 255, 255, 0.95)' : 'rgba(217, 249, 157, 0.75)'
+        if (kind === 'glints') {
+          // Destello de sal: nace, abre una cruz y se apaga.
+          const g = Math.sin(m.phase)
+          if (g < 0.2) continue
+          ctx.fillRect(x, y, 1, 1)
+          if (g > 0.8) {
+            ctx.fillRect(x - 2, y, 5, 1)
+            ctx.fillRect(x, y - 2, 1, 5)
+          }
+          continue
+        }
+        if (kind === 'petals') {
+          // El pétalo gira al caer: ancho, canto y ancho.
+          const flat = Math.sin(m.phase * 2) > 0
+          ctx.fillRect(x, y, flat ? 3 : 1, flat ? 1 : 2)
+          continue
+        }
         const big = kind === 'snow' && (m.phase | 0) % 2 === 0
         ctx.fillRect(x, y, big ? 2 : 1, big ? 2 : 1)
       }

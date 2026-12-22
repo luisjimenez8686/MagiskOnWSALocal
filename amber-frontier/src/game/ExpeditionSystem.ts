@@ -205,6 +205,8 @@ export interface ExpeditionState {
   destination: DestinationKind
   /** (L3·27) Sima Geotérmica abierta (Crónica completa o 1 Nueva Reserva); no se pierde nunca. */
   riftOpen: boolean
+  /** (L4·23) Cuenca del Pérmico abierta por una Nueva Reserva (si no, por expediciones). */
+  permianOpen: boolean
   /** (L4·2) Modo de disparo de cada especialista. */
   stances: StanceState
   /** (L4·8) El Domo de Emergencia ya se usó en esta expedición. */
@@ -216,8 +218,21 @@ export interface ExpeditionState {
 }
 
 /** (L3·ajuste) Destinos: Guarida del Apex, Hábitat del Apex y Base de investigación abandonada. */
-export type DestinationKind = 'cave' | 'nest' | 'outpost'
-export const DESTINATION_KINDS: readonly DestinationKind[] = ['cave', 'nest', 'outpost']
+export type DestinationKind = 'cave' | 'nest' | 'outpost' | 'pit' | 'tower' | 'geode' | 'station' | 'dock'
+/** (L4·27) Fosa de Fósiles, Torre de Radio, Geoda de Ámbar, Estación Meteorológica y Muelle Hundido. */
+export const DESTINATION_KINDS: readonly DestinationKind[] = ['cave', 'nest', 'outpost', 'pit', 'tower', 'geode', 'station', 'dock']
+/**
+ * Destinos de agua en islas de agua y de tierra en las de tierra: en la Laguna solo hay gruta, base submarina y
+ * Muelle Hundido; el Muelle no sale en ninguna otra. Bajo tierra no hay torre ni estación.
+ */
+const NOT_HERE: Readonly<Partial<Record<PlayableBiomeId, readonly DestinationKind[]>>> = {
+  coral_lagoon: ['nest', 'pit', 'tower', 'geode', 'station'],
+  geothermal_rift: ['tower', 'station', 'dock'],
+}
+const ON_LAND: readonly DestinationKind[] = ['dock']
+export function destinationAllowed(kind: DestinationKind, biome: PlayableBiomeId): boolean {
+  return !(NOT_HERE[biome] ?? ON_LAND).includes(kind)
+}
 export function isDestinationKind(v: unknown): v is DestinationKind {
   return typeof v === 'string' && (DESTINATION_KINDS as readonly string[]).includes(v)
 }
@@ -278,10 +293,10 @@ export type ExpeditionOutcome =
 export function newExpeditionState(): ExpeditionState {
   return {
     biome: 'fern_valley',
-    level: { fern_valley: 1, amber_canyon: 1, tar_marsh: 1, frost_plateau: 1, coral_lagoon: 1, ash_peaks: 1, geothermal_rift: 1 },
+    level: { fern_valley: 1, amber_canyon: 1, tar_marsh: 1, frost_plateau: 1, coral_lagoon: 1, ash_peaks: 1, geothermal_rift: 1, ochre_dunes: 1, primordial_canopy: 1, magnolia_vale: 1, permian_basin: 1, mirror_salt: 1 },
     stage: 1,
     eventsDone: 0,
-    completed: { fern_valley: 0, amber_canyon: 0, tar_marsh: 0, frost_plateau: 0, coral_lagoon: 0, ash_peaks: 0, geothermal_rift: 0 },
+    completed: { fern_valley: 0, amber_canyon: 0, tar_marsh: 0, frost_plateau: 0, coral_lagoon: 0, ash_peaks: 0, geothermal_rift: 0, ochre_dunes: 0, primordial_canopy: 0, magnolia_vale: 0, permian_basin: 0, mirror_salt: 0 },
     rescues: 0,
     bait: null,
     radar: 0,
@@ -296,6 +311,7 @@ export function newExpeditionState(): ExpeditionState {
     momentum: 0,
     destination: 'cave',
     riftOpen: false,
+    permianOpen: false,
     stances: newStances(),
     domeUsed: false,
     amberShards: 0,
@@ -313,6 +329,8 @@ export function totalCompleted(s: ExpeditionState): number {
 export function isBiomeUnlocked(s: ExpeditionState, biome: PlayableBiomeId, stars = 0): boolean {
   if (!demoBiomeAllowed(biome)) return false
   if (biome === RIFT) return s.riftOpen
+  // (L4·23) La Cuenca del Pérmico también se abre con 1 Nueva Reserva.
+  if (biome === 'permian_basin' && s.permianOpen) return true
   if (totalCompleted(s) >= BIOMES[biome].unlockExpeditions) return true
   return biome === 'coral_lagoon' && stars >= REPUTATION.lagoonStars
 }
@@ -411,6 +429,8 @@ export class ExpeditionSystem {
   drone: DroneMode | null = null
   autoQuick: Readonly<Record<QuickId, boolean>> = { battery: false, repair: false }
   weatherRare = 0
+  /** (L4·25) Fracción de golpes enemigos que falla por el clima. */
+  weatherMiss = 0
   /** (L3·2) Pareja del líder para la Maniobra Coordinada y si la sinergia la habilita en cada Definitiva. */
   comboPartner: SpecialistId | null = null
   comboAlways = false
@@ -479,12 +499,13 @@ export class ExpeditionSystem {
   }
 
   private rollDestination(): DestinationKind {
+    const b = this.state.biome
     const w = DESTINATION.weights
-    const nest = this.state.biome === 'coral_lagoon' ? 0 : w.nest
-    let r = this.rng() * (w.cave + nest + w.outpost)
-    if ((r -= w.cave) < 0) return 'cave'
-    if ((r -= nest) < 0) return 'nest'
-    return 'outpost'
+    let total = 0
+    for (const k of DESTINATION_KINDS) if (destinationAllowed(k, b)) total += w[k]
+    let r = this.rng() * total
+    for (const k of DESTINATION_KINDS) if (destinationAllowed(k, b) && (r -= w[k]) < 0) return k
+    return 'cave'
   }
 
   /** Cambia de bioma (reinicia la expedición en curso, sin perder nada guardado). */
@@ -493,6 +514,9 @@ export class ExpeditionSystem {
     this.state.biome = biome
     this.state.clears = 0
     this.state.revealed = null
+    // (L4·27) El destino a la vista tiene que existir en la isla nueva, y el explorado se queda en la anterior.
+    this.destOutT = 0
+    if (!destinationAllowed(this.state.destination, biome)) this.state.destination = this.rollDestination()
     for (const c of this.clues) c.active = false
     this.restartWave(true)
     return true
@@ -1450,7 +1474,9 @@ export class ExpeditionSystem {
 
   /** (L4·3) Un golpe contra el escuadrón: si está desorientado, puede fallar. */
   private strike(e: TrailEvent, raw: number, crit: boolean): void {
-    if (e.status.disorient > 0 && this.rng() < STATUS.disorientMiss) {
+    // (L4·25) La Tormenta de Arena también hace fallar golpes.
+    const miss = 1 - (1 - (e.status.disorient > 0 ? STATUS.disorientMiss : 0)) * (1 - this.weatherMiss)
+    if (miss > 0 && this.rng() < miss) {
       this.squad.mitigated += raw
       this.out.push({ type: 'miss', x: Math.round(e.x) })
       return
@@ -1777,6 +1803,7 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.formation = isFormation(o['formation']) ? o['formation'] : 'balanced'
   base.momentum = posInt(o['momentum'], 0, 0, TACTICS.momentumMax)
   base.destination = isDestinationKind(o['destination']) ? o['destination'] : 'cave'
+  base.permianOpen = o['permianOpen'] === true
   base.riftOpen = o['riftOpen'] === true
   // (L4) Modos de disparo, Domo, esquirlas y último registro (opcionales).
   base.stances = parseStances(o['stances'])
@@ -1790,6 +1817,7 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.escapes = posInt(o['escapes'], 0, 0, 1e9)
   base.cluesFound = posInt(o['cluesFound'], 0, 0, 1e9)
   if (!isBiomeUnlocked(base, base.biome, 5)) base.biome = 'fern_valley'
+  if (!destinationAllowed(base.destination, base.biome)) base.destination = 'cave'
   return base
 }
 

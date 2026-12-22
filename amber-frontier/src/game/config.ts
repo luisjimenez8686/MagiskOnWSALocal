@@ -261,6 +261,9 @@ export const BATTERY_FPS = 15
 export const WEATHER = {
   minSeconds: 240,
   maxSeconds: 360,
+  /** (L4·25) Eclipse Breve: probabilidad en cada cambio de clima (de día y a cielo abierto) y duración (s). */
+  eclipseChance: 0.06,
+  eclipseSeconds: 100,
 } as const
 
 /** (F3·27) Terreno interactivo de la expedición: vetas de ámbar, matorrales, géiseres y charcos. */
@@ -287,12 +290,29 @@ export const TERRAIN = {
   coralDna: 1,
   /** (L2·6) Fisura de basalto: radar (revela antes el encuentro). */
   fissureRadar: 14,
+  /** (L4·26) Hueso Semienterrado (Dunas): probabilidad de pieza de esqueleto; si no, fósiles. */
+  boneSkeleton: 0.35,
+  boneFossils: 1,
+  /** (L4·26) Nido Colgante (Dosel): Huevo de Ámbar o ADN de una especie emplumada; cuelga más alto. */
+  nestEgg: 0.08,
+  nestDna: 3,
+  nestHitH: 58,
+  /** (L4·26) Fuente Termomineral (Pérmico): vida y energía. */
+  thermalHeal: 0.25,
+  thermalEnergy: 25,
+  /** (L4·26) Magnolia Gigante (Magnolias): XP por nivel y raciones. */
+  blossomXp: 5,
+  blossomRations: 2,
+  /** (L4·26) Cristal de Sal (Salar): fondos × nivel y piedra. */
+  saltFunds: 16,
+  saltStone: 2,
 } as const
 
 /**
  * (F3·26) Efectos de juego de cada clima (fracciones; 0 = sin efecto).
  * funds: ingresos del parque · dna: ADN por baja · xp: XP del equipo · atk: daño del escuadrón ·
- * enemyAtk: daño de los dinosaurios · rare: probabilidad extra de variante rara · luck: suerte de hallazgo único.
+ * enemyAtk: daño de los dinosaurios · rare: probabilidad extra de variante rara · luck: suerte de hallazgo único ·
+ * (L4·25) miss: golpes enemigos que fallan · fossil: fósiles · heal: curación · energy: energía de la definitiva.
  */
 export interface WeatherFx {
   readonly funds: number
@@ -302,9 +322,13 @@ export interface WeatherFx {
   readonly enemyAtk: number
   readonly rare: number
   readonly luck: number
+  readonly miss: number
+  readonly fossil: number
+  readonly heal: number
+  readonly energy: number
 }
-const NO_FX: WeatherFx = { funds: 0, dna: 0, xp: 0, atk: 0, enemyAtk: 0, rare: 0, luck: 0 }
-export const WEATHER_FX: Readonly<Record<'clear' | 'rain' | 'storm' | 'fog' | 'ash' | 'aurora', WeatherFx>> = {
+const NO_FX: WeatherFx = { funds: 0, dna: 0, xp: 0, atk: 0, enemyAtk: 0, rare: 0, luck: 0, miss: 0, fossil: 0, heal: 0, energy: 0 }
+export const WEATHER_FX: Readonly<Record<'clear' | 'rain' | 'storm' | 'fog' | 'ash' | 'aurora' | 'sandstorm' | 'spores' | 'mineral' | 'eclipse', WeatherFx>> = {
   /** Soleado: más visitantes. */
   clear: { ...NO_FX, funds: 0.1 },
   /** Lluvia Tropical: los rastros se marcan mejor (más ADN). */
@@ -317,7 +341,31 @@ export const WEATHER_FX: Readonly<Record<'clear' | 'rain' | 'storm' | 'fog' | 'a
   ash: { ...NO_FX, atk: -0.05, luck: 0.5 },
   /** Aurora Boreal: inspira al equipo y trae suerte. */
   aurora: { ...NO_FX, xp: 0.25, luck: 0.5 },
+  /** (L4·25) Tormenta de Arena: los dinosaurios fallan golpes y el viento desentierra fósiles. */
+  sandstorm: { ...NO_FX, miss: 0.1, fossil: 0.25 },
+  /** (L4·25) Lluvia de Esporas Luminosas: cura mejor y carga la definitiva. */
+  spores: { ...NO_FX, heal: 0.15, energy: 0.2 },
+  /** (L4·25) Viento Mineral y Eclipse Breve: experiencia y variantes raras. */
+  mineral: { ...NO_FX, xp: 0.35, rare: 0.15 },
+  eclipse: { ...NO_FX, xp: 0.35, rare: 0.15 },
 }
+
+/** (L4·29) Fenómenos nocturnos de las islas nuevas (`welfare`: puntos de bienestar del Parque). */
+export const NIGHT_FX: Readonly<Record<'ochre_dunes' | 'primordial_canopy' | 'magnolia_vale' | 'permian_basin' | 'mirror_salt', WeatherFx & { readonly welfare: number }>> = {
+  /** Cielo Estrellado del Desierto. */
+  ochre_dunes: { ...NO_FX, welfare: 0, xp: 0.2 },
+  /** Hongos del Dosel. */
+  primordial_canopy: { ...NO_FX, welfare: 15, dna: 0.15 },
+  /** Floración Nocturna. */
+  magnolia_vale: { ...NO_FX, welfare: 0, heal: 0.2, funds: 0.1 },
+  /** Vapor Fosforescente. */
+  permian_basin: { ...NO_FX, welfare: 0, luck: 0.2 },
+  /** Mar de Estrellas. */
+  mirror_salt: { ...NO_FX, welfare: 0, rare: 0.1 },
+}
+
+/** (L4·30) Travesía del Archipiélago: etapas y prima sobre todo lo ganado al caer el último Jefe. */
+export const TRAVERSE = { legs: 3, bonus: 0.35 } as const
 
 export const FLOATING_TEXT = {
   life: 1.1,
@@ -712,7 +760,7 @@ export const COMBAT = {
 export const DIFFICULTY_CURVE = {
   hpGrowth: 1.38,
   atkGrowth: 1.24,
-  biome: { fern_valley: 1, amber_canyon: 1.7, coral_lagoon: 2.6, tar_marsh: 3.4, frost_plateau: 4.4, ash_peaks: 5.6, geothermal_rift: 7.2 } as Readonly<Record<string, number>>,
+  biome: { fern_valley: 1, amber_canyon: 1.7, coral_lagoon: 2.6, tar_marsh: 3.4, frost_plateau: 4.4, ash_peaks: 5.6, geothermal_rift: 7.2, ochre_dunes: 6.4, primordial_canopy: 7, magnolia_vale: 7.8, permian_basin: 8.6, mirror_salt: 9.6 } as Readonly<Record<string, number>>,
   /** Margen del Poder Recomendado sobre el estrictamente necesario contra el Jefe. */
   powerMargin: 1.2,
 } as const
@@ -727,6 +775,12 @@ export const APEX_BOSSES = {
   ash_peaks: ['carcharodontosaurus', 'mapusaurus', 'saurophaganax'],
   /** (L3·27) Jefe Apex rotativo de la Sima (cambia con el nivel y con la semana ISO). */
   geothermal_rift: ['trex', 'spinosaurus', 'giganotosaurus', 'carcharodontosaurus', 'yutyrannus', 'mapusaurus'],
+  // (L4·21–23) Islas de la ampliación.
+  ochre_dunes: ['saurophaganax', 'carcharodontosaurus', 'carnotaurus'],
+  primordial_canopy: ['yutyrannus', 'allosaurus', 'spinosaurus'],
+  magnolia_vale: ['trex', 'baryonyx', 'nanuqsaurus'],
+  permian_basin: ['postosuchus', 'torvosaurus', 'cryolophosaurus'],
+  mirror_salt: ['giganotosaurus', 'mapusaurus', 'spinosaurus'],
 } as const
 
 /** (Fase 2) Bajas necesarias para desbloquear una especie, por rareza. */
@@ -865,10 +919,10 @@ export const ATLAS = {
 
 /** (F4·37) Efectos de cada modificador de Sector Inexplorado (mismas claves que WeatherFx). */
 export const SECTOR_FX: Readonly<Record<'rich' | 'wild' | 'calm' | 'ancient', WeatherFx>> = {
-  rich: { funds: 0.25, dna: 0, xp: 0, atk: 0, enemyAtk: 0, rare: 0, luck: 0 },
-  wild: { funds: 0, dna: 0, xp: 0, atk: 0, enemyAtk: 0.15, rare: 0.1, luck: 0 },
-  calm: { funds: 0, dna: 0, xp: 0.1, atk: 0, enemyAtk: -0.1, rare: 0, luck: 0 },
-  ancient: { funds: 0, dna: 0.15, xp: 0, atk: 0, enemyAtk: 0, rare: 0, luck: 1 },
+  rich: { ...NO_FX, funds: 0.25 },
+  wild: { ...NO_FX, enemyAtk: 0.15, rare: 0.1 },
+  calm: { ...NO_FX, xp: 0.1, enemyAtk: -0.1 },
+  ancient: { ...NO_FX, dna: 0.15, luck: 1 },
 }
 
 /** (F5·42) Vehículos del grupo: todoterreno de campo y dron de reconocimiento. */
@@ -1227,18 +1281,37 @@ export const DESTINATION = {
   approachSpeed: 36,
   /** Fundido al cambiar de destino (s). */
   fadeSeconds: 1.6,
-  /** Pesos de aparición (el nido no aparece bajo el agua). */
-  weights: { cave: 40, nest: 30, outpost: 30 },
+  /** Pesos de aparición (cada bioma excluye los que no caben allí; el Muelle solo sale en la Laguna). */
+  weights: { cave: 24, nest: 18, outpost: 16, pit: 12, tower: 10, geode: 8, station: 12, dock: 22 },
   /** Botín al explorar; `funds` es una fracción de los fondos de completar la expedición. */
   loot: {
     cave: { rations: 0, wood: 4, stone: 14, funds: 0.6 },
     nest: { rations: 10, wood: 8, stone: 2, funds: 0.4 },
     outpost: { rations: 4, wood: 6, stone: 6, funds: 1.2 },
+    // (L4·27) Fosa de Fósiles, Torre de Radio, Geoda de Ámbar, Estación Meteorológica y Muelle Hundido.
+    pit: { rations: 0, wood: 2, stone: 16, funds: 0.5 },
+    tower: { rations: 0, wood: 6, stone: 4, funds: 2 },
+    geode: { rations: 0, wood: 0, stone: 12, funds: 0.8 },
+    station: { rations: 6, wood: 6, stone: 4, funds: 0.8 },
+    dock: { rations: 16, wood: 14, stone: 2, funds: 1 },
   },
   /** Recursos +15 % por nivel por encima del 1. */
   levelScale: 0.15,
   /** Probabilidad de Huevo de Ámbar en el Hábitat; la Base siempre guarda 1 insumo de campo. */
   nestEggChance: 0.15,
+  /** (L4·27) Fosa de Fósiles: fósiles y probabilidad de pieza de esqueleto. */
+  pitFossils: 4,
+  pitSkeleton: 0.9,
+  /** (L4·27) Torre de Radio: radar y Medallas de Campo. */
+  towerRadar: 60,
+  towerMedals: 2,
+  /** (L4·27) Geoda: Ámbar Puro y probabilidad de inclusión. */
+  geodeAmber: 4,
+  geodeInclusion: 0.6,
+  /** (L4·27) Estación: XP (fracción de la de completar); además pronostica el mejor clima de la isla. */
+  stationXp: 0.8,
+  /** (L4·27) Muelle Hundido: ADN de dos reptiles marinos. */
+  dockDna: 4,
 } as const
 
 /** (L3·9–16) Fase 2: genética avanzada, fósiles y laboratorio vivo. */
@@ -1295,7 +1368,7 @@ export const SANCTUARY = {
   domeCost: { funds: 25000, wood: 60, stone: 80 },
   domeFactor: 0.5,
   /** Penalización de bienestar objetivo por mal tiempo (la Cúpula la reduce a la mitad). */
-  weatherWelfare: { clear: 0, fog: 0, aurora: 0, rain: 4, storm: 12, ash: 10 },
+  weatherWelfare: { clear: 0, fog: 0, aurora: 0, rain: 4, storm: 12, ash: 10, sandstorm: 10, spores: 0, mineral: 6, eclipse: 0 },
   /** (19) Monorraíl: nivel del parque, bono de fondos, velocidad (px/s) y pausa entre pasadas (s). */
   monorailLevel: 5,
   monorailFunds: 0.1,
