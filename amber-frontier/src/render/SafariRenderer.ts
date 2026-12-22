@@ -7,6 +7,7 @@ import type { DayPhase } from '../game/world/DayNightSystem'
 import { t, type TranslationKey } from '../i18n'
 import { bakeScene, TILE_W, type SceneTiles } from './backgrounds/ProceduralBackgrounds'
 import { FieldArt } from './FieldArt'
+import { drawPuddle } from './PuddleArt'
 import { variantSheet } from './sprites/DinoVariants'
 import { fill, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
@@ -212,6 +213,11 @@ export class SafariRenderer {
           }
         } else {
           oval(ctx, cx, GROUND_Y + 2, Math.round(sheet.frameWidth * k2 * 0.36), 3, '#00000033')
+          // (L3·34) Pausa visual: beben mientras descansas la vista.
+          if (w.eyeBreak.active && !attended && d.happy <= 0) {
+            anim = 'drink'
+            drawPuddle(ctx, Math.round(cx + d.dir * sheet.frameWidth * k2 * 0.34), GROUND_Y + 3, w.time)
+          }
         }
         this.sheet(ctx, sheet, anim, Math.floor(w.time * (anim === 'eat' ? 5 : anim === 'walk' ? 6 : 4) + k), cx, bottom, k2, d.dir === 1)
         top = bottom - h

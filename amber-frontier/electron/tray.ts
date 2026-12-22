@@ -30,6 +30,10 @@ export interface TrayActions {
   /** (L2·40/42) Diorama Pacífico y borde superior/inferior. */
   isPeaceful(): boolean
   togglePeaceful(): void
+  /** (L3·37) Modo Reunión y texto de su atajo. */
+  isMeeting(): boolean
+  toggleMeeting(): void
+  meetingKey(): string
   edge(): WindowEdge
   setEdge(e: WindowEdge): void
   toggleAutoHide(): void
@@ -53,6 +57,7 @@ export class AppTray {
     const paused = a.isPaused()
     const menu = Menu.buildFromTemplate([
       { label: paused ? t('tray.resume') : t('tray.pause'), click: () => a.togglePause() },
+      { label: a.meetingKey() ? `${t('tray.meeting')} (${a.meetingKey()})` : t('tray.meeting'), type: 'checkbox', checked: a.isMeeting(), click: () => a.toggleMeeting() },
       { label: t('tray.mute'), type: 'checkbox', checked: a.isMuted(), click: () => a.toggleMute() },
       { label: t('tray.music'), click: () => a.toggleMusic() },
       { label: a.isHidden() ? t('tray.show') : t('tray.hide'), click: () => a.toggleHidden() },

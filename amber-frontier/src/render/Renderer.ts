@@ -20,6 +20,7 @@ import { variantSheet } from './sprites/DinoVariants'
 import { fill, ooval, orect, ostroke, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, whiteSilhouette } from './sprites/pixelArt'
 import { iconCanvas } from './IconArt'
+import { drawPuddle } from './PuddleArt'
 import { ProjectilePool } from './ProjectilePool'
 import { SafariRenderer } from './SafariRenderer'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
@@ -96,6 +97,10 @@ export class Renderer {
   private readonly vehicles = new FieldVehicles()
   private readonly destArt = new DestinationArt()
   /** Ancho medido de cada rótulo del destino (se mide una vez por texto: sin asignar por frame). */
+  /** Borde derecho del HUD en px de la franja (lo mide main.ts). */
+  hudRight = 0
+  private eyeLabel = ''
+  private eyeWidth = 0
   private readonly destLabelW = new Map<string, number>()
   private readonly shots = new ProjectilePool()
   private readonly safari = new SafariRenderer()
@@ -193,7 +198,7 @@ export class Renderer {
     }
     if (w.mode === 'park' && s.seasonalPark && !focus) drawSeason(ctx, w.season, w.time, width)
     if (this.crack > 0 && w.mode === 'park') this.drawEggCrack(ctx, 70, GROUND_Y - 14)
-    if (!focus) this.drawAmbient(ctx, w)
+    if (!focus && !w.lowPower) this.drawAmbient(ctx, w)
     this.drawParticles(ctx, w)
     this.drawFloats(ctx, w)
     ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -216,6 +221,31 @@ export class Renderer {
       ctx.globalAlpha = 1
     }
     this.drawToasts(ctx, w, width)
+    if (w.eyeBreak.active) this.drawEyeBreak(ctx, w, width)
+  }
+
+  /** (L3·34) Aviso discreto de la pausa visual: ojo, una frase y una barra fina que se llena sola. */
+  private drawEyeBreak(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
+    const label = t('eye.notice')
+    ctx.font = SMALL_FONT
+    if (label !== this.eyeLabel) {
+      this.eyeLabel = label
+      this.eyeWidth = Math.ceil(ctx.measureText(label).width)
+    }
+    const pw = this.eyeWidth + 28
+    const x = Math.round((width - pw) / 2)
+    const y = 28
+    ctx.globalAlpha = 0.82
+    ctx.fillStyle = OUTLINE
+    ctx.fillRect(x - 1, y - 1, pw + 2, 20)
+    ctx.fillStyle = '#1a2421'
+    ctx.fillRect(x, y, pw, 18)
+    ctx.globalAlpha = 1
+    ctx.drawImage(iconCanvas('eye'), x + 3, y)
+    ctx.fillStyle = '#e7e5e4'
+    ctx.fillText(label, x + 23, y + 11)
+    ctx.fillStyle = '#7dd3fc'
+    ctx.fillRect(x, y + 16, Math.round(pw * w.eyeBreak.progress), 2)
   }
 
   /** (F6·47) Postal del Santuario para exportar (no se llama por frame). */
@@ -676,7 +706,7 @@ export class Renderer {
       // (14) Etología: cada acto elige animación y postura.
       let anim: string = flyer || swimmer ? (wk.pose === 'roar' ? 'roar' : wk.pose === 'eat' && swimmer ? 'eat' : 'walk') : wk.pose
       if (act === 'sleep') anim = 'idle'
-      else if (act === 'drink') anim = 'eat'
+      else if (act === 'drink') anim = 'drink'
       else if (act === 'display' || act === 'stretch') anim = 'roar'
       else if (act === 'perch') anim = 'idle'
       // (15) Etapa de crecimiento: cría, juvenil, adulto o Alfa.
@@ -692,6 +722,8 @@ export class Renderer {
       const waterline = bottom - Math.round(h / 2)
       if (leap > 0) bottom -= Math.round(Math.sin(leap * Math.PI) * ETHOLOGY.leapHeight)
       const still = act === 'sleep' || act === 'perch'
+      // (L3·34) Bebiendo: charca a sus pies, bajo el hocico.
+      if (act === 'drink') drawPuddle(ctx, Math.round(wk.x + wk.dir * sheet.frameWidth * k * 0.34), GROUND_Y + 4, w.time)
       const tick = still ? 0 : Math.floor(wk.phase * (anim === 'walk' ? (wk.stage === 'hatchling' ? 9 : 6) : 4))
       const row = sheet.rows[anim] ?? 0
       const count = sheet.frames[anim] ?? 1
@@ -806,7 +838,8 @@ export class Renderer {
   }
 
   private drawToasts(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
-    let y = 4
+    // Bajo el HUD si llega hasta aquí (monitores estrechos): los avisos nunca quedan tapados.
+    let y = this.hudRight > width - TOAST_W - 12 ? 28 : 4
     for (const t of w.toasts.items) {
       const fade = Math.min(1, t.time * 4, (t.life - t.time) * 3)
       ctx.globalAlpha = Math.max(0, fade)
@@ -818,10 +851,11 @@ export class Renderer {
       ctx.fillStyle = t.color
       ctx.fillRect(x, y, 3, 22)
       ctx.font = FONT
-      ctx.fillText(t.title, x + 8, y + 10)
+      // Un texto largo se comprime para no salirse de su caja.
+      ctx.fillText(t.title, x + 8, y + 10, TOAST_W - 14)
       ctx.font = SMALL_FONT
       ctx.fillStyle = '#e7e5e4'
-      ctx.fillText(t.text, x + 8, y + 19)
+      ctx.fillText(t.text, x + 8, y + 19, TOAST_W - 14)
       y += 26
     }
     ctx.globalAlpha = 1

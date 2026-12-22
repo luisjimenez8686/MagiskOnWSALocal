@@ -1,6 +1,6 @@
 import type { SteamStatusInfo } from '../../shared/ipc'
 import type { GameWorld } from '../game/GameWorld'
-import type { Settings } from '../game/Settings'
+import type { Settings, WindowProfile } from '../game/Settings'
 
 /** Acciones que la Tableta pide a main.ts (la UI nunca toca guardado, audio ni Electron directamente). */
 export interface UiActions {
@@ -16,6 +16,12 @@ export interface UiActions {
   tabletOpened(): void
   copyCard(): void
   pickMusic(): void
+  /** (L3·38) Perfil rápido de ventana (repinta la pestaña). */
+  applyProfile(id: WindowProfile): void
+  /** (L3·39) Alimentación y si el ahorro está actuando. */
+  power(): { battery: boolean; saving: boolean }
+  /** (L3·37) false = el atajo del Modo Reunión lo usa otra aplicación. */
+  meetingKeyFree(): boolean
   steamStatus(): SteamStatusInfo
   /** ¿Corre dentro de Electron? (archivos, Steam, inicio con Windows). */
   readonly desktop: boolean

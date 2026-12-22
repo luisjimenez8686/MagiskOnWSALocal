@@ -20,6 +20,8 @@ export const DINO_ROWS: readonly AnimRow[] = [
   { name: 'walk', count: 4 },
   { name: 'roar', count: 3 },
   { name: 'eat', count: 4 },
+  // (L3·34) Beber: el hocico baja al agua (los saurópodos doblan todo el cuello).
+  { name: 'drink', count: 2 },
 ]
 
 // ---------------------------------------------------------------- color
@@ -119,6 +121,8 @@ interface DPose {
   tail: number
   flap: number
   blink: boolean
+  /** Cuello bajado hasta el suelo (0 = no, 1 = bebiendo). */
+  low: number
 }
 
 const SIZE_K: Readonly<Record<BodySize, number>> = { small: 0.72, medium: 0.82, large: 0.92, huge: 1.04 }
@@ -232,7 +236,9 @@ interface BipedO {
 
 function biped(ctx: Ctx2D, p: Pal, d: DPose, o: BipedO, s: Sc): void {
   const hipX = 40 + s(16)
-  const hipY = G - s(15 + o.tall) + d.oy
+  // Bebiendo se agacha un poco y estira el cuello hasta el agua.
+  const drink = d.low > 0
+  const hipY = G - s(15 + o.tall) + d.oy + (drink ? s(3) : 0)
   const ln = o.lean
   // Cola: del lomo hacia el suelo (los inclinados la llevan alta y recta).
   const tEndY = ln > 0 ? hipY + s(2) + d.tail : G - s(6) + d.tail
@@ -285,10 +291,11 @@ function biped(ctx: Ctx2D, p: Pal, d: DPose, o: BipedO, s: Sc): void {
   }
   // Cuello y cabeza grande.
   const neck = o.neck ?? 0
-  const hx = bx - s(6 + ln) - s(neck * 0.4)
-  const hy = by - s(11 + o.tall / 2) + s(ln * 2) - s(neck) + d.head
   const hr = Math.max(3, s(o.head))
-  if (neck > 0) taper(ctx, bx - s(3), by - s(5), hx + s(5), by - s(6), hx + 2, hy + 2, Math.max(3, s(5)), Math.max(3, s(4)), p.body, p.edge)
+  const hx = bx - s(6 + ln) - s(neck * 0.4) - (drink ? s(4) : 0)
+  const hy = drink ? G - hr - (d.low < 1 ? 5 : 4) : by - s(11 + o.tall / 2) + s(ln * 2) - s(neck) + d.head
+  if (drink) taper(ctx, bx - s(1), by - s(4), hx + s(5), by - s(4), hx + 2, hy, Math.max(4, s(neck > 0 ? 6 : 9)), Math.max(3, s(neck > 0 ? 4 : 7)), p.body, p.edge)
+  else if (neck > 0) taper(ctx, bx - s(3), by - s(5), hx + s(5), by - s(6), hx + 2, hy + 2, Math.max(3, s(5)), Math.max(3, s(4)), p.body, p.edge)
   else ooval(ctx, hx + s(4), hy + s(6) - d.head, s(5), s(6), p.body, Infinity, p.edge)
   // Crestas detrás de la cabeza.
   if (o.crest === 'tube') taper(ctx, hx + s(3), hy - s(3), hx + s(10), hy - s(8), hx + s(16), hy - s(9), Math.max(3, s(4)), Math.max(2, s(3)), p.accent, p.accentEdge)
@@ -337,7 +344,7 @@ function biped(ctx: Ctx2D, p: Pal, d: DPose, o: BipedO, s: Sc): void {
   eye(ctx, hx - 1, hy - 2, p.edge, true, d.blink)
   if (o.crest !== 'dome') fill(ctx, hx - 3, hy - hr + 1, 5, 1, p.dark)
   // Comer: hojas o carne en la boca.
-  if (d.head > 2) {
+  if (d.head > 2 && !drink) {
     const fx = sx - sr - 2
     if (o.teeth) fill(ctx, fx, hy + sry + 1, 3, 2, '#c2410c')
     else leaf(ctx, fx, hy + sry + 1)
@@ -403,8 +410,10 @@ function sauropod(ctx: Ctx2D, p: Pal, d: DPose, o: SauroO, s: Sc): void {
   const nx0 = cx - rx + s(4)
   const ny0 = cy - s(3)
   const hx = cx - rx - s(4 + o.neck * 0.5)
-  const hy = cy - s(o.neck) + d.head * 2
-  taper(ctx, nx0, ny0, nx0 - s(o.neck * 0.15), hy - s(1), hx + s(2), hy + s(3), Math.max(4, s(o.neckW)), Math.max(3, s(o.neckW - 2)), p.body, p.edge)
+  const up = cy - s(o.neck) + d.head * 2
+  const hy = d.low > 0 ? Math.round(up + (G - Math.max(4, s(5)) - 1 - up) * d.low) : up
+  // Erguido, el cuello sube y cae hacia delante; bebiendo, se arquea hacia el agua.
+  taper(ctx, nx0, ny0, d.low > 0 ? hx + s(5) : nx0 - s(o.neck * 0.15), d.low > 0 ? ny0 - s(3) : hy - s(1), hx + s(2), hy + s(3), Math.max(4, s(o.neckW)), Math.max(3, s(o.neckW - 2)), p.body, p.edge)
   const hr = Math.max(4, s(5))
   ooval(ctx, hx, hy, hr + 1, hr, p.body, Infinity, p.edge)
   ooval(ctx, hx - hr, hy + 1, Math.max(2, s(3)), Math.max(2, hr - 2), p.body, Infinity, p.edge)
@@ -412,7 +421,7 @@ function sauropod(ctx: Ctx2D, p: Pal, d: DPose, o: SauroO, s: Sc): void {
   else smile(ctx, hx - hr - s(2), hy + hr - 2, s(3) + 1, p.edge)
   oval(ctx, hx, hy - hr + 1, Math.max(1, hr - 2), 1, p.light)
   eye(ctx, hx, hy - 1, p.edge, true, d.blink)
-  if (d.head > 2) leaf(ctx, hx - hr - s(4), hy + hr - 1)
+  if (d.head > 2 && d.low === 0) leaf(ctx, hx - hr - s(4), hy + hr - 1)
 }
 
 // ---------------------------------------------------------------- 4. ceratopsio
@@ -464,7 +473,7 @@ function ceratopsian(ctx: Ctx2D, p: Pal, d: DPose, o: CeraO, s: Sc): void {
   if (d.jaw > 0) mouth(ctx, hx - hr, hy + s(3), s(5) + 1, d.jaw, p.edge, false)
   else smile(ctx, hx - hr + 1, hy + s(3), s(4), p.edge)
   eye(ctx, hx, hy - 1, p.edge, true, d.blink)
-  if (d.head > 2) leaf(ctx, hx - hr - s(5), hy + 3)
+  if (d.head > 2 && d.low === 0) leaf(ctx, hx - hr - s(5), hy + 3)
 }
 
 // ---------------------------------------------------------------- 5. tireóforo
@@ -520,7 +529,7 @@ function thyreophoran(ctx: Ctx2D, p: Pal, d: DPose, o: ThyO, s: Sc): void {
   if (d.jaw > 0) mouth(ctx, hx - hr - s(2), hy + 2, s(4) + 1, d.jaw, p.edge, false)
   else smile(ctx, hx - hr - s(1), hy + 2, s(3), p.edge)
   eye(ctx, hx, hy - 1, p.edge, true, d.blink)
-  if (d.head > 2) leaf(ctx, hx - hr - s(4), hy + 3)
+  if (d.head > 2 && d.low === 0) leaf(ctx, hx - hr - s(4), hy + 3)
 }
 
 // ---------------------------------------------------------------- 6. pterosaurio
@@ -825,13 +834,15 @@ function drawArt(ctx: Ctx2D, a: Art, c: Pal, p: DPose, s: Sc): void {
 function poseOf(anim: string, i: number): DPose {
   switch (anim) {
     case 'walk':
-      return { stride: [-2, 0, 2, 0][i] ?? 0, oy: [0, -1, 0, -1][i] ?? 0, head: 0, jaw: 0, tail: [0, 1, 0, -1][i] ?? 0, flap: i, blink: false }
+      return { stride: [-2, 0, 2, 0][i] ?? 0, oy: [0, -1, 0, -1][i] ?? 0, head: 0, jaw: 0, tail: [0, 1, 0, -1][i] ?? 0, flap: i, low: 0, blink: false }
     case 'roar':
-      return { stride: 0, oy: 0, head: -2, jaw: [1, 3, 3][i] ?? 1, tail: 1, flap: [1, 0, 0][i] ?? 0, blink: false }
+      return { stride: 0, oy: 0, head: -2, jaw: [1, 3, 3][i] ?? 1, tail: 1, flap: [1, 0, 0][i] ?? 0, low: 0, blink: false }
+    case 'drink':
+      return { stride: 0, oy: 0, head: 5, jaw: i, tail: i, flap: 1, low: i === 0 ? 1 : 0.94, blink: false }
     case 'eat':
-      return { stride: 0, oy: 0, head: [2, 4, 4, 2][i] ?? 2, jaw: i === 2 ? 1 : 0, tail: 0, flap: 1, blink: i === 2 }
+      return { stride: 0, oy: 0, head: [2, 4, 4, 2][i] ?? 2, jaw: i === 2 ? 1 : 0, tail: 0, flap: 1, low: 0, blink: i === 2 }
     default:
-      return { stride: 0, oy: i === 1 || i === 2 ? 1 : 0, head: 0, jaw: 0, tail: i === 2 ? 1 : 0, flap: i === 2 ? 3 : 1, blink: i === 3 }
+      return { stride: 0, oy: i === 1 || i === 2 ? 1 : 0, head: 0, jaw: 0, tail: i === 2 ? 1 : 0, flap: i === 2 ? 3 : 1, low: 0, blink: i === 3 }
   }
 }
 

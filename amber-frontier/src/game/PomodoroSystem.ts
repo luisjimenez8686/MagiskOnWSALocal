@@ -12,6 +12,8 @@ export class PomodoroSystem {
   /** Duración del ciclo actual (s), para la barra de progreso de la UI. */
   duration: number = POMODORO.defaultSeconds
   completed = 0
+  /** (L3·35) Hasta qué instante (ms) ya se anotó el foco en el diario. */
+  private loggedTo = 0
 
   /** Descanso que sigue al foco actual (s). */
   private breakSeconds: number = POMODORO.breakSeconds
@@ -21,6 +23,7 @@ export class PomodoroSystem {
     this.duration = seconds
     this.breakSeconds = breakSeconds
     this.endsAt = now + seconds * 1000
+    this.loggedTo = now
   }
 
   cancel(): void {
@@ -29,6 +32,15 @@ export class PomodoroSystem {
 
   remaining(now: number): number {
     return this.state === 'idle' ? 0 : Math.max(0, (this.endsAt - now) / 1000)
+  }
+
+  /** (L3·35) Segundos enteros de foco desde la última vez (reloj real: cuenta también en pausa). */
+  takeFocus(now: number): number {
+    const upTo = this.state === 'focus' ? Math.min(now, this.endsAt) : 0
+    const s = Math.floor((upTo - this.loggedTo) / 1000)
+    if (s <= 0) return 0
+    this.loggedTo += s * 1000
+    return s
   }
 
   get isFocus(): boolean {

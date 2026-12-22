@@ -6,12 +6,12 @@ import { MusicPlayer } from './audio/MusicPlayer'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
 import { GameLoop } from './engine/GameLoop'
 import { MusicSystem, trackNameFromPath, type MusicTrack } from './game/audio/MusicSystem'
-import { GAME_HEIGHT, HIDDEN_TICK_MS, SAVE } from './game/config'
+import { BATTERY_FPS, GAME_HEIGHT, HIDDEN_TICK_MS, SAVE, TARGET_FPS } from './game/config'
 import type { GameEvent as FxEvent } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
 import { setRarityMarks } from './game/speciesCatalog'
 import { parseSaveText } from './game/SaveSystem'
-import type { Settings } from './game/Settings'
+import { isQuiet, WINDOW_PROFILES, type Settings } from './game/Settings'
 import { BIOMES } from './game/world/biomes'
 import { getLocale, LOCALE_INFO, onLocaleChange, resolveLocale, setLocale, t } from './i18n'
 import { ClickThroughController } from './input/ClickThroughController'
@@ -56,7 +56,7 @@ function persist(): void {
   saveStore.write(saveText())
 }
 function windowPrefsOf(s: Settings): WindowPrefs {
-  return { compact: s.compact, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus', edge: s.edge, peaceful: s.peaceful }
+  return { compact: s.compact, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus', edge: s.edge, peaceful: s.peaceful, meeting: s.meeting, meetingKey: s.meetingKey }
 }
 const syncMain = (): void => {
   const s = world.settings
@@ -72,6 +72,8 @@ function applyLayout(): void {
   root.setProperty('--ui-scale', String(s.uiScale))
   canvas.style.height = `${strip}px`
   document.documentElement.classList.toggle('edge-top', s.edge === 'top')
+  // (L3·37) Modo Reunión: franja y HUD al 40 % (solo CSS).
+  document.documentElement.classList.toggle('meeting', s.meeting)
   setRarityMarks(s.colorblind)
   resize()
 }
@@ -117,7 +119,7 @@ function soundFor(e: FxEvent): SoundName | null {
 function applySettings(): void {
   const s = world.settings
   sound.setVolume(s.volume)
-  sound.setMuted(s.muted)
+  sound.setMuted(isQuiet(s))
   music.applyPrefs(s)
   renderer.debugHitboxes = s.debugHitboxes
   if (s.muted || s.musicMuted) music.pause()
@@ -154,8 +156,15 @@ void steam.attach(steamSource)
 if (DEBUG) (window as unknown as { amberSetSettings: typeof changeSettings }).amberSetSettings = changeSettings
 function changeSettings(patch: Partial<Settings>): void {
   const prevLocale = world.settings.locale
+  const wasMeeting = world.settings.meeting
   world.settings = { ...world.settings, ...patch }
   applySettings()
+  applyPower()
+  if (world.settings.meeting && !wasMeeting) {
+    // (L3·37) En una reunión no debe quedar nada abierto ni ningún aviso a medias.
+    tablet.close()
+    world.toasts.items.length = 0
+  }
   if (patch.locale !== undefined && patch.locale !== prevLocale && patch.locale !== null) setLocale(patch.locale)
   syncMain()
   persist()
@@ -173,6 +182,7 @@ async function importSave(): Promise<void> {
   world.offlineReport = null
   setLocale(resolveLocale(world.settings.locale, navigator.language))
   applySettings()
+  applyPower()
   rebuildTracks()
   syncMain()
   saveStore.writeNow(saveText())
@@ -242,11 +252,18 @@ const actions: UiActions = {
   },
   exportPostcard: () => savePngTo(renderer.postcard(world).toDataURL('image/png'), 'amber-frontier-postal.png', 'toast.postcardSaved'),
   tabletOpened: () => undefined,
+  applyProfile: (id) => {
+    changeSettings(WINDOW_PROFILES[id])
+    tablet.rebuild()
+    hud.relabel()
+  },
+  power: () => ({ battery: onBattery, saving: world.lowPower }),
+  meetingKeyFree: () => meetingKeyFree,
   steamStatus: () => (bridge ? steam.status : STEAM_OFFLINE),
   desktop: bridge !== undefined,
 }
 
-const hud = new Hud(uiRoot, world, () => tablet.toggle(), (focus) => changeSettings({ viewMode: focus ? 'focus' : 'diorama' }), (on) => changeSettings({ peaceful: on }))
+const hud = new Hud(uiRoot, world, () => tablet.toggle(), (patch) => changeSettings(patch))
 const tablet = new Tablet(uiRoot, { world, actions }, (open) => {
   hud.setTabletOpen(open)
   if (open) actions.tabletOpened()
@@ -271,9 +288,18 @@ if (typeof bridge?.onTrayPref === 'function') {
     else if (p.kind === 'compact') changeSettings({ compact: p.value })
     else if (p.kind === 'edge') changeSettings({ edge: p.value })
     else if (p.kind === 'peaceful') changeSettings({ peaceful: p.value })
+    else if (p.kind === 'meeting') changeSettings({ meeting: p.value })
     else changeSettings({ autoHideFullscreen: p.value })
     tablet.rebuild()
     hud.relabel()
+  })
+}
+// (L3·37) El atajo elegido lo tiene otra aplicación: se avisa y Ajustes lo muestra.
+let meetingKeyFree = true
+if (typeof bridge?.onMeetingKeyStatus === 'function') {
+  bridge.onMeetingKeyStatus((ok) => {
+    meetingKeyFree = ok
+    if (!ok) world.toasts.push(t('toast.keyTaken'), t('toast.keyTakenText'), '#fb923c', 6)
   })
 }
 if (typeof bridge?.onMusicToggle === 'function') {
@@ -318,6 +344,7 @@ let saveTimer = 0
 let uiTimer = 0
 let audioTimer = 0
 let hidden = false
+let onBattery = false
 const loop = new GameLoop({
   update: (dt) => {
     world.update(dt, Date.now())
@@ -331,6 +358,7 @@ const loop = new GameLoop({
     if (uiTimer >= 0.25) {
       uiTimer = 0
       hud.update()
+      renderer.hudRight = hud.right * toGame()
       coach.update()
       tablet.tick()
     }
@@ -351,17 +379,33 @@ function tickAudio(): void {
   music.applyPrefs(s)
   music.syncPomodoro(world.pomodoro.state)
   musicPlayer.mood = world.mode === 'expedition' ? 'explore' : 'park'
-  musicPlayer.sync(music, world.dayNight.isNight, s.muted || paused)
+  musicPlayer.sync(music, world.dayNight.isNight, isQuiet(s) || paused)
   soundscape.update({
     biome: world.mode === 'park' ? 'park' : world.expedition.biome,
     weather: world.weather.kind,
     night: world.dayNight.isNight,
     enabled: s.ambientOn,
-    muted: s.muted,
+    muted: isQuiet(s),
     volume: s.ambientVolume,
     quiet: paused || hidden || world.pomodoro.state === 'break',
   })
 }
+
+// ---------- (L3·39) Ahorro de batería ----------
+function applyPower(): void {
+  world.lowPower = onBattery && world.settings.batterySaver
+  loop.setFps(world.lowPower ? BATTERY_FPS : TARGET_FPS)
+}
+function setOnBattery(v: boolean): void {
+  onBattery = v
+  applyPower()
+}
+if (DEBUG) (window as unknown as { amberBattery: typeof setOnBattery }).amberBattery = setOnBattery
+if (typeof bridge?.isOnBattery === 'function') {
+  bridge.onPowerChange(setOnBattery)
+  void bridge.isOnBattery().then(setOnBattery)
+}
+applyPower()
 
 function resize(): void {
   canvas.width = Math.round(window.innerWidth * (GAME_HEIGHT / strip))
@@ -383,7 +427,11 @@ function applyRunState(): void {
   if (!paused && !visible && hiddenTimer === null) {
     hiddenTimer = window.setInterval(() => {
       world.hiddenTick(HIDDEN_TICK_MS / 1000, Date.now())
-      for (const e of world.events.drain()) if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)
+      for (const e of world.events.drain()) {
+        if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)
+        // (L3·40) Fin de Pomodoro con la ventana oculta: aviso nativo si el jugador lo activó.
+        else if (e.type === 'pomodoroDone' && hidden && world.settings.pomoNotify && !world.settings.meeting && typeof bridge?.notifyPomodoro === 'function') bridge.notifyPomodoro()
+      }
       tickAudio()
     }, HIDDEN_TICK_MS)
   } else if ((paused || visible) && hiddenTimer !== null) {

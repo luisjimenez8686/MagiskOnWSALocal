@@ -1,11 +1,13 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import path from 'node:path'
-import { DEFAULT_WINDOW_PREFS, IpcChannel, sanitizeWindowPrefs, type MainSettings, type TrayPref } from '../shared/ipc'
+import { DEFAULT_WINDOW_PREFS, IpcChannel, meetingKeyLabel, sanitizeWindowPrefs, type MainSettings, type TrayPref } from '../shared/ipc'
 import { isLocale, localeFromSystem, setLocale } from '../src/i18n'
 import { ActivityTracker } from './activityTracker'
 import { registerBossKey, unregisterBossKey } from './bossKey'
 import { registerCardExport } from './cardExport'
+import { setMeetingKey } from './meetingKey'
 import { registerMusicFiles } from './musicFiles'
+import { notifyPomodoroDone, registerPowerWatch } from './power'
 import { registerSaveStorage } from './saveStorage'
 import { initSteam, registerSteamIpc, steamService } from './steamService'
 import { displayLabel, loadDisplayPreference, setDisplayPreference, targetDisplay } from './displayPrefs'
@@ -99,9 +101,18 @@ function registerIpc(): void {
     if (setWindowPrefs(settings.window) && overlay) resetOverlayPosition(overlay)
     fullscreen.setEnabled(settings.window.autoHideFullscreen)
     activity.setEnabled(settings.activityEnabled)
+    // (L3·37) El atajo solo pide el cambio: lo aplica y guarda el renderer.
+    const keyOk = setMeetingKey(settings.window.meetingKey, () => sendTrayPref({ kind: 'meeting', value: !windowPrefs().meeting }))
+    if (keyOk !== null) overlay.webContents.send(IpcChannel.MeetingKeyStatus, keyOk)
     if (loginChanged) applyOpenAtLogin(settings.openAtLogin)
     setLocale(settings.locale)
     tray?.refreshMenu()
+  })
+
+  // (L3·40) Solo si la ocultó el jugador (Ctrl+Shift+H o bandeja), nunca por pantalla completa ni en una reunión.
+  ipcMain.on(IpcChannel.PomodoroNotify, (event) => {
+    if (!overlay || event.sender !== overlay.webContents || overlay.isVisible() || autoHidden || settings.window.meeting) return
+    notifyPomodoroDone(() => setHidden(false))
   })
 
   registerCardExport(() => overlay)
@@ -155,6 +166,8 @@ function createApp(): void {
     overlay = null
   })
 
+  registerPowerWatch(() => overlay)
+
   tray = new AppTray({
     isPaused: () => paused,
     isMuted: () => settings.muted,
@@ -185,6 +198,9 @@ function createApp(): void {
     isAutoHide: () => windowPrefs().autoHideFullscreen,
     isPeaceful: () => windowPrefs().peaceful,
     togglePeaceful: () => sendTrayPref({ kind: 'peaceful', value: !windowPrefs().peaceful }),
+    isMeeting: () => windowPrefs().meeting,
+    toggleMeeting: () => sendTrayPref({ kind: 'meeting', value: !windowPrefs().meeting }),
+    meetingKey: () => meetingKeyLabel(windowPrefs().meetingKey),
     edge: () => windowPrefs().edge,
     setEdge: (e) => sendTrayPref({ kind: 'edge', value: e }),
     toggleAutoHide: () => sendTrayPref({ kind: 'autoHideFullscreen', value: !windowPrefs().autoHideFullscreen }),
@@ -220,6 +236,9 @@ function createApp(): void {
 }
 
 registerIpc()
+
+// (L3·40) Windows exige un AppUserModelID para mostrar notificaciones (el mismo appId del instalador).
+app.setAppUserModelId('com.revelio.amberfrontier')
 
 void app.whenReady().then(createApp)
 

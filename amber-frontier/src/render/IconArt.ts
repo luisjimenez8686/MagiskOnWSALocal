@@ -12,6 +12,7 @@ export type IconId =
   | 'biome_fern' | 'biome_canyon' | 'biome_lagoon' | 'biome_soon' | 'biome_marsh' | 'biome_boreal' | 'biome_caldera'
   | 'sun' | 'rain' | 'fog' | 'ash' | 'storm' | 'aurora' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert' | 'charge'
   | 'adrenaline'
+  | 'shield' | 'eye' | 'briefcase' | 'moon' | 'battery'
   | 'biome_rift' | 'medal' | 'calendar' | 'migrate' | 'patent' | 'scroll'
 
 const SIZE = 16
@@ -120,6 +121,40 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
     orect(ctx, 7, 1, 2, 2, '#ef4444')
     stroke(ctx, 8, 9, 8, 5, 1, '#1a2421')
     stroke(ctx, 8, 9, 11, 9, 1, '#ef4444')
+  },
+  shield: (ctx) => {
+    // (L3·36) Escudo de racha: acero azul con la gema ámbar.
+    orect(ctx, 3, 2, 10, 7, '#60a5fa')
+    otri(ctx, 3, 8, 13, 8, 8, 15, '#60a5fa')
+    fill(ctx, 4, 3, 3, 6, '#bfdbfe')
+    fill(ctx, 4, 7, 8, 2, '#3b82f6')
+    oval(ctx, 8, 7, 2, 2, '#f59e0b')
+    px(ctx, 7, 6, '#fef3c7')
+  },
+  eye: (ctx) => {
+    // (L3·34) Ojo tranquilo.
+    ooval(ctx, 8, 8, 7, 4, '#f8fafc')
+    oval(ctx, 8, 8, 3, 3, '#0ea5e9')
+    oval(ctx, 8, 8, 1, 1, '#0b1210')
+    px(ctx, 7, 7, '#ffffff')
+  },
+  briefcase: (ctx) => {
+    orect(ctx, 6, 2, 5, 3, '#a16207')
+    orect(ctx, 1, 5, 14, 9, '#b45309')
+    fill(ctx, 2, 9, 12, 1, '#78350f')
+    fill(ctx, 7, 8, 2, 3, '#fde047')
+  },
+  moon: (ctx) => {
+    ooval(ctx, 8, 8, 6, 6, '#fde68a')
+    oval(ctx, 11, 6, 4, 4, '#1a2421')
+    px(ctx, 13, 11, '#fef3c7')
+  },
+  battery: (ctx) => {
+    orect(ctx, 1, 4, 12, 8, '#e2e8f0')
+    orect(ctx, 13, 6, 2, 4, '#94a3b8')
+    fill(ctx, 3, 6, 8, 4, '#334155')
+    fill(ctx, 3, 6, 6, 4, '#22c55e')
+    fill(ctx, 3, 6, 6, 1, '#86efac')
   },
   flame: (ctx) => {
     otri(ctx, 3, 14, 13, 14, 8, 1, '#f97316')

@@ -25,10 +25,13 @@ import { WorldEventSystem, type WorldEventKind, type WorldEventOutcome } from '.
 import { PomodoroSystem } from './PomodoroSystem'
 import { AchievementSystem, achievementName, type AchievementId, type AchievementStats } from './progression/AchievementSystem'
 import { computeOffline, type OfflineReport } from './progression/OfflineSystem'
-import { dateKey, newStreakState, StreakSystem } from './progression/StreakSystem'
+import { dateKey, weekday, newStreakState, StreakSystem } from './progression/StreakSystem'
 import type { LoadedGame, SaveData } from './SaveSystem'
 import { SAVE } from './config'
-import { DEFAULT_SETTINGS, type Settings } from './Settings'
+import { DEFAULT_SETTINGS, isCalm, type Settings } from './Settings'
+import { EyeBreak } from './wellbeing/EyeBreak'
+import { FocusLog } from './wellbeing/FocusLog'
+import { EYE_BREAK, STREAK, WEEKEND } from './config'
 import {
   ABILITY_OF, gearUpgradeCost, type SpecBranch, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
   type GearSlot, type SpecialistId,
@@ -195,6 +198,13 @@ export class GameWorld {
   /** (F6·48) Segundos de actividad continua y si el flujo está activo (+20 % fondos y XP). */
   flowSeconds = 0
   flowActive = false
+  /** (L3·34) Pausa visual 20-20-20, (L3·35) diario de enfoque y (L3·39) ahorro de batería (lo fija main.ts). */
+  readonly eyeBreak = new EyeBreak()
+  readonly focusLog = new FocusLog([])
+  lowPower = false
+  /** (L3·33) ×2 mientras dura la Guardia Dominical. */
+  private sundayMult = 1
+  private sundayDay = ''
   /** (L3·25–32) Endgame del archipiélago (sobrevive a la Nueva Reserva salvo la semanal en curso). */
   endgame: EndgameState = newEndgame()
   /** (L3·25) Plan de la semana en curso y (L3·29) migración del día (se recalculan al cambiar). */
@@ -441,7 +451,7 @@ export class GameWorld {
 
   /** Multiplicador de fondos del parque: racha × Pomodoro × Ráfaga Documental × Patentes. */
   get fundsMult(): number {
-    return (1 + this.streak.bonus) * this.pomodoro.rewardMult * this.team.fundsMult * this.patentMult * (1 + this.fx.funds) * (1 + this.lab.skeletonBonus('funds')) * this.sanctuaryMult
+    return this.sundayMult * (1 + this.streak.bonus) * this.pomodoro.rewardMult * this.team.fundsMult * this.patentMult * (1 + this.fx.funds) * (1 + this.lab.skeletonBonus('funds')) * this.sanctuaryMult
   }
 
   /** (L3·17, 19) Museo (+3 % por esqueleto expuesto) y Monorraíl (+10 % en Nv. 5+). */
@@ -538,10 +548,13 @@ export class GameWorld {
     this.incubator.speedMult = this.incubatorSpeed()
     this.handleIncubator(this.incubator.update(this.flowActive ? dt * (1 + PRODUCTIVITY.flowHatch) : dt, this.focused, this.powers.paleontologist))
 
+    // (L3·35) Antes de que cambie de estado: los últimos segundos del foco también cuentan.
+    if (this.secondTimer + dt >= 1 || this.pomodoro.remaining(now) <= 0) this.logFocus(now)
     const pomo = this.pomodoro.update(now)
     if (pomo === 'completed') this.onPomodoroDone()
     else if (pomo === 'breakOver') this.onBreakOver()
     this.updateFlow(dt)
+    this.updateEyeBreak(dt)
 
     this.secondTimer += dt
     if (this.secondTimer >= 1) {
@@ -551,8 +564,8 @@ export class GameWorld {
 
     if (this.weather.enabled !== this.settings.weatherEnabled) this.weather.enabled = this.settings.weatherEnabled
     // (L2·40) Diorama Pacífico: sin incidentes nuevos ni avisos.
-    this.park.quiet = this.settings.peaceful
-    this.toasts.muted = this.settings.peaceful
+    this.park.quiet = isCalm(this.settings)
+    this.toasts.muted = isCalm(this.settings)
     if (this.park.showcase !== this.settings.showcase) {
       this.park.showcase = this.settings.showcase
       this.park.markRosterDirty()
@@ -560,7 +573,7 @@ export class GameWorld {
     if (this.weather.update(dt, this.weatherOptions())) this.onWeatherChange()
     this.dayNight.update(dt)
     this.particles.update(dt)
-    this.ambient.update(dt, this.mode === 'expedition' ? scrolled : 0)
+    if (!this.lowPower) this.ambient.update(dt, this.mode === 'expedition' ? scrolled : 0)
     this.floats.update(dt)
     this.toasts.update(dt)
     this.shake.update(dt)
@@ -627,6 +640,7 @@ export class GameWorld {
       }
     }
     const today = dateKey(new Date(now))
+    this.streakSecond(today)
     if (this.sinceActivity <= ENERGY.activityWindow || this.pomodoro.isFocus) {
       if (this.streak.tick(today, 1)) this.onStreakDay()
     }
@@ -809,7 +823,7 @@ export class GameWorld {
         this.contracts.add('dna', WORLD_EVENTS.droneDna)
         this.events.push({ type: 'dna' })
       } else if (o.kind === 'convoy') {
-        const funds = Math.round(WORLD_EVENTS.convoyFunds * this.expedition.level)
+        const funds = Math.round(WORLD_EVENTS.convoyFunds * this.expedition.level) * this.sundayMult
         this.earn(funds)
         for (const k of SUPPLY_IDS) this.park.state.supplies[k] = Math.min(SUPPLIES.cap, this.park.state.supplies[k] + WORLD_EVENTS.convoySupplies)
         this.toasts.push(t('world.convoy.name'), t('world.convoy.done', { n: formatNumber(funds) }), '#38bdf8', 5)
@@ -853,9 +867,10 @@ export class GameWorld {
           break
         }
         case 'funds': {
-          this.earn(o.amount)
+          const amount = o.amount * this.sundayMult
+          this.earn(amount)
           if (show) {
-            this.floats.spawn(t('float.funds', { n: formatNumber(o.amount) }), o.x, GROUND_Y - 54, '#fde68a')
+            this.floats.spawn(t('float.funds', { n: formatNumber(amount) }), o.x, GROUND_Y - 54, '#fde68a')
             this.particles.coins(o.x, GROUND_Y - 20, 4)
           }
           this.events.push({ type: 'coin' })
@@ -865,7 +880,7 @@ export class GameWorld {
           const bright = this.genome.has(o.species, 'bright') ? 1 + GENOME.bright : 1
           const moment = momentOf(o.pose, this.weather.raining, SPECIES[o.species].diet === 'swimmer')
           const stars = photoStars(moment, this.goldenLight, o.rare)
-          const value = Math.round(o.value * (1 + this.streak.bonus) * bright * (1 + PHOTO_STARS.bonusPerStar * (stars - 1)))
+          const value = Math.round(o.value * this.sundayMult * (1 + this.streak.bonus) * bright * (1 + PHOTO_STARS.bonusPerStar * (stars - 1)))
           this.earn(value)
           const isNew = this.album.photo(o.species, value, moment, stars)
           // (L3·26/32) Archivo y encargo de Mar Arce: un Alfa (Élite o Apex) fotografiado bajo la lluvia.
@@ -930,7 +945,7 @@ export class GameWorld {
           const tactic = 1 + formationLoot(es.formation)
           const momentum = 1 + TACTICS.momentumPer * es.momentum
           const extraction = this.supplies.extraction > 0 ? 1 + FIELD_SUPPLIES.extraction.effect : 1
-          const funds = Math.round(o.funds * loot * tactic * momentum * (1 + this.streak.bonus) * (1 + this.uniques.bonus('funds')) * (cover ? SYNERGY.coverFunds : 1))
+          const funds = Math.round(o.funds * this.sundayMult * loot * tactic * momentum * (1 + this.streak.bonus) * (1 + this.uniques.bonus('funds')) * (cover ? SYNERGY.coverFunds : 1))
           const dna = Math.max(1, Math.round(o.dna * loot * tactic * extraction * (focus ? 1 + PARK_COMBAT.focusDna : 1) * (1 + this.uniques.bonus('dna')) * (1 + this.fx.dna) * (intact ? 1 + SYNERGY.intactDna : 1)))
           this.expedition.squad.perf.add('dna', o.by, dna)
           if (cover || intact) {
@@ -1005,9 +1020,10 @@ export class GameWorld {
           // (L3·ajuste) Exploración del destino tras vencer al Jefe Apex.
           const name = t(DEST_NAME[o.kind])
           const x = this.expedition.destX + DESTINATION.width / 2
-          this.earn(o.funds)
+          const destFunds = o.funds * this.sundayMult
+          this.earn(destFunds)
           this.addResources(o.rations, o.wood, o.stone, x, show)
-          this.toasts.push(t('toast.destExplored', { name }), t('toast.destLoot', { f: formatNumber(o.funds), r: o.rations, w: o.wood, s: o.stone }), '#fbbf24', 6)
+          this.toasts.push(t('toast.destExplored', { name }), t('toast.destLoot', { f: formatNumber(destFunds), r: o.rations * this.sundayMult, w: o.wood * this.sundayMult, s: o.stone * this.sundayMult }), '#fbbf24', 6)
           if (o.supply) {
             const free = FIELD_SUPPLY_IDS.filter((id) => this.supplies[id] < FIELD_SUPPLIES.max)
             const id = free[Math.floor(this.rng() * free.length)]
@@ -1033,9 +1049,10 @@ export class GameWorld {
           useSupply(this.supplies, 'extraction')
           this.addResources(RESOURCES.level.rations, RESOURCES.level.wood, RESOURCES.level.stone, this.specialistX(0), show)
           this.handleWorld(this.worldEvents.stageDone())
-          this.earn(o.funds)
+          const levelFunds = o.funds * this.sundayMult
+          this.earn(levelFunds)
           this.teamXp(o.xp)
-          this.toasts.push(t('toast.expeditionDone', { biome: BIOMES[o.biome].name, level: o.level }), t('toast.expeditionReward', { n: formatNumber(o.funds) }), '#a3e635', 5)
+          this.toasts.push(t('toast.expeditionDone', { biome: BIOMES[o.biome].name, level: o.level }), t('toast.expeditionReward', { n: formatNumber(levelFunds) }), '#a3e635', 5)
           this.onLevelComplete(o.biome, o.level)
           if (o.biome === 'fern_valley' && this.expedition.state.completed.fern_valley === 1) {
             this.toasts.push(t('toast.biomeUnlocked'), BIOMES.amber_canyon.name, '#fb923c', 6)
@@ -1061,7 +1078,7 @@ export class GameWorld {
     if (this.park.enclosure(id)) {
       // Especie repetida: muestra de ADN y donación de los visitantes (no se amontonan en el parque).
       const dna = Math.max(1, Math.round(def.dnaForEgg * EXPEDITION.duplicateDnaFraction))
-      const funds = Math.round(EXPEDITION.duplicateFunds * this.expedition.level)
+      const funds = Math.round(EXPEDITION.duplicateFunds * this.expedition.level * this.sundayMult)
       this.incubator.addDna(id, dna)
       this.addGenome(id, dna)
       this.earn(funds)
@@ -1092,9 +1109,14 @@ export class GameWorld {
     this.addResources(Math.round(h.rations * k), Math.round(h.wood * k), Math.round(h.stone * k), x, show)
   }
 
-  /** Suma raciones, madera y piedra (con texto flotante si se ve). */
-  addResources(rations: number, wood: number, stone: number, x: number, show: boolean): void {
+  /** Suma raciones, madera y piedra (con texto flotante si se ve). `bought` = compradas: sin Guardia Dominical. */
+  addResources(rations: number, wood: number, stone: number, x: number, show: boolean, bought = false): void {
     const r = this.resources
+    if (!bought) {
+      rations *= this.sundayMult
+      wood *= this.sundayMult
+      stone *= this.sundayMult
+    }
     const wasHungry = r.rations <= 0
     r.rations += rations
     r.wood += wood
@@ -1109,7 +1131,7 @@ export class GameWorld {
   /** Compra raciones con fondos. */
   buyRations(): BuyResult {
     if (!this.spend(RESOURCES.buyCost)) return 'funds'
-    this.addResources(RESOURCES.buyAmount, 0, 0, 0, false)
+    this.addResources(RESOURCES.buyAmount, 0, 0, 0, false, true)
     return 'ok'
   }
 
@@ -2141,7 +2163,8 @@ export class GameWorld {
   }
 
   private teamXp(amount: number): void {
-    amount = Math.round(amount * (1 + this.uniques.bonus('xp')) * (1 + this.fx.xp))
+    const rested = this.streak.state.restedLeft > 0 ? 1 + WEEKEND.restedXp : 1
+    amount = Math.round(amount * this.sundayMult * rested * (1 + this.uniques.bonus('xp')) * (1 + this.fx.xp))
     for (const id of this.team.addTeamXp(amount, this.levelUps)) {
       this.toasts.push(t('toast.levelUp'), t('toast.levelUpText', { name: specialistLabel(id), level: this.team.member(id).level }), SPECIALIST_COLOR[id])
       this.events.push({ type: 'levelUp' })
@@ -2157,6 +2180,8 @@ export class GameWorld {
     this.particles.goldenAura(this.mode === 'park' ? 70 : this.specialistX(0), GROUND_Y - 20, 40, 18)
     this.events.push({ type: 'pomodoroDone' })
     this.daily('pomodoro', 1)
+    // (L3·34) Se ofrece descansar la vista (nunca en una reunión ni con la ventana oculta).
+    if (this.settings.eyeBreak && !this.settings.meeting && !this.hidden) this.eyeBreak.start()
     // (F6·48) Descanso: el equipo vuelve al Parque y regresa a la expedición al terminar.
     if (this.settings.autoParkBreak && this.mode === 'expedition') {
       this.setMode('park')
@@ -2251,7 +2276,57 @@ export class GameWorld {
     return false
   }
 
+  /** (L3·33) ¿Guardia Dominical en curso? */
+  get sundayGuard(): boolean {
+    return this.sundayMult > 1
+  }
+
+  /** (L3·35) Pasa al diario el foco transcurrido. */
+  private logFocus(now: number): void {
+    const s = this.pomodoro.takeFocus(now)
+    if (s > 0) this.focusLog.add(dateKey(new Date(now)), this.settings.focusTag, s)
+  }
+
+  /** (L3·34) Pausa visual: los dinosaurios beben mientras dura y completarla sube el bienestar de todos. */
+  private updateEyeBreak(dt: number): void {
+    const eb = this.eyeBreak
+    if (eb.active && (!this.settings.eyeBreak || this.settings.meeting)) eb.cancel()
+    const r = eb.update(dt, this.sinceActivity)
+    this.park.setWatering(eb.active)
+    if (r !== 'done') return
+    this.park.addWelfareAll(EYE_BREAK.welfare)
+    this.toasts.push(t('toast.eyeDone'), t('toast.eyeDoneText', { n: EYE_BREAK.welfare }), '#7dd3fc', 5)
+    if (this.mode === 'park') this.particles.goldenAura(70, GROUND_Y - 20, 30, 14)
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L3·33/36) Cambio de día de la racha, Bien Descansado y Guardia Dominical (1 Hz). */
+  private streakSecond(today: string): void {
+    const st = this.streak
+    st.weekdays = this.settings.weekdays
+    st.shieldCap = this.park.state.level >= STREAK.shieldParkLevel ? STREAK.shieldCapHigh : STREAK.shieldCap
+    const roll = st.sync(today)
+    if (roll) {
+      if (roll.shieldsUsed > 0) this.toasts.push(t('toast.shieldUsed'), t('toast.shieldUsedText', { n: roll.shieldsUsed, left: st.state.shields }), '#93c5fd', 7)
+      if (roll.rested) this.toasts.push(t('toast.rested'), t('toast.restedText', { n: Math.round(WEEKEND.restedXp * 100), m: WEEKEND.restedSeconds / 60 }), '#86efac', 7)
+      this.events.push({ type: 'progressChanged' })
+    }
+    // Presente = actividad reciente, Pomodoro en foco o sin medir actividad.
+    const present = this.sinceActivity <= WEEKEND.sundayIdle || this.pomodoro.isFocus
+    if (st.state.restedLeft > 0 && (present || !this.settings.activityEnabled)) st.state.restedLeft--
+    const guard = this.settings.weekdays && present && weekday(today) === 0
+    this.sundayMult = guard ? WEEKEND.sundayMult : 1
+    if (guard && this.sundayDay !== today) {
+      this.sundayDay = today
+      this.toasts.push(t('toast.sunday'), t('toast.sundayText'), '#fbbf24', 7)
+    }
+  }
+
   private onStreakDay(): void {
+    if (this.streak.shieldGained) {
+      this.streak.shieldGained = false
+      this.toasts.push(t('toast.shieldGained'), t('toast.shieldGainedText', { n: this.streak.state.shields, max: this.streak.shieldCap }), '#93c5fd', 6)
+    }
     this.toasts.push(t('toast.streak', { n: this.streak.state.current }), t('toast.streakText', { n: Math.round(this.streak.bonus * 100) }), '#fbbf24', 5)
     this.events.push({ type: 'progressChanged' })
   }
@@ -2523,12 +2598,16 @@ export class GameWorld {
     return id
   }
 
+  /** (L3·35) Empieza un Pomodoro con la etiqueta elegida (`settings.focusTag`). */
   startPomodoro(now: number, testMode = false): void {
+    this.logFocus(now)
+    this.eyeBreak.cancel()
     const [focus, rest] = PRODUCTIVITY.presets[this.settings.pomoPreset]
     this.pomodoro.start(testMode ? POMODORO.testSeconds : focus, now, rest)
   }
 
   cancelPomodoro(): void {
+    this.logFocus(Date.now())
     this.pomodoro.cancel()
   }
 
@@ -2693,6 +2772,7 @@ export class GameWorld {
       supplies: this.supplies,
       lab: this.lab.state,
       endgame: this.endgame,
+      focusLog: this.focusLog.days,
     }
   }
 
@@ -2724,6 +2804,9 @@ export class GameWorld {
     this.supplies = g.supplies
     this.lab.state = g.lab
     this.endgame = g.endgame
+    this.focusLog.days = g.focusLog
+    this.sundayMult = 1
+    this.eyeBreak.cancel()
     // (F6·50) Partida de la demo cargada en la versión completa: se transfiere tal cual.
     if (g.demo && !DEMO_MODE && !g.routine.fromDemo) {
       this.routine.state.fromDemo = true
@@ -2735,6 +2818,8 @@ export class GameWorld {
     this.ambient.setKind(ambientFor(this.mode, this.expedition.biome))
     this.weather.sanitize(this.weatherOptions())
     this.applyWeatherFx()
+    // (L3·33/36) El cambio de día se resuelve aquí, con el modo L–V y los Escudos ya puestos, antes del combate ausente.
+    this.streakSecond(dateKey(new Date(now)))
     const fpm = this.park.baseFundsPerMinute() * (1 + this.streak.bonus) * this.patentMult
     // (6) Suministros ausente: producción y consumo hasta el tope de 12 h.
     const away = Math.min(OFFLINE.maxSeconds, Math.max(0, (now - g.lastSavedTimestamp) / 1000))

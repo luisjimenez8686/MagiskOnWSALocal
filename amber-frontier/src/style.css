@@ -23,3 +23,5 @@ body {
 #game { transition: opacity 0.35s ease; }
 #game.dimmed { opacity: 0.3; }
 
+/* (L3·37) Modo Reunión: la franja al 40 % para compartir pantalla. */
+html.meeting #game { opacity: 0.4; }

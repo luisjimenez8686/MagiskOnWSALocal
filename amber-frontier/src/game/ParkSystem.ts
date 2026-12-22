@@ -967,6 +967,21 @@ export class ParkSystem {
     }
   }
 
+  /** (L3·34) Pausa visual: todos los de tierra se acercan a beber. */
+  private watering = false
+  addWelfareAll(n: number): void {
+    for (const id of SPECIES_IDS) {
+      const e = this.state.enclosures[id]
+      if (e) e.welfare = Math.min(100, e.welfare + n)
+    }
+  }
+  setWatering(on: boolean): void {
+    if (on === this.watering) return
+    this.watering = on
+    // Todos a la vez: los que duermen o están en escena también (al terminar retoman su vida).
+    if (on) for (const w of this.walkers) w.timer = 0
+  }
+
   private updateWalkers(dt: number): void {
     this.rebuildWalkers()
     // (20) Escenas: un temporizador por especie en exhibición.
@@ -1013,6 +1028,12 @@ export class ParkSystem {
   private decide(w: ParkWalker, diet: string): void {
     const r = this.rng()
     w.act = 'none'
+    if (this.watering && diet !== 'swimmer' && diet !== 'flyer') {
+      w.act = 'drink'
+      w.pose = 'eat'
+      w.timer = randRange(this.rng, 1, 2)
+      return
+    }
     // (14) De noche duermen acurrucados (los nocturnos y los nadadores siguen activos).
     if (this.night && !NOCTURNAL.has(w.species) && diet !== 'swimmer' && r < ETHOLOGY.nightSleep) {
       w.act = 'sleep'

@@ -1,6 +1,8 @@
 import { getLocale, LOCALE_INFO, LOCALES, localeCoverage, t, type TranslationKey } from '../../i18n'
-import { ANCHORS, clampOpacity, UI_SCALES, type UiScale } from '../../game/Settings'
+import { meetingKeyLabel } from '../../../shared/ipc'
+import { ANCHORS, clampOpacity, MEETING_KEYS, PROFILE_IDS, profileOf, UI_SCALES, type UiScale } from '../../game/Settings'
 import { button, choice, el, section, setText, slider, toggle } from '../dom'
+import { iconImg } from '../../render/IconArt'
 import type { TabRender } from '../types'
 import { DEMO_MODE } from '../../game/demo'
 
@@ -15,6 +17,34 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   const cov = localeCoverage(getLocale())
   if (cov < 100) lang.append(el('div', 'tb-small tb-muted', t('ui.set.langPartial', { n: cov })))
   root.append(lang)
+
+  // (L3·37/38) Perfiles rápidos y Modo Reunión.
+  const prof = section(t('ui.set.profiles'), 'briefcase')
+  const profRow = el('div', 'tb-choice')
+  const profBtns = PROFILE_IDS.map((id) => {
+    const b = button(t(`profile.${id}`), () => actions.applyProfile(id))
+    b.title = t(`profile.${id}.tip`)
+    profRow.append(b)
+    return () => b.classList.toggle('active', profileOf(s()) === id)
+  })
+  const profNote = el('div', 'tb-small tb-muted')
+  prof.append(profRow, profNote, toggle(t('ui.set.meeting'), s().meeting, (v) => set({ meeting: v })), el('div', 'tb-small tb-muted', t('ui.set.meetingNote')))
+  const keyNote = el('div', 'tb-small')
+  if (actions.desktop) {
+    prof.append(
+      el('div', 'tb-small tb-muted', t('ui.set.meetingKey')),
+      choice(MEETING_KEYS.map((k) => ({ value: k, label: meetingKeyLabel(k) || t('ui.set.noKey') })), s().meetingKey, (v) => set({ meetingKey: v })),
+      keyNote,
+    )
+  }
+  root.append(prof)
+
+  // (L3·33/36) Racha: Modo Días Laborales y Escudos.
+  const streak = section(t('ui.set.streak'), 'shield')
+  const streakLine = el('div', 'tb-row tb-small tb-strong')
+  streak.append(streakLine, el('div', 'tb-small tb-muted', t('ui.set.shieldNote')), toggle(t('ui.set.weekdays'), s().weekdays, (v) => set({ weekdays: v })), el('div', 'tb-small tb-muted', t('ui.set.weekdaysNote')))
+  root.append(streak)
+  let lastStreak = ''
 
   // (F6·45/46/50) Vista, ventana y accesibilidad.
   const view = section(t('ui.set.view'), 'biome_fern')
@@ -46,9 +76,17 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
     choice([{ value: 'micro' as const, label: t('ui.set.pomoMicro') }, { value: 'short' as const, label: t('ui.set.pomoShort') }, { value: 'long' as const, label: t('ui.set.pomoLong') }], s().pomoPreset, (v) => set({ pomoPreset: v })),
     toggle(t('ui.set.peaceful'), s().peaceful, (v) => set({ peaceful: v })),
     toggle(t('ui.set.autoParkBreak'), s().autoParkBreak, (v) => set({ autoParkBreak: v })),
+    toggle(t('ui.set.eyeBreak'), s().eyeBreak, (v) => set({ eyeBreak: v })),
     el('div', 'tb-small tb-muted', t('ui.set.flowNote')),
   )
+  if (actions.desktop) prod.append(toggle(t('ui.set.pomoNotify'), s().pomoNotify, (v) => set({ pomoNotify: v })))
   root.append(prod)
+
+  // (L3·39) Ahorro de batería.
+  const power = section(t('ui.set.power'), 'battery')
+  const powerLine = el('div', 'tb-small tb-muted')
+  power.append(toggle(t('ui.set.batterySaver'), s().batterySaver, (v) => set({ batterySaver: v })), powerLine)
+  if (actions.desktop) root.append(power)
 
   const audio = section(t('ui.set.audio'), 'sound')
   audio.append(
@@ -122,6 +160,20 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   root.append(debug)
 
   return () => {
+    for (const f of profBtns) f()
+    const cur = profileOf(s())
+    setText(profNote, cur ? t(`profile.${cur}.tip`) : t('ui.set.profileCustom'))
+    if (actions.desktop) setText(keyNote, actions.meetingKeyFree() ? '' : t('toast.keyTakenText'))
+    const pw = actions.power()
+    setText(powerLine, t(pw.saving ? 'ui.set.powerSaving' : pw.battery ? 'ui.set.powerBattery' : 'ui.set.powerAc'))
+    const sk = world.streak
+    const line = `${sk.state.current}|${sk.state.shields}|${sk.shieldCap}`
+    if (line !== lastStreak) {
+      lastStreak = line
+      const row: Node[] = [document.createTextNode(t('ui.set.streakLine', { n: sk.state.current, s: sk.state.shields, max: sk.shieldCap }))]
+      for (let i = 0; i < sk.shieldCap; i++) row.push(iconImg('shield', i < sk.state.shields ? '' : 'tb-dim'))
+      streakLine.replaceChildren(...row)
+    }
     const st = actions.steamStatus()
     setText(steamLine, st.available
       ? t('ui.set.steamOn', { name: st.personaName ?? '-', cloud: t(st.cloudEnabled ? 'ui.on' : 'ui.off') })

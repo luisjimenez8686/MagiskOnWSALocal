@@ -1,3 +1,6 @@
+import { focusChart, FOCUS_TAG_COLOR } from '../focusChart'
+import { FOCUS_TAGS } from '../../game/wellbeing/FocusLog'
+import { formatClock } from '../../game/format'
 import { t, type TranslationKey } from '../../i18n'
 import { DESK, ENDGAME, PRESTIGE, PRODUCTIVITY } from '../../game/config'
 import { PATENT_BRANCHES, SHOP_ITEMS, shopPrice, type ShopItem } from '../../game/endgame/Endgame'
@@ -15,7 +18,26 @@ function clock(ms: number): string {
 }
 
 /** (9) Contratos de Campo y (11) Nueva Reserva. */
-export const renderContractsTab: TabRender = (root, { world }) => {
+export const renderContractsTab: TabRender = (root, { world, actions }) => {
+  // (L3·35) Enfoque: etiqueta, inicio rápido y minutos de los últimos 7 días.
+  const focus = section(t('ui.focus.title'), 'timer')
+  const tagRow = el('div', 'tb-choice')
+  const tagBtns = FOCUS_TAGS.map((tag) => {
+    const b = button('', () => actions.setSettings({ focusTag: tag }))
+    const dot = el('span', 'tb-dot')
+    dot.style.background = FOCUS_TAG_COLOR[tag]
+    b.append(dot, document.createTextNode(t(`focus.${tag}`)))
+    tagRow.append(b)
+    return () => {
+      b.classList.toggle('active', world.settings.focusTag === tag)
+      // La etiqueta no cambia a mitad de un foco: los minutos ya contados serían de otra.
+      setDisabled(b, world.pomodoro.isFocus && world.settings.focusTag !== tag)
+    }
+  })
+  const pomoBtn = button(t('ui.focus.start'), () => (world.pomodoro.state === 'idle' ? world.startPomodoro(Date.now()) : world.cancelPomodoro()), 'timer')
+  const chart = focusChart(world)
+  focus.append(tagRow, pomoBtn, chart.root)
+  root.append(focus)
   const cs = world.contracts
   // (L2·38) Misiones del Escritorio: 3 tareas reales del jugador (marcar = +15 % al huevo y fondos).
   const desk = section(t('ui.desk.title'), 'trophy')
@@ -205,6 +227,10 @@ export const renderContractsTab: TabRender = (root, { world }) => {
   root.append(tree)
 
   return () => {
+    for (const f of tagBtns) f()
+    const po = world.pomodoro
+    setLabel(pomoBtn, po.state === 'idle' ? t('ui.focus.start') : `${t(po.state === 'focus' ? 'ui.focus.cancel' : 'ui.hud.break')} ${formatClock(po.remaining(Date.now()))}`)
+    chart.update()
     // Encargos de Mar Arce.
     const unlocked = world.endgame.research.unlocked
     const v = world.researchNow()

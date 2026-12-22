@@ -46,6 +46,14 @@ export const IpcChannel = {
   SteamSetRichPresence: 'steam:setRichPresence',
   /** main → renderer: un ajuste cambiado desde la bandeja (el renderer lo guarda y lo devuelve por SyncSettings). Payload: TrayPref */
   TrayPref: 'tray:pref',
+  /** (L3·37) main → renderer: ¿se pudo registrar el atajo del Modo Reunión? Payload: boolean */
+  MeetingKeyStatus: 'meeting:key-status',
+  /** (L3·39) renderer → main (invoke): ¿el equipo funciona con batería? Devuelve boolean. */
+  PowerGet: 'power:get',
+  /** (L3·39) main → renderer: cambió la alimentación. Payload: boolean (true = batería) */
+  PowerChanged: 'power:changed',
+  /** (L3·40) renderer → main: terminó un Pomodoro (sin datos). Solo avisa si la ventana está oculta por el jugador. */
+  PomodoroNotify: 'pomodoro:notify',
 } as const
 
 /** (F6·45/46) Ajustes de ventana que también se cambian desde la bandeja. */
@@ -55,6 +63,20 @@ export const WINDOW_ANCHORS: readonly WindowAnchor[] = ['full', 'left', 'center'
 /** (L2·42) Borde del monitor donde se ancla la franja. */
 export type WindowEdge = 'bottom' | 'top'
 export const WINDOW_EDGES: readonly WindowEdge[] = ['bottom', 'top']
+
+/** (L3·37) Atajos disponibles para el Modo Reunión (lista cerrada; null = sin atajo). */
+export const MEETING_ACCELERATORS = {
+  ctrl_shift_f8: 'CommandOrControl+Shift+F8',
+  ctrl_alt_m: 'CommandOrControl+Alt+M',
+  ctrl_shift_j: 'CommandOrControl+Shift+J',
+  none: null,
+} as const
+export type MeetingKeyId = keyof typeof MEETING_ACCELERATORS
+
+/** Texto legible del atajo ("Ctrl+Shift+F8"), o cadena vacía sin atajo. */
+export function meetingKeyLabel(id: MeetingKeyId): string {
+  return (MEETING_ACCELERATORS[id] ?? '').replace('CommandOrControl', 'Ctrl')
+}
 
 export interface WindowPrefs {
   /** Franja compacta de 96 px en vez de 140. */
@@ -69,9 +91,12 @@ export interface WindowPrefs {
   edge: WindowEdge
   /** (L2·40) Diorama Pacífico (solo para marcar la casilla de la bandeja). */
   peaceful: boolean
+  /** (L3·37) Modo Reunión activo y su atajo global. */
+  meeting: boolean
+  meetingKey: MeetingKeyId
 }
 
-export const DEFAULT_WINDOW_PREFS: WindowPrefs = { compact: false, anchor: 'full', uiScale: 1, autoHideFullscreen: true, focusView: false, edge: 'bottom', peaceful: false }
+export const DEFAULT_WINDOW_PREFS: WindowPrefs = { compact: false, anchor: 'full', uiScale: 1, autoHideFullscreen: true, focusView: false, edge: 'bottom', peaceful: false, meeting: false, meetingKey: 'ctrl_shift_f8' }
 
 /** Alto de la franja de juego en pantalla y del área reservada al panel. */
 export const STRIP_HEIGHT = 140
@@ -99,12 +124,14 @@ export function sanitizeWindowPrefs(v: unknown): WindowPrefs {
     focusView: typeof o['focusView'] === 'boolean' ? o['focusView'] : d.focusView,
     edge: o['edge'] === 'top' ? 'top' : 'bottom',
     peaceful: o['peaceful'] === true,
+    meeting: o['meeting'] === true,
+    meetingKey: typeof o['meetingKey'] === 'string' && Object.hasOwn(MEETING_ACCELERATORS, o['meetingKey']) ? (o['meetingKey'] as MeetingKeyId) : d.meetingKey,
   }
 }
 
 /** Cambio pedido desde la bandeja. */
 export type TrayPref =
-  | { kind: 'focusView' | 'compact' | 'autoHideFullscreen' | 'peaceful'; value: boolean }
+  | { kind: 'focusView' | 'compact' | 'autoHideFullscreen' | 'peaceful' | 'meeting'; value: boolean }
   | { kind: 'anchor'; value: WindowAnchor }
   | { kind: 'edge'; value: WindowEdge }
 
@@ -113,7 +140,7 @@ export function isTrayPref(v: unknown): v is TrayPref {
   const o = v as Record<string, unknown>
   if (o['kind'] === 'anchor') return (WINDOW_ANCHORS as readonly unknown[]).includes(o['value'])
   if (o['kind'] === 'edge') return (WINDOW_EDGES as readonly unknown[]).includes(o['value'])
-  return (o['kind'] === 'focusView' || o['kind'] === 'compact' || o['kind'] === 'autoHideFullscreen' || o['kind'] === 'peaceful') && typeof o['value'] === 'boolean'
+  return (o['kind'] === 'focusView' || o['kind'] === 'compact' || o['kind'] === 'autoHideFullscreen' || o['kind'] === 'peaceful' || o['kind'] === 'meeting') && typeof o['value'] === 'boolean'
 }
 
 /** Estado de Steam visto desde el renderer (todo false/null sin Steam: modo offline silencioso). */
@@ -226,6 +253,13 @@ export interface AmberFrontierApi {
   onMusicToggle(listener: () => void): () => void
   /** (F6·45/46) Ajuste cambiado desde la bandeja. */
   onTrayPref(listener: (pref: TrayPref) => void): () => void
+  /** (L3·37) Si el atajo del Modo Reunión lo tiene otra aplicación, llega false. */
+  onMeetingKeyStatus(listener: (ok: boolean) => void): () => void
+  /** (L3·39) Alimentación del equipo (true = batería). */
+  isOnBattery(): Promise<boolean>
+  onPowerChange(listener: (onBattery: boolean) => void): () => void
+  /** (L3·40) Fin de Pomodoro: notificación nativa discreta si la ventana está oculta. */
+  notifyPomodoro(): void
   /** Guardado en archivo (`userData/saves/`), listo para mapear a Steam Cloud. */
   loadSave(): Promise<SaveLoadResult>
   writeSave(json: string): Promise<SaveWriteResult>

@@ -87,6 +87,12 @@ const api: AmberFrontierApi = {
     subscribe<TrayPref | null>(IpcChannel.TrayPref, (p) => (isTrayPref(p) ? p : null), (p) => {
       if (p) listener(p)
     }),
+  onMeetingKeyStatus: (listener) => subscribe(IpcChannel.MeetingKeyStatus, (p) => p === true, listener),
+  isOnBattery: async () => (await ipcRenderer.invoke(IpcChannel.PowerGet)) === true,
+  onPowerChange: (listener) => subscribe(IpcChannel.PowerChanged, (p) => p === true, listener),
+  notifyPomodoro() {
+    ipcRenderer.send(IpcChannel.PomodoroNotify)
+  },
   loadSave: async () => toLoadResult(await ipcRenderer.invoke(IpcChannel.SaveLoad)),
   writeSave: async (json) => toWriteResult(await ipcRenderer.invoke(IpcChannel.SaveWrite, String(json))),
   writeSaveSync: (json) => toWriteResult(ipcRenderer.sendSync(IpcChannel.SaveWriteSync, String(json))),

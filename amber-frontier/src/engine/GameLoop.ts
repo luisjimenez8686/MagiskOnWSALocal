@@ -6,17 +6,21 @@ export interface LoopCallbacks {
   render(): void
 }
 
-const FRAME_INTERVAL_MS = 1000 / TARGET_FPS
 
 /**
- * Bucle limitado a TARGET_FPS (30). Usa requestAnimationFrame pero salta los frames que
+ * Bucle limitado a TARGET_FPS (30; 15 con el ahorro de batería). Usa requestAnimationFrame pero salta los frames que
  * llegan antes de tiempo, y se detiene por completo al pausar (cero trabajo en segundo plano).
  */
 export class GameLoop {
   private rafId: number | null = null
   private lastFrameTime = 0
+  private interval = 1000 / TARGET_FPS
 
   constructor(private readonly callbacks: LoopCallbacks) {}
+
+  setFps(fps: number): void {
+    this.interval = 1000 / fps
+  }
 
   get running(): boolean {
     return this.rafId !== null
@@ -39,9 +43,10 @@ export class GameLoop {
 
     const elapsed = now - this.lastFrameTime
     // Tolerancia de 1 ms para no perder frames por jitter en pantallas de 60 Hz.
-    if (elapsed < FRAME_INTERVAL_MS - 1) return
+    const interval = this.interval
+    if (elapsed < interval - 1) return
     // Conserva la cadencia aunque rAF no llegue exactamente cada 33,3 ms.
-    this.lastFrameTime = now - (elapsed >= FRAME_INTERVAL_MS ? elapsed % FRAME_INTERVAL_MS : 0)
+    this.lastFrameTime = now - (elapsed >= interval ? elapsed % interval : 0)
 
     this.callbacks.update(Math.min(elapsed / 1000, MAX_DT))
     this.callbacks.render()

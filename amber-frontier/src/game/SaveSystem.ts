@@ -16,6 +16,7 @@ import { parsePrestige, type PrestigeState } from './sanctuary/Prestige'
 import { parseRoutine, type RoutineState } from './progression/Routine'
 import { parseSupplies, type SuppliesState } from './combat/FieldSupplies'
 import { parseLab, type LabState } from './sanctuary/Lab'
+import { parseFocusLog, type FocusDay } from './wellbeing/FocusLog'
 import { parseEndgame, type EndgameState } from './endgame/Endgame'
 
 /**
@@ -68,6 +69,8 @@ export interface SaveData {
   lab: LabState
   /** (L3·25–32) Endgame del archipiélago (opcional: sin la sección empieza vacío). */
   endgame: EndgameState
+  /** (L3·35) Diario de enfoque (opcional en guardados anteriores). */
+  focusLog: FocusDay[]
 }
 
 export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
@@ -114,6 +117,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     supplies: parseSupplies(o['supplies']),
     lab: parseLab(o['lab']),
     endgame: parseEndgame(o['endgame']),
+    focusLog: parseFocusLog(o['focusLog']),
   }
 }
 

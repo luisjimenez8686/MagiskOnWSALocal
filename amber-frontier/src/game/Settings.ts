@@ -1,4 +1,5 @@
 import { isLocale, type Locale } from '../i18n/types'
+import { isFocusTag, type FocusTag } from './wellbeing/FocusLog'
 import { isAudioFileName, MUSIC, type BreakBehavior, type MusicSource } from './audio/MusicSystem'
 
 /** Escenario completo con parallax o solo la franja de suelo (cero obstrucción). */
@@ -64,6 +65,50 @@ export interface Settings {
   peaceful: boolean
   /** (L2·42) Borde del monitor donde se ancla la franja. */
   edge: Edge
+  /** (L3·33) Modo Días Laborales: el fin de semana no rompe la racha. */
+  weekdays: boolean
+  /** (L3·34) Pausa visual 20-20-20 al terminar un Pomodoro. */
+  eyeBreak: boolean
+  /** (L3·35) Última etiqueta de enfoque elegida. */
+  focusTag: FocusTag
+  /** (L3·37) Modo Reunión: silencio total, diorama pacífico, sin avisos y franja al 40 %. */
+  meeting: boolean
+  meetingKey: MeetingKey
+  /** (L3·39) 15 FPS y sin partículas ambientales con batería. */
+  batterySaver: boolean
+  /** (L3·40) Notificación nativa al terminar un Pomodoro con la ventana oculta. */
+  pomoNotify: boolean
+}
+
+/** (L3·37) Atajos disponibles para el Modo Reunión (lista cerrada: nunca se captura una tecla). */
+export type MeetingKey = 'none' | 'ctrl_shift_f8' | 'ctrl_alt_m' | 'ctrl_shift_j'
+export const MEETING_KEYS: readonly MeetingKey[] = ['ctrl_shift_f8', 'ctrl_alt_m', 'ctrl_shift_j', 'none']
+
+/** (L3·37) Silencio y calma efectivos: el Modo Reunión se superpone sin tocar las preferencias. */
+export function isQuiet(s: Settings): boolean {
+  return s.muted || s.meeting
+}
+export function isCalm(s: Settings): boolean {
+  return s.peaceful || s.meeting
+}
+
+/** (L3·38) Perfiles rápidos de ventana: ajustan en bloque altura, opacidad, vista y volumen. */
+export type WindowProfile = 'work' | 'study' | 'show'
+type ProfileKeys = 'compact' | 'sceneryOpacity' | 'viewMode' | 'peaceful' | 'volume' | 'ambientVolume' | 'musicVolume' | 'meeting'
+export const WINDOW_PROFILES: Readonly<Record<WindowProfile, Pick<Settings, ProfileKeys>>> = {
+  work: { compact: true, sceneryOpacity: 0.6, viewMode: 'diorama', peaceful: true, volume: 0.15, ambientVolume: 0.15, musicVolume: 0.15, meeting: false },
+  study: { compact: true, sceneryOpacity: 0.5, viewMode: 'focus', peaceful: true, volume: 0.1, ambientVolume: 0.3, musicVolume: 0.25, meeting: false },
+  show: { compact: false, sceneryOpacity: 1, viewMode: 'diorama', peaceful: false, volume: 0.5, ambientVolume: 0.35, musicVolume: 0.4, meeting: false },
+}
+export const PROFILE_IDS: readonly WindowProfile[] = ['work', 'study', 'show']
+
+/** Perfil que coincide exactamente con los ajustes actuales (null = personalizado). */
+export function profileOf(s: Settings): WindowProfile | null {
+  for (const id of PROFILE_IDS) {
+    const p = WINDOW_PROFILES[id]
+    if ((Object.keys(p) as ProfileKeys[]).every((k) => p[k] === s[k])) return id
+  }
+  return null
 }
 
 export type ViewMode = 'diorama' | 'focus'
@@ -111,6 +156,13 @@ export const DEFAULT_SETTINGS: Settings = {
   showcase: false,
   peaceful: false,
   edge: 'bottom',
+  weekdays: false,
+  eyeBreak: true,
+  focusTag: 'work',
+  meeting: false,
+  meetingKey: 'ctrl_shift_f8',
+  batterySaver: true,
+  pomoNotify: false,
 }
 
 export function clampOpacity(v: number): number {
@@ -168,5 +220,12 @@ export function parseSettings(raw: unknown): Settings {
     showcase: bool(r['showcase'], d.showcase),
     peaceful: bool(r['peaceful'], d.peaceful),
     edge: r['edge'] === 'top' ? 'top' : 'bottom',
+    weekdays: bool(r['weekdays'], d.weekdays),
+    eyeBreak: bool(r['eyeBreak'], d.eyeBreak),
+    focusTag: isFocusTag(r['focusTag']) ? r['focusTag'] : d.focusTag,
+    meeting: bool(r['meeting'], d.meeting),
+    meetingKey: (MEETING_KEYS as readonly unknown[]).includes(r['meetingKey']) ? (r['meetingKey'] as MeetingKey) : d.meetingKey,
+    batterySaver: bool(r['batterySaver'], d.batterySaver),
+    pomoNotify: bool(r['pomoNotify'], d.pomoNotify),
   }
 }

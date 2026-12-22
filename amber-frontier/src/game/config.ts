@@ -198,7 +198,39 @@ export const STREAK = {
   rescuesGoal: 3,
   bonusPerDay: 0.05,
   bonusCap: 0.35,
+  /** (L3·36) Un Escudo cada 7 días seguidos; tope 2, y 3 desde el Parque Nv. 5. */
+  shieldEvery: 7,
+  shieldCap: 2,
+  shieldCapHigh: 3,
+  shieldParkLevel: 5,
 } as const
+
+/** (L3·33) Modo Días Laborales: Bien Descansado los lunes y Guardia Dominical. */
+export const WEEKEND = {
+  /** Lunes tras descansar sábado y domingo: +15 % XP durante 30 min de uso. */
+  restedXp: 0.15,
+  restedSeconds: 30 * 60,
+  /** Domingo trabajando: ×2 fondos, XP y recursos (nunca hallazgos únicos ni morfos). */
+  sundayMult: 2,
+  /** La Guardia sigue activa hasta este silencio (s). */
+  sundayIdle: 10 * 60,
+} as const
+
+/** (L3·34) Pausa visual 20-20-20. */
+export const EYE_BREAK = {
+  seconds: 20,
+  /** Sin tocar teclado ni ratón durante este tiempo el contador avanza (s). */
+  stillSeconds: 1.5,
+  offerSeconds: 120,
+  /** Bienestar que ganan todas las especies al completarla. */
+  welfare: 5,
+} as const
+
+/** (L3·35) Diario de enfoque. */
+export const FOCUS_LOG = { keepDays: 35, chartDays: 7 } as const
+
+/** (L3·39) FPS con el ahorro de batería activo. */
+export const BATTERY_FPS = 15
 
 export const WEATHER = {
   minSeconds: 240,

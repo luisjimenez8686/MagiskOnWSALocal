@@ -45,7 +45,8 @@ export class Coach {
   /** 4 Hz. */
   update(): void {
     const r = this.world.routine
-    const i = r.state.onboard
+    // (L3·37) En una reunión no se muestra ningún aviso.
+    const i = this.world.settings.meeting ? ONBOARDING.steps : r.state.onboard
     if (i === this.shown) return
     this.shown = i
     const step = ONBOARD_STEPS[i]
