@@ -12,7 +12,8 @@ import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { FieldArt } from './FieldArt'
 import { FieldVehicles } from './FieldVehicles'
 import { toonPass } from './backgrounds/toonPass'
-import { ParkRenderer } from './ParkRenderer'
+import { ParkRenderer, type ParkExtras } from './ParkRenderer'
+import { SanctuaryRenderer } from './SanctuaryRenderer'
 import { renderPostcard } from './Postcard'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { variantSheet } from './sprites/DinoVariants'
@@ -86,7 +87,10 @@ export class Renderer {
   private readonly weather = new WeatherRenderer()
   private readonly night = new NightLifeRenderer()
   private readonly terrain = new TerrainRenderer()
-  private readonly park = new ParkRenderer()
+  /** (L3·17–21) Santuario profundo: Museo, tren, puestos, Cúpula. */
+  private readonly sanct = new SanctuaryRenderer()
+  private readonly park = new ParkRenderer(this.sanct)
+  private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false }
   private readonly dolls = new SpecialistPaperDollCache()
   private readonly field = new FieldArt()
   private readonly vehicles = new FieldVehicles()
@@ -170,13 +174,19 @@ export class Renderer {
       if (!focus) this.night.drawFront(ctx, w.expedition.biome, phase, w.time, width, w.specialistX(0), GROUND_Y - SPEC_FOOT + HELMET_HEAD_Y - 4)
       if (this.sonar > 0) this.drawSonar(ctx, w.specialistX(0) + 26, GROUND_Y - 70)
     } else if (s.parkView === 'safari') {
-      this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart, this.helmet)
+      this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart, this.helmet, this.sanct)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       const inc = w.park.incident
       if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
     } else {
       this.bg.draw(ctx, 'park', phase, 0, width, scenery0, scenery, w.park.state.level)
-      if (scenery0 === 'full') this.park.drawBack(ctx, w.park, w.incubator, phase, w.time, width)
+      this.sanct.drawTrain(ctx, w, phase)
+      const ext = this.parkExt
+      ext.museumMask = w.museumMask
+      ext.festival = w.festival
+      ext.dome = w.park.state.dome
+      ext.harsh = w.harshWeather
+      if (scenery0 === 'full') this.park.drawBack(ctx, w.park, w.incubator, phase, w.time, width, ext)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       this.drawPark(ctx, w)
     }

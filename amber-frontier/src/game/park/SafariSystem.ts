@@ -1,4 +1,4 @@
-import { SAFARI } from '../config'
+import { SAFARI, SANCTUARY } from '../config'
 import { SPECIES, type SpeciesId } from '../speciesCatalog'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 
@@ -14,9 +14,11 @@ export const TASK_OF: Readonly<Record<SpecialistId, SafariTask>> = {
   tracker: 'feed', vet: 'checkup', photographer: 'photo', paleontologist: 'sample', ranger: 'patrol',
 }
 /** Grupo de la isla para su cartel. */
-export type IslandKind = 'herbivore' | 'carnivore' | 'flyer' | 'swimmer' | 'mixed' | 'lab'
-/** Ambiente de la isla: terrestre, aviario (voladores), laguna marina (nadadores) o laboratorio. */
-export type IslandEnv = 'land' | 'aviary' | 'aquatic' | 'lab'
+export type IslandKind = 'herbivore' | 'carnivore' | 'flyer' | 'swimmer' | 'mixed' | 'lab' | 'museum'
+/** Ambiente de la isla: terrestre, aviario (voladores), laguna marina (nadadores), laboratorio o (L3·17) museo. */
+export type IslandEnv = 'land' | 'aviary' | 'aquatic' | 'lab' | 'museum'
+/** Islas con animales (dan cosecha de recursos). */
+export type WildEnv = Exclude<IslandEnv, 'lab' | 'museum'>
 
 interface IslandPlan {
   env: IslandEnv
@@ -38,7 +40,7 @@ export interface SafariMember {
 
 export interface SafariDino {
   species: SpeciesId
-  /** Puesto del laboratorio (0 incubadora, 1 despensa) en vez de un dinosaurio. */
+  /** Puesto en vez de un dinosaurio: laboratorio (0 incubadora, 1 despensa) o museo (2 y 3, esqueletos montados). */
   station: number
   /** x del mundo (centro). */
   x: number
@@ -51,7 +53,11 @@ export type SafariOutcome =
   | { type: 'task'; task: SafariTask; species: SpeciesId; x: number }
   | { type: 'island'; index: number; kind: IslandKind }
   | { type: 'lab'; station: number; x: number }
-  | { type: 'harvest'; env: Exclude<IslandEnv, 'lab'>; x: number }
+  | { type: 'harvest'; env: WildEnv; x: number }
+  /** (L3·17) Visita guiada a un esqueleto del Museo. */
+  | { type: 'museum'; station: number; x: number }
+  /** (L3·21) Foto panorámica de 3 estrellas de la especie destacada de la isla. */
+  | { type: 'panorama'; species: SpeciesId; x: number }
 
 /**
  * Recorrido del parque en islas (lógica pura, sin DOM). El Rover cruza un puente, aparca, el equipo
@@ -77,6 +83,12 @@ export class SafariSystem {
   private readonly out: SafariOutcome[] = []
   private width = 1280
   private signature = ''
+  /** (L3·22) Taller: multiplicador de velocidad del Rover y del submarino. */
+  speedMult = 1
+  /** (L3·21) Parada panorámica en curso: segundos restantes, dinosaurio enfocado y si ya disparó. */
+  panoLeft = 0
+  panoTarget = -1
+  private panoShot = false
 
   constructor() {
     this.roverX = this.parkX(0)
@@ -92,8 +104,8 @@ export class SafariSystem {
    * Plan de islas a partir del santuario: terrestres (herbívoros y carnívoros), aviarios (voladores)
    * y lagunas marinas (nadadores), 2 especies por isla; cada 3 islas, el Laboratorio de incubación.
    */
-  setRoster(species: readonly SpeciesId[]): void {
-    const sig = species.join(',')
+  setRoster(species: readonly SpeciesId[], museum = false): void {
+    const sig = species.join(',') + (museum ? '|m' : '')
     if (sig === this.signature) return
     this.signature = sig
     const land = species.filter((id) => SPECIES[id].diet === 'herbivore').concat(species.filter((id) => SPECIES[id].diet === 'carnivore'))
@@ -112,6 +124,8 @@ export class SafariSystem {
       if (i % SAFARI.labEvery === SAFARI.labEvery - 1) this.plan.push({ env: 'lab', species: [] })
     })
     if (this.plan.length === 0 || this.plan[this.plan.length - 1]?.env !== 'lab') this.plan.push({ env: 'lab', species: [] })
+    // (L3·17) Parada final opcional: el Museo de Esqueletos, tras el último laboratorio de la vuelta.
+    if (museum) this.plan.push({ env: 'museum', species: [] })
     if (this.phase === 'drive' || this.phase === 'arrive') this.fillIsland()
   }
 
@@ -145,6 +159,12 @@ export class SafariSystem {
       this.kind = 'lab'
       return
     }
+    if (plan.env === 'museum') {
+      this.dinos.push({ species: 'triceratops', station: 2, x: s + 452, dir: -1, progress: 0, happy: 0 })
+      this.dinos.push({ species: 'triceratops', station: 3, x: s + 690, dir: 1, progress: 0, happy: 0 })
+      this.kind = 'museum'
+      return
+    }
     plan.species.forEach((species, k) => {
       this.dinos.push({ species, station: -1, x: s + 360 + k * 270, dir: k === 0 ? -1 : 1, progress: 0, happy: 0 })
     })
@@ -155,6 +175,25 @@ export class SafariSystem {
 
   get isLab(): boolean {
     return this.env === 'lab'
+  }
+
+  /** Especies de la isla actual (vacío en laboratorio y museo). */
+  get islandSpecies(): readonly SpeciesId[] {
+    const n = this.plan.length
+    return this.plan[this.island % n]?.species ?? []
+  }
+
+  /**
+   * (L3·21) Parada panorámica: el Rover se queda unos segundos más al llegar para que el Fotógrafo
+   * encuadre al dinosaurio `index`; al final de la pausa sale la foto. Solo recién aparcado.
+   */
+  panorama(index: number): boolean {
+    if (this.phase !== 'arrive' || this.panoLeft > 0 || !this.dinos[index]) return false
+    this.panoTarget = index
+    this.panoLeft = SANCTUARY.panoramaPause
+    this.panoShot = false
+    this.timer += SANCTUARY.panoramaPause
+    return true
   }
 
   private cameraTarget(): number {
@@ -170,7 +209,7 @@ export class SafariSystem {
     switch (this.phase) {
       case 'drive': {
         const goal = this.parkX(this.island)
-        this.roverX = Math.min(goal, this.roverX + SAFARI.roverSpeed * dt)
+        this.roverX = Math.min(goal, this.roverX + SAFARI.roverSpeed * this.speedMult * dt)
         this.moving = this.roverX < goal
         if (!this.moving) {
           this.phase = 'arrive'
@@ -181,7 +220,16 @@ export class SafariSystem {
       }
       case 'arrive':
         this.timer -= dt
+        if (this.panoLeft > 0) {
+          this.panoLeft = Math.max(0, this.panoLeft - dt)
+          const d = this.dinos[this.panoTarget]
+          if (!this.panoShot && this.panoLeft <= 0.6 && d) {
+            this.panoShot = true
+            this.out.push({ type: 'panorama', species: d.species, x: d.x })
+          }
+        }
         if (this.timer <= 0) {
+          this.panoLeft = 0
           if (this.dinos.length === 0) {
             this.phase = 'leave'
             this.timer = 0
@@ -196,13 +244,13 @@ export class SafariSystem {
             const d = this.dinos[m.target]
             const j = two ? i % 2 : i
             const side = !two && j >= 2 ? 1 : -1
-            const half = !d ? 40 : d.station === 0 ? 84 : d.station > 0 ? 42 : HALF_W[SPECIES[d.species].size]
+            const half = !d ? 40 : d.station === 0 ? 84 : d.station >= 2 ? 62 : d.station > 0 ? 42 : HALF_W[SPECIES[d.species].size]
             m.goalX = (d?.x ?? m.x) + side * (half + 14 + (j % 2) * 26)
             // (F5·38) El Guardabosques vigila desde fuera del grupo, del lado del Rover.
             if (m.id === 'ranger') {
               m.target = 0
               const d0 = this.dinos[0]
-              const h0 = !d0 ? 40 : d0.station === 0 ? 84 : d0.station > 0 ? 42 : HALF_W[SPECIES[d0.species].size]
+              const h0 = !d0 ? 40 : d0.station === 0 ? 84 : d0.station >= 2 ? 62 : d0.station > 0 ? 42 : HALF_W[SPECIES[d0.species].size]
               m.goalX = (d0?.x ?? m.x) - (h0 + 14 + 58)
             }
             m.walking = true
@@ -232,7 +280,8 @@ export class SafariSystem {
           d.progress = Math.min(1, d.progress + (dt * speed) / SAFARI.taskSeconds)
           if (d.progress >= 1) {
             d.happy = 2.5
-            if (d.station >= 0) this.out.push({ type: 'lab', station: d.station, x: d.x })
+            if (d.station >= 2) this.out.push({ type: 'museum', station: d.station, x: d.x })
+            else if (d.station >= 0) this.out.push({ type: 'lab', station: d.station, x: d.x })
             for (const m of this.members) {
               if (this.dinos[m.target] !== d) continue
               m.working = false
@@ -242,7 +291,7 @@ export class SafariSystem {
         }
         if (done) {
           this.phase = 'back'
-          if (this.env !== 'lab') this.out.push({ type: 'harvest', env: this.env, x: this.roverX })
+          if (this.env !== 'lab' && this.env !== 'museum') this.out.push({ type: 'harvest', env: this.env, x: this.roverX })
           this.members.forEach((m, i) => {
             m.goalX = this.roverX - 60 + i * 18
             m.walking = true

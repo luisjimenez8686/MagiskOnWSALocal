@@ -1,6 +1,7 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ABYSS, DESK, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SEASON_BY_MONTH, TACTICS } from './config'
+import { ABYSS, DESK, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS } from './config'
+import { CommentFeed, FESTIVAL_OF_SEASON, isHarshWeather, Monorail, panoramaSubject, stallCost, weatherWelfarePenalty, workshopCost, type CommentContext, type FestivalId, type StallId, type WorkshopId } from './park/Sanctuary'
 import { craftSupply, newSupplies, SUPPLY_IDS as FIELD_SUPPLY_IDS, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
 import { DEMO_MODE } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
@@ -17,7 +18,7 @@ import { IncubatorSystem, newIncubatorState, type IncubatorOutcome } from './Inc
 import { fenceUpgradeCost, HABITAT_IDS, newParkState, parkLevelCost, ParkSystem, SUPPLY_IDS, type IncidentKind, type ParkOutcome, type ParkStep, type ParkWalker, type SupplyId } from './ParkSystem'
 import { ContractSystem, newContractState, type ContractKind } from './sanctuary/ContractSystem'
 import { GenomeSystem, newGenome, type MorphId, SPECIAL_MORPHS } from './sanctuary/Genome'
-import { INCLUSION_IDS, LabSystem, newLabState, SKELETON_BONUS, type SkeletonId } from './sanctuary/Lab'
+import { INCLUSION_IDS, LabSystem, newLabState, SKELETON_BONUS, SKELETON_IDS, type SkeletonId } from './sanctuary/Lab'
 import { newPrestigeState, patentsFor, type PrestigeState } from './sanctuary/Prestige'
 import { computeReputation, newReputation } from './sanctuary/Reputation'
 import { WorldEventSystem, type WorldEventKind, type WorldEventOutcome } from './sanctuary/WorldEventSystem'
@@ -48,7 +49,7 @@ import { WeatherSystem } from './world/WeatherSystem'
  * Lógica pura (sin DOM ni Electron). Las dos vistas, Expedición y Parque, se simulan SIEMPRE a la vez;
  * el modo solo decide cuál se dibuja y recibe clics (se alterna en 1 clic).
  */
-import { SafariSystem, type IslandEnv, type SafariOutcome } from './park/SafariSystem'
+import { SafariSystem, type SafariOutcome, type WildEnv } from './park/SafariSystem'
 import { fenceMaterials, newResourceState, parkMaterials, type ResourceState } from './sanctuary/Resources'
 import { newUniqueState, UNIQUE_TIER_COLOR, UniqueSystem, type UniqueSource } from './progression/UniqueSystem'
 
@@ -107,6 +108,13 @@ export class GameWorld {
   mode: GameMode = 'expedition'
   /** Parque-safari en islas (el Rover lleva al equipo de isla en isla). */
   readonly safari = new SafariSystem()
+  /** (L3·19) Monorraíl del horizonte y Tour VIP. */
+  readonly monorail: Monorail
+  /** (L3·24) Comentarios de visitantes (los 5 últimos). */
+  readonly comments: CommentFeed
+  /** (L3·23) Festival de la estación real (automático). */
+  festival: FestivalId | null = null
+  private readonly commentCtx: CommentContext = { museum: 0, festival: null, harsh: false, dome: false, stalls: 0 }
   /** Hallazgos únicos (una sola vez cada uno, bonos permanentes). */
   readonly uniques: UniqueSystem
   private readonly rosterBuf: SpeciesId[] = []
@@ -204,6 +212,8 @@ export class GameWorld {
     this.incubator = new IncubatorSystem(newIncubatorState(), this.rng)
     this.album = new AlbumSystem(newAlbumState())
     this.lab = new LabSystem(newLabState(), this.rng)
+    this.monorail = new Monorail(this.rng)
+    this.comments = new CommentFeed(this.rng)
     this.uniques = new UniqueSystem(newUniqueState(), this.rng)
     this.streak = new StreakSystem(newStreakState())
     this.contracts = new ContractSystem(newContractState())
@@ -400,7 +410,42 @@ export class GameWorld {
 
   /** Multiplicador de fondos del parque: racha × Pomodoro × Ráfaga Documental × Patentes. */
   get fundsMult(): number {
-    return (1 + this.streak.bonus) * this.pomodoro.rewardMult * this.team.fundsMult * this.patentMult * (1 + this.fx.funds) * (1 + this.lab.skeletonBonus('funds'))
+    return (1 + this.streak.bonus) * this.pomodoro.rewardMult * this.team.fundsMult * this.patentMult * (1 + this.fx.funds) * (1 + this.lab.skeletonBonus('funds')) * this.sanctuaryMult
+  }
+
+  /** (L3·17, 19) Museo (+3 % por esqueleto expuesto) y Monorraíl (+10 % en Nv. 5+). */
+  get sanctuaryMult(): number {
+    return 1 + this.lab.completeCount * SANCTUARY.museumFundsPerSkeleton + (this.hasMonorail ? SANCTUARY.monorailFunds : 0)
+  }
+
+  get hasMonorail(): boolean {
+    return this.park.state.level >= SANCTUARY.monorailLevel
+  }
+
+  /** (L3·19) El tren se ve (y se puede tocar) en el Parque con el horizonte a la vista. */
+  get trainVisible(): boolean {
+    const s = this.settings
+    return this.mode === 'park' && this.hasMonorail && s.viewMode !== 'focus' && (s.parkView === 'safari' || s.sceneryMode === 'full')
+  }
+
+  /** (L3·17) Esqueletos completos como máscara de bits (orden de SKELETON_IDS). */
+  get museumMask(): number {
+    let m = 0
+    for (let i = 0; i < SKELETON_IDS.length; i++) {
+      const id = SKELETON_IDS[i]
+      if (id && this.lab.complete(id)) m |= 1 << i
+    }
+    return m
+  }
+
+  /** (L3·17) El Museo abre con el primer esqueleto restaurado. */
+  get museumOpen(): boolean {
+    return this.lab.completeCount > 0
+  }
+
+  /** (L3·18) ¿Mal tiempo ahora (tormenta, lluvia o ceniza)? */
+  get harshWeather(): boolean {
+    return this.weather.enabled && isHarshWeather(this.weather.kind)
   }
 
   /** (11) Patentes Genéticas: +5 % de fondos cada una. */
@@ -448,6 +493,12 @@ export class GameWorld {
     ps.stars = this.stars
     ps.night = this.dayNight.phase === 'night'
     this.handlePark(this.park.update(dt, ps, this.fundsBuf))
+    // (L3·19) Monorraíl: un Tour VIP cada 8–12 min.
+    const tour = this.monorail.update(dt, this.width, this.trainVisible)
+    if (tour === 'ready' && !this.hidden) {
+      this.toasts.push(t('toast.tourReady'), t('toast.tourReadyText'), '#fde68a', 6)
+      this.events.push({ type: 'tour' })
+    }
     this.handleSafari(this.safari.update(dt, (this.sinceActivity <= ENERGY.activityWindow ? 1.5 : 1) * (1 + this.uniques.bonus('safari'))))
     this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition', this.width))
     this.earn(this.fundsBuf[0] ?? 0)
@@ -532,7 +583,8 @@ export class GameWorld {
     this.banterSecond()
     // Recalcula efectos (sinergias por nivel) y el escuadrón.
     this.applyWeatherFx()
-    this.safari.setRoster(this.park.species(this.rosterBuf))
+    this.sanctuarySecond()
+    this.safari.setRoster(this.park.species(this.rosterBuf), this.park.state.museumStop && this.museumOpen)
     // (21) Vocalizaciones del Parque: un dinosaurio que ruge o se exhibe puede llamar.
     if (!this.hidden && this.mode === 'park' && this.rng() < ETHOLOGY.vocalChance) {
       for (const wk of this.park.walkers) {
@@ -636,6 +688,8 @@ export class GameWorld {
     const c = this.contracts.claim(i)
     if (!c) return false
     this.earn(c.funds)
+    // (L3·23) Migración Ámbar: +15 % de fósiles en los contratos de otoño.
+    if (this.festival === 'migration' && c.fossils > 0) this.contracts.state.fossils += Math.max(1, Math.round(c.fossils * SANCTUARY.festivalMigration))
     this.toasts.push(t('toast.contractDone'), t('toast.contractReward', { n: formatNumber(c.funds), f: c.fossils, m: c.medals }), '#93c5fd', 5)
     this.events.push({ type: 'coin' })
     this.events.push({ type: 'progressChanged' })
@@ -987,9 +1041,11 @@ export class GameWorld {
   }
 
   /** Cosecha de una isla del safari según su ambiente. */
-  private harvest(env: Exclude<IslandEnv, 'lab'>, x: number, show: boolean): void {
+  private harvest(env: WildEnv, x: number, show: boolean): void {
     const h = RESOURCES.harvest[env]
-    this.addResources(h.rations, h.wood, h.stone, x, show)
+    // (L3·22) Taller: más recursos por parada.
+    const k = 1 + SANCTUARY.workshopHarvest * this.park.state.workshop.harvest
+    this.addResources(Math.round(h.rations * k), Math.round(h.wood * k), Math.round(h.stone * k), x, show)
   }
 
   /** Suma raciones, madera y piedra (con texto flotante si se ve). */
@@ -1035,6 +1091,35 @@ export class GameWorld {
       if (o.type === 'island') {
         const d0 = this.safari.dinos[0]
         if (show && d0 && d0.station < 0) this.events.push({ type: 'vocal', family: vocalFamily(d0.species) })
+        // (L3·21) Parada panorámica ante un Alfa, un morfo o un individuo raro.
+        const star = panoramaSubject(this.park, this.safari.islandSpecies)
+        if (star) {
+          const i = this.safari.dinos.findIndex((d) => d.station < 0 && d.species === star)
+          if (i >= 0 && this.safari.panorama(i) && show) this.floats.spawn(t('float.panorama'), Math.round((this.safari.dinos[i]?.x ?? 0) - sx), GROUND_Y - 104, '#fef3c7')
+        }
+        continue
+      }
+      if (o.type === 'panorama') {
+        const moment = momentOf('idle', this.weather.raining)
+        this.album.photo(o.species, SANCTUARY.panoramaValue, moment, 3)
+        this.contracts.add('photo')
+        this.daily('photo', 1)
+        if (show) {
+          this.floats.spawn(t('float.panoramaShot'), Math.round(o.x - sx), GROUND_Y - 92, '#fde68a', true)
+          this.events.push({ type: 'photo' })
+        }
+        continue
+      }
+      if (o.type === 'museum') {
+        // (L3·17) Visita guiada: propina VIP y buena voluntad.
+        const tip = Math.round(SANCTUARY.museumTip * this.park.state.level * (1 + 0.25 * this.lab.completeCount) * this.fundsMult)
+        this.earn(tip)
+        this.park.state.tips += tip
+        this.park.state.goodwill += SANCTUARY.museumGoodwill
+        if (show) {
+          this.floats.spawn(t('float.museumTip', { n: formatNumber(tip) }), Math.round(o.x - sx), GROUND_Y - 86, '#fde68a')
+          this.particles.goldenAura(o.x - sx, GROUND_Y - 30, 14, 10)
+        }
         continue
       }
       if (o.type === 'harvest') {
@@ -1078,10 +1163,12 @@ export class GameWorld {
           break
         }
         case 'sample': {
-          const dna = Math.max(1, Math.round(SAFARI.dnaPerTask * tier * (1 + this.uniques.bonus('dna'))))
+          // (L3·22) Taller: probabilidad de doble muestra.
+          const twice = this.rng() < SANCTUARY.workshopDna * this.park.state.workshop.dna ? 2 : 1
+          const dna = Math.max(1, Math.round(SAFARI.dnaPerTask * tier * (1 + this.uniques.bonus('dna')))) * twice
           this.rollUnique('safari', x, show)
           this.incubator.addDna(o.species, dna)
-          if (show) this.floats.spawn(t('float.dna', { n: dna }), x + 20, GROUND_Y - 66, '#fbbf24')
+          if (show) this.floats.spawn(t(twice > 1 ? 'float.dnaDouble' : 'float.dna', { n: dna }), x + 20, GROUND_Y - 66, twice > 1 ? '#fde047' : '#fbbf24', twice > 1)
           break
         }
       }
@@ -1293,6 +1380,8 @@ export class GameWorld {
     // (L2·47) Las dos Notas Perdidas del bioma actual: +5 % de ADN en él.
     if (this.atlas.state.notes >= 2 * BIOME_IDS.indexOf(this.expedition.biome) + 2) fx.dna += ATLAS.noteDna
     if (d === 'outreach') fx.funds += ATLAS.decisionFunds
+    // (L3·23) Noche de Auroras: +20 % de XP en invierno.
+    if (this.festival === 'aurora') fx.xp += SANCTUARY.festivalAurora
     // (L3·9/15/16) Esqueletos de ADN, impulso del micro-ámbar y suerte de las inclusiones.
     fx.dna += this.lab.skeletonBonus('dna') + this.lab.sampleDna
     fx.luck += this.lab.inclusionCount * LAB.inclusionLuck
@@ -1538,6 +1627,120 @@ export class GameWorld {
     this.toasts.push(t('toast.sampleDone'), t('toast.sampleDoneText', { k: t(`sample.${kind}` as TranslationKey), n: Math.round(LAB.sampleBoost * 100), m: Math.round(LAB.sampleBoostSeconds / 60) }), '#a3e635', 5)
     this.applyWeatherFx()
     this.events.push({ type: 'progressChanged' })
+  }
+
+  /**
+   * (L3·17–24) Santuario profundo, cada segundo: clima y Cúpula, Museo, Taller, festival de la
+   * estación y comentarios de los visitantes.
+   */
+  private sanctuarySecond(): void {
+    const ps = this.park.state
+    this.park.weatherPenalty = this.weather.enabled ? weatherWelfarePenalty(this.weather.kind, ps.dome) : 0
+    this.park.museum = this.lab.completeCount
+    this.safari.speedMult = 1 + SANCTUARY.workshopSpeed * ps.workshop.speed
+    const fest = this.park.speciesCount > 0 ? FESTIVAL_OF_SEASON[this.season] : null
+    if (fest !== this.festival) {
+      this.festival = fest
+      this.applyWeatherFx()
+    }
+    this.park.bondMult = fest === 'bloom' ? 1 + SANCTUARY.festivalBloom : 1
+    this.park.nightAppealMult = fest === 'nightSafari' ? 1 + SANCTUARY.festivalNight : 1
+    if (fest && ps.festivalSeen !== fest) {
+      ps.festivalSeen = fest
+      this.toasts.push(t(`festival.${fest}.name` as TranslationKey), t(`festival.${fest}.fx` as TranslationKey), '#f9a8d4', 7)
+    }
+    const c = this.commentCtx
+    c.museum = this.lab.completeCount
+    c.festival = fest
+    c.harsh = this.harshWeather
+    c.dome = ps.dome
+    c.stalls = ps.cafe + ps.shop
+    this.comments.update(1, this.park, c)
+  }
+
+  /** (L3·24) Comentario nuevo ya (para la prueba de UI y el botón de la Tableta). */
+  refreshComments(): boolean {
+    const c = this.commentCtx
+    c.museum = this.lab.completeCount
+    c.festival = this.festival
+    c.harsh = this.harshWeather
+    c.dome = this.park.state.dome
+    c.stalls = this.park.state.cafe + this.park.state.shop
+    return this.comments.generate(this.park, c)
+  }
+
+  /** (L3·17) Parada del Museo en el Safari: encendida o apagada. */
+  setMuseumStop(on: boolean): void {
+    this.park.state.museumStop = on
+    this.safari.setRoster(this.park.species(this.rosterBuf), on && this.museumOpen)
+  }
+
+  /** (L3·18) Cúpula de Refugio Climático. */
+  buyDome(): BuyResult {
+    const ps = this.park.state
+    if (ps.dome) return 'max'
+    if (ps.level < SANCTUARY.domeLevel) return 'locked'
+    const c = SANCTUARY.domeCost
+    if (this.resources.wood < c.wood || this.resources.stone < c.stone) return 'materials'
+    if (!this.spend(c.funds)) return 'funds'
+    this.resources.wood -= c.wood
+    this.resources.stone -= c.stone
+    ps.dome = true
+    this.sanctuarySecond()
+    this.toasts.push(t('toast.domeBuilt'), t('toast.domeBuiltText'), '#fdba74', 5)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  /** (L3·20) Cafetería de Campo y Tienda de Fósiles. */
+  upgradeStall(id: StallId): BuyResult {
+    const ps = this.park.state
+    const cost = stallCost(ps[id])
+    if (!cost) return 'max'
+    if (this.resources.wood < cost.wood || this.resources.stone < cost.stone) return 'materials'
+    if (!this.spend(cost.funds)) return 'funds'
+    this.resources.wood -= cost.wood
+    this.resources.stone -= cost.stone
+    ps[id]++
+    this.toasts.push(t(`stall.${id}`), t('toast.stallUp', { n: ps[id] }), '#fde68a', 4)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  /** (L3·22) Taller del Safari. */
+  upgradeWorkshop(id: WorkshopId): BuyResult {
+    const ws = this.park.state.workshop
+    const cost = workshopCost(ws[id])
+    if (!cost) return 'max'
+    if (this.resources.wood < cost.wood || this.resources.stone < cost.stone) return 'materials'
+    if (!this.spend(cost.funds)) return 'funds'
+    this.resources.wood -= cost.wood
+    this.resources.stone -= cost.stone
+    ws[id]++
+    this.safari.speedMult = 1 + SANCTUARY.workshopSpeed * ws.speed
+    this.toasts.push(t(`workshop.${id}`), t('toast.workshopUp', { n: ws[id] }), '#93c5fd', 4)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  /** (L3·19) Propina del Tour VIP: minutos de ingresos del parque (con un mínimo). */
+  tourTip(): number {
+    return Math.max(SANCTUARY.tourMinTip, Math.round(this.fundsPerMinute() * SANCTUARY.tourMinutes))
+  }
+
+  /** (L3·19) Cobra el Tour VIP abierto (clic en el monorraíl). */
+  claimTour(): boolean {
+    if (!this.monorail.claim()) return false
+    const tip = this.tourTip()
+    this.earn(tip)
+    this.park.state.tips += tip
+    this.park.state.tours++
+    const x = Math.round(this.monorail.x + Monorail.TRAIN_W / 2)
+    this.floats.spawn(t('float.tour', { n: formatNumber(tip) }), Math.max(40, Math.min(this.width - 40, x)), Monorail.TRAIN_Y - 6, '#fde68a', true)
+    this.particles.goldenAura(x, Monorail.TRAIN_Y + 4, 16, 10)
+    this.events.push({ type: 'coin' })
+    this.events.push({ type: 'progressChanged' })
+    return true
   }
 
   private labSecond(): void {
@@ -1963,7 +2166,7 @@ export class GameWorld {
     return this.targetAt(x, y) !== null
   }
 
-  private targetAt(x: number, y: number): 'leader' | 'event' | 'incident' | 'drone' | ClueSpot | TerrainSpot | ParkWalker | null {
+  private targetAt(x: number, y: number): 'leader' | 'event' | 'incident' | 'drone' | 'tour' | ClueSpot | TerrainSpot | ParkWalker | null {
     const h = this.hit
     if (this.mode === 'expedition') {
       const we = this.worldEvents.event
@@ -2006,6 +2209,7 @@ export class GameWorld {
       }
       return null
     }
+    if (this.monorail.hit(x, y)) return 'tour'
     const inc = this.park.incident
     if (inc) {
       h.width = 44
@@ -2066,6 +2270,11 @@ export class GameWorld {
       const c = target
       this.particles.puff(c.x, GROUND_Y - 4, ['#fde68a', '#a3e635'], 5, 4)
       this.handleExpedition(this.expedition.clickClue(c))
+      return true
+    }
+    if (target === 'tour') {
+      this.claimTour()
+      this.events.push({ type: 'click' })
       return true
     }
     if (target === 'incident') {

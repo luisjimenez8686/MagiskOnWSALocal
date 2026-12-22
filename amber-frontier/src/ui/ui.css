@@ -216,3 +216,11 @@ html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--str
 .tb-gem.locked { opacity: 0.6; }
 .tb-gem-img { width: 32px; height: 32px; image-rendering: pixelated; }
 .tb-btn[hidden] { display: none; }
+/* (L3·24) Comentarios de visitantes. */
+.tb-comments { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 4px; }
+.tb-comment { font-size: 10px; line-height: 1.3; padding: 2px 4px; border-left: 2px solid #4ade80; background: rgba(255,255,255,0.04); border-radius: 2px; }
+.tb-comment[hidden] { display: none; }
+.tb-comment-warn { border-left-color: #fb923c; color: #fed7aa; }
+.tb-comment-by { color: #fde68a; font-weight: bold; }
+.tb-row[hidden], .tb-small[hidden] { display: none; }
+.tb-toggle[hidden] { display: none; }

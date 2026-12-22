@@ -13,6 +13,8 @@ export type GameEvent =
   | { type: 'synergyProc'; cover: boolean; intact: boolean }
   | { type: 'track' }
   | { type: 'photo' }
+  /** (L3·19) Se abrió un Tour VIP del monorraíl. */
+  | { type: 'tour' }
   | { type: 'dna' }
   | { type: 'rescue'; species: string }
   | { type: 'hatch'; rare: boolean }

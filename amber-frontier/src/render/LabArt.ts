@@ -508,6 +508,22 @@ export function skeletonPlate(id: SkeletonId, mask: number): HTMLCanvasElement {
   return cv
 }
 
+/**
+ * (L3·17) Esqueleto completo montado sin vitrina (fondo transparente), para el Museo del Parque:
+ * con sus varillas de acero (`rods`) o solo los huesos (para las ventanas pequeñas).
+ */
+export function skeletonMount(id: SkeletonId, withRods: boolean): HTMLCanvasElement {
+  const cv = createCanvas(PLATE_W, PLATE_H)
+  const g = ctx2d(cv)
+  if (withRods) rods(g, id)
+  const bones = createCanvas(PLATE_W, PLATE_H)
+  const bg = ctx2d(bones)
+  for (const p of SKELETON_PIECES) drawPiece(bg, id, p, FOUND)
+  finishBones(bones)
+  g.drawImage(bones, 0, 0)
+  return cv
+}
+
 // ------------------------------------------------------------------ inclusiones
 
 const DARK = 'rgba(58,22,4,0.88)'

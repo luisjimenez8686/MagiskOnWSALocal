@@ -1048,3 +1048,62 @@ export const LAB = {
   inclusionHatch: 0.01,
   inclusionLuck: 0.01,
 } as const
+
+/**
+ * (L3·17–24) Santuario profundo: Museo de Esqueletos, Cúpula climática, Monorraíl y Tour VIP, Puestos
+ * de visitantes, Parada panorámica, Taller del Safari, Festivales estacionales y Comentarios.
+ */
+export const SANCTUARY = {
+  /** (17) Museo: se abre con el primer esqueleto restaurado; cada esqueleto expuesto suma fondos y VIPs. */
+  museumFundsPerSkeleton: 0.03,
+  museumVipWeightPerSkeleton: 0.5,
+  /** Parada del Museo en el Safari: propina VIP (× nivel del parque) y buena voluntad. */
+  museumTip: 60,
+  museumGoodwill: 1,
+  /** (18) Cúpula de Refugio Climático. */
+  domeLevel: 4,
+  domeCost: { funds: 25000, wood: 60, stone: 80 },
+  domeFactor: 0.5,
+  /** Penalización de bienestar objetivo por mal tiempo (la Cúpula la reduce a la mitad). */
+  weatherWelfare: { clear: 0, fog: 0, aurora: 0, rain: 4, storm: 12, ash: 10 },
+  /** (19) Monorraíl: nivel del parque, bono de fondos, velocidad (px/s) y pausa entre pasadas (s). */
+  monorailLevel: 5,
+  monorailFunds: 0.1,
+  trainSpeed: 34,
+  trainGapMin: 14,
+  trainGapMax: 30,
+  /** Tour VIP: cada 8–12 min, abierto 60 s; propina = minutos de ingresos (mínimo fijo). */
+  tourMin: 480,
+  tourMax: 720,
+  tourWindow: 60,
+  tourMinutes: 3,
+  tourMinTip: 150,
+  /** (20) Puestos: Cafetería (Familias) y Tienda de Fósiles (Fotógrafos), 5 niveles. */
+  stallMax: 5,
+  stallTipPerLevel: 0.25,
+  stallFundsBase: 800,
+  stallFundsGrowth: 2.2,
+  stallWood: 10,
+  stallStone: 8,
+  /** (21) Parada panorámica: pausa extra del Rover (s) y valor de la foto de 3 estrellas. */
+  panoramaPause: 2.6,
+  panoramaValue: 95,
+  /** (22) Taller del Safari: 3 niveles por mejora. */
+  workshopMax: 3,
+  workshopSpeed: 0.2,
+  workshopHarvest: 0.25,
+  workshopDna: 0.1,
+  workshopFundsBase: 1500,
+  workshopFundsGrowth: 3,
+  workshopWood: 20,
+  workshopStone: 15,
+  /** (23) Festivales estacionales automáticos. */
+  festivalBloom: 0.15,
+  festivalNight: 0.2,
+  festivalMigration: 0.15,
+  festivalAurora: 0.2,
+  /** (24) Comentarios de visitantes: uno cada 40–70 s, se guardan los 5 últimos. */
+  commentMin: 40,
+  commentMax: 70,
+  commentKeep: 5,
+} as const

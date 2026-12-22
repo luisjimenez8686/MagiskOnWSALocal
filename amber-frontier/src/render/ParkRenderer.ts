@@ -10,6 +10,24 @@ import { fill, ooval, orect, ostroke, otri, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, type Ctx2D } from './sprites/pixelArt'
 import { dinoEggColor } from './sprites/HdDinosaurs'
 import { OUTLINE } from './sprites/sheet'
+import { FESTIVAL_IDS, type FestivalId } from '../game/park/Sanctuary'
+import { bunting, MUSEUM_SMALL_W, MUSEUM_SMALL_H, STALL_W, STALL_H } from './SanctuaryArt'
+import type { SanctuaryRenderer } from './SanctuaryRenderer'
+
+/** (L3·17–23) Estado del Santuario profundo que pinta el Parque clásico (lo rellena Renderer por frame). */
+export interface ParkExtras {
+  museumMask: number
+  festival: FestivalId | null
+  dome: boolean
+  harsh: boolean
+}
+
+/** Centros (fracción de la franja del parque) del Museo y de los puestos. */
+const MUSEUM_AT = 0.2
+const CAFE_AT = 0.33
+const SHOP_AT = 0.6
+/** Altura del escudo de la Cúpula sobre los recintos. */
+const SHIELD_H = 86
 
 /** Línea donde pisan los visitantes (detrás de la baranda). */
 const VISITOR_FEET = GROUND_Y - 22
@@ -38,7 +56,7 @@ export class ParkRenderer {
   /** Señal de incidente horneada en dos tamaños (late alternando). */
   private readonly signs: readonly [HTMLCanvasElement, HTMLCanvasElement] = [warningSign(12), warningSign(13)]
 
-  constructor() {
+  constructor(private readonly sanct: SanctuaryRenderer) {
     const palettes: readonly (readonly [string, string, string])[] = [
       ['#ef4444', '#1e3a8a', '#fcd5b5'], ['#22c55e', '#57534e', '#8d5524'], ['#f59e0b', '#334155', '#f1c27d'],
       ['#a855f7', '#78716c', '#c68642'], ['#0ea5e9', '#44403c', '#ffdbac'], ['#f472b6', '#1f2937', '#e0ac69'],
@@ -46,20 +64,28 @@ export class ParkRenderer {
     for (const [shirt, pants, skin] of palettes) for (let f = 0; f < 2; f++) this.visitors.push(visitorSprite(shirt, pants, skin, f))
   }
 
-  private signature(park: ParkSystem, phase: DayPhase, width: number): number {
+  private signature(park: ParkSystem, phase: DayPhase, width: number, ext: ParkExtras): number {
     // Huella de 32 bits (nivel, cercas en exhibición, fase y ancho): sin asignar memoria.
     let s = park.state.level
     for (const id of SPECIES_IDS) s = (Math.imul(s, 31) + (park.state.enclosures[id]?.fence ?? 7)) | 0
     for (const id of park.exhibited()) s = (Math.imul(s, 37) + SPECIES_IDS.indexOf(id) * 16 + HABITAT_IDS.indexOf(park.state.enclosures[id]?.habitat ?? 'plains') + (park.state.enclosures[id]?.enrich ? 8 : 0) + 1) | 0
     s = (Math.imul(s, 31) + (phase === 'day' ? 0 : phase === 'dusk' ? 1 : phase === 'dawn' ? 3 : 2)) | 0
+    // (L3·17–23) Museo, puestos, Cúpula y festival.
+    s = (Math.imul(s, 31) + ext.museumMask * 4096 + park.state.cafe * 512 + park.state.shop * 64 + (ext.dome ? 8 : 0) + (ext.festival ? FESTIVAL_IDS.indexOf(ext.festival) + 1 : 0)) | 0
     return (Math.imul(s, 31) + width) | 0
   }
 
-  private bake(park: ParkSystem, phase: DayPhase, width: number): void {
+  private bake(park: ParkSystem, phase: DayPhase, width: number, ext: ParkExtras): void {
     const back = createCanvas(width, GAME_HEIGHT)
     const b = ctx2d(back)
     const level = park.state.level
     const right = width
+    const at = (f: number): number => Math.round(LAB_WIDTH + (right - LAB_WIDTH) * f)
+    // (L3·17) Museo de Esqueletos en el horizonte del parque (ya horneado con su toonPass).
+    if (ext.museumMask !== 0) b.drawImage(this.sanct.facade(ext.museumMask), at(MUSEUM_AT) - MUSEUM_SMALL_W / 2, RAIL_TOP + 4 - MUSEUM_SMALL_H)
+    // (L3·20) Puestos de visitantes tras la baranda.
+    if (park.state.cafe > 0) b.drawImage(this.sanct.stall('cafe', park.state.cafe), at(CAFE_AT) - STALL_W / 2, RAIL_TOP + 6 - STALL_H)
+    if (park.state.shop > 0) b.drawImage(this.sanct.stall('shop', park.state.shop), at(SHOP_AT) - STALL_W / 2, RAIL_TOP + 6 - STALL_H)
     if (level >= 3) visitorCenter(b, Math.round(LAB_WIDTH + (right - LAB_WIDTH) * 0.46))
     if (level >= 4) tower(b, Math.round(LAB_WIDTH + (right - LAB_WIDTH) * 0.74))
     if (level >= 5) heliport(b, right - 70)
@@ -86,9 +112,17 @@ export class ParkRenderer {
       enrichment(b, SPECIES[id].diet, Math.round(zoneLeft(i, shownBack.length, width)) + 6, Math.round(zoneLeft(i + 1, shownBack.length, width)) - 6)
     })
 
+    // (L3·18) Faroles de la Cúpula: uno al fondo de cada recinto en exhibición.
+    if (ext.dome) {
+      const lamp = this.sanct.lamp()
+      shownBack.forEach((_, i) => b.drawImage(lamp, Math.round(zoneLeft(i, shownBack.length, width)) + 8, GROUND_Y - 2 - lamp.height))
+    }
+
     const front = createCanvas(width, GAME_HEIGHT)
     const f = ctx2d(front)
     railing(f, LAB_WIDTH, right)
+    // (L3·23) Banderines del festival de la estación a lo largo de la baranda.
+    if (ext.festival) bunting(f, LAB_WIDTH + 6, right - 4, RAIL_TOP - 9, ext.festival)
     const shown = park.exhibited()
     const n = shown.length
     let idx = 0
@@ -127,13 +161,22 @@ export class ParkRenderer {
   }
 
   /** Detrás de los dinosaurios: horizonte, laboratorio, visitantes y baranda. */
-  drawBack(ctx: CanvasRenderingContext2D, park: ParkSystem, inc: IncubatorSystem, phase: DayPhase, time: number, width: number): void {
-    const sig = this.signature(park, phase, width)
+  drawBack(ctx: CanvasRenderingContext2D, park: ParkSystem, inc: IncubatorSystem, phase: DayPhase, time: number, width: number, ext: ParkExtras): void {
+    const sig = this.signature(park, phase, width, ext)
     if (sig !== this.sig || !this.back) {
       this.sig = sig
-      this.bake(park, phase, width)
+      this.bake(park, phase, width, ext)
     }
     if (this.back) ctx.drawImage(this.back, 0, 0)
+    // (L3·18) Con mal tiempo, la Cúpula se enciende: escudo cálido y halos de los faroles.
+    if (ext.dome && ext.harsh) {
+      const shown = park.exhibited()
+      const lampH = this.sanct.lamp().height
+      for (let i = 0; i < shown.length; i++) this.sanct.lampGlow(ctx, Math.round(zoneLeft(i, shown.length, width)) + 8, GROUND_Y - 2 - lampH, time)
+      ctx.globalAlpha = 0.6 + 0.15 * Math.sin(time * 1.4)
+      ctx.drawImage(this.sanct.shield(width - LAB_WIDTH, SHIELD_H), LAB_WIDTH, GROUND_Y + 2 - SHIELD_H)
+      ctx.globalAlpha = 1
+    }
     this.drawVisitors(ctx, park.state.level, time, width)
     if (this.front) ctx.drawImage(this.front, 0, 0)
     // (L2·8) Destellos eléctricos en la cerca del fondo (Nv. 2+) de noche.

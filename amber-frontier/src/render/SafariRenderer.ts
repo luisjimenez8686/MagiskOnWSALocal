@@ -13,6 +13,9 @@ import { createCanvas, ctx2d } from './sprites/pixelArt'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import { SpecialistPaperDollCache } from './sprites/SpecialistPaperDollCache'
 import { aviaryBackArt, aviaryFrontArt, AVIARY_H, EGG_H, EGG_W, eggArt, type EggLook, speciesScreenArt, LAB_H, labBuildingArt, podArt, PODS_W, POD_FLOOR, POD_GAP, POD_H, POD_W, SHED_H, shedArt } from './sprites/ParkBuildingArt'
+import { FESTIVAL_COLORS, type FestivalId } from '../game/park/Sanctuary'
+import { MOUNT_H, MOUNT_W, MUSEUM_H, viewfinder } from './SanctuaryArt'
+import type { SanctuaryRenderer } from './SanctuaryRenderer'
 import { headlightBeam, roverSprite, ROVER_DOOR_Y, ROVER_SEATS, ROVER_W, submarineSprite, SUB_HULL_Y } from './sprites/VehicleArt'
 
 const SPEC_FOOT = 61
@@ -33,6 +36,11 @@ const AVIARY_X = 240
 const HOLO_H = 32
 const PHASE_INDEX: Readonly<Record<DayPhase, number>> = { dawn: 0, day: 1, dusk: 2, night: 3 }
 const FONT = 'bold 10px "Courier New", monospace'
+/** (L3·17) Inicio del gran salón del Museo dentro de su isla. */
+const MUSEUM_X = 262
+/** (L3·18) Escudo de la Cúpula sobre la isla. */
+const SHIELD_W = 700
+const SHIELD_H = 112
 
 /**
  * Parque-safari en islas. Lee `w.safari` (nunca lo muta). Todo lo costoso se hornea una vez: mar por
@@ -59,7 +67,7 @@ export class SafariRenderer {
   private labelText = ''
   private labelW = 0
 
-  draw(ctx: CanvasRenderingContext2D, w: GameWorld, dolls: SpecialistPaperDollCache, phase: DayPhase, bubbleHeart: HTMLCanvasElement, helmet: HTMLCanvasElement): void {
+  draw(ctx: CanvasRenderingContext2D, w: GameWorld, dolls: SpecialistPaperDollCache, phase: DayPhase, bubbleHeart: HTMLCanvasElement, helmet: HTMLCanvasElement, sanct: SanctuaryRenderer): void {
     const s = w.safari
     const width = ctx.canvas.width
     const cam = Math.round(s.camX)
@@ -68,6 +76,8 @@ export class SafariRenderer {
     const tiles = this.farTiles(phase, w.park.state.level)
     const off = -Math.floor((cam * 0.1) % TILE_W) - (cam < 0 ? TILE_W : 0)
     for (let x = off; x < width; x += TILE_W) ctx.drawImage(tiles.far, 0, 0, TILE_W, GAME_HEIGHT, x, 0, TILE_W, GAME_HEIGHT)
+    // (L3·19) Tren del monorraíl sobre la viga del horizonte.
+    sanct.drawTrain(ctx, w, phase)
     const sea = this.seaTile(phase)
     const soff = -Math.floor(((cam * 0.6) % sea.width + sea.width) % sea.width)
     for (let x = soff; x < width; x += sea.width) ctx.drawImage(sea, x, SEA_Y)
@@ -81,7 +91,11 @@ export class SafariRenderer {
       const env = s.envAt(i)
       const bx0 = x0 + SAFARI.islandW - 40
       const bx1 = x0 + span + 40
-      if (bx1 > 0 && bx0 < width) bridge(ctx, bx0, bx1)
+      if (bx1 > 0 && bx0 < width) {
+        bridge(ctx, bx0, bx1)
+        // (L3·23) Banderines del festival en la baranda de cada puente.
+        if (w.festival) pennants(ctx, bx0, bx1, w.festival)
+      }
       if (env === 'aquatic' || x0 + SAFARI.islandW <= 0) continue
       ctx.drawImage(isl, x0, GAME_HEIGHT - ISLAND_H)
       if (env === 'lab') {
@@ -96,6 +110,22 @@ export class SafariRenderer {
         }
       }
       if (env === 'aviary') ctx.drawImage(this.aviaryBack(), x0 + AVIARY_X, GROUND_Y - AVIARY_H + 4)
+      // (L3·17) Museo de Esqueletos: gran salón con los esqueletos restaurados tras sus ventanales.
+      if (env === 'museum') ctx.drawImage(sanct.hall(w.museumMask), x0 + MUSEUM_X, GROUND_Y + 2 - MUSEUM_H)
+      // (L3·18) Faroles de la Cúpula en cada isla (y su escudo cálido con mal tiempo).
+      if (w.park.state.dome) {
+        const lamp = sanct.lamp()
+        const lt = GROUND_Y + 2 - lamp.height
+        ctx.drawImage(lamp, x0 + 36, lt)
+        ctx.drawImage(lamp, x0 + SAFARI.islandW - 48, lt)
+        if (w.harshWeather) {
+          sanct.lampGlow(ctx, x0 + 36, lt, w.time)
+          sanct.lampGlow(ctx, x0 + SAFARI.islandW - 48, lt, w.time)
+          ctx.globalAlpha = 0.6 + 0.15 * Math.sin(w.time * 1.4)
+          ctx.drawImage(sanct.shield(SHIELD_W, SHIELD_H), x0 + (SAFARI.islandW - SHIELD_W) / 2, GROUND_Y + 2 - SHIELD_H)
+          ctx.globalAlpha = 1
+        }
+      }
     }
     for (let i = first; i <= first + 3; i++) {
       if (s.envAt(i) !== 'aquatic') continue
@@ -116,13 +146,18 @@ export class SafariRenderer {
     // Dinosaurios (o puestos del laboratorio) de la isla actual.
     const night = phase === 'night'
     const env = s.env
+    let panoTop = -1
     for (let k = 0; k < s.dinos.length; k++) {
       const d = s.dinos[k]
       if (!d) continue
       const cx = Math.round(d.x - cam)
       const attended = s.phase === 'tasks' && d.progress < 1
       let top: number
-      if (d.station >= 0) {
+      if (d.station >= 2) {
+        // (L3·17) Esqueleto montado al aire libre en la plaza del Museo.
+        top = GROUND_Y + 2 - MOUNT_H
+        ctx.drawImage(sanct.mount(w.museumMask, d.station - 2), cx - MOUNT_W / 2, top)
+      } else if (d.station >= 0) {
         top = d.station === 0 ? this.drawPods(ctx, w, cx) : this.drawPantry(ctx, cx)
       } else {
         const sheet = variantSheet(d.species, false, 'normal', k === 1)
@@ -153,6 +188,7 @@ export class SafariRenderer {
         this.sheet(ctx, sheet, anim, Math.floor(w.time * (anim === 'eat' ? 5 : anim === 'walk' ? 6 : 4) + k), cx, bottom, k2, d.dir === 1)
         top = bottom - h
       }
+      if (k === s.panoTarget) panoTop = top
       if (s.phase === 'tasks' || d.progress > 0) {
         const bw = 60
         bar(ctx, cx - bw / 2, Math.max(30, top - 8), bw, d.progress, d.progress >= 1 ? '#4ade80' : '#fbbf24')
@@ -162,6 +198,18 @@ export class SafariRenderer {
         ctx.drawImage(bubbleHeart, cx - 6, Math.max(26, top - 24) - (Math.floor(w.time * 3) % 2))
         ctx.globalAlpha = 1
       }
+    }
+    // (L3·21) Visor de la parada panorámica: encuadre, piloto REC y destello al disparar.
+    const pd = s.panoLeft > 0 ? s.dinos[s.panoTarget] : undefined
+    if (pd && panoTop >= 0) {
+      const cx = Math.round(pd.x - cam)
+      const half = 50 - Math.round(Math.min(1, s.panoLeft) * 8)
+      const y0 = Math.max(18, panoTop - 8)
+      viewfinder(ctx, cx - half, y0, cx + half, GROUND_Y + 6, 10)
+      fill(ctx, cx - 2, Math.round((y0 + GROUND_Y) / 2) - 2, 5, 1, '#fef3c7')
+      fill(ctx, cx, Math.round((y0 + GROUND_Y) / 2) - 4, 1, 5, '#fef3c7')
+      if (Math.floor(w.time * 3) % 2 === 0) fill(ctx, cx - half + 5, y0 + 5, 4, 4, '#ef4444')
+      for (let st = 0; st < 3; st++) fill(ctx, cx + half - 20 + st * 6, y0 + 5, 4, 4, '#fde047')
     }
     // Malla del aviario por delante de los voladores.
     if (env === 'aviary') {
@@ -211,7 +259,7 @@ export class SafariRenderer {
           fill(ctx, Math.round(x + 6 + Math.sin(w.time * 3 + b * 2 + i) * 2), Math.round(hy - 18 - tt * 26), b === 0 ? 2 : 1, b === 0 ? 2 : 1, 'rgba(224,242,254,0.85)')
         }
       }
-      if (m.working) taskMark(ctx, d0Station(s, m.target) ? 'lab' : TASK_OF[m.id], x, GROUND_Y - SPEC_FOOT - 2, w.time, SPECIALIST_COLOR[m.id])
+      if (m.working) taskMark(ctx, d0Station(s, m.target) ? (env === 'museum' ? 'museum' : 'lab') : TASK_OF[m.id], x, GROUND_Y - SPEC_FOOT - 2, w.time, SPECIALIST_COLOR[m.id])
     }
 
     // Cartel de la isla (texto creado solo al cambiar de isla).
@@ -219,7 +267,7 @@ export class SafariRenderer {
     const lx = Math.round(SafariSystem.islandStart(s.island) + SAFARI.islandW - 70 - cam)
     if (s.hasDinos && lx > -100 && lx < width + 100) {
       const x = lx - this.labelW / 2
-      fill(ctx, x - 1, 29, this.labelW + 2, 15, env === 'aquatic' ? '#38bdf8' : env === 'lab' ? '#a78bfa' : '#f59e0b')
+      fill(ctx, x - 1, 29, this.labelW + 2, 15, env === 'aquatic' ? '#38bdf8' : env === 'lab' ? '#a78bfa' : env === 'museum' ? '#e9dfc7' : '#f59e0b')
       fill(ctx, x, 30, this.labelW, 13, 'rgba(26,28,44,0.88)')
       ctx.font = FONT
       ctx.fillStyle = '#fde68a'
@@ -535,6 +583,21 @@ function bridge(ctx: CanvasRenderingContext2D, x0: number, x1: number): void {
   for (let x = a + 4; x < b; x += 24) fill(ctx, x, BRIDGE_Y - 8, 2, 8, '#6b4f2f')
 }
 
+/** (L3·23) Banderines del festival a lo largo de la baranda del puente (solo fillRect). */
+function pennants(ctx: CanvasRenderingContext2D, x0: number, x1: number, fest: FestivalId): void {
+  const cols = FESTIVAL_COLORS[fest]
+  const a = Math.round(x0)
+  const b = Math.round(x1)
+  const y = BRIDGE_Y - 8
+  for (let x = a + 6, k = 0; x < b - 4; x += 9, k++) {
+    const sag = Math.round(Math.sin(((x - a) % 54) / 54 * Math.PI) * 2)
+    const c = cols[k % 3] ?? '#fde68a'
+    fill(ctx, x - 2, y + 1 + sag, 5, 1, c)
+    fill(ctx, x - 1, y + 2 + sag, 3, 1, c)
+    fill(ctx, x, y + 3 + sag, 1, 1, c)
+  }
+}
+
 function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, ratio: number, color: string): void {
   const r = Math.max(0, Math.min(1, ratio))
   fill(ctx, x - 1, y - 1, w + 2, 5, OUTLINE)
@@ -548,7 +611,7 @@ function d0Station(s: SafariSystem, target: number): boolean {
   return d !== undefined && d.station >= 0
 }
 
-function taskMark(ctx: CanvasRenderingContext2D, task: SafariTask | 'lab', x: number, y: number, time: number, color: string): void {
+function taskMark(ctx: CanvasRenderingContext2D, task: SafariTask | 'lab' | 'museum', x: number, y: number, time: number, color: string): void {
   const bob = Math.floor(time * 3) % 2
   const yy = y - 6 - bob
   fill(ctx, x - 5, yy - 5, 11, 11, OUTLINE)
@@ -569,6 +632,12 @@ function taskMark(ctx: CanvasRenderingContext2D, task: SafariTask | 'lab', x: nu
     case 'sample':
       fill(ctx, x - 1, yy - 3, 3, 7, color)
       fill(ctx, x - 1, yy + 1, 3, 3, '#f59e0b')
+      break
+    case 'museum':
+      // Hueso: la visita guiada al esqueleto.
+      fill(ctx, x - 3, yy, 7, 1, '#a8875a')
+      fill(ctx, x - 4, yy - 1, 2, 3, '#a8875a')
+      fill(ctx, x + 3, yy - 1, 2, 3, '#a8875a')
       break
     case 'lab':
       fill(ctx, x - 2, yy - 3, 4, 7, '#fef3c7')

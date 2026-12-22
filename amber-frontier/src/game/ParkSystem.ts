@@ -1,5 +1,5 @@
 import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
-import { BREEDING, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, PARK, SHOWCASE, PARK_COMBAT, REPUTATION, SOCIAL, SUPPLIES, VISITORS } from './config'
+import { BREEDING, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, PARK, SHOWCASE, PARK_COMBAT, REPUTATION, SANCTUARY, SOCIAL, SUPPLIES, VISITORS } from './config'
 import { SPECIAL_MORPHS, type GenomeSystem, type MorphId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, type SpeciesId } from './speciesCatalog'
@@ -74,6 +74,18 @@ export interface ParkState {
   favorite: SpeciesId | null
   /** (L2·29) Recintos fijados en exhibición (prioridad sobre el orden automático). */
   pinned: SpeciesId[]
+  /** (L3·17) Parada del Museo de Esqueletos en el Safari (opcional). */
+  museumStop: boolean
+  /** (L3·18) Cúpula de Refugio Climático comprada. */
+  dome: boolean
+  /** (L3·20) Niveles de la Cafetería de Campo y de la Tienda de Fósiles (0–5). */
+  cafe: number
+  shop: number
+  /** (L3·22) Taller del Safari: velocidad, cosecha y doble muestra (0–3). */
+  workshop: { speed: number; harvest: number; dna: number }
+  /** (L3·19) Tours VIP cobrados y (L3·23) último festival anunciado. */
+  tours: number
+  festivalSeen: string
 }
 
 export type WalkerPose = 'walk' | 'idle' | 'eat' | 'roar'
@@ -162,6 +174,7 @@ export function newParkState(): ParkState {
     level: 1, enclosures: {}, fundsEarned: 0, incidentsResolved: 0,
     supplies: { forage: SUPPLIES.cap * 0.6, protein: SUPPLIES.cap * 0.6, power: SUPPLIES.cap * 0.6 },
     autoRestock: true, goodwill: 0, grantsClaimed: 0, tips: 0, naturalHatched: 0, nicknames: {}, favorite: null, pinned: [],
+    museumStop: true, dome: false, cafe: 0, shop: 0, workshop: { speed: 0, harvest: 0, dna: 0 }, tours: 0, festivalSeen: '',
   }
 }
 
@@ -201,6 +214,13 @@ export function exhibitSlots(width: number): number {
 export class ParkSystem {
   /** (F4·36) Conservación Pura: bienestar extra en todos los recintos. */
   welfareBonus = 0
+  /** (L3·18) Penalización de bienestar por mal tiempo (ya reducida por la Cúpula; la fija GameWorld). */
+  weatherPenalty = 0
+  /** (L3·17) Esqueletos expuestos en el Museo (más VIPs). */
+  museum = 0
+  /** (L3·23) Festivales: ritmo de cría natural y atractivo nocturno. */
+  bondMult = 1
+  nightAppealMult = 1
   readonly walkers: ParkWalker[] = []
   /** Recintos a la vista (los más atractivos); el resto vive en la reserva y cuenta igual. */
   private readonly shown: SpeciesId[] = []
@@ -421,6 +441,7 @@ export class ParkSystem {
     if (this.shortOf(id)) w -= SUPPLIES.shortagePenalty
     if (e.habitat === preferredHabitat(id)) w += HABITAT.welfareBonus
     w += this.welfareBonus
+    w -= this.weatherPenalty
     return Math.max(5, Math.min(100, w))
   }
 
@@ -554,7 +575,9 @@ export class ParkSystem {
     // (L3·10/14) Bioluminiscente de noche y linaje por generaciones.
     const glow = g && this.night && g.has(id, 'glow') ? 1 + LAB.bioluminescentNight : 1
     const lineage = 1 + ParkSystem.lineageBonus(e)
-    return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * (0.4 + 0.6 * (e.welfare / 100))
+    // (L3·23) Safari Nocturno: más atractivo de noche.
+    const night = this.night ? this.nightAppealMult : 1
+    return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * night * (0.4 + 0.6 * (e.welfare / 100))
   }
 
   /** Fondos por minuto sin multiplicadores externos (racha, Pomodoro, habilidades). */
@@ -667,7 +690,7 @@ export class ParkSystem {
       e.bond = Math.max(0, e.bond - dt)
       return
     }
-    e.bond += dt
+    e.bond += dt * this.bondMult
     if (e.bond >= BREEDING.layAfter) {
       e.bond = 0
       e.egg = BREEDING.hatchAfter
@@ -1081,9 +1104,17 @@ export class ParkSystem {
     }
   }
 
+  /** (L3·20) Puestos: la Cafetería mima a las Familias y la Tienda de Fósiles a los Fotógrafos. */
+  stallMult(p: VisitorProfile): number {
+    const lv = p === 'family' ? this.state.cafe : p === 'photographer' ? this.state.shop : 0
+    return 1 + SANCTUARY.stallTipPerLevel * lv
+  }
+
   private rollProfile(): VisitorProfile {
     const w = VISITORS.weight
-    let r = this.rng() * (w.family + w.photographer + w.scientist + w.vip)
+    // (L3·17) Cada esqueleto del Museo atrae más VIPs.
+    const vip = w.vip + this.museum * SANCTUARY.museumVipWeightPerSkeleton
+    let r = this.rng() * (w.family + w.photographer + w.scientist + vip)
     if ((r -= w.family) < 0) return 'family'
     if ((r -= w.photographer) < 0) return 'photographer'
     if ((r -= w.scientist) < 0) return 'scientist'
@@ -1096,7 +1127,7 @@ export class ParkSystem {
       if (!v.active || v.cooldown > 0 || Math.abs(v.x - x) > VISITORS.sight) continue
       v.react = 2.2
       v.cooldown = VISITORS.tipCooldown
-      const amount = Math.max(1, Math.round(VISITORS.tipBase * VISITORS.tipMult[v.profile] * this.state.level))
+      const amount = Math.max(1, Math.round(VISITORS.tipBase * VISITORS.tipMult[v.profile] * this.state.level * this.stallMult(v.profile)))
       this.state.tips += amount
       this.out.push({ type: 'tip', profile: v.profile, amount, x: Math.round(v.x) })
     }
@@ -1159,6 +1190,20 @@ export function parsePark(v: unknown): ParkState {
   base.favorite = isSpeciesId(fav) ? fav : null
   const pins = Array.isArray(o['pinned']) ? o['pinned'] : []
   for (const v of pins) if (isSpeciesId(v) && base.enclosures[v] && !base.pinned.includes(v) && base.pinned.length < 10) base.pinned.push(v)
+  // L3·17–24: santuario profundo (las partidas anteriores empiezan sin mejoras y con la parada del Museo).
+  base.museumStop = o['museumStop'] !== false
+  base.dome = o['dome'] === true && base.level >= SANCTUARY.domeLevel
+  base.cafe = posInt(o['cafe'], 0, 0, SANCTUARY.stallMax)
+  base.shop = posInt(o['shop'], 0, 0, SANCTUARY.stallMax)
+  const ws = asRec(o['workshop'])
+  base.workshop = {
+    speed: posInt(ws['speed'], 0, 0, SANCTUARY.workshopMax),
+    harvest: posInt(ws['harvest'], 0, 0, SANCTUARY.workshopMax),
+    dna: posInt(ws['dna'], 0, 0, SANCTUARY.workshopMax),
+  }
+  base.tours = posInt(o['tours'], 0, 0, 1e9)
+  const fs = o['festivalSeen']
+  base.festivalSeen = typeof fs === 'string' && fs.length <= 16 ? fs : ''
   return base
 }
 

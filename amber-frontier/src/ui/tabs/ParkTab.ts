@@ -8,6 +8,7 @@ import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
+import { sanctuaryBlocks } from '../sanctuaryBlock'
 import { fenceMaterials, parkMaterials } from '../../game/sanctuary/Resources'
 import type { TabRender } from '../types'
 
@@ -49,6 +50,9 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   root.append(res.root)
   const bonus = parkBonusBlock(world)
   root.append(bonus.root)
+  // (L3·17–24) Santuario profundo, Puestos, Taller del Safari y Comentarios.
+  const sanct = sanctuaryBlocks(world)
+  root.append(...sanct.roots)
 
   // (6) Suministros.
   const sup = section(t('ui.park.supplies'), 'lab')
@@ -221,6 +225,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     if (!grid.hidden) for (const f of planTiles) f()
     bonus.update()
     res.update()
+    sanct.update()
     const lvl = park.state.level
     setText(levelLine, t('ui.park.level', { level: lvl, max: PARK.maxParkLevel }))
     setText(levelText, t(`parkLevel.${lvl}` as TranslationKey))

@@ -570,8 +570,17 @@ function drawHorizon(ctx: Ctx2D, level: number, lit: boolean): void {
       fill(ctx, 249 + ox, base - 43, 14, 2, win)
       fill(ctx, 255 + ox, base - 52, 1, 6, '#64748b')
       px(ctx, 255 + ox, base - 53, '#ef4444')
-      fill(ctx, 0 + ox, base - 26, TILE_W, 2, '#cbd5e1')
-      for (let x = 10; x < TILE_W; x += 60) fill(ctx, x + ox, base - 24, 2, 24, '#94a3b8')
+      // Viga elevada del monorraíl (L3·19): pasa por encima de recintos, puestos y museo.
+      for (let x = 10; x < TILE_W; x += 60) {
+        fill(ctx, x + ox, base - 47, 2, 47, '#94a3b8')
+        fill(ctx, x + ox + 2, base - 47, 1, 47, '#64748b')
+        fill(ctx, x + ox - 3, base - 48, 9, 2, '#94a3b8')
+        px(ctx, x + ox - 2, base - 46, '#94a3b8')
+        px(ctx, x + ox + 4, base - 46, '#94a3b8')
+      }
+      fill(ctx, 0 + ox, base - 51, TILE_W, 3, '#cbd5e1')
+      fill(ctx, 0 + ox, base - 51, TILE_W, 1, '#f1f5f9')
+      fill(ctx, 0 + ox, base - 48, TILE_W, 1, '#64748b')
     }
     if (level >= 6) {
       // 6: helipuerto, laguna del santuario y gran arco de entrada.
