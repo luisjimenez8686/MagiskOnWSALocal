@@ -3,7 +3,7 @@ import { asRec, posInt } from '../ExpeditionSystem'
 import { SPECIES, SPECIES_IDS, isSpeciesId, type SpeciesId } from '../speciesCatalog'
 import { appearsIn } from '../demo'
 import type { Rng } from '../types'
-import { BIOME_IDS, type BiomeId } from './biomes'
+import { BASE_BIOMES, BIOME_IDS, type BiomeId } from './biomes'
 
 /**
  * (F4·31–37) Atlas del archipiélago. Lógica pura: niebla de guerra por sectores (4 por bioma), pulsos
@@ -57,7 +57,7 @@ export const NOTES = 12
 export const SECTORS = 4
 
 function perBiome(v: number): Record<BiomeId, number> {
-  return { fern_valley: v, amber_canyon: v, tar_marsh: v, frost_plateau: v, coral_lagoon: v, ash_peaks: v }
+  return { fern_valley: v, amber_canyon: v, tar_marsh: v, frost_plateau: v, coral_lagoon: v, ash_peaks: v, geothermal_rift: v }
 }
 
 export function newAtlasState(): AtlasState {
@@ -81,7 +81,8 @@ export function mulberry(seed: number): Rng {
 /** Un código siempre da el mismo sector: bioma, modificador y especie destacada. */
 export function seededSector(code: number): SeededSector {
   const r = mulberry(code * 2654435761 + 4092)
-  const biome = BIOME_IDS[Math.floor(r() * BIOME_IDS.length)] ?? 'fern_valley'
+  // Solo los 6 biomas base: los códigos existentes siguen dando el mismo sector (L3·27).
+  const biome = BASE_BIOMES[Math.floor(r() * BASE_BIOMES.length)] ?? 'fern_valley'
   const mod = SECTOR_MODS[Math.floor(r() * SECTOR_MODS.length)] ?? 'rich'
   const pool = SPECIES_IDS.filter((id) => appearsIn(SPECIES[id], biome))
   const species = pool[Math.floor(r() * pool.length)] ?? 'triceratops'
@@ -215,7 +216,7 @@ export class AtlasSystem {
     if (n === 2 && this.totalSectors() >= ATLAS.chapterSectors) n = 3
     if (n === 3 && this.campCount() >= ATLAS.chapterCamps) n = 4
     if (n === 4 && ctx.parkLevel >= ATLAS.chapterParkLevel) n = 5
-    if (n === 5 && ctx.species >= ATLAS.chapterFinalSpecies && BIOME_IDS.every((b) => this.sectors(b) > 0)) n = 6
+    if (n === 5 && ctx.species >= ATLAS.chapterFinalSpecies && BASE_BIOMES.every((b) => this.sectors(b) > 0)) n = 6
     return n
   }
 

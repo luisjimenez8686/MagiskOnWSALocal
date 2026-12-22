@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../../i18n'
 import { VEHICLES } from '../../game/config'
-import { PALETTE_COUNT } from '../../game/progression/Wardrobe'
+import { PALETTE_COUNT, TOTAL_PALETTES } from '../../game/progression/Wardrobe'
 import { SYNERGIES, synergyLevel, type SynergyId } from '../../game/progression/Synergy'
 import { PALETTES } from '../../render/sprites/SpecialistPaperDoll'
 import { ENERGY, SPECIALIST } from '../../game/config'
@@ -141,7 +141,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     const wardTitle = el('div', 'tb-small tb-strong', t('ui.wardrobe.title'))
     const swatches = el('div', 'tb-row tb-wrap')
     const swBtns: HTMLButtonElement[] = []
-    for (let p = 0; p < PALETTE_COUNT; p++) {
+    for (let p = 0; p < TOTAL_PALETTES; p++) {
       const sw = el('button', 'tb-swatch')
       sw.dataset['interactive'] = ''
       sw.style.background = PALETTES[p]?.[0] ?? SPECIALIST_COLOR[id]
@@ -169,14 +169,14 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       // Retrato al día con el guardarropa y el equipo.
       const c = world.wardrobe[id]
       const unlocked = world.palettesUnlocked()
-      const look = `${m.gear.gear}${m.gear.outfit}${m.gear.gadget}${c.palette}${c.hideHat ? 1 : 0}${c.look}${c.best}${unlocked}`
+      const look = `${m.gear.gear}${m.gear.outfit}${m.gear.gadget}${c.palette}${c.hideHat ? 1 : 0}${c.look}${c.best}${unlocked}|${world.endgame.shop.palettes}`
       if (look !== lastLook) {
         lastLook = look
         portrait.src = specialistPortraitUrl(id, m, c)
         swBtns.forEach((s, i) => {
           s.classList.toggle('active', i === c.palette)
-          s.classList.toggle('locked', i >= unlocked)
-          setDisabled(s, i >= unlocked)
+          s.classList.toggle('locked', !world.paletteAvailable(i))
+          setDisabled(s, !world.paletteAvailable(i))
         })
         lookBtns.forEach((b, i) => {
           b.classList.toggle('active', c.look === i - 1)

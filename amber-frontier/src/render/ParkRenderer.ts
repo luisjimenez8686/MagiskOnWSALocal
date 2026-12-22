@@ -20,12 +20,15 @@ export interface ParkExtras {
   festival: FestivalId | null
   dome: boolean
   harsh: boolean
+  /** (L3·31) Decoraciones compradas (bit 0 estatua, 1 arco, 2 faroles). */
+  decor: number
 }
 
 /** Centros (fracción de la franja del parque) del Museo y de los puestos. */
 const MUSEUM_AT = 0.2
 const CAFE_AT = 0.33
 const SHOP_AT = 0.6
+const STATUE_AT = 0.532
 /** Altura del escudo de la Cúpula sobre los recintos. */
 const SHIELD_H = 86
 
@@ -71,7 +74,7 @@ export class ParkRenderer {
     for (const id of park.exhibited()) s = (Math.imul(s, 37) + SPECIES_IDS.indexOf(id) * 16 + HABITAT_IDS.indexOf(park.state.enclosures[id]?.habitat ?? 'plains') + (park.state.enclosures[id]?.enrich ? 8 : 0) + 1) | 0
     s = (Math.imul(s, 31) + (phase === 'day' ? 0 : phase === 'dusk' ? 1 : phase === 'dawn' ? 3 : 2)) | 0
     // (L3·17–23) Museo, puestos, Cúpula y festival.
-    s = (Math.imul(s, 31) + ext.museumMask * 4096 + park.state.cafe * 512 + park.state.shop * 64 + (ext.dome ? 8 : 0) + (ext.festival ? FESTIVAL_IDS.indexOf(ext.festival) + 1 : 0)) | 0
+    s = (Math.imul(s, 31) + ext.museumMask * 4096 + park.state.cafe * 512 + park.state.shop * 64 + ext.decor * 1048576 + (ext.dome ? 8 : 0) + (ext.festival ? FESTIVAL_IDS.indexOf(ext.festival) + 1 : 0)) | 0
     return (Math.imul(s, 31) + width) | 0
   }
 
@@ -92,6 +95,20 @@ export class ParkRenderer {
     backFence(b, level >= 2, LAB_WIDTH, right)
     lab(b)
     toonPass(back, 'mid')
+    // (L3·31) Decoraciones de la Tienda de Medallas (ya horneadas con su toonPass), tras la baranda.
+    const lit = phase === 'night' || phase === 'dusk'
+    if (ext.decor & 4) {
+      const ln = this.sanct.decor('lanterns', true, lit)
+      for (let x = LAB_WIDTH + 14; x < right - 10; x += 92) b.drawImage(ln, x, RAIL_TOP + 8 - ln.height)
+    }
+    if (ext.decor & 2) {
+      const ar = this.sanct.decor('arch', true, lit)
+      b.drawImage(ar, LAB_WIDTH + 4, RAIL_TOP + 8 - ar.height)
+    }
+    if (ext.decor & 1) {
+      const st = this.sanct.decor('statue', true, false)
+      b.drawImage(st, at(STATUE_AT) - Math.round(st.width / 2), RAIL_TOP + 8 - st.height)
+    }
     // Tanques de agua para los reptiles marinos en exhibición (detrás de ellos).
     const shownBack = park.exhibited()
     shownBack.forEach((id, i) => {
@@ -143,6 +160,16 @@ export class ParkRenderer {
       ctx.fillRect(0, 0, width, GAME_HEIGHT)
     }
     // (L2·8) De noche: ventanas encendidas en el Centro de Visitantes y la torre, focos en los tanques.
+    // (L3·31) Los faroles ámbar alumbran su tramo de paseo.
+    if (lit && ext.decor & 4) {
+      for (let x = LAB_WIDTH + 14; x < right - 10; x += 92) {
+        b.globalAlpha = 0.16
+        oval(b, x + 3, RAIL_TOP - 13, 15, 11, '#fbbf24')
+        b.globalAlpha = 0.3
+        oval(b, x + 3, RAIL_TOP - 14, 8, 6, '#fde68a')
+      }
+      b.globalAlpha = 1
+    }
     if (phase === 'night') {
       if (level >= 3) {
         const vx = Math.round(LAB_WIDTH + (right - LAB_WIDTH) * 0.46)

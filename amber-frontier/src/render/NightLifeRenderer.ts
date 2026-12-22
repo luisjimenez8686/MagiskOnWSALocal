@@ -39,7 +39,7 @@ export class NightLifeRenderer {
       ctx.fillStyle = '#fef9c3'
       ctx.fillRect(leadX + 6, leadHeadY + 1, 2, 2)
     }
-    if (underwater || biome === 'ash_peaks') return
+    if (underwater || biome === 'ash_peaks' || biome === 'geothermal_rift') return
     for (let i = 0; i < FIREFLIES; i++) {
       const on = Math.sin(time * 2.1 + i * 1.7) > 0.1
       if (!on) continue

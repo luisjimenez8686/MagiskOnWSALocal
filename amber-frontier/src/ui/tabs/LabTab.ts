@@ -12,7 +12,7 @@ import type { TabRender } from '../types'
 
 const BIOME_ICON: Readonly<Record<PlayableBiomeId, IconId>> = {
   fern_valley: 'biome_fern', amber_canyon: 'biome_canyon', tar_marsh: 'biome_marsh',
-  frost_plateau: 'biome_boreal', coral_lagoon: 'biome_lagoon', ash_peaks: 'biome_caldera',
+  frost_plateau: 'biome_boreal', coral_lagoon: 'biome_lagoon', ash_peaks: 'biome_caldera', geothermal_rift: 'biome_rift',
 }
 
 /**

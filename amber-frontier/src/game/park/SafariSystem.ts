@@ -135,6 +135,14 @@ export class SafariSystem {
     return this.plan[((i % n) + n) % n]?.env ?? 'land'
   }
 
+  /** (L3·31) ¿Es la primera isla terrestre del recorrido? (allí va la estatua de ámbar) */
+  isFirstLand(i: number): boolean {
+    const n = this.plan.length
+    const k = ((i % n) + n) % n
+    for (let j = 0; j <= k; j++) if (this.plan[j]?.env === 'land') return j === k
+    return false
+  }
+
   resize(width: number): void {
     this.width = width
   }

@@ -68,6 +68,8 @@ export const ALSO_IN: Readonly<Partial<Record<BiomeId, readonly SpeciesId[]>>> =
   tar_marsh: ['spinosaurus', 'baryonyx', 'parasaurolophus', 'corythosaurus', 'compsognathus', 'dimorphodon', 'iguanodon', 'deinonychus', 'edmontosaurus', 'brachiosaurus'],
   frost_plateau: ['edmontosaurus', 'pachyrhinosaurus', 'troodon', 'nodosaurus', 'gallimimus', 'oviraptor', 'therizinosaurus', 'utahraptor', 'quetzalcoatlus', 'trex'],
   ash_peaks: ['ankylosaurus', 'carnotaurus', 'giganotosaurus', 'kentrosaurus', 'pachycephalosaurus', 'allosaurus', 'dilophosaurus', 'quetzalcoatlus', 'stegosaurus', 'chasmosaurus'],
+  // (L3·27) Sima Geotérmica: variantes Ancestrales de especies de todo el archipiélago (ninguna nativa).
+  geothermal_rift: ['trex', 'triceratops', 'velociraptor', 'stegosaurus', 'ankylosaurus', 'allosaurus', 'carnotaurus', 'therizinosaurus', 'pachycephalosaurus', 'dilophosaurus', 'styracosaurus', 'utahraptor', 'deinocheirus', 'quetzalcoatlus', 'torvosaurus', 'cryolophosaurus'],
 }
 
 /** ¿Aparece esta especie en la expedición de este bioma? */

@@ -1,7 +1,10 @@
 import { t, type TranslationKey } from '../../i18n'
 import { ACHIEVEMENT_IDS, achievementName, achievementText } from '../../game/progression/AchievementSystem'
 import { LAB, TEMPERAMENT } from '../../game/config'
-import { INCLUSION_IDS } from '../../game/sanctuary/Lab'
+import { INCLUSION_IDS, SKELETON_IDS } from '../../game/sanctuary/Lab'
+import { formatNumber } from '../../game/format'
+
+const LAB_SKELETONS = SKELETON_IDS.length
 import { TRAIT_IDS, traitName, traitText } from '../../game/sanctuary/Genome'
 import { ParkSystem } from '../../game/ParkSystem'
 import type { GameWorld } from '../../game/GameWorld'
@@ -64,6 +67,8 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   filters.append(fBtns.all, fBtns.biome, fBtns.diet, fBtns.rare)
   head.append(filters, count, grid)
   root.append(head)
+  const archive = archiveBlock(world)
+  root.append(archive.root)
   root.append(uniquesBlock(world.uniques))
   root.append(inclusionsBlock(world))
 
@@ -166,7 +171,57 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     ach.append(row)
   }
   root.append(ach)
-  return () => {}
+  return archive.update
+}
+
+/** (L3·32) Subvista compacta del Archivo de Récords Históricos (toda la cuenta; sobrevive a la Nueva Reserva). */
+let archiveOpen = false
+function archiveBlock(world: GameWorld): { root: HTMLElement; update: () => void } {
+  const sec = section(t('ui.archive.title'), 'trophy')
+  const toggleBtn = button('', () => {
+    archiveOpen = !archiveOpen
+    paint()
+  }, 'album')
+  const grid = el('div', 'tb-archive')
+  const cells: { key: string; value: HTMLDivElement }[] = []
+  for (const key of ['crit', 'deepest', 'focus', 'streak', 'skeletons', 'kills', 'ancestral', 'photos'] as const) {
+    const cell = el('div', 'tb-archive-cell')
+    const value = el('div', 'tb-archive-value')
+    cell.append(value, el('div', 'tb-small tb-muted', t(`ui.archive.${key}` as TranslationKey)))
+    grid.append(cell)
+    cells.push({ key, value })
+  }
+  sec.append(el('div', 'tb-small tb-muted', t('ui.archive.hint')), toggleBtn, grid)
+  let last = ''
+  const paint = (): void => {
+    grid.hidden = !archiveOpen
+    toggleBtn.textContent = ''
+    toggleBtn.append(iconImg('album'), document.createTextNode(archiveOpen ? t('ui.archive.hide') : t('ui.archive.show')))
+    toggleBtn.classList.toggle('active', archiveOpen)
+    last = ''
+    update()
+  }
+  const update = (): void => {
+    if (!archiveOpen) return
+    const a = world.endgame.archive
+    const key = `${a.maxCrit}|${a.deepest}|${Math.floor(a.focusSeconds / 60)}|${a.bestStreak}|${a.skeletons}|${a.kills}|${a.ancestralKills}|${a.photos}`
+    if (key === last) return
+    last = key
+    const hours = a.focusSeconds / 3600
+    const values: Record<string, string> = {
+      crit: formatNumber(a.maxCrit),
+      deepest: t('ui.archive.level', { n: a.deepest }),
+      focus: hours >= 10 ? `${Math.floor(hours)} h` : `${hours.toFixed(1)} h`,
+      streak: t('ui.archive.days', { n: a.bestStreak }),
+      skeletons: `${a.skeletons} / ${LAB_SKELETONS}`,
+      kills: formatNumber(a.kills),
+      ancestral: formatNumber(a.ancestralKills),
+      photos: formatNumber(a.photos),
+    }
+    for (const c of cells) c.value.textContent = values[c.key] ?? ''
+  }
+  paint()
+  return { root: sec, update }
 }
 
 /** (F6·47) «Mejor foto: ★★☆». */

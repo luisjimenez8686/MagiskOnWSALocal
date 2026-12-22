@@ -653,7 +653,7 @@ export const COMBAT = {
 export const DIFFICULTY_CURVE = {
   hpGrowth: 1.38,
   atkGrowth: 1.24,
-  biome: { fern_valley: 1, amber_canyon: 1.7, coral_lagoon: 2.6, tar_marsh: 3.4, frost_plateau: 4.4, ash_peaks: 5.6 } as Readonly<Record<string, number>>,
+  biome: { fern_valley: 1, amber_canyon: 1.7, coral_lagoon: 2.6, tar_marsh: 3.4, frost_plateau: 4.4, ash_peaks: 5.6, geothermal_rift: 7.2 } as Readonly<Record<string, number>>,
   /** Margen del Poder Recomendado sobre el estrictamente necesario contra el Jefe. */
   powerMargin: 1.2,
 } as const
@@ -666,6 +666,8 @@ export const APEX_BOSSES = {
   tar_marsh: ['suchomimus', 'postosuchus', 'spinosaurus'],
   frost_plateau: ['yutyrannus', 'nanuqsaurus', 'trex'],
   ash_peaks: ['carcharodontosaurus', 'mapusaurus', 'saurophaganax'],
+  /** (L3·27) Jefe Apex rotativo de la Sima (cambia con el nivel y con la semana ISO). */
+  geothermal_rift: ['trex', 'spinosaurus', 'giganotosaurus', 'carcharodontosaurus', 'yutyrannus', 'mapusaurus'],
 } as const
 
 /** (Fase 2) Bajas necesarias para desbloquear una especie, por rareza. */
@@ -1106,4 +1108,51 @@ export const SANCTUARY = {
   commentMin: 40,
   commentMax: 70,
   commentKeep: 5,
+} as const
+
+// ---------------------------------------------------------------- Tercera lista · Fase 4 (25–32): endgame
+/** (L3·27) Variantes Ancestrales de la Sima Geotérmica y especie migratoria (L3·29). */
+export const ANCESTRAL = {
+  hp: 1.3,
+  atk: 1.15,
+  funds: 1.6,
+  dna: 2,
+  /** Peso de aparición de la especie migratoria en la isla a la que llegó. */
+  migrantWeight: 3,
+} as const
+
+export const ENDGAME = {
+  // (25) Expedición Semanal del Archipiélago: 2 modificadores por semana ISO (lunes) y 3 premios.
+  weeklyTiers: 3,
+  /** Expediciones completadas en la reserva para abrir la semanal (o la Sima ya abierta). */
+  weeklyMinRuns: 5,
+  weeklyMedals: [3, 5, 8] as readonly number[],
+  weeklyFossils: [5, 8, 12] as readonly number[],
+  weeklyAmber: [0, 2, 5] as readonly number[],
+  // (26) Encargos de la Dra. Mar Arce: premios por hito (fondos × nivel de parque, medallas, Ámbar Puro).
+  researchFunds: 2500,
+  researchMedals: 3,
+  researchAmber: 2,
+  // (28) Árbol de Patentes: 5 rangos por rama; el rango k cuesta k patentes.
+  treeRanks: 5,
+  ecoFunds: 0.06,
+  ecoBreed: 0.08,
+  genoDna: 0.08,
+  genoMorph: 0.1,
+  expDamage: 0.05,
+  expXp: 0.06,
+  /** Reasignar fuera de la Nueva Reserva cuesta Medallas (al fundar una reserva es gratis). */
+  respecMedals: 10,
+  // (30) Récords de sector guardados (los más recientes).
+  sectorRecords: 24,
+  // (31) Tienda de Medallas de Campo.
+  shopPalette: 12,
+  shopStatue: 20,
+  shopArch: 16,
+  shopLanterns: 10,
+  shopBait: 4,
+  shopBaitLures: 2,
+  shopCatalyst: 6,
+  /** Paletas exclusivas del Guardarropa (se suman a las 8 normales). */
+  exclusivePalettes: 4,
 } as const

@@ -3,6 +3,7 @@ import type { DayPhase } from '../../game/world/DayNightSystem'
 import { fill, ooval, ostroke, otri, oval, stroke, tri } from '../sprites/hdDraw'
 import { createCanvas, ctx2d, px, type Ctx2D } from '../sprites/pixelArt'
 import { toonPass } from './toonPass'
+import { bakeRift } from './RiftBackground'
 
 /**
  * Escenarios procedurales de 3 planos (lejano, medio, suelo) por lugar y fase del día. Se hornean
@@ -10,7 +11,7 @@ import { toonPass } from './toonPass'
  * frame solo se hace drawImage. Todo vive dentro de la franja de 140 px y el cielo se desvanece a
  * alfa 0 en sus 24 px superiores.
  */
-export type Place = 'fern_valley' | 'amber_canyon' | 'tar_marsh' | 'frost_plateau' | 'coral_lagoon' | 'ash_peaks' | 'park'
+export type Place = 'fern_valley' | 'amber_canyon' | 'tar_marsh' | 'frost_plateau' | 'coral_lagoon' | 'ash_peaks' | 'geothermal_rift' | 'park'
 export const TILE_W = 480
 
 /** (F3·24) 4 planos: lejano (cielo + montes), medio, suelo y primer plano (por delante del equipo). */
@@ -682,9 +683,11 @@ function fadeTop(c: HTMLCanvasElement): void {
   ctx.restore()
 }
 
-const SEED: Readonly<Record<Place, number>> = { fern_valley: 11, amber_canyon: 23, tar_marsh: 61, frost_plateau: 71, coral_lagoon: 53, ash_peaks: 83, park: 37 }
+const SEED: Readonly<Record<Place, number>> = { fern_valley: 11, amber_canyon: 23, tar_marsh: 61, frost_plateau: 71, coral_lagoon: 53, ash_peaks: 83, geothermal_rift: 97, park: 37 }
 
 export function bakeScene(place: Place, phase: DayPhase, parkLevel = 1): SceneTiles {
+  // (L3·27) La Sima Geotérmica es subterránea: su propia caverna, sin cielo ni tinte de fase.
+  if (place === 'geothermal_rift') return bakeRift(SEED[place])
   // Cielo con degradado de la fase (y estrellas de noche).
   const far = createCanvas(TILE_W, GAME_HEIGHT)
   const fctx = ctx2d(far)

@@ -15,6 +15,7 @@ import { SpecialistPaperDollCache } from './sprites/SpecialistPaperDollCache'
 import { aviaryBackArt, aviaryFrontArt, AVIARY_H, EGG_H, EGG_W, eggArt, type EggLook, speciesScreenArt, LAB_H, labBuildingArt, podArt, PODS_W, POD_FLOOR, POD_GAP, POD_H, POD_W, SHED_H, shedArt } from './sprites/ParkBuildingArt'
 import { FESTIVAL_COLORS, type FestivalId } from '../game/park/Sanctuary'
 import { MOUNT_H, MOUNT_W, MUSEUM_H, viewfinder } from './SanctuaryArt'
+import { ARCH_H, LANTERN_H, LANTERN_W, STATUE_H, STATUE_W } from './DecorArt'
 import type { SanctuaryRenderer } from './SanctuaryRenderer'
 import { headlightBeam, roverSprite, ROVER_DOOR_Y, ROVER_SEATS, ROVER_W, submarineSprite, SUB_HULL_Y } from './sprites/VehicleArt'
 
@@ -40,6 +41,11 @@ const FONT = 'bold 10px "Courier New", monospace'
 const MUSEUM_X = 262
 /** (L3·18) Escudo de la Cúpula sobre la isla. */
 const SHIELD_W = 700
+/** (L3·31) Puestos de las decoraciones dentro de la isla. */
+const ARCH_X = 16
+const STATUE_X = 495 - STATUE_W / 2
+const LANTERN_X0 = 286
+const LANTERN_X1 = 722
 const SHIELD_H = 112
 
 /**
@@ -112,6 +118,28 @@ export class SafariRenderer {
       if (env === 'aviary') ctx.drawImage(this.aviaryBack(), x0 + AVIARY_X, GROUND_Y - AVIARY_H + 4)
       // (L3·17) Museo de Esqueletos: gran salón con los esqueletos restaurados tras sus ventanales.
       if (env === 'museum') ctx.drawImage(sanct.hall(w.museumMask), x0 + MUSEUM_X, GROUND_Y + 2 - MUSEUM_H)
+      // (L3·31) Decoraciones de la Tienda: arco en la isla del laboratorio, estatua en la primera isla
+      // terrestre y faroles ámbar a ambos lados de todas.
+      const decor = w.endgame.shop.decor
+      if (decor !== 0) {
+        const lit = phase === 'night' || phase === 'dusk'
+        if (decor & 2 && env === 'lab') ctx.drawImage(sanct.decor('arch', false, lit), x0 + ARCH_X, GROUND_Y + 2 - ARCH_H)
+        if (decor & 1 && s.isFirstLand(i)) ctx.drawImage(sanct.decor('statue', false, false), x0 + STATUE_X, GROUND_Y + 2 - STATUE_H)
+        if (decor & 4) {
+          const ln = sanct.decor('lanterns', false, lit)
+          for (let k = 0; k < 2; k++) {
+            const lx = x0 + (k === 0 ? LANTERN_X0 : LANTERN_X1)
+            if (lit) {
+              ctx.globalAlpha = 0.14 + 0.02 * Math.sin(w.time * 2 + k)
+              oval(ctx, lx + LANTERN_W / 2, GROUND_Y + 2 - LANTERN_H + 16, 30, 24, '#fbbf24')
+              ctx.globalAlpha = 0.26
+              oval(ctx, lx + LANTERN_W / 2, GROUND_Y + 2 - LANTERN_H + 16, 16, 13, '#fde68a')
+              ctx.globalAlpha = 1
+            }
+            ctx.drawImage(ln, lx, GROUND_Y + 2 - LANTERN_H)
+          }
+        }
+      }
       // (L3·18) Faroles de la Cúpula en cada isla (y su escudo cálido con mal tiempo).
       if (w.park.state.dome) {
         const lamp = sanct.lamp()

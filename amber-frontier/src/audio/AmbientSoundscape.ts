@@ -6,8 +6,8 @@ import type { BiomeId, WeatherKind } from '../game/world/biomes'
  * AudioContext y volumen propios; se silencia con el mute global y en los descansos del Pomodoro.
  * Solo trabaja cuando cambia el objetivo (se llama a 5 Hz, sin asignaciones si nada cambia).
  */
-type Layer = 'rain' | 'wind' | 'embers' | 'waves' | 'breeze'
-const LAYERS: readonly Layer[] = ['rain', 'wind', 'embers', 'waves', 'breeze']
+type Layer = 'rain' | 'wind' | 'embers' | 'waves' | 'breeze' | 'rumble'
+const LAYERS: readonly Layer[] = ['rain', 'wind', 'embers', 'waves', 'breeze', 'rumble']
 
 export interface AmbientTarget {
   /** Bioma de la expedición o 'park' en el Modo Parque. */
@@ -32,7 +32,7 @@ interface LayerNodes {
 }
 
 function mix(biome: BiomeId | 'park', weather: WeatherKind, night: boolean): Record<Layer, number> {
-  const m: Record<Layer, number> = { rain: 0, wind: 0, embers: 0, waves: 0, breeze: 0 }
+  const m: Record<Layer, number> = { rain: 0, wind: 0, embers: 0, waves: 0, breeze: 0, rumble: 0 }
   if (biome === 'fern_valley') m.breeze = 0.6
   if (biome === 'amber_canyon') {
     m.wind = 0.45
@@ -48,6 +48,11 @@ function mix(biome: BiomeId | 'park', weather: WeatherKind, night: boolean): Rec
   if (biome === 'ash_peaks') {
     m.embers = 0.6
     m.wind = 0.25
+  }
+  // (L3·27) Sima Geotérmica: retumbo grave del magma que burbujea, brasas y gotas de caverna.
+  if (biome === 'geothermal_rift') {
+    m.rumble = 0.8
+    m.embers = 0.35
   }
   if (biome === 'park') m.breeze = 0.35
   if (weather === 'rain') {
@@ -80,6 +85,9 @@ export class AmbientSoundscape {
   private readonly nodes = new Map<Layer, LayerNodes>()
   private key = ''
   private embersLevel = 0
+  private dripLevel = 0
+  private drip: GainNode | null = null
+  private dripOsc: OscillatorNode | null = null
   private silentSince = 0
 
   /** Llamar a 5 Hz. */
@@ -90,7 +98,10 @@ export class AmbientSoundscape {
       this.key = key
       this.apply(audible, t)
     }
-    if (audible) this.scheduleCrackles()
+    if (audible) {
+      this.scheduleCrackles()
+      this.scheduleDrips()
+    }
     else this.maybeSuspend()
   }
 
@@ -116,6 +127,7 @@ export class AmbientSoundscape {
       if (n) n.gain.gain.setTargetAtTime(audible ? m[layer] : 0, now, FADE_TAU)
     }
     this.embersLevel = audible ? m.embers : 0
+    this.dripLevel = audible && t.biome === 'geothermal_rift' ? 1 : 0
   }
 
   private ensure(): AudioContext | null {
@@ -178,6 +190,19 @@ export class AmbientSoundscape {
     make('embers', 'highpass', 2600, 1, 0, 0, 'freq')
     make('waves', 'lowpass', 520, 0.7, 0.09, 0.45, 'gain')
     make('breeze', 'bandpass', 900, 0.8, 0.07, 300, 'freq')
+    // (L3·27) Burbujeo de magma: ruido muy grave con modulación lenta de amplitud.
+    make('rumble', 'lowpass', 150, 1.2, 0.6, 0.5, 'gain')
+    // Gotas de caverna: un oscilador persistente con envolvente y caída de tono por gota.
+    const osc = ctx.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.value = 1400
+    const dg = ctx.createGain()
+    dg.gain.value = 0
+    osc.connect(dg)
+    dg.connect(master)
+    osc.start()
+    this.drip = dg
+    this.dripOsc = osc
     return ctx
   }
 
@@ -194,6 +219,21 @@ export class AmbientSoundscape {
       c.gain.linearRampToValueAtTime(0.9 + Math.random() * 0.6, at + 0.004)
       c.gain.exponentialRampToValueAtTime(0.001, at + 0.03 + Math.random() * 0.05)
     }
+  }
+
+  /** (L3·27) Gotas que caen en charcas de la caverna: «plink» corto con caída de tono, ~1 cada 2 s. */
+  private scheduleDrips(): void {
+    const ctx = this.ctx
+    const g = this.drip
+    const o = this.dripOsc
+    if (!ctx || !g || !o || this.dripLevel <= 0 || Math.random() > 0.1) return
+    const at = ctx.currentTime + Math.random() * 0.2
+    const f = 900 + Math.random() * 900
+    o.frequency.setValueAtTime(f, at)
+    o.frequency.exponentialRampToValueAtTime(f * 0.45, at + 0.12)
+    g.gain.setValueAtTime(0, at)
+    g.gain.linearRampToValueAtTime(0.16 + Math.random() * 0.1, at + 0.005)
+    g.gain.exponentialRampToValueAtTime(0.0008, at + 0.16)
   }
 
   /** Tras unos segundos en silencio se suspende el AudioContext (cero CPU). */

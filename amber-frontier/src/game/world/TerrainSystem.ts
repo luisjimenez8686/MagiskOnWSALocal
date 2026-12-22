@@ -27,6 +27,8 @@ const KINDS: Readonly<Record<BiomeId, readonly TerrainKind[]>> = {
   frost_plateau: ['bush', 'geyser', 'geyser'],
   coral_lagoon: ['coral'],
   ash_peaks: ['fissure', 'fissure', 'geyser', 'amber'],
+  // (L3·27) Sima: géiseres de vapor, fisuras de magma y vetas de ámbar.
+  geothermal_rift: ['geyser', 'fissure', 'amber', 'amber'],
 }
 
 /**

@@ -3,7 +3,13 @@ import { Monorail, type StallId } from '../game/park/Sanctuary'
 import type { GameWorld } from '../game/GameWorld'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { domeLampArt, domeShieldArt, museumFacadeArt, museumHallArt, museumMountArt, stallArt, tourMarkerArt, trainArt } from './SanctuaryArt'
+import { amberLanternArt, amberStatueArt, decorSmall, entranceArchArt } from './DecorArt'
 import { fill } from './sprites/hdDraw'
+
+/** (L3·31) Piezas decorativas de la Tienda y su alto en el fondo del Parque clásico (visitante = 16 px). */
+export type DecorPiece = 'statue' | 'arch' | 'lanterns'
+const DECOR_SLOT: Readonly<Record<DecorPiece, number>> = { statue: 0, arch: 1, lanterns: 2 }
+const DECOR_SMALL_H: Readonly<Record<DecorPiece, number>> = { statue: 40, arch: 50, lanterns: 27 }
 
 /**
  * (L3·17–21) Cachés y dibujo por frame del Santuario profundo. Todo lo costoso se hornea una vez por
@@ -18,6 +24,7 @@ export class SanctuaryRenderer {
   private readonly shields = new Map<number, HTMLCanvasElement>()
   private readonly trains: HTMLCanvasElement[] = []
   private readonly markers: HTMLCanvasElement[] = []
+  private readonly decors: (HTMLCanvasElement | undefined)[] = []
   private lampCanvas: HTMLCanvasElement | null = null
   private readonly mask: boolean[] = SKELETON_IDS.map(() => false)
 
@@ -80,6 +87,18 @@ export class SanctuaryRenderer {
     if (!c) {
       c = domeShieldArt(w, h)
       this.shields.set(key, c)
+    }
+    return c
+  }
+
+  /** (L3·31) Decoración comprada: `small` = tamaño de fondo del Parque clásico; `lit` = de noche. */
+  decor(id: DecorPiece, small: boolean, lit: boolean): HTMLCanvasElement {
+    const slot = DECOR_SLOT[id] * 4 + (small ? 2 : 0) + (lit ? 1 : 0)
+    let c = this.decors[slot]
+    if (!c) {
+      if (small) c = decorSmall(this.decor(id, false, lit), DECOR_SMALL_H[id])
+      else c = id === 'statue' ? amberStatueArt() : id === 'arch' ? entranceArchArt(lit) : amberLanternArt(lit)
+      this.decors[slot] = c
     }
     return c
   }

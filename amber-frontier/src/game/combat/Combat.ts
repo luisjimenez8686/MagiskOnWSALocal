@@ -1,9 +1,9 @@
-import { APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES, TACTICS } from '../config'
+import { ANCESTRAL, APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES, TACTICS } from '../config'
 import { PerfMonitor } from './PerfMonitor'
 import { ALL_SPECIES, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { appearsIn } from '../demo'
 import { SPECIALIST_IDS, specBonus, type SpecialistId, type TeamState } from '../SpecialistSystem'
-import type { PlayableBiomeId } from '../world/biomes'
+import { RIFT, type PlayableBiomeId } from '../world/biomes'
 
 /**
  * Combate automático no sangriento: el escuadrón de 4 especialistas somete dinosaurios salvajes con
@@ -163,10 +163,14 @@ export function enemyAtk(id: SpeciesId, biome: PlayableBiomeId, level: number): 
   return COMBAT.enemyAtk * Math.pow(DIFFICULTY_CURVE.atkGrowth, level - 1) * biomeMult(biome) * (COMBAT.rarityAtk[r] ?? 1)
 }
 
-/** Jefe Apex de un nivel (rota entre los del bioma). */
+/** (L3·27) Desfase semanal del Jefe Apex rotativo de la Sima (lo fija GameWorld con la semana ISO). */
+export const APEX_ROTATION = { rift: 0 }
+
+/** Jefe Apex de un nivel (rota entre los del bioma; en la Sima también rota cada semana). */
 export function apexOf(biome: PlayableBiomeId, level: number): SpeciesId {
   const list = APEX_BOSSES[biome]
-  return list[(level - 1) % list.length] ?? list[0]
+  const shift = biome === 'geothermal_rift' ? APEX_ROTATION.rift : 0
+  return list[(level - 1 + shift) % list.length] ?? list[0]
 }
 
 /** Poder Recomendado: el necesario para vencer al Jefe Apex del nivel (con margen). */
@@ -231,7 +235,9 @@ export function simulateOfflineCombat(stats: SquadStats, biome: PlayableBiomeId,
     hp += s.weight * enemyHp(s.id, biome, level)
   }
   if (total <= 0) return res
-  hp /= total
+  // (L3·27) En la Sima todos son Ancestrales: más vida, y también más botín.
+  const anc = biome === RIFT ? ANCESTRAL : null
+  hp = (hp / total) * (anc ? anc.hp : 1)
   // Se pelea a ritmo algo menor que el ideal (élites, recargas y oleadas): 85 %.
   const perKill = hp / dps + COMBAT.transition
   const kills = Math.floor((seconds / perKill) * 0.85)
@@ -245,8 +251,8 @@ export function simulateOfflineCombat(stats: SquadStats, biome: PlayableBiomeId,
     const r = RARITIES.indexOf(s.rarity)
     const rm = r === 3 ? 3 : r === 2 ? 2 : r === 1 ? 1.4 : 1
     res.defeats += n
-    res.funds += n * COMBAT.fundsBase * (1 + 0.35 * (level - 1)) * bm * rm
-    res.dna += n * COMBAT.dnaBase * rm
+    res.funds += n * COMBAT.fundsBase * (1 + 0.35 * (level - 1)) * bm * rm * (anc ? anc.funds : 1)
+    res.dna += n * COMBAT.dnaBase * rm * (anc ? anc.dna : 1)
     res.xp += n * COMBAT.xpBase * (1 + 0.3 * (level - 1))
   }
   // Ausente no se avanza de nivel (los Jefes Apex requieren estar presente).

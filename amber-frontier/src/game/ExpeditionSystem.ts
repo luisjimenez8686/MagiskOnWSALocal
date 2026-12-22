@@ -1,11 +1,11 @@
-import { BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, FIELD_SUPPLIES, PERFECT_CALM, REPUTATION, TACTICS, TEMPERAMENT, WAVE_VIEW, DESTINATION } from './config'
+import { ANCESTRAL, BAIT, CLUES, COMBAT, DIFFICULTY_CURVE, EXPEDITION, FIELD_SUPPLIES, PERFECT_CALM, REPUTATION, TACTICS, TEMPERAMENT, WAVE_VIEW, DESTINATION } from './config'
 import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, Squad, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
 import { useSupply, type SuppliesState } from './combat/FieldSupplies'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
-import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, type BodySize, type Diet, type SpeciesId } from './speciesCatalog'
+import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, type BodySize, type Diet, type SpeciesDef, type SpeciesId } from './speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from './demo'
 import { randInt, randRange, type Rng } from './types'
-import { BIOMES, isPlayableBiome, PLAYABLE_BIOMES, type PlayableBiomeId } from './world/biomes'
+import { BIOMES, isPlayableBiome, PLAYABLE_BIOMES, RIFT, type PlayableBiomeId } from './world/biomes'
 
 /**
  * Expedición de campo con combate automático por oleadas (contención no sangrienta). Cada nivel de
@@ -76,6 +76,26 @@ export interface TrailEvent {
   sporeT: number
   /** (L3·5) Dardos de Ámbar cargados contra este Jefe. */
   darted: boolean
+  /** (L3·27) Variante Ancestral (Sima Geotérmica o modificador semanal): más dura, más ADN y fondos. */
+  ancestral: boolean
+}
+
+/**
+ * (L3·25/27/29) Modificadores de la expedición que fija GameWorld cada segundo: Expedición Semanal
+ * (dieta única, Élites, dureza y botín), variantes Ancestrales y especie migratoria del día.
+ */
+export interface ExpeditionMods {
+  /** Solo aparece esta dieta (el Jefe Apex no cambia); null = todas. */
+  diet: Diet | null
+  eliteMult: number
+  enemyHpMult: number
+  enemyAtkMult: number
+  lootMult: number
+  /** Todos los enemigos son Ancestrales. */
+  ancestral: boolean
+  /** Especie migratoria del día y la isla a la que llegó (aparece ×3 allí). */
+  migrant: SpeciesId | null
+  migrantBiome: PlayableBiomeId | null
 }
 
 /** (L3·2) Maniobras Coordinadas (Definitiva Combinada). */
@@ -150,6 +170,8 @@ export interface ExpeditionState {
   momentum: number
   /** (L3·ajuste) Destino de la expedición en curso (se explora al vencer al Jefe Apex). */
   destination: DestinationKind
+  /** (L3·27) Sima Geotérmica abierta (Crónica completa o 1 Nueva Reserva); no se pierde nunca. */
+  riftOpen: boolean
 }
 
 /** (L3·ajuste) Destinos: Guarida del Apex, Hábitat del Apex y Base de investigación abandonada. */
@@ -187,7 +209,7 @@ export type ExpeditionOutcome =
   | { type: 'complete'; biome: PlayableBiomeId; level: number; funds: number; xp: number }
   // ---- combate
   | { type: 'hit'; amount: number; crit: boolean; x: number; onSquad: boolean }
-  | { type: 'defeated'; species: SpeciesId; elite: boolean; boss: boolean; rare: boolean; funds: number; dna: number; xp: number; x: number; by: SpecialistId }
+  | { type: 'defeated'; species: SpeciesId; elite: boolean; boss: boolean; rare: boolean; ancestral: boolean; funds: number; dna: number; xp: number; x: number; by: SpecialistId }
   | { type: 'ultimate'; id: SpecialistId; x: number }
   | { type: 'squadDown'; levelDown: boolean }
   | { type: 'parried'; x: number }
@@ -201,10 +223,10 @@ export type ExpeditionOutcome =
 export function newExpeditionState(): ExpeditionState {
   return {
     biome: 'fern_valley',
-    level: { fern_valley: 1, amber_canyon: 1, tar_marsh: 1, frost_plateau: 1, coral_lagoon: 1, ash_peaks: 1 },
+    level: { fern_valley: 1, amber_canyon: 1, tar_marsh: 1, frost_plateau: 1, coral_lagoon: 1, ash_peaks: 1, geothermal_rift: 1 },
     stage: 1,
     eventsDone: 0,
-    completed: { fern_valley: 0, amber_canyon: 0, tar_marsh: 0, frost_plateau: 0, coral_lagoon: 0, ash_peaks: 0 },
+    completed: { fern_valley: 0, amber_canyon: 0, tar_marsh: 0, frost_plateau: 0, coral_lagoon: 0, ash_peaks: 0, geothermal_rift: 0 },
     rescues: 0,
     bait: null,
     radar: 0,
@@ -218,6 +240,7 @@ export function newExpeditionState(): ExpeditionState {
     formation: 'balanced',
     momentum: 0,
     destination: 'cave',
+    riftOpen: false,
   }
 }
 
@@ -230,6 +253,7 @@ export function totalCompleted(s: ExpeditionState): number {
 /** Desbloqueo por expediciones o, para la Laguna, por la reputación del santuario. */
 export function isBiomeUnlocked(s: ExpeditionState, biome: PlayableBiomeId, stars = 0): boolean {
   if (!demoBiomeAllowed(biome)) return false
+  if (biome === RIFT) return s.riftOpen
   if (totalCompleted(s) >= BIOMES[biome].unlockExpeditions) return true
   return biome === 'coral_lagoon' && stars >= REPUTATION.lagoonStars
 }
@@ -247,8 +271,10 @@ export class ExpeditionSystem {
     photoTimer: 0, pose: 'idle', poseTimer: 0, flared: false, amber: false, rareVariant: false, active: false,
     hp: 1, maxHp: 1, shield: 0, maxShield: 0, atk: 1, elite: false, boss: false, affix: 'none', stun: 0, sedate: 0,
     charge: -1, chargeCd: 0, shieldCd: 0, attackT: 0, hitFlash: 0, subdue: -1, curious: 0, curiousCd: 0, perfect: false,
-    unleashed: false, ram: false, ramFollow: -1, haste: false, sporeT: 0, darted: false,
+    unleashed: false, ram: false, ramFollow: -1, haste: false, sporeT: 0, darted: false, ancestral: false,
   }
+  /** (L3·25/27/29) Modificadores activos (los rellena GameWorld; objeto reutilizado). */
+  readonly mods: ExpeditionMods = { diet: null, eliteMult: 1, enemyHpMult: 1, enemyAtkMult: 1, lootMult: 1, ancestral: false, migrant: null, migrantBiome: null }
   /** Cola de la oleada (especies); `event` es `queue[eventsDone]`. Array fijo reutilizado. */
   readonly queue: SpeciesId[] = ['triceratops', 'triceratops', 'triceratops', 'triceratops']
   queueLen = 1
@@ -520,6 +546,11 @@ export class ExpeditionSystem {
     this.walking = true
   }
 
+  /** (L3·25) Empieza la expedición de cero en la isla actual (al activar la semanal). */
+  restart(): void {
+    this.restartWave(true)
+  }
+
   /** Las pistas se desplazan con el mundo y aparecen cada cierta distancia. */
   private scrollClues(step: number): void {
     for (const c of this.clues) {
@@ -549,7 +580,7 @@ export class ExpeditionSystem {
     this.queueLen = Math.min(MAX_QUEUE, enemiesInWave(this.level))
     // (L3·5) Señuelo Acústico: +15 % de aparición de Élites.
     const lure = this.supplies !== null && this.supplies.lure > 0 ? 1 + FIELD_SUPPLIES.lure.effect : 1
-    const chance = (COMBAT.eliteChance[this.state.stage - 1] ?? 0) * lure
+    const chance = Math.min(0.9, (COMBAT.eliteChance[this.state.stage - 1] ?? 0) * lure * this.mods.eliteMult)
     for (let i = 0; i < this.queueLen; i++) {
       this.queue[i] = this.rollSpecies()
       const elite = this.rng() < chance
@@ -610,11 +641,13 @@ export class ExpeditionSystem {
     e.haste = this.packNext
     this.packNext = false
     e.sporeT = TACTICS.sporesEvery * 0.5
+    e.ancestral = this.isAncestral
     e.darted = e.boss && this.supplies !== null && useSupply(this.supplies, 'darts')
     this.squad.camouflaged = e.affix === 'chameleon'
     this.squad.slowed = false
-    const hpMult = e.boss ? COMBAT.bossHp : e.elite ? COMBAT.eliteHp : 1
-    const atkMult = e.boss ? COMBAT.bossAtk : e.elite ? COMBAT.eliteAtk : 1
+    const anc = e.ancestral ? ANCESTRAL : null
+    const hpMult = (e.boss ? COMBAT.bossHp : e.elite ? COMBAT.eliteHp : 1) * this.mods.enemyHpMult * (anc ? anc.hp : 1)
+    const atkMult = (e.boss ? COMBAT.bossAtk : e.elite ? COMBAT.eliteAtk : 1) * this.mods.enemyAtkMult * (anc ? anc.atk : 1)
     e.maxHp = Math.round(enemyHp(id, s.biome, level) * hpMult)
     e.hp = Math.max(1, e.maxHp - Math.round(this.splashNext))
     this.splashNext = 0
@@ -653,26 +686,55 @@ export class ExpeditionSystem {
     return this.teamFrontX + STOP_GAP[SPECIES[e.species].size] * (e.boss ? 1.2 : e.elite ? 1.1 : 1)
   }
 
+  /** (L3·27) Los enemigos de la Sima (o con el modificador semanal) son Ancestrales. */
+  get isAncestral(): boolean {
+    return this.state.biome === RIFT || this.mods.ancestral
+  }
+
   /** Peso de aparición con el cebo aplicado (+30 % a las dietas que atrae). */
   private weightOf(id: SpeciesId): number {
     const d = SPECIES[id]
+    // (L3·25) Modificador semanal de dieta única: el resto no aparece (salvo que no quede ninguna).
+    if (this.mods.diet !== null && d.diet !== this.mods.diet && this.dietOk) return 0
+    // (L3·29) Especie migratoria del día: ×3 en la isla a la que llegó.
+    const mig = this.mods.migrant === id && this.mods.migrantBiome === this.state.biome ? ANCESTRAL.migrantWeight : 1
+    return this.baitWeight(id, d) * mig
+  }
+
+  /** (L3·29) ¿Puede aparecer aquí? Las del bioma y la especie migratoria del día en su isla de llegada. */
+  private here(s: SpeciesDef): boolean {
+    return appearsIn(s, this.state.biome) || (this.mods.migrant === s.id && this.mods.migrantBiome === this.state.biome)
+  }
+
+  /** ¿Hay alguna especie de la dieta del modificador en este bioma? (si no, se ignora). */
+  private get dietAvailable(): boolean {
+    const diet = this.mods.diet
+    if (diet === null) return false
+    for (const s of ALL_SPECIES) if (s.diet === diet && this.here(s)) return true
+    return false
+  }
+
+  private baitWeight(id: SpeciesId, d: (typeof SPECIES)[SpeciesId]): number {
     const bait = this.state.bait
     if (bait === 'resin') return this.undiscovered !== null && this.undiscovered(id) ? d.weight * (1 + BAIT.bonus) : d.weight
     return bait !== null && BAIT_DIETS[bait].includes(d.diet) ? d.weight * (1 + BAIT.bonus) : d.weight
   }
 
+  /** Calculado una vez por tirada (no por especie). */
+  private dietOk = false
+
   private rollSpecies(): SpeciesId {
-    const biome = this.state.biome
+    this.dietOk = this.dietAvailable
     let total = 0
     let first: SpeciesId = 'triceratops'
     for (const s of ALL_SPECIES) {
-      if (!appearsIn(s, biome)) continue
+      if (!this.here(s)) continue
       if (total === 0) first = s.id
       total += this.weightOf(s.id)
     }
     let r = this.rng() * total
     for (const s of ALL_SPECIES) {
-      if (!appearsIn(s, biome)) continue
+      if (!this.here(s)) continue
       r -= this.weightOf(s.id)
       if (r <= 0) return s.id
     }
@@ -682,10 +744,10 @@ export class ExpeditionSystem {
   /** Una especie rara o legendaria del bioma al azar (lo que revela el radar). */
   private rareSpecies(): SpeciesId {
     let n = 0
-    for (const s of ALL_SPECIES) if (appearsIn(s, this.state.biome) && RARITIES.indexOf(s.rarity) >= 2) n++
+    for (const s of ALL_SPECIES) if (this.here(s) && RARITIES.indexOf(s.rarity) >= 2) n++
     let k = randInt(this.rng, 0, Math.max(0, n - 1))
     for (const s of ALL_SPECIES) {
-      if (!appearsIn(s, this.state.biome) || RARITIES.indexOf(s.rarity) < 2) continue
+      if (!this.here(s) || RARITIES.indexOf(s.rarity) < 2) continue
       if (k-- === 0) return s.id
     }
     return this.rarestSpecies()
@@ -694,7 +756,7 @@ export class ExpeditionSystem {
   private rarestSpecies(): SpeciesId {
     let best: SpeciesId = this.rollSpecies()
     let w = Infinity
-    for (const s of ALL_SPECIES) if (appearsIn(s, this.state.biome) && s.weight < w) { w = s.weight; best = s.id }
+    for (const s of ALL_SPECIES) if (this.here(s) && s.weight < w) { w = s.weight; best = s.id }
     return best
   }
 
@@ -951,12 +1013,14 @@ export class ExpeditionSystem {
     const r = rarityMult(e.species)
     const mult = e.boss ? 6 : e.elite ? COMBAT.eliteFunds : 1
     const bm = DIFFICULTY_CURVE.biome[s.biome] ?? 1
-    const funds = Math.round(COMBAT.fundsBase * (1 + 0.35 * (level - 1)) * bm * r * mult * (1 + COMBAT.photoFunds) * (sq.strobe > 0 ? COMBAT.ultStrobeFunds : 1))
-    const dna = Math.max(1, Math.round(COMBAT.dnaBase * r * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (1 + COMBAT.paleoDna) * (sq.doubleDna ? 2 : 1)))
+    // (L3·25/27) Botín del modificador semanal y de las variantes Ancestrales.
+    const loot = this.mods.lootMult * (e.ancestral ? ANCESTRAL.funds : 1)
+    const funds = Math.round(COMBAT.fundsBase * (1 + 0.35 * (level - 1)) * bm * r * mult * (1 + COMBAT.photoFunds) * (sq.strobe > 0 ? COMBAT.ultStrobeFunds : 1) * loot)
+    const dna = Math.max(1, Math.round(COMBAT.dnaBase * r * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (1 + COMBAT.paleoDna) * (sq.doubleDna ? 2 : 1) * (e.ancestral ? ANCESTRAL.dna : 1) * this.mods.lootMult))
     const xp = Math.round(COMBAT.xpBase * (1 + 0.3 * (level - 1)) * (e.boss ? 5 : e.elite ? 2 : 1))
     const x = Math.round(e.x)
     if (e.affix === 'pack_call') this.packNext = true
-    this.out.push({ type: 'defeated', species: e.species, elite: e.elite, boss: e.boss, rare: e.rareVariant, funds, dna, xp, x, by: this.lastHit })
+    this.out.push({ type: 'defeated', species: e.species, elite: e.elite, boss: e.boss, rare: e.rareVariant, ancestral: e.ancestral, funds, dna, xp, x, by: this.lastHit })
     if (e.boss && this.rng() < 0.25) this.out.push({ type: 'egg', species: e.species, x })
   }
 
@@ -1083,6 +1147,7 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.formation = isFormation(o['formation']) ? o['formation'] : 'balanced'
   base.momentum = posInt(o['momentum'], 0, 0, TACTICS.momentumMax)
   base.destination = isDestinationKind(o['destination']) ? o['destination'] : 'cave'
+  base.riftOpen = o['riftOpen'] === true
   // v2: cebo, radar y silueta revelada (las partidas v1 empiezan sin ellos).
   base.bait = isBaitId(o['bait']) ? o['bait'] : null
   base.radar = posInt(o['radar'], 0, 0, 99)

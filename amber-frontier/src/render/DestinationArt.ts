@@ -31,6 +31,8 @@ const PALETTE: Readonly<Record<PlayableBiomeId, BiomePalette>> = {
   frost_plateau: { rock: '#7d8a99', light: '#c4d2e0', dark: '#4c5766', leaf: '#2f5d4a', leafLight: '#4d8a6a', dirt: '#6b6258', dirtLight: '#8f877b' },
   coral_lagoon: { rock: '#6a7f8f', light: '#93b6c3', dark: '#3d4c57', leaf: '#3f8f6a', leafLight: '#6cc08f', dirt: '#8a7a5c', dirtLight: '#b3a27a' },
   ash_peaks: { rock: '#4a4040', light: '#6e605c', dark: '#251f1f', leaf: '#6b4f2a', leafLight: '#8f6d3a', dirt: '#3d3330', dirtLight: '#5a4b45' },
+  // (L3·27) Sima: roca violácea, «hojas» de hongos bioluminiscentes cian.
+  geothermal_rift: { rock: '#3b3150', light: '#5b4f78', dark: '#1a1424', leaf: '#0e7490', leafLight: '#22d3ee', dirt: '#2a2238', dirtLight: '#4a3f5e' },
 }
 
 const W = DESTINATION.width
@@ -242,10 +244,20 @@ function cave(g: Ctx, p: BiomePalette, biome: PlayableBiomeId, explored: boolean
     oval(g, 226, 34, 34, 5, '#f8fafc')
     oval(g, 66, 46, 30, 4, '#f8fafc')
     for (let i = 0; i < 7; i++) tri(g, 126 + i * 7, 18, 130 + i * 7, 18, 128 + i * 7, 26 + (i % 3) * 3, '#e0f2fe')
-  } else if (biome === 'ash_peaks') {
+  } else if (biome === 'ash_peaks' || biome === 'geothermal_rift') {
     for (const [x0, y0, x1, y1] of [[96, 40, 108, 70], [190, 50, 204, 82], [60, 70, 70, 96]] as const) {
       stroke(g, x0, y0, x1, y1, 2, '#c2410c')
       stroke(g, x0, y0, x1, y1, 1, '#fbbf24')
+    }
+    if (biome === 'geothermal_rift') {
+      // Racimos de hongos bioluminiscentes en las repisas y gotas de vapor.
+      for (const [x, y, c] of [[124, 16, '#22d3ee'], [138, 12, '#a78bfa'], [226, 38, '#22d3ee'], [62, 50, '#a78bfa'], [74, 48, '#22d3ee']] as const) {
+        g.globalAlpha = 0.35
+        oval(g, x, y - 2, 7, 5, c)
+        g.globalAlpha = 1
+        fill(g, x, y - 1, 1, 4, '#e0f2fe')
+        oval(g, x, y - 2, 3, 2, c)
+      }
     }
   } else {
     oval(g, 132, 12, 26, 5, p.leaf)

@@ -75,7 +75,7 @@
 .tablet[hidden] { display: none; }
 .tablet-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 2px; color: var(--amber); font-weight: bold; }
 .tablet-title { flex: 1; }
-.tablet-close { border-color: #6b7c75; color: var(--ink); font: bold 13px var(--font); line-height: 1; padding: 1px 6px; }
+.tablet-close { background: var(--slate-3); border: 1px solid #6b7c75; border-radius: 3px; cursor: pointer; color: var(--ink); font: bold 13px var(--font); line-height: 1; padding: 1px 6px; }
 .tablet-tabs { display: flex; gap: 2px; padding: 2px 6px; border-bottom: 1px solid #0b1210; }
 .tablet-tab {
   flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px;
@@ -224,3 +224,32 @@ html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--str
 .tb-comment-by { color: #fde68a; font-weight: bold; }
 .tb-row[hidden], .tb-small[hidden] { display: none; }
 .tb-toggle[hidden] { display: none; }
+
+/* (L3·25) Expedición Semanal. */
+.tb-mod { color: #7dd3fc; border-color: #0369a1; }
+.tb-tiers { flex-wrap: wrap; }
+.tb-tier { flex: 1; min-width: 90px; text-align: center; padding: 2px 3px; background: var(--slate-2); border: 1px solid #3d4f49; border-radius: 3px; color: var(--muted); font-size: 9px; }
+.tb-tier.done { color: #14532d; background: #86efac; border-color: #22c55e; }
+.tb-weekly-on > .tb-section-title { color: #38bdf8; }
+.tb-migration { background: rgba(253, 224, 71, 0.08); border-left: 2px solid #fde047; padding: 2px 4px; }
+.tb-record { color: #67e8f9; }
+.tb-record.tb-muted { color: var(--muted); font-weight: normal; }
+.tb-secret { border-color: #7c3aed; }
+/* (L3·26) Encargos de la Dra. Mar Arce. */
+.tb-quote { color: #cfc8ad; font-style: italic; border-left: 2px solid #f0abfc; padding-left: 5px; }
+.tb-research.done { border-color: #f0abfc; }
+/* (L3·31) Tienda de Medallas. */
+.tb-shop { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.tb-shop-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 4px; background: var(--slate-2); border: 1px solid #0b1210; border-radius: 3px; }
+.tb-shop-item > .tb-muted { flex: 1; }
+.tb-shop-item > .tb-btn { justify-content: center; }
+.tb-shop-item.owned { border-color: #22c55e; }
+.tb-swatch-static { display: inline-block; flex: none; box-sizing: border-box; border-width: 3px; cursor: default; }
+/* (L3·28) Árbol de Patentes Genéticas. */
+.tb-pips { display: flex; gap: 3px; }
+.tb-pip { width: 18px; height: 6px; background: #0b1210; border: 1px solid #3d4f49; border-radius: 2px; }
+.tb-pip.on { background: #c084fc; border-color: #e9d5ff; }
+/* (L3·32) Archivo de Récords Históricos. */
+.tb-archive { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.tb-archive-cell { text-align: center; padding: 4px 2px; background: var(--slate-2); border: 1px solid #0b1210; border-radius: 3px; min-width: 0; }
+.tb-archive-value { color: var(--amber); font-weight: bold; font-size: 12px; }

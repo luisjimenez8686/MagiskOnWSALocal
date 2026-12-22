@@ -38,7 +38,16 @@ import { ALL_SPECIES, perSpecies, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, 
 import { pointInRect, type Rect, type Rng } from './types'
 import { BIOME_IDS, BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
-import { newWardrobe, PALETTE_COUNT, palettesUnlocked, type WardrobeState } from './progression/Wardrobe'
+import { newWardrobe, PALETTE_COUNT, palettesUnlocked, TOTAL_PALETTES, type WardrobeState } from './progression/Wardrobe'
+import { APEX_ROTATION } from './combat/Combat'
+import { APEX_BOSSES, ENDGAME } from './config'
+import {
+  clock, effectiveDay, migrationFor, newEndgame, noteRecord, owned, PATENT_BRANCHES, patentsSpent, rankCost, recordOf, shopPrice, treeBonus,
+  weekdayOf, weeklyBiome, weeklyEffect, weeklyPlan, weeklyReward, weekOfDay, type EndgameState, type Migration, type PatentBranch, type SectorRecord,
+  type ShopItem, type TreeBonus, type WeeklyEffect, type WeeklyPlan,
+} from './endgame/Endgame'
+import { RESEARCH_COUNT, researchReward, researchView, type ResearchCtx, type ResearchView } from './endgame/Research'
+import { BASE_BIOMES, RIFT, type BaseBiomeId } from './world/biomes'
 import { AtlasSystem, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
@@ -54,6 +63,9 @@ import { fenceMaterials, newResourceState, parkMaterials, type ResourceState } f
 import { newUniqueState, UNIQUE_TIER_COLOR, UniqueSystem, type UniqueSource } from './progression/UniqueSystem'
 
 export type GameMode = 'expedition' | 'park'
+
+/** (L3·25) Clima único con Niebla Perpetua. */
+const FOG_ONLY: readonly WeatherKind[] = ['fog']
 
 /** Caja de clic de un dinosaurio según su tamaño (px en pantalla, a escala de personaje). */
 export const DINO_BOX: Readonly<Record<BodySize, { readonly w: number; readonly h: number }>> = {
@@ -71,7 +83,7 @@ export const TANK_SWIM_ALTITUDE = 24
 
 function ambientFor(mode: GameMode, biome: PlayableBiomeId): AmbientKind {
   if (mode === 'park') return 'butterflies'
-  return biome === 'amber_canyon' ? 'dust' : biome === 'coral_lagoon' ? 'bubbles' : biome === 'frost_plateau' ? 'snow' : biome === 'ash_peaks' ? 'embers' : 'spores'
+  return biome === 'amber_canyon' ? 'dust' : biome === 'coral_lagoon' ? 'bubbles' : biome === 'frost_plateau' ? 'snow' : biome === 'ash_peaks' || biome === 'geothermal_rift' ? 'embers' : 'spores'
 }
 
 export type BuyResult = 'ok' | 'funds' | 'max' | 'locked' | 'materials'
@@ -183,6 +195,22 @@ export class GameWorld {
   /** (F6·48) Segundos de actividad continua y si el flujo está activo (+20 % fondos y XP). */
   flowSeconds = 0
   flowActive = false
+  /** (L3·25–32) Endgame del archipiélago (sobrevive a la Nueva Reserva salvo la semanal en curso). */
+  endgame: EndgameState = newEndgame()
+  /** (L3·25) Plan de la semana en curso y (L3·29) migración del día (se recalculan al cambiar). */
+  weekly: WeeklyPlan = weeklyPlan(0)
+  migration: Migration = migrationFor(0)
+  private readonly weeklyFx: WeeklyEffect = { diet: null, eliteMult: 1, enemyHpMult: 1, enemyAtkMult: 1, lootMult: 1, ancestral: false, fog: false }
+  private readonly treeFx: TreeBonus = { funds: 0, breed: 0, dna: 0, morph: 0, damage: 0, xp: 0 }
+  private readonly researchCtx: ResearchCtx = {
+    alphaRain: 0, abyssKills: 0, skeletons: 0, deepest: 0, riftRuns: 0, ancestralKills: 0, fullWeeks: 0, migrantKills: 0,
+    morphs: 0, parkLevel: 1, patentsInvested: 0, bestSectorLevel: 0, weeklyClears: 0,
+  }
+  private readonly researchBuf: ResearchView = { id: 'alpha_rain', value: 0, target: 1, ready: false }
+  /** Hito de Mar Arce ya avisado como listo (para avisar una sola vez). */
+  private researchToasted = -1
+  /** (L3·30) Segundos de la expedición en curso en el nivel actual (récord de tiempo del sector). */
+  levelTime = 0
   /** (L2·5) Fosa Abisal activa (Laguna avanzada de noche). */
   abyss = false
   /** (L2·7) Estación del parque (mes real). */
@@ -286,7 +314,10 @@ export class GameWorld {
   }
 
   private weatherOptions(): readonly WeatherKind[] {
-    return this.mode === 'park' ? BIOMES.fern_valley.weathers : BIOMES[this.expedition.biome].weathers
+    if (this.mode === 'park') return BIOMES.fern_valley.weathers
+    // (L3·25) Niebla Perpetua de la Expedición Semanal.
+    if (this.weeklyInPlay && this.weeklyFx.fog) return FOG_ONLY
+    return BIOMES[this.expedition.biome].weathers
   }
 
   // ---------------------------------------------------------------- simulación
@@ -310,7 +341,7 @@ export class GameWorld {
     const pb = this.park.getParkCombatBonuses()
     this.uniques.applyCombat(pb)
     // (L3·9) Esqueletos completos de ataque.
-    pb.atk += this.lab.skeletonBonus('atk')
+    pb.atk += this.lab.skeletonBonus('atk') + this.treeFx.damage
     this.squadBuffs.formation = this.expedition.state.formation
     this.squadBuffs.momentum = this.expedition.state.momentum
     computeSquad(this.team.state, pb, this.squadBuffs, sq.stats)
@@ -450,7 +481,7 @@ export class GameWorld {
 
   /** (11) Patentes Genéticas: +5 % de fondos cada una. */
   get patentMult(): number {
-    return 1 + PRESTIGE.fundsPerPatent * this.prestige.patents
+    return (1 + PRESTIGE.fundsPerPatent * this.prestige.patents) * (1 + this.treeFx.funds)
   }
 
   get stars(): number {
@@ -478,6 +509,7 @@ export class GameWorld {
     if (this.expedition.hasEvent && this.expedition.event.kind === 'encounter' && this.expedition.event.active) this.eat(dt)
     const scrolled = this.expedition.distance - before
     if (scrolled > 0) this.explore(scrolled)
+    this.levelTime += dt
     if (this.mode === 'expedition') this.terrain.update(dt, Math.max(0, scrolled), this.expedition.width, this.expedition.biome, this.weather.raining || (this.weather.enabled && this.weather.kind === 'storm'))
     if (this.mode === 'expedition' && scrolled > 0) {
       this.particles.scroll(scrolled)
@@ -578,6 +610,7 @@ export class GameWorld {
     }
     if (this.routine.ensureDay(dateKey(new Date(now)))) this.events.push({ type: 'progressChanged' })
     this.atlasSecond()
+    this.endgameSecond(now)
     this.vehicleSecond()
     this.labSecond()
     this.banterSecond()
@@ -741,6 +774,10 @@ export class GameWorld {
     this.park.markRosterDirty()
     this.incubator.state = newIncubatorState()
     this.atlas.resetForPrestige()
+    // (L3·27/28) La Sima sigue abierta y el Árbol de Patentes se puede reasignar gratis.
+    this.expedition.state.riftOpen = true
+    this.endgame.tree.freeRespec = true
+    this.endgame.weekly.active = false
     this.applyWeatherFx()
     computeReputation(this.park, this.album.state, this.reputation)
     this.toasts.push(t('toast.newReserve', { n: this.prestige.count }), t('toast.patents', { n: gained }), '#c084fc', 7)
@@ -831,6 +868,10 @@ export class GameWorld {
           const value = Math.round(o.value * (1 + this.streak.bonus) * bright * (1 + PHOTO_STARS.bonusPerStar * (stars - 1)))
           this.earn(value)
           const isNew = this.album.photo(o.species, value, moment, stars)
+          // (L3·26/32) Archivo y encargo de Mar Arce: un Alfa (Élite o Apex) fotografiado bajo la lluvia.
+          this.endgame.archive.photos++
+          const ev = this.expedition.event
+          if (this.weather.raining && (ev.elite || ev.boss)) this.endgame.counters.alphaRain++
           this.contracts.add('photo')
           this.daily('photo', 1)
           this.onboard('clue')
@@ -867,6 +908,7 @@ export class GameWorld {
           this.events.push({ type: 'progressChanged' })
           break
         case 'hit': {
+          if (o.crit && !o.onSquad && o.amount > this.endgame.archive.maxCrit) this.endgame.archive.maxCrit = Math.round(o.amount)
           if (show && (o.crit || o.onSquad || o.amount >= 10)) {
             const y = o.onSquad ? GROUND_Y - 62 : GROUND_Y - 58 - (this.time * 37 % 14)
             this.floats.spawn(formatNumber(o.amount), o.x + (o.onSquad ? 0 : (this.time * 53 % 20) - 10), y, o.onSquad ? '#f87171' : o.crit ? '#fde047' : '#f8fafc', o.crit)
@@ -911,6 +953,7 @@ export class GameWorld {
           this.addDefeats(o.species, defeatValue(o.elite, o.boss), o.rare, o.x, show, true)
           this.rollUnique(o.boss ? 'boss' : o.elite ? 'elite' : 'normal', o.x, show)
           if (o.boss) this.rollSkeleton(LAB.skeletonChance.boss, o.x, show)
+          this.noteDefeat(o.species, o.ancestral)
           this.events.push({ type: 'coin' })
           break
         }
@@ -993,6 +1036,7 @@ export class GameWorld {
           this.earn(o.funds)
           this.teamXp(o.xp)
           this.toasts.push(t('toast.expeditionDone', { biome: BIOMES[o.biome].name, level: o.level }), t('toast.expeditionReward', { n: formatNumber(o.funds) }), '#a3e635', 5)
+          this.onLevelComplete(o.biome, o.level)
           if (o.biome === 'fern_valley' && this.expedition.state.completed.fern_valley === 1) {
             this.toasts.push(t('toast.biomeUnlocked'), BIOMES.amber_canyon.name, '#fb923c', 6)
           }
@@ -1239,7 +1283,7 @@ export class GameWorld {
 
   /** (16) Tirada de morfo (más probable con pureza genómica del 25 %). */
   private rollMorph(id: SpeciesId, catalyst = false): MorphId {
-    const chance = MORPHS.chance * (this.genome.purity(id) >= MORPHS.purityTier ? MORPHS.purityMult : 1) * (catalyst ? LAB.catalystMult : 1)
+    const chance = MORPHS.chance * (this.genome.purity(id) >= MORPHS.purityTier ? MORPHS.purityMult : 1) * (catalyst ? LAB.catalystMult : 1) * (1 + this.treeFx.morph)
     if (this.rng() >= chance) return 'normal'
     // (L3·11) Con catalizador, el morfo sale entre los que aún faltan en el Álbum.
     const seen = this.album.state.entries[id].morphs
@@ -1384,6 +1428,10 @@ export class GameWorld {
     if (this.festival === 'aurora') fx.xp += SANCTUARY.festivalAurora
     // (L3·9/15/16) Esqueletos de ADN, impulso del micro-ámbar y suerte de las inclusiones.
     fx.dna += this.lab.skeletonBonus('dna') + this.lab.sampleDna
+    // (L3·28) Árbol de Patentes: Genómica (+ADN) y Expedición (+XP).
+    treeBonus(this.endgame.tree, this.treeFx)
+    fx.dna += this.treeFx.dna
+    fx.xp += this.treeFx.xp
     fx.luck += this.lab.inclusionCount * LAB.inclusionLuck
     this.park.welfareBonus = d === 'conservation' ? ATLAS.decisionWelfare : 0
     this.squadBuffs.weatherAtk = fx.atk
@@ -1509,6 +1557,7 @@ export class GameWorld {
     const sec = seededSector(code)
     if (!isBiomeUnlocked(this.expedition.state, sec.biome, this.stars)) return 'locked'
     this.atlas.startSector(code)
+    this.levelTime = 0
     if (this.expedition.biome !== sec.biome) this.setBiome(sec.biome)
     this.applyWeatherFx()
     this.toasts.push(sectorCodeText(code), t(`sector.mod.${sec.mod}` as TranslationKey), '#67e8f9', 6)
@@ -1519,6 +1568,317 @@ export class GameWorld {
   /** Código aleatorio para un sector nuevo. */
   randomSectorCode(): number {
     return Math.floor(this.rng() * 10000)
+  }
+
+  // ---------------------------------------------------------------- (L3·25–32) Endgame del archipiélago
+
+  /** 1 Hz: calendario (anti-retroceso), semana, migración, Sima, encargos, archivo y modificadores. */
+  private endgameSecond(now: number): void {
+    const eg = this.endgame
+    const day = effectiveDay(eg, now)
+    const week = weekOfDay(day)
+    if (this.weekly.week !== week) this.weekly = weeklyPlan(week)
+    if (eg.weekly.week !== week) {
+      const fresh = eg.weekly.week !== 0
+      eg.weekly.week = week
+      eg.weekly.clears = 0
+      eg.weekly.active = false
+      if (fresh && this.weeklyAvailable) this.toasts.push(t('toast.weeklyNew'), this.weeklyModsText(), '#38bdf8', 6)
+    }
+    if (this.migration.day !== day) {
+      const first = this.migration.day !== 0
+      this.migration = migrationFor(day)
+      if (first) this.toasts.push(t('toast.migration'), this.migrationText(), '#fde047', 6)
+    }
+    // (27) El Jefe Apex rotativo de la Sima cambia cada semana.
+    APEX_ROTATION.rift = week % APEX_BOSSES.geothermal_rift.length
+    // (27) Sima Geotérmica: Crónica completa o 1 Nueva Reserva.
+    const opens = this.chronicleComplete || this.prestige.count >= 1
+    if (opens && !this.expedition.state.riftOpen) {
+      this.expedition.state.riftOpen = true
+      this.toasts.push(t('toast.biomeUnlocked'), BIOMES.geothermal_rift.name, '#22d3ee', 8)
+      this.events.push({ type: 'progressChanged' })
+    }
+    // (26) Encargos de la Dra. Mar Arce tras la Crónica.
+    if (opens && !eg.research.unlocked) {
+      eg.research.unlocked = true
+      this.toasts.push(t('toast.researchOpen'), t('toast.researchOpenText'), '#f0abfc', 8)
+    }
+    const v = this.researchNow()
+    if (v && v.ready && this.researchToasted !== eg.research.step) {
+      this.researchToasted = eg.research.step
+      this.toasts.push(t('toast.researchReady'), t(`research.${v.id}.title` as TranslationKey), '#f0abfc', 6)
+      this.events.push({ type: 'progressChanged' })
+    }
+    // (32) Archivo de Récords Históricos.
+    const a = eg.archive
+    for (const b of BIOME_IDS) a.deepest = Math.max(a.deepest, this.expedition.state.level[b] - 1)
+    a.bestStreak = Math.max(a.bestStreak, this.streak.state.longest)
+    a.skeletons = Math.max(a.skeletons, this.lab.completeCount)
+    if (this.pomodoro.isFocus) a.focusSeconds++
+    // (30) Récord de nivel del sector activo en su bioma.
+    const sec = this.atlas.activeSector()
+    if (sec && sec.biome === this.expedition.biome) noteRecord(eg.records, this.atlas.state.sectorCode, this.expedition.level - 1, 0)
+    this.applyEndgameMods()
+  }
+
+  /** Vuelca a la expedición los modificadores de la semanal, la migración del día y el Árbol. */
+  private applyEndgameMods(): void {
+    const m = this.expedition.mods
+    if (this.weeklyInPlay) weeklyEffect(this.weekly.mods, this.weeklyFx)
+    else weeklyEffect([], this.weeklyFx)
+    const w = this.weeklyFx
+    m.diet = w.diet
+    m.eliteMult = w.eliteMult
+    m.enemyHpMult = w.enemyHpMult
+    m.enemyAtkMult = w.enemyAtkMult
+    m.lootMult = w.lootMult
+    m.ancestral = w.ancestral
+    m.migrant = DEMO_MODE ? null : this.migration.species
+    m.migrantBiome = this.migration.to
+    treeBonus(this.endgame.tree, this.treeFx)
+    if (w.fog && this.weather.enabled && this.weather.kind !== 'fog') this.weather.sanitize(this.weatherOptions())
+  }
+
+  /** Cuenta una baja para el Archivo y los encargos (Fosa Abisal, Ancestrales, migratoria). */
+  private noteDefeat(species: SpeciesId, ancestral: boolean): void {
+    const eg = this.endgame
+    eg.archive.kills++
+    if (ancestral) eg.archive.ancestralKills++
+    if (this.abyss) eg.counters.abyssKills++
+    if (species === this.migration.species && this.expedition.biome === this.migration.to) eg.counters.migrantKills++
+  }
+
+  /** Jefe Apex vencido: semanal (premios por tramo) y récord de tiempo del sector. */
+  private onLevelComplete(biome: PlayableBiomeId, level: number): void {
+    const eg = this.endgame
+    const sec = this.atlas.activeSector()
+    if (sec && sec.biome === biome && noteRecord(eg.records, this.atlas.state.sectorCode, level, this.levelTime)) {
+      this.toasts.push(t('toast.sectorRecord'), t('toast.sectorRecordText', { code: sectorCodeText(this.atlas.state.sectorCode), level, time: clock(this.levelTime) }), '#67e8f9', 5)
+    }
+    this.levelTime = 0
+    if (!this.weeklyInPlay || biome !== this.weeklyBiomeNow || eg.weekly.clears >= ENDGAME.weeklyTiers) return
+    eg.weekly.clears++
+    const r = weeklyReward(eg.weekly.clears)
+    this.contracts.state.medals += r.medals
+    this.contracts.state.fossils += r.fossils
+    if (r.amber > 0) this.lab.state.pureAmber = Math.min(99999, this.lab.state.pureAmber + r.amber)
+    this.toasts.push(t('toast.weeklyTier', { n: eg.weekly.clears, max: ENDGAME.weeklyTiers }), t('toast.weeklyReward', { m: r.medals, f: r.fossils, a: r.amber }), '#38bdf8', 6)
+    if (eg.weekly.clears >= ENDGAME.weeklyTiers) {
+      eg.weekly.fullWeeks++
+      eg.weekly.active = false
+      this.applyEndgameMods()
+      this.weather.sanitize(this.weatherOptions())
+    }
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (25) La Expedición Semanal se abre con 5 expediciones completadas en la reserva (o tras la Crónica). */
+  get weeklyAvailable(): boolean {
+    return !DEMO_MODE && (totalCompleted(this.expedition.state) >= ENDGAME.weeklyMinRuns || this.expedition.state.riftOpen)
+  }
+
+  /** Isla donde se juega esta semana (la sorteada o la última base abierta). */
+  get weeklyBiomeNow(): BaseBiomeId {
+    return weeklyBiome(this.weekly, (b) => isBiomeUnlocked(this.expedition.state, b, this.stars))
+  }
+
+  /** ¿La semanal está activa y la expedición va por su isla? */
+  get weeklyInPlay(): boolean {
+    return this.endgame.weekly.active && this.expedition.biome === this.weeklyBiomeNow
+  }
+
+  /** Días para el próximo lunes (1..7). */
+  get weeklyDaysLeft(): number {
+    return 7 - weekdayOf(this.endgame.maxDay)
+  }
+
+  weeklyModsText(): string {
+    return this.weekly.mods.map((m) => t(`weekly.mod.${m}` as TranslationKey)).join(' + ')
+  }
+
+  startWeekly(): boolean {
+    const w = this.endgame.weekly
+    if (!this.weeklyAvailable || w.clears >= ENDGAME.weeklyTiers) return false
+    w.active = true
+    const b = this.weeklyBiomeNow
+    this.applyEndgameMods()
+    // Se empieza desde la oleada 1: los modificadores valen para toda la expedición.
+    if (this.expedition.biome !== b) this.setBiome(b)
+    else this.expedition.restart()
+    this.levelTime = 0
+    this.applyEndgameMods()
+    this.weather.sanitize(this.weatherOptions())
+    this.applyWeatherFx()
+    this.toasts.push(t('toast.weeklyStart'), this.weeklyModsText(), '#38bdf8', 6)
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  stopWeekly(): void {
+    this.endgame.weekly.active = false
+    this.applyEndgameMods()
+    this.weather.sanitize(this.weatherOptions())
+    this.applyWeatherFx()
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (29) «Especie — de Isla a Isla». */
+  migrationText(): string {
+    const m = this.migration
+    return t('ui.migration.line', { name: SPECIES[m.species].name, from: BIOMES[m.from].name, to: BIOMES[m.to].name })
+  }
+
+  // (26) Encargos de la Dra. Mar Arce
+
+  /** Hito en curso con su progreso (null si la cadena terminó o aún no se abrió). Objeto reutilizado. */
+  researchNow(): ResearchView | null {
+    const eg = this.endgame
+    if (!eg.research.unlocked) return null
+    const c = this.researchCtx
+    c.alphaRain = eg.counters.alphaRain
+    c.abyssKills = eg.counters.abyssKills
+    c.skeletons = Math.max(this.lab.completeCount, eg.archive.skeletons)
+    c.deepest = eg.archive.deepest
+    c.riftRuns = this.expedition.state.completed.geothermal_rift
+    c.ancestralKills = eg.archive.ancestralKills
+    c.fullWeeks = eg.weekly.fullWeeks
+    c.migrantKills = eg.counters.migrantKills
+    c.morphs = this.stats.morphsSeen
+    c.parkLevel = this.park.state.level
+    c.patentsInvested = patentsSpent(eg.tree)
+    let best = 0
+    for (const r of eg.records) best = Math.max(best, r.level)
+    c.bestSectorLevel = best
+    c.weeklyClears = eg.weekly.clears
+    return researchView(eg.research.step, c, this.researchBuf)
+  }
+
+  get researchDone(): boolean {
+    return this.endgame.research.step >= RESEARCH_COUNT
+  }
+
+  claimResearch(): boolean {
+    const v = this.researchNow()
+    if (!v || !v.ready) return false
+    const step = this.endgame.research.step
+    const r = researchReward(step)
+    this.earn(r.funds)
+    this.contracts.state.medals += r.medals
+    this.lab.state.pureAmber = Math.min(99999, this.lab.state.pureAmber + r.amber)
+    this.endgame.research.step = step + 1
+    this.toasts.push(t('toast.researchDone', { n: step + 1, max: RESEARCH_COUNT }), t('toast.researchReward', { f: formatNumber(r.funds), m: r.medals, a: r.amber }), '#f0abfc', 7)
+    this.events.push({ type: 'complete' })
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  // (28) Árbol de Patentes Genéticas
+
+  get patentsFree(): number {
+    return Math.max(0, this.prestige.patents - patentsSpent(this.endgame.tree))
+  }
+
+  /** Coste del siguiente rango de una rama (0 si está al máximo). */
+  patentCost(b: PatentBranch): number {
+    const r = this.endgame.tree[b]
+    return r >= ENDGAME.treeRanks ? 0 : r + 1
+  }
+
+  investPatent(b: PatentBranch): boolean {
+    const cost = this.patentCost(b)
+    if (cost === 0 || this.patentsFree < cost) return false
+    this.endgame.tree[b]++
+    this.applyWeatherFx()
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** Reasigna todo el árbol: gratis tras fundar una Nueva Reserva; si no, cuesta Medallas. */
+  respecTree(): 'ok' | 'medals' | 'empty' {
+    const tr = this.endgame.tree
+    if (patentsSpent(tr) === 0) return 'empty'
+    if (!tr.freeRespec) {
+      if (this.contracts.state.medals < ENDGAME.respecMedals) return 'medals'
+      this.contracts.state.medals -= ENDGAME.respecMedals
+    }
+    for (const b of PATENT_BRANCHES) tr[b] = 0
+    tr.freeRespec = false
+    this.applyWeatherFx()
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  // (30) Récords de sector
+
+  sectorRecord(code: number): SectorRecord | null {
+    return recordOf(this.endgame.records, code)
+  }
+
+  /** Resumen formateado para compartir el reto de un sector (sin datos personales). */
+  sectorShareText(code: number): string {
+    const sec = seededSector(code)
+    const r = this.sectorRecord(code)
+    if (!r) return t('ui.sector.shareNew', { code: sectorCodeText(code), biome: BIOMES[sec.biome].name, mod: t(`sector.mod.${sec.mod}` as TranslationKey) })
+    return t('ui.sector.share', {
+      code: sectorCodeText(code),
+      biome: BIOMES[sec.biome].name,
+      mod: t(`sector.mod.${sec.mod}` as TranslationKey),
+      level: r.level,
+      time: r.best > 0 ? clock(r.best) : '—',
+    })
+  }
+
+  // (31) Tienda de Medallas de Campo
+
+  shopOwned(item: ShopItem): boolean {
+    return owned(this.endgame.shop, item)
+  }
+
+  buyShop(item: ShopItem): 'ok' | 'medals' | 'owned' | 'full' {
+    const shop = this.endgame.shop
+    if (owned(shop, item)) return 'owned'
+    const price = shopPrice(item)
+    if (item === 'bait' && this.supplies.lure >= FIELD_SUPPLIES.max) return 'full'
+    if (item === 'catalyst' && shop.catalysts >= 99) return 'full'
+    if (this.contracts.state.medals < price) return 'medals'
+    this.contracts.state.medals -= price
+    switch (item) {
+      case 'palette0': shop.palettes |= 1; break
+      case 'palette1': shop.palettes |= 2; break
+      case 'palette2': shop.palettes |= 4; break
+      case 'palette3': shop.palettes |= 8; break
+      case 'statue': shop.decor |= 1; break
+      case 'arch': shop.decor |= 2; break
+      case 'lanterns': shop.decor |= 4; break
+      case 'bait': this.supplies.lure = Math.min(FIELD_SUPPLIES.max, this.supplies.lure + ENDGAME.shopBaitLures); break
+      case 'catalyst': shop.catalysts++; break
+    }
+    if (item === 'statue' || item === 'arch' || item === 'lanterns') this.park.markRosterDirty()
+    this.toasts.push(t('toast.shopBought'), t(`shop.${item}.name` as TranslationKey), '#fbbf24', 4)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  /** ¿Se puede usar la paleta `p` del Guardarropa? (8 normales por progreso + 4 exclusivas compradas) */
+  paletteAvailable(p: number): boolean {
+    if (p < 0 || p >= TOTAL_PALETTES) return false
+    if (p < PALETTE_COUNT) return p < this.palettesUnlocked()
+    return (this.endgame.shop.palettes & (1 << (p - PALETTE_COUNT))) !== 0
+  }
+
+  /** Coste de patentes de un rango concreto (para la interfaz). */
+  rankCost(rank: number): number {
+    return rankCost(rank)
+  }
+
+  /** Islas base del archipiélago (para la interfaz). */
+  get baseBiomes(): readonly BaseBiomeId[] {
+    return BASE_BIOMES
+  }
+
+  get inRift(): boolean {
+    return this.expedition.biome === RIFT
   }
 
   // ---------------------------------------------------------------- (L3·9–16) Laboratorio Vivo
@@ -1560,7 +1920,7 @@ export class GameWorld {
 
   /** (9/12/16) Velocidad de la incubadora: esqueleto de incubación, inclusiones y Cámara Climática. */
   private incubatorSpeed(): number {
-    let k = 1 + this.lab.skeletonBonus('hatch') + this.lab.inclusionCount * LAB.inclusionHatch
+    let k = 1 + this.lab.skeletonBonus('hatch') + this.lab.inclusionCount * LAB.inclusionHatch + this.treeFx.breed
     if (this.chamberMatches) k += LAB.chamberBonus
     return k
   }
@@ -1954,7 +2314,14 @@ export class GameWorld {
   /** (F5·41) Guardarropa: siguiente paleta del chaleco. */
   cyclePalette(id: SpecialistId): void {
     const c = this.wardrobe[id]
-    c.palette = (c.palette + 1) % this.palettesUnlocked()
+    // (L3·31) Recorre solo las paletas disponibles (normales desbloqueadas y exclusivas compradas).
+    for (let k = 1; k <= TOTAL_PALETTES; k++) {
+      const p = (c.palette + k) % TOTAL_PALETTES
+      if (this.paletteAvailable(p)) {
+        c.palette = p
+        break
+      }
+    }
     this.events.push({ type: 'progressChanged' })
   }
 
@@ -1964,8 +2331,8 @@ export class GameWorld {
   }
 
   setPalette(id: SpecialistId, p: number): void {
-    if (p >= this.palettesUnlocked()) return
-    this.wardrobe[id].palette = Math.max(0, Math.min(PALETTE_COUNT - 1, Math.floor(p)))
+    if (!this.paletteAvailable(Math.floor(p))) return
+    this.wardrobe[id].palette = Math.max(0, Math.min(TOTAL_PALETTES - 1, Math.floor(p)))
     this.events.push({ type: 'progressChanged' })
   }
 
@@ -2109,7 +2476,12 @@ export class GameWorld {
     // (L3·11) Catalizador de Morfo: Ámbar Puro primero; si no alcanza, Fósiles. Sin pago, huevo normal.
     let catalyst = false
     if (this.lab.state.catalystNext) {
-      if (this.lab.spendAmber(LAB.catalystAmber)) catalyst = true
+      // (L3·31) Los catalizadores de la Tienda de Medallas se gastan primero.
+      const shop = this.endgame.shop
+      if (shop.catalysts > 0) {
+        shop.catalysts--
+        catalyst = true
+      } else if (this.lab.spendAmber(LAB.catalystAmber)) catalyst = true
       else if (this.contracts.spendFossils(LAB.catalystFossils)) catalyst = true
       else this.toasts.push(t('toast.catalystShort'), t('toast.catalystShortText', { a: LAB.catalystAmber, f: LAB.catalystFossils }), '#fb923c', 4)
     }
@@ -2134,6 +2506,7 @@ export class GameWorld {
       this.weather.sanitize(this.weatherOptions())
       this.applyWeatherFx()
       this.terrain.clear()
+      this.levelTime = 0
       this.events.push({ type: 'progressChanged' })
     }
     return ok
@@ -2319,6 +2692,7 @@ export class GameWorld {
       demo: DEMO_MODE,
       supplies: this.supplies,
       lab: this.lab.state,
+      endgame: this.endgame,
     }
   }
 
@@ -2349,6 +2723,7 @@ export class GameWorld {
     this.routine.state = g.routine
     this.supplies = g.supplies
     this.lab.state = g.lab
+    this.endgame = g.endgame
     // (F6·50) Partida de la demo cargada en la versión completa: se transfiere tal cual.
     if (g.demo && !DEMO_MODE && !g.routine.fromDemo) {
       this.routine.state.fromDemo = true

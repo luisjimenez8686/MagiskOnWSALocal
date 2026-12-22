@@ -12,6 +12,7 @@ export type IconId =
   | 'biome_fern' | 'biome_canyon' | 'biome_lagoon' | 'biome_soon' | 'biome_marsh' | 'biome_boreal' | 'biome_caldera'
   | 'sun' | 'rain' | 'fog' | 'ash' | 'storm' | 'aurora' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert' | 'charge'
   | 'adrenaline'
+  | 'biome_rift' | 'medal' | 'calendar' | 'migrate' | 'patent' | 'scroll'
 
 const SIZE = 16
 
@@ -228,6 +229,60 @@ const DRAW: Readonly<Record<IconId, (ctx: Ctx2D) => void>> = {
     px(ctx, 7, 5, '#fde047')
     stroke(ctx, 8, 7, 6, 12, 1, '#ea580c')
     ooval(ctx, 10, 2, 2, 1, '#a8a29e')
+  },
+  biome_rift: (ctx) => {
+    // (L3·27) Boca de caverna con estalactitas, río de magma y hongos bioluminiscentes.
+    ooval(ctx, 8, 9, 7, 6, '#2a2238', 15)
+    fill(ctx, 3, 13, 10, 2, '#1c1726')
+    for (const x of [4, 7, 10] as const) otri(ctx, x, 4, x + 1, 7, x + 2, 4, '#4a3f5e')
+    fill(ctx, 2, 14, 12, 1, '#f97316')
+    px(ctx, 6, 14, '#fde047')
+    ooval(ctx, 5, 11, 2, 1, '#22d3ee', 12)
+    fill(ctx, 5, 12, 1, 2, '#e0f2fe')
+    ooval(ctx, 11, 10, 1, 1, '#a78bfa', 11)
+    fill(ctx, 11, 11, 1, 2, '#ede9fe')
+  },
+  medal: (ctx) => {
+    // Medalla de Campo: cinta verde y disco de bronce con hoja.
+    otri(ctx, 4, 1, 7, 7, 9, 1, '#15803d')
+    otri(ctx, 7, 1, 9, 7, 12, 1, '#166534')
+    ooval(ctx, 8, 10, 5, 5, '#d97706')
+    oval(ctx, 8, 10, 3, 3, '#fbbf24')
+    fill(ctx, 8, 8, 1, 5, '#92400e')
+    px(ctx, 7, 9, '#92400e')
+    px(ctx, 9, 10, '#92400e')
+  },
+  calendar: (ctx) => {
+    // Calendario semanal con el lunes marcado.
+    orect(ctx, 2, 3, 12, 11, '#f8fafc')
+    fill(ctx, 3, 4, 10, 3, '#dc2626')
+    for (const x of [5, 10] as const) orect(ctx, x, 1, 1, 3, '#64748b')
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) fill(ctx, 3 + c * 3, 8 + r * 3, 2, 2, c === 0 && r === 0 ? '#f59e0b' : '#cbd5e1')
+  },
+  migrate: (ctx) => {
+    // Ruta migratoria: arco punteado y flecha hacia una isla.
+    ooval(ctx, 12, 13, 3, 2, '#4d7c0f', 14)
+    for (let k = 0; k < 6; k++) px(ctx, 2 + k * 2, Math.round(11 - Math.sin((k / 5) * Math.PI) * 7), '#f8fafc')
+    otri(ctx, 11, 6, 14, 9, 11, 11, '#f59e0b')
+    ooval(ctx, 3, 13, 2, 1, '#a16207', 14)
+  },
+  patent: (ctx) => {
+    // Patente Genética: sello de lacre sobre un documento con hélice.
+    orect(ctx, 2, 1, 10, 13, '#fef3c7')
+    for (let y = 3; y < 12; y++) {
+      px(ctx, 5 + Math.round(Math.sin(y * 0.9) * 2), y, '#0ea5e9')
+      px(ctx, 8 - Math.round(Math.sin(y * 0.9) * 2), y, '#22c55e')
+    }
+    ooval(ctx, 12, 12, 3, 3, '#b91c1c')
+    px(ctx, 12, 12, '#fca5a5')
+  },
+  scroll: (ctx) => {
+    // Encargo de investigación: pergamino enrollado con sello ámbar.
+    orect(ctx, 3, 3, 10, 10, '#f5e6bd')
+    ooval(ctx, 3, 8, 1, 5, '#d6b77a')
+    ooval(ctx, 13, 8, 1, 5, '#d6b77a')
+    for (const y of [5, 7, 9] as const) fill(ctx, 5, y, 6, 1, '#a16207')
+    ooval(ctx, 10, 11, 2, 2, '#f59e0b')
   },
   biome_soon: (ctx) => {
     ooval(ctx, 8, 8, 6, 6, '#334155')

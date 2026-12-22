@@ -24,7 +24,7 @@ import { ProjectilePool } from './ProjectilePool'
 import { SafariRenderer } from './SafariRenderer'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import { SpecialistPaperDollCache } from './sprites/SpecialistPaperDollCache'
-import { bakeBiomeGear, GEAR_SIZE, isGearBiome, type GearBiome } from './sprites/BiomeGearArt'
+import { bakeBiomeGear, GEAR_SIZE, gearOf, type GearBiome } from './sprites/BiomeGearArt'
 import { NightLifeRenderer } from './NightLifeRenderer'
 import { TerrainRenderer } from './TerrainRenderer'
 import { WeatherRenderer } from './WeatherRenderer'
@@ -90,7 +90,7 @@ export class Renderer {
   /** (L3·17–21) Santuario profundo: Museo, tren, puestos, Cúpula. */
   private readonly sanct = new SanctuaryRenderer()
   private readonly park = new ParkRenderer(this.sanct)
-  private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false }
+  private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false, decor: 0 }
   private readonly dolls = new SpecialistPaperDollCache()
   private readonly field = new FieldArt()
   private readonly vehicles = new FieldVehicles()
@@ -186,6 +186,7 @@ export class Renderer {
       ext.festival = w.festival
       ext.dome = w.park.state.dome
       ext.harsh = w.harshWeather
+      ext.decor = w.endgame.shop.decor
       if (scenery0 === 'full') this.park.drawBack(ctx, w.park, w.incubator, phase, w.time, width, ext)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
       this.drawPark(ctx, w)
@@ -285,7 +286,8 @@ export class Renderer {
     const we = w.worldEvents.event
     if (we.active && we.kind === 'convoy') this.field.drawWorldEvent(ctx, we, w.time, w.specialistX(order.length - 1) - 40, 0, exp.walking)
     const underwater = exp.biome === 'coral_lagoon'
-    const gear = isGearBiome(exp.biome) ? this.gear[exp.biome] : null
+    const gb = gearOf(exp.biome)
+    const gear = gb ? this.gear[gb] : null
     const nightBeams = w.dayNight.phase === 'night' && !underwater
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo (en tierra firme).
@@ -426,6 +428,7 @@ export class Renderer {
     const row = sheet.rows[anim] ?? 0
     const count = sheet.frames[anim] ?? 1
     const sx = (Math.floor(w.time * 6 + k * 2) % count) * fw
+    if (exp.isAncestral) this.ancestralAura(ctx, x, bottom, h, Math.round(fw * s), w.time + k)
     if (elite) {
       ctx.globalAlpha = 0.3 + 0.12 * Math.sin(w.time * 5 + k)
       oval(ctx, x, bottom - 2, Math.round(fw * s * 0.42), 4, '#f59e0b')
@@ -445,6 +448,25 @@ export class Renderer {
       ctx.fillText(t(key), x, ty)
       ctx.textAlign = 'left'
     }
+  }
+
+  /**
+   * (L3·27) Aura Ancestral: resplandor de magma a los pies y brasas ámbar que suben por la silueta
+   * (posición calculada con el tiempo, sin estado ni memoria).
+   */
+  private ancestralAura(ctx: CanvasRenderingContext2D, cx: number, bottom: number, h: number, wd: number, time: number): void {
+    ctx.globalAlpha = 0.3 + 0.08 * Math.sin(time * 3)
+    oval(ctx, cx, bottom - 2, Math.round(wd * 0.46), 5, '#ea580c')
+    ctx.globalAlpha = 0.42
+    oval(ctx, cx, bottom - 2, Math.round(wd * 0.3), 3, '#fbbf24')
+    for (let i = 0; i < 7; i++) {
+      const f = (time * (0.32 + (i % 3) * 0.07) + i * 0.143) % 1
+      const px0 = cx + Math.round(Math.sin(i * 2.4) * wd * 0.44 + Math.sin(time * 2 + i) * 2)
+      ctx.globalAlpha = 0.95 * (1 - f)
+      const s = i % 3 === 0 ? 3 : 2
+      fill(ctx, px0, Math.round(bottom - 4 - f * h), s, s, i % 2 ? '#fbbf24' : '#fb7185')
+    }
+    ctx.globalAlpha = 1
   }
 
   private drawEvent(ctx: CanvasRenderingContext2D, w: GameWorld, e: TrailEvent): void {
@@ -467,6 +489,7 @@ export class Renderer {
       const row = sheet.rows[anim] ?? 0
       const count = sheet.frames[anim] ?? 1
       const sx = (Math.floor(w.time * (anim === 'roar' ? 5 : 6)) % count) * fw
+      if (e.ancestral && e.subdue < 0) this.ancestralAura(ctx, Math.round(e.x), bottom, h, Math.round(fw * k), w.time)
       // Aura dorada (Élite) o carmesí (Jefe Apex) bajo el dinosaurio.
       if ((e.elite || e.boss) && e.subdue < 0) {
         ctx.globalAlpha = 0.35 + 0.15 * Math.sin(w.time * 5)

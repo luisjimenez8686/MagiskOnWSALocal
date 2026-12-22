@@ -6,8 +6,16 @@ import { t, type TranslationKey } from '../../i18n'
  * (`tar_marsh`), Bosque Boreal Cretácico (`frost_plateau`), Costa del Mar Interior (`coral_lagoon`,
  * submarina) y Caldera Volcánica (`ash_peaks`).
  */
-export const BIOME_IDS = ['fern_valley', 'amber_canyon', 'tar_marsh', 'frost_plateau', 'coral_lagoon', 'ash_peaks'] as const
+export const BIOME_IDS = ['fern_valley', 'amber_canyon', 'tar_marsh', 'frost_plateau', 'coral_lagoon', 'ash_peaks', 'geothermal_rift'] as const
 export type BiomeId = (typeof BIOME_IDS)[number]
+/**
+ * (L3·27) Los 6 biomas del archipiélago (sin la Sima Geotérmica secreta): cartografía, Crónica,
+ * sectores sembrados y migraciones solo usan estos.
+ */
+export const BASE_BIOMES = ['fern_valley', 'amber_canyon', 'tar_marsh', 'frost_plateau', 'coral_lagoon', 'ash_peaks'] as const satisfies readonly BiomeId[]
+export type BaseBiomeId = (typeof BASE_BIOMES)[number]
+/** (L3·27) 7.º bioma secreto de endgame. */
+export const RIFT: BiomeId = 'geothermal_rift'
 export const PLAYABLE_BIOMES = BIOME_IDS
 export type PlayableBiomeId = (typeof PLAYABLE_BIOMES)[number]
 
@@ -47,6 +55,9 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
   // Submarino: sin lluvia ni ceniza; la «niebla» es agua turbia. Muchos encuentros y fósiles de amonites.
   coral_lagoon: biome({ id: 'coral_lagoon', playable: true, unlockExpeditions: 4, events: { track: 1, nest: 2, fossil: 3, encounter: 5 }, weathers: ['clear', 'clear', 'fog'] }),
   // Caldera: ceniza y tormentas eléctricas; muchos fósiles y ámbar en la roca.
+  // (L3·27) Sima Geotérmica: caverna de hongos bioluminiscentes y ríos de magma; se abre con la Crónica
+  // completa o tras 1 Nueva Reserva (no por expediciones). Sin lluvia: vapor (niebla) y ceniza.
+  geothermal_rift: biome({ id: 'geothermal_rift', playable: true, unlockExpeditions: 1e9, events: { track: 2, nest: 1, fossil: 5, encounter: 5 }, weathers: ['clear', 'clear', 'fog', 'fog', 'ash'] }),
   ash_peaks: biome({ id: 'ash_peaks', playable: true, unlockExpeditions: 16, events: { track: 2, nest: 1, fossil: 4, encounter: 4 }, weathers: ['clear', 'ash', 'ash', 'storm', 'storm', 'fog'] }),
 }
 

@@ -1,8 +1,12 @@
 import { t, type TranslationKey } from '../../i18n'
-import { DESK, PRESTIGE, PRODUCTIVITY } from '../../game/config'
+import { DESK, ENDGAME, PRESTIGE, PRODUCTIVITY } from '../../game/config'
+import { PATENT_BRANCHES, SHOP_ITEMS, shopPrice, type ShopItem } from '../../game/endgame/Endgame'
+import { RESEARCH_COUNT, researchReward } from '../../game/endgame/Research'
+import { PALETTES } from '../../render/sprites/SpecialistPaperDoll'
+import { iconImg } from '../../render/IconArt'
 import { formatNumber } from '../../game/format'
 import { FOSSILS_PER_EGG } from '../../game/GameWorld'
-import { bar, button, el, section, setDisabled, setText } from '../dom'
+import { bar, button, el, section, setDisabled, setLabel, setText } from '../dom'
 import type { TabRender } from '../types'
 
 function clock(ms: number): string {
@@ -61,6 +65,26 @@ export const renderContractsTab: TabRender = (root, { world }) => {
   })
   if (r.state.tasks.length === 0) daily.append(el('div', 'tb-small tb-muted', t('ui.daily.none')))
   root.append(daily)
+
+  // (L3·26) Encargos de Investigación de la Dra. Mar Arce (15 hitos tras la Crónica).
+  const res = section(t('ui.research.title'), 'scroll')
+  const resLock = el('div', 'tb-small tb-muted', t('ui.research.locked'))
+  const resCard = el('div', 'tb-card tb-research')
+  const resBody = el('div', 'tb-grow tb-col')
+  const resStep = el('div', 'tb-small tb-muted')
+  const resTitle = el('div', 'tb-strong')
+  const resText = el('div', 'tb-small tb-quote')
+  const resProg = el('div', 'tb-small')
+  const resBar = bar('#f0abfc')
+  const resReward = el('div', 'tb-small tb-muted')
+  resBody.append(resStep, resTitle, resText, resProg, resBar.root, resReward)
+  const resBtn = button(t('ui.research.claim'), () => world.claimResearch(), 'scroll')
+  resCard.append(resBody, resBtn)
+  const resDone = el('div', 'tb-small tb-strong', t('ui.research.done'))
+  res.append(resLock, resCard, resDone)
+  root.append(res)
+  let lastRes = ''
+
   const sec = section(t('ui.contracts.title'), 'trophy')
   const rotate = el('div', 'tb-small tb-muted')
   const wallet = el('div', 'tb-small tb-strong')
@@ -88,6 +112,38 @@ export const renderContractsTab: TabRender = (root, { world }) => {
   sec.append(exchange)
   root.append(sec)
 
+  // (L3·31) Tienda de Medallas de Campo: paletas exclusivas, decoraciones del Parque y consumibles.
+  const shop = section(t('ui.shop.title'), 'medal')
+  const shopWallet = el('div', 'tb-small tb-strong')
+  shop.append(el('div', 'tb-small tb-muted', t('ui.shop.hint')), shopWallet)
+  const shopRows: (() => void)[] = []
+  const grid = el('div', 'tb-shop')
+  for (const item of SHOP_ITEMS) {
+    const card = el('div', 'tb-shop-item')
+    const head = el('div', 'tb-row')
+    const pal = item.startsWith('palette') ? Number(item.slice(7)) : -1
+    if (pal >= 0) {
+      const sw = el('span', 'tb-swatch tb-swatch-static')
+      sw.style.background = PALETTES[8 + pal]?.[0] ?? '#444'
+      sw.style.borderColor = PALETTES[8 + pal]?.[2] ?? '#888'
+      head.append(sw)
+    } else head.append(iconImg(item === 'bait' ? 'expedition' : item === 'catalyst' ? 'egg' : 'park'))
+    head.append(el('div', 'tb-small tb-strong tb-grow', t(`shop.${item}.name` as TranslationKey)))
+    const desc = el('div', 'tb-small tb-muted', t(`shop.${item}.text` as TranslationKey))
+    const buy = button('', () => world.buyShop(item as ShopItem), 'medal')
+    card.append(head, desc, buy)
+    grid.append(card)
+    shopRows.push(() => {
+      const own = world.shopOwned(item)
+      const price = shopPrice(item)
+      card.classList.toggle('owned', own)
+      setLabel(buy, own ? t('ui.shop.owned') : item === 'catalyst' && world.endgame.shop.catalysts > 0 ? t('ui.shop.priceHave', { n: price, h: world.endgame.shop.catalysts }) : t('ui.shop.price', { n: price }))
+      setDisabled(buy, own || cs.state.medals < price)
+    })
+  }
+  shop.append(grid)
+  root.append(shop)
+
   const pre = section(t('ui.prestige.title'), 'park')
   const preText = el('div', 'tb-small tb-muted')
   const have = el('div', 'tb-small')
@@ -105,7 +161,78 @@ export const renderContractsTab: TabRender = (root, { world }) => {
   pre.append(preText, have, go)
   root.append(pre)
 
+  // (L3·28) Árbol de Patentes Genéticas: 3 ramas × 5 rangos (el rango k cuesta k patentes).
+  const tree = section(t('ui.tree.title'), 'patent')
+  const treeFree = el('div', 'tb-small tb-strong')
+  tree.append(el('div', 'tb-small tb-muted', t('ui.tree.hint')), treeFree)
+  const treeRows: (() => void)[] = []
+  for (const b of PATENT_BRANCHES) {
+    const card = el('div', 'tb-card tb-branch')
+    const body = el('div', 'tb-grow tb-col')
+    const name = el('div', 'tb-strong', t(`tree.${b}.name` as TranslationKey))
+    const pips = el('div', 'tb-pips')
+    const pipEls: HTMLSpanElement[] = []
+    for (let k = 0; k < ENDGAME.treeRanks; k++) {
+      const pip = el('span', 'tb-pip')
+      pipEls.push(pip)
+      pips.append(pip)
+    }
+    const fx = el('div', 'tb-small tb-muted')
+    body.append(name, pips, fx)
+    const inv = button('', () => world.investPatent(b), 'patent')
+    card.append(body, inv)
+    tree.append(card)
+    treeRows.push(() => {
+      const r = world.endgame.tree[b]
+      pipEls.forEach((p, i) => p.classList.toggle('on', i < r))
+      setText(fx, t(`tree.${b}.fx` as TranslationKey, { a: Math.round(r * (b === 'eco' ? ENDGAME.ecoFunds : b === 'geno' ? ENDGAME.genoDna : ENDGAME.expDamage) * 100), b: Math.round(r * (b === 'eco' ? ENDGAME.ecoBreed : b === 'geno' ? ENDGAME.genoMorph : ENDGAME.expXp) * 100) }))
+      const cost = world.patentCost(b)
+      setLabel(inv, cost === 0 ? t('ui.tree.max') : t('ui.tree.invest', { n: cost }))
+      setDisabled(inv, cost === 0 || world.patentsFree < cost)
+    })
+  }
+  let respecArmed = false
+  const respec = button('', () => {
+    if (!respecArmed) {
+      respecArmed = true
+      setLabel(respec, t('ui.prestige.confirm'))
+      return
+    }
+    respecArmed = false
+    world.respecTree()
+  }, 'rotate')
+  tree.append(respec)
+  root.append(tree)
+
   return () => {
+    // Encargos de Mar Arce.
+    const unlocked = world.endgame.research.unlocked
+    const v = world.researchNow()
+    resLock.hidden = unlocked
+    resDone.hidden = !unlocked || !world.researchDone
+    resCard.hidden = !v
+    if (v) {
+      const step = world.endgame.research.step
+      const key = `${step}|${v.value}|${v.ready ? 1 : 0}`
+      if (key !== lastRes) {
+        lastRes = key
+        setText(resStep, t('ui.research.step', { n: step + 1, max: RESEARCH_COUNT }))
+        setText(resTitle, t(`research.${v.id}.title` as TranslationKey))
+        setText(resText, t(`research.${v.id}.text` as TranslationKey))
+        const rw = researchReward(step)
+        setText(resReward, t('ui.research.reward', { f: formatNumber(rw.funds), m: rw.medals, a: rw.amber }))
+        setText(resProg, `${formatNumber(v.value)} / ${formatNumber(v.target)}`)
+        resBar.set(v.value / v.target)
+        resCard.classList.toggle('done', v.ready)
+        setDisabled(resBtn, !v.ready)
+      }
+    }
+    // Tienda y árbol.
+    setText(shopWallet, t('ui.shop.wallet', { m: cs.state.medals }))
+    for (const s of shopRows) s()
+    setText(treeFree, t('ui.tree.free', { n: world.patentsFree, p: world.prestige.patents }))
+    for (const tr of treeRows) tr()
+    if (!respecArmed) setLabel(respec, world.endgame.tree.freeRespec ? t('ui.tree.respecFree') : t('ui.tree.respec', { n: ENDGAME.respecMedals }))
     for (const d of deskRows) d()
     setText(dailyNote, t('ui.daily.note', { n: formatNumber(world.dailyReward()), xp: PRODUCTIVITY.dailyXp, done: r.state.tasksDone }))
     for (const d of dailyRows) d()

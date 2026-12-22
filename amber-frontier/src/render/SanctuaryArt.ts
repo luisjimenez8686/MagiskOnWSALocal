@@ -57,7 +57,7 @@ function cropAlpha(src: HTMLCanvasElement): HTMLCanvasElement {
  * Reduce con suavizado de alta calidad y luego umbraliza el alfa para conservar la silueta nítida del
  * pixel art (sin halos grises). Mantiene la proporción y cabe en `maxW`×`maxH`.
  */
-function shrink(src: HTMLCanvasElement, maxW: number, maxH: number): HTMLCanvasElement {
+export function shrink(src: HTMLCanvasElement, maxW: number, maxH: number): HTMLCanvasElement {
   const k = Math.min(maxW / src.width, maxH / src.height, 1)
   const w = Math.max(1, Math.round(src.width * k))
   const h = Math.max(1, Math.round(src.height * k))

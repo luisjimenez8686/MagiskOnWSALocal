@@ -1,6 +1,6 @@
 import type { AtlasState } from '../game/world/AtlasSystem'
 import { BIOME_IDS, type BiomeId } from '../game/world/biomes'
-import { fill, ooval, orect, otri } from './sprites/hdDraw'
+import { fill, ooval, orect, otri, oval, stroke } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { toonPass } from './backgrounds/toonPass'
 
@@ -21,13 +21,15 @@ export const ISLES: Readonly<Record<BiomeId, Isle>> = {
   frost_plateau: { cx: 232, cy: 38, rx: 37, ry: 23 },
   coral_lagoon: { cx: 240, cy: 110, rx: 40, ry: 25 },
   ash_peaks: { cx: 304, cy: 78, rx: 29, ry: 31 },
+  // (L3·27) Sima Geotérmica: isla volcánica secreta en el rincón noroeste.
+  geothermal_rift: { cx: 66, cy: 32, rx: 26, ry: 17 },
 }
 
 /** (L2·50) Rutas de navegación dibujadas en la carta (orden de exploración). */
 const ROUTES: ReadonlyArray<readonly [BiomeId, BiomeId]> = [
   ['fern_valley', 'amber_canyon'], ['fern_valley', 'tar_marsh'], ['amber_canyon', 'tar_marsh'],
   ['amber_canyon', 'frost_plateau'], ['tar_marsh', 'coral_lagoon'], ['frost_plateau', 'coral_lagoon'],
-  ['frost_plateau', 'ash_peaks'], ['coral_lagoon', 'ash_peaks'],
+  ['frost_plateau', 'ash_peaks'], ['coral_lagoon', 'ash_peaks'], ['fern_valley', 'geothermal_rift'],
 ]
 
 const LAND: Readonly<Record<BiomeId, readonly [string, string, string]>> = {
@@ -37,6 +39,13 @@ const LAND: Readonly<Record<BiomeId, readonly [string, string, string]>> = {
   frost_plateau: ['#e2e8f0', '#f8fafc', '#14532d'],
   coral_lagoon: ['#fde68a', '#fcd34d', '#22d3ee'],
   ash_peaks: ['#44403c', '#57534e', '#f97316'],
+  geothermal_rift: ['#2a2238', '#3b3150', '#22d3ee'],
+}
+
+/** (L3·29) Migración del día en la carta: isla de origen y de llegada. */
+export interface MapMigration {
+  from: BiomeId
+  to: BiomeId
 }
 
 /** Isla bajo el punto (coordenadas del lienzo), o null. */
@@ -72,7 +81,7 @@ export class MapArt {
   private readonly fog = new Map<number, HTMLCanvasElement>()
   private tent: HTMLCanvasElement | null = null
 
-  draw(ctx: CanvasRenderingContext2D, atlas: AtlasState, sectors: (b: BiomeId) => number, unlocked: (b: BiomeId) => boolean, here: BiomeId, selected: BiomeId | null, time: number): void {
+  draw(ctx: CanvasRenderingContext2D, atlas: AtlasState, sectors: (b: BiomeId) => number, unlocked: (b: BiomeId) => boolean, here: BiomeId, selected: BiomeId | null, time: number, migration: MapMigration | null = null): void {
     ctx.drawImage(this.baseArt(), 0, 0)
     for (let i = 0; i < BIOME_IDS.length; i++) {
       const id = BIOME_IDS[i]
@@ -117,6 +126,46 @@ export class MapArt {
       ctx.fillStyle = '#fde047'
       ctx.fillRect(x - 1, y - 1, 3, 3)
     }
+    if (migration) this.drawMigration(ctx, migration, time)
+  }
+
+  /**
+   * (L3·29) Ruta migratoria del día: arco punteado que avanza desde la isla de origen hasta la de
+   * llegada, donde late el icono migratorio (sin crear objetos por frame).
+   */
+  private drawMigration(ctx: CanvasRenderingContext2D, m: MapMigration, time: number): void {
+    const p = ISLES[m.from]
+    const q = ISLES[m.to]
+    const mx = (p.cx + q.cx) / 2
+    const my = Math.min(p.cy, q.cy) - 26
+    const steps = 28
+    const head = (time * 0.5) % 1
+    for (let i = 0; i <= steps; i++) {
+      const k = i / steps
+      const a = (1 - k) * (1 - k)
+      const b = 2 * (1 - k) * k
+      const c = k * k
+      const x = Math.round(a * p.cx + b * mx + c * q.cx)
+      const y = Math.round(a * p.cy + b * my + c * q.cy)
+      const lit = Math.abs(k - head) < 0.08
+      if (i % 2 !== 0 && !lit) continue
+      ctx.fillStyle = '#1a2421'
+      ctx.fillRect(x - 1, y - 1, 4, 4)
+      ctx.fillStyle = lit ? '#fde047' : '#fb923c'
+      ctx.fillRect(x, y, 2, 2)
+    }
+    // Insignia dentro de la isla de llegada: aro ámbar que late y ave migratoria aleteando.
+    const cy = q.cy - Math.round(q.ry * 0.2) + Math.round(Math.sin(time * 3))
+    ctx.globalAlpha = 0.3 + 0.2 * Math.sin(time * 4)
+    oval(ctx, q.cx, cy, 13, 13, '#fde047')
+    ctx.globalAlpha = 1
+    oval(ctx, q.cx, cy, 11, 11, '#1a2421')
+    oval(ctx, q.cx, cy, 10, 10, '#f59e0b')
+    oval(ctx, q.cx, cy, 8, 8, '#1a2421')
+    const up = Math.floor(time * 4) % 2 === 0 ? -4 : 2
+    stroke(ctx, q.cx - 6, cy + up, q.cx, cy, 2, '#f8fafc')
+    stroke(ctx, q.cx + 6, cy + up, q.cx, cy, 2, '#f8fafc')
+    fill(ctx, q.cx - 1, cy, 3, 3, '#fde047')
   }
 
   private baseArt(): HTMLCanvasElement {
@@ -202,6 +251,13 @@ export class MapArt {
         otri(g, s.cx - 18, s.cy + 12, s.cx, s.cy - 20, s.cx + 18, s.cy + 12, '#292524')
         fill(g, s.cx - 3, s.cy - 18, 7, 3, f)
         fill(g, s.cx - 1, s.cy - 15, 2, 14, '#ea580c')
+        break
+      case 'geothermal_rift':
+        // Boca de la sima: cráter oscuro con río de magma y hongos luminosos en el borde.
+        ooval(g, s.cx, s.cy, 12, 7, '#120e1a', undefined, '#4a3f5e')
+        stroke(g, s.cx - 10, s.cy + 1, s.cx + 10, s.cy + 3, 1, '#f97316')
+        px(g, s.cx - 2, s.cy + 2, '#fde047')
+        for (let i = 0; i < 5; i++) ooval(g, Math.round(s.cx - 18 + i * 9), Math.round(s.cy - 9 + (i % 2) * 17), 1, 1, i % 2 ? '#a78bfa' : f)
         break
     }
   }

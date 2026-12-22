@@ -6,6 +6,8 @@ import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
  * Solo estética; se guarda aparte del equipo y sobrevive a la Nueva Reserva.
  */
 export const PALETTE_COUNT = 8
+/** (L3·31) Paletas totales: las 8 normales + 4 exclusivas de la Tienda de Medallas (índices 8–11). */
+export const TOTAL_PALETTES = 12
 
 export interface Cosmetic {
   palette: number
@@ -53,7 +55,7 @@ export function parseWardrobe(raw: unknown): WardrobeState {
   const o = asRec(raw)
   for (const id of SPECIALIST_IDS) {
     const c = asRec(o[id])
-    base[id].palette = posInt(c['palette'], 0, 0, PALETTE_COUNT - 1)
+    base[id].palette = posInt(c['palette'], 0, 0, TOTAL_PALETTES - 1)
     base[id].hideHat = c['hideHat'] === true
     base[id].best = posInt(c['best'], 0, 0, 5)
     const look = c['look']

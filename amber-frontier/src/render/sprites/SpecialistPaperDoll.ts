@@ -39,6 +39,11 @@ export const PALETTES: readonly (readonly [string, string, string] | null)[] = [
   ['#334155', '#0f172a', '#64748b'],
   ['#a16207', '#713f12', '#fde047'],
   ['#e2e8f0', '#94a3b8', '#ffffff'],
+  // (L3·31) Exclusivas de la Tienda de Medallas: Obsidiana y Magma, Hongo Lunar, Medalla de Campo y Ámbar Puro.
+  ['#292524', '#0c0a09', '#f97316'],
+  ['#6d28d9', '#3b0764', '#67e8f9'],
+  ['#166534', '#052e16', '#fbbf24'],
+  ['#d97706', '#78350f', '#fef3c7'],
 ]
 
 interface Pose {

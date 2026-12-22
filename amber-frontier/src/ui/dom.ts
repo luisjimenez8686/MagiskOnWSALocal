@@ -40,8 +40,46 @@ export function bar(color: string): { root: HTMLDivElement; set: (ratio: number)
 }
 
 /** Fija texto solo si cambió (evita tocar el DOM a 4 Hz sin necesidad). */
+/**
+ * (L3·30) Copia texto al portapapeles: API asíncrona y, si no está disponible o falla, un textarea
+ * temporal con execCommand. Devuelve si se copió.
+ */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // Sin permiso: se intenta con el método clásico.
+  }
+  const ta = document.createElement('textarea')
+  ta.value = text
+  ta.setAttribute('readonly', '')
+  ta.style.position = 'fixed'
+  ta.style.opacity = '0'
+  document.body.append(ta)
+  ta.select()
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  }
+  ta.remove()
+  return ok
+}
+
 export function setText(node: HTMLElement, text: string): void {
   if (node.textContent !== text) node.textContent = text
+}
+
+/** Como setText, pero conserva el icono inicial del botón. */
+export function setLabel(node: HTMLElement, text: string): void {
+  if (node.textContent === text) return
+  const icon = node.firstElementChild
+  node.textContent = text
+  if (icon) node.prepend(icon)
 }
 
 export function setDisabled(b: HTMLButtonElement, disabled: boolean): void {

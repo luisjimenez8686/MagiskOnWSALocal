@@ -19,6 +19,11 @@ export function isGearBiome(b: BiomeId): b is GearBiome {
   return b === 'tar_marsh' || b === 'frost_plateau' || b === 'ash_peaks'
 }
 
+/** (L3·27) Equipo que lleva el escuadrón en cada bioma (en la Sima, el visor térmico de los Picos). */
+export function gearOf(b: BiomeId): GearBiome | null {
+  return b === 'geothermal_rift' ? 'ash_peaks' : isGearBiome(b) ? b : null
+}
+
 export function bakeBiomeGear(): Readonly<Record<GearBiome, HTMLCanvasElement>> {
   return { tar_marsh: headlampMask(), frost_plateau: parkaHood(), ash_peaks: thermalVisor() }
 }

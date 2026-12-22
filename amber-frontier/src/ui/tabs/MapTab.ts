@@ -1,5 +1,6 @@
 import { t, type TranslationKey } from '../../i18n'
-import { ATLAS, COMBAT, REPUTATION } from '../../game/config'
+import { ATLAS, COMBAT, ENDGAME, REPUTATION } from '../../game/config'
+import { clock, weeklyReward } from '../../game/endgame/Endgame'
 import { CHAPTERS, DECISIONS, NOTES, parseSectorCode, SECTORS, sectorCodeText, seededSector } from '../../game/world/AtlasSystem'
 import { isleAt, MAP_H, MAP_W, MapArt } from '../../render/MapArt'
 import { apexOf } from '../../game/combat/Combat'
@@ -8,7 +9,7 @@ import { BAIT_IDS, isBiomeUnlocked } from '../../game/ExpeditionSystem'
 import { formatNumber } from '../../game/format'
 import { BIOME_IDS, BIOMES, isPlayableBiome, type BiomeId } from '../../game/world/biomes'
 import type { IconId } from '../../render/IconArt'
-import { bar, button, el, section, setDisabled, setText } from '../dom'
+import { bar, button, copyText, el, section, setDisabled, setLabel, setText } from '../dom'
 import { iconImg } from '../../render/IconArt'
 import type { TabRender } from '../types'
 
@@ -22,6 +23,7 @@ const BIOME_ICON: Readonly<Record<BiomeId, IconId>> = {
   frost_plateau: 'biome_boreal',
   coral_lagoon: 'biome_lagoon',
   ash_peaks: 'biome_caldera',
+  geothermal_rift: 'biome_rift',
 }
 
 const WEATHER_ICON: Readonly<Record<string, IconId>> = { clear: 'sun', rain: 'rain', storm: 'storm', fog: 'fog', ash: 'ash', aurora: 'aurora' }
@@ -78,6 +80,28 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
   status.append(stageLine, stageBar.root, powerLine, powerBar.root, apexLine, info, weatherIcon, radarLine, radarBar.root, clueLine, worldLine)
   root.append(status)
 
+  // (L3·25) Expedición Semanal del Archipiélago: 2 modificadores fijos por semana y 3 premios.
+  const wk = section(t('ui.weekly.title'), 'calendar')
+  const wkMods = el('div', 'tb-row tb-wrap')
+  const wkModEls = [el('span', 'tb-tag tb-mod'), el('span', 'tb-tag tb-mod')] as const
+  wkMods.append(...wkModEls)
+  const wkFx = el('div', 'tb-small tb-muted')
+  const wkIsle = el('div', 'tb-small')
+  const wkTiers = el('div', 'tb-row tb-small tb-tiers')
+  const tierEls: HTMLSpanElement[] = []
+  for (let k = 1; k <= ENDGAME.weeklyTiers; k++) {
+    const r = weeklyReward(k)
+    const tier = el('span', 'tb-tier', t('ui.weekly.tier', { n: k, m: r.medals, f: r.fossils, a: r.amber }))
+    tierEls.push(tier)
+    wkTiers.append(tier)
+  }
+  const wkState = el('div', 'tb-small tb-strong')
+  const wkBtn = button('', () => (world.endgame.weekly.active ? world.stopWeekly() : world.startWeekly()), 'calendar')
+  const wkLock = el('div', 'tb-small tb-muted', t('ui.weekly.locked', { n: ENDGAME.weeklyMinRuns }))
+  wk.append(wkMods, wkFx, wkIsle, wkTiers, wkState, wkBtn, wkLock)
+  root.append(wk)
+  let lastWk = ''
+
   // (3) Cebo: uno por expedición.
   const baitSec = section(t('ui.map.bait'), 'dna')
   const baitInfo = el('div', 'tb-small tb-muted')
@@ -115,6 +139,9 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
     if (!isPlayableBiome(id)) {
       row.classList.add('locked')
       row.append(el('span', 'tb-tag', t('ui.map.soon')))
+    } else if (id === 'geothermal_rift' && !isBiomeUnlocked(exp.state, id, world.stars)) {
+      row.classList.add('locked', 'tb-secret')
+      row.append(iconImg('lock_closed'), el('span', 'tb-tag', t('ui.map.riftLock')))
     } else if (!isBiomeUnlocked(exp.state, id, world.stars)) {
       row.classList.add('locked')
       const tag = t('ui.map.unlockAfter', { n: b.unlockExpeditions }) + (id === 'coral_lagoon' ? ` ${t('ui.map.unlockStars', { n: REPUTATION.lagoonStars })}` : '')
@@ -131,6 +158,25 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
   let lastWeather = ''
   return () => {
     const s = exp.state
+    // Semanal.
+    const ew = world.endgame.weekly
+    const avail = world.weeklyAvailable
+    const wkKey = `${world.weekly.week}|${ew.active ? 1 : 0}|${ew.clears}|${avail ? 1 : 0}|${world.weeklyBiomeNow}|${world.weeklyDaysLeft}|${world.weeklyInPlay ? 1 : 0}`
+    if (wkKey !== lastWk) {
+      lastWk = wkKey
+      world.weekly.mods.forEach((m, i) => {
+        const e = wkModEls[i]
+        if (e) setText(e, t(`weekly.mod.${m}` as TranslationKey))
+      })
+      setText(wkFx, world.weekly.mods.map((m) => t(`weekly.fx.${m}` as TranslationKey)).join(' · '))
+      setText(wkIsle, t('ui.weekly.isle', { name: BIOMES[world.weeklyBiomeNow].name, d: world.weeklyDaysLeft }))
+      tierEls.forEach((el0, i) => el0.classList.toggle('done', i < ew.clears))
+      setText(wkState, ew.clears >= ENDGAME.weeklyTiers ? t('ui.weekly.complete') : ew.active ? (world.weeklyInPlay ? t('ui.weekly.active') : t('ui.weekly.away')) : t('ui.weekly.idle', { n: ew.clears, max: ENDGAME.weeklyTiers }))
+      setLabel(wkBtn, ew.active ? t('ui.weekly.stop') : t('ui.weekly.start'))
+      setDisabled(wkBtn, !avail || (!ew.active && ew.clears >= ENDGAME.weeklyTiers))
+      wkLock.hidden = avail
+      wk.classList.toggle('tb-weekly-on', world.weeklyInPlay)
+    }
     setText(stageLine, `${BIOMES[s.biome].name} · ${t('hud.wave', { level: exp.level, wave: s.stage, waves: COMBAT.waves })}`)
     stageBar.set((s.stage - 1 + s.eventsDone / Math.max(1, exp.queueLen)) / COMBAT.waves)
     const power = world.squadPower
@@ -187,8 +233,14 @@ const renderAtlasPane: TabRender = (root, { world }) => {
     const id = isleAt(((ev.clientX - r.left) / r.width) * MAP_W, ((ev.clientY - r.top) / r.height) * MAP_H)
     if (id) selected = id
   })
-  sec.append(canvas, el('div', 'tb-small tb-muted', t('ui.atlas.hint')))
+  // (L3·29) Migración diaria: icono migratorio sobre la isla de llegada y línea con la especie.
+  const migLine = el('div', 'tb-row tb-small tb-migration')
+  const migText = el('span', 'tb-grow')
+  migLine.append(iconImg('migrate'), migText)
+  sec.append(canvas, el('div', 'tb-small tb-muted', t('ui.atlas.hint')), migLine)
   root.append(sec)
+  const migration: { from: BiomeId; to: BiomeId } = { from: 'fern_valley', to: 'amber_canyon' }
+  let lastMig = -1
 
   // Ficha de la isla seleccionada.
   const card = el('div', 'tb-card tb-col')
@@ -225,8 +277,8 @@ const renderAtlasPane: TabRender = (root, { world }) => {
     input.value = sectorCodeText(code)
   })
   const copyBtn = button(t('ui.sector.copy'), () => {
-    const txt = sectorCodeText(code)
-    void navigator.clipboard?.writeText(txt).then(() => setText(copyBtn, t('ui.sector.copied')), () => undefined)
+    const c = parseSectorCode(input.value) ?? code
+    void copyText(sectorCodeText(c)).then((ok) => setText(copyBtn, ok ? t('ui.sector.copied') : t('ui.sector.shareFail')))
   })
   const goSector = button(t('ui.sector.enter'), () => {
     const c = parseSectorCode(input.value)
@@ -239,7 +291,13 @@ const renderAtlasPane: TabRender = (root, { world }) => {
     if (world.startSector(c) === 'locked') setText(status, t('ui.sector.locked'))
   }, 'expedition')
   row.append(input, newBtn, copyBtn)
-  sct.append(sctText, row, preview, goSector, status)
+  // (L3·30) Récord del sector (nivel máximo y mejor tiempo) y tarjeta para compartir el reto.
+  const recLine = el('div', 'tb-small tb-strong tb-record')
+  const shareBtn = button(t('ui.sector.shareBtn'), () => {
+    const c = parseSectorCode(input.value) ?? code
+    void copyText(world.sectorShareText(c)).then((ok) => setLabel(shareBtn, ok ? t('ui.sector.shared') : t('ui.sector.shareFail')))
+  }, 'card')
+  sct.append(sctText, row, preview, recLine, goSector, shareBtn, status)
   root.append(sct)
 
   const sectorsOf = (b: BiomeId): number => atlas.sectors(b)
@@ -247,7 +305,14 @@ const renderAtlasPane: TabRender = (root, { world }) => {
   let lastSel: BiomeId | null = null
   let lastInput = ''
   return () => {
-    if (g) mapArt.draw(g, atlas.state, sectorsOf, unlocked, world.expedition.biome, selected, world.time)
+    const mg = world.migration
+    migration.from = mg.from
+    migration.to = mg.to
+    if (g) mapArt.draw(g, atlas.state, sectorsOf, unlocked, world.expedition.biome, selected, world.time, migration)
+    if (mg.day !== lastMig) {
+      lastMig = mg.day
+      setText(migText, t('ui.migration.today', { line: world.migrationText() }))
+    }
     const b = selected
     if (b !== lastSel) {
       lastSel = b
@@ -281,7 +346,12 @@ const renderAtlasPane: TabRender = (root, { world }) => {
         const s = seededSector(c)
         setText(preview, t('ui.sector.preview', { code: sectorCodeText(c), biome: BIOMES[s.biome].name, mod: t(`sector.mod.${s.mod}` as TranslationKey), name: SPECIES[s.species].name }))
       } else setText(preview, t('ui.sector.invalid'))
+      setLabel(shareBtn, t('ui.sector.shareBtn'))
     }
+    const rc = parseSectorCode(input.value)
+    const rec = rc === null ? null : world.sectorRecord(rc)
+    setText(recLine, rec ? t('ui.sector.record', { level: rec.level, time: rec.best > 0 ? clock(rec.best) : '—' }) : t('ui.sector.noRecord'))
+    recLine.classList.toggle('tb-muted', rec === null)
     const act = atlas.activeSector()
     if (act) setText(status, t('ui.sector.active', { code: sectorCodeText(act.code), m: Math.ceil(atlas.state.sectorLeft / 60) }))
   }
