@@ -74,25 +74,29 @@ export const FROST: Recipe = {
       },
     },
   ],
-  ground: {
-    haze: 0,
-    paint(p) {
-      ground(p, (x) => 121 + wave(x, [1.2, 3, 0], [0.6, 7, 1]), GAME_HEIGHT, ramp('#6f8fb8', 0.9, '#23406e'), { turf: SNOW, turfH: 9, stones: ICE, stoneAmount: 0.05, strata: [ramp('#8fc0e0', 0.9, '#2a5a94'), ramp('#79a8d0', 0.9, '#2a5a94'), ramp('#a9d3ea', 0.8, '#2a5a94')], seed: 17 })
-      // Huellas y brotes que asoman.
-      for (let x = 14; x < W; x += 31) {
-        p.rect(x, 126 + (x % 2), 3, 1, SNOW[2])
-        p.rect(x + 4, 128 - (x % 2), 3, 1, SNOW[2])
-      }
-      for (const x of [52, 168, 246, 350, 438]) tuft(p, x, 123, 7, 5, ramp('#8f9c70', 0.8), x)
+  ground: [
+    {
+      haze: 0,
+      paint(p) {
+        ground(p, (x) => 121 + wave(x, [1.2, 3, 0], [0.6, 7, 1]), GAME_HEIGHT, ramp('#6f8fb8', 0.9, '#23406e'), { turf: SNOW, turfH: 9, stones: ICE, stoneAmount: 0.05, strata: [ramp('#8fc0e0', 0.9, '#2a5a94'), ramp('#79a8d0', 0.9, '#2a5a94'), ramp('#a9d3ea', 0.8, '#2a5a94')], seed: 17 })
+        // Huellas y brotes que asoman.
+        for (let x = 14; x < W; x += 31) {
+          p.rect(x, 126 + (x % 2), 3, 1, SNOW[2])
+          p.rect(x + 4, 128 - (x % 2), 3, 1, SNOW[2])
+        }
+        for (const x of [52, 168, 246, 350, 438]) tuft(p, x, 123, 7, 5, ramp('#8f9c70', 0.8), x)
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 5, e.r)) {
-        rock(p, x, GAME_HEIGHT + 3, 17, 10, SNOW, Math.round(x), { facet: 0.01 + 9 })
-        tuft(p, x + 22, GAME_HEIGHT + 1, 13, 7, ramp('#8a9a86'), Math.round(x))
-      }
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 5, e.r)) {
+          rock(p, x, GAME_HEIGHT + 3, 17, 10, SNOW, Math.round(x), { facet: 0.01 + 9 })
+          tuft(p, x + 22, GAME_HEIGHT + 1, 13, 7, ramp('#8a9a86'), Math.round(x))
+        }
+      },
     },
-  },
+  ],
 }

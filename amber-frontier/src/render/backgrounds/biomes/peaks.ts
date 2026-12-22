@@ -100,28 +100,32 @@ export const PEAKS: Recipe = {
       },
     },
   ],
-  ground: {
-    haze: 0,
-    paint(p) {
-      ground(p, (x) => 121 + wave(x, [0.8, 5, 0], [0.5, 11, 1]), GAME_HEIGHT, ramp('#4b3f44', 1, '#120c14'), { turf: ramp('#8d8084', 0.9, '#2a2030'), turfH: 4, stones: BASALT, stoneAmount: 0.09, path: { y: 4, h: 6, r: ramp('#75676a', 0.9, '#241a26') }, seed: 23 })
+  ground: [
+    {
+      haze: 0,
+      paint(p) {
+        ground(p, (x) => 121 + wave(x, [0.8, 5, 0], [0.5, 11, 1]), GAME_HEIGHT, ramp('#4b3f44', 1, '#120c14'), { turf: ramp('#8d8084', 0.9, '#2a2030'), turfH: 4, stones: BASALT, stoneAmount: 0.09, path: { y: 4, h: 6, r: ramp('#75676a', 0.9, '#241a26') }, seed: 23 })
+      },
+      glow(p) {
+        for (const [x, y, l] of [[34, 134, 46], [158, 136, 38], [274, 133, 58], [402, 135, 44]] as const) {
+          p.glow(x + l / 2, y, l * 0.62, 7, HOT, 0.42)
+          fissure(p, x, y, l, x, CORE, HOT, CRUST)
+          fissure(p, x + l * 0.4, y + 2, l * 0.3, x + 3, HOT, DEEP, CRUST)
+        }
+      },
     },
-    glow(p) {
-      for (const [x, y, l] of [[34, 134, 46], [158, 136, 38], [274, 133, 58], [402, 135, 44]] as const) {
-        p.glow(x + l / 2, y, l * 0.62, 7, HOT, 0.42)
-        fissure(p, x, y, l, x, CORE, HOT, CRUST)
-        fissure(p, x + l * 0.4, y + 2, l * 0.3, x + 3, HOT, DEEP, CRUST)
-      }
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 6, e.r)) rock(p, x, GAME_HEIGHT + 2, 14, 10, BASALT, Math.round(x), { facet: 6 })
+      },
+      glow(p, e) {
+        for (const x of spread(W, 6, e.r)) for (let k = 0; k < 3; k++) p.put(x - 4 + k * 4, GAME_HEIGHT - 3 - (k & 1), k & 1 ? CORE : HOT)
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 6, e.r)) rock(p, x, GAME_HEIGHT + 2, 14, 10, BASALT, Math.round(x), { facet: 6 })
-    },
-    glow(p, e) {
-      for (const x of spread(W, 6, e.r)) for (let k = 0; k < 3; k++) p.put(x - 4 + k * 4, GAME_HEIGHT - 3 - (k & 1), k & 1 ? CORE : HOT)
-    },
-  },
+  ],
 }
 
 function embers(p: Painter, x: number, y: number, seed: number): void {

@@ -2,7 +2,9 @@ import { GAME_HEIGHT, GROUND_Y } from '../../game/config'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import { cloud, sky } from '../art/nature'
 import { Painter, ramp, rgb, type Rand, type Ramp, type RGB } from '../art/Painter'
-import { fadeTop, rngOf, TILE_W, type SceneTiles } from './bakeKit'
+import { motion } from '../Motion'
+import { ctx2d } from '../sprites/pixelArt'
+import { fadeTop, rngOf, TILE_W, type Moves, type SceneTiles, type Sheet } from './bakeKit'
 
 /**
  * Horneado de un bioma a partir de su receta. Cada plano se pinta con los colores del día, después se
@@ -24,9 +26,19 @@ export interface Env {
   readonly r: Rand
 }
 
+/** Movimiento de un plano: `root` = fila anclada (por defecto, el pie del plano). */
+export interface Move {
+  readonly k: Exclude<Moves, 'still'>
+  readonly amp: number
+  readonly s?: number
+  readonly root?: number
+}
+
 export interface Plane {
   /** Cuánto se funde con el horizonte (0 cerca, 0.7 muy lejos). */
   readonly haze: number
+  /** Cómo se mueve (sin esto, el plano queda quieto y se funde con los demás quietos). */
+  readonly move?: Move
   paint(p: Painter, e: Env): void
   /** Luces propias, después del tinte de la fase. */
   glow?(p: Painter, e: Env): void
@@ -39,15 +51,20 @@ export interface Recipe {
   readonly sky: Readonly<Record<DayPhase, Stops>>
   readonly clouds?: 'puffy' | 'thin' | 'none'
   readonly stars?: number
-  /** Sobre el cielo y detrás de los montes (rayos, Vía Láctea, humo). */
+  /** Pintado en el propio cielo (Vía Láctea). */
   backdrop?(p: Painter, e: Env): void
+  /** Entre el cielo y los montes, sin tinte de fase: aurora, haces de luz, penacho del volcán. */
+  readonly air?: readonly Plane[]
   readonly far: readonly Plane[]
-  /** Sobre todo el plano lejano ya compuesto (reflejo del salar, haces de luz). */
+  /** Sobre todo el plano lejano ya compuesto (reflejo del salar): obliga a que ese plano quede quieto. */
   after?(p: Painter, e: Env): void
+  /** Luz entre el plano lejano y el medio, y por delante del medio (sin tinte de fase). */
+  readonly light?: readonly Plane[]
   readonly mid: readonly Plane[]
   afterMid?(p: Painter, e: Env): void
-  readonly ground: Plane
-  readonly near: Plane
+  readonly lightMid?: readonly Plane[]
+  readonly ground: readonly Plane[]
+  readonly near: readonly Plane[]
   /** Fuerza del tinte de la fase (cueva: 0). */
   readonly grade?: number
 }
@@ -79,17 +96,36 @@ export function gradePhase(p: Painter, phase: DayPhase, k = 1): void {
   if (phase !== 'day') p.grade(lerpGrade(GRADE[phase], k), NO_HAZE, 0)
 }
 const NO_HAZE: RGB = [0, 0, 0]
+/** Pie de lo que crece en el plano lejano. */
+const FAR_BASE = 116
 
 function lerpGrade(g: readonly number[], k: number): readonly number[] {
   return g.map((v, i) => (i < 4 ? 1 : 0) * (1 - k) + v * k)
 }
 
-function plane(l: Plane, e: Env, horizon: RGB, k: number, table = GRADE): Painter {
-  const p = new Painter(W, GAME_HEIGHT, true)
-  l.paint(p, e)
-  p.grade(lerpGrade(table[e.phase], k), horizon, l.haze)
-  l.glow?.(p, e)
-  return p
+const RAW: readonly number[] = [1, 1, 1, 1, 0, 0, 0]
+/** El primer plano no puede tapar al equipo: solo ocupa la banda de abajo. */
+const NEAR_BAND = 18
+
+/** Fila pintada más alta y más baja de una lámina. */
+function extent(c: HTMLCanvasElement): readonly [number, number] {
+  const d = ctx2d(c).getImageData(0, 0, c.width, c.height).data
+  let a = c.height
+  let b = 0
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if ((d[(y * c.width + x) * 4 + 3] ?? 0) > 0) {
+    if (y < a) a = y
+    b = y + 1
+    break
+  }
+  return a >= b ? [0, 0] : [a, b]
+}
+
+function sheet(p: Painter, m: Move | undefined, root: number, fade: boolean): Sheet {
+  const img = p.canvas()
+  if (fade) fadeTop(img)
+  const [top, bottom] = extent(img)
+  const r = m?.root ?? root
+  return { img, move: m?.k ?? 'still', amp: m?.amp ?? 0, s: m?.s ?? 0, root: r, tip: Math.abs(top - r) > Math.abs(bottom - r) ? top : bottom, top, bottom, life: p.life }
 }
 
 /** Hornea por pasos: quien quiera repartir el trabajo entre frames avanza el generador. */
@@ -99,46 +135,83 @@ export function* bakeSteps(b: Recipe, phase: DayPhase, level = 1): Generator<voi
   const horizon = stops[stops.length - 1]?.[1] ?? rgb('#ffffff')
   const k = b.grade ?? 1
 
+  /** Pinta los planos: los quietos seguidos se funden en una sola lámina; los que se mueven van aparte. */
+  function* stack(out: Sheet[], list: readonly Plane[], n: number, root: number, o: { table?: typeof GRADE; raw?: boolean; onto?: Painter; done?: (p: Painter) => void; fade?: boolean; band?: boolean } = {}): Generator<void, void> {
+    let still: Painter | null = o.onto ?? null
+    const flush = (): void => {
+      if (!still) return
+      o.done?.(still)
+      out.push(sheet(still, undefined, root, o.fade ?? true))
+      still = null
+    }
+    for (const l of list) {
+      const e = env(n)
+      const p = new Painter(W, GAME_HEIGHT, true)
+      l.paint(p, e)
+      p.grade(o.raw ? RAW : lerpGrade((o.table ?? GRADE)[phase], k), horizon, l.haze)
+      l.glow?.(p, e)
+      if (o.band) p.clear((_x, y) => y < GAME_HEIGHT - NEAR_BAND)
+      if (l.move) {
+        flush()
+        out.push(sheet(p, l.move, root, o.fade ?? true))
+      } else if (still) still.over(p)
+      else still = p
+      yield
+    }
+    flush()
+  }
+
+  const far: Sheet[] = []
   const back = new Painter(W, GAME_HEIGHT, true)
   sky(back, stops, GROUND_Y)
   const e0 = env(5)
-  if (phase === 'night' && b.stars) for (let i = 0; i < b.stars; i++) {
-    const x = e0.r() * W
-    const y = 20 + e0.r() * 74
-    back.put(x, y, STARS[i % STARS.length] ?? horizon, 0.5 + e0.r() * 0.5)
+  if (phase === 'night' && b.stars) {
+    for (let i = 0; i < b.stars; i++) {
+      const x = e0.r() * W
+      const y = 20 + e0.r() * 74
+      back.put(x, y, STARS[i % STARS.length] ?? horizon, 0.5 + e0.r() * 0.5)
+    }
+    back.life.push(motion('twinkle', 0, 26, W, 56, '#ffffff', { c2: '#fde68a', s: b.seed % 97 }))
   }
   b.backdrop?.(back, e0)
+  const clouds: Sheet[] = []
   const kind = b.clouds ?? 'puffy'
-  if (kind !== 'none') for (let i = 0; i < 4; i++) {
-    const x = 40 + i * 118 + e0.r() * 60
-    const y = 44 + e0.r() * 22
-    if (kind === 'puffy') cloud(back, x, y, 34 + e0.r() * 40, 11 + e0.r() * 9, CLOUD[phase], b.seed + i, phase === 'night' ? 0.55 : 0.92)
-    else for (let j = 0; j < 3; j++) {
-      const len = 26 + e0.r() * 44
-      const cx = x + (e0.r() - 0.5) * 40
-      for (let q = 0; q < len; q++) back.put(cx + q, y + j * 4 + Math.sin(q * 0.1 + j) * 0.8, CLOUD[phase][j === 0 ? 6 : 5], Math.sin((q / len) * Math.PI) * 0.7)
+  // Dos láminas de nubes a distinta velocidad.
+  if (kind !== 'none') for (let half = 0; half < 2; half++) {
+    const p = new Painter(W, GAME_HEIGHT, true)
+    for (let i = half; i < 4; i += 2) {
+      const x = 40 + i * 118 + e0.r() * 60
+      const y = 44 + e0.r() * 22
+      if (kind === 'puffy') cloud(p, x, y, 34 + e0.r() * 40, 11 + e0.r() * 9, CLOUD[phase], b.seed + i, phase === 'night' ? 0.55 : 0.92)
+      else for (let j = 0; j < 3; j++) {
+        const len = 26 + e0.r() * 44
+        const cx = x + (e0.r() - 0.5) * 40
+        for (let q = 0; q < len; q++) p.put(cx + q, y + j * 4 + Math.sin(q * 0.1 + j) * 0.8, CLOUD[phase][j === 0 ? 6 : 5], Math.sin((q / len) * Math.PI) * 0.7)
+      }
     }
+    clouds.push(sheet(p, { k: 'drift', amp: half ? 2.1 : 3.4 }, 0, true))
   }
   yield
-  for (const l of b.far) {
-    back.over(plane(l, env(1), horizon, k))
-    yield
+  if (b.after) {
+    const { after } = b
+    yield* stack(far, b.far, 1, FAR_BASE, { onto: back, done: (p) => after(p, env(6)) })
+    far.push(...clouds)
+  } else {
+    far.push(sheet(back, undefined, 0, true))
+    if (b.air) yield* stack(far, b.air, 8, FAR_BASE, { raw: true })
+    far.push(...clouds)
+    yield* stack(far, b.far, 1, FAR_BASE)
   }
-  b.after?.(back, env(6))
-  const far = back.canvas()
-  fadeTop(far)
+  if (b.light) yield* stack(far, b.light, 6, FAR_BASE, { raw: true })
 
-  const m = new Painter(W, GAME_HEIGHT, true)
-  for (const l of b.mid) {
-    m.over(plane(l, env(2), horizon, k))
-    yield
-  }
-  b.afterMid?.(m, env(7))
-  const mid = m.canvas()
-  fadeTop(mid)
-  const ground = plane(b.ground, env(3), horizon, k).canvas()
-  yield
-  const near = plane(b.near, env(4), horizon, k, NEAR).canvas()
+  const mid: Sheet[] = []
+  const { afterMid } = b
+  yield* stack(mid, b.mid, 2, MID_BASE + 1, afterMid ? { done: (p) => afterMid(p, env(7)) } : {})
+  if (b.lightMid) yield* stack(mid, b.lightMid, 7, MID_BASE, { raw: true })
+  const ground: Sheet[] = []
+  yield* stack(ground, b.ground, 3, GROUND_Y, { fade: false })
+  const near: Sheet[] = []
+  yield* stack(near, b.near, 4, GAME_HEIGHT, { fade: false, table: NEAR, band: true })
   return { far, mid, ground, near }
 }
 

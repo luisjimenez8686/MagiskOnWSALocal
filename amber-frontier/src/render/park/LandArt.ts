@@ -93,13 +93,78 @@ function pond(p: Painter, cx: number, y: number, rx: number, ry: number, r: Ramp
   }
 }
 
-/** Árboles y plantas altas en los costados del recinto; el centro queda libre. Van en dos láminas (izquierda y derecha) que el viento mece por separado. */
+/** Ancho al que un recinto se llena con un solo grupo de árboles a cada lado. */
+const SPAN = 330
+/** Fuera del lienzo: lo que no toca pintar en esta mitad. */
+const OUT = -999
+
+/**
+ * Árboles y plantas altas. En los costados, los mayores; en los recintos largos, además, bosquetes sueltos
+ * más pequeños (más lejos) con claros entre medias por los que se ve pasar a los animales. Van en dos láminas
+ * (izquierda y derecha) que el viento mece por separado; `c` recoge lo que no se mueve.
+ */
 export function landFlora(a: Painter, b: Painter, c: Painter, z: LandZone): void {
+  const w = z.x1 - z.x0
+  const n = Math.round(w / 215)
+  if (w <= SPAN * 1.2) {
+    flora(a, b, c, z)
+    return
+  }
+  // Primero los del interior, que quedan detrás.
+  for (let i = 1; i < n; i++) copse(i % 2 ? a : b, c, z, z.x0 + (w * i) / n + (hash(i, z.seed, 51) - 0.5) * 34, i)
+  if (z.habitat === 'plains') for (const [i, q] of spread(w - 60, Math.round(w / 30), rngOf(z.seed + 3)).entries()) tuft(i % 2 ? a : b, z.x0 + 30 + q, GROUND_Y + 1, 10 + hash(i, z.seed) * 8, 5, DRY, z.seed + i, { spread: 0.5 })
+  flora(a, b, c, { ...z, x1: z.x0 + SPAN }, -1)
+  flora(a, b, c, { ...z, x0: z.x1 - SPAN }, 1)
+}
+
+/** Bosquete del interior: dos o tres plantas de su hábitat, a menor tamaño, con piedras y matas al pie. */
+function copse(p: Painter, c: Painter, z: LandZone, x: number, i: number): void {
+  const B = GROUND_Y + 1
+  const s = z.seed + i * 13
+  const g = hash(i, z.seed, 53)
+  switch (z.habitat) {
+    case 'forest':
+      if (g > 0.5) conifer(p, x - 14, B, 58, 24, PINEG, BARK, s)
+      broadleaf(p, x + 6, B, 50 + g * 8, 36, g > 0.5 ? LEAF_D : LEAF, BARK, s + 1, g < 0.4 ? { dots: PINK, dotAmount: 0.07 } : {})
+      fernBush(p, x + 26, B, 11, FERN, s + 2)
+      break
+    case 'plains':
+      limb(p, [[x, B], [x + 2, B - 26], [x - 2, B - 42]], 4, 2, BARK, s, {})
+      for (const [dx, dy, r] of [[-13, 0, 15], [12, 2, 15], [0, -4, 22]] as const) clump(p, x + dx, B - 45 + dy, r, 6, LIME, s + dx, { leaf: 4, ragged: 0.6, flat: true })
+      for (let k = 0; k < 5; k++) tuft(p, x - 24 + k * 13, B, 12 + hash(k, s) * 6, 6, DRY, s + k, { spread: 0.45 })
+      if (g > 0.45) rock(c, x + 30, B, 7, 17, ramp('#b8794c'), s + 4, { facet: 4, sharp: 1.6 })
+      break
+    case 'swamp':
+      if (g > 0.5) scaleTree(p, x, B, 56, LEAF, BARK, s)
+      else mangrove(p, x, B + 1, 54, 36, LEAF_D, BARK, ramp('#8aa05a'), s)
+      for (const dx of [-22, 20, 27]) horsetail(p, x + dx, B, 24 + hash(dx + 30, s) * 10, FERN, LEAF, s + dx)
+      break
+    case 'rocky':
+      rock(c, x, B, 19, 31 + g * 9, LAND.rocky.stone, s, { facet: 8, cap: DRY, sharp: 2.8 })
+      rock(c, x + 20, B, 12, 16, ramp('#a87a58', 1, '#4a2a4a', '#ffe8c8'), s + 2, { facet: 7 })
+      cycad(p, x - 24, B, 19, FERN, BARK, s + 3)
+      break
+    case 'snow':
+      conifer(p, x - 9, B, 56, 25, PINEG, BARK, s, SNOW)
+      conifer(p, x + 12, B, 42, 20, PINEG, BARK, s + 1, SNOW)
+      rock(c, x + 28, B, 9, 11, GREY, s + 2, { cap: SNOW, facet: 6 })
+      break
+    case 'water':
+      treeFern(p, x, B, 50, FERN, BARK, s)
+      for (const dx of [-19, 17, 24]) tuft(p, x + dx, B + 1, 22, 7, FERN, s + dx, { spread: 0.35, head: HEAD })
+  }
+}
+
+/** Grupo de árboles de los costados. `side` pinta solo la mitad izquierda (−1) o la derecha (1). */
+function flora(a: Painter, b: Painter, c: Painter, z: LandZone, side: -1 | 0 | 1 = 0): void {
   const w = z.x1 - z.x0
   const B = GROUND_Y + 3
   const s = z.seed
   // Ningún recinto repite el del vecino: el reparto se refleja y se desplaza con la semilla.
-  const at = (f: number): number => z.x0 + w * (s % 2 ? 1 - f : f) + (hash(Math.round(f * 100), s, 41) - 0.5) * 16
+  const at = (f: number): number => {
+    const x = w * (s % 2 ? 1 - f : f) + (hash(Math.round(f * 100), s, 41) - 0.5) * 16
+    return side !== 0 && Math.sign(x - w / 2) !== side ? OUT : z.x0 + x
+  }
   const wide = w > 190
   switch (z.habitat) {
     case 'forest':
@@ -133,7 +198,7 @@ export function landFlora(a: Painter, b: Painter, c: Painter, z: LandZone): void
       }
       rock(c, at(0.32), B, 9, 24, ramp('#b8794c'), s + 4, { facet: 4, sharp: 1.6 })
       rock(c, at(0.37), B, 6, 14, ramp('#b8794c'), s + 5, { facet: 4, sharp: 1.6 })
-      for (const x of spread(w - 20, Math.round(w / 13), rngOf(s))) tuft(x < w * 0.45 ? a : b, z.x0 + 10 + x, B, 13 + hash(Math.round(x), 3) * 9, 6, DRY, Math.round(x), { spread: 0.45 })
+      for (const x of spread(w - 20, Math.round(w / 13), rngOf(s))) tuft(x < w * 0.45 ? a : b, side !== 0 && Math.sign(x - w / 2) !== side ? OUT : z.x0 + 10 + x, B, 13 + hash(Math.round(x), 3) * 9, 6, DRY, Math.round(x), { spread: 0.45 })
       break
     }
     case 'swamp':

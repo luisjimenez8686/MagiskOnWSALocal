@@ -5,7 +5,8 @@ import { SPECIALIST_COLOR } from '../game/SpecialistSystem'
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { t } from '../i18n'
-import { bakeScene, TILE_W, type SceneTiles } from './backgrounds/ProceduralBackgrounds'
+import { drawPlane } from './backgrounds/drawPlane'
+import { bakeScene, type SceneTiles } from './backgrounds/ProceduralBackgrounds'
 import { FieldArt } from './FieldArt'
 import { clipPool, FOOTBRIDGE_H, footbridgeArt, poolArt, poolGlints, POOL_Y, wadeRipples, type PoolLayers } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
@@ -87,8 +88,7 @@ export class SafariRenderer {
     const span = SAFARI.islandW + SAFARI.bridgeW
     // Cielo y montañas lejanas (parallax lento) + mar.
     const tiles = this.farTiles(phase, w.park.state.level)
-    const off = -Math.floor((cam * 0.1) % TILE_W) - (cam < 0 ? TILE_W : 0)
-    for (let x = off; x < width; x += TILE_W) ctx.drawImage(tiles.far, 0, 0, TILE_W, GAME_HEIGHT, x, 0, TILE_W, GAME_HEIGHT)
+    drawPlane(ctx, tiles.far, cam * 0.1, width, w.time, w.lowPower, 1)
     // (L3·19) Tren del monorraíl sobre la viga del horizonte.
     sanct.drawTrain(ctx, w, phase)
     const sea = this.seaTile(phase)

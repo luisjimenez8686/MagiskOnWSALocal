@@ -34,7 +34,7 @@ const MODULES = [
   'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/game/audio/ProceduralLofi', 'shared/ipc',
   'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat',
   'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
-  'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
+  'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
   'src/game/park/SafariSystem',
 ]
@@ -1058,6 +1058,10 @@ section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por es
   check('voladores en el Aviario, nadadores en el Oceanario y el resto en la Reserva', homes.every((p) => p.kind === (SPECIES[p.id].diet === 'flyer' ? 'aviary' : SPECIES[p.id].diet === 'swimmer' ? 'lagoon' : 'land')))
   const kinds = plots.map((p) => p.kind)
   check('de un parque a otro se pasa por la plaza, el invernadero y el túnel', kinds.indexOf('plaza') > kinds.lastIndexOf('land') && kinds.indexOf('glasshouse') === kinds.indexOf('aviary') - 1 && kinds.indexOf('tunnel') === kinds.indexOf('lagoon') - 1 && kinds[0] === 'entrance' && kinds[kinds.length - 1] === 'end')
+  const room = (p) => m.DISTRICTS[p.kind === 'land' ? 'landHalf' : 'halfW'][SPECIES[p.id].size] * 2
+  check('a cada animal le sobra sitio: su recinto mide cuatro veces su largo o más', homes.every((p) => p.right - p.left >= room(p) * 4 - 8), homes.filter((p) => p.right - p.left < room(p) * 4 - 8).map((p) => `${p.id} ${p.right - p.left}/${room(p)}`).join(', '))
+  const longer = (a, b) => m.plotWidth(a) > m.plotWidth(b)
+  check('cuanto más largo el animal, más largo el recinto', longer('argentinosaurus', 'triceratops') && longer('triceratops', 'compsognathus') && longer('quetzalcoatlus', 'dimorphodon') && longer('mosasaurus', 'ichthyosaurus'))
   const small = world(['triceratops'])
   const before = small.park.worldWidth
   small.park.addDino('mosasaurus', false)
@@ -1067,8 +1071,19 @@ section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por es
   const mix = world(['triceratops', 'trex', 'brachiosaurus', 'pteranodon', 'dimorphodon', 'mosasaurus', 'ichthyosaurus'])
   const cam = mix.park.camera
   const run = (seconds, each) => { for (let i = 0; i < seconds * 20; i++) { mix.update(0.05); each?.() } }
-  run(m.PARK_CAM.first + 20)
-  check('la cámara avanza sola despacio hacia la derecha', Math.abs(cam.x - 20 * m.PARK_CAM.drift) < 8, cam.x.toFixed(1))
+  run(m.PARK_CAM.first + 4)
+  check('la cámara avanza sola, muy despacio, hacia la derecha', cam.x > m.PARK_CAM.drift && cam.x <= 4 * m.PARK_CAM.drift && m.PARK_CAM.drift <= 8, cam.x.toFixed(1))
+  // Se detiene con el recinto en el centro de la vista.
+  const stops = []
+  let still = 0
+  let prev = cam.x
+  run(240, () => {
+    still = cam.x === prev ? still + 0.05 : 0
+    prev = cam.x
+    if (Math.abs(still - m.PARK_CAM.linger * 0.8) < 0.025) stops.push(cam.x)
+  })
+  const mids = mix.park.plots().filter((p) => p.id !== null).map((p) => (p.left + p.right - mix.park.width) / 2)
+  check('y se detiene delante de cada recinto', stops.length >= 1 && stops.every((x) => mids.some((c) => Math.abs(c - x) < 1)), stops.map((x) => x.toFixed(0)).join())
   mix.settings = { ...mix.settings, parkTour: false }
   run(0.05)
   const held = cam.x
@@ -1087,7 +1102,7 @@ section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por es
   mix.park.scrub(-3)
   check('la barra la lleva de punta a punta sin salirse', Math.abs(end - (mix.park.worldWidth - mix.park.width)) < 1 && cam.x === 0)
   mix.park.visit('lagoon')
-  run(4)
+  run(m.PARK_CAM.maxGlide + 1)
   check('un botón la lleva al Oceanario', mix.park.inView(...Object.values(mix.park.plotOf('ichthyosaurus')).filter((v) => typeof v === 'number')) && mix.park.place === 'lagoon')
   mix.settings = { ...mix.settings, parkTour: true }
   mix.park.scrub(1)

@@ -69,24 +69,28 @@ export const VALLEY: Recipe = {
       },
     },
   ],
-  ground: {
-    haze: 0,
-    paint(p) {
-      ground(p, (x) => 121 + wave(x, [0.8, 5, 0]), GAME_HEIGHT, ramp('#7d5636'), { turf: ramp('#6fa63c'), blades: 6, turfH: 5, stones: ramp('#a59a8a'), stoneAmount: 0.06, path: { y: 5, h: 6, r: ramp('#b08a5e') }, seed: 5 })
-      ammonite(p, 118, 135, 4)
-      ammonite(p, 371, 136, 3)
-      for (const x of [38, 176, 300, 432]) for (let k = 0; k < 3; k++) flower(p, x + k * 5, 121 - (k % 2) * 2, x % 3 === 0 ? ramp('#f4c23c') : x % 3 === 1 ? ramp('#f083ac') : ramp('#f2f4ff', 0.6))
+  ground: [
+    {
+      haze: 0,
+      paint(p) {
+        ground(p, (x) => 121 + wave(x, [0.8, 5, 0]), GAME_HEIGHT, ramp('#7d5636'), { turf: ramp('#6fa63c'), blades: 6, turfH: 5, stones: ramp('#a59a8a'), stoneAmount: 0.06, path: { y: 5, h: 6, r: ramp('#b08a5e') }, seed: 5 })
+        ammonite(p, 118, 135, 4)
+        ammonite(p, 371, 136, 3)
+        for (const x of [38, 176, 300, 432]) for (let k = 0; k < 3; k++) flower(p, x + k * 5, 121 - (k % 2) * 2, x % 3 === 0 ? ramp('#f4c23c') : x % 3 === 1 ? ramp('#f083ac') : ramp('#f2f4ff', 0.6))
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 5, e.r)) {
-        fernBush(p, x, GAME_HEIGHT + 3, 15, ramp('#3f7a34'), Math.round(x))
-        tuft(p, x + 20, GAME_HEIGHT + 1, 10, 7, ramp('#4f8a34'), Math.round(x))
-      }
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 5, e.r)) {
+          fernBush(p, x, GAME_HEIGHT + 3, 15, ramp('#3f7a34'), Math.round(x))
+          tuft(p, x + 20, GAME_HEIGHT + 1, 10, 7, ramp('#4f8a34'), Math.round(x))
+        }
+      },
     },
-  },
+  ],
 }
 
 /** Ammonites enterrado en el corte del suelo. */

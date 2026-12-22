@@ -161,27 +161,31 @@ export const CANOPY: Recipe = {
     const c = rgb(e.night ? '#9ab8ff' : e.phase === 'dusk' ? '#ffb870' : '#fdffd0')
     for (const [x0, w] of [[92, 20], [250, 15], [372, 22]] as const) p.glaze(x0, 10, w + 46, 112, c, (x, y) => (Math.abs(x - x0 - (y - 10) * 0.36 - w / 2) < w / 2 - bayer(x, y) * 5 ? (e.night ? 0.07 : 0.16) : 0))
   },
-  ground: {
-    haze: 0,
-    paint(p) {
-      ground(p, (x) => 121 + wave(x, [1, 4, 0], [0.6, 9, 2]), GAME_HEIGHT, ramp('#5c3f30', 1, '#160e1c'), { turf: MOSS, blades: 4, turfH: 5, stones: ramp('#8a8f80'), stoneAmount: 0.04, path: { y: 5, h: 6, r: ramp('#8a6446') }, seed: 37 })
-      // Raíces que cruzan el corte y brotes de helecho.
-      for (const [x, l] of [[40, 70], [190, 56], [318, 80], [430, 44]] as const) limb(p, [[x, 128], [x + l * 0.3, 132], [x + l * 0.7, 130], [x + l, 137]], 3, 1.4, BARK2, x)
-      for (const [x, h, c] of [[132, 7, '#e0583a'], [140, 5, '#e0583a'], [290, 7, '#e8a83a'], [404, 6, '#e0583a']] as const) mushroom(p, x, 123, h, h, ramp(c), ramp('#efe4cc', 0.8), x, ramp('#fff8e8', 0.5))
-      for (const x of [18, 96, 228, 352, 462]) fernBush(p, x, 123, 9, FERN, x)
+  ground: [
+    {
+      haze: 0,
+      paint(p) {
+        ground(p, (x) => 121 + wave(x, [1, 4, 0], [0.6, 9, 2]), GAME_HEIGHT, ramp('#5c3f30', 1, '#160e1c'), { turf: MOSS, blades: 4, turfH: 5, stones: ramp('#8a8f80'), stoneAmount: 0.04, path: { y: 5, h: 6, r: ramp('#8a6446') }, seed: 37 })
+        // Raíces que cruzan el corte y brotes de helecho.
+        for (const [x, l] of [[40, 70], [190, 56], [318, 80], [430, 44]] as const) limb(p, [[x, 128], [x + l * 0.3, 132], [x + l * 0.7, 130], [x + l, 137]], 3, 1.4, BARK2, x)
+        for (const [x, h, c] of [[132, 7, '#e0583a'], [140, 5, '#e0583a'], [290, 7, '#e8a83a'], [404, 6, '#e0583a']] as const) mushroom(p, x, 123, h, h, ramp(c), ramp('#efe4cc', 0.8), x, ramp('#fff8e8', 0.5))
+        for (const x of [18, 96, 228, 352, 462]) fernBush(p, x, 123, 9, FERN, x)
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 5, e.r)) {
-        frond(p, x, GAME_HEIGHT + 2, -2.2, 21, 1.1, LEAF, 6)
-        frond(p, x, GAME_HEIGHT + 2, -0.9, 21, 1.1, LEAF, 6)
-        frond(p, x, GAME_HEIGHT + 2, -1.6, 17, 0.7, FERN, 6)
-        tuft(p, x + 24, GAME_HEIGHT + 1, 11, 6, MOSS, Math.round(x))
-      }
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 5, e.r)) {
+          frond(p, x, GAME_HEIGHT + 2, -2.2, 21, 1.1, LEAF, 6)
+          frond(p, x, GAME_HEIGHT + 2, -0.9, 21, 1.1, LEAF, 6)
+          frond(p, x, GAME_HEIGHT + 2, -1.6, 17, 0.7, FERN, 6)
+          tuft(p, x + 24, GAME_HEIGHT + 1, 11, 6, MOSS, Math.round(x))
+        }
+      },
     },
-  },
+  ],
 }
 
 /** Hongo de repisa en un tronco. */

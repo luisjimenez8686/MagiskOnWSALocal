@@ -1,3 +1,4 @@
+import { DISTRICTS } from '../../game/config'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
 import { createCanvas } from './pixelArt'
 import type { AnimRow, BakedSheet } from './sheet'
@@ -141,14 +142,15 @@ function scaleOf(id: SpeciesId): number {
 /** Todas las celdas de una especie en índices (material × 7 + tono), con un recorte común. */
 interface Cells { w: number; h: number; data: Uint8Array; rows: readonly AnimRow[] }
 
-function cellsOf(id: SpeciesId): Cells {
+/** `k` dibuja al animal más pequeño (otro plano de la escena) con el mismo trazo limpio. */
+function cellsOf(id: SpeciesId, k = 1): Cells {
   const a = ART[id]
   const rows = rowsOf(id)
-  let s = scaleOf(id)
+  let s = scaleOf(id) * k
   let b = emptyBox()
   // Cada celda se dibuja una vez y se guarda con su propio recorte; al final todas comparten el común.
   let parts: { b: Box; d: Uint8Array }[] = []
-  for (let k = 0; k < 3; k++) {
+  for (let pass = 0; pass < 3; pass++) {
     b = emptyBox()
     parts = []
     let ground = -1
@@ -176,10 +178,10 @@ function cellsOf(id: SpeciesId): Cells {
       b.x0 = Math.min(b.x0, q.x0); b.y0 = Math.min(b.y0, q.y0); b.x1 = Math.max(b.x1, q.x1); b.y1 = Math.max(b.y1, q.y1)
     }
     // Si alguna postura (el rugido de un gigante) no cabe en el escenario, se ajusta el conjunto.
-    const h = b.y1 - b.y0 + 1
+    const h = (b.y1 - b.y0 + 1) / k
     if (h <= MAX_H) break
     s *= (MAX_H - 0.5) / h
-    scales.set(id, s)
+    scales.set(id, s / k)
   }
   const w = b.x1 - b.x0 + 1
   const h = b.y1 - b.y0 + 1
@@ -236,24 +238,26 @@ class LazySheets implements DinoSheets {
   readonly normal: BakedSheet
   private rareSheet: BakedSheet | null = null
 
-  constructor(private readonly id: SpeciesId) {
-    this.normal = paintSheet(cellsOf(id), colorTable(ART[id].n))
+  constructor(private readonly id: SpeciesId, private readonly k: number) {
+    this.normal = paintSheet(cellsOf(id, k), colorTable(ART[id].n))
   }
 
   get rare(): BakedSheet {
-    this.rareSheet ??= paintSheet(cellsOf(this.id), colorTable(ART[this.id].r))
+    this.rareSheet ??= paintSheet(cellsOf(this.id, this.k), colorTable(ART[this.id].r))
     return this.rareSheet
   }
 }
 
 const sheets = new Map<SpeciesId, DinoSheets>()
+const parkSheets = new Map<SpeciesId, DinoSheets>()
 
-/** Hojas de una especie (se hornean la primera vez que aparece; después es una búsqueda en un Map). */
-export function dinoSheets(id: SpeciesId): DinoSheets {
-  let s = sheets.get(id)
+/** Hojas de una especie (se hornean la primera vez que aparece; después es una búsqueda en un Map). `park` = a la escala de los recintos. */
+export function dinoSheets(id: SpeciesId, park = false): DinoSheets {
+  const m = park ? parkSheets : sheets
+  let s = m.get(id)
   if (!s) {
-    s = new LazySheets(id)
-    sheets.set(id, s)
+    s = new LazySheets(id, park ? DISTRICTS.scale : 1)
+    m.set(id, s)
   }
   return s
 }

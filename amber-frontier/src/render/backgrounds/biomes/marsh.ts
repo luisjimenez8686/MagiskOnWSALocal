@@ -77,25 +77,29 @@ export const MARSH: Recipe = {
       },
     },
   ],
-  ground: {
-    haze: 0,
-    paint(p) {
-      ground(p, (x) => 121 + wave(x, [1, 4, 1]), GAME_HEIGHT, ramp('#5a4632'), { turf: ramp('#7b8f42'), blades: 6, turfH: 4, stones: ramp('#8a8070'), stoneAmount: 0.03, path: { y: 4, h: 6, r: ramp('#85694a') }, seed: 13 })
-      tarPool(p, 92, 133, 27, 4, 3)
-      tarPool(p, 262, 134, 34, 4, 7)
-      tarPool(p, 412, 133, 22, 4, 11)
-      water(p, 158, 208, 134, GAME_HEIGHT, WATER, 5, { glint: rgb('#e4ffe8') })
-      lily(p, 170, 136, 5, true)
-      lily(p, 190, 137, 4, false)
-      // Costillar atrapado en la brea.
-      for (let k = 0; k < 5; k++) for (let j = 0; j < 7 - Math.abs(k - 2); j++) p.put(252 + k * 5 + Math.sin(j * 0.4) * 2, 131 - j, tone(ramp('#d8cba8'), 0.4 - j * 0.08))
-      for (const x of [30, 140, 220, 316, 366, 456]) tuft(p, x, 123, 12, 7, REED, x, { spread: 0.4 })
+  ground: [
+    {
+      haze: 0,
+      paint(p) {
+        ground(p, (x) => 121 + wave(x, [1, 4, 1]), GAME_HEIGHT, ramp('#5a4632'), { turf: ramp('#7b8f42'), blades: 6, turfH: 4, stones: ramp('#8a8070'), stoneAmount: 0.03, path: { y: 4, h: 6, r: ramp('#85694a') }, seed: 13 })
+        tarPool(p, 92, 133, 27, 4, 3)
+        tarPool(p, 262, 134, 34, 4, 7)
+        tarPool(p, 412, 133, 22, 4, 11)
+        water(p, 158, 208, 134, GAME_HEIGHT, WATER, 5, { glint: rgb('#e4ffe8') })
+        lily(p, 170, 136, 5, true)
+        lily(p, 190, 137, 4, false)
+        // Costillar atrapado en la brea.
+        for (let k = 0; k < 5; k++) for (let j = 0; j < 7 - Math.abs(k - 2); j++) p.put(252 + k * 5 + Math.sin(j * 0.4) * 2, 131 - j, tone(ramp('#d8cba8'), 0.4 - j * 0.08))
+        for (const x of [30, 140, 220, 316, 366, 456]) tuft(p, x, 123, 12, 7, REED, x, { spread: 0.4 })
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 6, e.r)) tuft(p, x, GAME_HEIGHT + 2, 17, 9, ramp('#7a8a44'), Math.round(x), { spread: 0.4, head: HEAD, w: 2 })
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 6, e.r)) tuft(p, x, GAME_HEIGHT + 2, 17, 9, ramp('#7a8a44'), Math.round(x), { spread: 0.4, head: HEAD, w: 2 })
+      },
     },
-  },
+  ],
 }

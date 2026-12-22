@@ -1,6 +1,6 @@
 import { DISTRICTS, GAME_HEIGHT, GROUND_Y } from '../../game/config'
 import type { DayPhase } from '../../game/world/DayNightSystem'
-import { AMBER, cable, OAK, PINE, post, STEEL, WHITE } from '../art/build'
+import { AMBER, ball, cable, OAK, PINE, post, STEEL, WHITE } from '../art/build'
 import { broadleaf, cycad, fernBush, treeFern, trunk } from '../art/flora'
 import { waterfall } from '../art/geo'
 import { clump, limb, mass, rock, spread, tuft } from '../art/nature'
@@ -12,9 +12,9 @@ import { hash } from '../sprites/dino/Raster'
 import type { PlotBuilder } from './PlotArt'
 
 /**
- * Gran Aviario: red tensada sobre mástiles, tan alta como la franja, con su propio paisaje dentro —acantilado
- * con cascada, árboles altos, nidos y posaderos— y una pasarela colgante para el público. Tres capas: el
- * paisaje con la red del fondo, los posaderos (por delante de la pasarela) y la red delantera.
+ * Gran Aviario: un palacio de hierro blanco y cristal, tan alto como la franja, con su propio paisaje dentro
+ * —acantilado con cascada, árboles altos, nidos y posaderos— y una pasarela para el público. Tres capas: la
+ * arcada del fondo con el paisaje, los posaderos (por delante de la pasarela) y la fachada, de vanos abiertos.
  */
 const CLIFF = ramp('#b3a184', 1, '#3a3454', '#fff2d0')
 const CLIFF_D = ramp('#8f8576', 1, '#2c2f50', '#fff0d8')
@@ -28,49 +28,124 @@ const SOIL = ramp('#9a7248')
 const NEST = ramp('#b8905a')
 const PINK = ramp('#ec7aa4', 1, '#5a1a50', '#ffe6ee')
 const FALL = ramp('#bfeaf6', 0.8, '#3f8fc8', '#ffffff')
-const NET: RGB = rgb('#f2f7ff')
+const GLEAM: RGB = rgb('#f2f7ff')
+const PANE: RGB = rgb('#c4e8f0')
+const POOL = ramp('#4fb0b8', 0.9, '#1c4a66', '#eafff8')
 
 const FLOOR = DISTRICTS.floor
 const TOP = 9
 /** Suelo de la pasarela del público. */
 const WALK = GROUND_Y - 22
 
-/** Mástiles: dos en los extremos y uno más cada ~150 px. */
-function masts(w: number): readonly number[] {
-  const n = Math.max(1, Math.round((w - 44) / 150))
-  return Array.from({ length: n + 1 }, (_, i) => Math.round(22 + ((w - 44) * i) / n))
+/** Cornisa de la fachada, arranque de los arcos y lo que quedan más atrás y más bajos los del fondo. */
+const CORNICE = 13
+const SPRING = 52
+const FAR_DROP = 13
+
+/** Columnas del palacio: un número impar de vanos, de ~140 px, con el mayor en el centro. */
+function columns(w: number, inset: number): readonly number[] {
+  const n = Math.max(3, Math.round(((w - inset * 2) / 140 - 1) / 2) * 2 + 1)
+  return Array.from({ length: n + 1 }, (_, i) => Math.round(inset + ((w - inset * 2) * i) / n))
 }
 
-/** Altura de la red en x: cuelga entre mástiles y cae a plomo en los costados. */
-function netTop(x: number, w: number, m: readonly number[]): number {
-  const a = m[0] ?? 0
-  const b = m[m.length - 1] ?? w
-  if (x < a) return TOP + Math.pow(clamp((a - x) / (a - 1), 0, 1), 2.6) * (FLOOR - TOP)
-  if (x > b) return TOP + Math.pow(clamp((x - b) / (w - 1 - b), 0, 1), 2.6) * (FLOOR - TOP)
-  for (let i = 1; i < m.length; i++) {
-    const l = m[i - 1] ?? 0
-    const r = m[i] ?? w
-    if (x <= r) return TOP + Math.sin(((x - l) / (r - l)) * Math.PI) * 9
+interface Bay { readonly a: number; readonly b: number; readonly mid: boolean }
+const bayAt = (x: number, c: readonly number[]): Bay | null => {
+  for (let i = 1; i < c.length; i++) {
+    const a = c[i - 1] ?? 0
+    const b = c[i] ?? 0
+    if (x >= a && x <= b) return { a, b, mid: i * 2 === c.length }
   }
-  return TOP
+  return null
+}
+/** Remate del tejado: recto, y en frontón curvo sobre el vano central. */
+const cornice = (x: number, v: Bay): number => CORNICE - (v.mid ? Math.sin(((x - v.a) / (v.b - v.a)) * Math.PI) * 8 : 0)
+/** Intradós del arco: media elipse de columna a columna. */
+function archAt(x: number, v: Bay): number {
+  const t = ((x - v.a) / (v.b - v.a)) * 2 - 1
+  const crown = cornice((v.a + v.b) / 2, v) + 6
+  return SPRING - (SPRING - crown) * Math.sqrt(Math.max(0, 1 - t * t))
 }
 
-/** Malla en rombos que sigue la caída de la red, con cables maestros y brillo hacia la luz. */
-function mesh(p: Painter, w: number, a: number, step: number): void {
-  const m = masts(w)
-  for (let x = 0; x < w; x++) {
-    const t = Math.round(netTop(x, w, m))
-    for (let y = t; y < FLOOR + 3; y++) {
-      const v = y - t
-      const cell = (((x + v) % step) + step) % step === 0 || (((x - v) % step) + step) % step === 0
-      const master = m.some((q) => Math.abs(Math.abs(x - q) - v * 0.55) < 0.6) && v < 74
-      if (master) p.put(x, y, NET, Math.min(1, a * 2.1))
-      else if (cell) p.put(x, y, NET, a * (0.75 + 0.5 * p.noise(x, y, 40, 3)))
+/**
+ * Arcada de hierro blanco: cornisa con crestería, arcos con abanicos de vidrio en las enjutas y columnas
+ * finas. El vano queda abierto, sin nada que tape a los animales ni el cielo.
+ */
+function arcade(p: Painter, glass: Painter, w: number, c: readonly number[], far: boolean): void {
+  const D = far ? FAR_DROP : 0
+  const x0 = c[0] ?? 0
+  const x1 = c[c.length - 1] ?? w
+  const ends = far ? {} : { ink: 0.45, shadow: 0 }
+  if (!far) p.begin()
+  for (let x = x0; x <= x1; x++) {
+    const v = bayAt(x, c)
+    if (!v) continue
+    const top = cornice(x, v) + D
+    const arc = archAt(x, v) + D
+    const next = archAt(Math.min(v.b, x + 1), v) + D
+    const m = (v.a + v.b) / 2
+    // Enjuta: vidrio con varillas radiales y un arquillo concéntrico (a lo lejos ya no se distinguen).
+    if (!far) for (let y = Math.round(top) + 3; y < arc; y++) {
+      const ang = Math.atan2(SPRING + D - y, x - m) / Math.PI
+      const spoke = Math.abs(ang * 16 - Math.round(ang * 16)) < 0.4 / Math.max(1, Math.hypot(x - m, y - SPRING - D) / 16)
+      const ring = Math.abs(Math.hypot((x - m) / ((v.b - v.a) / 2), (y - SPRING - D) / (SPRING - CORNICE - 6)) - 1.2) < 0.022
+      if (spoke || ring) p.put(x, y, tone(WHITE, 0.35))
+      else glass.put(x, y, (x + y) % 34 < 5 ? GLEAM : PANE, (x + y) % 34 < 5 ? 0.5 : 0.24)
     }
-    // Cable de borde, continuo aunque la red caiga casi a plomo.
-    const next = netTop(x + 1, w, m)
-    for (let y = Math.min(t, next); y <= Math.max(t, next); y++) p.put(x, y, NET, Math.min(1, a * 3.4))
+    // Rosca del arco.
+    for (let y = Math.round(Math.min(arc, next)); y <= Math.max(arc, next) + (far ? 0 : 1); y++) p.put(x, y, tone(WHITE, y < arc + 1 ? 0.75 : 0.05))
+    if (!far) for (let y = 0; y < 3; y++) p.put(x, Math.round(top) + y, tone(WHITE, y === 0 ? 0.9 : y === 1 ? 0.35 : -0.35))
+    else p.put(x, Math.round(top), tone(WHITE, 0.3))
   }
+  if (!far) p.end(ends)
+  // Crestería de forja.
+  if (!far) for (let x = x0 + 4; x < x1; x += 5) {
+    const v = bayAt(x, c)
+    if (v) p.rect(x, Math.round(cornice(x, v)) - 2, 1, 2, tone(WHITE, 0.55))
+  }
+  c.forEach((x, i) => {
+    const edge = !far && (i === 0 || i === c.length - 1)
+    const hw = far ? 1 : edge ? 3 : 2
+    if (!far) p.begin()
+    p.area(x - hw, CORNICE + D + 2, x + hw + 1, FLOOR + (far ? 0 : 6), (px, y) => {
+      const u = (px - x) / hw
+      if (!far && Math.abs(u) > 0.9 && y > SPRING + 3 && y < FLOOR - 6 && !edge) return null
+      return tone(WHITE, 0.62 - u * 0.5 - (y > SPRING - 2 && y < SPRING + 3 ? -0.2 : 0) - (y > FLOOR - 6 ? 0.25 : 0))
+    })
+    if (!far) {
+      // Capitel, basa y, en los extremos, remate con la gota de ámbar.
+      p.rect(x - hw - 2, SPRING - 1, hw * 2 + 5, 2, tone(WHITE, 0.8))
+      p.rect(x - hw - 1, SPRING + 1, hw * 2 + 3, 2, tone(WHITE, 0.1))
+      p.rect(x - hw - 2, FLOOR - 4, hw * 2 + 5, 9, tone(WHITE, 0))
+      p.rect(x - hw - 2, FLOOR - 4, hw * 2 + 5, 1, tone(WHITE, 0.8))
+      p.end({ ink: 0.5, shadow: 0.2 })
+      if (edge) ball(p, x, CORNICE - 5, 4, 4, AMBER)
+      else {
+        p.begin()
+        p.rect(x - 1, CORNICE - 5, 3, 5, tone(WHITE, 0.5))
+        p.end({ ink: 0.4, shadow: 0 })
+      }
+    }
+  })
+}
+
+/** Enredaderas que cuelgan de los capiteles y de la clave de los arcos (en su propia lámina: el aire las mece). */
+function hangings(p: Painter, c: readonly number[], seed: number): void {
+  const strand = (x: number, y: number, n: number, k: number): void => {
+    for (let i = 0; i < n; i++) {
+      const r = hash(k * 31 + i, seed) > 0.72 ? PINK : i % 3 ? LEAF : LIME
+      const px = x + Math.sin(i * 0.5 + k) * 1.2
+      p.put(px, y + i, tone(r, 0.2))
+      if (i % 2 === 0 && i < n - 2) p.put(px + (i % 4 ? 1 : -1), y + i, tone(r, i % 4 ? -0.2 : 0.6))
+      if (r === PINK) p.put(px + 1, y + i, tone(PINK, 0.7))
+    }
+  }
+  c.forEach((x, i) => {
+    for (let k = 0; k < 7; k++) {
+      const d = (k - 3) * 4
+      const v = bayAt(x + d, c)
+      if (v) strand(x + d, Math.round(archAt(x + d, v)) + 1, 7 + Math.round(hash(k + i * 9, seed, 3) * 15), k + i * 9)
+    }
+  })
 }
 
 function nest(p: Painter, x: number, y: number, w: number, seed: number, eggs: boolean): void {
@@ -89,13 +164,15 @@ function nest(p: Painter, x: number, y: number, w: number, seed: number, eggs: b
 export function* aviarySteps(w: number, phase: DayPhase, seed: number, out: PlotBuilder): Generator<void, void> {
   const D = DISTRICTS
   const lit = phase === 'night' || phase === 'dusk'
-  const m = masts(w)
+  const cols = columns(w, 14)
 
   // ------------------------------------------------ paisaje del fondo
   const back = new Painter(w, GAME_HEIGHT)
-  mesh(back, w, 0.13, 9)
-  // Mástiles interiores, por detrás de todo.
-  for (const x of m.slice(1, -1)) post(back, x, TOP - 3, FLOOR + 2, 3, STEEL, { bands: 26 })
+  // Arcada del fondo: la misma, más baja y desvaída por la distancia.
+  const farIron = new Painter(w, GAME_HEIGHT)
+  arcade(farIron, back, w, columns(w, 40), true)
+  farIron.grade([1, 1, 1, 1, 0, 0, 0], rgb('#b8d8ea'), 0.42)
+  back.over(farIron)
   const land = new Painter(w, GAME_HEIGHT)
   const cx = w * 0.5
   const peak = (x: number): number => {
@@ -115,7 +192,7 @@ export function* aviarySteps(w: number, phase: DayPhase, seed: number, out: Plot
   out.still(back, 0)
   yield
   const grove = [new Painter(w, GAME_HEIGHT), new Painter(w, GAME_HEIGHT)] as const
-  const trees = w > 300 ? [0.09, 0.2, 0.8, 0.92] : [0.12, 0.88]
+  const trees = w > 560 ? [0.065, 0.16, 0.255, 0.77, 0.86, 0.945] : [0.09, 0.2, 0.8, 0.92]
   trees.forEach((f, i) => {
     const x = w * f
     const h = 84 + hash(i, seed, 5) * 14
@@ -143,6 +220,21 @@ export function* aviarySteps(w: number, phase: DayPhase, seed: number, out: Plot
     const n = 5 + mid.noise(x, 0, 6, seed + 6) * 5
     for (let y = y0 - 1; y < y0 + n; y++) mid.put(x, y, tone(TURF, 0.55 - (y - y0) * 0.14 + (hash(x, y, seed) - 0.5) * 0.7))
   }
+  // Poza al pie de la cascada, con su orilla de cantos.
+  const px0 = Math.round(cx - w * 0.07)
+  const prx = clamp(w * 0.085, 34, 62)
+  mid.begin()
+  mid.area(px0 - prx, FLOOR, px0 + prx + 1, FLOOR + 13, (x, y) => {
+    const d = Math.hypot((x - px0) / prx, (y - FLOOR - 6) / 6) + (mid.noise(x, y, 6, seed) - 0.5) * 0.16
+    if (d > 1) return null
+    return tone(POOL, d > 0.88 ? -0.7 : Math.abs(mid.noise(x, y * 2.6, 9, seed + 3) - 0.5) < 0.07 ? 0.95 : 0.3 - (y - FLOOR) * 0.05)
+  })
+  mid.end({ ink: 0.5, shadow: 0 })
+  for (let i = 0; i < 15; i++) {
+    const a = (i / 15) * Math.PI * 2
+    rock(mid, px0 + Math.cos(a) * prx, FLOOR + 9 + Math.sin(a) * 6, 4 + hash(i, seed) * 3, 4 + hash(i, seed, 5) * 2, i % 2 ? CLIFF : CLIFF_D, seed + i, { facet: 4 })
+  }
+  mid.life.push(motion('glint', px0 - prx * 0.7, FLOOR + 2, prx * 1.4, 8, '#f4feff', { s: seed }))
   // Rocas bajas: donde se posan los grandes.
   for (const [i, q] of D.lowPerches.entries()) {
     const x = Math.round(w * (q[0] ?? 0))
@@ -180,22 +272,18 @@ export function* aviarySteps(w: number, phase: DayPhase, seed: number, out: Plot
   out.still(mid, 1)
   yield
 
-  // ------------------------------------------------ red delantera
+  // ------------------------------------------------ fachada
   const front = new Painter(w, GAME_HEIGHT)
-  mesh(front, w, 0.17, 12)
-  for (const [i, x] of m.entries()) {
-    const edge = i === 0 || i === m.length - 1
-    if (edge) {
-      const s = i === 0 ? -1 : 1
-      post(front, x + s * 2, TOP - 4, FLOOR + 6, 3, STEEL, { bands: 26 })
-      front.begin()
-      front.rect(x + s * 2 - 3, TOP - 7, 8, 4, tone(AMBER, 0.3))
-      front.rect(x + s * 2 - 2, TOP - 8, 6, 1, tone(AMBER, 0.8))
-      front.end()
-      // Zapata de hormigón con jardinera.
-      rock(front, x + s * 2, FLOOR + 12, 11, 10, CLIFF_D, i + 3, { facet: 5, cap: LEAF })
-    }
+  const iron = new Painter(w, GAME_HEIGHT)
+  arcade(iron, front, w, cols, false)
+  front.over(iron)
+  for (const [i, x] of cols.entries()) {
+    const edge = i === 0 || i === cols.length - 1
+    if (edge) rock(front, x, FLOOR + 12, 11, 9, CLIFF_D, i + 3, { facet: 5, cap: LEAF })
+    else if (i % 2) clump(front, x, FLOOR + 6, 7, 6, LEAF, seed + i, { leaf: 3, ragged: 0.7, dots: PINK, dotAmount: 0.15 })
   }
+  const vines = new Painter(w, GAME_HEIGHT)
+  hangings(vines, cols, seed)
   // Vegetación baja del borde.
   const herbs = new Painter(w, GAME_HEIGHT)
   for (const x of spread(w - 40, Math.round(w / 70), rngOf(seed + 29))) {
@@ -205,7 +293,23 @@ export function* aviarySteps(w: number, phase: DayPhase, seed: number, out: Plot
   if (w > 220) cycad(herbs, 8, GAME_HEIGHT - 6, 22, FERN, OAK, seed + 5)
   gradePhase(front, phase)
   gradePhase(herbs, phase)
+  gradePhase(vines, phase)
+  // Farol colgado de la clave de cada arco.
+  for (let i = 1; i < cols.length; i++) {
+    const x = Math.round(((cols[i - 1] ?? 0) + (cols[i] ?? 0)) / 2)
+    const v = bayAt(x, cols)
+    if (!v) continue
+    const y = Math.round(archAt(x, v)) + 2
+    front.begin()
+    front.rect(x, y, 1, 3, tone(STEEL, 0))
+    front.rect(x - 2, y + 3, 5, 1, tone(AMBER, 0.3))
+    front.rect(x - 1, y + 4, 3, 4, lit ? rgb('#fff2b0') : tone(AMBER, 0.75))
+    front.put(x, y + 8, tone(AMBER, 0))
+    front.end({ ink: 0.5, shadow: 0 })
+    if (lit) front.life.push(motion('glow', x, y + 6, 54, 46, '#ffcf6a', { s: i * 2 }))
+  }
   out.still(front, 2)
+  out.swing(vines, 2, CORNICE, 2.2, seed + 4)
   out.swing(herbs, 2, GAME_HEIGHT, 1.2, seed + 9)
 }
 

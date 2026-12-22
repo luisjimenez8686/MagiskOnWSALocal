@@ -74,22 +74,26 @@ export const CANYON: Recipe = {
       },
     },
   ],
-  ground: {
-    haze: 0,
-    paint(p) {
-      ground(p, (x) => 121 + wave(x, [0.8, 4, 2]), GAME_HEIGHT, ramp('#b0643a'), { turf: ramp('#d9a566', 0.9), turfH: 4, stones: ramp('#e0b080'), stoneAmount: 0.07, strata: [ROCK[2], ROCK[0], ROCK[4], ROCK[1]], path: { y: 3, h: 7, r: ramp('#dba873', 0.9) }, seed: 9 })
-      for (const [x, y] of [[62, 134], [214, 136], [330, 133], [446, 136]] as const) for (const [dx, dy, l] of [[0, 0, 0.9], [1, 0, 0.5], [-1, 0, 0.3], [0, 1, -0.2], [1, 1, -0.5], [0, -1, 0.7]] as const) p.put(x + dx, y + dy, AMBER[Math.round(3 + l * 3) as 0 | 1 | 2 | 3 | 4 | 5 | 6])
-      ammonite(p, 140, 135, 3)
-      for (const x of [20, 108, 186, 268, 352, 470]) tuft(p, x, 122, 6, 6, x % 3 ? SAGE : ramp('#c8a850'), x)
+  ground: [
+    {
+      haze: 0,
+      paint(p) {
+        ground(p, (x) => 121 + wave(x, [0.8, 4, 2]), GAME_HEIGHT, ramp('#b0643a'), { turf: ramp('#d9a566', 0.9), turfH: 4, stones: ramp('#e0b080'), stoneAmount: 0.07, strata: [ROCK[2], ROCK[0], ROCK[4], ROCK[1]], path: { y: 3, h: 7, r: ramp('#dba873', 0.9) }, seed: 9 })
+        for (const [x, y] of [[62, 134], [214, 136], [330, 133], [446, 136]] as const) for (const [dx, dy, l] of [[0, 0, 0.9], [1, 0, 0.5], [-1, 0, 0.3], [0, 1, -0.2], [1, 1, -0.5], [0, -1, 0.7]] as const) p.put(x + dx, y + dy, AMBER[Math.round(3 + l * 3) as 0 | 1 | 2 | 3 | 4 | 5 | 6])
+        ammonite(p, 140, 135, 3)
+        for (const x of [20, 108, 186, 268, 352, 470]) tuft(p, x, 122, 6, 6, x % 3 ? SAGE : ramp('#c8a850'), x)
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 5, e.r)) {
-        rock(p, x, GAME_HEIGHT + 2, 12, 9, ROCK[2], Math.round(x), { facet: 6 })
-        tuft(p, x + 18, GAME_HEIGHT + 1, 12, 8, ramp('#b59a4a'), Math.round(x))
-      }
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 5, e.r)) {
+          rock(p, x, GAME_HEIGHT + 2, 12, 9, ROCK[2], Math.round(x), { facet: 6 })
+          tuft(p, x + 18, GAME_HEIGHT + 1, 12, 8, ramp('#b59a4a'), Math.round(x))
+        }
+      },
     },
-  },
+  ],
 }

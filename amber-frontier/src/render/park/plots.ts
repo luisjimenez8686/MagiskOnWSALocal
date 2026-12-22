@@ -22,6 +22,8 @@ const FEET = GROUND_Y - 22
 /** Cuánto asoma la vegetación de un recinto fuera de su tramo (px). */
 const OVERHANG = 26
 const PANEL = ramp('#e2c88a')
+/** Hasta este ancho, la laguna es una cala natural; las mayores llevan graderío. */
+const COVE = 650
 
 export function plotSteps(s: PlotSpec, out: PlotBuilder, endBase: number): Generator<void, void> {
   switch (s.kind) {
@@ -142,7 +144,7 @@ function feeder(p: Painter, x: number): void {
 /** Laguna del Oceanario: gradas para las especies grandes; cala con cascadas para las demás. */
 function* seaSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   const tier = s.fence >= 5 ? 3 : s.fence >= 3 ? 2 : 1
-  yield* oceanSteps({ w: s.w, surface: DISTRICTS.surface, bed: DISTRICTS.bed, phase: s.phase, tier, seed: s.seed, cove: s.w < 390 }, out)
+  yield* oceanSteps({ w: s.w, surface: DISTRICTS.surface, bed: DISTRICTS.bed, phase: s.phase, tier, seed: s.seed, cove: s.w < COVE }, out)
   const S = DISTRICTS.surface
   out.show = [0.14, 0.32, 0.68, 0.86].flatMap((f, i) => [
     motion('jet', s.w * f, S, i < 2 ? 34 : -34, i % 3 === 0 ? 40 : 48, '#f4feff', { s: i * 2 }),

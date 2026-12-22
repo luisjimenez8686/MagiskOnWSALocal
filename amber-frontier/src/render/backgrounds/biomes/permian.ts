@@ -98,25 +98,29 @@ export const PERMIAN: Recipe = {
       },
     },
   ],
-  ground: {
-    haze: 0,
-    paint(p) {
-      ground(p, (x) => 121 + wave(x, [0.9, 4, 1]), GAME_HEIGHT, RED[2], { turf: ramp('#c4704a', 0.95), turfH: 4, stones: RED[5], stoneAmount: 0.06, strata: [RED[2], RED[0], RED[4], RED[1]], path: { y: 3, h: 7, r: ramp('#d08c62', 0.9) }, seed: 43 })
-      for (const [x, rx] of [[78, 30], [232, 24], [378, 34]] as const) pool(p, x, 134, rx, 4, x)
-      for (const x of [22, 146, 188, 296, 330, 446]) tuft(p, x, 122, 7, 6, x % 4 ? FERN : STEM, x)
+  ground: [
+    {
+      haze: 0,
+      paint(p) {
+        ground(p, (x) => 121 + wave(x, [0.9, 4, 1]), GAME_HEIGHT, RED[2], { turf: ramp('#c4704a', 0.95), turfH: 4, stones: RED[5], stoneAmount: 0.06, strata: [RED[2], RED[0], RED[4], RED[1]], path: { y: 3, h: 7, r: ramp('#d08c62', 0.9) }, seed: 43 })
+        for (const [x, rx] of [[78, 30], [232, 24], [378, 34]] as const) pool(p, x, 134, rx, 4, x)
+        for (const x of [22, 146, 188, 296, 330, 446]) tuft(p, x, 122, 7, 6, x % 4 ? FERN : STEM, x)
+      },
+      glow(p, e) {
+        if (e.night) for (const [x, rx] of [[78, 30], [232, 24], [378, 34]] as const) p.glow(x, 134, rx, 7, rgb('#5effe8'), 0.5)
+      },
     },
-    glow(p, e) {
-      if (e.night) for (const [x, rx] of [[78, 30], [232, 24], [378, 34]] as const) p.glow(x, 134, rx, 7, rgb('#5effe8'), 0.5)
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 5, e.r)) {
+          horsetail(p, x, GAME_HEIGHT + 2, 17, STEM, STEM, Math.round(x))
+          horsetail(p, x + 7, GAME_HEIGHT + 2, 12, STEM, STEM, Math.round(x) + 2)
+          rock(p, x + 26, GAME_HEIGHT + 2, 11, 7, RED[2], Math.round(x), { facet: 6 })
+        }
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 5, e.r)) {
-        horsetail(p, x, GAME_HEIGHT + 2, 17, STEM, STEM, Math.round(x))
-        horsetail(p, x + 7, GAME_HEIGHT + 2, 12, STEM, STEM, Math.round(x) + 2)
-        rock(p, x + 26, GAME_HEIGHT + 2, 11, 7, RED[2], Math.round(x), { facet: 6 })
-      }
-    },
-  },
+  ],
 }

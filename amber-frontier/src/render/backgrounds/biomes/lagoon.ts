@@ -122,33 +122,37 @@ export const LAGOON: Recipe = {
       },
     },
   ],
-  ground: {
-    haze: 0,
-    paint(p) {
-      const top = (x: number): number => 121 + wave(x, [1, 3, 0], [0.6, 8, 1])
-      ground(p, top, GAME_HEIGHT, SAND, { stones: ramp('#a8a49a', 0.9, '#2f4f6e'), stoneAmount: 0.04, seed: 21 })
-      // Ondas de arena y red de cáusticas.
-      for (let x = 0; x < W; x++) for (let y = Math.round(top(x)); y < GAME_HEIGHT; y++) {
-        const v = Math.sin((y - top(x)) * 1.25 + wave(x, [2.2, 6, 0], [1.4, 13, 1]))
-        if (v > 0.72) p.put(x, y, SAND[5])
-        else if (v < -0.82) p.put(x, y, SAND[2])
-        const c = Math.abs(p.noise(x, y * 2.2, 13, 31) - 0.5) + Math.abs(p.noise(x, y * 2.2, 8, 35) - 0.5) * 0.6
-        if (c < 0.055) p.put(x, y, rgb('#f6fff0'), 0.55)
-      }
-      for (const [x, y] of [[70, 130], [196, 134], [308, 129], [424, 133]] as const) star(p, x, y, x % 4 ? ORANGE : PINK)
-      for (const [x, y] of [[118, 134], [250, 130], [366, 135]] as const) shell(p, x, y)
-      for (const x of [28, 160, 282, 392, 460]) for (let k = 0; k < 5; k++) for (let j = 0; j < 7 + (k * 3) % 5; j++) p.put(x + k * 2 + Math.sin(j * 0.5 + k) * 1.4, 122 - j, tone(ALGAE, -0.4 + j * 0.13))
+  ground: [
+    {
+      haze: 0,
+      paint(p) {
+        const top = (x: number): number => 121 + wave(x, [1, 3, 0], [0.6, 8, 1])
+        ground(p, top, GAME_HEIGHT, SAND, { stones: ramp('#a8a49a', 0.9, '#2f4f6e'), stoneAmount: 0.04, seed: 21 })
+        // Ondas de arena y red de cáusticas.
+        for (let x = 0; x < W; x++) for (let y = Math.round(top(x)); y < GAME_HEIGHT; y++) {
+          const v = Math.sin((y - top(x)) * 1.25 + wave(x, [2.2, 6, 0], [1.4, 13, 1]))
+          if (v > 0.72) p.put(x, y, SAND[5])
+          else if (v < -0.82) p.put(x, y, SAND[2])
+          const c = Math.abs(p.noise(x, y * 2.2, 13, 31) - 0.5) + Math.abs(p.noise(x, y * 2.2, 8, 35) - 0.5) * 0.6
+          if (c < 0.055) p.put(x, y, rgb('#f6fff0'), 0.55)
+        }
+        for (const [x, y] of [[70, 130], [196, 134], [308, 129], [424, 133]] as const) star(p, x, y, x % 4 ? ORANGE : PINK)
+        for (const [x, y] of [[118, 134], [250, 130], [366, 135]] as const) shell(p, x, y)
+        for (const x of [28, 160, 282, 392, 460]) for (let k = 0; k < 5; k++) for (let j = 0; j < 7 + (k * 3) % 5; j++) p.put(x + k * 2 + Math.sin(j * 0.5 + k) * 1.4, 122 - j, tone(ALGAE, -0.4 + j * 0.13))
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 5, e.r)) {
-        branchCoral(p, x, GAME_HEIGHT + 2, 15, PINK, PINK, Math.round(x))
-        brainCoral(p, x + 17, GAME_HEIGHT + 1, 9, 8, PURPLE, Math.round(x))
-      }
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 5, e.r)) {
+          branchCoral(p, x, GAME_HEIGHT + 2, 15, PINK, PINK, Math.round(x))
+          brainCoral(p, x + 17, GAME_HEIGHT + 1, 9, 8, PURPLE, Math.round(x))
+        }
+      },
     },
-  },
+  ],
 }
 
 function star(p: Painter, x: number, y: number, r: typeof PINK): void {

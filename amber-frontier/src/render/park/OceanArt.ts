@@ -84,10 +84,10 @@ function hues(phase: DayPhase): Hues {
   }
 }
 
-/** Perfil de la roca que cierra cada orilla: ancha abajo, en repisas, sin una sola línea recta. */
 /** Color del agua a media altura del túnel. */
 export const waterTint = (phase: DayPhase): RGB => hues(phase).at(0.22)
 
+/** Perfil de la roca que cierra cada orilla: ancha abajo, en repisas, sin una sola línea recta. */
 function bankAt(y: number, s: OceanSpec, side: number): number {
   const t = clamp((y - s.surface + 22) / (s.bed - s.surface + 26), 0, 1)
   return 15 + t * t * 20 + Math.sin(y * 0.21 + side * 2.1) * 3.2 + Math.sin(y * 0.09 + side) * 3
@@ -312,13 +312,8 @@ function kelpBeds(s: OceanSpec): Painter {
   return p
 }
 
-/** Fondo cercano: arena con cáusticas, corales y una pieza propia de cada laguna. */
-function reefNear(s: OceanSpec): Painter {
-  const p = new Painter(s.w, GAME_HEIGHT)
-  const { bed: B, w, seed } = s
-  const bed = bedOf(B, seed)
-  const ax = Math.round(w * (seed % 2 ? 0.34 : 0.62))
-  const kind = seed % 4
+/** Pieza grande del fondo: arco de roca, costillar fósil, chimeneas o amonites gigante. */
+function centrepiece(p: Painter, ax: number, B: number, kind: number, seed: number): void {
   if (kind === 0) {
     // Arco de roca que los animales rodean.
     arch(p, ax, B + 1, 34, 38, 11, [REEF, ramp('#8a9a8c', 1, '#1a4460', '#f0fff0')], 5, { ink: 0.5, shadow: 0.2 })
@@ -350,6 +345,16 @@ function reefNear(s: OceanSpec): Painter {
     }
     tubes(p, ax + 24, B, 13, PINK, 4)
   } else ammonite(p, ax, B - 5, 10)
+}
+
+/** Fondo cercano: arena con cáusticas, corales y las piezas grandes. */
+function reefNear(s: OceanSpec): Painter {
+  const p = new Painter(s.w, GAME_HEIGHT)
+  const { bed: B, w, seed } = s
+  const bed = bedOf(B, seed)
+  // Una pieza grande cada ~330 px, todas distintas.
+  const n = Math.max(1, Math.round(w / 330))
+  for (let i = 0; i < n; i++) centrepiece(p, n === 1 ? Math.round(w * (seed % 2 ? 0.34 : 0.62)) : Math.round((w * (i + 0.5)) / n + (hash(i, seed, 61) - 0.5) * 60), B, (seed + i) % 4, seed + i)
   mass(p, 0, w, bed, GAME_HEIGHT, SAND, { relief: 12, seed: 12 + seed })
   for (let x = 0; x < w; x++) for (let y = Math.round(bed(x)); y < GAME_HEIGHT; y++) {
     const v = Math.sin((y - bed(x)) * 1.25 + wave(x, [2.2, 6, 0], [1.4, 13, 1]))

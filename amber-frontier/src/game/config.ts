@@ -637,21 +637,22 @@ export const ETHOLOGY = {
 
 /**
  * Plano del Santuario (px): Laboratorio y plaza de entrada, Reserva terrestre, plaza central, Gran Aviario,
- * túnel, Oceanario y mirador. Un recinto por especie, de ancho según su talla.
+ * túnel, Oceanario y mirador. Un recinto por especie, a la medida de su largo real.
  */
 export const PARK_MAP = {
   lab: 150,
   /** Plaza de entrada, y lo que crece con el Centro de Visitantes (Nv. 3) y el Museo. */
   entrance: { base: 170, centre: 150, museum: 168 },
-  land: { small: 210, medium: 250, large: 300, huge: 350 },
-  aviary: { small: 250, medium: 300, large: 340, huge: 360 },
-  lagoon: { small: 290, medium: 340, large: 390, huge: 440 },
+  /** Ancho de un recinto: fijo + factor · √(largo real en metros), para que a cada animal le sobre sitio. */
+  land: { base: 370, perRoot: 124 },
+  aviary: { base: 400, perRoot: 112 },
+  lagoon: { base: 380, perRoot: 128 },
   /** Los semiacuáticos necesitan sitio para la poza. */
-  amphibious: 50,
+  amphibious: 110,
   /** Tramos de paso: sendero, jardín, istmo de roca, plaza central, invernadero y túnel del Oceanario. */
-  trail: 58,
-  garden: 92,
-  isthmus: 84,
+  trail: 72,
+  garden: 110,
+  isthmus: 96,
   plaza: { base: 300, stall: 88 },
   glasshouse: 210,
   tunnel: 270,
@@ -661,50 +662,55 @@ export const PARK_MAP = {
 
 /** Cámara del Parque: avanza despacio hacia la derecha; se puede mover, parar o llevar a cualquier punto. */
 export const PARK_CAM = {
-  /** Paseo (px/s): a 30 FPS, un píxel exacto cada tres fotogramas. */
-  drift: 10,
+  /** Paseo (px/s): a 30 FPS, un píxel exacto cada cinco fotogramas. */
+  drift: 6,
+  /** Se detiene (s) delante de cada recinto y de la plaza, y frena y arranca en estos px. */
+  linger: 14,
+  soften: 14,
   /** Espera (s) al empezar, tras moverla a mano, tras enfocar una especie y al llegar al final. */
-  first: 5,
-  manualHold: 8,
-  focusHold: 60,
-  rest: 10,
+  first: 8,
+  manualHold: 14,
+  focusHold: 90,
+  rest: 14,
   /** Viajes: velocidad (px/s) y duración mínima y máxima (s). */
-  speed: 320,
-  minGlide: 0.7,
-  maxGlide: 3,
+  speed: 190,
+  minGlide: 1.2,
+  maxGlide: 5,
   /** Velocidad (px/s) al mantener pulsada una flecha, y cuánto tarda en alcanzarla (s). */
-  run: 420,
-  ease: 0.25,
+  run: 260,
+  ease: 0.45,
   /** Una pulsación de flecha recorre esta parte de la pantalla. */
-  stride: 0.6,
+  stride: 0.4,
   /** Más de tantas pantallas de distancia: funde y aparece a `approach` px del destino. */
   jump: 1.4,
-  approach: 90,
-  fade: 0.5,
+  approach: 60,
+  fade: 0.9,
   /** Solo se mueven los animales a menos de tantas pantallas de la vista. */
   live: 0.4,
 } as const
 
 /** Vida dentro de cada recinto. */
 export const DISTRICTS = {
-  /** Media anchura y alto aproximados del animal por talla: nadie asoma por el borde de su recinto. */
-  halfW: { small: 26, medium: 57, large: 68, huge: 74 },
-  landHalf: { small: 28, medium: 50, large: 70, huge: 88 },
-  bodyH: { small: 42, medium: 44, large: 56, huge: 58 },
+  /** Los animales van en un plano medio, entre el público y el primer término: todos a esta escala. */
+  scale: 0.8,
+  /** Media anchura y alto aproximados del animal por talla (ya a escala): nadie asoma por el borde de su recinto. */
+  halfW: { small: 21, medium: 46, large: 55, huge: 60 },
+  landHalf: { small: 38, medium: 56, large: 72, huge: 84 },
+  bodyH: { small: 34, medium: 36, large: 46, huge: 47 },
   /** Distancia del enriquecimiento al borde derecho del recinto. */
   enrich: 40,
   /** Adultos que se dibujan por recinto (el resto cuenta igual para los fondos). */
   shown: { small: 3, medium: 3, large: 2, huge: 2 },
   /** Lo mismo en el Gran Aviario: con las alas abiertas ocupan el doble. */
-  aloft: { small: 3, medium: 2, large: 2, huge: 1 },
+  aloft: { small: 3, medium: 3, large: 2, huge: 1 },
   /** Espacio que guardan entre sí dos adultos (veces su media anchura): de tierra, semiacuáticos y grandes nadadores. */
-  room: { land: 1.5, shore: 1.9, water: 2.05 },
+  room: { land: 1.8, shore: 1.9, water: 2.2 },
   /** Oceanario: superficie, fondo y ancho de las rocas de cada orilla. */
   surface: 58,
   bed: 133,
   shore: 24,
-  /** Gran Aviario: techo de la red, suelo y ancho del pie de los mástiles. */
-  ceiling: 14,
+  /** Gran Aviario: techo de vuelo, suelo y ancho del pie de las columnas. */
+  ceiling: 19,
   floor: 122,
   mast: 10,
   /** Cambio de altura o de profundidad por segundo (fracción del espacio libre). */

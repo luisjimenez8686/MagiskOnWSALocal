@@ -1,5 +1,5 @@
 import { PARK_CAM, PARK_MAP } from '../config'
-import { AMPHIBIOUS, isRivalCarnivore, SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
+import { AMPHIBIOUS, isRivalCarnivore, PALEO, SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
 
 /**
  * Plano del Santuario: tres parques seguidos —la Reserva terrestre, el Gran Aviario y el Oceanario— en un
@@ -63,6 +63,12 @@ export function landOrder(land: readonly SpeciesId[], pinned: readonly SpeciesId
   return out
 }
 
+/** Ancho del recinto de una especie, a la medida de su largo real (envergadura en los voladores). */
+export function plotWidth(id: SpeciesId): number {
+  const m = PARK_MAP[kindOf(id)]
+  return Math.round(m.base + m.perRoot * Math.sqrt(PALEO[id][1])) + (AMPHIBIOUS.has(id) ? PARK_MAP.amphibious : 0)
+}
+
 /** Reparte el parque de izquierda a derecha. */
 export function buildMap(s: MapSpec): Plot[] {
   const M = PARK_MAP
@@ -80,7 +86,7 @@ export function buildMap(s: MapSpec): Plot[] {
   const row = (list: readonly SpeciesId[], kind: DistrictKind, gap: PlotKind, gapW: number): void => {
     list.forEach((id, i) => {
       if (i > 0) add(gap, gapW)
-      add(kind, M[kind][SPECIES[id].size] + (AMPHIBIOUS.has(id) ? M.amphibious : 0), id)
+      add(kind, plotWidth(id), id)
     })
   }
   const land = of('land')
@@ -103,8 +109,9 @@ export function buildMap(s: MapSpec): Plot[] {
 }
 
 /**
- * Cámara del Parque: pasea despacio hacia la derecha y, al llegar al final, vuelve a la entrada con un fundido.
- * Obedece en cualquier momento: se para, se lleva a mano, salta a un parque o va a una especie.
+ * Cámara del Parque: pasea muy despacio hacia la derecha, se detiene un rato delante de cada recinto y, al
+ * llegar al final, vuelve a la entrada con un fundido. Obedece en cualquier momento: se para, se lleva a mano,
+ * salta a un parque o va a una especie.
  */
 export class ParkCamera {
   /** Borde izquierdo de la vista, en px del parque. */
@@ -120,6 +127,9 @@ export class ParkCamera {
   /** Sentido en el que se la lleva a mano (flecha mantenida) y su velocidad. */
   drive: -1 | 0 | 1 = 0
   private speed = 0
+  /** Último sitio en el que se detuvo. */
+  private last = 0
+  private stop = NaN
 
   /** Flecha mantenida: la cámara corre hacia ese lado hasta que se suelta (0). */
   push(dir: -1 | 0 | 1): void {
@@ -169,7 +179,8 @@ export class ParkCamera {
     this.go(this.goal + dir * view * PARK_CAM.stride, world, view, PARK_CAM.manualHold)
   }
 
-  update(dt: number, world: number, view: number, playing: boolean): void {
+  /** `next(x)` = siguiente parada del paseo a la derecha de `x` (el final si no hay más). */
+  update(dt: number, world: number, view: number, playing: boolean, next: (x: number) => number = () => Infinity): void {
     if (this.fade > 0) this.fade = Math.max(0, this.fade - dt / PARK_CAM.fade)
     const end = Math.max(0, world - view)
     if (this.drive !== 0 || Math.abs(this.speed) > 1) {
@@ -190,8 +201,14 @@ export class ParkCamera {
     if (this.wait > 0) this.wait -= dt
     if (!playing || end === 0 || this.wait > 0) return
     if (this.x < end) {
-      this.x = Math.min(end, this.x + PARK_CAM.drift * dt)
-      if (this.x >= end) this.wait = PARK_CAM.rest
+      // Arranca y frena con suavidad en cada parada.
+      if (Number.isNaN(this.stop) || this.stop > end || this.x >= this.stop || this.x < this.last) {
+        this.last = this.x
+        this.stop = Math.min(end, next(this.x))
+      }
+      const near = Math.min(this.x - this.last, this.stop - this.x)
+      this.x = Math.min(this.stop, this.x + PARK_CAM.drift * Math.min(1, 0.25 + Math.max(0, near) / PARK_CAM.soften) * dt)
+      if (this.x >= this.stop) this.wait = this.stop >= end ? PARK_CAM.rest : PARK_CAM.linger
     } else {
       this.x = 0
       this.fade = 1

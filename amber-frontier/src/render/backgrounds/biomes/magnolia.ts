@@ -94,26 +94,30 @@ export const MAGNOLIA: Recipe = {
       },
     },
   ],
-  ground: {
-    haze: 0,
-    paint(p) {
-      ground(p, (x) => 121 + wave(x, [0.8, 5, 1]), GAME_HEIGHT, ramp('#80594a', 1, '#20142c'), { turf: GRASS, blades: 6, turfH: 5, stones: ramp('#b0a4a4'), stoneAmount: 0.05, path: { y: 5, h: 6, r: ramp('#c09a80') }, seed: 41 })
-      for (let i = 0; i < 150; i++) {
-        const x = hash(i, 5) * W
-        const y = 121 + hash(i, 7) * 13
-        p.rect(x, y, 2, 1, (i % 3 ? PINK : CREAM)[i % 2 ? 5 : 4])
-      }
-      for (const x of [26, 112, 204, 286, 372, 448]) for (let k = 0; k < 4; k++) flower(p, x + k * 5, 120 - (k % 2) * 3, k % 2 ? PINK : ramp('#f6d060'))
+  ground: [
+    {
+      haze: 0,
+      paint(p) {
+        ground(p, (x) => 121 + wave(x, [0.8, 5, 1]), GAME_HEIGHT, ramp('#80594a', 1, '#20142c'), { turf: GRASS, blades: 6, turfH: 5, stones: ramp('#b0a4a4'), stoneAmount: 0.05, path: { y: 5, h: 6, r: ramp('#c09a80') }, seed: 41 })
+        for (let i = 0; i < 150; i++) {
+          const x = hash(i, 5) * W
+          const y = 121 + hash(i, 7) * 13
+          p.rect(x, y, 2, 1, (i % 3 ? PINK : CREAM)[i % 2 ? 5 : 4])
+        }
+        for (const x of [26, 112, 204, 286, 372, 448]) for (let k = 0; k < 4; k++) flower(p, x + k * 5, 120 - (k % 2) * 3, k % 2 ? PINK : ramp('#f6d060'))
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 5, e.r)) {
-        clump(p, x, GAME_HEIGHT - 3, 14, 8, LEAF, Math.round(x), { flat: true })
-        for (let k = 0; k < 3; k++) bloom(p, x - 8 + k * 8, GAME_HEIGHT - 6 - (k & 1) * 3, 4, k & 1 ? PINK : CREAM)
-        tuft(p, x + 24, GAME_HEIGHT + 1, 10, 7, GRASS, Math.round(x))
-      }
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 5, e.r)) {
+          clump(p, x, GAME_HEIGHT - 3, 14, 8, LEAF, Math.round(x), { flat: true })
+          for (let k = 0; k < 3; k++) bloom(p, x - 8 + k * 8, GAME_HEIGHT - 6 - (k & 1) * 3, 4, k & 1 ? PINK : CREAM)
+          tuft(p, x + 24, GAME_HEIGHT + 1, 10, 7, GRASS, Math.round(x))
+        }
+      },
     },
-  },
+  ],
 }

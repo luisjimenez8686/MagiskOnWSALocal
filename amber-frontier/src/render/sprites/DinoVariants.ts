@@ -14,13 +14,14 @@ const cache = new Map<number, BakedSheet>()
 
 /**
  * (L2·12) `pattern` (patternSeed 0–3) da una variación sutil por individuo: 0 es la hoja base; 1 más
- * cálida, 2 más fría y 3 algo más oscura. La clave de la caché es numérica (sin cadenas por frame).
+ * cálida, 2 más fría y 3 algo más oscura. `park`: a la escala de los recintos del Parque. La clave de la caché es numérica (sin cadenas por frame).
  */
-export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pattern = 0): BakedSheet {
-  const base = rare ? dinoSheets(id).rare : dinoSheets(id).normal
+export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pattern = 0, park = false): BakedSheet {
+  const own = dinoSheets(id, park)
+  const base = rare ? own.rare : own.normal
   const pat = pattern & 3
   if (morph === 'normal' && !female && pat === 0) return base
-  const key = ((SPECIES_IDS.indexOf(id) * 2 + (rare ? 1 : 0)) * 8 + MORPH_IDS.indexOf(morph)) * 8 + (female ? 4 : 0) + pat
+  const key = (((SPECIES_IDS.indexOf(id) * 2 + (park ? 1 : 0)) * 2 + (rare ? 1 : 0)) * 8 + MORPH_IDS.indexOf(morph)) * 8 + (female ? 4 : 0) + pat
   const hit = cache.get(key)
   if (hit) {
     // Mover al final (más reciente).

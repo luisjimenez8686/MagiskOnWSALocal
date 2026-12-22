@@ -31,6 +31,13 @@ function floorAt(x: number, w: number, both: boolean): number {
   return SHORE + (POOL_H + 6 - SHORE) * Math.min(a, b)
 }
 
+/** Orilla: el agua entra en curva desde el fondo hacia el primer término, no con un corte recto. */
+function coast(y: number, seed: number): number {
+  const t = clamp((SHORE + 1 - y) / (SHORE + 1 - SURF), 0, 1)
+  return Math.pow(t, 1.5) * 34 + Math.sin(y * 1.3 + seed) * 1.6 + 2
+}
+const dry = (x: number, y: number, w: number, both: boolean, seed: number): boolean => y <= SHORE && (x < coast(y, seed) || (both && w - 1 - x < coast(y, seed + 2)))
+
 export interface PoolLayers {
   readonly back: HTMLCanvasElement
   readonly front: HTMLCanvasElement
@@ -63,14 +70,23 @@ export function poolArt(w: number, both: boolean, seed: number): PoolLayers {
     return tone(DEEP, 0.15 + s * 0.95)
   })
   // Lámina de agua y fondo que se hunde.
-  water(p, 0, w, SURF, POOL_H, DEEP, seed + 5, { mirror: 0.32, glint: FOAM, calm: 0.75 })
-  p.area(0, SURF, w, POOL_H, (x, y) => {
+  const wet = new Painter(w, POOL_H)
+  wet.over(p)
+  water(wet, 0, w, SURF, POOL_H, DEEP, seed + 5, { mirror: 0.32, glint: FOAM, calm: 0.75 })
+  wet.area(0, SURF, w, POOL_H, (x, y) => {
     const f = floorAt(x, w, both)
     if (y < f - 1) return null
     const l = p.relief(x, y, 6, seed) * 0.8 + 0.25 - clamp((y - SHORE) / 12, 0, 1) * 0.35
     const c = tone(y < SHORE + 5 && f < POOL_H - 4 ? STONE_WARM : SAND, l)
     return y > SHORE ? mix(c, DEEP[3], 0.35) : c
   })
+  wet.clear((x, y) => y < SURF || dry(x, y, w, both, seed))
+  p.over(wet)
+  // Arena mojada y cantos a lo largo de la orilla.
+  for (let y = SURF; y <= SHORE; y++) for (const right of both ? [false, true] : [false]) for (let k = 1; k <= 4; k++) {
+    const x = Math.round(coast(y, right ? seed + 2 : seed)) - k
+    if (x >= 0) p.put(right ? w - 1 - x : x, y, tone(SAND, -0.2 - (4 - k) * 0.2), 1 - k * 0.18)
+  }
   for (let i = 0; i < 16; i++) {
     const x = fall - 9 + ((i * 7) % 19)
     p.put(x, SURF + (i % 3), FOAM, 0.9)
@@ -81,13 +97,14 @@ export function poolArt(w: number, both: boolean, seed: number): PoolLayers {
   // Agua por delante del animal: clara arriba y algo más densa abajo, con cáusticas.
   for (let y = SURF; y < POOL_H; y++) for (let x = 0; x < w; x++) {
     const f = floorAt(x, w, both)
-    if (y > f + 3) continue
+    if (y > f + 3 || dry(x, y, w, both, seed)) continue
     const d = (y - SURF) / (POOL_H - SURF)
     const net = Math.abs(q.noise(x, y * 1.6, 9, seed + 2) - 0.5) + Math.abs(q.noise(x + 5, y * 1.6, 6, seed + 8) - 0.5)
     if (net < 0.075) q.put(x, y, DEEP[6], 0.62 - d * 0.3)
     else q.put(x, y, tone(DEEP, 0.1 - d * 0.55), 0.36 + d * 0.3)
   }
   for (let x = 0; x < w; x++) {
+    if (dry(x, SURF + 1, w, both, seed)) continue
     const run = q.noise(x, 3, 7, seed + 11)
     if (run > 0.34) q.put(x, SURF, FOAM, 0.55 + run * 0.4)
     if (run > 0.62) q.put(x, SURF + 1, DEEP[6], 0.5)
@@ -98,10 +115,18 @@ export function poolArt(w: number, both: boolean, seed: number): PoolLayers {
     if ((i * 17 + seed) % 4 === 0) continue
     rock(q, x, POOL_H + 1, 9 + ((i * 13) % 4), 7 + ((i * 7 + seed) % 4), i % 2 ? STONE : STONE_WARM, seed * 3 + i, { facet: 6, cap: i % 3 === 0 ? MOSS : undefined })
   }
+  for (let y = SURF + 1; y <= SHORE; y++) {
+    const x = Math.round(coast(y, seed))
+    q.put(x, y, FOAM, 0.8)
+    if (both) q.put(w - 1 - Math.round(coast(y, seed + 2)), y, FOAM, 0.8)
+  }
   const shores = both ? [1, w - 1] : [1]
   for (const x of shores) {
-    rock(q, x, SHORE + 7, 10, 9, STONE_WARM, seed + x, { facet: 6 })
-    rock(q, x + (x < w / 2 ? 9 : -9), SHORE + 9, 6, 6, STONE, seed + x + 3, { facet: 5 })
+    const k = x < w / 2 ? 1 : -1
+    rock(q, x + k * 30, SURF + 4, 5, 5, STONE, seed + x + 5, { facet: 4 })
+    rock(q, x + k * 21, SURF + 6, 4, 4, STONE_WARM, seed + x + 7, { facet: 4 })
+    rock(q, x + k * 2, SHORE + 7, 11, 9, STONE_WARM, seed + x, { facet: 6, cap: MOSS })
+    rock(q, x + k * 13, SHORE + 9, 7, 7, STONE, seed + x + 3, { facet: 5 })
   }
   return { back, front: q.canvas() }
 }

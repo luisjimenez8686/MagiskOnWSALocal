@@ -114,31 +114,35 @@ export const DUNES: Recipe = {
       },
     },
   ],
-  ground: {
-    haze: 0,
-    paint(p) {
-      const top = (x: number): number => 121 + wave(x, [1.2, 3, 0], [0.5, 9, 1])
-      ground(p, top, GAME_HEIGHT, ramp('#d08c50', 1, '#5a2838'), { turf: SAND, turfH: 6, stones: ROCK[0], stoneAmount: 0.035, seed: 31 })
-      for (let x = 0; x < W; x++) for (let y = Math.round(top(x)) + 2; y < GAME_HEIGHT; y++) {
-        const d = y - top(x)
-        const v = Math.sin(d * 1.35 + wave(x, [2.6, 5, 0], [1.2, 14, 2]) + p.noise(x, y, 30, 4) * 3)
-        if (v > 0.7) p.put(x, y, SAND[d > 9 ? 4 : 5])
-        else if (v < -0.8) p.put(x, y, SAND2[2])
-      }
-      buried(p, 96, 134, 17)
-      for (const [x, y] of [[214, 132], [348, 134], [452, 131]] as const) for (let k = 0; k < 6; k++) p.put(x + k, y - (k === 0 || k === 5 ? 1 : 0), BONE[k < 3 ? 6 : 4])
-      for (const x of [34, 178, 288, 410]) tuft(p, x, 122, 7, 6, SCRUB, x)
+  ground: [
+    {
+      haze: 0,
+      paint(p) {
+        const top = (x: number): number => 121 + wave(x, [1.2, 3, 0], [0.5, 9, 1])
+        ground(p, top, GAME_HEIGHT, ramp('#d08c50', 1, '#5a2838'), { turf: SAND, turfH: 6, stones: ROCK[0], stoneAmount: 0.035, seed: 31 })
+        for (let x = 0; x < W; x++) for (let y = Math.round(top(x)) + 2; y < GAME_HEIGHT; y++) {
+          const d = y - top(x)
+          const v = Math.sin(d * 1.35 + wave(x, [2.6, 5, 0], [1.2, 14, 2]) + p.noise(x, y, 30, 4) * 3)
+          if (v > 0.7) p.put(x, y, SAND[d > 9 ? 4 : 5])
+          else if (v < -0.8) p.put(x, y, SAND2[2])
+        }
+        buried(p, 96, 134, 17)
+        for (const [x, y] of [[214, 132], [348, 134], [452, 131]] as const) for (let k = 0; k < 6; k++) p.put(x + k, y - (k === 0 || k === 5 ? 1 : 0), BONE[k < 3 ? 6 : 4])
+        for (const x of [34, 178, 288, 410]) tuft(p, x, 122, 7, 6, SCRUB, x)
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 5, e.r)) {
-        rock(p, x, GAME_HEIGHT + 2, 13, 8, ROCK[2], Math.round(x), { facet: 7 })
-        tuft(p, x + 20, GAME_HEIGHT + 1, 12, 8, ramp('#b89c4e'), Math.round(x))
-      }
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 5, e.r)) {
+          rock(p, x, GAME_HEIGHT + 2, 13, 8, ROCK[2], Math.round(x), { facet: 7 })
+          tuft(p, x + 20, GAME_HEIGHT + 1, 12, 8, ramp('#b89c4e'), Math.round(x))
+        }
+      },
     },
-  },
+  ],
 }
 
 /** Vía Láctea de los cielos limpios: banda diagonal de polvo de estrellas que envuelve el tile. */

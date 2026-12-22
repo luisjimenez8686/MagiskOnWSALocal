@@ -87,31 +87,35 @@ export const RIFT: Recipe = {
       },
     },
   ],
-  ground: {
-    haze: 0,
-    paint(p) {
-      ground(p, (x) => 121 + wave(x, [0.8, 5, 1], [0.5, 12, 0]), GAME_HEIGHT, ramp('#3f3648', 1, '#0e0a16'), { turf: ramp('#6d6480', 1, '#1a1428', '#e8d8ff'), turfH: 3, stones: BASALT, stoneAmount: 0.08, path: { y: 3, h: 7, r: ramp('#5b5168', 0.9, '#191226') }, seed: 27 })
+  ground: [
+    {
+      haze: 0,
+      paint(p) {
+        ground(p, (x) => 121 + wave(x, [0.8, 5, 1], [0.5, 12, 0]), GAME_HEIGHT, ramp('#3f3648', 1, '#0e0a16'), { turf: ramp('#6d6480', 1, '#1a1428', '#e8d8ff'), turfH: 3, stones: BASALT, stoneAmount: 0.08, path: { y: 3, h: 7, r: ramp('#5b5168', 0.9, '#191226') }, seed: 27 })
+      },
+      glow(p) {
+        for (const [x, l] of [[18, 74], [142, 58], [252, 88], [386, 70]] as const) river(p, x, 134, l)
+        for (const [x, c] of [[110, '#5defff'], [226, '#c08aff'], [360, '#5defff'], [470, '#c08aff']] as const) {
+          p.glow(x, 119, 9, 6, rgb(c), 0.5, true)
+          for (let k = -1; k <= 1; k++) for (let j = 0; j < 4 - Math.abs(k) * 2; j++) p.put(x + k * 3, 121 - j, rgb(j > 1 ? '#f4ffff' : c))
+        }
+      },
     },
-    glow(p) {
-      for (const [x, l] of [[18, 74], [142, 58], [252, 88], [386, 70]] as const) river(p, x, 134, l)
-      for (const [x, c] of [[110, '#5defff'], [226, '#c08aff'], [360, '#5defff'], [470, '#c08aff']] as const) {
-        p.glow(x, 119, 9, 6, rgb(c), 0.5, true)
-        for (let k = -1; k <= 1; k++) for (let j = 0; j < 4 - Math.abs(k) * 2; j++) p.put(x + k * 3, 121 - j, rgb(j > 1 ? '#f4ffff' : c))
-      }
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 6, e.r)) {
+          rock(p, x, GAME_HEIGHT + 2, 9, 15, ramp('#3a3048', 1, '#0a0612'), Math.round(x), { sharp: 1.2, facet: 6 })
+          rock(p, x + 13, GAME_HEIGHT + 2, 7, 9, ramp('#3a3048', 1, '#0a0612'), Math.round(x) + 5, { sharp: 1.3, facet: 5 })
+        }
+      },
+      glow(p, e) {
+        for (const x of spread(W, 6, e.r)) for (let k = 0; k < 7; k++) p.put(x + 2 + k * 0.4, GAME_HEIGHT - 9 + k, k & 1 ? HOT : DEEP)
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 6, e.r)) {
-        rock(p, x, GAME_HEIGHT + 2, 9, 15, ramp('#3a3048', 1, '#0a0612'), Math.round(x), { sharp: 1.2, facet: 6 })
-        rock(p, x + 13, GAME_HEIGHT + 2, 7, 9, ramp('#3a3048', 1, '#0a0612'), Math.round(x) + 5, { sharp: 1.3, facet: 5 })
-      }
-    },
-    glow(p, e) {
-      for (const x of spread(W, 6, e.r)) for (let k = 0; k < 7; k++) p.put(x + 2 + k * 0.4, GAME_HEIGHT - 9 + k, k & 1 ? HOT : DEEP)
-    },
-  },
+  ],
 }
 
 /** Río de magma que corre por el corte del suelo. */

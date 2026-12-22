@@ -202,7 +202,10 @@ const tailSpikes = (len: number, n = 2) => (fr: Frame, s: readonly number[]): vo
 const club = (r: number) => (fr: Frame, s: readonly number[]): void => {
   const f = s[0] ?? 0
   const u = s[1] ?? 0
-  fr.tube([f + r * 1.1, u, r * 0.5, f + r * 0.3, u, r * 0.95, f - r * 0.6, u, r], M.accent)
+  // Dos placas óseas redondeadas, con el surco entre ambas, y la pieza menuda de la punta.
+  fr.tube([f + r * 1.7, u, r * 0.42, f + r * 0.8, u, r * 0.8, f - r * 0.1, u + 0.2, r], M.accent)
+  fr.done()
+  fr.tube([f + r * 0.3, u - r * 0.5, r * 0.34, f - r * 0.5, u - r * 0.44, r * 0.62], M.accent)
   fr.done()
 }
 const armour = (cols: number, rows: readonly number[], size: number, spikes: number) => (fr: Frame, s: readonly number[]): void => {
@@ -394,15 +397,15 @@ export const ART: Readonly<Record<SpeciesId, SpeciesArt>> = {
     ridge(fr, s, 0.08, 0.52, 6, (t) => 15 + Math.sin(t * Math.PI) * 5, 1.9, M.horn, 'spike', 0.5)
   }, over: both(tailSpikes(13), (fr, s) => { const [f, u, r] = along(s, 0.7); horn(fr, f, u + r * 0.1, 19, 164, 10, 2.4) }), pat: pat('bands', 9, 0.4, 0) })), 1.9, 'stature',
     sk('#94984a', '#f4f3d4', '#565c2c', '#d8622a', '#ffc23a', { beak: '#565a34' }), sk('#566a84', '#e6ecf4', '#2f3f56', '#2fb8d0', '#8af4ff', { beak: '#34425a' })),
-  ankylosaurus: art(Q(thyreo({ hip: 24, sho: 21, len: 31, r: [14, 16, 13], bellyAt: 0.56, tail: { len: 38, up: -5, r: 7.5 }, neck: { len: 10, ang: 4, r0: 9.5, r1: 8 }, leg: { w: 1.5 }, head: head('tank', 21, 17, 3, { food: 'leaf', back: cheekHorns }), over: both(club(8), armour(8, [0.72, 0.36, 0.02], 1.7, 8)), pat: pat('bands', 9, 0.3, 0.2) })), 1.7, 'stature',
+  ankylosaurus: art(Q(thyreo({ hip: 24, sho: 21, len: 31, r: [14, 16, 13], bellyAt: 0.56, tail: { len: 38, up: -5, r: 7.5 }, neck: { len: 10, ang: 4, r0: 9.5, r1: 8 }, leg: { w: 1.5 }, head: head('tank', 21, 17, 3, { food: 'leaf', back: cheekHorns }), over: both(club(5.2), armour(8, [0.72, 0.36, 0.02], 1.7, 8)), pat: pat('bands', 9, 0.3, 0.2) })), 1.7, 'stature',
     sk('#96744e', '#f1e5cd', '#5e4430', '#cdb184', '#ffc23a', { beak: '#544432' }), sk('#34559e', '#e0ebfb', '#1b3068', '#f0c23a', '#ffe05a', { beak: '#22355e' })),
   nodosaurus: art(Q(thyreo({ hip: 25, sho: 21, len: 30, r: [12.5, 14.5, 11.5], bellyAt: 0.52, tail: { len: 42, up: -7, r: 7 }, leg: { w: 1.4 }, head: head('tank', 19, 13, 3, { food: 'leaf' }), over: armour(11, [0.78, 0.5, 0.22], 1.1, 0), back: (fr, s) => ridge(fr, s, 0.1, 0.94, 20, () => 3, 1.5, M.accent, 'scute'), pat: pat('mottle', 7, 0.4, 0) })), 1.5, 'stature',
     sk('#6f8350', '#eaf0d6', '#42512e', '#b8c482', '#ffc23a', { beak: '#4a5638' }), sk('#a8324c', '#ffe9ec', '#66162a', '#f8dc80', '#ffe05a', { beak: '#58202e' })),
   edmontonia: art(Q(thyreo({ hip: 25, sho: 23, len: 30, r: [13, 15.5, 13], bellyAt: 0.54, tail: { len: 38, up: -6, r: 7 }, leg: { w: 1.44 }, head: head('tank', 20, 14, 3, { food: 'leaf' }), over: both(armour(9, [0.74, 0.4], 1.5, 5), (fr, s) => { for (const [t, l, a] of [[0.74, 20, 14], [0.68, 17, -8], [0.8, 13, 24]] as const) { const [f, u, r] = along(s, t); horn(fr, f, u - r * 0.3, l, a, 10, 3) } }), pat: pat('saddle', 8, 0.4, 0.5) })), 1.7, 'stature',
     sk('#677466', '#ebf0e6', '#3c483e', '#c3cdb0', '#ffc23a', { beak: '#424e44' }), sk('#2f6ea4', '#e0eefc', '#17406a', '#f0982a', '#ffe05a', { beak: '#1f466a' })),
-  saichania: art(Q(thyreo({ hip: 25, sho: 22, len: 32, r: [13.5, 16, 13], bellyAt: 0.54, tail: { len: 40, up: -4, r: 7.4 }, neck: { len: 10, ang: 4, r0: 9.5, r1: 8 }, leg: { w: 1.5 }, head: head('tank', 21, 17, 3, { food: 'leaf', back: cheekHorns }), back: (fr, s) => ridge(fr, s, 0.24, 0.9, 11, (t) => 7 + Math.sin(t * Math.PI) * 4, 2.2, M.horn, 'spike', 0.6), over: both(club(7), armour(8, [0.66, 0.3], 1.5, 10)), pat: pat('stripes', 9, 0.36, 0.1) })), 1.75, 'stature',
+  saichania: art(Q(thyreo({ hip: 25, sho: 22, len: 32, r: [13.5, 16, 13], bellyAt: 0.54, tail: { len: 40, up: -4, r: 7.4 }, neck: { len: 10, ang: 4, r0: 9.5, r1: 8 }, leg: { w: 1.5 }, head: head('tank', 21, 17, 3, { food: 'leaf', back: cheekHorns }), back: (fr, s) => ridge(fr, s, 0.24, 0.9, 11, (t) => 7 + Math.sin(t * Math.PI) * 4, 2.2, M.horn, 'spike', 0.6), over: both(club(4.8), armour(8, [0.66, 0.3], 1.5, 10)), pat: pat('stripes', 9, 0.36, 0.1) })), 1.75, 'stature',
     sk('#c08a5a', '#faeccf', '#7a4c30', '#e6cfa0', '#ffb52a', { beak: '#6a4a34', horn: '#efe2c0' }), sk('#3f4654', '#d5dce6', '#1f242f', '#e8573a', '#ffd23a', { beak: '#2c323e', horn: '#f0c89a' })),
-  pinacosaurus: art(Q(thyreo({ hip: 24, sho: 21, len: 28, r: [11.5, 13.5, 11], bellyAt: 0.52, tail: { len: 40, up: 0, r: 6.4 }, neck: { len: 10, ang: 6, r0: 8.6, r1: 7 }, leg: { w: 1.32 }, head: head('tank', 19, 14, 3, { food: 'leaf', back: cheekHorns }), over: both(club(5.6), armour(8, [0.7, 0.34], 1.2, 6)), pat: pat('dapple', 6, 0.7, 0) })), 1.1, 'stature',
+  pinacosaurus: art(Q(thyreo({ hip: 24, sho: 21, len: 28, r: [11.5, 13.5, 11], bellyAt: 0.52, tail: { len: 40, up: 0, r: 6.4 }, neck: { len: 10, ang: 6, r0: 8.6, r1: 7 }, leg: { w: 1.32 }, head: head('tank', 19, 14, 3, { food: 'leaf', back: cheekHorns }), over: both(club(4), armour(8, [0.7, 0.34], 1.2, 6)), pat: pat('dapple', 6, 0.7, 0) })), 1.1, 'stature',
     sk('#d2ab74', '#fff5dc', '#93663a', '#f1dfb4', '#ffb52a', { beak: '#765838' }), sk('#4f8a5c', '#e4f6e4', '#2a5636', '#e8c84a', '#ffe05a', { beak: '#2f4c36' })),
 
   // ================================================================ voladores

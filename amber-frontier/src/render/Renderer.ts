@@ -227,7 +227,7 @@ export class Renderer {
     const phase = w.dayNight.phase
     const scenery = s.sceneryOpacity
     if (w.mode === 'expedition') {
-      this.bg.draw(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery)
+      this.bg.draw(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery, 1, w.time, w.lowPower)
       if (!focus) this.night.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
       if (!focus && scenery0 === 'full') this.life.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width, w.lowPower)
       if (w.abyss) drawAbyss(ctx, w.time, width)
@@ -236,7 +236,7 @@ export class Renderer {
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery, phase)
       this.drawExpedition(ctx, w)
       if (w.expedition.biome === 'mirror_salt' && !focus && !w.lowPower) this.life.drawMirror(ctx, width, scenery)
-      this.bg.drawNear(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery)
+      this.bg.drawNear(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery, w.time, w.lowPower)
       this.drawDestinationLabel(ctx, w)
       // Barras, afinidades y carteles por delante de la hierba cercana, para que se lean siempre.
       if (w.expedition.hasEvent && w.expedition.event.kind === 'encounter') {
@@ -252,7 +252,7 @@ export class Renderer {
       if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
     } else {
       const cam = w.park.camera.px
-      this.bg.draw(ctx, 'park', phase, cam, width, scenery0, scenery, w.park.state.level)
+      this.bg.draw(ctx, 'park', phase, cam, width, scenery0, scenery, w.park.state.level, w.time, w.lowPower)
       this.sanct.drawTrain(ctx, w, phase)
       const ext = this.parkExt
       ext.museumMask = w.museumMask
@@ -1034,7 +1034,7 @@ export class Renderer {
     for (const wk of w.park.walkers) {
       if (!w.park.isLive(wk)) continue
       // (16)(17) Morfo y dimorfismo: variante recoloreada (caché LRU, horneada una vez).
-      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed)
+      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true)
       const diet = SPECIES[wk.species].diet
       const flyer = diet === 'flyer'
       const swimmer = diet === 'swimmer'
@@ -1114,7 +1114,7 @@ export class Renderer {
   private drawParkMarks(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     for (const wk of w.park.walkers) {
       if (!w.park.isLive(wk) || (wk.stage !== 'alpha' && !wk.fav && wk.bubble === 'none')) continue
-      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed)
+      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true)
       const h = Math.round(sheet.frameHeight * growth(wk.stage, sheet.frameHeight))
       const diet = SPECIES[wk.species].diet
       const mid = diet === 'flyer' ? (wk.settle >= 1 ? wk.perchY - h / 2 : ParkSystem.flyY(wk, h)) : diet === 'swimmer' ? ParkSystem.swimY(wk, h) : GROUND_Y + 4 + ParkSystem.sink(wk) - h / 2

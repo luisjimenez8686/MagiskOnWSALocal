@@ -1,21 +1,20 @@
 import { GAME_HEIGHT } from '../../game/config'
 import type { SceneryMode } from '../../game/Settings'
 import type { DayPhase } from '../../game/world/DayNightSystem'
-import { bakeScene, sceneSteps, TILE_W, type Place, type SceneTiles } from './ProceduralBackgrounds'
+import { drawBand, drawPlane } from './drawPlane'
+import { bakeScene, sceneSteps, type Place, type SceneTiles } from './ProceduralBackgrounds'
 
 /** Parallax de los 4 planos: el lejano casi quieto, el medio a media velocidad, el suelo a 1x y el primer plano más rápido. */
 const PARALLAX = { far: 0.15, mid: 0.45, ground: 1, near: 1.3 } as const
 /** En «Solo Suelo» se dibuja únicamente esta franja inferior. */
 const GROUND_ONLY_HEIGHT = 12
-/** Alto de la banda del primer plano. */
-const NEAR_HEIGHT = 18
 
 /** Escenarios que se guardan ya horneados (los más recientes). */
 const KEEP = 12
 
 /**
  * Dibuja el escenario con parallax. Caché por (lugar, fase, nivel del parque): se hornea solo al cambiar
- * y por frame hay únicamente drawImage (sin asignaciones). Al cambiar la fase del día en el mismo lugar se
+ * y por frame solo se copian láminas y se dibujan sus piezas animadas (sin asignaciones). Al cambiar la fase del día en el mismo lugar se
  * sigue viendo el escenario anterior mientras el nuevo se hornea a razón de un paso por frame.
  * Es decorativo: nunca entra en el hit-testing.
  */
@@ -67,33 +66,26 @@ export class BackgroundRenderer {
     return (this.current = t)
   }
 
-  draw(ctx: CanvasRenderingContext2D, place: Place, phase: DayPhase, distance: number, width: number, mode: SceneryMode, opacity: number, parkLevel = 1): void {
+  /** `time` mueve el paisaje; con `still` (ahorro de batería) queda quieto. */
+  draw(ctx: CanvasRenderingContext2D, place: Place, phase: DayPhase, distance: number, width: number, mode: SceneryMode, opacity: number, parkLevel = 1, time = 0, still = true): void {
     const t = this.tiles(place, phase, parkLevel)
-    ctx.save()
-    ctx.globalAlpha = opacity
     if (mode === 'ground') {
-      const y = GAME_HEIGHT - GROUND_ONLY_HEIGHT
-      this.layer(ctx, t.ground, distance * PARALLAX.ground, width, y, GROUND_ONLY_HEIGHT)
-    } else {
-      this.layer(ctx, t.far, distance * PARALLAX.far, width, 0, GAME_HEIGHT)
-      this.layer(ctx, t.mid, distance * PARALLAX.mid, width, 0, GAME_HEIGHT)
-      this.layer(ctx, t.ground, distance * PARALLAX.ground, width, 0, GAME_HEIGHT)
+      const soil = t.ground[0]
+      if (!soil) return
+      ctx.globalAlpha = opacity
+      drawBand(ctx, soil, distance * PARALLAX.ground, width, GAME_HEIGHT - GROUND_ONLY_HEIGHT, GAME_HEIGHT)
+      ctx.globalAlpha = 1
+      return
     }
-    ctx.restore()
+    drawPlane(ctx, t.far, distance * PARALLAX.far, width, time, still, opacity)
+    drawPlane(ctx, t.mid, distance * PARALLAX.mid, width, time, still, opacity)
+    drawPlane(ctx, t.ground, distance * PARALLAX.ground, width, time, still, opacity)
   }
 
   /** (F3·24) Primer plano: se dibuja después del equipo y de los dinosaurios. */
-  drawNear(ctx: CanvasRenderingContext2D, place: Place, phase: DayPhase, distance: number, width: number, mode: SceneryMode, opacity: number): void {
+  drawNear(ctx: CanvasRenderingContext2D, place: Place, phase: DayPhase, distance: number, width: number, mode: SceneryMode, opacity: number, time = 0, still = true): void {
     if (mode !== 'full') return
     const t = this.current ?? this.tiles(place, phase)
-    ctx.save()
-    ctx.globalAlpha = opacity
-    this.layer(ctx, t.near, distance * PARALLAX.near, width, GAME_HEIGHT - NEAR_HEIGHT, NEAR_HEIGHT)
-    ctx.restore()
-  }
-
-  private layer(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, offset: number, width: number, sy: number, sh: number): void {
-    const start = -Math.floor(offset % TILE_W)
-    for (let x = start; x < width; x += TILE_W) ctx.drawImage(img, 0, sy, TILE_W, sh, x, sy, TILE_W, sh)
+    drawPlane(ctx, t.near, distance * PARALLAX.near, width, time, still, opacity)
   }
 }

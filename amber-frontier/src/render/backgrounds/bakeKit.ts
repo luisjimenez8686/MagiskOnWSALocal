@@ -1,15 +1,39 @@
 import { SKY_FADE } from '../../game/config'
+import type { Motion } from '../Motion'
 import { ctx2d } from '../sprites/pixelArt'
 
 /** Piezas comunes del horneado de escenarios (nunca se usan por frame). */
 export const TILE_W = 480
 
+/**
+ * Cómo se mueve una lámina: quieta; mecida por el viento o por la corriente (con el pie anclado); avanzando
+ * por el cielo; respirando luz (haces, reflejos); u ondulando por columnas como una cortina (aurora).
+ */
+export type Moves = 'still' | 'sway' | 'sea' | 'drift' | 'breath' | 'curtain'
+
+export interface Sheet {
+  readonly img: HTMLCanvasElement
+  readonly move: Moves
+  /** Recorrido (px); en `drift`, velocidad (px/s). */
+  readonly amp: number
+  /** Desfase, para que nada se mueva a la vez. */
+  readonly s: number
+  /** Fila anclada y fila que más se mueve (una liana cuelga: su ancla está arriba). */
+  readonly root: number
+  readonly tip: number
+  /** Franja con algo pintado. */
+  readonly top: number
+  readonly bottom: number
+  /** Agua, luces, humo… que van justo encima de esta lámina. */
+  readonly life: readonly Motion[]
+}
+
 /** (F3·24) 4 planos: lejano (cielo + montes), medio, suelo y primer plano (por delante del equipo). */
 export interface SceneTiles {
-  far: HTMLCanvasElement
-  mid: HTMLCanvasElement
-  ground: HTMLCanvasElement
-  near: HTMLCanvasElement
+  readonly far: readonly Sheet[]
+  readonly mid: readonly Sheet[]
+  readonly ground: readonly Sheet[]
+  readonly near: readonly Sheet[]
 }
 
 /** Generador determinista: el mismo dibujo en cada horneado. */

@@ -221,26 +221,30 @@ export const PARK: Recipe = {
       },
     },
   ],
-  ground: {
-    haze: 0,
-    paint(p) {
-      ground(p, (x) => 121 + wave(x, [0.5, 4, 0]), GAME_HEIGHT, ramp('#80593a'), { turf: LAWN, blades: 3, turfH: 4, stones: ramp('#b0a594'), stoneAmount: 0.05, path: { y: 4, h: 8, r: ramp('#cdb98c', 0.85) }, seed: 9 })
-      // Bordillo de cantos a los dos lados del camino de grava.
-      for (let x = 2; x < W; x += 9) {
-        p.rect(x, 125, 6, 1, tone(STONE, 0.6))
-        p.rect(x, 126, 6, 1, tone(STONE, -0.4))
-      }
-      for (const x of [24, 108, 196, 268, 344, 438]) for (let k = 0; k < 4; k++) flower(p, x + k * 4, 120 - (k % 2) * 2, ramp(x % 3 ? '#f083ac' : '#f6d060'))
+  ground: [
+    {
+      haze: 0,
+      paint(p) {
+        ground(p, (x) => 121 + wave(x, [0.5, 4, 0]), GAME_HEIGHT, ramp('#80593a'), { turf: LAWN, blades: 3, turfH: 4, stones: ramp('#b0a594'), stoneAmount: 0.05, path: { y: 4, h: 8, r: ramp('#cdb98c', 0.85) }, seed: 9 })
+        // Bordillo de cantos a los dos lados del camino de grava.
+        for (let x = 2; x < W; x += 9) {
+          p.rect(x, 125, 6, 1, tone(STONE, 0.6))
+          p.rect(x, 126, 6, 1, tone(STONE, -0.4))
+        }
+        for (const x of [24, 108, 196, 268, 344, 438]) for (let k = 0; k < 4; k++) flower(p, x + k * 4, 120 - (k % 2) * 2, ramp(x % 3 ? '#f083ac' : '#f6d060'))
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 5, e.r)) {
-        clump(p, x, GAME_HEIGHT - 2, 13, 7, LEAF, Math.round(x), { flat: true, dots: ramp('#f083ac'), dotAmount: 0.2 })
-        fernBush(p, x + 18, GAME_HEIGHT + 3, 12, ramp('#4f8a3c'), Math.round(x))
-        tuft(p, x + 32, GAME_HEIGHT + 1, 9, 6, LAWN, Math.round(x))
-      }
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 5, e.r)) {
+          clump(p, x, GAME_HEIGHT - 2, 13, 7, LEAF, Math.round(x), { flat: true, dots: ramp('#f083ac'), dotAmount: 0.2 })
+          fernBush(p, x + 18, GAME_HEIGHT + 3, 12, ramp('#4f8a3c'), Math.round(x))
+          tuft(p, x + 32, GAME_HEIGHT + 1, 9, 6, LAWN, Math.round(x))
+        }
+      },
     },
-  },
+  ],
 }

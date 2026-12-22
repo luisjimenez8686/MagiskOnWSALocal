@@ -89,42 +89,46 @@ export const SALT_FLAT: Recipe = {
     },
   ],
   afterMid: (p, e) => mirror(p, 113, 126, 0.55, e.night ? '#1c2766' : '#d6ecfa', 0.25),
-  ground: {
-    haze: 0,
-    paint(p, e) {
-      // Agua quieta: el color del cielo de la fase, invertido (ya viene graduado: se compensa en `glow`).
-      p.area(0, 121, W, GAME_HEIGHT, () => [255, 255, 255])
-      void e
-    },
-    glow(p, e) {
-      const s = SALT_FLAT.sky[e.phase].map(([t, c]) => [t, rgb(c)] as const)
-      for (let y = 121; y < GAME_HEIGHT; y++) {
-        const t = 0.84 - ((y - 121) / (GAME_HEIGHT - 121)) * 0.62
-        let c = s[s.length - 1]?.[1] ?? rgb('#ffffff')
-        for (let i = 1; i < s.length; i++) {
-          const a = s[i - 1]
-          const b = s[i]
-          if (a && b && t >= a[0] && t <= b[0]) c = mix(a[1], b[1], (t - a[0]) / (b[0] - a[0]))
+  ground: [
+    {
+      haze: 0,
+      paint(p, e) {
+        // Agua quieta: el color del cielo de la fase, invertido (ya viene graduado: se compensa en `glow`).
+        p.area(0, 121, W, GAME_HEIGHT, () => [255, 255, 255])
+        void e
+      },
+      glow(p, e) {
+        const s = SALT_FLAT.sky[e.phase].map(([t, c]) => [t, rgb(c)] as const)
+        for (let y = 121; y < GAME_HEIGHT; y++) {
+          const t = 0.84 - ((y - 121) / (GAME_HEIGHT - 121)) * 0.62
+          let c = s[s.length - 1]?.[1] ?? rgb('#ffffff')
+          for (let i = 1; i < s.length; i++) {
+            const a = s[i - 1]
+            const b = s[i]
+            if (a && b && t >= a[0] && t <= b[0]) c = mix(a[1], b[1], (t - a[0]) / (b[0] - a[0]))
+          }
+          for (let x = 0; x < W; x++) {
+            const v = p.noise(x * 0.5, y * 3, 12, 7)
+            p.put(x, y, mix(c, rgb('#ffffff'), clamp((v - 0.6) * 1.4, 0, 0.35) * (e.night ? 0.25 : 1)))
+          }
         }
+        plates(p, e, 122)
         for (let x = 0; x < W; x++) {
-          const v = p.noise(x * 0.5, y * 3, 12, 7)
-          p.put(x, y, mix(c, rgb('#ffffff'), clamp((v - 0.6) * 1.4, 0, 0.35) * (e.night ? 0.25 : 1)))
+          const h = 1 + Math.round(p.noise(x, 0, 6, 3) * 2)
+          for (let k = 0; k < h; k++) p.put(x, 121 + k, tone(SALT, e.night ? -0.7 : 0.3 - k * 0.3), 0.6)
         }
-      }
-      plates(p, e, 122)
-      for (let x = 0; x < W; x++) {
-        const h = 1 + Math.round(p.noise(x, 0, 6, 3) * 2)
-        for (let k = 0; k < h; k++) p.put(x, 121 + k, tone(SALT, e.night ? -0.7 : 0.3 - k * 0.3), 0.6)
-      }
+      },
     },
-  },
-  near: {
-    haze: 0,
-    paint(p, e) {
-      for (const x of spread(W, 5, e.r)) {
-        crystals(p, x, GAME_HEIGHT + 2, 15, CRYSTAL, Math.round(x), 4)
-        cone(p, x + 20, GAME_HEIGHT + 2, 24, 8, Math.round(x))
-      }
+  ],
+  near: [
+    {
+      haze: 0,
+      paint(p, e) {
+        for (const x of spread(W, 5, e.r)) {
+          crystals(p, x, GAME_HEIGHT + 2, 15, CRYSTAL, Math.round(x), 4)
+          cone(p, x + 20, GAME_HEIGHT + 2, 24, 8, Math.round(x))
+        }
+      },
     },
-  },
+  ],
 }

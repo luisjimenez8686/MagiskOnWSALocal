@@ -785,7 +785,7 @@ export class ParkSystem {
     const funds = (this.baseFundsPerMinute() / 60) * dt * step.fundsMult * visitors
     this.state.fundsEarned += funds
     fundsOut[0] = funds
-    this.camera.update(dt, this.worldWidth, this.width, this.touring)
+    this.camera.update(dt, this.worldWidth, this.width, this.touring, this.nextStop)
     this.updateWalkers(dt)
     this.updateShow(dt)
     return this.out
@@ -856,6 +856,16 @@ export class ParkSystem {
   /** Lleva la cámara al recinto de una especie. */
   lookAt(id: SpeciesId, hold: number = PARK_CAM.focusHold): void {
     if (this.plotOf(id)) this.camera.go(this.zoneCenter(id) - this.width / 2, this.worldWidth, this.width, hold)
+  }
+
+  /** Siguiente parada del paseo: el próximo recinto o la plaza, centrados en la vista. */
+  private readonly nextStop = (x: number): number => {
+    for (const p of this.plotList) {
+      if (p.id === null && p.kind !== 'plaza') continue
+      const at = Math.round((p.left + p.right - this.width) / 2)
+      if (at > x + 1) return at
+    }
+    return Infinity
   }
 
   /** ¿Existe ya esa parte del parque? */
