@@ -6,6 +6,9 @@ Nombre provisional: nunca usar la marca «Jurassic».
 
 - **Regla inquebrantable: en todas las acciones, esforzarse al máximo** (calidad, detalle, escala y
   verificación completa; nunca entregar a medias ni conformarse con lo mínimo).
+- **Todo a escala de una persona.** Primer plano: 62 px = 1,75 m (`PX_PER_METRE`); plano del público: 16 px.
+  Vehículos e instrumentos de campo declaran su tamaño real en `FIELD_PROPS` (`config.ts`) y `npm run test:sim`
+  comprueba la escala. Por una cabina, ventana o puerta tiene que caber quien la usa.
 - **No modificar nada dentro de `../taskbar-hero/`.**
 - Antes de tocar el juego, leer el Documento Maestro en Google Drive (§2: reglas técnicas obligatorias).
 - `src/game/` lógica pura (sin DOM ni Electron). `src/render/` solo lee y no asigna por frame.

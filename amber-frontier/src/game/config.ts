@@ -116,6 +116,23 @@ export const EXPEDITION = {
   duplicateFunds: 40,
 } as const
 
+/** Escala de la expedición: un especialista de 1,75 m mide 62 px. Todo lo que comparte plano con él la respeta. */
+export const PX_PER_METRE = 62 / 1.75
+
+/**
+ * Vehículos e instrumentos de campo: tamaño dibujado (px) y tamaño real que representan (m).
+ * `npm run test:sim` falla si alguno se aparta más de un 10 % de la escala.
+ */
+export const FIELD_PROPS = {
+  jeep: { w: 164, h: 80, lengthM: 4.6, heightM: 2.2 },
+  sub: { w: 166, h: 80, lengthM: 4.7, heightM: 2.3 },
+  truck: { w: 212, h: 96, lengthM: 6, heightM: 2.7 },
+  drone: { w: 24, h: 13, lengthM: 0.68, heightM: 0.36 },
+} as const
+
+/** Aire (px) entre el morro del vehículo y el centro del último especialista. */
+export const VEHICLE_GAP = 22
+
 /** Disposición del equipo en la franja (px entre especialistas, de líder hacia atrás). */
 export const TEAM_LAYOUT = {
   spacing: 42,
@@ -996,9 +1013,9 @@ export const FIELD_SUPPLIES = {
 /** (L3·ajuste) Escuadra a la izquierda y oleada en espera repartida por el lado derecho. */
 export const WAVE_VIEW = {
   /** Frente del escuadrón como fracción del ancho (con margen para el todoterreno a la izquierda). */
-  frontRatio: 0.24,
-  frontMin: 330,
-  frontMax: 380,
+  frontRatio: 0.28,
+  frontMin: 358,
+  frontMax: 400,
   /** Punto de combate respecto al frente y distancia de ahí al primer dinosaurio en espera (a 1280 px). */
   fightOffset: 90,
   firstGap: 170,

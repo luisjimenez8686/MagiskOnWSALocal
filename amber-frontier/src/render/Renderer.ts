@@ -10,7 +10,7 @@ import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/Spe
 import { SPECIES, vocalFamily, type SpeciesId } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { FieldArt } from './FieldArt'
-import { FieldVehicles } from './FieldVehicles'
+import { FieldVehicles, JEEP_REAR_WHEEL } from './FieldVehicles'
 import { GroundTraces } from './GroundTraces'
 import { toonPass } from './backgrounds/toonPass'
 import { ParkRenderer, type ParkExtras } from './ParkRenderer'
@@ -33,8 +33,6 @@ import { WeatherRenderer } from './WeatherRenderer'
 
 /** Píxel del sprite refinado (64x64) donde apoyan los pies. */
 const SPEC_FOOT = 61
-/** Rueda trasera del todoterreno respecto a su centro (px). */
-const JEEP_REAR = 74
 
 /** (L3·42) Fotograma congelado y su sujeto (centro en px de la franja). */
 export interface CleanFrame {
@@ -285,7 +283,7 @@ export class Renderer {
     const ground = biome === 'frost_plateau' ? 'snow' : biome === 'coral_lagoon' && !w.abyss ? 'sand' : 'none'
     const n = w.formation().length
     this.footW = w
-    const wheel = w.hasJeep && biome !== 'coral_lagoon' ? w.specialistX(n - 1) - 84 - JEEP_REAR : NaN
+    const wheel = w.hasJeep && biome !== 'coral_lagoon' ? w.specialistX(n - 1) - JEEP_REAR_WHEEL : NaN
     this.traces.step(exp.distance, w.time, ground, n, this.footX, wheel, w.terrain.spots)
     this.traces.draw(ctx, exp.distance, w.time, width, w.terrain.spots)
   }
@@ -395,7 +393,7 @@ export class Renderer {
     if (exp.hasEvent) this.drawEvent(ctx, w, e)
     const order = w.formation()
     const we = w.worldEvents.event
-    if (we.active && we.kind === 'convoy') this.field.drawWorldEvent(ctx, we, w.time, w.specialistX(order.length - 1) - 40, 0, exp.walking)
+    if (we.active && we.kind === 'convoy') this.field.drawWorldEvent(ctx, we, w.time, (w.specialistX(0) + w.specialistX(order.length - 1)) / 2, 0, exp.walking)
     const underwater = exp.biome === 'coral_lagoon'
     const gb = gearOf(exp.biome)
     const gear = gb ? this.gear[gb] : null
@@ -403,12 +401,12 @@ export class Renderer {
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo (en tierra firme).
     if (w.hasJeep && !underwater) {
-      const jx = w.specialistX(order.length - 1) - 84
+      const jx = w.specialistX(order.length - 1)
       if (nightBeams) this.vehicles.drawJeepLights(ctx, jx)
       this.vehicles.drawJeep(ctx, jx, w.time, exp.walking)
     }
     // (L2·26) Minisubmarino en la Laguna (mismo desbloqueo que el todoterreno).
-    if (w.hasJeep && underwater) this.vehicles.drawSub(ctx, w.specialistX(order.length - 1) - 56, w.time, exp.walking)
+    if (w.hasJeep && underwater) this.vehicles.drawSub(ctx, w.specialistX(order.length - 1), w.time, exp.walking)
     for (let i = order.length - 1; i >= 0; i--) {
       const id = order[i]
       if (!id) continue
@@ -456,8 +454,8 @@ export class Renderer {
       if (i === 0) leaderMark(ctx, x, GROUND_Y - SPEC_FOOT - 4 + (Math.floor(w.time * 2) % 2))
     }
     if (we.active && we.kind !== 'convoy') this.field.drawWorldEvent(ctx, we, w.time, 0, exp.hasEvent ? e.x : w.specialistX(0) + 40, exp.walking)
-    // (F5·42) Dron de reconocimiento sobre el líder.
-    if (w.hasDrone && !underwater) this.vehicles.drawDrone(ctx, w.specialistX(0) + 26, w.time, w.droneSweep)
+    // (F5·42) Dron de reconocimiento sobre el equipo, por debajo de la barra y sin tapar al dinosaurio.
+    if (w.hasDrone && !underwater) this.vehicles.drawDrone(ctx, w.specialistX(0) - 64, w.time, w.droneSweep)
     // (F5·43) Burbuja de diálogo del que habla.
     const bt = w.banter
     if (bt.left > 0 && w.settings.banter && w.settings.viewMode !== 'focus') {

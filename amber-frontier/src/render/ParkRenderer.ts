@@ -586,16 +586,29 @@ function divider(ctx: Ctx2D, x: number, fence: number): void {
   }
 }
 
+/** Laboratorio de Incubación, en primer plano: puerta de 1,9 m para personas de 62 px. */
 function lab(ctx: Ctx2D): void {
-  // Laboratorio de Incubación: base de hormigón, franja ámbar y cúpula.
-  orect(ctx, 8, GROUND_Y - 52, 134, 52, '#d6d3d1')
-  fill(ctx, 8, GROUND_Y - 52, 134, 3, '#f5f5f4')
-  fill(ctx, 8, GROUND_Y - 40, 134, 3, '#f59e0b')
-  ooval(ctx, 75, GROUND_Y - 52, 30, 12, '#bae6fd', GROUND_Y - 53)
-  oval(ctx, 66, GROUND_Y - 58, 8, 3, '#e0f2fe')
+  const top = GROUND_Y - 84
+  ooval(ctx, 60, top, 30, 9, '#bae6fd', top - 1)
+  oval(ctx, 51, top - 5, 8, 2, '#e0f2fe')
+  orect(ctx, 8, top, 134, 84, '#d6d3d1')
+  fill(ctx, 8, top, 134, 3, '#f5f5f4')
+  fill(ctx, 8, top + 9, 134, 3, '#f59e0b')
+  fill(ctx, 8, GROUND_Y - 6, 134, 6, '#a8a29e')
+  // Ventanal corrido con montantes.
+  orect(ctx, 14, top + 17, 84, 17, '#7dc4dc')
+  for (const x of [35, 56, 77]) fill(ctx, x, top + 17, 1, 17, '#475569')
+  for (const x of [18, 39, 60, 81]) {
+    fill(ctx, x, top + 19, 8, 2, '#e0f2fe')
+    fill(ctx, x, top + 21, 4, 2, '#e0f2fe')
+  }
   fill(ctx, 14, GROUND_Y - 44, 46, 2, '#78716c') // balda de huevos
-  orect(ctx, 112, GROUND_Y - 32, 18, 32, '#57534e') // puerta
-  px(ctx, 126, GROUND_Y - 16, '#facc15')
+  // Puerta de dos hojas con ojos de buey a la altura de la cara y luz de paso.
+  orect(ctx, 105, GROUND_Y - 67, 32, 67, '#57534e')
+  fill(ctx, 121, GROUND_Y - 67, 1, 67, '#292524')
+  for (const x of [109, 125]) orect(ctx, x, GROUND_Y - 58, 8, 16, '#7dc4dc')
+  for (const x of [118, 123]) fill(ctx, x, GROUND_Y - 34, 1, 7, '#facc15')
+  orect(ctx, 117, GROUND_Y - 73, 8, 2, '#4ade80')
   orect(ctx, 60, GROUND_Y - 10, 32, 10, '#475569') // pedestal
   fill(ctx, 64, GROUND_Y - 8, 3, 2, '#22d3ee')
   fill(ctx, 70, GROUND_Y - 8, 3, 2, '#4ade80')
@@ -607,7 +620,9 @@ function visitorCenter(ctx: Ctx2D, x: number): void {
   otri(ctx, x - 52, base - 38, x, base - 54, x + 52, base - 38, '#b45309')
   fill(ctx, x - 46, base - 38, 92, 2, '#f59e0b')
   for (let i = 0; i < 5; i++) orect(ctx, x - 40 + i * 17, base - 30, 10, 10, '#7dd3fc')
-  orect(ctx, x - 8, base - 16, 16, 16, '#78350f')
+  // Puerta doble de 2,2 m (visitantes de 16 px).
+  orect(ctx, x - 8, base - 20, 16, 20, '#78350f')
+  fill(ctx, x, base - 20, 1, 20, '#451a03')
   ostroke(ctx, x + 40, base - 38, x + 40, base - 62, 1, '#57534e')
   orect(ctx, x + 41, base - 62, 10, 6, '#f59e0b')
 }
@@ -617,23 +632,39 @@ function tower(ctx: Ctx2D, x: number): void {
   ostroke(ctx, x - 10, base, x - 5, base - 60, 2, '#57534e')
   ostroke(ctx, x + 10, base, x + 5, base - 60, 2, '#57534e')
   for (let y = base - 12; y > base - 60; y -= 14) ostroke(ctx, x - 9, y, x + 9, y - 10, 1, '#78716c')
-  orect(ctx, x - 12, base - 74, 24, 14, '#d6d3d1')
-  orect(ctx, x - 9, base - 71, 18, 6, '#7dd3fc')
-  otri(ctx, x - 14, base - 74, x, base - 82, x + 14, base - 74, '#b45309')
+  // Cabina de 2,3 m de alto con un guarda asomado.
+  orect(ctx, x - 14, base - 76, 28, 21, '#d6d3d1')
+  orect(ctx, x - 11, base - 73, 22, 9, '#7dd3fc')
+  ooval(ctx, x + 3, base - 68, 2, 2, '#c68642')
+  fill(ctx, x, base - 71, 7, 1, '#4d5b1a')
+  fill(ctx, x + 1, base - 65, 5, 2, '#4d5b1a')
+  otri(ctx, x - 17, base - 76, x, base - 84, x + 17, base - 76, '#b45309')
 }
 
+/** Helipuerto en el plano del público (visitantes de 16 px): el helicóptero ligero mide 9 m, unos 82 px. */
 function heliport(ctx: Ctx2D, x: number): void {
   const base = RAIL_TOP + 4
-  orect(ctx, x - 34, base - 22, 68, 6, '#57534e')
-  ostroke(ctx, x - 28, base - 16, x - 28, base, 2, '#44403c')
-  ostroke(ctx, x + 28, base - 16, x + 28, base, 2, '#44403c')
-  fill(ctx, x - 6, base - 21, 2, 4, '#facc15')
-  fill(ctx, x + 4, base - 21, 2, 4, '#facc15')
-  fill(ctx, x - 4, base - 20, 8, 1, '#facc15')
-  // Helicóptero aparcado.
-  ooval(ctx, x + 2, base - 30, 10, 6, '#f59e0b')
-  ooval(ctx, x - 4, base - 31, 4, 3, '#7dd3fc')
-  ostroke(ctx, x + 12, base - 31, x + 26, base - 34, 2, '#f59e0b')
-  fill(ctx, x - 16, base - 38, 36, 1, OUTLINE)
-  fill(ctx, x + 1, base - 37, 2, 2, OUTLINE)
+  orect(ctx, x - 46, base - 16, 92, 5, '#57534e')
+  fill(ctx, x - 46, base - 16, 92, 1, '#a8a29e')
+  for (const dx of [-38, 0, 38]) ostroke(ctx, x + dx, base - 11, x + dx, base, 2, '#44403c')
+  fill(ctx, x - 44, base - 14, 6, 2, '#facc15')
+  fill(ctx, x + 38, base - 14, 6, 2, '#facc15')
+  const y = base - 30
+  // Patines, botalón de cola con rotor y deriva.
+  ostroke(ctx, x - 26, y + 12, x + 8, y + 12, 1, '#3f3f46')
+  for (const dx of [-18, 0]) ostroke(ctx, x + dx, y + 6, x + dx, y + 11, 1, '#3f3f46')
+  otri(ctx, x + 2, y - 6, x + 2, y + 2, x + 40, y - 4, '#f59e0b')
+  otri(ctx, x + 34, y - 4, x + 42, y - 13, x + 43, y - 3, '#0f9488')
+  fill(ctx, x + 39, y - 9, 1, 11, '#cbd5e1')
+  // Cabina: puerta de altura de visitante y burbuja delantera.
+  ooval(ctx, x - 12, y - 1, 17, 10, '#f59e0b')
+  oval(ctx, x - 10, y - 6, 12, 3, '#fcd34d')
+  ooval(ctx, x - 22, y - 2, 7, 7, '#7dd3fc')
+  oval(ctx, x - 24, y - 5, 3, 2, '#e0f2fe')
+  orect(ctx, x - 12, y - 6, 8, 6, '#7dd3fc')
+  fill(ctx, x - 14, y + 3, 26, 2, '#0f9488')
+  // Mástil y palas.
+  orect(ctx, x - 9, y - 15, 3, 4, '#52525b')
+  fill(ctx, x - 48, y - 17, 82, 1, OUTLINE)
+  fill(ctx, x - 48, y - 16, 82, 1, '#94a3b8')
 }

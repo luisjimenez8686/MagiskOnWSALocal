@@ -6,6 +6,7 @@ import type { SpeciesId } from '../game/speciesCatalog'
 import { toonPass } from './backgrounds/toonPass'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill, ooval, orect, ostroke, otri, oval } from './sprites/hdDraw'
+import { droneSprite, supplyTruckSprite } from './sprites/FieldVehicleArt'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
 
@@ -22,7 +23,7 @@ const RADAR_RIGHT = 280
 export class FieldArt {
   private readonly clues: Readonly<Record<ClueKind, HTMLCanvasElement>>
   private readonly drone: readonly [HTMLCanvasElement, HTMLCanvasElement]
-  private readonly truck: HTMLCanvasElement
+  private readonly truck: readonly [HTMLCanvasElement, HTMLCanvasElement]
   private readonly pick: HTMLCanvasElement
   private readonly dish: HTMLCanvasElement
   private readonly people: Readonly<Record<VisitorProfile, readonly [HTMLCanvasElement, HTMLCanvasElement]>>
@@ -32,8 +33,8 @@ export class FieldArt {
 
   constructor() {
     this.clues = { mud: baked(16, 8, mudPrint), branch: baked(16, 9, brokenBranch), nest: baked(16, 8, emptyNest), scale: baked(12, 9, shedScale) }
-    this.drone = [baked(20, 10, (c) => droneArt(c, 0)), baked(20, 10, (c) => droneArt(c, 1))]
-    this.truck = baked(30, 16, truckArt)
+    this.drone = [droneSprite(0, true), droneSprite(1, true)]
+    this.truck = [supplyTruckSprite(0), supplyTruckSprite(1)]
     this.pick = baked(10, 10, pickArt)
     this.dish = baked(14, 14, dishArt)
     this.people = {
@@ -103,7 +104,7 @@ export class FieldArt {
     return c
   }
 
-  /** Evento del mundo activo (dron, excavación o convoy). `convoyX`: detrás del último especialista. */
+  /** Evento del mundo activo (dron, excavación o convoy). `convoyX`: centro del grupo, que el camión escolta por detrás. */
   drawWorldEvent(ctx: CanvasRenderingContext2D, e: WorldEvent, time: number, convoyX: number, digX: number, walking: boolean): void {
     if (!e.active) return
     if (e.kind === 'drone') {
@@ -113,7 +114,8 @@ export class FieldArt {
       if (Math.floor(time * 3) % 2 === 0) px(ctx, Math.round(e.x), y + img.height + 1, '#ef4444')
     } else if (e.kind === 'convoy') {
       const bob = walking ? Math.floor(time * 6) % 2 : 0
-      ctx.drawImage(this.truck, Math.round(convoyX - this.truck.width / 2), GROUND_Y - this.truck.height + 2 - bob)
+      const img = this.truck[walking ? Math.floor(time * 10) % 2 : 0] ?? this.truck[0]
+      ctx.drawImage(img, Math.round(convoyX - img.width / 2), GROUND_Y - img.height - 3 - bob)
     } else {
       const img = this.pick
       const y = GROUND_Y - 60 + (Math.floor(time * 4) % 2)
@@ -229,31 +231,6 @@ function shedScale(ctx: CanvasRenderingContext2D): void {
   ooval(ctx, 6, 5, 4, 3, '#4ade80', Infinity, '#14532d')
   oval(ctx, 5, 4, 2, 1, '#bbf7d0')
   px(ctx, 8, 6, '#166534')
-}
-
-function droneArt(ctx: CanvasRenderingContext2D, f: number): void {
-  orect(ctx, 6, 4, 8, 4, '#94a3b8')
-  fill(ctx, 7, 5, 6, 1, '#e2e8f0')
-  px(ctx, 10, 6, '#0ea5e9')
-  fill(ctx, 3, 3, 4, 1, OUTLINE)
-  fill(ctx, 13, 3, 4, 1, OUTLINE)
-  const w = f === 0 ? 5 : 2
-  fill(ctx, 5 - w / 2, 1, w, 1, '#cbd5e1')
-  fill(ctx, 15 - w / 2, 1, w, 1, '#cbd5e1')
-  fill(ctx, 5, 2, 1, 1, OUTLINE)
-  fill(ctx, 15, 2, 1, 1, OUTLINE)
-}
-
-function truckArt(ctx: CanvasRenderingContext2D): void {
-  orect(ctx, 2, 3, 18, 8, '#65a30d')
-  fill(ctx, 3, 4, 16, 1, '#a3e635')
-  orect(ctx, 19, 6, 8, 5, '#4d7c0f')
-  orect(ctx, 21, 7, 4, 2, '#bae6fd')
-  fill(ctx, 6, 6, 9, 2, '#f59e0b')
-  ooval(ctx, 7, 12, 2, 2, '#27272a')
-  ooval(ctx, 23, 12, 2, 2, '#27272a')
-  px(ctx, 7, 12, '#a1a1aa')
-  px(ctx, 23, 12, '#a1a1aa')
 }
 
 function pickArt(ctx: CanvasRenderingContext2D): void {

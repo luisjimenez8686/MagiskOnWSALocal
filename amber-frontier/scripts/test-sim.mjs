@@ -254,6 +254,13 @@ section('7. Búsqueda, vista previa, marcos y música')
   check('cuatro progresiones distintas', new Set(prog).size === 4)
 }
 
+// ---------------------------------------------------------------- escala
+section('Escala de vehículos e instrumentos')
+for (const [name, p] of Object.entries(m.FIELD_PROPS)) {
+  const off = Math.max(Math.abs(p.w / m.PX_PER_METRE / p.lengthM - 1), Math.abs(p.h / m.PX_PER_METRE / p.heightM - 1))
+  check(`${name} a escala de una persona`, off <= 0.1, `${(off * 100).toFixed(0)} % de desvío`)
+}
+
 // ---------------------------------------------------------------- 8. textos dinámicos
 section('8. Textos con clave numérica o de catálogo (5 idiomas)')
 {
