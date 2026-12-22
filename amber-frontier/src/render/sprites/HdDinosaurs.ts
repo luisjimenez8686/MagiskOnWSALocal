@@ -1,4 +1,4 @@
-import { SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
+import { SPECIES, SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
 import { createCanvas } from './pixelArt'
 import type { AnimRow, BakedSheet } from './sheet'
 import { colorTable, TONE_COUNT } from './dino/palette'
@@ -27,8 +27,10 @@ export const DINO_ROWS: readonly AnimRow[] = [
   // (L3·34) Beber: el hocico baja al agua (los saurópodos doblan todo el cuello).
   { name: 'drink', count: 2 },
 ]
+/** Los voladores añaden una fila: posados, con las alas plegadas y los pies en el borde inferior de la celda. */
+const FLYER_ROWS: readonly AnimRow[] = [...DINO_ROWS, { name: 'perch', count: 4 }]
+const rowsOf = (id: SpeciesId): readonly AnimRow[] => (SPECIES[id].diet === 'flyer' ? FLYER_ROWS : DINO_ROWS)
 const COLS = 6
-const CELLS = DINO_ROWS.reduce((n, r) => n + r.count, 0)
 
 /** Alto máximo de una hoja: por encima, el escenario de 140 px no la mostraría entera. */
 const MAX_H = 98
@@ -51,7 +53,8 @@ const EAT: readonly (readonly [number, number, boolean])[] = [[0.92, 0.6, false]
 
 function poseOf(anim: string, i: number): Pose {
   const p: Pose = { phase: -1, breathe: 0, sway: 0, headUp: 0, jaw: 0, low: 0, blink: false, food: false }
-  if (anim === 'idle') {
+  if (anim === 'idle' || anim === 'perch') {
+    p.perched = anim === 'perch'
     p.breathe = Math.sin((i / 4) * TAU)
     p.sway = Math.cos((i / 4) * TAU) * 0.9
     p.headUp = p.breathe * 1.4
@@ -136,10 +139,11 @@ function scaleOf(id: SpeciesId): number {
 }
 
 /** Todas las celdas de una especie en índices (material × 7 + tono), con un recorte común. */
-interface Cells { w: number; h: number; data: Uint8Array }
+interface Cells { w: number; h: number; data: Uint8Array; rows: readonly AnimRow[] }
 
 function cellsOf(id: SpeciesId): Cells {
   const a = ART[id]
+  const rows = rowsOf(id)
   let s = scaleOf(id)
   let b = emptyBox()
   // Cada celda se dibuja una vez y se guarda con su propio recorte; al final todas comparten el común.
@@ -147,7 +151,8 @@ function cellsOf(id: SpeciesId): Cells {
   for (let k = 0; k < 3; k++) {
     b = emptyBox()
     parts = []
-    for (const row of DINO_ROWS) for (let i = 0; i < row.count; i++) {
+    let ground = -1
+    for (const row of rows) for (let i = 0; i < row.count; i++) {
       const r = render(a, s, row.name, i)
       const q = emptyBox()
       boxOf(r, q)
@@ -156,6 +161,16 @@ function cellsOf(id: SpeciesId): Cells {
       for (let y = q.y0, n = 0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++, n++) {
         const m = r.mat[y * RW + x] ?? 0
         if (m !== 0) d[n] = m * TONE_COUNT + (r.tone[y * RW + x] ?? 0)
+      }
+      if (row.name === 'perch') {
+        // Los pies, en el borde inferior común; el ancho se centra en el de vuelo.
+        if (ground < 0) ground = q.y1
+        const dy = b.y1 - ground
+        const dx = Math.round((b.x0 + b.x1 - q.x0 - q.x1) / 2)
+        q.y0 += dy
+        q.y1 += dy
+        q.x0 += dx
+        q.x1 += dx
       }
       parts.push({ b: q, d })
       b.x0 = Math.min(b.x0, q.x0); b.y0 = Math.min(b.y0, q.y0); b.x1 = Math.max(b.x1, q.x1); b.y1 = Math.max(b.y1, q.y1)
@@ -168,19 +183,19 @@ function cellsOf(id: SpeciesId): Cells {
   }
   const w = b.x1 - b.x0 + 1
   const h = b.y1 - b.y0 + 1
-  const data = new Uint8Array(w * h * CELLS)
+  const data = new Uint8Array(w * h * rows.reduce((n, r) => n + r.count, 0))
   parts.forEach((q, i) => {
     const pw = q.b.x1 - q.b.x0 + 1
     for (let y = q.b.y0; y <= q.b.y1; y++) {
       data.set(q.d.subarray((y - q.b.y0) * pw, (y - q.b.y0 + 1) * pw), i * w * h + (y - b.y0) * w + q.b.x0 - b.x0)
     }
   })
-  return { w, h, data }
+  return { w, h, data, rows }
 }
 
 function paintSheet(c: Cells, table: Uint8Array): BakedSheet {
   const { w, h } = c
-  const canvas = createCanvas(w * COLS, h * DINO_ROWS.length)
+  const canvas = createCanvas(w * COLS, h * c.rows.length)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Canvas 2D no disponible')
   const img = ctx.createImageData(canvas.width, canvas.height)
@@ -191,7 +206,7 @@ function paintSheet(c: Cells, table: Uint8Array): BakedSheet {
   const frames: Record<string, number> = {}
   const rows: Record<string, number> = {}
   let n = 0
-  DINO_ROWS.forEach((row, ri) => {
+  c.rows.forEach((row, ri) => {
     frames[row.name] = row.count
     rows[row.name] = ri
     for (let i = 0; i < row.count; i++) {
@@ -248,10 +263,10 @@ export function bakeAllDinosaurs(): void {
   for (const id of SPECIES_IDS) dinoSheets(id)
 }
 
-/** Retrato del Álbum: solo la primera celda de reposo, recortada (no hornea la hoja entera). */
-export function dinoPortrait(id: SpeciesId, rare = false): HTMLCanvasElement {
+/** Una sola celda recortada (retratos, paneles y estatuas): no hornea la hoja entera. */
+export function dinoPortrait(id: SpeciesId, rare = false, anim = 'idle', cell = 0): HTMLCanvasElement {
   const a = ART[id]
-  const r = render(a, scaleOf(id), 'idle', 0)
+  const r = render(a, scaleOf(id), anim, cell)
   const b = emptyBox()
   boxOf(r, b)
   const w = b.x1 - b.x0 + 1

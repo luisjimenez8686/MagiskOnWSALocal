@@ -1,0 +1,182 @@
+import { PARK_CAM, PARK_MAP } from '../config'
+import { AMPHIBIOUS, isRivalCarnivore, SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
+
+/**
+ * Plano del Santuario: tres parques seguidos —la Reserva terrestre, el Gran Aviario y el Oceanario— en un
+ * mundo más ancho que la pantalla, con un recinto por especie. Entre parque y parque hay siempre un edificio
+ * de paso (la plaza, el invernadero, el túnel) y entre recinto y recinto, un sendero, un jardín o un istmo de
+ * roca. Crece a lo largo con cada especie nueva.
+ */
+export type DistrictKind = 'land' | 'aviary' | 'lagoon'
+export type PlotKind = DistrictKind | 'entrance' | 'trail' | 'plaza' | 'glasshouse' | 'garden' | 'tunnel' | 'isthmus' | 'end'
+
+export interface Plot {
+  readonly kind: PlotKind
+  /** Quién vive ahí (null en los tramos de paso). */
+  readonly id: SpeciesId | null
+  readonly left: number
+  readonly right: number
+}
+
+/** Lugares a los que se puede saltar. */
+export type Landmark = 'entrance' | 'land' | 'plaza' | 'aviary' | 'lagoon' | 'end'
+export const LANDMARKS: readonly Landmark[] = ['entrance', 'land', 'plaza', 'aviary', 'lagoon', 'end']
+
+export const kindOf = (id: SpeciesId): DistrictKind => (SPECIES[id].diet === 'flyer' ? 'aviary' : SPECIES[id].diet === 'swimmer' ? 'lagoon' : 'land')
+
+export interface MapSpec {
+  readonly species: readonly SpeciesId[]
+  readonly pinned: readonly SpeciesId[]
+  readonly level: number
+  readonly cafe: boolean
+  readonly shop: boolean
+  readonly museum: boolean
+  /** Ancho de la pantalla: el parque nunca es más corto. */
+  readonly view: number
+}
+
+/**
+ * Orden de los recintos terrestres: los fijados primero y, después, los carnívoros rivales repartidos entre
+ * los demás para que no queden pared con pared mientras haya con qué separarlos.
+ */
+export function landOrder(land: readonly SpeciesId[], pinned: readonly SpeciesId[]): SpeciesId[] {
+  const byPin = (a: SpeciesId, b: SpeciesId): number => {
+    const pa = pinned.indexOf(a)
+    const pb = pinned.indexOf(b)
+    if (pa >= 0 || pb >= 0) return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb)
+    return SPECIES_IDS.indexOf(a) - SPECIES_IDS.indexOf(b)
+  }
+  const sorted = [...land].sort(byPin)
+  const first = sorted.filter((id) => pinned.includes(id))
+  const rest = sorted.filter((id) => !pinned.includes(id))
+  const rivals = rest.filter(isRivalCarnivore)
+  const calm = rest.filter((id) => !isRivalCarnivore(id))
+  const out = [...first]
+  // Entre rival y rival, los tranquilos que tocan a partes iguales.
+  let taken = 0
+  rivals.forEach((id, i) => {
+    const upTo = Math.round((calm.length * (i + 1)) / (rivals.length + 1))
+    while (taken < upTo) out.push(calm[taken++] as SpeciesId)
+    out.push(id)
+  })
+  while (taken < calm.length) out.push(calm[taken++] as SpeciesId)
+  return out
+}
+
+/** Reparte el parque de izquierda a derecha. */
+export function buildMap(s: MapSpec): Plot[] {
+  const M = PARK_MAP
+  const plots: Plot[] = []
+  let x = 0
+  const add = (kind: PlotKind, w: number, id: SpeciesId | null = null): void => {
+    plots.push({ kind, id, left: x, right: x + w })
+    x += w
+  }
+  const of = (k: DistrictKind): SpeciesId[] => {
+    const l = s.species.filter((id) => kindOf(id) === k)
+    if (k === 'land') return landOrder(l, s.pinned)
+    return l.sort((a, b) => Number(s.pinned.includes(b)) - Number(s.pinned.includes(a)) || SPECIES_IDS.indexOf(a) - SPECIES_IDS.indexOf(b))
+  }
+  const row = (list: readonly SpeciesId[], kind: DistrictKind, gap: PlotKind, gapW: number): void => {
+    list.forEach((id, i) => {
+      if (i > 0) add(gap, gapW)
+      add(kind, M[kind][SPECIES[id].size] + (AMPHIBIOUS.has(id) ? M.amphibious : 0), id)
+    })
+  }
+  const land = of('land')
+  const air = of('aviary')
+  const sea = of('lagoon')
+  add('entrance', M.lab + M.entrance.base + (s.level >= 3 ? M.entrance.centre : 0) + (s.museum ? M.entrance.museum : 0))
+  row(land, 'land', 'trail', M.trail)
+  add('plaza', M.plaza.base + (s.cafe ? M.plaza.stall : 0) + (s.shop ? M.plaza.stall : 0))
+  if (air.length > 0) {
+    add('glasshouse', M.glasshouse)
+    row(air, 'aviary', 'garden', M.garden)
+  }
+  if (sea.length > 0) {
+    add('tunnel', M.tunnel)
+    row(sea, 'lagoon', 'isthmus', M.isthmus)
+  }
+  // El último tramo llega siempre, como poco, al borde de la pantalla.
+  add('end', Math.max(M.end.base + (s.level >= 4 ? M.end.tower : 0) + (s.level >= 5 ? M.end.heliport : 0), s.view - x))
+  return plots
+}
+
+/**
+ * Cámara del Parque: pasea despacio hacia la derecha y, al llegar al final, vuelve a la entrada con un fundido.
+ * Obedece en cualquier momento: se para, se lleva a mano, salta a un parque o va a una especie.
+ */
+export class ParkCamera {
+  /** Borde izquierdo de la vista, en px del parque. */
+  x = 0
+  /** Fundido tras un salto largo (1 → 0). */
+  fade = 0
+  private from = 0
+  private to = 0
+  private t = 1
+  private dur = 1
+  private wait: number = PARK_CAM.first
+
+  /** Posición en px enteros: la que usan el dibujo y los clics. */
+  get px(): number {
+    return Math.round(this.x)
+  }
+
+  /** Adónde va (o dónde está, si no viaja). */
+  get goal(): number {
+    return this.t < 1 ? this.to : this.x
+  }
+
+  /** Viaja hasta `x` y espera `hold` s antes de seguir paseando. Si está lejos, funde y aparece ya cerca. */
+  go(x: number, world: number, view: number, hold: number): void {
+    const end = Math.max(0, world - view)
+    const goal = Math.round(Math.min(end, Math.max(0, x)))
+    this.wait = hold
+    if (Math.abs(goal - this.x) < 1) {
+      this.t = 1
+      return
+    }
+    if (Math.abs(goal - this.x) > view * PARK_CAM.jump) {
+      this.x = Math.min(end, Math.max(0, goal + (goal > this.x ? -1 : 1) * PARK_CAM.approach))
+      this.fade = 1
+    }
+    this.from = this.x
+    this.to = goal
+    this.t = 0
+    this.dur = Math.min(PARK_CAM.maxGlide, Math.max(PARK_CAM.minGlide, Math.abs(this.to - this.from) / PARK_CAM.speed))
+  }
+
+  /** Lleva la cámara a un punto al instante (la barra que se arrastra). */
+  set(x: number, world: number, view: number): void {
+    this.x = Math.min(Math.max(0, world - view), Math.max(0, x))
+    this.t = 1
+    this.wait = PARK_CAM.manualHold
+  }
+
+  /** Una zancada a la izquierda o a la derecha. */
+  step(dir: 1 | -1, world: number, view: number): void {
+    this.go(this.goal + dir * view * PARK_CAM.stride, world, view, PARK_CAM.manualHold)
+  }
+
+  update(dt: number, world: number, view: number, playing: boolean): void {
+    if (this.fade > 0) this.fade = Math.max(0, this.fade - dt / PARK_CAM.fade)
+    const end = Math.max(0, world - view)
+    if (this.t < 1) {
+      this.t = Math.min(1, this.t + dt / this.dur)
+      const k = this.t * this.t * (3 - 2 * this.t)
+      this.x = Math.min(end, this.from + (this.to - this.from) * k)
+      return
+    }
+    if (this.x > end) this.x = end
+    if (this.wait > 0) this.wait -= dt
+    if (!playing || end === 0 || this.wait > 0) return
+    if (this.x < end) {
+      this.x = Math.min(end, this.x + PARK_CAM.drift * dt)
+      if (this.x >= end) this.wait = PARK_CAM.rest
+    } else {
+      this.x = 0
+      this.fade = 1
+      this.wait = PARK_CAM.first
+    }
+  }
+}

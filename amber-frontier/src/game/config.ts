@@ -451,9 +451,6 @@ export const SOCIAL = {
   rivalPenalty: 5,
 } as const
 
-/** (L2·30) Modo Vitrina: cada cuánto rotan los recintos no fijados (s). */
-export const SHOWCASE = { minSeconds: 600, maxSeconds: 900 } as const
-
 /** (L2·36) Enriquecimiento de recintos: +8 de bienestar; coste = base × nivel del parque. */
 export const ENRICH = { welfare: 8, costBase: 250, useChance: 0.2 } as const
 
@@ -630,13 +627,100 @@ export const ETHOLOGY = {
   shakeSeconds: 1.3,
   /** (L2·14) Salto de los acuáticos: probabilidad por decisión y duración. */
   leapChance: 0.12,
-  leapSeconds: 1.2,
-  leapHeight: 26,
+  leapSeconds: 1.9,
   /** Escenas emergentes: segundos entre escenas por recinto. */
   sceneMin: 45,
   sceneMax: 110,
   sceneSeconds: 5,
   packSpeed: 1.7,
+} as const
+
+/**
+ * Plano del Santuario (px): Laboratorio y plaza de entrada, Reserva terrestre, plaza central, Gran Aviario,
+ * túnel, Oceanario y mirador. Un recinto por especie, de ancho según su talla.
+ */
+export const PARK_MAP = {
+  lab: 150,
+  /** Plaza de entrada, y lo que crece con el Centro de Visitantes (Nv. 3) y el Museo. */
+  entrance: { base: 170, centre: 150, museum: 168 },
+  land: { small: 210, medium: 250, large: 300, huge: 350 },
+  aviary: { small: 250, medium: 300, large: 340, huge: 360 },
+  lagoon: { small: 290, medium: 340, large: 390, huge: 440 },
+  /** Los semiacuáticos necesitan sitio para la poza. */
+  amphibious: 50,
+  /** Tramos de paso: sendero, jardín, istmo de roca, plaza central, invernadero y túnel del Oceanario. */
+  trail: 58,
+  garden: 92,
+  isthmus: 84,
+  plaza: { base: 300, stall: 88 },
+  glasshouse: 210,
+  tunnel: 270,
+  /** Mirador del final, y lo que crece con la torre (Nv. 4) y el helipuerto (Nv. 5). */
+  end: { base: 240, tower: 60, heliport: 140 },
+} as const
+
+/** Cámara del Parque: avanza despacio hacia la derecha; se puede mover, parar o llevar a cualquier punto. */
+export const PARK_CAM = {
+  /** Paseo (px/s): a 30 FPS, un píxel exacto cada tres fotogramas. */
+  drift: 10,
+  /** Espera (s) al empezar, tras moverla a mano, tras enfocar una especie y al llegar al final. */
+  first: 5,
+  manualHold: 8,
+  focusHold: 60,
+  rest: 10,
+  /** Viajes: velocidad (px/s) y duración mínima y máxima (s). */
+  speed: 320,
+  minGlide: 0.7,
+  maxGlide: 3,
+  /** Una pulsación de flecha recorre esta parte de la pantalla. */
+  stride: 0.6,
+  /** Más de tantas pantallas de distancia: funde y aparece a `approach` px del destino. */
+  jump: 1.4,
+  approach: 90,
+  fade: 0.5,
+  /** Solo se mueven los animales a menos de tantas pantallas de la vista. */
+  live: 0.4,
+} as const
+
+/** Vida dentro de cada recinto. */
+export const DISTRICTS = {
+  /** Media anchura y alto aproximados del animal por talla: nadie asoma por el borde de su recinto. */
+  halfW: { small: 26, medium: 57, large: 68, huge: 74 },
+  landHalf: { small: 28, medium: 50, large: 70, huge: 88 },
+  bodyH: { small: 42, medium: 44, large: 56, huge: 58 },
+  /** Distancia del enriquecimiento al borde derecho del recinto. */
+  enrich: 40,
+  /** Adultos que se dibujan por recinto (el resto cuenta igual para los fondos). */
+  shown: { small: 3, medium: 3, large: 2, huge: 2 },
+  /** Lo mismo en el Gran Aviario: con las alas abiertas ocupan el doble. */
+  aloft: { small: 3, medium: 2, large: 2, huge: 1 },
+  /** Espacio que guardan entre sí dos de tierra (veces su media anchura). */
+  room: 1.5,
+  /** Oceanario: superficie, fondo y ancho de las rocas de cada orilla. */
+  surface: 58,
+  bed: 133,
+  shore: 24,
+  /** Gran Aviario: techo de la red, suelo y ancho del pie de los mástiles. */
+  ceiling: 14,
+  floor: 122,
+  mast: 10,
+  /** Cambio de altura o de profundidad por segundo (fracción del espacio libre). */
+  drift: 0.09,
+  /** Posaderos del aviario [fracción del ancho, y de los pies]: altos para los pequeños y bajos para los grandes. */
+  highPerches: [[0.13, 66], [0.3, 78], [0.52, 58], [0.71, 74], [0.88, 64]],
+  lowPerches: [[0.24, 112], [0.62, 106], [0.82, 114]],
+  glide: 52,
+  settle: 0.9,
+  /** Salto: avance (px/s) y cuánto asoma sobre el agua (px desde la superficie al centro del cuerpo). */
+  leapSpeed: 62,
+  leapRise: 24,
+  splashSeconds: 0.9,
+  /** Público en pie tras un salto (s) y función del Oceanario: cada cuánto, cuánto dura y pausa entre saltos. */
+  cheer: 3,
+  showEvery: 60,
+  showFirst: 12,
+  showSeconds: 17,
+  showGap: 2.4,
 } as const
 
 /** (L4·38) Recintos mixtos de los semiacuáticos: orilla de piedra a la izquierda y poza a la derecha. */

@@ -1,5 +1,6 @@
 import { createCanvas, ctx2d, type Ctx2D } from '../sprites/pixelArt'
 import { hash } from '../sprites/dino/Raster'
+import type { Motion } from '../Motion'
 
 /**
  * Pintor por píxel para hornear escenarios, edificios y personajes (nunca se usa por frame).
@@ -62,6 +63,12 @@ export function tone(r: Ramp, l: number): RGB {
   return r[clamp(Math.round(3 + l * 3), 0, 6)] ?? r[3]
 }
 
+/** Color en hexadecimal (el de las piezas animadas). */
+export function hex(c: RGB): string {
+  const h = (v: number): string => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')
+  return `#${h(c[0])}${h(c[1])}${h(c[2])}`
+}
+
 export interface EndO {
   /** Oscuridad del contorno (0 = sin contorno). */
   readonly ink?: number
@@ -75,6 +82,8 @@ export class Painter {
   readonly w: number
   readonly h: number
   readonly wrap: boolean
+  /** Lo que se moverá por encima de este dibujo: agua, luces, humo… (cada pieza apunta lo suyo al pintarse). */
+  life: Motion[] = []
   private readonly buf: Uint8ClampedArray
   private readonly piece: Uint8ClampedArray
   private open = false
@@ -318,6 +327,12 @@ export class Painter {
     const [sat = 1, mr = 1, mg = 1, mb = 1, ar = 0, ag = 0, ab = 0] = m
     const d = this.buf
     const k = 1 - haze
+    const dye = (c: string): string => {
+      const [r, g, b] = rgb(c)
+      const l = (r * 0.3 + g * 0.55 + b * 0.15) * (1 - sat)
+      return hex([((r * sat + l) * mr + ar) * k + to[0] * haze, ((g * sat + l) * mg + ag) * k + to[1] * haze, ((b * sat + l) * mb + ab) * k + to[2] * haze])
+    }
+    this.life = this.life.map((m) => (m.k === 'glow' || m.k === 'ember' || m.k === 'spark' ? m : { ...m, c: dye(m.c), c2: dye(m.c2) }))
     for (let i = 0; i < d.length; i += 4) {
       if (!d[i + 3]) continue
       const r = d[i] ?? 0
@@ -330,8 +345,14 @@ export class Painter {
     }
   }
 
+  /** Borra los píxeles que cumplan la condición (huecos, recortes). */
+  clear(fn: (x: number, y: number) => boolean): void {
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) if (fn(x, y)) this.buf[(y * this.w + x) * 4 + 3] = 0
+  }
+
   /** Pone otro lienzo del mismo tamaño encima de este. */
   over(q: Painter): void {
+    if (q.life.length > 0) this.life = [...this.life, ...q.life]
     const a = this.buf
     const b = q.buf
     for (let i = 0; i < a.length; i += 4) {
@@ -350,6 +371,16 @@ export class Painter {
       const d = Math.hypot((x - cx) / rx, (y - cy) / ry)
       if (d >= 1 || (!air && !this.has(x, y))) continue
       this.put(x, y, c, a * Math.ceil((1 - d) * 5 + bayer(x, y) - 0.5) * 0.2)
+    }
+  }
+
+  /** Pega un canvas ya horneado (con su transparencia) dentro de este dibujo. */
+  paste(src: HTMLCanvasElement, x: number, y: number): void {
+    const d = ctx2d(src).getImageData(0, 0, src.width, src.height).data
+    for (let j = 0; j < src.height; j++) for (let i = 0; i < src.width; i++) {
+      const k = (j * src.width + i) * 4
+      const a = d[k + 3] ?? 0
+      if (a > 0) this.put(x + i, y + j, [d[k] ?? 0, d[k + 1] ?? 0, d[k + 2] ?? 0], a / 255)
     }
   }
 

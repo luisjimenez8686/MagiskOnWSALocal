@@ -1,13 +1,13 @@
 import { t, type TranslationKey } from '../i18n'
-import { COMBAT, DESTINATION, ETHOLOGY, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, TURRET } from '../game/config'
+import { COMBAT, DESTINATION, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, TURRET } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
-import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, TANK_SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
+import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { DestinationArt } from './destinations'
 import { telegraphs, type TrailEvent } from '../game/ExpeditionSystem'
 import { duoPartner, type WaveEventKind } from '../game/combat/WaveEvents'
 import type { EnemyAffix } from '../game/combat/Combat'
-import { ParkSystem, type BubbleId } from '../game/ParkSystem'
+import { ParkSystem, type BubbleId, type GrowthStage } from '../game/ParkSystem'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import { SPECIES, vocalFamily, type SpeciesId } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
@@ -119,6 +119,7 @@ export class Renderer {
   /** (L3·17–21) Santuario profundo: Museo, tren, puestos, Cúpula. */
   private readonly sanct = new SanctuaryRenderer()
   private readonly park = new ParkRenderer(this.sanct)
+  private readonly parkHow = { still: false, ground: false, sync: false }
   private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false, decor: 0 }
   private readonly dolls = new SpecialistPaperDollCache()
   private readonly field = new FieldArt()
@@ -248,7 +249,8 @@ export class Renderer {
       const inc = w.park.incident
       if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
     } else {
-      this.bg.draw(ctx, 'park', phase, 0, width, scenery0, scenery, w.park.state.level)
+      const cam = w.park.camera.px
+      this.bg.draw(ctx, 'park', phase, cam, width, scenery0, scenery, w.park.state.level)
       this.sanct.drawTrain(ctx, w, phase)
       const ext = this.parkExt
       ext.museumMask = w.museumMask
@@ -256,12 +258,32 @@ export class Renderer {
       ext.dome = w.park.state.dome
       ext.harsh = w.harshWeather
       ext.decor = w.endgame.shop.decor
-      if (scenery0 === 'full') this.park.drawBack(ctx, w.park, w.incubator, phase, w.time, width, ext)
-      if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
+      const how = this.parkHow
+      how.still = w.lowPower
+      how.ground = scenery0 !== 'full'
+      how.sync = this.clean
+      this.park.begin(w.park, phase, w.time, width, ext, how)
+      // El parque es más ancho que la pantalla: todo lo suyo se dibuja en sus propios px.
+      ctx.translate(-cam, 0)
+      this.park.layer(ctx, 0)
+      if (!how.ground) this.field.drawVisitors(ctx, w.park)
+      this.park.layer(ctx, 1)
+      this.park.drawDome(ctx)
+      this.park.drawIncubator(ctx, w.incubator)
+      if (weatherOn) {
+        ctx.translate(cam, 0)
+        this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
+        ctx.translate(-cam, 0)
+      }
       this.drawPark(ctx, w)
+      this.park.drawSplashes(ctx)
+      this.park.layer(ctx, 2)
+      this.drawParkMarks(ctx, w)
+      ctx.translate(cam, 0)
+      this.park.drawFade(ctx, w.park)
     }
     if (w.mode === 'park' && s.seasonalPark && !focus) drawSeason(ctx, w.season, w.time, width)
-    if (this.crack > 0 && w.mode === 'park') this.drawEggCrack(ctx, 70, GROUND_Y - 14)
+    if (this.crack > 0 && w.mode === 'park') this.drawEggCrack(ctx, w.parkX(76), GROUND_Y - 24)
     // Bajo el agua de la laguna del Safari no vuelan mariposas.
     const sunk = w.mode === 'park' && s.parkView === 'safari' && w.safari.env === 'aquatic' && w.safari.phase !== 'drive'
     if (!focus && !w.lowPower && !sunk) this.drawAmbient(ctx, w)
@@ -349,7 +371,7 @@ export class Renderer {
     if (view === 'safari') for (const d of w.safari.dinos) if (d.station < 0) offer(d.species, d.x - w.safari.camX)
     if (best === null) {
       view = 'classic'
-      for (const wk of w.park.walkers) offer(wk.species, wk.x)
+      for (const wk of w.park.walkers) offer(wk.species, wk.x - w.park.camera.px)
     }
     // (TypeScript no ve la asignación hecha dentro de `offer`.)
     const hit = best as { species: SpeciesId; x: number; y: number } | null
@@ -386,7 +408,7 @@ export class Renderer {
       for (const d of w.safari.dinos) if (d.station < 0 && vocalFamily(d.species) === 'sauropod') return true
       return false
     }
-    for (const wk of w.park.walkers) if (wk.stage !== 'hatchling' && wk.pose === 'walk' && vocalFamily(wk.species) === 'sauropod') return true
+    for (const wk of w.park.walkers) if (w.park.inView(wk.x, wk.x) && wk.stage !== 'hatchling' && wk.pose === 'walk' && vocalFamily(wk.species) === 'sauropod') return true
     return false
   }
 
@@ -988,46 +1010,56 @@ export class Renderer {
 
   // ---------------------------------------------------------------- parque
 
+  /** Animales de los recintos a la vista, en px del parque. */
   private drawPark(ctx: CanvasRenderingContext2D, w: GameWorld): void {
-    this.field.drawVisitors(ctx, w.park)
     for (const wk of w.park.walkers) {
+      if (!w.park.isLive(wk)) continue
       // (16)(17) Morfo y dimorfismo: variante recoloreada (caché LRU, horneada una vez).
       const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed)
       const diet = SPECIES[wk.species].diet
       const flyer = diet === 'flyer'
       const swimmer = diet === 'swimmer'
       const act = wk.act
+      const perched = flyer && wk.settle >= 1
       // (14) Etología: cada acto elige animación y postura.
       let anim: string = flyer || swimmer ? (wk.pose === 'roar' ? 'roar' : wk.pose === 'eat' && swimmer ? 'eat' : 'walk') : wk.pose
-      if (act === 'sleep') anim = 'idle'
+      if (perched) anim = 'perch'
+      else if (act === 'sleep' && !flyer) anim = 'idle'
       else if (act === 'drink') anim = 'drink'
       else if (act === 'display' || act === 'stretch') anim = 'roar'
-      else if (act === 'perch') anim = 'idle'
       // (15) Etapa de crecimiento: cría, juvenil, adulto o Alfa.
-      const k = wk.stage === 'hatchling' ? GROWTH.hatchlingScale : wk.stage === 'juvenile' ? GROWTH.juvenileScale : wk.stage === 'alpha' ? Math.min(GROWTH.alphaScale, MAX_DINO_H / sheet.frameHeight) : 1
+      const k = growth(wk.stage, sheet.frameHeight)
       const h = Math.round(sheet.frameHeight * k)
       let bottom: number
-      if (act === 'perch') bottom = GROUND_Y - 38
-      else if (flyer) bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(wk.phase * 2) * 6 + h / 2)
-      else if (swimmer) bottom = Math.round(GROUND_Y - TANK_SWIM_ALTITUDE + Math.sin(wk.phase * 1.5) * 2 + h / 2)
+      if (flyer) {
+        const fly = ParkSystem.flyY(wk, h) + Math.sin(wk.phase * 2) * 3 + h / 2
+        // Al posarse baja planeando hasta apoyar las patas en la rama.
+        const e = wk.settle * wk.settle * (3 - 2 * wk.settle)
+        bottom = Math.round(wk.perchY >= 0 ? fly + (wk.perchY - fly) * e : fly)
+      } else if (swimmer) bottom = Math.round(ParkSystem.swimY(wk, h) + (act === 'leap' ? 0 : Math.sin(wk.phase * 1.5) * 2) + h / 2)
       else bottom = GROUND_Y + 4
       const sink = Math.round(ParkSystem.sink(wk))
       bottom += sink
-      if (sink > 0) clipPool(ctx, wk.shoreX, wk.maxX + 14)
-      if (act === 'play') bottom -= Math.round(Math.abs(Math.sin(w.time * 9 + wk.phase)) * 4)
-      const leap = act === 'leap' ? ParkSystem.leapProgress(wk) : 0
-      const waterline = bottom - Math.round(h / 2)
-      if (leap > 0) bottom -= Math.round(Math.sin(leap * Math.PI) * ETHOLOGY.leapHeight)
-      const still = act === 'sleep' || act === 'perch'
+      if (sink > 0) clipPool(ctx, wk.shoreX, wk.right - 5)
+      if (act === 'play' && wk.pose === 'roar') bottom -= Math.round(Math.abs(Math.sin(w.time * 9 + wk.phase)) * 4)
+      const asleep = act === 'sleep' && !flyer
       // (L3·34) Bebiendo: charca a sus pies, bajo el hocico.
       if (act === 'drink') drawPuddle(ctx, Math.round(wk.x + wk.dir * sheet.frameWidth * k * 0.34), GROUND_Y + 4, w.time)
-      const tick = still ? 0 : Math.floor(wk.phase * (anim === 'walk' ? (wk.stage === 'hatchling' ? 9 : 6) : 4))
+      const tick = asleep ? 0 : Math.floor(wk.phase * (anim === 'walk' ? (wk.stage === 'hatchling' ? 9 : 6) : anim === 'perch' ? 1.4 : 4))
       const row = sheet.rows[anim] ?? 0
       const count = sheet.frames[anim] ?? 1
       const sx = (tick % count) * sheet.frameWidth
       const shakeX = act === 'shake' ? Math.round(Math.sin(w.time * 40) * 1.5) : 0
       const cx = wk.x + shakeX
-      if (act === 'sleep') {
+      const leap = act === 'leap' ? ParkSystem.leapProgress(wk) : 0
+      if (leap > 0) {
+        // Salto: el cuerpo sigue el arco, morro arriba al salir y abajo al entrar.
+        ctx.save()
+        ctx.translate(Math.round(cx), Math.round(bottom - h / 2))
+        ctx.rotate(-wk.dir * Math.cos(leap * Math.PI) * 0.62)
+        FieldArt.drawScaled(ctx, sheet.canvas, sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, 0, Math.round(h / 2), k, wk.dir === 1)
+        ctx.restore()
+      } else if (asleep) {
         // Dormido: acurrucado (más bajo) y respirando.
         const breathe = 0.82 + Math.sin(w.time * 2 + wk.phase) * 0.02
         FieldArt.drawScaledXY(ctx, sheet.canvas, sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, k * breathe, wk.dir === 1)
@@ -1039,10 +1071,6 @@ export class Renderer {
         wadeRipples(ctx, wk.x, sheet.frameWidth * k * 0.36, w.time + wk.phase, act === 'dive')
       }
       const top = bottom - h
-      if (leap > 0 && (leap < 0.18 || leap > 0.82)) {
-        // Salpicadura al salir y al volver a entrar.
-        for (let d = -2; d <= 2; d++) px(ctx, Math.round(cx + d * 5), waterline - 2 - (d & 1) * 3, '#dbeafe')
-      }
       if (act === 'shake') {
         // Se sacude el agua de lluvia: gotas a los lados.
         for (let d = 0; d < 3; d++) {
@@ -1060,19 +1088,26 @@ export class Renderer {
           fill(ctx, hx - 1, top + 2, 3, 1, '#fde047')
         }
       }
-      if (wk.stage === 'alpha') fill(ctx, Math.round(cx - 2), top - 3, 5, 2, '#f59e0b')
-      if (wk.fav) ctx.drawImage(this.favBadge, Math.round(cx + 6), Math.max(24, top - 8))
-      // (19) Burbuja de estado 12x12 sobre la cabeza (aparece y se desvanece).
-      if (wk.bubble !== 'none') {
-        const icon = this.bubbles[wk.bubble]
-        const a = Math.min(1, wk.bubbleT * 3)
-        ctx.globalAlpha = a
-        ctx.drawImage(icon, Math.round(cx - 6), Math.max(26, top - 14 - (Math.floor(w.time * 2) % 2)))
-        ctx.globalAlpha = 1
-      }
     }
-    this.park.drawPools(ctx, w.time)
-    if (w.dayNight.phase === 'night' && !w.lowPower) this.park.drawGlass(ctx, w.time)
+  }
+
+  /** Por encima de todo el parque: Alfa, Favorito, burbujas de estado y la señal del incidente. */
+  private drawParkMarks(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    for (const wk of w.park.walkers) {
+      if (!w.park.isLive(wk) || (wk.stage !== 'alpha' && !wk.fav && wk.bubble === 'none')) continue
+      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed)
+      const h = Math.round(sheet.frameHeight * growth(wk.stage, sheet.frameHeight))
+      const diet = SPECIES[wk.species].diet
+      const mid = diet === 'flyer' ? (wk.settle >= 1 ? wk.perchY - h / 2 : ParkSystem.flyY(wk, h)) : diet === 'swimmer' ? ParkSystem.swimY(wk, h) : GROUND_Y + 4 + ParkSystem.sink(wk) - h / 2
+      const top = Math.round(mid - h / 2)
+      if (wk.stage === 'alpha') fill(ctx, Math.round(wk.x - 2), top - 3, 5, 2, '#f59e0b')
+      if (wk.fav) ctx.drawImage(this.favBadge, Math.round(wk.x + 6), Math.max(24, top - 8))
+      // (19) Burbuja de estado 12x12 sobre la cabeza (aparece y se desvanece).
+      if (wk.bubble === 'none') continue
+      ctx.globalAlpha = Math.min(1, wk.bubbleT * 3)
+      ctx.drawImage(this.bubbles[wk.bubble], Math.round(wk.x - 6), Math.max(26, top - 14 - (Math.floor(w.time * 2) % 2)))
+      ctx.globalAlpha = 1
+    }
     const inc = w.park.incident
     if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
   }
@@ -1320,6 +1355,11 @@ function bubbleTrailIcon(): HTMLCanvasElement {
       px(ctx, x - (r > 1 ? 1 : 0), y - (r > 1 ? 1 : 0), '#ffffff')
     }
   })
+}
+
+/** Escala del dibujo según la etapa de crecimiento. */
+function growth(stage: GrowthStage, frameHeight: number): number {
+  return stage === 'hatchling' ? GROWTH.hatchlingScale : stage === 'juvenile' ? GROWTH.juvenileScale : stage === 'alpha' ? Math.min(GROWTH.alphaScale, MAX_DINO_H / frameHeight) : 1
 }
 
 function ammoniteIcon(): HTMLCanvasElement {

@@ -24,6 +24,8 @@ export interface Pose {
   blink: boolean
   /** Lleva comida en la boca. */
   food: boolean
+  /** Volador posado, con las alas plegadas. */
+  perched?: boolean
 }
 
 /** Marco local: `f` hacia delante (el animal mira a la izquierda) y `u` hacia arriba. */

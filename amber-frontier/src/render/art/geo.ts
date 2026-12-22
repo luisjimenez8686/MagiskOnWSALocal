@@ -1,5 +1,6 @@
 import { hash } from '../sprites/dino/Raster'
-import { bayer, clamp, LX, tone, type EndO, type Painter, type Ramp, type RGB } from './Painter'
+import { motion } from '../Motion'
+import { bayer, clamp, hex, LX, tone, type EndO, type Painter, type Ramp, type RGB } from './Painter'
 
 /** Formas geológicas: mesas y pináculos de estratos, arcos, basalto, cristales, hielo, cascadas y lava (solo se hornean). */
 
@@ -157,11 +158,18 @@ export function waterfall(p: Painter, x: number, y0: number, y1: number, w: numb
     if (s < 0.2 && t > 0.15) return null
     return tone(r, -0.2 + s * 1.2 + lip - Math.abs(dx) * 0.35 + (bayer(px, py) - 0.5) * 0.25)
   })
+  p.life.push(motion('fall', x - w * 0.5, y0 + 2, w, y1 - y0 - 2, hex(r[6]), { s: seed }))
   for (let i = 0; i < w * 3; i++) p.put(x + (hash(i, seed) - 0.5) * w * 2, y1 - hash(i, seed + 1) * w * 0.55, r[6], 0.8)
 }
 
 /** Río de lava ladera abajo: núcleo amarillo, borde naranja y costra oscura. */
 export function lava(p: Painter, pts: readonly (readonly [number, number])[], w: number, seed: number, core: RGB, hot: RGB, deep: RGB, crust: RGB): void {
+  const a0 = pts[0]
+  const a1 = pts[pts.length - 1]
+  if (a0 && a1) {
+    p.life.push(motion('glow', (a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2, Math.abs(a1[0] - a0[0]) + w * 6, Math.abs(a1[1] - a0[1]) + w * 6, hex(hot), { s: seed % 7 }))
+    p.life.push(motion('ember', Math.min(a0[0], a1[0]) - 4, Math.max(a0[1], a1[1]), Math.abs(a1[0] - a0[0]) + 14, 34, hex(hot), { c2: hex(core), s: seed }))
+  }
   for (let pass = 0; pass < 4; pass++) {
     const c = [crust, deep, hot, core][pass] ?? core
     for (let i = 1; i < pts.length; i++) {
@@ -184,6 +192,8 @@ export function lava(p: Painter, pts: readonly (readonly [number, number])[], w:
 
 /** Grieta incandescente en el suelo, en zigzag. */
 export function fissure(p: Painter, x: number, y: number, len: number, seed: number, core: RGB, hot: RGB, crust: RGB): void {
+  p.life.push(motion('glow', x + len / 2, y, len * 1.3, 18, hex(hot), { s: seed % 7 }))
+  p.life.push(motion('ember', x, y, len, 26, hex(hot), { c2: hex(core), s: seed }))
   let py = y
   for (let k = 0; k < len; k++) {
     if (k % 3 === 0) py += Math.round((hash(k, seed) - 0.5) * 3)

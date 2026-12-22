@@ -60,8 +60,8 @@ export interface Settings {
   screenShake: boolean
   /** (L2·7) Estaciones sutiles en el parque según el mes real. */
   seasonalPark: boolean
-  /** (L2·30) Modo Vitrina: rota los recintos no fijados cada 10–15 min. */
-  showcase: boolean
+  /** Paseo automático: la cámara recorre el Parque despacio hacia la derecha. */
+  parkTour: boolean
   /** (L2·40) Diorama Pacífico: sin incidentes ni avisos en pantalla (reuniones, estudio). */
   peaceful: boolean
   /** (L2·42) Borde del monitor donde se ancla la franja. */
@@ -162,7 +162,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoParkBreak: true,
   screenShake: true,
   seasonalPark: true,
-  showcase: false,
+  parkTour: true,
   peaceful: false,
   edge: 'bottom',
   weekdays: false,
@@ -228,7 +228,7 @@ export function parseSettings(raw: unknown): Settings {
     autoParkBreak: bool(r['autoParkBreak'], d.autoParkBreak),
     screenShake: bool(r['screenShake'], d.screenShake),
     seasonalPark: bool(r['seasonalPark'], d.seasonalPark),
-    showcase: bool(r['showcase'], d.showcase),
+    parkTour: bool(r['parkTour'], d.parkTour),
     peaceful: bool(r['peaceful'], d.peaceful),
     edge: r['edge'] === 'top' ? 'top' : 'bottom',
     weekdays: bool(r['weekdays'], d.weekdays),

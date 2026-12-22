@@ -153,10 +153,9 @@ export function poolGlints(ctx: CanvasRenderingContext2D, x: number, w: number, 
  * piedra) y dentro de la poza se ve entero, hundido tras el agua. Quien llama hace `restore()`.
  */
 export function clipPool(ctx: CanvasRenderingContext2D, x0: number, x1: number): void {
-  const w = ctx.canvas.width
   ctx.save()
   ctx.beginPath()
-  ctx.rect(0, 0, w, GROUND_Y + 5)
+  ctx.rect(x0 - 600, 0, x1 - x0 + 1200, GROUND_Y + 5)
   ctx.rect(x0, GROUND_Y + 5, x1 - x0, GAME_HEIGHT - GROUND_Y - 5)
   ctx.clip()
 }

@@ -1,8 +1,9 @@
 import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
-import { AMPHIBIAN, BREEDING, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, PARK, SHOWCASE, PARK_COMBAT, REPUTATION, SANCTUARY, SOCIAL, SUPPLIES, VISITORS } from './config'
+import { AMPHIBIAN, BREEDING, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUPPLIES, VISITORS } from './config'
 import { SPECIAL_MORPHS, type GenomeSystem, type MorphId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, type SpeciesId } from './speciesCatalog'
+import { buildMap, kindOf, ParkCamera, type Landmark, type Plot } from './park/ParkMap'
 import { randRange, type Rng } from './types'
 
 /**
@@ -123,10 +124,31 @@ export interface ParkWalker {
   /** Zona del recinto (px) donde pasea. */
   minX: number
   maxX: number
+  /** Bordes de su recinto. */
+  left: number
+  right: number
   /** (L4·38) x donde empieza la poza del recinto mixto (−1 si no es semiacuático). */
   shoreX: number
   /** Fase propia para el vuelo sinusoidal y el ciclo de pasos. */
   phase: number
+  /** Altura de vuelo o profundidad de nado: 0 arriba, 1 abajo; y hacia dónde va. */
+  lane: number
+  laneGoal: number
+  /** Posadero elegido (perchY < 0 = ninguno) y cuánto se ha posado (0 volando, 1 posado). */
+  perchX: number
+  perchY: number
+  settle: number
+  /** x del enriquecimiento al que se dirige (NaN = a ninguno). */
+  goal: number
+}
+
+/** Salpicadura de un salto en el Oceanario. */
+export interface Splash {
+  x: number
+  /** Segundos desde que empezó (apagada si supera DISTRICTS.splashSeconds). */
+  t: number
+  /** 0–1 según la talla. */
+  size: number
 }
 
 /** (4) Tipos de incidente: ninguno castiga ni hiere; todos se resuelven con un clic o solos. */
@@ -196,29 +218,12 @@ export function parkLevelCost(level: number): number | null {
   return PARK.parkLevelCost[level] ?? null
 }
 
-/** Ancho reservado a la izquierda para el Laboratorio de Incubación. */
-export const LAB_WIDTH = 150
-/** Como mucho se dibujan estos paseantes por recinto (el resto cuenta igual para los fondos). */
-const MAX_WALKERS_PER_ENCLOSURE = 3
-
-/** Borde izquierdo (px) de la zona `index` de `count` recintos en una franja de `width` px. */
-export function zoneLeft(index: number, count: number, width: number): number {
-  const usable = Math.max(200, width - LAB_WIDTH - 20)
-  return LAB_WIDTH + (index * usable) / Math.max(1, count)
-}
+/** Ancho del Laboratorio de Incubación, al principio del parque. */
+export const LAB_WIDTH: number = PARK_MAP.lab
 
 /** (L4·38) x donde empieza la poza de un recinto mixto que ocupa de `left` a `right`. */
 export function poolLeft(left: number, right: number): number {
   return left + (right - left) * AMPHIBIAN.shore
-}
-
-/** Ancho mínimo de un recinto en exhibición; decide cuántos caben a la vista (2–10). */
-const EXHIBIT_MIN_WIDTH = 120
-
-/** Recintos que caben a la vista en una franja de `width` px. */
-export function exhibitSlots(width: number): number {
-  const usable = Math.max(200, width - LAB_WIDTH - 20)
-  return Math.max(2, Math.min(10, Math.floor(usable / EXHIBIT_MIN_WIDTH)))
 }
 
 export class ParkSystem {
@@ -234,15 +239,29 @@ export class ParkSystem {
   bondMult = 1
   nightAppealMult = 1
   readonly walkers: ParkWalker[] = []
-  /** Recintos a la vista (los más atractivos); el resto vive en la reserva y cuenta igual. */
+  /** Especies del parque en el orden de sus recintos, y el plano completo (con sus tramos de paso). */
   private readonly shown: SpeciesId[] = []
-  private shownDirty = true
-  /** (L2·30) Modo Vitrina: rota los recintos no fijados cada 10–15 min (lo enciende GameWorld desde Ajustes). */
-  showcase = false
+  private plotList: readonly Plot[] = []
+  private readonly plotById = new Map<SpeciesId, Plot>()
+  private readonly order = new Map<SpeciesId, number>()
+  private mapDirty = true
+  private mapSig = -1
+  /** Cambia cada vez que el plano se rehace: el dibujo sabe así cuándo repintar. */
+  mapRev = 0
+  readonly camera = new ParkCamera()
+  /** Paseo automático de la cámara (Ajustes). */
+  touring = true
+  /** Salpicaduras del Oceanario (pool fijo), público en pie (s) y dónde empezó la ola. */
+  readonly splashes: readonly Splash[] = Array.from({ length: 6 }, () => ({ x: 0, t: 99, size: 0 }))
+  cheer = 0
+  cheerX = 0
+  /** Función del Oceanario: segundos que quedan (0 = no hay), en qué laguna y cuenta atrás hasta la siguiente. */
+  showLeft = 0
+  showPlot: Plot | null = null
+  private showTimer: number = DISTRICTS.showFirst
+  private showTurn = 0
   /** (L2·40) Diorama Pacífico: no se abren incidentes nuevos. */
   quiet = false
-  private showcaseOffset = 0
-  private showcaseTimer: number = SHOWCASE.minSeconds
   incident: Incident | null = null
   width = 1280
   private readonly out: ParkOutcome[] = []
@@ -265,18 +284,18 @@ export class ParkSystem {
 
   constructor(public state: ParkState, private readonly rng: Rng) {}
 
-  /** Tras cargar una partida: la plantilla de paseantes se rehace. */
-  /** (F4·35) Especie enfocada desde la vista de plano: siempre a la vista (sustituye a la última). */
+  /** (F4·35) Especie enfocada desde la vista de plano: la cámara va a su recinto. */
   focus: SpeciesId | null = null
 
   setFocus(id: SpeciesId | null): void {
     this.focus = id && this.state.enclosures[id] ? id : null
-    this.markRosterDirty()
+    if (this.focus) this.lookAt(this.focus)
   }
 
+  /** Tras cargar una partida: el plano y la plantilla de paseantes se rehacen. */
   markRosterDirty(): void {
     this.rosterDirty = true
-    this.shownDirty = true
+    this.mapDirty = true
   }
 
   enclosure(id: SpeciesId): EnclosureState | undefined {
@@ -391,7 +410,7 @@ export class ParkSystem {
     } else {
       e = newEnclosure(rare, SPECIES[id].diet === 'swimmer' ? 'water' : AMPHIBIOUS.has(id) ? 'swamp' : 'plains')
       this.state.enclosures[id] = e
-      this.shownDirty = true
+      this.mapDirty = true
     }
     const mi = SPECIAL_MORPHS.indexOf(morph)
     if (mi >= 0) e.morphs[mi] = (e.morphs[mi] ?? 0) + 1
@@ -474,12 +493,12 @@ export class ParkSystem {
     return Math.max(5, Math.min(100, w))
   }
 
-  /** Vecino inmediato (a la vista) a la izquierda (-1) o a la derecha (+1). */
+  /** Vecino inmediato, dentro del mismo parque, a la izquierda (-1) o a la derecha (+1). */
   private neighbor(id: SpeciesId, side: -1 | 1): SpeciesId | null {
     const shown = this.exhibited()
-    const i = shown.indexOf(id)
-    if (i < 0) return null
-    return shown[i + side] ?? null
+    const i = this.order.get(id)
+    const n = i === undefined ? undefined : shown[i + side]
+    return n !== undefined && kindOf(n) === kindOf(id) ? n : null
   }
 
   private neighborHas(id: SpeciesId, side: -1 | 1, trait: 'pack'): boolean {
@@ -733,15 +752,6 @@ export class ParkSystem {
     if (this.raining && !step.raining) this.shakeAll = true
     this.raining = step.raining
     this.night = step.night
-    // (L2·30) Modo Vitrina: siguiente turno de recintos cada 10–15 min.
-    if (this.showcase) {
-      this.showcaseTimer -= dt
-      if (this.showcaseTimer <= 0) {
-        this.showcaseTimer = randRange(this.rng, SHOWCASE.minSeconds, SHOWCASE.maxSeconds)
-        this.showcaseOffset += Math.max(1, exhibitSlots(this.width) - this.state.pinned.length)
-        this.markRosterDirty()
-      }
-    }
     this.advanceSupplies(dt)
     for (const id of SPECIES_IDS) {
       const e = this.state.enclosures[id]
@@ -775,60 +785,122 @@ export class ParkSystem {
     const funds = (this.baseFundsPerMinute() / 60) * dt * step.fundsMult * visitors
     this.state.fundsEarned += funds
     fundsOut[0] = funds
+    this.camera.update(dt, this.worldWidth, this.width, this.touring)
     this.updateWalkers(dt)
+    this.updateShow(dt)
     return this.out
   }
 
   resize(width: number): void {
     if (width === this.width) return
     this.width = width
-    this.rosterDirty = true
-    this.shownDirty = true
+    this.mapDirty = true
   }
 
-  /** Centro (px) de la zona de un recinto en la franja del parque. */
-  zoneCenter(id: SpeciesId): number {
-    const z = this.zoneOf(id)
-    return Math.round((z.min + z.max) / 2)
-  }
+  // ---------------------------------------------------------------- plano y cámara
 
-  /**
-   * Especies en exhibición, de izquierda a derecha: las de más atractivo de catálogo (después, orden
-   * del catálogo). Estable: solo cambia al llegar una especie nueva o cambiar el ancho.
-   */
-  exhibited(): readonly SpeciesId[] {
-    if (this.shownDirty) {
-      this.shownDirty = false
+  /** Plano del parque, de izquierda a derecha. Se rehace solo al cambiar lo que lo define. */
+  plots(): readonly Plot[] {
+    const st = this.state
+    const sig = st.level * 8 + (st.cafe > 0 ? 1 : 0) + (st.shop > 0 ? 2 : 0) + (this.museum > 0 ? 4 : 0)
+    if (this.mapDirty || sig !== this.mapSig) {
+      this.mapDirty = false
+      this.mapSig = sig
+      this.mapRev++
+      this.rosterDirty = true
+      this.plotList = buildMap({
+        species: SPECIES_IDS.filter((id) => st.enclosures[id]), pinned: st.pinned, level: st.level,
+        cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, view: this.width,
+      })
       this.shown.length = 0
-      for (const id of SPECIES_IDS) if (this.state.enclosures[id]) this.shown.push(id)
-      this.shown.sort((a, b) => SPECIES[b].appeal - SPECIES[a].appeal || SPECIES_IDS.indexOf(a) - SPECIES_IDS.indexOf(b))
-      // (L2·30) Modo Vitrina: el resto de la lista gira por turnos.
-      const n = this.shown.length
-      if (this.showcase && n > 0) {
-        const off = this.showcaseOffset % n
-        const rotated = this.shown.slice(off).concat(this.shown.slice(0, off))
-        this.shown.length = 0
-        for (const id of rotated) this.shown.push(id)
+      this.plotById.clear()
+      this.order.clear()
+      for (const p of this.plotList) if (p.id !== null) {
+        this.order.set(p.id, this.shown.length)
+        this.shown.push(p.id)
+        this.plotById.set(p.id, p)
       }
-      // (L2·29) Los fijados van primero.
-      const pins = this.state.pinned
-      this.shown.sort((a, b) => Number(pins.includes(b)) - Number(pins.includes(a)))
-      this.shown.length = Math.min(this.shown.length, exhibitSlots(this.width))
-      const f = this.focus
-      if (f && this.state.enclosures[f] && !this.shown.includes(f)) this.shown[this.shown.length - 1] = f
-      // A la vista se ordenan como en el catálogo (la reserva no se dibuja).
-      this.shown.sort((a, b) => SPECIES_IDS.indexOf(a) - SPECIES_IDS.indexOf(b))
     }
+    return this.plotList
+  }
+
+  /** Largo del parque entero, en px. */
+  get worldWidth(): number {
+    const l = this.plots()
+    return l[l.length - 1]?.right ?? this.width
+  }
+
+  /** Especies del parque, de izquierda a derecha. */
+  exhibited(): readonly SpeciesId[] {
+    this.plots()
     return this.shown
   }
 
-  /** (L2·29) Fija o suelta un recinto en exhibición (como mucho tantos como huecos hay en la franja). */
+  /** Recinto de una especie. */
+  plotOf(id: SpeciesId): Plot | null {
+    this.plots()
+    return this.plotById.get(id) ?? null
+  }
+
+  /** Centro del recinto de una especie, en px del parque. */
+  zoneCenter(id: SpeciesId): number {
+    const p = this.plotOf(id)
+    return p ? Math.round((p.left + p.right) / 2) : 0
+  }
+
+  /** ¿Se ve ese tramo (con `pad` px de margen)? */
+  inView(left: number, right: number, pad = 0): boolean {
+    return right > this.camera.x - pad && left < this.camera.x + this.width + pad
+  }
+
+  /** Lleva la cámara al recinto de una especie. */
+  lookAt(id: SpeciesId, hold: number = PARK_CAM.focusHold): void {
+    if (this.plotOf(id)) this.camera.go(this.zoneCenter(id) - this.width / 2, this.worldWidth, this.width, hold)
+  }
+
+  /** ¿Existe ya esa parte del parque? */
+  has(place: Landmark): boolean {
+    return this.plots().some((p) => p.kind === place)
+  }
+
+  /** Salta a la entrada de uno de los parques. */
+  visit(place: Landmark): void {
+    // El Aviario y el Oceanario se visitan desde su edificio de entrada.
+    const gate = place === 'aviary' ? 'glasshouse' : place === 'lagoon' ? 'tunnel' : place
+    const p = this.plots().find((q) => q.kind === gate)
+    if (p) this.camera.go(p.left - 30, this.worldWidth, this.width, PARK_CAM.manualHold)
+  }
+
+  /** Mueve la cámara una zancada. */
+  pan(dir: 1 | -1): void {
+    this.camera.step(dir, this.worldWidth, this.width)
+  }
+
+  /** Lleva la cámara a un punto del parque (0 = entrada, 1 = final). */
+  scrub(f: number): void {
+    this.camera.set(f * Math.max(0, this.worldWidth - this.width), this.worldWidth, this.width)
+  }
+
+  /** Qué parte del parque hay en el centro de la vista. */
+  get place(): Landmark {
+    const x = this.camera.x + this.width / 2
+    let at: Landmark = 'entrance'
+    for (const p of this.plots()) {
+      if (p.left > x) break
+      if (p.kind === 'glasshouse') at = 'aviary'
+      else if (p.kind === 'tunnel') at = 'lagoon'
+      else if (p.kind === 'entrance' || p.kind === 'land' || p.kind === 'plaza' || p.kind === 'end') at = p.kind
+    }
+    return at
+  }
+
+  /** (L2·29) Fija o suelta un recinto: los fijados (hasta 10) van los primeros de su parque. */
   togglePin(id: SpeciesId): boolean {
     const pins = this.state.pinned
     const i = pins.indexOf(id)
     if (i >= 0) pins.splice(i, 1)
     else {
-      if (!this.state.enclosures[id] || pins.length >= exhibitSlots(this.width)) return false
+      if (!this.state.enclosures[id] || pins.length >= 10) return false
       pins.push(id)
     }
     this.markRosterDirty()
@@ -844,7 +916,7 @@ export class ParkSystem {
     const e = this.state.enclosures[id]
     if (!e || e.enrich) return false
     e.enrich = true
-    this.markRosterDirty()
+    this.mapRev++
     return true
   }
 
@@ -865,36 +937,36 @@ export class ParkSystem {
     this.rosterDirty = true
   }
 
-  isExhibited(id: SpeciesId): boolean {
-    return this.exhibited().includes(id)
+  /** Tramo por el que se mueve el centro del animal (con su media anchura ya descontada). */
+  private zoneOf(z: Plot, id: SpeciesId): { min: number; max: number; shore: number } {
+    const size = SPECIES[id].size
+    const land = z.kind === 'land'
+    const pad = land ? DISTRICTS.landHalf[size] : (z.kind === 'lagoon' ? DISTRICTS.shore : DISTRICTS.mast) + DISTRICTS.halfW[size]
+    const mid = (z.left + z.right) / 2
+    return { min: Math.min(mid - 6, z.left + pad), max: Math.max(mid + 6, z.right - pad), shore: land ? poolLeft(z.left, z.right) : -1 }
   }
 
-  private zoneOf(id: SpeciesId): { min: number; max: number; shore: number } {
-    const shown = this.exhibited()
-    const idx = shown.indexOf(id)
-    // En la reserva: el aviso de incidente aparece en el extremo derecho de la franja.
-    if (idx < 0) return { min: this.width - 70, max: this.width - 30, shore: -1 }
-    const n = shown.length
-    const left = zoneLeft(idx, n, this.width)
-    const right = zoneLeft(idx + 1, n, this.width)
-    return { min: left + 16, max: right - 16, shore: poolLeft(left, right) }
-  }
-
-  /** Reconstruye la lista de paseantes solo cuando cambia la plantilla (nunca por frame). */
+  /** Rehace los paseantes solo cuando cambia la plantilla; quien ya estaba sigue donde estaba. */
   private rebuildWalkers(): void {
+    const plots = this.plots()
     if (!this.rosterDirty) return
     this.rosterDirty = false
+    const before = this.walkers.slice()
+    let from = 0
     this.walkers.length = 0
-    for (const id of this.exhibited()) {
-      const e = this.state.enclosures[id]
-      if (!e) continue
-      const z = this.zoneOf(id)
+    for (const plot of plots) {
+      const id = plot.id
+      const e = id === null ? undefined : this.state.enclosures[id]
+      if (id === null || !e) continue
+      const z = this.zoneOf(plot, id)
       const adults = Math.max(0, e.count - e.babies)
-      const nAdults = Math.min(MAX_WALKERS_PER_ENCLOSURE, adults)
+      const nAdults = Math.min((SPECIES[id].diet === 'flyer' ? DISTRICTS.aloft : DISTRICTS.shown)[SPECIES[id].size], adults)
       const shown = nAdults + Math.min(1, e.babies)
       const alpha = this.hasAlpha(id)
       const babyStage = ParkSystem.babyStage(e)
       const seedBase = SPECIES_IDS.indexOf(id)
+      // Los de esta especie que ya paseaban (van seguidos en la lista anterior).
+      from = before.findIndex((w) => w.species === id)
       // Morfos repartidos entre los paseantes adultos (los raros de color van primero).
       let morphIdx = 0
       let morphLeft = e.morphs[0] ?? 0
@@ -909,6 +981,12 @@ export class ParkSystem {
           morph = SPECIAL_MORPHS[morphIdx] ?? 'normal'
           morphLeft--
         }
+        const maxX = Math.max(z.min + 1, z.max)
+        const old = from >= 0 ? before[from + i] : undefined
+        const same = old !== undefined && old.species === id
+        // Reparto áureo: los del mismo recinto, a sitios y alturas distintos desde el principio.
+        const land = plot.kind === 'land'
+        const spot = land ? (i + 0.5) / shown : ((i + 1) * 0.618 + seedBase * 0.37) % 1
         this.walkers.push({
           species: id,
           rare: !baby && i < e.rare && morph === 'normal',
@@ -921,17 +999,30 @@ export class ParkSystem {
           act: 'none',
           bubble: 'none',
           bubbleT: 0,
-          x: randRange(this.rng, z.min, Math.max(z.min + 1, z.max)),
-          dir: this.rng() < 0.5 ? 1 : -1,
+          x: same ? Math.min(maxX, Math.max(z.min, z.min + old.x - old.minX)) : z.min + (maxX - z.min) * spot,
+          dir: same ? old.dir : this.rng() < 0.5 ? 1 : -1,
           pose: 'walk',
           timer: randRange(this.rng, 1, 4),
           minX: z.min,
-          maxX: Math.max(z.min + 1, z.max),
+          maxX,
+          left: plot.left,
+          right: plot.right,
           shoreX: AMPHIBIOUS.has(id) ? z.shore : -1,
-          phase: this.rng() * Math.PI * 2,
+          phase: same ? old.phase : this.rng() * Math.PI * 2,
+          lane: same ? old.lane : (spot * 1.7) % 1,
+          laneGoal: same ? old.laneGoal : (spot * 2.3) % 1,
+          perchX: 0,
+          perchY: -1,
+          settle: 0,
+          goal: NaN,
         })
       }
     }
+  }
+
+  /** ¿Está ese paseante cerca de la vista? (los demás esperan quietos). */
+  isLive(w: ParkWalker): boolean {
+    return this.inView(w.left, w.right, this.width * PARK_CAM.live)
   }
 
   /** (19) Muestra una burbuja de estado un rato. */
@@ -979,21 +1070,12 @@ export class ParkSystem {
         if (n > 2) continue
         // Dos ceratopsios se encaran en el centro del recinto y entrechocan los cuernos.
         const mid = (w.minX + w.maxX) / 2
-        first.x = mid + 12
-        w.x = mid - 12
-        first.dir = -1
-        w.dir = 1
-        for (const p of [first, w]) {
-          p.act = 'play'
-          p.pose = 'roar'
-          p.timer = ETHOLOGY.sceneSeconds
-          this.bubble(p, 'note')
-        }
-      } else if (SPECIES[id].diet === 'flyer') {
-        w.act = 'perch'
-        w.pose = 'idle'
-        w.timer = ETHOLOGY.sceneSeconds + 2
-      }
+        const reach = DISTRICTS.landHalf[SPECIES[id].size] * 0.92
+        const [l, r] = first.x < w.x ? [first, w] : [w, first]
+        l.goal = Math.max(w.minX, mid - reach)
+        r.goal = Math.min(w.maxX, mid + reach)
+        l.act = r.act = 'play'
+      } else if (SPECIES[id].diet === 'flyer') this.perch(w, 'perch', ETHOLOGY.sceneSeconds + 5)
     }
   }
 
@@ -1014,8 +1096,10 @@ export class ParkSystem {
 
   private updateWalkers(dt: number): void {
     this.rebuildWalkers()
-    // (20) Escenas: un temporizador por especie en exhibición.
-    for (const id of this.exhibited()) {
+    // (20) Escenas: un temporizador por recinto cercano a la vista.
+    for (const p of this.plotList) {
+      const id = p.id
+      if (id === null || !this.inView(p.left, p.right)) continue
       const left = this.sceneTimer[id] - dt
       if (left > 0) {
         this.sceneTimer[id] = left
@@ -1027,6 +1111,7 @@ export class ParkSystem {
     const shake = this.shakeAll
     this.shakeAll = false
     for (const w of this.walkers) {
+      if (!this.isLive(w)) continue
       w.phase += dt
       w.timer -= dt
       if (w.bubbleT > 0) {
@@ -1041,8 +1126,50 @@ export class ParkSystem {
         w.timer = ETHOLOGY.shakeSeconds
       }
       if (w.timer <= 0) this.decide(w, diet)
+      if (diet === 'flyer' || diet === 'swimmer') this.drift(w, dt)
+      if (w.act === 'leap') {
+        this.advanceLeap(w, dt)
+        continue
+      }
+      if (w.perchY >= 0) continue
+      if (!Number.isNaN(w.goal)) {
+        // (L2·36) Va andando hasta el enriquecimiento y entonces lo usa.
+        const dx = w.goal - w.x
+        const step = SPECIES[w.species].walkSpeed * 1.3 * dt
+        w.pose = 'walk'
+        w.dir = dx >= 0 ? 1 : -1
+        if (Math.abs(dx) > step) {
+          w.x += w.dir * step
+          w.timer = Math.max(w.timer, 0.5)
+          continue
+        }
+        w.x = w.goal
+        w.goal = NaN
+        if (w.act === 'play') {
+          // Cara a cara con el otro ceratopsio.
+          w.dir = w.x < (w.minX + w.maxX) / 2 ? 1 : -1
+          w.pose = 'roar'
+          w.timer = ETHOLOGY.sceneSeconds
+          this.bubble(w, 'note')
+          continue
+        }
+        w.dir = 1
+        w.pose = 'eat'
+        w.timer = randRange(this.rng, 3, 5)
+        this.bubble(w, 'heart')
+        continue
+      }
       if (w.pose !== 'walk') continue
       const speed = SPECIES[w.species].walkSpeed * (w.baby ? 1.4 : 1) * (w.act === 'pack' ? ETHOLOGY.packSpeed : 1)
+      if (diet !== 'flyer' && diet !== 'swimmer' && this.blocked(w)) {
+        // Llega junto a otro: da media vuelta o, si tampoco hay sitio, se queda un rato a su lado.
+        w.dir = w.dir === 1 ? -1 : 1
+        if (this.blocked(w)) {
+          w.pose = 'idle'
+          w.timer = Math.min(w.timer, 2)
+          continue
+        }
+      }
       w.x += w.dir * speed * dt
       if (w.x < w.minX) {
         w.x = w.minX
@@ -1054,10 +1181,175 @@ export class ParkSystem {
     }
   }
 
+  /** ¿Hay otro adulto de su recinto justo delante? Las crías se cuelan entre las patas. */
+  private blocked(w: ParkWalker): boolean {
+    if (w.baby) return false
+    const room = DISTRICTS.landHalf[SPECIES[w.species].size] * DISTRICTS.room
+    for (const o of this.walkers) {
+      if (o === w || o.baby || o.species !== w.species) continue
+      const d = (o.x - w.x) * w.dir
+      if (d > 0 && d < room) return true
+    }
+    return false
+  }
+
+  /** Vuelo y nado: cambio suave de altura, y bajada al posadero elegido. */
+  private drift(w: ParkWalker, dt: number): void {
+    const D = DISTRICTS
+    const d = w.laneGoal - w.lane
+    w.lane += Math.sign(d) * Math.min(Math.abs(d), D.drift * dt)
+    const resting = w.act === 'perch' || w.act === 'sleep'
+    if (w.perchY < 0) return
+    if (!resting) {
+      // Despega: remonta y, ya en el aire, deja libre el posadero.
+      w.settle = Math.max(0, w.settle - dt / D.settle)
+      if (w.settle === 0) w.perchY = -1
+      return
+    }
+    const dx = w.perchX - w.x
+    if (Math.abs(dx) > 1) {
+      w.dir = dx > 0 ? 1 : -1
+      w.x += w.dir * Math.min(Math.abs(dx), D.glide * dt)
+    }
+    if (Math.abs(dx) < D.glide * D.settle) w.settle = Math.min(1, w.settle + dt / D.settle)
+  }
+
+  /** Busca un posadero libre de su talla; sin sitio, sigue volando. */
+  private perch(w: ParkWalker, act: 'perch' | 'sleep', seconds: number): void {
+    const small = SPECIES[w.species].size === 'small' || w.baby
+    const list: readonly (readonly number[])[] = small ? DISTRICTS.highPerches : DISTRICTS.lowPerches
+    const from = Math.floor(this.rng() * list.length)
+    for (let i = 0; i < list.length; i++) {
+      const q = list[(from + i) % list.length]
+      if (!q) continue
+      const x = w.left + (w.right - w.left) * (q[0] ?? 0)
+      const y = q[1] ?? 0
+      if (this.walkers.some((o) => o !== w && o.species === w.species && o.perchY === y && Math.abs(o.perchX - x) < 1)) continue
+      // Un gigante posado no puede asomar por el borde de la red.
+      w.perchX = small ? x : Math.min(w.maxX, Math.max(w.minX, x))
+      w.perchY = y
+      w.act = act
+      w.pose = 'idle'
+      w.timer = seconds
+      return
+    }
+  }
+
+  // ---------------------------------------------------------------- Oceanario
+
+  /** Centro (px desde arriba) de un nadador de alto `h`, salto incluido. */
+  static swimY(w: ParkWalker, h: number): number {
+    return ParkSystem.swimAt(w.lane, h, ParkSystem.leapProgress(w))
+  }
+
+  private static swimAt(lane: number, h: number, p: number): number {
+    const D = DISTRICTS
+    const a = D.surface + 4 + h / 2
+    const b = D.bed - h / 2
+    const y = b > a ? a + (b - a) * lane : (a + b) / 2
+    return p > 0 ? y + (D.surface - D.leapRise - y) * Math.pow(Math.sin(p * Math.PI), 0.8) : y
+  }
+
+  /** Centro (px desde arriba) de un volador de alto `h` en pleno vuelo. */
+  static flyY(w: ParkWalker, h: number): number {
+    const D = DISTRICTS
+    const a = D.ceiling + h / 2
+    const b = D.floor - 6 - h / 2
+    return b > a ? a + (b - a) * w.lane : (a + b) / 2
+  }
+
+  private startLeap(w: ParkWalker): void {
+    // Salta hacia donde tiene agua por delante.
+    const run = DISTRICTS.leapSpeed * ETHOLOGY.leapSeconds
+    if (w.dir === 1 ? w.x + run > w.maxX : w.x - run < w.minX) w.dir = w.x < (w.minX + w.maxX) / 2 ? 1 : -1
+    w.act = 'leap'
+    w.pose = 'roar'
+    w.timer = ETHOLOGY.leapSeconds
+  }
+
+  /** Avance del salto: cruza la superficie dos veces, y cada vez salpica y levanta al público. */
+  private advanceLeap(w: ParkWalker, dt: number): void {
+    const D = DISTRICTS
+    const size = SPECIES[w.species].size
+    const y = ParkSystem.swimY(w, D.bodyH[size])
+    const y0 = ParkSystem.swimAt(w.lane, D.bodyH[size], Math.min(1, Math.max(0, 1 - (w.timer + dt) / ETHOLOGY.leapSeconds)))
+    w.x = Math.min(w.maxX, Math.max(w.minX, w.x + w.dir * D.leapSpeed * dt))
+    if (y0 > D.surface === y > D.surface) return
+    const k = size === 'small' ? 0.4 : size === 'medium' ? 0.6 : size === 'large' ? 0.8 : 1
+    const s = this.splashes.find((q) => q.t >= D.splashSeconds)
+    if (s) {
+      s.x = w.x + w.dir * D.halfW[size] * (y < y0 ? 0.35 : 0.2)
+      s.t = 0
+      s.size = k
+    }
+    this.cheer = D.cheer
+    this.cheerX = w.x
+  }
+
+  /** Función del Oceanario: cada rato, en una laguna a la vista, saltan por turnos con surtidores y público en pie. */
+  private updateShow(dt: number): void {
+    const D = DISTRICTS
+    for (const s of this.splashes) if (s.t < D.splashSeconds) s.t += dt
+    if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt)
+    if (this.showLeft <= 0) {
+      this.showTimer -= dt
+      if (this.showTimer > 0) return
+      // La laguna más centrada de las que se ven enteras.
+      let best = Infinity
+      this.showPlot = null
+      for (const p of this.plotList) {
+        if (p.kind !== 'lagoon' || p.left < this.camera.x || p.right > this.camera.x + this.width) continue
+        const d = Math.abs((p.left + p.right - this.width) / 2 - this.camera.x)
+        if (d < best) {
+          best = d
+          this.showPlot = p
+        }
+      }
+      if (!this.showPlot) {
+        this.showTimer = 1
+        return
+      }
+      this.showTimer = D.showEvery
+      this.showLeft = D.showSeconds
+      this.showTurn = 0
+      return
+    }
+    const turn = Math.floor((D.showSeconds - this.showLeft) / D.showGap)
+    this.showLeft = Math.max(0, this.showLeft - dt)
+    // Deja libre el final para el aplauso.
+    if (turn < this.showTurn || this.showLeft < D.cheer) return
+    this.showTurn = turn + 1
+    const star = this.showPlot?.id ?? null
+    let n = 0
+    for (const w of this.walkers) if (w.species === star && !w.baby) n++
+    if (n === 0) return
+    let k = turn % n
+    for (const w of this.walkers) {
+      if (w.species !== star || w.baby || k-- > 0) continue
+      if (w.act !== 'leap') {
+        w.goal = NaN
+        this.startLeap(w)
+        this.wow(w.x, true)
+      }
+      return
+    }
+  }
+
   /** Nueva conducta de un paseante cuando se le acaba la anterior. */
   private decide(w: ParkWalker, diet: string): void {
     const r = this.rng()
     w.act = 'none'
+    if (diet === 'flyer' || diet === 'swimmer') {
+      // Cada uno en su franja de altura: se cruzan sin taparse.
+      let n = 0
+      let i = 0
+      for (const o of this.walkers) {
+        if (o.species !== w.species) continue
+        if (o === w) i = n
+        n++
+      }
+      w.laneGoal = (((i + Math.floor(this.rng() * 2)) % n) + this.rng()) / n
+    }
     if (this.watering && diet !== 'swimmer' && diet !== 'flyer') {
       w.act = 'drink'
       w.pose = 'eat'
@@ -1074,9 +1366,16 @@ export class ParkSystem {
         w.timer = 2
         return
       }
-      w.act = 'sleep'
-      w.pose = 'idle'
-      w.timer = randRange(this.rng, 6, 12)
+      if (diet === 'flyer') {
+        // Los voladores bajan a dormir a su posadero.
+        this.perch(w, 'sleep', randRange(this.rng, 14, 24))
+        // `perch` cambia la conducta solo si encuentra sitio.
+        if ((w.act as WalkerAct) !== 'sleep') return this.cruise(w)
+      } else {
+        w.act = 'sleep'
+        w.pose = 'idle'
+        w.timer = randRange(this.rng, 6, 12)
+      }
       this.bubble(w, 'zzz')
       return
     }
@@ -1094,16 +1393,13 @@ export class ParkSystem {
       w.pose = 'roar'
       w.timer = 1.8
     }
-    if (diet === 'flyer' && w.pose === 'idle' && r2 < 0.5) {
-      w.act = 'perch'
-      w.timer = randRange(this.rng, 4, 7)
+    if (diet === 'flyer' && w.pose !== 'walk' && w.pose !== 'roar') {
+      // Nadie se queda parado en el aire: o se posa o sigue volando.
+      w.pose = 'walk'
+      if (r2 < 0.6) this.perch(w, 'perch', randRange(this.rng, 7, 12))
     }
     // (L2·14) Los acuáticos saltan fuera del agua de vez en cuando (los visitantes lo celebran).
-    if (diet === 'swimmer' && !w.baby && r2 < ETHOLOGY.leapChance) {
-      w.act = 'leap'
-      w.pose = 'roar'
-      w.timer = ETHOLOGY.leapSeconds
-    }
+    if (diet === 'swimmer' && !w.baby && r2 < ETHOLOGY.leapChance) this.startLeap(w)
     // (L4·38) Recinto mixto: alternan paseo por la piedra, vadeo y buceo.
     if (w.shoreX >= 0 && !w.baby && w.act === 'none') {
       if (w.pose === 'walk') w.dir = this.rng() < 0.7 ? (wade > 0.5 ? -1 : 1) : w.dir
@@ -1115,16 +1411,23 @@ export class ParkSystem {
     }
     // (L2·36) Enriquecimiento: de vez en cuando se acerca a usarlo (come, se calienta o se rasca) con un corazón.
     if (!w.baby && w.act === 'none' && this.state.enclosures[w.species]?.enrich && r2 > 1 - ENRICH.useChance) {
-      w.x = Math.max(w.minX, w.maxX - 6)
-      w.dir = 1
-      w.pose = diet === 'flyer' ? 'idle' : 'eat'
-      if (diet === 'flyer') w.act = 'perch'
-      w.timer = randRange(this.rng, 3, 5)
-      this.bubble(w, 'heart')
+      if (diet === 'flyer') {
+        this.perch(w, 'perch', randRange(this.rng, 7, 12))
+        if ((w.act as WalkerAct) === 'perch') this.bubble(w, 'heart')
+      } else {
+        w.goal = Math.min(w.maxX, Math.max(w.minX, w.right - DISTRICTS.enrich - DISTRICTS.landHalf[SPECIES[w.species].size] * 0.7))
+        w.pose = 'walk'
+      }
     }
     if (w.bubbleT <= 0) this.moodBubble(w)
     // (8) Un rugido, una comida o una cría jugando: los visitantes cercanos reaccionan y dan propina.
-    if (w.pose === 'roar' || w.pose === 'eat' || (w.baby && w.pose === 'walk')) this.wow(w.x)
+    if (w.pose === 'roar' || w.pose === 'eat' || (w.baby && w.pose === 'walk')) this.wow(w.x, diet === 'swimmer')
+  }
+
+  /** Sin posadero libre: otra vuelta por el aviario. */
+  private cruise(w: ParkWalker): void {
+    w.pose = 'walk'
+    w.timer = randRange(this.rng, 2, 5)
   }
 
   /** (L4·38) Cuánto se ha metido en la poza: 0 en la orilla, 1 en lo hondo. */
@@ -1147,7 +1450,14 @@ export class ParkSystem {
 
   /** Clic en un paseante: ruge o come (los visitantes cercanos reaccionan). */
   pokeWalker(w: ParkWalker): void {
+    // En el Oceanario, un clic pide un salto.
+    if (SPECIES[w.species].diet === 'swimmer' && !w.baby) {
+      if (w.act !== 'leap') this.startLeap(w)
+      this.wow(w.x, true)
+      return
+    }
     w.act = 'none'
+    w.goal = NaN
     w.pose = w.baby ? 'walk' : SPECIES[w.species].diet === 'carnivore' ? 'roar' : 'eat'
     w.timer = 1.4
     this.wow(w.x)
@@ -1157,6 +1467,9 @@ export class ParkSystem {
 
   private updateVisitors(dt: number, stars: number): void {
     const want = this.speciesCount === 0 ? 0 : Math.min(VISITORS.max, VISITORS.base + VISITORS.perStar * stars)
+    // Pasean cerca de la vista: por el paseo entero, del Laboratorio al mirador.
+    const lo = Math.max(LAB_WIDTH + 4, this.camera.x - 40)
+    const hi = Math.min(this.worldWidth - 12, this.camera.x + this.width + 40)
     let n = 0
     for (const v of this.visitors) {
       if (!v.active) continue
@@ -1166,7 +1479,7 @@ export class ParkSystem {
       if (v.cooldown > 0) v.cooldown -= dt
       // Se paran mientras reaccionan.
       if (v.react <= 0) v.x += v.dir * VISITORS.walkSpeed * dt
-      if (v.x < LAB_WIDTH + 4 || v.x > this.width - 12) {
+      if (v.x < lo - 8 || v.x > hi + 8) {
         v.active = false
         n--
       }
@@ -1177,7 +1490,8 @@ export class ParkSystem {
       v.active = true
       v.profile = this.rollProfile()
       v.dir = this.rng() < 0.5 ? 1 : -1
-      v.x = v.dir === 1 ? LAB_WIDTH + 6 : this.width - 14
+      // Con el paseo casi vacío (tras un salto de cámara) aparecen ya repartidos; si no, entran por los lados.
+      v.x = n < want / 2 ? randRange(this.rng, lo + 8, Math.max(lo + 9, hi - 8)) : v.dir === 1 ? lo : hi
       v.react = 0
       v.cooldown = 0
       v.phase = this.rng() * 10
@@ -1202,10 +1516,10 @@ export class ParkSystem {
     return 'vip'
   }
 
-  /** Algo emocionante en `x`: los visitantes cercanos reaccionan (icono) y dejan propina. */
-  private wow(x: number): void {
+  /** Algo emocionante en `x`: los visitantes cercanos reaccionan (icono) y dejan propina. Un salto se ve de lejos. */
+  private wow(x: number, far = false): void {
     for (const v of this.visitors) {
-      if (!v.active || v.cooldown > 0 || Math.abs(v.x - x) > VISITORS.sight) continue
+      if (!v.active || v.cooldown > 0 || Math.abs(v.x - x) > VISITORS.sight * (far ? 3 : 1)) continue
       v.react = 2.2
       v.cooldown = VISITORS.tipCooldown
       const amount = Math.max(1, Math.round(VISITORS.tipBase * VISITORS.tipMult[v.profile] * this.state.level * this.stallMult(v.profile)))

@@ -1,11 +1,12 @@
 import { t, type TranslationKey } from '../../i18n'
-import { NICKNAME_MAX, PARK, SUPPLIES } from '../../game/config'
+import { NICKNAME_MAX, PARK, PX_PER_METRE, SUPPLIES } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import { parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, type SpeciesId, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
+import { kindOf } from '../../game/park/ParkMap'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
 import { sanctuaryBlocks } from '../sanctuaryBlock'
@@ -110,13 +111,12 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
 
   const encl = section(t('ui.park.enclosures'), 'fence')
   const slots = el('div', 'tb-small tb-muted')
-  // (L2·29–30) Recintos fijados y Modo Vitrina.
-  encl.append(slots, toggle(t('ui.park.showcase'), world.settings.showcase, (v) => actions.setSettings({ showcase: v })), el('div', 'tb-small tb-muted', t('ui.park.pinHint')))
+  // (L2·29) Recintos fijados y paseo de la cámara.
+  encl.append(slots, toggle(t('ui.park.tour'), world.settings.parkTour, (v) => actions.setSettings({ parkTour: v })), el('div', 'tb-small tb-muted', t('ui.park.pinHint')))
   const rows = new Map<SpeciesId, () => void>()
   const cards = new Map<SpeciesId, HTMLElement>()
-  // Primero los recintos a la vista, después la reserva (orden de catálogo dentro de cada grupo).
-  const order = [...SPECIES_IDS].sort((a, b) => Number(park.isExhibited(b)) - Number(park.isExhibited(a)))
-  const owned = order.filter((id) => park.enclosure(id) !== undefined)
+  // En el orden en que se recorren: Reserva, Gran Aviario y Oceanario.
+  const owned: readonly SpeciesId[] = [...park.exhibited()]
   // (L3·46) Búsqueda y orden.
   const list = el('div', 'tb-col tb-list')
   let visible: SpeciesId[] = []
@@ -143,7 +143,8 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const name = el('div', 'tb-row')
     const nameText = el('span', 'tb-strong tb-grow', def.name)
     nameText.style.color = `var(--r-${def.rarity})`
-    const tag = el('span', 'tb-tag')
+    const tag = el('span', 'tb-tag', t(`park.zone.${kindOf(id)}`))
+    const see = button(t('ui.park.see'), () => world.focusEnclosure(id), 'eye')
     if (rarityMarksOn()) name.append(el('span', 'tb-tile-mark', RARITY_MARK[def.rarity]))
     name.append(nameText, tag)
     const stats = el('div', 'tb-small tb-muted')
@@ -173,20 +174,18 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const enrichLabel = el('span', 'tb-grow')
     const pinBtn = button(t('ui.park.pin'), () => world.togglePin(id))
     const enrichBtn = button('', () => world.buyEnrichment(id), 'funds')
-    extraRow.append(enrichLabel, enrichBtn, pinBtn)
+    extraRow.append(enrichLabel, enrichBtn, see, pinBtn)
     body.append(name, stats, social, welfare.root, fenceRow, habRow, nickRow, extraRow)
     card.append(body)
     cards.set(id, card)
     rows.set(id, () => {
-      const shown = park.isExhibited(id)
-      setText(tag, t(shown ? 'ui.park.exhibit' : 'ui.park.reserve'))
+      see.classList.toggle('active', park.focus === id)
       const isFav = park.state.favorite === id
       favBtn.classList.toggle('active', isFav)
       favBtn.classList.toggle('tb-fav', isFav)
       const nn = park.nickname(id)
       setText(nameText, nn ? `${nn} (${def.name})` : def.name)
       nameText.classList.toggle('tb-fav-name', isFav)
-      tag.classList.toggle('active', shown)
       const pinned = park.isPinned(id)
       setText(pinBtn, t(pinned ? 'ui.park.pinned' : 'ui.park.pin'))
       pinBtn.classList.toggle('active', pinned)
@@ -277,7 +276,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     for (const v of park.visitors) if (v.active) visitorCount[v.profile]++
     setText(visitorsLine, t('ui.park.visitors', { f: visitorCount.family, p: visitorCount.photographer, s: visitorCount.scientist, v: visitorCount.vip, n: formatNumber(park.state.tips) }))
     for (const r of supRows) r()
-    setText(slots, t('ui.park.slots', { shown: park.exhibited().length, total: park.speciesCount }))
+    setText(slots, t('ui.park.slots', { total: park.speciesCount, m: formatNumber(Math.round(park.worldWidth / PX_PER_METRE)) }))
     slots.hidden = park.speciesCount === 0
     for (const id of visible) rows.get(id)?.()
   }

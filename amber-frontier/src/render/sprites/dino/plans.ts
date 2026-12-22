@@ -1,4 +1,4 @@
-import { M } from './palette'
+import { M, type Mat } from './palette'
 import { type Pattern } from './Raster'
 import { along, digitLeg, drawHead, eye, fan, Frame, fuzz, lerp, osteoderms, pillarLeg, plume, ridge, sail, sprawlLeg, step, type HeadO, type LegO, type Pose } from './rig'
 
@@ -400,7 +400,89 @@ function flapOf(p: Pose): number {
   return p.phase < 0 ? 0.54 + p.breathe * 0.12 : Math.cos(p.phase * Math.PI * 2)
 }
 
+/**
+ * Posado. Los pterosaurios se apoyan a cuatro patas, con el dedo alar plegado hacia atrás; los emplumados, a
+ * dos, con las alas recogidas sobre el lomo. El origen del marco queda entre las patas, en el posadero.
+ */
+function perched(fr: Frame, p: Pose, o: WingedO): void {
+  const L = o.body.len
+  const R = o.body.r
+  const skin = o.wing === 'membrane' && !(o.tail.kind === 'twin')
+  const tilt = skin ? 34 : 7
+  const leg = skin ? L * 0.62 : L * 0.4 + R * 0.9
+  const b = fr.sub(0, leg + R * 0.7, tilt + p.breathe * 0.8)
+  const na = (Math.min(72, o.neck.ang + 26) + p.headUp) * (Math.PI / 180)
+  const ef = L * 0.46 + Math.cos(na) * o.neck.len
+  const eu = Math.sin(na) * o.neck.len + R * 0.2
+  const spine = [-L * 0.6, -R * 0.2, R * 0.3, -L * 0.3, 0, R * 0.86, L * 0.12, 0, R * (1.04 + p.breathe * 0.02), L * 0.44, R * 0.14, R * 0.84, L * 0.46 + (ef - L * 0.46) * 0.55, (eu + R * 0.12) * 0.52, (R * 0.7 + o.neck.r) / 2, ef, eu, o.neck.r]
+  const hip = fr.from(b, -L * 0.34, -R * 0.45)
+  const sho = fr.from(b, L * 0.34, -R * 0.05)
+  const foot = (f: number, m: Mat, far: boolean): void => {
+    const x = hip[0] + f
+    fr.tube([hip[0], hip[1], R * 0.44, hip[0] + L * 0.16, hip[1] * 0.56, R * 0.27, x - L * 0.05, 1.4, R * 0.15], m, { openTo: far ? -1 : 0.3 })
+    fr.done()
+    for (let i = -1; i <= 3; i++) fr.put(x + i / fr.s, 0.4, M.horn, far ? 2 : 3, false)
+  }
+  // Ala plegada: brazo hasta el suelo y dedo alar que vuelve hacia arriba y atrás, con la membrana recogida.
+  const folded = (far: boolean): void => {
+    const d = far ? L * 0.16 : 0
+    const m = far ? M.far : M.body
+    if (skin) {
+      const S = o.span
+      const wf = sho[0] + L * 0.2 + d
+      const e: [number, number] = [sho[0] - L * 0.12 + d, sho[1] * 0.62]
+      const tf = wf - S * 0.72
+      const tu = S * 0.5 + (far ? R * 0.5 : 0)
+      fr.poly([wf, 2, wf - S * 0.18, S * 0.17, wf - S * 0.44, S * 0.35, tf, tu, tf + S * 0.1, tu - S * 0.15, hip[0] - L * 0.08, hip[1] * 0.74, e[0], e[1] - R * 0.4], far ? M.farSkin : M.skin, (x, y) => {
+        const k = (x - fr.X(wf, 2)) / (S * fr.s) + (y - fr.Y(wf, 2)) / (S * fr.s) * 0.8
+        return Math.floor((k + 4) * 9) % 2 ? 2 : 1
+      })
+      fr.done({ ao: !far })
+      fr.tube([sho[0] + d * 0.6, sho[1], R * 0.46, e[0], e[1], R * 0.32, wf, 2.2, R * 0.25], m, { openTo: far ? -1 : 0.25 })
+      fr.done()
+      fr.tube([wf, 2.2, R * 0.25, wf - S * 0.18, S * 0.18, R * 0.22, wf - S * 0.44, S * 0.36, R * 0.17, tf, tu, 0.6], m)
+      fr.done()
+      for (let i = 0; i < 4; i++) fr.put(wf + i / fr.s, 0.5, far ? M.farHorn : M.horn, 3, false)
+      return
+    }
+    const mm = far ? M.farAccent : M.accent
+    const long = o.span * (o.wing === 'feather' ? 0.56 : 0.44)
+    const w = 1 / b.s + o.chord * 0.04
+    fan(b, L * 0.3, -R * 0.1, -L * 0.12, R * 0.5, 7, long, long * 0.72, 189, 176, w, mm, far ? undefined : M.accent2)
+    fan(b, L * 0.34, R * 0.1, -L * 0.05, R * 0.62, 6, long * 0.58, long * 0.44, 186, 178, w * 1.1, mm)
+    b.done({ ao: !far })
+    b.tube([L * 0.42, R * 0.1, R * 0.5, L * 0.12, R * 0.34, R * 0.62, -L * 0.2, R * 0.42, R * 0.4], m, { openTo: far ? -1 : 0.25 })
+    b.done()
+  }
+  folded(true)
+  foot(L * 0.14, M.far, true)
+  const t = o.tail
+  const tf = -L * 0.52
+  if (t.kind === 'fan') fan(b, tf + 1, 1, tf + 1, -1, 7, t.len, t.len, 164, 200, 1.2 / b.s + t.len * 0.05, M.accent, M.accent2)
+  else if (t.kind === 'twin') for (const d of [1, -1]) b.tube([tf, d, 1, tf - t.len * 0.5, d - 1 + p.sway * 0.5, 0.8, tf - t.len, d * 2 - 1 + p.sway, 1.8], M.accent)
+  else if (t.kind === 'frond') {
+    fan(b, tf - t.len, p.sway - 1, tf - 1, 0, 10, t.len * 0.3, t.len * 0.14, 166, 146, 1 / b.s + t.len * 0.022, M.accent, M.accent2)
+    fan(b, tf - t.len, p.sway - 1, tf - 1, 0, 10, t.len * 0.3, t.len * 0.14, 194, 214, 1 / b.s + t.len * 0.022, M.accent, M.accent2)
+    b.tube([tf - t.len, p.sway - 1, 0.6, tf - t.len * 0.5, p.sway * 0.5, 1, tf + 2, 0, R * 0.36], M.body, { shift: -1 })
+  } else if (t.kind === 'vane') {
+    // La cola larga se mantiene en horizontal, sin tocar el suelo.
+    const c = t.len * 0.46 + p.sway
+    b.tube([tf - t.len, c, 0.6, tf - t.len * 0.5, c * 0.42, 0.9, tf + 2, 0, R * 0.3], M.body).done()
+    b.poly([tf - t.len + 2, c, tf - t.len - R * 0.3, c + R * 0.75, tf - t.len - R * 1.1, c, tf - t.len - R * 0.3, c - R * 0.75], M.accent, 2)
+  }
+  b.done()
+  if (o.fuzz) fuzz(b, spine, 0.12, 0.92, 1.8, M.body, 3)
+  b.tube(spine, M.body, { belly: M.belly, bellyAt: 0.1, pat: o.pat, scales: 0.4 })
+  b.done()
+  foot(0, M.body, false)
+  const hd = b.sub(ef, eu, o.headAng - tilt + (skin ? 2 : 8) + p.headUp * 0.6)
+  if (o.head) drawHead(hd, o.head, p)
+  else if (o.beak) pteroHead(hd, o.beak, p)
+  folded(false)
+}
+
 export function winged(fr: Frame, p: Pose, o: WingedO): void {
+  if (p.perched) return perched(fr, p, o)
   const flap = flapOf(p)
   const b = fr.sub(0, 0, 10 + flap * 3)
   const L = o.body.len

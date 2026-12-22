@@ -1,6 +1,6 @@
 import { t, type TranslationKey } from '../i18n'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ABYSS, CALF, DESK, DINO_BOX, DUO, FEVER, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS } from './config'
+import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS } from './config'
 import { CommentFeed, FESTIVAL_OF_SEASON, isHarshWeather, Monorail, panoramaSubject, stallCost, weatherWelfarePenalty, workshopCost, type CommentContext, type FestivalId, type StallId, type WorkshopId } from './park/Sanctuary'
 import { craftSupply, newSupplies, SUPPLY_IDS as FIELD_SUPPLY_IDS, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
 import {
@@ -84,8 +84,6 @@ export { DINO_BOX }
 export const FLYER_ALTITUDE = 46
 /** Profundidad de nado (centro) de los acuáticos sobre el fondo de la Laguna. */
 export const SWIM_ALTITUDE = 40
-/** En el Parque los acuáticos nadan dentro de su tanque, más bajos. */
-export const TANK_SWIM_ALTITUDE = 24
 
 function ambientFor(mode: GameMode, biome: PlayableBiomeId): AmbientKind {
   if (mode === 'park') return 'butterflies'
@@ -358,7 +356,13 @@ export class GameWorld {
   }
 
   walkerCenterY(w: ParkWalker): number {
-    if (SPECIES[w.species].diet === 'swimmer') return GROUND_Y - TANK_SWIM_ALTITUDE
+    const { diet, size } = SPECIES[w.species]
+    const h = DISTRICTS.bodyH[size]
+    if (diet === 'swimmer') return ParkSystem.swimY(w, h)
+    if (diet === 'flyer') {
+      const y = ParkSystem.flyY(w, h)
+      return w.perchY < 0 ? y : y + (w.perchY - h / 2 - y) * w.settle
+    }
     return this.eventCenterY(w.species) + ParkSystem.sink(w)
   }
 
@@ -636,10 +640,7 @@ export class GameWorld {
     // (L2·40) Diorama Pacífico: sin incidentes nuevos ni avisos.
     this.park.quiet = isCalm(this.settings)
     this.toasts.muted = isCalm(this.settings)
-    if (this.park.showcase !== this.settings.showcase) {
-      this.park.showcase = this.settings.showcase
-      this.park.markRosterDirty()
-    }
+    this.park.touring = this.settings.parkTour
     if (this.weather.update(dt, this.weatherOptions(), this.eclipseChance)) this.onWeatherChange()
     this.dayNight.update(dt)
     this.particles.update(dt)
@@ -1483,6 +1484,11 @@ export class GameWorld {
     }
   }
 
+  /** De px del parque a px de pantalla (la vista clásica sigue a la cámara; el Safari tiene la suya). */
+  parkX(x: number): number {
+    return this.settings.parkView === 'safari' ? x : x - this.park.camera.px
+  }
+
   private handlePark(list: readonly ParkOutcome[]): void {
     for (const o of list) {
       if (o.type === 'incident') {
@@ -1490,21 +1496,21 @@ export class GameWorld {
         this.events.push({ type: 'incident' })
       } else if (o.type === 'tip') {
         this.earn(o.amount)
-        if (this.mode === 'park') this.floats.spawn(t('float.tip', { n: o.amount }), o.x, GROUND_Y - 46, '#fde68a')
+        if (this.mode === 'park') this.floats.spawn(t('float.tip', { n: o.amount }), this.parkX(o.x), GROUND_Y - 46, '#fde68a')
       } else if (o.type === 'naturalEgg') {
         this.toasts.push(t('toast.naturalEgg'), SPECIES[o.species].name, '#fbbf24', 5)
       } else if (o.type === 'naturalHatch') {
         this.album.hatched(o.species)
         this.contracts.add('hatch')
         this.toasts.push(t('toast.naturalHatch'), SPECIES[o.species].name, '#86efac', 6)
-        if (this.mode === 'park') this.particles.goldenAura(this.park.zoneCenter(o.species), GROUND_Y - 16, 20, 12)
+        if (this.mode === 'park') this.particles.goldenAura(this.parkX(this.park.zoneCenter(o.species)), GROUND_Y - 16, 20, 12)
         this.events.push({ type: 'hatch', rare: false })
         this.events.push({ type: 'progressChanged' })
       } else {
         this.contracts.add('incident')
         this.earn(o.funds)
         if (this.mode === 'park') {
-          const x = this.park.zoneCenter(o.species)
+          const x = this.parkX(this.park.zoneCenter(o.species))
           this.floats.spawn(t(o.manual ? 'float.calmedManual' : 'float.calmedVet'), x, GROUND_Y - 70, '#5eead4')
           this.particles.bond(x, GROUND_Y - 30)
         }
@@ -3201,7 +3207,7 @@ export class GameWorld {
     if (inc) {
       h.width = 44
       h.height = 44
-      h.x = inc.x - 22
+      h.x = this.parkX(inc.x) - 22
       h.y = GROUND_Y - 96
       if (pointInRect(x, y, h, 4)) return 'incident'
     }
@@ -3209,7 +3215,7 @@ export class GameWorld {
       const box = DINO_BOX[SPECIES[w.species].size]
       h.width = box.w
       h.height = box.h
-      h.x = w.x - box.w / 2
+      h.x = this.parkX(w.x) - box.w / 2
       h.y = this.walkerCenterY(w) - box.h / 2
       if (pointInRect(x, y, h)) return w
     }

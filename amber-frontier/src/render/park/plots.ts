@@ -1,0 +1,146 @@
+import { AMPHIBIAN, DISTRICTS, GAME_HEIGHT, GROUND_Y } from '../../game/config'
+import { amberLanternArt, decorSmall } from '../DecorArt'
+import { motion } from '../Motion'
+import { POOL_Y, poolArt } from '../PoolArt'
+import { Painter, ramp } from '../art/Painter'
+import { gradePhase } from '../backgrounds/biomeKit'
+import { bunting, domeLampArt } from '../SanctuaryArt'
+import { dinoPortrait } from '../sprites/HdDinosaurs'
+import { createCanvas, ctx2d } from '../sprites/pixelArt'
+import { aviarySteps } from './AviaryArt'
+import { deck, enrichment, promenadeRail } from './BuildingsArt'
+import { infoPanel, landFlora, landFore, landGround, landWall, type LandZone } from './LandArt'
+import { oceanSteps, waterTint } from './OceanArt'
+import { endSteps, entranceSteps, gardenSteps, glasshouseSteps, isthmusSteps, plazaSteps, trailSteps, tunnelSteps } from './PlazaArt'
+import type { PlotBuilder, PlotSpec } from './PlotArt'
+
+/**
+ * Horneado de un tramo del Santuario, por pasos: cada `yield` es un buen sitio para seguir en el fotograma
+ * siguiente. El dibujante avanza un tramo cada vez, así que recorrer el parque nunca da tirones.
+ */
+const FEET = GROUND_Y - 22
+const PANEL = ramp('#e2c88a')
+
+export function plotSteps(s: PlotSpec, out: PlotBuilder, endBase: number): Generator<void, void> {
+  switch (s.kind) {
+    case 'land': return landSteps(s, out)
+    case 'aviary': return airSteps(s, out)
+    case 'lagoon': return seaSteps(s, out)
+    case 'entrance': return entranceSteps(s, out)
+    case 'trail': return trailSteps(s, out, s.id ? dinoPortrait(s.id) : null)
+    case 'plaza': return plazaSteps(s, out)
+    case 'glasshouse': return glasshouseSteps(s, out)
+    case 'garden': return gardenSteps(s, out)
+    case 'tunnel': return tunnelSteps(s, out, waterTint(s.phase))
+    case 'isthmus': return isthmusSteps(s, out, waterTint(s.phase))
+    case 'end': return endSteps(s, out, endBase)
+  }
+}
+
+/** Recinto de la Reserva: paseo elevado detrás, muro de roca, hábitat propio y, para los semiacuáticos, su poza. */
+function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
+  const { w, seed, phase } = s
+  const shore = s.amphibious ? Math.round(w * AMPHIBIAN.shore) : undefined
+  const z: LandZone = { x0: 0, x1: w, habitat: s.habitat, fence: s.fence, seed, ...(shore === undefined ? {} : { shore }) }
+  const back = new Painter(w, GAME_HEIGHT)
+  deck(back, 0, w, FEET)
+  gradePhase(back, phase)
+  if (s.decor & 4) {
+    const ln = decorSmall(amberLanternArt(s.lit), 27)
+    for (let x = 34; x < w - 20; x += 92) {
+      back.paste(ln, x, FEET - ln.height)
+      if (s.lit) back.life.push(motion('glow', x + ln.width / 2, FEET - 20, 34, 30, '#fbbf24', { s: x % 7, z: 0 }))
+    }
+  }
+  out.still(back, 0)
+  const wall = new Painter(w, GAME_HEIGHT)
+  promenadeRail(wall, 0, w, FEET - 8, s.lit)
+  landWall(wall, z)
+  gradePhase(wall, phase)
+  if (s.lit) for (let x = 48; x < w - 10; x += 132) wall.life.push(motion('glow', x + 3, FEET - 21, 34, 30, '#ffcf6a', { s: x % 5 }))
+  out.still(wall, 1)
+  if (s.festival) {
+    const c = createCanvas(w, GAME_HEIGHT)
+    bunting(ctx2d(c), 0, w, FEET - 17, s.festival)
+    out.still(c, 1)
+  }
+  yield
+  const left = new Painter(w, GAME_HEIGHT)
+  const right = new Painter(w, GAME_HEIGHT)
+  const ground = new Painter(w, GAME_HEIGHT)
+  landFlora(left, right, ground, z)
+  gradePhase(left, phase)
+  gradePhase(right, phase)
+  const stiff = s.habitat === 'snow' ? 1.3 : s.habitat === 'rocky' ? 1 : 2.1
+  out.swing(left, 1, GROUND_Y + 3, stiff, seed)
+  out.swing(right, 1, GROUND_Y + 3, stiff, seed + 2.4)
+  yield
+  landGround(ground, z)
+  if (s.enrich && s.diet) enrichment(ground, s.diet, shore === undefined ? w - DISTRICTS.enrich : Math.max(40, shore - 34))
+  gradePhase(ground, phase)
+  // Vida del recinto: brillo del agua en las charcas, mariposas de polen o brasas de nieve.
+  if (shore === undefined && (s.habitat === 'water' || s.habitat === 'swamp')) ground.life.push(motion('glint', w * 0.36, GROUND_Y + 2, w * 0.36, 6, '#eaffff', { s: seed }))
+  out.still(ground, 1)
+  if (s.dome) {
+    const l = domeLampArt()
+    const c = createCanvas(w, GAME_HEIGHT)
+    ctx2d(c).drawImage(l, 8, GROUND_Y - 2 - l.height)
+    out.still(c, 1)
+  }
+  yield
+  if (shore !== undefined) {
+    const pool = poolArt(w - shore, false, seed)
+    const b = new Painter(w, GAME_HEIGHT)
+    b.paste(pool.back, shore, POOL_Y)
+    gradePhase(b, phase)
+    out.still(b, 1)
+    out.add(motion('fall', w - 32, POOL_Y + 26, 12, 40, '#ffffff', { s: seed }))
+    const f = new Painter(w, GAME_HEIGHT)
+    f.paste(pool.front, shore, POOL_Y)
+    gradePhase(f, phase)
+    out.still(f, 2)
+    out.add(motion('glint', shore + 24, GROUND_Y - AMPHIBIAN.surface, w - shore - 40, 9, '#f2fdff', { s: seed + 3, z: 2 }))
+    yield
+  }
+  const front = new Painter(w, GAME_HEIGHT)
+  landFore(front, z)
+  gradePhase(front, phase)
+  out.swing(front, 2, GAME_HEIGHT, 0.9, seed + 5)
+}
+
+/** Gran Aviario de una especie, con su panel y su comedero. */
+function* airSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
+  yield* aviarySteps(s.w, s.phase, s.seed, out)
+  const p = new Painter(s.w, GAME_HEIGHT)
+  infoPanel(p, 34, FEET + 1, s.id ? dinoPortrait(s.id) : null, PANEL)
+  if (s.enrich) feeder(p, Math.round(s.w * 0.43))
+  gradePhase(p, s.phase)
+  out.still(p, 1)
+  out.add(motion('glint', s.w * 0.4, GROUND_Y - 6, 40, 4, '#f4feff', { s: s.seed }))
+}
+
+/** Columpio-comedero con fruta, colgado de la red. */
+function feeder(p: Painter, x: number): void {
+  for (const d of [-9, 9]) p.line(x + d, 24, x + d, 62, 1, [214, 188, 132])
+  p.begin()
+  p.rect(x - 13, 62, 27, 3, [168, 120, 72])
+  p.rect(x - 13, 62, 27, 1, [214, 168, 108])
+  p.end({ ink: 0.55, shadow: 0.2 })
+  for (const [d, c] of [[-9, [232, 92, 72]], [-4, [244, 188, 72]], [2, [232, 92, 72]], [7, [150, 200, 84]]] as const) {
+    p.begin()
+    p.rect(x + d, 58, 4, 4, c)
+    p.put(x + d, 58, [255, 240, 210])
+    p.end({ ink: 0.5, shadow: 0 })
+  }
+}
+
+/** Laguna del Oceanario: gradas para las especies grandes; cala con cascadas para las demás. */
+function* seaSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
+  const tier = s.fence >= 5 ? 3 : s.fence >= 3 ? 2 : 1
+  yield* oceanSteps({ w: s.w, surface: DISTRICTS.surface, bed: DISTRICTS.bed, phase: s.phase, tier, seed: s.seed, cove: s.w < 390 }, out)
+  const S = DISTRICTS.surface
+  out.show = [0.14, 0.32, 0.68, 0.86].flatMap((f, i) => [
+    motion('jet', s.w * f, S, i < 2 ? 34 : -34, i % 3 === 0 ? 40 : 48, '#f4feff', { s: i * 2 }),
+    motion('jet', s.w * f, S, i < 2 ? 14 : -14, i % 3 === 0 ? 30 : 36, '#dff8ff', { s: i * 2 + 1 }),
+  ])
+}
