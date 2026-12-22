@@ -608,9 +608,7 @@ export class Renderer {
     const x = Math.round(leaving ? exp.destPrevX : exp.destX)
     const a = leaving ? exp.destOutT / DESTINATION.fadeSeconds : exp.destFadeIn
     if (a <= 0 || x >= w.width) return
-    ctx.globalAlpha = a
-    ctx.drawImage(this.destArt.get(kind, exp.biome, leaving, w.dayNight.phase), x, GROUND_Y - DESTINATION.height + 3)
-    ctx.globalAlpha = 1
+    this.destArt.draw(ctx, kind, exp.biome, leaving, w.dayNight.phase, x, GROUND_Y - DESTINATION.height + 3, a, w.time, w.lowPower)
   }
 
   /** Rótulo del destino sobre la franja de tierra (después de la hierba cercana, para que se lea). */

@@ -3,7 +3,9 @@ import { AMBER, ball, bar, barrel, cable, crate, DARK_STEEL, GLASS, LIT, OAK, PI
 import { anemone, brainCoral, branchCoral, fanCoral, kelp, tubes } from '../art/flora'
 import { limb, mass } from '../art/nature'
 import { ramp, rgb, tone, type Painter } from '../art/Painter'
+import { motion } from '../Motion'
 import { B, CORAL_O, DARK, flag, lantern, PINK, PURPLE, TIP, type Mats } from './kit'
+import type { Stage } from './Stage'
 
 const DRIFT = ramp('#8b9478', 1, '#1f3a4a', '#f0f6d8')
 const DRIFT_D = ramp('#66735f', 1, '#14303f', '#dbe8c4')
@@ -28,9 +30,9 @@ function barnacles(p: Painter, x: number, y0: number, y1: number, w: number, see
 
 // ------------------------------------------------------------------ Muelle Hundido
 
-export function dock(p: Painter, m: Mats, explored: boolean): void {
-  kelp(p, 292, B, 96, m.leaf, 4)
-  kelp(p, 12, B, 78, m.leaf, 7)
+export function dock(p: Stage, m: Mats, explored: boolean): void {
+  kelp(p.back, 292, B, 96, m.leaf, 4)
+  kelp(p.back, 12, B, 78, m.leaf, 7)
   // Pilotes de atrás y largueros.
   for (const [x, top] of [[120, 30], [172, 18], [224, 14], [276, 12]] as const) post(p, x, top, B - 2, 7, DRIFT_D, { kind: 'wood' })
   const deck = (x: number): number => (x > 150 ? 29 : 29 + (150 - x) * 0.42)
@@ -56,16 +58,17 @@ export function dock(p: Painter, m: Mats, explored: boolean): void {
   }
   cable(p, 161, 16, 201, 15, 15, ROPE)
   cable(p, 211, 14, 251, 12, 17, ROPE)
-  cable(p, 99, 48, 88, 88, -6, ROPE)
+  cable(p.part(null, 5, 1.7), 99, 48, 88, 88, -6, ROPE)
   // Farol del embarcadero.
   post(p, 236, 0, 30, 3, DARK_STEEL)
   bar(p, 236, 3, 248, 3, 2, DARK_STEEL)
-  p.begin()
-  p.rect(244, 5, 9, 2, tone(DARK_STEEL, 0.4))
-  p.rect(245, 7, 7, 9, explored ? rgb('#fff0b0') : tone(GLASS, -0.4))
-  p.rect(248, 7, 1, 9, tone(DARK_STEEL, 0))
-  p.rect(244, 16, 9, 2, tone(DARK_STEEL, -0.2))
-  p.end()
+  const lamp = p.part(null, 2.6, 0.9)
+  lamp.begin()
+  lamp.rect(244, 5, 9, 2, tone(DARK_STEEL, 0.4))
+  lamp.rect(245, 7, 7, 9, explored ? rgb('#fff0b0') : tone(GLASS, -0.4))
+  lamp.rect(248, 7, 1, 9, tone(DARK_STEEL, 0))
+  lamp.rect(244, 16, 9, 2, tone(DARK_STEEL, -0.2))
+  lamp.end()
   sand(p, m)
   // Barca de remos de 3 m, escorada, con el costado abierto.
   const tilt = (x: number): number => (x - 60) * 0.1
@@ -126,8 +129,14 @@ export function dock(p: Painter, m: Mats, explored: boolean): void {
   branchCoral(p, 252, B, 24, CORAL_O, TIP, 9)
   fanCoral(p, 292, B, 19, PURPLE, 11)
   tubes(p, 12, B, 22, PURPLE, 5, 4)
-  anemone(p, 58, B, 9, PINK, TIP, 6)
-  anemone(p, 212, B, 8, TEAL, TIP, 8)
+  anemone(p.front, 58, B, 9, PINK, TIP, 6)
+  anemone(p.front, 212, B, 8, TEAL, TIP, 8)
+  // Vecinos: un banco entre los pilotes, un cangrejo en la arena y el aire que aún suelta la barca.
+  p.life.push(
+    motion('fish', 96, 48, 190, 26, '#f0c040', { c2: '#fff4c0', s: 3 }), motion('fish', 30, 26, 250, 18, '#8fd0ff', { c2: '#ffffff', s: 6, z: 2 }),
+    motion('bubbles', 78, B - 18, 14, 74, '#ecfff8', { s: 5 }), motion('bubbles', 200, B - 30, 10, 60, '#ecfff8', { s: 8 }),
+    motion('crab', 128, B - 1, 60, 1, '#e8603a', { s: 2, z: 2 }), motion('jelly', 10, 10, 60, 50, '#f8b8e0', { c2: '#ffe4f6', s: 5, z: 0 }),
+  )
   fanCoral(p, 160, 72, 9, CORAL_O, 3)
   tubes(p, 209, 86, 12, PINK, 7, 3)
   if (explored) {
@@ -136,7 +145,7 @@ export function dock(p: Painter, m: Mats, explored: boolean): void {
   }
 }
 
-export function dockLights(p: Painter, explored: boolean): void {
+export function dockLights(p: Stage, explored: boolean): void {
   if (!explored) return
   p.glow(248, 11, 22, 18, rgb('#ffe08a'), 0.5, true)
   p.glow(160, B - 9, 22, 18, rgb('#ffe08a'), 0.45)
@@ -180,9 +189,9 @@ function hull(p: Painter, x0: number, y0: number, x1: number, y1: number): void 
   p.end()
 }
 
-export function habitat(p: Painter, m: Mats, explored: boolean): void {
-  kelp(p, 214, B, 92, m.leaf, 5)
-  kelp(p, 6, B, 70, m.leaf, 9)
+export function habitat(p: Stage, m: Mats, explored: boolean): void {
+  kelp(p.back, 214, B, 92, m.leaf, 5)
+  kelp(p.back, 6, B, 70, m.leaf, 9)
   // Patas con zapatas.
   for (const [x, d] of [[34, -8], [84, -4], [150, 4], [182, 8]] as const) {
     limb(p, [[x, B - 24], [x + d, B - 3]], 5, 5, DARK_STEEL, x, { bark: 0 })
@@ -262,7 +271,7 @@ export function habitat(p: Painter, m: Mats, explored: boolean): void {
   brainCoral(p, 22, B, 15, 12, TEAL, 14)
   tubes(p, 56, B, 21, PURPLE, 15, 4)
   branchCoral(p, 288, B, 32, PINK, TIP, 17)
-  anemone(p, 220, B, 9, CORAL_O, TIP, 19)
+  anemone(p.front, 220, B, 9, CORAL_O, TIP, 19)
   fanCoral(p, 262, B, 15, YELLOW, 21)
   if (explored) {
     crate(p, 66, B, 16, 13, PINE, 5)
@@ -274,8 +283,14 @@ function sandFront(p: Painter, m: Mats): void {
   mass(p, 0, 300, (x) => B - 2 - Math.sin(x * 0.05 + 1) * 2 - Math.sin(x * 0.13) * 1, B + 1, m.soil, { relief: 7, seed: 7, end: { ink: 0.25, shadow: 0 } })
 }
 
-export function habitatLights(p: Painter, explored: boolean): void {
+export function habitatLights(p: Stage, explored: boolean): void {
+  // El aire se escapa por la junta rota y de las botellas; dentro aún parpadea una consola.
+  p.life.push(
+    motion('bubbles', 156, 50, 14, 48, '#ecfff8', { s: 3, z: 2 }), motion('bubbles', 146, B - 38, 30, 70, '#ecfff8', { s: 7 }), motion('bubbles', 236, 40, 10, 38, '#ecfff8', { s: 9 }),
+    motion('beacon', 88, 3, 34, 34, explored ? '#ffe88a' : '#ff5a4a', { c2: '#fff4e0', s: 1 }), motion('glow', 48, 54, 34, 34, explored ? '#ffe08a' : '#6ff0ff', { s: 13 }),
+    motion('fish', 10, 22, 280, 24, '#f08a3a', { c2: '#fff0dc', s: 3, z: 2 }), motion('fish', 190, 88, 100, 18, '#f0c040', { c2: '#fff4c0', s: 1 }),
+    motion('crab', 180, B, 70, 1, '#e8603a', { s: 5, z: 2 }),
+  )
   if (!explored) return
   for (const [x, y, r] of [[48, 54, 25], [164, 54, 25], [258, 58, 26], [104, B - 40, 32], [143, 6, 24]] as const) p.glow(x, y, r, r, rgb('#ffe08a'), 0.3)
-  p.glow(88, 2, 14, 10, rgb('#fff0b0'), 0.6, true)
 }

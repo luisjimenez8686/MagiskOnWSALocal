@@ -10,7 +10,7 @@ import { createCanvas, ctx2d } from './sprites/pixelArt'
  * resto de `Motion`: salen de fórmulas del tiempo y no reservan memoria por fotograma.
  */
 export type CastKind =
-  | 'flit' | 'moth' | 'dragonfly' | 'jelly' | 'ammonite' | 'crab' | 'tumble' | 'eyes' | 'hatch' | 'fan' | 'cups' | 'vane' | 'beacon'
+  | 'flit' | 'moth' | 'dragonfly' | 'jelly' | 'ammonite' | 'crab' | 'tumble' | 'eyes' | 'hatch' | 'fan' | 'cups' | 'vane' | 'beacon' | 'zap'
 
 const TAU = Math.PI * 2
 const INK = '#1f1a2b'
@@ -357,6 +357,40 @@ export function drawCast(ctx: CanvasRenderingContext2D, m: Motion, x: number, ti
       ctx.fillRect(x - d * l - 2, y - 4, 5, 10)
       ctx.fillStyle = m.c
       ctx.fillRect(x - d * l - 1, y - 3, 3, 8)
+      break
+    }
+    case 'zap': {
+      // Cortocircuito: ráfaga de arcos y un reguero de chispas que caen al suelo (`h` px).
+      const c = (time + s * 0.71) % 4.3
+      if (c < 0.42) {
+        const f = Math.floor(c * 24)
+        if (f % 3 !== 2) {
+          ctx.globalAlpha = A * 0.75
+          ctx.drawImage(halo(m.c2), x - 15, y - 15, 31, 31)
+          ctx.globalAlpha = A
+          for (let r = 0; r < 4; r++) {
+            let px = x
+            let py = y
+            ctx.fillStyle = r % 2 ? m.c : '#ffffff'
+            for (let i = 0; i < 5; i++) {
+              px += Math.round(Math.cos(r * 1.6 + f * 1.9 + i * 1.3) * 1.7)
+              py += Math.round(Math.sin(r * 1.6 + f * 2.3 + i) * 1.7)
+              ctx.fillRect(px, py, 1, 1)
+            }
+          }
+          ctx.fillStyle = '#ffffff'
+          ctx.fillRect(x - 1, y - 1, 3, 3)
+        }
+      }
+      if (c < 1.3) for (let i = 0; i < 9; i++) {
+        const q = c - i * 0.03
+        if (q < 0) continue
+        const py = y + q * q * 150 - (i % 4) * 14 * q
+        if (py > y + h) continue
+        ctx.globalAlpha = A * (1 - q / 1.3)
+        ctx.fillStyle = i % 3 === 0 ? '#ffffff' : m.c
+        ctx.fillRect(Math.round(x + (i - 4) * 9 * q), Math.round(py), 1, 1 + (i & 1))
+      }
       break
     }
     case 'beacon': {

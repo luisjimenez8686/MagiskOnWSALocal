@@ -4,8 +4,10 @@ import {
   AMBER, awning, ball, bar, barrel, board, cable, CONCRETE, crate, DARK_STEEL, dome, door, GLASS, LIT, OAK, pane, PINE, poly, post, rail, roof, RUST, STEEL, truss, wall, WHITE,
 } from '../art/build'
 import { limb, mass, rock, tuft } from '../art/nature'
-import { ramp, rgb, tone, type Painter, type Ramp } from '../art/Painter'
+import { hex, ramp, rgb, tone, type Painter, type Ramp } from '../art/Painter'
+import { motion } from '../Motion'
 import { B, BONE, DARK, flag, ivy, lantern, longBone, plant, skull, tall, type Mats } from './kit'
+import type { Stage } from './Stage'
 
 const BRICK = ramp('#a8644a')
 const RED = ramp('#b8443a')
@@ -43,7 +45,7 @@ function boarded(p: Painter, x: number, y: number, w: number, h: number): void {
 // ------------------------------------------------------------------ Base de investigación abandonada
 
 /** Una planta de 2,6 m, puerta doble de 2,1 m y ventanas a la altura de los ojos. */
-export function outpost(p: Painter, m: Mats, biome: PlayableBiomeId, explored: boolean): void {
+export function outpost(p: Stage, m: Mats, biome: PlayableBiomeId, explored: boolean): void {
   tall(p, m, 288, B, 88, 4)
   // Mástil de comunicaciones: sale por arriba de la franja.
   truss(p, 262, B, 262, -4, 17, 12, STEEL, 9)
@@ -80,7 +82,8 @@ export function outpost(p: Painter, m: Mats, biome: PlayableBiomeId, explored: b
   })
   p.end()
   wall(p, 184, 7, 210, 20, 'panel', WHITE, { size: 13, wear: RUST, wearAmount: 0.25 })
-  ball(p, 197, 13, 5, 5, DARK_STEEL, { l: -0.2, tex: (x, y) => ((x + y) % 3 === 0 ? 0.5 : 0), end: { ink: 0.4, shadow: 0 } })
+  ball(p, 197, 13, 5, 5, DARK_STEEL, { l: -0.2, end: { ink: 0.4, shadow: 0 } })
+  p.life.push(motion('fan', 197, 13, 4, 4, hex(WHITE[4]), { c2: hex(WHITE[2]) }))
   // Ventanas: la izquierda con persiana o tablones; la derecha rota.
   pane(p, 66, 48, 36, 26, { frame: STEEL, cols: 3, sill: true, lit: explored, broken: explored ? 0 : 0.35 })
   if (!explored) boarded(p, 66, 48, 36, 26)
@@ -117,6 +120,8 @@ export function outpost(p: Painter, m: Mats, biome: PlayableBiomeId, explored: b
   for (let y = 9; y < B; y += 6) p.rect(230, y, 8, 1, tone(STEEL, 0.4))
   cable(p, 58, 40, 118, 34, 9, rgb('#20202e'))
   cable(p, 164, 34, 262, 20, 12, rgb('#20202e'))
+  // El tendido hace corto junto a la puerta y el alero sigue goteando.
+  p.life.push(motion('zap', 166, 36, 7, B - 38, '#8fe8ff', { c2: '#3aa8ff', s: 2 }), motion('drip', 111, 30, 1, B - 33, '#bfe8f4', { s: 3 }), motion('drip', 214, 30, 1, B - 33, '#bfe8f4', { s: 5 }))
   // La naturaleza se cobra el edificio.
   for (let i = 0; i < 12; i++) ivy(p, 56 + i * 15 + hash(i, 3) * 7, 22, 12 + hash(i, 6) * (i % 3 === 0 ? 62 : 26), m.leaf, i + 40)
   for (let i = 0; i < 8; i++) ball(p, 58 + i * 25 + hash(i, 2) * 9, 21, 7, 3.2, m.plant === 'pine' || m.plant === 'salt' ? (m.cap ?? m.leaf) : m.leaf, { tex: (x, y) => (hash(x, y, 4) - 0.5) * 0.9, end: { ink: 0.4, shadow: 0.2 } })
@@ -136,13 +141,18 @@ export function outpost(p: Painter, m: Mats, biome: PlayableBiomeId, explored: b
   }
 }
 
-export function outpostLights(p: Painter, explored: boolean): void {
-  if (!explored) return
+export function outpostLights(p: Stage, explored: boolean): void {
+  p.life.push(motion('beacon', 262, 1, 26, 26, '#ff5a4a', { c2: '#ffe0d0', s: 2 }))
+  if (!explored) {
+    // Alguien se ha instalado entre las estanterías.
+    p.life.push(motion('eyes', 131, B - 25, 6, 1, '#c8ff7a', { c2: '#6ad83a', s: 2 }))
+    return
+  }
+  p.life.push(motion('smoke', 18, 18, 12, 26, '#8a8a94', { c2: '#6a6a78', s: 2 }), motion('glow', 112, B - 6, 30, 26, '#ffd27a', { s: 12 }))
   p.glow(84, 61, 34, 26, LAMP, 0.32)
   p.glow(200, 61, 34, 26, LAMP, 0.32)
   p.glow(131, B - 34, 26, 48, LAMP, 0.32)
   p.glow(112, B - 6, 16, 14, LAMP, 0.4)
-  p.glow(262, 0, 7, 7, rgb('#ff5a4a'), 0.7, true)
 }
 
 /** Antena parabólica de perfil, abierta hacia `dir`. */
@@ -164,7 +174,7 @@ function painted(p: Painter, x0: number, y0: number, x1: number, y1: number, w0:
   }
 }
 
-export function tower(p: Painter, m: Mats, explored: boolean): void {
+export function tower(p: Stage, m: Mats, explored: boolean): void {
   rock(p, 14, B + 2, 24, 27, m.strata?.[0] ?? m.rock, 5, { cap: m.cap })
   rock(p, 286, B + 2, 25, 32, m.strata?.[1] ?? m.rock, 9, { cap: m.cap })
   // Tramo superior, desplomado sobre el terreno por detrás de la caseta.
@@ -182,9 +192,10 @@ export function tower(p: Painter, m: Mats, explored: boolean): void {
   rail(p, 48, 76, 50, 15, STEEL, 9)
   bar(p, 100, 50, 98, 36, 1.4, STEEL)
   bar(p, 98, 37, 122, 46, 1.4, STEEL)
-  cable(p, 114, 55, 117, 72, 0, rgb('#20202e'))
-  ball(p, 117, 75, 5, 4, DARK_STEEL)
-  p.rect(113, 77, 9, 2, explored ? rgb('#fff2b0') : tone(GLASS, 0.1))
+  const lamp = p.part(null, 3.4, 5.2)
+  cable(lamp, 114, 55, 117, 72, 0, rgb('#20202e'))
+  ball(lamp, 117, 75, 5, 4, DARK_STEEL)
+  lamp.rect(113, 77, 9, 2, explored ? rgb('#fff2b0') : tone(GLASS, 0.1))
   for (const [x, e, s] of [[60, 30, 10], [106, 138, 16], [72, 66, 5]] as const) cable(p, x, 4, e, B - 6, s, rgb('#20202e'))
   // Caseta de transmisión: 2,4 m de alto.
   wall(p, 156, 34, 238, B + 1, 'brick', ramp('#b08468'), { size: 8, eave: 8, wear: CONCRETE, wearAmount: 0.42, dirt: 0.8, dirtRamp: m.turf, seed: 12 })
@@ -231,7 +242,13 @@ export function tower(p: Painter, m: Mats, explored: boolean): void {
   }
 }
 
-export function towerLights(p: Painter, explored: boolean): void {
+export function towerLights(p: Stage, explored: boolean): void {
+  p.life.push(
+    motion('zap', 226, B - 36, 7, 30, '#ffe08a', { c2: '#ff9a2a', s: 1 }), motion('zap', 209, B - 14, 7, 12, '#8fe8ff', { c2: '#3aa8ff', s: 4 }),
+    motion('beacon', 242, B - 51, 24, 24, '#ff5a4a', { c2: '#ffe0d0', s: 3 }), motion('beacon', 84, 2, 24, 24, '#ff5a4a', { c2: '#ffe0d0', s: 6 }),
+  )
+  if (p.wet) p.life.push(motion('fish', 20, 60, 180, 30, '#d8ecd0', { c2: '#ffffff', s: 4 }))
+  else p.life.push(motion('bird', 10, 14, 150, 8, '#3a3448', { s: 5 }))
   if (!explored) return
   p.glow(218, 60, 28, 24, LAMP, 0.32)
   p.glow(166, B - 36, 16, 44, LAMP, 0.3)
@@ -254,7 +271,7 @@ function solar(p: Painter, x: number, y: number): void {
   })
 }
 
-export function station(p: Painter, m: Mats, explored: boolean): void {
+export function station(p: Stage, m: Mats, explored: boolean): void {
   rock(p, 288, B + 2, 24, 22, m.strata?.[0] ?? m.rock, 5, { cap: m.cap })
   tall(p, m, 292, B, 70, 8)
   // Mástil de instrumentos arriostrado: veleta y anemómetro de cazoletas.
@@ -263,10 +280,9 @@ export function station(p: Painter, m: Mats, explored: boolean): void {
   bar(p, 232, 14, 264, 14, 1.6, STEEL)
   for (const [x, c] of [[233, RED], [263, WHITE]] as const) {
     bar(p, x, 14, x, 6, 1.4, STEEL)
-    bar(p, x - 6, 5, x + 6, 5, 1, STEEL, { ink: 0.4, shadow: 0 })
-    for (const k of [-6, 0, 6] as const) ball(p, x + k, 5, 2.6, 2.6, c)
+    p.life.push(motion('cups', x, 5, 6, 5, hex(c[4]), { c2: hex(c[2]), s: x % 5 }))
   }
-  poly(p, [[240, 24], [258, 24], [265, 19], [265, 30], [258, 26], [240, 26], [236, 29], [232, 25], [236, 21]], AMBER, { l: 0.35 })
+  p.life.push(motion('vane', 249, 25, 10, 8, hex(AMBER[4]), { c2: hex(AMBER[2]), s: 2 }), motion('sparkle', 116, 2, 84, 14, '#dff4ff', { s: 4 }), motion('sparkle', 68, 0, 28, 12, '#ffffff', { s: 8 }))
   // Cabina de 2,3 m sobre pilotes regulables.
   for (const x of [58, 98, 146, 192] as const) {
     post(p, x, B - 13, B, 4, STEEL)
@@ -316,11 +332,12 @@ export function station(p: Painter, m: Mats, explored: boolean): void {
   barrel(p, 222, B - 17, 11, 17, STEEL)
   barrel(p, 268, B + 1, 11, 34, RED, { hoops: WHITE })
   if (explored) {
-    ball(p, 282, 32, 17, 20, ramp('#f4ead0', 0.9, '#8a7ab0', '#ffffff'), { gloss: 1 })
-    poly(p, [[279, 52], [285, 52], [283, 56], [281, 56]], ramp('#f4ead0'))
-    cable(p, 282, 56, 276, 86, 3, ROPE)
-    crate(p, 276, 96, 12, 10, RED, 3)
-    cable(p, 276, 96, 268, B - 32, 2, ROPE)
+    const probe = p.part(B - 32, 5, 2.7)
+    ball(probe, 282, 32, 17, 20, ramp('#f4ead0', 0.9, '#8a7ab0', '#ffffff'), { gloss: 1 })
+    poly(probe, [[279, 52], [285, 52], [283, 56], [281, 56]], ramp('#f4ead0'))
+    cable(probe, 282, 56, 276, 86, 3, ROPE)
+    crate(probe, 276, 96, 12, 10, RED, 3)
+    cable(probe, 276, 96, 268, B - 32, 2, ROPE)
   } else {
     p.begin()
     p.area(256, B - 11, 299, B + 1, (x, y) => (Math.hypot((x - 280) / 19, (y - B) / 10) + (p.noise(x, y, 7, 3) - 0.5) * 0.4 < 1 ? tone(ramp('#e0d2b0'), p.relief(x, y, 7, 5) * 2 + 0.1) : null))
@@ -330,8 +347,10 @@ export function station(p: Painter, m: Mats, explored: boolean): void {
   if (explored) flag(p, 236, B)
 }
 
-export function stationLights(p: Painter, explored: boolean): void {
-  p.glow(248, 3, 6, 6, rgb('#ff5a4a'), 0.6, true)
+export function stationLights(p: Stage, explored: boolean): void {
+  p.life.push(motion('beacon', 248, 4, 24, 24, '#ff5a4a', { c2: '#ffe0d0', s: 1 }))
+  // La consola sigue parpadeando tras el cristal.
+  p.life.push(motion('glow', 177, 55, 38, 28, explored ? '#ffd27a' : '#6fe0ff', { s: 13 }))
   if (!explored) return
   p.glow(79, 55, 32, 26, LAMP, 0.3)
   p.glow(177, 55, 30, 26, LAMP, 0.3)
@@ -350,7 +369,7 @@ function ladder(p: Painter, x0: number, y0: number, x1: number, y1: number): voi
   }
 }
 
-export function pit(p: Painter, m: Mats, explored: boolean): void {
+export function pit(p: Stage, m: Mats, explored: boolean): void {
   const S = m.strata ?? [m.soil, m.rock, ramp('#a8825a'), m.soil, ramp('#8a6a4a')]
   // Tajo de la excavación: tres bancos que suben hacia la derecha.
   const bank = (x: number, k: number): number => (p.noise(x, k, 9, 4) - 0.5) * 3
@@ -385,13 +404,18 @@ export function pit(p: Painter, m: Mats, explored: boolean): void {
   // Trípode con polipasto que iza una vértebra.
   for (const [x, l] of [[126, 0.3], [160, -0.3], [186, 0]] as const) limb(p, [[156, 5], [x, 104 - l * 6]], 3.6, 4, PINE, x, { bark: 0.4 })
   ball(p, 156, 6, 4, 4, DARK_STEEL)
-  cable(p, 156, 9, 156, 70, 0, ROPE)
+  const load = p.part(null, 4, 4.4)
+  cable(load, 156, 9, 156, 70, 0, ROPE)
   for (const s of [-1, 1] as const) {
-    cable(p, 156, 68, 156 + s * 9, 77, 0, ROPE)
-    limb(p, [[156 + s * 5, 80], [156 + s * 15, 75]], 5, 2, BONE, 3, { bark: 0.15 })
+    cable(load, 156, 68, 156 + s * 9, 77, 0, ROPE)
+    limb(load, [[156 + s * 5, 80], [156 + s * 15, 75]], 5, 2, BONE, 3, { bark: 0.15 })
   }
-  limb(p, [[156, 78], [155, 68]], 4, 2.4, BONE, 5, { bark: 0.15 })
-  ball(p, 156, 82, 9, 7, BONE, { tex: (x, y) => (Math.hypot(x - 156, y - 80) < 2 ? -1.6 : (p.noise(x, y, 3, 6) - 0.5) * 0.5) })
+  limb(load, [[156, 78], [155, 68]], 4, 2.4, BONE, 5, { bark: 0.15 })
+  ball(load, 156, 82, 9, 7, BONE, { tex: (x, y) => (Math.hypot(x - 156, y - 80) < 2 ? -1.6 : (p.noise(x, y, 3, 6) - 0.5) * 0.5) })
+  // Hilos de arena que se escurren de los bancos y polvo de la excavación.
+  const grit = hex((S[1] ?? m.soil)[5])
+  if (p.wet) p.life.push(motion('bubbles', 96, 100, 110, 80, '#ecfff8', { s: 3 }), motion('fish', 40, 36, 220, 40, '#f0c040', { c2: '#fff4c0', s: 5 }))
+  else p.life.push(motion('fall', 92, 62, 3, 38, grit, { c2: grit, s: 3 }), motion('fall', 196, 58, 2, 44, grit, { c2: grit, s: 7 }), motion('dust', 110, 98, 130, 10, hex((S[1] ?? m.soil)[6]), { s: 4 }), motion('dust', 130, 14, 120, 6, hex((S[0] ?? m.soil)[6]), { s: 8 }))
   ladder(p, 212, 104, 206, 52)
   // Cráneo de 1,2 m en el frente… o su hueco y la caja con el molde de yeso.
   if (!explored) skull(p, 44, B + 1, 58, -1)
@@ -417,7 +441,9 @@ export function pit(p: Painter, m: Mats, explored: boolean): void {
   }
 }
 
-export function pitLights(p: Painter, explored: boolean): void {
-  if (explored) p.glow(82, B - 6, 32, 24, LAMP, 0.4)
+export function pitLights(p: Stage, explored: boolean): void {
+  if (!explored) return
+  p.glow(82, B - 6, 32, 24, LAMP, 0.4)
+  p.life.push(motion('glow', 82, B - 6, 50, 38, '#ffd27a', { s: 12 }))
 }
 

@@ -3,8 +3,10 @@ import { hash } from '../sprites/dino/Raster'
 import { ball, crate, OAK, PINE } from '../art/build'
 import { fissure, hanging, waterfall } from '../art/geo'
 import { limb, mass, rock } from '../art/nature'
+import { motion } from '../Motion'
 import { bayer, clamp, LX, LY, LZ, ramp, rgb, tone, type Painter, type Ramp } from '../art/Painter'
 import { B, flag, ivy, lantern, longBone, mound, plant, ribs, skull, tall, track, type Mats } from './kit'
+import type { Stage } from './Stage'
 
 const VOID = rgb('#0c0810')
 const HOT = rgb('#ff8a1e')
@@ -24,7 +26,7 @@ function inMouth(p: Painter, x: number, y: number): number {
   return Math.min(hw - Math.abs(x - MX - (1 - t) * 3), over > 0 ? -over : 99)
 }
 
-export function cave(p: Painter, m: Mats, biome: PlayableBiomeId, explored: boolean): void {
+export function cave(p: Stage, m: Mats, biome: PlayableBiomeId, explored: boolean): void {
   tall(p, m, 22, B, 84, 5)
   // Macizo: una cumbre sobre la boca y dos hombros.
   const top = (x: number): number =>
@@ -81,6 +83,12 @@ export function cave(p: Painter, m: Mats, biome: PlayableBiomeId, explored: bool
     const x = 108 + i * 14
     ivy(p, x, top(x) + 2 + (i % 3) * 3, 16 + hash(i, 9) * 22, m.leaf, i + 3)
   }
+  // La boca respira: goteo de los colmillos y aliento frío a ras de suelo (burbujas si está sumergida).
+  if (p.wet) p.life.push(motion('bubbles', MX - 26, B - 6, 52, 84, '#ecfff8', { s: 4 }), motion('fish', 20, 30, 260, 40, '#f0c040', { c2: '#fff4c0', s: 2 }))
+  else {
+    for (const [x, y] of [[MX - 21, 38], [MX - 2, 34], [MX + 19, 37]] as const) p.life.push(motion('drip', x, y, 1, B - 6 - y, m.plant === 'ash' || m.plant === 'glow' ? '#ffb45a' : '#bfe8f4', { s: x % 7 }))
+    p.life.push(motion('mist', MX - 48, B - 15, 96, 9, m.plant === 'ash' || m.plant === 'glow' ? '#d0a8a8' : '#dfeaf2', { s: 6 }))
+  }
   // Restos de comidas anteriores.
   ribs(p, 18, B + 1, 26, 5)
   skull(p, 92, B + 1, 27, -1)
@@ -96,19 +104,15 @@ export function cave(p: Painter, m: Mats, biome: PlayableBiomeId, explored: bool
   }
 }
 
-export function caveLights(p: Painter, m: Mats, explored: boolean): void {
+export function caveLights(p: Stage, m: Mats, explored: boolean): void {
   if (explored) {
     p.glow(149, B - 8, 36, 30, rgb('#ff9a3a'), 0.38)
     p.glow(178, B - 8, 24, 22, rgb('#ff9a3a'), 0.34)
     for (const x of [149, 178] as const) p.rect(x - 2, B - 8, 5, 6, rgb('#fff6c8'))
+    p.life.push(motion('glow', 149, B - 8, 58, 46, '#ff9a3a', { s: 11 }), motion('glow', 178, B - 8, 40, 36, '#ff9a3a', { s: 14 }))
   } else {
-    // Dos ojos que siguen al equipo desde la oscuridad.
-    for (const [x, s] of [[MX - 12, 1], [MX + 9, -1]] as const) {
-      p.glow(x, 58, 9, 7, rgb('#ff7a2a'), 0.45)
-      for (let i = -3; i <= 3; i++) for (let j = -2; j <= 1; j++) if (Math.abs(i) + Math.abs(j) * 1.8 < 4.2 && j >= -2 + (i * s > 0 ? 1 : 0)) p.put(x + i, 58 + j, rgb('#ffcf4a'))
-      p.rect(x, 56, 1, 4, rgb('#1a0a08'))
-      p.put(x - 1, 57, rgb('#fffbe0'))
-    }
+    // El dueño vigila desde la oscuridad.
+    p.life.push(motion('eyes', MX - 1, 58, 21, 12, '#ffcf4a', { c2: '#ff7a2a', s: 1 }))
   }
   if (m.plant === 'ash' || m.plant === 'glow') for (const [x, y, l] of [[72, 78, 26], [196, 34, 28], [236, 70, 30], [104, 32, 22]] as const) {
     p.glow(x + l / 2, y, l * 0.8, 11, HOT, 0.4)
@@ -135,7 +139,7 @@ function stick(p: Painter, i: number, a: number, k: number, seed: number, r: Ram
   limb(p, [[x - dx, y - dy], [x, y + (hash(i, seed + 2) - 0.5) * 4], [x + dx, y + dy]], 3.4 + hash(i, seed + 3) * 1.8, 2, r, i + seed, { bark: 0.6, end: { ink: 0.55, shadow: 0.3 } })
 }
 
-export function nest(p: Painter, m: Mats, explored: boolean): void {
+export function nest(p: Stage, m: Mats, explored: boolean): void {
   const woods = [m.bark, OAK, PINE] as const
   tall(p, m, 24, B, 104, 7)
   tall(p, m, 274, B, 96, 12)
@@ -167,6 +171,7 @@ export function nest(p: Painter, m: Mats, explored: boolean): void {
     // El del centro ya tiene picada la cáscara.
     for (const [x, y] of [[146, 58], [147, 59], [146, 60], [147, 61], [149, 62], [148, 63], [150, 64], [151, 63], [152, 65], [144, 60], [143, 61]] as const) p.put(x, y, rgb('#4a2e26'))
     p.rect(148, 60, 2, 2, rgb('#2a1a1a'))
+    p.life.push(motion('hatch', 149, 61, 5, 5, '#e08a3a', { c2: '#d8b078', s: 1 }))
   }
   for (let i = 0; i < 44; i++) stick(p, i, Math.PI * (-0.02 + (i / 44) * 1.04), 0.9 + (i % 3) * 0.06 + hash(i, 8) * 0.06, 47, woods[(i * 2) % 3] ?? OAK)
   // Plumas mudadas entre las ramas.
@@ -175,6 +180,9 @@ export function nest(p: Painter, m: Mats, explored: boolean): void {
     for (let k = 0; k < 11; k++) for (let w = -1; w <= 1; w++) if (Math.abs(w) < 1 + Math.sin((k / 11) * Math.PI)) p.put(x + k, y - k * 0.5 + w, tone(ramp(c), w < 0 ? 0.5 : w > 0 ? -0.4 : 0.1))
     p.end({ ink: 0.45, shadow: 0.2 })
   }
+  // Insectos que rondan la paja (o el banco de peces que la limpia).
+  if (p.wet) p.life.push(motion('fish', 30, 34, 240, 30, '#f08a3a', { c2: '#fff0dc', s: 3 }), motion('bubbles', 118, 62, 60, 56, '#ecfff8', { s: 7 }))
+  else p.life.push(motion('flit', 176, 34, 90, 40, '#ffc04a', { c2: '#fff4d0', s: 4, z: 2 }), motion('flit', 40, 50, 80, 36, '#e8f0ff', { c2: '#8ab8ff', s: 9, z: 2 }), motion('mist', 20, B - 12, 260, 8, '#eef4ea', { s: 5 }))
   ribs(p, 222, B, 20, 5)
   longBone(p, 60, B - 3, 82, B - 7, 4)
   plant(p, m, 14, B + 1, 18, 4)
@@ -187,10 +195,11 @@ export function nest(p: Painter, m: Mats, explored: boolean): void {
   }
 }
 
-export function nestLights(p: Painter, explored: boolean): void {
+export function nestLights(p: Stage, explored: boolean): void {
   if (!explored) return
   p.glow(118, B - 7, 34, 26, rgb('#ffb14a'), 0.5)
   p.rect(116, B - 9, 5, 6, rgb('#fff6c8'))
+  p.life.push(motion('glow', 118, B - 7, 54, 42, '#ffb14a', { s: 12 }))
 }
 
 // ------------------------------------------------------------------ Geoda de Ámbar Gigante
@@ -222,7 +231,7 @@ export function shard(p: Painter, x: number, y: number, len: number, w: number, 
 }
 
 /** Capa de roca: peñasco de 3 m partido por la mitad. */
-export function geodeRock(p: Painter, m: Mats): void {
+export function geodeRock(p: Stage, m: Mats): void {
   tall(p, m, 20, B, 78, 9)
   rock(p, 268, B + 1, 34, 52, m.strata?.[1] ?? m.rock, 23, { cap: m.cap, facet: 12 })
   rock(p, 36, B + 1, 30, 34, m.strata?.[2] ?? m.rock, 27, { cap: m.cap, facet: 10 })
@@ -269,7 +278,7 @@ export function geodeGem(p: Painter, explored: boolean): void {
   for (let i = 0; i < 16; i++) shard(p, 26 + hash(i, 6) * 250, B + 1, 5 + hash(i, 8) * 7, 4, -Math.PI / 2 + (hash(i, 9) - 0.5), i % 3 ? GOLD : HONEY)
 }
 
-export function geodeFront(p: Painter, m: Mats, explored: boolean): void {
+export function geodeFront(p: Stage, m: Mats, explored: boolean): void {
   plant(p, m, 48, B + 1, 16, 5)
   plant(p, m, 286, B + 1, 18, 10)
   if (explored) flag(p, 262, B - 44)
@@ -314,9 +323,15 @@ function chick(p: Painter, x: number, y: number): void {
   p.end({ ink: 0.35, shadow: 0.12 })
 }
 
-export function geodeLights(p: Painter, explored: boolean, night: boolean): void {
+export function geodeLights(p: Stage, explored: boolean, night: boolean): void {
   p.glow(GX, GY + 6, 80, 52, rgb('#ffb52e'), night ? 0.2 : 0.12)
-  for (const [x, y] of [[100, 40], [196, 34], [212, 84], [92, 82], [150, 20]] as const) {
+  // La luz late dentro del ámbar, la drusa destella y se desprende polvo dorado.
+  p.life.push(
+    motion('glow', GX, GY + 6, 128, 92, '#ffb52e', { s: 3 }), motion('glow', GX, GY + 8, 62, 48, '#fff0a0', { s: 4 }),
+    motion('sparkle', GX - 84, 16, 168, 92, '#fff6c8', { s: 2 }), motion('sparkle', 54, B - 40, 200, 36, '#ffe08a', { s: 9 }),
+    motion(p.wet ? 'bubbles' : 'ember', GX - 66, GY + 38, 132, 66, p.wet ? '#fff0c0' : '#ffd27a', { c2: '#fff8dc', s: 5 }),
+  )
+  for (const [x, y] of [[100, 40], [212, 84], [150, 20]] as const) {
     p.put(x, y, rgb('#ffffff'))
     for (const k of [-2, -1, 1, 2] as const) {
       p.put(x + k, y, rgb('#fff6c8'), 0.75 - Math.abs(k) * 0.25)

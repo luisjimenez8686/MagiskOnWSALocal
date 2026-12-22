@@ -332,7 +332,7 @@ export class Painter {
       const l = (r * 0.3 + g * 0.55 + b * 0.15) * (1 - sat)
       return hex([((r * sat + l) * mr + ar) * k + to[0] * haze, ((g * sat + l) * mg + ag) * k + to[1] * haze, ((b * sat + l) * mb + ab) * k + to[2] * haze])
     }
-    this.life = this.life.map((m) => (m.k === 'glow' || m.k === 'ember' || m.k === 'spark' ? m : { ...m, c: dye(m.c), c2: dye(m.c2) }))
+    this.life = this.life.map((m) => (m.k === 'glow' || m.k === 'ember' || m.k === 'spark' || m.k === 'moth' || m.k === 'eyes' || m.k === 'beacon' || m.k === 'zap' ? m : { ...m, c: dye(m.c), c2: dye(m.c2) }))
     for (let i = 0; i < d.length; i += 4) {
       if (!d[i + 3]) continue
       const r = d[i] ?? 0

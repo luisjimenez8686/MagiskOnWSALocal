@@ -5,7 +5,9 @@ import { AMBER, ball, bar, poly, post, STEEL } from '../art/build'
 import { anemone, branchCoral, cycad, fanCoral, fernBush, horsetail, kelp, mushroom, scaleTree, snag, treeFern, tubes } from '../art/flora'
 import { crystals } from '../art/geo'
 import { conifer, limb, tuft } from '../art/nature'
-import { clamp, ramp, rgb, tone, type Painter, type Ramp } from '../art/Painter'
+import { clamp, hex, ramp, rgb, tone, type Painter, type Ramp } from '../art/Painter'
+import { motion } from '../Motion'
+import type { Stage } from './Stage'
 
 /** Lienzo de los destinos. La escala es la del equipo: 35 px por metro (una persona de 1,75 m = 62 px). */
 export const W = DESTINATION.width
@@ -63,11 +65,13 @@ const CYAN = ramp('#2fc9de', 1, '#0a3a5e', '#f0ffff')
 const SALT_ROSE = ramp('#eeb0c8', 1, '#7a3f90', '#ffffff')
 
 /** Mata baja propia del bioma. `s` ≈ alto en px. */
-export function plant(p: Painter, m: Mats, x: number, base: number, s: number, seed: number): void {
+export function plant(st: Stage, m: Mats, x: number, base: number, s: number, seed: number): void {
+  // Lo rígido (sal) va con el decorado; lo demás se mece.
+  const p = m.plant === 'salt' ? st : st.front
   switch (m.plant) {
     case 'reef':
-      if (seed % 3 === 0) branchCoral(p, x, base, s, seed % 2 ? PINK : CORAL_O, TIP, seed)
-      else if (seed % 3 === 1) tubes(p, x, base, s, PURPLE, seed)
+      if (seed % 3 === 0) branchCoral(st, x, base, s, seed % 2 ? PINK : CORAL_O, TIP, seed)
+      else if (seed % 3 === 1) tubes(st, x, base, s, PURPLE, seed)
       else anemone(p, x, base, s * 0.6, PINK, TIP, seed)
       break
     case 'glow':
@@ -94,7 +98,8 @@ export function plant(p: Painter, m: Mats, x: number, base: number, s: number, s
 }
 
 /** Planta alta que enmarca el destino. */
-export function tall(p: Painter, m: Mats, x: number, base: number, h: number, seed: number): void {
+export function tall(st: Stage, m: Mats, x: number, base: number, h: number, seed: number): void {
+  const p = m.plant === 'salt' || m.plant === 'dry' || m.plant === 'ash' ? st : st.back
   switch (m.plant) {
     case 'reef':
       kelp(p, x, base, h, m.leaf, seed)
@@ -126,7 +131,8 @@ export function tall(p: Painter, m: Mats, x: number, base: number, h: number, se
 }
 
 /** Hiedra (o alga) que cuelga por una fachada: tallo con hojas alternas. */
-export function ivy(p: Painter, x: number, y: number, len: number, r: Ramp, seed: number): void {
+export function ivy(st: Stage, x: number, y: number, len: number, r: Ramp, seed: number): void {
+  const p = st.hang
   p.begin()
   let px = x
   for (let k = 0; k < len; k++) {
@@ -148,9 +154,7 @@ export function ivy(p: Painter, x: number, y: number, len: number, r: Ramp, seed
 export function flag(p: Painter, x: number, base: number): void {
   post(p, x, base - 38, base, 2, STEEL)
   ball(p, x, base - 39, 1.6, 1.6, AMBER)
-  poly(p, [[x + 2, base - 37], [x + 25, base - 31], [x + 2, base - 23]], (px, py) => tone(AMBER, 0.35 - (px - x) * 0.02 + Math.sin((px - x) * 0.5) * 0.35 - (py - base + 32) * 0.03), { end: { ink: 0.55, shadow: 0.15 } })
-  // Huella en negativo.
-  for (const [dx, dy] of [[7, -31], [8, -31], [9, -31], [6, -33], [8, -34], [10, -33], [7, -30], [9, -30]] as const) p.put(x + dx, base + dy, rgb('#6a2a10'))
+  p.life.push(motion('flag', x + 2, base - 37, 23, 14, hex(AMBER[4]), { c2: hex(AMBER[2]), s: 1 }))
 }
 
 /** Fémur o hueso largo con cabezas articulares. */
