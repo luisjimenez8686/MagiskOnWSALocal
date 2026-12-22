@@ -1,4 +1,4 @@
-import { t, type TranslationKey } from '../i18n'
+import { t } from '../i18n'
 import type { BiomeId } from './world/biomes'
 
 /**
@@ -80,8 +80,8 @@ export function livesIn(s: SpeciesDef, biome: BiomeId): boolean {
 }
 
 function def(d: Omit<SpeciesDef, 'name' | 'fact'>): SpeciesDef {
-  const nameKey = `species.${d.id}.name` as TranslationKey
-  const factKey = `species.${d.id}.fact` as TranslationKey
+  const nameKey = `species.${d.id}.name` as const
+  const factKey = `species.${d.id}.fact` as const
   return {
     ...d,
     get name() { return t(nameKey) },
@@ -222,12 +222,12 @@ export function rarityMarksOn(): boolean {
 }
 
 export function rarityName(r: Rarity): string {
-  const name = t(`rarity.${r}` as TranslationKey)
+  const name = t(`rarity.${r}`)
   return rarityMarks ? `${RARITY_MARK[r]} ${name}` : name
 }
 
 export function dietName(d: Diet): string {
-  return t(`diet.${d}` as TranslationKey)
+  return t(`diet.${d}`)
 }
 
 export const RARITY_COLOR: Readonly<Record<Rarity, string>> = {
@@ -299,7 +299,7 @@ export function isRivalCarnivore(id: SpeciesId): boolean {
 }
 
 export function temperamentName(t0: Temperament): string {
-  return t(`temperament.${t0}` as TranslationKey)
+  return t(`temperament.${t0}`)
 }
 
 // ---------------------------------------------------------------- ficha paleontológica (Fase 2)
@@ -331,12 +331,12 @@ export const PALEO: Readonly<Record<SpeciesId, readonly [Period, number]>> = {
 }
 
 export function periodName(p: Period): string {
-  return t(`period.${p}` as TranslationKey)
+  return t(`period.${p}`)
 }
 
 /** Segundo dato curioso de la ficha. */
 export function speciesFact2(id: SpeciesId): string {
-  return t(`species.${id}.fact2` as TranslationKey)
+  return t(`species.${id}.fact2`)
 }
 
 const SAUROPODS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['brachiosaurus', 'diplodocus', 'apatosaurus', 'amargasaurus', 'dreadnoughtus', 'argentinosaurus'])

@@ -1,4 +1,4 @@
-import { t, type TranslationKey } from '../i18n'
+import { t } from '../i18n'
 import { SANCTUARY } from '../game/config'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
@@ -130,7 +130,7 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
     }
     const pen = Math.round(park.weatherPenalty)
     weatherLine.hidden = !world.weather.enabled || pen === 0
-    setText(weatherLine, t('ui.sanct.weatherNow', { w: t(`weather.${kind}.name` as TranslationKey), n: pen }))
+    setText(weatherLine, t('ui.sanct.weatherNow', { w: t(`weather.${kind}.name`), n: pen }))
     weatherLine.classList.toggle('tb-warn', pen > 0)
     const rail = world.monorail
     if (world.hasMonorail) {

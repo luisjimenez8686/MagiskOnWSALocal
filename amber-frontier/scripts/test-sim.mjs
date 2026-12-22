@@ -3,6 +3,7 @@
 //   3. simulación acelerada de 12 h sin NaN ni desbordamientos   4. 0 emojis en la interfaz
 //   5. 0 fugas de DOM en src/game/   6. Steamworks: 45 logros únicos y estadísticas válidas
 //   7. lógica de la Fase 6 (búsqueda, vista previa, marcos, música)
+//   8. textos con clave numérica o de catálogo: las que TypeScript no puede comprobar
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -31,6 +32,7 @@ const ENTRY = '\0sim-entry'
 const MODULES = [
   'src/game/GameWorld', 'src/game/SaveSystem', 'src/game/config', 'src/game/speciesCatalog', 'src/game/speciesQuery', 'src/game/SavePreview',
   'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/game/audio/ProceduralLofi', 'shared/ipc',
+  'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -250,6 +252,27 @@ section('7. Búsqueda, vista previa, marcos y música')
   }
   const prog = m.MUSIC_SCENES.map((s) => JSON.stringify(m.SCENE_SCORES[s].progressions))
   check('cuatro progresiones distintas', new Set(prog).size === 4)
+}
+
+// ---------------------------------------------------------------- 8. textos dinámicos
+section('8. Textos con clave numérica o de catálogo (5 idiomas)')
+{
+  const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
+  const families = {
+    'niveles del parque': upTo(m.PARK.maxParkLevel, (n) => `parkLevel.${n}`),
+    'capítulos de la Crónica': upTo(m.CHAPTERS, (n) => [`chronicle.ch${n}.title`, `chronicle.ch${n}.text`, ...(n > 1 ? [`chronicle.req.${n}`] : [])]).flat(),
+    'notas de la Crónica': upTo(m.NOTES, (n) => `chronicle.note${n}`),
+    'paletas': upTo(m.TOTAL_PALETTES, (n) => `palette.${n - 1}`),
+    'piezas de equipo': m.GEAR_SLOTS.flatMap((s) => upTo(m.SPECIALIST.maxGearTier, (n) => `piece.${s}.${n}`)),
+    'diálogos': m.SPECIALIST_IDS.flatMap((s) => upTo(6, (n) => `banter.${s}.${n}`)),
+    'objetos únicos': m.UNIQUE_DEFS.flatMap((d) => [`unique.${d.id}.name`, `unique.${d.id}.text`]),
+    'muestras': m.SAMPLE_KINDS.map((k) => `sample.${k}`),
+    'esqueletos': m.SKELETON_IDS.map((k) => `skeleton.bonus.${m.SKELETON_BONUS[k]}`),
+  }
+  for (const [name, keys] of Object.entries(families)) {
+    const missing = m.LOCALES.flatMap((l) => keys.filter((k) => !m.tIn(l, k)).map((k) => `${l}:${k}`))
+    check(`${name} con texto (${keys.length})`, keys.length > 0 && missing.length === 0, missing.slice(0, 6).join(', '))
+  }
 }
 
 console.log(`\n${passed} comprobaciones correctas, ${failed} fallidas`)

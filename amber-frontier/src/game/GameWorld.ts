@@ -825,7 +825,7 @@ export class GameWorld {
   private handleWorld(list: readonly WorldEventOutcome[]): void {
     for (const o of list) {
       if (o.type === 'worldStart') {
-        this.toasts.push(t(`world.${o.kind}.name` as TranslationKey), t(`world.${o.kind}.start` as TranslationKey), '#38bdf8', 5)
+        this.toasts.push(t(`world.${o.kind}.name`), t(`world.${o.kind}.start`), '#38bdf8', 5)
         this.events.push({ type: 'track' })
         continue
       }
@@ -990,7 +990,7 @@ export class GameWorld {
           break
         }
         case 'ultimate': {
-          this.toasts.push(t(`ult.${o.id}.name` as TranslationKey), t(`ult.${o.id}.text` as TranslationKey), SPECIALIST_COLOR[o.id], 3)
+          this.toasts.push(t(`ult.${o.id}.name`), t(`ult.${o.id}.text`), SPECIALIST_COLOR[o.id], 3)
           if (show) {
             this.particles.goldenAura(o.x, GROUND_Y - 30, 30, 16)
             this.shake.shake('light')
@@ -1015,9 +1015,9 @@ export class GameWorld {
           }
           break
         case 'combo':
-          this.toasts.push(t(`combo.${o.combo}` as TranslationKey), t('toast.comboText', { a: t(`spec.${o.a}.name` as TranslationKey), b: t(`spec.${o.b}.name` as TranslationKey) }), '#f0abfc', 4)
+          this.toasts.push(t(`combo.${o.combo}`), t('toast.comboText', { a: t(`spec.${o.a}.name`), b: t(`spec.${o.b}.name`) }), '#f0abfc', 4)
           if (show) {
-            this.floats.spawn(t(`combo.${o.combo}` as TranslationKey), o.x, GROUND_Y - 104, '#f0abfc', true)
+            this.floats.spawn(t(`combo.${o.combo}`), o.x, GROUND_Y - 104, '#f0abfc', true)
             this.particles.goldenAura(o.x, GROUND_Y - 30, 40, 22)
             this.shake.shake('medium')
           }
@@ -1345,7 +1345,7 @@ export class GameWorld {
 
   private sealMorph(id: SpeciesId, morph: MorphId): void {
     const isNew = this.album.morph(id, SPECIAL_MORPHS.indexOf(morph))
-    this.toasts.push(t(isNew ? 'toast.morphNew' : 'toast.morph'), t('toast.morphText', { name: SPECIES[id].name, morph: t(`morph.${morph}` as TranslationKey) }), '#f0abfc', 6)
+    this.toasts.push(t(isNew ? 'toast.morphNew' : 'toast.morph'), t('toast.morphText', { name: SPECIES[id].name, morph: t(`morph.${morph}`) }), '#f0abfc', 6)
   }
 
   private welcomeMorph(id: SpeciesId, morph: MorphId, baby: boolean): void {
@@ -1410,7 +1410,7 @@ export class GameWorld {
   private onWeatherChange(): void {
     this.applyWeatherFx()
     const k = this.weather.kind
-    this.toasts.push(t(`weather.${k}.name` as TranslationKey), t(`weather.${k}.fx` as TranslationKey), WEATHER_COLOR[k], 6)
+    this.toasts.push(t(`weather.${k}.name`), t(`weather.${k}.fx`), WEATHER_COLOR[k], 6)
   }
 
   /** Recalcula los efectos combinados (clima + atlas) y los aplica a la escuadra y la expedición. */
@@ -1585,7 +1585,7 @@ export class GameWorld {
     if (!this.atlas.decide(d)) return false
     this.chronicleComplete = true
     this.applyWeatherFx()
-    this.toasts.push(t('toast.chronicleDone'), t(`chronicle.decision.${d}.name` as TranslationKey), '#f0abfc', 8)
+    this.toasts.push(t('toast.chronicleDone'), t(`chronicle.decision.${d}.name`), '#f0abfc', 8)
     this.events.push({ type: 'complete' })
     this.events.push({ type: 'progressChanged' })
     return true
@@ -1599,7 +1599,7 @@ export class GameWorld {
     this.levelTime = 0
     if (this.expedition.biome !== sec.biome) this.setBiome(sec.biome)
     this.applyWeatherFx()
-    this.toasts.push(sectorCodeText(code), t(`sector.mod.${sec.mod}` as TranslationKey), '#67e8f9', 6)
+    this.toasts.push(sectorCodeText(code), t(`sector.mod.${sec.mod}`), '#67e8f9', 6)
     this.events.push({ type: 'progressChanged' })
     return 'ok'
   }
@@ -1646,7 +1646,7 @@ export class GameWorld {
     const v = this.researchNow()
     if (v && v.ready && this.researchToasted !== eg.research.step) {
       this.researchToasted = eg.research.step
-      this.toasts.push(t('toast.researchReady'), t(`research.${v.id}.title` as TranslationKey), '#f0abfc', 6)
+      this.toasts.push(t('toast.researchReady'), t(`research.${v.id}.title`), '#f0abfc', 6)
       this.events.push({ type: 'progressChanged' })
     }
     // (32) Archivo de Récords Históricos.
@@ -1733,7 +1733,7 @@ export class GameWorld {
   }
 
   weeklyModsText(): string {
-    return this.weekly.mods.map((m) => t(`weekly.mod.${m}` as TranslationKey)).join(' + ')
+    return this.weekly.mods.map((m) => t(`weekly.mod.${m}`)).join(' + ')
   }
 
   startWeekly(): boolean {
@@ -1858,11 +1858,11 @@ export class GameWorld {
   sectorShareText(code: number): string {
     const sec = seededSector(code)
     const r = this.sectorRecord(code)
-    if (!r) return t('ui.sector.shareNew', { code: sectorCodeText(code), biome: BIOMES[sec.biome].name, mod: t(`sector.mod.${sec.mod}` as TranslationKey) })
+    if (!r) return t('ui.sector.shareNew', { code: sectorCodeText(code), biome: BIOMES[sec.biome].name, mod: t(`sector.mod.${sec.mod}`) })
     return t('ui.sector.share', {
       code: sectorCodeText(code),
       biome: BIOMES[sec.biome].name,
-      mod: t(`sector.mod.${sec.mod}` as TranslationKey),
+      mod: t(`sector.mod.${sec.mod}`),
       level: r.level,
       time: r.best > 0 ? clock(r.best) : '—',
     })
@@ -1894,7 +1894,7 @@ export class GameWorld {
       case 'catalyst': shop.catalysts++; break
     }
     if (item === 'statue' || item === 'arch' || item === 'lanterns') this.park.markRosterDirty()
-    this.toasts.push(t('toast.shopBought'), t(`shop.${item}.name` as TranslationKey), '#fbbf24', 4)
+    this.toasts.push(t('toast.shopBought'), t(`shop.${item}.name`), '#fbbf24', 4)
     this.events.push({ type: 'progressChanged' })
     return 'ok'
   }
@@ -1927,8 +1927,8 @@ export class GameWorld {
     if (this.rng() >= chance * (1 + this.fx.luck)) return
     const d = this.lab.dropPiece()
     if (!d) return
-    const name = t(`skeleton.${d.skeleton}` as TranslationKey)
-    const piece = t(`skeleton.piece.${d.piece}` as TranslationKey)
+    const name = t(`skeleton.${d.skeleton}`)
+    const piece = t(`skeleton.piece.${d.piece}`)
     if (d.complete) {
       this.toasts.push(t('toast.skeletonDone', { name }), t(`skeleton.bonus.${SKELETON_BONUS_KEY[d.skeleton]}` as TranslationKey, { n: Math.round(LAB.skeletonBonus * 100) }), '#fde68a', 8)
       this.events.push({ type: 'complete' })
@@ -1948,9 +1948,9 @@ export class GameWorld {
     if (this.rng() >= chance * (1 + this.fx.luck)) return
     const id = this.lab.dropInclusion()
     if (!id) return
-    this.toasts.push(t('toast.inclusion', { n: this.lab.inclusionCount, max: INCLUSION_IDS.length }), t(`inclusion.${id}` as TranslationKey), '#f59e0b', 6)
+    this.toasts.push(t('toast.inclusion', { n: this.lab.inclusionCount, max: INCLUSION_IDS.length }), t(`inclusion.${id}`), '#f59e0b', 6)
     if (show) {
-      this.floats.spawn(t(`inclusion.${id}` as TranslationKey), x, GROUND_Y - 80, '#fbbf24', true)
+      this.floats.spawn(t(`inclusion.${id}`), x, GROUND_Y - 80, '#fbbf24', true)
       this.particles.goldenAura(x, GROUND_Y - 14, 18, 10)
     }
     this.applyWeatherFx()
@@ -2046,7 +2046,7 @@ export class GameWorld {
     this.park.nightAppealMult = fest === 'nightSafari' ? 1 + SANCTUARY.festivalNight : 1
     if (fest && ps.festivalSeen !== fest) {
       ps.festivalSeen = fest
-      this.toasts.push(t(`festival.${fest}.name` as TranslationKey), t(`festival.${fest}.fx` as TranslationKey), '#f9a8d4', 7)
+      this.toasts.push(t(`festival.${fest}.name`), t(`festival.${fest}.fx`), '#f9a8d4', 7)
     }
     const c = this.commentCtx
     c.museum = this.lab.completeCount
@@ -2148,7 +2148,7 @@ export class GameWorld {
     const boosting = lab.state.boostLeft > 0
     const r = lab.second(this.focused)
     if (r === 'ready') {
-      this.toasts.push(t('toast.sampleReady'), t(`sample.${lab.state.sample ?? 'resin'}` as TranslationKey), '#a3e635', 5)
+      this.toasts.push(t('toast.sampleReady'), t(`sample.${lab.state.sample ?? 'resin'}`), '#a3e635', 5)
       this.events.push({ type: 'progressChanged' })
     } else if (r === 'auto' && kind) this.onSampleCollected(kind)
     if (boosting && lab.state.boostLeft === 0) this.events.push({ type: 'progressChanged' })
@@ -2168,7 +2168,7 @@ export class GameWorld {
     const d = this.uniques.roll(source, Date.now(), 1 + this.fx.luck)
     if (!d) return
     const name = t(`unique.${d.id}.name` as TranslationKey)
-    this.toasts.push(t('toast.unique', { tier: t(`unique.tier.${d.tier}` as TranslationKey) }), name, UNIQUE_TIER_COLOR[d.tier], 8)
+    this.toasts.push(t('toast.unique', { tier: t(`unique.tier.${d.tier}`) }), name, UNIQUE_TIER_COLOR[d.tier], 8)
     if (show) {
       this.floats.spawn(name, x, GROUND_Y - 96, UNIQUE_TIER_COLOR[d.tier], true)
       this.particles.goldenAura(x, GROUND_Y - 30, 40, 18)

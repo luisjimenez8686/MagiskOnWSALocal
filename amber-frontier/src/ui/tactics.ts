@@ -1,4 +1,4 @@
-import { t, type TranslationKey } from '../i18n'
+import { t } from '../i18n'
 import { FIELD_SUPPLIES, TACTICS } from '../game/config'
 import { FORMATIONS, type Formation } from '../game/combat/Combat'
 import { SUPPLY_IDS, supplyCost } from '../game/combat/FieldSupplies'
@@ -22,7 +22,7 @@ export function tacticsBlock(world: GameWorld): { root: HTMLElement; update: () 
   const forms = el('div', 'tb-choice')
   const formBtns: { f: Formation; b: HTMLButtonElement }[] = []
   for (const f of FORMATIONS) {
-    const b = button(t(`ui.formation.${f}` as TranslationKey), () => world.setFormation(f))
+    const b = button(t(`ui.formation.${f}`), () => world.setFormation(f))
     formBtns.push({ f, b })
     forms.append(b)
   }
@@ -38,7 +38,7 @@ export function tacticsBlock(world: GameWorld): { root: HTMLElement; update: () 
     const c = supplyCost(id)
     const row = el('div', 'tb-col')
     const head = el('div', 'tb-row')
-    head.append(el('span', 'tb-small tb-strong tb-grow', t(`ui.supplies.${id}` as TranslationKey)))
+    head.append(el('span', 'tb-small tb-strong tb-grow', t(`ui.supplies.${id}`)))
     const stock = el('div', 'tb-small')
     head.append(stock)
     const msg = el('div', 'tb-small tb-warn')
@@ -46,7 +46,7 @@ export function tacticsBlock(world: GameWorld): { root: HTMLElement; update: () 
       const r = world.craft(id)
       setText(msg, r === 'materials' ? t('ui.supplies.missing') : r === 'max' ? t('ui.supplies.full') : '')
     })
-    row.append(head, el('div', 'tb-small tb-muted', t(`ui.supplies.${id}.hint` as TranslationKey)), btn, msg)
+    row.append(head, el('div', 'tb-small tb-muted', t(`ui.supplies.${id}.hint`)), btn, msg)
     root.append(row)
     rows.push({ id, stock, btn, msg })
   }
@@ -79,7 +79,7 @@ export function tacticsBlock(world: GameWorld): { root: HTMLElement; update: () 
   const update = (): void => {
     const st = exp.state
     for (const { f, b } of formBtns) b.classList.toggle('active', f === st.formation)
-    setText(formHint, t(`ui.formation.hint.${st.formation}` as TranslationKey))
+    setText(formHint, t(`ui.formation.hint.${st.formation}`))
     setText(momentum, t('ui.momentum', { n: st.momentum, p: Math.round(st.momentum * TACTICS.momentumPer * 100) }))
     const partner = exp.comboPartner
     setText(combo, partner === null ? '' : t('ui.combo.hint', { name: specialistName(exp.leader), partner: specialistName(partner) }))
@@ -102,7 +102,7 @@ export function tacticsBlock(world: GameWorld): { root: HTMLElement; update: () 
     const sq = exp.squad
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active
     const lines = [
-      fighting && e.elite ? t('ui.combat.elite', { affix: t(`combat.affix.${e.affix}` as TranslationKey) }) : '',
+      fighting && e.elite && e.affix !== 'none' ? t('ui.combat.elite', { affix: t(`combat.affix.${e.affix}`) }) : '',
       sq.adrenaline > 0 ? t('ui.combat.adrenaline', { s: Math.ceil(sq.adrenaline) }) : '',
       sq.slowed ? t('ui.combat.slowed') : '',
       fighting && sq.camouflaged ? t('ui.combat.camo') : '',

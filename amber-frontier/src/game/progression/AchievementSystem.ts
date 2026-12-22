@@ -1,4 +1,4 @@
-import { t, type TranslationKey } from '../../i18n'
+import { t } from '../../i18n'
 import { SKELETON_IDS } from '../sanctuary/Lab'
 import { SPECIES_IDS } from '../speciesCatalog'
 
@@ -113,10 +113,10 @@ const CHECK: Readonly<Record<AchievementId, (s: AchievementStats) => boolean>> =
 }
 
 export function achievementName(id: AchievementId): string {
-  return t(`ach.${id}.name` as TranslationKey)
+  return t(`ach.${id}.name`)
 }
 export function achievementText(id: AchievementId): string {
-  return t(`ach.${id}.text` as TranslationKey)
+  return t(`ach.${id}.text`)
 }
 
 export class AchievementSystem {

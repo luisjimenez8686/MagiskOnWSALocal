@@ -70,7 +70,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       const v = park.state.supplies[k]
       const r = park.supplyRate(k)
       const net = Math.round((r.prod - r.use) * 10) / 10
-      setText(label, t('ui.park.supplyLine', { name: t(`supply.${k}` as TranslationKey), v: Math.floor(v), cap: SUPPLIES.cap, rate: (net >= 0 ? '+' : '') + net }))
+      setText(label, t('ui.park.supplyLine', { name: t(`supply.${k}`), v: Math.floor(v), cap: SUPPLIES.cap, rate: (net >= 0 ? '+' : '') + net }))
       b.set(v / SUPPLIES.cap)
       setDisabled(buy, world.funds < ParkSystem.restockCost() || v >= SUPPLIES.cap - 1)
     })
@@ -103,7 +103,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       tile.style.background = HABITAT_TINT[e.habitat]
       tile.style.borderColor = e.welfare >= 75 ? 'var(--ok)' : e.welfare >= 45 ? 'var(--gold)' : 'var(--bad)'
       tile.classList.toggle('active', park.focus === id)
-      tile.title = `${SPECIES[id].name} · ${t(`habitat.${e.habitat}` as TranslationKey)} · ${Math.round(e.welfare)} %${park.focus === id ? ` · ${t('ui.park.focus')}` : ''}`
+      tile.title = `${SPECIES[id].name} · ${t(`habitat.${e.habitat}`)} · ${Math.round(e.welfare)} %${park.focus === id ? ` · ${t('ui.park.focus')}` : ''}`
     })
   }
   root.append(plan)
@@ -190,7 +190,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       const pinned = park.isPinned(id)
       setText(pinBtn, t(pinned ? 'ui.park.pinned' : 'ui.park.pin'))
       pinBtn.classList.toggle('active', pinned)
-      const item = t(`enrich.${def.diet}` as TranslationKey)
+      const item = t(`enrich.${def.diet}`)
       enrichBtn.hidden = e.enrich
       if (e.enrich) setText(enrichLabel, t('ui.park.enriched', { item }))
       else {
@@ -217,8 +217,8 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       const pref = preferredHabitat(id)
       const match = e.habitat === pref
       setText(habLabel, match
-        ? t('ui.habitat.ok', { h: t(`habitat.${e.habitat}` as TranslationKey) })
-        : t('ui.habitat.want', { h: t(`habitat.${e.habitat}` as TranslationKey), p: t(`habitat.${pref}` as TranslationKey) }))
+        ? t('ui.habitat.ok', { h: t(`habitat.${e.habitat}`) })
+        : t('ui.habitat.want', { h: t(`habitat.${e.habitat}`), p: t(`habitat.${pref}`) }))
       habLabel.classList.toggle('tb-good', match)
       costLabel(habBtn, world.habitatCost())
       setDisabled(habBtn, world.funds < world.habitatCost())

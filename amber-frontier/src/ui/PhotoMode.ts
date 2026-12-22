@@ -154,8 +154,8 @@ export class PhotoMode {
     const refresh = (): void => {
       const ok = frameUnlocked(shot.frame, world.endgame.archive)
       const g = frameGoal(shot.frame, world.endgame.archive)
-      setText(frameName, `${t(`photo.frame.${shot.frame}` as TranslationKey)} (${PHOTO_FRAME_IDS.indexOf(shot.frame) + 1}/${PHOTO_FRAME_IDS.length})`)
-      setText(status, ok ? t('photo.drag') : t('photo.locked', { need: t(`photo.need.${shot.frame}` as TranslationKey, { n: g.need }), have: g.have, n: g.need }))
+      setText(frameName, `${t(`photo.frame.${shot.frame}`)} (${PHOTO_FRAME_IDS.indexOf(shot.frame) + 1}/${PHOTO_FRAME_IDS.length})`)
+      setText(status, ok ? t('photo.drag') : t('photo.locked', { need: t(`photo.need.${shot.frame}`, { n: g.need }), have: g.have, n: g.need }))
       setDisabled(save, !ok)
       if (copy) setDisabled(copy, !ok)
     }

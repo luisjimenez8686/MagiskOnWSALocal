@@ -74,6 +74,8 @@ const syncMain = (): void => {
 }
 /** (F6·46/50) Alto visible de la franja (140 o 96 px) y escala de la UI, como variables CSS. */
 let strip = GAME_HEIGHT
+/** El lienzo se acaba de borrar por un cambio de tamaño: hay que repintarlo aunque la escena esté congelada. */
+let canvasCleared = false
 function applyLayout(): void {
   const s = world.settings
   strip = stripHeight(windowPrefsOf(s))
@@ -432,7 +434,8 @@ const loop = new GameLoop({
   },
   // (L3·42) Con la cámara abierta la franja se queda congelada en el último fotograma.
   render: () => {
-    if (photo.isOpen) return
+    if (photo.isOpen && !canvasCleared) return
+    canvasCleared = false
     renderer.draw(ctx, world)
     if (import.meta.env.DEV) trailer?.afterDraw()
   },
@@ -472,8 +475,12 @@ if (typeof bridge?.isOnBattery === 'function') {
 applyPower()
 
 function resize(): void {
-  canvas.width = Math.round(window.innerWidth * (GAME_HEIGHT / strip))
+  // Asignar el tamaño borra el lienzo: si no cambia, no se toca (evita el parpadeo al cambiar un ajuste).
+  const width = Math.round(window.innerWidth * (GAME_HEIGHT / strip))
+  if (canvas.width === width && canvas.height === GAME_HEIGHT) return
+  canvas.width = width
   canvas.height = GAME_HEIGHT
+  canvasCleared = true
   ctx.imageSmoothingEnabled = false
   world.resize(canvas.width)
 }

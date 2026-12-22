@@ -4,7 +4,7 @@ import { SafariSystem, TASK_OF, type IslandKind, type SafariTask } from '../game
 import { SPECIALIST_COLOR } from '../game/SpecialistSystem'
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import type { DayPhase } from '../game/world/DayNightSystem'
-import { t, type TranslationKey } from '../i18n'
+import { t } from '../i18n'
 import { bakeScene, TILE_W, type SceneTiles } from './backgrounds/ProceduralBackgrounds'
 import { FieldArt } from './FieldArt'
 import { drawPuddle } from './PuddleArt'
@@ -441,7 +441,7 @@ export class SafariRenderer {
     if (island === this.labelIsland && kind === this.labelKind && this.labelText !== '') return
     this.labelIsland = island
     this.labelKind = kind
-    this.labelText = t('safari.island', { n: island + 1, kind: t(`safari.kind.${kind}` as TranslationKey) })
+    this.labelText = t('safari.island', { n: island + 1, kind: t(`safari.kind.${kind}`) })
     const c = ctx2d(createCanvas(1, 1))
     c.font = FONT
     this.labelW = Math.ceil(c.measureText(this.labelText).width) + 10

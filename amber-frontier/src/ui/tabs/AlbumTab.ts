@@ -101,10 +101,10 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
         name,
         el('div', 'tb-small tb-muted', `${rarityName(def.rarity)} · ${dietName(def.diet)}`),
         // (L2·20) Temperamento y especialista que mejor lo lee.
-        el('div', 'tb-small tb-muted', t('ui.album.temper', { t: temperamentName(TEMPERAMENT_OF[id]), who: t(`spec.${TEMPERAMENT[TEMPERAMENT_OF[id]].best}.name` as TranslationKey) })),
+        el('div', 'tb-small tb-muted', t('ui.album.temper', { t: temperamentName(TEMPERAMENT_OF[id]), who: t(`spec.${TEMPERAMENT[TEMPERAMENT_OF[id]].best}.name`) })),
         el('div', 'tb-small', t('ui.album.entry', {
           photos: entry.photos, best: Math.round(entry.bestPhoto),
-          moment: t(`ui.moment.${entry.bestMoment}` as TranslationKey), rescued: entry.rescued, hatched: entry.hatched,
+          moment: t(`ui.moment.${entry.bestMoment}`), rescued: entry.rescued, hatched: entry.hatched,
         })),
         starsLine(entry.stars),
         el('div', 'tb-small tb-fact', def.fact),
@@ -143,7 +143,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
 
   function applyFilter(): void {
     fBtns.all.textContent = t('ui.album.fAll')
-    fBtns.biome.textContent = filter === 'biome' ? t(`biome.${BIOME_IDS[biomeIdx] ?? 'fern_valley'}.name` as TranslationKey) : t('ui.album.fBiome')
+    fBtns.biome.textContent = filter === 'biome' ? t(`biome.${BIOME_IDS[biomeIdx] ?? 'fern_valley'}.name`) : t('ui.album.fBiome')
     fBtns.diet.textContent = filter === 'diet' ? dietName(DIETS[dietIdx] ?? 'herbivore') : t('ui.album.fDiet')
     fBtns.rare.textContent = t('ui.album.fRare')
     const nodes: HTMLElement[] = []
@@ -190,7 +190,7 @@ function archiveBlock(world: GameWorld): { root: HTMLElement; update: () => void
   for (const key of ['crit', 'deepest', 'focus', 'streak', 'skeletons', 'kills', 'ancestral', 'photos'] as const) {
     const cell = el('div', 'tb-archive-cell')
     const value = el('div', 'tb-archive-value')
-    cell.append(value, el('div', 'tb-small tb-muted', t(`ui.archive.${key}` as TranslationKey)))
+    cell.append(value, el('div', 'tb-small tb-muted', t(`ui.archive.${key}`)))
     grid.append(cell)
     cells.push({ key, value })
   }
@@ -355,8 +355,8 @@ function inclusionsBlock(world: GameWorld): HTMLElement {
     const found = lab.hasInclusion(i)
     const cell = el('div', found ? 'tb-gem' : 'tb-gem locked')
     cell.append(portraitImg(inclusionGemUrl(i, found), 'tb-gem-img'))
-    cell.append(el('div', 'tb-small', found ? t(`inclusion.${inc}` as TranslationKey) : t('ui.inclusion.unknown')))
-    cell.title = found ? t(`inclusion.${inc}.text` as TranslationKey) : t('ui.inclusion.hint')
+    cell.append(el('div', 'tb-small', found ? t(`inclusion.${inc}`) : t('ui.inclusion.unknown')))
+    cell.title = found ? t(`inclusion.${inc}.text`) : t('ui.inclusion.hint')
     grid.append(cell)
   })
   sec.append(grid)
@@ -375,7 +375,7 @@ function uniquesBlock(u: { count: number; has(id: string): boolean }): HTMLEleme
     const txt = el('div', 'tb-col')
     const name = el('div', 'tb-small tb-strong', known ? t(`unique.${d.id}.name` as TranslationKey) : t('ui.unique.unknown'))
     name.style.color = known ? TIER_INK[d.tier] : ''
-    txt.append(name, el('div', 'tb-small tb-muted', `${t(`unique.tier.${d.tier}` as TranslationKey)} · ${t(`ui.unique.bonus.${d.bonus}` as TranslationKey, { n: Math.round(d.value * 100) })}`))
+    txt.append(name, el('div', 'tb-small tb-muted', `${t(`unique.tier.${d.tier}`)} · ${t(`ui.unique.bonus.${d.bonus}`, { n: Math.round(d.value * 100) })}`))
     if (known) txt.append(el('div', 'tb-small tb-fact', t(`unique.${d.id}.text` as TranslationKey)))
     cell.title = known ? t(`unique.${d.id}.text` as TranslationKey) : ''
     cell.append(txt)

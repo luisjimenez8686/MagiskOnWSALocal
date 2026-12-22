@@ -51,7 +51,7 @@ export function confirmImport(parent: HTMLElement, current: SavePreview, next: S
 
     const body = el('div', 'tb-dialog-body')
     body.append(table)
-    for (const w of previewWarnings(current, next)) body.append(el('div', 'tb-alert tb-small', t(`import.${w}` as TranslationKey)))
+    for (const w of previewWarnings(current, next)) body.append(el('div', 'tb-alert tb-small', t(`import.${w}`)))
     body.append(el('div', 'tb-small tb-muted', t('import.note')))
     const cancel = button(t('import.cancel'), () => done(false))
     const foot = el('div', 'tb-dialog-foot')

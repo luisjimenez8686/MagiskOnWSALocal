@@ -111,7 +111,7 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
   for (const b of BAIT_IDS) {
     const row = el('div', 'tb-row tb-small')
     const label = el('span', 'tb-grow')
-    label.append(el('span', 'tb-strong', t(`bait.${b}.name` as TranslationKey)), document.createTextNode(` · ${t(`bait.${b}.text` as TranslationKey)}`))
+    label.append(el('span', 'tb-strong', t(`bait.${b}.name`)), document.createTextNode(` · ${t(`bait.${b}.text`)}`))
     const btn = button('', () => world.setBait(b), 'funds')
     const txt = document.createTextNode('')
     btn.append(txt)
@@ -168,9 +168,9 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
       lastWk = wkKey
       world.weekly.mods.forEach((m, i) => {
         const e = wkModEls[i]
-        if (e) setText(e, t(`weekly.mod.${m}` as TranslationKey))
+        if (e) setText(e, t(`weekly.mod.${m}`))
       })
-      setText(wkFx, world.weekly.mods.map((m) => t(`weekly.fx.${m}` as TranslationKey)).join(' · '))
+      setText(wkFx, world.weekly.mods.map((m) => t(`weekly.fx.${m}`)).join(' · '))
       setText(wkIsle, t('ui.weekly.isle', { name: BIOMES[world.weeklyBiomeNow].name, d: world.weeklyDaysLeft }))
       tierEls.forEach((el0, i) => el0.classList.toggle('done', i < ew.clears))
       setText(wkState, ew.clears >= ENDGAME.weeklyTiers ? t('ui.weekly.complete') : ew.active ? (world.weeklyInPlay ? t('ui.weekly.active') : t('ui.weekly.away')) : t('ui.weekly.idle', { n: ew.clears, max: ENDGAME.weeklyTiers }))
@@ -192,15 +192,15 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
       const lv = s.level[bl.id]
       setText(bl.node, `${t('combat.level', { n: lv })} · ${t('combat.power', { p: formatNumber(power), r: formatNumber(world.recommended(bl.id)) })} · ${t('combat.apex', { name: SPECIES[apexOf(bl.id, lv)].name })}`)
     }
-    setText(info, t('ui.map.info', { rescues: s.rescues, phase: t(`phase.${world.dayNight.phase}` as TranslationKey) }))
+    setText(info, t('ui.map.info', { rescues: s.rescues, phase: t(`phase.${world.dayNight.phase}`) }))
     setText(radarLine, s.revealed ? t('ui.map.revealed') : t('ui.map.radar', { n: Math.round(s.radar) }))
     radarBar.set(s.revealed ? 1 : s.radar / 100)
     setText(clueLine, t('ui.map.clues', { n: s.cluesFound, e: s.escapes }))
     const we = world.worldEvents.event
     worldLine.hidden = !we.active
-    if (we.active) setText(worldLine, t('ui.map.world', { name: t(`world.${we.kind}.name` as TranslationKey) }))
+    if (we.active) setText(worldLine, t('ui.map.world', { name: t(`world.${we.kind}.name`) }))
     const bait = s.bait
-    setText(baitInfo, bait ? t('ui.map.baitActive', { name: t(`bait.${bait}.name` as TranslationKey) }) : t('ui.map.baitCost', { n: formatNumber(world.baitCost()) }))
+    setText(baitInfo, bait ? t('ui.map.baitActive', { name: t(`bait.${bait}.name`) }) : t('ui.map.baitCost', { n: formatNumber(world.baitCost()) }))
     const cost = formatNumber(world.baitCost())
     BAIT_IDS.forEach((b, i) => {
       const btn = baitBtns[i]
@@ -214,7 +214,7 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
     const w = world.weather.kind
     if (w !== lastWeather) {
       lastWeather = w
-      weatherIcon.replaceChildren(iconImg(WEATHER_ICON[w] ?? 'sun'), document.createTextNode(t(`ui.weather.${w}` as TranslationKey)))
+      weatherIcon.replaceChildren(iconImg(WEATHER_ICON[w] ?? 'sun'), document.createTextNode(t(`ui.weather.${w}`)))
     }
   }
 }
@@ -346,7 +346,7 @@ const renderAtlasPane: TabRender = (root, { world }) => {
       const c = parseSectorCode(input.value)
       if (c !== null) {
         const s = seededSector(c)
-        setText(preview, t('ui.sector.preview', { code: sectorCodeText(c), biome: BIOMES[s.biome].name, mod: t(`sector.mod.${s.mod}` as TranslationKey), name: SPECIES[s.species].name }))
+        setText(preview, t('ui.sector.preview', { code: sectorCodeText(c), biome: BIOMES[s.biome].name, mod: t(`sector.mod.${s.mod}`), name: SPECIES[s.species].name }))
       } else setText(preview, t('ui.sector.invalid'))
       setLabel(shareBtn, t('ui.sector.shareBtn'))
     }
@@ -381,7 +381,7 @@ const renderChroniclePane: TabRender = (root, { world }) => {
   notesSec.append(el('div', 'tb-small tb-muted', t('ui.chronicle.notesHint')))
   for (let i = 1; i <= NOTES; i++) {
     // (L2·47) Dos notas por bioma: cabecera con el bioma antes de cada par.
-    if (i % 2 === 1) notesSec.append(el('div', 'tb-small tb-strong', t(`biome.${BIOME_IDS[(i - 1) / 2] ?? 'fern_valley'}.name` as TranslationKey)))
+    if (i % 2 === 1) notesSec.append(el('div', 'tb-small tb-strong', t(`biome.${BIOME_IDS[(i - 1) / 2] ?? 'fern_valley'}.name`)))
     const n = el('div', 'tb-small')
     notes.push(n)
     notesSec.append(n)
@@ -394,7 +394,7 @@ const renderChroniclePane: TabRender = (root, { world }) => {
   for (const d of DECISIONS) {
     const row = el('div', 'tb-card')
     const body = el('div', 'tb-grow tb-col')
-    body.append(el('div', 'tb-strong', t(`chronicle.decision.${d}.name` as TranslationKey)), el('div', 'tb-small tb-muted', t(`chronicle.decision.${d}.text` as TranslationKey)))
+    body.append(el('div', 'tb-strong', t(`chronicle.decision.${d}.name`)), el('div', 'tb-small tb-muted', t(`chronicle.decision.${d}.text`)))
     const b = button(t('ui.chronicle.choose'), () => world.decideChronicle(d))
     decBtns.push(b)
     row.append(body, b)
@@ -426,6 +426,6 @@ const renderChroniclePane: TabRender = (root, { world }) => {
     })
     for (const b of decBtns) setDisabled(b, !atlas.canDecide)
     chosen.hidden = s.decision === 'none'
-    if (s.decision !== 'none') setText(chosen, t('ui.chronicle.chosen', { name: t(`chronicle.decision.${s.decision}.name` as TranslationKey) }))
+    if (s.decision !== 'none') setText(chosen, t('ui.chronicle.chosen', { name: t(`chronicle.decision.${s.decision}.name`) }))
   }
 }

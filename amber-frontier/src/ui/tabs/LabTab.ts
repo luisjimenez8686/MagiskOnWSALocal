@@ -1,4 +1,4 @@
-import { t, type TranslationKey } from '../../i18n'
+import { t } from '../../i18n'
 import { INCUBATOR, LAB } from '../../game/config'
 import { formatClock } from '../../game/format'
 import { eggSeconds } from '../../game/IncubatorSystem'
@@ -36,7 +36,7 @@ export const renderLabTab: TabRender = (root, { world }) => {
   const chamberBtns = new Map<PlayableBiomeId, HTMLButtonElement>()
   for (const b of PLAYABLE_BIOMES) {
     const btn = button('', () => world.setChamber(b), BIOME_ICON[b])
-    btn.title = t(`biome.${b}.name` as TranslationKey)
+    btn.title = t(`biome.${b}.name`)
     chamberBtns.set(b, btn)
     chamberRow.append(btn)
   }
@@ -125,9 +125,9 @@ export const renderLabTab: TabRender = (root, { world }) => {
     const card = el('div', 'tb-card tb-skeleton')
     const img = portraitImg(skeletonPlateUrl(id, lab.state.skeletons[id]), 'tb-plate')
     const body = el('div', 'tb-grow tb-col')
-    const name = el('div', 'tb-strong tb-small', t(`skeleton.${id}` as TranslationKey))
+    const name = el('div', 'tb-strong tb-small', t(`skeleton.${id}`))
     const pieces = el('div', 'tb-small tb-muted')
-    const bonus = el('div', 'tb-small', t(`skeleton.bonus.${SKELETON_BONUS[id]}` as TranslationKey, { n: Math.round(LAB.skeletonBonus * 100) }))
+    const bonus = el('div', 'tb-small', t(`skeleton.bonus.${SKELETON_BONUS[id]}`, { n: Math.round(LAB.skeletonBonus * 100) }))
     body.append(name, pieces, bonus)
     card.append(img, body)
     bones.append(card)
@@ -138,7 +138,7 @@ export const renderLabTab: TabRender = (root, { world }) => {
       lastMask = mask
       img.src = skeletonPlateUrl(id, mask)
       const missing: string[] = []
-      for (let i = 0; i < SKELETON_PIECES.length; i++) if (!lab.hasPiece(id, i)) missing.push(t(`skeleton.piece.${SKELETON_PIECES[i] ?? 'skull'}` as TranslationKey))
+      for (let i = 0; i < SKELETON_PIECES.length; i++) if (!lab.hasPiece(id, i)) missing.push(t(`skeleton.piece.${SKELETON_PIECES[i] ?? 'skull'}`))
       setText(pieces, lab.complete(id) ? t('ui.lab.skeletonDone') : t('ui.lab.skeletonPieces', { n: lab.pieces(id), max: SKELETON_PIECES.length, list: missing.join(', ') }))
       bonus.classList.toggle('tb-muted', !lab.complete(id))
     })
@@ -170,8 +170,8 @@ export const renderLabTab: TabRender = (root, { world }) => {
     const chText = ch === null
       ? t('ui.lab.chamberOff')
       : world.chamberMatches
-        ? t('ui.lab.chamberOn', { b: t(`biome.${ch}.name` as TranslationKey), n: Math.round(LAB.chamberBonus * 100) })
-        : t('ui.lab.chamberOther', { b: t(`biome.${ch}.name` as TranslationKey), o: origin ? t(`biome.${origin}.name` as TranslationKey) : '-' })
+        ? t('ui.lab.chamberOn', { b: t(`biome.${ch}.name`), n: Math.round(LAB.chamberBonus * 100) })
+        : t('ui.lab.chamberOther', { b: t(`biome.${ch}.name`), o: origin ? t(`biome.${origin}.name`) : '-' })
     setText(chamberLine, `${t('ui.lab.chamber')}: ${chText}${world.chamberAuto ? ` · ${t('ui.lab.chamberAuto')}` : ''}`)
     for (const [b, btn] of chamberBtns) btn.classList.toggle('active', b === ch)
     setDisabled(inject, !e || lab.state.pureAmber < LAB.injectCost)
@@ -183,7 +183,7 @@ export const renderLabTab: TabRender = (root, { world }) => {
     setDisabled(refineBtn, ready === 0)
     const s = lab.state
     setText(sampleLine, s.sample !== null
-      ? t('ui.lab.sampleReady', { k: t(`sample.${s.sample}` as TranslationKey), time: formatClock(s.sampleLeft) })
+      ? t('ui.lab.sampleReady', { k: t(`sample.${s.sample}`), time: formatClock(s.sampleLeft) })
       : s.boostLeft > 0
         ? t('ui.lab.sampleBoost', { n: Math.round(LAB.sampleBoost * 100), time: formatClock(s.boostLeft) })
         : t('ui.lab.sampleNext', { time: formatClock(LAB.sampleEvery - s.sampleTimer) }))

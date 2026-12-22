@@ -1,4 +1,4 @@
-import { getLocale, LOCALE_INFO, LOCALES, t, type TranslationKey } from '../../i18n'
+import { getLocale, LOCALE_INFO, LOCALES, t } from '../../i18n'
 import { meetingKeyLabel } from '../../../shared/ipc'
 import { ANCHORS, clampOpacity, MEETING_KEYS, PROFILE_IDS, profileOf, UI_SCALES, UI_THEMES, type UiScale } from '../../game/Settings'
 import { button, choice, el, section, setText, slider, toggle } from '../dom'
@@ -58,7 +58,7 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
     b.type = 'button'
     b.dataset['interactive'] = ''
     b.dataset['theme'] = id
-    b.append(el('span', 'tb-theme-dot'), el('span', '', t(`theme.${id}` as TranslationKey)))
+    b.append(el('span', 'tb-theme-dot'), el('span', '', t(`theme.${id}`)))
     b.addEventListener('click', (e) => {
       e.stopPropagation()
       set({ theme: id })
@@ -214,7 +214,7 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
       ? t('ui.set.steamOn', { name: st.personaName ?? '-', cloud: t(st.cloudEnabled ? 'ui.on' : 'ui.off') })
       : t('ui.set.steamOff'))
     const o = world.dayNight.override
-    const label = t('ui.set.phase', { phase: o === 'auto' ? t('ui.auto') : t(`phase.${o}` as TranslationKey) })
+    const label = t('ui.set.phase', { phase: o === 'auto' ? t('ui.auto') : t(`phase.${o}`) })
     if (phaseBtn.lastChild?.textContent !== label) phaseBtn.lastChild!.textContent = label
   }
 }

@@ -773,6 +773,7 @@ export const fr: Dictionary = {
   "parkLevel.3": "Centre des visiteurs",
   "parkLevel.4": "Tour d'observation",
   "parkLevel.5": "Héliport",
+  "parkLevel.6": "Grande arche d'entrée",
   "ach.first_rescue.name": "Premier lien",
   "ach.first_rescue.text": "Sauve ton premier dinosaure.",
   "ach.rescues_25.name": "Ranger",

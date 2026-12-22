@@ -774,6 +774,7 @@ export const es = {
   "parkLevel.3": "Centro de visitantes",
   "parkLevel.4": "Torre de observación",
   "parkLevel.5": "Helipuerto",
+  "parkLevel.6": "Gran arco de entrada",
   "ach.first_rescue.name": "Primer vínculo",
   "ach.first_rescue.text": "Rescata tu primer dinosaurio.",
   "ach.rescues_25.name": "Guarda forestal",

@@ -1,4 +1,4 @@
-import { t, type TranslationKey } from '../i18n'
+import { t } from '../i18n'
 import { ENERGY, SPECIALIST } from './config'
 
 /**
@@ -96,19 +96,19 @@ export function gearUpgradeCost(tier: number): number {
 }
 
 export function specialistName(id: SpecialistId): string {
-  return t(`spec.${id}.name` as TranslationKey)
+  return t(`spec.${id}.name`)
 }
 export function specialistRole(id: SpecialistId): string {
-  return t(`spec.${id}.role` as TranslationKey)
+  return t(`spec.${id}.role`)
 }
 export function abilityName(id: AbilityId): string {
-  return t(`ability.${id}.name` as TranslationKey)
+  return t(`ability.${id}.name`)
 }
 export function abilityText(id: AbilityId): string {
-  return t(`ability.${id}.text` as TranslationKey)
+  return t(`ability.${id}.text`)
 }
 export function gearName(id: SpecialistId, slot: GearSlot, tier: number): string {
-  return t(`gear.${id}.${slot}` as TranslationKey, { tier })
+  return t(`gear.${id}.${slot}`, { tier })
 }
 
 /** Efectos temporales activos (Ráfaga Documental, Escáner Geológico). */

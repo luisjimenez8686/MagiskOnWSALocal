@@ -1,5 +1,5 @@
 import type { GameEvent as FxEvent } from '../game/events/FxEvents'
-import { t, type TranslationKey } from '../i18n'
+import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
 import { el } from './dom'
 import { renderAlbumTab } from './tabs/AlbumTab'
@@ -151,8 +151,8 @@ export class Tablet {
       const b = el('button', id === this.current ? 'tablet-tab active' : 'tablet-tab')
       b.type = 'button'
       b.setAttribute('data-interactive', '')
-      b.title = t(`ui.tab.${id}` as TranslationKey)
-      b.append(iconImg(TABS[id].icon), el('span', '', t(`ui.tab.${id}` as TranslationKey)))
+      b.title = t(`ui.tab.${id}`)
+      b.append(iconImg(TABS[id].icon), el('span', '', t(`ui.tab.${id}`)))
       b.addEventListener('click', (e) => {
         e.stopPropagation()
         this.select(id)

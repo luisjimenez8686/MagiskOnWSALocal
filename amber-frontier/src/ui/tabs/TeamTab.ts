@@ -126,8 +126,8 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     SPECIALIST.specLevels.forEach((lvl, i) => {
       const row = el('div', 'tb-row tb-small')
       const label = el('span', 'tb-grow')
-      const a = button(t(`spec.${id}.branchA` as TranslationKey), () => world.chooseSpec(id, i, 1))
-      const b = button(t(`spec.${id}.branchB` as TranslationKey), () => world.chooseSpec(id, i, 2))
+      const a = button(t(`spec.${id}.branchA`), () => world.chooseSpec(id, i, 1))
+      const b = button(t(`spec.${id}.branchB`), () => world.chooseSpec(id, i, 2))
       a.title = t('ui.spec.aText', { n: Math.round((SPECIALIST.specAtk[i] ?? 0) * 100) })
       b.title = t('ui.spec.bText', { n: Math.round((SPECIALIST.specPower[i] ?? 0) * 100) })
       row.append(label, a, b)
@@ -226,7 +226,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     droneLine.classList.toggle('tb-muted', !world.hasDrone)
     for (const s of synLines) {
       const lv = synergyLevel(team.state, s.a, s.b)
-      setText(s.node, t('ui.crew.synergy', { name: t(`synergy.${s.id}.name` as TranslationKey), a: specialistName(s.a), b: specialistName(s.b), lv, fx: t(`synergy.${s.id}.fx` as TranslationKey) }))
+      setText(s.node, t('ui.crew.synergy', { name: t(`synergy.${s.id}.name`), a: specialistName(s.a), b: specialistName(s.b), lv, fx: t(`synergy.${s.id}.fx`) }))
       s.node.classList.toggle('tb-muted', lv === 0)
     }
     let total = 0

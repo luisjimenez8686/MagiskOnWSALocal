@@ -1,7 +1,7 @@
 import { GENOME } from '../config'
 import { asRec } from '../ExpeditionSystem'
 import { perSpecies, SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
-import { t, type TranslationKey } from '../../i18n'
+import { t } from '../../i18n'
 
 /** (16) Morfos raros. `normal` no se guarda: los recintos cuentan solo los 4 especiales. */
 export type MorphId = 'normal' | 'albino' | 'melanistic' | 'amber_gold' | 'feathered'
@@ -10,7 +10,7 @@ export const MORPH_IDS: readonly MorphId[] = ['normal', 'albino', 'melanistic', 
 export const SPECIAL_MORPHS: readonly MorphId[] = ['albino', 'melanistic', 'amber_gold', 'feathered']
 
 export function morphName(m: MorphId): string {
-  return t(`morph.${m}` as TranslationKey)
+  return t(`morph.${m}`)
 }
 
 /** (18) Rasgos genómicos. */
@@ -24,10 +24,10 @@ export function slotsFor(purity: number): number {
 }
 
 export function traitName(id: TraitId): string {
-  return t(`trait.${id}.name` as TranslationKey)
+  return t(`trait.${id}.name`)
 }
 export function traitText(id: TraitId): string {
-  return t(`trait.${id}.text` as TranslationKey)
+  return t(`trait.${id}.text`)
 }
 
 export interface GenomeEntry {

@@ -1,7 +1,7 @@
 import { focusChart, FOCUS_TAG_COLOR } from '../focusChart'
 import { FOCUS_TAGS } from '../../game/wellbeing/FocusLog'
 import { formatClock } from '../../game/format'
-import { t, type TranslationKey } from '../../i18n'
+import { t } from '../../i18n'
 import { DESK, ENDGAME, PRESTIGE, PRODUCTIVITY } from '../../game/config'
 import { PATENT_BRANCHES, SHOP_ITEMS, shopPrice, type ShopItem } from '../../game/endgame/Endgame'
 import { RESEARCH_COUNT, researchReward } from '../../game/endgame/Research'
@@ -115,7 +115,7 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
   cs.state.list.forEach((c, i) => {
     const card = el('div', 'tb-card')
     const body = el('div', 'tb-grow tb-col')
-    const title = el('div', 'tb-strong', t(`contract.${c.kind}` as TranslationKey, { n: c.target }))
+    const title = el('div', 'tb-strong', t(`contract.${c.kind}`, { n: c.target }))
     const reward = el('div', 'tb-small tb-muted', t('ui.contracts.reward', { n: formatNumber(c.funds), f: c.fossils, m: c.medals }))
     const b = bar('#93c5fd')
     body.append(title, reward, b.root)
@@ -150,8 +150,8 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
       sw.style.borderColor = PALETTES[8 + pal]?.[2] ?? '#888'
       head.append(sw)
     } else head.append(iconImg(item === 'bait' ? 'expedition' : item === 'catalyst' ? 'egg' : 'park'))
-    head.append(el('div', 'tb-small tb-strong tb-grow', t(`shop.${item}.name` as TranslationKey)))
-    const desc = el('div', 'tb-small tb-muted', t(`shop.${item}.text` as TranslationKey))
+    head.append(el('div', 'tb-small tb-strong tb-grow', t(`shop.${item}.name`)))
+    const desc = el('div', 'tb-small tb-muted', t(`shop.${item}.text`))
     const buy = button('', () => world.buyShop(item as ShopItem), 'medal')
     card.append(head, desc, buy)
     grid.append(card)
@@ -191,7 +191,7 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
   for (const b of PATENT_BRANCHES) {
     const card = el('div', 'tb-card tb-branch')
     const body = el('div', 'tb-grow tb-col')
-    const name = el('div', 'tb-strong', t(`tree.${b}.name` as TranslationKey))
+    const name = el('div', 'tb-strong', t(`tree.${b}.name`))
     const pips = el('div', 'tb-pips')
     const pipEls: HTMLSpanElement[] = []
     for (let k = 0; k < ENDGAME.treeRanks; k++) {
@@ -207,7 +207,7 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
     treeRows.push(() => {
       const r = world.endgame.tree[b]
       pipEls.forEach((p, i) => p.classList.toggle('on', i < r))
-      setText(fx, t(`tree.${b}.fx` as TranslationKey, { a: Math.round(r * (b === 'eco' ? ENDGAME.ecoFunds : b === 'geno' ? ENDGAME.genoDna : ENDGAME.expDamage) * 100), b: Math.round(r * (b === 'eco' ? ENDGAME.ecoBreed : b === 'geno' ? ENDGAME.genoMorph : ENDGAME.expXp) * 100) }))
+      setText(fx, t(`tree.${b}.fx`, { a: Math.round(r * (b === 'eco' ? ENDGAME.ecoFunds : b === 'geno' ? ENDGAME.genoDna : ENDGAME.expDamage) * 100), b: Math.round(r * (b === 'eco' ? ENDGAME.ecoBreed : b === 'geno' ? ENDGAME.genoMorph : ENDGAME.expXp) * 100) }))
       const cost = world.patentCost(b)
       setLabel(inv, cost === 0 ? t('ui.tree.max') : t('ui.tree.invest', { n: cost }))
       setDisabled(inv, cost === 0 || world.patentsFree < cost)
@@ -243,8 +243,8 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
       if (key !== lastRes) {
         lastRes = key
         setText(resStep, t('ui.research.step', { n: step + 1, max: RESEARCH_COUNT }))
-        setText(resTitle, t(`research.${v.id}.title` as TranslationKey))
-        setText(resText, t(`research.${v.id}.text` as TranslationKey))
+        setText(resTitle, t(`research.${v.id}.title`))
+        setText(resText, t(`research.${v.id}.text`))
         const rw = researchReward(step)
         setText(resReward, t('ui.research.reward', { f: formatNumber(rw.funds), m: rw.medals, a: rw.amber }))
         setText(resProg, `${formatNumber(v.value)} / ${formatNumber(v.target)}`)

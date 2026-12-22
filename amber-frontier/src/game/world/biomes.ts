@@ -1,4 +1,4 @@
-import { t, type TranslationKey } from '../../i18n'
+import { t } from '../../i18n'
 
 /**
  * Biomas de expedición: los 6 son jugables (F3·23). Los ids se conservan por compatibilidad con el
@@ -40,8 +40,8 @@ export interface BiomeDef {
 }
 
 function biome(d: Omit<BiomeDef, 'name' | 'blurb'>): BiomeDef {
-  const n = `biome.${d.id}.name` as TranslationKey
-  const b = `biome.${d.id}.blurb` as TranslationKey
+  const n = `biome.${d.id}.name` as const
+  const b = `biome.${d.id}.blurb` as const
   return { ...d, get name() { return t(n) }, get blurb() { return t(b) } }
 }
 
