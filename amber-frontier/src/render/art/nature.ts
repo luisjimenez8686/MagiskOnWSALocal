@@ -32,7 +32,7 @@ export function sky(p: Painter, stops: readonly (readonly [number, RGB])[], y1: 
 
 /** Cúmulo: bulbos con luz arriba y panza plana en sombra. */
 export function cloud(p: Painter, cx: number, base: number, w: number, h: number, r: Ramp, seed: number, alpha = 1): void {
-  const n = Math.max(4, Math.round(w / 9))
+  const n = Math.max(4, Math.round(w / Math.min(9, h * 0.5)))
   const puffs: [number, number, number][] = []
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n
@@ -113,7 +113,7 @@ export function mass(p: Painter, x0: number, x1: number, top: (x: number) => num
       }
       if (o.cap && depth < (o.capTo ?? 14) * (0.45 + p.noise(x, y, 11, seed + 21) * 0.9) - Math.max(0, slope) * 3) {
         ra = o.cap
-        l = l * 0.45 + 0.25
+        l = l * 0.95 + 0.12
       } else if (o.moss && p.fbm(x, y, 16, seed + 27) + (l > 0 ? 0.12 : -0.12) - depth * 0.004 > 0.55) {
         ra = o.moss
         l = l * 0.7 + (hash(x, y, seed) - 0.5) * 0.4
@@ -290,7 +290,7 @@ export function tuft(p: Painter, x: number, base: number, h: number, n: number, 
       const wx = x0 + lean * q * q * hh * 0.7
       p.put(wx, base - k, tone(r, -0.7 + q * 1.35 + (lean < 0 ? 0.15 : -0.1)))
       if ((o.w ?? 1) > 1 && q < 0.7) p.put(wx + 1, base - k, tone(r, -0.9 + q))
-      if (o.head && q > 0.72) {
+      if (o.head && q > 0.76 && q < 0.95 && i % 3 === 1) {
         p.put(wx, base - k, tone(o.head, 0.4))
         p.put(wx + 1, base - k, tone(o.head, -0.3))
       }

@@ -1,0 +1,98 @@
+import { GAME_HEIGHT, GROUND_Y } from '../../../game/config'
+import { snag } from '../../art/flora'
+import { crystals, hanging } from '../../art/geo'
+import { conifer, ground, mass, rock, spread, tuft } from '../../art/nature'
+import { clamp, ramp, rgb, tone } from '../../art/Painter'
+import { MID_BASE, W, wave, type Recipe } from '../biomeKit'
+
+const SNOW = ramp('#dfeaf5', 0.95, '#5f86bc', '#ffffff')
+const PINE = ramp('#2f6652')
+const PINE2 = ramp('#3d7a58')
+const BARK = ramp('#5f4a3c')
+const ICE = ramp('#7cc3e2', 1, '#1f4f8c', '#f4ffff')
+const STONE = ramp('#7d8799')
+
+export const FROST: Recipe = {
+  seed: 71,
+  sky: {
+    dawn: [[0, '#8aa0e6'], [0.5, '#d9c6ea'], [1, '#ffe6dc']],
+    day: [[0, '#5aa6e4'], [0.5, '#a8d6f4'], [1, '#eef8fc']],
+    dusk: [[0, '#38307c'], [0.45, '#8f5596'], [0.75, '#ee9a8a'], [1, '#ffd9b0']],
+    night: [[0, '#040a1e'], [0.55, '#0f2350'], [1, '#2b5080']],
+  },
+  stars: 110,
+  backdrop(p, e) {
+    // Aurora: cortinas verdes y violetas que envuelven el tile.
+    if (!e.night) return
+    for (let x = 0; x < W; x++) {
+      const y0 = 46 + wave(x, [9, 2, 0.5], [5, 5, 1.7])
+      const s = 0.45 + 0.55 * p.noise(x, 0, 14, 3)
+      const len = 26 + p.noise(x, 5, 9, 4) * 20
+      for (let k = 0; k < len; k++) p.put(x, y0 - k + 8, k < len * 0.55 ? rgb('#5df2b4') : rgb('#a57cf5'), s * 0.34 * Math.sin(clamp(k / len, 0, 1) * Math.PI))
+    }
+  },
+  far: [
+    {
+      haze: 0.42,
+      paint(p) {
+        mass(p, 0, W, (x) => 78 - Math.abs(wave(x, [15, 3, 0.4], [11, 4, 1.2])) - Math.abs(p.noise(x, 0, 30, 7) - 0.5) * 30 - p.noise(x, 3, 7, 9) * 4, GROUND_Y, ramp('#7f92b4', 1, '#2f3f78'), { facet: 9, cap: ramp('#dfeaf5', 1.1, '#3f62a4', '#ffffff'), capTo: 17, relief: 20, gully: 0.5, seed: 5 })
+      },
+    },
+    {
+      haze: 0.22,
+      paint(p, e) {
+        // Lengua de glaciar entre lomas nevadas.
+        mass(p, 0, W, (x) => 96 + wave(x, [5, 2, 1], [3, 5, 0]), GROUND_Y, SNOW, { relief: 24, seed: 12 })
+        p.area(190, 92, 290, GROUND_Y, (x, y) => {
+          const c = 240 + Math.sin(y * 0.1) * 6
+          const hw = 12 + (y - 92) * 0.85
+          if (Math.abs(x - c) > hw || y < 94 + Math.abs(x - c) * 0.18) return null
+          const s = p.noise(x * 0.5, y * 2 + Math.abs(x - c) * 0.6, 7, 3)
+          return tone(ICE, (s - 0.45) * 1.8 - (x - c) / hw * 0.2)
+        })
+        for (const x of spread(W, 26, e.r)) if (x < 186 || x > 296) conifer(p, x, 108 + e.r() * 8, 17 + e.r() * 12, 10 + e.r() * 4, PINE, BARK, Math.round(x), SNOW)
+      },
+    },
+  ],
+  mid: [
+    {
+      haze: 0.04,
+      paint(p) {
+        mass(p, 0, W, (x) => 115 + wave(x, [2.5, 3, 1], [1, 8, 0]), GAME_HEIGHT, SNOW, { relief: 14, seed: 18 })
+        for (const [x, h] of [[24, 84], [52, 62], [84, 74], [196, 58], [222, 86], [318, 78], [344, 56], [438, 88], [466, 60]] as const) conifer(p, x, MID_BASE + 2, h, h * 0.46, x % 4 ? PINE : PINE2, BARK, x, SNOW)
+        rock(p, 142, MID_BASE + 3, 27, 34, STONE, 7, { cap: SNOW, facet: 9 })
+        rock(p, 164, MID_BASE + 3, 14, 17, STONE, 12, { cap: SNOW })
+        hanging(p, 126, 156, () => 100, 8, ICE, 4, 5)
+        crystals(p, 266, MID_BASE + 3, 31, ICE, 5, 5)
+        crystals(p, 288, MID_BASE + 3, 17, ICE, 8, 4)
+        rock(p, 392, MID_BASE + 3, 22, 25, STONE, 21, { cap: SNOW, facet: 9 })
+        snag(p, 414, MID_BASE + 2, 40, ramp('#7a6a5e'), 3, 4)
+        for (const x of [106, 182, 246, 304, 366]) tuft(p, x, MID_BASE + 3, 10, 8, ramp('#a9b98f', 0.8), x)
+      },
+      glow(p, e) {
+        if (e.lit) for (const [x, y, s] of [[266, 108, 20], [288, 114, 12]] as const) p.glow(x, y, s, s * 0.8, rgb('#8fe8ff'), 0.34)
+      },
+    },
+  ],
+  ground: {
+    haze: 0,
+    paint(p) {
+      ground(p, (x) => 121 + wave(x, [1.2, 3, 0], [0.6, 7, 1]), GAME_HEIGHT, ramp('#6f8fb8', 0.9, '#23406e'), { turf: SNOW, turfH: 9, stones: ICE, stoneAmount: 0.05, strata: [ramp('#8fc0e0', 0.9, '#2a5a94'), ramp('#79a8d0', 0.9, '#2a5a94'), ramp('#a9d3ea', 0.8, '#2a5a94')], seed: 17 })
+      // Huellas y brotes que asoman.
+      for (let x = 14; x < W; x += 31) {
+        p.rect(x, 126 + (x % 2), 3, 1, SNOW[2])
+        p.rect(x + 4, 128 - (x % 2), 3, 1, SNOW[2])
+      }
+      for (const x of [52, 168, 246, 350, 438]) tuft(p, x, 123, 7, 5, ramp('#8f9c70', 0.8), x)
+    },
+  },
+  near: {
+    haze: 0,
+    paint(p, e) {
+      for (const x of spread(W, 5, e.r)) {
+        rock(p, x, GAME_HEIGHT + 3, 17, 10, SNOW, Math.round(x), { facet: 0.01 + 9 })
+        tuft(p, x + 22, GAME_HEIGHT + 1, 13, 7, ramp('#8a9a86'), Math.round(x))
+      }
+    },
+  },
+}

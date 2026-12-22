@@ -2,7 +2,7 @@ import { GAME_HEIGHT, GROUND_Y } from '../game/config'
 import { isOuterBiome, type BiomeId } from '../game/world/biomes'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { TILE_W } from './backgrounds/bakeKit'
-import { PERMIAN_VENTS } from './backgrounds/OuterBackground'
+import { PERMIAN_VENTS } from './backgrounds/biomes/permian'
 import { fill, oval, stroke } from './sprites/hdDraw'
 
 /** Parallax de los planos a los que se ancla cada elemento (los mismos de BackgroundRenderer). */
@@ -13,12 +13,12 @@ const STAR_ROWS = 34
 const POLLEN = 22
 /** Hongos del Dosel: [x en el tile medio, altura sobre el suelo, tamaño]. Los altos van en los troncos. */
 const MUSHROOMS: ReadonlyArray<readonly [number, number, number]> = [
-  [62, 34, 4], [84, 18, 5], [70, 9, 4], [270, 40, 5], [292, 24, 4], [278, 12, 6], [402, 30, 4], [414, 15, 5],
+  [57, 31, 5], [59, 38, 4], [94, 15, 6], [262, 23, 6], [264, 30, 4], [302, 11, 6], [304, 18, 4], [424, 21, 5],
   [120, 0, 6], [150, 0, 4], [205, 0, 5], [226, 0, 7], [336, 0, 5], [362, 0, 6], [448, 0, 5], [470, 0, 4],
 ]
 /** Flores que se abren de noche en las copas de los magnolios: [x en el tile medio, y]. */
 const NIGHT_BLOOMS: ReadonlyArray<readonly [number, number]> = [
-  [38, 74], [58, 54], [82, 50], [102, 72], [170, 80], [188, 69], [206, 68], [222, 78], [281, 64], [303, 46], [331, 43], [354, 63], [412, 78], [430, 66], [450, 64], [468, 78],
+  [44, 70], [62, 58], [84, 62], [98, 72], [172, 84], [190, 76], [206, 78], [220, 86], [286, 64], [304, 50], [326, 48], [346, 60], [416, 82], [432, 73], [450, 74], [466, 84],
 ]
 
 /**

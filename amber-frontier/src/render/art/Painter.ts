@@ -313,6 +313,46 @@ export class Painter {
     out.crack = d2 - d1 < 1
   }
 
+  /** Recolorea todo lo pintado: `m` = [saturación, ×r, ×g, ×b, +r, +g, +b] y después bruma hacia `to`. */
+  grade(m: readonly number[], to: RGB, haze: number): void {
+    const [sat = 1, mr = 1, mg = 1, mb = 1, ar = 0, ag = 0, ab = 0] = m
+    const d = this.buf
+    const k = 1 - haze
+    for (let i = 0; i < d.length; i += 4) {
+      if (!d[i + 3]) continue
+      const r = d[i] ?? 0
+      const g = d[i + 1] ?? 0
+      const b = d[i + 2] ?? 0
+      const l = (r * 0.3 + g * 0.55 + b * 0.15) * (1 - sat)
+      d[i] = ((r * sat + l) * mr + ar) * k + to[0] * haze
+      d[i + 1] = ((g * sat + l) * mg + ag) * k + to[1] * haze
+      d[i + 2] = ((b * sat + l) * mb + ab) * k + to[2] * haze
+    }
+  }
+
+  /** Pone otro lienzo del mismo tamaño encima de este. */
+  over(q: Painter): void {
+    const a = this.buf
+    const b = q.buf
+    for (let i = 0; i < a.length; i += 4) {
+      const t = (b[i + 3] ?? 0) / 255
+      if (t <= 0) continue
+      const u = ((a[i + 3] ?? 0) / 255) * (1 - t)
+      const o = t + u
+      for (let k = 0; k < 3; k++) a[i + k] = ((b[i + k] ?? 0) * t + (a[i + k] ?? 0) * u) / o
+      a[i + 3] = o * 255
+    }
+  }
+
+  /** Resplandor tramado de una luz: aclara lo que ya hay (y el aire si `air`). */
+  glow(cx: number, cy: number, rx: number, ry: number, c: RGB, a: number, air = false): void {
+    for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+      const d = Math.hypot((x - cx) / rx, (y - cy) / ry)
+      if (d >= 1 || (!air && !this.has(x, y))) continue
+      this.put(x, y, c, a * Math.ceil((1 - d) * 5 + bayer(x, y) - 0.5) * 0.2)
+    }
+  }
+
   /** Vuelca el dibujo en un canvas nuevo. */
   canvas(): HTMLCanvasElement {
     const c = createCanvas(this.w, this.h)
