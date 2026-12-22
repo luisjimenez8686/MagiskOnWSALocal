@@ -2,7 +2,8 @@ import { GAME_HEIGHT, GROUND_Y } from '../../../game/config'
 import { fernBush, mushroom, treeFern, trunk } from '../../art/flora'
 import { clump, frond, ground, limb, mass, rock, spread, tuft } from '../../art/nature'
 import { bayer, ramp, rgb, tone, type Painter, type Ramp } from '../../art/Painter'
-import { MID_BASE, W, wave, type Env, type Recipe } from '../biomeKit'
+import { motion } from '../../Motion'
+import { breath, MID_BASE, W, wave, windy, type Env, type Recipe } from '../biomeKit'
 
 const BARK = ramp('#8a5238', 1, '#1f1428')
 const BARK2 = ramp('#74503c', 1, '#1a1428')
@@ -32,10 +33,10 @@ function liana(p: Painter, x: number, y0: number, len: number, seed: number): vo
   p.end({ ink: 0.35, shadow: 0.12 })
 }
 
-/** Haces de luz entre los fustes. */
-function beams(p: Painter, e: Env, a: number): void {
+/** Haces de luz entre los fustes: `list` = [x arriba, ancho]. */
+function beams(p: Painter, e: Env, a: number, list: readonly (readonly [number, number])[]): void {
   const c = rgb(e.phase === 'dawn' ? '#ffe2c4' : e.phase === 'dusk' ? '#ffb870' : e.night ? '#9ab8ff' : '#fdffd0')
-  for (const [x0, w] of [[30, 15], [128, 22], [218, 13], [338, 24], [446, 14]] as const) for (let y = 14; y < GROUND_Y; y++) {
+  for (const [x0, w] of list) for (let y = 14; y < GROUND_Y; y++) {
     const cx = x0 + (y - 14) * 0.36
     const hw = w / 2 + (y - 14) * 0.05
     for (let x = Math.round(cx - hw); x <= cx + hw; x++) if (1 - Math.abs(x - cx) / hw > bayer(x, y) * 0.5) p.put(x, y, c, a * (1 - (y - 14) / 150))
@@ -112,17 +113,26 @@ export const CANOPY: Recipe = {
     },
     {
       haze: 0.4,
-      paint(p, e) {
+      paint(p) {
         for (const [x, w] of [[40, 34], [134, 27], [226, 36], [326, 30], [420, 34]] as const) trunk(p, x, 4, 118, w, BARK, x, { moss: MOSS, end: { ink: 0.35, shadow: 0.1 } })
         bridge(p, 148, 212, 70, 7)
         bridge(p, 340, 406, 62, 8)
         mass(p, 0, W, (x) => 109 + wave(x, [3, 5, 1]), GROUND_Y, LEAF, { relief: 12, seed: 7 })
-        for (const x of spread(W, 13, e.r)) treeFern(p, x, 118, 22 + e.r() * 14, FERN, BARK2, Math.round(x))
-        roof(p, (x) => 16 + wave(x, [4, 4, 1]), 19, LEAF, 3, 22)
       },
     },
+    {
+      haze: 0.4,
+      move: windy(1.4, 1.9),
+      paint(p, e) {
+        for (const x of spread(W, 13, e.r)) treeFern(p, x, 118, 22 + e.r() * 14, FERN, BARK2, Math.round(x))
+      },
+    },
+    { haze: 0.4, move: windy(1.5, 0.5, 4), paint: (p) => roof(p, (x) => 16 + wave(x, [4, 4, 1]), 19, LEAF, 3, 22) },
   ],
-  after: (p, e) => beams(p, e, e.night ? 0.12 : 0.3),
+  light: [
+    { haze: 0, move: breath(4, 0), paint: (p, e) => beams(p, e, e.night ? 0.14 : 0.34, [[30, 15], [218, 13], [446, 14]]) },
+    { haze: 0, move: breath(5, 2.4), paint: (p, e) => beams(p, e, e.night ? 0.14 : 0.34, [[128, 22], [338, 24]]) },
+  ],
   mid: [
     {
       haze: 0.04,
@@ -135,32 +145,43 @@ export const CANOPY: Recipe = {
         hut(p, 302, 72)
         platform(p, 408, 60, 26)
         bridge(p, 319, 383, 70, -2)
-        for (const [x, l] of [[104, 52], [152, 38], [186, 60], [236, 34], [362, 40], [448, 56], [30, 46]] as const) liana(p, x, 18, l, x)
         // Baldas de hongos en los fustes y tronco caído cubierto de musgo.
         for (const [x, y, s] of [[57, 88, 5], [94, 104, 6], [262, 96, 6], [302, 108, 6], [424, 98, 5]] as const) shelf(p, x, y, s)
         limb(p, [[136, MID_BASE - 3], [220, MID_BASE - 4]], 13, 11, BARK2, 7)
         p.area(138, MID_BASE - 11, 218, MID_BASE - 5, (x, y) => (p.has(x, y) && p.noise(x, 0, 7, 5) * 6 > y - (MID_BASE - 11) ? tone(MOSS, 0.4 + (p.noise(x, y, 3, 2) - 0.5)) : null))
-        treeFern(p, 164, MID_BASE + 2, 44, FERN, BARK2, 21)
-        treeFern(p, 240, MID_BASE + 2, 34, LEAF2, BARK2, 23)
-        treeFern(p, 350, MID_BASE + 2, 50, FERN, BARK2, 26)
         rock(p, 122, MID_BASE + 3, 15, 15, ramp('#7f8a80'), 5, { cap: MOSS })
         rock(p, 456, MID_BASE + 3, 19, 21, ramp('#7f8a80'), 9, { cap: MOSS })
-        for (const [x, s] of [[16, 16], [44, 13], [108, 14], [196, 13], [222, 14], [322, 15], [376, 13], [436, 14], [474, 14]] as const) fernBush(p, x, MID_BASE + 3, s, x % 4 ? FERN : LEAF2, x)
-        roof(p, (x) => 13 + wave(x, [3, 5, 0]), 17, LEAF2, 9, 19)
       },
       glow(p, e) {
         if (!e.lit) return
+        p.life.push(motion('glow', 310, 62, 54, 44, '#ffc85a', { s: 11 }), motion('glow', 383, 53, 34, 28, '#ffc85a', { s: 15 }))
         p.glow(310, 61, 18, 15, rgb('#ffc85a'), 0.55, true)
         p.rect(308, 59, 5, 6, rgb('#fff0b0'))
         p.glow(383, 52, 11, 9, rgb('#ffc85a'), 0.5, true)
         p.rect(382, 51, 2, 3, rgb('#fff0b0'))
       },
     },
+    {
+      haze: 0.04,
+      move: windy(2.8, 2.6),
+      paint(p) {
+        treeFern(p, 164, MID_BASE + 2, 44, FERN, BARK2, 21)
+        treeFern(p, 240, MID_BASE + 2, 34, LEAF2, BARK2, 23)
+        treeFern(p, 350, MID_BASE + 2, 50, FERN, BARK2, 26)
+        for (const [x, s] of [[16, 16], [44, 13], [108, 14], [196, 13], [222, 14], [322, 15], [376, 13], [436, 14], [474, 14]] as const) fernBush(p, x, MID_BASE + 3, s, x % 4 ? FERN : LEAF2, x)
+      },
+    },
+    // Lianas y techo de hojas: cuelgan, así que se mueven por abajo.
+    {
+      haze: 0.04,
+      move: windy(3.4, 0.9, 14),
+      paint(p) {
+        for (const [x, l] of [[104, 52], [152, 38], [186, 60], [236, 34], [362, 40], [448, 56], [30, 46]] as const) liana(p, x, 16, l + 2, x)
+      },
+    },
+    { haze: 0.04, move: windy(1.7, 3.1, 4), paint: (p) => roof(p, (x) => 13 + wave(x, [3, 5, 0]), 17, LEAF2, 9, 19) },
   ],
-  afterMid(p, e) {
-    const c = rgb(e.night ? '#9ab8ff' : e.phase === 'dusk' ? '#ffb870' : '#fdffd0')
-    for (const [x0, w] of [[92, 20], [250, 15], [372, 22]] as const) p.glaze(x0, 10, w + 46, 112, c, (x, y) => (Math.abs(x - x0 - (y - 10) * 0.36 - w / 2) < w / 2 - bayer(x, y) * 5 ? (e.night ? 0.07 : 0.16) : 0))
-  },
+  lightMid: [{ haze: 0, move: breath(5, 1.2), paint: (p, e) => beams(p, e, e.night ? 0.07 : 0.15, [[106, 18], [262, 14], [386, 20]]) }],
   ground: [
     {
       haze: 0,
@@ -169,13 +190,20 @@ export const CANOPY: Recipe = {
         // Raíces que cruzan el corte y brotes de helecho.
         for (const [x, l] of [[40, 70], [190, 56], [318, 80], [430, 44]] as const) limb(p, [[x, 128], [x + l * 0.3, 132], [x + l * 0.7, 130], [x + l, 137]], 3, 1.4, BARK2, x)
         for (const [x, h, c] of [[132, 7, '#e0583a'], [140, 5, '#e0583a'], [290, 7, '#e8a83a'], [404, 6, '#e0583a']] as const) mushroom(p, x, 123, h, h, ramp(c), ramp('#efe4cc', 0.8), x, ramp('#fff8e8', 0.5))
-        for (const x of [18, 96, 228, 352, 462]) fernBush(p, x, 123, 9, FERN, x)
+      },
+    },
+    {
+      haze: 0,
+      move: windy(1.8, 1.5),
+      paint(p) {
+        for (const x of [18, 60, 96, 172, 228, 262, 318, 352, 430, 462]) fernBush(p, x, 123, 8 + (x % 3), FERN, x)
       },
     },
   ],
   near: [
     {
       haze: 0,
+      move: windy(2.4, 2.2),
       paint(p, e) {
         for (const x of spread(W, 5, e.r)) {
           frond(p, x, GAME_HEIGHT + 2, -2.2, 21, 1.1, LEAF, 6)

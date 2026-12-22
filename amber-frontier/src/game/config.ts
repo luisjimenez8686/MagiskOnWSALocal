@@ -720,6 +720,17 @@ export const DISTRICTS = {
   lowPerches: [[0.24, 112], [0.62, 106], [0.82, 114]],
   glide: 52,
   settle: 0.9,
+  /**
+   * Un aviario sin nadie en el aire no parece un aviario: antes de volver a posarse vuelan al menos `minAir`
+   * segundos, descansan un rato corto y siempre queda alguien volando. Un ejemplar solo descansa `lone` s.
+   */
+  minAir: 16,
+  restMin: 6,
+  restMax: 10,
+  nightRestMin: 9,
+  nightRestMax: 14,
+  lone: 5,
+  perchChance: 0.4,
   /** Salto: avance (px/s) y cuánto asoma sobre el agua (px desde la superficie al centro del cuerpo). */
   leapSpeed: 62,
   leapRise: 24,
@@ -730,6 +741,17 @@ export const DISTRICTS = {
   showFirst: 12,
   showSeconds: 17,
   showGap: 2.4,
+} as const
+
+/** Vuelo por talla: fotogramas de aleteo por segundo, aletazos seguidos y segundos de planeo con las alas abiertas. */
+export const WINGBEAT = {
+  small: { fps: 9, beats: 4, glide: 0.6 },
+  medium: { fps: 7, beats: 3, glide: 2.2 },
+  large: { fps: 6, beats: 2, glide: 3.8 },
+  huge: { fps: 6, beats: 2, glide: 4.2 },
+  /** Fotogramas de un aletazo y cuál lleva las alas horizontales. */
+  frames: 6,
+  level: 1,
 } as const
 
 /** (L4·38) Recintos mixtos de los semiacuáticos: orilla de piedra a la izquierda y poza a la derecha. */

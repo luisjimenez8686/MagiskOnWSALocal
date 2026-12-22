@@ -4,7 +4,8 @@ import { snag } from '../../art/flora'
 import { arch, column } from '../../art/geo'
 import { ground, rock, spread, tuft } from '../../art/nature'
 import { bayer, clamp, ramp, rgb, tone, type Painter, type Ramp } from '../../art/Painter'
-import { MID_BASE, W, wave, type Recipe } from '../biomeKit'
+import { motion } from '../../Motion'
+import { meadow, MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
 
 const SAND = ramp('#e2ab63', 1, '#6a2f3a', '#fff4d0')
 const SAND2 = ramp('#d8955a', 1, '#5a2840', '#ffeac0')
@@ -83,6 +84,8 @@ export const DUNES: Recipe = {
         for (const [x, w, h] of [[60, 220, 38], [250, 250, 50], [410, 230, 40]] as const) dune(p, x, 112, w, h, SAND3, x)
         column(p, 160, 66, 116, 34, 48, ROCK, { band: 4, seed: 5, talus: 12, end: { ink: 0.25, shadow: 0.1 } })
         column(p, 192, 80, 116, 14, 24, ROCK, { band: 4, seed: 9, talus: 8, end: { ink: 0.25, shadow: 0.1 } })
+        // Penachos de arena que el viento arranca de las crestas.
+        for (const [x, y] of [[86, 74], [280, 62], [438, 72]] as const) p.life.push(motion('dust', x, y, 54, 7, '#fff0cc', { s: x }))
       },
     },
     {
@@ -90,6 +93,7 @@ export const DUNES: Recipe = {
       paint(p) {
         arch(p, 344, 120, 58, 36, 13, ROCK, 8, { ink: 0.4, shadow: 0.2 })
         for (const [x, w, h] of [[20, 230, 30], [176, 210, 24], [330, 180, 15], [452, 200, 27]] as const) dune(p, x, 118, w, h, SAND, x + 3)
+        for (const [x, y] of [[48, 88], [201, 94], [476, 91]] as const) p.life.push(motion('dust', x, y, 60, 7, '#fff0cc', { s: x }))
       },
     },
   ],
@@ -110,7 +114,14 @@ export const DUNES: Recipe = {
         column(p, 418, 50, MID_BASE + 2, 20, 36, ROCK, { band: 6, seed: 19, talus: 13, waist: 0.36 })
         rock(p, 450, MID_BASE + 3, 19, 20, ROCK[2], 11, { facet: 8 })
         snag(p, 470, MID_BASE + 1, 30, ramp('#8f7a62'), 11, 4)
-        for (const x of [12, 96, 146, 190, 246, 304, 336, 380, 396]) tuft(p, x, MID_BASE + 3, 11, 8, x % 3 ? SCRUB : ramp('#cda850'), x)
+        for (const [x, y, w] of [[150, 98, 70], [404, 94, 70]] as const) p.life.push(motion('dust', x, y, w, 8, '#fff4d8', { s: x }))
+      },
+    },
+    {
+      haze: 0.04,
+      move: windy(2.4, 1.3),
+      paint(p) {
+        for (const x of [12, 96, 146, 190, 246, 304, 336, 380, 396]) tuft(p, x, MID_BASE + 3, 12, 8, x % 3 ? SCRUB : ramp('#cda850'), x)
       },
     },
   ],
@@ -128,8 +139,14 @@ export const DUNES: Recipe = {
         }
         buried(p, 96, 134, 17)
         for (const [x, y] of [[214, 132], [348, 134], [452, 131]] as const) for (let k = 0; k < 6; k++) p.put(x + k, y - (k === 0 || k === 5 ? 1 : 0), BONE[k < 3 ? 6 : 4])
-        for (const x of [34, 178, 288, 410]) tuft(p, x, 122, 7, 6, SCRUB, x)
+        // Arena que corre a ras de suelo.
+        for (const [x, w] of [[10, 130], [170, 130], [330, 130]] as const) p.life.push(motion('dust', x, 122, w, 5, '#fff2d0', { s: x }))
       },
+    },
+    {
+      haze: 0,
+      move: windy(2.2, 0.3),
+      paint: (p, e) => meadow(p, e.r, [SCRUB, ramp('#cda850')], 13, 8),
     },
   ],
   near: [
@@ -138,8 +155,14 @@ export const DUNES: Recipe = {
       paint(p, e) {
         for (const x of spread(W, 5, e.r)) {
           rock(p, x, GAME_HEIGHT + 2, 13, 8, ROCK[2], Math.round(x), { facet: 7 })
-          tuft(p, x + 20, GAME_HEIGHT + 1, 12, 8, ramp('#b89c4e'), Math.round(x))
         }
+      },
+    },
+    {
+      haze: 0,
+      move: windy(2.4, 2.7),
+      paint(p, e) {
+        for (const x of spread(W, 5, e.r)) tuft(p, x + 20, GAME_HEIGHT + 1, 12, 8, ramp('#b89c4e'), Math.round(x))
       },
     },
   ],

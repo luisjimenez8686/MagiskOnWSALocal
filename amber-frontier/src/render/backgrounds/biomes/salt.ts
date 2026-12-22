@@ -2,6 +2,7 @@ import { GAME_HEIGHT, GROUND_Y } from '../../../game/config'
 import { crystals } from '../../art/geo'
 import { mass, rock, spread } from '../../art/nature'
 import { clamp, mix, ramp, rgb, tone, type Painter } from '../../art/Painter'
+import { motion } from '../../Motion'
 import { W, wave, type Env, type Recipe } from '../biomeKit'
 import { milkyWay } from './dunes'
 
@@ -68,6 +69,8 @@ export const SALT_FLAT: Recipe = {
       const l = 5 + (i * 13) % 19
       p.rect((i * 83) % W, y, l, 1, hi, 0.4)
     }
+    // Ondas de luz que recorren la lámina de agua.
+    for (const s of [2, 5, 8]) p.life.push(motion('glint', 0, HORIZON + 2, W, 15, e.night ? '#b4c2ff' : '#ffffff', { s }))
   },
   mid: [
     {
@@ -82,6 +85,8 @@ export const SALT_FLAT: Recipe = {
         crystals(p, 412, 112, 23, CRYSTAL, 18, 5)
         // Costra de sal al pie de cada forma.
         for (let x = 0; x < W; x++) for (let y = 110; y < 114; y++) if (p.noise(x, y * 2, 11, 6) > 0.5 + (y - 110) * 0.09) p.put(x, y, tone(SALT, 0.55 - (y - 110) * 0.3))
+        for (const [x, w] of [[20, 120], [200, 130], [350, 110]] as const) p.life.push(motion('dust', x, 110, w, 6, '#ffffff', { s: x }))
+        p.life.push(motion('sparkle', 0, 88, W, 24, '#ffffff', { s: 7 }))
       },
       glow(p, e) {
         if (e.lit) for (const [x, y, s] of [[120, 98, 17], [316, 94, 22], [412, 101, 14]] as const) p.glow(x, y, s, s, rgb('#c4f0ff'), 0.4)
@@ -113,6 +118,7 @@ export const SALT_FLAT: Recipe = {
           }
         }
         plates(p, e, 122)
+        p.life.push(motion('glint', 0, 123, W, 15, e.night ? '#b4c2ff' : '#ffffff', { s: 3 }), motion('sparkle', 0, 123, W, 14, e.night ? '#cfe0ff' : '#ffffff', { s: 12 }))
         for (let x = 0; x < W; x++) {
           const h = 1 + Math.round(p.noise(x, 0, 6, 3) * 2)
           for (let k = 0; k < h; k++) p.put(x, 121 + k, tone(SALT, e.night ? -0.7 : 0.3 - k * 0.3), 0.6)

@@ -3,7 +3,8 @@ import { hash } from '../../sprites/dino/Raster'
 import { broadleaf, cycad, fernBush } from '../../art/flora'
 import { clump, ground, mass, rock, spread, tuft, water } from '../../art/nature'
 import { ramp, rgb, tone, type Painter } from '../../art/Painter'
-import { MID_BASE, W, wave, type Recipe } from '../biomeKit'
+import { motion } from '../../Motion'
+import { meadow, MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
 import { flower, woods } from './valley'
 
 const PINK = ramp('#f0a3c0', 0.95, '#7a3a86', '#ffffff')
@@ -40,6 +41,8 @@ function magnolia(p: Painter, x: number, h: number, w: number, seed: number): vo
   }
 }
 
+const knoll = (x: number): number => 96 + wave(x, [6, 2, 2], [3, 6, 0])
+
 export const MAGNOLIA: Recipe = {
   seed: 227,
   sky: {
@@ -58,22 +61,22 @@ export const MAGNOLIA: Recipe = {
     },
     {
       haze: 0.24,
-      paint(p, e) {
-        const y = (x: number): number => 96 + wave(x, [6, 2, 2], [3, 6, 0])
-        mass(p, 0, W, y, GROUND_Y, GRASS, { relief: 22, seed: 8 })
+      paint(p) {
+        mass(p, 0, W, knoll, GROUND_Y, GRASS, { relief: 22, seed: 8 })
         // Franjas de flores en las lomas y río que serpentea.
         for (let x = 0; x < W; x++) for (let k = 3; k < 24; k++) {
           const v = Math.sin(k * 0.7 + wave(x, [2, 3, 0], [1.4, 5, 1]))
-          if (v > 0.35 && hash(x, k, 3) > 0.42) p.put(x, y(x) + k, tone(k % 3 ? PINK : CREAM, (hash(x, k, 5) - 0.4) * 1.2))
+          if (v > 0.35 && hash(x, k, 3) > 0.42) p.put(x, knoll(x) + k, tone(k % 3 ? PINK : CREAM, (hash(x, k, 5) - 0.4) * 1.2))
         }
         for (let q = 0; q < 26; q++) {
           const cx = 240 + Math.sin(q * 0.3) * (10 + q * 1.7)
           const hw = 2 + q * 0.75
           for (let j = -hw; j <= hw; j++) p.put(cx + j, 98 + q, tone(RIVER, (p.noise(cx + j, q * 3, 7, 2) - 0.45) * 2 - (Math.abs(j) > hw - 1 ? 0.6 : 0)))
         }
-        woods(p, (x) => y(x) + 2, 7, 1, [ROSE, PINK, LEAF, PINK], e.r, 1.5)
+        p.life.push(motion('glint', 222, 104, 48, 18, '#ffffff', { s: 4 }), motion('glint', 226, 112, 60, 10, '#ffffff', { s: 9 }))
       },
     },
+    { haze: 0.24, move: windy(0.9, 2), paint: (p, e) => woods(p, (x) => knoll(x) + 2, 7, 1, [ROSE, PINK, LEAF, PINK], e.r, 1.5) },
   ],
   mid: [
     {
@@ -81,14 +84,33 @@ export const MAGNOLIA: Recipe = {
       paint(p) {
         mass(p, 0, W, (x) => 115 + wave(x, [2.5, 3, 0], [1, 8, 1]), GAME_HEIGHT, GRASS, { relief: 12, seed: 14 })
         water(p, 118, 158, 114, GROUND_Y, RIVER, 5, { glint: rgb('#ffffff') })
+        p.life.push(motion('glint', 119, 115, 38, 7, '#ffffff', { s: 6 }), motion('glint', 119, 115, 38, 7, '#ffffff', { s: 2 }))
+        rock(p, 112, MID_BASE + 3, 13, 12, ramp('#9a94a4'), 4, { cap: GRASS })
+        rock(p, 162, MID_BASE + 3, 11, 10, ramp('#9a94a4'), 8, { cap: GRASS })
+      },
+    },
+    {
+      haze: 0.04,
+      move: windy(2.4),
+      paint(p) {
         magnolia(p, 70, 80, 82, 5)
-        magnolia(p, 196, 58, 66, 8)
         magnolia(p, 317, 90, 90, 11)
+      },
+    },
+    {
+      haze: 0.04,
+      move: windy(2.2, 2.1),
+      paint(p) {
+        magnolia(p, 196, 58, 66, 8)
         magnolia(p, 440, 62, 70, 14)
         cycad(p, 256, MID_BASE + 2, 30, ramp('#4f9a62'), ramp('#8a6a50'), 6)
         cycad(p, 382, MID_BASE + 2, 26, ramp('#4f9a62'), ramp('#8a6a50'), 9)
-        rock(p, 112, MID_BASE + 3, 13, 12, ramp('#9a94a4'), 4, { cap: GRASS })
-        rock(p, 162, MID_BASE + 3, 11, 10, ramp('#9a94a4'), 8, { cap: GRASS })
+      },
+    },
+    {
+      haze: 0.04,
+      move: windy(1.7, 3.8),
+      paint(p) {
         for (const [x, rx] of [[18, 14], [226, 12], [282, 12], [362, 13], [402, 12], [470, 13]] as const) clump(p, x, MID_BASE - 3, rx, 9, LEAF, x, { flat: true, dots: x % 4 ? PINK : CREAM, dotAmount: 0.28 })
         for (const x of [42, 100, 176, 270, 344, 420, 456]) fernBush(p, x, MID_BASE + 3, 11, ramp('#6fae52'), x)
       },
@@ -104,6 +126,13 @@ export const MAGNOLIA: Recipe = {
           const y = 121 + hash(i, 7) * 13
           p.rect(x, y, 2, 1, (i % 3 ? PINK : CREAM)[i % 2 ? 5 : 4])
         }
+      },
+    },
+    {
+      haze: 0,
+      move: windy(1.8, 0.8),
+      paint(p, e) {
+        meadow(p, e.r, [GRASS, ramp('#96c25a')], 28, 8)
         for (const x of [26, 112, 204, 286, 372, 448]) for (let k = 0; k < 4; k++) flower(p, x + k * 5, 120 - (k % 2) * 3, k % 2 ? PINK : ramp('#f6d060'))
       },
     },
@@ -111,6 +140,7 @@ export const MAGNOLIA: Recipe = {
   near: [
     {
       haze: 0,
+      move: windy(1.6, 2.5),
       paint(p, e) {
         for (const x of spread(W, 5, e.r)) {
           clump(p, x, GAME_HEIGHT - 3, 14, 8, LEAF, Math.round(x), { flat: true })

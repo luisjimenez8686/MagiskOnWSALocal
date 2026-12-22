@@ -3,7 +3,8 @@ import { AMBER, awning, bar, board, cable, dome, door, GLASS, OAK, pane, PINE, p
 import { broadleaf, cycad, fernBush, treeFern } from '../../art/flora'
 import { clump, ground, mass, rock, spread, tuft, water } from '../../art/nature'
 import { ramp, rgb, tone, type Painter } from '../../art/Painter'
-import { MID_BASE, SKY, W, wave, type Env, type Recipe } from '../biomeKit'
+import { motion } from '../../Motion'
+import { meadow, MID_BASE, SKY, W, wave, windy, type Env, type Recipe } from '../biomeKit'
 import { BARK, BARK_RED, FERN, flower, LEAF, LEAF_DEEP, LEAF_WARM, MOSS, STONE, woods } from './valley'
 
 const LAWN = ramp('#6aa644', 0.95)
@@ -72,6 +73,7 @@ function horizon(p: Painter, e: Env): void {
       return d > 1 ? null : d > 0.86 ? tone(ramp('#e8d8a8'), 0.2) : tone(LAGOON, 0.45 - d * 0.6 + (p.noise(x, y * 3, 6, 5) > 0.66 ? 0.6 : 0))
     })
     p.end({ ink: 0.25, shadow: 0 })
+    p.life.push(motion('glint', 110, BASE + 1, 62, 6, '#ffffff', { s: 3 }), motion('glint', 110, BASE + 1, 62, 6, '#ffffff', { s: 7 }))
   }
   if (lv >= 3) for (let i = 0; i < POLES.length; i++) {
     const x = POLES[i] ?? 0
@@ -87,7 +89,9 @@ function horizon(p: Painter, e: Env): void {
   bar(p, 49, BASE + 1, 54, BASE - 2, 1.4, OAK, undefined, true)
   bar(p, 54, BASE + 1, 49, BASE - 2, 1.4, OAK, undefined, true)
   p.end({ ink: 0.5, shadow: 0 })
+  p.life.push(motion('smoke', 52, BASE - 4, 12, 26, '#e8e4e0', { c2: '#cfc8c4', s: 2 }))
   if (lv >= 2) {
+    for (const x of [99, 339]) p.life.push(motion('smoke', x, BASE - 27, 14, 18, '#eae6e2', { c2: '#d2ccc8', s: x % 5 }))
     for (let x = 112; x < 170; x += 4) {
       const h = 9 + (x % 3)
       post(p, x, BASE - h, BASE + 1, 3, PINE, { kind: 'wood', end: { ink: 0.45, shadow: 0 } })
@@ -122,6 +126,8 @@ function horizon(p: Painter, e: Env): void {
       p.begin()
       p.rect(x - 5, BASE - 26, 11, 3, tone(STONE, 0.45))
       p.end()
+      post(p, x, BASE - 47, BASE - 34, 1, STEEL)
+      p.life.push(motion('flag', x + 1, BASE - 47, 10, 5, '#f08a3a', { c2: '#ffb060', s: x }))
     }
     board(p, 344, BASE - 34, 37, 9, OAK, AMBER)
     p.begin()
@@ -139,6 +145,8 @@ function horizon(p: Painter, e: Env): void {
 }
 
 function lights(p: Painter, e: Env): void {
+  // Fogata del campamento: arde siempre.
+  p.life.push(motion('ember', 46, BASE - 3, 12, 18, '#ff9a3c', { c2: '#ffe08a', s: 2 }), motion('glow', 51, BASE - 3, 26, 20, '#ff9a3c', { s: 11 }))
   if (!e.lit) return
   const L = rgb('#ffe08a')
   const lv = e.level
@@ -174,6 +182,8 @@ function lights(p: Painter, e: Env): void {
   }
 }
 
+const slope = (x: number): number => 93 + wave(x, [4, 3, 2], [2, 7, 1])
+
 export const PARK: Recipe = {
   seed: 37,
   sky: SKY,
@@ -187,12 +197,11 @@ export const PARK: Recipe = {
     },
     {
       haze: 0.3,
-      paint(p, e) {
-        const y = (x: number): number => 93 + wave(x, [4, 3, 2], [2, 7, 1])
-        mass(p, 0, W, (x) => y(x) + 2, GROUND_Y, ramp('#5a9246', 0.9), { relief: 22, seed: 8 })
-        woods(p, y, 6.5, 2, [ramp('#4c8a44'), ramp('#5f9a48'), ramp('#79a648')], e.r)
+      paint(p) {
+        mass(p, 0, W, (x) => slope(x) + 2, GROUND_Y, ramp('#5a9246', 0.9), { relief: 22, seed: 8 })
       },
     },
+    { haze: 0.3, move: windy(0.8, 1.2), paint: (p, e) => woods(p, slope, 6.5, 2, [ramp('#4c8a44'), ramp('#5f9a48'), ramp('#79a648')], e.r) },
     {
       haze: 0.13,
       paint(p, e) {
@@ -209,14 +218,27 @@ export const PARK: Recipe = {
       haze: 0.06,
       paint(p) {
         mass(p, 0, W, (x) => 115 + wave(x, [2, 3, 1], [1, 8, 0]), GAME_HEIGHT, LAWN, { relief: 12, seed: 14 })
-        broadleaf(p, 10, MID_BASE, 60, 46, LEAF, BARK, 7)
-        treeFern(p, 122, MID_BASE + 1, 44, FERN, BARK_RED, 5)
-        cycad(p, 236, MID_BASE + 1, 26, ramp('#4f9a58'), ramp('#8a6a44'), 6)
-        broadleaf(p, 156, MID_BASE, 62, 46, LEAF_WARM, BARK, 12)
-        treeFern(p, 284, MID_BASE + 1, 50, ramp('#6fae3e'), BARK_RED, 9)
         rock(p, 334, MID_BASE + 2, 13, 13, STONE, 8, { cap: MOSS })
         water(p, 348, 392, 116, GROUND_Y, LAGOON, 5, { glint: rgb('#ffffff') })
+        p.life.push(motion('glint', 350, 117, 40, 6, '#ffffff', { s: 4 }), motion('glint', 350, 117, 40, 6, '#ffffff', { s: 1 }))
+      },
+    },
+    {
+      haze: 0.06,
+      move: windy(2.2),
+      paint(p) {
+        broadleaf(p, 10, MID_BASE, 60, 46, LEAF, BARK, 7)
+        broadleaf(p, 156, MID_BASE, 62, 46, LEAF_WARM, BARK, 12)
         broadleaf(p, 424, MID_BASE, 56, 44, LEAF_DEEP, BARK, 17)
+      },
+    },
+    {
+      haze: 0.06,
+      move: windy(2.6, 2.3),
+      paint(p) {
+        treeFern(p, 122, MID_BASE + 1, 44, FERN, BARK_RED, 5)
+        cycad(p, 236, MID_BASE + 1, 26, ramp('#4f9a58'), ramp('#8a6a44'), 6)
+        treeFern(p, 284, MID_BASE + 1, 50, ramp('#6fae3e'), BARK_RED, 9)
         for (const [x, rx] of [[58, 13], [118, 12], [184, 14], [264, 12], [312, 11], [398, 12], [464, 14]] as const) clump(p, x, MID_BASE - 3, rx, 8, LEAF, x, { flat: true, dots: ramp(x % 4 ? '#f083ac' : '#f6d060'), dotAmount: 0.16 })
       },
     },
@@ -231,6 +253,13 @@ export const PARK: Recipe = {
           p.rect(x, 125, 6, 1, tone(STONE, 0.6))
           p.rect(x, 126, 6, 1, tone(STONE, -0.4))
         }
+      },
+    },
+    {
+      haze: 0,
+      move: windy(1.5, 0.7),
+      paint(p, e) {
+        meadow(p, e.r, [LAWN, ramp('#86bb54')], 24, 6)
         for (const x of [24, 108, 196, 268, 344, 438]) for (let k = 0; k < 4; k++) flower(p, x + k * 4, 120 - (k % 2) * 2, ramp(x % 3 ? '#f083ac' : '#f6d060'))
       },
     },
@@ -238,6 +267,7 @@ export const PARK: Recipe = {
   near: [
     {
       haze: 0,
+      move: windy(1.8, 2.2),
       paint(p, e) {
         for (const x of spread(W, 5, e.r)) {
           clump(p, x, GAME_HEIGHT - 2, 13, 7, LEAF, Math.round(x), { flat: true, dots: ramp('#f083ac'), dotAmount: 0.2 })

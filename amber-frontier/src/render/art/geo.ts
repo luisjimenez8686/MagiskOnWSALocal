@@ -101,6 +101,7 @@ export function basalt(p: Painter, x: number, base: number, w: number, h: number
 
 /** Drusa de cristales: prismas inclinados con tres caras y punta. */
 export function crystals(p: Painter, x: number, base: number, h: number, r: Ramp, seed: number, n = 5): void {
+  if (h >= 12) p.life.push(motion('sparkle', x - h * 0.45, base - h * 0.95, h * 0.9, h * 0.75, hex(r[6]), { s: seed }))
   const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => Math.abs(b - (n - 1) / 2) - Math.abs(a - (n - 1) / 2))
   for (const i of order) {
     const t = n === 1 ? 0 : (i / (n - 1) - 0.5) * 2
@@ -169,6 +170,7 @@ export function lava(p: Painter, pts: readonly (readonly [number, number])[], w:
   if (a0 && a1) {
     p.life.push(motion('glow', (a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2, Math.abs(a1[0] - a0[0]) + w * 6, Math.abs(a1[1] - a0[1]) + w * 6, hex(hot), { s: seed % 7 }))
     p.life.push(motion('ember', Math.min(a0[0], a1[0]) - 4, Math.max(a0[1], a1[1]), Math.abs(a1[0] - a0[0]) + 14, 34, hex(hot), { c2: hex(core), s: seed }))
+    p.life.push(motion('flow', a0[0], a0[1], w * 1.3, Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), hex(core), { c2: hex(hot), s: seed, path: pts.flatMap((q) => [q[0], q[1]]) }))
   }
   for (let pass = 0; pass < 4; pass++) {
     const c = [crust, deep, hot, core][pass] ?? core

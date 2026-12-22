@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { COMBAT, DESTINATION, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, TURRET } from '../game/config'
+import { COMBAT, DESTINATION, type DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, TURRET, WINGBEAT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
@@ -108,6 +108,14 @@ const DEST_FONT = 'bold 9px "Courier New", monospace'
  */
 /** (L2·39) Color del aura de Concentración de Campo. */
 const FLOW_AURA = '#f59e0b'
+
+/** Fotograma de vuelo: unos aletazos y un planeo con las alas horizontales, más largo cuanto mayor es el animal. */
+function wingFrame(phase: number, size: keyof typeof DISTRICTS.shown): number {
+  const { fps, beats, glide } = WINGBEAT[size]
+  const flap = (beats * WINGBEAT.frames) / fps
+  const t = phase % (flap + glide)
+  return t < flap ? WINGBEAT.level + Math.floor(t * fps) : WINGBEAT.level
+}
 
 export class Renderer {
   private readonly bg = new BackgroundRenderer()
@@ -1067,7 +1075,7 @@ export class Renderer {
       const asleep = act === 'sleep' && !flyer
       // (L3·34) Bebiendo: charca a sus pies, bajo el hocico.
       if (act === 'drink') drawPuddle(ctx, Math.round(wk.x + wk.dir * sheet.frameWidth * k * 0.34), GROUND_Y + 4, w.time)
-      const tick = asleep ? 0 : Math.floor(wk.phase * (anim === 'walk' ? (wk.stage === 'hatchling' ? 9 : 6) : anim === 'perch' ? 1.4 : 4))
+      const tick = asleep ? 0 : flyer && anim === 'walk' && wk.stage !== 'hatchling' ? wingFrame(wk.phase, SPECIES[wk.species].size) : Math.floor(wk.phase * (anim === 'walk' ? (wk.stage === 'hatchling' ? 9 : 6) : anim === 'perch' ? 1.4 : 4))
       const row = sheet.rows[anim] ?? 0
       const count = sheet.frames[anim] ?? 1
       const sx = (tick % count) * sheet.frameWidth

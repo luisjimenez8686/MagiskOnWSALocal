@@ -3,7 +3,8 @@ import { mushroom } from '../../art/flora'
 import { basalt, crystals, fissure, hanging, lava } from '../../art/geo'
 import { ground, mass, rock, spread } from '../../art/nature'
 import { ramp, rgb, tone, type Painter } from '../../art/Painter'
-import { MID_BASE, W, wave, type Recipe, type Stops } from '../biomeKit'
+import { motion } from '../../Motion'
+import { MID_BASE, W, wave, windy, type Recipe, type Stops } from '../biomeKit'
 import { CORE, CRUST, DEEP, HOT } from './peaks'
 
 const WALL = ramp('#6a4a5c', 1, '#140a1e', '#ffb884')
@@ -36,6 +37,7 @@ export const RIFT: Recipe = {
         p.area(0, 0, W, 76, (x, y) => (y > roof(x) ? null : tone(WALL, p.relief(x, y, 14, 8) - 0.35 - (roof(x) - y) * 0.012 + (y > roof(x) - 2 ? -0.4 : 0))))
         p.end({ ink: 0.4, shadow: 0.25 })
         hanging(p, 0, W, roof, 24, WALL, 7, 12, { ink: 0.4, shadow: 0.15 })
+        for (const x of [28, 146, 190, 312, 352, 452]) p.life.push(motion('drip', x, roof(x) + 16, 1, 40, '#9fe8ff', { s: x % 7 }))
       },
       glow(p) {
         for (const [x, y, w] of FALLS) {
@@ -48,7 +50,9 @@ export const RIFT: Recipe = {
             p.put(x + j, k, t > 1 ? CRUST : t > 0.72 ? DEEP : v > 0.55 ? CORE : HOT)
           }
           p.glow(x, 112, w * 5, 12, CORE, 0.5)
+          p.life.push(motion('glow', x, 84, 96, 88, '#ff8a1e', { s: 10 + (x % 5) }), motion('fall', x - w, y + 2, w * 2, 108 - y, '#fff6c8', { c2: '#ffe07a', s: x }), motion('ember', x - 26, 112, 52, 60, '#ff8a1e', { c2: '#fff0a0', s: x }))
         }
+        p.life.push(motion('glint', 0, 113, W, 9, '#fff0a0', { s: 5 }), motion('glint', 0, 112, W, 11, '#ff8a1e', { s: 9 }))
         for (let x = 0; x < W; x++) for (let y = 110; y < GROUND_Y; y++) {
           const v = p.noise(x * 0.6, y * 2.6, 9, 5)
           if (y > 111 + wave(x, [2, 5, 1])) p.put(x, y, v > 0.62 ? CORE : v > 0.42 ? HOT : v > 0.3 ? DEEP : CRUST)
@@ -70,15 +74,8 @@ export const RIFT: Recipe = {
         crystals(p, 278, MID_BASE + 2, 15, VIOLET, 8, 4)
         crystals(p, 346, MID_BASE + 2, 17, CYAN, 11, 4)
         crystals(p, 10, MID_BASE + 2, 21, VIOLET, 3, 4)
-        for (const [x, h, w, v] of CAPS) mushroom(p, x, MID_BASE + 2, h, w, v ? VIOLET : CYAN, STEM, x, DOTS)
-        for (const [x, h, v] of [[24, 11, 1], [78, 13, 0], [150, 10, 0], [212, 12, 1], [340, 11, 0], [404, 13, 1], [458, 10, 0]] as const) mushroom(p, x, MID_BASE + 3, h, h, v ? VIOLET : CYAN, STEM, x)
       },
       glow(p) {
-        for (const [x, h, w, v] of CAPS) {
-          const y = MID_BASE + 2 - h * 0.72
-          p.glow(x, y + 6, w * 0.8, h * 0.5, rgb(v ? '#c08aff' : '#5defff'), 0.34)
-          for (let k = -w / 2 + 2; k < w / 2 - 1; k += 2) p.put(x + k, y + 1, rgb(v ? '#f3ddff' : '#d8ffff'))
-        }
         for (const [x, y, s, c] of [[226, 106, 20, '#5defff'], [278, 113, 11, '#c08aff'], [346, 112, 13, '#5defff'], [10, 110, 15, '#c08aff']] as const) p.glow(x, y, s, s, rgb(c), 0.36)
         lava(p, [[116, 66], [118, 84], [114, 100], [120, 120]], 3, 4, CORE, HOT, DEEP, CRUST)
         lava(p, [[388, 60], [386, 80], [391, 98], [386, 120]], 3, 8, CORE, HOT, DEEP, CRUST)
@@ -86,6 +83,25 @@ export const RIFT: Recipe = {
         p.glow(388, 90, 14, 32, HOT, 0.3)
       },
     },
+    // Setas en dos láminas: se cimbrean, laten y sueltan esporas.
+    ...[0, 1].map((n) => ({
+      haze: 0,
+      move: windy(1.5, n * 2.2),
+      paint(p: Painter): void {
+        for (const [x, h, w, v] of CAPS) if ((v ? 1 : 0) === n) mushroom(p, x, MID_BASE + 2, h, w, v ? VIOLET : CYAN, STEM, x, DOTS)
+        for (const [x, h, v] of [[24, 11, 1], [78, 13, 0], [150, 10, 0], [212, 12, 1], [340, 11, 0], [404, 13, 1], [458, 10, 0]] as const) if (v === n) mushroom(p, x, MID_BASE + 3, h, h, v ? VIOLET : CYAN, STEM, x)
+      },
+      glow(p: Painter): void {
+        const c = n ? '#c08aff' : '#5defff'
+        for (const [x, h, w, v] of CAPS) {
+          if ((v ? 1 : 0) !== n) continue
+          const y = MID_BASE + 2 - h * 0.72
+          p.glow(x, y + 6, w * 0.8, h * 0.5, rgb(c), 0.24)
+          for (let k = -w / 2 + 2; k < w / 2 - 1; k += 2) p.put(x + k, y + 1, rgb(v ? '#f3ddff' : '#d8ffff'))
+          p.life.push(motion('glow', x, y + 5, w * 1.9, h * 1.1, c, { s: x % 7 }), motion('ember', x - w / 2, y, w, 40, c, { c2: '#f4ffff', s: x }))
+        }
+      },
+    })),
   ],
   ground: [
     {

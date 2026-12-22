@@ -1,6 +1,6 @@
 import { GAME_HEIGHT, GROUND_Y } from '../../game/config'
 import type { DayPhase } from '../../game/world/DayNightSystem'
-import { cloud, sky } from '../art/nature'
+import { cloud, sky, spread, tuft } from '../art/nature'
 import { Painter, ramp, rgb, type Rand, type Ramp, type RGB } from '../art/Painter'
 import { motion } from '../Motion'
 import { ctx2d } from '../sprites/pixelArt'
@@ -32,6 +32,22 @@ export interface Move {
   readonly amp: number
   readonly s?: number
   readonly root?: number
+}
+
+/** Viento: el pie queda quieto y la punta recorre `amp` px. Con `root` en lo alto, cuelga. */
+export const windy = (amp: number, s = 0, root?: number): Move => ({ k: 'sway', amp, s, ...(root === undefined ? {} : { root }) })
+/** Corriente submarina: vaivén ancho y lento. */
+export const tide = (amp: number, s = 0): Move => ({ k: 'sea', amp, s })
+/** Luz que crece y mengua mientras se desliza `amp` px. */
+export const breath = (amp: number, s = 0): Move => ({ k: 'breath', amp, s })
+
+/** Matas sueltas a lo largo de un borde, para que el viento las peine. */
+export function meadow(p: Painter, r: Rand, ramps: readonly Ramp[], n: number, h: number, base = GROUND_Y - 2): void {
+  for (const x of spread(W, n, r, 0.95)) {
+    const c = ramps[Math.floor(r() * ramps.length)]
+    const s = h * (0.65 + r() * 0.7)
+    if (c) tuft(p, x, base + Math.round(r() * 2), s, 4 + Math.round(r() * 4), c, Math.round(x))
+  }
 }
 
 export interface Plane {

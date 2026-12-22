@@ -1068,7 +1068,7 @@ section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por es
   check('el parque crece a lo largo con cada especie', small.park.worldWidth > before && small.park.has('lagoon') && !small.park.has('aviary'))
 
   // Cámara: pasea sola, se detiene, se mueve a mano y vuelve al principio.
-  const mix = world(['triceratops', 'trex', 'brachiosaurus', 'pteranodon', 'dimorphodon', 'mosasaurus', 'ichthyosaurus'])
+  const mix = world(['triceratops', 'trex', 'brachiosaurus', 'pteranodon', 'quetzalcoatlus', 'dimorphodon', 'mosasaurus', 'ichthyosaurus'])
   const cam = mix.park.camera
   const run = (seconds, each) => { for (let i = 0; i < seconds * 20; i++) { mix.update(0.05); each?.() } }
   run(m.PARK_CAM.first + 4)
@@ -1127,6 +1127,26 @@ section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por es
       samples++
       if (Math.abs(own[0].x - own[1].x) < m.DISTRICTS.landHalf[SPECIES[id].size]) packed++
     })
+  }
+  // Un aviario vivo: siempre hay alguien en el aire, también de noche.
+  for (const night of [false, true]) {
+    let empty = 0
+    let up = 0
+    let all = 0
+    mix.dayNight.setOverride(night ? 'night' : 'day')
+    for (const id of ['pteranodon', 'quetzalcoatlus']) {
+      if (mix.park.plotOf(id) === null) continue
+      mix.park.lookAt(id)
+      run(8)
+      run(120, () => {
+        const own = mix.park.walkers.filter((k) => k.species === id && !k.baby)
+        const flying = own.filter((k) => k.settle < 1).length
+        all += own.length
+        up += flying
+        if (own.length > 1 && flying === 0) empty++
+      })
+    }
+    check(`siempre hay pterosaurios volando (${night ? 'noche' : 'día'})`, empty === 0 && up / all > 0.55, `${empty} s vacíos, ${((up / all) * 100).toFixed(0)} % en vuelo`)
   }
   check('nadie sale de su recinto', out === 0, `${out}`)
   check('los adultos no se enciman', packed / samples < 0.08, `${packed}/${samples}`)

@@ -62,7 +62,8 @@ export function drawPlane(ctx: CanvasRenderingContext2D, sheets: readonly Sheet[
     if (still || s.life.length === 0) continue
     for (let x = start - TILE_W; x < width; x += TILE_W) for (const m of s.life) {
       const a = m.x + x
-      if (a - Math.abs(m.w) < width && a + Math.abs(m.w) > 0) drawMotion(ctx, m, x, time)
+      const r = m.path ? 140 : Math.abs(m.w)
+      if (a - r < width && a + r > 0) drawMotion(ctx, m, x, time)
     }
   }
   motionAlpha(1)

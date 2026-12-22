@@ -1,6 +1,6 @@
 import { GAME_HEIGHT } from '../game/config'
 import { cloud } from './art/nature'
-import { Painter, ramp } from './art/Painter'
+import { hex, mix, Painter, ramp, rgb } from './art/Painter'
 import { hash } from './sprites/dino/Raster'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
@@ -145,9 +145,9 @@ function puffsOf(c: string, c2: string): readonly HTMLCanvasElement[] {
   let l = puffs.get(key)
   if (!l) {
     l = Array.from({ length: PUFFS }, (_, k) => {
-      const r = 4 + k * 3
+      const r = Math.round(3 + k * 2.2)
       const p = new Painter(r * 4, r * 3)
-      cloud(p, r * 2, r * 2.4, r * 2, r * 1.9, ramp(c, 0.75, c2, '#fff4e4'), k * 7 + 3)
+      cloud(p, r * 2, r * 2.4, r * 2, r * 1.9, ramp(c, 0.6, c2, hex(mix(rgb(c), [255, 236, 214], 0.4))), k * 7 + 3)
       return p.canvas()
     })
     puffs.set(key, l)
@@ -371,14 +371,15 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
     case 'plume': {
       // Penacho: las volutas nacen en la boca, crecen, el viento las tumba y se deshacen.
       const l = puffsOf(m.c, m.c2)
-      const n = 11
+      const n = 20
       for (let i = n - 1; i >= 0; i--) {
-        const p = (time * 0.028 + i / n) % 1
-        const img = l[Math.min(PUFFS - 1, Math.floor(p * PUFFS * 1.15))]
+        const p = (time * 0.022 + i / n) % 1
+        // Crece hasta dos tercios del camino y después se encoge y se deshace.
+        const img = l[Math.min(PUFFS - 1, Math.floor((p < 0.66 ? p / 0.66 : (1 - p) / 0.34) * PUFFS))]
         if (!img) continue
-        ctx.globalAlpha = A * Math.min(1, p * 9) * Math.min(1, (1 - p) * 2.6) * 0.92
+        ctx.globalAlpha = A * Math.min(1, p * 12) * Math.min(1, (1 - p) * 3.4) * 0.94
         const px = x + p * p * w + Math.sin(time * 0.35 + i * 1.9) * 3 * p
-        const py = y - Math.sin(p * Math.PI * 0.5) * h
+        const py = y - Math.sin(p * Math.PI * 0.5) * h + Math.sin(i * 2.3) * 3 * p
         ctx.drawImage(img, Math.round(px - img.width / 2), Math.round(py - img.height * 0.6))
       }
       break

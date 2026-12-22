@@ -137,6 +137,8 @@ export interface ParkWalker {
   /** Posadero elegido (perchY < 0 = ninguno) y cuánto se ha posado (0 volando, 1 posado). */
   perchX: number
   perchY: number
+  /** Segundos que lleva en el aire desde que despegó (voladores). */
+  aired: number
   settle: number
   /** x del enriquecimiento al que se dirige (NaN = a ninguno). */
   goal: number
@@ -1022,6 +1024,7 @@ export class ParkSystem {
           laneGoal: same ? old.laneGoal : (spot * 2.3) % 1,
           perchX: 0,
           perchY: -1,
+          aired: this.rng() * DISTRICTS.minAir,
           settle: 0,
           goal: NaN,
         })
@@ -1222,7 +1225,11 @@ export class ParkSystem {
     const d = w.laneGoal - w.lane
     w.lane += Math.sign(d) * Math.min(Math.abs(d), D.drift * dt)
     const resting = w.act === 'perch' || w.act === 'sleep'
-    if (w.perchY < 0) return
+    if (w.perchY < 0) {
+      w.aired += dt
+      return
+    }
+    w.aired = 0
     if (!resting) {
       // Despega: remonta y, ya en el aire, deja libre el posadero.
       w.settle = Math.max(0, w.settle - dt / D.settle)
@@ -1237,8 +1244,17 @@ export class ParkSystem {
     if (Math.abs(dx) < D.glide * D.settle) w.settle = Math.min(1, w.settle + dt / D.settle)
   }
 
-  /** Busca un posadero libre de su talla; sin sitio, sigue volando. */
+  /** Busca un posadero libre de su talla; sin sitio, recién despegado o si es el último en el aire, sigue volando. */
   private perch(w: ParkWalker, act: 'perch' | 'sleep', seconds: number): void {
+    if (w.aired < DISTRICTS.minAir) return
+    let mates = 0
+    let resting = 0
+    for (const o of this.walkers) {
+      if (o === w || o.species !== w.species) continue
+      mates++
+      if (o.perchY >= 0) resting++
+    }
+    if (mates > 0 && resting >= mates) return
     const small = SPECIES[w.species].size === 'small' || w.baby
     const list: readonly (readonly number[])[] = small ? DISTRICTS.highPerches : DISTRICTS.lowPerches
     const from = Math.floor(this.rng() * list.length)
@@ -1253,7 +1269,7 @@ export class ParkSystem {
       w.perchY = y
       w.act = act
       w.pose = 'idle'
-      w.timer = seconds
+      w.timer = mates === 0 ? Math.min(seconds, DISTRICTS.lone) : seconds
       return
     }
   }
@@ -1391,7 +1407,7 @@ export class ParkSystem {
       }
       if (diet === 'flyer') {
         // Los voladores bajan a dormir a su posadero.
-        this.perch(w, 'sleep', randRange(this.rng, 14, 24))
+        this.perch(w, 'sleep', randRange(this.rng, DISTRICTS.nightRestMin, DISTRICTS.nightRestMax))
         // `perch` cambia la conducta solo si encuentra sitio.
         if ((w.act as WalkerAct) !== 'sleep') return this.cruise(w)
       } else {
@@ -1419,7 +1435,7 @@ export class ParkSystem {
     if (diet === 'flyer' && w.pose !== 'walk' && w.pose !== 'roar') {
       // Nadie se queda parado en el aire: o se posa o sigue volando.
       w.pose = 'walk'
-      if (r2 < 0.6) this.perch(w, 'perch', randRange(this.rng, 7, 12))
+      if (r2 < DISTRICTS.perchChance) this.perch(w, 'perch', randRange(this.rng, DISTRICTS.restMin, DISTRICTS.restMax))
     }
     // (L2·14) Los acuáticos saltan fuera del agua de vez en cuando (los visitantes lo celebran).
     if (diet === 'swimmer' && !w.baby && r2 < ETHOLOGY.leapChance) this.startLeap(w)
@@ -1435,7 +1451,7 @@ export class ParkSystem {
     // (L2·36) Enriquecimiento: de vez en cuando se acerca a usarlo (come, se calienta o se rasca) con un corazón.
     if (!w.baby && w.act === 'none' && this.state.enclosures[w.species]?.enrich && r2 > 1 - ENRICH.useChance) {
       if (diet === 'flyer') {
-        this.perch(w, 'perch', randRange(this.rng, 7, 12))
+        this.perch(w, 'perch', randRange(this.rng, DISTRICTS.restMin, DISTRICTS.restMax))
         if ((w.act as WalkerAct) === 'perch') this.bubble(w, 'heart')
       } else {
         w.goal = Math.min(w.maxX, Math.max(w.minX, w.right - DISTRICTS.enrich - DISTRICTS.landHalf[SPECIES[w.species].size] * 0.7))

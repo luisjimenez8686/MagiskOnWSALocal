@@ -4,7 +4,8 @@ import { snag } from '../../art/flora'
 import { basalt, crystals, fissure, lava } from '../../art/geo'
 import { cloud, ground, mass, rock, spread, tuft } from '../../art/nature'
 import { ramp, rgb, type Painter } from '../../art/Painter'
-import { MID_BASE, W, wave, type Recipe } from '../biomeKit'
+import { motion } from '../../Motion'
+import { MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
 
 const ASH = ramp('#6d6064', 1, '#1c1424', '#ffe2c8')
 const BASALT = ramp('#5d5865', 1, '#15111f', '#e6dcef')
@@ -38,12 +39,17 @@ export const PEAKS: Recipe = {
   },
   clouds: 'none',
   stars: 24,
-  backdrop(p, e) {
-    // Penacho del volcán y velos de ceniza.
-    const smoke = e.night ? ramp('#4a3038', 0.6, '#140a12', '#c05a3a') : ramp('#8b7f84', 0.8, '#4a3a4a', '#f2dcc8')
-    for (let i = 0; i < 8; i++) cloud(p, 252 + i * 13, 49 - i * 3.4 + (i > 4 ? (i - 4) * 2 : 0), 20 + i * 8, 12 + i * 1.6, smoke, i * 5 + 2, 0.92)
-    for (const [x, y] of [[60, 52], [420, 60], [150, 44]] as const) cloud(p, x, y, 74, 11, smoke, x, 0.35)
-  },
+  air: [
+    {
+      haze: 0,
+      move: { k: 'drift', amp: 4.5 },
+      // Velos de ceniza que arrastra el viento.
+      paint(p, e) {
+        const smoke = e.night ? ramp('#4a3038', 0.6, '#140a12', '#c05a3a') : ramp('#8b7f84', 0.8, '#4a3a4a', '#f2dcc8')
+        for (const [x, y, w] of [[60, 52, 74], [420, 60, 74], [150, 44, 60], [320, 40, 66]] as const) cloud(p, x, y, w, 11, smoke, x, 0.38)
+      },
+    },
+  ],
   far: [
     {
       haze: 0.12,
@@ -51,14 +57,17 @@ export const PEAKS: Recipe = {
         mass(p, 0, W, (x) => 92 + wave(x, [7, 3, 1], [4, 7, 0]) - p.noise(x, 0, 16, 3) * 6, GROUND_Y, ramp('#7a6a74', 1, '#2a1c38'), { facet: 11, relief: 18, seed: 3 })
         mass(p, 100, 400, (x) => cone(x, 250, 150, 46, 13), GROUND_Y, ASH, { facet: 9, relief: 20, gully: 0.7, strata: [ASH, ASH, CINDER, ASH], band: 9, seed: 7, ridge: 0.4 })
       },
-      glow(p) {
+      glow(p, e) {
+        // Penacho que sube del cráter y se tumba con el viento; fuente de lava y brasas.
+        p.life.push(motion('plume', 250, 47, 170, 15, e.night ? '#5a3c44' : e.phase === 'dusk' ? '#8a6a72' : '#94888c', { c2: e.night ? '#1a0e16' : '#4a3a4a', s: 1 }))
+        p.life.push(motion('jet', 248, 48, -15, 13, '#ff9a3a', { s: 1 }), motion('jet', 252, 48, 17, 16, '#ffd070', { s: 4 }), motion('jet', 250, 48, 6, 19, '#ff7a2a', { s: 7 }))
+        p.life.push(motion('ember', 226, 50, 50, 26, '#ff8a1e', { c2: '#fff0a0', s: 5 }), motion('glow', 250, 46, 90, 46, '#ff8a1e', { s: 12 }))
         p.glow(250, 47, 34, 20, HOT, 0.6, true)
         for (let x = 239; x <= 261; x++) for (let y = 46; y < 50; y++) p.put(x, y, y < 48 ? CORE : HOT)
         for (const s of STREAMS) {
           for (const [x, y] of s) p.glow(x, y, 13, 9, HOT, 0.34)
           lava(p, s, 2.6, 5, CORE, HOT, DEEP, CRUST)
         }
-        for (let i = 0; i < 16; i++) p.put(250 + (hash(i, 2) - 0.5) * 54, 45 - hash(i, 4) * 20, i % 3 ? HOT : CORE)
       },
     },
     {
@@ -85,7 +94,8 @@ export const PEAKS: Recipe = {
         snag(p, 388, MID_BASE + 1, 66, CHAR, 13, 7)
         rock(p, 430, MID_BASE + 3, 25, 32, ASH, 19, { facet: 9 })
         crystals(p, 456, MID_BASE + 2, 11, SULFUR, 8, 4)
-        for (const x of [20, 122, 190, 262, 368, 474]) tuft(p, x, MID_BASE + 2, 9, 6, ramp('#9a8a5a'), x)
+        // Fumarolas entre las rocas.
+        for (const x of [196, 276, 420]) p.life.push(motion('smoke', x, 118, 16, 30, '#c9bcc0', { c2: '#a4969c', s: x % 5 }))
       },
       glow(p) {
         // Venas de lava entre las columnas y brasas en los troncos.
@@ -97,6 +107,15 @@ export const PEAKS: Recipe = {
         p.glow(319, 98, 15, 26, HOT, 0.3)
         embers(p, 146, 90, 7)
         embers(p, 388, 84, 9)
+        p.life.push(motion('ember', 138, 106, 18, 40, '#ff8a1e', { c2: '#fff0a0', s: 3 }), motion('ember', 379, 102, 20, 44, '#ff8a1e', { c2: '#fff0a0', s: 8 }))
+        p.life.push(motion('glow', 146, 92, 30, 44, '#ff6a1e', { s: 11 }), motion('glow', 388, 86, 30, 48, '#ff6a1e', { s: 14 }))
+      },
+    },
+    {
+      haze: 0.03,
+      move: windy(1.8, 0.9),
+      paint(p) {
+        for (const x of [20, 122, 190, 262, 368, 474]) tuft(p, x, MID_BASE + 2, 9, 6, ramp('#9a8a5a'), x)
       },
     },
   ],

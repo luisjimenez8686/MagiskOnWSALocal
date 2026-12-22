@@ -2,7 +2,8 @@ import { GAME_HEIGHT, GROUND_Y } from '../../../game/config'
 import { fernBush, mangrove, snag } from '../../art/flora'
 import { clump, ground, mass, spread, tuft, water } from '../../art/nature'
 import { ramp, rgb, tone, type Painter } from '../../art/Painter'
-import { MID_BASE, W, wave, type Recipe } from '../biomeKit'
+import { motion } from '../../Motion'
+import { MID_BASE, W, wave, windy, type Env, type Recipe } from '../biomeKit'
 import { woods } from './valley'
 
 const LEAF = ramp('#5c7d3c')
@@ -33,11 +34,17 @@ export function tarPool(p: Painter, cx: number, cy: number, rx: number, ry: numb
       return d > 1 ? null : tone(TAR, d > 0.72 ? 0.1 : x < bx && y < cy - s * 0.3 ? 1 : -0.3)
     })
   }
+  for (const [dx, s] of [[-0.62, 3], [-0.18, 4], [0.42, 3]] as const) p.life.push(motion('boil', cx + dx * rx, cy + (s === 4 ? 1 : 0), s, s, '#c9b8d8', { c2: '#3a3042', s: seed + s + (dx > 0 ? 9 : 0) }))
 }
 
 function lily(p: Painter, x: number, y: number, s: number, bloom: boolean): void {
   p.area(x - s, y - 1, x + s + 1, y + 2, (px, py) => (Math.hypot((px - x) / s, (py - y) / 1.4) > 1 || (px > x && py === y) ? null : tone(LILY, 0.4 - (px - x) / s * 0.5)))
   if (bloom) for (const [dx, dy] of [[0, -2], [-1, -1], [1, -1], [0, -1]] as const) p.put(x + dx, y + dy, dy === -2 ? [255, 246, 250] : [240, 170, 200])
+}
+
+/** Manglar del fondo: se pinta dos veces, una para el reflejo del agua y otra en la lámina que se mece. */
+function grove(p: Painter, e: Env): void {
+  for (const x of spread(W, 7, e.r)) mangrove(p, x, 111, 50 + e.r() * 16, 44, e.r() < 0.5 ? LEAF : LEAF2, BARK, HANG, Math.round(x))
 }
 
 export const MARSH: Recipe = {
@@ -51,12 +58,23 @@ export const MARSH: Recipe = {
   clouds: 'thin',
   stars: 40,
   far: [
-    { haze: 0.62, paint: (p, e) => woods(p, (x) => 74 + wave(x, [5, 3, 0], [3, 7, 1]), 11, 5, [ramp('#4f7c5c'), ramp('#5f8a5c')], e.r) },
+    { haze: 0.62, move: windy(0.9, 2.2), paint: (p, e) => woods(p, (x) => 74 + wave(x, [5, 3, 0], [3, 7, 1]), 11, 5, [ramp('#4f7c5c'), ramp('#5f8a5c')], e.r) },
     {
       haze: 0.36,
       paint(p, e) {
-        for (const x of spread(W, 7, e.r)) mangrove(p, x, 111, 50 + e.r() * 16, 44, e.r() < 0.5 ? LEAF : LEAF2, BARK, HANG, Math.round(x))
+        grove(p, e)
         water(p, 0, W, 108, GROUND_Y, WATER, 7, { mirror: 0.55, glint: rgb('#e4ffe8'), calm: 0.8 })
+        p.clear((_x, y) => y < 108)
+        p.life.push(motion('glint', 0, 110, W, 9, '#e4ffe8', { s: 3 }))
+      },
+    },
+    {
+      haze: 0.36,
+      move: windy(1.4, 0.6, 108),
+      paint(p, e) {
+        grove(p, e)
+        p.clear((_x, y) => y >= 109)
+        p.life.push(motion('mist', 0, 98, W, 12, e.night ? '#9fd8c0' : '#eef7e6', { s: 8 }))
       },
     },
   ],
@@ -65,15 +83,34 @@ export const MARSH: Recipe = {
       haze: 0.06,
       paint(p) {
         mass(p, 0, W, (x) => 118 + wave(x, [2, 4, 0], [1, 9, 1]), GAME_HEIGHT, ramp('#5f6a3c'), { relief: 10, seed: 6 })
-        mangrove(p, 58, MID_BASE + 1, 84, 72, LEAF, BARK, HANG, 5)
-        mangrove(p, 196, MID_BASE + 1, 68, 58, LEAF2, BARK, HANG, 9)
         snag(p, 262, MID_BASE + 1, 60, ramp('#7d705e'), 7, 6)
+      },
+    },
+    {
+      haze: 0.06,
+      move: windy(2.2),
+      paint(p) {
+        mangrove(p, 58, MID_BASE + 1, 84, 72, LEAF, BARK, HANG, 5)
         mangrove(p, 336, MID_BASE + 1, 88, 76, LEAF, BARK, HANG, 14)
+      },
+    },
+    {
+      haze: 0.06,
+      move: windy(2, 2.3),
+      paint(p) {
+        mangrove(p, 196, MID_BASE + 1, 68, 58, LEAF2, BARK, HANG, 9)
         mangrove(p, 446, MID_BASE + 1, 62, 52, LEAF2, BARK, HANG, 22)
+      },
+    },
+    {
+      haze: 0.06,
+      move: windy(3, 1.2),
+      paint(p, e) {
         for (const x of [16, 108, 124, 148, 238, 284, 296, 384, 404, 470]) tuft(p, x, MID_BASE + 3, 22 + (x % 9), 8, REED, x, { spread: 0.3, head: HEAD })
         for (const x of [92, 164, 222, 308, 372, 420]) fernBush(p, x, MID_BASE + 3, 13, ramp('#6d9444'), x)
         clump(p, 140, MID_BASE - 1, 15, 8, LEAF, 3, { flat: true })
         clump(p, 396, MID_BASE - 1, 13, 7, LEAF2, 6, { flat: true })
+        p.life.push(motion('mist', 0, 106, W, 12, e.night ? '#9fd8c0' : '#eef7e6', { s: 5 }))
       },
     },
   ],
@@ -90,13 +127,21 @@ export const MARSH: Recipe = {
         lily(p, 190, 137, 4, false)
         // Costillar atrapado en la brea.
         for (let k = 0; k < 5; k++) for (let j = 0; j < 7 - Math.abs(k - 2); j++) p.put(252 + k * 5 + Math.sin(j * 0.4) * 2, 131 - j, tone(ramp('#d8cba8'), 0.4 - j * 0.08))
-        for (const x of [30, 140, 220, 316, 366, 456]) tuft(p, x, 123, 12, 7, REED, x, { spread: 0.4 })
+        p.life.push(motion('glint', 160, 135, 46, 4, '#e4ffe8', { s: 2 }))
+      },
+    },
+    {
+      haze: 0,
+      move: windy(2.6, 0.5),
+      paint(p) {
+        for (const x of [30, 48, 140, 152, 220, 316, 330, 366, 456, 470]) tuft(p, x, 123, 9 + (x % 6), 7, REED, x, { spread: 0.4 })
       },
     },
   ],
   near: [
     {
       haze: 0,
+      move: windy(3, 2.8),
       paint(p, e) {
         for (const x of spread(W, 6, e.r)) tuft(p, x, GAME_HEIGHT + 2, 17, 9, ramp('#7a8a44'), Math.round(x), { spread: 0.4, head: HEAD, w: 2 })
       },
