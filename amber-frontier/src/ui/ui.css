@@ -250,6 +250,29 @@
 .hud-toggle { opacity: 0.55; }
 .hud-toggle.active { opacity: 1; }
 
+/* Barra de recorrido del Parque: arriba a la derecha, a la altura del HUD (o en segunda fila si no cabe). */
+.park-nav {
+  position: fixed; right: 8px;
+  bottom: calc((var(--strip, 140px) - 26px) / var(--ui-scale, 1));
+  zoom: var(--ui-scale, 1);
+  display: flex; gap: 3px; align-items: center;
+}
+.park-nav.low { bottom: calc((var(--strip, 140px) - 50px) / var(--ui-scale, 1)); }
+.park-nav.hidden, .park-nav > .hidden { display: none; }
+.park-nav > .hud-btn { padding: 1px 3px; }
+.park-nav.safari > :not(:last-child) { display: none; }
+.park-track {
+  position: relative; width: 92px; height: 14px; cursor: ew-resize; touch-action: none;
+  background: var(--hud-bg) no-repeat 0 100% / 100% 4px; border: 1px solid var(--edge); border-radius: 3px;
+}
+.park-thumb {
+  position: absolute; top: 0; height: 100%; min-width: 4px; box-sizing: border-box;
+  background: #ffffff3a; border: 1px solid var(--amber); border-radius: 2px; pointer-events: none;
+}
+html.edge-top .park-nav { bottom: auto; top: 0; }
+html.edge-top .park-nav.low { bottom: auto; top: calc(24px / var(--ui-scale, 1)); }
+html.photo .park-nav { display: none; }
+
 /* ---- Botones y controles comunes ---- */
 .tb-btn {
   display: inline-flex; align-items: center; gap: 4px;

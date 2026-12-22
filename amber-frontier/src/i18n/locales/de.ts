@@ -2019,4 +2019,6 @@ export const de: Dictionary = {
   "ui.nav.pause": "Tour anhalten",
   "ui.nav.play": "Tour fortsetzen",
   "ui.nav.scrub": "Ziehen, um durch den Park zu fahren",
+  "ui.nav.toSafari": "Die Inseln auf der Safari besuchen",
+  "ui.nav.toPark": "Zurück zum Park",
 }

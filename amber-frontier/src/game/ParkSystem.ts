@@ -985,8 +985,7 @@ export class ParkSystem {
         const old = from >= 0 ? before[from + i] : undefined
         const same = old !== undefined && old.species === id
         // Reparto áureo: los del mismo recinto, a sitios y alturas distintos desde el principio.
-        const land = plot.kind === 'land'
-        const spot = land ? (i + 0.5) / shown : ((i + 1) * 0.618 + seedBase * 0.37) % 1
+        const spot = ParkSystem.roomOf(id) > 0 ? (i + 0.5) / shown : ((i + 1) * 0.618 + seedBase * 0.37) % 1
         this.walkers.push({
           species: id,
           rare: !baby && i < e.rare && morph === 'normal',
@@ -1138,6 +1137,11 @@ export class ParkSystem {
         const step = SPECIES[w.species].walkSpeed * 1.3 * dt
         w.pose = 'walk'
         w.dir = dx >= 0 ? 1 : -1
+        if (w.act !== 'play' && this.blocked(w)) {
+          // Otro ya lo está usando: lo deja para luego.
+          w.goal = NaN
+          continue
+        }
         if (Math.abs(dx) > step) {
           w.x += w.dir * step
           w.timer = Math.max(w.timer, 0.5)
@@ -1161,7 +1165,7 @@ export class ParkSystem {
       }
       if (w.pose !== 'walk') continue
       const speed = SPECIES[w.species].walkSpeed * (w.baby ? 1.4 : 1) * (w.act === 'pack' ? ETHOLOGY.packSpeed : 1)
-      if (diet !== 'flyer' && diet !== 'swimmer' && this.blocked(w)) {
+      if (this.blocked(w)) {
         // Llega junto a otro: da media vuelta o, si tampoco hay sitio, se queda un rato a su lado.
         w.dir = w.dir === 1 ? -1 : 1
         if (this.blocked(w)) {
@@ -1181,10 +1185,19 @@ export class ParkSystem {
     }
   }
 
+  /** Distancia que guardan dos adultos (0: vuelan o nadan cada uno a su altura y se cruzan sin estorbarse). */
+  private static roomOf(id: SpeciesId): number {
+    const { diet, size } = SPECIES[id]
+    const D = DISTRICTS
+    if (diet === 'flyer') return 0
+    if (diet === 'swimmer') return size === 'large' || size === 'huge' ? D.halfW[size] * D.room.water : 0
+    return D.landHalf[size] * (AMPHIBIOUS.has(id) ? D.room.shore : D.room.land)
+  }
+
   /** ¿Hay otro adulto de su recinto justo delante? Las crías se cuelan entre las patas. */
   private blocked(w: ParkWalker): boolean {
-    if (w.baby) return false
-    const room = DISTRICTS.landHalf[SPECIES[w.species].size] * DISTRICTS.room
+    const room = w.baby ? 0 : ParkSystem.roomOf(w.species)
+    if (room <= 0) return false
     for (const o of this.walkers) {
       if (o === w || o.baby || o.species !== w.species) continue
       const d = (o.x - w.x) * w.dir

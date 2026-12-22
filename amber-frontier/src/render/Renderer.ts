@@ -127,6 +127,8 @@ export class Renderer {
   private readonly destArt = new DestinationArt()
   /** Borde derecho del HUD en px de la franja (lo mide main.ts). */
   hudRight = 0
+  /** La barra de recorrido del Parque ocupa la esquina: los avisos bajan una fila. */
+  navOpen = false
   /** Renglones ya cortados de cada aviso. */
   private readonly toastCache = new WeakMap<Toast, readonly string[]>()
   private eyeLabel = ''
@@ -1213,7 +1215,8 @@ export class Renderer {
 
   private drawToasts(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
     // Bajo el HUD si llega hasta aquí (monitores estrechos): los avisos nunca quedan tapados.
-    let y = this.hudRight > width - TOAST_W - 12 ? 28 : 4
+    const crowded = this.hudRight > width - TOAST_W - 12
+    let y = this.navOpen ? (crowded ? 52 : 28) : crowded ? 28 : 4
     for (const t of w.toasts.items) {
       const fade = Math.min(1, t.time * 4, (t.life - t.time) * 3)
       ctx.globalAlpha = Math.max(0, fade)

@@ -19,9 +19,11 @@ export type IconId =
   | 'biome_dunes' | 'biome_canopy' | 'biome_magnolia' | 'biome_permian' | 'biome_salt' | 'sandstorm' | 'spores' | 'mineral' | 'eclipse' | 'traverse'
   | 'biome_rift' | 'medal' | 'calendar' | 'migrate' | 'patent' | 'scroll'
   | `find_${NewFindId}`
+  | 'zone_land' | 'zone_aviary' | 'zone_lagoon' | 'nav_prev' | 'nav_next' | 'nav_pause' | 'nav_play'
   | 'pulse_acoustic' | 'pulse_sedative' | 'pulse_light' | 'pulse_thermal'
 
 const SIZE = 16
+const O = '#1a1c2c'
 
 type FindIcon = `find_${NewFindId}`
 
@@ -663,6 +665,79 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon>, (ctx: Ctx2D) => void>> = 
       px(ctx, x, 13, '#d6d3d1')
     }
   },
+  // Los tres parques: saurópodo entre la hierba, pterosaurio en vuelo y plesiosaurio en el agua.
+  zone_land: (ctx) => bitmap(ctx, [
+    '................',
+    '..OOO...........',
+    '.OgggO..........',
+    '.OwggO..........',
+    '.OOOggO.........',
+    '....OgO.........',
+    '....OggO.OOO....',
+    '.....OgOOgggOO..',
+    '.....OgggggggGO.',
+    '......OggggggGGO',
+    '......OgggggGGOG',
+    '......OgOOOgGO.O',
+    '......OgO.OgGO..',
+    '..l..lOGOlOGGOl.',
+    '.lLllLlLlLlLlLll',
+    '.LLLLLLLLLLLLLLL',
+  ], { O, g: '#7fc46a', G: '#4d8f4a', w: '#ffffff', l: '#a3d65c', L: '#5c8f33' }),
+  zone_aviary: (ctx) => bitmap(ctx, [
+    '................',
+    'OO............OO',
+    'OaOO........OOaO',
+    '.OaaOO....OOaaO.',
+    '.OAaaaOOOOaaaAO.',
+    '..OAaaaaaaaaAO..',
+    '..OAAaaaaaaAAO..',
+    '...OAAOaaOAAO...',
+    '....OO.OaO.OO...',
+    '......OaaO......',
+    '.....OaawO......',
+    '...OOyyaaO......',
+    '..OyyyOOaO......',
+    '...OOO.OrO......',
+    '........O.......',
+    '................',
+  ], { O, a: '#f0a050', A: '#b8652a', y: '#ffd98a', w: '#ffffff', r: '#e04a3a' }),
+  zone_lagoon: (ctx) => bitmap(ctx, [
+    '................',
+    '...OOO..........',
+    '..ObbbO.........',
+    '.OObwbO.........',
+    'ObbbbbO.........',
+    '.OOObbO.........',
+    '....ObbO........',
+    '....ObbO.OOOO...',
+    '.....ObbObbbbO..',
+    '.....ObbbbbbbBO.',
+    'c.c..ObbbbbbbBBO',
+    'WcWcWcWcWcWcWcWc',
+    'ccccccccccccccc.',
+    '.CcCcCcCcCcCcCc.',
+    '..CCCCCCCCCCCC..',
+    '................',
+  ], { O, b: '#4cc3c9', B: '#2b8a9b', w: '#ffffff', W: '#e6fbff', c: '#6fd3f7', C: '#2f7fc4' }),
+  nav_prev: (ctx) => arrowIcon(ctx, false),
+  nav_next: (ctx) => arrowIcon(ctx, true),
+  nav_pause: (ctx) => {
+    orect(ctx, 3, 3, 4, 10, '#f59e0b')
+    orect(ctx, 9, 3, 4, 10, '#f59e0b')
+    fill(ctx, 3, 3, 1, 10, '#fde68a')
+    fill(ctx, 9, 3, 1, 10, '#fde68a')
+  },
+  nav_play: (ctx) => {
+    otri(ctx, 4, 2, 4, 14, 13, 8, '#4ade80')
+    fill(ctx, 5, 5, 1, 6, '#bbf7d0')
+  },
+}
+
+/** Flecha de la barra del Parque. */
+function arrowIcon(ctx: Ctx2D, right: boolean): void {
+  if (right) otri(ctx, 5, 3, 5, 13, 12, 8, '#e7d9b0')
+  else otri(ctx, 11, 3, 11, 13, 4, 8, '#e7d9b0')
 }
 
 // ------------------------------------------------------------------ (L4·40) hallazgos de Dunas, Dosel y Pérmico
@@ -676,8 +751,6 @@ function bitmap(ctx: Ctx2D, rows: readonly string[], pal: Readonly<Record<string
     }
   })
 }
-
-const O = '#1a1c2c'
 
 const FIND: Readonly<Record<NewFindId, (ctx: Ctx2D) => void>> = {
   // Reloj de arena de latón con arena ocre cayendo.

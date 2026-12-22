@@ -25,6 +25,7 @@ import { Renderer } from './render/Renderer'
 import { renderStatsCard } from './render/StatsCard'
 import { Coach } from './ui/Coach'
 import { Hud } from './ui/Hud'
+import { ParkNav } from './ui/ParkNav'
 import { confirmImport } from './ui/ImportDialog'
 import { PhotoMode } from './ui/PhotoMode'
 import { Tablet } from './ui/Tablet'
@@ -214,6 +215,7 @@ async function importSave(): Promise<void> {
   saveStore.writeNow(saveText())
   tablet.rebuild()
   hud.relabel()
+  parkNav.relabel()
   world.toasts.push(t('toast.imported'), '', '#f59e0b', 4)
 }
 
@@ -284,6 +286,7 @@ const actions: UiActions = {
     changeSettings(WINDOW_PROFILES[id])
     tablet.rebuild()
     hud.relabel()
+    parkNav.relabel()
   },
   power: () => ({ battery: onBattery, saving: world.lowPower }),
   meetingKeyFree: () => meetingKeyFree,
@@ -292,6 +295,7 @@ const actions: UiActions = {
 }
 
 const hud = new Hud(uiRoot, world, () => tablet.toggle(), (patch) => changeSettings(patch))
+const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch))
 const tablet = new Tablet(uiRoot, { world, actions }, (open) => {
   hud.setTabletOpen(open)
   if (open) actions.tabletOpened()
@@ -335,6 +339,7 @@ onLocaleChange((l) => {
   document.documentElement.lang = LOCALE_INFO[l].htmlLang
   tablet.rebuild()
   hud.relabel()
+  parkNav.relabel()
   coach.relabel()
 })
 
@@ -354,6 +359,7 @@ if (typeof bridge?.onTrayPref === 'function') {
     else changeSettings({ autoHideFullscreen: p.value })
     tablet.rebuild()
     hud.relabel()
+    parkNav.relabel()
   })
 }
 // (L3·37) El atajo elegido lo tiene otra aplicación: se avisa y Ajustes lo muestra.
@@ -422,6 +428,8 @@ const loop = new GameLoop({
       uiTimer = 0
       hud.update()
       renderer.hudRight = hud.right * toGame()
+      parkNav.update(hud.right)
+      renderer.navOpen = parkNav.open
       coach.update()
       tablet.tick()
     }
@@ -440,6 +448,7 @@ const loop = new GameLoop({
     if (photo.isOpen && !canvasCleared) return
     canvasCleared = false
     renderer.draw(ctx, world)
+    parkNav.follow()
     if (import.meta.env.DEV) trailer?.afterDraw()
   },
 })

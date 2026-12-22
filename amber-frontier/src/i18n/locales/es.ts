@@ -1612,6 +1612,8 @@ export const es = {
   "ui.nav.pause": "Detener el paseo",
   "ui.nav.play": "Seguir paseando",
   "ui.nav.scrub": "Arrastra para recorrer el Parque",
+  "ui.nav.toSafari": "Recorrer las islas en el Safari",
+  "ui.nav.toPark": "Volver al Parque",
   "card.subtitle": "Bitácora del guarda · Amber Frontier",
   "card.level": "Nv. {level}",
   "card.rescues": "Rescates",

@@ -1611,6 +1611,8 @@ export const en: Dictionary = {
   "ui.nav.pause": "Stop the tour",
   "ui.nav.play": "Resume the tour",
   "ui.nav.scrub": "Drag to move through the Park",
+  "ui.nav.toSafari": "Tour the islands on the Safari",
+  "ui.nav.toPark": "Back to the Park",
   "card.subtitle": "Ranger log · Amber Frontier",
   "card.level": "Lv {level}",
   "card.rescues": "Rescues",

@@ -672,6 +672,9 @@ export const PARK_CAM = {
   speed: 320,
   minGlide: 0.7,
   maxGlide: 3,
+  /** Velocidad (px/s) al mantener pulsada una flecha, y cuánto tarda en alcanzarla (s). */
+  run: 420,
+  ease: 0.25,
   /** Una pulsación de flecha recorre esta parte de la pantalla. */
   stride: 0.6,
   /** Más de tantas pantallas de distancia: funde y aparece a `approach` px del destino. */
@@ -694,8 +697,8 @@ export const DISTRICTS = {
   shown: { small: 3, medium: 3, large: 2, huge: 2 },
   /** Lo mismo en el Gran Aviario: con las alas abiertas ocupan el doble. */
   aloft: { small: 3, medium: 2, large: 2, huge: 1 },
-  /** Espacio que guardan entre sí dos de tierra (veces su media anchura). */
-  room: 1.5,
+  /** Espacio que guardan entre sí dos adultos (veces su media anchura): de tierra, semiacuáticos y grandes nadadores. */
+  room: { land: 1.5, shore: 1.9, water: 2.05 },
   /** Oceanario: superficie, fondo y ancho de las rocas de cada orilla. */
   surface: 58,
   bed: 133,

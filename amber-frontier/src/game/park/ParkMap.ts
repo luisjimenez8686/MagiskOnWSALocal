@@ -117,6 +117,17 @@ export class ParkCamera {
   private dur = 1
   private wait: number = PARK_CAM.first
 
+  /** Sentido en el que se la lleva a mano (flecha mantenida) y su velocidad. */
+  drive: -1 | 0 | 1 = 0
+  private speed = 0
+
+  /** Flecha mantenida: la cámara corre hacia ese lado hasta que se suelta (0). */
+  push(dir: -1 | 0 | 1): void {
+    this.drive = dir
+    this.t = 1
+    this.wait = PARK_CAM.manualHold
+  }
+
   /** Posición en px enteros: la que usan el dibujo y los clics. */
   get px(): number {
     return Math.round(this.x)
@@ -161,6 +172,14 @@ export class ParkCamera {
   update(dt: number, world: number, view: number, playing: boolean): void {
     if (this.fade > 0) this.fade = Math.max(0, this.fade - dt / PARK_CAM.fade)
     const end = Math.max(0, world - view)
+    if (this.drive !== 0 || Math.abs(this.speed) > 1) {
+      // A mano: arranca y frena con suavidad.
+      this.speed += (this.drive * PARK_CAM.run - this.speed) * Math.min(1, dt / PARK_CAM.ease)
+      this.x = Math.min(end, Math.max(0, this.x + this.speed * dt))
+      this.wait = PARK_CAM.manualHold
+      return
+    }
+    this.speed = 0
     if (this.t < 1) {
       this.t = Math.min(1, this.t + dt / this.dur)
       const k = this.t * this.t * (3 - 2 * this.t)
