@@ -446,8 +446,9 @@ html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--str
 /* (L3·9/16) Laboratorio Vivo: placas de esqueleto y vitrina de inclusiones. */
 .tb-skeleton { align-items: center; }
 .tb-plate { width: 120px; height: 48px; image-rendering: pixelated; flex: none; }
-.tb-gem-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+.tb-gem-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
 .tb-gem { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px; }
+.tb-gem > .tb-small { max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
 .tb-gem.locked { opacity: var(--locked); }
 .tb-gem-img { width: 32px; height: 32px; image-rendering: pixelated; }
 .tb-btn[hidden] { display: none; }
@@ -580,6 +581,8 @@ html.photo .hud, html.photo .coach, html.photo .tablet:not(.tb-dialog) { display
 .tb-row > .tb-long { flex: 1 1 auto; min-width: min-content; }
 
 /* (L4·51–60) Genética de vanguardia: muestras de morfo, Banco de Semillas, comparador y cladograma. */
+.tb-detail { align-items: flex-start; }
+.tb-morph-line { margin: 2px 0 3px; }
 .tb-morphs { display: inline-flex; gap: 3px; align-items: center; padding: 1px 0; }
 .tb-morph { width: 10px; height: 10px; border: 1px dashed var(--muted); border-radius: 50%; box-sizing: border-box; }
 .tb-morph.on { border: 1px solid var(--edge); }
@@ -593,9 +596,10 @@ html.photo .hud, html.photo .coach, html.photo .tablet:not(.tb-dialog) { display
 .tb-seed.empty { border-style: dashed; }
 .tb-seed-n { width: 14px; height: 14px; line-height: 14px; text-align: center; font-size: 10px; font-weight: bold; flex: none; color: var(--slate); background: var(--amber); border-radius: 50%; }
 .tb-seed.empty > .tb-seed-n { background: var(--muted); }
-.tb-compare { gap: 3px; align-items: flex-start; }
-.tb-compare > .tb-col { align-self: stretch; display: flex; gap: 3px; }
-.tb-compare > .tb-col[hidden], .tb-clade[hidden] { display: none; }
+.tb-duel { gap: 3px; align-items: flex-start; }
+.tb-duel > .tb-col { align-self: stretch; display: flex; gap: 3px; }
+.tb-duel .tb-paleo-scale { width: 100%; height: auto; }
+.tb-duel > .tb-col[hidden], .tb-clade[hidden] { display: none; }
 .tb-strip { display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; position: relative; max-width: 100%; }
 .tb-strip::-webkit-scrollbar { height: 5px; }
 .tb-strip::-webkit-scrollbar-thumb { background: var(--amber); border-radius: 3px; }
@@ -625,5 +629,5 @@ html.photo .hud, html.photo .coach, html.photo .tablet:not(.tb-dialog) { display
 .tb-period { border-bottom: 1px dotted var(--line); }
 .tb-kin { display: flex; flex-wrap: wrap; gap: 2px; }
 .tb-kin-item.pending { border-style: dashed; opacity: 0.6; }
-.tb-tile .tb-tile-morphs { display: none; position: absolute; left: 1px; bottom: 0; font-size: 8px; line-height: 9px; padding: 0 1px; color: var(--ink); background: var(--slate); border-radius: 2px; }
+.tb-tile .tb-tile-morphs { display: none; position: absolute; left: 1px; bottom: 0; font: 8px/9px var(--font); padding: 0 1px; color: var(--ink); background: var(--slate); border-radius: 2px; }
 .tb-grid.show-morphs .tb-tile-morphs { display: block; }

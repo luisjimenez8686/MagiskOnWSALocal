@@ -62,7 +62,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     ...(actions.desktop ? [button(t('ui.album.postcardCopy'), () => actions.copyPostcard(), 'card')] : []),
   )
   head.append(starRow, el('div', 'tb-small tb-muted', t('ui.album.starsHint')))
-  const detail = el('div', 'tb-card')
+  const detail = el('div', 'tb-card tb-detail')
   head.append(detail)
   const grid = el('div', 'tb-grid')
   const filters = el('div', 'tb-choice tb-filters')
@@ -281,7 +281,7 @@ function defeatsBlock(id: SpeciesId, defeats: number, unlocked: boolean): HTMLDi
 /** (L4·60) Diario de Mutaciones de una especie: muestras, lo que falta, adaptaciones y su huevo catalizado. */
 function morphsBlock(world: GameWorld, id: SpeciesId): HTMLElement {
   const box = el('div', 'tb-col')
-  const row = el('div', 'tb-row tb-wrap')
+  const row = el('div', 'tb-row tb-wrap tb-morph-line')
   row.append(morphPips(world, id))
   if (commonPending(world, id) && world.park.enclosure(id)) {
     const b = catalystEggButton(world, id)

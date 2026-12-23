@@ -10,14 +10,16 @@ import { compareChartUrl, dinoPortraitUrl, portraitImg } from './portraits'
 let open = false
 let rival: SpeciesId | null = null
 
-/** Primera opción razonable: la descubierta de tamaño más distinto (la que mejor enseña la escala). */
+/** Diferencia de tamaño que mejor enseña la escala: los dos se ven bien y no hay duda de cuál es mayor. */
+const TELLING = Math.log(2.6)
+
 function suggest(id: SpeciesId, seen: readonly SpeciesId[]): SpeciesId | null {
   const m = PALEO[id][1]
   let best: SpeciesId | null = null
-  let gap = -1
+  let gap = Infinity
   for (const o of seen) {
-    const d = Math.abs(Math.log(PALEO[o][1] / m))
-    if (d > gap) {
+    const d = Math.abs(Math.abs(Math.log(PALEO[o][1] / m)) - TELLING)
+    if (d < gap) {
       gap = d
       best = o
     }
@@ -27,7 +29,7 @@ function suggest(id: SpeciesId, seen: readonly SpeciesId[]): SpeciesId | null {
 
 /** (L4·56) Comparador de escala: dos especies descubiertas y una persona de 1,7 m, con sus datos en paralelo. */
 export function compareBlock(world: GameWorld, id: SpeciesId): HTMLElement {
-  const box = el('div', 'tb-col tb-compare')
+  const box = el('div', 'tb-col tb-duel')
   const toggleBtn = button('', () => {
     open = !open
     paint()
