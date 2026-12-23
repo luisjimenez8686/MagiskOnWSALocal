@@ -1,7 +1,8 @@
 import { t } from '../../i18n'
 import type { PomodoroState } from '../PomodoroSystem'
 import type { Rng } from '../types'
-import { LOFI } from './ProceduralLofi'
+import type { Mood } from './Score'
+import type { MusicScene } from './Themes'
 
 /**
  * Estado del reproductor de música (lógica pura, separada de los efectos de sonido).
@@ -19,6 +20,8 @@ export const MUSIC = {
   fadeSeconds: 1.2,
   pomodoroFadeIn: 1.5,
   duckRatio: 0.35,
+  /** La música del Jefe no se eterniza: pasado este rato vuelve la de la expedición (s). */
+  bossSeconds: 150,
   /** Archivos aceptados. */
   extensions: ['mp3', 'ogg', 'wav'] as const,
   maxCustomTracks: 40,
@@ -37,12 +40,22 @@ export interface MusicPrefs {
   musicMuted: boolean
   musicSource: MusicSource
   musicSync: boolean
+  /** La música sigue la acción (Jefe, expedición, Pomodoro). Apagado: siempre serena. */
+  musicDynamic: boolean
   musicCrackle: boolean
   musicBreak: BreakBehavior
   musicShuffle: boolean
 }
 
 export type MusicEvent = { type: 'cadence' }
+
+/** Lo que la música necesita saber del juego. */
+export interface MoodInput {
+  park: boolean
+  boss: boolean
+  peaceful: boolean
+  focus: boolean
+}
 
 export function isAudioFileName(name: string): boolean {
   const ext = name.split('.').pop()?.toLowerCase() ?? ''
@@ -71,10 +84,14 @@ export class MusicSystem {
     musicMuted: false,
     musicSource: 'generative',
     musicSync: true,
+    musicDynamic: true,
     musicCrackle: false,
     musicBreak: 'duck',
     musicShuffle: false,
   }
+  /** Pieza del lugar actual (para el rótulo «Sonando»). */
+  scene: MusicScene = 'sanctuary'
+  private bossSince = -1
   private lastPomodoro: PomodoroState = 'idle'
 
   constructor(private readonly rng: Rng) {}
@@ -89,7 +106,7 @@ export class MusicSystem {
   }
 
   get trackName(): string {
-    return this.currentTrack?.name ?? LOFI.trackName
+    return this.currentTrack?.name ?? t(`music.piece.${this.scene}`)
   }
 
   /** Ganancia objetivo 0..1 (volumen de Música, silencio y atenuación del descanso). */
@@ -100,6 +117,17 @@ export class MusicSystem {
 
   applyPrefs(p: MusicPrefs): void {
     this.prefs = p
+  }
+
+  /** Estado de ánimo de la música según lo que pasa. `now` en segundos. */
+  moodFor(i: MoodInput, now: number): Mood {
+    const boss = i.boss && !i.park && !i.peaceful
+    if (!boss) this.bossSince = -1
+    else if (this.bossSince < 0) this.bossSince = now
+    if (!this.prefs.musicDynamic) return 'calm'
+    if (i.focus) return 'focus'
+    if (boss && now - this.bossSince < MUSIC.bossSeconds) return 'boss'
+    return i.park || i.peaceful ? 'calm' : 'field'
   }
 
   setTracks(tracks: MusicTrack[]): void {

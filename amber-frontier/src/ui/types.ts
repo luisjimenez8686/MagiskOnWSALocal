@@ -20,6 +20,8 @@ export interface UiActions {
   copyCard(): void
   /** (Extra·5) Salta a otra pestaña y, si se indica, a una de sus secciones (`data-anchor`). */
   showTab(id: TabId, anchor?: string): void
+  /** Pieza o pista que suena ('' en silencio). */
+  nowPlaying(): string
   pickMusic(): void
   /** (L3·38) Perfil rápido de ventana (repinta la pestaña). */
   applyProfile(id: WindowProfile): void

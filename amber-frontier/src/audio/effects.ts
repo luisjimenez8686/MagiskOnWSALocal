@@ -1,0 +1,326 @@
+import type { VocalFamily } from '../game/events/FxEvents'
+import type { Voice } from '../game/audio/Themes'
+import { BAKE_RATE, bakeSample, noiseRng, zoneFor } from './instruments'
+import { grain, NATURE_RATE, normalise, outdoors, whistle } from './nature'
+
+/**
+ * Efectos y voces de los dinosaurios, esculpidos con los mismos materiales que la música: láminas de madera y
+ * metal, parche, agua y cáscara. Nada de pitidos ni de ráfagas de ruido: acompañan al piano, no lo pisan.
+ *
+ * Funciones puras (sin Web Audio): `npm run test:sim` las comprueba en Node.
+ */
+export type SoundName =
+  | 'click' | 'pickup' | 'coin' | 'notify' | 'shutter' | 'sonar' | 'flow' | 'rescue' | 'hatch' | 'levelUp' | 'flare'
+  | 'calm' | 'darts' | 'scan' | 'warn' | 'dome' | 'resolved' | 'chest' | 'pomodoro'
+export const SOUND_NAMES: readonly SoundName[] = [
+  'click', 'pickup', 'coin', 'notify', 'shutter', 'sonar', 'flow', 'rescue', 'hatch', 'levelUp', 'flare',
+  'calm', 'darts', 'scan', 'warn', 'dome', 'resolved', 'chest', 'pomodoro',
+]
+
+export const FX_RATE = NATURE_RATE
+
+const buffer = (s: number): Float32Array => new Float32Array(Math.floor(s * FX_RATE))
+
+/** Coloca una nota de un instrumento dentro del efecto. */
+function strike(x: Float32Array, voice: Voice, midi: number, at: number, gain: number): void {
+  const zone = zoneFor(voice, midi)
+  const src = bakeSample(voice, zone).channels[0]
+  if (!src) return
+  const step = (Math.pow(2, (midi - zone) / 12) * BAKE_RATE) / FX_RATE
+  const from = Math.floor(at * FX_RATE)
+  for (let i = from, p = 0; i < x.length && p < src.length - 1; i++, p += step) {
+    const k = Math.floor(p)
+    const f = p - k
+    x[i] = (x[i] ?? 0) + ((src[k] ?? 0) * (1 - f) + (src[k + 1] ?? 0) * f) * gain
+  }
+}
+
+/** Notas seguidas, como pasar el dedo por las láminas. */
+function run(x: Float32Array, voice: Voice, notes: readonly number[], gap: number, gain: number, at = 0): void {
+  notes.forEach((m, i) => strike(x, voice, m, at + i * gap, gain * (0.85 + (0.15 * i) / notes.length)))
+}
+
+/** Final suave: ningún efecto termina de golpe. */
+function fade(x: Float32Array, tail = 0.3): Float32Array {
+  const n = Math.min(x.length, Math.floor(tail * FX_RATE))
+  for (let i = 0; i < n; i++) {
+    const j = x.length - 1 - i
+    x[j] = (x[j] ?? 0) * (i / n) ** 1.5
+  }
+  return x
+}
+
+/** Todas las melodías usan re pentatónica mayor (re mi fa# la si): encaja con cualquier pieza del juego. */
+export function bakeEffect(name: SoundName): Float32Array {
+  const rng = noiseRng(4000 + SOUND_NAMES.indexOf(name))
+  switch (name) {
+    case 'click': {
+      // Botón de madera.
+      const x = buffer(0.09)
+      grain(x, 40, 690, 0.008, 0.8, -0.2)
+      grain(x, 40, 1720, 0.0035, 0.3)
+      return normalise(fade(x, 0.03), 0.05)
+    }
+    case 'pickup': {
+      const x = buffer(0.8)
+      run(x, 'kalimba', [81, 86], 0.06, 0.8)
+      return normalise(fade(x), 0.035)
+    }
+    case 'coin': {
+      // Dos monedas que se tocan: modos de disco metálico, muy cortos.
+      const x = buffer(0.5)
+      for (const [at, k] of [[0.002, 1], [0.045, 1.06]] as const) for (const [f, a, t] of [[2350, 0.5, 0.05], [3890, 0.26, 0.035], [5240, 0.1, 0.02]] as const) grain(x, Math.floor(at * FX_RATE), f * k, t, a)
+      return normalise(fade(x, 0.2), 0.022)
+    }
+    case 'notify': {
+      const x = buffer(2)
+      run(x, 'celesta', [78, 81, 86], 0.13, 0.8)
+      return normalise(fade(x, 0.8), 0.04)
+    }
+    case 'shutter': {
+      // Obturador: resorte, cortinilla y tope.
+      const x = buffer(0.22)
+      for (const [at, f, a] of [[0.002, 2300, 0.7], [0.012, 1500, 0.4], [0.075, 1900, 0.6], [0.084, 980, 0.5]] as const) grain(x, Math.floor(at * FX_RATE), f, 0.0035, a)
+      for (let i = 0; i < 26; i++) grain(x, Math.floor((0.018 + rng() * 0.055) * FX_RATE), 1500 + rng() * 2200, 0.0014, 0.12)
+      return normalise(fade(x, 0.05), 0.045)
+    }
+    case 'sonar': {
+      const x = buffer(2.2)
+      for (let i = 0; i < 4; i++) whistle(x, 0.01 + i * 0.36, 0.34, 1175, 1160, 0.6 * 0.36 ** i)
+      return normalise(fade(x, 0.5), 0.045)
+    }
+    case 'flow': {
+      const x = buffer(2)
+      run(x, 'harp', [62, 66, 69, 74, 78], 0.075, 0.8)
+      return normalise(fade(x, 0.8), 0.05)
+    }
+    case 'rescue': {
+      const x = buffer(1.6)
+      run(x, 'marimba', [74, 78, 81], 0.1, 0.8)
+      strike(x, 'celesta', 86, 0.3, 0.5)
+      return normalise(fade(x, 0.5), 0.05)
+    }
+    case 'hatch': {
+      // La cáscara cruje, se abre y alguien saluda.
+      const x = buffer(1.7)
+      for (const at of [0.01, 0.2, 0.27, 0.5]) {
+        for (let i = 0; i < 9; i++) grain(x, Math.floor((at + rng() * 0.035) * FX_RATE), 1100 + rng() * 2300, 0.0018 + rng() * 0.002, 0.35 + rng() * 0.4)
+      }
+      whistle(x, 0.72, 0.12, 1500, 2050, 0.4, 0.01)
+      whistle(x, 0.9, 0.17, 1650, 2300, 0.45, 0.012, 0.06)
+      return normalise(outdoors(fade(x, 0.4), 0.3), 0.045)
+    }
+    case 'levelUp': {
+      const x = buffer(2.2)
+      run(x, 'marimba', [62, 66, 69, 74], 0.09, 0.9)
+      run(x, 'celesta', [81, 86], 0.12, 0.6, 0.38)
+      return normalise(fade(x, 0.8), 0.06)
+    }
+    case 'flare': {
+      // Bengala: sube silbando y se abre en chispas.
+      const x = buffer(1.7)
+      whistle(x, 0.01, 0.42, 520, 1350, 0.4, 0.003)
+      for (let i = 0; i < 90; i++) {
+        const u = rng() ** 1.7
+        grain(x, Math.floor((0.42 + u * 0.95) * FX_RATE), 1200 + rng() * 2400, 0.0022, 0.5 * (1 - u))
+      }
+      strike(x, 'celesta', 78, 0.42, 0.9)
+      strike(x, 'celesta', 85, 0.46, 0.6)
+      return normalise(fade(x, 0.4), 0.055)
+    }
+    case 'calm': {
+      const x = buffer(3)
+      run(x, 'kalimba', [62, 69, 74, 78, 76, 74], 0.2, 0.8)
+      return normalise(fade(x, 0.9), 0.045)
+    }
+    case 'darts': {
+      // Seis soplidos cortos de cerbatana, cada uno con su «toc».
+      const x = buffer(1.3)
+      for (let i = 0; i < 6; i++) {
+        const at = 0.01 + i * 0.16 + rng() * 0.02
+        whistle(x, at, 0.07, 700, 380, 0.5)
+        grain(x, Math.floor((at + 0.075) * FX_RATE), 420 + rng() * 120, 0.012, 0.5, -0.2)
+      }
+      return normalise(fade(x, 0.2), 0.045)
+    }
+    case 'scan': {
+      const x = buffer(1.2)
+      ;[880, 988, 1175].forEach((f, i) => whistle(x, 0.01 + i * 0.15, 0.13, f, f * 1.01, 0.5))
+      return normalise(outdoors(fade(x, 0.3), 0.6), 0.04)
+    }
+    case 'warn': {
+      // Aviso: dos golpes de tambor y una lámina grave. Alerta, sin sobresalto.
+      const x = buffer(1.5)
+      strike(x, 'drum', 45, 0, 0.9)
+      strike(x, 'drum', 47, 0.24, 1)
+      strike(x, 'marimba', 57, 0.24, 0.7)
+      return normalise(fade(x, 0.4), 0.075)
+    }
+    case 'dome': {
+      const x = buffer(2)
+      strike(x, 'drum', 40, 0, 1)
+      whistle(x, 0.02, 0.9, 165, 330, 0.5)
+      whistle(x, 0.12, 1.2, 494, 660, 0.18, 0.002)
+      return normalise(fade(x, 0.5), 0.07)
+    }
+    case 'resolved': {
+      const x = buffer(1.6)
+      strike(x, 'marimba', 69, 0, 0.8)
+      strike(x, 'marimba', 74, 0.12, 0.9)
+      strike(x, 'celesta', 81, 0.12, 0.4)
+      return normalise(fade(x, 0.5), 0.05)
+    }
+    case 'chest': {
+      const x = buffer(2.8)
+      run(x, 'harp', [62, 66, 69, 74, 78, 81], 0.075, 0.8)
+      run(x, 'celesta', [86, 90], 0.14, 0.5, 0.46)
+      strike(x, 'bass', 38, 0, 0.7)
+      return normalise(fade(x, 1), 0.065)
+    }
+    case 'pomodoro': {
+      const x = buffer(3.2)
+      run(x, 'marimba', [57, 62, 66, 69], 0.14, 0.8)
+      run(x, 'celesta', [74, 78, 81], 0.02, 0.6, 0.58)
+      strike(x, 'bass', 38, 0.58, 0.8)
+      return normalise(fade(x, 1), 0.07)
+    }
+  }
+}
+
+// ---------- Voces ----------
+
+type Curve = (u: number) => number
+interface Throat {
+  at: number
+  length: number
+  /** Tono de las cuerdas vocales (Hz). */
+  pitch: Curve
+  force: Curve
+  /** Resonancias de garganta, boca y cráneo: [Hz, ancho, fuerza]. */
+  cavities: readonly (readonly [number, number, number])[]
+  /** Aspereza: pulsos desiguales, como un gruñido (0–1). */
+  rough: number
+  /** Aire que se escapa (0–1). */
+  breath: number
+}
+
+/** Voz animal: pulsos de aire (fuente) que resuenan en el cuerpo (filtro). El tamaño lo dan las resonancias. */
+function voice(x: Float32Array, rng: () => number, v: Throat): void {
+  const n = Math.floor(v.length * FX_RATE)
+  const from = Math.floor(v.at * FX_RATE)
+  const src = new Float32Array(n)
+  let phase = 0
+  let beat = 1
+  let wander = 0
+  let soft = 0
+  for (let i = 0; i < n; i++) {
+    const u = i / n
+    wander += 0.0006 * (rng() - 0.5) - wander * 0.0004
+    phase += (v.pitch(u) * (1 + wander * 6)) / FX_RATE
+    if (phase >= 1) {
+      phase -= 1
+      beat = 1 - v.rough * rng()
+    }
+    const open = phase < 0.55 ? Math.sin((Math.PI * phase) / 0.55) ** 2 : 0
+    soft += 0.22 * (rng() * 2 - 1 - soft)
+    src[i] = (open * beat - 0.27 + soft * v.breath * (0.3 + open)) * v.force(u)
+  }
+  for (const [hz, width, gain] of v.cavities) {
+    const r = Math.exp((-Math.PI * width) / FX_RATE)
+    const a1 = 2 * r * Math.cos((2 * Math.PI * hz) / FX_RATE)
+    const a2 = -r * r
+    const b = (1 - r * r) * gain
+    let y1 = 0
+    let y2 = 0
+    let last = 0
+    for (let i = 0; i < n; i++) {
+      const s = src[i] ?? 0
+      const y = b * (s - last * 0.92) + a1 * y1 + a2 * y2
+      last = s
+      y2 = y1
+      y1 = y
+      const j = from + i
+      if (j < x.length) x[j] = (x[j] ?? 0) + y
+    }
+  }
+}
+
+/** Sube en `a`, se mantiene y cae desde `b`. */
+const hold = (a: number, b: number): Curve => (u) => Math.min(1, u / a) ** 1.3 * (u < b ? 1 : Math.max(0, (1 - u) / (1 - b)) ** 1.6)
+const arc = (from: number, top: number, to: number, at = 0.4): Curve => (u) => (u < at ? from + (top - from) * Math.sin(((u / at) * Math.PI) / 2) : top + (to - top) * (1 - Math.cos((((u - at) / (1 - at)) * Math.PI) / 2)))
+
+/** Cuántas versiones de cada voz: dos llamadas seguidas no suenan clavadas. */
+export const VOICE_VARIANTS = 3
+
+export function bakeVoice(family: VocalFamily, variant: number): Float32Array {
+  const rng = noiseRng(7000 + family.length * 131 + family.charCodeAt(0) * 7 + variant)
+  const k = 1 + (variant - 1) * 0.07
+  switch (family) {
+    case 'theropod': {
+      // Boca cerrada: un trueno que sale del pecho.
+      const x = buffer(2.4)
+      voice(x, rng, { at: 0.01, length: 1.7, pitch: arc(46 * k, 74 * k, 38 * k, 0.35), force: hold(0.16, 0.5), cavities: [[120, 60, 1], [290, 90, 0.75], [620, 160, 0.32]], rough: 0.55, breath: 0.5 })
+      return normalise(outdoors(fade(x, 0.4), 0.8), 0.075)
+    }
+    case 'raptor': {
+      const x = buffer(1.2)
+      for (const at of [0.01, 0.2, 0.44]) voice(x, rng, { at, length: 0.15, pitch: arc(330 * k, 470 * k, 260 * k, 0.3), force: hold(0.12, 0.45), cavities: [[760, 170, 1], [1500, 260, 0.6], [2500, 400, 0.2]], rough: 0.35, breath: 0.35 })
+      return normalise(outdoors(fade(x), 0.7), 0.045)
+    }
+    case 'hadrosaur': {
+      // La cresta es un trombón.
+      const x = buffer(2.6)
+      voice(x, rng, { at: 0.01, length: 1.9, pitch: arc(118 * k, 156 * k, 122 * k, 0.45), force: hold(0.22, 0.6), cavities: [[156 * k, 40, 1], [470, 90, 0.7], [790, 140, 0.3]], rough: 0.05, breath: 0.08 })
+      return normalise(outdoors(fade(x, 0.4), 1), 0.065)
+    }
+    case 'sauropod': {
+      const x = buffer(3.2)
+      voice(x, rng, { at: 0.01, length: 2.6, pitch: arc(48 * k, 66 * k, 44 * k, 0.5), force: hold(0.25, 0.55), cavities: [[95, 40, 1], [198, 60, 0.8], [400, 120, 0.25]], rough: 0.08, breath: 0.12 })
+      return normalise(outdoors(fade(x, 0.5), 1), 0.08)
+    }
+    case 'ceratopsian':
+    case 'thyreophoran': {
+      const low = family === 'thyreophoran' ? 0.82 : 1
+      const x = buffer(1.5)
+      voice(x, rng, { at: 0.01, length: 0.34, pitch: arc(92 * k * low, 104 * k * low, 70 * k * low, 0.25), force: hold(0.12, 0.4), cavities: [[210 * low, 90, 1], [520 * low, 160, 0.5]], rough: 0.4, breath: 0.6 })
+      voice(x, rng, { at: 0.46, length: 0.52, pitch: arc(80 * k * low, 88 * k * low, 58 * k * low, 0.3), force: hold(0.15, 0.4), cavities: [[190 * low, 80, 1], [480 * low, 160, 0.4]], rough: 0.4, breath: 0.8 })
+      return normalise(outdoors(fade(x), 0.6), 0.06)
+    }
+    case 'pterosaur': {
+      const x = buffer(1.5)
+      for (const [at, len] of [[0.01, 0.3], [0.42, 0.42]] as const) voice(x, rng, { at, length: len, pitch: arc(620 * k, 860 * k, 540 * k, 0.35), force: hold(0.15, 0.4), cavities: [[900, 200, 1], [1750, 300, 0.55], [2700, 420, 0.15]], rough: 0.3, breath: 0.25 })
+      return normalise(outdoors(fade(x), 1), 0.04)
+    }
+    case 'marine': {
+      const x = buffer(2.8)
+      voice(x, rng, { at: 0.01, length: 2, pitch: arc(105 * k, 215 * k, 90 * k, 0.55), force: hold(0.3, 0.6), cavities: [[180, 60, 1], [390, 110, 0.4]], rough: 0.02, breath: 0.05 })
+      for (let i = 0; i < 9; i++) grain(x, Math.floor((0.3 + rng() * 1.7) * FX_RATE), 260 + rng() * 380, 0.018, 0.01 + rng() * 0.02, 0.8)
+      return normalise(outdoors(fade(x, 0.5), 1), 0.065)
+    }
+    case 'crocodilian': {
+      // Bramido que hace vibrar el agua: ocho latidos por segundo.
+      const x = buffer(2.2)
+      voice(x, rng, { at: 0.01, length: 1.6, pitch: () => 54 * k, force: (u) => hold(0.15, 0.6)(u) * (0.35 + 0.65 * Math.sin(Math.PI * 8 * 1.6 * u) ** 2), cavities: [[108, 40, 1], [240, 80, 0.7], [470, 140, 0.25]], rough: 0.35, breath: 0.3 })
+      return normalise(outdoors(fade(x, 0.4), 0.6), 0.075)
+    }
+    case 'glider': {
+      const x = buffer(1.3)
+      ;[1900, 2150, 2400, 2700].forEach((f, i) => whistle(x, 0.01 + i * 0.1, i === 3 ? 0.24 : 0.085, f * k, f * k * (i === 3 ? 0.72 : 1.2), 0.5, 0.012))
+      return normalise(outdoors(fade(x), 0.8), 0.035)
+    }
+    case 'synapsid': {
+      const x = buffer(1.7)
+      voice(x, rng, { at: 0.01, length: 1, pitch: arc(84 * k, 118 * k, 66 * k, 0.3), force: hold(0.12, 0.45), cavities: [[260, 90, 1], [610, 160, 0.6], [1150, 260, 0.2]], rough: 0.6, breath: 0.55 })
+      return normalise(outdoors(fade(x), 0.7), 0.06)
+    }
+    case 'fish': {
+      // Placas de la mandíbula: dos golpes secos y su eco en el fondo.
+      const x = buffer(1.5)
+      for (const [at, a] of [[0.01, 0.8], [0.14, 0.7], [0.5, 0.16]] as const) {
+        grain(x, Math.floor(at * FX_RATE), 240 * k, 0.016, a, -0.4)
+        grain(x, Math.floor(at * FX_RATE), 96 * k, 0.09, a, -0.3)
+      }
+      return normalise(outdoors(fade(x), 0.5), 0.05)
+    }
+  }
+}

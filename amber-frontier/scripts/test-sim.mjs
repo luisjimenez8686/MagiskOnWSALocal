@@ -31,7 +31,7 @@ const files = (dir, ext = /\.(ts|css|html)$/) =>
 const ENTRY = '\0sim-entry'
 const MODULES = [
   'src/game/GameWorld', 'src/game/SaveSystem', 'src/game/config', 'src/game/speciesCatalog', 'src/game/speciesQuery', 'src/game/SavePreview',
-  'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/game/audio/ProceduralLofi', 'shared/ipc',
+  'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/game/Settings', 'src/game/audio/Themes', 'src/game/audio/Score', 'src/game/audio/MusicSystem', 'src/audio/instruments', 'src/audio/nature', 'src/audio/effects', 'src/audio/AmbientSoundscape', 'shared/ipc',
   'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat',
   'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/Livery', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
@@ -264,17 +264,148 @@ section('7. Búsqueda, vista previa, marcos y música')
   back.load(parseSaveText(saveText(wl)), NOW)
   check('pintura y emblema se guardan', JSON.stringify(back.livery) === JSON.stringify(wl.livery) && back.livery.paint === 'gold')
   check('pegatinas: lista cerrada y en orden', m.parseStickers(['tag', 'x', 'stamp', 3], ['crest']).join() === 'stamp,tag' && m.parseStickers('no', ['crest']).join() === 'crest')
-  for (const scene of m.MUSIC_SCENES) {
-    const rng = rngOf(1)
-    let good = true
-    for (let bar = 0; bar < 200; bar++) {
-      const plan = m.composeBar(rng, bar, scene)
-      good &&= plan.notes.length > 0 && plan.notes.every((n) => n.midi >= 38 && n.midi <= m.LOFI.topMidi && n.beat >= 0 && n.beat < 4 && [0, 2, 3, 5, 7, 9, 10].includes((n.midi - 38) % 12))
+}
+
+// ---------------------------------------------------------------- banda sonora
+section('Banda sonora y paisaje sonoro')
+{
+  /** Espectro de potencia (FFT radix 2 con ventana de Hann). */
+  const power = (x, n, from = 0) => {
+    const re = new Float64Array(n), im = new Float64Array(n)
+    for (let i = 0; i < n; i++) re[i] = (x[from + i] ?? 0) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n))
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1
+      for (; j & bit; bit >>= 1) j ^= bit
+      j ^= bit
+      if (i < j) [re[i], re[j]] = [re[j], re[i]]
     }
-    check(`música ${scene}: siempre en Re Dórico y dentro del registro`, good)
+    for (let len = 2; len <= n; len <<= 1) for (let i = 0; i < n; i += len) for (let k = 0; k < len / 2; k++) {
+      const w = (-2 * Math.PI * k) / len, a = i + k, b = a + len / 2
+      const xr = re[b] * Math.cos(w) - im[b] * Math.sin(w), xi = re[b] * Math.sin(w) + im[b] * Math.cos(w)
+      re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi
+    }
+    return Float64Array.from({ length: n / 2 }, (_, i) => re[i] ** 2 + im[i] ** 2)
   }
-  const prog = m.MUSIC_SCENES.map((s) => JSON.stringify(m.SCENE_SCORES[s].progressions))
-  check('cuatro progresiones distintas', new Set(prog).size === 4)
+  const rmsOf = (x) => Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length)
+
+  // Partitura: compases exactos y una melodía que nunca roza con su acorde.
+  for (const scene of m.MUSIC_SCENES) {
+    const th = m.THEMES[scene]
+    const bad = []
+    for (const part of [th.a, th.b]) {
+      const sec = m.parseSection(part)
+      if (sec.chords.length !== 8 || sec.bars.length !== 8) bad.push('no son 8 compases')
+      part.melody.split('|').forEach((bar, i) => {
+        const sum = bar.trim().split(/\s+/).reduce((a, x) => a + Number(x.split('/')[1]), 0)
+        if (sum !== th.beats) bad.push(`compás ${i + 1} suma ${sum}`)
+      })
+      sec.bars.forEach((bar, i) => bar.forEach((n) => {
+        const pc = n.midi % 12, tones = sec.chords[i].tones
+        if (!tones.includes(pc) && tones.some((x) => (pc - x + 12) % 12 === 1)) bad.push(`roce en el compás ${i + 1}`)
+      }))
+    }
+    check(`${scene}: compases exactos y melodía sin roces`, bad.length === 0, bad.join(', '))
+  }
+  check('ocho piezas distintas', new Set(m.MUSIC_SCENES.map((s) => m.THEMES[s].a.melody)).size === 8)
+
+  // Arreglo: registro, orden y densidad según el estado del juego.
+  const density = {}
+  let inside = true, clean = true, restsCalm = 0, restsBoss = 0, drumsOut = 0, drumsIn = 0
+  for (const scene of m.MUSIC_SCENES) for (const mood of ['focus', 'calm', 'field', 'boss']) {
+    const c = new m.Composer(rngOf(3), scene)
+    let notes = 0, seconds = 0
+    for (let bar = 0; bar < 160; bar++) {
+      const plan = c.next(mood, bar % 2 === 1)
+      seconds += plan.beats * plan.beatSeconds
+      notes += plan.notes.filter((n) => n.voice !== 'strings' && n.voice !== 'choir').length
+      if (plan.kind === 'rest') mood === 'boss' ? restsBoss++ : restsCalm++
+      for (const n of plan.notes) {
+        inside &&= Number.isFinite(n.midi) && n.midi >= m.SCORE.minMidi && n.midi <= m.SCORE.maxMidi && n.beat >= 0 && n.beat < plan.beats && n.length > 0 && n.velocity > 0 && n.velocity <= 1 && Math.abs(n.shift) < 0.5
+        if (n.voice === 'drum' || n.voice === 'tick') mood === 'boss' ? drumsIn++ : drumsOut++
+      }
+      const chord = m.parseChord(plan.chord)
+      const v = m.voiceLead(chord.tones, [54, 57, 62, 66])
+      clean &&= v.length === chord.tones.length && v.every((x, i) => i === 0 || x - v[i - 1] >= 2)
+    }
+    density[mood] = (density[mood] ?? 0) + notes / seconds
+  }
+  check('todas las notas dentro del registro y del compás', inside)
+  check('los acordes nunca juntan semitonos', clean)
+  check('la calma respira (hay silencios) y el Jefe no se detiene', restsCalm > 0 && restsBoss === 0)
+  check('tambores solo ante el Jefe', drumsIn > 0 && drumsOut === 0)
+  check('Pomodoro < Parque < expedición < Jefe en número de notas', density.focus < density.calm && density.calm < density.field && density.field < density.boss, JSON.stringify(density))
+
+  const ms = new m.MusicSystem(rngOf(1))
+  const at = (o, now = 0) => ms.moodFor({ park: false, boss: false, peaceful: false, focus: false, ...o }, now)
+  check('estado de ánimo según lo que pasa', at({}) === 'field' && at({ park: true }) === 'calm' && at({ boss: true }) === 'boss' && at({ boss: true, focus: true }) === 'focus' && at({ boss: true, peaceful: true }) === 'calm')
+  at({}); at({ boss: true }, 10)
+  check('la música del Jefe no se eterniza', at({ boss: true }, 100) === 'boss' && at({ boss: true }, 10 + m.MUSIC.bossSeconds + 1) === 'field')
+  ms.applyPrefs({ ...ms.prefs, musicDynamic: false })
+  check('se puede dejar siempre serena', at({ boss: true }) === 'calm')
+
+  // Instrumentos: afinados, sin chasquidos, sin saturar y sin ruido.
+  const wrong = []
+  for (const [voice, spec] of Object.entries(m.INSTRUMENTS)) for (const zone of [spec.zones[0], spec.zones.at(-1)]) {
+    const s = m.bakeSample(voice, zone)
+    const x = s.channels[0]
+    let peak = 0
+    for (const v of x) peak = Number.isFinite(v) ? Math.max(peak, Math.abs(v)) : Infinity
+    if (peak > 1 || peak < 0.05) wrong.push(`${voice} ${zone} pico ${peak}`)
+    if (!s.loop && Math.abs(x[0]) + Math.abs(x.at(-1)) > 0.002) wrong.push(`${voice} ${zone} chasquea`)
+    if (s.loop && Math.abs(x[0] - x.at(-1)) > 0.05) wrong.push(`${voice} ${zone} se nota el bucle`)
+    if (voice === 'drum' || voice === 'tick') continue
+    const n = 32768, p = power(x, n, 1600), hz = m.BAKE_RATE / n, f0 = m.midiToFreq(zone)
+    let k = Math.round((f0 * 0.965) / hz)
+    for (let i = k; i <= (f0 * 1.035) / hz; i++) if (p[i] > p[k]) k = i
+    if (!s.loop) {
+      const [a, b, c] = [Math.log(p[k - 1]), Math.log(p[k]), Math.log(p[k + 1])]
+      const cents = 1200 * Math.log2(((k + (a - c) / (2 * (a - 2 * b + c))) * hz) / f0)
+      if (Math.abs(cents) > 9) wrong.push(`${voice} ${zone} desafina ${cents.toFixed(0)} cents`)
+    }
+    let log = 0, sum = 0
+    for (let i = 8; i < p.length; i++) { log += Math.log(p[i] + 1e-12); sum += p[i] }
+    if (Math.exp(log / (p.length - 8)) / (sum / (p.length - 8)) > 0.02) wrong.push(`${voice} ${zone} suena a ruido`)
+  }
+  check('instrumentos afinados, limpios y sin ruido', wrong.length === 0, wrong.join('; '))
+
+  // Naturaleza: suave, sin siseo y siempre por debajo de la música.
+  const bedRms = {}, hiss = []
+  for (const bed of m.BEDS) {
+    const x = m.bakeBed(bed)
+    bedRms[bed] = rmsOf(x)
+    if (Math.abs(x[0] - x.at(-1)) > 0.05) hiss.push(`${bed}: se nota el bucle`)
+    if (bed === 'crickets') continue
+    const p = power(x, 131072), top = Math.round(3000 / (m.NATURE_RATE / 131072))
+    let high = 0, all = 0
+    p.forEach((v, i) => { all += v; if (i > top) high += v })
+    if (high / all > 0.35) hiss.push(`${bed}: ${(100 * high / all).toFixed(0)} % de agudos`)
+  }
+  for (const call of m.CALLS) for (let v = 0; v < m.VARIANTS; v++) {
+    const x = m.bakeCall(call, v)
+    if (!x.every(Number.isFinite) || Math.abs(x.at(-1)) > 0.02 || Math.abs(x[0]) > 0.02) hiss.push(`${call} ${v}: corte brusco`)
+  }
+  check('naturaleza sin siseo ni cortes', hiss.length === 0, hiss.join('; '))
+  const odd = []
+  const families = ['theropod', 'raptor', 'hadrosaur', 'sauropod', 'ceratopsian', 'thyreophoran', 'pterosaur', 'marine', 'crocodilian', 'glider', 'synapsid', 'fish']
+  for (const [name, x] of [...m.SOUND_NAMES.map((n) => [n, m.bakeEffect(n)]), ...families.map((f) => [f, m.bakeVoice(f, 0)])]) {
+    let peak = 0
+    for (const v of x) peak = Number.isFinite(v) ? Math.max(peak, Math.abs(v)) : Infinity
+    if (peak > 0.6 || peak < 0.05) odd.push(`${name} pico ${peak.toFixed(2)}`)
+    if (Math.abs(x[0]) + Math.abs(x.at(-1)) > 0.004) odd.push(`${name} chasquea`)
+    const p = power(x, 65536)
+    let high = 0, all = 0
+    p.forEach((v, i) => { all += v; if (i * (m.FX_RATE / 65536) > 4500) high += v })
+    if (high / all > 0.25) odd.push(`${name} ${(100 * high / all).toFixed(0)} % de siseo`)
+  }
+  check('efectos y voces de dinosaurio sin siseo, chasquidos ni sobresaltos', odd.length === 0, odd.join('; '))
+  let loudest = ['', 0]
+  for (const place of ['park', ...Object.keys(m.BIOMES)]) for (const w of Object.keys(m.WEATHERS ?? { clear: 1, rain: 1, storm: 1, fog: 1, ash: 1, aurora: 1, sandstorm: 1, spores: 1, mineral: 1, eclipse: 1 })) for (const night of [false, true]) {
+    const beds = m.bedsFor(place, w, night)
+    const level = Math.sqrt(Object.entries(beds).reduce((a, [b, g]) => a + (g * bedRms[b]) ** 2, 0)) * Math.SQRT2 * m.AMBIENT_LEVEL * m.DEFAULT_SETTINGS.ambientVolume
+    if (level > loudest[1]) loudest = [`${place} ${w}`, level]
+  }
+  const db = 20 * Math.log10(loudest[1])
+  check('el paisaje más fuerte queda bajo la música', db < -33, `${loudest[0]} ${db.toFixed(1)} dB`)
 }
 
 // ---------------------------------------------------------------- escala

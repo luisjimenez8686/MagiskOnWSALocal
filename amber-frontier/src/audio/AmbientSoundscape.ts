@@ -1,19 +1,18 @@
 import type { BiomeId, WeatherKind } from '../game/world/biomes'
+import { BED_RMS, BEDS, bakeBed, bakeCall, NATURE_RATE, VARIANTS, type Bed, type Call } from './nature'
 
 /**
- * Paisajes sonoros adaptativos: ruido procedural filtrado con Web Audio (sin archivos). Capas de
- * lluvia tropical, viento del cañón, ceniza, olas y brisa de helechos cuyo volumen sigue al bioma y al clima con fundidos de ~2 s.
- * AudioContext y volumen propios; se silencia con el mute global y en los descansos del Pomodoro.
- * Solo trabaja cuando cambia el objetivo (se llama a 5 Hz, sin asignaciones si nada cambia).
+ * Paisaje sonoro: cada lugar suena a lo que tiene. Camas muy suaves (brisa, lluvia, brasas) y, encima,
+ * sonidos sueltos en el estéreo: pájaros, ranas, olas, burbujas. Siempre por debajo de la música.
+ *
+ * AudioContext y volumen propios; se silencia con el mute global y en los descansos del Pomodoro. Los sonidos
+ * se hornean al pedirlos por primera vez (uno por llamada) y en silencio el contexto se suspende.
  */
-type Layer = 'rain' | 'wind' | 'embers' | 'waves' | 'breeze' | 'rumble' | 'sand' | 'steam'
-const LAYERS: readonly Layer[] = ['rain', 'wind', 'embers', 'waves', 'breeze', 'rumble', 'sand', 'steam']
-
 export interface AmbientTarget {
   /** Bioma de la expedición o 'park' en el Modo Parque. */
   biome: BiomeId | 'park'
   weather: WeatherKind
-  /** (F3·30) De noche se suaviza la mezcla. */
+  /** (F3·30) De noche callan los pájaros y salen los grillos. */
   night: boolean
   enabled: boolean
   muted: boolean
@@ -22,127 +21,100 @@ export interface AmbientTarget {
   quiet: boolean
 }
 
-/**
- * Notas sueltas de cada lugar (un solo oscilador con envolvente): gotas de caverna en la Sima, trinos en el
- * Dosel y el Valle, burbujas minerales en el Pérmico y tintineo de cristales en el Salar.
- * `glide` < 1 cae de tono y > 1 sube; `notes` seguidas forman un trino; `chance` por llamada a 5 Hz.
- */
-interface Blip { readonly min: number; readonly max: number; readonly glide: number; readonly len: number; readonly notes: number; readonly chance: number; readonly gain: number }
-const BLIPS: Readonly<Partial<Record<BiomeId, Blip>>> = {
-  geothermal_rift: { min: 900, max: 1800, glide: 0.45, len: 0.16, notes: 1, chance: 0.1, gain: 0.2 },
-  primordial_canopy: { min: 1700, max: 3000, glide: 1.3, len: 0.09, notes: 3, chance: 0.045, gain: 0.09 },
-  magnolia_vale: { min: 1400, max: 2300, glide: 1.18, len: 0.12, notes: 2, chance: 0.04, gain: 0.08 },
-  permian_basin: { min: 190, max: 420, glide: 1.9, len: 0.13, notes: 2, chance: 0.14, gain: 0.2 },
-  mirror_salt: { min: 2100, max: 3600, glide: 0.985, len: 0.7, notes: 1, chance: 0.05, gain: 0.07 },
+type Beds = Partial<Record<Bed, number>>
+/** Un sonido suelto: cada cuántos segundos de media, con qué fuerza y a qué hora. */
+interface Caller { readonly call: Call; readonly every: number; readonly gain: number; readonly when?: 'day' | 'night'; readonly fauna?: boolean }
+interface Place { readonly beds: Beds; readonly callers: readonly Caller[] }
+
+const day = (call: Call, every: number, gain = 1): Caller => ({ call, every, gain, when: 'day', fauna: true })
+const night = (call: Call, every: number, gain = 1): Caller => ({ call, every, gain, when: 'night', fauna: true })
+const any = (call: Call, every: number, gain = 1): Caller => ({ call, every, gain })
+
+const PLACES: Readonly<Record<BiomeId | 'park', Place>> = {
+  park: { beds: { leaves: 0.5, wind: 0.2 }, callers: [day('whistle', 8), day('trill', 15, 0.7), day('dove', 19, 0.9), night('owl', 24, 0.8)] },
+  fern_valley: { beds: { leaves: 0.7, wind: 0.2 }, callers: [day('whistle', 7), day('trill', 12, 0.7), day('dove', 17), night('owl', 20, 0.8), night('frog', 12, 0.7)] },
+  primordial_canopy: { beds: { leaves: 0.8 }, callers: [day('warble', 7), day('trill', 10, 0.7), day('dove', 15), any('drip', 9, 0.6), night('owl', 16), night('frog', 10, 0.7)] },
+  magnolia_vale: { beds: { leaves: 0.5, wind: 0.15 }, callers: [day('warble', 8), day('whistle', 8), day('dove', 14), night('owl', 24, 0.7)] },
+  amber_canyon: { beds: { wind: 0.7 }, callers: [any('gust', 18, 0.8), day('whistle', 26, 0.5), night('owl', 24, 0.7)] },
+  ochre_dunes: { beds: { wind: 0.75 }, callers: [any('gust', 12), day('whistle', 34, 0.4)] },
+  tar_marsh: { beds: { leaves: 0.3, crickets: 0.25 }, callers: [any('bubbles', 9, 0.7), any('drip', 11, 0.6), day('dove', 20, 0.7), { call: 'frog', every: 6, gain: 0.8, fauna: true }, night('owl', 22, 0.8)] },
+  coral_lagoon: { beds: { deep: 1 }, callers: [any('bubbles', 4.5, 0.8), { call: 'song', every: 26, gain: 0.7, fauna: true }] },
+  frost_plateau: { beds: { wind: 0.85 }, callers: [any('ice', 15, 0.8), any('crystal', 19, 0.5), any('gust', 22, 0.6)] },
+  mirror_salt: { beds: { wind: 0.5 }, callers: [any('crystal', 9, 0.6), any('wave', 13, 0.5)] },
+  ash_peaks: { beds: { fire: 0.8, rumble: 0.8, wind: 0.3 }, callers: [any('gust', 20, 0.6)] },
+  geothermal_rift: { beds: { rumble: 1, fire: 0.4 }, callers: [any('drip', 5, 0.8), any('bubbles', 8, 0.8)] },
+  permian_basin: { beds: { rumble: 0.7, wind: 0.3 }, callers: [any('geyser', 13), any('bubbles', 7, 0.8), { call: 'frog', every: 22, gain: 0.5, fauna: true }] },
 }
-
-/** Constante de tiempo de setTargetAtTime: ~2 s hasta el 95%. */
-const FADE_TAU = 0.65
-
-interface LayerNodes {
-  gain: GainNode
-  filter: BiquadFilterNode
-  lfo: OscillatorNode | null
+/** Llamadas que añade el clima. */
+const WEATHER_CALLERS: Readonly<Partial<Record<WeatherKind, readonly Caller[]>>> = {
+  storm: [any('gust', 9)],
+  sandstorm: [any('gust', 5)],
+  mineral: [any('gust', 9, 0.8), any('crystal', 14, 0.4)],
+  aurora: [any('crystal', 9, 0.6)],
+  spores: [any('crystal', 13, 0.4)],
 }
+/** Cuánto se espacian los animales con cada clima (Infinity = callan). */
+const FAUNA: Readonly<Record<WeatherKind, number>> = { clear: 1, rain: 3.5, storm: Infinity, fog: 1.8, ash: 3, aurora: 1.4, sandstorm: Infinity, spores: 1, mineral: 2.5, eclipse: Infinity }
 
-function mix(biome: BiomeId | 'park', weather: WeatherKind, night: boolean): Record<Layer, number> {
-  const m: Record<Layer, number> = { rain: 0, wind: 0, embers: 0, waves: 0, breeze: 0, rumble: 0, sand: 0, steam: 0 }
-  if (biome === 'fern_valley') m.breeze = 0.6
-  if (biome === 'amber_canyon') {
-    m.wind = 0.45
-    m.embers = 0.2
-  }
-  if (biome === 'coral_lagoon') m.waves = 0.75
-  // (F3·30) Manglar: agua que lame las raíces y brisa húmeda; boreal: viento frío; caldera: brasas y viento.
-  if (biome === 'tar_marsh') {
-    m.waves = 0.3
-    m.breeze = 0.45
-  }
-  if (biome === 'frost_plateau') m.wind = 0.7
-  if (biome === 'ash_peaks') {
-    m.embers = 0.6
-    m.wind = 0.25
-  }
-  // (L3·27) Sima Geotérmica: retumbo grave del magma que burbujea, brasas y gotas de caverna.
-  if (biome === 'geothermal_rift') {
-    m.rumble = 0.8
-    m.embers = 0.35
-  }
-  // (L4·21–23) Dunas: arena que sisea en rachas; Dosel: hojas altas y goteo húmedo; Valle: brisa clara;
-  // Pérmico: retumbo mineral y géiseres; Salar: viento limpio y orilla mansa.
-  if (biome === 'ochre_dunes') {
-    m.sand = 0.55
-    m.wind = 0.4
-  }
-  if (biome === 'primordial_canopy') {
-    m.breeze = 0.5
-    m.rain = 0.1
-  }
-  if (biome === 'magnolia_vale') {
-    m.breeze = 0.45
-    m.waves = 0.15
-  }
-  if (biome === 'permian_basin') {
-    m.steam = 0.6
-    m.rumble = 0.45
-    m.wind = 0.15
-  }
-  if (biome === 'mirror_salt') {
-    m.wind = 0.35
-    m.waves = 0.25
-  }
-  if (biome === 'park') m.breeze = 0.35
+/** Tope de la mezcla (volumen eficaz): se junte lo que se junte, el paisaje no tapa la música. */
+const BED_BUDGET = 0.05
+
+export function bedsFor(biome: BiomeId | 'park', weather: WeatherKind, isNight: boolean): Record<Bed, number> {
+  const m: Record<Bed, number> = { wind: 0, leaves: 0, rain: 0, rumble: 0, fire: 0, crickets: 0, deep: 0, ...PLACES[biome].beds }
+  // Bajo el agua la lluvia apenas se oye.
+  const above = biome === 'coral_lagoon' ? 0.2 : 1
   if (weather === 'rain') {
-    m.rain = 0.85
-    m.breeze *= 0.5
+    m.rain = 0.8 * above
+    m.leaves *= 0.4
+    m.rumble *= 0.6
+    m.fire *= 0.6
   }
   if (weather === 'storm') {
-    m.rain = 1
-    m.wind = Math.max(m.wind, 0.5)
-    m.breeze *= 0.3
+    m.rain = above
+    m.wind = Math.max(m.wind, 0.8 * above)
+    m.leaves *= 0.3
+    // La tormenta tapa lo demás en lugar de sumarse.
+    m.rumble *= 0.4
+    m.fire *= 0.4
   }
-  if (weather === 'ash') m.embers = Math.max(m.embers, 0.7)
-  if (weather === 'fog') m.breeze *= 0.6
-  if (weather === 'aurora') {
-    m.wind *= 0.5
-    m.breeze = Math.max(m.breeze, 0.25)
-  }
-  // (L4·25) Climas de las islas exteriores.
+  if (weather === 'ash') m.fire = Math.max(m.fire, 0.4)
+  if (weather === 'fog') m.leaves *= 0.5
   if (weather === 'sandstorm') {
-    m.sand = 1
-    m.wind = Math.max(m.wind, 0.75)
-    m.breeze *= 0.2
+    m.wind = Math.max(0.6, above)
+    m.deep *= 0.5
+    m.rumble *= 0.5
   }
-  if (weather === 'spores') m.breeze = Math.max(m.breeze, 0.4)
-  if (weather === 'mineral') {
-    m.wind = Math.max(m.wind, 0.5)
-    m.steam = Math.max(m.steam, 0.35)
-  }
-  if (weather === 'eclipse') {
-    // La fauna calla: solo queda el viento.
-    m.breeze *= 0.3
-    m.wind = Math.max(m.wind * 0.6, 0.2)
-  }
-  // De noche el viento amaina.
-  if (night) {
-    m.breeze *= 0.6
+  if (weather === 'mineral') m.wind = Math.max(m.wind, 0.7)
+  if (weather === 'eclipse') m.wind = Math.max(m.wind, 0.4)
+  if (isNight) {
+    m.leaves *= 0.6
     m.wind *= 0.8
-    m.sand *= 0.7
+    if (m.leaves > 0 && weather !== 'storm' && weather !== 'eclipse') m.crickets = Math.max(m.crickets, weather === 'rain' ? 0.15 : 0.5)
   }
+  let power = 0
+  for (const b of BEDS) power += (m[b] * BED_RMS[b]) ** 2
+  const over = Math.sqrt(power) / BED_BUDGET
+  if (over > 1) for (const b of BEDS) m[b] /= over
   return m
 }
+
+/** Nivel general: con los ajustes de fábrica el paisaje queda claramente por debajo de la música. */
+export const AMBIENT_LEVEL = 0.85
+/** Constante de tiempo de los fundidos: unos 3 s de un lugar a otro. */
+const FADE_TAU = 1
+
+interface BedNodes { gain: GainNode; sources: AudioBufferSourceNode[]; level: number; offAt: number }
 
 export class AmbientSoundscape {
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
-  private crackle: GainNode | null = null
-  private readonly nodes = new Map<Layer, LayerNodes>()
+  private readonly beds = new Map<Bed, BedNodes>()
+  private readonly buffers = new Map<string, AudioBuffer>()
   private key = ''
-  private embersLevel = 0
-  private blip: Blip | null = null
-  private blipFree = 0
-  private drip: GainNode | null = null
-  private dripOsc: OscillatorNode | null = null
+  private callers: readonly Caller[] = []
+  /** Momento de la próxima llamada de cada animal o sonido suelto. */
+  private due: number[] = []
+  private wanted: Record<Bed, number> | null = null
   private silentSince = 0
 
   /** Llamar a 5 Hz. */
@@ -154,35 +126,35 @@ export class AmbientSoundscape {
       this.apply(audible, t)
     }
     if (audible) {
-      this.scheduleCrackles()
-      this.scheduleDrips()
-    }
-    else this.maybeSuspend()
+      this.tendBeds()
+      this.tendCallers()
+    } else this.maybeSuspend()
   }
 
   dispose(): void {
     void this.ctx?.close()
     this.ctx = null
-    this.nodes.clear()
+    this.beds.clear()
+    this.buffers.clear()
   }
 
   private apply(audible: boolean, t: AmbientTarget): void {
     if (!audible && !this.ctx) return
     const ctx = this.ensure()
     if (!ctx || !this.master) return
+    const now = ctx.currentTime
     if (audible) {
       this.silentSince = 0
       if (ctx.state === 'suspended') void ctx.resume()
-    } else this.silentSince = ctx.currentTime
-    const now = ctx.currentTime
-    this.master.gain.setTargetAtTime(audible ? t.volume * 0.5 : 0, now, FADE_TAU)
-    const m = mix(t.biome, t.weather, t.night)
-    for (const layer of LAYERS) {
-      const n = this.nodes.get(layer)
-      if (n) n.gain.gain.setTargetAtTime(audible ? m[layer] : 0, now, FADE_TAU)
-    }
-    this.embersLevel = audible ? m.embers : 0
-    this.blip = audible && t.biome !== 'park' && t.weather !== 'eclipse' ? (BLIPS[t.biome] ?? null) : null
+    } else this.silentSince = now
+    this.master.gain.setTargetAtTime(audible ? t.volume * AMBIENT_LEVEL : 0, now, FADE_TAU)
+    if (!audible) return
+    this.wanted = bedsFor(t.biome, t.weather, t.night)
+    const shy = FAUNA[t.weather]
+    this.callers = [...PLACES[t.biome].callers, ...(WEATHER_CALLERS[t.weather] ?? [])]
+      .filter((c) => (c.when === undefined || (c.when === 'night') === t.night) && !(c.fauna && shy === Infinity))
+      .map((c) => (c.fauna ? { ...c, every: c.every * shy } : c))
+    this.due = this.callers.map((c) => now + 1 + Math.random() * c.every)
   }
 
   private ensure(): AudioContext | null {
@@ -194,117 +166,106 @@ export class AmbientSoundscape {
     master.gain.value = 0
     master.connect(ctx.destination)
     this.master = master
-    // 2 s de ruido blanco en bucle compartido por todas las capas.
-    const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
-    const data = buffer.getChannelData(0)
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-    const make = (layer: Layer, type: BiquadFilterType, freq: number, q: number, lfoHz: number, lfoDepth: number, target: 'freq' | 'gain'): void => {
-      const src = ctx.createBufferSource()
-      src.buffer = buffer
-      src.loop = true
-      src.loopStart = Math.random()
-      const filter = ctx.createBiquadFilter()
-      filter.type = type
-      filter.frequency.value = freq
-      filter.Q.value = q
-      const gain = ctx.createGain()
-      gain.gain.value = 0
-      let tail: AudioNode = filter
-      let lfo: OscillatorNode | null = null
-      if (lfoHz > 0) {
-        lfo = ctx.createOscillator()
-        lfo.frequency.value = lfoHz
-        const depth = ctx.createGain()
-        depth.gain.value = lfoDepth
-        lfo.connect(depth)
-        if (target === 'freq') depth.connect(filter.frequency)
-        else {
-          // Modulación de amplitud (olas): un VCA intermedio.
-          const vca = ctx.createGain()
-          vca.gain.value = 0.6
-          depth.connect(vca.gain)
-          filter.connect(vca)
-          tail = vca
-        }
-        lfo.start()
-      }
-      src.connect(filter)
-      tail.connect(gain)
-      if (layer === 'embers') {
-        const c = ctx.createGain()
-        c.gain.value = 0
-        gain.connect(c)
-        c.connect(master)
-        this.crackle = c
-      } else gain.connect(master)
-      src.start(0, Math.random() * 2)
-      this.nodes.set(layer, { gain, filter, lfo })
-    }
-    make('rain', 'highpass', 1400, 0.5, 0, 0, 'freq')
-    make('wind', 'lowpass', 420, 4, 0.13, 260, 'freq')
-    make('embers', 'highpass', 2600, 1, 0, 0, 'freq')
-    make('waves', 'lowpass', 520, 0.7, 0.09, 0.45, 'gain')
-    make('breeze', 'bandpass', 900, 0.8, 0.07, 300, 'freq')
-    // (L3·27) Burbujeo de magma: ruido muy grave con modulación lenta de amplitud.
-    make('rumble', 'lowpass', 150, 1.2, 0.6, 0.5, 'gain')
-    // (L4·21/23) Siseo de arena en rachas y chorros de géiser.
-    make('sand', 'bandpass', 3400, 0.9, 0.17, 0.5, 'gain')
-    make('steam', 'bandpass', 1900, 0.6, 0.11, 0.55, 'gain')
-    // Gotas de caverna: un oscilador persistente con envolvente y caída de tono por gota.
-    const osc = ctx.createOscillator()
-    osc.type = 'sine'
-    osc.frequency.value = 1400
-    const dg = ctx.createGain()
-    dg.gain.value = 0
-    osc.connect(dg)
-    dg.connect(master)
-    osc.start()
-    this.drip = dg
-    this.dripOsc = osc
     return ctx
   }
 
-  /** Chasquidos de brasa: picos cortos de ganancia programados por delante (sin timers propios). */
-  private scheduleCrackles(): void {
-    const ctx = this.ctx
-    const c = this.crackle
-    if (!ctx || !c || this.embersLevel <= 0) return
+  private buffer(ctx: AudioContext, key: string, bake: () => Float32Array): AudioBuffer {
+    let b = this.buffers.get(key)
+    if (!b) {
+      const data = bake()
+      b = ctx.createBuffer(1, data.length, NATURE_RATE)
+      b.copyToChannel(data as Float32Array<ArrayBuffer>, 0)
+      this.buffers.set(key, b)
+    }
+    return b
+  }
+
+  /** Enciende la cama que falte (una por llamada), ajusta su nivel y apaga las que ya no se oyen. */
+  private tendBeds(): void {
+    const { ctx, master, wanted } = this
+    if (!ctx || !master || !wanted) return
     const now = ctx.currentTime
-    const count = Math.random() < this.embersLevel ? 1 + Math.floor(Math.random() * 2) : 0
-    for (let i = 0; i < count; i++) {
-      const at = now + Math.random() * 0.2
-      c.gain.setValueAtTime(0, at)
-      c.gain.linearRampToValueAtTime(0.9 + Math.random() * 0.6, at + 0.004)
-      c.gain.exponentialRampToValueAtTime(0.001, at + 0.03 + Math.random() * 0.05)
+    let opened = false
+    for (const bed of BEDS) {
+      const level = wanted[bed]
+      let n = this.beds.get(bed)
+      if (!n) {
+        if (level <= 0 || opened) continue
+        opened = true
+        n = this.openBed(ctx, master, bed)
+        this.beds.set(bed, n)
+      }
+      if (n.level !== level) {
+        n.level = level
+        n.gain.gain.setTargetAtTime(level, now, FADE_TAU)
+        n.offAt = level > 0 ? 0 : now + FADE_TAU * 6
+      } else if (n.offAt > 0 && now > n.offAt) {
+        for (const s of n.sources) {
+          s.stop()
+          s.disconnect()
+        }
+        n.gain.disconnect()
+        this.beds.delete(bed)
+      }
     }
   }
 
-  /** (L3·27, L4) Notas sueltas del lugar: envolvente y deslizamiento de tono programados por delante. */
-  private scheduleDrips(): void {
-    const ctx = this.ctx
-    const g = this.drip
-    const o = this.dripOsc
-    const b = this.blip
-    // Una nota larga no se pisa con la siguiente.
-    if (!ctx || !g || !o || !b || ctx.currentTime < this.blipFree || Math.random() > b.chance) return
-    let at = ctx.currentTime + Math.random() * 0.2
-    let f = b.min + Math.random() * (b.max - b.min)
-    for (let i = 0; i < b.notes; i++) {
-      o.frequency.setValueAtTime(f, at)
-      o.frequency.exponentialRampToValueAtTime(f * b.glide, at + b.len * 0.75)
-      g.gain.setValueAtTime(0, at)
-      g.gain.linearRampToValueAtTime(b.gain * (0.8 + Math.random() * 0.5), at + 0.005)
-      g.gain.exponentialRampToValueAtTime(0.0008, at + b.len)
-      at += b.len * 1.25
-      f *= 0.92 + Math.random() * 0.2
+  /** La misma cama a dos alturas del bucle, una a cada lado: estéreo ancho sin gastar el doble de memoria. */
+  private openBed(ctx: AudioContext, master: GainNode, bed: Bed): BedNodes {
+    const buf = this.buffer(ctx, bed, () => bakeBed(bed))
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    gain.connect(master)
+    const at = Math.random() * buf.duration
+    const sources = [-0.7, 0.7].map((side, i) => {
+      const src = ctx.createBufferSource()
+      src.buffer = buf
+      src.loop = true
+      const pan = ctx.createStereoPanner()
+      pan.pan.value = side
+      src.connect(pan)
+      pan.connect(gain)
+      src.start(0, (at + (i * buf.duration) / 2.3) % buf.duration)
+      return src
+    })
+    return { gain, sources, level: 0, offAt: 0 }
+  }
+
+  /** Lanza los sonidos sueltos que tocan, cada uno en su sitio y a su distancia. */
+  private tendCallers(): void {
+    const { ctx, master } = this
+    if (!ctx || !master) return
+    const now = ctx.currentTime
+    for (let i = 0; i < this.callers.length; i++) {
+      const c = this.callers[i]
+      if (!c || now < (this.due[i] ?? 0)) continue
+      this.due[i] = now + c.every * (0.45 + Math.random() * 1.1)
+      const v = Math.floor(Math.random() * VARIANTS)
+      const src = ctx.createBufferSource()
+      src.buffer = this.buffer(ctx, `${c.call}${v}`, () => bakeCall(c.call, v))
+      src.playbackRate.value = c.call === 'crystal' ? 1 : 0.94 + Math.random() * 0.12
+      const g = ctx.createGain()
+      g.gain.value = c.gain * (0.4 + Math.random() * 0.6)
+      const pan = ctx.createStereoPanner()
+      pan.pan.value = Math.random() * 1.6 - 0.8
+      src.connect(g)
+      g.connect(pan)
+      pan.connect(master)
+      src.start(now + 0.02 + Math.random() * 0.15)
+      src.onended = () => {
+        src.disconnect()
+        g.disconnect()
+        pan.disconnect()
+      }
+      // Uno por llamada: nunca dos horneados seguidos ni dos animales a la vez.
+      return
     }
-    this.blipFree = at
   }
 
   /** Tras unos segundos en silencio se suspende el AudioContext (cero CPU). */
   private maybeSuspend(): void {
     const ctx = this.ctx
     if (!ctx || ctx.state !== 'running' || this.silentSince === 0) return
-    if (ctx.currentTime - this.silentSince > 4) void ctx.suspend()
+    if (ctx.currentTime - this.silentSince > 6) void ctx.suspend()
   }
 }

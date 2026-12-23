@@ -34,6 +34,8 @@ export interface Settings {
   musicMuted: boolean
   musicSource: MusicSource
   musicSync: boolean
+  /** La música sigue la acción. */
+  musicDynamic: boolean
   musicCrackle: boolean
   musicBreak: BreakBehavior
   musicShuffle: boolean
@@ -149,6 +151,7 @@ export const DEFAULT_SETTINGS: Settings = {
   musicMuted: false,
   musicSource: 'generative',
   musicSync: true,
+  musicDynamic: true,
   musicCrackle: false,
   musicBreak: 'duck',
   musicShuffle: false,
@@ -216,6 +219,7 @@ export function parseSettings(raw: unknown): Settings {
     musicMuted: bool(r['musicMuted'], d.musicMuted),
     musicSource: r['musicSource'] === 'local' ? 'local' : 'generative',
     musicSync: bool(r['musicSync'], d.musicSync),
+    musicDynamic: bool(r['musicDynamic'], d.musicDynamic),
     musicCrackle: bool(r['musicCrackle'], d.musicCrackle),
     musicBreak: r['musicBreak'] === 'pause' ? 'pause' : 'duck',
     musicShuffle: bool(r['musicShuffle'], d.musicShuffle),

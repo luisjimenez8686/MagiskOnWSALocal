@@ -6,14 +6,14 @@ import { MusicPlayer } from './audio/MusicPlayer'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
 import { GameLoop } from './engine/GameLoop'
 import { MusicSystem, trackNameFromPath, type MusicTrack } from './game/audio/MusicSystem'
-import { sceneFor } from './game/audio/ProceduralLofi'
+import { sceneFor } from './game/audio/Themes'
 import { BATTERY_FPS, GAME_HEIGHT, HIDDEN_TICK_MS, SAVE, TARGET_FPS } from './game/config'
 import type { GameEvent as FxEvent } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
 import { setRarityMarks } from './game/speciesCatalog'
 import { parseSaveText } from './game/SaveSystem'
 import { previewOf, saveVersionOf } from './game/SavePreview'
-import { isQuiet, WINDOW_PROFILES, type Settings } from './game/Settings'
+import { isCalm, isQuiet, WINDOW_PROFILES, type Settings } from './game/Settings'
 import { BIOMES } from './game/world/biomes'
 import { getLocale, LOCALE_INFO, onLocaleChange, resolveLocale, setLocale, t } from './i18n'
 import { ClickThroughController } from './input/ClickThroughController'
@@ -106,29 +106,29 @@ function rebuildTracks(): void {
   music.setTracks(custom)
 }
 
-const ABILITY_SOUND: Readonly<Record<string, SoundName>> = { flare: 'ultHoly', calmProtocol: 'bardSong', burst: 'ultArrowRain', scan: 'telegraph', perimeter: 'bardSong', turret: 'telegraph' }
+const ABILITY_SOUND: Readonly<Record<string, SoundName>> = { flare: 'flare', calmProtocol: 'calm', burst: 'darts', scan: 'scan', perimeter: 'flow', turret: 'scan' }
 function soundFor(e: FxEvent): SoundName | null {
   switch (e.type) {
     case 'click': return 'click'
     case 'track': return 'pickup'
     case 'dna': return 'pickup'
     case 'photo': return 'shutter'
-    case 'tour': return 'questReady'
+    case 'tour': return 'notify'
     case 'sonar': return 'sonar'
     case 'flow': return 'flow'
-    case 'rescue': return 'loot'
-    case 'hatch': return 'eggCrack'
+    case 'rescue': return 'rescue'
+    case 'hatch': return 'hatch'
     case 'levelUp': return 'levelUp'
     case 'ability': return ABILITY_SOUND[e.id] ?? null
-    case 'waveEvent': return e.kind === 'ambush' ? 'telegraph' : e.kind === 'meteors' ? 'flow' : 'questReady'
-    case 'dome': return 'domePulse'
-    case 'fever': return 'questReady'
-    case 'incident': return 'telegraph'
-    case 'incidentResolved': return 'parryPerfect'
+    case 'waveEvent': return e.kind === 'ambush' ? 'warn' : e.kind === 'meteors' ? 'flow' : 'notify'
+    case 'dome': return 'dome'
+    case 'fever': return 'notify'
+    case 'incident': return 'warn'
+    case 'incidentResolved': return 'resolved'
     case 'coin': return 'coin'
-    case 'complete': return 'guildChest'
-    case 'achievement': return 'questReady'
-    case 'pomodoroDone': return 'pomodoroBoss'
+    case 'complete': return 'chest'
+    case 'achievement': return 'notify'
+    case 'pomodoroDone': return 'pomodoro'
     default: return null
   }
 }
@@ -269,6 +269,7 @@ const actions: UiActions = {
       if (ok) world.toasts.push(t('toast.postcardCopied'), '', '#f59e0b', 3)
     })
   },
+  nowPlaying: () => (music.playing && !world.settings.musicMuted ? music.trackName : ''),
   pickMusic: () => {
     if (typeof bridge?.pickMusicFiles !== 'function') return
     void bridge.pickMusicFiles().then((picked) => {
@@ -407,6 +408,8 @@ function handleEvent(e: FxEvent): void {
   if (e.type === 'vocal') sound.vocalize(e.family, world.settings.officeMode)
   const s = soundFor(e)
   if (s) sound.play(s)
+  // La música también lo celebra, en su propia tonalidad.
+  if (e.type === 'complete' || e.type === 'hatch') musicPlayer.flourish()
   if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)
 }
 
@@ -459,7 +462,13 @@ function tickAudio(): void {
   const s = world.settings
   music.applyPrefs(s)
   music.syncPomodoro(world.pomodoro.state)
-  musicPlayer.scene = sceneFor(world.mode === 'park', world.expedition.biome)
+  const inPark = world.mode === 'park'
+  music.scene = sceneFor(inPark, world.expedition.biome)
+  musicPlayer.scene = music.scene
+  musicPlayer.mood = music.moodFor(
+    { park: inPark, boss: world.expedition.isBossWave, peaceful: isCalm(s), focus: world.pomodoro.state === 'focus' },
+    performance.now() / 1000,
+  )
   musicPlayer.sync(music, world.dayNight.isNight, isQuiet(s) || paused)
   soundscape.update({
     biome: world.mode === 'park' ? 'park' : world.expedition.biome,

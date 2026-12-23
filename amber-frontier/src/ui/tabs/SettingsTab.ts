@@ -131,6 +131,7 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   root.append(audio)
 
   const music = section(t('ui.set.music'), 'music')
+  const nowLine = el('div', 'tb-small tb-muted')
   music.append(
     toggle(t('ui.set.musicOn'), !s().musicMuted, (v) => set({ musicMuted: !v })),
     slider(t('ui.set.musicVolume'), s().musicVolume, 0, 1, 0.05, (v) => set({ musicVolume: v })),
@@ -139,9 +140,11 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
       s().musicSource,
       (v) => set({ musicSource: v }),
     ),
+    toggle(t('ui.set.musicDynamic'), s().musicDynamic, (v) => set({ musicDynamic: v })),
     toggle(t('ui.set.musicCrackle'), s().musicCrackle, (v) => set({ musicCrackle: v })),
     toggle(t('ui.set.musicSync'), s().musicSync, (v) => set({ musicSync: v })),
   )
+  music.append(nowLine)
   if (actions.desktop) music.append(button(t('ui.set.musicPick'), () => actions.pickMusic(), 'import'))
   root.append(music)
 
@@ -196,6 +199,8 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
     const cur = profileOf(s())
     setText(profNote, cur ? t(`profile.${cur}.tip`) : t('ui.set.profileCustom'))
     if (actions.desktop) setText(keyNote, actions.meetingKeyFree() ? '' : t('toast.keyTakenText'))
+    const piece = actions.nowPlaying()
+    setText(nowLine, piece ? t('ui.set.musicNow', { name: piece }) : '')
     const pw = actions.power()
     setText(powerLine, t(pw.saving ? 'ui.set.powerSaving' : pw.battery ? 'ui.set.powerBattery' : 'ui.set.powerAc'))
     const sk = world.streak
