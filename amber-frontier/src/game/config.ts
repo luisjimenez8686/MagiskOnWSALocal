@@ -636,6 +636,22 @@ export const ETHOLOGY = {
   sceneMax: 110,
   sceneSeconds: 5,
   packSpeed: 1.7,
+  /** (L4·44) Tope amistoso: duración de cada embestida, lo que retroceden (px) y cuántas se dan. */
+  buttCycle: 1.3,
+  buttBack: 15,
+  butts: 4,
+  /** Segundos que el primero en llegar espera al otro. */
+  buttWait: 7,
+  /** Cobijo bajo la lluvia, comida en el comedero y vuelo en círculo (segundos; px/s y radio en px). */
+  shelterSeconds: 9,
+  grazeSeconds: 6,
+  circleSeconds: 14,
+  circleSpeed: 46,
+  circleRadius: 112,
+  circleMinRadius: 34,
+  /** Al empezar a llover, los recintos con crías buscan cobijo entre estos segundos. */
+  rainMin: 1.5,
+  rainMax: 5,
 } as const
 
 /**
@@ -643,7 +659,8 @@ export const ETHOLOGY = {
  * túnel, Oceanario y mirador. Un recinto por especie, a la medida de su largo real.
  */
 export const PARK_MAP = {
-  lab: 600,
+  /** Laboratorio (600) y Despensa (124). */
+  lab: 724,
   /** Plaza de entrada, y lo que crece con el Centro de Visitantes (Nv. 3) y el Museo. */
   entrance: { base: 216, centre: 332, museum: 416 },
   /** Ancho de un recinto: fijo + factor · √(largo real en metros), para que a cada animal le sobre sitio. */
@@ -661,6 +678,18 @@ export const PARK_MAP = {
   tunnel: 440,
   /** Puerto del final (las casetas ocupan `huts`), y lo que crece con la estación (Nv. 4) y el aeródromo (Nv. 5). */
   end: { base: 572, huts: 130, tower: 150, heliport: 270 },
+} as const
+
+/** (L4·49) Fundido entre Expedición, Parque, Safari y biomas (segundos). */
+export const SCENE_FADE = 0.3
+
+/** (L4·50) Indicadores del decorado: faro del Laboratorio (giro en rad/s y halo en px) y pilotos de la Despensa. */
+export const INDICATORS = {
+  beaconTurn: 1.5,
+  beaconHalo: 19,
+  /** Fracción de existencias por debajo de la cual el piloto pasa a ámbar, y a rojo. */
+  supplyLow: 0.25,
+  supplyOut: 0.05,
 } as const
 
 /** Cámara del Parque: avanza despacio hacia la derecha; se puede mover, parar o llevar a cualquier punto. */

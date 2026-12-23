@@ -1,0 +1,40 @@
+import { SCENE_FADE } from '../game/config'
+import type { GameWorld } from '../game/GameWorld'
+import { createCanvas, ctx2d } from './sprites/pixelArt'
+
+/**
+ * (L4·49) Fundido entre escenas: al pasar de Expedición a Parque, cambiar de bioma o entrar en el Safari, el
+ * último fotograma de la escena anterior se queda encima y se apaga en 300 ms. Solo es dibujo: los clics ya
+ * van a la escena nueva desde el primer instante. El lienzo de la copia se reserva una vez.
+ */
+export class SceneFade {
+  private snap: HTMLCanvasElement | null = null
+  private scene = ''
+  private left = 0
+
+  /** Antes de borrar el lienzo: si la escena cambió, se queda con lo que aún se ve. */
+  before(ctx: CanvasRenderingContext2D, w: GameWorld, dt: number): void {
+    if (this.left > 0) this.left = Math.max(0, this.left - dt)
+    // El bioma o, en el Parque, la vista: sus nombres no se repiten.
+    const s: string = w.mode === 'expedition' ? w.expedition.biome : w.settings.parkView
+    if (s === this.scene) return
+    const first = this.scene === ''
+    this.scene = s
+    if (first) return
+    const { width, height } = ctx.canvas
+    if (!this.snap || this.snap.width !== width || this.snap.height !== height) this.snap = createCanvas(width, height)
+    const g = ctx2d(this.snap)
+    g.clearRect(0, 0, width, height)
+    g.drawImage(ctx.canvas, 0, 0)
+    this.left = SCENE_FADE
+  }
+
+  /** Después de la escena nueva y antes de los avisos. */
+  after(ctx: CanvasRenderingContext2D): void {
+    if (this.left <= 0 || !this.snap) return
+    const t = this.left / SCENE_FADE
+    ctx.globalAlpha = t * t * (3 - 2 * t)
+    ctx.drawImage(this.snap, 0, 0)
+    ctx.globalAlpha = 1
+  }
+}

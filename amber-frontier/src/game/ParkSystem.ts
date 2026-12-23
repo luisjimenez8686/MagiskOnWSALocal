@@ -96,7 +96,7 @@ export type WalkerPose = 'walk' | 'idle' | 'eat' | 'roar'
 /** (15) Etapas de crecimiento. */
 export type GrowthStage = 'hatchling' | 'juvenile' | 'adult' | 'alpha'
 /** (14, 20) Conducta visible encima de la pose: dormir, beber, sacudirse, exhibirse y escenas. */
-export type WalkerAct = 'none' | 'sleep' | 'drink' | 'shake' | 'display' | 'stretch' | 'play' | 'perch' | 'pack' | 'leap' | 'dive'
+export type WalkerAct = 'none' | 'sleep' | 'drink' | 'shake' | 'display' | 'stretch' | 'butt' | 'perch' | 'pack' | 'leap' | 'dive' | 'shelter' | 'graze' | 'circle'
 /** (19) Burbujas de estado 12×12. */
 export type BubbleId = 'none' | 'drop' | 'heart' | 'note' | 'bolt' | 'zzz'
 
@@ -142,6 +142,8 @@ export interface ParkWalker {
   settle: number
   /** x del enriquecimiento al que se dirige (NaN = a ninguno). */
   goal: number
+  /** (L4·44) Ángulo del vuelo en círculo (rad): 0 a la derecha del todo; la mitad de senos positivos va hacia la izquierda, por detrás. */
+  turn: number
 }
 
 /** Salpicadura de un salto en el Oceanario. */
@@ -752,6 +754,7 @@ export class ParkSystem {
   update(dt: number, step: ParkStep, fundsOut: number[]): readonly ParkOutcome[] {
     this.out.length = 0
     if (this.raining && !step.raining) this.shakeAll = true
+    if (!this.raining && step.raining) this.takeCover()
     this.raining = step.raining
     this.night = step.night
     this.advanceSupplies(dt)
@@ -1034,6 +1037,7 @@ export class ParkSystem {
           aired: this.rng() * DISTRICTS.minAir,
           settle: 0,
           goal: NaN,
+          turn: 0,
         })
       }
     }
@@ -1063,8 +1067,44 @@ export class ParkSystem {
     else if (this.isHerd(id) && r < 0.2) this.bubble(w, 'note')
   }
 
-  /** (20) Escena emergente de un recinto: manada al trote, cuello a las copas o juego de cuernos. */
+  /** (L4·44) Empieza a llover: los recintos con crías no esperan a su siguiente escena. */
+  private takeCover(): void {
+    for (const p of this.plotList) {
+      if (p.id === null || (this.state.enclosures[p.id]?.babies ?? 0) === 0) continue
+      this.sceneTimer[p.id] = Math.min(Math.max(0, this.sceneTimer[p.id]), randRange(this.rng, ETHOLOGY.rainMin, ETHOLOGY.rainMax))
+    }
+  }
+
+  /** (L4·44) Bajo la lluvia, un adulto se acerca a la cría y se queda encima para que no se moje. */
+  private shelter(id: SpeciesId): boolean {
+    const diet = SPECIES[id].diet
+    if (diet === 'flyer' || diet === 'swimmer') return false
+    let cub: ParkWalker | null = null
+    for (const w of this.walkers) if (w.species === id && w.baby) cub ??= w
+    if (!cub) return false
+    let adult: ParkWalker | null = null
+    for (const w of this.walkers) {
+      if (w.species !== id || w.baby || ParkSystem.wade(w) > 0) continue
+      if (!adult || Math.abs(w.x - cub.x) < Math.abs(adult.x - cub.x)) adult = w
+    }
+    if (!adult) return false
+    const side = adult.x <= cub.x ? 1 : -1
+    const tuck = DISTRICTS.landHalf[SPECIES[id].size] * 0.22
+    const at = Math.min(adult.maxX, Math.max(adult.minX, cub.x - side * tuck))
+    adult.goal = at
+    adult.act = cub.act = 'shelter'
+    cub.goal = NaN
+    cub.x = Math.min(cub.maxX, Math.max(cub.minX, at + side * tuck))
+    cub.pose = 'idle'
+    cub.dir = side === 1 ? -1 : 1
+    // Espera al adulto y luego se queda con él.
+    cub.timer = Math.abs(at - adult.x) / (SPECIES[id].walkSpeed * 1.3) + ETHOLOGY.shelterSeconds
+    return true
+  }
+
+  /** (20) Escena emergente de un recinto: manada al trote, cuello a las copas, topes, comedero o vuelo en círculo. */
   private scene(id: SpeciesId): void {
+    if (this.raining && this.shelter(id)) return
     let first: ParkWalker | null = null
     let n = 0
     for (const w of this.walkers) {
@@ -1093,8 +1133,107 @@ export class ParkSystem {
         const [l, r] = first.x < w.x ? [first, w] : [w, first]
         l.goal = Math.max(w.minX, mid - reach)
         r.goal = Math.min(w.maxX, mid + reach)
-        l.act = r.act = 'play'
-      } else if (SPECIES[id].diet === 'flyer') this.perch(w, 'perch', ETHOLOGY.sceneSeconds + 5)
+        l.act = r.act = 'butt'
+      } else if (SPECIES[id].diet === 'flyer') {
+        // Uno planea en círculo dentro de la red; los demás se posan a mirar.
+        if (n === 1 && w.perchY < 0) this.circle(w)
+        else this.perch(w, 'perch', ETHOLOGY.sceneSeconds + 5)
+      } else if (SPECIES[id].diet === 'herbivore') {
+        // Va el que tenga más cerca el comedero; sin comedero, mordisquea lo que crece a sus pies.
+        const at = this.feederX(w)
+        if (!first || Math.abs(w.x - at) < Math.abs(first.x - at)) first = w
+      }
+    }
+    if (first && SPECIES[id].diet === 'herbivore' && !TREETOP_BROWSERS.has(id) && !HORN_PLAYERS.has(id)) this.toFeeder(first)
+  }
+
+  /** (L4·44) Va al comedero (o, sin él, ramonea donde está). */
+  private toFeeder(w: ParkWalker): void {
+    if (this.state.enclosures[w.species]?.enrich) {
+      w.goal = this.feederX(w)
+      w.act = 'graze'
+    } else this.graze(w)
+  }
+
+  /** x desde la que un adulto alcanza el comedero de su recinto. */
+  private feederX(w: ParkWalker): number {
+    // En los recintos mixtos el comedero está en la orilla, no al otro lado de la poza.
+    const at = w.shoreX >= 0 ? Math.max(w.left + DISTRICTS.enrich, w.shoreX - 34) : w.right - DISTRICTS.enrich
+    return Math.min(w.maxX, Math.max(w.minX, at - DISTRICTS.landHalf[SPECIES[w.species].size] * 0.7))
+  }
+
+  /** (L4·44) Mordisquea y mastica sin prisa: caen hojas. */
+  private graze(w: ParkWalker): void {
+    w.act = 'graze'
+    w.pose = 'eat'
+    w.timer = ETHOLOGY.grazeSeconds
+    this.bubble(w, 'heart')
+  }
+
+  /** Radio (px) del vuelo en círculo en ese recinto. */
+  static circleRadius(w: ParkWalker): number {
+    return Math.min(ETHOLOGY.circleRadius, (w.maxX - w.minX) / 2)
+  }
+
+  /** (L4·44) Empieza a planear en círculo, desde donde está y hacia donde iba. */
+  private circle(w: ParkWalker): void {
+    const r = ParkSystem.circleRadius(w)
+    if (r < ETHOLOGY.circleMinRadius) return
+    const a = Math.acos(Math.min(1, Math.max(-1, (w.x - (w.minX + w.maxX) / 2) / r)))
+    w.turn = w.dir === -1 ? a : -a
+    w.act = 'circle'
+    w.pose = 'walk'
+    w.goal = NaN
+    w.timer = ETHOLOGY.circleSeconds
+  }
+
+  /** Avanza por la elipse: hacia la izquierda pasa por detrás y más alto; hacia la derecha, por delante. */
+  private advanceCircle(w: ParkWalker, dt: number): void {
+    const r = ParkSystem.circleRadius(w)
+    const mid = (w.minX + w.maxX) / 2
+    w.turn += (ETHOLOGY.circleSpeed / r) * dt
+    const x = mid + Math.cos(w.turn) * r
+    // Si estaba fuera de la elipse, entra en ella sin saltos.
+    const step = ETHOLOGY.circleSpeed * 1.6 * dt
+    w.x += Math.max(-step, Math.min(step, x - w.x))
+    w.dir = Math.sin(w.turn) > 0 ? -1 : 1
+    w.laneGoal = 0.42 - 0.3 * Math.sin(w.turn)
+  }
+
+  /**
+   * (L4·44) Tope de cabezas: fase `p` de la embestida en curso, posición `back` −1 (atrás del todo) … 0 (cabeza
+   * con cabeza), fracción `hit` 0–1 desde el último choque (−1 si aún no) y `ease`, cuánto ha entrado en escena.
+   */
+  static readonly bout = { p: 0, back: 0, hit: -1, ease: 0 }
+  static buttAt(w: ParkWalker): typeof ParkSystem.bout {
+    const b = ParkSystem.bout
+    const total = ETHOLOGY.buttCycle * ETHOLOGY.butts
+    const t = total - w.timer
+    const p = (t / ETHOLOGY.buttCycle) % 1
+    b.p = p
+    // Retrocede mirando al otro, agacha la cabeza, carga y rebota un poco.
+    b.back = p < 0.45 ? -Math.sin((p / 0.45) * Math.PI * 0.5) : p < 0.58 ? -1 : p < 0.7 ? -1 + (p - 0.58) / 0.12 : -Math.sin(((p - 0.7) / 0.3) * Math.PI) * 0.16
+    b.hit = p >= 0.7 ? (p - 0.7) / 0.3 : -1
+    b.ease = Math.max(0, Math.min(1, t / 0.5, w.timer / 0.6))
+    return b
+  }
+
+  /** Llegó a su sitio para el tope: si el otro ya espera, empiezan a la vez. */
+  private faceOff(w: ParkWalker, dt: number): void {
+    w.dir = w.x < (w.minX + w.maxX) / 2 ? 1 : -1
+    w.pose = 'idle'
+    w.timer = ETHOLOGY.buttWait
+    let later = false
+    for (const o of this.walkers) {
+      if (o === w) later = true
+      if (o === w || o.species !== w.species || o.act !== 'butt' || o.pose !== 'idle' || !Number.isNaN(o.goal)) continue
+      w.pose = o.pose = 'roar'
+      w.timer = ETHOLOGY.buttCycle * ETHOLOGY.butts
+      // Al que aún no le ha tocado moverse en este paso se le descuenta ahora: así chocan en el mismo fotograma.
+      o.timer = w.timer + (later ? dt : 0)
+      this.bubble(w, 'note')
+      this.wow(w.x)
+      return
     }
   }
 
@@ -1146,6 +1285,10 @@ export class ParkSystem {
       }
       if (w.timer <= 0) this.decide(w, diet)
       if (diet === 'flyer' || diet === 'swimmer') this.drift(w, dt)
+      if (w.act === 'circle') {
+        this.advanceCircle(w, dt)
+        continue
+      }
       if (w.act === 'leap') {
         this.advanceLeap(w, dt)
         continue
@@ -1157,9 +1300,10 @@ export class ParkSystem {
         const step = SPECIES[w.species].walkSpeed * 1.3 * dt
         w.pose = 'walk'
         w.dir = dx >= 0 ? 1 : -1
-        if (w.act !== 'play' && this.blocked(w)) {
+        if (w.act !== 'butt' && w.act !== 'shelter' && this.blocked(w)) {
           // Otro ya lo está usando: lo deja para luego.
           w.goal = NaN
+          if (w.act === 'graze') w.act = 'none'
           continue
         }
         if (Math.abs(dx) > step) {
@@ -1169,15 +1313,24 @@ export class ParkSystem {
         }
         w.x = w.goal
         w.goal = NaN
-        if (w.act === 'play') {
-          // Cara a cara con el otro ceratopsio.
-          w.dir = w.x < (w.minX + w.maxX) / 2 ? 1 : -1
-          w.pose = 'roar'
-          w.timer = ETHOLOGY.sceneSeconds
-          this.bubble(w, 'note')
+        if (w.act === 'butt') {
+          this.faceOff(w, dt)
+          continue
+        }
+        if (w.act === 'shelter') {
+          // Se queda sobre la cría, mirándola.
+          for (const o of this.walkers) if (o.species === w.species && o.baby && o.act === 'shelter') w.dir = o.x >= w.x ? 1 : -1
+          w.pose = 'idle'
+          w.timer = ETHOLOGY.shelterSeconds
+          this.bubble(w, 'heart')
+          this.wow(w.x)
           continue
         }
         w.dir = 1
+        if (w.act === 'graze' || diet === 'herbivore') {
+          this.graze(w)
+          continue
+        }
         w.pose = 'eat'
         w.timer = randRange(this.rng, 3, 5)
         this.bubble(w, 'heart')
@@ -1461,7 +1614,7 @@ export class ParkSystem {
         this.perch(w, 'perch', randRange(this.rng, DISTRICTS.restMin, DISTRICTS.restMax))
         if ((w.act as WalkerAct) === 'perch') this.bubble(w, 'heart')
       } else {
-        w.goal = Math.min(w.maxX, Math.max(w.minX, w.right - DISTRICTS.enrich - DISTRICTS.landHalf[SPECIES[w.species].size] * 0.7))
+        w.goal = this.feederX(w)
         w.pose = 'walk'
       }
     }

@@ -20,12 +20,15 @@ import { SanctuaryRenderer } from './SanctuaryRenderer'
 import { SceneLight } from './SceneLight'
 import { renderPostcard } from './Postcard'
 import { dinoSheets, strikeSheet } from './sprites/HdDinosaurs'
-import { variantSheet } from './sprites/DinoVariants'
+import { variantSheet, variantStrike } from './sprites/DinoVariants'
 import { fill, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, whiteSilhouette } from './sprites/pixelArt'
 import { iconCanvas } from './IconArt'
 import { clipPool, wadeRipples } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
+import { LAB_EGG_X } from './park/LabHouse'
+import { SceneFade } from './SceneFade'
+import { circleDepth, drawButtStar, drawFallingLeaves, drawRainOnBack, drawShelterDrips, WalkerPoseView } from './ParkScenes'
 import { drawAlphaHalo, drawAlphaMotes } from './AlphaAura'
 import { EnemyStrike, StrikeBursts } from './EnemyStrike'
 import { ProjectilePool } from './ProjectilePool'
@@ -163,6 +166,9 @@ export class Renderer {
   private readonly strike = new EnemyStrike()
   private readonly twinStrike = new EnemyStrike()
   private readonly bursts = new StrikeBursts()
+  /** (L4·44) Postura de las escenas del Parque (reutilizada). */
+  private readonly walkerPose = new WalkerPoseView()
+  private readonly fade = new SceneFade()
   private readonly safari = new SafariRenderer()
   /** (19) Burbujas de estado 12x12 horneadas una vez. */
   private readonly bubbles: Readonly<Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement>> = { drop: moodArt('drop'), heart: moodArt('heart'), note: moodArt('note'), bolt: moodArt('bolt'), zzz: moodArt('zzz') }
@@ -246,7 +252,9 @@ export class Renderer {
     const focus = s.viewMode === 'focus'
     const scenery0 = focus ? 'ground' : s.sceneryMode
     const weatherOn = s.weatherEnabled && !focus
+    const air = weatherOn && !w.lowPower
     ctx.setTransform(1, 0, 0, 1, 0, 0)
+    if (!this.clean) this.fade.before(ctx, w, dt)
     ctx.clearRect(0, 0, width, GAME_HEIGHT)
     if (s.screenShake && !this.clean) ctx.translate(w.shake.offsetX, w.shake.offsetY + this.footstep(w))
     const phase = w.dayNight.phase
@@ -262,6 +270,7 @@ export class Renderer {
       this.drawDestination(ctx, w)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery, phase)
       this.drawExpedition(ctx, w)
+      if (air) this.weather.ambience(ctx, w.expedition.biome, w.weather.kind, phase, w.time, width, scenery)
       if (w.expedition.biome === 'mirror_salt' && !focus && !w.lowPower) this.life.drawMirror(ctx, width, scenery)
       this.bg.drawNear(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery, w.time, w.lowPower)
       this.drawDestinationLabel(ctx, w)
@@ -275,6 +284,7 @@ export class Renderer {
     } else if (s.parkView === 'safari') {
       this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart, this.sanct)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
+      if (air && w.safari.env !== 'aquatic') this.weather.ambience(ctx, null, w.weather.kind, phase, w.time, width, scenery)
       const inc = w.park.incident
       if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
     } else {
@@ -312,9 +322,10 @@ export class Renderer {
       this.park.layer(ctx, 2)
       this.drawParkMarks(ctx, w)
       ctx.translate(cam, 0)
+      if (air) this.weather.ambience(ctx, null, w.weather.kind, phase, w.time, width, scenery)
       this.park.drawFade(ctx, w.park)
     }
-    if (this.crack > 0 && w.mode === 'park') this.drawEggCrack(ctx, w.parkX(76), GROUND_Y - 24)
+    if (this.crack > 0 && w.mode === 'park') this.drawEggCrack(ctx, w.parkX(LAB_EGG_X), GROUND_Y - 30)
     // Bajo el agua de la laguna del Safari no vuelan mariposas ni caen hojas.
     const sunk = w.mode === 'park' && s.parkView === 'safari' && w.safari.env === 'aquatic' && w.safari.phase !== 'drive'
     if (w.mode === 'park' && s.seasonalPark && !focus && !sunk) drawSeason(ctx, w, width)
@@ -323,6 +334,7 @@ export class Renderer {
     if (!this.clean) this.drawFloats(ctx, w)
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     if (this.clean) return
+    this.fade.after(ctx)
     // Flash del obturador: toda la franja, sin sacudida.
     if (this.shutter > 0) {
       ctx.globalAlpha = FEEL.shutterAlpha * (this.shutter / FEEL.shutterSeconds)
@@ -1078,6 +1090,8 @@ export class Renderer {
 
   /** Animales de los recintos a la vista, en px del parque. */
   private drawPark(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const wet = (w.weather.kind === 'rain' || w.weather.kind === 'storm') && !w.park.state.dome && w.settings.weatherEnabled && w.settings.viewMode !== 'focus'
+    const view = this.walkerPose
     for (const wk of w.park.walkers) {
       if (!w.park.isLive(wk)) continue
       // (16)(17) Morfo y dimorfismo: variante recoloreada (caché LRU, horneada una vez).
@@ -1093,8 +1107,13 @@ export class Renderer {
       else if (act === 'sleep' && !flyer) anim = 'idle'
       else if (act === 'drink') anim = 'drink'
       else if (act === 'display' || act === 'stretch') anim = 'roar'
+      else if (act === 'circle') anim = 'idle'
+      else if (act === 'butt' && wk.pose === 'roar') anim = 'idle'
+      const feeding = act === 'graze' && wk.pose === 'eat'
+      const atFeeder = feeding && w.park.enclosure(wk.species)?.enrich === true
+      if (atFeeder && sheet.rows['browse'] !== undefined) anim = 'browse'
       // (15) Etapa de crecimiento: cría, juvenil, adulto o Alfa.
-      const k = growth(wk.stage, sheet.frameHeight)
+      const k = growth(wk.stage, sheet.frameHeight) * (act === 'circle' ? circleDepth(wk) : 1)
       const h = Math.round(sheet.frameHeight * k)
       let bottom: number
       if (flyer) {
@@ -1109,7 +1128,6 @@ export class Renderer {
       const alpha = wk.stage === 'alpha'
       if (alpha) drawAlphaHalo(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, h, w.time, w.dayNight.phase === 'night')
       if (sink > 0) clipPool(ctx, wk.shoreX, wk.right - 5)
-      if (act === 'play' && wk.pose === 'roar') bottom -= Math.round(Math.abs(Math.sin(w.time * 9 + wk.phase)) * 4)
       const asleep = act === 'sleep' && !flyer
       // (L3·34) Bebiendo: charca a sus pies, bajo el hocico.
       if (act === 'drink') drawPuddle(ctx, Math.round(wk.x + wk.dir * sheet.frameWidth * k * 0.34), GROUND_Y + 4, w.time)
@@ -1118,7 +1136,11 @@ export class Renderer {
       const count = sheet.frames[anim] ?? 1
       const sx = (tick % count) * sheet.frameWidth
       const shakeX = act === 'shake' ? Math.round(Math.sin(w.time * 40) * 1.5) : 0
-      const cx = wk.x + shakeX
+      const duel = act === 'butt' && wk.pose === 'roar' ? variantStrike(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, alpha) : null
+      if (duel) view.butt(wk, duel, k)
+      else if (act === 'circle') view.circle(wk)
+      else view.plain(wk.x + shakeX)
+      const cx = view.x
       const leap = act === 'leap' ? ParkSystem.leapProgress(wk) : 0
       if (leap > 0) {
         // Salto: el cuerpo sigue el arco, morro arriba al salir y abajo al entrar.
@@ -1131,9 +1153,18 @@ export class Renderer {
         // Dormido: acurrucado (más bajo) y respirando.
         const breathe = 0.82 + Math.sin(w.time * 2 + wk.phase) * 0.02
         FieldArt.drawScaledXY(ctx, this.light.of(sheet.canvas), sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, k * breathe, wk.dir === 1)
+      } else if (duel && view.strike) {
+        const flip = wk.dir === 1
+        FieldArt.drawScaled(ctx, this.light.of(duel.canvas), view.cell * duel.frameWidth, (duel.rows[view.row] ?? 0) * duel.frameHeight, duel.frameWidth, duel.frameHeight, cx + (flip ? -duel.ax : duel.ax) * k, Math.round(bottom + duel.ay * k), k, flip)
       } else {
-        FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, wk.dir === 1)
+        FieldArt.drawScaledXY(ctx, this.light.of(sheet.canvas), sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k * view.turn, k, wk.dir === 1)
       }
+      if (wet && !flyer && !swimmer && sink === 0 && act !== 'dive' && !(wk.baby && act === 'shelter')) drawRainOnBack(ctx, sheet, cx, bottom, k, wk.dir === 1, w.time, wk.phase)
+      if (act === 'shelter' && !wk.baby && wk.pose === 'idle') drawShelterDrips(ctx, cx, bottom, sheet.frameWidth * k * 0.3, bottom - h * 0.42, w.time)
+      // Las hojas caen del cesto del comedero o de la mata que mordisquea.
+      if (feeding) drawFallingLeaves(ctx, cx + wk.dir * sheet.frameWidth * k * (atFeeder ? 0.52 : 0.4), atFeeder ? GROUND_Y - 46 : GROUND_Y - 14, w.time + wk.phase, atFeeder ? 9 : 5)
+      // Una sola estrella por choque: la pone el de la izquierda.
+      if (duel && view.hit >= 0 && wk.dir === 1) drawButtStar(ctx, Math.round((wk.minX + wk.maxX) / 2), Math.round(bottom - h * 0.52), view.hit)
       if (sink > 0) {
         ctx.restore()
         wadeRipples(ctx, wk.x, sheet.frameWidth * k * 0.36, w.time + wk.phase, act === 'dive')
@@ -1203,6 +1234,8 @@ export class Renderer {
   private drawAmbient(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const kind = w.ambient.kind
     const night = w.dayNight.phase === 'night'
+    // Con lluvia, mariposas y luciérnagas se resguardan.
+    if (kind === 'butterflies' && (w.weather.kind === 'rain' || w.weather.kind === 'storm') && w.settings.weatherEnabled && !(w.mode === 'park' && w.park.state.dome)) return
     for (const m of w.ambient.motes) {
       const x = m.x | 0
       const y = m.y | 0

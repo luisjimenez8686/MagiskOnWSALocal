@@ -1155,6 +1155,102 @@ section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por es
   check('el Oceanario tiene función con saltos', leaps > 100, `${leaps}`)
 }
 
+// ---------------------------------------------------------------- Lista 4, Fase 5
+section('Escenas entre dinosaurios: topes, cobijo bajo la lluvia, comedero y vuelo en círculo')
+{
+  const { ETHOLOGY, ParkSystem } = m
+  /** Un parque de una especie, con la cámara delante y la escena a punto. */
+  const stage = (id, n, o = {}) => {
+    const w = newWorld(o.seed ?? 5)
+    w.skipOnboarding()
+    for (let i = 0; i < n; i++) w.park.addDino(id, false)
+    if (o.baby) w.park.addDino(id, false, 'normal', true)
+    const e = w.park.enclosure(id)
+    e.welfare = 95
+    e.enrich = o.enrich ?? false
+    w.settings = { ...w.settings, parkTour: false }
+    w.weather.kind = o.weather ?? 'clear'
+    w.weather.hold()
+    w.dayNight.setOverride('day')
+    w.setMode('park')
+    w.update(0.05)
+    w.park.lookAt(id)
+    return w
+  }
+  /** Corre hasta `s` segundos llamando a `each` en cada paso. */
+  const play = (w, s, each) => { for (let i = 0; i < s * 20; i++) { w.update(0.05); each(w.park.walkers) } }
+
+  for (const id of ['triceratops', 'pachycephalosaurus']) {
+    const w = stage(id, 3)
+    let pairs = 0
+    let uneven = 0
+    let hits = 0
+    let last = -1
+    play(w, 400, (ws) => {
+      const duel = ws.filter((k) => k.act === 'butt' && k.pose === 'roar')
+      if (duel.length === 0) return
+      if (duel.length !== 2 || duel[0].dir === duel[1].dir || Math.abs(duel[0].timer - duel[1].timer) > 0.01) uneven++
+      pairs++
+      const h = ParkSystem.buttAt(duel[0]).hit
+      if (h >= 0 && last < 0) hits++
+      last = h
+    })
+    check(`${id}: topes siempre de dos en dos, cara a cara y a la vez`, pairs > 100 && uneven === 0 && hits >= ETHOLOGY.butts, `${pairs} pasos, ${uneven} descuadres, ${hits} choques`)
+  }
+  {
+    const rain = stage('maiasaura', 2, { baby: true, weather: 'rain' })
+    const dry = stage('maiasaura', 2, { baby: true })
+    let covered = 0
+    let far = 0
+    let odd = 0
+    play(rain, 300, (ws) => {
+      const adult = ws.find((k) => !k.baby && k.act === 'shelter' && k.pose === 'idle' && Number.isNaN(k.goal))
+      const cub = ws.find((k) => k.baby)
+      if (!adult || !cub) return
+      covered++
+      if (cub.act === 'shelter' && Math.abs(adult.x - cub.x) > m.DISTRICTS.landHalf.large * 0.6) far++
+    })
+    play(dry, 200, (ws) => { if (ws.some((k) => k.act === 'shelter')) odd++ })
+    check('con lluvia, un adulto cobija a la cría; sin lluvia, no', covered > 100 && far === 0 && odd === 0, `${covered} · ${far} · ${odd}`)
+  }
+  {
+    const w = stage('parasaurolophus', 2, { enrich: true })
+    const p = w.park.plotOf('parasaurolophus')
+    let fed = 0
+    let away = 0
+    play(w, 400, (ws) => {
+      for (const k of ws) if (k.act === 'graze' && k.pose === 'eat') {
+        fed++
+        if (p.right - k.x > m.DISTRICTS.enrich + m.DISTRICTS.landHalf.huge + 2) away++
+      }
+    })
+    check('el herbívoro come junto a su comedero', fed > 100 && away === 0, `${fed} · ${away}`)
+  }
+  {
+    const w = stage('pteranodon', 3)
+    let turns = 0
+    let out = 0
+    let jump = 0
+    let laps = 0
+    const was = new Map()
+    play(w, 400, (ws) => {
+      ws.forEach((k, i) => {
+        const o = was.get(i)
+        if (k.act === 'circle') {
+          turns++
+          if (k.x < k.minX - 1 || k.x > k.maxX + 1) out++
+          if (o && o.act === 'circle') {
+            if (Math.abs(k.x - o.x) > ETHOLOGY.circleSpeed * 0.05 * 1.7) jump++
+            if (o.dir !== k.dir) laps++
+          }
+        }
+        was.set(i, { act: k.act, x: k.x, dir: k.dir })
+      })
+    })
+    check('el volador gira en círculo sin salir de la red ni dar saltos', turns > 200 && out === 0 && jump === 0 && laps >= 2, `${turns} pasos, ${out} fuera, ${jump} saltos, ${laps} virajes`)
+  }
+}
+
 // ---------------------------------------------------------------- 8. textos dinámicos
 section('8. Textos con clave numérica o de catálogo (5 idiomas)')
 {

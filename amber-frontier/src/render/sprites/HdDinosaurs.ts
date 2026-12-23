@@ -31,7 +31,9 @@ export const DINO_ROWS: readonly AnimRow[] = [
 ]
 /** Los voladores añaden una fila: posados, con las alas plegadas y los pies en el borde inferior de la celda. */
 const FLYER_ROWS: readonly AnimRow[] = [...DINO_ROWS, { name: 'perch', count: 4 }]
-const rowsOf = (id: SpeciesId): readonly AnimRow[] => (SPECIES[id].diet === 'flyer' ? FLYER_ROWS : DINO_ROWS)
+/** (L4·44) Los herbívoros, otra: ramonear del comedero con la cabeza a media altura. */
+const BROWSER_ROWS: readonly AnimRow[] = [...DINO_ROWS, { name: 'browse', count: 4 }]
+const rowsOf = (id: SpeciesId): readonly AnimRow[] => (SPECIES[id].diet === 'flyer' ? FLYER_ROWS : SPECIES[id].diet === 'herbivore' ? BROWSER_ROWS : DINO_ROWS)
 const COLS = 6
 
 /** Alto máximo de una hoja: por encima, el escenario de 140 px no la mostraría entera. */
@@ -53,6 +55,9 @@ const ROAR: readonly (readonly [number, number])[] = [[7, 0.35], [17, 0.85], [20
 /** Comer: muerde abajo, levanta el bocado y mastica. [cabeza abajo, boca, lleva comida] */
 const EAT: readonly (readonly [number, number, boolean])[] = [[0.92, 0.6, false], [0.6, 0.3, true], [0.32, 0.5, true], [0.44, 0.12, true]]
 
+/** Ramonear: tira de la rama, la arranca y mastica. [cuello estirado, ángulo de la cabeza, boca, lleva hojas] */
+const BROWSE: readonly (readonly [number, number, number, boolean])[] = [[0.62, 8, 0.6, false], [0.5, 14, 0.2, true], [0.3, 4, 0.42, true], [0.3, 2, 0.08, true]]
+
 function poseOf(anim: string, i: number): Pose {
   const p: Pose = { ...REST }
   if (anim === 'idle' || anim === 'perch') {
@@ -71,6 +76,13 @@ function poseOf(anim: string, i: number): Pose {
     p.jaw = r[1]
     p.breathe = 1
     p.sway = i - 1
+  } else if (anim === 'browse') {
+    const e = BROWSE[i] ?? BROWSE[0] ?? [0, 0, 0, false]
+    p.reach = e[0]
+    p.aim = e[1]
+    p.jaw = e[2]
+    p.food = e[3]
+    p.sway = Math.cos((i / 4) * TAU) * 0.8
   } else if (anim === 'eat') {
     const e = EAT[i] ?? [0, 0, false]
     p.low = e[0]
@@ -201,13 +213,17 @@ function pack(parts: readonly { b: Box; d: Uint8Array }[], b: Box, rows: readonl
 }
 
 /** (L4·41) Las seis celdas de ataque, a la misma escala que la hoja normal y con su propio recorte. */
-function strikeCells(id: SpeciesId): Cells {
+function strikeCells(id: SpeciesId, k: number, alpha: boolean): Cells {
   const a = ART[id]
-  const s = scaleOf(id)
+  const s = scaleOf(id) * k
   const style = attackStyle(id)
   const parts: { b: Box; d: Uint8Array }[] = []
   const b = emptyBox()
-  for (const row of STRIKE_ROWS) for (let i = 0; i < row.count; i++) parts.push(cut(renderPose(a, s, strikePose(style, row.name, i)), b))
+  for (const row of STRIKE_ROWS) for (let i = 0; i < row.count; i++) {
+    const p = strikePose(style, row.name, i)
+    p.alpha = alpha
+    parts.push(cut(renderPose(a, s, p), b))
+  }
   return pack(parts, b, STRIKE_ROWS)
 }
 
@@ -296,6 +312,10 @@ export function dinoSheets(id: SpeciesId, park = false): DinoSheets {
 
 /** (L4·43) El Alfa de un recinto: su cresta, sus cicatrices y su porte, a la escala del Parque. */
 export function alphaSheets(id: SpeciesId): DinoSheets {
+  return alphaLazy(id)
+}
+
+function alphaLazy(id: SpeciesId): LazySheets {
   let s = alphas.get(id)
   if (!s) alphas.set(id, (s = new LazySheets(id, DISTRICTS.scale, true)))
   return s
@@ -317,18 +337,20 @@ export interface StrikeSheet extends BakedSheet {
   readonly ay: number
 }
 
-const strikes = new Map<SpeciesId, StrikeSheet>()
-const rareStrikes = new Map<SpeciesId, StrikeSheet>()
+/** Por especie, en ocho casillas: rara (1), a la escala del Parque (2) y Alfa (4). */
+const strikes = new Map<SpeciesId, (StrikeSheet | undefined)[]>()
 
 /** (L4·41) Preparación y golpe de una especie (se hornea la primera vez que entra en combate). */
-export function strikeSheet(id: SpeciesId, rare = false): StrikeSheet {
-  const m = rare ? rareStrikes : strikes
-  let s = m.get(id)
+export function strikeSheet(id: SpeciesId, rare = false, park = false, alpha = false): StrikeSheet {
+  let l = strikes.get(id)
+  if (!l) strikes.set(id, (l = []))
+  const at = (rare ? 1 : 0) + (park ? 2 : 0) + (alpha ? 4 : 0)
+  let s = l[at]
   if (!s) {
-    const base = lazy(id, false).box
-    const c = strikeCells(id)
+    const base = (alpha ? alphaLazy(id) : lazy(id, park)).box
+    const c = strikeCells(id, park ? DISTRICTS.scale : 1, alpha)
     s = { ...paintSheet(c, colorTable(rare ? ART[id].r : ART[id].n)), ax: (c.box.x0 + c.box.x1 - base.x0 - base.x1) / 2, ay: c.box.y1 - base.y1 }
-    m.set(id, s)
+    l[at] = s
   }
   return s
 }

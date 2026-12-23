@@ -10,15 +10,21 @@ import { hash } from '../sprites/dino/Raster'
 import {
   AQUA, BARK, BULB, CREAM, EGG, emblem, FERN, FOAM, GREEN, INDOOR, isLit, LEAF, LEAF_D, LIGHTS, LIME, PINK, PURPLE, RED, SHINGLE, STONE, TEAL, TERRA, topiary, WARM, YEL,
 } from './parkKit'
+import { pantry, pantryLight, PANTRY_W } from './PantryArt'
 import { PlotBuilder } from './PlotArt'
 
 /**
- * Laboratorio de Incubación, en primer plano (62 px = 1,75 m): diecisiete metros de edificio con cinco
- * cuerpos —invernadero de aclimatación, sala de incubación, torre de entrada, rotonda de genética y
- * guardería—, cada uno con algo que funciona: el riego, las constantes de los huevos, la doble hélice que
+ * Laboratorio de Incubación, en primer plano (62 px = 1,75 m): veinte metros de edificio con seis
+ * cuerpos —invernadero de aclimatación, sala de incubación, torre de entrada, rotonda de genética,
+ * guardería y despensa—, cada uno con algo que funciona: el riego, las constantes de los huevos, la doble hélice que
  * gira y las crías que corretean por la paja. Se hornea cuerpo a cuerpo.
  */
-export const LAB_ART_W = 600
+const LAB_HOUSE_W = 600
+export const LAB_ART_W = LAB_HOUSE_W + PANTRY_W
+/** Borde izquierdo de la Despensa, y pies del faro de la incubadora, sobre el tejado de la sala. */
+export const PANTRY_X = LAB_HOUSE_W + 2
+export const BEACON_X = 262
+export const BEACON_Y = 50
 /** Centro del huevo en incubación, y primer hueco de la balda de los que esperan. */
 export const LAB_EGG_X = 200
 export const LAB_SHELF_X = 136
@@ -35,6 +41,7 @@ type Module = (p: Painter, on: boolean) => void
 export function* labSteps(phase: DayPhase, out: PlotBuilder): Generator<void, void> {
   const on = isLit(phase)
   const parts: readonly (readonly [number, number, Module, Module])[] = [
+    [PANTRY_X, PANTRY_W + 8, pantry, pantryLight],
     [474, 130, nursery, nurseryLight],
     [0, 134, greenhouse, greenhouseLight],
     [112, 192, hall, hallLight],
@@ -54,7 +61,7 @@ export function* labSteps(phase: DayPhase, out: PlotBuilder): Generator<void, vo
   pen(f, 480, 600)
   fernBush(f, 4, G + 5, 13, FERN, 71)
   for (const [x, r, h, k] of [[118, 10, 8, 73], [297, 9, 7, 74], [361, 9, 8, 75]] as const) rock(f, x, G + 5, r, h, STONE, k, { facet: 5, cap: LEAF })
-  for (const [x, k] of [[128, 1], [290, 2], [368, 3], [476, 4], [604, 5]] as const) clump(f, x, G + 4, 9, 6, k % 2 ? LEAF : FERN, 80 + k, { leaf: 3, ragged: 0.8, dots: k % 2 ? PINK : YEL, dotAmount: 0.2 })
+  for (const [x, k] of [[128, 1], [290, 2], [368, 3], [476, 4], [606, 5]] as const) clump(f, x, G + 4, 9, 6, k % 2 ? LEAF : FERN, 80 + k, { leaf: 3, ragged: 0.8, dots: k % 2 ? PINK : YEL, dotAmount: 0.2 })
   gradePhase(f, phase)
   out.still(f, 2)
 }

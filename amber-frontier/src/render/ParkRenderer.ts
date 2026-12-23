@@ -1,4 +1,4 @@
-import { DISTRICTS, GAME_HEIGHT, GROUND_Y, PARK, PARK_MAP } from '../game/config'
+import { DISTRICTS, GAME_HEIGHT, GROUND_Y, PARK, PARK_MAP, SUPPLIES } from '../game/config'
 import type { IncubatorSystem } from '../game/IncubatorSystem'
 import { eggSeconds } from '../game/IncubatorSystem'
 import { HABITAT_IDS, LAB_WIDTH, type ParkSystem } from '../game/ParkSystem'
@@ -9,7 +9,8 @@ import { AMPHIBIOUS, SPECIES, SPECIES_IDS, type SpeciesId } from '../game/specie
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { drawMotion, drawSway, type Motion } from './Motion'
 import { PlotBuilder, type PlotLayers, type PlotSpec } from './park/PlotArt'
-import { LAB_EGG_X, LAB_SHELF_X } from './park/LabHouse'
+import { BEACON_X, BEACON_Y, LAB_EGG_X, LAB_SHELF_X, PANTRY_X } from './park/LabHouse'
+import { ParkSignals } from './park/PantryArt'
 import { plotSteps } from './park/plots'
 import { DOME_LAMP_H, DOME_LAMP_W } from './SanctuaryArt'
 import type { SanctuaryRenderer } from './SanctuaryRenderer'
@@ -88,6 +89,9 @@ export class ParkRenderer {
   private ext: ParkExtras | null = null
   /** Señal de incidente horneada en dos tamaños (late alternando). */
   private readonly signs: readonly [HTMLCanvasElement, HTMLCanvasElement] = [warningSign(false), warningSign(true)]
+
+  /** (L4·50) Faro de la incubadora y existencias de la Despensa. */
+  private readonly signals = new ParkSignals()
 
   constructor(private readonly sanct: SanctuaryRenderer) {}
 
@@ -392,6 +396,9 @@ export class ParkRenderer {
   drawIncubator(ctx: CanvasRenderingContext2D, inc: IncubatorSystem): void {
     if (this.camX > LAB_WIDTH || this.ground) return
     const egg = inc.current
+    const t = this.still ? 0 : this.time
+    this.signals.drawBeacon(ctx, BEACON_X, BEACON_Y, egg !== null, inc.currentRatio, inc.focusing && !this.still, this.phase, t)
+    if (this.park) this.signals.drawPantry(ctx, this.park.state.supplies, SUPPLIES.cap, PANTRY_X, this.phase, t)
     // Cristal de la incubadora (siempre) y huevo latiendo dentro.
     if (egg) {
       const rate = inc.focusing ? 6 : 1.5

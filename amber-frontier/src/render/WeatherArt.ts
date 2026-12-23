@@ -80,24 +80,122 @@ export function auroraSheet(seed: number, h: number): HTMLCanvasElement {
   })
 }
 
-/** Rayo ramificado: filo blanco, halo violeta y ramas que se afinan. */
-export function boltArt(k: number): HTMLCanvasElement {
-  const H = 84
-  const p = new Painter(90, H)
+/** Rayo ramificado (L4·45): tronco quebrado que se bifurca en ramas y ramitas, cada vez más finas. */
+export const BOLT_W = 170
+export const BOLT_H = 100
+/** Capas de cada rayo: la guía tenue que baja, la descarga con todas sus ramas y el tronco que se apaga. */
+export interface BoltArt {
+  readonly leader: HTMLCanvasElement
+  readonly stroke: HTMLCanvasElement
+  readonly ember: HTMLCanvasElement
+}
+export function boltArt(k: number): BoltArt {
+  const H = BOLT_H
+  // Primero el trazado; luego se pinta tres veces, así las tres capas coinciden píxel a píxel.
+  const seg: { x0: number; y0: number; x1: number; y1: number; w: number }[] = []
+  const n = new Painter(BOLT_W, 1)
   const go = (x: number, y: number, to: number, w: number, lean: number, seed: number): void => {
     let cx = x
+    let bend = 0
     for (let i = 0; y < to; i++) {
-      const nx = cx + lean * 3 + (p.noise(i, seed, 1, k) - 0.5) * 13
-      const ny = Math.min(to, y + 4 + p.noise(i, seed + 3, 1, k) * 6)
-      p.line(cx, y, nx, ny, w + 3, rgb('#8a7cff'), 0.28)
-      p.line(cx, y, nx, ny, w + 1, rgb('#cfd4ff'), 0.75)
-      p.line(cx, y, nx, ny, w, rgb('#ffffff'))
-      if (w > 1 && p.noise(i, seed + 7, 1, k) > 0.55) go(nx, ny, Math.min(to, ny + 24), 1, p.noise(i, 1, 1, k) > 0.5 ? 1 : -1, seed + i + 11)
+      // Zigzag con memoria: cada tramo compensa parte del anterior, como un rayo de verdad.
+      const r = (n.noise(i * 1.7, seed, 1, k) - 0.5) * 2
+      bend = r * (w > 1.5 ? 8 : 6) - bend * 0.35
+      const nx = cx + lean * (w > 1.5 ? 1.2 : 4.4) + bend
+      const ny = Math.min(to, y + 3 + n.noise(i, seed + 3, 1, k) * (w > 1.5 ? 6 : 4))
+      seg.push({ x0: cx, y0: y, x1: nx, y1: ny, w })
+      if (w > 0.8 && i > 0 && n.noise(i, seed + 7, 1, k) > (w > 1.5 ? 0.42 : 0.6)) {
+        const side = n.noise(i, seed + 1, 1, k) > 0.5 ? 1 : -1
+        go(nx, ny, Math.min(H - 6, ny + (w > 1.5 ? 20 + n.noise(i, 5, 1, k) * 26 : 9)), w > 1.5 ? 1 : 0.6, side, seed + i * 3 + 11)
+      }
       cx = nx
       y = ny
     }
   }
-  go(45, 0, H, 2, 0, 5)
+  go(BOLT_W / 2, 0, H, 2, (n.noise(k, 9, 1, k) - 0.5) * 2, 5)
+  const paint = (fn: (p: Painter) => void): HTMLCanvasElement => {
+    const p = new Painter(BOLT_W, H)
+    fn(p)
+    return p.canvas()
+  }
+  const halo = rgb('#7f74ff')
+  const cool = rgb('#c3caff')
+  const core = rgb('#ffffff')
+  return {
+    leader: paint((p) => {
+      for (const s of seg) p.line(s.x0, s.y0, s.x1, s.y1, 1, cool, s.w > 1.5 ? 0.62 : 0.36)
+    }),
+    stroke: paint((p) => {
+      for (const s of seg) p.line(s.x0, s.y0, s.x1, s.y1, s.w * 2 + 5, halo, 0.1 + s.w * 0.05)
+      for (const s of seg) p.line(s.x0, s.y0, s.x1, s.y1, s.w + 2, cool, 0.32 + s.w * 0.14)
+      for (const s of seg) p.line(s.x0, s.y0, s.x1, s.y1, s.w > 1.5 ? 2 : 1, core, s.w >= 1 ? 1 : 0.7)
+      // Donde toca tierra, una flor de luz.
+      const e = seg.reduce((a, b) => (b.y1 >= a.y1 && b.w > 1.5 ? b : a))
+      p.glow(e.x1, H - 3, 24, 10, cool, 0.7, true)
+      p.glow(e.x1, H - 2, 9, 5, core, 0.9, true)
+    }),
+    ember: paint((p) => {
+      for (const s of seg) if (s.w > 1.5) {
+        p.line(s.x0, s.y0, s.x1, s.y1, 3, halo, 0.26)
+        p.line(s.x0, s.y0, s.x1, s.y1, 1, rgb('#b9a8ff'), 0.75)
+      }
+    }),
+  }
+}
+
+/** Resplandor de un relámpago en la panza de las nubes: óvalo tramado, en px de pantalla ya fundidos con el cielo. */
+export const GLOW_W = 260
+export const GLOW_H = 96
+export function cloudGlow(): HTMLCanvasElement {
+  const c = rgb('#d8dcff')
+  const hot = rgb('#ffffff')
+  return sheet(GLOW_W, GLOW_H, (x, y, p) => {
+    const d = Math.hypot((x - GLOW_W / 2) / (GLOW_W / 2), (y - 22) / (y < 22 ? 26 : 70))
+    if (d >= 1) return null
+    // Las volutas lo recortan: brilla por dentro de la nube.
+    const puff = 0.55 + p.fbm(x, y * 1.8, 26, 6) * 0.9
+    return [d < 0.3 ? hot : c, step((1 - d) ** 1.5 * puff, x, y, 9) * 0.62]
+  })
+}
+
+/** Techo de nubarrones: vientre abultado y oscuro con el filo inferior deshilachado. */
+export function stormDeck(seed: number, h: number): HTMLCanvasElement {
+  const r = ramp('#59657c', 0.9, '#262b42', '#9fb0c8')
+  return sheet(VEIL_W, h, (x, y, p) => {
+    const belly = h * (0.42 + p.fbm(x, 3, 96, seed) * 0.62) + (p.noise(x, 7, 14, seed) - 0.5) * 7
+    const t = y / belly
+    if (t > 1) return null
+    const n = p.fbm(x, y * 1.7, 40, seed + 2)
+    const up = p.fbm(x + 3, y * 1.7 + 5, 40, seed + 2)
+    return [tone(r, (n - up) * 6 - t * 0.55 + 0.12), step(Math.min(1, (1 - t) * 3.2) * (0.6 + n * 0.5), x, y) * 0.66]
+  })
+}
+
+/** Arena que corre a ras de suelo en culebras: hebras largas y finas que se juntan y se separan. */
+export function sandStream(seed: number, h: number): HTMLCanvasElement {
+  const r = ramp('#ffe6b4', 0.7, '#c98a4c', '#fffaf0')
+  return sheet(VEIL_W, h, (x, y, p) => {
+    const w = p.noise(x, 5, 64, seed) * 7
+    const strand = p.noise(x * 0.5, (y + w) * 9, 24, seed)
+    const near = 1 - Math.abs(y / h - 0.6) * 1.5
+    const a = (strand - 0.44) * 5 * near * (0.3 + p.noise(x, 2, 48, seed + 5) * 1.2)
+    return a <= 0.05 ? null : [tone(r, strand * 1.8 - 0.8), step(a, x, y, 5) * 0.92]
+  })
+}
+
+/** Mota de polvo dorado al trasluz, en tres tamaños (celdas de 15 px). */
+export const MOTE = 15
+export function goldMotes(): HTMLCanvasElement {
+  const p = new Painter(MOTE * 3, MOTE)
+  const c = MOTE >> 1
+  for (let i = 0; i < 3; i++) {
+    const x = i * MOTE + c
+    p.glow(x, c, 3 + i * 2, 3 + i * 2, rgb('#ffb648'), 0.55 + i * 0.05, true)
+    if (i > 0) p.rect(x - 1, c, 3, 1, rgb('#ffe29a'), 0.8)
+    if (i > 0) p.rect(x, c - 1, 1, 3, rgb('#ffe29a'), 0.8)
+    if (i > 1) p.rect(x - 1, c - 1, 3, 3, rgb('#ffeebc'), 0.6)
+    p.rect(x, c, 1, 1, rgb('#fffbe8'))
+  }
   return p.canvas()
 }
 

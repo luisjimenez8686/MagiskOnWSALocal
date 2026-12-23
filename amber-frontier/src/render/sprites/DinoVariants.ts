@@ -1,6 +1,6 @@
 import { MORPH_IDS, type MorphId } from '../../game/sanctuary/Genome'
 import { SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
-import { alphaSheets, dinoSheets } from './HdDinosaurs'
+import { alphaSheets, dinoSheets, strikeSheet, type StrikeSheet } from './HdDinosaurs'
 import { createCanvas, ctx2d } from './pixelArt'
 import type { BakedSheet } from './sheet'
 
@@ -11,6 +11,8 @@ import type { BakedSheet } from './sheet'
  */
 const LRU_MAX = 48
 const cache = new Map<number, BakedSheet>()
+const strikes = new Map<number, StrikeSheet>()
+const STRIKE_MAX = 10
 
 /**
  * (L2·12) `pattern` (patternSeed 0–3) da una variación sutil por individuo: 0 es la hoja base; 1 más
@@ -22,7 +24,7 @@ export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, femal
   const base = rare ? own.rare : own.normal
   const pat = pattern & 3
   if (morph === 'normal' && !female && pat === 0) return base
-  const key = (((SPECIES_IDS.indexOf(id) * 4 + (alpha ? 2 : 0) + (park ? 1 : 0)) * 2 + (rare ? 1 : 0)) * 8 + MORPH_IDS.indexOf(morph)) * 8 + (female ? 4 : 0) + pat
+  const key = keyOf(id, rare, morph, female, pat, park, alpha)
   const hit = cache.get(key)
   if (hit) {
     // Mover al final (más reciente).
@@ -37,6 +39,28 @@ export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, femal
     if (oldest !== undefined) cache.delete(oldest)
   }
   return sheet
+}
+
+function keyOf(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pat: number, park: boolean, alpha: boolean): number {
+  return (((SPECIES_IDS.indexOf(id) * 4 + (alpha ? 2 : 0) + (park ? 1 : 0)) * 2 + (rare ? 1 : 0)) * 8 + MORPH_IDS.indexOf(morph)) * 8 + (female ? 4 : 0) + pat
+}
+
+/** (L4·44) Posturas de ataque de un individuo del Parque (los topes amistosos), con sus mismos colores. */
+export function variantStrike(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pattern: number, alpha: boolean): StrikeSheet {
+  const base = strikeSheet(id, rare, true, alpha)
+  const pat = pattern & 3
+  if (morph === 'normal' && !female && pat === 0) return base
+  const key = keyOf(id, rare, morph, female, pat, true, alpha)
+  let s = strikes.get(key)
+  if (!s) {
+    s = { ...base, canvas: recolor(base.canvas, morph, female, pat) }
+    if (strikes.size >= STRIKE_MAX) {
+      const oldest = strikes.keys().next().value
+      if (oldest !== undefined) strikes.delete(oldest)
+    }
+    strikes.set(key, s)
+  }
+  return s
 }
 
 function recolor(src: HTMLCanvasElement, morph: MorphId, female: boolean, pat: number): HTMLCanvasElement {

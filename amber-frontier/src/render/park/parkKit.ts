@@ -255,11 +255,12 @@ export function enrichment(p: Painter, diet: Diet, x: number): void {
     // Comedero elevado con ramas frescas.
     limb(p, [[x + 3, G], [x + 2, G - 66]], 5, 4, BARK, 3, {})
     limb(p, [[x + 3, G - 62], [x - 18, G - 66]], 3, 3, BARK, 5, {})
-    for (const dx of [-17, -8]) cable(p, x + dx, G - 64, x + dx + 1, G - 54, 0, tone(ramp('#d8bd84'), 0))
-    crate(p, x - 21, G - 42, 18, 12, PINE, 6)
-    clump(p, x - 12, G - 55, 13, 7, LEAF, 7, { leaf: 4, ragged: 0.9 })
-    clump(p, x - 17, G - 49, 7, 5, FERN, 8, { leaf: 3, ragged: 0.9 })
-    clump(p, x - 5, G - 50, 7, 5, FERN, 9, { leaf: 3, ragged: 0.9 })
+    // Colmado: las ramas asoman por encima del cajón y unas cuantas cuelgan por delante.
+    clump(p, x - 13, G - 53, 14, 6, LEAF, 7, { leaf: 4, ragged: 0.9 })
+    clump(p, x - 20, G - 51, 6, 5, FERN, 8, { leaf: 3, ragged: 0.9 })
+    for (const dx of [-22, -5]) cable(p, x + dx + (dx < -9 ? 4 : 0), G - 64, x + dx, G - 49, 0, tone(ramp('#d8bd84'), 0.2))
+    crate(p, x - 13, G - 37, 22, 12, PINE, 6)
+    for (const [dx, n] of [[-22, 5], [-17, 3], [-10, 4], [-4, 6]] as const) for (let j = 0; j < n; j++) p.rect(x + dx - (j & 1), G - 50 + j, 2, 1, tone(j & 1 ? FERN : LEAF, 0.35 - j * 0.12))
   } else {
     // Tronco rascador con marcas de garra y pelota de lianas.
     limb(p, [[x - 26, G - 1], [x - 4, G - 6], [x + 16, G - 5]], 13, 11, BARK, 11, { rings: 7 })
