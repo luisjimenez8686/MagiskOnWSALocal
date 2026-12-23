@@ -5,7 +5,7 @@ import type { SkeletonId } from '../../game/sanctuary/Lab'
 import type { Diet, SpeciesId } from '../../game/speciesCatalog'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import { tone, type Painter, type Ramp } from '../art/Painter'
-import type { Motion, Sway } from '../Motion'
+import type { Depth, Motion, Sway } from '../Motion'
 import { sway } from '../Motion'
 import { ctx2d } from '../sprites/pixelArt'
 
@@ -58,14 +58,14 @@ export class PlotBuilder {
   show: readonly Motion[] = []
 
   /** Lámina quieta. `x` = dónde empieza respecto al tramo. */
-  still(p: Painter | HTMLCanvasElement, z: 0 | 1 | 2, x = 0): void {
+  still(p: Painter | HTMLCanvasElement, z: Depth, x = 0): void {
     const img = 'canvas' in p ? p.canvas() : p
     if ('life' in p) this.life.push(...p.life.map((m) => ({ ...m, x: m.x + x, z: z === 0 && m.z === 2 ? 2 : z })))
     this.layers.push({ img, x, base: img.height, top: 0, amp: 0, s: 0, z })
   }
 
   /** Lámina que se mece con el pie en `base`. */
-  swing(p: Painter, z: 0 | 1 | 2, base: number, amp: number, s: number, x = 0): void {
+  swing(p: Painter, z: Depth, base: number, amp: number, s: number, x = 0): void {
     const l = sway(p.canvas(), x, base, amp, s, z)
     if (l.top < l.img.height) this.layers.push(l)
   }

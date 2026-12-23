@@ -1,4 +1,3 @@
-import { GAME_HEIGHT } from '../game/config'
 import { cloud } from './art/nature'
 import { hex, mix, Painter, ramp, rgb } from './art/Painter'
 import { drawCast, type CastKind } from './MotionCast'
@@ -15,6 +14,12 @@ export type MotionKind = CastKind
   | 'fall' | 'jet' | 'glint' | 'flag' | 'smoke' | 'ember' | 'glow' | 'bubbles' | 'spark' | 'drip' | 'fish' | 'bird' | 'foam' | 'beam'
   | 'twinkle' | 'plume' | 'dust' | 'boil' | 'flow' | 'sparkle' | 'mist'
 
+/**
+ * Plano: 0 detrás del público · 1 delante del público y detrás de los animales · 2 delante de los animales ·
+ * 3 (solo en el Safari) delante también del vehículo y del equipo.
+ */
+export type Depth = 0 | 1 | 2 | 3
+
 export interface Motion {
   readonly k: MotionKind
   readonly x: number
@@ -24,13 +29,12 @@ export interface Motion {
   readonly c: string
   readonly c2: string
   readonly s: number
-  /** 0 detrás del público · 1 delante del público y detrás de los animales · 2 delante de todo. */
-  readonly z: 0 | 1 | 2
+  readonly z: Depth
   /** Recorrido `[x, y, x, y…]` de lo que fluye por un cauce (colada de lava); en las libélulas, su envergadura. */
   readonly path?: readonly number[]
 }
 
-export function motion(k: MotionKind, x: number, y: number, w: number, h: number, c: string, o: { c2?: string; s?: number; z?: 0 | 1 | 2; path?: readonly number[] } = {}): Motion {
+export function motion(k: MotionKind, x: number, y: number, w: number, h: number, c: string, o: { c2?: string; s?: number; z?: Depth; path?: readonly number[] } = {}): Motion {
   return { k, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), c, c2: o.c2 ?? c, s: o.s ?? 0, z: o.z ?? 1, ...(o.path ? { path: o.path } : {}) }
 }
 
@@ -47,7 +51,7 @@ export interface Sway {
   readonly low?: number
   readonly amp: number
   readonly s: number
-  readonly z: 0 | 1 | 2
+  readonly z: Depth
 }
 
 /** Primera fila con algo pintado: el vaivén no recorre lo vacío. */
@@ -57,7 +61,7 @@ export function topOf(c: HTMLCanvasElement): number {
   return c.height
 }
 
-export function sway(img: HTMLCanvasElement, x: number, base: number, amp: number, s: number, z: 0 | 1 | 2 = 1): Sway {
+export function sway(img: HTMLCanvasElement, x: number, base: number, amp: number, s: number, z: Depth = 1): Sway {
   const top = topOf(img)
   if (base > top) return { img, x, base, amp, s, z, top }
   let low = img.height
@@ -162,7 +166,7 @@ function puffsOf(m: Motion): readonly HTMLCanvasElement[] {
 }
 
 /** Piezas animadas de una capa. */
-export function drawMotions(ctx: CanvasRenderingContext2D, list: readonly Motion[], z: 0 | 1 | 2, dx: number, time: number): void {
+export function drawMotions(ctx: CanvasRenderingContext2D, list: readonly Motion[], z: Depth, dx: number, time: number): void {
   for (const m of list) if (m.z === z) drawMotion(ctx, m, dx, time)
   ctx.globalAlpha = 1
 }
@@ -502,6 +506,3 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       drawCast(ctx, m, x, time, A, glowOf)
   }
 }
-
-/** Lámina vacía de la franja, para separar lo que se mece de lo que no. */
-export const blank = (w: number): HTMLCanvasElement => createCanvas(w, GAME_HEIGHT)

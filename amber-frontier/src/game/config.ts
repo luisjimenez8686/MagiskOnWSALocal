@@ -131,6 +131,9 @@ export const PX_PER_METRE = 62 / 1.75
 export const FIELD_PROPS = {
   jeep: { w: 164, h: 80, lengthM: 4.6, heightM: 2.2 },
   sub: { w: 166, h: 80, lengthM: 4.7, heightM: 2.3 },
+  /** Vehículos del Safari: seis plazas en hilera. */
+  rover: { w: 290, h: 100, lengthM: 8.2, heightM: 2.8 },
+  nautilus: { w: 290, h: 104, lengthM: 8.2, heightM: 2.9 },
   truck: { w: 212, h: 96, lengthM: 6, heightM: 2.7 },
   drone: { w: 24, h: 13, lengthM: 0.68, heightM: 0.36 },
   /** (L4·12) Torreta Bio-Sónica desplegada sobre su trípode. */
@@ -771,11 +774,11 @@ export const AMPHIBIAN = {
   diveEase: 1.1,
   /** Safari: segundos en tierra y en el agua, y lo que tarda en pasar de un sitio a otro. */
   safariStay: 7,
-  safariMove: 4.2,
-  /** Safari: distancia (px) de la orilla donde descansa a lo hondo, y x de las orillas y de la poza en la isla. */
-  safariReach: 130,
-  safariHomes: [320, 690],
-  safariPool: [386, 624],
+  safariMove: 6,
+  /** Safari: ancho de la poza de cada recinto (al lado del mar), sitio de descanso en la orilla y distancia a lo hondo. */
+  safariPool: 250,
+  safariHomes: [352, 1052],
+  safariReach: 210,
 } as const
 
 // ---------------------------------------------------------------- combate automático por oleadas
@@ -955,12 +958,33 @@ export const PARK_COMBAT = {
 
 /** Parque-safari en islas: el Rover lleva al equipo de isla en isla (2 dinosaurios por isla como máximo). */
 export const SAFARI = {
-  /** Ancho de una isla y del puente entre islas (px de mundo). */
-  islandW: 760,
-  bridgeW: 420,
+  /** Ancho de una isla (40 m) y del puente entre islas (px de mundo). */
+  islandW: 1400,
+  bridgeW: 460,
+  /** Dos recintos por isla, cada uno de su especie ([inicio, fin]); entre los dos, la estación. */
+  zones: [[16, 460], [944, 1388]],
   dinosPerIsland: 2,
-  roverSpeed: 70,
-  walkSpeed: 34,
+  /** Dónde aparca el Rover, y los puestos del laboratorio y del Museo. */
+  bay: 590,
+  labStops: [238, 1166],
+  museumStops: [118, 1290],
+  roverSpeed: 80,
+  walkSpeed: 40,
+  /** La cámara nunca corre más que el Rover por encima de esto (px/s). */
+  panSpeed: 90,
+  /**
+   * Los animales recorren su recinto: distancia (px) a cada lado de su sitio por talla, segundos que tardan en
+   * cruzarlo y que descansan, y los que tardan en volver a su sitio cuando baja el equipo.
+   */
+  roam: { small: 130, medium: 110, large: 80, huge: 56 },
+  roamMove: 9,
+  roamRest: 5,
+  roamHome: 5,
+  /** Vaivén de los que vuelan y los que nadan (px y vueltas por segundo). */
+  glide: 104,
+  glideRate: 0.42,
+  swim: 128,
+  swimRate: 0.26,
   /** Segundos que dura cada tarea junto a un dinosaurio. */
   taskSeconds: 9,
   /** Pausa al aparcar antes de bajar y antes de arrancar. */

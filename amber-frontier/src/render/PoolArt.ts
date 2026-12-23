@@ -1,5 +1,5 @@
 import { AMPHIBIAN, GAME_HEIGHT, GROUND_Y } from '../game/config'
-import { clump, limb, rock, tuft, water } from './art/nature'
+import { clump, rock, tuft, water } from './art/nature'
 import { clamp, mix, Painter, ramp, rgb, tone, type RGB } from './art/Painter'
 
 /**
@@ -129,48 +129,6 @@ export function poolArt(w: number, both: boolean, seed: number): PoolLayers {
     rock(q, x + k * 13, SHORE + 9, 7, 7, STONE, seed + x + 3, { facet: 5 })
   }
   return { back, front: q.canvas() }
-}
-
-/** Pasarela de tablones sobre pilotes por la que el equipo cruza la poza del Safari. */
-export function footbridgeArt(w: number): HTMLCanvasElement {
-  const h = 40
-  const p = new Painter(w, h)
-  const wood = ramp('#a07445')
-  const dark = ramp('#7a5534')
-  const deck = h - (GAME_HEIGHT - GROUND_Y)
-  for (let x = 10; x < w; x += 46) {
-    limb(p, [[x, h], [x, deck - 16]], 4, 4, dark, x, { bark: 0.7 })
-    p.rect(x - 2, deck - 17, 5, 1, wood[6])
-  }
-  // Cabos de cuerda entre pilotes.
-  p.begin()
-  for (let x = 10; x < w - 40; x += 46) for (let i = 0; i <= 46; i++) {
-    const s = Math.sin((i / 46) * Math.PI) * 3
-    p.put(x + i, deck - 14 + s, tone(ramp('#d3b483'), i % 3 ? 0.3 : -0.4))
-  }
-  p.end({ ink: 0, shadow: 0 })
-  p.begin()
-  p.area(0, deck, w, deck + 5, (x, y) => {
-    const k = x % 7
-    if (y === deck) return tone(wood, 0.8 - (k === 6 ? 0.9 : 0))
-    if (y < deck + 3) return tone(wood, k === 6 ? -0.8 : p.noise(x, 0, 7, 3) * 0.8 - 0.3)
-    return tone(dark, -0.2 + (x % 23 < 2 ? 0.5 : 0))
-  })
-  p.end({ ink: 0.7, shadow: 0.35 })
-  return p.canvas()
-}
-export const FOOTBRIDGE_H = 40
-
-/** Destellos que corren por la superficie (por frame: solo rectángulos). */
-export function poolGlints(ctx: CanvasRenderingContext2D, x: number, w: number, time: number): void {
-  const y = GROUND_Y - AMPHIBIAN.surface
-  ctx.fillStyle = '#f2fdff'
-  for (let k = 0; k < 4; k++) {
-    const p = (time * (0.05 + k * 0.013) + k * 0.27) % 1
-    ctx.globalAlpha = 0.75 * Math.sin(p * Math.PI)
-    ctx.fillRect(Math.round(x + 5 + p * (w - 20)), y + (k & 1) + (k > 2 ? 3 : 0), 5 + k * 2, 1)
-  }
-  ctx.globalAlpha = 1
 }
 
 /**

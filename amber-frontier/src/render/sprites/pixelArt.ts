@@ -17,28 +17,6 @@ export function ctx2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   return ctx
 }
 
-/** Quita filas vacías al final para que el contenido quede apoyado en el borde inferior. */
-export function trimBottom(rows: readonly string[]): string[] {
-  const out = [...rows]
-  while (out.length > 0 && /^\.*$/.test(out[out.length - 1] ?? '')) out.pop()
-  return out
-}
-
-/** Dibuja un mapa de caracteres. '.' = transparente; el resto se busca en la paleta. */
-export function drawMap(ctx: Ctx2D, rows: readonly string[], palette: Palette, ox: number, oy: number): void {
-  for (let y = 0; y < rows.length; y++) {
-    const row = rows[y] ?? ''
-    for (let x = 0; x < row.length; x++) {
-      const ch = row[x]
-      if (!ch || ch === '.') continue
-      const color = palette[ch]
-      if (!color) continue
-      ctx.fillStyle = color
-      ctx.fillRect(ox + x, oy + y, 1, 1)
-    }
-  }
-}
-
 export function px(ctx: Ctx2D, x: number, y: number, color: string): void {
   ctx.fillStyle = color
   ctx.fillRect(Math.round(x), Math.round(y), 1, 1)

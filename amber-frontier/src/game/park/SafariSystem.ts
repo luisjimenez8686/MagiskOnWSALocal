@@ -3,7 +3,9 @@ import { AMPHIBIOUS, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 
 /** Media anchura aproximada (px) de cada tamaño, para no pisar al animal. */
-const HALF_W = { small: 26, medium: 40, large: 56, huge: 70 } as const
+const HALF_W = { small: 26, medium: 48, large: 72, huge: 92 } as const
+/** Lo que ocupa cada puesto (incubadora, despensa y los dos esqueletos) desde su centro. */
+const STATION_HALF = [104, 70, 72, 72] as const
 
 /** Fase del recorrido del Rover. */
 export type SafariPhase = 'drive' | 'arrive' | 'out' | 'tasks' | 'back' | 'leave'
@@ -42,14 +44,36 @@ export interface SafariDino {
   species: SpeciesId
   /** Puesto en vez de un dinosaurio: laboratorio (0 incubadora, 1 despensa) o museo (2 y 3, esqueletos montados). */
   station: number
-  /** x del mundo (centro). */
+  /** x del mundo de su sitio (centro), y cuánto se ha alejado paseando, volando o nadando. */
   x: number
+  off: number
+  /** Recinto de la izquierda (−1) o de la derecha (1): el Rover queda siempre al otro lado. */
+  side: 1 | -1
   dir: 1 | -1
+  moving: boolean
   progress: number
   happy: number
-  /** (L4·38) Ribera mixta: 0 en la roca, 1 en lo hondo de la poza; y su reloj propio. */
+  /** (L4·38) Ribera mixta: 0 en la roca, 1 en lo hondo de la poza. Los demás: 0 en su sitio, 1 a sus anchas. */
   wade: number
   clock: number
+}
+
+const NONE: readonly SpeciesId[] = []
+
+function stand(species: SpeciesId, station: number, x: number, k: number): SafariDino {
+  return { species, station, x, off: 0, side: k === 0 ? -1 : 1, dir: k === 0 ? 1 : -1, moving: false, progress: 0, happy: 0, wade: 0, clock: k * AMPHIBIAN.safariStay * 0.6 }
+}
+
+const halfOf = (d: SafariDino): number => (d.station >= 0 ? (STATION_HALF[d.station] ?? 60) : HALF_W[SPECIES[d.species].size])
+
+/** Paseo de ida y vuelta entre −1 y 1, con descanso en cada extremo; empieza en el centro. */
+function stroll(clock: number): number {
+  const { roamMove, roamRest } = SAFARI
+  const half = roamMove + roamRest
+  const t = (clock + roamMove / 2) % (half * 2)
+  const u = Math.min(1, (t % half) / roamMove)
+  const k = u * u * (3 - 2 * u) * 2 - 1
+  return t < half ? k : -k
 }
 
 export type SafariOutcome =
@@ -63,9 +87,11 @@ export type SafariOutcome =
   | { type: 'panorama'; species: SpeciesId; x: number }
 
 /**
- * Recorrido del parque en islas (lógica pura, sin DOM). El Rover cruza un puente, aparca, el equipo
- * baja y atiende a los dinosaurios de esa isla (2 como máximo), vuelve a subir y sigue a la siguiente.
- * Las islas se generan en bucle a partir de las especies del santuario. Nada se asigna por frame.
+ * Recorrido del parque en islas (lógica pura, sin DOM). Cada isla tiene dos recintos, uno por especie, y una
+ * estación en medio. El Rover cruza un puente, aparca en la estación, el equipo baja y se reparte entre los
+ * dos recintos, vuelve a subir y sigue a la siguiente. Mientras tanto los animales pasean, vuelan o nadan por
+ * lo suyo y se acercan cuando llega el equipo. Las islas se generan en bucle a partir de las especies del
+ * santuario. Nada se asigna por frame.
  */
 export class SafariSystem {
   phase: SafariPhase = 'arrive'
@@ -80,6 +106,9 @@ export class SafariSystem {
     id, x: 0, inRover: true, target: 0, goalX: 0, dir: 1 as const, walking: false, working: false,
   }))
   readonly dinos: SafariDino[] = []
+  /** Los de la isla que se acaba de dejar: siguen a lo suyo mientras se pierden de vista. */
+  readonly past: SafariDino[] = []
+  pastEnv: IslandEnv = 'lab'
   kind: IslandKind = 'mixed'
   private plan: IslandPlan[] = [{ env: 'lab', species: [] }]
   env: IslandEnv = 'lab'
@@ -157,7 +186,7 @@ export class SafariSystem {
   }
 
   private parkX(i: number): number {
-    return SafariSystem.islandStart(i) + 150
+    return SafariSystem.islandStart(i) + SAFARI.bay
   }
 
   private fillIsland(): void {
@@ -166,21 +195,17 @@ export class SafariSystem {
     const plan = this.plan[this.island % n] ?? { env: 'lab' as const, species: [] }
     this.env = plan.env
     const s = SafariSystem.islandStart(this.island)
-    if (plan.env === 'lab') {
-      this.dinos.push({ species: 'triceratops', station: 0, x: s + 400, dir: -1, progress: 0, happy: 0, wade: 0, clock: 0 })
-      this.dinos.push({ species: 'triceratops', station: 1, x: s + 650, dir: 1, progress: 0, happy: 0, wade: 0, clock: 0 })
-      this.kind = 'lab'
-      return
-    }
-    if (plan.env === 'museum') {
-      this.dinos.push({ species: 'triceratops', station: 2, x: s + 452, dir: -1, progress: 0, happy: 0, wade: 0, clock: 0 })
-      this.dinos.push({ species: 'triceratops', station: 3, x: s + 690, dir: 1, progress: 0, happy: 0, wade: 0, clock: 0 })
-      this.kind = 'museum'
+    if (plan.env === 'lab' || plan.env === 'museum') {
+      const lab = plan.env === 'lab'
+      const stops = lab ? SAFARI.labStops : SAFARI.museumStops
+      stops.forEach((x, k) => this.dinos.push(stand('triceratops', k + (lab ? 0 : 2), s + x, k)))
+      this.kind = plan.env
       return
     }
     plan.species.forEach((species, k) => {
-      const home = plan.env === 'shore' ? (AMPHIBIAN.safariHomes[k] ?? 360) : 360 + k * 270
-      this.dinos.push({ species, station: -1, x: s + home, dir: k === 0 ? -1 : 1, progress: 0, happy: 0, wade: 0, clock: k * AMPHIBIAN.safariStay * 0.6 })
+      const zone = SAFARI.zones[k] ?? SAFARI.zones[0]
+      const home = plan.env === 'shore' ? (AMPHIBIAN.safariHomes[k] ?? AMPHIBIAN.safariHomes[0]) : (zone[0] + zone[1]) / 2
+      this.dinos.push(stand(species, -1, s + home, k))
     })
     const d0 = plan.species[0]
     const diets = new Set(plan.species.map((id) => SPECIES[id].diet))
@@ -193,8 +218,13 @@ export class SafariSystem {
 
   /** Especies de la isla actual (vacío en laboratorio y museo). */
   get islandSpecies(): readonly SpeciesId[] {
+    return this.speciesAt(this.island)
+  }
+
+  /** Especie de cada recinto de la isla `i` (el segundo puede estar libre). */
+  speciesAt(i: number): readonly SpeciesId[] {
     const n = this.plan.length
-    return this.plan[this.island % n]?.species ?? []
+    return this.plan[((i % n) + n) % n]?.species ?? NONE
   }
 
   /**
@@ -210,10 +240,17 @@ export class SafariSystem {
     return true
   }
 
+  /** Al volante, la cámara va por delante; en la isla se centra y, si la ventana es estrecha, recorre los recintos. */
   private cameraTarget(): number {
     if (this.phase === 'drive' || this.phase === 'leave') return this.roverX - this.width * 0.3
     const s = SafariSystem.islandStart(this.island)
-    return s + SAFARI.islandW / 2 - this.width / 2
+    const free = SAFARI.islandW - this.width
+    if (free <= 0) return s + free / 2
+    const bay = Math.max(0, Math.min(free, SAFARI.bay - this.width / 2))
+    if (this.phase !== 'tasks' && this.phase !== 'out') return s + bay
+    if (this.phase === 'out') return s
+    const k = this.islandProgress
+    return s + free * (k * k * (3 - 2 * k))
   }
 
   /** Avanza `dt` s; `speed` acelera las tareas (actividad del jugador / poder del equipo). */
@@ -255,18 +292,14 @@ export class SafariSystem {
             m.inRover = false
             m.x = this.roverX - 50 + i * 18
             m.target = two && i >= 2 ? 1 : 0
+            // (F5·38) El Guardabosques vigila desde fuera del grupo, del lado del Rover; (L4·11) detrás, la Bio-Ingeniera.
+            const rear = m.id === 'ranger' ? 58 : m.id === 'engineer' ? 90 : 0
+            if (rear) m.target = 0
             const d = this.dinos[m.target]
             const j = two ? i % 2 : i
-            const side = !two && j >= 2 ? 1 : -1
-            const half = !d ? 40 : d.station === 0 ? 84 : d.station >= 2 ? 62 : d.station > 0 ? 42 : HALF_W[SPECIES[d.species].size]
-            m.goalX = (d?.x ?? m.x) + side * (half + 14 + (j % 2) * 26)
-            // (F5·38) El Guardabosques vigila desde fuera del grupo, del lado del Rover; (L4·11) detrás, la Bio-Ingeniera.
-            if (m.id === 'ranger' || m.id === 'engineer') {
-              m.target = 0
-              const d0 = this.dinos[0]
-              const h0 = !d0 ? 40 : d0.station === 0 ? 84 : d0.station >= 2 ? 62 : d0.station > 0 ? 42 : HALF_W[SPECIES[d0.species].size]
-              m.goalX = (d0?.x ?? m.x) - (h0 + 14 + (m.id === 'ranger' ? 58 : 90))
-            }
+            const away = !two && !rear && j >= 2 ? -1 : 1
+            // Se quedan del lado del Rover: el animal los mira de frente.
+            m.goalX = d ? d.x - d.side * away * (halfOf(d) + 14 + (rear || (j % 2) * 26)) : m.x
             m.walking = true
             m.working = false
           })
@@ -329,28 +362,38 @@ export class SafariSystem {
       case 'leave':
         this.timer -= dt
         if (this.timer <= 0) {
+          this.past.length = 0
+          for (const d of this.dinos) if (d.station < 0) this.past.push(d)
+          this.pastEnv = this.env
           this.island++
           this.fillIsland()
           this.phase = 'drive'
         }
         break
     }
-    if (this.env === 'shore') this.updateShore(dt)
+    const busy = this.phase === 'out' || this.phase === 'tasks'
+    this.wander(this.dinos, this.env, dt, busy)
+    if (this.phase === 'drive') this.wander(this.past, this.pastEnv, dt, false)
+    else this.past.length = 0
     for (const d of this.dinos) if (d.happy > 0 && this.phase !== 'tasks') d.happy = Math.max(0, d.happy - dt)
-    const target = this.cameraTarget()
-    this.camX += (target - this.camX) * Math.min(1, dt * 2.5)
+    const top = (SAFARI.panSpeed + (this.moving ? SAFARI.roverSpeed * this.speedMult : 0)) * dt
+    this.camX += Math.max(-top, Math.min(top, (this.cameraTarget() - this.camX) * Math.min(1, dt * 1.8)))
     return this.out
+  }
+
+  private wander(list: readonly SafariDino[], env: IslandEnv, dt: number, busy: boolean): void {
+    if (env === 'shore') this.updateShore(list, dt, busy)
+    else if (env !== 'lab' && env !== 'museum') this.updateRoam(list, dt, busy)
   }
 
   /**
    * (L4·38) Ribera mixta: cada animal alterna un rato en la roca y un rato en lo hondo. Mientras el
    * equipo baja y lo atiende espera en la roca, que es donde lo buscan.
    */
-  private updateShore(dt: number): void {
+  private updateShore(list: readonly SafariDino[], dt: number, busy: boolean): void {
     const { safariStay, safariMove } = AMPHIBIAN
     const lap = (safariStay + safariMove) * 2
-    const busy = this.phase === 'out' || this.phase === 'tasks'
-    for (const d of this.dinos) {
+    for (const d of list) {
       let goal = 0
       if (busy && d.progress < 1) d.clock = 0
       else {
@@ -359,18 +402,46 @@ export class SafariSystem {
       }
       const step = dt / safariMove
       d.wade = goal > d.wade ? Math.min(goal, d.wade + step) : Math.max(goal, d.wade - step)
+      this.place(d, SafariSystem.shoreShift(d), busy)
     }
   }
 
-  /** (L4·38) Desplazamiento en x de un animal de la ribera (hacia la poza del centro). */
+  /** Paseo, vuelo o nado por el recinto. Cuando baja el equipo, cada animal vuelve a su sitio y espera. */
+  private updateRoam(list: readonly SafariDino[], dt: number, busy: boolean): void {
+    for (const d of list) {
+      const wait = busy && d.progress < 1
+      const step = dt / SAFARI.roamHome
+      d.wade = wait ? Math.max(0, d.wade - step) : Math.min(1, d.wade + step)
+      if (!wait) d.clock += dt
+      const k = d.wade * d.wade * (3 - 2 * d.wade)
+      const { diet, size } = SPECIES[d.species]
+      const reach = diet === 'flyer' ? Math.sin(d.clock * SAFARI.glideRate * Math.PI * 2 * 0.25) * SAFARI.glide
+        : diet === 'swimmer' ? Math.sin(d.clock * SAFARI.swimRate * Math.PI * 2 * 0.25) * SAFARI.swim
+          : stroll(d.clock) * SAFARI.roam[size]
+      this.place(d, reach * k, wait)
+    }
+  }
+
+  /** Coloca al animal; mira hacia donde va y, quieto ante el equipo, hacia el Rover. */
+  private place(d: SafariDino, off: number, wait: boolean): void {
+    const v = off - d.off
+    d.moving = Math.abs(v) > 0.02
+    if (d.moving) d.dir = v > 0 ? 1 : -1
+    else if (wait) d.dir = d.side === 1 ? -1 : 1
+    d.off = off
+  }
+
+  /** (L4·38) Desplazamiento en x de un animal de la ribera (hacia la poza, que da al mar). */
   static shoreShift(d: SafariDino): number {
-    return -d.dir * d.wade * AMPHIBIAN.safariReach
+    const k = d.wade * d.wade * (3 - 2 * d.wade)
+    return d.side * k * AMPHIBIAN.safariReach
   }
 
   /** (L4·38) Píxeles que se hunde: nada en la orilla y del todo en el centro de la poza. */
   static shoreSink(d: SafariDino): number {
-    const { safariReach, bank, sink, dive, safariHomes, safariPool } = AMPHIBIAN
-    const k = Math.min(1, Math.max(0, (d.wade * safariReach - (safariPool[0] - safariHomes[0])) / bank))
+    const { bank, sink, dive, safariReach, safariPool } = AMPHIBIAN
+    // El centro del animal entra en el agua a media poza de lo hondo.
+    const k = Math.min(1, Math.max(0, (Math.abs(SafariSystem.shoreShift(d)) - (safariReach - safariPool / 2)) / bank))
     return k * (sink + dive * 0.4)
   }
 

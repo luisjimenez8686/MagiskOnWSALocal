@@ -992,10 +992,12 @@ section('Catálogo de 108 especies: planos, biomas, Apex, fichas, semiacuáticos
     w.park.addDino('spinosaurus', false)
     const kinds = Array.from({ length: 12 }, (_, i) => w.safari.envAt(i))
     check('el Safari tiene ribera mixta', kinds.includes('shore'), kinds.join())
-    const d = { species: 'spinosaurus', station: -1, x: 0, dir: -1, progress: 0, happy: 0, wade: 0, clock: 0 }
+    const d = { species: 'spinosaurus', station: -1, x: 0, off: 0, side: -1, dir: -1, moving: false, progress: 0, happy: 0, wade: 0, clock: 0 }
+    const inPool = () => { const at = AMPHIBIAN.safariHomes[0] + m.SafariSystem.shoreShift(d); return at > m.SAFARI.zones[0][0] + AMPHIBIAN.bank && at < m.SAFARI.zones[0][0] + AMPHIBIAN.safariPool - AMPHIBIAN.bank }
+    const outside = !inPool()
     const dry = m.SafariSystem.shoreSink(d)
     d.wade = 1
-    check('en la ribera: seco en la roca y hundido en el centro de la poza', dry === 0 && m.SafariSystem.shoreSink(d) > AMPHIBIAN.sink * 0.9 && AMPHIBIAN.safariHomes[0] + m.SafariSystem.shoreShift(d) > AMPHIBIAN.safariPool[0] + AMPHIBIAN.bank)
+    check('en la ribera: seco en la roca y hundido en el centro de la poza', dry === 0 && outside && m.SafariSystem.shoreSink(d) > AMPHIBIAN.sink * 0.9 && inPool())
   }
   // 39
   {

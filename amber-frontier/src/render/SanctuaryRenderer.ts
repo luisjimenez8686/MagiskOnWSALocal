@@ -1,8 +1,7 @@
-import { SKELETON_IDS, type SkeletonId } from '../game/sanctuary/Lab'
 import { Monorail } from '../game/park/Sanctuary'
 import type { GameWorld } from '../game/GameWorld'
 import type { DayPhase } from '../game/world/DayNightSystem'
-import { domeLampArt, domeShieldArt, museumHallArt, museumMountArt, tourMarkerArt, trainArt } from './SanctuaryArt'
+import { domeLampArt, domeShieldArt, tourMarkerArt, trainArt } from './SanctuaryArt'
 import { amberLanternArt, amberStatueArt, decorSmall, entranceArchArt } from './DecorArt'
 import { fill } from './sprites/hdDraw'
 
@@ -17,48 +16,11 @@ const DECOR_SMALL_H: Readonly<Record<DecorPiece, number>> = { statue: 40, arch: 
  * fillRect, sin asignar memoria.
  */
 export class SanctuaryRenderer {
-  private readonly halls = new Map<number, HTMLCanvasElement>()
-  private readonly mounts = new Map<SkeletonId | 'none', HTMLCanvasElement>()
   private readonly shields = new Map<number, HTMLCanvasElement>()
   private readonly trains: HTMLCanvasElement[] = []
   private readonly markers: HTMLCanvasElement[] = []
   private readonly decors: (HTMLCanvasElement | undefined)[] = []
   private lampCanvas: HTMLCanvasElement | null = null
-  private readonly mask: boolean[] = SKELETON_IDS.map(() => false)
-
-  private maskArray(m: number): readonly boolean[] {
-    for (let i = 0; i < this.mask.length; i++) this.mask[i] = (m & (1 << i)) !== 0
-    return this.mask
-  }
-
-  hall(mask: number): HTMLCanvasElement {
-    let c = this.halls.get(mask)
-    if (!c) {
-      c = museumHallArt(this.maskArray(mask))
-      this.halls.set(mask, c)
-    }
-    return c
-  }
-
-  /** Esqueleto montado de la parada `k` (0/1): el k-ésimo restaurado, o el bloque en restauración. */
-  mount(mask: number, k: number): HTMLCanvasElement {
-    let id: SkeletonId | 'none' = 'none'
-    let seen = 0
-    for (let i = 0; i < SKELETON_IDS.length; i++) {
-      if ((mask & (1 << i)) === 0) continue
-      if (seen === k) {
-        id = SKELETON_IDS[i] ?? 'none'
-        break
-      }
-      seen++
-    }
-    let c = this.mounts.get(id)
-    if (!c) {
-      c = museumMountArt(id === 'none' ? null : id)
-      this.mounts.set(id, c)
-    }
-    return c
-  }
 
   shield(w: number, h: number): HTMLCanvasElement {
     const key = w * 1000 + h

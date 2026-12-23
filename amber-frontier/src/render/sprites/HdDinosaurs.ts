@@ -1,5 +1,5 @@
 import { DISTRICTS } from '../../game/config'
-import { SPECIES, SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
+import { SPECIES, type SpeciesId } from '../../game/speciesCatalog'
 import { createCanvas } from './pixelArt'
 import type { AnimRow, BakedSheet } from './sheet'
 import { colorTable, TONE_COUNT } from './dino/palette'
@@ -269,11 +269,6 @@ export function dinoMini(id: SpeciesId, k: number): BakedSheet {
   // El redondeo de un dibujo tan pequeño no debe cambiar la talla de la especie en primer plano.
   scales.set(id, s)
   return sheet
-}
-
-/** Hornea todas las especies de golpe (pruebas y hoja de contacto). */
-export function bakeAllDinosaurs(): void {
-  for (const id of SPECIES_IDS) dinoSheets(id)
 }
 
 /** Una sola celda recortada (retratos, paneles y estatuas): no hornea la hoja entera. */

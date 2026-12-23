@@ -344,7 +344,7 @@ export interface GroundO {
 export function ground(p: Painter, top: (x: number) => number, y1: number, soil: Ramp, o: GroundO = {}): void {
   const seed = o.seed ?? 3
   const turfH = o.turfH ?? 5
-  for (let x = 0; x < p.w; x++) {
+  for (let x = -p.ox; x < p.w - p.ox; x++) {
     const ty = Math.round(top(x))
     if (o.turf && o.blades) {
       const b = Math.round(p.noise(x * 3, 0, 4, seed) * o.blades * (0.35 + p.noise(x, 9, 24, seed + 1)))
@@ -371,7 +371,7 @@ export function ground(p: Painter, top: (x: number) => number, y1: number, soil:
   if (o.stones) {
     const n = Math.round((o.stoneAmount ?? 0.05) * p.w)
     for (let i = 0; i < n; i++) {
-      const x = hash(i, seed, 41) * p.w
+      const x = hash(i, seed, 41) * p.w - p.ox
       const y = top(x) + turfH + 3 + hash(i, seed, 43) * Math.max(1, y1 - top(x) - turfH - 3)
       const rx = 1.4 + hash(i, seed, 47) * 3
       const ry = rx * 0.7

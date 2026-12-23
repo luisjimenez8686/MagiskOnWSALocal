@@ -1,5 +1,6 @@
 import type { Recipe } from '../biomeKit'
 import type { Place } from '../ProceduralBackgrounds'
+import { ARCHIPELAGO } from './archipelago'
 import { CANOPY } from './canopy'
 import { CANYON } from './canyon'
 import { DUNES } from './dunes'
@@ -29,4 +30,5 @@ export const RECIPES: Readonly<Record<Place, Recipe>> = {
   permian_basin: PERMIAN,
   mirror_salt: SALT_FLAT,
   park: PARK,
+  archipelago: ARCHIPELAGO,
 }

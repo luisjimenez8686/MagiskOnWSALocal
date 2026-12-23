@@ -67,34 +67,3 @@ export function toonPass(canvas: HTMLCanvasElement, depth: ToonDepth): void {
   }
   ctx.putImageData(img, 0, 0)
 }
-
-/**
- * Contorno exterior de 1 px alrededor de un dibujo pequeño (decorados del suelo): devuelve un
- * canvas 2 px más ancho y 1 px más alto (sin margen abajo, para que siga apoyado en el suelo).
- */
-export function outlined(src: HTMLCanvasElement, create: (w: number, h: number) => HTMLCanvasElement): HTMLCanvasElement {
-  const w = src.width + 2
-  const h = src.height + 1
-  const c = create(w, h)
-  const ctx = ctx2d(c)
-  ctx.drawImage(src, 1, 1)
-  const img = ctx.getImageData(0, 0, w, h)
-  const d = img.data
-  const a = new Uint8ClampedArray(w * h)
-  for (let i = 0; i < w * h; i++) a[i] = d[i * 4 + 3] ?? 0
-  const solid = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && (a[y * w + x] ?? 0) >= 96
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (solid(x, y)) continue
-      if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) {
-        const i = (y * w + x) * 4
-        d[i] = INK[0]
-        d[i + 1] = INK[1]
-        d[i + 2] = INK[2]
-        d[i + 3] = 255
-      }
-    }
-  }
-  ctx.putImageData(img, 0, 0)
-  return c
-}

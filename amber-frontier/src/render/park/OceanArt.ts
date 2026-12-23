@@ -29,7 +29,12 @@ export interface OceanSpec {
   readonly seed: number
   /** Cala natural en lugar de graderío. */
   readonly cove: boolean
+  /** Ventana que se pinta de un fondo más ancho (Safari); sin ella, la laguna entera. */
+  readonly from?: number
+  readonly to?: number
 }
+
+const inside = (s: OceanSpec, x: number, m = 40): boolean => x > (s.from ?? 0) - m && x < (s.to ?? s.w) + m
 
 /** Lo que las rocas de las orillas sobresalen del ancho de la laguna, por cada lado. */
 export const OCEAN_MARGIN = 26
@@ -67,12 +72,12 @@ const WATER: Readonly<Record<DayPhase, readonly string[]>> = {
   night: ['#4fa6f0', '#2468c4', '#173f92', '#102a66'],
 }
 
-interface Hues {
+export interface Hues {
   readonly at: (t: number) => RGB
   readonly body: Ramp
 }
 
-function hues(phase: DayPhase): Hues {
+export function hues(phase: DayPhase): Hues {
   const s = WATER[phase].map(rgb)
   return {
     at: (t) => {
@@ -257,14 +262,16 @@ export function tubeFront(p: Painter, x0: number, x1: number, bed: number): void
   p.end({ ink: 0.35, shadow: 0 })
 }
 
-function volume(p: Painter, s: OceanSpec, hue: Hues): void {
+export function volume(p: Painter, s: OceanSpec, hue: Hues): void {
   const { surface: S, bed: B, w } = s
-  p.area(0, S, w, GAME_HEIGHT, (x, y) => {
+  const from = s.from ?? 0
+  const to = s.to ?? w
+  p.area(from, S, to, GAME_HEIGHT, (x, y) => {
     const t = (y - S) / (B - S + 6)
     return hue.at(t + (p.noise(x, y * 1.4, 26, 3) - 0.5) * 0.12)
   })
   // Red de luz bajo la superficie y haces que bajan en diagonal.
-  for (let y = S; y < S + 20; y++) for (let x = 0; x < w; x++) {
+  for (let y = S; y < S + 20; y++) for (let x = from; x < to; x++) {
     const v = Math.abs(p.noise(x, y * 3.1 + wave(x, [3, 5, 0]), 15, 4) - 0.5) + Math.abs(p.noise(x, y * 3, 9, 9) - 0.5) * 0.6
     const a = clamp(1 - (y - S) / 18, 0, 1)
     if (v < 0.12 * a + 0.03) p.put(x, y, FOAM, a * (v < 0.06 ? 0.7 : 0.32))
@@ -273,6 +280,7 @@ function volume(p: Painter, s: OceanSpec, hue: Hues): void {
   for (let i = 0; i < beams; i++) {
     const x0 = ((i + 0.3 + hash(i, 3) * 0.5) * w) / beams
     const bw = 6 + hash(i, 5) * 12
+    if (!inside(s, x0, 70)) continue
     for (let y = S; y < B; y++) {
       const t = (y - S) / (B - S)
       const cx = x0 + t * 24
@@ -282,12 +290,12 @@ function volume(p: Painter, s: OceanSpec, hue: Hues): void {
   }
 }
 
-function reefFar(s: OceanSpec, hue: Hues): Painter {
-  const p = new Painter(s.w, GAME_HEIGHT)
+export function reefFar(p: Painter, s: OceanSpec, hue: Hues): Painter {
   const { bed: B, w, seed } = s
   const top = (x: number): number => B - 34 + Math.sin(x * 0.03 + 1 + seed) * 7 + Math.sin(x * 0.071 + seed * 2) * 5 - clamp(1 - x / 70, 0, 1) * 30 - clamp(1 - (w - x) / 70, 0, 1) * 30
-  mass(p, 0, w, top, GAME_HEIGHT, REEF, { facet: 11, moss: ALGAE, relief: 18, seed: 9 + seed })
+  mass(p, s.from ?? 0, s.to ?? w, top, GAME_HEIGHT, REEF, { facet: 11, moss: ALGAE, relief: 18, seed: 9 + seed })
   for (const x of spread(w, Math.round(w / 34), rngOf(71 + seed))) {
+    if (!inside(s, x)) continue
     const k = Math.floor(hash(Math.round(x), 5, seed) * 4)
     if (k === 0) branchCoral(p, x, top(x) + 3, 15, ORANGE, TIP, Math.round(x))
     else if (k === 1) fanCoral(p, x, top(x) + 3, 9, PURPLE, Math.round(x))
@@ -301,11 +309,11 @@ function reefFar(s: OceanSpec, hue: Hues): Painter {
 const bedOf = (B: number, seed: number) => (x: number): number => B - 4 + Math.sin(x * 0.04 + seed) * 2 + Math.sin(x * 0.11 + 1 + seed) * 1.2
 
 /** Algas pardas del fondo: en lámina propia, porque la corriente las mece sin parar. */
-function kelpBeds(s: OceanSpec): Painter {
-  const p = new Painter(s.w, GAME_HEIGHT)
+export function kelpBeds(p: Painter, s: OceanSpec): Painter {
   const { bed: B, surface: S, w, seed } = s
   for (let i = 0; i < Math.round(w / 110) + 1; i++) {
     const x = 34 + ((i * 131 + seed * 47) % Math.max(60, w - 68))
+    if (!inside(s, x)) continue
     kelp(p, x, B + 2, (B - S) * (0.62 + hash(i, 3, seed) * 0.3), KELP, i + 3)
     kelp(p, x + 9, B + 2, (B - S) * (0.42 + hash(i, 5, seed) * 0.3), KELP, i + 23)
   }
@@ -348,15 +356,19 @@ function centrepiece(p: Painter, ax: number, B: number, kind: number, seed: numb
 }
 
 /** Fondo cercano: arena con cáusticas, corales y las piezas grandes. */
-function reefNear(s: OceanSpec): Painter {
-  const p = new Painter(s.w, GAME_HEIGHT)
+export function reefNear(p: Painter, s: OceanSpec): Painter {
   const { bed: B, w, seed } = s
   const bed = bedOf(B, seed)
   // Una pieza grande cada ~330 px, todas distintas.
   const n = Math.max(1, Math.round(w / 330))
-  for (let i = 0; i < n; i++) centrepiece(p, n === 1 ? Math.round(w * (seed % 2 ? 0.34 : 0.62)) : Math.round((w * (i + 0.5)) / n + (hash(i, seed, 61) - 0.5) * 60), B, (seed + i) % 4, seed + i)
-  mass(p, 0, w, bed, GAME_HEIGHT, SAND, { relief: 12, seed: 12 + seed })
-  for (let x = 0; x < w; x++) for (let y = Math.round(bed(x)); y < GAME_HEIGHT; y++) {
+  const from = s.from ?? 0
+  const to = s.to ?? w
+  for (let i = 0; i < n; i++) {
+    const x = n === 1 ? Math.round(w * (seed % 2 ? 0.34 : 0.62)) : Math.round((w * (i + 0.5)) / n + (hash(i, seed, 61) - 0.5) * 60)
+    if (inside(s, x, 60)) centrepiece(p, x, B, (seed + i) % 4, seed + i)
+  }
+  mass(p, from, to, bed, GAME_HEIGHT, SAND, { relief: 12, seed: 12 + seed })
+  for (let x = from; x < to; x++) for (let y = Math.round(bed(x)); y < GAME_HEIGHT; y++) {
     const v = Math.sin((y - bed(x)) * 1.25 + wave(x, [2.2, 6, 0], [1.4, 13, 1]))
     if (v > 0.72) p.put(x, y, SAND[5])
     else if (v < -0.82) p.put(x, y, SAND[2])
@@ -367,6 +379,7 @@ function reefNear(s: OceanSpec): Painter {
   const at = spread(w - 60, Math.max(4, Math.round(w / 46)), rngOf(33 + seed))
   at.forEach((q, i) => {
     const x = 30 + q
+    if (!inside(s, x)) return
     const r: Ramp = kinds[(i + seed) % kinds.length] ?? PINK
     const b = bed(x) + 2
     switch ((i + seed) % 6) {
@@ -501,7 +514,7 @@ export function* oceanSteps(s: OceanSpec, out: PlotBuilder): Generator<void, voi
   if (lit && !s.cove) for (let x = 40; x < w; x += 74) back.glow(x, S - 24, 46, 30, rgb('#ffe2a0'), 0.3)
   yield
   volume(back, s, hue)
-  back.over(reefFar(s, hue))
+  back.over(reefFar(new Painter(w, GAME_HEIGHT), s, hue))
   tubeBack(back, 0, w, hue.at(0.22), lit)
   out.still(back, 0)
   if (palms) out.swing(palms, 0, S - 14, 1.6, s.seed)
@@ -522,11 +535,11 @@ export function* oceanSteps(s: OceanSpec, out: PlotBuilder): Generator<void, voi
   tubeFront(glass, 0, w, B)
   if (lit) glass.glow(w / 2, TUBE_FLOOR - 12, w * 0.7, 22, rgb('#ffe2a0'), 0.18)
   out.still(glass, 1)
-  const weed = kelpBeds(s)
+  const weed = kelpBeds(new Painter(w, GAME_HEIGHT), s)
   weed.grade([1, 1, 1, 1, 0, 0, 0], hue.at(0.4), 0.12)
   gradePhase(weed, phase, 0.4)
   out.swing(weed, 1, B, 4, s.seed * 1.7)
-  const near = reefNear(s)
+  const near = reefNear(new Painter(w, GAME_HEIGHT), s)
   near.grade([1, 1, 1, 1, 0, 0, 0], hue.at(0.4), 0.1)
   gradePhase(near, phase, 0.4)
   if (lit) {

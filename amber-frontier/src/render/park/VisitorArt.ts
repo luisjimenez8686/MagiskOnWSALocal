@@ -6,13 +6,6 @@ import { BONE, CREAM, emblem, FERN, LEAF, LEAF_D, PINK, RED, SHINGLE, STONE, TEA
 import { mountSmall } from './MuseumFacade'
 import { fan, lookOf, shade } from './people'
 
-/**
- * Centro de Visitantes, en el paseo (16 px por persona): treinta y cuatro metros de fachada con tres
- * cuerpos —el restaurante de dos plantas con su terraza, la gran nave de vidrio donde cuelga el esqueleto
- * y el auditorio bajo cúpula de cobre—.
- */
-export const VISITOR_W = 316
-
 const DUSK_IN: RGB = [92, 58, 62]
 const DAY_IN: RGB = [52, 84, 104]
 

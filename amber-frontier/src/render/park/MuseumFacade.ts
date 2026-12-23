@@ -37,9 +37,18 @@ export function mountSmall(p: Painter, id: SkeletonId, cx: number, base: number,
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     let n = 0
     let m = 0
-    for (let v = Math.floor(y0 + j / k); v < y0 + (j + 1) / k; v++) for (let u = Math.floor(x0 + i / k); u < x0 + (i + 1) / k; u++, m++) if ((d[(Math.min(src.height - 1, v) * src.width + Math.min(src.width - 1, u)) * 4 + 3] ?? 0) > 100) n++
+    let hole = 0
+    for (let v = Math.floor(y0 + j / k); v < y0 + (j + 1) / k; v++) for (let u = Math.floor(x0 + i / k); u < x0 + (i + 1) / k; u++, m++) {
+      const o = (Math.min(src.height - 1, v) * src.width + Math.min(src.width - 1, u)) * 4
+      if ((d[o + 3] ?? 0) <= 100) continue
+      n++
+      if ((d[o] ?? 0) < 110) hole++
+    }
     const f = n / Math.max(1, m)
-    if (f > 0.2) p.put(cx - w / 2 + i, base - h + j, tone(r, f > 0.5 ? 0.6 : -0.1), f > 0.4 ? 1 : 0.7)
+    if (f <= 0.2) continue
+    // Con tamaño para ello se leen las costillas (columnas alternas) y las cuencas del cráneo.
+    const dark = k > 0.18 && hole / Math.max(1, n) > 0.34 && f > 0.55 && (hole === n || i % 2 === 0)
+    p.put(cx - w / 2 + i, base - h + j, tone(r, dark ? -1.1 : f > 0.5 ? 0.6 : -0.1), f > 0.4 ? 1 : 0.7)
   }
 }
 

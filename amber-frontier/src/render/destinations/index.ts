@@ -143,12 +143,3 @@ export function* destinationSteps(kind: DestinationKind, biome: PlayableBiomeId,
   yield
   return all.finish()
 }
-
-/** Horneado de una vez (previsualizadores y pruebas). */
-export function bakeDestination(kind: DestinationKind, biome: PlayableBiomeId, explored: boolean, phase: DayPhase): LiveDestination {
-  const g = destinationSteps(kind, biome, explored, phase)
-  for (;;) {
-    const r = g.next()
-    if (r.done) return r.value
-  }
-}

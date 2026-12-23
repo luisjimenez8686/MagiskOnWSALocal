@@ -107,10 +107,3 @@ export function refineSheet(g: GeneratedSheet, factor: 1 | 2 | 3): GeneratedShee
   ctx2d(canvas).putImageData(new ImageData(data, w * factor, h * factor), 0, 0)
   return { canvas, frameWidth: g.frameWidth * factor, frameHeight: g.frameHeight * factor, frames: g.frames }
 }
-
-/** Factor de refinado que mantiene una escala de dibujo entera. */
-export function refineFactor(scale: number): 1 | 2 | 3 {
-  if (scale % 3 === 0) return 3
-  if (scale % 2 === 0) return 2
-  return 1
-}
