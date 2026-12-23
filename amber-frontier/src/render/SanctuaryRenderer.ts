@@ -1,14 +1,18 @@
 import { Monorail } from '../game/park/Sanctuary'
 import type { GameWorld } from '../game/GameWorld'
 import type { DayPhase } from '../game/world/DayNightSystem'
-import { domeLampArt, domeShieldArt, tourMarkerArt, trainArt } from './SanctuaryArt'
-import { amberLanternArt, amberStatueArt, decorSmall, entranceArchArt } from './DecorArt'
+import type { FestivalId } from '../game/park/Sanctuary'
+import { Painter, rgb } from './art/Painter'
+import { gradePhase } from './backgrounds/biomeKit'
+import { domeLampArt, domeShieldArt, festoon, tourMarkerArt, trainArt } from './SanctuaryArt'
+import { amberLanternArt, amberStatueArt, entranceArchArt } from './DecorArt'
 import { fill } from './sprites/hdDraw'
 
-/** (L3·31) Piezas decorativas de la Tienda y su alto en el fondo del Parque clásico (visitante = 16 px). */
+/** (L3·31) Piezas decorativas de la Tienda, a la escala del Safari. */
+export const GARLAND_W = 96
 export type DecorPiece = 'statue' | 'arch' | 'lanterns'
 const DECOR_SLOT: Readonly<Record<DecorPiece, number>> = { statue: 0, arch: 1, lanterns: 2 }
-const DECOR_SMALL_H: Readonly<Record<DecorPiece, number>> = { statue: 40, arch: 50, lanterns: 27 }
+const PHASE_SLOT: Readonly<Record<DayPhase, number>> = { dawn: 0, day: 1, dusk: 2, night: 3 }
 
 /**
  * (L3·17–21) Cachés y dibujo por frame del Santuario profundo. Todo lo costoso se hornea una vez por
@@ -17,10 +21,14 @@ const DECOR_SMALL_H: Readonly<Record<DecorPiece, number>> = { statue: 40, arch: 
  */
 export class SanctuaryRenderer {
   private readonly shields = new Map<number, HTMLCanvasElement>()
-  private readonly trains: HTMLCanvasElement[] = []
+  private readonly trains: (HTMLCanvasElement | undefined)[] = []
   private readonly markers: HTMLCanvasElement[] = []
   private readonly decors: (HTMLCanvasElement | undefined)[] = []
-  private lampCanvas: HTMLCanvasElement | null = null
+  private readonly garlands: HTMLCanvasElement[] = []
+  private garlandFest: FestivalId | null = null
+  private garlandPhase: DayPhase | null = null
+  private readonly lamps: (HTMLCanvasElement | undefined)[] = []
+  private glowCanvas: HTMLCanvasElement | null = null
 
   shield(w: number, h: number): HTMLCanvasElement {
     const key = w * 1000 + h
@@ -32,32 +40,48 @@ export class SanctuaryRenderer {
     return c
   }
 
-  /** (L3·31) Decoración comprada: `small` = tamaño de fondo del Parque clásico; `lit` = de noche. */
-  decor(id: DecorPiece, small: boolean, lit: boolean): HTMLCanvasElement {
-    const slot = DECOR_SLOT[id] * 4 + (small ? 2 : 0) + (lit ? 1 : 0)
+  /** (L3·31) Decoración comprada, a la hora del día. */
+  decor(id: DecorPiece, phase: DayPhase): HTMLCanvasElement {
+    const slot = DECOR_SLOT[id] * 4 + PHASE_SLOT[phase]
     let c = this.decors[slot]
     if (!c) {
-      if (small) c = decorSmall(this.decor(id, false, lit), DECOR_SMALL_H[id])
-      else c = id === 'statue' ? amberStatueArt() : id === 'arch' ? entranceArchArt(lit) : amberLanternArt(lit)
+      c = id === 'statue' ? amberStatueArt(phase) : id === 'arch' ? entranceArchArt(phase) : amberLanternArt(phase)
       this.decors[slot] = c
     }
     return c
   }
 
-  lamp(): HTMLCanvasElement {
-    if (!this.lampCanvas) this.lampCanvas = domeLampArt()
-    return this.lampCanvas
+  /** (L3·23) Guirnalda del festival (un vano), en tres posiciones de ondeo. */
+  garland(fest: FestivalId, k: number, phase: DayPhase): HTMLCanvasElement {
+    if (this.garlandFest !== fest || this.garlandPhase !== phase) {
+      this.garlandFest = fest
+      this.garlandPhase = phase
+      this.garlands.length = 0
+      for (const sway of [-1, 0, 1]) {
+        const p = new Painter(GARLAND_W, 30)
+        festoon(p, 0, GARLAND_W, 5, fest, GARLAND_W, 11, sway)
+        gradePhase(p, phase, 0.8)
+        this.garlands.push(p.canvas())
+      }
+    }
+    return this.garlands[k] ?? this.lamp(phase)
   }
 
-  /** Halo cálido del farol de la Cúpula (por frame, con mal tiempo). */
-  lampGlow(ctx: CanvasRenderingContext2D, x: number, top: number, time: number): void {
-    const a = 0.3 + 0.1 * Math.sin(time * 3 + x * 0.05)
-    ctx.globalAlpha = a * 0.5
-    fill(ctx, x - 14, top - 10, 40, 30, '#fb923c')
-    ctx.globalAlpha = a
-    fill(ctx, x - 7, top - 5, 26, 19, '#fdba74')
-    ctx.globalAlpha = Math.min(1, a * 2)
-    fill(ctx, x - 1, top - 1, 14, 10, '#fed7aa')
+  lamp(phase: DayPhase): HTMLCanvasElement {
+    const slot = PHASE_SLOT[phase]
+    return this.lamps[slot] ?? (this.lamps[slot] = domeLampArt(phase))
+  }
+
+  /** Halo cálido de un farol o del emisor de la Cúpula, centrado en su luz (por frame). */
+  lampGlow(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+    if (!this.glowCanvas) {
+      const p = new Painter(64, 52)
+      p.glow(32, 26, 32, 26, rgb('#ffa640'), 0.55, true)
+      p.glow(32, 26, 14, 15, rgb('#fff0c0'), 0.6, true)
+      this.glowCanvas = p.canvas()
+    }
+    ctx.globalAlpha = 0.72 + 0.28 * Math.sin(time * 3 + x * 0.05)
+    ctx.drawImage(this.glowCanvas, Math.round(x) - 32, Math.round(y) - 26)
     ctx.globalAlpha = 1
   }
 
@@ -65,10 +89,8 @@ export class SanctuaryRenderer {
   drawTrain(ctx: CanvasRenderingContext2D, w: GameWorld, phase: DayPhase): void {
     const m = w.monorail
     if (!w.trainVisible || !m.visible) return
-    if (this.trains.length === 0) this.trains.push(trainArt(false), trainArt(true))
-    const night = phase === 'night' || phase === 'dusk'
-    const img = this.trains[night ? 1 : 0]
-    if (!img) return
+    const slot = PHASE_SLOT[phase]
+    const img = this.trains[slot] ?? (this.trains[slot] = trainArt(phase))
     const x = Math.round(m.x)
     if (m.tourReady) {
       // Halo pulsante alrededor del tren para invitar al clic.
@@ -80,7 +102,7 @@ export class SanctuaryRenderer {
     if (m.tourReady) {
       if (this.markers.length === 0) this.markers.push(tourMarkerArt(0), tourMarkerArt(1))
       const mk = this.markers[Math.floor(w.time * 3) % 2]
-      if (mk) ctx.drawImage(mk, x + Monorail.TRAIN_W / 2 - 7, Monorail.TRAIN_Y - 17 - (Math.floor(w.time * 2) % 2))
+      if (mk) ctx.drawImage(mk, x + Monorail.TRAIN_W / 2 - 8, Monorail.TRAIN_Y - 20 - (Math.floor(w.time * 2) % 2))
     }
   }
 }

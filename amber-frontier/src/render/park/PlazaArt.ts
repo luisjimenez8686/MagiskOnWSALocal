@@ -5,7 +5,7 @@ import { clump, mass, spread, tuft } from '../art/nature'
 import { clamp, Painter, ramp, rgb, tone, type RGB } from '../art/Painter'
 import { rngOf } from '../backgrounds/bakeKit'
 import { gradeLit, gradePhase } from '../backgrounds/biomeKit'
-import { amberStatueArt, decorSmall, entranceArchArt } from '../DecorArt'
+import { paintArch, paintStatue } from '../DecorArt'
 import { motion } from '../Motion'
 import { dinoPortrait } from '../sprites/HdDinosaurs'
 import { hash } from '../sprites/dino/Raster'
@@ -56,8 +56,7 @@ export function* entranceSteps(s: PlotSpec, out: PlotBuilder): Generator<void, v
   if (on) for (const d of [-22, 22]) back.life.push(motion('glow', gate + d, FEET - 33, 26, 24, '#ffb45a', { s: 11 + d, z: 0 }))
   back.life.push(motion('flag', gate - 22, FEET - 56, 12, 6, '#f0b43c', { c2: '#d08a24', s: 1, z: 0 }), motion('flag', gate + 23, FEET - 56, 12, 6, '#2f9f96', { c2: '#1f7a78', s: 3, z: 0 }))
   if (s.decor & 2) {
-    const a = decorSmall(entranceArchArt(on), 50)
-    back.paste(a, gate - a.width / 2, FEET - a.height)
+    paintArch(back, gate, FEET, 0.42, on)
   }
   out.still(back, 0)
   yield
@@ -218,8 +217,7 @@ export function* plazaSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void
   }
   for (const x of [cx - 32, cx + 18]) smallBench(back, x)
   if (s.decor & 1) {
-    const st = decorSmall(amberStatueArt(), 40)
-    back.paste(st, s.shop > 0 ? cx + 78 + STALL_W : cx + 78, FEET - st.height)
+    paintStatue(back, (s.shop > 0 ? cx + 78 + STALL_W : cx + 78) + 26, FEET, 0.4)
   }
   gradeLit(back, s.phase, LIGHTS)
   if (on) for (const x of [...stalls, cx]) back.glow(x, FEET - 18, 40, 24, WARM, 0.42)

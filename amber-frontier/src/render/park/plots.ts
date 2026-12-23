@@ -1,14 +1,14 @@
 import { AMPHIBIAN, DISTRICTS, GAME_HEIGHT, GROUND_Y } from '../../game/config'
-import { amberLanternArt, decorSmall } from '../DecorArt'
+import { paintLantern } from '../DecorArt'
 import { motion } from '../Motion'
 import { POOL_Y, poolArt } from '../PoolArt'
 import { Painter, ramp } from '../art/Painter'
-import { gradePhase } from '../backgrounds/biomeKit'
-import { bunting, domeLampArt } from '../SanctuaryArt'
+import { gradeLit, gradePhase } from '../backgrounds/biomeKit'
+import { domeLampArt, festoon } from '../SanctuaryArt'
 import { dinoPortrait } from '../sprites/HdDinosaurs'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
 import { aviarySteps } from './AviaryArt'
-import { deck, enrichment, promenadeRail } from './parkKit'
+import { deck, enrichment, LIGHTS, promenadeRail } from './parkKit'
 import { infoPanel, landFlora, landFore, landGround, landWall, type LandZone } from './LandArt'
 import { oceanSteps, waterTint } from './OceanArt'
 import { endSteps } from './EndArt'
@@ -51,14 +51,11 @@ function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   const z: LandZone = { x0: 0, x1: w, habitat: s.habitat, fence: s.fence, seed, ...(shore === undefined ? {} : { shore }) }
   const back = new Painter(w, GAME_HEIGHT)
   deck(back, 0, w, FEET)
-  gradePhase(back, phase)
-  if (s.decor & 4) {
-    const ln = decorSmall(amberLanternArt(s.lit), 27)
-    for (let x = 34; x < w - 20; x += 92) {
-      back.paste(ln, x, FEET - ln.height)
-      if (s.lit) back.life.push(motion('glow', x + ln.width / 2, FEET - 20, 34, 30, '#fbbf24', { s: x % 7, z: 0 }))
-    }
+  if (s.decor & 4) for (let x = 34; x < w - 20; x += 92) {
+    paintLantern(back, x, FEET, 0.29, s.lit)
+    if (s.lit) back.life.push(motion('glow', x, FEET - 22, 34, 30, '#fbbf24', { s: x % 7, z: 0 }))
   }
+  gradeLit(back, phase, LIGHTS)
   out.still(back, 0)
   const wall = new Painter(w, GAME_HEIGHT)
   promenadeRail(wall, 0, w, FEET - 8, s.lit)
@@ -67,9 +64,10 @@ function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   if (s.lit) for (let x = 48; x < w - 10; x += 132) wall.life.push(motion('glow', x + 3, FEET - 21, 34, 30, '#ffcf6a', { s: x % 5 }))
   out.still(wall, 1)
   if (s.festival) {
-    const c = createCanvas(w, GAME_HEIGHT)
-    bunting(ctx2d(c), 0, w, FEET - 17, s.festival)
-    out.still(c, 1)
+    const flags = new Painter(w, GAME_HEIGHT)
+    festoon(flags, 0, w, FEET - 19, s.festival, w / Math.max(1, Math.round(w / 52)), 6)
+    gradePhase(flags, phase, 0.7)
+    out.still(flags, 1)
   }
   yield
   // Las copas y las rocas de los costados pueden asomar sobre el sendero vecino.
@@ -92,7 +90,7 @@ function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   if (shore === undefined && (s.habitat === 'water' || s.habitat === 'swamp')) ground.life.push(motion('glint', O + w * 0.36, GROUND_Y + 2, w * 0.36, 6, '#eaffff', { s: seed }))
   out.still(ground, 1, -O)
   if (s.dome) {
-    const l = domeLampArt()
+    const l = domeLampArt(phase)
     const c = createCanvas(w, GAME_HEIGHT)
     ctx2d(c).drawImage(l, 8, GROUND_Y - 2 - l.height)
     out.still(c, 1)

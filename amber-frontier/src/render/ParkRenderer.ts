@@ -11,6 +11,7 @@ import { drawMotion, drawSway, type Motion } from './Motion'
 import { PlotBuilder, type PlotLayers, type PlotSpec } from './park/PlotArt'
 import { LAB_EGG_X, LAB_SHELF_X } from './park/LabHouse'
 import { plotSteps } from './park/plots'
+import { DOME_LAMP_H, DOME_LAMP_W } from './SanctuaryArt'
 import type { SanctuaryRenderer } from './SanctuaryRenderer'
 import { hash } from './sprites/dino/Raster'
 import { dinoEggColor } from './sprites/HdDinosaurs'
@@ -344,10 +345,9 @@ export class ParkRenderer {
   /** (L3·18) Con mal tiempo, la Cúpula se enciende sobre cada recinto terrestre: escudo cálido y farol. */
   drawDome(ctx: CanvasRenderingContext2D): void {
     if (!this.ext?.dome || !this.ext.harsh || this.ground) return
-    const lampH = this.sanct.lamp().height
     for (const c of this.cells) {
       if (c.kind !== 'land' || !this.shown(c)) continue
-      this.sanct.lampGlow(ctx, c.left + 8, GROUND_Y - 2 - lampH, this.time)
+      this.sanct.lampGlow(ctx, c.left + 8 + DOME_LAMP_W / 2, GROUND_Y + 6 - DOME_LAMP_H, this.time)
       ctx.globalAlpha = 0.6 + 0.15 * Math.sin(this.time * 1.4)
       ctx.drawImage(this.sanct.shield(c.w, SHIELD_H), c.left, GROUND_Y + 2 - SHIELD_H)
       ctx.globalAlpha = 1

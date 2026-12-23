@@ -1,7 +1,6 @@
 import { AMPHIBIAN, GROUND_Y, SAFARI } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { SafariSystem, TASK_OF, type IslandEnv, type IslandKind, type SafariDino } from '../game/park/SafariSystem'
-import { FESTIVAL_COLORS, type FestivalId } from '../game/park/Sanctuary'
 import { HABITAT_IDS } from '../game/ParkSystem'
 import { SKELETON_IDS } from '../game/sanctuary/Lab'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
@@ -23,7 +22,7 @@ import {
 import { sectionSteps } from './safari/sections'
 import { BADGE_H, BADGE_W, badgeArt, type BadgeKind } from './safari/TaskBadge'
 import { viewfinder } from './SanctuaryArt'
-import type { SanctuaryRenderer } from './SanctuaryRenderer'
+import { GARLAND_W, type SanctuaryRenderer } from './SanctuaryRenderer'
 import { variantSheet } from './sprites/DinoVariants'
 import { fill, oval } from './sprites/hdDraw'
 import { dinoEggColor } from './sprites/HdDinosaurs'
@@ -44,7 +43,7 @@ const FONT = 'bold 10px "Courier New", monospace'
 /** Cúpula y decoraciones de la Tienda: sitios dentro de la isla. */
 const SHIELD_W = 1340
 const SHIELD_H = 118
-const DOME_LAMPS = [24, SAFARI.islandW - 36] as const
+const DOME_LAMPS = [20, SAFARI.islandW - 44] as const
 /** Los faroles comprados van en el puente, uno a cada lado (el del agua no se pone). */
 const LANTERNS = [SAFARI.islandW + 44, SPAN - 44 - LANTERN_W] as const
 /** Horneado: piezas en caché, margen que se adelanta al Rover y tiempo por fotograma (ms) si falta algo a la vista. */
@@ -322,36 +321,34 @@ export class SafariRenderer {
     if (w.festival) {
       const a = env === 'aquatic' ? SAFARI.islandW + SAFARI.bridgeW / 2 + 150 : SAFARI.islandW + 12
       const b = SPAN - (s.envAt(i + 1) === 'aquatic' ? SAFARI.bridgeW / 2 + 150 : 12)
-      if (b > a) pennants(ctx, x0 + a, x0 + b, w.festival)
+      const k = Math.round(1 + Math.sin(w.time * 2.6))
+      for (let x = a; x < b; x += GARLAND_W) {
+        const cut = Math.min(GARLAND_W, b - x)
+        if (x0 + x < ctx.canvas.width && x0 + x + cut > 0) ctx.drawImage(sanct.garland(w.festival, k, this.phase), 0, 0, cut, 30, Math.round(x0 + x), 72, cut, 30)
+      }
     }
     if (env === 'lab') this.pods(ctx, w, x0 + SAFARI.labStops[0])
     // (L3·31) Decoraciones: arco en el laboratorio, estatua en la primera isla terrestre y faroles en todas las de tierra.
     const decor = w.endgame.shop.decor
     if (decor !== 0 && env !== 'aquatic') {
       const wet = s.envAt(i + 1) === 'aquatic'
-      if (decor & 2 && env === 'lab') ctx.drawImage(sanct.decor('arch', false, lit), Math.round(x0 + SAFARI.islandW + SAFARI.bridgeW / 2 - ARCH_W / 2), GROUND_Y + 4 - ARCH_H)
+      if (decor & 2 && env === 'lab') ctx.drawImage(sanct.decor('arch', this.phase), Math.round(x0 + SAFARI.islandW + SAFARI.bridgeW / 2 - ARCH_W / 2), GROUND_Y + 4 - ARCH_H)
       // La estatua preside el centro del primer puente; si ahí hay una esclusa, se queda en la entrada de la isla.
-      if (decor & 1 && s.isFirstLand(i)) ctx.drawImage(sanct.decor('statue', false, false), Math.round(x0 + (wet ? SAFARI.islandW - 60 : SAFARI.islandW + SAFARI.bridgeW / 2) - STATUE_W / 2), GROUND_Y + 4 - STATUE_H)
+      if (decor & 1 && s.isFirstLand(i)) ctx.drawImage(sanct.decor('statue', this.phase), Math.round(x0 + (wet ? SAFARI.islandW - 60 : SAFARI.islandW + SAFARI.bridgeW / 2) - STATUE_W / 2), GROUND_Y + 4 - STATUE_H)
       if (decor & 4) for (const [k, dx] of LANTERNS.entries()) {
         if (k === 1 && wet) continue
         const lx = x0 + dx
-        if (lit) {
-          ctx.globalAlpha = 0.14 + 0.02 * Math.sin(w.time * 2 + k)
-          oval(ctx, lx + LANTERN_W / 2, GROUND_Y + 20 - LANTERN_H, 30, 24, '#fbbf24')
-          ctx.globalAlpha = 0.26
-          oval(ctx, lx + LANTERN_W / 2, GROUND_Y + 20 - LANTERN_H, 16, 13, '#fde68a')
-          ctx.globalAlpha = 1
-        }
-        ctx.drawImage(sanct.decor('lanterns', false, lit), lx, GROUND_Y + 4 - LANTERN_H)
+        if (lit) sanct.lampGlow(ctx, lx + LANTERN_W / 2, GROUND_Y + 24 - LANTERN_H, w.time)
+        ctx.drawImage(sanct.decor('lanterns', this.phase), lx, GROUND_Y + 4 - LANTERN_H)
       }
     }
     // (L3·18) Faroles de la Cúpula y, con mal tiempo, su escudo cálido.
     if (w.park.state.dome && env !== 'aquatic') {
-      const lamp = sanct.lamp()
+      const lamp = sanct.lamp(this.phase)
       const top = GROUND_Y + 4 - lamp.height
       for (const dx of DOME_LAMPS) {
         ctx.drawImage(lamp, x0 + dx, top)
-        if (w.harshWeather) sanct.lampGlow(ctx, x0 + dx, top, w.time)
+        if (w.harshWeather) sanct.lampGlow(ctx, x0 + dx + lamp.width / 2, top + 8, w.time)
       }
       if (w.harshWeather) {
         ctx.globalAlpha = 0.6 + 0.15 * Math.sin(w.time * 1.4)
@@ -639,19 +636,6 @@ function stationTop(station: number): number {
 }
 
 /** (L3·23) Banderines del festival a lo largo de la baranda del puente (solo fillRect). */
-function pennants(ctx: CanvasRenderingContext2D, x0: number, x1: number, fest: FestivalId): void {
-  const cols = FESTIVAL_COLORS[fest]
-  const a = Math.round(x0)
-  const b = Math.min(Math.round(x1), ctx.canvas.width)
-  for (let x = a + 6, k = 0; x < b - 4; x += 11, k++) {
-    if (x < -10) continue
-    const y = 77 + Math.round(Math.sin((((x - a) % 95) / 95) * Math.PI) * 6)
-    const c = cols[k % 3] ?? '#fde68a'
-    fill(ctx, x - 5, y - 1, 11, 1, '#fff7e0')
-    for (let j = 0; j < 4; j++) fill(ctx, x - 4 + j, y + j * 2, 8 - j * 2, 2, c)
-  }
-}
-
 function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, ratio: number, color: string): void {
   const r = Math.max(0, Math.min(1, ratio))
   fill(ctx, x - 1, y - 1, w + 2, 5, OUTLINE)
