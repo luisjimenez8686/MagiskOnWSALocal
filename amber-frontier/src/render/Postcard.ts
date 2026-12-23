@@ -8,6 +8,7 @@ import { dinoPortrait, dinoSheets } from './sprites/HdDinosaurs'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import type { BakedSheet } from './sprites/sheet'
 import type { SpecialistSheets } from './people/SpecialistSheets'
+import { crestArt } from './Crest'
 import { iconCanvas } from './IconArt'
 import type { SceneLight } from './SceneLight'
 
@@ -124,15 +125,17 @@ export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: Spec
   }
   ctx.globalAlpha = 1
 
-  // Pie: título, datos y estrellas.
+  // Pie: emblema de la Reserva (L4·48), título, datos y estrellas.
+  const emblem = crestArt(12)
+  ctx.drawImage(emblem, 12, 278, emblem.width * 2, emblem.height * 2)
   ctx.fillStyle = '#7c2d12'
   ctx.font = `bold 18px ${FONT}`
-  ctx.fillText(t('postcard.title'), 16, 298)
+  ctx.fillText(t('postcard.title'), 78, 298)
   ctx.fillStyle = '#44403c'
   ctx.font = `11px ${FONT}`
   const species = w.park.speciesCount
-  ctx.fillText(t('postcard.stats', { species, photos: formatNumber(w.album.state.totalPhotos), funds: formatNumber(w.totalFunds) }), 16, 316)
-  ctx.fillText(t('postcard.date', { date: new Date().toLocaleDateString(LOCALE_INFO[getLocale()].htmlLang) }), 16, 331)
+  ctx.fillText(t('postcard.stats', { species, photos: formatNumber(w.album.state.totalPhotos), funds: formatNumber(w.totalFunds) }), 78, 316)
+  ctx.fillText(t('postcard.date', { date: new Date().toLocaleDateString(LOCALE_INFO[getLocale()].htmlLang) }), 78, 331)
   const three = w.album.threeStarCount
   ctx.fillText(t('postcard.stars', { n: three }), POSTCARD_WIDTH - 210, 316)
   for (let i = 0; i < 3; i++) {

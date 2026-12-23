@@ -27,6 +27,7 @@ import { iconCanvas } from './IconArt'
 import { clipPool, wadeRipples } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
 import { LAB_EGG_X } from './park/LabHouse'
+import { setCrest } from './Crest'
 import { SceneFade } from './SceneFade'
 import { circleDepth, drawButtStar, drawFallingLeaves, drawRainOnBack, drawShelterDrips, WalkerPoseView } from './ParkScenes'
 import { drawAlphaHalo, drawAlphaMotes } from './AlphaAura'
@@ -254,6 +255,10 @@ export class Renderer {
     const weatherOn = s.weatherEnabled && !focus
     const air = weatherOn && !w.lowPower
     ctx.setTransform(1, 0, 0, 1, 0, 0)
+    // (L4·46 y 48) Pintura y emblema: solo comparan y, si cambiaron, invalidan lo horneado.
+    setCrest(w.livery.crest)
+    this.vehicles.dress(w.livery.paint)
+    this.safari.dress(w.livery.paint)
     if (!this.clean) this.fade.before(ctx, w, dt)
     ctx.clearRect(0, 0, width, GAME_HEIGHT)
     if (s.screenShake && !this.clean) ctx.translate(w.shake.offsetX, w.shake.offsetY + this.footstep(w))

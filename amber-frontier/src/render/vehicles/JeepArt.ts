@@ -1,9 +1,11 @@
 import { FIELD_PROPS } from '../../game/config'
 import { AMBER, ball, bar, crate, DARK_STEEL, GLASS, LIT, OAK, PINE, post, STEEL } from '../art/build'
 import { bayer, Painter, rgb, tone } from '../art/Painter'
-import { CREAM, emblem, RED } from '../park/parkKit'
+import { crest } from '../Crest'
+import { CREAM, RED } from '../park/parkKit'
 import { driverArt, DRIVER_HIP } from '../people/drivers'
-import { bedroll, HIDE, jerrycans, MUD, OLIVE, RUBBER, SAND, seat, splash } from './kit'
+import { bedroll, HIDE, jerrycans, MUD, RUBBER, seat, splash } from './kit'
+import { coat, type Livery } from './livery'
 
 /**
  * Todoterreno de campo, 4,6 m: carrocería abierta de medias puertas con dos filas de asientos, parabrisas abatible,
@@ -33,11 +35,11 @@ function top(x: number): number {
 }
 
 /** Detrás: costado lejano, asientos, carga, salpicadero y la persona que conduce (`f`: gesto). */
-export function jeepBack(f: number, level: number): HTMLCanvasElement {
+export function jeepBack(f: number, level: number, l: Livery): HTMLCanvasElement {
   const p = new Painter(JEEP_W, JEEP_H)
   p.area(14, DOOR - 5, 110, DOOR + 6, (_x, y) => tone(HIDE, -0.75 + (y - DOOR + 5) * 0.03))
   p.begin()
-  p.rect(13, DOOR - 7, 97, 3, tone(SAND, -0.15))
+  p.rect(13, DOOR - 7, 97, 3, tone(l.body, -0.15))
   p.end({ ink: 0.55, shadow: 0 })
   for (const x of [22, 62]) post(p, x, 11, DOOR - 5, 2, DARK_STEEL)
   // Fila trasera: nevera de muestras, trípode de topografía y red enrollada.
@@ -68,13 +70,13 @@ export function jeepBack(f: number, level: number): HTMLCanvasElement {
 }
 
 /** Delante: chapa, parabrisas, techo, baca y mejoras. */
-export function jeepFront(level: number, lit: boolean): HTMLCanvasElement {
+export function jeepFront(level: number, lit: boolean, l: Livery): HTMLCanvasElement {
   const p = new Painter(JEEP_W, JEEP_H)
   // Rueda de repuesto con funda y soporte.
   p.begin()
   p.area(1, 34, 11, 62, (x, y) => {
     const d = Math.pow(Math.abs(x - 6) / 4.8, 3) + Math.pow(Math.abs(y - 48) / 13, 4)
-    return d > 1 ? null : d > 0.5 ? tone(RUBBER, 0.4 - (y - 48) * 0.03) : tone(OLIVE, 0.45 - (y - 48) * 0.04)
+    return d > 1 ? null : d > 0.5 ? tone(RUBBER, 0.4 - (y - 48) * 0.03) : tone(l.cloth, 0.45 - (y - 48) * 0.04)
   })
   p.end({ ink: 0.6, shadow: 0 })
   // Bastidor, ballestas y pasos de rueda en sombra.
@@ -92,21 +94,21 @@ export function jeepFront(level: number, lit: boolean): HTMLCanvasElement {
     const v = y - t
     const s = splash(p, x, y, 62 - y)
     if (s !== null) return tone(MUD, s)
-    if (y >= 51 && y < 54) return tone(AMBER, 0.6 - (y - 51) * 0.22)
+    if (y >= 51 && y < 54) return tone(l.trim, 0.6 - (y - 51) * 0.22)
     if (y === 54) return tone(CREAM, 0.8)
     // Capó más claro por arriba; costados algo abombados.
-    return tone(SAND, (v < 1.6 ? 1 : 0.62 - v * 0.03) - (y > 58 ? 0.3 : 0) + (bayer(x, y) - 0.5) * 0.12)
+    return coat(l, l.body, p, x, y, (v < 1.6 ? 1 : 0.62 - v * 0.03) - (y > 58 ? 0.3 : 0) + (bayer(x, y) - 0.5) * 0.12)
   })
   p.end({ ink: 0.62, shadow: 0 })
   // Juntas, bisagras y tiradores de las medias puertas; tapa del depósito.
-  for (const x of [39, 74, 108]) for (let y = DOOR + 1; y < 61; y++) if (!inArch(x, y, 18)) p.put(x, y, tone(SAND, -0.8))
+  for (const x of [39, 74, 108]) for (let y = DOOR + 1; y < 61; y++) if (!inArch(x, y, 18)) p.put(x, y, tone(l.body, -0.8))
   for (const x of [66, 100]) {
     p.rect(x, DOOR + 7, 5, 2, tone(DARK_STEEL, 0.15))
-    p.rect(x, DOOR + 6, 5, 1, tone(SAND, -0.6))
+    p.rect(x, DOOR + 6, 5, 1, tone(l.body, -0.6))
   }
-  for (const x of [40, 75]) for (const y of [DOOR + 5, DOOR + 16]) p.rect(x, y, 3, 2, tone(SAND, -0.45))
+  for (const x of [40, 75]) for (const y of [DOOR + 5, DOOR + 16]) p.rect(x, y, 3, 2, tone(l.body, -0.45))
   p.begin()
-  p.area(18, DOOR + 3, 25, DOOR + 10, (x, y) => (Math.hypot(x - 21, y - DOOR - 6) < 3 ? tone(SAND, 0.3 - (y - DOOR - 6) * 0.2) : null))
+  p.area(18, DOOR + 3, 25, DOOR + 10, (x, y) => (Math.hypot(x - 21, y - DOOR - 6) < 3 ? tone(l.body, 0.3 - (y - DOOR - 6) * 0.2) : null))
   p.end({ ink: 0.45, shadow: 0 })
   if (level >= 2) {
     // Planchas de refuerzo remachadas.
@@ -118,10 +120,7 @@ export function jeepFront(level: number, lit: boolean): HTMLCanvasElement {
     }
   }
   // Emblema de la reserva en la puerta de quien conduce.
-  p.begin()
-  p.area(82, DOOR + 4, 102, 62, (x, y) => (Math.hypot(x - 91.5, y - 51.5) < 7.6 ? tone(CREAM, 0.7) : null))
-  p.end({ ink: 0.55, shadow: 0 })
-  emblem(p, 91, 50, 4)
+  crest(p, 91, 51, 8)
   // Pala y hacha sujetas al costado trasero.
   if (level < 2) {
     bar(p, 44, 57, 63, 57, 1.6, PINE)
@@ -143,7 +142,7 @@ export function jeepFront(level: number, lit: boolean): HTMLCanvasElement {
   p.area(56, 64, 110, 68, (x, y) => tone(STEEL, y === 64 ? 0.8 : x % 4 === 0 ? -0.6 : 0))
   p.end({ ink: 0.55, shadow: 0 })
   // Capó: rejillas de ventilación, cierre y correa.
-  for (let i = 0; i < 5; i++) p.rect(122 + i * 4, DOOR + 1, 2, 3, tone(SAND, -0.85))
+  for (let i = 0; i < 5; i++) p.rect(122 + i * 4, DOOR + 1, 2, 3, tone(l.body, -0.85))
   p.rect(145, DOOR + 1, 2, 4, tone(DARK_STEEL, 0.2))
   // Morro: calandra, faro con aro y parachoques con cabrestante.
   p.begin()
@@ -195,13 +194,13 @@ export function jeepFront(level: number, lit: boolean): HTMLCanvasElement {
     const t = 6 + Math.pow(Math.abs(u * 2 - 1), 8) * 2 + (Math.abs(((x - 10) % 24) - 12) > 10 ? 0 : 0.4)
     const b = 11 + (((x - 10) % 8) > 1 && x < 100 ? 1 : 0)
     if (y < t || y > b) return null
-    return tone(OLIVE, y > 10 ? -0.25 : 0.8 - (y - t) * 0.2 - ((x - 10) % 24 === 0 ? 0.6 : 0))
+    return tone(l.cloth, y > 10 ? -0.25 : 0.8 - (y - t) * 0.2 - ((x - 10) % 24 === 0 ? 0.6 : 0))
   })
   p.end({ ink: 0.62, shadow: 0 })
   // Lateral trasero enrollado con correas.
-  bedroll(p, 18, 12, 36, 4, OLIVE)
+  bedroll(p, 18, 12, 36, 4, l.cloth)
   // Baca: petate, cajas de muestras y barra de luces.
-  bedroll(p, 20, 0, 27, 6, OLIVE)
+  bedroll(p, 20, 0, 27, 6, l.cloth)
   crate(p, 57, 6, 15, 6, PINE, 4)
   if (level >= 2) jerrycans(p, 67, 0, 2, RED, 6)
   else {

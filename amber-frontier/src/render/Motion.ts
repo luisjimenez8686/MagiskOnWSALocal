@@ -1,5 +1,6 @@
 import { cloud } from './art/nature'
 import { hex, mix, Painter, ramp, rgb } from './art/Painter'
+import { drawCrestFlag } from './Crest'
 import { drawCast, type CastKind } from './MotionCast'
 import { hash } from './sprites/dino/Raster'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
@@ -12,7 +13,7 @@ import { createCanvas, ctx2d } from './sprites/pixelArt'
  */
 export type MotionKind = CastKind
   | 'fall' | 'jet' | 'glint' | 'flag' | 'smoke' | 'ember' | 'glow' | 'bubbles' | 'spark' | 'drip' | 'fish' | 'bird' | 'foam' | 'beam'
-  | 'twinkle' | 'plume' | 'dust' | 'boil' | 'flow' | 'sparkle' | 'mist'
+  | 'crest' | 'twinkle' | 'plume' | 'dust' | 'boil' | 'flow' | 'sparkle' | 'mist'
 
 /**
  * Plano: 0 detrás del público · 1 delante del público y detrás de los animales · 2 delante de los animales ·
@@ -232,6 +233,10 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       }
       break
     }
+    // Bandera de la Reserva: `w` solo da el sentido (hacia qué lado del mástil ondea).
+    case 'crest':
+      drawCrestFlag(ctx, x, y, h, w < 0 ? -1 : 1, time, s)
+      break
     case 'smoke': {
       for (let i = 0; i < 6; i++) {
         const p = (time * 0.16 + i / 6 + s * 0.17) % 1

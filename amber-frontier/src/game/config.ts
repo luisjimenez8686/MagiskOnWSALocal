@@ -1684,3 +1684,9 @@ export const ENDGAME = {
   /** Paletas exclusivas del Guardarropa (se suman a las 8 normales). */
   exclusivePalettes: 4,
 } as const
+
+/** (L4·46–47) Metas de los cosméticos de cuenta: pinturas de los vehículos y marcos de fotografía. */
+export const COSMETICS = {
+  paint: { jungle: 60, gobi: 25, arctic: 5, obsidian: 20, gold: 3 },
+  frame: { polaroid: 10, timber: 100, fern: 5, bone: 1, gold: 15, aurora: 7, field: 3, dossier: 2, submarine: 50, volcanic: 25, permian: 5 },
+} as const

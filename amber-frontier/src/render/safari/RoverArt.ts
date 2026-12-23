@@ -1,8 +1,10 @@
 import { FIELD_PROPS } from '../../game/config'
 import { AMBER, ball, bar, crate, DARK_STEEL, GLASS, LIT, OAK, PINE, post, STEEL, WHITE } from '../art/build'
-import { bayer, Painter, ramp, rgb, tone, type Ramp } from '../art/Painter'
-import { CREAM, emblem, RED, TEAL } from '../park/parkKit'
-import { HIDE, HULL, MUD, RUBBER, SAND } from '../vehicles/kit'
+import { bayer, Painter, rgb, tone, type Ramp } from '../art/Painter'
+import { crest } from '../Crest'
+import { CREAM, RED, TEAL } from '../park/parkKit'
+import { HIDE, MUD, RUBBER } from '../vehicles/kit'
+import { coat, type Livery } from '../vehicles/livery'
 
 /**
  * Los dos vehículos del Safari, de ocho metros y seis plazas en hilera: el Ámbar Rover (camión de tres ejes con
@@ -22,8 +24,6 @@ export const WHEEL = 32
 /** Eje de la hélice del submarino. */
 export const PROP_X = 9
 export const PROP_Y = 74
-
-const CANVAS = ramp('#f2e6c8', 0.9, '#7a6478', '#ffffff')
 
 /** Rueda todoterreno en cuatro posiciones de giro. */
 export function wheelArt(k: number): HTMLCanvasElement {
@@ -56,12 +56,12 @@ function seat(p: Painter, x: number, base: number): void {
 }
 
 /** Lo que queda detrás del pasaje: costado lejano, asientos, volante y montantes del otro lado. */
-export function roverBack(): HTMLCanvasElement {
+export function roverBack(l: Livery): HTMLCanvasElement {
   const p = new Painter(ROVER_W, ROVER_H)
   const D = ROVER_DOOR
   p.area(16, D - 6, 224, D + 6, (_x, y) => tone(HIDE, -0.7 + (y - D + 6) * 0.04))
   p.begin()
-  p.rect(14, D - 9, 210, 4, tone(SAND, -0.1))
+  p.rect(14, D - 9, 210, 4, tone(l.body, -0.1))
   p.end({ ink: 0.55, shadow: 0 })
   for (const x of [24, 88, 152, 216]) post(p, x, 18, D - 6, 2, DARK_STEEL)
   for (const x of SEATS) seat(p, x, D)
@@ -73,7 +73,7 @@ export function roverBack(): HTMLCanvasElement {
 }
 
 /** Por delante del pasaje: carrocería, toldo con su baca cargada, parabrisas y faros. */
-export function roverFront(lit: boolean): HTMLCanvasElement {
+export function roverFront(lit: boolean, l: Livery): HTMLCanvasElement {
   const p = new Painter(ROVER_W, ROVER_H)
   const D = ROVER_DOOR
   const arch = (x: number, y: number, r: number): boolean => AXLES.some((a) => Math.hypot(x - a, y - AXLE_Y) < r)
@@ -91,26 +91,23 @@ export function roverFront(lit: boolean): HTMLCanvasElement {
     if (y < t || arch(x, y, 19)) return null
     if (x < 11 && (y < D + 2 || y > 83)) return null
     const v = y - t
-    if (y >= 72 && y < 77) return tone(TEAL, 0.35 - (y - 72) * 0.16)
-    if (y === 77) return tone(AMBER, 0.7)
+    if (y >= 72 && y < 77) return tone(l.stripe, 0.35 - (y - 72) * 0.16)
+    if (y === 77) return tone(l.trim, 0.7)
     const n = p.noise(x, y, 5, 3)
     if (y > 78 && n > 0.62 - (y - 78) * 0.035) return tone(MUD, 0.2)
-    return tone(SAND, (v < 2 ? 0.95 : 0.5 - v * 0.022) - (y > 80 ? 0.35 : 0) + (bayer(x, y) - 0.5) * 0.12)
+    return coat(l, l.body, p, x, y, (v < 2 ? 0.95 : 0.5 - v * 0.022) - (y > 80 ? 0.35 : 0) + (bayer(x, y) - 0.5) * 0.12)
   })
   p.end({ ink: 0.62, shadow: 0 })
   // Juntas, tiradores y bisagras de las puertas.
   for (const [i, x] of [20, 53, 86, 119, 152, 185, 218].entries()) {
-    for (let y = D + 2; y < 82; y++) if (!arch(x, y, 20)) p.put(x, y, tone(SAND, -0.75))
+    for (let y = D + 2; y < 82; y++) if (!arch(x, y, 20)) p.put(x, y, tone(l.body, -0.75))
     if (i > 1 && i < 6) {
       p.rect(x + 5, D + 6, 7, 2, tone(DARK_STEEL, 0.1))
-      p.rect(x + 5, D + 5, 7, 1, tone(SAND, -0.6))
+      p.rect(x + 5, D + 5, 7, 1, tone(l.body, -0.6))
     }
   }
   // Emblema de la reserva en la puerta central.
-  p.begin()
-  p.area(125, D + 2, 147, D + 24, (x, y) => (Math.hypot(x - 135.5, y - D - 12.5) < 10 ? tone(CREAM, 0.6) : null))
-  p.end({ ink: 0.55, shadow: 0 })
-  emblem(p, 135, D + 12, 5)
+  crest(p, 135, D + 12, 10)
   // Aletas de goma sobre cada rueda.
   for (const a of AXLES) {
     p.begin()
@@ -121,7 +118,7 @@ export function roverFront(lit: boolean): HTMLCanvasElement {
     p.end({ ink: 0.55, shadow: 0 })
   }
   // Capó: rejillas, cierre y matrícula; morro con calandra, faros y defensa con cabrestante.
-  for (let i = 0; i < 5; i++) p.rect(232 + i * 4, 66, 2, 4, tone(SAND, -0.8))
+  for (let i = 0; i < 5; i++) p.rect(232 + i * 4, 66, 2, 4, tone(l.body, -0.8))
   p.rect(256, 64, 3, 3, tone(DARK_STEEL, 0.2))
   p.begin()
   p.area(277, 65, 285, 84, (x, y) => tone(DARK_STEEL, y % 3 === 0 ? 0.5 : -0.4 - (x - 277) * 0.03))
@@ -158,7 +155,7 @@ export function roverFront(lit: boolean): HTMLCanvasElement {
     const t = 9 + Math.pow(Math.abs(u * 2 - 1), 6) * 3
     const b = 17 + (Math.abs(((x - 6) % 11) - 5) < 4 ? 2 : 0)
     if (y < t || y > b) return null
-    const r: Ramp = Math.floor((x - 6) / 22) % 2 ? TEAL : CANVAS
+    const r: Ramp = Math.floor((x - 6) / 22) % 2 ? l.stripe : l.cloth2
     return tone(r, y > 15 ? -0.1 : 0.75 - (y - t) * 0.12)
   })
   p.end({ ink: 0.62, shadow: 0 })
@@ -167,7 +164,7 @@ export function roverFront(lit: boolean): HTMLCanvasElement {
   p.rect(20, 8, 184, 2, tone(DARK_STEEL, 0.4))
   p.end({ ink: 0.5, shadow: 0 })
   p.begin()
-  p.area(26, 1, 68, 9, (x, y) => tone(ramp('#7f9a4a'), 0.6 - Math.abs(y - 3) * 0.2 - (x % 13 === 0 ? 0.8 : 0)))
+  p.area(26, 1, 68, 9, (x, y) => tone(l.cloth, 0.6 - Math.abs(y - 3) * 0.2 - (x % 13 === 0 ? 0.8 : 0)))
   p.end({ ink: 0.55, shadow: 0 })
   crate(p, 74, 9, 20, 8, PINE, 3)
   crate(p, 97, 9, 14, 7, OAK, 4)
@@ -214,7 +211,7 @@ export function nautilusBack(): HTMLCanvasElement {
 }
 
 /** Casco, reflejos de la cúpula, lastres, brazos y focos. */
-export function nautilusFront(): HTMLCanvasElement {
+export function nautilusFront(l: Livery): HTMLCanvasElement {
   const p = new Painter(NAUTILUS_W, NAUTILUS_H)
   const R = NAUTILUS_RIM
   // Vidrio: velo, brillos largos y borde claro.
@@ -232,7 +229,7 @@ export function nautilusFront(): HTMLCanvasElement {
     p.begin()
     p.area(14, PROP_Y - 26, 52, PROP_Y + 27, (x, y) => {
       const v = (y - PROP_Y) * s
-      return v < 6 || v > 25 || x < 17 + v * 0.1 || x > 52 - v * 0.95 ? null : tone(TEAL, 0.5 - v * 0.02 * s - (x === 30 ? 0.6 : 0))
+      return v < 6 || v > 25 || x < 17 + v * 0.1 || x > 52 - v * 0.95 ? null : tone(l.fin, 0.5 - v * 0.02 * s - (x === 30 ? 0.6 : 0))
     })
     p.end({ ink: 0.6, shadow: 0 })
   }
@@ -243,10 +240,10 @@ export function nautilusFront(): HTMLCanvasElement {
     const h = half(x)
     const v = (y - PROP_Y) / 23
     if (Math.abs(y - PROP_Y) > h || (y < R && x < 236)) return null
-    if (y >= PROP_Y + 1 && y < PROP_Y + 6) return tone(TEAL, 0.4 - (y - PROP_Y) * 0.14)
+    if (y >= PROP_Y + 1 && y < PROP_Y + 6) return tone(l.stripe, 0.4 - (y - PROP_Y) * 0.14)
     if (y === PROP_Y + 6) return tone(CREAM, 0.7)
     const seam = x % 44 === 10 ? -0.45 : x % 44 === 13 && y % 6 === 0 ? 0.5 : 0
-    return tone(HULL, 0.5 - v * 0.7 + seam + (bayer(x, y) - 0.5) * 0.14)
+    return coat(l, l.hull, p, x, y, 0.5 - v * 0.7 + seam + (bayer(x, y) - 0.5) * 0.14)
   })
   p.end({ ink: 0.62, shadow: 0 })
   // Aro de la cúpula.
@@ -256,10 +253,7 @@ export function nautilusFront(): HTMLCanvasElement {
   p.end({ ink: 0.55, shadow: 0 })
   for (let x = 14; x < 234; x += 12) p.rect(x, R + 1, 2, 1, tone(DARK_STEEL, 0.2))
   // Emblema y ojos de buey de la bodega.
-  p.begin()
-  p.area(112, 64, 134, 86, (x, y) => (Math.hypot(x - 122.5, y - 74.5) < 10 ? tone(CREAM, 0.6) : null))
-  p.end({ ink: 0.55, shadow: 0 })
-  emblem(p, 122, 74, 5)
+  crest(p, 122, 74, 10)
   for (const x of [60, 88, 157, 185]) {
     ball(p, x, 70, 5.4, 5.4, STEEL, { end: { ink: 0.55, shadow: 0 } })
     p.area(x - 4, 66, x + 5, 75, (px, y) => (Math.hypot(px - x, y - 70) < 3.6 ? tone(GLASS, 0.7 - (y - 67) * 0.2) : null))

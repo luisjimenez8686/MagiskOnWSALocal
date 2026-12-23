@@ -325,6 +325,7 @@ const photo = new PhotoMode(uiRoot, {
   save: (url) => savePngTo(url, 'amber-frontier-foto.png', null),
   copy: photoCopier(),
   chooseFrame: (id) => changeSettings({ photoFrame: id }),
+  chooseStickers: (list) => changeSettings({ photoStickers: list }),
   closed: () => {
     if (photoFromTablet) tablet.root.querySelector<HTMLElement>('.tablet-tab.active')?.focus()
     photoFromTablet = false

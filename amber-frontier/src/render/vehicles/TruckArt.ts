@@ -1,9 +1,11 @@
 import { FIELD_PROPS } from '../../game/config'
 import { AMBER, ball, bar, crate, DARK_STEEL, GLASS, LIT, OAK, PINE, post, STEEL } from '../art/build'
 import { bayer, Painter, ramp, rgb, tone } from '../art/Painter'
-import { CREAM, emblem, RED } from '../park/parkKit'
+import { crest } from '../Crest'
+import { CREAM, RED } from '../park/parkKit'
 import { driverArt, DRIVER_HIP } from '../people/drivers'
-import { bedroll, HIDE, jerrycans, MUD, OLIVE, RUBBER, seat, splash } from './kit'
+import { bedroll, HIDE, jerrycans, MUD, RUBBER, seat, splash } from './kit'
+import { coat, type Livery } from './livery'
 
 /** Camión de suministros del convoy, 6 m y tres ejes: cabina a la altura de una persona y caja con toldo. */
 export const { w: TRUCK_W, h: TRUCK_H } = FIELD_PROPS.truck
@@ -12,12 +14,11 @@ export const TRUCK_AXLE_Y = TRUCK_H - 18
 export const TRUCK_WHEEL_R = 16
 const BED = 60
 const CAB = 138
-const PAINT = ramp('#86a05a', 1, '#26344a', '#f2f8c0')
 const TARP = ramp('#d8c08a', 0.95, '#5a4058', '#fffbe2')
 
 const inArch = (x: number, y: number, r: number): boolean => TRUCK_AXLES.some((a) => Math.hypot(x - a, y - TRUCK_AXLE_Y) < r)
 
-export function truckArt(f: number): HTMLCanvasElement {
+export function truckArt(f: number, l: Livery): HTMLCanvasElement {
   const p = new Painter(TRUCK_W, TRUCK_H)
   // Dentro de la cabina: fondo, asiento, conductor y volante.
   p.area(CAB + 2, 22, 184, BED + 6, (_x, y) => tone(HIDE, -0.7 + (y - 22) * 0.008))
@@ -36,7 +37,7 @@ export function truckArt(f: number): HTMLCanvasElement {
   p.area(92, BED + 11, 128, BED + 25, (x, y) => (Math.pow(Math.abs((x - 110) / 17.5), 8) + Math.pow(Math.abs((y - BED - 18) / 7), 4) > 1 ? null : tone(STEEL, 0.75 - (y - BED - 11) * 0.1 - (x === 101 || x === 119 ? 0.7 : 0))))
   p.end({ ink: 0.6, shadow: 0 })
   p.begin()
-  p.area(131, BED + 12, 154, BED + 25, (x, y) => tone(PAINT, 0.4 - (y - BED - 12) * 0.05 - (x === 142 ? 0.6 : 0)))
+  p.area(131, BED + 12, 154, BED + 25, (x, y) => tone(l.cab, 0.4 - (y - BED - 12) * 0.05 - (x === 142 ? 0.6 : 0)))
   p.end({ ink: 0.55, shadow: 0 })
   p.rect(135, BED + 17, 4, 2, tone(DARK_STEEL, 0.2))
   // Toldo sobre arcos: tela tensa que se hunde un poco entre costillas, con la lona delantera recogida.
@@ -48,8 +49,8 @@ export function truckArt(f: number): HTMLCanvasElement {
     if (y < t) return null
     const v = y - t
     const rib = u < 0.045 ? 0.35 : u < 0.09 ? -0.55 : 0
-    const l = v < 6 ? 0.95 - v * 0.09 : 0.36 - (v - 6) * 0.012 - sag * 0.2 + (Math.abs(y - 22 - u * 16) < 1.2 || Math.abs(y - 48 + u * 10) < 1 ? -0.22 : 0)
-    return tone(TARP, l + rib + (bayer(x, y) - 0.5) * 0.1)
+    const k = v < 6 ? 0.95 - v * 0.09 : 0.36 - (v - 6) * 0.012 - sag * 0.2 + (Math.abs(y - 22 - u * 16) < 1.2 || Math.abs(y - 48 + u * 10) < 1 ? -0.22 : 0)
+    return tone(TARP, k + rib + (bayer(x, y) - 0.5) * 0.1)
   })
   p.end({ ink: 0.62, shadow: 0 })
   // Ventana trasera de la lona con cajas dentro.
@@ -90,10 +91,10 @@ export function truckArt(f: number): HTMLCanvasElement {
     if (y > 23 && y < 44 && x > CAB + 37 && x < glassL(y) - 1) return null
     const s = splash(p, x, y, BED + 11 - y)
     if (s !== null) return tone(MUD, s)
-    if (y >= 55 && y < 58) return tone(AMBER, 0.6 - (y - 55) * 0.2)
+    if (y >= 55 && y < 58) return tone(l.trim, 0.6 - (y - 55) * 0.2)
     if (y === 58) return tone(CREAM, 0.8)
     const v = y - nose(x)
-    return tone(PAINT, (v < 2 ? 0.95 : 0.5 - v * 0.014) + (bayer(x, y) - 0.5) * 0.12)
+    return coat(l, l.cab, p, x, y, (v < 2 ? 0.95 : 0.5 - v * 0.014) + (bayer(x, y) - 0.5) * 0.12)
   })
   p.end({ ink: 0.62, shadow: 0 })
   // Vidrios: velo claro con brillo inclinado.
@@ -102,21 +103,18 @@ export function truckArt(f: number): HTMLCanvasElement {
     const front = x > CAB + 37 && x < glassL(y) - 1 && y < 44
     if (side || front) p.put(x, y, rgb('#dcf6ff'), (x + y) % 23 < 5 ? 0.42 : 0.14)
   }
-  for (const x of [CAB + 2, CAB + 35]) for (let y = 21; y < BED + 11; y++) if (!inArch(x, y, 20)) p.put(x, y, tone(PAINT, -0.8))
+  for (const x of [CAB + 2, CAB + 35]) for (let y = 21; y < BED + 11; y++) if (!inArch(x, y, 20)) p.put(x, y, tone(l.cab, -0.8))
   p.rect(CAB + 27, 52, 6, 2, tone(DARK_STEEL, 0.2))
-  p.rect(CAB + 27, 51, 6, 1, tone(PAINT, -0.7))
-  p.begin()
-  p.area(CAB + 7, 50, CAB + 26, 70, (x, y) => (Math.hypot(x - CAB - 16, y - 59.5) < 7 ? tone(CREAM, 0.7) : null))
-  p.end({ ink: 0.55, shadow: 0 })
-  emblem(p, CAB + 16, 59, 4)
+  p.rect(CAB + 27, 51, 6, 1, tone(l.cab, -0.7))
+  crest(p, CAB + 16, 60, 7)
   p.begin()
   p.rect(CAB + 6, BED + 14, 12, 3, tone(STEEL, 0.4))
   p.end({ ink: 0.55, shadow: 0 })
   // Techo de la cabina: visera, balizas y petate.
   p.begin()
-  p.area(CAB - 1, 14, 190, 20, (x, y) => (x > 186 && y < 17 ? null : tone(PAINT, 0.95 - (y - 14) * 0.22)))
+  p.area(CAB - 1, 14, 190, 20, (x, y) => (x > 186 && y < 17 ? null : tone(l.cab, 0.95 - (y - 14) * 0.22)))
   p.end({ ink: 0.6, shadow: 0 })
-  bedroll(p, CAB + 3, 8, 24, 7, OLIVE)
+  bedroll(p, CAB + 3, 8, 24, 7, l.cloth)
   for (let i = 0; i < 3; i++) {
     p.begin()
     p.rect(CAB + 31 + i * 7, 11, 5, 3, tone(AMBER, 0.75))
@@ -124,7 +122,7 @@ export function truckArt(f: number): HTMLCanvasElement {
   }
   post(p, CAB - 3, 6, BED - 2, 4, STEEL, { cap: true })
   // Capó: rejillas, calandra, faro, parachoques y retrovisor.
-  for (let i = 0; i < 4; i++) p.rect(188 + i * 4, 49, 2, 4, tone(PAINT, -0.8))
+  for (let i = 0; i < 4; i++) p.rect(188 + i * 4, 49, 2, 4, tone(l.cab, -0.8))
   p.begin()
   p.area(202, 47, 208, 70, (_x, y) => tone(DARK_STEEL, y % 3 === 0 ? 0.6 : -0.35))
   p.end({ ink: 0.55, shadow: 0 })

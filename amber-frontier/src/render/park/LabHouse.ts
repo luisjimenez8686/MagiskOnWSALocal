@@ -7,8 +7,9 @@ import { clamp, Painter, ramp, rgb, tone } from '../art/Painter'
 import { gradeLit, gradePhase } from '../backgrounds/biomeKit'
 import { motion } from '../Motion'
 import { hash } from '../sprites/dino/Raster'
+import { emblem } from '../Crest'
 import {
-  AQUA, BARK, BULB, CREAM, EGG, emblem, FERN, FOAM, GREEN, INDOOR, isLit, LEAF, LEAF_D, LIGHTS, LIME, PINK, PURPLE, RED, SHINGLE, STONE, TEAL, TERRA, topiary, WARM, YEL,
+  AQUA, BARK, BULB, CREAM, EGG, FERN, FOAM, GREEN, INDOOR, isLit, LEAF, LEAF_D, LIGHTS, LIME, PINK, PURPLE, RED, SHINGLE, STONE, TEAL, TERRA, topiary, WARM, YEL,
 } from './parkKit'
 import { pantry, pantryLight, PANTRY_W } from './PantryArt'
 import { PlotBuilder } from './PlotArt'
@@ -341,7 +342,7 @@ function portal(p: Painter, on: boolean): void {
   clump(p, 5, 58, 7, 12, LEAF_D, 62, { leaf: 3, ragged: 0.9, dots: PINK, dotAmount: 0.14 })
   clump(p, 65, 52, 6, 9, LEAF, 63, { leaf: 3, ragged: 0.9, dots: PINK, dotAmount: 0.1 })
   for (const x of [8, 62]) topiary(p, x, G, 30, x, true)
-  p.life.push(motion('flag', cx + 1, 5, 13, 6, '#f0b43c', { c2: '#d08a24', s: 5 }))
+  p.life.push(motion('crest', cx + 1, 4, 1, 8, '#ffffff', { s: 5 }))
 }
 
 function portalLight(p: Painter): void {

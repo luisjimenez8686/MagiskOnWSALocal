@@ -5,6 +5,7 @@ import type { FestivalId } from '../game/park/Sanctuary'
 import { Painter, rgb } from './art/Painter'
 import { gradePhase } from './backgrounds/biomeKit'
 import { domeLampArt, domeShieldArt, festoon, tourMarkerArt, trainArt } from './SanctuaryArt'
+import { crestRev } from './Crest'
 import { amberLanternArt, amberStatueArt, entranceArchArt } from './DecorArt'
 import { fill } from './sprites/hdDraw'
 
@@ -24,6 +25,8 @@ export class SanctuaryRenderer {
   private readonly trains: (HTMLCanvasElement | undefined)[] = []
   private readonly markers: HTMLCanvasElement[] = []
   private readonly decors: (HTMLCanvasElement | undefined)[] = []
+  /** Emblema con el que se hornearon (el arco lo lleva). */
+  private decorRev = 0
   private readonly garlands: HTMLCanvasElement[] = []
   private garlandFest: FestivalId | null = null
   private garlandPhase: DayPhase | null = null
@@ -42,6 +45,10 @@ export class SanctuaryRenderer {
 
   /** (L3·31) Decoración comprada, a la hora del día. */
   decor(id: DecorPiece, phase: DayPhase): HTMLCanvasElement {
+    if (this.decorRev !== crestRev) {
+      this.decorRev = crestRev
+      this.decors.length = 0
+    }
     const slot = DECOR_SLOT[id] * 4 + PHASE_SLOT[phase]
     let c = this.decors[slot]
     if (!c) {

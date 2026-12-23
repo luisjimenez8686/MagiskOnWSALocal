@@ -50,6 +50,8 @@ import { FEATHERED, livesIn, ALL_SPECIES, perSpecies, RARITIES, RARITY_COLOR, SP
 import { pointInRect, type Rect, type Rng } from './types'
 import { BIOME_IDS, BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
+import { PHOTO_FRAME_IDS } from './PhotoFrames'
+import { cosmeticMask, type Crest, editCrest, type LiveryState, newLivery, PAINT_IDS, type PaintId, paintUnlocked } from './progression/Livery'
 import { newWardrobe, PALETTE_COUNT, palettesUnlocked, TOTAL_PALETTES, type WardrobeState } from './progression/Wardrobe'
 import { APEX_ROTATION } from './combat/Combat'
 import { APEX_BOSSES, ENDGAME } from './config'
@@ -160,6 +162,10 @@ export class GameWorld {
   readonly terrain: TerrainSystem
   /** (F5·41) Guardarropa cosmético. */
   wardrobe: WardrobeState = newWardrobe()
+  /** (L4·46 y 48) Pintura de los vehículos y emblema de la Reserva. */
+  livery: LiveryState = newLivery()
+  /** Cosméticos ganados en el último segundo (-1: partida recién cargada, no se avisa). */
+  private cosmetics = -1
   /** (F4) Atlas del archipiélago. */
   readonly atlas: AtlasSystem
   /** (F4) Efectos combinados de clima, campamento, avistamiento, sector sembrado y decisión final. */
@@ -2021,6 +2027,14 @@ export class GameWorld {
   /** 1 Hz: calendario (anti-retroceso), semana, migración, Sima, encargos, archivo y modificadores. */
   private endgameSecond(now: number): void {
     const eg = this.endgame
+    // (L4·46–47) Pintura o marco recién ganado.
+    const got = cosmeticMask(eg.archive)
+    const fresh = this.cosmetics < 0 ? 0 : got & ~this.cosmetics
+    this.cosmetics = got
+    if (fresh !== 0) {
+      PAINT_IDS.forEach((id, i) => { if (fresh & (1 << i)) this.toasts.push(t('toast.paint'), t(`paint.${id}`), '#fbbf24', 6) })
+      PHOTO_FRAME_IDS.forEach((id, i) => { if (fresh & (1 << (i + PAINT_IDS.length))) this.toasts.push(t('toast.frame'), t(`photo.frame.${id}`), '#fbbf24', 6) })
+    }
     const day = effectiveDay(eg, now)
     const week = weekOfDay(day)
     if (this.weekly.week !== week) this.weekly = weeklyPlan(week)
@@ -2941,6 +2955,19 @@ export class GameWorld {
     this.events.push({ type: 'progressChanged' })
   }
 
+  /** (L4·46) Pintura de los vehículos, si ya se ha ganado. */
+  setPaint(id: PaintId): void {
+    if (!paintUnlocked(id, this.endgame.archive)) return
+    this.livery.paint = id
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L4·48) Cambia la forma, la figura o los colores del emblema. */
+  setCrest(patch: Partial<Crest>): void {
+    editCrest(this.livery.crest, patch)
+    this.events.push({ type: 'progressChanged' })
+  }
+
   /** (F5·39) Elección del árbol de especialización. */
   chooseSpec(id: SpecialistId, tier: number, branch: SpecBranch): boolean {
     if (!this.team.chooseSpec(id, tier, branch)) return false
@@ -3319,6 +3346,7 @@ export class GameWorld {
       resources: this.resources,
       atlas: this.atlas.state,
       wardrobe: this.wardrobe,
+      livery: this.livery,
       routine: this.routine.state,
       demo: DEMO_MODE,
       supplies: this.supplies,
@@ -3353,6 +3381,9 @@ export class GameWorld {
     this.resources = g.resources
     this.atlas.state = g.atlas
     this.wardrobe = g.wardrobe
+    this.livery = g.livery
+    this.cosmetics = -1
+    if (!paintUnlocked(g.livery.paint, g.endgame.archive)) this.livery.paint = 'classic'
     this.routine.state = g.routine
     this.supplies = g.supplies
     this.lab.state = g.lab

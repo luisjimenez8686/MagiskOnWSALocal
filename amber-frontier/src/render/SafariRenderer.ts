@@ -21,6 +21,9 @@ import {
 } from './safari/RoverArt'
 import { sectionSteps } from './safari/sections'
 import { beamArt } from './vehicles/kit'
+import { type Livery, liveryOf } from './vehicles/livery'
+import { crestRev } from './Crest'
+import type { PaintId } from '../game/progression/Livery'
 import { BADGE_H, BADGE_W, badgeArt, type BadgeKind } from './safari/TaskBadge'
 import { viewfinder } from './SanctuaryArt'
 import { GARLAND_W, type SanctuaryRenderer } from './SanctuaryRenderer'
@@ -53,6 +56,8 @@ const AHEAD = 620
 const BEHIND = 60
 const BUDGET = 20
 const APPEAR = 0.35
+/** Láminas que llevan la pintura y el emblema. */
+const COATED = ['roverBack', 'roverFront', 'roverLit', 'subFront'] as const
 const PHASES: readonly DayPhase[] = ['dawn', 'day', 'dusk', 'night']
 const ENVS: readonly IslandEnv[] = ['land', 'shore', 'aviary', 'aquatic', 'lab', 'museum']
 /** Cuánto llega la luz del cielo a cada isla: nada bajo techo y la mitad bajo el agua. */
@@ -87,6 +92,14 @@ interface Cell {
 export class SafariRenderer {
   /** Fotografía: sin barras de progreso y con todo horneado en el acto. */
   clean = false
+  /** (L4·46 y 48) Pintura puesta y versión del emblema con la que se pintaron los vehículos. */
+  private paint: PaintId = 'classic'
+  private livery: Livery = liveryOf('classic')
+  private rev = 0
+  private readonly back = (): HTMLCanvasElement => roverBack(this.livery)
+  private readonly day = (): HTMLCanvasElement => roverFront(false, this.livery)
+  private readonly lit = (): HTMLCanvasElement => roverFront(true, this.livery)
+  private readonly hull = (): HTMLCanvasElement => nautilusFront(this.livery)
   private readonly cells: Cell[] = Array.from({ length: CELLS }, () => ({ island: -1, part: 0, now: null, sig: 0, ready: null, readySig: 0, job: null, jobSig: 0, out: null, age: 0, used: 0 }))
   private readonly light = new SceneLight()
   private w: GameWorld | null = null
@@ -220,7 +233,7 @@ export class SafariRenderer {
       const e = w.park.state.enclosures[id]
       n = ((n * 128 + SPECIES_IDS.indexOf(id) + 1) * 8 + (e?.fence ?? 1)) * 8 + HABITAT_IDS.indexOf(e?.habitat ?? 'forest')
     }
-    return n * 4 + part + 1
+    return (n * 4 + part + 1) * 64 + (crestRev & 63)
   }
 
   private spec(i: number, part: SectionPart): SectionSpec {
@@ -285,6 +298,15 @@ export class SafariRenderer {
       this.scene = r.value
     }
     return this.scene
+  }
+
+  /** Pintura y emblema de la Reserva: si cambian, los dos vehículos se vuelven a pintar. */
+  dress(paint: PaintId): void {
+    if (paint === this.paint && this.rev === crestRev) return
+    this.paint = paint
+    this.rev = crestRev
+    this.livery = liveryOf(paint)
+    for (const k of COATED) this.art.delete(k)
   }
 
   private img(key: string, make: () => HTMLCanvasElement): HTMLCanvasElement {
@@ -498,7 +520,7 @@ export class SafariRenderer {
     const top = ROVER_TOP + bob
     const door = top + (sub ? NAUTILUS_RIM : ROVER_DOOR)
     if (!sub) oval(ctx, left + ROVER_W / 2, GROUND_Y + 10, ROVER_W / 2 - 6, 3, '#00000040')
-    ctx.drawImage(this.light.of(sub ? this.img('subBack', nautilusBack) : this.img('roverBack', roverBack)), left, top)
+    ctx.drawImage(this.light.of(sub ? this.img('subBack', nautilusBack) : this.img('roverBack', this.back)), left, top)
     ctx.save()
     ctx.beginPath()
     ctx.rect(left, 0, ROVER_W, door)
@@ -509,12 +531,12 @@ export class SafariRenderer {
     }
     ctx.restore()
     if (sub) {
-      ctx.drawImage(this.light.of(this.img('subFront', nautilusFront)), left, top)
+      ctx.drawImage(this.light.of(this.img('subFront', this.hull)), left, top)
       this.propeller(ctx, left + PROP_X, top + PROP_Y, w.time, s.moving)
       ctx.drawImage(this.img('subBeam', subBeam), left + NAUTILUS_W - 16, top + 26)
       return
     }
-    ctx.drawImage(this.light.of(night ? this.img('roverLit', roverLit) : this.img('roverFront', roverDay)), left, top)
+    ctx.drawImage(this.light.of(night ? this.img('roverLit', this.lit) : this.img('roverFront', this.day)), left, top)
     if (this.wheels.length === 0) for (let k = 0; k < 4; k++) this.wheels.push(wheelArt(k))
     const wheel = this.wheels[((Math.floor(s.roverX / 3) % 4) + 4) % 4]
     if (wheel) for (const a of AXLES) ctx.drawImage(this.light.of(wheel), left + a - WHEEL / 2, ROVER_TOP + AXLE_Y - WHEEL / 2)
@@ -626,8 +648,6 @@ export class SafariRenderer {
   }
 }
 
-const roverDay = (): HTMLCanvasElement => roverFront(false)
-const roverLit = (): HTMLCanvasElement => roverFront(true)
 const roverBeam = (): HTMLCanvasElement => beamArt('#ffe9a8')
 const subBeam = (): HTMLCanvasElement => beamArt('#d8fbff')
 /** Grietas del huevo a punto de abrirse: posición relativa y tamaño. */

@@ -9,8 +9,9 @@ import { paintArch, paintStatue } from '../DecorArt'
 import { motion } from '../Motion'
 import { dinoPortrait } from '../sprites/HdDinosaurs'
 import { hash } from '../sprites/dino/Raster'
+import { emblem } from '../Crest'
 import {
-  AQUA, backTrees, banner, bench, BRONZE, BULB, CORAL, CREAM, deck, EDGE, edged, emblem, FEET, FERN, FLAG, flowerBed, FOAM, INDOOR, isLit, LEAF, LEAF_D, LIGHTS, OCEAN, paving, PINK, promenadeRail, PURPLE, RED, RESERVE, SAND, SHINGLE, signpost, SKYWARD, smallBench, STONE, streetLamp, TEAL, TERRA, topiary, TURF, VERDIGRIS, WARM, WATER, YEL,
+  AQUA, backTrees, banner, bench, BRONZE, BULB, CORAL, CREAM, deck, EDGE, edged, FEET, FERN, FLAG, flowerBed, FOAM, INDOOR, isLit, LEAF, LEAF_D, LIGHTS, OCEAN, paving, PINK, promenadeRail, PURPLE, RED, RESERVE, SAND, SHINGLE, signpost, SKYWARD, smallBench, STONE, streetLamp, TEAL, TERRA, topiary, TURF, VERDIGRIS, WARM, WATER, YEL,
 } from './parkKit'
 import { LAB_ART_W, labSteps } from './LabHouse'
 import { visitorCenter } from './VisitorArt'
@@ -54,7 +55,7 @@ export function* entranceSteps(s: PlotSpec, out: PlotBuilder): Generator<void, v
   gradeLit(back, s.phase, LIGHTS)
   if (on) for (const g of glow) back.glow(g, FEET - 14, 74, 34, WARM, 0.32)
   if (on) for (const d of [-22, 22]) back.life.push(motion('glow', gate + d, FEET - 33, 26, 24, '#ffb45a', { s: 11 + d, z: 0 }))
-  back.life.push(motion('flag', gate - 22, FEET - 56, 12, 6, '#f0b43c', { c2: '#d08a24', s: 1, z: 0 }), motion('flag', gate + 23, FEET - 56, 12, 6, '#2f9f96', { c2: '#1f7a78', s: 3, z: 0 }))
+  back.life.push(motion('crest', gate - 21, FEET - 60, 1, 8, '#ffffff', { s: 1, z: 0 }), motion('crest', gate + 23, FEET - 60, 1, 8, '#ffffff', { s: 3, z: 0 }))
   if (s.decor & 2) {
     paintArch(back, gate, FEET, 0.42, on)
   }
@@ -65,6 +66,7 @@ export function* entranceSteps(s: PlotSpec, out: PlotBuilder): Generator<void, v
   paving(fore, 0, w, FLAG, { seed, mosaic: TERRA, cx: gate })
   flowerBed(fore, L + 22, L + 84, GROUND_Y + 1, seed + 5, [PINK, YEL])
   bench(fore, L + 132, GROUND_Y + 5)
+  flagpole(fore, L + 54)
   // Mobiliario del paseo: topiarias, bancos y parterres alternados cada pocos metros.
   for (let k = 0, q = L + 226; q < w - 50; k++, q += 118) {
     if (k % 3 === 2) bench(fore, q - 24, GROUND_Y + 6)
@@ -88,6 +90,19 @@ export function* entranceSteps(s: PlotSpec, out: PlotBuilder): Generator<void, v
   landDivider(front, EDGE + w, s.fenceR, on)
   gradePhase(front, s.phase)
   out.still(front, 2, -EDGE)
+}
+
+/** (L4·48) Mástil de la Reserva: poste blanco de dos metros y medio con su driza, y la bandera con el emblema. */
+function flagpole(p: Painter, x: number): void {
+  const base = GROUND_Y + 5
+  wall(p, x - 9, base - 9, x + 10, base, 'stone', STONE, { size: 5, seed: 77 })
+  post(p, x, 32, base - 8, 3, WHITE)
+  ball(p, x, 31, 2.6, 2.6, AMBER, { end: { ink: 0.5, shadow: 0 } })
+  p.line(x + 3, 36, x + 3, base - 18, 1, [226, 220, 205], 0.8)
+  p.rect(x + 2, base - 22, 2, 3, tone(DARK_STEEL, 0.4))
+  clump(p, x - 9, base + 1, 7, 4, LEAF, 78, { leaf: 3, ragged: 0.8, dots: PINK, dotAmount: 0.3 })
+  clump(p, x + 10, base + 1, 7, 4, LEAF_D, 79, { leaf: 3, ragged: 0.8, dots: YEL, dotAmount: 0.3 })
+  p.life.push(motion('crest', x + 2, 36, 1, 18, '#ffffff', { s: 2 }))
 }
 
 const SKIN_T = ramp('#d8a070', 0.8)

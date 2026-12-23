@@ -33,7 +33,7 @@ const MODULES = [
   'src/game/GameWorld', 'src/game/SaveSystem', 'src/game/config', 'src/game/speciesCatalog', 'src/game/speciesQuery', 'src/game/SavePreview',
   'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/game/audio/ProceduralLofi', 'shared/ipc',
   'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat',
-  'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
+  'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/Livery', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
   'src/game/park/SafariSystem',
@@ -246,6 +246,23 @@ section('7. Búsqueda, vista previa, marcos y música')
   const none = { maxCrit: 0, deepest: 0, focusSeconds: 0, bestStreak: 0, skeletons: 0, kills: 0, ancestralKills: 0, photos: 0 }
   const all = Object.fromEntries(Object.keys(none).map((k) => [k, 1e6]))
   check('marcos: uno al empezar, todos al final', m.PHOTO_FRAME_IDS.filter((f) => m.frameUnlocked(f, none)).join() === 'amber' && m.PHOTO_FRAME_IDS.every((f) => m.frameUnlocked(f, all)))
+  // (L4·46–48) Pinturas, emblema y pegatinas.
+  check('pinturas: solo la clásica al empezar, las seis al final', m.PAINT_IDS.filter((k) => m.paintUnlocked(k, none)).join() === 'classic' && m.PAINT_IDS.every((k) => m.paintUnlocked(k, all)))
+  check('cosméticos: 6 pinturas y 12 marcos, un bit por cada uno', m.cosmeticMask(all) === 2 ** (m.PAINT_IDS.length + m.PHOTO_FRAME_IDS.length) - 1 && m.PAINT_IDS.length === 6 && m.PHOTO_FRAME_IDS.length === 12)
+  const junk = [undefined, null, 7, 'x', [], { paint: 'neon', crest: { shield: 9, icon: null, field: 99, mark: -4 } }, { crest: { field: 3, mark: 3 } }, { crest: { field: 1, mark: 1 } }, { crest: { field: 0, mark: 0 } }].map(m.parseLivery)
+  check('emblema: con basura da siempre uno legible', junk.every((l) => m.PAINT_IDS.includes(l.paint) && m.SHIELD_IDS.includes(l.crest.shield) && m.CREST_ICONS.includes(l.crest.icon) && m.CREST_COLORS[l.crest.field] && m.CREST_COLORS[l.crest.mark] && l.crest.field !== l.crest.mark))
+  const wl = newWorld()
+  wl.setPaint('gold')
+  check('una pintura sin ganar no se puede poner', wl.livery.paint === 'classic')
+  wl.endgame.archive.skeletons = 3
+  wl.setPaint('gold')
+  wl.setCrest({ shield: 'hex', icon: 'claw', field: 4 })
+  wl.setCrest({ mark: 4 })
+  check('fondo y figura nunca del mismo color', wl.livery.crest.field !== wl.livery.crest.mark && wl.livery.crest.mark === 4)
+  const back = newWorld()
+  back.load(parseSaveText(saveText(wl)), NOW)
+  check('pintura y emblema se guardan', JSON.stringify(back.livery) === JSON.stringify(wl.livery) && back.livery.paint === 'gold')
+  check('pegatinas: lista cerrada y en orden', m.parseStickers(['tag', 'x', 'stamp', 3], ['crest']).join() === 'stamp,tag' && m.parseStickers('no', ['crest']).join() === 'crest')
   for (const scene of m.MUSIC_SCENES) {
     const rng = rngOf(1)
     let good = true
@@ -1276,6 +1293,8 @@ section('8. Textos con clave numérica o de catálogo (5 idiomas)')
     'sinergias y sus diálogos': [...m.SYNERGIES.flatMap((s) => [`synergy.${s.id}.name`, `synergy.${s.id}.fx`]), ...['mesh', 'laser'].flatMap((k) => upTo(m.SYNERGY.duoLines, (n) => `banter.${k}.${n}`))],
     'insumos': ['darts', 'lure', 'extraction', 'battery', 'repair'].flatMap((k) => [`ui.supplies.${k}`, `ui.supplies.${k}.hint`]),
     'esqueletos': m.SKELETON_IDS.map((k) => `skeleton.bonus.${m.SKELETON_BONUS[k]}`),
+    'pinturas y emblema': [...m.PAINT_IDS.flatMap((k) => [`paint.${k}`, `paint.${k}.text`, `paint.need.${k}`]), ...m.SHIELD_IDS.map((k) => `crest.shield.${k}`), ...m.CREST_ICONS.map((k) => `crest.icon.${k}`), ...m.CREST_COLORS.map((_, i) => `crest.color.${i}`)],
+    'marcos y pegatinas': [...m.PHOTO_FRAME_IDS.flatMap((k) => [`photo.frame.${k}`, `photo.need.${k}`]), ...m.PHOTO_STICKERS.map((k) => `photo.sticker.${k}`)],
   }
   for (const [name, keys] of Object.entries(families)) {
     const missing = m.LOCALES.flatMap((l) => keys.filter((k) => !m.tIn(l, k)).map((k) => `${l}:${k}`))

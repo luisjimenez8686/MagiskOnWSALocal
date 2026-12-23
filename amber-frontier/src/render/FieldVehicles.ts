@@ -1,11 +1,14 @@
 import { FIELD_PROPS, GROUND_Y, VEHICLE_GAP } from '../game/config'
 import type { DroneMode } from '../game/crew/FieldCrew'
+import type { PaintId } from '../game/progression/Livery'
+import { crestRev } from './Crest'
 import type { SceneLight } from './SceneLight'
 import { fill, otri } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
 import { JEEP_AUX, JEEP_AXLES, JEEP_AXLE_Y, JEEP_LAMP, JEEP_RADAR, JEEP_WHEEL_R, jeepBack, jeepFront } from './vehicles/JeepArt'
 import { beamArt, BEAM_Y, rollFrame, wheel } from './vehicles/kit'
+import { type Livery, liveryOf } from './vehicles/livery'
 import { coneArt, droneArt, turretArt } from './vehicles/SmallArt'
 import { PROP, SUB_LAMP, SUB_PROBE, subArt, subProp, subShroud } from './vehicles/SubArt'
 import { TRUCK_AXLES, TRUCK_AXLE_Y, TRUCK_H, TRUCK_W, TRUCK_WHEEL_R, truckArt } from './vehicles/TruckArt'
@@ -50,7 +53,20 @@ export class FieldVehicles {
   private subBeam: HTMLCanvasElement | null = null
   private readonly bubbles = new Map<string, HTMLCanvasElement>()
 
+  private paint: PaintId = 'classic'
+  private livery: Livery = liveryOf('classic')
+  private rev = 0
+
   constructor(private readonly light: SceneLight) {}
+
+  /** (L4·46 y 48) Pintura y emblema de la Reserva: si cambian, los vehículos se vuelven a pintar. */
+  dress(paint: PaintId): void {
+    if (paint === this.paint && this.rev === crestRev) return
+    this.paint = paint
+    this.rev = crestRev
+    this.livery = liveryOf(paint)
+    this.jeepBacks.length = this.jeepFronts.length = this.subs.length = this.trucks.length = 0
+  }
 
   /** Todoterreno detrás del grupo (`x`: su punto de referencia, `GameWorld.vehicleX`); `px` = lo recorrido; `lit` = faros. */
   drawJeep(ctx: CanvasRenderingContext2D, x: number, time: number, px: number, moving: boolean, level: number, lit: boolean): void {
@@ -59,8 +75,8 @@ export class FieldVehicles {
     const body = top - (moving && Math.floor(px / 11) % 2 === 0 ? 1 : 0)
     const f = driverBeat(time)
     const n = level * 2 + (lit ? 1 : 0)
-    ctx.drawImage(this.light.of(this.jeepBacks[level * 3 + f] ??= jeepBack(f, level)), left, body)
-    ctx.drawImage(this.light.of(this.jeepFronts[n] ??= jeepFront(level, lit)), left, body)
+    ctx.drawImage(this.light.of(this.jeepBacks[level * 3 + f] ??= jeepBack(f, level, this.livery)), left, body)
+    ctx.drawImage(this.light.of(this.jeepFronts[n] ??= jeepFront(level, lit, this.livery)), left, body)
     if (lit) {
       // Los faros encendidos no se apagan con la noche.
       fill(ctx, left + JEEP_LAMP.x - 4, body + JEEP_LAMP.y - 2, 4, 5, LAMP_COLOR)
@@ -91,7 +107,7 @@ export class FieldVehicles {
     ctx.drawImage(this.light.of(this.props[k] ??= subProp(k)), left + PROP.x - 4, top + PROP.y - PROP.h / 2)
     ctx.drawImage(this.light.of(this.shroud ??= subShroud()), left + PROP.x - 6, top + PROP.y - PROP.h / 2 - 2)
     const f = driverBeat(time + 2)
-    ctx.drawImage(this.light.of(this.subs[level * 3 + f] ??= subArt(f, level)), left, top)
+    ctx.drawImage(this.light.of(this.subs[level * 3 + f] ??= subArt(f, level, this.livery)), left, top)
     if (level >= 3 && Math.floor(time * 3) % 3 === 0) fill(ctx, left + SUB_PROBE.x - 8, top + SUB_PROBE.y - 1, 11, 1, '#eaffff')
   }
 
@@ -105,7 +121,7 @@ export class FieldVehicles {
     const left = Math.round(Math.max(nose, x - TRUCK_W / 2))
     const top = GROUND_Y - TRUCK_H - 3
     const f = driverBeat(time + 4)
-    ctx.drawImage(this.light.of(this.trucks[f] ??= truckArt(f)), left, top - (moving && Math.floor(px / 13) % 2 === 0 ? 1 : 0))
+    ctx.drawImage(this.light.of(this.trucks[f] ??= truckArt(f, this.livery)), left, top - (moving && Math.floor(px / 13) % 2 === 0 ? 1 : 0))
     const k = rollFrame(px, TRUCK_WHEEL_R)
     const img = this.light.of(this.truckWheels[k] ??= wheel(TRUCK_WHEEL_R, k))
     for (const a of TRUCK_AXLES) ctx.drawImage(img, left + a - img.width / 2, top + TRUCK_AXLE_Y - img.width / 2)

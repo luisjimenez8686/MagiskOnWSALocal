@@ -1,5 +1,6 @@
-import type { PhotoFrameId } from '../game/PhotoFrames'
+import type { PhotoFrameId, PhotoSticker } from '../game/PhotoFrames'
 import type { DayPhase } from '../game/world/DayNightSystem'
+import { crestArt } from './Crest'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
 /** (L3·42) Fotografía de 1200×640: la escena se amplía sin suavizar (×4 a ×8), así cada píxel queda nítido. */
@@ -33,6 +34,11 @@ export interface PhotoShot {
   frame: PhotoFrameId
   title: string
   subtitle: string
+  /** (L4·47) Pegatinas puestas y lo que cuentan: apodo o especie, fecha y las tres líneas de la ficha. */
+  stickers: readonly PhotoSticker[]
+  name: string
+  date: string
+  facts: readonly string[]
 }
 
 export function cropSize(zoom: number): { w: number; h: number } {
@@ -43,7 +49,11 @@ interface FramePaint {
   base: string
   text: string
   sub: string
+  /** Tinta del matasellos, si no vale la del título. */
+  ink?: string
   draw(ctx: CanvasRenderingContext2D): void
+  /** Lo que va por encima de la escena (un clip, la cinta adhesiva). */
+  over?(ctx: CanvasRenderingContext2D): void
 }
 
 type Box = (x: number, y: number, w: number, h: number, c: string) => void
@@ -146,7 +156,7 @@ const FRAMES: Readonly<Record<PhotoFrameId, FramePaint>> = {
     }
   } },
   // Marco dorado de museo con placa.
-  gold: { base: '#4a1420', text: '#3a2305', sub: '#5b3a0c', draw: (ctx) => {
+  gold: { base: '#4a1420', text: '#3a2305', sub: '#5b3a0c', ink: '#f2c14e', draw: (ctx) => {
     const b = boxer(ctx)
     ring(b, 0, 1, '#4a2c05')
     ring(b, 1, 2, '#b7791f')
@@ -175,6 +185,169 @@ const FRAMES: Readonly<Record<PhotoFrameId, FramePaint>> = {
     for (let i = 0; i < 40; i++) b((i * 67) % GW, i % 2 === 0 ? (i * 31) % 8 : 138 + ((i * 17) % 21), 1, 1, i % 3 === 0 ? '#ffffff' : '#93a5e8')
     ring(b, 0, 1, '#050816')
     ring(b, 1, 1, '#5eead4')
+  } },
+  // Cuaderno de campo: papel rayado, espiral, margen rojo y apuntes a lápiz.
+  field: { base: '#f3ecd6', text: '#3a4a6a', sub: '#6a6250', ink: '#b8443c', draw: (ctx) => {
+    const b = boxer(ctx)
+    for (let y = 5; y < GH; y += 7) b(0, y, GW, 1, '#c9d8e2')
+    b(24, 0, 1, GH, '#e2a09a')
+    b(GW - 1, 0, 1, GH, '#d2c6a4')
+    b(0, GH - 1, GW, 1, '#d2c6a4')
+    for (let y = 4; y < GH; y += 9) {
+      b(3, y, 3, 3, '#5a5040')
+      b(0, y + 1, 5, 1, '#9aa6b4')
+      b(0, y, 4, 1, '#dfe6ee')
+    }
+    ring(b, 0, 1, '#8a7c5c')
+    ring(b, 1, 1, '#fffaf0')
+    // Regla graduada bajo la escena y dos huellas a lápiz.
+    for (let x = 0; x <= 60; x += 3) b(32 + x, 135, 1, x % 15 === 0 ? 4 : 2, '#8a8470')
+    b(32, 134, 61, 1, '#8a8470')
+    for (const [x, y] of [[262, 136], [276, 142]] as const) {
+      b(x, y + 4, 5, 4, '#a49c84')
+      for (const d of [0, 2, 4]) b(x + d, y + (d === 2 ? 0 : 1), 1, 4, '#a49c84')
+    }
+  }, over: (ctx) => {
+    // Esquinas de celo.
+    const b = boxer(ctx)
+    for (const [x, y] of [[4, 3], [284, 3], [4, 126], [284, 126]] as const) {
+      b(x, y, 12, 5, '#f0dfa0')
+      b(x, y, 12, 1, '#fff4c8')
+    }
+  } },
+  // Expediente: carpeta de cartón con pestaña, clip, líneas tachadas y sello rojo.
+  dossier: { base: '#c99e62', text: '#3a2414', sub: '#5e4024', ink: '#a8282c', draw: (ctx) => {
+    const b = boxer(ctx)
+    for (let i = 0; i < 260; i++) b((i * 83) % GW, (i * 47) % GH, 2, 1, i % 2 === 0 ? '#c09458' : '#d4ab70')
+    b(0, 0, GW, 1, '#e8c890')
+    b(0, GH - 1, GW, 1, '#8a6232')
+    b(196, 0, 84, 5, '#e2bd82')
+    b(196, 0, 84, 1, '#f6dcaa')
+    b(204, 2, 40, 1, '#6e4a26')
+    // Hoja blanca que asoma por detrás de la fotografía.
+    b(5, 4, 291, 130, '#f2ecdc')
+    b(5, 133, 291, 1, '#a88050')
+    ring(b, 0, 1, '#4a3620')
+    // Tachones de tinta en el margen inferior.
+    for (const [x, y, w] of [[8, 138, 26], [38, 138, 9], [8, 143, 14], [26, 143, 24], [8, 148, 33], [8, 153, 20]] as const) b(x, y, w, 3, '#241a14')
+  }, over: (ctx) => {
+    // Clip metálico que sujeta la fotografía.
+    const b = boxer(ctx)
+    b(262, 0, 9, 1, '#8a94a4')
+    b(261, 1, 2, 18, '#aab4c4')
+    b(263, 18, 6, 2, '#8a94a4')
+    b(269, 1, 2, 18, '#8a94a4')
+    b(264, 4, 1, 11, '#dfe6ee')
+    b(265, 14, 3, 1, '#aab4c4')
+    b(267, 4, 1, 11, '#8a94a4')
+  } },
+  // Casco del submarino: chapa amarilla remachada, junta de goma y manómetros.
+  submarine: { base: '#e8a83a', text: '#123a4a', sub: '#2a4a50', ink: '#0f5a66', draw: (ctx) => {
+    const b = boxer(ctx)
+    b(0, 0, GW, 2, '#ffd97a')
+    b(0, GH - 3, GW, 3, '#a8641e')
+    b(0, 136, GW, 3, '#2f9f96')
+    b(0, 139, GW, 1, '#fff2c4')
+    for (let x = 60; x < GW; x += 90) b(x, 140, 1, 17, '#b87426')
+    ring(b, 0, 3, '#2a3444')
+    ring(b, 1, 1, '#56657a')
+    for (let x = 14; x < GW - 8; x += 12) for (const y of [2, 134]) {
+      b(x, y, 2, 2, '#fff0b0')
+      b(x + 1, y + 1, 1, 1, '#9a5a1a')
+    }
+    for (let y = 14; y < 128; y += 12) for (const x of [3, GW - 5]) {
+      b(x, y, 2, 2, '#fff0b0')
+      b(x + 1, y + 1, 1, 1, '#9a5a1a')
+    }
+    const dial = (x: number, y: number, a: number): void => {
+      for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) {
+        const d = Math.hypot(i, j)
+        if (d < 7.4) b(x + i, y + j, 1, 1, d > 6 ? '#3a4454' : d > 5 ? '#aab4c4' : '#f4f8ee')
+      }
+      for (let k = 0; k < 7; k++) b(x + Math.round(Math.cos(Math.PI * (1 + k / 6)) * 4), y + Math.round(Math.sin(Math.PI * (1 + k / 6)) * 4), 1, 1, k > 4 ? '#d8483c' : '#3a4454')
+      for (let k = 0; k < 4; k++) b(x + Math.round(Math.cos(a) * k), y + Math.round(Math.sin(a) * k), 1, 1, '#d8483c')
+      b(x, y, 1, 1, '#1a2230')
+    }
+    dial(14, 149, -2.2)
+    dial(33, 149, -0.9)
+    for (let i = 0; i < 14; i++) {
+      const x = 7 + ((i * 53) % 286)
+      b(x, 2 + ((i * 19) % 4), i % 3 === 0 ? 2 : 1, i % 3 === 0 ? 2 : 1, '#dff6ff')
+    }
+  } },
+  // Basalto agrietado con lava por dentro y brasas que suben.
+  volcanic: { base: '#2c2634', text: '#ffd89a', sub: '#e8a888', ink: '#ff9a4c', draw: (ctx) => {
+    const b = boxer(ctx)
+    // Losas: cada punto es de la semilla más cercana; en la junta asoma la lava.
+    const seeds: [number, number][] = []
+    for (let i = 0; i < 90; i++) seeds.push([((i * 97) % 317) - 8, ((i * 61) % 173) - 6])
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+      if (x > 10 && x < 289 && y > 8 && y < 129) continue
+      let d1 = 1e9
+      let d2 = 1e9
+      let who = 0
+      for (let k = 0; k < seeds.length; k++) {
+        const s = seeds[k]
+        if (!s) continue
+        const d = Math.hypot(x - s[0], (y - s[1]) * 1.15)
+        if (d < d1) {
+          d2 = d1
+          d1 = d
+          who = k
+        } else if (d < d2) d2 = d
+      }
+      const e = d2 - d1
+      b(x, y, 1, 1, e < 0.7 ? '#ffd070' : e < 1.5 ? '#f0662a' : e < 2.4 ? '#7a2430' : ['#2c2634', '#363042', '#272130'][who % 3] ?? '#2c2634')
+    }
+    // Zona lisa tras el título.
+    ctx.globalAlpha = 0.82
+    b(48, 138, 204, 19, '#1c1622')
+    ctx.globalAlpha = 1
+    ring(b, 0, 1, '#120c18')
+    ring(b, 1, 1, '#f0662a')
+    for (let i = 0; i < 26; i++) b((i * 71) % GW, i % 2 === 0 ? (i * 5) % 7 : 132 + ((i * 11) % 24), 1, 1, i % 3 === 0 ? '#fff0b0' : '#ffb050')
+  } },
+  // Estratos del Pérmico: capas ocres y rojas con trilobites y helechos fósiles.
+  permian: { base: '#a8623c', text: '#fff0d0', sub: '#f4d0a4', draw: (ctx) => {
+    const b = boxer(ctx)
+    const beds = ['#c98a54', '#a8553a', '#d8a468', '#8a4234', '#b86a42', '#e0b880', '#9a4c38', '#c07848']
+    for (let x = 0; x < GW; x++) {
+      let y = -3 + Math.round(Math.sin(x * 0.03) * 2)
+      for (let k = 0; y < GH; k++) {
+        const h = 5 + ((k * 7) % 6)
+        b(x, y, 1, h, beds[k % beds.length] ?? '#a8553a')
+        b(x, y, 1, 1, k % 2 === 0 ? '#ecc890' : '#74342c')
+        if ((x * 7 + k * 13) % 23 === 0) b(x, y + 2, 2, 1, '#74342c')
+        y += h
+      }
+    }
+    b(56, 138, 188, 19, '#6a3228')
+    b(56, 138, 188, 1, '#e0b880')
+    b(56, 156, 188, 1, '#4a201e')
+    ring(b, 0, 1, '#3a1a18')
+    ring(b, 1, 1, '#ecc890')
+    const trilobite = (x: number, y: number): void => {
+      for (let j = 0; j < 13; j++) {
+        const w = j < 4 ? 3 + j : 7 - Math.floor((j - 4) * 0.65)
+        b(x - w, y + j, w * 2 + 1, 1, j % 2 === 0 && j > 3 ? '#5a2a24' : '#7a4030')
+        b(x - 1, y + j, 3, 1, j % 2 === 0 ? '#d8a468' : '#b87a50')
+      }
+      b(x - 4, y + 2, 2, 1, '#f4d8a8')
+      b(x + 3, y + 2, 2, 1, '#f4d8a8')
+    }
+    trilobite(18, 140)
+    trilobite(40, 144)
+    const fossilFern = (x: number, y: number): void => {
+      for (let i = 0; i < 20; i++) {
+        b(x + i, y - Math.round(i * 0.35), 1, 1, '#4a201e')
+        if (i % 3 === 0) for (let k = 1; k < 6 - i / 5; k++) {
+          b(x + i + Math.floor(k / 2), y - Math.round(i * 0.35) + k, 1, 1, '#5a2a24')
+          b(x + i + Math.floor(k / 2), y - Math.round(i * 0.35) - k, 1, 1, '#5a2a24')
+        }
+      }
+    }
+    fossilFern(250, 153)
+    fossilFern(274, 146)
   } },
 }
 
@@ -210,6 +383,12 @@ export function composePhoto(out: HTMLCanvasElement, shot: PhotoShot): void {
   ctx.drawImage(g.canvas, 0, 0, 1, 64, x * K, (y - shot.y * shot.zoom) * K, w * K, 124 * shot.zoom * K)
   ctx.drawImage(shot.scene, shot.x, shot.y, crop.w, crop.h, x * K, y * K, w * K, h * K)
   ctx.restore()
+  if (paint.over) {
+    ctx.save()
+    ctx.scale(K, K)
+    paint.over(ctx)
+    ctx.restore()
+  }
 
   ctx.textAlign = 'center'
   ctx.fillStyle = paint.text
@@ -218,4 +397,90 @@ export function composePhoto(out: HTMLCanvasElement, shot: PhotoShot): void {
   ctx.fillStyle = paint.sub
   ctx.font = `20px ${FONT}`
   ctx.fillText(shot.subtitle, PHOTO_W / 2, 618, 820)
+  if (shot.stickers.includes('crest')) crestSticker(ctx)
+  if (shot.stickers.includes('tag')) specimenTag(ctx, shot)
+  if (shot.stickers.includes('stamp')) postmark(ctx, shot, paint.ink ?? paint.text)
+}
+
+/** Emblema de la Reserva troquelado: borde blanco de adhesivo y sombra corta. */
+function crestSticker(ctx: CanvasRenderingContext2D): void {
+  const art = crestArt(12)
+  const cut = createCanvas(art.width + 2, art.height + 2)
+  const g = ctx2d(cut)
+  for (const [x, y] of [[0, 1], [2, 1], [1, 0], [1, 2], [0, 0], [2, 2], [0, 2], [2, 0]] as const) g.drawImage(art, x, y)
+  g.globalCompositeOperation = 'source-in'
+  g.fillStyle = '#ffffff'
+  g.fillRect(0, 0, cut.width, cut.height)
+  const x = 30
+  const y = PHOTO_H - cut.height * K - 2
+  ctx.save()
+  ctx.globalAlpha = 0.3
+  ctx.filter = 'brightness(0)'
+  ctx.drawImage(cut, x + K, y + K, cut.width * K, cut.height * K)
+  ctx.restore()
+  ctx.drawImage(cut, x, y, cut.width * K, cut.height * K)
+  ctx.drawImage(art, x + K, y + K, art.width * K, art.height * K)
+}
+
+/** Ficha de campo de cartón colgada de un cordel en la esquina de la escena: número, periodo y longitud. */
+function specimenTag(ctx: CanvasRenderingContext2D, shot: PhotoShot): void {
+  ctx.save()
+  ctx.translate(64, 52)
+  ctx.rotate(-0.05)
+  ctx.scale(K, K)
+  const b = boxer(ctx)
+  for (let i = 0; i < 9; i++) b(-i, -i - 1, 1, 2, '#efe6d2')
+  ctx.globalAlpha = 0.28
+  b(2, 2, 58, 25, '#000000')
+  ctx.globalAlpha = 1
+  b(1, 0, 57, 25, '#5e3a1c')
+  b(0, 4, 59, 17, '#5e3a1c')
+  b(1, 1, 57, 23, '#dcb078')
+  b(1, 1, 57, 1, '#f6dcaa')
+  b(1, 23, 57, 1, '#b4834a')
+  b(3, 3, 4, 4, '#8a5a2c')
+  b(4, 4, 2, 2, '#2a1c10')
+  ctx.restore()
+  ctx.save()
+  ctx.translate(64, 52)
+  ctx.rotate(-0.05)
+  ctx.textAlign = 'left'
+  ctx.fillStyle = '#3a2414'
+  shot.facts.forEach((f, i) => {
+    ctx.font = i === 0 ? `bold 24px ${FONT}` : `19px ${FONT}`
+    ctx.fillText(f, i === 0 ? 38 : 16, 30 + i * 26, i === 0 ? 184 : 204)
+  })
+  ctx.restore()
+}
+
+/** Matasellos con el apodo (o la especie), la fecha y las ondas de cancelación. */
+function postmark(ctx: CanvasRenderingContext2D, shot: PhotoShot, ink: string): void {
+  ctx.save()
+  ctx.translate(1122, 578)
+  ctx.rotate(-0.16)
+  ctx.globalAlpha = 0.9
+  ctx.strokeStyle = ctx.fillStyle = ink
+  for (const [r, w] of [[52, 4], [45, 2]] as const) {
+    ctx.lineWidth = w
+    ctx.beginPath()
+    ctx.arc(0, 0, r, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  ctx.lineWidth = 3
+  for (let k = 0; k < 4; k++) {
+    ctx.beginPath()
+    for (let i = 0; i <= 44; i += 4) ctx.lineTo(-100 + i, -24 + k * 16 + Math.sin(i * 0.28) * 4)
+    ctx.stroke()
+  }
+  ctx.fillRect(-44, -13, 88, 2)
+  ctx.fillRect(-44, 11, 88, 2)
+  ctx.textAlign = 'center'
+  ctx.font = `bold 17px ${FONT}`
+  ctx.fillText(shot.date, 0, 6, 82)
+  ctx.font = `bold 15px ${FONT}`
+  ctx.fillText(shot.name, 0, -20, 70)
+  // Huella de tres dedos en la mitad de abajo.
+  ctx.fillRect(-4, 24, 8, 12)
+  for (const x of [-12, -3, 6]) ctx.fillRect(x, x === -3 ? 16 : 19, 6, 11)
+  ctx.restore()
 }

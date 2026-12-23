@@ -11,6 +11,7 @@ export type IconId =
   | `relic_${RelicId}` | `drone_${DroneMode}` | 'overcharge' | 'repairkit' | 'turret' | 'vehicle'
   | 'map' | 'team' | 'park' | 'lab' | 'album' | 'settings' | 'tablet'
   | 'funds' | 'dna' | 'egg' | 'leader' | 'timer' | 'flame' | 'expedition' | 'rotate'
+  | 'stamp' | 'crest' | 'tag'
   | 'lock_closed' | 'lock_open' | 'camera' | 'fence' | 'trophy' | 'card'
   | 'biome_fern' | 'biome_canyon' | 'biome_lagoon' | 'biome_soon' | 'biome_marsh' | 'biome_boreal' | 'biome_caldera'
   | 'sun' | 'rain' | 'fog' | 'ash' | 'storm' | 'aurora' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert' | 'charge'
@@ -232,6 +233,31 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon>, (ctx: Ctx2D) => void>> = 
     fill(ctx, 9, 6, 4, 1, '#f59e0b')
     fill(ctx, 9, 8, 4, 1, '#e7e5e4')
     fill(ctx, 9, 10, 3, 1, '#e7e5e4')
+  },
+  stamp: (ctx) => {
+    ooval(ctx, 8, 3, 3, 2, '#c8643c')
+    orect(ctx, 7, 5, 2, 4, '#a0522d')
+    orect(ctx, 3, 9, 10, 3, '#c8643c')
+    fill(ctx, 3, 9, 10, 1, '#f0a070')
+    fill(ctx, 2, 14, 12, 1, '#c084fc')
+  },
+  crest: (ctx) => {
+    orect(ctx, 3, 2, 10, 7, '#2f9f96')
+    orect(ctx, 5, 9, 6, 3, '#1f7a78')
+    fill(ctx, 5, 8, 6, 2, '#1f7a78')
+    fill(ctx, 7, 12, 2, 1, '#1f7a78')
+    fill(ctx, 3, 2, 10, 1, '#d8fff0')
+    fill(ctx, 7, 4, 2, 1, '#fde68a')
+    fill(ctx, 6, 5, 4, 3, '#f59e0b')
+  },
+  tag: (ctx) => {
+    ostroke(ctx, 1, 2, 4, 5, 1, '#e7e5e4')
+    orect(ctx, 4, 4, 11, 9, '#d8a868')
+    fill(ctx, 4, 4, 11, 1, '#f4d49a')
+    fill(ctx, 5, 6, 2, 2, '#1a2421')
+    fill(ctx, 8, 7, 5, 1, '#7c4a22')
+    fill(ctx, 6, 9, 7, 1, '#7c4a22')
+    fill(ctx, 6, 11, 5, 1, '#7c4a22')
   },
   biome_fern: (ctx) => {
     ostroke(ctx, 8, 15, 8, 6, 1, '#6b4f2a')

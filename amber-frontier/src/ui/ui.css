@@ -564,3 +564,16 @@ html.photo .hud, html.photo .coach, html.photo .tablet:not(.tb-dialog) { display
 .tb-portrait.rank-1 { border: 2px solid #b87333; }
 .tb-portrait.rank-2 { border: 2px solid #cbd5e1; box-shadow: 0 0 0 1px #475569; }
 .tb-portrait.rank-3 { border: 2px solid #fbbf24; box-shadow: 0 0 0 1px #78350f, 0 0 6px #f59e0b; }
+
+/* (L4·46 y 48) Pinturas de los vehículos y editor del emblema. */
+.tb-paint-view { display: flex; justify-content: center; margin: 2px 0 4px; overflow: hidden; border: 1px solid var(--edge); border-radius: 3px; }
+.tb-paint-view canvas, .tb-crest-view canvas, .tb-crest-btn canvas { image-rendering: pixelated; display: block; }
+.tb-paint-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.tb-paint-grid .tb-btn { justify-content: flex-start; min-width: 0; }
+.tb-paint-grid .tb-btn.locked { opacity: 0.6; }
+.tb-paint-swatch { width: 14px; height: 14px; flex: none; border: 1px solid var(--edge); border-radius: 2px; }
+.tb-crest-view { width: 82px; height: 82px; flex: none; display: grid; place-items: center; }
+.tb-crest-view canvas { width: 82px; height: 82px; }
+.tb-crest-row { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 3px; }
+.tb-crest-btn { padding: 3px; }
+.tb-crest-label { width: 74px; flex: none; }

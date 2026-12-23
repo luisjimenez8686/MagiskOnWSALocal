@@ -2,7 +2,8 @@ import type { StallId } from '../../game/park/Sanctuary'
 import { AMBER, awning, ball, barrel, board, crate, DARK_STEEL, GLASS, LIT, OAK, pane, PINE, poly, post, roof, STEEL, wall, WHITE } from '../art/build'
 import { clump } from '../art/nature'
 import { Painter, ramp, tone, type Ramp } from '../art/Painter'
-import { BONE, BULB, CREAM, emblem, FERN, GREEN, INDOOR, LEAF, PINK, RED, SHINGLE, STONE, TEAL } from './parkKit'
+import { emblem } from '../Crest'
+import { BONE, BULB, CREAM, FERN, GREEN, INDOOR, LEAF, PINK, RED, SHINGLE, STONE, TEAL } from './parkKit'
 import { fan, lookOf } from './people'
 
 /**

@@ -1,6 +1,6 @@
 import type { GameWorld } from '../game/GameWorld'
-import { frameGoal, frameUnlocked, PHOTO_FRAME_IDS, type PhotoFrameId } from '../game/PhotoFrames'
-import { SPECIES } from '../game/speciesCatalog'
+import { frameGoal, frameUnlocked, PHOTO_FRAME_IDS, PHOTO_STICKERS, type PhotoFrameId, type PhotoSticker } from '../game/PhotoFrames'
+import { periodName, SPECIES, SPECIES_IDS, PALEO } from '../game/speciesCatalog'
 import { getLocale, LOCALE_INFO, t, type TranslationKey } from '../i18n'
 import { iconImg } from '../render/IconArt'
 import { composePhoto, cropSize, PHOTO_ZOOMS, type PhotoShot } from '../render/ParkPhoto'
@@ -19,6 +19,7 @@ export interface PhotoHost {
   /** null = el portapapeles de imágenes no está disponible. */
   copy: ((canvas: HTMLCanvasElement) => Promise<boolean>) | null
   chooseFrame(id: PhotoFrameId): void
+  chooseStickers(list: readonly PhotoSticker[]): void
   closed(): void
 }
 
@@ -45,6 +46,8 @@ export class PhotoMode {
     const { world } = this.host
     const def = SPECIES[got.species]
     const nick = world.park.nickname(got.species)
+    const date = new Date().toLocaleDateString(LOCALE_INFO[getLocale()].htmlLang)
+    const [period, metres] = PALEO[got.species]
     const shot: PhotoShot = {
       scene: got.canvas,
       phase: world.dayNight.phase,
@@ -53,7 +56,11 @@ export class PhotoMode {
       zoom: 1,
       frame: frameUnlocked(world.settings.photoFrame, world.endgame.archive) ? world.settings.photoFrame : 'amber',
       title: nick ? `${nick} · ${def.name}` : def.name,
-      subtitle: t('photo.caption', { level: world.park.state.level, date: new Date().toLocaleDateString(LOCALE_INFO[getLocale()].htmlLang) }),
+      subtitle: t('photo.caption', { level: world.park.state.level, date }),
+      stickers: world.settings.photoStickers,
+      name: nick || def.name,
+      date,
+      facts: [t('photo.tag.number', { n: String(SPECIES_IDS.indexOf(got.species) + 1).padStart(3, '0') }), periodName(period), t('photo.tag.length', { m: metres.toLocaleString(LOCALE_INFO[getLocale()].htmlLang) })],
     }
 
     const root = el('div', 'tablet tb-dialog photo-panel')
@@ -151,6 +158,26 @@ export class PhotoMode {
         }, 'card')
       : null
     if (copy) out.append(copy)
+    // (L4·47) Pegatinas: se encienden y apagan sin salir de la fotografía.
+    for (const s of PHOTO_STICKERS) {
+      const b = button('', () => {
+        const on = shot.stickers.includes(s)
+        shot.stickers = PHOTO_STICKERS.filter((x) => (x === s ? !on : shot.stickers.includes(x)))
+        this.host.chooseStickers(shot.stickers)
+        mark()
+        draw()
+      }, s)
+      b.style.flex = '0 0 26px'
+      b.title = t(`photo.sticker.${s}`)
+      b.setAttribute('aria-label', b.title)
+      const mark = (): void => {
+        const on = shot.stickers.includes(s)
+        b.classList.toggle('active', on)
+        b.setAttribute('aria-pressed', String(on))
+      }
+      mark()
+      out.append(b)
+    }
     const refresh = (): void => {
       const ok = frameUnlocked(shot.frame, world.endgame.archive)
       const g = frameGoal(shot.frame, world.endgame.archive)

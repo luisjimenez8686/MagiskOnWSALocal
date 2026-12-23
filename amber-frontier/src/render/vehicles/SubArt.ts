@@ -1,9 +1,11 @@
 import { FIELD_PROPS } from '../../game/config'
 import { AMBER, ball, bar, crate, DARK_STEEL, GLASS, LIT, OAK, STEEL, WHITE } from '../art/build'
 import { bayer, Painter, rgb, tone } from '../art/Painter'
-import { CREAM, emblem, RED, TEAL } from '../park/parkKit'
+import { crest } from '../Crest'
+import { CREAM, RED, TEAL } from '../park/parkKit'
 import { driverArt, DRIVER_HIP } from '../people/drivers'
-import { HIDE, HULL, seat } from './kit'
+import { HIDE, seat } from './kit'
+import { coat, type Livery } from './livery'
 
 /**
  * Submarino de investigación, 4,7 m: casco de presión, cabina de burbuja acrílica con quien pilota dentro, torreta,
@@ -23,7 +25,7 @@ const bubble = (x: number, y: number): number => Math.hypot(x - BX, y - CY) / BR
 /** Media altura del casco en cada columna. */
 const half = (x: number): number => (x < 14 || x > 116 ? -1 : 23 * Math.pow(Math.min(1, (x - 13) / 56), 0.62) * (x > 96 ? 1 - Math.pow((x - 96) / 60, 2) : 1))
 
-export function subArt(f: number, level: number): HTMLCanvasElement {
+export function subArt(f: number, level: number, l: Livery): HTMLCanvasElement {
   const p = new Painter(SUB_W, SUB_H)
   // Interior de la burbuja: mamparo, asiento, consola y piloto.
   p.area(BX - BR, CY - BR, BX + BR + 1, CY + BR + 1, (x, y) => (bubble(x, y) > 0.98 ? null : tone(TEAL, -0.45 - (y - CY) * 0.012 + (bayer(x, y) - 0.5) * 0.1)))
@@ -69,7 +71,7 @@ export function subArt(f: number, level: number): HTMLCanvasElement {
     p.begin()
     p.area(12, CY - 26, 46, CY + 27, (x, y) => {
       const v = (y - CY) * s
-      return v < 4 || v > 24 || x < 14 + v * 0.25 || x > 44 - v * 0.9 ? null : tone(TEAL, 0.45 - v * 0.02 * s - (x === 26 ? 0.6 : 0))
+      return v < 4 || v > 24 || x < 14 + v * 0.25 || x > 44 - v * 0.9 ? null : tone(l.fin, 0.45 - v * 0.02 * s - (x === 26 ? 0.6 : 0))
     })
     p.end({ ink: 0.6, shadow: 0 })
   }
@@ -80,10 +82,10 @@ export function subArt(f: number, level: number): HTMLCanvasElement {
     // El casco abraza la burbuja con un borde cóncavo.
     if (Math.abs(y - CY) > h || bubble(x, y) < 1.02) return null
     const v = (y - CY) / 23
-    if (y >= CY + 5 && y < CY + 10) return tone(TEAL, 0.4 - (y - CY - 5) * 0.14)
+    if (y >= CY + 5 && y < CY + 10) return tone(l.stripe, 0.4 - (y - CY - 5) * 0.14)
     if (y === CY + 10) return tone(CREAM, 0.7)
     const seam = x === 50 || x === 92 ? -0.55 : (x === 53 || x === 89) && y % 5 === 0 ? 0.5 : 0
-    return tone(HULL, 0.5 - v * 0.75 + (v > -0.75 && v < -0.5 ? 0.25 : 0) + seam + (bayer(x, y) - 0.5) * 0.14)
+    return coat(l, l.hull, p, x, y, 0.5 - v * 0.75 + (v > -0.75 && v < -0.5 ? 0.25 : 0) + seam + (bayer(x, y) - 0.5) * 0.14)
   })
   p.end({ ink: 0.62, shadow: 0 })
   // Aro de unión con la burbuja.
@@ -95,9 +97,9 @@ export function subArt(f: number, level: number): HTMLCanvasElement {
   p.end({ ink: 0.55, shadow: 0 })
   // Torreta con escotilla, mástil, baliza y sonar.
   p.begin()
-  p.area(64, 7, 98, 17, (x, y) => (Math.pow(Math.abs((x - 81) / 16.5), 6) + Math.pow(Math.max(0, 16 - y) / 9.4, 4) > 1 ? null : tone(HULL, 0.75 - (y - 7) * 0.1)))
+  p.area(64, 7, 98, 17, (x, y) => (Math.pow(Math.abs((x - 81) / 16.5), 6) + Math.pow(Math.max(0, 16 - y) / 9.4, 4) > 1 ? null : tone(l.hull, 0.75 - (y - 7) * 0.1)))
   p.end({ ink: 0.6, shadow: 0 })
-  p.rect(70, 12, 22, 2, tone(TEAL, 0.3))
+  p.rect(70, 12, 22, 2, tone(l.stripe, 0.3))
   p.begin()
   p.area(71, 4, 91, 8, (x, y) => tone(STEEL, 0.8 - (y - 4) * 0.25 - (x % 6 === 0 ? 0.4 : 0)))
   p.end({ ink: 0.55, shadow: 0 })
@@ -110,10 +112,7 @@ export function subArt(f: number, level: number): HTMLCanvasElement {
     p.area(x - 5, CY - 10, x + 6, CY + 1, (px, y) => (Math.hypot(px - x, y - CY + 5) < 4.4 ? tone(GLASS, 0.7 - (y - CY + 9) * 0.16 + (px - x + y - CY + 5 === -3 ? 0.4 : 0)) : null))
     for (let k = 0; k < 6; k++) p.put(Math.round(x + Math.cos(k * 1.05) * 5.6), Math.round(CY - 5 + Math.sin(k * 1.05) * 5.6), tone(DARK_STEEL, 0))
   }
-  p.begin()
-  p.area(64, CY + 4, 83, CY + 24, (x, y) => (Math.hypot(x - 73, y - CY - 12) < 7.4 ? tone(CREAM, 0.6) : null))
-  p.end({ ink: 0.55, shadow: 0 })
-  emblem(p, 73, CY + 11, 4)
+  crest(p, 73, CY + 12, 8)
   ball(p, 37, CY, 8.6, 8.6, DARK_STEEL, { end: { ink: 0.6, shadow: 0 } })
   p.area(30, CY - 7, 45, CY + 8, (x, y) => {
     const d = Math.hypot(x - 37, y - CY)
@@ -124,8 +123,8 @@ export function subArt(f: number, level: number): HTMLCanvasElement {
   // Foco de la torreta y brazo con pinza.
   bar(p, 100, 17, 112, 9, 2, STEEL)
   lampHead(p, 112, SUB_LAMP.y - 4)
-  bar(p, 114, CY + 27, 138, CY + 30, 3.2, HULL)
-  bar(p, 138, CY + 30, 153, CY + 24, 2.8, HULL)
+  bar(p, 114, CY + 27, 138, CY + 30, 3.2, l.hull)
+  bar(p, 138, CY + 30, 153, CY + 24, 2.8, l.hull)
   ball(p, 138, CY + 30, 3, 3, STEEL, { end: { ink: 0.5, shadow: 0 } })
   ball(p, 153, CY + 24, 2.4, 2.4, STEEL, { end: { ink: 0.5, shadow: 0 } })
   p.line(155, CY + 23, 161, CY + 19, 1, tone(DARK_STEEL, 0.5))

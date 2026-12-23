@@ -1,10 +1,10 @@
 import { GAME_HEIGHT, GROUND_Y } from '../../game/config'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import type { Diet } from '../../game/speciesCatalog'
-import { AMBER, ball, bar, barrel, cable, crate, DARK_STEEL, GLASS, lamp, LIT, OAK, PINE, post } from '../art/build'
+import { ball, bar, barrel, cable, crate, DARK_STEEL, GLASS, lamp, LIT, OAK, PINE, post } from '../art/build'
 import { broadleaf, treeFern } from '../art/flora'
 import { clump, conifer, limb, mass, rock, spread } from '../art/nature'
-import { clamp, packed, Painter, ramp, rgb, tone, type RGB, type Ramp } from '../art/Painter'
+import { packed, Painter, ramp, rgb, tone, type RGB, type Ramp } from '../art/Painter'
 import { rngOf } from '../backgrounds/bakeKit'
 import { motion } from '../Motion'
 import { hash } from '../sprites/dino/Raster'
@@ -212,19 +212,6 @@ export function backTrees(p: Painter, x0: number, x1: number, seed: number, n: n
 }
 
 export const edged = (w: number): Painter => new Painter(w + EDGE * 2, GAME_HEIGHT)
-
-/** Hoja de ámbar con la gota: emblema propio del parque. */
-export function emblem(p: Painter, cx: number, cy: number, r: number): void {
-  p.begin()
-  p.area(cx - r, cy - r * 1.4, cx + r + 1, cy + r + 1, (x, y) => {
-    const dy = y - cy
-    const half = dy > 0 ? Math.sqrt(Math.max(0, r * r - dy * dy)) : r * Math.pow(clamp(1 + dy / (r * 1.4), 0, 1), 0.7)
-    if (Math.abs(x - cx) > half) return null
-    return tone(AMBER, 0.5 - (x - cx + dy) / (r * 2.4))
-  })
-  p.end({ ink: 0.55, shadow: 0.2 })
-  p.put(cx - r * 0.4, cy - r * 0.2, AMBER[6])
-}
 
 /** Paseo entarimado por el que camina el público, con su bordillo de piedra. */
 export function deck(p: Painter, x0: number, x1: number, y: number): void {

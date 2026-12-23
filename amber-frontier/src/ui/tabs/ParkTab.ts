@@ -9,6 +9,7 @@ import { dinoPortraitUrl, portraitImg } from '../portraits'
 import { kindOf } from '../../game/park/ParkMap'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
+import { crestBlock } from '../liveryBlock'
 import { sanctuaryBlocks } from '../sanctuaryBlock'
 import { parkMaterials } from '../../game/sanctuary/Resources'
 import { speciesTools } from '../speciesTools'
@@ -48,7 +49,17 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   const factors = el('div', 'tb-small tb-muted')
   const visitorsLine = el('div', 'tb-small tb-muted')
   head.append(levelLine, levelText, income, upRow, incident, starsLine, factors, visitorsLine, photoBtn)
-  root.append(head)
+  // (L4·48) Emblema de la Reserva: se abre desde la cabecera, plegado de entrada.
+  const crest = crestBlock(world)
+  crest.root.hidden = true
+  const crestBtn = button(t('ui.crest.edit'), () => {
+    crest.root.hidden = !crest.root.hidden
+    crestBtn.classList.toggle('active', !crest.root.hidden)
+    crestBtn.setAttribute('aria-expanded', String(!crest.root.hidden))
+  }, 'crest')
+  crestBtn.setAttribute('aria-expanded', 'false')
+  head.append(crestBtn)
+  root.append(head, crest.root)
   const res = resourcesBlock(world)
   root.append(res.root)
   const bonus = parkBonusBlock(world)
@@ -246,6 +257,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     bonus.update()
     res.update()
     sanct.update()
+    crest.update()
     const lvl = park.state.level
     setText(levelLine, t('ui.park.level', { level: lvl, max: PARK.maxParkLevel }))
     setDisabled(photoBtn, park.dinoCount === 0)

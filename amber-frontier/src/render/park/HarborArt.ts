@@ -1,7 +1,8 @@
 import { AMBER, awning, ball, bar, barrel, board, CONCRETE, crate, DARK_STEEL, door, GLASS, LIT, OAK, pane, PINE, poly, post, roof, STEEL, truss, wall, WHITE } from '../art/build'
 import { clump } from '../art/nature'
 import { Painter, ramp, tone, type RGB, type Ramp } from '../art/Painter'
-import { BULB, CORAL, CREAM, emblem, GREEN, INDOOR, LEAF, LEAF_D, LIME, PINK, RED, SHINGLE, STONE, TEAL, WATER, YEL } from './parkKit'
+import { emblem } from '../Crest'
+import { BULB, CORAL, CREAM, GREEN, INDOOR, LEAF, LEAF_D, LIME, PINK, RED, SHINGLE, STONE, TEAL, WATER, YEL } from './parkKit'
 import { fan, lookOf, shade } from './people'
 
 /**

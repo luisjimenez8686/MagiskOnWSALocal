@@ -11,6 +11,7 @@ import { drawMotion, drawSway, type Motion } from './Motion'
 import { PlotBuilder, type PlotLayers, type PlotSpec } from './park/PlotArt'
 import { BEACON_X, BEACON_Y, LAB_EGG_X, LAB_SHELF_X, PANTRY_X } from './park/LabHouse'
 import { ParkSignals } from './park/PantryArt'
+import { crestRev } from './Crest'
 import { plotSteps } from './park/plots'
 import { DOME_LAMP_H, DOME_LAMP_W } from './SanctuaryArt'
 import type { SanctuaryRenderer } from './SanctuaryRenderer'
@@ -157,7 +158,7 @@ export class ParkRenderer {
     const s = this.park?.state
     const x = this.ext
     if (!s || !x) return 1
-    let n = PHASES.indexOf(this.phase) + 1
+    let n = PHASES.indexOf(this.phase) + 1 + crestRev * 8
     const mix = (v: number): void => {
       n = (Math.imul(n, 31) + v + 1) | 0
     }

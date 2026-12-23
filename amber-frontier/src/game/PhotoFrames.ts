@@ -1,11 +1,20 @@
+import { COSMETICS } from './config'
 import type { ArchiveState } from './endgame/Endgame'
 
-/** (L3·42) Marcos del Modo Fotografía. Se desbloquean con el archivo histórico (toda la cuenta). */
-export const PHOTO_FRAME_IDS = ['amber', 'polaroid', 'timber', 'fern', 'bone', 'gold', 'aurora'] as const
+/** (L3·42 y L4·47) Doce marcos del Modo Fotografía. Se desbloquean con el archivo histórico (toda la cuenta). */
+export const PHOTO_FRAME_IDS = ['amber', 'polaroid', 'timber', 'fern', 'bone', 'gold', 'aurora', 'field', 'dossier', 'submarine', 'volcanic', 'permian'] as const
 export type PhotoFrameId = (typeof PHOTO_FRAME_IDS)[number]
 
 export function isPhotoFrame(v: unknown): v is PhotoFrameId {
   return (PHOTO_FRAME_IDS as readonly unknown[]).includes(v)
+}
+
+/** (L4·47) Pegatinas que se pueden sumar a la fotografía: matasellos, emblema de la Reserva y ficha de campo. */
+export const PHOTO_STICKERS = ['stamp', 'crest', 'tag'] as const
+export type PhotoSticker = (typeof PHOTO_STICKERS)[number]
+
+export function parseStickers(raw: unknown, d: readonly PhotoSticker[]): readonly PhotoSticker[] {
+  return Array.isArray(raw) ? PHOTO_STICKERS.filter((s) => (raw as readonly unknown[]).includes(s)) : d
 }
 
 export interface FrameGoal {
@@ -14,16 +23,22 @@ export interface FrameGoal {
   need: number
 }
 
+const G = COSMETICS.frame
 /** Meta de cada marco; `amber` siempre está disponible. */
 export function frameGoal(id: PhotoFrameId, a: ArchiveState): FrameGoal {
   switch (id) {
     case 'amber': return { have: 1, need: 1 }
-    case 'polaroid': return { have: a.photos, need: 10 }
-    case 'timber': return { have: a.kills, need: 100 }
-    case 'fern': return { have: Math.floor(a.focusSeconds / 3600), need: 5 }
-    case 'bone': return { have: a.skeletons, need: 1 }
-    case 'gold': return { have: a.deepest, need: 15 }
-    case 'aurora': return { have: a.bestStreak, need: 7 }
+    case 'polaroid': return { have: a.photos, need: G.polaroid }
+    case 'timber': return { have: a.kills, need: G.timber }
+    case 'fern': return { have: Math.floor(a.focusSeconds / 3600), need: G.fern }
+    case 'bone': return { have: a.skeletons, need: G.bone }
+    case 'gold': return { have: a.deepest, need: G.gold }
+    case 'aurora': return { have: a.bestStreak, need: G.aurora }
+    case 'field': return { have: a.photos, need: G.field }
+    case 'dossier': return { have: a.ancestralKills, need: G.dossier }
+    case 'submarine': return { have: a.photos, need: G.submarine }
+    case 'volcanic': return { have: a.deepest, need: G.volcanic }
+    case 'permian': return { have: a.skeletons, need: G.permian }
   }
 }
 

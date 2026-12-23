@@ -8,8 +8,9 @@ import { rngOf } from '../backgrounds/bakeKit'
 import { gradeLit, gradePhase } from '../backgrounds/biomeKit'
 import { motion } from '../Motion'
 import { hash } from '../sprites/dino/Raster'
+import { emblem } from '../Crest'
 import {
-  banner, BARK, CLIFF, CORAL, CREAM, deck, EDGE, edged, emblem, FALL, FEET, FERN, FLAG, flowerBed, FOAM, HEDGE, isLit, LEAF, LEAF_D, LIGHTS, LIME, paving, PINK, PURPLE, RED, SKYWARD, STONE, streetLamp, topiary, TURF, VERDIGRIS, WATER, YEL,
+  banner, BARK, CLIFF, CORAL, CREAM, deck, EDGE, edged, FALL, FEET, FERN, FLAG, flowerBed, FOAM, HEDGE, isLit, LEAF, LEAF_D, LIGHTS, LIME, paving, PINK, PURPLE, RED, SKYWARD, STONE, streetLamp, topiary, TURF, VERDIGRIS, WATER, YEL,
 } from './parkKit'
 import { PlotBuilder, type PlotSpec } from './PlotArt'
 

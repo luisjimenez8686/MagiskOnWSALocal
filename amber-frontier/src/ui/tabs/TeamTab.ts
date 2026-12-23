@@ -14,6 +14,7 @@ import { portraitImg, specialistPortraitUrl } from '../portraits'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
 import { crewBlock } from '../crewBlock'
+import { paintBlock } from '../liveryBlock'
 import { tacticsBlock } from '../tactics'
 import { pulseOf, STANCES, type Stance } from '../../game/combat/Affinity'
 import type { TabRender } from '../types'
@@ -37,6 +38,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     wardBtn.classList.toggle('active', w)
     for (const e of equipEls) e.hidden = w
     for (const e of wardEls) e.hidden = !w
+    if (w) paint.update()
   }
   const top = section(t('ui.team.title'), 'team')
   top.append(
@@ -57,6 +59,11 @@ export const renderTeamTab: TabRender = (root, { world }) => {
   const gearUp = crewBlock(world)
   root.append(gearUp.root)
   equipEls.push(gearUp.root)
+
+  // (L4·46) Pintura de los vehículos, en el Guardarropa.
+  const paint = paintBlock(world)
+  root.append(paint.root)
+  wardEls.push(paint.root)
 
   // (F5·43) Sinergias de pareja y diálogos.
   const crew = section(t('ui.crew.title'), 'expedition')
@@ -255,6 +262,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
   setView(wardrobeView)
   return () => {
     gearUp.update()
+    if (wardrobeView) paint.update()
     for (const s of synLines) {
       const lv = synergyLevel(team.state, s.a, s.b)
       setText(s.node, t('ui.crew.synergy', { name: t(`synergy.${s.id}.name`), a: specialistName(s.a), b: specialistName(s.b), lv, fx: t(`synergy.${s.id}.fx`) }))

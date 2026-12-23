@@ -1,6 +1,6 @@
 import { isLocale, type Locale } from '../i18n/types'
 import { isFocusTag, type FocusTag } from './wellbeing/FocusLog'
-import { isPhotoFrame, type PhotoFrameId } from './PhotoFrames'
+import { isPhotoFrame, parseStickers, type PhotoFrameId, type PhotoSticker } from './PhotoFrames'
 import { isAudioFileName, MUSIC, type BreakBehavior, type MusicSource } from './audio/MusicSystem'
 
 /** Escenario completo con parallax o solo la franja de suelo (cero obstrucción). */
@@ -83,6 +83,8 @@ export interface Settings {
   theme: UiTheme
   /** (L3·42) Último marco elegido en el Modo Fotografía. */
   photoFrame: PhotoFrameId
+  /** (L4·47) Pegatinas de la fotografía. */
+  photoStickers: readonly PhotoSticker[]
 }
 
 /** (L3·43) Temas: solo cambian variables CSS (`src/ui/ui.css`). */
@@ -174,6 +176,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pomoNotify: false,
   theme: 'slate',
   photoFrame: 'amber',
+  photoStickers: ['stamp'],
 }
 
 export function clampOpacity(v: number): number {
@@ -240,5 +243,6 @@ export function parseSettings(raw: unknown): Settings {
     pomoNotify: bool(r['pomoNotify'], d.pomoNotify),
     theme: (UI_THEMES as readonly unknown[]).includes(r['theme']) ? (r['theme'] as UiTheme) : d.theme,
     photoFrame: isPhotoFrame(r['photoFrame']) ? r['photoFrame'] : d.photoFrame,
+    photoStickers: parseStickers(r['photoStickers'], d.photoStickers),
   }
 }

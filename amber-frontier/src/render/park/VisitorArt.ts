@@ -2,7 +2,8 @@ import { AMBER, awning, ball, bar, DARK_STEEL, dome, door, GLASS, LIT, OAK, pane
 import { clump } from '../art/nature'
 import { clamp, Painter, ramp, tone, type RGB } from '../art/Painter'
 import { motion } from '../Motion'
-import { BONE, CREAM, emblem, FERN, LEAF, LEAF_D, PINK, RED, SHINGLE, STONE, TEAL, VERDIGRIS, YEL } from './parkKit'
+import { emblem } from '../Crest'
+import { BONE, CREAM, FERN, LEAF, LEAF_D, PINK, RED, SHINGLE, STONE, TEAL, VERDIGRIS, YEL } from './parkKit'
 import { mountSmall } from './MuseumFacade'
 import { fan, lookOf, shade } from './people'
 
