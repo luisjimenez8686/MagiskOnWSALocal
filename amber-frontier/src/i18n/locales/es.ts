@@ -233,7 +233,7 @@ export const es = {
   "spec.paleontologist.branchB": "Archivo genético",
   "spec.ranger.branchA": "Contención",
   "spec.ranger.branchB": "Vigilancia",
-  "ui.spec.customize": "Árbol y guardarropa",
+  "ui.spec.customize": "Especialización",
   "ui.spec.tree": "Especialización (rama Campo: +ataque; rama Santuario: +poder)",
   "ui.spec.locked": "Nv.{n}: bloqueado",
   "ui.spec.choose": "Nv.{n}: elige rama",

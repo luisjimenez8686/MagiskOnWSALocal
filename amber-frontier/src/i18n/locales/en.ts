@@ -232,7 +232,7 @@ export const en: Dictionary = {
   "spec.paleontologist.branchB": "Gene archive",
   "spec.ranger.branchA": "Containment",
   "spec.ranger.branchB": "Watch",
-  "ui.spec.customize": "Tree and wardrobe",
+  "ui.spec.customize": "Specialization",
   "ui.spec.tree": "Specialization (Field branch: +attack; Sanctuary branch: +power)",
   "ui.spec.locked": "Lv.{n}: locked",
   "ui.spec.choose": "Lv.{n}: choose a branch",

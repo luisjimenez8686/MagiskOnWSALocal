@@ -34,6 +34,10 @@ const INCIDENT_TITLE = {
   filter: 'toast.incidentFilter', mesh: 'toast.incidentMesh',
 } as const satisfies Record<string, TranslationKey>
 
+/** Emblema y Vista de plano desplegados: sobreviven a las reconstrucciones de la pestaña (cada cambio la rehace). */
+let crestOpen = false
+let planOpen = false
+
 /** Parque: nivel del santuario, ingresos, recintos (bienestar y cercas) e incidentes. */
 export const renderParkTab: TabRender = (root, { world, actions }) => {
   const park = world.park
@@ -53,13 +57,16 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   head.append(levelLine, levelText, income, upRow, incident, starsLine, factors, visitorsLine, photoBtn)
   // (L4·48) Emblema de la Reserva: se abre desde la cabecera, plegado de entrada.
   const crest = crestBlock(world)
-  crest.root.hidden = true
+  const showCrest = (): void => {
+    crest.root.hidden = !crestOpen
+    crestBtn.classList.toggle('active', crestOpen)
+    crestBtn.setAttribute('aria-expanded', String(crestOpen))
+  }
   const crestBtn = button(t('ui.crest.edit'), () => {
-    crest.root.hidden = !crest.root.hidden
-    crestBtn.classList.toggle('active', !crest.root.hidden)
-    crestBtn.setAttribute('aria-expanded', String(!crest.root.hidden))
+    crestOpen = !crestOpen
+    showCrest()
   }, 'crest')
-  crestBtn.setAttribute('aria-expanded', 'false')
+  showCrest()
   head.append(crestBtn)
   root.append(head, crest.root)
   const care = careBlock(world)
@@ -98,13 +105,16 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   const plan = section(t('ui.park.plan'), 'map')
   const planHint = el('div', 'tb-small tb-muted', t('ui.park.planHint'))
   const grid = el('div', 'tb-grid')
-  grid.hidden = true
-  planHint.hidden = true
+  const showPlan = (): void => {
+    grid.hidden = planHint.hidden = !planOpen
+    planBtn.classList.toggle('active', planOpen)
+    planBtn.setAttribute('aria-expanded', String(planOpen))
+  }
   const planBtn = button(t('ui.park.plan'), () => {
-    grid.hidden = !grid.hidden
-    planHint.hidden = grid.hidden
-    planBtn.classList.toggle('active', !grid.hidden)
+    planOpen = !planOpen
+    showPlan()
   }, 'map')
+  showPlan()
   plan.append(planBtn, planHint, grid)
   const planTiles: (() => void)[] = []
   for (const id of SPECIES_IDS) {

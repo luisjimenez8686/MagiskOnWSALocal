@@ -232,7 +232,7 @@ export const pt: Dictionary = {
   "spec.paleontologist.branchB": "Arquivo genético",
   "spec.ranger.branchA": "Contenção",
   "spec.ranger.branchB": "Vigilância",
-  "ui.spec.customize": "Árvore e guarda-roupa",
+  "ui.spec.customize": "Especialização",
   "ui.spec.tree": "Especialização (ramo Campo: +ataque; ramo Santuário: +poder)",
   "ui.spec.locked": "Nv.{n}: bloqueado",
   "ui.spec.choose": "Nv.{n}: escolha um ramo",

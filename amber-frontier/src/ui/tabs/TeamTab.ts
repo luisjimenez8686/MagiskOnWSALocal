@@ -24,6 +24,9 @@ import type { TabRender } from '../types'
 /** (L2·46) Sub-vista de la pestaña: Equipo o Guardarropa (sobrevive a las reconstrucciones). */
 let wardrobeView = false
 
+/** Especialistas con «Personalizar» desplegado: elegir una rama rehace la pestaña y no debe plegarlos. */
+const customizing = new Set<SpecialistId>()
+
 /** Equipo: nivel, energía, habilidad, líder y mejoras de equipo de campo de cada especialista. */
 export const renderTeamTab: TabRender = (root, { world }) => {
   const team = world.team
@@ -34,12 +37,14 @@ export const renderTeamTab: TabRender = (root, { world }) => {
   root.append(views)
   const equipEls: HTMLElement[] = []
   const wardEls: HTMLElement[] = []
+  const folds: (() => void)[] = []
   function setView(w: boolean): void {
     wardrobeView = w
     equipBtn.classList.toggle('active', !w)
     wardBtn.classList.toggle('active', w)
     for (const e of equipEls) e.hidden = w
     for (const e of wardEls) e.hidden = !w
+    for (const show of folds) show()
     if (w) paint.update()
   }
   const top = section(t('ui.team.title'), 'team')
@@ -155,13 +160,19 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     }
     // (F5·39) Árbol de especialización y (F5·41) guardarropa, plegados tras un botón.
     const more = el('div', 'tb-col')
-    more.hidden = true
+    const showMore = (): void => {
+      const open = customizing.has(id)
+      more.hidden = wardrobeView || !open
+      moreBtn.classList.toggle('active', open)
+      moreBtn.setAttribute('aria-expanded', String(open))
+    }
     const moreBtn = button(t('ui.spec.customize'), () => {
-      more.hidden = !more.hidden
-      moreBtn.classList.toggle('active', !more.hidden)
+      if (!customizing.delete(id)) customizing.add(id)
+      showMore()
     })
     card.append(moreBtn, more)
-    equipEls.push(moreBtn, more)
+    equipEls.push(moreBtn)
+    folds.push(showMore)
     const treeTitle = el('div', 'tb-small tb-strong', t('ui.spec.tree'))
     more.append(treeTitle)
     const tierRows: { label: HTMLSpanElement; a: HTMLButtonElement; b: HTMLButtonElement }[] = []
