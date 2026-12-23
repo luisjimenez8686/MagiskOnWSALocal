@@ -11,12 +11,14 @@ import { ParkSystem, type BubbleId, type GrowthStage } from '../game/ParkSystem'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import { SPECIES, vocalFamily, type SpeciesId } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
+import { RECIPES } from './backgrounds/biomes'
 import { FieldArt } from './FieldArt'
 import { FieldVehicles, JEEP_REAR_WHEEL } from './FieldVehicles'
 import { GroundTraces } from './GroundTraces'
 import { toonPass } from './backgrounds/toonPass'
 import { ParkRenderer, type ParkExtras } from './ParkRenderer'
 import { SanctuaryRenderer } from './SanctuaryRenderer'
+import { SceneLight } from './SceneLight'
 import { renderPostcard } from './Postcard'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { variantSheet } from './sprites/DinoVariants'
@@ -134,7 +136,8 @@ export class Renderer {
   private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false, decor: 0 }
   private readonly dolls = new SpecialistSheets()
   private readonly field = new FieldArt()
-  private readonly vehicles = new FieldVehicles()
+  private readonly light = new SceneLight()
+  private readonly vehicles = new FieldVehicles(this.light)
   private readonly destArt = new DestinationArt()
   /** Borde derecho del HUD en px de la franja (lo mide main.ts). */
   hudRight = 0
@@ -235,6 +238,7 @@ export class Renderer {
     if (s.screenShake && !this.clean) ctx.translate(w.shake.offsetX, w.shake.offsetY + this.footstep(w))
     const phase = w.dayNight.phase
     const scenery = s.sceneryOpacity
+    this.light.set(phase, w.mode === 'expedition' ? RECIPES[w.expedition.biome].grade ?? 1 : 1)
     if (w.mode === 'expedition') {
       this.bg.draw(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery, 1, w.time, w.lowPower)
       if (!focus) this.night.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
@@ -488,16 +492,16 @@ export class Renderer {
     if (exp.calf.state !== 'none') this.drawCalf(ctx, w)
     const order = w.formation()
     const we = w.worldEvents.event
-    if (we.active && we.kind === 'convoy') this.field.drawWorldEvent(ctx, we, w.time, (w.specialistX(0) + w.specialistX(order.length - 1)) / 2, 0, exp.walking)
     const underwater = exp.biome === 'coral_lagoon'
+    if (we.active && we.kind === 'convoy') this.vehicles.drawConvoy(ctx, w.vehicleX, (w.specialistX(0) + w.specialistX(order.length - 1)) / 2, w.time, exp.distance, exp.walking, underwater)
     const kit = kitOf(exp.biome)
     const nightBeams = w.dayNight.phase === 'night' && !underwater
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo; (L2·26) minisubmarino en la Laguna. Acompañan desde el principio.
-    if (underwater) this.vehicles.drawSub(ctx, w.vehicleX, w.time, exp.walking, w.crew.vehicle)
+    if (underwater) this.vehicles.drawSub(ctx, w.vehicleX, w.time, exp.walking, w.crew.vehicle, w.dayNight.phase === 'night')
     else {
       if (nightBeams) this.vehicles.drawJeepLights(ctx, w.vehicleX, w.crew.vehicle)
-      this.vehicles.drawJeep(ctx, w.vehicleX, w.time, exp.walking, w.crew.vehicle)
+      this.vehicles.drawJeep(ctx, w.vehicleX, w.time, exp.distance, exp.walking, w.crew.vehicle, nightBeams)
     }
     // (L4·12) Torreta Bio-Sónica delante del líder: solo en combate; se despliega y se pliega.
     const sq = exp.squad
@@ -555,7 +559,7 @@ export class Renderer {
     }
     // (L4·15) La cría va en primer plano, para que nadie la tape.
     if (w.crew.pet !== null) this.drawPet(ctx, w, w.crew.pet, underwater)
-    if (we.active && we.kind !== 'convoy') this.field.drawWorldEvent(ctx, we, w.time, 0, exp.hasEvent ? e.x : w.specialistX(0) + 40, exp.walking)
+    if (we.active && we.kind !== 'convoy') this.field.drawWorldEvent(ctx, we, w.time, exp.hasEvent ? e.x : w.specialistX(0) + 40, underwater)
     // (F5·42) Dron de reconocimiento sobre el equipo, por debajo de la barra y sin tapar al dinosaurio.
     if (w.hasDrone && !underwater) this.vehicles.drawDrone(ctx, w.droneX, w.time, w.droneSweep, w.crew.drone)
     // (F5·43) Burbuja de diálogo del que habla.
@@ -598,7 +602,7 @@ export class Renderer {
     let bottom = GROUND_Y + 2
     if (diet === 'flyer') bottom = Math.round(GROUND_Y - 34 + Math.sin(w.time * 3) * 3)
     else if (underwater) bottom = Math.round(GROUND_Y - 14 + Math.sin(w.time * 1.8) * 3)
-    FieldArt.drawScaled(ctx, sheet.canvas, sx, row * fh, fw, fh, x, bottom, k, true)
+    FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * fh, fw, fh, x, bottom, k, true)
     if (underwater && diet !== 'swimmer') this.tactical.drawBubble(ctx, x, bottom - h / 2, fw * k + 6, h + 8, w.time)
   }
 
@@ -676,7 +680,7 @@ export class Renderer {
       oval(ctx, x, bottom - 2, Math.round(fw * s * 0.42), 4, '#f59e0b')
       ctx.globalAlpha = 1
     }
-    FieldArt.drawScaled(ctx, sheet.canvas, sx, row * fh, fw, fh, x, bottom, s, false)
+    FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * fh, fw, fh, x, bottom, s, false)
     // (L4·4) Turno de escudo del compañero en la Manada Protectora.
     if (exp.waveEvent === 'guard' && !exp.guardFront && exp.event.active) this.tactical.drawBubble(ctx, x, bottom - h / 2, fw * s + 12, h + 12, w.time)
     // (L4·9) Retícula del objetivo prioritario.
@@ -740,7 +744,7 @@ export class Renderer {
     ctx.globalAlpha = 0.35 + 0.15 * Math.sin(w.time * 5 + 1.5)
     oval(ctx, x, bottom - 2, Math.round(fw * k * 0.42), 4, '#dc2626')
     ctx.globalAlpha = 1
-    FieldArt.drawScaled(ctx, sheet.canvas, sx, row * fh, fw, fh, x, bottom, k, false)
+    FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * fh, fw, fh, x, bottom, k, false)
   }
 
   /** (L4·5) Cría perdida: tiembla tras su adulto, corre hacia el equipo a salvo o se marcha. */
@@ -761,7 +765,7 @@ export class Renderer {
     const bottom = floats ? Math.round(w.calfCenterY(c.species) + h / 2 + Math.sin(w.time * 3) * 2) : GROUND_Y + 2
     const x = Math.round(c.x + (waiting && exp.event.active ? Math.round(Math.sin(w.time * 34) * 0.8) : 0))
     ctx.globalAlpha = waiting ? 1 : Math.min(1, c.leave * 2)
-    FieldArt.drawScaled(ctx, sheet.canvas, sx, row * fh, fw, fh, x, bottom, k, c.state === 'gone')
+    FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * fh, fw, fh, x, bottom, k, c.state === 'gone')
     ctx.globalAlpha = 1
     if (!waiting || !exp.event.active) return
     // Llamada de atención: se puede hacer clic (el plazo se ve en su barra).
@@ -812,7 +816,7 @@ export class Renderer {
       // (L3·4) Piel Camaleónica sin revelar: medio transparente.
       else if (e.affix === 'chameleon' && w.expedition.squad.camouflaged) ctx.globalAlpha = 0.5 + 0.1 * Math.sin(w.time * 3)
       // (L4·7) El portador de ámbar huye: mira hacia la derecha.
-      FieldArt.drawScaled(ctx, sheet.canvas, sx, row * fh, fw, fh, ex, bottom, k, e.fever)
+      FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * fh, fw, fh, ex, bottom, k, e.fever)
       if (e.hitFlash > 0 && e.subdue < 0) {
         ctx.globalAlpha = 0.7
         FieldArt.drawScaled(ctx, this.flashOf(sheet.canvas), sx, row * fh, fw, fh, ex, bottom, k, e.fever)
@@ -1089,14 +1093,14 @@ export class Renderer {
         ctx.save()
         ctx.translate(Math.round(cx), Math.round(bottom - h / 2))
         ctx.rotate(-wk.dir * Math.cos(leap * Math.PI) * 0.62)
-        FieldArt.drawScaled(ctx, sheet.canvas, sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, 0, Math.round(h / 2), k, wk.dir === 1)
+        FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, 0, Math.round(h / 2), k, wk.dir === 1)
         ctx.restore()
       } else if (asleep) {
         // Dormido: acurrucado (más bajo) y respirando.
         const breathe = 0.82 + Math.sin(w.time * 2 + wk.phase) * 0.02
-        FieldArt.drawScaledXY(ctx, sheet.canvas, sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, k * breathe, wk.dir === 1)
+        FieldArt.drawScaledXY(ctx, this.light.of(sheet.canvas), sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, k * breathe, wk.dir === 1)
       } else {
-        FieldArt.drawScaled(ctx, sheet.canvas, sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, wk.dir === 1)
+        FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, wk.dir === 1)
       }
       if (sink > 0) {
         ctx.restore()
@@ -1146,7 +1150,7 @@ export class Renderer {
 
   // ---------------------------------------------------------------- comunes
 
-  private drawSheet(ctx: CanvasRenderingContext2D, sheet: BakedSheet, anim: string, tick: number, cx: number, top: number, flip: boolean, img: HTMLCanvasElement = sheet.canvas): void {
+  private drawSheet(ctx: CanvasRenderingContext2D, sheet: BakedSheet, anim: string, tick: number, cx: number, top: number, flip: boolean, img: HTMLCanvasElement = this.light.of(sheet.canvas)): void {
     const row = sheet.rows[anim] ?? 0
     const count = sheet.frames[anim] ?? 1
     const fw = sheet.frameWidth

@@ -17,9 +17,10 @@ import { drawPuddle } from './PuddleArt'
 import { FRINGE, GATES, rangeOf, type SectionPart, type SectionSpec } from './safari/islandKit'
 import { EGG_H, EGG_W, eggArt, GAUGE_W, GAUGE_Y, podBack, podFront, PODS_W, POD_FLOOR, POD_GAP, POD_H, POD_W, screenArt, SCREEN_H, SCREEN_W } from './safari/PodArt'
 import {
-  AXLES, AXLE_Y, beamArt, nautilusBack, nautilusFront, NAUTILUS_RIM, NAUTILUS_W, PROP_X, PROP_Y, roverBack, roverFront, ROVER_DOOR, ROVER_H, ROVER_W, SEATS, WHEEL, wheelArt,
+  AXLES, AXLE_Y, nautilusBack, nautilusFront, NAUTILUS_RIM, NAUTILUS_W, PROP_X, PROP_Y, roverBack, roverFront, ROVER_DOOR, ROVER_H, ROVER_W, SEATS, WHEEL, wheelArt,
 } from './safari/RoverArt'
 import { sectionSteps } from './safari/sections'
+import { beamArt } from './vehicles/kit'
 import { BADGE_H, BADGE_W, badgeArt, type BadgeKind } from './safari/TaskBadge'
 import { viewfinder } from './SanctuaryArt'
 import { GARLAND_W, type SanctuaryRenderer } from './SanctuaryRenderer'
@@ -30,6 +31,7 @@ import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import { SOLE } from './people/Figure'
 import { strideFrame } from './people/moves'
 import type { SpecialistSheets } from './people/SpecialistSheets'
+import { SceneLight } from './SceneLight'
 
 const MAX_DINO_H = 98
 /** Planos de pisada: los animales al fondo, después el Rover y, delante de él, las personas. */
@@ -53,6 +55,8 @@ const BUDGET = 20
 const APPEAR = 0.35
 const PHASES: readonly DayPhase[] = ['dawn', 'day', 'dusk', 'night']
 const ENVS: readonly IslandEnv[] = ['land', 'shore', 'aviary', 'aquatic', 'lab', 'museum']
+/** Cuánto llega la luz del cielo a cada isla: nada bajo techo y la mitad bajo el agua. */
+const ENV_LIGHT: Readonly<Record<IslandEnv, number>> = { land: 1, shore: 1, aviary: 1, aquatic: 0.5, lab: 0, museum: 0 }
 const DEPTHS: readonly Depth[] = [0, 1, 2, 3]
 /** El puente va debajo; la estación, encima de los recintos: tapa sus juntas. */
 const ORDER: readonly SectionPart[] = [3, 0, 2, 1]
@@ -84,6 +88,7 @@ export class SafariRenderer {
   /** Fotografía: sin barras de progreso y con todo horneado en el acto. */
   clean = false
   private readonly cells: Cell[] = Array.from({ length: CELLS }, () => ({ island: -1, part: 0, now: null, sig: 0, ready: null, readySig: 0, job: null, jobSig: 0, out: null, age: 0, used: 0 }))
+  private readonly light = new SceneLight()
   private w: GameWorld | null = null
   private phase: DayPhase = 'day'
   private frame = 0
@@ -110,6 +115,7 @@ export class SafariRenderer {
     this.phase = phase
     this.view = ctx.canvas.width
     const cam = (this.cam = Math.round(s.camX))
+    this.light.set(phase, ENV_LIGHT[s.env])
     this.bake(w.time)
     // Archipiélago al fondo y, sobre la viga del horizonte, (L3·19) el tren.
     const sea = this.backdrop(phase, w.park.state.level)
@@ -492,7 +498,7 @@ export class SafariRenderer {
     const top = ROVER_TOP + bob
     const door = top + (sub ? NAUTILUS_RIM : ROVER_DOOR)
     if (!sub) oval(ctx, left + ROVER_W / 2, GROUND_Y + 10, ROVER_W / 2 - 6, 3, '#00000040')
-    ctx.drawImage(sub ? this.img('subBack', nautilusBack) : this.img('roverBack', roverBack), left, top)
+    ctx.drawImage(this.light.of(sub ? this.img('subBack', nautilusBack) : this.img('roverBack', roverBack)), left, top)
     ctx.save()
     ctx.beginPath()
     ctx.rect(left, 0, ROVER_W, door)
@@ -503,15 +509,15 @@ export class SafariRenderer {
     }
     ctx.restore()
     if (sub) {
-      ctx.drawImage(this.img('subFront', nautilusFront), left, top)
+      ctx.drawImage(this.light.of(this.img('subFront', nautilusFront)), left, top)
       this.propeller(ctx, left + PROP_X, top + PROP_Y, w.time, s.moving)
       ctx.drawImage(this.img('subBeam', subBeam), left + NAUTILUS_W - 16, top + 26)
       return
     }
-    ctx.drawImage(night ? this.img('roverLit', roverLit) : this.img('roverFront', roverDay), left, top)
+    ctx.drawImage(this.light.of(night ? this.img('roverLit', roverLit) : this.img('roverFront', roverDay)), left, top)
     if (this.wheels.length === 0) for (let k = 0; k < 4; k++) this.wheels.push(wheelArt(k))
     const wheel = this.wheels[((Math.floor(s.roverX / 3) % 4) + 4) % 4]
-    if (wheel) for (const a of AXLES) ctx.drawImage(wheel, left + a - WHEEL / 2, ROVER_TOP + AXLE_Y - WHEEL / 2)
+    if (wheel) for (const a of AXLES) ctx.drawImage(this.light.of(wheel), left + a - WHEEL / 2, ROVER_TOP + AXLE_Y - WHEEL / 2)
     if (night) ctx.drawImage(this.img('roverBeam', roverBeam), left + 278, top + 44)
   }
 
@@ -598,7 +604,7 @@ export class SafariRenderer {
   private sheet(ctx: CanvasRenderingContext2D, sheet: BakedSheet, anim: string, tick: number, cx: number, bottom: number, k: number, flip: boolean): void {
     const row = sheet.rows[anim] ?? 0
     const count = sheet.frames[anim] ?? 1
-    FieldArt.drawScaled(ctx, sheet.canvas, (tick % count) * sheet.frameWidth, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, flip)
+    FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), (tick % count) * sheet.frameWidth, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, flip)
   }
 
   private doll(ctx: CanvasRenderingContext2D, sheet: BakedSheet, anim: string, tick: number, cx: number, top: number, flip: boolean): void {
@@ -609,13 +615,13 @@ export class SafariRenderer {
     const sx = (tick % count) * fw
     const x = Math.round(cx - fw / 2)
     if (!flip) {
-      ctx.drawImage(sheet.canvas, sx, row * fh, fw, fh, x, top, fw, fh)
+      ctx.drawImage(this.light.of(sheet.canvas), sx, row * fh, fw, fh, x, top, fw, fh)
       return
     }
     ctx.save()
     ctx.translate(x + fw, top)
     ctx.scale(-1, 1)
-    ctx.drawImage(sheet.canvas, sx, row * fh, fw, fh, 0, 0, fw, fh)
+    ctx.drawImage(this.light.of(sheet.canvas), sx, row * fh, fw, fh, 0, 0, fw, fh)
     ctx.restore()
   }
 }

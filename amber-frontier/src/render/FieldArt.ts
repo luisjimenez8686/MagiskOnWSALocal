@@ -6,9 +6,9 @@ import type { SpeciesId } from '../game/speciesCatalog'
 import { toonPass } from './backgrounds/toonPass'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill, ooval, orect, ostroke, otri, oval } from './sprites/hdDraw'
-import { droneSprite, supplyTruckSprite } from './sprites/FieldVehicleArt'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
+import { droneArt, rovArt } from './vehicles/SmallArt'
 
 /** Pie de los visitantes con perfil (misma línea que el público de fondo). */
 const VISITOR_FEET = GROUND_Y - 22
@@ -29,7 +29,7 @@ const RADAR_RIGHT = 280
 export class FieldArt {
   private readonly clues: Readonly<Record<ClueKind, HTMLCanvasElement>>
   private readonly drone: readonly [HTMLCanvasElement, HTMLCanvasElement]
-  private readonly truck: readonly [HTMLCanvasElement, HTMLCanvasElement]
+  private readonly rov: readonly [HTMLCanvasElement, HTMLCanvasElement]
   private readonly pick: HTMLCanvasElement
   private readonly dish: HTMLCanvasElement
   private readonly people: Readonly<Record<VisitorProfile, readonly [HTMLCanvasElement, HTMLCanvasElement]>>
@@ -41,8 +41,8 @@ export class FieldArt {
 
   constructor() {
     this.clues = { mud: baked(16, 8, mudPrint), branch: baked(16, 9, brokenBranch), nest: baked(16, 8, emptyNest), scale: baked(12, 9, shedScale) }
-    this.drone = [droneSprite(0, true), droneSprite(1, true)]
-    this.truck = [supplyTruckSprite(0), supplyTruckSprite(1)]
+    this.drone = [droneArt(0, '#fbbf24', true), droneArt(1, '#fbbf24', true)]
+    this.rov = [rovArt(0), rovArt(1)]
     this.pick = baked(10, 10, pickArt)
     this.dish = baked(14, 14, dishArt)
     this.people = {
@@ -113,18 +113,15 @@ export class FieldArt {
     return c
   }
 
-  /** Evento del mundo activo (dron, excavación o convoy). `convoyX`: centro del grupo, que el camión escolta por detrás. */
-  drawWorldEvent(ctx: CanvasRenderingContext2D, e: WorldEvent, time: number, convoyX: number, digX: number, walking: boolean): void {
-    if (!e.active) return
+  /** Evento del mundo activo: dron perdido (robot submarino si `wet`) o excavación (el convoy lo pintan los vehículos). */
+  drawWorldEvent(ctx: CanvasRenderingContext2D, e: WorldEvent, time: number, digX: number, wet: boolean): void {
+    if (!e.active || e.kind === 'convoy') return
     if (e.kind === 'drone') {
-      const img = this.drone[Math.floor(time * 10) % 2] ?? this.drone[0]
+      const frames = wet ? this.rov : this.drone
+      const img = frames[Math.floor(time * 10) % 2] ?? frames[0]
       const y = Math.round(GROUND_Y - 70 + Math.sin(time * 2.4) * 4 - img.height / 2)
       ctx.drawImage(img, Math.round(e.x - img.width / 2), y)
       if (Math.floor(time * 3) % 2 === 0) px(ctx, Math.round(e.x), y + img.height + 1, '#ef4444')
-    } else if (e.kind === 'convoy') {
-      const bob = walking ? Math.floor(time * 6) % 2 : 0
-      const img = this.truck[walking ? Math.floor(time * 10) % 2 : 0] ?? this.truck[0]
-      ctx.drawImage(img, Math.round(convoyX - img.width / 2), GROUND_Y - img.height - 3 - bob)
     } else {
       const img = this.pick
       const y = GROUND_Y - 60 + (Math.floor(time * 4) % 2)

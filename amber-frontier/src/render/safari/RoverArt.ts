@@ -2,6 +2,7 @@ import { FIELD_PROPS } from '../../game/config'
 import { AMBER, ball, bar, crate, DARK_STEEL, GLASS, LIT, OAK, PINE, post, STEEL, WHITE } from '../art/build'
 import { bayer, Painter, ramp, rgb, tone, type Ramp } from '../art/Painter'
 import { CREAM, emblem, RED, TEAL } from '../park/parkKit'
+import { HIDE, HULL, MUD, RUBBER, SAND } from '../vehicles/kit'
 
 /**
  * Los dos vehículos del Safari, de ocho metros y seis plazas en hilera: el Ámbar Rover (camión de tres ejes con
@@ -22,12 +23,7 @@ export const WHEEL = 32
 export const PROP_X = 9
 export const PROP_Y = 74
 
-const SAND = ramp('#efc070', 1, '#7a3f34', '#fff6d0')
-const LEATHER = ramp('#a8623a', 1, '#3e1c26', '#ffd9a8')
-const RUBBER = ramp('#4a4d5e', 1, '#191a28', '#a8b0c4')
 const CANVAS = ramp('#f2e6c8', 0.9, '#7a6478', '#ffffff')
-const HULL = ramp('#f5b23c', 1, '#8a3a24', '#fff6c4')
-const MUD = ramp('#9a6a40')
 
 /** Rueda todoterreno en cuatro posiciones de giro. */
 export function wheelArt(k: number): HTMLCanvasElement {
@@ -53,8 +49,8 @@ function seat(p: Painter, x: number, base: number): void {
   p.begin()
   p.area(x - 14, base - 24, x + 2, base + 4, (px, y) => {
     const u = px - x + 12 + (y - base) * 0.18
-    if (y < base - 6) return u < 0 || u > 7 ? null : tone(LEATHER, 0.55 - u * 0.09 - ((y - base) % 6 === 0 ? 0.4 : 0))
-    return tone(LEATHER, 0.35 - (y - base + 6) * 0.08)
+    if (y < base - 6) return u < 0 || u > 7 ? null : tone(HIDE, 0.55 - u * 0.09 - ((y - base) % 6 === 0 ? 0.4 : 0))
+    return tone(HIDE, 0.35 - (y - base + 6) * 0.08)
   })
   p.end({ ink: 0.55, shadow: 0.2 })
 }
@@ -63,7 +59,7 @@ function seat(p: Painter, x: number, base: number): void {
 export function roverBack(): HTMLCanvasElement {
   const p = new Painter(ROVER_W, ROVER_H)
   const D = ROVER_DOOR
-  p.area(16, D - 6, 224, D + 6, (_x, y) => tone(LEATHER, -0.7 + (y - D + 6) * 0.04))
+  p.area(16, D - 6, 224, D + 6, (_x, y) => tone(HIDE, -0.7 + (y - D + 6) * 0.04))
   p.begin()
   p.rect(14, D - 9, 210, 4, tone(SAND, -0.1))
   p.end({ ink: 0.55, shadow: 0 })
@@ -208,7 +204,7 @@ export function nautilusBack(): HTMLCanvasElement {
   const R = NAUTILUS_RIM
   p.area(8, 8, 238, R + 4, (x, y) => (inDome(x, y) > 1 ? null : tone(GLASS, 0.35 - (R - y) * 0.004 + (bayer(x, y) - 0.5) * 0.12)))
   for (const x of [68, 122, 176]) for (let y = 11; y < R; y++) if (inDome(x, y) < 1) p.rect(x, y, 2, 1, tone(STEEL, 0.3))
-  p.area(14, R - 5, 232, R + 6, (_x, y) => tone(LEATHER, -0.6 + (y - R) * 0.03))
+  p.area(14, R - 5, 232, R + 6, (_x, y) => tone(HIDE, -0.6 + (y - R) * 0.03))
   for (const x of SEATS) seat(p, x, R)
   p.begin()
   p.area(210, R - 14, 226, R + 2, (x, y) => (x < 214 + (y - R) * -0.2 ? null : tone(DARK_STEEL, 0.2)))
@@ -294,22 +290,5 @@ export function nautilusFront(): HTMLCanvasElement {
   p.begin()
   p.rect(121, 1, 9, 4, tone(STEEL, 0.6))
   p.end({ ink: 0.55, shadow: 0 })
-  return p.canvas()
-}
-
-export const BEAM_W = 190
-export const BEAM_H = 66
-/** Haz de los faros: abre hacia delante y se deshace en trama. */
-export function beamArt(color: string): HTMLCanvasElement {
-  const p = new Painter(BEAM_W, BEAM_H)
-  const c = rgb(color)
-  for (let x = 0; x < BEAM_W; x++) for (let y = 0; y < BEAM_H; y++) {
-    const u = x / BEAM_W
-    const d = Math.abs(y - 26 - u * 10) / (4 + u * 26)
-    if (d >= 1) continue
-    const a = (1 - u) * (1 - d * d) * 0.5
-    const q = Math.floor(a * 14 + bayer(x, y)) / 14
-    if (q > 0) p.put(x, y, c, q)
-  }
   return p.canvas()
 }

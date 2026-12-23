@@ -1,98 +1,130 @@
 import { FIELD_PROPS, GROUND_Y, VEHICLE_GAP } from '../game/config'
 import type { DroneMode } from '../game/crew/FieldCrew'
-import { droneSprite, fieldJeepSprite, fieldSubSprite, turretSprite } from './sprites/FieldVehicleArt'
+import type { SceneLight } from './SceneLight'
 import { fill, otri } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
+import { JEEP_AUX, JEEP_AXLES, JEEP_AXLE_Y, JEEP_LAMP, JEEP_RADAR, JEEP_WHEEL_R, jeepBack, jeepFront } from './vehicles/JeepArt'
+import { beamArt, BEAM_Y, rollFrame, wheel } from './vehicles/kit'
+import { coneArt, droneArt, turretArt } from './vehicles/SmallArt'
+import { PROP, SUB_LAMP, SUB_PROBE, subArt, subProp, subShroud } from './vehicles/SubArt'
+import { TRUCK_AXLES, TRUCK_AXLE_Y, TRUCK_H, TRUCK_W, TRUCK_WHEEL_R, truckArt } from './vehicles/TruckArt'
 
 /**
- * (F5·42–43) Todoterreno de campo, dron de reconocimiento y burbujas de diálogo del equipo.
- * Todo se hornea una vez (2 frames por vehículo; una burbuja por texto, en caché): por frame solo
- * se copian lienzos.
+ * (F5·42–43) Vehículos de la expedición, torreta, dron y burbujas de diálogo del equipo. Las láminas se hornean la
+ * primera vez que salen; por frame solo se copian. Las ruedas giran según lo recorrido y quien conduce pestañea.
  */
 const { w: JEEP_W, h: JEEP_H } = FIELD_PROPS.jeep
 const { w: SUB_W, h: SUB_H } = FIELD_PROPS.sub
 const { w: DRONE_W, h: DRONE_H } = FIELD_PROPS.drone
-/** Distancia del centro del último especialista a la rueda trasera (para las rodadas en la nieve). */
-export const JEEP_REAR_WHEEL = VEHICLE_GAP + JEEP_W - 35
-const BUBBLE_FONT = '9px "Courier New", monospace'
-/** (L4·16) Color del LED y del cono de cada módulo del dron. */
-const LED: Readonly<Record<DroneMode, string>> = { scan: '#38bdf8', photo: '#fde047', medic: '#34d399' }
-const CONE: Readonly<Record<DroneMode, string>> = { scan: 'rgba(125, 211, 252, 0.28)', photo: 'rgba(254, 249, 195, 0.36)', medic: 'rgba(110, 231, 183, 0.3)' }
 const { w: TURRET_W, h: TURRET_H } = FIELD_PROPS.turret
-const HEADLIGHT = 'rgba(254, 240, 138, 0.4)'
+/** Distancia del centro del último especialista a la rueda trasera (para las rodadas en la nieve). */
+export const JEEP_REAR_WHEEL = VEHICLE_GAP + JEEP_W - JEEP_AXLES[0]
+const BUBBLE_FONT = '9px "Courier New", monospace'
+/** (L4·16) Color del LED y del abanico de cada módulo del dron. */
+const LED: Readonly<Record<DroneMode, string>> = { scan: '#38bdf8', photo: '#fde047', medic: '#34d399' }
+const LAMP_COLOR = '#ffe9a8'
+const SUB_LIGHT = '#d8fbff'
+const DRONE_Y = GROUND_Y - 85
+const CONE_H = GROUND_Y - 2 - (DRONE_Y + DRONE_H - 2)
+
+/** Gesto de quien conduce: 1 pestañea, 2 habla por radio de vez en cuando. */
+function driverBeat(time: number): number {
+  const t = time % 7
+  return t < 0.14 || (t > 3 && t < 3.14) ? 1 : t > 4.6 && t < 5.8 && Math.floor(t * 6) % 2 === 0 ? 2 : 0
+}
 
 export class FieldVehicles {
-  private readonly jeep: HTMLCanvasElement[] = []
-  private readonly drone: Readonly<Record<DroneMode, HTMLCanvasElement[]>> = { scan: [], photo: [], medic: [] }
+  private readonly jeepBacks: HTMLCanvasElement[] = []
+  private readonly jeepFronts: HTMLCanvasElement[] = []
+  private readonly jeepWheels: HTMLCanvasElement[] = []
+  private readonly subs: HTMLCanvasElement[] = []
+  private readonly props: HTMLCanvasElement[] = []
+  private shroud: HTMLCanvasElement | null = null
+  private readonly trucks: HTMLCanvasElement[] = []
+  private readonly truckWheels: HTMLCanvasElement[] = []
   private readonly turret: HTMLCanvasElement[] = []
-  private readonly sub: HTMLCanvasElement[] = []
+  private readonly drone: Readonly<Record<DroneMode, HTMLCanvasElement[]>> = { scan: [], photo: [], medic: [] }
+  private readonly cones: Partial<Record<DroneMode, HTMLCanvasElement>> = {}
+  private beam: HTMLCanvasElement | null = null
+  private subBeam: HTMLCanvasElement | null = null
   private readonly bubbles = new Map<string, HTMLCanvasElement>()
 
-  /** Todoterreno detrás del grupo (`x`: su punto de referencia, `GameWorld.vehicleX`); las ruedas giran solo al avanzar. */
-  drawJeep(ctx: CanvasRenderingContext2D, x: number, time: number, moving: boolean, level: number): void {
-    const f = moving ? Math.floor(time * 10) % 2 : 0
-    const bob = moving && Math.floor(time * 6) % 2 === 0 ? 1 : 0
-    ctx.drawImage(this.jeepArt(f, level), Math.round(x - VEHICLE_GAP - JEEP_W), GROUND_Y - JEEP_H + 2 - bob)
+  constructor(private readonly light: SceneLight) {}
+
+  /** Todoterreno detrás del grupo (`x`: su punto de referencia, `GameWorld.vehicleX`); `px` = lo recorrido; `lit` = faros. */
+  drawJeep(ctx: CanvasRenderingContext2D, x: number, time: number, px: number, moving: boolean, level: number, lit: boolean): void {
+    const left = Math.round(x - VEHICLE_GAP - JEEP_W)
+    const top = GROUND_Y - JEEP_H + 2
+    const body = top - (moving && Math.floor(px / 11) % 2 === 0 ? 1 : 0)
+    const f = driverBeat(time)
+    const n = level * 2 + (lit ? 1 : 0)
+    ctx.drawImage(this.light.of(this.jeepBacks[level * 3 + f] ??= jeepBack(f, level)), left, body)
+    ctx.drawImage(this.light.of(this.jeepFronts[n] ??= jeepFront(level, lit)), left, body)
+    if (lit) {
+      // Los faros encendidos no se apagan con la noche.
+      fill(ctx, left + JEEP_LAMP.x - 4, body + JEEP_LAMP.y - 2, 4, 5, LAMP_COLOR)
+      fill(ctx, left + JEEP_LAMP.x - 3, body + JEEP_LAMP.y - 1, 2, 3, '#fffdf0')
+    }
+    const k = rollFrame(px, JEEP_WHEEL_R)
+    const img = this.light.of(this.jeepWheels[k] ??= wheel(JEEP_WHEEL_R, k))
+    for (const a of JEEP_AXLES) ctx.drawImage(img, left + a - img.width / 2, top + JEEP_AXLE_Y - img.width / 2)
+    // (L4·17) El georradar late mientras barre el suelo.
+    if (level >= 3 && Math.floor(time * 3) % 3 === 0) fill(ctx, left + JEEP_RADAR.x - 8, body + JEEP_RADAR.y + 1, 19, 1, '#eaffff')
   }
 
-  /** (L2·26) Faros del todoterreno de noche: cono cálido hacia delante. */
+  /** (L2·26) Faros del todoterreno de noche; (L4·17) los auxiliares alcanzan más lejos. */
   drawJeepLights(ctx: CanvasRenderingContext2D, x: number, level: number): void {
-    const hx = Math.round(x - VEHICLE_GAP - 9)
-    const hy = GROUND_Y - JEEP_H + 49
-    ctx.fillStyle = HEADLIGHT
-    ctx.beginPath()
-    ctx.moveTo(hx, hy - 2)
-    ctx.lineTo(hx + 70, hy - 12)
-    ctx.lineTo(hx + 70, GROUND_Y)
-    ctx.lineTo(hx, hy + 3)
-    ctx.closePath()
-    ctx.fill()
-    fill(ctx, hx - 1, hy - 1, 3, 3, '#fef9c3')
-    if (level < 1) return
-    // (L4·17) Los faros auxiliares alcanzan más lejos.
-    ctx.beginPath()
-    ctx.moveTo(hx - 3, hy - 13)
-    ctx.lineTo(hx + 104, hy - 26)
-    ctx.lineTo(hx + 104, hy + 6)
-    ctx.lineTo(hx - 3, hy - 9)
-    ctx.closePath()
-    ctx.fill()
+    const left = Math.round(x - VEHICLE_GAP - JEEP_W)
+    const top = GROUND_Y - JEEP_H + 2
+    const img = (this.beam ??= beamArt(LAMP_COLOR))
+    ctx.drawImage(img, left + JEEP_LAMP.x, top + JEEP_LAMP.y - BEAM_Y)
+    if (level >= 1) ctx.drawImage(img, left + JEEP_AUX.x + 2, top + JEEP_AUX.y - BEAM_Y - 2)
   }
 
-  /** (L2·26) Minisubmarino detrás del grupo en la Laguna de Coral (hélice animada al avanzar). */
-  drawSub(ctx: CanvasRenderingContext2D, x: number, time: number, moving: boolean, level: number): void {
-    const f = moving ? Math.floor(time * 10) % 2 : 0
-    const bob = Math.round(Math.sin(time * 1.6) * 2)
-    ctx.drawImage(this.subArt(f, level), Math.round(x - VEHICLE_GAP - SUB_W + 2), GROUND_Y - SUB_H - 5 + bob)
+  /** (L2·26) Submarino detrás del grupo en la Laguna de Coral: cabecea y su hélice gira al avanzar. */
+  drawSub(ctx: CanvasRenderingContext2D, x: number, time: number, moving: boolean, level: number, lit: boolean): void {
+    const left = Math.round(x - VEHICLE_GAP - SUB_W + 2)
+    const top = GROUND_Y - SUB_H - 5 + Math.round(Math.sin(time * 1.6) * 2)
+    if (lit) ctx.drawImage((this.subBeam ??= beamArt(SUB_LIGHT)), left + SUB_LAMP.x, top + SUB_LAMP.y - BEAM_Y)
+    const k = Math.floor(time * (moving ? 14 : 3)) % 3
+    ctx.drawImage(this.light.of(this.props[k] ??= subProp(k)), left + PROP.x - 4, top + PROP.y - PROP.h / 2)
+    ctx.drawImage(this.light.of(this.shroud ??= subShroud()), left + PROP.x - 6, top + PROP.y - PROP.h / 2 - 2)
+    const f = driverBeat(time + 2)
+    ctx.drawImage(this.light.of(this.subs[level * 3 + f] ??= subArt(f, level)), left, top)
+    if (level >= 3 && Math.floor(time * 3) % 3 === 0) fill(ctx, left + SUB_PROBE.x - 8, top + SUB_PROBE.y - 1, 11, 1, '#eaffff')
   }
 
-  private subArt(f: number, level: number): HTMLCanvasElement {
-    return (this.sub[level * 2 + f] ??= fieldSubSprite(f, level))
+  /** Convoy tras el grupo (`x`: su centro), por delante del vehículo del equipo: camión o, bajo el agua, submarino de carga. */
+  drawConvoy(ctx: CanvasRenderingContext2D, vehicleX: number, x: number, time: number, px: number, moving: boolean, wet: boolean): void {
+    const nose = vehicleX - VEHICLE_GAP + 6
+    if (wet) {
+      this.drawSub(ctx, Math.max(nose + SUB_W, x + SUB_W / 2) + VEHICLE_GAP, time + 1.7, moving, 2, false)
+      return
+    }
+    const left = Math.round(Math.max(nose, x - TRUCK_W / 2))
+    const top = GROUND_Y - TRUCK_H - 3
+    const f = driverBeat(time + 4)
+    ctx.drawImage(this.light.of(this.trucks[f] ??= truckArt(f)), left, top - (moving && Math.floor(px / 13) % 2 === 0 ? 1 : 0))
+    const k = rollFrame(px, TRUCK_WHEEL_R)
+    const img = this.light.of(this.truckWheels[k] ??= wheel(TRUCK_WHEEL_R, k))
+    for (const a of TRUCK_AXLES) ctx.drawImage(img, left + a - img.width / 2, top + TRUCK_AXLE_Y - img.width / 2)
   }
 
-  /** (L4·12) Torreta Bio-Sónica: `rise` 0–1 la despliega o la pliega; `firing` = bocina en marcha. */
+  /** (L4·12) Torreta Bio-Sónica: `rise` 0–1 estira o encoge el trípode; `firing` = bocina en marcha. */
   drawTurret(ctx: CanvasRenderingContext2D, x: number, rise: number, firing: boolean): void {
     const f = firing ? 1 : 0
-    const img = (this.turret[f] ??= turretSprite(f))
     const h = Math.max(6, Math.round(TURRET_H * rise))
-    ctx.drawImage(img, Math.round(x - TURRET_W / 2), GROUND_Y + 2 - h, TURRET_W, h)
+    ctx.drawImage(this.light.of(this.turret[f] ??= turretArt(f)), 0, 0, TURRET_W, h, Math.round(x - TURRET_W / 2), GROUND_Y + 2 - h, TURRET_W, h)
   }
 
-  /** Dron sobre el equipo; `sweep` (s desde el último barrido) muestra el cono del escáner. */
+  /** Dron sobre el equipo; `sweep` (s desde el último barrido) muestra el abanico del escáner. */
   drawDrone(ctx: CanvasRenderingContext2D, x: number, time: number, sweep: number, mode: DroneMode): void {
-    const y = Math.round(GROUND_Y - 85 + Math.sin(time * 2.2) * 2)
+    const y = Math.round(DRONE_Y + Math.sin(time * 2.2) * 2)
     const xx = Math.round(x + Math.sin(time * 0.7) * 6)
-    if (sweep < 1) {
-      ctx.fillStyle = CONE[mode]
-      ctx.beginPath()
-      ctx.moveTo(xx, y + DRONE_H - 2)
-      ctx.lineTo(xx + 60, GROUND_Y - 2)
-      ctx.lineTo(xx - 10, GROUND_Y - 2)
-      ctx.closePath()
-      ctx.fill()
-    }
-    ctx.drawImage(this.droneArt(Math.floor(time * 16) % 2, mode), xx - DRONE_W / 2, y)
+    if (sweep < 1) ctx.drawImage((this.cones[mode] ??= coneArt(LED[mode], CONE_H)), xx - 12, DRONE_Y + DRONE_H)
+    const f = Math.floor(time * 16) % 2
+    ctx.drawImage(this.light.of(this.drone[mode][f] ??= droneArt(f, LED[mode], false)), xx - DRONE_W / 2, y)
   }
 
   /** Burbuja de diálogo centrada en `x` con la base en `y`. */
@@ -124,13 +156,5 @@ export class FieldVehicles {
     if (this.bubbles.size > 64) this.bubbles.clear()
     this.bubbles.set(key, c)
     return c
-  }
-
-  private jeepArt(f: number, level: number): HTMLCanvasElement {
-    return (this.jeep[level * 2 + f] ??= fieldJeepSprite(f, level))
-  }
-
-  private droneArt(f: number, mode: DroneMode): HTMLCanvasElement {
-    return (this.drone[mode][f] ??= droneSprite(f, false, LED[mode]))
   }
 }
