@@ -5,7 +5,7 @@ import { SPECIALIST_IDS } from '../game/SpecialistSystem'
 import { SPECIES_IDS } from '../game/speciesCatalog'
 import { dinoPortrait } from './sprites/HdDinosaurs'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
-import { specialistPortrait } from './sprites/SpecialistPaperDoll'
+import { specialistPortrait } from './people/sheets'
 
 export const CARD_WIDTH = 520
 export const CARD_HEIGHT = 280
@@ -40,7 +40,7 @@ export function renderStatsCard(world: GameWorld): HTMLCanvasElement {
     const p = specialistPortrait(id, { ...m.gear, ...world.wardrobe[id] })
     ctx.fillStyle = '#24312d'
     ctx.fillRect(18 + i * 40, 58, 36, 74)
-    ctx.drawImage(p, 0, 0, 32, 32, 14 + i * 40, 64, 44, 44)
+    ctx.drawImage(p, 2, 0, 36, 40, 18 + i * 40, 66, 36, 40)
     ctx.fillStyle = '#e7e5e4'
     ctx.font = `10px ${FONT}`
     ctx.fillText(t('card.level', { level: m.level }), 36 + i * 40, 125, 34)

@@ -1,0 +1,230 @@
+import type { SpecialistId } from '../../game/SpecialistSystem'
+import { AMBER, STEEL, WHITE } from '../art/build'
+import { ramp, rgb, tone, type Painter, type Ramp } from '../art/Painter'
+import { inSkull, shine, tube, type Bones } from './Figure'
+import { BLACK, tierRamp } from './gear'
+import { goggles, headlamp } from './headwear'
+import { isOuterBiome, type BiomeId, type OuterBiomeId } from '../../game/world/biomes'
+
+/**
+ * Ropa y protección de cada bioma: el equipo se la pone solo al llegar. Botas de pescador y mascarilla en el manglar,
+ * parka con capucha en el bosque boreal, chaqueta ignífuga y visor en la caldera, turbante y gafas en las dunas,
+ * capa y arnés en el dosel, sombrero de paja con velo en las magnolias, respirador en el Pérmico, gafas de espejo en
+ * el salar y traje de buceo completo bajo el agua.
+ */
+export type Kit = 'tar_marsh' | 'frost_plateau' | 'ash_peaks' | 'dive' | OuterBiomeId
+
+export function kitOf(biome: BiomeId): Kit | null {
+  if (biome === 'coral_lagoon') return 'dive'
+  if (biome === 'geothermal_rift') return 'ash_peaks'
+  if (biome === 'tar_marsh' || biome === 'frost_plateau' || biome === 'ash_peaks' || isOuterBiome(biome)) return biome
+  return null
+}
+
+/** Color de abrigo, traje y capa de cada especialista: se les reconoce aunque vayan tapados. */
+export const COAT: Readonly<Record<SpecialistId, Ramp>> = {
+  tracker: ramp('#6fa038', 1, '#1f3a44', '#f2ffc8'),
+  vet: ramp('#35b0a4', 1, '#163e66', '#eafff6'),
+  photographer: ramp('#e09a30', 1, '#6a2430', '#fff2c0'),
+  paleontologist: ramp('#d06a38', 1, '#541a34', '#ffe6bc'),
+  ranger: ramp('#4f86c8', 1, '#1c2a60', '#ecf6ff'),
+  engineer: ramp('#2fa868', 1, '#123f4a', '#ecffd8'),
+}
+
+export const NEOPRENE = ramp('#3c4660', 1, '#141830', '#b0c4ea')
+export const WADER = ramp('#6a7440', 1, '#22303a', '#e6e8a8')
+export const FUR = ramp('#e6ddce', 0.9, '#7a6478', '#ffffff')
+export const SILVER = ramp('#a9b0ba', 1, '#3a3450', '#ffffff')
+const SCARF = ramp('#e2873c', 1, '#6a2230', '#ffeeb8')
+const SAND_CAPE = ramp('#e6cf9c', 1, '#7a5048', '#fffae0')
+const RAIN = ramp('#4f9a54', 1, '#163c44', '#e8ffc0')
+const WEB = ramp('#f07a2a', 1, '#7a2020', '#ffeab0')
+const STRAW = ramp('#e8c878', 1, '#7a4a3a', '#fffbe0')
+const PETAL = ramp('#f4a2c4', 1, '#9a3a70', '#ffffff')
+const FILTER = ramp('#8a4ac0', 1, '#2c1658', '#f4d8ff')
+const GAITER = ramp('#eef2f6', 0.9, '#6a78a8', '#ffffff')
+const SKYBAND = ramp('#2f9fe0')
+const FIRE_LENS = ramp('#f2702a', 1, '#8a1420', '#fff0a0')
+const MIRROR = ramp('#6cc4f4', 1, '#8a78d0', '#ffffff')
+const LEAF = ramp('#7dbb48', 1, '#1f4a3a', '#f4ffb8')
+
+const at = (b: Bones): readonly [number, number] => [Math.round(b.head[0]), Math.round(b.head[1])]
+
+/** Capa por la espalda, con vuelo: se abomba sobre la mochila (`pack` = px de bulto). */
+function cape(p: Painter, b: Bones, r: Ramp, len: number, sway: number, pack: number, hem?: Ramp): void {
+  const [cx, cy] = b.chest
+  p.begin()
+  for (let j = 0; j < len; j++) {
+    const k = j / len
+    const hump = Math.min(1, j / 4) * pack * (1 - Math.max(0, k - 0.55) * 0.5)
+    const left = cx - 7 - hump - k * 5 - Math.max(0, k - 0.4) * sway * 4 - Math.sin(k * 5 + sway) * 0.7
+    const right = cx + 3 - k * 4
+    for (let x = Math.floor(left); x < right; x++) {
+      const u = (x - left) / Math.max(1, right - left)
+      p.put(x, cy - 1 + j, tone(hem && j > len - 3 ? hem : r, 0.3 - u * 0.7 + Math.sin(u * 9 + k * 2) * 0.28 - k * 0.15))
+    }
+  }
+  p.end({ ink: 0.62, shadow: 0.2 })
+}
+
+/** Lo que va por detrás del cuerpo. */
+export function kitBack(p: Painter, kit: Kit, b: Bones, sway: number, pack: number): void {
+  if (kit === 'ochre_dunes') cape(p, b, SAND_CAPE, 31, sway, pack, SCARF)
+  else if (kit === 'primordial_canopy') cape(p, b, RAIN, 29, sway, pack)
+  else if (kit === 'mirror_salt') cape(p, b, GAITER, 28, sway, pack, SKYBAND)
+}
+
+/** Lo que va sobre el pecho y los hombros. */
+export function kitChest(p: Painter, kit: Kit, b: Bones, tier: number): void {
+  const x = Math.round(b.chest[0])
+  const y = Math.round(b.chest[1])
+  switch (kit) {
+    case 'primordial_canopy': {
+      // Capa sobre los hombros y arnés de escalada con mosquetón.
+      for (let i = 0; i < 12; i++) {
+        p.rect(x - 4 + i * 0.62, y + 3 + i, 2, 1, tone(WEB, 0.4 - i * 0.04))
+        p.rect(x + 6 - i * 0.5, y + 3 + i, 1, 1, tone(WEB, 0))
+      }
+      p.begin()
+      p.rect(x - 6, y + 15, 13, 2, tone(WEB, 0.3))
+      p.end({ ink: 0.5, shadow: 0.2 })
+      p.begin()
+      p.area(x + 2, y + 13, x + 6, y + 19, (i, j) => ((i === x + 3 || i === x + 4) && j > y + 13 && j < y + 18 ? null : tone(STEEL, 0.6)))
+      p.end({ ink: 0.5, shadow: 0 })
+      tube(p, [[x - 7, y + 1, 2.4], [x, y - 0.6, 2.2], [x + 6, y + 1, 2]], RAIN, { fold: 0.7 })
+      return
+    }
+    case 'ash_peaks':
+      // Cuello alto ignífugo con ribete reflectante.
+      tube(p, [[x - 5.4, y - 0.4, 2.6], [x + 5.4, y - 0.4, 2.6]], (s) => (Math.abs(s - 5) < 0.7 ? BLACK : SILVER), { l: 0.05 })
+      p.rect(x - 7, y + 9, 14, 2, tone(AMBER, 0.6))
+      p.rect(x - 7, y + 10, 14, 1, tone(AMBER, 0.95))
+      return
+    case 'permian_basin':
+      tube(p, [[x - 5.4, y, 2.2], [x + 5.4, y, 2.2]], FILTER, { l: 0.05 })
+      p.rect(x - 6, y + 3, 3, 4, tone(FILTER, 0.4))
+      p.rect(x - 5, y + 4, 1, 2, tone(AMBER, 0.9))
+      return
+    case 'mirror_salt':
+      tube(p, [[x - 7, y + 1.4, 2.4], [x, y, 2.4], [x + 6, y + 1.4, 2]], GAITER, { fold: 0.6 })
+      return
+    case 'ochre_dunes':
+      tube(p, [[x - 7, y + 1.4, 2.4], [x - 1, y + 0.6, 2.6], [x + 6, y + 1.6, 2]], SAND_CAPE, { fold: 0.8 })
+      return
+    case 'dive': {
+      // Chaleco de flotabilidad: franjas, manómetro y tubo del regulador.
+      const m = tierRamp(tier)
+      p.rect(x - 6, y + 3, 2, 12, tone(BLACK, 0.4))
+      p.rect(x + 5, y + 4, 1, 11, tone(BLACK, 0.2))
+      p.rect(x - 6, y + 8, 13, 1, tone(BLACK, 0.3))
+      p.rect(x - 6, y + 15, 13, 2, tone(m, 0.3))
+      p.begin()
+      p.rect(x - 5, y + 5, 4, 4, tone(m, 0.5))
+      p.rect(x - 4, y + 6, 2, 2, tone(WHITE, 0.8))
+      p.end({ ink: 0.5, shadow: 0.2 })
+      return
+    }
+    default:
+      return
+  }
+}
+
+/** Lo que tapa la cara o la cabeza, por encima del sombrero propio. */
+export function kitHead(p: Painter, kit: Kit, id: SpecialistId, b: Bones, tier: number, sway: number): void {
+  const [x, y] = at(b)
+  switch (kit) {
+    case 'tar_marsh':
+      // Mascarilla de campo con válvula, y linterna.
+      p.begin()
+      for (let dy = 2; dy <= 8; dy++) for (let dx = -1; dx <= 8; dx++) if (inSkull(dx * 0.92, dy * 0.92) && !(dy === 2 && dx < 2)) p.put(x + dx, y + dy, tone(GAITER, shine(dx / 9, (dy - 4) / 8) - (dy === 5 ? 0.4 : 0)))
+      p.end({ ink: 0.55, shadow: 0.2 })
+      p.line(x - 5, y + 1, x, y + 4, 1, tone(BLACK, 0.4))
+      p.rect(x + 4, y + 5, 2, 2, tone(COAT[id], 0.3))
+      headlamp(p, b, id === 'paleontologist' || id === 'ranger' ? -8 : -6, tier, 5)
+      return
+    case 'frost_plateau': {
+      // Capucha con ribete de piel alrededor de la cara.
+      p.begin()
+      for (let dy = -12; dy <= 10; dy++) for (let dx = -12; dx <= 10; dx++) {
+        if (!inSkull(dx, dy * 0.94, 3.4) || inSkull(dx - 2, dy, -0.4)) continue
+        if (dx > 2 && dy > -6) continue
+        p.put(x + dx, y + dy, tone(COAT[id], shine((dx + 1) / 12, dy / 13) + 0.05 + (Math.abs(dy - 2) < 0.6 && dx < -4 ? -0.4 : 0)))
+      }
+      p.end({ ink: 0.62, shadow: 0.24 })
+      p.begin()
+      for (let i = 0; i <= 40; i++) {
+        const a = -2.35 + (i / 40) * 4.55
+        const fx = x + 1.8 + Math.sin(a) * 7.9 * (a > 1.6 ? 0.9 : 1)
+        const fy = y + 0.6 - Math.cos(a) * 8.6
+        for (let k = 0; k < 5; k++) p.put(fx + ((k * 7 + i) % 3) - 1, fy + ((k * 5 + i * 2) % 3) - 1, tone(FUR, ((i * 7 + k * 3) % 5) * 0.22 - 0.1 - (a > 0.6 ? 0.25 : 0)))
+      }
+      p.end({ ink: 0.35, shadow: 0.3 })
+      return
+    }
+    case 'ash_peaks':
+      goggles(p, b, 0, BLACK, FIRE_LENS, BLACK, true)
+      return
+    case 'ochre_dunes':
+      // Pañuelo enrollado sobre nariz y boca, con la punta al viento.
+      tube(p, [[x - 6, y + 5, 2.6], [x - 12 - sway, y + 6 + sway * 0.5, 2.4], [x - 18 - sway * 2, y + 9 - sway, 1]], SCARF, { fold: 1 })
+      p.begin()
+      for (let dy = 2; dy <= 10; dy++) for (let dx = -7; dx <= 8; dx++) {
+        if (dy < 3 - dx * 0.12 || !inSkull(dx * 0.9, Math.min(6.6, dy * 0.75), 0.6)) continue
+        p.put(x + dx, y + dy, tone(SCARF, shine(dx / 9, (dy - 5) / 9) + ((dy * 2 + dx) % 5 === 0 ? -0.35 : 0.08)))
+      }
+      p.end({ ink: 0.58, shadow: 0.2 })
+      goggles(p, b, 0, ramp('#a8702c'), AMBER, BLACK, true)
+      return
+    case 'primordial_canopy':
+      // Hoja prendida en la cinta.
+      p.begin()
+      p.area(x - 9, y - 13, x - 3, y - 5, (i, j) => (Math.abs(i - x + 6 - (j - y + 9) * 0.3) > 2.4 - Math.abs(j - y + 9) * 0.45 ? null : tone(LEAF, i < x - 6 ? 0.6 : 0)))
+      p.end({ ink: 0.55, shadow: 0.2 })
+      return
+    case 'magnolia_vale': {
+      // Pamela de paja con cinta, una magnolia prendida y velo contra el polen.
+      for (let dy = -4; dy <= 8; dy++) for (let dx = -8; dx <= 9; dx++) if (inSkull(dx * 0.86, dy * 0.8, 0.6)) p.put(x + dx, y + dy, rgb('#fff4fa'), (dx + dy) % 3 === 0 ? 0.42 : 0.16)
+      p.begin()
+      for (let dy = -13; dy <= -4; dy++) for (let dx = -7; dx <= 8; dx++) {
+        const w = Math.min(7, 4 + (dy + 13) * 1.6)
+        if (Math.abs(dx - 0.5) > w) continue
+        p.put(x + dx, y + dy, dy >= -6 ? tone(PETAL, 0.1 - dx * 0.06) : tone(STRAW, shine(dx / 8, (dy + 6) / 10) + 0.15 + ((dx + dy * 2) % 3 === 0 ? -0.25 : 0)))
+      }
+      p.end({ ink: 0.6, shadow: 0.24 })
+      p.begin()
+      for (let dx = -14; dx <= 15; dx++) {
+        const u = (dx - 0.5) / 14.5
+        const c = -4 + u * u * 2.2
+        for (let k = 0; k < 3; k++) p.put(x + dx, y + Math.round(c) + k - 1, tone(STRAW, (k === 0 ? 0.7 : k === 1 ? 0.15 : -0.6) + (dx % 3 === 0 ? -0.2 : 0)))
+      }
+      p.end({ ink: 0.6, shadow: 0.45 })
+      p.begin()
+      for (const [dx, dy, l] of [[-1, 0, 0.3], [1, 0, 0.1], [0, -1, 0.9], [0, 1, -0.1], [-1, -1, 0.6], [1, -1, 0.5], [-2, 0, 0.2], [2, 0, 0], [0, -2, 0.8], [-1, 1, 0], [1, 1, -0.2]] as const) p.put(x - 3 + dx, y - 7 + dy, tone(PETAL, l + 0.3))
+      p.end({ ink: 0.45, shadow: 0.2 })
+      p.put(x - 3, y - 7, tone(AMBER, 0.8))
+      return
+    }
+    case 'permian_basin':
+      // Respirador de doble filtro y visor panorámico.
+      goggles(p, b, 0, BLACK, AMBER, BLACK, true)
+      p.begin()
+      for (let dy = 3; dy <= 8; dy++) for (let dx = 0; dx <= 8; dx++) if (inSkull(dx * 0.9, dy * 0.9)) p.put(x + dx, y + dy, tone(BLACK, 0.5 - (dy - 3) * 0.14))
+      p.end({ ink: 0.55, shadow: 0.2 })
+      for (const dx of [0, 7]) {
+        p.begin()
+        p.area(x + dx - 2, y + 4, x + dx + 3, y + 9, (i, j) => (Math.hypot(i - x - dx, j - y - 6.2) > 2.6 ? null : tone(FILTER, 0.5 - (j - y - 4) * 0.2)))
+        p.end({ ink: 0.55, shadow: 0.2 })
+      }
+      p.line(x - 6, y + 1, x - 2, y + 5, 1, tone(BLACK, 0.3))
+      return
+    case 'mirror_salt':
+      p.begin()
+      for (let dy = 3; dy <= 10; dy++) for (let dx = -7; dx <= 8; dx++) if (inSkull(dx * 0.92, Math.min(6.6, dy * 0.75), 0.4) && dy >= 4 - dx * 0.12) p.put(x + dx, y + dy, tone(dy === 6 ? SKYBAND : GAITER, shine(dx / 9, (dy - 5) / 9) + 0.1))
+      p.end({ ink: 0.55, shadow: 0.2 })
+      goggles(p, b, 0, WHITE, MIRROR, SKYBAND, true)
+      return
+    default:
+      return
+  }
+}
+

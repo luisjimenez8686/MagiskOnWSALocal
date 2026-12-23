@@ -1,7 +1,7 @@
 import { t, type TranslationKey } from '../../i18n'
 import { PALETTE_COUNT, TOTAL_PALETTES } from '../../game/progression/Wardrobe'
 import { SYNERGIES, synergyLevel, type SynergyId } from '../../game/progression/Synergy'
-import { PALETTES } from '../../render/sprites/SpecialistPaperDoll'
+import { PALETTES } from '../../render/people/specialists'
 import { ENERGY, SPECIALIST } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import {

@@ -7,7 +7,7 @@ import type { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import type { BakedSheet } from './sprites/sheet'
-import type { SpecialistPaperDollCache } from './sprites/SpecialistPaperDollCache'
+import type { SpecialistSheets } from './people/SpecialistSheets'
 
 /** (F6·47) «Postal del Santuario»: 600x340, la escena del parque a x2 con marco, sello y datos. */
 export const POSTCARD_WIDTH = 600
@@ -51,7 +51,7 @@ function star(ctx: CanvasRenderingContext2D, x: number, y: number, on: boolean):
 }
 
 /** Se genera solo al exportar (no por frame). */
-export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: SpecialistPaperDollCache): HTMLCanvasElement {
+export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: SpecialistSheets): HTMLCanvasElement {
   const scene = createCanvas(SCENE_W, SCENE_H)
   const sc = ctx2d(scene)
   sc.imageSmoothingEnabled = false
@@ -64,8 +64,9 @@ export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: Spec
     frame(sc, sheet, 'idle', 120 + i * 70, GROUND + 4, i % 2 === 1)
   })
   SPECIALIST_IDS.forEach((id, i) => {
-    const sheet = dolls.sheetFor(id, w.team.member(id), w.wardrobe[id])
-    frame(sc, sheet, 'cheer', 30 + i * 38, GROUND + 14, false)
+    dolls.frame()
+    const sheet = dolls.sheetFor(id, w.team.member(id), w.wardrobe[id], null)
+    frame(sc, sheet, 'cheer', 34 + i * 40, GROUND + 17, false)
   })
 
   const canvas = createCanvas(POSTCARD_WIDTH, POSTCARD_HEIGHT)

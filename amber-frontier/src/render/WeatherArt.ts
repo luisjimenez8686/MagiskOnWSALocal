@@ -1,4 +1,3 @@
-import { GAME_HEIGHT, SKY_FADE } from '../game/config'
 import { bayer, clamp, mix, Painter, ramp, rgb, tone, type RGB } from './art/Painter'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
@@ -139,4 +138,3 @@ export function torchBeam(c: string): HTMLCanvasElement {
   })
 }
 
-export const VEIL_H = GAME_HEIGHT - SKY_FADE

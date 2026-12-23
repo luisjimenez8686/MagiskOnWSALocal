@@ -27,11 +27,10 @@ import { variantSheet } from './sprites/DinoVariants'
 import { fill, oval } from './sprites/hdDraw'
 import { dinoEggColor } from './sprites/HdDinosaurs'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
-import type { SpecialistPaperDollCache } from './sprites/SpecialistPaperDollCache'
+import { SOLE } from './people/Figure'
+import { strideFrame } from './people/moves'
+import type { SpecialistSheets } from './people/SpecialistSheets'
 
-/** Pie del especialista en su celda y centro de su cabeza (para el casco de buceo). */
-const SPEC_FOOT = 61
-const HELMET_HEAD_Y = 20
 const MAX_DINO_H = 98
 /** Planos de pisada: los animales al fondo, después el Rover y, delante de él, las personas. */
 const PAWS = GROUND_Y + 2
@@ -105,7 +104,7 @@ export class SafariRenderer {
   private labelText = ''
   private labelW = 0
 
-  draw(ctx: CanvasRenderingContext2D, w: GameWorld, dolls: SpecialistPaperDollCache, phase: DayPhase, bubbleHeart: HTMLCanvasElement, helmet: HTMLCanvasElement, sanct: SanctuaryRenderer): void {
+  draw(ctx: CanvasRenderingContext2D, w: GameWorld, dolls: SpecialistSheets, phase: DayPhase, bubbleHeart: HTMLCanvasElement, sanct: SanctuaryRenderer): void {
     const s = w.safari
     this.w = w
     this.phase = phase
@@ -137,7 +136,7 @@ export class SafariRenderer {
         this.panorama(ctx, w, panoTop)
       } else if (z === 2) {
         this.vehicle(ctx, w, dolls)
-        this.team(ctx, w, dolls, helmet)
+        this.team(ctx, w, dolls)
       }
     }
     this.label(ctx, s)
@@ -483,7 +482,7 @@ export class SafariRenderer {
 
   // ---------------------------------------------------------------- vehículo y equipo
 
-  private vehicle(ctx: CanvasRenderingContext2D, w: GameWorld, dolls: SpecialistPaperDollCache): void {
+  private vehicle(ctx: CanvasRenderingContext2D, w: GameWorld, dolls: SpecialistSheets): void {
     const s = w.safari
     const night = this.phase === 'night'
     const sub = this.aquaticAt(s, s.roverX)
@@ -500,7 +499,7 @@ export class SafariRenderer {
     ctx.clip()
     for (let i = s.members.length - 1; i >= 0; i--) {
       const m = s.members[i]
-      if (m?.inRover) this.doll(ctx, dolls.sheetFor(m.id, w.team.member(m.id), w.wardrobe[m.id]), 'idle', Math.floor(w.time * 2 + i), left + (SEATS[SEATS.length - 1 - i] ?? 36) + 2, door + 30 - SPEC_FOOT - 3, false)
+      if (m?.inRover) this.doll(ctx, dolls.sheetFor(m.id, w.team.member(m.id), w.wardrobe[m.id], null), 'ride', Math.floor(w.time * 1.2 + i * 1.7), left + (SEATS[SEATS.length - 1 - i] ?? 36) + 2, door + 28 - SOLE, false)
     }
     ctx.restore()
     if (sub) {
@@ -538,7 +537,7 @@ export class SafariRenderer {
     }
   }
 
-  private team(ctx: CanvasRenderingContext2D, w: GameWorld, dolls: SpecialistPaperDollCache, helmet: HTMLCanvasElement): void {
+  private team(ctx: CanvasRenderingContext2D, w: GameWorld, dolls: SpecialistSheets): void {
     const s = w.safari
     for (let i = 0; i < s.members.length; i++) {
       const m = s.members[i]
@@ -547,11 +546,10 @@ export class SafariRenderer {
       const anim = m.walking ? 'walk' : m.working ? 'work' : 'idle'
       const wet = this.aquaticAt(s, m.x)
       if (!wet) oval(ctx, x, FEET, 11, 2, '#00000038')
-      this.doll(ctx, dolls.sheetFor(m.id, w.team.member(m.id), w.wardrobe[m.id]), anim, Math.floor(w.time * (anim === 'walk' ? 8 : anim === 'work' ? 6 : 3) + i), x, FEET - SPEC_FOOT, m.dir === -1)
+      this.doll(ctx, dolls.sheetFor(m.id, w.team.member(m.id), w.wardrobe[m.id], wet ? 'dive' : null), anim, anim === 'walk' ? strideFrame(m.x * m.dir) : Math.floor(w.time * (anim === 'work' ? 6 : 3) + i * 3), x, FEET - SOLE, m.dir === -1)
       if (wet) {
-        // Traje de buceo: casco y burbujas.
-        const hy = FEET - SPEC_FOOT + HELMET_HEAD_Y
-        ctx.drawImage(helmet, Math.round(x - helmet.width / 2), Math.round(hy - helmet.height / 2))
+        // Burbujas del regulador.
+        const hy = FEET - 57
         for (let b = 0; b < 3; b++) {
           const u = (w.time * 0.9 + b * 0.37 + i * 0.21) % 1
           fill(ctx, Math.round(x + 6 + Math.sin(w.time * 3 + b * 2 + i) * 2), Math.round(hy - 18 - u * 26), b === 0 ? 2 : 1, b === 0 ? 2 : 1, 'rgba(224,242,254,0.85)')
@@ -559,7 +557,7 @@ export class SafariRenderer {
       }
       if (!m.working) continue
       const st = s.dinos[m.target]?.station ?? -1
-      this.badge(ctx, st >= 2 ? 'museum' : st >= 0 ? 'lab' : TASK_OF[m.id], x, FEET - SPEC_FOOT - 1 - Math.floor(w.time * 3) % 2)
+      this.badge(ctx, st >= 2 ? 'museum' : st >= 0 ? 'lab' : TASK_OF[m.id], x, FEET - 76 - Math.floor(w.time * 3) % 2)
     }
   }
 

@@ -2,6 +2,7 @@ import { GROUND_Y, TURRET } from '../game/config'
 import type { Shot, ShotKind } from '../game/combat/Combat'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIALIST_IDS } from '../game/SpecialistSystem'
+import { MUZZLE } from './people/moves'
 import { fill, ooval, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 
@@ -31,8 +32,8 @@ export class ProjectilePool {
       const slot = order.indexOf(id)
       // (L4·12) Los pulsos de la torreta salen de su bocina.
       const turret = s.kind === 'turret_pulse'
-      const x0 = turret ? w.specialistX(0) + TURRET.ahead + 14 : w.specialistX(slot < 0 ? 0 : slot) + 10
-      const y0 = GROUND_Y - (turret ? 27 : 30)
+      const x0 = turret ? w.specialistX(0) + TURRET.ahead + 14 : w.specialistX(slot < 0 ? 0 : slot) + MUZZLE[id][0]
+      const y0 = GROUND_Y + (turret ? -27 : MUZZLE[id][1])
       this.drawShot(ctx, s, x0, y0, s.to - 18, targetY)
     }
   }
