@@ -290,50 +290,103 @@ section('Banda sonora y paisaje sonoro')
 
   // Partitura: compases exactos y una melodía que nunca roza con su acorde.
   for (const scene of m.MUSIC_SCENES) {
-    const th = m.THEMES[scene]
+    const th = m.THEMES[scene], drive = m.driveOf(scene)
     const bad = []
-    for (const part of [th.a, th.b]) {
+    for (const [part, beats] of [[th.a, th.beats], [th.b, th.beats], ...(drive ? [[drive.c, drive.beats], [drive.d, drive.beats], [drive.e, drive.beats]] : [])]) {
       const sec = m.parseSection(part)
       if (sec.chords.length !== 8 || sec.bars.length !== 8) bad.push('no son 8 compases')
       part.melody.split('|').forEach((bar, i) => {
         const sum = bar.trim().split(/\s+/).reduce((a, x) => a + Number(x.split('/')[1]), 0)
-        if (sum !== th.beats) bad.push(`compás ${i + 1} suma ${sum}`)
+        if (sum !== beats) bad.push(`compás ${i + 1} suma ${sum}`)
       })
-      sec.bars.forEach((bar, i) => bar.forEach((n) => {
-        const pc = n.midi % 12, tones = sec.chords[i].tones
-        if (!tones.includes(pc) && tones.some((x) => (pc - x + 12) % 12 === 1)) bad.push(`roce en el compás ${i + 1}`)
-      }))
+      const flat = sec.bars.flatMap((bar, i) => bar.map((n) => ({ ...n, i })))
+      flat.forEach((n, k) => {
+        const pc = n.midi % 12, tones = sec.chords[n.i].tones, next = flat[k + 1]
+        // Medio tono contra el acorde solo como nota de paso: breve, fuera del primer pulso y resuelta por grado.
+        const passing = n.beat > 0 && n.length <= 0.5 && next && Math.abs(next.midi - n.midi) <= 2
+        if (!tones.includes(pc) && !passing && tones.some((x) => (pc - x + 12) % 12 === 1)) bad.push(`roce en el compás ${n.i + 1}`)
+      })
+    }
+    // Rejillas: cada una reparte el compás en partes que caen a tempo (4/4 en 8 o 16; 3/4 y 6/8 en 6 o 12).
+    for (const g of [drive, th.groove]) for (const row of g ? [g.bass, g.hot, ...g.lines.map((l) => l.hits)] : []) for (const grid of row ? m.parseGrid(row) : []) {
+      if (!((g === drive ? drive.beats : th.beats) === 4 ? [8, 16] : [6, 12]).includes(grid.size)) bad.push(`rejilla de ${grid.size}: ${row}`)
     }
     check(`${scene}: compases exactos y melodía sin roces`, bad.length === 0, bad.join(', '))
   }
-  check('ocho piezas distintas', new Set(m.MUSIC_SCENES.map((s) => m.THEMES[s].a.melody)).size === 8)
+  check('quince piezas, todas distintas', m.MUSIC_SCENES.length === 15 && new Set(m.MUSIC_SCENES.map((s) => m.THEMES[s].a.melody)).size === 15)
+  const biomes = Object.keys(m.BIOMES)
+  const mine = biomes.map((b) => m.sceneFor(null, b))
+  check('cada isla tiene su propia pieza, con aventura, tensión y Jefe', new Set(mine).size === biomes.length && mine.every((s) => m.driveOf(s)))
+  const faces = mine.flatMap((s) => { const d = m.driveOf(s); return [d.c.melody, d.d.melody, d.e.melody] })
+  check('36 temas de acción distintos', new Set(faces).size === biomes.length * 3)
+  check('cada isla con su ritmo', new Set(mine.map((s) => JSON.stringify(m.driveOf(s).lines))).size === biomes.length)
+  check('el agua es un vals (3/4): la laguna y el Oceanario', m.THEMES.lagoon.beats === 3 && m.driveOf('lagoon').beats === 3 && m.THEMES.oceanarium.beats === 3)
+  check('la acción lleva pulso: siempre más viva que la calma', mine.every((s) => {
+    const th = m.THEMES[s], d = m.driveOf(s), pulse = (bpm, beats) => bpm / (beats === 6 ? 3 : 1)
+    return pulse(d.bpm, d.beats) >= 76 && pulse(d.bpm, d.beats) > pulse(th.bpm, th.beats) * 1.25
+  }))
+  check('rincones del santuario', m.sceneFor('park', 'coral_lagoon') === 'sanctuary' && m.sceneFor('oceanarium', 'ash_peaks') === 'oceanarium' && m.sceneFor('safari', 'ash_peaks') === 'safari')
 
   // Arreglo: registro, orden y densidad según el estado del juego.
   const density = {}
-  let inside = true, clean = true, restsCalm = 0, restsBoss = 0, drumsOut = 0, drumsIn = 0
-  for (const scene of m.MUSIC_SCENES) for (const mood of ['focus', 'calm', 'field', 'boss']) {
+  const wild = new Set(['drum', 'snare', 'conga', 'tick', 'cymbal', 'horn', 'stacc'])
+  let inside = true, clean = true, restsCalm = 0, restsAction = 0, drumsCalm = 0
+  const fault = []
+  const cases = [['focus', 0], ['calm', 0], ['field', 0.12], ['field', 0.7], ['boss', 0.88], ['boss', 1]]
+  for (const scene of m.MUSIC_SCENES) for (const [mood, tension] of cases) {
+    if (!m.driveOf(scene) && mood !== 'focus' && mood !== 'calm') continue
     const c = new m.Composer(rngOf(3), scene)
+    const action = mood === 'field' || mood === 'boss'
     let notes = 0, seconds = 0
-    for (let bar = 0; bar < 160; bar++) {
-      const plan = c.next(mood, bar % 2 === 1)
+    for (let bar = 0; bar < 120; bar++) {
+      const plan = c.next(mood, bar % 2 === 1, tension)
       seconds += plan.beats * plan.beatSeconds
       notes += plan.notes.filter((n) => n.voice !== 'strings' && n.voice !== 'choir').length
-      if (plan.kind === 'rest') mood === 'boss' ? restsBoss++ : restsCalm++
+      if (plan.kind === 'rest') action ? restsAction++ : restsCalm++
       for (const n of plan.notes) {
-        inside &&= Number.isFinite(n.midi) && n.midi >= m.SCORE.minMidi && n.midi <= m.SCORE.maxMidi && n.beat >= 0 && n.beat < plan.beats && n.length > 0 && n.velocity > 0 && n.velocity <= 1 && Math.abs(n.shift) < 0.5
-        if (n.voice === 'drum' || n.voice === 'tick') mood === 'boss' ? drumsIn++ : drumsOut++
+        const ok = Number.isFinite(n.midi) && n.midi >= m.SCORE.minMidi && n.midi <= m.SCORE.maxMidi && n.beat >= 0 && n.beat < plan.beats && n.length > 0 && n.velocity > 0 && n.velocity <= 1 && Math.abs(n.shift) < 0.5
+        if (!ok && fault.length < 4) fault.push(`${scene}/${mood}: ${JSON.stringify(n)}`)
+        inside &&= ok
+        if (!action && scene !== 'safari' && wild.has(n.voice)) drumsCalm++
       }
       const chord = m.parseChord(plan.chord)
       const v = m.voiceLead(chord.tones, [54, 57, 62, 66])
       clean &&= v.length === chord.tones.length && v.every((x, i) => i === 0 || x - v[i - 1] >= 2)
     }
-    density[mood] = (density[mood] ?? 0) + notes / seconds
+    const key = `${mood}${tension}`
+    ;(density[key] ??= {})[scene] = notes / seconds
   }
-  check('todas las notas dentro del registro y del compás', inside)
+  check('todas las notas dentro del registro y del compás', inside, fault.join('; '))
   check('los acordes nunca juntan semitonos', clean)
-  check('la calma respira (hay silencios) y el Jefe no se detiene', restsCalm > 0 && restsBoss === 0)
-  check('tambores solo ante el Jefe', drumsIn > 0 && drumsOut === 0)
-  check('Pomodoro < Parque < expedición < Jefe en número de notas', density.focus < density.calm && density.calm < density.field && density.field < density.boss, JSON.stringify(density))
+  check('la calma respira (hay silencios) y la acción no se detiene', restsCalm > 0 && restsAction === 0)
+  check('en calma no hay tambores ni metales', drumsCalm === 0)
+  const rises = m.MUSIC_SCENES.filter((s) => {
+    const d = cases.map(([a, b]) => density[`${a}${b}`][s]).filter((x) => x !== undefined)
+    // El Jefe alterna avisos y respiros: basta con que no afloje.
+    return !d.every((x, i) => i === 0 || x > d[i - 1] * (i >= 4 ? 0.95 : 1))
+  })
+  check('en cada pieza, más tensión = más banda (Pomodoro < calma < paseo < apuro < Jefe)', rises.length === 0, rises.join(', '))
+  {
+    // La orquesta entra por capas y el Jefe se anuncia.
+    const heard = (scene, mood, tension) => { const c = new m.Composer(rngOf(5), scene), set = new Set(); for (let i = 0; i < 40; i++) for (const n of c.next(mood, false, tension).notes) set.add(n.voice); return set }
+    const thin = [], grow = []
+    for (const s of mine) {
+      const [lo, mid, hi] = [heard(s, 'field', 0.1), heard(s, 'field', 0.45), heard(s, 'field', 0.75)]
+      if (['snare', 'drum', 'horn'].filter((v) => lo.has(v) && v !== m.driveOf(s).lead[0]).length > 1) thin.push(s)
+      if (!(lo.size < mid.size && mid.size < hi.size)) grow.push(`${s} ${lo.size}/${mid.size}/${hi.size}`)
+    }
+    check('con el camino despejado toca poca gente', thin.length === 0, thin.join(', '))
+    check('cada oleada suma instrumentos', grow.length === 0, grow.join(', '))
+    const c = new m.Composer(rngOf(9), 'ember')
+    for (let i = 0; i < 9; i++) c.next('field', false, 0.6)
+    const alarm = c.next('boss', false, 0.86)
+    check('el Jefe entra con su aviso en el compás siguiente', alarm.kind === 'alarm' && alarm.notes.some((n) => n.voice === 'cymbal'))
+    const chords = []
+    for (let i = 0; i < 34; i++) chords.push(c.next('boss', false, 0.86).chord)
+    const boss = m.driveOf('ember').e.chords.split(' ')
+    check('su tema suena entero tras el aviso', boss.every((x, i) => chords[1 + i] === x))
+    check('de vuelta al camino, vuelve la aventura', c.next('field', false, 0.2).kind === 'intro')
+  }
 
   const ms = new m.MusicSystem(rngOf(1))
   const at = (o, now = 0) => ms.moodFor({ park: false, boss: false, peaceful: false, focus: false, ...o }, now)
@@ -342,6 +395,26 @@ section('Banda sonora y paisaje sonoro')
   check('la música del Jefe no se eterniza', at({ boss: true }, 100) === 'boss' && at({ boss: true }, 10 + m.MUSIC.bossSeconds + 1) === 'field')
   ms.applyPrefs({ ...ms.prefs, musicDynamic: false })
   check('se puede dejar siempre serena', at({ boss: true }) === 'calm')
+
+  {
+    // Tensión: crece con cada oleada, el Jefe manda y el alivio llega despacio.
+    const pulse = (o = {}) => ({ stage: 1, waves: 6, fighting: true, elite: false, event: false, squadHp: 1, boss: false, bossHp: 1, unleashed: false, destination: false, ...o })
+    const climb = [1, 2, 3, 4, 5].map((stage) => m.tensionOf(pulse({ stage })))
+    check('la tensión sube oleada a oleada', climb.every((x, i) => i === 0 || x > climb[i - 1]) && climb[0] <= 0.25 && climb[4] >= m.SCORE.tense)
+    check('Élites, eventos y heridas aprietan; caminar afloja', m.tensionOf(pulse({ elite: true })) > climb[0] && m.tensionOf(pulse({ event: true })) > climb[0] && m.tensionOf(pulse({ squadHp: 0.2 })) > climb[0] && m.tensionOf(pulse({ fighting: false })) < climb[0])
+    check('el Jefe es lo más tenso y su último aliento, el máximo', m.tensionOf(pulse({ stage: 6, boss: true })) > m.tensionOf(pulse({ stage: 5, elite: true, event: true, squadHp: 0.1 })) && m.tensionOf(pulse({ stage: 6, boss: true, bossHp: 0.3 })) === 1)
+    check('al explorar el destino, calma', m.tensionOf(pulse({ stage: 6, boss: true, destination: true })) < 0.1)
+    const mt = new m.MusicSystem(rngOf(1))
+    let t = 0
+    const run = (o, seconds) => { for (let i = 0; i < seconds * 5; i++) mt.feel(pulse(o), (t += 0.2)); return mt.tension }
+    run({}, 30)
+    const up = run({ stage: 6, boss: true }, 3), down = run({ destination: true }, 3)
+    check('sube en segundos y se relaja poco a poco', up > 0.75 && down > 0.5 && run({ destination: true }, 40) < 0.1, `${up.toFixed(2)} ${down.toFixed(2)}`)
+    // El paseo del Parque no cambia de canción al pasar de largo.
+    const mk = new m.MusicSystem(rngOf(1))
+    mk.settle('park', 'fern_valley', 0)
+    check('la pieza del Oceanario espera a que la cámara se quede', mk.settle('oceanarium', 'fern_valley', 1) === 'sanctuary' && mk.settle('oceanarium', 'fern_valley', 3) === 'sanctuary' && mk.settle('oceanarium', 'fern_valley', 1 + m.MUSIC.settleSeconds) === 'oceanarium' && mk.settle(null, 'coral_lagoon', 7) === 'lagoon')
+  }
 
   // Instrumentos: afinados, sin chasquidos, sin saturar y sin ruido.
   const wrong = []
@@ -353,7 +426,7 @@ section('Banda sonora y paisaje sonoro')
     if (peak > 1 || peak < 0.05) wrong.push(`${voice} ${zone} pico ${peak}`)
     if (!s.loop && Math.abs(x[0]) + Math.abs(x.at(-1)) > 0.002) wrong.push(`${voice} ${zone} chasquea`)
     if (s.loop && Math.abs(x[0] - x.at(-1)) > 0.05) wrong.push(`${voice} ${zone} se nota el bucle`)
-    if (voice === 'drum' || voice === 'tick') continue
+    if (m.UNPITCHED.has(voice)) continue
     const n = 32768, p = power(x, n, 1600), hz = m.BAKE_RATE / n, f0 = m.midiToFreq(zone)
     let k = Math.round((f0 * 0.965) / hz)
     for (let i = k; i <= (f0 * 1.035) / hz; i++) if (p[i] > p[k]) k = i

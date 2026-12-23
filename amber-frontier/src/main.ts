@@ -6,7 +6,6 @@ import { MusicPlayer } from './audio/MusicPlayer'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
 import { GameLoop } from './engine/GameLoop'
 import { MusicSystem, trackNameFromPath, type MusicTrack } from './game/audio/MusicSystem'
-import { sceneFor } from './game/audio/Themes'
 import { BATTERY_FPS, GAME_HEIGHT, HIDDEN_TICK_MS, SAVE, TARGET_FPS } from './game/config'
 import type { GameEvent as FxEvent } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
@@ -463,12 +462,11 @@ function tickAudio(): void {
   music.applyPrefs(s)
   music.syncPomodoro(world.pomodoro.state)
   const inPark = world.mode === 'park'
-  music.scene = sceneFor(inPark, world.expedition.biome)
-  musicPlayer.scene = music.scene
-  musicPlayer.mood = music.moodFor(
-    { park: inPark, boss: world.expedition.isBossWave, peaceful: isCalm(s), focus: world.pomodoro.state === 'focus' },
-    performance.now() / 1000,
-  )
+  const now = performance.now() / 1000
+  const corner = !inPark ? null : s.parkView === 'safari' ? 'safari' : world.park.place === 'lagoon' ? 'oceanarium' : 'park'
+  musicPlayer.scene = music.settle(corner, world.expedition.biome, now)
+  musicPlayer.mood = music.moodFor({ park: inPark, boss: world.expedition.isBossWave, peaceful: isCalm(s), focus: world.pomodoro.state === 'focus' }, now)
+  musicPlayer.tension = music.feel(world.expedition.pulse, now)
   musicPlayer.sync(music, world.dayNight.isNight, isQuiet(s) || paused)
   soundscape.update({
     biome: world.mode === 'park' ? 'park' : world.expedition.biome,

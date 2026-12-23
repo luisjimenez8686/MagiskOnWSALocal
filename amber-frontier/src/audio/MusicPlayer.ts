@@ -52,6 +52,8 @@ export class MusicPlayer {
   scene: MusicScene = 'sanctuary'
   /** Lo que pasa en el juego: la música lo nota en el siguiente compás. */
   mood: Mood = 'calm'
+  /** Tensión del combate (0–1): decide cuántos instrumentos tocan. */
+  tension = 0
 
   private audio: HTMLAudioElement | null = null
   private audioNode: MediaElementAudioSourceNode | null = null
@@ -205,10 +207,15 @@ export class MusicPlayer {
     this.schedule()
   }
 
+  /** ¿Suena la cara de acción de la pieza? */
+  private get action(): boolean {
+    return this.mood === 'field' || this.mood === 'boss'
+  }
+
   private openVoice(ctx: AudioContext, fade: number): SceneVoice | null {
     const { bus, room } = this
     if (!bus || !room) return null
-    this.bank?.prepare(this.scene)
+    this.bank?.prepare(this.scene, this.action)
     const now = ctx.currentTime
     const open = (to: AudioNode): GainNode => {
       const g = ctx.createGain()
@@ -234,15 +241,15 @@ export class MusicPlayer {
   private schedule(): void {
     const { ctx, voice: v, bank } = this
     if (!ctx || !v || !bank) return
-    bank.step()
-    if (!bank.ready(v.composer.scene)) {
+    bank.prepare(v.composer.scene, this.action)
+    if (!bank.ready(v.composer.scene, this.action)) {
       v.nextBarTime = Math.max(v.nextBarTime, ctx.currentTime + 0.2)
       return
     }
     // Tras una suspensión larga (equipo dormido) no se recupera lo perdido: se sigue desde ahora.
     if (v.nextBarTime < ctx.currentTime - 0.5) v.nextBarTime = ctx.currentTime + 0.1
     while (v.nextBarTime < ctx.currentTime + LOOKAHEAD) {
-      const bar = v.composer.next(this.mood, this.night)
+      const bar = v.composer.next(this.mood, this.night, this.tension)
       for (const n of bar.notes) this.play(ctx, v, n, v.nextBarTime, bar.beatSeconds)
       v.nextBarTime += bar.beats * bar.beatSeconds
     }
@@ -273,6 +280,7 @@ export class MusicPlayer {
     if (!bank) return
     const spec = INSTRUMENTS[n.voice]
     const s = bank.note(n.voice, n.midi)
+    if (!s) return
     const at = Math.max(ctx.currentTime + 0.01, barTime + n.beat * beat + n.shift)
     const end = at + Math.max(0.12, n.length * beat)
     const level = Math.pow(n.velocity, 1.35)
@@ -313,7 +321,7 @@ export class MusicPlayer {
   /** Guiño musical en el acorde que suena: Jefe calmado o isla completada. */
   flourish(): void {
     const { ctx, voice: v } = this
-    if (!ctx || !v || this.active !== 'generative' || !this.bank?.ready(v.composer.scene)) return
+    if (!ctx || !v || this.active !== 'generative' || !this.bank?.ready(v.composer.scene, this.action)) return
     for (const n of v.composer.flourish()) this.play(ctx, v, n, ctx.currentTime + 0.05, 0.8)
   }
 
@@ -394,7 +402,8 @@ export class MusicPlayer {
     out.gain.value = 0.55 * Math.max(0.3, music.prefs.musicVolume)
     out.connect(ctx.destination)
     CADENCE.forEach((midi, i) => {
-      const s = bank.note('celesta', midi)
+      const s = bank.note('celesta', midi, true)
+      if (!s) return
       const src = ctx.createBufferSource()
       src.buffer = s.buffer
       src.playbackRate.value = s.rate

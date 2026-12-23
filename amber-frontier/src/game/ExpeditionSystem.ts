@@ -1,3 +1,4 @@
+import type { CombatPulse } from './audio/MusicSystem'
 import { Crossroads } from './world/Crossroads'
 import { ADVANCE, ANCESTRAL, BAIT, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_SUPPLIES, HIT_FLASH, PERFECT_CALM, QUICK_USE, REPUTATION, STANCE, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION } from './config'
 import { affinityMult, affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
@@ -507,6 +508,23 @@ export class ExpeditionSystem {
 
   get isBossWave(): boolean {
     return this.state.stage >= COMBAT.waves
+  }
+
+  private readonly pulseNow: CombatPulse = { stage: 1, waves: COMBAT.waves, fighting: false, elite: false, event: false, squadHp: 1, boss: false, bossHp: 1, unleashed: false, destination: false }
+  /** Cómo de apretada está la cosa, para la música (objeto reutilizado). */
+  get pulse(): Readonly<CombatPulse> {
+    const p = this.pulseNow
+    const e = this.event
+    p.stage = this.state.stage
+    p.fighting = e.active && !this.walking
+    p.elite = p.fighting && e.elite
+    p.event = this.waveEvent !== null || this.duo || this.feverT > 0
+    p.squadHp = this.squad.hp / Math.max(1, this.squad.stats.maxHp)
+    p.boss = this.isBossWave
+    p.bossHp = e.boss ? e.hp / Math.max(1, e.maxHp) : 1
+    p.unleashed = e.boss && e.unleashed
+    p.destination = this.destOutT > 0 && this.destPrevDone
+    return p
   }
 
   resize(width: number): void {

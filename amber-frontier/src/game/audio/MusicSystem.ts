@@ -2,7 +2,8 @@ import { t } from '../../i18n'
 import type { PomodoroState } from '../PomodoroSystem'
 import type { Rng } from '../types'
 import type { Mood } from './Score'
-import type { MusicScene } from './Themes'
+import type { BiomeId } from '../world/biomes'
+import { sceneFor, type MusicScene, type ParkCorner } from './Themes'
 
 /**
  * Estado del reproductor de música (lógica pura, separada de los efectos de sonido).
@@ -22,6 +23,12 @@ export const MUSIC = {
   duckRatio: 0.35,
   /** La música del Jefe no se eterniza: pasado este rato vuelve la de la expedición (s). */
   bossSeconds: 150,
+  /** Lo que tarda la tensión en subir, en dispararse ante el Jefe y en relajarse (s). */
+  tenseSeconds: 3.5,
+  bossTenseSeconds: 1.2,
+  relaxSeconds: 9,
+  /** Rato que hay que quedarse en un rincón del Parque para que cambie la pieza (s). */
+  settleSeconds: 5,
   /** Archivos aceptados. */
   extensions: ['mp3', 'ogg', 'wav'] as const,
   maxCustomTracks: 40,
@@ -55,6 +62,38 @@ export interface MoodInput {
   boss: boolean
   peaceful: boolean
   focus: boolean
+}
+
+/** Lo que aprieta (o no) en la expedición. */
+export interface CombatPulse {
+  /** Oleada 1–`waves`; la última es el Jefe Apex. */
+  stage: number
+  waves: number
+  /** Dinosaurio delante. Si no, la escuadra camina, recoge o descansa. */
+  fighting: boolean
+  elite: boolean
+  /** Estampida, emboscada, dúo o fiebre. */
+  event: boolean
+  /** Salud de la escuadra y del Jefe (0–1). */
+  squadHp: number
+  boss: boolean
+  bossHp: number
+  unleashed: boolean
+  /** Explorando el destino: ya pasó lo peor. */
+  destination: boolean
+}
+
+/** Tensión que pide la escena, de 0 (paseo) a 1 (último aliento del Jefe Apex). Crece oleada a oleada. */
+export function tensionOf(c: CombatPulse): number {
+  if (c.destination) return 0.08
+  if (c.boss) return c.unleashed || c.bossHp < 0.35 ? 1 : 0.86
+  const climb = Math.min(1, Math.max(0, (c.stage - 1) / Math.max(1, c.waves - 2)))
+  let t = 0.22 + 0.46 * climb
+  if (!c.fighting) t -= 0.08
+  if (c.elite) t += 0.12
+  if (c.event) t += 0.12
+  if (c.squadHp < 0.35) t += 0.14
+  return Math.min(0.82, Math.max(0, t))
 }
 
 export function isAudioFileName(name: string): boolean {
@@ -91,6 +130,11 @@ export class MusicSystem {
   }
   /** Pieza del lugar actual (para el rótulo «Sonando»). */
   scene: MusicScene = 'sanctuary'
+  /** Tensión que oye la música, ya suavizada (0–1). */
+  tension = 0
+  private tensionAt = -1
+  private wanted: MusicScene = 'sanctuary'
+  private wantedAt = -1
   private bossSince = -1
   private lastPomodoro: PomodoroState = 'idle'
 
@@ -128,6 +172,31 @@ export class MusicSystem {
     if (i.focus) return 'focus'
     if (boss && now - this.bossSince < MUSIC.bossSeconds) return 'boss'
     return i.park || i.peaceful ? 'calm' : 'field'
+  }
+
+  /** La tensión sube deprisa y se va despacio: el alivio se nota. `now` en segundos. */
+  feel(c: CombatPulse, now: number): number {
+    const target = tensionOf(c)
+    const dt = this.tensionAt < 0 ? 0 : Math.min(2, Math.max(0, now - this.tensionAt))
+    this.tensionAt = now
+    const tau = target < this.tension ? MUSIC.relaxSeconds : c.boss ? MUSIC.bossTenseSeconds : MUSIC.tenseSeconds
+    this.tension += (target - this.tension) * (1 - Math.exp(-dt / tau))
+    return this.tension
+  }
+
+  /**
+   * Pieza del lugar. Entre rincones del Parque se espera a que la cámara se quede: el paseo automático no va
+   * cambiando de canción a cada paso.
+   */
+  settle(corner: ParkCorner | null, biome: BiomeId, now: number): MusicScene {
+    const scene = sceneFor(corner, biome)
+    if (scene !== this.wanted) {
+      this.wanted = scene
+      this.wantedAt = now
+    }
+    const stroll = (s: MusicScene): boolean => s === 'sanctuary' || s === 'oceanarium'
+    if (scene !== this.scene && (!(stroll(scene) && stroll(this.scene)) || now - this.wantedAt >= MUSIC.settleSeconds)) this.scene = scene
+    return this.scene
   }
 
   setTracks(tracks: MusicTrack[]): void {

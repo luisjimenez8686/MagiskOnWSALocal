@@ -1,13 +1,15 @@
 import type { Rng } from '../types'
-import { THEMES, type MusicScene, type Section, type Theme, type Voice } from './Themes'
+import { driveOf, THEMES, type Beats, type Drive, type Line, type MusicScene, type Section, type Theme, type Voice } from './Themes'
 
 /**
  * Arreglista de la banda sonora. Lógica pura: toma la partitura de `Themes.ts` y decide QUÉ suena en cada
  * compás. La síntesis vive en `src/audio/`.
  *
- * La música respira: abre con acordes sueltos, canta el tema, lo deja descansar y, tras unos dos o tres
- * minutos, calla un rato antes de volver con otro arreglo. Y escucha al juego (`Mood`): casi un susurro en
- * el Pomodoro, serena en el Parque, con un pulso suave en la expedición y con tambores ante el Jefe Apex.
+ * La cara serena respira: abre con acordes sueltos, canta el tema, lo deja descansar y, tras unos dos o tres
+ * minutos, calla un rato antes de volver con otro arreglo. La de acción sigue la tensión del combate (0–1):
+ * con el camino despejado va ligera, cada oleada suma instrumentos y cambia de la aventura a la parte tensa,
+ * y el Jefe Apex llega con su aviso, su propio tema y subidas de tono. Nunca se corta: todo cambia en la barra
+ * del compás.
  */
 
 export type Mood = 'focus' | 'calm' | 'field' | 'boss'
@@ -15,11 +17,18 @@ export type Mood = 'focus' | 'calm' | 'field' | 'boss'
 export const SCORE = {
   /** De noche todo va un poco más despacio y más oscuro. */
   nightTempo: 0.93,
-  tempo: { focus: 0.94, calm: 1, field: 1.03, boss: 1.14 } as Readonly<Record<Mood, number>>,
+  /** En combate, la noche apenas frena. */
+  nightDrive: 0.97,
+  tempo: { focus: 0.94, calm: 1, field: 1, boss: 1.06 } as Readonly<Record<Mood, number>>,
   /** Volumen de cada estado: concentrarse pide menos música. */
-  level: { focus: 0.72, calm: 0.92, field: 1, boss: 0.88 } as Readonly<Record<Mood, number>>,
+  level: { focus: 0.72, calm: 0.92, field: 0.92, boss: 0.98 } as Readonly<Record<Mood, number>>,
   /** Notas de la melodía que se callan para dejar aire (0–1). */
-  thin: { focus: 0.45, calm: 0.14, field: 0.1, boss: 0 } as Readonly<Record<Mood, number>>,
+  thin: { focus: 0.45, calm: 0.14, field: 0, boss: 0 } as Readonly<Record<Mood, number>>,
+  /** Tensión a partir de la cual: viaje → aventura → parte tensa; bajo en marcha y último aliento del Jefe. */
+  steady: 0.24,
+  tense: 0.62,
+  hotBass: 0.5,
+  climax: 0.95,
   /** Fundido cruzado al cambiar de lugar (s). */
   crossfadeSeconds: 3,
   /** Registro permitido (MIDI): del bajo a la última nota de cristal. */
@@ -40,7 +49,7 @@ export interface Note {
   shift: number
 }
 
-export type BarKind = 'open' | 'theme' | 'air' | 'close' | 'rest'
+export type BarKind = 'open' | 'theme' | 'air' | 'close' | 'rest' | 'intro' | 'drive' | 'break' | 'alarm'
 
 export interface BarPlan {
   kind: BarKind
@@ -80,6 +89,13 @@ const QUALITY: Readonly<Record<string, readonly number[]>> = {
   9: [0, 2, 4, 10],
   '7sus4': [0, 5, 7, 10],
   sus4: [0, 5, 7],
+  m: [0, 3, 7],
+  6: [0, 4, 7, 9],
+  m6: [0, 3, 7, 9],
+  dim7: [0, 3, 6, 9],
+  m7b5: [0, 3, 6, 10],
+  /** Sin fundamental arriba: la lleva el bajo. */
+  '7b9': [1, 4, 7, 10],
 }
 
 export interface Chord {
@@ -116,16 +132,50 @@ export function parseSection(s: Section): ParsedSection {
   return { chords: s.chords.split(' ').map(parseChord), bars }
 }
 
-const PARSED = new Map<MusicScene, { a: ParsedSection; b: ParsedSection }>()
-function scoreOf(scene: MusicScene): { a: ParsedSection; b: ParsedSection } {
-  let p = PARSED.get(scene)
+type Part = 'a' | 'b' | 'c' | 'd' | 'e'
+const PARSED = new Map<string, ParsedSection>()
+function scoreOf(scene: MusicScene, part: Part): ParsedSection {
+  const key = scene + part
+  let p = PARSED.get(key)
   if (!p) {
-    p = { a: parseSection(THEMES[scene].a), b: parseSection(THEMES[scene].b) }
-    PARSED.set(scene, p)
+    const drive = driveOf(scene)
+    p = parseSection(part === 'a' || part === 'b' || !drive ? THEMES[scene][part === 'b' ? 'b' : 'a'] : drive[part])
+    PARSED.set(key, p)
   }
   return p
 }
 
+// ---------- Rejillas ----------
+
+/** Golpe de una rejilla: paso, signo y pasos que dura. */
+interface Step { readonly at: number; readonly sign: string; readonly span: number }
+interface Grid { readonly size: number; readonly steps: readonly Step[] }
+
+const GRIDS = new Map<string, readonly Grid[]>()
+/** Convierte `'0-.. q-..|…'` en golpes con su duración, un juego por compás alterno. */
+export function parseGrid(text: string): readonly Grid[] {
+  let g = GRIDS.get(text)
+  if (!g) {
+    g = text.split('|').map((bar) => {
+      const row = bar.replace(/\s+/g, '')
+      const steps: Step[] = []
+      for (let i = 0; i < row.length; i++) {
+        const sign = row[i] ?? '.'
+        if (sign === '.' || sign === '-') continue
+        let span = 1
+        while (row[i + span] === '-') span++
+        steps.push({ at: i, sign, span })
+      }
+      return { size: row.length, steps }
+    })
+    GRIDS.set(text, g)
+  }
+  return g
+}
+
+/** Instrumentos sin altura: en ellos la rejilla dice la fuerza del golpe. */
+export const UNPITCHED: ReadonlySet<Voice> = new Set<Voice>(['drum', 'tick', 'conga', 'snare', 'shaker', 'bells', 'cymbal'])
+const FORCE: Readonly<Record<string, number>> = { X: 1, x: 0.72, o: 0.42 }
 // ---------- Acompañamiento ----------
 
 /** Golpes [pulso, voz del acorde (0 = grave), duración]. Los acordes rotos dejan hueco a la melodía. */
@@ -148,154 +198,216 @@ const COMP: Readonly<Record<3 | 4 | 6, readonly (readonly Hit[])[]>> = {
     [[0, 0, 6], [3, 2, 3], [4, 3, 2]],
   ],
 }
-/** Color del lugar en la expedición: un dibujo que se repite y se deshace. */
-const OSTINATO: Readonly<Record<3 | 4 | 6, readonly Hit[]>> = {
-  4: [[0, 0, 0.5], [0.5, 2, 0.5], [1.5, 1, 0.5], [2, 3, 0.5], [2.5, 2, 0.5], [3.5, 1, 0.5]],
-  3: [[0, 0, 0.5], [0.5, 1, 0.5], [1, 2, 0.5], [1.5, 3, 0.5], [2, 2, 0.5], [2.5, 1, 0.5]],
-  6: [[0, 0, 1], [1, 2, 1], [2, 1, 1], [3, 3, 1], [4, 2, 1], [5, 1, 1]],
-}
-/** Jefe Apex: tambor [pulso, golpe grave (1) o seco (0), fuerza] y bajo en marcha. */
-const DRUMS: Readonly<Record<3 | 4 | 6, readonly Hit[]>> = {
-  4: [[0, 1, 1], [1, 0, 0.35], [1.5, 1, 0.55], [2.5, 1, 0.75], [3, 0, 0.4], [3.5, 0, 0.25]],
-  3: [[0, 1, 1], [1, 0, 0.35], [1.5, 1, 0.5], [2, 1, 0.65], [2.5, 0, 0.3]],
-  6: [[0, 1, 1], [2, 0, 0.3], [3, 1, 0.7], [4, 0, 0.35], [5, 1, 0.45]],
-}
-const BASS_RUN: Readonly<Record<3 | 4 | 6, readonly number[]>> = { 4: [0, 1, 1.5, 2.5, 3], 3: [0, 1, 1.5, 2], 6: [0, 2, 3, 5] }
+/** Aviso del Jefe Apex: el mismo gesto en toda la banda, medio tono arriba y abajo. */
+const ALARM: Readonly<Record<Beats, string>> = { 4: '0-0- u-0- 0-0- l-w-', 3: '0-0-u-|0-l-w-', 6: '0-0 u-- 0-l u--' }
+/** Redoble que empuja hacia la sección siguiente (último pulso y medio del compás). */
+const FILL: Readonly<Record<Beats, string>> = { 4: '.... .... ..xo xxXX', 3: '......xoxxXX', 6: '......xoxxXX' }
 
 /** Voz que canta a otra octava para quedarse en su sitio. */
-const LEAD_SHIFT: Readonly<Partial<Record<Voice, number>>> = { strings: -12 }
+const LEAD_SHIFT: Readonly<Partial<Record<Voice, number>>> = { strings: -12, horn: -12 }
 
 interface BarSlot {
   kind: BarKind
-  part: 'a' | 'b'
+  part: Part
   index: number
-  lead: 0 | 1
+  lead: 0 | 1 | 2
   /** Segunda voz por debajo de la melodía. */
   duet: boolean
   bass: boolean
   thin: number
+  /** Semitonos que sube la sección entera. */
+  lift: number
 }
+
+type Add = (voice: Voice, beat: number, midi: number, length: number, velocity: number, shift?: number) => void
 
 export class Composer {
   private readonly theme: Theme
+  private readonly drive: Drive | null
   private queue: BarSlot[] = []
   private cycle = 0
+  /** Bloques de acción tocados desde que empezó este combate o este Jefe. */
+  private turn = 0
+  private phase: 'calm' | 'field' | 'boss' = 'calm'
   private voicing: number[] = [54, 57, 62, 66]
   private comp = 0
+  private bar = 0
   private chord: Chord
+  /** Frase anterior, para el reflejo del Salar Espejo. */
+  private echo: readonly MelodyNote[] = []
 
   constructor(
     private readonly rng: Rng,
     readonly scene: MusicScene,
   ) {
     this.theme = THEMES[scene]
-    this.chord = scoreOf(scene).a.chords[0] ?? parseChord('C')
+    this.drive = driveOf(scene)
+    this.chord = scoreOf(scene, 'a').chords[0] ?? parseChord('C')
   }
 
-  /** Una vuelta completa: apertura, tema, respiro, segunda parte, reprise, cierre y silencio. */
+  private push(kind: BarKind, part: Part, from: number, n: number, o: Partial<Omit<BarSlot, 'kind' | 'part' | 'index'>> = {}): void {
+    for (let i = 0; i < n; i++) this.queue.push({ kind, part, index: from + i, lead: o.lead ?? 0, duet: o.duet ?? false, bass: o.bass ?? true, thin: o.thin ?? 0, lift: o.lift ?? 0 })
+  }
+
+  /** Cara serena, una vuelta completa: apertura, tema, respiro, segunda parte, reprise, cierre y silencio. */
   private plan(): void {
-    const bars = (kind: BarKind, part: 'a' | 'b', from: number, n: number, lead: 0 | 1 = 0, duet = false, bass = true, thin = 0): void => {
-      for (let i = 0; i < n; i++) this.queue.push({ kind, part, index: from + i, lead, duet, bass, thin })
-    }
     const first = this.cycle === 0
     const swap: 0 | 1 = !first && this.rng() < 0.45 ? 1 : 0
     const other: 0 | 1 = swap === 0 ? 1 : 0
-    bars('open', 'a', 0, first ? 2 : 4, 0, false, false)
-    bars('theme', 'a', 0, 8, swap, false, false, 0.12)
-    if (this.rng() < 0.6) bars('air', 'a', 4, 4)
-    bars('theme', 'b', 0, 8, other, false, true)
-    bars('theme', 'a', 0, 8, swap, true, true)
-    bars('air', 'b', 0, 4)
-    if (this.rng() < 0.5) bars('theme', 'b', 0, 8, swap, true, true, 0.1)
-    bars('theme', 'a', 0, 8, other, false, false, 0.3)
-    bars('close', 'a', 0, 2, 0, false, false)
+    this.push('open', 'a', 0, first ? 2 : 4, { bass: false })
+    this.push('theme', 'a', 0, 8, { lead: swap, bass: false, thin: 0.12 })
+    if (this.rng() < 0.6) this.push('air', 'a', 4, 4)
+    this.push('theme', 'b', 0, 8, { lead: other })
+    this.push('theme', 'a', 0, 8, { lead: swap, duet: true })
+    this.push('air', 'b', 0, 4)
+    if (this.rng() < 0.5) this.push('theme', 'b', 0, 8, { lead: swap, duet: true, thin: 0.1 })
+    this.push('theme', 'a', 0, 8, { lead: other, bass: false, thin: 0.3 })
+    this.push('close', 'a', 0, 2, { bass: false })
     // Silencio largo: solo queda el lugar. Es parte de la música.
-    bars('rest', 'a', 0, this.theme.beats === 3 ? 7 : 5)
+    this.push('rest', 'a', 0, this.theme.beats === 3 ? 7 : 5)
     this.cycle++
   }
 
-  /** Siguiente compás. `mood` y `night` pueden cambiar en cualquier momento: se notan en este mismo compás. */
-  next(mood: Mood, night: boolean): BarPlan {
-    if (this.queue.length === 0) this.plan()
-    let slot = this.queue.shift() as BarSlot
-    // Ante el Jefe no hay silencios ni respiros: la pieza vuelve al tema.
-    if (mood === 'boss' && (slot.kind === 'rest' || slot.kind === 'open' || slot.kind === 'close')) {
-      this.queue = []
-      slot = { kind: 'theme', part: 'a', index: 0, lead: 0, duet: true, bass: true, thin: 0 }
-      for (let i = 1; i < 8; i++) this.queue.push({ ...slot, index: i })
+  /**
+   * Cara de acción: bloques de ocho compases que se deciden sobre la marcha, para que la música siga a la
+   * oleada. En calma tensa manda la aventura; cuando aprieta, la parte tensa; de vez en cuando, solo el ritmo.
+   */
+  private planField(tension: number): void {
+    const k = this.turn++
+    if (k === 0) this.push('intro', 'c', 0, 2)
+    if (tension < SCORE.steady) {
+      this.push('drive', 'c', 0, 8, { lead: k % 2 === 0 ? 0 : 1 })
+      this.push('break', 'c', 0, 4)
+      return
     }
-    const { theme, rng } = this
-    const sec = scoreOf(this.scene)[slot.part]
-    const chord = sec.chords[slot.index % 8] ?? this.chord
+    const hard = tension >= SCORE.tense
+    switch (k % 4) {
+      case 0: return this.push('drive', 'c', 0, 8, { duet: hard })
+      case 1: return this.push('drive', hard ? 'd' : 'c', 0, 8, { lead: 1, duet: true })
+      case 2: return this.push('drive', 'd', 0, 8, { duet: hard })
+      default:
+        this.push('break', hard ? 'd' : 'c', 0, 4)
+        if (hard) this.push('drive', 'd', 0, 8, { lead: 1, duet: true, lift: 2 })
+    }
+  }
+
+  /** Jefe Apex: aviso, su tema, la parte tensa y el tema otra vez un tono más arriba. */
+  private planBoss(tension: number): void {
+    const k = this.turn++
+    const lift = tension >= SCORE.climax ? 1 : 0
+    if (k === 0) this.push('alarm', 'e', 0, 2, { lead: 2 })
+    switch (k % 4) {
+      case 0: return this.push('drive', 'e', 0, 8, { lead: 2, lift })
+      case 1: return this.push('drive', 'd', 0, 8, { duet: true, lift })
+      case 2: return this.push('drive', 'e', 0, 8, { lead: 2, duet: true, lift: lift + 2 })
+      default:
+        this.push('alarm', 'e', 0, 2, { lead: 2, lift })
+        this.push('break', 'd', 0, 2, { lift })
+    }
+  }
+
+  /**
+   * Siguiente compás. `mood`, `night` y `tension` (0 = camino despejado, 1 = último aliento del Jefe) pueden
+   * cambiar en cualquier momento: se notan en este mismo compás.
+   */
+  next(mood: Mood, night: boolean, tension = 0.4): BarPlan {
+    const phase = this.drive && (mood === 'field' || mood === 'boss') ? mood : 'calm'
+    if (phase !== this.phase) {
+      // Otra situación: lo que quedaba por tocar ya no viene a cuento.
+      this.phase = phase
+      this.queue = []
+      this.turn = 0
+      this.cycle = 0
+    }
+    if (this.queue.length === 0) phase === 'calm' ? this.plan() : phase === 'boss' ? this.planBoss(tension) : this.planField(tension)
+    const slot = this.queue.shift() as BarSlot
+    const sec = scoreOf(this.scene, slot.part)
+    const chord = raised(sec.chords[slot.index % 8] ?? this.chord, slot.lift)
+    const after = this.queue[0]
+    const next = after ? raised(scoreOf(this.scene, after.part).chords[after.index % 8] ?? chord, after.lift) : chord
     this.chord = chord
-    const beats = theme.beats
-    const beatSeconds = 60 / (theme.bpm * SCORE.tempo[mood] * (night ? SCORE.nightTempo : 1))
+    const drive = phase === 'calm' ? null : this.drive
+    const beats = drive ? drive.beats : this.theme.beats
+    const swing = drive ? drive.swing : this.theme.swing
+    const beatSeconds = 60 / ((drive ? drive.bpm : this.theme.bpm) * SCORE.tempo[mood] * (night ? (drive ? SCORE.nightDrive : SCORE.nightTempo) : 1))
     const notes: Note[] = []
     const plan: BarPlan = { kind: slot.kind, chord: chord.name, beats, beatSeconds, notes }
     if (slot.kind === 'rest') return plan
 
-    const level = SCORE.level[mood] * (night ? 0.88 : 1)
-    const add = (voice: Voice, beat: number, midi: number, length: number, velocity: number, shift = 0): void => {
-      const late = theme.swing > 0 && Math.abs((beat % 1) - 0.5) < 0.01 ? theme.swing : 0
-      notes.push({ voice, beat: beat + late, midi, length, velocity: Math.min(1, velocity * level), shift: shift + (rng() - 0.5) * 0.022 })
+    // Cuando toca más gente, cada cual toca un poco menos: la batalla suena llena, no a gritos.
+    const level = SCORE.level[mood] * (night ? (drive ? 0.94 : 0.88) : 1) * (drive ? 0.95 - 0.16 * tension : 1)
+    // En combate la banda toca apretada; en calma, cada uno a su aire.
+    const loose = drive ? 0.009 : 0.022
+    const add: Add = (voice, beat, midi, length, velocity, shift = 0) => {
+      const late = swing > 0 && Math.abs((beat % 1) - 0.5) < 0.01 ? swing : 0
+      notes.push({ voice, beat: beat + late, midi, length, velocity: Math.min(1, velocity * level), shift: shift + (this.rng() - 0.5) * loose })
     }
-
-    const v = (this.voicing = voiceLead(chord.tones, this.voicing))
-    const top = v.length - 1
-    const tone = (i: number): number => v[Math.min(i, top)] ?? 60
-
-    // Colchón: tres voces del acorde, muy suaves, que se funden de un compás al siguiente.
-    const padLevel = mood === 'boss' ? 0.62 : slot.kind === 'theme' ? 0.42 : 0.5
-    for (const i of [0, Math.min(1, top), top]) add(theme.pad, 0, tone(i), beats, padLevel)
-    if (mood === 'boss') add('strings', 0, nearest(chord.bass, 45), beats, 0.6)
-
-    // Piano: acordes rotos.
-    if (slot.index % 4 === 0 || rng() < 0.2) this.comp = Math.floor(rng() * COMP[beats].length)
-    const sparse = mood === 'focus' || slot.kind === 'open' || slot.kind === 'close'
-    if (sparse) {
-      // Un acorde desplegado por compás y a escuchar cómo se apaga.
-      v.forEach((m, i) => add('piano', 0, m, beats, 0.4 + (i === top ? 0.08 : 0), i * (slot.kind === 'open' ? 0.09 : 0.05)))
-    } else {
-      for (const [beat, i, len] of COMP[beats][this.comp] ?? []) {
-        if (beat > 0 && rng() < (mood === 'boss' ? 0 : 0.14)) continue
-        add('piano', beat, tone(i), len, beat === 0 ? 0.44 : 0.34)
-      }
-    }
-
-    // Bajo.
-    const low = nearest(chord.bass, 40)
-    if (mood === 'boss') {
-      for (const beat of BASS_RUN[beats]) add('bass', beat, beat === 1.5 || beat === 5 ? low + 7 : low, 0.8, beat === 0 ? 0.9 : 0.6)
-      for (const [beat, kind, force] of DRUMS[beats]) add(kind === 1 ? 'drum' : 'tick', beat, kind === 1 ? 45 : 72, 1, force * 0.8)
-    } else if (mood !== 'focus' && slot.bass) {
-      add('bass', 0, low, beats * 0.9, 0.6)
-      if (mood === 'field' && rng() < 0.6) add('bass', beats === 6 ? 3 : beats / 2, rng() < 0.6 ? low + 7 : low, beats / 2.2, 0.4)
-    }
-
-    // Color del lugar: solo cuando el equipo está en marcha.
-    const color: Voice = night && theme.color === 'marimba' ? 'kalimba' : theme.color
-    if ((mood === 'field' && slot.kind !== 'close') || mood === 'boss') {
-      for (const [beat, i, len] of OSTINATO[beats]) {
-        if (rng() < (mood === 'boss' ? 0.1 : 0.36)) continue
-        add(color, beat, tone(i) + 12, len, beat === 0 ? 0.34 : 0.26)
-      }
-    } else if (slot.kind === 'air' || (mood === 'calm' && slot.kind === 'theme' && rng() < 0.18)) {
-      // Una respuesta suelta, como una idea que se escapa.
-      const at = beats === 6 ? 3 : beats / 2
-      const n = 2 + Math.floor(rng() * 2)
-      for (let k = 0; k < n; k++) add(color, at + k * (beats === 6 ? 1 : 0.5), tone(1 + k) + 12, 1.5, 0.3 - k * 0.04)
-    }
-
-    if (slot.kind === 'theme') this.sing(slot, sec.bars[slot.index] ?? [], mood, night, chord, add)
+    this.voicing = voiceLead(chord.tones, this.voicing)
+    if (drive) this.action(drive, slot, sec.bars[slot.index] ?? [], chord, next, tension, add)
+    else this.serene(slot, sec.bars[slot.index] ?? [], mood, night, chord, next, add)
+    this.bar++
     return plan
   }
 
+  /** Voz `i` del acorde, de grave a agudo; pasada la última, sigue una octava más arriba. */
+  private tone(i: number, shift = 0): number {
+    const v = this.voicing
+    let m = (v[i % v.length] ?? 60) + 12 * Math.floor(i / v.length) + shift
+    while (m > SCORE.maxMidi) m -= 12
+    return m
+  }
+
+  // ---------- Cara serena ----------
+
+  private serene(slot: BarSlot, bar: readonly MelodyNote[], mood: Mood, night: boolean, chord: Chord, next: Chord, add: Add): void {
+    const { theme, rng } = this
+    const v = this.voicing
+    const top = v.length - 1
+    const { beats } = theme
+    // Colchón: tres voces del acorde, muy suaves, que se funden de un compás al siguiente.
+    const padLevel = slot.kind === 'theme' ? 0.42 : 0.5
+    for (const i of [0, Math.min(1, top), top]) add(theme.pad, 0, v[i] ?? 60, beats, padLevel)
+
+    const sparse = mood === 'focus' || slot.kind === 'open' || slot.kind === 'close'
+    const { groove } = theme
+    if (slot.index % 4 === 0 || rng() < 0.2) this.comp = Math.floor(rng() * COMP[beats].length)
+    if (sparse) {
+      // Un acorde desplegado por compás y a escuchar cómo se apaga.
+      v.forEach((m, i) => add('piano', 0, m, beats, 0.4 + (i === top ? 0.08 : 0), i * (slot.kind === 'open' ? 0.09 : 0.05)))
+    } else if (groove) {
+      // El lugar tiene su propio vaivén (los valses del agua, el paseo en el Rover).
+      for (const l of groove.lines) this.line(l, beats, 0.1, add)
+    } else {
+      for (const [beat, i, len] of COMP[beats][this.comp] ?? []) {
+        if (beat > 0 && rng() < 0.14) continue
+        add('piano', beat, v[Math.min(i, top)] ?? 60, len, beat === 0 ? 0.44 : 0.34)
+      }
+    }
+
+    if (mood !== 'focus' && groove && !sparse) this.bassLine(groove.bass, beats, chord, next, 0.56, add)
+    else if (mood !== 'focus' && slot.bass) add('bass', 0, nearest(chord.bass, 40), beats * 0.9, 0.6)
+
+    // Una respuesta suelta, como una idea que se escapa.
+    const color: Voice = night && theme.color === 'marimba' ? 'kalimba' : theme.color
+    if (slot.kind === 'air' || (slot.kind === 'theme' && mood === 'calm' && rng() < 0.18)) {
+      const at = beats === 6 ? 3 : beats / 2
+      const n = 2 + Math.floor(rng() * 2)
+      for (let k = 0; k < n; k++) add(color, at + k * (beats === 6 ? 1 : 0.5), (v[Math.min(1 + k, top)] ?? 60) + 12, 1.5, 0.3 - k * 0.04)
+    }
+    if (theme.mirror && slot.kind === 'theme' && mood !== 'focus') {
+      // El reflejo: la frase de antes, lejana y una octava por debajo.
+      for (const n of this.echo) if (chord.tones.includes(n.midi % 12)) add(theme.color, n.beat, n.midi - 12, n.length, 0.3, 0.03)
+      this.echo = bar
+    } else this.echo = []
+    if (slot.kind === 'theme') this.sing(slot, bar, mood, night, chord, add)
+  }
+
   /** La melodía: con fraseo, notas que a veces se callan y una segunda voz de vez en cuando. */
-  private sing(slot: BarSlot, bar: readonly MelodyNote[], mood: Mood, night: boolean, chord: Chord, add: (voice: Voice, beat: number, midi: number, length: number, velocity: number, shift?: number) => void): void {
+  private sing(slot: BarSlot, bar: readonly MelodyNote[], mood: Mood, night: boolean, chord: Chord, add: Add): void {
     const { rng, theme } = this
-    const voice: Voice = mood === 'focus' || mood === 'boss' ? 'piano' : theme.lead[slot.lead]
+    const voice: Voice = mood === 'focus' ? 'piano' : (theme.lead[slot.lead === 1 ? 1 : 0])
     const shift = LEAD_SHIFT[voice] ?? 0
-    const thin = Math.min(0.6, SCORE.thin[mood] + (mood === 'boss' ? 0 : slot.thin) + (night ? 0.08 : 0))
+    const thin = Math.min(0.6, SCORE.thin[mood] + slot.thin + (night ? 0.08 : 0))
     let held: MelodyNote | null = null
     const kept: MelodyNote[] = []
     for (const n of bar) {
@@ -307,19 +419,117 @@ export class Composer {
       held = { ...n }
       kept.push(held)
     }
-    const loud = mood === 'focus' ? 0.5 : mood === 'boss' ? 0.74 : 0.68
+    const loud = mood === 'focus' ? 0.5 : 0.68
     for (const n of kept) {
       const midi = n.midi + shift
       const vel = loud + (n.beat === 0 ? 0.08 : 0) + (n.midi - 72) * 0.005
       add(voice, n.beat, midi, n.length, vel)
-      if (mood === 'boss') add('piano', n.beat, midi - 12, n.length, vel * 0.62)
-      else if (slot.duet && mood !== 'focus' && n.length >= 1 && n.beat % 1 === 0) {
+      if (slot.duet && mood !== 'focus' && n.length >= 1 && n.beat % 1 === 0) {
         const under = below(chord.tones, midi)
         if (under > 0) add(voice === 'flute' ? 'piano' : voice, n.beat, under, n.length, vel * 0.5, 0.012)
       }
       // Un reflejo una octava arriba en las notas largas.
       if (mood === 'calm' && n.length >= 2 && rng() < 0.16) add('celesta', n.beat + n.length / 2, Math.min(SCORE.maxMidi, n.midi + 12), 1.5, 0.22)
     }
+  }
+
+  // ---------- Cara de acción ----------
+
+  private action(drive: Drive, slot: BarSlot, bar: readonly MelodyNote[], chord: Chord, next: Chord, tension: number, add: Add): void {
+    const { beats } = drive
+    const t = slot.kind === 'alarm' ? 1 : slot.kind === 'break' ? Math.max(0.3, tension * 0.9) : tension
+    const v = this.voicing
+    const top = v.length - 1
+    const boss = this.phase === 'boss'
+    const last = this.queue.length === 0 || this.queue[0]?.kind !== slot.kind || this.queue[0]?.part !== slot.part || this.queue[0]?.lift !== slot.lift
+
+    if (slot.kind === 'alarm') {
+      // Todos a una: bajo, cuerdas y trompas con el mismo gesto, y el parche grande debajo.
+      const low = nearest(chord.bass, 40)
+      const grid = pick(parseGrid(ALARM[beats]), slot.index)
+      for (const s of grid.steps) {
+        const at = (s.at / grid.size) * beats
+        const len = (s.span / grid.size) * beats
+        const m = low + degree(s.sign, chord, next)
+        add('bass', at, m, len, 0.86)
+        add('stacc', at, m + 12, len, 0.72)
+        add('horn', at, m + 12, len, 0.5)
+        add('drum', at, 41, 1, s.at === 0 ? 0.95 : 0.66)
+      }
+      add('strings', 0, m12(low), beats, 0.5)
+      if (slot.index % 2 === 0) add('cymbal', 0, 60, 4, 0.6)
+      else this.fill(beats, 0.9, add)
+      return
+    }
+
+    // Colchón: sostiene por debajo; con el Jefe, más grave.
+    const pad: Voice = boss ? 'strings' : this.theme.pad
+    for (const i of [0, Math.min(1, top), top]) add(pad, 0, v[i] ?? 60, beats, 0.26 + 0.16 * t)
+    if (boss) add('strings', 0, m12(nearest(chord.bass, 40)), beats, 0.5)
+
+    this.bassLine(t >= SCORE.hotBass ? drive.hot : drive.bass, beats, chord, next, 0.6 + 0.22 * t, add)
+    for (const l of drive.lines) {
+      const from = l.from ?? 0
+      if (t < from) continue
+      // Quien acaba de entrar toca más bajo y se va creciendo: no hay escalones.
+      if (last && t > 0.4 && l.voice === 'snare') continue
+      this.line(l, beats, 0.04, add, 0.72 + 0.28 * Math.min(1, (t - from) / 0.2))
+    }
+    if (last && t > 0.4) this.fill(beats, 0.45 + 0.45 * t, add)
+    if (slot.index === 0 && slot.kind === 'drive' && t > SCORE.hotBass) add('cymbal', 0, 60, 4, 0.3 + 0.35 * t)
+    // Último aliento: el parche dobla el pulso.
+    if (boss && tension >= SCORE.climax) for (let b = 0; b < beats; b += beats === 6 ? 1.5 : 1) add('drum', b + (beats === 6 ? 0.75 : 0.5), 46, 1, 0.55)
+    if (slot.kind === 'drive') this.lead(drive, slot, bar, chord, t, boss, add)
+  }
+
+  /** La melodía en combate: entera, con acentos y doblada según aprieta. */
+  private lead(drive: Drive, slot: BarSlot, bar: readonly MelodyNote[], chord: Chord, tension: number, boss: boolean, add: Add): void {
+    const voice = drive.lead[slot.lead]
+    const shift = LEAD_SHIFT[voice] ?? 0
+    for (const n of bar) {
+      const m = n.midi + slot.lift
+      const vel = 0.77 + (n.beat === 0 ? 0.08 : 0) + (n.midi - 74) * 0.004 + 0.08 * tension
+      add(voice, n.beat, m + shift, n.length, vel)
+      // El tema del Jefe lo toca toda la cuerda; la aventura, si aprieta, se dobla una octava abajo.
+      if (boss) {
+        add('stacc', n.beat, m, n.length, vel * 0.6)
+        add('strings', n.beat, m - 12, n.length, vel * 0.42)
+      } else if (tension >= SCORE.tense && voice !== 'horn') add('horn', n.beat, m - 12, n.length, vel * 0.42)
+      if (slot.duet && n.length >= 0.5 && n.beat % 0.5 === 0) {
+        const under = below(chord.tones, m + shift)
+        if (under > 0) add(voice, n.beat, under, n.length, vel * 0.5, 0.006)
+      }
+    }
+  }
+
+  private fill(beats: Beats, force: number, add: Add): void {
+    const grid = pick(parseGrid(FILL[beats]), 0)
+    for (const s of grid.steps) add('snare', (s.at / grid.size) * beats, 60, 0.5, (FORCE[s.sign] ?? 0.5) * force * (0.6 + 0.4 * (s.at / grid.size)))
+  }
+
+  /** Una línea de la rejilla. `skip` = golpes que se callan para que no suene a máquina. */
+  private line(l: Line, beats: Beats, skip: number, add: Add, gain = 1): void {
+    const grid = pick(parseGrid(l.hits), this.bar)
+    const level = (l.level ?? 0.5) * gain
+    const drum = UNPITCHED.has(l.voice)
+    for (const s of grid.steps) {
+      const at = (s.at / grid.size) * beats
+      if (!drum && s.at > 0 && this.rng() < skip) continue
+      if (drum) {
+        add(l.voice, at, l.pitch ?? 60, 1, level * (FORCE[s.sign] ?? 0.5) * (0.92 + this.rng() * 0.16))
+        continue
+      }
+      const len = Math.max(0.3, (s.span / grid.size) * beats)
+      const accent = s.at === 0 ? 1.12 : 1
+      if (s.sign === '*') for (let i = 0; i < 3; i++) add(l.voice, at, this.tone(Math.max(0, this.voicing.length - 3) + i, l.pitch ?? 0), len, level * 0.86 * accent, i * 0.006)
+      else add(l.voice, at, this.tone(Number(s.sign), l.pitch ?? 0), len, level * accent)
+    }
+  }
+
+  private bassLine(text: string, beats: Beats, chord: Chord, next: Chord, level: number, add: Add): void {
+    const low = nearest(chord.bass, 40)
+    const grid = pick(parseGrid(text), this.bar)
+    for (const s of grid.steps) add('bass', (s.at / grid.size) * beats, low + degree(s.sign, chord, next), (s.span / grid.size) * beats * 0.94, level * (s.at === 0 ? 1.12 : 0.92))
   }
 
   /** Guiño al terminar algo bueno (Jefe calmado, isla completada): el acorde que suena, subiendo como luz. */
@@ -333,6 +543,37 @@ export class Composer {
 function nearest(pc: number, around: number): number {
   const d = (((pc - around) % 12) + 12) % 12
   return around + (d > 6 ? d - 12 : d)
+}
+
+const pick = <T>(list: readonly T[], i: number): T => list[i % list.length] as T
+/** Octava de arriba. */
+const m12 = (midi: number): number => midi + 12
+
+/** Acorde transportado `lift` semitonos. */
+function raised(c: Chord, lift: number): Chord {
+  return lift === 0 ? c : { name: c.name, tones: c.tones.map((x) => (x + lift) % 12), bass: (c.bass + lift) % 12 }
+}
+
+/** Semitonos desde el bajo del acorde hasta el grado `sign` de la rejilla del bajo. */
+function degree(sign: string, chord: Chord, next: Chord): number {
+  const find = (lo: number, hi: number, or: number): number => {
+    for (let k = lo; k <= hi; k++) if (chord.tones.includes((chord.bass + k) % 12)) return k
+    return or
+  }
+  switch (sign) {
+    case 't': return find(3, 5, 4)
+    case 'q': return find(6, 8, 7)
+    case 'c': return 12
+    case 's': return -2
+    case 'l': return -1
+    case 'u': return 1
+    case 'w': {
+      // Paso cromático: medio tono por debajo de la nota a la que se va (o por encima, si ya se está ahí).
+      const d = nearest(next.bass, 40) - nearest(chord.bass, 40)
+      return d - 1 === 0 ? 2 : d - 1
+    }
+    default: return 0
+  }
 }
 
 /** Nota del acorde entre una tercera y una sexta por debajo de la melodía (0 si no hay). */
