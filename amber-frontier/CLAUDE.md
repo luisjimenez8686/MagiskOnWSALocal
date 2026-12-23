@@ -16,7 +16,7 @@ Nombre provisional: nunca usar la marca «Jurassic».
   sacudida solo con `ctx.translate()`.
 - Ventana de 420 px (140 + 280), panel máx. 360x270 con scroll, `data-interactive` en toda UI.
 - `uiohook-napi`: solo pulsos genéricos; jamás qué tecla.
-- Arte procedural con `hdDraw` + `refine` + `toonPass`, sin emojis en la UI.
+- Arte procedural con `Painter` (`src/render/art/`) a resolución nativa, horneado una vez; sin emojis en la UI.
 - Textos con `t('clave')` en es y en.
 - Tras cada cambio: `npm run typecheck` y `npm run build`; actualizar el Documento Maestro, que vive
   **solo en Google Drive** («Amber Frontier — Documento Maestro», id

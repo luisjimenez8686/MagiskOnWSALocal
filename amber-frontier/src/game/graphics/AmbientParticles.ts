@@ -44,7 +44,8 @@ export class AmbientParticles {
 
   private place(m: AmbientMote, x: number): void {
     m.x = x
-    m.y = randRange(this.rng, 30, this.height - 20)
+    // Las mariposas van a la altura de las flores, no por el cielo.
+    m.y = randRange(this.rng, this.top(), this.height - 20)
     m.phase = this.rng() * Math.PI * 2
     m.vx = this.kind === 'dust' ? randRange(this.rng, 8, 18) : randRange(this.rng, -6, 6)
     m.vy = this.kind === 'spores' ? randRange(this.rng, -4, -1) : this.kind === 'bubbles' ? randRange(this.rng, -12, -5) : randRange(this.rng, -2, 2)
@@ -58,6 +59,10 @@ export class AmbientParticles {
     if (this.kind === 'glints') m.vx = m.vy = 0
   }
 
+  private top(): number {
+    return this.kind === 'butterflies' ? 66 : 30
+  }
+
   update(dt: number, scroll: number): void {
     for (const m of this.motes) {
       m.phase += dt * (this.kind === 'butterflies' ? 6 : 1.5)
@@ -68,7 +73,7 @@ export class AmbientParticles {
       // Las burbujas suben hasta la superficie y renacen en el fondo.
       if ((this.kind === 'bubbles' || this.kind === 'embers') && m.y < 28) m.y = this.height - 18
       else if ((this.kind === 'snow' || this.kind === 'petals') && m.y > this.height - 12) m.y = 30
-      else if (m.y < 26 || m.y > this.height - 10) m.y = randRange(this.rng, 40, this.height - 24)
+      else if (m.y < this.top() - 4 || m.y > this.height - 10) m.y = randRange(this.rng, this.top() + 10, this.height - 24)
     }
   }
 }

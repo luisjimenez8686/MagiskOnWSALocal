@@ -27,7 +27,7 @@ import { iconCanvas } from './IconArt'
 import { clipPool, wadeRipples } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
 import { ProjectilePool } from './ProjectilePool'
-import { ammoniteArt, curiousGlint, digArt, nestArt, seaNestArt, seaTrackArt, trackArt } from './TrailArt'
+import { ammoniteArt, curiousGlint, digArt, FLY, flyStrip, moodArt, nestArt, seaNestArt, seaTrackArt, trackArt } from './TrailArt'
 import { SafariRenderer } from './SafariRenderer'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import { calfLeft, feverLeft, TacticalArt } from './TacticalArt'
@@ -114,6 +114,9 @@ const DEST_FONT = 'bold 9px "Courier New", monospace'
 /** (L2·39) Color del aura de Concentración de Campo. */
 const FLOW_AURA = '#f59e0b'
 
+/** Mariposas a la vez en pantalla. */
+const FLIES = 9
+
 /** Fotograma de vuelo: unos aletazos y un planeo con las alas horizontales, más largo cuanto mayor es el animal. */
 function wingFrame(phase: number, size: keyof typeof DISTRICTS.shown): number {
   const { fps, beats, glide } = WINGBEAT[size]
@@ -136,6 +139,8 @@ export class Renderer {
   private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false, decor: 0 }
   private readonly dolls = new SpecialistSheets()
   private readonly light = new SceneLight()
+  /** Mariposas del parque, una tira por color. */
+  private readonly flies = [flyStrip('#ff9a2a', '#fff0b0'), flyStrip('#4aa8ff', '#e0f8ff'), flyStrip('#ffe25a', '#ffffff'), flyStrip('#ff7ab0', '#ffe8f4')]
   private readonly field = new FieldArt(this.light)
   private readonly vehicles = new FieldVehicles(this.light)
   private readonly destArt = new DestinationArt()
@@ -152,7 +157,7 @@ export class Renderer {
   private readonly shots = new ProjectilePool()
   private readonly safari = new SafariRenderer()
   /** (19) Burbujas de estado 12x12 horneadas una vez. */
-  private readonly bubbles: Readonly<Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement>> = bakeBubbles()
+  private readonly bubbles: Readonly<Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement>> = { drop: moodArt('drop'), heart: moodArt('heart'), note: moodArt('note'), bolt: moodArt('bolt'), zzz: moodArt('zzz') }
   /** (L2·16) Insignia dorada del Favorito (horneada una vez). */
   private readonly favBadge: HTMLCanvasElement = favBadge()
   /** (L2·21) Destello suave 16x16 de la ventana curiosa (Calma Perfecta). */
@@ -389,7 +394,7 @@ export class Renderer {
     let view = w.settings.parkView
     const at = w.park.camera.x
     let cam = w.park.camera.px
-    if (view === 'safari') for (const d of w.safari.dinos) if (d.station < 0) offer(d.species, d.x - w.safari.camX)
+    if (view === 'safari') for (const d of w.safari.dinos) if (d.station < 0) offer(d.species, d.x + d.off - w.safari.camX)
     if (best === null) {
       view = 'classic'
       for (const wk of w.park.walkers) offer(wk.species, wk.x - cam)
@@ -427,7 +432,8 @@ export class Renderer {
 
   /** (F6·47) Postal del Santuario para exportar (no se llama por frame). */
   postcard(w: GameWorld): HTMLCanvasElement {
-    return renderPostcard(w, this.bg, this.dolls)
+    this.light.set(w.dayNight.phase, 1)
+    return renderPostcard(w, this.bg, this.dolls, this.light)
   }
 
   // ---------------------------------------------------------------- (F6·49) game feel
@@ -1138,10 +1144,10 @@ export class Renderer {
       const top = Math.round(mid - h / 2)
       if (wk.stage === 'alpha') fill(ctx, Math.round(wk.x - 2), top - 3, 5, 2, '#f59e0b')
       if (wk.fav) ctx.drawImage(this.favBadge, Math.round(wk.x + 6), Math.max(24, top - 8))
-      // (19) Burbuja de estado 12x12 sobre la cabeza (aparece y se desvanece).
+      // (19) Burbuja de estado sobre la cabeza (aparece y se desvanece).
       if (wk.bubble === 'none') continue
       ctx.globalAlpha = Math.min(1, wk.bubbleT * 3)
-      ctx.drawImage(this.bubbles[wk.bubble], Math.round(wk.x - 6), Math.max(26, top - 14 - (Math.floor(w.time * 2) % 2)))
+      ctx.drawImage(this.bubbles[wk.bubble], Math.round(wk.x - 8), Math.max(24, top - 19 - (Math.floor(w.time * 2) % 2)))
       ctx.globalAlpha = 1
     }
     const inc = w.park.incident
@@ -1170,16 +1176,19 @@ export class Renderer {
 
   private drawAmbient(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const kind = w.ambient.kind
+    const night = w.dayNight.phase === 'night'
     for (const m of w.ambient.motes) {
       const x = m.x | 0
       const y = m.y | 0
       if (kind === 'butterflies') {
-        const open = Math.sin(m.phase) > 0
-        ctx.fillStyle = '#fbbf24'
-        ctx.fillRect(x - (open ? 2 : 1), y, open ? 2 : 1, 2)
-        ctx.fillRect(x + 1, y, open ? 2 : 1, 2)
-        ctx.fillStyle = OUTLINE
-        ctx.fillRect(x, y, 1, 2)
+        const i = w.ambient.motes.indexOf(m)
+        const img = this.flies[i % this.flies.length]
+        if (!img || i >= FLIES) continue
+        // De día, mariposas que aletean a rachas y planean; de noche, luciérnagas que laten.
+        if (night) ctx.globalAlpha = Math.max(0, Math.sin(m.phase * 0.35 + i))
+        const f = night ? 3 : Math.sin(m.phase * 0.21 + i) > 0.6 ? 0 : Math.floor(m.phase * 1.6) % 4
+        ctx.drawImage(img, (f === 3 && !night ? 1 : f) * FLY, 0, FLY, FLY, x - 4, y - 4, FLY, FLY)
+        ctx.globalAlpha = 1
       } else {
         ctx.fillStyle = kind === 'dust' ? 'rgba(251, 191, 36, 0.7)' : kind === 'snow' ? 'rgba(248, 250, 252, 0.9)' : kind === 'embers' ? 'rgba(251, 146, 60, 0.85)' : kind === 'petals' ? ((m.phase | 0) % 3 === 0 ? 'rgba(255, 241, 245, 0.95)' : 'rgba(244, 163, 198, 0.95)') : kind === 'glints' ? 'rgba(255, 255, 255, 0.95)' : 'rgba(217, 249, 157, 0.75)'
         if (kind === 'glints') {
@@ -1368,55 +1377,3 @@ function drawAbyss(ctx: CanvasRenderingContext2D, time: number, width: number): 
   }
 }
 
-/** (19) Burbujas de estado 12x12: gota (sed), corazón (bienestar), nota (canto), rayo (tensión), zzz (sueño). */
-function bakeBubbles(): Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement> {
-  const make = (draw: (c: CanvasRenderingContext2D) => void): HTMLCanvasElement => {
-    const c = createCanvas(12, 12)
-    const x = ctx2d(c)
-    // Globo blanco con contorno y piquito.
-    fill(x, 1, 0, 10, 10, OUTLINE)
-    fill(x, 0, 1, 12, 8, OUTLINE)
-    fill(x, 1, 1, 10, 8, '#f8fafc')
-    fill(x, 2, 0, 8, 1, OUTLINE)
-    fill(x, 5, 10, 2, 1, OUTLINE)
-    fill(x, 5, 9, 2, 1, '#f8fafc')
-    draw(x)
-    return c
-  }
-  return {
-    drop: make((x) => {
-      fill(x, 5, 2, 2, 1, '#3b82f6')
-      fill(x, 4, 3, 4, 3, '#3b82f6')
-      fill(x, 5, 6, 2, 1, '#3b82f6')
-      px(x, 5, 3, '#bfdbfe')
-    }),
-    heart: make((x) => {
-      fill(x, 3, 3, 2, 1, '#ef4444')
-      fill(x, 7, 3, 2, 1, '#ef4444')
-      fill(x, 2, 4, 8, 2, '#ef4444')
-      fill(x, 3, 6, 6, 1, '#ef4444')
-      fill(x, 5, 7, 2, 1, '#ef4444')
-      px(x, 3, 4, '#fecaca')
-    }),
-    note: make((x) => {
-      fill(x, 6, 2, 1, 5, '#7c3aed')
-      fill(x, 7, 2, 2, 1, '#7c3aed')
-      fill(x, 4, 6, 3, 2, '#7c3aed')
-    }),
-    bolt: make((x) => {
-      fill(x, 6, 2, 2, 2, '#f59e0b')
-      fill(x, 4, 4, 4, 1, '#f59e0b')
-      fill(x, 5, 5, 2, 2, '#f59e0b')
-      px(x, 4, 7, '#f59e0b')
-    }),
-    zzz: make((x) => {
-      fill(x, 3, 2, 4, 1, '#475569')
-      px(x, 5, 3, '#475569')
-      px(x, 4, 4, '#475569')
-      fill(x, 3, 5, 4, 1, '#475569')
-      fill(x, 7, 5, 2, 1, '#94a3b8')
-      px(x, 8, 6, '#94a3b8')
-      fill(x, 7, 7, 2, 1, '#94a3b8')
-    }),
-  }
-}

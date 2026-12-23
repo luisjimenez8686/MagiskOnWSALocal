@@ -4,69 +4,79 @@ import { SPECIALIST_IDS } from '../game/SpecialistSystem'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
 import { getLocale, LOCALE_INFO, t } from '../i18n'
 import type { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
-import { dinoSheets } from './sprites/HdDinosaurs'
+import { dinoPortrait, dinoSheets } from './sprites/HdDinosaurs'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import type { BakedSheet } from './sprites/sheet'
 import type { SpecialistSheets } from './people/SpecialistSheets'
+import { iconCanvas } from './IconArt'
+import type { SceneLight } from './SceneLight'
 
-/** (F6·47) «Postal del Santuario»: 600x340, la escena del parque a x2 con marco, sello y datos. */
-export const POSTCARD_WIDTH = 600
+/** (F6·47) «Postal del Santuario»: 920x340, la escena del parque a x2 con marco, sello y datos. */
+export const POSTCARD_WIDTH = 920
 export const POSTCARD_HEIGHT = 340
-const SCENE_W = 290
+const SCENE_W = 450
 const SCENE_H = 140
 const GROUND = 112
+const CREW_STEP = 35
 const FONT = '"Consolas", "Courier New", monospace'
 
-function frame(ctx: CanvasRenderingContext2D, sheet: BakedSheet, anim: string, cx: number, bottom: number, flip: boolean): void {
+function frame(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, sheet: BakedSheet, anim: string, cx: number, bottom: number, flip: boolean): void {
   const row = sheet.rows[anim] ?? 0
   const fw = sheet.frameWidth
   const fh = sheet.frameHeight
   const x = Math.round(cx - fw / 2)
   const y = Math.round(bottom - fh)
   if (!flip) {
-    ctx.drawImage(sheet.canvas, 0, row * fh, fw, fh, x, y, fw, fh)
+    ctx.drawImage(img, 0, row * fh, fw, fh, x, y, fw, fh)
     return
   }
   ctx.save()
   ctx.translate(x + fw, y)
   ctx.scale(-1, 1)
-  ctx.drawImage(sheet.canvas, 0, row * fh, fw, fh, 0, 0, fw, fh)
+  ctx.drawImage(img, 0, row * fh, fw, fh, 0, 0, fw, fh)
   ctx.restore()
 }
 
-/** Los dinosaurios más vistosos del parque (máx. 3). */
-function stars(w: GameWorld): SpeciesId[] {
-  const own = SPECIES_IDS.filter((id) => w.park.enclosure(id) !== undefined)
+/** Las especies más vistosas del parque de un medio (tierra, aire o agua). */
+function stars(w: GameWorld, medium: 'land' | 'air' | 'water', max: number): SpeciesId[] {
+  const own = SPECIES_IDS.filter((id) => {
+    const { diet } = SPECIES[id]
+    return w.park.enclosure(id) !== undefined && (diet === 'swimmer' ? 'water' : diet === 'flyer' ? 'air' : 'land') === medium
+  })
   own.sort((a, b) => SPECIES[b].appeal - SPECIES[a].appeal)
-  return own.slice(0, 3)
-}
-
-function star(ctx: CanvasRenderingContext2D, x: number, y: number, on: boolean): void {
-  ctx.fillStyle = on ? '#fde047' : '#475569'
-  ctx.fillRect(x + 3, y, 2, 2)
-  ctx.fillRect(x, y + 2, 8, 2)
-  ctx.fillRect(x + 1, y + 4, 6, 2)
-  ctx.fillRect(x + 1, y + 6, 2, 2)
-  ctx.fillRect(x + 5, y + 6, 2, 2)
+  return own.slice(0, max)
 }
 
 /** Se genera solo al exportar (no por frame). */
-export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: SpecialistSheets): HTMLCanvasElement {
+export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: SpecialistSheets, light: SceneLight): HTMLCanvasElement {
   const scene = createCanvas(SCENE_W, SCENE_H)
   const sc = ctx2d(scene)
   sc.imageSmoothingEnabled = false
-  bg.draw(sc, 'park', w.dayNight.phase, 0, SCENE_W, 'full', 1, w.park.state.level)
-  // Dinosaurios al fondo, el equipo delante.
-  const list = stars(w)
-  list.forEach((id, i) => {
-    const rare = (w.park.enclosure(id)?.rare ?? 0) > 0
-    const sheet = dinoSheets(id)[rare ? 'rare' : 'normal']
-    frame(sc, sheet, 'idle', 120 + i * 70, GROUND + 4, i % 2 === 1)
-  })
+  // Un santuario solo marino se retrata bajo el agua, con el equipo de buceo; si no, en tierra firme.
+  const land = stars(w, 'land', 2)
+  const air = stars(w, 'air', 1)
+  const sea = land.length + air.length === 0 ? stars(w, 'water', 2) : []
+  const wet = sea.length > 0
+  bg.draw(sc, wet ? 'coral_lagoon' : 'park', w.dayNight.phase, 0, SCENE_W, 'full', 1, w.park.state.level)
+  const sheetOf = (id: SpeciesId): BakedSheet => dinoSheets(id)[(w.park.enclosure(id)?.rare ?? 0) > 0 ? 'rare' : 'normal']
+  // El equipo saluda a la izquierda y los animales más vistosos posan a su lado, sin taparse.
+  const crewW = SPECIALIST_IDS.length * CREW_STEP + 10
+  const posing = wet ? sea : land
+  for (const [i, id] of posing.entries()) {
+    const sheet = sheetOf(id)
+    const half = sheet.frameWidth / 2
+    const x = posing.length === 1 ? (crewW + SCENE_W) / 2 : i === 0 ? crewW + half - 6 : SCENE_W - half + 6
+    frame(sc, light.of(sheet.canvas), sheet, 'idle', x, GROUND + 6 - (wet ? 44 - i * 30 : i * 6), false)
+  }
+  for (const id of air) {
+    // El volador cruza el cielo por encima del grupo.
+    const sheet = sheetOf(id)
+    frame(sc, light.of(sheet.canvas), sheet, sheet.rows['fly'] === undefined ? 'idle' : 'fly', crewW * 0.56, 14 + sheet.frameHeight, false)
+  }
   SPECIALIST_IDS.forEach((id, i) => {
     dolls.frame()
-    const sheet = dolls.sheetFor(id, w.team.member(id), w.wardrobe[id], null)
-    frame(sc, sheet, 'cheer', 34 + i * 40, GROUND + 17, false)
+    const sheet = dolls.sheetFor(id, w.team.member(id), w.wardrobe[id], wet ? 'dive' : null)
+    frame(sc, light.of(sheet.canvas), sheet, 'cheer', 26 + i * CREW_STEP, GROUND + 17, false)
   })
 
   const canvas = createCanvas(POSTCARD_WIDTH, POSTCARD_HEIGHT)
@@ -83,20 +93,36 @@ export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: Spec
   ctx.lineWidth = 2
   ctx.strokeRect(10, 12, SCENE_W * 2, (SCENE_H - 10) * 2)
 
-  // Sello (nivel del santuario).
-  ctx.fillStyle = '#fef3c7'
-  ctx.fillRect(POSTCARD_WIDTH - 82, 20, 60, 64)
+  // Sello dentado con el animal estrella y el nivel del santuario, y el matasellos encima.
+  const sx = POSTCARD_WIDTH - 92
+  ctx.fillStyle = '#fff8e4'
+  ctx.fillRect(sx, 20, 70, 76)
+  ctx.fillStyle = '#8a7350'
+  for (let k = 0; k < 9; k++) for (const [px, py] of [[sx + 2 + k * 8, 18], [sx + 2 + k * 8, 94], [sx - 2, 22 + k * 8], [sx + 68, 22 + k * 8]] as const) ctx.fillRect(px, py, 4, 4)
+  ctx.fillStyle = '#bfe3ea'
+  ctx.fillRect(sx + 7, 27, 56, 44)
+  ctx.drawImage(dinoPortrait(land[0] ?? sea[0] ?? air[0] ?? 'triceratops', false), sx + 11, 27, 48, 48)
   ctx.strokeStyle = '#b45309'
-  ctx.setLineDash([3, 3])
-  ctx.strokeRect(POSTCARD_WIDTH - 78, 24, 52, 56)
-  ctx.setLineDash([])
-  ctx.fillStyle = '#b45309'
-  ctx.font = `bold 22px ${FONT}`
+  ctx.strokeRect(sx + 7, 27, 56, 44)
+  ctx.fillStyle = '#7c2d12'
   ctx.textAlign = 'center'
-  ctx.fillText(String(w.park.state.level), POSTCARD_WIDTH - 52, 60)
-  ctx.font = `9px ${FONT}`
-  ctx.fillText(t('postcard.level'), POSTCARD_WIDTH - 52, 74)
+  ctx.font = `bold 11px ${FONT}`
+  ctx.fillText(`${t('postcard.level')} ${w.park.state.level}`, sx + 35, 86)
   ctx.textAlign = 'left'
+  ctx.globalAlpha = 0.6
+  ctx.strokeStyle = '#4a2c5a'
+  ctx.lineWidth = 2
+  for (const r of [27, 21]) {
+    ctx.beginPath()
+    ctx.arc(sx - 14, 62, r, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  for (let k = 0; k < 4; k++) {
+    ctx.beginPath()
+    for (let i = 0; i <= 60; i += 3) ctx.lineTo(sx + 14 + i, 46 + k * 11 + Math.sin(i * 0.3) * 3)
+    ctx.stroke()
+  }
+  ctx.globalAlpha = 1
 
   // Pie: título, datos y estrellas.
   ctx.fillStyle = '#7c2d12'
@@ -109,6 +135,10 @@ export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: Spec
   ctx.fillText(t('postcard.date', { date: new Date().toLocaleDateString(LOCALE_INFO[getLocale()].htmlLang) }), 16, 331)
   const three = w.album.threeStarCount
   ctx.fillText(t('postcard.stars', { n: three }), POSTCARD_WIDTH - 210, 316)
-  for (let i = 0; i < 3; i++) star(ctx, POSTCARD_WIDTH - 210 + i * 12, 322, three > i * 5)
+  for (let i = 0; i < 3; i++) {
+    ctx.globalAlpha = three > i * 5 ? 1 : 0.25
+    ctx.drawImage(iconCanvas('camera'), POSTCARD_WIDTH - 210 + i * 18, 320, 16, 16)
+  }
+  ctx.globalAlpha = 1
   return canvas
 }

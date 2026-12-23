@@ -1,5 +1,5 @@
 import type { ClueKind } from '../game/ExpeditionSystem'
-import type { VisitorProfile } from '../game/ParkSystem'
+import type { BubbleId, VisitorProfile } from '../game/ParkSystem'
 import { AMBER, ball, bar, DARK_STEEL, GLASS, OAK, PINE, STEEL } from './art/build'
 import { bayer, Painter, ramp, rgb, tone, type Ramp } from './art/Painter'
 import { CORAL, CREAM, LEAF, PINK, RED, SAND, STONE, WATER, YEL } from './park/parkKit'
@@ -379,21 +379,37 @@ export function radarArt(): HTMLCanvasElement {
   return p.canvas()
 }
 
-const GLYPH: Readonly<Record<VisitorProfile, { readonly rows: readonly string[]; readonly ink: Readonly<Record<string, string>> }>> = {
+interface Glyph {
+  readonly rows: readonly string[]
+  readonly ink: Readonly<Record<string, string>>
+}
+const GLYPH: Readonly<Record<VisitorProfile, Glyph>> = {
   family: { rows: ['.aa.aa.', 'abbabba', 'abcbbba', 'abbbbba', '.abbba.', '..aba..', '...a...'], ink: { a: '#9a1f3a', b: '#f2486a', c: '#ffd0da' } },
   photographer: { rows: ['..aaa..', 'aaaaaaa', 'abccbca', 'abcdcba', 'abccbba', 'aaaaaaa'], ink: { a: '#2a2c44', b: '#5a6480', c: '#8fd8f4', d: '#ffffff' } },
   scientist: { rows: ['..aaa..', '...b...', '..aba..', '..aba..', '.accca.', 'acccdca', 'aaaaaaa'], ink: { a: '#2a4a5a', b: '#d8f4ff', c: '#3fc89a', d: '#d8ffe8' } },
   vip: { rows: ['...a...', '..aba..', 'aabcbaa', 'abccbba', '.abbba.', '.abaaba', '.a...a.'], ink: { a: '#8a4a10', b: '#ffc02a', c: '#fff4b8' } },
 }
 
+/** Lo que siente cada animal: sed, cariño, canto, tensión o sueño. */
+const MOOD: Readonly<Record<Exclude<BubbleId, 'none'>, Glyph>> = {
+  drop: { rows: ['...a...', '..aba..', '..aba..', '.abbba.', '.acbba.', '.abbba.', '..aaa..'], ink: { a: '#1c4a9a', b: '#46a4f4', c: '#e4f8ff' } },
+  heart: GLYPH.family,
+  note: { rows: ['..aaaa.', '..abba.', '..a..a.', '..a..a.', '.aa.aa.', 'aba.ba.', 'aa..aa.'], ink: { a: '#5a2a9a', b: '#a070f0' } },
+  bolt: { rows: ['...aaa.', '..aba..', '.abaa..', 'abbbba.', '.aaba..', '..aba..', '..aa...'], ink: { a: '#a85a08', b: '#ffce3a' } },
+  zzz: { rows: ['aaaa...', '..a....', '.a.....', 'aaaabbb', '.....b.', '....b..', '....bbb'], ink: { a: '#2a4a8a', b: '#7a9ad8' } },
+}
+
 /** Bocadillo con lo que piensa cada visitante: corazón, cámara, matraz o estrella. */
-export function reactionArt(kind: VisitorProfile): HTMLCanvasElement {
+export const reactionArt = (kind: VisitorProfile): HTMLCanvasElement => balloon(GLYPH[kind])
+/** (19) Bocadillo de estado sobre la cabeza de un animal del Parque. */
+export const moodArt = (kind: Exclude<BubbleId, 'none'>): HTMLCanvasElement => balloon(MOOD[kind])
+
+function balloon(g: Glyph): HTMLCanvasElement {
   const p = new Painter(17, 18)
   p.begin()
   p.area(1, 1, 16, 14, (x, y) => (Math.pow(Math.abs((x - 8) / 7.4), 3.4) + Math.pow(Math.abs((y - 7) / 6.4), 3.4) > 1 ? null : tone(CREAM, 0.95 - Math.max(0, y - 9) * 0.12)))
   for (let i = 0; i < 3; i++) p.rect(7 + (i >> 1), 13 + i, 3 - i, 1, tone(CREAM, 0.7))
   p.end({ ink: 0.62, shadow: 0 })
-  const g = GLYPH[kind]
   g.rows.forEach((r, y) => {
     for (let x = 0; x < r.length; x++) {
       const c = g.ink[r[x] ?? '.']
@@ -415,6 +431,29 @@ export function curiousGlint(): HTMLCanvasElement {
     else if (star < 5.2) p.put(x, y, rgb('#a8ffdc'))
     else if (Math.hypot(dx, dy) < 6.4 && bayer(x, y) > 0.45) p.put(x, y, rgb('#34d399'), 0.55)
   }
+  return p.canvas()
+}
+
+/** Celda de una mariposa ambiental y número de fases del aleteo (abierta, a medias, cerrada). */
+export const FLY = 9
+const WINGS: readonly (readonly string[])[] = [
+  ['kkk...kkk', 'kcckokcck', 'kcwcocwck', '.kccoccK.', '.kwcocwk.', '..kk.kk..'],
+  ['.kk...kk.', '.kckokck.', '.kwcocwk.', '..kcock..', '..kwowk..', '...k.k...'],
+  ['...kk....', '...kck...', '...kcwo..', '...kcco..', '....kwo..', '.....k...'],
+]
+
+/** Tres fases de aleteo de una mariposa de unos 12 cm de envergadura, y la cuarta celda es una luciérnaga encendida. */
+export function flyStrip(wing: string, spot: string): HTMLCanvasElement {
+  const p = new Painter(FLY * 4, FLY)
+  const ink: Readonly<Record<string, string>> = { k: '#2a2036', K: '#2a2036', o: '#2a2036', c: wing, w: spot }
+  WINGS.forEach((rows, f) => rows.forEach((r, y) => {
+    for (let x = 0; x < r.length; x++) {
+      const c = ink[r[x] ?? '.']
+      if (c) p.put(f * FLY + x, y + 1, rgb(c))
+    }
+  }))
+  p.glow(FLY * 3 + 4, 4, 4, 4, rgb('#d8ff7a'), 0.7)
+  p.put(FLY * 3 + 4, 4, rgb('#fbffd8'))
   return p.canvas()
 }
 
