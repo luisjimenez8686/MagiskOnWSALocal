@@ -8,7 +8,7 @@ const LAB_SKELETONS = SKELETON_IDS.length
 import { SPECIAL_MORPHS, TRAIT_IDS, traitName, traitText } from '../../game/sanctuary/Genome'
 import { ParkSystem } from '../../game/ParkSystem'
 import type { GameWorld } from '../../game/GameWorld'
-import { AMPHIBIOUS, vocalFamily, livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
+import { AMPHIBIOUS, vocalFamily, livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank, unlockDefeats } from '../../game/combat/Combat'
@@ -19,6 +19,7 @@ import { dinoPortraitUrl, inclusionGemUrl, portraitImg, scaleChartUrl } from '..
 import { cladeBlock } from '../cladeBlock'
 import { compareBlock } from '../compareBlock'
 import { catalystEggButton, commonPending, morphPips, morphsQueue, morphsText, regionsText, traitList } from '../morphs'
+import { encyclopediaBlock, realFactsTable } from '../realFacts'
 import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
 import { BIOME_IDS } from '../../game/world/biomes'
@@ -79,6 +80,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   const noMorphs = el('div', 'tb-small tb-muted', t('ui.morphs.empty'))
   head.append(filters, tools.root, noMorphs, grid)
   root.append(head)
+  root.append(encyclopediaBlock(world))
   // (L4·55) Cladograma: sus retratos abren la ficha de arriba.
   root.append(cladeBlock(world, (id) => {
     showDetail(id)
@@ -294,13 +296,13 @@ function morphsBlock(world: GameWorld, id: SpeciesId): HTMLElement {
   return box
 }
 
-/** (22) Ficha paleontológica: periodo, longitud real, dieta, segundo dato y escala frente a una persona. */
+/** (22) Ficha paleontológica: los datos reales, el segundo dato curioso y la escala frente a una persona. */
 function paleoBlock(id: SpeciesId): HTMLElement {
-  const [period, meters] = PALEO[id]
+  const meters = PALEO[id][1]
   const box = el('div', 'tb-col')
   box.append(
     el('div', 'tb-small tb-strong', t('ui.paleo.title')),
-    el('div', 'tb-small tb-muted', t('ui.paleo.line', { period: periodName(period), m: String(meters), diet: dietName(SPECIES[id].diet) })),
+    realFactsTable(id),
     el('div', 'tb-small tb-fact', speciesFact2(id)),
   )
   // (L4·38) Semiacuático: su recinto es mixto.

@@ -5,6 +5,7 @@ import { t } from '../i18n'
 import { COMPARE_COLOR } from '../render/ScaleArt'
 import { button, el } from './dom'
 import { compareChartUrl, dinoPortraitUrl, portraitImg } from './portraits'
+import { metresText, midKg, weightShort } from './realFacts'
 
 /** Comparación abierta y con quién; sobreviven a las reconstrucciones de la pestaña. */
 let open = false
@@ -113,7 +114,8 @@ export function compareBlock(world: GameWorld, id: SpeciesId): HTMLElement {
     }
     const A = SPECIES[id]
     const B = SPECIES[other]
-    row(t('ui.compare.length'), `${ma} m`, `${mb} m`, ma - mb)
+    row(t('ui.compare.length'), metresText(id), metresText(other), ma - mb)
+    row(t('ui.real.weight'), weightShort(id), weightShort(other), midKg(id) - midKg(other))
     row(t('ui.compare.period'), periodName(PALEO[id][0]), periodName(PALEO[other][0]))
     row(t('ui.compare.clade'), t(`clade.${cladeOf(id)}`), t(`clade.${cladeOf(other)}`))
     row(t('ui.compare.diet'), dietName(A.diet), dietName(B.diet))

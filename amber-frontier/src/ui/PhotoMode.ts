@@ -1,11 +1,13 @@
 import type { GameWorld } from '../game/GameWorld'
 import { frameGoal, frameUnlocked, PHOTO_FRAME_IDS, PHOTO_STICKERS, type PhotoFrameId, type PhotoSticker } from '../game/PhotoFrames'
+import { isWingspan } from '../game/paleoFacts'
 import { periodName, SPECIES, SPECIES_IDS, PALEO } from '../game/speciesCatalog'
 import { getLocale, LOCALE_INFO, t, type TranslationKey } from '../i18n'
 import { iconImg } from '../render/IconArt'
 import { composePhoto, cropSize, PHOTO_ZOOMS, type PhotoShot } from '../render/ParkPhoto'
 import type { CleanFrame } from '../render/Renderer'
 import { button, el, setDisabled, setText } from './dom'
+import { metresText } from './realFacts'
 
 /** Pasos de las flechas de encuadre (px de la franja). */
 const NUDGE = 24
@@ -60,7 +62,7 @@ export class PhotoMode {
       stickers: world.settings.photoStickers,
       name: nick || def.name,
       date,
-      facts: [t('photo.tag.number', { n: String(SPECIES_IDS.indexOf(got.species) + 1).padStart(3, '0') }), periodName(period), t('photo.tag.length', { m: metres.toLocaleString(LOCALE_INFO[getLocale()].htmlLang) })],
+      facts: [t('photo.tag.number', { n: String(SPECIES_IDS.indexOf(got.species) + 1).padStart(3, '0') }), periodName(period), isWingspan(got.species) ? metresText(got.species) : t('photo.tag.length', { m: metres.toLocaleString(LOCALE_INFO[getLocale()].htmlLang) })],
     }
 
     const root = el('div', 'tablet tb-dialog photo-panel')

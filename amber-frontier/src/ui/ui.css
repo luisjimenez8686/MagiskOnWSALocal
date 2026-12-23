@@ -334,6 +334,7 @@ html.photo .park-nav { display: none; }
 .tb-row { display: flex; align-items: center; gap: 4px; }
 .tb-wrap { flex-wrap: wrap; }
 .tb-grow { flex: 1; min-width: 0; }
+.tb-center { text-align: center; }
 .tb-strong { font-weight: bold; }
 .tb-small { font-size: 10px; }
 .tb-muted { color: var(--muted); }
@@ -373,6 +374,21 @@ html.photo .park-nav { display: none; }
 .tb-tile-img.unknown { filter: brightness(0) opacity(0.5); }
 .tb-tile > .icon, .tb-tile > img:not(.tb-tile-img) { position: absolute; right: 0; bottom: 0; width: 9px; height: 9px; }
 .tb-paleo-scale { width: 200px; height: 52px; margin-top: 2px; }
+.tb-real { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; margin: 0; font-size: 10px; }
+.tb-real dt, .tb-real dd { margin: 0; overflow-wrap: anywhere; }
+.tb-real-sci { font-style: italic; color: var(--amber); }
+.tb-real-names[hidden], .tb-col[hidden] { display: none; }
+.tb-time { position: relative; display: flex; height: 8px; margin-top: 4px; border: 1px solid var(--line); border-radius: 2px; }
+.tb-time-seg { height: 100%; }
+.tb-time-seg.devonian { background: #b98b4e; }
+.tb-time-seg.carboniferous { background: #5f8f7e; }
+.tb-time-seg.permian { background: #c96b4b; }
+.tb-time-seg.triassic { background: #8a5fa3; }
+.tb-time-seg.jurassic { background: #3f93b8; }
+.tb-time-seg.cretaceous { background: #6fae4f; }
+.tb-time-seg.cenozoic { background: #d9c36a; }
+.tb-time-mark { position: absolute; top: -3px; bottom: -3px; min-width: 4px; box-sizing: border-box; background: var(--amber); border: 1px solid var(--paper); border-radius: 2px; pointer-events: none; }
+.tb-time-ends { display: flex; justify-content: space-between; font-size: 9px; }
 .tb-unique-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px; }
 .tb-unique { display: flex; gap: 4px; align-items: flex-start; padding: 3px; border: 1px solid var(--line); border-radius: 3px; background: var(--slate-2); }
 .tb-unique.locked { opacity: var(--locked); }

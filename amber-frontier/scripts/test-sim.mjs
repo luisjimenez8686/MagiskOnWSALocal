@@ -37,6 +37,7 @@ const MODULES = [
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
+  'src/game/paleoFacts',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -1501,6 +1502,27 @@ section('Genética de vanguardia: morfo mítico, adaptaciones, Banco de Semillas
   }
 }
 
+// ---------------------------------------------------------------- 7 bis. mejoras de jugabilidad
+section('7 bis. Enciclopedia de datos reales')
+{
+  const { SPECIES_IDS, PALEO, PALEO_FACTS, TIMELINE, TIMELINE_START, timelineSpan, weightLike, yearsBeforeRex, isDinosaur, isWingspan, eats } = m
+  const F = (id) => PALEO_FACTS[id]
+  check('las 108 especies tienen ficha real', SPECIES_IDS.length === 108 && SPECIES_IDS.every((id) => F(id) !== undefined) && Object.keys(PALEO_FACTS).length === 108)
+  check('nombre científico: «Género especie», sin repetidos', new Set(SPECIES_IDS.map((id) => F(id).sci)).size === 108 && SPECIES_IDS.every((id) => /^[A-Z][a-z]+ [a-z]+$/.test(F(id).sci)))
+  check('edades, pesos y años en orden', SPECIES_IDS.every((id) => F(id).ma[0] >= F(id).ma[1] && F(id).ma[1] >= 66 && F(id).ma[0] < TIMELINE_START && (F(id).kg === null || (F(id).kg[0] > 0 && F(id).kg[0] <= F(id).kg[1] && F(id).kg[1] <= 80000)) && F(id).year >= 1820 && F(id).year <= 2026 && F(id).by.length > 2))
+  // La edad tiene que caer (al menos en parte) dentro del periodo que ya mostraba el Álbum.
+  const era = Object.fromEntries(TIMELINE.map(([n, a, b]) => [n, [a, b]]))
+  const off = SPECIES_IDS.filter((id) => { const [a, b] = era[PALEO[id][0]]; return F(id).ma[1] >= a || F(id).ma[0] <= b })
+  check('la edad coincide con el periodo geológico', off.length === 0, off.join(', '))
+  check('la escala del tiempo es continua hasta hoy', TIMELINE[0][1] === TIMELINE_START && TIMELINE.at(-1)[2] === 0 && TIMELINE.every((s, i) => i === 0 || s[1] === TIMELINE[i - 1][2]))
+  check('la franja cabe en la escala', SPECIES_IDS.every((id) => { const [a, b] = timelineSpan(id); return a >= 0 && b <= 100 && a <= b }))
+  const regions = new Intl.DisplayNames(['es'], { type: 'region' })
+  check('países con código ISO válido y sin repetir', SPECIES_IDS.every((id) => F(id).at.length > 0 && new Set(F(id).at).size === F(id).at.length && F(id).at.every((c) => /^[A-Z]{2}$/.test(c) && regions.of(c) !== c)))
+  check('lo que no es dinosaurio queda dicho', ['pteranodon', 'mosasaurus', 'dimetrodon', 'dunkleosteus', 'deinosuchus', 'archelon', 'eryops', 'scutosaurus'].every((id) => !isDinosaur(id)) && ['trex', 'archaeopteryx', 'pachycephalosaurus', 'argentinosaurus', 'yi_qi'].every(isDinosaur))
+  check('comparaciones: elefantes, personas y T-Rex', weightLike('argentinosaurus')[0] === 'elephants' && weightLike('trex')[1] === 1.5 && weightLike('dilophosaurus')[0] === 'people' && weightLike('compsognathus') === null && yearsBeforeRex('triceratops') === 0 && yearsBeforeRex('stegosaurus') === 77)
+  check('dieta real y envergadura', eats('spinosaurus') === 'fish' && eats('trex') === 'meat' && eats('helicoprion') === 'shells' && isWingspan('quetzalcoatlus') && !isWingspan('trex'))
+}
+
 // ---------------------------------------------------------------- 8. textos dinámicos
 section('8. Textos con clave numérica o de catálogo (5 idiomas)')
 {
@@ -1528,6 +1550,7 @@ section('8. Textos con clave numérica o de catálogo (5 idiomas)')
     'esqueletos': m.SKELETON_IDS.map((k) => `skeleton.bonus.${m.SKELETON_BONUS[k]}`),
     'pinturas y emblema': [...m.PAINT_IDS.flatMap((k) => [`paint.${k}`, `paint.${k}.text`, `paint.need.${k}`]), ...m.SHIELD_IDS.map((k) => `crest.shield.${k}`), ...m.CREST_ICONS.map((k) => `crest.icon.${k}`), ...m.CREST_COLORS.map((_, i) => `crest.color.${i}`)],
     'morfos, adaptaciones y rasgos': [...m.MORPH_IDS.map((k) => `morph.${k}`), ...m.REGION_IDS.map((k) => `region.${k}.name`), ...m.TRAIT_IDS.flatMap((k) => [`trait.${k}.name`, `trait.${k}.text`])],
+    'datos reales': [...m.SPECIES_IDS.map((k) => `species.${k}.means`), ...new Set(m.SPECIES_IDS.map((k) => `eats.${m.eats(k)}`)), ...new Set(Object.values(m.REAL_GROUP).map((k) => `group.${k}`))],
     'inclusiones': m.INCLUSION_IDS.flatMap((k) => [`inclusion.${k}`, `inclusion.${k}.text`]),
     'cladograma': m.CLADE_IDS.flatMap((k) => [`clade.${k}`, `clade.fx.${m.CLADE_BONUS[k]}`]),
     'marcos y pegatinas': [...m.PHOTO_FRAME_IDS.flatMap((k) => [`photo.frame.${k}`, `photo.need.${k}`]), ...m.PHOTO_STICKERS.map((k) => `photo.sticker.${k}`)],
