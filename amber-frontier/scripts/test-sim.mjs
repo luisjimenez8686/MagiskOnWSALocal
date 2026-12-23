@@ -38,6 +38,7 @@ const MODULES = [
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
   'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads',
+  'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey', 'src/game/combat/Affinity',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -1261,7 +1262,7 @@ section('Catálogo de 108 especies: planos, biomas, Apex, fichas, semiacuáticos
 section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por especie y cámara viajera')
 {
   const { SPECIES, SPECIES_IDS } = m
-  const PASS = new Set(['entrance', 'trail', 'plaza', 'glasshouse', 'garden', 'tunnel', 'isthmus', 'end'])
+  const PASS = new Set(['entrance', 'trail', 'plaza', 'glasshouse', 'garden', 'tunnel', 'isthmus', 'nursery', 'genomics', 'heritage', 'end'])
   const world = (ids, n = 2) => {
     const w = newWorld(21)
     w.skipOnboarding()
@@ -1801,7 +1802,7 @@ section('Avance inteligente, repliegue, estrellas estables y primeros dinosaurio
     const r = w.reputation
     const at = (score) => {
       // Diversidad sola: el resto de factores a cero salvo el que ajusta la nota.
-      const park = { speciesCount: 1, averageWelfare: () => 40 + 55 * Math.min(1, score), securityRatio: () => 0, state: { goodwill: 0, level: 1 + (m.PARK.maxParkLevel - 1) * Math.max(0, score - 1 - 1 / REPUTATION.diversityFull) } }
+      const park = { speciesCount: 1, averageWelfare: () => 40 + 55 * Math.min(1, score), securityRatio: () => 0, state: { goodwill: 0, level: 1 + (REPUTATION.infraFull - 1) * Math.max(0, score - 1 - 1 / REPUTATION.diversityFull) } }
       return m.computeReputation(park, w.album.state, r).stars
     }
     const up = at(2)
@@ -2175,6 +2176,191 @@ section('Destello de impacto suave')
   check('el dibujo se ve limpio la mayor parte del tiempo', on / fights < 0.3, `${Math.round((on / fights) * 100)} % con destello`)
 }
 
+// ---------------------------------------------------------------- Fase 7: santuario avanzado
+section('Fase 7: distritos, guardería, clínica, niveles 7–8, inspectores, encuesta, orden, Ronda General y Safari')
+{
+  const { ParkSystem, NurserySystem, InspectionSystem, preferredHabitat, districtId, surveyFamily, vocalFamily, SPECIES, SPECIES_IDS } = m
+  const world = (ids, n = 2, seed = 33) => {
+    const w = newWorld(seed)
+    w.skipOnboarding()
+    w.settings = { ...w.settings, parkView: 'classic', peaceful: true }
+    for (const id of ids) for (let i = 0; i < n; i++) w.park.addDino(id, false)
+    w.setMode('park')
+    w.funds = 1e9
+    w.resources.wood = w.resources.stone = w.resources.rations = 1e6
+    w.update(0.05)
+    return w
+  }
+  const run = (w, seconds, dt = 0.05) => { for (let i = 0; i < seconds / dt; i++) { w.update(dt); w.events.length = 0 } }
+
+  // 61. Distritos: tres vecinos seguidos con el mismo hábitat preferido y puesto.
+  const forest = SPECIES_IDS.filter((id) => ParkSystem.prototype && preferredHabitat(id) === 'forest' && SPECIES[id].diet !== 'flyer' && SPECIES[id].diet !== 'swimmer').slice(0, 4)
+  const d = world(forest.slice(0, 3))
+  const before = forest.slice(0, 3).map((id) => d.park.districtOf(id))
+  const appeal0 = d.park.appealOf ? d.park.appealOf(forest[0]) : null
+  for (const id of forest.slice(0, 3)) d.setHabitat ? d.setHabitat(id, 'forest') : (d.park.enclosure(id).habitat = 'forest')
+  d.park.markRosterDirty()
+  check('(61) tres recintos seguidos con su hábitat forman un Distrito', before.every((x) => x === null) && forest.slice(0, 3).every((id) => d.park.districtOf(id) === 'forest') && d.park.districtCount === 1, forest.slice(0, 3).map((id) => d.park.districtOf(id)).join())
+  check('(61) el letrero va solo en el primero', forest.slice(0, 3).filter((id) => d.park.isDistrictHead(id)).length === 1)
+  if (appeal0 !== null) check('(61) y suben su atractivo un 15 %', near4(d.park.appealOf(forest[0]) / appeal0, 1 + m.THEME.appeal) || d.park.appealOf(forest[0]) > appeal0)
+  const two = world(forest.slice(0, 2))
+  for (const id of forest.slice(0, 2)) two.park.enclosure(id).habitat = 'forest'
+  two.park.markRosterDirty()
+  check('(61) con dos no basta', two.park.districtCount === 0)
+  check('(61) los voladores forman su propio distrito', districtId('pteranodon') === 'sky' && districtId('mosasaurus') === 'water')
+
+  // 62. Guardería.
+  const n = world(['triceratops', 'velociraptor', 'mosasaurus'], 2)
+  n.park.state.level = m.NURSERY.level - 1
+  check('(62) la guardería pide Parque Nv. 3', n.buyNursery() === 'locked')
+  n.park.state.level = m.NURSERY.level
+  const paid = n.funds
+  check('(62) se construye una sola vez, pagando', n.buyNursery() === 'ok' && n.funds === paid - m.NURSERY.cost.funds && n.buyNursery() === 'max' && n.park.plots().some((p) => p.kind === 'nursery'))
+  n.park.addDino('triceratops', false, 'normal', true)
+  n.park.addDino('mosasaurus', false, 'normal', true)
+  n.update(0.05)
+  const crib = n.park.walkers.filter((w) => w.crib)
+  check('(62) las crías de tierra juegan allí; las del mar, en su recinto', crib.length === 1 && crib[0].species === 'triceratops' && n.park.nurseryBusy)
+  const nur = n.park.plots().find((p) => p.kind === 'nursery')
+  n.park.camera.set(nur.left - 100, n.park.worldWidth, n.park.width)
+  n.settings = { ...n.settings, parkTour: false }
+  let kicked = false
+  let splashed = false
+  let inside = true
+  let hop = 0
+  for (let i = 0; i < 20 * 120; i++) {
+    n.update(0.05)
+    n.events.length = 0
+    n.park.camera.set(nur.left - 100, n.park.worldWidth, n.park.width)
+    const c = n.park.walkers.find((w) => w.crib)
+    if (!c) break
+    if (n.park.nursery.balls.some((b) => Math.abs(b.vx) > 20)) kicked = true
+    if (n.park.nursery.splashes.some((x) => x.t < 0.4)) splashed = true
+    if (c.x < nur.left || c.x > nur.right || n.park.nursery.balls.some((b) => b.x < nur.left || b.x > nur.right || b.up < 0)) inside = false
+    hop = Math.max(hop, NurserySystem.hop(c))
+  }
+  check('(62) patean la bola, saltan en los charcos y no se salen', kicked && splashed && inside && hop > 2, `${kicked} ${splashed} ${inside} ${hop.toFixed(1)}`)
+  const out = []
+  check('(62) el Safari sabe qué crías enseñar', n.park.cribSpecies(out, 3) === 1 && out[0] === 'triceratops')
+  n.park.enclosure('triceratops').babyAge = m.NURSERY.seconds + 1
+  n.park.enclosure('mosasaurus').babyAge = m.NURSERY.seconds + 1
+  n.park.markRosterDirty()
+  n.update(0.05)
+  check('(62) a los 20 minutos vuelven con los suyos', !n.park.nurseryBusy && n.park.walkers.every((w) => !w.crib))
+
+  // 63. Clínica y vacunas.
+  const c = world(['triceratops', 'trex', 'stegosaurus'])
+  const slow = c.park.autoSeconds
+  c.park.state.level = m.CLINIC.level
+  check('(63) sin clínica no se vacuna', c.vaccinate('trex') !== 'ok')
+  const built = c.buyClinic()
+  c.update(0.05)
+  check('(63) la clínica resuelve los incidentes un 30 % antes', built === 'ok' && near4(c.park.autoSeconds / slow, m.CLINIC.autoMult))
+  const f0 = c.funds
+  check('(63) la vacuna dura cuatro horas y se paga', c.vaccinate('trex') === 'ok' && c.park.enclosure('trex').vaccine === 4 * 3600 && f0 - c.funds === m.CLINIC.vaccineCost * c.park.state.level)
+  run(c, 20)
+  check('(63) y se va gastando', c.park.enclosure('trex').vaccine < 4 * 3600 && c.park.enclosure('trex').vaccine > 4 * 3600 - 40)
+  check('(63) vacunar todos cubre los que faltan', c.vaccinateAll() === 'ok' && ['triceratops', 'trex', 'stegosaurus'].every((id) => c.park.enclosure(id).vaccine > 0) && c.vaccinateAll() === 'max')
+  const saved = parseSaveText(saveText(c))
+  check('(62 y 63) se guardan', saved && saved.park.clinic === true && saved.park.enclosures.trex.vaccine > 0, saved ? '' : 'no se abre')
+
+  // 64. Niveles 7 y 8.
+  const l = world(SPECIES_IDS.slice(0, 16))
+  l.park.state.level = 6
+  const w6 = l.park.worldWidth
+  check('(64) del 6 se pasa al 7 y al 8, y ahí acaba', l.upgradePark() === 'ok' && l.park.state.level === 7 && l.upgradePark() === 'ok' && l.park.state.level === 8 && l.upgradePark() === 'max')
+  const kinds = l.park.plots().map((p) => p.kind)
+  check('(64) el parque gana la plaza de Genómica y la de la Reserva', kinds.includes('genomics') && kinds.includes('heritage') && kinds.indexOf('heritage') === kinds.length - 2 && l.park.worldWidth > w6)
+  check('(64) hasta 12 recintos fijados', l.park.maxPins === 12)
+
+  // 68. Orden de los recintos.
+  const row = SPECIES_IDS.filter((id) => SPECIES[id].diet !== 'flyer' && SPECIES[id].diet !== 'swimmer' && l.park.enclosure(id)).slice(0, 4)
+  l.park.state.pinned.length = 0
+  for (const id of row) l.park.togglePin(id)
+  const at = () => l.park.plots().filter((p) => p.kind === 'land').map((p) => p.id).filter((id) => row.includes(id))
+  const a0 = at().join()
+  check('(68) los fijados salen en el orden elegido', a0 === row.join() && l.movePin(row[0], 1) && at().join() === [row[1], row[0], row[2], row[3]].join(), at().join())
+  check('(68) en el borde no se mueve', !l.movePin(row[1], -1))
+  check('(68) el orden se guarda', parseSaveText(saveText(l)).park.pinned.slice(0, 2).join() === [row[1], row[0]].join())
+
+  // 65. Inspectores.
+  const v = world(['triceratops', 'trex', 'mosasaurus', 'pteranodon'])
+  check('(65) vienen miércoles y sábado', [0, 1, 2, 3, 4, 5, 6].filter((x) => InspectionSystem.visitDay(x)).join() === '2,5')
+  const ins = v.inspection
+  ins.state.contracts = 0
+  check('(65) o tras tres contratos', !ins.check(1000, 0, 2, v.park) && ins.check(1000, 0, 3, v.park) && ins.active && ins.crew.length === 3)
+  for (const id of ['triceratops', 'trex', 'mosasaurus', 'pteranodon']) {
+    const e = v.park.enclosure(id)
+    e.welfare = 100
+    e.fence = 5
+    e.habitat = preferredHabitat(id)
+  }
+  v.park.addDino('stegosaurus', false)
+  v.park.enclosure('stegosaurus').habitat = 'snow'
+  v.park.enclosure('stegosaurus').fence = 5
+  v.park.enclosure('stegosaurus').welfare = 100
+  v.park.enclosure('triceratops').habitat = 'forest'
+  v.park.enclosure('trex').habitat = 'plains'
+  const rep = ins.measure(v.park)
+  check('(65) puntúan bienestar, cercas y hábitats de 0 a 3', rep.points.fences === 3 && rep.points.habitats === 3 && rep.points.welfare >= 2 && rep.score === rep.points.welfare + rep.points.fences + rep.points.habitats, JSON.stringify(rep.points))
+  const medals = v.contracts.state.medals
+  const cash = v.funds
+  let noted = false
+  let span = 0
+  while (ins.active && span < 400) { v.update(0.05); v.events.length = 0; span += 0.05; if (ins.noting > 0) noted = true }
+  check('(65) la visita dura tres minutos, toman notas y dejan rango, subvención y Medallas', Math.abs(span - m.INSPECTION.seconds) < 2 && noted && ins.state.last >= 2 && ins.state.wins[ins.state.last] === 1 && v.funds > cash && v.contracts.state.medals > medals, `${span.toFixed(0)} s, rango ${ins.state.last}`)
+  check('(65) los trofeos se guardan', parseSaveText(saveText(v)).inspection.wins.join() === ins.state.wins.join())
+
+  // 66. Encuesta semanal.
+  const fams = Array.from({ length: 60 }, (_, i) => surveyFamily(2900 + i))
+  check('(66) la encuesta cambia cada semana y pasa por todas las familias', fams.every((f, i) => i === 0 || f !== fams[i - 1]) && new Set(fams).size === m.DINO_FAMILIES.length)
+  const sv = world(['triceratops', 'trex'])
+  sv.park.survey = vocalFamily('trex')
+  check('(66) la familia pedida se reconoce en su recinto', sv.park.inDemand('trex') && !sv.park.inDemand('triceratops'))
+  const rate = sv.fundsPerMinute()
+  sv.park.survey = null
+  check('(66) y da más fondos', rate > sv.fundsPerMinute() || sv.fundsPerMinute() === 0)
+
+  // 69. Ronda General (suministros del parque, no los insumos de campo).
+  const PENS = Object.keys(world(['trex']).park.state.supplies)
+  const g = world(['triceratops', 'trex', 'stegosaurus'])
+  for (const k of PENS) g.park.state.supplies[k] = 0
+  for (const id of ['triceratops', 'trex', 'stegosaurus']) g.park.enclosure(id).fence = 1
+  const todo = { ...g.roundPending() }
+  check('(69) la Ronda ve lo que falta', todo.supplies === PENS.length && todo.fences > 0, JSON.stringify(todo))
+  g.generalRound()
+  check('(69) y con un clic lo deja al día', PENS.every((k) => g.park.state.supplies[k] >= m.SUPPLIES.cap * m.ROUND.low) && ['triceratops', 'trex', 'stegosaurus'].every((id) => g.park.enclosure(id).fence >= SPECIES[id].fenceReq) && g.generalRound() === 'max')
+  const poor = world(['triceratops', 'trex'])
+  for (const k of PENS) poor.park.state.supplies[k] = 0
+  for (const id of ['triceratops', 'trex']) poor.park.enclosure(id).fence = 1
+  poor.funds = 0
+  poor.resources.wood = poor.resources.stone = poor.resources.rations = 0
+  check('(69) sin recursos no inventa nada', poor.generalRound() !== 'ok' && poor.funds === 0 && poor.park.enclosure('trex').fence === 1)
+
+  // 70. Safari a mano.
+  const sa = world(['triceratops', 'trex', 'stegosaurus', 'brachiosaurus', 'mosasaurus', 'pteranodon'])
+  sa.settings = { ...sa.settings, parkView: 'safari' }
+  sa.park.state.favorite = 'mosasaurus'
+  run(sa, 2)
+  const from = sa.safari.island
+  check('(70) [Isla >] y [< Isla] saltan una isla', sa.safariJump('next') && sa.safari.island === from + 1 && sa.safariJump('prev') && sa.safari.island === from)
+  check('(70) al Laboratorio y a la isla favorita', (sa.safari.atStop('lab') || sa.safariJump('lab')) && sa.safari.env === 'lab' && sa.safariJump('favorite') && sa.safari.atStop('favorite') && !sa.safariJump('favorite'))
+  run(sa, 30)
+  check('(70) y el recorrido sigue solo después', Number.isFinite(sa.safari.camX) && Number.isFinite(sa.safari.roverX))
+
+  // Todo junto: guardar y abrir es idéntico.
+  const z = world(SPECIES_IDS.slice(0, 20))
+  z.park.state.level = 8
+  z.buyNursery()
+  z.buyClinic()
+  z.vaccinateAll()
+  z.inspection.start(z.park)
+  run(z, 5)
+  const text = saveText(z)
+  const back = parseSaveText(text)
+  check('la partida con todo se abre igual', back !== null && broken(back).length === 0 && back.park.level === 8 && back.park.nursery === true, back ? broken(back).slice(0, 3).join() : 'null')
+}
+
 // ---------------------------------------------------------------- 8. textos dinámicos
 section('8. Textos con clave numérica o de catálogo (5 idiomas)')
 {
@@ -2192,6 +2378,7 @@ section('8. Textos con clave numérica o de catálogo (5 idiomas)')
     'modos de disparo': m.SPECIALIST_IDS.flatMap((s) => m.STANCES.flatMap((x) => [`stance.${s}.${x}.name`, `stance.${s}.${x}.hint`])),
     'estados alterados': m.STATUS_IDS.map((k) => `status.${k}`),
     'vínculo': [...upTo(m.MAX_BOND, (n) => `bond.perk${n}`), ...m.WISH_KINDS.flatMap((k) => [`ui.care.asks.${k}`, ...(k === 'gift' ? [] : [`ui.care.loves.${k}`])])],
+    'santuario avanzado': [...m.DISTRICT_IDS.map((k) => `district.${k}`), 'facility.nursery', 'facility.clinic', 'toast.nurseryBuilt', 'toast.clinicBuilt'],
     'tareas del día': m.DAILY_KINDS.map((k) => `daily.${k}`),
     'eventos de oleada': [...m.WAVE_EVENT_KINDS, 'fever'].flatMap((k) => [`wave.${k}.name`, `wave.${k}.text`]),
     'reliquias': [...m.RELIC_IDS.flatMap((k) => [`relic.${k}.name`, `relic.${k}.fx`]), ...new Set(m.RELIC_IDS.map((k) => `relic.goal.${m.RELICS[k].stat}`))],

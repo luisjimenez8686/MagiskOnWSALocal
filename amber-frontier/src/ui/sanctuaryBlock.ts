@@ -1,8 +1,9 @@
 import { t } from '../i18n'
-import { SANCTUARY } from '../game/config'
-import { formatNumber } from '../game/format'
+import { CLINIC, INSPECTION, NURSERY, SANCTUARY, SURVEY } from '../game/config'
+import { formatClock, formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { stallCost, weatherWelfarePenalty, workshopCost, WORKSHOP_IDS, type StallId, type UpgradeCost } from '../game/park/Sanctuary'
+import { INSPECT_CRITERIA, INSPECT_RANKS } from '../game/park/Inspection'
 import { SPECIES } from '../game/speciesCatalog'
 import { iconImg } from '../render/IconArt'
 import { button, el, section, setDisabled, setText, toggle } from './dom'
@@ -25,7 +26,8 @@ function costButton(btn: HTMLButtonElement, cost: UpgradeCost | null, world: Gam
 const pct = (v: number): number => Math.round(v * 100)
 
 /**
- * (L3·17–24) Bloques del Santuario profundo en la pestaña Parque: Museo, Cúpula, Monorraíl y festival;
+ * (L3·17–24) Bloques del Santuario profundo en la pestaña Parque: Museo, Cúpula, Guardería, Clínica, Monorraíl y
+ * festival; Inspección (L4·65);
  * Puestos de visitantes; Taller del Safari; y Comentarios de visitantes (los 5 últimos).
  */
 export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; update: () => void } {
@@ -38,6 +40,16 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
   const domeLabel = el('span', 'tb-grow')
   const domeBtn = button('', () => world.buyDome(), 'funds')
   domeRow.append(domeLabel, domeBtn)
+  // (L4·62–63) Guardería de Crías y Clínica Veterinaria.
+  const nursRow = el('div', 'tb-row tb-small')
+  const nursLabel = el('span', 'tb-grow')
+  const nursBtn = button('', () => world.buyNursery(), 'funds')
+  nursRow.append(nursLabel, nursBtn)
+  const clinRow = el('div', 'tb-row tb-small')
+  const clinLabel = el('span', 'tb-grow')
+  const clinBtn = button('', () => world.buyClinic(), 'funds')
+  const vaxBtn = button(t('ui.vaccine.all'), () => world.vaccinateAll(), 'syringe')
+  clinRow.append(clinLabel, clinBtn, vaxBtn)
   const weatherLine = el('div', 'tb-small tb-muted')
   const trainLine = el('div', 'tb-small')
   const tourRow = el('div', 'tb-row tb-small')
@@ -45,7 +57,25 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
   const tourBtn = button(t('ui.sanct.tourClaim'), () => world.claimTour(), 'funds')
   tourRow.append(tourLabel, tourBtn)
   const festLine = el('div', 'tb-small tb-good')
-  deep.append(museumLine, museumStop, domeRow, weatherLine, trainLine, tourRow, festLine)
+  deep.append(museumLine, museumStop, domeRow, nursRow, clinRow, weatherLine, trainLine, tourRow, festLine)
+
+  // --- (L4·65) Visita de Inspectores: qué miran, cómo va cada cosa y qué rango darían ahora.
+  const visit = section(t('ui.inspect.title'), 'trophy')
+  const visitLine = el('div', 'tb-small')
+  visit.append(visitLine)
+  const marks = INSPECT_CRITERIA.map((c) => {
+    const row = el('div', 'tb-row tb-small')
+    const label = el('span', 'tb-grow')
+    const pips = el('span', 'tb-pips')
+    const dots = [0, 1, 2].map(() => el('span', 'tb-pip tb-pip-ok'))
+    pips.append(...dots)
+    row.append(label, pips)
+    row.title = t(`ui.inspect.tip.${c}`)
+    visit.append(row)
+    return { c, row, label, dots }
+  })
+  const wouldLine = el('div', 'tb-small tb-strong')
+  visit.append(wouldLine)
 
   // --- Puestos de visitantes.
   const stalls = section(t('ui.sanct.stalls'), 'funds')
@@ -85,6 +115,8 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
 
   // --- Comentarios de visitantes.
   const talk = section(t('ui.sanct.comments'), 'camera')
+  // (L4·66) Encuesta de la semana.
+  const surveyLine = el('div', 'tb-small tb-strong')
   const empty = el('div', 'tb-small tb-muted', t('ui.sanct.commentsEmpty'))
   const list = el('div', 'tb-comments')
   const items: { root: HTMLDivElement; by: HTMLSpanElement; text: HTMLSpanElement }[] = []
@@ -98,7 +130,58 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
     items.push({ root, by, text })
   }
   const listen = button(t('ui.sanct.listen'), () => world.refreshComments(), 'camera')
-  talk.append(empty, list, listen)
+  talk.append(surveyLine, empty, list, listen)
+
+  const matCost = (c: { funds: number; wood: number; stone: number }): string => t('ui.sanct.matCost', { f: formatNumber(c.funds), w: c.wood, s: c.stone })
+  const updateFacilities = (): void => {
+    const ps = park.state
+    const nursery = t('facility.nursery')
+    const clinic = t('facility.clinic')
+    nursBtn.hidden = ps.nursery || ps.level < NURSERY.level
+    clinBtn.hidden = ps.clinic || ps.level < CLINIC.level
+    vaxBtn.hidden = !ps.clinic || park.speciesCount === 0
+    nursLabel.classList.toggle('tb-good', ps.nursery)
+    clinLabel.classList.toggle('tb-good', ps.clinic)
+    if (ps.nursery) {
+      const n = park.newbornCount
+      setText(nursLabel, n > 0 ? t('ui.facility.nurseryOn', { name: nursery, n, p: pct(NURSERY.familyTips) }) : t('ui.facility.nurseryEmpty', { name: nursery }))
+    } else if (nursBtn.hidden) setText(nursLabel, t('ui.facility.nurseryLocked', { name: nursery, n: NURSERY.level }))
+    else {
+      setText(nursLabel, t('ui.facility.nurseryOff', { name: nursery, cost: matCost(NURSERY.cost) }))
+      costButton(nursBtn, NURSERY.cost, world)
+    }
+    if (ps.clinic) {
+      const left = world.unvaccinated
+      setText(clinLabel, t('ui.facility.clinicOn', { name: clinic, n: park.speciesCount - left, total: park.speciesCount }))
+      vaxBtn.title = `${formatNumber(world.vaccineCost() * left)} · ${t('ui.vaccine.hint')}`
+      setDisabled(vaxBtn, left === 0 || world.funds < world.vaccineCost())
+    } else if (clinBtn.hidden) setText(clinLabel, t('ui.facility.nurseryLocked', { name: clinic, n: CLINIC.level }))
+    else {
+      setText(clinLabel, t('ui.facility.clinicOff', { name: clinic, p: pct(1 - CLINIC.autoMult), cost: matCost(CLINIC.cost) }))
+      costButton(clinBtn, CLINIC.cost, world)
+    }
+  }
+  const updateVisit = (): void => {
+    const ins = world.inspection
+    const few = park.speciesCount < INSPECTION.minSpecies
+    for (const m of marks) m.row.hidden = few
+    wouldLine.hidden = few
+    if (few) {
+      setText(visitLine, t('ui.inspect.min', { n: INSPECTION.minSpecies }))
+      return
+    }
+    const next = world.nextInspection()
+    setText(visitLine, ins.active
+      ? t('ui.inspect.now', { t: formatClock(ins.left) })
+      : t('ui.inspect.next', { when: next.days === 0 ? t('ui.inspect.today') : next.days === 1 ? t('ui.inspect.tomorrow') : t('ui.inspect.days', { n: next.days }), n: next.contracts }))
+    visitLine.classList.toggle('tb-good', ins.active)
+    const r = ins.measure(park)
+    for (const m of marks) {
+      setText(m.label, t(`ui.inspect.${m.c}`, { v: m.c === 'fences' ? pct(r.value.fences) : Math.round(r.value[m.c]) }))
+      for (let i = 0; i < m.dots.length; i++) m.dots[i]?.classList.toggle('on', i < r.points[m.c])
+    }
+    setText(wouldLine, t('ui.inspect.would', { rank: INSPECT_RANKS[r.rank] ?? 'C', n: formatNumber(world.inspectionGrant(r.rank)) }))
+  }
 
   const update = (): void => {
     const lab = world.lab
@@ -128,6 +211,8 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
       domeBtn.hidden = false
       costButton(domeBtn, { funds: c.funds, wood: c.wood, stone: c.stone }, world)
     }
+    updateFacilities()
+    updateVisit()
     const pen = Math.round(park.weatherPenalty)
     weatherLine.hidden = !world.weather.enabled || pen === 0
     setText(weatherLine, t('ui.sanct.weatherNow', { w: t(`weather.${kind}.name`), n: pen }))
@@ -156,6 +241,12 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
     if (fest) setText(festLine, t('ui.sanct.festival', { name: t(`festival.${fest}.name`), fx: t(`festival.${fest}.fx`) }))
     for (const r of stallRows) r()
     for (const r of shopRows) r()
+    surveyLine.hidden = park.survey === null
+    if (park.survey) {
+      const family = t(`family.${park.survey}`)
+      const n = park.demandCount
+      setText(surveyLine, t(n > 0 ? 'ui.survey.line' : 'ui.survey.none', { family, p: pct(SURVEY.funds), n }))
+    }
     const feed = world.comments.list
     empty.hidden = feed.length > 0
     for (let i = 0; i < items.length; i++) {
@@ -165,9 +256,9 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
       it.root.hidden = !c
       if (!c) continue
       setText(it.by, `${t(`comment.by.${c.profile}`)}: `)
-      setText(it.text, t(`comment.${c.kind}`, { name: c.species ? SPECIES[c.species].name : '' }))
+      setText(it.text, t(`comment.${c.kind}`, { name: c.species ? SPECIES[c.species].name : '', family: park.survey ? t(`family.${park.survey}`) : '' }))
       it.root.classList.toggle('tb-comment-warn', c.warn)
     }
   }
-  return { roots: [deep, stalls, shop, talk], update }
+  return { roots: [deep, visit, stalls, shop, talk], update }
 }

@@ -1,7 +1,8 @@
 import type { GameWorld } from '../game/GameWorld'
 import type { Landmark } from '../game/park/ParkMap'
+import type { SafariStop } from '../game/park/SafariSystem'
 import type { Settings } from '../game/Settings'
-import { t } from '../i18n'
+import { t, type TranslationKey } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
 import { button, el } from './dom'
 
@@ -11,17 +12,29 @@ const ZONES = [
   { place: 'aviary', icon: 'zone_aviary', color: '#f59e0b' },
   { place: 'lagoon', icon: 'zone_lagoon', color: '#38bdf8' },
 ] as const satisfies readonly { place: Landmark; icon: IconId; color: string }[]
+/** (L4·70) Paradas del Safari a las que se salta a mano, a cada lado de la flecha que sigue la ruta. */
+const STOPS = [
+  { stop: 'prev', icon: 'nav_prev', title: 'ui.nav.islePrev' },
+  { stop: 'lab', icon: 'lab', title: 'ui.nav.toLab' },
+  { stop: 'museum', icon: 'museum', title: 'ui.nav.toMuseum' },
+  { stop: 'favorite', icon: 'heart', title: 'ui.nav.toFavorite' },
+  { stop: 'next', icon: 'nav_next', title: 'ui.nav.isleNext' },
+] as const satisfies readonly { stop: SafariStop; icon: IconId; title: TranslationKey }[]
 /** Una pulsación más larga que esto (ms) mueve la cámara mientras se mantiene. */
 const HOLD_MS = 220
+/** Descanso (ms) entre dos saltos de isla con la rueda. */
+const WHEEL_MS = 450
 
 /**
  * Barra de recorrido del Parque: saltar a la Reserva, al Aviario o al Oceanario; mover la cámara a mano
- * (pulsar o mantener las flechas, arrastrar la barra o usar la rueda) y detener o seguir el paseo. Desde el
- * Safari solo enseña el botón para volver aquí.
+ * (pulsar o mantener las flechas, arrastrar la barra o usar la rueda) y detener o seguir el paseo. En el Safari
+ * enseña las paradas del Rover (isla anterior y siguiente, Laboratorio, Museo y la del favorito) y el botón para
+ * volver aquí.
  */
 export class ParkNav {
   readonly root: HTMLDivElement
   private readonly zones: { place: Landmark; btn: HTMLButtonElement }[] = []
+  private readonly isles: { stop: SafariStop; title: TranslationKey; btn: HTMLButtonElement }[] = []
   private readonly prev: HTMLButtonElement
   private readonly next: HTMLButtonElement
   private readonly tour: HTMLButtonElement
@@ -33,6 +46,7 @@ export class ParkNav {
   private lastView = ''
   private holdTimer = 0
   private dragging = false
+  private lastWheel = 0
 
   constructor(parent: HTMLElement, private readonly world: GameWorld, private readonly set: (patch: Partial<Settings>) => void) {
     this.root = el('div', 'park-nav hidden')
@@ -51,11 +65,18 @@ export class ParkNav {
     this.thumb = el('div', 'park-thumb')
     this.track.append(this.thumb)
     this.wireTrack()
-    this.root.append(...this.zones.map((z) => z.btn), this.prev, this.track, this.next, this.tour, this.view)
-    // La rueda sobre la barra recorre el parque.
+    for (const s of STOPS) this.isles.push({ stop: s.stop, title: s.title, btn: button('', () => { world.safariJump(s.stop) }, s.icon, 'hud-btn nav-isle') })
+    this.root.append(...this.zones.map((z) => z.btn), this.prev, this.track, this.next, this.tour, ...this.isles.map((s) => s.btn), this.view)
+    // La rueda sobre la barra recorre el parque; en el Safari, las islas.
     this.root.addEventListener('wheel', (e) => {
-      if (world.settings.parkView === 'safari') return
       e.preventDefault()
+      if (world.settings.parkView === 'safari') {
+        const now = performance.now()
+        if (now - this.lastWheel < WHEEL_MS) return
+        this.lastWheel = now
+        world.safariJump(e.deltaY + e.deltaX > 0 ? 'next' : 'prev')
+        return
+      }
       world.park.pan(e.deltaY + e.deltaX > 0 ? 1 : -1)
     }, { passive: false })
     parent.append(this.root)
@@ -69,6 +90,7 @@ export class ParkNav {
 
   relabel(): void {
     for (const z of this.zones) z.btn.title = t(`park.zone.${z.place}`)
+    for (const s of this.isles) s.btn.title = t(s.title)
     this.prev.title = t('ui.nav.prev')
     this.next.title = t('ui.nav.next')
     this.track.title = t('ui.nav.scrub')
@@ -100,7 +122,17 @@ export class ParkNav {
     }
     // Si el HUD llega hasta aquí (monitores estrechos), la barra baja a la segunda fila.
     this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.offsetWidth - 14)
-    if (safari) return
+    if (safari) {
+      const sf = w.safari
+      sf.favorite = w.park.state.favorite
+      for (const s of this.isles) {
+        if (s.stop === 'prev' || s.stop === 'next') continue
+        const here = sf.atStop(s.stop)
+        s.btn.classList.toggle('active', here)
+        s.btn.classList.toggle('hidden', !here && sf.stopIsland(s.stop) < 0)
+      }
+      return
+    }
     if (w.settings.parkTour !== this.lastTour) {
       this.lastTour = w.settings.parkTour
       this.tour.replaceChildren(iconImg(w.settings.parkTour ? 'nav_pause' : 'nav_play'))

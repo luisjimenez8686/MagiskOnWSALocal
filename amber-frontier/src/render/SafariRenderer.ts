@@ -1,4 +1,4 @@
-import { AMPHIBIAN, GROUND_Y, SAFARI } from '../game/config'
+import { AMPHIBIAN, GROUND_Y, GROWTH, NURSERY, SAFARI } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { SafariSystem, TASK_OF, type IslandEnv, type IslandKind, type SafariDino } from '../game/park/SafariSystem'
 import { HABITAT_IDS } from '../game/ParkSystem'
@@ -11,6 +11,7 @@ import { bakeScene, sceneSteps, type SceneTiles } from './backgrounds/Procedural
 import { ARCH_H, ARCH_W, LANTERN_H, LANTERN_W, STATUE_H, STATUE_W } from './DecorArt'
 import { FieldArt } from './FieldArt'
 import { drawMotion, drawSway, type Depth } from './Motion'
+import { hayBallArt, playpenArt } from './park/NurseryArt'
 import { PlotBuilder, type PlotLayers } from './park/PlotArt'
 import { clipPool, wadeRipples } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
@@ -50,6 +51,10 @@ const SHIELD_H = 118
 const DOME_LAMPS = [20, SAFARI.islandW - 44] as const
 /** Los faroles comprados van en el puente, uno a cada lado (el del agua no se pone). */
 const LANTERNS = [SAFARI.islandW + 44, SPAN - 44 - LANTERN_W] as const
+/** (L4·62) Corralito de crías junto al huerto del laboratorio: sitio, ancho y cuántas caben. */
+const PEN = { x: 1240, w: 156, babies: 3 } as const
+const playpen = (): HTMLCanvasElement => playpenArt(PEN.w)
+const hayBall = (): HTMLCanvasElement => hayBallArt(NURSERY.ballR, 8)
 /** Horneado: piezas en caché, margen que se adelanta al Rover y tiempo por fotograma (ms) si falta algo a la vista. */
 const CELLS = 14
 const AHEAD = 620
@@ -116,6 +121,8 @@ export class SafariRenderer {
   private readonly wheels: HTMLCanvasElement[] = []
   private readonly eggs = new Map<SpeciesId | 'amber', HTMLCanvasElement>()
   private readonly screens = new Map<SpeciesId, HTMLCanvasElement>()
+  private readonly crib: SpeciesId[] = []
+  private cribAt = -1
   private readonly badges: Partial<Record<BadgeKind, HTMLCanvasElement>> = {}
   private labelIsland = -1
   private labelKind: IslandKind = 'mixed'
@@ -354,7 +361,10 @@ export class SafariRenderer {
         if (x0 + x < ctx.canvas.width && x0 + x + cut > 0) ctx.drawImage(sanct.garland(w.festival, k, this.phase), 0, 0, cut, 30, Math.round(x0 + x), 58, cut, 30)
       }
     }
-    if (env === 'lab') this.pods(ctx, w, x0 + SAFARI.labStops[0])
+    if (env === 'lab') {
+      this.pods(ctx, w, x0 + SAFARI.labStops[0])
+      if (w.park.state.nursery) this.playpen(ctx, w, x0 + PEN.x)
+    }
     // (L3·31) Decoraciones: arco en el laboratorio, estatua en la primera isla terrestre y faroles en todas las de tierra.
     const decor = w.endgame.shop.decor
     if (decor !== 0 && env !== 'aquatic') {
@@ -427,6 +437,37 @@ export class SafariRenderer {
       const gx = x + (POD_W - GAUGE_W) / 2
       if (egg) fill(ctx, gx, top + POD_FLOOR + GAUGE_Y, first ? Math.max(1, Math.round(GAUGE_W * r)) : 3, 3, first ? '#4ade80' : '#f59e0b')
     }
+  }
+
+  /** (L4·62) Corralito junto al huerto: hasta tres crías de la guardería corretean con una bola de heno. */
+  private playpen(ctx: CanvasRenderingContext2D, w: GameWorld, x0: number): void {
+    const left = Math.round(x0)
+    if (left > this.view || left + PEN.w < 0) return
+    const img = this.img('pen', playpen)
+    ctx.drawImage(this.light.of(img), left, PAWS + 9 - img.height)
+    const sec = Math.floor(w.time)
+    if (sec !== this.cribAt) {
+      this.cribAt = sec
+      w.park.cribSpecies(this.crib, PEN.babies)
+    }
+    // La bola va y viene; las crías la siguen cada una a su paso.
+    const roll = Math.sin(w.time * 0.5) * (PEN.w / 2 - 26)
+    for (let i = 0; i < this.crib.length; i++) {
+      const id = this.crib[i]
+      if (!id) continue
+      const sheet = variantSheet(id, false, 'normal', i === 1)
+      const t = w.time * (0.42 + i * 0.09) + i * 2.1
+      const dir = Math.cos(t)
+      const moving = Math.abs(dir) > 0.45
+      const cx = Math.round(left + PEN.w / 2 + Math.sin(t) * (PEN.w / 2 - 30))
+      const hop = moving ? 0 : Math.round(Math.abs(Math.sin(w.time * 5 + i * 2)) * 4)
+      oval(ctx, cx, PAWS + 3, Math.round(sheet.frameWidth * GROWTH.hatchlingScale * 0.34), 2, '#00000033')
+      this.sheet(ctx, sheet, moving ? 'walk' : 'idle', Math.floor(w.time * (moving ? 9 : 4) + i), cx, PAWS + 3 - hop, GROWTH.hatchlingScale, dir < 0)
+    }
+    const hay = this.img('hay', hayBall)
+    const size = hay.height
+    const f = ((Math.round(((roll / NURSERY.ballR) / (Math.PI * 2)) * 8) % 8) + 8) % 8
+    ctx.drawImage(this.light.of(hay), f * size, 0, size, size, Math.round(left + PEN.w / 2 + roll - size / 2), PAWS + 6 - size, size, size)
   }
 
   private egg(id: SpeciesId, amber: boolean): HTMLCanvasElement {

@@ -88,7 +88,7 @@ export function* entranceSteps(s: PlotSpec, out: PlotBuilder): Generator<void, v
   fernBush(front, EDGE + w - 34, GAME_HEIGHT + 1, 11, FERN, seed + 8)
   clump(front, EDGE + w - 14, GAME_HEIGHT, 13, 7, LEAF, seed + 9, { leaf: 3, ragged: 0.8, dots: YEL, dotAmount: 0.2 })
   landDivider(front, EDGE + w, s.fenceR, on)
-  gradePhase(front, s.phase)
+  gradeLit(front, s.phase, LIGHTS)
   out.still(front, 2, -EDGE)
 }
 
@@ -193,7 +193,7 @@ export function* trailSteps(s: PlotSpec, out: PlotBuilder, sil: HTMLCanvasElemen
   lamp(front, EDGE + c + 13, GROUND_Y - 6, 30, DARK_STEEL, { lit: on, arm: 0 })
   landDivider(front, EDGE, s.fenceL, on)
   landDivider(front, EDGE + w, s.fenceR, on)
-  gradePhase(front, s.phase)
+  gradeLit(front, s.phase, LIGHTS)
   if (on) {
     front.life.push(motion('glow', EDGE + c + 13, GROUND_Y - 34, 40, 36, '#ffcf6a', { s: seed % 5, z: 2 }))
     for (const [x, f] of [[0, s.fenceL], [w, s.fenceR]] as const) {
@@ -265,7 +265,7 @@ export function* plazaSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void
   banner(front, EDGE + w - 24, B, 100, s.next === 'tunnel' ? OCEAN : SKYWARD, s.next === 'tunnel' ? 'wave' : 'wing')
   clump(front, EDGE + w - 10, GAME_HEIGHT, 14, 8, LEAF, seed + 9, { leaf: 3, ragged: 0.8, dots: YEL, dotAmount: 0.2 })
   if (s.prev === 'land') landDivider(front, EDGE, s.fenceL, on)
-  gradePhase(front, s.phase)
+  gradeLit(front, s.phase, LIGHTS)
   out.still(front, 2, -EDGE)
 }
 

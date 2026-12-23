@@ -1,4 +1,5 @@
 import { GAME_HEIGHT, GROUND_Y, SAFARI } from '../../game/config'
+import type { DistrictId } from '../../game/park/Habitat'
 import type { IslandEnv } from '../../game/park/SafariSystem'
 import type { HabitatId } from '../../game/ParkSystem'
 import type { SkeletonId } from '../../game/sanctuary/Lab'
@@ -11,6 +12,7 @@ import { clamp, Painter, ramp, rgb, tone, type Ramp } from '../art/Painter'
 import { rngOf } from '../backgrounds/bakeKit'
 import { gradeLit } from '../backgrounds/biomeKit'
 import { motion, type Depth } from '../Motion'
+import { habitatLights } from '../park/DistrictArt'
 import { isLit, LEAF, LIGHTS, PINK, SAND, STONE, TEAL } from '../park/parkKit'
 import { PlotBuilder } from '../park/PlotArt'
 import { shrink } from '../SanctuaryArt'
@@ -81,6 +83,16 @@ export class Strip {
   /** Lámina quieta. `light` pinta después del tinte: resplandores. */
   still(z: Depth, fn: (p: Painter) => void, o: { k?: number; light?: ((p: Painter) => void) | undefined } = {}): void {
     this.out.still(this.paint(fn, o.k ?? 1, o.light), z, this.x0)
+  }
+
+  /** (L4·67) Luces propias del hábitat entre `a` y `b`: el aparato se tiñe con la hora y lo encendido no. */
+  lamps(h: DistrictId, a: number, b: number, o: { base?: number; k?: number } = {}): void {
+    const w = this.x1 - this.x0
+    const [body, glow] = [new Painter(w, GAME_HEIGHT), new Painter(w, GAME_HEIGHT)]
+    body.at(-this.x0, () => glow.at(-this.x0, () => habitatLights(body, glow, h, a, b, this.lit, this.s.seed, o.base)))
+    gradeLit(body, this.s.phase, LIGHTS, o.k ?? 1)
+    body.over(glow)
+    this.out.still(body, 1, this.x0)
   }
 
   /** Lámina mecida por el viento con el pie en `base`. */

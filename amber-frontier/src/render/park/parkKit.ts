@@ -67,6 +67,19 @@ export const isLit = (ph: DayPhase): boolean => ph === 'night' || ph === 'dusk'
 
 // ------------------------------------------------------------------ piezas
 
+/** Césped o arena que invade el suelo vecino en lenguas irregulares: así dos tramos nunca se cortan en línea recta. */
+export function spill(p: Painter, x: number, side: -1 | 1, r: Ramp, seed: number, reach = 14, top = FEET + 2): void {
+  for (let y = top; y < GAME_HEIGHT; y++) {
+    const n = Math.round(2 + p.noise(3, y, 5, seed) * reach + p.noise(9, y, 2, seed + 4) * 3)
+    for (let k = 0; k < n; k++) {
+      const px = side > 0 ? x + k : x - 1 - k
+      p.put(px, y, tone(r, 0.15 + p.relief(px, y, 9, seed) * 0.75 - (k > n - 2 ? 0.55 : 0)))
+    }
+    // Motas sueltas más allá del borde.
+    if (p.noise(y, 7, 1.4, seed + 9) > 0.62) p.put(side > 0 ? x + n + 2 : x - n - 3, y, tone(r, 0.1))
+  }
+}
+
 /** Suelo de losas en perspectiva: las hiladas crecen hacia el espectador. */
 export function paving(p: Painter, x0: number, x1: number, r: Ramp, o: { from?: number; joint?: Ramp; mosaic?: Ramp; cx?: number; seed: number; size?: number }): void {
   const y0 = o.from ?? FEET + 1

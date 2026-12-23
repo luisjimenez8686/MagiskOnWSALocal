@@ -47,6 +47,7 @@ export function* aviarySection(st: Strip, part: 0 | 2): Generator<void, void> {
     if (s.species) speciesSign(p, sx, G, s.species)
     else freeSign(p, sx, G)
   })
+  st.lamps('sky', x0 + 20, x0 + w - 20)
 }
 
 /** Casa de Aves: sala de cría, rotonda de vidrio y halconera, trece metros en total. */

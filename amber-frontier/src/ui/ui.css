@@ -260,7 +260,7 @@
 .park-nav.low { bottom: calc((var(--strip, 140px) - 50px) / var(--ui-scale, 1)); }
 .park-nav.hidden, .park-nav > .hidden { display: none; }
 .park-nav > .hud-btn { padding: 1px 3px; }
-.park-nav.safari > :not(:last-child) { display: none; }
+.park-nav.safari > :not(.nav-isle):not(:last-child), .park-nav:not(.safari) > .nav-isle { display: none; }
 .park-track {
   position: relative; width: 92px; height: 14px; cursor: ew-resize; touch-action: none;
   background: var(--hud-bg) no-repeat 0 100% / 100% 4px; border: 1px solid var(--edge); border-radius: 3px;
@@ -510,6 +510,11 @@ html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--str
 .tb-pips { display: flex; gap: 3px; }
 .tb-pip { width: 18px; height: 6px; background: var(--track); border: 1px solid var(--line); border-radius: 2px; }
 .tb-pip.on { background: var(--violet-fill); border-color: var(--violet); }
+.tb-pip-ok { width: 12px; }
+.tb-pip-ok.on { background: var(--ok); border-color: var(--ok); }
+/* (L4·65) Trofeos de inspección. */
+.tb-cups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
+.tb-cup-img { width: 44px; height: 52px; image-rendering: pixelated; }
 /* (L3·32) Archivo de Récords Históricos. */
 .tb-archive { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .tb-archive-cell { text-align: center; padding: 4px 2px; background: var(--slate-2); border: 1px solid var(--edge); border-radius: 3px; min-width: 0; }

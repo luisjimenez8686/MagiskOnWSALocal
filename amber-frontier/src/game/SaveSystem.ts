@@ -10,6 +10,7 @@ import { parseNext, type NextState } from './progression/NextSteps'
 import { parseWardrobe, type WardrobeState } from './progression/Wardrobe'
 import { parseExpedition, posInt, type ExpeditionState } from './ExpeditionSystem'
 import { parseIncubator, type IncubatorState } from './IncubatorSystem'
+import { parseInspection, type InspectionState } from './park/Inspection'
 import { parsePark, type ParkState } from './ParkSystem'
 import { parseStreak, type StreakState } from './progression/StreakSystem'
 import { DEFAULT_SETTINGS, parseSettings, type Settings } from './Settings'
@@ -80,6 +81,8 @@ export interface SaveData {
   focusLog: FocusDay[]
   /** (L4·14–19) Reliquias, mascota, módulo del dron, vehículo e insumos automáticos (opcional). */
   crew: CrewState
+  /** (L4·65) Visitas de Inspectores (opcional; sobrevive a la Nueva Reserva). */
+  inspection: InspectionState
 }
 
 export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
@@ -130,6 +133,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     endgame: parseEndgame(o['endgame']),
     focusLog: parseFocusLog(o['focusLog']),
     crew: parseCrew(o['crew']),
+    inspection: parseInspection(o['inspection']),
   }
 }
 

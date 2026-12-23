@@ -428,6 +428,52 @@ const CAST: readonly Draw[] = [
   },
 ]
 
+/** Carpeta con pinza: en la mano al andar y a la altura de los ojos al anotar. */
+function clipboard(p: Painter, x: number, y: number, note: boolean): void {
+  p.begin()
+  p.rect(x, y - 4, 5, 7, tone(OAK, 0.1))
+  p.rect(x + 1, y - 3, 3, 5, tone(CREAM, 0.8))
+  p.end({ ink: 0.55, shadow: 0 })
+  p.rect(x + 1, y - 4, 3, 1, tone(STEEL, 0.7))
+  p.rect(x + 1, y - 2, 2, 1, tone(GREEN, 0.2))
+  p.rect(x + 1, y, note ? 3 : 2, 1, tone(GREY, -0.2))
+  if (note) bar(p, x + 4, y - 1, x + 6, y - 4, 1, AMBER)
+}
+
+/** Insignia dorada en la solapa: lo que distingue a los Inspectores entre el público. */
+const badge = (p: Painter, f: number): void => p.rect(AX, BASE - 11 - (f === 1 || f === 3 ? 1 : 0), 2, 2, tone(AMBER, 0.9))
+
+/** (L4·65) Inspectores del Santuario: chaqueta azul noche, insignia dorada y cada cual con su instrumento. */
+const INSPECTORS: readonly Draw[] = [
+  (p, f) => {
+    // Dirige la visita: carpeta y sombrero de ala.
+    const y = person(p, AX, { shirt: CREAM, coat: NAVY, pants: KHAKI, skin: S3, hair: H1, style: 'hat', hat: NAVY, shoe: BROWN, h: 17 }, f, f === STAND ? 'face' : 'fore')
+    clipboard(p, AX + 4, y + 1, f === STAND)
+    badge(p, f)
+  },
+  (p, f) => {
+    // Mide las cercas con una rueda topográfica.
+    const y = person(p, AX, { shirt: AMBER, coat: NAVY, pants: BLACK, skin: S1, hair: H4, style: 'bun' }, f, 'fore')
+    bar(p, AX + 3, y, AX + 9, BASE - 3, 1.2, AMBER)
+    disc(p, AX + 9, BASE - 3, 3, f)
+    badge(p, f)
+  },
+  (p, f) => {
+    // Cuenta especies con prismáticos y morral de muestras.
+    pack(p, AX, BROWN)
+    const y = person(p, AX, { shirt: CREAM, coat: NAVY, pants: OLIVE, skin: S4, hair: H5, style: 'short', beard: true }, f, f === STAND ? 'face' : 'swing')
+    if (f === STAND) {
+      p.begin()
+      p.rect(AX + 3, y - 1, 4, 2, tone(BLACK, 0.4))
+      p.end({ ink: 0.5, shadow: 0 })
+      p.put(AX + 6, y - 1, tone(GLASS, 0.9))
+    } else p.rect(AX, BASE - 9, 3, 2, tone(BLACK, 0.2))
+    badge(p, f)
+  },
+]
+
+/** Tiras que van después de las del público: los tres Inspectores. */
+export const INSPECTOR_FROM = CAST.length
 export const WALKERS = CAST.length
 /** Paseantes que valen para cada perfil de visitante. */
 export const PROFILE_WALKERS = { family: [0, 1, 2, 3, 4, 5], photographer: [6, 7, 8], scientist: [9, 10, 11], vip: [12, 13, 14] } as const
@@ -435,7 +481,7 @@ export const PROFILE_WALKERS = { family: [0, 1, 2, 3, 4, 5], photographer: [6, 7
 /** Tira de cinco fases de un paseante (se hornea la primera vez que asoma). */
 export function walkerStrip(i: number): HTMLCanvasElement {
   const strip = new Painter(WALK_W * 5, WALK_H)
-  const draw = CAST[i % CAST.length]
+  const draw = i >= INSPECTOR_FROM ? INSPECTORS[(i - INSPECTOR_FROM) % INSPECTORS.length] : CAST[i]
   for (let f = 0; f < 5; f++) {
     const p = new Painter(WALK_W, WALK_H)
     draw?.(p, f)

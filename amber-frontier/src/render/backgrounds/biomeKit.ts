@@ -22,10 +22,16 @@ export interface Env {
   readonly night: boolean
   /** Luces encendidas (ocaso y noche). */
   readonly lit: boolean
-  /** Nivel del parque (1–6): decide qué edificios hay en el horizonte. */
+  /** Nivel del parque (1–8): decide qué edificios hay en el horizonte. */
   readonly level: number
+  /** (L4·63) Clínica Veterinaria construida. */
+  readonly clinic: boolean
   readonly r: Rand
 }
+
+const CLINIC_SCENE = 100
+/** Nivel del parque y sus instalaciones del horizonte, en el número con el que se guarda cada escena. */
+export const parkScene = (level: number, clinic: boolean): number => level + (clinic ? CLINIC_SCENE : 0)
 
 /** Movimiento de un plano: `root` = fila anclada (por defecto, el pie del plano). */
 export interface Move {
@@ -160,7 +166,7 @@ function sheet(p: Painter, m: Move | undefined, root: number, fade: boolean): Sh
 
 /** Hornea por pasos: quien quiera repartir el trabajo entre frames avanza el generador. */
 export function* bakeSteps(b: Recipe, phase: DayPhase, level = 1): Generator<void, SceneTiles> {
-  const env = (n: number): Env => ({ phase, night: phase === 'night', lit: phase === 'night' || phase === 'dusk', level, r: rngOf(b.seed + n) })
+  const env = (n: number): Env => ({ phase, night: phase === 'night', lit: phase === 'night' || phase === 'dusk', level: level % CLINIC_SCENE, clinic: level >= CLINIC_SCENE, r: rngOf(b.seed + n) })
   const stops = b.sky[phase].map(([t, c]) => [t, rgb(c)] as const)
   const horizon = stops[stops.length - 1]?.[1] ?? rgb('#ffffff')
   const k = b.grade ?? 1

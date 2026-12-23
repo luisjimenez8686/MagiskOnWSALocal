@@ -7,10 +7,12 @@ import { DestinationArt } from './destinations'
 import { chargeTime, nextHit, telegraphs, type TrailEvent } from '../game/ExpeditionSystem'
 import { duoPartner, type WaveEventKind } from '../game/combat/WaveEvents'
 import type { EnemyAffix } from '../game/combat/Combat'
+import { NurserySystem } from '../game/park/Nursery'
 import { ParkSystem, type BubbleId, type GrowthStage } from '../game/ParkSystem'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import { SPECIES, vocalFamily, type SpeciesId } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
+import { parkScene } from './backgrounds/biomeKit'
 import { RECIPES } from './backgrounds/biomes'
 import { FieldArt } from './FieldArt'
 import { SignArt } from './SignArt'
@@ -301,7 +303,7 @@ export class Renderer {
       if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
     } else {
       const cam = w.park.camera.px
-      this.bg.draw(ctx, 'park', phase, cam, width, scenery0, scenery, w.park.state.level, w.time, w.lowPower)
+      this.bg.draw(ctx, 'park', phase, cam, width, scenery0, scenery, parkScene(w.park.state.level, w.park.state.clinic), w.time, w.lowPower)
       this.sanct.drawTrain(ctx, w, phase)
       const ext = this.parkExt
       ext.museumMask = w.museumMask
@@ -320,8 +322,10 @@ export class Renderer {
       if (!how.ground) {
         if (w.park.speciesCount > 0) this.field.drawStrollers(ctx, w.park, w.lowPower ? 0 : w.time)
         this.field.drawVisitors(ctx, w.park)
+        this.field.drawInspectors(ctx, w.inspection)
       }
       this.park.layer(ctx, 1)
+      if (w.park.state.clinic && !how.ground) this.field.drawPennants(ctx, w.park, w.time)
       this.park.drawDome(ctx)
       this.park.drawIncubator(ctx, w.incubator, w.lab.resonating)
       if (weatherOn) {
@@ -1141,7 +1145,7 @@ export class Renderer {
         const e = wk.settle * wk.settle * (3 - 2 * wk.settle)
         bottom = Math.round(wk.perchY >= 0 ? fly + (wk.perchY - fly) * e : fly)
       } else if (swimmer) bottom = Math.round(ParkSystem.swimY(wk, h) + (act === 'leap' ? 0 : Math.sin(wk.phase * 1.5) * 2) + h / 2)
-      else bottom = GROUND_Y + 4
+      else bottom = GROUND_Y + 4 - Math.round(NurserySystem.hop(wk))
       const sink = Math.round(ParkSystem.sink(wk))
       bottom += sink
       const alpha = wk.stage === 'alpha'
@@ -1212,6 +1216,7 @@ export class Renderer {
       }
       if (wk.care !== 'none') this.care.scene(ctx, wk, top, bottom, sheet.frameWidth * k, w.time)
     }
+    if (w.park.state.nursery) this.field.drawNursery(ctx, w.park)
     for (const toy of w.park.care.toys) if (toy.walker) this.care.toy(ctx, toy, w.walkerCenterY(toy.walker) - DISTRICTS.bodyH[SPECIES[toy.walker.species].size] / 2, w.time)
   }
 

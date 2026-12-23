@@ -1,5 +1,6 @@
-import { PARK_CAM, PARK_MAP } from '../config'
+import { PARK_CAM, PARK_MAP, SUMMIT } from '../config'
 import { AMPHIBIOUS, isRivalCarnivore, PALEO, SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
+import { HABITAT_IDS, preferredHabitat } from './Habitat'
 
 /**
  * Plano del Santuario: tres parques seguidos —la Reserva terrestre, el Gran Aviario y el Oceanario— en un
@@ -8,7 +9,7 @@ import { AMPHIBIOUS, isRivalCarnivore, PALEO, SPECIES, SPECIES_IDS, type Species
  * roca. Crece a lo largo con cada especie nueva.
  */
 export type DistrictKind = 'land' | 'aviary' | 'lagoon'
-export type PlotKind = DistrictKind | 'entrance' | 'trail' | 'plaza' | 'glasshouse' | 'garden' | 'tunnel' | 'isthmus' | 'end'
+export type PlotKind = DistrictKind | 'entrance' | 'trail' | 'plaza' | 'glasshouse' | 'garden' | 'tunnel' | 'isthmus' | 'nursery' | 'genomics' | 'heritage' | 'end'
 
 export interface Plot {
   readonly kind: PlotKind
@@ -33,35 +34,54 @@ export interface MapSpec {
   readonly cafe: boolean
   readonly shop: boolean
   readonly museum: boolean
+  /** (L4·62) Guardería construida. */
+  readonly nursery: boolean
   /** Ancho de la pantalla: el parque nunca es más corto. */
   readonly view: number
 }
 
+/** Fijados primero, en el orden en que los puso el jugador; los demás, en el del catálogo. */
+export function pinOrder(list: readonly SpeciesId[], pinned: readonly SpeciesId[]): SpeciesId[] {
+  return [...pinned.filter((id) => list.includes(id)), ...SPECIES_IDS.filter((id) => list.includes(id) && !pinned.includes(id))]
+}
+
 /**
- * Orden de los recintos terrestres: los fijados primero y, después, los carnívoros rivales repartidos entre
- * los demás para que no queden pared con pared mientras haya con qué separarlos.
+ * Orden de los recintos terrestres: los fijados primero y, después, por hábitats, para que cada uno forme su
+ * distrito (L4·61). Dentro de cada hábitat los carnívoros rivales se alternan con los tranquilos; los que sobran
+ * van al final, separados por los tranquilos de donde haya de más.
  */
 export function landOrder(land: readonly SpeciesId[], pinned: readonly SpeciesId[]): SpeciesId[] {
-  const byPin = (a: SpeciesId, b: SpeciesId): number => {
-    const pa = pinned.indexOf(a)
-    const pb = pinned.indexOf(b)
-    if (pa >= 0 || pb >= 0) return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb)
-    return SPECIES_IDS.indexOf(a) - SPECIES_IDS.indexOf(b)
+  const all = pinOrder(land, pinned)
+  const out = all.filter((id) => pinned.includes(id))
+  const rest = all.filter((id) => !pinned.includes(id))
+  const groups = HABITAT_IDS.map((h) => {
+    const own = rest.filter((id) => preferredHabitat(id) === h)
+    return { calm: own.filter((id) => !isRivalCarnivore(id)), rivals: own.filter(isRivalCarnivore) }
+  })
+  const over: SpeciesId[] = []
+  for (const g of groups) over.push(...g.rivals.splice(g.calm.length))
+  // Tranquilos que separan a los rivales de sobra: de los hábitats donde más hay.
+  const between: SpeciesId[] = []
+  while (between.length < over.length) {
+    const g = groups.reduce((a, b) => (b.calm.length - b.rivals.length > a.calm.length - a.rivals.length ? b : a))
+    if (g.calm.length <= g.rivals.length) break
+    between.push(g.calm.pop() as SpeciesId)
   }
-  const sorted = [...land].sort(byPin)
-  const first = sorted.filter((id) => pinned.includes(id))
-  const rest = sorted.filter((id) => !pinned.includes(id))
-  const rivals = rest.filter(isRivalCarnivore)
-  const calm = rest.filter((id) => !isRivalCarnivore(id))
-  const out = [...first]
-  // Entre rival y rival, los tranquilos que tocan a partes iguales.
-  let taken = 0
-  rivals.forEach((id, i) => {
-    const upTo = Math.round((calm.length * (i + 1)) / (rivals.length + 1))
-    while (taken < upTo) out.push(calm[taken++] as SpeciesId)
+  for (const g of groups) {
+    // Entre rival y rival, los tranquilos que tocan a partes iguales; siempre abre uno tranquilo.
+    let taken = 0
+    g.rivals.forEach((id, i) => {
+      const upTo = Math.max(i + 1, Math.round((g.calm.length * (i + 1)) / (g.rivals.length + 1)))
+      while (taken < upTo) out.push(g.calm[taken++] as SpeciesId)
+      out.push(id)
+    })
+    while (taken < g.calm.length) out.push(g.calm[taken++] as SpeciesId)
+  }
+  over.forEach((id, i) => {
+    const calm = between[i]
+    if (calm) out.push(calm)
     out.push(id)
   })
-  while (taken < calm.length) out.push(calm[taken++] as SpeciesId)
   return out
 }
 
@@ -82,8 +102,7 @@ export function buildMap(s: MapSpec): Plot[] {
   }
   const of = (k: DistrictKind): SpeciesId[] => {
     const l = s.species.filter((id) => kindOf(id) === k)
-    if (k === 'land') return landOrder(l, s.pinned)
-    return l.sort((a, b) => Number(s.pinned.includes(b)) - Number(s.pinned.includes(a)) || SPECIES_IDS.indexOf(a) - SPECIES_IDS.indexOf(b))
+    return k === 'land' ? landOrder(l, s.pinned) : pinOrder(l, s.pinned)
   }
   const row = (list: readonly SpeciesId[], kind: DistrictKind, gap: PlotKind, gapW: number): void => {
     list.forEach((id, i) => {
@@ -100,6 +119,8 @@ export function buildMap(s: MapSpec): Plot[] {
   const museum = s.museum ? M.entrance.museum : 0
   add('entrance', gate + centre + museum, null, [M.lab / 2, gate + centre / 2, ...(museum ? [gate + centre + museum / 2] : [])])
   row(land, 'land', 'trail', M.trail)
+  // (L4·62) La guardería queda junto a la plaza, donde pasean las familias.
+  if (s.nursery) add('nursery', M.nursery)
   add('plaza', M.plaza.base + (s.cafe ? M.plaza.stall : 0) + (s.shop ? M.plaza.stall : 0))
   if (air.length > 0) {
     add('glasshouse', M.glasshouse)
@@ -109,6 +130,9 @@ export function buildMap(s: MapSpec): Plot[] {
     add('tunnel', M.tunnel)
     row(sea, 'lagoon', 'isthmus', M.isthmus)
   }
+  // (L4·64) Los edificios de los dos últimos niveles cierran el recorrido antes del puerto.
+  if (s.level >= SUMMIT.genomicsLevel) add('genomics', M.genomics)
+  if (s.level >= SUMMIT.heritageLevel) add('heritage', M.heritage)
   // El último tramo llega siempre, como poco, al borde de la pantalla.
   const extra = (s.level >= 4 ? M.end.tower : 0) + (s.level >= 5 ? M.end.heliport : 0)
   const end = Math.max(M.end.base + extra, s.view - x)

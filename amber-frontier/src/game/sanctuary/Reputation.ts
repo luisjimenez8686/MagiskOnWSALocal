@@ -1,4 +1,4 @@
-import { PARK, REPUTATION } from '../config'
+import { REPUTATION } from '../config'
 import type { AlbumState } from '../AlbumSystem'
 import type { ParkSystem } from '../ParkSystem'
 import { SPECIES_IDS } from '../speciesCatalog'
@@ -44,7 +44,7 @@ export function computeReputation(park: ParkSystem, album: AlbumState, out: Repu
     }
   }
   out.album = clamp01((photographed / SPECIES_IDS.length) * 0.7 + (moments / (SPECIES_IDS.length * 4)) * 0.6)
-  out.infra = clamp01((park.state.level - 1) / (PARK.maxParkLevel - 1))
+  out.infra = clamp01((park.state.level - 1) / (REPUTATION.infraFull - 1))
   out.score = out.diversity + out.welfare + out.security + out.album + out.infra
   const earned = Math.min(5, Math.floor(out.score + 1e-6))
   // Las estrellas suben al momento y solo bajan cuando la nota cae con claridad (sin parpadeo).

@@ -1,11 +1,13 @@
 import { DISTRICTS, GAME_HEIGHT, GROUND_Y, PARK, PARK_MAP, SUPPLIES } from '../game/config'
 import type { IncubatorSystem } from '../game/IncubatorSystem'
 import { HABITAT_IDS, LAB_WIDTH, type ParkSystem } from '../game/ParkSystem'
+import { DISTRICT_IDS } from '../game/park/Habitat'
 import type { Plot, PlotKind } from '../game/park/ParkMap'
 import { FESTIVAL_IDS, type FestivalId } from '../game/park/Sanctuary'
 import { SKELETON_IDS } from '../game/sanctuary/Lab'
 import { AMPHIBIOUS, SPECIES, SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
 import type { DayPhase } from '../game/world/DayNightSystem'
+import { getLocale, LOCALES, t } from '../i18n'
 import { drawMotion, drawSway, type Motion } from './Motion'
 import { PlotBuilder, type PlotLayers, type PlotSpec } from './park/PlotArt'
 import { BEACON_X, BEACON_Y, LAB_EGG_X, LAB_SHELF_X, PANTRY_X } from './park/LabHouse'
@@ -162,6 +164,11 @@ export class ParkRenderer {
       n = (Math.imul(n, 31) + v + 1) | 0
     }
     const e = c.key ? s.enclosures[c.key] : undefined
+    if (c.key && (c.kind === 'land' || c.kind === 'aviary' || c.kind === 'lagoon')) {
+      const d = this.park?.districtOf(c.key) ?? null
+      mix(d ? DISTRICT_IDS.indexOf(d) + 1 : 0)
+      mix(d && this.park?.isDistrictHead(c.key) ? LOCALES.indexOf(getLocale()) + 1 : 0)
+    }
     switch (c.kind) {
       case 'land':
         mix(e?.fence ?? 1)
@@ -187,6 +194,11 @@ export class ParkRenderer {
       case 'plaza':
         mix(s.cafe * 8 + s.shop)
         mix((x.decor & 1) + this.fence(c.prev) * 4 + (c.next?.kind === 'tunnel' ? 2 : 0))
+        break
+      case 'nursery':
+      case 'genomics':
+      case 'heritage':
+        mix(this.fence(c.prev))
         break
       case 'end':
         mix(s.level)
@@ -268,6 +280,7 @@ export class ParkRenderer {
     const e = c.key ? s?.enclosures[c.key] : undefined
     const base = c.key ? SPECIES_IDS.indexOf(c.key) : c.kind.length
     const lit = this.phase === 'night' || this.phase === 'dusk'
+    const district = c.key && c.kind !== 'trail' && c.kind !== 'garden' && c.kind !== 'isthmus' ? (this.park?.districtOf(c.key) ?? null) : null
     return {
       kind: c.kind, id: c.key, diet: c.key ? SPECIES[c.key].diet : null, w: c.w, phase: this.phase, lit, level: s?.level ?? 1,
       seed: live(c.kind) ? base + 3 : base * 2 + 1,
@@ -275,6 +288,7 @@ export class ParkRenderer {
       fenceL: this.fence(c.prev), fenceR: this.fence(c.next), prev: c.prev?.kind ?? null, next: c.next?.kind ?? null,
       cafe: s?.cafe ?? 0, shop: s?.shop ?? 0, museum: SKELETON_IDS.filter((_, i) => ((x?.museumMask ?? 0) & (1 << i)) !== 0),
       festival: x?.festival ?? null, decor: x?.decor ?? 0, dome: x?.dome ?? false,
+      district, districtName: district && c.key && this.park?.isDistrictHead(c.key) ? t(`district.${district}`) : null,
     }
   }
 
@@ -433,7 +447,7 @@ export class ParkRenderer {
     const cy = GROUND_Y - 74
     const sign = this.signs[Math.sin(time * 8) > 0 ? 1 : 0]
     ctx.drawImage(sign, x - (sign.width >> 1), cy - 15)
-    const ratio = Math.min(1, elapsed / PARK.incidentAutoSeconds)
+    const ratio = Math.min(1, elapsed / (this.park?.autoSeconds ?? PARK.incidentAutoSeconds))
     orect(ctx, x - 16, cy + 14, 32, 3, '#1a2421')
     fill(ctx, x - 16, cy + 14, Math.round(32 * ratio), 3, '#5eead4')
   }

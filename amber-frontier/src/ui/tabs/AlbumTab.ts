@@ -6,6 +6,7 @@ import { formatNumber } from '../../game/format'
 
 const LAB_SKELETONS = SKELETON_IDS.length
 import { SPECIAL_MORPHS, TRAIT_IDS, traitName, traitText } from '../../game/sanctuary/Genome'
+import { INSPECT_RANKS } from '../../game/park/Inspection'
 import { ParkSystem } from '../../game/ParkSystem'
 import type { GameWorld } from '../../game/GameWorld'
 import { AMPHIBIOUS, vocalFamily, livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
@@ -15,7 +16,7 @@ import { masteryRank } from '../../game/combat/Combat'
 import { bar, button, el, section } from '../dom'
 import { resistantTo, vulnerableTo } from '../../game/combat/Affinity'
 import { AFFINITY } from '../../game/config'
-import { dinoPortraitUrl, inclusionGemUrl, portraitImg } from '../portraits'
+import { dinoPortraitUrl, inclusionGemUrl, portraitImg, trophyUrl } from '../portraits'
 import { cladeBlock } from '../cladeBlock'
 import { compareBlock } from '../compareBlock'
 import { catalystEggButton, commonPending, morphPips, morphsQueue, morphsText, regionsText, traitList } from '../morphs'
@@ -88,6 +89,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   }))
   const archive = archiveBlock(world)
   root.append(archive.root)
+  root.append(trophiesBlock(world))
   root.append(uniquesBlock(world.uniques))
   root.append(inclusionsBlock(world))
 
@@ -368,6 +370,22 @@ function inclusionsBlock(world: GameWorld): HTMLElement {
     cell.append(portraitImg(inclusionGemUrl(i, found), 'tb-gem-img'))
     cell.append(el('div', 'tb-small', found ? t(`inclusion.${inc}`) : t('ui.inclusion.unknown')))
     cell.title = found ? t(`inclusion.${inc}.text`) : t('ui.inclusion.hint')
+    grid.append(cell)
+  })
+  sec.append(grid)
+  return sec
+}
+
+/** (L4·65) Vitrina de los Inspectores: una copa por rango y cuántas veces se ganó. */
+function trophiesBlock(world: GameWorld): HTMLElement {
+  const { wins } = world.inspection.state
+  const sec = section(t('ui.album.trophies'), 'trophy')
+  if (wins.every((n) => n === 0)) sec.append(el('div', 'tb-small tb-muted', t('ui.album.trophyEmpty')))
+  const grid = el('div', 'tb-cups')
+  INSPECT_RANKS.forEach((rank, i) => {
+    const n = wins[i] ?? 0
+    const cell = el('div', n > 0 ? 'tb-gem' : 'tb-gem locked')
+    cell.append(portraitImg(trophyUrl(rank, n > 0), 'tb-cup-img'), el('div', 'tb-small', t('ui.album.trophyRow', { rank, n })))
     grid.append(cell)
   })
   sec.append(grid)

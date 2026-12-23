@@ -60,6 +60,9 @@ export interface SafariDino {
 
 const NONE: readonly SpeciesId[] = []
 
+/** (L4·70) Paradas a las que se puede saltar a mano. */
+export type SafariStop = 'prev' | 'next' | 'lab' | 'museum' | 'favorite'
+
 function stand(species: SpeciesId, station: number, x: number, k: number): SafariDino {
   return { species, station, x, off: 0, side: k === 0 ? -1 : 1, dir: k === 0 ? 1 : -1, moving: false, progress: 0, happy: 0, wade: 0, clock: k * AMPHIBIAN.safariStay * 0.6 }
 }
@@ -121,6 +124,12 @@ export class SafariSystem {
   panoLeft = 0
   panoTarget = -1
   private panoShot = false
+  /** (L4·70) Saltos hechos a mano: el dibujante funde la escena cada vez que cambia. */
+  jumps = 0
+  /** Ha llegado a esta isla de un salto, no rodando. */
+  jumped = false
+  /** Especies con recinto en el recorrido (para saltar a la favorita). */
+  favorite: SpeciesId | null = null
 
   constructor() {
     this.roverX = this.parkX(0)
@@ -237,6 +246,53 @@ export class SafariSystem {
     this.panoLeft = SANCTUARY.panoramaPause
     this.panoShot = false
     this.timer += SANCTUARY.panoramaPause
+    return true
+  }
+
+  /** (L4·70) Isla (con índice que crece sin fin) de esa parada: la más cercana hacia delante; −1 si no existe. */
+  stopIsland(stop: SafariStop): number {
+    const n = this.plan.length
+    if (stop === 'next') return this.island + 1
+    // Hacia atrás siempre hay sitio: el recorrido es circular.
+    if (stop === 'prev') return this.island > 0 ? this.island - 1 : this.island + n - 1
+    for (let i = this.island + 1; i <= this.island + n; i++) {
+      const p = this.plan[i % n]
+      if (!p) continue
+      if (stop === 'favorite' ? this.favorite !== null && p.species.includes(this.favorite) : p.env === stop) return i
+    }
+    return -1
+  }
+
+  /** ¿Está ya el Rover en esa parada? */
+  atStop(stop: SafariStop): boolean {
+    if (stop === 'prev' || stop === 'next') return false
+    return stop === 'favorite' ? this.favorite !== null && this.islandSpecies.includes(this.favorite) : this.env === stop
+  }
+
+  /** (L4·70) Salta a una parada sin esperar la vuelta: el Rover aparece aparcado con el equipo a bordo. */
+  jump(stop: SafariStop): boolean {
+    const to = this.stopIsland(stop)
+    if (to < 0 || to === this.island || this.atStop(stop)) return false
+    this.island = to
+    this.past.length = 0
+    this.panoLeft = 0
+    this.panoTarget = -1
+    this.panoShot = false
+    this.fillIsland()
+    this.phase = 'arrive'
+    this.timer = SAFARI.parkPause * 1.6
+    this.moving = false
+    this.roverX = this.parkX(to)
+    for (const m of this.members) {
+      m.inRover = true
+      m.walking = false
+      m.working = false
+      m.x = this.roverX
+      m.goalX = this.roverX
+    }
+    this.camX = this.cameraTarget()
+    this.jumps++
+    this.jumped = true
     return true
   }
 
@@ -366,6 +422,7 @@ export class SafariSystem {
           for (const d of this.dinos) if (d.station < 0) this.past.push(d)
           this.pastEnv = this.env
           this.island++
+          this.jumped = false
           this.fillIsland()
           this.phase = 'drive'
         }

@@ -14,6 +14,9 @@ import { infoPanel, landFlora, landFore, landGround, landWall, type LandZone } f
 import { oceanSteps, waterTint } from './OceanArt'
 import { endSteps } from './EndArt'
 import { gardenSteps, glasshouseSteps } from './GlassArt'
+import { districtBadge, districtSign, habitatLights } from './DistrictArt'
+import { nurserySteps } from './NurseryArt'
+import { genomicsSteps, heritageSteps } from './SummitArt'
 import { entranceSteps, plazaSteps, trailSteps } from './PlazaArt'
 import { isthmusSteps, tunnelSteps } from './TunnelArt'
 import type { PlotBuilder, PlotSpec } from './PlotArt'
@@ -41,6 +44,9 @@ export function plotSteps(s: PlotSpec, out: PlotBuilder, endBase: number): Gener
     case 'garden': return gardenSteps(s, out)
     case 'tunnel': return tunnelSteps(s, out, waterTint(s.phase))
     case 'isthmus': return isthmusSteps(s, out, waterTint(s.phase))
+    case 'nursery': return nurserySteps(s, out)
+    case 'genomics': return genomicsSteps(s, out)
+    case 'heritage': return heritageSteps(s, out)
     case 'end': return endSteps(s, out, endBase)
   }
 }
@@ -61,7 +67,7 @@ function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   const wall = new Painter(w, GAME_HEIGHT)
   promenadeRail(wall, 0, w, FEET - 8, s.lit)
   landWall(wall, z)
-  gradePhase(wall, phase)
+  gradeLit(wall, phase, LIGHTS)
   if (s.lit) for (let x = 48; x < w - 10; x += 132) wall.life.push(motion('glow', x + 3, FEET - 21, 34, 30, '#ffcf6a', { s: x % 5 }))
   out.still(wall, 1)
   if (s.festival) {
@@ -93,6 +99,7 @@ function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   // Vida del recinto: brillo del agua en las charcas, mariposas de polen o brasas de nieve.
   if (shore === undefined && (s.habitat === 'water' || s.habitat === 'swamp')) ground.life.push(motion('glint', O + w * 0.36, GROUND_Y + 2, w * 0.36, 6, '#eaffff', { s: seed }))
   out.still(ground, 1, -O)
+  lights(s, out, 0, shore ?? w, (shore ?? w) / 2)
   if (s.dome) {
     const l = domeLampArt(phase)
     const c = createCanvas(w, GAME_HEIGHT)
@@ -120,6 +127,18 @@ function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   out.swing(front, 2, GAME_HEIGHT, 0.9, seed + 5)
 }
 
+/** (L4·61, 67) Luz propia del hábitat entre `x0` y `x1`, y rótulo o chapa del distrito en `at`. */
+function lights(s: PlotSpec, out: PlotBuilder, x0: number, x1: number, at: number, o: { base?: number; rim?: number } = {}): void {
+  const body = new Painter(s.w, GAME_HEIGHT)
+  const glow = new Painter(s.w, GAME_HEIGHT)
+  if (s.district && s.districtName) districtSign(body, glow, s.district, s.districtName, at, s.lit, o.rim)
+  else if (s.district) districtBadge(body, s.district, Math.round(at), o.rim === undefined ? undefined : o.rim - 7)
+  habitatLights(body, glow, s.kind === 'aviary' ? 'sky' : s.kind === 'lagoon' ? 'water' : s.habitat, x0, x1, s.lit, s.seed, o.base)
+  gradeLit(body, s.phase, LIGHTS)
+  body.over(glow)
+  out.still(body, 1)
+}
+
 /** Gran Aviario de una especie, con su panel y su comedero. */
 function* airSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   yield* aviarySteps(s.w, s.phase, s.seed, out)
@@ -128,6 +147,7 @@ function* airSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   if (s.enrich) feeder(p, Math.round(s.w * 0.43))
   gradePhase(p, s.phase)
   out.still(p, 1)
+  lights(s, out, 50, s.w - 30, s.w * 0.82)
   out.add(motion('glint', s.w * 0.4, GROUND_Y - 6, 40, 4, '#f4feff', { s: s.seed }))
 }
 
@@ -150,6 +170,7 @@ function feeder(p: Painter, x: number): void {
 function* seaSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   const tier = s.fence >= 5 ? 3 : s.fence >= 3 ? 2 : 1
   yield* oceanSteps({ w: s.w, surface: DISTRICTS.surface, bed: DISTRICTS.bed, phase: s.phase, tier, seed: s.seed, cove: s.w < COVE }, out)
+  lights(s, out, 0, s.w, s.w * 0.27, { base: DISTRICTS.bed, rim: DISTRICTS.surface - 1 })
   const S = DISTRICTS.surface
   out.show = [0.14, 0.32, 0.68, 0.86].flatMap((f, i) => [
     motion('jet', s.w * f, S, i < 2 ? 34 : -34, i % 3 === 0 ? 40 : 48, '#f4feff', { s: i * 2 }),

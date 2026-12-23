@@ -145,6 +145,7 @@ export class Monorail {
 /** (L3·24) Tipos de comentario de los visitantes (avisos primero). */
 export const COMMENT_KINDS = [
   'fenceLow', 'supplies', 'welfare', 'habitat', 'weather', 'leap', 'babies', 'alpha', 'museum', 'festival', 'stalls', 'happy',
+  'survey', 'surveyHappy', 'district', 'nursery', 'inspection',
 ] as const
 export type CommentKind = (typeof COMMENT_KINDS)[number]
 const WARNINGS: ReadonlySet<CommentKind> = new Set<CommentKind>(['fenceLow', 'supplies', 'welfare', 'habitat', 'weather'])
@@ -163,6 +164,8 @@ export interface CommentContext {
   harsh: boolean
   dome: boolean
   stalls: number
+  /** (L4·65) Hay inspectores en el parque. */
+  inspection: boolean
 }
 
 /**
@@ -215,6 +218,18 @@ export class CommentFeed {
     }
     if (ctx.harsh && !ctx.dome) add('weather', null)
     const warnings = this.kinds.length
+    // (L4·66) La familia de la semana: la piden (con el nombre de alguien de esa familia) o la celebran si está.
+    let asked = false
+    for (const id of park.exhibited()) {
+      if (park.inDemand(id)) {
+        asked = true
+        add('surveyHappy', id)
+      }
+      if (park.isDistrictHead(id)) add('district', id)
+    }
+    if (park.survey && !asked) add('survey', null)
+    if (park.nurseryBusy) add('nursery', null)
+    if (ctx.inspection) add('inspection', null)
     for (const id of park.exhibited()) {
       const e = park.state.enclosures[id]
       if (!e) continue

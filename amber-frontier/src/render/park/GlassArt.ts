@@ -178,7 +178,7 @@ export function* glasshouseSteps(s: PlotSpec, out: PlotBuilder): Generator<void,
   fernBush(front, E + 4, GAME_HEIGHT + 1, 13, FERN, seed + 6)
   clump(front, E + w - 6, GAME_HEIGHT, 15, 8, LEAF, seed + 7, { leaf: 3, ragged: 0.8, dots: PINK, dotAmount: 0.2 })
   cycad(front, E + w - 26, GAME_HEIGHT - 2, 20, FERN, BARK, seed + 9)
-  gradePhase(front, s.phase)
+  gradeLit(front, s.phase, LIGHTS)
   out.still(front, 2, -E)
 }
 
@@ -245,7 +245,7 @@ export function* gardenSteps(s: PlotSpec, out: PlotBuilder): Generator<void, voi
     rock(front, x, GAME_HEIGHT + 1, 16, 12, STONE, seed + x, { facet: 6, cap: LEAF })
     clump(front, x + (x < E + cx ? 14 : -14), GAME_HEIGHT, 9, 6, LEAF, seed + x + 1, { leaf: 3, ragged: 0.8, dots: PINK, dotAmount: 0.25 })
   }
-  gradePhase(front, s.phase)
+  gradeLit(front, s.phase, LIGHTS)
   out.still(front, 2, -E)
 }
 

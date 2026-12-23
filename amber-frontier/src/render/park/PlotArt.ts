@@ -1,4 +1,5 @@
 import type { FestivalId } from '../../game/park/Sanctuary'
+import type { DistrictId } from '../../game/park/Habitat'
 import type { PlotKind } from '../../game/park/ParkMap'
 import type { HabitatId } from '../../game/ParkSystem'
 import type { SkeletonId } from '../../game/sanctuary/Lab'
@@ -48,6 +49,9 @@ export interface PlotSpec {
   /** Decoraciones compradas (bit 0 estatua, 1 arco, 2 faroles). */
   readonly decor: number
   readonly dome: boolean
+  /** (L4·61) Distrito temático del recinto; el que lo encabeza lleva además su nombre en un rótulo. */
+  readonly district: DistrictId | null
+  readonly districtName: string | null
 }
 
 /** Recoge las láminas de un tramo según se terminan. */

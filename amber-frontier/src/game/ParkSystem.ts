@@ -1,10 +1,13 @@
 import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
-import { AMPHIBIAN, BREEDING, CARE, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUPPLIES, VISITORS } from './config'
+import { AMPHIBIAN, BREEDING, CARE, CLINIC, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, NURSERY, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
 import { REGION_IDS, SPECIAL_MORPHS, type GenomeSystem, type MorphId, type RegionId, type TraitId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, vocalFamily, type SpeciesId } from './speciesCatalog'
 import type { BiomeId } from './world/biomes'
+import type { DinoFamily } from './combat/Affinity'
 import { bondLevel, CareSystem, type CareOutcome, type WishKind } from './park/Care'
+import { districtId, isHabitat, preferredHabitat, type DistrictId, type HabitatId } from './park/Habitat'
+import { NurserySystem } from './park/Nursery'
 import { buildMap, kindOf, ParkCamera, type Landmark, type Plot } from './park/ParkMap'
 import { randRange, type Rng } from './types'
 
@@ -36,30 +39,11 @@ export interface EnclosureState {
   gen: number
   /** (Extra·5) Confianza ganada con los cuidados: da el nivel de vínculo y no baja nunca. */
   trust: number
+  /** (L4·63) Vacuna preventiva: segundos que quedan sin incidentes en el recinto. */
+  vaccine: number
 }
 
-/** (F3·29) Hábitats personalizables por recinto. */
-export type HabitatId = 'forest' | 'plains' | 'swamp' | 'rocky' | 'snow' | 'water'
-export const HABITAT_IDS: readonly HabitatId[] = ['forest', 'plains', 'swamp', 'rocky', 'snow', 'water']
-const HABITAT_OF_BIOME = {
-  fern_valley: 'forest', amber_canyon: 'plains', tar_marsh: 'swamp',
-  frost_plateau: 'snow', ash_peaks: 'rocky', coral_lagoon: 'water', geothermal_rift: 'rocky',
-  ochre_dunes: 'plains', primordial_canopy: 'forest', magnolia_vale: 'forest', permian_basin: 'rocky', mirror_salt: 'plains',
-} as const satisfies Record<string, HabitatId>
-
-/** Hábitat preferido: acuáticos en agua, voladores en roquedal y el resto según su bioma de origen. */
-export function preferredHabitat(id: SpeciesId): HabitatId {
-  const def = SPECIES[id]
-  if (def.diet === 'swimmer') return 'water'
-  if (def.diet === 'flyer') return 'rocky'
-  // (L4·38) Los semiacuáticos quieren orilla y agua: marisma, sea cual sea su bioma.
-  if (AMPHIBIOUS.has(id)) return 'swamp'
-  return HABITAT_OF_BIOME[def.biome]
-}
-
-function isHabitat(v: unknown): v is HabitatId {
-  return typeof v === 'string' && (HABITAT_IDS as readonly string[]).includes(v)
-}
+export { HABITAT_IDS, preferredHabitat, type HabitatId } from './park/Habitat'
 
 /** (6) Suministros del santuario. */
 export type SupplyId = 'forage' | 'protein' | 'power'
@@ -97,13 +81,16 @@ export interface ParkState {
   festivalSeen: string
   /** (Extra·5) Cuidados dados a mano. */
   cares: number
+  /** (L4·62) Guardería de Crías y (L4·63) Clínica Veterinaria construidas. */
+  nursery: boolean
+  clinic: boolean
 }
 
 export type WalkerPose = 'walk' | 'idle' | 'eat' | 'roar'
 /** (15) Etapas de crecimiento. */
 export type GrowthStage = 'hatchling' | 'juvenile' | 'adult' | 'alpha'
 /** (14, 20) Conducta visible encima de la pose: dormir, beber, sacudirse, exhibirse y escenas. */
-export type WalkerAct = 'none' | 'sleep' | 'drink' | 'shake' | 'display' | 'stretch' | 'butt' | 'perch' | 'pack' | 'leap' | 'dive' | 'shelter' | 'graze' | 'circle'
+export type WalkerAct = 'none' | 'sleep' | 'drink' | 'shake' | 'display' | 'stretch' | 'butt' | 'perch' | 'pack' | 'leap' | 'dive' | 'shelter' | 'graze' | 'circle' | 'chase' | 'puddle'
 /** (19) Burbujas de estado 12×12. */
 export type BubbleId = 'none' | 'drop' | 'heart' | 'note' | 'bolt' | 'zzz'
 
@@ -113,6 +100,8 @@ export interface ParkWalker {
   rare: boolean
   /** Cría natural (se dibuja más pequeña y juega en vez de rugir). */
   baby: boolean
+  /** (L4·62) Está jugando en la guardería, no en su recinto. */
+  crib: boolean
   stage: GrowthStage
   morph: MorphId
   /** (L4·52) Marca de la isla con cuyo clima se incubó. */
@@ -223,11 +212,12 @@ export function newParkState(): ParkState {
     supplies: { forage: SUPPLIES.cap * 0.6, protein: SUPPLIES.cap * 0.6, power: SUPPLIES.cap * 0.6 },
     autoRestock: true, goodwill: 0, grantsClaimed: 0, tips: 0, naturalHatched: 0, nicknames: {}, favorite: null, pinned: [],
     museumStop: true, dome: false, cafe: 0, shop: 0, workshop: { speed: 0, harvest: 0, dna: 0 }, tours: 0, festivalSeen: '', cares: 0,
+    nursery: false, clinic: false,
   }
 }
 
 function newEnclosure(rare: boolean, habitat: HabitatId): EnclosureState {
-  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: SPECIAL_MORPHS.map(() => 0), regions: REGION_IDS.map(() => 0), habitat, enrich: false, gen: 1, trust: 0 }
+  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: SPECIAL_MORPHS.map(() => 0), regions: REGION_IDS.map(() => 0), habitat, enrich: false, gen: 1, trust: 0, vaccine: 0 }
 }
 
 export function fenceUpgradeCost(fence: number): number {
@@ -301,6 +291,17 @@ export class ParkSystem {
   private shakeAll = false
   private readonly sceneTimer: Record<SpeciesId, number> = perSpecies(() => 0)
 
+  /** (L4·61) Distrito temático de cada recinto que forma parte de uno. */
+  private readonly themes = new Map<SpeciesId, DistrictId>()
+  private readonly themeHeads = new Set<SpeciesId>()
+  private themesDirty = true
+  /** (L4·62) Juegos de la guardería y su tramo del parque (null si no se ha construido). */
+  readonly nursery: NurserySystem
+  /** (L4·66) Familia más pedida en la encuesta de la semana (la fija GameWorld). */
+  survey: DinoFamily | null = null
+  /** (L4·63) Segundos que tarda ahora en resolverse solo un incidente. */
+  autoSeconds: number = PARK.incidentAutoSeconds
+
   private readonly combat: ParkCombatBonuses = newParkCombatBonuses()
   /** (Extra·5) Vínculo con los animales. */
   readonly care: CareSystem
@@ -308,6 +309,7 @@ export class ParkSystem {
 
   constructor(public state: ParkState, private readonly rng: Rng) {
     this.care = new CareSystem(rng)
+    this.nursery = new NurserySystem(rng)
   }
 
   /** (F4·35) Especie enfocada desde la vista de plano: la cámara va a su recinto. */
@@ -322,6 +324,7 @@ export class ParkSystem {
   markRosterDirty(): void {
     this.rosterDirty = true
     this.mapDirty = true
+    this.themesDirty = true
   }
 
   enclosure(id: SpeciesId): EnclosureState | undefined {
@@ -500,7 +503,147 @@ export class ParkSystem {
     const e = this.state.enclosures[id]
     if (!e || e.habitat === h) return false
     e.habitat = h
+    this.themesDirty = true
     return true
+  }
+
+  // ---------------------------------------------------------------- (L4·61–66) santuario avanzado
+
+  /** Recorre los recintos en orden y agrupa los seguidos que comparten hábitat preferido y ya lo tienen puesto. */
+  private refreshThemes(): void {
+    this.themesDirty = false
+    this.themes.clear()
+    this.themeHeads.clear()
+    const list = this.exhibited()
+    let from = 0
+    for (let i = 1; i <= list.length; i++) {
+      const a = list[i - 1] as SpeciesId
+      const b = list[i]
+      if (b !== undefined && this.habitatMatches(a) && this.habitatMatches(b) && districtId(a) === districtId(b)) continue
+      if (i - from >= THEME.min) {
+        for (let k = from; k < i; k++) this.themes.set(list[k] as SpeciesId, districtId(a))
+        this.themeHeads.add(list[from] as SpeciesId)
+      }
+      from = i
+    }
+  }
+
+  /** (L4·61) Distrito temático al que pertenece un recinto, o null. */
+  districtOf(id: SpeciesId): DistrictId | null {
+    // Antes el plano: si cambió, `exhibited` ya marca los distritos para rehacerlos.
+    this.plots()
+    if (this.themesDirty) this.refreshThemes()
+    return this.themes.get(id) ?? null
+  }
+
+  /** ¿Es el primer recinto de su distrito? (allí va el letrero grande) */
+  isDistrictHead(id: SpeciesId): boolean {
+    return this.districtOf(id) !== null && this.themeHeads.has(id)
+  }
+
+  /** Distritos formados ahora mismo. */
+  get districtCount(): number {
+    this.plots()
+    if (this.themesDirty) this.refreshThemes()
+    return this.themeHeads.size
+  }
+
+  /** (L4·62) Crías que aún están en sus primeros minutos (cero sin guardería). */
+  static newborns(e: EnclosureState): number {
+    return e.babies > 0 && e.babyAge < NURSERY.seconds ? e.babies : 0
+  }
+
+  /** (L4·62) ¿Hay crías recién nacidas con la guardería abierta? */
+  get nurseryBusy(): boolean {
+    if (!this.state.nursery) return false
+    for (const id of SPECIES_IDS) {
+      const e = this.state.enclosures[id]
+      if (e && ParkSystem.newborns(e) > 0) return true
+    }
+    return false
+  }
+
+  /** (L4·62) Crías de esa especie que están jugando en la guardería (las del aire y el mar se quedan en su recinto). */
+  private inCrib(id: SpeciesId, e: EnclosureState): number {
+    return this.state.nursery && kindOf(id) === 'land' ? ParkSystem.newborns(e) : 0
+  }
+
+  /** (L4·62) Especies con crías en la guardería, hasta llenar `out` (para el corralito del Safari). Devuelve cuántas. */
+  cribSpecies(out: SpeciesId[], max: number): number {
+    out.length = 0
+    for (const id of SPECIES_IDS) {
+      const e = this.state.enclosures[id]
+      if (e && out.length < max && this.inCrib(id, e) > 0) out.push(id)
+    }
+    return out.length
+  }
+
+  /** (L4·63) Vacuna un recinto: sin incidentes durante unas horas. */
+  vaccinate(id: SpeciesId): boolean {
+    const e = this.state.enclosures[id]
+    if (!e || !this.state.clinic) return false
+    e.vaccine = CLINIC.vaccineSeconds
+    return true
+  }
+
+  /** Tiempo ausente: las vacunas siguen gastándose. */
+  ageVaccines(seconds: number): void {
+    for (const id of SPECIES_IDS) {
+      const e = this.state.enclosures[id]
+      if (e) e.vaccine = Math.max(0, e.vaccine - seconds)
+    }
+  }
+
+  /** (L4·64) Recintos que se pueden fijar: dos más con la Reserva Patrimonio Mundial. */
+  get maxPins(): number {
+    return this.state.level >= SUMMIT.heritageLevel ? SUMMIT.pinsHeritage : SUMMIT.pins
+  }
+
+  /** (L4·68) Fijado de su mismo parque que quedaría al otro lado al moverlo, o null si ya está en el borde. */
+  pinNeighbor(id: SpeciesId, dir: -1 | 1): SpeciesId | null {
+    const row = this.state.pinned.filter((o) => kindOf(o) === kindOf(id))
+    const i = row.indexOf(id)
+    return i < 0 ? null : (row[i + dir] ?? null)
+  }
+
+  /** (L4·68) Mueve un recinto fijado un puesto a la izquierda o a la derecha dentro de su parque. */
+  movePin(id: SpeciesId, dir: -1 | 1): boolean {
+    const other = this.pinNeighbor(id, dir)
+    if (other === null) return false
+    const pins = this.state.pinned
+    const a = pins.indexOf(id)
+    const b = pins.indexOf(other)
+    pins[a] = other
+    pins[b] = id
+    this.markRosterDirty()
+    return true
+  }
+
+  /** (L4·66) ¿Es de la familia más pedida esta semana? */
+  inDemand(id: SpeciesId): boolean {
+    return this.survey !== null && vocalFamily(id) === this.survey
+  }
+
+  /** (L4·66) Recintos en exhibición de esa familia. */
+  get demandCount(): number {
+    let n = 0
+    for (const id of SPECIES_IDS) if (this.state.enclosures[id] && this.inDemand(id)) n++
+    return n
+  }
+
+  /** (L4·62) Crías que juegan ahora en la guardería. */
+  get newbornCount(): number {
+    let n = 0
+    for (const id of SPECIES_IDS) {
+      const e = this.state.enclosures[id]
+      if (e) n += this.inCrib(id, e)
+    }
+    return n
+  }
+
+  /** x donde empieza el paseo del público. */
+  get promenadeFrom(): number {
+    return LAB_WIDTH + 4
   }
 
   habitatMatches(id: SpeciesId): boolean {
@@ -520,7 +663,9 @@ export class ParkSystem {
     if (!e) return 0
     const def = SPECIES[id]
     let w = PARK.welfareBase + e.fence * PARK.welfarePerFence + vetPower * 10 + (this.state.level - 1) * 2
-    w -= Math.max(0, e.count - 1) * PARK.crowdingPenalty
+    // (L4·62) Con guardería, las recién nacidas no aprietan el recinto.
+    w -= Math.max(0, e.count - (this.state.nursery ? ParkSystem.newborns(e) : 0) - 1) * PARK.crowdingPenalty
+    if (this.districtOf(id) !== null) w += THEME.welfare
     const g = this.genome
     // (18) Escamas Resilientes: menos penalización por cerca insuficiente; Instinto Social: compañía.
     const fenceK = g && g.has(id, 'resilient') ? 1 - GENOME.resilient : 1
@@ -679,7 +824,9 @@ export class ParkSystem {
     const bond = 1 + CARE.appealPerLevel * bondLevel(e.trust)
     // (L3·23) Safari Nocturno: más atractivo de noche.
     const night = this.night ? this.nightAppealMult : 1
-    return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * bond * night * (0.4 + 0.6 * (e.welfare / 100))
+    // (L4·61) Distrito temático.
+    const theme = this.districtOf(id) !== null ? 1 + THEME.appeal : 1
+    return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * bond * night * theme * (0.4 + 0.6 * (e.welfare / 100))
   }
 
   /** Fondos por minuto sin multiplicadores externos (racha, Pomodoro, habilidades). */
@@ -688,7 +835,7 @@ export class ParkSystem {
     let n = 0
     for (const id of SPECIES_IDS) {
       if (!this.state.enclosures[id]) continue
-      appeal += this.appeal(id)
+      appeal += this.appeal(id) * (this.inDemand(id) ? 1 + SURVEY.funds : 1)
       n++
     }
     if (n === 0) return 0
@@ -747,12 +894,13 @@ export class ParkSystem {
     const pick = shown[Math.floor(this.rng() * shown.length)]
     if (!pick) return
     const r = this.rng()
+    const safe = (id: SpeciesId): boolean => (this.state.enclosures[id]?.vaccine ?? 0) > 0
     // (L2·31) Tormenta: asusta a los herbívoros grandes en exhibición.
     if (raining && r < INCIDENTS.stormChancePerSecond * dt) {
-      const big = shown.find((id) => SPECIES[id].diet === 'herbivore' && (SPECIES[id].size === 'large' || SPECIES[id].size === 'huge'))
+      const big = shown.find((id) => !safe(id) && SPECIES[id].diet === 'herbivore' && (SPECIES[id].size === 'large' || SPECIES[id].size === 'huge'))
       if (big) return this.openIncident('storm', big)
     }
-    if (r < INCIDENTS.maintenanceChancePerSecond * dt) {
+    if (r < INCIDENTS.maintenanceChancePerSecond * dt && !safe(pick)) {
       const e = this.state.enclosures[pick]
       const diet = SPECIES[pick].diet
       // (L2·31) Incidentes temáticos: filtro del tanque (acuáticos) y revisión de malla (aviarios).
@@ -765,8 +913,10 @@ export class ParkSystem {
   private breed(id: SpeciesId, e: EnclosureState, dt: number): void {
     if (e.babies > 0) {
       const before = ParkSystem.babyStage(e)
+      const crib = this.inCrib(id, e)
       e.babyAge += dt
-      if (ParkSystem.babyStage(e) !== before) this.rosterDirty = true
+      // Crece o deja la guardería y vuelve con los suyos.
+      if (ParkSystem.babyStage(e) !== before || this.inCrib(id, e) !== crib) this.rosterDirty = true
       if (e.babyAge >= BREEDING.growAfter) {
         e.babies = 0
         e.babyAge = 0
@@ -814,7 +964,8 @@ export class ParkSystem {
       const target = this.targetWelfare(id, step.vetPower)
       const drift = PARK.welfareDrift * dt
       e.welfare = e.welfare < target ? Math.min(target, e.welfare + drift) : Math.max(target, e.welfare - drift)
-      if (!this.incident && SPECIES[id].diet === 'carnivore' && e.welfare < PARK.incidentWelfare && this.rng() < PARK.incidentChancePerSecond * dt) {
+      if (e.vaccine > 0) e.vaccine = Math.max(0, e.vaccine - dt)
+      else if (!this.incident && SPECIES[id].diet === 'carnivore' && e.welfare < PARK.incidentWelfare && this.rng() < PARK.incidentChancePerSecond * dt) {
         this.openIncident('breach', id)
       }
       this.breed(id, e, dt)
@@ -825,6 +976,8 @@ export class ParkSystem {
       this.incidentRoll -= 1
       this.rollIncidents(1, step.raining)
     }
+    // (L4·63) Con la Clínica, el equipo tarda un 30 % menos.
+    this.autoSeconds = (PARK.incidentAutoSeconds / (1 + PARK.rangerAutoPerPower * Math.max(0, step.rangerPower))) * (this.state.clinic ? CLINIC.autoMult : 1)
     if (this.incident) {
       const inc = this.incident
       inc.time += dt
@@ -832,8 +985,7 @@ export class ParkSystem {
       const calm = this.genome && this.genome.has(inc.species, 'docile') ? 1 - GENOME.docile : 1
       if (e && inc.kind !== 'breach') e.welfare = Math.max(5, e.welfare - INCIDENTS.drainPerSecond * calm * dt)
       // (F5·38) El Guardabosques acude antes que nadie: cuanto más fuerte, antes lo resuelve solo.
-      const auto = PARK.incidentAutoSeconds / (1 + PARK.rangerAutoPerPower * Math.max(0, step.rangerPower))
-      if (inc.time >= auto) this.resolveIncident(false)
+      if (inc.time >= this.autoSeconds) this.resolveIncident(false)
     }
     this.updateVisitors(dt, step.stars)
     const visitors = 1 + REPUTATION.fundsPerStar * step.stars
@@ -859,7 +1011,7 @@ export class ParkSystem {
   /** Plano del parque, de izquierda a derecha. Se rehace solo al cambiar lo que lo define. */
   plots(): readonly Plot[] {
     const st = this.state
-    const sig = st.level * 8 + (st.cafe > 0 ? 1 : 0) + (st.shop > 0 ? 2 : 0) + (this.museum > 0 ? 4 : 0)
+    const sig = st.level * 16 + (st.cafe > 0 ? 1 : 0) + (st.shop > 0 ? 2 : 0) + (this.museum > 0 ? 4 : 0) + (st.nursery ? 8 : 0)
     if (this.mapDirty || sig !== this.mapSig) {
       this.mapDirty = false
       this.mapSig = sig
@@ -868,7 +1020,7 @@ export class ParkSystem {
       const before = this.plotList
       this.plotList = buildMap({
         species: SPECIES_IDS.filter((id) => st.enclosures[id]), pinned: st.pinned, level: st.level,
-        cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, view: this.width,
+        cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, nursery: st.nursery, view: this.width,
       })
       this.shown.length = 0
       this.plotById.clear()
@@ -878,6 +1030,9 @@ export class ParkSystem {
         this.shown.push(p.id)
         this.plotById.set(p.id, p)
       }
+      this.themesDirty = true
+      const crib = this.plotList.find((p) => p.kind === 'nursery')
+      if (crib) this.nursery.place(crib.left, crib.right)
       this.follow(before)
     }
     return this.plotList
@@ -982,13 +1137,13 @@ export class ParkSystem {
     return at
   }
 
-  /** (L2·29) Fija o suelta un recinto: los fijados (hasta 10) van los primeros de su parque. */
+  /** (L2·29) Fija o suelta un recinto: los fijados (hasta 10, o 12 en el último nivel) van los primeros de su parque. */
   togglePin(id: SpeciesId): boolean {
     const pins = this.state.pinned
     const i = pins.indexOf(id)
     if (i >= 0) pins.splice(i, 1)
     else {
-      if (!this.state.enclosures[id] || pins.length >= 10) return false
+      if (!this.state.enclosures[id] || pins.length >= this.maxPins) return false
       pins.push(id)
     }
     this.markRosterDirty()
@@ -1043,18 +1198,19 @@ export class ParkSystem {
     let from = 0
     this.walkers.length = 0
     for (const plot of plots) {
+      if (plot.kind === 'nursery') this.fillCrib(plot, before)
       const id = plot.id
       const e = id === null ? undefined : this.state.enclosures[id]
       if (id === null || !e) continue
       const z = this.zoneOf(plot, id)
       const adults = Math.max(0, e.count - e.babies)
       const nAdults = Math.min((SPECIES[id].diet === 'flyer' ? DISTRICTS.aloft : DISTRICTS.shown)[SPECIES[id].size], adults)
-      const shown = nAdults + Math.min(1, e.babies)
+      const shown = nAdults + Math.min(1, Math.max(0, e.babies - this.inCrib(id, e)))
       const alpha = this.hasAlpha(id)
       const babyStage = ParkSystem.babyStage(e)
       const seedBase = SPECIES_IDS.indexOf(id)
       // Los de esta especie que ya paseaban (van seguidos en la lista anterior).
-      from = before.findIndex((w) => w.species === id)
+      from = before.findIndex((w) => w.species === id && !w.crib)
       // Morfos repartidos entre los paseantes adultos (los raros de color van primero).
       let morphIdx = 0
       let morphLeft = e.morphs[0] ?? 0
@@ -1074,13 +1230,14 @@ export class ParkSystem {
         const region = baby ? null : regionAt(e, nAdults - 1 - i, regional)
         const maxX = Math.max(z.min + 1, z.max)
         const old = from >= 0 ? before[from + i] : undefined
-        const same = old !== undefined && old.species === id
+        const same = old !== undefined && old.species === id && !old.crib
         // Reparto áureo: los del mismo recinto, a sitios y alturas distintos desde el principio.
         const spot = ParkSystem.roomOf(id) > 0 ? (i + 0.5) / shown : ((i + 1) * 0.618 + seedBase * 0.37) % 1
         this.walkers.push({
           species: id,
           rare: !baby && i < e.rare && morph === 'normal',
           baby,
+          crib: false,
           stage: baby ? babyStage : alpha && i === 0 ? 'alpha' : 'adult',
           morph,
           region,
@@ -1112,6 +1269,31 @@ export class ParkSystem {
           wishT: same ? old.wishT : 0,
           care: 'none',
           careT: 0,
+        })
+      }
+    }
+  }
+
+  /** (L4·62) Las recién nacidas de tierra, en la guardería: hasta dos por especie. */
+  private fillCrib(plot: Plot, before: readonly ParkWalker[]): void {
+    const min = plot.left + NURSERY.margin
+    const max = plot.right - NURSERY.margin
+    let n = 0
+    for (const id of this.shown) {
+      const e = this.state.enclosures[id]
+      if (!e) continue
+      const own = Math.min(2, this.inCrib(id, e))
+      for (let i = 0; i < own && n < NURSERY.shown; i++, n++) {
+        let k = 0
+        const old = before.find((w) => w.crib && w.species === id && k++ === i)
+        this.walkers.push({
+          species: id, rare: false, baby: true, crib: true, stage: 'hatchling', morph: 'normal', region: null,
+          female: i % 2 === 1, patternSeed: (i * 3 + SPECIES_IDS.indexOf(id)) & 3, fav: false, act: 'none', bubble: 'none', bubbleT: 0,
+          x: old ? Math.min(max, Math.max(min, min + old.x - old.minX)) : min + (max - min) * (((n + 1) * 0.618) % 1),
+          dir: old ? old.dir : n % 2 === 0 ? 1 : -1,
+          pose: 'idle', timer: randRange(this.rng, 0.3, 2), minX: min, maxX: max, left: plot.left, right: plot.right, shoreX: -1,
+          phase: old ? old.phase : this.rng() * Math.PI * 2, lane: 0, laneGoal: 0, perchX: 0, perchY: -1, aired: 0, settle: 0, goal: NaN, turn: 0,
+          wish: old ? old.wish : 'none', wishT: old ? old.wishT : 0, care: 'none', careT: 0,
         })
       }
     }
@@ -1154,7 +1336,7 @@ export class ParkSystem {
     const diet = SPECIES[id].diet
     if (diet === 'flyer' || diet === 'swimmer') return false
     let cub: ParkWalker | null = null
-    for (const w of this.walkers) if (w.species === id && w.baby) cub ??= w
+    for (const w of this.walkers) if (w.species === id && w.baby && !w.crib) cub ??= w
     if (!cub) return false
     let adult: ParkWalker | null = null
     for (const w of this.walkers) {
@@ -1364,6 +1546,7 @@ export class ParkSystem {
     }
     const shake = this.shakeAll
     this.shakeAll = false
+    if (this.state.nursery) this.nursery.update(dt)
     for (const w of this.walkers) {
       if (!this.isLive(w)) continue
       w.phase += dt
@@ -1378,6 +1561,13 @@ export class ParkSystem {
         w.act = 'shake'
         w.pose = 'idle'
         w.timer = ETHOLOGY.shakeSeconds
+      }
+      if (w.crib && w.care === 'none') {
+        if (this.nursery.play(w, dt, this.night)) {
+          if (this.rng() < 0.3) this.bubble(w, w.act === 'puddle' ? 'drop' : 'note')
+          this.wow(w.x)
+        }
+        continue
       }
       if (w.timer <= 0) this.decide(w, diet)
       if (diet === 'flyer' || diet === 'swimmer') this.drift(w, dt)
@@ -1817,7 +2007,8 @@ export class ParkSystem {
   /** (L3·20) Puestos: la Cafetería mima a las Familias y la Tienda de Fósiles a los Fotógrafos. */
   stallMult(p: VisitorProfile): number {
     const lv = p === 'family' ? this.state.cafe : p === 'photographer' ? this.state.shop : 0
-    return 1 + SANCTUARY.stallTipPerLevel * lv
+    // (L4·62) Con crías jugando en la guardería, las Familias dejan más.
+    return (1 + SANCTUARY.stallTipPerLevel * lv) * (p === 'family' && this.nurseryBusy ? 1 + NURSERY.familyTips : 1)
   }
 
   private rollProfile(): VisitorProfile {
@@ -1825,8 +2016,9 @@ export class ParkSystem {
     // (L3·17) Cada esqueleto del Museo atrae más VIPs.
     // (L4·54) Y cada especie Majestuosa, más todavía.
     const vip = (w.vip + this.museum * SANCTUARY.museumVipWeightPerSkeleton) * (1 + Math.min(LAB.majesticCap, this.traitCount('majestic') * LAB.majesticVip))
-    let r = this.rng() * (w.family + w.photographer + w.scientist + vip)
-    if ((r -= w.family) < 0) return 'family'
+    const family = w.family * (this.nurseryBusy ? NURSERY.familyWeight : 1)
+    let r = this.rng() * (family + w.photographer + w.scientist + vip)
+    if ((r -= family) < 0) return 'family'
     if ((r -= w.photographer) < 0) return 'photographer'
     if ((r -= w.scientist) < 0) return 'scientist'
     return 'vip'
@@ -1895,6 +2087,8 @@ export function parsePark(v: unknown): ParkState {
       gen: posInt(e['gen'], 1, 1, 99),
       // Extra·5: vínculo (las partidas anteriores empiezan sin él).
       trust: num(e['trust'], 0, 0, CARE.levels[CARE.levels.length - 1] ?? 0),
+      // L4·63: vacuna (las partidas anteriores empiezan sin ella).
+      vaccine: num(e['vaccine'], 0, 0, CLINIC.vaccineSeconds),
     }
   }
   // v2: suministros, reputación y propinas.
@@ -1917,7 +2111,7 @@ export function parsePark(v: unknown): ParkState {
   const fav = o['favorite']
   base.favorite = isSpeciesId(fav) ? fav : null
   const pins = Array.isArray(o['pinned']) ? o['pinned'] : []
-  for (const v of pins) if (isSpeciesId(v) && base.enclosures[v] && !base.pinned.includes(v) && base.pinned.length < 10) base.pinned.push(v)
+  for (const v of pins) if (isSpeciesId(v) && base.enclosures[v] && !base.pinned.includes(v) && base.pinned.length < (base.level >= SUMMIT.heritageLevel ? SUMMIT.pinsHeritage : SUMMIT.pins)) base.pinned.push(v)
   // L3·17–24: santuario profundo (las partidas anteriores empiezan sin mejoras y con la parada del Museo).
   base.museumStop = o['museumStop'] !== false
   base.dome = o['dome'] === true && base.level >= SANCTUARY.domeLevel
@@ -1933,6 +2127,9 @@ export function parsePark(v: unknown): ParkState {
   const fs = o['festivalSeen']
   base.cares = posInt(o['cares'], 0, 0, 1e9)
   base.festivalSeen = typeof fs === 'string' && fs.length <= 16 ? fs : ''
+  // L4·62–63: guardería y clínica (las partidas anteriores empiezan sin ellas).
+  base.nursery = o['nursery'] === true && base.level >= NURSERY.level
+  base.clinic = o['clinic'] === true && base.level >= CLINIC.level
   return base
 }
 

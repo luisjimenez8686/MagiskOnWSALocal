@@ -96,6 +96,7 @@ export function* landSection(st: Strip, part: 0 | 2, shore = false): Generator<v
     if (s.species) speciesSign(p, sx, GROUND_Y + 3, s.species)
     else freeSign(p, sx + 4, GROUND_Y + 3)
   })
+  st.lamps(habitat, part === 0 ? a + 30 : a + 70, part === 0 ? b - 70 : b - 30)
   if (shore) {
     yield
     riverside(st, part, seed)

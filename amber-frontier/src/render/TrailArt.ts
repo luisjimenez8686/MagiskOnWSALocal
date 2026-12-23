@@ -404,6 +404,36 @@ export const reactionArt = (kind: VisitorProfile): HTMLCanvasElement => balloon(
 /** (19) Bocadillo de estado sobre la cabeza de un animal del Parque. */
 export const moodArt = (kind: Exclude<BubbleId, 'none'>): HTMLCanvasElement => balloon(MOOD[kind])
 
+/** (L4·65) Bocadillo de los Inspectores mientras anotan: la marca verde de «revisado». */
+export const inspectNote = (): HTMLCanvasElement => balloon({ rows: ['.....aa', '....aba', 'aa.aba.', 'abaaba.', 'abbba..', '.aba...', '..a....'], ink: { a: '#12543c', b: '#3fd08a' } })
+
+const HEALTH = ramp('#35a878', 1, '#12443e', '#c8ffdc')
+/** (L4·63) Banderín de recinto vacunado, en cuatro fases del viento: cruz blanca sobre verde. */
+export function pennantArt(): HTMLCanvasElement {
+  const W = 20
+  const H = 30
+  const p = new Painter(W * 4, H)
+  for (let f = 0; f < 4; f++) {
+    const o = f * W
+    p.begin()
+    p.rect(o + 2, 1, 2, H - 1, tone(STEEL, 0.4))
+    p.rect(o + 2, 0, 2, 2, tone(AMBER, 0.7))
+    p.end({ ink: 0.55, shadow: 0.15 })
+    p.begin()
+    for (let i = 0; i < 14; i++) {
+      const wave = Math.round(Math.sin(i * 0.5 - (f * Math.PI) / 2) * Math.min(1.4, i * 0.16))
+      const h = i > 10 ? 11 - (i - 10) * 2 : 11
+      for (let j = 0; j < h; j++) {
+        const y = 3 + wave + j + (11 - h) / 2
+        const cross = (Math.abs(i - 6) < 1.5 && j > 1 && j < 9) || (Math.abs(j - 5) < 1.5 && i > 2 && i < 10)
+        p.put(o + 4 + i, y, cross ? tone(CREAM, 0.95) : tone(HEALTH, 0.35 - Math.cos(i * 0.5 - (f * Math.PI) / 2) * 0.3 - j * 0.03))
+      }
+    }
+    p.end({ ink: 0.55, shadow: 0 })
+  }
+  return p.canvas()
+}
+
 function balloon(g: Glyph): HTMLCanvasElement {
   const p = new Painter(17, 18)
   p.begin()

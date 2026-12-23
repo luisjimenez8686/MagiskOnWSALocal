@@ -194,9 +194,9 @@ export const PARK = {
   maxFence: 5,
   fenceCostBase: 150,
   fenceCostGrowth: 2.4,
-  /** (F3·28) 6 etapas: tiendas, madera, eléctrico, cúpula, torre + monorraíl, santuario completo. */
-  maxParkLevel: 6,
-  parkLevelCost: [0, 600, 2400, 9000, 30000, 90000] as readonly number[],
+  /** (F3·28) 6 etapas: tiendas, madera, eléctrico, cúpula, torre + monorraíl, santuario completo; (L4·64) genómica y patrimonio. */
+  maxParkLevel: 8,
+  parkLevelCost: [0, 600, 2400, 9000, 30000, 90000, 1_500_000, 12_000_000] as readonly number[],
   /** Bono a los fondos por nivel de parque. */
   parkLevelBonus: 0.15,
   /** Incidentes de contención (solo carnívoros con bienestar bajo). */
@@ -502,6 +502,8 @@ export const SUPPLIES = {
 
 /** (7) Reputación 0–5 estrellas: cada factor aporta hasta 1 estrella. */
 export const REPUTATION = {
+  /** Nivel del parque para el factor Infraestructura completo (los niveles 7 y 8 no restan estrellas a nadie). */
+  infraFull: 6,
   /** Especies distintas para el factor Diversidad completo. */
   diversityFull: 20,
   /** Puntos de buena voluntad (incidentes resueltos) para el factor Seguridad completo junto a las cercas. */
@@ -777,6 +779,10 @@ export const PARK_MAP = {
   plaza: { base: 440, stall: 142 },
   glasshouse: 430,
   tunnel: 440,
+  /** (L4·62) Guardería, y (L4·64) los dos edificios de los últimos niveles, antes del puerto. */
+  nursery: 520,
+  genomics: 520,
+  heritage: 460,
   /** Puerto del final (las casetas ocupan `huts`), y lo que crece con la estación (Nv. 4) y el aeródromo (Nv. 5). */
   end: { base: 572, huts: 130, tower: 150, heliport: 270 },
 } as const
@@ -1197,6 +1203,9 @@ export const SAFARI = {
   /** Laboratorio: segundos de incubación que suma la revisión de los huevos y raciones de la despensa. */
   labEggSeconds: 180,
   labRations: 6,
+  /** (L4·70) Al saltar de isla a mano, el Laboratorio y el Museo solo premian de nuevo pasados estos segundos. */
+  labRest: 170,
+  museumRest: 600,
 } as const
 
 /**
@@ -1234,6 +1243,8 @@ export const RESOURCES = {
   fenceStone: 5,
   parkWood: 30,
   parkStone: 25,
+  /** (L4·64) Los dos últimos niveles piden mucho más material: [madera, piedra] desde el nivel 6 y desde el 7. */
+  parkSummit: [[3000, 2500], [12000, 9000]] as readonly (readonly [number, number])[],
 } as const
 
 /** (F3·29) Hábitats de recinto: bonificación de bienestar en el preferido y coste de reacondicionar. */
@@ -1835,6 +1846,91 @@ export const SANCTUARY = {
   commentMax: 70,
   commentKeep: 5,
 } as const
+
+// ---------------------------------------------------------------- Cuarta lista · Fase 7 (61–70): santuario avanzado
+/** (L4·61) Distritos temáticos: recintos seguidos con el mismo hábitat, que además es su preferido. */
+export const THEME = { min: 3, appeal: 0.15, welfare: 5 } as const
+
+/** (L4·62) Guardería del Parque: las crías recién nacidas juegan juntas sus primeros minutos. */
+export const NURSERY = {
+  level: 3,
+  cost: { funds: 6000, wood: 40, stone: 30 },
+  /** Segundos de vida que pasan en la guardería, y cuántas se dibujan a la vez. */
+  seconds: 20 * 60,
+  shown: 6,
+  /** Con crías dentro: propinas de las Familias, y cuántas más vienen. */
+  familyTips: 0.2,
+  familyWeight: 1.5,
+  /** Dónde están los dos charcos (fracción del ancho) y el margen (px) con la valla. */
+  puddles: [0.36, 0.7],
+  margin: 58,
+  /** Bolas de heno: patada (px/s), bote, gravedad, rozamiento y radio (px). */
+  balls: 2,
+  kick: 96,
+  hop: 92,
+  gravity: 300,
+  bounce: 0.5,
+  drag: 0.9,
+  ballR: 7,
+  /** Carrera de una cría tras la bola (px/s) y alcance de su morro (px). */
+  run: 54,
+  reach: 15,
+  /** Saltos en el charco: segundos por salto y altura (px). */
+  hopSeconds: 0.5,
+  hopHeight: 7,
+} as const
+
+/** (L4·63) Clínica Veterinaria de Campo. */
+export const CLINIC = {
+  level: 4,
+  cost: { funds: 24000, wood: 90, stone: 90 },
+  /** Los incidentes se resuelven solos un 30 % antes. */
+  autoMult: 0.7,
+  /** Vacuna preventiva: segundos sin incidentes en ese recinto y coste (× nivel del parque). */
+  vaccineSeconds: 4 * 3600,
+  vaccineCost: 90,
+} as const
+
+/** (L4·64) Ventajas de los dos últimos niveles y recintos que se pueden fijar en exhibición. */
+export const SUMMIT = {
+  genomicsLevel: 7,
+  genomicsHatch: 0.15,
+  heritageLevel: 8,
+  heritageFunds: 0.1,
+  pins: 10,
+  pinsHeritage: 12,
+} as const
+
+/** (L4·65) Visita de Inspectores: miércoles y sábado (0 = lunes) o tras cobrar varios contratos. */
+export const INSPECTION = {
+  days: [2, 5],
+  contracts: 3,
+  minSpecies: 3,
+  seconds: 180,
+  /** Umbrales de cada criterio para 1, 2 y 3 puntos: bienestar medio, cercas al día y hábitats distintos. */
+  welfare: [55, 75, 90],
+  fences: [0.6, 0.85, 1],
+  habitats: [2, 4, 5],
+  /** Puntos (de 9) para los rangos B, A y S. */
+  ranks: [4, 7, 9],
+  /** Por rango (C, B, A, S): subvención en minutos de ingresos y mínima (× nivel), Medallas y buena voluntad. */
+  minutes: [2, 5, 10, 20],
+  minFunds: [60, 150, 300, 600],
+  medals: [0, 1, 2, 4],
+  goodwill: [0, 1, 2, 3],
+  /** Paseo del grupo por el parque (px/s), separación (px) y segundos que se paran a anotar. */
+  crew: 3,
+  walk: 17,
+  gap: 17,
+  noteEvery: [6, 11],
+  noteSeconds: 4.5,
+} as const
+
+/** (L4·66) Encuesta de la semana: fondos de los recintos de la familia más pedida. */
+export const SURVEY = { funds: 0.2 } as const
+
+/** (L4·69) Ronda General: se repone lo que está por debajo de `low` hasta `fill` (fracciones del tope). */
+export const ROUND = { low: 0.5, fill: 0.85 } as const
 
 // ---------------------------------------------------------------- Tercera lista · Fase 4 (25–32): endgame
 /** (L3·27) Variantes Ancestrales de la Sima Geotérmica y especie migratoria (L3·29). */

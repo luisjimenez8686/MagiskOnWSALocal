@@ -4,6 +4,7 @@ import { SPECIALIST_IDS } from '../game/SpecialistSystem'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
 import { getLocale, LOCALE_INFO, t } from '../i18n'
 import type { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
+import { parkScene } from './backgrounds/biomeKit'
 import { dinoPortrait, dinoSheets } from './sprites/HdDinosaurs'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import type { BakedSheet } from './sprites/sheet'
@@ -58,7 +59,7 @@ export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: Spec
   const air = stars(w, 'air', 1)
   const sea = land.length + air.length === 0 ? stars(w, 'water', 2) : []
   const wet = sea.length > 0
-  bg.draw(sc, wet ? 'coral_lagoon' : 'park', w.dayNight.phase, 0, SCENE_W, 'full', 1, w.park.state.level)
+  bg.draw(sc, wet ? 'coral_lagoon' : 'park', w.dayNight.phase, 0, SCENE_W, 'full', 1, parkScene(w.park.state.level, w.park.state.clinic))
   const sheetOf = (id: SpeciesId): BakedSheet => dinoSheets(id)[(w.park.enclosure(id)?.rare ?? 0) > 0 ? 'rare' : 'normal']
   // El equipo saluda a la izquierda y los animales más vistosos posan a su lado, sin taparse.
   const crewW = SPECIALIST_IDS.length * CREW_STEP + 10

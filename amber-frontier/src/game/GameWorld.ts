@@ -1,4 +1,8 @@
 import { t, type TranslationKey } from '../i18n'
+import { CLINIC, INSPECTION, NURSERY, ROUND, SUMMIT, SURVEY } from './config'
+import { INSPECT_RANKS, InspectionSystem, newInspectionState } from './park/Inspection'
+import { surveyFamily } from './park/Survey'
+import type { SafariStop } from './park/SafariSystem'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
 import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS } from './config'
 import { CommentFeed, FESTIVAL_OF_SEASON, isHarshWeather, Monorail, panoramaSubject, stallCost, weatherWelfarePenalty, workshopCost, type CommentContext, type FestivalId, type StallId, type WorkshopId } from './park/Sanctuary'
@@ -142,7 +146,7 @@ export class GameWorld {
   readonly comments: CommentFeed
   /** (L3·23) Festival de la estación real (automático). */
   festival: FestivalId | null = null
-  private readonly commentCtx: CommentContext = { museum: 0, festival: null, harsh: false, dome: false, stalls: 0 }
+  private readonly commentCtx: CommentContext = { museum: 0, festival: null, harsh: false, dome: false, stalls: 0, inspection: false }
   /** Hallazgos únicos (una sola vez cada uno, bonos permanentes). */
   readonly uniques: UniqueSystem
   private readonly rosterBuf: SpeciesId[] = []
@@ -186,6 +190,8 @@ export class GameWorld {
   readonly toasts = new ToastQueue()
   readonly events = new EventQueue()
   readonly contracts: ContractSystem
+  /** (L4·65) Visitas de Inspectores (sobreviven a la Nueva Reserva). */
+  readonly inspection: InspectionSystem
   readonly worldEvents: WorldEventSystem
   /** (7) Reputación recalculada a 1 Hz (objeto reutilizado). */
   readonly reputation = newReputation()
@@ -216,6 +222,11 @@ export class GameWorld {
   private readonly offlineKills: Record<SpeciesId, number> = perSpecies(() => 0)
   /** Con la ventana oculta (1 Hz) los eventos del mundo no avanzan. */
   private hidden = false
+  /** (L4·69) Cuenta reutilizada de la Ronda General. */
+  private readonly roundView = { supplies: 0, fences: 0 }
+  private readonly visitView = { days: 0, contracts: 0 }
+  /** (L4·70) Descanso de cada puesto del Laboratorio y del Museo (s): saltar de isla no reparte premios sin parar. */
+  private readonly stationRest: number[] = [0, 0, 0, 0]
   private readonly parkStep: ParkStep = { vetPower: 1, rangerPower: 1, fundsMult: 1, raining: false, stars: 0, night: false, open: false }
   /** Informe de producción ausente pendiente de mostrar (la UI lo consume). */
   offlineReport: OfflineReport | null = null
@@ -299,6 +310,7 @@ export class GameWorld {
     this.uniques = new UniqueSystem(newUniqueState(), this.rng)
     this.streak = new StreakSystem(newStreakState())
     this.contracts = new ContractSystem(newContractState())
+    this.inspection = new InspectionSystem(newInspectionState(), this.rng)
     this.worldEvents = new WorldEventSystem(this.rng)
     this.weather = new WeatherSystem(this.rng)
     this.terrain = new TerrainSystem(this.rng)
@@ -606,7 +618,16 @@ export class GameWorld {
 
   /** (L3·17, 19) Museo (+3 % por esqueleto expuesto) y Monorraíl (+10 % en Nv. 5+). */
   get sanctuaryMult(): number {
-    return 1 + this.lab.completeCount * SANCTUARY.museumFundsPerSkeleton + (this.hasMonorail ? SANCTUARY.monorailFunds : 0)
+    return 1 + this.lab.completeCount * SANCTUARY.museumFundsPerSkeleton + (this.hasMonorail ? SANCTUARY.monorailFunds : 0) + (this.hasHeritage ? SUMMIT.heritageFunds : 0)
+  }
+
+  /** (L4·64) Centro de Genómica Avanzada (Nv. 7) y Reserva Patrimonio Mundial (Nv. 8). */
+  get hasGenomics(): boolean {
+    return this.park.state.level >= SUMMIT.genomicsLevel
+  }
+
+  get hasHeritage(): boolean {
+    return this.park.state.level >= SUMMIT.heritageLevel
   }
 
   get hasMonorail(): boolean {
@@ -687,6 +708,8 @@ export class GameWorld {
     ps.open = this.mode === 'park' && !this.hidden && this.settings.parkView === 'classic'
     this.handlePark(this.park.update(dt, ps, this.fundsBuf))
     this.placeWishes()
+    // (L4·65) Los inspectores solo cuentan el tiempo con la ventana a la vista.
+    if (this.inspection.active && !this.hidden) this.endInspection(this.inspection.update(dt, this.park))
     // (L3·19) Monorraíl: un Tour VIP cada 8–12 min.
     const tour = this.monorail.update(dt, this.width, this.trainVisible)
     if (tour === 'ready' && !this.hidden) {
@@ -1499,6 +1522,20 @@ export class GameWorld {
     }
   }
 
+  /** (L4·70) ¿Ha descansado ya ese puesto? Si sí, empieza a contar otra vez. */
+  private stationReady(station: number): boolean {
+    // Quien espera la vuelta completa del Rover cobra siempre; el descanso solo frena los saltos a mano.
+    if (this.safari.jumped && (this.stationRest[station] ?? 0) > this.time) return false
+    this.stationRest[station] = this.time + (station < 2 ? SAFARI.labRest : SAFARI.museumRest)
+    return true
+  }
+
+  /** (L4·70) Salta a otra isla del Safari. */
+  safariJump(stop: SafariStop): boolean {
+    this.safari.favorite = this.park.state.favorite
+    return this.safari.jump(stop)
+  }
+
   /** Tareas del safari: alimentar, revisión, foto y muestra de ADN junto a cada dinosaurio. */
   private handleSafari(list: readonly SafariOutcome[]): void {
     const show = this.mode === 'park' && !this.hidden
@@ -1526,6 +1563,7 @@ export class GameWorld {
         }
         continue
       }
+      if ((o.type === 'museum' || o.type === 'lab') && !this.stationReady(o.station)) continue
       if (o.type === 'museum') {
         // (L3·17) Visita guiada: propina VIP y buena voluntad.
         const tip = Math.round(SANCTUARY.museumTip * this.park.state.level * (1 + 0.25 * this.lab.completeCount) * this.fundsMult)
@@ -2230,6 +2268,7 @@ export class GameWorld {
     }
     const day = effectiveDay(eg, now)
     const week = weekOfDay(day)
+    this.refreshSurvey(week, this.park.survey === null)
     if (this.weekly.week !== week) this.weekly = weeklyPlan(week)
     if (eg.weekly.week !== week) {
       const fresh = eg.weekly.week !== 0
@@ -2663,6 +2702,7 @@ export class GameWorld {
   private incubatorSpeed(): number {
     let k = 1 + this.lab.skeletonBonus('hatch') + this.lab.inclusionCount * LAB.inclusionHatch + this.treeFx.breed + this.cladogram.fx.hatch
     if (this.chamberMatches) k += LAB.chamberBonus
+    if (this.hasGenomics) k += SUMMIT.genomicsHatch
     return k
   }
 
@@ -2852,7 +2892,10 @@ export class GameWorld {
     c.harsh = this.harshWeather
     c.dome = ps.dome
     c.stalls = ps.cafe + ps.shop
+    c.inspection = this.inspection.active
     this.comments.update(1, this.park, c)
+    this.safari.favorite = ps.favorite
+    this.inspectionSecond()
   }
 
   /** (L3·24) Comentario nuevo ya (para la prueba de UI y el botón de la Tableta). */
@@ -2863,7 +2906,181 @@ export class GameWorld {
     c.harsh = this.harshWeather
     c.dome = this.park.state.dome
     c.stalls = this.park.state.cafe + this.park.state.shop
+    c.inspection = this.inspection.active
     return this.comments.generate(this.park, c)
+  }
+
+  // ---------------------------------------------------------------- (L4·61–70) santuario avanzado
+
+  /** (L4·66) Familia de la semana; avisa cuando cambia con el juego abierto. */
+  private refreshSurvey(week: number, quiet: boolean): void {
+    const f = surveyFamily(week)
+    if (this.park.survey === f) return
+    this.park.survey = f
+    if (!quiet && this.park.speciesCount > 0) {
+      this.toasts.push(t('toast.survey'), t('toast.surveyText', { family: t(`family.${f}`), n: Math.round(SURVEY.funds * 100) }), '#f9a8d4', 6)
+      this.events.push({ type: 'progressChanged' })
+    }
+  }
+
+  /** (L4·65) Empieza la visita si es miércoles, sábado o ya van tres contratos. */
+  private inspectionSecond(): void {
+    if (this.hidden || isCalm(this.settings) || this.pomodoro.isFocus) return
+    const day = this.endgame.maxDay
+    if (day <= 0 || !this.inspection.check(day, weekdayOf(day), this.contracts.state.completed, this.park)) return
+    this.toasts.push(t('toast.inspectStart'), t('toast.inspectStartText', { n: Math.round(INSPECTION.seconds / 60) }), '#5eead4', 7)
+    this.events.push({ type: 'tour' })
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L4·65) Subvención de cada rango: minutos de ingresos, con un mínimo por nivel. */
+  inspectionGrant(rank: number): number {
+    return Math.max((INSPECTION.minFunds[rank] ?? 0) * this.park.state.level, Math.round(this.fundsPerMinute() * (INSPECTION.minutes[rank] ?? 0)))
+  }
+
+  /** (L4·65) Días que faltan para la próxima visita y contratos por cobrar para adelantarla. */
+  nextInspection(): Readonly<{ days: number; contracts: number }> {
+    const day = this.endgame.maxDay
+    this.visitView.days = this.inspection.daysLeft(day, weekdayOf(day))
+    this.visitView.contracts = this.inspection.contractsLeft(this.contracts.state.completed)
+    return this.visitView
+  }
+
+  private endInspection(rank: number): void {
+    if (rank < 0) return
+    const funds = this.inspectionGrant(rank)
+    const medals = INSPECTION.medals[rank] ?? 0
+    this.earn(funds)
+    this.contracts.state.medals += medals
+    this.park.state.goodwill += INSPECTION.goodwill[rank] ?? 0
+    const name = INSPECT_RANKS[rank] ?? 'C'
+    this.toasts.push(t('toast.inspectEnd', { rank: name }), t(medals > 0 ? 'toast.inspectEndMedals' : 'toast.inspectEndText', { n: formatNumber(funds), m: medals }), rank >= 2 ? '#fbbf24' : '#5eead4', 8)
+    this.events.push({ type: rank >= 2 ? 'complete' : 'coin' })
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L4·62–63) Construye una instalación del santuario de una sola vez. */
+  private buildFacility(id: 'nursery' | 'clinic'): BuyResult {
+    const ps = this.park.state
+    const def = id === 'nursery' ? NURSERY : CLINIC
+    if (ps[id]) return 'max'
+    if (ps.level < def.level) return 'locked'
+    const c = def.cost
+    if (this.resources.wood < c.wood || this.resources.stone < c.stone) return 'materials'
+    if (!this.spend(c.funds)) return 'funds'
+    this.resources.wood -= c.wood
+    this.resources.stone -= c.stone
+    ps[id] = true
+    this.park.markRosterDirty()
+    this.toasts.push(t(`facility.${id}`), t(`toast.${id}Built`), '#86efac', 5)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  buyNursery(): BuyResult {
+    return this.buildFacility('nursery')
+  }
+
+  buyClinic(): BuyResult {
+    return this.buildFacility('clinic')
+  }
+
+  /** (L4·63) Coste de vacunar un recinto. */
+  vaccineCost(): number {
+    return CLINIC.vaccineCost * this.park.state.level
+  }
+
+  /** (L4·63) Vacuna un recinto: 4 horas sin incidentes. */
+  vaccinate(id: SpeciesId): BuyResult {
+    const e = this.park.enclosure(id)
+    if (!e || !this.park.state.clinic) return 'locked'
+    if (e.vaccine > CLINIC.vaccineSeconds * 0.9) return 'max'
+    if (!this.spend(this.vaccineCost())) return 'funds'
+    this.park.vaccinate(id)
+    if (this.mode === 'park' && this.settings.parkView === 'classic') this.particles.bond(this.parkX(this.park.zoneCenter(id)), GROUND_Y - 34)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  /** (L4·63) Recintos sin vacuna. */
+  get unvaccinated(): number {
+    let n = 0
+    for (const id of SPECIES_IDS) {
+      const e = this.park.enclosure(id)
+      if (e && e.vaccine <= 0) n++
+    }
+    return n
+  }
+
+  /** (L4·63) Vacuna de una vez los recintos sin vacuna, hasta donde alcancen los fondos. */
+  vaccinateAll(): BuyResult {
+    if (!this.park.state.clinic) return 'locked'
+    if (this.unvaccinated === 0) return 'max'
+    let n = 0
+    for (const id of SPECIES_IDS) {
+      const e = this.park.enclosure(id)
+      if (!e || e.vaccine > 0) continue
+      if (!this.spend(this.vaccineCost())) break
+      this.park.vaccinate(id)
+      n++
+    }
+    if (n === 0) return 'funds'
+    this.toasts.push(t('toast.vaccinated'), t('toast.vaccinatedText', { n }), '#86efac', 4)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  /** (L4·69) Lo que haría la Ronda General: suministros bajos y mejoras de cerca pendientes. */
+  roundPending(): Readonly<{ supplies: number; fences: number }> {
+    const r = this.roundView
+    r.supplies = 0
+    r.fences = 0
+    for (const k of SUPPLY_IDS) if (this.park.state.supplies[k] < SUPPLIES.cap * ROUND.low) r.supplies++
+    for (const id of SPECIES_IDS) {
+      const e = this.park.enclosure(id)
+      if (e) r.fences += Math.max(0, SPECIES[id].fenceReq - e.fence)
+    }
+    return r
+  }
+
+  /**
+   * (L4·69) Ronda General: repone los suministros bajos y sube las cercas que piden más nivel, empezando por las
+   * baratas, mientras alcancen los fondos y los materiales.
+   */
+  generalRound(): BuyResult {
+    const todo = this.roundPending()
+    if (todo.supplies === 0 && todo.fences === 0) return 'max'
+    let supplies = 0
+    for (const k of SUPPLY_IDS) {
+      if (this.park.state.supplies[k] >= SUPPLIES.cap * ROUND.low) continue
+      const before = supplies
+      while (this.park.state.supplies[k] < SUPPLIES.cap * ROUND.fill && this.restock(k) === 'ok') supplies = before + 1
+    }
+    let fences = 0
+    let last: BuyResult = 'ok'
+    for (let level = 1; level < 5 && last === 'ok'; level++) {
+      for (const id of SPECIES_IDS) {
+        const e = this.park.enclosure(id)
+        if (!e || e.fence !== level || e.fence >= SPECIES[id].fenceReq) continue
+        last = this.upgradeFence(id)
+        if (last !== 'ok') break
+        fences++
+      }
+    }
+    if (supplies === 0 && fences === 0) return last === 'ok' ? 'funds' : last
+    this.toasts.push(t('toast.round'), t('toast.roundText', { s: supplies, f: fences }), '#86efac', 4)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  /** (L4·68) Mueve un recinto fijado un puesto. */
+  movePin(id: SpeciesId, dir: -1 | 1): boolean {
+    const ok = this.park.movePin(id, dir)
+    if (ok) {
+      this.park.lookAt(id)
+      this.events.push({ type: 'progressChanged' })
+    }
+    return ok
   }
 
   /** (L3·17) Parada del Museo en el Safari: encendida o apagada. */
@@ -3760,6 +3977,7 @@ export class GameWorld {
       endgame: this.endgame,
       focusLog: this.focusLog.days,
       crew: this.crew,
+      inspection: this.inspection.state,
     }
   }
 
@@ -3798,6 +4016,11 @@ export class GameWorld {
     this.endgame = g.endgame
     this.focusLog.days = g.focusLog
     this.crew = g.crew
+    this.inspection.state = g.inspection
+    this.inspection.left = 0
+    this.stationRest.fill(0)
+    // (L4·66) La encuesta de esta semana cuenta también para la producción ausente.
+    this.refreshSurvey(weekOfDay(effectiveDay(g.endgame, now)), true)
     // (L4·30) Un viaje guardado solo sigue si la expedición está en su isla.
     if (g.endgame.traverse.active && currentLeg(g.endgame.traverse) !== g.expedition.biome) endTraverse(g.endgame.traverse)
     this.legDone = false
@@ -3819,7 +4042,10 @@ export class GameWorld {
     const fpm = this.park.baseFundsPerMinute() * (1 + this.streak.bonus) * this.patentMult
     // (6) Suministros ausente: producción y consumo hasta el tope de 12 h.
     const away = Math.min(OFFLINE.maxSeconds, Math.max(0, (now - g.lastSavedTimestamp) / 1000))
-    if (away > 0) this.park.advanceSupplies(away)
+    if (away > 0) {
+      this.park.advanceSupplies(away)
+      this.park.ageVaccines(away)
+    }
     computeReputation(this.park, this.album.state, this.reputation)
     // Migración v5: lo que ya estaba en el Parque sigue desbloqueado (bajas ≥ su umbral).
     for (const id of SPECIES_IDS) {

@@ -1,4 +1,4 @@
-import { RESOURCES } from '../config'
+import { PARK, RESOURCES } from '../config'
 
 export type ResourceId = 'rations' | 'wood' | 'stone'
 export const RESOURCE_IDS: readonly ResourceId[] = ['rations', 'wood', 'stone']
@@ -33,5 +33,7 @@ export function fenceMaterials(fence: number): { wood: number; stone: number } {
 
 /** Coste de subir el Parque desde el nivel `level`. */
 export function parkMaterials(level: number): { wood: number; stone: number } {
+  const top = RESOURCES.parkSummit[level - (PARK.maxParkLevel - RESOURCES.parkSummit.length)]
+  if (top) return { wood: top[0], stone: top[1] }
   return { wood: RESOURCES.parkWood * level, stone: RESOURCES.parkStone * level }
 }

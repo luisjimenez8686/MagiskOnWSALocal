@@ -5,9 +5,11 @@ import { shownGear, type Cosmetic } from '../game/progression/Wardrobe'
 import { dinoPortrait } from '../render/sprites/HdDinosaurs'
 import { doctorPortrait } from '../render/people/doctor'
 import { specialistPortrait } from '../render/people/sheets'
+import type { InspectRank } from '../game/park/Inspection'
 import type { SkeletonId } from '../game/sanctuary/Lab'
 import { inclusionGem, skeletonPlate } from '../render/LabArt'
 import { compareChart, scaleChart } from '../render/ScaleArt'
+import { trophyArt } from '../render/TrophyArt'
 import { cladeTree } from '../render/CladeArt'
 import { fossilMap, naturalPlate } from '../render/PlateArt'
 import { PALEO_FACTS } from '../game/paleoFacts'
@@ -57,6 +59,11 @@ export function skeletonPlateUrl(id: SkeletonId, mask: number): string {
 
 export function inclusionGemUrl(i: number, found: boolean): string {
   return cached(`i:${i}:${found ? 1 : 0}`, () => inclusionGem(i, found))
+}
+
+/** (L4·65) Trofeo de los Inspectores: copa del rango o su hueco en la vitrina. */
+export function trophyUrl(rank: InspectRank, won: boolean): string {
+  return cached(`t:${rank}:${won ? 1 : 0}`, () => trophyArt(rank, won))
 }
 
 /** (L4·36) Lámina de escala de la ficha: silueta real junto a una persona de 1,7 m. */

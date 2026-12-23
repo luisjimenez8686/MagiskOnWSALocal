@@ -112,6 +112,7 @@ export function* aquaSection(st: Strip, part: 0 | 2): Generator<void, void> {
       p.life.push(motion('beacon', x, 127, 14, 10, '#7fffe0', { s: x * 0.06 }))
     }
   }, { k: 0.4 })
+  st.lamps('water', part === 0 ? 20 : gate + 60, part === 0 ? gate - 60 : SAFARI.islandW - 20, { base: B + 3, k: 0.4 })
   st.swing(3, GAME_HEIGHT, 1.4, part + 1, (p) => {
     for (let x = Math.ceil(st.x0 / 74) * 74 + 20; x < st.x1; x += 74) kelp(p, x + hash(x, 3) * 30, GAME_HEIGHT + 3, 13 + hash(x, 5) * 6, ramp('#7d9a35', 1, '#173f3a', '#f2ffb0'), x)
   }, 0.4)

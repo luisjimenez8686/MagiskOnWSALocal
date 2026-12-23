@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../../i18n'
-import { NICKNAME_MAX, PARK, PX_PER_METRE, SUPPLIES } from '../../game/config'
+import { NICKNAME_MAX, PARK, PX_PER_METRE, SUMMIT, SUPPLIES, SURVEY, THEME } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import { parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, type SpeciesId, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
@@ -54,7 +54,12 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   const starsLine = el('div', 'tb-row tb-strong')
   const factors = el('div', 'tb-small tb-muted')
   const visitorsLine = el('div', 'tb-small tb-muted')
-  head.append(levelLine, levelText, income, upRow, incident, starsLine, factors, visitorsLine, photoBtn)
+  // (L4·69) Ronda General: suministros bajos y cercas pendientes, en una sola acción.
+  const roundRow = el('div', 'tb-row')
+  const roundLabel = el('span', 'tb-grow tb-small')
+  const roundBtn = button(t('ui.round.btn'), () => world.generalRound(), 'wrench')
+  roundRow.append(roundLabel, roundBtn)
+  head.append(levelLine, levelText, income, upRow, roundRow, incident, starsLine, factors, visitorsLine, photoBtn)
   // (L4·48) Emblema de la Reserva: se abre desde la cabecera, plegado de entrada.
   const crest = crestBlock(world)
   const showCrest = (): void => {
@@ -136,8 +141,9 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
 
   const encl = section(t('ui.park.enclosures'), 'fence')
   const slots = el('div', 'tb-small tb-muted')
+  const pinHint = el('div', 'tb-small tb-muted')
   // (L2·29) Recintos fijados y paseo de la cámara.
-  encl.append(slots, toggle(t('ui.park.tour'), world.settings.parkTour, (v) => actions.setSettings({ parkTour: v })), el('div', 'tb-small tb-muted', t('ui.park.pinHint')))
+  encl.append(slots, toggle(t('ui.park.tour'), world.settings.parkTour, (v) => actions.setSettings({ parkTour: v })), pinHint)
   const rows = new Map<SpeciesId, () => void>()
   const cards = new Map<SpeciesId, HTMLElement>()
   // En el orden en que se recorren: Reserva, Gran Aviario y Oceanario.
@@ -199,12 +205,19 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     // En alemán o francés el nombre no cabe junto a los tres botones: toma su propia línea.
     const enrichLabel = el('span', 'tb-grow tb-long')
     const pinBtn = button(t('ui.park.pin'), () => world.togglePin(id))
+    // (L4·68) Orden de los fijados: un puesto a la izquierda o a la derecha.
+    const leftBtn = button('', () => world.movePin(id, -1), 'nav_prev')
+    const rightBtn = button('', () => world.movePin(id, 1), 'nav_next')
+    leftBtn.title = t('ui.park.moveLeft')
+    rightBtn.title = t('ui.park.moveRight')
+    // (L4·63) Vacuna preventiva.
+    const vaxBtn = button(t('ui.vaccine.one'), () => world.vaccinate(id), 'syringe')
     const enrichBtn = button('', () => world.buyEnrichment(id), 'funds')
     const facts = button(t('ui.care.real'), () => {
       openEncyclopedia(id)
       actions.showTab('album', 'real')
     }, 'scroll')
-    extraRow.append(enrichLabel, enrichBtn, see, pinBtn, facts)
+    extraRow.append(enrichLabel, enrichBtn, see, leftBtn, pinBtn, rightBtn, vaxBtn, facts)
     const bond = bondRow(world, id)
     body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, nickRow, extraRow)
     card.append(body)
@@ -222,6 +235,16 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       const pinned = park.isPinned(id)
       setText(pinBtn, t(pinned ? 'ui.park.pinned' : 'ui.park.pin'))
       pinBtn.classList.toggle('active', pinned)
+      leftBtn.hidden = rightBtn.hidden = !pinned
+      if (pinned) {
+        setDisabled(leftBtn, park.pinNeighbor(id, -1) === null)
+        setDisabled(rightBtn, park.pinNeighbor(id, 1) === null)
+      }
+      vaxBtn.hidden = !park.state.clinic || e.vaccine > 0
+      if (!vaxBtn.hidden) {
+        vaxBtn.title = `${formatNumber(world.vaccineCost())} · ${t('ui.vaccine.hint')}`
+        setDisabled(vaxBtn, world.funds < world.vaccineCost())
+      }
       const item = t(`enrich.${def.diet}`)
       enrichBtn.hidden = e.enrich
       if (e.enrich) setText(enrichLabel, t('ui.park.enriched', { item }))
@@ -240,6 +263,10 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       const rival = park.rivalNeighbor(id)
       if (rival) notes.push(t('ui.park.rival', { name: SPECIES[rival].name }))
       if (park.shortOf(id)) notes.push(t('ui.park.shortage'))
+      const district = park.districtOf(id)
+      if (district) notes.push(t('ui.park.district', { name: t(`district.${district}`), a: pct(THEME.appeal), w: THEME.welfare }))
+      if (park.inDemand(id)) notes.push(t('ui.park.inDemand', { p: pct(SURVEY.funds) }))
+      if (e.vaccine > 0) notes.push(t('ui.vaccine.on', { h: Math.floor(e.vaccine / 3600), m: Math.floor((e.vaccine % 3600) / 60) }))
       if (e.egg >= 0) notes.push(t('ui.park.egg', { m: Math.ceil(e.egg / 60) }))
       if (e.babies > 0) notes.push(t('ui.park.baby'))
       setText(social, notes.join(' · '))
@@ -284,7 +311,16 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const lvl = park.state.level
     setText(levelLine, t('ui.park.level', { level: lvl, max: PARK.maxParkLevel }))
     setDisabled(photoBtn, park.dinoCount === 0)
-    setText(levelText, t(`parkLevel.${lvl}` as TranslationKey))
+    // (L4·64) Los dos últimos niveles dicen además qué dan.
+    const perk = lvl >= SUMMIT.genomicsLevel - 1 ? ` · ${lvl >= SUMMIT.genomicsLevel ? t('ui.park.perk.8', { n: pct(SUMMIT.heritageFunds), p: SUMMIT.pinsHeritage }) : t('ui.park.perk.7', { n: pct(SUMMIT.genomicsHatch) })}` : ''
+    setText(levelText, `${t(`parkLevel.${lvl}` as TranslationKey)}${perk}`)
+    const todo = world.roundPending()
+    roundRow.hidden = park.speciesCount === 0
+    const calm = todo.supplies === 0 && todo.fences === 0
+    setText(roundLabel, calm ? t('ui.round.ok') : t('ui.round.pending', { s: todo.supplies, f: todo.fences }))
+    roundLabel.classList.toggle('tb-warn', !calm)
+    setDisabled(roundBtn, calm)
+    setText(pinHint, t('ui.park.pinHint', { n: park.maxPins }))
     setText(income, t('ui.park.income', { fpm: formatNumber(world.fundsPerMinute()), dinos: park.dinoCount, species: park.speciesCount }))
     const cost = parkLevelCost(lvl)
     if (cost === null) {

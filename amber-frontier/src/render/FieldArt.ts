@@ -1,21 +1,28 @@
-import { GROUND_Y } from '../game/config'
+import { DISTRICTS, GROUND_Y, INSPECTION, NURSERY } from '../game/config'
 import type { ClueKind, ClueSpot, ExpeditionState } from '../game/ExpeditionSystem'
 import type { ParkSystem, VisitorProfile } from '../game/ParkSystem'
+import type { InspectionSystem } from '../game/park/Inspection'
+import { NurserySystem } from '../game/park/Nursery'
 import type { WorldEvent } from '../game/sanctuary/WorldEventSystem'
 import type { SpeciesId } from '../game/speciesCatalog'
-import { PROFILE_WALKERS, STAND, WALK_H, WALK_W, WALKERS, walkerStrip } from './park/walkers'
+import { hayBallArt } from './park/NurseryArt'
+import { INSPECTOR_FROM, PROFILE_WALKERS, STAND, WALK_H, WALK_W, WALKERS, walkerStrip } from './park/walkers'
 import type { SceneLight } from './SceneLight'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
-import { clueArt, digSign, radarArt, reactionArt } from './TrailArt'
+import { clueArt, digSign, inspectNote, pennantArt, radarArt, reactionArt } from './TrailArt'
 import { droneArt, rovArt } from './vehicles/SmallArt'
 
 /** Pie de los visitantes con perfil (misma línea que el público de fondo). */
 const VISITOR_FEET = GROUND_Y - 22
 /** Paseantes de ambiente: uno de cada `every` px, en el `share` % de los sitios; `step` = px por fase del paso. */
 const STROLL = { every: 62, share: 78, step: 2.4 } as const
+/** Giros horneados de la bola de heno, fases del banderín y vida de una salpicadura (s). */
+const HAY_TURNS = 8
+const PENNANT_FRAMES = 4
+const SPLASH = 0.5
 /** El radar queda a la izquierda de la columna de avisos (232 px + márgenes). */
 const RADAR_RIGHT = 280
 
@@ -30,6 +37,9 @@ export class FieldArt {
   private readonly pick: HTMLCanvasElement = digSign()
   private readonly dish: HTMLCanvasElement = radarArt()
   private readonly walkers: HTMLCanvasElement[] = []
+  private note: HTMLCanvasElement | null = null
+  private pennant: HTMLCanvasElement | null = null
+  private hay: HTMLCanvasElement | null = null
   private readonly reactions: Partial<Record<VisitorProfile, HTMLCanvasElement>> = {}
   /** Siluetas negras horneadas la primera vez que el radar revela cada especie. */
   private readonly silhouettes = new Map<SpeciesId, HTMLCanvasElement>()
@@ -165,6 +175,72 @@ export class FieldArt {
         ctx.drawImage(r, Math.round(v.x - r.width / 2), VISITOR_FEET - 20 - r.height - Math.round((2.2 - v.react) * 3))
       }
     }
+  }
+
+  /** (L4·65) Los tres Inspectores recorren el paseo; al pararse, anotan y se ve qué están puntuando. */
+  drawInspectors(ctx: CanvasRenderingContext2D, visit: InspectionSystem): void {
+    if (!visit.active) return
+    const noting = visit.noting > 0
+    for (let i = visit.crew.length - 1; i >= 0; i--) {
+      const c = visit.crew[i]
+      if (c) this.walker(ctx, INSPECTOR_FROM + i, noting ? STAND : Math.floor((c.x * c.dir) / STROLL.step) & 3, c.x, c.dir)
+    }
+    const lead = visit.crew[0]
+    if (!noting || !lead) return
+    // Entra y sale con un pequeño salto.
+    const k = Math.min(1, visit.noting * 4, (INSPECTION.noteSeconds - visit.noting) * 4)
+    const img = (this.note ??= inspectNote())
+    ctx.globalAlpha = Math.max(0, k)
+    ctx.drawImage(img, Math.round(lead.x - lead.dir * INSPECTION.gap - img.width / 2), VISITOR_FEET - 22 - img.height + Math.round((1 - k) * 4))
+    ctx.globalAlpha = 1
+  }
+
+  /** (L4·63) Banderín verde de «vacunado» en la baranda de cada recinto protegido. */
+  drawPennants(ctx: CanvasRenderingContext2D, park: ParkSystem, time: number): void {
+    const cam = park.camera.px
+    const strip = (this.pennant ??= pennantArt())
+    const img = this.light.of(strip)
+    const w = strip.width / PENNANT_FRAMES
+    for (const p of park.plots()) {
+      if (p.id === null || p.right < cam || p.left > cam + park.width || (park.enclosure(p.id)?.vaccine ?? 0) <= 0) continue
+      const f = Math.floor(time * 5 + p.left * 0.01) % PENNANT_FRAMES
+      const y = p.kind === 'lagoon' ? DISTRICTS.surface - 2 : VISITOR_FEET + 1
+      ctx.drawImage(img, f * w, 0, w, strip.height, p.left + (p.kind === 'land' ? 26 : 74), y - strip.height, w, strip.height)
+    }
+  }
+
+  /** (L4·62) Bolas de heno rodando por la guardería y salpicaduras de los charcos. */
+  drawNursery(ctx: CanvasRenderingContext2D, park: ParkSystem): void {
+    const n = park.nursery
+    const cam = park.camera.px
+    const strip = (this.hay ??= hayBallArt(NURSERY.ballR, HAY_TURNS))
+    const img = this.light.of(strip)
+    const size = strip.height
+    const floor = NurserySystem.floor
+    for (const b of n.balls) {
+      if (b.x < cam - 20 || b.x > cam + park.width + 20) continue
+      const turn = ((Math.floor((b.spin / (Math.PI * 2)) * HAY_TURNS) % HAY_TURNS) + HAY_TURNS) % HAY_TURNS
+      const x = Math.round(b.x)
+      ctx.globalAlpha = Math.max(0.12, 0.32 - b.up * 0.006)
+      fill(ctx, x - NURSERY.ballR + 1, floor - 1, NURSERY.ballR * 2 - 2, 2, '#2a1c30')
+      ctx.globalAlpha = 1
+      ctx.drawImage(img, turn * size, 0, size, size, x - (size >> 1), Math.round(floor - b.up - size + 2), size, size)
+    }
+    for (const s of n.splashes) {
+      if (s.t >= SPLASH) continue
+      const k = s.t / SPLASH
+      ctx.globalAlpha = 1 - k * k
+      for (let i = 0; i < 11; i++) {
+        const side = i / 5 - 1
+        const vx = side * (22 + ((i * 37) % 11))
+        const vy = 52 * (1 - Math.abs(side) * 0.4) * (0.7 + ((i * 53) % 7) * 0.07)
+        const y = floor - vy * s.t + 150 * s.t * s.t
+        if (y <= floor + 1) fill(ctx, Math.round(s.x + vx * s.t), Math.round(y), i % 3 ? 2 : 1, 2, i % 2 ? '#eafcff' : '#9fdcf0')
+      }
+      const r = Math.round(6 + k * 18)
+      fill(ctx, Math.round(s.x) - r, floor, r * 2, 1, '#eafcff')
+    }
+    ctx.globalAlpha = 1
   }
 
   /** Lámina a escala con su propia altura (dormir acurrucado). */

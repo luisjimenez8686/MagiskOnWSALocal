@@ -25,6 +25,7 @@ export type IconId =
   | 'pulse_acoustic' | 'pulse_sedative' | 'pulse_light' | 'pulse_thermal'
   | 'target' | 'seed' | 'resonance' | 'clade' | 'compare' | 'morph'
   | 'wrench' | 'stone' | 'heart' | 'fruit' | 'meat' | 'fish' | 'ball' | 'brush' | 'goal' | 'bug' | 'shell' | 'gift' | 'signpost'
+  | 'syringe' | 'museum'
   | `dest_${DestinationKind}`
 
 const SIZE = 16
@@ -485,6 +486,24 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon>, (ctx: Ctx2D) => void>> = 
     }
     fill(ctx, 1, 6, 14, 1, '#fde047')
     fill(ctx, 1, 10, 14, 1, '#fde047')
+  },
+  syringe: (ctx) => {
+    // (L4·63) Jeringuilla en diagonal: émbolo, vaso con vacuna y aguja.
+    ostroke(ctx, 2, 14, 5, 11, 1, '#cbd5e1')
+    ostroke(ctx, 6, 10, 10, 6, 4, '#e2f4f1')
+    ostroke(ctx, 6, 10, 8, 8, 2, '#34d399')
+    ostroke(ctx, 11, 5, 13, 3, 2, '#94a3b8')
+    ostroke(ctx, 11, 1, 15, 5, 1, '#cbd5e1')
+    px(ctx, 9, 6, '#ffffff')
+  },
+  museum: (ctx) => {
+    // (L4·70) Frontón con columnas.
+    for (let i = 0; i < 5; i++) fill(ctx, 7 - i, 1 + i, 2 + i * 2, 1, i === 4 ? O : '#f3e6c4')
+    orect(ctx, 2, 5, 12, 2, '#e2c88a')
+    for (const x of [3, 7, 11]) orect(ctx, x, 7, 2, 6, '#f8f1dc')
+    orect(ctx, 1, 13, 14, 2, '#c9a566')
+    px(ctx, 7, 4, '#b45309')
+    px(ctx, 8, 4, '#b45309')
   },
   trophy: (ctx) => {
     orect(ctx, 4, 2, 8, 6, '#f59e0b')

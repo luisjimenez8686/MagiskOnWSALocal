@@ -63,6 +63,112 @@ function tower(p: Painter, x: number, e: Env): void {
   rail(p, x - 13, x + 12, BASE - 63, 4, STEEL, 5)
 }
 
+const GRASS = ramp('#6fae48', 0.9)
+const CYAN = rgb('#7fe8ff')
+const TRAVERTINE = ramp('#e2cfa6', 1, '#5a4460', '#fffdf0')
+const BRONZE = ramp('#c08a3e', 1, '#4a2438', '#ffe9a8')
+const VET = ramp('#3fae8c', 0.95, '#1c4a5a', '#e4fff0')
+/** Eje de la Clínica, de la torre de Genómica y del monumento de la Reserva. */
+const CLINIC_X = 449
+const GENE_X = 141
+const ARCH_X = 17
+
+/** (L4·63) Clínica Veterinaria (12 m): nave clara con cruz, portón para animales grandes y establo de cuarentena. */
+function clinic(p: Painter, e: Env): void {
+  const x = CLINIC_X
+  wall(p, x - 24, BASE - 15, x + 12, BASE + 2, 'siding', WHITE, { size: 3, eave: 2, seed: 5 })
+  roof(p, x - 27, x + 15, BASE - 24, BASE - 15, 7, 'metal', VET, { seed: 5 })
+  // Portón corredero con su cruz y ventanas de los boxes.
+  door(p, x - 14, BASE + 2, 13, 13, VET, { frame: OAK })
+  p.rect(x - 16, BASE - 6, 5, 1, tone(WHITE, 0.8))
+  p.rect(x - 14, BASE - 8, 1, 5, tone(WHITE, 0.8))
+  for (const k of [-3, 5]) pane(p, x + k, BASE - 10, 5, 5, { lit: e.lit, cols: 2, frame: VET })
+  // Establo de cuarentena, con media puerta.
+  wall(p, x + 13, BASE - 11, x + 27, BASE + 2, 'plank', PINE, { size: 3, eave: 2, seed: 8 })
+  roof(p, x + 11, x + 29, BASE - 17, BASE - 11, 3, 'shingle', ramp('#7f4f38'), { seed: 8 })
+  p.rect(x + 17, BASE - 7, 6, 4, tone(OAK, -0.9))
+  p.rect(x + 17, BASE - 3, 6, 5, tone(VET, 0.1))
+  // Mástil con el rótulo redondo: cruz blanca sobre verde.
+  post(p, x - 28, BASE - 30, BASE + 2, 1, STEEL)
+  p.begin()
+  p.area(x - 33, BASE - 37, x - 22, BASE - 26, (px, y) => {
+    const dx = Math.abs(px - x + 28)
+    const dy = Math.abs(y - BASE + 32)
+    if (Math.hypot(dx, dy) > 4.6) return null
+    return (dx < 1 && dy < 3) || (dy < 1 && dx < 3) ? tone(WHITE, 0.95) : tone(VET, 0.35 - (y - BASE + 32) * 0.08)
+  })
+  p.end({ ink: 0.5, shadow: 0.1 })
+}
+
+/** (L4·64) Nv. 7: torre de Genómica (14 m) con la doble hélice dentro y dos alas de cubierta verde. */
+function geneTower(p: Painter, e: Env): void {
+  const x = GENE_X
+  for (const d of [-1, 1]) {
+    const a = x + d * 21
+    wall(p, a - 14, BASE - 15, a + 14, BASE + 2, 'panel', WHITE, { size: 6, eave: 2, seed: 3 + d })
+    mass(p, a - 16, a + 17, (px) => BASE - 19 - 3 * (1 - Math.pow((px - a) / 17, 2)), BASE - 14, GRASS, { relief: 4, seed: 5 + d })
+    pane(p, a - 11, BASE - 11, 22, 4, { lit: e.lit, cols: 5, frame: WHITE })
+  }
+  const top = BASE - 62
+  const air = e.lit ? ramp('#2f6f9a', 0.9, '#0c2050', '#d8f8ff') : ramp('#a8dcea', 0.9, '#2f6a94', '#ffffff')
+  p.begin()
+  p.area(x - 9, top, x + 10, BASE + 2, (px, y) => {
+    const u = (px - x) / 9
+    return Math.abs(u) > 0.9 || (y - top) % 13 === 0 ? tone(WHITE, 0.45 - u * 0.5) : tone(air, 0.4 - u * 0.4 + (px - x === -4 ? 0.6 : 0))
+  })
+  p.end({ ink: 0.5, shadow: 0.25 })
+  dome(p, x, top + 1, 10, 7, GLASS, { ribs: 5, rings: 1, lit: false })
+  p.rect(x - 10, top, 21, 2, tone(VET, 0.5))
+  post(p, x, top - 13, top - 6, 1, STEEL)
+  p.life.push(motion('helix', x, top + 5, 5, 50, '#5ae0ff', { c2: '#c88aff', s: 2 }))
+}
+
+/** (L4·64) Nv. 8: arco de la Reserva Patrimonio Mundial (15 m) con la esfera de bronce y sus banderas. */
+function worldArch(p: Painter): void {
+  const x = ARCH_X
+  for (const d of [-1, 1]) wall(p, x + d * 10 - 4, BASE - 50, x + d * 10 + 5, BASE + 2, 'stone', TRAVERTINE, { size: 5, seed: 9 + d })
+  p.begin()
+  p.area(x - 16, BASE - 60, x + 17, BASE - 48, (px, y) => {
+    const k = y - BASE + 60
+    return k < 2 ? tone(TRAVERTINE, 0.95) : k > 3 && k < 7 && (px - x + 40) % 4 < 2 ? tone(BRONZE, 0.3) : tone(TRAVERTINE, 0.3 - k * 0.04)
+  })
+  // Enjutas: la rosca del vano.
+  p.area(x - 6, BASE - 48, x + 7, BASE - 40, (px, y) => (Math.hypot(px - x, y - BASE + 41) < 6 ? null : tone(TRAVERTINE, 0.2)))
+  p.end({ ink: 0.55, shadow: 0.3 })
+  p.begin()
+  p.area(x - 7, BASE - 74, x + 8, BASE - 60, (px, y) => {
+    const u = (px - x) / 6.4
+    const v = (y - BASE + 67) / 6.4
+    if (u * u + v * v > 1) return null
+    return tone(BRONZE, 0.7 - (u + v) * 0.55 + (Math.abs(v) < 0.1 || Math.abs(u) < 0.1 ? 0.35 : 0))
+  })
+  p.end({ ink: 0.55, shadow: 0.1 })
+  for (const [d, c, c2] of [[-14, '#5aa84a', '#9ad86a'], [14, '#3f8fd0', '#9ad0f4']] as const) {
+    post(p, x + d, BASE - 73, BASE - 60, 1, STEEL)
+    p.life.push(motion('flag', x + d + 1, BASE - 73, 9, 5, c, { c2, s: d }))
+  }
+}
+
+/** (L4·64) Nv. 8: globo mirador que sube sobre la Reserva, con su barquilla (mismo aire que las lomas). */
+function skyBalloon(p: Painter, x: number, y: number): void {
+  const R = 14
+  for (const d of [-1, 1]) cable(p, x + d * 7, y + 12, x + d * 3, y + 24, 0, [96, 74, 60])
+  p.begin()
+  p.area(x - R, y - R, x + R + 1, y + 17, (px, py) => {
+    const v = (py - y) / R
+    const hw = v < 0.2 ? Math.sqrt(Math.max(0, 1 - Math.pow((v - 0.0) / 1.02, 2))) : Math.sqrt(1 - 0.04) * (1 - Math.pow((v - 0.2) / 1.05, 1.5) * 0.72)
+    const u = (px - x) / (R * hw)
+    if (Math.abs(u) > 1) return null
+    const g = Math.floor((Math.asin(u) / Math.PI + 0.5) * 7)
+    return tone(Math.abs(v) < 0.14 ? WHITE : g % 2 ? AMBER : VET, 0.55 - u * 0.6 - v * 0.25)
+  })
+  p.end({ ink: 0.55, shadow: 0 })
+  p.begin()
+  p.rect(x - 3, y + 24, 7, 5, tone(OAK, 0.3))
+  p.rect(x - 3, y + 24, 7, 1, tone(AMBER, 0.5))
+  p.end({ ink: 0.55, shadow: 0 })
+}
+
 function horizon(p: Painter, e: Env): void {
   const lv = e.level
   // 6: la laguna queda detrás de todo.
@@ -75,6 +181,8 @@ function horizon(p: Painter, e: Env): void {
     p.end({ ink: 0.25, shadow: 0 })
     p.life.push(motion('glint', 110, BASE + 1, 62, 6, '#ffffff', { s: 3 }), motion('glint', 110, BASE + 1, 62, 6, '#ffffff', { s: 7 }))
   }
+  if (lv >= 7) geneTower(p, e)
+  if (lv >= 8) worldArch(p)
   if (lv >= 3) for (let i = 0; i < POLES.length; i++) {
     const x = POLES[i] ?? 0
     post(p, x, BASE - 27, BASE + 1, 2, OAK, { kind: 'wood', end: { ink: 0.45, shadow: 0.1 } })
@@ -100,6 +208,7 @@ function horizon(p: Painter, e: Env): void {
     cabin(p, 91, e)
     cabin(p, 331, e)
   }
+  if (e.clinic) clinic(p, e)
   if (lv >= 4) visitorDome(p, 205, e)
   if (lv >= 5) {
     tower(p, 257, e)
@@ -180,6 +289,26 @@ function lights(p: Painter, e: Env): void {
     p.glow(362, BASE - 30, 7, 6, L, 0.6)
     for (const x of [384, 392, 408, 416] as const) p.put(x, BASE - 1, rgb('#8affc0'))
   }
+  if (e.clinic) {
+    at(CLINIC_X + 3, BASE - 7, 16, 0.42)
+    for (const k of [-3, 5]) p.rect(CLINIC_X + k, BASE - 10, 5, 5, rgb('#fff0b0'))
+    p.glow(CLINIC_X - 28, BASE - 32, 11, 9, rgb('#8affd0'), 0.75, true)
+    for (const [dx, dy, w, h] of [[-30, -32, 5, 1], [-28, -34, 1, 5]] as const) p.rect(CLINIC_X + dx, BASE + dy, w, h, rgb('#f4fff8'))
+  }
+  if (lv >= 7) {
+    p.glow(GENE_X, BASE - 34, 24, 38, CYAN, 0.42, true)
+    for (const d of [-1, 1]) {
+      at(GENE_X + d * 21, BASE - 9, 17, 0.36)
+      for (let k = 0; k < 22; k++) if (k % 5) p.rect(GENE_X + d * 21 - 11 + k, BASE - 11, 1, 4, rgb('#ffe9a0'))
+    }
+    p.glow(GENE_X, BASE - 76, 5, 5, rgb('#5affd0'), 0.8, true)
+    p.put(GENE_X, BASE - 75, rgb('#eafff8'))
+  }
+  if (lv >= 8) {
+    p.glow(ARCH_X, BASE - 20, 18, 30, rgb('#ffc860'), 0.45, true)
+    p.glow(ARCH_X, BASE - 67, 15, 12, L, 0.55, true)
+    for (const d of [-10, 10]) for (let k = 0; k < 9; k++) p.rect(ARCH_X + d - 2, BASE - 1 - k * 2, 5, 1, rgb('#ffe9a0'), 0.6 - k * 0.06)
+  }
 }
 
 const slope = (x: number): number => 93 + wave(x, [4, 3, 2], [2, 7, 1])
@@ -202,6 +331,16 @@ export const PARK: Recipe = {
       },
     },
     { haze: 0.3, move: windy(0.8, 1.2), paint: (p, e) => woods(p, slope, 6.5, 2, [ramp('#4c8a44'), ramp('#5f9a48'), ramp('#79a648')], e.r) },
+    {
+      haze: 0.16,
+      move: { k: 'drift', amp: 5 },
+      paint(p, e) {
+        if (e.level >= 8) skyBalloon(p, 316, 44)
+      },
+      glow(p, e) {
+        if (e.lit && e.level >= 8) p.glow(316, 52, 15, 17, rgb('#ffb84a'), 0.5)
+      },
+    },
     {
       haze: 0.13,
       paint(p, e) {

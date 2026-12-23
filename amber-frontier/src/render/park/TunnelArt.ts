@@ -136,7 +136,7 @@ export function* tunnelSteps(s: PlotSpec, out: PlotBuilder, water: RGB): Generat
   banner(front, E + 2, GAME_HEIGHT - 4, 100, OCEAN, 'wave')
   for (const [x, ww, h] of [[hall + 8, 17, 13], [hall + 34, 13, 9], [hall + 82, 18, 16]] as const) rock(front, E + x, GAME_HEIGHT + 1, ww, h, CLIFF, seed + x, { facet: 6, cap: LEAF })
   fernBush(front, E + hall + 52, GAME_HEIGHT + 1, 13, FERN, seed + 4)
-  gradePhase(front, s.phase)
+  gradeLit(front, s.phase, LIGHTS)
   out.still(front, 2, -E)
 }
 
@@ -319,6 +319,6 @@ export function* isthmusSteps(s: PlotSpec, out: PlotBuilder, water: RGB): Genera
   const front = edged(w)
   for (const [f, ww, h] of [[0.2, 16, 14], [0.52, 18, 11], [0.83, 15, 15]] as const) rock(front, E + w * f, GAME_HEIGHT + 1, ww, h, CLIFF, seed + f * 90, { facet: 6, cap: LEAF })
   fernBush(front, E + w * 0.36, GAME_HEIGHT + 1, 12, FERN, seed + 6)
-  gradePhase(front, s.phase)
+  gradeLit(front, s.phase, LIGHTS)
   out.still(front, 2, -E)
 }

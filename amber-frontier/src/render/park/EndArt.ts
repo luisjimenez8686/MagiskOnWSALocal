@@ -9,7 +9,7 @@ import { motion } from '../Motion'
 import { hash } from '../sprites/dino/Raster'
 import { emblem } from '../Crest'
 import {
-  backTrees, BARK, BULB, CLIFF, CORAL, CREAM, deck, EDGE, edged, FEET, FOAM, GREEN, isLit, LEAF, LEAF_D, LIGHTS, LIME, PINK, promenadeRail, RED, SAND, smallBench, STONE, streetLamp, TEAL, TURF, VERDIGRIS, WATER, YEL,
+  backTrees, BARK, BULB, CLIFF, CORAL, CREAM, deck, EDGE, edged, FEET, FOAM, GREEN, isLit, LEAF, LEAF_D, LIGHTS, LIME, PINK, promenadeRail, RED, SAND, smallBench, spill, STONE, streetLamp, TEAL, TURF, VERDIGRIS, WATER, YEL,
 } from './parkKit'
 import { landDivider, landFlora, landFore, landGround, landWall } from './LandArt'
 import { PlotBuilder, type PlotSpec } from './PlotArt'
@@ -120,6 +120,7 @@ export function* endSteps(s: PlotSpec, out: PlotBuilder, base: number): Generato
   const beach = edged(w)
   const shore = (px: number): number => FEET + 2 + Math.sin(px * 0.04 + seed) * 1.4
   mass(beach, E + x0, beach.w, shore, GAME_HEIGHT, SAND, { relief: 9, seed: seed + 5 })
+  if (x0 === 0 && (s.prev === 'genomics' || s.prev === 'heritage')) spill(beach, E, -1, SAND, seed + 6)
   const sea = E + port - 40
   beach.area(E + x0 + 20, 118, beach.w, GAME_HEIGHT, (px, y) => {
     const edge = 121 + Math.sin(px * 0.05 + seed) * 3 + clamp((sea - px) / 46, 0, 1) * 22
@@ -163,7 +164,7 @@ export function* endSteps(s: PlotSpec, out: PlotBuilder, base: number): Generato
   // Farolas entre edificio y edificio.
   for (const q of s.level >= 5 ? [121, 386, 538] : [121]) streetLamp(front, E + x0 + q, GAME_HEIGHT - 3, on, seed + q)
   for (const [dx, ww, h] of [[6, 16, 12], [58, 11, 8]] as const) rock(front, E + w - dx, GAME_HEIGHT + 1, ww, h, CLIFF, seed + dx, { facet: 6, cap: dx === 6 ? LEAF : undefined })
-  gradePhase(front, s.phase)
+  gradeLit(front, s.phase, LIGHTS)
   out.still(front, 2, -E)
 }
 
