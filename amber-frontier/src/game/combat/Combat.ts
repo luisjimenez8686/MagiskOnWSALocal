@@ -1,4 +1,4 @@
-import { ANCESTRAL, APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES, TACTICS, TURRET } from '../config'
+import { ADVANCE, ANCESTRAL, APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES, TACTICS, TURRET } from '../config'
 import { PerfMonitor } from './PerfMonitor'
 import { ALL_SPECIES, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { appearsIn } from '../demo'
@@ -185,15 +185,62 @@ export function recommendedPower(biome: PlayableBiomeId, level: number): number 
   return Math.round(Math.sqrt(hp * dps * DIFFICULTY_CURVE.powerMargin))
 }
 
+// ---------------------------------------------------------------- (Extra·2) avance inteligente
+
+/** Vida media de un dinosaurio salvaje de la isla a nivel 1 (los pesos de aparición son fijos: se calcula una vez). */
+const MEAN_HP = new Map<PlayableBiomeId, number>()
+function meanWildHp(biome: PlayableBiomeId): number {
+  let hp = MEAN_HP.get(biome)
+  if (hp === undefined) {
+    let total = 0
+    hp = 0
+    for (const s of ALL_SPECIES) {
+      if (!appearsIn(s, biome)) continue
+      total += s.weight
+      hp += s.weight * enemyHp(s.id, biome, 1)
+    }
+    hp = total > 0 ? hp / total : COMBAT.enemyHp
+    MEAN_HP.set(biome, hp)
+  }
+  return hp
+}
+
+/** Segundos previstos para someter a un salvaje medio de ese nivel (`hpMult` = Semanal o Ancestrales). */
+export function wildSeconds(s: SquadStats, biome: PlayableBiomeId, level: number, hpMult = 1): number {
+  return (meanWildHp(biome) * Math.pow(DIFFICULTY_CURVE.hpGrowth, level - 1) * hpMult) / Math.max(1e-6, squadDps(s))
+}
+
+/** Segundos previstos para el Jefe Apex de ese nivel. */
+export function bossSeconds(s: SquadStats, biome: PlayableBiomeId, level: number, hpMult = 1): number {
+  return (enemyHp(apexOf(biome, level), biome, level) * COMBAT.bossHp * hpMult) / Math.max(1e-6, squadDps(s))
+}
+
+/** Preparación del escuadrón para un nivel: 1 = lo justo para ir a buen ritmo; más es holgura. */
+export function readiness(s: SquadStats, biome: PlayableBiomeId, level: number, hpMult = 1): number {
+  return Math.min(
+    ADVANCE.killSeconds / wildSeconds(s, biome, level, hpMult),
+    ADVANCE.bossSeconds / bossSeconds(s, biome, level, hpMult),
+    squadPower(s) / (ADVANCE.minPower * recommendedPower(biome, level) * Math.sqrt(hpMult)),
+  )
+}
+
+/** Nivel más alto (hasta `max`) para el que el escuadrón está preparado; nunca menos de 1. */
+export function comfortLevel(s: SquadStats, biome: PlayableBiomeId, max: number, hpMult = 1): number {
+  let level = Math.max(1, max)
+  while (level > 1 && readiness(s, biome, level, hpMult) < 1) level--
+  return level
+}
+
 export function enemiesInWave(level: number): number {
   return Math.min(COMBAT.enemiesMax, COMBAT.enemiesBase + Math.floor((level - 1) / COMBAT.enemiesPerLevels))
 }
 
 // ---------------------------------------------------------------- desbloqueo por bajas (F2)
 
-/** Bajas necesarias para desbloquear una especie en el Parque (según rareza). */
-export function unlockDefeats(id: SpeciesId): number {
-  return UNLOCK.defeats[SPECIES[id].rarity]
+/** Bajas necesarias para desbloquear una especie en el Parque: por rareza y según cuántas especies viven ya en él. */
+export function unlockDefeats(id: SpeciesId, owned: number): number {
+  const r = SPECIES[id].rarity
+  return Math.ceil(UNLOCK.defeats[r] * Math.max(UNLOCK.rampFloor[r], UNLOCK.ramp[Math.max(0, owned)] ?? 1))
 }
 
 /** Lo que suma una baja al contador: 1, Élite +2, Jefe Apex +15. */

@@ -37,7 +37,7 @@ const MODULES = [
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
-  'src/game/paleoFacts',
+  'src/game/paleoFacts', 'src/game/sanctuary/Reputation',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -774,7 +774,7 @@ section('Islas exteriores: 5 biomas, 5 destinos, climas, terrenos, noches y Trav
     const w = newWorld(seed)
     w.skipOnboarding()
     w.setMode('expedition')
-    w.expedition.state.completed.fern_valley = 60
+    w.expedition.state.completed.fern_valley = 200
     if (biome !== 'fern_valley') w.setBiome(biome)
     w.weather.kind = 'clear'
     w.weather.hold()
@@ -791,7 +791,7 @@ section('Islas exteriores: 5 biomas, 5 destinos, climas, terrenos, noches y Trav
       Object.assign(s, extra)
       return OUTER_BIOMES.filter((b) => m.isBiomeUnlocked(s, b))
     }
-    check('12 biomas; se abren con 20, 25, 28, 32 y 38 expediciones', BIOME_IDS.length === 12 && [19, 20, 25, 28, 32, 38].map((n) => open(n).length).join() === '0,1,2,3,4,5')
+    check('12 biomas; las exteriores se abren con 48, 66, 88, 115 y 145 expediciones', BIOME_IDS.length === 12 && [47, 48, 66, 88, 115, 145].map((n) => open(n).length).join() === '0,1,2,3,4,5')
     check('la Cuenca del Pérmico se abre tras una Nueva Reserva', open(0, { permianOpen: true }).join() === 'permian_basin')
     const poor = OUTER_BIOMES.filter((b) => {
       const pool = SPECIES_IDS.filter((id) => m.appearsIn(SPECIES[id], b))
@@ -1503,6 +1503,91 @@ section('Genética de vanguardia: morfo mítico, adaptaciones, Banco de Semillas
 }
 
 // ---------------------------------------------------------------- 7 bis. mejoras de jugabilidad
+section('Avance inteligente, repliegue, estrellas estables y primeros dinosaurios')
+{
+  const { ADVANCE, FATIGUE, COMBAT, UNLOCK, REPUTATION, SPECIES_IDS, PLAYABLE_BIOMES, LEGACY_UNLOCK, BIOMES } = m
+  const run = (w, sec, stop) => {
+    for (let i = 0; i < sec * 10; i++) {
+      w.update(0.1, NOW + i * 100)
+      w.events.length = 0
+      if (stop?.(w)) return i / 10
+    }
+    return Infinity
+  }
+  const world = (seed) => {
+    const w = newWorld(seed)
+    w.skipOnboarding()
+    w.resize(1280)
+    return w
+  }
+
+  // Un nivel imposible (ni se gana ni se pierde) acaba en repliegue a uno que se lleva con soltura.
+  {
+    const w = world(31)
+    const s = w.expedition.state
+    s.level.fern_valley = s.best.fern_valley = 24
+    w.expedition.restart()
+    w.refreshSquad()
+    const st = w.expedition.squad.stats
+    w.refreshSquad = () => { st.maxHp = 1e9; w.expedition.squad.hp = 1e9 }
+    const tired = run(w, 60, () => w.expedition.event.tired > 0)
+    check('el dinosaurio se cansa tras un forcejeo largo', tired >= FATIGUE.after && tired < FATIGUE.after + 15, String(tired))
+    const t = run(w, 120, () => s.level.fern_valley < 24)
+    check('repliegue táctico: baja al nivel que el equipo puede', t < ADVANCE.retreatSeconds && m.readiness(st, 'fern_valley', s.level.fern_valley) >= 1 && s.best.fern_valley === 24, `${t} s → Nv. ${s.level.fern_valley}`)
+    check('se puede volver a mano a un nivel conquistado, y eso apaga el avance automático', w.stepLevel(5) && !s.autoAdvance && w.stepLevel(99) && s.level.fern_valley === 24 && !w.stepLevel(1) && w.stepLevel(-99) && s.level.fern_valley === 1)
+  }
+  // Subida de nivel: hace falta dominar el nivel y estar preparado; con mucha holgura basta una victoria.
+  {
+    const win = (atk, clears) => {
+      const x = new m.ExpeditionSystem(m.newExpeditionState(), rngOf(3))
+      for (const k in x.squad.stats.atk) x.squad.stats.atk[k] = atk
+      x.squad.stats.maxHp = x.squad.hp = 1e6
+      x.state.stage = COMBAT.waves
+      x.state.clears = clears
+      for (let i = 0; i < 9000 && x.state.completed.fern_valley === 0; i++) x.update(0.1, { tracker: 1, vet: 1, photographer: 1, paleontologist: 1, findMult: 1, photoMult: 1, fossilMult: 1, calmMult: 1 })
+      return x
+    }
+    check('muy por encima del nivel: una victoria basta', win(400, 0).state.level.fern_valley === 2)
+    const ok = win(5, 0)
+    check('preparado pero justo: hacen falta tres', ok.state.level.fern_valley === 1 && ok.clearsNeeded === COMBAT.clearsToAdvance && win(5, 2).state.level.fern_valley === 2, String(ok.nextReadiness))
+    const weak = win(1.2, 2)
+    check('sin preparación no sube aunque lo domine', weak.nextReadiness < 1 && weak.state.level.fern_valley === 1 && weak.state.clears === COMBAT.clearsToAdvance, String(weak.nextReadiness))
+  }
+  // Estrellas: suben al momento y solo bajan si la nota cae con claridad.
+  {
+    const w = world(32)
+    const r = w.reputation
+    const at = (score) => {
+      // Diversidad sola: el resto de factores a cero salvo el que ajusta la nota.
+      const park = { speciesCount: 1, averageWelfare: () => 40 + 55 * Math.min(1, score), securityRatio: () => 0, state: { goodwill: 0, level: 1 + (m.PARK.maxParkLevel - 1) * Math.max(0, score - 1 - 1 / REPUTATION.diversityFull) } }
+      return m.computeReputation(park, w.album.state, r).stars
+    }
+    const up = at(2)
+    check('la estrella no parpadea', up === 2 && at(1.95) === 2 && at(1.95 - REPUTATION.slack) === 1 && r.score < 1.8 && at(1.8) === 1)
+  }
+  // Primeros dinosaurios.
+  {
+    const need = (n) => m.unlockDefeats('triceratops', n)
+    check('las bajas pedidas crecen con el Parque', UNLOCK.ramp.every((v, i) => i === 0 || v > UNLOCK.ramp[i - 1]) && need(0) === 3 && need(UNLOCK.ramp.length) === UNLOCK.defeats.common && need(50) === UNLOCK.defeats.common)
+    check('raras y legendarias no se regalan', SPECIES_IDS.every((id) => { const r = m.SPECIES[id].rarity; return m.unlockDefeats(id, 0) >= UNLOCK.defeats[r] * UNLOCK.rampFloor[r] }) && m.unlockDefeats('trex', 0) === 500)
+    const times = [41, 42, 43, 44, 45].map((seed) => run(world(seed), 900, (w) => w.park.speciesCount > 0))
+    check('el primer dinosaurio llega en menos de 6 minutos', times.every((t) => t < 360), times.join(' · '))
+  }
+  // Islas: más espaciadas, sin quitar ninguna a quien ya la tenía.
+  {
+    const old = m.parseExpedition({ biome: 'mirror_salt', completed: { fern_valley: 40 }, level: { mirror_salt: 3 } })
+    check('una partida anterior conserva sus islas', PLAYABLE_BIOMES.every((b) => b === 'geothermal_rift' || m.isBiomeUnlocked(old, b)) && old.biome === 'mirror_salt' && old.best.mirror_salt === 3)
+    check('una partida nueva las abre a su ritmo', JSON.stringify(m.parseExpedition({ ...m.newExpeditionState(), completed: { fern_valley: 40 } }).opened) === '[]' && !m.isBiomeUnlocked(m.parseExpedition({ ...m.newExpeditionState(), completed: { fern_valley: 40 } }), 'ochre_dunes'))
+    check('ninguna isla se abre antes que con las reglas anteriores', PLAYABLE_BIOMES.every((b) => LEGACY_UNLOCK[b] === undefined || BIOMES[b].unlockExpeditions > LEGACY_UNLOCK[b]))
+    const w = world(33)
+    w.expedition.state.opened.push('coral_lagoon')
+    w.expedition.state.best.fern_valley = 9
+    const back = m.parseExpedition(JSON.parse(saveText(w)).expedition)
+    check('las islas abiertas y el récord se guardan', back.opened.join() === 'coral_lagoon' && back.best.fern_valley === 9)
+    check('datos dañados no rompen la carga', m.parseExpedition({ opened: [3, null, 'x', 'tar_marsh'], best: 'no' }).opened.join() === 'tar_marsh')
+  }
+}
+
 section('7 bis. Enciclopedia de datos reales')
 {
   const { SPECIES_IDS, PALEO, PALEO_FACTS, TIMELINE, TIMELINE_START, timelineSpan, weightLike, yearsBeforeRex, isDinosaur, isWingspan, eats } = m

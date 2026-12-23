@@ -346,7 +346,8 @@ html.photo .park-nav { display: none; }
 .tb-alert { color: var(--bad-soft); border: 1px solid var(--bad-line); border-radius: 3px; padding: 2px 4px; }
 .tb-alert[hidden] { display: none; }
 
-.tb-bar { flex: 1; height: 6px; background: var(--track); border: 1px solid var(--line); border-radius: 2px; overflow: hidden; min-width: 60px; }
+/* La base de 6 px la mantiene visible también en columna (con `flex: 1` se quedaba en el borde). */
+.tb-bar { flex: 1 0 6px; height: 6px; box-sizing: border-box; background: var(--track); border: 1px solid var(--line); border-radius: 2px; overflow: hidden; min-width: 60px; }
 .tb-bar-fill { height: 100%; width: 0; }
 
 .tb-portrait, .tb-portrait-dino { width: 40px; height: 40px; image-rendering: pixelated; object-fit: contain; flex: none;
@@ -468,6 +469,8 @@ html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--str
 .tb-gem.locked { opacity: var(--locked); }
 .tb-gem-img { width: 32px; height: 32px; image-rendering: pixelated; }
 .tb-btn[hidden] { display: none; }
+/* (Extra·2) Elegir nivel: botones − y + cuadrados. */
+.tb-step { width: 20px; justify-content: center; padding: 1px 0; }
 /* (L3·24) Comentarios de visitantes. */
 .tb-comments { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 4px; }
 .tb-comment { font-size: 10px; line-height: 1.3; padding: 2px 4px; border-left: 2px solid var(--ok); background: var(--veil); border-radius: 2px; }

@@ -485,6 +485,8 @@ export const REPUTATION = {
   goodwillFull: 30,
   /** Subvención al alcanzar cada estrella (× estrella). */
   grantPerStar: 400,
+  /** (Extra·2) Una estrella ganada solo se pierde si la nota baja este margen: no parpadea por un hábitat con hambre. */
+  slack: 0.25,
   /** +6 % de visitantes por estrella. */
   visitorsPerStar: 0.06,
   /** (L2·33) +10 % de fondos por estrella. */
@@ -968,6 +970,30 @@ export const COMBAT = {
   currentShield: 0.3,
 } as const
 
+/** (Extra·2) Cansancio: tras `after` s de forcejeo el dinosaurio deja de regenerarse y cede cada vez más (hasta +`max` de daño). */
+export const FATIGUE = {
+  after: 40,
+  perSecond: 0.025,
+  max: 1.5,
+} as const
+
+/**
+ * (Extra·2) Avance inteligente: se sube de nivel cuando el escuadrón puede con el siguiente a buen ritmo, no solo
+ * por acumular victorias. Los segundos son los previstos con el daño base (las Definitivas los acortan bastante).
+ */
+export const ADVANCE = {
+  /** Dinosaurio salvaje medio y Jefe Apex del nivel siguiente. */
+  killSeconds: 9,
+  bossSeconds: 110,
+  /** Fracción del Poder Recomendado que hay que tener. */
+  minPower: 0.4,
+  /** Si el siguiente nivel pide menos de esta fracción, basta una victoria para subir. */
+  easy: 0.4,
+  /** Un combate más largo que esto (salvaje / Jefe) acaba en repliegue táctico. */
+  retreatSeconds: 75,
+  retreatBossSeconds: 210,
+} as const
+
 /** Curva de dificultad: crecimiento por nivel y multiplicador por bioma. */
 export const DIFFICULTY_CURVE = {
   hpGrowth: 1.38,
@@ -999,6 +1025,12 @@ export const APEX_BOSSES = {
 /** (Fase 2) Bajas necesarias para desbloquear una especie, por rareza. */
 export const UNLOCK = {
   defeats: { common: 400, uncommon: 900, rare: 2000, legendary: 5000 } as Readonly<Record<'common' | 'uncommon' | 'rare' | 'legendary', number>>,
+  /**
+   * (Extra·3) Los primeros dinosaurios llegan pronto: fracción de esas bajas según cuántas especies hay ya en el
+   * Parque (con `ramp.length` o más, la cuenta completa). Las raras y legendarias no bajan de su mínimo.
+   */
+  ramp: [0.0075, 0.02, 0.04, 0.07, 0.11, 0.16, 0.23, 0.32, 0.45, 0.6, 0.8] as readonly number[],
+  rampFloor: { common: 0, uncommon: 0, rare: 0.05, legendary: 0.1 } as Readonly<Record<'common' | 'uncommon' | 'rare' | 'legendary', number>>,
   eliteDefeats: 3,
   bossDefeats: 25,
   /** Maestría de Campo tras desbloquear: bajas → +daño contra esa especie. */

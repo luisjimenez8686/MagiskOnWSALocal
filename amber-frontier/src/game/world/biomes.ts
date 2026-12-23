@@ -55,30 +55,36 @@ function biome(d: Omit<BiomeDef, 'name' | 'blurb'>): BiomeDef {
   return { ...d, get name() { return t(n) }, get blurb() { return t(b) } }
 }
 
+/** (Extra·3) Expediciones que pedía cada isla antes de espaciarlas: quien ya la tenía abierta la conserva. */
+export const LEGACY_UNLOCK: Readonly<Partial<Record<BiomeId, number>>> = {
+  amber_canyon: 1, coral_lagoon: 4, tar_marsh: 7, frost_plateau: 11, ash_peaks: 16,
+  ochre_dunes: 20, primordial_canopy: 25, magnolia_vale: 28, permian_basin: 32, mirror_salt: 38,
+}
+
 export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
   fern_valley: biome({ id: 'fern_valley', playable: true, unlockExpeditions: 0, events: { track: 3, nest: 2, fossil: 1, encounter: 4 }, weathers: ['clear', 'clear', 'rain', 'rain', 'storm', 'fog'] }),
-  amber_canyon: biome({ id: 'amber_canyon', playable: true, unlockExpeditions: 1, events: { track: 2, nest: 1, fossil: 4, encounter: 3 }, weathers: ['clear', 'clear', 'clear', 'ash', 'fog', 'storm'] }),
+  amber_canyon: biome({ id: 'amber_canyon', playable: true, unlockExpeditions: 2, events: { track: 2, nest: 1, fossil: 4, encounter: 3 }, weathers: ['clear', 'clear', 'clear', 'ash', 'fog', 'storm'] }),
   // Manglar: mucha lluvia y niebla, nidos entre raíces.
-  tar_marsh: biome({ id: 'tar_marsh', playable: true, unlockExpeditions: 7, events: { track: 3, nest: 3, fossil: 1, encounter: 4 }, weathers: ['clear', 'rain', 'rain', 'fog', 'fog', 'storm'] }),
+  tar_marsh: biome({ id: 'tar_marsh', playable: true, unlockExpeditions: 12, events: { track: 3, nest: 3, fossil: 1, encounter: 4 }, weathers: ['clear', 'rain', 'rain', 'fog', 'fog', 'storm'] }),
   // Bosque boreal: frío, niebla y auroras de noche; huellas en la escarcha.
-  frost_plateau: biome({ id: 'frost_plateau', playable: true, unlockExpeditions: 11, events: { track: 4, nest: 1, fossil: 2, encounter: 4 }, weathers: ['clear', 'clear', 'fog', 'aurora', 'aurora', 'storm'] }),
+  frost_plateau: biome({ id: 'frost_plateau', playable: true, unlockExpeditions: 20, events: { track: 4, nest: 1, fossil: 2, encounter: 4 }, weathers: ['clear', 'clear', 'fog', 'aurora', 'aurora', 'storm'] }),
   // Submarino: sin lluvia ni ceniza; la «niebla» es agua turbia. Muchos encuentros y fósiles de amonites.
-  coral_lagoon: biome({ id: 'coral_lagoon', playable: true, unlockExpeditions: 4, events: { track: 1, nest: 2, fossil: 3, encounter: 5 }, weathers: ['clear', 'clear', 'fog'] }),
+  coral_lagoon: biome({ id: 'coral_lagoon', playable: true, unlockExpeditions: 6, events: { track: 1, nest: 2, fossil: 3, encounter: 5 }, weathers: ['clear', 'clear', 'fog'] }),
   // Caldera: ceniza y tormentas eléctricas; muchos fósiles y ámbar en la roca.
   // (L3·27) Sima Geotérmica: caverna de hongos bioluminiscentes y ríos de magma; se abre con la Crónica
   // completa o tras 1 Nueva Reserva (no por expediciones). Sin lluvia: vapor (niebla) y ceniza.
   geothermal_rift: biome({ id: 'geothermal_rift', playable: true, unlockExpeditions: 1e9, events: { track: 2, nest: 1, fossil: 5, encounter: 5 }, weathers: ['clear', 'clear', 'fog', 'fog', 'ash', 'spores'] }),
-  ash_peaks: biome({ id: 'ash_peaks', playable: true, unlockExpeditions: 16, events: { track: 2, nest: 1, fossil: 4, encounter: 4 }, weathers: ['clear', 'ash', 'ash', 'storm', 'storm', 'fog'] }),
+  ash_peaks: biome({ id: 'ash_peaks', playable: true, unlockExpeditions: 32, events: { track: 2, nest: 1, fossil: 4, encounter: 4 }, weathers: ['clear', 'ash', 'ash', 'storm', 'storm', 'fog'] }),
   // (L4·21) Dunas de Ocre: desierto cretácico de arcos de arenisca; fósiles por todas partes y tormentas de arena.
-  ochre_dunes: biome({ id: 'ochre_dunes', playable: true, unlockExpeditions: 20, events: { track: 3, nest: 2, fossil: 5, encounter: 4 }, weathers: ['clear', 'clear', 'sandstorm', 'sandstorm', 'fog'] }),
+  ochre_dunes: biome({ id: 'ochre_dunes', playable: true, unlockExpeditions: 48, events: { track: 3, nest: 2, fossil: 5, encounter: 4 }, weathers: ['clear', 'clear', 'sandstorm', 'sandstorm', 'fog'] }),
   // (L4·22) Dosel Primordial: secuoyas gigantes entre la neblina; nidos en altura y esporas luminosas.
-  primordial_canopy: biome({ id: 'primordial_canopy', playable: true, unlockExpeditions: 25, events: { track: 3, nest: 4, fossil: 1, encounter: 5 }, weathers: ['clear', 'fog', 'rain', 'spores', 'spores'] }),
+  primordial_canopy: biome({ id: 'primordial_canopy', playable: true, unlockExpeditions: 66, events: { track: 3, nest: 4, fossil: 1, encounter: 5 }, weathers: ['clear', 'fog', 'rain', 'spores', 'spores'] }),
   // (L4·ampliación) Valle de las Magnolias: las primeras flores del Cretácico; manadas tranquilas y lluvia suave.
-  magnolia_vale: biome({ id: 'magnolia_vale', playable: true, unlockExpeditions: 28, events: { track: 4, nest: 4, fossil: 1, encounter: 4 }, weathers: ['clear', 'clear', 'rain', 'spores', 'aurora'] }),
+  magnolia_vale: biome({ id: 'magnolia_vale', playable: true, unlockExpeditions: 88, events: { track: 4, nest: 4, fossil: 1, encounter: 4 }, weathers: ['clear', 'clear', 'rain', 'spores', 'aurora'] }),
   // (L4·23) Cuenca del Pérmico: tierras rojas anteriores a los dinosaurios; se abre con 32 expediciones o tras 1 Nueva Reserva.
-  permian_basin: biome({ id: 'permian_basin', playable: true, unlockExpeditions: 32, events: { track: 2, nest: 1, fossil: 6, encounter: 5 }, weathers: ['clear', 'mineral', 'mineral', 'fog', 'storm'] }),
+  permian_basin: biome({ id: 'permian_basin', playable: true, unlockExpeditions: 115, events: { track: 2, nest: 1, fossil: 6, encounter: 5 }, weathers: ['clear', 'mineral', 'mineral', 'fog', 'storm'] }),
   // (L4·ampliación) Salar Espejo: una lámina de agua sobre sal blanca que refleja el cielo.
-  mirror_salt: biome({ id: 'mirror_salt', playable: true, unlockExpeditions: 38, events: { track: 5, nest: 1, fossil: 3, encounter: 5 }, weathers: ['clear', 'clear', 'aurora', 'mineral', 'sandstorm'] }),
+  mirror_salt: biome({ id: 'mirror_salt', playable: true, unlockExpeditions: 145, events: { track: 5, nest: 1, fossil: 3, encounter: 5 }, weathers: ['clear', 'clear', 'aurora', 'mineral', 'sandstorm'] }),
 }
 
 export function isPlayableBiome(v: unknown): v is PlayableBiomeId {

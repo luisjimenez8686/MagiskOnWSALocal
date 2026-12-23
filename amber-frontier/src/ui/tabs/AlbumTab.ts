@@ -11,7 +11,7 @@ import type { GameWorld } from '../../game/GameWorld'
 import { AMPHIBIOUS, vocalFamily, livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
-import { masteryRank, unlockDefeats } from '../../game/combat/Combat'
+import { masteryRank } from '../../game/combat/Combat'
 import { bar, button, el, section } from '../dom'
 import { resistantTo, vulnerableTo } from '../../game/combat/Affinity'
 import { AFFINITY } from '../../game/config'
@@ -132,10 +132,10 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
         paleoBlock(id),
         compareBlock(world, id),
       )
-      body.append(defeatsBlock(id, entry.defeats, world.park.enclosure(id) !== undefined))
+      body.append(defeatsBlock(entry.defeats, world.defeatsNeeded(id), world.park.enclosure(id) !== undefined))
     } else {
       body.append(el('div', 'tb-strong', t('ui.album.unknown')), el('div', 'tb-small tb-muted', t('ui.album.unknownHint')))
-      body.append(defeatsBlock(id, entry.defeats, false))
+      body.append(defeatsBlock(entry.defeats, world.defeatsNeeded(id), false))
     }
     detail.append(body)
   }
@@ -262,9 +262,8 @@ function starsLine(stars: number): HTMLDivElement {
 }
 
 /** Bajas y barra de desbloqueo (`Sometidos: 8 / 12`) o rango de Maestría tras desbloquear. */
-function defeatsBlock(id: SpeciesId, defeats: number, unlocked: boolean): HTMLDivElement {
+function defeatsBlock(defeats: number, need: number, unlocked: boolean): HTMLDivElement {
   const box = el('div', 'tb-col')
-  const need = unlockDefeats(id)
   const line = el('div', 'tb-small tb-strong')
   const b = bar(unlocked ? '#fbbf24' : '#a3e635')
   if (!unlocked && defeats < need) {

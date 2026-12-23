@@ -1,16 +1,16 @@
-import { ANCESTRAL, BAIT, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FEVER, FIELD_SUPPLIES, PERFECT_CALM, QUICK_USE, REPUTATION, STANCE, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION } from './config'
+import { ADVANCE, ANCESTRAL, BAIT, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_SUPPLIES, PERFECT_CALM, QUICK_USE, REPUTATION, STANCE, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION } from './config'
 import { affinityMult, affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
 import { duoPartner, isDuoLevel, type WaveEventKind } from './combat/WaveEvents'
-import { apexOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, Squad, squadDps, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
+import { apexOf, comfortLevel, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, readiness, Squad, squadDps, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
 import { useSupply, type SuppliesState } from './combat/FieldSupplies'
 import type { DroneMode, QuickId } from './crew/FieldCrew'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
 import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, type BodySize, type Diet, type SpeciesDef, type SpeciesId } from './speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from './demo'
 import { randInt, randRange, type Rng } from './types'
-import { BIOMES, isPlayableBiome, PLAYABLE_BIOMES, RIFT, type PlayableBiomeId } from './world/biomes'
+import { BIOMES, isPlayableBiome, LEGACY_UNLOCK, PLAYABLE_BIOMES, RIFT, type PlayableBiomeId } from './world/biomes'
 
 /**
  * Expedición de campo con combate automático por oleadas (contención no sangrienta). Cada nivel de
@@ -95,6 +95,9 @@ export interface TrailEvent {
   bounty: number
   /** (L4·7) Portador de la Fiebre de Ámbar: huye sin atacar. */
   fever: boolean
+  /** (Extra·2) Segundos de forcejeo y cansancio acumulado (daño extra que recibe). */
+  fightT: number
+  tired: number
 }
 
 /** (L4·5) Cría perdida detrás de su adulto. */
@@ -177,6 +180,10 @@ export interface ExpeditionState {
   biome: PlayableBiomeId
   /** Nivel de expedición por bioma (sube al vencer al Jefe Apex si `autoAdvance`). */
   level: Record<PlayableBiomeId, number>
+  /** (Extra·2) Nivel más alto alcanzado en cada isla: se puede volver a cualquiera de los conquistados. */
+  best: Record<PlayableBiomeId, number>
+  /** (Extra·3) Islas que siguen abiertas aunque falten expediciones (partidas anteriores y premios de reputación). */
+  opened: PlayableBiomeId[]
   /** Oleada actual 1..COMBAT.waves (la última es el Jefe Apex). */
   stage: number
   /** Dinosaurios sometidos en la oleada actual. */
@@ -269,7 +276,10 @@ export type ExpeditionOutcome =
   // ---- combate
   | { type: 'hit'; amount: number; crit: boolean; x: number; onSquad: boolean; effect: AffinityEffect }
   | { type: 'defeated'; species: SpeciesId; elite: boolean; boss: boolean; rare: boolean; ancestral: boolean; funds: number; dna: number; xp: number; x: number; by: SpecialistId; /** (L4·6) Dúo: 0 = Jefe normal, 1 = cae el primero, 2 = cae el último. */ duo: 0 | 1 | 2 }
-  | { type: 'ultimate'; id: SpecialistId; x: number }
+  | { type: 'ultimate'; id: SpecialistId; auto: boolean; x: number }
+  /** (Extra·2) El dinosaurio se cansa, y repliegue a un nivel que se pueda con soltura. */
+  | { type: 'tired'; x: number }
+  | { type: 'retreat'; level: number }
   | { type: 'squadDown'; levelDown: boolean }
   | { type: 'parried'; x: number }
   | { type: 'charge'; x: number }
@@ -306,6 +316,8 @@ export function newExpeditionState(): ExpeditionState {
     revealed: null,
     escapes: 0,
     cluesFound: 0,
+    best: { fern_valley: 1, amber_canyon: 1, tar_marsh: 1, frost_plateau: 1, coral_lagoon: 1, ash_peaks: 1, geothermal_rift: 1, ochre_dunes: 1, primordial_canopy: 1, magnolia_vale: 1, permian_basin: 1, mirror_salt: 1 },
+    opened: [],
     autoAdvance: true,
     autoUltimate: true,
     bossFails: 0,
@@ -334,7 +346,7 @@ export function isBiomeUnlocked(s: ExpeditionState, biome: PlayableBiomeId, star
   if (biome === RIFT) return s.riftOpen
   // (L4·23) La Cuenca del Pérmico también se abre con 1 Nueva Reserva.
   if (biome === 'permian_basin' && s.permianOpen) return true
-  if (totalCompleted(s) >= BIOMES[biome].unlockExpeditions) return true
+  if (s.opened.includes(biome) || totalCompleted(s) >= BIOMES[biome].unlockExpeditions) return true
   return biome === 'coral_lagoon' && stars >= REPUTATION.lagoonStars
 }
 
@@ -353,7 +365,7 @@ export class ExpeditionSystem {
     hp: 1, maxHp: 1, shield: 0, maxShield: 0, atk: 1, elite: false, boss: false, affix: 'none', status: new StatusSet(), sedate: 0,
     charge: -1, chargeCd: 0, shieldCd: 0, attackT: 0, struckT: 99, struckBig: false, hitFlash: 0, subdue: -1, curious: 0, curiousCd: 0, perfect: false,
     unleashed: false, ram: false, ramFollow: -1, haste: false, sporeT: 0, darted: false, ancestral: false,
-    ambush: false, diving: false, bounty: 0, fever: false,
+    ambush: false, diving: false, bounty: 0, fever: false, fightT: 0, tired: 0,
   }
   /** (L3·25/27/29) Modificadores activos (los rellena GameWorld; objeto reutilizado). */
   readonly mods: ExpeditionMods = { diet: null, eliteMult: 1, enemyHpMult: 1, enemyAtkMult: 1, lootMult: 1, ancestral: false, migrant: null, migrantBiome: null }
@@ -705,6 +717,48 @@ export class ExpeditionSystem {
   }
 
   /** Reinicia la oleada actual (o todo el nivel). */
+  /** Dureza extra de los salvajes de ahora (Semanal y Ancestrales): cuenta para medir la preparación. */
+  private get hardness(): number {
+    return this.mods.enemyHpMult * (this.isAncestral ? ANCESTRAL.hp : 1)
+  }
+
+  /** (Extra·2) Preparación del escuadrón para el nivel siguiente de la isla (1 = listo). */
+  get nextReadiness(): number {
+    return readiness(this.squad.stats, this.state.biome, this.level + 1, this.hardness)
+  }
+
+  /** Victorias contra el Jefe que pide el nivel actual: 1 si el siguiente se queda corto para el escuadrón. */
+  get clearsNeeded(): number {
+    return this.nextReadiness * ADVANCE.easy >= 1 ? 1 : COMBAT.clearsToAdvance
+  }
+
+  /** Elige a mano un nivel ya conquistado de la isla actual (apaga el avance automático). */
+  setLevel(level: number): boolean {
+    const s = this.state
+    const to = Math.min(s.best[s.biome], Math.max(1, Math.floor(level)))
+    if (to === s.level[s.biome]) return false
+    s.autoAdvance = false
+    this.moveToLevel(to)
+    return true
+  }
+
+  private moveToLevel(level: number): void {
+    const s = this.state
+    s.level[s.biome] = level
+    s.best[s.biome] = Math.max(s.best[s.biome], level)
+    s.clears = 0
+    s.bossFails = 0
+    this.restartWave(true)
+  }
+
+  /** (Extra·2) Repliegue táctico: el combate no avanza, así que se baja al nivel que el escuadrón lleva con soltura. */
+  private retreat(): void {
+    const s = this.state
+    const level = Math.min(this.level - 1, comfortLevel(this.squad.stats, s.biome, this.level, this.hardness))
+    this.moveToLevel(level)
+    this.out.push({ type: 'retreat', level })
+  }
+
   private restartWave(fromStart: boolean): void {
     if (fromStart) this.state.stage = 1
     this.state.eventsDone = 0
@@ -1085,6 +1139,8 @@ export class ExpeditionSystem {
     e.curious = 0
     e.curiousCd = randRange(this.rng, PERFECT_CALM.firstMin, PERFECT_CALM.firstMax)
     e.perfect = false
+    e.fightT = 0
+    e.tired = 0
     e.maxShield = e.affix === 'current' ? Math.round(e.maxHp * COMBAT.currentShield) : e.boss && level >= COMBAT.bossShieldFrom ? Math.round(e.maxHp * COMBAT.bossShield) : 0
     e.shield = e.maxShield
     e.status.reset()
@@ -1206,7 +1262,7 @@ export class ExpeditionSystem {
     const lagoon = this.state.biome === 'coral_lagoon'
     const crit = this.rng() < sq.critNow
     const tactical = this.state.stances[id] === 'tactical'
-    let dmg = st.atk[id] * COMBAT.role[id][0] * mult * (1 + (this.mastery[e.species] ?? 0))
+    let dmg = st.atk[id] * COMBAT.role[id][0] * mult * (1 + (this.mastery[e.species] ?? 0)) * (1 + e.tired)
     // (L4·1) Afinidad del pulso con la familia del dinosaurio.
     const pulse = pulseOf(id, this.state.stances[id])
     const effect = affinityOf(e.species, pulse)
@@ -1293,7 +1349,7 @@ export class ExpeditionSystem {
     if (sq.turretT > 0 || e.hp <= 0) return
     sq.turretT = Math.max(0, sq.turretT + TURRET.every)
     const effect = affinityOf(e.species, 'acoustic')
-    let dmg = sq.stats.atk.engineer * TURRET.damage * sq.turretPower * affinityMult(effect)
+    let dmg = sq.stats.atk.engineer * TURRET.damage * sq.turretPower * affinityMult(effect) * (1 + e.tired)
     dmg *= 1 - (e.affix === 'armored' ? COMBAT.armoredDef : 0) * (e.sedate > 0 ? 1 - COMBAT.sedate : 1)
     if (e.shield > 0) {
       const absorbed = Math.min(e.shield, dmg * (1 - sq.stats.shieldPen))
@@ -1395,7 +1451,13 @@ export class ExpeditionSystem {
         e.curiousCd = randRange(this.rng, PERFECT_CALM.everyMin, PERFECT_CALM.everyMax)
       }
     }
-    if (e.affix === 'regen') e.hp = Math.min(e.maxHp, e.hp + e.maxHp * COMBAT.regenPerSecond * dt)
+    // (Extra·2) Cansancio: cede cada vez más y ya no se regenera ni levanta el escudo.
+    e.fightT += dt
+    if (e.fightT > FATIGUE.after) {
+      if (e.tired === 0) this.out.push({ type: 'tired', x })
+      e.tired = Math.min(FATIGUE.max, (e.fightT - FATIGUE.after) * FATIGUE.perSecond)
+    }
+    if (e.affix === 'regen' && e.tired === 0) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * COMBAT.regenPerSecond * dt)
     if (e.affix === 'spores') {
       e.sporeT -= dt
       if (e.sporeT <= 0) {
@@ -1406,7 +1468,7 @@ export class ExpeditionSystem {
     // (L3·1) Jefe Apex Desatado al 50 %.
     if (e.boss && !e.unleashed && e.hp > 0 && e.hp <= e.maxHp * TACTICS.unleashAt) this.unleash(e)
     // Escudo periódico del Jefe en niveles avanzados.
-    if (e.boss && e.maxShield > 0 && e.shield <= 0) {
+    if (e.boss && e.maxShield > 0 && e.shield <= 0 && e.tired === 0) {
       e.shieldCd -= dt
       if (e.shieldCd <= 0) {
         e.shield = e.maxShield
@@ -1436,7 +1498,7 @@ export class ExpeditionSystem {
       this.out.push({ type: 'photo', species: e.species, value, pose: e.pose, x, rare: e.rareVariant })
     }
     // Definitiva automática del líder.
-    if (sq.autoUltimate && sq.energy >= COMBAT.energyMax && e.hp > 0) this.ultimate()
+    if (sq.autoUltimate && sq.energy >= COMBAT.energyMax && e.hp > 0) this.ultimate(true)
     if (e.hp <= 0) return this.subdue(e)
     // Ataques del enemigo (el aturdimiento los detiene).
     if (e.status.stun <= 0 && e.status.deep <= 0) this.enemyTurn(e, dt)
@@ -1445,6 +1507,7 @@ export class ExpeditionSystem {
     // (L4·8) Domo de Emergencia: también frena el golpe que habría tumbado al escuadrón.
     if (!this.state.domeUsed && sq.hp < st.maxHp * DOME.at) this.deployDome()
     if (sq.hp <= 0) this.squadDown(e)
+    else if (e.fightT > (e.boss ? ADVANCE.retreatBossSeconds : ADVANCE.retreatSeconds) && this.level > 1) this.retreat()
   }
 
   /** (L4·8) Una vez por expedición: escudo del 25 % de la vida durante 6 s. */
@@ -1540,7 +1603,7 @@ export class ExpeditionSystem {
   }
 
   /** Definitiva del líder (la energía debe estar llena). */
-  ultimate(): boolean {
+  ultimate(auto = false): boolean {
     const sq = this.squad
     const e = this.event
     if (sq.energy < COMBAT.energyMax || !this.hasEvent || !e.active || e.subdue >= 0 || sq.regroup > 0) return false
@@ -1559,7 +1622,7 @@ export class ExpeditionSystem {
       else if (combo === 'laser_scan') sq.weakSpot = Math.max(sq.weakSpot, COMBAT.weakSpotSeconds * 2)
       this.out.push({ type: 'combo', combo, a: this.leader, b: partner, x })
     } else this.castUlt(this.leader, 1)
-    this.out.push({ type: 'ultimate', id: this.leader, x })
+    this.out.push({ type: 'ultimate', id: this.leader, auto, x })
     return true
   }
 
@@ -1726,10 +1789,12 @@ export class ExpeditionSystem {
     this.feverPending = s.momentum >= TACTICS.momentumMax && this.rng() < FEVER.chance
     s.completed[s.biome]++
     s.clears++
-    if (s.autoAdvance && s.clears >= COMBAT.clearsToAdvance) {
+    // (Extra·2) Sube al dominar el nivel y estar preparado para el siguiente; si aún no, sigue entrenando aquí.
+    if (s.autoAdvance && s.clears >= this.clearsNeeded && this.nextReadiness >= 1) {
       s.level[s.biome] = level + 1
+      s.best[s.biome] = Math.max(s.best[s.biome], level + 1)
       s.clears = 0
-    }
+    } else s.clears = Math.min(s.clears, COMBAT.clearsToAdvance)
     s.stage = 1
     s.bossFails = 0
     s.bait = null
@@ -1809,9 +1874,17 @@ export function parseExpedition(v: unknown): ExpeditionState {
   if (isPlayableBiome(o['biome'])) base.biome = o['biome']
   const lv = asRec(o['level'])
   const done = asRec(o['completed'])
+  const best = asRec(o['best'])
   for (const b of PLAYABLE_BIOMES) {
     base.level[b] = posInt(lv[b], 1, 1, 9999)
     base.completed[b] = posInt(done[b], 0, 0, 1e9)
+    base.best[b] = Math.max(base.level[b], posInt(best[b], 1, 1, 9999))
+  }
+  // (Extra·3) Islas abiertas con las reglas anteriores: una partida sin este campo conserva las que ya tenía.
+  if (Array.isArray(o['opened'])) base.opened = o['opened'].filter(isPlayableBiome)
+  else {
+    const total = totalCompleted(base)
+    base.opened = PLAYABLE_BIOMES.filter((b) => total >= (LEGACY_UNLOCK[b] ?? Infinity))
   }
   // v4: la oleada se guarda; el progreso dentro de la oleada se reinicia al cargar.
   base.stage = posInt(o['stage'], 1, 1, COMBAT.waves)

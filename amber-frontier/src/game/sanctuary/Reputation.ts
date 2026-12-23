@@ -46,6 +46,8 @@ export function computeReputation(park: ParkSystem, album: AlbumState, out: Repu
   out.album = clamp01((photographed / SPECIES_IDS.length) * 0.7 + (moments / (SPECIES_IDS.length * 4)) * 0.6)
   out.infra = clamp01((park.state.level - 1) / (PARK.maxParkLevel - 1))
   out.score = out.diversity + out.welfare + out.security + out.album + out.infra
-  out.stars = Math.min(5, Math.floor(out.score + 1e-6))
+  const earned = Math.min(5, Math.floor(out.score + 1e-6))
+  // Las estrellas suben al momento y solo bajan cuando la nota cae con claridad (sin parpadeo).
+  out.stars = Math.max(earned, Math.min(out.stars, Math.floor(out.score + REPUTATION.slack)))
   return out
 }

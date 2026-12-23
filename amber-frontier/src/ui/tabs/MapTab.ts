@@ -11,7 +11,7 @@ import { formatNumber } from '../../game/format'
 import { gearName, specialistName } from '../../game/SpecialistSystem'
 import { BIOME_IDS, BIOMES, isOuterBiome, isPlayableBiome, type BiomeId } from '../../game/world/biomes'
 import type { IconId } from '../../render/IconArt'
-import { bar, button, copyText, el, section, setDisabled, setLabel, setText } from '../dom'
+import { bar, button, copyText, el, section, setDisabled, setLabel, setText, toggle } from '../dom'
 import { iconImg } from '../../render/IconArt'
 import { doctorPortraitUrl, portraitImg } from '../portraits'
 import type { TabRender } from '../types'
@@ -84,7 +84,19 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
   const powerLine = el('div', 'tb-small tb-strong')
   const powerBar = bar('#a3e635')
   const apexLine = el('div', 'tb-small tb-muted')
-  status.append(stageLine, stageBar.root, powerLine, powerBar.root, apexLine, info, weatherIcon, radarLine, radarBar.root, clueLine, worldLine)
+  // (Extra·2) Preparación para el nivel siguiente y elección a mano entre los conquistados.
+  const readyLine = el('div', 'tb-small')
+  const readyBar = bar('#38bdf8')
+  const lvDown = button('\u2212', () => world.stepLevel(-1), undefined, 'tb-step')
+  const lvUp = button('+', () => world.stepLevel(1), undefined, 'tb-step')
+  lvDown.title = t('ui.map.levelDown')
+  lvUp.title = t('ui.map.levelUp')
+  const lvText = el('span', 'tb-strong')
+  const lvBest = el('span', 'tb-small tb-muted')
+  const lvRow = el('div', 'tb-row')
+  lvRow.append(lvDown, lvText, lvUp, lvBest)
+  const auto = toggle(t('hud.autoLvlTip'), exp.state.autoAdvance, (v) => world.setAutoAdvance(v))
+  status.append(stageLine, stageBar.root, powerLine, powerBar.root, apexLine, readyLine, readyBar.root, lvRow, auto, info, weatherIcon, radarLine, radarBar.root, clueLine, worldLine)
   root.append(status)
 
   // (L3·25) Expedición Semanal del Archipiélago: 2 modificadores fijos por semana y 3 premios.
@@ -262,7 +274,15 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
     setText(powerLine, `${t('combat.powerTitle')}: ${t('combat.power', { p: formatNumber(power), r: formatNumber(rec) })}`)
     powerBar.set(power / Math.max(1, rec))
     powerLine.classList.toggle('tb-warn', power < rec)
-    setText(apexLine, `${t('combat.apex', { name: SPECIES[apexOf(s.biome, exp.level)].name })} · ${t('combat.mastery.clears', { n: s.clears, max: COMBAT.clearsToAdvance })}`)
+    setText(apexLine, `${t('combat.apex', { name: SPECIES[apexOf(s.biome, exp.level)].name })} · ${t('combat.mastery.clears', { n: s.clears, max: Math.max(s.clears, exp.clearsNeeded) })}`)
+    const ready = Math.min(1, exp.nextReadiness)
+    setText(readyLine, t(ready >= 1 ? 'ui.map.ready' : 'ui.map.readying', { n: exp.level + 1, p: Math.floor(ready * 100) }))
+    readyBar.set(ready)
+    const best = s.best[s.biome]
+    setText(lvText, t('combat.level', { n: exp.level }))
+    setText(lvBest, t('ui.map.best', { n: best }))
+    setDisabled(lvDown, exp.level <= 1)
+    setDisabled(lvUp, exp.level >= best)
     for (const bl of biomeLines) {
       if (!isPlayableBiome(bl.id)) continue
       const lv = s.level[bl.id]

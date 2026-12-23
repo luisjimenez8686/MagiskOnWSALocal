@@ -506,7 +506,20 @@ export class GameWorld {
 
   /** ¿La especie ya está desbloqueada para el Parque? (recinto, o bajas suficientes) */
   isUnlocked(id: SpeciesId): boolean {
-    return this.park.enclosure(id) !== undefined || this.album.state.entries[id].defeats >= unlockDefeats(id)
+    return this.park.enclosure(id) !== undefined || this.album.state.entries[id].defeats >= this.defeatsNeeded(id)
+  }
+
+  /** (Extra·3) Bajas que pide hoy la especie: menos cuando el Parque está empezando. */
+  defeatsNeeded(id: SpeciesId): number {
+    return unlockDefeats(id, this.park.speciesCount)
+  }
+
+  /** (Extra·2) Sube o baja a mano entre los niveles ya conquistados de la isla actual. */
+  stepLevel(delta: number): boolean {
+    if (!this.expedition.setLevel(this.expedition.level + delta)) return false
+    this.levelTime = 0
+    this.events.push({ type: 'progressChanged' })
+    return true
   }
 
   /** Aplica los rangos de Maestría de Campo de todas las especies al motor de combate. */
@@ -522,7 +535,7 @@ export class GameWorld {
     const before = this.album.state.entries[id].defeats
     const total = this.album.defeat(id, n)
     this.daily('defeat', n)
-    const need = unlockDefeats(id)
+    const need = this.defeatsNeeded(id)
     if (this.park.enclosure(id)) {
       const r0 = masteryRank(before)
       const r1 = masteryRank(total)
@@ -806,6 +819,7 @@ export class GameWorld {
       this.events.push({ type: 'progressChanged' })
     }
     if (before < REPUTATION.lagoonStars && this.reputation.stars >= REPUTATION.lagoonStars && !isBiomeUnlocked(this.expedition.state, 'coral_lagoon')) {
+      this.expedition.state.opened.push('coral_lagoon')
       this.toasts.push(t('toast.biomeUnlocked'), BIOMES.coral_lagoon.name, '#22d3ee', 6)
     }
     // (9) Contratos (anti-retroceso del reloj dentro del sistema).
@@ -1105,7 +1119,9 @@ export class GameWorld {
           break
         }
         case 'ultimate': {
-          this.toasts.push(t(`ult.${o.id}.name`), t(`ult.${o.id}.text`), SPECIALIST_COLOR[o.id], 3)
+          // Las automáticas salen cada pocos segundos: un texto breve sobre el líder, sin ocupar los avisos.
+          if (!o.auto) this.toasts.push(t(`ult.${o.id}.name`), t(`ult.${o.id}.text`), SPECIALIST_COLOR[o.id], 3)
+          else if (show) this.floats.spawn(t(`ult.${o.id}.name`), this.specialistX(0), GROUND_Y - 98, SPECIALIST_COLOR[o.id])
           if (show) {
             this.particles.goldenAura(o.x, GROUND_Y - 30, 30, 16)
             this.shake.shake('light')
@@ -1115,6 +1131,14 @@ export class GameWorld {
         }
         case 'squadDown':
           this.toasts.push(t('toast.squadDown'), t(o.levelDown ? 'toast.squadDownLevel' : 'toast.squadDownText'), '#f87171', 5)
+          this.events.push({ type: 'progressChanged' })
+          break
+        case 'tired':
+          if (show) this.floats.spawn(t('float.tired'), o.x, GROUND_Y - 100, '#fde68a', true)
+          break
+        case 'retreat':
+          this.levelTime = 0
+          this.toasts.push(t('toast.retreat'), t('toast.retreatText', { n: o.level }), '#93c5fd', 6)
           this.events.push({ type: 'progressChanged' })
           break
         case 'parried':
@@ -1274,7 +1298,7 @@ export class GameWorld {
           // Isla nueva al alcanzar sus expediciones (la Cuenca del Pérmico puede estar abierta desde antes).
           const total = totalCompleted(this.expedition.state)
           for (const b of BIOME_IDS) {
-            if (BIOMES[b].unlockExpeditions !== total || !demoBiomeAllowed(b) || (b === 'permian_basin' && this.expedition.state.permianOpen)) continue
+            if (BIOMES[b].unlockExpeditions !== total || !demoBiomeAllowed(b) || this.expedition.state.opened.includes(b) || (b === 'permian_basin' && this.expedition.state.permianOpen)) continue
             this.toasts.push(t('toast.biomeUnlocked'), BIOMES[b].name, b === 'coral_lagoon' ? '#22d3ee' : '#fb923c', 6)
           }
           this.events.push({ type: 'complete' })
@@ -3591,7 +3615,7 @@ export class GameWorld {
     // Migración v5: lo que ya estaba en el Parque sigue desbloqueado (bajas ≥ su umbral).
     for (const id of SPECIES_IDS) {
       const e = this.album.state.entries[id]
-      if (this.park.enclosure(id) && e.defeats < unlockDefeats(id)) e.defeats = unlockDefeats(id)
+      if (this.park.enclosure(id)) e.defeats = Math.max(e.defeats, unlockDefeats(id, 0))
     }
     this.refreshSquad()
     this.expedition.squad.hp = this.expedition.squad.stats.maxHp
