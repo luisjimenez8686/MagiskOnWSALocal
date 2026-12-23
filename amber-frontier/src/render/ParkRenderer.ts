@@ -1,6 +1,5 @@
 import { DISTRICTS, GAME_HEIGHT, GROUND_Y, PARK, PARK_MAP, SUPPLIES } from '../game/config'
 import type { IncubatorSystem } from '../game/IncubatorSystem'
-import { eggSeconds } from '../game/IncubatorSystem'
 import { HABITAT_IDS, LAB_WIDTH, type ParkSystem } from '../game/ParkSystem'
 import type { Plot, PlotKind } from '../game/park/ParkMap'
 import { FESTIVAL_IDS, type FestivalId } from '../game/park/Sanctuary'
@@ -394,11 +393,12 @@ export class ParkRenderer {
   }
 
   /** Huevo latiendo y barra de incubación, en el mostrador del Laboratorio. */
-  drawIncubator(ctx: CanvasRenderingContext2D, inc: IncubatorSystem): void {
+  drawIncubator(ctx: CanvasRenderingContext2D, inc: IncubatorSystem, resonance = false): void {
     if (this.camX > LAB_WIDTH || this.ground) return
     const egg = inc.current
     const t = this.still ? 0 : this.time
     this.signals.drawBeacon(ctx, BEACON_X, BEACON_Y, egg !== null, inc.currentRatio, inc.focusing && !this.still, this.phase, t)
+    if (resonance) this.signals.drawResonance(ctx, EGG_X, EGG_Y, BEACON_X, BEACON_Y, this.phase, t)
     if (this.park) this.signals.drawPantry(ctx, this.park.state.supplies, SUPPLIES.cap, PANTRY_X, this.phase, t)
     // Cristal de la incubadora (siempre) y huevo latiendo dentro.
     if (egg) {
@@ -410,10 +410,11 @@ export class ParkRenderer {
         ctx.fillStyle = 'rgba(251, 191, 36, 0.28)'
         ctx.fillRect(EGG_X - 12, EGG_Y - 14, 24, 24)
       }
-      ooval(ctx, EGG_X, EGG_Y, rx, ry, egg.rare ? '#c084fc' : dinoEggColor(egg.species))
+      ooval(ctx, EGG_X, EGG_Y, rx, ry, egg.crystal ? '#f7b733' : egg.rare ? '#c084fc' : dinoEggColor(egg.species))
+      if (egg.crystal) crystalShell(ctx, EGG_X, EGG_Y, t)
       px(ctx, EGG_X - 2, EGG_Y - 4, '#ffffff')
       if (egg.amber) px(ctx, EGG_X + 2, EGG_Y + 2, '#f59e0b')
-      const ratio = Math.min(1, egg.progress / eggSeconds(egg.species))
+      const ratio = Math.min(1, egg.progress / inc.eggTime(egg.species))
       orect(ctx, EGG_X - 20, GROUND_Y - 12, 40, 3, '#1a2421')
       fill(ctx, EGG_X - 20, GROUND_Y - 12, Math.round(40 * ratio), 3, inc.focusing ? '#f59e0b' : '#b45309')
       // Huevos en espera en la balda.
@@ -448,3 +449,31 @@ export class ParkRenderer {
 }
 
 const FADE: Readonly<Record<DayPhase, string>> = { dawn: '#f3c9b4', day: '#bfe3f2', dusk: '#5a3a5e', night: '#0e1a38' }
+
+/** (L4·51) Huevo del Ámbar Cristalino: cáscara traslúcida con vetas de luz y un destello que la recorre. */
+function crystalShell(ctx: CanvasRenderingContext2D, x: number, y: number, time: number): void {
+  ctx.fillStyle = '#ffe39a'
+  ctx.fillRect(x - 3, y - 4, 4, 5)
+  ctx.fillRect(x - 1, y + 2, 5, 3)
+  ctx.fillStyle = '#fffbe6'
+  // Vetas en zigzag, de arriba abajo.
+  ctx.fillRect(x + 1, y - 7, 1, 3)
+  ctx.fillRect(x + 2, y - 4, 1, 2)
+  ctx.fillRect(x, y - 2, 2, 1)
+  ctx.fillRect(x - 1, y - 1, 1, 3)
+  ctx.fillRect(x - 3, y + 2, 2, 1)
+  ctx.fillRect(x + 2, y, 2, 1)
+  ctx.fillRect(x + 4, y + 1, 1, 3)
+  const f = (time * 0.35) % 1
+  if (f < 0.5) {
+    const k = Math.sin((f / 0.5) * Math.PI)
+    const sx = Math.round(x - 5 + f * 20)
+    const sy = Math.round(y - 6 + f * 16)
+    const r = k > 0.6 ? 2 : 1
+    ctx.globalAlpha = k
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(sx - r, sy, r * 2 + 1, 1)
+    ctx.fillRect(sx, sy - r, 1, r * 2 + 1)
+    ctx.globalAlpha = 1
+  }
+}

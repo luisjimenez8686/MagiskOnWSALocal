@@ -22,6 +22,7 @@ export type IconId =
   | `find_${NewFindId}`
   | 'zone_land' | 'zone_aviary' | 'zone_lagoon' | 'nav_prev' | 'nav_next' | 'nav_pause' | 'nav_play'
   | 'pulse_acoustic' | 'pulse_sedative' | 'pulse_light' | 'pulse_thermal'
+  | 'target' | 'seed' | 'resonance' | 'clade' | 'compare' | 'morph'
 
 const SIZE = 16
 const O = '#1a1c2c'
@@ -29,6 +30,71 @@ const O = '#1a1c2c'
 type FindIcon = `find_${NewFindId}`
 
 const DRAW: Readonly<Record<Exclude<IconId, FindIcon>, (ctx: Ctx2D) => void>> = {
+  target: (ctx) => {
+    // Diana con su punto de ámbar (objetivo del relevo de huevos).
+    ooval(ctx, 8, 8, 6, 6, '#f8fafc')
+    ooval(ctx, 8, 8, 4, 4, '#dc2626')
+    ooval(ctx, 8, 8, 2, 2, '#fde68a')
+    px(ctx, 8, 8, '#b45309')
+  },
+  seed: (ctx) => {
+    // Vial de semillas con su tapón y tres granos.
+    orect(ctx, 5, 1, 6, 3, '#a16207')
+    orect(ctx, 4, 4, 8, 11, '#cdeee6')
+    fill(ctx, 5, 9, 6, 5, '#5eead4')
+    ooval(ctx, 6, 12, 1, 1, '#f59e0b')
+    ooval(ctx, 9, 11, 1, 1, '#f59e0b')
+    px(ctx, 8, 8, '#fbbf24')
+    fill(ctx, 5, 5, 1, 4, '#ffffff')
+  },
+  resonance: (ctx) => {
+    // Hélice dentro de dos ondas.
+    for (const [x, y] of [[2, 5], [1, 7], [1, 9], [2, 11], [14, 5], [15, 7], [15, 9], [14, 11]] as const) fill(ctx, x, y, 1, 2, '#5eead4')
+    for (let y = 1; y < 15; y++) {
+      const s = Math.round(Math.sin(y * 0.62) * 3)
+      fill(ctx, 7 - s, y, 2, 1, '#f59e0b')
+      fill(ctx, 7 + s, y, 2, 1, '#14b8a6')
+      if (y % 3 === 1) fill(ctx, 8 - Math.abs(s), y, Math.abs(s) * 2, 1, '#e2e8f0')
+    }
+  },
+  clade: (ctx) => {
+    // Árbol de ramas con sus puntas de ámbar.
+    fill(ctx, 7, 9, 2, 6, '#8a5a2b')
+    fill(ctx, 3, 8, 10, 2, '#8a5a2b')
+    fill(ctx, 3, 4, 1, 5, '#8a5a2b')
+    fill(ctx, 12, 5, 1, 4, '#8a5a2b')
+    fill(ctx, 10, 5, 5, 1, '#8a5a2b')
+    fill(ctx, 10, 3, 1, 2, '#8a5a2b')
+    fill(ctx, 14, 3, 1, 2, '#8a5a2b')
+    ooval(ctx, 3, 3, 2, 2, '#65a30d')
+    ooval(ctx, 9, 2, 1, 1, '#fbbf24')
+    ooval(ctx, 14, 2, 1, 1, '#fbbf24')
+    fill(ctx, 5, 14, 6, 1, '#4d7c0f')
+  },
+  compare: (ctx) => {
+    // Regla con un animal grande y una persona.
+    orect(ctx, 0, 11, 16, 4, '#e7d9b0')
+    for (let x = 2; x < 15; x += 3) fill(ctx, x, 12, 1, 2, '#78350f')
+    fill(ctx, 1, 3, 4, 3, '#f59e0b')
+    fill(ctx, 3, 5, 5, 3, '#f59e0b')
+    fill(ctx, 8, 6, 2, 1, '#f59e0b')
+    fill(ctx, 4, 8, 1, 3, '#f59e0b')
+    fill(ctx, 6, 8, 1, 3, '#f59e0b')
+    fill(ctx, 12, 6, 2, 2, '#5eead4')
+    fill(ctx, 12, 8, 1, 3, '#5eead4')
+    fill(ctx, 13, 8, 1, 3, '#5eead4')
+  },
+  morph: (ctx) => {
+    // Huevo de ámbar cristalino con sus vetas y un destello.
+    ooval(ctx, 7, 9, 5, 6, '#f7b733')
+    fill(ctx, 5, 6, 3, 4, '#ffe39a')
+    fill(ctx, 8, 4, 1, 3, '#fffbe6')
+    fill(ctx, 7, 7, 1, 2, '#fffbe6')
+    fill(ctx, 9, 9, 1, 3, '#fffbe6')
+    fill(ctx, 5, 11, 2, 1, '#fffbe6')
+    fill(ctx, 11, 3, 5, 1, '#fef9c3')
+    fill(ctx, 13, 1, 1, 5, '#fef9c3')
+  },
   map: (ctx) => {
     // Mapa plegado con ruta y marca ámbar.
     orect(ctx, 2, 3, 12, 10, '#e7d9b0')

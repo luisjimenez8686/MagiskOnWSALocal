@@ -7,7 +7,9 @@ import { doctorPortrait } from '../render/people/doctor'
 import { specialistPortrait } from '../render/people/sheets'
 import type { SkeletonId } from '../game/sanctuary/Lab'
 import { inclusionGem, skeletonPlate } from '../render/LabArt'
-import { scaleChart } from '../render/ScaleArt'
+import { compareChart, scaleChart } from '../render/ScaleArt'
+import { cladeTree } from '../render/CladeArt'
+import type { CladeTier } from '../game/progression/Cladogram'
 
 /** Retratos para la Tableta como data URL (se hornean una vez; un <img> nuevo por pestaña es barato). */
 const cache = new Map<string, string>()
@@ -16,7 +18,8 @@ function cached(key: string, make: () => HTMLCanvasElement): string {
   let url = cache.get(key)
   if (url === undefined) {
     url = make().toDataURL()
-    if (cache.size > 128) cache.clear()
+    // Caben de sobra los 108 retratos, sus variantes, las gemas y las láminas de escala.
+    if (cache.size > 360) cache.clear()
     cache.set(key, url)
   }
   return url
@@ -57,4 +60,14 @@ export function inclusionGemUrl(i: number, found: boolean): string {
 /** (L4·36) Lámina de escala de la ficha: silueta real junto a una persona de 1,7 m. */
 export function scaleChartUrl(id: SpeciesId, metres: number): string {
   return cached(`e:${id}`, () => scaleChart(id, metres))
+}
+
+/** (L4·56) Dos especies y una persona a la misma escala. */
+export function compareChartUrl(a: SpeciesId, ma: number, b: SpeciesId, mb: number): string {
+  return cached(`c:${a}:${b}`, () => compareChart(a, ma, b, mb))
+}
+
+/** (L4·55) Árbol del cladograma con el estado de sus ocho ramas. */
+export function cladeTreeUrl(tiers: readonly CladeTier[], selected: number): string {
+  return cached(`t:${tiers.join('')}:${selected}`, () => cladeTree(tiers, selected))
 }

@@ -578,3 +578,52 @@ html.photo .hud, html.photo .coach, html.photo .tablet:not(.tb-dialog) { display
 .tb-crest-btn { padding: 3px; }
 .tb-crest-label { width: 74px; flex: none; }
 .tb-row > .tb-long { flex: 1 1 auto; min-width: min-content; }
+
+/* (L4·51–60) Genética de vanguardia: muestras de morfo, Banco de Semillas, comparador y cladograma. */
+.tb-morphs { display: inline-flex; gap: 3px; align-items: center; padding: 1px 0; }
+.tb-morph { width: 10px; height: 10px; border: 1px dashed var(--muted); border-radius: 50%; box-sizing: border-box; }
+.tb-morph.on { border: 1px solid var(--edge); }
+.tb-morph.albino { background: #f8f1ee; }
+.tb-morph.melanistic { background: #34343f; border-color: var(--muted); }
+.tb-morph.amber_gold { background: #d98a1f; }
+.tb-morph.feathered { background: #2bb7a4; }
+.tb-morph.amber_crystal { background: linear-gradient(135deg, #fffbe6 0 30%, #ffd35c 30% 62%, #f59e0b 62%); border-color: #fbbf24; }
+.tb-seed { display: flex; align-items: center; gap: 5px; padding: 3px 4px; background: var(--slate-2); border: 1px solid var(--edge); border-radius: 3px; flex-wrap: wrap; }
+.tb-seed > .tb-grow { min-width: 120px; }
+.tb-seed.empty { border-style: dashed; }
+.tb-seed-n { width: 14px; height: 14px; line-height: 14px; text-align: center; font-size: 10px; font-weight: bold; flex: none; color: var(--slate); background: var(--amber); border-radius: 50%; }
+.tb-seed.empty > .tb-seed-n { background: var(--muted); }
+.tb-compare { gap: 3px; align-items: flex-start; }
+.tb-compare > .tb-col { align-self: stretch; display: flex; gap: 3px; }
+.tb-compare > .tb-col[hidden], .tb-clade[hidden] { display: none; }
+.tb-strip { display: flex; gap: 2px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; position: relative; max-width: 100%; }
+.tb-strip::-webkit-scrollbar { height: 5px; }
+.tb-strip::-webkit-scrollbar-thumb { background: var(--amber); border-radius: 3px; }
+.tb-strip-item, .tb-kin-item { flex: none; width: 28px; height: 28px; padding: 1px; display: flex; align-items: center; justify-content: center; cursor: pointer;
+  background: var(--inset); border: 1px solid var(--line); border-radius: 3px; }
+.tb-strip-item:hover, .tb-kin-item:hover { background: var(--inset-hover); }
+.tb-strip-item.active { outline: 2px solid var(--amber); outline-offset: -1px; }
+.tb-strip-img { width: 24px; height: 24px; image-rendering: pixelated; object-fit: contain; }
+.tb-strip-img.unknown { filter: brightness(0) opacity(0.5); }
+.tb-versus { display: grid; grid-template-columns: auto 1fr 1fr; gap: 1px 6px; }
+.tb-versus > div { min-width: 0; overflow-wrap: anywhere; }
+.tb-versus-head { border-bottom: 2px solid transparent; }
+.tb-clade { display: flex; flex-direction: column; align-items: center; gap: 0; }
+.tb-clade > .tb-col { align-self: stretch; margin-top: 3px; display: flex; gap: 2px; }
+.tb-clade-tips { display: grid; grid-template-columns: repeat(8, 1fr); width: 100%; max-width: 328px; }
+.tb-clade-tip { display: flex; flex-direction: column; align-items: center; gap: 1px; margin: 0 1px; padding: 1px 0; min-width: 0; cursor: pointer;
+  background: var(--inset); border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font: 9px var(--font); }
+.tb-clade-tip:hover { background: var(--inset-hover); }
+.tb-clade-tip.tier1 { border-color: var(--ok); color: var(--ok); }
+.tb-clade-tip.tier2 { border-color: var(--amber); color: var(--amber); }
+.tb-clade-tip.active { outline: 2px solid var(--amber); outline-offset: -1px; }
+.tb-clade-face { width: 30px; height: 26px; image-rendering: pixelated; object-fit: contain; }
+.tb-clade-face.unknown { filter: brightness(0) opacity(0.5); }
+.tb-clade-tree { width: 100%; max-width: 328px; image-rendering: pixelated; }
+.tb-notched { position: relative; flex: none; }
+.tb-notch { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink); opacity: 0.8; }
+.tb-period { border-bottom: 1px dotted var(--line); }
+.tb-kin { display: flex; flex-wrap: wrap; gap: 2px; }
+.tb-kin-item.pending { border-style: dashed; opacity: 0.6; }
+.tb-tile .tb-tile-morphs { display: none; position: absolute; left: 1px; bottom: 0; font-size: 8px; line-height: 9px; padding: 0 1px; color: var(--ink); background: var(--slate); border-radius: 2px; }
+.tb-grid.show-morphs .tb-tile-morphs { display: block; }

@@ -1,6 +1,8 @@
-import { MORPH_IDS, type MorphId } from '../../game/sanctuary/Genome'
+import { MORPH_IDS, REGION_IDS, type MorphId, type RegionId } from '../../game/sanctuary/Genome'
 import { SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
 import { alphaSheets, dinoSheets, strikeSheet, type StrikeSheet } from './HdDinosaurs'
+import { setGlow } from '../Emissive'
+import { paintCrystal, paintRegion } from './OddityPaint'
 import { createCanvas, ctx2d } from './pixelArt'
 import type { BakedSheet } from './sheet'
 
@@ -17,14 +19,15 @@ const STRIKE_MAX = 10
 /**
  * (L2·12) `pattern` (patternSeed 0–3) da una variación sutil por individuo: 0 es la hoja base; 1 más
  * cálida, 2 más fría y 3 algo más oscura. `park`: a la escala de los recintos del Parque; `alpha` (L4·43): el
- * Alfa del recinto, con su cresta y sus cicatrices. La clave de la caché es numérica (sin cadenas por frame).
+ * Alfa del recinto, con su cresta y sus cicatrices; `region` (L4·52): la marca de la isla con cuyo clima se incubó.
+ * La clave de la caché es numérica (sin cadenas por frame).
  */
-export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pattern = 0, park = false, alpha = false): BakedSheet {
+export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pattern = 0, park = false, alpha = false, region: RegionId | null = null): BakedSheet {
   const own = alpha ? alphaSheets(id) : dinoSheets(id, park)
   const base = rare ? own.rare : own.normal
   const pat = pattern & 3
-  if (morph === 'normal' && !female && pat === 0) return base
-  const key = keyOf(id, rare, morph, female, pat, park, alpha)
+  if (morph === 'normal' && !female && pat === 0 && region === null) return base
+  const key = keyOf(id, rare, morph, female, pat, park, alpha, region)
   const hit = cache.get(key)
   if (hit) {
     // Mover al final (más reciente).
@@ -32,7 +35,7 @@ export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, femal
     cache.set(key, hit)
     return hit
   }
-  const sheet: BakedSheet = { ...base, canvas: recolor(base.canvas, morph, female, pat) }
+  const sheet: BakedSheet = { ...base, canvas: recolor(base.canvas, morph, female, pat, region, base.frameWidth, base.frameHeight) }
   cache.set(key, sheet)
   if (cache.size > LRU_MAX) {
     const oldest = cache.keys().next().value
@@ -41,19 +44,20 @@ export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, femal
   return sheet
 }
 
-function keyOf(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pat: number, park: boolean, alpha: boolean): number {
-  return (((SPECIES_IDS.indexOf(id) * 4 + (alpha ? 2 : 0) + (park ? 1 : 0)) * 2 + (rare ? 1 : 0)) * 8 + MORPH_IDS.indexOf(morph)) * 8 + (female ? 4 : 0) + pat
+function keyOf(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pat: number, park: boolean, alpha: boolean, region: RegionId | null): number {
+  const where = region === null ? 0 : REGION_IDS.indexOf(region) + 1
+  return ((((SPECIES_IDS.indexOf(id) * 4 + where) * 4 + (alpha ? 2 : 0) + (park ? 1 : 0)) * 2 + (rare ? 1 : 0)) * 8 + MORPH_IDS.indexOf(morph)) * 8 + (female ? 4 : 0) + pat
 }
 
 /** (L4·44) Posturas de ataque de un individuo del Parque (los topes amistosos), con sus mismos colores. */
-export function variantStrike(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pattern: number, alpha: boolean): StrikeSheet {
+export function variantStrike(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pattern: number, alpha: boolean, region: RegionId | null = null): StrikeSheet {
   const base = strikeSheet(id, rare, true, alpha)
   const pat = pattern & 3
-  if (morph === 'normal' && !female && pat === 0) return base
-  const key = keyOf(id, rare, morph, female, pat, true, alpha)
+  if (morph === 'normal' && !female && pat === 0 && region === null) return base
+  const key = keyOf(id, rare, morph, female, pat, true, alpha, region)
   let s = strikes.get(key)
   if (!s) {
-    s = { ...base, canvas: recolor(base.canvas, morph, female, pat) }
+    s = { ...base, canvas: recolor(base.canvas, morph, female, pat, region, base.frameWidth, base.frameHeight) }
     if (strikes.size >= STRIKE_MAX) {
       const oldest = strikes.keys().next().value
       if (oldest !== undefined) strikes.delete(oldest)
@@ -63,7 +67,7 @@ export function variantStrike(id: SpeciesId, rare: boolean, morph: MorphId, fema
   return s
 }
 
-function recolor(src: HTMLCanvasElement, morph: MorphId, female: boolean, pat: number): HTMLCanvasElement {
+function recolor(src: HTMLCanvasElement, morph: MorphId, female: boolean, pat: number, region: RegionId | null, fw: number, fh: number): HTMLCanvasElement {
   const c = createCanvas(src.width, src.height)
   const ctx = ctx2d(c)
   ctx.drawImage(src, 0, 0)
@@ -132,6 +136,16 @@ function recolor(src: HTMLCanvasElement, morph: MorphId, female: boolean, pat: n
     d[i] = Math.max(0, Math.min(255, r))
     d[i + 1] = Math.max(0, Math.min(255, g))
     d[i + 2] = Math.max(0, Math.min(255, b))
+  }
+  // (L4·51–52) Lo que necesita conocer la forma del cuerpo se pinta después, y su luz propia va aparte.
+  if (morph === 'amber_crystal' || region !== null) {
+    const glow = ctx.createImageData(c.width, c.height)
+    const crystal = morph === 'amber_crystal'
+    if (crystal) paintCrystal(d, glow.data, c.width, c.height, fw, fh)
+    if (region !== null) paintRegion(region, d, glow.data, c.width, c.height, fw, fh, crystal)
+    const g = createCanvas(c.width, c.height)
+    ctx2d(g).putImageData(glow, 0, 0)
+    setGlow(c, g)
   }
   ctx.putImageData(img, 0, 0)
   return c

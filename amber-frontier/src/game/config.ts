@@ -591,6 +591,18 @@ export const MORPHS = {
   purityMult: 2,
   /** Atractivo extra por individuo con morfo. */
   appeal: 0.3,
+  /** (L4·51) Ámbar Cristalino: probabilidad por Pomodoro con un huevo dentro, y atractivo de cada ejemplar. */
+  crystalChance: 0.01,
+  crystalAppeal: 0.5,
+  /** (L4·52) Adaptación regional: probabilidad al eclosionar con la Cámara en otro bioma, y atractivo por ejemplar. */
+  regionChance: 0.15,
+  regionAppeal: 0.1,
+} as const
+
+/** (L4·55) Cladograma: la mitad de la rama y la rama completa dan cada una un escalón de su bono. */
+export const CLADE = {
+  half: 0.5,
+  step: { atk: 0.03, hp: 0.04, crit: 0.02, def: 0.03, funds: 0.04, xp: 0.04, dna: 0.04, hatch: 0.04 },
 } as const
 
 /** (18) Genoma: pureza 0–100 % por especie y hasta 2 rasgos. */
@@ -1554,6 +1566,29 @@ export const LAB = {
   bioluminescentNight: 0.2,
   silentCrit: 0.08,
   silentCap: 0.24,
+  /** (L4·54) Seis rasgos más. Los que suman varias especies tienen tope. */
+  alpinistYield: 0.1,
+  alpinistCap: 0.3,
+  amphibianWelfare: 15,
+  majesticVip: 0.15,
+  majesticCap: 0.45,
+  quickHatch: 0.1,
+  livingFossil: 0.05,
+  livingFossilCap: 0.15,
+  poise: 0.15,
+  poiseCap: 0.3,
+  /** (L4·53) Combinaciones que guarda el Banco de Semillas. */
+  bankSlots: 3,
+  /** (L4·51) Catalizador Supremo: Ámbar Puro que cuesta asegurar un Ámbar Cristalino en el huevo actual. */
+  supremeAmber: 20,
+  /** (L4·58) Resonancia Genética: coste, duración (s), tope acumulable (s), +ADN y puntos de probabilidad de morfo. */
+  resonanceCost: 3,
+  resonanceSeconds: 900,
+  resonanceMax: 3600,
+  resonanceDna: 0.25,
+  resonanceMorph: 0.15,
+  /** (L4·57) El relevo automático no llena un recinto por encima de esto (salvo la especie marcada como objetivo). */
+  autoEggMax: 6,
   /** (11) Catalizador de Morfo: multiplica la probabilidad de morfo y su coste. */
   catalystMult: 3,
   catalystAmber: 2,

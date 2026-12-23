@@ -24,12 +24,13 @@ import { ParticleSystem } from './graphics/ParticleSystem'
 import { IncubatorSystem, newIncubatorState, type IncubatorOutcome } from './IncubatorSystem'
 import { fenceUpgradeCost, HABITAT_IDS, newParkState, parkLevelCost, ParkSystem, SUPPLY_IDS, type IncidentKind, type ParkOutcome, type ParkStep, type ParkWalker, type SupplyId } from './ParkSystem'
 import { ContractSystem, newContractState, type ContractKind } from './sanctuary/ContractSystem'
-import { GenomeSystem, newGenome, type MorphId, SPECIAL_MORPHS } from './sanctuary/Genome'
+import { bits, COMMON_MORPH_MASK, COMMON_MORPHS, GenomeSystem, HIGH_BIOMES, newGenome, type MorphId, REGION_IDS, regionFor, regionName, SPECIAL_MORPHS, type TraitId } from './sanctuary/Genome'
 import { INCLUSION_IDS, LabSystem, newLabState, SKELETON_BONUS, SKELETON_IDS, type SkeletonId } from './sanctuary/Lab'
 import { newPrestigeState, patentsFor, type PrestigeState } from './sanctuary/Prestige'
 import { computeReputation, newReputation } from './sanctuary/Reputation'
 import { WorldEventSystem, type WorldEventKind, type WorldEventOutcome } from './sanctuary/WorldEventSystem'
 import { PomodoroSystem } from './PomodoroSystem'
+import { Cladogram, cladeBonusAt, CLADE_BONUS } from './progression/Cladogram'
 import { AchievementSystem, achievementName, type AchievementId, type AchievementStats } from './progression/AchievementSystem'
 import { computeOffline, type OfflineReport } from './progression/OfflineSystem'
 import { dateKey, weekday, newStreakState, StreakSystem } from './progression/StreakSystem'
@@ -186,6 +187,8 @@ export class GameWorld {
   readonly genome = new GenomeSystem(newGenome())
   /** (L3·9–16) Laboratorio Vivo: esqueletos, Ámbar Puro, cámara, catalizador, micro-ámbar e inclusiones. */
   readonly lab: LabSystem
+  /** (L4·55) Ramas del árbol evolutivo estudiadas y sus bonos (salen del Álbum: no se guardan aparte). */
+  readonly cladogram = new Cladogram()
   /** (Combate F3) Foco del Escuadrón tras un Pomodoro: segundos restantes. */
   focusLeft = 0
   private readonly squadBuffs: SquadBuffs = { focus: false, hungry: false, weatherAtk: 0, formation: 'balanced', momentum: 0, defMult: 0, healMult: 0 }
@@ -257,7 +260,7 @@ export class GameWorld {
     photos: 0, threeStars: 0, sectors: 0, camps: 0, chronicle: false, rangerLevel: 1, specFull: false, synergyMax: false,
     dailyDone: 0, flows: 0, prestiges: 0, onboarded: false, lagoonRuns: 0, frontierBiomes: 0, morphsSeen: 0, stars: 0,
     skeletons: 0, riftRuns: 0, ancestralKills: 0, fullWeeks: 0, researchSteps: 0, deepest: 0, abyssKills: 0, migrantKills: 0, kills: 0,
-    bestStreak: 0, focusSeconds: 0, services: 0,
+    bestStreak: 0, focusSeconds: 0, services: 0, crystals: 0, regionals: 0, clades: 0, inclusions: 0,
   }
   private readonly hit: Rect = { x: 0, y: 0, width: 0, height: 0 }
 
@@ -268,7 +271,10 @@ export class GameWorld {
     this.park = new ParkSystem(newParkState(), this.rng)
     this.park.genome = this.genome
     this.expedition.undiscovered = (id) => !this.album.state.entries[id].seen
+    // (L4·54) Aplomo: el equipo ya conoce a la familia de ese Jefe Apex.
+    this.expedition.poise = (id) => Math.min(LAB.poiseCap, LAB.poise * this.park.traitCount('poise', null, vocalFamily(id)))
     this.incubator = new IncubatorSystem(newIncubatorState(), this.rng)
+    this.incubator.quick = (id) => this.genome.has(id, 'quickhatch')
     this.album = new AlbumSystem(newAlbumState())
     this.lab = new LabSystem(newLabState(), this.rng)
     this.monorail = new Monorail(this.rng)
@@ -416,6 +422,12 @@ export class GameWorld {
     pb.hp += this.lab.skeletonBonus('hp')
     pb.def += this.lab.skeletonBonus('def')
     pb.crit += this.lab.skeletonBonus('crit')
+    // (L4·55) Ramas del cladograma.
+    const cl = this.cladogram.fx
+    pb.atk += cl.atk
+    pb.hp += cl.hp
+    pb.def += cl.def
+    pb.crit += cl.crit
     // (L4·13–15) Reliquias, mascota y Malla Inteligente.
     const c = this.crewFx
     pb.atk += c.atk
@@ -571,7 +583,7 @@ export class GameWorld {
 
   /** (11) Patentes Genéticas: +5 % de fondos cada una. */
   get patentMult(): number {
-    return (1 + PRESTIGE.fundsPerPatent * this.prestige.patents) * (1 + this.treeFx.funds)
+    return (1 + PRESTIGE.fundsPerPatent * this.prestige.patents) * (1 + this.treeFx.funds + this.cladogram.fx.funds)
   }
 
   get stars(): number {
@@ -711,6 +723,7 @@ export class GameWorld {
     this.endgameSecond(now)
     this.vehicleSecond()
     this.labSecond()
+    this.cladeSecond(true)
     this.banterSecond()
     // Recalcula efectos (sinergias por nivel) y el escuadrón.
     this.applyWeatherFx()
@@ -758,6 +771,10 @@ export class GameWorld {
     let morphs = 0
     for (const id of SPECIES_IDS) if (this.album.state.entries[id].morphs > 0) morphs++
     s.morphsSeen = morphs
+    s.crystals = this.album.crystalCount
+    s.regionals = this.album.regionalCount
+    s.clades = this.cladogram.atLeast(2)
+    s.inclusions = this.lab.inclusionCount
     s.stars = this.stars
     // (L3·48) El archivo histórico cuenta toda la cuenta, no solo la reserva actual.
     const eg = this.endgame
@@ -1532,13 +1549,25 @@ export class GameWorld {
         this.toasts.push(t('toast.rareSecured'), SPECIES[o.species].name, '#c084fc')
         continue
       }
+      if (o.type === 'crystalSecured') {
+        this.toasts.push(t('toast.crystalSecured'), t('toast.crystalSecuredText', { name: SPECIES[o.species].name }), '#fde68a', 8)
+        this.events.push({ type: 'complete' })
+        continue
+      }
       this.album.hatched(o.species)
       this.contracts.add('hatch')
       this.daily('hatch', 1)
       // (15) Los nacidos en la incubadora llegan como cría; (16) pueden traer morfo.
-      const morph = this.rollMorph(o.species, o.catalyst)
-      this.park.addDino(o.species, o.rare, morph, true)
+      const morph: MorphId = o.crystal ? 'amber_crystal' : this.rollMorph(o.species, o.catalyst, true)
+      // (L4·52) Incubado con el clima de otra isla: a veces nace adaptado a él.
+      const wants = regionFor(o.species, this.lab.state.chamber)
+      const region = wants && this.rng() < MORPHS.regionChance ? wants : null
+      this.park.addDino(o.species, o.rare, morph, true, region)
       if (morph !== 'normal') this.sealMorph(o.species, morph)
+      if (region) {
+        const isNew = this.album.region(o.species, REGION_IDS.indexOf(region))
+        this.toasts.push(t(isNew ? 'toast.regionNew' : 'toast.region'), t('toast.morphText', { name: SPECIES[o.species].name, morph: regionName(region) }), '#93c5fd', 6)
+      }
       if (this.streak.rescue(dateKey(new Date()))) this.onStreakDay()
       this.toasts.push(t(o.rare ? 'toast.hatchedRare' : 'toast.hatched'), SPECIES[o.species].name, o.rare ? '#c084fc' : '#fbbf24', 6)
       if (this.mode === 'park') this.particles.goldenAura(70, GROUND_Y - 20, 30, 16)
@@ -1556,27 +1585,27 @@ export class GameWorld {
     }
   }
 
-  /** (16) Tirada de morfo (más probable con pureza genómica del 25 %). */
-  private rollMorph(id: SpeciesId, catalyst = false): MorphId {
-    const chance = MORPHS.chance * (this.genome.purity(id) >= MORPHS.purityTier ? MORPHS.purityMult : 1) * (catalyst ? LAB.catalystMult : 1) * (1 + this.treeFx.morph)
-    if (this.rng() >= chance) return 'normal'
-    // (L3·11) Con catalizador, el morfo sale entre los que aún faltan en el Álbum.
-    const seen = this.album.state.entries[id].morphs
-    const missing = catalyst ? SPECIAL_MORPHS.length - this.bitCount(seen) : 0
-    if (missing > 0) {
-      let k = Math.floor(this.rng() * missing)
-      for (let i = 0; i < SPECIAL_MORPHS.length; i++) {
-        if (seen & (1 << i) || k-- > 0) continue
-        return SPECIAL_MORPHS[i] ?? 'albino'
-      }
-    }
-    return SPECIAL_MORPHS[Math.floor(this.rng() * SPECIAL_MORPHS.length)] ?? 'albino'
+  /** Probabilidad de que un huevo de esa especie nazca con morfo (para la tirada y para la Tableta). */
+  morphChance(id: SpeciesId, catalyst = false, hatching = true): number {
+    const base = MORPHS.chance * (this.genome.purity(id) >= MORPHS.purityTier ? MORPHS.purityMult : 1) * (catalyst ? LAB.catalystMult : 1) * (1 + this.treeFx.morph)
+    // (L4·58) La Resonancia Genética suma sus puntos solo a los huevos.
+    return Math.min(1, base + (hatching && this.lab.resonating ? LAB.resonanceMorph : 0))
   }
 
-  private bitCount(v: number): number {
-    let n = 0
-    for (let x = v; x > 0; x >>= 1) n += x & 1
-    return n
+  /** (16) Tirada de morfo (más probable con pureza genómica del 25 %). El mítico no sale aquí. */
+  private rollMorph(id: SpeciesId, catalyst = false, hatching = false): MorphId {
+    if (this.rng() >= this.morphChance(id, catalyst, hatching)) return 'normal'
+    // (L3·11) Con catalizador, el morfo sale entre los que aún faltan en el Álbum.
+    const seen = this.album.state.entries[id].morphs & COMMON_MORPH_MASK
+    const missing = catalyst ? COMMON_MORPHS.length - bits(seen) : 0
+    if (missing > 0) {
+      let k = Math.floor(this.rng() * missing)
+      for (let i = 0; i < COMMON_MORPHS.length; i++) {
+        if (seen & (1 << i) || k-- > 0) continue
+        return COMMON_MORPHS[i] ?? 'albino'
+      }
+    }
+    return COMMON_MORPHS[Math.floor(this.rng() * COMMON_MORPHS.length)] ?? 'albino'
   }
 
   private sealMorph(id: SpeciesId, morph: MorphId): void {
@@ -1590,10 +1619,43 @@ export class GameWorld {
   }
 
   /** (18) Activa o quita un rasgo genómico. */
-  toggleTrait(id: SpeciesId, trait: import('./sanctuary/Genome').TraitId): boolean {
+  toggleTrait(id: SpeciesId, trait: TraitId): boolean {
     const ok = this.genome.toggle(id, trait)
     if (ok) this.events.push({ type: 'progressChanged' })
     return ok
+  }
+
+  /** (L4·53) Guarda los rasgos de una especie en un hueco del Banco de Semillas. */
+  bankTraits(slot: number, id: SpeciesId): boolean {
+    const ok = this.lab.store(slot, this.genome.state[id].traits)
+    if (ok) this.events.push({ type: 'progressChanged' })
+    return ok
+  }
+
+  clearBank(slot: number): void {
+    if (slot < 0 || slot >= LAB.bankSlots) return
+    this.lab.state.bank[slot] = null
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L4·53) ¿Se le puede aplicar una combinación guardada? (genoma al 100 %) */
+  canApplyBank(id: SpeciesId): boolean {
+    return this.genome.purity(id) >= 100
+  }
+
+  /** Aplica una combinación guardada a una especie con el genoma completo. */
+  applyBank(slot: number, id: SpeciesId): boolean {
+    const set = this.lab.state.bank[slot]
+    if (!set || !this.canApplyBank(id) || !this.genome.apply(id, set)) return false
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** Especies con el genoma completo que aún no han elegido ningún rasgo: las que rellena el Banco de un clic. */
+  bankTargets(out: SpeciesId[]): SpeciesId[] {
+    out.length = 0
+    for (const id of SPECIES_IDS) if (this.canApplyBank(id) && this.genome.state[id].traits.length === 0) out.push(id)
+    return out
   }
 
   /** (F3·27) Recompensas del terreno interactivo. */
@@ -1760,6 +1822,15 @@ export class GameWorld {
     // (F4·36) Decisión final de la Crónica.
     const d = this.atlas.state.decision
     if (d === 'genomics') fx.dna += ATLAS.decisionDna
+    // (L4·54) Alpinista: cada especie con el rasgo rinde en las islas altas y frías.
+    if (HIGH_BIOMES.has(b)) {
+      const k = Math.min(LAB.alpinistCap, LAB.alpinistYield * this.park.traitCount('alpinist'))
+      fx.funds += k
+      fx.dna += k
+    }
+    // (L4·55) Cladograma y (L4·58) Resonancia Genética.
+    fx.xp += this.cladogram.fx.xp
+    fx.dna += this.cladogram.fx.dna + (this.lab.resonating ? LAB.resonanceDna : 0)
     // (L2·47) Las dos Notas Perdidas del bioma actual: +5 % de ADN en él.
     if (this.atlas.state.notes >= 2 * BIOME_IDS.indexOf(this.expedition.biome) + 2) fx.dna += ATLAS.noteDna
     if (d === 'outreach') fx.funds += ATLAS.decisionFunds
@@ -1858,7 +1929,9 @@ export class GameWorld {
 
   /** (L4·13/14/17) Hallazgo extra de fósiles y piezas de esqueleto. */
   get fossilBonus(): number {
-    return this.crewFx.fossil + this.fx.fossil + (synergyLevel(this.team.state, 'engineer', 'paleontologist') > 0 ? SYNERGY.laserFossil : 0)
+    // (L4·54) Fósil Vivo: las especies de esta isla con el rasgo enseñan dónde excavar.
+    const living = Math.min(LAB.livingFossilCap, LAB.livingFossil * this.park.traitCount('livingfossil', this.expedition.biome))
+    return living + this.crewFx.fossil + this.fx.fossil + (synergyLevel(this.team.state, 'engineer', 'paleontologist') > 0 ? SYNERGY.laserFossil : 0)
   }
 
   /** (L4·17) Raciones que caben en el vehículo. */
@@ -2468,7 +2541,7 @@ export class GameWorld {
 
   /** (9/12/16) Velocidad de la incubadora: esqueleto de incubación, inclusiones y Cámara Climática. */
   private incubatorSpeed(): number {
-    let k = 1 + this.lab.skeletonBonus('hatch') + this.lab.inclusionCount * LAB.inclusionHatch + this.treeFx.breed
+    let k = 1 + this.lab.skeletonBonus('hatch') + this.lab.inclusionCount * LAB.inclusionHatch + this.treeFx.breed + this.cladogram.fx.hatch
     if (this.chamberMatches) k += LAB.chamberBonus
     return k
   }
@@ -2479,13 +2552,109 @@ export class GameWorld {
     return e !== null && this.lab.state.chamber === SPECIES[e.species].biome
   }
 
-  /** (12) Sintonía automática con la Paleontóloga de nivel 15 o más. */
-  get chamberAuto(): boolean {
+  /** (12) Sintonía automática: la Paleontóloga de nivel 15 o más la sabe llevar; (L4·52) se puede apagar. */
+  get canChamberAuto(): boolean {
     return this.team.member('paleontologist').level >= LAB.chamberAutoLevel
   }
 
+  get chamberAuto(): boolean {
+    return this.canChamberAuto && this.lab.state.chamberAuto
+  }
+
+  /** Sintonizar a mano apaga la automática: es la forma de buscar adaptaciones regionales. */
   setChamber(b: PlayableBiomeId): void {
     this.lab.state.chamber = b
+    this.lab.state.chamberAuto = false
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  setChamberAuto(on: boolean): void {
+    this.lab.state.chamberAuto = on
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  // ---------------------------------------------------------------- (L4·51–58) genética de vanguardia
+
+  /** (L4·51) Catalizador Supremo: el huevo que se está incubando nacerá como Ámbar Cristalino. */
+  get canSupreme(): boolean {
+    const e = this.incubator.current
+    return e !== null && !e.crystal && this.lab.state.pureAmber >= LAB.supremeAmber
+  }
+
+  supremeCatalyst(): boolean {
+    const e = this.incubator.current
+    if (!e || !this.canSupreme || !this.lab.spendAmber(LAB.supremeAmber)) return false
+    e.crystal = true
+    this.toasts.push(t('toast.supreme'), t('toast.crystalSecuredText', { name: SPECIES[e.species].name }), '#fde68a', 6)
+    this.events.push({ type: 'complete' })
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** (L4·58) Resonancia Genética. */
+  startResonance(): boolean {
+    if (!this.lab.resonate()) return false
+    this.applyWeatherFx()
+    this.toasts.push(t('toast.resonance'), t('toast.resonanceText', { d: Math.round(LAB.resonanceDna * 100), m: Math.round(LAB.resonanceMorph * 100) }), '#67e8f9', 5)
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  setAutoEgg(on: boolean): void {
+    this.lab.state.autoEgg = on
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L4·57) Marca (o desmarca) la especie objetivo del relevo automático. */
+  setEggTarget(id: SpeciesId): void {
+    this.lab.state.target = this.lab.state.target === id ? null : id
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L4·57) Siguiente huevo del relevo: el objetivo si hay ADN; si no, la especie del Parque con menos genoma. */
+  nextAutoEgg(): SpeciesId | null {
+    const goal = this.lab.state.target
+    if (goal && this.park.enclosure(goal) && this.incubator.canPrepare(goal)) return goal
+    let best: SpeciesId | null = null
+    let low = Infinity
+    for (const id of SPECIES_IDS) {
+      const e = this.park.enclosure(id)
+      if (!e || e.count >= LAB.autoEggMax || !this.incubator.canPrepare(id)) continue
+      const p = this.genome.purity(id)
+      if (p < low) {
+        low = p
+        best = id
+      }
+    }
+    return best
+  }
+
+  /** (L4·60) Prepara un huevo con Catalizador de Morfo de un solo clic. Sin con qué pagarlo no hace nada. */
+  catalystEgg(id: SpeciesId): boolean {
+    if (!this.park.enclosure(id) || !this.incubator.canPrepare(id) || !this.canCatalyst) return false
+    this.lab.state.catalystNext = true
+    return this.prepareEgg(id)
+  }
+
+  /** ¿Hay con qué pagar un Catalizador de Morfo? */
+  get canCatalyst(): boolean {
+    return this.endgame.shop.catalysts > 0 || this.lab.state.pureAmber >= LAB.catalystAmber || this.contracts.state.fossils >= LAB.catalystFossils
+  }
+
+  /** (L4·55) Una especie cuenta como estudiada cuando ha vivido en el Parque (el Álbum lo recuerda siempre). */
+  readonly studied = (id: SpeciesId): boolean => {
+    const a = this.album.state.entries[id]
+    return a.rescued + a.hatched > 0 || this.park.enclosure(id) !== undefined
+  }
+
+  /** (L4·55) Recuento del cladograma; avisa cuando una rama sube de escalón. */
+  private cladeSecond(tell: boolean): void {
+    const up = this.cladogram.refresh(this.studied)
+    if (!up || !tell) return
+    const tier = this.cladogram.tier(up)
+    this.toasts.push(t(tier === 2 ? 'toast.cladeFull' : 'toast.cladeHalf', { name: t(`clade.${up}`) }),
+      t(`clade.fx.${CLADE_BONUS[up]}`, { n: Math.round(cladeBonusAt(up, tier) * 100) }), '#a3e635', 8)
+    this.events.push({ type: 'complete' })
     this.events.push({ type: 'progressChanged' })
   }
 
@@ -2494,9 +2663,9 @@ export class GameWorld {
     this.events.push({ type: 'progressChanged' })
   }
 
-  /** (13) Especie lista para refinar: 100 % de genoma y los 4 morfos en el Álbum. */
+  /** (13) Especie lista para refinar: 100 % de genoma y los 4 morfos comunes en el Álbum (el mítico no se exige). */
   canRefine(id: SpeciesId): boolean {
-    return this.genome.purity(id) >= 100 && this.album.state.entries[id].morphs === (1 << SPECIAL_MORPHS.length) - 1 && this.incubator.state.dna[id] >= LAB.dnaPerAmber
+    return this.genome.purity(id) >= 100 && (this.album.state.entries[id].morphs & COMMON_MORPH_MASK) === COMMON_MORPH_MASK && this.incubator.state.dna[id] >= LAB.dnaPerAmber
   }
 
   /** (13) Refina todo el ADN de una especie en Ámbar Puro; devuelve el Ámbar obtenido. */
@@ -2664,6 +2833,11 @@ export class GameWorld {
     // (12) Sintonía automática.
     const egg = this.incubator.current
     if (egg && this.chamberAuto && lab.state.chamber !== SPECIES[egg.species].biome) lab.state.chamber = SPECIES[egg.species].biome
+    // (L4·57) Relevo automático: con la incubadora vacía, prepara el siguiente huevo.
+    if (!egg && lab.state.autoEgg) {
+      const next = this.nextAutoEgg()
+      if (next && this.prepareEgg(next)) this.toasts.push(t('toast.autoEgg'), SPECIES[next].name, '#fbbf24', 3)
+    }
     // (13) Refinado automático.
     if (lab.state.autoRefine) {
       let n = 0
@@ -3387,6 +3561,7 @@ export class GameWorld {
     this.routine.state = g.routine
     this.supplies = g.supplies
     this.lab.state = g.lab
+    this.cladeSecond(false)
     this.endgame = g.endgame
     this.focusLog.days = g.focusLog
     this.crew = g.crew

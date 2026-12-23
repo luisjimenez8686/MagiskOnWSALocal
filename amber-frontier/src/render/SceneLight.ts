@@ -1,3 +1,4 @@
+import { glowOf } from './Emissive'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
@@ -58,6 +59,13 @@ export class SceneLight {
     g.globalCompositeOperation = 'destination-in'
     g.drawImage(img, 0, 0)
     g.globalCompositeOperation = 'source-over'
+    // (L4·51–52) Lo que da luz propia no se apaga con la noche.
+    const glow = glowOf(img)
+    if (glow) {
+      g.globalAlpha = this.phase === 'night' ? this.k : 0.4 * this.k
+      g.drawImage(glow, 0, 0)
+      g.globalAlpha = 1
+    }
     return lit.canvas
   }
 }

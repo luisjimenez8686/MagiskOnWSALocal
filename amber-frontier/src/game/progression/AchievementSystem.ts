@@ -1,5 +1,6 @@
 import { t } from '../../i18n'
-import { SKELETON_IDS } from '../sanctuary/Lab'
+import { INCLUSION_IDS, SKELETON_IDS } from '../sanctuary/Lab'
+import { CLADE_IDS } from './Cladogram'
 import { SPECIES_IDS } from '../speciesCatalog'
 
 /** Logros (ids estables: se guardan y se mapean a Steam en `src/platform/steamAchievements.ts`). */
@@ -15,6 +16,8 @@ export const ACHIEVEMENT_IDS = [
   // L3·48: hasta 45 (laboratorio vivo, endgame, rachas y enfoque).
   'skeleton_first', 'skeletons_all', 'rift_first', 'ancestral_first', 'weekly_full', 'research_5', 'depth_25', 'abyss_10',
   'migrant_5', 'defeats_1000', 'streak_7', 'streak_30', 'focus_25h', 'visitor_services', 'morphs_10',
+  // L4·51–59: genética de vanguardia y cladograma.
+  'crystal_first', 'regional_5', 'clade_first', 'clades_all', 'inclusions_all',
 ] as const
 export type AchievementId = (typeof ACHIEVEMENT_IDS)[number]
 
@@ -62,6 +65,11 @@ export interface AchievementStats {
   focusSeconds: number
   /** Museo, Cafetería y Tienda de Fósiles abiertos (0–3). */
   services: number
+  /** (L4·51–59) Especies con sello mítico y con adaptación regional, ramas completas del cladograma e inclusiones. */
+  crystals: number
+  regionals: number
+  clades: number
+  inclusions: number
 }
 
 const CHECK: Readonly<Record<AchievementId, (s: AchievementStats) => boolean>> = {
@@ -110,6 +118,11 @@ const CHECK: Readonly<Record<AchievementId, (s: AchievementStats) => boolean>> =
   focus_25h: (s) => s.focusSeconds >= 25 * 3600,
   visitor_services: (s) => s.services >= 3,
   morphs_10: (s) => s.morphsSeen >= 10,
+  crystal_first: (s) => s.crystals >= 1,
+  regional_5: (s) => s.regionals >= 5,
+  clade_first: (s) => s.clades >= 1,
+  clades_all: (s) => s.clades >= CLADE_IDS.length,
+  inclusions_all: (s) => s.inclusions >= INCLUSION_IDS.length,
 }
 
 export function achievementName(id: AchievementId): string {

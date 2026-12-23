@@ -5,7 +5,7 @@ import { INCLUSION_IDS, SKELETON_IDS } from '../../game/sanctuary/Lab'
 import { formatNumber } from '../../game/format'
 
 const LAB_SKELETONS = SKELETON_IDS.length
-import { TRAIT_IDS, traitName, traitText } from '../../game/sanctuary/Genome'
+import { SPECIAL_MORPHS, TRAIT_IDS, traitName, traitText } from '../../game/sanctuary/Genome'
 import { ParkSystem } from '../../game/ParkSystem'
 import type { GameWorld } from '../../game/GameWorld'
 import { AMPHIBIOUS, vocalFamily, livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, periodName, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
@@ -16,6 +16,9 @@ import { bar, button, el, section } from '../dom'
 import { resistantTo, vulnerableTo } from '../../game/combat/Affinity'
 import { AFFINITY } from '../../game/config'
 import { dinoPortraitUrl, inclusionGemUrl, portraitImg, scaleChartUrl } from '../portraits'
+import { cladeBlock } from '../cladeBlock'
+import { compareBlock } from '../compareBlock'
+import { catalystEggButton, commonPending, morphPips, morphsQueue, morphsText, regionsText, traitList } from '../morphs'
 import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
 import { BIOME_IDS } from '../../game/world/biomes'
@@ -28,8 +31,8 @@ const TIER_INK = { rare: 'var(--r-rare)', epic: 'var(--u-epic)', legendary: 'var
 /** Ficha abierta; sobrevive a las reconstrucciones de la pestaña (foto nueva, rescate...). */
 let remembered: SpeciesId | null = null
 
-/** (L2·44) Filtro del Álbum: Todos · Bioma (gira por los 6) · Dieta (gira por las 4) · Raros. */
-type AlbumFilter = 'all' | 'biome' | 'diet' | 'rare'
+/** (L2·44) Filtro del Álbum: Todos · Bioma (gira por los 12) · Dieta (gira por las 4) · Raros · (L4·60) Morfos incompletos. */
+type AlbumFilter = 'all' | 'biome' | 'diet' | 'rare' | 'morphs'
 const DIETS: readonly Diet[] = ['herbivore', 'carnivore', 'flyer', 'swimmer']
 let filter: AlbumFilter = 'all'
 let biomeIdx = 0
@@ -68,12 +71,19 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     biome: button('', () => pick('biome')),
     diet: button('', () => pick('diet')),
     rare: button('', () => pick('rare')),
+    morphs: button('', () => pick('morphs')),
   }
-  filters.append(fBtns.all, fBtns.biome, fBtns.diet, fBtns.rare)
+  filters.append(fBtns.all, fBtns.biome, fBtns.diet, fBtns.rare, fBtns.morphs)
   // (L3·46) Buscador y orden, además de los filtros.
   const tools = speciesTools(world, 'album', () => applyFilter())
-  head.append(filters, tools.root, grid)
+  const noMorphs = el('div', 'tb-small tb-muted', t('ui.morphs.empty'))
+  head.append(filters, tools.root, noMorphs, grid)
   root.append(head)
+  // (L4·55) Cladograma: sus retratos abren la ficha de arriba.
+  root.append(cladeBlock(world, (id) => {
+    showDetail(id)
+    detail.scrollIntoView({ block: 'nearest' })
+  }))
   const archive = archiveBlock(world)
   root.append(archive.root)
   root.append(uniquesBlock(world.uniques))
@@ -112,11 +122,13 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
         })),
         starsLine(entry.stars),
         el('div', 'tb-small tb-fact', def.fact),
-        // (L2·18) Pureza genómica y morfos vistos X/4.
-        el('div', 'tb-small tb-strong', t('ui.album.genomeLine', { p: Math.floor(world.genome.purity(id)), n: morphsSeen(entry.morphs) })),
+        // (L2·18) Pureza genómica y morfos vistos; (L4·60) cuáles faltan y su Catalizador.
+        el('div', 'tb-small tb-strong', t('ui.album.genomeLine', { p: Math.floor(world.genome.purity(id)), n: world.album.morphCount(id), m: SPECIAL_MORPHS.length })),
+        morphsBlock(world, id),
         traitsBlock(world, id),
         lineageLine(world, id),
         paleoBlock(id),
+        compareBlock(world, id),
       )
       body.append(defeatsBlock(id, entry.defeats, world.park.enclosure(id) !== undefined))
     } else {
@@ -136,6 +148,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     tile.append(portraitImg(dinoPortraitUrl(id, false), entry.seen ? 'tb-tile-img' : 'tb-tile-img unknown'))
     if (entry.photos > 0) tile.append(iconImg('camera'))
     if (entry.stars > 0) tile.append(el('span', 'tb-tile-stars', '\u2605'.repeat(entry.stars)))
+    if (entry.seen) tile.append(el('span', 'tb-tile-morphs', `${world.album.morphCount(id)}/${SPECIAL_MORPHS.length}`))
     if (rarityMarksOn()) tile.append(el('span', 'tb-tile-mark', RARITY_MARK[SPECIES[id].rarity]))
     tile.addEventListener('click', (ev) => {
       ev.stopPropagation()
@@ -150,13 +163,18 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     fBtns.biome.textContent = filter === 'biome' ? t(`biome.${BIOME_IDS[biomeIdx] ?? 'fern_valley'}.name`) : t('ui.album.fBiome')
     fBtns.diet.textContent = filter === 'diet' ? dietName(DIETS[dietIdx] ?? 'herbivore') : t('ui.album.fDiet')
     fBtns.rare.textContent = t('ui.album.fRare')
+    fBtns.morphs.textContent = t('ui.morphs.filter')
+    // (L4·60) Diario de Mutaciones: primero las que están más cerca de completarse, con su recuento en el retrato.
+    const pool = filter === 'morphs' ? morphsQueue(world, SPECIES_IDS) : SPECIES_IDS.filter(matches)
+    noMorphs.hidden = filter !== 'morphs' || pool.length > 0
+    grid.classList.toggle('show-morphs', filter === 'morphs')
     const nodes: HTMLElement[] = []
-    for (const id of tools.apply(SPECIES_IDS.filter(matches), undefined, SPECIES_IDS.length)) {
+    for (const id of tools.apply(pool, undefined, SPECIES_IDS.length)) {
       const tile = tiles.get(id)
       if (tile) nodes.push(tile)
     }
     grid.replaceChildren(...nodes)
-    for (const k of ['all', 'biome', 'diet', 'rare'] as const) fBtns[k].classList.toggle('active', filter === k)
+    for (const k of ['all', 'biome', 'diet', 'rare', 'morphs'] as const) fBtns[k].classList.toggle('active', filter === k)
   }
   // Pulsar de nuevo Bioma o Dieta pasa al siguiente.
   function pick(f: AlbumFilter): void {
@@ -260,13 +278,23 @@ function defeatsBlock(id: SpeciesId, defeats: number, unlocked: boolean): HTMLDi
   return box
 }
 
-/** (22) Ficha paleontológica: periodo, longitud real, dieta, segundo dato y escala frente a una persona. */
-function morphsSeen(mask: number): number {
-  let n = 0
-  for (let m = mask & 15; m !== 0; m >>>= 1) n += m & 1
-  return n
+/** (L4·60) Diario de Mutaciones de una especie: muestras, lo que falta, adaptaciones y su huevo catalizado. */
+function morphsBlock(world: GameWorld, id: SpeciesId): HTMLElement {
+  const box = el('div', 'tb-col')
+  const row = el('div', 'tb-row tb-wrap')
+  row.append(morphPips(world, id))
+  if (commonPending(world, id) && world.park.enclosure(id)) {
+    const b = catalystEggButton(world, id)
+    b.update()
+    row.append(b.root)
+  }
+  box.append(row, el('div', 'tb-small tb-muted', morphsText(world, id)))
+  const regions = regionsText(world, id)
+  if (regions !== null) box.append(el('div', 'tb-small tb-good', regions))
+  return box
 }
 
+/** (22) Ficha paleontológica: periodo, longitud real, dieta, segundo dato y escala frente a una persona. */
 function paleoBlock(id: SpeciesId): HTMLElement {
   const [period, meters] = PALEO[id]
   const box = el('div', 'tb-col')
@@ -309,6 +337,22 @@ function traitsBlock(world: GameWorld, id: SpeciesId): HTMLElement {
     row.append(b)
   }
   box.append(row, el('div', 'tb-small tb-muted', t('ui.genome.hint')))
+  // (L4·53) Banco de Semillas: guardar estos rasgos o aplicar una combinación ya guardada.
+  const seeds = el('div', 'tb-row tb-wrap')
+  for (let slot = 0; slot < LAB.bankSlots; slot++) {
+    const set = world.lab.state.bank[slot]
+    if (set && world.canApplyBank(id)) {
+      const use = button(t('ui.bank.use', { n: slot + 1 }), () => world.applyBank(slot, id), 'seed')
+      use.title = traitList(set)
+      seeds.append(use)
+    }
+  }
+  if (used > 0) for (let slot = 0; slot < LAB.bankSlots; slot++) {
+    const save = button(t('ui.bank.save', { n: slot + 1 }), () => world.bankTraits(slot, id))
+    save.title = t('ui.bank.saveHint', { n: slot + 1 })
+    seeds.append(save)
+  }
+  if (seeds.childElementCount > 0) box.append(seeds)
   return box
 }
 
@@ -320,7 +364,7 @@ function lineageLine(world: GameWorld, id: SpeciesId): HTMLElement {
   return el('div', 'tb-small', e.gen > 1 ? t('ui.lineage.line', { g: e.gen, n: b, max: Math.round(LAB.lineageCap * 100) }) : t('ui.lineage.founders'))
 }
 
-/** (L3·16) Vitrina de las 12 inclusiones de ámbar y su bono acumulado. */
+/** (L3·16) Vitrina de las 20 inclusiones de ámbar (L4·59) y su bono acumulado. */
 function inclusionsBlock(world: GameWorld): HTMLElement {
   const lab = world.lab
   const n = lab.inclusionCount

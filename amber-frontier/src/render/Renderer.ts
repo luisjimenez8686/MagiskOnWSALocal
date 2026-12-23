@@ -30,7 +30,7 @@ import { LAB_EGG_X } from './park/LabHouse'
 import { setCrest } from './Crest'
 import { SceneFade } from './SceneFade'
 import { circleDepth, drawButtStar, drawFallingLeaves, drawRainOnBack, drawShelterDrips, WalkerPoseView } from './ParkScenes'
-import { drawAlphaHalo, drawAlphaMotes } from './AlphaAura'
+import { drawAlphaHalo, drawAlphaMotes, drawCrystalGlow, drawCrystalSparks } from './AlphaAura'
 import { EnemyStrike, StrikeBursts } from './EnemyStrike'
 import { ProjectilePool } from './ProjectilePool'
 import { ammoniteArt, curiousGlint, digArt, FLY, flyStrip, moodArt, nestArt, seaNestArt, seaTrackArt, trackArt } from './TrailArt'
@@ -316,7 +316,7 @@ export class Renderer {
       }
       this.park.layer(ctx, 1)
       this.park.drawDome(ctx)
-      this.park.drawIncubator(ctx, w.incubator)
+      this.park.drawIncubator(ctx, w.incubator, w.lab.resonating)
       if (weatherOn) {
         ctx.translate(cam, 0)
         this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
@@ -1100,7 +1100,7 @@ export class Renderer {
     for (const wk of w.park.walkers) {
       if (!w.park.isLive(wk)) continue
       // (16)(17) Morfo y dimorfismo: variante recoloreada (caché LRU, horneada una vez).
-      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true, wk.stage === 'alpha')
+      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true, wk.stage === 'alpha', wk.region)
       const diet = SPECIES[wk.species].diet
       const flyer = diet === 'flyer'
       const swimmer = diet === 'swimmer'
@@ -1131,6 +1131,8 @@ export class Renderer {
       const sink = Math.round(ParkSystem.sink(wk))
       bottom += sink
       const alpha = wk.stage === 'alpha'
+      const crystal = wk.morph === 'amber_crystal'
+      if (crystal) drawCrystalGlow(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, flyer || swimmer || sink > 0 ? -1 : bottom - 1, w.time)
       if (alpha) drawAlphaHalo(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, h, w.time, w.dayNight.phase === 'night')
       if (sink > 0) clipPool(ctx, wk.shoreX, wk.right - 5)
       const asleep = act === 'sleep' && !flyer
@@ -1141,7 +1143,7 @@ export class Renderer {
       const count = sheet.frames[anim] ?? 1
       const sx = (tick % count) * sheet.frameWidth
       const shakeX = act === 'shake' ? Math.round(Math.sin(w.time * 40) * 1.5) : 0
-      const duel = act === 'butt' && wk.pose === 'roar' ? variantStrike(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, alpha) : null
+      const duel = act === 'butt' && wk.pose === 'roar' ? variantStrike(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, alpha, wk.region) : null
       if (duel) view.butt(wk, duel, k)
       else if (act === 'circle') view.circle(wk)
       else view.plain(wk.x + shakeX)
@@ -1175,6 +1177,7 @@ export class Renderer {
         wadeRipples(ctx, wk.x, sheet.frameWidth * k * 0.36, w.time + wk.phase, act === 'dive')
       }
       if (alpha) drawAlphaMotes(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, h, w.time)
+      if (crystal) drawCrystalSparks(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, h, w.time)
       const top = bottom - h
       if (act === 'shake') {
         // Se sacude el agua de lluvia: gotas a los lados.
@@ -1200,7 +1203,7 @@ export class Renderer {
   private drawParkMarks(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     for (const wk of w.park.walkers) {
       if (!w.park.isLive(wk) || (!wk.fav && wk.bubble === 'none')) continue
-      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true, wk.stage === 'alpha')
+      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true, wk.stage === 'alpha', wk.region)
       const h = Math.round(sheet.frameHeight * growth(wk.stage, sheet.frameHeight))
       const diet = SPECIES[wk.species].diet
       const mid = diet === 'flyer' ? (wk.settle >= 1 ? wk.perchY - h / 2 : ParkSystem.flyY(wk, h)) : diet === 'swimmer' ? ParkSystem.swimY(wk, h) : GROUND_Y + 4 + ParkSystem.sink(wk) - h / 2

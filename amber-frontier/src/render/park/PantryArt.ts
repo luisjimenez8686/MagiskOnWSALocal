@@ -332,6 +332,50 @@ export class ParkSignals {
     ctx.globalCompositeOperation = 'source-over'
     ctx.globalAlpha = 1
   }
+
+  /**
+   * (L4·58) Resonancia Genética: ondas que salen del fanal y, alrededor de la incubadora, una doble hélice de luz que
+   * gira y sube. `ex, ey` es el huevo; `bx, by`, los pies del faro.
+   */
+  drawResonance(ctx: CanvasRenderingContext2D, ex: number, ey: number, bx: number, by: number, phase: DayPhase, time: number): void {
+    const dark = phase === 'night' || phase === 'dusk'
+    const g = this.halo('#5eead4', INDICATORS.beaconHalo)
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.globalAlpha = (dark ? 0.8 : 0.5) * (0.8 + 0.2 * Math.sin(time * 3))
+    ctx.drawImage(g, ex - (g.width >> 1), ey - (g.height >> 1))
+    ctx.globalCompositeOperation = 'source-over'
+    // Ondas: tres arcos que se abren desde el fanal y se apagan.
+    const ly = by - BEACON_H + LENS.y + (LENS.h >> 1)
+    ctx.strokeStyle = '#a7f3ea'
+    ctx.lineWidth = 1
+    for (let i = 0; i < 3; i++) {
+      const f = (time * 0.45 + i / 3) % 1
+      ctx.globalAlpha = (1 - f) * (dark ? 0.85 : 0.65)
+      ctx.beginPath()
+      ctx.ellipse(bx, ly, 5 + f * 24, 3 + f * 13, 0, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    // Hélice: dos hebras que suben; la de delante brilla más, y los peldaños las unen.
+    for (let i = 0; i < 13; i++) {
+      const y = Math.round(ey + 13 - i * 3)
+      const a = i * 0.55 + time * 2.2
+      const s = Math.sin(a)
+      const near = Math.cos(a)
+      const x = Math.round(s * 15)
+      ctx.globalAlpha = 0.28
+      if (i % 3 === 1) {
+        ctx.fillStyle = '#e0fffa'
+        ctx.fillRect(ex - Math.abs(x), y, Math.abs(x) * 2, 1)
+      }
+      ctx.globalAlpha = near > 0 ? 1 : 0.45
+      ctx.fillStyle = near > 0 ? '#5eead4' : '#2b9c90'
+      ctx.fillRect(ex + x, y, 2, 2)
+      ctx.globalAlpha = near > 0 ? 0.45 : 1
+      ctx.fillStyle = near > 0 ? '#b9791c' : '#fbbf24'
+      ctx.fillRect(ex - x, y, 2, 2)
+    }
+    ctx.globalAlpha = 1
+  }
 }
 
 /** Unidades a la vista: la última no desaparece hasta que se acaba del todo. */

@@ -1,7 +1,9 @@
 import { LAB } from '../config'
 import { asRec, posInt } from '../ExpeditionSystem'
+import { isSpeciesId, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../world/biomes'
+import { isTraitId, slotsFor, type TraitId } from './Genome'
 
 /**
  * (L3·9–16) Laboratorio Vivo: esqueletos fósiles, Ámbar Puro, Cámara Climática, Catalizador de Morfo,
@@ -22,10 +24,11 @@ export const SKELETON_BONUS: Readonly<Record<SkeletonId, SkeletonBonus>> = {
   triceratops: 'def', dimetrodon: 'hp', sarcosuchus: 'crit', gigantoraptor: 'hatch',
 }
 
-/** (16) Doce inclusiones de ámbar. */
+/** (16, L4·59) Veinte inclusiones de ámbar. El orden es estable (máscara de bits): añadir solo al final. */
 export const INCLUSION_IDS = [
   'scorpion', 'dragonfly', 'feather', 'fern', 'ammonite', 'spider',
   'beetle', 'gecko', 'orchid', 'seedpod', 'millipede', 'cricket',
+  'queen_ant', 'butterfly', 'iridescent_scale', 'cretaceous_flower', 'mite', 'moth', 'hatchling_tooth', 'quartz',
 ] as const
 export type InclusionId = (typeof INCLUSION_IDS)[number]
 
@@ -49,6 +52,15 @@ export interface LabState {
   sample: SampleKind | null
   sampleLeft: number
   boostLeft: number
+  /** (L4·52) La Cámara sigue sola al huevo (Paleontóloga Nv. 15); sintonizarla a mano lo apaga. */
+  chamberAuto: boolean
+  /** (L4·53) Banco de Semillas: combinaciones de rasgos guardadas (null = hueco libre). */
+  bank: (TraitId[] | null)[]
+  /** (L4·57) Relevo automático de huevos y especie marcada como objetivo. */
+  autoEgg: boolean
+  target: SpeciesId | null
+  /** (L4·58) Segundos que quedan de Resonancia Genética. */
+  resonanceLeft: number
 }
 
 export function newLabState(): LabState {
@@ -56,6 +68,7 @@ export function newLabState(): LabState {
     skeletons: { trex: 0, mosasaurus: 0, argentinosaurus: 0, quetzalcoatlus: 0, spinosaurus: 0, yutyrannus: 0, triceratops: 0, dimetrodon: 0, sarcosuchus: 0, gigantoraptor: 0 },
     inclusions: 0, pureAmber: 0, autoRefine: false, catalystNext: false, chamber: null,
     sampleTimer: 0, sample: null, sampleLeft: 0, boostLeft: 0,
+    chamberAuto: true, bank: Array.from({ length: LAB.bankSlots }, () => null), autoEgg: false, target: null, resonanceLeft: 0,
   }
 }
 
@@ -125,7 +138,7 @@ export class LabSystem {
     return bitCount(this.state.inclusions)
   }
 
-  /** Inclusión nueva al azar, o null si ya están las 12. */
+  /** Inclusión nueva al azar, o null si ya están todas. */
   dropInclusion(): InclusionId | null {
     const missing = INCLUSION_IDS.length - this.inclusionCount
     if (missing <= 0) return null
@@ -163,6 +176,7 @@ export class LabSystem {
   second(active: boolean): 'ready' | 'auto' | null {
     const s = this.state
     if (s.boostLeft > 0) s.boostLeft--
+    if (s.resonanceLeft > 0) s.resonanceLeft--
     if (s.sample !== null) {
       s.sampleLeft--
       if (s.sampleLeft > 0) return null
@@ -185,6 +199,29 @@ export class LabSystem {
     s.sample = null
     s.sampleLeft = 0
     s.boostLeft = LAB.sampleBoostSeconds
+    return true
+  }
+
+  // ------------------------------------------------------------ (L4·58) Resonancia Genética
+
+  get resonating(): boolean {
+    return this.state.resonanceLeft > 0
+  }
+
+  /** Sobrecarga el laboratorio; repetirla suma tiempo hasta el tope. */
+  resonate(): boolean {
+    const s = this.state
+    if (s.resonanceLeft >= LAB.resonanceMax || !this.spendAmber(LAB.resonanceCost)) return false
+    s.resonanceLeft = Math.min(LAB.resonanceMax, s.resonanceLeft + LAB.resonanceSeconds)
+    return true
+  }
+
+  // ------------------------------------------------------------ (L4·53) Banco de Semillas
+
+  /** Guarda una combinación en un hueco (vacía o fuera de rango, no hace nada). */
+  store(slot: number, traits: readonly TraitId[]): boolean {
+    if (slot < 0 || slot >= LAB.bankSlots || traits.length === 0) return false
+    this.state.bank[slot] = traits.slice(0, slotsFor(100))
     return true
   }
 
@@ -213,5 +250,18 @@ export function parseLab(v: unknown): LabState {
   base.sample = typeof sample === 'string' && (SAMPLE_KINDS as readonly string[]).includes(sample) ? (sample as SampleKind) : null
   base.sampleLeft = base.sample ? posInt(o['sampleLeft'], LAB.sampleWait, 1, LAB.sampleWait) : 0
   base.boostLeft = posInt(o['boostLeft'], 0, 0, LAB.sampleBoostSeconds)
+  // L4·52–58: las partidas anteriores empiezan con la sintonía automática y el banco vacío.
+  base.chamberAuto = o['chamberAuto'] !== false
+  base.autoEgg = o['autoEgg'] === true
+  base.target = isSpeciesId(o['target']) ? o['target'] : null
+  base.resonanceLeft = posInt(o['resonanceLeft'], 0, 0, LAB.resonanceMax)
+  const bank = Array.isArray(o['bank']) ? o['bank'] : []
+  for (let i = 0; i < LAB.bankSlots; i++) {
+    const raw: unknown = bank[i]
+    if (!Array.isArray(raw)) continue
+    const list: TraitId[] = []
+    for (const x of raw) if (isTraitId(x) && !list.includes(x) && list.length < slotsFor(100)) list.push(x)
+    if (list.length > 0) base.bank[i] = list
+  }
   return base
 }

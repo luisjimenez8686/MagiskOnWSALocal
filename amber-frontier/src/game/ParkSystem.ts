@@ -1,8 +1,9 @@
 import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
 import { AMPHIBIAN, BREEDING, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUPPLIES, VISITORS } from './config'
-import { SPECIAL_MORPHS, type GenomeSystem, type MorphId } from './sanctuary/Genome'
+import { REGION_IDS, SPECIAL_MORPHS, type GenomeSystem, type MorphId, type RegionId, type TraitId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
-import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, type SpeciesId } from './speciesCatalog'
+import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, vocalFamily, type SpeciesId } from './speciesCatalog'
+import type { BiomeId } from './world/biomes'
 import { buildMap, kindOf, ParkCamera, type Landmark, type Plot } from './park/ParkMap'
 import { randRange, type Rng } from './types'
 
@@ -23,8 +24,9 @@ export interface EnclosureState {
   egg: number
   babies: number
   babyAge: number
-  /** (16) Individuos con morfo especial: [albino, melanístico, ámbar dorado, emplumado]. */
+  /** (16) Individuos con cada morfo especial, en el orden de SPECIAL_MORPHS; y (L4·52) con cada adaptación (REGION_IDS). */
   morphs: number[]
+  regions: number[]
   /** (F3·29) Hábitat elegido para el recinto; el preferido de la especie da +15 de bienestar. */
   habitat: HabitatId
   /** (L2·36) Enriquecimiento instalado (comedero, alimentador, percha térmica o tronco rascador). */
@@ -108,6 +110,8 @@ export interface ParkWalker {
   baby: boolean
   stage: GrowthStage
   morph: MorphId
+  /** (L4·52) Marca de la isla con cuyo clima se incubó. */
+  region: RegionId | null
   /** (17) Dimorfismo sutil y (variación) patrón 0/1. */
   female: boolean
   /** (L2·12) patternSeed 0–3: variación sutil por individuo (caché LRU de variantes). */
@@ -210,7 +214,7 @@ export function newParkState(): ParkState {
 }
 
 function newEnclosure(rare: boolean, habitat: HabitatId): EnclosureState {
-  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: [0, 0, 0, 0], habitat, enrich: false, gen: 1 }
+  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: SPECIAL_MORPHS.map(() => 0), regions: REGION_IDS.map(() => 0), habitat, enrich: false, gen: 1 }
 }
 
 export function fenceUpgradeCost(fence: number): number {
@@ -406,7 +410,7 @@ export class ParkSystem {
    * Llega un dinosaurio (rescatado o incubado). Crea el recinto si no existía. Los nacidos en la
    * incubadora llegan como cría (`hatchling`); los rescates, como adultos.
    */
-  addDino(id: SpeciesId, rare: boolean, morph: MorphId = 'normal', baby = false): void {
+  addDino(id: SpeciesId, rare: boolean, morph: MorphId = 'normal', baby = false, region: RegionId | null = null): void {
     let e = this.state.enclosures[id]
     if (e) {
       e.count++
@@ -418,6 +422,7 @@ export class ParkSystem {
     }
     const mi = SPECIAL_MORPHS.indexOf(morph)
     if (mi >= 0) e.morphs[mi] = (e.morphs[mi] ?? 0) + 1
+    if (region) e.regions[REGION_IDS.indexOf(region)] = (e.regions[REGION_IDS.indexOf(region)] ?? 0) + 1
     if (baby) {
       e.babies++
       e.babyAge = 0
@@ -429,6 +434,28 @@ export class ParkSystem {
   static morphCount(e: EnclosureState): number {
     let n = 0
     for (const v of e.morphs) n += v
+    return n
+  }
+
+  /** (16, L4·51–52) Atractivo extra de los morfos (el mítico vale más) y de las adaptaciones regionales. */
+  static oddityAppeal(e: EnclosureState): number {
+    let n = 0
+    for (let i = 0; i < e.morphs.length; i++) n += (e.morphs[i] ?? 0) * (SPECIAL_MORPHS[i] === 'amber_crystal' ? MORPHS.crystalAppeal : MORPHS.appeal)
+    for (const r of e.regions) n += r * MORPHS.regionAppeal
+    return n
+  }
+
+  /** (L4·54) Especies del Parque con un rasgo (las de una isla o de una familia, si se pide). */
+  traitCount(trait: TraitId, biome: BiomeId | null = null, family: ReturnType<typeof vocalFamily> | null = null): number {
+    const g = this.genome
+    if (!g) return 0
+    let n = 0
+    for (const id of SPECIES_IDS) {
+      if (!this.state.enclosures[id] || !g.has(id, trait)) continue
+      if (biome !== null && SPECIES[id].biome !== biome) continue
+      if (family !== null && vocalFamily(id) !== family) continue
+      n++
+    }
     return n
   }
 
@@ -481,6 +508,8 @@ export class ParkSystem {
     const fenceK = g && g.has(id, 'resilient') ? 1 - GENOME.resilient : 1
     if (e.fence < def.fenceReq) w -= PARK.underFencePenalty * (def.fenceReq - e.fence) * fenceK
     if (g && g.has(id, 'social') && e.count >= 2) w += GENOME.social
+    // (L4·54) Anfibio: con lluvia, está en su elemento.
+    if (g && this.raining && g.has(id, 'amphibian')) w += LAB.amphibianWelfare
     // (L2·32) Bono de Manada (compensa el hacinamiento) y (L2·36) enriquecimiento.
     if (this.isHerd(id)) w += SOCIAL.herdWelfare
     if (e.enrich) w += ENRICH.welfare
@@ -621,7 +650,7 @@ export class ParkSystem {
     const babies = e.babies > 0 ? 1 + BREEDING.babyAppeal : 1
     // (15, 16, 18) Alfa, morfos y genoma.
     const alpha = this.hasAlpha(id) ? 1 + GROWTH.alphaAppeal : 1
-    const morphs = 1 + MORPHS.appeal * ParkSystem.morphCount(e)
+    const morphs = 1 + ParkSystem.oddityAppeal(e)
     const g = this.genome
     const gene = g ? (1 + (g.purity(id) >= 75 ? GENOME.appealAt75 : 0) + (g.has(id, 'bright') ? GENOME.brightAppeal : 0)) : 1
     // (L3·10/14) Bioluminiscente de noche y linaje por generaciones.
@@ -992,6 +1021,8 @@ export class ParkSystem {
       // Morfos repartidos entre los paseantes adultos (los raros de color van primero).
       let morphIdx = 0
       let morphLeft = e.morphs[0] ?? 0
+      // (L4·52) Las adaptaciones se reparten desde el último adulto: así no se tapan con los morfos.
+      const regional = Math.min(nAdults, e.regions.reduce((a, b) => a + b, 0))
       for (let i = 0; i < shown; i++) {
         const baby = i >= nAdults
         while (morphIdx < SPECIAL_MORPHS.length && morphLeft <= 0) {
@@ -1003,6 +1034,7 @@ export class ParkSystem {
           morph = SPECIAL_MORPHS[morphIdx] ?? 'normal'
           morphLeft--
         }
+        const region = baby ? null : regionAt(e, nAdults - 1 - i, regional)
         const maxX = Math.max(z.min + 1, z.max)
         const old = from >= 0 ? before[from + i] : undefined
         const same = old !== undefined && old.species === id
@@ -1014,6 +1046,7 @@ export class ParkSystem {
           baby,
           stage: baby ? babyStage : alpha && i === 0 ? 'alpha' : 'adult',
           morph,
+          region,
           female: i % 2 === 1,
           patternSeed: (i * 3 + seedBase) & 3,
           fav: i === 0 && this.state.favorite === id,
@@ -1707,7 +1740,8 @@ export class ParkSystem {
   private rollProfile(): VisitorProfile {
     const w = VISITORS.weight
     // (L3·17) Cada esqueleto del Museo atrae más VIPs.
-    const vip = w.vip + this.museum * SANCTUARY.museumVipWeightPerSkeleton
+    // (L4·54) Y cada especie Majestuosa, más todavía.
+    const vip = (w.vip + this.museum * SANCTUARY.museumVipWeightPerSkeleton) * (1 + Math.min(LAB.majesticCap, this.traitCount('majestic') * LAB.majesticVip))
     let r = this.rng() * (w.family + w.photographer + w.scientist + vip)
     if ((r -= w.family) < 0) return 'family'
     if ((r -= w.photographer) < 0) return 'photographer'
@@ -1728,6 +1762,17 @@ export class ParkSystem {
   }
 }
 
+/** Adaptación del adulto número `k` contando desde el último (null si ya se han repartido todas). */
+function regionAt(e: EnclosureState, k: number, total: number): RegionId | null {
+  if (k < 0 || k >= total) return null
+  let left = k
+  for (let i = 0; i < REGION_IDS.length; i++) {
+    left -= e.regions[i] ?? 0
+    if (left < 0) return REGION_IDS[i] ?? null
+  }
+  return null
+}
+
 export function parsePark(v: unknown): ParkState {
   const base = newParkState()
   const o = asRec(v)
@@ -1744,6 +1789,9 @@ export function parsePark(v: unknown): ParkState {
     const mraw = Array.isArray(e['morphs']) ? e['morphs'] : []
     // v3: morfos (las partidas anteriores empiezan sin morfos).
     const morphs = SPECIAL_MORPHS.map((_, i) => posInt(mraw[i], 0, 0, count))
+    // L4·52: adaptaciones regionales (las partidas anteriores empiezan sin ellas).
+    const rraw = Array.isArray(e['regions']) ? e['regions'] : []
+    const regions = REGION_IDS.map((_, i) => posInt(rraw[i], 0, 0, count))
     base.enclosures[k] = {
       welfare: typeof e['welfare'] === 'number' && Number.isFinite(e['welfare']) ? Math.min(100, Math.max(0, e['welfare'])) : 70,
       fence: posInt(e['fence'], 1, 1, PARK.maxFence),
@@ -1755,6 +1803,7 @@ export function parsePark(v: unknown): ParkState {
       babies,
       babyAge: babies > 0 ? num(e['babyAge'], 0, 0, BREEDING.growAfter) : 0,
       morphs,
+      regions,
       // v4: hábitats (las partidas anteriores empiezan en llanura).
       habitat: isHabitat(e['habitat']) ? e['habitat'] : SPECIES[k].diet === 'swimmer' ? 'water' : 'plains',
       // L2: enriquecimiento (las partidas anteriores empiezan sin él).

@@ -49,6 +49,12 @@ export const STEAM_ACHIEVEMENTS: Readonly<Record<string, string>> = {
   focus_25h: 'ACH_FOCUS_25H',
   visitor_services: 'ACH_VISITOR_SERVICES',
   morphs_10: 'ACH_MORPHS_10',
+  // (L4·51–59)
+  crystal_first: 'ACH_CRYSTAL_AMBER',
+  regional_5: 'ACH_REGIONAL_5',
+  clade_first: 'ACH_FIRST_CLADE',
+  clades_all: 'ACH_TREE_OF_LIFE',
+  inclusions_all: 'ACH_AMBER_CABINET',
 }
 
 export function steamApiName(achievementId: string): string | null {

@@ -1,7 +1,7 @@
 // (L3·49) Pruebas sin DOM: `npm run test:sim`. Empaqueta la lógica pura con Vite y la ejecuta en Node.
 //   1. migración de guardados v1 → versión actual   2. rechazo de partidas ajenas (Taskbar Hero) o rotas
 //   3. simulación acelerada de 12 h sin NaN ni desbordamientos   4. 0 emojis en la interfaz
-//   5. 0 fugas de DOM en src/game/   6. Steamworks: 45 logros únicos y estadísticas válidas
+//   5. 0 fugas de DOM en src/game/   6. Steamworks: 50 logros únicos y estadísticas válidas
 //   7. lógica de la Fase 6 (búsqueda, vista previa, marcos, música)
 //   8. textos con clave numérica o de catálogo: las que TypeScript no puede comprobar
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -36,7 +36,7 @@ const MODULES = [
   'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/Livery', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
-  'src/game/park/SafariSystem',
+  'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -217,8 +217,8 @@ section('5. Lógica sin DOM')
 section('6. Steamworks')
 {
   const names = m.ACHIEVEMENT_IDS.map((id) => m.steamApiName(id))
-  check('45 logros', m.ACHIEVEMENT_IDS.length === 45, String(m.ACHIEVEMENT_IDS.length))
-  check('nombres de API únicos y válidos', new Set(names).size === 45 && names.every((n) => typeof n === 'string' && m.STEAM_API_NAME_RE.test(n)), names.filter((n, i) => names.indexOf(n) !== i).join(', '))
+  check('50 logros', m.ACHIEVEMENT_IDS.length === 50, String(m.ACHIEVEMENT_IDS.length))
+  check('nombres de API únicos y válidos', new Set(names).size === 50 && names.every((n) => typeof n === 'string' && m.STEAM_API_NAME_RE.test(n)), names.filter((n, i) => names.indexOf(n) !== i).join(', '))
   const w = newWorld()
   const v = m.steamStatValues(w.stats)
   check('estadísticas enteras de 32 bits', Object.keys(v).length === m.STEAM_STAT_NAMES.length && Object.entries(v).every(([k, n]) => m.STEAM_API_NAME_RE.test(k) && Number.isInteger(n) && n >= 0))
@@ -1268,6 +1268,239 @@ section('Escenas entre dinosaurios: topes, cobijo bajo la lluvia, comedero y vue
   }
 }
 
+// ---------------------------------------------------------------- L4·51–60 genética de vanguardia
+section('Genética de vanguardia: morfo mítico, adaptaciones, Banco de Semillas, rasgos, cladograma y relevo')
+{
+  const { LAB, MORPHS, SPECIES, SPECIES_IDS, SPECIAL_MORPHS, REGION_IDS, ParkSystem, CLADE_IDS, CLADE_SPECIES, CLADE_BONUS } = m
+  const CRYSTAL = SPECIAL_MORPHS.indexOf('amber_crystal')
+  /** Mundo con las especies pedidas en el Parque, ADN de sobra y un azar a medida. */
+  const lab = (ids, rng = rngOf(3)) => {
+    const w = new GameWorld({ rng, hourNow: () => 12 })
+    w.skipOnboarding()
+    for (const id of ids) {
+      w.park.addDino(id, false)
+      w.album.state.entries[id].seen = true
+      w.incubator.state.dna[id] = 500
+    }
+    return w
+  }
+  const egg = (w, id, extra = {}) => {
+    w.incubator.state.queue.length = 0
+    w.prepareEgg(id)
+    Object.assign(w.incubator.current, extra)
+    return w.incubator.current
+  }
+  const hatch = (w) => w.handleIncubator(w.incubator.boost(1.01))
+
+  // (51) Morfo mítico.
+  {
+    let secured = 0
+    const N = 20000
+    const inc = lab(['trex']).incubator
+    inc.rng = rngOf(11)
+    for (let i = 0; i < N; i++) {
+      inc.state.queue.length = 0
+      inc.state.dna.trex = 500
+      inc.prepare('trex', false)
+      if (inc.pomodoroCompleted().some((o) => o.type === 'crystalSecured')) secured++
+    }
+    check('el Ámbar Cristalino sale en torno al 1 % de los Pomodoros', secured > N * 0.006 && secured < N * 0.014, `${secured}/${N}`)
+    const w = lab(['trex'])
+    egg(w, 'trex')
+    check('sin Ámbar Puro no hay Catalizador Supremo', !w.canSupreme && !w.supremeCatalyst())
+    w.lab.state.pureAmber = LAB.supremeAmber
+    check('el Catalizador Supremo cuesta su Ámbar y asegura el mítico', w.supremeCatalyst() && w.lab.state.pureAmber === 0 && w.incubator.current.crystal && !w.canSupreme)
+    hatch(w)
+    const e = w.park.enclosure('trex')
+    check('nace con el morfo mítico y queda sellado en el Álbum', e.morphs[CRYSTAL] === 1 && w.album.crystalCount === 1)
+    check('el mítico da +50 % de atractivo', near4(ParkSystem.oddityAppeal(e), MORPHS.crystalAppeal))
+    let common = true
+    const x = lab(['trex'], rngOf(5))
+    for (let i = 0; i < 400; i++) common &&= m.MORPH_IDS.indexOf(x.rollMorph('trex', i % 2 === 0, true)) < 5
+    check('la tirada normal nunca da el mítico', common)
+  }
+
+  // (52) Adaptaciones regionales.
+  {
+    check('Meseta → Pelaje Polar, Picos → Escama Basáltica, Laguna y Sima → Tinte Bioluminiscente',
+      m.regionFor('trex', 'frost_plateau') === 'polar' && m.regionFor('trex', 'ash_peaks') === 'basalt' && m.regionFor('trex', 'coral_lagoon') === 'luminous' && m.regionFor('trex', 'geothermal_rift') === 'luminous')
+    check('ni en su propia isla ni sin sintonizar', m.regionFor('trex', SPECIES.trex.biome) === null && m.regionFor('trex', null) === null && SPECIES_IDS.every((id) => m.regionFor(id, SPECIES[id].biome) === null))
+    const w = lab(['triceratops'], rngOf(21))
+    let n = 0
+    const N = 1500
+    w.setChamber('frost_plateau')
+    for (let i = 0; i < N; i++) {
+      egg(w, 'triceratops')
+      w.incubator.state.dna.triceratops = 500
+      const before = w.park.enclosure('triceratops').regions[0]
+      hatch(w)
+      n += w.park.enclosure('triceratops').regions[0] - before
+    }
+    check('en torno al 15 % de los huevos con clima ajeno', n > N * 0.115 && n < N * 0.185, `${n}/${N}`)
+    check('la adaptación se sella en el Álbum', w.album.state.entries.triceratops.regions === 1 && w.album.regionalCount === 1)
+    const z = lab(['stegosaurus'])
+    z.park.addDino('stegosaurus', false, 'normal', false, 'basalt')
+    check('cada una da +10 % de atractivo', near4(ParkSystem.oddityAppeal(z.park.enclosure('stegosaurus')), MORPHS.regionAppeal))
+    z.setMode('park')
+    z.update(0.05)
+    const walkers = z.park.walkers.filter((k) => k.species === 'stegosaurus')
+    check('un solo animal lleva la marca', walkers.filter((k) => k.region === 'basalt').length === 1 && walkers.length === 2)
+  }
+
+  // (53) Banco de Semillas.
+  {
+    const w = lab(['trex', 'triceratops', 'stegosaurus'])
+    const g = w.genome
+    for (const id of ['trex', 'triceratops']) g.state[id].purity = 100
+    g.state.stegosaurus.purity = 80
+    for (const tr of ['poise', 'majestic', 'quickhatch']) w.toggleTrait('trex', tr)
+    check('guarda la combinación de una especie', w.bankTraits(0, 'trex') && w.lab.state.bank[0].length === 3)
+    check('no guarda combinaciones vacías ni fuera de los 3 huecos', !w.bankTraits(1, 'triceratops') && !w.bankTraits(3, 'trex') && !w.bankTraits(-1, 'trex'))
+    check('solo se ofrece a quien tiene el genoma completo y sin rasgos', w.bankTargets([]).join() === 'triceratops')
+    check('se aplica de un clic', w.applyBank(0, 'triceratops') && g.state.triceratops.traits.join() === 'poise,majestic,quickhatch')
+    check('nunca por debajo del 100 % de genoma', !w.applyBank(0, 'stegosaurus') && g.state.stegosaurus.traits.length === 0)
+    g.state.trex.traits.length = 0
+    check('la copia guardada es independiente de la especie', w.lab.state.bank[0].length === 3)
+    w.clearBank(0)
+    check('se puede vaciar', w.lab.state.bank[0] === null)
+  }
+
+  // (54) Rasgos nuevos.
+  {
+    const w = lab(['trex', 'triceratops'])
+    const g = w.genome
+    for (const id of ['trex', 'triceratops']) g.state[id].purity = 100
+    const t0 = w.incubator.eggTime('trex')
+    w.toggleTrait('trex', 'quickhatch')
+    check('Incubación Rápida: −10 % solo en su especie', near4(w.incubator.eggTime('trex'), t0 * 0.9) && w.incubator.eggTime('triceratops') === m.eggSeconds('triceratops'))
+    const p0 = w.expedition.poise('trex')
+    w.toggleTrait('trex', 'poise')
+    check('Aplomo: −15 % de daño de los Jefes de su familia y de nadie más', p0 === 0 && near4(w.expedition.poise('trex'), LAB.poise) && w.expedition.poise('triceratops') === 0)
+    w.toggleTrait('triceratops', 'amphibian')
+    check('todos los rasgos nuevos tienen su recuento', w.park.traitCount('amphibian') === 1 && w.park.traitCount('majestic') === 0)
+    const all = lab(SPECIES_IDS)
+    for (const id of SPECIES_IDS) {
+      all.genome.state[id].purity = 100
+      all.genome.apply(id, ['poise', 'majestic', 'livingfossil'])
+    }
+    check('sus topes aguantan con las 108 especies', SPECIES_IDS.every((id) => all.expedition.poise(id) <= LAB.poiseCap + 1e-9))
+  }
+
+  // (55) Cladograma.
+  {
+    const all = CLADE_IDS.flatMap((id) => CLADE_SPECIES[id])
+    check('8 ramas con las 108 especies, cada una en una sola', CLADE_IDS.length === 8 && all.length === SPECIES_IDS.length && new Set(all).size === all.length && CLADE_IDS.every((id) => CLADE_SPECIES[id].length >= 4), CLADE_IDS.map((id) => `${id} ${CLADE_SPECIES[id].length}`).join(', '))
+    check('cada rama da un bono distinto', new Set(CLADE_IDS.map((id) => CLADE_BONUS[id])).size === 8)
+    const c = new m.Cladogram()
+    const known = new Set()
+    const read = () => c.refresh((id) => known.has(id))
+    const list = CLADE_SPECIES.theropod
+    const half = Math.ceil(list.length / 2)
+    list.slice(0, half - 1).forEach((id) => known.add(id))
+    const a = read()
+    known.add(list[half - 1])
+    const b = read()
+    const f1 = c.fx.atk
+    list.forEach((id) => known.add(id))
+    const d = read()
+    check('bono a la mitad y doble al completarla', a === null && b === 'theropod' && near4(f1, m.CLADE.step.atk) && d === 'theropod' && near4(c.fx.atk, m.CLADE.step.atk * 2) && read() === null)
+    const w = lab(CLADE_SPECIES.ceratopsian)
+    w.update(1.1)
+    const told = w.toasts.items.length
+    const z = parseSaveText(saveText(w))
+    check('una partida que ya lo tenía no lo anuncia al cargar', z !== null && told >= 0 && (() => {
+      const y = newWorld()
+      y.load(z, NOW)
+      const n = y.toasts.items.length
+      y.update(1.1)
+      return y.cladogram.tier('ceratopsian') === 2 && !y.toasts.items.slice(n).some((o) => o.title.includes(m.tIn('es', 'clade.ceratopsian')))
+    })())
+  }
+
+  // (57) Relevo automático.
+  {
+    const w = lab(['trex', 'triceratops', 'stegosaurus'])
+    w.genome.state.trex.purity = 60
+    w.genome.state.triceratops.purity = 10
+    w.genome.state.stegosaurus.purity = 90
+    w.labSecond()
+    check('apagado por defecto', w.incubator.current === null)
+    w.setAutoEgg(true)
+    check('elige la especie con menos genoma', w.nextAutoEgg() === 'triceratops')
+    w.setEggTarget('stegosaurus')
+    check('el objetivo del jugador manda', w.nextAutoEgg() === 'stegosaurus')
+    w.incubator.state.dna.stegosaurus = 0
+    check('sin ADN para el objetivo, sigue con las demás', w.nextAutoEgg() === 'triceratops')
+    w.labSecond()
+    check('prepara el huevo al vaciarse la incubadora', w.incubator.current?.species === 'triceratops' && w.incubator.state.queue.length === 1)
+    w.labSecond()
+    check('no encadena huevos mientras haya uno', w.incubator.state.queue.length === 1)
+    w.setEggTarget('stegosaurus')
+    check('marcarlo otra vez lo quita', w.lab.state.target === null)
+    const full = lab(['trex'])
+    full.park.enclosure('trex').count = LAB.autoEggMax
+    check('no abarrota los recintos sin que se pida', full.nextAutoEgg() === null && (full.setEggTarget('trex'), full.nextAutoEgg() === 'trex'))
+  }
+
+  // (58) Resonancia Genética.
+  {
+    const w = lab(['trex'])
+    const p0 = w.morphChance('trex')
+    check('sin Ámbar Puro no arranca', !w.startResonance() && !w.lab.resonating)
+    w.lab.state.pureAmber = LAB.resonanceCost * 10
+    check('cuesta 3 de Ámbar Puro y dura 15 min', w.startResonance() && w.lab.state.pureAmber === LAB.resonanceCost * 9 && w.lab.state.resonanceLeft === 900 && LAB.resonanceCost === 3)
+    check('+15 puntos de morfo al eclosionar, no en los rescates', near4(w.morphChance('trex'), p0 + 0.15) && near4(w.morphChance('trex', false, false), p0))
+    for (let i = 0; i < 8; i++) w.startResonance()
+    check('se puede alargar hasta una hora', w.lab.state.resonanceLeft === LAB.resonanceMax && w.lab.state.resonanceLeft <= 3600)
+    for (let i = 0; i < 3600; i++) w.lab.second(false)
+    check('se apaga sola', !w.lab.resonating && near4(w.morphChance('trex'), p0))
+  }
+
+  // (59) Inclusiones y (60) Diario de Mutaciones.
+  {
+    check('20 inclusiones y las 12 de antes en su sitio', m.INCLUSION_IDS.length === 20 && m.INCLUSION_IDS.slice(0, 12).join() === 'scorpion,dragonfly,feather,fern,ammonite,spider,beetle,gecko,orchid,seedpod,millipede,cricket')
+    const w = lab(['trex'])
+    const e = w.album.state.entries.trex
+    e.morphs = 0b0111
+    w.lab.state.pureAmber = LAB.catalystAmber
+    check('le faltan dos: cuenta 3 de 5 y sigue pendiente', w.album.morphCount('trex') === 3 && w.album.morphsPending('trex'))
+    check('el huevo catalizado se prepara y se paga de un clic', w.catalystEgg('trex') && w.incubator.current.catalyst && w.lab.state.pureAmber === 0)
+    check('con qué pagarlo o nada', !w.catalystEgg('trex') && w.incubator.state.queue.length === 1)
+    let only = true
+    for (let i = 0; i < 300; i++) {
+      const k = w.rollMorph('trex', true, true)
+      only &&= k === 'normal' || k === SPECIAL_MORPHS[3]
+    }
+    check('el catalizado solo da el común que falta', only)
+    e.morphs = 0b11111
+    check('con los 5 deja de estar pendiente', !w.album.morphsPending('trex'))
+  }
+
+  // Guardado: ida y vuelta, partidas de antes y datos rotos.
+  {
+    const w = lab(['trex', 'triceratops'])
+    w.genome.state.trex.purity = 100
+    w.toggleTrait('trex', 'alpinist')
+    w.bankTraits(2, 'trex')
+    w.setAutoEgg(true)
+    w.setEggTarget('trex')
+    w.lab.state.pureAmber = 40
+    w.startResonance()
+    egg(w, 'trex')
+    w.supremeCatalyst()
+    w.park.addDino('trex', false, 'amber_crystal', false, 'polar')
+    w.album.region('trex', 2)
+    const y = newWorld()
+    y.load(parseSaveText(saveText(w)), NOW)
+    const s = y.lab.state
+    check('todo lo nuevo va y vuelve en el guardado', s.bank[2]?.join() === 'alpinist' && s.autoEgg && s.target === 'trex' && s.resonanceLeft > 0 && y.incubator.current?.crystal === true && y.park.enclosure('trex').morphs[CRYSTAL] === 1 && y.park.enclosure('trex').regions[0] === 1 && y.album.state.entries.trex.regions === 4)
+    const old = m.parseLab({ chamber: 'fern_valley', pureAmber: 2, inclusions: 0xfff })
+    check('una partida anterior estrena el laboratorio con valores sanos', old.bank.length === 3 && old.bank.every((b) => b === null) && !old.autoEgg && old.target === null && old.resonanceLeft === 0 && old.chamberAuto === true)
+    const bad = m.parseLab({ bank: ['x', [1, 'poise', 'poise', 'nada', 'glow', 'silent', 'pack'], { a: 1 }, ['glow']], autoEgg: 'sí', target: 'dragon', resonanceLeft: 1e12, chamberAuto: 3 })
+    check('datos rotos: se limpian sin lanzar', bad.bank.length === 3 && bad.bank[0] === null && bad.bank[1].length <= 3 && new Set(bad.bank[1]).size === bad.bank[1].length && bad.target === null && bad.resonanceLeft <= LAB.resonanceMax)
+  }
+}
+
 // ---------------------------------------------------------------- 8. textos dinámicos
 section('8. Textos con clave numérica o de catálogo (5 idiomas)')
 {
@@ -1294,6 +1527,9 @@ section('8. Textos con clave numérica o de catálogo (5 idiomas)')
     'insumos': ['darts', 'lure', 'extraction', 'battery', 'repair'].flatMap((k) => [`ui.supplies.${k}`, `ui.supplies.${k}.hint`]),
     'esqueletos': m.SKELETON_IDS.map((k) => `skeleton.bonus.${m.SKELETON_BONUS[k]}`),
     'pinturas y emblema': [...m.PAINT_IDS.flatMap((k) => [`paint.${k}`, `paint.${k}.text`, `paint.need.${k}`]), ...m.SHIELD_IDS.map((k) => `crest.shield.${k}`), ...m.CREST_ICONS.map((k) => `crest.icon.${k}`), ...m.CREST_COLORS.map((_, i) => `crest.color.${i}`)],
+    'morfos, adaptaciones y rasgos': [...m.MORPH_IDS.map((k) => `morph.${k}`), ...m.REGION_IDS.map((k) => `region.${k}.name`), ...m.TRAIT_IDS.flatMap((k) => [`trait.${k}.name`, `trait.${k}.text`])],
+    'inclusiones': m.INCLUSION_IDS.flatMap((k) => [`inclusion.${k}`, `inclusion.${k}.text`]),
+    'cladograma': m.CLADE_IDS.flatMap((k) => [`clade.${k}`, `clade.fx.${m.CLADE_BONUS[k]}`]),
     'marcos y pegatinas': [...m.PHOTO_FRAME_IDS.flatMap((k) => [`photo.frame.${k}`, `photo.need.${k}`]), ...m.PHOTO_STICKERS.map((k) => `photo.sticker.${k}`)],
   }
   for (const [name, keys] of Object.entries(families)) {

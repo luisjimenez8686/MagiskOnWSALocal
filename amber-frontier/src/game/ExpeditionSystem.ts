@@ -1473,9 +1473,12 @@ export class ExpeditionSystem {
     this.twinT -= dt
     if (this.twinT > 0) return
     this.twinT += COMBAT.enemyAttackEvery
-    const d = this.squad.takeHit(this.event.atk * DUO.support, true)
+    const d = this.squad.takeHit(this.event.atk * DUO.support * (1 - this.poise(this.event.species)), true)
     this.out.push({ type: 'hit', amount: Math.round(d), crit: false, x: this.teamFrontX, onSquad: true, effect: 0 })
   }
+
+  /** (L4·54) Fracción de daño que quita el rasgo Aplomo contra un Jefe de esa especie (la fija GameWorld). */
+  poise: (id: SpeciesId) => number = () => 0
 
   /** (L4·3) Un golpe contra el escuadrón: si está desorientado, puede fallar. */
   private strike(e: TrailEvent, raw: number, crit: boolean): void {
@@ -1488,7 +1491,7 @@ export class ExpeditionSystem {
       this.out.push({ type: 'miss', x: Math.round(e.x) })
       return
     }
-    const d = this.squad.takeHit(raw, e.boss)
+    const d = this.squad.takeHit(e.boss ? raw * (1 - this.poise(e.species)) : raw, e.boss)
     this.out.push({ type: 'hit', amount: Math.round(d), crit, x: this.teamFrontX, onSquad: true, effect: 0 })
   }
 

@@ -1,13 +1,14 @@
 import { t } from '../../i18n'
-import { INCUBATOR, LAB } from '../../game/config'
+import { INCUBATOR, LAB, MORPHS } from '../../game/config'
 import { formatClock } from '../../game/format'
-import { eggSeconds } from '../../game/IncubatorSystem'
+import { regionFor, regionName } from '../../game/sanctuary/Genome'
 import { SKELETON_BONUS, SKELETON_IDS, SKELETON_PIECES } from '../../game/sanctuary/Lab'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../../game/world/biomes'
 import type { IconId } from '../../render/IconArt'
-import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
+import { bar, button, el, section, setDisabled, setLabel, setText, toggle } from '../dom'
 import { dinoPortraitUrl, portraitImg, skeletonPlateUrl } from '../portraits'
+import { catalystEggButton, commonPending, morphPips, morphsQueue, traitList } from '../morphs'
 import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
 
@@ -17,9 +18,13 @@ const BIOME_ICON: Readonly<Record<PlayableBiomeId, IconId>> = {
   ochre_dunes: 'biome_dunes', primordial_canopy: 'biome_canopy', magnolia_vale: 'biome_magnolia', permian_basin: 'biome_permian', mirror_salt: 'biome_salt',
 }
 
+/** (L4·60) Filtro «Morfos incompletos» del ADN; sobrevive a las reconstrucciones de la pestaña. */
+let morphsOnly = false
+
 /**
- * Laboratorio: incubadora (con Cámara Climática, Catalizador de Morfo e inyección de Ámbar Puro),
- * Laboratorio Vivo (Ámbar Puro, refinado y micro-muestras), ADN por especie y esqueletos fósiles.
+ * Laboratorio: incubadora (con Cámara Climática, catalizadores, inyección de Ámbar Puro y relevo automático),
+ * Resonancia Genética, Laboratorio Vivo (Ámbar Puro, refinado y micro-muestras), Banco de Semillas Genéticas,
+ * ADN por especie y esqueletos fósiles.
  */
 export const renderLabTab: TabRender = (root, { world }) => {
   const inc = world.incubator
@@ -29,7 +34,10 @@ export const renderLabTab: TabRender = (root, { world }) => {
   const progress = bar('#f59e0b')
   const detail = el('div', 'tb-small tb-muted')
   const queue = el('div', 'tb-row tb-small')
-  head.append(current, progress.root, detail, queue)
+  // (L4·51–52) Qué puede salir de este huevo.
+  const odds = el('div', 'tb-small')
+  const regionLine = el('div', 'tb-small tb-good')
+  head.append(current, progress.root, detail, odds, queue)
 
   // (12) Cámara Climática: un botón por bioma (icono), activo el sintonizado.
   const chamberLine = el('div', 'tb-small')
@@ -41,14 +49,40 @@ export const renderLabTab: TabRender = (root, { world }) => {
     chamberBtns.set(b, btn)
     chamberRow.append(btn)
   }
-  head.append(chamberLine, chamberRow)
+  head.append(chamberLine, chamberRow, regionLine)
+  const follow = toggle(t('ui.lab.chamberFollow'), world.chamberAuto, (v) => world.setChamberAuto(v))
+  follow.title = t('ui.lab.chamberFollowHint')
+  if (world.canChamberAuto) head.append(follow)
 
   // (11) Catalizador de Morfo y (13) inyección de Ámbar Puro.
   const catalyst = toggle(t('ui.lab.catalyst', { a: LAB.catalystAmber, f: LAB.catalystFossils }), lab.state.catalystNext, (v) => world.setCatalyst(v))
   catalyst.title = t('ui.lab.catalystHint', { n: LAB.catalystMult })
   const inject = button(t('ui.lab.inject', { n: LAB.injectCost, p: Math.round(LAB.injectBoost * 100) }), () => world.injectAmber(), 'egg')
-  head.append(catalyst, inject)
+  const supreme = button(t('ui.lab.supreme', { n: LAB.supremeAmber }), () => world.supremeCatalyst(), 'morph')
+  supreme.title = t('ui.lab.supremeHint', { p: Math.round(MORPHS.crystalChance * 100) })
+  const boosts = el('div', 'tb-row tb-wrap')
+  boosts.append(inject, supreme)
+  // (L4·57) Relevo automático.
+  const relay = toggle(t('ui.lab.autoEgg'), lab.state.autoEgg, (v) => world.setAutoEgg(v))
+  relay.title = t('ui.lab.autoEggHint')
+  const relayNext = el('div', 'tb-row tb-small tb-muted')
+  const relayFace = portraitImg('', 'tb-mini')
+  const relayText = el('span', '')
+  relayNext.append(relayFace, relayText)
+  head.append(catalyst, boosts, relay, relayNext)
   root.append(head)
+
+  // (L4·58) Resonancia Genética.
+  const reson = section(t('ui.reson.title'), 'resonance')
+  const minutes = Math.round(LAB.resonanceSeconds / 60)
+  reson.append(el('div', 'tb-small tb-muted', t('ui.reson.text', { t: minutes, d: Math.round(LAB.resonanceDna * 100), m: Math.round(LAB.resonanceMorph * 100) })))
+  const resonLine = el('div', 'tb-small tb-strong')
+  const resonBar = bar('#5eead4')
+  const resonBtn = button(t('ui.reson.start', { n: LAB.resonanceCost }), () => world.startResonance(), 'resonance')
+  const resonRow = el('div', 'tb-row')
+  resonRow.append(resonLine, resonBar.root)
+  reson.append(resonRow, resonBtn)
+  root.append(reson)
 
   // (13/15) Laboratorio Vivo.
   const live = section(t('ui.lab.live'), 'lab')
@@ -65,6 +99,30 @@ export const renderLabTab: TabRender = (root, { world }) => {
   sampleLine.classList.add('tb-grow')
   live.append(amberLine, refineLine, refineBtn, auto, sampleRow)
   root.append(live)
+
+  // (L4·53) Banco de Semillas Genéticas.
+  const bank = section(t('ui.bank.title'), 'seed')
+  bank.append(el('div', 'tb-small tb-muted', t('ui.bank.hint', { n: LAB.bankSlots })))
+  const ready100: SpeciesId[] = []
+  const applyBtns: HTMLButtonElement[] = []
+  for (let slot = 0; slot < LAB.bankSlots; slot++) {
+    const set = lab.state.bank[slot]
+    const row = el('div', set ? 'tb-seed' : 'tb-seed empty')
+    row.append(el('span', 'tb-seed-n', String(slot + 1)))
+    if (!set) {
+      row.append(el('div', 'tb-small tb-muted tb-grow', t('ui.bank.empty', { n: slot + 1 })))
+      bank.append(row)
+      continue
+    }
+    const body = el('div', 'tb-grow tb-small tb-strong', traitList(set))
+    const apply = button('', () => {
+      for (const id of world.bankTargets([])) world.applyBank(slot, id)
+    }, 'dna')
+    applyBtns.push(apply)
+    row.append(body, apply, button(t('ui.bank.clear'), () => world.clearBank(slot)))
+    bank.append(row)
+  }
+  root.append(bank)
 
   const dna = section(t('ui.lab.dna'), 'dna')
   const rows = new Map<SpeciesId, () => void>()
@@ -87,8 +145,16 @@ export const renderLabTab: TabRender = (root, { world }) => {
     const amount = el('div', 'tb-small tb-muted')
     const b = bar('#5eead4')
     body.append(name, amount, b.root)
+    if (seen) body.append(morphPips(world, id))
     const btn = button(t('ui.lab.prepare'), () => world.prepareEgg(id), 'egg')
-    row.append(body, btn)
+    const cata = catalystEggButton(world, id)
+    // (L4·57) Objetivo del relevo.
+    const goal = button('', () => world.setEggTarget(id), 'target', lab.state.target === id ? 'tb-icon-btn active' : 'tb-icon-btn')
+    goal.title = t('ui.lab.target')
+    goal.setAttribute('aria-pressed', String(lab.state.target === id))
+    const side = el('div', 'tb-row')
+    side.append(goal, btn, cata.root)
+    row.append(body, side)
     listed.push(id)
     cards.set(id, row)
     rows.set(id, () => {
@@ -96,14 +162,22 @@ export const renderLabTab: TabRender = (root, { world }) => {
       setText(amount, t('ui.lab.dnaAmount', { have, need: def.dnaForEgg }))
       b.set(have / def.dnaForEgg)
       setDisabled(btn, !inc.canPrepare(id) || !world.park.enclosure(id))
+      setDisabled(goal, !world.park.enclosure(id))
+      // (L4·60) Con el filtro de morfos, el botón prepara un huevo ya catalizado.
+      const boost = morphsOnly && commonPending(world, id)
+      btn.hidden = boost
+      cata.root.hidden = !boost
+      if (boost) cata.update()
     })
   }
   // (L3·46) Búsqueda y orden del ADN.
   const list = el('div', 'tb-col tb-list')
+  const noMorphs = el('div', 'tb-small tb-muted', t('ui.morphs.empty'))
   let visible: SpeciesId[] = []
   const tools = speciesTools(world, 'lab', () => arrange())
   const arrange = (): void => {
-    visible = tools.apply(listed)
+    visible = tools.apply(morphsOnly ? morphsQueue(world, listed) : listed)
+    noMorphs.hidden = !morphsOnly || visible.length > 0
     const nodes: HTMLElement[] = []
     for (const id of visible) {
       const c = cards.get(id)
@@ -113,6 +187,14 @@ export const renderLabTab: TabRender = (root, { world }) => {
     list.replaceChildren(...nodes)
   }
   if (listed.length > 1) dna.append(tools.root)
+  // (L4·60) Diario de Mutaciones: solo las que tienen morfos pendientes, primero las más cerca de completarse.
+  const onlyBtn = button(t('ui.morphs.filter'), () => {
+    morphsOnly = !morphsOnly
+    onlyBtn.classList.toggle('active', morphsOnly)
+    onlyBtn.setAttribute('aria-pressed', String(morphsOnly))
+    arrange()
+  }, 'morph', morphsOnly ? 'active' : '')
+  dna.append(onlyBtn, noMorphs)
   dna.append(list)
   arrange()
   if (hidden > 0) dna.append(el('div', 'tb-small tb-muted', t('ui.lab.undiscovered', { n: hidden })))
@@ -150,14 +232,29 @@ export const renderLabTab: TabRender = (root, { world }) => {
   return () => {
     const e = inc.current
     if (e) {
-      setText(current, `${SPECIES[e.species].name}${e.amber ? ` · ${t('ui.lab.amber')}` : ''}${e.rare ? ` · ${t('ui.lab.rare')}` : ''}${e.catalyst ? ` · ${t('ui.lab.catalyzed')}` : ''}`)
+      setText(current, `${SPECIES[e.species].name}${e.amber ? ` · ${t('ui.lab.amber')}` : ''}${e.rare ? ` · ${t('ui.lab.rare')}` : ''}${e.catalyst ? ` · ${t('ui.lab.catalyzed')}` : ''}${e.crystal ? ` · ${t('morph.amber_crystal')}` : ''}`)
       progress.set(inc.currentRatio)
-      const left = Math.max(0, eggSeconds(e.species) - e.progress)
+      const left = Math.max(0, inc.eggTime(e.species) - e.progress)
       setText(detail, t(inc.focusing ? 'ui.lab.focusing' : 'ui.lab.idle', { time: formatClock(left / inc.speedMult) }))
     } else {
       setText(current, t('ui.lab.noEgg'))
       progress.set(0)
       setText(detail, t('ui.lab.hint'))
+    }
+    odds.hidden = !e
+    if (e) setText(odds, e.crystal ? t('ui.lab.morphSure') : t('ui.lab.morphChance', { n: Math.round(world.morphChance(e.species, e.catalyst) * 100) }))
+    odds.classList.toggle('tb-good', e?.crystal === true || lab.resonating)
+    const mark = e ? regionFor(e.species, lab.state.chamber) : null
+    regionLine.hidden = mark === null
+    if (mark) setText(regionLine, t('ui.lab.regionHint', { n: Math.round(MORPHS.regionChance * 100), r: regionName(mark) }))
+    // Relevo automático.
+    relayNext.hidden = !lab.state.autoEgg && lab.state.target === null
+    if (!relayNext.hidden) {
+      const goal = lab.state.target
+      const next = lab.state.autoEgg ? world.nextAutoEgg() : goal
+      relayFace.hidden = next === null
+      if (next) relayFace.src = dinoPortraitUrl(next, false)
+      setText(relayText, next === null ? t('ui.lab.autoNone') : `${t('ui.lab.autoNext', { name: SPECIES[next].name })}${goal && goal !== next ? ` · ${t('ui.lab.autoTarget', { name: SPECIES[goal].name })}` : ''}`)
     }
     const key = inc.state.queue.map((q) => q.species).join(',')
     if (key !== lastQueue) {
@@ -176,6 +273,22 @@ export const renderLabTab: TabRender = (root, { world }) => {
     setText(chamberLine, `${t('ui.lab.chamber')}: ${chText}${world.chamberAuto ? ` · ${t('ui.lab.chamberAuto')}` : ''}`)
     for (const [b, btn] of chamberBtns) btn.classList.toggle('active', b === ch)
     setDisabled(inject, !e || lab.state.pureAmber < LAB.injectCost)
+    setDisabled(supreme, !world.canSupreme)
+    // Resonancia.
+    const rl = lab.state.resonanceLeft
+    setText(resonLine, rl > 0 ? t('ui.reson.left', { time: formatClock(rl) }) : t('ui.reson.off'))
+    resonLine.classList.toggle('tb-good', rl > 0)
+    resonBar.set(rl / LAB.resonanceMax)
+    setLabel(resonBtn, rl > 0 ? t('ui.reson.extend', { t: minutes, n: LAB.resonanceCost }) : t('ui.reson.start', { n: LAB.resonanceCost }))
+    setDisabled(resonBtn, lab.state.pureAmber < LAB.resonanceCost || rl >= LAB.resonanceMax)
+    // Banco de Semillas.
+    if (applyBtns.length > 0) {
+      const n = world.bankTargets(ready100).length
+      for (const b of applyBtns) {
+        setLabel(b, t('ui.bank.apply', { n }))
+        setDisabled(b, n === 0)
+      }
+    }
     // Laboratorio Vivo.
     setText(amberLine, t('ui.lab.pureAmber', { n: lab.state.pureAmber }))
     let ready = 0

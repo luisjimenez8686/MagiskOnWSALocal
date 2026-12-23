@@ -1,6 +1,7 @@
 import { asRec, posInt } from './ExpeditionSystem'
 import type { DinoPose } from './ExpeditionSystem'
 import { perSpecies, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
+import { bits, REGION_IDS, SPECIAL_MORPHS } from './sanctuary/Genome'
 
 /**
  * Álbum de Campo: enciclopedia de especies vistas, mejor foto de cada una y estadísticas.
@@ -18,8 +19,9 @@ export interface AlbumEntry {
   hatched: number
   /** Momentos distintos fotografiados (bitmask de PHOTO_MOMENTS). */
   moments: number
-  /** (16) Sellos de morfo descubiertos (bitmask de SPECIAL_MORPHS). */
+  /** (16) Sellos de morfo descubiertos (bitmask de SPECIAL_MORPHS) y (L4·52) de adaptación regional (REGION_IDS). */
   morphs: number
+  regions: number
   /** (Combate F2) Ejemplares sometidos en combate (Élite +2, Jefe Apex +15). */
   defeats: number
   /** (F6·47) Mejor puntuación de foto: 0 (sin foto) a 3 estrellas. */
@@ -33,7 +35,7 @@ export interface AlbumState {
 }
 
 function newEntry(): AlbumEntry {
-  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, defeats: 0, stars: 0 }
+  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, regions: 0, defeats: 0, stars: 0 }
 }
 
 export function newAlbumState(): AlbumState {
@@ -107,6 +109,39 @@ export class AlbumSystem {
     return true
   }
 
+  /** (L4·52) Sello de adaptación regional; true si es nuevo. */
+  region(id: SpeciesId, bit: number): boolean {
+    const e = this.state.entries[id]
+    const m = 1 << Math.max(0, bit)
+    if (e.regions & m) return false
+    e.regions |= m
+    return true
+  }
+
+  /** (L4·51–52) Especies con el sello mítico y con alguna adaptación regional. */
+  get crystalCount(): number {
+    const m = 1 << SPECIAL_MORPHS.indexOf('amber_crystal')
+    let n = 0
+    for (const id of SPECIES_IDS) if (this.state.entries[id].morphs & m) n++
+    return n
+  }
+
+  get regionalCount(): number {
+    let n = 0
+    for (const id of SPECIES_IDS) if (this.state.entries[id].regions > 0) n++
+    return n
+  }
+
+  /** (L4·60) Morfos que ya tiene en el Álbum. */
+  morphCount(id: SpeciesId): number {
+    return bits(this.state.entries[id].morphs)
+  }
+
+  /** (L4·60) Vista, pero con algún morfo por descubrir. */
+  morphsPending(id: SpeciesId): boolean {
+    return this.state.entries[id].seen && this.morphCount(id) < SPECIAL_MORPHS.length
+  }
+
   /** Suma bajas; devuelve el total nuevo. */
   defeat(id: SpeciesId, n: number): number {
     this.see(id)
@@ -144,7 +179,8 @@ export function parseAlbum(v: unknown): AlbumState {
       rescued: posInt(e['rescued'], 0, 0, 1e9),
       hatched: posInt(e['hatched'], 0, 0, 1e9),
       moments: posInt(e['moments'], 0, 0, 15),
-      morphs: posInt(e['morphs'], 0, 0, 15),
+      morphs: posInt(e['morphs'], 0, 0, (1 << SPECIAL_MORPHS.length) - 1),
+      regions: posInt(e['regions'], 0, 0, (1 << REGION_IDS.length) - 1),
       defeats: posInt(e['defeats'], 0, 0, 1e9),
       // Fotos de antes de la Fase 6: valen 1 estrella.
       stars: posInt(e['stars'], posInt(e['photos'], 0, 0, 1e9) > 0 ? 1 : 0, 0, 3),

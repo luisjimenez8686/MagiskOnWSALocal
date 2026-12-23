@@ -61,37 +61,87 @@ function person(g: CanvasRenderingContext2D, cx: number, h: number, c: string): 
   }
 }
 
-export function scaleChart(id: SpeciesId, metres: number): HTMLCanvasElement {
-  const c = createCanvas(SCALE_W, SCALE_H)
-  const g = ctx2d(c)
+interface Shape {
+  img: HTMLCanvasElement
+  box: Box
+  /** Alto en metros con ese largo. */
+  tall: number
+  floats: boolean
+}
+
+/** Silueta lisa del animal en el color de su rareza (o el que se pida). */
+function shapeOf(id: SpeciesId, metres: number, color = RARITY_COLOR[SPECIES[id].rarity]): Shape {
   const sheet = dinoSheets(id).normal
-  const row = (sheet.rows['idle'] ?? 0) * sheet.frameHeight
   const src = ctx2d(createCanvas(sheet.frameWidth, sheet.frameHeight))
-  src.drawImage(sheet.canvas, 0, row, sheet.frameWidth, sheet.frameHeight, 0, 0, sheet.frameWidth, sheet.frameHeight)
+  src.drawImage(sheet.canvas, 0, (sheet.rows['idle'] ?? 0) * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, 0, 0, sheet.frameWidth, sheet.frameHeight)
   const box = contentBox(src, 0, 0, sheet.frameWidth, sheet.frameHeight)
-  // Escala común: entran el animal, la persona y su aire; ni el lomo ni la cabeza salen por arriba.
-  const tall = (metres * box.h) / box.w
-  const k = Math.min((SCALE_W - 24) / (metres + 2.2), (FLOOR - 8) / Math.max(tall, PERSON_M))
-  // Cuadrícula en metros (cada 5 m si no caben).
+  src.globalCompositeOperation = 'source-in'
+  src.fillStyle = color
+  src.fillRect(0, 0, sheet.frameWidth, sheet.frameHeight)
+  const diet = SPECIES[id].diet
+  return { img: src.canvas, box, tall: (metres * box.h) / box.w, floats: diet === 'flyer' || diet === 'swimmer' }
+}
+
+/** Cuadrícula en metros (cada 5 m si no caben), altura de la persona de lado a lado, suelo y regla. */
+function ruler(g: CanvasRenderingContext2D, k: number): void {
   const step = k >= 9 ? 1 : 5
   for (let m = 0; m * k < SCALE_W; m += step) fill(g, Math.round(m * k), 0, 1, FLOOR, m % 5 === 0 ? 'rgba(251,191,36,0.16)' : 'rgba(255,255,255,0.06)')
   for (let m = step; m * k < FLOOR; m += step) fill(g, 0, Math.round(FLOOR - m * k), SCALE_W, 1, m % 5 === 0 ? 'rgba(251,191,36,0.16)' : 'rgba(255,255,255,0.06)')
-  // Altura de la persona, de lado a lado.
   const py = Math.round(FLOOR - PERSON_M * k)
   for (let x = 0; x < SCALE_W; x += 8) fill(g, x, py, 4, 1, 'rgba(232,217,176,0.55)')
-  // Silueta del animal a su largo real.
-  src.globalCompositeOperation = 'source-in'
-  src.fillStyle = RARITY_COLOR[SPECIES[id].rarity]
-  src.fillRect(0, 0, sheet.frameWidth, sheet.frameHeight)
-  const px = 8 + 1.1 * k
-  const w = metres * k
-  const h = tall * k
-  g.imageSmoothingEnabled = w < box.w
-  const floats = SPECIES[id].diet === 'flyer' || SPECIES[id].diet === 'swimmer'
-  g.drawImage(src.canvas, box.x, box.y, box.w, box.h, Math.round(px + 0.7 * k), Math.round(FLOOR - h - (floats ? Math.min(6, FLOOR - h - 2) : 0)), Math.round(w), Math.round(h))
-  person(g, 6 + 0.5 * k, PERSON_M * k, '#e8d9b0')
-  // Suelo y regla.
   fill(g, 0, FLOOR, SCALE_W, 2, '#7c5f3c')
   for (let m = 0; m * k < SCALE_W; m += step) fill(g, Math.round(m * k), FLOOR + 2, 1, m % 5 === 0 ? 9 : 5, '#c7a874')
+}
+
+function place(g: CanvasRenderingContext2D, s: Shape, metres: number, x: number, k: number): void {
+  const w = metres * k
+  const h = s.tall * k
+  g.imageSmoothingEnabled = w < s.box.w
+  g.drawImage(s.img, s.box.x, s.box.y, s.box.w, s.box.h, Math.round(x), Math.round(FLOOR - h - (s.floats ? Math.min(6, FLOOR - h - 2) : 0)), Math.round(w), Math.round(h))
+}
+
+export function scaleChart(id: SpeciesId, metres: number): HTMLCanvasElement {
+  const c = createCanvas(SCALE_W, SCALE_H)
+  const g = ctx2d(c)
+  const s = shapeOf(id, metres)
+  // Escala común: entran el animal, la persona y su aire; ni el lomo ni la cabeza salen por arriba.
+  const k = Math.min((SCALE_W - 24) / (metres + 2.2), (FLOOR - 8) / Math.max(s.tall, PERSON_M))
+  ruler(g, k)
+  place(g, s, metres, 8 + 1.8 * k, k)
+  person(g, 6 + 0.5 * k, PERSON_M * k, '#e8d9b0')
+  return c
+}
+
+function tiny(g: CanvasRenderingContext2D, x: number, h: number, w: number, c: string): void {
+  if (w > 26) return
+  const y = Math.round(FLOOR - h - 14)
+  for (let i = 0; i < 5; i++) fill(g, Math.round(x) - 4 + i, y + i, 9 - i * 2, 1, c)
+  fill(g, Math.round(x) - 1, y - 6, 3, 6, c)
+}
+
+/** Colores de la pareja comparada: ámbar para la ficha abierta y turquesa para la otra (también en la tabla). */
+export const COMPARE_COLOR = ['#fbbf24', '#5eead4'] as const
+
+/** (L4·56) Dos animales y una persona a la misma escala: la persona va en medio, para medirse con ambos. */
+export function compareChart(a: SpeciesId, ma: number, b: SpeciesId, mb: number): HTMLCanvasElement {
+  const c = createCanvas(SCALE_W, SCALE_H)
+  const g = ctx2d(c)
+  const sa = shapeOf(a, ma, COMPARE_COLOR[0])
+  const sb = shapeOf(b, mb, COMPARE_COLOR[1])
+  const gap = 1.9
+  const k = Math.min((SCALE_W - 20) / (ma + mb + gap), (FLOOR - 8) / Math.max(sa.tall, sb.tall, PERSON_M))
+  ruler(g, k)
+  const x = Math.round((SCALE_W - (ma + mb + gap) * k) / 2)
+  place(g, sa, ma, x, k)
+  person(g, x + (ma + gap / 2) * k, PERSON_M * k, '#f5e9c8')
+  // El segundo mira al primero: se encaran con la persona en medio.
+  g.save()
+  g.translate(x + (ma + gap + mb) * k, 0)
+  g.scale(-1, 1)
+  place(g, sb, mb, 0, k)
+  g.restore()
+  // Lo que a esta escala casi no se ve lleva una flecha de su color.
+  tiny(g, x + (ma * k) / 2, sa.tall * k, ma * k, COMPARE_COLOR[0])
+  tiny(g, x + (ma + gap + mb / 2) * k, sb.tall * k, mb * k, COMPARE_COLOR[1])
   return c
 }

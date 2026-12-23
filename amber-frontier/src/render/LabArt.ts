@@ -898,6 +898,159 @@ function organism(g: Ctx2D, id: InclusionId): void {
       legs(g, 28, 36, [[2, 6, 5, 11]], DARK)
       break
     }
+    // ------------------------------------------------------------ (L4·59) ocho inclusiones más
+    case 'queen_ant': {
+      // Alas largas plegadas en V, cintura fina y abdomen hinchado con bandas.
+      for (const s of [-1, 1] as const) for (let k = 0; k < 5; k++) {
+        stroke(g, 32, 29, 32 + s * (10 + k * 2.4), 49 - k * 3.4, 2, 'rgba(255,246,214,0.3)')
+        if (k % 2 === 0) stroke(g, 32, 29, 32 + s * (10 + k * 2.4), 49 - k * 3.4, 1, 'rgba(120,60,10,0.45)')
+      }
+      legs(g, 32, 28, [[8, -7, 13, -4], [10, 0, 16, 5], [8, 6, 13, 15]], DARK)
+      oval(g, 32, 43, 7, 10, DARK)
+      for (let k = 0; k < 4; k++) stroke(g, 27, 38 + k * 4, 37, 38 + k * 4, 1, '#9a4a10')
+      oval(g, 32, 31, 2, 2, DARK)
+      oval(g, 32, 27, 4, 4, DARK)
+      oval(g, 32, 19, 5, 4, DARK)
+      for (const s of [-1, 1] as const) {
+        stroke(g, 32 + s * 3, 16, 32 + s * 8, 11, 1, DARK)
+        stroke(g, 32 + s * 8, 11, 32 + s * 13, 14, 1, DARK)
+        stroke(g, 32 + s * 2, 22, 32 + s * 1, 25, 1, DARK)
+        px(g, 32 + s * 3, 18, '#fbbf24')
+      }
+      break
+    }
+    case 'butterfly': {
+      for (const s of [-1, 1] as const) {
+        // Alas delanteras anchas y traseras redondeadas, con su banda y su ocelo.
+        for (let k = 0; k < 9; k++) stroke(g, 32 + s * 2, 27, 32 + s * (20 - k * 0.7), 14 + k * 2.4, 2, k < 2 ? '#7c2d12' : k < 6 ? '#ea580c' : '#c2410c')
+        oval(g, 32 + s * 11, 42, 8, 8, '#9a3412')
+        oval(g, 32 + s * 11, 42, 6, 6, '#f97316')
+        oval(g, 32 + s * 13, 44, 2.5, 2.5, '#1e1b4b')
+        px(g, 32 + s * 13, 43, '#e0e7ff')
+        oval(g, 32 + s * 16, 20, 3, 2.5, '#431407')
+        px(g, 32 + s * 16, 19, '#fef3c7')
+        for (let k = 0; k < 4; k++) px(g, Math.round(32 + s * (20 - k * 1.3)), 17 + k * 5, '#fef3c7')
+        stroke(g, 32 + s * 1, 20, 32 + s * 7, 9, 1, DARK)
+        oval(g, 32 + s * 7, 9, 1, 1, DARK)
+      }
+      stroke(g, 32, 22, 32, 46, 3, DARK)
+      oval(g, 32, 21, 2, 2, DARK)
+      break
+    }
+    case 'iridescent_scale': {
+      // Una escama en abanico con anillos de crecimiento que viran de verde a violeta.
+      const hue = ['#4c1d95', '#6d28d9', '#7c3aed', '#2563eb', '#0891b2', '#0d9488', '#16a34a', '#84cc16'] as const
+      hue.forEach((c, k) => oval(g, 32, 33 + k * 1.2, 17 - k * 2, 18 - k * 2.1, c))
+      for (let k = -4; k <= 4; k++) stroke(g, 32, 52, 32 + k * 4, 17 + Math.abs(k) * 2.2, 1, 'rgba(255,255,255,0.16)')
+      stroke(g, 20, 27, 27, 18, 2, 'rgba(236,254,255,0.75)')
+      stroke(g, 22, 31, 25, 26, 1, 'rgba(236,254,255,0.6)')
+      oval(g, 32, 51, 4, 2, '#3b0764')
+      for (const [x, y] of [[41, 24], [43, 36], [27, 42]] as const) px(g, x, y, '#fdf4ff')
+      break
+    }
+    case 'cretaceous_flower': {
+      stroke(g, 32, 57, 32, 40, 2, '#4d7c0f')
+      stroke(g, 32, 50, 24, 45, 1, '#4d7c0f')
+      oval(g, 22, 44, 4, 2, '#65a30d')
+      for (let k = 0; k < 5; k++) {
+        const a = -Math.PI / 2 + (k / 5) * Math.PI * 2
+        const x = 32 + Math.cos(a) * 11
+        const y = 29 + Math.sin(a) * 11
+        oval(g, x, y, 6, 6, '#a8a29e')
+        oval(g, x, y, 5, 5, '#fafaf9')
+        stroke(g, 32, 29, x + Math.cos(a) * 3, y + Math.sin(a) * 3, 1, '#fbcfe8')
+      }
+      oval(g, 32, 29, 5, 5, '#ca8a04')
+      oval(g, 32, 29, 3, 3, '#fde047')
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * Math.PI * 2
+        stroke(g, 32 + Math.cos(a) * 4, 29 + Math.sin(a) * 4, 32 + Math.cos(a) * 8, 29 + Math.sin(a) * 8, 1, '#a16207')
+        px(g, Math.round(32 + Math.cos(a) * 8), Math.round(29 + Math.sin(a) * 8), '#facc15')
+      }
+      break
+    }
+    case 'mite': {
+      // Diminuto: se ve con la lupa y su regla, y al lado su tamaño real.
+      oval(g, 31, 31, 17, 17, 'rgba(255,251,235,0.35)')
+      for (let k = 0; k < 44; k++) {
+        const a = (k / 44) * Math.PI * 2
+        px(g, Math.round(31 + Math.cos(a) * 17), Math.round(31 + Math.sin(a) * 17), 'rgba(92,40,8,0.8)')
+      }
+      legs(g, 31, 30, [[7, -7, 10, -11], [9, -2, 14, -3], [9, 4, 14, 6], [6, 8, 9, 13]], DARK)
+      oval(g, 31, 33, 8, 9, DARK)
+      oval(g, 31, 34, 5, 6, '#9a3412')
+      oval(g, 31, 24, 4, 3, DARK)
+      for (const [x, y] of [[27, 30], [35, 30], [28, 38], [34, 38]] as const) stroke(g, x, y, x + (x < 31 ? -3 : 3), y - 3, 1, 'rgba(58,22,4,0.6)')
+      px(g, 29, 23, '#fde68a')
+      px(g, 33, 23, '#fde68a')
+      stroke(g, 44, 45, 50, 51, 2, 'rgba(92,40,8,0.85)')
+      px(g, 24, 52, DARK)
+      px(g, 25, 52, DARK)
+      break
+    }
+    case 'moth': {
+      for (const s of [-1, 1] as const) {
+        // Alas en tejado, grises y velludas, con dos franjas en zigzag.
+        for (let k = 0; k < 12; k++) stroke(g, 32 + s * 1, 24 + k * 0.6, 32 + s * (7 + k * 1.5), 48 - k * 0.6, 2, k % 4 === 3 ? '#78716c' : k > 8 ? '#a8a29e' : '#d6d3d1')
+        for (let k = 0; k < 6; k++) px(g, Math.round(32 + s * (5 + k * 3)), 38 + (k % 2) * 2, '#44403c')
+        for (let k = 0; k < 5; k++) px(g, Math.round(32 + s * (4 + k * 3)), 32 + (k % 2) * 2, '#57534e')
+        // Antenas de pluma.
+        stroke(g, 32 + s * 2, 18, 32 + s * 10, 10, 1, DARK)
+        for (let k = 1; k < 5; k++) stroke(g, 32 + s * (2 + k * 2), 18 - k * 2, 32 + s * (4 + k * 2), 19 - k * 2, 1, MID)
+      }
+      oval(g, 32, 24, 4, 5, '#a8a29e')
+      oval(g, 32, 19, 3, 3, '#78716c')
+      stroke(g, 32, 28, 32, 46, 3, '#8a817a')
+      for (let y = 31; y < 46; y += 3) px(g, 32, y, '#57534e')
+      px(g, 30, 19, '#fbbf24')
+      px(g, 34, 19, '#fbbf24')
+      for (const [x, y] of [[13, 30], [17, 24], [49, 27], [51, 35], [45, 20], [15, 47], [47, 50]] as const) px(g, x, y, 'rgba(231,229,228,0.85)')
+      break
+    }
+    case 'hatchling_tooth': {
+      // Curvo, con la corona esmaltada, la raíz mate y el filo aserrado.
+      for (let k = 0; k <= 30; k++) {
+        const t = k / 30
+        const x = 26 + 15 * t * t
+        const y = 16 + 36 * t
+        const r = 8.5 * Math.pow(1 - t, 0.75) + 0.6
+        oval(g, x, y, r + 1, 2, DARK)
+      }
+      for (let k = 0; k <= 30; k++) {
+        const t = k / 30
+        const x = 26 + 15 * t * t
+        const y = 16 + 36 * t
+        const r = 8.5 * Math.pow(1 - t, 0.75) + 0.6
+        oval(g, x, y, r, 1.5, t < 0.24 ? '#b8a07a' : '#f5efe0')
+        if (t >= 0.24) stroke(g, x - r * 0.6, y, x - r * 0.2, y, 1, '#ffffff')
+        if (t >= 0.24 && k % 3 === 0) px(g, Math.round(x + r + 1), Math.round(y), '#f5efe0')
+      }
+      stroke(g, 18, 25, 34, 25, 1, '#8a6d45')
+      stroke(g, 24, 13, 23, 20, 1, '#8a7350')
+      break
+    }
+    case 'quartz': {
+      // Tres prismas hexagonales con su punta y sus caras.
+      const shard = (x: number, top: number, base: number, r: number, lean: number): void => {
+        for (let y = top; y <= base; y++) {
+          const t = Math.min(1, (y - top) / (r * 1.5))
+          const cx = x + ((base - y) / (base - top)) * lean
+          const w = r * t
+          stroke(g, cx - w - 1, y, cx + w + 1, y, 1, 'rgba(70,40,60,0.75)')
+          stroke(g, cx - w, y, cx - w * 0.3, y, 1, '#f5f3ff')
+          stroke(g, cx - w * 0.3, y, cx + w * 0.45, y, 1, '#ddd6fe')
+          stroke(g, cx + w * 0.45, y, cx + w, y, 1, '#a78bfa')
+        }
+      }
+      shard(20, 26, 50, 5, -5)
+      shard(45, 30, 50, 5, 5)
+      shard(32, 11, 52, 8, 1)
+      for (const [x, y] of [[29, 26], [31, 38], [19, 38], [46, 42]] as const) {
+        stroke(g, x - 1, y, x + 1, y, 1, '#ffffff')
+        stroke(g, x, y - 1, x, y + 1, 1, '#ffffff')
+      }
+      break
+    }
   }
 }
 
