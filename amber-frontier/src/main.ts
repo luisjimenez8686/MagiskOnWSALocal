@@ -415,6 +415,8 @@ function handleEvent(e: FxEvent): void {
 // ---------- Bucle ----------
 let saveTimer = 0
 let uiTimer = 0
+/** Lugar que enseña la interfaz: al cambiar, HUD y barra se ponen al día en el mismo fotograma. */
+let uiPlace = ''
 let audioTimer = 0
 let hidden = false
 let onBattery = false
@@ -428,8 +430,10 @@ const loop = new GameLoop({
       persist()
     }
     uiTimer += dt
-    if (uiTimer >= 0.25) {
+    const place = world.mode === 'park' ? world.settings.parkView : 'expedition'
+    if (uiTimer >= 0.25 || place !== uiPlace) {
       uiTimer = 0
+      uiPlace = place
       hud.update()
       renderer.hudRight = hud.right * toGame()
       parkNav.update(hud.right)
