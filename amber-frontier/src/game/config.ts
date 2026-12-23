@@ -946,6 +946,12 @@ export const STRIKE = {
   },
 } as const
 
+/**
+ * (Extra·6) Destello del impacto recibido: suave, se apaga solo y deja una pausa mínima entre uno y otro. Con seis
+ * especialistas atacando a la vez, un destello por golpe tapaba el dibujo del animal y parpadeaba sin parar.
+ */
+export const HIT_FLASH = { seconds: 0.13, gap: 0.6, alpha: 0.42 } as const
+
 export const COMBAT = {
   /** Oleadas por nivel: 1–5 salvajes, la 6 es el Jefe Apex. */
   waves: 6,

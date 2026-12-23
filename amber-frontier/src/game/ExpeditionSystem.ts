@@ -1,5 +1,5 @@
 import { Crossroads } from './world/Crossroads'
-import { ADVANCE, ANCESTRAL, BAIT, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_SUPPLIES, PERFECT_CALM, QUICK_USE, REPUTATION, STANCE, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION } from './config'
+import { ADVANCE, ANCESTRAL, BAIT, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_SUPPLIES, HIT_FLASH, PERFECT_CALM, QUICK_USE, REPUTATION, STANCE, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION } from './config'
 import { affinityMult, affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
@@ -66,8 +66,9 @@ export interface TrailEvent {
   /** (L4·41) Segundos desde su último golpe (solo presentación). */
   struckT: number
   struckBig: boolean
-  /** Destello blanco al recibir un golpe (s). */
+  /** Destello al recibir un golpe (s) y tiempo hasta que pueda volver a destellar. */
   hitFlash: number
+  flashRest: number
   /** Animación de sometimiento (s restantes, −1 = combatiendo). */
   subdue: number
   /** (L2·21) Ventana «curiosa» de Calma Perfecta: s restantes (≤0 cerrada) y espera hasta la próxima. */
@@ -251,6 +252,17 @@ export function isDestinationKind(v: unknown): v is DestinationKind {
   return typeof v === 'string' && (DESTINATION_KINDS as readonly string[]).includes(v)
 }
 
+/** (Extra·6) Destello del impacto: uno cada `HIT_FLASH.gap` segundos como mucho, aunque los golpes lleguen seguidos. */
+function flashHit(e: TrailEvent): void {
+  if (e.flashRest > 0) return
+  e.hitFlash = HIT_FLASH.seconds
+  e.flashRest = HIT_FLASH.gap
+}
+function fadeFlash(e: TrailEvent, dt: number): void {
+  if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt)
+  if (e.flashRest > 0) e.flashRest -= dt
+}
+
 /** Poderes de equipo para las tareas que no son de combate (fotos, ADN extra, fósiles). */
 export interface TeamPowers {
   tracker: number
@@ -369,7 +381,7 @@ export class ExpeditionSystem {
     kind: 'encounter', x: 0, species: 'triceratops', progress: 0, calm: 0, stress: 0, calmNeeded: 100,
     photoTimer: 0, pose: 'idle', poseTimer: 0, flared: false, amber: false, rareVariant: false, active: false,
     hp: 1, maxHp: 1, shield: 0, maxShield: 0, atk: 1, elite: false, boss: false, affix: 'none', status: new StatusSet(), sedate: 0,
-    charge: -1, chargeCd: 0, shieldCd: 0, attackT: 0, struckT: 99, struckBig: false, hitFlash: 0, subdue: -1, curious: 0, curiousCd: 0, perfect: false,
+    charge: -1, chargeCd: 0, shieldCd: 0, attackT: 0, struckT: 99, struckBig: false, hitFlash: 0, flashRest: 0, subdue: -1, curious: 0, curiousCd: 0, perfect: false,
     unleashed: false, ram: false, ramFollow: -1, haste: false, sporeT: 0, darted: false, ancestral: false,
     ambush: false, diving: false, bounty: 0, fever: false, fightT: 0, tired: 0,
   }
@@ -1086,7 +1098,7 @@ export class ExpeditionSystem {
     const step = FEVER.runSpeed * dt
     this.distance += step
     this.scrollClues(step)
-    if (e.hitFlash > 0) e.hitFlash -= dt
+    fadeFlash(e, dt)
     if (e.subdue >= 0) {
       e.subdue -= dt
       if (e.subdue < 0) this.endFever()
@@ -1221,6 +1233,7 @@ export class ExpeditionSystem {
     e.attackT = COMBAT.enemyAttackEvery
     e.struckT = 99
     e.hitFlash = 0
+    e.flashRest = 0
     e.subdue = -1
     e.progress = 0
     e.calm = 0
@@ -1358,7 +1371,7 @@ export class ExpeditionSystem {
     e.hp -= dmg
     e.status.hurt(dmg)
     this.log.add(pulse, dmg, effect)
-    e.hitFlash = 0.07
+    flashHit(e)
     sq.perf.add('dmg', id, dmg)
     this.lastHit = id
     // (L3·4) Medicina de campo, Guardabosques o Bio-Ingeniera disipan la Nube de Esporas.
@@ -1427,7 +1440,7 @@ export class ExpeditionSystem {
     }
     e.hp -= dmg
     e.status.hurt(dmg)
-    e.hitFlash = 0.05
+    flashHit(e)
     this.log.add('acoustic', dmg, effect)
     sq.perf.add('dmg', 'engineer', dmg)
     this.lastHit = 'engineer'
@@ -1490,7 +1503,7 @@ export class ExpeditionSystem {
     const sq = this.squad
     const st = sq.stats
     const x = Math.round(e.x)
-    if (e.hitFlash > 0) e.hitFlash -= dt
+    fadeFlash(e, dt)
     e.struckT += dt
     // Sometimiento: estrellas y destello ámbar; al terminar, siguiente dinosaurio.
     if (e.subdue >= 0) {
@@ -1503,7 +1516,7 @@ export class ExpeditionSystem {
     const burst = e.status.tick(dt)
     if (burst > 0) {
       e.hp -= burst
-      e.hitFlash = 0.07
+      flashHit(e)
       sq.perf.add('dmg', sq.staticBy, burst)
       this.log.add(pulseOf(sq.staticBy, this.state.stances[sq.staticBy]), burst, 0)
       this.out.push({ type: 'overload', amount: Math.max(1, Math.round(burst)), x })

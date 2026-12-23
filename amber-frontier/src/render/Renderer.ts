@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { CARE, COMBAT, CROSSROADS, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, STRIKE, TURRET, WINGBEAT } from '../game/config'
+import { CARE, COMBAT, CROSSROADS, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, PETS, STRIKE, TURRET, WINGBEAT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
@@ -885,7 +885,7 @@ export class Renderer {
       if (!e.active) strikeSheet(e.species, rare)
       this.drawBeast(ctx, e.species, rare, s, pose, tick, ex, bottom, k, e.fever, false)
       if (e.hitFlash > 0 && e.subdue < 0) {
-        ctx.globalAlpha = 0.7
+        ctx.globalAlpha = HIT_FLASH.alpha * Math.min(1, e.hitFlash / HIT_FLASH.seconds)
         this.drawBeast(ctx, e.species, rare, s, pose, tick, ex, bottom, k, e.fever, true)
       }
       ctx.globalAlpha = 1

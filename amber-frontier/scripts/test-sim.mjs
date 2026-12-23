@@ -1945,6 +1945,32 @@ section('7 bis. Enciclopedia de datos reales')
   check('dieta real y envergadura', eats('spinosaurus') === 'fish' && eats('trex') === 'meat' && eats('helicoprion') === 'shells' && isWingspan('quetzalcoatlus') && !isWingspan('trex'))
 }
 
+// ---------------------------------------------------------------- 7 ter. destello de impacto
+section('Destello de impacto suave')
+{
+  const w = new m.GameWorld({ rng: rngOf(77) })
+  w.resize(1280)
+  w.skipOnboarding()
+  const e = w.expedition.event
+  let on = 0, starts = 0, fights = 0, prev = 0, last = -9, close = 99
+  for (let i = 0; i < 30 * 120; i++) {
+    w.update(1 / 30, 1e9 + i * 33)
+    w.events.length = 0
+    if (!e.active || e.subdue >= 0) { prev = 0; last = -9; continue }
+    // Mucho aguante y mucha cadencia: el peor caso para el parpadeo.
+    e.maxHp = e.hp = 1e9
+    w.expedition.squad.hp = w.expedition.squad.stats.maxHp
+    w.expedition.squad.stats.aps = 4
+    fights++
+    if (e.hitFlash > 0) on++
+    if (e.hitFlash > prev) { starts++; if (last > 0) close = Math.min(close, i / 30 - last); last = i / 30 }
+    prev = e.hitFlash
+  }
+  check('el animal sigue acusando los golpes', starts > 20, `${starts} destellos`)
+  check('nunca más de dos destellos por segundo', close >= m.HIT_FLASH.gap - 0.05 && starts / (fights / 30) <= 2, `mínimo ${close.toFixed(2)} s`)
+  check('el dibujo se ve limpio la mayor parte del tiempo', on / fights < 0.3, `${Math.round((on / fights) * 100)} % con destello`)
+}
+
 // ---------------------------------------------------------------- 8. textos dinámicos
 section('8. Textos con clave numérica o de catálogo (5 idiomas)')
 {
