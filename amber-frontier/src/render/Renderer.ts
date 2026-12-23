@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { COMBAT, DESTINATION, type DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, TURRET, WINGBEAT } from '../game/config'
+import { COMBAT, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, TURRET, WINGBEAT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
@@ -306,10 +306,10 @@ export class Renderer {
       ctx.translate(cam, 0)
       this.park.drawFade(ctx, w.park)
     }
-    if (w.mode === 'park' && s.seasonalPark && !focus) drawSeason(ctx, w.season, w.time, width)
     if (this.crack > 0 && w.mode === 'park') this.drawEggCrack(ctx, w.parkX(76), GROUND_Y - 24)
-    // Bajo el agua de la laguna del Safari no vuelan mariposas.
+    // Bajo el agua de la laguna del Safari no vuelan mariposas ni caen hojas.
     const sunk = w.mode === 'park' && s.parkView === 'safari' && w.safari.env === 'aquatic' && w.safari.phase !== 'drive'
+    if (w.mode === 'park' && s.seasonalPark && !focus && !sunk) drawSeason(ctx, w, width)
     if (!focus && !w.lowPower && !sunk) this.drawAmbient(ctx, w)
     this.drawParticles(ctx, w)
     if (!this.clean) this.drawFloats(ctx, w)
@@ -1181,6 +1181,7 @@ export class Renderer {
       const x = m.x | 0
       const y = m.y | 0
       if (kind === 'butterflies') {
+        if (underwater(w, x, y)) continue
         const i = w.ambient.motes.indexOf(m)
         const img = this.flies[i % this.flies.length]
         if (!img || i >= FLIES) continue
@@ -1332,11 +1333,17 @@ function growth(stage: GrowthStage, frameHeight: number): number {
   return stage === 'hatchling' ? GROWTH.hatchlingScale : stage === 'juvenile' ? GROWTH.juvenileScale : stage === 'alpha' ? Math.min(GROWTH.alphaScale, MAX_DINO_H / frameHeight) : 1
 }
 
+/** ¿Queda ese punto de la pantalla bajo la superficie de un estanque del Oceanario? */
+function underwater(w: GameWorld, x: number, y: number): boolean {
+  return w.mode === 'park' && w.settings.parkView === 'classic' && y > DISTRICTS.surface - 4 && w.park.inTank(x + w.park.camera.px)
+}
+
 /**
  * (L2·7) Estación del parque: un velo de color muy suave y partículas propias (pétalos en primavera,
  * luciérnagas en verano, hojas doradas en otoño, nieve ligera en invierno). Fórmulas del tiempo, sin estado.
  */
-function drawSeason(ctx: CanvasRenderingContext2D, season: GameWorld['season'], time: number, width: number): void {
+function drawSeason(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
+  const { season, time } = w
   const look = SEASON_LOOK[season]
   ctx.fillStyle = look.veil
   ctx.fillRect(0, 24, width, GAME_HEIGHT - 24)
@@ -1348,6 +1355,7 @@ function drawSeason(ctx: CanvasRenderingContext2D, season: GameWorld['season'], 
     const x = (((i * 137 + Math.sin(time * 0.7 + i) * 18 + time * (season === 'winter' ? 3 : 9)) % width) + width) % width
     const y = season === 'summer' ? 60 + ((i * 29) % 50) + Math.sin(time * 1.1 + i) * 6 : y0
     if (season === 'summer' && Math.sin(time * 2 + i * 1.9) < 0.3) continue
+    if (underwater(w, x, y)) continue
     ctx.fillStyle = i % 2 === 0 ? look.a : look.b
     if (season === 'autumn') {
       const flip = Math.floor(time * 3 + i) % 2

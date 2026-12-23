@@ -844,6 +844,12 @@ export class ParkSystem {
     return this.plotById.get(id) ?? null
   }
 
+  /** ¿Cae ese punto (px del parque) dentro de un estanque del Oceanario? */
+  inTank(px: number): boolean {
+    for (const p of this.plots()) if (px < p.right) return px >= p.left && p.kind === 'lagoon'
+    return false
+  }
+
   /** Centro del recinto de una especie, en px del parque. */
   zoneCenter(id: SpeciesId): number {
     const p = this.plotOf(id)
