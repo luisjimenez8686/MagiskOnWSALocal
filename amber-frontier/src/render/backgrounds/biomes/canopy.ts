@@ -5,6 +5,7 @@ import { bayer, ramp, rgb, tone, type Painter, type Ramp } from '../../art/Paint
 import { motion } from '../../Motion'
 import { breath, MID_BASE, W, wave, windy, type Env, type Recipe } from '../biomeKit'
 import { canopyCritters } from '../critters'
+import { glowCaps, glowShelves } from '../nightGlow'
 
 const BARK = ramp('#8a5238', 1, '#1f1428')
 const BARK2 = ramp('#74503c', 1, '#1a1428')
@@ -95,6 +96,9 @@ function hut(p: Painter, x: number, y: number): void {
   p.end()
 }
 
+/** Baldas de hongos en los fustes: `[x, y, tamaño]`; de noche se encienden. */
+const SHELVES = [[57, 88, 5], [94, 104, 6], [262, 96, 6], [302, 108, 6], [424, 98, 5]] as const
+
 export const CANOPY: Recipe = {
   seed: 223,
   sky: {
@@ -147,13 +151,17 @@ export const CANOPY: Recipe = {
         platform(p, 408, 60, 26)
         bridge(p, 319, 383, 70, -2)
         // Baldas de hongos en los fustes y tronco caído cubierto de musgo.
-        for (const [x, y, s] of [[57, 88, 5], [94, 104, 6], [262, 96, 6], [302, 108, 6], [424, 98, 5]] as const) shelf(p, x, y, s)
+        for (const [x, y, s] of SHELVES) shelf(p, x, y, s)
         limb(p, [[136, MID_BASE - 3], [220, MID_BASE - 4]], 13, 11, BARK2, 7)
         p.area(138, MID_BASE - 11, 218, MID_BASE - 5, (x, y) => (p.has(x, y) && p.noise(x, 0, 7, 5) * 6 > y - (MID_BASE - 11) ? tone(MOSS, 0.4 + (p.noise(x, y, 3, 2) - 0.5)) : null))
         rock(p, 122, MID_BASE + 3, 15, 15, ramp('#7f8a80'), 5, { cap: MOSS })
         rock(p, 456, MID_BASE + 3, 19, 21, ramp('#7f8a80'), 9, { cap: MOSS })
       },
       glow(p, e) {
+        if (e.night) {
+          glowShelves(p, SHELVES)
+          glowCaps(p, [[148, MID_BASE - 9, 11], [161, MID_BASE - 9, 8], [204, MID_BASE - 9, 12]])
+        }
         if (!e.lit) return
         p.life.push(motion('glow', 310, 62, 54, 44, '#ffc85a', { s: 11 }), motion('glow', 383, 53, 34, 28, '#ffc85a', { s: 15 }))
         p.glow(310, 61, 18, 15, rgb('#ffc85a'), 0.55, true)
@@ -192,6 +200,9 @@ export const CANOPY: Recipe = {
         // Raíces que cruzan el corte y brotes de helecho.
         for (const [x, l] of [[40, 70], [190, 56], [318, 80], [430, 44]] as const) limb(p, [[x, 128], [x + l * 0.3, 132], [x + l * 0.7, 130], [x + l, 137]], 3, 1.4, BARK2, x)
         for (const [x, h, c] of [[132, 7, '#e0583a'], [140, 5, '#e0583a'], [290, 7, '#e8a83a'], [404, 6, '#e0583a']] as const) mushroom(p, x, 123, h, h, ramp(c), ramp('#efe4cc', 0.8), x, ramp('#fff8e8', 0.5))
+      },
+      glow(p, e) {
+        if (e.night) glowCaps(p, [[24, 124, 13], [36, 125, 8], [132, 124, 12], [141, 125, 8], [212, 124, 9], [290, 124, 14], [300, 125, 9], [348, 124, 8], [404, 124, 12], [476, 125, 9]])
       },
     },
     {

@@ -237,10 +237,11 @@ export class Renderer {
     if (w.mode === 'expedition') {
       this.bg.draw(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery, 1, w.time, w.lowPower)
       if (!focus) this.night.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
-      if (!focus && scenery0 === 'full') this.life.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width, w.lowPower)
+      if (!focus && scenery0 === 'full') this.life.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
       if (w.abyss) drawAbyss(ctx, w.time, width)
       this.terrain.draw(ctx, w.terrain.spots, w.expedition.biome, w.time, phase)
       this.drawTraces(ctx, w, width)
+      this.drawDestination(ctx, w)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery, phase)
       this.drawExpedition(ctx, w)
       if (w.expedition.biome === 'mirror_salt' && !focus && !w.lowPower) this.life.drawMirror(ctx, width, scenery)
@@ -478,7 +479,6 @@ export class Renderer {
   private drawExpedition(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const exp = w.expedition
     const e = exp.event
-    this.drawDestination(ctx, w)
     this.field.drawClues(ctx, exp.clues, w.time)
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
     if (exp.hasEvent && e.kind === 'encounter') for (let k = exp.waitingCount; k >= 1; k--) this.drawWaiting(ctx, w, k)
@@ -607,7 +607,8 @@ export class Renderer {
     const kind = leaving ? exp.destPrevKind : exp.state.destination
     const x = Math.round(leaving ? exp.destPrevX : exp.destX)
     const a = leaving ? exp.destOutT / DESTINATION.fadeSeconds : exp.destFadeIn
-    if (a <= 0 || x >= w.width) return
+    // 40 px de margen: las copas de sus árboles asoman antes que la fachada.
+    if (a <= 0 || x >= w.width + 40) return
     this.destArt.draw(ctx, kind, exp.biome, leaving, w.dayNight.phase, x, GROUND_Y - DESTINATION.height + 3, a, w.time, w.lowPower)
   }
 

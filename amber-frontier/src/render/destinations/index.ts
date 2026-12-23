@@ -12,7 +12,7 @@ import { MATS, type Mats } from './kit'
 import { nestParts } from './nest'
 import { outpostParts } from './outpost'
 import { pitParts } from './pit'
-import { Stage, type LiveDestination, type Part } from './Stage'
+import { BLEED, Stage, type LiveDestination, type Part } from './Stage'
 import { stationParts } from './station'
 import { towerParts } from './tower'
 
@@ -80,7 +80,7 @@ export function drawDestinationArt(ctx: CanvasRenderingContext2D, d: LiveDestina
   for (const l of d.sways) if (l.z === 0) drawSway(ctx, l, 0, t)
   drawMotions(ctx, d.life, 0, 0, t)
   ctx.globalAlpha = a
-  ctx.drawImage(d.img, 0, 0)
+  ctx.drawImage(d.img, -BLEED, 0)
   for (const l of d.sways) if (l.z === 1) drawSway(ctx, l, 0, t)
   drawMotions(ctx, d.life, 1, 0, t)
   ctx.globalAlpha = a

@@ -1,9 +1,15 @@
-import { GROUND_Y } from '../game/config'
 import type { BiomeId } from '../game/world/biomes'
 import type { DayPhase } from '../game/world/DayNightSystem'
+import { GROUND_Y } from '../game/config'
+import { drawMotion, motion, type Motion } from './Motion'
+import { torchBeam } from './WeatherArt'
 
 const FIREFLIES = 16
 const EYES = 4
+/** Biomas sin luciérnagas: agua, roca, arena, azufre y sal. */
+const BARE: ReadonlySet<BiomeId> = new Set<BiomeId>(['coral_lagoon', 'ash_peaks', 'geothermal_rift', 'ochre_dunes', 'permian_basin', 'mirror_salt'])
+const HALO: Motion = motion('glow', 0, 0, 13, 13, '#c8ff7a', { s: 2 })
+const LENS: Motion = motion('glow', 0, 0, 22, 18, '#fff4c0', { s: 5 })
 
 /**
  * (F3·25) Vida nocturna de la expedición: luciérnagas (no bajo el agua ni en la caldera), ojos que
@@ -11,6 +17,9 @@ const EYES = 4
  * ni estado ni asignaciones por frame.
  */
 export class NightLifeRenderer {
+  private beam: HTMLCanvasElement | null = null
+  private diver: HTMLCanvasElement | null = null
+
   /** Detrás del equipo: ojos en el plano medio (parallax 0.45). */
   drawBack(ctx: CanvasRenderingContext2D, biome: BiomeId, phase: DayPhase, time: number, distance: number, width: number): void {
     if (phase !== 'night' && phase !== 'dusk') return
@@ -22,34 +31,44 @@ export class NightLifeRenderer {
       if (cycle > 2.2 || cycle % 1 < 0.08) continue
       const x = ((((i * 523 + 140) - distance * 0.45) % span) + span) % span - 100
       const y = GROUND_Y - 22 - ((i * 37) % 18)
+      const look = Math.round(Math.sin(time * 0.6 + i))
       ctx.fillStyle = i % 2 ? '#fbbf24' : '#a3e635'
-      ctx.fillRect(x | 0, y, 2, 1)
-      ctx.fillRect((x | 0) + 5, y, 2, 1)
+      ctx.fillRect(x | 0, y, 3, 2)
+      ctx.fillRect((x | 0) + 6, y, 3, 2)
+      ctx.fillStyle = '#0c1020'
+      ctx.fillRect((x | 0) + 1 + look, y, 1, 2)
+      ctx.fillRect((x | 0) + 7 + look, y, 1, 2)
     }
   }
 
   /** Delante: luciérnagas y la linterna frontal del líder en `leadX`. */
   drawFront(ctx: CanvasRenderingContext2D, biome: BiomeId, phase: DayPhase, time: number, width: number, leadX: number, leadHeadY: number): void {
     if (phase !== 'night' && phase !== 'dusk') return
-    const underwater = biome === 'coral_lagoon'
     if (phase === 'night') {
       // Haz de la linterna (bajo el agua también: foco de buceo).
-      ctx.fillStyle = underwater ? 'rgba(186,230,253,0.10)' : 'rgba(254,249,195,0.10)'
-      for (let k = 0; k < 6; k++) ctx.fillRect(leadX + 8 + k * 9, leadHeadY - k, 9, 6 + k * 3)
-      ctx.fillStyle = '#fef9c3'
+      const wet = biome === 'coral_lagoon'
+      const img = wet ? (this.diver ??= torchBeam('#bae6fd')) : (this.beam ??= torchBeam('#fff2b0'))
+      ctx.drawImage(img, leadX + 7, leadHeadY - 17)
+      ctx.save()
+      ctx.translate(0, leadHeadY + 2)
+      drawMotion(ctx, LENS, leadX + 7, time)
+      ctx.restore()
+      ctx.fillStyle = '#fffbe0'
       ctx.fillRect(leadX + 6, leadHeadY + 1, 2, 2)
     }
-    // Sin luciérnagas en roca, arena, azufre ni sal.
-    if (underwater || biome === 'ash_peaks' || biome === 'geothermal_rift' || biome === 'ochre_dunes' || biome === 'permian_basin' || biome === 'mirror_salt') return
+    if (BARE.has(biome)) return
     for (let i = 0; i < FIREFLIES; i++) {
-      const on = Math.sin(time * 2.1 + i * 1.7) > 0.1
-      if (!on) continue
+      const on = Math.sin(time * 2.1 + i * 1.7)
+      if (on <= 0.1) continue
       const x = ((i * 211 + Math.sin(time * 0.6 + i) * 30 + time * 6) % width + width) % width
-      const y = 70 + ((i * 53) % 46) + Math.sin(time * 1.3 + i * 0.9) * 5
-      ctx.fillStyle = 'rgba(217,249,157,0.35)'
-      ctx.fillRect((x | 0) - 1, (y | 0) - 1, 3, 3)
-      ctx.fillStyle = '#ecfccb'
-      ctx.fillRect(x | 0, y | 0, 1, 1)
+      const y = Math.round(70 + ((i * 53) % 46) + Math.sin(time * 1.3 + i * 0.9) * 5)
+      ctx.translate(0, y)
+      drawMotion(ctx, HALO, Math.round(x), time)
+      ctx.translate(0, -y)
+      ctx.globalAlpha = Math.min(1, on * 1.6)
+      ctx.fillStyle = '#f4ffcc'
+      ctx.fillRect(x | 0, y, 1, 1)
+      ctx.globalAlpha = 1
     }
   }
 }

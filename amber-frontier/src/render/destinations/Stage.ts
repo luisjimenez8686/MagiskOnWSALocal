@@ -3,6 +3,8 @@ import { Painter, type RGB } from '../art/Painter'
 import { sway, type Motion, type Sway } from '../Motion'
 
 const H = DESTINATION.height
+/** Margen a la izquierda del borde del destino: las copas de los árboles asoman por fuera sin cortarse. */
+export const BLEED = 40
 
 /** Módulo de un destino: se pinta (y se ilumina, ya teñido) en sus propias coordenadas, a `x` px del borde. */
 export interface Part {
@@ -37,7 +39,8 @@ export class Stage extends Painter {
 
   /** `wet` = bajo el agua: el vaivén es más ancho. */
   constructor(w: number, readonly wet = false) {
-    super(w, H)
+    super(w + BLEED, H)
+    this.ox = BLEED
   }
 
   /** Pieza suelta con su propio movimiento. */
@@ -97,7 +100,7 @@ export class Stage extends Painter {
     let life: readonly Motion[] = this.life
     for (const l of this.loose) {
       const img = l.p.canvas()
-      const s = sway(img, 0, l.base ?? 0, l.amp, l.s, l.z)
+      const s = sway(img, -BLEED, l.base ?? 0, l.amp, l.s, l.z)
       sways.push(l.base === null ? { ...s, base: s.top } : s)
       life = [...life, ...l.p.life]
     }

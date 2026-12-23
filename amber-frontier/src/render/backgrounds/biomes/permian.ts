@@ -16,7 +16,7 @@ const MINERAL = ramp('#dcb890', 0.9, '#6a3040', '#fffbe8')
 const POOL = ramp('#37b8b4', 1, '#0c3f66', '#eafff0')
 
 /** Conos de géiser del plano medio: [x, alto]. El vapor animado sale de aquí. */
-export const PERMIAN_VENTS: ReadonlyArray<readonly [number, number]> = [[122, 20], [256, 27]]
+const PERMIAN_VENTS: ReadonlyArray<readonly [number, number]> = [[122, 20], [256, 27]]
 
 /** Poza termal: anillos de minerales de colores y agua turquesa. */
 function pool(p: Painter, cx: number, cy: number, rx: number, ry: number, seed: number): void {
@@ -95,6 +95,9 @@ export const PERMIAN: Recipe = {
         for (const [x, h] of PERMIAN_VENTS) {
           p.glow(x, GROUND_Y - 8 - h, 13, 9, rgb('#ff9ad8'), e.night ? 0.75 : 0.3, e.night)
           p.rect(x - 2, GROUND_Y - 7 - h, 5, 1, rgb(e.night ? '#ffd8f4' : '#7a3a4c'))
+          // Penacho violeta de azufre; de noche fosforece y suelta chispas.
+          for (const k of [0, 5]) p.life.push(motion('smoke', x + k - 2, GROUND_Y - 9 - h, 15 + k, 46 + k, e.night ? '#c084fc' : '#e6d0ee', { c2: e.night ? '#6fb8e8' : '#c8a8d4', s: (x % 9) + k }))
+          if (e.night) p.life.push(motion('ember', x - 14, GROUND_Y - 8 - h, 28, 46, '#f0abfc', { c2: '#a5f3fc', s: x % 7 }), motion('glow', x, GROUND_Y - 16 - h, 60, 44, '#d080ff', { s: x % 5 }))
         }
         if (e.lit) {
           p.glow(424, 114, 14, 11, rgb('#d89aff'), 0.28)

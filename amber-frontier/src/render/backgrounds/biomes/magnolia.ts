@@ -6,6 +6,7 @@ import { ramp, rgb, tone, type Painter } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { meadow, MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
 import { magnoliaCritters } from '../critters'
+import { nightBlooms } from '../nightGlow'
 import { flower, woods } from './valley'
 
 const PINK = ramp('#f0a3c0', 0.95, '#7a3a86', '#ffffff')
@@ -97,6 +98,9 @@ export const MAGNOLIA: Recipe = {
         magnolia(p, 70, 80, 82, 5)
         magnolia(p, 317, 90, 90, 11)
       },
+      glow(p, e) {
+        if (e.night) nightBlooms(p, [[70, 62, 38, 18, 13], [317, 56, 42, 20, 15]])
+      },
     },
     {
       haze: 0.04,
@@ -106,6 +110,9 @@ export const MAGNOLIA: Recipe = {
         magnolia(p, 440, 62, 70, 14)
         cycad(p, 256, MID_BASE + 2, 30, ramp('#4f9a62'), ramp('#8a6a50'), 6)
         cycad(p, 382, MID_BASE + 2, 26, ramp('#4f9a62'), ramp('#8a6a50'), 9)
+      },
+      glow(p, e) {
+        if (e.night) nightBlooms(p, [[196, 76, 30, 14, 9], [440, 72, 31, 14, 9]])
       },
     },
     {
