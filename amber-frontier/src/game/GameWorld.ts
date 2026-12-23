@@ -14,7 +14,7 @@ import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { apexOf, computeSquad, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
-import { BAIT, CARE, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
+import { BAIT, CARE, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, NEXT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
 import { formatNumber } from './format'
@@ -54,6 +54,7 @@ import { BIOME_IDS, BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, t
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
 import { PHOTO_FRAME_IDS } from './PhotoFrames'
 import { cosmeticMask, type Crest, editCrest, type LiveryState, newLivery, PAINT_IDS, type PaintId, paintUnlocked } from './progression/Livery'
+import { goalText, NextSteps, type Goal } from './progression/NextSteps'
 import { newWardrobe, PALETTE_COUNT, palettesUnlocked, TOTAL_PALETTES, type WardrobeState } from './progression/Wardrobe'
 import { APEX_ROTATION } from './combat/Combat'
 import { APEX_BOSSES, ENDGAME } from './config'
@@ -195,6 +196,9 @@ export class GameWorld {
   readonly lab: LabSystem
   /** (L4·55) Ramas del árbol evolutivo estudiadas y sus bonos (salen del Álbum: no se guardan aparte). */
   readonly cladogram = new Cladogram()
+  /** (Extra·5) Próximos pasos. */
+  readonly next = new NextSteps()
+  private readonly goalsDone: Goal[] = []
   /** (Combate F3) Foco del Escuadrón tras un Pomodoro: segundos restantes. */
   focusLeft = 0
   /** (Extra·4) Próxima pieza que mejorar (objeto reutilizado) y s hasta la compra automática. */
@@ -799,6 +803,7 @@ export class GameWorld {
     }
     const today = dateKey(new Date(now))
     this.streakSecond(today)
+    this.nextSecond()
     if (this.sinceActivity <= ENERGY.activityWindow || this.pomodoro.isFocus) {
       if (this.streak.tick(today, 1)) this.onStreakDay()
     }
@@ -965,6 +970,7 @@ export class GameWorld {
     this.park.markRosterDirty()
     this.incubator.state = newIncubatorState()
     this.atlas.resetForPrestige()
+    this.next.state.list.length = 0
     // (L3·27/28) La Sima sigue abierta y el Árbol de Patentes se puede reasignar gratis.
     this.expedition.state.riftOpen = true
     this.expedition.state.permianOpen = true
@@ -3027,6 +3033,30 @@ export class GameWorld {
     this.applyWeatherFx()
   }
 
+  /** (Extra·5) Metas cercanas: paga las cumplidas y renueva la lista. */
+  private nextSecond(): void {
+    if (this.routine.onboarding) return
+    const changed = this.next.tick(this, this.goalsDone)
+    for (const g of this.goalsDone) {
+      const funds = this.goalReward()
+      this.earn(funds)
+      const extra = this.next.state.done % NEXT.fossilEvery === 0
+      if (extra) this.contracts.state.fossils += NEXT.fossils
+      this.toasts.push(goalText(g), t(extra ? 'toast.goalFossils' : 'toast.goal', { n: formatNumber(funds), f: NEXT.fossils }), '#fde68a', 4)
+      this.events.push({ type: 'coin' })
+    }
+    if (changed) this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Premio en fondos de una meta cercana. */
+  goalReward(): number {
+    return Math.max(NEXT.minFunds, Math.round(this.fundsPerMinute() * NEXT.minutes))
+  }
+
+  swapGoal(i: number): void {
+    if (this.next.swap(this, i)) this.events.push({ type: 'progressChanged' })
+  }
+
   private daily(kind: DailyKind, n: number): void {
     if (this.routine.add(kind, n) > 0) {
       this.toasts.push(t('toast.dailyReady'), t(`daily.${kind}`, { n: PRODUCTIVITY.dailyTargets[kind] }), '#86efac', 4)
@@ -3681,6 +3711,7 @@ export class GameWorld {
       atlas: this.atlas.state,
       wardrobe: this.wardrobe,
       livery: this.livery,
+      next: this.next.state,
       routine: this.routine.state,
       demo: DEMO_MODE,
       supplies: this.supplies,
@@ -3716,6 +3747,7 @@ export class GameWorld {
     this.atlas.state = g.atlas
     this.wardrobe = g.wardrobe
     this.livery = g.livery
+    this.next.state = g.next
     this.cosmetics = -1
     if (!paintUnlocked(g.livery.paint, g.endgame.archive)) this.livery.paint = 'classic'
     this.routine.state = g.routine

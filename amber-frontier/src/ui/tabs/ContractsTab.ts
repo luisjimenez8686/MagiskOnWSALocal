@@ -64,6 +64,7 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
   root.append(desk)
   // (F6·48) Tres tareas del día (iguales para todos; cambian a medianoche).
   const daily = section(t('ui.daily.title'), 'timer')
+  daily.dataset['anchor'] = 'daily'
   const dailyNote = el('div', 'tb-small tb-muted')
   daily.append(dailyNote)
   const dailyRows: (() => void)[] = []
@@ -110,6 +111,7 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
   let lastRes = ''
 
   const sec = section(t('ui.contracts.title'), 'trophy')
+  sec.dataset['anchor'] = 'contracts'
   const rotate = el('div', 'tb-small tb-muted')
   const wallet = el('div', 'tb-small tb-strong')
   sec.append(rotate, wallet)

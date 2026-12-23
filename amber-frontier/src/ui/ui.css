@@ -660,3 +660,8 @@ html.photo .hud, html.photo .coach, html.photo .tablet:not(.tb-dialog) { display
 .tb-bond { margin: 3px 0; }
 .tb-heart { width: 12px; height: 12px; }
 .tb-heart.off { filter: grayscale(1) brightness(0.55); }
+/* (Extra·5) Próximos pasos. */
+.tb-goal { display: flex; align-items: center; gap: 4px; margin: 3px 0; }
+.tb-goal > .tb-btn { padding: 1px 5px; }
+.tb-goal-n { white-space: nowrap; margin-left: 4px; }
+.tb-goal-ready .tb-goal-n { color: var(--ok); }

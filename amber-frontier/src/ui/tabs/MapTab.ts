@@ -13,6 +13,7 @@ import { BIOME_IDS, BIOMES, isOuterBiome, isPlayableBiome, type BiomeId } from '
 import type { IconId } from '../../render/IconArt'
 import { bar, button, copyText, el, section, setDisabled, setLabel, setText, toggle } from '../dom'
 import { iconImg } from '../../render/IconArt'
+import { nextBlock } from '../nextBlock'
 import { doctorPortraitUrl, portraitImg } from '../portraits'
 import type { TabRender } from '../types'
 
@@ -70,8 +71,10 @@ let currentView: MapView = 'expedition'
 /** (L4·10) El registro se recuerda abierto o cerrado. */
 let reportOpen = false
 
-const renderExpeditionPane: TabRender = (root, { world }) => {
+const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   const exp = world.expedition
+  const steps = nextBlock(world, actions)
+  root.append(steps.root)
   const status = section(t('ui.map.current'), 'expedition')
   const stageLine = el('div', 'tb-row')
   const stageBar = bar('#f59e0b')
@@ -245,6 +248,7 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
 
   let lastWeather = ''
   return () => {
+    steps.update()
     if (reportOpen) paintReport()
     paintTraverse()
     const s = exp.state

@@ -6,6 +6,7 @@ import { parseResources, type ResourceState } from './sanctuary/Resources'
 import { SAVE } from './config'
 import { parseAtlas, type AtlasState } from './world/AtlasSystem'
 import { type LiveryState, parseLivery } from './progression/Livery'
+import { parseNext, type NextState } from './progression/NextSteps'
 import { parseWardrobe, type WardrobeState } from './progression/Wardrobe'
 import { parseExpedition, posInt, type ExpeditionState } from './ExpeditionSystem'
 import { parseIncubator, type IncubatorState } from './IncubatorSystem'
@@ -63,6 +64,8 @@ export interface SaveData {
   wardrobe: WardrobeState
   /** (L4·46 y 48) Pintura de los vehículos y emblema de la Reserva (opcional). */
   livery: LiveryState
+  /** (Extra·5) Próximos pasos (opcional: sin la sección se eligen solos). */
+  next: NextState
   /** v8: tutorial, tareas diarias y flujo (Fase 6). */
   routine: RoutineState
   /** v8: guardado por la versión demo (se transfiere tal cual a la completa). */
@@ -118,6 +121,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     atlas: parseAtlas(o['atlas']),
     wardrobe: parseWardrobe(o['wardrobe']),
     livery: parseLivery(o['livery']),
+    next: parseNext(o['next']),
     // Sin `routine` y con versión < 8 es una partida anterior al tutorial: no se repite.
     routine: parseRoutine(o['routine'], o['routine'] === undefined && o['version'] < 8),
     demo: o['demo'] === true,

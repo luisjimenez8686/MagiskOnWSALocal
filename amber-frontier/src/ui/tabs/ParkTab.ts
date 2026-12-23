@@ -198,6 +198,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const bond = bondRow(world, id)
     body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, nickRow, extraRow)
     card.append(body)
+    card.dataset['anchor'] = `enc-${id}`
     cards.set(id, card)
     rows.set(id, () => {
       see.classList.toggle('active', park.focus === id)

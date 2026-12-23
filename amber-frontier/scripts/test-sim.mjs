@@ -37,7 +37,7 @@ const MODULES = [
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
-  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine',
+  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -1731,6 +1731,66 @@ section('Vínculo con los animales')
   check('el vínculo se guarda', back.cares === 12 && back.enclosures.triceratops.trust === tri.trust)
   const odd = m.parsePark({ enclosures: { triceratops: { count: 1, trust: 'x' }, trex: { count: 1, trust: 1e12 }, stegosaurus: { count: 1, trust: -5 } }, cares: NaN })
   check('partidas anteriores o dañadas empiezan sin vínculo', odd.enclosures.triceratops.trust === 0 && odd.enclosures.trex.trust <= CARE.levels[4] && odd.enclosures.stegosaurus.trust === 0 && odd.cares === 0)
+}
+
+section('Próximos pasos')
+{
+  const { NEXT, GOAL_KINDS, SPECIES_IDS } = m
+  const w = newWorld(91)
+  let clock = NOW
+  const run = (sec) => { for (let i = 0; i < sec * 10; i++) w.update(0.1, (clock += 100)) }
+  run(3)
+  check('durante el tutorial no estorban', w.next.state.list.length === 0)
+  w.skipOnboarding()
+  run(3)
+  const kinds = () => w.next.state.list.map((g) => g.kind)
+  check('después siempre hay tres metas de tipos distintos', w.next.state.list.length === NEXT.count && new Set(kinds()).size === NEXT.count, kinds().join(', '))
+  const view = m.newGoalView()
+  const sane = (g) => { const v = m.readGoal(w, g, view); return v.valid && !v.done && v.ratio >= 0 && v.ratio <= 1 && Number.isFinite(v.now) && v.need > 0 }
+  check('cada una tiene un avance válido y todavía no está hecha', w.next.state.list.every(sane))
+
+  // Cumplir una meta paga una sola vez y entra otra.
+  w.next.state.list = [{ kind: 'park', arg: '', target: 2 }]
+  w.funds = 1e6
+  w.resources.wood = w.resources.stone = 1e4
+  check('subir el Parque es posible', w.upgradePark() === 'ok')
+  const before = w.funds
+  const done = w.next.state.done
+  run(2)
+  check('la meta cumplida se cobra y se renueva', w.next.state.done === done + 1 && w.funds >= before + NEXT.minFunds && w.next.state.list.length === NEXT.count && !kinds().includes('park'), `${done} → ${w.next.state.done}`)
+
+  // Cambiar una por otra: distinta y sin premio.
+  const old = kinds()[0]
+  const n0 = w.next.state.done
+  w.swapGoal(0)
+  check('se puede cambiar por otra distinta, sin premio', kinds()[0] !== old && new Set(kinds()).size === NEXT.count && w.next.state.done === n0)
+  let ok = true
+  for (let i = 0; i < 60; i++) { w.swapGoal(i % 3); if (new Set(kinds()).size !== NEXT.count || !w.next.state.list.every(sane)) ok = false }
+  check('cambiarlas muchas veces nunca deja huecos ni repetidas', ok)
+
+  // Todas las clases de meta se leen con textos y números buenos.
+  for (const id of ['triceratops', 'trex']) w.park.addDino(id, false)
+  w.lab.state.skeletons.trex = 3
+  run(2)
+  const all = [
+    { kind: 'level', arg: w.expedition.biome, target: w.expedition.state.best[w.expedition.biome] + 1 }, { kind: 'biome', arg: 'coral_lagoon', target: m.BIOMES.coral_lagoon.unlockExpeditions },
+    { kind: 'park', arg: '', target: w.park.state.level + 1 }, { kind: 'gear', arg: '', target: 3 }, { kind: 'rescue', arg: SPECIES_IDS.find((id) => !w.park.enclosure(id) && m.appearsIn(m.SPECIES[id], w.expedition.biome)), target: 1 }, { kind: 'egg', arg: 'trex', target: 1 },
+    { kind: 'bond', arg: 'trex', target: 1 }, { kind: 'fence', arg: 'trex', target: 3 }, { kind: 'contract', arg: w.contracts.state.list[0].kind, target: w.contracts.state.list[0].target },
+    { kind: 'daily', arg: w.routine.state.tasks[0].kind, target: w.routine.state.tasks[0].target }, { kind: 'bones', arg: 'trex', target: 5 },
+  ]
+  check('hay una de cada clase en la prueba', GOAL_KINDS.every((k) => all.some((g) => g.kind === k)))
+  check('todas se leen y tienen texto', all.every((g) => { const v = m.readGoal(w, g, view); return v.valid && v.ratio >= 0 && v.ratio <= 1 && m.goalText(g).length > 5 && !/[{}]|undefined/.test(m.goalText(g)) }), all.filter((g) => !m.readGoal(w, g, view).valid).map((g) => g.kind).join())
+  const team = w.team.state.members.tracker
+  const g3 = { kind: 'gear', arg: '', target: SPECIES_IDS.length && Object.values(w.team.state.members).reduce((a, x) => a + x.gear.gear + x.gear.outfit + x.gear.gadget, 0) + 3 }
+  check('la de equipo cuenta las mejoras compradas', m.readGoal(w, g3, view).now === 0 && (team.gear.gear++, m.readGoal(w, g3, view).now === 1))
+
+  // Guardado y restos raros.
+  const back = m.parseNext(JSON.parse(saveText(w)).next)
+  check('se guardan', back.done === w.next.state.done && back.list.length === NEXT.count && back.list.every((g, i) => g.kind === kinds()[i]))
+  const odd = m.parseNext({ done: -4, list: [{ kind: 'robar', arg: 'x', target: 1 }, { kind: 'bond', arg: 'unicornio', target: 'x' }, { kind: 'bond', arg: 'trex', target: 2 }, 7, null, { kind: 'level', arg: 'luna', target: 1e99 }] })
+  w.next.state = odd
+  run(2)
+  check('los datos dañados se descartan y se rellenan solos', odd.done >= 0 && w.next.state.list.length === NEXT.count && w.next.state.list.every(sane) && m.parseNext(undefined).list.length === 0)
 }
 
 section('7 bis. Enciclopedia de datos reales')

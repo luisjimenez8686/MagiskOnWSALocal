@@ -1359,6 +1359,26 @@ export const PRODUCTIVITY = {
   dailyTargets: { photo: 12, rescue: 3, defeat: 40, hatch: 1, incident: 2, pomodoro: 1, explore: 3000, care: 5 },
 } as const
 
+/** (Extra·5) Próximos pasos: tres metas cercanas, de tipos distintos. */
+export const NEXT = {
+  count: 3,
+  /** Mejoras de equipo que pide la meta de equipo. */
+  gearStep: 3,
+  /** Tipos recientes que esperan su turno y cuánto pierden el último y los anteriores. */
+  memory: 5,
+  restPenalty: 1.6,
+  /** Preferencia de cada tipo (se suma a lo avanzada que esté la meta). */
+  weight: { level: 0.15, biome: 0.1, park: 0.2, gear: 0.1, rescue: 0.3, egg: 0.1, bond: 0.05, fence: 0.6, contract: 0.1, daily: 0.05, bones: 0 },
+  /** Metas de largo plazo a la vez: las demás se cumplen jugando un rato. */
+  slowMax: 1,
+  slowPenalty: 3,
+  /** Premio: minutos de ingresos del Parque, con un mínimo; y fósiles cada tantas metas. */
+  minutes: 1.5,
+  minFunds: 60,
+  fossilEvery: 5,
+  fossils: 2,
+} as const
+
 /** (L2·38) Misiones del Escritorio: +15 % al huevo y fondos por tarea (como mucho 3 al día). */
 export const DESK = { count: 3, maxLength: 40, eggBoost: 0.15, funds: 150 } as const
 

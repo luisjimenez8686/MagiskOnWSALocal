@@ -125,6 +125,7 @@ export const renderLabTab: TabRender = (root, { world }) => {
   root.append(bank)
 
   const dna = section(t('ui.lab.dna'), 'dna')
+  dna.dataset['anchor'] = 'dna'
   const rows = new Map<SpeciesId, () => void>()
   const cards = new Map<SpeciesId, HTMLElement>()
   const listed: SpeciesId[] = []
@@ -202,6 +203,7 @@ export const renderLabTab: TabRender = (root, { world }) => {
 
   // (9) Esqueletos fósiles: placa con las piezas halladas y bono al completarlo.
   const bones = section(t('ui.lab.skeletons', { n: lab.completeCount, total: SKELETON_IDS.length }), 'trophy')
+  bones.dataset['anchor'] = 'bones'
   bones.append(el('div', 'tb-small tb-muted', t('ui.lab.skeletonsHint')))
   const plates: (() => void)[] = []
   for (const id of SKELETON_IDS) {
