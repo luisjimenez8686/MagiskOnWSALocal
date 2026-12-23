@@ -14,7 +14,7 @@ import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { apexOf, computeSquad, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
-import { BAIT, CARE, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, NEXT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
+import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, NEXT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
 import { formatNumber } from './format'
@@ -199,6 +199,7 @@ export class GameWorld {
   /** (Extra·5) Próximos pasos. */
   readonly next = new NextSteps()
   private readonly goalsDone: Goal[] = []
+  private forkHinted = false
   /** (Combate F3) Foco del Escuadrón tras un Pomodoro: segundos restantes. */
   focusLeft = 0
   /** (Extra·4) Próxima pieza que mejorar (objeto reutilizado) y s hasta la compra automática. */
@@ -231,7 +232,7 @@ export class GameWorld {
   readonly focusLog = new FocusLog([])
   lowPower = false
   /** (L3·33) ×2 mientras dura la Guardia Dominical. */
-  private sundayMult = 1
+  sundayMult = 1
   private sundayDay = ''
   /** (L3·25–32) Endgame del archipiélago (sobrevive a la Nueva Reserva salvo la semanal en curso). */
   endgame: EndgameState = newEndgame()
@@ -804,6 +805,11 @@ export class GameWorld {
     const today = dateKey(new Date(now))
     this.streakSecond(today)
     this.nextSecond()
+    // (Extra·5) La primera encrucijada de cada sesión se explica.
+    if (!this.forkHinted && this.mode === 'expedition' && this.forkOpen && this.expedition.sign.x < this.width - CROSSROADS.offscreen) {
+      this.forkHinted = true
+      this.toasts.push(t('toast.fork'), t('toast.forkText'), '#fbbf24', 6)
+    }
     if (this.sinceActivity <= ENERGY.activityWindow || this.pomodoro.isFocus) {
       if (this.streak.tick(today, 1)) this.onStreakDay()
     }
@@ -963,7 +969,10 @@ export class GameWorld {
     this.prestige.patents += gained
     this.funds = 0
     this.team.state = newTeamState()
+    const { destPref } = this.expedition.state
     this.expedition.state = newExpeditionState()
+    this.expedition.state.destPref = destPref
+    this.expedition.sign.clear()
     this.expedition.hasEvent = false
     this.park.state = newParkState()
     this.park.incident = null
@@ -3053,6 +3062,25 @@ export class GameWorld {
     return Math.max(NEXT.minFunds, Math.round(this.fundsPerMinute() * NEXT.minutes))
   }
 
+  /** (Extra·5) Hay un cartel por delante y todavía se puede cambiar de rumbo. */
+  get forkOpen(): boolean {
+    return this.expedition.state.destAlt !== null && this.expedition.sign.current
+  }
+
+  /** Toma el otro camino de la encrucijada. */
+  swapDestination(): void {
+    const x = this.expedition
+    if (!x.swapDestination()) return
+    if (this.mode === 'expedition' && x.sign.current) this.floats.spawn(t(DEST_NAME[x.state.destination]), Math.round(x.sign.x), GROUND_Y - 100, '#fde68a', true)
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Destino que se elige solo cuando sale en una encrucijada (null = ninguno). */
+  setDestPref(kind: DestinationKind | null): void {
+    this.expedition.state.destPref = kind
+    if (kind !== null && this.expedition.state.destAlt === kind) this.swapDestination()
+  }
+
   swapGoal(i: number): void {
     if (this.next.swap(this, i)) this.events.push({ type: 'progressChanged' })
   }
@@ -3508,7 +3536,7 @@ export class GameWorld {
     return this.targetAt(x, y) !== null
   }
 
-  private targetAt(x: number, y: number): 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'drone' | 'tour' | ClueSpot | TerrainSpot | ParkWalker | null {
+  private targetAt(x: number, y: number): 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'drone' | 'tour' | ClueSpot | TerrainSpot | ParkWalker | null {
     const h = this.hit
     if (this.mode === 'expedition') {
       const we = this.worldEvents.event
@@ -3569,6 +3597,14 @@ export class GameWorld {
         h.x = this.expedition.waitingX(k) - box.w / 2
         h.y = this.eventCenterY(id) - box.h / 2
         if (pointInRect(x, y, h, 2)) return k === 1 ? 'wait1' : k === 2 ? 'wait2' : 'wait3'
+      }
+      // (Extra·5) Cartel de la encrucijada: está detrás de todos.
+      if (this.forkOpen) {
+        h.width = CROSSROADS.tip * 2
+        h.height = CROSSROADS.mainY + CROSSROADS.boardH - CROSSROADS.otherY
+        h.x = this.expedition.sign.x - CROSSROADS.tip
+        h.y = GROUND_Y - CROSSROADS.mainY - CROSSROADS.boardH
+        if (pointInRect(x, y, h, 3)) return 'sign'
       }
       return null
     }
@@ -3639,6 +3675,11 @@ export class GameWorld {
     if (target === 'wait1' || target === 'wait2' || target === 'wait3') {
       const k = target === 'wait1' ? 1 : target === 'wait2' ? 2 : 3
       if (this.expedition.toggleLock(k)) this.floats.spawn(t('float.locked'), Math.round(this.expedition.waitingX(k)), GROUND_Y - 80, '#fbbf24', true)
+      this.events.push({ type: 'click' })
+      return true
+    }
+    if (target === 'sign') {
+      this.swapDestination()
       this.events.push({ type: 'click' })
       return true
     }

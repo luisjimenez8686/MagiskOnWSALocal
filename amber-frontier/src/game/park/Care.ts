@@ -66,6 +66,8 @@ export interface CareHost {
   readonly state: { readonly enclosures: Partial<Record<SpeciesId, EnclosureState>>; readonly favorite: SpeciesId | null }
   inView(left: number, right: number, pad?: number): boolean
   leap(w: ParkWalker): void
+  /** Deja el tope a medias, él y su pareja. */
+  partWays(w: ParkWalker): void
 }
 
 export type CareOutcome = { type: 'care'; species: SpeciesId; kind: WishKind; manual: boolean; loved: boolean; level: number; x: number; walker: ParkWalker }
@@ -102,7 +104,8 @@ export class CareSystem {
       w.wishT -= dt
       // Fuera del Parque la petición espera; al acabarse el tiempo acude un cuidador.
       if (!open) w.wish = 'none'
-      else if (w.wishT <= 0) this.attend(w, host, false, out)
+      // El cuidador no se mete en medio de un tope: espera a que acaben.
+      else if (w.wishT <= 0 && w.act !== 'butt') this.attend(w, host, false, out)
     }
     for (const t of this.toys) if (t.walker) this.roll(t, dt, host)
     if (!open) return
@@ -180,6 +183,7 @@ export class CareSystem {
   private begin(w: ParkWalker, kind: WishKind, host: CareHost): void {
     w.care = kind
     w.careT = 0
+    host.partWays(w)
     w.goal = NaN
     if (w.act !== 'perch') w.act = 'none'
     w.timer = CARE.seconds[kind]

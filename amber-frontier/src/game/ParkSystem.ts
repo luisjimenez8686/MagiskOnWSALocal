@@ -865,6 +865,7 @@ export class ParkSystem {
       this.mapSig = sig
       this.mapRev++
       this.rosterDirty = true
+      const before = this.plotList
       this.plotList = buildMap({
         species: SPECIES_IDS.filter((id) => st.enclosures[id]), pinned: st.pinned, level: st.level,
         cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, view: this.width,
@@ -877,8 +878,21 @@ export class ParkSystem {
         this.shown.push(p.id)
         this.plotById.set(p.id, p)
       }
+      this.follow(before)
     }
     return this.plotList
+  }
+
+  /** Al cambiar el plano, la vista (o el viaje en curso) sigue ante el mismo recinto o edificio. */
+  private follow(before: readonly Plot[]): void {
+    const mid = this.camera.goal + this.width / 2
+    const was = before.find((p) => mid < p.right)
+    if (!was) return
+    // Sin especie propia (sendero, jardín, istmo): vale el recinto que lo precede.
+    const own = was.id !== null ? was : before[before.indexOf(was) - 1]
+    const now = own && own.id !== null ? this.plotById.get(own.id) : this.plotList.find((p) => p.kind === was.kind)
+    const from = own && own.id !== null ? own : was
+    if (now && now.left !== from.left) this.camera.shift(now.left - from.left)
   }
 
   /** Largo del parque entero, en px. */
@@ -1299,6 +1313,18 @@ export class ParkSystem {
       this.bubble(w, 'note')
       this.wow(w.x)
       return
+    }
+  }
+
+  /** `w` deja el tope a medias (lo llaman o lo atienden): su pareja también lo deja. */
+  partWays(w: ParkWalker): void {
+    if (w.act !== 'butt') return
+    for (const o of this.walkers) {
+      if (o === w || o.species !== w.species || o.act !== 'butt') continue
+      o.act = 'none'
+      o.goal = NaN
+      o.pose = 'idle'
+      o.timer = 0.8
     }
   }
 
@@ -1744,6 +1770,7 @@ export class ParkSystem {
       this.wow(w.x, true)
       return
     }
+    this.partWays(w)
     w.act = 'none'
     w.goal = NaN
     w.pose = w.baby ? 'walk' : SPECIES[w.species].diet === 'carnivore' ? 'roar' : 'eat'

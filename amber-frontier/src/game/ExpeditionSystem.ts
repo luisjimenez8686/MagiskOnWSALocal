@@ -1,3 +1,4 @@
+import { Crossroads } from './world/Crossroads'
 import { ADVANCE, ANCESTRAL, BAIT, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_SUPPLIES, PERFECT_CALM, QUICK_USE, REPUTATION, STANCE, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION } from './config'
 import { affinityMult, affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
@@ -213,6 +214,9 @@ export interface ExpeditionState {
   momentum: number
   /** (L3·ajuste) Destino de la expedición en curso (se explora al vencer al Jefe Apex). */
   destination: DestinationKind
+  /** (Extra·5) El otro destino de la encrucijada mientras se pueda elegir, y el preferido cuando salga. */
+  destAlt: DestinationKind | null
+  destPref: DestinationKind | null
   /** (L3·27) Sima Geotérmica abierta (Crónica completa o 1 Nueva Reserva); no se pierde nunca. */
   riftOpen: boolean
   /** (L4·23) Cuenca del Pérmico abierta por una Nueva Reserva (si no, por expediciones). */
@@ -325,6 +329,8 @@ export function newExpeditionState(): ExpeditionState {
     formation: 'balanced',
     momentum: 0,
     destination: 'cave',
+    destAlt: null,
+    destPref: null,
     riftOpen: false,
     permianOpen: false,
     stances: newStances(),
@@ -386,6 +392,10 @@ export class ExpeditionSystem {
   destFadeIn = 1
   destOutT = 0
   destPrevKind: DestinationKind = 'cave'
+  /** El que se va se ha explorado (si no, es que se cambió de rumbo). */
+  destPrevDone = true
+  /** (Extra·5) Cartel de la encrucijada. */
+  readonly sign = new Crossroads()
   destPrevX = 0
   /** Distancia inicial y duración de la transición en curso (tiempo constante aunque la distancia cambie). */
   private approach = 1
@@ -465,6 +475,8 @@ export class ExpeditionSystem {
   reload(): void {
     this.restartWave(false)
     this.resetRun()
+    this.sign.clear()
+    if (this.state.destAlt) this.sign.raise(this.state.destination, this.state.destAlt)
   }
 
   /** (L4·8/10) Nueva expedición: registro a cero. El Domo se rearma aparte (se guarda en la partida). */
@@ -511,15 +523,69 @@ export class ExpeditionSystem {
     else if (this.destX < target) this.destX = Math.min(target, this.destX + DESTINATION.approachSpeed * dt)
     if (this.destOutT > 0) this.destOutT = Math.max(0, this.destOutT - dt)
     else if (this.destFadeIn < 1) this.destFadeIn = Math.min(1, this.destFadeIn + dt / DESTINATION.fadeSeconds)
+    this.sign.tick(dt, this.teamFrontX, this.width)
+    // (Extra·5) Pasado el cartel (o con el Jefe delante) ya no se cambia de rumbo.
+    if (this.state.destAlt && (this.isBossWave || this.sign.passed(this.teamFrontX))) this.state.destAlt = null
   }
 
-  private rollDestination(): DestinationKind {
+  /** (Extra·5) Elige el siguiente destino y planta el cartel con la alternativa. */
+  private newRoute(): void {
+    this.state.destination = this.rollDestination(null)
+    this.openFork()
+  }
+
+  private openFork(): void {
+    const s = this.state
+    const alt = this.rollDestination(s.destination)
+    s.destAlt = alt === s.destination ? null : alt
+    if (s.destAlt && s.destAlt === s.destPref) {
+      s.destAlt = s.destination
+      s.destination = alt
+    }
+    if (s.destAlt) this.sign.raise(s.destination, s.destAlt)
+    else this.sign.clear()
+  }
+
+  /** (Extra·5) Toma el otro camino de la encrucijada. */
+  swapDestination(): boolean {
+    const s = this.state
+    const alt = s.destAlt
+    if (!alt) return false
+    if (this.destOutT <= 0) {
+      // El destino a la vista se funde con el nuevo.
+      this.destPrevKind = s.destination
+      this.destPrevX = this.destX
+      this.destPrevDone = false
+      this.destOutT = DESTINATION.fadeSeconds * this.destFadeIn
+      this.destFadeIn = 0
+    }
+    s.destAlt = s.destination
+    s.destination = alt
+    this.destX = this.destTarget()
+    this.sign.flip(s.destination, s.destAlt)
+    return true
+  }
+
+  /** Botín de explorar un destino de la expedición en curso. */
+  destLoot(kind: DestinationKind, level = this.level): { rations: number; wood: number; stone: number; funds: number } {
+    const loot = DESTINATION.loot[kind]
+    const lv = 1 + DESTINATION.levelScale * (level - 1)
+    return {
+      rations: Math.round(loot.rations * lv),
+      wood: Math.round(loot.wood * lv),
+      stone: Math.round(loot.stone * lv),
+      funds: Math.round(EXPEDITION.completeFunds * level * loot.funds),
+    }
+  }
+
+  /** Un destino al azar entre los que caben en la isla, sin repetir `skip`. */
+  private rollDestination(skip: DestinationKind | null): DestinationKind {
     const b = this.state.biome
     const w = DESTINATION.weights
     let total = 0
-    for (const k of DESTINATION_KINDS) if (destinationAllowed(k, b)) total += w[k]
+    for (const k of DESTINATION_KINDS) if (k !== skip && destinationAllowed(k, b)) total += w[k]
     let r = this.rng() * total
-    for (const k of DESTINATION_KINDS) if (destinationAllowed(k, b) && (r -= w[k]) < 0) return k
+    for (const k of DESTINATION_KINDS) if (k !== skip && destinationAllowed(k, b) && (r -= w[k]) < 0) return k
     return 'cave'
   }
 
@@ -531,7 +597,8 @@ export class ExpeditionSystem {
     this.state.revealed = null
     // (L4·27) El destino a la vista tiene que existir en la isla nueva, y el explorado se queda en la anterior.
     this.destOutT = 0
-    if (!destinationAllowed(this.state.destination, biome)) this.state.destination = this.rollDestination()
+    if (!destinationAllowed(this.state.destination, biome)) this.state.destination = this.rollDestination(null)
+    this.openFork()
     for (const c of this.clues) c.active = false
     this.restartWave(true)
     return true
@@ -790,6 +857,7 @@ export class ExpeditionSystem {
 
   /** Las pistas se desplazan con el mundo y aparecen cada cierta distancia. */
   private scrollClues(step: number): void {
+    this.sign.scroll(step)
     for (const c of this.clues) {
       if (!c.active) continue
       c.x -= step
@@ -1801,23 +1869,19 @@ export class ExpeditionSystem {
     s.bait = null
     // (L3·ajuste) Exploración del destino: botín según el tipo y el nivel; después se elige el siguiente.
     const kind = s.destination
-    const loot = DESTINATION.loot[kind]
-    const lv = 1 + DESTINATION.levelScale * (level - 1)
     this.out.push({
       type: 'destination',
       kind,
-      rations: Math.round(loot.rations * lv),
-      wood: Math.round(loot.wood * lv),
-      stone: Math.round(loot.stone * lv),
-      funds: Math.round(EXPEDITION.completeFunds * level * loot.funds),
+      ...this.destLoot(kind, level),
       supply: kind === 'outpost',
       egg: kind === 'nest' && this.rng() < DESTINATION.nestEggChance ? this.rollSpecies() : null,
     })
     this.destPrevKind = kind
     this.destPrevX = this.destX
+    this.destPrevDone = true
     this.destOutT = DESTINATION.fadeSeconds
     this.destFadeIn = 0
-    s.destination = this.rollDestination()
+    this.newRoute()
     this.destX = this.destTarget()
     this.out.push({
       type: 'complete',
@@ -1914,6 +1978,10 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.cluesFound = posInt(o['cluesFound'], 0, 0, 1e9)
   if (!isBiomeUnlocked(base, base.biome, 5)) base.biome = 'fern_valley'
   if (!destinationAllowed(base.destination, base.biome)) base.destination = 'cave'
+  // (Extra·5) Encrucijada abierta y destino preferido (opcionales).
+  const alt = o['destAlt']
+  if (isDestinationKind(alt) && alt !== base.destination && destinationAllowed(alt, base.biome)) base.destAlt = alt
+  if (isDestinationKind(o['destPref'])) base.destPref = o['destPref']
   return base
 }
 

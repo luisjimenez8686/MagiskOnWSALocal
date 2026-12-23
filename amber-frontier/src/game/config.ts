@@ -159,6 +159,8 @@ export const FIELD_PROPS = {
   drone: { w: 24, h: 13, lengthM: 0.68, heightM: 0.36 },
   /** (L4·12) Torreta Bio-Sónica desplegada sobre su trípode. */
   turret: { w: 30, h: 44, lengthM: 0.85, heightM: 1.24 },
+  /** (Extra·5) Cartel de la encrucijada: tablas de 1,4 m sobre un poste de 2,7 m. */
+  signpost: { w: 74, h: 94, lengthM: 2.1, heightM: 2.7 },
 } as const
 
 /** Aire (px) entre el morro del vehículo y el centro del último especialista. */
@@ -1688,6 +1690,24 @@ export const DESTINATION = {
   stationXp: 0.8,
   /** (L4·27) Muelle Hundido: ADN de dos reptiles marinos. */
   dockDna: 4,
+} as const
+
+/** (Extra·5) Encrucijada: el cartel con dos destinos posibles. */
+export const CROSSROADS = {
+  /** Camino (px) que queda por delante al aparecer: unas dos oleadas para decidirse. */
+  run: 430,
+  /** Se cierra cuando el líder está a esta distancia del poste. */
+  reach: 34,
+  offscreen: 44,
+  fadeSeconds: 0.9,
+  turnSeconds: 0.5,
+  /** Tablas, medidas desde el suelo: alto de cada una y borde inferior de la elegida y de la otra. */
+  boardW: 50,
+  boardH: 20,
+  mainY: 60,
+  otherY: 37,
+  /** Lo que sobresale la punta de cada tabla desde el poste. */
+  tip: 36,
 } as const
 
 /** (L3·9–16) Fase 2: genética avanzada, fósiles y laboratorio vivo. */

@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { CARE, COMBAT, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, STRIKE, TURRET, WINGBEAT } from '../game/config'
+import { CARE, COMBAT, CROSSROADS, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, STRIKE, TURRET, WINGBEAT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
@@ -13,6 +13,7 @@ import { SPECIES, vocalFamily, type SpeciesId } from '../game/speciesCatalog'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { RECIPES } from './backgrounds/biomes'
 import { FieldArt } from './FieldArt'
+import { SignArt } from './SignArt'
 import { FieldVehicles, JEEP_REAR_WHEEL } from './FieldVehicles'
 import { GroundTraces } from './GroundTraces'
 import { ParkRenderer, type ParkExtras } from './ParkRenderer'
@@ -153,6 +154,8 @@ export class Renderer {
   private readonly field = new FieldArt(this.light)
   private readonly vehicles = new FieldVehicles(this.light)
   private readonly destArt = new DestinationArt()
+  /** (Extra·5) Cartel de la encrucijada. */
+  private readonly signArt = new SignArt()
   /** Borde derecho del HUD en px de la franja (lo mide main.ts). */
   hudRight = 0
   /** La barra de recorrido del Parque ocupa la esquina: los avisos bajan una fila. */
@@ -276,6 +279,7 @@ export class Renderer {
       this.terrain.draw(ctx, w.terrain.spots, w.expedition.biome, w.time, phase)
       this.drawTraces(ctx, w, width)
       this.drawDestination(ctx, w)
+      this.drawSign(ctx, w)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery, phase)
       this.drawExpedition(ctx, w)
       if (air) this.weather.ambience(ctx, w.expedition.biome, w.weather.kind, phase, w.time, width, scenery)
@@ -647,7 +651,14 @@ export class Renderer {
     const a = leaving ? exp.destOutT / DESTINATION.fadeSeconds : exp.destFadeIn
     // 40 px de margen: las copas de sus árboles asoman antes que la fachada.
     if (a <= 0 || x >= w.width + 40) return
-    this.destArt.draw(ctx, kind, exp.biome, leaving, w.dayNight.phase, x, GROUND_Y - DESTINATION.height + 3, a, w.time, w.lowPower)
+    this.destArt.draw(ctx, kind, exp.biome, leaving && exp.destPrevDone, w.dayNight.phase, x, GROUND_Y - DESTINATION.height + 3, a, w.time, w.lowPower)
+  }
+
+  /** (Extra·5) Cartel de la encrucijada, clavado en el camino por detrás de todos. */
+  private drawSign(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const s = w.expedition.sign
+    if (!s.up || s.alpha <= 0 || s.x > w.width + CROSSROADS.offscreen) return
+    this.signArt.draw(ctx, s, w.expedition.biome, w.dayNight.phase, this.light, w.time, w.forkOpen, w.lowPower)
   }
 
   /** Rótulo del destino sobre la franja de tierra (después de la hierba cercana, para que se lea). */

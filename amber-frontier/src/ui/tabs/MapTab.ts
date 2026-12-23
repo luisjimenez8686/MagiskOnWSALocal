@@ -13,6 +13,7 @@ import { BIOME_IDS, BIOMES, isOuterBiome, isPlayableBiome, type BiomeId } from '
 import type { IconId } from '../../render/IconArt'
 import { bar, button, copyText, el, section, setDisabled, setLabel, setText, toggle } from '../dom'
 import { iconImg } from '../../render/IconArt'
+import { destBlock } from '../destBlock'
 import { nextBlock } from '../nextBlock'
 import { doctorPortraitUrl, portraitImg } from '../portraits'
 import type { TabRender } from '../types'
@@ -101,6 +102,8 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   const auto = toggle(t('hud.autoLvlTip'), exp.state.autoAdvance, (v) => world.setAutoAdvance(v))
   status.append(stageLine, stageBar.root, powerLine, powerBar.root, apexLine, readyLine, readyBar.root, lvRow, auto, info, weatherIcon, radarLine, radarBar.root, clueLine, worldLine)
   root.append(status)
+  const dest = destBlock(world)
+  root.append(dest.root)
 
   // (L3·25) Expedición Semanal del Archipiélago: 2 modificadores fijos por semana y 3 premios.
   const wk = section(t('ui.weekly.title'), 'calendar')
@@ -249,6 +252,7 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   let lastWeather = ''
   return () => {
     steps.update()
+    dest.update()
     if (reportOpen) paintReport()
     paintTraverse()
     const s = exp.state

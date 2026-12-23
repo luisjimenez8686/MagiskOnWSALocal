@@ -1,6 +1,7 @@
 import { fill, ooval, orect, ostroke, otri, oval, stroke, tri } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, type Ctx2D } from './sprites/pixelArt'
 import type { DroneMode, RelicId } from '../game/crew/FieldCrew'
+import type { DestinationKind } from '../game/ExpeditionSystem'
 import { isNewFind, type NewFindId } from '../game/progression/UniqueSystem'
 
 /**
@@ -24,6 +25,7 @@ export type IconId =
   | 'pulse_acoustic' | 'pulse_sedative' | 'pulse_light' | 'pulse_thermal'
   | 'target' | 'seed' | 'resonance' | 'clade' | 'compare' | 'morph'
   | 'wrench' | 'stone' | 'heart' | 'fruit' | 'meat' | 'fish' | 'ball' | 'brush' | 'goal' | 'bug' | 'shell' | 'gift' | 'signpost'
+  | `dest_${DestinationKind}`
 
 const SIZE = 16
 const O = '#1a1c2c'
@@ -178,6 +180,96 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon>, (ctx: Ctx2D) => void>> = 
     ooval(ctx, 5, 4, 2, 2, '#fbbf24')
     ooval(ctx, 11, 4, 2, 2, '#fbbf24')
     px(ctx, 8, 5, '#fef3c7')
+  },
+  // (Extra·5) Destinos de la expedición.
+  dest_cave: (ctx) => {
+    // Boca de la guarida, con dos ojos dentro.
+    otri(ctx, 1, 14, 7, 1, 15, 14, '#8f8d86')
+    otri(ctx, 1, 14, 7, 1, 8, 14, '#b5b3aa')
+    ooval(ctx, 8, 10, 4, 4, '#1d1622')
+    fill(ctx, 4, 13, 9, 1, '#1d1622')
+    px(ctx, 6, 10, '#fbbf24')
+    px(ctx, 9, 10, '#fbbf24')
+    fill(ctx, 6, 7, 1, 2, '#e6e2d4')
+    fill(ctx, 9, 7, 1, 2, '#e6e2d4')
+  },
+  dest_nest: (ctx) => {
+    // Nido con tres huevos.
+    ooval(ctx, 5, 7, 2, 3, '#ffe9c0')
+    ooval(ctx, 11, 7, 2, 3, '#e8c890')
+    ooval(ctx, 8, 6, 2, 4, '#fff6df')
+    px(ctx, 8, 4, '#d08c50')
+    px(ctx, 7, 7, '#d08c50')
+    ooval(ctx, 8, 12, 7, 2, '#a5753f')
+    fill(ctx, 2, 11, 5, 1, '#e0b56a')
+    fill(ctx, 8, 12, 5, 1, '#e0b56a')
+    fill(ctx, 5, 13, 4, 1, '#6b4526')
+  },
+  dest_outpost: (ctx) => {
+    // Barracón de investigación con antena.
+    fill(ctx, 12, 1, 1, 6, '#59667a')
+    px(ctx, 12, 1, '#dc2626')
+    orect(ctx, 1, 7, 13, 7, '#dfe3e4')
+    fill(ctx, 1, 6, 13, 2, '#0d9488')
+    fill(ctx, 3, 10, 3, 2, '#ffcf6a')
+    fill(ctx, 9, 9, 3, 5, '#59667a')
+    fill(ctx, 1, 13, 7, 1, '#93a0ad')
+  },
+  dest_pit: (ctx) => {
+    // Cráneo a medio desenterrar.
+    ooval(ctx, 8, 12, 7, 3, '#8a5a36')
+    fill(ctx, 3, 11, 11, 1, '#b57a48')
+    ooval(ctx, 6, 7, 4, 4, '#f0e6cc')
+    orect(ctx, 9, 7, 5, 3, '#f0e6cc')
+    ooval(ctx, 6, 6, 1, 1, '#3a2530')
+    px(ctx, 12, 7, '#3a2530')
+    for (const x of [9, 11, 13]) px(ctx, x, 10, '#3a2530')
+    fill(ctx, 4, 4, 3, 1, '#ffffff')
+  },
+  dest_tower: (ctx) => {
+    // Torre de celosía emitiendo.
+    for (let y = 4; y < 15; y++) {
+      const d = Math.round((y - 3) * 0.42)
+      px(ctx, 8 - d, y, O)
+      px(ctx, 7 + d + 1, y, O)
+      if (y % 3 === 1) fill(ctx, 8 - d, y, d * 2 + 1, 1, '#59667a')
+    }
+    ooval(ctx, 8, 3, 1, 1, '#dc2626')
+    for (const [x, y, h] of [[4, 2, 3], [2, 1, 5], [12, 2, 3], [14, 1, 5]] as const) fill(ctx, x, y, 1, h, '#0ea5b7')
+  },
+  dest_geode: (ctx) => {
+    // Geoda abierta con cristales de ámbar.
+    ooval(ctx, 8, 9, 7, 6, '#6b675c')
+    ooval(ctx, 8, 9, 5, 4, '#7a2f1c')
+    otri(ctx, 4, 12, 6, 4, 8, 12, '#f59e0b')
+    otri(ctx, 7, 12, 10, 5, 12, 12, '#fbbf24')
+    fill(ctx, 6, 7, 1, 4, '#fff2c0')
+    fill(ctx, 10, 8, 1, 3, '#fff2c0')
+    px(ctx, 13, 2, '#fde68a')
+    px(ctx, 3, 2, '#fde68a')
+  },
+  dest_station: (ctx) => {
+    // Caseta meteorológica con anemómetro y veleta.
+    fill(ctx, 8, 3, 1, 5, '#59667a')
+    fill(ctx, 4, 3, 9, 1, '#59667a')
+    ooval(ctx, 4, 3, 1, 1, '#dc2626')
+    ooval(ctx, 12, 3, 1, 1, '#dc2626')
+    orect(ctx, 4, 8, 9, 5, '#f4f6f7')
+    fill(ctx, 5, 9, 7, 1, '#93a0ad')
+    fill(ctx, 5, 11, 7, 1, '#93a0ad')
+    fill(ctx, 5, 14, 1, 2, O)
+    fill(ctx, 11, 14, 1, 2, O)
+  },
+  dest_dock: (ctx) => {
+    // Muelle hundido entre burbujas.
+    orect(ctx, 1, 6, 11, 2, '#b98a55')
+    for (const x of [2, 6, 10]) orect(ctx, x, 8, 1, 6, '#8a6240')
+    fill(ctx, 0, 11, 16, 1, '#2fb8c8')
+    fill(ctx, 0, 13, 16, 2, '#1f7f9a')
+    fill(ctx, 3, 13, 4, 1, '#8fe6ee')
+    ooval(ctx, 13, 4, 1, 1, '#d8fbff')
+    px(ctx, 14, 8, '#d8fbff')
+    px(ctx, 11, 2, '#d8fbff')
   },
   signpost: (ctx) => {
     // Poste de encrucijada con dos flechas.

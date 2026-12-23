@@ -37,7 +37,7 @@ const MODULES = [
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
-  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps',
+  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -1174,6 +1174,30 @@ section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por es
 }
 
 // ---------------------------------------------------------------- Lista 4, Fase 5
+section('El Parque crece sin mover lo que se mira')
+{
+  const w = newWorld(9)
+  w.skipOnboarding()
+  for (const id of ['stegosaurus', 'triceratops', 'ankylosaurus', 'pteranodon', 'plesiosaurus']) w.park.addDino(id, false)
+  w.settings = { ...w.settings, parkTour: false }
+  w.resize(900)
+  w.setMode('park')
+  w.update(0.05)
+  let off = 0
+  let moved = 0
+  for (const [look, arrive] of [['triceratops', 'gallimimus'], ['ankylosaurus', 'velociraptor'], ['plesiosaurus', 'brachiosaurus'], ['pteranodon', 'parasaurolophus'], ['triceratops', 'edmontosaurus']]) {
+    w.park.lookAt(look)
+    for (let i = 0; i < 200; i++) w.update(0.05)
+    const at = w.park.plotOf(look).left
+    const seen = at - w.park.camera.x
+    if (!w.park.enclosure(arrive)) w.park.addDino(arrive, false)
+    w.update(0.05)
+    if (w.park.plotOf(look).left !== at) moved++
+    off = Math.max(off, Math.abs(w.park.plotOf(look).left - w.park.camera.x - seen))
+  }
+  check('una especie nueva no aparta de la vista el recinto que se mira', moved >= 3 && off < 2, `${moved} cambios, ${off} px`)
+}
+
 section('Escenas entre dinosaurios: topes, cobijo bajo la lluvia, comedero y vuelo en círculo')
 {
   const { ETHOLOGY, ParkSystem } = m
@@ -1198,8 +1222,8 @@ section('Escenas entre dinosaurios: topes, cobijo bajo la lluvia, comedero y vue
   /** Corre hasta `s` segundos llamando a `each` en cada paso. */
   const play = (w, s, each) => { for (let i = 0; i < s * 20; i++) { w.update(0.05); each(w.park.walkers) } }
 
-  for (const id of ['triceratops', 'pachycephalosaurus']) {
-    const w = stage(id, 3)
+  for (const [id, seed] of [['triceratops', 5], ['pachycephalosaurus', 5], ['pachycephalosaurus', 8], ['triceratops', 21]]) {
+    const w = stage(id, 3, { seed })
     let pairs = 0
     let uneven = 0
     let hits = 0
@@ -1213,6 +1237,20 @@ section('Escenas entre dinosaurios: topes, cobijo bajo la lluvia, comedero y vue
       if (h >= 0 && last < 0) hits++
       last = h
     })
+    // Si llaman o atienden a uno a mitad del tope, su pareja no sigue embistiendo sola.
+    let alone = 0
+    let calls = 0
+    play(w, 400, (ws) => {
+      const duel = ws.filter((k) => k.act === 'butt' && k.pose === 'roar')
+      if (duel.length === 1) alone++
+      if (duel.length !== 2 || duel[0].timer > 5) return
+      if (calls++ % 2) w.park.pokeWalker(duel[0])
+      else {
+        w.park.care.want(duel[1], 'caress')
+        w.park.attend(duel[1])
+      }
+    })
+    check(`${id}: si uno se va, el otro tampoco sigue`, calls >= 2 && alone === 0, `${calls} · ${alone}`)
     check(`${id}: topes siempre de dos en dos, cara a cara y a la vez`, pairs > 100 && uneven === 0 && hits >= ETHOLOGY.butts, `${pairs} pasos, ${uneven} descuadres, ${hits} choques`)
   }
   {
@@ -1793,6 +1831,92 @@ section('Próximos pasos')
   check('los datos dañados se descartan y se rellenan solos', odd.done >= 0 && w.next.state.list.length === NEXT.count && w.next.state.list.every(sane) && m.parseNext(undefined).list.length === 0)
 }
 
+section('Encrucijada')
+{
+  const { CROSSROADS, DESTINATION, DESTINATION_KINDS, PLAYABLE_BIOMES, COMBAT, destinationAllowed, ExpeditionSystem } = m
+  // Ninguna isla ofrece un destino que no le toca (agua con agua, tierra con tierra) ni el mismo dos veces.
+  let bad = ''
+  const seen = new Set()
+  for (const b of PLAYABLE_BIOMES) {
+    const x = new ExpeditionSystem({ ...m.newExpeditionState(), biome: b }, rngOf(7))
+    x.resize(1280)
+    for (let i = 0; i < 200; i++) {
+      x.newRoute()
+      const { destination: d, destAlt: a } = x.state
+      seen.add(d).add(a)
+      if (!a || a === d || !destinationAllowed(d, b) || !destinationAllowed(a, b)) bad ||= `${b}: ${d} / ${a}`
+    }
+  }
+  check('dos destinos distintos y propios de cada isla', bad === '' && DESTINATION_KINDS.every((k) => seen.has(k)), bad)
+
+  const x = new ExpeditionSystem({ ...m.newExpeditionState(), biome: 'fern_valley' }, rngOf(3))
+  x.resize(1280)
+  x.newRoute()
+  for (let i = 0; i < 20; i++) x.tickDestination(0.1)
+  const { destination: d, destAlt: a } = x.state
+  check('el cartel sale por delante del equipo y a la vista', x.sign.current && x.sign.alpha === 1 && x.sign.x > x.teamFrontX + 200 && x.sign.x < 1280, `${x.sign.x}`)
+  check('se toma el otro camino', x.swapDestination() && x.state.destination === a && x.state.destAlt === d && x.sign.main === a && x.sign.other === d && x.destPrevKind === d && !x.destPrevDone)
+  check('y se puede volver al primero', x.swapDestination() && x.state.destination === d && x.state.destAlt === a)
+  x.sign.scroll(CROSSROADS.run)
+  x.tickDestination(0.1)
+  check('pasado el cartel ya no se elige', x.state.destAlt === null && !x.swapDestination() && x.state.destination === d && x.sign.up)
+  x.sign.scroll(1280)
+  x.tickDestination(0.1)
+  check('el cartel queda atrás y desaparece', !x.sign.up)
+  x.newRoute()
+  x.state.stage = COMBAT.waves
+  x.tickDestination(0.1)
+  check('con el Jefe delante tampoco', x.state.destAlt === null)
+
+  // Preferencia.
+  x.state.stage = 1
+  x.state.destPref = 'geode'
+  let offered = 0
+  let kept = 0
+  for (let i = 0; i < 400; i++) { x.newRoute(); if (x.state.destination === 'geode' || x.state.destAlt === 'geode') { offered++; if (x.state.destination === 'geode') kept++ } }
+  check('el preferido se elige siempre que sale', offered > 40 && kept === offered, `${kept}/${offered}`)
+
+  // Partida real: la encrucijada llega tras la primera expedición, se cierra y se cobra el destino elegido.
+  const w = newWorld(77)
+  w.skipOnboarding()
+  w.resize(1280)
+  let clock = NOW
+  let forks = 0
+  let swaps = 0
+  let wrong = 0
+  let want = null
+  const paid = []
+  const push = w.toasts.push.bind(w.toasts)
+  w.toasts.push = (...q) => { for (const k of DESTINATION_KINDS) if (q[0] === m.t('toast.destExplored', { name: m.t(m.DEST_NAME[k]) })) { paid.push(k); if (want && want !== k) wrong++; want = null } push(...q) }
+  check('la primera expedición no tiene encrucijada', w.expedition.state.destAlt === null)
+  for (let i = 0; i < 40 * 60 * 10; i++) {
+    w.update(0.1, (clock += 100))
+    if (w.forkOpen && want === null) {
+      forks++
+      const s = w.expedition.sign
+      if (s.alpha === 1) {
+        if (forks % 2 === 0 || !w.click(Math.round(s.x), m.GROUND_Y - CROSSROADS.mainY - 6) || w.expedition.sign.turn === 0) w.swapDestination()
+        want = w.expedition.state.destination
+        swaps++
+      }
+    }
+  }
+  check('en 40 minutos se elige varias veces y siempre se explora lo elegido', swaps >= 4 && wrong === 0 && paid.length > swaps - 2, `${swaps} elecciones, ${paid.length} destinos, ${wrong} fallos`)
+
+  // Guardado.
+  w.expedition.state.destination = 'cave'
+  w.expedition.state.destAlt = 'tower'
+  w.expedition.state.destPref = 'pit'
+  const raw = JSON.parse(saveText(w)).expedition
+  const back = m.parseExpedition(raw)
+  check('la elección y la preferencia se guardan', back.destAlt === 'tower' && back.destPref === 'pit')
+  const odd = m.parseExpedition({ ...raw, destAlt: 'cave', destPref: 'luna' })
+  const old = m.parseExpedition({ ...raw, destAlt: undefined, destPref: undefined })
+  const sea = m.parseExpedition({ ...raw, biome: 'coral_lagoon', destAlt: 'tower' })
+  check('lo repetido, desconocido o de otra isla se descarta', odd.destAlt === null && odd.destPref === null && old.destAlt === null && old.destPref === null && sea.destAlt === null)
+  check('el botín anunciado es el que se cobra', DESTINATION_KINDS.every((k) => { const l = w.expedition.destLoot(k, 1); return l.stone === DESTINATION.loot[k].stone && l.wood === DESTINATION.loot[k].wood && l.rations === DESTINATION.loot[k].rations }))
+}
+
 section('7 bis. Enciclopedia de datos reales')
 {
   {
@@ -1842,7 +1966,7 @@ section('8. Textos con clave numérica o de catálogo (5 idiomas)')
     'eventos de oleada': [...m.WAVE_EVENT_KINDS, 'fever'].flatMap((k) => [`wave.${k}.name`, `wave.${k}.text`]),
     'reliquias': [...m.RELIC_IDS.flatMap((k) => [`relic.${k}.name`, `relic.${k}.fx`]), ...new Set(m.RELIC_IDS.map((k) => `relic.goal.${m.RELICS[k].stat}`))],
     'biomas y climas': [...m.BIOME_IDS.map((k) => [`biome.${k}.name`, `biome.${k}.blurb`]).flat(), ...m.WEATHER_KINDS.flatMap((k) => [`weather.${k}.name`, `weather.${k}.fx`]), ...m.OUTER_BIOMES.flatMap((k) => [`night.${k}.name`, `night.${k}.fx`])],
-    'destinos': m.DESTINATION_KINDS.map((k) => `dest.${k}`),
+    'destinos': m.DESTINATION_KINDS.flatMap((k) => [`dest.${k}`, `dest.extra.${k}`]),
     'mascotas y dron': [...m.PET_IDS.map((k) => `pet.${k}.fx`), ...m.DRONE_MODES.flatMap((k) => [`drone.${k}.name`, `drone.${k}.hint`])],
     'vehículo y rangos': [...upTo(m.VEHICLES.upgrades.length, (n) => `vehicle.level.${n}`), ...upTo(m.SPECIALIST.masteryLevels.length, (n) => `rank.${n}`)],
     'sinergias y sus diálogos': [...m.SYNERGIES.flatMap((s) => [`synergy.${s.id}.name`, `synergy.${s.id}.fx`]), ...['mesh', 'laser'].flatMap((k) => upTo(m.SYNERGY.duoLines, (n) => `banter.${k}.${n}`))],

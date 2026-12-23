@@ -182,6 +182,15 @@ export class ParkCamera {
     this.wait = PARK_CAM.manualHold
   }
 
+  /** El parque ha crecido (o menguado) `d` px a la izquierda de lo que se mira: la vista lo acompaña. */
+  shift(d: number): void {
+    this.x += d
+    this.from += d
+    this.to += d
+    this.last += d
+    this.stop = NaN
+  }
+
   /** Una zancada a la izquierda o a la derecha. */
   step(dir: 1 | -1, world: number, view: number): void {
     this.go(this.goal + dir * view * PARK_CAM.stride, world, view, PARK_CAM.manualHold)
