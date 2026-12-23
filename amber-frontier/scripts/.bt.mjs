@@ -1,0 +1,1967 @@
+// (L3·49) Pruebas sin DOM: `npm run test:sim`. Empaqueta la lógica pura con Vite y la ejecuta en Node.
+//   1. migración de guardados v1 → versión actual   2. rechazo de partidas ajenas (Taskbar Hero) o rotas
+//   3. simulación acelerada de 12 h sin NaN ni desbordamientos   4. 0 emojis en la interfaz
+//   5. 0 fugas de DOM en src/game/   6. Steamworks: 50 logros únicos y estadísticas válidas
+//   7. lógica de la Fase 6 (búsqueda, vista previa, marcos, música)
+//   8. textos con clave numérica o de catálogo: las que TypeScript no puede comprobar
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { build } from 'vite'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const HOURS = Number(process.env.SIM_HOURS ?? 12)
+let failed = 0
+let passed = 0
+const check = (name, cond, detail = '') => {
+  if (cond) passed++
+  else {
+    failed++
+    console.error(`  FALLA  ${name}${detail ? `: ${detail}` : ''}`)
+  }
+}
+const section = (name) => console.log(`\n${name}`)
+const files = (dir, ext = /\.(ts|css|html)$/) =>
+  readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })
+    .filter((d) => d.isFile() && ext.test(d.name))
+    .map((d) => path.join(d.parentPath, d.name))
+
+// ---------------------------------------------------------------- empaquetado
+const ENTRY = '\0sim-entry'
+const MODULES = [
+  'src/game/GameWorld', 'src/game/SaveSystem', 'src/game/config', 'src/game/speciesCatalog', 'src/game/speciesQuery', 'src/game/SavePreview',
+  'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/game/audio/ProceduralLofi', 'shared/ipc',
+  'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat',
+  'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/Livery', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
+  'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
+  'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
+  'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
+  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads',
+]
+const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
+await build({
+  root,
+  configFile: false,
+  logLevel: 'error',
+  define: { __AF_DEMO__: 'false', __AF_STORE__: '"steam"' },
+  plugins: [{
+    name: 'sim-entry',
+    resolveId: (id) => (id.endsWith('sim-entry') ? ENTRY : null),
+    load: (id) => (id === ENTRY ? MODULES.map((m, i) => `export * as m${i} from ${JSON.stringify(path.join(root, `${m}.ts`))}`).join('\n') : null),
+  }],
+  build: { outDir: out, emptyOutDir: true, minify: false, target: 'node20', lib: { entry: 'sim-entry', formats: ['es'], fileName: () => 'sim.mjs' } },
+})
+const bundle = await import(pathToFileURL(path.join(out, 'sim.mjs')).href)
+rmSync(out, { recursive: true, force: true })
+const m = Object.assign({}, ...MODULES.map((_, i) => bundle[`m${i}`]))
+const { GameWorld, parseSaveText, SAVE } = m
+
+/** Generador determinista (mulberry32): un fallo se puede repetir. */
+const near4 = (a, b) => Math.abs(a - b) < 1e-9
+const rngOf = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+/** Rutas con números rotos (NaN, infinito, fuera de lo que un JSON conserva exacto) dentro de un valor. */
+const broken = (v, at = 'save', acc = []) => {
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v) || Math.abs(v) > Number.MAX_SAFE_INTEGER) acc.push(`${at}=${v}`)
+  } else if (Array.isArray(v)) v.forEach((x, i) => broken(x, `${at}[${i}]`, acc))
+  else if (v !== null && typeof v === 'object') for (const [k, x] of Object.entries(v)) broken(x, `${at}.${k}`, acc)
+  else if (v === undefined) acc.push(`${at}=undefined`)
+  return acc
+}
+const NOW = Date.UTC(2026, 5, 10, 9)
+const newWorld = (seed = 7) => new GameWorld({ rng: rngOf(seed), hourNow: () => 12 })
+const saveText = (w, now = NOW) => JSON.stringify(w.toSaveData(now))
+
+// ---------------------------------------------------------------- 1. migración
+section(`1. Migración v1 → v${SAVE.version}`)
+/** Lo que ya existía en cada versión; de una a otra solo se añadían secciones. */
+const base = { game: 'amber-frontier', lastSavedTimestamp: NOW - 3_600_000, mode: 'park', funds: 1234, totalFunds: 9999, pomodoros: 3 }
+const enclosures = { triceratops: { count: 2, rare: 0, fence: 1, welfare: 80 }, velociraptor: { count: 1, rare: 1, fence: 2, welfare: 60 } }
+const album = { entries: { triceratops: { seen: true, photos: 4, rescued: 2 }, velociraptor: { seen: true, photos: 1, rescued: 1 } }, totalPhotos: 5 }
+const layers = [
+  { team: { members: { tracker: { level: 7 } } }, expedition: { biome: 'fern_valley', stage: 3, level: { fern_valley: 4 } }, park: { level: 3, enclosures }, album, achievements: ['first_rescue'], wardrobe: { tracker: { palette: 1 } } },
+  { contracts: {}, prestige: { patents: 2 } },
+  { weather: {}, settings: { volume: 0.2, locale: 'en' } },
+  { streak: { current: 5, best: 9 } },
+  { supplies: {} },
+  { genome: {}, uniques: {} },
+  { lab: {} },
+  { endgame: {}, focusLog: [] },
+]
+for (let v = 1; v <= SAVE.version; v++) {
+  const raw = Object.assign({ ...base, version: v }, ...layers.slice(0, v))
+  const g = parseSaveText(JSON.stringify(raw))
+  check(`v${v} se acepta`, g !== null)
+  if (!g) continue
+  check(`v${v} conserva los fondos y el parque`, g.funds === 1234 && g.pomodoros === 3 && g.park.level === 3 && g.park.enclosures.triceratops?.count === 2, JSON.stringify([g.funds, g.park.level]))
+  check(`v${v} conserva álbum y expedición`, g.album.entries.triceratops.seen && g.expedition.level.fern_valley === 4)
+  const w = newWorld(v)
+  w.load(g, NOW)
+  for (let i = 0; i < 300; i++) w.update(0.1, NOW + i * 100)
+  const data = w.toSaveData(NOW + 30_000)
+  check(`v${v} se guarda como v${SAVE.version}`, data.version === SAVE.version)
+  const bad = broken(data)
+  check(`v${v} sin números rotos tras jugar`, bad.length === 0, bad.slice(0, 5).join(', '))
+  check(`v${v} no pierde especies`, Boolean(data.park.enclosures.triceratops && data.park.enclosures.velociraptor))
+}
+
+// ---------------------------------------------------------------- 2. rechazo
+section('2. Partidas ajenas o dañadas')
+for (const [name, text] of [
+  ['Taskbar Hero (sin marca)', JSON.stringify({ version: 3, hero: { level: 10 }, gold: 99 })],
+  ['Taskbar Hero (con marca)', JSON.stringify({ game: 'taskbar-hero', version: 1, hero: {} })],
+  ['versión futura', JSON.stringify({ ...base, version: SAVE.version + 1 })],
+  ['versión 0', JSON.stringify({ ...base, version: 0 })],
+  ['JSON cortado', '{"game":"amber-frontier","version":1,'],
+  ['vacío', ''],
+  ['lista', '[]'],
+  ['null', 'null'],
+]) {
+  let r = 'lanzó'
+  try { r = parseSaveText(text) } catch { /* se comprueba abajo */ }
+  check(`se rechaza: ${name}`, r === null, String(r))
+}
+// Basura con la marca correcta: se sanea sin lanzar.
+{
+  const junk = { game: 'amber-frontier', version: SAVE.version, lastSavedTimestamp: 'x', funds: 'NaN', pomodoros: -5, park: { level: 1e99, enclosures: { triceratops: { count: 'a', welfare: null }, dragon: {} } }, expedition: 7, album: [], endgame: { archive: { kills: 'mil' } }, settings: { theme: 'neon', photoFrame: 4, uiScale: 9 } }
+  let g = null
+  try { g = parseSaveText(JSON.stringify(junk)) } catch (e) { check('la basura no lanza', false, String(e)) }
+  check('la basura se sanea', g !== null && broken(g).length === 0, g ? broken(g).slice(0, 5).join(', ') : '')
+  check('ajustes desconocidos vuelven al valor por defecto', g?.settings.theme === 'slate' && g?.settings.photoFrame === 'amber')
+}
+
+// ---------------------------------------------------------------- 3. simulación
+section(`3. Simulación de ${HOURS} h`)
+{
+  const w = newWorld(2026)
+  w.skipOnboarding()
+  w.settings = { ...w.settings, parkView: 'safari' }
+  let now = NOW
+  const t0 = performance.now()
+  let bad = []
+  let maxEvents = 0
+  let maxToasts = 0
+  const steps = HOURS * 36_000
+  for (let i = 1; i <= steps && bad.length === 0; i++) {
+    now += 100
+    w.update(0.1, now)
+    if (i % 10 === 0) {
+      maxEvents = Math.max(maxEvents, w.events.drain().length)
+      maxToasts = Math.max(maxToasts, w.toasts.items.length)
+    }
+    // Un jugador real: actividad, cambios de vista, compras, Pomodoros e islas nuevas.
+    if (i % 50 === 0) w.activityPulse()
+    if (i % 3_000 === 0) w.toggleMode()
+    if (i % 6_000 === 0) { w.upgradePark(); for (const id of m.SPECIES_IDS) { w.incubator.prepare(id); w.upgradeFence(id) } }
+    if (i % 18_000 === 0) w.startPomodoro(now)
+    if (i % 36_000 === 0) {
+      for (const b of Object.keys(w.expedition.state.level)) if (w.setBiome(b)) break
+      const text = saveText(w, now)
+      bad = broken(JSON.parse(text))
+      if (/:null/.test(text)) for (const p of broken(w.toSaveData(now))) bad.push(p)
+      const again = parseSaveText(text)
+      check(`hora ${i / 36_000}: el guardado se vuelve a leer`, again !== null && Math.abs(again.funds - w.funds) < 1)
+    }
+  }
+  const s = w.toSaveData(now)
+  check('sin NaN, infinitos ni desbordamientos', bad.length === 0 && broken(s).length === 0, bad.slice(0, 8).join(', '))
+  check('hubo progreso', w.totalFunds > 0 && s.endgame.archive.kills > 0, `fondos ${w.totalFunds}, bajas ${s.endgame.archive.kills}`)
+  check('las colas no crecen sin fin', maxEvents < 500 && maxToasts < 20 && w.floats.items.length < 100, `eventos ${maxEvents}, avisos ${maxToasts}`)
+  check('las estadísticas son finitas', broken(w.stats).length === 0)
+  console.log(`  ${steps} pasos en ${((performance.now() - t0) / 1000).toFixed(1)} s · fondos ${Math.round(w.totalFunds)} · bajas ${s.endgame.archive.kills} · parque Nv. ${s.park.level} · guardado ${(JSON.stringify(s).length / 1024).toFixed(0)} KB`)
+  // Ausencia de 12 h y ventana oculta.
+  const g = parseSaveText(saveText(w, now))
+  const w2 = newWorld(3)
+  w2.load(g, now + HOURS * 3_600_000)
+  check('ausencia larga sin números rotos', broken(w2.toSaveData(now + HOURS * 3_600_000)).length === 0)
+  w2.hiddenTick(60, now + HOURS * 3_600_000 + 60_000)
+  check('pulso oculto sin números rotos', broken(w2.toSaveData(now + HOURS * 3_600_000 + 60_000)).length === 0)
+}
+
+// ---------------------------------------------------------------- 4. emojis
+section('4. Interfaz sin emojis')
+{
+  // Los símbolos tipográficos de texto (flechas, estrella, aspa) no son emojis; se veta la presentación emoji.
+  const emoji = /\p{Emoji_Presentation}|\uFE0F|[\u{1F000}-\u{1FAFF}]/u
+  const hits = []
+  for (const f of [...files('src/ui'), ...files('src/i18n'), path.join(root, 'index.html')]) {
+    const text = readFileSync(f, 'utf8')
+    // También los escritos como \u{1F...} o \u2B50.
+    const plain = text.replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})/g, (all, a, b) => {
+      try { return String.fromCodePoint(parseInt(a ?? b, 16)) } catch { return all }
+    })
+    plain.split('\n').forEach((line, i) => { if (emoji.test(line)) hits.push(`${path.relative(root, f)}:${i + 1}`) })
+  }
+  check('0 emojis en src/ui y los textos', hits.length === 0, hits.slice(0, 8).join(', '))
+}
+
+// ---------------------------------------------------------------- 5. DOM
+section('5. Lógica sin DOM')
+{
+  const dom = /\b(document|window|navigator|localStorage|sessionStorage|HTML\w*Element|CanvasRenderingContext2D|AudioContext|requestAnimationFrame|XMLHttpRequest)\b\s*(\.|\(|\[|;|,|\)|>)/
+  const outside = /from '(\.\.\/)+(render|ui|audio|input|platform|engine|trailer)\//
+  const hits = []
+  for (const f of files('src/game', /\.ts$/)) {
+    const code = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/(^|[^:])\/\/.*$/gm, '$1')
+    code.split('\n').forEach((line, i) => { if (dom.test(line) || outside.test(line)) hits.push(`${path.relative(root, f)}:${i + 1}`) })
+  }
+  check('0 fugas de DOM en src/game', hits.length === 0, hits.slice(0, 8).join(', '))
+}
+
+// ---------------------------------------------------------------- 6. Steam
+section('6. Steamworks')
+{
+  const names = m.ACHIEVEMENT_IDS.map((id) => m.steamApiName(id))
+  check('50 logros', m.ACHIEVEMENT_IDS.length === 50, String(m.ACHIEVEMENT_IDS.length))
+  check('nombres de API únicos y válidos', new Set(names).size === 50 && names.every((n) => typeof n === 'string' && m.STEAM_API_NAME_RE.test(n)), names.filter((n, i) => names.indexOf(n) !== i).join(', '))
+  const w = newWorld()
+  const v = m.steamStatValues(w.stats)
+  check('estadísticas enteras de 32 bits', Object.keys(v).length === m.STEAM_STAT_NAMES.length && Object.entries(v).every(([k, n]) => m.STEAM_API_NAME_RE.test(k) && Number.isInteger(n) && n >= 0))
+  const huge = m.steamStatValues({ ...w.stats, fundsEarned: 1e300, kills: NaN })
+  check('estadísticas saturan sin romperse', huge.STAT_FUNDS_EARNED === 2_147_483_647 && huge.STAT_DEFEATS === 0)
+}
+
+// ---------------------------------------------------------------- 7. Fase 6
+section('7. Búsqueda, vista previa, marcos y música')
+{
+  const ids = m.SPECIES_IDS
+  check('búsqueda sin tildes ni mayúsculas', m.matchesQuery('TRICERÁ', 'Triceratops') && m.matchesQuery('', 'x') && !m.matchesQuery('zzz', 'Triceratops'))
+  const facts = { welfare: (id) => (id === ids[5] ? 10 : id === ids[2] ? 90 : null), defeats: (id) => ids.indexOf(id), genome: () => 0 }
+  for (const s of m.SPECIES_SORTS) check(`orden ${s}: no pierde ni repite especies`, new Set(m.sortSpecies(ids, s, facts)).size === ids.length)
+  const byW = m.sortSpecies(ids, 'welfare', facts)
+  check('bienestar: el peor primero, sin recinto al final', byW[0] === ids[5] && byW[1] === ids[2])
+  check('bajas: de más a menos', m.sortSpecies(ids, 'defeats', facts)[0] === ids.at(-1))
+  check('empates en orden de catálogo', m.sortSpecies(ids, 'genome', facts).every((id, i) => id === ids[i]))
+  const w = newWorld()
+  const text = saveText(w)
+  const p = m.previewOf(parseSaveText(text), m.saveVersionOf(text))
+  check('vista previa coherente', p.version === SAVE.version && p.savedAt === NOW && broken(p).length === 0, JSON.stringify(p))
+  check('avisa si el archivo es más antiguo o tiene menos', m.previewWarnings({ ...p, species: 9 }, { ...p, savedAt: NOW - 1e7 }).join() === 'older,lessProgress')
+  check('vista previa no lanza con basura', m.saveVersionOf('{') === 0)
+  const none = { maxCrit: 0, deepest: 0, focusSeconds: 0, bestStreak: 0, skeletons: 0, kills: 0, ancestralKills: 0, photos: 0 }
+  const all = Object.fromEntries(Object.keys(none).map((k) => [k, 1e6]))
+  check('marcos: uno al empezar, todos al final', m.PHOTO_FRAME_IDS.filter((f) => m.frameUnlocked(f, none)).join() === 'amber' && m.PHOTO_FRAME_IDS.every((f) => m.frameUnlocked(f, all)))
+  // (L4·46–48) Pinturas, emblema y pegatinas.
+  check('pinturas: solo la clásica al empezar, las seis al final', m.PAINT_IDS.filter((k) => m.paintUnlocked(k, none)).join() === 'classic' && m.PAINT_IDS.every((k) => m.paintUnlocked(k, all)))
+  check('cosméticos: 6 pinturas y 12 marcos, un bit por cada uno', m.cosmeticMask(all) === 2 ** (m.PAINT_IDS.length + m.PHOTO_FRAME_IDS.length) - 1 && m.PAINT_IDS.length === 6 && m.PHOTO_FRAME_IDS.length === 12)
+  const junk = [undefined, null, 7, 'x', [], { paint: 'neon', crest: { shield: 9, icon: null, field: 99, mark: -4 } }, { crest: { field: 3, mark: 3 } }, { crest: { field: 1, mark: 1 } }, { crest: { field: 0, mark: 0 } }].map(m.parseLivery)
+  check('emblema: con basura da siempre uno legible', junk.every((l) => m.PAINT_IDS.includes(l.paint) && m.SHIELD_IDS.includes(l.crest.shield) && m.CREST_ICONS.includes(l.crest.icon) && m.CREST_COLORS[l.crest.field] && m.CREST_COLORS[l.crest.mark] && l.crest.field !== l.crest.mark))
+  const wl = newWorld()
+  wl.setPaint('gold')
+  check('una pintura sin ganar no se puede poner', wl.livery.paint === 'classic')
+  wl.endgame.archive.skeletons = 3
+  wl.setPaint('gold')
+  wl.setCrest({ shield: 'hex', icon: 'claw', field: 4 })
+  wl.setCrest({ mark: 4 })
+  check('fondo y figura nunca del mismo color', wl.livery.crest.field !== wl.livery.crest.mark && wl.livery.crest.mark === 4)
+  const back = newWorld()
+  back.load(parseSaveText(saveText(wl)), NOW)
+  check('pintura y emblema se guardan', JSON.stringify(back.livery) === JSON.stringify(wl.livery) && back.livery.paint === 'gold')
+  check('pegatinas: lista cerrada y en orden', m.parseStickers(['tag', 'x', 'stamp', 3], ['crest']).join() === 'stamp,tag' && m.parseStickers('no', ['crest']).join() === 'crest')
+  for (const scene of m.MUSIC_SCENES) {
+    const rng = rngOf(1)
+    let good = true
+    for (let bar = 0; bar < 200; bar++) {
+      const plan = m.composeBar(rng, bar, scene)
+      good &&= plan.notes.length > 0 && plan.notes.every((n) => n.midi >= 38 && n.midi <= m.LOFI.topMidi && n.beat >= 0 && n.beat < 4 && [0, 2, 3, 5, 7, 9, 10].includes((n.midi - 38) % 12))
+    }
+    check(`música ${scene}: siempre en Re Dórico y dentro del registro`, good)
+  }
+  const prog = m.MUSIC_SCENES.map((s) => JSON.stringify(m.SCENE_SCORES[s].progressions))
+  check('cuatro progresiones distintas', new Set(prog).size === 4)
+}
+
+// ---------------------------------------------------------------- escala
+section('Escala de vehículos e instrumentos')
+for (const [name, p] of Object.entries(m.FIELD_PROPS)) {
+  const off = Math.max(Math.abs(p.w / m.PX_PER_METRE / p.lengthM - 1), Math.abs(p.h / m.PX_PER_METRE / p.heightM - 1))
+  check(`${name} a escala de una persona`, off <= 0.1, `${(off * 100).toFixed(0)} % de desvío`)
+}
+
+// ---------------------------------------------------------------- combate táctico avanzado (Lista 4, Fase 1)
+section('Combate táctico: afinidades, estados, eventos, dúo, fiebre, domo y registro')
+{
+  const { PULSE_KINDS, DINO_FAMILIES, FAMILY_AFFINITY, SPECIES } = m
+  const count = (i) => PULSE_KINDS.map((p) => DINO_FAMILIES.filter((f) => FAMILY_AFFINITY[f][i] === p).length).join()
+  check('cada pulso vence a 3 familias y pierde ante 3', count(0) === '3,3,3,3' && count(1) === '3,3,3,3', `${count(0)} / ${count(1)}`)
+  check('ninguna familia resiste su propia debilidad', DINO_FAMILIES.every((f) => FAMILY_AFFINITY[f][0] !== FAMILY_AFFINITY[f][1]))
+  check('+20 % / -15 %', m.affinityMult(1) === 1.2 && m.affinityMult(-1) === 0.85 && m.affinityMult(0) === 1)
+  check('todas las especies tienen familia', m.SPECIES_IDS.every((id) => m.vulnerableTo(id) && m.resistantTo(id)))
+  const emitted = new Set(m.SPECIALIST_IDS.flatMap((id) => m.STANCES.map((s) => m.pulseOf(id, s))))
+  check('el escuadrón puede emitir los 4 pulsos', emitted.size === 4)
+
+  // Estados.
+  const st = new m.StatusSet()
+  check('Sedación Profunda a la 3.ª carga', !st.dose() && !st.dose() && st.dose() && st.deep === m.STATUS.deepSeconds)
+  check('no se encadena (espera)', !st.dose() && !st.dose() && !st.dose())
+  st.reset()
+  st.apply('static', 3)
+  st.hurt(100)
+  st.apply('static', 3)
+  let burst = 0
+  for (let i = 0; i < 40; i++) burst += st.tick(0.1)
+  check('la Sobrecarga estalla una vez con el 20 %', Math.abs(burst - 20) < 1e-9 && st.static === 0, String(burst))
+
+  /** Expedición preparada en un nivel y oleada, con el escuadrón tan fuerte como haga falta. */
+  const rig = (seed, { biome = 'fern_valley', level = 5, stage = 2, atk = 1, hp = 1 } = {}) => {
+    const w = newWorld(seed)
+    w.skipOnboarding()
+    w.setMode('expedition')
+    const x = w.expedition
+    x.state.biome = biome
+    x.state.level[biome] = level
+    x.restart(stage)
+    x.windows = true
+    w.update(0.03)
+    for (const id of m.SPECIALIST_IDS) x.squad.stats.atk[id] *= atk
+    x.squad.stats.maxHp *= hp
+    x.squad.hp = x.squad.stats.maxHp
+    return { w, x }
+  }
+  /** Avanza la expedición a pasos de 0,05 s y junta los avisos. */
+  const run = (x, seconds, stop = () => false) => {
+    const seen = []
+    for (let t = 0; t < seconds; t += 0.05) {
+      for (const o of x.update(0.05, POWERS)) seen.push({ ...o })
+      if (stop(seen)) break
+    }
+    return seen
+  }
+  const POWERS = newWorld(1).powers
+  const only = (seen, type) => seen.filter((o) => o.type === type)
+
+  // Afinidad real en el daño: mismo dinosaurio y pulso contrario.
+  {
+    const { x } = rig(3)
+    const seen = run(x, 60)
+    const eff = new Set(only(seen, 'hit').filter((o) => !o.onSquad).map((o) => o.effect))
+    check('los golpes señalan su eficacia', eff.has(1) && (eff.has(-1) || eff.has(0)), [...eff].join())
+  }
+
+  // Eventos de oleada: los 4 aparecen, cada 3-5 oleadas, y no rompen el avance.
+  {
+    const kinds = new Set()
+    const gaps = []
+    let calves = 0
+    let waves = 0
+    for (let seed = 1; seed <= 10; seed++) {
+      const { x } = rig(seed, { atk: 400, hp: 1e6, level: 3 })
+      const fill = x.fillQueue.bind(x)
+      let since = -1
+      x.fillQueue = () => {
+        fill()
+        if (x.isBossWave) return
+        if (x.state.stage >= 2) waves++
+        if (x.calf.state === 'waiting') calves++
+        if (since >= 0) since++
+        if (x.waveEvent === null) return
+        kinds.add(x.waveEvent)
+        if (since > 0) gaps.push(since)
+        since = 0
+      }
+      run(x, 700)
+    }
+    check('aparecen los 4 eventos de oleada', kinds.size === 4, [...kinds].join())
+    const mid = gaps.filter((g) => g >= 3 && g <= 5).length / gaps.length
+    check('un evento cada 3-5 oleadas', mid === 1, `${(mid * 100).toFixed(0)} % de ${gaps.length}`)
+    check('cría perdida cerca del 8 % de las oleadas', calves / waves > 0.03 && calves / waves < 0.1, `${calves}/${waves}`)
+  }
+  {
+    const { x } = rig(5)
+    x.restart(3)
+    x.fillQueue()
+    const small = x.pickSpecies('herbivore', true)
+    check('Estampida: 4 herbívoros pequeños', x.setWaveEvent('stampede', small) && x.queueLen === 4 && SPECIES[small].diet === 'herbivore' && SPECIES[small].size === 'small')
+    x.hasEvent = true
+    x.prepare(x.event)
+    const rush = x.approachTime
+    check('Estampida: entra más rápido y con +30 % de fondos', x.event.bounty === m.WAVE_EVENTS.stampede.funds && rush < m.WAVE_VIEW.entrySeconds)
+    x.fillQueue()
+    x.setWaveEvent('ambush', x.pickSpecies('flyer', false))
+    x.prepare(x.event)
+    check('Emboscada: volador en picado', x.event.ambush && x.diveHeight > 60 && SPECIES[x.event.species].diet === 'flyer')
+    run(x, 6, () => x.event.charge >= 0)
+    const got = x.impulse()
+    check('Emboscada: el picado se puede bloquear', got === 'parry' && x.event.status.stun > 0 && !x.event.ambush, String(got))
+    x.fillQueue()
+    x.setWaveEvent('guard', null)
+    x.prepare(x.event)
+    const turns = new Set()
+    x.squad.stats.maxHp = x.squad.hp = 1e9
+    for (const id of m.SPECIALIST_IDS) x.squad.stats.atk[id] = 0.01
+    for (let t = 0; t < 14; t += 0.05) {
+      x.update(0.05, POWERS)
+      if (x.event.active) turns.add(x.guardFront)
+    }
+    check('Manada Protectora: dos iguales que se turnan', x.queueLen === 2 && x.queue[0] === x.queue[1] && turns.size === 2)
+    check('la Laguna no recibe estampidas ni emboscadas', (() => {
+      const { x: l } = rig(8, { biome: 'coral_lagoon' })
+      for (let i = 0; i < 60; i++) {
+        l.fillQueue()
+        l.startWaveEvent()
+        if (l.waveEvent !== 'guard' && l.waveEvent !== 'meteors') return false
+      }
+      return true
+    })())
+  }
+
+  // Cría: clic, sometimiento a tiempo y plazo agotado.
+  for (const mode of ['clic', 'adulto', 'tarde']) {
+    const { x } = rig(11, { atk: mode === 'adulto' ? 500 : 0.001, hp: 1e6 })
+    x.restart(3)
+    x.fillQueue()
+    x.waveEvent = null
+    x.prepare(x.event)
+    x.hasEvent = true
+    x.placeCalf()
+    let seen
+    if (mode === 'clic') {
+      run(x, 4)
+      seen = [...x.saveCalf()].map((o) => ({ ...o }))
+      check('la cría solo se salva una vez', x.saveCalf().length === 0)
+    } else seen = run(x, 30, (s) => s.some((o) => o.type === 'calf'))
+    check(`cría perdida (${mode})`, only(seen, 'calf')[0]?.saved === (mode !== 'tarde'), JSON.stringify(only(seen, 'calf')))
+  }
+
+  // Dúo de Caza.
+  check('Dúo en los niveles 10, 13, 16…', [10, 13, 16, 19].every(m.isDuoLevel) && ![1, 9, 11, 12, 14].some(m.isDuoLevel))
+  for (const level of [10, 13]) {
+    const { x } = rig(21, { level, stage: 6, atk: 60, hp: 1e6 })
+    const two = x.duo && x.queueLen === 2 && (level === 13) === (x.queue[0] === x.queue[1])
+    x.state.autoAdvance = false
+    const seen = run(x, 200, (s) => s.some((o) => o.type === 'complete'))
+    const falls = only(seen, 'defeated')
+    const { x: solo } = rig(21, { level: level + 1, stage: 6, atk: 60, hp: 1e6 })
+    const one = only(run(solo, 200, (s) => s.some((o) => o.type === 'complete')), 'defeated')
+    check(`Dúo Nv. ${level}: dos Jefes y una sola victoria`, two && falls.length === 2 && falls[0].duo === 1 && falls[1].duo === 2 && only(seen, 'complete').length === 1, JSON.stringify(falls.map((f) => f.duo)))
+    check(`Dúo Nv. ${level}: +50 % de ADN`, one.length === 1 && (falls[0].dna / m.COMBAT.dnaBase + falls[1].dna / m.COMBAT.dnaBase) > 4)
+  }
+  {
+    // La biomasa del segundo Jefe conserva las heridas de la salpicadura.
+    const { x } = rig(22, { level: 10, stage: 6, atk: 0.001, hp: 1e6 })
+    run(x, 3)
+    x.splash(x.hpAt(1) * 0.2)
+    check('el segundo Jefe recibe salpicadura', Math.abs(x.waitingHp(1) - 0.8) < 0.02, String(x.waitingHp(1)))
+  }
+
+  // Fiebre de Ámbar.
+  {
+    let opened = 0
+    let won = 0
+    let clean = true
+    for (let seed = 1; seed <= 60; seed++) {
+      const { x } = rig(seed, { stage: 6, atk: 80, hp: 1e6 })
+      x.state.momentum = m.TACTICS.momentumMax
+      const seen = run(x, 60, (s) => s.some((o) => o.type === 'complete'))
+      if (!x.feverPending) continue
+      opened++
+      const stage = x.state.stage
+      const hp = x.squad.hp
+      const f = run(x, 25, (s) => s.some((o) => o.type === 'feverEnd'))
+      const end = only(f, 'feverEnd')[0]
+      if (end?.won) won++
+      clean &&= end !== undefined && x.state.stage === stage && x.squad.hp >= hp && only(f, 'hit').every((o) => !o.onSquad) && only(f, 'feverDrop').length > 0 && only(seen, 'complete').length === 1
+      run(x, 3)
+      clean &&= !x.event.fever
+    }
+    check('Fiebre de Ámbar en torno al 25 %', opened >= 7 && opened <= 24, `${opened}/60`)
+    check('la Fiebre es pacífica, suelta botín y no toca la oleada', clean)
+    check('el portador se puede someter', won > 0, `${won}/${opened}`)
+    const { x } = rig(4, { stage: 6, atk: 80, hp: 1e6 })
+    x.state.momentum = 3
+    run(x, 60, (s) => s.some((o) => o.type === 'complete'))
+    check('sin Ímpetu máximo no hay Fiebre', !x.feverPending)
+    x.state.amberShards = m.FEVER.shardsPerEgg - 1
+    x.feverPending = true
+    x.hasEvent = false
+    const f = run(x, 30, (s) => s.some((o) => o.type === 'feverEnd'))
+    check('12 esquirlas dan un Huevo de Ámbar', only(f, 'feverEnd')[0]?.egg !== null && x.state.amberShards < m.FEVER.shardsPerEgg)
+  }
+
+  // Domo de Emergencia.
+  {
+    const { x } = rig(31, { level: 5, stage: 6, atk: 0.001 })
+    run(x, 5, () => x.event.active)
+    x.squad.hp = x.squad.stats.maxHp * 0.26
+    x.event.atk = x.squad.stats.maxHp * 5
+    const seen = run(x, 8, (s) => s.some((o) => o.type === 'dome'))
+    check('el Domo frena el golpe letal', only(seen, 'dome').length === 1 && x.squad.hp >= 1 && Math.abs(x.squad.shield / x.squad.stats.maxHp - 0.25) < 0.01 && x.state.domeUsed)
+    const again = run(x, 20, (s) => s.some((o) => o.type === 'squadDown'))
+    check('el Domo solo actúa una vez por expedición', only(again, 'dome').length === 0 && only(again, 'squadDown').length === 1)
+    const r = x.state.report
+    check('caer ante el Jefe deja registro', r !== null && !r.won && r.downs === 1 && r.mitigated > 0, JSON.stringify(r))
+  }
+
+  // Objetivo prioritario.
+  {
+    let ok = false
+    for (let seed = 1; seed < 40 && !ok; seed++) {
+      const { x } = rig(seed, { stage: 4, atk: 0.001, hp: 1e6 })
+      if (x.waitingCount < 2) continue
+      run(x, 4)
+      ok = x.toggleLock(2) && x.isLocked(2) && !x.isLocked(1)
+      x.splash(x.hpAt(2) * 0.3)
+      ok &&= x.waitingHp(2) < 0.72 && x.waitingHp(1) === 1
+      ok &&= !x.toggleLock(2) && x.toggleLock(2)
+      const base = x.event
+      x.state.eventsDone = 2
+      x.prepare(base)
+      ok &&= base.hp < base.maxHp && base.status.slow > 0 && !x.isLocked(1)
+      if (!ok) break
+    }
+    check('objetivo prioritario: recibe la salpicadura y llega debilitado', ok)
+  }
+
+  // Registro táctico y su lectura.
+  {
+    const { w, x } = rig(41, { stage: 6, atk: 60, hp: 1e6 })
+    let guard = 0
+    while (x.state.report === null && guard++ < 4000) {
+      x.squad.hp = x.squad.stats.maxHp
+      if (x.event.active) x.event.hp = Math.min(x.event.hp, 1)
+      w.update(0.05)
+    }
+    const r = x.state.report
+    check('completar deja registro con consejo', r !== null && r.won && r.share > 0 && r.share <= 100 && r.tip !== null, JSON.stringify(r))
+    w.setStance('vet', 'tactical')
+    const g = parseSaveText(saveText(w))
+    check('modos y registro sobreviven al guardado', g.expedition.stances.vet === 'tactical' && g.expedition.stances.tracker === 'standard' && JSON.stringify(g.expedition.report) === JSON.stringify(r))
+    const junk = JSON.parse(saveText(w))
+    for (const bad of [null, 7, 'x', [], { tracker: 9 }, { biome: 'fern_valley', pulse: 'laser' }]) {
+      junk.expedition.stances = bad
+      junk.expedition.report = bad
+      junk.expedition.amberShards = bad
+      junk.expedition.domeUsed = bad
+      const p = parseSaveText(JSON.stringify(junk))
+      if (p === null || p.expedition.report !== null || p.expedition.stances.tracker !== 'standard' || p.expedition.amberShards !== (bad === 7 ? 7 : 0) || p.expedition.domeUsed) {
+        check(`campos tácticos dañados (${JSON.stringify(bad)})`, false)
+      }
+    }
+    delete junk.expedition.stances
+    delete junk.expedition.report
+    check('una partida anterior carga con el modo estándar', parseSaveText(JSON.stringify(junk))?.expedition.stances.ranger === 'standard')
+  }
+}
+
+// ---------------------------------------------------------------- Lista 4, Fase 2
+section('Sexto especialista, reliquias, mascota, dron, vehículo, maestría e insumos')
+{
+  const { SPECIALIST_IDS, RELIC_IDS, RELICS, PETS, PET_IDS, VEHICLES, TURRET, SPECIALIST } = m
+  const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b))
+  const expedition = (seed, level = 5, stage = 2) => {
+    const w = newWorld(seed)
+    w.skipOnboarding()
+    w.setMode('expedition')
+    const x = w.expedition
+    x.state.biome = 'fern_valley'
+    x.state.level.fern_valley = level
+    x.restart(stage)
+    x.windows = true
+    w.update(0.03)
+    return { w, x }
+  }
+  /** Avanza el mundo hasta tener un dinosaurio delante al que no se puede someter todavía. */
+  const engage = (w, x) => {
+    for (let i = 0; i < 4000 && !(x.hasEvent && x.event.kind === 'encounter' && x.event.active); i++) w.update(0.05)
+    x.event.maxHp = 1e9
+    x.event.hp = 1e9
+    x.squad.stats.maxHp = 1e9
+    x.squad.hp = 1e9
+    return x.hasEvent && x.event.active
+  }
+
+  // 11: seis especialistas y migración al 60 % del nivel medio.
+  {
+    check('seis especialistas con la Bio-Ingeniera al final', SPECIALIST_IDS.length === 6 && SPECIALIST_IDS[5] === 'engineer' && m.SPECIALIST_COLOR.engineer === '#34d399')
+    const w = newWorld(5)
+    for (const id of SPECIALIST_IDS) w.team.member(id).level = 30
+    const old = JSON.parse(saveText(w))
+    delete old.team.members.engineer
+    delete old.crew
+    const g = parseSaveText(JSON.stringify(old))
+    check('partida de cinco: se une al 60 % del nivel medio', g !== null && g.team.members.engineer.level === 18 && g.team.members.tracker.level === 30, String(g?.team.members.engineer?.level))
+    check('partida sin preparativos: valores iniciales', g !== null && g.crew.vehicle === 0 && g.crew.relics.length === 0 && g.crew.drone === 'scan' && g.crew.pet === null)
+  }
+
+  // 12: torreta y pasivas.
+  {
+    const { w, x } = expedition(11)
+    engage(w, x)
+    const hp0 = x.event.hp
+    w.team.member('engineer').energy = 100
+    check('la habilidad despliega la torreta', w.useAbility('engineer') && x.squad.turret === TURRET.seconds)
+    let pulses = 0
+    let overcharged = false
+    for (let i = 0; i < 400; i++) {
+      const before = x.squad.turretT
+      w.update(0.05)
+      x.squad.hp = x.squad.stats.maxHp
+      if (x.squad.turretT > before) pulses++
+      if (x.event.status.static > 0) overcharged = true
+      if (i === 100) check('la torreta sigue a los 5 s', x.squad.turret > 0)
+    }
+    const expected = TURRET.seconds / TURRET.every
+    check('dispara a su cadencia, sobrecarga y se pliega', pulses >= expected - 3 && pulses <= expected + 1 && overcharged && x.squad.turret === 0 && x.event.hp < hp0, `${pulses} pulsos`)
+    check('cercas un 15 % más baratas', w.fenceCost(1) === Math.ceil(m.fenceUpgradeCost(1) * 0.85))
+    check('suministros +10 %', near(w.park.supplyMult, 1.1))
+  }
+
+  // 13: sinergias y maniobras.
+  {
+    check('maniobras propias', m.comboOf('engineer', 'ranger') === 'smart_mesh' && m.comboOf('paleontologist', 'engineer') === 'laser_scan')
+    const w = newWorld(3)
+    const before = w.fossilBonus
+    for (const id of ['engineer', 'paleontologist']) w.team.member(id).level = 40
+    check('Escáner Láser: +10 % de fósiles', near(w.fossilBonus - before, before > 0 ? 0 : 0.1) || near(w.fossilBonus, 0.1), `${before} → ${w.fossilBonus}`)
+  }
+
+  // 14: reliquias.
+  {
+    const w = newWorld(3)
+    check('12 reliquias y ninguna de entrada', RELIC_IDS.length === 12 && w.crew.relics.length === 0)
+    check('no se equipa lo que no se tiene', !w.toggleRelic('amber_compass') && w.crew.slots.every((s) => s === null))
+    const stats = { ...w.stats }
+    for (const id of RELIC_IDS) stats[RELICS[id].stat] = Math.max(stats[RELICS[id].stat], RELICS[id].need)
+    let n = 0
+    while (m.unlockRelic(w.crew, stats) !== null) n++
+    check('los hitos las desbloquean una a una', n === 12 && w.crew.relics.length === 12)
+    const funds = w.funds
+    for (const id of RELIC_IDS.slice(0, 4)) w.toggleRelic(id)
+    check('tres ranuras: la cuarta releva a la más antigua y no cuesta', w.crew.slots.join() === RELIC_IDS.slice(1, 4).join() && w.funds === funds, w.crew.slots.join())
+    for (const id of [...w.crew.slots]) if (id) w.toggleRelic(id)
+    w.toggleRelic('obsidian_amulet')
+    check('el efecto llega al equipo', near(w.crewFx.atk, 0.14) && near(w.crewFx.def, -0.1), JSON.stringify(w.crewFx))
+    const g = parseSaveText(saveText(w))
+    check('las reliquias sobreviven al guardado', g.crew.relics.length === 12 && g.crew.slots.includes('obsidian_amulet'))
+  }
+
+  // 15: mascota.
+  {
+    const { w, x } = expedition(9)
+    check('sin rescate no hay cría', PET_IDS.every((id) => !w.petAvailable(id)) && !w.setPet('archelon'))
+    for (const id of PET_IDS) w.album.state.entries[id].rescued = 1
+    check('elegible tras el rescate', w.setPet('compsognathus') && near(w.crewFx.funds, 0.08))
+    w.setPet('archelon')
+    const dry = w.crewFx.dna
+    x.state.biome = 'coral_lagoon'
+    w.setPet('archelon')
+    check('Archelon solo rinde en el agua', dry === 0 && near(w.crewFx.dna, 0.1), `${dry} / ${w.crewFx.dna}`)
+  }
+
+  // 16: módulos del dron.
+  {
+    const count = (mode) => {
+      const { w, x } = expedition(21)
+      engage(w, x)
+      x.drone = mode
+      const seen = []
+      for (let i = 0; i < 640; i++) {
+        x.squad.hp = x.squad.stats.maxHp / 2
+        for (const o of x.update(0.05, w.powers)) if (o.type === 'drone') seen.push(o.mode)
+      }
+      return seen
+    }
+    const photo = count('photo')
+    const medic = count('medic')
+    check('dron: foto cada 14 s y cura cada 15 s', photo.length === 2 && photo.every((k) => k === 'photo') && medic.length === 2 && medic.every((k) => k === 'medic') && count('scan').length === 0 && count(null).length === 0, `${photo} / ${medic}`)
+  }
+
+  // 17: vehículo y raciones.
+  {
+    const w = newWorld(3)
+    const cap0 = w.rationCap
+    w.resources.wood = 0
+    w.resources.stone = 0
+    check('sin material no hay mejora', w.upgradeVehicle() === 'materials' && w.crew.vehicle === 0)
+    w.resources.wood = 1000
+    w.resources.stone = 1000
+    const r = VEHICLES.upgrades.map(() => w.upgradeVehicle())
+    const spent = VEHICLES.upgrades.reduce((a, u) => a + u.wood, 0)
+    check('tres niveles, +20 raciones cada uno', r.every((k) => k === 'ok') && w.upgradeVehicle() === 'max' && w.rationCap === cap0 + 60 && w.resources.wood === 1000 - spent, `${r} ${w.rationCap}`)
+    check('sonda de fósiles al nivel 3', near(w.crewFx.fossil, VEHICLES.probeFossil))
+    w.funds = 1e9
+    w.resources.rations = w.rationCap - 1
+    w.buyRations()
+    check('comprar respeta el tope', w.resources.rations === w.rationCap && w.buyRations() === 'max')
+  }
+
+  // 18: maestría.
+  {
+    check('rangos en 25, 50 y 75', [24, 25, 49, 50, 74, 75, 80].map(m.specialistRank).join() === '0,1,1,2,2,3,3')
+    const member = newWorld(1).team.member('vet')
+    member.level = SPECIALIST.masteryLevels[2]
+    check('+5 % por rango', near(m.rankBonus(member), 1.15))
+  }
+
+  // 19: insumos rápidos.
+  {
+    const { w, x } = expedition(13)
+    engage(w, x)
+    const sq = x.squad
+    sq.autoUltimate = false
+    sq.energy = 10
+    check('sin existencias no hay uso', !w.useQuick('battery'))
+    w.supplies.battery = 2
+    w.supplies.repair = 3
+    check('batería: +40 % al instante', w.useQuick('battery') && near(sq.energy, 50) && w.supplies.battery === 1, String(sq.energy))
+    sq.hp = sq.stats.maxHp * 0.2
+    check('kit: +30 % de vida', w.useQuick('repair') && near(sq.hp, sq.stats.maxHp * 0.5) && w.supplies.repair === 2)
+    sq.hp = sq.stats.maxHp
+    check('no se gasta con la vida llena', !w.useQuick('repair') && w.supplies.repair === 2)
+    // Automático: solo ante un Jefe y si está activado.
+    x.autoQuick = { battery: false, repair: true }
+    const drain = (boss) => {
+      x.event.boss = boss
+      sq.quickCd = 0
+      const n = w.supplies.repair
+      for (let i = 0; i < 20; i++) {
+        sq.hp = sq.stats.maxHp * 0.3
+        x.update(0.05, w.powers)
+      }
+      return n - w.supplies.repair
+    }
+    const normal = drain(false)
+    const boss = drain(true)
+    x.autoQuick = { battery: false, repair: false }
+    check('auto-uso solo ante Jefes, con espera y si se activa', normal === 0 && boss === 1 && drain(true) === 0, `${normal} / ${boss}`)
+  }
+
+  // 20: la fila de seis cabe con mascota y vehículo a cualquier ancho.
+  {
+    const w = newWorld(3)
+    for (const id of PET_IDS) w.album.state.entries[id].rescued = 1
+    const bad = []
+    for (const width of [1100, 1280, 1600, 1920, 2560]) for (const pet of [null, ...PET_IDS]) {
+      w.resize(width)
+      w.update(0.05)
+      w.setPet(pet)
+      const left = w.vehicleX - m.VEHICLE_GAP - m.FIELD_PROPS.jeep.w
+      const gap = w.specialistX(4) - w.specialistX(5)
+      if (width >= 1280 && left < -2) bad.push(`${width}/${pet}: vehículo en ${Math.round(left)}`)
+      if (gap < m.TEAM_LAYOUT.spacingMin - 1) bad.push(`${width}/${pet}: fila a ${gap}`)
+      if (pet && !(w.petX < w.specialistX(5) && w.petX > w.vehicleX - m.VEHICLE_GAP)) bad.push(`${width}/${pet}: mascota en ${w.petX}`)
+    }
+    check('equipo, mascota y vehículo caben sin pisarse', bad.length === 0, bad.join('; '))
+  }
+
+  // Sección dañada: nunca lanza y vuelve a valores válidos.
+  {
+    const w = newWorld(3)
+    const junk = JSON.parse(saveText(w))
+    const bads = [null, 7, 'x', [], { relics: 'a', slots: 9, pet: 'gato', drone: {}, vehicle: 'z', auto: 4 }, { relics: ['nada', 'amber_compass'], slots: ['amber_compass', 'amber_compass', 'nada'], vehicle: 99, auto: { battery: 'sí' } }]
+    const ok = bads.every((bad) => {
+      junk.crew = bad
+      const c = parseSaveText(JSON.stringify(junk))?.crew
+      return c && c.slots.length === 3 && c.vehicle >= 0 && c.vehicle <= 3 && c.pet === null && c.drone === 'scan' && typeof c.auto.battery === 'boolean' && c.slots.filter((s) => s === 'amber_compass').length <= 1
+    })
+    check('sección de preparativos dañada: se sanea', ok)
+  }
+}
+
+// ---------------------------------------------------------------- Lista 4, Fase 3
+section('Islas exteriores: 5 biomas, 5 destinos, climas, terrenos, noches y Travesía')
+{
+  const { OUTER_BIOMES, BIOME_IDS, BIOMES, SPECIES, SPECIES_IDS, DESTINATION, DESTINATION_KINDS, TERRAIN, TRAVERSE, NIGHT_FX, WEATHER_FX } = m
+  const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b))
+  /** Mundo con todas las islas abiertas, ya en `biome`. */
+  const at = (biome, seed = 9) => {
+    const w = newWorld(seed)
+    w.skipOnboarding()
+    w.setMode('expedition')
+    w.expedition.state.completed.fern_valley = 200
+    if (biome !== 'fern_valley') w.setBiome(biome)
+    w.weather.kind = 'clear'
+    w.weather.hold()
+    w.dayNight.setOverride('day')
+    w.update(0.03)
+    return w
+  }
+
+  // 21–23: desbloqueo, especies y Apex.
+  {
+    const open = (n, extra) => {
+      const s = newWorld(1).expedition.state
+      s.completed.fern_valley = n
+      Object.assign(s, extra)
+      return OUTER_BIOMES.filter((b) => m.isBiomeUnlocked(s, b))
+    }
+    check('12 biomas; las exteriores se abren con 48, 66, 88, 115 y 145 expediciones', BIOME_IDS.length === 12 && [47, 48, 66, 88, 115, 145].map((n) => open(n).length).join() === '0,1,2,3,4,5')
+    check('la Cuenca del Pérmico se abre tras una Nueva Reserva', open(0, { permianOpen: true }).join() === 'permian_basin')
+    const poor = OUTER_BIOMES.filter((b) => {
+      const pool = SPECIES_IDS.filter((id) => m.appearsIn(SPECIES[id], b))
+      return pool.length < 6 || new Set(pool.map((id) => SPECIES[id].diet)).size < 2
+    })
+    check('cada isla nueva tiene fauna variada', poor.length === 0, poor.join())
+    const bad = OUTER_BIOMES.filter((b) => {
+      const w = at(b)
+      w.expedition.restart(m.COMBAT.waves)
+      for (let i = 0; i < 4000 && !(w.expedition.hasEvent && w.expedition.event.active); i++) w.update(0.05)
+      return w.expedition.biome !== b || !w.expedition.event.boss
+    })
+    check('las cinco se juegan hasta su Jefe Apex', bad.length === 0, bad.join())
+  }
+
+  // 25: climas nuevos y eclipse.
+  {
+    const near3 = (k, o) => Object.entries(o).every(([f, v]) => near(WEATHER_FX[k][f], v))
+    check('efectos de los climas nuevos', near3('sandstorm', { miss: 0.1, fossil: 0.25 }) && near3('spores', { heal: 0.15, energy: 0.2 }) && near3('mineral', { xp: 0.35, rare: 0.15 }) && near3('eclipse', { xp: 0.35, rare: 0.15 }))
+    check('cada clima en su isla', BIOMES.ochre_dunes.weathers.includes('sandstorm') && BIOMES.primordial_canopy.weathers.includes('spores') && BIOMES.geothermal_rift.weathers.includes('spores') && BIOMES.permian_basin.weathers.includes('mineral') && BIOME_IDS.every((b) => !BIOMES[b].weathers.includes('eclipse')))
+    const sys = new m.WeatherSystem(rngOf(4))
+    const changed = sys.update(1e6, BIOMES.ochre_dunes.weathers, 1)
+    const was = sys.kind
+    sys.update(m.WEATHER.eclipseSeconds + 1, BIOMES.ochre_dunes.weathers, 0)
+    check('el Eclipse es breve y deja paso al clima del lugar', changed && was === 'eclipse' && BIOMES.ochre_dunes.weathers.includes(sys.kind), `${was} → ${sys.kind}`)
+  }
+
+  // 26: terrenos.
+  {
+    const run = (biome, kind, prep = () => {}) => {
+      const w = at(biome, 31)
+      const s = w.terrain.spots[0]
+      Object.assign(s, { active: true, used: false, t: 0, kind, x: 600 })
+      prep(w)
+      const snap = () => ({ fossils: w.contracts.state.fossils, hp: w.expedition.squad.hp, energy: w.team.member('vet').energy, funds: w.funds, stone: w.resources.stone, rations: w.resources.rations })
+      const a = snap()
+      w.handleTerrain(w.terrain.click(s))
+      return { a, b: snap(), again: w.terrain.click(s).length, w }
+    }
+    const kinds = { ochre_dunes: 'bone', primordial_canopy: 'hangnest', magnolia_vale: 'blossom', permian_basin: 'thermal', mirror_salt: 'salt' }
+    const once = Object.entries(kinds).filter(([b, k]) => run(b, k).again !== 0)
+    check('cada terreno nuevo se recoge una sola vez', once.length === 0, once.join())
+    const hot = run('permian_basin', 'thermal', (w) => {
+      w.expedition.squad.hp = w.expedition.squad.stats.maxHp * 0.4
+      for (const id of m.SPECIALIST_IDS) w.team.member(id).energy = 10
+    })
+    const cured = (hot.b.hp - hot.a.hp) / hot.w.expedition.squad.stats.maxHp
+    check('Fuente Termomineral: cura desde el 25 % y +25 de energía', cured >= 0.249 && cured < 0.45 && hot.b.energy === 10 + TERRAIN.thermalEnergy, `${cured.toFixed(3)} / ${hot.b.energy}`)
+    const salt = run('mirror_salt', 'salt')
+    check('Cristal de Sal: fondos y piedra', salt.b.funds > salt.a.funds && salt.b.stone === salt.a.stone + TERRAIN.saltStone, `${salt.a.stone} → ${salt.b.stone}`)
+  }
+
+  // 27: destinos.
+  {
+    check('8 destinos; el Muelle solo existe en la Laguna', DESTINATION_KINDS.length === 8 && BIOME_IDS.every((b) => m.destinationAllowed('dock', b) === (b === 'coral_lagoon')))
+    const land = ['nest', 'pit', 'tower', 'geode', 'station']
+    check('ningún destino de tierra bajo el agua', land.every((k) => !m.destinationAllowed(k, 'coral_lagoon')))
+    {
+      // Al salir de la Laguna, ni el destino a la vista ni el que se desvanece pueden seguir siendo de agua.
+      const w = at('fern_valley', 41)
+      const x = w.expedition
+      const wrong = []
+      for (const b of BIOME_IDS) {
+        if (b === 'coral_lagoon' || b === 'geothermal_rift') continue
+        w.setBiome('coral_lagoon')
+        x.state.destination = 'dock'
+        x.destPrevKind = 'dock'
+        x.destOutT = 1
+        w.setBiome(b)
+        if (x.biome !== b || x.destOutT > 0 || !m.destinationAllowed(x.state.destination, b)) wrong.push(b)
+        for (let i = 0; i < 200; i++) if (!m.destinationAllowed(x.rollDestination(), b)) wrong.push(b)
+      }
+      check('el Muelle Hundido nunca aparece en tierra', wrong.length === 0, [...new Set(wrong)].join())
+      const old = JSON.parse(saveText(w))
+      old.expedition.destination = 'dock'
+      check('partida con un destino de otra isla: se corrige', m.destinationAllowed(parseSaveText(JSON.stringify(old)).expedition.destination, x.biome))
+    }
+    const none = BIOME_IDS.filter((b) => DESTINATION_KINDS.filter((k) => m.destinationAllowed(k, b)).length < 3)
+    check('en toda isla hay al menos tres destinos posibles', none.length === 0, none.join())
+    const w = at('ochre_dunes')
+    const c = w.contracts.state
+    const before = { f: c.fossils, m: c.medals, a: w.lab.state.pureAmber }
+    w.destinationExtra('pit')
+    w.destinationExtra('tower')
+    w.destinationExtra('geode')
+    check('Fosa: fósiles; Torre: medallas; Geoda: Ámbar Puro', c.fossils >= before.f + DESTINATION.pitFossils && c.medals === before.m + DESTINATION.towerMedals && w.lab.state.pureAmber === before.a + DESTINATION.geodeAmber, JSON.stringify({ before, f: c.fossils, m: c.medals, a: w.lab.state.pureAmber }))
+    w.weather.kind = 'fog'
+    w.destinationExtra('station')
+    check('Estación: pronostica el mejor clima de la isla', w.weather.kind === 'sandstorm', w.weather.kind)
+  }
+
+  // 28: niebla de guerra y campamentos.
+  {
+    const w = at('ochre_dunes')
+    const fresh = JSON.parse(saveText(newWorld(2)))
+    for (const b of OUTER_BIOMES) {
+      delete fresh.atlas.camps[b]
+      delete fresh.expedition.completed[b]
+      delete fresh.expedition.level[b]
+    }
+    const g = parseSaveText(JSON.stringify(fresh))
+    check('partida anterior a las islas: campamentos y niveles de serie', g !== null && OUTER_BIOMES.every((b) => g.atlas.camps[b] === 0 && g.expedition.completed[b] === 0 && g.expedition.level[b] >= 1))
+    check('4 sectores por isla nueva', m.SECTORS === 4 && OUTER_BIOMES.every((b) => w.atlas.sectors(b) >= 0 && w.atlas.sectors(b) <= 4))
+  }
+
+  // 29: noches.
+  {
+    const night = OUTER_BIOMES.filter((b) => {
+      const w = at(b)
+      const day = { ...w.fx }
+      const wasDay = w.nightBiome === null
+      w.dayNight.setOverride('night')
+      for (let i = 0; i < 40; i++) w.update(0.05)
+      const fx = NIGHT_FX[b]
+      return !(wasDay && w.nightBiome === b && ['xp', 'dna', 'luck', 'rare', 'heal'].every((k) => near(w.fx[k] - day[k], fx[k], 1e-3)))
+    })
+    check('cada isla nueva tiene su fenómeno nocturno', night.length === 0, night.join())
+    check('valores pedidos: Dunas +20 % XP, Dosel +15, Pérmico +20 % suerte', NIGHT_FX.ochre_dunes.xp === 0.2 && NIGHT_FX.primordial_canopy.welfare === 15 && NIGHT_FX.primordial_canopy.dna === 0.15 && NIGHT_FX.permian_basin.luck === 0.2)
+  }
+
+  // 30: Travesía completa, abandono y guardado.
+  {
+    const few = newWorld(3)
+    few.setMode('expedition')
+    check('la Travesía pide tres islas abiertas', !few.traverseAvailable && !few.startTraverse())
+    const w = at('fern_valley', 17)
+    check('tres islas distintas y 18 oleadas', w.startTraverse() && new Set(w.endgame.traverse.legs).size === 3 && m.TRAVERSE_WAVES === 18 && w.expedition.biome === w.endgame.traverse.legs[0] && w.traverseWaves === 0)
+    const tr = w.endgame.traverse
+    const legs = [...tr.legs]
+    const mid = parseSaveText(saveText(w))
+    check('el viaje en curso sobrevive al guardado', mid !== null && mid.endgame.traverse.active && mid.endgame.traverse.legs.join() === legs.join())
+    const visited = []
+    let paid = null
+    const earn = w.earn.bind(w)
+    w.earn = (n) => {
+      if (!tr.active && tr.runs === 1 && paid === null) paid = { n, base: tr.funds }
+      return earn(n)
+    }
+    const span = m.COMBAT.waves
+    let peak = 0
+    for (let i = 0; i < 60000 && tr.active; i++) {
+      const x = w.expedition
+      if (visited.at(-1) !== x.biome) visited.push(x.biome)
+      x.squad.hp = x.squad.stats.maxHp
+      if (x.hasEvent && x.event.active) x.event.hp = Math.min(x.event.hp, 1)
+      w.update(0.1)
+      if (tr.active) peak = Math.max(peak, w.traverseWaves)
+    }
+    check('recorre las tres islas en orden y termina', !tr.active && tr.runs === 1 && visited.join() === legs.join() && peak === TRAVERSE.legs * span - 1, `${visited} | ${legs} | ${peak}`)
+    check('prima del 35 % sobre todo lo ganado', paid !== null && paid.base > 0 && paid.n === Math.round(paid.base * 0.35), JSON.stringify(paid))
+    const q = at('fern_valley', 23)
+    q.startTraverse()
+    q.setBiome(q.endgame.traverse.legs.includes('amber_canyon') && q.expedition.biome === 'amber_canyon' ? 'tar_marsh' : 'amber_canyon')
+    check('cambiar de isla a mano abandona el viaje sin prima', !q.endgame.traverse.active && q.endgame.traverse.runs === 0)
+    const junk = JSON.parse(saveText(q))
+    const ok = [null, 7, 'x', [], { active: true, legs: 'no' }, { active: true, legs: ['nada', 'fern_valley'], leg: 9 }, { active: true, legs: ['fern_valley', 'fern_valley', 'fern_valley'], leg: -3, funds: 'mil' }].every((bad) => {
+      junk.endgame.traverse = bad
+      const s = parseSaveText(JSON.stringify(junk))?.endgame.traverse
+      return s && s.active === false && Number.isFinite(s.funds) && s.runs === 0
+    })
+    check('sección de Travesía dañada: se sanea', ok)
+  }
+}
+
+// ---------------------------------------------------------------- Lista 4, Fase 4
+section('Catálogo de 108 especies: planos, biomas, Apex, fichas, semiacuáticos, esqueletos y hallazgos')
+{
+  const { SPECIES, SPECIES_IDS, PLAN_OF, PALEO, AMPHIBIOUS, APEX_BOSSES, BIOME_IDS, ALSO_IN, AMPHIBIAN, SKELETON_IDS, SKELETON_BONUS, UNIQUE_DEFS, NEW_FIND_IDS, ParkSystem } = m
+  const native = (b) => SPECIES_IDS.filter((id) => SPECIES[id].biome === b)
+  const news = SPECIES_IDS.slice(72)
+  // 31–34
+  check('108 especies sin repetir y las 72 primeras en su sitio', SPECIES_IDS.length === 108 && new Set(SPECIES_IDS).size === 108 && SPECIES_IDS[0] === 'triceratops' && SPECIES_IDS[71] === 'argentinosaurus' && SPECIES_IDS[72] === 'shuvuuia')
+  const plans = (p) => SPECIES_IDS.filter((id) => PLAN_OF[id] === p).length
+  check('los 4 planos nuevos tienen fauna', ['crocodilian', 'glider', 'synapsid', 'fish'].every((p) => plans(p) >= 2))
+  check('nativas: 12 de Dunas, 12 de Dosel y 12 del Pérmico y las aguas', native('ochre_dunes').length === 12 && native('primordial_canopy').length === 12 && news.length - 24 === 12 && native('permian_basin').length >= 10, `${native('permian_basin').length}`)
+  const swims = (id) => SPECIES[id].diet === 'swimmer'
+  const wet = BIOME_IDS.flatMap((b) => SPECIES_IDS.filter((id) => m.livesIn(SPECIES[id], b) && swims(id) !== (b === 'coral_lagoon')).map((id) => `${id}@${b}`))
+  check('los nadadores solo viven en la Laguna y nadie de tierra en ella', wet.length === 0, wet.slice(0, 5).join())
+  check('ningún bioma repite especie como nativa y visitante', Object.entries(ALSO_IN).every(([b, l]) => new Set(l).size === l.length && l.every((id) => SPECIES[id].biome !== b)))
+  // 35
+  check('cada bioma tiene al menos 3 Jefes: marinos en la Laguna y de tierra en el resto', BIOME_IDS.every((b) => APEX_BOSSES[b].length >= 3 && APEX_BOSSES[b].every((id) => swims(id) === (b === 'coral_lagoon'))))
+  check('los Jefes nuevos viven en su bioma', ['ochre_dunes', 'primordial_canopy', 'permian_basin'].every((b) => APEX_BOSSES[b].every((id) => m.livesIn(SPECIES[id], b))))
+  check('los Jefes de Dunas, Dosel y Pérmico son los pedidos', APEX_BOSSES.ochre_dunes.join() === 'tarbosaurus,gigantoraptor,saichania' && APEX_BOSSES.primordial_canopy.join() === 'acrocanthosaurus,concavenator,austroraptor' && APEX_BOSSES.permian_basin.join() === 'inostrancevia,dimetrodon,deinosuchus')
+  // 36
+  check('las 108 tienen periodo y longitud real', SPECIES_IDS.every((id) => ['devonian', 'permian', 'triassic', 'jurassic', 'cretaceous'].includes(PALEO[id][0]) && PALEO[id][1] > 0.2 && PALEO[id][1] < 40))
+  check('dimetrodon es del Pérmico y archaeopteryx, un pequeño volador del Jurásico', PALEO.dimetrodon[0] === 'permian' && PALEO.archaeopteryx[0] === 'jurassic' && PALEO.archaeopteryx[1] <= 0.8)
+  check('dos datos por especie', SPECIES_IDS.every((id) => SPECIES[id].fact.length > 20 && m.speciesFact2(id).length > 20 && SPECIES[id].fact !== m.speciesFact2(id)))
+  // 38: recinto mixto en el Parque.
+  {
+    const w = newWorld(12)
+    w.skipOnboarding()
+    w.park.addDino('sarcosuchus', false)
+    w.park.addDino('triceratops', false)
+    w.setMode('park')
+    // Los animales solo se mueven cerca de la vista: la cámara espera en la poza.
+    w.settings = { ...w.settings, parkTour: false }
+    w.update(0.05)
+    w.park.lookAt('sarcosuchus')
+    const seen = { shore: 0, pool: 0, dive: 0 }
+    let bad = 0
+    for (let i = 0; i < 24000; i++) {
+      w.update(0.05)
+      for (const k of w.park.walkers) {
+        const s = ParkSystem.sink(k)
+        if (k.species === 'triceratops') { if (s !== 0 || k.shoreX >= 0) bad++; continue }
+        if (!(s >= 0 && s <= AMPHIBIAN.sink + AMPHIBIAN.dive)) bad++
+        if (k.act === 'dive') seen.dive++
+        if (ParkSystem.wade(k) >= 1) seen.pool++
+        else if (s === 0) seen.shore++
+        if (k.act === 'sleep' && s > 0) bad++
+      }
+    }
+    check('el semiacuático pasea por la orilla, vadea y bucea; el terrestre nunca se hunde', bad === 0 && seen.shore > 500 && seen.pool > 500 && seen.dive > 100, `${JSON.stringify(seen)} · ${bad} fallos`)
+    check('las semiacuáticas son de tierra firme (no van al tanque)', [...AMPHIBIOUS].every((id) => !swims(id)))
+    // Safari: comparten isla de ribera y el resto no pisa la poza.
+    w.park.addDino('spinosaurus', false)
+    const kinds = Array.from({ length: 12 }, (_, i) => w.safari.envAt(i))
+    check('el Safari tiene ribera mixta', kinds.includes('shore'), kinds.join())
+    const d = { species: 'spinosaurus', station: -1, x: 0, off: 0, side: -1, dir: -1, moving: false, progress: 0, happy: 0, wade: 0, clock: 0 }
+    const inPool = () => { const at = AMPHIBIAN.safariHomes[0] + m.SafariSystem.shoreShift(d); return at > m.SAFARI.zones[0][0] + AMPHIBIAN.bank && at < m.SAFARI.zones[0][0] + AMPHIBIAN.safariPool - AMPHIBIAN.bank }
+    const outside = !inPool()
+    const dry = m.SafariSystem.shoreSink(d)
+    d.wade = 1
+    check('en la ribera: seco en la roca y hundido en el centro de la poza', dry === 0 && outside && m.SafariSystem.shoreSink(d) > AMPHIBIAN.sink * 0.9 && inPool())
+  }
+  // 39
+  {
+    const lab = newWorld(3).lab
+    const drops = new Map()
+    for (let i = 0; i < SKELETON_IDS.length * 5; i++) {
+      const p = lab.dropPiece()
+      if (p) drops.set(p.skeleton, (drops.get(p.skeleton) ?? 0) + 1)
+    }
+    check('10 esqueletos de 5 piezas; al completarlos no sale ninguna más', SKELETON_IDS.length === 10 && drops.size === 10 && [...drops.values()].every((n) => n === 5) && lab.dropPiece() === null && lab.completeCount === 10)
+    check('cada esqueleto da un bono', ['funds', 'atk', 'dna', 'hatch', 'hp', 'def', 'crit'].every((k) => near4(lab.skeletonBonus(k), SKELETON_IDS.filter((id) => SKELETON_BONUS[id] === k).length * m.LAB.skeletonBonus)) && lab.skeletonBonus('def') > 0)
+  }
+  // 40
+  {
+    const fresh = NEW_FIND_IDS.map((id) => UNIQUE_DEFS.find((d) => d.id === id))
+    const tiers = (t) => fresh.filter((d) => d.tier === t).length
+    check('36 hallazgos: 12 nuevos (4 raros, 4 épicos, 3 legendarios y 1 mítico)', UNIQUE_DEFS.length === 36 && fresh.every(Boolean) && tiers('rare') === 4 && tiers('epic') === 4 && tiers('legendary') === 3 && tiers('mythic') === 1)
+    const u = new m.UniqueSystem(m.newUniqueState(), rngOf(77))
+    const wrong = []
+    for (let i = 0; i < 4000; i++) {
+      const d = u.roll('fossil', 1, 1e6, 'fern_valley')
+      if (d && d.biomes.length && !d.biomes.includes('fern_valley')) wrong.push(d.id)
+    }
+    const before = u.count
+    for (const b of ['ochre_dunes', 'primordial_canopy', 'permian_basin']) for (let i = 0; i < 4000; i++) for (const src of ['normal', 'elite', 'boss', 'fossil']) u.roll(src, 1, 1e6, b)
+    check('los temáticos solo salen en su bioma y todos se pueden encontrar', wrong.length === 0 && u.count === 36 && before < 36, `${before} → ${u.count} · ${wrong.join()}`)
+  }
+  // Partida anterior a la ampliación: seis esqueletos y sin campos nuevos.
+  {
+    const old = JSON.parse(saveText(newWorld(5)))
+    const sk = old.sanctuaryLab?.skeletons ?? old.lab?.skeletons
+    if (sk) for (const id of SKELETON_IDS.slice(6)) delete sk[id]
+    const s = parseSaveText(JSON.stringify(old))
+    check('una partida con 6 esqueletos se abre con 10', Boolean(sk) && Boolean(s) && Object.keys((s.sanctuaryLab ?? s.lab).skeletons).length === 10)
+  }
+}
+
+// ---------------------------------------------------------------- tres parques a lo largo
+section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por especie y cámara viajera')
+{
+  const { SPECIES, SPECIES_IDS } = m
+  const PASS = new Set(['entrance', 'trail', 'plaza', 'glasshouse', 'garden', 'tunnel', 'isthmus', 'end'])
+  const world = (ids, n = 2) => {
+    const w = newWorld(21)
+    w.skipOnboarding()
+    w.settings = { ...w.settings, parkView: 'classic', peaceful: true }
+    for (const id of ids) for (let i = 0; i < n; i++) w.park.addDino(id, false)
+    w.setMode('park')
+    w.update(0.05)
+    return w
+  }
+  const w = world(SPECIES_IDS, 1)
+  const plots = w.park.plots()
+  const homes = plots.filter((p) => p.id !== null && !PASS.has(p.kind))
+  check('las 108 especies tienen su propio recinto', homes.length === SPECIES_IDS.length && new Set(homes.map((p) => p.id)).size === SPECIES_IDS.length, `${homes.length}`)
+  check('los tramos van seguidos, sin huecos ni solapes', plots.every((p, i) => p.right > p.left && (i === 0 ? p.left === 0 : p.left === plots[i - 1].right)) && w.park.worldWidth === plots[plots.length - 1].right)
+  check('nunca hay dos recintos pared con pared', plots.every((p, i) => i === 0 || p.id === null || PASS.has(p.kind) || PASS.has(plots[i - 1].kind)))
+  const order = homes.map((p) => p.kind).filter((k, i, a) => i === 0 || a[i - 1] !== k)
+  check('tres parques seguidos: Reserva, Gran Aviario y Oceanario', order.join() === 'land,aviary,lagoon', order.join())
+  check('voladores en el Aviario, nadadores en el Oceanario y el resto en la Reserva', homes.every((p) => p.kind === (SPECIES[p.id].diet === 'flyer' ? 'aviary' : SPECIES[p.id].diet === 'swimmer' ? 'lagoon' : 'land')))
+  const kinds = plots.map((p) => p.kind)
+  check('de un parque a otro se pasa por la plaza, el invernadero y el túnel', kinds.indexOf('plaza') > kinds.lastIndexOf('land') && kinds.indexOf('glasshouse') === kinds.indexOf('aviary') - 1 && kinds.indexOf('tunnel') === kinds.indexOf('lagoon') - 1 && kinds[0] === 'entrance' && kinds[kinds.length - 1] === 'end')
+  const room = (p) => m.DISTRICTS[p.kind === 'land' ? 'landHalf' : 'halfW'][SPECIES[p.id].size] * 2
+  check('a cada animal le sobra sitio: su recinto mide cuatro veces su largo o más', homes.every((p) => p.right - p.left >= room(p) * 4 - 8), homes.filter((p) => p.right - p.left < room(p) * 4 - 8).map((p) => `${p.id} ${p.right - p.left}/${room(p)}`).join(', '))
+  const longer = (a, b) => m.plotWidth(a) > m.plotWidth(b)
+  check('cuanto más largo el animal, más largo el recinto', longer('argentinosaurus', 'triceratops') && longer('triceratops', 'compsognathus') && longer('quetzalcoatlus', 'dimorphodon') && longer('mosasaurus', 'ichthyosaurus'))
+  const small = world(['triceratops'])
+  const before = small.park.worldWidth
+  small.park.addDino('mosasaurus', false)
+  check('el parque crece a lo largo con cada especie', small.park.worldWidth > before && small.park.has('lagoon') && !small.park.has('aviary'))
+
+  // Cámara: pasea sola, se detiene, se mueve a mano y vuelve al principio.
+  const mix = world(['triceratops', 'trex', 'brachiosaurus', 'pteranodon', 'quetzalcoatlus', 'dimorphodon', 'mosasaurus', 'ichthyosaurus'])
+  const cam = mix.park.camera
+  const run = (seconds, each) => { for (let i = 0; i < seconds * 20; i++) { mix.update(0.05); each?.() } }
+  run(m.PARK_CAM.first + 4)
+  check('la cámara avanza sola, muy despacio, hacia la derecha', cam.x > m.PARK_CAM.drift && cam.x <= 4 * m.PARK_CAM.drift && m.PARK_CAM.drift <= 8, cam.x.toFixed(1))
+  // Se detiene con el recinto en el centro de la vista.
+  const stops = []
+  let still = 0
+  let prev = cam.x
+  run(240, () => {
+    still = cam.x === prev ? still + 0.05 : 0
+    prev = cam.x
+    if (Math.abs(still - m.PARK_CAM.linger * 0.8) < 0.025) stops.push(cam.x)
+  })
+  const mids = mix.park.plots().flatMap((p) => p.stops).map((c) => c - mix.park.width / 2)
+  check('y se detiene delante de cada recinto y de cada edificio', stops.length >= 1 && stops.every((x) => mids.some((c) => Math.abs(c - x) < 1)), stops.map((x) => x.toFixed(0)).join())
+  mix.settings = { ...mix.settings, parkTour: false }
+  run(0.05)
+  const held = cam.x
+  run(20)
+  check('y se queda quieta al detener el paseo', cam.x === held)
+  mix.park.pan(1)
+  run(4)
+  const step = cam.x
+  mix.park.camera.push(-1)
+  run(1.5)
+  mix.park.camera.push(0)
+  run(2)
+  check('las flechas la mueven (toque y mantener)', step > held + 200 && cam.x < step - 200, `${held.toFixed(0)} → ${step.toFixed(0)} → ${cam.x.toFixed(0)}`)
+  mix.park.scrub(1)
+  const end = cam.x
+  mix.park.scrub(-3)
+  check('la barra la lleva de punta a punta sin salirse', Math.abs(end - (mix.park.worldWidth - mix.park.width)) < 1 && cam.x === 0)
+  mix.park.visit('lagoon')
+  run(m.PARK_CAM.maxGlide + 1)
+  check('un botón la lleva al Oceanario', mix.park.inView(...Object.values(mix.park.plotOf('ichthyosaurus')).filter((v) => typeof v === 'number')) && mix.park.place === 'lagoon')
+  mix.settings = { ...mix.settings, parkTour: true }
+  mix.park.scrub(1)
+  run(m.PARK_CAM.manualHold + m.PARK_CAM.rest)
+  check('al llegar al final vuelve a la entrada', cam.x < 60, cam.x.toFixed(1))
+
+  // Cada animal en su recinto y sin subirse encima de otro.
+  mix.settings = { ...mix.settings, parkTour: false }
+  let out = 0
+  let packed = 0
+  let samples = 0
+  let leaps = 0
+  for (const id of ['triceratops', 'trex', 'brachiosaurus', 'pteranodon', 'mosasaurus']) {
+    mix.park.lookAt(id)
+    run(6)
+    run(70, () => {
+      const p = mix.park.plotOf(id)
+      const own = mix.park.walkers.filter((k) => k.species === id && !k.baby)
+      for (const k of own) if (k.x < p.left || k.x > p.right || k.x < k.minX - 1 || k.x > k.maxX + 1) out++
+      if (own.some((k) => k.act === 'leap')) { leaps++; return }
+      if (id === 'pteranodon' || own.length < 2) return
+      samples++
+      if (Math.abs(own[0].x - own[1].x) < m.DISTRICTS.landHalf[SPECIES[id].size]) packed++
+    })
+  }
+  // Un aviario vivo: siempre hay alguien en el aire, también de noche.
+  for (const night of [false, true]) {
+    let empty = 0
+    let up = 0
+    let all = 0
+    mix.dayNight.setOverride(night ? 'night' : 'day')
+    for (const id of ['pteranodon', 'quetzalcoatlus']) {
+      if (mix.park.plotOf(id) === null) continue
+      mix.park.lookAt(id)
+      run(8)
+      run(120, () => {
+        const own = mix.park.walkers.filter((k) => k.species === id && !k.baby)
+        const flying = own.filter((k) => k.settle < 1).length
+        all += own.length
+        up += flying
+        if (own.length > 1 && flying === 0) empty++
+      })
+    }
+    check(`siempre hay pterosaurios volando (${night ? 'noche' : 'día'})`, empty === 0 && up / all > 0.55, `${empty} s vacíos, ${((up / all) * 100).toFixed(0)} % en vuelo`)
+  }
+  check('nadie sale de su recinto', out === 0, `${out}`)
+  check('los adultos no se enciman', packed / samples < 0.08, `${packed}/${samples}`)
+  check('el Oceanario tiene función con saltos', leaps > 100, `${leaps}`)
+}
+
+// ---------------------------------------------------------------- Lista 4, Fase 5
+const ws0 = (w) => w.park.walkers.map((z)=>[z.act,z.pose,z.species.slice(0,4),z.baby?1:0].join()).join('/')
+section('Escenas entre dinosaurios: topes, cobijo bajo la lluvia, comedero y vuelo en círculo')
+{
+  const { ETHOLOGY, ParkSystem } = m
+  /** Un parque de una especie, con la cámara delante y la escena a punto. */
+  const stage = (id, n, o = {}) => {
+    const w = newWorld(o.seed ?? 5)
+    w.skipOnboarding()
+    for (let i = 0; i < n; i++) w.park.addDino(id, false)
+    if (o.baby) w.park.addDino(id, false, 'normal', true)
+    const e = w.park.enclosure(id)
+    e.welfare = 95
+    e.enrich = o.enrich ?? false
+    w.settings = { ...w.settings, parkTour: false }
+    w.weather.kind = o.weather ?? 'clear'
+    w.weather.hold()
+    w.dayNight.setOverride('day')
+    w.setMode('park')
+    w.update(0.05)
+    w.park.lookAt(id)
+    return w
+  }
+  /** Corre hasta `s` segundos llamando a `each` en cada paso. */
+  const play = (w, s, each) => { for (let i = 0; i < s * 20; i++) { w.update(0.05); each(w.park.walkers) } }
+
+  for (const [id, seed] of [['triceratops', 5], ['pachycephalosaurus', 5], ['pachycephalosaurus', 8], ['triceratops', 21]]) {
+    const w = stage(id, 3, { seed })
+    let pairs = 0
+    let uneven = 0
+    let hits = 0
+    let last = -1
+    play(w, 400, (ws) => {
+      const duel = ws.filter((k) => k.act === 'butt' && k.pose === 'roar')
+      if (duel.length === 0) return
+      if (duel.length !== 2 || duel[0].dir === duel[1].dir || Math.abs(duel[0].timer - duel[1].timer) > 0.01) uneven++
+      pairs++
+      const h = ParkSystem.buttAt(duel[0]).hit
+      if (h >= 0 && last < 0) hits++
+      last = h
+    })
+    // Si llaman o atienden a uno a mitad del tope, su pareja no sigue embistiendo sola.
+    let alone = 0
+    let calls = 0
+    play(w, 400, (ws) => {
+      const duel = ws.filter((k) => k.act === 'butt' && k.pose === 'roar')
+      if (duel.length === 1) alone++
+      if (duel.length !== 2 || duel[0].timer > 5) return
+      if (calls++ % 2) w.park.pokeWalker(duel[0])
+      else {
+        w.park.care.want(duel[1], 'caress')
+        w.park.attend(duel[1])
+      }
+    })
+    { let c=0,l=0; const st=[]; for (let k=0;k<6;k++){ let q=0,held=0,wk=0; play(w,400,(ws)=>{ if(ws.some((z)=>z.act==='butt'&&z.pose==='roar')) q++; if (ws.some((z)=>z.care!=='none')) held++; }); st.push([q,held,w.park.camera.px|0, ws0(w)]) } console.log('BUTTLOG', id, seed, JSON.stringify(st)) }
+    check(`${id}: si uno se va, el otro tampoco sigue`, calls >= 2 && alone === 0, `${calls} · ${alone}`)
+    check(`${id}: topes siempre de dos en dos, cara a cara y a la vez`, pairs > 100 && uneven === 0 && hits >= ETHOLOGY.butts, `${pairs} pasos, ${uneven} descuadres, ${hits} choques`)
+  }
+  {
+    const rain = stage('maiasaura', 2, { baby: true, weather: 'rain' })
+    const dry = stage('maiasaura', 2, { baby: true })
+    let covered = 0
+    let far = 0
+    let odd = 0
+    play(rain, 300, (ws) => {
+      const adult = ws.find((k) => !k.baby && k.act === 'shelter' && k.pose === 'idle' && Number.isNaN(k.goal))
+      const cub = ws.find((k) => k.baby)
+      if (!adult || !cub) return
+      covered++
+      if (cub.act === 'shelter' && Math.abs(adult.x - cub.x) > m.DISTRICTS.landHalf.large * 0.6) far++
+    })
+    play(dry, 200, (ws) => { if (ws.some((k) => k.act === 'shelter')) odd++ })
+    check('con lluvia, un adulto cobija a la cría; sin lluvia, no', covered > 100 && far === 0 && odd === 0, `${covered} · ${far} · ${odd}`)
+  }
+  {
+    const w = stage('parasaurolophus', 2, { enrich: true })
+    const p = w.park.plotOf('parasaurolophus')
+    let fed = 0
+    let away = 0
+    play(w, 400, (ws) => {
+      for (const k of ws) if (k.act === 'graze' && k.pose === 'eat') {
+        fed++
+        if (p.right - k.x > m.DISTRICTS.enrich + m.DISTRICTS.landHalf.huge + 2) away++
+      }
+    })
+    check('el herbívoro come junto a su comedero', fed > 100 && away === 0, `${fed} · ${away}`)
+  }
+  {
+    const w = stage('pteranodon', 3)
+    let turns = 0
+    let out = 0
+    let jump = 0
+    let laps = 0
+    const was = new Map()
+    play(w, 400, (ws) => {
+      ws.forEach((k, i) => {
+        const o = was.get(i)
+        if (k.act === 'circle') {
+          turns++
+          if (k.x < k.minX - 1 || k.x > k.maxX + 1) out++
+          if (o && o.act === 'circle') {
+            if (Math.abs(k.x - o.x) > ETHOLOGY.circleSpeed * 0.05 * 1.7) jump++
+            if (o.dir !== k.dir) laps++
+          }
+        }
+        was.set(i, { act: k.act, x: k.x, dir: k.dir })
+      })
+    })
+    check('el volador gira en círculo sin salir de la red ni dar saltos', turns > 200 && out === 0 && jump === 0 && laps >= 2, `${turns} pasos, ${out} fuera, ${jump} saltos, ${laps} virajes`)
+  }
+}
+
+// ---------------------------------------------------------------- L4·51–60 genética de vanguardia
+section('Genética de vanguardia: morfo mítico, adaptaciones, Banco de Semillas, rasgos, cladograma y relevo')
+{
+  const { LAB, MORPHS, SPECIES, SPECIES_IDS, SPECIAL_MORPHS, REGION_IDS, ParkSystem, CLADE_IDS, CLADE_SPECIES, CLADE_BONUS } = m
+  const CRYSTAL = SPECIAL_MORPHS.indexOf('amber_crystal')
+  /** Mundo con las especies pedidas en el Parque, ADN de sobra y un azar a medida. */
+  const lab = (ids, rng = rngOf(3)) => {
+    const w = new GameWorld({ rng, hourNow: () => 12 })
+    w.skipOnboarding()
+    for (const id of ids) {
+      w.park.addDino(id, false)
+      w.album.state.entries[id].seen = true
+      w.incubator.state.dna[id] = 500
+    }
+    return w
+  }
+  const egg = (w, id, extra = {}) => {
+    w.incubator.state.queue.length = 0
+    w.prepareEgg(id)
+    Object.assign(w.incubator.current, extra)
+    return w.incubator.current
+  }
+  const hatch = (w) => w.handleIncubator(w.incubator.boost(1.01))
+
+  // (51) Morfo mítico.
+  {
+    let secured = 0
+    const N = 20000
+    const inc = lab(['trex']).incubator
+    inc.rng = rngOf(11)
+    for (let i = 0; i < N; i++) {
+      inc.state.queue.length = 0
+      inc.state.dna.trex = 500
+      inc.prepare('trex', false)
+      if (inc.pomodoroCompleted().some((o) => o.type === 'crystalSecured')) secured++
+    }
+    check('el Ámbar Cristalino sale en torno al 1 % de los Pomodoros', secured > N * 0.006 && secured < N * 0.014, `${secured}/${N}`)
+    const w = lab(['trex'])
+    egg(w, 'trex')
+    check('sin Ámbar Puro no hay Catalizador Supremo', !w.canSupreme && !w.supremeCatalyst())
+    w.lab.state.pureAmber = LAB.supremeAmber
+    check('el Catalizador Supremo cuesta su Ámbar y asegura el mítico', w.supremeCatalyst() && w.lab.state.pureAmber === 0 && w.incubator.current.crystal && !w.canSupreme)
+    hatch(w)
+    const e = w.park.enclosure('trex')
+    check('nace con el morfo mítico y queda sellado en el Álbum', e.morphs[CRYSTAL] === 1 && w.album.crystalCount === 1)
+    check('el mítico da +50 % de atractivo', near4(ParkSystem.oddityAppeal(e), MORPHS.crystalAppeal))
+    let common = true
+    const x = lab(['trex'], rngOf(5))
+    for (let i = 0; i < 400; i++) common &&= m.MORPH_IDS.indexOf(x.rollMorph('trex', i % 2 === 0, true)) < 5
+    check('la tirada normal nunca da el mítico', common)
+  }
+
+  // (52) Adaptaciones regionales.
+  {
+    check('Meseta → Pelaje Polar, Picos → Escama Basáltica, Laguna y Sima → Tinte Bioluminiscente',
+      m.regionFor('trex', 'frost_plateau') === 'polar' && m.regionFor('trex', 'ash_peaks') === 'basalt' && m.regionFor('trex', 'coral_lagoon') === 'luminous' && m.regionFor('trex', 'geothermal_rift') === 'luminous')
+    check('ni en su propia isla ni sin sintonizar', m.regionFor('trex', SPECIES.trex.biome) === null && m.regionFor('trex', null) === null && SPECIES_IDS.every((id) => m.regionFor(id, SPECIES[id].biome) === null))
+    const w = lab(['triceratops'], rngOf(21))
+    let n = 0
+    const N = 1500
+    w.setChamber('frost_plateau')
+    for (let i = 0; i < N; i++) {
+      egg(w, 'triceratops')
+      w.incubator.state.dna.triceratops = 500
+      const before = w.park.enclosure('triceratops').regions[0]
+      hatch(w)
+      n += w.park.enclosure('triceratops').regions[0] - before
+    }
+    check('en torno al 15 % de los huevos con clima ajeno', n > N * 0.115 && n < N * 0.185, `${n}/${N}`)
+    check('la adaptación se sella en el Álbum', w.album.state.entries.triceratops.regions === 1 && w.album.regionalCount === 1)
+    const z = lab(['stegosaurus'])
+    z.park.addDino('stegosaurus', false, 'normal', false, 'basalt')
+    check('cada una da +10 % de atractivo', near4(ParkSystem.oddityAppeal(z.park.enclosure('stegosaurus')), MORPHS.regionAppeal))
+    z.setMode('park')
+    z.update(0.05)
+    const walkers = z.park.walkers.filter((k) => k.species === 'stegosaurus')
+    check('un solo animal lleva la marca', walkers.filter((k) => k.region === 'basalt').length === 1 && walkers.length === 2)
+  }
+
+  // (53) Banco de Semillas.
+  {
+    const w = lab(['trex', 'triceratops', 'stegosaurus'])
+    const g = w.genome
+    for (const id of ['trex', 'triceratops']) g.state[id].purity = 100
+    g.state.stegosaurus.purity = 80
+    for (const tr of ['poise', 'majestic', 'quickhatch']) w.toggleTrait('trex', tr)
+    check('guarda la combinación de una especie', w.bankTraits(0, 'trex') && w.lab.state.bank[0].length === 3)
+    check('no guarda combinaciones vacías ni fuera de los 3 huecos', !w.bankTraits(1, 'triceratops') && !w.bankTraits(3, 'trex') && !w.bankTraits(-1, 'trex'))
+    check('solo se ofrece a quien tiene el genoma completo y sin rasgos', w.bankTargets([]).join() === 'triceratops')
+    check('se aplica de un clic', w.applyBank(0, 'triceratops') && g.state.triceratops.traits.join() === 'poise,majestic,quickhatch')
+    check('nunca por debajo del 100 % de genoma', !w.applyBank(0, 'stegosaurus') && g.state.stegosaurus.traits.length === 0)
+    g.state.trex.traits.length = 0
+    check('la copia guardada es independiente de la especie', w.lab.state.bank[0].length === 3)
+    w.clearBank(0)
+    check('se puede vaciar', w.lab.state.bank[0] === null)
+  }
+
+  // (54) Rasgos nuevos.
+  {
+    const w = lab(['trex', 'triceratops'])
+    const g = w.genome
+    for (const id of ['trex', 'triceratops']) g.state[id].purity = 100
+    const t0 = w.incubator.eggTime('trex')
+    w.toggleTrait('trex', 'quickhatch')
+    check('Incubación Rápida: −10 % solo en su especie', near4(w.incubator.eggTime('trex'), t0 * 0.9) && w.incubator.eggTime('triceratops') === m.eggSeconds('triceratops'))
+    const p0 = w.expedition.poise('trex')
+    w.toggleTrait('trex', 'poise')
+    check('Aplomo: −15 % de daño de los Jefes de su familia y de nadie más', p0 === 0 && near4(w.expedition.poise('trex'), LAB.poise) && w.expedition.poise('triceratops') === 0)
+    w.toggleTrait('triceratops', 'amphibian')
+    check('todos los rasgos nuevos tienen su recuento', w.park.traitCount('amphibian') === 1 && w.park.traitCount('majestic') === 0)
+    const all = lab(SPECIES_IDS)
+    for (const id of SPECIES_IDS) {
+      all.genome.state[id].purity = 100
+      all.genome.apply(id, ['poise', 'majestic', 'livingfossil'])
+    }
+    check('sus topes aguantan con las 108 especies', SPECIES_IDS.every((id) => all.expedition.poise(id) <= LAB.poiseCap + 1e-9))
+  }
+
+  // (55) Cladograma.
+  {
+    const all = CLADE_IDS.flatMap((id) => CLADE_SPECIES[id])
+    check('8 ramas con las 108 especies, cada una en una sola', CLADE_IDS.length === 8 && all.length === SPECIES_IDS.length && new Set(all).size === all.length && CLADE_IDS.every((id) => CLADE_SPECIES[id].length >= 4), CLADE_IDS.map((id) => `${id} ${CLADE_SPECIES[id].length}`).join(', '))
+    check('cada rama da un bono distinto', new Set(CLADE_IDS.map((id) => CLADE_BONUS[id])).size === 8)
+    const c = new m.Cladogram()
+    const known = new Set()
+    const read = () => c.refresh((id) => known.has(id))
+    const list = CLADE_SPECIES.theropod
+    const half = Math.ceil(list.length / 2)
+    list.slice(0, half - 1).forEach((id) => known.add(id))
+    const a = read()
+    known.add(list[half - 1])
+    const b = read()
+    const f1 = c.fx.atk
+    list.forEach((id) => known.add(id))
+    const d = read()
+    check('bono a la mitad y doble al completarla', a === null && b === 'theropod' && near4(f1, m.CLADE.step.atk) && d === 'theropod' && near4(c.fx.atk, m.CLADE.step.atk * 2) && read() === null)
+    const w = lab(CLADE_SPECIES.ceratopsian)
+    w.update(1.1)
+    const told = w.toasts.items.length
+    const z = parseSaveText(saveText(w))
+    check('una partida que ya lo tenía no lo anuncia al cargar', z !== null && told >= 0 && (() => {
+      const y = newWorld()
+      y.load(z, NOW)
+      const n = y.toasts.items.length
+      y.update(1.1)
+      return y.cladogram.tier('ceratopsian') === 2 && !y.toasts.items.slice(n).some((o) => o.title.includes(m.tIn('es', 'clade.ceratopsian')))
+    })())
+  }
+
+  // (57) Relevo automático.
+  {
+    const w = lab(['trex', 'triceratops', 'stegosaurus'])
+    w.genome.state.trex.purity = 60
+    w.genome.state.triceratops.purity = 10
+    w.genome.state.stegosaurus.purity = 90
+    w.labSecond()
+    check('apagado por defecto', w.incubator.current === null)
+    w.setAutoEgg(true)
+    check('elige la especie con menos genoma', w.nextAutoEgg() === 'triceratops')
+    w.setEggTarget('stegosaurus')
+    check('el objetivo del jugador manda', w.nextAutoEgg() === 'stegosaurus')
+    w.incubator.state.dna.stegosaurus = 0
+    check('sin ADN para el objetivo, sigue con las demás', w.nextAutoEgg() === 'triceratops')
+    w.labSecond()
+    check('prepara el huevo al vaciarse la incubadora', w.incubator.current?.species === 'triceratops' && w.incubator.state.queue.length === 1)
+    w.labSecond()
+    check('no encadena huevos mientras haya uno', w.incubator.state.queue.length === 1)
+    w.setEggTarget('stegosaurus')
+    check('marcarlo otra vez lo quita', w.lab.state.target === null)
+    const full = lab(['trex'])
+    full.park.enclosure('trex').count = LAB.autoEggMax
+    check('no abarrota los recintos sin que se pida', full.nextAutoEgg() === null && (full.setEggTarget('trex'), full.nextAutoEgg() === 'trex'))
+  }
+
+  // (58) Resonancia Genética.
+  {
+    const w = lab(['trex'])
+    const p0 = w.morphChance('trex')
+    check('sin Ámbar Puro no arranca', !w.startResonance() && !w.lab.resonating)
+    w.lab.state.pureAmber = LAB.resonanceCost * 10
+    check('cuesta 3 de Ámbar Puro y dura 15 min', w.startResonance() && w.lab.state.pureAmber === LAB.resonanceCost * 9 && w.lab.state.resonanceLeft === 900 && LAB.resonanceCost === 3)
+    check('+15 puntos de morfo al eclosionar, no en los rescates', near4(w.morphChance('trex'), p0 + 0.15) && near4(w.morphChance('trex', false, false), p0))
+    for (let i = 0; i < 8; i++) w.startResonance()
+    check('se puede alargar hasta una hora', w.lab.state.resonanceLeft === LAB.resonanceMax && w.lab.state.resonanceLeft <= 3600)
+    for (let i = 0; i < 3600; i++) w.lab.second(false)
+    check('se apaga sola', !w.lab.resonating && near4(w.morphChance('trex'), p0))
+  }
+
+  // (59) Inclusiones y (60) Diario de Mutaciones.
+  {
+    check('20 inclusiones y las 12 de antes en su sitio', m.INCLUSION_IDS.length === 20 && m.INCLUSION_IDS.slice(0, 12).join() === 'scorpion,dragonfly,feather,fern,ammonite,spider,beetle,gecko,orchid,seedpod,millipede,cricket')
+    const w = lab(['trex'])
+    const e = w.album.state.entries.trex
+    e.morphs = 0b0111
+    w.lab.state.pureAmber = LAB.catalystAmber
+    check('le faltan dos: cuenta 3 de 5 y sigue pendiente', w.album.morphCount('trex') === 3 && w.album.morphsPending('trex'))
+    check('el huevo catalizado se prepara y se paga de un clic', w.catalystEgg('trex') && w.incubator.current.catalyst && w.lab.state.pureAmber === 0)
+    check('con qué pagarlo o nada', !w.catalystEgg('trex') && w.incubator.state.queue.length === 1)
+    let only = true
+    for (let i = 0; i < 300; i++) {
+      const k = w.rollMorph('trex', true, true)
+      only &&= k === 'normal' || k === SPECIAL_MORPHS[3]
+    }
+    check('el catalizado solo da el común que falta', only)
+    e.morphs = 0b11111
+    check('con los 5 deja de estar pendiente', !w.album.morphsPending('trex'))
+  }
+
+  // Guardado: ida y vuelta, partidas de antes y datos rotos.
+  {
+    const w = lab(['trex', 'triceratops'])
+    w.genome.state.trex.purity = 100
+    w.toggleTrait('trex', 'alpinist')
+    w.bankTraits(2, 'trex')
+    w.setAutoEgg(true)
+    w.setEggTarget('trex')
+    w.lab.state.pureAmber = 40
+    w.startResonance()
+    egg(w, 'trex')
+    w.supremeCatalyst()
+    w.park.addDino('trex', false, 'amber_crystal', false, 'polar')
+    w.album.region('trex', 2)
+    const y = newWorld()
+    y.load(parseSaveText(saveText(w)), NOW)
+    const s = y.lab.state
+    check('todo lo nuevo va y vuelve en el guardado', s.bank[2]?.join() === 'alpinist' && s.autoEgg && s.target === 'trex' && s.resonanceLeft > 0 && y.incubator.current?.crystal === true && y.park.enclosure('trex').morphs[CRYSTAL] === 1 && y.park.enclosure('trex').regions[0] === 1 && y.album.state.entries.trex.regions === 4)
+    const old = m.parseLab({ chamber: 'fern_valley', pureAmber: 2, inclusions: 0xfff })
+    check('una partida anterior estrena el laboratorio con valores sanos', old.bank.length === 3 && old.bank.every((b) => b === null) && !old.autoEgg && old.target === null && old.resonanceLeft === 0 && old.chamberAuto === true)
+    const bad = m.parseLab({ bank: ['x', [1, 'poise', 'poise', 'nada', 'glow', 'silent', 'pack'], { a: 1 }, ['glow']], autoEgg: 'sí', target: 'dragon', resonanceLeft: 1e12, chamberAuto: 3 })
+    check('datos rotos: se limpian sin lanzar', bad.bank.length === 3 && bad.bank[0] === null && bad.bank[1].length <= 3 && new Set(bad.bank[1]).size === bad.bank[1].length && bad.target === null && bad.resonanceLeft <= LAB.resonanceMax)
+  }
+}
+
+// ---------------------------------------------------------------- 7 bis. mejoras de jugabilidad
+section('Avance inteligente, repliegue, estrellas estables y primeros dinosaurios')
+{
+  const { ADVANCE, FATIGUE, COMBAT, UNLOCK, REPUTATION, SPECIES_IDS, PLAYABLE_BIOMES, LEGACY_UNLOCK, BIOMES } = m
+  const run = (w, sec, stop) => {
+    for (let i = 0; i < sec * 10; i++) {
+      w.update(0.1, NOW + i * 100)
+      w.events.length = 0
+      if (stop?.(w)) return i / 10
+    }
+    return Infinity
+  }
+  const world = (seed) => {
+    const w = newWorld(seed)
+    w.skipOnboarding()
+    w.resize(1280)
+    return w
+  }
+
+  // Un nivel imposible (ni se gana ni se pierde) acaba en repliegue a uno que se lleva con soltura.
+  {
+    const w = world(31)
+    const s = w.expedition.state
+    s.level.fern_valley = s.best.fern_valley = 24
+    w.expedition.restart()
+    w.refreshSquad()
+    const st = w.expedition.squad.stats
+    w.refreshSquad = () => { st.maxHp = 1e9; w.expedition.squad.hp = 1e9 }
+    const tired = run(w, 60, () => w.expedition.event.tired > 0)
+    check('el dinosaurio se cansa tras un forcejeo largo', tired >= FATIGUE.after && tired < FATIGUE.after + 15, String(tired))
+    const t = run(w, 120, () => s.level.fern_valley < 24)
+    check('repliegue táctico: baja al nivel que el equipo puede', t < ADVANCE.retreatSeconds && m.readiness(st, 'fern_valley', s.level.fern_valley) >= 1 && s.best.fern_valley === 24, `${t} s → Nv. ${s.level.fern_valley}`)
+    check('se puede volver a mano a un nivel conquistado, y eso apaga el avance automático', w.stepLevel(5) && !s.autoAdvance && w.stepLevel(99) && s.level.fern_valley === 24 && !w.stepLevel(1) && w.stepLevel(-99) && s.level.fern_valley === 1)
+  }
+  // Subida de nivel: hace falta dominar el nivel y estar preparado; con mucha holgura basta una victoria.
+  {
+    const win = (atk, clears) => {
+      const x = new m.ExpeditionSystem(m.newExpeditionState(), rngOf(3))
+      for (const k in x.squad.stats.atk) x.squad.stats.atk[k] = atk
+      x.squad.stats.maxHp = x.squad.hp = 1e6
+      x.state.stage = COMBAT.waves
+      x.state.clears = clears
+      for (let i = 0; i < 9000 && x.state.completed.fern_valley === 0; i++) x.update(0.1, { tracker: 1, vet: 1, photographer: 1, paleontologist: 1, findMult: 1, photoMult: 1, fossilMult: 1, calmMult: 1 })
+      return x
+    }
+    check('muy por encima del nivel: una victoria basta', win(400, 0).state.level.fern_valley === 2)
+    const ok = win(5, 0)
+    check('preparado pero justo: hacen falta tres', ok.state.level.fern_valley === 1 && ok.clearsNeeded === COMBAT.clearsToAdvance && win(5, 2).state.level.fern_valley === 2, String(ok.nextReadiness))
+    const weak = win(1.2, 2)
+    check('sin preparación no sube aunque lo domine', weak.nextReadiness < 1 && weak.state.level.fern_valley === 1 && weak.state.clears === COMBAT.clearsToAdvance, String(weak.nextReadiness))
+  }
+  // Estrellas: suben al momento y solo bajan si la nota cae con claridad.
+  {
+    const w = world(32)
+    const r = w.reputation
+    const at = (score) => {
+      // Diversidad sola: el resto de factores a cero salvo el que ajusta la nota.
+      const park = { speciesCount: 1, averageWelfare: () => 40 + 55 * Math.min(1, score), securityRatio: () => 0, state: { goodwill: 0, level: 1 + (m.PARK.maxParkLevel - 1) * Math.max(0, score - 1 - 1 / REPUTATION.diversityFull) } }
+      return m.computeReputation(park, w.album.state, r).stars
+    }
+    const up = at(2)
+    check('la estrella no parpadea', up === 2 && at(1.95) === 2 && at(1.95 - REPUTATION.slack) === 1 && r.score < 1.8 && at(1.8) === 1)
+  }
+  // Primeros dinosaurios.
+  {
+    const need = (n) => m.unlockDefeats('triceratops', n)
+    check('las bajas pedidas crecen con el Parque', UNLOCK.ramp.every((v, i) => i === 0 || v > UNLOCK.ramp[i - 1]) && need(0) === 3 && need(UNLOCK.ramp.length) === UNLOCK.defeats.common && need(50) === UNLOCK.defeats.common)
+    check('raras y legendarias no se regalan', SPECIES_IDS.every((id) => { const r = m.SPECIES[id].rarity; return m.unlockDefeats(id, 0) >= UNLOCK.defeats[r] * UNLOCK.rampFloor[r] }) && m.unlockDefeats('trex', 0) === 500)
+    const times = [41, 42, 43, 44, 45].map((seed) => run(world(seed), 900, (w) => w.park.speciesCount > 0))
+    check('el primer dinosaurio llega en menos de 6 minutos', times.every((t) => t < 360), times.join(' · '))
+  }
+  // Islas: más espaciadas, sin quitar ninguna a quien ya la tenía.
+  {
+    const old = m.parseExpedition({ biome: 'mirror_salt', completed: { fern_valley: 40 }, level: { mirror_salt: 3 } })
+    check('una partida anterior conserva sus islas', PLAYABLE_BIOMES.every((b) => b === 'geothermal_rift' || m.isBiomeUnlocked(old, b)) && old.biome === 'mirror_salt' && old.best.mirror_salt === 3)
+    check('una partida nueva las abre a su ritmo', JSON.stringify(m.parseExpedition({ ...m.newExpeditionState(), completed: { fern_valley: 40 } }).opened) === '[]' && !m.isBiomeUnlocked(m.parseExpedition({ ...m.newExpeditionState(), completed: { fern_valley: 40 } }), 'ochre_dunes'))
+    check('ninguna isla se abre antes que con las reglas anteriores', PLAYABLE_BIOMES.every((b) => LEGACY_UNLOCK[b] === undefined || BIOMES[b].unlockExpeditions > LEGACY_UNLOCK[b]))
+    const w = world(33)
+    w.expedition.state.opened.push('coral_lagoon')
+    w.expedition.state.best.fern_valley = 9
+    const back = m.parseExpedition(JSON.parse(saveText(w)).expedition)
+    check('las islas abiertas y el récord se guardan', back.opened.join() === 'coral_lagoon' && back.best.fern_valley === 9)
+    check('datos dañados no rompen la carga', m.parseExpedition({ opened: [3, null, 'x', 'tar_marsh'], best: 'no' }).opened.join() === 'tar_marsh')
+  }
+}
+
+section('Calibración del equipo')
+{
+  const { CALIBRATION, SPECIALIST, SPECIALIST_IDS, GEAR_SLOTS } = m
+  const out = { id: 'tracker', slot: 'gear', funds: 0, stone: 0 }
+  const w = newWorld(51)
+  w.skipOnboarding()
+  const t = w.team.member('tracker')
+  check('una pieza sin terminar cuesta lo de siempre y no pide piedra', m.nextCost(t, 'gear', out).funds === m.gearUpgradeCost(0) && out.stone === 0)
+  for (const id of SPECIALIST_IDS) for (const s of GEAR_SLOTS) w.team.member(id).gear[s] = SPECIALIST.maxGearTier
+  w.refreshSquad()
+  const before = { ...w.expedition.squad.stats, atk: { ...w.expedition.squad.stats.atk } }
+  let last = 0
+  const costs = Array.from({ length: CALIBRATION.max }, (_, i) => { t.cal.gear = i; return m.nextCost(t, 'gear', out).funds })
+  check('cada calibración cuesta más que la anterior', costs.every((c) => { const ok = c > last && Number.isSafeInteger(c); last = c; return ok }))
+  t.cal.gear = CALIBRATION.max
+  check('la calibración tiene tope', m.nextCost(t, 'gear', out) === null && w.upgradeGear('tracker', 'gear') === 'max')
+  t.cal.gear = CALIBRATION.perRank - 1
+  w.funds = 1e9
+  w.resources.stone = 0
+  check('el rango nuevo pide piedra', w.upgradeGear('tracker', 'gear') === 'materials' && t.cal.gear === CALIBRATION.perRank - 1)
+  w.resources.stone = 1000
+  check('comprar gasta fondos y piedra, y abre el módulo', w.upgradeGear('tracker', 'gear') === 'ok' && w.resources.stone === 1000 - CALIBRATION.stonePerRank && w.funds < 1e9 && m.moduleRank(t.cal.gear) === 1)
+  const st = w.expedition.squad.stats
+  check('sube el daño de quien la lleva y el módulo actúa', st.atk.tracker > before.atk.tracker && Math.abs(st.bigDmg - CALIBRATION.module.big) < 1e-9 && st.aps === before.aps)
+  w.setModule('tracker', 'gear', 2)
+  check('cambiar de módulo es gratis e inmediato', st.bigDmg === 0 && Math.abs(st.aps - before.aps - CALIBRATION.module.aps) < 1e-9)
+  // Comprar todo: siempre lo más barato y nunca por debajo de la reserva.
+  w.funds = 200000
+  const n = w.upgradeAllGear(100000)
+  const cal = SPECIALIST_IDS.flatMap((id) => GEAR_SLOTS.map((s) => w.team.member(id).cal[s])).filter((_, i) => i !== 0)
+  check('mejorar todo reparte y respeta la reserva', n > 10 && w.funds >= 100000 && Math.max(...cal) - Math.min(...cal) <= 1, `${n} mejoras`)
+  // Sin la opción automática no se toca nada; con ella, se compra sin bajar de la mitad.
+  w.funds = 1e6
+  const sum = () => SPECIALIST_IDS.reduce((a, id) => a + GEAR_SLOTS.reduce((b, s) => b + w.team.member(id).cal[s], 0), 0)
+  const s0 = sum()
+  for (let i = 0; i < 300; i++) w.update(0.1, NOW + i * 100)
+  const s1 = sum()
+  w.setAutoGear(true)
+  const f1 = w.funds
+  for (let i = 0; i < 120; i++) w.update(0.1, NOW + 30000 + i * 100)
+  check('«Mejorar solo» compra solo si se activa', s1 === s0 && sum() > s1 && w.funds >= f1 * CALIBRATION.autoReserve * 0.9, `${s0} → ${s1} → ${sum()}`)
+  const back = m.parseTeam(JSON.parse(saveText(w)).team)
+  check('calibraciones, módulos y opción se guardan', back.autoGear && SPECIALIST_IDS.every((id) => GEAR_SLOTS.every((s) => back.members[id].cal[s] === w.team.member(id).cal[s] && back.members[id].mod[s] === w.team.member(id).mod[s])))
+  const odd = m.parseTeam({ members: { tracker: { gear: { gear: 3, outfit: 5, gadget: 5 }, cal: { gear: 40, outfit: 1e9, gadget: 'x' }, mod: { gear: 7, outfit: 2 } } } }).members.tracker
+  check('partidas anteriores o dañadas se leen sin fallos', odd.cal.gear === 0 && odd.cal.outfit === CALIBRATION.max && odd.cal.gadget === 0 && odd.mod.gear === 1 && odd.mod.outfit === 2 && m.parseTeam({}).autoGear === false)
+}
+
+section('Vínculo con los animales')
+{
+  const { CARE, SPECIES, SPECIES_IDS, WISH_KINDS } = m
+  const w = newWorld(77)
+  w.skipOnboarding()
+  for (const id of ['triceratops', 'trex', 'pteranodon', 'mosasaurus']) for (let i = 0; i < 2; i++) w.park.addDino(id, false)
+  w.resize(1280)
+  w.setMode('park')
+  let clock = NOW
+  const run = (sec, each) => { for (let i = 0; i < sec * 10; i++) { w.update(0.1, (clock += 100)); each?.() } }
+  let most = 0
+  let seen = 0
+  run(240, () => { const n = w.park.walkers.filter((x) => x.wish !== 'none').length; most = Math.max(most, n); if (n > 0) seen++ })
+  check('con el Parque a la vista piden cosas, sin agobiar', seen > 0 && most <= CARE.maxWishes, `${most} a la vez`)
+  check('las especies del agua y del aire no piden baño', SPECIES_IDS.every((id) => m.lovedWish(id) !== 'bath' || !['swimmer', 'flyer'].includes(SPECIES[id].diet)))
+  check('cada especie tiene su cuidado preferido y el reparto es variado', new Set(SPECIES_IDS.map((id) => m.lovedWish(id))).size === 4)
+  check('sin nadie que haga clic, los atiende un cuidador', w.park.state.cares === 0 && Object.values(w.park.state.enclosures).some((e) => e.trust > 0))
+
+  // A mano: confianza, bienestar, propina y escena.
+  const find = (id) => w.park.walkers.find((x) => x.species === id && !x.baby)
+  for (const x of w.park.walkers) { x.wish = 'none'; x.care = 'none' }
+  const tri = w.park.state.enclosures.triceratops
+  tri.trust = 0
+  tri.welfare = 50
+  const a = find('triceratops')
+  w.park.lookAt('triceratops', 60)
+  run(6)
+  for (const x of w.park.walkers) { x.wish = 'none'; x.care = 'none' }
+  w.park.care.want(a, m.lovedWish('triceratops'))
+  w.update(0.001, (clock += 1))
+  const spot = w.wishes.find((s) => s.walker === a)
+  const funds = w.funds
+  const well = tri.welfare
+  check('su bocadillo queda dentro de la ventana y bajo el cursor', !!spot && spot.x >= CARE.edge && spot.y >= CARE.minTop && w.isInteractiveAt(spot.x, spot.y + 10))
+  if (spot?.side !== 0) { w.click(spot.x, spot.y + 10); run(6); w.update(0.001, (clock += 1)) }
+  const at = w.wishes.find((s) => s.walker === a)
+  w.click(at.x, at.y + 10)
+  check('un clic lo atiende: confianza, bienestar y propina', a.care !== 'none' && a.wish === 'none' && near4(tri.trust, CARE.manual * CARE.loved * (w.park.state.favorite === 'triceratops' ? CARE.favorite : 1)) && tri.welfare > well && w.funds > funds && w.park.state.cares === 1)
+  run(12)
+  check('la escena termina y el animal vuelve a lo suyo', a.care === 'none')
+
+  // Toda especie admite cada cuidado sin salirse de su recinto ni romper números.
+  let out = 0
+  for (const id of ['triceratops', 'trex', 'pteranodon', 'mosasaurus']) for (const k of WISH_KINDS) {
+    const x = find(id)
+    if (!x) { out++; continue }
+    for (const y of w.park.walkers) { y.wish = 'none'; y.care = 'none' }
+    w.park.care.want(x, k)
+    w.park.attend(x)
+    run(8, () => { for (const y of w.park.walkers) if (!Number.isFinite(y.x) || y.x < y.minX - 1 || y.x > y.maxX + 1) out++; for (const t of w.park.care.toys) if (t.walker && !(Number.isFinite(t.x) && Number.isFinite(t.up))) out++ })
+    if (x.care !== 'none') out++
+  }
+  check('las escenas no sacan a nadie de su recinto', out === 0, String(out))
+  check('las pelotas quedan libres al acabar', w.park.care.toys.every((t) => t.walker === null))
+
+  // Niveles y ventajas.
+  check('los niveles suben con la confianza y tienen tope', CARE.levels.every((v, i) => m.bondLevel(v) === i + 1 && m.bondLevel(v - 0.01) === i) && m.bondRatio(1e9) === 1 && m.bondRatio(0) === 0 && m.MAX_BOND === 5)
+  tri.trust = 0
+  const base = w.park.appeal('triceratops')
+  const calm = w.park.targetWelfare('triceratops', 0)
+  tri.trust = CARE.levels[4]
+  check('un vínculo completo da más atractivo y bienestar', w.park.appeal('triceratops') > base * 1.1 && w.park.targetWelfare('triceratops', 0) >= calm)
+  const t2 = find('triceratops')
+  t2.care = 'none'
+  w.park.care.want(t2, 'play')
+  w.park.attend(t2)
+  check('la confianza no pasa del último nivel', tri.trust === CARE.levels[4])
+
+  // Regalo con ADN y tareas del Safari.
+  const g = find('trex')
+  for (const y of w.park.walkers) { y.wish = 'none'; y.care = 'none' }
+  const dna = w.incubator.state.dna.trex ?? 0
+  w.park.care.want(g, 'gift')
+  w.park.lookAt('trex', 60)
+  run(6)
+  g.wish = 'gift'
+  w.update(0.001, (clock += 1))
+  const gs = w.wishes.find((s) => s.walker === g)
+  w.click(gs.x, gs.y + 10)
+  check('un regalo trae ADN de su especie', (w.incubator.state.dna.trex ?? 0) > dna)
+  const rx = w.park.state.enclosures.trex
+  rx.trust = 0
+  let ups = 0
+  for (let i = 0; i < 40; i++) if (m.CareSystem.tend(rx) > 0) ups++
+  check('el trabajo en el Safari también crea vínculo', ups >= 2 && near4(rx.trust, CARE.safari * 40))
+
+  // Fuera del Parque o en calma nadie pide nada.
+  w.setMode('expedition')
+  run(60)
+  check('fuera del Parque no hay peticiones', w.park.walkers.every((x) => x.wish === 'none') && w.wishes.every((s) => s.walker === null))
+  // Guardado.
+  w.park.state.cares = 12
+  const back = m.parsePark(JSON.parse(saveText(w)).park)
+  check('el vínculo se guarda', back.cares === 12 && back.enclosures.triceratops.trust === tri.trust)
+  const odd = m.parsePark({ enclosures: { triceratops: { count: 1, trust: 'x' }, trex: { count: 1, trust: 1e12 }, stegosaurus: { count: 1, trust: -5 } }, cares: NaN })
+  check('partidas anteriores o dañadas empiezan sin vínculo', odd.enclosures.triceratops.trust === 0 && odd.enclosures.trex.trust <= CARE.levels[4] && odd.enclosures.stegosaurus.trust === 0 && odd.cares === 0)
+}
+
+section('Próximos pasos')
+{
+  const { NEXT, GOAL_KINDS, SPECIES_IDS } = m
+  const w = newWorld(91)
+  let clock = NOW
+  const run = (sec) => { for (let i = 0; i < sec * 10; i++) w.update(0.1, (clock += 100)) }
+  run(3)
+  check('durante el tutorial no estorban', w.next.state.list.length === 0)
+  w.skipOnboarding()
+  run(3)
+  const kinds = () => w.next.state.list.map((g) => g.kind)
+  check('después siempre hay tres metas de tipos distintos', w.next.state.list.length === NEXT.count && new Set(kinds()).size === NEXT.count, kinds().join(', '))
+  const view = m.newGoalView()
+  const sane = (g) => { const v = m.readGoal(w, g, view); return v.valid && !v.done && v.ratio >= 0 && v.ratio <= 1 && Number.isFinite(v.now) && v.need > 0 }
+  check('cada una tiene un avance válido y todavía no está hecha', w.next.state.list.every(sane))
+
+  // Cumplir una meta paga una sola vez y entra otra.
+  w.next.state.list = [{ kind: 'park', arg: '', target: 2 }]
+  w.funds = 1e6
+  w.resources.wood = w.resources.stone = 1e4
+  check('subir el Parque es posible', w.upgradePark() === 'ok')
+  const before = w.funds
+  const done = w.next.state.done
+  run(2)
+  check('la meta cumplida se cobra y se renueva', w.next.state.done === done + 1 && w.funds >= before + NEXT.minFunds && w.next.state.list.length === NEXT.count && !kinds().includes('park'), `${done} → ${w.next.state.done}`)
+
+  // Cambiar una por otra: distinta y sin premio.
+  const old = kinds()[0]
+  const n0 = w.next.state.done
+  w.swapGoal(0)
+  check('se puede cambiar por otra distinta, sin premio', kinds()[0] !== old && new Set(kinds()).size === NEXT.count && w.next.state.done === n0)
+  let ok = true
+  for (let i = 0; i < 60; i++) { w.swapGoal(i % 3); if (new Set(kinds()).size !== NEXT.count || !w.next.state.list.every(sane)) ok = false }
+  check('cambiarlas muchas veces nunca deja huecos ni repetidas', ok)
+
+  // Todas las clases de meta se leen con textos y números buenos.
+  for (const id of ['triceratops', 'trex']) w.park.addDino(id, false)
+  w.lab.state.skeletons.trex = 3
+  run(2)
+  const all = [
+    { kind: 'level', arg: w.expedition.biome, target: w.expedition.state.best[w.expedition.biome] + 1 }, { kind: 'biome', arg: 'coral_lagoon', target: m.BIOMES.coral_lagoon.unlockExpeditions },
+    { kind: 'park', arg: '', target: w.park.state.level + 1 }, { kind: 'gear', arg: '', target: 3 }, { kind: 'rescue', arg: SPECIES_IDS.find((id) => !w.park.enclosure(id) && m.appearsIn(m.SPECIES[id], w.expedition.biome)), target: 1 }, { kind: 'egg', arg: 'trex', target: 1 },
+    { kind: 'bond', arg: 'trex', target: 1 }, { kind: 'fence', arg: 'trex', target: 3 }, { kind: 'contract', arg: w.contracts.state.list[0].kind, target: w.contracts.state.list[0].target },
+    { kind: 'daily', arg: w.routine.state.tasks[0].kind, target: w.routine.state.tasks[0].target }, { kind: 'bones', arg: 'trex', target: 5 },
+  ]
+  check('hay una de cada clase en la prueba', GOAL_KINDS.every((k) => all.some((g) => g.kind === k)))
+  check('todas se leen y tienen texto', all.every((g) => { const v = m.readGoal(w, g, view); return v.valid && v.ratio >= 0 && v.ratio <= 1 && m.goalText(g).length > 5 && !/[{}]|undefined/.test(m.goalText(g)) }), all.filter((g) => !m.readGoal(w, g, view).valid).map((g) => g.kind).join())
+  const team = w.team.state.members.tracker
+  const g3 = { kind: 'gear', arg: '', target: SPECIES_IDS.length && Object.values(w.team.state.members).reduce((a, x) => a + x.gear.gear + x.gear.outfit + x.gear.gadget, 0) + 3 }
+  check('la de equipo cuenta las mejoras compradas', m.readGoal(w, g3, view).now === 0 && (team.gear.gear++, m.readGoal(w, g3, view).now === 1))
+
+  // Guardado y restos raros.
+  const back = m.parseNext(JSON.parse(saveText(w)).next)
+  check('se guardan', back.done === w.next.state.done && back.list.length === NEXT.count && back.list.every((g, i) => g.kind === kinds()[i]))
+  const odd = m.parseNext({ done: -4, list: [{ kind: 'robar', arg: 'x', target: 1 }, { kind: 'bond', arg: 'unicornio', target: 'x' }, { kind: 'bond', arg: 'trex', target: 2 }, 7, null, { kind: 'level', arg: 'luna', target: 1e99 }] })
+  w.next.state = odd
+  run(2)
+  check('los datos dañados se descartan y se rellenan solos', odd.done >= 0 && w.next.state.list.length === NEXT.count && w.next.state.list.every(sane) && m.parseNext(undefined).list.length === 0)
+}
+
+section('Encrucijada')
+{
+  const { CROSSROADS, DESTINATION, DESTINATION_KINDS, PLAYABLE_BIOMES, COMBAT, destinationAllowed, ExpeditionSystem } = m
+  // Ninguna isla ofrece un destino que no le toca (agua con agua, tierra con tierra) ni el mismo dos veces.
+  let bad = ''
+  const seen = new Set()
+  for (const b of PLAYABLE_BIOMES) {
+    const x = new ExpeditionSystem({ ...m.newExpeditionState(), biome: b }, rngOf(7))
+    x.resize(1280)
+    for (let i = 0; i < 200; i++) {
+      x.newRoute()
+      const { destination: d, destAlt: a } = x.state
+      seen.add(d).add(a)
+      if (!a || a === d || !destinationAllowed(d, b) || !destinationAllowed(a, b)) bad ||= `${b}: ${d} / ${a}`
+    }
+  }
+  check('dos destinos distintos y propios de cada isla', bad === '' && DESTINATION_KINDS.every((k) => seen.has(k)), bad)
+
+  const x = new ExpeditionSystem({ ...m.newExpeditionState(), biome: 'fern_valley' }, rngOf(3))
+  x.resize(1280)
+  x.newRoute()
+  for (let i = 0; i < 20; i++) x.tickDestination(0.1)
+  const { destination: d, destAlt: a } = x.state
+  check('el cartel sale por delante del equipo y a la vista', x.sign.current && x.sign.alpha === 1 && x.sign.x > x.teamFrontX + 200 && x.sign.x < 1280, `${x.sign.x}`)
+  check('se toma el otro camino', x.swapDestination() && x.state.destination === a && x.state.destAlt === d && x.sign.main === a && x.sign.other === d && x.destPrevKind === d && !x.destPrevDone)
+  check('y se puede volver al primero', x.swapDestination() && x.state.destination === d && x.state.destAlt === a)
+  x.sign.scroll(CROSSROADS.run)
+  x.tickDestination(0.1)
+  check('pasado el cartel ya no se elige', x.state.destAlt === null && !x.swapDestination() && x.state.destination === d && x.sign.up)
+  x.sign.scroll(1280)
+  x.tickDestination(0.1)
+  check('el cartel queda atrás y desaparece', !x.sign.up)
+  x.newRoute()
+  x.state.stage = COMBAT.waves
+  x.tickDestination(0.1)
+  check('con el Jefe delante tampoco', x.state.destAlt === null)
+
+  // Preferencia.
+  x.state.stage = 1
+  x.state.destPref = 'geode'
+  let offered = 0
+  let kept = 0
+  for (let i = 0; i < 400; i++) { x.newRoute(); if (x.state.destination === 'geode' || x.state.destAlt === 'geode') { offered++; if (x.state.destination === 'geode') kept++ } }
+  check('el preferido se elige siempre que sale', offered > 40 && kept === offered, `${kept}/${offered}`)
+
+  // Partida real: la encrucijada llega tras la primera expedición, se cierra y se cobra el destino elegido.
+  const w = newWorld(77)
+  w.skipOnboarding()
+  w.resize(1280)
+  let clock = NOW
+  let forks = 0
+  let swaps = 0
+  let wrong = 0
+  let want = null
+  const paid = []
+  const push = w.toasts.push.bind(w.toasts)
+  w.toasts.push = (...q) => { for (const k of DESTINATION_KINDS) if (q[0] === m.t('toast.destExplored', { name: m.t(m.DEST_NAME[k]) })) { paid.push(k); if (want && want !== k) wrong++; want = null } push(...q) }
+  check('la primera expedición no tiene encrucijada', w.expedition.state.destAlt === null)
+  for (let i = 0; i < 40 * 60 * 10; i++) {
+    w.update(0.1, (clock += 100))
+    if (w.forkOpen && want === null) {
+      forks++
+      const s = w.expedition.sign
+      if (s.alpha === 1) {
+        if (forks % 2 === 0 || !w.click(Math.round(s.x), m.GROUND_Y - CROSSROADS.mainY - 6) || w.expedition.sign.turn === 0) w.swapDestination()
+        want = w.expedition.state.destination
+        swaps++
+      }
+    }
+  }
+  check('en 40 minutos se elige varias veces y siempre se explora lo elegido', swaps >= 4 && wrong === 0 && paid.length > swaps - 2, `${swaps} elecciones, ${paid.length} destinos, ${wrong} fallos`)
+
+  // Guardado.
+  w.expedition.state.destination = 'cave'
+  w.expedition.state.destAlt = 'tower'
+  w.expedition.state.destPref = 'pit'
+  const raw = JSON.parse(saveText(w)).expedition
+  const back = m.parseExpedition(raw)
+  check('la elección y la preferencia se guardan', back.destAlt === 'tower' && back.destPref === 'pit')
+  const odd = m.parseExpedition({ ...raw, destAlt: 'cave', destPref: 'luna' })
+  const old = m.parseExpedition({ ...raw, destAlt: undefined, destPref: undefined })
+  const sea = m.parseExpedition({ ...raw, biome: 'coral_lagoon', destAlt: 'tower' })
+  check('lo repetido, desconocido o de otra isla se descarta', odd.destAlt === null && odd.destPref === null && old.destAlt === null && old.destPref === null && sea.destAlt === null)
+  check('el botín anunciado es el que se cobra', DESTINATION_KINDS.every((k) => { const l = w.expedition.destLoot(k, 1); return l.stone === DESTINATION.loot[k].stone && l.wood === DESTINATION.loot[k].wood && l.rations === DESTINATION.loot[k].rations }))
+}
+
+section('7 bis. Enciclopedia de datos reales')
+{
+  {
+    const runs = m.mapRuns()
+    const on = new Set(runs.map((r) => r.at))
+    const codes = [...new Set(m.SPECIES_IDS.flatMap((id) => m.PALEO_FACTS[id].at))]
+    check('el mapamundi cabe en su cuadrícula y tiene todos los países de las fichas', runs.every((r) => r.x >= 0 && r.w > 0 && r.x + r.w <= m.MAP_W && r.y >= 0 && r.y < m.MAP_H) && codes.every((c) => on.has(c)), codes.filter((c) => !on.has(c)).join())
+    const near = (code, lon, lat) => runs.some((r) => r.at === code && Math.abs(r.y - ((81 - lat) / 159) * m.MAP_H) <= 2 && r.x - 2 <= ((lon + 180) / 360) * m.MAP_W && r.x + r.w + 2 >= ((lon + 180) / 360) * m.MAP_W)
+    check('los países están en su sitio', near('US', -100, 40) && near('MN', 104, 46) && near('AR', -65, -35) && near('AU', 135, -25) && near('BE', 4.5, 50.6) && near('MA', -6, 32) && !runs.some((r) => r.at === 'FR' && r.x < 130))
+  }
+  const { SPECIES_IDS, PALEO, PALEO_FACTS, TIMELINE, TIMELINE_START, timelineSpan, weightLike, yearsBeforeRex, isDinosaur, isWingspan, eats } = m
+  const F = (id) => PALEO_FACTS[id]
+  check('las 108 especies tienen ficha real', SPECIES_IDS.length === 108 && SPECIES_IDS.every((id) => F(id) !== undefined) && Object.keys(PALEO_FACTS).length === 108)
+  check('nombre científico: «Género especie», sin repetidos', new Set(SPECIES_IDS.map((id) => F(id).sci)).size === 108 && SPECIES_IDS.every((id) => /^[A-Z][a-z]+ [a-z]+$/.test(F(id).sci)))
+  check('edades, pesos y años en orden', SPECIES_IDS.every((id) => F(id).ma[0] >= F(id).ma[1] && F(id).ma[1] >= 66 && F(id).ma[0] < TIMELINE_START && (F(id).kg === null || (F(id).kg[0] > 0 && F(id).kg[0] <= F(id).kg[1] && F(id).kg[1] <= 80000)) && F(id).year >= 1820 && F(id).year <= 2026 && F(id).by.length > 2))
+  // La edad tiene que caer (al menos en parte) dentro del periodo que ya mostraba el Álbum.
+  const era = Object.fromEntries(TIMELINE.map(([n, a, b]) => [n, [a, b]]))
+  const off = SPECIES_IDS.filter((id) => { const [a, b] = era[PALEO[id][0]]; return F(id).ma[1] >= a || F(id).ma[0] <= b })
+  check('la edad coincide con el periodo geológico', off.length === 0, off.join(', '))
+  check('la escala del tiempo es continua hasta hoy', TIMELINE[0][1] === TIMELINE_START && TIMELINE.at(-1)[2] === 0 && TIMELINE.every((s, i) => i === 0 || s[1] === TIMELINE[i - 1][2]))
+  check('la franja cabe en la escala', SPECIES_IDS.every((id) => { const [a, b] = timelineSpan(id); return a >= 0 && b <= 100 && a <= b }))
+  const regions = new Intl.DisplayNames(['es'], { type: 'region' })
+  check('países con código ISO válido y sin repetir', SPECIES_IDS.every((id) => F(id).at.length > 0 && new Set(F(id).at).size === F(id).at.length && F(id).at.every((c) => /^[A-Z]{2}$/.test(c) && regions.of(c) !== c)))
+  check('lo que no es dinosaurio queda dicho', ['pteranodon', 'mosasaurus', 'dimetrodon', 'dunkleosteus', 'deinosuchus', 'archelon', 'eryops', 'scutosaurus'].every((id) => !isDinosaur(id)) && ['trex', 'archaeopteryx', 'pachycephalosaurus', 'argentinosaurus', 'yi_qi'].every(isDinosaur))
+  check('comparaciones: elefantes, personas y T-Rex', weightLike('argentinosaurus')[0] === 'elephants' && weightLike('trex')[1] === 1.5 && weightLike('dilophosaurus')[0] === 'people' && weightLike('compsognathus') === null && yearsBeforeRex('triceratops') === 0 && yearsBeforeRex('stegosaurus') === 77)
+  check('dieta real y envergadura', eats('spinosaurus') === 'fish' && eats('trex') === 'meat' && eats('helicoprion') === 'shells' && isWingspan('quetzalcoatlus') && !isWingspan('trex'))
+}
+
+// ---------------------------------------------------------------- 8. textos dinámicos
+section('8. Textos con clave numérica o de catálogo (5 idiomas)')
+{
+  const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
+  const families = {
+    'niveles del parque': upTo(m.PARK.maxParkLevel, (n) => `parkLevel.${n}`),
+    'capítulos de la Crónica': upTo(m.CHAPTERS, (n) => [`chronicle.ch${n}.title`, `chronicle.ch${n}.text`, ...(n > 1 ? [`chronicle.req.${n}`] : [])]).flat(),
+    'notas de la Crónica': upTo(m.NOTES, (n) => `chronicle.note${n}`),
+    'paletas': upTo(m.TOTAL_PALETTES, (n) => `palette.${n - 1}`),
+    'piezas de equipo': m.GEAR_SLOTS.flatMap((s) => upTo(m.SPECIALIST.maxGearTier, (n) => `piece.${s}.${n}`)),
+    'diálogos': m.SPECIALIST_IDS.flatMap((s) => upTo(6, (n) => `banter.${s}.${n}`)),
+    'objetos únicos': m.UNIQUE_DEFS.flatMap((d) => [`unique.${d.id}.name`, `unique.${d.id}.text`]),
+    'muestras': m.SAMPLE_KINDS.map((k) => `sample.${k}`),
+    'pulsos y familias': [...m.PULSE_KINDS.map((k) => `pulse.${k}`), ...m.DINO_FAMILIES.map((f) => `family.${f}`)],
+    'modos de disparo': m.SPECIALIST_IDS.flatMap((s) => m.STANCES.flatMap((x) => [`stance.${s}.${x}.name`, `stance.${s}.${x}.hint`])),
+    'estados alterados': m.STATUS_IDS.map((k) => `status.${k}`),
+    'vínculo': [...upTo(m.MAX_BOND, (n) => `bond.perk${n}`), ...m.WISH_KINDS.flatMap((k) => [`ui.care.asks.${k}`, ...(k === 'gift' ? [] : [`ui.care.loves.${k}`])])],
+    'tareas del día': m.DAILY_KINDS.map((k) => `daily.${k}`),
+    'eventos de oleada': [...m.WAVE_EVENT_KINDS, 'fever'].flatMap((k) => [`wave.${k}.name`, `wave.${k}.text`]),
+    'reliquias': [...m.RELIC_IDS.flatMap((k) => [`relic.${k}.name`, `relic.${k}.fx`]), ...new Set(m.RELIC_IDS.map((k) => `relic.goal.${m.RELICS[k].stat}`))],
+    'biomas y climas': [...m.BIOME_IDS.map((k) => [`biome.${k}.name`, `biome.${k}.blurb`]).flat(), ...m.WEATHER_KINDS.flatMap((k) => [`weather.${k}.name`, `weather.${k}.fx`]), ...m.OUTER_BIOMES.flatMap((k) => [`night.${k}.name`, `night.${k}.fx`])],
+    'destinos': m.DESTINATION_KINDS.flatMap((k) => [`dest.${k}`, `dest.extra.${k}`]),
+    'mascotas y dron': [...m.PET_IDS.map((k) => `pet.${k}.fx`), ...m.DRONE_MODES.flatMap((k) => [`drone.${k}.name`, `drone.${k}.hint`])],
+    'vehículo y rangos': [...upTo(m.VEHICLES.upgrades.length, (n) => `vehicle.level.${n}`), ...upTo(m.SPECIALIST.masteryLevels.length, (n) => `rank.${n}`)],
+    'sinergias y sus diálogos': [...m.SYNERGIES.flatMap((s) => [`synergy.${s.id}.name`, `synergy.${s.id}.fx`]), ...['mesh', 'laser'].flatMap((k) => upTo(m.SYNERGY.duoLines, (n) => `banter.${k}.${n}`))],
+    'insumos': ['darts', 'lure', 'extraction', 'battery', 'repair'].flatMap((k) => [`ui.supplies.${k}`, `ui.supplies.${k}.hint`]),
+    'esqueletos': m.SKELETON_IDS.map((k) => `skeleton.bonus.${m.SKELETON_BONUS[k]}`),
+    'pinturas y emblema': [...m.PAINT_IDS.flatMap((k) => [`paint.${k}`, `paint.${k}.text`, `paint.need.${k}`]), ...m.SHIELD_IDS.map((k) => `crest.shield.${k}`), ...m.CREST_ICONS.map((k) => `crest.icon.${k}`), ...m.CREST_COLORS.map((_, i) => `crest.color.${i}`)],
+    'morfos, adaptaciones y rasgos': [...m.MORPH_IDS.map((k) => `morph.${k}`), ...m.REGION_IDS.map((k) => `region.${k}.name`), ...m.TRAIT_IDS.flatMap((k) => [`trait.${k}.name`, `trait.${k}.text`])],
+    'datos reales': [...m.SPECIES_IDS.map((k) => `species.${k}.means`), ...new Set(m.SPECIES_IDS.map((k) => `eats.${m.eats(k)}`)), ...new Set(Object.values(m.REAL_GROUP).map((k) => `group.${k}`))],
+    'inclusiones': m.INCLUSION_IDS.flatMap((k) => [`inclusion.${k}`, `inclusion.${k}.text`]),
+    'cladograma': m.CLADE_IDS.flatMap((k) => [`clade.${k}`, `clade.fx.${m.CLADE_BONUS[k]}`]),
+    'marcos y pegatinas': [...m.PHOTO_FRAME_IDS.flatMap((k) => [`photo.frame.${k}`, `photo.need.${k}`]), ...m.PHOTO_STICKERS.map((k) => `photo.sticker.${k}`)],
+  }
+  for (const [name, keys] of Object.entries(families)) {
+    const missing = m.LOCALES.flatMap((l) => keys.filter((k) => !m.tIn(l, k)).map((k) => `${l}:${k}`))
+    check(`${name} con texto (${keys.length})`, keys.length > 0 && missing.length === 0, missing.slice(0, 6).join(', '))
+  }
+}
+
+console.log(`\n${passed} comprobaciones correctas, ${failed} fallidas`)
+process.exit(failed === 0 ? 0 : 1)
