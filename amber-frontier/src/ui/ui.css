@@ -375,6 +375,8 @@ html.photo .park-nav { display: none; }
 .tb-tile-img.unknown { filter: brightness(0) opacity(0.5); }
 .tb-tile > .icon, .tb-tile > img:not(.tb-tile-img) { position: absolute; right: 0; bottom: 0; width: 9px; height: 9px; }
 .tb-paleo-scale { width: 200px; height: 52px; margin-top: 2px; }
+/* (Extra·1) Láminas de la Enciclopedia: a su tamaño, o lo que quepa. */
+.tb-lamina { display: block; max-width: 100%; height: auto; margin: 2px auto; border-radius: 2px; }
 .tb-real { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; margin: 0; font-size: 10px; }
 .tb-real dt, .tb-real dd { margin: 0; overflow-wrap: anywhere; }
 .tb-real-sci { font-style: italic; color: var(--amber); }
@@ -470,6 +472,9 @@ html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--str
 .tb-gem-img { width: 32px; height: 32px; image-rendering: pixelated; }
 .tb-btn[hidden] { display: none; }
 /* (Extra·2) Elegir nivel: botones − y + cuadrados. */
+/* (Extra·4) Módulo de una pieza calibrada, bajo su fila. */
+.tb-module { margin: -1px 0 2px 10px; }
+.tb-module > .tb-btn { padding: 1px 4px; font-size: 10px; }
 .tb-step { width: 20px; justify-content: center; padding: 1px 0; }
 /* (L3·24) Comentarios de visitantes. */
 .tb-comments { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 4px; }

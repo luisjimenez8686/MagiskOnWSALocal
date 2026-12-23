@@ -5,6 +5,7 @@ import { matchesQuery } from '../game/speciesQuery'
 import type { GameWorld } from '../game/GameWorld'
 import { getLocale, LOCALE_INFO, t } from '../i18n'
 import { button, copyText, el, section } from './dom'
+import { fossilMapUrl, naturalPlateUrl, scaleChartUrl } from './portraits'
 import { KEEP_FOCUS } from './speciesTools'
 
 const lang = (): string => LOCALE_INFO[getLocale()].htmlLang
@@ -97,7 +98,16 @@ function timeline(id: SpeciesId): HTMLElement {
   return box
 }
 
-/** Tabla de datos reales de una especie, con su lugar en la escala del tiempo. */
+/** Dibujo de la ficha, con su texto para lectores de pantalla. */
+function picture(cls: string, url: string, alt: string): HTMLImageElement {
+  const img = el('img', cls)
+  img.src = url
+  img.alt = alt
+  img.draggable = false
+  return img
+}
+
+/** Ficha de datos reales: lámina, datos, escala del tiempo, mapa de hallazgos y talla junto a una persona. */
 export function realFactsTable(id: SpeciesId): HTMLElement {
   const box = el('div', 'tb-col')
   const grid = el('dl', 'tb-real')
@@ -106,9 +116,15 @@ export function realFactsTable(id: SpeciesId): HTMLElement {
   })
   const ends = el('div', 'tb-time-ends tb-muted')
   ends.append(el('span', '', t('ui.real.start', { n: TIMELINE_START })), el('span', '', t('ui.real.today')))
-  box.append(grid, timeline(id), ends)
+  box.append(picture('tb-lamina', naturalPlateUrl(id), t('ui.real.plate', { name: SPECIES[id].name })), grid, timeline(id), ends)
   const extra = rexText(id)
   if (extra) box.append(el('div', 'tb-small', extra))
+  box.append(
+    el('div', 'tb-small tb-muted', t('ui.real.map')),
+    picture('tb-lamina', fossilMapUrl(id), placesText(id)),
+    el('div', 'tb-small tb-muted', t('ui.paleo.scale')),
+    picture('tb-lamina', scaleChartUrl(id, realMetres(id)), metresText(id)),
+  )
   return box
 }
 

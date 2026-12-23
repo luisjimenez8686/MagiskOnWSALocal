@@ -8,14 +8,14 @@ const LAB_SKELETONS = SKELETON_IDS.length
 import { SPECIAL_MORPHS, TRAIT_IDS, traitName, traitText } from '../../game/sanctuary/Genome'
 import { ParkSystem } from '../../game/ParkSystem'
 import type { GameWorld } from '../../game/GameWorld'
-import { AMPHIBIOUS, vocalFamily, livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, PALEO, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
+import { AMPHIBIOUS, vocalFamily, livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank } from '../../game/combat/Combat'
 import { bar, button, el, section } from '../dom'
 import { resistantTo, vulnerableTo } from '../../game/combat/Affinity'
 import { AFFINITY } from '../../game/config'
-import { dinoPortraitUrl, inclusionGemUrl, portraitImg, scaleChartUrl } from '../portraits'
+import { dinoPortraitUrl, inclusionGemUrl, portraitImg } from '../portraits'
 import { cladeBlock } from '../cladeBlock'
 import { compareBlock } from '../compareBlock'
 import { catalystEggButton, commonPending, morphPips, morphsQueue, morphsText, regionsText, traitList } from '../morphs'
@@ -297,7 +297,6 @@ function morphsBlock(world: GameWorld, id: SpeciesId): HTMLElement {
 
 /** (22) Ficha paleontológica: los datos reales, el segundo dato curioso y la escala frente a una persona. */
 function paleoBlock(id: SpeciesId): HTMLElement {
-  const meters = PALEO[id][1]
   const box = el('div', 'tb-col')
   box.append(
     el('div', 'tb-small tb-strong', t('ui.paleo.title')),
@@ -306,15 +305,6 @@ function paleoBlock(id: SpeciesId): HTMLElement {
   )
   // (L4·38) Semiacuático: su recinto es mixto.
   if (AMPHIBIOUS.has(id)) box.append(el('div', 'tb-small', t('ui.album.amphibious')))
-  box.append(
-    el('div', 'tb-small tb-muted', t('ui.paleo.scale')),
-  )
-  const c = document.createElement('img')
-  c.className = 'tb-paleo-scale'
-  c.src = scaleChartUrl(id, meters)
-  c.alt = ''
-  c.draggable = false
-  box.append(c)
   return box
 }
 

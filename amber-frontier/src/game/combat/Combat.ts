@@ -1,8 +1,9 @@
-import { ADVANCE, ANCESTRAL, APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES, TACTICS, TURRET } from '../config'
+import { ADVANCE, ANCESTRAL, APEX_BOSSES, CALIBRATION, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES, TACTICS, TURRET } from '../config'
 import { PerfMonitor } from './PerfMonitor'
 import { ALL_SPECIES, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { appearsIn } from '../demo'
 import { SPECIALIST_IDS, rankBonus, specBonus, type SpecialistId, type TeamState } from '../SpecialistSystem'
+import { moduleSum } from '../progression/Calibration'
 import { RIFT, type PlayableBiomeId } from '../world/biomes'
 
 /**
@@ -46,12 +47,15 @@ export interface SquadStats {
   airDmg: number
   /** (L3·3) Multiplicador de curación (Formación de Contención). */
   healMult: number
+  /** (Extra·4) Módulos: daño a Élites y Jefes, y ADN extra por baja. */
+  bigDmg: number
+  dna: number
 }
 
 export function newSquadStats(): SquadStats {
   return {
     maxHp: COMBAT.baseHp, atk: { tracker: COMBAT.baseAtk, vet: COMBAT.baseAtk, photographer: COMBAT.baseAtk, paleontologist: COMBAT.baseAtk, ranger: COMBAT.baseAtk, engineer: COMBAT.baseAtk },
-    def: COMBAT.baseDef, crit: COMBAT.baseCrit, critMult: COMBAT.critMult, aps: 1, energyGain: 1, regen: 0, shieldPen: 0, bossRes: 0, airDmg: 0, healMult: 1,
+    def: COMBAT.baseDef, crit: COMBAT.baseCrit, critMult: COMBAT.critMult, aps: 1, energyGain: 1, regen: 0, shieldPen: 0, bossRes: 0, airDmg: 0, healMult: 1, bigDmg: 0, dna: 0,
   }
 }
 
@@ -94,11 +98,15 @@ export function computeSquad(team: TeamState, park: ParkCombatBonuses, buffs: Sq
   let levels = 0
   let outfit = 0
   let gadget = 0
+  let calOutfit = 0
+  let calGadget = 0
   for (const id of SPECIALIST_IDS) {
     const m = team.members[id]
     levels += m.level
     outfit += m.gear.outfit
     gadget += m.gear.gadget
+    calOutfit += m.cal.outfit
+    calGadget += m.cal.gadget
   }
   const focus = (buffs.focus ? 1 + PARK_COMBAT.focusAtk : 1) * (buffs.hungry ? 1 - RESOURCES.hungryAtk : 1) * (1 + buffs.weatherAtk)
     * (1 + formationAtk(buffs.formation)) * (1 + TACTICS.momentumPer * Math.max(0, Math.min(TACTICS.momentumMax, buffs.momentum)))
@@ -106,18 +114,20 @@ export function computeSquad(team: TeamState, park: ParkCombatBonuses, buffs: Sq
     const m = team.members[id]
     let a = COMBAT.baseAtk * (1 + COMBAT.atkPerLevel * (m.level - 1)) * (1 + COMBAT.atkPerGear * m.gear.gear)
     if (team.leader === id) a *= 1 + COMBAT.leaderBonus
-    a *= (1 + specBonus(m, 1)) * rankBonus(m)
+    a *= (1 + specBonus(m, 1)) * rankBonus(m) * (1 + CALIBRATION.atk * m.cal.gear)
     out.atk[id] = a * (1 + park.atk) * focus
   }
-  out.maxHp = Math.round(COMBAT.baseHp * (1 + COMBAT.hpPerLevel * (levels - SPECIALIST_IDS.length) / SPECIALIST_IDS.length) * (1 + COMBAT.hpPerOutfit * outfit) * (1 + park.hp))
+  out.maxHp = Math.round(COMBAT.baseHp * (1 + COMBAT.hpPerLevel * (levels - SPECIALIST_IDS.length) / SPECIALIST_IDS.length) * (1 + COMBAT.hpPerOutfit * outfit) * (1 + (CALIBRATION.hp * calOutfit) / SPECIALIST_IDS.length) * (1 + park.hp))
   const fDef = buffs.formation === 'vanguard' ? 1 + TACTICS.vanguardDef : buffs.formation === 'containment' ? 1 + TACTICS.containmentDef : 1
-  out.def = Math.min(COMBAT.defCap, (COMBAT.baseDef + COMBAT.defPerOutfit * outfit + park.def) * fDef * (1 + buffs.defMult))
+  out.def = Math.min(COMBAT.defCap, (COMBAT.baseDef + COMBAT.defPerOutfit * outfit + park.def + moduleSum(team, 'def')) * fDef * (1 + buffs.defMult))
   out.healMult = buffs.formation === 'containment' ? 1 + TACTICS.containmentHeal : 1
-  out.healMult *= 1 + buffs.healMult
+  out.healMult *= 1 + buffs.healMult + moduleSum(team, 'heal')
   out.crit = Math.min(COMBAT.critCap, COMBAT.baseCrit + COMBAT.critPerGadget * gadget + park.crit)
-  out.critMult = COMBAT.critMult + park.critDmg
-  out.aps = 1 + COMBAT.apsPerGadget * gadget + park.aps
-  out.energyGain = 1 + park.energy
+  out.critMult = COMBAT.critMult + park.critDmg + (CALIBRATION.critDmg * calGadget) / SPECIALIST_IDS.length
+  out.aps = 1 + COMBAT.apsPerGadget * gadget + park.aps + moduleSum(team, 'aps')
+  out.energyGain = 1 + park.energy + moduleSum(team, 'energy')
+  out.bigDmg = moduleSum(team, 'big')
+  out.dna = moduleSum(team, 'dna')
   out.regen = park.regen
   out.shieldPen = Math.min(1, park.shieldPen)
   out.bossRes = Math.min(PARK_COMBAT.bossResCap, park.bossRes)

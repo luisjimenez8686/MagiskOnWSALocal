@@ -1273,6 +1273,7 @@ export class ExpeditionSystem {
     if (TEMPERAMENT[TEMPERAMENT_OF[e.species]].best === id) dmg *= 1 + TEMPERAMENT.bestBonus
     if (SPECIES[e.species].diet === 'flyer') dmg *= 1 + st.airDmg
     if (e.darted) dmg *= 1 + FIELD_SUPPLIES.darts.effect
+    if (e.boss || e.elite) dmg *= 1 + st.bigDmg
     if (crit) dmg *= st.critMult
     // Defensa del enemigo: Piel Acorazada; el sedante del Veterinario la reduce.
     const def = (e.affix === 'armored' ? COMBAT.armoredDef : 0) * (e.sedate > 0 ? 1 - COMBAT.sedate : 1)
@@ -1711,7 +1712,7 @@ export class ExpeditionSystem {
     const share = duo === 0 ? 1 : DUO.share
     // (L3·25/27) `killFunds` incluye el modificador semanal y las variantes Ancestrales; (L4·4) y el evento.
     const funds = Math.round(this.killFunds(e, (e.boss ? 6 : e.elite ? COMBAT.eliteFunds : 1) * share * (1 + e.bounty)))
-    const dna = Math.max(1, Math.round(COMBAT.dnaBase * r * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (duo === 0 ? 1 : share * (1 + DUO.bonus)) * (1 + COMBAT.paleoDna) * (sq.doubleDna ? 2 : 1) * (e.ancestral ? ANCESTRAL.dna : 1) * this.mods.lootMult))
+    const dna = Math.max(1, Math.round(COMBAT.dnaBase * r * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (duo === 0 ? 1 : share * (1 + DUO.bonus)) * (1 + COMBAT.paleoDna + sq.stats.dna) * (sq.doubleDna ? 2 : 1) * (e.ancestral ? ANCESTRAL.dna : 1) * this.mods.lootMult))
     const xp = Math.round(COMBAT.xpBase * (1 + 0.3 * (level - 1)) * (e.boss ? 5 * share : e.elite ? 2 : 1))
     const x = Math.round(e.x)
     if (e.affix === 'pack_call') this.packNext = true

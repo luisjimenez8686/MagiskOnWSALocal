@@ -37,7 +37,7 @@ const MODULES = [
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
-  'src/game/paleoFacts', 'src/game/sanctuary/Reputation',
+  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -1588,8 +1588,63 @@ section('Avance inteligente, repliegue, estrellas estables y primeros dinosaurio
   }
 }
 
+section('Calibración del equipo')
+{
+  const { CALIBRATION, SPECIALIST, SPECIALIST_IDS, GEAR_SLOTS } = m
+  const out = { id: 'tracker', slot: 'gear', funds: 0, stone: 0 }
+  const w = newWorld(51)
+  w.skipOnboarding()
+  const t = w.team.member('tracker')
+  check('una pieza sin terminar cuesta lo de siempre y no pide piedra', m.nextCost(t, 'gear', out).funds === m.gearUpgradeCost(0) && out.stone === 0)
+  for (const id of SPECIALIST_IDS) for (const s of GEAR_SLOTS) w.team.member(id).gear[s] = SPECIALIST.maxGearTier
+  w.refreshSquad()
+  const before = { ...w.expedition.squad.stats, atk: { ...w.expedition.squad.stats.atk } }
+  let last = 0
+  const costs = Array.from({ length: CALIBRATION.max }, (_, i) => { t.cal.gear = i; return m.nextCost(t, 'gear', out).funds })
+  check('cada calibración cuesta más que la anterior', costs.every((c) => { const ok = c > last && Number.isSafeInteger(c); last = c; return ok }))
+  t.cal.gear = CALIBRATION.max
+  check('la calibración tiene tope', m.nextCost(t, 'gear', out) === null && w.upgradeGear('tracker', 'gear') === 'max')
+  t.cal.gear = CALIBRATION.perRank - 1
+  w.funds = 1e9
+  w.resources.stone = 0
+  check('el rango nuevo pide piedra', w.upgradeGear('tracker', 'gear') === 'materials' && t.cal.gear === CALIBRATION.perRank - 1)
+  w.resources.stone = 1000
+  check('comprar gasta fondos y piedra, y abre el módulo', w.upgradeGear('tracker', 'gear') === 'ok' && w.resources.stone === 1000 - CALIBRATION.stonePerRank && w.funds < 1e9 && m.moduleRank(t.cal.gear) === 1)
+  const st = w.expedition.squad.stats
+  check('sube el daño de quien la lleva y el módulo actúa', st.atk.tracker > before.atk.tracker && Math.abs(st.bigDmg - CALIBRATION.module.big) < 1e-9 && st.aps === before.aps)
+  w.setModule('tracker', 'gear', 2)
+  check('cambiar de módulo es gratis e inmediato', st.bigDmg === 0 && Math.abs(st.aps - before.aps - CALIBRATION.module.aps) < 1e-9)
+  // Comprar todo: siempre lo más barato y nunca por debajo de la reserva.
+  w.funds = 200000
+  const n = w.upgradeAllGear(100000)
+  const cal = SPECIALIST_IDS.flatMap((id) => GEAR_SLOTS.map((s) => w.team.member(id).cal[s])).filter((_, i) => i !== 0)
+  check('mejorar todo reparte y respeta la reserva', n > 10 && w.funds >= 100000 && Math.max(...cal) - Math.min(...cal) <= 1, `${n} mejoras`)
+  // Sin la opción automática no se toca nada; con ella, se compra sin bajar de la mitad.
+  w.funds = 1e6
+  const sum = () => SPECIALIST_IDS.reduce((a, id) => a + GEAR_SLOTS.reduce((b, s) => b + w.team.member(id).cal[s], 0), 0)
+  const s0 = sum()
+  for (let i = 0; i < 300; i++) w.update(0.1, NOW + i * 100)
+  const s1 = sum()
+  w.setAutoGear(true)
+  const f1 = w.funds
+  for (let i = 0; i < 120; i++) w.update(0.1, NOW + 30000 + i * 100)
+  check('«Mejorar solo» compra solo si se activa', s1 === s0 && sum() > s1 && w.funds >= f1 * CALIBRATION.autoReserve * 0.9, `${s0} → ${s1} → ${sum()}`)
+  const back = m.parseTeam(JSON.parse(saveText(w)).team)
+  check('calibraciones, módulos y opción se guardan', back.autoGear && SPECIALIST_IDS.every((id) => GEAR_SLOTS.every((s) => back.members[id].cal[s] === w.team.member(id).cal[s] && back.members[id].mod[s] === w.team.member(id).mod[s])))
+  const odd = m.parseTeam({ members: { tracker: { gear: { gear: 3, outfit: 5, gadget: 5 }, cal: { gear: 40, outfit: 1e9, gadget: 'x' }, mod: { gear: 7, outfit: 2 } } } }).members.tracker
+  check('partidas anteriores o dañadas se leen sin fallos', odd.cal.gear === 0 && odd.cal.outfit === CALIBRATION.max && odd.cal.gadget === 0 && odd.mod.gear === 1 && odd.mod.outfit === 2 && m.parseTeam({}).autoGear === false)
+}
+
 section('7 bis. Enciclopedia de datos reales')
 {
+  {
+    const runs = m.mapRuns()
+    const on = new Set(runs.map((r) => r.at))
+    const codes = [...new Set(m.SPECIES_IDS.flatMap((id) => m.PALEO_FACTS[id].at))]
+    check('el mapamundi cabe en su cuadrícula y tiene todos los países de las fichas', runs.every((r) => r.x >= 0 && r.w > 0 && r.x + r.w <= m.MAP_W && r.y >= 0 && r.y < m.MAP_H) && codes.every((c) => on.has(c)), codes.filter((c) => !on.has(c)).join())
+    const near = (code, lon, lat) => runs.some((r) => r.at === code && Math.abs(r.y - ((81 - lat) / 159) * m.MAP_H) <= 2 && r.x - 2 <= ((lon + 180) / 360) * m.MAP_W && r.x + r.w + 2 >= ((lon + 180) / 360) * m.MAP_W)
+    check('los países están en su sitio', near('US', -100, 40) && near('MN', 104, 46) && near('AR', -65, -35) && near('AU', 135, -25) && near('BE', 4.5, 50.6) && near('MA', -6, 32) && !runs.some((r) => r.at === 'FR' && r.x < 130))
+  }
   const { SPECIES_IDS, PALEO, PALEO_FACTS, TIMELINE, TIMELINE_START, timelineSpan, weightLike, yearsBeforeRex, isDinosaur, isWingspan, eats } = m
   const F = (id) => PALEO_FACTS[id]
   check('las 108 especies tienen ficha real', SPECIES_IDS.length === 108 && SPECIES_IDS.every((id) => F(id) !== undefined) && Object.keys(PALEO_FACTS).length === 108)

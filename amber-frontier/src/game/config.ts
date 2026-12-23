@@ -75,6 +75,27 @@ export const SPECIALIST = {
   impulseCooldown: 0.5,
 } as const
 
+/** (Extra·4) Calibración del equipo a partir de su nivel máximo: la salida de los fondos a largo plazo. */
+export const CALIBRATION = {
+  max: 100,
+  costBase: 3500,
+  costGrowth: 1.33,
+  /** Cada 5 calibraciones, un rango del módulo (y piedra, por rango). */
+  perRank: 5,
+  stonePerRank: 20,
+  /** Por calibración: daño del especialista; vida del grupo y daño crítico (de la media de las piezas). */
+  atk: 0.025,
+  hp: 0.025,
+  critDmg: 0.02,
+  /** Aporte del especialista al Parque, el Laboratorio y los hallazgos. */
+  power: 0.01,
+  /** Por rango de módulo, sumando los seis especialistas. */
+  module: { big: 0.02, aps: 0.01, def: 0.004, heal: 0.03, dna: 0.02, energy: 0.02 },
+  /** «Mejorar solo»: cada N s, sin bajar de esta fracción de los fondos que había. */
+  autoEvery: 10,
+  autoReserve: 0.5,
+} as const
+
 export const EXPEDITION = {
   /** Velocidad de avance del equipo (px/s de scroll). */
   walkSpeed: 24,

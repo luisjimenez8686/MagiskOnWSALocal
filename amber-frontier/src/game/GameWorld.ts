@@ -12,7 +12,7 @@ import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './w
 import { ENGINEER, FIELD_PROPS, PETS, VEHICLE_GAP } from './config'
 import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
-import { SYNERGY, VEHICLES, ATLAS, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
+import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { apexOf, computeSquad, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
 import { BAIT, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
@@ -28,6 +28,7 @@ import { bits, COMMON_MORPH_MASK, COMMON_MORPHS, GenomeSystem, HIGH_BIOMES, newG
 import { INCLUSION_IDS, LabSystem, newLabState, SKELETON_BONUS, SKELETON_IDS, type SkeletonId } from './sanctuary/Lab'
 import { newPrestigeState, patentsFor, type PrestigeState } from './sanctuary/Prestige'
 import { computeReputation, newReputation } from './sanctuary/Reputation'
+import { cheapestUpgrade, nextCost, type ModuleChoice, type NextPiece } from './progression/Calibration'
 import { WorldEventSystem, type WorldEventKind, type WorldEventOutcome } from './sanctuary/WorldEventSystem'
 import { PomodoroSystem } from './PomodoroSystem'
 import { Cladogram, cladeBonusAt, CLADE_BONUS } from './progression/Cladogram'
@@ -41,7 +42,7 @@ import { EyeBreak } from './wellbeing/EyeBreak'
 import { FocusLog } from './wellbeing/FocusLog'
 import { EYE_BREAK, STREAK, WEEKEND } from './config'
 import {
-  ABILITY_OF, gearUpgradeCost, type SpecBranch, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
+  ABILITY_OF, type SpecBranch, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
   type GearSlot, type SpecialistId,
 } from './SpecialistSystem'
 import type { Stance } from './combat/Affinity'
@@ -191,6 +192,9 @@ export class GameWorld {
   readonly cladogram = new Cladogram()
   /** (Combate F3) Foco del Escuadrón tras un Pomodoro: segundos restantes. */
   focusLeft = 0
+  /** (Extra·4) Próxima pieza que mejorar (objeto reutilizado) y s hasta la compra automática. */
+  private readonly nextPiece: NextPiece = { id: 'tracker', slot: 'gear', funds: 0, stone: 0 }
+  private autoGearIn: number = CALIBRATION.autoEvery
   private readonly squadBuffs: SquadBuffs = { focus: false, hungry: false, weatherAtk: 0, formation: 'balanced', momentum: 0, defMult: 0, healMult: 0 }
   /** (L3·5) Insumos de Campo fabricados. */
   supplies: SuppliesState = newSupplies()
@@ -709,6 +713,11 @@ export class GameWorld {
 
   private everySecond(now: number): void {
     this.expedition.squad.perf.second()
+    // (Extra·4) «Mejorar solo»: compra de vez en cuando y deja la mitad de los fondos para lo demás.
+    if (this.team.state.autoGear && --this.autoGearIn <= 0) {
+      this.autoGearIn = CALIBRATION.autoEvery
+      this.upgradeAllGear(this.funds * CALIBRATION.autoReserve)
+    }
     this.crewSecond()
     // (L2·46) Tiers visuales desbloqueados: el mejor equipo alcanzado por cada especialista.
     for (const id of SPECIALIST_IDS) {
@@ -3175,11 +3184,45 @@ export class GameWorld {
   }
 
   upgradeGear(id: SpecialistId, slot: GearSlot): BuyResult {
-    if (!this.team.canUpgradeGear(id, slot)) return 'max'
-    if (!this.spend(gearUpgradeCost(this.team.member(id).gear[slot]))) return 'funds'
+    const c = nextCost(this.team.member(id), slot, this.nextPiece)
+    if (c === null) return 'max'
+    if (this.resources.stone < c.stone) return 'materials'
+    if (!this.spend(c.funds)) return 'funds'
+    this.resources.stone -= c.stone
     this.team.upgradeGear(id, slot)
+    this.refreshSquad()
     this.events.push({ type: 'progressChanged' })
     return 'ok'
+  }
+
+  /** (Extra·4) Compra las mejoras más baratas del equipo sin bajar de `reserve` fondos. Devuelve cuántas. */
+  upgradeAllGear(reserve = 0): number {
+    let n = 0
+    for (let c = cheapestUpgrade(this.team.state, this.resources.stone, this.nextPiece); c !== null; c = cheapestUpgrade(this.team.state, this.resources.stone, this.nextPiece)) {
+      if (this.funds - c.funds < reserve || !this.spend(c.funds)) break
+      this.resources.stone -= c.stone
+      this.team.upgradeGear(c.id, c.slot)
+      n++
+    }
+    if (n > 0) this.refreshSquad()
+    return n
+  }
+
+  /** «Mejorar todo» de la Tableta. */
+  upgradeAllNow(): number {
+    const n = this.upgradeAllGear()
+    if (n > 0) this.events.push({ type: 'progressChanged' })
+    return n
+  }
+
+  setAutoGear(v: boolean): void {
+    this.team.state.autoGear = v
+  }
+
+  /** (Extra·4) Módulo de una pieza: se cambia cuando se quiera, sin coste. */
+  setModule(id: SpecialistId, slot: GearSlot, choice: ModuleChoice): void {
+    this.team.member(id).mod[slot] = choice
+    this.refreshSquad()
   }
 
   upgradeFence(id: SpeciesId): BuyResult {

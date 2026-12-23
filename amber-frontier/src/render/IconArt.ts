@@ -23,6 +23,7 @@ export type IconId =
   | 'zone_land' | 'zone_aviary' | 'zone_lagoon' | 'nav_prev' | 'nav_next' | 'nav_pause' | 'nav_play'
   | 'pulse_acoustic' | 'pulse_sedative' | 'pulse_light' | 'pulse_thermal'
   | 'target' | 'seed' | 'resonance' | 'clade' | 'compare' | 'morph'
+  | 'wrench' | 'stone' | 'heart' | 'fruit' | 'meat' | 'fish' | 'ball' | 'brush' | 'goal'
 
 const SIZE = 16
 const O = '#1a1c2c'
@@ -83,6 +84,76 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon>, (ctx: Ctx2D) => void>> = 
     fill(ctx, 12, 6, 2, 2, '#5eead4')
     fill(ctx, 12, 8, 1, 3, '#5eead4')
     fill(ctx, 13, 8, 1, 3, '#5eead4')
+  },
+  wrench: (ctx) => {
+    // Llave de ajuste con boca abierta y un engranaje pequeño.
+    ostroke(ctx, 4, 12, 10, 6, 2, '#94a3b8')
+    ooval(ctx, 11, 5, 4, 4, '#cbd5e1')
+    fill(ctx, 11, 1, 3, 4, O)
+    fill(ctx, 12, 0, 4, 4, O)
+    ctx.clearRect(12, 0, 4, 4)
+    px(ctx, 10, 4, '#f8fafc')
+    ooval(ctx, 3, 12, 2, 2, '#f59e0b')
+  },
+  stone: (ctx) => {
+    // Dos cantos de piedra con luz arriba.
+    ooval(ctx, 10, 10, 5, 4, '#78808f')
+    ooval(ctx, 5, 9, 4, 5, '#a3acba')
+    fill(ctx, 3, 6, 3, 2, '#dbe1ea')
+    fill(ctx, 10, 7, 3, 1, '#a3acba')
+    fill(ctx, 5, 11, 3, 1, '#78808f')
+  },
+  heart: (ctx) => {
+    ooval(ctx, 5, 6, 4, 4, '#f43f5e')
+    ooval(ctx, 11, 6, 4, 4, '#f43f5e')
+    otri(ctx, 2, 8, 14, 8, 8, 15, '#f43f5e')
+    fill(ctx, 3, 6, 11, 3, '#f43f5e')
+    fill(ctx, 4, 4, 2, 2, '#fecdd3')
+  },
+  fruit: (ctx) => {
+    // Rama con hojas y dos frutos.
+    ostroke(ctx, 3, 3, 12, 4, 1, '#78350f')
+    otri(ctx, 1, 6, 7, 3, 6, 9, '#4ade80')
+    otri(ctx, 9, 4, 15, 2, 13, 8, '#22c55e')
+    ooval(ctx, 6, 11, 3, 3, '#f97316')
+    ooval(ctx, 11, 10, 3, 3, '#fb923c')
+    px(ctx, 5, 10, '#fed7aa')
+    px(ctx, 10, 9, '#fed7aa')
+  },
+  meat: (ctx) => {
+    // Pieza de carne con hueso.
+    ostroke(ctx, 9, 9, 13, 13, 2, '#f8fafc')
+    ooval(ctx, 13, 14, 1, 1, '#f8fafc')
+    ooval(ctx, 14, 12, 1, 1, '#f8fafc')
+    ooval(ctx, 6, 6, 5, 5, '#b4532a')
+    fill(ctx, 3, 4, 4, 2, '#e08a5a')
+  },
+  fish: (ctx) => {
+    otri(ctx, 11, 8, 15, 4, 15, 12, '#0ea5e9')
+    ooval(ctx, 7, 8, 6, 4, '#38bdf8')
+    fill(ctx, 3, 9, 8, 2, '#bae6fd')
+    px(ctx, 4, 7, O)
+    fill(ctx, 7, 5, 3, 1, '#7dd3fc')
+  },
+  ball: (ctx) => {
+    // Pelota de juego de lona con costuras.
+    ooval(ctx, 8, 8, 6, 6, '#f59e0b')
+    fill(ctx, 7, 2, 2, 12, '#fef3c7')
+    fill(ctx, 3, 7, 11, 2, '#0d9488')
+    px(ctx, 5, 4, '#fde68a')
+  },
+  brush: (ctx) => {
+    // Cepillo de mango largo.
+    ostroke(ctx, 9, 7, 14, 2, 2, '#a16207')
+    orect(ctx, 2, 7, 9, 3, '#d97706')
+    for (let x = 3; x < 10; x += 2) fill(ctx, x, 10, 1, 4, '#e7e5e4')
+  },
+  goal: (ctx) => {
+    // Banderín clavado en una cima.
+    otri(ctx, 1, 14, 8, 7, 15, 14, '#0d9488')
+    fill(ctx, 8, 1, 1, 8, '#e7e5e4')
+    otri(ctx, 9, 1, 15, 3, 9, 6, '#f59e0b')
+    fill(ctx, 6, 9, 3, 1, '#ccfbf1')
   },
   morph: (ctx) => {
     // Huevo de ámbar cristalino con sus vetas y un destello.

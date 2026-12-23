@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { ENERGY, SPECIALIST } from './config'
+import { CALIBRATION, ENERGY, SPECIALIST } from './config'
 
 /**
  * Equipo de campo: 6 especialistas humanos. Lógica pura (sin DOM). Caminan juntos en expedición:
@@ -39,6 +39,9 @@ export interface SpecialistState {
   xp: number
   /** Tier 0..5 de cada ranura de equipo de campo. */
   gear: Record<GearSlot, number>
+  /** (Extra·4) Calibraciones de cada pieza (solo con su nivel al máximo) y módulo elegido. */
+  cal: Record<GearSlot, number>
+  mod: Record<GearSlot, 1 | 2>
   /** Energía de su habilidad (0–100). */
   energy: number
   /** (F5·39) Elecciones del árbol en los niveles 5/12/20: 0 sin elegir, 1 rama Campo, 2 rama Santuario. */
@@ -81,16 +84,19 @@ export interface TeamState {
   members: Record<SpecialistId, SpecialistState>
   /** Usar las habilidades solas al llenarse (modo idle). */
   autoAbilities: boolean
+  /** (Extra·4) Comprar solas las mejoras de equipo y calibraciones, guardando la mitad de los fondos. */
+  autoGear: boolean
 }
 
 export function newSpecialistState(): SpecialistState {
-  return { level: 1, xp: 0, gear: { gear: 0, outfit: 0, gadget: 0 }, energy: 0, spec: [0, 0, 0] }
+  return { level: 1, xp: 0, gear: { gear: 0, outfit: 0, gadget: 0 }, cal: { gear: 0, outfit: 0, gadget: 0 }, mod: { gear: 1, outfit: 1, gadget: 1 }, energy: 0, spec: [0, 0, 0] }
 }
 
 export function newTeamState(): TeamState {
   return {
     leader: 'tracker',
     autoAbilities: true,
+    autoGear: false,
     members: {
       tracker: newSpecialistState(),
       vet: newSpecialistState(),
@@ -124,6 +130,14 @@ export function abilityText(id: AbilityId): string {
 }
 export function gearName(id: SpecialistId, slot: GearSlot, tier: number): string {
   return t(`gear.${id}.${slot}`, { tier })
+}
+/** (Extra·4) «Prismáticos Nv.5 · C12»: `ahead` = así quedaría tras la próxima mejora. */
+export function pieceName(id: SpecialistId, m: SpecialistState, slot: GearSlot, ahead = false): string {
+  const tier = m.gear[slot]
+  const maxed = tier >= SPECIALIST.maxGearTier
+  const cal = m.cal[slot] + (ahead && maxed ? 1 : 0)
+  const name = gearName(id, slot, ahead && !maxed ? tier + 1 : tier)
+  return cal > 0 ? t('ui.cal.tag', { name, n: cal }) : name
 }
 
 /** Efectos temporales activos (Ráfaga Documental, Escáner Geológico). */
@@ -173,7 +187,7 @@ export class SpecialistSystem {
   power(id: SpecialistId): number {
     const m = this.state.members[id]
     const gearTiers = m.gear.gear + m.gear.outfit + m.gear.gadget
-    let p = 1 + (m.level - 1) * SPECIALIST.perLevel + gearTiers * SPECIALIST.gearPerTier
+    let p = 1 + (m.level - 1) * SPECIALIST.perLevel + gearTiers * SPECIALIST.gearPerTier + (m.cal.gear + m.cal.outfit + m.cal.gadget) * CALIBRATION.power
     if (this.state.leader === id) p *= 1 + SPECIALIST.leaderBonus
     return p * (1 + specBonus(m, 2)) * rankBonus(m)
   }
@@ -213,13 +227,15 @@ export class SpecialistSystem {
   }
 
   canUpgradeGear(id: SpecialistId, slot: GearSlot): boolean {
-    return this.state.members[id].gear[slot] < SPECIALIST.maxGearTier
+    const m = this.state.members[id]
+    return m.gear[slot] < SPECIALIST.maxGearTier || m.cal[slot] < CALIBRATION.max
   }
 
-  /** Sube un tier de equipo (el pago lo hace quien llama). */
+  /** Sube un nivel de la pieza o, si ya está al máximo, la calibra (el pago lo hace quien llama). */
   upgradeGear(id: SpecialistId, slot: GearSlot): void {
-    const g = this.state.members[id].gear
-    g[slot] = Math.min(SPECIALIST.maxGearTier, g[slot] + 1)
+    const m = this.state.members[id]
+    if (m.gear[slot] < SPECIALIST.maxGearTier) m.gear[slot]++
+    else m.cal[slot] = Math.min(CALIBRATION.max, m.cal[slot] + 1)
   }
 
   // ---------- Energía y habilidades ----------
@@ -285,6 +301,7 @@ export function parseTeam(v: unknown): TeamState {
   const o = v as Record<string, unknown>
   if (isSpecialistId(o['leader'])) base.leader = o['leader']
   if (typeof o['autoAbilities'] === 'boolean') base.autoAbilities = o['autoAbilities']
+  base.autoGear = o['autoGear'] === true
   const members = typeof o['members'] === 'object' && o['members'] !== null ? (o['members'] as Record<string, unknown>) : {}
   const num = (x: unknown, fb: number, min: number, max: number): number =>
     typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : fb
@@ -297,7 +314,13 @@ export function parseTeam(v: unknown): TeamState {
     s.level = Math.floor(num(m['level'], 1, 1, SPECIALIST.maxLevel))
     s.xp = num(m['xp'], 0, 0, 1e12)
     s.energy = num(m['energy'], 0, 0, ENERGY.max)
-    for (const slot of GEAR_SLOTS) s.gear[slot] = Math.floor(num(g[slot], 0, 0, SPECIALIST.maxGearTier))
+    const cal = typeof m['cal'] === 'object' && m['cal'] !== null ? (m['cal'] as Record<string, unknown>) : {}
+    const mod = typeof m['mod'] === 'object' && m['mod'] !== null ? (m['mod'] as Record<string, unknown>) : {}
+    for (const slot of GEAR_SLOTS) {
+      s.gear[slot] = Math.floor(num(g[slot], 0, 0, SPECIALIST.maxGearTier))
+      s.cal[slot] = s.gear[slot] < SPECIALIST.maxGearTier ? 0 : Math.floor(num(cal[slot], 0, 0, CALIBRATION.max))
+      s.mod[slot] = mod[slot] === 2 ? 2 : 1
+    }
     const sp = Array.isArray(m['spec']) ? m['spec'] : []
     s.spec = [0, 1, 2].map((i) => {
       const v = sp[i]

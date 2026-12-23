@@ -5,7 +5,7 @@ import { PALETTES } from '../../render/people/specialists'
 import { ENERGY, SPECIALIST } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import {
-  ABILITY_OF, abilityName, gearName, gearUpgradeCost, GEAR_SLOTS, SPECIALIST_COLOR, SPECIALIST_IDS,
+  ABILITY_OF, abilityName, pieceName, GEAR_SLOTS, SPECIALIST_COLOR, SPECIALIST_IDS,
   specialistName, specialistRole, xpToNext, pendingSpec, specialistRank, type SpecialistId,
 } from '../../game/SpecialistSystem'
 import { iconImg } from '../../render/IconArt'
@@ -16,6 +16,8 @@ import { resourcesBlock } from '../resources'
 import { crewBlock } from '../crewBlock'
 import { paintBlock } from '../liveryBlock'
 import { tacticsBlock } from '../tactics'
+import { calibrationBlock, moduleRow, type ModuleRow } from '../calibrationBlock'
+import { nextCost, type UpgradeCost } from '../../game/progression/Calibration'
 import { pulseOf, STANCES, type Stance } from '../../game/combat/Affinity'
 import type { TabRender } from '../types'
 
@@ -50,6 +52,10 @@ export const renderTeamTab: TabRender = (root, { world }) => {
   )
   root.append(top)
   equipEls.push(top)
+  // (Extra·4) Taller de calibración: mejorar todo de una vez o dejar que lo haga solo.
+  const cal = calibrationBlock(world)
+  root.append(cal.root)
+  equipEls.push(cal.root)
   // (L3) Formación, Ímpetu, Insumos de Campo y monitor de desempeño.
   const tac = tacticsBlock(world)
   root.append(tac.root)
@@ -85,6 +91,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
   root.append(bonus.root)
   equipEls.push(crew, res.root, bonus.root)
 
+  const cost: UpgradeCost = { funds: 0, stone: 0 }
   const updaters: (() => void)[] = []
   for (const id of SPECIALIST_IDS) {
     const m = team.member(id)
@@ -135,15 +142,16 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       setText(stanceHint, `${t('ui.stance.emits', { pulse: t(`pulse.${pulseOf(id, cur)}`) })}. ${t(`stance.${id}.${cur}.hint`)}`)
     })
 
-    const gearRows: { btn: HTMLButtonElement; label: HTMLSpanElement; slot: (typeof GEAR_SLOTS)[number] }[] = []
+    const gearRows: { btn: HTMLButtonElement; label: HTMLSpanElement; slot: (typeof GEAR_SLOTS)[number]; mod: ModuleRow }[] = []
     for (const slot of GEAR_SLOTS) {
       const row = el('div', 'tb-row tb-small')
       const label = el('span', 'tb-grow')
       const btn = button('', () => world.upgradeGear(id, slot), 'funds')
       row.append(label, btn)
-      card.append(row)
+      const mod = moduleRow(world, id, slot)
+      card.append(row, mod.root)
       equipEls.push(row)
-      gearRows.push({ btn, label, slot })
+      gearRows.push({ btn, label, slot, mod })
     }
     // (F5·39) Árbol de especialización y (F5·41) guardarropa, plegados tras un botón.
     const more = el('div', 'tb-col')
@@ -245,16 +253,19 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       energy.set(m.energy / ENERGY.max)
       setDisabled(abilityBtn, !team.isReady(id))
       for (const g of gearRows) {
-        const tier = m.gear[g.slot]
-        setText(g.label, gearName(id, g.slot, tier))
-        if (tier >= SPECIALIST.maxGearTier) {
+        setText(g.label, pieceName(id, m, g.slot))
+        g.mod.update(wardrobeView)
+        const c = nextCost(m, g.slot, cost)
+        if (c === null) {
           setText(g.btn, t('ui.max'))
           setDisabled(g.btn, true)
         } else {
-          const cost = gearUpgradeCost(tier)
-          const txt = formatNumber(cost)
-          if (g.btn.lastChild?.textContent !== txt) g.btn.replaceChildren(iconImg('funds'), document.createTextNode(txt))
-          setDisabled(g.btn, world.funds < cost)
+          const txt = formatNumber(c.funds) + (c.stone > 0 ? ` + ${c.stone}` : '')
+          if (g.btn.textContent !== txt) {
+            g.btn.replaceChildren(iconImg('funds'), document.createTextNode(formatNumber(c.funds) + (c.stone > 0 ? ' + ' : '')))
+            if (c.stone > 0) g.btn.append(iconImg('stone'), document.createTextNode(String(c.stone)))
+          }
+          setDisabled(g.btn, world.funds < c.funds || world.resources.stone < c.stone)
         }
       }
     })
@@ -262,6 +273,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
   setView(wardrobeView)
   return () => {
     gearUp.update()
+    cal.update()
     if (wardrobeView) paint.update()
     for (const s of synLines) {
       const lv = synergyLevel(team.state, s.a, s.b)

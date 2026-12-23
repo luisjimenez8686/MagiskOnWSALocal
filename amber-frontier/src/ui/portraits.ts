@@ -9,6 +9,8 @@ import type { SkeletonId } from '../game/sanctuary/Lab'
 import { inclusionGem, skeletonPlate } from '../render/LabArt'
 import { compareChart, scaleChart } from '../render/ScaleArt'
 import { cladeTree } from '../render/CladeArt'
+import { fossilMap, naturalPlate } from '../render/PlateArt'
+import { PALEO_FACTS } from '../game/paleoFacts'
 import type { CladeTier } from '../game/progression/Cladogram'
 
 /** Retratos para la Tableta como data URL (se hornean una vez; un <img> nuevo por pestaña es barato). */
@@ -19,7 +21,7 @@ function cached(key: string, make: () => HTMLCanvasElement): string {
   if (url === undefined) {
     url = make().toDataURL()
     // Caben de sobra los 108 retratos, sus variantes, las gemas y las láminas de escala.
-    if (cache.size > 360) cache.clear()
+    if (cache.size > 420) cache.clear()
     cache.set(key, url)
   }
   return url
@@ -60,6 +62,16 @@ export function inclusionGemUrl(i: number, found: boolean): string {
 /** (L4·36) Lámina de escala de la ficha: silueta real junto a una persona de 1,7 m. */
 export function scaleChartUrl(id: SpeciesId, metres: number): string {
   return cached(`e:${id}`, () => scaleChart(id, metres))
+}
+
+/** (Extra·1) Lámina de naturalista de la especie y mapamundi de sus hallazgos. */
+export function naturalPlateUrl(id: SpeciesId): string {
+  return cached(`n:${id}`, () => naturalPlate(id))
+}
+
+export function fossilMapUrl(id: SpeciesId): string {
+  const at = PALEO_FACTS[id].at
+  return cached(`w:${at.join('')}`, () => fossilMap(at))
 }
 
 /** (L4·56) Dos especies y una persona a la misma escala. */

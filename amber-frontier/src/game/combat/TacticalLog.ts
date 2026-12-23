@@ -1,4 +1,4 @@
-import { COMBAT, SPECIALIST } from '../config'
+import { CALIBRATION, COMBAT, SPECIALIST } from '../config'
 import { GEAR_SLOTS, SPECIALIST_IDS, type GearSlot, type SpecialistId, type TeamState } from '../SpecialistSystem'
 import type { SpeciesId } from '../speciesCatalog'
 import { isPlayableBiome, type PlayableBiomeId } from '../world/biomes'
@@ -81,29 +81,31 @@ export class TacticalLog {
  * que más daño añadiría contra el próximo Jefe, con la afinidad y el modo actuales, por fondo gastado.
  */
 export function recommendUpgrade(team: TeamState, stances: StanceState, boss: SpeciesId, won: boolean): UpgradeTip | null {
-  const max = SPECIALIST.maxGearTier
+  // (Extra·4) El nivel de una pieza sigue con su calibración.
+  const max = SPECIALIST.maxGearTier + CALIBRATION.max
+  const tierOf = (id: SpecialistId, slot: GearSlot): number => team.members[id].gear[slot] + team.members[id].cal[slot]
   if (!won) {
     let worst: SpecialistId | null = null
     for (const id of SPECIALIST_IDS) {
-      const tier = team.members[id].gear.outfit
-      if (tier < max && (worst === null || tier < team.members[worst].gear.outfit)) worst = id
+      const tier = tierOf(id, 'outfit')
+      if (tier < max && (worst === null || tier < tierOf(worst, 'outfit'))) worst = id
     }
     if (worst !== null) return { id: worst, slot: 'outfit' }
   }
   let best: UpgradeTip | null = null
   let top = 0
   for (const id of SPECIALIST_IDS) {
-    const m = team.members[id]
-    if (m.gear.gear >= max) continue
+    const tier = tierOf(id, 'gear')
+    if (tier >= max) continue
     const [mult, aps] = COMBAT.role[id]
-    const score = (mult * aps * affinityMult(affinityOf(boss, pulseOf(id, stances[id]))) * (team.leader === id ? 1 + COMBAT.leaderBonus : 1)) / (m.gear.gear + 1)
+    const score = (mult * aps * affinityMult(affinityOf(boss, pulseOf(id, stances[id]))) * (team.leader === id ? 1 + COMBAT.leaderBonus : 1)) / (tier + 1)
     if (score > top) {
       top = score
       best = { id, slot: 'gear' }
     }
   }
   if (best !== null) return best
-  for (const slot of GEAR_SLOTS) for (const id of SPECIALIST_IDS) if (team.members[id].gear[slot] < max) return { id, slot }
+  for (const slot of GEAR_SLOTS) for (const id of SPECIALIST_IDS) if (tierOf(id, slot) < max) return { id, slot }
   return null
 }
 

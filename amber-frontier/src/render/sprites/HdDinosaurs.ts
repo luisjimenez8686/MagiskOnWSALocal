@@ -382,6 +382,48 @@ export function dinoPortrait(id: SpeciesId, rare = false, anim = 'idle', cell = 
   return c
 }
 
+/** Lienzo de las láminas: más ancho que el de las hojas, para dibujar en grande al animal más largo. */
+const PLATE_RW = 640
+const PLATE_RH = 330
+
+/** El animal dibujado de nuevo a gran tamaño (no ampliado) para que llene `maxW` × `maxH` px: láminas de la Enciclopedia. */
+export function dinoDrawing(id: SpeciesId, maxW: number, maxH: number): HTMLCanvasElement {
+  const a = ART[id]
+  const r = new Raster(PLATE_RW, PLATE_RH)
+  const land = a.by === 'stature'
+  const oy = land ? PLATE_RH - 3 : PLATE_RH / 2
+  r.floor = land ? oy : PLATE_RH - 1
+  const pose = poseOf('idle', 0)
+  let s = scaleOf(id)
+  let b = emptyBox()
+  for (let k = 0; k < 4; k++) {
+    r.clear()
+    a.draw(new Frame(r, PLATE_RW / 2, oy, s), pose)
+    b = { x0: PLATE_RW, y0: PLATE_RH, x1: -1, y1: -1 }
+    for (let y = 0; y < PLATE_RH; y++) for (let x = 0; x < PLATE_RW; x++) {
+      if (r.mat[y * PLATE_RW + x] === 0) continue
+      b.x0 = Math.min(b.x0, x)
+      b.x1 = Math.max(b.x1, x)
+      b.y0 = Math.min(b.y0, y)
+      b.y1 = Math.max(b.y1, y)
+    }
+    const fit = Math.min(maxW / (b.x1 - b.x0 + 1), maxH / (b.y1 - b.y0 + 1))
+    // La última pasada solo mide: el dibujo ya está a su tamaño.
+    if (k === 3 || (fit >= 1 && fit < 1.02)) break
+    s *= fit * 0.995
+  }
+  const w = b.x1 - b.x0 + 1
+  const h = b.y1 - b.y0 + 1
+  const c = createCanvas(w, h)
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    const img = ctx.createImageData(w, h)
+    r.paint(colorTable(a.n), img.data, b.x0, b.y0, w, h)
+    ctx.putImageData(img, 0, 0)
+  }
+  return c
+}
+
 /** Color de la cáscara del huevo de cada especie (incubadora). */
 export function dinoEggColor(id: SpeciesId): string {
   return ART[id].n.belly

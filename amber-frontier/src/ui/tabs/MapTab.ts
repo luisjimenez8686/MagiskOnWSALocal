@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../../i18n'
-import { ATLAS, COMBAT, ENDGAME, REPUTATION, SPECIALIST, TRAVERSE } from '../../game/config'
+import { ATLAS, COMBAT, ENDGAME, REPUTATION, TRAVERSE } from '../../game/config'
 import { clock, weeklyReward } from '../../game/endgame/Endgame'
 import { CHAPTERS, DECISIONS, NOTES, parseSectorCode, SECTORS, sectorCodeText, seededSector } from '../../game/world/AtlasSystem'
 import { currentLeg, TRAVERSE_WAVES } from '../../game/world/Traverse'
@@ -8,7 +8,7 @@ import { apexOf } from '../../game/combat/Combat'
 import { SPECIES } from '../../game/speciesCatalog'
 import { BAIT_IDS, isBiomeUnlocked } from '../../game/ExpeditionSystem'
 import { formatNumber } from '../../game/format'
-import { gearName, specialistName } from '../../game/SpecialistSystem'
+import { pieceName, specialistName } from '../../game/SpecialistSystem'
 import { BIOME_IDS, BIOMES, isOuterBiome, isPlayableBiome, type BiomeId } from '../../game/world/biomes'
 import type { IconId } from '../../render/IconArt'
 import { bar, button, copyText, el, section, setDisabled, setLabel, setText, toggle } from '../dom'
@@ -182,7 +182,7 @@ const renderExpeditionPane: TabRender = (root, { world }) => {
     setText(repLines[0], t(r.won ? 'ui.report.won' : 'ui.report.lost', { biome: BIOMES[r.biome].name, level: r.level, time: clock(r.seconds), downs: r.downs }))
     setText(repLines[1], t('ui.report.pulse', { pulse: t(`pulse.${r.pulse}`), share: r.share, weak: r.weak }))
     setText(repLines[2], t('ui.report.mitigated', { n: formatNumber(r.mitigated) }))
-    setText(repLines[3], r.tip === null ? t('ui.report.maxed') : t('ui.report.tip', { who: specialistName(r.tip.id), gear: gearName(r.tip.id, r.tip.slot, Math.min(SPECIALIST.maxGearTier, world.team.member(r.tip.id).gear[r.tip.slot] + 1)) }))
+    setText(repLines[3], r.tip === null ? t('ui.report.maxed') : t('ui.report.tip', { who: specialistName(r.tip.id), gear: pieceName(r.tip.id, world.team.member(r.tip.id), r.tip.slot, true) }))
   }
   paintReport()
 
