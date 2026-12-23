@@ -181,8 +181,9 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const favBtn = button(t('ui.park.favorite'), () => world.toggleFavorite(id))
     nickRow.append(nick, favBtn)
     // (L2·29) Fijar en exhibición y (L2·36) enriquecimiento por dieta.
-    const extraRow = el('div', 'tb-row tb-small')
-    const enrichLabel = el('span', 'tb-grow')
+    const extraRow = el('div', 'tb-row tb-small tb-wrap')
+    // En alemán o francés el nombre no cabe junto a los tres botones: toma su propia línea.
+    const enrichLabel = el('span', 'tb-grow tb-long')
     const pinBtn = button(t('ui.park.pin'), () => world.togglePin(id))
     const enrichBtn = button('', () => world.buyEnrichment(id), 'funds')
     extraRow.append(enrichLabel, enrichBtn, see, pinBtn)

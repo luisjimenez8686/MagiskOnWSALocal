@@ -577,3 +577,4 @@ html.photo .hud, html.photo .coach, html.photo .tablet:not(.tb-dialog) { display
 .tb-crest-row { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 3px; }
 .tb-crest-btn { padding: 3px; }
 .tb-crest-label { width: 74px; flex: none; }
+.tb-row > .tb-long { flex: 1 1 auto; min-width: min-content; }
