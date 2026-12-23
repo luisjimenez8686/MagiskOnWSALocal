@@ -15,7 +15,7 @@ import { drawMotion, drawSway, type Depth } from './Motion'
 import { PlotBuilder, type PlotLayers } from './park/PlotArt'
 import { clipPool, wadeRipples } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
-import { GATES, rangeOf, type SectionPart, type SectionSpec } from './safari/islandKit'
+import { FRINGE, GATES, rangeOf, type SectionPart, type SectionSpec } from './safari/islandKit'
 import { EGG_H, EGG_W, eggArt, GAUGE_W, GAUGE_Y, podBack, podFront, PODS_W, POD_FLOOR, POD_GAP, POD_H, POD_W, screenArt, SCREEN_H, SCREEN_W } from './safari/PodArt'
 import {
   AXLES, AXLE_Y, beamArt, nautilusBack, nautilusFront, NAUTILUS_RIM, NAUTILUS_W, PROP_X, PROP_Y, roverBack, roverFront, ROVER_DOOR, ROVER_H, ROVER_W, SEATS, WHEEL, wheelArt,
@@ -294,7 +294,7 @@ export class SafariRenderer {
   private layer(ctx: CanvasRenderingContext2D, z: Depth): void {
     const still = this.w?.lowPower ?? false
     for (const part of ORDER) for (const c of this.cells) {
-      if (c.part !== part || !c.now || c.used !== this.frame || !this.seen(c.island, part, 0, 0)) continue
+      if (c.part !== part || !c.now || c.used !== this.frame || !this.seen(c.island, part, FRINGE, FRINGE)) continue
       const left = SafariSystem.islandStart(c.island) - this.cam
       const a = Math.min(1, c.age / APPEAR)
       for (const l of c.now.layers) {

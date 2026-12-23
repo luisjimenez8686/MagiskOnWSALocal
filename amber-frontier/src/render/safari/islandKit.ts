@@ -58,17 +58,20 @@ export function rangeOf(env: IslandEnv, part: SectionPart): readonly [number, nu
   }
 }
 
+/** Lo que asoman las copas por encima de la pieza vecina, para que ningún árbol acabe en un corte recto. */
+export const FRINGE = 48
+
 /** Láminas de una pieza: cada una se pinta en coordenadas de la isla y se tiñe con la hora del día. */
 export class Strip {
   readonly lit: boolean
 
-  constructor(readonly s: SectionSpec, readonly out: PlotBuilder, readonly x0: number, readonly x1: number, readonly over = 0) {
+  constructor(readonly s: SectionSpec, readonly out: PlotBuilder, readonly x0: number, readonly x1: number) {
     this.lit = isLit(s.phase)
   }
 
-  private paint(fn: (p: Painter) => void, k: number, light?: (p: Painter) => void): Painter {
-    const p = new Painter(this.x1 - this.x0 + this.over * 2, GAME_HEIGHT)
-    const dx = this.over - this.x0
+  private paint(fn: (p: Painter) => void, k: number, light?: (p: Painter) => void, over = 0): Painter {
+    const p = new Painter(this.x1 - this.x0 + over * 2, GAME_HEIGHT)
+    const dx = over - this.x0
     p.at(dx, () => fn(p))
     gradeLit(p, this.s.phase, LIGHTS, k)
     if (light) p.at(dx, () => light(p))
@@ -77,12 +80,12 @@ export class Strip {
 
   /** Lámina quieta. `light` pinta después del tinte: resplandores. */
   still(z: Depth, fn: (p: Painter) => void, o: { k?: number; light?: ((p: Painter) => void) | undefined } = {}): void {
-    this.out.still(this.paint(fn, o.k ?? 1, o.light), z, this.x0 - this.over)
+    this.out.still(this.paint(fn, o.k ?? 1, o.light), z, this.x0)
   }
 
   /** Lámina mecida por el viento con el pie en `base`. */
   swing(z: Depth, base: number, amp: number, s: number, fn: (p: Painter) => void, k = 1): void {
-    this.out.swing(this.paint(fn, k), z, base, amp, s, this.x0 - this.over)
+    this.out.swing(this.paint(fn, k, undefined, FRINGE), z, base, amp, s, this.x0 - FRINGE)
   }
 
   /** Pieza de otro parque, dibujada desde su propio cero: se corre a su sitio en la isla. */
@@ -95,17 +98,17 @@ export class Strip {
 
   /** Paisaje de un recinto: dos láminas que el viento mece por separado y, delante, lo que no se mueve. */
   trio(fn: (left: Painter, right: Painter, hard: Painter) => void, amp: number, s: number, after: (hard: Painter) => void): void {
-    const [l, r] = [0, 1].map(() => new Painter(this.x1 - this.x0 + this.over * 2, GAME_HEIGHT)) as [Painter, Painter]
+    const [l, r] = [0, 1].map(() => new Painter(this.x1 - this.x0 + FRINGE * 2, GAME_HEIGHT)) as [Painter, Painter]
     const hard = this.paint((c) => {
-      const dx = this.over - this.x0
+      const dx = FRINGE - this.x0
       l.at(dx, () => r.at(dx, () => fn(l, r, c)))
       after(c)
     }, 1)
     for (const [i, p] of [l, r].entries()) {
       gradeLit(p, this.s.phase, LIGHTS)
-      this.out.swing(p, 1, GROUND_Y + 3, amp, s + i * 2.4, this.x0 - this.over)
+      this.out.swing(p, 1, GROUND_Y + 3, amp, s + i * 2.4, this.x0 - FRINGE)
     }
-    this.out.still(hard, 1, this.x0 - this.over)
+    this.out.still(hard, 1, this.x0)
   }
 }
 

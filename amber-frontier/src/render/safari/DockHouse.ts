@@ -174,7 +174,7 @@ function lookout(p: Painter, x0: number, x1: number, on: boolean): void {
   p.rect(x0 - 3, G - 28, x1 - x0 + 7, 1, tone(PINE, 0.9))
   for (let x = x0; x < x1; x += 7) p.rect(x, G - 27, 1, 4, tone(OAK, -0.5))
   p.end({ ink: 0.6, shadow: 0.35 })
-  rail(p, x0 - 2, x1 + 2, G - 56, 28, WHITE, 11)
+  rail(p, x0 - 2, x1 + 2, G - 28, 27, WHITE, 11)
   // Telescopio de monedas.
   post(p, x0 + 24, G - 62, G - 28, 4, STEEL)
   bar(p, x0 + 14, G - 68, x0 + 38, G - 62, 7, TEAL)
