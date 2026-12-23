@@ -787,6 +787,35 @@ export const AMPHIBIAN = {
  * Contención ofensiva no sangrienta: dardos tranquilizantes, bastón de choque, pulsos sónicos,
  * drones criogénicos y arpones con red. «Someter» = el dinosaurio queda dormido y se le extrae ADN.
  */
+/**
+ * (L4·41) Ataques telegrafiados. Segundos: aviso normal, salida hasta el equipo y lo que levanta el golpe;
+ * `charged` y `bigFx` agrandan los cargados. `clear` = hueco mínimo con el equipo (px) y `rise` = lo que
+ * gana de altura un volador antes de zambullirse.
+ * Cada ataque: avance máximo, salto y retroceso al prepararse (px) y segundos de recogida.
+ */
+export const STRIKE = {
+  wind: 0.44,
+  rush: 0.15,
+  fx: 0.42,
+  charged: 1.35,
+  bigFx: 1.4,
+  clear: 12,
+  rise: 12,
+  move: {
+    bite: { dist: 34, hop: 2, back: 5, recover: 0.36 },
+    snap: { dist: 38, hop: 0, back: 6, recover: 0.38 },
+    leap: { dist: 52, hop: 20, back: 6, recover: 0.42 },
+    stomp: { dist: 26, hop: 0, back: 3, recover: 0.4 },
+    butt: { dist: 46, hop: 0, back: 7, recover: 0.42 },
+    claw: { dist: 28, hop: 0, back: 4, recover: 0.38 },
+    kick: { dist: 34, hop: 5, back: 4, recover: 0.36 },
+    charge: { dist: 58, hop: 0, back: 9, recover: 0.46 },
+    tail: { dist: 26, hop: 0, back: 2, recover: 0.5 },
+    dive: { dist: 110, hop: 0, back: 10, recover: 0.95 },
+    wave: { dist: 44, hop: 0, back: 7, recover: 0.4 },
+  },
+} as const
+
 export const COMBAT = {
   /** Oleadas por nivel: 1–5 salvajes, la 6 es el Jefe Apex. */
   waves: 6,

@@ -437,6 +437,29 @@ export function vocalFamily(id: SpeciesId): 'theropod' | 'raptor' | 'hadrosaur' 
   return d.size === 'small' || d.size === 'medium' ? 'raptor' : 'theropod'
 }
 
+/** (L4·41) Cómo golpea cada especie: su cuerpo decide el ataque. */
+export type AttackStyle = 'bite' | 'snap' | 'leap' | 'stomp' | 'butt' | 'claw' | 'kick' | 'charge' | 'tail' | 'dive' | 'wave'
+
+const BUTTERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['pachycephalosaurus', 'prenocephale', 'alaskacephale', 'moschops', 'scutosaurus'])
+const CLAWS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['therizinosaurus', 'deinocheirus', 'beipiaosaurus', 'mononykus', 'shuvuuia'])
+const RUNNERS: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['gallimimus', 'ornithomimus', 'oviraptor', 'khaan', 'citipati', 'conchoraptor', 'gigantoraptor', 'leaellynasaura', 'psittacosaurus'])
+
+export function attackStyle(id: SpeciesId): AttackStyle {
+  if (BUTTERS.has(id)) return 'butt'
+  if (CLAWS.has(id)) return 'claw'
+  if (RUNNERS.has(id)) return 'kick'
+  if (AMPHIBIOUS.has(id)) return 'snap'
+  switch (vocalFamily(id)) {
+    case 'pterosaur': case 'glider': return 'dive'
+    case 'marine': case 'fish': return 'wave'
+    case 'sauropod': case 'thyreophoran': return 'tail'
+    case 'ceratopsian': return 'charge'
+    case 'hadrosaur': return 'stomp'
+    case 'raptor': return 'leap'
+    case 'theropod': case 'crocodilian': case 'synapsid': return 'bite'
+  }
+}
+
 /** (21) Plano corporal de cada especie (vocalizaciones por familia). */
 export const PLAN_OF: Readonly<Record<SpeciesId, BodyPlanFamily>> = perSpecies((id) => {
   const d = SPECIES[id].diet

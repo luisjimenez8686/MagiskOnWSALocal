@@ -26,7 +26,28 @@ export interface Pose {
   food: boolean
   /** Volador posado, con las alas plegadas. */
   perched?: boolean
+  // (L4·41) Ataques. Todo a 0 (y `wing` a null) es la postura normal.
+  /** Cuello estirado hacia el rival 0–1, con la cabeza a `aim` grados. */
+  reach: number
+  aim: number
+  /** Cabeceo del tronco en grados (positivo = se alza). */
+  lean: number
+  /** Agazapado 0–1 (los nadadores se encogen en S). */
+  crouch: number
+  /** Cola en arco: 1 en alto, −1 barriendo el suelo. */
+  whip: number
+  /** Garras adelante 0–1. */
+  claw: number
+  /** Patada al frente 0–1. */
+  kick: number
+  /** Ala fija −1 (abajo) … 1 (arriba); null = según la fase. */
+  wing: number | null
+  /** (L4·43) Individuo Alfa: penacho, púas largas y cicatrices de veteranía. */
+  alpha?: boolean
 }
+
+/** Postura neutra: de pie, quieto. */
+export const REST: Readonly<Pose> = { phase: -1, breathe: 0, sway: 0, headUp: 0, jaw: 0, low: 0, blink: false, food: false, reach: 0, aim: 0, lean: 0, crouch: 0, whip: 0, claw: 0, kick: 0, wing: null }
 
 /** Marco local: `f` hacia delante (el animal mira a la izquierda) y `u` hacia arriba. */
 export class Frame {
@@ -113,6 +134,47 @@ export function along(p: readonly number[], t: number): [number, number, number,
   const tu = d(1)
   const l = Math.hypot(tf, tu) || 1
   return [c(0), c(1), at(s, 2) + (at(s + 1, 2) - at(s, 2)) * e, tf / l, tu / l]
+}
+
+// ---------------------------------------------------------------- Alfa
+
+/** (L4·43) Cicatriz: surco claro en diagonal con su sombra debajo, solo sobre lo ya dibujado. */
+export function scar(fr: Frame, f: number, u: number, len: number, ang: number): void {
+  const n = Math.max(3, Math.round(len * fr.s))
+  const a = ang * RAD
+  for (let i = 0; i < n; i++) {
+    const t = (i / (n - 1) - 0.5) * len
+    const bow = Math.sin((i / (n - 1)) * Math.PI) * len * 0.1
+    const x = fr.X(f + Math.cos(a) * t - Math.sin(a) * bow, u + Math.sin(a) * t + Math.cos(a) * bow)
+    const y = fr.Y(f + Math.cos(a) * t - Math.sin(a) * bow, u + Math.sin(a) * t + Math.cos(a) * bow)
+    fr.r.shade(x + 1, y + 1, -2)
+    fr.r.put(x, y, M.belly, i === 0 || i === n - 1 ? 1 : 3, true)
+  }
+}
+
+/**
+ * (L4·43) Cresta del Alfa: hilera de púas largas de color vivo, echadas hacia atrás y con la punta de otro
+ * tono, de `from` a `to` de la espina. La más larga queda en el centro.
+ */
+export function crest(fr: Frame, spine: readonly number[], from: number, to: number, len: number, step = 3): void {
+  const [f0, u0] = along(spine, from)
+  const [f1, u1] = along(spine, to)
+  const n = Math.max(4, Math.round((Math.hypot(f1 - f0, u1 - u0) * fr.s) / step))
+  const w = Math.max(0.9 / fr.s, len * 0.075)
+  for (let i = 0; i <= n; i++) {
+    const t = i / n
+    const [f, u, r, tf, tu] = along(spine, from + (to - from) * t)
+    const l = len * (0.5 + 0.5 * Math.sin(Math.PI * (0.12 + t * 0.8))) * (i % 2 ? 0.82 : 1)
+    const bf = f - tu * r * 0.7
+    const bu = u + tf * r * 0.7
+    const ef = bf - tu * (r * 0.3 + l) - tf * l * 0.62
+    const eu = bu + tf * (r * 0.3 + l) - tu * l * 0.62
+    const mf = (bf + ef) / 2 - tu * l * 0.1
+    const mu = (bu + eu) / 2 + tf * l * 0.1
+    fr.tube([bf, bu, w * 1.5, mf, mu, w * 1.15, ef, eu, w * 0.4], M.accent, { shift: i % 2 ? -1 : 1 })
+    fr.tube([mf + (ef - mf) * 0.45, mu + (eu - mu) * 0.45, w * 0.95, ef, eu, w * 0.45], M.accent2, { shift: i % 2 ? 0 : 1 })
+  }
+  fr.done()
 }
 
 // ---------------------------------------------------------------- piel y plumas
@@ -271,18 +333,19 @@ export interface LegO {
 }
 
 /** Pata trasera digitígrada (terópodos, aves y ornitópodos). */
-export function digitLeg(fr: Frame, hf: number, hu: number, phase: number, rest: number, o: LegO, far: boolean, reach = 0.32): void {
+export function digitLeg(fr: Frame, hf: number, hu: number, phase: number, rest: number, o: LegO, far: boolean, reach = 0.32, kick = 0): void {
   const L = hu
   const m = far ? M.far : M.body
   const [sf, lift] = step(phase, L * reach, L * 0.2)
   const ff = hf + sf + (phase < 0 ? rest * L : 0)
   const hoof = o.foot === 'hoof'
-  const kf = hf + L * 0.2 + (ff - hf) * 0.35
-  const ku = L * 0.56 + lift * 0.35
-  const af = ff - L * 0.17 - lift * 0.35
-  const au = L * 0.28 + lift
-  const bf = ff + L * 0.02
-  const bu = L * 0.055 + lift * 0.85
+  // Patada: la pata entera pasa delante, con la garra por alto.
+  const kf = lerp(hf + L * 0.2 + (ff - hf) * 0.35, hf + L * 0.42, kick)
+  const ku = lerp(L * 0.56 + lift * 0.35, L * 0.9, kick)
+  const af = lerp(ff - L * 0.17 - lift * 0.35, hf + L * 0.66, kick)
+  const au = lerp(L * 0.28 + lift, L * 0.7, kick)
+  const bf = lerp(ff + L * 0.02, hf + L * 0.9, kick)
+  const bu = lerp(L * 0.055 + lift * 0.85, L * 0.62, kick)
   const w = o.w
   if (o.fuzz) {
     for (let i = 0; i < 4; i++) {
@@ -478,6 +541,11 @@ export function drawHead(h: Frame, o: HeadO, p: Pose): void {
   const L = o.len
   const D = o.dep
   const jaw = Math.max(p.jaw, p.low > 0.5 ? p.jaw : (sh.rest ?? 0))
+  if (p.alpha && o.kind !== 'horned') {
+    // (L4·43) Penacho de la nuca del Alfa.
+    for (let i = 0; i < 4; i++) plume(h, L * (0.1 - i * 0.05), D * (0.42 - i * 0.12), 138 + i * 15, Math.max(D * 0.95, 8 / h.s) * (i === 1 ? 1.15 : 1 - i * 0.1), Math.max(0.9 / h.s, D * 0.075), M.accent, { tip: M.accent2, shift: i % 2, bend: 26 })
+    h.done()
+  }
   o.back?.(h, L, D)
   const jf = sh.joint[0] * L
   const ju = sh.joint[1] * D
@@ -543,6 +611,11 @@ export function drawHead(h: Frame, o: HeadO, p: Pose): void {
   // Arco del ojo: luz encima y sombra debajo para que asiente en el cráneo.
   const ef = sh.eye[0] * L
   const eu = sh.eye[1] * D
+  if (p.alpha) {
+    const cut = Math.min(D * 0.62, 8.5 / h.s)
+    scar(h, ef + L * 0.16, eu - D * 0.08, cut, 118)
+    scar(h, ef + L * 0.16 + 3 / h.s, eu - D * 0.1, cut * 0.62, 118)
+  }
   eye(h, ef, eu, o.eye, p.blink)
   if (p.food && o.food) {
     const [bf, bu] = h.from(j, tipF, D * 0.12)

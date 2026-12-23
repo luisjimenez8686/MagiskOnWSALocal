@@ -62,6 +62,9 @@ export interface TrailEvent {
   chargeCd: number
   shieldCd: number
   attackT: number
+  /** (L4·41) Segundos desde su último golpe (solo presentación). */
+  struckT: number
+  struckBig: boolean
   /** Destello blanco al recibir un golpe (s). */
   hitFlash: number
   /** Animación de sometimiento (s restantes, −1 = combatiendo). */
@@ -348,7 +351,7 @@ export class ExpeditionSystem {
     kind: 'encounter', x: 0, species: 'triceratops', progress: 0, calm: 0, stress: 0, calmNeeded: 100,
     photoTimer: 0, pose: 'idle', poseTimer: 0, flared: false, amber: false, rareVariant: false, active: false,
     hp: 1, maxHp: 1, shield: 0, maxShield: 0, atk: 1, elite: false, boss: false, affix: 'none', status: new StatusSet(), sedate: 0,
-    charge: -1, chargeCd: 0, shieldCd: 0, attackT: 0, hitFlash: 0, subdue: -1, curious: 0, curiousCd: 0, perfect: false,
+    charge: -1, chargeCd: 0, shieldCd: 0, attackT: 0, struckT: 99, struckBig: false, hitFlash: 0, subdue: -1, curious: 0, curiousCd: 0, perfect: false,
     unleashed: false, ram: false, ramFollow: -1, haste: false, sporeT: 0, darted: false, ancestral: false,
     ambush: false, diving: false, bounty: 0, fever: false,
   }
@@ -1092,6 +1095,7 @@ export class ExpeditionSystem {
     e.chargeCd = e.ambush ? WAVE_EVENTS.ambush.delay : this.chargeEvery(e)
     e.shieldCd = COMBAT.bossShieldEvery
     e.attackT = COMBAT.enemyAttackEvery
+    e.struckT = 99
     e.hitFlash = 0
     e.subdue = -1
     e.progress = 0
@@ -1362,6 +1366,7 @@ export class ExpeditionSystem {
     const st = sq.stats
     const x = Math.round(e.x)
     if (e.hitFlash > 0) e.hitFlash -= dt
+    e.struckT += dt
     // Sometimiento: estrellas y destello ámbar; al terminar, siguiente dinosaurio.
     if (e.subdue >= 0) {
       e.subdue -= dt
@@ -1474,6 +1479,8 @@ export class ExpeditionSystem {
 
   /** (L4·3) Un golpe contra el escuadrón: si está desorientado, puede fallar. */
   private strike(e: TrailEvent, raw: number, crit: boolean): void {
+    e.struckT = 0
+    e.struckBig = crit
     // (L4·25) La Tormenta de Arena también hace fallar golpes.
     const miss = 1 - (1 - (e.status.disorient > 0 ? STATUS.disorientMiss : 0)) * (1 - this.weatherMiss)
     if (miss > 0 && this.rng() < miss) {
@@ -1512,7 +1519,7 @@ export class ExpeditionSystem {
       }
       e.chargeCd -= pace
       if (e.chargeCd <= 0) {
-        e.charge = e.ambush ? WAVE_EVENTS.ambush.warn : heavy ? TACTICS.heavyTime : COMBAT.bossChargeTime
+        e.charge = chargeTime(e)
         this.out.push({ type: 'charge', x })
         return
       }
@@ -1764,6 +1771,18 @@ export class ExpeditionSystem {
 /** ¿Avisa de sus golpes cargados? (Jefes, Carga Pesada y el picado de la Emboscada Aérea). */
 export function telegraphs(e: TrailEvent): boolean {
   return e.boss || e.affix === 'heavy' || e.ambush
+}
+
+/** Segundos que dura el aviso de su golpe cargado. */
+export function chargeTime(e: TrailEvent): number {
+  return e.ambush ? WAVE_EVENTS.ambush.warn : e.affix === 'heavy' ? TACTICS.heavyTime : COMBAT.bossChargeTime
+}
+
+/** (L4·41) Segundos hasta su próximo golpe, o Infinity si no prepara ninguno. */
+export function nextHit(e: TrailEvent): number {
+  if (e.ramFollow >= 0) return e.ramFollow
+  if (e.charge >= 0) return e.charge
+  return e.affix === 'heavy' || e.ambush ? Infinity : e.attackT
 }
 
 function chargeMult(e: TrailEvent): number {

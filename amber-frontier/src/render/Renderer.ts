@@ -1,10 +1,10 @@
 import { t, type TranslationKey } from '../i18n'
-import { COMBAT, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, TURRET, WINGBEAT } from '../game/config'
+import { COMBAT, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, STRIKE, TURRET, WINGBEAT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { DestinationArt } from './destinations'
-import { telegraphs, type TrailEvent } from '../game/ExpeditionSystem'
+import { chargeTime, nextHit, telegraphs, type TrailEvent } from '../game/ExpeditionSystem'
 import { duoPartner, type WaveEventKind } from '../game/combat/WaveEvents'
 import type { EnemyAffix } from '../game/combat/Combat'
 import { ParkSystem, type BubbleId, type GrowthStage } from '../game/ParkSystem'
@@ -19,13 +19,15 @@ import { ParkRenderer, type ParkExtras } from './ParkRenderer'
 import { SanctuaryRenderer } from './SanctuaryRenderer'
 import { SceneLight } from './SceneLight'
 import { renderPostcard } from './Postcard'
-import { dinoSheets } from './sprites/HdDinosaurs'
+import { dinoSheets, strikeSheet } from './sprites/HdDinosaurs'
 import { variantSheet } from './sprites/DinoVariants'
 import { fill, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, whiteSilhouette } from './sprites/pixelArt'
 import { iconCanvas } from './IconArt'
 import { clipPool, wadeRipples } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
+import { drawAlphaHalo, drawAlphaMotes } from './AlphaAura'
+import { EnemyStrike, StrikeBursts } from './EnemyStrike'
 import { ProjectilePool } from './ProjectilePool'
 import { ammoniteArt, curiousGlint, digArt, FLY, flyStrip, moodArt, nestArt, seaNestArt, seaTrackArt, trackArt } from './TrailArt'
 import { SafariRenderer } from './SafariRenderer'
@@ -89,6 +91,8 @@ const ABYSS_SHADE = 'rgba(2,6,23,0.38)'
 const ABYSS_CYAN_HALO = 'rgba(34,211,238,0.30)'
 const ABYSS_PINK_HALO = 'rgba(232,121,249,0.28)'
 const BUBBLE = 'rgba(224, 242, 254, 0.85)'
+/** Altura del centro de un volador al rozar el suelo en su zambullida (px). */
+const STRIKE_SKIM = 24
 /** Altura máxima de un dinosaurio en la franja (Estilo M). */
 const MAX_DINO_H = 98
 /** (L3·ajuste) Etiqueta del afijo sobre un Élite que espera en la cola. */
@@ -155,6 +159,10 @@ export class Renderer {
   /** Ancho medido de cada rótulo del destino (se mide una vez por texto: sin asignar por frame). */
   private readonly destLabelW = new Map<string, number>()
   private readonly shots = new ProjectilePool()
+  /** (L4·41) Ataque en curso del enemigo y del segundo Jefe del Dúo, y lo que levantan sus golpes. */
+  private readonly strike = new EnemyStrike()
+  private readonly twinStrike = new EnemyStrike()
+  private readonly bursts = new StrikeBursts()
   private readonly safari = new SafariRenderer()
   /** (19) Burbujas de estado 12x12 horneadas una vez. */
   private readonly bubbles: Readonly<Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement>> = { drop: moodArt('drop'), heart: moodArt('heart'), note: moodArt('note'), bolt: moodArt('bolt'), zzz: moodArt('zzz') }
@@ -532,13 +540,8 @@ export class Renderer {
         this.drawSheet(ctx, sheet, anim, tick, x, SPEC_TOP, false, this.flashOf(sheet.canvas))
         ctx.globalAlpha = 1
       }
-      if (fired > 0.5) {
-        // Soplo del disparo en la boca del instrumento.
-        const at = MUZZLE[id]
-        fill(ctx, x + at[0] - 1, GROUND_Y + at[1] - 2, 3, 5, '#fff6d0')
-        fill(ctx, x + at[0] + 2, GROUND_Y + at[1] - 1, 4, 3, '#ffe08a')
-        fill(ctx, x + at[0] + 6, GROUND_Y + at[1], 3, 1, '#fff6d0')
-      }
+      // (L4·42) Fogonazo propio en la boca de cada instrumento.
+      if (fired > 0) this.shots.drawMuzzle(ctx, id, x + MUZZLE[id][0], GROUND_Y + MUZZLE[id][1], fired)
       // (L2·8) De noche cada miembro lleva su haz de linterna (el del líder lo dibuja la vida nocturna).
       if (nightBeams && i > 0) {
         ctx.globalAlpha = 0.45
@@ -563,6 +566,9 @@ export class Renderer {
       if (!full || Math.floor(w.time * 4) % 2 === 0) fill(ctx, x - 8, GROUND_Y + 5, Math.round(16 * m.energy / 100), 1, SPECIALIST_COLOR[id])
       if (i === 0) leaderMark(ctx, x, GROUND_Y - 78 + (Math.floor(w.time * 2) % 2))
     }
+    // (L4·41) Lo que levantan los golpes, por delante del equipo.
+    if (exp.hasEvent && e.kind === 'encounter' && e.active) this.bursts.draw(ctx, this.strike, w.specialistX(0) + 16)
+    if (exp.twinStanding && e.active) this.bursts.draw(ctx, this.twinStrike, w.specialistX(0) + 22)
     // (L4·15) La cría va en primer plano, para que nadie la tape.
     if (w.crew.pet !== null) this.drawPet(ctx, w, w.crew.pet, underwater)
     if (we.active && we.kind !== 'convoy') this.field.drawWorldEvent(ctx, we, w.time, exp.hasEvent ? e.x : w.specialistX(0) + 40, underwater)
@@ -583,7 +589,7 @@ export class Renderer {
       fill(ctx, 0, 0, w.width, GAME_HEIGHT, '#38bdf8')
       ctx.globalAlpha = 1
     }
-    if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w, this.enemyY)
+    if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w, this.enemyY, Math.round(this.strike.dx), Math.round(this.strike.dy))
     this.field.drawRadar(ctx, exp.state, w.time, ctx.canvas.width)
     if (this.debugHitboxes) {
       ctx.strokeStyle = '#ef4444'
@@ -731,26 +737,45 @@ export class Renderer {
     const exp = w.expedition
     const id = exp.queue[1]
     if (id === undefined) return
-    const sheet = dinoSheets(id).normal
-    const fw = sheet.frameWidth
-    const fh = sheet.frameHeight
+    const base = dinoSheets(id).normal
+    const fw = base.frameWidth
+    const fh = base.frameHeight
     const k = Math.min(COMBAT.bossScale, MAX_DINO_H / fh)
     const h = Math.round(fh * k)
     const diet = SPECIES[id].diet
     const altitude = diet === 'flyer' ? FLYER_ALTITUDE : SWIM_ALTITUDE
     const bottom = diet === 'flyer' || diet === 'swimmer' ? Math.round(GROUND_Y - altitude + Math.sin(w.time * 1.8 + 1.4) * 3 + h / 2) : GROUND_Y + 2
     const since = COMBAT.enemyAttackEvery - exp.twinT
-    const striking = e.active && since >= 0 && since < 0.3
-    const x = Math.round(exp.twinX()) - (striking ? Math.round(Math.sin((since / 0.3) * Math.PI) * 16) : 0)
+    const x = Math.round(exp.twinX())
     if (x > w.width + 90) return
-    const anim = !e.active ? 'walk' : since < 0.6 ? 'roar' : 'idle'
-    const row = sheet.rows[anim] ?? sheet.rows['idle'] ?? 0
-    const sx = (Math.floor(w.time * 6 + 2) % (sheet.frames[anim] ?? 1)) * fw
+    // Apoya desde detrás del primero: se adelanta y golpea por encima de él.
+    this.twinStrike.solve(id, e.active ? exp.twinT : Infinity, e.active ? since : 99, STRIKE.wind, false, x - (fw * k) / 2 - exp.teamFrontX, 0, w.time)
+    const anim = !e.active || this.twinStrike.flip ? 'walk' : since < 0.9 ? 'roar' : 'idle'
     if (exp.isAncestral) this.ancestralAura(ctx, x, bottom, h, Math.round(fw * k), w.time + 1)
     ctx.globalAlpha = 0.35 + 0.15 * Math.sin(w.time * 5 + 1.5)
-    oval(ctx, x, bottom - 2, Math.round(fw * k * 0.42), 4, '#dc2626')
+    oval(ctx, x + Math.round(this.twinStrike.dx), bottom - 2, Math.round(fw * k * 0.42), 4, '#dc2626')
     ctx.globalAlpha = 1
-    FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * fh, fw, fh, x, bottom, k, false)
+    this.drawBeast(ctx, id, false, this.twinStrike, anim, Math.floor(w.time * 6 + 2), x, bottom, k, false, false)
+  }
+
+  /**
+   * (L4·41) Un animal de la oleada en la celda que pide su ataque: hoja normal, de preparación o de golpe,
+   * desplazado, dado la vuelta o en escorzo. `flash` = silueta blanca del impacto recibido.
+   */
+  private drawBeast(ctx: CanvasRenderingContext2D, id: SpeciesId, rare: boolean, s: EnemyStrike, anim: string, tick: number, x: number, bottom: number, k: number, away: boolean, flash: boolean): void {
+    const sheets = dinoSheets(id)
+    const base = rare ? sheets.rare : sheets.normal
+    const hit = s.row === 'base' ? null : strikeSheet(id, rare)
+    const sheet = hit ?? base
+    const name = hit ? s.row : base.rows[anim] === undefined ? 'idle' : anim
+    const row = sheet.rows[name] ?? 0
+    const cell = hit ? s.cell : tick % (sheet.frames[name] ?? 1)
+    const fw = sheet.frameWidth
+    const fh = sheet.frameHeight
+    const flip = away !== s.flip
+    const cx = x + s.dx + (hit ? (flip ? -hit.ax : hit.ax) * k : 0)
+    const by = Math.round(bottom + s.dy + (hit ? hit.ay * k : 0))
+    FieldArt.drawScaledXY(ctx, flash ? this.flashOf(sheet.canvas) : this.light.of(sheet.canvas), cell * fw, row * fh, fw, fh, cx, by, k * s.turn, k, flip)
   }
 
   /** (L4·5) Cría perdida: tiembla tras su adulto, corre hacia el equipo a salvo o se marcha. */
@@ -797,9 +822,7 @@ export class Renderer {
       bottom -= Math.round(w.expedition.diveHeight)
       const top = bottom - h
       this.enemyY = top + h / 2
-      const row = sheet.rows[anim] ?? 0
-      const count = sheet.frames[anim] ?? 1
-      const sx = (Math.floor(w.time * (e.fever ? 12 : anim === 'roar' ? 5 : 6)) % count) * fw
+      const tick = Math.floor(w.time * (e.fever ? 12 : anim === 'roar' ? 5 : 6))
       if (e.ancestral && e.subdue < 0) this.ancestralAura(ctx, Math.round(e.x), bottom, h, Math.round(fw * k), w.time)
       // Aura dorada (Élite) o carmesí (Jefe Apex) bajo el dinosaurio.
       if ((e.elite || e.boss) && e.subdue < 0) {
@@ -813,25 +836,26 @@ export class Renderer {
         ctx.globalAlpha = 1
       }
       const sub = e.subdue >= 0 ? e.subdue / 0.4 : 1
-      // Embestida: tras cada ataque el dinosaurio se lanza hacia el equipo y vuelve (0,3 s).
-      const since = COMBAT.enemyAttackEvery - e.attackT
-      const lunge = e.active && !e.fever && e.subdue < 0 && e.status.stun <= 0 && e.status.deep <= 0 && since >= 0 && since < 0.3 ? -Math.round(Math.sin((since / 0.3) * Math.PI) * (e.boss ? 18 : 12)) : 0
+      // (L4·41) Aviso, golpe y recogida según su cuerpo; aturdido, dormido o sometido, no se mueve.
+      const s = this.strike
+      const fights = e.active && !e.fever && e.subdue < 0
+      const held = !fights || e.status.stun > 0 || e.status.deep > 0
+      const charging = e.charge >= 0 || e.ramFollow >= 0
+      s.solve(e.species, held ? Infinity : nextHit(e), fights ? e.struckT : 99, charging ? chargeTime(e) : STRIKE.wind, charging || e.struckBig, e.x - (fw * k) / 2 - w.expedition.teamFrontX, GROUND_Y - STRIKE_SKIM - (bottom - h / 2), w.time)
       // Al ser sometido se inclina y cae hacia atrás.
-      const ex = e.x + lunge + (e.subdue >= 0 ? Math.round((1 - sub) * 10) : 0)
+      const ex = e.x + (e.subdue >= 0 ? Math.round((1 - sub) * 10) : 0)
+      const pose = s.flip && s.style === 'dive' ? 'walk' : anim
       if (sub < 1) ctx.globalAlpha = Math.max(0, sub)
       // (L3·4) Piel Camaleónica sin revelar: medio transparente.
       else if (e.affix === 'chameleon' && w.expedition.squad.camouflaged) ctx.globalAlpha = 0.5 + 0.1 * Math.sin(w.time * 3)
       // (L4·7) El portador de ámbar huye: mira hacia la derecha.
-      FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * fh, fw, fh, ex, bottom, k, e.fever)
+      const rare = e.flared || e.rareVariant
+      // Su hoja de golpes se hornea mientras se acerca, no en el primer ataque.
+      if (!e.active) strikeSheet(e.species, rare)
+      this.drawBeast(ctx, e.species, rare, s, pose, tick, ex, bottom, k, e.fever, false)
       if (e.hitFlash > 0 && e.subdue < 0) {
         ctx.globalAlpha = 0.7
-        FieldArt.drawScaled(ctx, this.flashOf(sheet.canvas), sx, row * fh, fw, fh, ex, bottom, k, e.fever)
-      }
-      if (lunge !== 0 && since < 0.15) {
-        // Zarpazo: tres arañazos delante de la boca.
-        const zx = Math.round(ex - (fw * k) / 2 - 4)
-        const zy = Math.round(top + h * 0.35)
-        for (let s2 = 0; s2 < 3; s2++) fill(ctx, zx - s2 * 3, zy + s2 * 4, 6, 1, '#fecaca')
+        this.drawBeast(ctx, e.species, rare, s, pose, tick, ex, bottom, k, e.fever, true)
       }
       ctx.globalAlpha = 1
       if (e.fever && e.subdue < 0) this.tactical.drawCrystals(ctx, sheet.canvas, fw, fh, sheet.rows['walk'] ?? 0, Math.round(ex), top, k, w.time)
@@ -1057,7 +1081,7 @@ export class Renderer {
     for (const wk of w.park.walkers) {
       if (!w.park.isLive(wk)) continue
       // (16)(17) Morfo y dimorfismo: variante recoloreada (caché LRU, horneada una vez).
-      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true)
+      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true, wk.stage === 'alpha')
       const diet = SPECIES[wk.species].diet
       const flyer = diet === 'flyer'
       const swimmer = diet === 'swimmer'
@@ -1082,6 +1106,8 @@ export class Renderer {
       else bottom = GROUND_Y + 4
       const sink = Math.round(ParkSystem.sink(wk))
       bottom += sink
+      const alpha = wk.stage === 'alpha'
+      if (alpha) drawAlphaHalo(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, h, w.time, w.dayNight.phase === 'night')
       if (sink > 0) clipPool(ctx, wk.shoreX, wk.right - 5)
       if (act === 'play' && wk.pose === 'roar') bottom -= Math.round(Math.abs(Math.sin(w.time * 9 + wk.phase)) * 4)
       const asleep = act === 'sleep' && !flyer
@@ -1112,6 +1138,7 @@ export class Renderer {
         ctx.restore()
         wadeRipples(ctx, wk.x, sheet.frameWidth * k * 0.36, w.time + wk.phase, act === 'dive')
       }
+      if (alpha) drawAlphaMotes(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, h, w.time)
       const top = bottom - h
       if (act === 'shake') {
         // Se sacude el agua de lluvia: gotas a los lados.
@@ -1133,16 +1160,15 @@ export class Renderer {
     }
   }
 
-  /** Por encima de todo el parque: Alfa, Favorito, burbujas de estado y la señal del incidente. */
+  /** Por encima de todo el parque: Favorito, burbujas de estado y la señal del incidente. */
   private drawParkMarks(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     for (const wk of w.park.walkers) {
-      if (!w.park.isLive(wk) || (wk.stage !== 'alpha' && !wk.fav && wk.bubble === 'none')) continue
-      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true)
+      if (!w.park.isLive(wk) || (!wk.fav && wk.bubble === 'none')) continue
+      const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true, wk.stage === 'alpha')
       const h = Math.round(sheet.frameHeight * growth(wk.stage, sheet.frameHeight))
       const diet = SPECIES[wk.species].diet
       const mid = diet === 'flyer' ? (wk.settle >= 1 ? wk.perchY - h / 2 : ParkSystem.flyY(wk, h)) : diet === 'swimmer' ? ParkSystem.swimY(wk, h) : GROUND_Y + 4 + ParkSystem.sink(wk) - h / 2
       const top = Math.round(mid - h / 2)
-      if (wk.stage === 'alpha') fill(ctx, Math.round(wk.x - 2), top - 3, 5, 2, '#f59e0b')
       if (wk.fav) ctx.drawImage(this.favBadge, Math.round(wk.x + 6), Math.max(24, top - 8))
       // (19) Burbuja de estado sobre la cabeza (aparece y se desvanece).
       if (wk.bubble === 'none') continue

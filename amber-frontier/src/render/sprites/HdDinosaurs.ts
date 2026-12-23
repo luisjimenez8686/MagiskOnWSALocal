@@ -1,11 +1,12 @@
 import { DISTRICTS } from '../../game/config'
-import { SPECIES, type SpeciesId } from '../../game/speciesCatalog'
+import { attackStyle, SPECIES, type SpeciesId } from '../../game/speciesCatalog'
 import { createCanvas } from './pixelArt'
 import type { AnimRow, BakedSheet } from './sheet'
 import { colorTable, TONE_COUNT } from './dino/palette'
 import { Raster } from './dino/Raster'
-import { Frame, type Pose } from './dino/rig'
+import { Frame, REST, type Pose } from './dino/rig'
 import { ART, type SpeciesArt } from './dino/speciesArt'
+import { STRIKE_ROWS, strikePose } from './dino/strikes'
 
 /**
  * (L4·31) Las 108 especies a resolución de 1 píxel, como las personas, los vehículos y los biomas.
@@ -53,7 +54,7 @@ const ROAR: readonly (readonly [number, number])[] = [[7, 0.35], [17, 0.85], [20
 const EAT: readonly (readonly [number, number, boolean])[] = [[0.92, 0.6, false], [0.6, 0.3, true], [0.32, 0.5, true], [0.44, 0.12, true]]
 
 function poseOf(anim: string, i: number): Pose {
-  const p: Pose = { phase: -1, breathe: 0, sway: 0, headUp: 0, jaw: 0, low: 0, blink: false, food: false }
+  const p: Pose = { ...REST }
   if (anim === 'idle' || anim === 'perch') {
     p.perched = anim === 'perch'
     p.breathe = Math.sin((i / 4) * TAU)
@@ -95,13 +96,19 @@ function raster(): Raster {
   return shared
 }
 
-function render(a: SpeciesArt, s: number, anim: string, i: number): Raster {
+function render(a: SpeciesArt, s: number, anim: string, i: number, alpha = false): Raster {
+  const p = poseOf(anim, i)
+  p.alpha = alpha
+  return renderPose(a, s, p)
+}
+
+function renderPose(a: SpeciesArt, s: number, pose: Pose): Raster {
   const r = raster()
   r.clear()
   const land = a.by === 'stature'
   const oy = land ? RH - 3 : RH / 2
   r.floor = land ? oy : RH - 1
-  a.draw(new Frame(r, OX, oy, s), poseOf(anim, i))
+  a.draw(new Frame(r, OX, oy, s), pose)
   return r
 }
 
@@ -140,10 +147,10 @@ function scaleOf(id: SpeciesId): number {
 }
 
 /** Todas las celdas de una especie en índices (material × 7 + tono), con un recorte común. */
-interface Cells { w: number; h: number; data: Uint8Array; rows: readonly AnimRow[] }
+interface Cells { w: number; h: number; data: Uint8Array; rows: readonly AnimRow[]; box: Box }
 
 /** `k` dibuja al animal más pequeño (otro plano de la escena) con el mismo trazo limpio. */
-function cellsOf(id: SpeciesId, k = 1, only?: readonly string[]): Cells {
+function cellsOf(id: SpeciesId, k = 1, only?: readonly string[], alpha = false): Cells {
   const a = ART[id]
   const rows = only ? rowsOf(id).filter((r) => only.includes(r.name)) : rowsOf(id)
   let s = scaleOf(id) * k
@@ -155,15 +162,7 @@ function cellsOf(id: SpeciesId, k = 1, only?: readonly string[]): Cells {
     parts = []
     let ground = -1
     for (const row of rows) for (let i = 0; i < row.count; i++) {
-      const r = render(a, s, row.name, i)
-      const q = emptyBox()
-      boxOf(r, q)
-      const pw = q.x1 - q.x0 + 1
-      const d = new Uint8Array(pw * (q.y1 - q.y0 + 1))
-      for (let y = q.y0, n = 0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++, n++) {
-        const m = r.mat[y * RW + x] ?? 0
-        if (m !== 0) d[n] = m * TONE_COUNT + (r.tone[y * RW + x] ?? 0)
-      }
+      const { b: q, d } = cut(render(a, s, row.name, i, alpha), row.name === 'perch' ? emptyBox() : b)
       if (row.name === 'perch') {
         // Los pies, en el borde inferior común; el ancho se centra en el de vuelo.
         if (ground < 0) ground = q.y1
@@ -173,16 +172,22 @@ function cellsOf(id: SpeciesId, k = 1, only?: readonly string[]): Cells {
         q.y1 += dy
         q.x0 += dx
         q.x1 += dx
+        b.x0 = Math.min(b.x0, q.x0); b.y0 = Math.min(b.y0, q.y0); b.x1 = Math.max(b.x1, q.x1); b.y1 = Math.max(b.y1, q.y1)
       }
       parts.push({ b: q, d })
-      b.x0 = Math.min(b.x0, q.x0); b.y0 = Math.min(b.y0, q.y0); b.x1 = Math.max(b.x1, q.x1); b.y1 = Math.max(b.y1, q.y1)
     }
     // Si alguna postura (el rugido de un gigante) no cabe en el escenario, se ajusta el conjunto.
     const h = (b.y1 - b.y0 + 1) / k
     if (h <= MAX_H) break
     s *= (MAX_H - 0.5) / h
-    scales.set(id, s / k)
+    // El penacho del Alfa no cambia la talla de los demás.
+    if (!alpha) scales.set(id, s / k)
   }
+  return pack(parts, b, rows)
+}
+
+/** Junta las celdas sueltas en una tira con el recorte común `b`. */
+function pack(parts: readonly { b: Box; d: Uint8Array }[], b: Box, rows: readonly AnimRow[]): Cells {
   const w = b.x1 - b.x0 + 1
   const h = b.y1 - b.y0 + 1
   const data = new Uint8Array(w * h * rows.reduce((n, r) => n + r.count, 0))
@@ -192,7 +197,35 @@ function cellsOf(id: SpeciesId, k = 1, only?: readonly string[]): Cells {
       data.set(q.d.subarray((y - q.b.y0) * pw, (y - q.b.y0 + 1) * pw), i * w * h + (y - b.y0) * w + q.b.x0 - b.x0)
     }
   })
-  return { w, h, data, rows }
+  return { w, h, data, rows, box: b }
+}
+
+/** (L4·41) Las seis celdas de ataque, a la misma escala que la hoja normal y con su propio recorte. */
+function strikeCells(id: SpeciesId): Cells {
+  const a = ART[id]
+  const s = scaleOf(id)
+  const style = attackStyle(id)
+  const parts: { b: Box; d: Uint8Array }[] = []
+  const b = emptyBox()
+  for (const row of STRIKE_ROWS) for (let i = 0; i < row.count; i++) parts.push(cut(renderPose(a, s, strikePose(style, row.name, i)), b))
+  return pack(parts, b, STRIKE_ROWS)
+}
+
+/** Recorta lo dibujado, lo guarda en índices y ensancha el recorte común. */
+function cut(r: Raster, b: Box): { b: Box; d: Uint8Array } {
+  const q = emptyBox()
+  boxOf(r, q)
+  const pw = q.x1 - q.x0 + 1
+  const d = new Uint8Array(pw * (q.y1 - q.y0 + 1))
+  for (let y = q.y0, n = 0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++, n++) {
+    const m = r.mat[y * RW + x] ?? 0
+    if (m !== 0) d[n] = m * TONE_COUNT + (r.tone[y * RW + x] ?? 0)
+  }
+  b.x0 = Math.min(b.x0, q.x0)
+  b.y0 = Math.min(b.y0, q.y0)
+  b.x1 = Math.max(b.x1, q.x1)
+  b.y1 = Math.max(b.y1, q.y1)
+  return { b: q, d }
 }
 
 function paintSheet(c: Cells, table: Uint8Array): BakedSheet {
@@ -236,27 +269,65 @@ export interface DinoSheets {
 
 class LazySheets implements DinoSheets {
   readonly normal: BakedSheet
+  /** Recorte de la hoja normal: la de ataque se coloca respecto a él. */
+  readonly box: Box
   private rareSheet: BakedSheet | null = null
 
-  constructor(private readonly id: SpeciesId, private readonly k: number) {
-    this.normal = paintSheet(cellsOf(id, k), colorTable(ART[id].n))
+  constructor(private readonly id: SpeciesId, private readonly k: number, private readonly alpha = false) {
+    const c = cellsOf(id, k, undefined, alpha)
+    this.box = c.box
+    this.normal = paintSheet(c, colorTable(ART[id].n))
   }
 
   get rare(): BakedSheet {
-    this.rareSheet ??= paintSheet(cellsOf(this.id, this.k), colorTable(ART[this.id].r))
+    this.rareSheet ??= paintSheet(cellsOf(this.id, this.k, undefined, this.alpha), colorTable(ART[this.id].r))
     return this.rareSheet
   }
 }
 
-const sheets = new Map<SpeciesId, DinoSheets>()
-const parkSheets = new Map<SpeciesId, DinoSheets>()
+const sheets = new Map<SpeciesId, LazySheets>()
+const parkSheets = new Map<SpeciesId, LazySheets>()
+const alphas = new Map<SpeciesId, LazySheets>()
 
 /** Hojas de una especie (se hornean la primera vez que aparece; después es una búsqueda en un Map). `park` = a la escala de los recintos. */
 export function dinoSheets(id: SpeciesId, park = false): DinoSheets {
+  return lazy(id, park)
+}
+
+/** (L4·43) El Alfa de un recinto: su cresta, sus cicatrices y su porte, a la escala del Parque. */
+export function alphaSheets(id: SpeciesId): DinoSheets {
+  let s = alphas.get(id)
+  if (!s) alphas.set(id, (s = new LazySheets(id, DISTRICTS.scale, true)))
+  return s
+}
+
+function lazy(id: SpeciesId, park: boolean): LazySheets {
   const m = park ? parkSheets : sheets
   let s = m.get(id)
   if (!s) {
     s = new LazySheets(id, park ? DISTRICTS.scale : 1)
+    m.set(id, s)
+  }
+  return s
+}
+
+/** Hoja de ataque: (`ax`, `ay`) lleva el centro inferior de su celda desde el de la hoja normal. */
+export interface StrikeSheet extends BakedSheet {
+  readonly ax: number
+  readonly ay: number
+}
+
+const strikes = new Map<SpeciesId, StrikeSheet>()
+const rareStrikes = new Map<SpeciesId, StrikeSheet>()
+
+/** (L4·41) Preparación y golpe de una especie (se hornea la primera vez que entra en combate). */
+export function strikeSheet(id: SpeciesId, rare = false): StrikeSheet {
+  const m = rare ? rareStrikes : strikes
+  let s = m.get(id)
+  if (!s) {
+    const base = lazy(id, false).box
+    const c = strikeCells(id)
+    s = { ...paintSheet(c, colorTable(rare ? ART[id].r : ART[id].n)), ax: (c.box.x0 + c.box.x1 - base.x0 - base.x1) / 2, ay: c.box.y1 - base.y1 }
     m.set(id, s)
   }
   return s
@@ -272,9 +343,9 @@ export function dinoMini(id: SpeciesId, k: number): BakedSheet {
 }
 
 /** Una sola celda recortada (retratos, paneles y estatuas): no hornea la hoja entera. */
-export function dinoPortrait(id: SpeciesId, rare = false, anim = 'idle', cell = 0): HTMLCanvasElement {
+export function dinoPortrait(id: SpeciesId, rare = false, anim = 'idle', cell = 0, alpha = false): HTMLCanvasElement {
   const a = ART[id]
-  const r = render(a, scaleOf(id), anim, cell)
+  const r = render(a, scaleOf(id), anim, cell, alpha)
   const b = emptyBox()
   boxOf(r, b)
   const w = b.x1 - b.x0 + 1

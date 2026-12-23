@@ -1,6 +1,6 @@
 import { M, type Mat } from './palette'
 import { type Pattern } from './Raster'
-import { along, digitLeg, drawHead, eye, fan, Frame, fuzz, lerp, osteoderms, pillarLeg, plume, ridge, sail, sprawlLeg, step, type HeadO, type LegO, type Pose } from './rig'
+import { along, crest, digitLeg, drawHead, eye, fan, Frame, fuzz, lerp, osteoderms, pillarLeg, plume, ridge, sail, scar, sprawlLeg, step, type HeadO, type LegO, type Pose } from './rig'
 
 /** Planos corporales. Todos reciben el marco del animal (origen: suelo bajo la cadera) y la postura. */
 
@@ -36,12 +36,17 @@ export interface BipedO {
   readonly mane?: boolean | undefined
 }
 
+/** Ángulo del cuello estirado hacia el rival: acompaña a la cabeza. */
+function neckAim(p: Pose): number {
+  return p.aim * 0.5 + 15
+}
+
 export function biped(fr: Frame, p: Pose, o: BipedO): void {
   const low = p.low
   const H = o.hip
   const bob = p.phase >= 0 ? Math.abs(Math.sin(p.phase * Math.PI * 2)) * H * 0.035 : p.breathe * 0.35
-  const hip = H + bob - low * H * 0.1
-  const pitch = o.pitch - low * (o.fore ? 10 : 24)
+  const hip = H + bob - low * H * 0.1 - p.crouch * H * 0.13
+  const pitch = o.pitch - low * (o.fore ? 10 : 24) + p.lean
   const b = fr.sub(0, hip, pitch)
   const k = o.bulk
   const T = o.trunk
@@ -49,15 +54,15 @@ export function biped(fr: Frame, p: Pose, o: BipedO): void {
   // Cola: sale recta de la cadera y compensa la inclinación del tronco.
   const tb = fr.sub(0, hip, pitch * 0.3 - low * 6)
   const at = (g: Frame, f: number, u: number): [number, number] => fr.from(g, f, u)
-  const t0 = at(tb, -o.tail, o.tailUp + sway * H * 0.07)
-  const t1 = at(tb, -o.tail * 0.72, o.tailUp * 0.48 + sway * H * 0.035)
+  const t0 = at(tb, -o.tail, o.tailUp + sway * H * 0.07 + p.whip * H * 0.62)
+  const t1 = at(tb, -o.tail * 0.72, o.tailUp * 0.48 + sway * H * 0.035 + p.whip * H * 0.27)
   const t2 = at(tb, -o.tail * 0.42, o.tailUp * 0.14)
   const t3 = at(tb, -T * 0.42, H * 0.01)
   const c = at(b, T, H * 0.02)
   const mid = at(b, T * 0.5, -H * 0.015)
   const hp = at(b, 0, 0)
-  const na = o.neck.ang - (o.pitch - pitch) - low * 62 + p.headUp * 0.4
-  const nl = o.neck.len * (1 + low * 0.12)
+  const na = lerp(o.neck.ang - (o.pitch - pitch) - low * 62 + p.headUp * 0.4, neckAim(p), p.reach)
+  const nl = o.neck.len * (1 + low * 0.12 + p.reach * 0.14)
   const rad = Math.PI / 180
   const head = o.head
   let ef = c[0] + Math.cos(na * rad) * nl
@@ -84,9 +89,12 @@ export function biped(fr: Frame, p: Pose, o: BipedO): void {
   ]
   const armAt = (df: number): [number, number] => at(b, T * 0.9 + df, -H * 0.1 * k)
   // --- lejos
-  if (o.fore) pillarLeg(fr, c[0] + 1.5, o.fore, p.phase >= 0 ? p.phase + 0.25 : -1, 0.12, 0.5, true, true, 2, 0.26)
+  // Al alzarse, las manos dejan el suelo con el pecho.
+  const up = o.fore && p.lean > 0 ? T * Math.sin(p.lean * rad) : 0
+  const ff = up > 0 ? fr.sub(0, up, 0) : fr
+  if (o.fore) pillarLeg(ff, c[0] + 1.5, o.fore, p.phase >= 0 ? p.phase + 0.25 : up > 3 ? 0.7 : -1, 0.12, 0.5, true, true, 2, 0.26)
   else if (o.arm.kind !== 'tiny') arm(fr, armAt(2), o, p, true)
-  digitLeg(fr, hp[0] + 2, hip, p.phase >= 0 ? p.phase + 0.5 : -1, -0.16, o.leg, true)
+  digitLeg(fr, hp[0] + 2, hip, p.phase >= 0 ? p.phase + 0.5 : -1, -0.16, o.leg, true, 0.32, p.kick * 0.55)
   // --- detrás del cuerpo
   if (o.tailFan === 'fan') {
     fan(fr, ...pt(spine, 0.02), ...pt(spine, 0.13), 7, H * 0.44, H * 0.3, 176 - sway * 6, 128, 1.5 / fr.s + H * 0.02, M.accent, M.accent2)
@@ -121,11 +129,13 @@ export function biped(fr: Frame, p: Pose, o: BipedO): void {
     sail(fr, spine, s.from, s.to, h, M.accent, M.accent2, s.shape === 'ridge' ? 9 : 8, 0.12)
   }
   if (o.ridge) ridge(fr, spine, o.ridge.from ?? 0.2, o.ridge.to ?? 0.86, o.ridge.n, (t) => o.ridge ? o.ridge.h * (0.45 + 0.55 * Math.sin(Math.PI * (0.15 + t * 0.75))) : 0, o.ridge.w, o.ridge.kind === 'spike' ? M.accent : M.accent, o.ridge.kind)
+  if (p.alpha) crest(fr, spine, o.sail || o.ridge ? 0.84 : 0.5, 0.97, H * (o.coat === 'scale' ? 0.17 : 0.24))
   // --- cuerpo
   if (o.coat !== 'scale') fuzz(fr, spine, 0.1, 0.97, o.coat === 'shag' ? 3.4 : 2, M.body)
   fr.tube(spine, M.body, { belly: M.belly, bellyAt: o.bellyAt ?? 0.34, bellyFrom: 0.1, pat: o.pat, scales: o.coat === 'scale' ? (o.scales ?? 1) : 0.4, seed: Math.round(H * 7 + T) })
   if (o.coat === 'shag' || o.coat === 'fuzz') featherTicks(fr, spine, 0.2, 0.9, o.coat === 'shag' ? 26 : 16)
   fr.done()
+  if (p.alpha) flankScars(fr, spine, 0.68, H * 0.3)
   if (o.mane) {
     for (let i = 0; i < 9; i++) {
       const [f, u, r] = along(spine, 0.8 + (i % 5) * 0.045)
@@ -135,9 +145,9 @@ export function biped(fr: Frame, p: Pose, o: BipedO): void {
     fr.done()
   }
   // --- cerca
-  digitLeg(fr, hp[0] - 1, hip, p.phase, 0.1, { ...o.leg, pat: o.pat }, false)
-  if (o.fore) pillarLeg(fr, c[0] - 1, o.fore, p.phase >= 0 ? p.phase + 0.75 : -1, -0.02, 0.52, false, true, 2, 0.26)
-  const ha = lerp(o.headAng + p.headUp, lowA, low)
+  digitLeg(fr, hp[0] - 1, hip, p.phase, 0.1, { ...o.leg, pat: o.pat }, false, 0.32, p.kick)
+  if (o.fore) pillarLeg(ff, c[0] - 1, o.fore, p.phase >= 0 ? p.phase + 0.75 : up > 3 ? 0.85 : -1, -0.02, 0.52, false, true, 2, 0.26)
+  const ha = lerp(lerp(o.headAng + p.headUp, lowA, low), p.aim, p.reach)
   const hd = fr.sub(ef, eu, ha)
   drawHead(hd, head, p)
   if (!o.fore) arm(fr, armAt(0), o, p, false)
@@ -146,6 +156,12 @@ export function biped(fr: Frame, p: Pose, o: BipedO): void {
 function pt(spine: readonly number[], t: number): [number, number] {
   const q = along(spine, t)
   return [q[0], q[1]]
+}
+
+/** (L4·43) Tres zarpazos viejos en el costado. */
+function flankScars(fr: Frame, spine: readonly number[], t: number, len: number): void {
+  const [f, u, r] = along(spine, t)
+  for (let i = 0; i < 3; i++) scar(fr, f + (i - 1) * len * 0.3, u + r * (0.24 - i * 0.05), len * (i === 1 ? 1 : 0.76), 62)
 }
 
 /** Barbas de pluma: rayitas cortas en diagonal sobre el plumaje. */
@@ -174,9 +190,9 @@ function arm(fr: Frame, s: readonly [number, number], o: BipedO, p: Pose, far: b
   const kind = o.arm.kind
   if (kind === 'wing') {
     // Brazo plegado con plumas largas hacia atrás.
-    const open = p.jaw * 34
-    const wf = f + L * 0.26 + swing
-    const wu = u - L * 0.44 + p.jaw * L * 0.3
+    const open = p.jaw * 34 + p.claw * 26
+    const wf = f + L * (0.26 + p.claw * 0.34) + swing
+    const wu = u - L * 0.44 + p.jaw * L * 0.3 + p.claw * L * 0.3
     const xf = f - L * 0.3
     const xu = u - L * 0.24
     fan(fr, xf, xu, wf, wu, 9, L * 0.62, L * 1.42, 190 + open * 0.6, 194 + open, 0.95 / fr.s + L * 0.02, far ? M.farAccent : M.accent, far ? undefined : M.accent2)
@@ -190,9 +206,9 @@ function arm(fr: Frame, s: readonly [number, number], o: BipedO, p: Pose, far: b
   const thick = kind === 'tiny' ? 0.17 : kind === 'hook' ? 0.13 : 0.14
   const hook = kind === 'hook'
   const ef = f - L * 0.12 + swing * 0.4
-  const eu = u - L * (kind === 'tiny' ? 0.34 : hook ? 0.4 : 0.48) + (hook ? p.jaw * L * 0.12 : 0)
-  const wf = f + L * (kind === 'tiny' ? 0.4 : hook ? 0.42 : 0.34) + swing
-  const wu = u - L * (kind === 'tiny' ? 0.62 : hook ? 0.52 : 0.86) + (hook ? p.jaw * L * 0.4 : 0)
+  const eu = u - L * (kind === 'tiny' ? 0.34 : hook ? 0.4 : 0.48) + (hook ? p.jaw * L * 0.12 : 0) + p.claw * L * 0.14
+  const wf = f + L * (kind === 'tiny' ? 0.4 : hook ? 0.42 : 0.34) + swing + p.claw * L * 0.34
+  const wu = u - L * (kind === 'tiny' ? 0.62 : hook ? 0.52 : 0.86) + (hook ? p.jaw * L * 0.4 : 0) + p.claw * L * 0.62
   fr.tube([f, u, L * thick * 1.35, ef, eu, L * thick, wf, wu, L * thick * 0.72], m, { openTo: far ? -1 : 0.28 })
   if (hook) {
     fr.done({ ao: !far })
@@ -249,15 +265,16 @@ export interface QuadO {
 
 export function quad(fr: Frame, p: Pose, o: QuadO): void {
   const bob = p.phase >= 0 ? Math.abs(Math.sin(p.phase * Math.PI * 2)) * o.hip * 0.03 : p.breathe * 0.35
-  const hip = o.hip + bob
-  const sho = o.sho + bob - p.low * o.sho * 0.08
   const S = o.len
+  const up = S * Math.sin((p.lean * Math.PI) / 180)
+  const hip = o.hip + bob - p.crouch * o.hip * 0.08
+  const sho = o.sho + bob - p.low * o.sho * 0.08 - p.crouch * o.sho * 0.14 + up
   const sway = p.sway + (p.phase >= 0 ? Math.sin(p.phase * Math.PI * 2) * 0.7 : 0)
   const [r0, r1, r2] = o.r
   const rad = Math.PI / 180
   const t = o.tail
   const nl = o.neck.len
-  const na = (o.neck.ang + p.headUp * 0.5) * rad
+  const na = lerp(o.neck.ang + p.headUp * 0.5, neckAim(p), p.reach) * rad
   const cf = S + r2 * 0.35
   const cu = sho + r2 * 0.05
   let ef = cf + Math.cos(na) * nl
@@ -275,10 +292,15 @@ export function quad(fr: Frame, p: Pose, o: QuadO): void {
   const mf = cf + (ef - cf) * 0.5 + Math.sin(na) * cv
   const mu = cu + (eu - cu) * 0.5 - Math.cos(na) * cv + (p.low > 0 && longNeck ? p.low * nl * 0.1 : 0)
   const tipDrop = t.up + sway * o.hip * 0.07
+  // Coletazo: la cola se alza en arco o barre a ras de suelo, sin hundirse en él.
+  const wk = p.whip
+  const wa = Math.abs(wk)
+  const tu = (f: number, u: number, r: number): number => Math.max(r + 1, u + wk * t.len * f)
+  const tr = t.whip ? t.r * 0.26 + 0.5 : t.r * 0.42
   const spine = [
-    -t.len, hip + tipDrop, t.whip ? 0.6 : 0.8,
-    -t.len * 0.68, hip + t.up * 0.52 + sway * o.hip * 0.03, t.whip ? t.r * 0.26 + 0.5 : t.r * 0.42,
-    -t.len * 0.32, hip + t.up * 0.12, t.r * 0.78,
+    -t.len * (1 - wa * 0.24), wk === 0 ? hip + tipDrop : tu(0.66, hip + tipDrop, 0.8), t.whip ? 0.6 : 0.8,
+    -t.len * 0.68 * (1 - wa * 0.08), wk === 0 ? hip + t.up * 0.52 + sway * o.hip * 0.03 : tu(0.34, hip + t.up * 0.52, tr), tr,
+    -t.len * 0.32, hip + t.up * 0.12 + wk * t.len * 0.09, t.r * 0.78,
     0, hip, r0,
     S * 0.5, (hip + sho) / 2 - r1 * 0.1, r1 * (1 + p.breathe * 0.012),
     S, sho, r2,
@@ -287,18 +309,24 @@ export function quad(fr: Frame, p: Pose, o: QuadO): void {
   ]
   const leg = (f: number, u: number, phase: number, rest: number, far: boolean, front: boolean): void => {
     if (o.leg.kind === 'sprawl') sprawlLeg(fr, f, u * 0.92, phase, rest, o.leg.w, far, front)
+    else if (front && up > 3) pillarLeg(fr.sub(0, up, 0), f, (u - up) * 0.94, far ? 0.68 : 0.84, rest, o.leg.w, far, front, o.leg.nails ?? 3, 0.24, far ? undefined : o.pat)
     else pillarLeg(fr, f, u * 0.94, phase, rest, o.leg.w, far, front, o.leg.nails ?? 3, 0.24, far ? undefined : o.pat)
   }
   const ph = p.phase
   leg(-r0 * 0.05 + 2.5, hip, ph >= 0 ? ph + 0.5 : -1, -0.12, true, false)
   leg(S + 3, sho, ph >= 0 ? ph + 0.25 : -1, 0.14, true, true)
+  if (p.alpha) {
+    if (o.back ?? o.over) crest(fr, spine, 0.06, 0.3, o.hip * 0.2)
+    crest(fr, spine, longNeck ? 0.56 : o.back ?? o.over ? 0.84 : 0.36, longNeck ? 0.97 : 0.95, o.hip * (longNeck ? 0.17 : 0.26))
+  }
   o.back?.(fr, spine, p)
   fr.tube(spine, M.body, { belly: M.belly, bellyAt: o.bellyAt ?? 0.4, bellyFrom: 0.16, pat: o.pat, scales: o.scales ?? 1, seed: Math.round(o.hip * 5 + S) })
   fr.done()
   o.over?.(fr, spine, p)
+  if (p.alpha) flankScars(fr, spine, 0.56, r1 * 0.95)
   leg(-r0 * 0.1, hip, ph, 0.05, false, false)
   leg(S - 1, sho, ph >= 0 ? ph + 0.75 : -1, -0.03, false, true)
-  const ha = lerp(o.headAng + p.headUp, lowA, p.low)
+  const ha = lerp(lerp(o.headAng + p.headUp, lowA, p.low), p.aim, p.reach)
   const hd = fr.sub(ef, eu, ha)
   o.collar?.(hd, p)
   drawHead(hd, o.head, p)
@@ -397,6 +425,7 @@ export interface WingedO {
 
 /** Aleteo −1 (abajo) … 1 (arriba) según la fase; parado planea. */
 function flapOf(p: Pose): number {
+  if (p.wing !== null) return p.wing
   return p.phase < 0 ? 0.54 + p.breathe * 0.12 : Math.cos(p.phase * Math.PI * 2)
 }
 
@@ -471,25 +500,26 @@ function perched(fr: Frame, p: Pose, o: WingedO): void {
     b.poly([tf - t.len + 2, c, tf - t.len - R * 0.3, c + R * 0.75, tf - t.len - R * 1.1, c, tf - t.len - R * 0.3, c - R * 0.75], M.accent, 2)
   }
   b.done()
+  if (p.alpha) crest(b, spine, 0.5, 0.95, R * 1.1)
   if (o.fuzz) fuzz(b, spine, 0.12, 0.92, 1.8, M.body, 3)
   b.tube(spine, M.body, { belly: M.belly, bellyAt: 0.1, pat: o.pat, scales: 0.4 })
   b.done()
   foot(0, M.body, false)
   const hd = b.sub(ef, eu, o.headAng - tilt + (skin ? 2 : 8) + p.headUp * 0.6)
   if (o.head) drawHead(hd, o.head, p)
-  else if (o.beak) pteroHead(hd, o.beak, p)
+  else if (o.beak) pteroHead(hd, p.alpha ? { ...o.beak, crestLen: o.beak.crestLen * 1.32 } : o.beak, p)
   folded(false)
 }
 
 export function winged(fr: Frame, p: Pose, o: WingedO): void {
   if (p.perched) return perched(fr, p, o)
   const flap = flapOf(p)
-  const b = fr.sub(0, 0, 10 + flap * 3)
+  const b = fr.sub(0, 0, 10 + flap * 3 + p.lean)
   const L = o.body.len
   const R = o.body.r
   const sway = p.sway + flap * 0.8
   const low = p.low
-  const na = (o.neck.ang + p.headUp - low * 55) * (Math.PI / 180)
+  const na = lerp(o.neck.ang + p.headUp - low * 55, neckAim(p), p.reach) * (Math.PI / 180)
   const ef = L * 0.5 + Math.cos(na) * o.neck.len
   const eu = Math.sin(na) * o.neck.len + R * 0.2
   const spine = [-L * 0.62, -R * 0.25, R * 0.28, -L * 0.3, -R * 0.05, R * 0.8, L * 0.12, 0, R, L * 0.46, R * 0.12, R * 0.82, L * 0.5 + (ef - L * 0.5) * 0.55, (eu + R * 0.12) * 0.5 - o.neck.len * 0.05, (R * 0.7 + o.neck.r) / 2, ef, eu, o.neck.r]
@@ -522,17 +552,24 @@ export function winged(fr: Frame, p: Pose, o: WingedO): void {
   }
   // Patas recogidas.
   if (!o.hind) for (const far of [true, false]) {
-    b.tube([-L * 0.34, -R * 0.4, R * 0.34, -L * 0.52, -R * 0.95 - (far ? 0 : 0.6), R * 0.22, -L * 0.95, -R * 1.05 + (far ? 1 : 0), R * 0.13], far ? M.far : M.body)
+    // Recogidas hacia atrás o, al rozar el suelo en la zambullida, colgando con las garras abiertas.
+    const g = p.claw
+    const ff = lerp(-L * 0.95, -L * 0.02 + (far ? 4 : 0), g)
+    const fu = lerp(-R * 1.05 + (far ? 1 : 0), -R * 1.2 - L * 0.42, g)
+    b.tube([-L * 0.34, -R * 0.4, R * 0.34, lerp(-L * 0.52, -L * 0.24, g), lerp(-R * 0.95 - (far ? 0 : 0.6), -R * 1.1 - L * 0.12, g), R * 0.22, ff, fu, R * 0.13], far ? M.far : M.body)
     b.done()
-    b.put(-L * 0.98, -R * 1.08 + (far ? 1 : 0), M.horn, 2, false)
+    b.put(ff - L * 0.03 * (1 - g), fu - R * 0.03, M.horn, 2, false)
+    if (g > 0.5) for (let i = 0; i < 3; i++) b.r.put(b.X(ff, fu) - 1 - i, b.Y(ff, fu) + 1 + (i & 1), far ? M.farHorn : M.horn, 3, false)
   }
+  if (p.alpha) crest(b, spine, 0.5, 0.95, R * 1.1)
   if (o.fuzz) fuzz(b, spine, 0.12, 0.92, 1.8, M.body, 3)
   b.tube(spine, M.body, { belly: M.belly, bellyAt: 0.1, pat: o.pat, scales: 0.4 })
   b.done()
+  if (p.alpha) flankScars(b, spine, 0.52, R * 1.1)
   if (o.hind) hindWing(b, o, flap, false)
-  const hd = b.sub(ef, eu, o.headAng + p.headUp * 0.6 - low * 30)
+  const hd = b.sub(ef, eu, lerp(o.headAng + p.headUp * 0.6 - low * 30, p.aim, p.reach))
   if (o.head) drawHead(hd, o.head, p)
-  else if (o.beak) pteroHead(hd, o.beak, p)
+  else if (o.beak) pteroHead(hd, p.alpha ? { ...o.beak, crestLen: o.beak.crestLen * 1.32 } : o.beak, p)
   wing(b, o, flap, false, p)
 }
 
@@ -621,6 +658,8 @@ function pteroHead(h: Frame, o: NonNullable<WingedO['beak']>, p: Pose): void {
     h.poly([r + B * 0.42, -r * 0.1, r + B * 0.26, c * 0.62, r * 0.6, c, -r * 0.9, c * 0.86, -r * 1.7, c * 0.42, -r * 0.8, r * 0.2], M.accent, (x, y) => { const d = Math.hypot(x - x0, y - y0) / R; return d > 0.78 ? 3 : d > 0.4 ? 2 : 1 }, false, (x, y) => { const d = Math.hypot(x - x0, y - y0) / R; return d > 0.52 && d < 0.7 ? M.accent2 : M.accent })
     h.done()
   }
+  if (p.alpha) for (let i = 0; i < 3; i++) plume(h, -r * 0.5, r * (0.5 - i * 0.4), 150 + i * 16, Math.max(r * 2, 8 / h.s), Math.max(0.9 / h.s, r * 0.16), M.accent, { tip: M.accent2, shift: i % 2, bend: 18 })
+  h.done()
   // Mandíbula y pico.
   const gape = p.jaw * 24
   const j = h.sub(r * 0.3, -r * 0.42, -gape)
@@ -631,6 +670,7 @@ function pteroHead(h: Frame, o: NonNullable<WingedO['beak']>, p: Pose): void {
   h.done({ ao: true })
   if (o.teeth) for (let i = 0; i < 6; i++) h.put(r + B * (0.18 + i * 0.13), -r * (0.62 + i * 0.035), M.tooth, 3, false)
   h.put(r + B * 0.3, -r * 0.05, M.beak, 6)
+  if (p.alpha) scar(h, r + B * 0.12, r * 0.1, r * 1.1, 118)
   eye(h, r * 0.42, r * 0.16, o.eye, p.blink)
   if (p.food) for (let i = 0; i < 5; i++) for (let k = 0; k < 2; k++) h.r.put(h.X(r + B * 0.8, -r * 0.9) + i, h.Y(r + B * 0.8, -r * 0.9) + k, M.fish, 3 - k, false)
 }
@@ -656,6 +696,7 @@ export interface SwimO {
 }
 
 export function swimmer(fr: Frame, p: Pose, o: SwimO): void {
+  if (p.lean !== 0) fr = fr.sub(0, 0, p.lean)
   const ph = (p.phase < 0 ? p.sway * 0.12 : p.phase) * Math.PI * 2
   const n = o.spine.length / 3
   const s: number[] = []
@@ -665,10 +706,12 @@ export function swimmer(fr: Frame, p: Pose, o: SwimO): void {
     const f = o.spine[i * 3] ?? 0
     const t = (f1 - f) / Math.max(1, f1 - f0)
     // La onda crece hacia la cola; con la cabeza baja, el cuello se hunde.
-    const w = Math.sin(ph + t * 3.4) * o.wave * (0.12 + t * t)
+    const w = Math.sin(ph + t * (3.4 + p.crouch * 1.4)) * o.wave * (0.12 + t * t) * (1 + p.crouch * 1.3)
     const dip = i >= n - 3 ? -p.low * (o.spine[(n - 1) * 3 + 1] ?? 0) * 0.6 * ((i - (n - 4)) / 3) - p.low * 4 * ((i - (n - 4)) / 3) : 0
     const lift = i >= n - 3 ? p.headUp * 0.14 * ((i - (n - 4)) / 3) : 0
-    s.push(f, (o.spine[i * 3 + 1] ?? 0) + w + dip + lift, o.spine[i * 3 + 2] ?? 1)
+    // Lanzado al rival, el cuello se estira y se alinea con el cuerpo.
+    const q = i >= n - 3 ? p.reach * ((i - (n - 4)) / 3) : 0
+    s.push(f * (1 - p.crouch * 0.06) + q * (f1 - f0) * 0.04, (o.spine[i * 3 + 1] ?? 0) * (1 - q * 0.55) + w + dip + lift, o.spine[i * 3 + 2] ?? 1)
   }
   const stroke = Math.sin(ph)
   const fin = (at: number, far: boolean, idx: number): void => {
@@ -716,8 +759,10 @@ export function swimmer(fr: Frame, p: Pose, o: SwimO): void {
     fr.poly([f + d.w * 0.55, u + r * 0.7, f + d.w * 0.1, u + r + d.h * 0.72, f - d.w * 0.42, u + r + d.h, f - d.w * 0.3, u + r + d.h * 0.34, f - d.w * 0.5, u + r * 0.7], M.accent, shade)
     fr.done()
   }
+  if (p.alpha) crest(fr, s, o.dorsal ? 0.68 : 0.34, 0.94, Math.max(...s.filter((_, i) => i % 3 === 2)) * 0.62)
   fr.tube(s, M.body, { belly: M.belly, bellyAt: o.bellyAt ?? 0.18, pat: o.pat, scales: 0.7, seed: Math.round(f1 * 3) })
   fr.done()
+  if (p.alpha) flankScars(fr, s, 0.5, (along(s, 0.5)[2] ?? 4) * 1.05)
   o.over?.(fr, s, p)
   if (o.gills) for (let i = 0; i < o.gills; i++) {
     const [f, u, r] = along(s, 0.76 - i * 0.022)
@@ -727,7 +772,7 @@ export function swimmer(fr: Frame, p: Pose, o: SwimO): void {
   o.flip.at.forEach((a, i) => fin(a, false, i))
   const ef = s[(n - 1) * 3] ?? 0
   const eu = s[(n - 1) * 3 + 1] ?? 0
-  if (o.head) drawHead(fr.sub(ef, eu, (o.headAng ?? 0) + p.headUp * 0.8 - p.low * 24), o.head, p)
+  if (o.head) drawHead(fr.sub(ef, eu, lerp((o.headAng ?? 0) + p.headUp * 0.8 - p.low * 24, p.aim, p.reach)), o.head, p)
   if (o.eyeAt) eye(fr.sub(ef, eu, 0), o.eyeAt[0], o.eyeAt[1], o.eyeAt[2], p.blink)
 }
 
