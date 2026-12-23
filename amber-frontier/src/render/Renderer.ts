@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { COMBAT, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, STRIKE, TURRET, WINGBEAT } from '../game/config'
+import { CARE, COMBAT, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, PETS, STRIKE, TURRET, WINGBEAT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
@@ -33,6 +33,7 @@ import { circleDepth, drawButtStar, drawFallingLeaves, drawRainOnBack, drawShelt
 import { drawAlphaHalo, drawAlphaMotes, drawCrystalGlow, drawCrystalSparks } from './AlphaAura'
 import { EnemyStrike, StrikeBursts } from './EnemyStrike'
 import { ProjectilePool } from './ProjectilePool'
+import { CareArt } from './CareArt'
 import { ammoniteArt, curiousGlint, digArt, FLY, flyStrip, moodArt, nestArt, seaNestArt, seaTrackArt, trackArt } from './TrailArt'
 import { SafariRenderer } from './SafariRenderer'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
@@ -175,6 +176,8 @@ export class Renderer {
   private readonly bubbles: Readonly<Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement>> = { drop: moodArt('drop'), heart: moodArt('heart'), note: moodArt('note'), bolt: moodArt('bolt'), zzz: moodArt('zzz') }
   /** (L2·16) Insignia dorada del Favorito (horneada una vez). */
   private readonly favBadge: HTMLCanvasElement = favBadge()
+  /** (Extra·5) Lo que piden los animales y las escenas de cuidado. */
+  private readonly care = new CareArt()
   /** (L2·21) Destello suave 16x16 de la ventana curiosa (Calma Perfecta). */
   private readonly curiousGlint: HTMLCanvasElement = curiousGlint()
   /** Siluetas blancas para el destello de impacto (horneadas la primera vez que se necesitan). */
@@ -1196,7 +1199,9 @@ export class Renderer {
           fill(ctx, hx - 1, top + 2, 3, 1, '#fde047')
         }
       }
+      if (wk.care !== 'none') this.care.scene(ctx, wk, top, bottom, sheet.frameWidth * k, w.time)
     }
+    for (const toy of w.park.care.toys) if (toy.walker) this.care.toy(ctx, toy, w.walkerCenterY(toy.walker) - DISTRICTS.bodyH[SPECIES[toy.walker.species].size] / 2, w.time)
   }
 
   /** Por encima de todo el parque: Favorito, burbujas de estado y la señal del incidente. */
@@ -1217,6 +1222,29 @@ export class Renderer {
     }
     const inc = w.park.incident
     if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
+    if (!this.clean) this.drawWishes(ctx, w)
+  }
+
+  /** (Extra·5) Bocadillos con lo que pide cada animal; si queda fuera de la vista, asoman por el borde con su flecha. */
+  private drawWishes(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const cam = w.park.camera.px
+    for (const s of w.wishes) {
+      const wk = s.walker
+      if (!wk || wk.wish === 'none') continue
+      const img = this.care.wish(wk.wish, wk.species)
+      const x = Math.round(s.x + cam)
+      const y = Math.round(s.y + (s.side === 0 ? Math.abs(Math.sin(w.time * 2.6)) * -3 : 0))
+      // Entra creciendo y, cuando ya le queda poco, parpadea.
+      const born = Math.min(1, (CARE.wishSeconds - wk.wishT) * 4)
+      ctx.globalAlpha = wk.wishT < 6 && w.time % 0.6 < 0.2 ? 0.45 : born
+      const h = Math.round(img.height * (0.6 + 0.4 * born))
+      ctx.drawImage(img, x - (img.width >> 1), y + img.height - h, img.width, h)
+      if (s.side !== 0) {
+        const d = Math.round(Math.sin(w.time * 5))
+        for (let i = 0; i < 5; i++) fill(ctx, x + s.side * (15 + i + d), y + 8 + i, 1, 9 - i * 2, '#f5b83c')
+      }
+      ctx.globalAlpha = 1
+    }
   }
 
   // ---------------------------------------------------------------- comunes

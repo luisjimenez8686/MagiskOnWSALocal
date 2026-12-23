@@ -23,7 +23,7 @@ export type IconId =
   | 'zone_land' | 'zone_aviary' | 'zone_lagoon' | 'nav_prev' | 'nav_next' | 'nav_pause' | 'nav_play'
   | 'pulse_acoustic' | 'pulse_sedative' | 'pulse_light' | 'pulse_thermal'
   | 'target' | 'seed' | 'resonance' | 'clade' | 'compare' | 'morph'
-  | 'wrench' | 'stone' | 'heart' | 'fruit' | 'meat' | 'fish' | 'ball' | 'brush' | 'goal'
+  | 'wrench' | 'stone' | 'heart' | 'fruit' | 'meat' | 'fish' | 'ball' | 'brush' | 'goal' | 'bug' | 'shell' | 'gift' | 'signpost'
 
 const SIZE = 16
 const O = '#1a1c2c'
@@ -147,6 +147,45 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon>, (ctx: Ctx2D) => void>> = 
     ostroke(ctx, 9, 7, 14, 2, 2, '#a16207')
     orect(ctx, 2, 7, 9, 3, '#d97706')
     for (let x = 3; x < 10; x += 2) fill(ctx, x, 10, 1, 4, '#e7e5e4')
+  },
+  bug: (ctx) => {
+    // Escarabajo de élitros brillantes.
+    for (const [x, y] of [[2, 6], [1, 9], [2, 12], [13, 6], [14, 9], [13, 12]] as const) fill(ctx, x, y, 2, 1, O)
+    ooval(ctx, 8, 9, 5, 5, '#65a30d')
+    ooval(ctx, 8, 4, 3, 2, '#3f6212')
+    fill(ctx, 8, 5, 1, 9, O)
+    fill(ctx, 5, 7, 2, 3, '#bef264')
+    px(ctx, 5, 1, O)
+    px(ctx, 10, 1, O)
+  },
+  shell: (ctx) => {
+    // Amonites con su espiral.
+    ooval(ctx, 8, 8, 6, 6, '#d8956a')
+    fill(ctx, 5, 4, 6, 1, '#ffe0c0')
+    fill(ctx, 4, 5, 1, 5, '#8a4a34')
+    fill(ctx, 5, 11, 6, 1, '#8a4a34')
+    fill(ctx, 11, 6, 1, 5, '#8a4a34')
+    fill(ctx, 7, 6, 4, 1, '#8a4a34')
+    fill(ctx, 7, 7, 1, 3, '#8a4a34')
+    fill(ctx, 8, 9, 2, 1, '#8a4a34')
+  },
+  gift: (ctx) => {
+    // Paquete de hojas atado con una cinta.
+    orect(ctx, 2, 6, 12, 8, '#65a30d')
+    fill(ctx, 3, 7, 10, 1, '#bef264')
+    fill(ctx, 7, 6, 2, 9, '#fbbf24')
+    fill(ctx, 3, 10, 10, 1, '#fbbf24')
+    ooval(ctx, 5, 4, 2, 2, '#fbbf24')
+    ooval(ctx, 11, 4, 2, 2, '#fbbf24')
+    px(ctx, 8, 5, '#fef3c7')
+  },
+  signpost: (ctx) => {
+    // Poste de encrucijada con dos flechas.
+    orect(ctx, 7, 2, 2, 13, '#8a5a2b')
+    orect(ctx, 6, 3, 8, 3, '#e7c27a')
+    otri(ctx, 13, 2, 15, 4, 13, 7, '#e7c27a')
+    orect(ctx, 2, 8, 8, 3, '#f59e0b')
+    otri(ctx, 3, 7, 0, 9, 3, 12, '#f59e0b')
   },
   goal: (ctx) => {
     // Banderín clavado en una cima.

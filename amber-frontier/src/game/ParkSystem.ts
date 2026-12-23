@@ -1,9 +1,10 @@
 import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
-import { AMPHIBIAN, BREEDING, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUPPLIES, VISITORS } from './config'
+import { AMPHIBIAN, BREEDING, CARE, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUPPLIES, VISITORS } from './config'
 import { REGION_IDS, SPECIAL_MORPHS, type GenomeSystem, type MorphId, type RegionId, type TraitId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, vocalFamily, type SpeciesId } from './speciesCatalog'
 import type { BiomeId } from './world/biomes'
+import { bondLevel, CareSystem, type CareOutcome, type WishKind } from './park/Care'
 import { buildMap, kindOf, ParkCamera, type Landmark, type Plot } from './park/ParkMap'
 import { randRange, type Rng } from './types'
 
@@ -33,6 +34,8 @@ export interface EnclosureState {
   enrich: boolean
   /** (L3·14) Generación más alta nacida en el Parque (1 = fundadores; G2, G3... por cría natural). */
   gen: number
+  /** (Extra·5) Confianza ganada con los cuidados: da el nivel de vínculo y no baja nunca. */
+  trust: number
 }
 
 /** (F3·29) Hábitats personalizables por recinto. */
@@ -92,6 +95,8 @@ export interface ParkState {
   /** (L3·19) Tours VIP cobrados y (L3·23) último festival anunciado. */
   tours: number
   festivalSeen: string
+  /** (Extra·5) Cuidados dados a mano. */
+  cares: number
 }
 
 export type WalkerPose = 'walk' | 'idle' | 'eat' | 'roar'
@@ -148,6 +153,11 @@ export interface ParkWalker {
   goal: number
   /** (L4·44) Ángulo del vuelo en círculo (rad): 0 a la derecha del todo; la mitad de senos positivos va hacia la izquierda, por detrás. */
   turn: number
+  /** (Extra·5) Lo que pide y cuánto le queda (s); y el cuidado que está recibiendo, con los segundos que lleva. */
+  wish: WishKind | 'none'
+  wishT: number
+  care: WishKind | 'none'
+  careT: number
 }
 
 /** Salpicadura de un salto en el Oceanario. */
@@ -192,6 +202,7 @@ export type ParkOutcome =
   | { type: 'naturalEgg'; species: SpeciesId }
   | { type: 'naturalHatch'; species: SpeciesId }
   | { type: 'tip'; profile: VisitorProfile; amount: number; x: number }
+  | CareOutcome
 
 /** Contexto de un paso del parque (lo rellena GameWorld sin asignar). */
 export interface ParkStep {
@@ -202,6 +213,8 @@ export interface ParkStep {
   raining: boolean
   stars: number
   night: boolean
+  /** (Extra·5) El Parque clásico está a la vista: los animales pueden pedir cosas. */
+  open: boolean
 }
 
 export function newParkState(): ParkState {
@@ -209,12 +222,12 @@ export function newParkState(): ParkState {
     level: 1, enclosures: {}, fundsEarned: 0, incidentsResolved: 0,
     supplies: { forage: SUPPLIES.cap * 0.6, protein: SUPPLIES.cap * 0.6, power: SUPPLIES.cap * 0.6 },
     autoRestock: true, goodwill: 0, grantsClaimed: 0, tips: 0, naturalHatched: 0, nicknames: {}, favorite: null, pinned: [],
-    museumStop: true, dome: false, cafe: 0, shop: 0, workshop: { speed: 0, harvest: 0, dna: 0 }, tours: 0, festivalSeen: '',
+    museumStop: true, dome: false, cafe: 0, shop: 0, workshop: { speed: 0, harvest: 0, dna: 0 }, tours: 0, festivalSeen: '', cares: 0,
   }
 }
 
 function newEnclosure(rare: boolean, habitat: HabitatId): EnclosureState {
-  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: SPECIAL_MORPHS.map(() => 0), regions: REGION_IDS.map(() => 0), habitat, enrich: false, gen: 1 }
+  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: SPECIAL_MORPHS.map(() => 0), regions: REGION_IDS.map(() => 0), habitat, enrich: false, gen: 1, trust: 0 }
 }
 
 export function fenceUpgradeCost(fence: number): number {
@@ -289,8 +302,13 @@ export class ParkSystem {
   private readonly sceneTimer: Record<SpeciesId, number> = perSpecies(() => 0)
 
   private readonly combat: ParkCombatBonuses = newParkCombatBonuses()
+  /** (Extra·5) Vínculo con los animales. */
+  readonly care: CareSystem
+  private readonly careOut: CareOutcome[] = []
 
-  constructor(public state: ParkState, private readonly rng: Rng) {}
+  constructor(public state: ParkState, private readonly rng: Rng) {
+    this.care = new CareSystem(rng)
+  }
 
   /** (F4·35) Especie enfocada desde la vista de plano: la cámara va a su recinto. */
   focus: SpeciesId | null = null
@@ -328,7 +346,7 @@ export class ParkSystem {
       if (this.genome && this.genome.has(id, 'silent')) silent++
       const def = SPECIES[id]
       const eff = en.welfare >= PARK_COMBAT.euphoria ? PARK_COMBAT.euphoriaMult : en.welfare >= PARK_COMBAT.okFrom ? 1 : PARK_COMBAT.lowMult
-      const v = (PARK_COMBAT.rarity[RARITIES.indexOf(def.rarity)] ?? 0) * (1 + PARK_COMBAT.perFence * (en.fence - 1)) * eff
+      const v = (PARK_COMBAT.rarity[RARITIES.indexOf(def.rarity)] ?? 0) * (1 + PARK_COMBAT.perFence * (en.fence - 1)) * eff * (bondLevel(en.trust) >= CARE.squadLevel ? CARE.squadMult : 1)
       switch (PLAN_OF[id]) {
         case 'ceratopsian':
         case 'thyreophoran':
@@ -513,6 +531,8 @@ export class ParkSystem {
     // (L2·32) Bono de Manada (compensa el hacinamiento) y (L2·36) enriquecimiento.
     if (this.isHerd(id)) w += SOCIAL.herdWelfare
     if (e.enrich) w += ENRICH.welfare
+    // (Extra·5) Un animal que confía vive más tranquilo.
+    w += bondLevel(e.trust) * CARE.welfarePerLevel
     // (5) Vecinos: herbívoros pacíficos juntos están más tranquilos; carnívoros rivales se inquietan.
     if (this.peacefulNeighbor(id)) w += SOCIAL.peacefulNeighbor
     if (this.rivalNeighbor(id) !== null) w -= SOCIAL.rivalPenalty
@@ -656,9 +676,10 @@ export class ParkSystem {
     // (L3·10/14) Bioluminiscente de noche y linaje por generaciones.
     const glow = g && this.night && g.has(id, 'glow') ? 1 + LAB.bioluminescentNight : 1
     const lineage = 1 + ParkSystem.lineageBonus(e)
+    const bond = 1 + CARE.appealPerLevel * bondLevel(e.trust)
     // (L3·23) Safari Nocturno: más atractivo de noche.
     const night = this.night ? this.nightAppealMult : 1
-    return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * night * (0.4 + 0.6 * (e.welfare / 100))
+    return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * bond * night * (0.4 + 0.6 * (e.welfare / 100))
   }
 
   /** Fondos por minuto sin multiplicadores externos (racha, Pomodoro, habilidades). */
@@ -771,7 +792,7 @@ export class ParkSystem {
       e.bond = Math.max(0, e.bond - dt)
       return
     }
-    e.bond += dt * this.bondMult
+    e.bond += dt * this.bondMult * (bondLevel(e.trust) >= CARE.breedLevel ? CARE.breedMult : 1)
     if (e.bond >= BREEDING.layAfter) {
       e.bond = 0
       e.egg = BREEDING.hatchAfter
@@ -822,6 +843,8 @@ export class ParkSystem {
     this.camera.update(dt, this.worldWidth, this.width, this.touring, this.nextStop)
     this.updateWalkers(dt)
     this.updateShow(dt)
+    this.care.update(dt, this, step.open && !this.quiet, this.careOut)
+    this.flushCare()
     return this.out
   }
 
@@ -1071,6 +1094,10 @@ export class ParkSystem {
           settle: 0,
           goal: NaN,
           turn: 0,
+          wish: same ? old.wish : 'none',
+          wishT: same ? old.wishT : 0,
+          care: 'none',
+          careT: 0,
         })
       }
     }
@@ -1178,6 +1205,11 @@ export class ParkSystem {
       }
     }
     if (first && SPECIES[id].diet === 'herbivore' && !TREETOP_BROWSERS.has(id) && !HORN_PLAYERS.has(id)) this.toFeeder(first)
+  }
+
+  private tended(id: SpeciesId): boolean {
+    for (const w of this.walkers) if (w.species === id && w.care !== 'none') return true
+    return false
   }
 
   /** (L4·44) Va al comedero (o, sin él, ramonea donde está). */
@@ -1296,6 +1328,11 @@ export class ParkSystem {
         this.sceneTimer[id] = left
         continue
       }
+      // (Extra·5) Mientras atienden a uno, su recinto espera para la siguiente escena.
+      if (this.tended(id)) {
+        this.sceneTimer[id] = CARE.holdScene
+        continue
+      }
       this.sceneTimer[id] = randRange(this.rng, ETHOLOGY.sceneMin, ETHOLOGY.sceneMax)
       if (left > -1 && !this.night) this.scene(id)
     }
@@ -1330,7 +1367,7 @@ export class ParkSystem {
       if (!Number.isNaN(w.goal)) {
         // (L2·36) Va andando hasta el enriquecimiento y entonces lo usa.
         const dx = w.goal - w.x
-        const step = SPECIES[w.species].walkSpeed * 1.3 * dt
+        const step = SPECIES[w.species].walkSpeed * (w.care === 'play' ? CARE.chase : 1.3) * dt
         w.pose = 'walk'
         w.dir = dx >= 0 ? 1 : -1
         if (w.act !== 'butt' && w.act !== 'shelter' && this.blocked(w)) {
@@ -1346,6 +1383,10 @@ export class ParkSystem {
         }
         w.x = w.goal
         w.goal = NaN
+        if (w.care === 'play') {
+          w.pose = 'idle'
+          continue
+        }
         if (w.act === 'butt') {
           this.faceOff(w, dt)
           continue
@@ -1490,7 +1531,7 @@ export class ParkSystem {
     return b > a ? a + (b - a) * w.lane : (a + b) / 2
   }
 
-  private startLeap(w: ParkWalker): void {
+  leap(w: ParkWalker): void {
     // Salta hacia donde tiene agua por delante.
     const run = DISTRICTS.leapSpeed * ETHOLOGY.leapSeconds
     if (w.dir === 1 ? w.x + run > w.maxX : w.x - run < w.minX) w.dir = w.x < (w.minX + w.maxX) / 2 ? 1 : -1
@@ -1560,7 +1601,7 @@ export class ParkSystem {
       if (w.species !== star || w.baby || k-- > 0) continue
       if (w.act !== 'leap') {
         w.goal = NaN
-        this.startLeap(w)
+        this.leap(w)
         this.wow(w.x, true)
       }
       return
@@ -1631,7 +1672,7 @@ export class ParkSystem {
       if (r2 < DISTRICTS.perchChance) this.perch(w, 'perch', randRange(this.rng, DISTRICTS.restMin, DISTRICTS.restMax))
     }
     // (L2·14) Los acuáticos saltan fuera del agua de vez en cuando (los visitantes lo celebran).
-    if (diet === 'swimmer' && !w.baby && r2 < ETHOLOGY.leapChance) this.startLeap(w)
+    if (diet === 'swimmer' && !w.baby && r2 < ETHOLOGY.leapChance) this.leap(w)
     // (L4·38) Recinto mixto: alternan paseo por la piedra, vadeo y buceo.
     if (w.shoreX >= 0 && !w.baby && w.act === 'none') {
       if (w.pose === 'walk') w.dir = this.rng() < 0.7 ? (wade > 0.5 ? -1 : 1) : w.dir
@@ -1680,11 +1721,26 @@ export class ParkSystem {
     return w.act === 'leap' ? Math.min(1, Math.max(0, 1 - w.timer / ETHOLOGY.leapSeconds)) : 0
   }
 
+  /** (Extra·5) Atiende a mano lo que pide un animal. */
+  attend(w: ParkWalker): readonly ParkOutcome[] {
+    this.out.length = 0
+    if (w.wish !== 'none') this.state.cares++
+    this.care.attend(w, this, true, this.careOut)
+    this.wow(w.x, SPECIES[w.species].diet === 'swimmer')
+    this.flushCare()
+    return this.out
+  }
+
+  private flushCare(): void {
+    for (const o of this.careOut) this.out.push(o)
+    this.careOut.length = 0
+  }
+
   /** Clic en un paseante: ruge o come (los visitantes cercanos reaccionan). */
   pokeWalker(w: ParkWalker): void {
     // En el Oceanario, un clic pide un salto.
     if (SPECIES[w.species].diet === 'swimmer' && !w.baby) {
-      if (w.act !== 'leap') this.startLeap(w)
+      if (w.act !== 'leap') this.leap(w)
       this.wow(w.x, true)
       return
     }
@@ -1810,6 +1866,8 @@ export function parsePark(v: unknown): ParkState {
       enrich: e['enrich'] === true,
       // L3·14: linaje (las partidas anteriores empiezan en la generación fundadora).
       gen: posInt(e['gen'], 1, 1, 99),
+      // Extra·5: vínculo (las partidas anteriores empiezan sin él).
+      trust: num(e['trust'], 0, 0, CARE.levels[CARE.levels.length - 1] ?? 0),
     }
   }
   // v2: suministros, reputación y propinas.
@@ -1846,6 +1904,7 @@ export function parsePark(v: unknown): ParkState {
   }
   base.tours = posInt(o['tours'], 0, 0, 1e9)
   const fs = o['festivalSeen']
+  base.cares = posInt(o['cares'], 0, 0, 1e9)
   base.festivalSeen = typeof fs === 'string' && fs.length <= 16 ? fs : ''
   return base
 }

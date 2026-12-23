@@ -9,7 +9,9 @@ import { dinoPortraitUrl, portraitImg } from '../portraits'
 import { kindOf } from '../../game/park/ParkMap'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
+import { bondRow, careBlock } from '../careBlock'
 import { crestBlock } from '../liveryBlock'
+import { openEncyclopedia } from '../realFacts'
 import { sanctuaryBlocks } from '../sanctuaryBlock'
 import { parkMaterials } from '../../game/sanctuary/Resources'
 import { speciesTools } from '../speciesTools'
@@ -60,6 +62,8 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   crestBtn.setAttribute('aria-expanded', 'false')
   head.append(crestBtn)
   root.append(head, crest.root)
+  const care = careBlock(world)
+  root.append(care.root)
   const res = resourcesBlock(world)
   root.append(res.root)
   const bonus = parkBonusBlock(world)
@@ -186,12 +190,18 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const enrichLabel = el('span', 'tb-grow tb-long')
     const pinBtn = button(t('ui.park.pin'), () => world.togglePin(id))
     const enrichBtn = button('', () => world.buyEnrichment(id), 'funds')
-    extraRow.append(enrichLabel, enrichBtn, see, pinBtn)
-    body.append(name, stats, social, welfare.root, fenceRow, habRow, nickRow, extraRow)
+    const facts = button(t('ui.care.real'), () => {
+      openEncyclopedia(id)
+      actions.showTab('album', 'real')
+    }, 'scroll')
+    extraRow.append(enrichLabel, enrichBtn, see, pinBtn, facts)
+    const bond = bondRow(world, id)
+    body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, nickRow, extraRow)
     card.append(body)
     cards.set(id, card)
     rows.set(id, () => {
       see.classList.toggle('active', park.focus === id)
+      bond.update()
       const isFav = park.state.favorite === id
       favBtn.classList.toggle('active', isFav)
       favBtn.classList.toggle('tb-fav', isFav)
@@ -256,6 +266,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   return () => {
     if (!grid.hidden) for (const f of planTiles) f()
     bonus.update()
+    care.update()
     res.update()
     sanct.update()
     crest.update()

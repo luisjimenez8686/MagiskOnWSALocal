@@ -1,6 +1,7 @@
 import type { SteamStatusInfo } from '../../shared/ipc'
 import type { GameWorld } from '../game/GameWorld'
 import type { Settings, WindowProfile } from '../game/Settings'
+import type { TabId } from './Tablet'
 
 /** Acciones que la Tableta pide a main.ts (la UI nunca toca guardado, audio ni Electron directamente). */
 export interface UiActions {
@@ -17,6 +18,8 @@ export interface UiActions {
   /** (F6·44) Se abrió la Tableta (paso 1 del tutorial). */
   tabletOpened(): void
   copyCard(): void
+  /** (Extra·5) Salta a otra pestaña y, si se indica, a una de sus secciones (`data-anchor`). */
+  showTab(id: TabId, anchor?: string): void
   pickMusic(): void
   /** (L3·38) Perfil rápido de ventana (repinta la pestaña). */
   applyProfile(id: WindowProfile): void

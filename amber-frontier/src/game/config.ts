@@ -655,6 +655,70 @@ export const GENOME = {
 /** (L2·16) Apodos: longitud máxima. */
 export const NICKNAME_MAX = 14
 
+/**
+ * (Extra·5) Vínculo: los animales piden comida, juego, caricias o un baño y se les atiende con un clic. Nadie
+ * castiga por no hacerlo: si no llega nadie, los atiende un cuidador (sube menos).
+ */
+export const CARE = {
+  /** Puntos de confianza para cada nivel (1–5). */
+  levels: [2, 6, 14, 28, 50] as readonly number[],
+  /** Segundos entre peticiones con el Parque a la vista, lo que tarda la primera y lo que dura cada una. */
+  every: [12, 26] as readonly [number, number],
+  first: 4,
+  wishSeconds: 40,
+  maxWishes: 2,
+  /** Confianza al atender a mano, si lo hace el cuidador y por cada tarea del equipo en el Safari. */
+  manual: 1,
+  keeper: 0.25,
+  safari: 0.35,
+  /** Lo que más le gusta a cada especie y el Favorito del jugador valen más. */
+  loved: 1.5,
+  favorite: 1.25,
+  /** Con el Parque de fondo y buen bienestar, la confianza sube sola hasta este nivel. */
+  passivePerHour: 0.6,
+  passiveLevel: 2,
+  passiveWelfare: 60,
+  /** Bienestar inmediato y propina (minutos de ingresos del Parque) por cada cuidado a mano. */
+  welfare: 6,
+  tipMinutes: 0.1,
+  tipMin: 5,
+  /** Ventajas: atractivo y bienestar por nivel; regalos, cría más rápida y bono al escuadrón. */
+  appealPerLevel: 0.03,
+  welfarePerLevel: 1,
+  giftLevel: 3,
+  giftEvery: 540,
+  giftDna: 4,
+  breedLevel: 4,
+  breedMult: 1.25,
+  squadLevel: 5,
+  squadMult: 1.25,
+  /** Duración de cada escena (s) y vuelo de lo que se le lanza. */
+  seconds: { food: 4.6, play: 7, caress: 3.4, bath: 4.2, gift: 2.2 },
+  toss: 0.7,
+  /** Espera (s) de las escenas del recinto mientras se atiende a uno. */
+  holdScene: 2,
+  /** Pelota: velocidad del golpe (px/s), gravedad, rebote y rozamiento. */
+  kick: 74,
+  /** A qué ritmo corre tras ella (veces su paso). */
+  chase: 2.6,
+  hop: 92,
+  gravity: 230,
+  bounce: 0.58,
+  drag: 0.9,
+  /** Zona clicable del bocadillo (px), hueco sobre la cabeza y margen de los avisos del borde. */
+  hitW: 30,
+  hitH: 32,
+  /** Alto del bocadillo sobre la cabeza y alto aproximado de cada talla en tierra. */
+  above: 34,
+  tall: { small: 40, medium: 52, large: 68, huge: 92 },
+  minTop: 42,
+  /** Bajo la barra de recorrido (esquina derecha) el bocadillo baja un poco más. */
+  navWidth: 280,
+  navTop: 60,
+  edge: 20,
+  edgeY: 62,
+} as const
+
 /** (14, 19, 20) Etología del parque. */
 export const ETHOLOGY = {
   bubbleSeconds: 2.6,
@@ -1292,7 +1356,7 @@ export const PRODUCTIVITY = {
   dailyFunds: 250,
   dailyXp: 120,
   /** Objetivos por tipo de tarea. */
-  dailyTargets: { photo: 12, rescue: 3, defeat: 40, hatch: 1, incident: 2, pomodoro: 1, explore: 3000 },
+  dailyTargets: { photo: 12, rescue: 3, defeat: 40, hatch: 1, incident: 2, pomodoro: 1, explore: 3000, care: 5 },
 } as const
 
 /** (L2·38) Misiones del Escritorio: +15 % al huevo y fondos por tarea (como mucho 3 al día). */

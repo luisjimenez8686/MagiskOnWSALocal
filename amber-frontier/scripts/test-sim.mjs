@@ -37,7 +37,7 @@ const MODULES = [
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
-  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap',
+  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -1635,6 +1635,104 @@ section('Calibración del equipo')
   check('partidas anteriores o dañadas se leen sin fallos', odd.cal.gear === 0 && odd.cal.outfit === CALIBRATION.max && odd.cal.gadget === 0 && odd.mod.gear === 1 && odd.mod.outfit === 2 && m.parseTeam({}).autoGear === false)
 }
 
+section('Vínculo con los animales')
+{
+  const { CARE, SPECIES, SPECIES_IDS, WISH_KINDS } = m
+  const w = newWorld(77)
+  w.skipOnboarding()
+  for (const id of ['triceratops', 'trex', 'pteranodon', 'mosasaurus']) for (let i = 0; i < 2; i++) w.park.addDino(id, false)
+  w.resize(1280)
+  w.setMode('park')
+  let clock = NOW
+  const run = (sec, each) => { for (let i = 0; i < sec * 10; i++) { w.update(0.1, (clock += 100)); each?.() } }
+  let most = 0
+  let seen = 0
+  run(240, () => { const n = w.park.walkers.filter((x) => x.wish !== 'none').length; most = Math.max(most, n); if (n > 0) seen++ })
+  check('con el Parque a la vista piden cosas, sin agobiar', seen > 0 && most <= CARE.maxWishes, `${most} a la vez`)
+  check('las especies del agua y del aire no piden baño', SPECIES_IDS.every((id) => m.lovedWish(id) !== 'bath' || !['swimmer', 'flyer'].includes(SPECIES[id].diet)))
+  check('cada especie tiene su cuidado preferido y el reparto es variado', new Set(SPECIES_IDS.map((id) => m.lovedWish(id))).size === 4)
+  check('sin nadie que haga clic, los atiende un cuidador', w.park.state.cares === 0 && Object.values(w.park.state.enclosures).some((e) => e.trust > 0))
+
+  // A mano: confianza, bienestar, propina y escena.
+  const find = (id) => w.park.walkers.find((x) => x.species === id && !x.baby)
+  for (const x of w.park.walkers) { x.wish = 'none'; x.care = 'none' }
+  const tri = w.park.state.enclosures.triceratops
+  tri.trust = 0
+  tri.welfare = 50
+  const a = find('triceratops')
+  w.park.lookAt('triceratops', 60)
+  run(6)
+  for (const x of w.park.walkers) { x.wish = 'none'; x.care = 'none' }
+  w.park.care.want(a, m.lovedWish('triceratops'))
+  w.update(0.001, (clock += 1))
+  const spot = w.wishes.find((s) => s.walker === a)
+  const funds = w.funds
+  const well = tri.welfare
+  check('su bocadillo queda dentro de la ventana y bajo el cursor', !!spot && spot.x >= CARE.edge && spot.y >= CARE.minTop && w.isInteractiveAt(spot.x, spot.y + 10))
+  if (spot?.side !== 0) { w.click(spot.x, spot.y + 10); run(6); w.update(0.001, (clock += 1)) }
+  const at = w.wishes.find((s) => s.walker === a)
+  w.click(at.x, at.y + 10)
+  check('un clic lo atiende: confianza, bienestar y propina', a.care !== 'none' && a.wish === 'none' && near4(tri.trust, CARE.manual * CARE.loved * (w.park.state.favorite === 'triceratops' ? CARE.favorite : 1)) && tri.welfare > well && w.funds > funds && w.park.state.cares === 1)
+  run(12)
+  check('la escena termina y el animal vuelve a lo suyo', a.care === 'none')
+
+  // Toda especie admite cada cuidado sin salirse de su recinto ni romper números.
+  let out = 0
+  for (const id of ['triceratops', 'trex', 'pteranodon', 'mosasaurus']) for (const k of WISH_KINDS) {
+    const x = find(id)
+    if (!x) { out++; continue }
+    for (const y of w.park.walkers) { y.wish = 'none'; y.care = 'none' }
+    w.park.care.want(x, k)
+    w.park.attend(x)
+    run(8, () => { for (const y of w.park.walkers) if (!Number.isFinite(y.x) || y.x < y.minX - 1 || y.x > y.maxX + 1) out++; for (const t of w.park.care.toys) if (t.walker && !(Number.isFinite(t.x) && Number.isFinite(t.up))) out++ })
+    if (x.care !== 'none') out++
+  }
+  check('las escenas no sacan a nadie de su recinto', out === 0, String(out))
+  check('las pelotas quedan libres al acabar', w.park.care.toys.every((t) => t.walker === null))
+
+  // Niveles y ventajas.
+  check('los niveles suben con la confianza y tienen tope', CARE.levels.every((v, i) => m.bondLevel(v) === i + 1 && m.bondLevel(v - 0.01) === i) && m.bondRatio(1e9) === 1 && m.bondRatio(0) === 0 && m.MAX_BOND === 5)
+  tri.trust = 0
+  const base = w.park.appeal('triceratops')
+  const calm = w.park.targetWelfare('triceratops', 0)
+  tri.trust = CARE.levels[4]
+  check('un vínculo completo da más atractivo y bienestar', w.park.appeal('triceratops') > base * 1.1 && w.park.targetWelfare('triceratops', 0) >= calm)
+  const t2 = find('triceratops')
+  t2.care = 'none'
+  w.park.care.want(t2, 'play')
+  w.park.attend(t2)
+  check('la confianza no pasa del último nivel', tri.trust === CARE.levels[4])
+
+  // Regalo con ADN y tareas del Safari.
+  const g = find('trex')
+  for (const y of w.park.walkers) { y.wish = 'none'; y.care = 'none' }
+  const dna = w.incubator.state.dna.trex ?? 0
+  w.park.care.want(g, 'gift')
+  w.park.lookAt('trex', 60)
+  run(6)
+  g.wish = 'gift'
+  w.update(0.001, (clock += 1))
+  const gs = w.wishes.find((s) => s.walker === g)
+  w.click(gs.x, gs.y + 10)
+  check('un regalo trae ADN de su especie', (w.incubator.state.dna.trex ?? 0) > dna)
+  const rx = w.park.state.enclosures.trex
+  rx.trust = 0
+  let ups = 0
+  for (let i = 0; i < 40; i++) if (m.CareSystem.tend(rx) > 0) ups++
+  check('el trabajo en el Safari también crea vínculo', ups >= 2 && near4(rx.trust, CARE.safari * 40))
+
+  // Fuera del Parque o en calma nadie pide nada.
+  w.setMode('expedition')
+  run(60)
+  check('fuera del Parque no hay peticiones', w.park.walkers.every((x) => x.wish === 'none') && w.wishes.every((s) => s.walker === null))
+  // Guardado.
+  w.park.state.cares = 12
+  const back = m.parsePark(JSON.parse(saveText(w)).park)
+  check('el vínculo se guarda', back.cares === 12 && back.enclosures.triceratops.trust === tri.trust)
+  const odd = m.parsePark({ enclosures: { triceratops: { count: 1, trust: 'x' }, trex: { count: 1, trust: 1e12 }, stegosaurus: { count: 1, trust: -5 } }, cares: NaN })
+  check('partidas anteriores o dañadas empiezan sin vínculo', odd.enclosures.triceratops.trust === 0 && odd.enclosures.trex.trust <= CARE.levels[4] && odd.enclosures.stegosaurus.trust === 0 && odd.cares === 0)
+}
+
 section('7 bis. Enciclopedia de datos reales')
 {
   {
@@ -1679,6 +1777,8 @@ section('8. Textos con clave numérica o de catálogo (5 idiomas)')
     'pulsos y familias': [...m.PULSE_KINDS.map((k) => `pulse.${k}`), ...m.DINO_FAMILIES.map((f) => `family.${f}`)],
     'modos de disparo': m.SPECIALIST_IDS.flatMap((s) => m.STANCES.flatMap((x) => [`stance.${s}.${x}.name`, `stance.${s}.${x}.hint`])),
     'estados alterados': m.STATUS_IDS.map((k) => `status.${k}`),
+    'vínculo': [...upTo(m.MAX_BOND, (n) => `bond.perk${n}`), ...m.WISH_KINDS.flatMap((k) => [`ui.care.asks.${k}`, ...(k === 'gift' ? [] : [`ui.care.loves.${k}`])])],
+    'tareas del día': m.DAILY_KINDS.map((k) => `daily.${k}`),
     'eventos de oleada': [...m.WAVE_EVENT_KINDS, 'fever'].flatMap((k) => [`wave.${k}.name`, `wave.${k}.text`]),
     'reliquias': [...m.RELIC_IDS.flatMap((k) => [`relic.${k}.name`, `relic.${k}.fx`]), ...new Set(m.RELIC_IDS.map((k) => `relic.goal.${m.RELICS[k].stat}`))],
     'biomas y climas': [...m.BIOME_IDS.map((k) => [`biome.${k}.name`, `biome.${k}.blurb`]).flat(), ...m.WEATHER_KINDS.flatMap((k) => [`weather.${k}.name`, `weather.${k}.fx`]), ...m.OUTER_BIOMES.flatMap((k) => [`night.${k}.name`, `night.${k}.fx`])],

@@ -104,6 +104,16 @@ export class Tablet {
     this.build()
   }
 
+  /** (Extra·5) Abre una pestaña y la desplaza hasta una sección. */
+  show(tab: TabId, anchor?: string): void {
+    this.current = tab
+    this.body.scrollTop = 0
+    if (this.openState) this.build()
+    else this.open()
+    const to = anchor === undefined ? null : this.body.querySelector<HTMLElement>(`[data-anchor="${anchor}"]`)
+    if (to) this.body.scrollTop = to.getBoundingClientRect().top - this.body.getBoundingClientRect().top - 2
+  }
+
   /** Reconstruye todo (cambio de idioma o partida importada). */
   rebuild(): void {
     this.build()

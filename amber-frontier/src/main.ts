@@ -282,6 +282,7 @@ const actions: UiActions = {
   openPhoto,
   exportPostcard: () => void savePngTo(renderer.postcard(world).toDataURL('image/png'), 'amber-frontier-postal.png', 'toast.postcardSaved'),
   tabletOpened: () => undefined,
+  showTab: (id, anchor) => tablet.show(id, anchor),
   applyProfile: (id) => {
     changeSettings(WINDOW_PROFILES[id])
     tablet.rebuild()

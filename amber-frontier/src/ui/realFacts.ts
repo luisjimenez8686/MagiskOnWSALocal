@@ -145,6 +145,7 @@ export function openEncyclopedia(id: SpeciesId): void {
 /** Enciclopedia de datos reales de las 108 especies, en texto; se puede leer desde el principio. */
 export function encyclopediaBlock(world: GameWorld): HTMLElement {
   const sec = section(t('ui.real.title', { n: SPECIES_IDS.length }), 'scroll')
+  sec.dataset['anchor'] = 'real'
   sec.append(el('div', 'tb-small tb-muted', t('ui.real.hint')))
   const label = document.createTextNode('')
   const toggle = button('', () => {

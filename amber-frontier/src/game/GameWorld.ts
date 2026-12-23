@@ -14,7 +14,7 @@ import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { apexOf, computeSquad, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
-import { BAIT, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
+import { BAIT, CARE, CLUES, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
 import { formatNumber } from './format'
@@ -75,6 +75,7 @@ import { WeatherSystem } from './world/WeatherSystem'
  * el modo solo decide cuál se dibuja y recibe clics (se alterna en 1 clic).
  */
 import { SafariSystem, type SafariOutcome, type WildEnv } from './park/SafariSystem'
+import { bondStep, CareSystem, MAX_BOND, type CareOutcome } from './park/Care'
 import { fenceMaterials, newResourceState, parkMaterials, type ResourceState } from './sanctuary/Resources'
 import { newUniqueState, UNIQUE_TIER_COLOR, UniqueSystem, type UniqueSource } from './progression/UniqueSystem'
 
@@ -104,6 +105,10 @@ export const DRONE_ALTITUDE = 70
 export const DEST_NAME: Readonly<Record<DestinationKind, TranslationKey>> = { cave: 'dest.cave', nest: 'dest.nest', outpost: 'dest.outpost', pit: 'dest.pit', tower: 'dest.tower', geode: 'dest.geode', station: 'dest.station', dock: 'dest.dock' }
 const SUPPLY_NAME: Readonly<Record<FieldSupplyId, TranslationKey>> = { darts: 'ui.supplies.darts', lure: 'ui.supplies.lure', extraction: 'ui.supplies.extraction', battery: 'ui.supplies.battery', repair: 'ui.supplies.repair' }
 
+/** (Extra·5) Cifras de cada ventaja del vínculo, para sus textos. */
+const BOND_PERK = {
+  a: Math.round(CARE.appealPerLevel * 100), w: CARE.welfarePerLevel, b: Math.round((CARE.breedMult - 1) * 100), s: Math.round((CARE.squadMult - 1) * 100),
+}
 const INCIDENT_TITLE: Readonly<Record<IncidentKind, TranslationKey>> = {
   breach: 'toast.incident',
   generator: 'toast.incidentGenerator',
@@ -206,7 +211,7 @@ export class GameWorld {
   private readonly offlineKills: Record<SpeciesId, number> = perSpecies(() => 0)
   /** Con la ventana oculta (1 Hz) los eventos del mundo no avanzan. */
   private hidden = false
-  private readonly parkStep: ParkStep = { vetPower: 1, rangerPower: 1, fundsMult: 1, raining: false, stars: 0, night: false }
+  private readonly parkStep: ParkStep = { vetPower: 1, rangerPower: 1, fundsMult: 1, raining: false, stars: 0, night: false, open: false }
   /** Informe de producción ausente pendiente de mostrar (la UI lo consume). */
   offlineReport: OfflineReport | null = null
 
@@ -267,6 +272,9 @@ export class GameWorld {
     bestStreak: 0, focusSeconds: 0, services: 0, crystals: 0, regionals: 0, clades: 0, inclusions: 0,
   }
   private readonly hit: Rect = { x: 0, y: 0, width: 0, height: 0 }
+  /** (Extra·5) Quién pide lo que hay bajo el cursor. */
+  private wishAt: ParkWalker | null = null
+  private wishSide: -1 | 0 | 1 = 0
 
   constructor(opts: GameWorldOptions = {}) {
     this.rng = opts.rng ?? Math.random
@@ -380,6 +388,34 @@ export class GameWorld {
       return w.perchY < 0 ? y : y + (w.perchY - h / 2 - y) * w.settle
     }
     return this.eventCenterY(w.species) + ParkSystem.sink(w)
+  }
+
+  /** (Extra·5) Bocadillos de lo que piden los animales, en px de la ventana. `side` ≠ 0: está fuera de la vista, por ahí. */
+  readonly wishes: readonly { walker: ParkWalker | null; x: number; y: number; side: -1 | 0 | 1 }[] = Array.from({ length: CARE.maxWishes }, () => ({ walker: null, x: 0, y: 0, side: 0 as -1 | 0 | 1 }))
+
+  private placeWishes(): void {
+    let n = 0
+    let left = 0
+    let right = 0
+    if (this.mode === 'park' && this.settings.parkView === 'classic') {
+      for (const w of this.park.walkers) {
+        const s = w.wish === 'none' ? undefined : this.wishes[n]
+        if (!s) continue
+        n++
+        const { diet, size } = SPECIES[w.species]
+        const x = this.parkX(w.x)
+        const wild = diet === 'flyer' || diet === 'swimmer'
+        const top = wild ? this.walkerCenterY(w) - DISTRICTS.bodyH[size] / 2 : GROUND_Y + 4 + ParkSystem.sink(w) - CARE.tall[size] * (w.baby ? 0.5 : 1)
+        s.walker = w
+        s.side = x < CARE.edge ? -1 : x > this.width - CARE.edge ? 1 : 0
+        s.x = s.side === 0 ? x : s.side < 0 ? CARE.edge : this.width - CARE.edge
+        s.y = s.side === 0 ? Math.max(x > this.width - CARE.navWidth ? CARE.navTop : CARE.minTop, top - CARE.above) : CARE.edgeY + CARE.hitH * (s.side < 0 ? left++ : right++)
+      }
+    }
+    for (; n < this.wishes.length; n++) {
+      const s = this.wishes[n]
+      if (s) s.walker = null
+    }
   }
 
   /** (F3·26) Efectos del clima actual (ninguno si el clima dinámico está apagado). */
@@ -643,7 +679,9 @@ export class GameWorld {
     ps.raining = this.weather.raining
     ps.stars = this.stars
     ps.night = this.dayNight.phase === 'night'
+    ps.open = this.mode === 'park' && !this.hidden && this.settings.parkView === 'classic'
     this.handlePark(this.park.update(dt, ps, this.fundsBuf))
+    this.placeWishes()
     // (L3·19) Monorraíl: un Tour VIP cada 8–12 min.
     const tour = this.monorail.update(dt, this.width, this.trainVisible)
     if (tour === 'ready' && !this.hidden) {
@@ -1508,7 +1546,10 @@ export class GameWorld {
         case 'patrol':
         case 'repair':
         case 'checkup': {
-          if (en) en.welfare = Math.min(100, en.welfare + SAFARI.welfarePerTask)
+          if (en) {
+            en.welfare = Math.min(100, en.welfare + SAFARI.welfarePerTask)
+            this.bonded(o.species, CareSystem.tend(en))
+          }
           const funds = Math.round(SAFARI.fundsPerTask * tier * this.fundsMult)
           this.earn(funds)
           if (show) this.floats.spawn(t('float.funds', { n: formatNumber(funds) }), x - 20, GROUND_Y - 78, '#fde68a')
@@ -1553,6 +1594,8 @@ export class GameWorld {
       } else if (o.type === 'tip') {
         this.earn(o.amount)
         if (this.mode === 'park') this.floats.spawn(t('float.tip', { n: o.amount }), this.parkX(o.x), GROUND_Y - 46, '#fde68a')
+      } else if (o.type === 'care') {
+        this.cared(o)
       } else if (o.type === 'naturalEgg') {
         this.toasts.push(t('toast.naturalEgg'), SPECIES[o.species].name, '#fbbf24', 5)
       } else if (o.type === 'naturalHatch') {
@@ -1574,6 +1617,35 @@ export class GameWorld {
         this.events.push({ type: 'incidentResolved' })
       }
     }
+  }
+
+  /** (Extra·5) Un animal ha recibido lo que pedía (a mano o del cuidador) o ha dado su regalo. */
+  private cared(o: CareOutcome): void {
+    const x = this.parkX(o.x)
+    const y = Math.max(52, this.walkerCenterY(o.walker) - 34)
+    if (o.kind === 'gift') {
+      // El regalo es el mismo llegue quien llegue; a mano, doble.
+      const tier = 1 + RARITIES.indexOf(SPECIES[o.species].rarity) * 0.5
+      const dna = Math.max(1, Math.round(CARE.giftDna * tier * (o.manual ? 1 : 0.5)))
+      this.incubator.addDna(o.species, dna)
+      this.floats.spawn(t('float.careGift', { n: dna }), x, y, '#fbbf24', true)
+    }
+    if (o.manual) {
+      const tip = Math.max(CARE.tipMin, Math.round(this.fundsPerMinute() * CARE.tipMinutes))
+      this.earn(tip)
+      this.daily('care', 1)
+      if (o.kind !== 'gift') this.floats.spawn(o.loved ? t('float.careLoved') : t('float.care', { n: formatNumber(tip) }), x, y, o.loved ? '#f9a8d4' : '#fde68a', o.loved)
+      this.particles.puff(x, y + 26, ['#fda4af', '#fb7185', '#fef3c7'], 8, 8)
+    }
+    this.bonded(o.species, o.level)
+  }
+
+  /** Aviso de un nivel nuevo de vínculo, con lo que trae. */
+  private bonded(id: SpeciesId, level: number): void {
+    if (level <= 0) return
+    const name = this.park.nickname(id) ?? SPECIES[id].name
+    this.toasts.push(t('toast.bond', { name, n: level, max: MAX_BOND }), t(`bond.perk${bondStep(level)}`, BOND_PERK), '#f9a8d4', 7)
+    this.events.push({ type: 'progressChanged' })
   }
 
   private handleIncubator(list: readonly IncubatorOutcome[]): void {
@@ -3406,7 +3478,7 @@ export class GameWorld {
     return this.targetAt(x, y) !== null
   }
 
-  private targetAt(x: number, y: number): 'leader' | 'event' | 'calf' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'drone' | 'tour' | ClueSpot | TerrainSpot | ParkWalker | null {
+  private targetAt(x: number, y: number): 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'drone' | 'tour' | ClueSpot | TerrainSpot | ParkWalker | null {
     const h = this.hit
     if (this.mode === 'expedition') {
       const we = this.worldEvents.event
@@ -3478,6 +3550,18 @@ export class GameWorld {
       h.x = this.parkX(inc.x) - 22
       h.y = GROUND_Y - 96
       if (pointInRect(x, y, h, 4)) return 'incident'
+    }
+    for (const s of this.wishes) {
+      if (!s.walker) continue
+      h.width = CARE.hitW
+      h.height = CARE.hitH
+      h.x = s.x - CARE.hitW / 2
+      h.y = s.y
+      if (pointInRect(x, y, h, 2)) {
+        this.wishAt = s.walker
+        this.wishSide = s.side
+        return 'wish'
+      }
     }
     for (const w of this.park.walkers) {
       const box = DINO_BOX[SPECIES[w.species].size]
@@ -3555,7 +3639,16 @@ export class GameWorld {
       this.events.push({ type: 'click' })
       return true
     }
-    this.park.pokeWalker(target)
+    if (target === 'wish') {
+      // Fuera de la vista, el clic lleva la cámara hasta quien lo pide.
+      const w = this.wishAt
+      if (w && this.wishSide !== 0) this.park.lookAt(w.species)
+      else if (w) this.handlePark(this.park.attend(w))
+      this.events.push({ type: 'click' })
+      return true
+    }
+    if (target.wish !== 'none') this.handlePark(this.park.attend(target))
+    else this.park.pokeWalker(target)
     this.events.push({ type: 'click' })
     return true
   }

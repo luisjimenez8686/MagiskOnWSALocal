@@ -10,7 +10,7 @@ export type OnboardStep = 'clue' | 'rescue' | 'park' | 'egg'
 export const ONBOARD_STEPS: readonly OnboardStep[] = ['clue', 'rescue', 'park', 'egg']
 
 export type DailyKind = keyof typeof PRODUCTIVITY.dailyTargets
-export const DAILY_KINDS: readonly DailyKind[] = ['photo', 'rescue', 'defeat', 'hatch', 'incident', 'pomodoro', 'explore']
+export const DAILY_KINDS: readonly DailyKind[] = ['photo', 'rescue', 'defeat', 'hatch', 'incident', 'pomodoro', 'explore', 'care']
 
 export interface DailyTask {
   kind: DailyKind
