@@ -43,6 +43,14 @@ export class SceneLight {
     const c = TINT[this.phase]
     g.globalCompositeOperation = 'copy'
     g.drawImage(img, 0, 0)
+    if (this.phase === 'night') {
+      // A la luz de la luna los colores se apagan un poco.
+      g.globalCompositeOperation = 'saturation'
+      g.globalAlpha = 0.34 * this.k
+      g.fillStyle = '#808080'
+      g.fillRect(0, 0, img.width, img.height)
+      g.globalAlpha = 1
+    }
     g.globalCompositeOperation = 'multiply'
     g.fillStyle = `rgb(${c.map((v) => Math.round(255 * (1 - (1 - v) * this.k))).join(',')})`
     g.fillRect(0, 0, img.width, img.height)

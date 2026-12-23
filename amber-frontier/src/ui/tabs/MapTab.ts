@@ -13,6 +13,7 @@ import { BIOME_IDS, BIOMES, isOuterBiome, isPlayableBiome, type BiomeId } from '
 import type { IconId } from '../../render/IconArt'
 import { bar, button, copyText, el, section, setDisabled, setLabel, setText } from '../dom'
 import { iconImg } from '../../render/IconArt'
+import { doctorPortraitUrl, portraitImg } from '../portraits'
 import type { TabRender } from '../types'
 
 /** Un solo mapa horneado para toda la sesión. */
@@ -440,7 +441,11 @@ const renderChroniclePane: TabRender = (root, { world }) => {
   const head = section(t('ui.map.view.chronicle'), 'album')
   const by = el('div', 'tb-small tb-muted', t('ui.chronicle.by'))
   const prog = el('div', 'tb-small tb-strong')
-  head.append(by, prog)
+  const card0 = el('div', 'tb-row')
+  const info = el('div', 'tb-grow tb-col')
+  info.append(by, prog)
+  card0.append(portraitImg(doctorPortraitUrl()), info)
+  head.append(card0)
   root.append(head)
   const chapters: { title: HTMLDivElement; text: HTMLDivElement; card: HTMLDivElement }[] = []
   for (let i = 1; i <= CHAPTERS; i++) {

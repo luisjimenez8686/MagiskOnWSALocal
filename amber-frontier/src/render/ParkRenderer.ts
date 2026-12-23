@@ -15,9 +15,9 @@ import { DOME_LAMP_H, DOME_LAMP_W } from './SanctuaryArt'
 import type { SanctuaryRenderer } from './SanctuaryRenderer'
 import { hash } from './sprites/dino/Raster'
 import { dinoEggColor } from './sprites/HdDinosaurs'
-import { fill, ooval, orect, otri } from './sprites/hdDraw'
-import { createCanvas, ctx2d, px } from './sprites/pixelArt'
-import { OUTLINE } from './sprites/sheet'
+import { fill, ooval, orect } from './sprites/hdDraw'
+import { px } from './sprites/pixelArt'
+import { warningSign } from './TrailArt'
 
 /** (L3·17–23) Estado del Santuario profundo que pinta el Parque clásico (lo rellena Renderer por frame). */
 export interface ParkExtras {
@@ -87,7 +87,7 @@ export class ParkRenderer {
   private phase: DayPhase = 'day'
   private ext: ParkExtras | null = null
   /** Señal de incidente horneada en dos tamaños (late alternando). */
-  private readonly signs: readonly [HTMLCanvasElement, HTMLCanvasElement] = [warningSign(12), warningSign(13)]
+  private readonly signs: readonly [HTMLCanvasElement, HTMLCanvasElement] = [warningSign(false), warningSign(true)]
 
   constructor(private readonly sanct: SanctuaryRenderer) {}
 
@@ -423,7 +423,7 @@ export class ParkRenderer {
   drawIncident(ctx: CanvasRenderingContext2D, x: number, time: number, elapsed: number): void {
     const cy = GROUND_Y - 74
     const sign = this.signs[Math.sin(time * 8) > 0 ? 1 : 0]
-    ctx.drawImage(sign, x - (sign.width >> 1), cy - 14)
+    ctx.drawImage(sign, x - (sign.width >> 1), cy - 15)
     const ratio = Math.min(1, elapsed / PARK.incidentAutoSeconds)
     orect(ctx, x - 16, cy + 14, 32, 3, '#1a2421')
     fill(ctx, x - 16, cy + 14, Math.round(32 * ratio), 3, '#5eead4')
@@ -440,14 +440,3 @@ export class ParkRenderer {
 }
 
 const FADE: Readonly<Record<DayPhase, string>> = { dawn: '#f3c9b4', day: '#bfe3f2', dusk: '#5a3a5e', night: '#0e1a38' }
-
-function warningSign(s: number): HTMLCanvasElement {
-  const c = createCanvas(30, 26)
-  const ctx = ctx2d(c)
-  const x = 15
-  const cy = 14
-  otri(ctx, x - s, cy + 9, x, cy - s, x + s, cy + 9, s > 12 ? '#f59e0b' : '#fbbf24')
-  fill(ctx, x - 1, cy - 5, 3, 8, OUTLINE)
-  fill(ctx, x - 1, cy + 5, 3, 2, OUTLINE)
-  return c
-}

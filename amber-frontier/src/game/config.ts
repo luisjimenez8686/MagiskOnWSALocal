@@ -970,6 +970,8 @@ export const SAFARI = {
   museumStops: [118, 1290],
   roverSpeed: 80,
   walkSpeed: 40,
+  /** Separación entre quienes trabajan junto al mismo animal (algo más de un metro: nadie tapa a nadie). */
+  gap: 38,
   /** La cámara nunca corre más que el Rover por encima de esto (px/s). */
   panSpeed: 90,
   /**

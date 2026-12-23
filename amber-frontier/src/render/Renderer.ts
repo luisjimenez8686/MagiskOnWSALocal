@@ -15,19 +15,19 @@ import { RECIPES } from './backgrounds/biomes'
 import { FieldArt } from './FieldArt'
 import { FieldVehicles, JEEP_REAR_WHEEL } from './FieldVehicles'
 import { GroundTraces } from './GroundTraces'
-import { toonPass } from './backgrounds/toonPass'
 import { ParkRenderer, type ParkExtras } from './ParkRenderer'
 import { SanctuaryRenderer } from './SanctuaryRenderer'
 import { SceneLight } from './SceneLight'
 import { renderPostcard } from './Postcard'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { variantSheet } from './sprites/DinoVariants'
-import { fill, ooval, orect, ostroke, oval } from './sprites/hdDraw'
+import { fill, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px, whiteSilhouette } from './sprites/pixelArt'
 import { iconCanvas } from './IconArt'
 import { clipPool, wadeRipples } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
 import { ProjectilePool } from './ProjectilePool'
+import { ammoniteArt, curiousGlint, digArt, nestArt, seaNestArt, seaTrackArt, trackArt } from './TrailArt'
 import { SafariRenderer } from './SafariRenderer'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import { calfLeft, feverLeft, TacticalArt } from './TacticalArt'
@@ -135,8 +135,8 @@ export class Renderer {
   private readonly parkHow = { still: false, ground: false, sync: false }
   private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false, decor: 0 }
   private readonly dolls = new SpecialistSheets()
-  private readonly field = new FieldArt()
   private readonly light = new SceneLight()
+  private readonly field = new FieldArt(this.light)
   private readonly vehicles = new FieldVehicles(this.light)
   private readonly destArt = new DestinationArt()
   /** Borde derecho del HUD en px de la franja (lo mide main.ts). */
@@ -161,7 +161,7 @@ export class Renderer {
   private readonly flashes = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
   /** Centro vertical del enemigo actual (para apuntar los proyectiles). */
   private enemyY = GROUND_Y - 30
-  private readonly icons: { track: HTMLCanvasElement; nest: HTMLCanvasElement; fossil: HTMLCanvasElement; amber: HTMLCanvasElement; bubbles: HTMLCanvasElement; ammonite: HTMLCanvasElement }
+  private readonly icons: { track: HTMLCanvasElement; nest: HTMLCanvasElement; seaNest: HTMLCanvasElement; fossil: HTMLCanvasElement; amber: HTMLCanvasElement; bubbles: HTMLCanvasElement; ammonite: HTMLCanvasElement }
   /** (L2·8) Haz de linterna de los compañeros del líder (horneado la primera noche). */
   private beam: HTMLCanvasElement | null = null
   /** Temporizador visual de celebración del equipo (estado de presentación, no de juego). */
@@ -197,7 +197,7 @@ export class Renderer {
   notices = true
 
   constructor() {
-    this.icons = { track: trackIcon(), nest: nestIcon(), fossil: fossilIcon(false), amber: fossilIcon(true), bubbles: bubbleTrailIcon(), ammonite: ammoniteIcon() }
+    this.icons = { track: trackArt(), nest: nestArt(), seaNest: seaNestArt(), fossil: digArt(false), amber: digArt(true), bubbles: seaTrackArt(), ammonite: ammoniteArt() }
   }
 
   /** Eventos de presentación (los vacía main.ts cada frame). */
@@ -484,7 +484,7 @@ export class Renderer {
   private drawExpedition(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const exp = w.expedition
     const e = exp.event
-    this.field.drawClues(ctx, exp.clues, w.time)
+    this.field.drawClues(ctx, exp.clues, w.time, exp.biome === 'coral_lagoon')
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
     if (exp.hasEvent && e.kind === 'encounter') for (let k = exp.waitingCount; k >= 1; k--) this.drawWaiting(ctx, w, k)
     if (exp.twinStanding) this.drawTwin(ctx, w, e)
@@ -872,9 +872,9 @@ export class Renderer {
     const lagoon = w.expedition.biome === 'coral_lagoon'
     const icon = e.kind === 'track'
       ? (lagoon ? this.icons.bubbles : this.icons.track)
-      : e.kind === 'nest' ? this.icons.nest : e.amber ? this.icons.amber : lagoon ? this.icons.ammonite : this.icons.fossil
+      : e.kind === 'nest' ? (lagoon ? this.icons.seaNest : this.icons.nest) : e.amber ? this.icons.amber : lagoon ? this.icons.ammonite : this.icons.fossil
     const top = GROUND_Y - icon.height + 3
-    ctx.drawImage(icon, Math.round(e.x - icon.width / 2), top)
+    ctx.drawImage(this.light.of(icon), Math.round(e.x - icon.width / 2), top)
     if (e.amber && Math.floor(w.time * 3) % 2 === 0) px(ctx, Math.round(e.x + 2), top + 4, '#fef3c7')
     if (e.active) bar(ctx, e.x - 18, top - 8, 36, e.progress, '#fbbf24')
   }
@@ -1303,72 +1303,6 @@ function leaderMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   px(ctx, x, y, '#f59e0b')
 }
 
-// ---------------------------------------------------------------- iconos del camino (horneados)
-
-function baked(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
-  const c = createCanvas(w, h)
-  draw(ctx2d(c))
-  toonPass(c, 'mid')
-  const out = createCanvas(w * 2, h * 2)
-  const o = ctx2d(out)
-  o.drawImage(c, 0, 0, w * 2, h * 2)
-  return out
-}
-
-function trackIcon(): HTMLCanvasElement {
-  return baked(18, 8, (ctx) => {
-    oval(ctx, 9, 5, 8, 2, '#5b3a1e')
-    for (const [x, y] of [[4, 4], [11, 5]] as const) {
-      ooval(ctx, x + 1, y + 1, 1, 1, '#3f2a16')
-      fill(ctx, x - 1, y - 2, 1, 2, '#3f2a16')
-      fill(ctx, x + 1, y - 3, 1, 2, '#3f2a16')
-      fill(ctx, x + 3, y - 2, 1, 2, '#3f2a16')
-    }
-  })
-}
-
-function nestIcon(): HTMLCanvasElement {
-  return baked(18, 10, (ctx) => {
-    ooval(ctx, 9, 7, 8, 2, '#a16207')
-    for (let x = 2; x < 17; x += 3) px(ctx, x, 6, '#713f12')
-    ooval(ctx, 6, 5, 2, 3, '#f5efe0')
-    ooval(ctx, 11, 5, 2, 3, '#e7e5e4')
-    px(ctx, 5, 3, '#ffffff')
-  })
-}
-
-function fossilIcon(amber: boolean): HTMLCanvasElement {
-  return baked(20, 12, (ctx) => {
-    ooval(ctx, 10, 8, 9, 4, '#a8a29e')
-    oval(ctx, 8, 6, 5, 2, '#d6d3d1')
-    if (amber) {
-      ooval(ctx, 10, 7, 4, 3, '#f59e0b')
-      px(ctx, 9, 6, '#fef3c7')
-      px(ctx, 11, 8, '#92400e')
-    } else {
-      ostroke(ctx, 5, 8, 15, 7, 1, '#f5efe0')
-      orect(ctx, 4, 7, 2, 2, '#f5efe0')
-      orect(ctx, 15, 6, 2, 2, '#f5efe0')
-    }
-  })
-}
-
-/** (L2·21) Destello de curiosidad: rombo suave verde menta con centro claro. */
-function curiousGlint(): HTMLCanvasElement {
-  const c = createCanvas(16, 16)
-  const g = ctx2d(c)
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const d = Math.abs(x - 7.5) + Math.abs(y - 7.5)
-      if (d > 7.5) continue
-      if (d < 2.5) px(g, x, y, '#f0fdf4')
-      else if (d < 5) px(g, x, y, '#a7f3d0')
-      else if ((x + y) % 2 === 0) px(g, x, y, '#34d399')
-    }
-  }
-  return c
-}
-
 /** (L2·16) Insignia del Favorito: estrella dorada de 7x7 con contorno. */
 function favBadge(): HTMLCanvasElement {
   const c = createCanvas(9, 9)
@@ -1384,29 +1318,9 @@ function favBadge(): HTMLCanvasElement {
   return c
 }
 
-function bubbleTrailIcon(): HTMLCanvasElement {
-  return baked(18, 14, (ctx) => {
-    oval(ctx, 9, 12, 8, 1, '#c2a46b')
-    for (const [x, y, r] of [[3, 10, 1], [7, 8, 2], [11, 5, 1], [14, 3, 2]] as const) {
-      ooval(ctx, x, y, r, r, '#bae6fd', Infinity, '#0c4a6e')
-      px(ctx, x - (r > 1 ? 1 : 0), y - (r > 1 ? 1 : 0), '#ffffff')
-    }
-  })
-}
-
 /** Escala del dibujo según la etapa de crecimiento. */
 function growth(stage: GrowthStage, frameHeight: number): number {
   return stage === 'hatchling' ? GROWTH.hatchlingScale : stage === 'juvenile' ? GROWTH.juvenileScale : stage === 'alpha' ? Math.min(GROWTH.alphaScale, MAX_DINO_H / frameHeight) : 1
-}
-
-function ammoniteIcon(): HTMLCanvasElement {
-  return baked(20, 12, (ctx) => {
-    ooval(ctx, 10, 9, 9, 3, '#a8a29e')
-    ooval(ctx, 10, 6, 5, 5, '#e7c9a0')
-    ooval(ctx, 10, 6, 3, 3, '#d4a373')
-    ooval(ctx, 10, 6, 1, 1, '#b07d4f')
-    for (const [x, y] of [[6, 4], [8, 2], [12, 2], [14, 5], [13, 9]] as const) px(ctx, x, y, '#8a5a35')
-  })
 }
 
 /**

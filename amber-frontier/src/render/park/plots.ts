@@ -2,6 +2,7 @@ import { AMPHIBIAN, DISTRICTS, GAME_HEIGHT, GROUND_Y } from '../../game/config'
 import { paintLantern } from '../DecorArt'
 import { motion } from '../Motion'
 import { POOL_Y, poolArt } from '../PoolArt'
+import { PINE, post } from '../art/build'
 import { Painter, ramp } from '../art/Painter'
 import { gradeLit, gradePhase } from '../backgrounds/biomeKit'
 import { domeLampArt, festoon } from '../SanctuaryArt'
@@ -65,7 +66,10 @@ function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   out.still(wall, 1)
   if (s.festival) {
     const flags = new Painter(w, GAME_HEIGHT)
-    festoon(flags, 0, w, FEET - 19, s.festival, w / Math.max(1, Math.round(w / 52)), 6)
+    // Colgadas de postes, por encima de las cabezas del público.
+    const span = w / Math.max(1, Math.round(w / 52))
+    for (let x = 0; x <= w; x += span) post(flags, Math.round(x), FEET - 33, FEET - 6, 1.6, PINE)
+    festoon(flags, 0, w, FEET - 33, s.festival, span, 6)
     gradePhase(flags, phase, 0.7)
     out.still(flags, 1)
   }

@@ -329,7 +329,7 @@ export class SafariRenderer {
       const k = Math.round(1 + Math.sin(w.time * 2.6))
       for (let x = a; x < b; x += GARLAND_W) {
         const cut = Math.min(GARLAND_W, b - x)
-        if (x0 + x < ctx.canvas.width && x0 + x + cut > 0) ctx.drawImage(sanct.garland(w.festival, k, this.phase), 0, 0, cut, 30, Math.round(x0 + x), 72, cut, 30)
+        if (x0 + x < ctx.canvas.width && x0 + x + cut > 0) ctx.drawImage(sanct.garland(w.festival, k, this.phase), 0, 0, cut, 30, Math.round(x0 + x), 58, cut, 30)
       }
     }
     if (env === 'lab') this.pods(ctx, w, x0 + SAFARI.labStops[0])

@@ -293,13 +293,13 @@ export class SafariSystem {
             m.x = this.roverX - 50 + i * 18
             m.target = two && i >= 2 ? 1 : 0
             // (F5·38) El Guardabosques vigila desde fuera del grupo, del lado del Rover; (L4·11) detrás, la Bio-Ingeniera.
-            const rear = m.id === 'ranger' ? 58 : m.id === 'engineer' ? 90 : 0
+            const rear = m.id === 'ranger' ? SAFARI.gap * 2 : m.id === 'engineer' ? SAFARI.gap * 3 : 0
             if (rear) m.target = 0
             const d = this.dinos[m.target]
             const j = two ? i % 2 : i
             const away = !two && !rear && j >= 2 ? -1 : 1
             // Se quedan del lado del Rover: el animal los mira de frente.
-            m.goalX = d ? d.x - d.side * away * (halfOf(d) + 14 + (rear || (j % 2) * 26)) : m.x
+            m.goalX = d ? d.x - d.side * away * (halfOf(d) + 14 + (rear || (j % 2) * SAFARI.gap)) : m.x
             m.walking = true
             m.working = false
           })

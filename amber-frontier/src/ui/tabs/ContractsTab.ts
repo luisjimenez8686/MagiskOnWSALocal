@@ -10,6 +10,7 @@ import { iconImg } from '../../render/IconArt'
 import { formatNumber } from '../../game/format'
 import { FOSSILS_PER_EGG } from '../../game/GameWorld'
 import { bar, button, el, section, setDisabled, setLabel, setText } from '../dom'
+import { doctorPortraitUrl, portraitImg } from '../portraits'
 import type { TabRender } from '../types'
 
 function clock(ms: number): string {
@@ -101,7 +102,8 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
   const resReward = el('div', 'tb-small tb-muted')
   resBody.append(resStep, resTitle, resText, resProg, resBar.root, resReward)
   const resBtn = button(t('ui.research.claim'), () => world.claimResearch(), 'scroll')
-  resCard.append(resBody, resBtn)
+  const resFace = portraitImg(doctorPortraitUrl())
+  resCard.append(resFace, resBody, resBtn)
   const resDone = el('div', 'tb-small tb-strong', t('ui.research.done'))
   res.append(resLock, resCard, resDone)
   root.append(res)
@@ -250,6 +252,7 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
         setText(resProg, `${formatNumber(v.value)} / ${formatNumber(v.target)}`)
         resBar.set(v.value / v.target)
         resCard.classList.toggle('done', v.ready)
+        resFace.src = doctorPortraitUrl(v.ready)
         setDisabled(resBtn, !v.ready)
       }
     }

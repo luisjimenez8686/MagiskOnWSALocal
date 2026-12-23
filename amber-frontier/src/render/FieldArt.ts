@@ -3,66 +3,49 @@ import type { ClueKind, ClueSpot, ExpeditionState } from '../game/ExpeditionSyst
 import type { ParkSystem, VisitorProfile } from '../game/ParkSystem'
 import type { WorldEvent } from '../game/sanctuary/WorldEventSystem'
 import type { SpeciesId } from '../game/speciesCatalog'
-import { toonPass } from './backgrounds/toonPass'
+import { PROFILE_WALKERS, STAND, WALK_H, WALK_W, WALKERS, walkerStrip } from './park/walkers'
+import type { SceneLight } from './SceneLight'
 import { dinoSheets } from './sprites/HdDinosaurs'
-import { fill, ooval, orect, ostroke, otri, oval } from './sprites/hdDraw'
+import { fill } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
+import { clueArt, digSign, radarArt, reactionArt } from './TrailArt'
 import { droneArt, rovArt } from './vehicles/SmallArt'
 
 /** Pie de los visitantes con perfil (misma línea que el público de fondo). */
 const VISITOR_FEET = GROUND_Y - 22
-/** Paseantes de ambiente: uno de cada `every` px, en el `share` % de los sitios. */
-const STROLL = { every: 62, share: 78 } as const
-const STROLLERS = [
-  ['#ef4444', '#1f3a5f', 'kid'], ['#facc15', '#374151', 'hat'], ['#22c55e', '#4b3621', 'camera'], ['#f97316', '#1e293b', 'kid'], ['#60a5fa', '#3f3f46', 'hat'],
-  ['#a78bfa', '#1e3a8a', 'camera'], ['#fb7185', '#57534e', 'kid'], ['#e2e8f0', '#7c2d12', 'hat'], ['#14b8a6', '#312e81', 'camera'],
-] as const
+/** Paseantes de ambiente: uno de cada `every` px, en el `share` % de los sitios; `step` = px por fase del paso. */
+const STROLL = { every: 62, share: 78, step: 2.4 } as const
 /** El radar queda a la izquierda de la columna de avisos (232 px + márgenes). */
 const RADAR_RIGHT = 280
 
 /**
- * Arte de las mejoras de la Fase 1, horneado una vez: pistas del suelo, radar de rarezas con la
- * silueta revelada, dron perdido, convoy, Excavación Relámpago, visitantes con perfil y sus iconos
- * de reacción. Por frame solo hay drawImage/fillRect con posiciones leídas del estado.
+ * Hallazgos del camino, radar de rarezas con la silueta revelada, dron perdido, Excavación Relámpago y la gente que
+ * pasea por el parque con sus reacciones. Se hornea lo que asoma; por frame solo hay drawImage/fillRect.
  */
 export class FieldArt {
-  private readonly clues: Readonly<Record<ClueKind, HTMLCanvasElement>>
-  private readonly drone: readonly [HTMLCanvasElement, HTMLCanvasElement]
-  private readonly rov: readonly [HTMLCanvasElement, HTMLCanvasElement]
-  private readonly pick: HTMLCanvasElement
-  private readonly dish: HTMLCanvasElement
-  private readonly people: Readonly<Record<VisitorProfile, readonly [HTMLCanvasElement, HTMLCanvasElement]>>
-  private readonly reactions: Readonly<Record<VisitorProfile, HTMLCanvasElement>>
-  /** Paseantes de ambiente: solo se dibujan, no dan propinas. */
-  private readonly strollers: readonly (readonly [HTMLCanvasElement, HTMLCanvasElement])[]
+  private readonly clues: Partial<Record<ClueKind, HTMLCanvasElement>>[] = [{}, {}]
+  private readonly drone: readonly [HTMLCanvasElement, HTMLCanvasElement] = [droneArt(0, '#fbbf24', true), droneArt(1, '#fbbf24', true)]
+  private readonly rov: readonly [HTMLCanvasElement, HTMLCanvasElement] = [rovArt(0), rovArt(1)]
+  private readonly pick: HTMLCanvasElement = digSign()
+  private readonly dish: HTMLCanvasElement = radarArt()
+  private readonly walkers: HTMLCanvasElement[] = []
+  private readonly reactions: Partial<Record<VisitorProfile, HTMLCanvasElement>> = {}
   /** Siluetas negras horneadas la primera vez que el radar revela cada especie. */
   private readonly silhouettes = new Map<SpeciesId, HTMLCanvasElement>()
 
-  constructor() {
-    this.clues = { mud: baked(16, 8, mudPrint), branch: baked(16, 9, brokenBranch), nest: baked(16, 8, emptyNest), scale: baked(12, 9, shedScale) }
-    this.drone = [droneArt(0, '#fbbf24', true), droneArt(1, '#fbbf24', true)]
-    this.rov = [rovArt(0), rovArt(1)]
-    this.pick = baked(10, 10, pickArt)
-    this.dish = baked(14, 14, dishArt)
-    this.people = {
-      family: [personArt('#f472b6', '#1e3a8a', 0, 'kid'), personArt('#f472b6', '#1e3a8a', 1, 'kid')],
-      photographer: [personArt('#0ea5e9', '#44403c', 0, 'camera'), personArt('#0ea5e9', '#44403c', 1, 'camera')],
-      scientist: [personArt('#f8fafc', '#475569', 0, 'coat'), personArt('#f8fafc', '#475569', 1, 'coat')],
-      vip: [personArt('#7c3aed', '#1f2937', 0, 'hat'), personArt('#7c3aed', '#1f2937', 1, 'hat')],
-    }
-    this.strollers = STROLLERS.map(([top, legs, kind]) => [personArt(top, legs, 0, kind), personArt(top, legs, 1, kind)])
-    this.reactions = { family: icon(heart), photographer: icon(flash), scientist: icon(note), vip: icon(star) }
-  }
+  constructor(private readonly light: SceneLight) {}
 
   // ---------------------------------------------------------------- expedición
 
-  drawClues(ctx: CanvasRenderingContext2D, clues: readonly ClueSpot[], time: number): void {
+  drawClues(ctx: CanvasRenderingContext2D, clues: readonly ClueSpot[], time: number, wet: boolean): void {
+    const set = this.clues[wet ? 1 : 0]
+    if (!set) return
     for (const c of clues) {
       if (!c.active) continue
-      const img = this.clues[c.kind]
+      const img = this.light.of(set[c.kind] ??= clueArt(c.kind, wet))
       const x = Math.round(c.x - img.width / 2)
-      ctx.drawImage(img, x, GROUND_Y - img.height + 4)
+      ctx.drawImage(img, x, GROUND_Y - img.height + 6)
       // Destello intermitente: se puede hacer clic.
       if (Math.floor(time * 2 + c.x * 0.05) % 3 === 0) {
         px(ctx, x + img.width - 2, GROUND_Y - img.height, '#fef9c3')
@@ -149,45 +132,42 @@ export class FieldArt {
       const go = Math.min(1, half / 0.72)
       const dir = t < 0.5 ? 1 : -1
       const x = Math.round(k * STROLL.every + (r >>> 3) % 50 + dir * (go * 2 - 1) * reach)
-      const frames = this.strollers[(r >>> 5) % this.strollers.length] ?? this.people.family
-      const img = frames[go < 1 && Math.floor(time * 4 + k) % 2 === 0 ? 1 : 0]
-      const top = VISITOR_FEET - img.height
-      if (dir === 1) ctx.drawImage(img, x, top)
-      else {
-        ctx.save()
-        ctx.translate(x + img.width, top)
-        ctx.scale(-1, 1)
-        ctx.drawImage(img, 0, 0)
-        ctx.restore()
-      }
+      // El paso sale de lo andado; quieto mientras mira.
+      const f = go < 1 ? Math.floor((go * 2 * reach) / STROLL.step) & 3 : STAND
+      this.walker(ctx, (r >>> 5) % WALKERS, f, x, dir)
     }
+  }
+
+  /** Un paseante: `x` es su eje; las tiras miran a la derecha. */
+  private walker(ctx: CanvasRenderingContext2D, i: number, f: number, x: number, dir: 1 | -1): void {
+    const img = this.light.of(this.walkers[i] ??= walkerStrip(i))
+    const top = VISITOR_FEET - WALK_H + 2
+    const left = Math.round(x) - WALK_W / 2
+    if (dir === 1) {
+      ctx.drawImage(img, f * WALK_W, 0, WALK_W, WALK_H, left, top, WALK_W, WALK_H)
+      return
+    }
+    ctx.save()
+    ctx.translate(left + WALK_W, top)
+    ctx.scale(-1, 1)
+    ctx.drawImage(img, f * WALK_W, 0, WALK_W, WALK_H, 0, 0, WALK_W, WALK_H)
+    ctx.restore()
   }
 
   drawVisitors(ctx: CanvasRenderingContext2D, park: ParkSystem): void {
-    for (const v of park.visitors) {
-      if (!v.active) continue
-      const frames = this.people[v.profile]
-      const moving = v.react <= 0
-      const img = frames[moving && Math.floor(v.phase * 4) % 2 === 0 ? 1 : 0]
-      const x = Math.round(v.x - img.width / 2)
-      const top = VISITOR_FEET - img.height
-      if (v.dir === 1) ctx.drawImage(img, x, top)
-      else {
-        ctx.save()
-        ctx.translate(x + img.width, top)
-        ctx.scale(-1, 1)
-        ctx.drawImage(img, 0, 0)
-        ctx.restore()
-      }
+    for (let i = 0; i < park.visitors.length; i++) {
+      const v = park.visitors[i]
+      if (!v?.active) continue
+      const set = PROFILE_WALKERS[v.profile]
+      this.walker(ctx, set[i % set.length] ?? set[0], v.react > 0 ? STAND : Math.floor((v.x * v.dir) / STROLL.step) & 3, v.x, v.dir)
       if (v.react > 0) {
-        const r = this.reactions[v.profile]
-        ctx.drawImage(r, Math.round(v.x - r.width / 2), top - r.height - 1 - Math.round((2.2 - v.react) * 3))
+        const r = (this.reactions[v.profile] ??= reactionArt(v.profile))
+        ctx.drawImage(r, Math.round(v.x - r.width / 2), VISITOR_FEET - 20 - r.height - Math.round((2.2 - v.react) * 3))
       }
     }
   }
 
-  /** Cría: el mismo sprite a escala reducida (drawImage con destino escalado, sin asignar). */
-  /** Como drawScaled pero con escala vertical propia (dormir acurrucado). */
+  /** Lámina a escala con su propia altura (dormir acurrucado). */
   static drawScaledXY(ctx: CanvasRenderingContext2D, src: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: number, cx: number, bottom: number, kx: number, ky: number, flip: boolean): void {
     const w = Math.round(sw * kx)
     const h = Math.round(sh * ky)
@@ -219,121 +199,4 @@ export class FieldArt {
     ctx.drawImage(src, sx, sy, sw, sh, 0, 0, w, h)
     ctx.restore()
   }
-}
-
-// ---------------------------------------------------------------- horneado
-
-function baked(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
-  const c = createCanvas(w, h)
-  draw(ctx2d(c))
-  toonPass(c, 'mid')
-  const out = createCanvas(w * 2, h * 2)
-  ctx2d(out).drawImage(c, 0, 0, w * 2, h * 2)
-  return out
-}
-
-function icon(draw: (ctx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
-  const c = createCanvas(9, 9)
-  draw(ctx2d(c))
-  return c
-}
-
-function mudPrint(ctx: CanvasRenderingContext2D): void {
-  oval(ctx, 8, 5, 7, 2, '#4a3220')
-  ooval(ctx, 8, 5, 2, 1, '#2d1d12')
-  fill(ctx, 4, 2, 1, 3, '#2d1d12')
-  fill(ctx, 8, 1, 1, 3, '#2d1d12')
-  fill(ctx, 12, 2, 1, 3, '#2d1d12')
-  px(ctx, 6, 6, '#7dd3fc')
-}
-
-function brokenBranch(ctx: CanvasRenderingContext2D): void {
-  ostroke(ctx, 1, 7, 8, 5, 1, '#8b5a2b')
-  ostroke(ctx, 9, 4, 15, 2, 1, '#8b5a2b')
-  otri(ctx, 7, 4, 10, 3, 9, 6, '#d6a86a')
-  oval(ctx, 13, 6, 2, 1, '#4d7c0f')
-  px(ctx, 3, 5, '#65a30d')
-}
-
-function emptyNest(ctx: CanvasRenderingContext2D): void {
-  ooval(ctx, 8, 5, 7, 2, '#a16207')
-  oval(ctx, 8, 4, 4, 1, '#3f2a16')
-  for (let x = 2; x < 15; x += 3) px(ctx, x, 6, '#713f12')
-  px(ctx, 12, 3, '#f5efe0')
-  px(ctx, 13, 4, '#e7e5e4')
-}
-
-function shedScale(ctx: CanvasRenderingContext2D): void {
-  ooval(ctx, 6, 5, 4, 3, '#4ade80', Infinity, '#14532d')
-  oval(ctx, 5, 4, 2, 1, '#bbf7d0')
-  px(ctx, 8, 6, '#166534')
-}
-
-function pickArt(ctx: CanvasRenderingContext2D): void {
-  ostroke(ctx, 2, 8, 7, 3, 1, '#8b5a2b')
-  otri(ctx, 4, 2, 9, 2, 7, 5, '#cbd5e1')
-  px(ctx, 8, 7, '#fbbf24')
-  px(ctx, 1, 3, '#fbbf24')
-}
-
-function dishArt(ctx: CanvasRenderingContext2D): void {
-  ooval(ctx, 7, 7, 6, 6, '#14532d', Infinity, '#052e16')
-  oval(ctx, 7, 7, 4, 4, '#166534')
-  oval(ctx, 7, 7, 1, 1, '#86efac')
-}
-
-function personArt(shirt: string, pants: string, f: number, extra: 'kid' | 'camera' | 'coat' | 'hat'): HTMLCanvasElement {
-  const w = extra === 'kid' ? 15 : 10
-  const c = createCanvas(w, 17)
-  const ctx = ctx2d(c)
-  const skin = extra === 'hat' ? '#f1c27d' : extra === 'coat' ? '#c68642' : '#ffdbac'
-  ooval(ctx, 4, 4, 2, 2, skin)
-  orect(ctx, 2, 7, 5, 5, shirt)
-  orect(ctx, 2 + (f === 1 ? -1 : 0), 12, 2, 4, pants)
-  orect(ctx, 5 + (f === 1 ? 1 : 0), 12, 2, 4, pants)
-  if (extra === 'camera') {
-    orect(ctx, 6, 8, 3, 2, '#27272a')
-    px(ctx, 8, 8, '#93c5fd')
-  } else if (extra === 'coat') {
-    fill(ctx, 4, 8, 1, 4, '#cbd5e1')
-    px(ctx, 3, 3, '#0f172a')
-    px(ctx, 5, 3, '#0f172a')
-  } else if (extra === 'hat') {
-    fill(ctx, 1, 1, 7, 1, '#1f2937')
-    fill(ctx, 2, 0, 5, 1, '#1f2937')
-    px(ctx, 4, 9, '#fbbf24')
-  } else {
-    // Niño de la mano.
-    ooval(ctx, 11, 8, 2, 2, '#ffdbac')
-    orect(ctx, 9, 10, 4, 4, '#facc15')
-    orect(ctx, 9 + (f === 1 ? 1 : 0), 14, 1, 2, '#1e3a8a')
-    orect(ctx, 12 - (f === 1 ? 1 : 0), 14, 1, 2, '#1e3a8a')
-    px(ctx, 8, 11, '#ffdbac')
-  }
-  return c
-}
-
-function heart(ctx: CanvasRenderingContext2D): void {
-  ooval(ctx, 3, 3, 2, 2, '#f43f5e')
-  ooval(ctx, 6, 3, 2, 2, '#f43f5e')
-  otri(ctx, 1, 4, 8, 4, 4, 8, '#f43f5e')
-  px(ctx, 2, 2, '#fecdd3')
-}
-
-function flash(ctx: CanvasRenderingContext2D): void {
-  orect(ctx, 1, 3, 7, 5, '#27272a')
-  ooval(ctx, 4, 5, 1, 1, '#93c5fd')
-  fill(ctx, 2, 1, 3, 2, '#fef08a')
-}
-
-function note(ctx: CanvasRenderingContext2D): void {
-  orect(ctx, 1, 1, 7, 7, '#fef3c7')
-  fill(ctx, 2, 3, 5, 1, '#78716c')
-  fill(ctx, 2, 5, 4, 1, '#78716c')
-}
-
-function star(ctx: CanvasRenderingContext2D): void {
-  otri(ctx, 4, 0, 1, 7, 7, 7, '#facc15')
-  otri(ctx, 1, 3, 8, 3, 4, 8, '#facc15')
-  px(ctx, 4, 3, '#fef9c3')
 }
