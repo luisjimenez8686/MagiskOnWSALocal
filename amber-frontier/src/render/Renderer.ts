@@ -239,7 +239,7 @@ export class Renderer {
       if (!focus) this.night.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
       if (!focus && scenery0 === 'full') this.life.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width, w.lowPower)
       if (w.abyss) drawAbyss(ctx, w.time, width)
-      this.terrain.draw(ctx, w.terrain.spots, w.time, phase)
+      this.terrain.draw(ctx, w.terrain.spots, w.expedition.biome, w.time, phase)
       this.drawTraces(ctx, w, width)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery, phase)
       this.drawExpedition(ctx, w)
