@@ -61,13 +61,14 @@ export class DestinationArt {
     return this.last
   }
 
-  /** `x`, `y` = esquina superior izquierda; `a` = opacidad. Con `still` (ahorro de batería) queda congelado. */
-  draw(ctx: CanvasRenderingContext2D, kind: DestinationKind, biome: PlayableBiomeId, explored: boolean, phase: DayPhase, x: number, y: number, a: number, time: number, still: boolean): void {
+  /** `x`, `y` = esquina superior izquierda; `a` = opacidad. Con `still` (ahorro de batería) queda congelado. Devuelve si había dibujo. */
+  draw(ctx: CanvasRenderingContext2D, kind: DestinationKind, biome: PlayableBiomeId, explored: boolean, phase: DayPhase, x: number, y: number, a: number, time: number, still: boolean): boolean {
     const d = this.get(kind, biome, explored, phase)
-    if (!d) return
+    if (!d) return false
     ctx.translate(x, y)
     drawDestinationArt(ctx, d, a, still ? STILL_AT : time, biome === 'coral_lagoon' ? 0.6 : 1)
     ctx.translate(-x, -y)
+    return true
   }
 }
 

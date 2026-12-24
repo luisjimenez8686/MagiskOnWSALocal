@@ -2362,6 +2362,303 @@ section('Fase 7: distritos, guardería, clínica, niveles 7–8, inspectores, en
   check('la partida con todo se abre igual', back !== null && broken(back).length === 0 && back.park.level === 8 && back.park.nursery === true, back ? broken(back).slice(0, 3).join() : 'null')
 }
 
+// ---------------------------------------------------------------- Cuarta lista · Fase 8
+section('Fase 8: I+D, Barco de Suministros, subvenciones, Simulacro, Sin Fin, retos, reciclaje, hitos, Visitantes y retorno')
+{
+  const { TECH_IDS, TECH_TREE, TECH_BRANCHES, techCost, parseTech, TECH, BARTER, RAID, RETO, RECYCLE, BUDGET, GRANTS, GRANT_IDS, WEEKLY_MODS, BIOME_IDS, SPECIES_IDS, SPECIES, FIELD_SUPPLIES } = m
+  const world = (ids = [], seed = 41) => {
+    const w = newWorld(seed)
+    w.skipOnboarding()
+    w.settings = { ...w.settings, parkView: 'classic', peaceful: true }
+    for (const id of ids) for (let i = 0; i < 2; i++) w.park.addDino(id, false)
+    w.update(0.05, NOW)
+    return w
+  }
+  const rich = (w) => {
+    w.funds = 1e9
+    w.resources.wood = w.resources.stone = w.resources.rations = 1e5
+    w.contracts.state.fossils = w.contracts.state.medals = w.lab.state.pureAmber = 5000
+    return w
+  }
+  const openAll = (w) => {
+    const s = w.expedition.state
+    s.riftOpen = s.permianOpen = true
+    s.completed.fern_valley = 400
+    w.update(0.05, NOW)
+    return w
+  }
+  const goods = (w) => ({ funds: w.funds, wood: w.resources.wood, stone: w.resources.stone, rations: w.resources.rations, fossils: w.contracts.state.fossils, amber: w.lab.state.pureAmber, ...w.supplies })
+  const reopen = (w) => {
+    const g = parseSaveText(saveText(w))
+    const v = newWorld(5)
+    v.load(g, NOW)
+    return v
+  }
+
+  // 71. Centro de I+D.
+  check('(71) 15 tecnologías en 3 ramas de 5, sin repetir', TECH_IDS.length === 15 && new Set(TECH_IDS).size === 15 && TECH_BRANCHES.length === 3 && TECH_BRANCHES.every((b) => TECH_TREE[b].length === 5))
+  check('(71) cada escalón cuesta más que el anterior', TECH_BRANCHES.every((b) => TECH_TREE[b].every((id, i) => i === 0 || Object.entries(techCost(id)).every(([k, v]) => v > techCost(TECH_TREE[b][i - 1])[k]))))
+  const t1 = world(['triceratops'])
+  t1.funds = t1.resources.wood = t1.resources.stone = 0
+  check('(71) sin fondos no se investiga, y sin la anterior tampoco', t1.buyTech('solar') === 'funds' && t1.buyTech('feeders') === 'locked')
+  rich(t1)
+  const base = { food: t1.park.foodUse, cap: t1.park.supplyCap, q: t1.incubator.queueMax, rat: t1.rationCap }
+  const cost = techCost('solar')
+  const had = goods(t1)
+  check('(71) se paga con fondos, fósiles, madera y piedra, una sola vez', t1.buyTech('solar') === 'ok' && t1.funds === had.funds - cost.funds && t1.contracts.state.fossils === had.fossils - cost.fossils && t1.resources.wood === had.wood - cost.wood && t1.resources.stone === had.stone - cost.stone && t1.buyTech('solar') === 'max')
+  check('(71) los Paneles Solares gastan un 30 % menos', near4(t1.park.powerUse, 1 - TECH.solar) && TECH.solar === 0.3)
+  for (const b of TECH_BRANCHES) for (const id of TECH_TREE[b]) if (id !== 'solar') check(`(71) ${id} se investiga en orden`, t1.buyTech(id) === 'ok')
+  check('(71) Drones: +20 % de tope; Cápsulas: +2 huecos; Depósito: más raciones', near4(t1.park.supplyCap, base.cap * 1.2) && t1.incubator.queueMax === base.q + 2 && t1.rationCap === base.rat + TECH.depot && t1.park.foodUse < base.food)
+  check('(71) el edificio aparece en el Parque', t1.park.plots().some((p) => p.kind === 'rnd') && t1.techMask === 2 ** 15 - 1)
+  check('(71) la lista guardada se limpia: huecos, repetidas y basura', parseTech(['feeders', 'cryo', 'cryo', 'thermal', 'x', null, 3]).join() === 'cryo,thermal' && parseTech('x').length === 0 && parseTech(null).length === 0)
+  check('(71) y al abrir la partida sigue todo puesto', reopen(t1).techMask === t1.techMask && near4(reopen(t1).park.powerUse, 1 - TECH.solar))
+
+  // 72. Barco de Suministros.
+  const key = (o) => JSON.stringify(o)
+  let same = true, good = true, arbitrage = 0
+  const seen = new Set()
+  for (let block = 0; block < 600; block++) for (const park of [1, 4, 8]) {
+    const a = m.offersFor(block, park, 5000)
+    if (key(a) !== key(m.offersFor(block, park, 5000))) same = false
+    if (a.length !== BARTER.slots || a.some((o) => o.give.good === o.get.good || !(o.give.n > 0) || !(o.get.n > 0) || !Number.isInteger(o.give.n) || !Number.isInteger(o.get.n))) good = false
+    for (const o of a) seen.add(`${o.give.good}>${o.get.good}`)
+  }
+  check('(72) mismos 3 trueques para el mismo bloque, siempre enteros y entre cosas distintas', same && good)
+  check('(72) salen los del enunciado: madera por piedra, fósiles por ámbar, fondos por insumos', ['wood>stone', 'fossils>amber', 'funds>lure', 'funds>darts'].every((x) => seen.has(x)), [...seen].join())
+  // Ir y volver con el mejor cambio posible nunca da ganancia.
+  for (const park of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const best = {}
+    for (let block = 0; block < 400; block++) for (const o of m.offersFor(block, park, 5000)) best[`${o.give.good}>${o.get.good}`] = o.get.n / o.give.n
+    for (const [a, b] of [['wood', 'stone'], ['fossils', 'amber']]) if (best[`${a}>${b}`] * best[`${b}>${a}`] >= 1) arbitrage++
+  }
+  check('(72) ida y vuelta no regala nada', arbitrage === 0, String(arbitrage))
+  const b1 = rich(world(['triceratops']))
+  b1.works.barter.lastSeen = 0
+  b1.works.barter.block = -1
+  for (let i = 0; i < 25; i++) b1.update(0.05, NOW)
+  check('(72) el barco atraca con el reloj', b1.works.barter.block === Math.floor(NOW / BARTER.rotateMs) && b1.barterLeft(NOW) > 0 && b1.barterLeft(NOW) <= BARTER.rotateMs)
+  for (const k of Object.keys(b1.supplies)) b1.supplies[k] = 0
+  let exact = true
+  for (let i = 0; i < 3; i++) {
+    const o = b1.barterOffers[i]
+    const x = goods(b1)
+    if (!b1.trade(i)) exact = false
+    const y = goods(b1)
+    if (y[o.give.good] !== x[o.give.good] - o.give.n || y[o.get.good] !== x[o.get.good] + o.get.n) exact = false
+    if (b1.trade(i)) exact = false
+  }
+  check('(72) cada trueque da y quita lo justo, y solo una vez', exact)
+  check('(72) con los tres hechos el barco zarpa', !m.docked(b1.works.barter))
+  check('(72) atrasar el reloj no trae otro barco', !m.tickBarter(b1.works.barter, NOW - 86_400_000, 1, 0) && b1.works.barter.taken === 7)
+  check('(72) dos horas después llega el siguiente', m.tickBarter(b1.works.barter, NOW + BARTER.rotateMs, 1, 0) && b1.works.barter.taken === 0 && m.docked(b1.works.barter))
+  b1.funds = b1.resources.wood = b1.resources.stone = b1.resources.rations = b1.contracts.state.fossils = b1.lab.state.pureAmber = 0
+  check('(72) sin material no hay trato', [0, 1, 2].every((i) => b1.barterBlock(i) === 'short' && !b1.trade(i)))
+  const crateAt = Array.from({ length: 200 }, (_, i) => i).find((n) => m.offersFor(n, 1, 0)[2].get.good === 'lure')
+  Object.assign(b1.works.barter, { block: crateAt, park: 1, income: 0, taken: 0 })
+  rich(b1)
+  b1.supplies.lure = FIELD_SUPPLIES.max
+  check('(72) si no cabe, no se cobra', b1.barterBlock(2) === 'full' && !b1.trade(2) && b1.funds === 1e9)
+
+  // 73. Subvenciones.
+  check('(73) 10 proyectos de 3 etapas con premio propio', GRANT_IDS.length === 10 && GRANT_IDS.every((id) => { const g = m.grantGoals(id); return g[0] < g[1] && g[1] < g[2] }) && new Set(GRANT_IDS.map((id) => JSON.stringify(m.GRANT_PRIZE[id]))).size === 10)
+  check('(73) las metas de censo caben en el catálogo', (() => { const p = m.newGrants().best; m.census(SPECIES_IDS, p); return ['marine', 'feathered', 'permian', 'sky'].every((id) => p[id] >= m.grantGoals(id)[2]) })())
+  const g1 = world(SPECIES_IDS.filter((id) => SPECIES[id].diet === 'swimmer').slice(0, 11))
+  for (let i = 0; i < 25; i++) g1.update(0.05, NOW)
+  check('(73) el Proyecto Mesozoico Marino cuenta los del Oceanario', g1.works.grants.best.marine === 11 && g1.grantsReady >= 1)
+  const pal = GRANT_IDS.filter((id) => 'palette' in m.GRANT_PRIZE[id])[0]
+  g1.works.grants.best[pal] = 1e9
+  const pn = m.GRANT_PRIZE[pal].palette
+  const shop = m.SHOP_PALETTES_END ?? 12
+  const paid = goods(g1)
+  const before = [g1.claimGrant('marine'), g1.claimGrant('marine'), g1.claimGrant('marine'), g1.claimGrant('marine')]
+  check('(73) se cobran las tres etapas, una vez cada una', before.join() === 'true,true,true,false' && g1.contracts.state.fossils === paid.fossils + GRANTS.fossils.reduce((a, b) => a + b, 0) && g1.funds > paid.funds)
+  for (let i = 0; i < 3; i++) g1.claimGrant(pal)
+  check('(73) la tercera abre su marco o su paleta', m.grantMask(g1.works.grants) === ((1 << GRANT_IDS.indexOf('marine')) | (1 << GRANT_IDS.indexOf(pal))) && m.palettePrize(m.grantMask(g1.works.grants), pn) && !m.palettePrize(0, pn) && shop > 0)
+  const cheat = m.parseGrants({ claimed: { marine: 3, sky: 99, permian: -4 }, best: { marine: 4, sky: 'x' } })
+  check('(73) no vale una etapa sin su meta', cheat.claimed.marine === 1 && cheat.claimed.sky === 0 && cheat.claimed.permian === 0)
+
+  // 74. Simulacro de Contención.
+  const open = () => true
+  let roster = true
+  for (let wk = 0; wk < 300; wk++) {
+    const a = m.rushBosses(wk, open)
+    if (a.length !== 5 || new Set(a).size !== 5 || a.some((id) => SPECIES[id].diet === 'swimmer') || a.join() !== m.rushBosses(wk, open).join() || m.rushBiome(wk, open) === 'coral_lagoon') roster = false
+  }
+  check('(74) 5 Jefes distintos y de tierra cada semana, siempre los mismos esa semana', roster)
+  const plan = m.rushPlan(9, 4000, open)
+  check('(74) cada Jefe es más duro que el anterior', plan.foes.length === 5 && RAID.rushPower.every((v, i) => i === 0 || v > RAID.rushPower[i - 1]))
+  const locked = world()
+  check('(74) y (75) cerrados al empezar', !locked.rushAvailable && !locked.startRush() && !locked.endlessAvailable && !locked.startEndless() && locked.expedition.raid === null)
+  const run = (w, seconds, stop) => { for (let i = 0; i < seconds * 10 && !stop?.(); i++) { w.update(0.1, NOW); w.events.length = 0 } }
+  const soften = (w, hp, atk) => { for (const f of w.expedition.raid.foes) { f.hp = hp; f.atk = atk } w.expedition.restartWave(true) }
+  const r1 = openAll(world(['triceratops']))
+  r1.expedition.state.level.fern_valley = 6
+  r1.expedition.state.stage = 4
+  const where = (s) => JSON.stringify([s.biome, s.level, s.destination, s.stage, s.completed])
+  const home = where(r1.expedition.state)
+  const kept = [r1.contracts.state.medals, r1.contracts.state.fossils]
+  check('(74) se entra desde el Mapa', r1.startRush() && r1.expedition.raid?.kind === 'rush' && r1.expedition.state.destination === 'arena')
+  const during = parseSaveText(saveText(r1))
+  check('(74) guardar a mitad conserva la expedición de siempre, no la Arena', where(during.expedition) === home && broken(during).length === 0)
+  soften(r1, 1e-6, 1e-6)
+  const five = r1.expedition.raid
+  run(r1, 400, () => r1.expedition.raid === null)
+  check('(74) cinco Jefes seguidos y victoria', five.won && five.cleared === 5 && r1.works.raids.wins === 1 && r1.works.raids.best > 0 && r1.works.raids.weekBest === r1.works.raids.best)
+  const sum = (l) => l.reduce((a, b) => a + b, 0)
+  check('(74) paga medallas y fósiles', r1.contracts.state.medals - kept[0] === sum(RAID.rushMedals) && r1.contracts.state.fossils - kept[1] >= sum(RAID.rushFossils), `${r1.contracts.state.medals - kept[0]} ${r1.contracts.state.fossils - kept[1]}`)
+  check('(74) y la expedición sigue donde estaba', r1.expedition.raid === null && where(r1.expedition.state) === home && r1.expedition.squad.healScale === 1)
+  const med = r1.contracts.state.medals
+  r1.startRush()
+  soften(r1, 1e-6, 1e-6)
+  run(r1, 400, () => r1.expedition.raid === null)
+  check('(74) repetir la misma semana solo mejora la marca', r1.contracts.state.medals === med && r1.works.raids.wins === 2)
+  r1.startRush()
+  r1.expedition.squad.hp = r1.expedition.squad.stats.maxHp * 0.5
+  const h0 = r1.expedition.squad.hp
+  const healed = r1.expedition.squad.heal(0.2, 'vet', true)
+  check('(74) dentro de la Arena las curas rinden menos', near4(healed / r1.expedition.squad.stats.maxHp, 0.2 * RAID.rushMedicine) && r1.expedition.squad.hp > h0)
+  soften(r1, 1e6, 1e6)
+  const lost = r1.expedition.raid
+  run(r1, 120, () => r1.expedition.raid === null)
+  check('(74) caer termina el Simulacro sin castigo', !lost.won && r1.expedition.raid === null && r1.works.raids.wins === 2 && where(r1.expedition.state) === home)
+  check('(74) se puede abandonar', r1.startRush() && r1.leaveRaid() && !r1.leaveRaid() && where(r1.expedition.state) === home && r1.expedition.squad.healScale === 1)
+
+  // 75. Expedición Sin Fin.
+  let steeper = true
+  for (let d = 1; d < 300; d++) {
+    const p = (n) => { const f = m.endlessFoe(n); return Math.min(m.enemyHp('trex', 'geothermal_rift', f.level) * f.hp, 1e300) * m.enemyAtk('trex', 'geothermal_rift', f.level) * f.atk }
+    if (!(p(d + 1) > p(d))) steeper = false
+  }
+  check('(75) cada oleada es más dura que la anterior, sin saltos atrás', steeper)
+  check('(75) ámbar cada 5 oleadas, y el doble por mejorar el récord', m.isMark(5) && !m.isMark(6) && m.endlessPay(5, 0, 0) === 2 * m.markAmber(5) && m.endlessPay(5, 0, 5) === m.markAmber(5) && m.endlessPay(5, 5, 5) === 0 && m.endlessPay(10, 0, 5) === m.markAmber(5) + 2 * m.markAmber(10))
+  check('(75) quien vuelve empieza más abajo, si puede con ello', m.endlessStart(0, 1e9) === 1 && m.endlessStart(40, 1e9) === 21 && m.endlessStart(40, 1) === 1)
+  const e1 = openAll(world(['triceratops']))
+  const e0 = e1.lab.state.pureAmber
+  check('(75) se entra a la Sima', e1.startEndless() && e1.expedition.state.destination === 'shaft' && e1.expedition.biome === 'geothermal_rift')
+  const deep = e1.expedition.raid
+  run(e1, 600, () => { e1.expedition.squad.hp = e1.expedition.squad.stats.maxHp; const v = e1.expedition.event; if (v.active) v.hp = Math.min(v.hp, 1); return deep.cleared >= 6 })
+  check('(75) se baja oleada a oleada y se cobra la marca', deep.cleared >= 6 && e1.works.raids.depth === deep.cleared && e1.lab.state.pureAmber - e0 >= m.endlessPay(5, 0, 0), `${deep.cleared} ${e1.works.raids.depth}`)
+  run(e1, 200, () => { if (e1.expedition.raid && e1.expedition.raid.outro <= 0) e1.expedition.squad.hp = Math.min(e1.expedition.squad.hp, 0.01); return e1.expedition.raid === null })
+  check('(75) al caer queda el récord y se vuelve a casa', e1.expedition.raid === null && e1.works.raids.depth >= 6 && reopen(e1).works.raids.depth === e1.works.raids.depth)
+
+  // 76. Retos con código.
+  let codes = 0, wrong = 0
+  const all = new Set()
+  for (const biome of BIOME_IDS) for (let i = 0; i < WEEKLY_MODS.length; i++) for (let j = i + 1; j < WEEKLY_MODS.length; j++) {
+    if (!m.pairFits(WEEKLY_MODS[i], WEEKLY_MODS[j], biome)) continue
+    for (const species of m.retoSpecies(biome)) for (const week of [0, 7, 15]) {
+      const r = { biome, mods: [WEEKLY_MODS[i], WEEKLY_MODS[j]], species, week }
+      const c = m.encodeReto(r)
+      codes++
+      all.add(c)
+      if (c.length !== 4 || JSON.stringify(m.decodeReto(c)) !== JSON.stringify(r)) wrong++
+    }
+  }
+  check('(76) todos los retos posibles van y vuelven en 4 letras', wrong === 0 && all.size === codes && codes > 5000, `${codes} códigos, ${wrong} mal`)
+  let threw = false
+  for (const x of ['', 'RETO-', 'RETO-OOOO', '????', 'ABCDE', '\u{1F995}', 'RETO-10IO', 'a'.repeat(5000)]) try { if (m.decodeReto(x) !== null || m.readReto(x) !== null) threw = true } catch { threw = true }
+  check('(76) un código roto no es un reto', !threw)
+  const c1 = openAll(world(['triceratops']))
+  const reto = c1.randomReto()
+  const code = c1.makeReto(reto.biome, reto.mods, reto.species)
+  check('(76) se crea, se lee dentro de un texto con marca y se compara', code !== null && (() => { const r = c1.importReto(`Prueba mi reto reto-${code.toLowerCase()} · L12 · 3:41, a ver`); return r?.code === code && r.level === 12 && r.time === 221 })() && m.compareMarks({ level: 13, best: 900 }, { level: 12, time: 221 }) === 1 && m.compareMarks({ level: 12, best: 300 }, { level: 12, time: 221 }) === -1 && m.compareMarks({ level: 0, best: 0 }, { level: 12, time: 221 }) === 0)
+  check('(76) se juega en su isla con sus dos modificadores', c1.startReto(code) === 'ok' && c1.retoInPlay && c1.expedition.biome === reto.biome && c1.currentReto.species === reto.species)
+  const cb = reopen(c1)
+  check('(76) sigue en marcha al volver a abrir', cb.works.reto.active === code && cb.currentReto?.biome === reto.biome)
+  const mark = m.markOf(c1.works.reto, code)
+  check('(76) manda el nivel y luego el tiempo', m.noteReto(mark, 5, 90) && !m.noteReto(mark, 5, 95) && m.noteReto(mark, 5, 80) && !m.noteReto(mark, 4, 10) && mark.level === 5 && mark.best === 80)
+  const text = c1.retoShareText(code)
+  check('(76) el texto para compartir lleva el código y se vuelve a leer', m.readReto(text)?.code === code && m.readReto(text)?.level === 5 && m.readReto(text)?.time === 80, text)
+  c1.stopReto()
+  check('(76) y se deja cuando se quiere', c1.currentReto === null && c1.works.reto.active === null && c1.startReto('ZZZZZ') === 'invalid')
+  for (let i = 0; i < 40; i++) m.touchMark(c1.works.reto, m.encodeReto(c1.randomReto()))
+  check('(76) solo se guardan los más recientes', c1.works.reto.marks.length <= RETO.kept)
+
+  // 77. Seguro y reciclaje.
+  const s1 = rich(world(['triceratops']))
+  s1.supplies.lure = 1
+  const sv = m.salvageOf('lure')
+  const w0 = goods(s1)
+  check('(77) desmontar devuelve parte del material y nunca más de lo que costó', s1.salvageSupply('lure') && s1.resources.wood === w0.wood + sv.wood && s1.resources.stone === w0.stone + sv.stone && !s1.salvageSupply('lure') && Object.keys(s1.supplies).every((id) => { const a = m.salvageOf(id), b = m.supplyCost(id); return a.wood <= b.wood && a.stone <= b.stone }))
+  const cap = s1.rationCap
+  s1.resources.rations = cap
+  const w1 = goods(s1)
+  s1.addResources(RECYCLE.batch * 2 + 3, 0, 0, 0, false)
+  check('(77) lo que no cabe se cambia solo por material', s1.resources.rations === cap && s1.resources.wood === w1.wood + 2 * RECYCLE.wood && s1.resources.stone === w1.stone + 2 * RECYCLE.stone && s1.works.recycle.scrap === 3)
+  s1.setInsurance('funds')
+  const f0 = s1.funds
+  s1.addResources(RECYCLE.batch, 0, 0, 0, false)
+  check('(77) o por fondos de emergencia', s1.funds >= f0 + RECYCLE.fundsMin)
+  s1.setInsurance('off')
+  const w2 = goods(s1)
+  s1.addResources(RECYCLE.batch * 3, 0, 0, 0, false)
+  check('(77) o por nada, si se apaga', JSON.stringify(goods(s1)) === JSON.stringify(w2))
+  s1.resources.rations = 25
+  s1.resources.bought = 20
+  check('(77) las raciones compradas no se reciclan', s1.spareRations === 5 && !s1.recycleRations('funds'))
+
+  // 78. Hitos de presupuesto.
+  check('(78) metas crecientes que se turnan las tres mejoras', BUDGET.marks.every((v, i) => i === 0 || v > BUDGET.marks[i - 1]) && ['speed', 'storage', 'queue'].every((p) => m.budgetCount(BUDGET.marks.length, p) === BUDGET.marks.length / 3))
+  check('(78) la barra va de 0 a 1 en cada tramo', m.budgetProgress(0) === 0 && m.budgetProgress(BUDGET.marks[0]) === 0 && m.budgetProgress(1e15) === 1 && m.budgetReached(BUDGET.marks[2]) === 3)
+  const u1 = world(['triceratops'])
+  const q0 = [u1.incubator.queueMax, u1.park.supplyCap]
+  u1.stats.totalFunds !== undefined && (u1.stats.totalFunds = BUDGET.marks[2])
+  u1.totalFunds = BUDGET.marks[2]
+  for (let i = 0; i < 25; i++) u1.update(0.05, NOW)
+  check('(78) +2 % de Rover, +5 % de almacén y +1 huevo, y no se pierden', near4(u1.boons.speed, BUDGET.speed) && near4(u1.park.supplyCap, q0[1] * (1 + BUDGET.storage)) && u1.incubator.queueMax === q0[0] + 1 && reopen(u1).incubator.queueMax === q0[0] + 1)
+
+  // 79. Santuario y Visitantes.
+  const p1 = world(['triceratops', 'trex'])
+  p1.prestige.patents = 500
+  const rep = p1.reputation.score ?? p1.reputation.raw ?? null
+  let ranks = 0
+  while (ranks < 50 && p1.investPatent('visit')) ranks++
+  p1.update(1.1, NOW)
+  check('(79) la 4.ª rama sube reputación, propinas, cría y Safari', ranks > 0 && p1.boons.reputation > 0 && p1.boons.tips > 0 && p1.boons.breed > 0 && p1.boons.safari > 0 && p1.park.tipBonus === p1.boons.tips && p1.park.breedBonus === p1.boons.breed, `${ranks} ${rep}`)
+  check('(79) y se conserva', reopen(p1).endgame.tree.visit === p1.endgame.tree.visit && near4(reopen(p1).boons.tips, p1.boons.tips))
+  check('(79) una partida anterior empieza la rama en 0', (() => { const o = JSON.parse(saveText(p1)); delete o.endgame.tree.visit; delete o.works; const g = parseSaveText(JSON.stringify(o)); return g !== null && g.endgame.tree.visit === 0 && g.works.tech.length === 0 })())
+
+  // 80. Retorno.
+  const o1 = openAll(world(['triceratops', 'velociraptor']))
+  const left = saveText(o1)
+  const saved = parseSaveText(left)
+  const away = (hours) => { const v = newWorld(6); v.load(parseSaveText(left), NOW + hours * 3_600_000); return v }
+  const six = away(6)
+  const rp = six.offlineReport
+  check('(80) el resumen trae bajas, recursos y huevos', rp !== null && rp.defeats > 0 && rp.funds > 0 && rp.wood > 0 && rp.stone > 0 && Number.isInteger(rp.eggs) && Number.isInteger(rp.hatched) && Array.isArray(rp.species) && six.resources.wood >= saved.resources.wood + rp.wood)
+  check('(80) más de 12 h cuentan como 12', away(48).offlineReport.capped && away(48).offlineReport.wood === away(12).offlineReport.wood && !rp.capped)
+  check('(80) un momento fuera no saca el aviso', away(0.005).offlineReport === null)
+
+  // Todo junto: ida y vuelta exacta, basura y Nueva Reserva.
+  const z = openAll(rich(world(['triceratops', 'trex'])))
+  for (const id of ['solar', 'feeders', 'cryo', 'mapping']) z.buyTech(id)
+  for (let i = 0; i < 25; i++) z.update(0.05, NOW)
+  check('el barco comercia en una partida normal', z.trade(0) && z.works.barter.trades === 1)
+  z.works.grants.best.births = 200
+  z.claimGrant('births')
+  z.importReto(`RETO-${code} · L3 · 2:00`)
+  z.works.raids.depth = 33
+  z.works.raids.best = 222
+  const snap = JSON.stringify(z.works)
+  const loaded = parseSaveText(saveText(z))
+  check('la sección «works» va y vuelve igual', loaded !== null && JSON.stringify(loaded.works) === snap && broken(loaded).length === 0)
+  let safe = true
+  for (const junk of [null, 5, 'x', [], { tech: {}, barter: 'x', recycle: [], grants: 4, raids: { depth: -5, best: 'NaN' }, reto: { marks: [null, 3, { code: 'OOOO' }], active: 'ZZZZ' } }, { barter: { block: 1e400, taken: 99, park: 1e9 }, raids: { depth: 1e99 } }]) {
+    const o = JSON.parse(saveText(z))
+    o.works = junk
+    const g = parseSaveText(JSON.stringify(o))
+    if (!g || broken(g).length > 0 || g.works.tech.length !== 0 || g.works.raids.depth < 0 || g.works.barter.taken > 7 || g.works.reto.active !== null || g.funds !== loaded.funds) { safe = false; continue }
+    const v = newWorld(8)
+    v.load(g, NOW)
+    for (let i = 0; i < 50; i++) v.update(0.1, NOW + i * 100)
+    if (broken(v.toSaveData(NOW)).length > 0) safe = false
+  }
+  check('una sección «works» rota no afecta al resto', safe)
+  z.chronicleComplete = true
+  z.startEndless()
+  check('la Nueva Reserva conserva I+D, subvenciones, marcas y retos', z.newReserve() && z.works.tech.length === 4 && z.works.grants.claimed.births >= 1 && z.works.raids.depth === 33 && z.works.reto.marks.length >= 1 && z.expedition.raid === null && z.park.plots().some((p) => p.kind === 'rnd') && near4(z.park.powerUse, 1 - TECH.solar))
+}
+
 // ---------------------------------------------------------------- 8. textos dinámicos
 section('8. Textos con clave numérica o de catálogo (5 idiomas)')
 {

@@ -2663,7 +2663,7 @@ export const fr: Dictionary = {
   "toast.grantReward": "+{f} fonds · +{o} fossiles · +{m} médailles · +{a} ambre",
   "toast.grantPalette": "Nouvelle palette dans la garde-robe",
   "ui.rush.title": "Exercice de confinement",
-  "ui.rush.hint": "Cinq Boss Apex d'affilée, sans soin complet entre les manches. Ils changent chaque lundi.",
+  "ui.rush.hint": "Cinq Boss Apex d'affilée. Entre les manches, tu récupères {h} % de vie et les soins n'agissent qu'à {m} %. Ils changent chaque lundi.",
   "ui.rush.lock": "S'ouvre après {n} expéditions terminées et plusieurs îles.",
   "ui.rush.pay": "Manche {n} : {m} méd. · {f} fos.",
   "ui.rush.times": "Meilleur de la semaine : {w} · record : {b} · victoires : {n}",

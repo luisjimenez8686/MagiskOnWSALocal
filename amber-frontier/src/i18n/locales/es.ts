@@ -2664,7 +2664,7 @@ export const es = {
   "toast.grantReward": "+{f} fondos · +{o} fósiles · +{m} medallas · +{a} ámbar",
   "toast.grantPalette": "Paleta nueva en el Guardarropa",
   "ui.rush.title": "Simulacro de Contención",
-  "ui.rush.hint": "Cinco Jefes Apex seguidos, sin curación completa entre rondas. Cambian cada lunes.",
+  "ui.rush.hint": "Cinco Jefes Apex seguidos. Entre rondas se recupera un {h} % de vida y dentro las curas rinden un {m} %. Cambian cada lunes.",
   "ui.rush.lock": "Se abre con {n} expediciones completadas y varias islas.",
   "ui.rush.pay": "Ronda {n}: {m} med. · {f} fós.",
   "ui.rush.times": "Mejor de la semana: {w} · récord: {b} · victorias: {n}",

@@ -85,7 +85,10 @@ export function rushBiome(week: number, open: (b: PlayableBiomeId) => boolean): 
 
 export function rushPlan(week: number, power: number, open: (b: PlayableBiomeId) => boolean): RaidPlan {
   const biome = rushBiome(week, open)
-  const foes = rushBosses(week, open).map((id, i) => foeAt(id, biome, power * (RAID.rushPower[i] ?? 1)))
+  const foes = rushBosses(week, open).map((id, i) => {
+    const f = foeAt(id, biome, power * (RAID.rushPower[i] ?? 1))
+    return { ...f, atk: f.atk * RAID.rushAtk }
+  })
   return { kind: 'rush', biome, foes, from: 1 }
 }
 

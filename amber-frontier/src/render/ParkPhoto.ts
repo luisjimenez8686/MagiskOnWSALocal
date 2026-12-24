@@ -328,11 +328,12 @@ export function composePhoto(out: HTMLCanvasElement, shot: PhotoShot): void {
   const ctx = ctx2d(out)
   ctx.imageSmoothingEnabled = false
   const paint = FRAMES[shot.frame]
+  const stamped = shot.stickers.includes('stamp')
   ctx.save()
   ctx.scale(K, K)
   ctx.fillStyle = paint.base
   ctx.fillRect(0, 0, GW, GH)
-  paint.draw(ctx)
+  paint.draw(ctx, stamped)
   ctx.restore()
   // Escena: cielo por franjas (sin degradado suave, a juego con el pixel art) y el fotograma congelado.
   const { x, y, w, h } = PHOTO_SCENE
@@ -356,7 +357,7 @@ export function composePhoto(out: HTMLCanvasElement, shot: PhotoShot): void {
   if (paint.over) {
     ctx.save()
     ctx.scale(K, K)
-    paint.over(ctx)
+    paint.over(ctx, stamped)
     ctx.restore()
   }
 
@@ -369,7 +370,7 @@ export function composePhoto(out: HTMLCanvasElement, shot: PhotoShot): void {
   ctx.fillText(shot.subtitle, PHOTO_W / 2, 618, 820)
   if (shot.stickers.includes('crest')) crestSticker(ctx)
   if (shot.stickers.includes('tag')) specimenTag(ctx, shot)
-  if (shot.stickers.includes('stamp')) postmark(ctx, shot, paint.ink ?? paint.text)
+  if (stamped) postmark(ctx, shot, paint.ink ?? paint.text)
 }
 
 /** Emblema de la Reserva troquelado: borde blanco de adhesivo y sombra corta. */

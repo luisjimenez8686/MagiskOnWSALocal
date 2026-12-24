@@ -1,6 +1,8 @@
+import { RAID } from '../../game/config'
 import { AMBER, ball, bar, barrel, board, cable, CONCRETE, crate, DARK_STEEL, dome, door, GLASS, LIT, OAK, pane, PINE, poly, post, rail, roof, RUST, STEEL, truss, wall, WHITE } from '../art/build'
 import { limb, mass, rock } from '../art/nature'
 import { ramp, rgb, tone, type Painter, type Ramp } from '../art/Painter'
+import type { RaidKind } from '../../game/endgame/Challenge'
 import { motion } from '../Motion'
 import { crack, HAZARD, hazard, LAMP, RED, ROPE, RUBBER, stain } from './decay'
 import { B, DARK, plant, tall, type Mats } from './kit'
@@ -11,8 +13,58 @@ import { BLEED, type Part, type Stage } from './Stage'
 const NAVY = ramp('#2f4a6a', 1, '#0d1430', '#cfe6ff')
 const COPPER = ramp('#c87840', 1, '#4a1c24', '#ffe0b0')
 const VOID = ramp('#141026', 0.5, '#04030c', '#3a2c5a')
+/** Piel del animal que espera en la penumbra de la reja. */
+const BEAST = ramp('#4c3f72', 1, '#1c1636', '#b7a4e6')
 const COLD = rgb('#5fe3f4')
 const HOT = rgb('#ff9a4a')
+
+/** Pilotos del marcador de la Arena y escala del medidor del Pozo, en coordenadas de su módulo. */
+const LAMPS = { x: 36, y: 85, gap: 13 } as const
+const SCALE = { x: 424, y: 12, gap: 6, marks: 15 } as const
+
+/** Media anchura de cada fila de un piloto de 9 px. */
+const DISC: readonly number[] = [2, 3, 4, 4, 4, 4, 4, 3, 2]
+
+function lamp(ctx: CanvasRenderingContext2D, x: number, y: number, col: string, shine: string): void {
+  ctx.fillStyle = col
+  for (let k = 0; k < 9; k++) {
+    const h = DISC[k] ?? 0
+    ctx.fillRect(x - h, y - 4 + k, h * 2 + 1, 1)
+  }
+  ctx.fillStyle = shine
+  ctx.fillRect(x - 2, y - 3, 3, 2)
+}
+
+/**
+ * Lo que marca la incursión en curso, sobre el dibujo horneado: en la Arena, un piloto verde por Jefe vencido y uno
+ * ámbar que parpadea por el que está fuera; en el Pozo, la aguja en la oleada y una raya dorada en el récord.
+ * `x`, `y` = esquina del destino.
+ */
+export function drawRaidGauge(ctx: CanvasRenderingContext2D, kind: RaidKind, wave: number, cleared: number, record: number, x: number, y: number, a: number, time: number): void {
+  ctx.globalAlpha = a
+  if (kind === 'rush') {
+    for (let i = 0; i < RAID.rushBosses; i++) {
+      const lx = x + LAMPS.x + i * LAMPS.gap
+      if (i < cleared) lamp(ctx, lx, y + LAMPS.y, '#4ccf6c', '#d6ffe0')
+      else if (i === wave - 1 && time % 0.8 < 0.55) lamp(ctx, lx, y + LAMPS.y, '#ffb02e', '#fff0c0')
+    }
+  } else {
+    // La ventana del medidor abarca 15 oleadas y baja con el equipo.
+    const base = Math.floor((wave - 1) / SCALE.marks) * SCALE.marks
+    const best = record - base
+    if (best > 0 && best <= SCALE.marks) {
+      ctx.fillStyle = '#fde047'
+      ctx.fillRect(x + SCALE.x + 11, y + SCALE.y + best * SCALE.gap - 1, 28, 2)
+    }
+    const ny = y + SCALE.y + (wave - base) * SCALE.gap + (time % 2 < 1 ? 0 : 1)
+    for (let k = 0; k < 9; k++) {
+      const w = 2 + (4 - Math.abs(k - 4)) * 4
+      ctx.fillStyle = k < 4 ? '#ff8a5a' : '#d8362e'
+      ctx.fillRect(x + SCALE.x + 40 - w, ny - 4 + k, w, 1)
+    }
+  }
+  ctx.globalAlpha = 1
+}
 
 /** Reja del suelo con su canal de desagüe. */
 function apron(p: Painter, x0: number, x1: number, seed: number): void {
@@ -66,14 +118,13 @@ function bunker(p: Stage, m: Mats): void {
   p.area(22, 63, 134, 69, (x, y) => tone(STEEL, y === 63 ? 0.7 : y > 66 ? -0.5 : 0.05 + (x % 34 === 0 ? -0.5 : 0)))
   p.end()
   for (const x of [70, 118] as const) p.life.push(motion('glow', x, 58, 26, 18, '#6fe0ff', { s: x % 7 }))
-  // Marcador de 5 rondas.
+  // Marcador de 5 rondas, apagado: los pilotos los enciende `drawRaidGauge`.
   board(p, 26, 75, 74, 20, NAVY, DARK_STEEL)
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < RAID.rushBosses; i++) {
     p.begin()
-    p.area(31 + i * 13, 79, 41 + i * 13, 91, (x, y) => (Math.hypot(x - 36 - i * 13, y - 85) < 4.6 ? tone(i < 2 ? ramp('#58d070') : i === 2 ? AMBER : DARK_STEEL, 0.35 - (y - 85) * 0.08) : null))
+    p.area(LAMPS.x + i * LAMPS.gap - 5, LAMPS.y - 6, LAMPS.x + i * LAMPS.gap + 6, LAMPS.y + 6, (x, y) => (Math.hypot(x - LAMPS.x - i * LAMPS.gap, y - LAMPS.y) < 4.6 ? tone(DARK_STEEL, -0.1 - (y - LAMPS.y) * 0.08) : null))
     p.end({ ink: 0.5, shadow: 0 })
   }
-  p.life.push(motion('glow', 62, 85, 18, 18, '#ffc04a', { s: 4 }))
   door(p, 138, B - 3, 27, 73, DARK_STEEL, { frame: HAZARD, kind: 'panel' })
   crack(p, 106, 72, 20, 4, CONCRETE)
   stain(p, 18, 24, 10, 34, '#4a3a34')
@@ -94,8 +145,12 @@ function gate(p: Stage, m: Mats): void {
     const neck = x > 112 && x <= 156 && y > 34 + Math.pow((x - 128) / 26, 2) * 8 && y < 70 + (x - 112) * 0.7
     const head = Math.hypot((x - 112) / 31, (y - 46) / 15) < 1 && !(x < 108 && y > 50 && y < 53)
     const legs = y > 84 && ((x > 168 && x < 186) || (x > 214 && x < 234))
-    return body || neck || head || legs ? tone(VOID, 0.55 + (y < back + 3 && x > 142 ? 0.5 : 0) + (p.noise(x, y, 6, 3) - 0.5) * 0.3) : null
+    if (!body && !neck && !head && !legs) return null
+    const top = body && !neck && y < back + 3 ? 0.8 : head && y < 36 ? 0.55 : 0
+    return tone(BEAST, -0.25 + top - (y - 40) * 0.008 + (p.noise(x, y, 6, 3) - 0.5) * 0.5 + (body && (x + Math.round(p.noise(x, y, 8, 5) * 9)) % 17 < 5 && y < 74 ? -0.4 : 0))
   })
+  // Dientes en la boca entreabierta.
+  for (let k = 0; k < 6; k++) p.area(85 + k * 4, 50, 88 + k * 4, 53, (x, y) => (x - 85 - k * 4 < 3 - (y - 50) ? tone(WHITE, -0.4) : null))
   p.life.push(motion('glint', 104, 41, 5, 4, '#ffcf4a', { s: 3 }), motion('glow', 104, 41, 18, 14, '#ff8a2a', { s: 6 }), motion('smoke', 82, 52, 12, 14, '#9a8fb0', { c2: '#6a5f88', s: 5 }))
   // Barrotes de 12 cm y travesaños.
   for (let x = 48; x < 260; x += 21) post(p, x, 14, B - 3, 5, STEEL, { bands: 26 })
@@ -262,8 +317,7 @@ function headframe(p: Stage): void {
   }
   truss(p, 84, 8, 168, 8, 10, 10, HAZARD, 12)
   // Rueda de polea y cables.
-  ball(p, 126, 8, 11, 11, DARK_STEEL, { tex: (x, y) => { const d = Math.hypot(x - 126, y - 8); return d < 2.5 ? 1 : d < 8 ? -0.9 : 0.4 } })
-  p.life.push(motion('fan', 126, 8, 16, 16, '#dfe8f2', { c2: '#8a98ac', s: 1 }))
+  p.life.push(motion('sheave', 126, 12, 11, 11, '#dfe8f2', { c2: '#8a98ac', s: 1 }))
   const cage = p.part(null, 1.4, 2.6)
   for (const d of [-7, 7] as const) cable(cage, 126 + d, 16, 126 + d, 40, 0, rgb('#dfe8f2'))
   // Jaula de 1,6 × 2,1 m, encendida.
@@ -293,15 +347,13 @@ function winch(p: Stage, m: Mats): void {
   p.begin()
   p.area(68, B - 27, 89, B - 7, (x, y) => tone(STEEL, 0.7 - Math.abs(y - B + 20) * 0.08 + ((x + y) % 3 === 0 ? -0.5 : 0)))
   p.end()
-  // Medidor de profundidad: escala, marcas cada 5 y aguja.
+  // Medidor de profundidad: escala y marcas cada 5; la aguja la mueve `drawRaidGauge`.
   board(p, 8, 4, 34, B - 8, NAVY, STEEL)
-  for (let k = 0; k <= 16; k++) {
-    const y = 12 + k * 6
+  for (let k = 0; k <= SCALE.marks; k++) {
+    const y = SCALE.y + k * SCALE.gap
     p.rect(13, y, k % 5 === 0 ? 12 : 6, 1, tone(k % 5 === 0 ? AMBER : WHITE, 0.5))
     if (k % 5 === 0) p.rect(28, y - 2, 7, 5, tone(AMBER, 0.3 - k * 0.03))
   }
-  poly(p, [[38, 58], [22, 62], [38, 66]], RED)
-  p.life.push(motion('glow', 27, 62, 24, 20, '#ff7a4a', { s: 3 }))
   // Bombonas, faroles y un carro de mineral.
   for (const [x, r] of [[170, RED], [181, WHITE]] as const) barrel(p, x, B + 1, 10, 32, r as Ramp, { hoops: STEEL })
   for (const [x, s] of [[48, 13], [160, 12], [192, 15]] as const) plant(p, m, x, B + 1, s, x + 1)
@@ -342,6 +394,6 @@ export function shaftParts(m: Mats): readonly Part[] {
     { x: 172, paint: (p) => mouth(p) },
     { x: 172, paint: (p) => headframe(p) },
     { x: 0, paint: (p) => landing(p, m), light: (p) => p.glow(107, B - 32, 22, 16, LAMP, 0.3) },
-    { x: 424, paint: (p) => winch(p, m), light: (p) => { p.glow(79, 58, 30, 24, LAMP, 0.32); p.glow(27, 62, 20, 40, HOT, 0.12) } },
+    { x: 424, paint: (p) => winch(p, m), light: (p) => { p.glow(79, 58, 30, 24, LAMP, 0.32); p.glow(27, 62, 20, 40, HOT, 0.16) } },
   ]
 }

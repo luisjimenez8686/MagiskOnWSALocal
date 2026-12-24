@@ -14,9 +14,10 @@ export interface FramePaint {
   sub: string
   /** Tinta del matasellos, si no vale la del título. */
   ink?: string
-  draw(ctx: CanvasRenderingContext2D): void
+  /** `stamped` = llevará matasellos: su esquina (abajo a la derecha) queda libre de adornos. */
+  draw(ctx: CanvasRenderingContext2D, stamped: boolean): void
   /** Lo que va por encima de la escena (un clip, la cinta adhesiva). */
-  over?(ctx: CanvasRenderingContext2D): void
+  over?(ctx: CanvasRenderingContext2D, stamped: boolean): void
 }
 
 export type Box = (x: number, y: number, w: number, h: number, c: string) => void

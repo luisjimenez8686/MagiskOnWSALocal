@@ -1,5 +1,6 @@
 import { t, type TranslationKey } from '../../i18n'
-import { PALETTE_COUNT, TOTAL_PALETTES } from '../../game/progression/Wardrobe'
+import { GRANT_IDS, GRANT_PRIZE } from '../../game/endgame/Grants'
+import { PALETTE_COUNT, SHOP_PALETTES_END, TOTAL_PALETTES } from '../../game/progression/Wardrobe'
 import { SYNERGIES, synergyLevel, type SynergyId } from '../../game/progression/Synergy'
 import { PALETTES } from '../../render/people/specialists'
 import { ENERGY, SPECIALIST } from '../../game/config'
@@ -26,6 +27,14 @@ let wardrobeView = false
 
 /** Especialistas con «Personalizar» desplegado: elegir una rama rehace la pestaña y no debe plegarlos. */
 const customizing = new Set<SpecialistId>()
+
+const paletteName = (p: number): string => t((p < SHOP_PALETTES_END ? `palette.${p}` : `wardrobe.grant${p - SHOP_PALETTES_END}`) as TranslationKey)
+
+/** Cómo se consigue una paleta de las Subvenciones Científicas. */
+function paletteGrant(p: number): string {
+  const id = GRANT_IDS.find((g) => { const z = GRANT_PRIZE[g]; return 'palette' in z && z.palette === p - SHOP_PALETTES_END })
+  return id ? t('photo.need.grant', { name: t(`grant.${id}.name`) }) : ''
+}
 
 /** Equipo: nivel, energía, habilidad, líder y mejoras de equipo de campo de cada especialista. */
 export const renderTeamTab: TabRender = (root, { world }) => {
@@ -198,7 +207,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       const sw = el('button', 'tb-swatch')
       sw.dataset['interactive'] = ''
       sw.style.background = PALETTES[p]?.[0] ?? SPECIALIST_COLOR[id]
-      sw.title = t(`palette.${p}` as TranslationKey)
+      sw.title = paletteName(p)
       sw.addEventListener('click', () => world.setPalette(id, p))
       swBtns.push(sw)
       swatches.append(sw)
@@ -222,7 +231,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       // Retrato al día con el guardarropa y el equipo.
       const c = world.wardrobe[id]
       const unlocked = world.palettesUnlocked()
-      const look = `${m.gear.gear}${m.gear.outfit}${m.gear.gadget}${c.palette}${c.hideHat ? 1 : 0}${c.look}${c.best}${unlocked}|${world.endgame.shop.palettes}`
+      const look = `${m.gear.gear}${m.gear.outfit}${m.gear.gadget}${c.palette}${c.hideHat ? 1 : 0}${c.look}${c.best}${unlocked}|${world.endgame.shop.palettes}|${world.endgame.archive.grants}`
       if (look !== lastLook) {
         lastLook = look
         portrait.src = specialistPortraitUrl(id, m, c)
@@ -230,6 +239,8 @@ export const renderTeamTab: TabRender = (root, { world }) => {
           s.classList.toggle('active', i === c.palette)
           s.classList.toggle('locked', !world.paletteAvailable(i))
           setDisabled(s, !world.paletteAvailable(i))
+          // (L4·73) Las de las subvenciones dicen con cuál se ganan.
+          if (i >= SHOP_PALETTES_END) s.title = world.paletteAvailable(i) ? paletteName(i) : `${paletteName(i)} · ${paletteGrant(i)}`
         })
         lookBtns.forEach((b, i) => {
           b.classList.toggle('active', c.look === i - 1)

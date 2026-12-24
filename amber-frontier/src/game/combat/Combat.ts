@@ -387,6 +387,8 @@ export class Squad {
   readonly perf = new PerfMonitor()
   readonly timers: Record<SpecialistId, number> = { tracker: 0.2, vet: 0.5, photographer: 0.8, paleontologist: 1.1, ranger: 1.4, engineer: 1.7 }
   healTimer = COMBAT.vetHealEvery
+  /** Parte de cada cura que llega de verdad (el Simulacro la recorta: hay que administrar las fuerzas). */
+  healScale = 1
   flashTimer = COMBAT.weakSpotEvery
   readonly shots: readonly Shot[] = Array.from({ length: SHOT_POOL }, () => ({ active: false, kind: 'dart' as ShotKind, from: 0, to: 0, y: 0, t: 0, crit: false }))
   private next = 0
@@ -446,7 +448,7 @@ export class Squad {
   /** Cura una fracción de la vida máxima. `flat`: sin los bonos de curación (Kit de Reparación, dron). */
   heal(frac: number, by: SpecialistId = 'vet', flat = false): number {
     const before = this.hp
-    this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.maxHp * frac * (flat ? 1 : this.stats.healMult))
+    this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.maxHp * frac * this.healScale * (flat ? 1 : this.stats.healMult))
     const done = this.hp - before
     this.perf.add('heal', by, done)
     return done

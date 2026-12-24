@@ -5,6 +5,7 @@ import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { docked } from '../game/sanctuary/Barter'
 import { DestinationArt } from './destinations'
+import { drawRaidGauge } from './destinations/raid'
 import { chargeTime, nextHit, telegraphs, type TrailEvent } from '../game/ExpeditionSystem'
 import { duoPartner, type WaveEventKind } from '../game/combat/WaveEvents'
 import type { EnemyAffix } from '../game/combat/Combat'
@@ -659,7 +660,10 @@ export class Renderer {
     const a = leaving ? exp.destOutT / DESTINATION.fadeSeconds : exp.destFadeIn
     // 40 px de margen: las copas de sus árboles asoman antes que la fachada.
     if (a <= 0 || x >= w.width + 40) return
-    this.destArt.draw(ctx, kind, exp.biome, leaving && exp.destPrevDone, w.dayNight.phase, x, GROUND_Y - DESTINATION.height + 3, a, w.time, w.lowPower)
+    const y = GROUND_Y - DESTINATION.height + 3
+    const shown = this.destArt.draw(ctx, kind, exp.biome, leaving && exp.destPrevDone, w.dayNight.phase, x, y, a, w.time, w.lowPower)
+    // (L4·74–75) Marcador de la Arena y medidor del Pozo.
+    if (shown && exp.raid && !leaving) drawRaidGauge(ctx, exp.raid.kind, exp.raid.wave, exp.raid.cleared, w.works.raids.depth, x, y, a, w.time)
   }
 
   /** (Extra·5) Cartel de la encrucijada, clavado en el camino por detrás de todos. */

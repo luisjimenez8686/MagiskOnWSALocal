@@ -516,6 +516,7 @@ export class ExpeditionSystem {
   /** Partida cargada: se olvida lo que pasaba en la oleada anterior (los contadores empiezan de cero). */
   reload(): void {
     this.raid = this.home = this.foe = null
+    this.squad.healScale = 1
     this.restartWave(false)
     this.resetRun()
     this.sign.clear()
@@ -575,6 +576,7 @@ export class ExpeditionSystem {
     this.freshSquad()
     // Todas las marcas empiezan igual: sin energía guardada.
     this.squad.energy = 0
+    this.squad.healScale = plan.kind === 'rush' ? RAID.rushMedicine : 1
   }
 
   /** Fija el rival de la oleada en curso y su sitio en el ciclo (la 6.ª es siempre la del Jefe). */
@@ -610,7 +612,9 @@ export class ExpeditionSystem {
 
   private raidWaveDone(r: RaidRun, boss: boolean): void {
     r.cleared++
-    this.squad.heal((r.kind === 'rush' ? RAID.rushHeal : COMBAT.waveHeal) + this.squad.stats.regen)
+    const sq = this.squad
+    if (r.kind === 'rush') sq.hp = Math.min(sq.stats.maxHp, sq.hp + sq.stats.maxHp * RAID.rushHeal)
+    else sq.heal(COMBAT.waveHeal + sq.stats.regen)
     const s = this.state
     if (r.kind === 'endless' && s.momentum < TACTICS.momentumMax) {
       s.momentum++
@@ -641,6 +645,7 @@ export class ExpeditionSystem {
     const same = this.state.biome === h.biome
     this.state = this.saved
     this.raid = this.home = this.foe = null
+    this.squad.healScale = 1
     this.changeScene(prev, same)
     if (this.state.destAlt) this.sign.raise(this.state.destination, this.state.destAlt)
     this.restartWave(false)

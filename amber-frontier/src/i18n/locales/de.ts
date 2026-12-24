@@ -2663,7 +2663,7 @@ export const de: Dictionary = {
   "toast.grantReward": "+{f} Mittel · +{o} Fossilien · +{m} Medaillen · +{a} Bernstein",
   "toast.grantPalette": "Neue Palette in der Garderobe",
   "ui.rush.title": "Eindämmungsübung",
-  "ui.rush.hint": "Fünf Apex-Bosse in Folge, ohne volle Heilung zwischen den Runden. Sie wechseln jeden Montag.",
+  "ui.rush.hint": "Fünf Apex-Bosse in Folge. Zwischen den Runden kommen {h} % Leben zurück, Heilung wirkt nur zu {m} %. Sie wechseln jeden Montag.",
   "ui.rush.lock": "Öffnet nach {n} abgeschlossenen Expeditionen und mehreren Inseln.",
   "ui.rush.pay": "Runde {n}: {m} Med. · {f} Fos.",
   "ui.rush.times": "Wochenbestzeit: {w} · Rekord: {b} · Siege: {n}",

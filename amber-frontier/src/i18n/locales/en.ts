@@ -2663,7 +2663,7 @@ export const en: Dictionary = {
   "toast.grantReward": "+{f} funds · +{o} fossils · +{m} medals · +{a} amber",
   "toast.grantPalette": "New palette in the Wardrobe",
   "ui.rush.title": "Containment Drill",
-  "ui.rush.hint": "Five Apex Bosses in a row, with no full heal between rounds. They change every Monday.",
+  "ui.rush.hint": "Five Apex Bosses in a row. You recover {h}% health between rounds, and healing inside works at {m}%. They change every Monday.",
   "ui.rush.lock": "Opens after {n} completed expeditions and several isles.",
   "ui.rush.pay": "Round {n}: {m} med. · {f} fos.",
   "ui.rush.times": "Best this week: {w} · record: {b} · wins: {n}",

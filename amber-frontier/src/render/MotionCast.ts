@@ -11,7 +11,7 @@ import { createCanvas, ctx2d } from './sprites/pixelArt'
  */
 export type CastKind =
   | 'flit' | 'moth' | 'dragonfly' | 'jelly' | 'ammonite' | 'crab' | 'tumble' | 'eyes' | 'hatch' | 'fan' | 'cups' | 'vane' | 'beacon' | 'zap'
-  | 'helix' | 'scope' | 'chick' | 'rotor' | 'ride' | 'drone' | 'ship'
+  | 'helix' | 'scope' | 'chick' | 'rotor' | 'ride' | 'drone' | 'ship' | 'sheave'
 
 const TAU = Math.PI * 2
 const INK = '#1f1a2b'
@@ -428,6 +428,34 @@ export function drawCast(ctx: CanvasRenderingContext2D, m: Motion, x: number, ti
       }
       ctx.fillStyle = INK
       ctx.fillRect(x, y, 1, 1)
+      break
+    }
+    case 'sheave': {
+      // Polea de castillete: llanta, garganta para el cable y seis radios que giran despacio en los dos sentidos.
+      const a = Math.sin(time * 0.35 + s) * 5
+      ctx.globalAlpha = A
+      for (let j = -w; j <= w; j++) {
+        const o = Math.floor(Math.sqrt(w * w - j * j))
+        const q = w - 3
+        const n = Math.abs(j) < q ? Math.floor(Math.sqrt(q * q - j * j)) : 0
+        ctx.fillStyle = INK
+        ctx.fillRect(x - o - 1, y + j, o - n + 2, 1)
+        ctx.fillRect(x + n, y + j, o - n + 2, 1)
+        if (o - n < 2) continue
+        ctx.fillStyle = j < 0 ? m.c : m.c2
+        ctx.fillRect(x - o, y + j, o - n - 1, 1)
+        ctx.fillRect(x + n + 1, y + j, o - n - 1, 1)
+      }
+      for (let b = 0; b < 6; b++) {
+        const ca = Math.cos(a + (b * TAU) / 6)
+        const sa = Math.sin(a + (b * TAU) / 6)
+        ctx.fillStyle = sa < 0 ? m.c : m.c2
+        for (let i = 2; i < w - 2; i++) ctx.fillRect(Math.round(x + ca * i), Math.round(y + sa * i), 1, 1)
+      }
+      ctx.fillStyle = INK
+      ctx.fillRect(x - 2, y - 2, 5, 5)
+      ctx.fillStyle = m.c
+      ctx.fillRect(x - 1, y - 1, 3, 3)
       break
     }
     case 'cups': {

@@ -2663,7 +2663,7 @@ export const pt: Dictionary = {
   "toast.grantReward": "+{f} fundos · +{o} fósseis · +{m} medalhas · +{a} âmbar",
   "toast.grantPalette": "Paleta nova no Guarda-roupa",
   "ui.rush.title": "Simulado de Contenção",
-  "ui.rush.hint": "Cinco Chefes Apex seguidos, sem cura completa entre rodadas. Mudam toda segunda.",
+  "ui.rush.hint": "Cinco Chefes Apex seguidos. Entre rodadas recupera-se {h}% de vida e lá dentro as curas rendem {m}%. Mudam toda segunda.",
   "ui.rush.lock": "Abre com {n} expedições concluídas e várias ilhas.",
   "ui.rush.pay": "Rodada {n}: {m} med. · {f} fós.",
   "ui.rush.times": "Melhor da semana: {w} · recorde: {b} · vitórias: {n}",

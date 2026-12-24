@@ -2070,9 +2070,12 @@ export const RAID = {
   /** Expediciones completadas en la reserva para abrirlo. */
   rushMinRuns: 12,
   /** Poder de cada Jefe, como fracción del nivel más duro ya conquistado. */
-  rushPower: [0.42, 0.5, 0.58, 0.66, 0.76] as readonly number[],
-  /** Vida que recupera el escuadrón entre Jefe y Jefe. */
-  rushHeal: 0.3,
+  rushPower: [0.85, 1, 1.15, 1.3, 1.5] as readonly number[],
+  /** Los Jefes del Simulacro pegan más de lo que les toca por poder: sin refuerzos, cada golpe cuenta. */
+  rushAtk: 2,
+  /** Vida que recupera el escuadrón entre Jefe y Jefe, y parte de cada cura que llega durante el Simulacro. */
+  rushHeal: 0.2,
+  rushMedicine: 0.25,
   rushMedals: [1, 1, 2, 2, 4] as readonly number[],
   rushFossils: [2, 2, 3, 4, 7] as readonly number[],
   /** Botín de fondos y ADN de los Jefes del Simulacro (son dinosaurios del santuario: no valen lo que uno salvaje). */

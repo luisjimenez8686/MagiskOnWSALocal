@@ -101,7 +101,7 @@ function rose(b: Box, x: number, y: number, r: number): void {
 
 export const GRANT_FRAMES: Readonly<Record<GrantFrame, FramePaint>> = {
   // Arrecife: agua con rayos de luz, corales y abanicos en las esquinas, burbujas y un pez.
-  reef: { base: '#0e5a78', text: '#e8fff8', sub: '#a8e8e4', draw: (ctx) => {
+  reef: { base: '#0e5a78', text: '#e8fff8', sub: '#a8e8e4', draw: (ctx, stamped) => {
     const b = boxer(ctx)
     const sea = ['#2a9ab4', '#1c86a4', '#167394', '#116283', '#0d5170', '#0a425e']
     for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x += 2) {
@@ -120,9 +120,10 @@ export const GRANT_FRAMES: Readonly<Record<GrantFrame, FramePaint>> = {
     for (const [x, len, lean, c, lit] of [
       [6, 24, 0.12, '#e0486a', '#ffa0b0'], [14, 15, 0.3, '#f08a3c', '#ffd08a'], [24, 18, -0.1, '#e0486a', '#ffa0b0'], [33, 11, 0.2, '#c060d0', '#f0b0f4'],
       [292, 26, -0.14, '#f08a3c', '#ffd08a'], [283, 16, -0.28, '#c060d0', '#f0b0f4'], [272, 19, 0.1, '#e0486a', '#ffa0b0'], [262, 11, -0.2, '#f0c040', '#fff0a8'],
-    ] as const) coral(b, x, GH - 3, len, lean, c, lit)
+    ] as const) if (!stamped || x < 240) coral(b, x, GH - 3, len, lean, c, lit)
     // Esponjas de tubo y un erizo.
     for (const [x, h] of [[42, 9], [46, 12], [50, 7], [250, 8], [246, 11]] as const) {
+      if (stamped && x > 240) continue
       b(x, GH - 3 - h, 3, h, '#e8b83c')
       b(x, GH - 3 - h, 1, h, '#ffe48a')
       b(x, GH - 3 - h, 3, 1, '#7a5210')
@@ -167,10 +168,11 @@ export const GRANT_FRAMES: Readonly<Record<GrantFrame, FramePaint>> = {
     b(54, 137, 192, 21, '#26242e')
     b(54, 137, 192, 1, '#141219')
     b(54, 157, 192, 1, '#706a7c')
-  }, over: (ctx) => {
+  }, over: (ctx, stamped) => {
     const b = boxer(ctx)
     // Halo de roca limpia bajo cada espiral, y la espiral tallada.
     for (const [x, flip] of [[25, 1], [274, -1]] as const) {
+      if (stamped && x > 240) continue
       disc(b, x, 137, 21.5, '#2a2732')
       disc(b, x, 136, 20.5, '#7c7484')
       whorl(b, x, 137, 13.5, 2.6, flip)
@@ -192,7 +194,7 @@ export const GRANT_FRAMES: Readonly<Record<GrantFrame, FramePaint>> = {
     b(0, 150, GW, 10, '#ffffff')
     b(48, 139, 204, 18, '#ffffff')
     for (let i = 0; i < 40; i++) b((i * 47) % GW, 152 + ((i * 5) % 7), 5, 1, '#dcebfa')
-  }, over: (ctx) => {
+  }, over: (ctx, stamped) => {
     const b = boxer(ctx)
     // Sol en la esquina, dos planeadores y nubes que muerden la foto.
     disc(b, 286, 13, 12, '#ffd34a')
@@ -205,7 +207,8 @@ export const GRANT_FRAMES: Readonly<Record<GrantFrame, FramePaint>> = {
     cloud(b, -4, 128, 1.1)
     cloud(b, 270, 127, 1.2)
     glider(b, 26, 124, 1.7, '#7a3c2a', '#e0885c')
-    glider(b, 268, 142, 1.1, '#2e4a7a', '#7ca4d8')
+    if (stamped) glider(b, 240, 22, 1.1, '#2e4a7a', '#7ca4d8')
+    else glider(b, 268, 142, 1.1, '#2e4a7a', '#7ca4d8')
   } },
   // Observatorio: noche con constelaciones de dinosaurio, latón y anteojo.
   observatory: { base: '#101a40', text: '#ffe6a8', sub: '#b4c4f0', draw: (ctx) => {
@@ -241,7 +244,8 @@ export const GRANT_FRAMES: Readonly<Record<GrantFrame, FramePaint>> = {
       b(x - 1, y, 3, 1, '#ffffff')
       b(x, y - 1, 1, 3, '#ffffff')
     }
-  }, over: (ctx) => {
+  }, over: (ctx, stamped) => {
+    if (stamped) return
     const b = boxer(ctx)
     // Anteojo de latón sobre su trípode, apuntando a la foto.
     for (let k = 0; k < 13; k++) {
@@ -261,7 +265,7 @@ export const GRANT_FRAMES: Readonly<Record<GrantFrame, FramePaint>> = {
     b(258, 128, 1, 6, '#bfe8ff')
   } },
   // Carta de navegación: pergamino con rumbos, islas, ruta de puntos y rosa de los vientos.
-  voyage: { base: '#e6cf9c', text: '#4a2a14', sub: '#7a5430', ink: '#a03020', draw: (ctx) => {
+  voyage: { base: '#e6cf9c', text: '#4a2a14', sub: '#7a5430', ink: '#a03020', draw: (ctx, stamped) => {
     const b = boxer(ctx)
     const paper = ['#cfb27c', '#dcc28c', '#e6cf9c', '#eed9ac']
     for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
@@ -294,6 +298,7 @@ export const GRANT_FRAMES: Readonly<Record<GrantFrame, FramePaint>> = {
       b(s.x + s.w + 1, y, 2, 1, c)
     }
     ring(b, 3, 1, '#4a2a14')
+    if (stamped) return
     // Archipiélago y la ruta hasta la cruz.
     for (const [x, y, w, h] of [[262, 143, 9, 5], [280, 151, 11, 5], [288, 140, 6, 3]] as const) {
       for (let j = -h; j <= h; j++) {

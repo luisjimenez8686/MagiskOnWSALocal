@@ -61,7 +61,7 @@ function rush(world: GameWorld): Block {
   const times = el('div', 'tb-small tb-strong')
   const go = button(t('ui.rush.start'), () => world.startRush(), 'dest_arena')
   body.append(bosses, times, go)
-  root.append(el('div', 'tb-small tb-muted', t('ui.rush.hint')), lock, body)
+  root.append(el('div', 'tb-small tb-muted', t('ui.rush.hint', { h: Math.round(RAID.rushHeal * 100), m: Math.round(RAID.rushMedicine * 100) })), lock, body)
   let key = ''
   let pays: HTMLElement[] = []
   return {
