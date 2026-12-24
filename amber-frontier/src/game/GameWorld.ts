@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { CLINIC, INSPECTION, NURSERY, ROUND, SUMMIT, SURVEY } from './config'
+import { BARTER, BUDGET, CLINIC, GRANTS, INSPECTION, NURSERY, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY } from './config'
 import { INSPECT_RANKS, InspectionSystem, newInspectionState } from './park/Inspection'
 import { surveyFamily } from './park/Survey'
 import type { SafariStop } from './park/SafariSystem'
@@ -17,7 +17,7 @@ import { ENGINEER, FIELD_PROPS, PETS, VEHICLE_GAP } from './config'
 import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
-import { apexOf, computeSquad, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
+import { apexOf, computeSquad, defeatValue, enemiesInWave, formationLoot, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
 import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, NEXT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
@@ -59,7 +59,7 @@ import { SYNERGIES, synergyLevel } from './progression/Synergy'
 import { PHOTO_FRAME_IDS } from './PhotoFrames'
 import { cosmeticMask, type Crest, editCrest, type LiveryState, newLivery, PAINT_IDS, type PaintId, paintUnlocked } from './progression/Livery'
 import { goalText, NextSteps, type Goal } from './progression/NextSteps'
-import { newWardrobe, PALETTE_COUNT, palettesUnlocked, TOTAL_PALETTES, type WardrobeState } from './progression/Wardrobe'
+import { newWardrobe, PALETTE_COUNT, palettesUnlocked, SHOP_PALETTES_END, TOTAL_PALETTES, type WardrobeState } from './progression/Wardrobe'
 import { APEX_ROTATION } from './combat/Combat'
 import { APEX_BOSSES, ENDGAME } from './config'
 import {
@@ -67,6 +67,17 @@ import {
   weekdayOf, weeklyBiome, weeklyEffect, weeklyPlan, weeklyReward, weekOfDay, type EndgameState, type Migration, type PatentBranch, type SectorRecord,
   type ShopItem, type TreeBonus, type WeeklyEffect, type WeeklyPlan,
 } from './endgame/Endgame'
+import {
+  compareMarks, decodeReto, encodeReto, endlessPay, endlessPlan, isMark, markOf, noteReto, pairFits, randomReto, readReto, referencePower, rushBiome,
+  rushBosses, rushPlan, touchMark, type RaidKind, type RaidPlan, type Reto, type RetoText,
+} from './endgame/Challenge'
+import { census, grantGoals, GRANT_IDS, grantMask, grantReady, grantReward, newGrants, noteGrants, palettePrize, type GrantId, type GrantProgress, type GrantReward } from './endgame/Grants'
+import { barterLeft, isTaken, offersFor, tickBarter, type BarterGood, type BarterOffer } from './sanctuary/Barter'
+import { computeBoons, newBoons, type Boons } from './sanctuary/Boons'
+import { addScrap, rationFunds, salvage, salvageOf, type InsuranceMode } from './sanctuary/Recycle'
+import { nextTech, techCost, techMask, TECH_IDS, branchOf, type TechId } from './sanctuary/TechTree'
+import { newWorks, type WorksState } from './sanctuary/Works'
+import { budgetPerk, budgetReached } from './progression/Budget'
 import { RESEARCH_COUNT, researchReward, researchView, type ResearchCtx, type ResearchView } from './endgame/Research'
 import { BASE_BIOMES, isOuterBiome, RIFT, type BaseBiomeId, type OuterBiomeId } from './world/biomes'
 import { AtlasSystem, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
@@ -103,11 +114,13 @@ function ambientFor(mode: GameMode, biome: PlayableBiomeId): AmbientKind {
 }
 
 export type BuyResult = 'ok' | 'funds' | 'max' | 'locked' | 'materials'
+/** (L4·71) Resultado de investigar una tecnología. */
+export type TechResult = BuyResult | 'fossils'
 
 /** Caja de clic del dron perdido (centro a esta altura sobre el suelo). */
 export const DRONE_ALTITUDE = 70
 /** (L3·ajuste) Nombres del destino de la expedición y de los insumos de campo. */
-export const DEST_NAME: Readonly<Record<DestinationKind, TranslationKey>> = { cave: 'dest.cave', nest: 'dest.nest', outpost: 'dest.outpost', pit: 'dest.pit', tower: 'dest.tower', geode: 'dest.geode', station: 'dest.station', dock: 'dest.dock' }
+export const DEST_NAME: Readonly<Record<DestinationKind, TranslationKey>> = { cave: 'dest.cave', nest: 'dest.nest', outpost: 'dest.outpost', pit: 'dest.pit', tower: 'dest.tower', geode: 'dest.geode', station: 'dest.station', dock: 'dest.dock', arena: 'dest.arena', shaft: 'dest.shaft' }
 const SUPPLY_NAME: Readonly<Record<FieldSupplyId, TranslationKey>> = { darts: 'ui.supplies.darts', lure: 'ui.supplies.lure', extraction: 'ui.supplies.extraction', battery: 'ui.supplies.battery', repair: 'ui.supplies.repair' }
 
 /** (Extra·5) Cifras de cada ventaja del vínculo, para sus textos. */
@@ -263,6 +276,20 @@ export class GameWorld {
   levelTime = 0
   /** (L4·29) Isla cuyo fenómeno nocturno está activo (null de día o en las demás islas). */
   nightBiome: OuterBiomeId | null = null
+  /** (L4·71–77) Economía científica (sobrevive a la Nueva Reserva) y la suma de sus mejoras permanentes. */
+  works: WorksState = newWorks()
+  readonly boons: Boons = newBoons()
+  /** (L4·73) Lo que cuentan las subvenciones, una vez por segundo. */
+  private readonly grantNow: GrantProgress = newGrants().best
+  private readonly grantBuf: GrantId[] = []
+  /** (L4·78) Hitos ya avisados (−1 = recién cargada la partida). */
+  private budgetSeen = -1
+  /** (L4·76) Reto en curso, descifrado. */
+  private reto: Reto | null = null
+  /** (L4·74) Tiempo de la expedición que espera mientras dura una incursión. */
+  private homeTime = 0
+  private offerKey = ''
+  private offers: readonly BarterOffer[] = []
   /** (L4·30) Se están cobrando resultados de la expedición (solo eso cuenta para la prima de la Travesía). */
   private onTrail = false
   /** (L4·30) La etapa actual de la Travesía acaba de terminar: se cambia de isla al acabar de cobrar. */
@@ -443,14 +470,14 @@ export class GameWorld {
   /** (L4·25) Eclipse Breve: solo de día y a cielo abierto (ni bajo el agua, ni en la Sima, ni con niebla perpetua). */
   private get eclipseChance(): number {
     const b = this.expedition.biome
-    if (this.mode === 'park' || b === 'coral_lagoon' || b === RIFT || this.dayNight.phase === 'night' || (this.weeklyInPlay && this.weeklyFx.fog)) return 0
+    if (this.mode === 'park' || b === 'coral_lagoon' || b === RIFT || this.dayNight.phase === 'night' || this.weeklyFx.fog) return 0
     return WEATHER.eclipseChance
   }
 
   private weatherOptions(): readonly WeatherKind[] {
     if (this.mode === 'park') return BIOMES.fern_valley.weathers
-    // (L3·25) Niebla Perpetua de la Expedición Semanal.
-    if (this.weeklyInPlay && this.weeklyFx.fog) return FOG_ONLY
+    // (L3·25) Niebla Perpetua de la Expedición Semanal o de un reto.
+    if (this.weeklyFx.fog) return FOG_ONLY
     return BIOMES[this.expedition.biome].weathers
   }
 
@@ -475,8 +502,8 @@ export class GameWorld {
     const pb = this.park.getParkCombatBonuses()
     this.uniques.applyCombat(pb)
     // (L3·9, L4·39) Esqueletos completos de combate.
-    pb.atk += this.lab.skeletonBonus('atk') + this.treeFx.damage
-    pb.hp += this.lab.skeletonBonus('hp')
+    pb.atk += this.lab.skeletonBonus('atk') + this.treeFx.damage + this.boons.damage
+    pb.hp += this.lab.skeletonBonus('hp') + this.boons.hp
     pb.def += this.lab.skeletonBonus('def')
     pb.crit += this.lab.skeletonBonus('crit')
     // (L4·55) Ramas del cladograma.
@@ -662,7 +689,7 @@ export class GameWorld {
 
   /** (11) Patentes Genéticas: +5 % de fondos cada una. */
   get patentMult(): number {
-    return (1 + PRESTIGE.fundsPerPatent * this.prestige.patents) * (1 + this.treeFx.funds + this.cladogram.fx.funds)
+    return (1 + PRESTIGE.fundsPerPatent * this.prestige.patents) * (1 + this.treeFx.funds + this.cladogram.fx.funds + this.boons.funds)
   }
 
   get stars(): number {
@@ -690,7 +717,8 @@ export class GameWorld {
     if (this.expedition.hasEvent && this.expedition.event.kind === 'encounter' && this.expedition.event.active) this.eat(dt)
     const scrolled = this.expedition.distance - before
     if (scrolled > 0) this.explore(scrolled)
-    this.levelTime += dt
+    // El reloj del nivel se para mientras dura una incursión.
+    if (!this.expedition.raid) this.levelTime += dt
     if (this.mode === 'expedition') this.terrain.update(dt, Math.max(0, scrolled), this.expedition.width, this.expedition.biome, this.weather.raining || (this.weather.enabled && this.weather.kind === 'storm'))
     if (this.mode === 'expedition' && scrolled > 0) {
       this.particles.scroll(scrolled)
@@ -716,7 +744,7 @@ export class GameWorld {
       this.toasts.push(t('toast.tourReady'), t('toast.tourReadyText'), '#fde68a', 6)
       this.events.push({ type: 'tour' })
     }
-    this.handleSafari(this.safari.update(dt, (this.sinceActivity <= ENERGY.activityWindow ? 1.5 : 1) * (1 + this.uniques.bonus('safari'))))
+    this.handleSafari(this.safari.update(dt, (this.sinceActivity <= ENERGY.activityWindow ? 1.5 : 1) * (1 + this.uniques.bonus('safari') + this.boons.safari + this.boons.speed)))
     this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition', this.width))
     this.earn(this.fundsBuf[0] ?? 0)
     // (L2·39) Concentración de Campo: la incubación avanza un 20 % más rápido.
@@ -809,6 +837,7 @@ export class GameWorld {
     if (this.routine.ensureDay(dateKey(new Date(now)))) this.events.push({ type: 'progressChanged' })
     this.atlasSecond()
     this.endgameSecond(now)
+    this.worksSecond(now)
     this.vehicleSecond()
     this.labSecond()
     this.cladeSecond(true)
@@ -890,7 +919,7 @@ export class GameWorld {
     }
     // (7) Reputación y subvenciones (una por estrella alcanzada en esta reserva).
     const before = this.reputation.stars
-    computeReputation(this.park, this.album.state, this.reputation)
+    computeReputation(this.park, this.album.state, this.reputation, this.boons.reputation)
     const ps = this.park.state
     while (ps.grantsClaimed < this.reputation.stars) {
       ps.grantsClaimed++
@@ -909,13 +938,14 @@ export class GameWorld {
       this.events.push({ type: 'progressChanged' })
     }
     // (6) Reabastecimiento automático.
-    if (ps.autoRestock) for (const k of SUPPLY_IDS) if (ps.supplies[k] < SUPPLIES.cap * SUPPLIES.restockBelow) this.restock(k)
+    if (ps.autoRestock) for (const k of SUPPLY_IDS) if (ps.supplies[k] < this.park.supplyCap * SUPPLIES.restockBelow) this.restock(k)
   }
 
   // ---------------------------------------------------------------- Fase 1: acciones nuevas
 
   /** (3) Compra el cebo de la expedición en curso. */
   setBait(b: BaitId): BuyResult {
+    if (this.expedition.raid) return 'locked'
     if (this.expedition.state.bait !== null) return 'max'
     if (!this.spend(BAIT.costPerLevel * this.expedition.level)) return 'funds'
     this.expedition.setBait(b)
@@ -987,6 +1017,8 @@ export class GameWorld {
   /** (11) Nueva Reserva: conserva álbum, logros, ajustes, racha, contratos y patentes. */
   newReserve(): boolean {
     if (!this.canPrestige) return false
+    this.leaveRaid()
+    if (this.works.reto.active !== null) this.stopReto()
     const gained = this.patentsOnPrestige()
     this.prestige.count++
     this.prestige.patents += gained
@@ -1012,7 +1044,7 @@ export class GameWorld {
     // (L4·14–17) Reliquias, mascota y dron se conservan; el vehículo se vuelve a equipar.
     this.crew.vehicle = 0
     this.applyWeatherFx()
-    computeReputation(this.park, this.album.state, this.reputation)
+    computeReputation(this.park, this.album.state, this.reputation, this.boons.reputation)
     this.toasts.push(t('toast.newReserve', { n: this.prestige.count }), t('toast.patents', { n: gained }), '#c084fc', 7)
     this.events.push({ type: 'complete' })
     this.events.push({ type: 'progressChanged' })
@@ -1044,18 +1076,23 @@ export class GameWorld {
       } else if (o.kind === 'convoy') {
         const funds = Math.round(WORLD_EVENTS.convoyFunds * this.expedition.level) * this.sundayMult
         this.earn(funds)
-        for (const k of SUPPLY_IDS) this.park.state.supplies[k] = Math.min(SUPPLIES.cap, this.park.state.supplies[k] + WORLD_EVENTS.convoySupplies)
+        for (const k of SUPPLY_IDS) this.park.state.supplies[k] = Math.max(this.park.state.supplies[k], Math.min(this.park.supplyCap, this.park.state.supplies[k] + WORLD_EVENTS.convoySupplies))
         this.toasts.push(t('world.convoy.name'), t('world.convoy.done', { n: formatNumber(funds) }), '#38bdf8', 5)
         this.events.push({ type: 'coin' })
       }
     }
   }
 
+  /** (L4·30) ¿Lo que se gana ahora cuenta para la prima de la Travesía? (una incursión no). */
+  private get touring(): boolean {
+    return this.onTrail && this.endgame.traverse.active && !this.expedition.raid
+  }
+
   private earn(amount: number): void {
     if (amount <= 0) return
     this.funds += amount
     this.totalFunds += amount
-    if (this.onTrail && this.endgame.traverse.active) this.endgame.traverse.funds += amount
+    if (this.touring) this.endgame.traverse.funds += amount
   }
 
   // ---------------------------------------------------------------- resultados
@@ -1195,10 +1232,12 @@ export class GameWorld {
             if (o.boss) this.shake.shake('medium')
           }
           if (o.boss) this.toasts.push(t('toast.apexDown'), SPECIES[o.species].name, '#f59e0b', 5)
-          this.addDefeats(o.species, defeatValue(o.elite, o.boss), o.rare, o.x, show, true)
+          // (L4·74) Un Jefe del Simulacro cuenta como un Élite: es un dinosaurio del santuario.
+          const drill = this.expedition.raid?.kind === 'rush'
+          this.addDefeats(o.species, defeatValue(o.elite || drill, o.boss && !drill), o.rare, o.x, show, true)
           // (L4·6) El Dúo tira el hallazgo único una sola vez y suma +50 % de probabilidad de fósil entre los dos.
-          if (o.duo !== 1) this.rollUnique(o.boss ? 'boss' : o.elite ? 'elite' : 'normal', o.x, show)
-          if (o.boss) this.rollSkeleton(LAB.skeletonChance.boss * (o.duo === 0 ? 1 : DUO.share * (1 + DUO.bonus)), o.x, show)
+          if (o.duo !== 1) this.rollUnique(drill ? 'elite' : o.boss ? 'boss' : o.elite ? 'elite' : 'normal', o.x, show)
+          if (o.boss && !drill) this.rollSkeleton(LAB.skeletonChance.boss * (o.duo === 0 ? 1 : DUO.share * (1 + DUO.bonus)), o.x, show)
           this.noteDefeat(o.species, o.ancestral)
           this.events.push({ type: 'coin' })
           break
@@ -1216,7 +1255,18 @@ export class GameWorld {
         }
         case 'squadDown':
           this.toasts.push(t('toast.squadDown'), t(o.levelDown ? 'toast.squadDownLevel' : 'toast.squadDownText'), '#f87171', 5)
+          // (L4·77) El Seguro devuelve los dardos gastados en ese Jefe.
+          if (o.darts && this.works.recycle.mode !== 'off') this.supplies.darts = Math.min(FIELD_SUPPLIES.max, this.supplies.darts + 1)
           this.events.push({ type: 'progressChanged' })
+          break
+        case 'raidWave':
+          this.onRaidWave(o.kind, o.wave, show)
+          break
+        case 'raidEnd':
+          this.onRaidEnd(o.kind, o.won, o.wave, o.time)
+          break
+        case 'raidHome':
+          this.raidScene()
           break
         case 'tired':
           if (show) this.floats.spawn(t('float.tired'), o.x, GROUND_Y - 100, '#fde68a', true)
@@ -1355,6 +1405,11 @@ export class GameWorld {
             if (id !== undefined) {
               this.supplies[id]++
               this.toasts.push(t('toast.destSupply'), t(SUPPLY_NAME[id]), '#a3e635', 5)
+            } else if (this.works.recycle.mode !== 'off') {
+              // (L4·77) No cabe ninguno más: se desmonta y vuelve como material.
+              const m = salvageOf(FIELD_SUPPLY_IDS[Math.floor(this.rng() * FIELD_SUPPLY_IDS.length)] ?? 'lure')
+              this.recovered(m.wood, m.stone, 0)
+              this.toasts.push(t('toast.insured'), t('toast.insuredText', m), '#bef264', 5)
             }
           }
           if (o.egg !== null) {
@@ -1477,7 +1532,7 @@ export class GameWorld {
       wood *= this.sundayMult
       stone *= this.sundayMult
       const tr = this.endgame.traverse
-      if (this.onTrail && tr.active) {
+      if (this.touring) {
         tr.rations += rations
         tr.wood += wood
         tr.stone += stone
@@ -1488,6 +1543,7 @@ export class GameWorld {
     if (rations > 0) {
       const before = r.rations
       r.rations = Math.max(before, Math.min(this.rationCap, before + rations))
+      if (!bought) this.insure(rations - (r.rations - before))
       rations = r.rations - before
     }
     r.wood += wood
@@ -1503,7 +1559,10 @@ export class GameWorld {
   buyRations(): BuyResult {
     if (this.resources.rations >= this.rationCap) return 'max'
     if (!this.spend(RESOURCES.buyCost)) return 'funds'
+    const before = this.resources.rations
     this.addResources(RESOURCES.buyAmount, 0, 0, 0, false, true)
+    // (L4·77) Lo comprado no se recicla: los fondos no se cambian por madera.
+    this.resources.bought += this.resources.rations - before
     return 'ok'
   }
 
@@ -1516,6 +1575,7 @@ export class GameWorld {
     r.eatTimer -= every
     if (r.rations <= 0) return
     r.rations--
+    if (r.bought > 0) r.bought--
     if (r.rations === 0) {
       this.toasts.push(t('toast.hungry'), t('toast.hungryText'), '#ef4444', 6)
       this.refreshSquad()
@@ -1566,7 +1626,7 @@ export class GameWorld {
       if ((o.type === 'museum' || o.type === 'lab') && !this.stationReady(o.station)) continue
       if (o.type === 'museum') {
         // (L3·17) Visita guiada: propina VIP y buena voluntad.
-        const tip = Math.round(SANCTUARY.museumTip * this.park.state.level * (1 + 0.25 * this.lab.completeCount) * this.fundsMult)
+        const tip = Math.round(SANCTUARY.museumTip * this.park.state.level * (1 + 0.25 * this.lab.completeCount) * this.fundsMult * (1 + this.boons.tips))
         this.earn(tip)
         this.park.state.tips += tip
         this.park.state.goodwill += SANCTUARY.museumGoodwill
@@ -1919,6 +1979,7 @@ export class GameWorld {
 
   /** Recalcula los efectos combinados (clima + atlas) y los aplica a la escuadra y la expedición. */
   private applyWeatherFx(): void {
+    this.applyBoons()
     const w = this.weatherFx
     const fx = this.fx
     fx.funds = w.funds; fx.dna = w.dna; fx.xp = w.xp; fx.atk = w.atk; fx.enemyAtk = w.enemyAtk; fx.rare = w.rare; fx.luck = w.luck
@@ -1971,7 +2032,7 @@ export class GameWorld {
     this.expedition.autoQuick = this.crew.auto
     this.park.supplyMult = 1 + ENGINEER.supplyBoost
     // (F5·42) Motor del vehículo de campo (santuario de nivel 2).
-    this.expedition.speedBonus = (this.hasJeep ? VEHICLES.jeepSpeed : 0) + (this.flowActive ? PRODUCTIVITY.flowTrack : 0)
+    this.expedition.speedBonus = (this.hasJeep ? VEHICLES.jeepSpeed : 0) + (this.flowActive ? PRODUCTIVITY.flowTrack : 0) + this.boons.speed
     // (F6·48) Flujo.
     if (this.flowActive) {
       fx.funds += PRODUCTIVITY.flowBonus
@@ -1998,10 +2059,10 @@ export class GameWorld {
     fx.dna += this.lab.skeletonBonus('dna') + this.lab.sampleDna
     // (L3·28) Árbol de Patentes: Genómica (+ADN) y Expedición (+XP).
     treeBonus(this.endgame.tree, this.treeFx)
-    fx.dna += this.treeFx.dna
-    fx.xp += this.treeFx.xp
+    fx.dna += this.treeFx.dna + this.boons.dna
+    fx.xp += this.treeFx.xp + this.boons.xp
     fx.luck += this.lab.inclusionCount * LAB.inclusionLuck
-    this.park.welfareBonus = (d === 'conservation' ? ATLAS.decisionWelfare : 0) + (nf ? nf.welfare : 0)
+    this.park.welfareBonus = (d === 'conservation' ? ATLAS.decisionWelfare : 0) + (nf ? nf.welfare : 0) + this.boons.welfare
     this.squadBuffs.weatherAtk = fx.atk
     this.expedition.weatherEnemyAtk = fx.enemyAtk
     this.expedition.weatherRare = fx.rare
@@ -2094,7 +2155,7 @@ export class GameWorld {
 
   /** (L4·17) Raciones que caben en el vehículo. */
   get rationCap(): number {
-    return rationCap(this.crew)
+    return Math.round((rationCap(this.crew) + this.boons.rations) * this.boons.rationCap)
   }
 
   private crewSecond(): void {
@@ -2239,6 +2300,7 @@ export class GameWorld {
   startSector(code: number): 'ok' | 'locked' {
     const sec = seededSector(code)
     if (!isBiomeUnlocked(this.expedition.state, sec.biome, this.stars)) return 'locked'
+    this.leaveRaid()
     this.atlas.startSector(code)
     this.levelTime = 0
     if (this.expedition.biome !== sec.biome) this.setBiome(sec.biome)
@@ -2310,21 +2372,22 @@ export class GameWorld {
     }
     // (32) Archivo de Récords Históricos.
     const a = eg.archive
-    for (const b of BIOME_IDS) a.deepest = Math.max(a.deepest, this.expedition.state.level[b] - 1)
+    for (const b of BIOME_IDS) a.deepest = Math.max(a.deepest, this.expedition.campaign.level[b] - 1)
     a.bestStreak = Math.max(a.bestStreak, this.streak.state.longest)
     a.skeletons = Math.max(a.skeletons, this.lab.completeCount)
     if (this.pomodoro.isFocus) a.focusSeconds++
     // (30) Récord de nivel del sector activo en su bioma.
     const sec = this.atlas.activeSector()
-    if (sec && sec.biome === this.expedition.biome) noteRecord(eg.records, this.atlas.state.sectorCode, this.expedition.level - 1, 0)
+    if (sec && !this.expedition.raid && sec.biome === this.expedition.biome) noteRecord(eg.records, this.atlas.state.sectorCode, this.expedition.level - 1, 0)
     this.applyEndgameMods()
   }
 
   /** Vuelca a la expedición los modificadores de la semanal, la migración del día y el Árbol. */
   private applyEndgameMods(): void {
     const m = this.expedition.mods
-    if (this.weeklyInPlay) weeklyEffect(this.weekly.mods, this.weeklyFx)
-    else weeklyEffect([], this.weeklyFx)
+    const reto = this.retoInPlay ? this.reto : null
+    weeklyEffect(this.weeklyInPlay ? this.weekly.mods : reto ? reto.mods : [], this.weeklyFx)
+    m.target = reto ? reto.species : null
     const w = this.weeklyFx
     m.diet = w.diet
     m.eliteMult = w.eliteMult
@@ -2332,7 +2395,7 @@ export class GameWorld {
     m.enemyAtkMult = w.enemyAtkMult
     m.lootMult = w.lootMult
     m.ancestral = w.ancestral
-    m.migrant = DEMO_MODE ? null : this.migration.species
+    m.migrant = DEMO_MODE || this.expedition.raid ? null : this.migration.species
     m.migrantBiome = this.migration.to
     treeBonus(this.endgame.tree, this.treeFx)
     if (w.fog && this.weather.enabled && this.weather.kind !== 'fog') this.weather.sanitize(this.weatherOptions())
@@ -2354,6 +2417,7 @@ export class GameWorld {
     if (sec && sec.biome === biome && noteRecord(eg.records, this.atlas.state.sectorCode, level, this.levelTime)) {
       this.toasts.push(t('toast.sectorRecord'), t('toast.sectorRecordText', { code: sectorCodeText(this.atlas.state.sectorCode), level, time: clock(this.levelTime) }), '#67e8f9', 5)
     }
+    if (this.retoInPlay) this.onRetoLevel(level, this.levelTime)
     this.levelTime = 0
     if (currentLeg(eg.traverse) === biome) this.legDone = true
     if (!this.weeklyInPlay || biome !== this.weeklyBiomeNow || eg.weekly.clears >= ENDGAME.weeklyTiers) return
@@ -2384,7 +2448,7 @@ export class GameWorld {
 
   /** ¿La semanal está activa y la expedición va por su isla? */
   get weeklyInPlay(): boolean {
-    return this.endgame.weekly.active && this.expedition.biome === this.weeklyBiomeNow
+    return this.endgame.weekly.active && !this.expedition.raid && this.expedition.biome === this.weeklyBiomeNow
   }
 
   /** Días para el próximo lunes (1..7). */
@@ -2399,6 +2463,8 @@ export class GameWorld {
   startWeekly(): boolean {
     const w = this.endgame.weekly
     if (!this.weeklyAvailable || w.clears >= ENDGAME.weeklyTiers) return false
+    this.leaveRaid()
+    this.stopReto()
     this.stopTraverse()
     w.active = true
     const b = this.weeklyBiomeNow
@@ -2446,6 +2512,8 @@ export class GameWorld {
     if (!this.traverseAvailable || tr.active) return false
     const legs = rollLegs(this.rng, (b) => isBiomeUnlocked(this.expedition.state, b, this.stars))
     if (!legs) return false
+    this.leaveRaid()
+    this.stopReto()
     if (this.endgame.weekly.active) this.stopWeekly()
     beginTraverse(tr, legs)
     this.legDone = false
@@ -2500,6 +2568,481 @@ export class GameWorld {
     if (this.mode === 'expedition') this.particles.goldenAura(this.specialistX(2), GROUND_Y - 30, 60, 24)
     this.events.push({ type: 'complete' })
     this.events.push({ type: 'progressChanged' })
+  }
+
+  // ---------------------------------------------------------------- (L4·71–80) economía científica
+
+  /** Una vez por segundo: barco, subvenciones e hitos de presupuesto. */
+  private worksSecond(now: number): void {
+    const w = this.works
+    const level = this.park.state.level
+    if (tickBarter(w.barter, now, level, this.fundsPerMinute())) {
+      if (this.park.speciesCount > 0) this.toasts.push(t('toast.barter'), t('toast.barterText'), '#7dd3fc', 5)
+      this.events.push({ type: 'progressChanged' })
+    }
+    for (const id of noteGrants(w.grants, this.countGrants(), this.grantBuf)) {
+      this.toasts.push(t('toast.grantReady'), t(`grant.${id}.name`), '#f0abfc', 6)
+      this.events.push({ type: 'progressChanged' })
+    }
+    const n = budgetReached(this.totalFunds)
+    if (this.budgetSeen >= 0) for (let i = this.budgetSeen; i < n; i++) {
+      this.toasts.push(t('toast.budget', { n: formatNumber(BUDGET.marks[i] ?? 0) }), t(`budget.${budgetPerk(i)}`), '#fde047', 7)
+      this.events.push({ type: 'complete' })
+      this.events.push({ type: 'progressChanged' })
+    }
+    this.budgetSeen = n
+    // Semana y día de las incursiones y los retos.
+    const week = this.weekly.week
+    const r = w.raids
+    if (r.week !== week) {
+      r.week = week
+      r.paid = 0
+      r.weekBest = 0
+    }
+    if (r.day !== this.endgame.maxDay) {
+      r.day = this.endgame.maxDay
+      r.dayPaid = 0
+    }
+    if (w.reto.week !== week) {
+      w.reto.week = week
+      w.reto.paid = 0
+    }
+  }
+
+  /** Reparte por los sistemas las mejoras permanentes (I+D, hitos y rama Santuario y Visitantes). */
+  private applyBoons(): void {
+    const b = computeBoons(this.works.tech, this.totalFunds, this.endgame.tree.visit, this.boons)
+    const p = this.park
+    p.supplyCap = SUPPLIES.cap * b.supplyCap
+    p.powerUse = b.powerUse
+    p.foodUse = b.foodUse
+    p.incidentRate = b.incidents
+    p.breedBonus = b.breed
+    p.tipBonus = b.tips
+    p.rnd = this.works.tech.length > 0
+    this.incubator.extraSlots = b.eggs
+  }
+
+  // (71) Centro de I+D
+
+  hasTech(id: TechId): boolean {
+    return this.works.tech.includes(id)
+  }
+
+  /** Tecnologías investigadas, un bit por cada una (para el edificio). */
+  get techMask(): number {
+    return techMask(this.works.tech)
+  }
+
+  /** Por qué no se puede investigar todavía ('ok' = se puede). */
+  techState(id: TechId): TechResult {
+    if (this.hasTech(id)) return 'max'
+    if (nextTech(this.works.tech, branchOf(id)) !== id) return 'locked'
+    const c = techCost(id)
+    if (this.funds < c.funds) return 'funds'
+    if (this.contracts.state.fossils < c.fossils) return 'fossils'
+    return this.resources.wood < c.wood || this.resources.stone < c.stone ? 'materials' : 'ok'
+  }
+
+  buyTech(id: TechId): TechResult {
+    const r = this.techState(id)
+    if (r !== 'ok') return r
+    const c = techCost(id)
+    this.spend(c.funds)
+    this.contracts.state.fossils -= c.fossils
+    this.resources.wood -= c.wood
+    this.resources.stone -= c.stone
+    this.works.tech.push(id)
+    this.applyWeatherFx()
+    this.toasts.push(t('toast.tech', { n: this.works.tech.length, max: TECH_IDS.length }), t(`tech.${id}.name`), '#7dd3fc', 6)
+    this.events.push({ type: 'complete' })
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  // (72) Barco de Suministros
+
+  /** Los 3 trueques del barco que está en el muelle. */
+  get barterOffers(): readonly BarterOffer[] {
+    const b = this.works.barter
+    const key = `${b.block}|${b.park}|${b.income}`
+    if (key !== this.offerKey) {
+      this.offerKey = key
+      this.offers = offersFor(b.block, b.park, b.income)
+    }
+    return this.offers
+  }
+
+  /** Milisegundos hasta el próximo barco. */
+  barterLeft(now: number): number {
+    return barterLeft(this.works.barter, now)
+  }
+
+  private stock(g: BarterGood): number {
+    switch (g) {
+      case 'funds': return this.funds
+      case 'wood': return this.resources.wood
+      case 'stone': return this.resources.stone
+      case 'rations': return this.resources.rations
+      case 'fossils': return this.contracts.state.fossils
+      case 'amber': return this.lab.state.pureAmber
+      default: return this.supplies[g]
+    }
+  }
+
+  private move(g: BarterGood, n: number): void {
+    switch (g) {
+      case 'funds': this.funds += n; break
+      case 'wood': this.resources.wood += n; break
+      case 'stone': this.resources.stone += n; break
+      case 'rations': {
+        const r = this.resources
+        r.rations += n
+        r.bought = Math.min(r.bought, r.rations)
+        break
+      }
+      case 'fossils': this.contracts.state.fossils += n; break
+      case 'amber': this.lab.state.pureAmber = Math.min(99999, this.lab.state.pureAmber + n); break
+      default: this.supplies[g] += n
+    }
+  }
+
+  /** ¿Qué impide el trueque `i`? null = nada. */
+  barterBlock(i: number): 'taken' | 'short' | 'full' | null {
+    const o = this.barterOffers[i]
+    if (!o || this.works.barter.block < 0 || isTaken(this.works.barter, i)) return 'taken'
+    if (this.stock(o.give.good) < o.give.n) return 'short'
+    const crate = FIELD_SUPPLY_IDS.find((id) => id === o.get.good)
+    return crate !== undefined && this.supplies[crate] + o.get.n > FIELD_SUPPLIES.max ? 'full' : null
+  }
+
+  /** Hace el trueque entero o no hace nada. */
+  trade(i: number): boolean {
+    const o = this.barterOffers[i]
+    if (!o || this.barterBlock(i) !== null) return false
+    this.move(o.give.good, -o.give.n)
+    this.move(o.get.good, o.get.n)
+    const b = this.works.barter
+    b.taken |= 1 << i
+    b.trades++
+    this.toasts.push(t('toast.traded'), t(b.taken === (1 << BARTER.slots) - 1 ? 'toast.tradedAll' : 'toast.tradedText'), '#7dd3fc', 4)
+    this.events.push({ type: 'coin' })
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  // (73) Subvenciones Científicas
+
+  private countGrants(): GrantProgress {
+    const p = this.grantNow
+    census(this.park.species(this.rosterBuf), p)
+    p.rift = this.endgame.archive.ancestralKills
+    p.genebank = this.incubator.state.hatched
+    p.observatory = this.endgame.archive.photos
+    p.births = this.park.state.naturalHatched
+    p.route = 0
+    for (const b of BIOME_IDS) p.route += this.expedition.campaign.best[b] - 1
+    p.variation = this.stats.morphsSeen
+    return p
+  }
+
+  /** Subvenciones listas para cobrar. */
+  get grantsReady(): number {
+    let n = 0
+    for (const id of GRANT_IDS) if (grantReady(this.works.grants, id)) n++
+    return n
+  }
+
+  /** Premio de la etapa en curso de un proyecto (null si ya está terminado). */
+  grantReward(id: GrantId): GrantReward | null {
+    const stage = this.works.grants.claimed[id]
+    return stage >= GRANTS.stages ? null : grantReward(id, stage, this.fundsPerMinute())
+  }
+
+  claimGrant(id: GrantId): boolean {
+    const s = this.works.grants
+    if (!grantReady(s, id)) return false
+    const r = this.grantReward(id)
+    if (!r) return false
+    s.claimed[id]++
+    this.earn(r.funds)
+    this.contracts.state.fossils += r.fossils
+    this.contracts.state.medals += r.medals
+    this.lab.state.pureAmber = Math.min(99999, this.lab.state.pureAmber + r.amber)
+    this.endgame.archive.grants = grantMask(s)
+    this.toasts.push(t('toast.grantPaid', { name: t(`grant.${id}.name`), n: s.claimed[id], max: grantGoals(id).length }), t('toast.grantReward', { f: formatNumber(r.funds), o: r.fossils, m: r.medals, a: r.amber }), '#f0abfc', 7)
+    if (r.prize && 'palette' in r.prize) this.toasts.push(t('toast.grantPalette'), t(`wardrobe.grant${r.prize.palette}` as TranslationKey), '#fbbf24', 6)
+    this.events.push({ type: 'complete' })
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  // (74–75) Incursiones: Simulacro de Contención y Expedición Sin Fin
+
+  private readonly isOpen = (b: PlayableBiomeId): boolean => isBiomeUnlocked(this.expedition.state, b, this.stars)
+
+  /** Los 5 Jefes de la semana (menos de 5 si aún faltan islas por abrir) y el escenario. */
+  rushRoster(): { bosses: readonly SpeciesId[]; biome: PlayableBiomeId } {
+    return { bosses: rushBosses(this.weekly.week, this.isOpen), biome: rushBiome(this.weekly.week, this.isOpen) }
+  }
+
+  get rushAvailable(): boolean {
+    return !DEMO_MODE && totalCompleted(this.expedition.state) >= RAID.rushMinRuns && this.rushRoster().bosses.length >= RAID.rushBosses
+  }
+
+  get endlessAvailable(): boolean {
+    return !DEMO_MODE && this.expedition.state.riftOpen
+  }
+
+  /** Oleada en la que empezaría ahora la Expedición Sin Fin. */
+  get endlessFrom(): number {
+    return this.endlessNow().from
+  }
+
+  private endlessNow(): RaidPlan {
+    return endlessPlan(this.works.raids.depth, squadPower(this.expedition.squad.stats))
+  }
+
+  startRush(): boolean {
+    if (!this.rushAvailable) return false
+    const power = referencePower(this.expedition.campaign.best, this.isOpen)
+    return this.beginRaid(rushPlan(this.weekly.week, power, this.isOpen), 'toast.rushStart', 'toast.rushStartText')
+  }
+
+  startEndless(): boolean {
+    if (!this.endlessAvailable) return false
+    return this.beginRaid(this.endlessNow(), 'toast.endlessStart', 'toast.endlessStartText')
+  }
+
+  private beginRaid(plan: RaidPlan, title: TranslationKey, text: TranslationKey): boolean {
+    this.leaveRaid()
+    this.homeTime = this.levelTime
+    this.expedition.startRaid(plan)
+    this.raidScene()
+    this.toasts.push(t(title), t(text, { n: plan.from }), '#fb923c', 6)
+    this.events.push({ type: 'ability', id: 'scan' })
+    return true
+  }
+
+  /** Deja la incursión y vuelve a la expedición donde estaba. Devuelve si había alguna en curso. */
+  leaveRaid(): boolean {
+    if (!this.expedition.leaveRaid()) return false
+    this.raidScene()
+    return true
+  }
+
+  /** El escenario ha cambiado de golpe (entra o sale una incursión): partículas, clima, terreno y modificadores. */
+  private raidScene(): void {
+    this.levelTime = this.homeTime
+    this.applyEndgameMods()
+    this.ambient.setKind(ambientFor(this.mode, this.expedition.biome))
+    this.weather.sanitize(this.weatherOptions())
+    this.applyWeatherFx()
+    this.terrain.clear()
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  private onRaidWave(kind: RaidKind, wave: number, show: boolean): void {
+    this.addResources(RESOURCES.wave.rations, RESOURCES.wave.wood, RESOURCES.wave.stone, this.specialistX(0), false)
+    const r = this.works.raids
+    if (kind === 'rush') {
+      // Cada Jefe paga una vez por semana.
+      const paid = r.paid < wave
+      const medals = paid ? (RAID.rushMedals[wave - 1] ?? 0) : 0
+      const fossils = paid ? (RAID.rushFossils[wave - 1] ?? 0) : 0
+      r.paid = Math.max(r.paid, wave)
+      this.contracts.state.medals += medals
+      this.contracts.state.fossils += fossils
+      this.toasts.push(t('toast.rushWave', { n: wave, max: RAID.rushBosses }), t(paid ? 'toast.rushWavePaid' : 'toast.rushWaveText', { m: medals, f: fossils }), '#fb923c', 5)
+    } else {
+      const record = wave > r.depth
+      if (isMark(wave)) {
+        const amber = endlessPay(wave, r.dayPaid, r.depth)
+        r.dayPaid = Math.max(r.dayPaid, wave)
+        this.lab.state.pureAmber = Math.min(99999, this.lab.state.pureAmber + amber)
+        this.toasts.push(t('toast.endlessMark', { n: wave }), t(amber > 0 ? 'toast.endlessAmber' : 'toast.endlessPaid', { a: amber }), record ? '#fde047' : '#fb923c', 5)
+      } else if (show) this.floats.spawn(t('float.depth', { n: wave }), this.specialistX(0), GROUND_Y - 104, record ? '#fde047' : '#fdba74', record)
+      r.depth = Math.max(r.depth, wave)
+    }
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  private onRaidEnd(kind: RaidKind, won: boolean, wave: number, time: number): void {
+    const r = this.works.raids
+    if (kind === 'endless') this.toasts.push(t('toast.endlessEnd', { n: wave }), t('toast.endlessEndText', { n: r.depth }), '#fb923c', 8)
+    else if (!won) this.toasts.push(t('toast.rushLost'), t('toast.rushLostText', { n: wave, max: RAID.rushBosses }), '#f87171', 8)
+    else {
+      const secs = Math.max(1, Math.round(time))
+      const record = r.best === 0 || secs < r.best
+      r.wins++
+      r.weekBest = r.weekBest === 0 ? secs : Math.min(r.weekBest, secs)
+      r.best = r.best === 0 ? secs : Math.min(r.best, secs)
+      this.toasts.push(t('toast.rushWon', { t: clock(secs) }), t(record ? 'toast.rushRecord' : 'toast.rushBest', { t: clock(r.best) }), '#fde047', 9)
+      if (this.mode === 'expedition') this.particles.goldenAura(this.specialistX(2), GROUND_Y - 30, 60, 24)
+      this.events.push({ type: 'complete' })
+    }
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  // (76) Retos con código
+
+  /** Los retos se abren a la vez que la Expedición Semanal. */
+  get retoAvailable(): boolean {
+    return this.weeklyAvailable
+  }
+
+  /** Reto en curso (null si no hay). */
+  get currentReto(): Reto | null {
+    return this.reto
+  }
+
+  /** ¿El reto está activo y la expedición va por su isla? */
+  get retoInPlay(): boolean {
+    return this.reto !== null && !this.expedition.raid && this.expedition.biome === this.reto.biome
+  }
+
+  /** Código de un reto hecho a medida, o null si los modificadores no encajan en esa isla. */
+  makeReto(biome: BiomeId, mods: Reto['mods'], species: SpeciesId): string | null {
+    if (!pairFits(mods[0], mods[1], biome) || !livesIn(SPECIES[species], biome)) return null
+    return encodeReto({ biome, mods, species, week: this.weekly.week })
+  }
+
+  randomReto(): Reto {
+    return randomReto(this.rng, this.weekly.week, this.isOpen)
+  }
+
+  /** Lee un texto pegado: si trae la marca de un amigo, la guarda para comparar. */
+  importReto(text: string): RetoText | null {
+    const r = readReto(text)
+    if (!r) return null
+    const m = touchMark(this.works.reto, r.code)
+    if (r.level > 0) {
+      m.rivalLevel = r.level
+      m.rivalTime = r.time
+    }
+    this.events.push({ type: 'progressChanged' })
+    return r
+  }
+
+  startReto(code: string): 'ok' | 'invalid' | 'locked' {
+    const r = decodeReto(code)
+    if (!r) return 'invalid'
+    if (!this.retoAvailable || !this.isOpen(r.biome)) return 'locked'
+    this.leaveRaid()
+    this.stopTraverse()
+    if (this.endgame.weekly.active) this.stopWeekly()
+    const s = this.works.reto
+    s.active = encodeReto(r)
+    this.reto = r
+    touchMark(s, s.active)
+    this.applyEndgameMods()
+    // Igual que la Semanal: desde la oleada 1, con los modificadores puestos.
+    if (this.expedition.biome !== r.biome) this.setBiome(r.biome)
+    else this.expedition.restart()
+    this.levelTime = 0
+    this.applyEndgameMods()
+    this.weather.sanitize(this.weatherOptions())
+    this.applyWeatherFx()
+    this.toasts.push(t('toast.retoStart', { code: s.active }), r.mods.map((m) => t(`weekly.mod.${m}`)).join(' + '), '#67e8f9', 6)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  stopReto(): void {
+    if (this.works.reto.active === null) return
+    this.works.reto.active = null
+    this.reto = null
+    this.applyEndgameMods()
+    this.weather.sanitize(this.weatherOptions())
+    this.applyWeatherFx()
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Nivel del reto superado: marca, comparación con el amigo y premio (el primero de cada código). */
+  private onRetoLevel(level: number, time: number): void {
+    const s = this.works.reto
+    if (s.active === null) return
+    const m = touchMark(s, s.active)
+    const first = m.level === 0
+    if (!noteReto(m, level, time)) return
+    const mark = { code: s.active, level, time: clock(m.best) }
+    const vs = compareMarks(m, { level: m.rivalLevel, time: m.rivalTime })
+    this.toasts.push(t('toast.retoMark', mark), vs > 0 ? t('toast.retoAhead') : vs < 0 ? t('toast.retoBehind', { level: m.rivalLevel, time: m.rivalTime > 0 ? clock(m.rivalTime) : '—' }) : t('toast.retoShare'), '#67e8f9', 6)
+    if (!first) return
+    s.wins++
+    if (s.paid >= RETO.rewardsPerWeek) return
+    s.paid++
+    this.contracts.state.medals += RETO.medals
+    this.contracts.state.fossils += RETO.fossils
+    this.toasts.push(t('toast.retoWon'), t('toast.retoReward', { m: RETO.medals, f: RETO.fossils }), '#fde047', 6)
+  }
+
+  /** Texto para compartir un reto y su marca (sin datos personales). */
+  retoShareText(code: string): string {
+    const r = decodeReto(code)
+    if (!r) return ''
+    const m = markOf(this.works.reto, code)
+    const info = { code, biome: BIOMES[r.biome].name, a: t(`weekly.mod.${r.mods[0]}`), b: t(`weekly.mod.${r.mods[1]}`), name: SPECIES[r.species].name }
+    if (!m || m.level === 0) return t('ui.reto.shareNew', info)
+    return t('ui.reto.share', { ...info, level: m.level, time: m.best > 0 ? clock(m.best) : '—' })
+  }
+
+  // (77) Seguro de Expedición y Reciclaje
+
+  setInsurance(mode: InsuranceMode): void {
+    this.works.recycle.mode = mode
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Apunta lo recuperado y lo entrega. */
+  private recovered(wood: number, stone: number, funds: number): void {
+    const r = this.works.recycle
+    r.wood += wood
+    r.stone += stone
+    r.funds += funds
+    this.resources.wood += wood
+    this.resources.stone += stone
+    this.earn(funds)
+  }
+
+  /** Raciones que no han cabido en el Rover: el Seguro las cambia por lotes. */
+  private insure(n: number): void {
+    const r = this.works.recycle
+    if (n <= 0 || r.mode === 'off') return
+    const lots = addScrap(r, n)
+    if (lots === 0) return
+    if (r.mode === 'funds') this.recovered(0, 0, this.emergencyFunds * lots)
+    else this.recovered(RECYCLE.wood * lots, RECYCLE.stone * lots, 0)
+  }
+
+  /** Fondos de emergencia por un lote de raciones. */
+  get emergencyFunds(): number {
+    return rationFunds(this.fundsPerMinute())
+  }
+
+  /** Raciones propias (sin contar las compradas): las únicas que se reciclan a mano. */
+  get spareRations(): number {
+    return Math.max(0, this.resources.rations - this.resources.bought)
+  }
+
+  recycleRations(into: 'materials' | 'funds'): boolean {
+    if (this.spareRations < RECYCLE.batch) return false
+    this.resources.rations -= RECYCLE.batch
+    if (into === 'funds') this.recovered(0, 0, this.emergencyFunds)
+    else this.recovered(RECYCLE.wood, RECYCLE.stone, 0)
+    this.events.push({ type: 'coin' })
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** Desmonta una carga de un insumo de campo. */
+  salvageSupply(id: FieldSupplyId): boolean {
+    const m = salvage(this.supplies, id)
+    if (!m) return false
+    this.recovered(m.wood, m.stone, 0)
+    this.events.push({ type: 'click' })
+    this.events.push({ type: 'progressChanged' })
+    return true
   }
 
   /** (29) «Especie — de Isla a Isla». */
@@ -2639,10 +3182,12 @@ export class GameWorld {
     return 'ok'
   }
 
-  /** ¿Se puede usar la paleta `p` del Guardarropa? (8 normales por progreso + 4 exclusivas compradas) */
+  /** ¿Se puede usar la paleta `p` del Guardarropa? (8 por progreso, 4 de la Tienda y 5 de las subvenciones) */
   paletteAvailable(p: number): boolean {
     if (p < 0 || p >= TOTAL_PALETTES) return false
     if (p < PALETTE_COUNT) return p < this.palettesUnlocked()
+    // (L4·73) Las últimas las dan las Subvenciones Científicas.
+    if (p >= SHOP_PALETTES_END) return palettePrize(this.endgame.archive.grants, p - SHOP_PALETTES_END)
     return (this.endgame.shop.palettes & (1 << (p - PALETTE_COUNT))) !== 0
   }
 
@@ -2700,7 +3245,7 @@ export class GameWorld {
 
   /** (9/12/16) Velocidad de la incubadora: esqueleto de incubación, inclusiones y Cámara Climática. */
   private incubatorSpeed(): number {
-    let k = 1 + this.lab.skeletonBonus('hatch') + this.lab.inclusionCount * LAB.inclusionHatch + this.treeFx.breed + this.cladogram.fx.hatch
+    let k = 1 + this.lab.skeletonBonus('hatch') + this.lab.inclusionCount * LAB.inclusionHatch + this.treeFx.breed + this.cladogram.fx.hatch + this.boons.incubation
     if (this.chamberMatches) k += LAB.chamberBonus
     if (this.hasGenomics) k += SUMMIT.genomicsHatch
     return k
@@ -3035,7 +3580,7 @@ export class GameWorld {
     const r = this.roundView
     r.supplies = 0
     r.fences = 0
-    for (const k of SUPPLY_IDS) if (this.park.state.supplies[k] < SUPPLIES.cap * ROUND.low) r.supplies++
+    for (const k of SUPPLY_IDS) if (this.park.state.supplies[k] < this.park.supplyCap * ROUND.low) r.supplies++
     for (const id of SPECIES_IDS) {
       const e = this.park.enclosure(id)
       if (e) r.fences += Math.max(0, SPECIES[id].fenceReq - e.fence)
@@ -3052,9 +3597,9 @@ export class GameWorld {
     if (todo.supplies === 0 && todo.fences === 0) return 'max'
     let supplies = 0
     for (const k of SUPPLY_IDS) {
-      if (this.park.state.supplies[k] >= SUPPLIES.cap * ROUND.low) continue
+      if (this.park.state.supplies[k] >= this.park.supplyCap * ROUND.low) continue
       const before = supplies
-      while (this.park.state.supplies[k] < SUPPLIES.cap * ROUND.fill && this.restock(k) === 'ok') supplies = before + 1
+      while (this.park.state.supplies[k] < this.park.supplyCap * ROUND.fill && this.restock(k) === 'ok') supplies = before + 1
     }
     let fences = 0
     let last: BuyResult = 'ok'
@@ -3139,7 +3684,7 @@ export class GameWorld {
 
   /** (L3·19) Propina del Tour VIP: minutos de ingresos del parque (con un mínimo). */
   tourTip(): number {
-    return Math.max(SANCTUARY.tourMinTip, Math.round(this.fundsPerMinute() * SANCTUARY.tourMinutes))
+    return Math.max(SANCTUARY.tourMinTip, Math.round(this.fundsPerMinute() * SANCTUARY.tourMinutes * (1 + this.boons.tips)))
   }
 
   /** (L3·19) Cobra el Tour VIP abierto (clic en el monorraíl). */
@@ -3200,7 +3745,7 @@ export class GameWorld {
   }
 
   private teamXp(amount: number): void {
-    if (this.onTrail && this.endgame.traverse.active) this.endgame.traverse.xp += amount
+    if (this.touring) this.endgame.traverse.xp += amount
     const rested = this.streak.state.restedLeft > 0 ? 1 + WEEKEND.restedXp : 1
     amount = Math.round(amount * this.sundayMult * rested * (1 + this.uniques.bonus('xp')) * (1 + this.fx.xp))
     for (const id of this.team.addTeamXp(amount, this.levelUps)) {
@@ -3708,6 +4253,8 @@ export class GameWorld {
 
   setBiome(biome: PlayableBiomeId): boolean {
     if (!isBiomeUnlocked(this.expedition.state, biome, this.stars)) return false
+    // (L4·74) Elegir isla a mano abandona la incursión: si es la que esperaba, basta con volver.
+    if (this.leaveRaid() && this.expedition.biome === biome) return true
     // (L4·30) Elegir otra isla a mano abandona la Travesía.
     if (this.endgame.traverse.active && currentLeg(this.endgame.traverse) !== biome) this.stopTraverse()
     const ok = this.expedition.setBiome(biome, this.stars)
@@ -3955,7 +4502,7 @@ export class GameWorld {
       totalFunds: Math.floor(this.totalFunds),
       pomodoros: this.pomodoro.completed,
       team: this.team.state,
-      expedition: this.expedition.state,
+      expedition: this.expedition.saved,
       park: this.park.state,
       incubator: this.incubator.state,
       album: this.album.state,
@@ -3978,6 +4525,7 @@ export class GameWorld {
       focusLog: this.focusLog.days,
       crew: this.crew,
       inspection: this.inspection.state,
+      works: this.works,
     }
   }
 
@@ -4019,6 +4567,12 @@ export class GameWorld {
     this.inspection.state = g.inspection
     this.inspection.left = 0
     this.stationRest.fill(0)
+    // (L4·71–77) Economía científica.
+    this.works = g.works
+    this.endgame.archive.grants = grantMask(g.works.grants)
+    this.reto = g.works.reto.active === null ? null : decodeReto(g.works.reto.active)
+    this.budgetSeen = -1
+    this.offerKey = ''
     // (L4·66) La encuesta de esta semana cuenta también para la producción ausente.
     this.refreshSurvey(weekOfDay(effectiveDay(g.endgame, now)), true)
     // (L4·30) Un viaje guardado solo sigue si la expedición está en su isla.
@@ -4046,7 +4600,8 @@ export class GameWorld {
       this.park.advanceSupplies(away)
       this.park.ageVaccines(away)
     }
-    computeReputation(this.park, this.album.state, this.reputation)
+    const hatched = this.park.hatchAway(away)
+    computeReputation(this.park, this.album.state, this.reputation, this.boons.reputation)
     // Migración v5: lo que ya estaba en el Parque sigue desbloqueado (bajas ≥ su umbral).
     for (const id of SPECIES_IDS) {
       const e = this.album.state.entries[id]
@@ -4059,6 +4614,10 @@ export class GameWorld {
     if (report) {
       this.earn(report.funds)
       this.offlineCombat(report)
+      // (L4·80) Lo que hay que atender al volver.
+      report.hatched = hatched
+      report.eggs = this.incubator.state.queue.length + (this.incubator.current ? 1 : 0)
+      for (const k of SUPPLY_IDS) if (this.park.state.supplies[k] < this.park.supplyCap * SUPPLIES.restockBelow) report.low++
       this.offlineReport = report
     }
   }
@@ -4082,9 +4641,15 @@ export class GameWorld {
       dnaTotal += dna
       this.incubator.addDna(id, dna)
       this.addGenome(id, dna)
-      if (this.addDefeats(id, n, false, 0, false, false)) report.unlocked++
+      if (this.addDefeats(id, n, false, 0, false, false)) report.species.push(id)
     }
     report.dna = dnaTotal
+    // (L4·80) Cada oleada superada deja su material, como cuando estás.
+    const waves = Math.floor(res.defeats / enemiesInWave(this.expedition.level))
+    report.wood = waves * RETURN.wood
+    report.stone = waves * RETURN.stone
+    this.resources.wood += report.wood
+    this.resources.stone += report.stone
   }
 }
 

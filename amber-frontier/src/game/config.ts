@@ -783,6 +783,9 @@ export const PARK_MAP = {
   nursery: 520,
   genomics: 520,
   heritage: 460,
+  /** (L4·71) Centro de I+D (76 m) y (L4·72) Muelle de Suministros, que cierra el parque. */
+  rnd: 690,
+  wharf: 500,
   /** Puerto del final (las casetas ocupan `huts`), y lo que crece con la estación (Nv. 4) y el aeródromo (Nv. 5). */
   end: { base: 572, huts: 130, tower: 150, heliport: 270 },
 } as const
@@ -1664,7 +1667,7 @@ export const WAVE_VIEW = {
  */
 export const DESTINATION = {
   /** Largo de cada destino (px; 35 por metro) y alto común del dibujo. */
-  span: { cave: 560, nest: 560, outpost: 770, pit: 680, tower: 650, geode: 580, station: 700, dock: 660 },
+  span: { cave: 560, nest: 560, outpost: 770, pit: 680, tower: 650, geode: 580, station: 700, dock: 660, arena: 640, shaft: 620 },
   height: 118,
   /** Fracción visible en el tramo 1; llega a 1 en el tramo del Jefe. */
   peekStart: 0.36,
@@ -1677,7 +1680,7 @@ export const DESTINATION = {
   /** Fundido al cambiar de destino (s). */
   fadeSeconds: 1.6,
   /** Pesos de aparición (cada bioma excluye los que no caben allí; el Muelle solo sale en la Laguna). */
-  weights: { cave: 24, nest: 18, outpost: 16, pit: 12, tower: 10, geode: 8, station: 12, dock: 22 },
+  weights: { cave: 24, nest: 18, outpost: 16, pit: 12, tower: 10, geode: 8, station: 12, dock: 22, arena: 0, shaft: 0 },
   /** Botín al explorar; `funds` es una fracción de los fondos de completar la expedición. */
   loot: {
     cave: { rations: 0, wood: 4, stone: 14, funds: 0.6 },
@@ -1689,6 +1692,9 @@ export const DESTINATION = {
     geode: { rations: 0, wood: 0, stone: 12, funds: 0.8 },
     station: { rations: 6, wood: 6, stone: 4, funds: 0.8 },
     dock: { rations: 16, wood: 14, stone: 2, funds: 1 },
+    // (L4·74–75) Escenarios de las incursiones: no se exploran.
+    arena: { rations: 0, wood: 0, stone: 0, funds: 0 },
+    shaft: { rations: 0, wood: 0, stone: 0, funds: 0 },
   },
   /** Recursos +15 % por nivel por encima del 1. */
   levelScale: 0.15,
@@ -1963,6 +1969,11 @@ export const ENDGAME = {
   genoMorph: 0.1,
   expDamage: 0.05,
   expXp: 0.06,
+  /** (L4·79) Santuario y Visitantes: puntos de reputación, propinas, cría natural y velocidad del Safari, por rango. */
+  visitReputation: 0.1,
+  visitTips: 0.1,
+  visitBreed: 0.08,
+  visitSafari: 0.06,
   /** Reasignar fuera de la Nueva Reserva cuesta Medallas (al fundar una reserva es gratis). */
   respecMedals: 10,
   // (30) Récords de sector guardados (los más recientes).
@@ -1984,3 +1995,133 @@ export const COSMETICS = {
   paint: { jungle: 60, gobi: 25, arctic: 5, obsidian: 20, gold: 3 },
   frame: { polaroid: 10, timber: 100, fern: 5, bone: 1, gold: 15, aurora: 7, field: 3, dossier: 2, submarine: 50, volcanic: 25, permian: 5 },
 } as const
+
+// ---------------------------------------------------------------- Cuarta lista · Fase 8 (71–80): economía científica
+/**
+ * (L4·71) Centro de I+D: 15 tecnologías permanentes en 3 ramas de 5. Cada escalón cuesta [fondos, fósiles, material];
+ * `lean` reparte el material en [madera, piedra] según la rama.
+ */
+export const TECH = {
+  cost: [[12_000, 4, 24], [90_000, 10, 70], [700_000, 20, 180], [5_000_000, 36, 420], [28_000_000, 60, 900]] as readonly (readonly [number, number, number])[],
+  lean: { infra: [0.75, 1.25], bio: [1.25, 0.75], field: [1, 1] },
+  // Infraestructura
+  solar: 0.3,
+  feeders: 0.2,
+  water: 0.15,
+  fence: 0.25,
+  grid: 0.08,
+  // Biociencia
+  cryo: 2,
+  thermal: 0.1,
+  biobank: 0.1,
+  telemetry: 3,
+  nests: 0.25,
+  // Campo
+  mapping: 0.05,
+  depot: 20,
+  ballistics: 0.06,
+  medic: 0.08,
+  airlift: 0.15,
+} as const
+
+/** (L4·72) Barco de Suministros: 3 trueques por bloque de 2 h, uno de cada. Las cantidades crecen con el nivel del Parque. */
+export const BARTER = {
+  rotateMs: 2 * 60 * 60 * 1000,
+  rollbackToleranceMs: 5 * 60 * 1000,
+  slots: 3,
+  /** Multiplicador del material y de lo científico por nivel del Parque (1–8). */
+  material: [1, 1.5, 2.5, 4, 6, 9, 13, 18] as readonly number[],
+  science: [1, 1, 1.5, 1.5, 2, 2, 3, 3] as readonly number[],
+  /** Precio en fondos: minutos de la producción actual, con un mínimo. */
+  fundsMin: 600,
+  supplyMinutes: 4,
+  woodMinutes: 8,
+} as const
+
+/** (L4·73) Subvenciones: 10 proyectos de 3 etapas. Metas por etapa y premios (fondos: el mayor entre el mínimo y los minutos). */
+export const GRANTS = {
+  stages: 3,
+  goals: {
+    marine: [3, 7, 11],
+    feathered: [5, 12, 22],
+    permian: [2, 5, 9],
+    sky: [3, 6, 10],
+    rift: [20, 200, 1000],
+    genebank: [10, 45, 140],
+    observatory: [500, 5000, 20000],
+    births: [10, 60, 180],
+    route: [40, 110, 200],
+    variation: [4, 15, 40],
+  } as Readonly<Record<string, readonly [number, number, number]>>,
+  funds: [20_000, 150_000, 1_000_000],
+  minutes: [20, 45, 90],
+  fossils: [8, 20, 40],
+  medals: [5, 10, 20],
+  amber: [0, 5, 10],
+  /** Exclusivos de la tercera etapa: marcos de foto y número de paletas del Guardarropa. */
+  frames: ['reef', 'whorl', 'altitude', 'observatory', 'voyage'],
+  palettes: 5,
+} as const
+
+/** (L4·74–75) Desafíos: Simulacro de Contención (5 Jefes seguidos) y Expedición Sin Fin. */
+export const RAID = {
+  // Simulacro
+  rushBosses: 5,
+  /** Expediciones completadas en la reserva para abrirlo. */
+  rushMinRuns: 12,
+  /** Poder de cada Jefe, como fracción del nivel más duro ya conquistado. */
+  rushPower: [0.42, 0.5, 0.58, 0.66, 0.76] as readonly number[],
+  /** Vida que recupera el escuadrón entre Jefe y Jefe. */
+  rushHeal: 0.3,
+  rushMedals: [1, 1, 2, 2, 4] as readonly number[],
+  rushFossils: [2, 2, 3, 4, 7] as readonly number[],
+  /** Botín de fondos y ADN de los Jefes del Simulacro (son dinosaurios del santuario: no valen lo que uno salvaje). */
+  rushLoot: 0.4,
+  // Sin Fin
+  /** Niveles que sube la dificultad en cada oleada y cada cuántas llega un Jefe. */
+  endlessStep: 0.3,
+  endlessMark: 5,
+  /** Se empieza a esta fracción del récord (en un múltiplo de 5). */
+  endlessCheckpoint: 0.5,
+  /** …y nunca donde un Jefe pida más de esta fracción del poder actual del escuadrón. */
+  endlessEase: 0.7,
+  /** Ámbar Puro por marca de 5 oleadas: hasta la 25, hasta la 50 y a partir de ahí. */
+  endlessAmber: [1, 2, 3] as readonly number[],
+  endlessAmberAt: [25, 50] as readonly number[],
+  /** Segundos del cartel final antes de volver a la expedición. */
+  outro: 4,
+} as const
+
+/** (L4·76) Retos RETO-XXXX: el código guarda la semana en la que se hizo (cuenta hasta 16); la especie objetivo aparece más y siempre antes del Jefe. */
+export const RETO = {
+  weeks: 16,
+  weight: 6,
+  /** Premios por superar un reto, y cuántos se cobran por semana. */
+  medals: 2,
+  fossils: 4,
+  rewardsPerWeek: 3,
+  /** Retos guardados con su mejor marca. */
+  kept: 12,
+} as const
+
+/** (L4·77) Reciclaje: parte del material que devuelve un insumo y lo que vale un lote de 10 raciones. */
+export const RECYCLE = {
+  supply: 0.6,
+  batch: 10,
+  wood: 3,
+  stone: 3,
+  /** Fondos de emergencia por lote: el mayor entre el mínimo y estos segundos de producción. */
+  fundsMin: 60,
+  fundsSeconds: 6,
+} as const
+
+/** (L4·78) Hitos de presupuesto: fondos generados en toda la cuenta. Se turnan Rover, almacén y cola de huevos. */
+export const BUDGET = {
+  marks: [100_000, 500_000, 2_000_000, 8_000_000, 25_000_000, 75_000_000, 200_000_000, 500_000_000, 1_200_000_000, 3_000_000_000, 8_000_000_000, 20_000_000_000] as readonly number[],
+  speed: 0.02,
+  storage: 0.05,
+  queue: 1,
+} as const
+
+/** (L4·80) Combate ausente: material por oleada estimada y segundos que se queda el resumen de vuelta. */
+export const RETURN = { wood: 1, stone: 1, cardSeconds: 16 } as const

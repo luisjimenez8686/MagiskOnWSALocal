@@ -3,6 +3,7 @@ import { createCanvas, ctx2d, px, type Ctx2D } from './sprites/pixelArt'
 import type { DroneMode, RelicId } from '../game/crew/FieldCrew'
 import type { DestinationKind } from '../game/ExpeditionSystem'
 import { isNewFind, type NewFindId } from '../game/progression/UniqueSystem'
+import { isWorkIcon, WORK_ICONS, type WorkIconId } from './workIcons'
 
 /**
  * Iconos de la Tableta de Campo y del HUD en pixel art 16x16 con contorno (sustituyen a los emojis,
@@ -27,13 +28,14 @@ export type IconId =
   | 'wrench' | 'stone' | 'heart' | 'fruit' | 'meat' | 'fish' | 'ball' | 'brush' | 'goal' | 'bug' | 'shell' | 'gift' | 'signpost'
   | 'syringe' | 'museum'
   | `dest_${DestinationKind}`
+  | WorkIconId
 
 const SIZE = 16
 const O = '#1a1c2c'
 
 type FindIcon = `find_${NewFindId}`
 
-const DRAW: Readonly<Record<Exclude<IconId, FindIcon>, (ctx: Ctx2D) => void>> = {
+const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId>, (ctx: Ctx2D) => void>> = {
   target: (ctx) => {
     // Diana con su punto de ámbar (objetivo del relevo de huevos).
     ooval(ctx, 8, 8, 6, 6, '#f8fafc')
@@ -1317,7 +1319,8 @@ function drawIcon(id: IconId, ctx: Ctx2D): void {
   if (isFindIcon(id)) {
     const find = id.slice(5)
     if (isNewFind(find)) FIND[find](ctx)
-  } else DRAW[id](ctx)
+  } else if (isWorkIcon(id)) WORK_ICONS[id](ctx)
+  else DRAW[id](ctx)
 }
 
 const cache = new Map<IconId, string>()

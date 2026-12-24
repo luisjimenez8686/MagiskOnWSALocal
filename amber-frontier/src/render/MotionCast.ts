@@ -11,7 +11,7 @@ import { createCanvas, ctx2d } from './sprites/pixelArt'
  */
 export type CastKind =
   | 'flit' | 'moth' | 'dragonfly' | 'jelly' | 'ammonite' | 'crab' | 'tumble' | 'eyes' | 'hatch' | 'fan' | 'cups' | 'vane' | 'beacon' | 'zap'
-  | 'helix' | 'scope' | 'chick' | 'rotor' | 'ride'
+  | 'helix' | 'scope' | 'chick' | 'rotor' | 'ride' | 'drone' | 'ship'
 
 const TAU = Math.PI * 2
 const INK = '#1f1a2b'
@@ -150,6 +150,43 @@ function mounts(m: Motion): HTMLCanvasElement {
         p.put(i < 4 ? x : MOUNT_W - 1 - x, y, ch === 'k' ? tone(r, -1) : ch === 'h' ? tone(r, 0.8) : ch === 'd' ? tone(r, -0.5) : ch === 'y' ? rgb('#ffe08a') : tone(r, 0.1))
       }
     })
+  })
+}
+
+const DRONE = [21, 17] as const
+/** Dron de carga de 1,6 m con las palas en dos posiciones; `h` ≥ 0 = lleva la caja colgada. */
+function drone(m: Motion): HTMLCanvasElement {
+  return strip(m, DRONE[0], DRONE[1], 2, (p, i) => {
+    const r = dim(m.c, '#1a2a4a')
+    p.begin()
+    p.rect(2, 4, 17, 1, tone(r, -0.5))
+    p.area(6, 3, 15, 8, (x, y) => (Math.hypot((x - 10) / 4.6, (y - 5) / 2.6) < 1 ? tone(r, 0.55 - (y - 3) * 0.25 - (x - 10) * 0.05) : null))
+    for (const x of [3, 17]) p.rect(x, 2, 1, 3, tone(r, 0.3))
+    p.rect(9, 5, 3, 1, rgb('#8af0ff'))
+    p.end({ ink: 0.62, shadow: 0 })
+    for (const x of [3, 17]) {
+      const w = i ? 2 : 3
+      p.rect(x - w, 1, w * 2 + 1, 1, rgb('#eaf4fb'), i ? 0.55 : 0.85)
+    }
+    p.rect(10, 8, 1, 2, rgb('#3a3444'))
+    p.begin()
+    p.area(7, 10, 14, 16, (x, y) => tone(dim(m.c2, '#2a1a3e'), (y === 10 ? 0.7 : 0.15) - (x - 7) * 0.08 - ((x - 7) % 3 === 2 ? 0.45 : 0)))
+    p.end({ ink: 0.6, shadow: 0.15 })
+  })
+}
+
+const SHIP = [46, 18] as const
+/** Barco de suministros visto de lejos: casco, puente y contenedores. */
+function farShip(m: Motion): HTMLCanvasElement {
+  return strip(m, SHIP[0], SHIP[1], 2, (p, i) => {
+    const X = (x: number): number => (i ? SHIP[0] - 1 - x : x)
+    const hull = dim(m.c, '#1a2a4a')
+    p.begin()
+    for (let y = 10; y < 16; y++) for (let x = 1 + (y - 10) * 0.5; x < 45 - (y - 10) * 1.1; x++) p.put(X(Math.floor(x)), y, tone(hull, y < 12 ? 0.7 : y > 13 ? -0.7 : 0.05))
+    for (let y = 3; y < 10; y++) for (let x = 4; x < 13; x++) p.put(X(x), y, y === 5 && x % 2 ? rgb('#4a7a9a') : tone(dim('#f0ece0', '#5a6a90'), 0.4 - (y - 3) * 0.06))
+    for (let k = 0; k < 5; k++) for (let y = k % 2 ? 4 : 7; y < 10; y++) for (let x = 0; x < 5; x++) p.put(X(16 + k * 5 + x), y, tone(dim([m.c2, '#e0673c', '#3f9fb8', '#e8b23a'][(k + y) % 4] ?? m.c2, '#2a1a3e'), x === 4 ? -0.4 : 0.25))
+    for (let y = 0; y < 4; y++) p.put(X(8), y, tone(hull, 0))
+    p.end({ ink: 0.55, shadow: 0 })
   })
 }
 
@@ -550,6 +587,24 @@ export function drawCast(ctx: CanvasRenderingContext2D, m: Motion, x: number, ti
         ctx.fillRect(px, y - h, 1, Math.round(h + z * 2))
         ctx.drawImage(mounts(m), ((i % 4) + (pass ? 4 : 0)) * MOUNT_W, 0, MOUNT_W, 9, px - 6, py - 4, MOUNT_W, 9)
       }
+      break
+    }
+    case 'drone': {
+      // Va y viene despacio por la zona `w × h`, se para a mitad de camino y cabecea con la carga.
+      const a = time * 0.17 + s
+      const px = Math.round(x + w / 2 + Math.sin(a + Math.sin(a * 2) * 0.4) * w * 0.5)
+      const py = Math.round(y + h / 2 + Math.sin(time * 0.43 + s * 2) * h * 0.5 + Math.sin(time * 1.9 + s) * 0.8)
+      ctx.globalAlpha = A
+      ctx.drawImage(drone(m), (Math.floor(time * 12 + s) % 2) * DRONE[0], 0, DRONE[0], DRONE[1], px - 10, py - 5, DRONE[0], DRONE[1])
+      break
+    }
+    case 'ship': {
+      // Cruza el horizonte de lado a lado (`w`), da la vuelta fuera del cuadro y regresa.
+      const c = ((time * 0.012 + s * 0.13) % 2 + 2) % 2
+      const back = c > 1
+      const u = back ? 2 - c : c
+      ctx.globalAlpha = A * Math.min(1, u * 9, (1 - u) * 9)
+      ctx.drawImage(farShip(m), back ? SHIP[0] : 0, 0, SHIP[0], SHIP[1], Math.round(x + u * w) - 23, Math.round(y - 15 + Math.sin(time * 0.9 + s) * 0.6), SHIP[0], SHIP[1])
       break
     }
     case 'beacon': {

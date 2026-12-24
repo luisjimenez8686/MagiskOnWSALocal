@@ -23,6 +23,7 @@ import { steamStatValues } from './platform/steamStats'
 import { Renderer } from './render/Renderer'
 import { renderStatsCard } from './render/StatsCard'
 import { Coach } from './ui/Coach'
+import { ReturnCard } from './ui/ReturnCard'
 import { Hud } from './ui/Hud'
 import { ParkNav } from './ui/ParkNav'
 import { confirmImport } from './ui/ImportDialog'
@@ -146,6 +147,8 @@ function applySettings(): void {
 // ---------- Steam ----------
 const steam = createPlatformBridge(bridge)
 const achievementListeners: ((id: string) => void)[] = []
+/** Oleada que enseña la presencia: la de la isla o, en una incursión, la ronda o la profundidad. */
+const presenceStage = (): number => world.expedition.raid?.wave ?? world.expedition.state.stage
 const steamSource: PlatformSource = {
   unlockedAchievements: () => world.achievements.list(),
   onAchievement: (fn) => achievementListeners.push(fn),
@@ -157,12 +160,12 @@ const steamSource: PlatformSource = {
         ? t('steam.presence.pomodoro', { biome })
         : world.mode === 'park'
           ? t('steam.presence.park', { level: world.park.state.level })
-          : t('steam.presence.expedition', { biome, stage: world.expedition.state.stage }),
+          : t('steam.presence.expedition', { biome, stage: presenceStage() }),
       // (L2·50) Rich Presence localizada por Steam (tokens en docs/steam_rich_presence_loc.vdf).
       details: {
         steam_display: world.pomodoro.isFocus ? '#Status_Pomodoro' : world.mode === 'park' ? '#Status_Park' : '#Status_Expedition',
         biome: world.expedition.biome,
-        stage: String(world.expedition.state.stage),
+        stage: String(presenceStage()),
         level: String(world.park.state.level),
       },
     }
@@ -302,6 +305,7 @@ const tablet = new Tablet(uiRoot, { world, actions }, (open) => {
   if (open) actions.tabletOpened()
 })
 const coach = new Coach(uiRoot, world)
+const returnCard = new ReturnCard(uiRoot, world)
 
 // ---------- (L3·42) Modo Fotografía ----------
 let photoFromTablet = false
@@ -343,6 +347,7 @@ onLocaleChange((l) => {
   hud.relabel()
   parkNav.relabel()
   coach.relabel()
+  returnCard.relabel()
 })
 
 applySettings()
@@ -379,11 +384,8 @@ if (typeof bridge?.onMusicToggle === 'function') {
   })
 }
 if (stored?.recovered && loaded) world.toasts.push(t('save.recoveredTitle'), t('save.recoveredText'), '#fb923c', 8)
-if (world.offlineReport) world.toasts.push(t('toast.offline'), t('toast.offlineText', { n: Math.floor(world.offlineReport.funds) }), '#f59e0b', 8)
-if (world.offlineReport && world.offlineReport.defeats > 0) {
-  const r = world.offlineReport
-  world.toasts.push(t('toast.offlineCombat'), t('toast.offlineCombatText', { n: r.defeats, dna: r.dna, u: r.unlocked }), '#a3e635', 8)
-}
+// (L4·80) Resumen de lo que pasó mientras el juego estaba cerrado: una sola tarjeta (en modo reunión espera a que acabe).
+if (world.offlineReport) returnCard.offer(world.offlineReport)
 
 // ---------- Entrada y click-through ----------
 const clickThrough = new ClickThroughController((interactive) => bridge?.setInteractive(interactive))
@@ -439,6 +441,7 @@ const loop = new GameLoop({
       parkNav.update(hud.right)
       renderer.navOpen = parkNav.open
       coach.update()
+      returnCard.tick(0.25, world.settings.meeting)
       tablet.tick()
     }
     audioTimer += dt

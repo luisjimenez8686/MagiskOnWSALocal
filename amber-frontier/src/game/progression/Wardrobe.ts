@@ -1,3 +1,4 @@
+import { ENDGAME, GRANTS } from '../config'
 import { asRec, posInt } from '../ExpeditionSystem'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 
@@ -6,8 +7,10 @@ import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
  * Solo estética; se guarda aparte del equipo y sobrevive a la Nueva Reserva.
  */
 export const PALETTE_COUNT = 8
-/** (L3·31) Paletas totales: las 8 normales + 4 exclusivas de la Tienda de Medallas (índices 8–11). */
-export const TOTAL_PALETTES = 12
+/** (L3·31) Las 8 normales + 4 exclusivas de la Tienda de Medallas (índices 8–11)… */
+export const SHOP_PALETTES_END = PALETTE_COUNT + ENDGAME.exclusivePalettes
+/** …y (L4·73) 5 de las Subvenciones Científicas (índices 12–16). */
+export const TOTAL_PALETTES = SHOP_PALETTES_END + GRANTS.palettes
 
 export interface Cosmetic {
   palette: number

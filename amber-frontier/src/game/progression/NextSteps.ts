@@ -67,8 +67,7 @@ export function readGoal(w: GameWorld, g: Goal, out: GoalView): GoalView {
   out.done = out.claim = false
   out.now = 0
   out.need = Math.max(1, g.target)
-  const s = w.expedition.state
-  const ex = w.expedition
+  const s = w.expedition.campaign
   switch (g.kind) {
     case 'level': {
       const b = goalBiome(g.arg)
@@ -76,7 +75,7 @@ export function readGoal(w: GameWorld, g: Goal, out: GoalView): GoalView {
       if (!b) break
       out.done = s.best[b] >= g.target
       out.need = COMBAT.waves * COMBAT.clearsToAdvance
-      out.now = out.done ? out.need : ex.level === g.target - 1 ? Math.min(out.need, s.clears * COMBAT.waves + s.stage - 1) : 0
+      out.now = out.done ? out.need : s.level[b] === g.target - 1 ? Math.min(out.need, s.clears * COMBAT.waves + s.stage - 1) : 0
       break
     }
     case 'biome': {
@@ -258,7 +257,7 @@ export class NextSteps {
 
   /** La meta de ese tipo que está más cerca, o null si ahora no hay ninguna. */
   private candidate(w: GameWorld, kind: GoalKind): Goal | null {
-    const s = w.expedition.state
+    const s = w.expedition.campaign
     switch (kind) {
       case 'level':
         return { kind, arg: s.biome, target: s.best[s.biome] + 1 }

@@ -9,7 +9,7 @@ import { HABITAT_IDS, preferredHabitat } from './Habitat'
  * roca. Crece a lo largo con cada especie nueva.
  */
 export type DistrictKind = 'land' | 'aviary' | 'lagoon'
-export type PlotKind = DistrictKind | 'entrance' | 'trail' | 'plaza' | 'glasshouse' | 'garden' | 'tunnel' | 'isthmus' | 'nursery' | 'genomics' | 'heritage' | 'end'
+export type PlotKind = DistrictKind | 'entrance' | 'trail' | 'plaza' | 'glasshouse' | 'garden' | 'tunnel' | 'isthmus' | 'nursery' | 'genomics' | 'heritage' | 'rnd' | 'end' | 'wharf'
 
 export interface Plot {
   readonly kind: PlotKind
@@ -36,6 +36,8 @@ export interface MapSpec {
   readonly museum: boolean
   /** (L4·62) Guardería construida. */
   readonly nursery: boolean
+  /** (L4·71) Hay alguna tecnología investigada: el Centro de I+D está levantado. */
+  readonly rnd: boolean
   /** Ancho de la pantalla: el parque nunca es más corto. */
   readonly view: number
 }
@@ -126,6 +128,8 @@ export function buildMap(s: MapSpec): Plot[] {
     add('glasshouse', M.glasshouse)
     row(air, 'aviary', 'garden', M.garden)
   }
+  // (L4·71) El Centro de I+D, a medio camino entre los dos parques.
+  if (s.rnd) add('rnd', M.rnd)
   if (sea.length > 0) {
     add('tunnel', M.tunnel)
     row(sea, 'lagoon', 'isthmus', M.isthmus)
@@ -133,10 +137,12 @@ export function buildMap(s: MapSpec): Plot[] {
   // (L4·64) Los edificios de los dos últimos niveles cierran el recorrido antes del puerto.
   if (s.level >= SUMMIT.genomicsLevel) add('genomics', M.genomics)
   if (s.level >= SUMMIT.heritageLevel) add('heritage', M.heritage)
-  // El último tramo llega siempre, como poco, al borde de la pantalla.
+  // El puerto se estira lo que haga falta para que el parque llegue, como poco, al borde de la pantalla.
   const extra = (s.level >= 4 ? M.end.tower : 0) + (s.level >= 5 ? M.end.heliport : 0)
-  const end = Math.max(M.end.base + extra, s.view - x)
+  const end = Math.max(M.end.base + extra, s.view - x - M.wharf)
   add('end', end, null, extra > 0 ? [end - M.end.base - extra / 2 + M.end.huts] : [])
+  // (L4·72) Pasado el faro, el muelle donde atraca el Barco de Suministros.
+  add('wharf', M.wharf)
   return plots
 }
 

@@ -1,4 +1,4 @@
-import { DISTRICTS, GAME_HEIGHT, GROUND_Y, PARK, PARK_MAP, SUPPLIES } from '../game/config'
+import { DISTRICTS, GAME_HEIGHT, GROUND_Y, PARK, PARK_MAP } from '../game/config'
 import type { IncubatorSystem } from '../game/IncubatorSystem'
 import { HABITAT_IDS, LAB_WIDTH, type ParkSystem } from '../game/ParkSystem'
 import { DISTRICT_IDS } from '../game/park/Habitat'
@@ -30,6 +30,9 @@ export interface ParkExtras {
   harsh: boolean
   /** (L3·31) Decoraciones compradas (bit 0 estatua, 1 arco, 2 faroles). */
   decor: number
+  /** (L4·71 y 72) Tecnologías investigadas y Barco de Suministros en el muelle. */
+  tech: number
+  docked: boolean
 }
 
 const EGG_X = LAB_EGG_X
@@ -200,6 +203,13 @@ export class ParkRenderer {
       case 'heritage':
         mix(this.fence(c.prev))
         break
+      case 'rnd':
+        mix(x.tech)
+        mix(this.fence(c.prev))
+        break
+      case 'wharf':
+        mix(x.docked ? 1 : 0)
+        break
       case 'end':
         mix(s.level)
         mix(this.fence(c.prev))
@@ -288,6 +298,7 @@ export class ParkRenderer {
       fenceL: this.fence(c.prev), fenceR: this.fence(c.next), prev: c.prev?.kind ?? null, next: c.next?.kind ?? null,
       cafe: s?.cafe ?? 0, shop: s?.shop ?? 0, museum: SKELETON_IDS.filter((_, i) => ((x?.museumMask ?? 0) & (1 << i)) !== 0),
       festival: x?.festival ?? null, decor: x?.decor ?? 0, dome: x?.dome ?? false,
+      tech: x?.tech ?? 0, docked: x?.docked ?? false,
       district, districtName: district && c.key && this.park?.isDistrictHead(c.key) ? t(`district.${district}`) : null,
     }
   }
@@ -413,7 +424,7 @@ export class ParkRenderer {
     const t = this.still ? 0 : this.time
     this.signals.drawBeacon(ctx, BEACON_X, BEACON_Y, egg !== null, inc.currentRatio, inc.focusing && !this.still, this.phase, t)
     if (resonance) this.signals.drawResonance(ctx, EGG_X, EGG_Y, BEACON_X, BEACON_Y, this.phase, t)
-    if (this.park) this.signals.drawPantry(ctx, this.park.state.supplies, SUPPLIES.cap, PANTRY_X, this.phase, t)
+    if (this.park) this.signals.drawPantry(ctx, this.park.state.supplies, this.park.supplyCap, PANTRY_X, this.phase, t)
     // Cristal de la incubadora (siempre) y huevo latiendo dentro.
     if (egg) {
       const rate = inc.focusing ? 6 : 1.5

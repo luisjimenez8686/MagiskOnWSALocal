@@ -4,6 +4,7 @@ import { ALL_SPECIES, isSpeciesId, livesIn, type Diet, type SpeciesId } from '..
 import { mulberry } from '../world/AtlasSystem'
 import { newTraverse, parseTraverse, type TraverseState } from '../world/Traverse'
 import { BASE_BIOMES, type BaseBiomeId, type BiomeId } from '../world/biomes'
+import { isWeeklyMod, WEEKLY_MODS, type WeeklyMod } from './WeeklyMods'
 
 /**
  * (L3·25–32) Endgame del archipiélago: lógica pura (sin DOM), estado guardado en una sección
@@ -12,7 +13,7 @@ import { BASE_BIOMES, type BaseBiomeId, type BiomeId } from '../world/biomes'
  *  - Calendario local con protección anti-retroceso: el día efectivo nunca baja aunque el reloj del
  *    sistema se atrase (`maxDay`), así no se repiten semanas ni migraciones para farmear.
  *  - Expedición Semanal (25): semilla por semana ISO (lunes), 2 modificadores fijos y 3 premios.
- *  - Árbol de Patentes (28): 3 ramas × 5 rangos; el rango k cuesta k patentes.
+ *  - Árbol de Patentes (28; la cuarta rama, L4·79): 4 ramas × 5 rangos; el rango k cuesta k patentes.
  *  - Migración Diaria (29): una especie rara o legendaria cambia de isla cada día (semilla por fecha).
  *  - Récords de sector (30), Tienda de Medallas (31) y Archivo de Récords Históricos (32).
  */
@@ -39,12 +40,7 @@ export function weekdayOf(day: number): number {
 
 // ---------------------------------------------------------------- Expedición Semanal
 
-export const WEEKLY_MODS = ['fog', 'carnivores', 'herbivores', 'elites', 'ancestral', 'glass', 'titans', 'rich'] as const
-export type WeeklyMod = (typeof WEEKLY_MODS)[number]
-
-export function isWeeklyMod(v: unknown): v is WeeklyMod {
-  return typeof v === 'string' && (WEEKLY_MODS as readonly string[]).includes(v)
-}
+export { isWeeklyMod, WEEKLY_MODS, type WeeklyMod }
 
 export interface WeeklyPlan {
   week: number
@@ -169,13 +165,15 @@ export function migrationFor(day: number): Migration {
 
 // ---------------------------------------------------------------- Árbol de Patentes
 
-export const PATENT_BRANCHES = ['eco', 'geno', 'exp'] as const
+/** (L4·79) La cuarta rama, Santuario y Visitantes, reparte sus bonos en `sanctuary/Boons.ts`. */
+export const PATENT_BRANCHES = ['eco', 'geno', 'exp', 'visit'] as const
 export type PatentBranch = (typeof PATENT_BRANCHES)[number]
 
 export interface PatentTree {
   eco: number
   geno: number
   exp: number
+  visit: number
   /** Reasignación gratuita pendiente (se concede al fundar una Nueva Reserva). */
   freeRespec: boolean
 }
@@ -186,7 +184,9 @@ export function rankCost(rank: number): number {
 }
 
 export function patentsSpent(t: PatentTree): number {
-  return rankCost(t.eco) + rankCost(t.geno) + rankCost(t.exp)
+  let n = 0
+  for (const b of PATENT_BRANCHES) n += rankCost(t[b])
+  return n
 }
 
 /** Bonos permanentes del árbol (multiplicadores aditivos sobre 1). */
@@ -304,6 +304,8 @@ export interface ArchiveState {
   kills: number
   ancestralKills: number
   photos: number
+  /** (L4·73) Subvenciones completadas, un bit por proyecto (sale de su sección: no se guarda aquí). */
+  grants: number
 }
 
 // ---------------------------------------------------------------- estado y guardado
@@ -336,10 +338,10 @@ export function newEndgame(): EndgameState {
     weekly: { week: 0, active: false, clears: 0, fullWeeks: 0 },
     research: { step: 0, unlocked: false },
     counters: { alphaRain: 0, abyssKills: 0, migrantKills: 0 },
-    tree: { eco: 0, geno: 0, exp: 0, freeRespec: false },
+    tree: { eco: 0, geno: 0, exp: 0, visit: 0, freeRespec: false },
     records: [],
     shop: { palettes: 0, decor: 0, catalysts: 0 },
-    archive: { maxCrit: 0, deepest: 0, focusSeconds: 0, bestStreak: 0, skeletons: 0, kills: 0, ancestralKills: 0, photos: 0 },
+    archive: { maxCrit: 0, deepest: 0, focusSeconds: 0, bestStreak: 0, skeletons: 0, kills: 0, ancestralKills: 0, photos: 0, grants: 0 },
     traverse: newTraverse(),
   }
 }

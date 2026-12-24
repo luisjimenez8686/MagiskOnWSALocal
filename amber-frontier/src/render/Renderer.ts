@@ -1,8 +1,9 @@
 import { t, type TranslationKey } from '../i18n'
-import { CARE, COMBAT, CROSSROADS, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, PETS, STRIKE, TURRET, WINGBEAT } from '../game/config'
+import { CARE, COMBAT, CROSSROADS, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, PETS, RAID, STRIKE, TURRET, WINGBEAT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
+import { docked } from '../game/sanctuary/Barter'
 import { DestinationArt } from './destinations'
 import { chargeTime, nextHit, telegraphs, type TrailEvent } from '../game/ExpeditionSystem'
 import { duoPartner, type WaveEventKind } from '../game/combat/WaveEvents'
@@ -148,7 +149,7 @@ export class Renderer {
   private readonly sanct = new SanctuaryRenderer()
   private readonly park = new ParkRenderer(this.sanct)
   private readonly parkHow = { still: false, ground: false, sync: false }
-  private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false, decor: 0 }
+  private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false, decor: 0, tech: 0, docked: true }
   private readonly dolls = new SpecialistSheets()
   private readonly light = new SceneLight()
   /** Mariposas del parque, una tira por color. */
@@ -206,6 +207,7 @@ export class Renderer {
   private domeFlash = 0
   private readonly tactical = new TacticalArt()
   private bossSeen = false
+  private bossRound = 0
   private lastTime = 0
   /** Depuración: dibuja las cajas de clic. */
   debugHitboxes = false
@@ -311,6 +313,8 @@ export class Renderer {
       ext.dome = w.park.state.dome
       ext.harsh = w.harshWeather
       ext.decor = w.endgame.shop.decor
+      ext.tech = w.techMask
+      ext.docked = docked(w.works.barter)
       const how = this.parkHow
       how.still = w.lowPower
       how.ground = scenery0 !== 'full'
@@ -1012,12 +1016,14 @@ export class Renderer {
       const bob = Math.floor(w.time * 6) % 2
       ctx.drawImage(iconCanvas('adrenaline'), Math.round(x1 - 8), 26 - bob)
     }
-    // Oleadas: 5 casillas y la del Jefe (más ancha, roja).
-    const st = exp.state.stage
+    // Oleadas: 5 casillas y la del Jefe (más ancha, roja). En el Simulacro, 5 Jefes; en la Sin Fin, de marca en marca.
+    const raid = exp.raid
+    const waves = raid === null ? COMBAT.waves : raid.kind === 'rush' ? RAID.rushBosses : RAID.endlessMark
+    const st = raid === null ? exp.state.stage : raid.kind === 'rush' ? raid.wave + (raid.won ? 1 : 0) : ((raid.wave - 1) % RAID.endlessMark) + 1
     let px0 = x1 + 8
     const py = 32
-    for (let i = 1; i <= COMBAT.waves; i++) {
-      const boss = i === COMBAT.waves
+    for (let i = 1; i <= waves; i++) {
+      const boss = i === waves || raid?.kind === 'rush'
       const pw = boss ? 10 : 6
       const done = i < st
       const cur = i === st
@@ -1049,6 +1055,12 @@ export class Renderer {
       this.bossName = mate === null ? lead : mate === e.species ? t('combat.duoAlpha', { name: lead }) : t('combat.duoNames', { a: lead, b: SPECIES[mate].name })
     }
     if (exp.state.stage < COMBAT.waves) this.bossSeen = false
+    // En el Simulacro cada ronda es un Jefe distinto: cada uno tiene su cartel.
+    if (raid === null) this.bossRound = 0
+    else if (raid.kind === 'rush' && this.bossRound !== raid.wave) {
+      this.bossRound = raid.wave
+      this.bossSeen = false
+    }
     if (this.bossBanner > 0) {
       const width = ctx.canvas.width
       const a = Math.min(1, this.bossBanner / 0.4, (2.2 - this.bossBanner) / 0.25)

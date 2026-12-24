@@ -1,6 +1,6 @@
 import type { CombatPulse } from './audio/MusicSystem'
 import { Crossroads } from './world/Crossroads'
-import { ADVANCE, ANCESTRAL, BAIT, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_SUPPLIES, HIT_FLASH, PERFECT_CALM, QUICK_USE, REPUTATION, STANCE, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION } from './config'
+import { ADVANCE, ANCESTRAL, BAIT, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_SUPPLIES, HIT_FLASH, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STANCE, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION } from './config'
 import { affinityMult, affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
@@ -8,6 +8,7 @@ import { duoPartner, isDuoLevel, type WaveEventKind } from './combat/WaveEvents'
 import { apexOf, comfortLevel, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, readiness, Squad, squadDps, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
 import { useSupply, type SuppliesState } from './combat/FieldSupplies'
 import type { DroneMode, QuickId } from './crew/FieldCrew'
+import { endlessFoe, isMark, type RaidFoe, type RaidKind, type RaidPlan } from './endgame/Challenge'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
 import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, type BodySize, type Diet, type SpeciesDef, type SpeciesId } from './speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from './demo'
@@ -132,6 +133,22 @@ export interface ExpeditionMods {
   /** Especie migratoria del día y la isla a la que llegó (aparece ×3 allí). */
   migrant: SpeciesId | null
   migrantBiome: PlayableBiomeId | null
+  /** (L4·76) Especie objetivo del reto: aparece mucho más y nunca falta en la última oleada antes del Jefe. */
+  target: SpeciesId | null
+}
+
+/** (L4·74–75) Incursión en curso: ocupa el sitio de la expedición, que espera aparte tal como estaba. */
+export interface RaidRun {
+  readonly kind: RaidKind
+  readonly foes: readonly RaidFoe[]
+  /** Oleada en curso: 1–5 en el Simulacro, la profundidad en la Expedición Sin Fin. */
+  wave: number
+  /** Oleadas superadas y segundos que lleva. */
+  cleared: number
+  time: number
+  /** Terminada: s que quedan antes de volver a la expedición, y si se ganó. */
+  outro: number
+  won: boolean
 }
 
 /** (L3·2) Maniobras Coordinadas (Definitiva Combinada). */
@@ -234,8 +251,11 @@ export interface ExpeditionState {
 }
 
 /** (L3·ajuste) Destinos: Guarida del Apex, Hábitat del Apex y Base de investigación abandonada. */
-export type DestinationKind = 'cave' | 'nest' | 'outpost' | 'pit' | 'tower' | 'geode' | 'station' | 'dock'
-/** (L4·27) Fosa de Fósiles, Torre de Radio, Geoda de Ámbar, Estación Meteorológica y Muelle Hundido. */
+export type DestinationKind = 'cave' | 'nest' | 'outpost' | 'pit' | 'tower' | 'geode' | 'station' | 'dock' | 'arena' | 'shaft'
+/**
+ * (L4·27) Fosa de Fósiles, Torre de Radio, Geoda de Ámbar, Estación Meteorológica y Muelle Hundido. La Arena de
+ * Contención y el Pozo de la Sima (L4·74–75) no salen en ninguna expedición: solo son el escenario de las incursiones.
+ */
 export const DESTINATION_KINDS: readonly DestinationKind[] = ['cave', 'nest', 'outpost', 'pit', 'tower', 'geode', 'station', 'dock']
 /**
  * Destinos de agua en islas de agua y de tierra en las de tierra: en la Laguna solo hay gruta, base submarina y
@@ -297,7 +317,8 @@ export type ExpeditionOutcome =
   /** (Extra·2) El dinosaurio se cansa, y repliegue a un nivel que se pueda con soltura. */
   | { type: 'tired'; x: number }
   | { type: 'retreat'; level: number }
-  | { type: 'squadDown'; levelDown: boolean }
+  /** `darts`: se habían gastado dardos en ese Jefe (el Seguro los devuelve, L4·77). */
+  | { type: 'squadDown'; levelDown: boolean; darts: boolean }
   | { type: 'parried'; x: number }
   | { type: 'charge'; x: number }
   | { type: 'heal'; amount: number }
@@ -318,6 +339,10 @@ export type ExpeditionOutcome =
   | { type: 'report'; report: TacticalReport }
   /** (L4·19) Insumo rápido usado solo, y (L4·16) actuación del dron en combate. */
   | { type: 'quick'; id: QuickId }
+  /** (L4·74–75) Oleada de una incursión superada, incursión terminada y vuelta a la expedición. */
+  | { type: 'raidWave'; kind: RaidKind; wave: number; boss: boolean }
+  | { type: 'raidEnd'; kind: RaidKind; won: boolean; wave: number; time: number }
+  | { type: 'raidHome' }
   | { type: 'drone'; mode: DroneMode; amount: number }
 
 export function newExpeditionState(): ExpeditionState {
@@ -387,7 +412,7 @@ export class ExpeditionSystem {
     ambush: false, diving: false, bounty: 0, fever: false, fightT: 0, tired: 0,
   }
   /** (L3·25/27/29) Modificadores activos (los rellena GameWorld; objeto reutilizado). */
-  readonly mods: ExpeditionMods = { diet: null, eliteMult: 1, enemyHpMult: 1, enemyAtkMult: 1, lootMult: 1, ancestral: false, migrant: null, migrantBiome: null }
+  readonly mods: ExpeditionMods = { diet: null, eliteMult: 1, enemyHpMult: 1, enemyAtkMult: 1, lootMult: 1, ancestral: false, migrant: null, migrantBiome: null, target: null }
   /** Cola de la oleada (especies); `event` es `queue[eventsDone]`. Array fijo reutilizado. */
   readonly queue: SpeciesId[] = ['triceratops', 'triceratops', 'triceratops', 'triceratops']
   queueLen = 1
@@ -479,6 +504,10 @@ export class ExpeditionSystem {
   /** (L3·8) Último especialista en golpear (a quien se atribuye el ADN de la baja). */
   private lastHit: SpecialistId = 'tracker'
   private readonly out: ExpeditionOutcome[] = []
+  /** (L4·74–75) Incursión en curso, la expedición que espera mientras tanto y la dureza de la oleada actual. */
+  raid: RaidRun | null = null
+  private home: ExpeditionState | null = null
+  private foe: RaidFoe | null = null
 
   constructor(public state: ExpeditionState, private readonly rng: Rng) {
     this.wavesToEvent = randInt(rng, WAVE_EVENTS.everyMin, WAVE_EVENTS.everyMax)
@@ -486,6 +515,7 @@ export class ExpeditionSystem {
 
   /** Partida cargada: se olvida lo que pasaba en la oleada anterior (los contadores empiezan de cero). */
   reload(): void {
+    this.raid = this.home = this.foe = null
     this.restartWave(false)
     this.resetRun()
     this.sign.clear()
@@ -508,6 +538,115 @@ export class ExpeditionSystem {
 
   get isBossWave(): boolean {
     return this.state.stage >= COMBAT.waves
+  }
+
+  // ---------------------------------------------------------------- (L4·74–75) incursiones
+
+  /** La expedición de verdad: durante una incursión, la que espera (islas, niveles y récords salen de aquí). */
+  get campaign(): Readonly<ExpeditionState> {
+    return this.home ?? this.state
+  }
+
+  /** Lo que se guarda en la partida: una incursión a medias no se guarda, pero lo que cuenta para siempre, sí. */
+  get saved(): ExpeditionState {
+    const h = this.home
+    if (!h) return this.state
+    return {
+      ...this.state,
+      biome: h.biome, level: h.level, stage: h.stage, eventsDone: h.eventsDone, bait: h.bait, clears: h.clears, bossFails: h.bossFails,
+      momentum: h.momentum, destination: h.destination, destAlt: h.destAlt, domeUsed: h.domeUsed, report: h.report,
+    }
+  }
+
+  /** Empieza una incursión con el escuadrón entero. La expedición en curso se queda esperando. */
+  startRaid(plan: RaidPlan): void {
+    this.leaveRaid()
+    const h = this.state
+    this.home = h
+    this.raid = { kind: plan.kind, foes: plan.foes, wave: plan.from, cleared: 0, time: 0, outro: 0, won: false }
+    // Islas abiertas, totales y modos de disparo se comparten; nivel, oleada y destino son de la incursión.
+    this.state = {
+      ...h, biome: plan.biome, level: { ...h.level }, bait: null, clears: 0, bossFails: 0, momentum: 0,
+      destination: plan.kind === 'rush' ? 'arena' : 'shaft', destAlt: null, domeUsed: false,
+    }
+    this.changeScene(h.destination, plan.biome === h.biome)
+    this.restartWave(true)
+    this.nextFoe(this.raid)
+    this.freshSquad()
+    // Todas las marcas empiezan igual: sin energía guardada.
+    this.squad.energy = 0
+  }
+
+  /** Fija el rival de la oleada en curso y su sitio en el ciclo (la 6.ª es siempre la del Jefe). */
+  private nextFoe(r: RaidRun): void {
+    const s = this.state
+    const foe = r.kind === 'rush' ? (r.foes[r.wave - 1] ?? null) : endlessFoe(r.wave)
+    this.foe = foe
+    s.level[s.biome] = foe ? foe.level : 1
+    s.stage = r.kind === 'rush' || isMark(r.wave) ? COMBAT.waves : ((r.wave - 1) % RAID.endlessMark) + 1
+  }
+
+  /** El destino que se ve se funde con el nuevo (en otra isla, el anterior se queda allí). */
+  private changeScene(prev: DestinationKind, sameIsle: boolean): void {
+    this.destPrevKind = prev
+    this.destPrevX = this.destX
+    this.destPrevDone = false
+    this.destOutT = sameIsle ? DESTINATION.fadeSeconds : 0
+    this.destFadeIn = 0
+    this.destX = this.destTarget()
+    this.sign.clear()
+    for (const c of this.clues) c.active = false
+  }
+
+  private freshSquad(): void {
+    const sq = this.squad
+    sq.hp = sq.stats.maxHp
+    sq.regroup = 0
+    sq.slowed = false
+    sq.camouflaged = false
+    sq.adrenaline = 0
+    sq.dome = 0
+  }
+
+  private raidWaveDone(r: RaidRun, boss: boolean): void {
+    r.cleared++
+    this.squad.heal((r.kind === 'rush' ? RAID.rushHeal : COMBAT.waveHeal) + this.squad.stats.regen)
+    const s = this.state
+    if (r.kind === 'endless' && s.momentum < TACTICS.momentumMax) {
+      s.momentum++
+      this.out.push({ type: 'momentum', n: s.momentum })
+    }
+    this.out.push({ type: 'raidWave', kind: r.kind, wave: r.wave, boss })
+    if (r.kind === 'rush' && r.wave >= r.foes.length) return this.endRaid(r, true)
+    r.wave++
+    this.nextFoe(r)
+  }
+
+  /** Se acabó: unos segundos con el resultado a la vista y de vuelta a la expedición. */
+  private endRaid(r: RaidRun, won: boolean): void {
+    r.won = won
+    r.outro = RAID.outro
+    this.clearWave()
+    this.hasEvent = false
+    this.walking = false
+    if (!won) this.squad.regroup = RAID.outro
+    this.out.push({ type: 'raidEnd', kind: r.kind, won, wave: r.cleared === 0 ? 0 : won ? r.wave : r.wave - 1, time: r.time })
+  }
+
+  /** Abandona la incursión (si la hay) y retoma la expedición donde estaba. Devuelve si había alguna. */
+  leaveRaid(): boolean {
+    const h = this.home
+    if (!h) return false
+    const prev = this.state.destination
+    const same = this.state.biome === h.biome
+    this.state = this.saved
+    this.raid = this.home = this.foe = null
+    this.changeScene(prev, same)
+    if (this.state.destAlt) this.sign.raise(this.state.destination, this.state.destAlt)
+    this.restartWave(false)
+    this.resetRun()
+    this.freshSquad()
+    return true
   }
 
   private readonly pulseNow: CombatPulse = { stage: 1, waves: COMBAT.waves, fighting: false, elite: false, event: false, squadHp: 1, boss: false, bossHp: 1, unleashed: false, destination: false }
@@ -541,7 +680,7 @@ export class ExpeditionSystem {
   /** (L3·ajuste) Posición objetivo del destino: asoma en el tramo 1 y se ve entero en el del Jefe. */
   destTarget(): number {
     const s = this.state
-    const p = Math.min(1, Math.max(0, (s.stage - 1 + s.eventsDone / Math.max(1, this.queueLen)) / Math.max(1, COMBAT.waves - 1)))
+    const p = this.raid ? 1 : Math.min(1, Math.max(0, (s.stage - 1 + s.eventsDone / Math.max(1, this.queueLen)) / Math.max(1, COMBAT.waves - 1)))
     const visible = DESTINATION.peekStart + (1 - DESTINATION.peekStart) * p
     return Math.max(this.width - (DESTINATION.span[s.destination] + DESTINATION.margin) * visible, this.teamFrontX + DESTINATION.clear)
   }
@@ -621,7 +760,7 @@ export class ExpeditionSystem {
 
   /** Cambia de bioma (reinicia la expedición en curso, sin perder nada guardado). */
   setBiome(biome: PlayableBiomeId, stars = 0): boolean {
-    if (!isPlayableBiome(biome) || !isBiomeUnlocked(this.state, biome, stars) || biome === this.state.biome) return false
+    if (this.raid || !isPlayableBiome(biome) || !isBiomeUnlocked(this.state, biome, stars) || biome === this.state.biome) return false
     this.state.biome = biome
     this.state.clears = 0
     this.state.revealed = null
@@ -641,7 +780,7 @@ export class ExpeditionSystem {
 
   /** Elige el cebo de esta expedición (uno por expedición: no se cambia hasta completarla). */
   setBait(b: BaitId): boolean {
-    if (this.state.bait !== null) return false
+    if (this.raid || this.state.bait !== null) return false
     this.state.bait = b
     return true
   }
@@ -769,6 +908,16 @@ export class ExpeditionSystem {
     const sq = this.squad
     sq.tickBuffs(dt)
     this.tickDestination(dt)
+    const raid = this.raid
+    if (raid) {
+      if (raid.outro > 0) {
+        raid.outro -= dt
+        this.walking = false
+        if (raid.outro <= 0 && this.leaveRaid()) this.out.push({ type: 'raidHome' })
+        return this.out
+      }
+      raid.time += dt
+    }
     if (sq.regroup > 0) {
       // Reagrupamiento tras caer: quietos, luego HP al 100 % y se repite la oleada.
       this.walking = false
@@ -831,6 +980,7 @@ export class ExpeditionSystem {
 
   /** Elige a mano un nivel ya conquistado de la isla actual (apaga el avance automático). */
   setLevel(level: number): boolean {
+    if (this.raid) return false
     const s = this.state
     const to = Math.min(s.best[s.biome], Math.max(1, Math.floor(level)))
     if (to === s.level[s.biome]) return false
@@ -909,10 +1059,10 @@ export class ExpeditionSystem {
   private fillQueue(): void {
     this.clearWave()
     if (this.isBossWave) {
-      this.queue[0] = apexOf(this.state.biome, this.level)
+      this.queue[0] = this.foe?.species ?? apexOf(this.state.biome, this.level)
       this.queueLen = 1
-      // (L4·6) Dúo de Caza cada 3 niveles desde el 10.
-      if (isDuoLevel(this.level)) {
+      // (L4·6) Dúo de Caza cada 3 niveles desde el 10 (en las incursiones, los Jefes vienen de uno en uno).
+      if (!this.raid && isDuoLevel(this.level)) {
         this.duo = true
         this.queue[1] = duoPartner(this.state.biome, this.level)
         this.queueLen = 2
@@ -932,9 +1082,19 @@ export class ExpeditionSystem {
       this.queueElite[i] = elite
       this.queueAffix[i] = affix
     }
+    // (L4·76) La especie objetivo del reto cierra la última oleada antes del Jefe, y esa oleada no trae eventos.
+    if (this.targetWave) {
+      this.queue[this.queueLen - 1] = this.mods.target ?? 'triceratops'
+      return
+    }
     if (--this.wavesToEvent <= 0 && this.startWaveEvent()) this.wavesToEvent = randInt(this.rng, WAVE_EVENTS.everyMin, WAVE_EVENTS.everyMax)
     // (L4·5) Cría perdida tras el primer dinosaurio de la oleada (no en estampidas ni emboscadas).
     if (this.state.stage >= CALF.fromStage && this.waveEvent !== 'stampede' && this.waveEvent !== 'ambush' && this.rng() < CALF.chance) this.placeCalf()
+  }
+
+  /** (L4·76) ¿Es la oleada en la que la especie objetivo no puede faltar? */
+  private get targetWave(): boolean {
+    return this.mods.target !== null && this.state.stage === COMBAT.waves - 1
   }
 
   /** (L4·4) Elige y prepara el evento de la oleada. Devuelve false si ninguno encaja en esta isla. */
@@ -1071,7 +1231,7 @@ export class ExpeditionSystem {
     const elite = !boss && (this.queueElite[i] ?? false)
     const kind = boss ? COMBAT.bossHp * (this.duo ? DUO.hp : 1) : elite ? COMBAT.eliteHp : 1
     const event = this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.hp : this.waveEvent === 'guard' ? WAVE_EVENTS.guard.hp : 1
-    return Math.max(1, Math.round(enemyHp(this.queue[i] ?? 'triceratops', this.state.biome, this.level) * kind * event * this.mods.enemyHpMult * (this.isAncestral ? ANCESTRAL.hp : 1)))
+    return Math.max(1, Math.round(enemyHp(this.queue[i] ?? 'triceratops', this.state.biome, this.level) * kind * event * this.mods.enemyHpMult * (this.foe?.hp ?? 1) * (this.isAncestral ? ANCESTRAL.hp : 1)))
   }
 
   /** Daño salpicado: al objetivo prioritario o, si no hay, al siguiente de la cola. */
@@ -1193,8 +1353,10 @@ export class ExpeditionSystem {
 
   private prepare(e: TrailEvent): void {
     const s = this.state
-    const flared = this.flareQueued && !this.isBossWave
-    this.flareQueued = false
+    // La Bengala espera si toca el Jefe… o la especie objetivo del reto.
+    const target = this.targetWave && s.eventsDone === this.queueLen - 1
+    const flared = this.flareQueued && !this.isBossWave && !target
+    if (!target) this.flareQueued = false
     if (flared) {
       this.queue[s.eventsDone] = s.revealed ?? this.rarestSpecies()
       s.revealed = null
@@ -1225,7 +1387,7 @@ export class ExpeditionSystem {
     const locked = this.lockSlot === s.eventsDone && s.eventsDone > 0
     if (this.lockSlot <= s.eventsDone) this.lockSlot = -1
     const eventAtk = this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.atk : 1
-    const atkMult = (e.boss ? COMBAT.bossAtk * (this.duo ? DUO.atk : 1) : e.elite ? COMBAT.eliteAtk : 1) * this.mods.enemyAtkMult * (anc ? anc.atk : 1) * eventAtk * (locked ? 1 - TARGET_LOCK.atk : 1)
+    const atkMult = (e.boss ? COMBAT.bossAtk * (this.duo ? DUO.atk : 1) : e.elite ? COMBAT.eliteAtk : 1) * this.mods.enemyAtkMult * (this.foe?.atk ?? 1) * (anc ? anc.atk : 1) * eventAtk * (locked ? 1 - TARGET_LOCK.atk : 1)
     e.maxHp = this.hpAt(s.eventsDone)
     e.hp = Math.max(1, e.maxHp - Math.round(this.wounds[s.eventsDone] ?? 0))
     e.bounty = this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.funds : this.waveEvent === 'guard' ? WAVE_EVENTS.guard.funds : 0
@@ -1285,10 +1447,10 @@ export class ExpeditionSystem {
   private weightOf(id: SpeciesId): number {
     const d = SPECIES[id]
     // (L3·25) Modificador semanal de dieta única: el resto no aparece (salvo que no quede ninguna).
-    if (this.mods.diet !== null && d.diet !== this.mods.diet && this.dietOk) return 0
+    if (this.mods.diet !== null && d.diet !== this.mods.diet && this.dietOk && this.mods.target !== id) return 0
     // (L3·29) Especie migratoria del día: ×3 en la isla a la que llegó.
     const mig = this.mods.migrant === id && this.mods.migrantBiome === this.state.biome ? ANCESTRAL.migrantWeight : 1
-    return this.baitWeight(id, d) * mig
+    return this.baitWeight(id, d) * mig * (this.mods.target === id ? RETO.weight : 1)
   }
 
   /** (L3·29) ¿Puede aparecer aquí? Las del bioma y la especie migratoria del día en su isla de llegada. */
@@ -1607,7 +1769,10 @@ export class ExpeditionSystem {
     // (L4·8) Domo de Emergencia: también frena el golpe que habría tumbado al escuadrón.
     if (!this.state.domeUsed && sq.hp < st.maxHp * DOME.at) this.deployDome()
     if (sq.hp <= 0) this.squadDown(e)
-    else if (e.fightT > (e.boss ? ADVANCE.retreatBossSeconds : ADVANCE.retreatSeconds) && this.level > 1) this.retreat()
+    else if (e.fightT > (e.boss ? ADVANCE.retreatBossSeconds : ADVANCE.retreatSeconds)) {
+      if (this.raid) this.endRaid(this.raid, false)
+      else if (this.level > 1) this.retreat()
+    }
   }
 
   /** (L4·8) Una vez por expedición: escudo del 25 % de la vida durante 6 s. */
@@ -1794,7 +1959,12 @@ export class ExpeditionSystem {
   private killFunds(e: TrailEvent, mult: number): number {
     const level = this.level
     const loot = this.mods.lootMult * (e.ancestral ? ANCESTRAL.funds : 1)
-    return COMBAT.fundsBase * (1 + 0.35 * (level - 1)) * (DIFFICULTY_CURVE.biome[this.state.biome] ?? 1) * rarityMult(e.species) * mult * (1 + COMBAT.photoFunds) * (this.squad.strobe > 0 ? COMBAT.ultStrobeFunds : 1) * loot
+    return COMBAT.fundsBase * (1 + 0.35 * (level - 1)) * (DIFFICULTY_CURVE.biome[this.state.biome] ?? 1) * rarityMult(e.species) * mult * (1 + COMBAT.photoFunds) * (this.squad.strobe > 0 ? COMBAT.ultStrobeFunds : 1) * loot * this.raidLoot
+  }
+
+  /** (L4·74) Los Jefes del Simulacro son dinosaurios del santuario: su botín es menor. */
+  private get raidLoot(): number {
+    return this.raid?.kind === 'rush' ? RAID.rushLoot : 1
   }
 
   private subdue(e: TrailEvent): void {
@@ -1811,7 +1981,7 @@ export class ExpeditionSystem {
     const share = duo === 0 ? 1 : DUO.share
     // (L3·25/27) `killFunds` incluye el modificador semanal y las variantes Ancestrales; (L4·4) y el evento.
     const funds = Math.round(this.killFunds(e, (e.boss ? 6 : e.elite ? COMBAT.eliteFunds : 1) * share * (1 + e.bounty)))
-    const dna = Math.max(1, Math.round(COMBAT.dnaBase * r * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (duo === 0 ? 1 : share * (1 + DUO.bonus)) * (1 + COMBAT.paleoDna + sq.stats.dna) * (sq.doubleDna ? 2 : 1) * (e.ancestral ? ANCESTRAL.dna : 1) * this.mods.lootMult))
+    const dna = Math.max(1, Math.round(COMBAT.dnaBase * r * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (duo === 0 ? 1 : share * (1 + DUO.bonus)) * (1 + COMBAT.paleoDna + sq.stats.dna) * (sq.doubleDna ? 2 : 1) * (e.ancestral ? ANCESTRAL.dna : 1) * this.mods.lootMult * this.raidLoot))
     const xp = Math.round(COMBAT.xpBase * (1 + 0.3 * (level - 1)) * (e.boss ? 5 * share : e.elite ? 2 : 1))
     const x = Math.round(e.x)
     if (e.affix === 'pack_call') this.packNext = true
@@ -1819,7 +1989,7 @@ export class ExpeditionSystem {
     // (L4·5) Con el adulto dormido, la cría ya puede acercarse.
     this.endCalf(true)
     if (duo === 1) this.twinFromX = this.twinX()
-    if (e.boss && duo !== 1 && this.rng() < 0.25) this.out.push({ type: 'egg', species: e.species, x })
+    if (e.boss && !this.raid && duo !== 1 && this.rng() < 0.25) this.out.push({ type: 'egg', species: e.species, x })
   }
 
   private squadDown(e: TrailEvent): void {
@@ -1832,6 +2002,7 @@ export class ExpeditionSystem {
     s.escapes++
     sq.dome = 0
     this.log.downs++
+    if (this.raid) return this.endRaid(this.raid, false)
     // (L3·7) Al caer se pierde el Ímpetu.
     if (s.momentum > 0) {
       s.momentum = 0
@@ -1849,7 +2020,7 @@ export class ExpeditionSystem {
         levelDown = true
       }
     }
-    this.out.push({ type: 'squadDown', levelDown })
+    this.out.push({ type: 'squadDown', levelDown, darts: e.darted })
     this.restartWave(levelDown)
   }
 
@@ -1867,6 +2038,7 @@ export class ExpeditionSystem {
     s.eventsDone++
     if (s.eventsDone < this.queueLen) return
     s.eventsDone = 0
+    if (this.raid) return this.raidWaveDone(this.raid, this.event.boss)
     // Oleada superada: recuperación parcial (más con saurópodos en el Parque).
     this.squad.heal(COMBAT.waveHeal + this.squad.stats.regen)
     // (L3·7) Ímpetu: +1 carga por oleada superada sin reagruparse.

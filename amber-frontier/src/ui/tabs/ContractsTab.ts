@@ -3,14 +3,18 @@ import { FOCUS_TAGS } from '../../game/wellbeing/FocusLog'
 import { formatClock } from '../../game/format'
 import { t } from '../../i18n'
 import { DESK, ENDGAME, PRESTIGE, PRODUCTIVITY } from '../../game/config'
-import { PATENT_BRANCHES, SHOP_ITEMS, shopPrice, type ShopItem } from '../../game/endgame/Endgame'
+import { PATENT_BRANCHES, SHOP_ITEMS, shopPrice, type PatentBranch, type ShopItem } from '../../game/endgame/Endgame'
 import { RESEARCH_COUNT, researchReward } from '../../game/endgame/Research'
 import { PALETTES } from '../../render/people/specialists'
 import { iconImg } from '../../render/IconArt'
 import { formatNumber } from '../../game/format'
 import { FOSSILS_PER_EGG } from '../../game/GameWorld'
 import { bar, button, el, section, setDisabled, setLabel, setText } from '../dom'
+import { budgetBlock } from '../budgetBlock'
+import { grantsBlock } from '../grantsBlock'
 import { doctorPortraitUrl, portraitImg } from '../portraits'
+import { renderTradePane } from '../tradeBlocks'
+import { subviews } from '../views'
 import type { TabRender } from '../types'
 
 function clock(ms: number): string {
@@ -18,8 +22,23 @@ function clock(ms: number): string {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
 }
 
-/** (9) Contratos de Campo y (11) Nueva Reserva. */
-export const renderContractsTab: TabRender = (root, { world, actions }) => {
+/** Lo que suma una rama del Árbol de Patentes con `r` rangos. */
+function branchFx(b: PatentBranch, r: number): string {
+  const p = (v: number): number => Math.round(r * v * 100)
+  switch (b) {
+    case 'eco': return t('tree.eco.fx', { a: p(ENDGAME.ecoFunds), b: p(ENDGAME.ecoBreed) })
+    case 'geno': return t('tree.geno.fx', { a: p(ENDGAME.genoDna), b: p(ENDGAME.genoMorph) })
+    case 'exp': return t('tree.exp.fx', { a: p(ENDGAME.expDamage), b: p(ENDGAME.expXp) })
+    case 'visit': return t('tree.visit.fx', { a: (r * ENDGAME.visitReputation).toFixed(1), b: p(ENDGAME.visitTips), c: p(ENDGAME.visitBreed), d: p(ENDGAME.visitSafari) })
+  }
+}
+
+/** Contratos: Hoy (enfoque, tareas y contratos), Muelle (trueque y reciclaje), Ciencia y Reserva. */
+export const renderContractsTab: TabRender = (outer, ctx) =>
+  subviews(outer, ctx, 'desk', (v) => t(`ui.desk.view.${v}`), { today: renderTodayPane, trade: renderTradePane, science: renderSciencePane, reserve: renderReservePane })
+
+/** Hoy: enfoque, misiones del escritorio, tareas del día y (9) contratos de campo. */
+const renderTodayPane: TabRender = (root, { world, actions }) => {
   // (L3·35) Enfoque: etiqueta, inicio rápido y minutos de los últimos 7 días.
   const focus = section(t('ui.focus.title'), 'timer')
   const tagRow = el('div', 'tb-choice')
@@ -90,26 +109,6 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
   if (r.state.tasks.length === 0) daily.append(el('div', 'tb-small tb-muted', t('ui.daily.none')))
   root.append(daily)
 
-  // (L3·26) Encargos de Investigación de la Dra. Mar Arce (15 hitos tras la Crónica).
-  const res = section(t('ui.research.title'), 'scroll')
-  const resLock = el('div', 'tb-small tb-muted', t('ui.research.locked'))
-  const resCard = el('div', 'tb-card tb-research')
-  const resBody = el('div', 'tb-grow tb-col')
-  const resStep = el('div', 'tb-small tb-muted')
-  const resTitle = el('div', 'tb-strong')
-  const resText = el('div', 'tb-small tb-quote')
-  const resProg = el('div', 'tb-small')
-  const resBar = bar('#f0abfc')
-  const resReward = el('div', 'tb-small tb-muted')
-  resBody.append(resStep, resTitle, resText, resProg, resBar.root, resReward)
-  const resBtn = button(t('ui.research.claim'), () => world.claimResearch(), 'scroll')
-  const resFace = portraitImg(doctorPortraitUrl())
-  resCard.append(resFace, resBody, resBtn)
-  const resDone = el('div', 'tb-small tb-strong', t('ui.research.done'))
-  res.append(resLock, resCard, resDone)
-  root.append(res)
-  let lastRes = ''
-
   const sec = section(t('ui.contracts.title'), 'trophy')
   sec.dataset['anchor'] = 'contracts'
   const rotate = el('div', 'tb-small tb-muted')
@@ -138,6 +137,77 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
   sec.append(exchange)
   root.append(sec)
 
+  return () => {
+    for (const f of tagBtns) f()
+    const po = world.pomodoro
+    setLabel(pomoBtn, po.state === 'idle' ? t('ui.focus.start') : `${t(po.state === 'focus' ? 'ui.focus.cancel' : 'ui.hud.break')} ${formatClock(po.remaining(Date.now()))}`)
+    chart.update()
+    for (const d of deskRows) d()
+    setText(dailyNote, t('ui.daily.note', { n: formatNumber(world.dailyReward()), xp: PRODUCTIVITY.dailyXp, done: r.state.tasksDone }))
+    for (const d of dailyRows) d()
+    setText(rotate, t('ui.contracts.rotate', { t: clock(cs.msToRotate(Date.now())) }))
+    setText(wallet, t('ui.contracts.wallet', { f: cs.state.fossils, m: cs.state.medals }))
+    for (const r of rows) r()
+    setDisabled(exchange, cs.state.fossils < FOSSILS_PER_EGG)
+  }
+}
+
+/** Ciencia: Subvenciones Científicas y los encargos de la Dra. Mar Arce. */
+const renderSciencePane: TabRender = (root, { world }) => {
+  const grants = grantsBlock(world)
+  root.append(grants.root)
+  // (L3·26) Encargos de Investigación de la Dra. Mar Arce (15 hitos tras la Crónica).
+  const res = section(t('ui.research.title'), 'scroll')
+  const resLock = el('div', 'tb-small tb-muted', t('ui.research.locked'))
+  const resCard = el('div', 'tb-card tb-research')
+  const resBody = el('div', 'tb-grow tb-col')
+  const resStep = el('div', 'tb-small tb-muted')
+  const resTitle = el('div', 'tb-strong')
+  const resText = el('div', 'tb-small tb-quote')
+  const resProg = el('div', 'tb-small')
+  const resBar = bar('#f0abfc')
+  const resReward = el('div', 'tb-small tb-muted')
+  resBody.append(resStep, resTitle, resText, resProg, resBar.root, resReward)
+  const resBtn = button(t('ui.research.claim'), () => world.claimResearch(), 'scroll')
+  const resFace = portraitImg(doctorPortraitUrl())
+  resCard.append(resFace, resBody, resBtn)
+  const resDone = el('div', 'tb-small tb-strong', t('ui.research.done'))
+  res.append(resLock, resCard, resDone)
+  root.append(res)
+  let lastRes = ''
+
+  return () => {
+    grants.update()
+    const unlocked = world.endgame.research.unlocked
+    const v = world.researchNow()
+    resLock.hidden = unlocked
+    resDone.hidden = !unlocked || !world.researchDone
+    resCard.hidden = !v
+    if (v) {
+      const step = world.endgame.research.step
+      const key = `${step}|${v.value}|${v.ready ? 1 : 0}`
+      if (key !== lastRes) {
+        lastRes = key
+        setText(resStep, t('ui.research.step', { n: step + 1, max: RESEARCH_COUNT }))
+        setText(resTitle, t(`research.${v.id}.title`))
+        setText(resText, t(`research.${v.id}.text`))
+        const rw = researchReward(step)
+        setText(resReward, t('ui.research.reward', { f: formatNumber(rw.funds), m: rw.medals, a: rw.amber }))
+        setText(resProg, `${formatNumber(v.value)} / ${formatNumber(v.target)}`)
+        resBar.set(v.value / v.target)
+        resCard.classList.toggle('done', v.ready)
+        resFace.src = doctorPortraitUrl(v.ready)
+        setDisabled(resBtn, !v.ready)
+      }
+    }
+  }
+}
+
+/** Reserva: hitos de presupuesto, Tienda de Medallas, (11) Nueva Reserva y Árbol de Patentes. */
+const renderReservePane: TabRender = (root, { world }) => {
+  const cs = world.contracts
+  const budget = budgetBlock(world)
+  root.append(budget.root)
   // (L3·31) Tienda de Medallas de Campo: paletas exclusivas, decoraciones del Parque y consumibles.
   const shop = section(t('ui.shop.title'), 'medal')
   const shopWallet = el('div', 'tb-small tb-strong')
@@ -187,7 +257,7 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
   pre.append(preText, have, go)
   root.append(pre)
 
-  // (L3·28) Árbol de Patentes Genéticas: 3 ramas × 5 rangos (el rango k cuesta k patentes).
+  // (L3·28 y L4·79) Árbol de Patentes Genéticas: 4 ramas × 5 rangos (el rango k cuesta k patentes).
   const tree = section(t('ui.tree.title'), 'patent')
   const treeFree = el('div', 'tb-small tb-strong')
   tree.append(el('div', 'tb-small tb-muted', t('ui.tree.hint')), treeFree)
@@ -211,7 +281,7 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
     treeRows.push(() => {
       const r = world.endgame.tree[b]
       pipEls.forEach((p, i) => p.classList.toggle('on', i < r))
-      setText(fx, t(`tree.${b}.fx`, { a: Math.round(r * (b === 'eco' ? ENDGAME.ecoFunds : b === 'geno' ? ENDGAME.genoDna : ENDGAME.expDamage) * 100), b: Math.round(r * (b === 'eco' ? ENDGAME.ecoBreed : b === 'geno' ? ENDGAME.genoMorph : ENDGAME.expXp) * 100) }))
+      setText(fx, branchFx(b, r))
       const cost = world.patentCost(b)
       setLabel(inv, cost === 0 ? t('ui.tree.max') : t('ui.tree.invest', { n: cost }))
       setDisabled(inv, cost === 0 || world.patentsFree < cost)
@@ -231,46 +301,12 @@ export const renderContractsTab: TabRender = (root, { world, actions }) => {
   root.append(tree)
 
   return () => {
-    for (const f of tagBtns) f()
-    const po = world.pomodoro
-    setLabel(pomoBtn, po.state === 'idle' ? t('ui.focus.start') : `${t(po.state === 'focus' ? 'ui.focus.cancel' : 'ui.hud.break')} ${formatClock(po.remaining(Date.now()))}`)
-    chart.update()
-    // Encargos de Mar Arce.
-    const unlocked = world.endgame.research.unlocked
-    const v = world.researchNow()
-    resLock.hidden = unlocked
-    resDone.hidden = !unlocked || !world.researchDone
-    resCard.hidden = !v
-    if (v) {
-      const step = world.endgame.research.step
-      const key = `${step}|${v.value}|${v.ready ? 1 : 0}`
-      if (key !== lastRes) {
-        lastRes = key
-        setText(resStep, t('ui.research.step', { n: step + 1, max: RESEARCH_COUNT }))
-        setText(resTitle, t(`research.${v.id}.title`))
-        setText(resText, t(`research.${v.id}.text`))
-        const rw = researchReward(step)
-        setText(resReward, t('ui.research.reward', { f: formatNumber(rw.funds), m: rw.medals, a: rw.amber }))
-        setText(resProg, `${formatNumber(v.value)} / ${formatNumber(v.target)}`)
-        resBar.set(v.value / v.target)
-        resCard.classList.toggle('done', v.ready)
-        resFace.src = doctorPortraitUrl(v.ready)
-        setDisabled(resBtn, !v.ready)
-      }
-    }
-    // Tienda y árbol.
+    budget.update()
     setText(shopWallet, t('ui.shop.wallet', { m: cs.state.medals }))
     for (const s of shopRows) s()
     setText(treeFree, t('ui.tree.free', { n: world.patentsFree, p: world.prestige.patents }))
     for (const tr of treeRows) tr()
     if (!respecArmed) setLabel(respec, world.endgame.tree.freeRespec ? t('ui.tree.respecFree') : t('ui.tree.respec', { n: ENDGAME.respecMedals }))
-    for (const d of deskRows) d()
-    setText(dailyNote, t('ui.daily.note', { n: formatNumber(world.dailyReward()), xp: PRODUCTIVITY.dailyXp, done: r.state.tasksDone }))
-    for (const d of dailyRows) d()
-    setText(rotate, t('ui.contracts.rotate', { t: clock(cs.msToRotate(Date.now())) }))
-    setText(wallet, t('ui.contracts.wallet', { f: cs.state.fossils, m: cs.state.medals }))
-    for (const r of rows) r()
-    setDisabled(exchange, cs.state.fossils < FOSSILS_PER_EGG)
     setText(preText, t('ui.prestige.text', { n: world.patentsOnPrestige() }))
     const p = world.prestige
     setText(have, t('ui.prestige.have', { c: p.count, p: p.patents, f: Math.round(p.patents * PRESTIGE.fundsPerPatent * 100), k: Math.round(p.patents * PRESTIGE.calmPerPatent * 100) }))

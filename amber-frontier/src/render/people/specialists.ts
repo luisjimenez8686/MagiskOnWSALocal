@@ -34,6 +34,12 @@ export const PALETTES: readonly (readonly [string, string, string] | null)[] = [
   ['#6d28d9', '#3b0764', '#67e8f9'],
   ['#166534', '#052e16', '#fbbf24'],
   ['#d97706', '#78350f', '#fef3c7'],
+  // (L4·73) Exclusivas de las Subvenciones Científicas: Plumaje, Magma, Genoma, Nidada y Mosaico.
+  ['#2458c8', '#17164e', '#5ef0c8'],
+  ['#d8441c', '#5c1212', '#ffd24a'],
+  ['#0f9a8c', '#0c3f52', '#f0a0f4'],
+  ['#ecd9ae', '#9a7448', '#fffdf2'],
+  ['#b8327c', '#3c1250', '#8ff0d8'],
 ]
 
 interface Look {

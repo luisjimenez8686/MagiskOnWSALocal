@@ -17,6 +17,10 @@ function extra(kind: DestinationKind, k: number): string {
       return t('dest.extra.geode', { n: DESTINATION.geodeAmber * k })
     case 'dock':
       return t('dest.extra.dock', { n: DESTINATION.dockDna * 2 * k })
+    // Los escenarios de las incursiones no se eligen ni tienen botín.
+    case 'arena':
+    case 'shaft':
+      return ''
     default:
       return t(`dest.extra.${kind}`)
   }

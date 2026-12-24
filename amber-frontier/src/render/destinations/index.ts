@@ -12,6 +12,7 @@ import { MATS, type Mats } from './kit'
 import { nestParts } from './nest'
 import { outpostParts } from './outpost'
 import { pitParts } from './pit'
+import { arenaParts, shaftParts } from './raid'
 import { BLEED, Stage, type LiveDestination, type Part } from './Stage'
 import { stationParts } from './station'
 import { towerParts } from './tower'
@@ -113,6 +114,10 @@ function layers(kind: DestinationKind, biome: PlayableBiomeId, m: Mats, explored
       return one(stationParts(m, explored))
     case 'dock':
       return one(dockParts(m, explored))
+    case 'arena':
+      return one(arenaParts(m))
+    case 'shaft':
+      return one(shaftParts(m))
     case 'geode':
       return [{ k: 0.8, parts: geodeRock(m) }, { k: 0.22, parts: geodeGem(explored) }, { k: 0.8, parts: geodeFront(m, explored) }]
   }

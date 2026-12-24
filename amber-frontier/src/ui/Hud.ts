@@ -7,6 +7,7 @@ import { COMBAT } from '../game/config'
 import type { Settings } from '../game/Settings'
 import { FOCUS_TAGS, type FocusTag } from '../game/wellbeing/FocusLog'
 import { FOCUS_TAG_COLOR } from './focusChart'
+import { waveText } from './challengesPane'
 import { bar, button, el, setText } from './dom'
 
 /**
@@ -196,7 +197,7 @@ export class Hud {
     // Combate (siempre visible: la expedición sigue en segundo plano en el Modo Parque).
     const ex = w.expedition
     const sq = ex.squad
-    let wave = t('hud.wave', { level: ex.level, wave: ex.state.stage, waves: COMBAT.waves })
+    let wave = waveText(w)
     if (w.focusLeft > 0) wave += ` · ${t('hud.focus', { m: Math.ceil(w.focusLeft / 60) })}`
     setText(this.waveText, wave)
     this.waveChip.classList.toggle('boss', ex.isBossWave)

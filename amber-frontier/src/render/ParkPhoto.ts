@@ -1,17 +1,11 @@
 import type { PhotoFrameId, PhotoSticker } from '../game/PhotoFrames'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { crestArt } from './Crest'
+import { GRANT_FRAMES } from './grantFrames'
+import { boxer, GH, GW, K, PHOTO_H, PHOTO_SCENE, PHOTO_W, ring, type FramePaint } from './photoKit'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
 /** (L3·42) Fotografía de 1200×640: la escena se amplía sin suavizar (×4 a ×8), así cada píxel queda nítido. */
-export const PHOTO_W = 1200
-export const PHOTO_H = 640
-/** El marco se dibuja en una rejilla de 300×160 (bloques de 4 px, como el resto del arte). */
-const K = 4
-const GW = PHOTO_W / K
-const GH = PHOTO_H / K
-/** Ventana de la escena dentro del marco (en la rejilla). */
-export const PHOTO_SCENE = { x: 10, y: 8, w: 280, h: 122 } as const
 export const PHOTO_ZOOMS = [1, 1.5, 2] as const
 const FONT = '"Consolas", "Courier New", monospace'
 
@@ -43,31 +37,6 @@ export interface PhotoShot {
 
 export function cropSize(zoom: number): { w: number; h: number } {
   return { w: PHOTO_SCENE.w / zoom, h: PHOTO_SCENE.h / zoom }
-}
-
-interface FramePaint {
-  base: string
-  text: string
-  sub: string
-  /** Tinta del matasellos, si no vale la del título. */
-  ink?: string
-  draw(ctx: CanvasRenderingContext2D): void
-  /** Lo que va por encima de la escena (un clip, la cinta adhesiva). */
-  over?(ctx: CanvasRenderingContext2D): void
-}
-
-type Box = (x: number, y: number, w: number, h: number, c: string) => void
-const boxer = (ctx: CanvasRenderingContext2D): Box => (x, y, w, h, c) => {
-  ctx.fillStyle = c
-  ctx.fillRect(x, y, w, h)
-}
-/** Filete de `t` px alrededor de la escena, `d` px hacia fuera. */
-function ring(b: Box, d: number, t: number, c: string): void {
-  const { x, y, w, h } = PHOTO_SCENE
-  b(x - d - t, y - d - t, w + 2 * (d + t), t, c)
-  b(x - d - t, y + h + d, w + 2 * (d + t), t, c)
-  b(x - d - t, y - d, t, h + 2 * d, c)
-  b(x + w + d, y - d, t, h + 2 * d, c)
 }
 
 const FRAMES: Readonly<Record<PhotoFrameId, FramePaint>> = {
@@ -349,6 +318,7 @@ const FRAMES: Readonly<Record<PhotoFrameId, FramePaint>> = {
     fossilFern(250, 153)
     fossilFern(274, 146)
   } },
+  ...GRANT_FRAMES,
 }
 
 /** Compone la fotografía en `out` (se reutiliza para la vista previa y para el PNG: lo que se ve es lo que sale). */

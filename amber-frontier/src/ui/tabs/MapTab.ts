@@ -1,8 +1,7 @@
 import { t, type TranslationKey } from '../../i18n'
-import { ATLAS, COMBAT, ENDGAME, REPUTATION, TRAVERSE } from '../../game/config'
-import { clock, weeklyReward } from '../../game/endgame/Endgame'
+import { ATLAS, COMBAT, REPUTATION } from '../../game/config'
+import { clock } from '../../game/endgame/Endgame'
 import { CHAPTERS, DECISIONS, NOTES, parseSectorCode, SECTORS, sectorCodeText, seededSector } from '../../game/world/AtlasSystem'
-import { currentLeg, TRAVERSE_WAVES } from '../../game/world/Traverse'
 import { isleAt, MAP_H, MAP_W, MapArt } from '../../render/MapArt'
 import { apexOf } from '../../game/combat/Combat'
 import { SPECIES } from '../../game/speciesCatalog'
@@ -15,59 +14,20 @@ import { bar, button, copyText, el, section, setDisabled, setLabel, setText, tog
 import { iconImg } from '../../render/IconArt'
 import { destBlock } from '../destBlock'
 import { nextBlock } from '../nextBlock'
+import { BIOME_ICON } from '../biomeIcons'
+import { raidLive, renderChallengesPane, waveText } from '../challengesPane'
 import { doctorPortraitUrl, portraitImg } from '../portraits'
+import { subviews } from '../views'
 import type { TabRender } from '../types'
 
 /** Un solo mapa horneado para toda la sesión. */
 const mapArt = new MapArt()
 
-const BIOME_ICON: Readonly<Record<BiomeId, IconId>> = {
-  fern_valley: 'biome_fern',
-  amber_canyon: 'biome_canyon',
-  tar_marsh: 'biome_marsh',
-  frost_plateau: 'biome_boreal',
-  coral_lagoon: 'biome_lagoon',
-  ash_peaks: 'biome_caldera',
-  geothermal_rift: 'biome_rift',
-  ochre_dunes: 'biome_dunes', primordial_canopy: 'biome_canopy', magnolia_vale: 'biome_magnolia', permian_basin: 'biome_permian', mirror_salt: 'biome_salt',
-}
-
 const WEATHER_ICON: Readonly<Record<string, IconId>> = { clear: 'sun', rain: 'rain', storm: 'storm', fog: 'fog', ash: 'ash', aurora: 'aurora', sandstorm: 'sandstorm', spores: 'spores', mineral: 'mineral', eclipse: 'eclipse' }
 
-/** Mapa: progreso de la expedición en curso y selección de bioma. */
-export const renderMapTab: TabRender = (outer, ctx) => {
-  // (F4) Tres vistas: Expedición (lo de siempre), Archipiélago (mapa, campamentos, sector) y Crónica.
-  const views: { id: MapView; label: TranslationKey }[] = [
-    { id: 'expedition', label: 'ui.map.view.expedition' },
-    { id: 'atlas', label: 'ui.map.view.atlas' },
-    { id: 'chronicle', label: 'ui.map.view.chronicle' },
-  ]
-  const bar0 = el('div', 'tb-choice')
-  const panes: Record<MapView, HTMLDivElement> = { expedition: el('div'), atlas: el('div'), chronicle: el('div') }
-  const btns: HTMLButtonElement[] = []
-  const show = (v: MapView): void => {
-    currentView = v
-    views.forEach((x, i) => btns[i]?.classList.toggle('active', x.id === v))
-    for (const k of MAP_VIEWS) panes[k].hidden = k !== v
-  }
-  for (const v of views) btns.push(button(t(v.label), () => show(v.id)))
-  bar0.append(...btns)
-  outer.append(bar0, panes.expedition, panes.atlas, panes.chronicle)
-  const upExp = renderExpeditionPane(panes.expedition, ctx)
-  const upAtlas = renderAtlasPane(panes.atlas, ctx)
-  const upChron = renderChroniclePane(panes.chronicle, ctx)
-  show(currentView)
-  return () => {
-    if (currentView === 'expedition') upExp()
-    else if (currentView === 'atlas') upAtlas()
-    else upChron()
-  }
-}
-
-type MapView = 'expedition' | 'atlas' | 'chronicle'
-const MAP_VIEWS: readonly MapView[] = ['expedition', 'atlas', 'chronicle']
-/** La vista elegida se recuerda mientras la app está abierta. */
-let currentView: MapView = 'expedition'
+/** Mapa: Expedición (la isla en curso), Archipiélago (mapa, campamentos y sectores), Desafíos y Crónica. */
+export const renderMapTab: TabRender = (outer, ctx) =>
+  subviews(outer, ctx, 'map', (v) => t(`ui.map.view.${v}`), { expedition: renderExpeditionPane, atlas: renderAtlasPane, challenges: renderChallengesPane, chronicle: renderChroniclePane })
 
 /** (L4·10) El registro se recuerda abierto o cerrado. */
 let reportOpen = false
@@ -75,7 +35,8 @@ let reportOpen = false
 const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   const exp = world.expedition
   const steps = nextBlock(world, actions)
-  root.append(steps.root)
+  const live = raidLive(world)
+  root.append(live.root, steps.root)
   const status = section(t('ui.map.current'), 'expedition')
   const stageLine = el('div', 'tb-row')
   const stageBar = bar('#f59e0b')
@@ -104,65 +65,6 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   root.append(status)
   const dest = destBlock(world)
   root.append(dest.root)
-
-  // (L3·25) Expedición Semanal del Archipiélago: 2 modificadores fijos por semana y 3 premios.
-  const wk = section(t('ui.weekly.title'), 'calendar')
-  const wkMods = el('div', 'tb-row tb-wrap')
-  const wkModEls = [el('span', 'tb-tag tb-mod'), el('span', 'tb-tag tb-mod')] as const
-  wkMods.append(...wkModEls)
-  const wkFx = el('div', 'tb-small tb-muted')
-  const wkIsle = el('div', 'tb-small')
-  const wkTiers = el('div', 'tb-row tb-small tb-tiers')
-  const tierEls: HTMLSpanElement[] = []
-  for (let k = 1; k <= ENDGAME.weeklyTiers; k++) {
-    const r = weeklyReward(k)
-    const tier = el('span', 'tb-tier', t('ui.weekly.tier', { n: k, m: r.medals, f: r.fossils, a: r.amber }))
-    tierEls.push(tier)
-    wkTiers.append(tier)
-  }
-  const wkState = el('div', 'tb-small tb-strong')
-  const wkBtn = button('', () => (world.endgame.weekly.active ? world.stopWeekly() : world.startWeekly()), 'calendar')
-  const wkLock = el('div', 'tb-small tb-muted', t('ui.weekly.locked', { n: ENDGAME.weeklyMinRuns }))
-  wk.append(wkMods, wkFx, wkIsle, wkTiers, wkState, wkBtn, wkLock)
-  root.append(wk)
-  let lastWk = ''
-
-  // (L4·30) Travesía del Archipiélago: tres islas encadenadas, 18 oleadas y prima al final.
-  const tv = section(t('ui.traverse.title'), 'traverse')
-  const tvHint = el('div', 'tb-small tb-muted', t('ui.traverse.hint', { w: TRAVERSE_WAVES, p: Math.round(TRAVERSE.bonus * 100) }))
-  const tvLegs = el('div', 'tb-row tb-wrap tb-small')
-  const tvLegEls: HTMLSpanElement[] = []
-  for (let k = 0; k < TRAVERSE.legs; k++) {
-    const s = el('span', 'tb-tier')
-    tvLegEls.push(s)
-    tvLegs.append(s)
-  }
-  const tvState = el('div', 'tb-small tb-strong')
-  const tvBar = bar('#67e8f9')
-  const tvGains = el('div', 'tb-small tb-muted')
-  const tvBtn = button('', () => (world.endgame.traverse.active ? world.stopTraverse() : world.startTraverse()), 'traverse')
-  tv.append(tvHint, tvLegs, tvState, tvBar.root, tvGains, tvBtn)
-  root.append(tv)
-  const paintTraverse = (): void => {
-    const s = world.endgame.traverse
-    const ok = world.traverseAvailable
-    tvLegs.hidden = tvBar.root.hidden = tvGains.hidden = !s.active
-    if (s.active) {
-      tvLegEls.forEach((e, k) => {
-        const b = s.legs[k]
-        setText(e, b === undefined ? '' : `${k + 1}. ${BIOMES[b].name}`)
-        e.classList.toggle('done', k < s.leg)
-      })
-      const here = currentLeg(s)
-      setText(tvState, t('ui.traverse.progress', { n: Math.min(TRAVERSE_WAVES, world.traverseWaves + 1), max: TRAVERSE_WAVES, leg: here === null ? '' : BIOMES[here].name }))
-      tvBar.set(world.traverseWaves / TRAVERSE_WAVES)
-      setText(tvGains, t('ui.traverse.gains', { f: formatNumber(s.funds), x: formatNumber(s.xp), b: formatNumber(Math.round(s.funds * TRAVERSE.bonus)) }))
-    } else setText(tvState, ok ? t('ui.traverse.runs', { n: s.runs }) : t('ui.traverse.need', { n: TRAVERSE.legs, h: world.openIsles }))
-    setLabel(tvBtn, t(s.active ? 'ui.traverse.stop' : 'ui.traverse.start'))
-    setDisabled(tvBtn, !s.active && !ok)
-    tv.classList.toggle('tb-weekly-on', s.active)
-  }
-  paintTraverse()
 
   // (L4·10) Registro Táctico de la última expedición (4 líneas, plegable).
   const rep = section(t('ui.report.title'), 'scroll')
@@ -251,31 +153,16 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
 
   let lastWeather = ''
   return () => {
+    live.update()
+    // En una incursión la isla de la campaña espera: aquí solo queda por dónde va y cómo dejarla.
+    const away = exp.raid !== null
+    for (const e of [status, dest.root, baitSec, list]) e.hidden = away
+    if (away) return
     steps.update()
     dest.update()
     if (reportOpen) paintReport()
-    paintTraverse()
     const s = exp.state
-    // Semanal.
-    const ew = world.endgame.weekly
-    const avail = world.weeklyAvailable
-    const wkKey = `${world.weekly.week}|${ew.active ? 1 : 0}|${ew.clears}|${avail ? 1 : 0}|${world.weeklyBiomeNow}|${world.weeklyDaysLeft}|${world.weeklyInPlay ? 1 : 0}`
-    if (wkKey !== lastWk) {
-      lastWk = wkKey
-      world.weekly.mods.forEach((m, i) => {
-        const e = wkModEls[i]
-        if (e) setText(e, t(`weekly.mod.${m}`))
-      })
-      setText(wkFx, world.weekly.mods.map((m) => t(`weekly.fx.${m}`)).join(' · '))
-      setText(wkIsle, t('ui.weekly.isle', { name: BIOMES[world.weeklyBiomeNow].name, d: world.weeklyDaysLeft }))
-      tierEls.forEach((el0, i) => el0.classList.toggle('done', i < ew.clears))
-      setText(wkState, ew.clears >= ENDGAME.weeklyTiers ? t('ui.weekly.complete') : ew.active ? (world.weeklyInPlay ? t('ui.weekly.active') : t('ui.weekly.away')) : t('ui.weekly.idle', { n: ew.clears, max: ENDGAME.weeklyTiers }))
-      setLabel(wkBtn, ew.active ? t('ui.weekly.stop') : t('ui.weekly.start'))
-      setDisabled(wkBtn, !avail || (!ew.active && ew.clears >= ENDGAME.weeklyTiers))
-      wkLock.hidden = avail
-      wk.classList.toggle('tb-weekly-on', world.weeklyInPlay)
-    }
-    setText(stageLine, `${BIOMES[s.biome].name} · ${t('hud.wave', { level: exp.level, wave: s.stage, waves: COMBAT.waves })}`)
+    setText(stageLine, `${BIOMES[s.biome].name} · ${waveText(world)}`)
     stageBar.set((s.stage - 1 + s.eventsDone / Math.max(1, exp.queueLen)) / COMBAT.waves)
     const power = world.squadPower
     const rec = world.recommended()

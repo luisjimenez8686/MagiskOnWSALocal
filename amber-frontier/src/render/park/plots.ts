@@ -19,6 +19,7 @@ import { nurserySteps } from './NurseryArt'
 import { genomicsSteps, heritageSteps } from './SummitArt'
 import { entranceSteps, plazaSteps, trailSteps } from './PlazaArt'
 import { isthmusSteps, tunnelSteps } from './TunnelArt'
+import { rndSteps, wharfSteps } from './WorksArt'
 import type { PlotBuilder, PlotSpec } from './PlotArt'
 
 /**
@@ -47,7 +48,9 @@ export function plotSteps(s: PlotSpec, out: PlotBuilder, endBase: number): Gener
     case 'nursery': return nurserySteps(s, out)
     case 'genomics': return genomicsSteps(s, out)
     case 'heritage': return heritageSteps(s, out)
+    case 'rnd': return rndSteps(s, out)
     case 'end': return endSteps(s, out, endBase)
+    case 'wharf': return wharfSteps(s, out)
   }
 }
 

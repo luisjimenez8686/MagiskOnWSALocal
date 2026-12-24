@@ -38,7 +38,8 @@ const MODULES = [
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
   'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads',
-  'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey', 'src/game/combat/Affinity',
+  'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
+  'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/game/progression/OfflineSystem',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -245,12 +246,12 @@ section('7. Búsqueda, vista previa, marcos y música')
   check('vista previa coherente', p.version === SAVE.version && p.savedAt === NOW && broken(p).length === 0, JSON.stringify(p))
   check('avisa si el archivo es más antiguo o tiene menos', m.previewWarnings({ ...p, species: 9 }, { ...p, savedAt: NOW - 1e7 }).join() === 'older,lessProgress')
   check('vista previa no lanza con basura', m.saveVersionOf('{') === 0)
-  const none = { maxCrit: 0, deepest: 0, focusSeconds: 0, bestStreak: 0, skeletons: 0, kills: 0, ancestralKills: 0, photos: 0 }
-  const all = Object.fromEntries(Object.keys(none).map((k) => [k, 1e6]))
+  const none = { maxCrit: 0, deepest: 0, focusSeconds: 0, bestStreak: 0, skeletons: 0, kills: 0, ancestralKills: 0, photos: 0, grants: 0 }
+  const all = { ...Object.fromEntries(Object.keys(none).map((k) => [k, 1e6])), grants: 2 ** m.GRANT_IDS.length - 1 }
   check('marcos: uno al empezar, todos al final', m.PHOTO_FRAME_IDS.filter((f) => m.frameUnlocked(f, none)).join() === 'amber' && m.PHOTO_FRAME_IDS.every((f) => m.frameUnlocked(f, all)))
   // (L4·46–48) Pinturas, emblema y pegatinas.
   check('pinturas: solo la clásica al empezar, las seis al final', m.PAINT_IDS.filter((k) => m.paintUnlocked(k, none)).join() === 'classic' && m.PAINT_IDS.every((k) => m.paintUnlocked(k, all)))
-  check('cosméticos: 6 pinturas y 12 marcos, un bit por cada uno', m.cosmeticMask(all) === 2 ** (m.PAINT_IDS.length + m.PHOTO_FRAME_IDS.length) - 1 && m.PAINT_IDS.length === 6 && m.PHOTO_FRAME_IDS.length === 12)
+  check('cosméticos: 6 pinturas y 17 marcos, un bit por cada uno', m.cosmeticMask(all) === 2 ** (m.PAINT_IDS.length + m.PHOTO_FRAME_IDS.length) - 1 && m.PAINT_IDS.length === 6 && m.PHOTO_FRAME_IDS.length === 17)
   const junk = [undefined, null, 7, 'x', [], { paint: 'neon', crest: { shield: 9, icon: null, field: 99, mark: -4 } }, { crest: { field: 3, mark: 3 } }, { crest: { field: 1, mark: 1 } }, { crest: { field: 0, mark: 0 } }].map(m.parseLivery)
   check('emblema: con basura da siempre uno legible', junk.every((l) => m.PAINT_IDS.includes(l.paint) && m.SHIELD_IDS.includes(l.crest.shield) && m.CREST_ICONS.includes(l.crest.icon) && m.CREST_COLORS[l.crest.field] && m.CREST_COLORS[l.crest.mark] && l.crest.field !== l.crest.mark))
   const wl = newWorld()
@@ -1262,7 +1263,7 @@ section('Catálogo de 108 especies: planos, biomas, Apex, fichas, semiacuáticos
 section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por especie y cámara viajera')
 {
   const { SPECIES, SPECIES_IDS } = m
-  const PASS = new Set(['entrance', 'trail', 'plaza', 'glasshouse', 'garden', 'tunnel', 'isthmus', 'nursery', 'genomics', 'heritage', 'end'])
+  const PASS = new Set(['entrance', 'trail', 'plaza', 'glasshouse', 'garden', 'tunnel', 'isthmus', 'nursery', 'genomics', 'heritage', 'rnd', 'end', 'wharf'])
   const world = (ids, n = 2) => {
     const w = newWorld(21)
     w.skipOnboarding()
@@ -1282,7 +1283,7 @@ section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por es
   check('tres parques seguidos: Reserva, Gran Aviario y Oceanario', order.join() === 'land,aviary,lagoon', order.join())
   check('voladores en el Aviario, nadadores en el Oceanario y el resto en la Reserva', homes.every((p) => p.kind === (SPECIES[p.id].diet === 'flyer' ? 'aviary' : SPECIES[p.id].diet === 'swimmer' ? 'lagoon' : 'land')))
   const kinds = plots.map((p) => p.kind)
-  check('de un parque a otro se pasa por la plaza, el invernadero y el túnel', kinds.indexOf('plaza') > kinds.lastIndexOf('land') && kinds.indexOf('glasshouse') === kinds.indexOf('aviary') - 1 && kinds.indexOf('tunnel') === kinds.indexOf('lagoon') - 1 && kinds[0] === 'entrance' && kinds[kinds.length - 1] === 'end')
+  check('de un parque a otro se pasa por la plaza, el invernadero y el túnel', kinds.indexOf('plaza') > kinds.lastIndexOf('land') && kinds.indexOf('glasshouse') === kinds.indexOf('aviary') - 1 && kinds.indexOf('tunnel') === kinds.indexOf('lagoon') - 1 && kinds[0] === 'entrance' && kinds.slice(-2).join() === 'end,wharf')
   const room = (p) => m.DISTRICTS[p.kind === 'land' ? 'landHalf' : 'halfW'][SPECIES[p.id].size] * 2
   check('a cada animal le sobra sitio: su recinto mide cuatro veces su largo o más', homes.every((p) => p.right - p.left >= room(p) * 4 - 8), homes.filter((p) => p.right - p.left < room(p) * 4 - 8).map((p) => `${p.id} ${p.right - p.left}/${room(p)}`).join(', '))
   const longer = (a, b) => m.plotWidth(a) > m.plotWidth(b)
@@ -2270,7 +2271,7 @@ section('Fase 7: distritos, guardería, clínica, niveles 7–8, inspectores, en
   const w6 = l.park.worldWidth
   check('(64) del 6 se pasa al 7 y al 8, y ahí acaba', l.upgradePark() === 'ok' && l.park.state.level === 7 && l.upgradePark() === 'ok' && l.park.state.level === 8 && l.upgradePark() === 'max')
   const kinds = l.park.plots().map((p) => p.kind)
-  check('(64) el parque gana la plaza de Genómica y la de la Reserva', kinds.includes('genomics') && kinds.includes('heritage') && kinds.indexOf('heritage') === kinds.length - 2 && l.park.worldWidth > w6)
+  check('(64) el parque gana la plaza de Genómica y la de la Reserva', kinds.includes('genomics') && kinds.includes('heritage') && kinds.indexOf('heritage') === kinds.length - 3 && l.park.worldWidth > w6)
   check('(64) hasta 12 recintos fijados', l.park.maxPins === 12)
 
   // 68. Orden de los recintos.
@@ -2369,7 +2370,7 @@ section('8. Textos con clave numérica o de catálogo (5 idiomas)')
     'niveles del parque': upTo(m.PARK.maxParkLevel, (n) => `parkLevel.${n}`),
     'capítulos de la Crónica': upTo(m.CHAPTERS, (n) => [`chronicle.ch${n}.title`, `chronicle.ch${n}.text`, ...(n > 1 ? [`chronicle.req.${n}`] : [])]).flat(),
     'notas de la Crónica': upTo(m.NOTES, (n) => `chronicle.note${n}`),
-    'paletas': upTo(m.TOTAL_PALETTES, (n) => `palette.${n - 1}`),
+    'paletas': [...upTo(m.SHOP_PALETTES_END, (n) => `palette.${n - 1}`), ...upTo(m.GRANTS.palettes, (n) => `wardrobe.grant${n - 1}`)],
     'piezas de equipo': m.GEAR_SLOTS.flatMap((s) => upTo(m.SPECIALIST.maxGearTier, (n) => `piece.${s}.${n}`)),
     'diálogos': m.SPECIALIST_IDS.flatMap((s) => upTo(6, (n) => `banter.${s}.${n}`)),
     'objetos únicos': m.UNIQUE_DEFS.flatMap((d) => [`unique.${d.id}.name`, `unique.${d.id}.text`]),
@@ -2394,7 +2395,7 @@ section('8. Textos con clave numérica o de catálogo (5 idiomas)')
     'datos reales': [...m.SPECIES_IDS.map((k) => `species.${k}.means`), ...new Set(m.SPECIES_IDS.map((k) => `eats.${m.eats(k)}`)), ...new Set(Object.values(m.REAL_GROUP).map((k) => `group.${k}`))],
     'inclusiones': m.INCLUSION_IDS.flatMap((k) => [`inclusion.${k}`, `inclusion.${k}.text`]),
     'cladograma': m.CLADE_IDS.flatMap((k) => [`clade.${k}`, `clade.fx.${m.CLADE_BONUS[k]}`]),
-    'marcos y pegatinas': [...m.PHOTO_FRAME_IDS.flatMap((k) => [`photo.frame.${k}`, `photo.need.${k}`]), ...m.PHOTO_STICKERS.map((k) => `photo.sticker.${k}`)],
+    'marcos y pegatinas': [...m.PHOTO_FRAME_IDS.flatMap((k) => [`photo.frame.${k}`, m.GRANTS.frames.includes(k) ? 'photo.need.grant' : `photo.need.${k}`]), ...m.PHOTO_STICKERS.map((k) => `photo.sticker.${k}`)],
   }
   for (const [name, keys] of Object.entries(families)) {
     const missing = m.LOCALES.flatMap((l) => keys.filter((k) => !m.tIn(l, k)).map((k) => `${l}:${k}`))

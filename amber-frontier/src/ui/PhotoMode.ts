@@ -6,12 +6,22 @@ import { getLocale, LOCALE_INFO, t, type TranslationKey } from '../i18n'
 import { iconImg } from '../render/IconArt'
 import { composePhoto, cropSize, PHOTO_ZOOMS, type PhotoShot } from '../render/ParkPhoto'
 import type { CleanFrame } from '../render/Renderer'
+import { GRANT_IDS, GRANT_PRIZE, type GrantFrame } from '../game/endgame/Grants'
 import { button, el, setDisabled, setText } from './dom'
 import { metresText } from './realFacts'
 
 /** Pasos de las flechas de encuadre (px de la franja). */
 const NUDGE = 24
 const VIEW_W = 300
+
+/** Qué hay que hacer para conseguir un marco (los de las subvenciones, terminar su proyecto). */
+function needOf(id: PhotoFrameId, n: number): string {
+  for (const g of GRANT_IDS) {
+    const p = GRANT_PRIZE[g]
+    if ('frame' in p && p.frame === id) return t('photo.need.grant', { name: t(`grant.${g}.name`) })
+  }
+  return t(`photo.need.${id as Exclude<PhotoFrameId, GrantFrame>}`, { n })
+}
 
 export interface PhotoHost {
   world: GameWorld
@@ -184,7 +194,7 @@ export class PhotoMode {
       const ok = frameUnlocked(shot.frame, world.endgame.archive)
       const g = frameGoal(shot.frame, world.endgame.archive)
       setText(frameName, `${t(`photo.frame.${shot.frame}`)} (${PHOTO_FRAME_IDS.indexOf(shot.frame) + 1}/${PHOTO_FRAME_IDS.length})`)
-      setText(status, ok ? t('photo.drag') : t('photo.locked', { need: t(`photo.need.${shot.frame}`, { n: g.need }), have: g.have, n: g.need }))
+      setText(status, ok ? t('photo.drag') : t('photo.locked', { need: needOf(shot.frame, g.need), have: g.have, n: g.need }))
       setDisabled(save, !ok)
       if (copy) setDisabled(copy, !ok)
     }

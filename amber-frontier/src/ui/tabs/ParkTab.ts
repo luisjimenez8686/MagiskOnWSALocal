@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../../i18n'
-import { NICKNAME_MAX, PARK, PX_PER_METRE, SUMMIT, SUPPLIES, SURVEY, THEME } from '../../game/config'
+import { NICKNAME_MAX, PARK, PX_PER_METRE, SUMMIT, SURVEY, THEME } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import { parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, type SpeciesId, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
@@ -98,9 +98,9 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       const v = park.state.supplies[k]
       const r = park.supplyRate(k)
       const net = Math.round((r.prod - r.use) * 10) / 10
-      setText(label, t('ui.park.supplyLine', { name: t(`supply.${k}`), v: Math.floor(v), cap: SUPPLIES.cap, rate: (net >= 0 ? '+' : '') + net }))
-      b.set(v / SUPPLIES.cap)
-      setDisabled(buy, world.funds < ParkSystem.restockCost() || v >= SUPPLIES.cap - 1)
+      setText(label, t('ui.park.supplyLine', { name: t(`supply.${k}`), v: Math.floor(v), cap: Math.round(park.supplyCap), rate: (net >= 0 ? '+' : '') + net }))
+      b.set(v / park.supplyCap)
+      setDisabled(buy, world.funds < ParkSystem.restockCost() || v >= park.supplyCap - 1)
     })
   }
   sup.append(toggle(t('ui.park.autoRestock'), park.state.autoRestock, (v) => world.setAutoRestock(v)))

@@ -1,32 +1,31 @@
 import { t } from '../../i18n'
-import { INCUBATOR, LAB, MORPHS } from '../../game/config'
+import { LAB, MORPHS } from '../../game/config'
 import { formatClock } from '../../game/format'
 import { regionFor, regionName } from '../../game/sanctuary/Genome'
 import { SKELETON_BONUS, SKELETON_IDS, SKELETON_PIECES } from '../../game/sanctuary/Lab'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../../game/world/biomes'
-import type { IconId } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setLabel, setText, toggle } from '../dom'
+import { BIOME_ICON } from '../biomeIcons'
 import { dinoPortraitUrl, portraitImg, skeletonPlateUrl } from '../portraits'
+import { renderRdPane } from '../rdBlock'
+import { subviews } from '../views'
 import { catalystEggButton, commonPending, morphPips, morphsQueue, traitList } from '../morphs'
 import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
 
-const BIOME_ICON: Readonly<Record<PlayableBiomeId, IconId>> = {
-  fern_valley: 'biome_fern', amber_canyon: 'biome_canyon', tar_marsh: 'biome_marsh',
-  frost_plateau: 'biome_boreal', coral_lagoon: 'biome_lagoon', ash_peaks: 'biome_caldera', geothermal_rift: 'biome_rift',
-  ochre_dunes: 'biome_dunes', primordial_canopy: 'biome_canopy', magnolia_vale: 'biome_magnolia', permian_basin: 'biome_permian', mirror_salt: 'biome_salt',
-}
-
 /** (L4·60) Filtro «Morfos incompletos» del ADN; sobrevive a las reconstrucciones de la pestaña. */
 let morphsOnly = false
+
+/** Laboratorio (genética) y Centro de I+D. */
+export const renderLabTab: TabRender = (outer, ctx) => subviews(outer, ctx, 'lab', (v) => t(`ui.lab.view.${v}`), { lab: renderLabPane, rd: renderRdPane })
 
 /**
  * Laboratorio: incubadora (con Cámara Climática, catalizadores, inyección de Ámbar Puro y relevo automático),
  * Resonancia Genética, Laboratorio Vivo (Ámbar Puro, refinado y micro-muestras), Banco de Semillas Genéticas,
  * ADN por especie y esqueletos fósiles.
  */
-export const renderLabTab: TabRender = (root, { world }) => {
+const renderLabPane: TabRender = (root, { world }) => {
   const inc = world.incubator
   const lab = world.lab
   const head = section(t('ui.lab.incubator'), 'egg')
@@ -261,7 +260,7 @@ export const renderLabTab: TabRender = (root, { world }) => {
     const key = inc.state.queue.map((q) => q.species).join(',')
     if (key !== lastQueue) {
       lastQueue = key
-      queue.replaceChildren(document.createTextNode(t('ui.lab.queue', { n: inc.state.queue.length, max: INCUBATOR.queueMax })))
+      queue.replaceChildren(document.createTextNode(t('ui.lab.queue', { n: inc.state.queue.length, max: inc.queueMax })))
       for (const q of inc.state.queue.slice(1)) queue.append(portraitImg(dinoPortraitUrl(q.species, q.rare), 'tb-mini'))
     }
     // Cámara Climática.

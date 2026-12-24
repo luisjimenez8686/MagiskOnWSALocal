@@ -11,6 +11,7 @@ import { renderSettingsTab } from './tabs/SettingsTab'
 import { renderTeamTab } from './tabs/TeamTab'
 import { KEEP_FOCUS } from './speciesTools'
 import type { TabContext, TabRender } from './types'
+import { revealAnchor } from './views'
 
 export const TAB_IDS = ['map', 'team', 'park', 'lab', 'contracts', 'album', 'settings'] as const
 export type TabId = (typeof TAB_IDS)[number]
@@ -106,6 +107,7 @@ export class Tablet {
 
   /** (Extra·5) Abre una pestaña y la desplaza hasta una sección. */
   show(tab: TabId, anchor?: string): void {
+    if (anchor !== undefined) revealAnchor(anchor)
     this.current = tab
     this.body.scrollTop = 0
     if (this.openState) this.build()

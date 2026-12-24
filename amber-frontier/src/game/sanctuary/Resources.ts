@@ -9,10 +9,12 @@ export interface ResourceState {
   stone: number
   /** Segundos de combate desde la última ración. */
   eatTimer: number
+  /** (L4·77) Raciones compradas que siguen en el almacén: se comen antes y no se pueden reciclar. */
+  bought: number
 }
 
 export function newResourceState(): ResourceState {
-  return { ...RESOURCES.start, eatTimer: 0 }
+  return { ...RESOURCES.start, eatTimer: 0, bought: 0 }
 }
 
 export function parseResources(raw: unknown): ResourceState {
@@ -23,6 +25,8 @@ export function parseResources(raw: unknown): ResourceState {
     const v = o[k]
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0) s[k] = Math.floor(v)
   }
+  const b = o['bought']
+  if (typeof b === 'number' && Number.isFinite(b)) s.bought = Math.max(0, Math.min(s.rations, Math.floor(b)))
   return s
 }
 

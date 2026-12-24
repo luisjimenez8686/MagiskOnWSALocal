@@ -22,6 +22,7 @@ import { parseSupplies, type SuppliesState } from './combat/FieldSupplies'
 import { parseLab, type LabState } from './sanctuary/Lab'
 import { parseFocusLog, type FocusDay } from './wellbeing/FocusLog'
 import { parseEndgame, type EndgameState } from './endgame/Endgame'
+import { parseWorks, type WorksState } from './sanctuary/Works'
 
 /**
  * Guardado de Amber Frontier (partida limpia: nada se hereda de Taskbar Hero).
@@ -83,6 +84,8 @@ export interface SaveData {
   crew: CrewState
   /** (L4·65) Visitas de Inspectores (opcional; sobrevive a la Nueva Reserva). */
   inspection: InspectionState
+  /** (L4·71–77) Economía científica: I+D, trueque, reciclaje, subvenciones, incursiones y retos (opcional; sobrevive a la Nueva Reserva). */
+  works: WorksState
 }
 
 export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
@@ -134,6 +137,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     focusLog: parseFocusLog(o['focusLog']),
     crew: parseCrew(o['crew']),
     inspection: parseInspection(o['inspection']),
+    works: parseWorks(o['works']),
   }
 }
 

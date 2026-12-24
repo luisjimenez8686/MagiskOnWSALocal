@@ -9,6 +9,7 @@ import { bondLevel, CareSystem, type CareOutcome, type WishKind } from './park/C
 import { districtId, isHabitat, preferredHabitat, type DistrictId, type HabitatId } from './park/Habitat'
 import { NurserySystem } from './park/Nursery'
 import { buildMap, kindOf, ParkCamera, type Landmark, type Plot } from './park/ParkMap'
+import { MAX_SUPPLY_CAP } from './sanctuary/Boons'
 import { randRange, type Rng } from './types'
 
 /**
@@ -246,6 +247,15 @@ export class ParkSystem {
   museum = 0
   /** (L4·12) Pasiva de la Bio-Ingeniera: producción de suministros. */
   supplyMult = 1
+  /** (L4·71, 78 y 79) Mejoras permanentes que fija GameWorld: tope de suministros, consumos, incidentes, cría y propinas. */
+  supplyCap: number = SUPPLIES.cap
+  /** (L4·71) Hay Centro de I+D en el recorrido. */
+  rnd = false
+  powerUse = 1
+  foodUse = 1
+  incidentRate = 1
+  breedBonus = 0
+  tipBonus = 0
   /** (L3·23) Festivales: ritmo de cría natural y atractivo nocturno. */
   bondMult = 1
   nightAppealMult = 1
@@ -744,10 +754,10 @@ export class ParkSystem {
     for (const id of SPECIES_IDS) {
       const e = this.state.enclosures[id]
       if (!e) continue
-      if (k === 'power') use += SUPPLIES.powerPerEnclosure
+      if (k === 'power') use += SUPPLIES.powerPerEnclosure * this.powerUse
       else if (ParkSystem.foodOf(id) === k) {
         const eff = this.genome && this.genome.has(id, 'efficient') ? 1 - GENOME.efficient : 1
-        use += e.count * (k === 'forage' ? SUPPLIES.foragePerDino : SUPPLIES.proteinPerDino) * eff
+        use += e.count * (k === 'forage' ? SUPPLIES.foragePerDino : SUPPLIES.proteinPerDino) * eff * this.foodUse
       }
     }
     this.rate.prod = prod
@@ -761,13 +771,13 @@ export class ParkSystem {
     for (const k of SUPPLY_IDS) {
       const r = this.supplyRate(k)
       const v = this.state.supplies[k] + ((r.prod - r.use) / 60) * seconds
-      this.state.supplies[k] = Math.max(0, Math.min(SUPPLIES.cap, v))
+      this.state.supplies[k] = Math.max(0, Math.min(Math.max(this.supplyCap, this.state.supplies[k]), v))
     }
   }
 
   /** Compra un lote; devuelve el coste o 0 si ya está lleno. */
   restock(k: SupplyId): number {
-    const room = SUPPLIES.cap - this.state.supplies[k]
+    const room = this.supplyCap - this.state.supplies[k]
     if (room < 1) return 0
     const n = Math.min(SUPPLIES.batch, room)
     this.state.supplies[k] += n
@@ -877,7 +887,7 @@ export class ParkSystem {
     const funds = Math.round(PARK.incidentBonusFunds * (manual ? 2 : 1) * (1 + (this.state.level - 1) * 0.5))
     this.state.incidentsResolved++
     this.state.goodwill += INCIDENTS.goodwill
-    if (inc.kind === 'generator') this.state.supplies.power = Math.max(this.state.supplies.power, SUPPLIES.cap * 0.3)
+    if (inc.kind === 'generator') this.state.supplies.power = Math.max(this.state.supplies.power, this.supplyCap * 0.3)
     this.out.push({ type: 'incidentResolved', kind: inc.kind, species: inc.species, manual, funds })
     this.incident = null
   }
@@ -896,11 +906,11 @@ export class ParkSystem {
     const r = this.rng()
     const safe = (id: SpeciesId): boolean => (this.state.enclosures[id]?.vaccine ?? 0) > 0
     // (L2·31) Tormenta: asusta a los herbívoros grandes en exhibición.
-    if (raining && r < INCIDENTS.stormChancePerSecond * dt) {
+    if (raining && r < INCIDENTS.stormChancePerSecond * this.incidentRate * dt) {
       const big = shown.find((id) => !safe(id) && SPECIES[id].diet === 'herbivore' && (SPECIES[id].size === 'large' || SPECIES[id].size === 'huge'))
       if (big) return this.openIncident('storm', big)
     }
-    if (r < INCIDENTS.maintenanceChancePerSecond * dt && !safe(pick)) {
+    if (r < INCIDENTS.maintenanceChancePerSecond * this.incidentRate * dt && !safe(pick)) {
       const e = this.state.enclosures[pick]
       const diet = SPECIES[pick].diet
       // (L2·31) Incidentes temáticos: filtro del tanque (acuáticos) y revisión de malla (aviarios).
@@ -926,14 +936,7 @@ export class ParkSystem {
     if (e.egg >= 0) {
       e.egg -= dt
       if (e.egg <= 0) {
-        e.egg = -1
-        e.count++
-        e.babies++
-        e.babyAge = 0
-        // (L3·14) La cría registra su generación: una más que la más alta del recinto.
-        e.gen = Math.min(99, e.gen + 1)
-        this.state.naturalHatched++
-        this.rosterDirty = true
+        this.naturalHatch(e)
         this.out.push({ type: 'naturalHatch', species: id })
       }
       return
@@ -942,12 +945,37 @@ export class ParkSystem {
       e.bond = Math.max(0, e.bond - dt)
       return
     }
-    e.bond += dt * this.bondMult * (bondLevel(e.trust) >= CARE.breedLevel ? CARE.breedMult : 1)
+    e.bond += dt * (this.bondMult + this.breedBonus) * (bondLevel(e.trust) >= CARE.breedLevel ? CARE.breedMult : 1)
     if (e.bond >= BREEDING.layAfter) {
       e.bond = 0
       e.egg = BREEDING.hatchAfter
       this.out.push({ type: 'naturalEgg', species: id })
     }
+  }
+
+  private naturalHatch(e: EnclosureState): void {
+    e.egg = -1
+    e.count++
+    e.babies++
+    e.babyAge = 0
+    // (L3·14) La cría registra su generación: una más que la más alta del recinto.
+    e.gen = Math.min(99, e.gen + 1)
+    this.state.naturalHatched++
+    this.rosterDirty = true
+  }
+
+  /** (L4·80) Los nidos siguen a su ritmo mientras no estás: devuelve cuántos huevos se abrieron en `seconds`. */
+  hatchAway(seconds: number): number {
+    let n = 0
+    for (const id of SPECIES_IDS) {
+      const e = this.enclosure(id)
+      if (!e || e.egg < 0) continue
+      e.egg -= seconds
+      if (e.egg > 0) continue
+      this.naturalHatch(e)
+      n++
+    }
+    return n
   }
 
   /** Avanza `dt` s. Devuelve los fondos ganados en el paso por `fundsOut[0]` y los sucesos. */
@@ -965,7 +993,7 @@ export class ParkSystem {
       const drift = PARK.welfareDrift * dt
       e.welfare = e.welfare < target ? Math.min(target, e.welfare + drift) : Math.max(target, e.welfare - drift)
       if (e.vaccine > 0) e.vaccine = Math.max(0, e.vaccine - dt)
-      else if (!this.incident && SPECIES[id].diet === 'carnivore' && e.welfare < PARK.incidentWelfare && this.rng() < PARK.incidentChancePerSecond * dt) {
+      else if (!this.incident && SPECIES[id].diet === 'carnivore' && e.welfare < PARK.incidentWelfare && this.rng() < PARK.incidentChancePerSecond * this.incidentRate * dt) {
         this.openIncident('breach', id)
       }
       this.breed(id, e, dt)
@@ -1011,7 +1039,7 @@ export class ParkSystem {
   /** Plano del parque, de izquierda a derecha. Se rehace solo al cambiar lo que lo define. */
   plots(): readonly Plot[] {
     const st = this.state
-    const sig = st.level * 16 + (st.cafe > 0 ? 1 : 0) + (st.shop > 0 ? 2 : 0) + (this.museum > 0 ? 4 : 0) + (st.nursery ? 8 : 0)
+    const sig = st.level * 16 + (st.cafe > 0 ? 1 : 0) + (st.shop > 0 ? 2 : 0) + (this.museum > 0 ? 4 : 0) + (st.nursery ? 8 : 0) + (this.rnd ? 1024 : 0)
     if (this.mapDirty || sig !== this.mapSig) {
       this.mapDirty = false
       this.mapSig = sig
@@ -1020,7 +1048,7 @@ export class ParkSystem {
       const before = this.plotList
       this.plotList = buildMap({
         species: SPECIES_IDS.filter((id) => st.enclosures[id]), pinned: st.pinned, level: st.level,
-        cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, nursery: st.nursery, view: this.width,
+        cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, nursery: st.nursery, rnd: this.rnd, view: this.width,
       })
       this.shown.length = 0
       this.plotById.clear()
@@ -1133,6 +1161,7 @@ export class ParkSystem {
       if (p.kind === 'glasshouse') at = 'aviary'
       else if (p.kind === 'tunnel') at = 'lagoon'
       else if (p.kind === 'entrance' || p.kind === 'land' || p.kind === 'plaza' || p.kind === 'end') at = p.kind
+      else if (p.kind === 'rnd') at = this.has('aviary') ? 'aviary' : 'plaza'
     }
     return at
   }
@@ -2030,7 +2059,7 @@ export class ParkSystem {
       if (!v.active || v.cooldown > 0 || Math.abs(v.x - x) > VISITORS.sight * (far ? 3 : 1)) continue
       v.react = 2.2
       v.cooldown = VISITORS.tipCooldown
-      const amount = Math.max(1, Math.round(VISITORS.tipBase * VISITORS.tipMult[v.profile] * this.state.level * this.stallMult(v.profile)))
+      const amount = Math.max(1, Math.round(VISITORS.tipBase * VISITORS.tipMult[v.profile] * this.state.level * this.stallMult(v.profile) * (1 + this.tipBonus)))
       this.state.tips += amount
       this.out.push({ type: 'tip', profile: v.profile, amount, x: Math.round(v.x) })
     }
@@ -2093,7 +2122,7 @@ export function parsePark(v: unknown): ParkState {
   }
   // v2: suministros, reputación y propinas.
   const sup = asRec(o['supplies'])
-  for (const k of SUPPLY_IDS) base.supplies[k] = num(sup[k], base.supplies[k], 0, SUPPLIES.cap)
+  for (const k of SUPPLY_IDS) base.supplies[k] = num(sup[k], base.supplies[k], 0, SUPPLIES.cap * MAX_SUPPLY_CAP)
   base.autoRestock = o['autoRestock'] !== false
   base.goodwill = posInt(o['goodwill'], 0, 0, 1e9)
   base.grantsClaimed = posInt(o['grantsClaimed'], 0, 0, 5)

@@ -17,16 +17,18 @@ export interface ReputationFactors {
   /** Suma 0..5 y estrellas enteras. */
   score: number
   stars: number
+  /** (L4·79) Puntos que ponen las patentes de Santuario y Visitantes (solo cuentan con alguna especie en el Parque). */
+  patents: number
 }
 
 export function newReputation(): ReputationFactors {
-  return { diversity: 0, welfare: 0, security: 0, album: 0, infra: 0, score: 0, stars: 0 }
+  return { diversity: 0, welfare: 0, security: 0, album: 0, infra: 0, score: 0, stars: 0, patents: 0 }
 }
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
 
-/** Recalcula los factores en `out` (sin asignar). */
-export function computeReputation(park: ParkSystem, album: AlbumState, out: ReputationFactors): ReputationFactors {
+/** Recalcula los factores en `out` (sin asignar). `bonus` = puntos de la rama Santuario y Visitantes (L4·79). */
+export function computeReputation(park: ParkSystem, album: AlbumState, out: ReputationFactors, bonus = 0): ReputationFactors {
   out.diversity = clamp01(park.speciesCount / REPUTATION.diversityFull)
   out.welfare = park.speciesCount === 0 ? 0 : clamp01((park.averageWelfare() - 40) / 55)
   out.security = clamp01(park.securityRatio() * 0.6 + (park.state.goodwill / REPUTATION.goodwillFull) * 0.4)
@@ -45,7 +47,8 @@ export function computeReputation(park: ParkSystem, album: AlbumState, out: Repu
   }
   out.album = clamp01((photographed / SPECIES_IDS.length) * 0.7 + (moments / (SPECIES_IDS.length * 4)) * 0.6)
   out.infra = clamp01((park.state.level - 1) / (REPUTATION.infraFull - 1))
-  out.score = out.diversity + out.welfare + out.security + out.album + out.infra
+  out.patents = park.speciesCount === 0 ? 0 : bonus
+  out.score = Math.min(5, out.diversity + out.welfare + out.security + out.album + out.infra + out.patents)
   const earned = Math.min(5, Math.floor(out.score + 1e-6))
   // Las estrellas suben al momento y solo bajan cuando la nota cae con claridad (sin parpadeo).
   out.stars = Math.max(earned, Math.min(out.stars, Math.floor(out.score + REPUTATION.slack)))

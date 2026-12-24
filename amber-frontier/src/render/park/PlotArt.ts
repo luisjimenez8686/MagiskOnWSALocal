@@ -49,6 +49,9 @@ export interface PlotSpec {
   /** Decoraciones compradas (bit 0 estatua, 1 arco, 2 faroles). */
   readonly decor: number
   readonly dome: boolean
+  /** (L4·71) Tecnologías investigadas, un bit por cada una, y (L4·72) si el barco sigue atracado. */
+  readonly tech: number
+  readonly docked: boolean
   /** (L4·61) Distrito temático del recinto; el que lo encabeza lleva además su nombre en un rótulo. */
   readonly district: DistrictId | null
   readonly districtName: string | null

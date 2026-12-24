@@ -1,8 +1,12 @@
-import { COSMETICS } from './config'
+import { COSMETICS, GRANTS } from './config'
 import type { ArchiveState } from './endgame/Endgame'
+import { framePrize, type GrantFrame } from './endgame/Grants'
 
-/** (L3·42 y L4·47) Doce marcos del Modo Fotografía. Se desbloquean con el archivo histórico (toda la cuenta). */
-export const PHOTO_FRAME_IDS = ['amber', 'polaroid', 'timber', 'fern', 'bone', 'gold', 'aurora', 'field', 'dossier', 'submarine', 'volcanic', 'permian'] as const
+/**
+ * (L3·42 y L4·47) Doce marcos del Modo Fotografía que se desbloquean con el archivo histórico (toda la cuenta) y
+ * (L4·73) cinco más, uno por cada subvención que los da al terminarla.
+ */
+export const PHOTO_FRAME_IDS = ['amber', 'polaroid', 'timber', 'fern', 'bone', 'gold', 'aurora', 'field', 'dossier', 'submarine', 'volcanic', 'permian', ...GRANTS.frames] as const
 export type PhotoFrameId = (typeof PHOTO_FRAME_IDS)[number]
 
 export function isPhotoFrame(v: unknown): v is PhotoFrameId {
@@ -24,8 +28,11 @@ export interface FrameGoal {
 }
 
 const G = COSMETICS.frame
+const isGrantFrame = (id: PhotoFrameId): id is GrantFrame => (GRANTS.frames as readonly PhotoFrameId[]).includes(id)
+
 /** Meta de cada marco; `amber` siempre está disponible. */
 export function frameGoal(id: PhotoFrameId, a: ArchiveState): FrameGoal {
+  if (isGrantFrame(id)) return { have: framePrize(a.grants, id) ? 1 : 0, need: 1 }
   switch (id) {
     case 'amber': return { have: 1, need: 1 }
     case 'polaroid': return { have: a.photos, need: G.polaroid }

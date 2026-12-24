@@ -1,5 +1,6 @@
 import { INCUBATOR, LAB, MORPHS } from './config'
 import { asRec, posInt } from './ExpeditionSystem'
+import { MAX_EXTRA_EGGS } from './sanctuary/Boons'
 import { isSpeciesId, perSpecies, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import type { Rng } from './types'
 
@@ -59,6 +60,8 @@ export class IncubatorSystem {
   speedMult = 1
   /** (L4·54) ¿Tiene esa especie el rasgo Incubación Rápida? (lo fija GameWorld). */
   quick: (id: SpeciesId) => boolean = () => false
+  /** (L4·71 y 78) Huecos extra de la cola: Cápsulas Criogénicas e hitos de presupuesto (los fija GameWorld). */
+  extraSlots = 0
 
   constructor(public state: IncubatorState, private readonly rng: Rng) {}
 
@@ -81,8 +84,13 @@ export class IncubatorSystem {
     this.state.dna[id] = Math.min(99999, this.state.dna[id] + Math.max(0, Math.round(amount)))
   }
 
+  /** Huevos que caben, contando el que se incuba. */
+  get queueMax(): number {
+    return INCUBATOR.queueMax + this.extraSlots
+  }
+
   get queueFull(): boolean {
-    return this.state.queue.length >= INCUBATOR.queueMax
+    return this.state.queue.length >= this.queueMax
   }
 
   canPrepare(id: SpeciesId): boolean {
@@ -171,7 +179,7 @@ export function parseIncubator(v: unknown): IncubatorState {
   const dna = asRec(o['dna'])
   for (const id of SPECIES_IDS) base.dna[id] = posInt(dna[id], 0, 0, 99999)
   if (Array.isArray(o['queue'])) {
-    for (const raw of o['queue'].slice(0, INCUBATOR.queueMax)) {
+    for (const raw of o['queue'].slice(0, INCUBATOR.queueMax + MAX_EXTRA_EGGS)) {
       const e = asRec(raw)
       const species = e['species']
       if (!isSpeciesId(species)) continue
