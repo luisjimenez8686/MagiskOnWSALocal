@@ -2782,4 +2782,5 @@ export const es = {
   "photo.need.grant": "termina la subvención «{name}»",
   "good.medals": "{n} medallas",
   "ui.endless.paid": "Ámbar de hoy cobrado hasta la {p}.",
+  "ui.demo.lock": "Disponible en la versión completa.",
 } as const

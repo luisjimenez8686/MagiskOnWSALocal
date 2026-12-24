@@ -2781,4 +2781,5 @@ export const fr: Dictionary = {
   "photo.need.grant": "termine la subvention « {name} »",
   "good.medals": "{n} médailles",
   "ui.endless.paid": "Ambre du jour encaissé jusqu'à la {p}.",
+  "ui.demo.lock": "Disponible dans la version complète.",
 }

@@ -2521,6 +2521,15 @@ section('Fase 8: I+D, Barco de Suministros, subvenciones, Simulacro, Sin Fin, re
   const lost = r1.expedition.raid
   run(r1, 120, () => r1.expedition.raid === null)
   check('(74) caer termina el Simulacro sin castigo', !lost.won && r1.expedition.raid === null && r1.works.raids.wins === 2 && where(r1.expedition.state) === home)
+  {
+    const starts = [['Simulacro', (w) => w.startRush()], ['Sin Fin', (w) => w.startEndless()], ['Reto', (w) => { const r = w.randomReto(); return w.startReto(w.makeReto(r.biome, r.mods, r.species)) === 'ok' }], ['Semanal', (w) => w.startWeekly()], ['Travesía', (w) => w.startTraverse()]]
+    const seen = starts.map(([name, go]) => {
+      const w = openAll(world(['triceratops']))
+      w.setMode('park')
+      return [name, go(w), w.mode]
+    })
+    check('un desafío empezado desde el Parque lleva la vista a la expedición', seen.every((x) => x[1] && x[2] === 'expedition'), JSON.stringify(seen))
+  }
   check('(74) se puede abandonar', r1.startRush() && r1.leaveRaid() && !r1.leaveRaid() && where(r1.expedition.state) === home && r1.expedition.squad.healScale === 1)
 
   // 75. Expedición Sin Fin.

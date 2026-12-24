@@ -1,5 +1,6 @@
 import { COMBAT, ENDGAME, RAID, RETO, TRAVERSE } from '../game/config'
 import { compareMarks, decodeReto, encodeReto, markOf, pairFits, readReto, retoAge, retoSpecies, type Reto } from '../game/endgame/Challenge'
+import { DEMO_MODE } from '../game/demo'
 import { clock, weeklyReward } from '../game/endgame/Endgame'
 import { WEEKLY_MODS, type WeeklyMod } from '../game/endgame/WeeklyMods'
 import { formatNumber } from '../game/format'
@@ -52,10 +53,13 @@ export function raidLive(world: GameWorld): Block {
   }
 }
 
+/** Qué falta para abrir un desafío (en la demo no se abren). */
+const lockText = (need: string): string => (DEMO_MODE ? t('ui.demo.lock') : need)
+
 /** (74) Simulacro de Contención. */
 function rush(world: GameWorld): Block {
   const root = section(t('ui.rush.title'), 'dest_arena')
-  const lock = el('div', 'tb-small tb-muted', t('ui.rush.lock', { n: RAID.rushMinRuns }))
+  const lock = el('div', 'tb-small tb-muted', lockText(t('ui.rush.lock', { n: RAID.rushMinRuns })))
   const body = el('div', 'tb-stack')
   const bosses = el('div', 'tb-bosses')
   const times = el('div', 'tb-small tb-strong')
@@ -98,7 +102,7 @@ function rush(world: GameWorld): Block {
 /** (75) Expedición Sin Fin. */
 function endless(world: GameWorld): Block {
   const root = section(t('ui.endless.title'), 'dest_shaft')
-  const lock = el('div', 'tb-small tb-muted', t('ui.endless.lock'))
+  const lock = el('div', 'tb-small tb-muted', lockText(t('ui.endless.lock')))
   const body = el('div', 'tb-stack')
   const record = el('div', 'tb-strong')
   const from = el('div', 'tb-small')
@@ -127,7 +131,7 @@ const form: { text: string; open: boolean; biome: BiomeId; mods: WeeklyMod[]; sp
 /** (76) Reto entre amigos: leer, crear, aceptar y compartir códigos RETO-XXXX. */
 function reto(world: GameWorld): Block {
   const root = section(t('ui.reto.title'), 'reto')
-  const lock = el('div', 'tb-small tb-muted', t('ui.weekly.locked', { n: ENDGAME.weeklyMinRuns }))
+  const lock = el('div', 'tb-small tb-muted', lockText(t('ui.weekly.locked', { n: ENDGAME.weeklyMinRuns })))
   const body = el('div', 'tb-col')
   root.append(el('div', 'tb-small tb-muted', t('ui.reto.hint')), lock, body)
 
@@ -188,7 +192,7 @@ function reto(world: GameWorld): Block {
   }, 'export')
   acts.append(go, share)
   card.append(top, mine, rival, verdict, acts)
-  const pay = el('div', 'tb-small tb-muted')
+  const pay = el('div', 'tb-small tb-muted tb-reto-pay')
   const kept = el('div', 'tb-row tb-wrap tb-small')
   const maker = button('', () => {
     form.open = !form.open
@@ -345,7 +349,7 @@ function weekly(world: GameWorld): Block {
   }
   const state = el('div', 'tb-small tb-strong')
   const btn = button('', () => (world.endgame.weekly.active ? world.stopWeekly() : world.startWeekly()), 'calendar')
-  const lock = el('div', 'tb-small tb-muted', t('ui.weekly.locked', { n: ENDGAME.weeklyMinRuns }))
+  const lock = el('div', 'tb-small tb-muted', lockText(t('ui.weekly.locked', { n: ENDGAME.weeklyMinRuns })))
   root.append(mods, fx, isle, tiers, state, btn, lock)
   let last = ''
   return {
@@ -404,7 +408,7 @@ function traverse(world: GameWorld): Block {
         setText(state, t('ui.traverse.progress', { n: Math.min(TRAVERSE_WAVES, world.traverseWaves + 1), max: TRAVERSE_WAVES, leg: here === null ? '' : BIOMES[here].name }))
         b.set(world.traverseWaves / TRAVERSE_WAVES)
         setText(gains, t('ui.traverse.gains', { f: formatNumber(s.funds), x: formatNumber(s.xp), b: formatNumber(Math.round(s.funds * TRAVERSE.bonus)) }))
-      } else setText(state, ok ? t('ui.traverse.runs', { n: s.runs }) : t('ui.traverse.need', { n: TRAVERSE.legs, h: world.openIsles }))
+      } else setText(state, ok ? t('ui.traverse.runs', { n: s.runs }) : lockText(t('ui.traverse.need', { n: TRAVERSE.legs, h: world.openIsles })))
       setLabel(btn, t(s.active ? 'ui.traverse.stop' : 'ui.traverse.start'))
       setDisabled(btn, !s.active && !ok)
       root.classList.toggle('tb-weekly-on', s.active)

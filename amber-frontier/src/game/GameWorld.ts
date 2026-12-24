@@ -2476,6 +2476,7 @@ export class GameWorld {
     this.applyEndgameMods()
     this.weather.sanitize(this.weatherOptions())
     this.applyWeatherFx()
+    this.setMode('expedition')
     this.toasts.push(t('toast.weeklyStart'), this.weeklyModsText(), '#38bdf8', 6)
     this.events.push({ type: 'progressChanged' })
     return true
@@ -2519,6 +2520,7 @@ export class GameWorld {
     this.legDone = false
     this.toasts.push(t('toast.traverseStart'), legs.map((b) => BIOMES[b].name).join(' · '), '#67e8f9', 7)
     this.enterLeg()
+    this.setMode('expedition')
     return true
   }
 
@@ -2814,8 +2816,10 @@ export class GameWorld {
     return this.beginRaid(this.endlessNow(), 'toast.endlessStart', 'toast.endlessStartText')
   }
 
+  /** Como los demás desafíos, lleva la vista a la expedición: quien pulsa «Empezar» en el Parque quiere verlo. */
   private beginRaid(plan: RaidPlan, title: TranslationKey, text: TranslationKey): boolean {
     this.leaveRaid()
+    this.setMode('expedition')
     this.homeTime = this.levelTime
     this.expedition.startRaid(plan)
     this.raidScene()
@@ -2943,6 +2947,7 @@ export class GameWorld {
     this.applyEndgameMods()
     this.weather.sanitize(this.weatherOptions())
     this.applyWeatherFx()
+    this.setMode('expedition')
     this.toasts.push(t('toast.retoStart', { code: s.active }), r.mods.map((m) => t(`weekly.mod.${m}`)).join(' + '), '#67e8f9', 6)
     this.events.push({ type: 'progressChanged' })
     return 'ok'

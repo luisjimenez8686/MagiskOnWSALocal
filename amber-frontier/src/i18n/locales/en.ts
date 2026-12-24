@@ -2781,4 +2781,5 @@ export const en: Dictionary = {
   "photo.need.grant": "finish the grant “{name}”",
   "good.medals": "{n} medals",
   "ui.endless.paid": "Today's amber collected up to wave {p}.",
+  "ui.demo.lock": "Available in the full version.",
 }
