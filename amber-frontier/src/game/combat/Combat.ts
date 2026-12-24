@@ -3,11 +3,12 @@ import {
   PARK_COMBAT_CAPS, RESOURCES, TACTICS, TURRET, UNLOCK, UNLOCK_BALANCE, type CoreApexBoss,
 } from '../config'
 import { PerfMonitor } from './PerfMonitor'
+import { isDuoLevel } from './WaveEvents'
 import { ALL_SPECIES, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { appearsIn } from '../demo'
 import { SPECIALIST_IDS, rankBonus, specBonus, type SpecialistId, type TeamState } from '../SpecialistSystem'
 import { moduleSum } from '../progression/Calibration'
-import type { PlayableBiomeId } from '../world/biomes'
+import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../world/biomes'
 
 /**
  * Combate automático no sangriento: el escuadrón de 6 especialistas somete dinosaurios salvajes con
@@ -222,6 +223,15 @@ export function coreApex(biome: PlayableBiomeId, id: SpeciesId): CoreApexBoss | 
   return core !== undefined && core.speciesId === id ? core : null
 }
 
+/**
+ * ¿El Hito Apex de ese nivel es un Yacimiento Colosal? Alterna por paridad de nivel e isla con el estudio de un
+ * ejemplar vivo; los seis ejemplares principales y las parejas son siempre animales.
+ */
+export function isColossal(biome: PlayableBiomeId, level: number): boolean {
+  if (isDuoLevel(level) || coreApex(biome, apexOf(biome, level)) !== null) return false
+  return (level + PLAYABLE_BIOMES.indexOf(biome)) % 2 === 0
+}
+
 /** Vida y ataque de un Jefe respecto a un salvaje de su especie: los de su ficha o, si no la tiene, los generales. */
 export function bossHpMult(biome: PlayableBiomeId, id: SpeciesId): number {
   return coreApex(biome, id)?.hpMult ?? COMBAT.bossHp
@@ -320,7 +330,17 @@ export function masteryBonus(rank: number): number {
 
 // ---------------------------------------------------------------- estado del escuadrón en combate
 
-export type ShotKind = 'dart' | 'shock_arc' | 'sonic_wave' | 'camera_flash' | 'harpoon_bubble' | 'heavy_net' | 'cryo_mist' | 'scan_beam' | 'thermal_flare' | 'static_bolt' | 'sonic_ring' | 'plasma_arc' | 'turret_pulse'
+/** Herramientas de contención (solo contra una fuga o en la Arena) y, al final, las del trabajo de campo. */
+export type ShotKind = 'tranq_dart' | 'shock_arc' | 'sonic_pulse' | 'camera_flash' | 'harpoon_tranq' | 'net_bolas' | 'cryo_mist' | 'scanner_beam' | 'thermal_flare' | 'static_bolt' | 'sonic_ring' | 'plasma_arc' | 'turret_pulse'
+  | 'pick_chip' | 'scan_wave' | 'med_pulse'
+
+/** Disparo de cada especialista en su modo estándar (el del Explorador depende del crítico y la isla) y (L4·2) en el táctico. */
+const STANDARD_SHOT: Readonly<Record<SpecialistId, ShotKind>> = { tracker: 'tranq_dart', vet: 'tranq_dart', photographer: 'camera_flash', paleontologist: 'sonic_pulse', ranger: 'thermal_flare', engineer: 'sonic_ring' }
+const TACTICAL_SHOT: Readonly<Record<SpecialistId, ShotKind>> = { tracker: 'net_bolas', vet: 'cryo_mist', photographer: 'camera_flash', paleontologist: 'scanner_beam', ranger: 'static_bolt', engineer: 'plasma_arc' }
+export function containmentShot(id: SpecialistId, tactical: boolean, crit: boolean, aquatic: boolean): ShotKind {
+  if (tactical) return TACTICAL_SHOT[id]
+  return id === 'tracker' ? (aquatic ? 'harpoon_tranq' : crit ? 'shock_arc' : 'tranq_dart') : STANDARD_SHOT[id]
+}
 
 /** Proyectil de presentación (pool fijo de 24, reciclado). */
 export interface Shot {
@@ -389,7 +409,7 @@ export class Squad {
   /** Parte de cada cura que llega de verdad (el Simulacro la recorta: hay que administrar las fuerzas). */
   healScale = 1
   flashTimer = COMBAT.weakSpotEvery
-  readonly shots: readonly Shot[] = Array.from({ length: SHOT_POOL }, () => ({ active: false, kind: 'dart' as ShotKind, from: 0, to: 0, y: 0, t: 0, crit: false }))
+  readonly shots: readonly Shot[] = Array.from({ length: SHOT_POOL }, () => ({ active: false, kind: 'tranq_dart' as ShotKind, from: 0, to: 0, y: 0, t: 0, crit: false }))
   private next = 0
 
   get critNow(): number {

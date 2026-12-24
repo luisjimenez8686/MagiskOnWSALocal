@@ -1219,6 +1219,101 @@ export const APEX_MECHANICS = {
   volcanic_bleed: { perSecond: 0.03, seconds: 4 },
 } as const
 
+/** Las seis estaciones de un nivel de expedición, en su orden. */
+export type FieldStationType = 'excavation' | 'safari' | 'rescue' | 'apex_milestone'
+
+/**
+ * Estaciones de campo de la expedición. Usan las mismas cuentas que el combate (`DIFFICULTY_CURVE`, `COMBAT`,
+ * `CORE_APEX_BOSSES`): el «daño» es trabajo hecho y los «golpes», el desgaste del entorno. Nadie ataca a un animal.
+ */
+export const FIELD_STATIONS = {
+  cycle: ['excavation', 'safari', 'excavation', 'safari', 'rescue', 'apex_milestone'] as readonly FieldStationType[],
+  /** Eficacia de un especialista en la estación que domina. */
+  focus: 1.2,
+  focusOf: {
+    excavation: ['paleontologist'],
+    safari: ['photographer'],
+    rescue: ['vet'],
+    apex_milestone: ['tracker', 'ranger', 'engineer'],
+  } as Readonly<Record<FieldStationType, readonly string[]>>,
+  /** Excavación: ADN extra, probabilidad de que salga una esquirla de ámbar y veta dorada (se puede tocar). */
+  digDna: 1.35,
+  digShard: 0.12,
+  vein: { chance: 0.45, first: [1.2, 3.2] as readonly [number, number], seconds: 4.5, extract: 0.15, amber: 2 },
+  /** Safari: fondos extra, estrellas mínimas de la foto con pose y s que dura la pose especial. */
+  safariFunds: 1.35,
+  poseStars: 2,
+  poseSeconds: 1.6,
+  /** Rutina natural de un animal que se deja fotografiar: probabilidad de pasear, comer y rugir (o saltar). */
+  routine: { walk: 0.3, eat: 0.32, roar: 0.2 },
+  roam: 26,
+  roamSpeed: 15,
+  /** Despedida de cada estación (s): el fósil sale a la luz, el animal se marcha tranquilo. */
+  outro: { excavation: 0.75, safari: 0.9, rescue: 1.1, apex_milestone: 1.4 } as Readonly<Record<FieldStationType, number>>,
+  /** Distancia (px) del líder al centro del yacimiento, normal y colosal. */
+  digGap: 78,
+  colossalGap: 122,
+  /** Zona de clic del yacimiento (px). */
+  digBox: { w: 92, h: 60 },
+  colossalBox: { w: 196, h: 86 },
+} as const
+
+/** Qué se excava en cada isla (el arte de cada uno está en `FossilSiteArt`). */
+export type FossilSiteKind = 'sediment' | 'amber' | 'reef' | 'tar' | 'ice' | 'basalt'
+/** Qué peligro del entorno desgasta al equipo y atrapa a los animales. */
+export type FieldHazard = 'flood' | 'heat' | 'current' | 'tar' | 'blizzard' | 'ash' | 'spores'
+export const FIELD_BIOME: Readonly<Record<string, { readonly site: FossilSiteKind; readonly hazard: FieldHazard }>> = {
+  fern_valley: { site: 'sediment', hazard: 'flood' },
+  amber_canyon: { site: 'amber', hazard: 'heat' },
+  coral_lagoon: { site: 'reef', hazard: 'current' },
+  tar_marsh: { site: 'tar', hazard: 'tar' },
+  frost_plateau: { site: 'ice', hazard: 'blizzard' },
+  ash_peaks: { site: 'basalt', hazard: 'ash' },
+  geothermal_rift: { site: 'basalt', hazard: 'ash' },
+  ochre_dunes: { site: 'sediment', hazard: 'heat' },
+  primordial_canopy: { site: 'amber', hazard: 'spores' },
+  magnolia_vale: { site: 'sediment', hazard: 'flood' },
+  permian_basin: { site: 'sediment', hazard: 'heat' },
+  mirror_salt: { site: 'ice', hazard: 'heat' },
+}
+
+export function siteOf(biomeId: string): FossilSiteKind {
+  return FIELD_BIOME[biomeId]?.site ?? 'sediment'
+}
+
+export function hazardOf(biomeId: string): FieldHazard {
+  return FIELD_BIOME[biomeId]?.hazard ?? 'flood'
+}
+
+/** Estación de una oleada (1–6). */
+export function stationOfStage(stage: number): FieldStationType {
+  const c = FIELD_STATIONS.cycle
+  return c[Math.min(c.length, Math.max(1, stage)) - 1] ?? 'excavation'
+}
+
+/** ¿Domina ese especialista esta estación? */
+export function stationFocus(station: FieldStationType, specialist: string): number {
+  return FIELD_STATIONS.focusOf[station].includes(specialist) ? FIELD_STATIONS.focus : 1
+}
+
+/** Previsión de campo (`OfflineSystem`): lo que en vivo sale de muchos detalles, resumido en promedios. */
+export const FORECAST = {
+  maxHours: 12,
+  /** s de camino entre un objetivo y el siguiente. */
+  walk: 2.5,
+  /** Objetivos por estación, como mucho. */
+  maxQueue: 4,
+  /** Lo que suman Definitivas, afinidades, fotos y clima al ritmo de base. */
+  ultimates: 1.35,
+  /** Ráfagas telegrafiadas de un Hito Apex sobre su desgaste normal. */
+  gusts: 1.5,
+  /** Aguante que repone el Veterinario por segundo (fracción del máximo). */
+  healing: 0.02,
+  /** Victorias medias antes de subir y fallos seguidos fuera del Hito antes de bajar un nivel. */
+  clears: 2,
+  patience: 3,
+} as const
+
 export type BalanceRarity = 'common' | 'uncommon' | 'rare' | 'legendary'
 
 /** Desbloqueo de especies: bajas por rareza, escalado del principio, créditos por baja y ADN de cada huevo. */
@@ -1503,8 +1598,12 @@ export const SYNERGY = {
   meshShield: 0.18,
   meshShieldSeconds: 8,
   laserFossil: 0.1,
-  /** (L2·24) Combos con enfriamiento interno: Foto de Portada (×2 fondos) y Muestra Intacta (+50 % ADN). */
-  procCooldown: 120,
+  /**
+   * (L2·24) Sinergias pasivas con enfriamiento interno (s): Avistamiento Exclusivo (×2 fondos, si el Fotógrafo ha
+   * logrado una Foto de Portada) y Biopsia Sin Estrés (+50 % ADN, si el equipo acaba con al menos `calmHp` de Aguante).
+   */
+  procCooldown: 3,
+  calmHp: 0.5,
   coverFunds: 2,
   intactDna: 0.5,
   /** Diálogos: cada cuánto (s, aleatorio entre min y max) y cuánto dura la burbuja. */
@@ -1712,6 +1811,8 @@ export const WAVE_EVENTS = {
   guard: { count: 2, turn: 4, shield: 0.12, hp: 1.15, funds: 0.15 },
   /** Lluvia de Micro-Meteoritos: energía por segundo y energía extra por golpe. */
   meteors: { perSecond: 2, perHit: 0.5 },
+  /** Probabilidad de que un evento pendiente caiga sobre una excavación (si no, espera al próximo safari). */
+  digMeteors: 0.35,
 } as const
 
 /** (L4·5) Cría perdida: probabilidad (oleadas 2–5), plazo (s), ADN (fracción de un huevo) e impulso a la incubadora. */
@@ -1750,6 +1851,7 @@ export const FEVER = {
   runOffset: 46,
   fleeSpeed: 190,
   entrySeconds: 1.8,
+  outro: 0.4,
 } as const
 
 /** (L4·8) Domo de Emergencia del Guardabosques: una vez por expedición. */

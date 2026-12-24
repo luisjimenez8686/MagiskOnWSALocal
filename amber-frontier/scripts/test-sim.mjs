@@ -53,7 +53,7 @@ const MODULES = [
   'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/game/Settings', 'src/game/audio/Themes', 'src/game/audio/Score', 'src/game/audio/MusicSystem', 'src/audio/instruments', 'src/audio/nature', 'src/audio/effects', 'src/audio/AmbientSoundscape', 'shared/ipc',
   'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat',
   'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/Livery', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
-  'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
+  'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/OfflineSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
   'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads',
@@ -603,8 +603,9 @@ if (section('Combate táctico: afinidades, estados, eventos, dúo, fiebre, domo 
       run(x, 700)
     }
     check('aparecen los 4 eventos de oleada', kinds.size === 4, [...kinds].join())
-    const mid = gaps.filter((g) => g >= 3 && g <= 5).length / gaps.length
-    check('un evento cada 3-5 oleadas', mid === 1, `${(mid * 100).toFixed(0)} % de ${gaps.length}`)
+    // Tocan cada 3-5 estaciones; si cae en una excavación o un rescate, la manada espera al siguiente safari.
+    const mid = gaps.filter((g) => g >= 3 && g <= 8).length / gaps.length
+    check('un evento cada 3-5 estaciones, o en el siguiente safari', mid === 1 && gaps.reduce((a, g) => a + g, 0) / gaps.length < 5.5, `${(mid * 100).toFixed(0)} % de ${gaps.length}`)
     check('cría perdida cerca del 8 % de las oleadas', calves / waves > 0.03 && calves / waves < 0.1, `${calves}/${waves}`)
   }
   {
@@ -2563,7 +2564,7 @@ if (section('Fase 8: I+D, Barco de Suministros, subvenciones, Simulacro, Sin Fin
   const e0 = e1.lab.state.pureAmber
   check('(75) se entra a la Sima', e1.startEndless() && e1.expedition.state.destination === 'shaft' && e1.expedition.biome === 'geothermal_rift')
   const deep = e1.expedition.raid
-  run(e1, 600, () => { e1.expedition.squad.hp = e1.expedition.squad.stats.maxHp; const v = e1.expedition.event; if (v.active) v.hp = Math.min(v.hp, 1); return deep.cleared >= 6 })
+  run(e1, 900, () => { e1.expedition.squad.hp = e1.expedition.squad.stats.maxHp; const v = e1.expedition.event; if (v.active) { v.hp = Math.min(v.hp, 1); v.shield = 0 } return deep.cleared >= 6 })
   check('(75) se baja oleada a oleada y se cobra la marca', deep.cleared >= 6 && e1.works.raids.depth === deep.cleared && e1.lab.state.pureAmber - e0 >= m.endlessPay(5, 0, 0), `${deep.cleared} ${e1.works.raids.depth}`)
   run(e1, 200, () => { if (e1.expedition.raid && e1.expedition.raid.outro <= 0) e1.expedition.squad.hp = Math.min(e1.expedition.squad.hp, 0.01); return e1.expedition.raid === null })
   check('(75) al caer queda el récord y se vuelve a casa', e1.expedition.raid === null && e1.works.raids.depth >= 6 && reopen(e1).works.raids.depth === e1.works.raids.depth)

@@ -58,6 +58,7 @@ export function photoStars(moment: PhotoMoment, goldenLight: boolean, rare = fal
 
 export function momentOf(pose: DinoPose, raining: boolean, swimmer = false): PhotoMoment {
   if (raining) return 'rain'
+  if (pose === 'breach') return 'breach'
   // (L2·48) Un nadador que «ruge» está saltando fuera del agua.
   if (pose === 'roar' && swimmer) return 'breach'
   return pose === 'eat' ? 'eat' : pose === 'roar' ? 'roar' : 'idle'

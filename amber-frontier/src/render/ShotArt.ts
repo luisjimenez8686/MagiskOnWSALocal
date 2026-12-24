@@ -105,7 +105,7 @@ function flake(p: Painter, x: number, y: number, r: number): void {
 
 const SHOTS: Readonly<Record<ShotKind, () => Strip>> = {
   // Dardo sedante: aguja, ampolla de cristal con líquido menta y penacho naranja.
-  dart: () => strip(24, 11, 2, (p, f) => {
+  tranq_dart: () => strip(24, 11, 2, (p, f) => {
     p.begin()
     for (let i = 0; i < 5; i++) {
       const h = [4, 4, 3, 3, 2][i] ?? 2
@@ -130,7 +130,7 @@ const SHOTS: Readonly<Record<ShotKind, () => Strip>> = {
     disc(p, 23, 8, 3.2, VOLT)
   }),
   // Red eléctrica: malla hexagonal que se abre en vuelo, con descargas de nudo a nudo.
-  heavy_net: () => strip(46, 46, 5, (p, f) => {
+  net_bolas: () => strip(46, 46, 5, (p, f) => {
     const R = [7, 12, 17, 20, 21][f] ?? 20
     const pt = (i: number, r: number): [number, number] => {
       const a = (i / 6) * Math.PI * 2 + 0.26 + f * 0.1
@@ -161,7 +161,7 @@ const SHOTS: Readonly<Record<ShotKind, () => Strip>> = {
     }
   }),
   // Onda sónica: frentes curvos que se abren hacia el rival.
-  sonic_wave: () => strip(34, 42, 5, (p, f, t) => {
+  sonic_pulse: () => strip(34, 42, 5, (p, f, t) => {
     for (let k = 0; k < 4; k++) {
       const r = 6 + k * 4.4 + t * 5
       ring(p, 13 - k * 0.4, 21, r, r * 1.02, k === 3 ? 3 : 2, VIOLET, 1 - (3 - k) * 0.2, -0.95, 0.95)
@@ -191,7 +191,7 @@ const SHOTS: Readonly<Record<ShotKind, () => Strip>> = {
     for (let i = 0; i < 3; i++) ring(p, 31 - 9 - i * 6, 31 + 8 + i * 5, 2 + i, 2 + i, 1, i % 2 ? CYAN : LIGHT, 0.7 * k)
   }),
   // Arpón con cabo y burbujas.
-  harpoon_bubble: () => strip(36, 13, 2, (p, f) => {
+  harpoon_tranq: () => strip(36, 13, 2, (p, f) => {
     for (let i = 0; i < 9; i++) p.put(i, 6 + Math.round(Math.sin(i * 0.9 + f * 2) * 1.4), rgb(i % 2 ? '#e8d3a2' : '#a9875a'))
     p.begin()
     p.rect(9, 5, 17, 2, st(2))
@@ -229,7 +229,7 @@ const SHOTS: Readonly<Record<ShotKind, () => Strip>> = {
     for (let i = 0; i < 7; i++) p.put(21 + Math.cos(i * 1.7) * (10 + t * 9), 17 + Math.sin(i * 1.7) * (7 + t * 7), ICE[3])
   }),
   // Retícula del escáner sobre el objetivo.
-  scan_beam: () => strip(40, 40, 3, (p, f) => {
+  scanner_beam: () => strip(40, 40, 3, (p, f) => {
     const r = 17 - f
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
       p.line(20 + sx * r, 20 + sy * r, 20 + sx * (r - 7), 20 + sy * r, 2, CYAN[1])
@@ -265,6 +265,45 @@ const SHOTS: Readonly<Record<ShotKind, () => Strip>> = {
       zap(p, 18, 18, 18 + Math.cos(a) * 15, 18 + Math.sin(a) * 15, 3, i + f * 7, LEAF)
     }
     disc(p, 18, 18, 5.4, LEAF)
+  }),
+  // ---- trabajo de campo
+  // Golpe de pico o cincel: chispa corta y esquirlas de roca que saltan y caen.
+  pick_chip: () => strip(46, 40, 6, (p, f, t) => {
+    if (f < 2) {
+      for (let i = 0; i < 5; i++) ray(p, 20, 24, -2.5 + i * 0.62, 1, 9 - f * 3, 0, LIGHT)
+      disc(p, 20, 24, 2.4 - f, LIGHT)
+    }
+    for (let i = 0; i < 6; i++) p.glow(20 + Math.cos(i * 1.1 - 2.6) * (3 + t * 11), 25 - t * 5 + Math.sin(i * 2.1) * 3, 3.4 + t * 2.4, 2.6 + t * 1.8, rgb('#d6c3a1'), 0.42 * (1 - t))
+    for (let i = 0; i < 9; i++) {
+      const a = -2.75 + i * 0.3
+      const v = 13 + ((i * 7) % 10)
+      const x = 20 + Math.cos(a) * v * t * 1.5
+      const y = 24 + Math.sin(a) * v * t * 1.5 + t * t * 20
+      const big = i % 3 === 0
+      p.rect(x, y, big ? 3 : 2, big ? 2 : 1, rgb(i % 2 ? '#8b7355' : '#6b5844'), 1 - t * 0.5)
+      p.rect(x, y, big ? 2 : 1, 1, rgb('#e7d7b8'), 1 - t * 0.4)
+    }
+  }),
+  // Bio-escaneo: ondas concéntricas finas que recorren al animal sin tocarlo.
+  scan_wave: () => strip(84, 84, 7, (p, _f, t) => {
+    for (let k = 0; k < 3; k++) {
+      const r = 8 + ((t + k / 3) % 1) * 32
+      ring(p, 42, 42, r, r, 1, MINT, 0.75 * (1 - (r - 8) / 34))
+    }
+    for (let i = 0; i < 6; i++) p.rect(42 + Math.cos(i * 1.047 + t * 2) * 13, 42 + Math.sin(i * 1.047 + t * 2) * 13, 2, 2, MINT[2], 0.8 * (1 - t))
+  }),
+  // Pulso médico: halo verde suave con cruces que suben.
+  med_pulse: () => strip(56, 60, 7, (p, _f, t) => {
+    p.glow(28, 34, 14 + t * 10, 12 + t * 9, LEAF[1], 0.4 * (1 - t), true)
+    ring(p, 28, 34, 9 + t * 15, 7 + t * 12, 1, LEAF, 0.8 * (1 - t))
+    for (let i = 0; i < 4; i++) {
+      const x = 14 + i * 9 + Math.round(Math.sin(i * 2 + t * 4))
+      const y = 44 - t * 26 - ((i * 5) % 9)
+      p.rect(x - 1, y - 3, 3, 7, LEAF[0], 0.7 * (1 - t))
+      p.rect(x - 3, y - 1, 7, 3, LEAF[0], 0.7 * (1 - t))
+      p.rect(x, y - 2, 1, 5, LEAF[2], 1 - t * 0.7)
+      p.rect(x - 2, y, 5, 1, LEAF[2], 1 - t * 0.7)
+    }
   }),
 }
 
@@ -302,8 +341,9 @@ const BEAMS: Readonly<Record<BeamId, () => Strip>> = {
 
 /** Color de pulso de cada disparo (impactos). */
 const PULSE: Readonly<Record<ShotKind, Glow>> = {
-  dart: MINT, cryo_mist: ICE, shock_arc: VOLT, heavy_net: VOLT, harpoon_bubble: ICE, sonic_wave: VIOLET, sonic_ring: LEAF, turret_pulse: LEAF,
-  plasma_arc: LEAF, camera_flash: LIGHT, scan_beam: CYAN, thermal_flare: AMBER, static_bolt: LIGHT,
+  tranq_dart: MINT, cryo_mist: ICE, shock_arc: VOLT, net_bolas: VOLT, harpoon_tranq: ICE, sonic_pulse: VIOLET, sonic_ring: LEAF, turret_pulse: LEAF,
+  plasma_arc: LEAF, camera_flash: LIGHT, scanner_beam: CYAN, thermal_flare: AMBER, static_bolt: LIGHT,
+  pick_chip: AMBER, scan_wave: MINT, med_pulse: LEAF,
 }
 
 function impact(c: Glow, crit: boolean): Strip {

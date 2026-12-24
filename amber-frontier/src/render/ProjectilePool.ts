@@ -43,7 +43,7 @@ export class ProjectilePool {
     const t = s.t
     const img = this.art.shot(s.kind)
     // Los que van despacio describen un arco suave; las ondas, en línea recta.
-    const arc = s.kind === 'dart' || s.kind === 'harpoon_bubble' || s.kind === 'heavy_net' ? Math.sin(t * Math.PI) * 10 : 0
+    const arc = s.kind === 'tranq_dart' || s.kind === 'harpoon_tranq' || s.kind === 'net_bolas' ? Math.sin(t * Math.PI) * 10 : 0
     const x = Math.round(x0 + (x1 - x0) * t)
     const y = Math.round(y0 + (y1 - y0) * t - arc)
     const spin = Math.floor(time * 18)
@@ -52,7 +52,11 @@ export class ProjectilePool {
         // El destello nace sobre el objetivo.
         this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * img.n)), x1, y1, Math.max(0, 1 - t * 0.7))
         break
-      case 'scan_beam': {
+      case 'pick_chip': case 'scan_wave': case 'med_pulse':
+        // Trabajo de campo: ocurre sobre el objetivo, sin proyectil ni impacto.
+        this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * img.n)), x1, y1 + (s.kind === 'pick_chip' ? ((s.from * 13) % 17) - 4 : 0), 1)
+        return
+      case 'scanner_beam': {
         const sweep = Math.sin(t * Math.PI * 2) * 12
         this.beam(ctx, 'scan', spin, x0, y0, x1, y1 + sweep, Math.max(0, 1 - t))
         this.centre(ctx, img, spin % img.n, x1, y1 + sweep, 1)
@@ -72,14 +76,14 @@ export class ProjectilePool {
         this.beam(ctx, 'plasma', spin, x0, y0, x1, y1, Math.max(0, 1 - t * 0.9))
         this.centre(ctx, img, spin % img.n, x1, y1, Math.max(0, 1 - t * 0.6))
         break
-      case 'heavy_net':
+      case 'net_bolas':
         // La malla se abre en vuelo y acaba envolviendo al objetivo.
         this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * 1.25 * img.n)), x, y, 1)
         break
-      case 'sonic_wave': case 'sonic_ring': case 'turret_pulse': case 'cryo_mist':
+      case 'sonic_pulse': case 'sonic_ring': case 'turret_pulse': case 'cryo_mist':
         this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * img.n)), x, y, 1 - t * 0.35)
         break
-      case 'dart': {
+      case 'tranq_dart': {
         const tr = this.art.trail()
         cell(ctx, tr, spin % tr.n, x - 10 - tr.w + 4, y - 5)
         this.centre(ctx, img, spin % img.n, x, y, 1)

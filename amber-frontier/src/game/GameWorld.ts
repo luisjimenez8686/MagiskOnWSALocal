@@ -4,7 +4,7 @@ import { INSPECT_RANKS, InspectionSystem, newInspectionState } from './park/Insp
 import { surveyFamily } from './park/Survey'
 import type { SafariStop } from './park/SafariSystem'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS } from './config'
+import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, FIELD_STATIONS, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS } from './config'
 import { CommentFeed, FESTIVAL_OF_SEASON, isHarshWeather, Monorail, panoramaSubject, stallCost, weatherWelfarePenalty, workshopCost, type CommentContext, type FestivalId, type StallId, type WorkshopId } from './park/Sanctuary'
 import { craftSupply, newSupplies, SUPPLY_IDS as FIELD_SUPPLY_IDS, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
 import {
@@ -16,11 +16,11 @@ import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './w
 import { ENGINEER, FIELD_PROPS, PETS, VEHICLE_GAP } from './config'
 import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
-import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
-import { apexOf, computeSquad, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
+import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type ApexMechanic, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
+import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
 import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, NEXT, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
-import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
+import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers } from './ExpeditionSystem'
 import { formatNumber } from './format'
 import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
 import { CameraShake } from './graphics/CameraShake'
@@ -52,6 +52,7 @@ import {
 } from './SpecialistSystem'
 import type { Stance } from './combat/Affinity'
 import { recommendUpgrade } from './combat/TacticalLog'
+import { appearsIn } from './demo'
 import { vocalFamily } from './speciesCatalog'
 import { FEATHERED, livesIn, ALL_SPECIES, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
@@ -122,6 +123,13 @@ export type TechResult = BuyResult | 'fossils'
 export const DRONE_ALTITUDE = 70
 /** (L3·ajuste) Nombres del destino de la expedición y de los insumos de campo. */
 export const DEST_NAME: Readonly<Record<DestinationKind, TranslationKey>> = { cave: 'dest.cave', nest: 'dest.nest', outpost: 'dest.outpost', pit: 'dest.pit', tower: 'dest.tower', geode: 'dest.geode', station: 'dest.station', dock: 'dest.dock', arena: 'dest.arena', shaft: 'dest.shaft' }
+/** Lo que se anuncia al cerrar cada estación. */
+const STATION_DONE: Readonly<Record<StationKind, TranslationKey>> = {
+  excavation: 'float.stationDig', safari: 'float.stationSafari', rescue: 'float.stationRescue', apex_milestone: 'float.stationApex', containment: 'float.subdued',
+}
+const APEX_COLOR: Readonly<Record<ApexMechanic, string>> = {
+  regen: '#7dd3fc', roar_slow: '#fdba74', current_shield: '#38bdf8', spore_cloud: '#bef264', glacial_frenzy: '#bae6fd', volcanic_bleed: '#fb923c',
+}
 const SUPPLY_NAME: Readonly<Record<FieldSupplyId, TranslationKey>> = { darts: 'ui.supplies.darts', lure: 'ui.supplies.lure', extraction: 'ui.supplies.extraction', battery: 'ui.supplies.battery', repair: 'ui.supplies.repair' }
 
 /** (Extra·5) Cifras de cada ventaja del vínculo, para sus textos. */
@@ -332,6 +340,7 @@ export class GameWorld {
     this.park = new ParkSystem(newParkState(), this.rng)
     this.park.genome = this.genome
     this.expedition.undiscovered = (id) => !this.album.state.entries[id].seen
+    this.expedition.wanted = () => this.nearestSpecies()
     // (L4·54) Aplomo: el equipo ya conoce a la familia de ese Jefe Apex.
     this.expedition.poise = (id) => Math.min(LAB.poiseCap, LAB.poise * this.park.traitCount('poise', null, vocalFamily(id)))
     this.incubator = new IncubatorSystem(newIncubatorState(), this.rng)
@@ -602,6 +611,21 @@ export class GameWorld {
   /** (Extra·3) Bajas que pide hoy la especie: menos cuando el Parque está empezando. */
   defeatsNeeded(id: SpeciesId): number {
     return unlockDefeats(id, this.park.speciesCount)
+  }
+
+  /** Especie de la isla en curso con más avance hacia el Parque (null si no falta ninguna empezada). */
+  private nearestSpecies(): SpeciesId | null {
+    let best: SpeciesId | null = null
+    let most = 0
+    for (const id of SPECIES_IDS) {
+      if (this.park.enclosure(id) || !appearsIn(SPECIES[id], this.expedition.biome)) continue
+      const k = this.album.state.entries[id].defeats / this.defeatsNeeded(id)
+      if (k > most) {
+        most = k
+        best = id
+      }
+    }
+    return best
   }
 
   /** (Extra·2) Sube o baja a mano entre los niveles ya conquistados de la isla actual. */
@@ -1235,20 +1259,38 @@ export class GameWorld {
         case 'photo': {
           const bright = this.genome.has(o.species, 'bright') ? 1 + GENOME.bright : 1
           const moment = momentOf(o.pose, this.weather.raining, SPECIES[o.species].diet === 'swimmer')
-          const stars = photoStars(moment, this.goldenLight, o.rare)
+          const stars = o.site ? 1 : Math.max(o.min, photoStars(moment, this.goldenLight, o.rare))
           const value = Math.round(o.value * this.sundayMult * (1 + this.streak.bonus) * bright * (1 + this.crewFx.photo) * (1 + PHOTO_STARS.bonusPerStar * (stars - 1)))
           this.earn(value)
+          this.contracts.add('photo')
+          this.daily('photo', 1)
+          if (o.site) {
+            // Foto del yacimiento: se vende, pero no es un retrato para el Álbum.
+            if (show) this.floats.spawn(t('float.photo', { n: formatNumber(value) }), o.x, GROUND_Y - 70, '#fef3c7')
+            this.events.push({ type: 'photo' })
+            break
+          }
           const isNew = this.album.photo(o.species, value, moment, stars)
           // (L3·26/32) Archivo y encargo de Mar Arce: un Alfa (Élite o Apex) fotografiado bajo la lluvia.
           this.endgame.archive.photos++
           const ev = this.expedition.event
           if (this.weather.raining && (ev.elite || ev.boss)) this.endgame.counters.alphaRain++
-          this.contracts.add('photo')
-          this.daily('photo', 1)
           this.onboard('clue')
           if (isNew) this.toasts.push(t('toast.newSpecies'), SPECIES[o.species].name, RARITY_COLOR[SPECIES[o.species].rarity])
           if (show) this.floats.spawn(t('float.photoStars', { n: formatNumber(value), s: stars }), o.x, GROUND_Y - 70, stars >= 3 ? '#fde047' : '#fef3c7')
           this.events.push({ type: 'photo' })
+          break
+        }
+        case 'shards': {
+          // Ámbar de la excavación: esquirlas para el próximo Huevo de Ámbar.
+          if (show) {
+            this.floats.spawn(t('float.shards', { n: o.n, t: this.expedition.state.amberShards, max: FEVER.shardsPerEgg }), o.x, GROUND_Y - 98, '#fbbf24', true)
+            this.particles.puff(o.x, GROUND_Y - 24, ['#f59e0b', '#fde68a', '#fffbeb'], 8, 8)
+          }
+          if (o.egg !== null) {
+            const kept = this.incubator.addAmberEgg(o.egg)
+            this.toasts.push(t('toast.amberEgg'), kept ? SPECIES[o.egg].name : t('toast.amberEggToDna'), '#f59e0b')
+          }
           break
         }
         case 'rescued':
@@ -1283,7 +1325,8 @@ export class GameWorld {
           if (show && (o.crit || o.onSquad || o.amount >= 10)) {
             const y = o.onSquad ? GROUND_Y - 62 : GROUND_Y - 58 - (this.time * 37 % 14)
             // (L4·1) Verde: vulnerable al pulso; gris: lo resiste.
-            const color = o.onSquad ? '#f87171' : o.effect > 0 ? '#86efac' : o.effect < 0 ? '#94a3b8' : o.crit ? '#fde047' : '#f8fafc'
+            const field = this.expedition.event.station !== 'containment'
+            const color = o.onSquad ? (field ? '#fdba74' : '#f87171') : o.effect > 0 ? '#86efac' : o.effect < 0 ? '#94a3b8' : o.crit ? '#fde047' : '#f8fafc'
             this.floats.spawn(formatNumber(o.amount), o.x + (o.onSquad ? 0 : (this.time * 53 % 20) - 10), y, color, o.crit)
           }
           if (show && o.crit && !o.onSquad && this.expedition.event.boss) this.shake.shake('light')
@@ -1292,10 +1335,11 @@ export class GameWorld {
         case 'defeated': {
           const focus = this.focusLeft > 0
           const loot = this.park.enclosure(o.species) && masteryRank(this.album.state.entries[o.species].defeats) > 0 ? 1 + UNLOCK.masteryLoot : 1
-          // (L2·24) Combos pasivos con enfriamiento: Rastreador + Fotógrafo y Veterinario + Paleontólogo.
+          // (L2·24) Sinergias pasivas con enfriamiento: Explorador + Fotógrafo (con una Foto de Portada) y Veterinario +
+          // Paleontólogo (si el equipo termina entero).
           const tm = this.team.state
-          const cover = this.played - this.coverAt >= SYNERGY.procCooldown && synergyLevel(tm, 'tracker', 'photographer') > 0
-          const intact = this.played - this.intactAt >= SYNERGY.procCooldown && synergyLevel(tm, 'vet', 'paleontologist') > 0
+          const cover = o.cover && this.played - this.coverAt >= SYNERGY.procCooldown && synergyLevel(tm, 'tracker', 'photographer') > 0
+          const intact = o.calm && this.played - this.intactAt >= SYNERGY.procCooldown && synergyLevel(tm, 'vet', 'paleontologist') > 0
           if (cover) this.coverAt = this.played
           if (intact) this.intactAt = this.played
           // (L3·3/5/7) Formación de Recolección, Bengala de Extracción e Ímpetu.
@@ -1317,15 +1361,15 @@ export class GameWorld {
           this.contracts.add('dna', dna)
           this.teamXp(Math.round(o.xp * (focus ? 1 + PARK_COMBAT.focusXp : 1)))
           if (show) {
-            this.floats.spawn(t('float.subdued', { n: formatNumber(funds) }), o.x, GROUND_Y - 84, '#fde68a', o.boss || o.elite)
+            this.floats.spawn(t(STATION_DONE[o.station], { n: formatNumber(funds) }), o.x, GROUND_Y - 84, '#fde68a', o.boss || o.elite)
             this.particles.coins(o.x, GROUND_Y - 20, o.boss ? 10 : o.elite ? 6 : 3)
             this.particles.dnaSparkle(o.x, GROUND_Y - 14)
             if (o.boss) this.shake.shake('medium')
           }
-          if (o.boss) this.toasts.push(t('toast.apexDown'), SPECIES[o.species].name, '#f59e0b', 5)
+          if (o.boss) this.toasts.push(t(o.station === 'containment' ? 'toast.apexContained' : o.site ? 'toast.apexDug' : 'toast.apexDown'), SPECIES[o.species].name, '#f59e0b', 5)
           // (L4·74) Un Jefe del Simulacro cuenta como un Élite: es un dinosaurio del santuario.
           const drill = this.expedition.raid?.kind === 'rush'
-          this.addDefeats(o.species, defeatValue(o.elite || drill, o.boss && !drill), o.rare, o.x, show, true)
+          this.addDefeats(o.species, defeatValue(o.elite || drill, o.boss && !drill, coreApex(this.expedition.biome, o.species)), o.rare, o.x, show, true)
           // (L4·6) El Dúo tira el hallazgo único una sola vez y suma +50 % de probabilidad de fósil entre los dos.
           if (o.duo !== 1) this.rollUnique(drill ? 'elite' : o.boss ? 'boss' : o.elite ? 'elite' : 'normal', o.x, show)
           if (o.boss && !drill) this.rollSkeleton(LAB.skeletonChance.boss * (o.duo === 0 ? 1 : DUO.share * (1 + DUO.bonus)), o.x, show)
@@ -1335,8 +1379,11 @@ export class GameWorld {
         }
         case 'ultimate': {
           // Las automáticas salen cada pocos segundos: un texto breve sobre el líder, sin ocupar los avisos.
-          if (!o.auto) this.toasts.push(t(`ult.${o.id}.name`), t(`ult.${o.id}.text`), SPECIALIST_COLOR[o.id], 3)
-          else if (show) this.floats.spawn(t(`ult.${o.id}.name`), this.specialistX(0), GROUND_Y - 98, SPECIALIST_COLOR[o.id])
+          // En una estación de campo, cada Definitiva tiene su versión de trabajo.
+          const field = this.expedition.event.station !== 'containment'
+          const name = t(field ? `field.ult.${o.id}.name` : `ult.${o.id}.name`)
+          if (!o.auto) this.toasts.push(name, t(field ? `field.ult.${o.id}.text` : `ult.${o.id}.text`), SPECIALIST_COLOR[o.id], 3)
+          else if (show) this.floats.spawn(name, this.specialistX(0), GROUND_Y - 98, SPECIALIST_COLOR[o.id])
           if (show) {
             this.particles.goldenAura(o.x, GROUND_Y - 30, 30, 16)
             this.shake.shake('light')
@@ -1370,14 +1417,26 @@ export class GameWorld {
         case 'parried':
           if (show) this.floats.spawn(t('float.parry'), o.x, GROUND_Y - 90, '#7dd3fc', true)
           break
-        case 'unleashed':
-          this.toasts.push(t('toast.unleashed'), t(o.ram ? 'toast.unleashedRam' : 'toast.unleashedShield', { name: SPECIES[this.expedition.event.species].name }), '#ef4444', 4)
-          this.events.push({ type: 'vocal', family: vocalFamily(this.expedition.event.species) })
+        case 'unleashed': {
+          const ev = this.expedition.event
+          const wild = ev.station === 'containment'
+          this.toasts.push(t(wild ? 'toast.unleashed' : 'toast.critical'), t(wild ? (o.ram ? 'toast.unleashedRam' : 'toast.unleashedShield') : o.ram ? 'toast.criticalGust' : 'toast.criticalCrust', { name: SPECIES[ev.species].name }), wild ? '#ef4444' : '#fb923c', 4)
+          if (!ev.site) this.events.push({ type: 'vocal', family: vocalFamily(ev.species) })
           if (show) {
-            this.floats.spawn(t('float.unleashed'), o.x, GROUND_Y - 96, '#f87171', true)
+            this.floats.spawn(t(wild ? 'float.unleashed' : 'float.critical'), o.x, GROUND_Y - 96, wild ? '#f87171' : '#fdba74', true)
             this.particles.puff(o.x, GROUND_Y - 30, ['#ef4444', '#f97316', '#fde047'], 12, 10)
             this.shake.shake('medium')
           }
+          break
+        }
+        case 'apex':
+          // Mecánica propia del Hito Apex: aviso la primera vez y texto corto las siguientes.
+          if (o.n === 1) this.toasts.push(t(`apex.${o.kind}.name`), t(`apex.${o.kind}.text`), APEX_COLOR[o.kind], 5)
+          if (show) this.floats.spawn(t(`apex.${o.kind}.name`), o.x, GROUND_Y - 104, APEX_COLOR[o.kind], true)
+          if (o.kind === 'roar_slow') this.events.push({ type: 'vocal', family: vocalFamily(this.expedition.event.species) })
+          break
+        case 'apexCut':
+          if (show) this.floats.spawn(t(o.kind === 'spore_cloud' ? 'apex.cut.spores' : o.full ? 'apex.cut.regen' : 'apex.cut.slow'), this.specialistX(0), GROUND_Y - 96, '#86efac', true)
           break
         case 'combo':
           this.toasts.push(t(`combo.${o.combo}`), t('toast.comboText', { a: t(`spec.${o.a}.name`), b: t(`spec.${o.b}.name`) }), '#f0abfc', 4)
@@ -1408,7 +1467,7 @@ export class GameWorld {
           }
           break
         case 'deepSedation':
-          if (show) this.floats.spawn(t('float.deepSedation'), o.x, GROUND_Y - 96, '#93c5fd', true)
+          if (show) this.floats.spawn(t(this.expedition.event.station === 'containment' ? 'float.deepSedation' : 'float.deepCalm'), o.x, GROUND_Y - 96, '#93c5fd', true)
           break
         case 'waveEvent':
           this.events.push({ type: 'waveEvent', kind: o.kind })
@@ -1477,7 +1536,7 @@ export class GameWorld {
           if (show && o.n > 0) this.floats.spawn(t('float.momentum', { n: o.n }), this.specialistX(0), GROUND_Y - 92, '#fbbf24')
           break
         case 'charge':
-          this.events.push({ type: 'vocal', family: vocalFamily(this.expedition.event.species) })
+          if (!this.expedition.event.site) this.events.push({ type: 'vocal', family: vocalFamily(this.expedition.event.species) })
           break
         case 'heal':
           if (show) this.floats.spawn(`+${o.amount}`, this.specialistX(1), GROUND_Y - 70, '#86efac')
@@ -4075,6 +4134,12 @@ export class GameWorld {
 
   // ---------------------------------------------------------------- habilidades
 
+  /** Veterinario o Guardaparques despejan la Nube de Esporas del Hito Apex. */
+  private cleanse(): void {
+    const e = this.expedition.event
+    if (this.expedition.cleanse()) this.handleExpedition([{ type: 'apexCut', kind: 'spore_cloud', full: true, x: Math.round(e.x) }])
+  }
+
   /** Usa la habilidad de un especialista si su energía está llena. */
   useAbility(id: SpecialistId): boolean {
     if (!this.team.consume(id)) return false
@@ -4085,6 +4150,7 @@ export class GameWorld {
         break
       case 'calmProtocol':
         this.expedition.calmEncounter()
+        this.cleanse()
         this.handlePark(this.park.calmProtocol())
         break
       case 'burst':
@@ -4097,6 +4163,7 @@ export class GameWorld {
       case 'perimeter':
         // (F5·38) Perímetro Seguro: 15 s de −50 % de daño y el incidente abierto queda resuelto.
         this.expedition.squad.perimeter = COMBAT.perimeterSeconds
+        this.cleanse()
         this.handlePark(this.park.secureIncident())
         break
       case 'turret':
@@ -4529,6 +4596,7 @@ export class GameWorld {
       this.team.chargeAll(ENERGY.perPulse)
       const r = this.expedition.impulse()
       const e = this.expedition.event
+      this.handleExpedition(this.expedition.clicked)
       if (r === 'parry') this.handleExpedition([{ type: 'parried', x: Math.round(e.x) }])
       else if (r === 'counter') {
         // (L3·6) Contragolpe al bloqueo perfecto: Adrenalina para el escuadrón.
@@ -4542,6 +4610,16 @@ export class GameWorld {
         this.particles.goldenAura(e.x, GROUND_Y - 30, 14, 10)
         this.floats.spawn(t('float.perfectCalm'), Math.round(e.x), GROUND_Y - 90, '#a7f3d0', true)
         this.contracts.add('photo', 1)
+      }
+      else if (r === 'vein') {
+        // Veta dorada: un buen trozo de estrato de golpe.
+        this.particles.puff(e.x, GROUND_Y - 30, ['#f59e0b', '#fde68a', '#fffbeb'], 14, 10)
+        this.floats.spawn(t('float.vein', { n: Math.round(FIELD_STATIONS.vein.extract * 100) }), Math.round(e.x), GROUND_Y - 90, '#fde047', true)
+        this.shake.shake('light')
+      }
+      else if (r === 'pose') {
+        this.particles.goldenAura(e.x, GROUND_Y - 30, 14, 10)
+        this.floats.spawn(t('float.pose'), Math.round(e.x), GROUND_Y - 100, '#fde047', true)
       }
       else if (r === 'boost') this.particles.puff(e.x, GROUND_Y - 8, ['#a3e635', '#fef3c7'], 5, 4)
       this.events.push({ type: 'click' })

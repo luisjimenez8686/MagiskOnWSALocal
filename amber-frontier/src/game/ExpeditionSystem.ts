@@ -1,11 +1,11 @@
 import type { CombatPulse } from './audio/MusicSystem'
 import { Crossroads } from './world/Crossroads'
-import { ADVANCE, ANCESTRAL, APEX_MECHANICS, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_SUPPLIES, HIT_FLASH, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STANCE, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss } from './config'
+import { ADVANCE, ANCESTRAL, APEX_MECHANICS, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HIT_FLASH, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STANCE, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
 import { affinityMult, affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
 import { duoPartner, isDuoLevel, type WaveEventKind } from './combat/WaveEvents'
-import { apexOf, bossAtkMult, bossHpMult, comfortLevel, coreApex, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, readiness, Squad, squadDps, waveRecovery, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
+import { apexOf, bossAtkMult, bossHpMult, comfortLevel, containmentShot, coreApex, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isColossal, isFormation, readiness, Squad, squadDps, waveRecovery, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
 import { useSupply, type SuppliesState } from './combat/FieldSupplies'
 import type { DroneMode, QuickId } from './crew/FieldCrew'
 import { endlessFoe, isMark, type RaidFoe, type RaidKind, type RaidPlan } from './endgame/Challenge'
@@ -16,14 +16,19 @@ import { randInt, randRange, type Rng } from './types'
 import { BIOMES, isPlayableBiome, LEGACY_UNLOCK, PLAYABLE_BIOMES, RIFT, type PlayableBiomeId } from './world/biomes'
 
 /**
- * Expedición de campo con combate automático por oleadas (contención no sangrienta). Cada nivel de
- * bioma tiene 6 oleadas: 1–5 de dinosaurios salvajes (con Élites desde la 3) y la 6 con el Jefe
- * Apex. El escuadrón de 4 especialistas pelea solo; someter un dinosaurio lo duerme y deja Fondos,
- * XP y ADN. Si el escuadrón cae, se reagrupa 3 s y repite la oleada (o baja un nivel tras 2 derrotas
- * contra el Jefe): nunca se atasca. Los clics solo dan impulsos opcionales.
+ * Expedición de campo: cada nivel de isla son 6 estaciones automáticas (`FIELD_STATIONS.cycle`): dos excavaciones,
+ * dos safaris documentales, un rescate urgente y el Hito Apex. Nadie ataca a un animal en libertad: el motor es el
+ * mismo de siempre, pero `hp` es el trabajo que falta (estrato por retirar, expediente por completar, animal por
+ * estabilizar), los golpes del equipo son trabajo hecho y los del «enemigo», el desgaste del entorno sobre el
+ * Aguante de Campo. Si el Aguante se agota, el equipo se reagrupa 3 s y repite la estación (o baja un nivel tras
+ * 2 fallos seguidos en el Hito Apex): nunca se atasca. Los clics son opcionales. La pelea de verdad queda para las
+ * fugas del Parque (`ContainmentEmergencySystem`) y el Simulacro de la Arena (estación `containment`).
  */
 export type TrailEventKind = 'track' | 'nest' | 'fossil' | 'encounter'
-export type DinoPose = 'idle' | 'walk' | 'eat' | 'roar'
+/** `breach`: un nadador que salta fuera del agua. */
+export type DinoPose = 'idle' | 'walk' | 'eat' | 'roar' | 'breach'
+/** Lo que se hace con el objetivo en curso: una estación de campo o contenerlo (solo en la Arena del santuario). */
+export type StationKind = FieldStationType | 'containment'
 
 export interface TrailEvent {
   kind: TrailEventKind
@@ -111,6 +116,23 @@ export interface TrailEvent {
   apexCut: boolean
   /** Frenesí Glacial: ataque acumulado (fracción). */
   frenzy: number
+  // ---- estación de campo
+  station: StationKind
+  /** El objetivo es un yacimiento (excavación o Yacimiento Colosal), no un animal. */
+  site: boolean
+  /** Veta dorada: s que le quedan a la vista (≤0 = no se ve), s hasta que asome (−1 = no saldrá) y si ya se tocó. */
+  vein: number
+  veinCd: number
+  golden: boolean
+  /** Fotos hechas a este objetivo y si alguna fue Foto de Portada. */
+  photos: number
+  cover: boolean
+  /** Duración de la despedida (`subdue` cuenta hacia atrás desde aquí). */
+  outro: number
+  /** Paseo de un animal en su rutina: puesto, destino y hacia dónde mira (1 = al equipo). */
+  homeX: number
+  roamTo: number
+  face: 1 | -1
 }
 
 /** (L4·5) Cría perdida detrás de su adulto. */
@@ -313,7 +335,10 @@ export type ExpeditionOutcome =
   | { type: 'dna'; species: SpeciesId; amount: number; source: TrailEventKind; x: number }
   | { type: 'egg'; species: SpeciesId; x: number }
   | { type: 'funds'; amount: number; x: number }
-  | { type: 'photo'; species: SpeciesId; value: number; pose: DinoPose; x: number; rare: boolean }
+  /** `min`: estrellas aseguradas (pose especial); `site`: la foto es del yacimiento, no de un animal. */
+  | { type: 'photo'; species: SpeciesId; value: number; pose: DinoPose; x: number; rare: boolean; min: 0 | 2; site: boolean }
+  /** Esquirlas de ámbar de una excavación (y el Huevo de Ámbar, si con ellas se completa). */
+  | { type: 'shards'; n: number; egg: SpeciesId | null; x: number }
   | { type: 'rescued'; species: SpeciesId; rare: boolean; x: number }
   | { type: 'fled'; species: SpeciesId; x: number; xp: number }
   | { type: 'radar'; full: boolean; species: SpeciesId | null }
@@ -321,7 +346,7 @@ export type ExpeditionOutcome =
   | { type: 'complete'; biome: PlayableBiomeId; level: number; funds: number; xp: number }
   // ---- combate
   | { type: 'hit'; amount: number; crit: boolean; x: number; onSquad: boolean; effect: AffinityEffect }
-  | { type: 'defeated'; species: SpeciesId; elite: boolean; boss: boolean; rare: boolean; ancestral: boolean; funds: number; dna: number; xp: number; x: number; by: SpecialistId; /** (L4·6) Dúo: 0 = Jefe normal, 1 = cae el primero, 2 = cae el último. */ duo: 0 | 1 | 2 }
+  | { type: 'defeated'; species: SpeciesId; elite: boolean; boss: boolean; rare: boolean; ancestral: boolean; funds: number; dna: number; xp: number; x: number; by: SpecialistId; station: StationKind; site: boolean; /** Foto de Portada lograda, y acabado con el equipo tranquilo. */ cover: boolean; calm: boolean; /** (L4·6) Dúo: 0 = Jefe normal, 1 = cae el primero, 2 = cae el último. */ duo: 0 | 1 | 2 }
   | { type: 'ultimate'; id: SpecialistId; auto: boolean; x: number }
   /** (Extra·2) El dinosaurio se cansa, y repliegue a un nivel que se pueda con soltura. */
   | { type: 'tired'; x: number }
@@ -423,6 +448,7 @@ export class ExpeditionSystem {
     unleashed: false, ram: false, ramFollow: -1, haste: false, sporeT: 0, darted: false, ancestral: false,
     ambush: false, diving: false, bounty: 0, fever: false, fightT: 0, tired: 0,
     core: null, apexT: -1, apexN: 0, apexLeft: 0, apexCut: false, frenzy: 0,
+    station: 'excavation', site: true, vein: 0, veinCd: -1, golden: false, photos: 0, cover: false, outro: 0.4, homeX: 0, roamTo: 0, face: 1,
   }
   /** (L3·25/27/29) Modificadores activos (los rellena GameWorld; objeto reutilizado). */
   readonly mods: ExpeditionMods = { diet: null, eliteMult: 1, enemyHpMult: 1, enemyAtkMult: 1, lootMult: 1, ancestral: false, migrant: null, migrantBiome: null, target: null }
@@ -516,6 +542,10 @@ export class ExpeditionSystem {
   private packNext = false
   /** (L3·8) Último especialista en golpear (a quien se atribuye el ADN de la baja). */
   private lastHit: SpecialistId = 'tracker'
+  /** Especie de esta isla más cerca de llegar al Parque (la pone GameWorld): es la que pide auxilio en el rescate. */
+  wanted: (() => SpeciesId | null) | null = null
+  /** Poderes del último paso (la foto de un clic se paga igual que las demás). */
+  private powers: TeamPowers | null = null
   private readonly out: ExpeditionOutcome[] = []
   /** (L4·74–75) Incursión en curso, la expedición que espera mientras tanto y la dureza de la oleada actual. */
   raid: RaidRun | null = null
@@ -552,6 +582,17 @@ export class ExpeditionSystem {
 
   get isBossWave(): boolean {
     return this.state.stage >= COMBAT.waves
+  }
+
+  /** Estación en curso. En el Simulacro de la Arena no hay estaciones: se contiene al dinosaurio. */
+  get station(): StationKind {
+    return this.raid?.kind === 'rush' ? 'containment' : stationOfStage(this.state.stage)
+  }
+
+  /** ¿El objetivo de la estación en curso es un yacimiento? (los que esperan, también). */
+  get digging(): boolean {
+    const st = this.station
+    return st === 'excavation' || (st === 'apex_milestone' && isColossal(this.state.biome, this.level))
   }
 
   // ---------------------------------------------------------------- (L4·74–75) incursiones
@@ -856,11 +897,18 @@ export class ExpeditionSystem {
     return this.out
   }
 
+  /** Lo que ha dejado el último clic (lista reutilizada: no guardarla). */
+  get clicked(): readonly ExpeditionOutcome[] {
+    return this.out
+  }
+
   /**
-   * Clic opcional sobre el enemigo o el líder: bloquea el ataque cargado del Jefe si está en el
-   * aviso; si no, impulso de velocidad de ataque durante 3 s (con enfriamiento).
+   * Clic opcional sobre el objetivo o el líder: para la ráfaga del Hito Apex si está en el aviso, extrae la veta
+   * dorada, hace la foto de una pose especial o da la Calma Perfecta; si no hay nada de eso, impulso de ritmo
+   * durante 3 s (con enfriamiento). Los resultados quedan en `clicked`.
    */
-  impulse(): 'parry' | 'counter' | 'boost' | 'perfect' | null {
+  impulse(): 'parry' | 'counter' | 'boost' | 'perfect' | 'vein' | 'pose' | null {
+    this.out.length = 0
     const e = this.event
     // (L3·6) El golpe cargado en curso tiene prioridad: bloquearlo.
     if (this.hasEvent && e.active && telegraphs(e) && e.charge >= 0) {
@@ -879,10 +927,23 @@ export class ExpeditionSystem {
       if (e.boss) this.squad.adrenaline = TACTICS.adrenalineSeconds
       return e.boss ? 'counter' : 'parry'
     }
+    if (this.hasEvent && e.active && e.subdue < 0 && e.vein > 0 && !e.golden) {
+      // Veta dorada: un buen trozo de estrato de golpe y el doble de ámbar.
+      e.vein = 0
+      e.golden = true
+      e.hp = Math.max(1, e.hp - e.maxHp * FIELD_STATIONS.vein.extract)
+      return 'vein'
+    }
     // (L2·21) Calma Perfecta: clic durante la ventana curiosa.
     if (this.hasEvent && e.active && e.subdue < 0 && e.curious > 0 && !e.perfect) {
       e.curious = 0
       e.perfect = true
+      if (e.station === 'safari') {
+        // Pose especial: la foto sale al momento y con al menos 2 estrellas.
+        e.hp = Math.max(1, e.hp - e.maxHp * PERFECT_CALM.calm)
+        if (this.powers) this.shoot(e, this.powers, 1, FIELD_STATIONS.poseStars)
+        return 'pose'
+      }
       // (L3·1) La ventana del Jefe Desatado vale más.
       e.hp = Math.max(1, e.hp - e.maxHp * PERFECT_CALM.calm * (e.unleashed ? TACTICS.unleashCalm : 1))
       e.atk *= 1 - PERFECT_CALM.stress
@@ -934,6 +995,7 @@ export class ExpeditionSystem {
   /** Avanza `dt` s. Devuelve los resultados de este paso (lista reutilizada: no guardarla). */
   update(dt: number, p: TeamPowers): readonly ExpeditionOutcome[] {
     this.out.length = 0
+    this.powers = p
     const sq = this.squad
     sq.tickBuffs(dt)
     this.tickDestination(dt)
@@ -979,6 +1041,7 @@ export class ExpeditionSystem {
       this.scrollClues(scroll)
       if (e.x <= stopX + 0.01) {
         e.active = true
+        e.homeX = e.roamTo = e.x
         this.walking = false
       }
     } else if (e.fever) this.chase(e, dt)
@@ -1099,13 +1162,16 @@ export class ExpeditionSystem {
       }
       return
     }
-    this.queueLen = Math.min(MAX_QUEUE, enemiesInWave(this.level))
+    const st = this.station
+    const rescue = st === 'rescue'
+    // Un rescate es un solo animal, y siempre un ejemplar de Élite.
+    this.queueLen = rescue ? 1 : Math.min(MAX_QUEUE, enemiesInWave(this.level))
     // (L3·5) Señuelo Acústico: +15 % de aparición de Élites.
     const lure = this.supplies !== null && this.supplies.lure > 0 ? 1 + FIELD_SUPPLIES.lure.effect : 1
     const chance = Math.min(0.9, (COMBAT.eliteChance[this.state.stage - 1] ?? 0) * lure * this.mods.eliteMult * (1 + this.eliteBonus))
     for (let i = 0; i < this.queueLen; i++) {
-      this.queue[i] = this.rollSpecies()
-      const elite = this.rng() < chance
+      this.queue[i] = (rescue ? this.calling() : null) ?? this.rollSpecies()
+      const elite = rescue || this.rng() < chance
       let affix: EnemyAffix = elite ? (ELITE_AFFIXES[randInt(this.rng, 0, ELITE_AFFIXES.length - 1)] ?? 'armored') : 'none'
       if (elite && this.state.biome === 'coral_lagoon' && this.rng() < 0.4) affix = 'current'
       this.queueElite[i] = elite
@@ -1116,9 +1182,17 @@ export class ExpeditionSystem {
       this.queue[this.queueLen - 1] = this.mods.target ?? 'triceratops'
       return
     }
-    if (--this.wavesToEvent <= 0 && this.startWaveEvent()) this.wavesToEvent = randInt(this.rng, WAVE_EVENTS.everyMin, WAVE_EVENTS.everyMax)
-    // (L4·5) Cría perdida tras el primer dinosaurio de la oleada (no en estampidas ni emboscadas).
-    if (this.state.stage >= CALF.fromStage && this.waveEvent !== 'stampede' && this.waveEvent !== 'ambush' && this.rng() < CALF.chance) this.placeCalf()
+    // Los eventos de manada son cosa del safari; a una excavación solo puede caerle la lluvia de meteoritos.
+    if (--this.wavesToEvent <= 0 && !rescue && this.startWaveEvent(st === 'excavation')) this.wavesToEvent = randInt(this.rng, WAVE_EVENTS.everyMin, WAVE_EVENTS.everyMax)
+    // (L4·5) Cría perdida tras el primer dinosaurio de la oleada (no en estampidas ni emboscadas, ni en un yacimiento).
+    if (st !== 'excavation' && this.state.stage >= CALF.fromStage && this.waveEvent !== 'stampede' && this.waveEvent !== 'ambush' && this.rng() < CALF.chance) this.placeCalf()
+  }
+
+  /** El ejemplar que pide auxilio, si hoy puede verse en esta isla. */
+  private calling(): SpeciesId | null {
+    const id = this.wanted?.() ?? null
+    this.dietOk = this.dietAvailable
+    return id !== null && this.here(SPECIES[id]) ? id : null
   }
 
   /** (L4·76) ¿Es la oleada en la que la especie objetivo no puede faltar? */
@@ -1127,7 +1201,8 @@ export class ExpeditionSystem {
   }
 
   /** (L4·4) Elige y prepara el evento de la oleada. Devuelve false si ninguno encaja en esta isla. */
-  private startWaveEvent(): boolean {
+  private startWaveEvent(digging: boolean): boolean {
+    if (digging) return this.rng() < WAVE_EVENTS.digMeteors && this.setWaveEvent('meteors', null)
     const diet = this.mods.diet
     const lagoon = this.state.biome === 'coral_lagoon'
     const small = lagoon || (diet !== null && diet !== 'herbivore') ? null : this.pickSpecies('herbivore', true)
@@ -1286,6 +1361,10 @@ export class ExpeditionSystem {
     this.flareQueued = false
     this.prepare(e)
     this.flareQueued = flare
+    e.station = 'safari'
+    e.site = false
+    e.veinCd = -1
+    e.outro = FEVER.outro
     e.fever = true
     e.rareVariant = false
     e.elite = false
@@ -1330,15 +1409,21 @@ export class ExpeditionSystem {
     if (!won && this.feverT > 0) return
     if (won) {
       e.hp = 0
-      e.subdue = 0.4
+      e.subdue = e.outro
     }
     this.feverT = 0
-    const s = this.state
     const shards = won ? randInt(this.rng, FEVER.shardsMin, FEVER.shardsMax) : FEVER.shardsFled
-    s.amberShards += shards
-    const egg = s.amberShards >= FEVER.shardsPerEgg ? this.rareSpecies() : null
-    if (egg !== null) s.amberShards -= FEVER.shardsPerEgg
+    const egg = this.addShards(shards)
     this.out.push({ type: 'feverEnd', won, species: e.species, funds: won ? Math.round(normal * FEVER.winFunds) : 0, shards, egg, x: Math.round(e.x) })
+  }
+
+  /** Suma esquirlas de ámbar; con las suficientes se forma un Huevo de Ámbar de una especie rara. */
+  private addShards(n: number): SpeciesId | null {
+    const s = this.state
+    s.amberShards += n
+    if (s.amberShards < FEVER.shardsPerEgg) return null
+    s.amberShards -= FEVER.shardsPerEgg
+    return this.rareSpecies()
   }
 
   private endFever(): void {
@@ -1398,6 +1483,18 @@ export class ExpeditionSystem {
     e.amber = false
     e.rareVariant = flared || (s.bait === 'pheromone' && this.rng() < BAIT.bonus) || this.rng() < this.weatherRare
     e.boss = this.isBossWave
+    // Estación de campo: qué se hace con este objetivo.
+    const st = this.station
+    e.station = st
+    e.site = this.digging
+    e.outro = st === 'containment' ? CONTAINMENT_OUTRO : FIELD_STATIONS.outro[st]
+    e.vein = 0
+    e.golden = false
+    const vein = FIELD_STATIONS.vein
+    e.veinCd = st === 'excavation' && this.windows && this.rng() < vein.chance ? randRange(this.rng, vein.first[0], vein.first[1]) : -1
+    e.photos = 0
+    e.cover = false
+    e.face = 1
     // Élite y afijo ya decididos al formarse la oleada (se veían en la cola).
     e.elite = !e.boss && (this.queueElite[s.eventsDone] ?? false)
     e.affix = e.elite ? (this.queueAffix[s.eventsDone] ?? 'armored') : 'none'
@@ -1432,7 +1529,7 @@ export class ExpeditionSystem {
     // (Si la Bengala cambió al protagonista por uno de tierra, no hay picado.)
     e.ambush = e.diving = this.waveEvent === 'ambush' && s.eventsDone === 0 && SPECIES[id].diet === 'flyer'
     if (s.eventsDone === 0 && this.calf.state === 'waiting') this.calf.species = id
-    e.atk = enemyAtk(id, s.biome, level) * atkMult * (e.affix === 'frenzy' ? 1 + COMBAT.frenzyAtk : 1) * (1 + this.weatherEnemyAtk) * TEMPERAMENT[TEMPERAMENT_OF[id]].atk
+    e.atk = enemyAtk(id, s.biome, level) * atkMult * (e.affix === 'frenzy' ? 1 + COMBAT.frenzyAtk : 1) * (1 + this.weatherEnemyAtk) * (e.site ? 1 : TEMPERAMENT[TEMPERAMENT_OF[id]].atk)
     e.curious = 0
     e.curiousCd = randRange(this.rng, PERFECT_CALM.firstMin, PERFECT_CALM.firstMax)
     e.perfect = false
@@ -1474,6 +1571,7 @@ export class ExpeditionSystem {
   }
 
   private stopXOf(e: TrailEvent): number {
+    if (e.site) return this.teamFrontX + (e.boss ? FIELD_STATIONS.colossalGap : FIELD_STATIONS.digGap)
     return this.teamFrontX + STOP_GAP[SPECIES[e.species].size] * (e.boss ? 1.2 : e.elite ? 1.1 : 1)
   }
 
@@ -1569,9 +1667,13 @@ export class ExpeditionSystem {
     dmg *= affinityMult(effect)
     // (L4·2) Escáner Focalizado: más daño a Jefes.
     if (tactical && id === 'paleontologist' && e.boss) dmg *= 1 + STANCE.scanBoss
-    // (L2·20) El especialista que mejor lee el temperamento de la especie rinde más.
-    if (TEMPERAMENT[TEMPERAMENT_OF[e.species]].best === id) dmg *= 1 + TEMPERAMENT.bestBonus
-    if (SPECIES[e.species].diet === 'flyer') dmg *= 1 + st.airDmg
+    // Cada estación tiene su especialista: +20 % de eficacia.
+    if (e.station !== 'containment') dmg *= stationFocus(e.station, id)
+    if (!e.site) {
+      // (L2·20) El especialista que mejor lee el temperamento de la especie rinde más.
+      if (TEMPERAMENT[TEMPERAMENT_OF[e.species]].best === id) dmg *= 1 + TEMPERAMENT.bestBonus
+      if (SPECIES[e.species].diet === 'flyer') dmg *= 1 + st.airDmg
+    }
     if (e.darted) dmg *= 1 + FIELD_SUPPLIES.darts.effect
     if (e.boss || e.elite) dmg *= 1 + st.bigDmg
     if (crit) dmg *= st.critMult
@@ -1599,7 +1701,9 @@ export class ExpeditionSystem {
     const x = Math.round(e.x)
     if (!e.fever) this.afflict(id, tactical, crit, x)
     if (id === 'paleontologist' && !tactical) this.splash(dmg * COMBAT.splash)
-    sq.fire(tactical ? TACTICAL_SHOT[id] : id === 'tracker' ? (lagoon ? 'harpoon_bubble' : crit ? 'shock_arc' : 'dart') : STANDARD_SHOT[id], SPECIALIST_IDS.indexOf(id), x, 0, crit)
+    // Foto de Portada: un acierto pleno del Fotógrafo con un animal delante.
+    if (crit && id === 'photographer' && !e.site) e.cover = true
+    sq.fire(e.station === 'containment' ? containmentShot(id, tactical, crit, lagoon) : FIELD_SHOT[e.site ? 'excavation' : e.station][id], SPECIALIST_IDS.indexOf(id), x, 0, crit)
     this.out.push({ type: 'hit', amount: Math.max(1, Math.round(dmg)), crit, x, onSquad: false, effect })
   }
 
@@ -1671,30 +1775,36 @@ export class ExpeditionSystem {
     this.lastHit = 'engineer'
     if (!e.fever) this.overcharge('engineer')
     const x = Math.round(e.x)
-    sq.fire('turret_pulse', 0, x, 0, false)
+    sq.fire(e.station === 'containment' ? 'turret_pulse' : 'scan_wave', 0, x, 0, false)
     this.out.push({ type: 'hit', amount: Math.max(1, Math.round(dmg)), crit: false, x, onSquad: false, effect })
   }
 
   /** (L4·16) Dron en combate: fotos extra o micro-curación, según su módulo. */
-  private tickDrone(e: TrailEvent, dt: number, p: TeamPowers, x: number): void {
+  private tickDrone(e: TrailEvent, dt: number, p: TeamPowers): void {
     const sq = this.squad
     if (this.drone === null || this.drone === 'scan') return
     sq.droneT += dt
     if (this.drone === 'photo') {
       if (sq.droneT < VEHICLES.dronePhotoEvery) return
       sq.droneT = 0
-      const value = this.photoValue(e, p, VEHICLES.dronePhotoValue)
-      this.out.push({ type: 'drone', mode: 'photo', amount: value })
-      this.out.push({ type: 'photo', species: e.species, value, pose: e.pose, x, rare: e.rareVariant })
+      this.out.push({ type: 'drone', mode: 'photo', amount: this.shoot(e, p, VEHICLES.dronePhotoValue) })
     } else if (sq.droneT >= VEHICLES.droneMedEvery) {
       sq.droneT = 0
       this.out.push({ type: 'drone', mode: 'medic', amount: Math.round(sq.heal(VEHICLES.droneMedHeal, 'engineer', true)) })
     }
   }
 
+  /** Hace una foto del objetivo (al Álbum si es un animal; si es un yacimiento, solo se vende). Devuelve su valor. */
+  private shoot(e: TrailEvent, p: TeamPowers, mult: number, min: 0 | 2 = 0): number {
+    const value = this.photoValue(e, p, mult)
+    e.photos++
+    this.out.push({ type: 'photo', species: e.species, value, pose: e.pose, x: Math.round(e.x), rare: e.rareVariant, min, site: e.site })
+    return value
+  }
+
   /** Valor de una foto del objetivo en curso. */
   private photoValue(e: TrailEvent, p: TeamPowers, mult: number): number {
-    const poseMult = e.pose === 'roar' ? 1.6 : e.pose === 'eat' ? 1.3 : 1
+    const poseMult = e.pose === 'roar' || e.pose === 'breach' ? 1.6 : e.pose === 'eat' ? 1.3 : 1
     return Math.round(EXPEDITION.photoFundsBase * p.photographer * poseMult * p.photoMult * (1 + (this.level - 1) * 0.15) * rarityMult(e.species) * mult)
   }
 
@@ -1751,12 +1861,24 @@ export class ExpeditionSystem {
     if (this.waveEvent === 'guard') this.tickGuard(e, dt)
     // (L2·21) Ventana curiosa en raros/legendarios y especies curiosas (no en el tick oculto de 1 Hz).
     if (e.curious > 0) e.curious -= dt
-    else if (this.windows && !e.perfect && curiousEligible(e.species)) {
+    else if (this.windows && !e.perfect && !e.site && (e.station === 'safari' || curiousEligible(e.species))) {
       e.curiousCd -= dt
       if (e.curiousCd <= 0) {
         e.curious = PERFECT_CALM.window
+        if (e.station === 'safari') {
+          // Pose especial del safari: se planta, ruge (o salta) y aguanta un poco más.
+          e.curious = FIELD_STATIONS.poseSeconds
+          e.pose = SPECIES[e.species].diet === 'swimmer' ? 'breach' : 'roar'
+          e.poseTimer = FIELD_STATIONS.poseSeconds
+        }
         e.curiousCd = randRange(this.rng, PERFECT_CALM.everyMin, PERFECT_CALM.everyMax)
       }
+    }
+    // Veta dorada de la excavación: asoma un momento, como mucho una vez.
+    if (e.vein > 0) e.vein -= dt
+    else if (e.veinCd > 0 && (e.veinCd -= dt) <= 0) {
+      e.veinCd = -1
+      e.vein = FIELD_STATIONS.vein.seconds
     }
     // (Extra·2) Cansancio: cede cada vez más y ya no se regenera ni levanta el escudo.
     e.fightT += dt
@@ -1788,7 +1910,7 @@ export class ExpeditionSystem {
     // Ataques del escuadrón (todos a la vez, cada uno a su ritmo).
     if (e.hp > 0) this.volley(e, dt)
     this.tickTurret(e, dt)
-    this.tickDrone(e, dt, p, x)
+    this.tickDrone(e, dt, p)
     // Veterinario: cura periódica. Fotógrafo: flash de punto débil y fotos para el Álbum.
     sq.healTimer -= dt
     if (sq.healTimer <= 0) {
@@ -1804,8 +1926,7 @@ export class ExpeditionSystem {
       sq.weakSpot = COMBAT.weakSpotSeconds * (strobe ? STANCE.strobeWeakSpot : 1)
       // (L3·4) El flash del Fotógrafo revela la Piel Camaleónica.
       sq.camouflaged = false
-      const value = this.photoValue(e, p, strobe ? STANCE.strobePhoto : 1)
-      this.out.push({ type: 'photo', species: e.species, value, pose: e.pose, x, rare: e.rareVariant })
+      this.shoot(e, p, strobe ? STANCE.strobePhoto : 1)
     }
     // Definitiva automática del líder.
     if (sq.autoUltimate && sq.energy >= COMBAT.energyMax && e.hp > 0) this.ultimate(true)
@@ -1839,8 +1960,7 @@ export class ExpeditionSystem {
       case 'roar_slow':
         e.apexT = APEX_MECHANICS.roar_slow.every
         sq.roared = APEX_MECHANICS.roar_slow.seconds
-        e.pose = 'roar'
-        e.poseTimer = 1.4
+        this.bellow(e, 1.4)
         break
       case 'spore_cloud':
         e.apexT = APEX_MECHANICS.spore_cloud.every
@@ -1936,8 +2056,7 @@ export class ExpeditionSystem {
           e.ambush = false
           e.chargeCd = this.chargeEvery(e)
           if (e.ram) e.ramFollow = 0.35
-          e.pose = 'roar'
-          e.poseTimer = 1
+          this.bellow(e, 1)
         }
         return
       }
@@ -1954,10 +2073,14 @@ export class ExpeditionSystem {
     if (e.attackT > 0) return
     e.attackT += COMBAT.enemyAttackEvery * (e.haste ? 1 - TACTICS.packCallAps : 1)
     this.strike(e, atk, false)
-    if (e.pose !== 'roar') {
-      e.pose = 'roar'
-      e.poseTimer = 0.6
-    }
+    if (e.station === 'containment' && e.pose !== 'roar') this.bellow(e, 0.6)
+  }
+
+  /** El animal ruge (un yacimiento, no). */
+  private bellow(e: TrailEvent, seconds: number): void {
+    if (e.site) return
+    e.pose = 'roar'
+    e.poseTimer = seconds
   }
 
   /** Definitiva del líder (la energía debe estar llena). */
@@ -2041,10 +2164,9 @@ export class ExpeditionSystem {
       e.maxShield = Math.max(e.maxShield, sh)
       e.shield = Math.max(e.shield, sh)
     }
-    e.curious = TACTICS.unleashWindow
+    if (!e.site) e.curious = TACTICS.unleashWindow
     e.perfect = false
-    e.pose = 'roar'
-    e.poseTimer = 1.4
+    this.bellow(e, 1.4)
     this.out.push({ type: 'unleashed', ram: e.ram, x: Math.round(e.x) })
     if (e.core?.mechanic === 'regen') {
       e.apexLeft = APEX_MECHANICS.regen.seconds
@@ -2069,8 +2191,13 @@ export class ExpeditionSystem {
     const sq = this.squad
     e.hp = 0
     e.charge = -1
-    e.subdue = 0.4
+    e.subdue = e.outro
+    e.vein = 0
+    e.curious = 0
     e.apexLeft = 0
+    const x = Math.round(e.x)
+    // Safari: ningún expediente se cierra sin su foto evaluada.
+    if (e.station === 'safari' && e.photos === 0 && this.powers) this.shoot(e, this.powers, 1)
     sq.clearApex()
     s.rescues++
     const level = this.level
@@ -2079,12 +2206,15 @@ export class ExpeditionSystem {
     const duo = !e.boss || !this.duo ? 0 : s.eventsDone === 0 ? 1 : 2
     const share = duo === 0 ? 1 : DUO.share
     // (L3·25/27) `killFunds` incluye el modificador semanal y las variantes Ancestrales; (L4·4) y el evento.
-    const funds = Math.round(this.killFunds(e, (e.boss ? 6 : e.elite ? COMBAT.eliteFunds : 1) * share * (1 + e.bounty)))
-    const dna = Math.max(1, Math.round(COMBAT.dnaBase * r * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (duo === 0 ? 1 : share * (1 + DUO.bonus)) * (1 + COMBAT.paleoDna + sq.stats.dna) * (sq.doubleDna ? 2 : 1) * (e.ancestral ? ANCESTRAL.dna : 1) * this.mods.lootMult * this.raidLoot))
+    const funds = Math.round(this.killFunds(e, (e.boss ? 6 : e.elite ? COMBAT.eliteFunds : 1) * (e.station === 'safari' ? FIELD_STATIONS.safariFunds : 1) * share * (1 + e.bounty)))
+    const dna = Math.max(1, Math.round(COMBAT.dnaBase * r * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (e.station === 'excavation' ? FIELD_STATIONS.digDna : 1) * (duo === 0 ? 1 : share * (1 + DUO.bonus)) * (1 + COMBAT.paleoDna + sq.stats.dna) * (sq.doubleDna ? 2 : 1) * (e.ancestral ? ANCESTRAL.dna : 1) * this.mods.lootMult * this.raidLoot))
     const xp = Math.round(COMBAT.xpBase * (1 + 0.3 * (level - 1)) * (e.boss ? 5 * share : e.elite ? 2 : 1))
-    const x = Math.round(e.x)
     if (e.affix === 'pack_call') this.packNext = true
-    this.out.push({ type: 'defeated', species: e.species, elite: e.elite, boss: e.boss, rare: e.rareVariant, ancestral: e.ancestral, funds, dna, xp, x, by: this.lastHit, duo })
+    this.out.push({ type: 'defeated', species: e.species, elite: e.elite, boss: e.boss, rare: e.rareVariant, ancestral: e.ancestral, funds, dna, xp, x, by: this.lastHit, station: e.station, site: e.site, cover: e.cover, calm: sq.hp >= sq.stats.maxHp * SYNERGY.calmHp, duo })
+    if (e.station === 'excavation' && this.rng() < FIELD_STATIONS.digShard) {
+      const n = e.golden ? FIELD_STATIONS.vein.amber : 1
+      this.out.push({ type: 'shards', n, egg: this.addShards(n), x })
+    }
     // (L4·5) Con el adulto dormido, la cría ya puede acercarse.
     this.endCalf(true)
     if (duo === 1) this.twinFromX = this.twinX()
@@ -2197,12 +2327,57 @@ export class ExpeditionSystem {
 
   private animatePose(e: TrailEvent, dt: number): void {
     e.poseTimer -= dt
+    if (e.site) {
+      e.pose = 'idle'
+      return
+    }
+    if (e.station === 'safari' && e.active && !e.fever) return this.routine(e, dt)
     if (e.poseTimer > 0) return
     const r = this.rng()
+    if (e.active && e.station !== 'containment') {
+      // Rescate o estudio: aguarda quieto y se queja de vez en cuando.
+      e.pose = r < 0.75 ? 'idle' : 'roar'
+      e.poseTimer = e.pose === 'roar' ? 1.2 : randRange(this.rng, 1.8, 4)
+      return
+    }
     e.pose = e.active ? (r < 0.55 ? 'idle' : r < 0.8 ? 'roar' : 'eat') : 'walk'
     e.poseTimer = e.pose === 'roar' ? 1.2 : randRange(this.rng, 1.2, 3)
   }
+
+  /** Safari: el animal hace su vida (pasea, come, ruge o salta) mientras el equipo lo documenta. */
+  private routine(e: TrailEvent, dt: number): void {
+    if (e.pose === 'walk') {
+      const d = e.roamTo - e.x
+      const step = FIELD_STATIONS.roamSpeed * dt
+      if (Math.abs(d) <= step) {
+        e.x = e.roamTo
+        e.poseTimer = 0
+      } else e.x += Math.sign(d) * step
+    }
+    if (e.poseTimer > 0 || e.subdue >= 0) return
+    const c = FIELD_STATIONS.routine
+    let r = this.rng()
+    e.face = 1
+    if ((r -= c.walk) < 0) {
+      e.pose = 'walk'
+      e.roamTo = e.homeX + (e.x > e.homeX + FIELD_STATIONS.roam / 2 ? 0 : FIELD_STATIONS.roam)
+      e.face = e.roamTo > e.x ? -1 : 1
+      e.poseTimer = 6
+    } else if ((r -= c.eat) < 0) {
+      e.pose = 'eat'
+      e.poseTimer = randRange(this.rng, 1.8, 3.4)
+    } else if (r - c.roar < 0) {
+      e.pose = SPECIES[e.species].diet === 'swimmer' ? 'breach' : 'roar'
+      e.poseTimer = 1.4
+    } else {
+      e.pose = 'idle'
+      e.poseTimer = randRange(this.rng, 1, 2.2)
+    }
+  }
 }
+
+/** Segundos del sometimiento en la Arena. */
+const CONTAINMENT_OUTRO = 0.4
 
 /** ¿Avisa de sus golpes cargados? (Jefes, Carga Pesada y el picado de la Emboscada Aérea). */
 export function telegraphs(e: TrailEvent): boolean {
@@ -2235,12 +2410,15 @@ function firstApex(core: CoreApexBoss | null): number {
   }
 }
 
-/** Disparo de cada especialista en su modo estándar (el del Explorador depende del crítico y la isla). */
-const STANDARD_SHOT: Readonly<Record<SpecialistId, ShotKind>> = { tracker: 'dart', vet: 'dart', photographer: 'camera_flash', paleontologist: 'sonic_wave', ranger: 'thermal_flare', engineer: 'sonic_ring' }
-/** (L4·2) Disparo del modo táctico. */
-const TACTICAL_SHOT: Readonly<Record<SpecialistId, ShotKind>> = { tracker: 'heavy_net', vet: 'cryo_mist', photographer: 'camera_flash', paleontologist: 'scan_beam', ranger: 'static_bolt', engineer: 'plasma_arc' }
+/** Con qué trabaja cada especialista en cada estación: nada de esto hace daño a un animal. */
+const FIELD_SHOT: Readonly<Record<FieldStationType, Readonly<Record<SpecialistId, ShotKind>>>> = {
+  excavation: { tracker: 'pick_chip', vet: 'scanner_beam', photographer: 'camera_flash', paleontologist: 'pick_chip', ranger: 'pick_chip', engineer: 'scan_wave' },
+  safari: { tracker: 'scanner_beam', vet: 'scan_wave', photographer: 'camera_flash', paleontologist: 'scanner_beam', ranger: 'scan_wave', engineer: 'scan_wave' },
+  rescue: { tracker: 'scan_wave', vet: 'med_pulse', photographer: 'camera_flash', paleontologist: 'scanner_beam', ranger: 'med_pulse', engineer: 'scan_wave' },
+  apex_milestone: { tracker: 'scan_wave', vet: 'med_pulse', photographer: 'camera_flash', paleontologist: 'scanner_beam', ranger: 'med_pulse', engineer: 'scan_wave' },
+}
 
-function rarityMult(id: SpeciesId): number {
+export function rarityMult(id: SpeciesId): number {
   const r = SPECIES[id].rarity
   return r === 'legendary' ? 3 : r === 'rare' ? 2 : r === 'uncommon' ? 1.4 : 1
 }

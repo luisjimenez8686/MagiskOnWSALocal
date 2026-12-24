@@ -929,7 +929,7 @@ export class Renderer {
         }
         ctx.globalAlpha = 1
       }
-      const sub = e.subdue >= 0 ? e.subdue / 0.4 : 1
+      const sub = e.subdue >= 0 ? e.subdue / e.outro : 1
       // (L4·41) Aviso, golpe y recogida según su cuerpo; aturdido, dormido o sometido, no se mueve.
       const s = this.strike
       const fights = e.active && !e.fever && e.subdue < 0
