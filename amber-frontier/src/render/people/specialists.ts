@@ -6,7 +6,9 @@ import {
   airTanks, backpack, binoculars, BLACK, bracer, camera, DARK_LEATHER, dnaCase, flareGun, foldedDrone, foldedTurret, hammer, injector, LEATHER,
   medBag, netRoll, pouch, radio, radioPack, resonator, rifle, ropeCoil, slungRifle, sparks, stethoscopeBell, straps, tablet, tierRamp, wrench,
 } from './gear'
+import type { Move } from './moves'
 import { divingDome, hairBack, hairFront, headwear } from './headwear'
+import { toolBehind, toolFront, usesTool } from './fieldTools'
 import { COAT, FUR, kitBack, kitChest, kitHead, NEOPRENE, SILVER, WADER, type Kit } from './kits'
 
 /** Los seis especialistas: su cara, su ropa de campo por niveles y cómo se visten para cada bioma. */
@@ -160,13 +162,13 @@ function suitPaint(id: SpecialistId, kit: Kit, t: GearTiers): Paint {
 // ---------------------------------------------------------------- figura completa
 
 /** ¿La mano lejana pasa por delante del cuerpo en esta acción? */
-const reaches = (id: SpecialistId, move: string): boolean => (move === 'aim' && (id === 'tracker' || id === 'paleontologist' || id === 'photographer' || id === 'vet')) || (move === 'work' && (id === 'tracker' || id === 'photographer' || id === 'vet'))
+const reaches = (id: SpecialistId, move: Move): boolean => usesTool(move) || (id === 'photographer' && move === 'snap') || (move === 'aim' && (id === 'tracker' || id === 'paleontologist' || id === 'photographer' || id === 'vet')) || (move === 'work' && (id === 'tracker' || id === 'photographer' || id === 'vet'))
 
 /** Lo que tiene entre las manos en un rato libre: se pinta entre el cuerpo y el brazo cercano. */
 export type Prop = (p: Painter, b: Bones) => void
 
 /** Pinta al especialista en una pose. `sway` = vuelo de pelo, capas y faldones (px). */
-export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: Kit | null, pose: Pose, move: string, prop?: Prop): void {
+export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: Kit | null, pose: Pose, move: Move, prop?: Prop): void {
   const l = lookOf(id, t)
   const b = bones(pose)
   const coat = COAT[id]
@@ -174,8 +176,9 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   const dive = kit === 'dive'
   const frost = kit === 'frost_plateau'
   const m = tierRamp(t.outfit)
-  const sway = move === 'walk' ? 1.6 + Math.sin(pose.beat * 1.57) * 1.2 : move === 'cheer' ? (pose.beat % 2 ? 2 : -0.5) : Math.sin((pose.beat / 8) * Math.PI * 2) * 0.9
+  const sway = move === 'walk' || move === 'carry' ? 1.6 + Math.sin(pose.beat * 1.05) * 1.2 : move === 'run' ? 4 + Math.sin(pose.beat * 1.26) * 1.4 : move === 'dig' ? 1 + Math.sin(pose.beat * 0.9) * 1.6 : move === 'cheer' ? [0, 1, -1.5, -1, 0.6, 2, 2.4, 1][pose.beat] ?? 0 : Math.sin((pose.beat / 8) * Math.PI * 2) * 0.9
   const busy = move === 'work' || move === 'aim'
+  const tool = !prop && usesTool(move)
   const lab = id === 'vet' && !suit
 
   // --- espalda
@@ -185,6 +188,8 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   if (!dive && !seated) back(p, id, t, b, l, frost ? coat : l.vest, pose.beat)
   if (kit) kitBack(p, kit, b, sway, !seated && (t.outfit >= 2 || id === 'engineer') ? 11 : 2)
   if (!noHat(kit) || dive) hairBack(p, id, b, l.hair, dive ? 0 : sway)
+
+  if (tool) toolBehind(p, b, move, pose, t.gear)
 
   // --- piernas y brazo lejano
   const pants: Mat = dive ? (_s, q) => (q < -0.3 ? coat : NEOPRENE) : kit === 'tar_marsh' ? (s) => (s < 7 ? l.pants : WADER) : (s, q) => (id !== 'ranger' && s > 11 && s < 16 && q > -0.55 ? (t.outfit >= 2 ? BLACK : PATCH) : kit === 'ash_peaks' && s > 17 && s < 19 ? AMBER : l.pants)
@@ -228,9 +233,10 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
 
   // --- instrumento, mano lejana por delante y brazo cercano
   if (prop) prop(p, b)
+  else if (tool) toolFront(p, id, b, move, pose, t.gear)
   else frontItem(p, id, t, b, move, pose, dive)
   if (prop || reaches(id, move)) hand(p, b.haF, ao.glove ?? l.skin, -0.12)
-  nearItem(p, id, t, b, move, pose)
+  if (!tool) nearItem(p, id, t, b, move, pose)
   arm(p, b.shN, b.elN, b.haN, ao)
   if (id === 'engineer') bracer(p, b.elN, b.haN, t.gear, move === 'aim' && pose.beat === 2)
   if (busy) effects(p, id, b, move, pose)
@@ -288,7 +294,7 @@ function back(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, l: Look, clo
 }
 
 /** Lo que cuelga del cinturón y del pecho. */
-function chest(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: string, kit: Kit | null, beat: number): void {
+function chest(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move, kit: Kit | null, beat: number): void {
   const x = Math.round(b.chest[0])
   const y = Math.round(b.chest[1])
   const hx = Math.round(b.hip[0])
@@ -332,13 +338,13 @@ function chest(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: strin
 }
 
 /** Lo que lleva en la mano lejana. */
-function farItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: string, pose: Pose): void {
-  if (id === 'paleontologist' && t.gadget >= 1 && (move === 'idle' || move === 'walk')) dnaCase(p, b.haF, t.gadget)
+function farItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move, pose: Pose): void {
+  if (id === 'paleontologist' && t.gadget >= 1 && (move === 'idle' || move === 'walk' || move === 'run')) dnaCase(p, b.haF, t.gadget)
   if (id === 'vet' && move === 'work') tablet(p, b.haF[0] + 5, b.haF[1] - 3, -0.35, pose.beat)
 }
 
 /** Instrumento que se sujeta con las dos manos o a la altura de los ojos. */
-function frontItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: string, pose: Pose, dive: boolean): void {
+function frontItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move, pose: Pose, dive: boolean): void {
   const ex = Math.round(b.head[0])
   const ey = Math.round(b.head[1])
   const out = dive ? 7 : 0
@@ -346,14 +352,14 @@ function frontItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: s
     if (move === 'work') binoculars(p, ex + 9 + out * 0.6, ey + 1, t.gear, true, pose.beat === 4)
     if (move === 'aim') rifle(p, b.haN[0], b.haN[1] - 1, pose.beat === 2 ? -0.09 : -0.02, t.gear, dive)
   } else if (id === 'photographer') {
-    const shot = (move === 'work' && pose.beat === 3) || (move === 'aim' && pose.beat === 2)
-    if (move === 'work' || move === 'aim') camera(p, ex + 10 + out * 0.6, ey + 1, t.gear, shot)
+    const shot = (move === 'work' && pose.beat === 3) || (move === 'snap' && pose.beat === 4) || (move === 'aim' && pose.beat === 2)
+    if (move === 'work' || move === 'aim' || move === 'snap') camera(p, ex + 10 + out * 0.6, ey + 1, t.gear, shot)
     else camera(p, b.chest[0] + 1.5, b.chest[1] + 9, t.gear, false, 0.62)
   } else if (id === 'paleontologist' && move === 'aim') resonator(p, b.haN[0] + 3, b.haN[1] - 2, t.gear, pose.beat === 2)
 }
 
 /** Lo que lleva en la mano cercana. */
-function nearItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: string, pose: Pose): void {
+function nearItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move, pose: Pose): void {
   const kick = pose.beat === 2 ? -0.25 : 0
   switch (id) {
     case 'vet':
@@ -365,14 +371,14 @@ function nearItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: st
       return
     case 'paleontologist':
       if (move === 'work') hammer(p, b.haN, [-1.15, -1.5, -0.4, 0.35, 0.35, 0.25, -0.4, -1][pose.beat] ?? 0, t.gear)
-      else if (move === 'idle' || move === 'walk') hammer(p, b.haN, 1.25, t.gear)
+      else if (move === 'idle' || move === 'walk' || move === 'run') hammer(p, b.haN, 1.25, t.gear)
       return
     case 'ranger':
       if (move === 'work') radio(p, b.haN[0] + 1.6, b.haN[1], t.gear, pose.beat % 2 === 0)
       else if (move === 'aim') flareGun(p, b.haN[0] + 1, b.haN[1] - 1, kick - 0.12, t.gear)
       return
     case 'engineer':
-      if (move === 'idle' || move === 'walk') wrench(p, b.haN, 1.2, t.gear)
+      if (move === 'idle' || move === 'walk' || move === 'run') wrench(p, b.haN, 1.2, t.gear)
       else if (move === 'work') wrench(p, b.haN, 0.3, t.gear)
       return
     default:
@@ -381,7 +387,7 @@ function nearItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: st
 }
 
 /** Chispas, polvo y destellos de la acción. */
-function effects(p: Painter, id: SpecialistId, b: Bones, move: string, pose: Pose): void {
+function effects(p: Painter, id: SpecialistId, b: Bones, move: Move, pose: Pose): void {
   if (move === 'work' && id === 'paleontologist' && pose.beat >= 3 && pose.beat <= 5) sparks(p, b.haN[0] + 11, b.haN[1] + 5, pose.beat, ramp('#d8b888'))
   if (move === 'work' && id === 'engineer' && pose.beat % 4 !== 3) sparks(p, b.haN[0] + 9, b.haN[1] + 3, pose.beat, AMBER)
 }

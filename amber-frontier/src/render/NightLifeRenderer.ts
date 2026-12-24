@@ -42,19 +42,20 @@ export class NightLifeRenderer {
   }
 
   /** Delante: luciérnagas y la linterna frontal del líder en `leadX`. */
-  drawFront(ctx: CanvasRenderingContext2D, biome: BiomeId, phase: DayPhase, time: number, width: number, leadX: number, leadHeadY: number): void {
+  drawFront(ctx: CanvasRenderingContext2D, biome: BiomeId, phase: DayPhase, time: number, width: number, leadX: number, leadHeadY: number, face: 1 | -1): void {
     if (phase !== 'night' && phase !== 'dusk') return
     if (phase === 'night') {
       // Haz de la linterna (bajo el agua también: foco de buceo).
       const wet = biome === 'coral_lagoon'
       const img = wet ? (this.diver ??= torchBeam('#bae6fd')) : (this.beam ??= torchBeam('#fff2b0'))
-      ctx.drawImage(img, leadX + 7, leadHeadY - 17)
       ctx.save()
-      ctx.translate(0, leadHeadY + 2)
-      drawMotion(ctx, LENS, leadX + 7, time)
-      ctx.restore()
+      ctx.translate(leadX, leadHeadY + 2)
+      ctx.scale(face, 1)
+      ctx.drawImage(img, 7, -19)
+      drawMotion(ctx, LENS, 7, time)
       ctx.fillStyle = '#fffbe0'
-      ctx.fillRect(leadX + 6, leadHeadY + 1, 2, 2)
+      ctx.fillRect(6, -1, 2, 2)
+      ctx.restore()
     }
     if (BARE.has(biome)) return
     for (let i = 0; i < FIREFLIES; i++) {

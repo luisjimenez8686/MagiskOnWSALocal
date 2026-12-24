@@ -32,6 +32,10 @@ export interface Pose {
   readonly face: Face
   /** Fotograma dentro de la acción (chispas, destellos, golpes). */
   readonly beat: number
+  /** Giro de los hombros al andar: px que adelanta el cercano y atrasa el lejano. */
+  readonly twist?: number
+  /** Ángulo (rad) de la herramienta de mango largo que sujetan las dos manos. */
+  readonly tool?: number
 }
 
 export interface Bones {
@@ -76,8 +80,9 @@ export function bones(o: Pose): Bones {
   const hip: Pt = [AXIS + o.hip[0], SOLE - 29.4 + o.hip[1]]
   const chest: Pt = [hip[0] + o.lean, hip[1] - 17 + o.sink]
   const head: Pt = [chest[0] + 1 + o.lean * 0.35 + o.head[0], chest[1] - 9.6 + o.head[1]]
-  const shN: Pt = [chest[0] - 5, chest[1] + 2]
-  const shF: Pt = [chest[0] + 5, chest[1] + 2]
+  const tw = o.twist ?? 0
+  const shN: Pt = [chest[0] - 5 + tw, chest[1] + 2]
+  const shF: Pt = [chest[0] + 5 - tw, chest[1] + 2]
   const haN = toward(shN, [shN[0] + o.handN[0], shN[1] + o.handN[1]], ARM + FOREARM - 0.2)
   const haF = toward(shF, [shF[0] + o.handF[0], shF[1] + o.handF[1]], ARM + FOREARM - 0.2)
   const hiN: Pt = [hip[0] - 2.4, hip[1] + 1]

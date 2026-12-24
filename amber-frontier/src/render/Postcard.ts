@@ -8,6 +8,7 @@ import { parkScene } from './backgrounds/biomeKit'
 import { dinoPortrait, dinoSheets } from './sprites/HdDinosaurs'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import type { BakedSheet } from './sprites/sheet'
+import { CELL_H, CELL_W } from './people/Figure'
 import type { SpecialistSheets } from './people/SpecialistSheets'
 import { crestArt } from './Crest'
 import { iconCanvas } from './IconArt'
@@ -77,8 +78,10 @@ export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: Spec
   }
   SPECIALIST_IDS.forEach((id, i) => {
     dolls.frame()
-    const sheet = dolls.sheetFor(id, w.team.member(id), w.wardrobe[id], wet ? 'dive' : null)
-    frame(sc, light.of(sheet.canvas), sheet, 'cheer', 26 + i * CREW_STEP, GROUND + 17, false)
+    const s = dolls.strip(id, w.team.member(id), w.wardrobe[id], wet ? 'dive' : null, 'cheer')
+    // Cada uno en un momento distinto del salto.
+    const k = [3, 0, 4, 7, 2, 5][i % 6] ?? 0
+    sc.drawImage(light.of(s.canvas), k * CELL_W, 0, CELL_W, CELL_H, 26 + i * CREW_STEP - CELL_W / 2, GROUND + 17 - CELL_H, CELL_W, CELL_H)
   })
 
   const canvas = createCanvas(POSTCARD_WIDTH, POSTCARD_HEIGHT)

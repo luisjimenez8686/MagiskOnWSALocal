@@ -1,31 +1,30 @@
 import type { SpecialistId } from '../../game/SpecialistSystem'
 import { Painter } from '../art/Painter'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
-import type { BakedSheet } from '../sprites/sheet'
 import { AXIS, CELL_H, CELL_W, SOLE } from './Figure'
 import type { Kit } from './kits'
-import { MOVES, poseOf } from './moves'
+import { MOVES, poseOf, type Move } from './moves'
 import { drawSpecialist, type GearTiers } from './specialists'
 
-/** Hoja de un especialista con su equipo y la ropa del bioma: una fila por animación, a resolución nativa. */
-export function specialistSheet(id: SpecialistId, tiers: GearTiers, kit: Kit | null): BakedSheet {
-  const cols = Math.max(...MOVES.map((r) => r.count))
-  const canvas = createCanvas(CELL_W * cols, CELL_H * MOVES.length)
-  const ctx = ctx2d(canvas)
-  const frames: Record<string, number> = {}
-  const rows: Record<string, number> = {}
-  MOVES.forEach((r, row) => {
-    frames[r.name] = r.count
-    rows[r.name] = row
-    for (let i = 0; i < r.count; i++) cell(id, tiers, kit, r.name, i).stamp(ctx, i * CELL_W, row * CELL_H, true)
-  })
-  return { canvas, frameWidth: CELL_W, frameHeight: CELL_H, frames, rows }
+/** Tira horneada de una animación: `n` fotogramas en fila, a resolución nativa. */
+export interface MoveStrip {
+  readonly canvas: HTMLCanvasElement
+  readonly move: Move
+  readonly n: number
 }
 
-function cell(id: SpecialistId, tiers: GearTiers, kit: Kit | null, move: string, i: number): Painter {
+/** Una animación de un especialista con su equipo y la ropa del bioma. Se hornea la primera vez que hace falta. */
+export function moveStrip(id: SpecialistId, tiers: GearTiers, kit: Kit | null, move: Move): MoveStrip {
+  const n = MOVES[move].n
+  const canvas = createCanvas(CELL_W * n, CELL_H)
+  const ctx = ctx2d(canvas)
+  for (let i = 0; i < n; i++) cell(id, tiers, kit, move, i).stamp(ctx, i * CELL_W, 0, true)
+  return { canvas, move, n }
+}
+
+function cell(id: SpecialistId, tiers: GearTiers, kit: Kit | null, move: Move, i: number): Painter {
   const p = new Painter(CELL_W, CELL_H)
-  const load = id === 'vet' || id === 'paleontologist' || id === 'engineer'
-  drawSpecialist(p, id, tiers, kit, poseOf(id, move, i, load), move)
+  drawSpecialist(p, id, tiers, kit, poseOf(id, move, i), move)
   return p
 }
 
@@ -34,4 +33,17 @@ export function specialistPortrait(id: SpecialistId, tiers: GearTiers): HTMLCanv
   const c = createCanvas(40, 40)
   ctx2d(c).drawImage(cell(id, tiers, null, 'idle', 0).canvas(), AXIS - 20, SOLE - 74, 40, 40, 0, 0, 40, 40)
   return c
+}
+
+/** Dibuja el fotograma `i` de una tira con el cuerpo centrado en `cx`; `flip` = mirando a la izquierda. */
+export function drawStrip(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, i: number, cx: number, top: number, flip: boolean): void {
+  if (!flip) {
+    ctx.drawImage(img, i * CELL_W, 0, CELL_W, CELL_H, cx - AXIS, top, CELL_W, CELL_H)
+    return
+  }
+  ctx.save()
+  ctx.translate(cx + AXIS, top)
+  ctx.scale(-1, 1)
+  ctx.drawImage(img, i * CELL_W, 0, CELL_W, CELL_H, 0, 0, CELL_W, CELL_H)
+  ctx.restore()
 }

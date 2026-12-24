@@ -44,11 +44,12 @@ import { ProjectilePool } from './ProjectilePool'
 import { CareArt } from './CareArt'
 import { ammoniteArt, curiousGlint, digArt, FLY, flyStrip, moodArt, nestArt, seaNestArt, seaTrackArt, trackArt } from './TrailArt'
 import { SafariRenderer } from './SafariRenderer'
-import { OUTLINE, type BakedSheet } from './sprites/sheet'
+import { OUTLINE } from './sprites/sheet'
 import { calfLeft, feverLeft, TacticalArt } from './TacticalArt'
 import { SOLE } from './people/Figure'
 import { kitOf } from './people/kits'
-import { MUZZLE, strideFrame } from './people/moves'
+import { moveFrame, MUZZLE, type Move } from './people/moves'
+import { drawStrip } from './people/sheets'
 import { SpecialistSheets } from './people/SpecialistSheets'
 import { StationRenderer } from './StationRenderer'
 import { NightLifeRenderer } from './NightLifeRenderer'
@@ -242,8 +243,6 @@ export class Renderer {
 
   /** (L3·45) Huellas y ondas: pools fijos. */
   private readonly traces = new GroundTraces()
-  private footW: GameWorld | null = null
-  private readonly footX = (i: number): number => this.footW?.specialistX(i) ?? 0
   /** (L3·42/50) Fotograma limpio: sin avisos, cifras flotantes, barras ni sacudida. */
   private clean = false
   /** (L3·50) Avisos en la franja (el Modo Captura los apaga). */
@@ -330,8 +329,9 @@ export class Renderer {
         this.drawFootBars(ctx, w)
         this.drawCombatHud(ctx, w)
       }
-      if (!focus) this.night.drawFront(ctx, w.expedition.biome, phase, w.time, width, w.specialistX(0), LAMP_Y)
-      if (this.sonar > 0) this.drawSonar(ctx, w.specialistX(0) + 26, GROUND_Y - 70)
+      const lead = w.cast.of(w.formation()[0] ?? 'tracker')
+      if (!focus) this.night.drawFront(ctx, w.expedition.biome, phase, w.time, width, Math.round(lead.x), Math.round(LAMP_Y + lead.z + lampDrop(lead.move)), lead.face)
+      if (this.sonar > 0) this.drawSonar(ctx, Math.round(lead.x) + 26 * lead.face, GROUND_Y - 70)
     } else if (s.parkView === 'safari') {
       this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart, this.sanct)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
@@ -464,10 +464,8 @@ export class Renderer {
     const exp = w.expedition
     const biome = exp.biome
     const ground = biome === 'frost_plateau' ? 'snow' : (biome === 'coral_lagoon' && !w.abyss) || biome === 'ochre_dunes' ? 'sand' : 'none'
-    const n = w.formation().length
-    this.footW = w
     const wheel = biome !== 'coral_lagoon' ? w.vehicleX - JEEP_REAR_WHEEL : NaN
-    this.traces.step(exp.distance, w.time, ground, n, this.footX, wheel, w.terrain.spots)
+    this.traces.step(exp.distance, w.time, ground, w.cast.members, wheel, w.terrain.spots)
     this.traces.draw(ctx, exp.distance, w.time, width, w.terrain.spots)
   }
 
@@ -589,6 +587,7 @@ export class Renderer {
     const e = exp.event
     this.stations.drawHazardBack(ctx, exp, w.time, w.width)
     this.field.drawClues(ctx, exp.clues, w.time, exp.biome === 'coral_lagoon')
+    this.drawCrew(ctx, w, true)
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
     if (exp.hasEvent && e.kind === 'encounter') for (let k = exp.waitingCount; k >= 1; k--) this.drawWaiting(ctx, w, k)
     if (exp.twinStanding) this.drawTwin(ctx, w, e)
@@ -598,10 +597,7 @@ export class Renderer {
     const we = w.worldEvents.event
     const underwater = exp.biome === 'coral_lagoon'
     if (we.active && we.kind === 'convoy') this.vehicles.drawConvoy(ctx, w.vehicleX, (w.specialistX(0) + w.specialistX(order.length - 1)) / 2, w.time, exp.distance, exp.walking, underwater)
-    const kit = kitOf(exp.biome)
     const nightBeams = w.dayNight.phase === 'night' && !underwater
-    // En una estación de campo el equipo trabaja con sus instrumentos: ni apunta ni dispara.
-    const field = StationRenderer.field(e)
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo; (L2·26) minisubmarino en la Laguna. Acompañan desde el principio.
     if (underwater) this.vehicles.drawSub(ctx, w.vehicleX, w.time, exp.walking, w.crew.vehicle, w.dayNight.phase === 'night')
@@ -615,49 +611,7 @@ export class Renderer {
       const rise = Math.min(1, (TURRET.seconds - sq.turret) / TURRET.deploySeconds, sq.turret / TURRET.deploySeconds)
       this.vehicles.drawTurret(ctx, w.specialistX(0) + TURRET.ahead, rise, rise >= 1 && sq.turretT > TURRET.every - 0.16)
     }
-    for (let i = order.length - 1; i >= 0; i--) {
-      const id = order[i]
-      if (!id) continue
-      // Retroceso al disparar y sacudida al recibir un golpe del dinosaurio.
-      const fired = fighting && !field ? this.recoilOf(w, id) : 0
-      const hurt = fighting ? exp.squad.hurt : 0
-      const x = w.specialistX(i) - Math.round(fired * 3) - Math.round(hurt * (field ? 8 : 14)) + (hurt > 0 ? (Math.floor(w.time * 40) % 2) : 0)
-      const anim = exp.walking ? 'walk' : this.cheer > 0 ? 'cheer' : fighting && field ? 'work' : fighting || fired > 0 ? 'aim' : exp.hasEvent && e.active && works(id, e) ? 'work' : 'idle'
-      // El paso sale de lo andado (el pie no patina); en guardia, 0–1 apunta, 2 dispara y 3 se recupera.
-      const tick = anim === 'walk' ? strideFrame(exp.distance + i * 13) : anim === 'aim' ? (fired > 0.5 ? 2 : fired > 0 ? 3 : Math.floor(w.time * 1.4 + i * 0.4) % 2) : Math.floor(w.time * (anim === 'work' ? 6 : anim === 'cheer' ? 5 : 3) + i * 3)
-      const sheet = this.dolls.sheetFor(id, w.team.member(id), w.wardrobe[id], kit)
-      this.drawSheet(ctx, sheet, anim, tick, x, SPEC_TOP, false)
-      if (hurt > 0 && !field) {
-        ctx.globalAlpha = Math.min(0.4, hurt * 2)
-        this.drawSheet(ctx, sheet, anim, tick, x, SPEC_TOP, false, this.flashOf(sheet.canvas))
-        ctx.globalAlpha = 1
-      }
-      // (L4·42) Fogonazo propio en la boca de cada instrumento.
-      if (fired > 0) this.shots.drawMuzzle(ctx, id, x + MUZZLE[id][0], GROUND_Y + MUZZLE[id][1], fired)
-      // (L2·8) De noche cada miembro lleva su haz de linterna (el del líder lo dibuja la vida nocturna).
-      if (nightBeams && i > 0) {
-        ctx.globalAlpha = 0.45
-        ctx.drawImage((this.beam ??= torchBeam('#fff2b0')), x + 7, LAMP_Y - 17)
-        ctx.globalAlpha = 1
-      }
-      if (underwater) {
-        const hy = GROUND_Y - 57
-        // Burbujas que suben del casco (posición calculada con el tiempo, sin estado).
-        for (let b = 0; b < 3; b++) {
-          const t = (w.time * 0.9 + b * 0.37 + i * 0.21) % 1
-          const by = Math.round(hy - 18 - t * 26)
-          const bx = Math.round(x + 6 + Math.sin(w.time * 3 + b * 2 + i) * 2)
-          ctx.fillStyle = BUBBLE
-          ctx.fillRect(bx, by, b === 0 ? 2 : 1, b === 0 ? 2 : 1)
-        }
-      }
-      // Energía de la habilidad bajo los pies (parpadea llena).
-      const m = w.team.member(id)
-      const full = m.energy >= 100
-      fill(ctx, x - 9, GROUND_Y + 4, 18, 3, OUTLINE)
-      if (!full || Math.floor(w.time * 4) % 2 === 0) fill(ctx, x - 8, GROUND_Y + 5, Math.round(16 * m.energy / 100), 1, SPECIALIST_COLOR[id])
-      if (i === 0) leaderMark(ctx, x, GROUND_Y - 78 + (Math.floor(w.time * 2) % 2))
-    }
+    this.drawCrew(ctx, w, false)
     // (L4·41) Lo que levantan los golpes, por delante del equipo.
     if (exp.hasEvent && e.kind === 'encounter' && e.active) this.bursts.draw(ctx, this.strike, w.specialistX(0) + 16)
     if (exp.twinStanding && e.active) this.bursts.draw(ctx, this.twinStrike, w.specialistX(0) + 22)
@@ -669,9 +623,8 @@ export class Renderer {
     // (F5·43) Burbuja de diálogo del que habla.
     const bt = w.banter
     if (bt.left > 0 && w.settings.banter && w.settings.viewMode !== 'focus') {
-      const slot = order.indexOf(bt.who)
       const key = (bt.duo === null ? BANTER_KEYS[bt.who] : DUO_KEYS[bt.duo])[bt.line - 1]
-      if (slot >= 0 && key) this.vehicles.drawBubble(ctx, t(key), w.specialistX(slot), GROUND_Y - 80, SPECIALIST_COLOR[bt.who])
+      if (key) this.vehicles.drawBubble(ctx, t(key), Math.round(w.cast.of(bt.who).x), GROUND_Y - 80, SPECIALIST_COLOR[bt.who])
     }
     // (L4·8) Domo de Emergencia y (L4·4) micro-meteoritos sobre el escuadrón.
     if (exp.squad.dome > 0) this.tactical.drawDome(ctx, w.specialistX(order.length - 1) - DOME_PAD, w.specialistX(0) + DOME_PAD, exp.squad.dome * 2, w.time)
@@ -686,7 +639,74 @@ export class Renderer {
     this.field.drawRadar(ctx, exp.state, w.time, ctx.canvas.width)
     if (this.debugHitboxes) {
       ctx.strokeStyle = '#ef4444'
-      ctx.strokeRect(w.specialistX(0) - 15, GROUND_Y - 56, 30, 56)
+      const c = w.cast.of(order[0] ?? 'tracker')
+      ctx.strokeRect(c.x - 15, GROUND_Y + c.z - 56, 30, 56)
+    }
+  }
+
+  /**
+   * El equipo, repartido por la escena (`w.cast`): primero los que están por detrás del objetivo y del vehículo
+   * (`behind`) y, al final, los de delante. En una estación de campo trabajan con herramientas; en la Arena, en guardia.
+   */
+  private drawCrew(ctx: CanvasRenderingContext2D, w: GameWorld, behind: boolean): void {
+    const exp = w.expedition
+    const e = exp.event
+    const underwater = exp.biome === 'coral_lagoon'
+    const kit = kitOf(exp.biome)
+    const lights = w.dayNight.phase === 'night' && !underwater
+    const field = StationRenderer.field(e)
+    const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
+    const hurt = fighting ? exp.squad.hurt : 0
+    const push = -Math.round(hurt * (field ? 8 : 14)) + (hurt > 0 ? (Math.floor(w.time * 40) % 2) : 0)
+    const lead = w.formation()[0]
+    for (const c of w.cast.depth) {
+      if (c.z < -0.5 !== behind) continue
+      const id = c.id
+      // Retroceso al disparar y sacudida al recibir un golpe.
+      const fired = fighting && !field ? this.recoilOf(w, id) : 0
+      const x = Math.round(c.x - fired * 3) + push
+      const dz = Math.round(c.z)
+      const moving = c.move === 'walk' || c.move === 'run' || c.move === 'carry'
+      const want = this.cheer > 0 && !moving && c.move !== 'aim' ? 'cheer' : c.move
+      const s = this.dolls.strip(id, w.team.member(id), w.wardrobe[id], kit, want)
+      // En guardia, 0–1 apunta, 2 dispara y 3 se recupera.
+      const i = s.move === 'aim' ? (fired > 0.5 ? 2 : fired > 0 ? 3 : Math.floor(c.clock * 1.4) % 2) : moveFrame(s.move, s.move === 'cheer' && want !== c.move ? w.time + c.walked : c.clock, c.span, c.walked)
+      const flip = c.face < 0
+      drawStrip(ctx, this.light.of(s.canvas), i, x, SPEC_TOP + dz, flip)
+      if (hurt > 0 && !field) {
+        ctx.globalAlpha = Math.min(0.4, hurt * 2)
+        drawStrip(ctx, this.flashOf(s.canvas), i, x, SPEC_TOP + dz, flip)
+        ctx.globalAlpha = 1
+      }
+      // (L4·42) Fogonazo propio en la boca de cada instrumento.
+      if (fired > 0) this.shots.drawMuzzle(ctx, id, x + MUZZLE[id][0], GROUND_Y + dz + MUZZLE[id][1], fired)
+      // (L2·8) De noche cada miembro lleva su haz de linterna (el del líder lo dibuja la vida nocturna).
+      if (lights && id !== lead) {
+        const beam = (this.beam ??= torchBeam('#fff2b0'))
+        ctx.save()
+        ctx.translate(x, LAMP_Y - 17 + dz + lampDrop(s.move))
+        ctx.scale(c.face, 1)
+        ctx.globalAlpha = 0.45
+        ctx.drawImage(beam, 7, 0)
+        ctx.restore()
+      }
+      if (underwater) {
+        const hy = GROUND_Y - 57 + dz + lampDrop(s.move)
+        // Burbujas que suben del casco (posición calculada con el tiempo, sin estado).
+        for (let b = 0; b < 3; b++) {
+          const t = (w.time * 0.9 + b * 0.37 + c.slot * 0.21) % 1
+          const by = Math.round(hy - 18 - t * 26)
+          const bx = Math.round(x + 6 * c.face + Math.sin(w.time * 3 + b * 2 + c.slot) * 2)
+          ctx.fillStyle = BUBBLE
+          ctx.fillRect(bx, by, b === 0 ? 2 : 1, b === 0 ? 2 : 1)
+        }
+      }
+      // Energía de la habilidad bajo los pies (parpadea llena).
+      const m = w.team.member(id)
+      const full = m.energy >= 100
+      fill(ctx, x - 9, GROUND_Y + dz + 2, 18, 3, OUTLINE)
+      if (!full || Math.floor(w.time * 4) % 2 === 0) fill(ctx, x - 8, GROUND_Y + dz + 3, Math.round(16 * m.energy / 100), 1, SPECIALIST_COLOR[id])
+      if (id === lead) leaderMark(ctx, x, GROUND_Y - 78 + dz + (Math.floor(w.time * 2) % 2))
     }
   }
 
@@ -1375,24 +1395,6 @@ export class Renderer {
 
   // ---------------------------------------------------------------- comunes
 
-  private drawSheet(ctx: CanvasRenderingContext2D, sheet: BakedSheet, anim: string, tick: number, cx: number, top: number, flip: boolean, img: HTMLCanvasElement = this.light.of(sheet.canvas)): void {
-    const row = sheet.rows[anim] ?? 0
-    const count = sheet.frames[anim] ?? 1
-    const fw = sheet.frameWidth
-    const fh = sheet.frameHeight
-    const sx = (tick % count) * fw
-    const x = Math.round(cx - fw / 2)
-    if (!flip) {
-      ctx.drawImage(img, sx, row * fh, fw, fh, x, top, fw, fh)
-      return
-    }
-    ctx.save()
-    ctx.translate(x + fw, top)
-    ctx.scale(-1, 1)
-    ctx.drawImage(img, sx, row * fh, fw, fh, 0, 0, fw, fh)
-    ctx.restore()
-  }
-
   private drawAmbient(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const kind = w.ambient.kind
     const night = w.dayNight.phase === 'night'
@@ -1506,17 +1508,9 @@ export class Renderer {
 }
 
 /** ¿Este especialista trabaja en el evento? (animación de trabajo) */
-function works(id: SpecialistId, e: TrailEvent): boolean {
-  switch (e.kind) {
-    case 'track':
-      return id === 'tracker'
-    case 'nest':
-      return id === 'tracker' || id === 'vet'
-    case 'fossil':
-      return id === 'paleontologist'
-    default:
-      return id !== 'paleontologist'
-  }
+/** Px que baja la cabeza (y la linterna) en cada postura. */
+function lampDrop(move: Move): number {
+  return move === 'brush' || move === 'inspect' ? 15 : move === 'snap' || move === 'work' ? 6 : move === 'dig' || move === 'shovel' ? 3 : move === 'brace' ? 9 : 0
 }
 
 function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, ratio: number, color: string): void {

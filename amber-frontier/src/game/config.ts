@@ -1314,6 +1314,37 @@ export const FIELD_STATIONS = {
   warnPad: 22,
 } as const
 
+/**
+ * El equipo suelto por la escena (`CrewStage`): velocidades reales a escala (35 px = 1 m), en px/s. Solo es puesta en
+ * escena: no cambia el ritmo de trabajo ni el aguante.
+ */
+export const CREW_STAGE = {
+  walk: 58,
+  carry: 46,
+  run: 112,
+  /** Se echa a trotar si le queda más de `far` px o si el suelo pasa más deprisa que `hurry`. */
+  far: 150,
+  hurry: 80,
+  runOn: 88,
+  runOff: 76,
+  accel: 300,
+  brake: 170,
+  /** Fondo de la escena: px que suben o bajan los pies, y por dónde se cruza por detrás o por delante de algo. */
+  back: -7,
+  front: 4,
+  depthSpeed: 16,
+  /** s que tarda cada uno en dejar lo que hacía al cambiar de sitio. */
+  lag: 1.1,
+  /** Distancia mínima entre dos personas: en planos distintos y en el mismo (px). */
+  apart: 24,
+  apartNear: 34,
+  /** Sitio de carga del vehículo, desde su punto de referencia (px). */
+  truck: -118,
+  /** Paso atrás o adelante en guardia y cada cuánto se da (s). */
+  guardStep: 9,
+  guardEvery: [2.2, 5] as readonly [number, number],
+} as const
+
 /** Qué se excava en cada isla (el arte de cada uno está en `FossilSiteArt`). */
 export type FossilSiteKind = 'sediment' | 'amber' | 'reef' | 'tar' | 'ice' | 'basalt'
 /** Qué peligro del entorno desgasta al equipo y atrapa a los animales. */

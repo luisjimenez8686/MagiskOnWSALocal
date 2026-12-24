@@ -423,7 +423,7 @@ export function isBiomeUnlocked(s: ExpeditionState, biome: PlayableBiomeId, star
 /** Distancia (px) entre el dinosaurio en combate y los siguientes de la cola. */
 export const QUEUE_GAP = 70
 /** Distancia (centro a centro) a la que se detiene un dinosaurio frente al líder, por tamaño. */
-const STOP_GAP: Readonly<Record<BodySize, number>> = { small: 58, medium: 76, large: 98, huge: 114 }
+export const STOP_GAP: Readonly<Record<BodySize, number>> = { small: 58, medium: 76, large: 98, huge: 114 }
 const MAX_QUEUE = 4
 const SIZE_ORDER: readonly BodySize[] = ['small', 'medium', 'large', 'huge']
 
@@ -1419,6 +1419,16 @@ export class ExpeditionSystem {
     this.event.fever = false
     this.hasEvent = false
     this.walking = true
+  }
+
+  /** x a la que se queda (o se quedará) el objetivo en curso. */
+  get stopX(): number {
+    return this.stopXOf(this.event)
+  }
+
+  /** x del siguiente de la cola cuando el actual esté en su sitio (−1 si no hay más). */
+  get nextX(): number {
+    return this.waitingCount > 0 ? this.slotX(1) : -1
   }
 
   /** Puesto fijo k (k ≥ 1) de la cola de espera. */

@@ -1,10 +1,12 @@
 import { shownGear, type Cosmetic } from '../../game/progression/Wardrobe'
 import { SPECIALIST_IDS, type SpecialistId, type SpecialistState } from '../../game/SpecialistSystem'
-import type { BakedSheet } from '../sprites/sheet'
 import type { Kit } from './kits'
-import { specialistSheet } from './sheets'
+import type { Move } from './moves'
+import { moveStrip, type MoveStrip } from './sheets'
 
-/** Último aspecto visto por especialista: si no cambia, se devuelve la hoja sin construir claves. */
+type Strips = Partial<Record<Move, MoveStrip>>
+
+/** Último aspecto visto por especialista: si no cambia, se devuelve la tira sin construir claves. */
 interface Slot {
   gear: number
   outfit: number
@@ -12,21 +14,23 @@ interface Slot {
   palette: number
   hat: boolean
   kit: Kit | null
-  sheet: BakedSheet | null
+  strips: Strips | null
+  last: MoveStrip | null
 }
 
 /**
- * Caché LRU de hojas de especialista por equipo, guardarropa y ropa de bioma. En el frame normal solo compara números
- * (0 asignaciones). Al cambiar de ropa se hornea como mucho una hoja por frame: los demás esperan con la que llevaban.
+ * Animaciones de los especialistas por equipo, guardarropa y ropa de bioma. Cada una se hornea la primera vez que se
+ * usa, como mucho una por frame: mientras le toca, sigue la que llevaba. En el frame normal solo compara números
+ * (0 asignaciones). Se conservan los `max` aspectos vistos más recientemente.
  */
 export class SpecialistSheets {
-  private readonly lru = new Map<string, BakedSheet>()
+  private readonly looks = new Map<string, Strips>()
   private readonly slots: Record<SpecialistId, Slot>
   private baked = false
 
-  constructor(private readonly max = 18) {
+  constructor(private readonly max = 12) {
     const s = {} as Record<SpecialistId, Slot>
-    for (const id of SPECIALIST_IDS) s[id] = { gear: -1, outfit: -1, gadget: -1, palette: -1, hat: false, kit: null, sheet: null }
+    for (const id of SPECIALIST_IDS) s[id] = { gear: -1, outfit: -1, gadget: -1, palette: -1, hat: false, kit: null, strips: null, last: null }
     this.slots = s
   }
 
@@ -35,30 +39,33 @@ export class SpecialistSheets {
     this.baked = false
   }
 
-  sheetFor(id: SpecialistId, m: SpecialistState, c: Cosmetic, kit: Kit | null): BakedSheet {
+  /** Tira de `move`, o la última dibujada si aún no le ha tocado hornearse (mirar siempre `move` del resultado). */
+  strip(id: SpecialistId, m: SpecialistState, c: Cosmetic, kit: Kit | null, move: Move): MoveStrip {
     const slot = this.slots[id]
     const g = shownGear(m.gear, c)
-    if (slot.sheet && slot.gear === g.gear && slot.outfit === g.outfit && slot.gadget === g.gadget && slot.palette === c.palette && slot.hat === c.hideHat && slot.kit === kit) return slot.sheet
-    const key = `${id}|${g.gear}|${g.outfit}|${g.gadget}|${c.palette}|${c.hideHat ? 1 : 0}|${kit ?? ''}`
-    let sheet = this.lru.get(key)
-    if (sheet) this.lru.delete(key)
-    else {
-      if (this.baked && slot.sheet) return slot.sheet
-      this.baked = true
-      sheet = specialistSheet(id, { gear: g.gear, outfit: g.outfit, gadget: g.gadget, palette: c.palette, hideHat: c.hideHat }, kit)
-      if (this.lru.size >= this.max) {
-        const oldest = this.lru.keys().next()
-        if (!oldest.done) this.lru.delete(oldest.value)
+    if (!slot.strips || slot.gear !== g.gear || slot.outfit !== g.outfit || slot.gadget !== g.gadget || slot.palette !== c.palette || slot.hat !== c.hideHat || slot.kit !== kit) {
+      const key = `${id}|${g.gear}|${g.outfit}|${g.gadget}|${c.palette}|${c.hideHat ? 1 : 0}|${kit ?? ''}`
+      const strips = this.looks.get(key) ?? {}
+      this.looks.delete(key)
+      if (this.looks.size >= this.max) {
+        const oldest = this.looks.keys().next()
+        if (!oldest.done) this.looks.delete(oldest.value)
       }
+      this.looks.set(key, strips)
+      slot.gear = g.gear
+      slot.outfit = g.outfit
+      slot.gadget = g.gadget
+      slot.palette = c.palette
+      slot.hat = c.hideHat
+      slot.kit = kit
+      slot.strips = strips
     }
-    this.lru.set(key, sheet)
-    slot.gear = g.gear
-    slot.outfit = g.outfit
-    slot.gadget = g.gadget
-    slot.palette = c.palette
-    slot.hat = c.hideHat
-    slot.kit = kit
-    slot.sheet = sheet
-    return sheet
+    const ready = slot.strips[move]
+    if (ready) return (slot.last = ready)
+    if (this.baked && slot.last) return slot.last
+    this.baked = true
+    const made = moveStrip(id, { gear: g.gear, outfit: g.outfit, gadget: g.gadget, palette: c.palette, hideHat: c.hideHat }, kit, move)
+    slot.strips[move] = made
+    return (slot.last = made)
   }
 }

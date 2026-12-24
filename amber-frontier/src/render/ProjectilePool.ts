@@ -15,6 +15,8 @@ const HIT_AT = 0.72
 export class ProjectilePool {
   private readonly art = new ShotArt()
   private calm = false
+  /** Quien trabaja está con otra cosa entre manos: solo se ve lo que ocurre en el objetivo. */
+  private away = false
 
   /**
    * `shots` son los del escuadrón que actúa: el de la expedición o, con `drop` ≠ null, el que atiende la emergencia
@@ -34,9 +36,22 @@ export class ProjectilePool {
       // (L4·12) Los pulsos de la torreta salen de su bocina.
       const turret = s.kind === 'turret_pulse'
       const at = turret || slot < 0 ? 0 : slot
-      const x0 = (park ? w.emergencyX(at) : w.specialistX(at)) + (turret ? TURRET.ahead + 14 : MUZZLE[id][0])
-      const y0 = GROUND_Y + (drop ?? 0) + (turret ? -27 : MUZZLE[id][1])
-      this.drawShot(ctx, s, x0, y0, Math.max(x0 + 8, s.to - 18 + dx), targetY + dy, w.time)
+      if (turret) {
+        const tx = (park ? w.emergencyX(0) : w.specialistX(0)) + TURRET.ahead + 14
+        this.drawShot(ctx, s, tx, GROUND_Y + (drop ?? 0) - 27, Math.max(tx + 8, s.to - 18 + dx), targetY + dy, w.time)
+        continue
+      }
+      if (park) {
+        const px = w.emergencyX(at) + MUZZLE[id][0]
+        this.drawShot(ctx, s, px, GROUND_Y + (drop ?? 0) + MUZZLE[id][1], Math.max(px + 8, s.to - 18 + dx), targetY + dy, w.time)
+        continue
+      }
+      // Cada disparo sale de donde está quien lo hace, mire hacia donde mire.
+      const m = w.cast.of(id)
+      const x0 = m.x + m.face * MUZZLE[id][0]
+      const goal = s.to + dx
+      this.away = m.move !== 'work' && m.move !== 'snap' && m.move !== 'aim'
+      this.drawShot(ctx, s, x0, GROUND_Y + m.z + MUZZLE[id][1] + (m.move === 'snap' ? 9 : 0), m.x <= goal ? Math.max(x0 + 8, goal - 18) : Math.min(x0 - 8, goal + 18), targetY + dy, w.time)
     }
   }
 
@@ -58,6 +73,7 @@ export class ProjectilePool {
       case 'camera_flash':
         if (this.calm) {
           // Obturador: el flash salta en la cámara y al animal solo le llega un brillo.
+          if (this.away) return
           this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * img.n)), x0, y0, Math.max(0, 0.95 - t))
           if (t < 0.3) this.centre(ctx, img, 1, x1, y1, 0.3 - t)
           return
@@ -71,7 +87,7 @@ export class ProjectilePool {
         return
       case 'scanner_beam': {
         const sweep = Math.sin(t * Math.PI * 2) * 12
-        this.beam(ctx, 'scan', spin, x0, y0, x1, y1 + sweep, Math.max(0, 1 - t) * (this.calm ? 0.55 : 1))
+        if (!(this.calm && this.away)) this.beam(ctx, 'scan', spin, x0, y0, x1, y1 + sweep, Math.max(0, 1 - t) * (this.calm ? 0.55 : 1))
         this.centre(ctx, img, spin % img.n, x1, y1 + sweep, this.calm ? 0.5 * (1 - t) : 1)
         if (this.calm) return
         break
@@ -121,14 +137,15 @@ export class ProjectilePool {
   /** Haz continuo: el tramo se repite en columnas estrechas que siguen la pendiente. */
   private beam(ctx: CanvasRenderingContext2D, id: BeamId, frame: number, x0: number, y0: number, x1: number, y1: number, a: number): void {
     const s = this.art.beam(id)
-    const len = Math.round(x1 - x0)
+    const dir = x1 < x0 ? -1 : 1
+    const len = Math.round(Math.abs(x1 - x0))
     if (len <= 0 || a <= 0) return
     const step = 4
     const row = (frame % s.n) * s.w
     ctx.globalAlpha = a
     for (let i = 0; i < len; i += step) {
       const wd = Math.min(step, len - i)
-      ctx.drawImage(s.img, row + (i % s.w), 0, wd, s.h, Math.round(x0) + i, Math.round(y0 + ((y1 - y0) * i) / len - s.h / 2), wd, s.h)
+      ctx.drawImage(s.img, row + (i % s.w), 0, wd, s.h, Math.round(x0) + (dir > 0 ? i : -i - wd), Math.round(y0 + ((y1 - y0) * i) / len - s.h / 2), wd, s.h)
     }
     ctx.globalAlpha = 1
   }

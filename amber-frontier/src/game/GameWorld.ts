@@ -14,14 +14,15 @@ import {
 } from './crew/FieldCrew'
 import { NIGHT_FX, TRAVERSE, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
-import { ENGINEER, FIELD_PROPS, PETS, VEHICLE_GAP } from './config'
+import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, VEHICLE_GAP } from './config'
+import { crewScene, CrewStage } from './world/CrewStage'
 import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type ApexMechanic, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
 import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, NEXT, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
-import { telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers } from './ExpeditionSystem'
+import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers } from './ExpeditionSystem'
 import { formatNumber } from './format'
 import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
 import { CameraShake } from './graphics/CameraShake'
@@ -218,6 +219,10 @@ export class GameWorld {
   readonly dayNight: DayNightSystem
   readonly particles: ParticleSystem
   readonly ambient: AmbientParticles
+  /** El equipo repartido por la escena: dónde está cada uno, hacia dónde mira y qué hace (solo presentación). */
+  readonly cast = new CrewStage()
+  private readonly crewScene = crewScene()
+  private crewBiome: BiomeId | null = null
   readonly shake: CameraShake
   readonly floats = new FloatingTextPool()
   readonly toasts = new ToastQueue()
@@ -410,6 +415,37 @@ export class GameWorld {
     this.park.resize(this.width)
     this.safari.resize(this.width)
     this.ambient.resize(this.width)
+  }
+
+  /** Mueve a cada especialista por la escena según lo que pasa. Fuera de la vista no se calcula: al volver, en su sitio. */
+  private stepCrew(dt: number, scroll: number): void {
+    if (this.mode !== 'expedition' || this.hidden) {
+      this.crewBiome = null
+      return
+    }
+    const ex = this.expedition
+    const e = ex.event
+    const s = this.crewScene
+    const met = ex.hasEvent && e.kind === 'encounter' && !e.fever
+    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : !met ? 'trail' : e.station === 'containment' ? 'guard' : e.station === 'apex_milestone' ? 'rescue' : e.station
+    s.scroll = scroll
+    s.front = ex.teamFrontX
+    s.spacing = this.teamSpacing
+    s.cx = met ? ex.stopX : ex.teamFrontX + FIELD_STATIONS.digGap
+    s.half = !met ? 40 : e.site ? (e.boss ? FIELD_STATIONS.colossalBox.w : FIELD_STATIONS.digBox.w) / 2 : STOP_GAP[SPECIES[e.species].size] * (e.boss ? 0.86 : 0.72)
+    s.coming = met && !e.active
+    s.next = met ? ex.nextX : -1
+    s.far = met && ex.waitingCount > 0 ? ex.waitingX(ex.waitingCount) + 72 : ex.teamFrontX + (this.width - ex.teamFrontX) * 0.45
+    s.truck = this.vehicleX + CREW_STAGE.truck
+    s.width = this.width
+    s.warn = met && e.active && e.charge >= 0 && telegraphs(e)
+    s.won = met && e.subdue >= 0
+    s.wet = ex.biome === 'coral_lagoon'
+    if (this.crewBiome !== ex.biome) {
+      this.crewBiome = ex.biome
+      this.cast.place(s, this.formation())
+    }
+    this.cast.update(dt, s, this.formation())
   }
 
   /** Orden de la fila (líder primero). Lista reutilizada. */
@@ -778,6 +814,7 @@ export class GameWorld {
       this.floats.scroll(scrolled)
     }
     if (!wasWalking && this.expedition.walking && this.mode === 'expedition') this.events.push({ type: 'track' })
+    this.stepCrew(dt, Math.max(0, scrolled))
 
     const ps = this.parkStep
     ps.vetPower = this.powers.vet
@@ -1421,7 +1458,7 @@ export class GameWorld {
           const field = this.expedition.event.station !== 'containment'
           const name = t(field ? `field.ult.${o.id}.name` : `ult.${o.id}.name`)
           if (!o.auto) this.toasts.push(name, t(field ? `field.ult.${o.id}.text` : `ult.${o.id}.text`), SPECIALIST_COLOR[o.id], 3)
-          else if (show) this.floats.spawn(name, this.specialistX(0), GROUND_Y - 98, SPECIALIST_COLOR[o.id])
+          else if (show) this.floats.spawn(name, Math.round(this.cast.of(o.id).x), GROUND_Y - 98, SPECIALIST_COLOR[o.id])
           if (show) {
             this.particles.goldenAura(o.x, GROUND_Y - 30, 30, 16)
             this.shake.shake('light')
@@ -4741,11 +4778,6 @@ export class GameWorld {
         h.y = GROUND_Y - CLUES.hitH + 4
         if (pointInRect(x, y, h, 2)) return c
       }
-      h.width = TEAM_LAYOUT.hitWidth
-      h.height = TEAM_LAYOUT.hitHeight
-      h.x = this.specialistX(0) - h.width / 2
-      h.y = GROUND_Y - h.height
-      if (pointInRect(x, y, h, 2)) return 'leader'
       const e = this.expedition.event
       // (L4·5) La cría, delante de los demás: es pequeña y tiene prisa.
       const c = this.expedition.calf
@@ -4768,6 +4800,13 @@ export class GameWorld {
         h.y = (met && !e.site ? this.eventCenterY(e.species) : GROUND_Y - box.h / 2) - box.h / 2 - warn
         if (pointInRect(x, y, h, 2)) return 'event'
       }
+      // El líder anda por la escena: si está delante del objetivo, manda el objetivo.
+      const lead = this.cast.of(this.formation()[0] ?? 'tracker')
+      h.width = TEAM_LAYOUT.hitWidth
+      h.height = TEAM_LAYOUT.hitHeight
+      h.x = lead.x - h.width / 2
+      h.y = GROUND_Y + lead.z - h.height
+      if (pointInRect(x, y, h, 2)) return 'leader'
       // (L4·9) Dinosaurios en espera: se pueden marcar como objetivo prioritario.
       for (let k = this.expedition.waitingCount; k >= 1; k--) {
         const id = this.expedition.queue[this.expedition.state.eventsDone + k]

@@ -33,7 +33,8 @@ import { fill, oval } from './sprites/hdDraw'
 import { dinoEggColor } from './sprites/HdDinosaurs'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import { SOLE } from './people/Figure'
-import { strideFrame } from './people/moves'
+import { moveFrame } from './people/moves'
+import { drawStrip, type MoveStrip } from './people/sheets'
 import type { SpecialistSheets } from './people/SpecialistSheets'
 import { SceneLight } from './SceneLight'
 
@@ -568,7 +569,7 @@ export class SafariRenderer {
     ctx.clip()
     for (let i = s.members.length - 1; i >= 0; i--) {
       const m = s.members[i]
-      if (m?.inRover) this.doll(ctx, dolls.sheetFor(m.id, w.team.member(m.id), w.wardrobe[m.id], null), 'ride', Math.floor(w.time * 1.2 + i * 1.7), left + (SEATS[SEATS.length - 1 - i] ?? 36) + 2, door + 28 - SOLE, false)
+      if (m?.inRover) this.doll(ctx, dolls.strip(m.id, w.team.member(m.id), w.wardrobe[m.id], null, 'ride'), w.time + i * 1.4, 0, left + (SEATS[SEATS.length - 1 - i] ?? 36) + 2, door + 28 - SOLE, false)
     }
     ctx.restore()
     if (sub) {
@@ -615,7 +616,7 @@ export class SafariRenderer {
       const anim = m.walking ? 'walk' : m.working ? 'work' : 'idle'
       const wet = this.aquaticAt(s, m.x)
       if (!wet) oval(ctx, x, FEET, 11, 2, '#00000038')
-      this.doll(ctx, dolls.sheetFor(m.id, w.team.member(m.id), w.wardrobe[m.id], wet ? 'dive' : null), anim, anim === 'walk' ? strideFrame(m.x * m.dir) : Math.floor(w.time * (anim === 'work' ? 6 : 3) + i * 3), x, FEET - SOLE, m.dir === -1)
+      this.doll(ctx, dolls.strip(m.id, w.team.member(m.id), w.wardrobe[m.id], wet ? 'dive' : null, anim), w.time + i, m.x * m.dir, x, FEET - SOLE, m.dir === -1)
       if (wet) {
         // Burbujas del regulador.
         const hy = FEET - 57
@@ -670,22 +671,8 @@ export class SafariRenderer {
     FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), (tick % count) * sheet.frameWidth, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, flip)
   }
 
-  private doll(ctx: CanvasRenderingContext2D, sheet: BakedSheet, anim: string, tick: number, cx: number, top: number, flip: boolean): void {
-    const row = sheet.rows[anim] ?? 0
-    const count = sheet.frames[anim] ?? 1
-    const fw = sheet.frameWidth
-    const fh = sheet.frameHeight
-    const sx = (tick % count) * fw
-    const x = Math.round(cx - fw / 2)
-    if (!flip) {
-      ctx.drawImage(this.light.of(sheet.canvas), sx, row * fh, fw, fh, x, top, fw, fh)
-      return
-    }
-    ctx.save()
-    ctx.translate(x + fw, top)
-    ctx.scale(-1, 1)
-    ctx.drawImage(this.light.of(sheet.canvas), sx, row * fh, fw, fh, 0, 0, fw, fh)
-    ctx.restore()
+  private doll(ctx: CanvasRenderingContext2D, s: MoveStrip, clock: number, walked: number, cx: number, top: number, flip: boolean): void {
+    drawStrip(ctx, this.light.of(s.canvas), moveFrame(s.move, clock, 1, walked), Math.round(cx), top, flip)
   }
 }
 

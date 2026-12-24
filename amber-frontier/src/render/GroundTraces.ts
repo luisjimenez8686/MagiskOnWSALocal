@@ -1,5 +1,6 @@
 import { GROUND_Y } from '../game/config'
 import { SPECIALIST_IDS } from '../game/SpecialistSystem'
+import type { CrewMember } from '../game/world/CrewStage'
 import type { TerrainSpot } from '../game/world/TerrainSystem'
 
 /**
@@ -44,12 +45,7 @@ export class GroundTraces {
     this.born.fill(-1e9)
     this.rborn.fill(-1e9)
     this.treads = Math.floor(distance / TREAD)
-    for (let i = 0; i < MAX_SLOTS; i++) this.steps[i] = this.strideOf(distance, i)
-  }
-
-  /** Cada persona lleva el paso cambiado: no pisan todas a la vez. */
-  private strideOf(distance: number, slot: number): number {
-    return Math.floor((distance + slot * 5) / STRIDE)
+    this.steps.fill(-1)
   }
 
   private print(worldX: number, y: number, tyre: 0 | 1, time: number): void {
@@ -68,10 +64,10 @@ export class GroundTraces {
   }
 
   /**
-   * Avanza con la marcha. `footX(i)`: x en pantalla de cada persona; `wheelX`: rueda trasera (NaN sin vehículo).
+   * Avanza con la marcha. `crew`: dónde está y cuánto ha andado cada persona; `wheelX`: rueda trasera (NaN sin vehículo).
    * Un cambio de bioma o un salto de distancia borra el rastro.
    */
-  step(distance: number, time: number, ground: TraceGround, slots: number, footX: (i: number) => number, wheelX: number, spots: readonly TerrainSpot[]): void {
+  step(distance: number, time: number, ground: TraceGround, crew: readonly CrewMember[], wheelX: number, spots: readonly TerrainSpot[]): void {
     const moved = distance - this.lastDistance
     if (ground !== this.ground || this.lastDistance < 0 || moved < 0 || moved > 60) {
       this.ground = ground
@@ -80,19 +76,23 @@ export class GroundTraces {
       return
     }
     this.lastDistance = distance
-    if (moved === 0) return
-    const n = Math.min(slots, MAX_SLOTS)
-    for (let i = 0; i < n; i++) {
-      const k = this.strideOf(distance, i)
+    // Se camina también con el suelo quieto: cada uno deja huella según lo que anda.
+    for (let i = 0; i < crew.length && i < MAX_SLOTS; i++) {
+      const m = crew[i]
+      if (!m) continue
+      const k = Math.floor((m.walked + i * 5) / STRIDE)
       if (k === this.steps[i]) continue
+      const first = this.steps[i] === -1
       this.steps[i] = k
-      const x = footX(i) + (k % 2 === 0 ? 3 : -2)
+      if (first) continue
+      const x = m.x + (k % 2 === 0 ? 3 : -2)
       if (ground !== 'none') {
         const cell = Math.round((distance + x) / STRIDE)
-        this.print(cell * STRIDE, cell % 2 === 0 ? 4 : 1, 0, time)
+        this.print(cell * STRIDE, Math.max(0, Math.round(m.z) + (cell % 2 === 0 ? 3 : 1)), 0, time)
       }
       this.splash(x, distance, time, spots)
     }
+    if (moved === 0) return
     const tr = Math.floor(distance / TREAD)
     if (tr !== this.treads) {
       this.treads = tr
