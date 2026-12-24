@@ -1,8 +1,9 @@
 import { t, type TranslationKey } from '../i18n'
-import { BARTER, BUDGET, CLINIC, GRANTS, INSPECTION, NURSERY, PRESENCE, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY } from './config'
+import { BARTER, BUDGET, CLINIC, CONTAINMENT_EMERGENCY, GRANTS, INSPECTION, NURSERY, PRESENCE, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY } from './config'
 import { INSPECT_RANKS, InspectionSystem, newInspectionState } from './park/Inspection'
 import { surveyFamily } from './park/Survey'
 import type { SafariStop } from './park/SafariSystem'
+import { ContainmentEmergencySystem, type DrillBlock, type EmergencyOutcome, type EmergencyStep } from './ContainmentEmergencySystem'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
 import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, FIELD_STATIONS, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS } from './config'
 import { CommentFeed, FESTIVAL_OF_SEASON, isHarshWeather, Monorail, panoramaSubject, stallCost, weatherWelfarePenalty, workshopCost, type CommentContext, type FestivalId, type StallId, type WorkshopId } from './park/Sanctuary'
@@ -186,6 +187,8 @@ export class GameWorld {
   readonly team: SpecialistSystem
   readonly expedition: ExpeditionSystem
   readonly park: ParkSystem
+  /** Fugas del Parque: la única contención con el motor de combate fuera de la Arena. */
+  readonly emergency: ContainmentEmergencySystem
   readonly incubator: IncubatorSystem
   readonly album: AlbumSystem
   readonly streak: StreakSystem
@@ -312,6 +315,10 @@ export class GameWorld {
   abyss = false
   /** (L2·7) Estación del parque (mes real). */
   season: (typeof SEASON_BY_MONTH)[number] = 'summer'
+  private readonly emergencyStep: EmergencyStep
+  /** Una emergencia llevó sola al Parque (o cambió el Safari por la vista clásica): al acabar se deja como estaba. */
+  private emergencyParked = false
+  private emergencySafari = false
   /** (F6·48) El descanso del Pomodoro llevó al Parque: al acabar se vuelve a la expedición. */
   private breakParked = false
   private secondTimer = 0
@@ -339,6 +346,11 @@ export class GameWorld {
     this.expedition = new ExpeditionSystem(newExpeditionState(), this.rng)
     this.park = new ParkSystem(newParkState(), this.rng)
     this.park.genome = this.genome
+    this.emergency = new ContainmentEmergencySystem(this.rng)
+    this.emergencyStep = {
+      stats: this.expedition.squad.stats, level: 1, biome: this.expedition.biome, stances: this.expedition.state.stances, leader: this.team.leader,
+      autoUltimate: true, storm: false, blocked: false,
+    }
     this.expedition.undiscovered = (id) => !this.album.state.entries[id].seen
     this.expedition.wanted = () => this.nearestSpecies()
     // (L4·54) Aplomo: el equipo ya conoce a la familia de ese Jefe Apex.
@@ -768,6 +780,10 @@ export class GameWorld {
     ps.night = this.dayNight.phase === 'night'
     ps.open = this.mode === 'park' && !this.hidden && this.settings.parkView === 'classic'
     this.handlePark(this.park.update(dt, ps, this.fundsBuf))
+    const es = this.emergencyContext()
+    // En una reunión (o con el Diorama Pacífico) no queda ninguna a medias: la cierran los drones.
+    if (this.emergency.active && isCalm(this.settings)) this.handleEmergency(this.emergency.standDown())
+    this.handleEmergency(this.emergency.update(dt, this.park, es))
     this.placeWishes()
     // (L4·65) Los inspectores solo cuentan el tiempo con la ventana a la vista.
     if (this.inspection.active && !this.hidden) this.endInspection(this.inspection.update(dt, this.park))
@@ -800,7 +816,7 @@ export class GameWorld {
 
     if (this.weather.enabled !== this.settings.weatherEnabled) this.weather.enabled = this.settings.weatherEnabled
     // (L2·40) Diorama Pacífico: sin incidentes nuevos ni avisos.
-    this.park.quiet = isCalm(this.settings)
+    this.park.quiet = isCalm(this.settings) || this.emergency.active
     this.toasts.muted = isCalm(this.settings)
     this.park.touring = this.settings.parkTour
     if (this.weather.update(dt, this.weatherOptions(), this.eclipseChance)) this.onWeatherChange()
@@ -963,7 +979,7 @@ export class GameWorld {
     // (21) Vocalizaciones del Parque: un dinosaurio que ruge o se exhibe puede llamar.
     if (!this.hidden && this.mode === 'park' && this.rng() < ETHOLOGY.vocalChance) {
       for (const wk of this.park.walkers) {
-        if (wk.pose !== 'roar' && wk.act !== 'display' && wk.act !== 'stretch') continue
+        if (wk.out || (wk.pose !== 'roar' && wk.act !== 'display' && wk.act !== 'stretch')) continue
         this.events.push({ type: 'vocal', family: vocalFamily(wk.species) })
         break
       }
@@ -1882,6 +1898,196 @@ export class GameWorld {
         this.events.push({ type: 'incidentResolved' })
       }
     }
+  }
+
+  // ---------------------------------------------------------------- emergencias de contención
+
+  /** Lo que necesita la emergencia de este paso (objeto reutilizado). */
+  private emergencyContext(): EmergencyStep {
+    const c = this.emergencyStep
+    c.stats = this.expedition.squad.stats
+    c.level = this.expedition.level
+    c.biome = this.expedition.biome
+    c.stances = this.expedition.state.stances
+    c.leader = this.team.leader
+    c.autoUltimate = this.expedition.state.autoUltimate
+    c.storm = this.weather.enabled && this.weather.kind === 'storm'
+    c.blocked = this.hidden || isCalm(this.settings) || this.expedition.raid !== null
+    return c
+  }
+
+  /** ¿Se está viendo la contención en la franja? */
+  get emergencyShown(): boolean {
+    return this.emergency.active && this.mode === 'park' && this.settings.parkView === 'classic' && !this.hidden
+  }
+
+  /** Alto del centro del animal fugado, en la franja. */
+  get fugitiveY(): number {
+    return this.eventCenterY(this.emergency.foe.species)
+  }
+
+  /** x en pantalla del especialista que ocupa la posición `slot` en la contención. */
+  emergencyX(slot: number): number {
+    return Math.round(this.parkX(this.emergency.teamX)) - slot * CONTAINMENT_EMERGENCY.stage.spacing
+  }
+
+  private handleEmergency(list: readonly EmergencyOutcome[]): void {
+    if (list.length === 0) return
+    const foe = this.emergency.foe
+    const show = this.emergencyShown
+    const x = Math.round(this.parkX(foe.x))
+    const y = this.fugitiveY
+    const team = this.emergencyX(0)
+    for (const o of list) {
+      switch (o.type) {
+        case 'alert':
+          this.toasts.push(t(o.drill ? 'toast.drill' : 'toast.escape'), t(o.drill ? 'toast.drillText' : 'toast.escapeText', { name: SPECIES[o.species].name }), o.drill ? '#fbbf24' : '#f87171', 6)
+          this.events.push({ type: 'emergency', stage: 'alert' })
+          this.events.push({ type: 'vocal', family: vocalFamily(o.species) })
+          if (o.drill || this.settings.autoFocusEmergency) this.goToEmergency(!o.drill)
+          break
+        case 'engage':
+          this.events.push({ type: 'emergency', stage: 'engage' })
+          break
+        case 'hit': {
+          if (!show || !(o.crit || o.onSquad || o.amount >= 10)) break
+          const jitter = (this.time * 53 % 20) - 10
+          if (o.onSquad) this.floats.spawn(formatNumber(o.amount), team, GROUND_Y - 66, '#fda4af', o.crit)
+          else this.floats.spawn(formatNumber(o.amount), x + jitter, y - 24 - (this.time * 37 % 14), o.effect > 0 ? '#86efac' : o.effect < 0 ? '#94a3b8' : o.crit ? '#fde047' : '#f8fafc', o.crit)
+          if (o.crit) this.shake.shake('light')
+          break
+        }
+        case 'miss':
+          if (show) this.floats.spawn(t('float.miss'), team, GROUND_Y - 80, '#94a3b8')
+          break
+        case 'charge':
+          this.events.push({ type: 'vocal', family: vocalFamily(foe.species) })
+          break
+        case 'landed':
+          if (show) this.shake.shake('medium')
+          break
+        case 'adrenaline':
+          if (show) {
+            this.floats.spawn(t('float.adrenalineShield'), x, y - 44, '#7dd3fc', true)
+            this.particles.puff(x, y, ['#7dd3fc', '#e0f2fe'], 10, 8)
+          }
+          this.events.push({ type: 'vocal', family: vocalFamily(foe.species) })
+          break
+        case 'deepSedation':
+          if (show) this.floats.spawn(t('float.deepSedation'), x, y - 44, '#a7f3d0', true)
+          break
+        case 'overload':
+          if (show) this.floats.spawn(t('float.overload', { n: formatNumber(o.amount) }), x, y - 44, '#67e8f9', true)
+          break
+        case 'heal':
+          if (show) this.floats.spawn(`+${o.amount}`, this.emergencyX(1), GROUND_Y - 70, '#86efac')
+          break
+        case 'ultimate':
+          if (show) {
+            this.floats.spawn(t(`ult.${o.id}.name`), team, GROUND_Y - 96, SPECIALIST_COLOR[o.id], true)
+            this.shake.shake('light')
+          }
+          this.events.push({ type: 'emergency', stage: 'ultimate' })
+          break
+        case 'backup':
+          this.toasts.push(t('toast.drones'), t('toast.dronesText'), '#7dd3fc', 5)
+          this.events.push({ type: 'emergency', stage: 'backup' })
+          break
+        case 'sedated':
+          if (show) {
+            this.floats.spawn(t('float.sedated'), x, y - 48, '#a7f3d0', true)
+            this.particles.goldenAura(x, GROUND_Y - 24, 26, 14)
+            this.shake.shake('light')
+          }
+          this.events.push({ type: 'emergency', stage: 'sedated' })
+          break
+        case 'resolved':
+          this.settleEmergency(o, x, show)
+          break
+      }
+    }
+  }
+
+  /** Vuelve a su recinto: se cobra (todo, o la recompensa base si acudieron los drones) y se repara el perímetro. */
+  private settleEmergency(o: Extract<EmergencyOutcome, { type: 'resolved' }>, x: number, show: boolean): void {
+    const C = CONTAINMENT_EMERGENCY
+    const base = C.funds.base * (1 + C.funds.perLevel * (this.park.state.level - 1)) + this.fundsPerMinute() * C.funds.minutes
+    const part = (o.won ? 1 : C.funds.backup) * (o.drill ? C.drill.rewards : 1)
+    const funds = Math.round(base * part * (o.manual ? 1 + C.manual.funds : 1))
+    this.earn(funds)
+    this.teamXp(Math.round((C.xp.base + C.xp.perLevel * this.emergency.level) * part))
+    const name = SPECIES[o.species].name
+    if (!o.drill) {
+      this.park.state.goodwill += o.won ? C.goodwill.contained : C.goodwill.backup
+      this.park.state.incidentsResolved++
+      this.contracts.add('incident')
+      this.daily('incident', 1)
+      if (o.won) this.park.reinforce(o.species)
+      if (o.manual) {
+        const dna = C.manual.dna[RARITIES.indexOf(SPECIES[o.species].rarity)] ?? 0
+        this.incubator.addDna(o.species, dna)
+        this.addGenome(o.species, dna)
+        this.contracts.add('dna', dna)
+        if (show) this.floats.spawn(t('float.dna', { n: dna }), x, GROUND_Y - 46, '#fbbf24')
+      }
+    }
+    const f = formatNumber(funds)
+    if (o.drill) this.toasts.push(t(o.won ? 'toast.drillWon' : 'toast.drillBackup'), t('toast.drillDone', { f, s: Math.round(o.seconds) }), '#fbbf24', 6)
+    else this.toasts.push(t(o.won ? 'toast.contained' : 'toast.containedBackup'), t(o.won ? 'toast.containedText' : 'toast.containedBackupText', { name, f }), '#86efac', 7)
+    if (show) {
+      this.floats.spawn(t('float.funds', { n: f }), x, GROUND_Y - 74, '#fde68a')
+      this.particles.coins(x, GROUND_Y - 24, 6)
+      this.particles.bond(x, GROUND_Y - 34)
+    }
+    this.events.push({ type: 'emergency', stage: 'resolved' })
+    this.events.push({ type: 'progressChanged' })
+    // Lo que la emergencia cambió sola vuelve a su sitio.
+    if (this.emergencySafari) this.settings.parkView = 'safari'
+    if (this.emergencyParked && this.mode === 'park') this.setMode('expedition')
+    this.emergencyParked = this.emergencySafari = false
+  }
+
+  /** Un clic en la alerta: al Parque, delante de la fuga. `auto`: lo hace el juego solo, y luego vuelve. */
+  goToEmergency(auto = false): boolean {
+    const id = this.emergency.escaped
+    if (id === null) return false
+    if (this.mode !== 'park') {
+      this.emergencyParked = auto
+      this.setMode('park')
+    } else if (!auto) this.emergencyParked = false
+    if (this.settings.parkView === 'safari') {
+      this.settings.parkView = 'classic'
+      this.emergencySafari = true
+    }
+    this.park.watch(this.emergency.foe.standX - CONTAINMENT_EMERGENCY.stage.gap)
+    return true
+  }
+
+  /** ¿Algo impide un Simulacro de Contención ahora? */
+  drillBlock(): DrillBlock | null {
+    return this.emergency.drillBlock(this.park, this.emergencyContext().blocked)
+  }
+
+  /** Simulacro de Contención pedido desde el Parque. */
+  startDrill(): boolean {
+    if (this.drillBlock() !== null) return false
+    this.handleEmergency(this.emergency.startDrill(this.park, this.emergencyContext()))
+    return this.emergency.active
+  }
+
+  /** Clic en el animal fugado: bloquea su golpe o apoya al equipo. */
+  private assistEmergency(): void {
+    if (!this.team.tryImpulse()) return
+    const e = this.emergency
+    const r = e.assist(this.emergencyContext())
+    this.handleEmergency(e.clicked)
+    const x = Math.round(this.parkX(e.foe.x))
+    if (r === 'parry') {
+      this.floats.spawn(t('float.parry'), x, this.fugitiveY - 44, '#fde047', true)
+      this.floats.spawn(t('float.adrenaline'), this.emergencyX(0), GROUND_Y - 104, '#fb7185', true)
+      this.particles.puff(x, this.fugitiveY, ['#fde047', '#fef3c7'], 10, 8)
+      this.shake.shake('light')
+    } else if (r === 'boost') this.particles.puff(x, GROUND_Y - 8, ['#a3e635', '#fef3c7'], 5, 4)
   }
 
   /** (Extra·5) Un animal ha recibido lo que pedía (a mano o del cuidador) o ha dado su regalo. */
@@ -4152,6 +4358,7 @@ export class GameWorld {
         this.expedition.calmEncounter()
         this.cleanse()
         this.handlePark(this.park.calmProtocol())
+        this.emergency.secure()
         break
       case 'burst':
         this.team.startBurst()
@@ -4165,10 +4372,12 @@ export class GameWorld {
         this.expedition.squad.perimeter = COMBAT.perimeterSeconds
         this.cleanse()
         this.handlePark(this.park.secureIncident())
+        this.emergency.secure()
         break
       case 'turret':
         // (L4·12) Torreta Bio-Sónica: 14 s de combate delante del equipo.
         this.expedition.squad.deployTurret(1)
+        if (this.emergency.phase === 'fight') this.emergency.squad.deployTurret(1)
         break
     }
     this.toasts.push(t(`ability.${ability}.name`), t(`ability.${ability}.text`), SPECIALIST_COLOR[id], 3)
@@ -4183,11 +4392,11 @@ export class GameWorld {
       const e = this.expedition.event
       const useful =
         id === 'vet'
-          ? this.park.incident !== null || (this.expedition.hasEvent && e.kind === 'encounter' && e.stress > EXPEDITION.stressSlowdownFrom)
+          ? this.park.incident !== null || this.emergency.phase === 'fight' || (this.expedition.hasEvent && e.kind === 'encounter' && e.stress > EXPEDITION.stressSlowdownFrom)
           : id === 'photographer'
             ? this.park.dinoCount > 0 || (e.kind === 'encounter' && e.active)
             // (L4·12) La torreta solo se despliega con un dinosaurio delante.
-            : id === 'engineer' ? this.expedition.hasEvent && e.kind === 'encounter' && e.active : true
+            : id === 'engineer' ? this.emergency.phase === 'fight' || (this.expedition.hasEvent && e.kind === 'encounter' && e.active) : true
       if (useful) this.useAbility(id)
     }
   }
@@ -4483,7 +4692,7 @@ export class GameWorld {
     return !this.resting && this.targetAt(x, y) !== null
   }
 
-  private targetAt(x: number, y: number): 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'drone' | 'tour' | ClueSpot | TerrainSpot | ParkWalker | null {
+  private targetAt(x: number, y: number): 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'fugitive' | 'drone' | 'tour' | ClueSpot | TerrainSpot | ParkWalker | null {
     const h = this.hit
     if (this.mode === 'expedition') {
       const we = this.worldEvents.event
@@ -4555,6 +4764,17 @@ export class GameWorld {
       }
       return null
     }
+    // El fugado, delante de todo: es lo que corre prisa.
+    if (this.emergencyShown && this.emergency.clickable) {
+      const foe = this.emergency.foe
+      const box = DINO_BOX[SPECIES[foe.species].size]
+      const warn = foe.charge >= 0 ? CONTAINMENT_EMERGENCY.stage.warnPad : 0
+      h.width = box.w + warn * 2
+      h.height = box.h + warn
+      h.x = this.parkX(foe.x) - h.width / 2
+      h.y = this.fugitiveY - box.h / 2 - warn
+      if (pointInRect(x, y, h, 4)) return 'fugitive'
+    }
     if (this.monorail.hit(x, y)) return 'tour'
     const inc = this.park.incident
     if (inc) {
@@ -4577,6 +4797,7 @@ export class GameWorld {
       }
     }
     for (const w of this.park.walkers) {
+      if (w.out) continue
       const box = DINO_BOX[SPECIES[w.species].size]
       h.width = box.w
       h.height = box.h
@@ -4662,6 +4883,11 @@ export class GameWorld {
       this.events.push({ type: 'click' })
       return true
     }
+    if (target === 'fugitive') {
+      this.assistEmergency()
+      this.events.push({ type: 'click' })
+      return true
+    }
     if (target === 'incident') {
       this.handlePark(this.park.clickIncident())
       this.shake.shake('light')
@@ -4720,6 +4946,7 @@ export class GameWorld {
       crew: this.crew,
       inspection: this.inspection.state,
       works: this.works,
+      containment: this.emergency.state,
       session: { ...this.session, funds: Math.floor(this.session.funds) },
     }
   }
@@ -4733,6 +4960,9 @@ export class GameWorld {
     this.team.state = g.team
     this.expedition.state = g.expedition
     this.expedition.reload()
+    this.emergency.cancel(this.park)
+    this.emergency.state = g.containment
+    this.emergencyParked = this.emergencySafari = false
     this.park.state = g.park
     this.park.incident = null
     this.park.markRosterDirty()

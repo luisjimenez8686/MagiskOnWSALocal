@@ -23,6 +23,8 @@ export type GameEvent =
   | { type: 'ability'; id: 'flare' | 'calmProtocol' | 'burst' | 'scan' | 'perimeter' | 'turret' }
   | { type: 'incident' }
   | { type: 'incidentResolved' }
+  /** Emergencia de contención del Parque. */
+  | { type: 'emergency'; stage: 'alert' | 'engage' | 'ultimate' | 'backup' | 'sedated' | 'resolved' }
   | { type: 'coin' }
   /** (L4·4) Evento en plena oleada (cartel en la franja). */
   | { type: 'waveEvent'; kind: WaveEventKind }

@@ -1,5 +1,5 @@
 import { newParkCombatBonuses, softenPark, type ParkCombatBonuses } from './combat/Combat'
-import { AMPHIBIAN, BREEDING, CARE, CLINIC, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, MORPHS, NICKNAME_MAX, NURSERY, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
+import { AMPHIBIAN, BREEDING, CARE, CLINIC, CONTAINMENT_EMERGENCY, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, MORPHS, NICKNAME_MAX, NURSERY, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
 import { REGION_IDS, SPECIAL_MORPHS, type GenomeSystem, type MorphId, type RegionId, type TraitId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, vocalFamily, type SpeciesId } from './speciesCatalog'
@@ -42,6 +42,8 @@ export interface EnclosureState {
   trust: number
   /** (L4·63) Vacuna preventiva: segundos que quedan sin incidentes en el recinto. */
   vaccine: number
+  /** Perímetro Reforzado tras una emergencia de contención: segundos que quedan de bienestar extra. */
+  reinforced: number
 }
 
 export { HABITAT_IDS, preferredHabitat, type HabitatId } from './park/Habitat'
@@ -148,6 +150,20 @@ export interface ParkWalker {
   wishT: number
   care: WishKind | 'none'
   careT: number
+  /** Se ha escapado: no está en su recinto hasta que el equipo lo devuelva. */
+  out: boolean
+}
+
+/** Aspecto de un individuo concreto, para seguirlo fuera de su recinto, y dónde estaba (px del parque). */
+export interface ParkLook {
+  rare: boolean
+  morph: MorphId
+  region: RegionId | null
+  stage: GrowthStage
+  female: boolean
+  patternSeed: number
+  x: number
+  homeX: number
 }
 
 /** Salpicadura de un salto en el Oceanario. */
@@ -218,7 +234,7 @@ export function newParkState(): ParkState {
 }
 
 function newEnclosure(rare: boolean, habitat: HabitatId): EnclosureState {
-  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: SPECIAL_MORPHS.map(() => 0), regions: REGION_IDS.map(() => 0), habitat, enrich: false, gen: 1, trust: 0, vaccine: 0 }
+  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: SPECIAL_MORPHS.map(() => 0), regions: REGION_IDS.map(() => 0), habitat, enrich: false, gen: 1, trust: 0, vaccine: 0, reinforced: 0 }
 }
 
 export function fenceUpgradeCost(fence: number): number {
@@ -284,6 +300,9 @@ export class ParkSystem {
   /** (L2·40) Diorama Pacífico: no se abren incidentes nuevos. */
   quiet = false
   incident: Incident | null = null
+  /** Emergencia de contención en curso: qué especie falta de su recinto y cuál de sus paseantes es. */
+  private awayId: SpeciesId | null = null
+  private awayIndex = 0
   width = 1280
   private readonly out: ParkOutcome[] = []
   /** La plantilla cambió (llegada, carga, ancho): reconstruir paseantes en el próximo paso. */
@@ -698,6 +717,7 @@ export class ParkSystem {
     // (6) Sin suministros, el bienestar objetivo baja (nunca mueren ni enferman).
     if (this.shortOf(id)) w -= SUPPLIES.shortagePenalty
     if (e.habitat === preferredHabitat(id)) w += HABITAT.welfareBonus
+    if (e.reinforced > 0) w += CONTAINMENT_EMERGENCY.reinforced.welfare
     w += this.welfareBonus
     w -= this.weatherPenalty
     return Math.max(5, Math.min(100, w))
@@ -874,6 +894,63 @@ export class ParkSystem {
     return this.out
   }
 
+  /** Se escapa uno de los adultos de esa especie: deja su sitio vacío y copia su aspecto en `look`. */
+  escapee(id: SpeciesId, look: ParkLook): void {
+    this.rebuildWalkers()
+    let adults = 0
+    for (const w of this.walkers) if (w.species === id && !w.baby) adults++
+    this.awayId = id
+    this.awayIndex = Math.floor(this.rng() * Math.max(1, adults))
+    look.rare = look.female = false
+    look.morph = 'normal'
+    look.region = null
+    look.stage = 'adult'
+    look.patternSeed = 0
+    look.x = look.homeX = this.zoneCenter(id)
+    const w = this.markAway()
+    if (!w) return
+    look.rare = w.rare
+    look.morph = w.morph
+    look.region = w.region
+    look.stage = w.stage
+    look.female = w.female
+    look.patternSeed = w.patternSeed
+    look.x = look.homeX = w.x
+    // Lo que pedía o estaba haciendo queda para otro momento.
+    w.wish = w.care = 'none'
+    w.act = 'none'
+    w.bubble = 'none'
+  }
+
+  /** El fugado vuelve a su recinto, por donde salió. */
+  comeHome(): void {
+    this.awayId = null
+    for (const w of this.walkers) w.out = false
+  }
+
+  /** Marca al paseante que está fuera (también tras rehacer la plantilla). */
+  private markAway(): ParkWalker | null {
+    if (this.awayId === null) return null
+    let i = 0
+    let last: ParkWalker | null = null
+    for (const w of this.walkers) {
+      if (w.species !== this.awayId || w.baby) continue
+      last = w
+      if (i++ === this.awayIndex) break
+    }
+    if (last) last.out = true
+    return last
+  }
+
+  /** Perímetro Reforzado: el recinto reparado queda mejor que antes durante un rato. */
+  reinforce(id: SpeciesId): void {
+    const e = this.state.enclosures[id]
+    if (!e) return
+    const c = CONTAINMENT_EMERGENCY.reinforced
+    if (e.reinforced <= 0) e.welfare = Math.min(100, e.welfare + c.welfare)
+    e.reinforced = c.seconds
+  }
+
   /** Clic del jugador sobre la alerta. */
   clickIncident(): readonly ParkOutcome[] {
     this.out.length = 0
@@ -994,8 +1071,9 @@ export class ParkSystem {
       const target = this.targetWelfare(id, step.vetPower)
       const drift = PARK.welfareDrift * dt
       e.welfare = e.welfare < target ? Math.min(target, e.welfare + drift) : Math.max(target, e.welfare - drift)
+      if (e.reinforced > 0) e.reinforced = Math.max(0, e.reinforced - dt)
       if (e.vaccine > 0) e.vaccine = Math.max(0, e.vaccine - dt)
-      else if (!this.incident && SPECIES[id].diet === 'carnivore' && e.welfare < PARK.incidentWelfare && this.rng() < PARK.incidentChancePerSecond * this.incidentRate * dt) {
+      else if (!this.incident && !this.quiet && SPECIES[id].diet === 'carnivore' && e.welfare < PARK.incidentWelfare && this.rng() < PARK.incidentChancePerSecond * this.incidentRate * dt) {
         this.openIncident('breach', id)
       }
       this.breed(id, e, dt)
@@ -1120,6 +1198,11 @@ export class ParkSystem {
   /** Lleva la cámara al recinto de una especie. */
   lookAt(id: SpeciesId, hold: number = PARK_CAM.focusHold): void {
     if (this.plotOf(id)) this.camera.go(this.zoneCenter(id) - this.width / 2, this.worldWidth, this.width, hold)
+  }
+
+  /** Lleva la cámara a un punto del parque y se queda ahí un buen rato. */
+  watch(x: number, hold: number = PARK_CAM.focusHold): void {
+    this.camera.go(x - this.width / 2, this.worldWidth, this.width, hold)
   }
 
   /** Siguiente parada del paseo: el próximo recinto o edificio, centrado en la vista. */
@@ -1302,9 +1385,11 @@ export class ParkSystem {
           wishT: same ? old.wishT : 0,
           care: 'none',
           careT: 0,
+          out: false,
         })
       }
     }
+    this.markAway()
   }
 
   /** (L4·62) Las recién nacidas de tierra, en la guardería: hasta dos por especie. */
@@ -1326,7 +1411,7 @@ export class ParkSystem {
           dir: old ? old.dir : n % 2 === 0 ? 1 : -1,
           pose: 'idle', timer: randRange(this.rng, 0.3, 2), minX: min, maxX: max, left: plot.left, right: plot.right, shoreX: -1,
           phase: old ? old.phase : this.rng() * Math.PI * 2, lane: 0, laneGoal: 0, perchX: 0, perchY: -1, aired: 0, settle: 0, goal: NaN, turn: 0,
-          wish: old ? old.wish : 'none', wishT: old ? old.wishT : 0, care: 'none', careT: 0,
+          wish: old ? old.wish : 'none', wishT: old ? old.wishT : 0, care: 'none', careT: 0, out: false,
         })
       }
     }
@@ -1569,8 +1654,8 @@ export class ParkSystem {
         this.sceneTimer[id] = left
         continue
       }
-      // (Extra·5) Mientras atienden a uno, su recinto espera para la siguiente escena.
-      if (this.tended(id)) {
+      // (Extra·5) Mientras atienden a uno (o falta uno), su recinto espera para la siguiente escena.
+      if (this.tended(id) || this.awayId === id) {
         this.sceneTimer[id] = CARE.holdScene
         continue
       }
@@ -1581,7 +1666,7 @@ export class ParkSystem {
     this.shakeAll = false
     if (this.state.nursery) this.nursery.update(dt)
     for (const w of this.walkers) {
-      if (!this.isLive(w)) continue
+      if (!this.isLive(w) || w.out) continue
       w.phase += dt
       w.timer -= dt
       if (w.bubbleT > 0) {
@@ -2122,6 +2207,8 @@ export function parsePark(v: unknown): ParkState {
       trust: num(e['trust'], 0, 0, CARE.levels[CARE.levels.length - 1] ?? 0),
       // L4·63: vacuna (las partidas anteriores empiezan sin ella).
       vaccine: num(e['vaccine'], 0, 0, CLINIC.vaccineSeconds),
+      // v9: Perímetro Reforzado (las partidas anteriores empiezan sin él).
+      reinforced: num(e['reinforced'], 0, 0, CONTAINMENT_EMERGENCY.reinforced.seconds),
     }
   }
   // v2: suministros, reputación y propinas.

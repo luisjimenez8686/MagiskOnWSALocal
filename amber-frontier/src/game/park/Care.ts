@@ -120,7 +120,7 @@ export class CareSystem {
     const list = this.pick
     list.length = 0
     for (const w of host.walkers) {
-      if (w.care !== 'none' || w.wish !== 'none' || w.act === 'sleep' || w.act === 'leap' || w.act === 'butt' || !host.inView(w.x, w.x, -40)) continue
+      if (w.out || w.care !== 'none' || w.wish !== 'none' || w.act === 'sleep' || w.act === 'leap' || w.act === 'butt' || !host.inView(w.x, w.x, -40)) continue
       if (host.walkers.some((o) => o.species === w.species && (o.wish !== 'none' || o.care !== 'none'))) continue
       list.push(w)
     }

@@ -61,6 +61,8 @@ export interface Settings {
   pomoPreset: PomoPreset
   /** (F6·48) Ir al Parque en los descansos del Pomodoro y volver al terminar. */
   autoParkBreak: boolean
+  /** Ir solo al Parque cuando hay una emergencia de contención (y volver al acabar). */
+  autoFocusEmergency: boolean
   /** (F6·49) Sacudidas de cámara (pisadas, impactos). */
   screenShake: boolean
   /** (L2·7) Estaciones sutiles en el parque según el mes real. */
@@ -169,6 +171,7 @@ export const DEFAULT_SETTINGS: Settings = {
   colorblind: false,
   pomoPreset: 'short',
   autoParkBreak: true,
+  autoFocusEmergency: false,
   screenShake: true,
   seasonalPark: true,
   parkTour: true,
@@ -238,6 +241,7 @@ export function parseSettings(raw: unknown): Settings {
     colorblind: bool(r['colorblind'], d.colorblind),
     pomoPreset: r['pomoPreset'] === 'long' || r['pomoPreset'] === 'micro' ? r['pomoPreset'] : 'short',
     autoParkBreak: bool(r['autoParkBreak'], d.autoParkBreak),
+    autoFocusEmergency: bool(r['autoFocusEmergency'], d.autoFocusEmergency),
     screenShake: bool(r['screenShake'], d.screenShake),
     seasonalPark: bool(r['seasonalPark'], d.seasonalPark),
     parkTour: bool(r['parkTour'], d.parkTour),

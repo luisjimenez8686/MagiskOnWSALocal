@@ -1,4 +1,5 @@
 import { parseCrew, type CrewState } from './crew/FieldCrew'
+import { parseContainment, type ContainmentState } from './ContainmentEmergencySystem'
 import { parseGenome, type GenomeState } from './sanctuary/Genome'
 import { parseAlbum, type AlbumState } from './AlbumSystem'
 import { parseUniqueState, type UniqueState } from './progression/UniqueSystem'
@@ -87,6 +88,8 @@ export interface SaveData {
   inspection: InspectionState
   /** (L4·71–77) Economía científica: I+D, trueque, reciclaje, subvenciones, incursiones y retos (opcional; sobrevive a la Nueva Reserva). */
   works: WorksState
+  /** v9: emergencias de contención: esperas e historial (opcional: sin la sección empieza de cero). */
+  containment: ContainmentState
   /** (L4·80) Lo conseguido en la jornada en curso y el último instante con alguien delante (opcional). */
   session: Workday
 }
@@ -143,6 +146,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     crew: parseCrew(o['crew']),
     inspection: parseInspection(o['inspection']),
     works: parseWorks(o['works']),
+    containment: parseContainment(o['containment']),
     session: parseWorkday(o['session'], saved),
   }
 }

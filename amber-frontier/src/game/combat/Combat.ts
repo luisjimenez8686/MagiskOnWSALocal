@@ -1,10 +1,12 @@
 import {
-  ADVANCE, APEX_BOSSES, APEX_MECHANICS, applyParkSoftCap, biomeDifficulty, CALIBRATION, COMBAT, CORE_APEX_BOSSES, DIFFICULTY_CURVE, effectiveUnlockDefeats, levelAtk, levelHp, PARK_COMBAT,
-  PARK_COMBAT_CAPS, RESOURCES, TACTICS, TURRET, UNLOCK, UNLOCK_BALANCE, type CoreApexBoss,
+  ADVANCE, APEX_BOSSES, APEX_MECHANICS, applyParkSoftCap, biomeDifficulty, CALIBRATION, COMBAT, CORE_APEX_BOSSES, DIFFICULTY_CURVE, effectiveUnlockDefeats, HIT_FLASH, levelAtk, levelHp, PARK_COMBAT,
+  PARK_COMBAT_CAPS, RESOURCES, STANCE, STATUS, TACTICS, TEMPERAMENT, TURRET, UNLOCK, UNLOCK_BALANCE, type CoreApexBoss,
 } from '../config'
+import { affinityMult, affinityOf, pulseOf, type AffinityEffect, type Stance } from './Affinity'
+import type { StatusSet } from './Status'
 import { PerfMonitor } from './PerfMonitor'
 import { isDuoLevel } from './WaveEvents'
-import { ALL_SPECIES, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
+import { ALL_SPECIES, RARITIES, SPECIES, TEMPERAMENT_OF, type SpeciesId } from '../speciesCatalog'
 import { appearsIn } from '../demo'
 import { SPECIALIST_IDS, rankBonus, specBonus, type SpecialistId, type TeamState } from '../SpecialistSystem'
 import { moduleSum } from '../progression/Calibration'
@@ -538,5 +540,165 @@ export class Squad {
     this.hp = Math.max(0, this.hp - d)
     if (d > 0) this.hurt = 0.28
     return d
+  }
+}
+
+// ---------------------------------------------------------------- golpes: el mismo motor en la isla y en el Parque
+
+/** Lo que recibe los golpes del escuadrón: el objetivo de la expedición o el animal que se ha escapado en el Parque. */
+export interface Target {
+  species: SpeciesId
+  /** Un yacimiento, no un animal: ni temperamento ni vuelo. */
+  site: boolean
+  boss: boolean
+  elite: boolean
+  affix: EnemyAffix
+  hp: number
+  shield: number
+  /** Cansancio (daño extra que recibe) y segundos de sedante. */
+  tired: number
+  sedate: number
+  readonly status: StatusSet
+  hitFlash: number
+  flashRest: number
+}
+
+/** (Extra·6) Destello del impacto: uno cada `HIT_FLASH.gap` segundos como mucho, aunque los golpes lleguen seguidos. */
+export function flashHit(e: Target): void {
+  if (e.flashRest > 0) return
+  e.hitFlash = HIT_FLASH.seconds
+  e.flashRest = HIT_FLASH.gap
+}
+export function fadeFlash(e: Target, dt: number): void {
+  if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt)
+  if (e.flashRest > 0) e.flashRest -= dt
+}
+
+/** Descarga `dmg` sobre el objetivo: el escudo absorbe lo que la penetración no atraviesa. Devuelve el daño a la vida. */
+function land(sq: Squad, e: Target, by: SpecialistId, dmg: number): number {
+  if (e.shield > 0) {
+    const absorbed = Math.min(e.shield, dmg * (1 - sq.stats.shieldPen))
+    e.shield -= absorbed
+    dmg -= absorbed
+  }
+  e.hp -= dmg
+  e.status.hurt(dmg)
+  flashHit(e)
+  sq.perf.add('dmg', by, dmg)
+  return dmg
+}
+
+/** Un golpe de un especialista: rol, afinidad del pulso, temperamento, vuelo, crítico, coraza y escudo. Devuelve el daño a la vida. */
+export function strike(sq: Squad, e: Target, id: SpecialistId, stance: Stance, crit: boolean, mult: number): number {
+  const st = sq.stats
+  const tactical = stance === 'tactical'
+  // (L4·1) Afinidad del pulso con la familia del dinosaurio.
+  let dmg = st.atk[id] * COMBAT.role[id][0] * mult * (1 + e.tired) * affinityMult(affinityOf(e.species, pulseOf(id, stance)))
+  // (L4·2) Escáner Focalizado: más daño a Jefes.
+  if (tactical && id === 'paleontologist' && e.boss) dmg *= 1 + STANCE.scanBoss
+  if (!e.site) {
+    // (L2·20) El especialista que mejor lee el temperamento de la especie rinde más.
+    if (TEMPERAMENT[TEMPERAMENT_OF[e.species]].best === id) dmg *= 1 + TEMPERAMENT.bestBonus
+    if (SPECIES[e.species].diet === 'flyer') dmg *= 1 + st.airDmg
+  }
+  if (e.boss || e.elite) dmg *= 1 + st.bigDmg
+  if (crit) dmg *= st.critMult
+  dmg *= 1 - plating(e)
+  // (L4·11) Arco de Plasma: corta los escudos.
+  if (tactical && id === 'engineer' && e.shield > 0) dmg *= STANCE.plasmaShield
+  return land(sq, e, id, dmg)
+}
+
+/** Piel Acorazada; el sedante del Veterinario la reduce. */
+function plating(e: Target): number {
+  return e.affix === 'armored' ? COMBAT.armoredDef * (e.sedate > 0 ? 1 - COMBAT.sedate : 1) : 0
+}
+
+/** (L4·3) Estados que deja cada herramienta según el modo de disparo. Devuelve true si entra en Sedación Profunda. */
+export function afflict(sq: Squad, e: Target, id: SpecialistId, tactical: boolean, crit: boolean): boolean {
+  const st = e.status
+  switch (id) {
+    case 'tracker':
+      if (crit) st.apply('stun', COMBAT.stunOnCrit)
+      if (tactical) st.apply('slow', STANCE.netSlow)
+      return false
+    case 'vet':
+      // La Crioterapia cura más, pero no seda.
+      if (tactical) return false
+      e.sedate = COMBAT.sedateSeconds
+      return st.dose()
+    case 'photographer':
+      if (tactical) st.apply('disorient', STANCE.strobeDisorient)
+      else if (crit) st.apply('disorient', STATUS.disorientOnCrit)
+      return false
+    case 'paleontologist':
+      return false
+    case 'ranger':
+      if (tactical || crit) overcharge(sq, e, 'ranger')
+      return false
+    case 'engineer':
+      if (crit) overcharge(sq, e, 'engineer')
+      return false
+  }
+}
+
+/** (L4·3/12) Sobrecarga Estática, con su autor para el monitor. */
+export function overcharge(sq: Squad, e: Target, by: SpecialistId): void {
+  if (e.status.static > 0) return
+  e.status.apply('static', STATUS.staticSeconds)
+  sq.staticBy = by
+}
+
+/** (L4·12) Avanza la Torreta Bio-Sónica. Devuelve el daño de su pulso, o −1 si en este paso no dispara. */
+export function turretPulse(sq: Squad, e: Target, dt: number): number {
+  if (sq.turret <= 0) return -1
+  sq.turret = Math.max(0, sq.turret - dt)
+  sq.turretT -= dt
+  if (sq.turretT > 0 || e.hp <= 0) return -1
+  sq.turretT = Math.max(0, sq.turretT + TURRET.every)
+  return land(sq, e, 'engineer', sq.stats.atk.engineer * TURRET.damage * sq.turretPower * affinityMult(affinityOf(e.species, 'acoustic')) * (1 + e.tired) * (1 - plating(e)))
+}
+
+/** Efecto de la afinidad del pulso de un especialista con el objetivo (para el color del número). */
+export function effectOf(e: Target, id: SpecialistId, stance: Stance): AffinityEffect {
+  return affinityOf(e.species, pulseOf(id, stance))
+}
+
+/**
+ * Definitiva de un especialista con potencia `power` (1 = normal): aplica curas, escudos y estados y devuelve el
+ * multiplicador del golpe que debe dar después quien la lanza (0 = no golpea).
+ */
+export function castUltimate(sq: Squad, e: Target, id: SpecialistId, power: number): number {
+  switch (id) {
+    case 'tracker':
+      // Red de Choque Masiva: daño masivo + aturdimiento.
+      e.status.apply('stun', COMBAT.ultNetStun * power)
+      return (COMBAT.ultNetDamage / COMBAT.role.tracker[0]) * power
+    case 'vet':
+      // Protocolo de Emergencia: cura 35 % + escudo temporal.
+      sq.heal(COMBAT.ultHeal * power)
+      sq.raiseShield(sq.stats.maxHp * COMBAT.ultShield * power, COMBAT.ultShieldSeconds, 'vet')
+      return 0
+    case 'photographer':
+      // Flash Estroboscópico: 5 s con el crítico en su techo y fondos ×1,5.
+      sq.strobe = COMBAT.ultStrobeSeconds * power
+      e.status.apply('disorient', STATUS.disorientUlt)
+      sq.camouflaged = false
+      return 0
+    case 'paleontologist':
+      // Pulso Sísmico de Escaneo: gran daño, escudo roto y ADN doble.
+      e.shield = 0
+      sq.doubleDna = true
+      return (COMBAT.ultQuakeDamage / COMBAT.role.paleontologist[0]) * power
+    case 'ranger':
+      // (F5·38) Perímetro Seguro: el grupo recibe la mitad de daño y el objetivo queda aturdido.
+      sq.perimeter = COMBAT.perimeterSeconds * power
+      e.status.apply('stun', COMBAT.ultNetStun * 0.5 * power)
+      return power
+    case 'engineer':
+      // (L4·12) Torreta Bio-Sónica: 14 s de pulsos rápidos que sobrecargan.
+      sq.deployTurret(power)
+      overcharge(sq, e, 'engineer')
+      return power
   }
 }

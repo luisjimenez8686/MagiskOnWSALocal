@@ -30,7 +30,7 @@ export const LIMITS = {
 export const SAVE = {
   /** Clave de localStorage (navegador) y respaldo de emergencia en Electron. */
   key: 'amber-frontier.save',
-  version: 8,
+  version: 9,
   intervalSeconds: 10,
 } as const
 
@@ -1171,6 +1171,57 @@ export function bossShieldPct(level: number): number {
   const c = DIFFICULTY_CURVE
   return level < c.bossShieldStartLevel ? 0 : Math.min(c.bossShieldCapPct, c.bossShieldBasePct + c.bossShieldPerLevel * (level - c.bossShieldStartLevel))
 }
+
+/**
+ * Emergencias de contención del Parque: de vez en cuando un animal se salta la cerca y el escuadrón lo seda con el
+ * motor de combate de siempre. Se resuelven solas y nunca se pierde nada: si el equipo cae, acuden drones de respaldo.
+ */
+export const CONTAINMENT_EMERGENCY = {
+  minParkLevel: 2,
+  /** Segundos de juego activo entre dos emergencias. */
+  cooldown: { min: 14 * 60, max: 22 * 60 },
+  /** Cumplida la espera, probabilidad por segundo (× los multiplicadores del recinto y del clima). */
+  chancePerSecond: 1 / 90,
+  /** Peso al elegir quién se escapa: carnívoros y grandes terópodos, recintos descontentos y cercas cortas. */
+  weight: { carnivore: 3, bigTheropod: 2, unhappy: 2, weakFence: 2 },
+  unhappyBelow: 75,
+  mult: { storm: 1.8, lowWelfare: 1.6, weakFence: 1.5 },
+  lowWelfare: 70,
+  /** Simulacro a mano: espera (s), y la parte de los Fondos y la experiencia que da. */
+  drill: { cooldown: 5 * 60, rewards: 0.25 },
+  /** Aviso y llegada del equipo, drones de respaldo, sedación y vuelta al recinto (s). */
+  alertSeconds: 2.4,
+  droneSeconds: 3,
+  sedateSeconds: 1.6,
+  returnSeconds: 2.6,
+  /** Puesta en escena (px): el animal planta cara un poco a la derecha del centro del recinto, y el equipo, delante. */
+  stage: { ahead: 92, gap: 58, run: 240, spacing: 30, warnPad: 18 },
+  /** Nivel del animal: el del Parque por esto, o el de la expedición si es mayor. */
+  levelPerParkLevel: 1.5,
+  /** Vida y ataque respecto a un salvaje de su nivel (`levelMultipliers`). */
+  hpMult: 5,
+  atkMult: 1.5,
+  /** La vida se ajusta para que el escuadrón tarde entre estos segundos (con su daño previsto × `pace` por las Definitivas). */
+  fight: { min: 23, max: 31, pace: 1.3 },
+  /** Y el ataque, para que se lleve al menos esta parte del Aguante, y nunca más de esta otra, en `span` segundos. */
+  threat: { min: 1.45, max: 2.3, span: 26 },
+  /** Escudo de Adrenalina de las especies raras y legendarias: parte de su vida, y a qué vida lo vuelve a levantar (una vez). */
+  adrenaline: { rare: 0.12, legendary: 0.2, again: 0.45, share: 0.6 },
+  /** Embate o rugido telegrafiado: cada cuánto, aviso, golpe y lo que frena el rugido al equipo (s). */
+  charge: { first: 4, every: 6.5, warn: 0.85, ram: 2.6, roar: 1.3, roarSlow: 2.5 },
+  /** Bloquearlo lo deja aturdido (s) y da Adrenalina al equipo. */
+  parryStun: 1.4,
+  /** Cansancio: pasado este tiempo cede cada vez más; y pasado el límite, acuden los drones. */
+  tired: { after: 34, perSecond: 0.06, max: 3, limit: 75 },
+  /** Fondos de Seguridad: fijo por nivel del Parque + minutos de ingresos. Con drones de respaldo, solo la parte `backup`. */
+  funds: { base: 240, perLevel: 0.6, minutes: 3, backup: 0.4 },
+  xp: { base: 40, perLevel: 9 },
+  goodwill: { contained: 3, backup: 1 },
+  /** Participar a mano (parar el embate o apoyar en el animal): más Fondos y ADN de su especie. */
+  manual: { funds: 0.35, dna: [4, 6, 9, 14] as readonly number[] },
+  /** Perímetro Reforzado: bienestar del recinto reparado y segundos que dura. */
+  reinforced: { welfare: 15, seconds: 10 * 60 },
+} as const
 
 /** Mecánica propia de cada Jefe Apex principal. */
 export type ApexMechanic = 'regen' | 'roar_slow' | 'current_shield' | 'spore_cloud' | 'glacial_frenzy' | 'volcanic_bleed'

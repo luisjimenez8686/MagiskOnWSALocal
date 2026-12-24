@@ -1,11 +1,11 @@
 import type { CombatPulse } from './audio/MusicSystem'
 import { Crossroads } from './world/Crossroads'
-import { ADVANCE, ANCESTRAL, APEX_MECHANICS, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HIT_FLASH, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STANCE, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
-import { affinityMult, affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
+import { ADVANCE, ANCESTRAL, APEX_MECHANICS, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STANCE, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
+import { affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
 import { duoPartner, isDuoLevel, type WaveEventKind } from './combat/WaveEvents'
-import { apexOf, bossAtkMult, bossHpMult, comfortLevel, containmentShot, coreApex, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isColossal, isFormation, readiness, Squad, squadDps, waveRecovery, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
+import { afflict, apexOf, bossAtkMult, bossHpMult, castUltimate, comfortLevel, containmentShot, coreApex, effectOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, fadeFlash, flashHit, isColossal, isFormation, overcharge, readiness, Squad, squadDps, strike, turretPulse, waveRecovery, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
 import { useSupply, type SuppliesState } from './combat/FieldSupplies'
 import type { DroneMode, QuickId } from './crew/FieldCrew'
 import { endlessFoe, isMark, type RaidFoe, type RaidKind, type RaidPlan } from './endgame/Challenge'
@@ -302,17 +302,6 @@ export function destinationAllowed(kind: DestinationKind, biome: PlayableBiomeId
 }
 export function isDestinationKind(v: unknown): v is DestinationKind {
   return typeof v === 'string' && (DESTINATION_KINDS as readonly string[]).includes(v)
-}
-
-/** (Extra·6) Destello del impacto: uno cada `HIT_FLASH.gap` segundos como mucho, aunque los golpes lleguen seguidos. */
-function flashHit(e: TrailEvent): void {
-  if (e.flashRest > 0) return
-  e.hitFlash = HIT_FLASH.seconds
-  e.flashRest = HIT_FLASH.gap
-}
-function fadeFlash(e: TrailEvent, dt: number): void {
-  if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt)
-  if (e.flashRest > 0) e.flashRest -= dt
 }
 
 /** Poderes de equipo para las tareas que no son de combate (fotos, ADN extra, fósiles). */
@@ -1651,129 +1640,50 @@ export class ExpeditionSystem {
 
   // ---------------------------------------------------------------- combate
 
-  /** Un ataque de un especialista contra el enemigo actual (sin asignar). */
+  /** Un ataque de un especialista contra el objetivo actual (sin asignar). */
   private attack(id: SpecialistId, mult = 1): void {
     const e = this.event
     if (e.subdue >= 0) return
     const sq = this.squad
-    const st = sq.stats
-    const lagoon = this.state.biome === 'coral_lagoon'
+    const stance = this.state.stances[id]
+    const tactical = stance === 'tactical'
     const crit = this.rng() < sq.critNow
-    const tactical = this.state.stances[id] === 'tactical'
-    let dmg = st.atk[id] * COMBAT.role[id][0] * mult * (1 + (this.mastery[e.species] ?? 0)) * (1 + e.tired)
-    // (L4·1) Afinidad del pulso con la familia del dinosaurio.
-    const pulse = pulseOf(id, this.state.stances[id])
-    const effect = affinityOf(e.species, pulse)
-    dmg *= affinityMult(effect)
-    // (L4·2) Escáner Focalizado: más daño a Jefes.
-    if (tactical && id === 'paleontologist' && e.boss) dmg *= 1 + STANCE.scanBoss
-    // Cada estación tiene su especialista: +20 % de eficacia.
-    if (e.station !== 'containment') dmg *= stationFocus(e.station, id)
-    if (!e.site) {
-      // (L2·20) El especialista que mejor lee el temperamento de la especie rinde más.
-      if (TEMPERAMENT[TEMPERAMENT_OF[e.species]].best === id) dmg *= 1 + TEMPERAMENT.bestBonus
-      if (SPECIES[e.species].diet === 'flyer') dmg *= 1 + st.airDmg
-    }
-    if (e.darted) dmg *= 1 + FIELD_SUPPLIES.darts.effect
-    if (e.boss || e.elite) dmg *= 1 + st.bigDmg
-    if (crit) dmg *= st.critMult
-    // Defensa del enemigo: Piel Acorazada; el sedante del Veterinario la reduce.
-    const def = (e.affix === 'armored' ? COMBAT.armoredDef : 0) * (e.sedate > 0 ? 1 - COMBAT.sedate : 1)
-    dmg *= 1 - def
-    // (L4·11) Arco de Plasma: corta los escudos.
-    if (tactical && id === 'engineer' && e.shield > 0) dmg *= STANCE.plasmaShield
-    if (e.shield > 0) {
-      // La penetración de escudo (nadadores del Parque) atraviesa parte del daño.
-      const through = dmg * st.shieldPen
-      const absorbed = Math.min(e.shield, dmg - through)
-      e.shield -= absorbed
-      dmg -= absorbed
-    }
-    e.hp -= dmg
-    e.status.hurt(dmg)
-    this.log.add(pulse, dmg, effect)
-    flashHit(e)
-    sq.perf.add('dmg', id, dmg)
+    // Maestría de la especie, Dardos de Ámbar y el especialista propio de cada estación (+20 % de eficacia).
+    const k = mult * (1 + (this.mastery[e.species] ?? 0)) * (e.darted ? 1 + FIELD_SUPPLIES.darts.effect : 1) * (e.station !== 'containment' ? stationFocus(e.station, id) : 1)
+    const dmg = strike(sq, e, id, stance, crit, k)
+    const effect = effectOf(e, id, stance)
+    this.log.add(pulseOf(id, stance), dmg, effect)
     this.lastHit = id
     // (L3·4) Medicina de campo, Guardabosques o Bio-Ingeniera disipan la Nube de Esporas.
     if (sq.slowed && (id === 'vet' || id === 'ranger' || id === 'engineer')) sq.slowed = false
     sq.addEnergy(COMBAT.energyPerHit * (this.waveEvent === 'meteors' ? 1 + WAVE_EVENTS.meteors.perHit : 1))
     const x = Math.round(e.x)
-    if (!e.fever) this.afflict(id, tactical, crit, x)
+    if (!e.fever && afflict(sq, e, id, tactical, crit)) this.out.push({ type: 'deepSedation', x })
+    if (id === 'vet' && !tactical && !e.fever) this.calmApex(e, x)
     if (id === 'paleontologist' && !tactical) this.splash(dmg * COMBAT.splash)
     // Foto de Portada: un acierto pleno del Fotógrafo con un animal delante.
     if (crit && id === 'photographer' && !e.site) e.cover = true
-    sq.fire(e.station === 'containment' ? containmentShot(id, tactical, crit, lagoon) : FIELD_SHOT[e.site ? 'excavation' : e.station][id], SPECIALIST_IDS.indexOf(id), x, 0, crit)
+    sq.fire(e.station === 'containment' ? containmentShot(id, tactical, crit, this.state.biome === 'coral_lagoon') : FIELD_SHOT[e.site ? 'excavation' : e.station][id], SPECIALIST_IDS.indexOf(id), x, 0, crit)
     this.out.push({ type: 'hit', amount: Math.max(1, Math.round(dmg)), crit, x, onSquad: false, effect })
   }
 
-  /** (L4·3) Estados que deja cada herramienta según el modo de disparo. */
-  private afflict(id: SpecialistId, tactical: boolean, crit: boolean, x: number): void {
-    const e = this.event
-    const st = e.status
-    switch (id) {
-      case 'tracker':
-        if (crit) st.apply('stun', COMBAT.stunOnCrit)
-        if (tactical) st.apply('slow', STANCE.netSlow)
-        break
-      case 'vet':
-        // La Crioterapia cura más, pero no seda.
-        if (tactical) break
-        e.sedate = COMBAT.sedateSeconds
-        if (st.dose()) this.out.push({ type: 'deepSedation', x })
-        // La sedación frena la regeneración del Jefe a la mitad; la Sedación Profunda la corta del todo.
-        if (e.apexLeft > 0 && (!e.apexCut || st.deep > 0)) {
-          e.apexCut = true
-          if (st.deep > 0) e.apexLeft = 0
-          this.out.push({ type: 'apexCut', kind: 'regen', full: e.apexLeft <= 0, x })
-        }
-        break
-      case 'photographer':
-        if (tactical) st.apply('disorient', STANCE.strobeDisorient)
-        else if (crit) st.apply('disorient', STATUS.disorientOnCrit)
-        break
-      case 'paleontologist':
-        break
-      case 'ranger':
-        if (tactical || crit) this.overcharge('ranger')
-        break
-      case 'engineer':
-        if (crit) this.overcharge('engineer')
-        break
-    }
-  }
-
-  /** (L4·3/12) Sobrecarga Estática, con su autor para el monitor. */
-  private overcharge(by: SpecialistId): void {
-    const st = this.event.status
-    if (st.static > 0) return
-    st.apply('static', STATUS.staticSeconds)
-    this.squad.staticBy = by
+  /** La sedación frena la regeneración del Jefe a la mitad; la Sedación Profunda la corta del todo. */
+  private calmApex(e: TrailEvent, x: number): void {
+    if (e.apexLeft <= 0 || (e.apexCut && e.status.deep <= 0)) return
+    e.apexCut = true
+    if (e.status.deep > 0) e.apexLeft = 0
+    this.out.push({ type: 'apexCut', kind: 'regen', full: e.apexLeft <= 0, x })
   }
 
   /** (L4·12) Torreta Bio-Sónica: pulsos rápidos que sobrecargan al objetivo. */
   private tickTurret(e: TrailEvent, dt: number): void {
     const sq = this.squad
-    if (sq.turret <= 0) return
-    sq.turret = Math.max(0, sq.turret - dt)
-    sq.turretT -= dt
-    if (sq.turretT > 0 || e.hp <= 0) return
-    sq.turretT = Math.max(0, sq.turretT + TURRET.every)
+    const dmg = turretPulse(sq, e, dt)
+    if (dmg < 0) return
     const effect = affinityOf(e.species, 'acoustic')
-    let dmg = sq.stats.atk.engineer * TURRET.damage * sq.turretPower * affinityMult(effect) * (1 + e.tired)
-    dmg *= 1 - (e.affix === 'armored' ? COMBAT.armoredDef : 0) * (e.sedate > 0 ? 1 - COMBAT.sedate : 1)
-    if (e.shield > 0) {
-      const absorbed = Math.min(e.shield, dmg * (1 - sq.stats.shieldPen))
-      e.shield -= absorbed
-      dmg -= absorbed
-    }
-    e.hp -= dmg
-    e.status.hurt(dmg)
-    flashHit(e)
     this.log.add('acoustic', dmg, effect)
-    sq.perf.add('dmg', 'engineer', dmg)
     this.lastHit = 'engineer'
-    if (!e.fever) this.overcharge('engineer')
+    if (!e.fever) overcharge(sq, e, 'engineer')
     const x = Math.round(e.x)
     sq.fire(e.station === 'containment' ? 'turret_pulse' : 'scan_wave', 0, x, 0, false)
     this.out.push({ type: 'hit', amount: Math.max(1, Math.round(dmg)), crit: false, x, onSquad: false, effect })
@@ -2109,48 +2019,12 @@ export class ExpeditionSystem {
 
   /** Efecto de la Definitiva de un especialista con potencia `power` (1 = normal). */
   private castUlt(id: SpecialistId, power: number): void {
-    const sq = this.squad
     const e = this.event
-    const atk = sq.stats.atk[id]
-    switch (id) {
-      case 'tracker':
-        // Red de Choque Masiva: daño masivo + aturdimiento.
-        e.status.apply('stun', COMBAT.ultNetStun * power)
-        this.attack('tracker', (COMBAT.ultNetDamage / COMBAT.role.tracker[0]) * power)
-        break
-      case 'vet':
-        // Protocolo de Emergencia: cura 35 % + escudo temporal.
-        sq.heal(COMBAT.ultHeal * power)
-        sq.raiseShield(sq.stats.maxHp * COMBAT.ultShield * power, COMBAT.ultShieldSeconds, 'vet')
-        this.clearSpores(e)
-        break
-      case 'photographer':
-        // Flash Estroboscópico: 5 s con el crítico en su techo y fondos ×1,5.
-        sq.strobe = COMBAT.ultStrobeSeconds * power
-        e.status.apply('disorient', STATUS.disorientUlt)
-        sq.camouflaged = false
-        break
-      case 'paleontologist':
-        // Pulso Sísmico de Escaneo: gran daño en área, escudo roto y ADN doble.
-        e.shield = 0
-        sq.doubleDna = true
-        this.attack('paleontologist', (COMBAT.ultQuakeDamage / COMBAT.role.paleontologist[0]) * power)
-        this.splash(atk * COMBAT.ultQuakeDamage * COMBAT.splash * power)
-        break
-      case 'ranger':
-        // (F5·38) Perímetro Seguro: el grupo recibe la mitad de daño y el objetivo queda aturdido.
-        sq.perimeter = COMBAT.perimeterSeconds * power
-        e.status.apply('stun', COMBAT.ultNetStun * 0.5 * power)
-        this.clearSpores(e)
-        this.attack('ranger', power)
-        break
-      case 'engineer':
-        // (L4·12) Torreta Bio-Sónica: 14 s de pulsos rápidos que sobrecargan.
-        sq.deployTurret(power)
-        this.overcharge('engineer')
-        this.attack('engineer', power)
-        break
-    }
+    const hit = castUltimate(this.squad, e, id, power)
+    if (id === 'vet' || id === 'ranger') this.clearSpores(e)
+    if (hit > 0) this.attack(id, hit)
+    // El Pulso Sísmico alcanza también a los que esperan.
+    if (id === 'paleontologist') this.splash(this.squad.stats.atk.paleontologist * COMBAT.ultQuakeDamage * COMBAT.splash * power)
   }
 
   /** (L3·1) Segunda fase del Jefe Apex: rugido, más ataque, embestida doble o escudo y ventana de calma. */
