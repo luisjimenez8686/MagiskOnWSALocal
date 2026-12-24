@@ -3,11 +3,12 @@ import { parseGenome, type GenomeState } from './sanctuary/Genome'
 import { parseAlbum, type AlbumState } from './AlbumSystem'
 import { parseUniqueState, type UniqueState } from './progression/UniqueSystem'
 import { parseResources, type ResourceState } from './sanctuary/Resources'
-import { SAVE } from './config'
+import { INCUBATOR, SAVE } from './config'
 import { parseAtlas, type AtlasState } from './world/AtlasSystem'
 import { type LiveryState, parseLivery } from './progression/Livery'
 import { parseNext, type NextState } from './progression/NextSteps'
 import { parseWardrobe, type WardrobeState } from './progression/Wardrobe'
+import { parseWorkday, type Workday } from './progression/Workday'
 import { parseExpedition, posInt, type ExpeditionState } from './ExpeditionSystem'
 import { parseIncubator, type IncubatorState } from './IncubatorSystem'
 import { parseInspection, type InspectionState } from './park/Inspection'
@@ -86,6 +87,8 @@ export interface SaveData {
   inspection: InspectionState
   /** (L4·71–77) Economía científica: I+D, trueque, reciclaje, subvenciones, incursiones y retos (opcional; sobrevive a la Nueva Reserva). */
   works: WorksState
+  /** (L4·80) Lo conseguido en la jornada en curso y el último instante con alguien delante (opcional). */
+  session: Workday
 }
 
 export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt'>
@@ -103,11 +106,12 @@ export function parseSaveText(text: string | null): LoadedGame | null {
   const o = raw as Record<string, unknown>
   if (o['game'] !== 'amber-frontier' || typeof o['version'] !== 'number' || o['version'] < 1 || o['version'] > SAVE.version) return null
   const ts = o['lastSavedTimestamp']
+  const saved = typeof ts === 'number' && Number.isFinite(ts) && ts > 0 ? ts : Date.now()
   const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
   const ach = Array.isArray(o['achievements']) ? o['achievements'].filter((x): x is string => typeof x === 'string') : []
   return {
     settings: o['settings'] === undefined ? { ...DEFAULT_SETTINGS } : parseSettings(o['settings']),
-    lastSavedTimestamp: typeof ts === 'number' && Number.isFinite(ts) && ts > 0 ? ts : Date.now(),
+    lastSavedTimestamp: saved,
     mode: o['mode'] === 'park' ? 'park' : 'expedition',
     funds: num(o['funds']),
     totalFunds: num(o['totalFunds']),
@@ -115,7 +119,8 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     team: parseTeam(o['team']),
     expedition: parseExpedition(o['expedition']),
     park: parsePark(o['park']),
-    incubator: parseIncubator(o['incubator']),
+    // Sin «session», el guardado es de antes de alargar la incubación.
+    incubator: parseIncubator(o['incubator'], o['session'] === undefined ? INCUBATOR.legacyScale : 1),
     album: parseAlbum(o['album']),
     streak: parseStreak(o['streak']),
     achievements: ach,
@@ -138,6 +143,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     crew: parseCrew(o['crew']),
     inspection: parseInspection(o['inspection']),
     works: parseWorks(o['works']),
+    session: parseWorkday(o['session'], saved),
   }
 }
 

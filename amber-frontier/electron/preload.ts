@@ -4,6 +4,7 @@ import {
   IpcChannel,
   isSteamStatus,
   isTrayPref,
+  parsePresence,
   sanitizeWindowPrefs,
   type TrayPref,
   STEAM_OFFLINE,
@@ -90,6 +91,11 @@ const api: AmberFrontierApi = {
   onMeetingKeyStatus: (listener) => subscribe(IpcChannel.MeetingKeyStatus, (p) => p === true, listener),
   isOnBattery: async () => (await ipcRenderer.invoke(IpcChannel.PowerGet)) === true,
   onPowerChange: (listener) => subscribe(IpcChannel.PowerChanged, (p) => p === true, listener),
+  presence: async () => parsePresence(await ipcRenderer.invoke(IpcChannel.PresenceGet)),
+  onPresence: (listener) =>
+    subscribe(IpcChannel.PresenceChanged, parsePresence, (r) => {
+      if (r) listener(r)
+    }),
   notifyPomodoro() {
     ipcRenderer.send(IpcChannel.PomodoroNotify)
   },

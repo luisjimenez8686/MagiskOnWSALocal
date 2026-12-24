@@ -56,6 +56,10 @@ export const IpcChannel = {
   PowerChanged: 'power:changed',
   /** (L3·40) renderer → main: terminó un Pomodoro (sin datos). Solo avisa si la ventana está oculta por el jugador. */
   PomodoroNotify: 'pomodoro:notify',
+  /** main → renderer: uso de la computadora. Payload: PresenceReport (segundos sin uso y sesión bloqueada; nunca teclas). */
+  PresenceChanged: 'presence:changed',
+  /** renderer → main (invoke): lo mismo, al arrancar. null si el sistema no lo dice. */
+  PresenceGet: 'presence:get',
 } as const
 
 /** (F6·45/46) Ajustes de ventana que también se cambian desde la bandeja. */
@@ -154,6 +158,18 @@ export interface SteamStatusInfo {
   cloudSyncedAt: number | null
   /** La última subida falló y se reintentará con el siguiente guardado. */
   cloudFailed: boolean
+}
+
+/** Uso de la computadora: segundos desde la última vez que se tocó el teclado o el ratón, y sesión bloqueada o suspendida. */
+export interface PresenceReport {
+  readonly idle: number
+  readonly locked: boolean
+}
+export function parsePresence(v: unknown): PresenceReport | null {
+  if (typeof v !== 'object' || v === null) return null
+  const o = v as Record<string, unknown>
+  const idle = o['idle']
+  return typeof idle === 'number' && Number.isFinite(idle) && idle >= 0 ? { idle, locked: o['locked'] === true } : null
 }
 
 export const STEAM_OFFLINE: SteamStatusInfo = { available: false, personaName: null, cloudEnabled: false, cloudSyncedAt: null, cloudFailed: false }
@@ -269,6 +285,9 @@ export interface AmberFrontierApi {
   /** (L3·39) Alimentación del equipo (true = batería). */
   isOnBattery(): Promise<boolean>
   onPowerChange(listener: (onBattery: boolean) => void): () => void
+  /** ¿Se está usando la computadora? La historia solo avanza mientras sí. */
+  presence(): Promise<PresenceReport | null>
+  onPresence(listener: (r: PresenceReport) => void): () => void
   /** (L3·40) Fin de Pomodoro: notificación nativa discreta si la ventana está oculta. */
   notifyPomodoro(): void
   /** Guardado en archivo (`userData/saves/`), listo para mapear a Steam Cloud. */

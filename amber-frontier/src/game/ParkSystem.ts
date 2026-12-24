@@ -1,5 +1,5 @@
 import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
-import { AMPHIBIAN, BREEDING, CARE, CLINIC, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, LAB, MORPHS, NICKNAME_MAX, NURSERY, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
+import { AMPHIBIAN, BREEDING, CARE, CLINIC, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, MORPHS, NICKNAME_MAX, NURSERY, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
 import { REGION_IDS, SPECIAL_MORPHS, type GenomeSystem, type MorphId, type RegionId, type TraitId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, vocalFamily, type SpeciesId } from './speciesCatalog'
@@ -596,14 +596,6 @@ export class ParkSystem {
     return true
   }
 
-  /** Tiempo ausente: las vacunas siguen gastándose. */
-  ageVaccines(seconds: number): void {
-    for (const id of SPECIES_IDS) {
-      const e = this.state.enclosures[id]
-      if (e) e.vaccine = Math.max(0, e.vaccine - seconds)
-    }
-  }
-
   /** (L4·64) Recintos que se pueden fijar: dos más con la Reserva Patrimonio Mundial. */
   get maxPins(): number {
     return this.state.level >= SUMMIT.heritageLevel ? SUMMIT.pinsHeritage : SUMMIT.pins
@@ -766,8 +758,8 @@ export class ParkSystem {
   }
   private readonly rate = { prod: 0, use: 0 }
 
-  /** Avanza los suministros `seconds` (también ausente: lo limita GameWorld a 12 h). */
-  advanceSupplies(seconds: number): void {
+  /** Avanza los suministros `seconds`. */
+  private advanceSupplies(seconds: number): void {
     for (const k of SUPPLY_IDS) {
       const r = this.supplyRate(k)
       const v = this.state.supplies[k] + ((r.prod - r.use) / 60) * seconds
@@ -964,18 +956,18 @@ export class ParkSystem {
     this.rosterDirty = true
   }
 
-  /** (L4·80) Los nidos siguen a su ritmo mientras no estás: devuelve cuántos huevos se abrieron en `seconds`. */
-  hatchAway(seconds: number): number {
-    let n = 0
+  /** Los nidos tampoco esperan a nadie: especies cuyo huevo se abrió en `seconds` de ausencia, a ritmo de reposo. */
+  nestsAway(seconds: number): readonly SpeciesId[] {
+    const born: SpeciesId[] = []
     for (const id of SPECIES_IDS) {
       const e = this.enclosure(id)
       if (!e || e.egg < 0) continue
-      e.egg -= seconds
+      e.egg -= seconds * INCUBATOR.restRate
       if (e.egg > 0) continue
       this.naturalHatch(e)
-      n++
+      born.push(id)
     }
-    return n
+    return born
   }
 
   /** Avanza `dt` s. Devuelve los fondos ganados en el paso por `fundsOut[0]` y los sucesos. */

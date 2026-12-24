@@ -57,7 +57,7 @@ const LOOKS: Readonly<Record<SpecialistId, Look>> = {
   tracker: { skin: skinRamp('#c58450'), hair: ramp('#3b2620', 1, '#120a1c', '#c88a5c'), iris: ramp('#7a4a24'), shirt: cloth('#eee3c8'), vest: cloth('#74a02e'), pants: cloth('#a3906c'), boots: ramp('#7c5236', 1, '#2a1220', '#f0c08a') },
   vet: { skin: skinRamp('#f2c294'), hair: ramp('#b04e2a', 1, '#4a1220', '#ffc080'), iris: ramp('#2f8a4e'), shirt: cloth('#3fbcae'), vest: ramp('#eaeef2', 0.9, '#6474a4', '#ffffff'), pants: cloth('#44567c'), boots: ramp('#5e6e86', 1, '#1a2040', '#dce8f4') },
   photographer: { skin: skinRamp('#fad4a8'), hair: ramp('#e9b440', 1, '#7a3a20', '#fffac8'), iris: ramp('#2f72c8'), shirt: cloth('#f6e8c6'), vest: cloth('#cc7228'), pants: cloth('#5f6880'), boots: ramp('#6a4634', 1, '#241020', '#e8b48a') },
-  paleontologist: { skin: skinRamp('#8e5a38'), hair: ramp('#d6d2cc', 0.9, '#5a5474', '#ffffff'), iris: ramp('#4a3020'), shirt: cloth('#efdcaa'), vest: cloth('#96602e'), pants: cloth('#8f7c5a'), boots: ramp('#6a4630', 1, '#241020', '#e0b080') },
+  paleontologist: { skin: skinRamp('#b87e54'), hair: ramp('#5a3826', 1, '#22121c', '#d09a6c'), iris: ramp('#6a4022'), shirt: cloth('#efdcaa'), vest: cloth('#96602e'), pants: cloth('#8f7c5a'), boots: ramp('#6a4630', 1, '#241020', '#e0b080') },
   ranger: { skin: skinRamp('#dca26c'), hair: ramp('#5a3a26', 1, '#1c0e1c', '#d8a070'), iris: ramp('#3a7a40'), shirt: cloth('#dcc68a'), vest: cloth('#5d7190'), pants: cloth('#5c6a50'), boots: ramp('#4c3c3a', 1, '#160e1c', '#c8a890') },
   engineer: { skin: skinRamp('#ad6e48'), hair: ramp('#c2541f', 1, '#4e1222', '#ffc070'), iris: ramp('#1fa898'), shirt: cloth('#f2ab68'), vest: cloth('#229c6c'), pants: cloth('#229c6c'), boots: ramp('#54423c', 1, '#1a0e1c', '#d8b49a') },
 }
@@ -162,8 +162,11 @@ function suitPaint(id: SpecialistId, kit: Kit, t: GearTiers): Paint {
 /** ¿La mano lejana pasa por delante del cuerpo en esta acción? */
 const reaches = (id: SpecialistId, move: string): boolean => (move === 'aim' && (id === 'tracker' || id === 'paleontologist' || id === 'photographer' || id === 'vet')) || (move === 'work' && (id === 'tracker' || id === 'photographer' || id === 'vet'))
 
+/** Lo que tiene entre las manos en un rato libre: se pinta entre el cuerpo y el brazo cercano. */
+export type Prop = (p: Painter, b: Bones) => void
+
 /** Pinta al especialista en una pose. `sway` = vuelo de pelo, capas y faldones (px). */
-export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: Kit | null, pose: Pose, move: string): void {
+export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: Kit | null, pose: Pose, move: string, prop?: Prop): void {
   const l = lookOf(id, t)
   const b = bones(pose)
   const coat = COAT[id]
@@ -216,7 +219,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
 
   // --- cabeza
   const covered = !t.hideHat && !noHat(kit) && (id === 'tracker' || id === 'photographer' || id === 'paleontologist' || id === 'ranger')
-  head(p, b, { skin: l.skin, hair: id === 'paleontologist' ? tone2(l.hair) : l.hair, iris: l.iris, face: pose.face, ...(covered ? { brim: -3 } : {}), beard: id === 'paleontologist' ? l.hair : null })
+  head(p, b, { skin: l.skin, hair: l.hair, iris: l.iris, face: pose.face, ...(covered ? { brim: -3 } : {}), beard: id === 'paleontologist' ? l.hair : null })
   hairFront(p, id, b, l.hair, covered)
   if (id === 'engineer') p.rect(Math.round(b.head[0]), Math.round(b.head[1]) + 4, 2, 1, INK, 0.45)
   if (!t.hideHat && !noHat(kit)) headwear(p, id, b, t.outfit, sway)
@@ -224,8 +227,9 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   if (dive) divingDome(p, b, coat)
 
   // --- instrumento, mano lejana por delante y brazo cercano
-  frontItem(p, id, t, b, move, pose, dive)
-  if (reaches(id, move)) hand(p, b.haF, ao.glove ?? l.skin, -0.12)
+  if (prop) prop(p, b)
+  else frontItem(p, id, t, b, move, pose, dive)
+  if (prop || reaches(id, move)) hand(p, b.haF, ao.glove ?? l.skin, -0.12)
   nearItem(p, id, t, b, move, pose)
   arm(p, b.shN, b.elN, b.haN, ao)
   if (id === 'engineer') bracer(p, b.elN, b.haN, t.gear, move === 'aim' && pose.beat === 2)
@@ -233,7 +237,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
 }
 
 const TINT = new Map<Ramp, Ramp>()
-/** La misma tela un punto más clara (puños, cejas canosas). */
+/** La misma tela un punto más clara (puños). */
 function tone2(r: Ramp): Ramp {
   let v = TINT.get(r)
   if (!v) TINT.set(r, (v = [r[1], r[2], r[3], r[4], r[5], r[6], r[6]]))

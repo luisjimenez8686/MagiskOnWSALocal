@@ -145,7 +145,7 @@ const renderTodayPane: TabRender = (root, { world, actions }) => {
     for (const d of deskRows) d()
     setText(dailyNote, t('ui.daily.note', { n: formatNumber(world.dailyReward()), xp: PRODUCTIVITY.dailyXp, done: r.state.tasksDone }))
     for (const d of dailyRows) d()
-    setText(rotate, t('ui.contracts.rotate', { t: clock(cs.msToRotate(Date.now())) }))
+    setText(rotate, t('ui.contracts.rotate', { t: clock(cs.msToRotate(world.workClock(Date.now()))) }))
     setText(wallet, t('ui.contracts.wallet', { f: cs.state.fossils, m: cs.state.medals }))
     for (const r of rows) r()
     setDisabled(exchange, cs.state.fossils < FOSSILS_PER_EGG)

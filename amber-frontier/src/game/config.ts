@@ -217,8 +217,13 @@ export const PARK = {
 export const INCUBATOR = {
   /** Huevos esperando como mucho. */
   queueMax: 6,
-  /** Segundos de enfoque que cuenta cada segundo de actividad o de Pomodoro. */
+  /** Ritmo de la incubación mientras se trabaja (actividad reciente o Pomodoro) y sin nadie delante, juego cerrado incluido. */
   focusRate: 1,
+  restRate: 0.5,
+  /** El primer huevo de la partida no tarda más que esto (min), sea de quien sea. */
+  firstEggMinutes: 15,
+  /** Los huevos de un guardado de cuando se incubaban solo trabajando tardaban unas 3 veces menos. */
+  legacyScale: 3,
   /** Completar un Pomodoro: impulso de incubación (fracción del huevo actual). */
   pomodoroBoost: 0.35,
   /** Probabilidad de variante de color rara al completar un Pomodoro con un huevo dentro. */
@@ -237,12 +242,17 @@ export const POMODORO = {
   rewardMult: 1.25,
 } as const
 
-export const OFFLINE = {
-  /** Tope de producción ausente (h). */
-  maxSeconds: 12 * 3600,
-  /** No se muestra la bienvenida por menos de esto. */
-  minSeconds: 60,
+/** La historia solo avanza con la computadora en uso: sin nadie delante el equipo descansa en la base. */
+export const PRESENCE = {
+  /** Minutos sin teclado ni ratón hasta volver a la base: los que se pueden elegir y el de partida. */
+  options: [1, 3, 5, 10] as const,
+  minutes: 3,
+  /** Un hueco mayor entre dos pasos (s) es la computadora suspendida. */
+  gapSeconds: 30,
+  /** Al volver de un descanso más largo que esto (s) un aviso dice que el equipo sale otra vez. */
+  welcomeSeconds: 5 * 60,
 } as const
+export type RestMinutes = (typeof PRESENCE.options)[number]
 
 export const STREAK = {
   /** Objetivo diario: minutos activos O rescates/fotos del día. */
@@ -542,7 +552,7 @@ export const VISITORS = {
 /** (9) Contratos rotativos. */
 export const CONTRACTS = {
   count: 3,
-  /** Rotan cada 4 h (bloques de reloj fijos, con protección contra retroceso del reloj). */
+  /** Rotan cada 4 h de computadora en uso (bloques fijos, con protección contra retroceso del reloj). */
   rotateMs: 4 * 60 * 60 * 1000,
   /** Tolerancia de retroceso del reloj antes de considerar que lo han atrasado. */
   rollbackToleranceMs: 5 * 60 * 1000,
@@ -555,7 +565,7 @@ export const BREEDING = {
   /** Segundos de bienestar alto para poner un huevo natural. */
   layAfter: 20 * 60,
   /** Segundos que tarda el huevo natural en eclosionar. */
-  hatchAfter: 10 * 60,
+  hatchAfter: 40 * 60,
   /** Segundos que la cría se ve como cría (luego es un adulto más). */
   growAfter: 60 * 60,
   /** Atractivo extra del recinto mientras tiene crías. */
@@ -2126,5 +2136,5 @@ export const BUDGET = {
   queue: 1,
 } as const
 
-/** (L4·80) Combate ausente: material por oleada estimada y segundos que se queda el resumen de vuelta. */
-export const RETURN = { wood: 1, stone: 1, cardSeconds: 16 } as const
+/** (L4·80) Resumen de la última jornada: ausencia que la cierra, lo mínimo jugado para contarla y lo que se queda (s). */
+export const RETURN = { awaySeconds: 3600, minPlayed: 5 * 60, cardSeconds: 16 } as const

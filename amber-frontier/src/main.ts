@@ -1,6 +1,6 @@
 import './style.css'
 import './ui/ui.css'
-import { STEAM_OFFLINE, stripHeight, type TrayPref, type WindowPrefs } from '../shared/ipc'
+import { STEAM_OFFLINE, stripHeight, type PresenceReport, type TrayPref, type WindowPrefs } from '../shared/ipc'
 import { AmbientSoundscape } from './audio/AmbientSoundscape'
 import { MusicPlayer } from './audio/MusicPlayer'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
@@ -156,14 +156,16 @@ const steamSource: PlatformSource = {
   presence: () => {
     const biome = BIOMES[world.expedition.biome].name
     return {
-      statusText: world.pomodoro.isFocus
+      statusText: world.resting
+        ? t('steam.presence.rest')
+        : world.pomodoro.isFocus
         ? t('steam.presence.pomodoro', { biome })
         : world.mode === 'park'
           ? t('steam.presence.park', { level: world.park.state.level })
           : t('steam.presence.expedition', { biome, stage: presenceStage() }),
       // (L2·50) Rich Presence localizada por Steam (tokens en docs/steam_rich_presence_loc.vdf).
       details: {
-        steam_display: world.pomodoro.isFocus ? '#Status_Pomodoro' : world.mode === 'park' ? '#Status_Park' : '#Status_Expedition',
+        steam_display: world.resting ? '#Status_Rest' : world.pomodoro.isFocus ? '#Status_Pomodoro' : world.mode === 'park' ? '#Status_Park' : '#Status_Expedition',
         biome: world.expedition.biome,
         stage: String(presenceStage()),
         level: String(world.park.state.level),
@@ -208,7 +210,7 @@ async function importSave(): Promise<void> {
   importing = false
   if (!ok) return
   world.load(g, Date.now())
-  world.offlineReport = null
+  world.returnReport = null
   setLocale(resolveLocale(world.settings.locale, navigator.language))
   applySettings()
   applyPower()
@@ -384,8 +386,6 @@ if (typeof bridge?.onMusicToggle === 'function') {
   })
 }
 if (stored?.recovered && loaded) world.toasts.push(t('save.recoveredTitle'), t('save.recoveredText'), '#fb923c', 8)
-// (L4·80) Resumen de lo que pasó mientras el juego estaba cerrado: una sola tarjeta (en modo reunión espera a que acabe).
-if (world.offlineReport) returnCard.offer(world.offlineReport)
 
 // ---------- Entrada y click-through ----------
 const clickThrough = new ClickThroughController((interactive) => bridge?.setInteractive(interactive))
@@ -394,7 +394,25 @@ const gameTop = (): number => (world.settings.edge === 'top' ? 0 : window.innerH
 const toGame = (): number => GAME_HEIGHT / strip
 clickThrough.addHitTester((x, y) => y >= gameTop() && y < gameTop() + strip && !photo.isOpen && world.isInteractiveAt(x * toGame(), (y - gameTop()) * toGame()))
 new PointerInput(canvas, (x, y) => { if (!photo.isOpen) world.click(x, y) })
-bridge?.onActivityPulse(() => world.activityPulse())
+bridge?.onActivityPulse(() => {
+  world.presence.seen()
+  world.activityPulse()
+})
+// La historia solo avanza con la computadora en uso. En Windows lo dice el sistema (también si la sesión se bloquea);
+// en el navegador, los movimientos sobre la página. Si el sistema no lo sabe, se da por hecho que hay alguien.
+if (typeof bridge?.onPresence === 'function') {
+  const onPresence = (r: PresenceReport): void => {
+    world.presence.armed = true
+    world.presence.report(r.idle, r.locked)
+  }
+  bridge.onPresence(onPresence)
+  void bridge.presence().then((r) => {
+    if (r) onPresence(r)
+  })
+} else if (!bridge && !TRAILER && !DEBUG) {
+  world.presence.armed = true
+  for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(type, () => world.presence.seen(), { passive: true, capture: true })
+}
 
 /** Atenuar con el cursor encima de la franja, sin nada clicable debajo y con la Tableta cerrada. */
 function updateDim(): void {
@@ -422,11 +440,25 @@ let uiPlace = ''
 let audioTimer = 0
 let hidden = false
 let onBattery = false
+/** Último estado de descanso aplicado a la ventana (sonido, cadencia y guardado). */
+let atBase = false
+/** El equipo acaba de irse a la base o de salir de ella. */
+function syncRest(): void {
+  if (world.resting === atBase) return
+  atBase = world.resting
+  applyPower()
+  tickAudio()
+  // Nada cambia mientras descansan: se guarda al entrar y no hace falta volver a hacerlo.
+  if (atBase) persist()
+  saveTimer = 0
+  uiTimer = 1
+}
 const loop = new GameLoop({
   update: (dt) => {
     world.update(dt, Date.now())
+    syncRest()
     for (const e of world.events.drain()) handleEvent(e)
-    saveTimer += dt
+    if (!world.resting) saveTimer += dt
     if (saveTimer >= SAVE.intervalSeconds) {
       saveTimer = 0
       persist()
@@ -441,7 +473,7 @@ const loop = new GameLoop({
       parkNav.update(hud.right)
       renderer.navOpen = parkNav.open
       coach.update()
-      returnCard.tick(0.25, world.settings.meeting)
+      returnCard.tick(0.25)
       tablet.tick()
     }
     audioTimer += dt
@@ -474,7 +506,7 @@ function tickAudio(): void {
   musicPlayer.scene = music.settle(corner, world.expedition.biome, now)
   musicPlayer.mood = music.moodFor({ park: inPark, boss: world.expedition.isBossWave, peaceful: isCalm(s), focus: world.pomodoro.state === 'focus' }, now)
   musicPlayer.tension = music.feel(world.expedition.pulse, now)
-  musicPlayer.sync(music, world.dayNight.isNight, isQuiet(s) || paused)
+  musicPlayer.sync(music, world.dayNight.isNight, isQuiet(s) || paused || world.resting)
   soundscape.update({
     biome: world.mode === 'park' ? 'park' : world.expedition.biome,
     weather: world.weather.kind,
@@ -482,14 +514,15 @@ function tickAudio(): void {
     enabled: s.ambientOn,
     muted: isQuiet(s),
     volume: s.ambientVolume,
-    quiet: paused || hidden || world.pomodoro.state === 'break',
+    quiet: paused || hidden || world.resting || world.pomodoro.state === 'break',
   })
 }
 
 // ---------- (L3·39) Ahorro de batería ----------
 function applyPower(): void {
   world.lowPower = onBattery && world.settings.batterySaver
-  loop.setFps(world.lowPower ? BATTERY_FPS : TARGET_FPS)
+  // En la base solo respiran la hoguera y el equipo: basta la cadencia de ahorro.
+  loop.setFps(world.lowPower || world.resting ? BATTERY_FPS : TARGET_FPS)
 }
 function setOnBattery(v: boolean): void {
   onBattery = v
@@ -526,6 +559,7 @@ function applyRunState(): void {
   if (!paused && !visible && hiddenTimer === null) {
     hiddenTimer = window.setInterval(() => {
       world.hiddenTick(HIDDEN_TICK_MS / 1000, Date.now())
+      syncRest()
       for (const e of world.events.drain()) {
         if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)
         // (L3·40) Fin de Pomodoro con la ventana oculta: aviso nativo si el jugador lo activó.
@@ -540,6 +574,7 @@ function applyRunState(): void {
 }
 bridge?.onSetPaused((v) => {
   paused = v
+  if (!v) world.endPause(Date.now())
   applyRunState()
   tickAudio()
 })

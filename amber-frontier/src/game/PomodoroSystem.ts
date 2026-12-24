@@ -5,6 +5,7 @@ export type PomodoroState = 'idle' | 'focus' | 'break'
 /**
  * Temporizador Pomodoro con reloj real (`now` en ms): sigue contando aunque el juego esté en pausa,
  * como un Pomodoro de verdad. Al acabar el foco pasa al descanso (5 min) y luego vuelve a reposo.
+ * Si la persona se va durante el foco, el tiempo se guarda hasta que vuelve (`hold`); el descanso no espera.
  */
 export class PomodoroSystem {
   state: PomodoroState = 'idle'
@@ -41,6 +42,13 @@ export class PomodoroSystem {
     if (s <= 0) return 0
     this.loggedTo += s * 1000
     return s
+  }
+
+  /** Sin nadie delante no hay foco: lo que queda se aplaza `ms`. */
+  hold(ms: number): void {
+    if (this.state !== 'focus') return
+    this.endsAt += ms
+    this.loggedTo += ms
   }
 
   get isFocus(): boolean {

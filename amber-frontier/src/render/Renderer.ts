@@ -1,6 +1,7 @@
 import { t, type TranslationKey } from '../i18n'
 import { CARE, COMBAT, CROSSROADS, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, PETS, RAID, STRIKE, TURRET, WINGBEAT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
+import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { docked } from '../game/sanctuary/Barter'
@@ -13,6 +14,7 @@ import { NurserySystem } from '../game/park/Nursery'
 import { ParkSystem, type BubbleId, type GrowthStage } from '../game/ParkSystem'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import { SPECIES, vocalFamily, type SpeciesId } from '../game/speciesCatalog'
+import { BaseCamp } from './base/BaseCamp'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { parkScene } from './backgrounds/biomeKit'
 import { RECIPES } from './backgrounds/biomes'
@@ -82,6 +84,15 @@ const BANTER_KEYS: Readonly<Record<SpecialistId, readonly TranslationKey[]>> = (
 const FONT = 'bold 10px "Courier New", monospace'
 const SMALL_FONT = '9px "Courier New", monospace'
 const TOAST_W = 232
+/** Fila de los avisos centrados (pausa visual y descanso). */
+const NOTICE_Y = 28
+/** Segundos que se ve el aviso de descanso. */
+const NOTICE_TIME = 14
+/** Texto de un aviso y su ancho, medido una sola vez. */
+interface Caption {
+  text: string
+  width: number
+}
 /** (L4) Duración del cartel de oleada y del destello del Domo (s), y margen del Domo a cada lado (px). */
 const WAVE_BANNER = 2.8
 const DOME_FLASH = 0.45
@@ -157,6 +168,8 @@ export class Renderer {
   private readonly flies = [flyStrip('#ff9a2a', '#fff0b0'), flyStrip('#4aa8ff', '#e0f8ff'), flyStrip('#ffe25a', '#ffffff'), flyStrip('#ff7ab0', '#ffe8f4')]
   private readonly field = new FieldArt(this.light)
   private readonly vehicles = new FieldVehicles(this.light)
+  /** El campamento donde el equipo descansa mientras nadie usa la computadora. */
+  private readonly base = new BaseCamp(this.light)
   private readonly destArt = new DestinationArt()
   /** (Extra·5) Cartel de la encrucijada. */
   private readonly signArt = new SignArt()
@@ -166,8 +179,10 @@ export class Renderer {
   navOpen = false
   /** Renglones ya cortados de cada aviso. */
   private readonly toastCache = new WeakMap<Toast, readonly string[]>()
-  private eyeLabel = ''
-  private eyeWidth = 0
+  private readonly eyeLabel: Caption = { text: '', width: 0 }
+  private readonly restLabel: Caption = { text: '', width: 0 }
+  private restSeen = 0
+  private atCamp = false
   /** Ancho medido de cada rótulo del destino (se mide una vez por texto: sin asignar por frame). */
   private readonly destLabelW = new Map<string, number>()
   private readonly shots = new ProjectilePool()
@@ -270,10 +285,18 @@ export class Renderer {
     setCrest(w.livery.crest)
     this.vehicles.dress(w.livery.paint)
     this.safari.dress(w.livery.paint)
-    if (!this.clean) this.fade.before(ctx, w, dt)
-    ctx.clearRect(0, 0, width, GAME_HEIGHT)
-    if (s.screenShake && !this.clean) ctx.translate(w.shake.offsetX, w.shake.offsetY + this.footstep(w))
     const phase = w.dayNight.phase
+    // Hasta que el campamento está pintado se queda la escena en la que estaban, quieta.
+    const resting = w.resting && !this.clean && (this.atCamp || this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic))) && this.base.prepare(w, width, phase)
+    this.atCamp = resting
+    if (!this.clean) this.fade.before(ctx, w, dt, resting)
+    ctx.clearRect(0, 0, width, GAME_HEIGHT)
+    if (resting) {
+      this.drawBase(ctx, w, width, scenery0, dt)
+      return
+    }
+    if (!w.resting) this.restSeen = 0
+    if (s.screenShake && !this.clean) ctx.translate(w.shake.offsetX, w.shake.offsetY + this.footstep(w))
     const scenery = s.sceneryOpacity
     this.light.set(phase, w.mode === 'expedition' ? RECIPES[w.expedition.biome].grade ?? 1 : 1)
     if (w.mode === 'expedition') {
@@ -378,28 +401,48 @@ export class Renderer {
     if (w.eyeBreak.active) this.drawEyeBreak(ctx, w, width)
   }
 
+  /** Nadie usa la computadora: el equipo descansa en el campamento y la historia espera. */
+  private drawBase(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, scenery: SceneryMode, dt: number): void {
+    const phase = w.dayNight.phase
+    const s = w.settings
+    this.light.set(phase, 1)
+    this.bg.draw(ctx, 'park', phase, 0, width, scenery, s.sceneryOpacity, parkScene(w.park.state.level, w.park.state.clinic), w.time, w.lowPower)
+    this.base.draw(ctx, w, this.vehicles, s.sceneryOpacity, scenery !== 'full')
+    this.fade.after(ctx)
+    if (this.notices) this.drawToasts(ctx, w, width)
+    // El aviso se ve al llegar y luego deja la escena limpia: el HUD sigue diciendo «En el campamento».
+    this.restSeen += dt
+    const a = Math.min(1, NOTICE_TIME - this.restSeen)
+    if (a > 0) this.drawNotice(ctx, width, 'moon', t('rest.notice'), this.restLabel, a)
+  }
+
   /** (L3·34) Aviso discreto de la pausa visual: ojo, una frase y una barra fina que se llena sola. */
   private drawEyeBreak(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
-    const label = t('eye.notice')
-    ctx.font = SMALL_FONT
-    if (label !== this.eyeLabel) {
-      this.eyeLabel = label
-      this.eyeWidth = Math.ceil(ctx.measureText(label).width)
-    }
-    const pw = this.eyeWidth + 28
-    const x = Math.round((width - pw) / 2)
-    const y = 28
-    ctx.globalAlpha = 0.82
-    ctx.fillStyle = OUTLINE
-    ctx.fillRect(x - 1, y - 1, pw + 2, 20)
-    ctx.fillStyle = '#1a2421'
-    ctx.fillRect(x, y, pw, 18)
-    ctx.globalAlpha = 1
-    ctx.drawImage(iconCanvas('eye'), x + 3, y)
-    ctx.fillStyle = '#e7e5e4'
-    ctx.fillText(label, x + 23, y + 11)
+    const x = this.drawNotice(ctx, width, 'eye', t('eye.notice'), this.eyeLabel)
     ctx.fillStyle = '#7dd3fc'
-    ctx.fillRect(x, y + 16, Math.round(pw * w.eyeBreak.progress), 2)
+    ctx.fillRect(x, NOTICE_Y + 16, Math.round((this.eyeLabel.width + 28) * w.eyeBreak.progress), 2)
+  }
+
+  /** Aviso centrado con icono; devuelve su borde izquierdo. El ancho del texto se mide una vez. */
+  private drawNotice(ctx: CanvasRenderingContext2D, width: number, icon: 'eye' | 'moon', label: string, c: Caption, alpha = 1): number {
+    ctx.font = SMALL_FONT
+    if (label !== c.text) {
+      c.text = label
+      c.width = Math.ceil(ctx.measureText(label).width)
+    }
+    const pw = c.width + 28
+    const x = Math.round((width - pw) / 2)
+    ctx.globalAlpha = 0.82 * alpha
+    ctx.fillStyle = OUTLINE
+    ctx.fillRect(x - 1, NOTICE_Y - 1, pw + 2, 20)
+    ctx.fillStyle = '#1a2421'
+    ctx.fillRect(x, NOTICE_Y, pw, 18)
+    ctx.globalAlpha = alpha
+    ctx.drawImage(iconCanvas(icon), x + 3, NOTICE_Y)
+    ctx.fillStyle = '#e7e5e4'
+    ctx.fillText(label, x + 23, NOTICE_Y + 11)
+    ctx.globalAlpha = 1
+    return x
   }
 
   /** (L3·45) Rastro en la Meseta (nieve), la Laguna y las Dunas (arena); los charcos ondulan en cualquier bioma. */

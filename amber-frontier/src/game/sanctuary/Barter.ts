@@ -4,7 +4,7 @@ import { SUPPLY_IDS, type SupplyId } from '../combat/FieldSupplies'
 import { mulberry } from '../world/AtlasSystem'
 
 /**
- * (L4·72) Barco de Suministros: cada 2 h (reloj real) atraca con 3 trueques, los mismos para el mismo bloque. Uno es
+ * (L4·72) Barco de Suministros: cada 2 h de computadora en uso atraca con 3 trueques, los mismos para el mismo bloque. Uno es
  * de materiales, otro de ciencia y otro de intendencia; cada uno se hace una vez. Nada se compra con dinero real.
  * Con protección contra el retroceso del reloj, igual que los contratos. Lógica pura.
  */

@@ -39,7 +39,7 @@ const MODULES = [
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
   'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
-  'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/game/progression/OfflineSystem',
+  'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame',
 ]
 const out = mkdtempSync(path.join(os.tmpdir(), 'af-sim-'))
 await build({
@@ -1615,6 +1615,7 @@ section('Genética de vanguardia: morfo mítico, adaptaciones, Banco de Semillas
     const w = lab(['trex', 'triceratops'])
     const g = w.genome
     for (const id of ['trex', 'triceratops']) g.state[id].purity = 100
+    w.incubator.state.hatched = 1
     const t0 = w.incubator.eggTime('trex')
     w.toggleTrait('trex', 'quickhatch')
     check('Incubación Rápida: −10 % solo en su especie', near4(w.incubator.eggTime('trex'), t0 * 0.9) && w.incubator.eggTime('triceratops') === m.eggSeconds('triceratops'))
@@ -2627,16 +2628,21 @@ section('Fase 8: I+D, Barco de Suministros, subvenciones, Simulacro, Sin Fin, re
   check('(79) y se conserva', reopen(p1).endgame.tree.visit === p1.endgame.tree.visit && near4(reopen(p1).boons.tips, p1.boons.tips))
   check('(79) una partida anterior empieza la rama en 0', (() => { const o = JSON.parse(saveText(p1)); delete o.endgame.tree.visit; delete o.works; const g = parseSaveText(JSON.stringify(o)); return g !== null && g.endgame.tree.visit === 0 && g.works.tech.length === 0 })())
 
-  // 80. Retorno.
+  // 80. Retorno: el resumen de la última jornada (sin nadie delante no se gana nada).
   const o1 = openAll(world(['triceratops', 'velociraptor']))
-  const left = saveText(o1)
-  const saved = parseSaveText(left)
-  const away = (hours) => { const v = newWorld(6); v.load(parseSaveText(left), NOW + hours * 3_600_000); return v }
-  const six = away(6)
-  const rp = six.offlineReport
-  check('(80) el resumen trae bajas, recursos y huevos', rp !== null && rp.defeats > 0 && rp.funds > 0 && rp.wood > 0 && rp.stone > 0 && Number.isInteger(rp.eggs) && Number.isInteger(rp.hatched) && Array.isArray(rp.species) && six.resources.wood >= saved.resources.wood + rp.wood)
-  check('(80) más de 12 h cuentan como 12', away(48).offlineReport.capped && away(48).offlineReport.wood === away(12).offlineReport.wood && !rp.capped)
-  check('(80) un momento fuera no saca el aviso', away(0.005).offlineReport === null)
+  let clock = NOW
+  for (let i = 0; i < 6000; i++) o1.update(0.1, (clock += 100))
+  const day = { ...o1.session }
+  check('(80) la jornada apunta lo conseguido', day.seconds > 590 && day.seconds < 610 && day.defeats > 0 && day.funds > 0 && day.dna > 0 && day.wood >= 0 && day.last > NOW, JSON.stringify(day))
+  const left = saveText(o1, clock)
+  const back = (hours) => { const v = newWorld(6); v.load(parseSaveText(left), clock + hours * 3_600_000); return v }
+  const rp = back(6).returnReport
+  check('(80) al volver tras horas, el resumen es el de la jornada', rp !== null && rp.day.defeats === day.defeats && rp.day.funds === Math.floor(day.funds) && rp.away === 6 * 3600 && Number.isInteger(rp.eggs) && Number.isInteger(rp.low))
+  check('(80) una pausa corta no lo saca y sigue la misma jornada', back(0.5).returnReport === null && back(0.5).session.defeats === day.defeats)
+  check('(80) tras el resumen empieza otra jornada', back(6).session.seconds === 0 && back(6).session.defeats === 0 && back(6).session.species.length === 0)
+  const idle = newWorld(9)
+  idle.load(m.emptyGame(NOW), NOW + 9 * 3_600_000)
+  check('(80) sin nada jugado no hay resumen', idle.returnReport === null)
 
   // Todo junto: ida y vuelta exacta, basura y Nueva Reserva.
   const z = openAll(rich(world(['triceratops', 'trex'])))
@@ -2666,6 +2672,178 @@ section('Fase 8: I+D, Barco de Suministros, subvenciones, Simulacro, Sin Fin, re
   z.chronicleComplete = true
   z.startEndless()
   check('la Nueva Reserva conserva I+D, subvenciones, marcas y retos', z.newReserve() && z.works.tech.length === 4 && z.works.grants.claimed.births >= 1 && z.works.raids.depth === 33 && z.works.reto.marks.length >= 1 && z.expedition.raid === null && z.park.plots().some((p) => p.kind === 'rnd') && near4(z.park.powerUse, 1 - TECH.solar))
+}
+
+// ---------------------------------------------------------------- la historia solo avanza con alguien delante
+section('La historia solo avanza con la computadora en uso')
+{
+  const { PRESENCE, RETURN, BARTER, CONTRACTS, parsePresence } = m
+  /** Todo lo que se guarda, salvo la hora del guardado. */
+  const frozen = (w) => { const d = JSON.parse(saveText(w)); delete d.savedAt; delete d.lastSavedTimestamp; return JSON.stringify(d) }
+  const g = parseSaveText(JSON.stringify(Object.assign({ ...base, version: SAVE.version }, ...layers)))
+  const start = (seed = 21) => { const w = newWorld(seed); w.load(structuredClone(g), NOW); w.presence.armed = true; return w }
+  /** Juega `seconds` s; `now` es el reloj real. */
+  const play = (w, seconds, now, step = 0.1) => { for (let i = 0; i < Math.round(seconds / step); i++) w.update(step, (now += step * 1000)); return now }
+
+  const w = start()
+  let now = play(w, 60, NOW)
+  check('con alguien delante, la partida avanza', !w.resting && w.session.seconds >= 59 && w.expedition.distance > 0)
+  now = play(w, PRESENCE.minutes * 60 - 70, now)
+  check('unos minutos de lectura no la paran', !w.resting)
+  now = play(w, 11, now)
+  check('tras el límite sin uso, el equipo vuelve a la base', w.resting)
+  const before = frozen(w)
+  const hp = w.expedition.squad.hp
+  const t0 = w.time
+  now = play(w, 1200, now)
+  check('en la base no cambia nada de la partida', frozen(w) === before && w.expedition.squad.hp === hp)
+  check('pero la escena sigue viva', w.time > t0 + 1199)
+  check('no se puede tocar lo que no se ve', (() => { for (let x = 0; x < 1280; x += 8) for (let y = 20; y < 136; y += 8) if (w.isInteractiveAt(x, y) || w.click(x, y)) return false; return true })())
+  for (let i = 0; i < 600; i++) w.hiddenTick(1, (now += 1000))
+  check('con la ventana oculta tampoco', frozen(w) === before)
+  w.presence.seen()
+  now = play(w, 0.1, now)
+  check('al volver sale enseguida, con el equipo descansado', !w.resting && w.expedition.squad.hp === w.expedition.squad.stats.maxHp)
+  check('un aviso dice que vuelven al trabajo', w.toasts.items.some((x) => x.title === m.t('toast.backToWork')), JSON.stringify(w.toasts.items.map((x) => x.title)))
+  now = play(w, 5, now)
+  check('y la partida sigue donde estaba', frozen(w) !== before && w.session.seconds >= PRESENCE.minutes * 60)
+
+  // Lo que dice el sistema operativo.
+  const lk = start(22)
+  now = play(lk, 5, NOW)
+  lk.presence.report(0, true)
+  now = play(lk, 0.1, now)
+  check('al bloquear la sesión se van a la base en el acto', lk.resting)
+  lk.presence.seen()
+  now = play(lk, 0.1, now)
+  check('y no vuelven hasta que se desbloquea', lk.resting)
+  lk.presence.report(1, false)
+  now = play(lk, 0.1, now)
+  check('al desbloquear siguen', !lk.resting)
+  const sl = start(23)
+  now = play(sl, 5, NOW)
+  const slept = frozen(sl)
+  sl.update(0.1, (now += 3 * 3_600_000))
+  check('la computadora suspendida cuenta como ausencia', sl.resting && frozen(sl) === slept)
+  sl.presence.report(0, false)
+  sl.update(0.1, (now += 1000))
+  check('una ausencia de horas sin apenas haber jugado no saca resumen', !sl.resting && sl.returnReport === null)
+  const pz = start(24)
+  now = play(pz, 5, NOW)
+  pz.endPause((now += 3 * 3_600_000))
+  pz.update(0.1, (now += 100))
+  check('volver de una pausa pedida a mano no manda a nadie a la base', !pz.resting)
+
+  // Minutos elegidos en Ajustes.
+  for (const min of PRESENCE.options) {
+    const c = start(25)
+    c.settings = { ...c.settings, restMinutes: min }
+    let at = play(c, min * 60 - 1, NOW, 0.1)
+    const on = !c.resting
+    at = play(c, 2, at)
+    check(`descanso a los ${min} min`, on && c.resting)
+  }
+  const sane = (v) => m.parseSettings({ restMinutes: v }).restMinutes
+  check('los minutos rotos o desconocidos vuelven a 3', sane(5) === 5 && [0, 2, 99, '5', null, NaN, undefined].every((v) => sane(v) === PRESENCE.minutes))
+  check('sin saber si hay alguien, se da por hecho que sí', (() => { const c = newWorld(26); c.load(structuredClone(g), NOW); play(c, 900, NOW); return !c.resting })())
+
+  // Pomodoro: el foco espera; el descanso, no.
+  const p = start(27)
+  p.startPomodoro(NOW)
+  now = play(p, 100, NOW)
+  p.presence.report(0, true)
+  now = play(p, 0.1, now)
+  const leftBefore = p.pomodoro.remaining(now)
+  const logged = JSON.stringify(p.focusLog.days)
+  now = play(p, 3600, now, 0.1)
+  check('el foco espera a que vuelvas', p.pomodoro.isFocus && Math.abs(p.pomodoro.remaining(now) - leftBefore) < 0.3 && JSON.stringify(p.focusLog.days) === logged, `${leftBefore} ${p.pomodoro.remaining(now)}`)
+  p.presence.report(0, false)
+  const left = p.pomodoro.remaining(now)
+  for (let i = 0; i < left * 10 + 5; i++) { p.presence.seen(); p.update(0.1, (now += 100)) }
+  check('y se completa al trabajar lo que faltaba', p.pomodoro.state === 'break' && p.pomodoro.completed === g.pomodoros + 1)
+  p.presence.report(0, true)
+  now = play(p, 400, now)
+  check('el descanso del Pomodoro sí corre sin nadie', p.resting && p.pomodoro.remaining(now) === 0)
+  p.presence.report(0, false)
+  now = play(p, 0.2, now)
+  check('y al volver ya se puede empezar otro', p.pomodoro.state === 'idle')
+
+  // Encargos y barco: su reloj no cuenta las ausencias.
+  const c1 = start(28)
+  now = play(c1, 3, NOW)
+  const block = [c1.contracts.state.block, c1.works.barter.block]
+  const wait = c1.barterLeft(now)
+  c1.presence.report(0, true)
+  now = play(c1, 1, now)
+  check('la cuenta del barco se para', Math.abs(c1.barterLeft(now + 3_600_000) - wait) < 1100)
+  now += 9 * 3_600_000
+  c1.presence.report(0, false)
+  c1.presence.resume()
+  now = play(c1, 2, now)
+  check('nueve horas fuera no cambian los contratos ni se llevan el barco', c1.contracts.state.block === block[0] && c1.works.barter.block === block[1] && Math.abs(c1.barterLeft(now) - wait) < 6000, `${wait} ${c1.barterLeft(now)}`)
+  const c2 = newWorld(29)
+  c2.load(parseSaveText(saveText(c1, now)), now + 30 * 3_600_000)
+  play(c2, 2, now + 30 * 3_600_000)
+  check('ni con el juego cerrado', c2.contracts.state.block === block[0] && c2.works.barter.block === block[1])
+  check('con la computadora en uso sí llegan', (() => { const at = now + 30 * 3_600_000 + BARTER.rotateMs + CONTRACTS.rotateMs; c2.update(1, at); play(c2, 1.5, at); return c2.contracts.state.block > block[0] && c2.works.barter.block > block[1] })())
+
+  // Juego cerrado: ni fondos, ni bajas, ni gasto de suministros.
+  const k = start(30)
+  k.incubator.state.queue.length = 0
+  for (const id of m.SPECIES_IDS) if (k.park.enclosure(id)) k.park.enclosure(id).egg = -1
+  k.park.state.enclosures.triceratops.vaccine = 500
+  now = play(k, 4, NOW)
+  const shut = parseSaveText(saveText(k, now))
+  const again = newWorld(31)
+  again.load(structuredClone(shut), now + 20 * 3_600_000)
+  const keep = ['funds', 'totalFunds', 'resources', 'incubator', 'supplies', 'genome', 'works', 'contracts']
+  // Los contadores que no se guardan (la próxima ración) no cuentan: se comparan los dos guardados.
+  const pick = (w2) => { const d = parseSaveText(saveText(w2, now)); return JSON.stringify([...keep.map((n) => d[n]), d.park.supplies, d.park.enclosures, Object.values(d.album.entries).map((e) => [e.rescued, e.photos])]) }
+  check('con el juego cerrado no se gana ni se gasta nada', pick(again) === pick(k))
+
+  // Los huevos no esperan a nadie.
+  const { INCUBATOR, SPECIES } = m
+  const eggs = (seed, queue, hatched = 1) => {
+    const v = start(seed)
+    v.incubator.state.hatched = hatched
+    v.incubator.state.queue.length = 0
+    for (const species of queue) v.incubator.state.queue.push({ species, progress: 0, rare: false, amber: false, catalyst: false, crystal: false })
+    return v
+  }
+  const speed = (v) => (v.incubator.rate / (v.focused ? INCUBATOR.focusRate : INCUBATOR.restRate)) * INCUBATOR.restRate
+  const e1 = eggs(32, ['trex', 'triceratops'])
+  now = play(e1, 1.5, NOW)
+  const pace = speed(e1)
+  const p0 = e1.incubator.current.progress
+  e1.presence.report(0, true)
+  now = play(e1, 1800, now, 1)
+  const same = e1.incubator.current.progress
+  e1.presence.report(0, false)
+  now = play(e1, 0.1, now)
+  check('los huevos se incuban con el equipo en la base, a ritmo de reposo', same < p0 + 2 && Math.abs(e1.incubator.current.progress - p0 - 1800 * pace) < 1800 * pace * 0.02, `${e1.incubator.current.progress} ${p0 + 1800 * pace}`)
+  const e2 = eggs(33, ['triceratops', 'velociraptor', 'trex'])
+  now = play(e2, 1.5, NOW)
+  e2.park.enclosure('triceratops').egg = 600
+  const herd = e2.park.enclosure('triceratops').count
+  const night = parseSaveText(saveText(e2, now))
+  const open = (hours) => { const v = newWorld(34); v.load(structuredClone(night), now + hours * 3_600_000); return v }
+  const dawn = open(10)
+  check('tras una noche nacen los que han llegado, en su orden', dawn.returnReport !== null && dawn.returnReport.born.join() === 'triceratops,velociraptor,triceratops' && dawn.returnReport.eggs === 1, JSON.stringify(dawn.returnReport?.born))
+  check('y el siguiente aprovecha lo que sobró', dawn.incubator.current.species === 'trex' && dawn.incubator.current.progress > 600 && dawn.incubator.current.progress < SPECIES.trex.incubationMinutes * 60)
+  check('las crías llegan al Parque', dawn.park.enclosure('triceratops').count === herd + 2 && dawn.incubator.state.hatched === 3)
+  check('la racha del día no se gana durmiendo', dawn.streak.state.count === open(0).streak.state.count)
+  check('un rato fuera no abre nada antes de tiempo', open(0.1).incubator.state.queue.length === 3 && open(0.1).incubator.current.progress > night.incubator.queue[0].progress)
+  const e3 = eggs(35, ['trex'], 0)
+  check('el primer huevo de la partida es corto', e3.incubator.eggTime('trex') === INCUBATOR.firstEggMinutes * 60 && eggs(36, ['trex']).incubator.eggTime('trex') === SPECIES.trex.incubationMinutes * 60)
+  check('los demás duran horas según su rareza', m.SPECIES_IDS.every((id) => SPECIES[id].incubationMinutes >= 60 && SPECIES[id].incubationMinutes <= 480))
+  check('un guardado anterior conserva lo incubado', (() => { const o = JSON.parse(saveText(e2)); o.incubator.queue[0].progress = 400; const now2 = parseSaveText(JSON.stringify(o)).incubator.queue[0].progress; delete o.session; return now2 === 400 && parseSaveText(JSON.stringify(o)).incubator.queue[0].progress === 400 * INCUBATOR.legacyScale })())
+
+  // Sección del guardado.
+  const junk = [null, 7, [], 'x', { seconds: -3, funds: 1 / 0, species: ['nadie', 'trex', 'trex', 4], last: 'ayer', gone: -9 }, { species: {}, last: -1 }]
+  check('una sección «session» rota se sanea sola', junk.every((v) => { const o = JSON.parse(saveText(w)); o.session = v; const r = parseSaveText(JSON.stringify(o)); return r !== null && broken(r).length === 0 && r.session.seconds === 0 && r.session.gone === 0 && r.session.species.length <= 1 && r.session.last >= 0 }))
+  check('la jornada va y vuelve igual', JSON.stringify(parseSaveText(saveText(w)).session) === JSON.stringify(w.toSaveData(NOW).session))
+  check('el mensaje de Windows se valida', parsePresence({ idle: 4, locked: 'x' }).locked === false && parsePresence({ idle: 4, locked: true }).locked && [null, 3, {}, { idle: -1 }, { idle: 'a' }, { idle: NaN }].every((v) => parsePresence(v) === null))
+  check('el resumen pide una ausencia más larga que el descanso más largo', RETURN.awaySeconds > Math.max(...PRESENCE.options) * 60)
 }
 
 // ---------------------------------------------------------------- 8. textos dinámicos

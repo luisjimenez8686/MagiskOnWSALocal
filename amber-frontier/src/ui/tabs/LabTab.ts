@@ -1,6 +1,6 @@
 import { t } from '../../i18n'
 import { LAB, MORPHS } from '../../game/config'
-import { formatClock } from '../../game/format'
+import { formatClock, formatSpan } from '../../game/format'
 import { regionFor, regionName } from '../../game/sanctuary/Genome'
 import { SKELETON_BONUS, SKELETON_IDS, SKELETON_PIECES } from '../../game/sanctuary/Lab'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
@@ -236,7 +236,8 @@ const renderLabPane: TabRender = (root, { world }) => {
       setText(current, `${SPECIES[e.species].name}${e.amber ? ` · ${t('ui.lab.amber')}` : ''}${e.rare ? ` · ${t('ui.lab.rare')}` : ''}${e.catalyst ? ` · ${t('ui.lab.catalyzed')}` : ''}${e.crystal ? ` · ${t('morph.amber_crystal')}` : ''}`)
       progress.set(inc.currentRatio)
       const left = Math.max(0, inc.eggTime(e.species) - e.progress)
-      setText(detail, t(inc.focusing ? 'ui.lab.focusing' : 'ui.lab.idle', { time: formatClock(left / inc.speedMult) }))
+      const s = left / inc.rate
+      setText(detail, t(inc.focusing ? 'ui.lab.focusing' : 'ui.lab.idle', { time: s >= 3600 ? formatSpan(s) : formatClock(s) }))
     } else {
       setText(current, t('ui.lab.noEgg'))
       progress.set(0)

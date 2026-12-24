@@ -28,6 +28,8 @@ export class BackgroundRenderer {
   private current: SceneTiles | null = null
   private job: Generator<void, SceneTiles> | null = null
   private jobKey = ''
+  private ahead: Generator<void, SceneTiles> | null = null
+  private aheadKey = ''
 
   /** Caché por (lugar, fase, nivel del parque): el horizonte del parque cambia con su nivel (F3·24/28). */
   private tiles(place: Place, phase: DayPhase, parkLevel = 1): SceneTiles {
@@ -59,13 +61,33 @@ export class BackgroundRenderer {
     this.store(this.jobKey, r.value)
   }
 
+  /** Hornea paso a paso el lugar al que se va a ir, sin tocar el que se ve; `true` cuando ya está listo. */
+  warm(place: Place, phase: DayPhase, parkLevel = 1): boolean {
+    const level = place === 'park' ? parkLevel : 0
+    const key = `${place}|${phase}|${level}`
+    if (this.cache.has(key)) return true
+    if (!this.ahead || this.aheadKey !== key) {
+      this.ahead = sceneSteps(place, phase, Math.max(1, level))
+      this.aheadKey = key
+    }
+    const r = this.ahead.next()
+    if (!r.done) return false
+    this.ahead = null
+    this.keep(key, r.value)
+    return true
+  }
+
   private store(key: string, t: SceneTiles): SceneTiles {
+    this.keep(key, t)
+    return (this.current = t)
+  }
+
+  private keep(key: string, t: SceneTiles): void {
     if (this.cache.size >= KEEP) for (const old of this.cache.keys()) {
       this.cache.delete(old)
       break
     }
     this.cache.set(key, t)
-    return (this.current = t)
   }
 
   /** `time` mueve el paisaje; con `still` (ahorro de batería) queda quieto. */

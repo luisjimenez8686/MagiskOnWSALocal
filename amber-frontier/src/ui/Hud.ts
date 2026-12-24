@@ -34,6 +34,8 @@ export class Hud {
   private readonly viewBtn: HTMLButtonElement
   private readonly flowChip: HTMLSpanElement
   private lastView = ''
+  /** Sin nadie delante: el equipo está en la base y todo queda en pausa. */
+  private readonly restChip: HTMLSpanElement
   /** (L2·40) Diorama Pacífico en un clic. */
   private readonly peaceBtn: HTMLButtonElement
   /** (L3·36) Escudos de racha, (L3·33) bono del fin de semana y (L3·37) salida del Modo Reunión. */
@@ -65,6 +67,7 @@ export class Hud {
     this.leaderBtn = button('', () => world.rotateLeader(), 'rotate', 'hud-btn hud-leader')
     this.viewBtn = button('', () => this.toggleView(), undefined, 'hud-btn')
     this.flowChip = el('span', 'hud-chip hud-flow hidden')
+    this.restChip = el('span', 'hud-chip hud-rest')
     this.peaceBtn = button('', () => this.set({ peaceful: !world.settings.peaceful }), undefined, 'hud-btn hud-toggle')
     this.pomoBtn = button('', () => this.togglePomodoro(), 'timer', 'hud-btn')
     this.waveChip = el('span', 'hud-chip hud-combat')
@@ -85,7 +88,7 @@ export class Hud {
     }
     this.tagBtns = { work: mk('work'), study: mk('study'), code: mk('code'), reading: mk('reading') }
     this.tagPop.append(this.tagTitle, tagRow)
-    this.root.append(this.tabletBtn, this.meetingBtn, fundsBox, streakBox, this.weekendChip, this.modeBtn, this.leaderBtn, this.pomoBtn, this.flowChip, this.viewBtn, this.peaceBtn, this.waveChip, this.autoUlt, this.autoLvl, this.tagPop)
+    this.root.append(this.tabletBtn, this.meetingBtn, fundsBox, streakBox, this.restChip, this.weekendChip, this.modeBtn, this.leaderBtn, this.pomoBtn, this.flowChip, this.viewBtn, this.peaceBtn, this.waveChip, this.autoUlt, this.autoLvl, this.tagPop)
     parent.append(this.root)
     this.relabel()
   }
@@ -122,6 +125,8 @@ export class Hud {
     this.peaceBtn.textContent = t('ui.hud.peaceful')
     this.peaceBtn.title = t('ui.set.peaceful')
     this.flowChip.title = t('hud.flowTip')
+    this.restChip.replaceChildren(iconImg('moon'), document.createTextNode(t('ui.hud.resting')))
+    this.restChip.title = t('ui.hud.restingTip')
     this.update()
   }
 
@@ -193,6 +198,7 @@ export class Hud {
       this.root.classList.toggle('focus', view === 'focus')
     }
     this.flowChip.classList.toggle('hidden', !w.flowActive)
+    this.root.classList.toggle('resting', w.resting)
     this.peaceBtn.classList.toggle('active', w.settings.peaceful)
     // Combate (siempre visible: la expedición sigue en segundo plano en el Modo Parque).
     const ex = w.expedition

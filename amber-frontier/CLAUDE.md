@@ -9,6 +9,9 @@ Nombre provisional: nunca usar la marca «Jurassic».
 - **Todo a escala de una persona.** Primer plano: 62 px = 1,75 m (`PX_PER_METRE`); plano del público: 16 px.
   Vehículos e instrumentos de campo declaran su tamaño real en `FIELD_PROPS` (`config.ts`) y `npm run test:sim`
   comprueba la escala. Por una cabina, ventana o puerta tiene que caber quien la usa.
+- **La historia solo avanza con la computadora en uso.** Sin teclado ni ratón durante unos minutos, o con la sesión
+  bloqueada, el equipo se va a su campamento (`src/render/base/`, sin edificios: se acampa) y todo queda en pausa.
+  Con el juego cerrado no se gana nada. Solo los huevos siguen incubándose, a la mitad de ritmo.
 - **No modificar nada dentro de `../taskbar-hero/`.**
 - Antes de tocar el juego, leer el Documento Maestro en Google Drive (§2: reglas técnicas obligatorias).
 - `src/game/` lógica pura (sin DOM ni Electron). `src/render/` solo lee y no asigna por frame.
@@ -17,7 +20,7 @@ Nombre provisional: nunca usar la marca «Jurassic».
 - Ventana de 420 px (140 + 280), panel máx. 360x270 con scroll, `data-interactive` en toda UI.
 - `uiohook-napi`: solo pulsos genéricos; jamás qué tecla.
 - Arte procedural con `Painter` (`src/render/art/`) a resolución nativa, horneado una vez; sin emojis en la UI.
-- Textos con `t('clave')` en es y en.
+- Textos con `t('clave')` en 5 idiomas (es, en, pt, fr, de); `npm run check:i18n` sin problemas.
 - Tras cada cambio: `npm run typecheck` y `npm run build`; actualizar el Documento Maestro, que vive
   **solo en Google Drive** («Amber Frontier — Documento Maestro», id
   `1FX0uZecMt_ztKPy2ZdoGXfDoD-fbca9QVHgVh8Gl35s`): editar ese mismo documento, nunca crear otro ni

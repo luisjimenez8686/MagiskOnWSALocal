@@ -3,7 +3,7 @@ import type { GameWorld } from '../game/GameWorld'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
 /**
- * (L4·49) Fundido entre escenas: al pasar de Expedición a Parque, cambiar de bioma o entrar en el Safari, el
+ * (L4·49) Fundido entre escenas: al pasar de Expedición a Parque, cambiar de bioma, entrar en el Safari o irse a la base, el
  * último fotograma de la escena anterior se queda encima y se apaga en 300 ms. Solo es dibujo: los clics ya
  * van a la escena nueva desde el primer instante. El lienzo de la copia se reserva una vez.
  */
@@ -14,10 +14,10 @@ export class SceneFade {
   private jumps = 0
 
   /** Antes de borrar el lienzo: si la escena cambió, se queda con lo que aún se ve. */
-  before(ctx: CanvasRenderingContext2D, w: GameWorld, dt: number): void {
+  before(ctx: CanvasRenderingContext2D, w: GameWorld, dt: number, base = false): void {
     if (this.left > 0) this.left = Math.max(0, this.left - dt)
-    // El bioma o, en el Parque, la vista: sus nombres no se repiten.
-    const s: string = w.mode === 'expedition' ? w.expedition.biome : w.settings.parkView
+    // La base de descanso, el bioma o, en el Parque, la vista: sus nombres no se repiten.
+    const s: string = base ? 'base' : w.mode === 'expedition' ? w.expedition.biome : w.settings.parkView
     // (L4·70) Saltar de isla en el Safari también funde.
     const cut = s === 'safari' && w.safari.jumps !== this.jumps
     this.jumps = w.safari.jumps

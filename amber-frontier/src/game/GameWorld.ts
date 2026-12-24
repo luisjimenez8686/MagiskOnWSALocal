@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { BARTER, BUDGET, CLINIC, GRANTS, INSPECTION, NURSERY, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY } from './config'
+import { BARTER, BUDGET, CLINIC, GRANTS, INSPECTION, NURSERY, PRESENCE, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY } from './config'
 import { INSPECT_RANKS, InspectionSystem, newInspectionState } from './park/Inspection'
 import { surveyFamily } from './park/Survey'
 import type { SafariStop } from './park/SafariSystem'
@@ -17,8 +17,8 @@ import { ENGINEER, FIELD_PROPS, PETS, VEHICLE_GAP } from './config'
 import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
-import { apexOf, computeSquad, defeatValue, enemiesInWave, formationLoot, masteryBonus, masteryRank, recommendedPower, simulateOfflineCombat, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
-import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, NEXT, OFFLINE, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
+import { apexOf, computeSquad, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
+import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, NEXT, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type TeamPowers } from './ExpeditionSystem'
 import { formatNumber } from './format'
@@ -37,7 +37,8 @@ import { WorldEventSystem, type WorldEventKind, type WorldEventOutcome } from '.
 import { PomodoroSystem } from './PomodoroSystem'
 import { Cladogram, cladeBonusAt, CLADE_BONUS } from './progression/Cladogram'
 import { AchievementSystem, achievementName, type AchievementId, type AchievementStats } from './progression/AchievementSystem'
-import { computeOffline, type OfflineReport } from './progression/OfflineSystem'
+import { comeBack, newWorkday, type ReturnReport, type Workday } from './progression/Workday'
+import { Presence } from './Presence'
 import { dateKey, weekday, newStreakState, StreakSystem } from './progression/StreakSystem'
 import type { LoadedGame, SaveData } from './SaveSystem'
 import { SAVE } from './config'
@@ -52,7 +53,7 @@ import {
 import type { Stance } from './combat/Affinity'
 import { recommendUpgrade } from './combat/TacticalLog'
 import { vocalFamily } from './speciesCatalog'
-import { FEATHERED, livesIn, ALL_SPECIES, perSpecies, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
+import { FEATHERED, livesIn, ALL_SPECIES, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
 import { BIOME_IDS, BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
@@ -232,7 +233,6 @@ export class GameWorld {
   readonly crewFx = newCrewFx()
   /** Raciones, madera y piedra. */
   resources: ResourceState = newResourceState()
-  private readonly offlineKills: Record<SpeciesId, number> = perSpecies(() => 0)
   /** Con la ventana oculta (1 Hz) los eventos del mundo no avanzan. */
   private hidden = false
   /** (L4·69) Cuenta reutilizada de la Ronda General. */
@@ -241,8 +241,14 @@ export class GameWorld {
   /** (L4·70) Descanso de cada puesto del Laboratorio y del Museo (s): saltar de isla no reparte premios sin parar. */
   private readonly stationRest: number[] = [0, 0, 0, 0]
   private readonly parkStep: ParkStep = { vetPower: 1, rangerPower: 1, fundsMult: 1, raining: false, stars: 0, night: false, open: false }
-  /** Informe de producción ausente pendiente de mostrar (la UI lo consume). */
-  offlineReport: OfflineReport | null = null
+  /** La historia solo avanza con alguien delante: sin nadie, el equipo descansa en la base (`resting`). */
+  readonly presence = new Presence()
+  resting = false
+  /** (L4·80) La jornada en curso y el resumen de la anterior, pendiente de enseñar (la UI lo consume). */
+  session: Workday = newWorkday()
+  returnReport: ReturnReport | null = null
+  /** Reloj de juego (s): se para con el equipo en la base; `time` sigue para que la escena respire. */
+  private played = 0
 
   /** Segundos desde el último pulso genérico de actividad. */
   private sinceActivity = Infinity
@@ -618,6 +624,7 @@ export class GameWorld {
   private addDefeats(id: SpeciesId, n: number, rare: boolean, x: number, show: boolean, toast: boolean): boolean {
     const before = this.album.state.entries[id].defeats
     const total = this.album.defeat(id, n)
+    this.session.defeats += n
     this.daily('defeat', n)
     const need = this.defeatsNeeded(id)
     if (this.park.enclosure(id)) {
@@ -696,7 +703,7 @@ export class GameWorld {
     return this.reputation.stars
   }
 
-  /** Fondos por minuto actuales (para la UI y la producción ausente). */
+  /** Fondos por minuto actuales (para la UI). */
   fundsPerMinute(): number {
     return this.park.baseFundsPerMinute() * this.fundsMult * (1 + REPUTATION.fundsPerStar * this.stars)
   }
@@ -705,6 +712,8 @@ export class GameWorld {
   update(rawDt: number, now: number): void {
     const dt = Math.min(MAX_DT, Math.max(0, rawDt))
     this.time += dt
+    if (this.restStep(dt, now)) return
+    this.played += dt
     this.sinceActivity += dt
     this.team.update(dt)
     if (this.focusLeft > 0) this.focusLeft = Math.max(0, this.focusLeft - dt)
@@ -779,6 +788,84 @@ export class GameWorld {
     this.shake.update(dt)
   }
 
+  /**
+   * Sin nadie delante no pasa nada: ni expedición, ni Parque, ni encargos. El equipo descansa en la base y todo queda
+   * como estaba, salvo los huevos: siguen al calor y su tiempo se cuenta al volver. Devuelve true mientras dura.
+   */
+  private restStep(dt: number, now: number): boolean {
+    this.presence.limit = this.settings.restMinutes * 60
+    const gap = this.presence.step(dt, now)
+    const away = this.presence.away
+    if (away !== this.resting) {
+      this.resting = away
+      if (away) this.toBase()
+      else this.fromBase(now)
+    }
+    if (!away) return false
+    this.pomodoro.hold(gap)
+    // Lo único que sigue: la hora del día sobre la base y los avisos que ya estaban en pantalla.
+    this.dayNight.update(dt)
+    this.toasts.update(dt)
+    this.shake.update(dt)
+    return true
+  }
+
+  private toBase(): void {
+    this.sinceActivity = Infinity
+    this.updateFlow(0)
+  }
+
+  /** Alguien ha vuelto: el equipo sale descansado hacia donde lo dejó. */
+  private fromBase(now: number): void {
+    // Una incursión no regala la curación.
+    if (!this.expedition.raid) this.expedition.squad.hp = this.expedition.squad.stats.maxHp
+    this.endAbsence(comeBack(this.session, now))
+  }
+
+  /** Fin de una pausa pedida a mano (bandeja): es una ausencia más, y el Pomodoro también la espera. */
+  endPause(now: number): void {
+    this.presence.resume()
+    if (this.resting) return
+    const away = comeBack(this.session, now)
+    this.pomodoro.hold(away * 1000)
+    this.endAbsence(away)
+  }
+
+  /** Pone al día los huevos tras `away` s de ausencia y, si fue larga, cierra la jornada y prepara su resumen. */
+  private endAbsence(away: number): void {
+    const day = this.session
+    const long = away >= RETURN.awaySeconds
+    if (long) this.session = newWorkday(day.last, day.gone)
+    const born = this.eggsAway(away)
+    if (long) {
+      if (day.seconds < RETURN.minPlayed && born.length === 0) return
+      let low = 0
+      for (const k of SUPPLY_IDS) if (this.park.state.supplies[k] < this.park.supplyCap * SUPPLIES.restockBelow) low++
+      this.returnReport = { day, away: Math.floor(away), born, eggs: this.incubator.state.queue.length, low }
+    } else if (born.length > 1) this.toasts.push(t('toast.bornAway'), t('toast.bornAwayText', { n: born.length }), '#fbbf24', 6)
+    else if (born[0]) this.toasts.push(t('toast.bornAway'), SPECIES[born[0]].name, '#fbbf24', 6)
+    else if (away >= PRESENCE.welcomeSeconds) this.toasts.push(t('toast.backToWork'), t('toast.backToWorkText'), '#86efac', 5)
+  }
+
+  /** Lo único que avanza sin nadie: la incubadora (a ritmo de reposo) y los nidos. Devuelve las crías nacidas. */
+  private eggsAway(seconds: number): readonly SpeciesId[] {
+    this.fillPowers()
+    this.incubator.speedMult = this.incubatorSpeed()
+    const born: SpeciesId[] = []
+    for (const o of this.handleIncubator(this.incubator.rest(seconds, this.powers.paleontologist), true)) born.push(o)
+    for (const id of this.park.nestsAway(seconds)) {
+      this.nestHatched(id)
+      born.push(id)
+    }
+    if (born.length > 0) this.events.push({ type: 'hatch', rare: false })
+    return born
+  }
+
+  /** Reloj real (ms) sin contar las ausencias: con él corren los contratos y el barco. */
+  workClock(now: number): number {
+    return (this.resting ? this.session.last : now) - this.session.gone
+  }
+
   /** Paso con la ventana oculta (1 Hz): se trocea en pasos de MAX_DT sin efectos visuales. */
   hiddenTick(seconds: number, now: number): void {
     this.hidden = true
@@ -807,6 +894,9 @@ export class GameWorld {
 
   private everySecond(now: number): void {
     this.expedition.squad.perf.second()
+    this.session.seconds++
+    this.session.dna += this.incubator.takeGained()
+    this.session.last = now
     // (Extra·4) «Mejorar solo»: compra de vez en cuando y deja la mitad de los fondos para lo demás.
     if (this.team.state.autoGear && --this.autoGearIn <= 0) {
       this.autoGearIn = CALIBRATION.autoEvery
@@ -933,7 +1023,7 @@ export class GameWorld {
       this.toasts.push(t('toast.biomeUnlocked'), BIOMES.coral_lagoon.name, '#22d3ee', 6)
     }
     // (9) Contratos (anti-retroceso del reloj dentro del sistema).
-    if (this.contracts.tick(now, 1 + 0.5 * (this.park.state.level - 1))) {
+    if (this.contracts.tick(this.workClock(now), 1 + 0.5 * (this.park.state.level - 1))) {
       if (before > 0 || this.contracts.state.completed > 0) this.toasts.push(t('toast.contracts'), t('toast.contractsText'), '#93c5fd', 5)
       this.events.push({ type: 'progressChanged' })
     }
@@ -1092,6 +1182,7 @@ export class GameWorld {
     if (amount <= 0) return
     this.funds += amount
     this.totalFunds += amount
+    this.session.funds += amount
     if (this.touring) this.endgame.traverse.funds += amount
   }
 
@@ -1203,10 +1294,10 @@ export class GameWorld {
           const loot = this.park.enclosure(o.species) && masteryRank(this.album.state.entries[o.species].defeats) > 0 ? 1 + UNLOCK.masteryLoot : 1
           // (L2·24) Combos pasivos con enfriamiento: Rastreador + Fotógrafo y Veterinario + Paleontóloga.
           const tm = this.team.state
-          const cover = this.time - this.coverAt >= SYNERGY.procCooldown && synergyLevel(tm, 'tracker', 'photographer') > 0
-          const intact = this.time - this.intactAt >= SYNERGY.procCooldown && synergyLevel(tm, 'vet', 'paleontologist') > 0
-          if (cover) this.coverAt = this.time
-          if (intact) this.intactAt = this.time
+          const cover = this.played - this.coverAt >= SYNERGY.procCooldown && synergyLevel(tm, 'tracker', 'photographer') > 0
+          const intact = this.played - this.intactAt >= SYNERGY.procCooldown && synergyLevel(tm, 'vet', 'paleontologist') > 0
+          if (cover) this.coverAt = this.played
+          if (intact) this.intactAt = this.played
           // (L3·3/5/7) Formación de Recolección, Bengala de Extracción e Ímpetu.
           const es = this.expedition.state
           const tactic = 1 + formationLoot(es.formation)
@@ -1504,6 +1595,7 @@ export class GameWorld {
     } else {
       const morph = this.rollMorph(id)
       this.park.addDino(id, rare, morph)
+      this.session.species.push(id)
       if (morph !== 'normal') this.sealMorph(id, morph)
       this.toasts.push(t('toast.rescued'), t('toast.toPark', { name: def.name }), RARITY_COLOR[def.rarity], 5)
     }
@@ -1531,6 +1623,8 @@ export class GameWorld {
       rations *= this.sundayMult
       wood *= this.sundayMult
       stone *= this.sundayMult
+      this.session.wood += wood
+      this.session.stone += stone
       const tr = this.endgame.traverse
       if (this.touring) {
         tr.rations += rations
@@ -1585,8 +1679,8 @@ export class GameWorld {
   /** (L4·70) ¿Ha descansado ya ese puesto? Si sí, empieza a contar otra vez. */
   private stationReady(station: number): boolean {
     // Quien espera la vuelta completa del Rover cobra siempre; el descanso solo frena los saltos a mano.
-    if (this.safari.jumped && (this.stationRest[station] ?? 0) > this.time) return false
-    this.stationRest[station] = this.time + (station < 2 ? SAFARI.labRest : SAFARI.museumRest)
+    if (this.safari.jumped && (this.stationRest[station] ?? 0) > this.played) return false
+    this.stationRest[station] = this.played + (station < 2 ? SAFARI.labRest : SAFARI.museumRest)
     return true
   }
 
@@ -1712,8 +1806,7 @@ export class GameWorld {
       } else if (o.type === 'naturalEgg') {
         this.toasts.push(t('toast.naturalEgg'), SPECIES[o.species].name, '#fbbf24', 5)
       } else if (o.type === 'naturalHatch') {
-        this.album.hatched(o.species)
-        this.contracts.add('hatch')
+        this.nestHatched(o.species)
         this.toasts.push(t('toast.naturalHatch'), SPECIES[o.species].name, '#86efac', 6)
         if (this.mode === 'park') this.particles.goldenAura(this.parkX(this.park.zoneCenter(o.species)), GROUND_Y - 16, 20, 12)
         this.events.push({ type: 'hatch', rare: false })
@@ -1761,7 +1854,17 @@ export class GameWorld {
     this.events.push({ type: 'progressChanged' })
   }
 
-  private handleIncubator(list: readonly IncubatorOutcome[]): void {
+  /** Una cría nacida en su nido. */
+  private nestHatched(id: SpeciesId): void {
+    this.album.hatched(id)
+    this.contracts.add('hatch')
+    this.session.hatched++
+  }
+
+  /** Lo que sale de la incubadora. `away`: nacieron sin nadie delante (sin aviso por cría ni racha). Devuelve las crías. */
+  private handleIncubator(list: readonly IncubatorOutcome[], away = false): readonly SpeciesId[] {
+    if (list.length === 0) return NO_SPECIES
+    const born: SpeciesId[] = []
     for (const o of list) {
       if (o.type === 'rareSecured') {
         this.toasts.push(t('toast.rareSecured'), SPECIES[o.species].name, '#c084fc')
@@ -1774,6 +1877,7 @@ export class GameWorld {
       }
       this.album.hatched(o.species)
       this.contracts.add('hatch')
+      this.session.hatched++
       this.daily('hatch', 1)
       // (15) Los nacidos en la incubadora llegan como cría; (16) pueden traer morfo.
       const morph: MorphId = o.crystal ? 'amber_crystal' : this.rollMorph(o.species, o.catalyst, true)
@@ -1786,12 +1890,19 @@ export class GameWorld {
         const isNew = this.album.region(o.species, REGION_IDS.indexOf(region))
         this.toasts.push(t(isNew ? 'toast.regionNew' : 'toast.region'), t('toast.morphText', { name: SPECIES[o.species].name, morph: regionName(region) }), '#93c5fd', 6)
       }
+      born.push(o.species)
+      if (away) {
+        if (o.rare) this.toasts.push(t('toast.hatchedRare'), SPECIES[o.species].name, '#c084fc', 6)
+        this.events.push({ type: 'progressChanged' })
+        continue
+      }
       if (this.streak.rescue(dateKey(new Date()))) this.onStreakDay()
       this.toasts.push(t(o.rare ? 'toast.hatchedRare' : 'toast.hatched'), SPECIES[o.species].name, o.rare ? '#c084fc' : '#fbbf24', 6)
       if (this.mode === 'park') this.particles.goldenAura(70, GROUND_Y - 20, 30, 16)
       this.events.push({ type: 'hatch', rare: o.rare })
       this.events.push({ type: 'progressChanged' })
     }
+    return born
   }
 
   /** (18) ADN al genoma: avisa al cruzar un tier de pureza. */
@@ -2578,7 +2689,7 @@ export class GameWorld {
   private worksSecond(now: number): void {
     const w = this.works
     const level = this.park.state.level
-    if (tickBarter(w.barter, now, level, this.fundsPerMinute())) {
+    if (tickBarter(w.barter, this.workClock(now), level, this.fundsPerMinute())) {
       if (this.park.speciesCount > 0) this.toasts.push(t('toast.barter'), t('toast.barterText'), '#7dd3fc', 5)
       this.events.push({ type: 'progressChanged' })
     }
@@ -2677,7 +2788,7 @@ export class GameWorld {
 
   /** Milisegundos hasta el próximo barco. */
   barterLeft(now: number): number {
-    return barterLeft(this.works.barter, now)
+    return barterLeft(this.works.barter, this.workClock(now))
   }
 
   private stock(g: BarterGood): number {
@@ -4302,7 +4413,7 @@ export class GameWorld {
 
   /** ¿Hay algo clicable en (x, y) de la franja de 140 px? Usa posiciones BASE (sin sacudida). */
   isInteractiveAt(x: number, y: number): boolean {
-    return this.targetAt(x, y) !== null
+    return !this.resting && this.targetAt(x, y) !== null
   }
 
   private targetAt(x: number, y: number): 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'drone' | 'tour' | ClueSpot | TerrainSpot | ParkWalker | null {
@@ -4411,7 +4522,7 @@ export class GameWorld {
 
   /** Clic del jugador en la franja. Devuelve true si hizo algo. */
   click(x: number, y: number): boolean {
-    const target = this.targetAt(x, y)
+    const target = this.resting ? null : this.targetAt(x, y)
     if (target === null) return false
     if (target === 'leader' || target === 'event') {
       if (!this.team.tryImpulse()) return true
@@ -4531,10 +4642,11 @@ export class GameWorld {
       crew: this.crew,
       inspection: this.inspection.state,
       works: this.works,
+      session: { ...this.session, funds: Math.floor(this.session.funds) },
     }
   }
 
-  /** Carga una partida ya validada y calcula la producción ausente. */
+  /** Carga una partida ya validada. Con el juego cerrado solo pasa el tiempo para los huevos: lo demás sigue donde se dejó. */
   load(g: LoadedGame, now: number): void {
     this.settings = g.settings
     this.funds = g.funds
@@ -4578,7 +4690,7 @@ export class GameWorld {
     this.reto = g.works.reto.active === null ? null : decodeReto(g.works.reto.active)
     this.budgetSeen = -1
     this.offerKey = ''
-    // (L4·66) La encuesta de esta semana cuenta también para la producción ausente.
+    // (L4·66) La encuesta de esta semana.
     this.refreshSurvey(weekOfDay(effectiveDay(g.endgame, now)), true)
     // (L4·30) Un viaje guardado solo sigue si la expedición está en su isla.
     if (g.endgame.traverse.active && currentLeg(g.endgame.traverse) !== g.expedition.biome) endTraverse(g.endgame.traverse)
@@ -4596,16 +4708,8 @@ export class GameWorld {
     this.ambient.setKind(ambientFor(this.mode, this.expedition.biome))
     this.weather.sanitize(this.weatherOptions())
     this.applyWeatherFx()
-    // (L3·33/36) El cambio de día se resuelve aquí, con el modo L–V y los Escudos ya puestos, antes del combate ausente.
+    // (L3·33/36) El cambio de día se resuelve aquí, con el modo L–V y los Escudos ya puestos.
     this.streakSecond(dateKey(new Date(now)))
-    const fpm = this.park.baseFundsPerMinute() * (1 + this.streak.bonus) * this.patentMult
-    // (6) Suministros ausente: producción y consumo hasta el tope de 12 h.
-    const away = Math.min(OFFLINE.maxSeconds, Math.max(0, (now - g.lastSavedTimestamp) / 1000))
-    if (away > 0) {
-      this.park.advanceSupplies(away)
-      this.park.ageVaccines(away)
-    }
-    const hatched = this.park.hatchAway(away)
     computeReputation(this.park, this.album.state, this.reputation, this.boons.reputation)
     // Migración v5: lo que ya estaba en el Parque sigue desbloqueado (bajas ≥ su umbral).
     for (const id of SPECIES_IDS) {
@@ -4615,48 +4719,16 @@ export class GameWorld {
     this.refreshSquad()
     this.expedition.squad.hp = this.expedition.squad.stats.maxHp
     this.syncMastery()
-    const report = computeOffline(g.lastSavedTimestamp, now, fpm)
-    if (report) {
-      this.earn(report.funds)
-      this.offlineCombat(report)
-      // (L4·80) Lo que hay que atender al volver.
-      report.hatched = hatched
-      report.eggs = this.incubator.state.queue.length + (this.incubator.current ? 1 : 0)
-      for (const k of SUPPLY_IDS) if (this.park.state.supplies[k] < this.park.supplyCap * SUPPLIES.restockBelow) report.low++
-      this.offlineReport = report
-    }
-  }
-
-  /** (Combate F2) Combate automático mientras no estabas: bajas, fondos, XP, ADN y desbloqueos. */
-  private offlineCombat(report: OfflineReport): void {
-    const k = this.offlineKills
-    for (const id of SPECIES_IDS) k[id] = 0
-    const res = simulateOfflineCombat(this.expedition.squad.stats, this.expedition.biome, this.expedition.level, report.seconds, k)
-    if (res.defeats <= 0) return
-    this.earn(res.funds)
-    report.funds += res.funds
-    report.defeats = res.defeats
-    report.xp = res.xp
-    this.teamXp(res.xp)
-    let dnaTotal = 0
-    for (const id of SPECIES_IDS) {
-      const n = k[id]
-      if (n <= 0) continue
-      const dna = Math.max(1, Math.round((res.dna * n) / res.defeats))
-      dnaTotal += dna
-      this.incubator.addDna(id, dna)
-      this.addGenome(id, dna)
-      if (this.addDefeats(id, n, false, 0, false, false)) report.species.push(id)
-    }
-    report.dna = dnaTotal
-    // (L4·80) Cada oleada superada deja su material, como cuando estás.
-    const waves = Math.floor(res.defeats / enemiesInWave(this.expedition.level))
-    report.wood = waves * RETURN.wood
-    report.stone = waves * RETURN.stone
-    this.resources.wood += report.wood
-    this.resources.stone += report.stone
+    // Los huevos se ponen al día; (L4·80) más de una hora sin nadie cierra la jornada y al abrir se ve su resumen.
+    this.session = g.session
+    this.incubator.takeGained()
+    this.returnReport = null
+    this.resting = false
+    this.endAbsence(comeBack(this.session, now))
   }
 }
+
+const NO_SPECIES: readonly SpeciesId[] = []
 
 /** (L3·9) Clave del texto del bono de cada esqueleto. */
 const SKELETON_BONUS_KEY: Readonly<Record<SkeletonId, string>> = SKELETON_BONUS

@@ -12,7 +12,7 @@ import type { Place } from './ProceduralBackgrounds'
  * pequeños por la distancia y teñidos con la bruma y la hora de su plano. Se mueven con fórmulas del
  * tiempo: sin estado, y sin reservar memoria una vez horneados.
  */
-interface Actor {
+export interface Actor {
   readonly id: SpeciesId
   /** Cuántos van juntos y el hueco libre entre un cuerpo y el siguiente (px). */
   readonly n: number
@@ -31,21 +31,22 @@ interface Actor {
   readonly at: number
 }
 
-const A = (id: SpeciesId, way: Actor['way'], n: number, k: number, y: number, v: number, haze: number, at: number, gap: number, plane: 0 | 1 = 0): Actor => ({ id, way, n, k, y, v, haze, at, gap, plane })
+export const herd = (id: SpeciesId, way: Actor['way'], n: number, k: number, y: number, v: number, haze: number, at: number, gap: number, plane: 0 | 1 = 0): Actor => ({ id, way, n, k, y, v, haze, at, gap, plane })
 
-const CAST: Readonly<Partial<Record<Place, readonly Actor[]>>> = {
-  fern_valley: [A('brachiosaurus', 'walk', 2, 0.42, 112, 2.2, 0.4, 0.62, 18), A('gallimimus', 'walk', 5, 0.36, 114, -15, 0.32, 0.9, 5), A('pteranodon', 'fly', 3, 0.3, 42, 9, 0.35, 0.2, 10)],
-  amber_canyon: [A('triceratops', 'walk', 3, 0.38, 113, 2.4, 0.34, 0.5, 10), A('quetzalcoatlus', 'fly', 1, 0.42, 44, -8, 0.3, 0.75, 20)],
-  tar_marsh: [A('ouranosaurus', 'walk', 3, 0.42, 112, -2.2, 0.42, 0.7, 12), A('tupandactylus', 'fly', 2, 0.42, 46, 9, 0.34, 0.35, 12)],
-  frost_plateau: [A('pachyrhinosaurus', 'walk', 4, 0.36, 113, 2.4, 0.36, 0.42, 8), A('leaellynasaura', 'walk', 3, 0.52, 118, -13, 0.3, 0.85, 6, 1)],
-  coral_lagoon: [A('elasmosaurus', 'swim', 1, 0.5, 58, 7, 0.52, 0.45, 90), A('ichthyosaurus', 'swim', 4, 0.32, 78, -17, 0.42, 0.8, 8), A('archelon', 'swim', 2, 0.42, 46, 5, 0.4, 0.15, 22)],
-  ash_peaks: [A('amargasaurus', 'walk', 3, 0.4, 114, -2, 0.3, 0.6, 14), A('hatzegopteryx', 'fly', 2, 0.36, 60, 10, 0.3, 0.1, 16)],
-  geothermal_rift: [A('dimorphodon', 'fly', 4, 0.6, 58, 13, 0.28, 0.3, 8), A('compsognathus', 'walk', 4, 0.6, 118, -15, 0.34, 0.7, 6, 1)],
-  ochre_dunes: [A('nemegtosaurus', 'walk', 3, 0.36, 113, 1.9, 0.36, 0.4, 14), A('gallimimus', 'walk', 5, 0.4, 116, -17, 0.24, 0.8, 5), A('pteranodon', 'fly', 2, 0.3, 40, 9, 0.35, 0.6, 10)],
-  primordial_canopy: [A('beipiaosaurus', 'walk', 2, 0.5, 116, 3, 0.34, 0.45, 12), A('microraptor', 'dive', 1, 0.7, 40, 46, 0.1, 0.2, 0, 1), A('confuciusornis', 'fly', 5, 0.55, 46, -16, 0.22, 0.6, 6)],
-  magnolia_vale: [A('maiasaura', 'walk', 4, 0.38, 112, 2.3, 0.34, 0.5, 8), A('confuciusornis', 'fly', 5, 0.6, 44, 15, 0.25, 0.3, 6)],
-  permian_basin: [A('edaphosaurus', 'walk', 3, 0.5, 115, 2, 0.28, 0.55, 14), A('moschops', 'walk', 2, 0.5, 116, -2.6, 0.24, 0.2, 12)],
-  mirror_salt: [A('diplodocus', 'walk', 3, 0.34, 107, 2, 0.36, 0.5, 16), A('quetzalcoatlus', 'fly', 2, 0.32, 44, -9, 0.32, 0.7, 20)],
+export type Cast = Readonly<Partial<Record<Place, readonly Actor[]>>>
+const CAST: Cast = {
+  fern_valley: [herd('brachiosaurus', 'walk', 2, 0.42, 112, 2.2, 0.4, 0.62, 18), herd('gallimimus', 'walk', 5, 0.36, 114, -15, 0.32, 0.9, 5), herd('pteranodon', 'fly', 3, 0.3, 42, 9, 0.35, 0.2, 10)],
+  amber_canyon: [herd('triceratops', 'walk', 3, 0.38, 113, 2.4, 0.34, 0.5, 10), herd('quetzalcoatlus', 'fly', 1, 0.42, 44, -8, 0.3, 0.75, 20)],
+  tar_marsh: [herd('ouranosaurus', 'walk', 3, 0.42, 112, -2.2, 0.42, 0.7, 12), herd('tupandactylus', 'fly', 2, 0.42, 46, 9, 0.34, 0.35, 12)],
+  frost_plateau: [herd('pachyrhinosaurus', 'walk', 4, 0.36, 113, 2.4, 0.36, 0.42, 8), herd('leaellynasaura', 'walk', 3, 0.52, 118, -13, 0.3, 0.85, 6, 1)],
+  coral_lagoon: [herd('elasmosaurus', 'swim', 1, 0.5, 58, 7, 0.52, 0.45, 90), herd('ichthyosaurus', 'swim', 4, 0.32, 78, -17, 0.42, 0.8, 8), herd('archelon', 'swim', 2, 0.42, 46, 5, 0.4, 0.15, 22)],
+  ash_peaks: [herd('amargasaurus', 'walk', 3, 0.4, 114, -2, 0.3, 0.6, 14), herd('hatzegopteryx', 'fly', 2, 0.36, 60, 10, 0.3, 0.1, 16)],
+  geothermal_rift: [herd('dimorphodon', 'fly', 4, 0.6, 58, 13, 0.28, 0.3, 8), herd('compsognathus', 'walk', 4, 0.6, 118, -15, 0.34, 0.7, 6, 1)],
+  ochre_dunes: [herd('nemegtosaurus', 'walk', 3, 0.36, 113, 1.9, 0.36, 0.4, 14), herd('gallimimus', 'walk', 5, 0.4, 116, -17, 0.24, 0.8, 5), herd('pteranodon', 'fly', 2, 0.3, 40, 9, 0.35, 0.6, 10)],
+  primordial_canopy: [herd('beipiaosaurus', 'walk', 2, 0.5, 116, 3, 0.34, 0.45, 12), herd('microraptor', 'dive', 1, 0.7, 40, 46, 0.1, 0.2, 0, 1), herd('confuciusornis', 'fly', 5, 0.55, 46, -16, 0.22, 0.6, 6)],
+  magnolia_vale: [herd('maiasaura', 'walk', 4, 0.38, 112, 2.3, 0.34, 0.5, 8), herd('confuciusornis', 'fly', 5, 0.6, 44, 15, 0.25, 0.3, 6)],
+  permian_basin: [herd('edaphosaurus', 'walk', 3, 0.5, 115, 2, 0.28, 0.55, 14), herd('moschops', 'walk', 2, 0.5, 116, -2.6, 0.24, 0.2, 12)],
+  mirror_salt: [herd('diplodocus', 'walk', 3, 0.34, 107, 2, 0.36, 0.5, 16), herd('quetzalcoatlus', 'fly', 2, 0.32, 44, -9, 0.32, 0.7, 20)],
 }
 
 /** Ciclo de los que caminan: andan un rato y se paran a pastar. */
@@ -97,12 +98,15 @@ export class Fauna {
   private actors: readonly Actor[] = NONE
   private minis: (Mini | null)[] = []
 
+  /** Sin elenco propio, el de cada bioma. */
+  constructor(private readonly cast: Cast = CAST) {}
+
   /** Prepara el elenco del lugar; hornea como mucho una especie por fotograma. */
   private ready(place: Place, phase: DayPhase): void {
     if (place !== this.place || phase !== this.phase) {
       this.place = place
       this.phase = phase
-      this.actors = CAST[place] ?? NONE
+      this.actors = this.cast[place] ?? NONE
       const key = `${place}|${phase}`
       const hit = this.cache.get(key)
       if (hit) this.minis = hit

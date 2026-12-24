@@ -235,6 +235,7 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
     }
     // Bandera de la Reserva: `w` solo da el sentido (hacia qué lado del mástil ondea).
     case 'crest':
+      ctx.globalAlpha = A
       drawCrestFlag(ctx, x, y, h, w < 0 ? -1 : 1, time, s)
       break
     case 'smoke': {

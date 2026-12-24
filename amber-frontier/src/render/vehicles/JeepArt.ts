@@ -34,7 +34,7 @@ function top(x: number): number {
   return x < 113 ? DOOR - 3 : DOOR - 2 + (x - 113) * 0.055 + Math.max(0, x - 150) * 0.9
 }
 
-/** Detrás: costado lejano, asientos, carga, salpicadero y la persona que conduce (`f`: gesto). */
+/** Detrás: costado lejano, asientos, carga, salpicadero y la persona que conduce (`f`: gesto; negativo = aparcado y vacío). */
 export function jeepBack(f: number, level: number, l: Livery): HTMLCanvasElement {
   const p = new Painter(JEEP_W, JEEP_H)
   p.area(14, DOOR - 5, 110, DOOR + 6, (_x, y) => tone(HIDE, -0.75 + (y - DOOR + 5) * 0.03))
@@ -57,7 +57,7 @@ export function jeepBack(f: number, level: number, l: Livery): HTMLCanvasElement
   }
   // Conductor en su asiento, volante y salpicadero.
   seat(p, 68, DOOR + 1)
-  p.paste(driverArt('jeep', f), 81 - DRIVER_HIP.x, DOOR + 8 - DRIVER_HIP.y)
+  if (f >= 0) p.paste(driverArt('jeep', f), 81 - DRIVER_HIP.x, DOOR + 8 - DRIVER_HIP.y)
   p.begin()
   p.area(98, DOOR - 9, 111, DOOR + 4, (x, y) => (x < 100 + (y - DOOR) * -0.3 ? null : tone(DARK_STEEL, 0.3 - (y - DOOR + 9) * 0.06)))
   p.end({ ink: 0.55, shadow: 0 })

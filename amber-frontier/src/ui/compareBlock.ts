@@ -1,3 +1,4 @@
+import { formatSpan } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { cladeOf } from '../game/progression/Cladogram'
 import { dietName, PALEO, periodName, rarityName, SPECIES, SPECIES_IDS, TEMPERAMENT_OF, temperamentName, type SpeciesId } from '../game/speciesCatalog'
@@ -124,7 +125,7 @@ export function compareBlock(world: GameWorld, id: SpeciesId): HTMLElement {
     row(t('ui.compare.appeal'), String(A.appeal), String(B.appeal), A.appeal - B.appeal)
     row(t('ui.compare.fence'), String(A.fenceReq), String(B.fenceReq), A.fenceReq - B.fenceReq)
     row(t('ui.compare.dna'), String(A.dnaForEgg), String(B.dnaForEgg), A.dnaForEgg - B.dnaForEgg)
-    row(t('ui.compare.egg'), `${A.incubationMinutes} min`, `${B.incubationMinutes} min`, A.incubationMinutes - B.incubationMinutes)
+    row(t('ui.compare.egg'), formatSpan(A.incubationMinutes * 60), formatSpan(B.incubationMinutes * 60), A.incubationMinutes - B.incubationMinutes)
     panel.append(table)
     if (current) strip.scrollLeft = Math.max(0, current.offsetLeft - strip.clientWidth / 2)
   }

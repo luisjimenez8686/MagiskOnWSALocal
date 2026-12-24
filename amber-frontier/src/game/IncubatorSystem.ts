@@ -6,13 +6,13 @@ import type { Rng } from './types'
 
 /**
  * Laboratorio de Incubación. El ADN reunido en expedición prepara huevos; los huevos (y los Huevos
- * de Ámbar hallados enteros) se incuban SOLO con enfoque real: cada segundo con actividad reciente
- * en el PC o con un Pomodoro en curso. Sin enfoque, la incubadora espera (nunca retrocede).
+ * de Ámbar hallados enteros) se incuban siempre: a ritmo completo con actividad reciente en el PC o un
+ * Pomodoro en curso, y a la mitad sin nadie delante, también con el juego cerrado.
  * Completar un Pomodoro da un impulso fuerte y una probabilidad de variante de color rara.
  */
 export interface Egg {
   species: SpeciesId
-  /** Segundos de enfoque acumulados. */
+  /** Segundos acumulados, contados a ritmo completo. */
   progress: number
   /** Variante de color rara ya asegurada (Pomodoro). */
   rare: boolean
@@ -54,8 +54,11 @@ export function eggSeconds(id: SpeciesId): number {
 
 export class IncubatorSystem {
   private readonly out: IncubatorOutcome[] = []
+  private gained = 0
   /** ¿Avanzó en el último paso? (el render hace latir el huevo más deprisa). */
   focusing = false
+  /** Segundos de incubación por segundo de reloj en el último paso (para decir cuánto falta). */
+  rate = 1
   /** (L3·12/16/9) Multiplicador de velocidad: Cámara Climática, inclusiones y esqueleto (lo fija GameWorld). */
   speedMult = 1
   /** (L4·54) ¿Tiene esa especie el rasgo Incubación Rápida? (lo fija GameWorld). */
@@ -69,9 +72,10 @@ export class IncubatorSystem {
     return this.state.queue[0] ?? null
   }
 
-  /** Segundos de enfoque que pide un huevo de esa especie, con su rasgo. */
+  /** Segundos a ritmo completo que pide un huevo de esa especie, con su rasgo. El primero de la partida es corto. */
   eggTime(id: SpeciesId): number {
-    return eggSeconds(id) * (this.quick(id) ? 1 - LAB.quickHatch : 1)
+    const s = this.state.hatched === 0 ? Math.min(eggSeconds(id), INCUBATOR.firstEggMinutes * 60) : eggSeconds(id)
+    return s * (this.quick(id) ? 1 - LAB.quickHatch : 1)
   }
 
   /** Fracción incubada del huevo actual (0..1). */
@@ -81,7 +85,16 @@ export class IncubatorSystem {
   }
 
   addDna(id: SpeciesId, amount: number): void {
-    this.state.dna[id] = Math.min(99999, this.state.dna[id] + Math.max(0, Math.round(amount)))
+    const n = Math.max(0, Math.round(amount))
+    this.state.dna[id] = Math.min(99999, this.state.dna[id] + n)
+    this.gained += n
+  }
+
+  /** (L4·80) ADN recogido desde la última vez que se preguntó. */
+  takeGained(): number {
+    const n = this.gained
+    this.gained = 0
+    return n
   }
 
   /** Huevos que caben, contando el que se incuba. */
@@ -144,24 +157,36 @@ export class IncubatorSystem {
   }
 
   /**
-   * Avanza `dt` s. `focused`: hubo actividad reciente o hay un Pomodoro en curso.
+   * Avanza `dt` s. `focused`: hubo actividad reciente o hay un Pomodoro en curso (sin eso, a ritmo de reposo).
    * `paleoPower`: contribución del Paleontólogo (acelera la incubación).
    */
   update(dt: number, focused: boolean, paleoPower: number): readonly IncubatorOutcome[] {
     this.out.length = 0
     this.focusing = focused && this.current !== null
-    if (!focused) return this.out
-    this.state.focusSeconds += dt
+    this.rate = (focused ? INCUBATOR.focusRate : INCUBATOR.restRate) * (1 + (paleoPower - 1) * 0.5) * this.speedMult
+    if (focused) this.state.focusSeconds += dt
     const e = this.current
     if (!e) return this.out
-    e.progress += dt * INCUBATOR.focusRate * (1 + (paleoPower - 1) * 0.5) * this.speedMult
+    e.progress += dt * this.rate
     this.checkHatch()
     return this.out
   }
 
-  private checkHatch(): void {
+  /** Los huevos no esperan a nadie: `seconds` de ausencia a ritmo de reposo. Nacen todos los que hayan llegado. */
+  rest(seconds: number, paleoPower: number): readonly IncubatorOutcome[] {
+    this.out.length = 0
     const e = this.current
-    if (!e || e.progress < this.eggTime(e.species)) return
+    if (!e) return this.out
+    e.progress += seconds * INCUBATOR.restRate * (1 + (paleoPower - 1) * 0.5) * this.speedMult
+    while (this.checkHatch());
+    return this.out
+  }
+
+  private checkHatch(): boolean {
+    const e = this.current
+    if (!e) return false
+    const spare = e.progress - this.eggTime(e.species)
+    if (spare < 0) return false
     this.state.queue.shift()
     const rare = e.rare || this.rng() < INCUBATOR.baseRareChance
     this.state.hatched++
@@ -169,11 +194,13 @@ export class IncubatorSystem {
     this.out.push({ type: 'hatched', species: e.species, rare, catalyst: e.catalyst, crystal: e.crystal })
     // El sobrante pasa al siguiente huevo (un Pomodoro largo no se desperdicia).
     const next = this.current
-    if (next) next.progress += Math.max(0, e.progress - this.eggTime(e.species))
+    if (next) next.progress += spare
+    return true
   }
 }
 
-export function parseIncubator(v: unknown): IncubatorState {
+/** `scale`: por cuánto se multiplica lo incubado en un guardado de cuando los huevos tardaban menos. */
+export function parseIncubator(v: unknown, scale = 1): IncubatorState {
   const base = newIncubatorState()
   const o = asRec(v)
   const dna = asRec(o['dna'])
@@ -183,7 +210,7 @@ export function parseIncubator(v: unknown): IncubatorState {
       const e = asRec(raw)
       const species = e['species']
       if (!isSpeciesId(species)) continue
-      const progress = typeof e['progress'] === 'number' && Number.isFinite(e['progress']) ? Math.max(0, e['progress']) : 0
+      const progress = typeof e['progress'] === 'number' && Number.isFinite(e['progress']) ? Math.max(0, e['progress']) * scale : 0
       base.queue.push({ species, progress: Math.min(progress, eggSeconds(species)), rare: e['rare'] === true, amber: e['amber'] === true, catalyst: e['catalyst'] === true, crystal: e['crystal'] === true })
     }
   }

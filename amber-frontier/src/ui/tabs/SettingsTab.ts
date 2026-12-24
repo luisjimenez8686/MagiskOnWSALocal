@@ -1,3 +1,4 @@
+import { PRESENCE, type RestMinutes } from '../../game/config'
 import { getLocale, LOCALE_INFO, LOCALES, t } from '../../i18n'
 import { meetingKeyLabel } from '../../../shared/ipc'
 import { ANCHORS, clampOpacity, MEETING_KEYS, PROFILE_IDS, profileOf, UI_SCALES, UI_THEMES, type UiScale } from '../../game/Settings'
@@ -41,6 +42,17 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
     )
   }
   root.append(prof)
+
+  // Descanso en la base: la historia solo avanza con la computadora en uso.
+  const rest = section(t('ui.set.rest'), 'moon')
+  rest.append(
+    choice(PRESENCE.options.map((m) => ({ value: String(m), label: t('ui.set.restMinutes', { n: m }) })), String(s().restMinutes), (v) => {
+      const m = PRESENCE.options.find((x) => String(x) === v)
+      if (m !== undefined) set({ restMinutes: m as RestMinutes })
+    }),
+    el('div', 'tb-small tb-muted', t('ui.set.restNote')),
+  )
+  root.append(rest)
 
   // (L3·33/36) Racha: Modo Días Laborales y Escudos.
   const streak = section(t('ui.set.streak'), 'shield')

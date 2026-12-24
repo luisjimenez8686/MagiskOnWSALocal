@@ -19,9 +19,11 @@ function goodText(s: BarterSide): string {
   if (isSupply(s.good)) return t('good.crate', { n: s.n, name: t(`ui.supplies.${s.good}`) })
   return t(`good.${s.good}`, { n: formatNumber(s.n) })
 }
-function side(s: BarterSide, cls: string): HTMLElement {
+function side(s: BarterSide, cls: 'give' | 'get'): HTMLElement {
   const e = el('span', `tb-row tb-good-side ${cls}`)
-  e.append(iconImg(goodIcon(s.good)), el('span', '', goodText(s)))
+  const text = el('span', 'tb-good-text')
+  text.append(el('span', 'tb-good-cap', t(`ui.barter.${cls}`)), el('span', '', goodText(s)))
+  e.append(iconImg(goodIcon(s.good)), text)
   return e
 }
 

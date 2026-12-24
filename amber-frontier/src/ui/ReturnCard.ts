@@ -1,8 +1,8 @@
-import { OFFLINE, RETURN } from '../game/config'
-import { formatNumber } from '../game/format'
+import { RETURN } from '../game/config'
+import { formatNumber, formatSpan } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
-import type { OfflineReport } from '../game/progression/OfflineSystem'
-import { SPECIES } from '../game/speciesCatalog'
+import type { ReturnReport } from '../game/progression/Workday'
+import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
 import { button, el } from './dom'
@@ -11,21 +11,16 @@ import { dinoPortraitUrl, portraitImg } from './portraits'
 /** Retratos de especies nuevas que caben en la tarjeta. */
 const FACES = 6
 
-const away = (seconds: number): string => {
-  const m = Math.max(1, Math.floor(seconds / 60))
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`
-}
-
 /**
- * (L4·80) Resumen de vuelta: lo que pasó mientras el juego estaba cerrado, en una sola tarjeta. Se cierra con un clic
+ * (L4·80) Resumen de vuelta tras una ausencia larga: lo conseguido en la última jornada, lo que descansó el equipo y
+ * quién nació mientras tanto y lo que espera, en una sola tarjeta. Se cierra con un clic
  * en cualquier parte o sola al cabo de `RETURN.cardSeconds` (el cursor encima detiene la cuenta).
  */
 export class ReturnCard {
   private root: HTMLDivElement | null = null
   private fill: HTMLDivElement | null = null
   private left = 0
-  private report: OfflineReport | null = null
-  private pending: OfflineReport | null = null
+  private report: ReturnReport | null = null
 
   constructor(private readonly parent: HTMLElement, private readonly world: GameWorld) {}
 
@@ -33,12 +28,7 @@ export class ReturnCard {
     return this.root !== null
   }
 
-  /** Deja el resumen listo: se abre en el siguiente `tick` que no caiga en una reunión. */
-  offer(r: OfflineReport): void {
-    this.pending = r
-  }
-
-  private open(r: OfflineReport): void {
+  private open(r: ReturnReport): void {
     this.close()
     this.report = r
     this.left = RETURN.cardSeconds
@@ -59,11 +49,13 @@ export class ReturnCard {
     this.root = fresh
   }
 
-  /** 4 Hz: cuenta atrás. `quiet` = modo reunión: nada se abre solo. */
-  tick(dt: number, quiet: boolean): void {
-    if (this.pending && !quiet) {
-      this.open(this.pending)
-      this.pending = null
+  /** 4 Hz: abre el resumen pendiente y lleva la cuenta atrás. Espera a que haya alguien y a que acabe la reunión. */
+  tick(dt: number): void {
+    const w = this.world
+    if (w.resting) return
+    if (w.returnReport && !w.settings.meeting) {
+      this.open(w.returnReport)
+      w.returnReport = null
     }
     if (!this.root || !this.fill || this.root.matches(':hover')) return
     this.left -= dt
@@ -71,22 +63,36 @@ export class ReturnCard {
     else this.fill.style.width = `${(this.left / RETURN.cardSeconds) * 100}%`
   }
 
-  private build(r: OfflineReport): HTMLDivElement {
+  /** Una fila de retratos con su título; nada si la lista está vacía. */
+  private faces(root: HTMLElement, list: readonly SpeciesId[], title: string): void {
+    if (list.length === 0) return
+    const row = el('div', 'tb-row return-species')
+    for (const id of list.slice(0, FACES)) {
+      const img = portraitImg(dinoPortraitUrl(id, false), 'tb-portrait return-face')
+      img.title = SPECIES[id].name
+      row.append(img)
+    }
+    if (list.length > FACES) row.append(el('span', 'tb-small tb-muted', t('ui.return.more', { n: list.length - FACES })))
+    root.append(el('div', 'tb-small tb-good', title), row)
+  }
+
+  private build(r: ReturnReport): HTMLDivElement {
+    const d = r.day
     const root = el('div', 'return-card')
     root.setAttribute('data-interactive', '')
     root.setAttribute('role', 'status')
     root.addEventListener('click', () => this.close())
     const head = el('div', 'tb-row')
-    head.append(iconImg('moon'), el('span', 'return-title tb-grow', t('ui.return.title')), el('span', 'tb-small tb-muted', t(r.capped ? 'ui.return.capped' : 'ui.return.time', { t: away(r.capped ? OFFLINE.maxSeconds : r.seconds) })))
+    head.append(iconImg('briefcase'), el('span', 'return-title tb-grow', t('ui.return.title')), el('span', 'tb-small tb-muted', d.seconds < 60 ? '' : t('ui.return.time', { t: formatSpan(d.seconds) })))
     // Lo recogido: solo lo que no es cero.
     const grid = el('div', 'return-grid')
     const cells: readonly [IconId, number, string][] = [
-      ['funds', r.funds, t('ui.return.funds')],
-      ['target', r.defeats, t('ui.return.defeats')],
-      ['dna', r.dna, t('ui.return.dna')],
-      ['wood', r.wood, t('ui.return.wood')],
-      ['stone', r.stone, t('ui.return.stone')],
-      ['heart', r.hatched, t('ui.return.hatched')],
+      ['funds', d.funds, t('ui.return.funds')],
+      ['target', d.defeats, t('ui.return.defeats')],
+      ['dna', d.dna, t('ui.return.dna')],
+      ['wood', d.wood, t('ui.return.wood')],
+      ['stone', d.stone, t('ui.return.stone')],
+      ['heart', d.hatched, t('ui.return.hatched')],
     ]
     for (const [icon, n, label] of cells) {
       if (n <= 0) continue
@@ -95,16 +101,11 @@ export class ReturnCard {
       grid.append(c)
     }
     root.append(head, grid)
-    if (r.species.length > 0) {
-      const row = el('div', 'tb-row return-species')
-      for (const id of r.species.slice(0, FACES)) {
-        const img = portraitImg(dinoPortraitUrl(id, false), 'tb-portrait return-face')
-        img.title = SPECIES[id].name
-        row.append(img)
-      }
-      if (r.species.length > FACES) row.append(el('span', 'tb-small tb-muted', t('ui.return.more', { n: r.species.length - FACES })))
-      root.append(el('div', 'tb-small tb-good', t('ui.return.species')), row)
-    }
+    this.faces(root, d.species, t('ui.return.species'))
+    const rest = el('div', 'tb-row tb-small tb-muted')
+    rest.append(iconImg('moon'), el('span', '', t('ui.return.rest', { t: formatSpan(r.away) })))
+    root.append(rest)
+    this.faces(root, r.born, t('ui.return.born', { n: r.born.length }))
     // Lo que conviene mirar ahora.
     const todo: readonly [IconId, number, string][] = [
       ['egg', r.eggs, t('ui.return.eggs', { n: r.eggs })],

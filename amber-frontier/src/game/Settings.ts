@@ -2,6 +2,7 @@ import { isLocale, type Locale } from '../i18n/types'
 import { isFocusTag, type FocusTag } from './wellbeing/FocusLog'
 import { isPhotoFrame, parseStickers, type PhotoFrameId, type PhotoSticker } from './PhotoFrames'
 import { isAudioFileName, MUSIC, type BreakBehavior, type MusicSource } from './audio/MusicSystem'
+import { PRESENCE, type RestMinutes } from './config'
 
 /** Escenario completo con parallax o solo la franja de suelo (cero obstrucción). */
 export type SceneryMode = 'full' | 'ground'
@@ -13,6 +14,8 @@ export interface Settings {
   muted: boolean
   /** Interacción pasiva con teclado/ratón (energía y enfoque de la incubadora). Nunca qué tecla. */
   activityEnabled: boolean
+  /** Minutos sin usar la computadora hasta que el equipo se va a descansar a la base (y todo se detiene). */
+  restMinutes: RestMinutes
   openAtLogin: boolean
   /** null = nunca elegido: se usa el idioma del sistema. */
   locale: Locale | null
@@ -136,6 +139,7 @@ export const DEFAULT_SETTINGS: Settings = {
   volume: 0.5,
   muted: false,
   activityEnabled: true,
+  restMinutes: PRESENCE.minutes,
   openAtLogin: false,
   locale: null,
   sceneryMode: 'full',
@@ -204,6 +208,7 @@ export function parseSettings(raw: unknown): Settings {
     volume: num(r['volume'], d.volume, 0, 1),
     muted: bool(r['muted'], d.muted),
     activityEnabled: bool(r['activityEnabled'], d.activityEnabled),
+    restMinutes: PRESENCE.options.find((m) => m === r['restMinutes']) ?? d.restMinutes,
     openAtLogin: bool(r['openAtLogin'], d.openAtLogin),
     locale: isLocale(r['locale']) ? r['locale'] : null,
     sceneryMode: r['sceneryMode'] === 'ground' ? 'ground' : 'full',

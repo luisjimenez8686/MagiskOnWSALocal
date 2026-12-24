@@ -39,6 +39,7 @@ function driverBeat(time: number): number {
 
 export class FieldVehicles {
   private readonly jeepBacks: HTMLCanvasElement[] = []
+  private readonly jeepEmpty: HTMLCanvasElement[] = []
   private readonly jeepFronts: HTMLCanvasElement[] = []
   private readonly jeepWheels: HTMLCanvasElement[] = []
   private readonly subs: HTMLCanvasElement[] = []
@@ -65,7 +66,7 @@ export class FieldVehicles {
     this.paint = paint
     this.rev = crestRev
     this.livery = liveryOf(paint)
-    this.jeepBacks.length = this.jeepFronts.length = this.subs.length = this.trucks.length = 0
+    this.jeepBacks.length = this.jeepEmpty.length = this.jeepFronts.length = this.subs.length = this.trucks.length = 0
   }
 
   /** Todoterreno detrás del grupo (`x`: su punto de referencia, `GameWorld.vehicleX`); `px` = lo recorrido; `lit` = faros. */
@@ -87,6 +88,15 @@ export class FieldVehicles {
     for (const a of JEEP_AXLES) ctx.drawImage(img, left + a - img.width / 2, top + JEEP_AXLE_Y - img.width / 2)
     // (L4·17) El georradar late mientras barre el suelo.
     if (level >= 3 && Math.floor(time * 3) % 3 === 0) fill(ctx, left + JEEP_RADAR.x - 8, body + JEEP_RADAR.y + 1, 19, 1, '#eaffff')
+  }
+
+  /** Todoterreno aparcado en el campamento, vacío y con el motor apagado: `x` = su borde izquierdo. */
+  drawParked(ctx: CanvasRenderingContext2D, x: number, ground: number, level: number): void {
+    const top = ground - JEEP_H + 1
+    ctx.drawImage(this.light.of(this.jeepEmpty[level] ??= jeepBack(-1, level, this.livery)), x, top)
+    ctx.drawImage(this.light.of(this.jeepFronts[level * 2] ??= jeepFront(level, false, this.livery)), x, top)
+    const img = this.light.of(this.jeepWheels[0] ??= wheel(JEEP_WHEEL_R, 0))
+    for (const a of JEEP_AXLES) ctx.drawImage(img, x + a - img.width / 2, top + JEEP_AXLE_Y - img.width / 2)
   }
 
   /** (L2·26) Faros del todoterreno de noche; (L4·17) los auxiliares alcanzan más lejos. */

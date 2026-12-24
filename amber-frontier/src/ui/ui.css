@@ -533,6 +533,10 @@ html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--str
 }
 html.edge-top .hud-pop { bottom: auto; top: calc(100% + 8px); }
 html.meeting .hud { opacity: 0.4; transition: opacity 0.2s ease; }
+/* En la base: solo quedan los fondos, la racha, el Pomodoro y el aviso. */
+.hud-rest { display: none; color: var(--gold-soft); border-color: var(--gold-line); }
+.hud.resting .hud-rest { display: inline-flex; align-items: center; gap: 4px; }
+.hud.resting .hud-combat, .hud.resting .hud-toggle, .hud.resting .hud-leader, .hud.resting .hud-flow, .hud.resting .hud-weekend { display: none; }
 html.meeting .hud-combat, html.meeting .hud-toggle, html.meeting .hud-leader, html.meeting .hud-weekend { display: none; }
 html.meeting .hud:hover { opacity: 1; }
 .tb-dot { width: 8px; height: 8px; flex: none; display: inline-block; border: 1px solid var(--edge); }
@@ -716,6 +720,8 @@ button.tb-dest:hover { background: var(--inset-hover); }
 .tb-offer > .pix-icon { width: 10px; height: 10px; }
 .tb-good-side { min-width: 0; font-size: 10px; }
 .tb-good-side > .pix-icon { flex: none; width: 18px; height: 18px; }
+.tb-good-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+.tb-good-cap { font-size: 9px; color: var(--muted); }
 .tb-good-side.get { color: var(--ok); }
 .tb-offer.done .tb-good-side, .tb-offer.done > .pix-icon { opacity: 0.45; }
 /* (73) Subvenciones. */

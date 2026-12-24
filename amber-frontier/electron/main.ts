@@ -8,6 +8,7 @@ import { registerCardExport } from './cardExport'
 import { setMeetingKey } from './meetingKey'
 import { registerMusicFiles } from './musicFiles'
 import { notifyPomodoroDone, registerPowerWatch } from './power'
+import { registerPresence } from './presence'
 import { registerSaveStorage } from './saveStorage'
 import { initSteam, registerSteamIpc, steamService } from './steamService'
 import { displayLabel, loadDisplayPreference, setDisplayPreference, targetDisplay } from './displayPrefs'
@@ -18,6 +19,7 @@ import { createOverlayWindow, resetOverlayPosition, setWindowPrefs, windowPrefs 
 let overlay: BrowserWindow | null = null
 let tray: AppTray | null = null
 let paused = false
+let stopPresence: (() => void) | null = null
 let interactive = false
 const settings: MainSettings = { muted: false, activityEnabled: true, openAtLogin: false, locale: 'es', window: DEFAULT_WINDOW_PREFS }
 /** (F6·46) La ventana se ocultó sola porque otra app está a pantalla completa. */
@@ -167,6 +169,7 @@ function createApp(): void {
   })
 
   registerPowerWatch(() => overlay)
+  stopPresence = registerPresence(() => overlay)
 
   tray = new AppTray({
     isPaused: () => paused,
@@ -258,6 +261,7 @@ app.on('before-quit', () => {
   steamService.clearRichPresence()
   fullscreen.stop()
   activity.stop()
+  stopPresence?.()
   tray?.destroy()
   tray = null
 })

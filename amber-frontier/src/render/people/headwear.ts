@@ -46,7 +46,7 @@ const LINE: Readonly<Record<SpecialistId, (dx: number) => number>> = {
   tracker: (dx) => (dx < -3 ? 5 : dx < -1 ? 0 : dx < 5 ? -4 : -3),
   vet: (dx) => (dx < -3 ? 4 : dx < -1 ? 1 : dx < 2 ? -3 : dx < 5 ? -4 : -1),
   photographer: (dx) => (dx < -2 ? 7 : dx < 0 ? 0 : dx < 6 ? -3.4 + (dx % 2 === 0 ? 0 : 0.8) : 0),
-  paleontologist: (dx) => (dx < -3 ? 3 : dx < -1 ? 2 : dx < 2 ? -5 : -6),
+  paleontologist: (dx) => (dx < -3 ? 2 : dx < -1 ? 0 : dx < 5 ? -4 : -3),
   ranger: (dx) => (dx < -3 ? 4 : dx < -1 ? 2 : dx < 4 ? -4 : -3),
   engineer: (dx) => (dx < -3 ? 3 : dx < -1 ? 0 : dx < 3 ? -4 : -3),
 }
@@ -58,6 +58,13 @@ export function hairFront(p: Painter, id: SpecialistId, b: Bones, r: Ramp, cover
   hairCap(p, b, r, line, { grow: covered ? 0.4 : id === 'photographer' || id === 'tracker' ? 1.6 : 1.1 })
   if (id === 'vet' && !covered) tube(p, [[x + 1, y - 6, 1.9], [x + 5, y - 4.6, 1.8], [x + 7, y - 1, 0.9]], r, { fold: 0.8, end: { ink: 0.5, shadow: 0.2 } })
   if (id === 'engineer') tube(p, [[x + 1, y - 5, 1.3], [x + 6.6, y - 3, 1], [x + 7.4, y + 2, 0.7]], r, { end: { ink: 0.45, shadow: 0 } })
+  if (id === 'paleontologist') {
+    // Rizos cortos: asoman por la nuca y la sien; sin sombrero, también por arriba.
+    const top = [[-7, -3], [-5, -7], [-1, -9], [3, -8], [6, -5]] as const
+    const nape = [[-7, 0], [-4, -1]] as const
+    for (const [k, [dx, dy]] of [...(covered ? [] : top), ...nape].entries()) tube(p, [[x + dx, y + dy, 2.3], [x + dx + 0.8, y + dy + 0.6, 2.1]], r, { l: 0.12 - k * 0.03, fold: 1.3, seed: 3 + k, end: { ink: 0.45, shadow: 0.12 } })
+    p.rect(x - 1, y - 1, 1, 3, tone(r, -0.1))
+  }
   if (id === 'ranger') {
     // Bigote poblado y patillas.
     p.rect(x + 1, y + 4, 6, 1, tone(r, 0.1))
