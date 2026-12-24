@@ -62,7 +62,7 @@ const ENTRY = '\0sim-entry'
 const MODULES = [
   'src/game/GameWorld', 'src/game/SaveSystem', 'src/game/config', 'src/game/speciesCatalog', 'src/game/speciesQuery', 'src/game/SavePreview',
   'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/game/Settings', 'src/game/audio/Themes', 'src/game/audio/Score', 'src/game/audio/MusicSystem', 'src/audio/instruments', 'src/audio/nature', 'src/audio/effects', 'src/audio/AmbientSoundscape', 'shared/ipc',
-  'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat', 'src/game/ContainmentEmergencySystem',
+  'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat', 'src/game/ContainmentEmergencySystem', 'src/engine/GameLoop',
   'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/Livery', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/OfflineSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
@@ -163,6 +163,33 @@ if (section(`1. Migración v1 → v${SAVE.version}`)) for (let v = 1; v <= SAVE.
 }
 
 // ---------------------------------------------------------------- 2. rechazo
+if (section('El reloj del juego va al paso del real, sea cual sea la pantalla')) {
+  const raf = globalThis.requestAnimationFrame, cancel = globalThis.cancelAnimationFrame, perf = performance.now
+  let next = null
+  let now = 0
+  globalThis.requestAnimationFrame = (fn) => { next = fn; return 1 }
+  globalThis.cancelAnimationFrame = () => { next = null }
+  performance.now = () => now
+  for (const hz of [20, 30, 50, 59.94, 60, 75, 90, 120, 144, 165, 240]) {
+    for (const fps of [30, 15]) {
+      const rng = rngOf(Math.round(hz) + fps)
+      let sum = 0
+      let steps = 0
+      now = 0
+      const loop = new m.GameLoop({ update: (dt) => { sum += dt; steps++ }, render: () => undefined })
+      loop.setFps(fps)
+      loop.start()
+      // 60 s de pantalla, con ±1 ms de temblor en cada refresco.
+      for (let i = 1; i <= hz * 60; i++) { now = i * 1000 / hz + (rng() - 0.5) * 2; next?.(now) }
+      loop.stop()
+      check(`${hz} Hz a ${fps} FPS: 60 s de pantalla son 60 s de juego`, Math.abs(sum - 60) < 0.15 && steps / 60 <= fps * 1.02, `${sum.toFixed(2)} s, ${(steps / 60).toFixed(1)} FPS`)
+    }
+  }
+  globalThis.requestAnimationFrame = raf
+  globalThis.cancelAnimationFrame = cancel
+  performance.now = perf
+}
+
 if (section('2. Partidas ajenas o dañadas')) {
 for (const [name, text] of [
   ['Taskbar Hero (sin marca)', JSON.stringify({ version: 3, hero: { level: 10 }, gold: 99 })],
