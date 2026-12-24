@@ -24,13 +24,19 @@ const LABEL_FONT = 'bold 8px "Courier New", monospace'
 const HAZARD_UP = 0.7
 const HAZARD_DOWN = 1.5
 const HAZARD_FLOOR = 0.22
+/** Px antes de llegar a los que empieza a notarse. */
+const HAZARD_REACH = 330
 /** Segundos en los que la veta dorada aparece y se apaga. */
 const VEIN_FADE = 0.45
+/** Px antes de asomar en los que se hornea lo que viene. */
+const AHEAD_BAKE = 320
 
 export class StationRenderer {
   private readonly sites = new FossilSiteArt()
   private readonly hazards: HazardArt
   private hazard = 0
+  /** Lo que sujeta al animal de un rescate: se ve ya de lejos, antes de que se note el peligro. */
+  private trap = 1
   private hazardBiome = ''
   private bakeRest = 0
 
@@ -54,8 +60,11 @@ export class StationRenderer {
       this.bakeRest = this.sites.warm(exp.biome, exp.queue, exp.isBossWave ? 1 : exp.queue.length, exp.isBossWave) ? 30 : 2
     }
     const on = exp.hasEvent && StationRenderer.field(e) && (e.station === 'rescue' || e.station === 'apex_milestone')
-    const goal = !on ? 0 : e.subdue >= 0 ? 0 : HAZARD_FLOOR + (1 - HAZARD_FLOOR) * Math.min(1, e.hp / e.maxHp)
+    // De camino, el peligro crece conforme se acerca el equipo.
+    const near = e.active ? 1 : Math.max(0, 1 - exp.groundAhead / HAZARD_REACH)
+    const goal = !on ? 0 : e.subdue >= 0 ? 0 : (HAZARD_FLOOR + (1 - HAZARD_FLOOR) * Math.min(1, e.hp / e.maxHp)) * near
     this.hazard = goal > this.hazard ? Math.min(goal, this.hazard + HAZARD_UP * dt) : Math.max(goal, this.hazard - HAZARD_DOWN * dt)
+    this.trap = !on || !e.active ? 1 : Math.max(goal, this.trap - HAZARD_DOWN * dt)
   }
 
   // ---------------------------------------------------------------- yacimientos
@@ -105,6 +114,27 @@ export class StationRenderer {
     ctx.drawImage(this.light.of(this.sites.cell(exp.biome, id, false, 0)), x - f.cx, base - f.h)
     ctx.globalAlpha = 1
     return base - f.tall
+  }
+
+  /** Yacimientos de la estación siguiente, vistos de camino: los mismos y en el mismo sitio en el que luego se excavan. */
+  drawAhead(ctx: CanvasRenderingContext2D, exp: ExpeditionSystem, width: number): void {
+    const a = exp.ahead
+    const f = this.sites.size(a.boss)
+    const gap = FIELD_STATIONS.siteGap * exp.gapScale
+    if (a.x - f.half < width + AHEAD_BAKE && this.bakeRest-- <= 0) this.bakeRest = this.sites.warm(exp.biome, a.species, a.n, a.boss) ? 30 : 2
+    ctx.globalAlpha = a.fade
+    for (let k = a.n - 1; k >= 0; k--) {
+      const id = a.species[k]
+      const x = Math.round(a.x + k * gap)
+      if (id === undefined || x - f.half > width + 20) continue
+      if (a.boss || a.elite[k]) {
+        ctx.globalAlpha = a.fade * 0.36
+        oval(ctx, x, GROUND_Y + 1, Math.round(f.half * 1.12), 5, '#fbbf24')
+        ctx.globalAlpha = a.fade
+      }
+      ctx.drawImage(this.light.of(this.sites.cell(exp.biome, id, a.boss, 0)), x - f.cx, GROUND_Y + SITE_SINK - f.h)
+    }
+    ctx.globalAlpha = 1
   }
 
   private drawVein(ctx: CanvasRenderingContext2D, e: TrailEvent, x: number, base: number, time: number): void {
@@ -195,7 +225,12 @@ export class StationRenderer {
 
   /** Lo que atrapa al animal por las patas (o la corriente que lo envuelve). */
   drawTrap(ctx: CanvasRenderingContext2D, exp: ExpeditionSystem, e: TrailEvent, cy: number, bodyW: number, time: number): void {
-    if (e.active) this.hazards.drawTrap(ctx, exp.biome, this.hazard, time, Math.round(e.x), cy, bodyW > 96)
+    if (e.station === 'rescue') this.drawHeld(ctx, exp, exp.siteFade < 1 ? exp.siteFade * this.trap : this.trap, e.x, cy, bodyW, time)
+    else if (e.active) this.drawHeld(ctx, exp, this.hazard, e.x, cy, bodyW, time)
+  }
+
+  drawHeld(ctx: CanvasRenderingContext2D, exp: ExpeditionSystem, k: number, x: number, cy: number, bodyW: number, time: number): void {
+    this.hazards.drawTrap(ctx, exp.biome, k, time, Math.round(x), cy, bodyW > 96)
   }
 
   drawHeart(ctx: CanvasRenderingContext2D, x: number, top: number, u: number, time: number): void {

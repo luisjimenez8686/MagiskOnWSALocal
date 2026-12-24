@@ -21,7 +21,7 @@ import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type ApexMechanic, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
-import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, NEXT, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
+import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, JOURNEY, LANDMARK, MAX_DT, NEXT, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import type { CombatPulse } from './audio/MusicSystem'
 import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers } from './ExpeditionSystem'
@@ -89,6 +89,7 @@ import { BASE_BIOMES, isOuterBiome, RIFT, type BaseBiomeId, type OuterBiomeId } 
 import { AtlasSystem, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
+import { LANDMARKS_PER_BIOME, LandmarkTrail, type LandmarkSpot } from './world/Landmarks'
 import { WeatherSystem } from './world/WeatherSystem'
 
 /**
@@ -208,6 +209,8 @@ export class GameWorld {
   readonly weather: WeatherSystem
   /** (F3·27) Terreno interactivo de la expedición. */
   readonly terrain: TerrainSystem
+  /** Parajes del camino. */
+  readonly trail: LandmarkTrail
   /** (F5·41) Guardarropa cosmético. */
   wardrobe: WardrobeState = newWardrobe()
   /** (L4·46 y 48) Pintura de los vehículos y emblema de la Reserva. */
@@ -386,6 +389,7 @@ export class GameWorld {
     this.worldEvents = new WorldEventSystem(this.rng)
     this.weather = new WeatherSystem(this.rng)
     this.terrain = new TerrainSystem(this.rng)
+    this.trail = new LandmarkTrail(this.rng)
     this.atlas = new AtlasSystem(newAtlasState(), this.rng)
     this.dayNight = new DayNightSystem(opts.hourNow ?? (() => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 }))
     this.particles = new ParticleSystem(this.rng)
@@ -432,16 +436,27 @@ export class GameWorld {
     const e = ex.event
     const s = this.crewScene
     const met = ex.hasEvent && e.kind === 'encounter' && !e.fever
-    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : ex.hasEvent && e.fever ? 'trail' : met && e.station === 'containment' ? 'guard' : 'field'
+    const exploring = ex.exploring
+    s.ahead = ex.groundAhead
+    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : exploring ? 'explore' : !ex.hasEvent ? s.kind : e.fever ? 'trail'
+      : met && e.station === 'containment' ? 'guard' : ex.marching && !e.active && s.ahead > CREW_STAGE.fanOut ? 'march' : 'field'
+    s.stroll = ex.herdV > CREW_STAGE.still
+    // Un paraje por delante o a su altura: hay quien se acerca a mirarlo.
+    const place = s.kind === 'march' && this.landmarksShown ? this.trail.near(ex.teamFrontX * 0.6, this.width * CREW_STAGE.marchFar + 60) : null
+    s.look = place ? place.x + place.w / 2 : -1
+    s.lookHalf = place ? place.w * 0.3 : 0
+    s.lookId = place ? place.serial : -1
     s.scroll = scroll
     s.front = ex.teamFrontX
     s.spacing = this.teamSpacing
     // Entre un objetivo y el siguiente hay un tick sin ninguno: se queda lo que había.
-    if (met) {
+    if (exploring || s.kind === 'march') {
+      s.count = 0
+      s.big = false
+    } else if (met) {
       s.cx = ex.stopX
       s.half = this.spotHalf(e.species, e.site, e.boss)
       s.big = e.boss
-      s.ahead = ex.groundAhead
       s.count = Math.min(MAX_SPOTS, 1 + ex.waitingCount)
       for (let k = 0; k < s.count; k++) {
         const p = s.spots[k]
@@ -464,7 +479,7 @@ export class GameWorld {
         s.count++
       }
     }
-    s.far = Math.min(this.width - 70, Math.max(ex.teamFrontX + (this.width - ex.teamFrontX) * 0.78, ex.waitingCount > 0 ? ex.waitingX(ex.waitingCount) + 110 : 0))
+    s.far = exploring ? Math.min(this.width - 40, ex.destPrevX + DESTINATION.span[ex.destPrevKind] * 0.9 - s.ahead) : s.kind === 'march' ? this.width * CREW_STAGE.marchFar : Math.min(this.width - 70, Math.max(ex.teamFrontX + (this.width - ex.teamFrontX) * 0.78, ex.waitingCount > 0 ? ex.waitingX(ex.waitingCount) + 110 : 0))
     s.truck = this.vehicleX + CREW_STAGE.truck
     s.width = this.width
     s.warn = met && e.active && e.charge >= 0 && telegraphs(e)
@@ -719,6 +734,21 @@ export class GameWorld {
     return best
   }
 
+  /** De quién son los rastros del camino: la especie de la isla a la que menos le falta para llegar al Parque. */
+  private trackedSpecies(): SpeciesId {
+    let best = this.expedition.event.species
+    let least = Infinity
+    for (const id of SPECIES_IDS) {
+      const seen = this.album.state.entries[id].defeats
+      if (seen <= 0 || this.park.enclosure(id) || !appearsIn(SPECIES[id], this.expedition.biome)) continue
+      const left = this.defeatsNeeded(id) - seen
+      if (left >= least) continue
+      least = left
+      best = id
+    }
+    return best
+  }
+
   /** (Extra·2) Sube o baja a mano entre los niveles ya conquistados de la isla actual. */
   stepLevel(delta: number): boolean {
     if (!this.expedition.setLevel(this.expedition.level + delta)) return false
@@ -737,10 +767,15 @@ export class GameWorld {
 
   /** Suma bajas y desbloquea la especie al cruzar su umbral. Devuelve true si se desbloqueó. */
   private addDefeats(id: SpeciesId, n: number, rare: boolean, x: number, show: boolean, toast: boolean): boolean {
-    const before = this.album.state.entries[id].defeats
-    const total = this.album.defeat(id, n)
     this.session.defeats += n
     this.daily('defeat', n)
+    return this.addCredits(id, n, rare, x, show, toast)
+  }
+
+  /** Créditos hacia el Parque: por objetivos cumplidos o por rastros estudiados en el camino. */
+  private addCredits(id: SpeciesId, n: number, rare: boolean, x: number, show: boolean, toast: boolean): boolean {
+    const before = this.album.state.entries[id].defeats
+    const total = this.album.defeat(id, n)
     const need = this.defeatsNeeded(id)
     if (this.park.enclosure(id)) {
       const r0 = masteryRank(before)
@@ -840,10 +875,15 @@ export class GameWorld {
     this.handleExpedition(this.expedition.update(dt, this.powers))
     if (this.expedition.hasEvent && this.expedition.event.kind === 'encounter' && this.expedition.event.active) this.eat(dt)
     const scrolled = this.expedition.distance - before
-    if (scrolled > 0) this.explore(scrolled)
+    if (scrolled > 0) this.explore(scrolled * JOURNEY.mapShare)
     // El reloj del nivel se para mientras dura una incursión.
     if (!this.expedition.raid) this.levelTime += dt
     if (this.mode === 'expedition') this.terrain.update(dt, Math.max(0, scrolled), this.expedition.width, this.expedition.biome, this.weather.raining || (this.weather.enabled && this.weather.kind === 'storm'))
+    if (this.expedition.raid === null) {
+      const ex = this.expedition
+      const past = ex.destPrevA > 0 ? ex.destPrevX + DESTINATION.span[ex.destPrevKind] : 0
+      this.meetLandmark(this.trail.update(dt, Math.max(0, scrolled), ex.width, ex.biome, ex.teamFrontX, ex.destX, past))
+    }
     if (this.mode === 'expedition' && scrolled > 0) {
       this.particles.scroll(scrolled)
       this.floats.scroll(scrolled)
@@ -1403,14 +1443,20 @@ export class GameWorld {
           break
         }
         case 'radar': {
-          this.contracts.add('clue')
-          this.onboard('clue')
-          this.teamXp(CLUES.xp)
+          if (o.passed) {
+            // La ha recogido el equipo al pasar: suma poco, pero suma.
+            this.teamXp(CLUES.xpPassed)
+            if (show) this.particles.goldenAura(o.x, GROUND_Y - 8, 5, 8)
+          } else {
+            this.contracts.add('clue')
+            this.onboard('clue')
+            this.teamXp(CLUES.xp)
+          }
           if (o.full && o.species) {
             this.toasts.push(t('toast.radarFull'), t('toast.radarText', { name: SPECIES[o.species].name }), '#c084fc', 5)
             this.events.push({ type: 'ability', id: 'scan' })
           }
-          this.events.push({ type: 'click' })
+          if (!o.passed) this.events.push({ type: 'click' })
           break
         }
         case 'stage':
@@ -2388,6 +2434,65 @@ export class GameWorld {
   }
 
   /** (F3·27) Recompensas del terreno interactivo. */
+  /** Los parajes se ven (y se pueden tocar) con el paisaje completo. */
+  get landmarksShown(): boolean {
+    return this.settings.viewMode !== 'focus' && this.settings.sceneryMode === 'full' && this.expedition.raid === null
+  }
+
+  /** El equipo pasa por un paraje: toma muestras y, si no se conocía, queda anotado en el Atlas. */
+  private meetLandmark(s: LandmarkSpot | null): void {
+    if (!s) return
+    const b = this.expedition.biome
+    const first = this.atlas.discover(b, s.bit)
+    const id = this.sampleLandmark(s, first ? LANDMARK.foundDna : LANDMARK.dna, first ? LANDMARK.foundFunds : LANDMARK.funds, LANDMARK.traces)
+    if (!first) return
+    const n = this.atlas.landmarks(b)
+    this.toasts.push(t('toast.landmark', { name: t(`landmark.${s.kind}`) }), t('toast.landmarkText', { species: SPECIES[id].name, n, max: LANDMARKS_PER_BIOME }), '#fcd34d', 5)
+    if (n === LANDMARKS_PER_BIOME) {
+      this.gainSamples(id, LANDMARK.setDna)
+      this.toasts.push(t('toast.landmarkSet', { biome: BIOMES[b].name }), t('toast.landmarkSetText', { n: LANDMARK.setDna }), '#fbbf24', 7)
+      this.events.push({ type: 'complete' })
+    }
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Centro en pantalla del distintivo de un paraje. */
+  pinX(s: LandmarkSpot): number {
+    const sign = this.expedition.sign
+    return LandmarkTrail.pinX(s, sign.up ? sign.x : NaN)
+  }
+
+  /** Clic en su distintivo: se estudia a fondo, una sola vez. */
+  private studyLandmark(s: LandmarkSpot): void {
+    if (s.studied) return
+    s.studied = true
+    this.teamXp(LANDMARK.xp * this.expedition.level)
+    this.sampleLandmark(s, LANDMARK.dna * LANDMARK.study, LANDMARK.funds * LANDMARK.study, LANDMARK.traces * LANDMARK.study)
+    if (this.mode === 'expedition') this.particles.goldenAura(Math.round(this.pinX(s)), GROUND_Y - LANDMARK.pinY, 14, 12)
+  }
+
+  /** Muestras y rastros de la especie de la isla que esté más cerca de llegar al Parque: explorar acerca al siguiente dinosaurio. */
+  private sampleLandmark(s: LandmarkSpot, dna: number, perLevel: number, traces: number): SpeciesId {
+    const id = this.trackedSpecies()
+    const show = this.mode === 'expedition' && !this.hidden
+    const x = Math.round(Math.max(60, s.x + s.w / 2))
+    this.earn(Math.round(perLevel * this.expedition.level * (1 + this.uniques.bonus('funds'))))
+    this.gainSamples(id, dna)
+    this.addCredits(id, traces, false, x, show, true)
+    if (show) {
+      this.particles.dnaSparkle(x, GROUND_Y - 34)
+      this.floats.spawn(t('float.landmark', { name: t(`landmark.${s.kind}`), n: dna }), x, GROUND_Y - 66, '#fde68a')
+    }
+    return id
+  }
+
+  private gainSamples(id: SpeciesId, dna: number): void {
+    this.incubator.addDna(id, dna)
+    this.album.see(id)
+    this.contracts.add('dna', dna)
+    this.events.push({ type: 'dna' })
+  }
+
   private handleTerrain(out: readonly TerrainOutcome[]): void {
     for (const o of out) {
       if (o.type === 'amber') {
@@ -3354,6 +3459,7 @@ export class GameWorld {
     this.weather.sanitize(this.weatherOptions())
     this.applyWeatherFx()
     this.terrain.clear()
+    this.trail.clear()
     this.events.push({ type: 'progressChanged' })
   }
 
@@ -4790,6 +4896,7 @@ export class GameWorld {
       this.weather.sanitize(this.weatherOptions())
       this.applyWeatherFx()
       this.terrain.clear()
+      this.trail.clear()
       this.levelTime = 0
       this.events.push({ type: 'progressChanged' })
     }
@@ -4827,7 +4934,7 @@ export class GameWorld {
     return !this.resting && this.targetAt(x, y) !== null
   }
 
-  private targetAt(x: number, y: number): 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'fugitive' | 'drone' | 'tour' | ClueSpot | TerrainSpot | ParkWalker | null {
+  private targetAt(x: number, y: number): 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'fugitive' | 'drone' | 'tour' | ClueSpot | TerrainSpot | LandmarkSpot | ParkWalker | null {
     const h = this.hit
     if (this.mode === 'expedition') {
       const we = this.worldEvents.event
@@ -4902,6 +5009,14 @@ export class GameWorld {
         h.x = this.expedition.sign.x - CROSSROADS.tip
         h.y = GROUND_Y - CROSSROADS.mainY - CROSSROADS.boardH
         if (pointInRect(x, y, h, 3)) return 'sign'
+      }
+      // Distintivo de un paraje sin estudiar: al fondo del todo, y solo él (el resto de la franja deja pasar el ratón).
+      if (this.landmarksShown) for (const s of this.trail.spots) {
+        if (!LandmarkTrail.open(s, this.width)) continue
+        h.width = h.height = LANDMARK.pin
+        h.x = this.pinX(s) - LANDMARK.pin / 2
+        h.y = GROUND_Y - LANDMARK.pinY - LANDMARK.pin / 2
+        if (pointInRect(x, y, h, 3)) return s
       }
       return null
     }
@@ -5005,6 +5120,11 @@ export class GameWorld {
     }
     if (target === 'drone') {
       this.handleWorld(this.worldEvents.collectDrone())
+      this.events.push({ type: 'click' })
+      return true
+    }
+    if (typeof target === 'object' && 'studied' in target) {
+      this.studyLandmark(target)
       this.events.push({ type: 'click' })
       return true
     }

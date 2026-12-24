@@ -2,6 +2,7 @@ import { t, type TranslationKey } from '../../i18n'
 import { ATLAS, COMBAT, REPUTATION } from '../../game/config'
 import { clock } from '../../game/endgame/Endgame'
 import { CHAPTERS, DECISIONS, NOTES, parseSectorCode, SECTORS, sectorCodeText, seededSector } from '../../game/world/AtlasSystem'
+import { LANDMARKS, LANDMARKS_PER_BIOME } from '../../game/world/Landmarks'
 import { isleAt, MAP_H, MAP_W, MapArt } from '../../render/MapArt'
 import { apexOf } from '../../game/combat/Combat'
 import { SPECIES } from '../../game/speciesCatalog'
@@ -248,13 +249,17 @@ const renderAtlasPane: TabRender = (root, { world }) => {
   head.append(icon, name, goBtn)
   const sectorsLine = el('div', 'tb-small')
   const sectorBar = bar('#93c5fd')
+  // Parajes de la isla: los que ya se conocen, por su nombre.
+  const placeLine = el('div', 'tb-small')
+  const placeList = el('div', 'tb-small tb-muted')
+  let lastPlaces = ''
   const sightLine = el('div', 'tb-small')
   const campLine = el('div', 'tb-row tb-small')
   const campLabel = el('span', 'tb-grow')
   const campBtn = button(t('ui.atlas.build'), () => world.buildCamp(selected), 'funds')
   campLine.append(campLabel, campBtn)
   const campFx = el('div', 'tb-small tb-muted')
-  card.append(head, sectorsLine, sectorBar.root, sightLine, campLine, campFx)
+  card.append(head, sectorsLine, sectorBar.root, placeLine, placeList, sightLine, campLine, campFx)
   root.append(card)
 
   // (F4·37) Sector Inexplorado sembrado por código.
@@ -321,6 +326,14 @@ const renderAtlasPane: TabRender = (root, { world }) => {
     goBtn.hidden = !open || world.expedition.biome === b
     setText(sectorsLine, !open ? t('ui.atlas.locked') : n >= SECTORS ? t('ui.atlas.sectorsDone', { n, max: SECTORS }) : t('ui.atlas.sectors', { n, max: SECTORS, p: Math.round(atlas.nextSectorProgress(b) * 100) }))
     sectorBar.set(n / SECTORS)
+    const mask = open ? atlas.state.landmarks[b] : 0
+    placeLine.hidden = placeList.hidden = !open
+    const places = `${b}|${mask}`
+    if (places !== lastPlaces) {
+      lastPlaces = places
+      setText(placeLine, t('ui.atlas.landmarks', { n: atlas.landmarks(b), max: LANDMARKS_PER_BIOME }))
+      setText(placeList, LANDMARKS[b].map((k, i) => ((mask >> i) & 1 ? t(`landmark.${k}`) : t('ui.atlas.landmarkUnknown'))).join(' · '))
+    }
     const sg = atlas.sightingIn(b)
     setText(sightLine, sg ? `${t('ui.atlas.sighting', { name: SPECIES[sg.species].name, m: Math.ceil(sg.left / 60) })} · ${t('ui.atlas.sightingFx')}` : t('ui.atlas.noSighting'))
     sightLine.classList.toggle('tb-strong', sg !== null)

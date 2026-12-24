@@ -35,6 +35,11 @@ export class DestinationArt {
   private last: LiveDestination | null = null
   private key = ''
   private baking: Baking | null = null
+  /** El dibujo anterior del mismo sitio (otra hora, o recién explorado) y desde cuándo le da paso al nuevo. */
+  private old: LiveDestination | null = null
+  private shown: LiveDestination | null = null
+  private since = 0
+  private site = ''
 
   /** Dibujo listo; mientras se hornea, el anterior del mismo sitio (cambio de hora) o ninguno. */
   private get(kind: DestinationKind, biome: PlayableBiomeId, explored: boolean, phase: DayPhase): LiveDestination | null {
@@ -61,17 +66,39 @@ export class DestinationArt {
     return this.last
   }
 
+  /** Hornea por adelantado (una pieza por llamada) lo que está a punto de verse. */
+  warm(kind: DestinationKind, biome: PlayableBiomeId, explored: boolean, phase: DayPhase): void {
+    this.get(kind, biome, explored, phase)
+  }
+
   /** `x`, `y` = esquina superior izquierda; `a` = opacidad. Con `still` (ahorro de batería) queda congelado. Devuelve si había dibujo. */
   draw(ctx: CanvasRenderingContext2D, kind: DestinationKind, biome: PlayableBiomeId, explored: boolean, phase: DayPhase, x: number, y: number, a: number, time: number, still: boolean): boolean {
     const d = this.get(kind, biome, explored, phase)
-    if (!d) return false
+    if (!d) {
+      this.shown = this.old = null
+      return false
+    }
+    if (d !== this.shown) {
+      this.old = this.site === `${kind}|${biome}` ? this.shown : null
+      this.site = `${kind}|${biome}`
+      this.shown = d
+      this.since = time
+    }
+    const u = (time - this.since) / SWAP
+    if (u >= 1 || u < 0) this.old = null
+    const t = still ? STILL_AT : time
+    const pace = biome === 'coral_lagoon' ? 0.6 : 1
     ctx.translate(x, y)
-    drawDestinationArt(ctx, d, a, still ? STILL_AT : time, biome === 'coral_lagoon' ? 0.6 : 1)
+    // El nuevo aparece sobre el anterior, que se retira después: nunca se transparenta el fondo.
+    if (this.old) drawDestinationArt(ctx, this.old, a * Math.min(1, 2 - 2 * u), t, pace)
+    drawDestinationArt(ctx, d, this.old ? a * Math.min(1, 2 * u) : a, t, pace)
     ctx.translate(-x, -y)
     return true
   }
 }
 
+/** Lo que tarda en pasar de un dibujo a otro del mismo sitio (s). */
+const SWAP = 1.2
 /** Instante en el que se congela la escena en modo ahorro. */
 const STILL_AT = 21.3
 

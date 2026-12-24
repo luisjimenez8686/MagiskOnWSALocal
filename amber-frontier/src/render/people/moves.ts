@@ -1,3 +1,4 @@
+import { CREW_STAGE } from '../../game/config'
 import type { CrewMove } from '../../game/world/CrewStage'
 import type { SpecialistId } from '../../game/SpecialistSystem'
 import type { Pose, Pt } from './Figure'
@@ -19,7 +20,8 @@ interface MoveSpec {
 }
 export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   idle: { n: 8, secs: 4.8 },
-  walk: { n: 12, secs: 1, stride: 36 },
+  walk: { n: 12, secs: 1, stride: CREW_STAGE.gait.walk },
+  hike: { n: 12, secs: 1, stride: CREW_STAGE.gait.hike },
   run: { n: 10, secs: 1, stride: 66 },
   carry: { n: 12, secs: 1, stride: 34 },
   detect: { n: 16, secs: 1, stride: 22 },
@@ -49,10 +51,11 @@ export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   feed: { n: 8, secs: 4.8 },
   sit: { n: 10, secs: 8, w: [1, 0.8, 0.8, 1, 0.8, 0.8, 1.8, 2.2, 1.6, 1.2] },
   pour: { n: 10, secs: 4.6, w: [1.4, 0.8, 0.7, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.4] },
+  wave: { n: 8, secs: 2.4, w: [1, 0.9, 0.8, 0.8, 0.8, 0.8, 0.9, 1.4] },
   thumbs: { n: 6, secs: 2.4, w: [0.5, 0.5, 1.8, 1.2, 1.6, 0.8] },
 }
 /** Px que recorre una vuelta completa del paso (dos zancadas). */
-export const STRIDE = 36
+export const STRIDE: number = CREW_STAGE.gait.walk
 /** Lo mismo al trote: hay un instante en el que ningún pie toca el suelo. */
 export const RUN_STRIDE = 66
 
@@ -125,8 +128,11 @@ function step(f: number, off: number, lift: number, stride = STRIDE): Foot {
   return [off + reach * (2 * smooth(k) - 1), Math.sin(Math.PI * Math.pow(k, 0.85)) * lift, 0.78 * (1 - k) - 0.34 * k]
 }
 
-function walk(id: SpecialistId, i: number, n: number): Pose {
-  const g = GAIT[id]
+function walk(id: SpecialistId, i: number, n: number, brisk = false): Pose {
+  const base = GAIT[id]
+  // De marcha: zancada más larga, el cuerpo echado hacia delante y más braceo.
+  const g = brisk ? { bob: base.bob * 1.2, swing: base.swing * 1.22, lean: base.lean + 1.9, lift: base.lift + 0.7 } : base
+  const stride = brisk ? CREW_STAGE.gait.hike : STRIDE
   const f = i / n
   const a = Math.cos(f * Math.PI * 2)
   // Con maletín, piqueta o llave en la mano, ese brazo se balancea menos.
@@ -139,8 +145,8 @@ function walk(id: SpecialistId, i: number, n: number): Pose {
     lean: g.lean + Math.cos((f + 0.1) * Math.PI * 4) * 0.3,
     head: [0, Math.cos((f - 0.12) * Math.PI * 4) * -0.45],
     twist: -a * 1.5,
-    footN: step(f, -1.4, g.lift),
-    footF: step(f + 0.5, 0.8, g.lift),
+    footN: step(f, -1.4, g.lift, stride),
+    footF: step(f + 0.5, 0.8, g.lift, stride),
     // El codo se dobla al llegar delante y se estira detrás.
     handN: [1 + near, 18.6 - Math.max(0, near) * 0.42 - Math.max(0, -near) * 0.16],
     handF: [1.4 + far, 18.2 - Math.max(0, far) * 0.42 - Math.max(0, -far) * 0.16],
@@ -490,6 +496,13 @@ function pour(i: number): Pose {
   return { ...STAND, hip: [-0.8, 2.4 - u * 0.8], lean: 1.6 + u * 2.4, handN: [9.4 + u * 1.6, 11 - u * 9], handF: [11 + u * 1.6, 9.6 - u * 10], tool: u * 1.35, footN: [-6.4, 0, 0], footF: [5.6, 0, 0], head: [0.6, 0.4], face: i === 9 ? 'blink' : i === 5 ? 'happy' : 'focus', beat: i }
 }
 
+/** «¡Por aquí!»: brazo en alto, llamando a los que vienen detrás. */
+function wave(i: number): Pose {
+  const u = [0.5, 1, 1, 1, 1, 1, 0.9, 0.35][i] ?? 1
+  const s = [0, -3.4, 2.6, 5.4, -2.6, 4.6, 2, 0][i] ?? 0
+  return { ...STAND, hip: [-0.6, 0.3], lean: -0.6 * u, sink: 0, handN: [2 + u * 3 + s, 16 - u * 32 + Math.abs(s) * 0.5], handF: [0.4, 13.6], footN: [-4.2, 0, 0], footF: [3.8, 0, 0], head: [-0.4, -0.5 * u], face: i === 7 ? 'blink' : i % 3 === 1 ? 'talk' : 'happy', beat: i }
+}
+
 /** «¡Bien!»: pulgar arriba y una sonrisa. */
 function thumbs(i: number): Pose {
   const u = [0.3, 0.8, 1, 0.92, 1, 0.5][i] ?? 1
@@ -500,6 +513,8 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
   const n = MOVES[move].n
   switch (move) {
     case 'walk': return walk(id, i, n)
+    case 'hike': return walk(id, i, n, true)
+    case 'wave': return wave(i)
     case 'run': return run(id, i, n)
     case 'carry': return carry(i, n)
     case 'work': return work(id, i)

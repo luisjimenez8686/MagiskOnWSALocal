@@ -1,11 +1,12 @@
 import { apexOf, bossAtkMult, bossHpMult, comfortLevel, defeatValue, coreApex, enemiesInWave, enemyAtk, enemyHp, isColossal, squadDps, waveRecovery, type SquadStats } from './combat/Combat'
 import { isDuoLevel } from './combat/WaveEvents'
-import { biomeDifficulty, COMBAT, DUO, FIELD_STATIONS, FORECAST, stationFocus, type FieldStationType } from './config'
+import { biomeDifficulty, COMBAT, DUO, FIELD_STATIONS, FORECAST, JOURNEY, LANDMARK, stationFocus, WAVE_VIEW, type FieldStationType } from './config'
 import { appearsIn } from './demo'
 import { rarityMult } from './ExpeditionSystem'
 import { ALL_SPECIES } from './speciesCatalog'
 import { SPECIALIST_IDS } from './SpecialistSystem'
 import type { PlayableBiomeId } from './world/biomes'
+import { marchSeconds } from './world/Journey'
 
 /**
  * Simulador del ciclo de las 6 estaciones de campo, sin dibujar ni tirar dados: avanza estación a estación con los
@@ -81,6 +82,8 @@ export function forecastField(p: FieldPlan): FieldForecast {
   const baseAtk = enemyAtk('triceratops', p.biome, 1)
   const dps = squadDps(p.stats) * FORECAST.ultimates
   const diff = biomeDifficulty(p.biome)
+  // Marcha hasta cada estación; lo que la manada pasea ya va dentro del safari.
+  const stageSeconds = JOURNEY.march.map((px, i) => Math.max(FIELD_STATIONS.cycle[i] === 'safari' ? WAVE_VIEW.herdSeconds : 0, marchSeconds(px)))
   let left = hours * 3600
   let health = 1
   let fails = 0
@@ -98,8 +101,10 @@ export function forecastField(p: FieldPlan): FieldForecast {
     const kHp = enemyHp('triceratops', p.biome, level) / baseHp
     const kAtk = enemyAtk('triceratops', p.biome, level) / baseAtk
     const n = boss ? duo : rescue ? 1 : Math.min(FORECAST.maxQueue, enemiesInWave(level))
-    const work = (boss ? enemyHp(apex, p.biome, level) * bossHpMult(p.biome, apex) * (duo > 1 ? DUO.hp : 1) : hp * kHp * (rescue ? COMBAT.eliteHp : 1)) / (dps * stationPace(p.stats, station) * (boss || rescue ? 1 + p.stats.bigDmg : 1))
-    const hit = (boss ? enemyAtk(apex, p.biome, level) * bossAtkMult(p.biome, apex) * (duo > 1 ? DUO.atk * (1 + DUO.support) : 1) * FORECAST.gusts * (1 - p.stats.bossRes) : atk * kAtk * (rescue ? COMBAT.eliteAtk : 1)) * (1 - p.stats.def)
+    // En la isla, cada tarea del campo pide menos trabajo (y desgasta en proporción) porque se anda más.
+    const ease = boss ? 1 : JOURNEY.work
+    const work = (ease * (boss ? enemyHp(apex, p.biome, level) * bossHpMult(p.biome, apex) * (duo > 1 ? DUO.hp : 1) : hp * kHp * (rescue ? COMBAT.eliteHp : 1))) / (dps * stationPace(p.stats, station) * (boss || rescue ? 1 + p.stats.bigDmg : 1))
+    const hit = (boss ? enemyAtk(apex, p.biome, level) * bossAtkMult(p.biome, apex) * (duo > 1 ? DUO.atk * (1 + DUO.support) : 1) * FORECAST.gusts * (1 - p.stats.bossRes) : atk * kAtk * (rescue ? COMBAT.eliteAtk : 1) / ease) * (1 - p.stats.def)
     const wear = (n * work * Math.max(0, hit / COMBAT.enemyAttackEvery - p.stats.maxHp * FORECAST.healing * p.stats.healMult)) / p.stats.maxHp
     if (wear >= health) {
       // El Aguante se agota: 3 s para reagruparse y otra vez (o un nivel menos tras dos Hitos fallados).
@@ -117,7 +122,7 @@ export function forecastField(p: FieldPlan): FieldForecast {
       }
       continue
     }
-    const t = n * (work + FIELD_STATIONS.outro[station] + FORECAST.walk)
+    const t = n * (work + FIELD_STATIONS.outro[station]) + (n - 1) * FORECAST.walk + (stageSeconds[stage] ?? 0) + (boss ? JOURNEY.explore.seconds : 0)
     // La última estación puede quedar a medias: cuenta la parte hecha.
     const part = Math.min(1, left / t)
     left -= t
@@ -129,6 +134,11 @@ export function forecastField(p: FieldPlan): FieldForecast {
     out.funds[station] += k * COMBAT.fundsBase * (1 + 0.35 * (level - 1)) * diff * rich * (1 + COMBAT.photoFunds) * (boss ? 6 / duo : rescue ? COMBAT.eliteFunds : station === 'safari' ? FIELD_STATIONS.safariFunds : 1)
     out.dna[station] += k * COMBAT.dnaBase * rich * (1 + COMBAT.paleoDna + p.stats.dna) * (boss ? 4 / duo : rescue ? COMBAT.eliteDna : station === 'excavation' ? FIELD_STATIONS.digDna : 1)
     out.credits[station] += k * defeatValue(rescue, boss, boss ? coreApex(p.biome, apex) : null)
+    // Parajes que quedan de paso hasta aquí.
+    const met = (((JOURNEY.march[stage] ?? 0) + (JOURNEY.roams[stage] ? JOURNEY.herd.ground : 0) + (boss ? JOURNEY.explore.ground : 0)) / LANDMARK.every) * part
+    out.dna[station] += met * LANDMARK.dna
+    out.funds[station] += met * LANDMARK.funds * level
+    out.credits[station] += met * LANDMARK.traces
     if (station === 'safari' || rescue || (boss && !isColossal(p.biome, level))) out.photos += k * (station === 'safari' ? Math.max(1, work / COMBAT.weakSpotEvery) : work / COMBAT.weakSpotEvery)
     if (part < 1) break
     fails = 0

@@ -4,6 +4,7 @@ import { SPECIES, SPECIES_IDS, isSpeciesId, type SpeciesId } from '../speciesCat
 import { appearsIn } from '../demo'
 import type { Rng } from '../types'
 import { BASE_BIOMES, BIOME_IDS, type BiomeId } from './biomes'
+import { LANDMARKS_PER_BIOME } from './Landmarks'
 
 /**
  * (F4·31–37) Atlas del archipiélago. Lógica pura: niebla de guerra por sectores (4 por bioma), pulsos
@@ -28,6 +29,8 @@ export interface Sighting {
 export interface AtlasState {
   explored: Record<BiomeId, number>
   camps: Record<BiomeId, number>
+  /** Parajes descubiertos de cada isla: un bit por cada uno de `LANDMARKS`. */
+  landmarks: Record<BiomeId, number>
   sightings: Sighting[]
   sightTimer: number
   /** Capítulos desbloqueados (1–6) y notas de campo (0–12). */
@@ -62,7 +65,7 @@ function perBiome(v: number): Record<BiomeId, number> {
 
 export function newAtlasState(): AtlasState {
   return {
-    explored: perBiome(0), camps: perBiome(0), sightings: [], sightTimer: ATLAS.sightingEvery * 0.5,
+    explored: perBiome(0), camps: perBiome(0), landmarks: perBiome(0), sightings: [], sightTimer: ATLAS.sightingEvery * 0.5,
     chapters: 1, notes: 0, decision: 'none', sectorCode: -1, sectorLeft: 0,
   }
 }
@@ -133,6 +136,21 @@ export class AtlasSystem {
     if (this.sectors(b) <= before) return false
     const target = Math.min(NOTES, noteCountFor(this.totalSectors()))
     if (target > this.state.notes) this.state.notes = target
+    return true
+  }
+
+  /** Parajes descubiertos (0–6) de una isla. */
+  landmarks(b: BiomeId): number {
+    let n = 0
+    for (let m = this.state.landmarks[b]; m > 0; m &= m - 1) n++
+    return n
+  }
+
+  /** Anota un paraje; `true` si no se conocía. */
+  discover(b: BiomeId, bit: number): boolean {
+    const m = 1 << bit
+    if ((this.state.landmarks[b] & m) !== 0) return false
+    this.state.landmarks[b] |= m
     return true
   }
 
@@ -278,9 +296,11 @@ export function parseAtlas(raw: unknown): AtlasState {
   const o = asRec(raw)
   const ex = asRec(o['explored'])
   const ca = asRec(o['camps'])
+  const la = asRec(o['landmarks'])
   for (const b of BIOME_IDS) {
     base.explored[b] = num(ex[b], 0, 0, 1e9)
     base.camps[b] = posInt(ca[b], 0, 0, ATLAS.campMax)
+    base.landmarks[b] = posInt(la[b], 0, 0, (1 << LANDMARKS_PER_BIOME) - 1)
   }
   if (Array.isArray(o['sightings'])) {
     for (const r of o['sightings'].slice(0, ATLAS.maxSightings)) {

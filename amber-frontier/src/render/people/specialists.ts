@@ -176,7 +176,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   const dive = kit === 'dive'
   const frost = kit === 'frost_plateau'
   const m = tierRamp(t.outfit)
-  const sway = move === 'walk' || move === 'carry' || move === 'detect' || move === 'sneak' ? 1.6 + Math.sin(pose.beat * 1.05) * 1.2 : move === 'run' ? 4 + Math.sin(pose.beat * 1.26) * 1.4 : move === 'dig' ? 1 + Math.sin(pose.beat * 0.9) * 1.6 : move === 'cheer' ? [0, 1, -1.5, -1, 0.6, 2, 2.4, 1][pose.beat] ?? 0 : Math.sin((pose.beat / 8) * Math.PI * 2) * 0.9
+  const sway = move === 'walk' || move === 'hike' || move === 'carry' || move === 'detect' || move === 'sneak' ? 1.6 + Math.sin(pose.beat * 1.05) * 1.2 : move === 'run' ? 4 + Math.sin(pose.beat * 1.26) * 1.4 : move === 'dig' ? 1 + Math.sin(pose.beat * 0.9) * 1.6 : move === 'cheer' ? [0, 1, -1.5, -1, 0.6, 2, 2.4, 1][pose.beat] ?? 0 : Math.sin((pose.beat / 8) * Math.PI * 2) * 0.9
   const busy = move === 'work' || move === 'aim'
   const tool = !prop && usesTool(move)
   const lab = id === 'vet' && !suit
@@ -340,7 +340,7 @@ function chest(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move,
 
 /** Lo que lleva en la mano lejana. */
 function farItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move, pose: Pose): void {
-  if (id === 'paleontologist' && t.gadget >= 1 && (move === 'idle' || move === 'walk' || move === 'run')) dnaCase(p, b.haF, t.gadget)
+  if (id === 'paleontologist' && t.gadget >= 1 && (move === 'idle' || move === 'walk' || move === 'hike' || move === 'run')) dnaCase(p, b.haF, t.gadget)
   if (id === 'vet' && move === 'work') tablet(p, b.haF[0] + 5, b.haF[1] - 3, -0.35, pose.beat)
 }
 
@@ -372,14 +372,14 @@ function nearItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Mo
       return
     case 'paleontologist':
       if (move === 'work') hammer(p, b.haN, [-1.15, -1.5, -0.4, 0.35, 0.35, 0.25, -0.4, -1][pose.beat] ?? 0, t.gear)
-      else if (move === 'idle' || move === 'walk' || move === 'run') hammer(p, b.haN, 1.25, t.gear)
+      else if (move === 'idle' || move === 'walk' || move === 'hike' || move === 'run') hammer(p, b.haN, 1.25, t.gear)
       return
     case 'ranger':
       if (move === 'work') radio(p, b.haN[0] + 1.6, b.haN[1], t.gear, pose.beat % 2 === 0)
       else if (move === 'aim') flareGun(p, b.haN[0] + 1, b.haN[1] - 1, kick - 0.12, t.gear)
       return
     case 'engineer':
-      if (move === 'idle' || move === 'walk' || move === 'run') wrench(p, b.haN, 1.2, t.gear)
+      if (move === 'idle' || move === 'walk' || move === 'hike' || move === 'run') wrench(p, b.haN, 1.2, t.gear)
       else if (move === 'work') wrench(p, b.haN, 0.3, t.gear)
       return
     default:

@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { CARE, COMBAT, CROSSROADS, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, PETS, RAID, STRIKE, TURRET, WINGBEAT } from '../game/config'
+import { CARE, COMBAT, CREW_STAGE, CROSSROADS, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, LANDMARK, PETS, RAID, STRIKE, TURRET, WINGBEAT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
@@ -7,6 +7,9 @@ import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../gam
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { docked } from '../game/sanctuary/Barter'
 import { DestinationArt } from './destinations'
+import { LandmarkArt } from './landmarks'
+import { pinArt, ROUTE_BOTTOM, ROUTE_W, RouteStrip } from './RouteStrip'
+import { LandmarkTrail } from '../game/world/Landmarks'
 import { drawRaidGauge } from './destinations/raid'
 import { chargeTime, nextHit, telegraphs, type TrailEvent } from '../game/ExpeditionSystem'
 import { duoPartner, type WaveEventKind } from '../game/combat/WaveEvents'
@@ -124,6 +127,10 @@ const AFFIX_LABEL: Readonly<Record<EnemyAffix, TranslationKey | null>> = {
 }
 const AFFIX_FONT = 'bold 8px "Courier New", monospace'
 const DEST_FONT = 'bold 9px "Courier New", monospace'
+/** Px antes de asomar en los que se empieza a hornear la guarida. */
+const DEST_BAKE = 900
+/** Hasta dónde baja el HUD, más el alto de una letra. */
+const HUD_BOTTOM = 38
 
 /**
  * Dibuja el estado del juego. SOLO lee el mundo (nunca lo muta) y no asigna memoria por frame:
@@ -151,6 +158,8 @@ export class Renderer {
   /** (L4·29) Vida ambiental y fenómenos nocturnos de las islas exteriores. */
   private readonly life = new BiomeLifeRenderer()
   private readonly terrain = new TerrainRenderer()
+  private readonly landmarks = new LandmarkArt()
+  private readonly route = new RouteStrip()
   /** (L3·17–21) Santuario profundo: Museo, tren, puestos, Cúpula. */
   private readonly sanct = new SanctuaryRenderer()
   private readonly park = new ParkRenderer(this.sanct)
@@ -308,6 +317,7 @@ export class Renderer {
       if (!focus) this.night.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
       if (!focus && scenery0 === 'full') this.life.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
       if (w.abyss) drawAbyss(ctx, w.time, width)
+      if (w.landmarksShown) this.landmarks.draw(ctx, w.trail.spots, w.expedition.biome, phase, width, scenery, w.time, w.lowPower)
       this.terrain.draw(ctx, w.terrain.spots, w.expedition.biome, w.time, phase)
       this.drawTraces(ctx, w, width)
       this.stations.step(w.expedition, dt)
@@ -319,6 +329,10 @@ export class Renderer {
       if (w.expedition.biome === 'mirror_salt' && !focus && !w.lowPower) this.life.drawMirror(ctx, width, scenery)
       this.bg.drawNear(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery, w.time, w.lowPower)
       this.drawDestinationLabel(ctx, w)
+      if (!this.clean) {
+        this.drawPins(ctx, w)
+        if (w.expedition.raid === null) this.route.draw(ctx, w.expedition, Math.round(w.specialistX(0) + 22), w.time)
+      }
       // Barras, afinidades y carteles por delante de la hierba cercana, para que se lean siempre.
       if (w.expedition.hasEvent && w.expedition.event.kind === 'encounter') {
         this.drawFootBars(ctx, w)
@@ -583,6 +597,7 @@ export class Renderer {
     const exp = w.expedition
     const e = exp.event
     this.stations.drawHazardBack(ctx, exp, w.time, w.width)
+    this.drawAhead(ctx, w)
     this.field.drawClues(ctx, exp.clues, w.time, exp.biome === 'coral_lagoon')
     this.drawCrew(ctx, w, true)
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
@@ -686,16 +701,59 @@ export class Renderer {
   /** (L3·ajuste) Destino de la expedición al borde derecho (el explorado se desvanece y entra el siguiente). */
   private drawDestination(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const exp = w.expedition
-    const leaving = exp.destOutT > 0
+    const leaving = exp.destPrevA > 0
     const kind = leaving ? exp.destPrevKind : exp.state.destination
     const x = Math.round(leaving ? exp.destPrevX : exp.destX)
-    const a = leaving ? exp.destOutT / DESTINATION.fadeSeconds : exp.destFadeIn
+    const a = leaving ? exp.destPrevA : exp.destFadeIn
+    // Se hornea antes de que asome (un módulo por fotograma).
+    if (x < w.width + DEST_BAKE) this.destArt.warm(kind, exp.biome, leaving && exp.destPrevDone, w.dayNight.phase)
     // 40 px de margen: las copas de sus árboles asoman antes que la fachada.
     if (a <= 0 || x >= w.width + 40) return
     const y = GROUND_Y - DESTINATION.height + 3
     const shown = this.destArt.draw(ctx, kind, exp.biome, leaving && exp.destPrevDone, w.dayNight.phase, x, y, a, w.time, w.lowPower)
     // (L4·74–75) Marcador de la Arena y medidor del Pozo.
     if (shown && exp.raid && !leaving) drawRaidGauge(ctx, exp.raid.kind, exp.raid.wave, exp.raid.cleared, w.works.raids.depth, x, y, a, w.time)
+  }
+
+  /** Distintivo de los parajes sin estudiar: una lupa que flota sobre ellos. */
+  private drawPins(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    if (!w.landmarksShown) return
+    for (const s of w.trail.spots) {
+      if (!LandmarkTrail.open(s, w.width)) continue
+      const x = Math.round(w.pinX(s))
+      const y = Math.round(GROUND_Y - LANDMARK.pinY + Math.sin(w.time * 1.8 + s.serial) * 2)
+      ctx.drawImage(pinArt(), x - 10, y - 10)
+    }
+  }
+
+  /** Lo que espera en la estación siguiente, clavado en el suelo: se ve venir y no cambia al llegar. */
+  private drawAhead(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const exp = w.expedition
+    const a = exp.ahead
+    if (!a.on || a.fade <= 0) return
+    if (a.site) {
+      this.stations.drawAhead(ctx, exp, w.width)
+      return
+    }
+    const id = a.species[0]
+    if (id === undefined || a.x > w.width + 160) return
+    // Un animal atrapado: llama de vez en cuando.
+    const sheet = dinoSheets(id).normal
+    const anim = w.time % 5.2 < 1.4 ? 'roar' : 'idle'
+    const fw = sheet.frameWidth
+    const fh = sheet.frameHeight
+    const s = Math.min(a.elite[0] ? COMBAT.eliteScale : 1, MAX_DINO_H / fh)
+    const h = Math.round(fh * s)
+    const diet = SPECIES[id].diet
+    let bottom: number
+    if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(w.time * 2.2) * 3 + h / 2)
+    else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(w.time * 1.6) * 3 + h / 2)
+    else bottom = GROUND_Y + 2
+    const x = Math.round(a.x)
+    ctx.globalAlpha = a.fade
+    FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), (Math.floor(w.time * 5) % (sheet.frames[anim] ?? 1)) * fw, (sheet.rows[anim] ?? 0) * fh, fw, fh, x, bottom, s, false)
+    ctx.globalAlpha = 1
+    this.stations.drawHeld(ctx, exp, a.fade, a.x, bottom - h / 2, fw * s, w.time)
   }
 
   /** (Extra·5) Cartel de la encrucijada, clavado en el camino por detrás de todos. */
@@ -708,10 +766,10 @@ export class Renderer {
   /** Rótulo del destino sobre la franja de tierra (después de la hierba cercana, para que se lea). */
   private drawDestinationLabel(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const exp = w.expedition
-    const leaving = exp.destOutT > 0
+    const leaving = exp.destPrevA > 0
     const kind = leaving ? exp.destPrevKind : exp.state.destination
     const x = Math.round(leaving ? exp.destPrevX : exp.destX)
-    const a = leaving ? exp.destOutT / DESTINATION.fadeSeconds : exp.destFadeIn
+    const a = leaving ? exp.destPrevA : exp.destFadeIn
     if (a <= 0.5 || x >= w.width) return
     ctx.globalAlpha = a
     {
@@ -752,7 +810,9 @@ export class Renderer {
       return
     }
     const sheet = dinoSheets(id).normal
-    const anim = exp.event.active ? 'idle' : 'walk'
+    // Safari en marcha: la manada va hacia la derecha, por delante del equipo.
+    const roaming = exp.event.active && exp.herdV > CREW_STAGE.still
+    const anim = exp.event.active && !roaming ? 'idle' : 'walk'
     const fw = sheet.frameWidth
     const fh = sheet.frameHeight
     const s = Math.min(elite ? COMBAT.eliteScale : 1, MAX_DINO_H / fh)
@@ -771,7 +831,7 @@ export class Renderer {
       oval(ctx, x, bottom - 2, Math.round(fw * s * 0.42), 4, '#f59e0b')
       ctx.globalAlpha = 1
     }
-    FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * fh, fw, fh, x, bottom, s, false)
+    FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * fh, fw, fh, x, bottom, s, roaming)
     // (L4·4) Turno de escudo del compañero en la Manada Protectora.
     if (exp.waveEvent === 'guard' && !exp.guardFront && exp.event.active) this.tactical.drawBubble(ctx, x, bottom - h / 2, fw * s + 12, h + 12, w.time)
     this.waitingTag(ctx, exp.isLocked(k), elite ? AFFIX_LABEL[exp.queueAffix[i] ?? 'none'] : null, x, bottom - h, fw * s, w.time, h)
@@ -938,6 +998,7 @@ export class Renderer {
       if (sub < 1) ctx.globalAlpha = Math.max(0, field ? Math.min(1, sub * 2.4) : sub)
       // (L3·4) Piel Camaleónica sin revelar: medio transparente.
       else if (e.affix === 'chameleon' && w.expedition.squad.camouflaged) ctx.globalAlpha = 0.5 + 0.1 * Math.sin(w.time * 3)
+      else if (e.station === 'rescue' && !e.active) ctx.globalAlpha = w.expedition.siteFade
       // (L4·7) El portador de ámbar huye: mira hacia la derecha.
       const rare = e.flared || e.rareVariant
       // Su hoja de golpes se hornea mientras se acerca, no en el primer ataque.
@@ -1076,11 +1137,11 @@ export class Renderer {
       const bob = Math.floor(w.time * 6) % 2
       ctx.drawImage(iconCanvas('adrenaline'), Math.round(x1 - 8), 26 - bob)
     }
-    // Oleadas: 5 casillas y la del Jefe (más ancha, roja). En el Simulacro, 5 Jefes; en la Sin Fin, de marca en marca.
+    // En una incursión, casillas: 5 Jefes en el Simulacro y, en la Sin Fin, de marca en marca. En la isla manda la tira de ruta.
     const raid = exp.raid
-    const waves = raid === null ? COMBAT.waves : raid.kind === 'rush' ? RAID.rushBosses : RAID.endlessMark
-    const st = raid === null ? exp.state.stage : raid.kind === 'rush' ? raid.wave + (raid.won ? 1 : 0) : ((raid.wave - 1) % RAID.endlessMark) + 1
-    let px0 = x1 + 8
+    const waves = raid === null ? 0 : raid.kind === 'rush' ? RAID.rushBosses : RAID.endlessMark
+    const st = raid === null ? 0 : raid.kind === 'rush' ? raid.wave + (raid.won ? 1 : 0) : ((raid.wave - 1) % RAID.endlessMark) + 1
+    let px0 = raid === null ? x1 + 8 + ROUTE_W : x1 + 8
     const py = 32
     for (let i = 1; i <= waves; i++) {
       const boss = i === waves || raid?.kind === 'rush'
@@ -1388,13 +1449,18 @@ export class Renderer {
 
   private drawFloats(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     ctx.textAlign = 'center'
+    const strip = w.mode === 'expedition' && !this.clean ? w.specialistX(0) + 22 : Infinity
     for (const f of w.floats.items) {
+      const life = Math.max(0, 1 - f.age / FLOATING_TEXT.life)
+      // Sube entero por debajo de la tira de ruta y del HUD: ninguno acaba tapado.
+      const top = f.x > strip - 50 && f.x < strip + ROUTE_W + 50 ? ROUTE_BOTTOM : f.x < this.hudRight ? HUD_BOTTOM : 12
+      const y = (f.y + Math.max(0, top - (f.y - FLOATING_TEXT.rise * life))) | 0
       ctx.font = f.big ? FONT : SMALL_FONT
-      ctx.globalAlpha = Math.max(0, 1 - f.age / FLOATING_TEXT.life)
+      ctx.globalAlpha = life
       ctx.fillStyle = OUTLINE
-      ctx.fillText(f.text, (f.x | 0) + 1, (f.y | 0) + 1)
+      ctx.fillText(f.text, (f.x | 0) + 1, y + 1)
       ctx.fillStyle = f.color
-      ctx.fillText(f.text, f.x | 0, f.y | 0)
+      ctx.fillText(f.text, f.x | 0, y)
     }
     ctx.globalAlpha = 1
     ctx.textAlign = 'left'

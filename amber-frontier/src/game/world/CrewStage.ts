@@ -1,4 +1,4 @@
-import { CREW_STAGE as CS } from '../config'
+import { CREW_STAGE as CS, JOURNEY } from '../config'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 import { mulberry } from './AtlasSystem'
 
@@ -13,15 +13,19 @@ export type CrewMove =
   | 'idle' | 'walk' | 'run' | 'carry' | 'work' | 'dig' | 'shovel' | 'brush' | 'note' | 'point' | 'snap' | 'inspect' | 'drink'
   | 'brace' | 'lift' | 'stow' | 'aim' | 'cheer'
   | 'sift' | 'detect' | 'map' | 'plaster' | 'measure' | 'chat' | 'wipe' | 'stake' | 'sneak' | 'feed' | 'sit' | 'pour' | 'thumbs'
-/** Qué pasa en la escena: estaciones de campo, de camino, reponiéndose, en guardia (la Arena y las emergencias) o bajo el domo. */
-export type CrewScenery = 'field' | 'trail' | 'rest' | 'guard' | 'shelter'
+  | 'hike' | 'wave'
+/**
+ * Qué pasa en la escena: estaciones de campo, de marcha hacia la siguiente, registrando la guarida, a la carrera (Fiebre),
+ * reponiéndose, en guardia (la Arena y las emergencias) o bajo el domo.
+ */
+export type CrewScenery = 'field' | 'march' | 'explore' | 'trail' | 'rest' | 'guard' | 'shelter'
 /** ¿Van todos juntos, cada uno en su puesto? */
 const formed = (k: CrewScenery): boolean => k === 'guard' || k === 'shelter'
 
 /** Lo que atrae al equipo: un yacimiento, un animal que observar o uno al que atender. */
 export type SpotKind = 'dig' | 'animal' | 'patient'
-/** Dónde se hace: en uno de esos sitios, en campo abierto, junto al vehículo, con alguien, en su puesto del grupo o donde esté. */
-type Place = SpotKind | 'field' | 'truck' | 'mate' | 'group' | 'here'
+/** Dónde se hace: en uno de esos sitios, en campo abierto, junto al vehículo, con alguien, en su puesto del grupo, de marcha o donde esté. */
+type Place = SpotKind | 'field' | 'truck' | 'mate' | 'group' | 'march' | 'here'
 type Side = 'any' | 'left' | 'right' | 'over'
 
 interface Job {
@@ -104,6 +108,38 @@ const TRAIL: Readonly<Record<SpecialistId, readonly Job[]>> = {
   engineer: [job('work', 'group', 8, 12, { z: 3 })],
 }
 
+/** De marcha: anda con el grupo, cada cual a su aire. */
+const HIKE: Job = job('hike', 'march', CS.wanderEvery[0], CS.wanderEvery[1], { z: 0 })
+/** Lo que se para a hacer cada uno en ruta: el grupo sigue y luego lo alcanza. */
+const halt = (move: CrewMove, a = 2.6, b = 3.8): Job => job(move, 'here', a, b, { look: 'right' })
+const HALTS: Readonly<Record<SpecialistId, readonly Job[]>> = {
+  tracker: [halt('inspect'), halt('wave', 2.4, 2.8), halt('work', 3, 4), halt('point')],
+  vet: [halt('note', 3, 4.2), halt('inspect'), halt('wipe', 3.6, 3.8)],
+  photographer: [halt('snap', 3.4, 4.6), halt('work', 3, 4), halt('snap', 3, 4)],
+  paleontologist: [halt('inspect', 3, 4), halt('note', 3, 4), halt('brush', 3, 3.8)],
+  ranger: [halt('point'), halt('work', 3, 3.8), halt('wave', 2.4, 2.8), halt('map', 3, 4)],
+  engineer: [halt('map', 3, 4), halt('wipe', 3.6, 3.8), halt('note', 3, 4)],
+}
+/** Ante un paraje: se arriman a verlo, lo fotografían, lo miden y toman muestras. */
+const sight = (move: CrewMove, a = 2.6, b = 3.6): Job => job(move, 'field', a, b, { z: -6, look: 'target' })
+const SIGHTS: Readonly<Record<SpecialistId, readonly Job[]>> = {
+  tracker: [sight('point', 2.4, 3), sight('inspect')],
+  vet: [sight('note'), sight('inspect')],
+  photographer: [sight('snap', 3, 4)],
+  paleontologist: [sight('inspect'), sight('brush', 3, 3.8), sight('note')],
+  ranger: [sight('point', 2.4, 3), sight('work', 3, 3.6)],
+  engineer: [sight('note'), sight('detect', 3, 3.8)],
+}
+/** En la guarida: se reparten y la registran de punta a punta. */
+const EXPLORE: Readonly<Record<SpecialistId, readonly Job[]>> = {
+  tracker: [job('inspect', 'field', 2.6, 3.6, { z: 2 }), job('point', 'field', 2.4, 3.2, { z: -4 }), job('work', 'field', 2.6, 3.4, { z: -5 })],
+  vet: [job('note', 'field', 3, 4, { z: 3 }), job('inspect', 'field', 2.6, 3.6, { z: -4 })],
+  photographer: [job('snap', 'field', 3, 4, { z: 4 }), job('work', 'field', 2.6, 3.4, { z: -5 }), job('snap', 'field', 2.8, 3.6, { z: -4 })],
+  paleontologist: [job('inspect', 'field', 2.6, 3.6, { z: 1 }), job('brush', 'field', 3, 3.8, { z: 3 }), job('note', 'field', 2.6, 3.6, { z: -3 })],
+  ranger: [job('work', 'field', 2.6, 3.6, { z: -5 }), job('stake', 'field', 2.8, 3.4, { z: 3 })],
+  engineer: [job('detect', 'field', 3.4, 4.4, { z: 4, roam: 8 }), job('note', 'field', 2.6, 3.6, { z: -4 })],
+}
+
 /** Bajo el agua ni se bebe, ni se suda, ni se vierten cubos. */
 const DRY: ReadonlySet<CrewMove> = new Set<CrewMove>(['drink', 'wipe', 'pour', 'sit', 'map', 'run'])
 /** Lo que cansa: cada cierto tiempo se para a secarse la frente. */
@@ -147,11 +183,17 @@ export interface CrewScene {
   half: number
   /** Hasta dónde se adelanta quien explora. */
   far: number
+  /** De marcha: centro de un paraje a mano (−1 si no hay), hasta dónde se reparten ante él y cuál es. */
+  look: number
+  lookHalf: number
+  lookId: number
   /** x donde se cargan las cajas. */
   truck: number
   width: number
   /** Es un hallazgo enorme o un animal imponente: acude más gente y lo celebran todos. */
   big: boolean
+  /** La manada pasea: quien la estudia la acompaña. */
+  stroll: boolean
   /** En guardia, los dos últimos rodean al animal por detrás y lo encaran desde el otro lado. */
   flank: boolean
   /** Se acabó: todos al vehículo (`truck`). */
@@ -164,7 +206,7 @@ export interface CrewScene {
 }
 
 export const crewScene = (): CrewScene => ({
-  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, far: 700, truck: 40, width: 1280, big: false, flank: false, recall: false, warn: false, won: false, wet: false,
+  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, won: false, wet: false,
   spots: Array.from({ length: MAX_SPOTS }, () => ({ kind: 'dig' as SpotKind, serial: -1, x: 0, rest: 0, half: 40, done: false })),
 })
 
@@ -196,12 +238,15 @@ export class CrewMember {
   sway = 0
   arrived = false
   running = false
+  hiking = false
   /** Con quién charla y cuánto queda. */
   mate: CrewMember | null = null
   talk = 0
   /** s que quedan de alegría, y de pausa para secarse la frente (en negativo, lo que falta para la siguiente). */
   glad = 0
   breather = 0
+  /** Último paraje que se ha parado a mirar. */
+  looked = -1
   /** Va dentro del vehículo: no se le ve. */
   aboard = false
 
@@ -249,7 +294,7 @@ export class CrewStage {
       m.lag = m.speed = m.sway = m.glad = m.talk = 0
       m.breather = -this.range(CS.breatherEvery)
       // Repartidos a lo ancho desde el primer momento.
-      m.x = formed(s.kind) || s.kind !== 'field' ? s.front - i * s.spacing : s.truck + CS.aisle + ((i + 0.5) / order.length) * Math.max(60, s.far - s.truck - CS.aisle)
+      m.x = formed(s.kind) || s.kind === 'trail' || s.kind === 'rest' ? s.front - i * s.spacing : s.truck + CS.aisle + ((i + 0.5) / order.length) * Math.max(60, s.far - s.truck - CS.aisle)
       m.step = Math.floor(this.rng() * DECK[m.id].length)
       this.next(m, i, s, true)
       m.x = this.goalX(m, i, s)
@@ -262,7 +307,8 @@ export class CrewStage {
   }
 
   update(dt: number, s: CrewScene, order: readonly SpecialistId[]): void {
-    const changed = this.kind !== s.kind
+    const was = this.kind
+    const changed = was !== s.kind
     this.kind = s.kind
     // El suelo se lleva consigo los sitios de campo abierto.
     if (s.scroll !== 0) for (const m of this.members) if (this.grounded(m, s)) m.toX -= s.scroll
@@ -270,7 +316,9 @@ export class CrewStage {
       const id = order[i]
       if (id === undefined) continue
       const m = this.byId[id]
-      m.lag = this.rng() * CS.lag * (formed(s.kind) ? 0.2 : 1)
+      // Quien lleva una caja la sube antes al vehículo; lo de repartirse al llegar ya se hace andando.
+      if (s.kind === 'march' && m.job?.load) continue
+      m.lag = Math.max(s.kind === 'march' ? m.glad * 0.6 : 0, this.rng() * CS.lag * (formed(s.kind) || (was === 'march' && s.kind === 'field') ? 0.2 : s.kind === 'march' || s.kind === 'explore' ? 0.6 : 1))
       this.next(m, i, s)
     }
     if (s.kind === 'field') {
@@ -292,7 +340,7 @@ export class CrewStage {
   // ---------------------------------------------------------------- a dónde va cada uno
 
   private deck(m: CrewMember, s: CrewScene): readonly Job[] {
-    return s.kind === 'rest' ? REST[m.id] : s.kind === 'trail' ? TRAIL[m.id] : DECK[m.id]
+    return s.kind === 'rest' ? REST[m.id] : s.kind === 'explore' ? EXPLORE[m.id] : s.kind === 'trail' ? TRAIL[m.id] : DECK[m.id]
   }
 
   private find(s: CrewScene, serial: number): CrewSpot | null {
@@ -307,7 +355,7 @@ export class CrewStage {
   /** ¿Su sitio va pegado al suelo? (y no al vehículo, al grupo o a un yacimiento, que ya se mueve solo) */
   private grounded(m: CrewMember, s: CrewScene): boolean {
     const p = m.job?.place
-    return p === 'field' || p === 'here' || p === 'animal' || ((p === 'dig' || p === 'patient') && this.find(s, m.spot) === null)
+    return p === 'field' || p === 'here' || (p === 'animal' && !s.stroll) || ((p === 'dig' || p === 'patient') && this.find(s, m.spot) === null)
   }
 
   /** x a la que va ahora mismo. */
@@ -347,6 +395,12 @@ export class CrewStage {
     return true
   }
 
+  /** Lo que cuesta ir hasta `x`: con el grupo en marcha, nadie desanda el camino si puede evitarlo. */
+  private trek(m: CrewMember, x: number, s: CrewScene): number {
+    const d = x - m.x
+    return d < 0 && (s.ahead > 4 || s.kind === 'explore') ? -d * CS.backtrack : Math.abs(d)
+  }
+
   private crowd(m: CrewMember, serial: number): number {
     let n = 0
     for (const o of this.members) if (o !== m && o.spot === serial) n++
@@ -360,7 +414,7 @@ export class CrewStage {
     switch (j.place) {
       case 'here': return this.outside(m.x, s) && m.x - s.ahead > s.truck + CS.aisle
       case 'truck': return Math.abs(m.x - s.truck) < CS.haul
-      case 'group': return true
+      case 'group': case 'march': return true
       case 'mate': return this.seekMate(m, s)
       case 'field': return this.seekField(m, j, s, anywhere)
     }
@@ -382,7 +436,7 @@ export class CrewStage {
           const off = j.side === 'over' ? side * p.half * (0.12 + k * 0.17) : side * (p.half + d)
           const x = p.rest + off
           if (x < lo || x > hi || !this.free(m, x, j.z)) continue
-          const walk = Math.abs(x - m.x)
+          const walk = this.trek(m, x, s)
           if (walk > CS.reach && !anywhere && only < 0) continue
           const score = bias + walk * (j.place === 'animal' ? 1.6 : 0.7)
           if (score < best) {
@@ -406,7 +460,7 @@ export class CrewStage {
       if (!this.outside(x, s) || !this.free(m, x, j.z)) continue
       let room = 170
       for (const o of this.members) if (o !== m) room = Math.min(room, Math.abs(o.toX - x))
-      const score = room - Math.abs(x - m.x) * 0.22
+      const score = room - this.trek(m, x, s) * 0.22
       if (score > best) {
         best = score
         this.foundX = x
@@ -465,6 +519,10 @@ export class CrewStage {
       m.arrived = false
       return
     }
+    if (s.kind === 'march') {
+      this.wander(m, s, anywhere)
+      return
+    }
     // Lo primero, lo que ha traído al equipo hasta aquí; el resto de tareas se cuelan de vez en cuando.
     const main = s.kind === 'field' && s.count > 0 && this.rng() < CS.onTask ? (s.spots[0]?.kind ?? null) : null
     if (main && this.pick(m, s, anywhere, main)) return
@@ -472,6 +530,61 @@ export class CrewStage {
     this.foundX = m.x
     this.foundSpot = -1
     this.start(m, IDLE, s)
+  }
+
+  /** De marcha: de vez en cuando alguien se para a mirar algo; si no, cambia de sitio en el grupo. */
+  private wander(m: CrewMember, s: CrewScene, anywhere: boolean): void {
+    const lo = s.truck + CS.aisle
+    this.foundSpot = -1
+    if (!anywhere && m.job?.place === 'march') {
+      const list = HALTS[m.id]
+      const j = list[m.step % list.length]
+      m.step++
+      let still = 0
+      for (const o of this.members) if (o.job && o.job.place !== 'march') still++
+      if (still < CS.sights && this.visit(m, s)) return
+      if (j && still < CS.halts && s.ahead > CS.haltRoom && !(s.wet && DRY.has(j.move)) && m.x - j.secs[1] * JOURNEY.pace > lo) {
+        // Le cuesta un par de pasos pararse.
+        this.foundX = m.x + CS.settleStep
+        const z = m.toZ
+        this.start(m, j, s)
+        m.toZ = z
+        return
+      }
+    }
+    let best = -Infinity
+    let z = 0
+    this.foundX = Math.max(lo, Math.min(s.far, m.x))
+    for (let k = 0; k < 8; k++) {
+      const x = Math.max(lo, Math.min(s.far, anywhere ? lo + this.rng() * (s.far - lo) : m.x + this.range(CS.wander)))
+      const y = Math.round(this.rng() * 11) - 6
+      let room = 150
+      for (const o of this.members) if (o !== m) room = Math.min(room, Math.abs(o.toX - x) + Math.abs(o.toZ - y) * 2)
+      if (room <= best) continue
+      best = room
+      z = y
+      this.foundX = x
+    }
+    this.start(m, HIKE, s)
+    m.toZ = z
+  }
+
+  /** Un paraje delante: se arrima a verlo, si aún no lo ha hecho y queda camino para alcanzar al grupo. */
+  private visit(m: CrewMember, s: CrewScene): boolean {
+    if (s.look < 0 || m.looked === s.lookId || s.ahead < CS.haltRoom) return false
+    const list = SIGHTS[m.id]
+    const j = list[m.step % list.length]
+    if (!j || (s.wet && DRY.has(j.move))) return false
+    for (let k = 0; k < 5; k++) {
+      const x = s.look + (this.rng() * 2 - 1) * s.lookHalf
+      if (x < m.x + CS.settleStep || x > m.x + CS.sightReach || !this.free(m, x, j.z)) continue
+      m.looked = s.lookId
+      this.foundX = x
+      this.foundSpot = -1
+      this.start(m, j, s)
+      return true
+    }
+    return false
   }
 
   private pick(m: CrewMember, s: CrewScene, anywhere: boolean, only: SpotKind | null): boolean {
@@ -493,7 +606,7 @@ export class CrewStage {
       if (j.move === 'lift' && Math.abs(m.x - s.truck) > CS.haul) continue
       if (!this.seek(m, j, s, -1, anywhere)) continue
       seen++
-      const cost = Math.abs(this.foundX - m.x) + n * CS.turnCost + (j.place === 'here' || j.place === 'mate' ? CS.restCost : 0)
+      const cost = this.trek(m, this.foundX, s) + n * CS.turnCost + (j.place === 'here' || j.place === 'mate' ? CS.restCost : 0)
       if (cost < best || j.load) {
         best = j.load ? -1 : cost
         pick = j
@@ -600,8 +713,11 @@ export class CrewStage {
     if (!inRow) this.review(m, slot, s)
     const place = m.job?.place
     // Quien va con el vehículo o en grupo avanza con la marcha; los demás pisan un suelo que se mueve.
-    const onScreen = inRow || place === 'truck' || place === 'group'
-    const toX = this.goalX(m, slot, s)
+    const hiking = place === 'march'
+    const onScreen = inRow || hiking || place === 'truck' || place === 'group' || (place === 'animal' && s.stroll)
+    let toX = this.goalX(m, slot, s)
+    // Al frenar sobre un suelo que se mueve se puede pasar un par de pasos: se queda ahí, no los desanda.
+    if (!m.arrived && m.speed > CS.still && toX < m.x && m.x - toX < CS.settleStep && (place === 'field' || place === 'here')) toX = m.x
     m.toX = toX
     const ground = dt > 0 ? s.scroll / dt : 0
     const flow = onScreen ? ground : 0
@@ -613,10 +729,12 @@ export class CrewStage {
     const free = m.lag <= 0 && m.talk <= 0
     let goal = 0
     if (free) {
-      const top = load ? CS.carry : (inRow || ground > CS.hurry) && !s.wet ? CS.run : CS.walk
+      const top = load ? CS.carry : (inRow || ground > CS.hurry) && !s.wet ? CS.run : s.kind === 'explore' || Math.abs(rel) > CS.brisk ? CS.stride : CS.walk
       const near = Math.sqrt(2 * CS.brake * Math.abs(rel)) * 0.8
       goal = Math.abs(rel) < (m.arrived ? 3 : 1) ? 0 : Math.sign(rel) * Math.min(top, near)
-      goal = Math.max(-top, Math.min(Math.max(top * 1.2, flow), goal + flow))
+      // De marcha se adelanta o se rezaga poco a poco; al arrancar echa a andar y el encuadre lo sigue.
+      if (hiking) goal = Math.max(0, Math.min(CS.hike, flow + Math.sign(rel) * Math.min(Math.abs(goal), Math.max(CS.drift, JOURNEY.pace - flow))))
+      else goal = Math.max(-top, Math.min(Math.max(top * 1.2, flow), goal + flow))
     }
     const push = (inRow ? CS.accelGuard : CS.accel) * dt
     m.speed += Math.max(-push, Math.min(push, goal - m.speed))
@@ -630,10 +748,15 @@ export class CrewStage {
     const moving = pace > CS.still
     if (!moving && Math.abs(m.toX - m.x) < 2.5) m.arrived = true
     this.depthOf(m, s, dt, moving, inRow)
+    if (hiking && m.lag <= 0 && (m.left -= dt) <= 0) this.next(m, slot, s)
     if (moving) {
       m.running = !load && (m.running ? pace > CS.runOff : pace > CS.runOn)
+      const brisk = !load && !m.running && (m.hiking ? pace > CS.hikeOff : pace > CS.hikeOn)
+      // Al cambiar de paso sigue por el mismo pie.
+      if (brisk !== m.hiking) m.walked *= brisk ? CS.gait.hike / CS.gait.walk : CS.gait.walk / CS.gait.hike
+      m.hiking = brisk
       m.face = m.speed < 0 ? -1 : 1
-      this.show(m, load ? 'carry' : m.running ? 'run' : 'walk', dt)
+      this.show(m, load ? 'carry' : m.running ? 'run' : brisk ? 'hike' : 'walk', dt)
       return
     }
     this.act(m, slot, dt, s, load)
@@ -663,6 +786,11 @@ export class CrewStage {
       return
     }
     if (m.glad > 0 || m.talk > 0 || m.lag > 0) return
+    if (s.kind === 'march') {
+      // El grupo ya se le va: deja lo que mira y lo alcanza.
+      if (j.place !== 'march' && j.place !== 'truck' && m.x < s.truck + CS.aisle) this.next(m, slot, s)
+      return
+    }
     let over = false
     if (j.place === 'dig' || j.place === 'patient') {
       const p = this.find(s, m.spot)
@@ -749,6 +877,7 @@ export class CrewStage {
     }
     const p = this.find(s, m.spot)
     if (p) m.face = m.x < p.x ? 1 : -1
+    else if (s.look >= 0 && Math.abs(m.x - s.look) > 8) m.face = m.x < s.look ? 1 : -1
   }
 
   /** Tras un buen rato picando, se seca la frente. */

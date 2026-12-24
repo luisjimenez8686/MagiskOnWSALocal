@@ -20,7 +20,7 @@ export class Crossroads {
   /** Espera a que el cartel anterior se desvanezca. */
   private pending = false
 
-  /** Planta un cartel nuevo por delante del escuadrón. */
+  /** Planta un cartel nuevo más allá del borde derecho: se llega a él andando. */
   raise(main: DestinationKind, other: DestinationKind): void {
     this.pending = true
     this.nextMain = main
@@ -52,22 +52,22 @@ export class Crossroads {
     this.turn = 1
   }
 
-  tick(dt: number, front: number, width: number): void {
+  /** `at` = dónde plantar el que esté pendiente. */
+  tick(dt: number, at: number): void {
     if (this.turn > 0) this.turn = Math.max(0, this.turn - dt / CROSSROADS.turnSeconds)
     if (this.pending) {
       this.alpha = this.up ? this.alpha - dt / CROSSROADS.fadeSeconds : 0
       if (this.alpha > 0) return
       this.pending = false
       this.up = true
-      this.alpha = this.turn = 0
+      this.alpha = 1
+      this.turn = 0
       this.main = this.nextMain
       this.other = this.nextOther
-      // En pantallas anchas aparece ya a la vista; en las estrechas entra por la derecha.
-      this.x = Math.min(width + CROSSROADS.offscreen, front + CROSSROADS.run)
+      this.x = at
       return
     }
     if (!this.up) return
-    this.alpha = Math.min(1, this.alpha + dt / CROSSROADS.fadeSeconds)
     if (this.x < -CROSSROADS.offscreen) this.clear()
   }
 

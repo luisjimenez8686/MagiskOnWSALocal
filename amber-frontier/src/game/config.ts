@@ -307,8 +307,8 @@ export const TERRAIN = {
   /** Como mucho estos elementos a la vez en la franja. */
   max: 2,
   /** Distancia recorrida (px) entre elementos (rango). */
-  gapMin: 700,
-  gapMax: 1400,
+  gapMin: 1450,
+  gapMax: 2900,
   hitW: 34,
   hitH: 30,
   /** Veta de ámbar: fondos × nivel de la expedición y tirada de hallazgo (como un fósil). */
@@ -415,15 +415,19 @@ export const CLUES = {
   /** Como mucho estas pistas a la vez en la franja. */
   max: 3,
   /** Cada cuántos px recorridos aparece una pista (rango). */
-  gapMin: 260,
-  gapMax: 520,
-  /** Radar que suma cada pista clicada (0–100). */
+  gapMin: 520,
+  gapMax: 1080,
+  /** Radar que suma cada pista clicada (0–100) y la que el equipo se encuentra al pasar, si nadie la ha tocado antes. */
   radarPerClue: 25,
+  radarPassed: 2,
+  /** Px por detrás del frente a los que el equipo la recoge. */
+  reach: 40,
   /** Ancho y alto de la caja de clic de una pista. */
   hitW: 26,
   hitH: 20,
-  /** XP al equipo por pista. */
+  /** XP al equipo por pista, y por la que recoge al pasar. */
   xp: 3,
+  xpPassed: 1,
 } as const
 
 /** (2) Temperamento: multiplicadores de calma y estrés, estrés inicial y botín al escapar. */
@@ -1312,17 +1316,16 @@ export const FIELD_STATIONS = {
   colossalGap: 122,
   /**
    * Los yacimientos de una tanda están repartidos por la escena y la cámara no se mueve mientras se trabaja en ellos:
-   * separación, lo que avanza el suelo al llegar a una tanda nueva y margen que se deja a la derecha (px).
+   * separación, lo que avanza el suelo al llegar a una tanda nueva en una incursión (en la isla manda `JOURNEY`) y margen
+   * que se deja a la derecha (px).
    */
   siteGap: 150,
   siteEntry: 200,
   siteMargin: 110,
   /** s entre un yacimiento y el siguiente de la misma tanda: la cámara no se mueve, así que basta un respiro. */
   siteNext: 1,
-  /** s que tarda en cubrirse lo ya excavado cuando se levanta el campamento. */
-  dugFade: 2.2,
-  /** Camino (px) que cuenta para encontrar pistas al llegar a una tanda de yacimientos. */
-  clueEntry: 300,
+  /** s que tarda en cubrirse lo ya excavado cuando se levanta el campamento y el equipo se aleja. */
+  dugFade: 4.5,
   /** Zona de clic del yacimiento (px). */
   digBox: { w: 92, h: 60 },
   colossalBox: { w: 196, h: 86 },
@@ -1340,8 +1343,33 @@ export const CREW_STAGE = {
   carry: 30,
   run: 92,
   hurry: 72,
-  runOn: 66,
-  runOff: 56,
+  runOn: 78,
+  runOff: 68,
+  /** Paso de marcha: lo más que apura quien se ha quedado atrás; lejos de su sitio (`brisk` px) también se aviva el paso. */
+  hike: 72,
+  stride: 52,
+  brisk: 120,
+  hikeOn: 47,
+  hikeOff: 41,
+  /** Px que recorre una vuelta completa del paso, paseando y de marcha. */
+  gait: { walk: 36, hike: 46 },
+  /** De marcha: px/s que uno se adelanta o se rezaga respecto del grupo, y px que busca el sitio siguiente. */
+  drift: 15,
+  wander: [-20, 170] as readonly [number, number],
+  wanderEvery: [3.5, 7.5] as readonly [number, number],
+  /** Paradas en ruta: cuántas a la vez y camino (px) que debe quedar para hacer una. */
+  halts: 2,
+  /** Cuántos se paran a la vez ante un paraje y desde qué distancia se acercan (px). */
+  sights: 3,
+  sightReach: 150,
+  haltRoom: 220,
+  settleStep: 24,
+  /** Cuánto más «cuesta» volver sobre los propios pasos con el grupo en marcha. */
+  backtrack: 5,
+  /** Los últimos px de la marcha: cada cual se va ya hacia lo que quiere mirar. */
+  fanOut: 130,
+  /** Hasta dónde se reparte la gente de marcha (parte del ancho). */
+  marchFar: 0.62,
   /** Por debajo de esta velocidad (px/s) están quietos. */
   still: 4,
   accel: 90,
@@ -1470,8 +1498,8 @@ export function stationFocus(station: FieldStationType, specialist: string): num
 /** Previsión de campo (`OfflineSystem`): lo que en vivo sale de muchos detalles, resumido en promedios. */
 export const FORECAST = {
   maxHours: 12,
-  /** s de camino entre un objetivo y el siguiente. */
-  walk: 2.5,
+  /** s entre un objetivo y el siguiente de la misma estación (la marcha hasta ella sale de `JOURNEY`). */
+  walk: 1.5,
   /** Objetivos por estación, como mucho. */
   maxQueue: 4,
   /** Lo que suman Definitivas, afinidades, fotos y clima al ritmo de base. */
@@ -2021,7 +2049,9 @@ export const FEVER = {
   runSpeed: 74,
   runOffset: 46,
   fleeSpeed: 190,
+  /** Arranque de la persecución: s y px hasta coger el paso (sin tirón de cámara). */
   entrySeconds: 1.8,
+  entryGround: 80,
   outro: 0.4,
 } as const
 
@@ -2103,22 +2133,20 @@ export const WAVE_VIEW = {
 } as const
 
 /**
- * (L3·ajuste) Destino de la expedición en el borde derecho: Guarida del Apex (cueva), Hábitat del Apex
- * (nido) o Base de investigación abandonada. Se acerca tramo a tramo y se explora al vencer al Jefe.
+ * (L3·ajuste) Destino de la expedición: Guarida del Apex (cueva), Hábitat del Apex (nido), Base de investigación
+ * abandonada… Está al final del camino: solo se ve al llegar al Hito Apex y se explora al terminarlo.
  */
 export const DESTINATION = {
   /** Largo de cada destino (px; 35 por metro) y alto común del dibujo. */
   span: { cave: 560, nest: 560, outpost: 770, pit: 680, tower: 650, geode: 580, station: 700, dock: 660, arena: 640, shaft: 620 },
   height: 118,
-  /** Fracción visible en el tramo 1; llega a 1 en el tramo del Jefe. */
-  peekStart: 0.36,
   /** En pantallas estrechas no se mete bajo el escuadrón: deja libre esta distancia tras el líder. */
   clear: 90,
   /** Margen al borde derecho con el destino entero a la vista. */
   margin: 18,
-  /** Velocidad a la que se acerca mientras el escuadrón camina (px/s). */
+  /** Velocidad a la que se coloca en una incursión (px/s). */
   approachSpeed: 64,
-  /** Fundido al cambiar de destino (s). */
+  /** Fundido al cambiar de escenario (s). */
   fadeSeconds: 1.6,
   /** Pesos de aparición (cada bioma excluye los que no caben allí; el Muelle solo sale en la Laguna). */
   weights: { cave: 24, nest: 18, outpost: 16, pit: 12, tower: 10, geode: 8, station: 12, dock: 22, arena: 0, shaft: 0 },
@@ -2156,10 +2184,90 @@ export const DESTINATION = {
   dockDna: 4,
 } as const
 
+/**
+ * El viaje de una expedición (`world/Journey.ts`): el equipo sale de una guarida, camina de estación en estación y ve
+ * llegar la siguiente al final. Un nivel son unos 80 m de isla. Escala: 35 px por metro.
+ */
+export const JOURNEY = {
+  /** Paso de marcha (px/s): 1,6 m/s, a buen ritmo pero sin correr. */
+  pace: 56,
+  /** s que el equipo lleva andando cuando el encuadre echa a andar tras él, y s en coger el paso o en soltarlo. */
+  lead: 0.9,
+  ramp: 1.6,
+  /** Camino (px) hasta cada una de las seis estaciones y en cuáles se sigue andando mientras se trabaja (safaris). */
+  march: [600, 240, 400, 240, 420, 520] as readonly number[],
+  roams: [false, true, false, true, false, false] as readonly boolean[],
+  /**
+   * Safari: la manada pasea a ratos y el equipo la acompaña. Camino por safari (px), velocidad y aceleración, s que
+   * anda y s que se para a pastar, y lo que avanza el suelo al pasar de un animal al siguiente.
+   */
+  herd: { ground: 250, speed: 25, accel: 20, walk: [5, 7.5] as readonly [number, number], graze: [2.8, 4.4] as readonly [number, number], step: 34, stampede: 40 },
+  /** Exploración de la guarida tras el Hito Apex: s que dura y px que avanza el equipo por ella. */
+  explore: { seconds: 7, ground: 180 },
+  /** Lo que se ve de la guarida al llegar (px) y s que tarda en perderse en la bruma cuando ya queda atrás. */
+  lairView: 480,
+  lairFade: 4.5,
+  /** El animal del Hito Apex sale de su guarida cuando ya se ha andado esta parte de la marcha. */
+  apexOut: 0.35,
+  /** Lo que aparece ya a la vista (pantallas anchas) sale de la bruma en estos s. */
+  mist: 2.4,
+  /**
+   * Con más camino, cada tarea del campo pide menos trabajo y desgasta en proporción: los hallazgos por hora son los de
+   * siempre. El Hito Apex no cambia.
+   */
+  work: 0.72,
+  /** Parte del camino que cuenta como terreno cartografiado (Atlas y retos del día): se anda más del doble que antes. */
+  mapShare: 0.45,
+} as const
+
+/** Lo excavado se queda en su sitio y pasa de largo; solo se borra si el camino es más corto que esto (px). */
+export const DUG_CLEAR = 200
+
+/** Parajes del camino (`Landmarks.ts`): lugares propios de cada isla entre estación y estación. */
+export const LANDMARK = {
+  /** Como mucho a la vez, y camino despejado (px) entre uno y otro. */
+  max: 4,
+  gap: [190, 430] as readonly [number, number],
+  /** Se plantan a tantos px del borde derecho (da tiempo a pintarlos) y se olvidan a tantos del izquierdo. */
+  ahead: 320,
+  behind: 60,
+  /** Al llegar a una isla ya hay uno a esta distancia del grupo (px); sale de la bruma en `mist` s. */
+  first: [120, 320] as readonly [number, number],
+  mist: 1.8,
+  /** Px que se dejan libres delante de la guarida. */
+  lairRoom: 70,
+  /** Camino medio (px) entre uno y el siguiente, para la previsión rápida. */
+  every: 560,
+  /** Frecuencia de los seis de cada isla. */
+  weights: [30, 26, 22, 18, 10, 5] as readonly number[],
+  /** Ancho de cada uno, a escala (35 px = 1 m). */
+  span: {
+    log: 256, spring: 240, arch: 286, boneyard: 284, grove: 238, nests: 222, camp: 246, outcrop: 208, tracks: 226, pools: 248, lookout: 186, pillars: 236,
+    reef: 276, kelp: 236, bow: 296, clams: 214, skeleton: 288, vents: 234,
+  },
+  /** Bruma que los separa del primer término. */
+  haze: 0.13,
+  /** Al pasar: ADN de la especie del tramo y fondos × nivel. */
+  dna: 3,
+  funds: 28,
+  /** Estudiarlo con un clic: lo mismo, por este factor, y experiencia × nivel. */
+  study: 2,
+  xp: 3,
+  /** La primera vez que se ve: ADN y fondos × nivel. Los seis de una isla: ADN. */
+  /** Rastros (créditos hacia el Parque) para la especie de la isla a la que menos le falte. */
+  traces: 1,
+  foundDna: 8,
+  foundFunds: 60,
+  setDna: 50,
+  /** Zona de clic del distintivo (px) y altura de su centro sobre el suelo. */
+  pin: 20,
+  pinY: 67,
+  /** Separación mínima (px) entre el distintivo y el poste del cartel de la encrucijada. */
+  pinSign: 54,
+} as const
+
 /** (Extra·5) Encrucijada: el cartel con dos destinos posibles. */
 export const CROSSROADS = {
-  /** Camino (px) que queda por delante al aparecer: unas dos oleadas para decidirse. */
-  run: 430,
   /** Se cierra cuando el líder está a esta distancia del poste. */
   reach: 34,
   offscreen: 44,

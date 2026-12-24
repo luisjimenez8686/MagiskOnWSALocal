@@ -65,7 +65,7 @@ const MODULES = [
   'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat', 'src/game/ContainmentEmergencySystem', 'src/engine/GameLoop',
   'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/Livery', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/OfflineSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
-  'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
+  'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse', 'src/game/world/Journey', 'src/game/world/Landmarks',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
   'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
@@ -682,7 +682,8 @@ if (section('Combate táctico: afinidades, estados, eventos, dúo, fiebre, domo 
     x.setWaveEvent('ambush', x.pickSpecies('flyer', false))
     x.prepare(x.event)
     check('Emboscada: volador en picado', x.event.ambush && x.diveHeight > 60 && SPECIES[x.event.species].diet === 'flyer')
-    run(x, 6, () => x.event.charge >= 0)
+    // El equipo llega andando a la estación siguiente antes de que el volador se lance.
+    run(x, 20, () => x.event.charge >= 0)
     const got = x.impulse()
     check('Emboscada: el picado se puede bloquear', got === 'parry' && x.event.status.stun > 0 && !x.event.ambush, String(got))
     x.fillQueue()
@@ -783,7 +784,7 @@ if (section('Combate táctico: afinidades, estados, eventos, dúo, fiebre, domo 
   // Domo de Emergencia.
   {
     const { x } = rig(31, { level: 5, stage: 6, atk: 0.001 })
-    run(x, 5, () => x.event.active)
+    run(x, 20, () => x.event.active)
     x.squad.hp = x.squad.stats.maxHp * 0.26
     x.event.atk = x.squad.stats.maxHp * 5
     const seen = run(x, 8, (s) => s.some((o) => o.type === 'dome'))
@@ -1153,9 +1154,9 @@ if (section('Islas exteriores: 5 biomas, 5 destinos, climas, terrenos, noches y 
         w.setBiome('coral_lagoon')
         x.state.destination = 'dock'
         x.destPrevKind = 'dock'
-        x.destOutT = 1
+        x.destPrevA = 1
         w.setBiome(b)
-        if (x.biome !== b || x.destOutT > 0 || !m.destinationAllowed(x.state.destination, b)) wrong.push(b)
+        if (x.biome !== b || x.destPrevA > 0 || !m.destinationAllowed(x.state.destination, b)) wrong.push(b)
         for (let i = 0; i < 200; i++) if (!m.destinationAllowed(x.rollDestination(), b)) wrong.push(b)
       }
       check('el Muelle Hundido nunca aparece en tierra', wrong.length === 0, [...new Set(wrong)].join())
@@ -1530,7 +1531,7 @@ if (section('Escenas entre dinosaurios: topes, cobijo bajo la lluvia, comedero y
     // Si llaman o atienden a uno a mitad del tope, su pareja no sigue embistiendo sola.
     let alone = 0
     let calls = 0
-    play(w, 400, (ws) => {
+    for (let k = 0; k < 4 && (k === 0 || calls < 2); k++) play(w, 400, (ws) => {
       const duel = ws.filter((k) => k.act === 'butt' && k.pose === 'roar')
       if (duel.length === 1) alone++
       if (duel.length !== 2 || duel[0].timer > 5) return
@@ -2169,12 +2170,15 @@ if (section('Encrucijada')) {
   const x = new ExpeditionSystem({ ...m.newExpeditionState(), biome: 'fern_valley' }, rngOf(3))
   x.resize(1280)
   x.newRoute()
+  x.tickDestination(0.1)
+  check('el cartel espera a saber qué hay en el camino', !x.sign.current)
+  x.foresee(1, 780)
   for (let i = 0; i < 20; i++) x.tickDestination(0.1)
   const { destination: d, destAlt: a } = x.state
-  check('el cartel sale por delante del equipo y a la vista', x.sign.current && x.sign.alpha === 1 && x.sign.x > x.teamFrontX + 200 && x.sign.x < 1280, `${x.sign.x}`)
-  check('se toma el otro camino', x.swapDestination() && x.state.destination === a && x.state.destAlt === d && x.sign.main === a && x.sign.other === d && x.destPrevKind === d && !x.destPrevDone)
+  check('el cartel se planta en el camino, por delante de lo que se ve', x.sign.current && x.sign.alpha === 1 && x.sign.x >= 1280 + CROSSROADS.offscreen && x.sign.x < 1280 + 220, `${x.sign.x}`)
+  check('se toma el otro camino', x.swapDestination() && x.state.destination === a && x.state.destAlt === d && x.sign.main === a && x.sign.other === d)
   check('y se puede volver al primero', x.swapDestination() && x.state.destination === d && x.state.destAlt === a)
-  x.sign.scroll(CROSSROADS.run)
+  x.sign.scroll(x.sign.x - x.teamFrontX - CROSSROADS.reach + 1)
   x.tickDestination(0.1)
   check('pasado el cartel ya no se elige', x.state.destAlt === null && !x.swapDestination() && x.state.destination === d && x.sign.up)
   x.sign.scroll(1280)
@@ -2232,6 +2236,193 @@ if (section('Encrucijada')) {
   const sea = m.parseExpedition({ ...raw, biome: 'coral_lagoon', destAlt: 'tower' })
   check('lo repetido, desconocido o de otra isla se descarta', odd.destAlt === null && odd.destPref === null && old.destAlt === null && old.destPref === null && sea.destAlt === null)
   check('el botín anunciado es el que se cobra', DESTINATION_KINDS.every((k) => { const l = w.expedition.destLoot(k, 1); return l.stone === DESTINATION.loot[k].stone && l.wood === DESTINATION.loot[k].wood && l.rations === DESTINATION.loot[k].rations }))
+}
+
+if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
+  const { JOURNEY, LANDMARK, LANDMARKS, LANDMARKS_PER_BIOME, LandmarkTrail, PLAYABLE_BIOMES, TRAIL_LENGTH, trailAfter, marchSeconds, marchAt } = m
+  // La marcha: arranca y frena con suavidad y nunca va más deprisa que alguien a buen paso.
+  {
+    let ok = true
+    let top = 0
+    for (let ground = 20; ground <= 900; ground += 40) {
+      const total = marchSeconds(ground)
+      let was = 0
+      for (let t = 0; t <= total + 1e-9; t += 1 / 60) {
+        const at = marchAt(t, total)
+        if (at < was - 1e-9 || at > 1 + 1e-9) ok = false
+        top = Math.max(top, ((at - was) * ground) / (1 / 60))
+        was = at
+      }
+      if (Math.abs(marchAt(total, total) - 1) > 1e-9 || marchAt(0, total) !== 0) ok = false
+    }
+    check('la marcha va de 0 a 1 sin retroceder y a paso de persona', ok && top <= JOURNEY.pace * 1.02, `${top.toFixed(1)} px/s`)
+    const left = [0, 1, 2, 3, 4, 5, 6].map(trailAfter)
+    check('el camino que queda baja en cada estación hasta la guarida', left.every((v, i) => i === 0 || v < left[i - 1]) && left[6] === 0 && TRAIL_LENGTH > left[0], left.join(' '))
+    check('una expedición recorre entre 70 y 120 m', TRAIL_LENGTH / 35 > 70 && TRAIL_LENGTH / 35 < 120, `${(TRAIL_LENGTH / 35).toFixed(0)} m`)
+  }
+  for (const width of [1280, 1920, 960]) {
+    const w = newWorld(500 + width)
+    w.skipOnboarding()
+    w.resize(width)
+    w.setMode('expedition')
+    const x = w.expedition
+    const dt = 1 / 30
+    let now = NOW
+    let early = 0
+    let jump = 0
+    let back = 0
+    let fast = 0
+    let runs = 0
+    let lairAt6 = false
+    let hike = 0
+    let retreat = 0
+    let out = 0
+    let people = 0
+    let row = 0
+    let rows = 0
+    let visits = 0
+    const looked = new Set()
+    let signs = 0
+    let onSite = 0
+    let was = { d: x.distance, left: x.toLair, stage: x.state.stage, site: null, sx: 0, marks: new Map(), chase: false }
+    let age = 0
+    for (let i = 0; i < 12 * 60 * 30; i++) {
+      w.update(dt, (now += dt * 1000))
+      if (i % 10 === 0) w.events.drain()
+      const step = x.distance - was.d
+      const s = x.state.stage
+      const leaving = x.destPrevA > 0
+      if (!leaving && s >= 1 && s <= 4 && x.destX < width) early++
+      if (s === 6 && x.event.active && x.destX < width) lairAt6 = true
+      // En la Fiebre de Ámbar sí se corre: es una persecución.
+      const chase = x.event.fever
+      if (!chase && !was.chase) fast = Math.max(fast, step / dt)
+      // Lo que hay clavado en el suelo se mueve lo mismo que el suelo, ni más ni menos.
+      for (const q of w.trail.spots) {
+        if (!q.active) continue
+        const old = was.marks.get(q.serial)
+        if (old !== undefined && Math.abs(old - step - q.x) > 0.01) jump++
+        was.marks.set(q.serial, q.x)
+      }
+      const e = x.event
+      const key = e.site && x.hasEvent && x.state.stage === was.stage && !x.exploring ? `${s}|${x.state.eventsDone}` : null
+      age = key !== null && key === was.site ? age + 1 : 0
+      if (age > 3 && Math.abs(was.sx - step - e.x) > 0.6) jump++
+      if (x.state.stage < was.stage) runs++
+      else if (x.toLair > was.left + 1) back++
+      // El cartel nunca pisa un yacimiento.
+      if (x.sign.up && x.sign.x > x.teamFrontX) {
+        signs++
+        const near = (at, n) => { for (let k = 0; k < n; k++) if (Math.abs(at + k * m.FIELD_STATIONS.siteGap * x.gapScale - x.sign.x) < 40) return true; return false }
+        if ((x.hasEvent && e.site && !e.boss && near(e.x, x.waitingCount + 1)) || (x.ahead.on && x.ahead.site && !x.ahead.boss && near(x.ahead.x, x.ahead.n))) onSite++
+      }
+      // La gente.
+      if (w.crewScene.kind === 'march' && x.moving) {
+        let lo = Infinity
+        let hi = -Infinity
+        for (const p of w.cast.members) {
+          people++
+          if (p.x < 0 || p.x > width) out++
+          if (p.move === 'hike' || p.move === 'walk') { hike++; if (p.face < 0) retreat++ }
+          lo = Math.min(lo, p.z)
+          hi = Math.max(hi, p.z)
+          if (p.looked >= 0 && !looked.has(`${p.id}${p.looked}`)) { looked.add(`${p.id}${p.looked}`); visits++ }
+        }
+        rows++
+        if (hi - lo < 3) row++
+      }
+      was = { d: x.distance, left: x.toLair, stage: x.state.stage, site: key, sx: e.x, marks: was.marks, chase }
+    }
+    check(`${width} px: la guarida no se ve en las cuatro primeras estaciones`, early === 0 && runs >= 3, `${early} fotogramas, ${runs} expediciones`)
+    check(`${width} px: y sí en el Hito Apex`, lairAt6)
+    check(`${width} px: todo lo clavado en el suelo se mueve con él`, jump === 0, `${jump} saltos`)
+    check(`${width} px: los metros hasta la guarida solo bajan`, back === 0, `${back}`)
+    check(`${width} px: el encuadre no corre`, fast <= JOURNEY.pace * 1.05, `${fast.toFixed(1)} px/s`)
+    check(`${width} px: el equipo camina hacia delante`, hike > people * 0.5 && retreat < hike * 0.03, `${hike} de ${people} andando, ${retreat} hacia atrás`)
+    check(`${width} px: nadie se queda fuera de la vista ni van en fila`, out < people * 0.02 && row < rows * 0.1, `${out} fuera, ${row} de ${rows} en fila`)
+    check(`${width} px: el cartel no pisa ningún yacimiento`, signs > 100 && onSite === 0, `${onSite} de ${signs}`)
+    check(`${width} px: hay quien se acerca a mirar los parajes`, visits >= 5, `${visits}`)
+  }
+  // Parajes: pool fijo, camino libre entre uno y otro, sin repetir y cada isla con los suyos.
+  {
+    const sea = new Set(LANDMARKS.coral_lagoon)
+    check('cada isla tiene seis parajes distintos, y los del mar solo están en el mar', PLAYABLE_BIOMES.every((b) => LANDMARKS[b].length === LANDMARKS_PER_BIOME && new Set(LANDMARKS[b]).size === LANDMARKS_PER_BIOME && (b === 'coral_lagoon' || LANDMARKS[b].every((k) => !sea.has(k)))))
+    let bad = ''
+    for (const b of PLAYABLE_BIOMES) {
+      const tr = new LandmarkTrail(rngOf(9))
+      let lair = 99999
+      let met = 0
+      const kinds = new Set()
+      const order = []
+      const seen = new Set()
+      for (let i = 0; i < 30000; i++) {
+        if (i % 1500 === 1000) lair = 1280 + 380
+        else if (lair < 99999) lair = lair < -900 ? 99999 : lair - 2
+        if (tr.update(1 / 30, 2, 1280, b, 420, lair < 700 ? 99999 : lair, lair < 700 ? lair + 600 : 0)) met++
+        const on = tr.spots.filter((q) => q.active).sort((p, q) => p.x - q.x)
+        for (const q of on) if (!seen.has(q.serial)) { seen.add(q.serial); order.push(q.kind); kinds.add(q.kind) }
+        for (let k = 1; k < on.length; k++) if (on[k].x - on[k - 1].x - on[k - 1].w < LANDMARK.gap[0] - 3) bad ||= `${b}: juntos`
+        if (lair < 99999 && lair > -600) for (const q of on) if (q.x < lair + 590 && q.x + q.w > lair) bad ||= `${b}: sobre la guarida`
+      }
+      if (order.some((k, i) => k === order[i - 1] || k === order[i - 2])) bad ||= `${b}: repetidos`
+      if (kinds.size < 6 || met < 60) bad ||= `${b}: ${kinds.size} parajes, ${met} vistos`
+    }
+    check('parajes con sitio de sobra, variados y sin tapar la guarida', bad === '', bad)
+  }
+  // Descubrirlos, estudiarlos y guardarlos.
+  {
+    const w = newWorld(61)
+    w.skipOnboarding()
+    w.resize(1280)
+    w.setMode('expedition')
+    w.update(0.1, NOW)
+    const b = w.expedition.biome
+    const spot = (bit) => ({ active: true, kind: LANDMARKS[b][bit], bit, x: 600, w: 240, fade: 1, serial: 900 + bit, passed: true, studied: false })
+    const dna = () => Object.values(w.incubator.state.dna).reduce((n, v) => n + (v ?? 0), 0)
+    let d0 = dna()
+    let f0 = w.funds
+    w.meetLandmark(spot(0))
+    check('descubrir un paraje: Atlas, ADN y fondos', w.atlas.landmarks(b) === 1 && dna() - d0 === LANDMARK.foundDna && w.funds > f0, `${dna() - d0} ADN`)
+    d0 = dna()
+    w.meetLandmark(spot(0))
+    check('volver a pasar da menos y no cuenta dos veces', w.atlas.landmarks(b) === 1 && dna() - d0 === LANDMARK.dna)
+    for (const k of [1, 2, 3, 4]) w.meetLandmark(spot(k))
+    d0 = dna()
+    w.meetLandmark(spot(5))
+    check('los seis de la isla: premio extra', w.atlas.landmarks(b) === 6 && dna() - d0 === LANDMARK.foundDna + LANDMARK.setDna, `${dna() - d0} ADN`)
+    // Clic: solo el distintivo, una vez.
+    const q = w.trail.spots[0]
+    Object.assign(q, spot(1), { x: 1000 - 120 })
+    for (const o of w.trail.spots) if (o !== q) o.active = false
+    const y = m.GROUND_Y - LANDMARK.pinY
+    w.expedition.sign.clear()
+    const hit = w.targetAt(1000, y)
+    d0 = dna()
+    const first = w.click(1000, y)
+    const gain = dna() - d0
+    check('estudiar un paraje se paga una sola vez', hit === q && first && q.studied && gain === LANDMARK.dna * LANDMARK.study && w.targetAt(1000, y) === null, `${gain} ADN`)
+    q.studied = false
+    check('el distintivo se aparta del cartel', LandmarkTrail.pinX(q, NaN) === 1000 && LandmarkTrail.pinX(q, 1010) === 1010 - LANDMARK.pinSign && LandmarkTrail.pinX(q, 990) === 990 + LANDMARK.pinSign && LandmarkTrail.pinX(q, 700) === 1000)
+    check('fuera del distintivo el ratón pasa de largo', w.targetAt(1000 + 40, m.GROUND_Y - 30) !== q && w.targetAt(1000 + LANDMARK.pin, y) !== q)
+    w.settings = { ...w.settings, sceneryMode: 'subtle' }
+    const shy = w.targetAt(1000, y)
+    w.settings = { ...w.settings, sceneryMode: 'full', viewMode: 'focus' }
+    check('sin paisaje o en Enfoque no se ven ni se tocan', shy !== q && w.targetAt(1000, y) !== q)
+    w.settings = { ...w.settings, viewMode: 'full' }
+    // Guardado.
+    const raw = JSON.parse(saveText(w))
+    const back = parseSaveText(JSON.stringify(raw)).atlas
+    check('lo descubierto se guarda', back.landmarks[b] === 63)
+    delete raw.atlas.landmarks
+    const old = parseSaveText(JSON.stringify(raw)).atlas
+    raw.atlas.landmarks = { [b]: 1e9, amber_canyon: -4, tar_marsh: 'x', luna: 3 }
+    const odd = parseSaveText(JSON.stringify(raw)).atlas
+    check('partida anterior o dañada: parajes a cero o dentro de sus límites', PLAYABLE_BIOMES.every((k) => old.landmarks[k] === 0 && odd.landmarks[k] >= 0 && odd.landmarks[k] <= 63), JSON.stringify(odd.landmarks))
+    for (const k of Object.keys(w.expedition.state.completed)) w.expedition.state.completed[k] = 40
+    w.setBiome('coral_lagoon')
+    w.update(0.1, NOW + 100)
+    check('otra isla, otro camino', w.expedition.biome === 'coral_lagoon' && w.trail.spots.every((o) => !o.active || LANDMARKS.coral_lagoon.includes(o.kind)))
+  }
 }
 
 if (section('7 bis. Enciclopedia de datos reales')) {

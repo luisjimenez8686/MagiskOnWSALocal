@@ -442,7 +442,8 @@ export const BALANCE = [
       wait(w, 900)
       const id = w.emergency.foe.species
       const e = w.park.enclosure(id)
-      if (!win) w.emergency.foe.atk *= 60
+      // Sin suerte de por medio: uno que el equipo puede con holgura y otro con el que no puede.
+      w.emergency.foe.atk *= win ? 0.4 : 60
       const at = { funds: w.funds, welfare: e.welfare, species: w.park.speciesCount, count: e.count, fence: e.fence, state: { ...w.emergency.state } }
       let paid = 0
       const earn = w.settleEmergency.bind(w)
