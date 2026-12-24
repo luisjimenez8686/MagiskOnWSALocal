@@ -21,7 +21,7 @@ import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_
 import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
 import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, NEXT, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
-import { ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers } from './ExpeditionSystem'
+import { telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers } from './ExpeditionSystem'
 import { formatNumber } from './format'
 import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
 import { CameraShake } from './graphics/CameraShake'
@@ -64,7 +64,7 @@ import { cosmeticMask, type Crest, editCrest, type LiveryState, newLivery, PAINT
 import { goalText, NextSteps, type Goal } from './progression/NextSteps'
 import { newWardrobe, PALETTE_COUNT, palettesUnlocked, SHOP_PALETTES_END, TOTAL_PALETTES, type WardrobeState } from './progression/Wardrobe'
 import { APEX_ROTATION } from './combat/Combat'
-import { APEX_BOSSES, ENDGAME } from './config'
+import { APEX_BOSSES, ENDGAME, SITE_DUST, siteOf } from './config'
 import {
   clock, effectiveDay, migrationFor, newEndgame, noteRecord, owned, PATENT_BRANCHES, patentsSpent, rankCost, recordOf, shopPrice, treeBonus,
   weekdayOf, weeklyBiome, weeklyEffect, weeklyPlan, weeklyReward, weekOfDay, type EndgameState, type Migration, type PatentBranch, type SectorRecord,
@@ -128,6 +128,12 @@ export const DEST_NAME: Readonly<Record<DestinationKind, TranslationKey>> = { ca
 const STATION_DONE: Readonly<Record<StationKind, TranslationKey>> = {
   excavation: 'float.stationDig', safari: 'float.stationSafari', rescue: 'float.stationRescue', apex_milestone: 'float.stationApex', containment: 'float.subdued',
 }
+/** Color de los avances de cada estación: ámbar al excavar, turquesa al documentar, verde al estabilizar. */
+const WORK_COLOR: Readonly<Record<StationKind, string>> = {
+  excavation: '#fcd9a0', safari: '#a5f3fc', rescue: '#bbf7d0', apex_milestone: '#bbf7d0', containment: '#f8fafc',
+}
+/** Migas del cebo que caen mientras el animal come. */
+const BAIT_CRUMBS: readonly string[] = ['#86efac', '#d9a066', '#f5e6b8']
 const APEX_COLOR: Readonly<Record<ApexMechanic, string>> = {
   regen: '#7dd3fc', roar_slow: '#fdba74', current_shield: '#38bdf8', spore_cloud: '#bef264', glacial_frenzy: '#bae6fd', volcanic_bleed: '#fb923c',
 }
@@ -181,6 +187,8 @@ export class GameWorld {
   time = 0
   /** (L2·24) Último disparo de los combos Foto de Portada y Muestra Intacta (s de juego). */
   private coverAt = -1e9
+  /** ¿Ya se celebró la foto de portada de este encuentro? */
+  private coverSaid = false
   private intactAt = -1e9
 
   readonly rng: Rng
@@ -1342,13 +1350,27 @@ export class GameWorld {
             const y = o.onSquad ? GROUND_Y - 62 : GROUND_Y - 58 - (this.time * 37 % 14)
             // (L4·1) Verde: vulnerable al pulso; gris: lo resiste.
             const field = this.expedition.event.station !== 'containment'
-            const color = o.onSquad ? (field ? '#fdba74' : '#f87171') : o.effect > 0 ? '#86efac' : o.effect < 0 ? '#94a3b8' : o.crit ? '#fde047' : '#f8fafc'
+            const color = o.onSquad ? (field ? '#fdba74' : '#f87171') : o.effect > 0 ? '#86efac' : o.effect < 0 ? '#94a3b8' : o.crit ? '#fde047' : WORK_COLOR[this.expedition.event.station]
             this.floats.spawn(formatNumber(o.amount), o.x + (o.onSquad ? 0 : (this.time * 53 % 20) - 10), y, color, o.crit)
           }
-          if (show && o.crit && !o.onSquad && this.expedition.event.boss) this.shake.shake('light')
+          const ev = this.expedition.event
+          // Tiembla el suelo al picar un yacimiento colosal; a un animal en libertad nada lo sacude.
+          if (show && o.crit && !o.onSquad && ev.boss && (ev.site || ev.station === 'containment')) this.shake.shake('light')
+          if (!ev.cover) this.coverSaid = false
+          else if (!this.coverSaid) {
+            this.coverSaid = true
+            if (show) this.floats.spawn(t('float.cover'), o.x, GROUND_Y - 100, '#fde047', true)
+          }
+          if (show && !o.onSquad) {
+            if (ev.site) {
+              if (o.crit) this.particles.puff(o.x - 22, GROUND_Y - 26, SITE_DUST[siteOf(this.expedition.biome)], 3, 9)
+            } else if (ev.station === 'safari' && ev.pose === 'eat') this.particles.puff(o.x - 30, this.eventCenterY(ev.species) + (SPECIES[ev.species].diet === 'flyer' || SPECIES[ev.species].diet === 'swimmer' ? 8 : DINO_BOX[SPECIES[ev.species].size].h / 2 - 5), BAIT_CRUMBS, 2, 7)
+          }
           break
         }
         case 'defeated': {
+          // El último golpe parte el bloque: la nube de polvo se abre y descubre el fósil.
+          if (show && o.site) this.particles.puff(o.x, GROUND_Y - 26, SITE_DUST[siteOf(this.expedition.biome)], o.boss ? 26 : 16, o.boss ? 52 : 26)
           const focus = this.focusLeft > 0
           const loot = this.park.enclosure(o.species) && masteryRank(this.album.state.entries[o.species].defeats) > 0 ? 1 + UNLOCK.masteryLoot : 1
           // (L2·24) Sinergias pasivas con enfriamiento: Explorador + Fotógrafo (con una Foto de Portada) y Veterinario +
@@ -4736,22 +4758,26 @@ export class GameWorld {
         if (pointInRect(x, y, h, CALF.hitPad)) return 'calf'
       }
       if (this.expedition.hasEvent && e.active) {
-        const box = e.kind === 'encounter' ? DINO_BOX[SPECIES[e.species].size] : DINO_BOX.small
-        h.width = box.w
-        h.height = box.h
-        h.x = e.x - box.w / 2
-        h.y = (e.kind === 'encounter' ? this.eventCenterY(e.species) : GROUND_Y - box.h / 2) - box.h / 2
+        const met = e.kind === 'encounter'
+        const box = !met ? DINO_BOX.small : e.site ? (e.boss ? FIELD_STATIONS.colossalBox : FIELD_STATIONS.digBox) : DINO_BOX[SPECIES[e.species].size]
+        // El aviso «¡!» flota a la izquierda del objetivo: mientras dura, también se puede tocar.
+        const warn = met && e.charge >= 0 && telegraphs(e) ? FIELD_STATIONS.warnPad : 0
+        h.width = box.w + warn
+        h.height = box.h + warn
+        h.x = e.x - box.w / 2 - warn
+        h.y = (met && !e.site ? this.eventCenterY(e.species) : GROUND_Y - box.h / 2) - box.h / 2 - warn
         if (pointInRect(x, y, h, 2)) return 'event'
       }
       // (L4·9) Dinosaurios en espera: se pueden marcar como objetivo prioritario.
       for (let k = this.expedition.waitingCount; k >= 1; k--) {
         const id = this.expedition.queue[this.expedition.state.eventsDone + k]
         if (id === undefined) continue
-        const box = DINO_BOX[SPECIES[id].size]
+        const dig = this.expedition.digging
+        const box = dig ? FIELD_STATIONS.digBox : DINO_BOX[SPECIES[id].size]
         h.width = box.w
         h.height = box.h
         h.x = this.expedition.waitingX(k) - box.w / 2
-        h.y = this.eventCenterY(id) - box.h / 2
+        h.y = (dig ? GROUND_Y - box.h / 2 : this.eventCenterY(id)) - box.h / 2
         if (pointInRect(x, y, h, 2)) return k === 1 ? 'wait1' : k === 2 ? 'wait2' : 'wait3'
       }
       // (Extra·5) Cartel de la encrucijada: está detrás de todos.

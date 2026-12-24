@@ -2853,4 +2853,11 @@ export const es = {
   "toast.containedBackupText": "{name} descansa en su recinto, sano y salvo · +{f} fondos",
   "float.adrenalineShield": "Escudo de Adrenalina",
   "float.sedated": "Sedado a salvo",
+  "field.bar.excavation": "Integridad",
+  "field.bar.safari": "Expediente",
+  "field.bar.rescue": "Estabilización",
+  "field.apexBanner": "¡HITO APEX A LA VISTA!",
+  "field.colossalBanner": "¡YACIMIENTO COLOSAL!",
+  "field.duoBanner": "PAREJA APEX",
+  "float.cover": "¡FOTO DE PORTADA!",
 } as const

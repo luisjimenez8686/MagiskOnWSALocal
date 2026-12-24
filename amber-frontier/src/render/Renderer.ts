@@ -50,6 +50,7 @@ import { SOLE } from './people/Figure'
 import { kitOf } from './people/kits'
 import { MUZZLE, strideFrame } from './people/moves'
 import { SpecialistSheets } from './people/SpecialistSheets'
+import { StationRenderer } from './StationRenderer'
 import { NightLifeRenderer } from './NightLifeRenderer'
 import { TerrainRenderer } from './TerrainRenderer'
 import { BiomeLifeRenderer } from './BiomeLifeRenderer'
@@ -218,6 +219,7 @@ export class Renderer {
   /** Título y nombre del cartel del Jefe (o del Dúo), compuestos una vez al aparecer. */
   private bossTitle = ''
   private bossName = ''
+  private bossField = false
   /** (L4·4/7) Cartel del evento de oleada o de la Fiebre de Ámbar. */
   private waveBanner = 0
   private waveKind: WaveEventKind | 'fever' = 'guard'
@@ -225,6 +227,8 @@ export class Renderer {
   /** (L4·8) Destello azul del Domo de Emergencia. */
   private domeFlash = 0
   private readonly tactical = new TacticalArt()
+  /** Yacimientos, safaris y rescates de la expedición de campo. */
+  private readonly stations = new StationRenderer(this.light)
   private bossSeen = false
   private bossRound = 0
   private lastTime = 0
@@ -312,6 +316,7 @@ export class Renderer {
       if (w.abyss) drawAbyss(ctx, w.time, width)
       this.terrain.draw(ctx, w.terrain.spots, w.expedition.biome, w.time, phase)
       this.drawTraces(ctx, w, width)
+      this.stations.step(w.expedition, dt)
       this.drawDestination(ctx, w)
       this.drawSign(ctx, w)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery, phase)
@@ -582,6 +587,7 @@ export class Renderer {
   private drawExpedition(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const exp = w.expedition
     const e = exp.event
+    this.stations.drawHazardBack(ctx, exp, w.time, w.width)
     this.field.drawClues(ctx, exp.clues, w.time, exp.biome === 'coral_lagoon')
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
     if (exp.hasEvent && e.kind === 'encounter') for (let k = exp.waitingCount; k >= 1; k--) this.drawWaiting(ctx, w, k)
@@ -594,6 +600,8 @@ export class Renderer {
     if (we.active && we.kind === 'convoy') this.vehicles.drawConvoy(ctx, w.vehicleX, (w.specialistX(0) + w.specialistX(order.length - 1)) / 2, w.time, exp.distance, exp.walking, underwater)
     const kit = kitOf(exp.biome)
     const nightBeams = w.dayNight.phase === 'night' && !underwater
+    // En una estación de campo el equipo trabaja con sus instrumentos: ni apunta ni dispara.
+    const field = StationRenderer.field(e)
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo; (L2·26) minisubmarino en la Laguna. Acompañan desde el principio.
     if (underwater) this.vehicles.drawSub(ctx, w.vehicleX, w.time, exp.walking, w.crew.vehicle, w.dayNight.phase === 'night')
@@ -611,15 +619,15 @@ export class Renderer {
       const id = order[i]
       if (!id) continue
       // Retroceso al disparar y sacudida al recibir un golpe del dinosaurio.
-      const fired = fighting ? this.recoilOf(w, id) : 0
+      const fired = fighting && !field ? this.recoilOf(w, id) : 0
       const hurt = fighting ? exp.squad.hurt : 0
-      const x = w.specialistX(i) - Math.round(fired * 3) - Math.round(hurt * 14) + (hurt > 0 ? (Math.floor(w.time * 40) % 2) : 0)
-      const anim = exp.walking ? 'walk' : this.cheer > 0 ? 'cheer' : fighting || fired > 0 ? 'aim' : exp.hasEvent && e.active && works(id, e) ? 'work' : 'idle'
+      const x = w.specialistX(i) - Math.round(fired * 3) - Math.round(hurt * (field ? 8 : 14)) + (hurt > 0 ? (Math.floor(w.time * 40) % 2) : 0)
+      const anim = exp.walking ? 'walk' : this.cheer > 0 ? 'cheer' : fighting && field ? 'work' : fighting || fired > 0 ? 'aim' : exp.hasEvent && e.active && works(id, e) ? 'work' : 'idle'
       // El paso sale de lo andado (el pie no patina); en guardia, 0–1 apunta, 2 dispara y 3 se recupera.
       const tick = anim === 'walk' ? strideFrame(exp.distance + i * 13) : anim === 'aim' ? (fired > 0.5 ? 2 : fired > 0 ? 3 : Math.floor(w.time * 1.4 + i * 0.4) % 2) : Math.floor(w.time * (anim === 'work' ? 6 : anim === 'cheer' ? 5 : 3) + i * 3)
       const sheet = this.dolls.sheetFor(id, w.team.member(id), w.wardrobe[id], kit)
       this.drawSheet(ctx, sheet, anim, tick, x, SPEC_TOP, false)
-      if (hurt > 0) {
+      if (hurt > 0 && !field) {
         ctx.globalAlpha = Math.min(0.4, hurt * 2)
         this.drawSheet(ctx, sheet, anim, tick, x, SPEC_TOP, false, this.flashOf(sheet.canvas))
         ctx.globalAlpha = 1
@@ -673,7 +681,8 @@ export class Renderer {
       fill(ctx, 0, 0, w.width, GAME_HEIGHT, '#38bdf8')
       ctx.globalAlpha = 1
     }
-    if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w, this.enemyY, Math.round(this.strike.dx), Math.round(this.strike.dy))
+    if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w, exp.squad.shots, this.enemyY, Math.round(this.strike.dx), Math.round(this.strike.dy))
+    this.stations.drawHazardFront(ctx, exp, w.time, w.width)
     this.field.drawRadar(ctx, exp.state, w.time, ctx.canvas.width)
     if (this.debugHitboxes) {
       ctx.strokeStyle = '#ef4444'
@@ -766,6 +775,10 @@ export class Renderer {
     const x = Math.round(exp.waitingX(k))
     if (x > w.width + 90) return
     const elite = exp.queueElite[i] ?? false
+    if (exp.digging) {
+      this.waitingTag(ctx, exp.isLocked(k), elite ? AFFIX_LABEL[exp.queueAffix[i] ?? 'none'] : null, x, this.stations.drawWaitingSite(ctx, exp, id, x), 88, w.time)
+      return
+    }
     const sheet = dinoSheets(id).normal
     const anim = exp.event.active ? 'idle' : 'walk'
     const fw = sheet.frameWidth
@@ -789,13 +802,14 @@ export class Renderer {
     FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * fh, fw, fh, x, bottom, s, false)
     // (L4·4) Turno de escudo del compañero en la Manada Protectora.
     if (exp.waveEvent === 'guard' && !exp.guardFront && exp.event.active) this.tactical.drawBubble(ctx, x, bottom - h / 2, fw * s + 12, h + 12, w.time)
-    // (L4·9) Retícula del objetivo prioritario.
-    const locked = exp.isLocked(k)
-    if (locked) this.tactical.drawReticle(ctx, x, bottom - h / 2, fw * s, h, w.time)
-    const key = elite ? AFFIX_LABEL[exp.queueAffix[i] ?? 'none'] : null
+    this.waitingTag(ctx, exp.isLocked(k), elite ? AFFIX_LABEL[exp.queueAffix[i] ?? 'none'] : null, x, bottom - h, fw * s, w.time, h)
+  }
+
+  /** (L4·9) Retícula del objetivo prioritario y aviso táctico: el afijo de un Élite se ve antes de que llegue. */
+  private waitingTag(ctx: CanvasRenderingContext2D, locked: boolean, key: TranslationKey | null, x: number, top: number, wd: number, time: number, h = GROUND_Y - top): void {
+    if (locked) this.tactical.drawReticle(ctx, x, top + h / 2, wd, h, time)
     if (key !== null) {
-      // Aviso táctico: el afijo del Élite se ve antes de que llegue.
-      const ty = Math.max(30, bottom - h - 4)
+      const ty = Math.max(30, top - 4)
       ctx.font = AFFIX_FONT
       ctx.textAlign = 'center'
       ctx.lineWidth = 3
@@ -898,10 +912,18 @@ export class Renderer {
   }
 
   private drawEvent(ctx: CanvasRenderingContext2D, w: GameWorld, e: TrailEvent): void {
+    const field = StationRenderer.field(e)
+    if (field && e.site) {
+      this.strike.solve(e.species, Infinity, 99, STRIKE.wind, false, 0, 0, w.time)
+      this.enemyY = this.stations.drawSite(ctx, w.expedition, e, w.time)
+      if (e.active && e.subdue < 0) this.stations.drawGust(ctx, e, Math.round(e.x) - (e.boss ? 122 : 62), 40, w.time)
+      return
+    }
     if (e.kind === 'encounter') {
       const sheets = dinoSheets(e.species)
       const sheet = e.flared || e.rareVariant ? sheets.rare : sheets.normal
-      const anim = e.subdue >= 0 ? 'idle' : e.active && !e.fever ? e.pose : 'walk'
+      // Fotografiado o a salvo, el animal se marcha por su propio pie.
+      const anim = e.subdue >= 0 ? (field ? 'walk' : 'idle') : e.active && !e.fever ? e.pose : 'walk'
       const fw = sheet.frameWidth
       const fh = sheet.frameHeight
       // Élites y Jefes Apex más grandes, sin pasar de 98 px de alto.
@@ -921,11 +943,11 @@ export class Renderer {
       // Aura dorada (Élite) o carmesí (Jefe Apex) bajo el dinosaurio.
       if ((e.elite || e.boss) && e.subdue < 0) {
         ctx.globalAlpha = 0.35 + 0.15 * Math.sin(w.time * 5)
-        oval(ctx, Math.round(e.x), bottom - 2, Math.round(fw * k * 0.42), 4, e.boss ? '#dc2626' : '#f59e0b')
+        oval(ctx, Math.round(e.x), bottom - 2, Math.round(fw * k * 0.42), 4, e.boss ? (field ? '#2dd4bf' : '#dc2626') : '#f59e0b')
         // (L3·1) Jefe Desatado: aura carmesí intensa que late alrededor del cuerpo.
         if (e.unleashed) {
           ctx.globalAlpha = 0.16 + 0.1 * Math.sin(w.time * 9)
-          oval(ctx, Math.round(e.x), Math.round(top + h / 2), Math.round(fw * k * 0.55), Math.round(h * 0.55), '#ef4444')
+          oval(ctx, Math.round(e.x), Math.round(top + h / 2), Math.round(fw * k * 0.55), Math.round(h * 0.55), field ? '#5eead4' : '#ef4444')
         }
         ctx.globalAlpha = 1
       }
@@ -933,29 +955,36 @@ export class Renderer {
       // (L4·41) Aviso, golpe y recogida según su cuerpo; aturdido, dormido o sometido, no se mueve.
       const s = this.strike
       const fights = e.active && !e.fever && e.subdue < 0
-      const held = !fights || e.status.stun > 0 || e.status.deep > 0
+      // En el campo nadie ataca: el animal hace su vida.
+      const held = !fights || field || e.status.stun > 0 || e.status.deep > 0
       const charging = e.charge >= 0 || e.ramFollow >= 0
-      s.solve(e.species, held ? Infinity : nextHit(e), fights ? e.struckT : 99, charging ? chargeTime(e) : STRIKE.wind, charging || e.struckBig, e.x - (fw * k) / 2 - w.expedition.teamFrontX, GROUND_Y - STRIKE_SKIM - (bottom - h / 2), w.time)
+      s.solve(e.species, held ? Infinity : nextHit(e), fights && !field ? e.struckT : 99, charging ? chargeTime(e) : STRIKE.wind, charging || e.struckBig, e.x - (fw * k) / 2 - w.expedition.teamFrontX, GROUND_Y - STRIKE_SKIM - (bottom - h / 2), w.time)
       // Al ser sometido se inclina y cae hacia atrás.
-      const ex = e.x + (e.subdue >= 0 ? Math.round((1 - sub) * 10) : 0)
+      const ex = e.x + (e.subdue >= 0 ? Math.round((1 - sub) * (field ? 46 : 10)) : 0)
+      const away = e.fever || (field && (e.subdue >= 0 || (e.active && e.face < 0)))
       const pose = s.flip && s.style === 'dive' ? 'walk' : anim
-      if (sub < 1) ctx.globalAlpha = Math.max(0, sub)
+      if (sub < 1) ctx.globalAlpha = Math.max(0, field ? Math.min(1, sub * 2.4) : sub)
       // (L3·4) Piel Camaleónica sin revelar: medio transparente.
       else if (e.affix === 'chameleon' && w.expedition.squad.camouflaged) ctx.globalAlpha = 0.5 + 0.1 * Math.sin(w.time * 3)
       // (L4·7) El portador de ámbar huye: mira hacia la derecha.
       const rare = e.flared || e.rareVariant
       // Su hoja de golpes se hornea mientras se acerca, no en el primer ataque.
       if (!e.active) strikeSheet(e.species, rare)
-      this.drawBeast(ctx, e.species, rare, s, pose, tick, ex, bottom, k, e.fever, false)
-      if (e.hitFlash > 0 && e.subdue < 0) {
+      this.drawBeast(ctx, e.species, rare, s, pose, tick, ex, bottom, k, away, false)
+      if (e.hitFlash > 0 && e.subdue < 0 && !field) {
         ctx.globalAlpha = HIT_FLASH.alpha * Math.min(1, e.hitFlash / HIT_FLASH.seconds)
         this.drawBeast(ctx, e.species, rare, s, pose, tick, ex, bottom, k, e.fever, true)
       }
       ctx.globalAlpha = 1
       if (e.fever && e.subdue < 0) this.tactical.drawCrystals(ctx, sheet.canvas, fw, fh, sheet.rows['walk'] ?? 0, Math.round(ex), top, k, w.time)
       if (e.maxShield > 0 && e.shield > 0 && w.expedition.waveEvent === 'guard') this.tactical.drawBubble(ctx, ex, top + h / 2, fw * k + 12, h + 12, w.time)
+      if (field && e.station !== 'safari') this.stations.drawTrap(ctx, w.expedition, e, top + h / 2, fw * k, w.time)
       if (!e.active) return
       const cx = Math.round(e.x)
+      if (field && e.subdue >= 0) {
+        if (e.station !== 'safari') this.stations.drawHeart(ctx, ex - fw * k * 0.26, Math.max(52, top), 1 - sub, w.time)
+        return
+      }
       if (e.subdue >= 0) {
         // Sometimiento: estrellas girando y destello ámbar (0,4 s).
         const a = w.time * 9
@@ -974,7 +1003,8 @@ export class Renderer {
         const a = w.time * 7
         for (let i = 0; i < 3; i++) px(ctx, Math.round(cx + Math.cos(a + i * 2.1) * 8), Math.round(top + 2 + Math.sin(a + i * 2.1) * 2), '#fde047')
       }
-      if (e.curious > 0) {
+      if (e.curious > 0 && e.station === 'safari') this.stations.drawFrame(ctx, cx, top + h / 2, fw * k * 0.9, h, e.curious, w.time)
+      else if (e.curious > 0) {
         // Ventana curiosa: un clic ahora da Calma Perfecta.
         ctx.globalAlpha = 0.55 + 0.45 * Math.sin(e.curious * 14)
         ctx.drawImage(this.curiousGlint, cx - 8, Math.max(26, top - 18))
@@ -986,7 +1016,8 @@ export class Renderer {
       const sy0 = Math.max(27, top - 13)
       this.tactical.drawStatus(ctx, e.status, cx + (e.curious > 0 ? 30 : 0), sy0, sy0 < 40 ? w.specialistX(0) + 94 : 0, w.time)
       // Aviso del golpe cargado del Jefe: «¡!» delante de la cabeza durante 0,85 s.
-      if (telegraphs(e) && e.charge >= 0) {
+      if (field) this.stations.drawGust(ctx, e, Math.round(cx - (fw * k) / 2 - 14), Math.max(28, top - 2), w.time)
+      else if (telegraphs(e) && e.charge >= 0) {
         const icon = iconCanvas('charge')
         const bob = Math.floor(w.time * 8) % 2
         ctx.drawImage(icon, Math.round(cx - (fw * k) / 2 - 10), Math.max(28, top + 4) - bob)
@@ -1012,9 +1043,19 @@ export class Renderer {
       const locked = exp.isLocked(k)
       const hp = exp.waitingHp(k)
       const x = Math.round(exp.waitingX(k))
+      // Quien espera en el campo no tiene heridas que enseñar.
+      if (StationRenderer.field(e) && !locked) continue
       if ((locked || hp < 1) && x < w.width) bar(ctx, x - 16, GROUND_Y + 5, 32, hp, locked ? '#fbbf24' : '#4ade80')
     }
     if (!e.active || e.subdue >= 0) return
+    if (StationRenderer.field(e) && e.station !== 'containment') {
+      const mate = exp.twinStanding ? exp.twinX() : 0
+      if (mate > 0) bar(ctx, Math.round(mate) - 32, GROUND_Y + 2, 64, 1 - exp.waitingHp(1), '#2dd4bf')
+      if (exp.calf.state === 'waiting') bar(ctx, Math.round(exp.calf.x) - 12, GROUND_Y + 5, 24, calfLeft(exp), calfLeft(exp) < 0.3 ? '#ef4444' : '#fbbf24')
+      this.stations.drawBar(ctx, e, e.station)
+      this.tactical.drawAffinity(ctx, e.species, Math.round(e.x), e.site ? (e.boss ? 140 : 88) : 92)
+      return
+    }
     // (L4·6) Barra gemela del segundo Jefe.
     const mate = exp.twinStanding ? exp.queue[1] : undefined
     if (mate !== undefined) {
@@ -1083,7 +1124,7 @@ export class Renderer {
       const done = i < st
       const cur = i === st
       fill(ctx, px0 - 1, py - 1, pw + 2, 7, OUTLINE)
-      const col = done ? '#f59e0b' : cur ? (Math.floor(w.time * 3) % 2 === 0 ? '#fef3c7' : '#fbbf24') : boss ? '#7f1d1d' : '#334155'
+      const col = done ? '#f59e0b' : cur ? (Math.floor(w.time * 3) % 2 === 0 ? '#fef3c7' : '#fbbf24') : boss ? (raid?.kind === 'rush' ? '#7f1d1d' : '#0f766e') : '#334155'
       fill(ctx, px0, py, pw, 5, col)
       if (boss) {
         fill(ctx, px0 + 3, py + 1, 1, 1, OUTLINE)
@@ -1106,7 +1147,9 @@ export class Renderer {
       // Los textos se componen una sola vez, al entrar el Jefe.
       const lead = SPECIES[e.species].name
       const mate = exp.duo ? duoPartner(exp.biome, exp.level) : null
-      this.bossTitle = t(mate === null ? 'combat.bossBanner' : 'combat.duoBanner')
+      const inField = StationRenderer.field(e)
+      this.bossTitle = t(!inField ? (mate === null ? 'combat.bossBanner' : 'combat.duoBanner') : mate !== null ? 'field.duoBanner' : e.site ? 'field.colossalBanner' : 'field.apexBanner')
+      this.bossField = inField
       this.bossName = mate === null ? lead : mate === e.species ? t('combat.duoAlpha', { name: lead }) : t('combat.duoNames', { a: lead, b: SPECIES[mate].name })
     }
     if (exp.state.stage < COMBAT.waves) this.bossSeen = false
@@ -1123,10 +1166,10 @@ export class Renderer {
       const bw = 260
       const bx = Math.round(width / 2 - bw / 2) + slide
       ctx.globalAlpha = Math.max(0, a)
-      fill(ctx, bx - 2, 40, bw + 4, 30, '#dc2626')
-      fill(ctx, bx, 42, bw, 26, 'rgba(26,12,12,0.92)')
+      fill(ctx, bx - 2, 40, bw + 4, 30, this.bossField ? '#0d9488' : '#dc2626')
+      fill(ctx, bx, 42, bw, 26, this.bossField ? 'rgba(8,28,26,0.92)' : 'rgba(26,12,12,0.92)')
       ctx.font = FONT
-      ctx.fillStyle = '#fecaca'
+      ctx.fillStyle = this.bossField ? '#99f6e4' : '#fecaca'
       ctx.fillText(this.bossTitle, bx + 10, 53)
       ctx.fillStyle = '#fde68a'
       ctx.fillText(this.bossName, bx + 10, 65)

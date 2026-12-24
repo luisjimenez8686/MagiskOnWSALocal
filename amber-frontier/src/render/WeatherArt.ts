@@ -5,7 +5,7 @@ import { createCanvas, ctx2d } from './sprites/pixelArt'
 export const VEIL_W = 384
 
 /** Lámina translúcida a partir de una función de opacidad (0–1) y color por píxel. */
-function sheet(w: number, h: number, fn: (x: number, y: number, p: Painter) => readonly [RGB, number] | null): HTMLCanvasElement {
+export function sheet(w: number, h: number, fn: (x: number, y: number, p: Painter) => readonly [RGB, number] | null): HTMLCanvasElement {
   const c = createCanvas(w, h)
   const g = ctx2d(c)
   const p = new Painter(w, 1, true)
@@ -24,7 +24,7 @@ function sheet(w: number, h: number, fn: (x: number, y: number, p: Painter) => r
 }
 
 /** Opacidad en escalones tramados: el velo conserva el grano de píxel en vez de un degradado liso. */
-const step = (a: number, x: number, y: number, n = 6): number => Math.floor(clamp(a, 0, 1) * n + bayer(x, y)) / n
+export const step = (a: number, x: number, y: number, n = 6): number => Math.floor(clamp(a, 0, 1) * n + bayer(x, y)) / n
 
 /** Banco de niebla: jirones con panza en sombra y borde superior deshilachado. */
 export function fogSheet(seed: number, h: number): HTMLCanvasElement {

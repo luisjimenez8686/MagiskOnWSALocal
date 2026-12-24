@@ -14,11 +14,17 @@ const HIT_AT = 0.72
 
 export class ProjectilePool {
   private readonly art = new ShotArt()
+  private calm = false
 
-  /** `dx`, `dy`: cuánto se ha movido el objetivo de su puesto (sus ataques lo desplazan). */
-  draw(ctx: CanvasRenderingContext2D, w: GameWorld, targetY: number, dx: number, dy: number): void {
-    const shots = w.expedition.squad.shots
+  /**
+   * `shots` son los del escuadrón que actúa: el de la expedición o, con `drop` ≠ null, el que atiende la emergencia
+   * del Parque (`drop` = px que baja su plano). `dx`, `dy`: cuánto se ha movido el objetivo de su puesto.
+   */
+  draw(ctx: CanvasRenderingContext2D, w: GameWorld, shots: readonly Shot[], targetY: number, dx: number, dy: number, drop: number | null = null): void {
     const order = w.formation()
+    const park = drop !== null
+    // En el campo los instrumentos no hacen daño: nada tapa al animal al que se fotografía o se atiende.
+    this.calm = !park && w.expedition.event.station !== 'containment'
     for (let i = 0; i < shots.length; i++) {
       const s = shots[i]
       if (!s || !s.active) continue
@@ -27,8 +33,9 @@ export class ProjectilePool {
       const slot = order.indexOf(id)
       // (L4·12) Los pulsos de la torreta salen de su bocina.
       const turret = s.kind === 'turret_pulse'
-      const x0 = turret ? w.specialistX(0) + TURRET.ahead + 14 : w.specialistX(slot < 0 ? 0 : slot) + MUZZLE[id][0]
-      const y0 = GROUND_Y + (turret ? -27 : MUZZLE[id][1])
+      const at = turret || slot < 0 ? 0 : slot
+      const x0 = (park ? w.emergencyX(at) : w.specialistX(at)) + (turret ? TURRET.ahead + 14 : MUZZLE[id][0])
+      const y0 = GROUND_Y + (drop ?? 0) + (turret ? -27 : MUZZLE[id][1])
       this.drawShot(ctx, s, x0, y0, Math.max(x0 + 8, s.to - 18 + dx), targetY + dy, w.time)
     }
   }
@@ -49,17 +56,24 @@ export class ProjectilePool {
     const spin = Math.floor(time * 18)
     switch (s.kind) {
       case 'camera_flash':
+        if (this.calm) {
+          // Obturador: el flash salta en la cámara y al animal solo le llega un brillo.
+          this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * img.n)), x0, y0, Math.max(0, 0.95 - t))
+          if (t < 0.3) this.centre(ctx, img, 1, x1, y1, 0.3 - t)
+          return
+        }
         // El destello nace sobre el objetivo.
         this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * img.n)), x1, y1, Math.max(0, 1 - t * 0.7))
         break
       case 'pick_chip': case 'scan_wave': case 'med_pulse':
         // Trabajo de campo: ocurre sobre el objetivo, sin proyectil ni impacto.
-        this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * img.n)), x1, y1 + (s.kind === 'pick_chip' ? ((s.from * 13) % 17) - 4 : 0), 1)
+        this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * img.n)), x1, y1 + (s.kind === 'pick_chip' ? ((s.from * 13) % 17) - 4 : 0), s.kind === 'pick_chip' ? 1 : 0.62)
         return
       case 'scanner_beam': {
         const sweep = Math.sin(t * Math.PI * 2) * 12
-        this.beam(ctx, 'scan', spin, x0, y0, x1, y1 + sweep, Math.max(0, 1 - t))
-        this.centre(ctx, img, spin % img.n, x1, y1 + sweep, 1)
+        this.beam(ctx, 'scan', spin, x0, y0, x1, y1 + sweep, Math.max(0, 1 - t) * (this.calm ? 0.55 : 1))
+        this.centre(ctx, img, spin % img.n, x1, y1 + sweep, this.calm ? 0.5 * (1 - t) : 1)
+        if (this.calm) return
         break
       }
       case 'thermal_flare': {

@@ -1024,8 +1024,8 @@ export class ExpeditionSystem {
       const speed = (this.approach / this.approachTime) * (1 + this.speedBonus)
       const step = Math.min(speed * dt, Math.max(0, e.x - stopX))
       e.x -= step
-      // El fondo avanza como antes; el resto del acercamiento lo camina el dinosaurio.
-      const scroll = step * Math.min(1, WAVE_VIEW.scrollPerTransition / this.approach)
+      // El fondo avanza como antes; el resto del acercamiento lo camina el dinosaurio. Una roca no anda: va con el suelo.
+      const scroll = e.site ? step : step * Math.min(1, WAVE_VIEW.scrollPerTransition / this.approach)
       this.distance += scroll
       this.scrollClues(scroll)
       if (e.x <= stopX + 0.01) {
@@ -1423,6 +1423,8 @@ export class ExpeditionSystem {
 
   /** Puesto fijo k (k ≥ 1) de la cola de espera. */
   private slotX(k: number): number {
+    // Los yacimientos van a distancias iguales: al avanzar se mueve el suelo entero, no la roca.
+    if (this.event.site) return this.stopXOf(this.event) + k * FIELD_STATIONS.siteGap * this.gapScale
     return this.teamFrontX + WAVE_VIEW.fightOffset + WAVE_VIEW.firstGap * this.gapScale + (k - 1) * this.waitGap
   }
 
@@ -1436,8 +1438,15 @@ export class ExpeditionSystem {
     const slot = this.slotX(k)
     if (e.active) return slot
     const rem = Math.max(0, e.x - this.stopXOf(e))
-    if (this.entering) return slot + rem
+    if (this.entering || e.site) return slot + rem
     return slot + this.waitGap * Math.min(1, rem / this.approach)
+  }
+
+  /** 0–1: los yacimientos de una estación nueva se descubren entre el polvo mientras el equipo se acerca. */
+  get siteFade(): number {
+    const e = this.event
+    if (!this.entering || e.active) return 1
+    return Math.max(0, Math.min(1, (1 - (e.x - this.stopXOf(e)) / this.approach) * 3))
   }
 
   /** (L4·4) Altura extra (px) de la Emboscada Aérea mientras cae en picado. */
@@ -1553,6 +1562,7 @@ export class ExpeditionSystem {
     const stopX = this.stopXOf(e)
     this.entering = s.eventsDone === 0
     e.x = this.entering ? Math.max(this.width + 30, stopX + QUEUE_GAP) : Math.max(prevX, this.slotX(1), stopX + QUEUE_GAP)
+    if (e.site) e.x = this.entering ? stopX + FIELD_STATIONS.siteEntry : this.slotX(1)
     // (L4·6) El segundo Jefe del Dúo avanza desde donde estaba, no desde la cola.
     if (this.duo && s.eventsDone > 0) e.x = Math.max(this.twinFromX, stopX + 1)
     this.approach = Math.max(1, e.x - stopX)

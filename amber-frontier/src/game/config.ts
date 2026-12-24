@@ -1304,9 +1304,14 @@ export const FIELD_STATIONS = {
   /** Distancia (px) del líder al centro del yacimiento, normal y colosal. */
   digGap: 78,
   colossalGap: 122,
+  /** Separación entre los yacimientos que esperan y desde dónde se ve llegar el primero (px): la roca no camina. */
+  siteGap: 150,
+  siteEntry: 300,
   /** Zona de clic del yacimiento (px). */
   digBox: { w: 92, h: 60 },
   colossalBox: { w: 196, h: 86 },
+  /** Cuánto crece la zona de clic, hacia arriba y hacia el equipo, mientras se avisa de una ráfaga (px). */
+  warnPad: 22,
 } as const
 
 /** Qué se excava en cada isla (el arte de cada uno está en `FossilSiteArt`). */
@@ -1326,6 +1331,16 @@ export const FIELD_BIOME: Readonly<Record<string, { readonly site: FossilSiteKin
   magnolia_vale: { site: 'sediment', hazard: 'flood' },
   permian_basin: { site: 'sediment', hazard: 'heat' },
   mirror_salt: { site: 'ice', hazard: 'heat' },
+}
+
+/** Color del polvo y las lascas que saltan de cada tipo de roca. */
+export const SITE_DUST: Readonly<Record<FossilSiteKind, readonly string[]>> = {
+  sediment: ['#d9c39a', '#a98a5e', '#f1e4c4'],
+  amber: ['#e8a24a', '#c4632e', '#ffe08a'],
+  reef: ['#e6dcc0', '#a9b8b0', '#fffbe8'],
+  tar: ['#4a3d4c', '#2a2130', '#b98a5a'],
+  ice: ['#e2f3ff', '#9ccbee', '#ffffff'],
+  basalt: ['#5c5660', '#3a3540', '#ff9a2e'],
 }
 
 export function siteOf(biomeId: string): FossilSiteKind {

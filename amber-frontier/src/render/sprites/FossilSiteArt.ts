@@ -4,7 +4,7 @@ import type { PlayableBiomeId } from '../../game/world/biomes'
 import { ball, bar, cable, poly, STEEL } from '../art/build'
 import { basalt, crystals } from '../art/geo'
 import { limb, mass, rock, tuft } from '../art/nature'
-import { clamp, mix, Painter, ramp, rgb, tone, type Ramp, type RGB } from '../art/Painter'
+import { clamp, hex, mix, Painter, ramp, rgb, tone, type Ramp, type RGB } from '../art/Painter'
 import { BONE, CORAL_O, DARK, longBone, MATS, PINK, PURPLE, skull, TIP, type Mats } from '../destinations/kit'
 import { setGlow } from '../Emissive'
 import { hash } from './dino/Raster'
@@ -32,7 +32,6 @@ const SMALL = { w: 124, h: 76, half: 43, tall: 57, open: 0.62 } as const
 const LARGE = { w: 244, h: 98, half: 97, tall: 83, open: 0.78 } as const
 /** Cuánto del hueco está abierto en cada lámina. */
 const OPEN = [0.32, 0.66, 0.9, 1.08] as const
-const DIETS: readonly Diet[] = ['herbivore', 'carnivore', 'flyer', 'swimmer']
 /** Islas que se conservan horneadas a la vez. */
 const KEEP = 3
 
@@ -68,13 +67,12 @@ function styleOf(biome: PlayableBiomeId): Style {
     }
     default: {
       const r = m.strata?.[0] ?? mix(m.rock[3], m.soil[3], 0.5)
-      const base = Array.isArray(r) && typeof r[0] === 'number' ? ramp(hexOf(r as unknown as RGB)) : (r as Ramp)
-      return { kind, m, rock: base, inner: ramp(hexOf(mix(base[2], m.soil[2], 0.4)), 0.9), crack: tone(base, -1), lip: tone(base, 0.85) }
+      const base = Array.isArray(r) && typeof r[0] === 'number' ? ramp(hex(r as unknown as RGB)) : (r as Ramp)
+      return { kind, m, rock: base, inner: ramp(hex(mix(base[2], m.soil[2], 0.4)), 0.9), crack: tone(base, -1), lip: tone(base, 0.85) }
     }
   }
 }
 
-const hexOf = (c: RGB): string => `#${c.map((v) => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('')}`
 
 /** Alto del bloque en `u` (−1…1 a lo ancho): lomo irregular con escalones. */
 function profile(kind: FossilSiteKind, u: number, seed: number): number {
@@ -151,7 +149,7 @@ function body(f: SiteFrame, s: Style, seed: number, lit: Painter): Painter {
   switch (s.kind) {
     case 'sediment':
     case 'amber': {
-      const strata = m.strata ?? [s.rock, m.rock, ramp(hexOf(mix(m.soil[4], m.rock[4], 0.5))), m.soil]
+      const strata = m.strata ?? [s.rock, m.rock, ramp(hex(mix(m.soil[4], m.rock[4], 0.5))), m.soil]
       mass(p, cx - half, cx + half, top, base, s.rock, { strata, band: 7, dip: 0.06, relief: 8, facet: 11, gully: 0.28, seed, end: none, ...(m.strata ? {} : { cap: m.turf, capTo: 5 }) })
       if (s.kind === 'amber') {
         const n = f.big ? 9 : 4
@@ -534,7 +532,6 @@ export class FossilSiteArt {
   private readonly slots = new Map<string, Cells>()
   private readonly recent: PlayableBiomeId[] = []
   private readonly veins: [VeinArt | null, VeinArt | null] = [null, null]
-  private ready = ''
 
   /** Lámina de un yacimiento (si aún no estaba, se hornea en el acto). */
   cell(biome: PlayableBiomeId, id: SpeciesId, big: boolean, crack: SiteCrack): HTMLCanvasElement {
@@ -551,25 +548,25 @@ export class FossilSiteArt {
     return (this.veins[big ? 1 : 0] ??= vein(big ? 1.4 : 1))
   }
 
-  /** Adelanta trabajo: como mucho una lámina por llamada. Devuelve `true` si ya está todo lo de esta isla. */
-  warm(biome: PlayableBiomeId): boolean {
-    if (this.ready === biome) return true
+  /**
+   * Adelanta trabajo: como mucho una lámina por llamada, solo de lo que hay en la cola de esta estación. Primero todos
+   * los bloques intactos (se ven a la vez) y después los abiertos. Devuelve `true` si ya no falta nada.
+   */
+  warm(biome: PlayableBiomeId, queue: readonly SpeciesId[], count: number, big: boolean): boolean {
     if (!this.recent.includes(biome)) {
       this.recent.push(biome)
       if (this.recent.length > KEEP) this.forget(this.recent.shift())
     }
-    for (let i = 0; i < DIETS.length * 8; i++) {
-      const diet = DIETS[i >> 3] ?? 'herbivore'
-      const big = (i & 4) !== 0
-      const crack = (i & 3) as SiteCrack
+    for (let crack = 0; crack < 4; crack++) for (let i = 0; i < count; i++) {
+      const id = queue[i]
+      if (id === undefined) continue
+      const diet = SPECIES[id].diet
       const s = this.slot(biome, diet, big)
-      if (s[crack]) continue
-      s[crack] = paint(biome, diet, big, crack)
+      if (s[crack as SiteCrack]) continue
+      s[crack as SiteCrack] = paint(biome, diet, big, crack as SiteCrack)
       return false
     }
-    this.vein(false)
-    this.vein(true)
-    this.ready = biome
+    this.vein(big)
     return true
   }
 

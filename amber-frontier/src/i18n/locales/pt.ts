@@ -2852,4 +2852,11 @@ export const pt: Dictionary = {
   "toast.containedBackupText": "{name} descansa no recinto, são e salvo · +{f} fundos",
   "float.adrenalineShield": "Escudo de Adrenalina",
   "float.sedated": "Sedado com segurança",
+  "field.bar.excavation": "Integridade",
+  "field.bar.safari": "Dossiê",
+  "field.bar.rescue": "Estabilização",
+  "field.apexBanner": "MARCO APEX À VISTA!",
+  "field.colossalBanner": "SÍTIO COLOSSAL!",
+  "field.duoBanner": "PAR APEX",
+  "float.cover": "FOTO DE CAPA!",
 }
