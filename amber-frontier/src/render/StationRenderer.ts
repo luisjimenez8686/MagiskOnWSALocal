@@ -215,12 +215,13 @@ export class StationRenderer {
     return this.hazard
   }
 
-  drawHazardBack(ctx: CanvasRenderingContext2D, exp: ExpeditionSystem, time: number, width: number): void {
-    this.hazards.drawBack(ctx, exp.biome, this.hazard, time, width)
+  /** `here` (0–1): lo cerca que se mira de donde trabajan. */
+  drawHazardBack(ctx: CanvasRenderingContext2D, exp: ExpeditionSystem, time: number, width: number, here: number): void {
+    this.hazards.drawBack(ctx, exp.biome, this.hazard * here, time, width)
   }
 
-  drawHazardFront(ctx: CanvasRenderingContext2D, exp: ExpeditionSystem, time: number, width: number): void {
-    this.hazards.drawFront(ctx, exp.biome, this.hazard, time, width)
+  drawHazardFront(ctx: CanvasRenderingContext2D, exp: ExpeditionSystem, time: number, width: number, here: number): void {
+    this.hazards.drawFront(ctx, exp.biome, this.hazard * here, time, width)
   }
 
   /** Lo que atrapa al animal por las patas (o la corriente que lo envuelve). */

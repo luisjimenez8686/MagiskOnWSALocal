@@ -21,10 +21,10 @@ import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type ApexMechanic, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
-import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, JOURNEY, LANDMARK, MAX_DT, NEXT, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
+import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, MAX_DT, NEXT, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import type { CombatPulse } from './audio/MusicSystem'
-import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers } from './ExpeditionSystem'
+import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers, type TripKind } from './ExpeditionSystem'
 import { formatNumber } from './format'
 import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
 import { CameraShake } from './graphics/CameraShake'
@@ -89,6 +89,8 @@ import { BASE_BIOMES, isOuterBiome, RIFT, type BaseBiomeId, type OuterBiomeId } 
 import { AtlasSystem, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
+import { harborKey, ISLAND_LENGTH, mod, newSeed, ringOf } from './world/Island'
+import { IslandView } from './world/IslandView'
 import { LANDMARKS_PER_BIOME, LandmarkTrail, type LandmarkSpot } from './world/Landmarks'
 import { WeatherSystem } from './world/WeatherSystem'
 
@@ -127,6 +129,12 @@ export type TechResult = BuyResult | 'fossils'
 /** Caja de clic del dron perdido (centro a esta altura sobre el suelo). */
 export const DRONE_ALTITUDE = 70
 /** (L3·ajuste) Nombres del destino de la expedición y de los insumos de campo. */
+/** Un sitio de la isla: `ref` = región de la guarida o número del paraje; `x` = dónde se para el equipo (px del mundo). */
+export interface IslandPlace {
+  kind: TripKind | 'lair'
+  ref: number
+  x: number
+}
 export const DEST_NAME: Readonly<Record<DestinationKind, TranslationKey>> = { cave: 'dest.cave', nest: 'dest.nest', outpost: 'dest.outpost', pit: 'dest.pit', tower: 'dest.tower', geode: 'dest.geode', station: 'dest.station', dock: 'dest.dock', arena: 'dest.arena', shaft: 'dest.shaft' }
 /** Lo que se anuncia al cerrar cada estación. */
 const STATION_DONE: Readonly<Record<StationKind, TranslationKey>> = {
@@ -211,6 +219,10 @@ export class GameWorld {
   readonly terrain: TerrainSystem
   /** Parajes del camino. */
   readonly trail: LandmarkTrail
+  /** Último sitio de la isla señalado (con el ratón o desde la barra). */
+  readonly place: IslandPlace = { kind: 'ground', ref: -1, x: 0 }
+  /** Lo que se está mirando de la isla: normalmente, al equipo. */
+  readonly view = new IslandView()
   /** (F5·41) Guardarropa cosmético. */
   wardrobe: WardrobeState = newWardrobe()
   /** (L4·46 y 48) Pintura de los vehículos y emblema de la Reserva. */
@@ -364,7 +376,7 @@ export class GameWorld {
   constructor(opts: GameWorldOptions = {}) {
     this.rng = opts.rng ?? Math.random
     this.team = new SpecialistSystem(newTeamState())
-    this.expedition = new ExpeditionSystem(newExpeditionState(), this.rng)
+    this.expedition = new ExpeditionSystem(newExpeditionState(newSeed(this.rng)), this.rng)
     this.park = new ParkSystem(newParkState(), this.rng)
     this.park.genome = this.genome
     this.emergency = new ContainmentEmergencySystem(this.rng)
@@ -388,8 +400,8 @@ export class GameWorld {
     this.inspection = new InspectionSystem(newInspectionState(), this.rng)
     this.worldEvents = new WorldEventSystem(this.rng)
     this.weather = new WeatherSystem(this.rng)
-    this.terrain = new TerrainSystem(this.rng)
-    this.trail = new LandmarkTrail(this.rng)
+    this.terrain = new TerrainSystem()
+    this.trail = new LandmarkTrail()
     this.atlas = new AtlasSystem(newAtlasState(), this.rng)
     this.dayNight = new DayNightSystem(opts.hourNow ?? (() => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 }))
     this.particles = new ParticleSystem(this.rng)
@@ -430,6 +442,7 @@ export class GameWorld {
   private stepCrew(dt: number, scroll: number): void {
     if (this.mode !== 'expedition' || this.hidden) {
       this.crewBiome = null
+      this.expedition.boarding = false
       return
     }
     const ex = this.expedition
@@ -438,11 +451,14 @@ export class GameWorld {
     const met = ex.hasEvent && e.kind === 'encounter' && !e.fever
     const exploring = ex.exploring
     s.ahead = ex.groundAhead
-    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : exploring ? 'explore' : !ex.hasEvent ? s.kind : e.fever ? 'trail'
+    const leg = ex.leg
+    const visit = ex.trip
+    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : leg.loaded || ex.aboard ? 'drive' : exploring || visit.there ? 'explore'
+      : visit.on || (leg.on && !ex.hasEvent) ? 'march' : !ex.hasEvent ? (s.kind === 'drive' ? 'march' : s.kind) : e.fever ? 'trail'
       : met && e.station === 'containment' ? 'guard' : ex.marching && !e.active && s.ahead > CREW_STAGE.fanOut ? 'march' : 'field'
     s.stroll = ex.herdV > CREW_STAGE.still
     // Un paraje por delante o a su altura: hay quien se acerca a mirarlo.
-    const place = s.kind === 'march' && this.landmarksShown ? this.trail.near(ex.teamFrontX * 0.6, this.width * CREW_STAGE.marchFar + 60) : null
+    const place = (s.kind === 'march' || visit.there) && this.landmarksShown ? this.trail.near(ex.teamFrontX * 0.6, this.width * CREW_STAGE.marchFar + 60) : null
     s.look = place ? place.x + place.w / 2 : -1
     s.lookHalf = place ? place.w * 0.3 : 0
     s.lookId = place ? place.serial : -1
@@ -450,7 +466,7 @@ export class GameWorld {
     s.front = ex.teamFrontX
     s.spacing = this.teamSpacing
     // Entre un objetivo y el siguiente hay un tick sin ninguno: se queda lo que había.
-    if (exploring || s.kind === 'march') {
+    if (exploring || visit.on || s.kind === 'march' || s.kind === 'drive') {
       s.count = 0
       s.big = false
     } else if (met) {
@@ -479,8 +495,10 @@ export class GameWorld {
         s.count++
       }
     }
-    s.far = exploring ? Math.min(this.width - 40, ex.destPrevX + DESTINATION.span[ex.destPrevKind] * 0.9 - s.ahead) : s.kind === 'march' ? this.width * CREW_STAGE.marchFar : Math.min(this.width - 70, Math.max(ex.teamFrontX + (this.width - ex.teamFrontX) * 0.78, ex.waitingCount > 0 ? ex.waitingX(ex.waitingCount) + 110 : 0))
-    s.truck = this.vehicleX + CREW_STAGE.truck
+    s.far = exploring ? Math.min(this.width - 40, ex.lairX(ex.explored) + DESTINATION.span[ex.island.lairKind(ex.explored)] * 0.9 - s.ahead) : s.kind === 'march' ? this.width * CREW_STAGE.marchFar : Math.min(this.width - 70, Math.max(ex.teamFrontX + (this.width - ex.teamFrontX) * 0.78, ex.waitingCount > 0 ? ex.waitingX(ex.waitingCount) + 110 : 0))
+    s.truck = this.vehicleHome + CREW_STAGE.truck
+    s.door = this.vehicleX + CREW_STAGE.truck
+    s.away = leg.away || ex.aboard
     s.width = this.width
     s.warn = met && e.active && e.charge >= 0 && telegraphs(e)
     s.won = met && e.subdue >= 0
@@ -490,7 +508,17 @@ export class GameWorld {
       this.cast.place(s, this.formation())
     }
     this.cast.update(dt, s, this.formation())
+    // El vehículo se adelanta hasta donde está la gente y espera a que suban todos (sin eternizarse).
+    let sum = 0
+    for (const m of this.cast.members) sum += m.x
+    ex.pickup = Math.max(JOURNEY.drive.reach[0], Math.min(JOURNEY.drive.reach[1], sum / this.cast.members.length - s.truck))
+    ex.lookBack = this.width * JOURNEY.drive.lookBack - s.truck
+    this.boardWait = s.kind === 'drive' && leg.waiting && !this.cast.allAboard ? this.boardWait + dt : 0
+    ex.boarding = this.boardWait > 0 && this.boardWait < JOURNEY.drive.board + CREW_STAGE.boardWait
   }
+
+  /** s que lleva el vehículo esperando a la gente. */
+  private boardWait = 0
 
   /** Medio ancho de un objetivo de la expedición: lo que ocupa la roca o el animal. */
   private spotHalf(species: SpeciesId, site: boolean, boss: boolean): number {
@@ -523,9 +551,20 @@ export class GameWorld {
     return this.specialistX(SPECIALIST_IDS.length - 1) - TEAM_LAYOUT.hitWidth / 2 - Math.round(this.petRoom / 2) - 4
   }
 
-  /** (L4·20) Punto de referencia del vehículo (la mascota camina delante de él). */
-  get vehicleX(): number {
+  /** (L4·20) Punto de referencia del vehículo cuando acompaña al equipo (la mascota camina delante de él). */
+  get vehicleHome(): number {
     return this.specialistX(SPECIALIST_IDS.length - 1) - this.petRoom
+  }
+
+  /** Y dónde está ahora: en los tramos largos se adelanta, va y viene. */
+  get vehicleX(): number {
+    return this.vehicleHome + Math.round(this.expedition.leg.shift)
+  }
+
+  /** La mascota viaja con ellos: sube cuando el vehículo pasa a buscarla y baja donde se para. */
+  get petAboard(): boolean {
+    const g = this.expedition.leg
+    return g.on && g.ride && g.shift > this.petX - this.vehicleHome - CREW_STAGE.truck
   }
 
   /** Centro de un dinosaurio del evento de expedición (y hacia arriba desde el suelo). */
@@ -875,16 +914,15 @@ export class GameWorld {
     this.handleExpedition(this.expedition.update(dt, this.powers))
     if (this.expedition.hasEvent && this.expedition.event.kind === 'encounter' && this.expedition.event.active) this.eat(dt)
     const scrolled = this.expedition.distance - before
-    if (scrolled > 0) this.explore(scrolled * JOURNEY.mapShare)
+    if (scrolled !== 0) this.explore(Math.abs(scrolled) * JOURNEY.mapShare)
     // El reloj del nivel se para mientras dura una incursión.
     if (!this.expedition.raid) this.levelTime += dt
-    if (this.mode === 'expedition') this.terrain.update(dt, Math.max(0, scrolled), this.expedition.width, this.expedition.biome, this.weather.raining || (this.weather.enabled && this.weather.kind === 'storm'))
-    if (this.expedition.raid === null) {
-      const ex = this.expedition
-      const past = ex.destPrevA > 0 ? ex.destPrevX + DESTINATION.span[ex.destPrevKind] : 0
-      this.meetLandmark(this.trail.update(dt, Math.max(0, scrolled), ex.width, ex.biome, ex.teamFrontX, ex.destX, past))
-    }
-    if (this.mode === 'expedition' && scrolled > 0) {
+    const ex = this.expedition
+    if (this.mode !== 'expedition' || ex.raid !== null) this.view.reset()
+    else this.view.update(dt, ex.distance, ex.width)
+    if (this.mode === 'expedition' && ex.raid === null) this.terrain.update(dt, ex.island, ex.distance, this.view.off, ex.width, ex.teamFrontX, this.weather.raining || (this.weather.enabled && this.weather.kind === 'storm'))
+    if (ex.raid === null) this.meetLandmark(this.trail.update(ex.island, ex.distance, this.view.off, ex.width, ex.teamFrontX))
+    if (this.mode === 'expedition' && scrolled !== 0) {
       this.particles.scroll(scrolled)
       this.floats.scroll(scrolled)
     }
@@ -892,7 +930,7 @@ export class GameWorld {
       if (!wasWalking && this.expedition.walking) this.events.push({ type: 'track' })
       else if (wasWalking && !this.expedition.walking && this.expedition.event.active) this.events.push({ type: 'station', kind: this.expedition.event.station, stage: 'start' })
     }
-    this.stepCrew(dt, Math.max(0, scrolled))
+    this.stepCrew(dt, scrolled)
 
     const ps = this.parkStep
     ps.vetPower = this.powers.vet
@@ -1278,11 +1316,13 @@ export class GameWorld {
     this.prestige.patents += gained
     this.funds = 0
     this.team.state = newTeamState()
-    const { destPref } = this.expedition.state
-    this.expedition.state = newExpeditionState()
+    // El mundo es el mismo: se vuelve a desembarcar en él.
+    const { destPref, seed } = this.expedition.state
+    this.expedition.state = newExpeditionState(seed)
     this.expedition.state.destPref = destPref
-    this.expedition.sign.clear()
     this.expedition.hasEvent = false
+    this.expedition.reload()
+    this.view.reset()
     this.park.state = newParkState()
     this.park.incident = null
     this.park.markRosterDirty()
@@ -1700,13 +1740,16 @@ export class GameWorld {
         case 'charge':
           if (!this.expedition.event.site) this.events.push({ type: 'vocal', family: vocalFamily(this.expedition.event.species) })
           break
+        case 'arrived':
+          this.atPlace(o.kind, o.ref)
+          break
         case 'heal':
           if (show) this.floats.spawn(`+${o.amount}`, this.specialistX(1), GROUND_Y - 70, '#86efac')
           break
         case 'destination': {
           // (L3·ajuste) Exploración del destino tras vencer al Jefe Apex.
           const name = t(DEST_NAME[o.kind])
-          const x = Math.min(this.width - 60, this.expedition.destPrevX + DESTINATION.span[o.kind] / 2)
+          const x = Math.min(this.width - 60, this.expedition.lairX(this.expedition.explored) + DESTINATION.span[o.kind] / 2)
           const destFunds = o.funds * this.sundayMult
           this.earn(destFunds)
           this.addResources(o.rations, o.wood, o.stone, x, show)
@@ -2458,8 +2501,26 @@ export class GameWorld {
 
   /** Centro en pantalla del distintivo de un paraje. */
   pinX(s: LandmarkSpot): number {
-    const sign = this.expedition.sign
-    return LandmarkTrail.pinX(s, sign.up ? sign.x : NaN)
+    return LandmarkTrail.pinX(s, this.expedition.sign.x)
+  }
+
+  /** El equipo ha llegado al sitio al que se le mandó. */
+  private atPlace(kind: TripKind, ref: number): void {
+    const show = this.mode === 'expedition' && !this.hidden
+    if (kind === 'mark') {
+      const s = this.trail.spots.find((q) => q.serial === ref)
+      if (!s) return
+      if (!s.passed) {
+        s.passed = true
+        this.meetLandmark(s)
+      }
+      this.studyLandmark(s)
+    } else if (kind === 'harbor') {
+      // Junto al barco hay botiquín, agua y sombra: se sigue con todas las fuerzas.
+      const hp = Math.round(this.expedition.squad.heal(1, 'vet', true))
+      if (show && hp > 0) this.floats.spawn(`+${hp}`, this.specialistX(1), GROUND_Y - 70, '#86efac')
+      if (show) this.floats.spawn(t('float.harborRest'), this.specialistX(0), GROUND_Y - 92, '#a7f3d0', true)
+    }
   }
 
   /** Clic en su distintivo: se estudia a fondo, una sola vez. */
@@ -4448,14 +4509,14 @@ export class GameWorld {
 
   /** (Extra·5) Hay un cartel por delante y todavía se puede cambiar de rumbo. */
   get forkOpen(): boolean {
-    return this.expedition.state.destAlt !== null && this.expedition.sign.current
+    return this.expedition.state.destAlt !== null && this.expedition.raid === null
   }
 
   /** Toma el otro camino de la encrucijada. */
   swapDestination(): void {
     const x = this.expedition
     if (!x.swapDestination()) return
-    if (this.mode === 'expedition' && x.sign.current) this.floats.spawn(t(DEST_NAME[x.state.destination]), Math.round(x.sign.x), GROUND_Y - 100, '#fde68a', true)
+    if (this.mode === 'expedition') this.floats.spawn(t(DEST_NAME[x.state.destination]), Math.round(x.sign.x), GROUND_Y - 100, '#fde68a', true)
     this.events.push({ type: 'progressChanged' })
   }
 
@@ -4895,12 +4956,29 @@ export class GameWorld {
       this.ambient.setKind(ambientFor(this.mode, biome))
       this.weather.sanitize(this.weatherOptions())
       this.applyWeatherFx()
-      this.terrain.clear()
-      this.trail.clear()
+      this.view.reset()
       this.levelTime = 0
       this.events.push({ type: 'progressChanged' })
     }
     return ok
+  }
+
+  /** Una semilla cualquiera para un mundo nuevo. */
+  randomSeed(): number {
+    return newSeed(this.rng)
+  }
+
+  /** Cambia de mundo: todas las islas se generan de otra semilla y el equipo desembarca de nuevo. Lo ganado se conserva. */
+  setSeed(seed: number): boolean {
+    this.leaveRaid()
+    if (!this.expedition.setSeed(seed)) return false
+    this.view.reset()
+    // Funde con lo que se veía, como al cambiar de isla.
+    this.view.jumps++
+    this.levelTime = 0
+    this.toasts.push(t('toast.seed.title'), t('toast.seed.text', { n: this.expedition.state.seed, biome: BIOMES[this.expedition.biome].name }), '#93c5fd', 5)
+    this.events.push({ type: 'progressChanged' })
+    return true
   }
 
   setLeader(id: SpecialistId): void {
@@ -4934,9 +5012,14 @@ export class GameWorld {
     return !this.resting && this.targetAt(x, y) !== null
   }
 
-  private targetAt(x: number, y: number): 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'fugitive' | 'drone' | 'tour' | ClueSpot | TerrainSpot | LandmarkSpot | ParkWalker | null {
+  private targetAt(x: number, y: number): 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'fugitive' | 'drone' | 'tour' | 'place' | ClueSpot | TerrainSpot | LandmarkSpot | ParkWalker | null {
     const h = this.hit
     if (this.mode === 'expedition') {
+      if (this.view.away) {
+        // La vista está en otro tramo: lo que cae lejos del equipo no se alcanza con la mano, se manda al equipo.
+        x += this.view.px
+        if (x < 0 || x > this.width) return this.placeAt(x, y) ? 'place' : null
+      }
       const we = this.worldEvents.event
       if (we.active && we.kind === 'drone') {
         h.width = 30
@@ -5018,7 +5101,7 @@ export class GameWorld {
         h.y = GROUND_Y - LANDMARK.pinY - LANDMARK.pin / 2
         if (pointInRect(x, y, h, 3)) return s
       }
-      return null
+      return this.view.away && this.placeAt(x, y) ? 'place' : null
     }
     // El fugado, delante de todo: es lo que corre prisa.
     if (this.emergencyShown && this.emergency.clickable) {
@@ -5062,6 +5145,91 @@ export class GameWorld {
       if (pointInRect(x, y, h)) return w
     }
     return null
+  }
+
+  /** Qué sitio de la isla hay en (x, y), con x contada desde el equipo. Lo deja en `place`. */
+  private placeAt(x: number, y: number): boolean {
+    const p = this.place
+    const at = this.expedition.distance + x
+    const up = GROUND_Y - y
+    if (this.expedition.raid !== null || up > ISLAND_VIEW.hitTop) return false
+    this.spotAt(at)
+    return p.kind !== 'ground' || up <= ISLAND_VIEW.hitH
+  }
+
+  /** El sitio que ocupa la posición `at` de la isla (px, contados sin parar): guarida, paraje, embarcadero o suelo. */
+  spotAt(at: number, p: IslandPlace = this.place): IslandPlace {
+    const i = this.expedition.island
+    const n = Math.floor(at / ISLAND.region)
+    p.x = at
+    p.ref = -1
+    p.kind = 'ground'
+    for (let r = n - 1; r <= n; r++) {
+      const left = i.lairAt(r)
+      if (at < left || at > left + DESTINATION.span[i.lairKind(r)]) continue
+      p.kind = 'lair'
+      p.ref = ringOf(r)
+      p.x = left
+      return p
+    }
+    const ring = mod(at, ISLAND_LENGTH)
+    if (ring >= i.harborX && ring <= i.harborX + ISLAND.harbor.w) {
+      p.kind = 'harbor'
+      p.x = at - ring + ISLAND.harbor.stand
+      return p
+    }
+    for (let k = 0; k < i.marks.length; k++) {
+      const m = i.marks[k]
+      if (!m || ring < m.x || ring > m.x + m.w) continue
+      p.kind = 'mark'
+      p.ref = k
+      p.x = at - ring + m.x + m.w * LANDMARK.stand
+      return p
+    }
+    return p
+  }
+
+  /** Nombre de un sitio de la isla (vacío si es solo camino). */
+  placeName(p: IslandPlace): string {
+    const i = this.expedition.island
+    if (p.kind === 'lair') return t(DEST_NAME[i.lairKind(p.ref)])
+    if (p.kind === 'harbor') return t(harborKey(i.biome))
+    if (p.kind === 'mark') return t(`landmark.${i.marks[p.ref]?.kind ?? 'log'}`)
+    return ''
+  }
+
+  /** ¿Se puede arrastrar el paisaje desde (x, y)? Solo mientras se mira lejos del equipo y sobre algo que no sea suyo. */
+  canPan(x: number, y: number): boolean {
+    return this.mode === 'expedition' && this.view.away && !this.resting && this.targetAt(x, y) === 'place'
+  }
+
+  /** «Ir aquí»: manda al equipo al último sitio señalado (`place`) y la vista vuelve con él para verlo salir. */
+  private orderPlace(): void {
+    const p = this.place
+    const ex = this.expedition
+    const x = Math.round(p.x - ex.distance)
+    if (!ex.canOrder) {
+      this.floats.spawn(t('float.orderBusy'), x, GROUND_Y - 60, '#fca5a5')
+      return
+    }
+    const name = this.placeName(p)
+    const ok = p.kind === 'lair' ? ex.goToLair(p.ref) : ex.visit(p.kind, p.x, p.ref)
+    if (!ok) return
+    this.floats.spawn(name ? t('float.orderGo', { name }) : t('float.orderHere'), x, GROUND_Y - 60, '#fde68a', true)
+    this.view.home(this.width)
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Manda al equipo a lo que haya en el centro de lo que se está mirando. */
+  orderHere(): void {
+    if (this.mode !== 'expedition' || this.resting || !this.view.away) return
+    this.spotAt(this.expedition.distance + this.view.px + this.width / 2)
+    this.orderPlace()
+  }
+
+  /** El encargo en curso se deja: el equipo sigue explorando desde donde esté. */
+  cancelOrder(): void {
+    if (this.expedition.cancelVisit()) this.events.push({ type: 'progressChanged' })
   }
 
   /** Clic del jugador en la franja. Devuelve true si hizo algo. */
@@ -5110,6 +5278,11 @@ export class GameWorld {
     if (target === 'wait1' || target === 'wait2' || target === 'wait3') {
       const k = target === 'wait1' ? 1 : target === 'wait2' ? 2 : 3
       if (this.expedition.toggleLock(k)) this.floats.spawn(t('float.locked'), Math.round(this.expedition.waitingX(k)), GROUND_Y - 80, '#fbbf24', true)
+      this.events.push({ type: 'click' })
+      return true
+    }
+    if (target === 'place') {
+      this.orderPlace()
       this.events.push({ type: 'click' })
       return true
     }

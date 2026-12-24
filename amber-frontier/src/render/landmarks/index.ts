@@ -1,7 +1,7 @@
 import { GROUND_Y, LANDMARK } from '../../game/config'
 import type { PlayableBiomeId } from '../../game/world/biomes'
 import type { DayPhase } from '../../game/world/DayNightSystem'
-import type { LandmarkKind, LandmarkSpot } from '../../game/world/Landmarks'
+import type { LandmarkKind } from '../../game/world/Landmarks'
 import { tint } from '../backgrounds/biomeKit'
 import { RECIPES } from '../backgrounds/biomes'
 import { drawDestinationArt } from '../destinations'
@@ -9,19 +9,35 @@ import { MATS } from '../destinations/kit'
 import { BLEED, Stage, type LiveDestination } from '../destinations/Stage'
 import { LAND } from './land'
 import { SEA } from './sea'
+import { SITES, type SiteKind } from './sites'
+
+/** Lo que hay clavado en la isla: un paraje o uno de sus sitios fijos (el embarcadero). */
+export type ScenicKind = LandmarkKind | SiteKind
+export interface ScenicSpot {
+  readonly active: boolean
+  readonly kind: ScenicKind
+  /** Borde izquierdo en pantalla y ancho (px). */
+  readonly x: number
+  readonly w: number
+  readonly serial: number
+}
 
 interface Baked {
-  readonly kind: LandmarkKind
+  readonly kind: ScenicKind
   readonly biome: PlayableBiomeId
   readonly phase: DayPhase
   art: LiveDestination | null
+  /** 0–1: si se termina de pintar cuando ya está a la vista, entra con suavidad. */
+  fade: number
 }
 
 /** Hornea un paraje por pasos: pintarlo, teñirlo como su plano del bioma y separar lo que se mueve. */
-export function* landmarkSteps(kind: LandmarkKind, biome: PlayableBiomeId, phase: DayPhase): Generator<void, LiveDestination> {
+export function* landmarkSteps(kind: ScenicKind, biome: PlayableBiomeId, phase: DayPhase): Generator<void, LiveDestination> {
   const m = MATS[biome]
-  const p = new Stage(LANDMARK.span[kind] + BLEED, biome === 'coral_lagoon')
-  const parts = (LAND[kind] ?? SEA[kind] ?? (() => []))(m)
+  const wet = biome === 'coral_lagoon'
+  const site = kind === 'harbor' ? SITES[kind] : null
+  const p = new Stage(site ? site.span : LANDMARK.span[kind as LandmarkKind], wet)
+  const parts = site ? site.parts(m, biome) : (LAND[kind as LandmarkKind] ?? SEA[kind as LandmarkKind] ?? (() => []))(m)
   for (const part of parts) {
     p.at(part.x, () => part.paint(p))
     yield
@@ -32,8 +48,11 @@ export function* landmarkSteps(kind: LandmarkKind, biome: PlayableBiomeId, phase
   return p.finish()
 }
 
-/** Lo que dura guardado: los que se ven, los siguientes y los de la hora anterior del día. */
-const KEEP = 10
+/** Los que se guardan: todos los de la isla a dos horas del día, y los de la isla de la que se viene. */
+const KEEP = 21
+/** Tiempo (ms) que se dedica por fotograma si lo que falta ya está a la vista, y lo que tarda en aparecer (s). */
+const BUDGET = 7
+const FADE = 0.4
 
 /**
  * Los parajes del camino, detrás del equipo y a su misma escala. Se hornean antes de asomar, un paso por fotograma; al
@@ -44,13 +63,15 @@ export class LandmarkArt {
   private baking: Generator<void, LiveDestination> | null = null
   private into: Baked | null = null
 
-  private find(kind: LandmarkKind, biome: PlayableBiomeId, phase: DayPhase): Baked | null {
+  private last = 0
+
+  private find(kind: ScenicKind, biome: PlayableBiomeId, phase: DayPhase): Baked | null {
     for (const b of this.cache) if (b.kind === kind && b.biome === biome && b.phase === phase) return b
     return null
   }
 
   /** Cualquier versión ya pintada, sea la hora que sea. */
-  private any(kind: LandmarkKind, biome: PlayableBiomeId): Baked | null {
+  private any(kind: ScenicKind, biome: PlayableBiomeId): Baked | null {
     for (let i = this.cache.length - 1; i >= 0; i--) {
       const b = this.cache[i]
       if (b && b.art && b.kind === kind && b.biome === biome) return b
@@ -58,37 +79,54 @@ export class LandmarkArt {
     return null
   }
 
-  /** Avanza un paso de lo que falte por pintar. */
-  step(spots: readonly LandmarkSpot[], biome: PlayableBiomeId, phase: DayPhase): void {
-    if (this.baking && this.into) {
+  /** Avanza un paso de lo que falte por pintar; lo que ya debería verse va primero y más deprisa. `rest` = lo demás de la isla, para cuando no haya nada mejor que hacer. */
+  step(fixed: readonly ScenicSpot[], spots: readonly ScenicSpot[], biome: PlayableBiomeId, phase: DayPhase, left: number, right: number, rest: readonly ScenicKind[] | null): void {
+    const until = performance.now() + BUDGET
+    do {
+      if (!this.baking || !this.into) {
+        const s = this.pending(fixed, biome, phase, left, right) ?? this.pending(spots, biome, phase, left, right) ?? this.pending(spots, biome, phase, -Infinity, Infinity) ?? this.pending(fixed, biome, phase, -Infinity, Infinity)
+        const kind = s?.kind ?? rest?.find((k) => !this.find(k, biome, phase))
+        if (kind === undefined) return
+        const b: Baked = { kind, biome, phase, art: null, fade: 0 }
+        if (this.cache.length >= KEEP) this.cache.shift()
+        this.cache.push(b)
+        this.into = b
+        this.baking = landmarkSteps(kind, biome, phase)
+      }
       const r = this.baking.next()
-      if (!r.done) return
-      this.into.art = r.value
-      this.baking = this.into = null
-      return
-    }
-    for (const s of spots) {
-      if (!s.active || this.find(s.kind, biome, phase)) continue
-      const b: Baked = { kind: s.kind, biome, phase, art: null }
-      if (this.cache.length >= KEEP) this.cache.shift()
-      this.cache.push(b)
-      this.into = b
-      this.baking = landmarkSteps(s.kind, biome, phase)
-      return
-    }
+      if (r.done) {
+        this.into.art = r.value
+        this.baking = this.into = null
+      }
+    } while (performance.now() < until && this.bare(fixed, biome, left, right) + this.bare(spots, biome, left, right) > 0)
   }
 
-  draw(ctx: CanvasRenderingContext2D, spots: readonly LandmarkSpot[], biome: PlayableBiomeId, phase: DayPhase, width: number, alpha: number, time: number, still: boolean): void {
-    this.step(spots, biome, phase)
+  private pending(spots: readonly ScenicSpot[], biome: PlayableBiomeId, phase: DayPhase, left: number, right: number): ScenicSpot | null {
+    for (const s of spots) if (s.active && s.x < right + BLEED && s.x + s.w + BLEED > left && !this.find(s.kind, biome, phase)) return s
+    return null
+  }
+
+  /** Cuántos de los que se ven no tienen aún ningún dibujo. */
+  private bare(spots: readonly ScenicSpot[], biome: PlayableBiomeId, left: number, right: number): number {
+    let n = 0
+    for (const s of spots) if (s.active && s.x < right + BLEED && s.x + s.w + BLEED > left && !this.any(s.kind, biome)) n++
+    return n
+  }
+
+  draw(ctx: CanvasRenderingContext2D, spots: readonly ScenicSpot[], biome: PlayableBiomeId, phase: DayPhase, left: number, right: number, alpha: number, time: number, still: boolean): void {
+    const dt = Math.max(0, Math.min(0.1, time - this.last))
+    if (time !== this.last) for (const b of this.cache) if (b.art && b.fade < 1) b.fade = Math.min(1, b.fade + dt / FADE)
+    this.last = time
     for (const s of spots) {
-      if (!s.active || s.x > width + BLEED || s.x + s.w + BLEED < 0) continue
+      if (!s.active || s.x > right + BLEED || s.x + s.w + BLEED < left) continue
       const now = this.find(s.kind, biome, phase)
-      const art = now?.art ?? this.any(s.kind, biome)?.art
+      const b = now?.art ? now : this.any(s.kind, biome)
+      const art = b?.art
       if (!art) continue
       const x = Math.round(s.x)
       const y = GROUND_Y - art.img.height + 1
       ctx.translate(x, y)
-      drawDestinationArt(ctx, art, s.fade * alpha, still ? 21.3 : time + s.serial * 3.7, biome === 'coral_lagoon' ? 0.6 : 1)
+      drawDestinationArt(ctx, art, b.fade * alpha, still ? 21.3 : time + s.serial * 3.7, biome === 'coral_lagoon' ? 0.6 : 1)
       ctx.translate(-x, -y)
     }
   }

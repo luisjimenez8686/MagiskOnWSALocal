@@ -6,7 +6,7 @@ import type { RaidKind } from '../../game/endgame/Challenge'
 import { motion } from '../Motion'
 import { crack, HAZARD, hazard, LAMP, RED, ROPE, RUBBER, stain } from './decay'
 import { B, DARK, plant, tall, type Mats } from './kit'
-import { BLEED, type Part, type Stage } from './Stage'
+import { type Part, type Stage } from './Stage'
 
 /** (L4·74–75) Escenarios de las incursiones, a 35 px por metro: la Arena de Contención (18 m) y el Pozo de la Sima (17,7 m). */
 
@@ -246,7 +246,7 @@ export function arenaParts(m: Mats): readonly Part[] {
 
 /** Pared de basalto con vetas que brillan: el borde de la Sima. */
 function rim(p: Stage, m: Mats): void {
-  const W = p.w - BLEED
+  const W = p.span
   mass(p, 0, W, (x) => 46 + Math.pow(Math.abs(x - 300) / 300, 1.5) * -34 + (p.noise(x, 0, 14, 4) - 0.5) * 12 + (x < 26 ? (26 - x) * 2.6 : 0), B + 1, m.rock, { relief: 10, seed: 14, gully: 0.5, end: { ink: 0.6, shadow: 0 } })
   // Columnas de basalto.
   p.glaze(0, 0, W, B, rgb('#1a1230'), (x, y) => (p.has(x, y) ? ((x + Math.round(p.noise(x, 1, 9, 6) * 6)) % 15 < 2 ? 0.34 : 0) : 0))

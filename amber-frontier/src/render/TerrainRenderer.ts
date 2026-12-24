@@ -26,11 +26,11 @@ export class TerrainRenderer {
   private readonly jets: HTMLCanvasElement[] = []
   private jetPhase: DayPhase | null = null
 
-  draw(ctx: CanvasRenderingContext2D, spots: readonly TerrainSpot[], biome: BiomeId, time: number, phase: DayPhase): void {
+  draw(ctx: CanvasRenderingContext2D, spots: readonly TerrainSpot[], biome: BiomeId, time: number, phase: DayPhase, left: number, right: number): void {
     for (const s of spots) {
       if (!s.active) continue
       const x = Math.round(s.x) - CX
-      if (x > ctx.canvas.width || x < -SPOT_W) continue
+      if (x > right || x < left - SPOT_W) continue
       const alt = (s.kind === 'hangnest' && Math.floor(time * 0.6) % 3 === 1) || (s.kind === 'blossom' && Math.sin(time * 1.3) > 0.15)
       const a = this.art(s.kind, s.kind !== 'geyser' && s.kind !== 'puddle' && s.used, biome, phase, alt && !s.used)
       if (s.kind === 'bush') this.bush(ctx, a.img, x, s, time)

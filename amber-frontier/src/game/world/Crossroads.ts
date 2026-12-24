@@ -2,82 +2,41 @@ import { CROSSROADS } from '../config'
 import type { DestinationKind } from '../ExpeditionSystem'
 
 /**
- * (Extra·5) Encrucijada: el cartel de madera del camino que señala dos destinos. Está clavado en el suelo, así que
- * avanza con él; mientras el escuadrón no lo haya pasado se puede cambiar de rumbo. Aquí solo vive su posición y su
- * animación: la elección se guarda en la expedición.
+ * (Extra·5) Encrucijada: el cartel de madera que señala la guarida de su región y la de la siguiente. Hay uno en cada
+ * región, siempre en el mismo sitio; este es el de la expedición en curso, el único que se puede girar mientras el
+ * escuadrón no lo haya pasado. Aquí solo vive su sitio en pantalla y su animación: la elección se guarda en la expedición.
  */
 export class Crossroads {
-  /** Centro del poste (px) y opacidad. */
+  /** Centro del poste (px). */
   x = 0
-  alpha = 0
   /** Giro de las tablas al cambiar de rumbo (1 → 0). */
   turn = 0
   /** Lo que señalan las tablas: el rumbo elegido y el otro. */
   main: DestinationKind = 'cave'
   other: DestinationKind = 'cave'
-  /** Hay un cartel plantado en el camino. */
-  up = false
-  /** Espera a que el cartel anterior se desvanezca. */
-  private pending = false
 
-  /** Planta un cartel nuevo más allá del borde derecho: se llega a él andando. */
+  /** Pone el cartel de la región en la que empieza la expedición. */
   raise(main: DestinationKind, other: DestinationKind): void {
-    this.pending = true
-    this.nextMain = main
-    this.nextOther = other
-  }
-
-  private nextMain: DestinationKind = 'cave'
-  private nextOther: DestinationKind = 'cave'
-
-  clear(): void {
-    this.up = this.pending = false
-    this.alpha = this.turn = 0
-  }
-
-  /** El cartel que se ve es el de la encrucijada actual y no el de la anterior. */
-  get current(): boolean {
-    return this.up && !this.pending
+    this.main = main
+    this.other = other
+    this.turn = 0
   }
 
   /** Las tablas giran sobre el poste y se intercambian. */
   flip(main: DestinationKind, other: DestinationKind): void {
-    if (this.pending) {
-      this.nextMain = main
-      this.nextOther = other
-      return
-    }
     this.main = main
     this.other = other
     this.turn = 1
   }
 
-  /** `at` = dónde plantar el que esté pendiente. */
-  tick(dt: number, at: number): void {
+  /** `x` = su sitio en pantalla ahora mismo. */
+  tick(dt: number, x: number): void {
+    this.x = x
     if (this.turn > 0) this.turn = Math.max(0, this.turn - dt / CROSSROADS.turnSeconds)
-    if (this.pending) {
-      this.alpha = this.up ? this.alpha - dt / CROSSROADS.fadeSeconds : 0
-      if (this.alpha > 0) return
-      this.pending = false
-      this.up = true
-      this.alpha = 1
-      this.turn = 0
-      this.main = this.nextMain
-      this.other = this.nextOther
-      this.x = at
-      return
-    }
-    if (!this.up) return
-    if (this.x < -CROSSROADS.offscreen) this.clear()
-  }
-
-  /** El suelo avanza `step` px. */
-  scroll(step: number): void {
-    if (this.up) this.x -= step
   }
 
   /** El líder ya ha llegado al cartel. */
   passed(front: number): boolean {
-    return this.current && this.x < front + CROSSROADS.reach
+    return this.x < front + CROSSROADS.reach
   }
 }

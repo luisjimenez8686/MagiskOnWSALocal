@@ -4,7 +4,7 @@ import { clamp, hex, ramp, rgb, tone, type Painter } from '../art/Painter'
 import { motion } from '../Motion'
 import { B, BONE, DARK, flag, lantern, longBone, plant, skull, type Mats } from './kit'
 import { GREEN, LAMP, RED, ROPE, RUBBER } from './decay'
-import { BLEED, type Part, type Stage } from './Stage'
+import { type Part, type Stage } from './Stage'
 
 /** Escalera de mano. */
 function ladder(p: Painter, x0: number, y0: number, x1: number, y1: number): void {
@@ -43,13 +43,14 @@ function sauropodSkull(p: Painter, x: number, y: number): void {
 
 /** Los bancos del tajo. */
 function dig(p: Stage, m: Mats): void {
-  const W = p.w - BLEED
+  const W = p.span
   const S = m.strata ?? [m.soil, m.rock, ramp('#a8825a'), m.soil, ramp('#8a6a4a')]
   // Bancos de la excavación: escalones que rodean la fosa.
   const bank = (x: number, k: number): number => (p.noise(x, k, 9, 4) - 0.5) * 3
-  const slope = (x: number, x0: number, y: number): number => y + Math.pow(Math.max(0, x0 - x) / 26, 1.6) * 44
-  mass(p, 60, W, (x) => slope(x, 130, 12) + bank(x, 1) + Math.sin(x * 0.019) * 5, B + 1, S[0] ?? m.soil, { strata: S, band: 8, relief: 9, seed: 6, gully: 0.35, moss: m.turf, end: { ink: 0.6, shadow: 0 } })
-  mass(p, 22, W, (x) => slope(x, 74, 60) + bank(x, 2) - (x > 600 ? (x - 600) * 0.16 : 0), B + 1, S[1] ?? m.soil, { strata: [S[2] ?? m.soil, S[1] ?? m.soil, S[0] ?? m.soil], band: 9, relief: 9, seed: 8, end: { ink: 0.5, shadow: 0.3 } })
+  // Por los dos lados bajan en talud hasta el suelo: la fosa se rodea.
+  const slope = (x: number, x0: number, x1: number, y: number): number => y + Math.pow(Math.max(0, x0 - x, x - x1) / 26, 1.6) * 44
+  mass(p, 60, W + 32, (x) => slope(x, 130, W - 22, 12) + bank(x, 1) + Math.sin(x * 0.019) * 5, B + 1, S[0] ?? m.soil, { strata: S, band: 8, relief: 9, seed: 6, gully: 0.35, moss: m.turf, end: { ink: 0.6, shadow: 0 } })
+  mass(p, 22, W + 36, (x) => slope(x, 74, W, 60) + bank(x, 2) - (x > 600 ? (x - 600) * 0.16 : 0), B + 1, S[1] ?? m.soil, { strata: [S[2] ?? m.soil, S[1] ?? m.soil, S[0] ?? m.soil], band: 9, relief: 9, seed: 8, end: { ink: 0.5, shadow: 0.3 } })
 }
 
 /** El saurópodo, articulado tal como quedó. */
@@ -87,10 +88,10 @@ function skeleton(p: Stage): void {
 
 /** Fondo de la fosa con su cuadrícula de cordel. */
 function floor(p: Stage, m: Mats): void {
-  const W = p.w - BLEED
+  const W = p.span
   const S = m.strata ?? [m.soil, m.rock, ramp('#a8825a'), m.soil, ramp('#8a6a4a')]
   const bank = (x: number, k: number): number => (p.noise(x, k, 9, 4) - 0.5) * 3
-  mass(p, 0, W, (x) => 101 + bank(x, 3) + (x < 30 ? (30 - x) * 0.45 : 0), B + 1, m.soil, { relief: 9, seed: 12, end: { ink: 0.3, shadow: 0.35 } })
+  mass(p, 0, W + 38, (x) => 101 + bank(x, 3) + Math.max(0, 30 - x, x - W - 8) * 0.45, B + 1, m.soil, { relief: 9, seed: 12, end: { ink: 0.3, shadow: 0.35 } })
   for (let x = 84; x < W - 76; x += 24) {
     post(p, x, 93, 106, 2, PINE)
     if (x + 24 < W - 76) cable(p, x, 96, x + 24, 96, 1, rgb('#f4f0e4'))

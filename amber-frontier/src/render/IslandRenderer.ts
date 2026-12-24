@@ -1,0 +1,219 @@
+import { t, type TranslationKey } from '../i18n'
+import { CROSSROADS, DESTINATION, FIELD_STATIONS, GROUND_Y, ISLAND, LANDMARK } from '../game/config'
+import type { DestinationKind } from '../game/ExpeditionSystem'
+import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
+import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
+import { Crossroads } from '../game/world/Crossroads'
+import { harborKey, nearest } from '../game/world/Island'
+import { LANDMARKS, LandmarkTrail } from '../game/world/Landmarks'
+import { DestinationArt } from './destinations'
+import { drawRaidGauge } from './destinations/raid'
+import { FieldArt } from './FieldArt'
+import { LandmarkArt, type ScenicSpot } from './landmarks'
+import { pinArt } from './PinArt'
+import type { SceneLight } from './SceneLight'
+import { SignArt } from './SignArt'
+import { dinoSheets } from './sprites/HdDinosaurs'
+import { OUTLINE } from './sprites/sheet'
+
+const LABEL_FONT = 'bold 9px "Courier New", monospace'
+/** Px antes de asomar a los que se empieza a hornear una guarida. */
+const BAKE = 900
+/** Vaivén de un animal que pasta: dura esto (s), y esto (px) se desplaza. */
+const GRAZE = 27
+const GRAZE_STEP = 34
+const DINO_H = 98
+/** Cada cuántos fotogramas se adelanta un paso de lo que queda lejos. */
+const REST = 4
+
+/**
+ * Todo lo que es de la isla y está siempre en su sitio: parajes, embarcadero, guaridas, carteles y manadas. Se dibuja en
+ * las coordenadas del equipo; `left` y `right` son los bordes de lo que se está mirando, que puede ser otro tramo.
+ */
+export class IslandRenderer {
+  private readonly lairs = new DestinationArt()
+  /** Los escenarios de las incursiones, aparte: se funden con la guarida que hubiera a la vista. */
+  private readonly arenas = new DestinationArt()
+  private readonly scenic = new LandmarkArt()
+  private readonly signs = new SignArt()
+  /** Cartel de las demás regiones (reutilizado). */
+  private readonly post = new Crossroads()
+  private readonly widths = new Map<string, number>()
+  private frame = 0
+  private readonly harbor: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'harbor', x: 0, w: ISLAND.harbor.w, serial: 0 }
+  private readonly fixed: readonly ScenicSpot[] = [this.harbor]
+
+  constructor(private readonly light: SceneLight) {}
+
+  /** Detrás del todo: parajes y embarcadero. */
+  drawScenery(ctx: CanvasRenderingContext2D, w: GameWorld, left: number, right: number, opacity: number): void {
+    const exp = w.expedition
+    if (exp.islandA <= 0) return
+    const biome = exp.biome
+    const phase = w.dayNight.phase
+    this.harbor.x = nearest(exp.island.harborX, exp.distance + (left + right) / 2) - exp.distance
+    this.harbor.active = this.harbor.x < right + BAKE && this.harbor.x + this.harbor.w > left - BAKE / 2
+    // Un respiro entre fotograma y fotograma: lo que no corre prisa, solo de vez en cuando.
+    const idle = ++this.frame % REST === 0
+    this.scenic.step(this.fixed, w.trail.spots, biome, phase, left, right, idle ? LANDMARKS[biome] : null)
+    this.scenic.draw(ctx, this.fixed, biome, phase, left, right, exp.islandA * opacity, w.time, w.lowPower)
+    this.scenic.draw(ctx, w.trail.spots, biome, phase, left, right, exp.islandA * opacity, w.time, w.lowPower)
+    this.drawHerds(ctx, w, left, right, exp.islandA)
+  }
+
+  /** Guaridas, escenario de una incursión y carteles. */
+  drawPlaces(ctx: CanvasRenderingContext2D, w: GameWorld, left: number, right: number): void {
+    const exp = w.expedition
+    const phase = w.dayNight.phase
+    const y = GROUND_Y - DESTINATION.height + 3
+    if (exp.islandA > 0) {
+      let near = false
+      for (let n = this.first(w, left); this.edge(w, n) < right + BAKE; n++) {
+        const kind = exp.island.lairKind(n)
+        const x = Math.round(exp.lairX(n))
+        if (x + DESTINATION.span[kind] + 80 < left) continue
+        near = true
+        if (x >= right + 40) this.lairs.warm(kind, exp.biome, exp.isCleared(n), phase)
+        else this.lairs.draw(ctx, kind, exp.biome, exp.isCleared(n), phase, x, y, exp.islandA, w.time, w.lowPower)
+      }
+      // Las demás de la isla se van preparando de una en una, para poder ir a mirarlas sin esperar.
+      if (!near && this.frame % REST === 1) for (let n = 0; n < ISLAND.regions; n++) if (this.lairs.warm(exp.island.lairKind(n), exp.biome, exp.isCleared(n), phase)) break
+      this.drawSigns(ctx, w, left, right)
+    }
+    const raid = exp.raid
+    if (raid) {
+      const x = Math.round(exp.destX)
+      const shown = exp.destFadeIn > 0 && this.arenas.draw(ctx, exp.state.destination, exp.biome, false, phase, x, y, exp.destFadeIn, w.time, w.lowPower)
+      // (L4·74–75) Marcador de la Arena y medidor del Pozo.
+      if (shown) drawRaidGauge(ctx, raid.kind, raid.wave, raid.cleared, w.works.raids.depth, x, y, exp.destFadeIn, w.time)
+    } else if (exp.destPrevA > 0) this.arenas.draw(ctx, exp.destPrevKind, exp.biome, false, phase, Math.round(exp.destPrevX), y, exp.destPrevA, w.time, w.lowPower)
+  }
+
+  /** Primera región de la que aún se puede ver algo, y su borde izquierdo en pantalla. */
+  private first(w: GameWorld, left: number): number {
+    return Math.floor((w.expedition.distance + left - DESTINATION.span.cave) / ISLAND.region) - 1
+  }
+  private edge(w: GameWorld, n: number): number {
+    return n * ISLAND.region - w.expedition.distance
+  }
+
+  private drawSigns(ctx: CanvasRenderingContext2D, w: GameWorld, left: number, right: number): void {
+    const exp = w.expedition
+    const phase = w.dayNight.phase
+    for (let n = this.first(w, left); this.edge(w, n) < right; n++) {
+      let s = exp.sign
+      const own = n === exp.site
+      if (!own) {
+        s = this.post
+        s.x = exp.island.signAt(n, FIELD_STATIONS.siteGap * exp.gapScale) - exp.distance
+        s.main = exp.island.lairKind(n)
+        s.other = exp.island.lairKind(n + 1)
+      }
+      if (s.x < left - CROSSROADS.offscreen || s.x > right + CROSSROADS.offscreen) continue
+      this.signs.draw(ctx, s, exp.biome, phase, this.light, w.time, own && w.forkOpen, w.lowPower, exp.islandA)
+    }
+  }
+
+  /** Las manadas mansas de la isla: pastan, dan unos pasos y levantan la cabeza cuando pasa el vehículo. */
+  private drawHerds(ctx: CanvasRenderingContext2D, w: GameWorld, left: number, right: number, alpha: number): void {
+    const exp = w.expedition
+    const herds = exp.island.herds
+    const mid = exp.distance + (left + right) / 2
+    const time = w.lowPower ? 0 : w.time
+    for (let h = 0; h < herds.length; h++) {
+      const herd = herds[h]
+      if (!herd) continue
+      const x0 = nearest(herd.x, mid) - exp.distance
+      if (x0 < left - 330 || x0 > right + 330) continue
+      ctx.globalAlpha = alpha
+      for (let i = 0; i < herd.at.length; i++) {
+        const u = (time + i * 8.3 + h * 3.1) % GRAZE
+        // Come, da unos pasos, vuelve a comer y regresa a donde estaba.
+        const out = Math.min(1, Math.max(0, (u - 10) / 4.4))
+        const back = Math.min(1, Math.max(0, (u - 22.6) / 4.4))
+        const walking = (out > 0 && out < 1) || (back > 0 && back < 1)
+        const k = out * out * (3 - 2 * out) - back * back * (3 - 2 * back)
+        const x = x0 + (herd.at[i] ?? 0) + GRAZE_STEP * k
+        const startled = exp.leg.rolling && Math.abs(x - w.vehicleX) < 190
+        // Vuelve sobre sus pasos mirando al otro lado; lo demás del tiempo, cada uno a lo suyo.
+        const east = startled ? x < w.vehicleX : walking ? back <= 0 : (i + (u > 14 ? 1 : 0)) % 2 === 0
+        this.animal(ctx, herd.species, x, startled ? 'idle' : walking ? 'walk' : (Math.floor(u / 5) + i) % 3 === 0 ? 'idle' : 'eat', time + i * 1.7, walking ? 5 : 3, east, 1, GROUND_Y - 1)
+      }
+      ctx.globalAlpha = 1
+    }
+  }
+
+  /** Animales de los que el equipo se ha despedido: se dan la vuelta y se van. */
+  drawGone(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    for (const g of w.expedition.gone) {
+      if (!g.active) continue
+      this.animal(ctx, g.species, g.x, g.t < 0 ? 'idle' : 'walk', w.time + g.x * 0.01, g.t < 0 ? 5 : 8, g.t >= 0, g.elite || g.boss ? 1.16 : 1, GROUND_Y + 2)
+    }
+  }
+
+  private animal(ctx: CanvasRenderingContext2D, id: SpeciesId, x: number, anim: string, time: number, fps: number, east: boolean, scale: number, ground: number): void {
+    const sheet = dinoSheets(id).normal
+    const fw = sheet.frameWidth
+    const fh = sheet.frameHeight
+    const s = Math.min(scale, DINO_H / fh)
+    const h = Math.round(fh * s)
+    const diet = SPECIES[id].diet
+    let bottom = ground
+    if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(time * 2.2) * 3 + h / 2)
+    else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(time * 1.1) * 4 + h / 2)
+    const row = sheet.rows[anim] ?? sheet.rows['idle'] ?? 0
+    FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), (Math.floor(time * fps) % (sheet.frames[anim] ?? 1)) * fw, row * fh, fw, fh, Math.round(x), bottom, s, east)
+  }
+
+  // ---------------------------------------------------------------- rótulos
+
+  /** Distintivo de los parajes sin estudiar: una lupa que flota sobre ellos. */
+  drawPins(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    if (!w.landmarksShown) return
+    for (const s of w.trail.spots) {
+      if (!LandmarkTrail.open(s, w.width, w.view.px)) continue
+      const x = Math.round(w.pinX(s))
+      const y = Math.round(GROUND_Y - LANDMARK.pinY + Math.sin(w.time * 1.8 + s.serial) * 2)
+      ctx.drawImage(pinArt(), x - 10, y - 10)
+    }
+  }
+
+  /** Nombres de los sitios sobre la franja de tierra (después de la hierba cercana, para que se lean). */
+  drawLabels(ctx: CanvasRenderingContext2D, w: GameWorld, left: number, right: number): void {
+    const exp = w.expedition
+    if (exp.raid) this.place(ctx, w, exp.state.destination, exp.destX, exp.destFadeIn, left, right)
+    else if (exp.destPrevA > 0) this.place(ctx, w, exp.destPrevKind, exp.destPrevX, exp.destPrevA, left, right)
+    if (exp.islandA <= 0.5) return
+    for (let n = this.first(w, left); this.edge(w, n) < right; n++) this.place(ctx, w, exp.island.lairKind(n), exp.lairX(n), exp.islandA, left, right)
+    if (w.landmarksShown && this.harbor.active) this.label(ctx, w, harborKey(exp.biome), this.harbor.x, this.harbor.w, exp.islandA, left, right)
+  }
+
+  private place(ctx: CanvasRenderingContext2D, w: GameWorld, kind: DestinationKind, x: number, a: number, left: number, right: number): void {
+    this.label(ctx, w, DEST_NAME[kind], x, DESTINATION.span[kind], a, left, right)
+  }
+
+  private label(ctx: CanvasRenderingContext2D, w: GameWorld, key: TranslationKey, x: number, span: number, a: number, left: number, right: number): void {
+    if (a <= 0.5 || x >= right || x + span <= left) return
+    const exp = w.expedition
+    const name = t(key)
+    ctx.font = LABEL_FONT
+    let lw = this.widths.get(name)
+    if (lw === undefined) {
+      lw = ctx.measureText(name).width
+      this.widths.set(name, lw)
+    }
+    // Centrado en la parte que asoma.
+    const cx = Math.max(left + lw / 2 + 6, Math.min((Math.max(left, x) + Math.min(right, x + span)) / 2, right - lw / 2 - 6))
+    // (L4·6) En ventanas estrechas, la barra del segundo Jefe ocupa ese sitio: el rótulo cede el paso.
+    if (exp.twinStanding && exp.twinX() + 40 >= cx - lw / 2 && exp.twinX() - 40 <= cx + lw / 2) return
+    ctx.globalAlpha = a
+    ctx.textAlign = 'center'
+    ctx.lineWidth = 3
+    ctx.strokeStyle = OUTLINE
+    ctx.strokeText(name, cx, GROUND_Y + 13)
+    ctx.fillStyle = '#fde68a'
+    ctx.fillText(name, cx, GROUND_Y + 13)
+    ctx.textAlign = 'left'
+    ctx.globalAlpha = 1
+  }
+}

@@ -1,0 +1,40 @@
+import { ISLAND } from '../game/config'
+import { ISLAND_LENGTH, mod, type Island } from '../game/world/Island'
+import { iconCanvas } from './IconArt'
+
+/** Tamaño (px) de la isla en pequeño y de los iconos de sus guaridas. */
+export const ISLE_MAP_W = 204
+export const ISLE_MAP_H = 18
+export const ISLE_ICON = 16
+
+/**
+ * La isla en pequeño, de punta a punta: el camino, los parajes, el embarcadero y las guaridas. `now` = región a la que se
+ * va (encendida; −1 = ninguna) y `cleared` = máscara de las ya exploradas (apagadas).
+ */
+export function paintIslandMap(canvas: HTMLCanvasElement, isle: Island, now: number, cleared: number): void {
+  const g = canvas.getContext('2d')
+  if (!g) return
+  const W = ISLE_MAP_W
+  const H = ISLE_MAP_H
+  const at = (x: number): number => Math.round((mod(x, ISLAND_LENGTH) / ISLAND_LENGTH) * W)
+  g.clearRect(0, 0, W, H)
+  g.fillStyle = '#5b4a36'
+  g.fillRect(0, H - 3, W, 1)
+  g.fillStyle = '#c9a86a'
+  for (const m of isle.marks) g.fillRect(at(m.x + m.w / 2), H - 4, 1, 2)
+  // El embarcadero, un banderín azul al principio de todo.
+  const h = at(isle.harborX + ISLAND.harbor.w / 2)
+  g.fillStyle = '#e7e5e4'
+  g.fillRect(h, H - 12, 1, 10)
+  g.fillStyle = '#38bdf8'
+  g.fillRect(h + 1, H - 12, 5, 4)
+  for (let n = 0; n < ISLAND.regions; n++) {
+    const x = Math.max(0, Math.min(W - ISLE_ICON, at(isle.lairAt(n) + 160) - ISLE_ICON / 2))
+    g.globalAlpha = n === now || now < 0 ? 1 : (cleared >> n) & 1 ? 0.35 : 0.75
+    g.drawImage(iconCanvas(`dest_${isle.lairKind(n)}`), x, 0)
+    g.globalAlpha = 1
+    if (n !== now) continue
+    g.fillStyle = '#fbbf24'
+    g.fillRect(x + 1, H - 2, ISLE_ICON - 2, 2)
+  }
+}

@@ -16,9 +16,9 @@ export type CrewMove =
   | 'hike' | 'wave'
 /**
  * Qué pasa en la escena: estaciones de campo, de marcha hacia la siguiente, registrando la guarida, a la carrera (Fiebre),
- * reponiéndose, en guardia (la Arena y las emergencias) o bajo el domo.
+ * reponiéndose, en guardia (la Arena y las emergencias), bajo el domo o de viaje en el vehículo.
  */
-export type CrewScenery = 'field' | 'march' | 'explore' | 'trail' | 'rest' | 'guard' | 'shelter'
+export type CrewScenery = 'drive' | 'field' | 'march' | 'explore' | 'trail' | 'rest' | 'guard' | 'shelter'
 /** ¿Van todos juntos, cada uno en su puesto? */
 const formed = (k: CrewScenery): boolean => k === 'guard' || k === 'shelter'
 
@@ -189,6 +189,9 @@ export interface CrewScene {
   lookId: number
   /** x donde se cargan las cajas. */
   truck: number
+  /** De viaje: x de la puerta del vehículo (que viene a buscarlos) y si ya ha arrancado. */
+  door: number
+  away: boolean
   width: number
   /** Es un hallazgo enorme o un animal imponente: acude más gente y lo celebran todos. */
   big: boolean
@@ -206,7 +209,7 @@ export interface CrewScene {
 }
 
 export const crewScene = (): CrewScene => ({
-  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, won: false, wet: false,
+  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, won: false, wet: false,
   spots: Array.from({ length: MAX_SPOTS }, () => ({ kind: 'dig' as SpotKind, serial: -1, x: 0, rest: 0, half: 40, done: false })),
 })
 
@@ -263,6 +266,8 @@ export class CrewStage {
   /** El último sitio al que se ha llamado gente, y si ya se ha celebrado. */
   private called = -1
   private won = false
+  /** Alguien sigue dentro del vehículo tras un viaje. */
+  private riding = false
   /** Resultado de la última búsqueda de sitio. */
   private foundX = 0
   private foundSpot = -1
@@ -286,6 +291,12 @@ export class CrewStage {
       m.job = null
       m.mate = null
       m.toX = -1e4
+      m.aboard = s.kind === 'drive'
+    }
+    this.riding = s.kind === 'drive'
+    if (this.riding) {
+      for (const m of this.members) m.x = m.toX = s.door
+      return
     }
     for (let i = 0; i < order.length; i++) {
       const id = order[i]
@@ -316,6 +327,21 @@ export class CrewStage {
       const id = order[i]
       if (id === undefined) continue
       const m = this.byId[id]
+      if (s.kind === 'drive') {
+        // Al vehículo, cada cual a su paso.
+        this.leave(m)
+        m.spot = -1
+        m.arrived = false
+        m.lag = m.aboard ? 0 : m.glad * 0.5 + this.rng() * CS.boardLag
+        m.glad = 0
+        this.riding = true
+        continue
+      }
+      if (m.aboard && this.riding) {
+        // Se bajan de uno en uno.
+        m.lag = CS.alight * (i + 0.4 + this.rng() * 0.5)
+        continue
+      }
       // Quien lleva una caja la sube antes al vehículo; lo de repartirse al llegar ya se hace andando.
       if (s.kind === 'march' && m.job?.load) continue
       m.lag = Math.max(s.kind === 'march' ? m.glad * 0.6 : 0, this.rng() * CS.lag * (formed(s.kind) || (was === 'march' && s.kind === 'field') ? 0.2 : s.kind === 'march' || s.kind === 'explore' ? 0.6 : 1))
@@ -332,9 +358,60 @@ export class CrewStage {
     this.won = s.won
     for (let i = 0; i < order.length; i++) {
       const id = order[i]
-      if (id !== undefined) this.tick(this.byId[id], i, dt, s)
+      if (id === undefined) continue
+      const m = this.byId[id]
+      if (s.kind === 'drive' || (this.riding && m.aboard)) this.ride(m, i, dt, s)
+      else this.tick(m, i, dt, s)
+    }
+    if (this.riding && s.kind !== 'drive') {
+      this.riding = false
+      for (const m of this.members) if (m.aboard) this.riding = true
     }
     this.sort()
+  }
+
+  /** ¿Van todos dentro? */
+  get allAboard(): boolean {
+    for (const m of this.members) if (!m.aboard) return false
+    return true
+  }
+
+  /** De viaje: va hasta la puerta, sube y, al llegar, baja cuando le toca. */
+  private ride(m: CrewMember, slot: number, dt: number, s: CrewScene): void {
+    if (m.lag > 0) m.lag -= dt
+    if (m.aboard) {
+      m.x = m.toX = s.door - (slot % 3) * CS.doorStep
+      m.z = m.toZ = -2 - (slot % 2) * 3
+      m.speed = 0
+      if (s.kind === 'drive' || m.lag > 0) return
+      m.aboard = false
+      m.job = null
+      m.face = 1
+      this.show(m, 'idle', dt)
+      this.next(m, slot, s)
+      return
+    }
+    const load = m.job?.load === true
+    const rel = s.door - m.x
+    m.toX = s.door
+    if (s.away || Math.abs(rel) < CS.board) {
+      m.aboard = true
+      m.job = null
+      return
+    }
+    const top = load ? CS.carry : Math.abs(rel) > CS.brisk ? CS.hike : CS.stride
+    const goal = m.lag > 0 ? 0 : Math.sign(rel) * Math.min(top, CS.carry + Math.abs(rel))
+    const push = CS.accel * dt
+    m.speed += Math.max(-push, Math.min(push, goal - m.speed))
+    m.x += m.speed * dt - s.scroll
+    m.walked += Math.abs(m.speed) * dt
+    m.z += Math.max(-CS.depthSpeed * dt, Math.min(CS.depthSpeed * dt, CS.front - m.z))
+    const pace = Math.abs(m.speed)
+    if (pace < CS.still) return this.show(m, load ? 'carry' : 'idle', dt)
+    m.hiking = !load && (m.hiking ? pace > CS.hikeOff : pace > CS.hikeOn)
+    m.running = false
+    m.face = m.speed < 0 ? -1 : 1
+    this.show(m, load ? 'carry' : m.hiking ? 'hike' : 'walk', dt)
   }
 
   // ---------------------------------------------------------------- a dónde va cada uno

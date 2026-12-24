@@ -22,7 +22,7 @@ export type IconId =
   | 'biome_dunes' | 'biome_canopy' | 'biome_magnolia' | 'biome_permian' | 'biome_salt' | 'sandstorm' | 'spores' | 'mineral' | 'eclipse' | 'traverse'
   | 'biome_rift' | 'medal' | 'calendar' | 'migrate' | 'patent' | 'scroll'
   | `find_${NewFindId}`
-  | 'zone_land' | 'zone_aviary' | 'zone_lagoon' | 'nav_prev' | 'nav_next' | 'nav_pause' | 'nav_play'
+  | 'zone_land' | 'zone_aviary' | 'zone_lagoon' | 'nav_prev' | 'nav_next' | 'nav_pause' | 'nav_play' | 'nav_stop' | 'harbor'
   | 'pulse_acoustic' | 'pulse_sedative' | 'pulse_light' | 'pulse_thermal'
   | 'target' | 'seed' | 'resonance' | 'clade' | 'compare' | 'morph'
   | 'wrench' | 'stone' | 'heart' | 'fruit' | 'meat' | 'fish' | 'ball' | 'brush' | 'goal' | 'bug' | 'shell' | 'gift' | 'signpost'
@@ -1099,6 +1099,21 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId>, (ctx: Ctx2D)
     orect(ctx, 9, 3, 4, 10, '#f59e0b')
     fill(ctx, 3, 3, 1, 10, '#fde68a')
     fill(ctx, 9, 3, 1, 10, '#fde68a')
+  },
+  nav_stop: (ctx) => {
+    // Aspa: dejar el encargo.
+    for (let i = 0; i < 8; i++) for (const y of [4 + i, 11 - i]) fill(ctx, 3 + i, y - 1, 3, 3, O)
+    for (let i = 0; i < 8; i++) for (const y of [4 + i, 11 - i]) fill(ctx, 4 + i, y, 1, 1, '#fca5a5')
+  },
+  harbor: (ctx) => {
+    // Ancla.
+    orect(ctx, 7, 4, 2, 10, '#cbd5e1')
+    ooval(ctx, 8, 3, 2, 2, '#cbd5e1')
+    px(ctx, 8, 3, O)
+    orect(ctx, 4, 6, 8, 1, '#38bdf8')
+    otri(ctx, 1, 9, 4, 13, 1, 13, '#cbd5e1')
+    otri(ctx, 14, 9, 14, 13, 11, 13, '#cbd5e1')
+    orect(ctx, 3, 12, 10, 2, '#cbd5e1')
   },
   nav_play: (ctx) => {
     otri(ctx, 4, 2, 4, 14, 13, 8, '#4ade80')

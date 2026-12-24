@@ -1,11 +1,11 @@
-import { LANDMARK } from '../config'
-import { randRange, type Rng } from '../types'
+import { ISLAND, LANDMARK } from '../config'
 import type { PlayableBiomeId } from './biomes'
+import { around, ISLAND_LENGTH, type Island } from './Island'
 
 /**
- * Parajes del camino: lugares que el equipo encuentra entre estación y estación, clavados en el suelo como todo lo
- * demás. Cada isla tiene los suyos, unos frecuentes y otros raros; pasar por uno deja algo de ADN y fondos, y la primera
- * vez queda anotado en el Atlas. Pool fijo y lógica pura: el render solo lee `spots`.
+ * Parajes de la isla: lugares que el equipo encuentra entre estación y estación, siempre en el mismo sitio
+ * (`world/Island.ts`). Unos son frecuentes y otros raros; pasar por uno deja algo de ADN y fondos, y la primera vez queda
+ * anotado en el Atlas. Lógica pura: el render solo lee `spots`.
  */
 export type LandmarkKind =
   | 'log' | 'spring' | 'arch' | 'boneyard' | 'grove' | 'nests' | 'camp' | 'outcrop' | 'tracks' | 'pools' | 'lookout' | 'pillars'
@@ -30,117 +30,68 @@ export const LANDMARKS: Readonly<Record<PlayableBiomeId, readonly LandmarkKind[]
 export const LANDMARKS_PER_BIOME = 6
 
 export interface LandmarkSpot {
+  /** Está cerca de lo que se ve: hay que pintarlo. */
   active: boolean
-  kind: LandmarkKind
+  readonly kind: LandmarkKind
   /** Lugar que ocupa en la lista de la isla (0–5): su casilla del Atlas. */
-  bit: number
-  /** Borde izquierdo en pantalla (px) y ancho. */
+  readonly bit: number
+  /** Borde izquierdo en pantalla (px, con la vista en el equipo) y ancho. */
   x: number
-  w: number
-  /** Opacidad: solo sube desde 0 si ha aparecido ya a la vista. */
-  fade: number
-  /** Distingue a este paraje de cualquier otro que se vea. */
-  serial: number
-  /** El equipo ya ha pasado por él / ya se ha estudiado con un clic. */
+  readonly w: number
+  /** Su número en la isla. */
+  readonly serial: number
+  /** El equipo ya ha pasado por él / ya se ha estudiado. Se olvida cuando queda lejos. */
   passed: boolean
   studied: boolean
+  /** A qué lado del frente del equipo estaba. */
+  side: number
 }
 
-export class LandmarkTrail {
-  readonly spots: readonly LandmarkSpot[] = Array.from({ length: LANDMARK.max }, () => ({ active: false, kind: 'log' as LandmarkKind, bit: 0, x: 0, w: 0, fade: 1, serial: -1, passed: false, studied: false }))
-  private gap = 0
-  private serial = 0
-  private fresh = true
-  /** Los dos últimos no se repiten. */
-  private last = -1
-  private prev = -1
+/** Un salto mayor que esto (px) no es andar: es que se ha llegado a otro sitio. */
+const LEAP = 600
 
-  constructor(private readonly rng: Rng) {}
+export class LandmarkTrail {
+  spots: readonly LandmarkSpot[] = []
+  private island: Island | null = null
+  private last = 0
 
   /**
-   * `step` = px que ha pasado el suelo; `front` = dónde va el grupo; `lair` = borde izquierdo de la guarida si ya está en
-   * el camino y `past` = borde derecho de la que se deja atrás (los parajes les dejan sitio). Devuelve el paraje por el que se acaba de pasar, si lo hay.
+   * `distance` = px del mundo en el borde izquierdo de la pantalla con la vista en el equipo; `off` = lo que se ha apartado
+   * la vista; `front` = dónde va el grupo en pantalla. Devuelve el paraje por el que se acaba de pasar, si lo hay.
    */
-  update(dt: number, step: number, width: number, biome: PlayableBiomeId, front: number, lair: number, past: number): LandmarkSpot | null {
-    if (this.fresh) this.seed(width, biome, front, lair)
+  update(island: Island, distance: number, off: number, width: number, front: number): LandmarkSpot | null {
+    const fresh = island !== this.island
+    if (fresh) {
+      this.island = island
+      this.spots = island.marks.map((m, i) => ({ active: false, kind: m.kind, bit: m.bit, x: 0, w: m.w, serial: i, passed: false, studied: false, side: 0 }))
+    }
+    const leap = fresh || Math.abs(distance - this.last) > LEAP
+    this.last = distance
+    const mid = distance + off + width / 2
     let met: LandmarkSpot | null = null
     for (const s of this.spots) {
-      if (!s.active) continue
-      s.x -= step
-      if (s.fade < 1) s.fade = Math.min(1, s.fade + dt / LANDMARK.mist)
-      // Los que ya estaban plantados donde ha aparecido la guarida se retiran antes de que se vean.
-      if (s.x + s.w < -LANDMARK.behind || (s.x > width && s.x + s.w + LANDMARK.lairRoom > lair)) s.active = false
-      else if (!s.passed && s.x + s.w * 0.5 < front) {
+      const m = island.marks[s.serial]
+      if (!m) continue
+      const c = m.x + m.w / 2
+      s.x = width / 2 + off + around(mid, c) - m.w / 2
+      s.active = s.x - off < width + LANDMARK.ahead && s.x + s.w - off > -LANDMARK.ahead
+      const gap = around(distance + front, c)
+      const side = gap < 0 ? -1 : 1
+      if (Math.abs(gap) > ISLAND_LENGTH * ISLAND.forget) s.passed = s.studied = false
+      else if (leap) s.passed = side < 0 && s.passed
+      else if (side !== s.side && !s.passed) {
         s.passed = true
         met = s
       }
-    }
-    if (step <= 0) return met
-    this.gap -= step
-    const at = width + LANDMARK.ahead
-    if (this.gap <= 0) {
-      if (at < past + LANDMARK.lairRoom) this.gap = past + LANDMARK.lairRoom - at
-      else this.plant(at, biome, lair, 1)
+      s.side = side
     }
     return met
   }
 
-  /** Isla nueva: el camino ya tiene algo a la vista. */
-  private seed(width: number, biome: PlayableBiomeId, front: number, lair: number): void {
-    this.fresh = false
-    this.last = this.prev = -1
-    let x = front + randRange(this.rng, LANDMARK.first[0], LANDMARK.first[1])
-    while (x < width + LANDMARK.ahead && this.plant(x, biome, lair, 0)) x += this.gap
-    this.gap = Math.max(0, x - width - LANDMARK.ahead)
-  }
-
-  private plant(x: number, biome: PlayableBiomeId, lair: number, fade: number): boolean {
-    const bit = this.choose()
-    const kind = LANDMARKS[biome][bit]
-    if (!kind) return false
-    const w = LANDMARK.span[kind]
-    // La guarida se ve sola al final del camino: no se le pone nada delante ni pegado.
-    if (x + w + LANDMARK.lairRoom > lair) {
-      this.gap = LANDMARK.gap[0]
-      return false
-    }
-    for (const s of this.spots) {
-      if (s.active) continue
-      s.active = true
-      s.kind = kind
-      s.bit = bit
-      s.x = x
-      s.w = w
-      s.fade = fade
-      s.serial = this.serial++
-      s.passed = s.studied = false
-      this.prev = this.last
-      this.last = bit
-      this.gap = w + randRange(this.rng, LANDMARK.gap[0], LANDMARK.gap[1])
-      return true
-    }
-    this.gap = LANDMARK.gap[0]
-    return false
-  }
-
-  /** Sorteo por frecuencia, sin repetir los dos últimos. */
-  private choose(): number {
-    let total = 0
-    for (let i = 0; i < LANDMARKS_PER_BIOME; i++) if (i !== this.last && i !== this.prev) total += LANDMARK.weights[i] ?? 0
-    let r = this.rng() * total
-    let pick = 0
-    for (let i = 0; i < LANDMARKS_PER_BIOME; i++) {
-      if (i === this.last || i === this.prev) continue
-      pick = i
-      r -= LANDMARK.weights[i] ?? 0
-      if (r <= 0) break
-    }
-    return pick
-  }
-
-  /** ¿Se puede estudiar? Se ve entero (o casi) y nadie lo ha hecho aún. */
-  static open(s: LandmarkSpot, width: number): boolean {
-    return s.active && !s.studied && s.fade >= 1 && s.x + s.w * 0.5 < width - 20 && s.x + s.w * 0.5 > 20
+  /** ¿Se puede estudiar? Se ve entero (o casi) y nadie lo ha hecho aún. `off` = lo que se ha apartado la vista. */
+  static open(s: LandmarkSpot, width: number, off = 0): boolean {
+    const c = s.x + s.w * 0.5 - off
+    return s.active && !s.studied && c < width - 20 && c > 20
   }
 
   /** Centro del distintivo: el del paraje, o a un lado del cartel (`sign`, NaN si no hay) para no taparlo. */
@@ -154,7 +105,7 @@ export class LandmarkTrail {
   near(from: number, to: number): LandmarkSpot | null {
     let best: LandmarkSpot | null = null
     for (const s of this.spots) {
-      if (!s.active || s.fade < 1) continue
+      if (!s.active) continue
       const c = s.x + s.w * 0.5
       if (c < from || c > to || (best && c >= best.x + best.w * 0.5)) continue
       best = s
@@ -162,10 +113,8 @@ export class LandmarkTrail {
     return best
   }
 
-  /** Otra isla (o una incursión): camino nuevo. */
+  /** Mundo nuevo: se empieza a contar otra vez. */
   clear(): void {
-    for (const s of this.spots) s.active = false
-    this.gap = 0
-    this.fresh = true
+    this.island = null
   }
 }

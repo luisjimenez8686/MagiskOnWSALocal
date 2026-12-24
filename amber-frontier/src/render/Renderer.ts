@@ -1,16 +1,12 @@
 import { t, type TranslationKey } from '../i18n'
-import { CARE, COMBAT, CREW_STAGE, CROSSROADS, DESTINATION, DISTRICTS, FEEL, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, LANDMARK, PETS, RAID, STRIKE, TURRET, WINGBEAT } from '../game/config'
+import { CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, WINGBEAT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
-import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
+import { FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { docked } from '../game/sanctuary/Barter'
-import { DestinationArt } from './destinations'
-import { LandmarkArt } from './landmarks'
-import { pinArt, ROUTE_BOTTOM, ROUTE_W, RouteStrip } from './RouteStrip'
-import { LandmarkTrail } from '../game/world/Landmarks'
-import { drawRaidGauge } from './destinations/raid'
+import { IslandRenderer } from './IslandRenderer'
 import { chargeTime, nextHit, telegraphs, type TrailEvent } from '../game/ExpeditionSystem'
 import { duoPartner, type WaveEventKind } from '../game/combat/WaveEvents'
 import type { EnemyAffix } from '../game/combat/Combat'
@@ -23,7 +19,6 @@ import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { parkScene, WILD_SCENE } from './backgrounds/biomeKit'
 import { RECIPES } from './backgrounds/biomes'
 import { FieldArt } from './FieldArt'
-import { SignArt } from './SignArt'
 import { FieldVehicles, JEEP_REAR_WHEEL } from './FieldVehicles'
 import { GroundTraces } from './GroundTraces'
 import { ParkRenderer, type ParkExtras } from './ParkRenderer'
@@ -50,6 +45,9 @@ import { SafariRenderer } from './SafariRenderer'
 import { OUTLINE } from './sprites/sheet'
 import { calfLeft, feverLeft, TacticalArt } from './TacticalArt'
 import { kitOf } from './people/kits'
+import { moveFrame } from './people/moves'
+import { drawStrip } from './people/sheets'
+import { JEEP_DOOR } from './vehicles/JeepArt'
 import { SpecialistSheets } from './people/SpecialistSheets'
 import { CrewRenderer, crewLook, LAMP_Y, lampDrop } from './CrewRenderer'
 import { EmergencyRenderer } from './EmergencyRenderer'
@@ -126,11 +124,14 @@ const AFFIX_LABEL: Readonly<Record<EnemyAffix, TranslationKey | null>> = {
   spores: 'combat.affix.spores',
 }
 const AFFIX_FONT = 'bold 8px "Courier New", monospace'
-const DEST_FONT = 'bold 9px "Courier New", monospace'
-/** Px antes de asomar en los que se empieza a hornear la guarida. */
-const DEST_BAKE = 900
 /** Hasta dónde baja el HUD, más el alto de una letra. */
 const HUD_BOTTOM = 38
+/** Ancho que puede ocupar la barra de recorrido en la esquina derecha (px). */
+const NAV_ROOM = 420
+/** Lo que asoma el equipo (vehículo incluido) por fuera de su encuadre: más lejos ya no se dibuja. */
+const TEAM_REACH = 300
+/** Asientos de atrás del todoterreno: x de cada quien desde su borde izquierdo, del fondo al más cercano. */
+const RIDERS = [30, 42, 54] as const
 
 /**
  * Dibuja el estado del juego. SOLO lee el mundo (nunca lo muta) y no asigna memoria por frame:
@@ -158,8 +159,6 @@ export class Renderer {
   /** (L4·29) Vida ambiental y fenómenos nocturnos de las islas exteriores. */
   private readonly life = new BiomeLifeRenderer()
   private readonly terrain = new TerrainRenderer()
-  private readonly landmarks = new LandmarkArt()
-  private readonly route = new RouteStrip()
   /** (L3·17–21) Santuario profundo: Museo, tren, puestos, Cúpula. */
   private readonly sanct = new SanctuaryRenderer()
   private readonly park = new ParkRenderer(this.sanct)
@@ -167,15 +166,14 @@ export class Renderer {
   private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false, decor: 0, tech: 0, docked: true }
   private readonly dolls = new SpecialistSheets()
   private readonly light = new SceneLight()
+  /** Lo que está clavado en la isla: parajes, embarcadero, guaridas, carteles y manadas. */
+  private readonly island = new IslandRenderer(this.light)
   /** Mariposas del parque, una tira por color. */
   private readonly flies = [flyStrip('#ff9a2a', '#fff0b0'), flyStrip('#4aa8ff', '#e0f8ff'), flyStrip('#ffe25a', '#ffffff'), flyStrip('#ff7ab0', '#ffe8f4')]
   private readonly field = new FieldArt(this.light)
   private readonly vehicles = new FieldVehicles(this.light)
   /** El campamento donde el equipo descansa mientras nadie usa la computadora. */
   private readonly base = new BaseCamp(this.light)
-  private readonly destArt = new DestinationArt()
-  /** (Extra·5) Cartel de la encrucijada. */
-  private readonly signArt = new SignArt()
   /** Borde derecho del HUD en px de la franja (lo mide main.ts). */
   hudRight = 0
   /** La barra de recorrido del Parque ocupa la esquina: los avisos bajan una fila. */
@@ -188,8 +186,6 @@ export class Renderer {
   private atCamp = false
   /** Hora con la que ya está preparada la escena que se verá al volver del campamento. */
   private backPhase: DayPhase | null = null
-  /** Ancho medido de cada rótulo del destino (se mide una vez por texto: sin asignar por frame). */
-  private readonly destLabelW = new Map<string, number>()
   private readonly shots = new ProjectilePool()
   /** (L4·41) Ataque en curso del enemigo y del segundo Jefe del Dúo, y lo que levantan sus golpes. */
   private readonly strike = new EnemyStrike()
@@ -313,34 +309,55 @@ export class Renderer {
     const scenery = s.sceneryOpacity
     this.light.set(phase, w.mode === 'expedition' ? RECIPES[w.expedition.biome].grade ?? 1 : 1)
     if (w.mode === 'expedition') {
-      this.bg.draw(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery, 1, w.time, w.lowPower)
-      if (!focus) this.night.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
-      if (!focus && scenery0 === 'full') this.life.drawBack(ctx, w.expedition.biome, phase, w.time, w.expedition.distance, width)
+      const exp = w.expedition
+      // Lo que se mira puede estar apartado del equipo: `off` px; todo lo del suelo se dibuja en las coordenadas del equipo.
+      const off = w.view.px
+      const right = width + off
+      const at = exp.distance + off
+      this.bg.draw(ctx, exp.biome, phase, at, width, scenery0, scenery, 1, w.time, w.lowPower)
+      if (!focus) this.night.drawBack(ctx, exp.biome, phase, w.time, at, width)
+      if (!focus && scenery0 === 'full') this.life.drawBack(ctx, exp.biome, phase, w.time, at, width)
       if (w.abyss) drawAbyss(ctx, w.time, width)
-      if (w.landmarksShown) this.landmarks.draw(ctx, w.trail.spots, w.expedition.biome, phase, width, scenery, w.time, w.lowPower)
-      this.terrain.draw(ctx, w.terrain.spots, w.expedition.biome, w.time, phase)
-      this.drawTraces(ctx, w, width)
-      this.stations.step(w.expedition, dt)
-      this.drawDestination(ctx, w)
-      this.drawSign(ctx, w)
+      ctx.translate(-off, 0)
+      if (!focus && scenery0 === 'full') this.island.drawScenery(ctx, w, off, right, scenery)
+      this.terrain.draw(ctx, w.terrain.spots, exp.biome, w.time, phase, off, right)
+      this.drawTraces(ctx, w, off, right)
+      this.stations.step(exp, dt)
+      this.island.drawPlaces(ctx, w, off, right)
+      ctx.translate(off, 0)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery, phase)
-      this.drawExpedition(ctx, w)
-      if (air) this.weather.ambience(ctx, w.expedition.biome, w.weather.kind, phase, w.time, width, scenery)
-      if (w.expedition.biome === 'mirror_salt' && !focus && !w.lowPower) this.life.drawMirror(ctx, width, scenery)
-      this.bg.drawNear(ctx, w.expedition.biome, phase, w.expedition.distance, width, scenery0, scenery, w.time, w.lowPower)
-      this.drawDestinationLabel(ctx, w)
-      if (!this.clean) {
-        this.drawPins(ctx, w)
-        if (w.expedition.raid === null) this.route.draw(ctx, w.expedition, Math.round(w.specialistX(0) + 22), w.time)
+      // El equipo solo se dibuja si puede asomar algo suyo.
+      const near = Math.abs(off) < width + TEAM_REACH
+      // El polvo, las esporas o la corriente de la estación son de donde trabajan: se disipan al apartar la vista.
+      const here = Math.max(0, 1 - Math.abs(off) / (width * 0.7))
+      if (here > 0) this.stations.drawHazardBack(ctx, exp, w.time, width, here)
+      ctx.translate(-off, 0)
+      this.island.drawGone(ctx, w)
+      if (near) this.drawExpedition(ctx, w, right)
+      ctx.translate(off, 0)
+      if (this.domeFlash > 0) {
+        ctx.globalAlpha = (this.domeFlash / DOME_FLASH) * 0.32
+        fill(ctx, 0, 0, width, GAME_HEIGHT, '#38bdf8')
+        ctx.globalAlpha = 1
       }
+      if (here > 0) this.stations.drawHazardFront(ctx, exp, w.time, width, here)
+      this.field.drawRadar(ctx, exp.state, w.time, width)
+      if (air) this.weather.ambience(ctx, exp.biome, w.weather.kind, phase, w.time, width, scenery)
+      if (exp.biome === 'mirror_salt' && !focus && !w.lowPower) this.life.drawMirror(ctx, width, scenery)
+      this.bg.drawNear(ctx, exp.biome, phase, at, width, scenery0, scenery, w.time, w.lowPower)
+      ctx.translate(-off, 0)
+      this.island.drawLabels(ctx, w, off, right)
+      if (!this.clean) this.island.drawPins(ctx, w)
       // Barras, afinidades y carteles por delante de la hierba cercana, para que se lean siempre.
-      if (w.expedition.hasEvent && w.expedition.event.kind === 'encounter') {
+      if (near && exp.hasEvent && exp.event.kind === 'encounter') {
         this.drawFootBars(ctx, w)
         this.drawCombatHud(ctx, w)
       }
+      ctx.translate(off, 0)
       const lead = w.cast.of(w.formation()[0] ?? 'tracker')
-      if (!focus) this.night.drawFront(ctx, w.expedition.biome, phase, w.time, width, Math.round(lead.x), Math.round(LAMP_Y + lead.z + lampDrop(lead.move)), lead.face)
-      if (this.sonar > 0) this.drawSonar(ctx, Math.round(lead.x) + 26 * lead.face, GROUND_Y - 70)
+      const leadX = Math.round(lead.x) - off
+      if (!focus) this.night.drawFront(ctx, exp.biome, phase, w.time, width, leadX, Math.round(LAMP_Y + lead.z + lampDrop(lead.move)), lead.face, !lead.aboard)
+      if (this.sonar > 0) this.drawSonar(ctx, leadX + 26 * lead.face, GROUND_Y - 70)
     } else if (s.parkView === 'safari') {
       this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart, this.sanct)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
@@ -470,14 +487,14 @@ export class Renderer {
   }
 
   /** (L3·45) Rastro en la Meseta (nieve), la Laguna y las Dunas (arena); los charcos ondulan en cualquier bioma. */
-  private drawTraces(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
+  private drawTraces(ctx: CanvasRenderingContext2D, w: GameWorld, left: number, right: number): void {
     if (w.lowPower) return
     const exp = w.expedition
     const biome = exp.biome
     const ground = biome === 'frost_plateau' ? 'snow' : (biome === 'coral_lagoon' && !w.abyss) || biome === 'ochre_dunes' ? 'sand' : 'none'
     const wheel = biome !== 'coral_lagoon' ? w.vehicleX - JEEP_REAR_WHEEL : NaN
     this.traces.step(exp.distance, w.time, ground, w.cast.members, wheel, w.terrain.spots)
-    this.traces.draw(ctx, exp.distance, w.time, width, w.terrain.spots)
+    this.traces.draw(ctx, exp.distance, w.time, left, right, w.terrain.spots)
   }
 
   /**
@@ -593,17 +610,17 @@ export class Renderer {
 
   // ---------------------------------------------------------------- expedición
 
-  private drawExpedition(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+  /** El equipo y lo que tiene entre manos. `right` es el borde derecho de lo que se mira, en sus coordenadas. */
+  private drawExpedition(ctx: CanvasRenderingContext2D, w: GameWorld, right: number): void {
     const exp = w.expedition
     const e = exp.event
-    this.stations.drawHazardBack(ctx, exp, w.time, w.width)
-    this.drawAhead(ctx, w)
+    this.drawAhead(ctx, w, right)
     this.field.drawClues(ctx, exp.clues, w.time, exp.biome === 'coral_lagoon')
     this.drawCrew(ctx, w, true)
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
     this.stations.drawDug(ctx, exp)
-    if (exp.hasEvent && e.kind === 'encounter') for (let k = exp.waitingCount; k >= 1; k--) this.drawWaiting(ctx, w, k)
-    if (exp.twinStanding) this.drawTwin(ctx, w, e)
+    if (exp.hasEvent && e.kind === 'encounter') for (let k = exp.waitingCount; k >= 1; k--) this.drawWaiting(ctx, w, k, right)
+    if (exp.twinStanding) this.drawTwin(ctx, w, e, right)
     if (exp.hasEvent) this.drawEvent(ctx, w, e)
     if (exp.calf.state !== 'none') this.drawCalf(ctx, w)
     const order = w.formation()
@@ -613,11 +630,7 @@ export class Renderer {
     const nightBeams = w.dayNight.phase === 'night' && !underwater
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo; (L2·26) minisubmarino en la Laguna. Acompañan desde el principio.
-    if (underwater) this.vehicles.drawSub(ctx, w.vehicleX, w.time, exp.moving, w.crew.vehicle, w.dayNight.phase === 'night')
-    else {
-      if (nightBeams) this.vehicles.drawJeepLights(ctx, w.vehicleX, w.crew.vehicle)
-      this.vehicles.drawJeep(ctx, w.vehicleX, w.time, exp.distance, exp.moving, w.crew.vehicle, nightBeams)
-    }
+    this.drawVehicle(ctx, w, underwater, nightBeams)
     // (L4·12) Torreta Bio-Sónica delante del líder: solo en combate; se despliega y se pliega.
     const sq = exp.squad
     if (sq.turret > 0 && fighting) {
@@ -629,7 +642,7 @@ export class Renderer {
     if (exp.hasEvent && e.kind === 'encounter' && e.active) this.bursts.draw(ctx, this.strike, w.specialistX(0) + 16)
     if (exp.twinStanding && e.active) this.bursts.draw(ctx, this.twinStrike, w.specialistX(0) + 22)
     // (L4·15) La cría va en primer plano, para que nadie la tape.
-    if (w.crew.pet !== null) this.drawPet(ctx, w, w.crew.pet, underwater)
+    if (w.crew.pet !== null && !w.petAboard) this.drawPet(ctx, w, w.crew.pet, underwater)
     if (we.active && we.kind !== 'convoy') this.field.drawWorldEvent(ctx, we, w.time, exp.hasEvent ? e.x : w.specialistX(0) + 40, underwater)
     // (F5·42) Dron de reconocimiento sobre el equipo, por debajo de la barra y sin tapar al dinosaurio.
     if (w.hasDrone && !underwater) this.vehicles.drawDrone(ctx, w.droneX, w.time, w.droneSweep, w.crew.drone)
@@ -642,14 +655,7 @@ export class Renderer {
     // (L4·8) Domo de Emergencia y (L4·4) micro-meteoritos sobre el escuadrón.
     if (exp.squad.dome > 0) this.tactical.drawDome(ctx, w.specialistX(order.length - 1) - DOME_PAD, w.specialistX(0) + DOME_PAD, exp.squad.dome * 2, w.time)
     if (exp.waveEvent === 'meteors' && exp.hasEvent) this.tactical.drawMeteors(ctx, w.specialistX(order.length - 1), w.specialistX(0), w.time)
-    if (this.domeFlash > 0) {
-      ctx.globalAlpha = (this.domeFlash / DOME_FLASH) * 0.32
-      fill(ctx, 0, 0, w.width, GAME_HEIGHT, '#38bdf8')
-      ctx.globalAlpha = 1
-    }
     if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w.time, exp.squad.shots, w.cast, w.specialistX(0) + TURRET.ahead, this.enemyY, Math.round(this.strike.dx), Math.round(this.strike.dy), StationRenderer.field(e))
-    this.stations.drawHazardFront(ctx, exp, w.time, w.width)
-    this.field.drawRadar(ctx, exp.state, w.time, ctx.canvas.width)
     if (this.debugHitboxes) {
       ctx.strokeStyle = '#ef4444'
       const c = w.cast.of(order[0] ?? 'tracker')
@@ -677,6 +683,56 @@ export class Renderer {
     this.crew.draw(ctx, w, w.cast, o, behind)
   }
 
+  /** El vehículo del equipo: donde esté, mirando hacia donde va y con quien haya subido en los asientos de atrás. */
+  private drawVehicle(ctx: CanvasRenderingContext2D, w: GameWorld, underwater: boolean, lit: boolean): void {
+    const exp = w.expedition
+    const x = w.vehicleX
+    const rolling = exp.leg.on && exp.leg.ride ? exp.leg.rolling : exp.moving
+    const f = exp.leg.facing
+    const kx = f < 0 ? Math.min(-0.08, f) : Math.max(0.08, f)
+    const cx = x - VEHICLE_GAP - FIELD_PROPS.jeep.w / 2
+    if (kx !== 1) {
+      // Da la vuelta sobre sí mismo.
+      ctx.save()
+      ctx.translate(cx, 0)
+      ctx.scale(kx, 1)
+      ctx.translate(-cx, 0)
+    }
+    // Las ruedas giran con lo que avanza el vehículo sobre el terreno.
+    const ground = (exp.distance + x) * (kx < 0 ? -1 : 1)
+    if (underwater) this.vehicles.drawSub(ctx, x, w.time, rolling, w.crew.vehicle, w.dayNight.phase === 'night')
+    else {
+      if (lit) this.vehicles.drawJeepLights(ctx, x, w.crew.vehicle)
+      this.vehicles.drawJeepBack(ctx, x, w.time, ground, rolling, w.crew.vehicle)
+      this.drawRiders(ctx, w, x, this.vehicles.jolt(ground, rolling))
+      this.vehicles.drawJeepFront(ctx, x, w.time, ground, rolling, w.crew.vehicle, lit)
+    }
+    if (kx !== 1) ctx.restore()
+  }
+
+  /** Quienes viajan detrás: se les ve de cintura para arriba, por encima de la puerta. */
+  private drawRiders(ctx: CanvasRenderingContext2D, w: GameWorld, x: number, jolt: number): void {
+    const kit = kitOf(w.expedition.biome)
+    let n = 0
+    for (const m of w.cast.members) if (m.aboard && n < RIDERS.length) n++
+    if (n === 0) return
+    const left = Math.round(x - VEHICLE_GAP - FIELD_PROPS.jeep.w)
+    const top = GROUND_Y - FIELD_PROPS.jeep.h + 2 - jolt
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(left, 0, FIELD_PROPS.jeep.w, top + JEEP_DOOR + 8)
+    ctx.clip()
+    let i = 0
+    for (const m of w.cast.members) {
+      if (!m.aboard || i >= n) continue
+      const s = this.dolls.strip(m.id, w.team.member(m.id), w.wardrobe[m.id], kit, 'ride')
+      // El del fondo va antes y algo más alto.
+      drawStrip(ctx, this.light.of(s.canvas), moveFrame(s.move, w.time + i * 1.4, 1, 0), left + (RIDERS[i] ?? 34), top + JEEP_DOOR - 49 - (n - 1 - i), false)
+      i++
+    }
+    ctx.restore()
+  }
+
   /** (L4·15) Cría acompañante entre la fila y el vehículo: corre, vuela o nada; las terrestres bucean en una burbuja de aire. */
   private drawPet(ctx: CanvasRenderingContext2D, w: GameWorld, id: PetId, underwater: boolean): void {
     const sheet = dinoSheets(id).normal
@@ -698,45 +754,17 @@ export class Renderer {
     if (underwater && diet !== 'swimmer') this.tactical.drawBubble(ctx, x, bottom - h / 2, fw * k + 6, h + 8, w.time)
   }
 
-  /** (L3·ajuste) Destino de la expedición al borde derecho (el explorado se desvanece y entra el siguiente). */
-  private drawDestination(ctx: CanvasRenderingContext2D, w: GameWorld): void {
-    const exp = w.expedition
-    const leaving = exp.destPrevA > 0
-    const kind = leaving ? exp.destPrevKind : exp.state.destination
-    const x = Math.round(leaving ? exp.destPrevX : exp.destX)
-    const a = leaving ? exp.destPrevA : exp.destFadeIn
-    // Se hornea antes de que asome (un módulo por fotograma).
-    if (x < w.width + DEST_BAKE) this.destArt.warm(kind, exp.biome, leaving && exp.destPrevDone, w.dayNight.phase)
-    // 40 px de margen: las copas de sus árboles asoman antes que la fachada.
-    if (a <= 0 || x >= w.width + 40) return
-    const y = GROUND_Y - DESTINATION.height + 3
-    const shown = this.destArt.draw(ctx, kind, exp.biome, leaving && exp.destPrevDone, w.dayNight.phase, x, y, a, w.time, w.lowPower)
-    // (L4·74–75) Marcador de la Arena y medidor del Pozo.
-    if (shown && exp.raid && !leaving) drawRaidGauge(ctx, exp.raid.kind, exp.raid.wave, exp.raid.cleared, w.works.raids.depth, x, y, a, w.time)
-  }
-
-  /** Distintivo de los parajes sin estudiar: una lupa que flota sobre ellos. */
-  private drawPins(ctx: CanvasRenderingContext2D, w: GameWorld): void {
-    if (!w.landmarksShown) return
-    for (const s of w.trail.spots) {
-      if (!LandmarkTrail.open(s, w.width)) continue
-      const x = Math.round(w.pinX(s))
-      const y = Math.round(GROUND_Y - LANDMARK.pinY + Math.sin(w.time * 1.8 + s.serial) * 2)
-      ctx.drawImage(pinArt(), x - 10, y - 10)
-    }
-  }
-
   /** Lo que espera en la estación siguiente, clavado en el suelo: se ve venir y no cambia al llegar. */
-  private drawAhead(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+  private drawAhead(ctx: CanvasRenderingContext2D, w: GameWorld, right: number): void {
     const exp = w.expedition
     const a = exp.ahead
     if (!a.on || a.fade <= 0) return
     if (a.site) {
-      this.stations.drawAhead(ctx, exp, w.width)
+      this.stations.drawAhead(ctx, exp, right)
       return
     }
     const id = a.species[0]
-    if (id === undefined || a.x > w.width + 160) return
+    if (id === undefined || a.x > right + 160) return
     // Un animal atrapado: llama de vez en cuando.
     const sheet = dinoSheets(id).normal
     const anim = w.time % 5.2 < 1.4 ? 'roar' : 'idle'
@@ -756,54 +784,14 @@ export class Renderer {
     this.stations.drawHeld(ctx, exp, a.fade, a.x, bottom - h / 2, fw * s, w.time)
   }
 
-  /** (Extra·5) Cartel de la encrucijada, clavado en el camino por detrás de todos. */
-  private drawSign(ctx: CanvasRenderingContext2D, w: GameWorld): void {
-    const s = w.expedition.sign
-    if (!s.up || s.alpha <= 0 || s.x > w.width + CROSSROADS.offscreen) return
-    this.signArt.draw(ctx, s, w.expedition.biome, w.dayNight.phase, this.light, w.time, w.forkOpen, w.lowPower)
-  }
-
-  /** Rótulo del destino sobre la franja de tierra (después de la hierba cercana, para que se lea). */
-  private drawDestinationLabel(ctx: CanvasRenderingContext2D, w: GameWorld): void {
-    const exp = w.expedition
-    const leaving = exp.destPrevA > 0
-    const kind = leaving ? exp.destPrevKind : exp.state.destination
-    const x = Math.round(leaving ? exp.destPrevX : exp.destX)
-    const a = leaving ? exp.destPrevA : exp.destFadeIn
-    if (a <= 0.5 || x >= w.width) return
-    ctx.globalAlpha = a
-    {
-      const name = t(DEST_NAME[kind])
-      ctx.font = DEST_FONT
-      ctx.textAlign = 'center'
-      let lw = this.destLabelW.get(name)
-      if (lw === undefined) {
-        lw = ctx.measureText(name).width
-        this.destLabelW.set(name, lw)
-      }
-      // Centrado en la parte del destino que ya asoma.
-      const cx = Math.min((x + Math.min(w.width, x + DESTINATION.span[kind])) / 2, w.width - lw / 2 - 6)
-      // (L4·6) En ventanas estrechas, la barra del segundo Jefe ocupa ese sitio: el rótulo cede el paso.
-      if (!exp.twinStanding || exp.twinX() + 40 < cx - lw / 2) {
-        ctx.lineWidth = 3
-        ctx.strokeStyle = OUTLINE
-        ctx.strokeText(name, cx, GROUND_Y + 13)
-        ctx.fillStyle = '#fde68a'
-        ctx.fillText(name, cx, GROUND_Y + 13)
-      }
-      ctx.textAlign = 'left'
-    }
-    ctx.globalAlpha = 1
-  }
-
   /** (L3·ajuste) Un dinosaurio de la oleada esperando turno: quieto mientras se combate, camina en las transiciones. */
-  private drawWaiting(ctx: CanvasRenderingContext2D, w: GameWorld, k: number): void {
+  private drawWaiting(ctx: CanvasRenderingContext2D, w: GameWorld, k: number, right: number): void {
     const exp = w.expedition
     const i = exp.state.eventsDone + k
     const id = exp.queue[i]
     if (id === undefined) return
     const x = Math.round(exp.waitingX(k))
-    if (x > w.width + 90) return
+    if (x > right + 90) return
     const elite = exp.queueElite[i] ?? false
     if (exp.digging) {
       this.waitingTag(ctx, exp.isLocked(k), elite ? AFFIX_LABEL[exp.queueAffix[i] ?? 'none'] : null, x, this.stations.drawWaitingSite(ctx, exp, id, x), 88, w.time)
@@ -873,7 +861,7 @@ export class Renderer {
   }
 
   /** (L4·6) Segundo Jefe del Dúo de Caza: al lado del primero, con su propia barra gemela. */
-  private drawTwin(ctx: CanvasRenderingContext2D, w: GameWorld, e: TrailEvent): void {
+  private drawTwin(ctx: CanvasRenderingContext2D, w: GameWorld, e: TrailEvent, right: number): void {
     const exp = w.expedition
     const id = exp.queue[1]
     if (id === undefined) return
@@ -887,7 +875,7 @@ export class Renderer {
     const bottom = diet === 'flyer' || diet === 'swimmer' ? Math.round(GROUND_Y - altitude + Math.sin(w.time * 1.8 + 1.4) * 3 + h / 2) : GROUND_Y + 2
     const since = COMBAT.enemyAttackEvery - exp.twinT
     const x = Math.round(exp.twinX())
-    if (x > w.width + 90) return
+    if (x > right + 90) return
     // Apoya desde detrás del primero: se adelanta y golpea por encima de él.
     this.twinStrike.solve(id, e.active ? exp.twinT : Infinity, e.active ? since : 99, STRIKE.wind, false, x - (fw * k) / 2 - exp.teamFrontX, 0, w.time)
     const anim = !e.active || this.twinStrike.flip ? 'walk' : since < 0.9 ? 'roar' : 'idle'
@@ -1078,7 +1066,7 @@ export class Renderer {
       const x = Math.round(exp.waitingX(k))
       // Quien espera en el campo no tiene heridas que enseñar.
       if (StationRenderer.field(e) && !locked) continue
-      if ((locked || hp < 1) && x < w.width) bar(ctx, x - 16, GROUND_Y + 5, 32, hp, locked ? '#fbbf24' : '#4ade80')
+      if ((locked || hp < 1) && x < w.width + w.view.px) bar(ctx, x - 16, GROUND_Y + 5, 32, hp, locked ? '#fbbf24' : '#4ade80')
     }
     if (!e.active || e.subdue >= 0) return
     if (StationRenderer.field(e) && e.station !== 'containment') {
@@ -1141,7 +1129,7 @@ export class Renderer {
     const raid = exp.raid
     const waves = raid === null ? 0 : raid.kind === 'rush' ? RAID.rushBosses : RAID.endlessMark
     const st = raid === null ? 0 : raid.kind === 'rush' ? raid.wave + (raid.won ? 1 : 0) : ((raid.wave - 1) % RAID.endlessMark) + 1
-    let px0 = raid === null ? x1 + 8 + ROUTE_W : x1 + 8
+    let px0 = x1 + 8
     const py = 32
     for (let i = 1; i <= waves; i++) {
       const boss = i === waves || raid?.kind === 'rush'
@@ -1189,7 +1177,7 @@ export class Renderer {
       const a = Math.min(1, this.bossBanner / 0.4, (2.2 - this.bossBanner) / 0.25)
       const slide = Math.round((1 - Math.min(1, (2.2 - this.bossBanner) / 0.25)) * 60)
       const bw = 260
-      const bx = Math.round(width / 2 - bw / 2) + slide
+      const bx = Math.round(width / 2 - bw / 2) + slide + w.view.px
       ctx.globalAlpha = Math.max(0, a)
       fill(ctx, bx - 2, 40, bw + 4, 30, this.bossField ? '#0d9488' : '#dc2626')
       fill(ctx, bx, 42, bw, 26, this.bossField ? 'rgba(8,28,26,0.92)' : 'rgba(26,12,12,0.92)')
@@ -1199,11 +1187,11 @@ export class Renderer {
       ctx.fillStyle = '#fde68a'
       ctx.fillText(this.bossName, bx + 10, 65)
       ctx.globalAlpha = 1
-    } else if (this.waveBanner > 0) this.drawWaveBanner(ctx)
+    } else if (this.waveBanner > 0) this.drawWaveBanner(ctx, w.view.px)
   }
 
   /** (L4·4/7) Cartel ámbar del evento de oleada: icono, nombre y qué hacer. */
-  private drawWaveBanner(ctx: CanvasRenderingContext2D): void {
+  private drawWaveBanner(ctx: CanvasRenderingContext2D, off: number): void {
     const passed = WAVE_BANNER - this.waveBanner
     const kind = this.waveKind
     const name = t(`wave.${kind}.name`)
@@ -1216,7 +1204,7 @@ export class Renderer {
     }
     const bw = this.waveW
     const enter = Math.min(1, passed / 0.25)
-    const bx = Math.round(ctx.canvas.width / 2 - bw / 2) + Math.round((1 - enter) * 60)
+    const bx = Math.round(ctx.canvas.width / 2 - bw / 2) + Math.round((1 - enter) * 60) + off
     ctx.globalAlpha = Math.max(0, Math.min(1, this.waveBanner / 0.4, enter))
     fill(ctx, bx - 2, 40, bw + 4, 30, '#d97706')
     fill(ctx, bx, 42, bw, 26, 'rgba(28,20,8,0.92)')
@@ -1439,28 +1427,30 @@ export class Renderer {
   }
 
   private drawParticles(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const off = w.mode === 'expedition' ? w.view.px : 0
     for (const p of w.particles.particles) {
       ctx.globalAlpha = Math.max(0, 1 - p.age / p.life)
       ctx.fillStyle = p.color
-      ctx.fillRect(p.x | 0, p.y | 0, p.size, p.size)
+      ctx.fillRect((p.x | 0) - off, p.y | 0, p.size, p.size)
     }
     ctx.globalAlpha = 1
   }
 
   private drawFloats(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     ctx.textAlign = 'center'
-    const strip = w.mode === 'expedition' && !this.clean ? w.specialistX(0) + 22 : Infinity
+    const off = w.mode === 'expedition' ? w.view.px : 0
     for (const f of w.floats.items) {
+      const x = (f.x | 0) - off
       const life = Math.max(0, 1 - f.age / FLOATING_TEXT.life)
-      // Sube entero por debajo de la tira de ruta y del HUD: ninguno acaba tapado.
-      const top = f.x > strip - 50 && f.x < strip + ROUTE_W + 50 ? ROUTE_BOTTOM : f.x < this.hudRight ? HUD_BOTTOM : 12
+      // Sube entero por debajo del HUD y de la barra de recorrido: ninguno acaba tapado.
+      const top = x < this.hudRight || (this.navOpen && x > ctx.canvas.width - NAV_ROOM) ? HUD_BOTTOM : 12
       const y = (f.y + Math.max(0, top - (f.y - FLOATING_TEXT.rise * life))) | 0
       ctx.font = f.big ? FONT : SMALL_FONT
       ctx.globalAlpha = life
       ctx.fillStyle = OUTLINE
-      ctx.fillText(f.text, (f.x | 0) + 1, y + 1)
+      ctx.fillText(f.text, x + 1, y + 1)
       ctx.fillStyle = f.color
-      ctx.fillText(f.text, f.x | 0, y)
+      ctx.fillText(f.text, x, y)
     }
     ctx.globalAlpha = 1
     ctx.textAlign = 'left'

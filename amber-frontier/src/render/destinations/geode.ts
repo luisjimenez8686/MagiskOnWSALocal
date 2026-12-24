@@ -159,7 +159,7 @@ function vein(p: Painter, x: number, y: number): number {
 
 function mineRock(p: Stage, m: Mats): void {
   tall(p, m, 268, B, 84, 9)
-  mass(p, 30, 288, (x) => cliff(p, x), B + 1, m.strata?.[0] ?? m.rock, { facet: 15, relief: 20, seed: 18, gully: 0.3, ridge: 0.3, ...(m.strata ? { strata: m.strata, band: 10 } : {}), ...(m.cap ? { cap: m.cap, capTo: 9 } : {}), end: { ink: 0.6, shadow: 0.25 } })
+  mass(p, 30, 304, (x) => cliff(p, x), B + 1, m.strata?.[0] ?? m.rock, { facet: 15, relief: 20, seed: 18, gully: 0.3, ridge: 0.3, ...(m.strata ? { strata: m.strata, band: 10 } : {}), ...(m.cap ? { cap: m.cap, capTo: 9 } : {}), end: { ink: 0.6, shadow: 0.25 } })
   // Roca madre picada a los lados del filón.
   p.area(44, 8, 300, B - 8, (x, y) => {
     const d = Math.abs(vein(p, x, y))

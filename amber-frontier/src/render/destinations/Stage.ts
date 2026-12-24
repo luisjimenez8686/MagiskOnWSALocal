@@ -3,7 +3,7 @@ import { Painter, type RGB } from '../art/Painter'
 import { sway, type Motion, type Sway } from '../Motion'
 
 const H = DESTINATION.height
-/** Margen a la izquierda del borde del destino: las copas de los árboles asoman por fuera sin cortarse. */
+/** Margen a cada lado del destino: las copas de los árboles y los taludes asoman por fuera sin cortarse. */
 export const BLEED = 40
 
 /** Módulo de un destino: se pinta (y se ilumina, ya teñido) en sus propias coordenadas, a `x` px del borde. */
@@ -38,8 +38,8 @@ export class Stage extends Painter {
   private readonly named = new Map<string, Painter>()
 
   /** `wet` = bajo el agua: el vaivén es más ancho. */
-  constructor(w: number, readonly wet = false) {
-    super(w + BLEED, H)
+  constructor(readonly span: number, readonly wet = false) {
+    super(span + BLEED * 2, H)
     this.ox = BLEED
   }
 

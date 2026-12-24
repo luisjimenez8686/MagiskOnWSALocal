@@ -1,0 +1,309 @@
+import { COMBAT, CROSSROADS, DESTINATION, FIELD_STATIONS, ISLAND, JOURNEY, LANDMARK, TERRAIN } from '../config'
+import type { DestinationKind } from '../ExpeditionSystem'
+import { ALL_SPECIES, livesIn, type BodySize, type SpeciesId } from '../speciesCatalog'
+import type { Rng } from '../types'
+import { mulberry } from './AtlasSystem'
+import type { PlayableBiomeId } from './biomes'
+import { LANDMARKS, LANDMARKS_PER_BIOME, type LandmarkKind } from './Landmarks'
+import { TERRAIN_KINDS, type TerrainKind } from './TerrainSystem'
+
+/**
+ * La isla entera, en px del mundo (35 = 1 m). Es una costa que se recorre siempre en el mismo sentido y se cierra sobre sí
+ * misma: seis regiones con su guarida y sus estaciones, un embarcadero, una bocamina, parajes, terreno y manadas, cada
+ * cosa en su sitio para siempre. Todo sale de la semilla del mundo: la misma semilla da siempre la misma isla. Las
+ * regiones se cuentan sin parar: la 7 es la 1 una vuelta más allá. Lógica pura.
+ */
+export const ISLAND_LENGTH = ISLAND.region * ISLAND.regions
+
+/** Guaridas que caben en cada sitio: bajo el agua solo las hundidas, y bajo tierra ni torre ni estación. */
+const LAND: readonly DestinationKind[] = ['cave', 'nest', 'outpost', 'pit', 'station', 'tower', 'geode']
+const LAIRS: Readonly<Partial<Record<PlayableBiomeId, readonly DestinationKind[]>>> = {
+  coral_lagoon: ['cave', 'dock', 'outpost'],
+  geothermal_rift: ['cave', 'nest', 'outpost', 'pit', 'geode'],
+}
+export function lairsOf(biome: PlayableBiomeId): readonly DestinationKind[] {
+  return LAIRS[biome] ?? LAND
+}
+
+export function mod(v: number, n: number): number {
+  return ((v % n) + n) % n
+}
+
+/** Región de la isla (0–5) a la que corresponde una región contada sin parar. */
+export function ringOf(n: number): number {
+  return mod(n, ISLAND.regions)
+}
+
+/** Lo que falta de `from` a `to` por el camino más corto (negativo = hacia atrás). */
+export function around(from: number, to: number): number {
+  return mod(to - from + ISLAND_LENGTH / 2, ISLAND_LENGTH) - ISLAND_LENGTH / 2
+}
+
+/** La copia de `x` más cercana a `at`. */
+export function nearest(x: number, at: number): number {
+  return at + around(at, x)
+}
+
+export interface IslandMark {
+  readonly kind: LandmarkKind
+  /** Lugar que ocupa en la lista de la isla (0–5): su casilla del Atlas. */
+  readonly bit: number
+  readonly x: number
+  readonly w: number
+}
+export interface IslandTerrain {
+  readonly kind: TerrainKind
+  readonly x: number
+}
+export interface IslandHerd {
+  readonly species: SpeciesId
+  /** Centro de la pradera y sitio de cada animal respecto a él. */
+  readonly x: number
+  readonly at: readonly number[]
+}
+
+/** Dónde se para el frente del equipo en cada estación de campo (1–5) en una región sin variaciones, desde su inicio. */
+const SITES: readonly number[] = (() => {
+  const out: number[] = []
+  // Desde que se sale de la guarida anterior, ya explorada.
+  let at = ISLAND.lairAt - ISLAND.lairGap + JOURNEY.explore.ground - ISLAND.region
+  for (let s = 0; s < COMBAT.waves - 1; s++) {
+    at += JOURNEY.march[s] ?? 0
+    out.push(at)
+    if (JOURNEY.roams[s]) at += JOURNEY.herd.ground
+  }
+  return out
+})()
+
+/** Semilla propia de cada isla: mezcla la del mundo con el nombre del bioma. */
+function mix(seed: number, id: string): number {
+  let h = (2166136261 ^ seed) >>> 0
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
+  return (h ^ (h >>> 13)) >>> 0
+}
+
+type Block = readonly [number, number]
+
+export class Island {
+  /** Guarida de cada región y su borde izquierdo desde el inicio de ella. */
+  private readonly kinds: readonly DestinationKind[]
+  private readonly lairs: readonly number[]
+  /** Sitios de las cinco estaciones de campo de cada región. */
+  private readonly sites: readonly (readonly number[])[]
+  readonly marks: readonly IslandMark[]
+  readonly terrain: readonly IslandTerrain[]
+  readonly herds: readonly IslandHerd[]
+  /** Borde izquierdo del embarcadero y centro de la boca de la mina. */
+  readonly harborX = ISLAND.harbor.at
+  readonly mineX: number
+  /** Semilla para lo que se genera aparte (el subsuelo). */
+  readonly seed: number
+
+  constructor(readonly biome: PlayableBiomeId, world: number) {
+    this.seed = mix(world, biome)
+    const rng = mulberry(this.seed)
+    const V = ISLAND.vary
+    this.kinds = drawLairs(lairsOf(biome), rng)
+    this.lairs = this.kinds.map(() => Math.round(ISLAND.lairAt - rng() * V.lair))
+    this.sites = this.lairs.map((lair, n) => {
+      const near = Math.round((rng() * 2 - 1) * V.near)
+      const drive = Math.round((rng() * 2 - 1) * V.drive)
+      const last = lair - ISLAND.lairAt + Math.round(rng() * V.near)
+      const harbor = n === 0 ? ISLAND.harbor.shift : 0
+      return SITES.map((x, i) => x + (i === 0 ? harbor : i < 3 ? harbor + near : i === 3 ? drive : last))
+    })
+    const at = Math.floor(rng() * (ISLAND.regions - 1)) + 1
+    // En el tramo largo, con sitio para el claro a los dos lados.
+    const from = (this.sites[at]?.[2] ?? 0) + FIELD_STATIONS.digGap + FIELD_STATIONS.siteGap * 4 + ISLAND.mine.w / 2
+    const to = (this.sites[at]?.[3] ?? 0) - ISLAND.mine.w / 2 - 60
+    this.mineX = Math.round(at * ISLAND.region + from + (to - from) * rng())
+    const blocks: Block[] = [[this.harborX, this.harborX + ISLAND.harbor.w], [this.mineX - ISLAND.mine.w / 2, this.mineX + ISLAND.mine.w / 2]]
+    // Con la de antes de empezar la vuelta, que asoma en la primera región.
+    for (let n = -1; n < ISLAND.regions; n++) blocks.push([this.lairAt(n), this.lairAt(n) + DESTINATION.span[this.lairKind(n)]])
+    this.terrain = terrainOf(biome, rng, blocks)
+    this.herds = herdsOf(biome, rng)
+    // Los parajes, además, dejan libres las praderas y el sitio del cartel.
+    for (const h of this.herds) blocks.push([h.x - ISLAND.pasture / 2, h.x + ISLAND.pasture / 2])
+    for (let n = 0; n < ISLAND.regions; n++) {
+      const sign = this.signAt(n, FIELD_STATIONS.siteGap)
+      blocks.push([sign - CROSSROADS.offscreen / 2, sign + CROSSROADS.offscreen / 2])
+    }
+    this.marks = marksOf(biome, rng, blocks, this.lairAt(ISLAND.regions - 1))
+  }
+
+  lairKind(n: number): DestinationKind {
+    return this.kinds[ringOf(n)] ?? 'cave'
+  }
+
+  /** Borde izquierdo de la guarida de la región `n`. */
+  lairAt(n: number): number {
+    return n * ISLAND.region + (this.lairs[ringOf(n)] ?? ISLAND.lairAt)
+  }
+
+  /** Sitio (frente del equipo) de la estación `stage` (1–5) de la región `n`. */
+  siteAt(n: number, stage: number): number {
+    return n * ISLAND.region + (this.sites[ringOf(n)]?.[stage - 1] ?? 0)
+  }
+
+  /**
+   * Centro del poste del cartel de la región `n`: pasada la primera estación y, si la ventana es ancha y sus yacimientos
+   * llegan hasta allí (`gap` = separación entre ellos), en el hueco entre dos.
+   */
+  signAt(n: number, gap: number): number {
+    const first = this.siteAt(n, 1) + FIELD_STATIONS.digGap
+    const at = first + ISLAND.sign
+    return first + gap * 3 + 100 < at ? at : first + (Math.floor(ISLAND.sign / gap) + 0.5) * gap
+  }
+
+  get mineRegion(): number {
+    return Math.floor(this.mineX / ISLAND.region)
+  }
+}
+
+let cached: Island[] = []
+let cachedSeed = NaN
+/** La isla de un bioma en el mundo de semilla `seed` (se guarda la que ya se haya generado). */
+export function islandOf(biome: PlayableBiomeId, seed: number): Island {
+  if (seed !== cachedSeed) {
+    cached = []
+    cachedSeed = seed
+  }
+  let i = cached.find((q) => q.biome === biome)
+  if (!i) cached.push((i = new Island(biome, seed)))
+  return i
+}
+
+/** Seis guaridas en un orden cualquiera, con todas las que quepan y sin dos iguales seguidas (tampoco al cerrar la vuelta). */
+function drawLairs(pool: readonly DestinationKind[], rng: Rng): DestinationKind[] {
+  const bag: DestinationKind[] = []
+  while (bag.length < ISLAND.regions) bag.push(...shuffle([...pool], rng))
+  bag.length = ISLAND.regions
+  for (;;) {
+    shuffle(bag, rng)
+    if (bag.every((k, i) => k !== bag[(i + 1) % bag.length])) return bag
+  }
+}
+
+function shuffle<T>(list: T[], rng: Rng): T[] {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    const a = list[i]
+    const b = list[j]
+    if (a === undefined || b === undefined) continue
+    list[i] = b
+    list[j] = a
+  }
+  return list
+}
+
+/** Si [x, x + w] pisa algún bloque, el primer punto libre a su derecha; si no, `x`. */
+function clear(x: number, w: number, room: number, blocks: readonly Block[]): number {
+  let at = x
+  for (let again = true; again;) {
+    again = false
+    for (const [a, b] of blocks) if (at + w + room > a && at < b + room) {
+      at = b + room
+      again = true
+    }
+  }
+  return at
+}
+
+function marksOf(biome: PlayableBiomeId, rng: Rng, blocks: readonly Block[], end: number): IslandMark[] {
+  const kinds = LANDMARKS[biome]
+  const [lo, hi] = LANDMARK.gap
+  const bits: number[] = []
+  const xs: number[] = []
+  let x = ISLAND.harbor.at + ISLAND.harbor.w
+  for (;;) {
+    const bit = choose(rng, bits[bits.length - 1] ?? -1, bits[bits.length - 2] ?? -1)
+    const w = LANDMARK.span[kinds[bit] ?? 'log']
+    x = clear(x + lo + (hi - lo) * rng(), w, LANDMARK.lairRoom, blocks)
+    if (x + w + LANDMARK.lairRoom > end) break
+    bits.push(bit)
+    xs.push(Math.round(x))
+    x += w
+  }
+  // Los seis tienen que estar en la isla: el que falte ocupa el sitio de uno de los más vistos, si cabe.
+  for (let b = 0; b < LANDMARKS_PER_BIOME; b++) {
+    if (bits.includes(b)) continue
+    const w = LANDMARK.span[kinds[b] ?? 'log']
+    const fits = bits.map((_, i) => i).filter((i) => bits[i - 1] !== b && bits[i + 1] !== b && count(bits, bits[i] ?? 0) > 1 && (xs[i + 1] ?? Infinity) - (xs[i] ?? 0) - w >= lo && clear(xs[i] ?? 0, w, LANDMARK.lairRoom, blocks) === xs[i])
+    fits.sort((p, q) => count(bits, bits[q] ?? 0) - count(bits, bits[p] ?? 0))
+    const top = fits.filter((i) => count(bits, bits[i] ?? 0) === count(bits, bits[fits[0] ?? 0] ?? 0))
+    const at = top[Math.floor(rng() * top.length)]
+    if (at !== undefined) bits[at] = b
+  }
+  return bits.map((bit, i) => ({ kind: kinds[bit] ?? 'log', bit, x: xs[i] ?? 0, w: LANDMARK.span[kinds[bit] ?? 'log'] }))
+}
+
+function count(list: readonly number[], v: number): number {
+  let n = 0
+  for (const q of list) if (q === v) n++
+  return n
+}
+
+/** Sorteo por frecuencia, sin repetir los dos últimos. */
+function choose(rng: Rng, last: number, prev: number): number {
+  let total = 0
+  for (let i = 0; i < LANDMARKS_PER_BIOME; i++) if (i !== last && i !== prev) total += LANDMARK.weights[i] ?? 0
+  let r = rng() * total
+  let pick = 0
+  for (let i = 0; i < LANDMARKS_PER_BIOME; i++) {
+    if (i === last || i === prev) continue
+    pick = i
+    r -= LANDMARK.weights[i] ?? 0
+    if (r <= 0) break
+  }
+  return pick
+}
+
+function terrainOf(biome: PlayableBiomeId, rng: Rng, blocks: readonly Block[]): IslandTerrain[] {
+  const out: IslandTerrain[] = []
+  const options = TERRAIN_KINDS[biome]
+  const step = ISLAND_LENGTH / ISLAND.terrain
+  const from = Math.floor(rng() * options.length)
+  for (let i = 0; i < ISLAND.terrain; i++) {
+    const x = clear(step * (i + 0.1 + rng() * 0.7), TERRAIN.hitW, 30, blocks)
+    // Todo lo que da la isla aparece, y lo más propio se repite.
+    out.push({ kind: options[(from + i) % options.length] ?? 'bush', x: Math.round(x) })
+  }
+  if (biome === 'coral_lagoon') return out
+  const wet = ISLAND_LENGTH / ISLAND.puddles
+  for (let i = 0; i < ISLAND.puddles; i++) out.push({ kind: 'puddle', x: Math.round(clear(wet * (i + 0.2 + rng() * 0.6), 60, 30, blocks)) })
+  return out
+}
+
+const HERD: Readonly<Record<BodySize, readonly number[]>> = { small: [-160, -92, -40, 30, 104], medium: [-176, -62, 60, 172], large: [-172, -6, 168], huge: [-130, 124] }
+
+/** Una manada mansa por región: animales de la isla que viven allí, pase o no el equipo. */
+function herdsOf(biome: PlayableBiomeId, rng: Rng): IslandHerd[] {
+  const diet = biome === 'coral_lagoon' ? 'swimmer' : 'herbivore'
+  const pool = shuffle(ALL_SPECIES.filter((s) => livesIn(s, biome) && s.diet === diet && s.rarity !== 'legendary'), rng)
+  return Array.from({ length: ISLAND.regions }, (_, n) => {
+    const s = pool[n % Math.max(1, pool.length)]
+    const x = n * ISLAND.region + ISLAND.herd + Math.round((rng() * 2 - 1) * ISLAND.vary.herd)
+    return { species: s?.id ?? 'triceratops', x, at: (HERD[s?.size ?? 'medium']).map((d) => d + Math.round((rng() * 2 - 1) * 14)) }
+  })
+}
+
+/** Semilla nueva cualquiera (0 … 2³²−1). */
+export function newSeed(rng: Rng): number {
+  return Math.floor(rng() * 4294967296) >>> 0
+}
+
+/** Lo que se escribe a mano: un número tal cual o cualquier texto (siempre el mismo mundo para el mismo texto). */
+export function seedFrom(text: string): number | null {
+  const s = text.trim().slice(0, 40)
+  if (s === '') return null
+  if (/^\d{1,10}$/.test(s)) {
+    const n = Number(s)
+    if (n <= 4294967295) return n
+  }
+  return mix(0, s.toLowerCase())
+}
+
+/** Cómo se llama en cada isla el sitio por el que se llega: por mar, buceando o bajando por la sima. */
+export function harborKey(biome: PlayableBiomeId): 'island.harbor' | 'island.mooring' | 'island.hoist' {
+  return biome === 'coral_lagoon' ? 'island.mooring' : biome === 'geothermal_rift' ? 'island.hoist' : 'island.harbor'
+}

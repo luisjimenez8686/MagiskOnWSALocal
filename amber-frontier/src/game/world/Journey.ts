@@ -18,15 +18,198 @@ export function marchSeconds(ground: number): number {
 
 /** Fracción (0–1) del camino que ha pasado a los `t` s de una marcha de `total` s. */
 export function marchAt(t: number, total: number): number {
-  const span = total - JOURNEY.lead
-  const s = t - JOURNEY.lead
-  if (s <= 0) return t >= total ? 1 : 0
-  if (s >= span) return 1
-  const r = Math.min(JOURNEY.ramp, span / 2)
+  if (t >= total) return 1
+  return eased(t - JOURNEY.lead, total - JOURNEY.lead, JOURNEY.ramp)
+}
+
+/** Parte (0–1) de `span` s que se ha andado a los `t`, cogiendo y soltando velocidad en `ramp` s. */
+function eased(t: number, span: number, ramp: number): number {
+  if (t <= 0) return 0
+  if (t >= span) return 1
+  const r = Math.min(ramp, span / 2)
   const v = 1 / (span - r)
-  if (s < r) return (v * s * s) / (2 * r)
-  if (s > span - r) return 1 - (v * (span - s) * (span - s)) / (2 * r)
-  return v * (s - r / 2)
+  if (t < r) return (v * t * t) / (2 * r)
+  if (t > span - r) return 1 - (v * (span - t) * (span - t)) / (2 * r)
+  return v * (t - r / 2)
+}
+
+/** s que se tarda en recorrer `px` a `v` px/s arrancando y frenando en `ramp` s. */
+function spanOf(px: number, v: number, ramp: number): number {
+  return px >= v * ramp ? ramp + px / v : 2 * Math.sqrt((px * ramp) / v)
+}
+
+/** Velocidad del vehículo en un tramo de `px`: en los muy largos va más ligero. */
+function drivePace(px: number): number {
+  const D = JOURNEY.drive
+  return Math.min(D.fast, D.pace + Math.max(0, px - D.from) / D.longer)
+}
+
+/** s de un tramo de `ground` px, a pie o en vehículo (para la previsión rápida). */
+export function wayTime(ground: number): number {
+  const D = JOURNEY.drive
+  if (ground <= D.from) return marchSeconds(ground)
+  return D.board + spanOf(ground, drivePace(ground), D.ramp) + D.settle
+}
+
+/**
+ * Un tramo del camino: a pie o en vehículo, hacia el este o de vuelta. A pie, el equipo echa a andar y el encuadre lo
+ * sigue. En vehículo, el todoterreno (o el submarino) se adelanta a recoger a la gente, arranca y el encuadre va detrás;
+ * al llegar se para él primero y el encuadre lo alcanza mientras bajan. Hacia el oeste es al revés: la vista va por
+ * delante para que se vea el camino. Se puede cortar a medias: frena donde esté. Objeto reutilizado.
+ */
+export class Leg {
+  on = false
+  /** Se hace en vehículo. */
+  ride = false
+  dir: 1 | -1 = 1
+  /** Camino (px), s transcurridos y s en total. */
+  ground = 0
+  t = 0
+  total = 0
+  /** Al parar, nadie se baja: enseguida se sale otra vez. */
+  through = false
+  /** s en los que arranca el vehículo y en los que se para. */
+  private board = 0
+  private halt = 0
+  /** Encuadre: s en los que echa a andar, s que tarda y lo que tarda en coger velocidad. */
+  private from = 0
+  private span = 0
+  private ramp = 1
+  /** Px que el vehículo se adelanta a por la gente, su camino y su velocidad. */
+  private pickup = 0
+  private trip = 0
+  private pace = 1
+
+  stop(): void {
+    this.on = this.ride = this.through = false
+  }
+
+  /** A pie, en `seconds` s como poco. */
+  walk(ground: number, seconds: number): void {
+    this.on = true
+    this.ride = this.through = false
+    this.dir = 1
+    this.ground = ground
+    this.t = 0
+    this.total = Math.max(seconds, marchSeconds(ground))
+    this.from = JOURNEY.lead
+    this.span = this.total - JOURNEY.lead
+    this.ramp = JOURNEY.ramp
+  }
+
+  /** En vehículo. `look` = lo que se adelanta el encuadre hacia el oeste (px); `aboard`: ya van todos dentro. */
+  drive(ground: number, dir: 1 | -1, pickup: number, look: number, aboard: boolean): void {
+    const D = JOURNEY.drive
+    this.on = this.ride = true
+    this.through = false
+    this.dir = dir
+    this.ground = ground
+    this.t = 0
+    this.pickup = aboard ? 0 : dir > 0 ? Math.min(pickup, ground * 0.5) : pickup
+    this.pace = drivePace(ground)
+    this.from = aboard ? D.settle : D.board
+    // Hacia el oeste primero se gira la vista y luego arranca el vehículo.
+    this.board = this.from + (dir > 0 ? 0 : Math.max(0, look - this.pickup) / this.pace)
+    this.trip = dir > 0 ? ground - this.pickup : ground + this.pickup
+    this.ramp = D.ramp
+    this.halt = this.board + spanOf(this.trip, this.pace, D.ramp)
+    this.span = spanOf(ground, this.pace, D.ramp)
+    this.total = Math.max(this.halt, this.from + this.span) + (aboard ? 0 : D.settle)
+  }
+
+  /** Avanza y devuelve los px que ha pasado el suelo (negativos hacia el oeste). `wait`: aún falta gente por subir. */
+  step(dt: number, wait: boolean): number {
+    const was = this.passed
+    let t = Math.min(this.total, this.t + dt)
+    if (wait && this.waiting) t = Math.min(t, this.from)
+    this.t = t
+    return this.dir * this.ground * (this.passed - was)
+  }
+
+  /** Orden nueva a medio camino: frena y se para en cuanto puede. */
+  cut(): void {
+    const v = this.ground / Math.max(0.01, this.span - Math.min(this.ramp, this.span / 2))
+    let ground = brake(this.t - this.from, this.span, this.ramp, v)
+    if (!this.ride) {
+      if (ground >= this.ground) return
+      this.ground = ground
+      this.span = ground <= 0 ? 0 : spanOf(ground, v, Math.min(this.ramp, this.span / 2))
+      this.total = this.from + this.span
+      return
+    }
+    // El vehículo y el encuadre terminan juntos: manda el que necesite más sitio.
+    const p = this.pickup
+    if (this.dir > 0) ground = brake(this.t - this.board, this.halt - this.board, this.ramp, this.pace) + p
+    if (ground >= this.ground) return
+    this.ground = ground
+    this.trip = this.dir > 0 ? ground - p : ground + p
+    this.halt = this.board + spanOf(this.trip, this.pace, this.ramp)
+    this.span = spanOf(ground, this.pace, this.ramp)
+    this.total = Math.max(this.halt, this.from + this.span)
+  }
+
+  get done(): boolean {
+    return this.t >= this.total
+  }
+
+  /** Parte (0–1) del camino que ha pasado ya bajo el encuadre, y px que faltan. */
+  get passed(): number {
+    return this.done ? 1 : eased(this.t - this.from, this.span, this.ramp)
+  }
+
+  get left(): number {
+    return this.on ? this.ground * (1 - this.passed) : 0
+  }
+
+  /** Parte (0–1) del tiempo. */
+  get u(): number {
+    return this.total > 0 ? Math.min(1, this.t / this.total) : 1
+  }
+
+  /** Px que el vehículo está por delante de su sitio de siempre en la pantalla. */
+  get shift(): number {
+    if (!this.on || !this.ride) return 0
+    const s = Math.min(1, this.t / JOURNEY.drive.pickupSeconds)
+    const jeep = this.pickup * s * s * (3 - 2 * s) + this.dir * this.trip * eased(this.t - this.board, this.halt - this.board, this.ramp)
+    return jeep - this.dir * this.ground * this.passed
+  }
+
+  /** La gente va dentro o está subiendo. */
+  get loaded(): boolean {
+    return this.on && this.ride && (this.through || this.t < this.halt)
+  }
+
+  /** Aún no ha salido: se puede cambiar de idea sin frenar. */
+  get waiting(): boolean {
+    return this.on && this.ride && this.t <= this.from
+  }
+
+  /** Ya ha arrancado: nadie más sube. */
+  get away(): boolean {
+    return this.on && this.ride && this.t > this.board
+  }
+
+  /** Las ruedas giran. */
+  get rolling(): boolean {
+    return this.on && this.ride && ((this.pickup > 0 && this.t < JOURNEY.drive.pickupSeconds) || (this.t > this.board && this.t < this.halt))
+  }
+
+  /** Hacia dónde mira el vehículo: 1 al este, −1 al oeste; entre medias, dando la vuelta. */
+  get facing(): number {
+    if (!this.on || !this.ride || this.dir > 0) return 1
+    const turn = JOURNEY.drive.settle
+    if (this.t < this.board) return Math.max(-1, Math.min(1, 1 - (2 * (this.t - this.board + turn)) / turn))
+    return this.t < this.halt || this.through ? -1 : Math.min(1, -1 + (2 * (this.t - this.halt)) / turn)
+  }
+}
+
+/** Px que recorre como poco quien frena en el instante `t` de un tramo de `span` s a `v` px/s. */
+function brake(t: number, span: number, ramp: number, v: number): number {
+  const r = Math.min(ramp, span / 2)
+  if (t <= 0) return 0
+  if (t < r) return (v * t * t) / r
+  if (t > span - r) return Infinity
+  return v * t
 }
 
 /** Camino (px) que queda después de la estación `stage` (1–6), sin contar lo que falte de la marcha en curso. */
@@ -36,7 +219,7 @@ export function trailAfter(stage: number): number {
   return px
 }
 
-/** Camino entero de una expedición (px), desde la guarida anterior hasta la siguiente. */
+/** Camino entero de una expedición (px), desde la guarida anterior hasta la siguiente: una región de la isla. */
 export const TRAIL_LENGTH = JOURNEY.explore.ground + trailAfter(0)
 
 /** Lo que espera en la estación siguiente: se ve venir de lejos y no se mueve del sitio. */
@@ -44,6 +227,8 @@ export interface AheadStation {
   on: boolean
   /** Estación a la que pertenece (1–6). */
   stage: number
+  /** De la estación en la que ya no se va a parar: se queda atrás. */
+  stale: boolean
   /** Yacimientos (o uno colosal); si no, un animal atrapado. */
   site: boolean
   boss: boolean
@@ -58,7 +243,7 @@ export interface AheadStation {
 
 export function newAhead(): AheadStation {
   return {
-    on: false, stage: 0, site: false, boss: false, x: 0, fade: 0, n: 0,
+    on: false, stage: 0, stale: false, site: false, boss: false, x: 0, fade: 0, n: 0,
     species: ['triceratops', 'triceratops', 'triceratops', 'triceratops'], elite: [false, false, false, false], affix: ['none', 'none', 'none', 'none'],
   }
 }

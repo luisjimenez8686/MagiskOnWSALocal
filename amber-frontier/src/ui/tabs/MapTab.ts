@@ -16,6 +16,7 @@ import { iconImg } from '../../render/IconArt'
 import { destBlock } from '../destBlock'
 import { forecastBlock } from '../forecastBlock'
 import { nextBlock } from '../nextBlock'
+import { worldBlock } from '../worldBlock'
 import { BIOME_ICON } from '../biomeIcons'
 import { raidLive, renderChallengesPane, waveText } from '../challengesPane'
 import { doctorPortraitUrl, portraitImg } from '../portraits'
@@ -262,6 +263,9 @@ const renderAtlasPane: TabRender = (root, { world }) => {
   card.append(head, sectorsLine, sectorBar.root, placeLine, placeList, sightLine, campLine, campFx)
   root.append(card)
 
+  const seedSec = worldBlock(world, () => selected)
+  root.append(seedSec.root)
+
   // (F4·37) Sector Inexplorado sembrado por código.
   const sct = section(t('ui.sector.title'), 'expedition')
   const sctText = el('div', 'tb-small tb-muted', t('ui.sector.text'))
@@ -307,6 +311,7 @@ const renderAtlasPane: TabRender = (root, { world }) => {
   let lastSel: BiomeId | null = null
   let lastInput = ''
   return () => {
+    seedSec.update()
     const mg = world.migration
     migration.from = mg.from
     migration.to = mg.to

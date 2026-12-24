@@ -70,13 +70,28 @@ export class FieldVehicles {
   }
 
   /** Todoterreno detrás del grupo (`x`: su punto de referencia, `GameWorld.vehicleX`); `px` = lo recorrido; `lit` = faros. */
+  drawJeepBack(ctx: CanvasRenderingContext2D, x: number, time: number, px: number, moving: boolean, level: number): void {
+    const left = Math.round(x - VEHICLE_GAP - JEEP_W)
+    const f = driverBeat(time)
+    ctx.drawImage(this.light.of(this.jeepBacks[level * 3 + f] ??= jeepBack(f, level, this.livery)), left, GROUND_Y - JEEP_H + 2 - this.jolt(px, moving))
+  }
+
   drawJeep(ctx: CanvasRenderingContext2D, x: number, time: number, px: number, moving: boolean, level: number, lit: boolean): void {
+    this.drawJeepBack(ctx, x, time, px, moving, level)
+    this.drawJeepFront(ctx, x, time, px, moving, level, lit)
+  }
+
+  /** Bote de la carrocería con las piedras del camino (px). */
+  jolt(px: number, moving: boolean): number {
+    return moving && Math.floor(px / 11) % 2 === 0 ? 1 : 0
+  }
+
+  /** Lo que queda por delante de quien viaja: chapa, parabrisas, techo y ruedas. */
+  drawJeepFront(ctx: CanvasRenderingContext2D, x: number, time: number, px: number, moving: boolean, level: number, lit: boolean): void {
     const left = Math.round(x - VEHICLE_GAP - JEEP_W)
     const top = GROUND_Y - JEEP_H + 2
-    const body = top - (moving && Math.floor(px / 11) % 2 === 0 ? 1 : 0)
-    const f = driverBeat(time)
+    const body = top - this.jolt(px, moving)
     const n = level * 2 + (lit ? 1 : 0)
-    ctx.drawImage(this.light.of(this.jeepBacks[level * 3 + f] ??= jeepBack(f, level, this.livery)), left, body)
     ctx.drawImage(this.light.of(this.jeepFronts[n] ??= jeepFront(level, lit, this.livery)), left, body)
     if (lit) {
       // Los faros encendidos no se apagan con la noche.

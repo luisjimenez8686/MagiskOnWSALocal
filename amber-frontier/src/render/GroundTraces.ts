@@ -41,10 +41,10 @@ export class GroundTraces {
   private lastDistance = -1
   private ground: TraceGround = 'none'
 
-  private reset(distance: number): void {
+  private reset(): void {
     this.born.fill(-1e9)
     this.rborn.fill(-1e9)
-    this.treads = Math.floor(distance / TREAD)
+    this.treads = -1
     this.steps.fill(-1)
   }
 
@@ -69,10 +69,10 @@ export class GroundTraces {
    */
   step(distance: number, time: number, ground: TraceGround, crew: readonly CrewMember[], wheelX: number, spots: readonly TerrainSpot[]): void {
     const moved = distance - this.lastDistance
-    if (ground !== this.ground || this.lastDistance < 0 || moved < 0 || moved > 60) {
+    if (ground !== this.ground || this.lastDistance < 0 || Math.abs(moved) > 60) {
       this.ground = ground
       this.lastDistance = distance
-      this.reset(distance)
+      this.reset()
       return
     }
     this.lastDistance = distance
@@ -92,14 +92,15 @@ export class GroundTraces {
       }
       this.splash(x, distance, time, spots)
     }
-    if (moved === 0) return
-    const tr = Math.floor(distance / TREAD)
+    if (Number.isNaN(wheelX)) return
+    // Las rodadas, por lo que avanza la rueda: el vehículo también va y viene por su cuenta.
+    const tr = Math.floor((distance + wheelX) / TREAD)
     if (tr !== this.treads) {
+      const first = this.treads === -1
       this.treads = tr
-      if (!Number.isNaN(wheelX)) {
-        if (ground !== 'none') this.print(Math.round((distance + wheelX) / TREAD) * TREAD, 7, 1, time)
-        if (tr % 3 === 0) this.splash(wheelX, distance, time, spots)
-      }
+      if (first) return
+      if (ground !== 'none') this.print(Math.round((distance + wheelX) / TREAD) * TREAD, 7, 1, time)
+      if (tr % 3 === 0) this.splash(wheelX, distance, time, spots)
     }
   }
 
@@ -113,7 +114,7 @@ export class GroundTraces {
     }
   }
 
-  draw(ctx: CanvasRenderingContext2D, distance: number, time: number, width: number, spots: readonly TerrainSpot[]): void {
+  draw(ctx: CanvasRenderingContext2D, distance: number, time: number, left: number, right: number, spots: readonly TerrainSpot[]): void {
     if (this.ground !== 'none') {
       const ink = INK[this.ground]
       // Dos pasadas (sombra y borde iluminado) para no alternar el color en cada huella.
@@ -123,9 +124,9 @@ export class GroundTraces {
           const age = time - (this.born[i] ?? -1e9)
           if (age < 0 || age > PRINT_LIFE) continue
           const x = Math.round((this.px[i] ?? 0) - distance)
-          if (x < -6 || x > width) continue
-          const left = 1 - age / PRINT_LIFE
-          ctx.globalAlpha = left > 0.75 ? 0.85 : left > 0.5 ? 0.65 : left > 0.25 ? 0.42 : 0.2
+          if (x < left - 6 || x > right) continue
+          const fresh = 1 - age / PRINT_LIFE
+          ctx.globalAlpha = fresh > 0.75 ? 0.85 : fresh > 0.5 ? 0.65 : fresh > 0.25 ? 0.42 : 0.2
           const y = GROUND_Y + (this.py[i] ?? 0)
           if (this.tyre[i] === 1) {
             if (pass === 0) {

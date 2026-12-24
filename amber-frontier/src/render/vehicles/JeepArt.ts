@@ -20,7 +20,9 @@ export const JEEP_WHEEL_R = 14
 export const JEEP_LAMP = { x: 157, y: 49 } as const
 export const JEEP_AUX = { x: 150, y: 34 } as const
 export const JEEP_RADAR = { x: 150, y: 76 } as const
-const DOOR = 40
+/** Alto de la puerta: por encima se ve a quien va sentado. */
+export const JEEP_DOOR = 40
+const DOOR = JEEP_DOOR
 
 const inArch = (x: number, y: number, r: number): boolean => JEEP_AXLES.some((a) => Math.hypot(x - a, y - JEEP_AXLE_Y) < r)
 /** Perfil superior de la chapa: caja, puertas rebajadas, salpicadero y capó. */

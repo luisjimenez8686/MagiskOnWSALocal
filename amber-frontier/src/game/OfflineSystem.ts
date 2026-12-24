@@ -6,7 +6,7 @@ import { rarityMult } from './ExpeditionSystem'
 import { ALL_SPECIES } from './speciesCatalog'
 import { SPECIALIST_IDS } from './SpecialistSystem'
 import type { PlayableBiomeId } from './world/biomes'
-import { marchSeconds } from './world/Journey'
+import { wayTime } from './world/Journey'
 
 /**
  * Simulador del ciclo de las 6 estaciones de campo, sin dibujar ni tirar dados: avanza estación a estación con los
@@ -83,7 +83,7 @@ export function forecastField(p: FieldPlan): FieldForecast {
   const dps = squadDps(p.stats) * FORECAST.ultimates
   const diff = biomeDifficulty(p.biome)
   // Marcha hasta cada estación; lo que la manada pasea ya va dentro del safari.
-  const stageSeconds = JOURNEY.march.map((px, i) => Math.max(FIELD_STATIONS.cycle[i] === 'safari' ? WAVE_VIEW.herdSeconds : 0, marchSeconds(px)))
+  const stageSeconds = JOURNEY.march.map((px, i) => Math.max(FIELD_STATIONS.cycle[i] === 'safari' ? WAVE_VIEW.herdSeconds : 0, wayTime(px)))
   let left = hours * 3600
   let health = 1
   let fails = 0

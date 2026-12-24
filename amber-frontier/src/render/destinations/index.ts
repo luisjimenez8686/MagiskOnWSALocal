@@ -19,88 +19,107 @@ import { towerParts } from './tower'
 
 type Baking = Generator<void, LiveDestination>
 
+/** Un sitio de la isla (o de una incursión) con su dibujo: el que se ve, el que le da paso y el que se está horneando. */
+interface Slot {
+  biome: PlayableBiomeId
+  explored: boolean
+  phase: DayPhase
+  key: string
+  baking: Baking | null
+  shown: LiveDestination | null
+  old: LiveDestination | null
+  /** Cuándo (s) empezó a verse el dibujo de ahora, y si llegó tarde (entonces aparece con suavidad). */
+  since: number
+  late: boolean
+}
+
+/** Dibujos guardados: las guaridas de la isla, a dos horas del día y exploradas o no. */
+const KEEP = 18
+/** Lo que tarda en pasar de un dibujo a otro del mismo sitio, y en aparecer si no estaba listo (s). */
+const SWAP = 1.2
+const APPEAR = 0.4
+/** ms por fotograma que se dedican a lo que ya debería verse. */
+const BUDGET = 7
+/** Instante en el que se congela la escena en modo ahorro. */
+const STILL_AT = 21.3
+
 /**
- * (L3·ajuste, L4·27) Destino de la expedición al borde derecho, a la escala del equipo (62 px = 1,75 m) y
- * tan largo como pida cada sitio. Los materiales salen del bioma y la luz de la fase del día; se hornea una
- * vez por combinación, un módulo por fotograma, y después solo se copian sus láminas y se mueven sus piezas
- * (hiedras, chispas, ojos en la oscuridad…).
+ * (L3·ajuste, L4·27) Las guaridas, a la escala del equipo (62 px = 1,75 m) y tan largas como pida cada sitio. Los
+ * materiales salen del bioma y la luz de la fase del día; se hornea una vez por combinación, un módulo por fotograma, y
+ * después solo se copian sus láminas y se mueven sus piezas (hiedras, chispas, ojos en la oscuridad…).
  */
 export class DestinationArt {
   private readonly cache = new Map<string, LiveDestination>()
-  // El de siempre se devuelve sin construir la clave: `get` se llama en cada frame.
-  private kind: DestinationKind | null = null
-  private biome: PlayableBiomeId | null = null
-  private explored = false
-  private phase: DayPhase = 'day'
-  private last: LiveDestination | null = null
-  private key = ''
-  private baking: Baking | null = null
-  /** El dibujo anterior del mismo sitio (otra hora, o recién explorado) y desde cuándo le da paso al nuevo. */
-  private old: LiveDestination | null = null
-  private shown: LiveDestination | null = null
-  private since = 0
-  private site = ''
+  private readonly slots = new Map<DestinationKind, Slot>()
 
-  /** Dibujo listo; mientras se hornea, el anterior del mismo sitio (cambio de hora) o ninguno. */
-  private get(kind: DestinationKind, biome: PlayableBiomeId, explored: boolean, phase: DayPhase): LiveDestination | null {
-    if (this.kind !== kind || this.biome !== biome || this.explored !== explored || this.phase !== phase) {
-      if (this.kind !== kind || this.biome !== biome) this.last = null
-      this.kind = kind
-      this.biome = biome
-      this.explored = explored
-      this.phase = phase
-      this.key = `${kind}|${biome}|${explored ? 1 : 0}|${phase}`
-      const hit = this.cache.get(this.key)
-      if (hit) this.last = hit
-      this.baking = hit ? null : destinationSteps(kind, biome, explored, phase)
-    }
-    if (this.baking) {
-      const r = this.baking.next()
-      if (r.done) {
-        this.baking = null
-        this.last = r.value
-        if (this.cache.size > 14) this.cache.clear()
-        this.cache.set(this.key, r.value)
-      }
-    }
-    return this.last
+  /** El sitio, tal como tiene que verse ahora. */
+  private want(kind: DestinationKind, biome: PlayableBiomeId, explored: boolean, phase: DayPhase): Slot {
+    let s = this.slots.get(kind)
+    if (s && s.biome === biome && s.explored === explored && s.phase === phase) return s
+    const key = `${kind}|${biome}|${explored ? 1 : 0}|${phase}`
+    if (!s) this.slots.set(kind, (s = { biome, explored, phase, key, baking: null, shown: null, old: null, since: -Infinity, late: false }))
+    // En otra isla es otro sitio: nada que ver con el que hubiera.
+    if (s.biome !== biome) s.shown = s.old = null
+    s.biome = biome
+    s.explored = explored
+    s.phase = phase
+    s.key = key
+    s.baking = this.cache.has(key) ? null : destinationSteps(kind, biome, explored, phase)
+    return s
   }
 
-  /** Hornea por adelantado (una pieza por llamada) lo que está a punto de verse. */
-  warm(kind: DestinationKind, biome: PlayableBiomeId, explored: boolean, phase: DayPhase): void {
-    this.get(kind, biome, explored, phase)
+  /** Un paso más de lo que le falte por hornear. Devuelve si aún le queda. */
+  private bake(s: Slot): boolean {
+    const r = s.baking?.next()
+    if (!r?.done) return s.baking !== null
+    s.baking = null
+    if (this.cache.size >= KEEP) for (const k of this.cache.keys()) {
+      this.cache.delete(k)
+      break
+    }
+    this.cache.set(s.key, r.value)
+    return false
+  }
+
+  /** Hornea por adelantado (una pieza por llamada) lo que está a punto de verse. Devuelve si aún le queda. */
+  warm(kind: DestinationKind, biome: PlayableBiomeId, explored: boolean, phase: DayPhase): boolean {
+    return this.bake(this.want(kind, biome, explored, phase))
   }
 
   /** `x`, `y` = esquina superior izquierda; `a` = opacidad. Con `still` (ahorro de batería) queda congelado. Devuelve si había dibujo. */
   draw(ctx: CanvasRenderingContext2D, kind: DestinationKind, biome: PlayableBiomeId, explored: boolean, phase: DayPhase, x: number, y: number, a: number, time: number, still: boolean): boolean {
-    const d = this.get(kind, biome, explored, phase)
+    const s = this.want(kind, biome, explored, phase)
+    if (s.baking) {
+      // Con otro dibujo del mismo sitio a la vista no hay prisa; si no hay ninguno, se acaba cuanto antes.
+      const until = performance.now() + (s.shown ? 0 : BUDGET)
+      while (this.bake(s) && performance.now() < until);
+    }
+    const now = this.cache.get(s.key)
+    if (now && now !== s.shown) {
+      s.old = s.shown
+      s.shown = now
+      s.since = time
+    }
+    const d = s.shown
     if (!d) {
-      this.shown = this.old = null
+      s.late = true
       return false
     }
-    if (d !== this.shown) {
-      this.old = this.site === `${kind}|${biome}` ? this.shown : null
-      this.site = `${kind}|${biome}`
-      this.shown = d
-      this.since = time
+    const u = (time - s.since) / SWAP
+    if (u >= 1 || u < 0) {
+      s.old = null
+      s.late = false
     }
-    const u = (time - this.since) / SWAP
-    if (u >= 1 || u < 0) this.old = null
     const t = still ? STILL_AT : time
     const pace = biome === 'coral_lagoon' ? 0.6 : 1
     ctx.translate(x, y)
     // El nuevo aparece sobre el anterior, que se retira después: nunca se transparenta el fondo.
-    if (this.old) drawDestinationArt(ctx, this.old, a * Math.min(1, 2 - 2 * u), t, pace)
-    drawDestinationArt(ctx, d, this.old ? a * Math.min(1, 2 * u) : a, t, pace)
+    if (s.old) drawDestinationArt(ctx, s.old, a * Math.min(1, 2 - 2 * u), t, pace)
+    drawDestinationArt(ctx, d, s.old ? a * Math.min(1, 2 * u) : s.late ? a * Math.min(1, (u * SWAP) / APPEAR) : a, t, pace)
     ctx.translate(-x, -y)
     return true
   }
 }
-
-/** Lo que tarda en pasar de un dibujo a otro del mismo sitio (s). */
-const SWAP = 1.2
-/** Instante en el que se congela la escena en modo ahorro. */
-const STILL_AT = 21.3
 
 export function drawDestinationArt(ctx: CanvasRenderingContext2D, d: LiveDestination, a: number, time: number, pace = 1): void {
   const t = time * pace

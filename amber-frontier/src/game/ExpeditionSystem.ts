@@ -1,7 +1,8 @@
 import type { CombatPulse } from './audio/MusicSystem'
 import { Crossroads } from './world/Crossroads'
-import { marchAt, marchSeconds, newAhead, trailAfter, type AheadStation } from './world/Journey'
-import { ADVANCE, ANCESTRAL, APEX_MECHANICS, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, CROSSROADS, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STANCE, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
+import { ISLAND_LENGTH, islandOf, lairsOf, mod, nearest, ringOf, seedFrom, type Island } from './world/Island'
+import { Leg, marchAt, newAhead, type AheadStation } from './world/Journey'
+import { ADVANCE, ANCESTRAL, APEX_MECHANICS, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STANCE, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
 import { affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
@@ -267,6 +268,11 @@ export interface ExpeditionState {
   momentum: number
   /** (L3·ajuste) Destino de la expedición en curso (se explora al vencer al Jefe Apex). */
   destination: DestinationKind
+  /** Semilla del mundo: de ella sale todo lo que hay en cada isla (`world/Island.ts`). */
+  seed: number
+  /** Dónde está el equipo en la isla (px desde su inicio; −1 = aún no ha llegado) y guaridas ya exploradas (un bit por región). */
+  pos: number
+  cleared: number
   /** (Extra·5) El otro destino de la encrucijada mientras se pueda elegir, y el preferido cuando salga. */
   destAlt: DestinationKind | null
   destPref: DestinationKind | null
@@ -295,13 +301,8 @@ export const DESTINATION_KINDS: readonly DestinationKind[] = ['cave', 'nest', 'o
  * Destinos de agua en islas de agua y de tierra en las de tierra: en la Laguna solo hay gruta, base submarina y
  * Muelle Hundido; el Muelle no sale en ninguna otra. Bajo tierra no hay torre ni estación.
  */
-const NOT_HERE: Readonly<Partial<Record<PlayableBiomeId, readonly DestinationKind[]>>> = {
-  coral_lagoon: ['nest', 'pit', 'tower', 'geode', 'station'],
-  geothermal_rift: ['tower', 'station', 'dock'],
-}
-const ON_LAND: readonly DestinationKind[] = ['dock']
 export function destinationAllowed(kind: DestinationKind, biome: PlayableBiomeId): boolean {
-  return !(NOT_HERE[biome] ?? ON_LAND).includes(kind)
+  return lairsOf(biome).includes(kind)
 }
 export function isDestinationKind(v: unknown): v is DestinationKind {
   return typeof v === 'string' && (DESTINATION_KINDS as readonly string[]).includes(v)
@@ -336,6 +337,8 @@ export type ExpeditionOutcome =
   /** `passed`: la pista la ha recogido el equipo al pasar (nadie la había tocado). */
   | { type: 'radar'; full: boolean; species: SpeciesId | null; passed: boolean; x: number }
   | { type: 'stage'; stage: number }
+  /** El equipo ha llegado al sitio de la isla al que se le mandó. */
+  | { type: 'arrived'; kind: TripKind; ref: number; x: number }
   | { type: 'complete'; biome: PlayableBiomeId; level: number; funds: number; xp: number }
   // ---- combate
   | { type: 'hit'; amount: number; crit: boolean; x: number; onSquad: boolean; effect: AffinityEffect }
@@ -375,7 +378,7 @@ export type ExpeditionOutcome =
   | { type: 'raidHome' }
   | { type: 'drone'; mode: DroneMode; amount: number }
 
-export function newExpeditionState(): ExpeditionState {
+export function newExpeditionState(seed = 1): ExpeditionState {
   return {
     biome: 'fern_valley',
     level: { fern_valley: 1, amber_canyon: 1, tar_marsh: 1, frost_plateau: 1, coral_lagoon: 1, ash_peaks: 1, geothermal_rift: 1, ochre_dunes: 1, primordial_canopy: 1, magnolia_vale: 1, permian_basin: 1, mirror_salt: 1 },
@@ -398,6 +401,9 @@ export function newExpeditionState(): ExpeditionState {
     formation: 'balanced',
     momentum: 0,
     destination: 'cave',
+    seed,
+    pos: -1,
+    cleared: 0,
     destAlt: null,
     destPref: null,
     riftOpen: false,
@@ -444,8 +450,32 @@ export interface DugSite {
   fade: number
 }
 const MAX_DUG = 5
-/** La guarida aún no está a la vista. */
-const LAIR_OFF = 99999
+/** Vuelta a la isla por la que se empieza a contar. */
+const LAPS = 100
+
+/** Animal del que el equipo se ha despedido: se marcha andando. */
+export interface GoneAnimal {
+  active: boolean
+  species: SpeciesId
+  elite: boolean
+  boss: boolean
+  x: number
+  /** s andando (negativo: aún no se ha dado la vuelta). */
+  t: number
+}
+
+/** Sitios de la isla a los que se puede mandar al equipo: un paraje, el embarcadero, la bocamina o un punto cualquiera. */
+export type TripKind = 'mark' | 'harbor' | 'mine' | 'ground'
+export interface Trip {
+  on: boolean
+  kind: TripKind
+  /** Cuál (el índice del paraje) y dónde se para el equipo (px del mundo). */
+  ref: number
+  x: number
+  /** s que se queda mirando, y si ya ha llegado. */
+  stay: number
+  there: boolean
+}
 /** Lo que sobresale algo clavado en el suelo hacia la izquierda de su sitio (px): con esto fuera, aún no se ve. */
 const AHEAD_EDGE = 80
 /** Por debajo de esta velocidad (px/s) la manada se da por parada. */
@@ -486,17 +516,34 @@ export class ExpeditionSystem {
   waitGap = 140
   /** La transición en curso es la entrada de una oleada nueva desde el borde (todos caminan juntos). */
   private entering = false
-  /** Marcha en curso: el equipo camina hasta la estación siguiente. */
+  /** Marcha en curso: el equipo va hasta la estación siguiente, a pie o en el vehículo (`leg`). */
   marching = false
-  /** Borde izquierdo de la guarida (fuera de la vista hasta el final del camino) y fundido de entrada en una incursión. */
-  destX = LAIR_OFF
+  readonly leg = new Leg()
+  /** Siguen en el vehículo, que se ha parado solo para cambiar de rumbo. */
+  aboard = false
+  /** Falta gente por subir al vehículo: que espere (lo pone GameWorld cuando la escena está a la vista). */
+  boarding = false
+  /**
+   * Regiones de la isla, contadas sin parar: la de las estaciones de esta expedición, la de la guarida a la que va (la
+   * misma, o la siguiente si se toma el otro camino) y la de la última guarida explorada.
+   */
+  site = 0
+  lair = 0
+  explored = -1
+  /** El equipo va adonde se le ha mandado, aunque haya que volver atrás. */
+  private ordered = false
+  /** Visita encargada a un sitio de la isla. */
+  readonly trip: Trip = { on: false, kind: 'ground', ref: -1, x: 0, stay: 0, there: false }
+  /** Opacidad de lo que es de la isla: en una incursión se funde con su escenario, y al volver, al revés. */
+  islandA = 1
+  /** Escenario de la incursión: borde izquierdo y fundido de entrada; y el de la que acaba de terminar, que se desvanece. */
+  destX = 0
   destFadeIn = 1
-  /** La que se queda atrás, clavada en su sitio: explorada o no, y su opacidad hasta perderse en la bruma. */
-  destPrevKind: DestinationKind = 'cave'
-  destPrevDone = true
+  destPrevKind: DestinationKind = 'arena'
   destPrevX = 0
   destPrevA = 0
-  private destPrevOut = 0
+  /** Sitio al que se vuelve tras una incursión. */
+  private homeDistance = 0
   /** Lo que espera en la estación siguiente, visto de lejos. */
   readonly ahead: AheadStation = newAhead()
   /** 0–1 de la exploración de la guarida (−1 = no se está explorando). */
@@ -556,6 +603,8 @@ export class ExpeditionSystem {
   private siteSlot = 0
   /** Yacimientos ya excavados que siguen a la vista hasta que se levanta el campamento (reciclados). */
   readonly dug: readonly DugSite[] = Array.from({ length: MAX_DUG }, () => ({ active: false, leaving: false, x: 0, species: 'triceratops' as SpeciesId, boss: false, serial: -1, fade: 0 }))
+  /** Animales que se marchan porque el equipo se va a otra parte (reciclados). */
+  readonly gone: readonly GoneAnimal[] = Array.from({ length: MAX_QUEUE }, () => ({ active: false, species: 'triceratops' as SpeciesId, elite: false, boss: false, x: 0, t: 0 }))
   /** Número de orden del objetivo actual (solo para seguirle la pista mientras la cola avanza; no se guarda). */
   serial = 0
   /** Distancia recorrida (px) para el parallax. */
@@ -601,6 +650,7 @@ export class ExpeditionSystem {
 
   constructor(public state: ExpeditionState, private readonly rng: Rng) {
     this.wavesToEvent = randInt(rng, WAVE_EVENTS.everyMin, WAVE_EVENTS.everyMax)
+    this.settle()
   }
 
   /** Partida cargada: se olvida lo que pasaba en la oleada anterior (los contadores empiezan de cero). */
@@ -610,10 +660,9 @@ export class ExpeditionSystem {
     this.restartWave(false)
     this.clearDug()
     this.resetRun()
-    this.forgetTrail()
     this.destPrevA = 0
-    this.sign.clear()
-    if (this.state.destAlt) this.sign.raise(this.state.destination, this.state.destAlt)
+    this.explored = -1
+    this.settle()
   }
 
   /** (L4·8/10) Nueva expedición: registro a cero. El Domo se rearma aparte (se guarda en la partida). */
@@ -658,6 +707,7 @@ export class ExpeditionSystem {
     if (!h) return this.state
     return {
       ...this.state,
+      seed: h.seed, pos: h.pos, cleared: h.cleared,
       biome: h.biome, level: h.level, stage: h.stage, eventsDone: h.eventsDone, bait: h.bait, clears: h.clears, bossFails: h.bossFails,
       momentum: h.momentum, destination: h.destination, destAlt: h.destAlt, domeUsed: h.domeUsed, report: h.report,
     }
@@ -674,7 +724,11 @@ export class ExpeditionSystem {
       ...h, biome: plan.biome, level: { ...h.level }, bait: null, clears: 0, bossFails: 0, momentum: 0,
       destination: plan.kind === 'rush' ? 'arena' : 'shaft', destAlt: null, domeUsed: false,
     }
-    this.changeScene(h.destination, plan.biome === h.biome)
+    this.homeDistance = this.distance
+    this.destPrevA = 0
+    this.halt()
+    if (plan.biome !== h.biome) this.islandA = 0
+    this.changeScene()
     this.restartWave(true)
     this.nextFoe(this.raid)
     this.freshSquad()
@@ -692,15 +746,12 @@ export class ExpeditionSystem {
     s.stage = r.kind === 'rush' || isMark(r.wave) ? COMBAT.waves : ((r.wave - 1) % RAID.endlessMark) + 1
   }
 
-  /** El destino que se ve se funde con el nuevo (en otra isla, el anterior se queda allí). */
-  private changeScene(prev: DestinationKind, sameIsle: boolean): void {
-    if (sameIsle) this.leaveLair(prev, false, DESTINATION.fadeSeconds)
-    else this.destPrevA = 0
+  /** Entra (o se va) el escenario de una incursión. */
+  private changeScene(): void {
     this.forgetTrail()
     this.destFadeIn = 0
-    this.destX = this.raid ? this.destTarget() : LAIR_OFF
+    this.destX = this.raid ? this.destTarget() : 0
     this.clearDug()
-    this.sign.clear()
     for (const c of this.clues) c.active = false
   }
 
@@ -751,8 +802,13 @@ export class ExpeditionSystem {
     this.state = this.saved
     this.raid = this.home = this.foe = null
     this.squad.healScale = 1
-    this.changeScene(prev, same)
-    if (this.state.destAlt) this.sign.raise(this.state.destination, this.state.destAlt)
+    // El escenario se desvanece donde estaba y vuelve la isla, en el sitio en el que se dejó.
+    this.destPrevKind = prev
+    this.destPrevX = this.destX
+    this.destPrevA = same ? 1 : 0
+    this.islandA = same ? 0 : 1
+    this.distance = this.homeDistance
+    this.changeScene()
     this.restartWave(false)
     this.resetRun()
     this.freshSquad()
@@ -778,13 +834,23 @@ export class ExpeditionSystem {
   }
 
   resize(width: number): void {
-    const rest = this.lairRest
     const front = this.teamFrontX
     this.fit(width)
-    // Lo que ya está clavado en el suelo conserva su distancia al equipo (o a su sitio, la guarida).
     if (this.raid) this.destX = this.destTarget()
-    else if (this.destX < LAIR_OFF) this.destX += this.lairRest - rest
-    this.ahead.x += this.teamFrontX - front
+    // El equipo sigue en el mismo sitio de la isla, y lo que está en el suelo, a la misma distancia de él.
+    const d = this.teamFrontX - front
+    if (d === 0) return
+    this.distance -= d
+    this.homeDistance -= d
+    this.ahead.x += d
+    const e = this.event
+    e.x += d
+    e.homeX += d
+    e.roamTo += d
+    for (const q of this.dug) q.x += d
+    for (const c of this.clues) c.x += d
+    for (const g of this.gone) g.x += d
+    this.tickPlaces(0)
   }
 
   private fit(width: number): void {
@@ -802,9 +868,97 @@ export class ExpeditionSystem {
     return Math.max(this.width - DESTINATION.span[this.state.destination] - DESTINATION.margin, this.teamFrontX + DESTINATION.clear)
   }
 
-  /** Dónde queda la guarida cuando el equipo llega a ella. */
+  /** Dónde queda la guarida cuando el equipo llega a ella: en pantallas anchas no se para más lejos, y se ve entera. */
   get lairRest(): number {
-    return Math.max(this.width - Math.min(DESTINATION.span[this.state.destination] + DESTINATION.margin, JOURNEY.lairView), this.teamFrontX + DESTINATION.clear)
+    const view = this.width - Math.min(DESTINATION.span[this.state.destination] + DESTINATION.margin, JOURNEY.lairView)
+    return Math.max(Math.min(view, this.teamFrontX + JOURNEY.lairReach), this.teamFrontX + DESTINATION.clear)
+  }
+
+  // ---------------------------------------------------------------- la isla
+
+  get island(): Island {
+    return islandOf(this.state.biome, this.state.seed)
+  }
+
+  /** Sitio de la isla en el que va el frente del equipo (px, contados sin parar). */
+  get pos(): number {
+    return this.distance + this.teamFrontX
+  }
+
+  /** Borde izquierdo en pantalla de la guarida de la región `n`, y si ya se ha explorado. */
+  lairX(n: number): number {
+    return this.island.lairAt(n) - this.distance
+  }
+
+  isCleared(n: number): boolean {
+    return (this.state.cleared & (1 << ringOf(n))) !== 0
+  }
+
+  /** Sitio en el que se para el equipo para la estación `stage` (1–6). */
+  placeOf(stage: number): number {
+    return stage >= COMBAT.waves ? this.island.lairAt(this.lair) - (this.lairRest - this.teamFrontX) : this.island.siteAt(this.site, stage)
+  }
+
+  /** Primera región cuya estación `stage` no se ha quedado atrás. */
+  private regionAhead(stage: number): number {
+    const at = this.pos - ISLAND.slack
+    const i = this.island
+    let n = Math.floor(at / ISLAND.region) - 1
+    while ((stage >= COMBAT.waves ? i.lairAt(n) - (this.lairRest - this.teamFrontX) : i.siteAt(n, stage)) < at) n++
+    return n
+  }
+
+  /** Coloca al equipo en su sitio de la isla y decide el camino desde ahí. */
+  private settle(): void {
+    const s = this.state
+    this.halt()
+    this.forgetTrail()
+    const landing = s.pos < 0
+    if (landing) {
+      // Recién desembarcado; una partida de antes, a unos pasos de su estación.
+      this.site = this.lair = 0
+      s.pos = s.stage <= 1 ? ISLAND.harbor.stand : mod(this.placeOf(s.stage) - ISLAND.steps, ISLAND_LENGTH)
+    }
+    // Se cuenta desde bien lejos del cero: el paisaje siempre tiene px por la izquierda.
+    this.distance = s.pos + ISLAND_LENGTH * LAPS - this.teamFrontX
+    this.site = this.lair = this.regionAhead(s.stage)
+    // Iba por el otro camino: a la guarida de la región siguiente.
+    if (!landing && s.destination !== this.island.lairKind(this.site) && s.destination === this.island.lairKind(this.site + 1)) this.lair++
+    this.openFork()
+    this.tickPlaces(0)
+  }
+
+  /** Nada en marcha: ni tramo, ni encargo. */
+  private halt(): void {
+    this.leg.stop()
+    this.trip.on = this.trip.there = this.ordered = this.aboard = false
+  }
+
+  /** Las estaciones que tocan desde donde está el equipo (tras un paseo, una bajada de nivel…). */
+  private replan(): void {
+    this.site = this.lair = this.regionAhead(this.state.stage)
+    this.openFork()
+  }
+
+  /** Cambia de mundo: otra semilla, islas nuevas. Se conserva todo lo demás. */
+  setSeed(seed: number): boolean {
+    if (this.raid || seed === this.state.seed) return false
+    this.state.seed = seed >>> 0
+    this.arrive()
+    return true
+  }
+
+  /** Desembarca: se empieza por el embarcadero. */
+  private arrive(): void {
+    this.state.pos = -1
+    this.state.cleared = 0
+    this.explored = -1
+    this.destPrevA = 0
+    this.clearDug()
+    for (const g of this.gone) g.active = false
+    for (const c of this.clues) c.active = false
+    this.restartWave(true)
+    this.settle()
   }
 
   /** ¿Está el equipo recorriendo la guarida del Hito que acaba de terminar? */
@@ -814,84 +968,244 @@ export class ExpeditionSystem {
 
   /** Camino (px) que falta para llegar a la guarida. */
   get toLair(): number {
-    if (this.raid) return 0
-    if (this.exploring) return trailAfter(0) + JOURNEY.explore.ground * (1 - this.exploreAt(this.exploreU))
-    if (this.destX < LAIR_OFF) return Math.max(0, this.destX - this.lairRest)
-    const a = this.ahead
-    if (a.on) return Math.max(0, a.x - this.aheadStop) + trailAfter(a.stage)
-    const s = this.state
-    if (this.event.fever || (!this.hasEvent && s.eventsDone === 0)) return trailAfter(s.stage - 1)
-    return this.groundAhead + trailAfter(s.stage)
-  }
-
-  /** La guarida se queda atrás, en su sitio; `seconds` = lo que tarda en perderse de vista (0 = cuando quede lejos). */
-  private leaveLair(kind: DestinationKind, done: boolean, seconds: number): void {
-    if (this.destX < this.width) {
-      this.destPrevKind = kind
-      this.destPrevX = this.destX
-      this.destPrevDone = done
-      this.destPrevA = 1
-      this.destPrevOut = seconds > 0 ? 1 / seconds : 0
-    }
-    this.destX = LAIR_OFF
+    return this.raid ? 0 : Math.max(0, this.placeOf(COMBAT.waves) - this.pos)
   }
 
   /** Camino nuevo: se olvida lo que se veía venir. */
   private forgetTrail(): void {
-    this.ahead.on = false
+    this.ahead.on = this.ahead.stale = false
     this.exploreU = -1
-    this.destX = this.raid ? this.destTarget() : LAIR_OFF
     this.herdV = this.herdLeft = 0
   }
 
-  private tickDestination(dt: number): void {
+  /** Lo que se veía venir ya no toca: se queda en su sitio hasta que se pierda de vista. */
+  private dropAhead(): void {
+    const a = this.ahead
+    if (a.on && a.x > -AHEAD_EDGE * 4 && a.x < this.width + AHEAD_EDGE) a.stale = true
+    else a.on = false
+  }
+
+  /** Lo que tiene sitio fijo en la isla, el escenario de una incursión y sus fundidos. */
+  private tickPlaces(dt: number): void {
+    const s = this.state
     if (this.raid) {
       const target = this.destTarget()
       if (this.destX > target && this.moving) this.destX = Math.max(target, this.destX - DESTINATION.approachSpeed * dt)
       else if (this.destX < target) this.destX = Math.min(target, this.destX + DESTINATION.approachSpeed * dt)
+      if (this.destFadeIn < 1) this.destFadeIn = Math.min(1, this.destFadeIn + dt / DESTINATION.fadeSeconds)
+      this.islandA = Math.max(0, this.islandA - dt / DESTINATION.fadeSeconds)
+    } else {
+      this.destPrevA = Math.max(0, this.destPrevA - dt / DESTINATION.fadeSeconds)
+      this.islandA = Math.min(1, this.islandA + dt / DESTINATION.fadeSeconds)
+      s.pos = mod(this.pos, ISLAND_LENGTH)
     }
-    if (this.destPrevA > 0) {
-      const span = DESTINATION.span[this.destPrevKind]
-      // Ya explorada, se pierde en la bruma cuando el equipo la ha dejado atrás.
-      if (this.destPrevOut === 0 && this.destPrevX + span * 0.55 < this.teamFrontX) this.destPrevOut = 1 / JOURNEY.lairFade
-      this.destPrevA = this.destPrevX + span < -AHEAD_EDGE ? 0 : Math.max(0, this.destPrevA - this.destPrevOut * dt)
-    } else if (this.destFadeIn < 1) this.destFadeIn = Math.min(1, this.destFadeIn + dt / DESTINATION.fadeSeconds)
     const mist = dt / JOURNEY.mist
+    const a = this.ahead
     if (this.siteFade < 1) this.siteFade = Math.min(1, this.siteFade + mist)
-    if (this.ahead.on && this.ahead.fade < 1) this.ahead.fade = Math.min(1, this.ahead.fade + mist)
-    // Se planta cuando ya se sabe qué hay en el camino, para no pisar ningún yacimiento.
-    if (this.sign.current || this.hasEvent || this.ahead.on) this.sign.tick(dt, this.signX)
+    if (a.on && a.fade < 1) a.fade = Math.min(1, a.fade + mist)
+    if (a.stale && (a.x < -AHEAD_EDGE * 8 || a.x > this.width + AHEAD_EDGE)) a.on = a.stale = false
+    if (this.raid) return
+    this.sign.tick(dt, this.island.signAt(this.site, FIELD_STATIONS.siteGap * this.gapScale) - this.distance)
     // (Extra·5) Pasado el cartel (o con el Jefe delante) ya no se cambia de rumbo.
-    if (this.state.destAlt && (this.isBossWave || this.sign.passed(this.teamFrontX))) this.state.destAlt = null
+    if (s.destAlt && this.forkPassed) s.destAlt = null
   }
 
-  /** (Extra·5) Elige el siguiente destino y planta el cartel con la alternativa. */
-  private newRoute(): void {
-    this.state.destination = this.rollDestination(null)
-    this.openFork()
+  private get forkPassed(): boolean {
+    return this.isBossWave || this.sign.passed(this.teamFrontX)
   }
 
+  /** (Extra·5) Los dos rumbos del cartel de la región: su guarida y la siguiente. Si aún no se ha pasado, se puede elegir. */
   private openFork(): void {
     const s = this.state
-    const alt = this.rollDestination(s.destination)
-    s.destAlt = alt === s.destination ? null : alt
-    if (s.destAlt && s.destAlt === s.destPref) {
-      s.destAlt = s.destination
-      s.destination = alt
-    }
-    if (s.destAlt) this.sign.raise(s.destination, s.destAlt)
-    else this.sign.clear()
+    const i = this.island
+    s.destination = i.lairKind(this.lair)
+    s.destAlt = i.lairKind(this.lair === this.site ? this.site + 1 : this.site)
+    this.sign.tick(0, i.signAt(this.site, FIELD_STATIONS.siteGap * this.gapScale) - this.distance)
+    this.sign.raise(s.destination, s.destAlt)
+    if (this.forkPassed) s.destAlt = null
+    else if (s.destAlt === s.destPref) this.swapDestination()
   }
 
   /** (Extra·5) Toma el otro camino de la encrucijada. */
   swapDestination(): boolean {
     const s = this.state
     const alt = s.destAlt
-    if (!alt) return false
-    // La guarida aún queda lejos: no hay nada que cambiar a la vista.
+    if (!alt || this.raid) return false
+    this.lair = this.lair === this.site ? this.site + 1 : this.site
     s.destAlt = s.destination
     s.destination = alt
     this.sign.flip(s.destination, s.destAlt)
+    return true
+  }
+
+  // ---------------------------------------------------------------- mandar al equipo a un sitio
+
+  /** ¿Se le puede mandar a algún sitio ahora? */
+  get canOrder(): boolean {
+    return this.raid === null && !this.event.fever && !this.feverPending
+  }
+
+  /** «Ir aquí»: el equipo deja lo que está haciendo, va a ver un sitio de la isla (`x`) y sigue desde allí. */
+  visit(kind: TripKind, x: number, ref = -1): boolean {
+    if (!this.canOrder) return false
+    const t = this.trip
+    this.breakOff()
+    t.on = true
+    t.there = false
+    t.kind = kind
+    t.ref = ref
+    t.x = nearest(x, this.pos)
+    t.stay = kind === 'ground' ? 0 : JOURNEY.visit
+    // Aún subían al vehículo: solo cambia el rumbo.
+    if (this.leg.on && !this.leg.through) this.setOut(t.x - this.pos, 0, false)
+    return true
+  }
+
+  /** Va a la guarida de una región (0–5): a la estación que toque de esa región, y de ahí a su guarida. */
+  goToLair(ring: number): boolean {
+    if (!this.canOrder) return false
+    const stage = this.state.stage
+    const i = this.island
+    const at = (n: number): number => (stage >= COMBAT.waves ? i.lairAt(n) : i.siteAt(n, stage))
+    let n = ring
+    while (at(n) < this.pos - ISLAND_LENGTH / 2) n += ISLAND.regions
+    while (at(n) > this.pos + ISLAND_LENGTH / 2) n -= ISLAND.regions
+    // Ya se va hacia ella, o basta con cambiar de guarida.
+    if (!this.trip.on && n === (stage >= COMBAT.waves ? this.lair : this.site)) {
+      if (this.lair !== n) {
+        this.lair = n
+        this.openFork()
+      }
+      return true
+    }
+    this.breakOff()
+    this.trip.on = this.trip.there = false
+    this.site = this.lair = n
+    this.openFork()
+    this.ordered = true
+    return true
+  }
+
+  /** Deja lo que tuviera entre manos: los animales se marchan, los yacimientos se cubren y lo que esté en marcha frena. */
+  private breakOff(): void {
+    const e = this.event
+    if (this.hasEvent) {
+      if (e.site) {
+        this.leaveDug(e)
+        for (let k = 1; k <= this.waitingCount; k++) this.coverDug(this.waitingX(k), this.queue[this.state.eventsDone + k] ?? e.species)
+      } else {
+        this.leave(e.species, e.elite, e.boss, e.x)
+        for (let k = 1; k <= this.waitingCount; k++) this.leave(this.queue[this.state.eventsDone + k] ?? e.species, this.queueElite[this.state.eventsDone + k] ?? false, false, this.waitingX(k))
+        if (this.twinStanding) this.leave(this.queue[1] ?? e.species, false, true, this.twinX())
+      }
+    }
+    if (this.leg.on && !this.leg.waiting) {
+      this.leg.cut()
+      this.leg.through = true
+    }
+    this.dropAhead()
+    this.herdLeft = 0
+    this.restartWave(false)
+  }
+
+  /** Un animal que ya no se va a documentar (o a tratar) se marcha andando por donde vino. */
+  private leave(species: SpeciesId, elite: boolean, boss: boolean, x: number): void {
+    if (x > this.width + 120) return
+    for (const g of this.gone) {
+      if (g.active) continue
+      g.active = true
+      g.species = species
+      g.elite = elite
+      g.boss = boss
+      g.x = x
+      g.t = -this.rng() * 1.2
+      return
+    }
+  }
+
+  private tickGone(dt: number): void {
+    for (const g of this.gone) {
+      if (!g.active) continue
+      g.t += dt
+      if (g.t > 0) g.x += JOURNEY.leave * Math.min(1, g.t) * dt
+      if (g.x > this.width + 160 || g.x < -260) g.active = false
+    }
+  }
+
+  /** Un tick del paseo encargado. */
+  private tour(dt: number): void {
+    const t = this.trip
+    const leg = this.leg
+    this.moving = false
+    if (leg.on) {
+      this.walking = true
+      this.advance(leg.step(dt, this.boarding))
+      if (!leg.done) return
+      const again = leg.through
+      this.aboard = again && leg.ride
+      leg.stop()
+      if (!t.on) {
+        if (!this.ordered) this.replan()
+        return
+      }
+      if (!again) return this.reach()
+    }
+    if (t.there) {
+      this.walking = false
+      t.stay -= dt
+      if (t.stay > 0) return
+      t.on = false
+      this.replan()
+      return
+    }
+    const way = t.x - this.pos
+    if (Math.abs(way) < 6) return this.reach()
+    this.setOut(way, 0, false)
+  }
+
+  private reach(): void {
+    const t = this.trip
+    t.there = true
+    this.aboard = false
+    this.out.push({ type: 'arrived', kind: t.kind, ref: t.ref, x: t.x })
+  }
+
+  /** Alarga (o acorta) la visita en curso: GameWorld la usa mientras el equipo está bajo tierra. */
+  hold(seconds: number): void {
+    if (this.trip.on && this.trip.there) this.trip.stay = seconds
+  }
+
+  /** Echa a andar `way` px: a pie si es un paseo hacia delante; si no, en el vehículo. */
+  private setOut(way: number, seconds: number, rush: boolean): void {
+    const D = JOURNEY.drive
+    const leg = this.leg
+    const px = Math.abs(way)
+    const aboard = this.aboard
+    this.aboard = false
+    if (!aboard && way >= 0 && (px <= D.from || rush)) return leg.walk(px, seconds)
+    // Aún están subiendo: se cambia de rumbo sin volver a empezar.
+    const t = leg.waiting ? leg.t : 0
+    leg.drive(px, way < 0 ? -1 : 1, this.pickup, this.lookBack, aboard)
+    leg.t = t
+  }
+
+  /** Lo que se adelanta el vehículo a por la gente y, hacia el oeste, la vista (px). Los afina GameWorld, que sabe dónde está cada uno. */
+  pickup: number = JOURNEY.drive.pickup
+  lookBack: number = JOURNEY.drive.pickup
+
+  /** Se cancela el paseo: el equipo se para donde esté y sigue con la expedición desde allí. */
+  cancelVisit(): boolean {
+    const t = this.trip
+    if (!t.on) return false
+    t.on = t.there = false
+    const leg = this.leg
+    if (leg.on && !leg.waiting) {
+      leg.cut()
+      leg.through = true
+    } else {
+      leg.stop()
+      this.replan()
+    }
     return true
   }
 
@@ -907,30 +1221,13 @@ export class ExpeditionSystem {
     }
   }
 
-  /** Un destino al azar entre los que caben en la isla, sin repetir `skip`. */
-  private rollDestination(skip: DestinationKind | null): DestinationKind {
-    const b = this.state.biome
-    const w = DESTINATION.weights
-    let total = 0
-    for (const k of DESTINATION_KINDS) if (k !== skip && destinationAllowed(k, b)) total += w[k]
-    let r = this.rng() * total
-    for (const k of DESTINATION_KINDS) if (k !== skip && destinationAllowed(k, b) && (r -= w[k]) < 0) return k
-    return 'cave'
-  }
-
-  /** Cambia de bioma (reinicia la expedición en curso, sin perder nada guardado). */
+  /** Cambia de bioma (reinicia la expedición en curso, sin perder nada guardado). Se llega por mar: al embarcadero. */
   setBiome(biome: PlayableBiomeId, stars = 0): boolean {
     if (this.raid || !isPlayableBiome(biome) || !isBiomeUnlocked(this.state, biome, stars) || biome === this.state.biome) return false
     this.state.biome = biome
     this.state.clears = 0
     this.state.revealed = null
-    // (L4·27) El destino tiene que existir en la isla nueva, y el explorado se queda en la anterior.
-    this.destPrevA = 0
-    this.destX = LAIR_OFF
-    if (!destinationAllowed(this.state.destination, biome)) this.state.destination = this.rollDestination(null)
-    this.openFork()
-    for (const c of this.clues) c.active = false
-    this.restartWave(true)
+    this.arrive()
     return true
   }
 
@@ -1106,7 +1403,8 @@ export class ExpeditionSystem {
     this.powers = p
     const sq = this.squad
     sq.tickBuffs(dt)
-    this.tickDestination(dt)
+    this.tickPlaces(dt)
+    this.tickGone(dt)
     const raid = this.raid
     if (raid) {
       if (raid.outro > 0) {
@@ -1127,6 +1425,10 @@ export class ExpeditionSystem {
       }
       return this.out
     }
+    if (this.trip.on || (this.leg.on && this.leg.through)) {
+      this.tour(dt)
+      return this.out
+    }
     if (this.exploreU >= 0) {
       this.explore(dt)
       return this.out
@@ -1145,11 +1447,21 @@ export class ExpeditionSystem {
     if (!e.active) {
       // El equipo camina y el suelo pasa bajo sus pies; el resto del acercamiento lo anda el animal por su cuenta.
       this.walking = true
-      const from = this.approachU
-      const u = (this.approachU = Math.min(1, from + (dt * (1 + this.speedBonus)) / this.approachTime))
-      const left = 1 - this.groundAt(u)
-      this.travel(this.ground * (1 - this.groundAt(from) - left))
-      e.x = u >= 1 ? stopX : stopX + this.ground * left + (this.approach - this.ground) * (1 - this.strideAt(u))
+      const leg = this.leg
+      let u: number
+      if (this.marching) {
+        this.advance(leg.step(dt * (1 + this.speedBonus), this.boarding))
+        u = leg.done ? 1 : leg.u
+        e.x = u >= 1 ? stopX : stopX + leg.dir * leg.left + (this.approach - this.ground) * (1 - this.strideAt(u))
+        this.approachU = u
+        if (u >= 1) leg.stop()
+      } else {
+        const from = this.approachU
+        u = this.approachU = Math.min(1, from + (dt * (1 + this.speedBonus)) / this.approachTime)
+        const left = 1 - glide(u)
+        this.travel(this.ground * (1 - glide(from) - left))
+        e.x = u >= 1 ? stopX : stopX + this.ground * left + (this.approach - this.ground) * (1 - glide(u))
+      }
       if (!this.marching || this.ground < DUG_CLEAR) for (const d of this.dug) if (d.active && d.leaving && (d.fade -= dt / FIELD_STATIONS.dugFade) <= 0) d.active = false
       if (u >= 1) {
         e.active = true
@@ -1166,17 +1478,18 @@ export class ExpeditionSystem {
     return this.out
   }
 
-  /** El equipo avanza `step` px: todo lo que está en el suelo pasa a la vez. */
+  /** El equipo avanza `step` px (o vuelve atrás): todo lo que está en el suelo pasa a la vez. */
   private travel(step: number): void {
-    if (step <= 0) return
+    if (step === 0) return
     this.moving = true
     this.distance += step
     this.scrollWorld(step)
   }
 
-  /** Parte (0–1) del suelo de la transición en curso que ya ha pasado en el instante `u`. */
-  private groundAt(u: number): number {
-    return this.marching ? marchAt(u * this.approachTime, this.approachTime) : glide(u)
+  /** Avanza un tramo del camino. En el vehículo hay movimiento aunque el encuadre espere. */
+  private advance(step: number): void {
+    this.travel(step)
+    if (this.leg.rolling) this.moving = true
   }
 
   /** Parte (0–1) de lo que el animal anda por su cuenta; el del Hito Apex sale tarde de su guarida. */
@@ -1277,9 +1590,10 @@ export class ExpeditionSystem {
 
   private restartWave(fromStart: boolean): void {
     if (fromStart) {
-      // Otra vez desde el principio: si la guarida estaba a la vista, se queda atrás sin explorar.
-      if (!this.raid) this.leaveLair(this.state.destination, false, JOURNEY.lairFade)
-      this.forgetTrail()
+      // Otra vez desde el principio: la guarida se queda atrás sin explorar.
+      this.dropAhead()
+      this.exploreU = -1
+      this.herdV = this.herdLeft = 0
       this.state.stage = 1
       this.state.domeUsed = false
       this.resetRun()
@@ -1292,6 +1606,8 @@ export class ExpeditionSystem {
     this.event.fever = false
     this.hasEvent = false
     this.walking = true
+    if (!this.leg.through && !this.leg.waiting) this.leg.stop()
+    if (fromStart && !this.raid) this.replan()
   }
 
   /** Olvida lo propio de una oleada: evento, cría, heridas en espera y objetivo marcado. */
@@ -1308,16 +1624,30 @@ export class ExpeditionSystem {
   restart(stage = 1): void {
     this.restartWave(true)
     this.state.stage = Math.min(COMBAT.waves, Math.max(1, stage))
+    if (this.raid || stage <= 1) return
+    // Empezar por una estación más allá (tomas del tráiler y pruebas): el equipo ya está a unos pasos de ella.
+    this.state.pos = -1
+    this.settle()
   }
 
   /** Px de suelo que faltan para que acabe la transición en curso. */
   get groundAhead(): number {
     if (this.exploring) return JOURNEY.explore.ground * (1 - this.exploreAt(this.exploreU))
-    return this.hasEvent && !this.event.active && !this.event.fever ? this.ground * (1 - this.groundAt(this.approachU)) : 0
+    if (this.leg.on) return this.leg.dir > 0 ? this.leg.left : 0
+    return this.hasEvent && !this.event.active && !this.event.fever ? this.ground * (1 - glide(this.approachU)) : 0
+  }
+
+  /** Yacimiento en el que no se va a trabajar: se cubre otra vez. */
+  private coverDug(x: number, species: SpeciesId): void {
+    this.keepDug(x, species, false)
   }
 
   /** Lo excavado se queda a la vista en su sitio. */
   private leaveDug(e: TrailEvent): void {
+    this.keepDug(e.x, e.species, e.boss)
+  }
+
+  private keepDug(x: number, species: SpeciesId, boss: boolean): void {
     let slot = this.dug[0]
     for (const d of this.dug) {
       if (!d.active) {
@@ -1329,9 +1659,9 @@ export class ExpeditionSystem {
     if (!slot) return
     slot.active = true
     slot.leaving = false
-    slot.x = e.x
-    slot.species = e.species
-    slot.boss = e.boss
+    slot.x = x
+    slot.species = species
+    slot.boss = boss
     slot.serial = this.serial
     slot.fade = 1
   }
@@ -1342,11 +1672,13 @@ export class ExpeditionSystem {
 
   /** Todo lo que está clavado en el suelo se desplaza a la vez; cada cierto camino aparece una pista. */
   private scrollWorld(step: number): void {
-    this.sign.scroll(step)
     this.ahead.x -= step
-    if (this.destPrevA > 0) this.destPrevX -= step
-    if (!this.raid && this.destX < LAIR_OFF) this.destX -= step
-    for (const d of this.dug) if (d.active && (d.x -= step) < -AHEAD_EDGE * 2) d.active = false
+    for (const g of this.gone) g.x -= step
+    for (const d of this.dug) {
+      if (!d.active) continue
+      d.x -= step
+      if (d.x < -AHEAD_EDGE * 2 || d.x > this.width + AHEAD_EDGE * 2) d.active = false
+    }
     for (const c of this.clues) {
       if (!c.active) continue
       c.x -= step
@@ -1355,7 +1687,7 @@ export class ExpeditionSystem {
       c.active = false
       this.radarUp(CLUES.radarPassed, true, c.x)
     }
-    this.nextClue -= step
+    this.nextClue -= Math.max(0, step)
     if (this.nextClue > 0) return
     this.nextClue = randRange(this.rng, CLUES.gapMin, CLUES.gapMax)
     for (const c of this.clues) {
@@ -1385,7 +1717,7 @@ export class ExpeditionSystem {
     const st = this.station
     const rescue = st === 'rescue'
     const a = this.ahead
-    if (a.on && a.stage === this.state.stage) {
+    if (a.on && !a.stale && a.stage === this.state.stage) {
       // Es lo que se veía venir de lejos.
       this.queueLen = a.n
       for (let i = 0; i < a.n; i++) {
@@ -1443,33 +1775,17 @@ export class ExpeditionSystem {
     return this.teamFrontX + STOP_GAP[SPECIES[a.species[0] ?? 'triceratops'].size] * 1.1
   }
 
-  /** Dónde se planta el cartel: más allá del borde y, si allí hay yacimientos, en el hueco entre dos. */
-  private get signX(): number {
-    const a = this.ahead
-    const e = this.event
-    let x = this.width + CROSSROADS.offscreen
-    if (this.hasEvent && e.site && !e.boss) x = this.beside(x, e.x, this.waitingCount + 1)
-    if (a.on && a.site && !a.boss) x = this.beside(x, a.x, a.n)
-    return x
-  }
-
-  /** `x`, o el primer hueco a su derecha si cae sobre uno de los `n` yacimientos que empiezan en `first`. */
-  private beside(x: number, first: number, n: number): number {
-    const gap = FIELD_STATIONS.siteGap * this.gapScale
-    const k = Math.ceil((x - first) / gap - 0.5)
-    return k < 0 || k >= n ? x : first + (k + 0.5) * gap
-  }
-
-  /** Clava en el suelo lo que hay en la estación `stage`, a `far` px de camino. */
-  private foresee(stage: number, far: number): void {
+  /** Lo que hay en la estación `stage`, que ya está en su sitio de la isla. */
+  private foresee(stage: number): void {
     const a = this.ahead
     a.on = true
+    a.stale = false
     a.stage = stage
     a.boss = stage >= COMBAT.waves
     a.site = a.boss || stationOfStage(stage) === 'excavation'
     this.rollAhead()
-    a.x = this.aheadStop + far
-    a.fade = a.x > this.width + AHEAD_EDGE ? 1 : 0
+    a.x = this.aheadStop + this.placeOf(stage) - this.pos
+    a.fade = a.x > this.width + AHEAD_EDGE || a.x < -AHEAD_EDGE * 8 ? 1 : 0
   }
 
   private rollAhead(): void {
@@ -1681,7 +1997,9 @@ export class ExpeditionSystem {
   /** Persecución: el equipo corre detrás, el portador huye y suelta botín con cada décimo de vida. */
   private chase(e: TrailEvent, dt: number): void {
     this.walking = true
-    this.travel(FEVER.runSpeed * dt)
+    // Se persigue hasta la primera estación, que ya está ahí.
+    const room = Math.max(0, this.placeOf(1) - JOURNEY.herd.ground / 2 - this.pos)
+    this.travel(Math.min(FEVER.runSpeed, Math.sqrt(JOURNEY.pace * room)) * dt)
     fadeFlash(e, dt)
     if (e.subdue >= 0) {
       e.subdue -= dt
@@ -1761,9 +2079,9 @@ export class ExpeditionSystem {
     const e = this.event
     const slot = this.slotX(k)
     if (e.active) return slot
-    const rem = Math.max(0, e.x - this.stopXOf(e))
+    const rem = e.x - this.stopXOf(e)
     if (this.entering || e.site) return slot + rem
-    return slot + this.waitGap * Math.min(1, rem / Math.max(1, this.approach))
+    return slot + this.waitGap * Math.max(0, Math.min(1, rem / Math.max(1, this.approach)))
   }
 
   /** (L4·4) Altura extra (px) de la Emboscada Aérea mientras cae en picado. */
@@ -1904,33 +2222,32 @@ export class ExpeditionSystem {
   private march(e: TrailEvent, stopX: number): void {
     const stage = this.state.stage
     const a = this.ahead
-    const path = JOURNEY.march
-    const own = a.on && a.stage === stage
-    const herd = JOURNEY.roams[stage - 1] ? JOURNEY.herd.ground : 0
+    const place = this.placeOf(stage)
+    const own = a.on && !a.stale && a.stage === stage
     const planted = e.site || e.station === 'rescue'
-    let ground = path[stage - 1] ?? 0
-    if (e.boss) {
-      if (this.destX >= LAIR_OFF) this.destX = this.lairRest + ground
-      // Al repetir el Hito ya están delante de la guarida.
-      ground = Math.max(0, this.destX - this.lairRest)
-    } else if (own) ground = Math.max(0, a.x - stopX)
-    else if (a.on) ground = Math.max(0, Math.min(ground, a.x - this.aheadStop - (path[stage] ?? 0) - herd))
-    this.siteFade = own ? a.fade : !planted || stopX + ground > this.width + AHEAD_EDGE ? 1 : 0
+    let way = own ? a.x - stopX : place - this.pos
+    // Solo se vuelve atrás si se ha mandado: al repetir una estación se sigue donde se esté.
+    if (!this.ordered) way = Math.max(0, way)
+    this.ordered = false
+    const at = stopX + way
+    this.siteFade = own ? a.fade : !planted || at > this.width + AHEAD_EDGE || at < -AHEAD_EDGE * 8 ? 1 : 0
     if (own) a.on = false
     // Lo de la estación siguiente ya está ahí, más lejos.
-    if (stage === COMBAT.waves - 1) this.destX = this.lairRest + ground + (path[stage] ?? 0)
-    if (stage < COMBAT.waves && !a.on && this.anchored(stage + 1)) this.foresee(stage + 1, ground + herd + (path[stage] ?? 0))
-    this.herdLeft = a.on ? Math.max(0, Math.min(herd, a.x - this.aheadStop - ground - (path[stage] ?? 0))) : 0
+    if (stage < COMBAT.waves && (!a.on || a.stale) && this.anchored(stage + 1)) this.foresee(stage + 1)
+    this.herdLeft = JOURNEY.roams[stage - 1] ? Math.max(0, Math.min(JOURNEY.herd.ground, this.placeOf(stage + 1) - this.pos - way - JOURNEY.herd.ground / 2)) : 0
     this.herdOn = false
     this.herdT = 1
     const rush = this.waveEvent === 'stampede'
-    if (rush) ground = Math.min(ground, JOURNEY.herd.stampede)
-    e.x = planted ? stopX + ground : Math.max(this.width + 30, stopX + ground + QUEUE_GAP)
-    this.approach = e.x - stopX
+    if (rush && way > 0) way = Math.min(way, JOURNEY.herd.stampede)
+    // Lo que el animal anda por su cuenta: entra desde el borde o viene de un poco más allá.
+    const ownWalk = planted ? 0 : way < 0 ? QUEUE_GAP : Math.max(this.width + 30 - stopX - way, QUEUE_GAP)
+    e.x = stopX + way + ownWalk
+    this.ground = Math.abs(way)
+    this.approach = this.ground + ownWalk
     this.approachU = 0
-    this.ground = ground
     // Sin camino por delante (se repite la estación) solo se espera a que llegue el animal o a que se despeje el sitio.
-    this.approachTime = rush ? WAVE_VIEW.herdSeconds * WAVE_EVENTS.stampede.time : Math.max(planted ? JOURNEY.mist : WAVE_VIEW.herdSeconds, marchSeconds(ground))
+    this.setOut(way, rush ? WAVE_VIEW.herdSeconds * WAVE_EVENTS.stampede.time : planted ? JOURNEY.mist : WAVE_VIEW.herdSeconds, rush)
+    this.approachTime = this.leg.total
   }
 
   /** Cuántos yacimientos, además del primero, caben a lo ancho sin mover la cámara. */
@@ -2566,10 +2883,13 @@ export class ExpeditionSystem {
       supply: kind === 'outpost',
       egg: kind === 'nest' && this.rng() < DESTINATION.nestEggChance ? this.rollSpecies() : null,
     })
-    this.leaveLair(kind, true, 0)
-    this.newRoute()
+    // Las de hace dos regiones vuelven a estar como si nadie hubiera pasado.
+    s.cleared = (s.cleared & (1 << ringOf(this.lair - 1))) | (1 << ringOf(this.lair))
+    this.explored = this.lair
+    this.site = this.lair = this.lair + 1
+    this.openFork()
     this.exploreU = 0
-    if (!this.feverPending) this.foresee(1, JOURNEY.explore.ground + (JOURNEY.march[0] ?? 0))
+    this.foresee(1)
     this.out.push({
       type: 'complete',
       biome: s.biome,
@@ -2739,9 +3059,13 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.cluesFound = posInt(o['cluesFound'], 0, 0, 1e9)
   if (!isBiomeUnlocked(base, base.biome, 5)) base.biome = 'fern_valley'
   if (!destinationAllowed(base.destination, base.biome)) base.destination = 'cave'
-  // (Extra·5) Encrucijada abierta y destino preferido (opcionales).
-  const alt = o['destAlt']
-  if (isDestinationKind(alt) && alt !== base.destination && destinationAllowed(alt, base.biome)) base.destAlt = alt
+  // Mundo por semilla: una partida anterior recibe la suya, siempre la misma, y empieza junto a su estación.
+  const seed = o['seed']
+  base.seed = typeof seed === 'number' && Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff ? seed : (seedFrom(`${JSON.stringify(o['completed'] ?? '')}${base.rescues}${base.cluesFound}`) ?? 1)
+  const pos = o['pos']
+  base.pos = typeof pos === 'number' && pos >= 0 && pos < ISLAND_LENGTH ? pos : -1
+  base.cleared = posInt(o['cleared'], 0, 0, (1 << ISLAND.regions) - 1)
+  // (Extra·5) Destino preferido (opcional); la encrucijada sale de la isla.
   if (isDestinationKind(o['destPref'])) base.destPref = o['destPref']
   return base
 }

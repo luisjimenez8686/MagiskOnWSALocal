@@ -37,26 +37,26 @@ export class SignArt {
   private halo: HTMLCanvasElement | null = null
 
   /** `open` = todavía se puede elegir: la tabla libre se mece para llamar la atención. */
-  draw(ctx: CanvasRenderingContext2D, s: Crossroads, biome: PlayableBiomeId, phase: DayPhase, light: SceneLight, time: number, open: boolean, still: boolean): void {
+  draw(ctx: CanvasRenderingContext2D, s: Crossroads, biome: PlayableBiomeId, phase: DayPhase, light: SceneLight, time: number, open: boolean, still: boolean, alpha: number): void {
     if (this.biome !== biome || !this.stand) {
       this.biome = biome
       this.stand = standArt(biome)
     }
     const x = Math.round(s.x)
     const top = GROUND_Y - H + 2
-    ctx.globalAlpha = s.alpha
+    ctx.globalAlpha = alpha
     ctx.drawImage(light.of(this.stand), x - CX, top)
     // Media vuelta: se estrechan, cambian de contenido y se abren otra vez.
     const c = Math.abs(Math.cos(Math.PI * s.turn))
     const old = s.turn > 0.5
     const sway = open && !still && s.turn <= 0 ? Math.round(Math.sin(time * 1.8) * 1.2) : 0
     // De noche las alumbra el farol: más la de arriba, que la tiene al lado.
-    const lamp = phase === 'night' ? s.alpha : 0
+    const lamp = phase === 'night' ? alpha : 0
     this.board(ctx, light, old ? s.main : s.other, false, x, GROUND_Y + 2 - CROSSROADS.otherY - BH, c, sway, lamp * 0.35)
     this.board(ctx, light, old ? s.other : s.main, true, x, GROUND_Y + 2 - CROSSROADS.mainY - BH, c, 0, lamp * 0.55)
     if (phase === 'night' || phase === 'dusk') {
       this.halo ??= haloArt()
-      ctx.globalAlpha = s.alpha * (phase === 'night' ? 0.62 : 0.34) * (still ? 1 : 0.93 + Math.sin(time * 7.3) * 0.04 + Math.sin(time * 3.1) * 0.03)
+      ctx.globalAlpha = alpha * (phase === 'night' ? 0.62 : 0.34) * (still ? 1 : 0.93 + Math.sin(time * 7.3) * 0.04 + Math.sin(time * 3.1) * 0.03)
       ctx.drawImage(this.halo, x - CX + LAMP_X - HALO, top + LAMP_Y + 6 - HALO)
     }
     ctx.globalAlpha = 1

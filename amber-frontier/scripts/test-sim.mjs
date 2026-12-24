@@ -67,7 +67,7 @@ const MODULES = [
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/OfflineSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse', 'src/game/world/Journey', 'src/game/world/Landmarks',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
-  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads',
+  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/IslandView',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame',
 ]
@@ -1157,7 +1157,7 @@ if (section('Islas exteriores: 5 biomas, 5 destinos, climas, terrenos, noches y 
         x.destPrevA = 1
         w.setBiome(b)
         if (x.biome !== b || x.destPrevA > 0 || !m.destinationAllowed(x.state.destination, b)) wrong.push(b)
-        for (let i = 0; i < 200; i++) if (!m.destinationAllowed(x.rollDestination(), b)) wrong.push(b)
+        for (let n = 0; n < 6; n++) if (!m.destinationAllowed(x.island.lairKind(n), b)) wrong.push(b)
       }
       check('el Muelle Hundido nunca aparece en tierra', wrong.length === 0, [...new Set(wrong)].join())
       const old = JSON.parse(saveText(w))
@@ -2155,11 +2155,13 @@ if (section('Encrucijada')) {
   // Ninguna isla ofrece un destino que no le toca (agua con agua, tierra con tierra) ni el mismo dos veces.
   let bad = ''
   const seen = new Set()
-  for (const b of PLAYABLE_BIOMES) {
-    const x = new ExpeditionSystem({ ...m.newExpeditionState(), biome: b }, rngOf(7))
+  for (const b of PLAYABLE_BIOMES) for (let seed = 1; seed <= 20; seed++) {
+    const x = new ExpeditionSystem({ ...m.newExpeditionState(seed), biome: b }, rngOf(7))
     x.resize(1280)
-    for (let i = 0; i < 200; i++) {
-      x.newRoute()
+    for (let n = 0; n < 6; n++) {
+      x.site = x.lair = 100 * 6 + n
+      x.distance = x.island.siteAt(x.site, 1) - 900
+      x.openFork()
       const { destination: d, destAlt: a } = x.state
       seen.add(d).add(a)
       if (!a || a === d || !destinationAllowed(d, b) || !destinationAllowed(a, b)) bad ||= `${b}: ${d} / ${a}`
@@ -2167,37 +2169,46 @@ if (section('Encrucijada')) {
   }
   check('dos destinos distintos y propios de cada isla', bad === '' && DESTINATION_KINDS.every((k) => seen.has(k)), bad)
 
-  const x = new ExpeditionSystem({ ...m.newExpeditionState(), biome: 'fern_valley' }, rngOf(3))
+  const x = new ExpeditionSystem({ ...m.newExpeditionState(5), biome: 'fern_valley' }, rngOf(3))
   x.resize(1280)
-  x.newRoute()
-  x.tickDestination(0.1)
-  check('el cartel espera a saber qué hay en el camino', !x.sign.current)
-  x.foresee(1, 780)
-  for (let i = 0; i < 20; i++) x.tickDestination(0.1)
+  x.reload()
   const { destination: d, destAlt: a } = x.state
-  check('el cartel se planta en el camino, por delante de lo que se ve', x.sign.current && x.sign.alpha === 1 && x.sign.x >= 1280 + CROSSROADS.offscreen && x.sign.x < 1280 + 220, `${x.sign.x}`)
-  check('se toma el otro camino', x.swapDestination() && x.state.destination === a && x.state.destAlt === d && x.sign.main === a && x.sign.other === d)
-  check('y se puede volver al primero', x.swapDestination() && x.state.destination === d && x.state.destAlt === a)
-  x.sign.scroll(x.sign.x - x.teamFrontX - CROSSROADS.reach + 1)
-  x.tickDestination(0.1)
-  check('pasado el cartel ya no se elige', x.state.destAlt === null && !x.swapDestination() && x.state.destination === d && x.sign.up)
-  x.sign.scroll(1280)
-  x.tickDestination(0.1)
-  check('el cartel queda atrás y desaparece', !x.sign.up)
-  x.newRoute()
+  const post = () => x.island.signAt(x.site, m.FIELD_STATIONS.siteGap * x.gapScale)
+  check('el cartel está plantado en su sitio de la isla', Math.abs(x.sign.x - (post() - x.distance)) < 1e-6 && x.sign.x > x.teamFrontX, `${x.sign.x}`)
+  check('señala la guarida de la región y la siguiente', d === x.island.lairKind(x.site) && a === x.island.lairKind(x.site + 1))
+  const far = x.toLair
+  check('se toma el otro camino: una región más allá', x.swapDestination() && x.state.destination === a && x.state.destAlt === d && x.sign.main === a && x.sign.other === d && x.lair === x.site + 1 && x.toLair > far + 4000)
+  check('y se puede volver al primero', x.swapDestination() && x.state.destination === d && x.state.destAlt === a && x.toLair === far)
+  x.distance = post() - x.teamFrontX - CROSSROADS.reach + 1
+  x.tickPlaces(0.1)
+  check('pasado el cartel ya no se elige', x.state.destAlt === null && !x.swapDestination() && x.state.destination === d)
+  const kept = x.sign.x
+  x.distance += 300
+  x.tickPlaces(0.1)
+  check('el cartel se queda atrás, en su sitio', Math.abs(x.sign.x - (kept - 300)) < 1e-6)
+  x.distance -= 2000
+  x.openFork()
+  check('antes del cartel se vuelve a elegir', x.state.destAlt !== null)
   x.state.stage = COMBAT.waves
-  x.tickDestination(0.1)
+  x.tickPlaces(0.1)
   check('con el Jefe delante tampoco', x.state.destAlt === null)
 
   // Preferencia.
-  x.state.stage = 1
-  x.state.destPref = 'geode'
   let offered = 0
-  let kept = 0
-  for (let i = 0; i < 400; i++) { x.newRoute(); if (x.state.destination === 'geode' || x.state.destAlt === 'geode') { offered++; if (x.state.destination === 'geode') kept++ } }
-  check('el preferido se elige siempre que sale', offered > 40 && kept === offered, `${kept}/${offered}`)
+  let taken = 0
+  for (let seed = 1; seed <= 60; seed++) {
+    const y = new ExpeditionSystem({ ...m.newExpeditionState(seed), destPref: 'geode' }, rngOf(3))
+    y.resize(1280)
+    for (let n = 0; n < 6; n++) {
+      y.site = y.lair = 600 + n
+      y.distance = y.island.siteAt(y.site, 1) - 900
+      y.openFork()
+      if (y.state.destination === 'geode' || y.state.destAlt === 'geode') { offered++; if (y.state.destination === 'geode') taken++ }
+    }
+  }
+  check('el preferido se elige siempre que sale', offered > 40 && taken === offered, `${taken}/${offered}`)
 
-  // Partida real: la encrucijada llega tras la primera expedición, se cierra y se cobra el destino elegido.
+  // Partida real: la encrucijada llega en cada región, se cierra y se cobra el destino elegido.
   const w = newWorld(77)
   w.skipOnboarding()
   w.resize(1280)
@@ -2209,13 +2220,12 @@ if (section('Encrucijada')) {
   const paid = []
   const push = w.toasts.push.bind(w.toasts)
   w.toasts.push = (...q) => { for (const k of DESTINATION_KINDS) if (q[0] === m.t('toast.destExplored', { name: m.t(m.DEST_NAME[k]) })) { paid.push(k); if (want && want !== k) wrong++; want = null } push(...q) }
-  check('la primera expedición no tiene encrucijada', w.expedition.state.destAlt === null)
   for (let i = 0; i < 40 * 60 * 10; i++) {
     w.update(0.1, (clock += 100))
-    if (w.forkOpen && want === null) {
+    if (w.forkOpen && want === null && w.expedition.sign.x < 1280) {
       forks++
       const s = w.expedition.sign
-      if (s.alpha === 1) {
+      if (s.x > 0 && s.x < 1280) {
         if (forks % 2 === 0 || !w.click(Math.round(s.x), m.GROUND_Y - CROSSROADS.mainY - 6) || w.expedition.sign.turn === 0) w.swapDestination()
         want = w.expedition.state.destination
         swaps++
@@ -2225,21 +2235,28 @@ if (section('Encrucijada')) {
   check('en 40 minutos se elige varias veces y siempre se explora lo elegido', swaps >= 4 && wrong === 0 && paid.length > swaps - 2, `${swaps} elecciones, ${paid.length} destinos, ${wrong} fallos`)
 
   // Guardado.
-  w.expedition.state.destination = 'cave'
-  w.expedition.state.destAlt = 'tower'
-  w.expedition.state.destPref = 'pit'
-  const raw = JSON.parse(saveText(w)).expedition
-  const back = m.parseExpedition(raw)
-  check('la elección y la preferencia se guardan', back.destAlt === 'tower' && back.destPref === 'pit')
-  const odd = m.parseExpedition({ ...raw, destAlt: 'cave', destPref: 'luna' })
-  const old = m.parseExpedition({ ...raw, destAlt: undefined, destPref: undefined })
-  const sea = m.parseExpedition({ ...raw, biome: 'coral_lagoon', destAlt: 'tower' })
-  check('lo repetido, desconocido o de otra isla se descarta', odd.destAlt === null && odd.destPref === null && old.destAlt === null && old.destPref === null && sea.destAlt === null)
+  {
+    const y = new ExpeditionSystem(m.newExpeditionState(12), rngOf(3))
+    y.resize(1280)
+    y.reload()
+    y.swapDestination()
+    y.state.destPref = 'pit'
+    y.tickPlaces(0.1)
+    const raw = JSON.parse(JSON.stringify(y.saved))
+    const again = new ExpeditionSystem(m.parseExpedition(raw), rngOf(9))
+    again.resize(1280)
+    again.reload()
+    check('la elección y la preferencia se guardan', again.state.destination === y.state.destination && again.lair === again.site + 1 && again.state.destPref === 'pit' && again.toLair === y.toLair, `${again.toLair} / ${y.toLair}`)
+    const odd = m.parseExpedition({ ...raw, destPref: 'luna' })
+    const old = m.parseExpedition({ ...raw, destPref: undefined })
+    const sea = m.parseExpedition({ ...raw, biome: 'coral_lagoon', destination: 'tower' })
+    check('lo desconocido o de otra isla se descarta', odd.destPref === null && old.destPref === null && destinationAllowed(sea.destination, sea.biome))
+  }
   check('el botín anunciado es el que se cobra', DESTINATION_KINDS.every((k) => { const l = w.expedition.destLoot(k, 1); return l.stone === DESTINATION.loot[k].stone && l.wood === DESTINATION.loot[k].wood && l.rations === DESTINATION.loot[k].rations }))
 }
 
 if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
-  const { JOURNEY, LANDMARK, LANDMARKS, LANDMARKS_PER_BIOME, LandmarkTrail, PLAYABLE_BIOMES, TRAIL_LENGTH, trailAfter, marchSeconds, marchAt } = m
+  const { JOURNEY, LANDMARK, LANDMARKS, LANDMARKS_PER_BIOME, LandmarkTrail, PLAYABLE_BIOMES, marchSeconds, marchAt } = m
   // La marcha: arranca y frena con suavidad y nunca va más deprisa que alguien a buen paso.
   {
     let ok = true
@@ -2256,9 +2273,6 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
       if (Math.abs(marchAt(total, total) - 1) > 1e-9 || marchAt(0, total) !== 0) ok = false
     }
     check('la marcha va de 0 a 1 sin retroceder y a paso de persona', ok && top <= JOURNEY.pace * 1.02, `${top.toFixed(1)} px/s`)
-    const left = [0, 1, 2, 3, 4, 5, 6].map(trailAfter)
-    check('el camino que queda baja en cada estación hasta la guarida', left.every((v, i) => i === 0 || v < left[i - 1]) && left[6] === 0 && TRAIL_LENGTH > left[0], left.join(' '))
-    check('una expedición recorre entre 70 y 120 m', TRAIL_LENGTH / 35 > 70 && TRAIL_LENGTH / 35 < 120, `${(TRAIL_LENGTH / 35).toFixed(0)} m`)
   }
   for (const width of [1280, 1920, 960]) {
     const w = newWorld(500 + width)
@@ -2284,19 +2298,27 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
     const looked = new Set()
     let signs = 0
     let onSite = 0
-    let was = { d: x.distance, left: x.toLair, stage: x.state.stage, site: null, sx: 0, marks: new Map(), chase: false }
+    let drives = 0
+    let ridden = 0
+    let left = 0
+    let top = 0
+    let was = { d: x.distance, left: x.toLair, stage: x.state.stage, site: null, sx: 0, marks: new Map(), chase: false, riding: false, lair: x.lair }
     let age = 0
     for (let i = 0; i < 12 * 60 * 30; i++) {
       w.update(dt, (now += dt * 1000))
       if (i % 10 === 0) w.events.drain()
       const step = x.distance - was.d
       const s = x.state.stage
-      const leaving = x.destPrevA > 0
-      if (!leaving && s >= 1 && s <= 4 && x.destX < width) early++
-      if (s === 6 && x.event.active && x.destX < width) lairAt6 = true
+      // La guarida a la que se va; la que se acaba de explorar se queda en su sitio y se deja atrás.
+      const lx = x.lairX(x.lair)
+      if (!x.exploring && s >= 1 && s <= (width > 1600 ? 3 : 4) && lx < width) early++
+      if (s === 6 && x.event.active && lx < width) lairAt6 = true
+      // En vehículo se va más deprisa, y va todo el mundo dentro.
+      const riding = x.leg.on && x.leg.ride
+      if (x.leg.away && x.leg.loaded) { drives++; top = Math.max(top, step / dt); if (w.cast.members.every((p) => p.aboard)) ridden++; else left++ }
       // En la Fiebre de Ámbar sí se corre: es una persecución.
       const chase = x.event.fever
-      if (!chase && !was.chase) fast = Math.max(fast, step / dt)
+      if (!chase && !was.chase && !riding && !was.riding) fast = Math.max(fast, step / dt)
       // Lo que hay clavado en el suelo se mueve lo mismo que el suelo, ni más ni menos.
       for (const q of w.trail.spots) {
         if (!q.active) continue
@@ -2309,9 +2331,9 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
       age = key !== null && key === was.site ? age + 1 : 0
       if (age > 3 && Math.abs(was.sx - step - e.x) > 0.6) jump++
       if (x.state.stage < was.stage) runs++
-      else if (x.toLair > was.left + 1) back++
+      else if (x.toLair > was.left + 1 && x.lair === was.lair) back++
       // El cartel nunca pisa un yacimiento.
-      if (x.sign.up && x.sign.x > x.teamFrontX) {
+      if (x.sign.x > x.teamFrontX && x.sign.x < width) {
         signs++
         const near = (at, n) => { for (let k = 0; k < n; k++) if (Math.abs(at + k * m.FIELD_STATIONS.siteGap * x.gapScale - x.sign.x) < 40) return true; return false }
         if ((x.hasEvent && e.site && !e.boss && near(e.x, x.waitingCount + 1)) || (x.ahead.on && x.ahead.site && !x.ahead.boss && near(x.ahead.x, x.ahead.n))) onSite++
@@ -2331,43 +2353,38 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
         rows++
         if (hi - lo < 3) row++
       }
-      was = { d: x.distance, left: x.toLair, stage: x.state.stage, site: key, sx: e.x, marks: was.marks, chase }
+      was = { d: x.distance, left: x.toLair, stage: x.state.stage, site: key, sx: e.x, marks: was.marks, chase, riding, lair: x.lair }
     }
-    check(`${width} px: la guarida no se ve en las cuatro primeras estaciones`, early === 0 && runs >= 3, `${early} fotogramas, ${runs} expediciones`)
+    check(`${width} px: la guarida no se ve hasta que el equipo se acerca`, early === 0 && runs >= 3, `${early} fotogramas, ${runs} expediciones`)
     check(`${width} px: y sí en el Hito Apex`, lairAt6)
     check(`${width} px: todo lo clavado en el suelo se mueve con él`, jump === 0, `${jump} saltos`)
     check(`${width} px: los metros hasta la guarida solo bajan`, back === 0, `${back}`)
     check(`${width} px: el encuadre no corre`, fast <= JOURNEY.pace * 1.05, `${fast.toFixed(1)} px/s`)
+    check(`${width} px: el tramo largo se hace en el vehículo, con todos dentro y sin correr`, drives > 100 && left === 0 && ridden === drives && top <= JOURNEY.drive.fast * 1.05, `${ridden} de ${drives} fotogramas, ${top.toFixed(0)} px/s`)
     check(`${width} px: el equipo camina hacia delante`, hike > people * 0.5 && retreat < hike * 0.03, `${hike} de ${people} andando, ${retreat} hacia atrás`)
     check(`${width} px: nadie se queda fuera de la vista ni van en fila`, out < people * 0.02 && row < rows * 0.1, `${out} fuera, ${row} de ${rows} en fila`)
     check(`${width} px: el cartel no pisa ningún yacimiento`, signs > 100 && onSite === 0, `${onSite} de ${signs}`)
     check(`${width} px: hay quien se acerca a mirar los parajes`, visits >= 5, `${visits}`)
   }
-  // Parajes: pool fijo, camino libre entre uno y otro, sin repetir y cada isla con los suyos.
+  // Parajes: los de cada isla, y el recorrido que se hace ante ellos.
   {
     const sea = new Set(LANDMARKS.coral_lagoon)
     check('cada isla tiene seis parajes distintos, y los del mar solo están en el mar', PLAYABLE_BIOMES.every((b) => LANDMARKS[b].length === LANDMARKS_PER_BIOME && new Set(LANDMARKS[b]).size === LANDMARKS_PER_BIOME && (b === 'coral_lagoon' || LANDMARKS[b].every((k) => !sea.has(k)))))
     let bad = ''
     for (const b of PLAYABLE_BIOMES) {
-      const tr = new LandmarkTrail(rngOf(9))
-      let lair = 99999
-      let met = 0
-      const kinds = new Set()
-      const order = []
-      const seen = new Set()
-      for (let i = 0; i < 30000; i++) {
-        if (i % 1500 === 1000) lair = 1280 + 380
-        else if (lair < 99999) lair = lair < -900 ? 99999 : lair - 2
-        if (tr.update(1 / 30, 2, 1280, b, 420, lair < 700 ? 99999 : lair, lair < 700 ? lair + 600 : 0)) met++
-        const on = tr.spots.filter((q) => q.active).sort((p, q) => p.x - q.x)
-        for (const q of on) if (!seen.has(q.serial)) { seen.add(q.serial); order.push(q.kind); kinds.add(q.kind) }
-        for (let k = 1; k < on.length; k++) if (on[k].x - on[k - 1].x - on[k - 1].w < LANDMARK.gap[0] - 3) bad ||= `${b}: juntos`
-        if (lair < 99999 && lair > -600) for (const q of on) if (q.x < lair + 590 && q.x + q.w > lair) bad ||= `${b}: sobre la guarida`
+      const isle = m.islandOf(b, 77)
+      const tr = new LandmarkTrail()
+      const met = []
+      let d = m.ISLAND_LENGTH * 50
+      // Una vuelta entera a la isla, a paso de vehículo.
+      for (; d < m.ISLAND_LENGTH * 51; d += 7) {
+        const q = tr.update(isle, d, 0, 1280, 420)
+        if (q) met.push(q.serial)
+        for (const o of tr.spots) if (o.active && Math.abs(m.around(d + o.x, isle.marks[o.serial].x)) > 1e-6) bad ||= `${b}: ${o.kind} se mueve`
       }
-      if (order.some((k, i) => k === order[i - 1] || k === order[i - 2])) bad ||= `${b}: repetidos`
-      if (kinds.size < 6 || met < 60) bad ||= `${b}: ${kinds.size} parajes, ${met} vistos`
+      if (met.length !== isle.marks.length || new Set(met).size !== met.length) bad ||= `${b}: ${met.length} de ${isle.marks.length}`
     }
-    check('parajes con sitio de sobra, variados y sin tapar la guarida', bad === '', bad)
+    check('en una vuelta a la isla se pasa una vez por cada paraje, siempre en su sitio', bad === '', bad)
   }
   // Descubrirlos, estudiarlos y guardarlos.
   {
@@ -2395,7 +2412,7 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
     Object.assign(q, spot(1), { x: 1000 - 120 })
     for (const o of w.trail.spots) if (o !== q) o.active = false
     const y = m.GROUND_Y - LANDMARK.pinY
-    w.expedition.sign.clear()
+    w.expedition.sign.x = -9999
     const hit = w.targetAt(1000, y)
     d0 = dna()
     const first = w.click(1000, y)
@@ -2422,6 +2439,191 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
     w.setBiome('coral_lagoon')
     w.update(0.1, NOW + 100)
     check('otra isla, otro camino', w.expedition.biome === 'coral_lagoon' && w.trail.spots.every((o) => !o.active || LANDMARKS.coral_lagoon.includes(o.kind)))
+  }
+}
+
+if (section('Isla continua: el mundo sale de la semilla y cada cosa tiene su sitio')) {
+  const { Island, islandOf, ISLAND, ISLAND_LENGTH, around, nearest, mod, ringOf, lairsOf, seedFrom, newSeed, PLAYABLE_BIOMES, LANDMARK, LANDMARKS, DESTINATION, FIELD_STATIONS, SPECIES, livesIn, destinationAllowed, ExpeditionSystem } = m
+  const print = (i) => JSON.stringify([i.marks, i.terrain, i.herds, i.mineX, i.seed, [0, 1, 2, 3, 4, 5].map((n) => [i.lairKind(n), i.lairAt(n), [1, 2, 3, 4, 5].map((s) => i.siteAt(n, s))])])
+  check('la misma semilla da siempre la misma isla', PLAYABLE_BIOMES.every((b) => print(new Island(b, 2024)) === print(new Island(b, 2024))))
+  check('otra semilla, otra isla; y cada isla del archipiélago, la suya', new Set(Array.from({ length: 60 }, (_, k) => print(new Island('fern_valley', k)))).size === 60 && new Set(PLAYABLE_BIOMES.map((b) => new Island(b, 5).seed)).size === PLAYABLE_BIOMES.length)
+  let bad = ''
+  let marks = 0
+  let n0 = 0
+  const spread = new Set()
+  for (const b of PLAYABLE_BIOMES) for (let seed = 0; seed < 150; seed++) {
+    const i = new Island(b, seed * 7919 + 3)
+    const fail = (why) => { bad ||= `${b} ${seed}: ${why}` }
+    const kinds = [0, 1, 2, 3, 4, 5].map((n) => i.lairKind(n))
+    if (!kinds.every((k) => destinationAllowed(k, b))) fail('guarida de otro sitio')
+    if (kinds.some((k, n) => k === kinds[(n + 1) % 6])) fail('dos guaridas iguales seguidas')
+    if (new Set(kinds).size !== Math.min(6, lairsOf(b).length)) fail('faltan guaridas')
+    const blocks = [[i.harborX, i.harborX + ISLAND.harbor.w, 'embarcadero'], [i.mineX - ISLAND.mine.w / 2, i.mineX + ISLAND.mine.w / 2, 'mina']]
+    for (let n = 0; n < 6; n++) {
+      blocks.push([i.lairAt(n), i.lairAt(n) + DESTINATION.span[kinds[n]], 'guarida'])
+      if (i.lairAt(n + 1) - i.lairAt(n) < 4500) fail('guaridas juntas')
+      const at = [1, 2, 3, 4, 5].map((s) => i.siteAt(n, s))
+      if (at.some((x, k) => k > 0 && x - at[k - 1] < 150)) fail('estaciones juntas')
+      const before = i.lairAt(n - 1) + DESTINATION.span[i.lairKind(n - 1)]
+      if (at[0] < before - 100 || at[4] > i.lairAt(n) - 380) fail('estación sobre una guarida')
+    }
+    for (let k = 0; k < blocks.length; k++) for (let j = k + 1; j < blocks.length; j++) if (blocks[k][0] < blocks[j][1] && blocks[j][0] < blocks[k][1]) fail(`${blocks[k][2]} y ${blocks[j][2]}`)
+    if (new Set(i.marks.map((q) => q.kind)).size !== 6 || !i.marks.every((q) => LANDMARKS[b][q.bit] === q.kind)) fail('parajes')
+    i.marks.forEach((q, k) => {
+      if (k > 0 && q.x - i.marks[k - 1].x - i.marks[k - 1].w < LANDMARK.gap[0] - 3) fail('parajes juntos')
+      if (q.kind === i.marks[k - 1]?.kind) fail('paraje repetido')
+      for (const [from, to, what] of blocks) if (q.x < to && q.x + q.w > from) fail(`paraje sobre ${what}`)
+      for (let n = 0; n < 6; n++) { const s = i.signAt(n, FIELD_STATIONS.siteGap); if (q.x < s && q.x + q.w > s) fail('paraje sobre el cartel') }
+      for (const h of i.herds) if (q.x < h.x + 100 && q.x + q.w > h.x - 100) fail('paraje en la pradera')
+    })
+    marks += i.marks.length
+    n0++
+    for (const q of i.terrain) for (const [from, to, what] of blocks) if (q.x > from && q.x < to) fail(`${q.kind} sobre ${what}`)
+    if (!i.herds.every((h) => { const s = SPECIES[h.species]; return livesIn(s, b) && s.diet === (b === 'coral_lagoon' ? 'swimmer' : 'herbivore') })) fail('manada de otro sitio')
+    if (i.herds.length !== 6) fail('manadas')
+    spread.add(i.mineRegion)
+    if (i.mineRegion < 1 || i.mineX < i.siteAt(i.mineRegion, 3) || i.mineX > i.siteAt(i.mineRegion, 4)) fail('mina fuera de su tramo')
+  }
+  check('1.800 islas: cada guarida, estación, paraje y manada en su sitio y sin pisarse', bad === '', bad)
+  check('hay un paraje cada pocos pasos y la mina cambia de región', marks / n0 > 30 && spread.size === 5, `${(marks / n0).toFixed(1)} parajes por isla`)
+  check('la isla se cierra sobre sí misma', around(ISLAND_LENGTH - 10, 10) === 20 && around(10, ISLAND_LENGTH - 10) === -20 && nearest(50, ISLAND_LENGTH * 3 + 20) === ISLAND_LENGTH * 3 + 50 && mod(-5, 100) === 95 && ringOf(-1) === 5 && ringOf(613) === 1)
+  check('la semilla se escribe como número o como texto', seedFrom('12345') === 12345 && seedFrom(' ámbar ') === seedFrom('Ámbar') && seedFrom('ámbar') !== seedFrom('resina') && seedFrom('   ') === null && [seedFrom('99999999999'), seedFrom('-4'), newSeed(rngOf(4))].every((v) => Number.isInteger(v) && v >= 0 && v <= 4294967295))
+
+  // Una expedición real: las guaridas llegan en orden y se quedan donde están.
+  const world = (seed, opts = {}) => {
+    const w = newWorld(900 + seed)
+    w.skipOnboarding()
+    w.resize(1280)
+    w.setMode('expedition')
+    Object.assign(w.expedition.state, { seed, ...opts })
+    w.expedition.arrive()
+    return w
+  }
+  const run = (w, seconds, each = () => false, dt = 1 / 20) => {
+    for (let i = 0; i < seconds / dt; i++) {
+      w.now = (w.now ?? NOW) + dt * 1000
+      w.update(dt, w.now)
+      if (i % 10 === 0) w.events.drain()
+      if (each(w)) return true
+    }
+    return false
+  }
+  {
+    const w = world(31)
+    const x = w.expedition
+    check('se desembarca en el embarcadero', Math.abs(x.pos % ISLAND_LENGTH - ISLAND.harbor.stand) < 1 && x.site % 6 === 0)
+    const seen = []
+    let far = 0
+    let was = x.distance
+    run(w, 1500, () => {
+      far = Math.max(far, Math.abs(x.distance - was))
+      was = x.distance
+      if (x.exploring && seen.at(-1) !== x.explored) seen.push(x.explored)
+      return seen.length >= 4
+    })
+    check('las guaridas se exploran en el orden de la isla', seen.length >= 3 && seen.every((n, k) => k === 0 || n - seen[k - 1] >= 1 && n - seen[k - 1] <= 2), seen.map((n) => n % 6).join())
+    check('el mundo nunca pega un salto', far <= m.JOURNEY.drive.fast / 20 * 1.1, `${far.toFixed(1)} px`)
+    check('la isla recuerda lo explorado', x.isCleared(seen.at(-2)))
+    // Guardar y volver: en el mismo sitio de la misma isla.
+    const back = parseSaveText(saveText(w)).expedition
+    const y = new ExpeditionSystem(back, rngOf(5))
+    y.resize(1280)
+    y.reload()
+    check('al volver, el equipo está donde estaba', back.seed === 31 && Math.abs(around(y.pos, x.pos)) < 1 && back.cleared === x.state.cleared, `${around(y.pos, x.pos)}`)
+    const old = JSON.parse(saveText(w))
+    for (const k of ['seed', 'pos', 'cleared']) delete old.expedition[k]
+    const a = parseSaveText(JSON.stringify(old)).expedition
+    const b = parseSaveText(JSON.stringify(old)).expedition
+    check('una partida de antes recibe su mundo, siempre el mismo', a.seed === b.seed && Number.isInteger(a.seed) && a.pos === -1 && a.cleared === 0)
+    Object.assign(old.expedition, { seed: 'luna', pos: 1e9, cleared: 4096 })
+    const c = parseSaveText(JSON.stringify(old)).expedition
+    check('una semilla o un sitio imposibles se corrigen', Number.isInteger(c.seed) && c.pos === -1 && c.cleared <= 63)
+  }
+  // Encargos: ir a un paraje hacia el oeste, al embarcadero y a otra guarida.
+  {
+    const w = world(8)
+    const x = w.expedition
+    run(w, 200, () => x.state.stage >= 3 && x.event.active)
+    const far = x.island.marks.findIndex((q) => q.x > x.pos % ISLAND_LENGTH + 6000)
+    const q = x.island.marks[far]
+    const dna = () => Object.values(w.incubator.state.dna).reduce((n, v) => n + (v ?? 0), 0)
+    w.view.look(q.x + q.w / 2, x.distance, 1280)
+    run(w, 3)
+    const at = x.distance + w.view.px + 640
+    check('la vista va adonde se le pide y el equipo no se entera', w.view.away && Math.abs(around(at, q.x + q.w / 2)) < 3 && !x.trip.on, `${around(at, q.x + q.w / 2).toFixed(1)}`)
+    check('lejos del equipo solo se tocan los sitios de la isla', w.targetAt(640, m.GROUND_Y - 30) === 'place' && w.place.kind === 'mark' && w.place.ref === far && w.isInteractiveAt(640, m.GROUND_Y - 30) && !w.isInteractiveAt(640, 4))
+    w.click(640, m.GROUND_Y - 30)
+    check('un clic manda allí al equipo y la vista vuelve con él', x.trip.on && x.trip.kind === 'mark' && x.trip.ref === far)
+    let rode = 0
+    let aboard = 0
+    const got = run(w, 120, () => {
+      if (x.leg.away && x.leg.loaded) { rode++; if (w.cast.members.every((p) => p.aboard)) aboard++ }
+      return x.trip.there
+    })
+    const spot = w.trail.spots.find((o) => o.serial === far)
+    check('se va en el vehículo, con todos dentro', got && rode > 100 && aboard === rode && !w.view.away, `${aboard}/${rode}`)
+    check('y al llegar se estudia', spot.studied && Math.abs(around(x.pos, q.x + q.w * LANDMARK.stand)) < 8, `${around(x.pos, q.x + q.w * LANDMARK.stand).toFixed(1)}`)
+    const d0 = dna()
+    check('después se sigue explorando desde ahí, hacia delante', run(w, 90, () => !x.trip.on && x.event.active) && x.placeOf(x.state.stage) >= x.pos - 60 && dna() >= d0)
+    // Hacia el oeste.
+    const from = x.pos
+    x.squad.hp = 20
+    w.view.look(x.island.harborX + 100, x.distance, 1280)
+    run(w, 3)
+    w.orderHere()
+    let west = 0
+    run(w, 160, () => { if (x.leg.rolling && x.leg.facing < 0) west++; return x.trip.there })
+    check('también se vuelve sobre los pasos: el vehículo da la vuelta', x.trip.kind === 'harbor' && west > 60 && x.pos < from, `${west}`)
+    run(w, 0.2)
+    check('en el embarcadero se recuperan las fuerzas', x.squad.hp > x.squad.stats.maxHp * 0.95, `${x.squad.hp}`)
+    // Otra guarida.
+    run(w, 20)
+    const ring = (x.site + 3) % 6
+    check('a una guarida se llega por sus estaciones', x.goToLair(ring) && ringOf(x.lair) === ring && x.state.destination === x.island.lairKind(ring))
+    check('y es la que se explora', run(w, 700, () => x.exploring) && ringOf(x.explored) === ring)
+    // Dejar un encargo a medias.
+    run(w, 20)
+    x.visit('ground', x.pos + 5000)
+    run(w, 14)
+    const mid = x.pos
+    w.cancelOrder()
+    check('un encargo se puede dejar a medias', run(w, 60, () => !x.leg.on && x.event.active) && !x.trip.on && x.pos >= mid - 5)
+    x.event.fever = true
+    check('en plena Fiebre de Ámbar no se aceptan encargos', !x.canOrder && !x.visit('harbor', 0) && !x.goToLair(0))
+  }
+  // La vista libre.
+  {
+    const V = m.ISLAND_VIEW
+    const v = new m.IslandView()
+    const d = ISLAND_LENGTH * 100 + 500
+    v.step(1, d, 1280)
+    for (let i = 0; i < 60; i++) v.update(0.05, d, 1280)
+    check('una flecha da una zancada', Math.abs(v.off - 1280 * V.stride) < 1, `${v.off}`)
+    v.update(0.05, d + 300, 1280)
+    check('la vista se queda en el terreno aunque el equipo ande', Math.abs(v.off - (1280 * V.stride - 300)) < 1)
+    v.push(-1, d)
+    for (let i = 0; i < 40; i++) v.update(0.05, d, 1280)
+    v.push(0, d)
+    let top = 0
+    for (let i = 0; i < 40; i++) { const w0 = v.off; v.update(0.05, d, 1280); top = Math.max(top, Math.abs(v.off - w0) / 0.05) }
+    check('mantenida, corre con suavidad y frena al soltarla', v.off < 0 && top < V.run && v.drive === 0, `${top.toFixed(0)} px/s`)
+    v.set(ISLAND_LENGTH - 300, d, 1280)
+    check('da la vuelta por el lado corto', v.off < 0 && v.off > -2200, `${v.off}`)
+    const jumps = v.jumps
+    v.look(14000, d, 1280)
+    check('a un sitio lejano se va con un fundido', v.jumps === jumps + 1)
+    for (let i = 0; i < (V.idle + 6) / 0.05; i++) v.update(0.05, d, 1280)
+    check('sin tocarla, vuelve sola con el equipo', !v.away && v.off === 0)
+  }
+  // Mundo nuevo.
+  {
+    const w = world(4)
+    const x = w.expedition
+    run(w, 200, () => x.state.stage >= 2 && x.event.active)
+    const lv = { ...x.state.level }
+    const was = x.island
+    check('cambiar de semilla cambia la isla y se desembarca otra vez', x.setSeed(5) && x.island !== was && Math.abs(x.pos % ISLAND_LENGTH - ISLAND.harbor.stand) < 1 && x.state.cleared === 0 && JSON.stringify(x.state.level) === JSON.stringify(lv))
+    check('volver a la de antes es volver al mismo mundo', !x.setSeed(5) && x.setSeed(4) && print(x.island) === print(was) && islandOf(x.biome, 4) === x.island)
   }
 }
 

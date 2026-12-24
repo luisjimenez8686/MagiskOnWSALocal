@@ -304,11 +304,6 @@ export const WEATHER = {
 
 /** (F3·27) Terreno interactivo de la expedición: vetas de ámbar, matorrales, géiseres y charcos. */
 export const TERRAIN = {
-  /** Como mucho estos elementos a la vez en la franja. */
-  max: 2,
-  /** Distancia recorrida (px) entre elementos (rango). */
-  gapMin: 1450,
-  gapMax: 2900,
   hitW: 34,
   hitH: 30,
   /** Veta de ámbar: fondos × nivel de la expedición y tirada de hallazgo (como un fósil). */
@@ -1366,6 +1361,13 @@ export const CREW_STAGE = {
   settleStep: 24,
   /** Cuánto más «cuesta» volver sobre los propios pasos con el grupo en marcha. */
   backtrack: 5,
+  /** De viaje: a cuántos px de la puerta se sube, lo que se retrasa cada uno en echar a andar y s entre uno y otro al bajar. */
+  board: 9,
+  boardLag: 1.1,
+  alight: 0.75,
+  doorStep: 12,
+  /** Lo más que se espera a quien se ha quedado lejos (s). */
+  boardWait: 9,
   /** Los últimos px de la marcha: cada cual se va ya hacia lo que quiere mirar. */
   fanOut: 130,
   /** Hasta dónde se reparte la gente de marcha (parte del ancho). */
@@ -2186,7 +2188,7 @@ export const DESTINATION = {
 
 /**
  * El viaje de una expedición (`world/Journey.ts`): el equipo sale de una guarida, camina de estación en estación y ve
- * llegar la siguiente al final. Un nivel son unos 80 m de isla. Escala: 35 px por metro.
+ * llegar la siguiente al final. Un nivel es una de las seis regiones de la isla: 137 m de costa. Escala: 35 px por metro.
  */
 export const JOURNEY = {
   /** Paso de marcha (px/s): 1,6 m/s, a buen ritmo pero sin correr. */
@@ -2194,8 +2196,11 @@ export const JOURNEY = {
   /** s que el equipo lleva andando cuando el encuadre echa a andar tras él, y s en coger el paso o en soltarlo. */
   lead: 0.9,
   ramp: 1.6,
-  /** Camino (px) hasta cada una de las seis estaciones y en cuáles se sigue andando mientras se trabaja (safaris). */
-  march: [600, 240, 400, 240, 420, 520] as readonly number[],
+  /**
+   * Camino (px) hasta cada una de las seis estaciones y en cuáles se sigue andando mientras se trabaja (safaris). De aquí
+   * sale el sitio fijo de cada estación en su región (`world/Island.ts`): con la exploración y los paseos suman una región.
+   */
+  march: [978, 220, 360, 1700, 400, 462] as readonly number[],
   roams: [false, true, false, true, false, false] as readonly boolean[],
   /**
    * Safari: la manada pasea a ratos y el equipo la acompaña. Camino por safari (px), velocidad y aceleración, s que
@@ -2204,9 +2209,18 @@ export const JOURNEY = {
   herd: { ground: 250, speed: 25, accel: 20, walk: [5, 7.5] as readonly [number, number], graze: [2.8, 4.4] as readonly [number, number], step: 34, stampede: 40 },
   /** Exploración de la guarida tras el Hito Apex: s que dura y px que avanza el equipo por ella. */
   explore: { seconds: 7, ground: 180 },
-  /** Lo que se ve de la guarida al llegar (px) y s que tarda en perderse en la bruma cuando ya queda atrás. */
+  /** Lo que se ve de la guarida al llegar (px) y lo más lejos que se para el equipo de ella en pantallas anchas. */
   lairView: 480,
-  lairFade: 4.5,
+  lairReach: 560,
+  /**
+   * Los tramos largos se hacen en el vehículo: desde cuántos px, s para que suba todo el mundo, velocidad (12 km/h; en
+   * los más largos, hasta `fast`) y s en cogerla. `pickup`: lo que se adelanta el vehículo a buscar a la gente (px) y s
+   * que tarda; `lookBack`: dónde se le ve cuando va hacia el oeste (parte del ancho), con camino a la vista por delante.
+   */
+  drive: { from: 1200, board: 6.2, pace: 120, fast: 210, longer: 34, ramp: 2.2, pickup: 330, reach: [60, 420], pickupSeconds: 4.4, lookBack: 0.66, settle: 0.7 },
+  /** s que el equipo se queda en un sitio al que se le ha mandado, y px/s a los que se marcha un animal al que deja. */
+  visit: 9,
+  leave: 46,
   /** El animal del Hito Apex sale de su guarida cuando ya se ha andado esta parte de la marcha. */
   apexOut: 0.35,
   /** Lo que aparece ya a la vista (pantallas anchas) sale de la bruma en estos s. */
@@ -2215,9 +2229,63 @@ export const JOURNEY = {
    * Con más camino, cada tarea del campo pide menos trabajo y desgasta en proporción: los hallazgos por hora son los de
    * siempre. El Hito Apex no cambia.
    */
-  work: 0.72,
+  work: 0.66,
   /** Parte del camino que cuenta como terreno cartografiado (Atlas y retos del día): se anda más del doble que antes. */
-  mapShare: 0.45,
+  mapShare: 0.33,
+} as const
+
+/**
+ * Cada isla es un terreno continuo que se recorre siempre por la costa: seis regiones y vuelta a empezar, sin principio
+ * ni final. Todo sale de la semilla del mundo y está siempre en el mismo sitio (`world/Island.ts`). El largo hace que todos los
+ * planos del paisaje encajen al dar la vuelta. Medidas en px desde el inicio de la región (35 = 1 m).
+ */
+export const ISLAND = {
+  regions: 6,
+  region: 4800,
+  /** Borde izquierdo de la guarida de cada región, y a cuántos px de ella se para el equipo en una ventana de 1280 px. */
+  lairAt: 4160,
+  lairGap: 408,
+  /** El embarcadero, al empezar la primera región: su sitio, su largo, dónde espera el equipo y lo que corre a las tres primeras estaciones. */
+  harbor: { at: 150, w: 330, stand: 336, shift: 300 },
+  /** Bocamina: ancho del claro (está en el tramo largo de una región que elige la semilla). */
+  mine: { w: 270 },
+  /** Cartel de la encrucijada, desde el primer yacimiento de la región, y centro de la pradera de su manada. */
+  sign: 572,
+  herd: 2230,
+  /** Pradera sin parajes para la manada de cada región (px). */
+  pasture: 440,
+  /** Lo que cambia de una semilla a otra (px): guarida (hacia el oeste), estaciones cercanas, tramo en vehículo y manada. */
+  vary: { lair: 260, near: 45, drive: 220, herd: 160 },
+  /** Terreno interactivo por isla, y charcos (solo se ven si llueve). */
+  terrain: 13,
+  puddles: 7,
+  /** Al cargar una partida de antes, el equipo aparece a estos pasos de su estación (px). */
+  steps: 120,
+  /** Lo que se considera «ya estamos» al volver a planear el camino (px). */
+  slack: 40,
+  /** Un paraje se vuelve a poder estudiar cuando el equipo se ha alejado esta parte de la isla. */
+  forget: 0.3,
+} as const
+
+/** Mover la vista por la isla sin el equipo (`world/IslandView.ts`). */
+export const ISLAND_VIEW = {
+  /** Una pulsación de la flecha (parte del ancho), velocidad al mantenerla (px/s) y s en cogerla. */
+  stride: 0.55,
+  run: 560,
+  ease: 0.35,
+  /** s que tarda en llegar a un sitio, como poco y como mucho, y velocidad media (px/s). */
+  minGlide: 0.7,
+  maxGlide: 2.6,
+  speed: 620,
+  /** Más lejos que esto (anchos de ventana) se funde y se aparece ya cerca (px). */
+  jump: 2.2,
+  approach: 170,
+  /** Sin tocar nada, la vista vuelve sola con el equipo (s). */
+  idle: 25,
+  /** Alto (px desde el suelo) de la zona que se puede tocar mientras se mira lejos del equipo. */
+  hitH: 62,
+  /** Alto de guaridas, parajes y embarcadero para el clic. */
+  hitTop: 104,
 } as const
 
 /** Lo excavado se queda en su sitio y pasa de largo; solo se borra si el camino es más corto que esto (px). */
@@ -2225,19 +2293,17 @@ export const DUG_CLEAR = 200
 
 /** Parajes del camino (`Landmarks.ts`): lugares propios de cada isla entre estación y estación. */
 export const LANDMARK = {
-  /** Como mucho a la vez, y camino despejado (px) entre uno y otro. */
-  max: 4,
-  gap: [190, 430] as readonly [number, number],
-  /** Se plantan a tantos px del borde derecho (da tiempo a pintarlos) y se olvidan a tantos del izquierdo. */
+  /** Camino despejado (px) entre uno y otro. */
+  gap: [210, 470] as readonly [number, number],
+  /** Se pintan cuando están a tantos px de asomar. */
   ahead: 320,
   behind: 60,
-  /** Al llegar a una isla ya hay uno a esta distancia del grupo (px); sale de la bruma en `mist` s. */
-  first: [120, 320] as readonly [number, number],
-  mist: 1.8,
-  /** Px que se dejan libres delante de la guarida. */
+  /** Px que se dejan libres a los lados de la guarida, del embarcadero y de la bocamina. */
   lairRoom: 70,
+  /** Dónde se para el equipo que va a estudiarlo (parte de su ancho). */
+  stand: 0.35,
   /** Camino medio (px) entre uno y el siguiente, para la previsión rápida. */
-  every: 560,
+  every: 640,
   /** Frecuencia de los seis de cada isla. */
   weights: [30, 26, 22, 18, 10, 5] as readonly number[],
   /** Ancho de cada uno, a escala (35 px = 1 m). */

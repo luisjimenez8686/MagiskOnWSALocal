@@ -42,9 +42,9 @@ export class NightLifeRenderer {
   }
 
   /** Delante: luciérnagas y la linterna frontal del líder en `leadX`. */
-  drawFront(ctx: CanvasRenderingContext2D, biome: BiomeId, phase: DayPhase, time: number, width: number, leadX: number, leadHeadY: number, face: 1 | -1): void {
+  drawFront(ctx: CanvasRenderingContext2D, biome: BiomeId, phase: DayPhase, time: number, width: number, leadX: number, leadHeadY: number, face: 1 | -1, lamp: boolean): void {
     if (phase !== 'night' && phase !== 'dusk') return
-    if (phase === 'night') {
+    if (phase === 'night' && lamp) {
       // Haz de la linterna (bajo el agua también: foco de buceo).
       const wet = biome === 'coral_lagoon'
       const img = wet ? (this.diver ??= torchBeam('#bae6fd')) : (this.beam ??= torchBeam('#fff2b0'))
