@@ -2860,4 +2860,6 @@ export const es = {
   "field.colossalBanner": "¡YACIMIENTO COLOSAL!",
   "field.duoBanner": "PAREJA APEX",
   "float.cover": "¡FOTO DE PORTADA!",
+  "emergency.bar.containment": "Contención",
+  "emergency.bar.adrenaline": "Adrenalina",
 } as const

@@ -5,37 +5,71 @@ import type { Pose, Pt } from './Figure'
 /** Animaciones de los especialistas: qué hace el cuerpo en cada fotograma. */
 export type Move = CrewMove | 'ride'
 
-/** Fotogramas y ritmo (por segundo) de cada una. `once`: se hace una vez, repartida en lo que dure la tarea. */
+/**
+ * Fotogramas de cada una y s que dura una vuelta. `w`: lo que se detiene en cada fotograma respecto de los demás; así
+ * un golpe es rápido pero se prepara y se descansa con calma. `once`: se hace una vez, repartida en lo que dure la
+ * tarea. `stride`: px que recorre una vuelta; el fotograma sale de lo andado y el pie no patina.
+ */
 interface MoveSpec {
   readonly n: number
-  readonly fps: number
+  readonly secs: number
+  readonly w?: readonly number[]
   readonly once?: true
+  readonly stride?: number
 }
 export const MOVES: Readonly<Record<Move, MoveSpec>> = {
-  idle: { n: 8, fps: 3 },
-  walk: { n: 12, fps: 0 },
-  run: { n: 10, fps: 0 },
-  carry: { n: 12, fps: 0 },
-  work: { n: 8, fps: 6 },
-  dig: { n: 14, fps: 13 },
-  shovel: { n: 14, fps: 11 },
-  brush: { n: 8, fps: 9 },
-  note: { n: 10, fps: 6 },
-  point: { n: 8, fps: 4 },
-  snap: { n: 8, fps: 5 },
-  inspect: { n: 8, fps: 4 },
-  drink: { n: 10, fps: 5 },
-  brace: { n: 4, fps: 12 },
-  lift: { n: 8, fps: 0, once: true },
-  stow: { n: 8, fps: 0, once: true },
-  aim: { n: 4, fps: 1.4 },
-  cheer: { n: 8, fps: 10 },
-  ride: { n: 4, fps: 1.2 },
+  idle: { n: 8, secs: 4.8 },
+  walk: { n: 12, secs: 1, stride: 36 },
+  run: { n: 10, secs: 1, stride: 66 },
+  carry: { n: 12, secs: 1, stride: 34 },
+  detect: { n: 16, secs: 1, stride: 22 },
+  sneak: { n: 12, secs: 1, stride: 24 },
+  work: { n: 8, secs: 3.6, w: [1.5, 1.8, 0.5, 0.6, 1.8, 1.7, 1.2, 1.2] },
+  dig: { n: 14, secs: 3, w: [1.5, 1.2, 1.1, 1.1, 1.1, 1.3, 1.9, 0.4, 0.5, 1.3, 1.5, 1.2, 1.1, 1.4] },
+  shovel: { n: 14, secs: 3.6, w: [1.4, 1, 0.9, 1.4, 1.2, 1.1, 1.1, 1.1, 0.8, 0.6, 0.8, 1.4, 1.5, 1.2] },
+  brush: { n: 12, secs: 3.2 },
+  note: { n: 10, secs: 6, w: [1, 0.8, 0.8, 1, 0.8, 0.8, 1, 2.6, 2, 1.6] },
+  point: { n: 8, secs: 5.2 },
+  snap: { n: 8, secs: 4.8, w: [1.3, 1.2, 1.5, 1.8, 0.35, 0.9, 1.4, 1.5] },
+  inspect: { n: 8, secs: 5.4 },
+  drink: { n: 10, secs: 4.6, w: [1, 0.6, 0.7, 1.6, 1.6, 1.6, 1.2, 0.7, 0.8, 1.6] },
+  brace: { n: 4, secs: 0.7 },
+  lift: { n: 8, secs: 1, once: true },
+  stow: { n: 8, secs: 1, once: true },
+  aim: { n: 4, secs: 2.8 },
+  cheer: { n: 8, secs: 1.35 },
+  ride: { n: 4, secs: 4.6 },
+  sift: { n: 10, secs: 3.8, w: [0.7, 0.7, 0.7, 0.7, 0.7, 0.8, 1.6, 2, 2, 1.2] },
+  map: { n: 10, secs: 7, w: [1.4, 1.2, 1.2, 1.2, 1, 1, 0.8, 1.6, 1.8, 1] },
+  plaster: { n: 12, secs: 5.4, w: [1.1, 1.4, 1.2, 0.9, 1, 1, 1, 1, 1, 1, 1, 1.6] },
+  measure: { n: 10, secs: 5.6, w: [0.9, 0.7, 0.7, 0.7, 0.8, 1, 2, 2.2, 0.8, 0.8] },
+  chat: { n: 12, secs: 6 },
+  wipe: { n: 10, secs: 3.8, w: [0.8, 0.7, 0.8, 1, 1, 1, 0.9, 0.8, 1.6, 1.6] },
+  stake: { n: 10, secs: 2.8, w: [1.3, 1.1, 1.2, 1.8, 0.4, 1.5, 1.2, 1, 1, 1.3] },
+  feed: { n: 8, secs: 4.8 },
+  sit: { n: 10, secs: 8, w: [1, 0.8, 0.8, 1, 0.8, 0.8, 1.8, 2.2, 1.6, 1.2] },
+  pour: { n: 10, secs: 4.6, w: [1.4, 0.8, 0.7, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.4] },
+  thumbs: { n: 6, secs: 2.4, w: [0.5, 0.5, 1.8, 1.2, 1.6, 0.8] },
 }
-/** Px que recorre una vuelta completa del paso (dos zancadas): el pie no patina si el fotograma sale de la distancia. */
+/** Px que recorre una vuelta completa del paso (dos zancadas). */
 export const STRIDE = 36
 /** Lo mismo al trote: hay un instante en el que ningún pie toca el suelo. */
 export const RUN_STRIDE = 66
+
+/** Final de cada fotograma dentro de la vuelta (0–1), calculado una vez. */
+const ENDS = (() => {
+  const out = {} as Record<Move, readonly number[]>
+  for (const k of Object.keys(MOVES) as Move[]) {
+    const { n, w } = MOVES[k]
+    const total = w ? w.reduce((a, b) => a + b, 0) : n
+    let at = 0
+    out[k] = Array.from({ length: n }, (_, i) => (at += (w?.[i] ?? 1) / total))
+  }
+  return out
+})()
+
+/** ¿Se desplaza mientras la hace? */
+export const travels = (move: Move): boolean => MOVES[move].stride !== undefined
 
 /** Boca del instrumento en guardia, respecto del centro del cuerpo y del suelo: de ahí sale cada disparo. */
 export const MUZZLE: Readonly<Record<SpecialistId, Pt>> = { tracker: [28, -43], vet: [25, -43], photographer: [18, -57], paleontologist: [21, -41], ranger: [22, -45], engineer: [19, -41] }
@@ -80,9 +114,9 @@ const GAIT: Readonly<Record<SpecialistId, { bob: number; swing: number; lean: nu
 }
 
 /** Pie en la fase `f` (0–1) del paso: apoya el talón, rueda hasta la punta y vuelve por el aire. */
-function step(f: number, off: number, lift: number): Foot {
+function step(f: number, off: number, lift: number, stride = STRIDE): Foot {
   const t = ((f % 1) + 1) % 1
-  const reach = STRIDE * 0.3
+  const reach = stride * 0.3
   if (t < 0.6) {
     const k = t / 0.6
     return [off + reach * (1 - 2 * k), 0, k < 0.14 ? -0.34 * (1 - k / 0.14) : k > 0.7 ? Math.pow((k - 0.7) / 0.3, 1.4) * 0.78 : 0]
@@ -251,8 +285,8 @@ function shovel(i: number, n: number): Pose {
 
 /** De rodillas y volcado sobre el hallazgo: pincelada va, pincelada viene, y sopla el polvo. */
 function brush(i: number): Pose {
-  const s = Math.sin((i / 8) * Math.PI * 4)
-  return { ...KNEEL, hip: [-0.4, 11.4], lean: 7, sink: 1.4, handN: [12 + s * 3.4, 13.4 - Math.abs(s) * 0.8], handF: [8.6, 16], head: [0.8, 1], face: i === 7 ? 'blink' : 'focus', beat: i }
+  const s = Math.sin((i / 12) * Math.PI * 4)
+  return { ...KNEEL, hip: [-0.4, 11.4], lean: 7, sink: 1.4, handN: [12 + s * 3.4, 13.4 - Math.abs(s) * 0.8], handF: [8.6, 16], head: [0.8, 1], face: i === 11 ? 'blink' : 'focus', beat: i }
 }
 
 /** Apunta en la carpeta y levanta la vista para comparar. */
@@ -356,6 +390,112 @@ function cheer(id: SpecialistId, i: number): Pose {
   }
 }
 
+// ---------------------------------------------------------------- más tareas de campo
+
+/** Criba: sacude, sacude… y se para a mirar qué ha quedado. */
+function sift(i: number): Pose {
+  const s = i < 6 ? (i % 2 ? 1.9 : -1.9) : 0
+  const look = i >= 6
+  return { ...STAND, hip: [-0.8 + s * 0.2, 2.8], lean: look ? 5.4 : 3.8, handN: [12 + s, look ? 7.4 : 9.6], handF: [8.6 + s, look ? 6 : 8], footN: [-6, 0, 0], footF: [5.4, 0, 0], head: [0.8, look ? 1 : 0.6], face: i === 8 ? 'happy' : i === 9 ? 'blink' : 'focus', beat: i }
+}
+
+/** Avanza a pasitos barriendo el suelo con el detector. */
+function detect(i: number, n: number): Pose {
+  const f = i / n
+  const s = Math.sin(f * Math.PI * 2)
+  return { ...STAND, hip: [0, 1.5 + Math.cos(f * Math.PI * 4) * 0.5], lean: 2.8, footN: step(f, -1.4, 2, 22), footF: step(f + 0.5, 1.4, 2, 22), handF: [9.4 + s * 1.6, 11.4], handN: [2.6 - s * 0.8, 17.4], head: [0.9, 0.7], face: Math.abs(s) > 0.9 ? 'happy' : 'focus', beat: i }
+}
+
+/** Se acerca agachado para no espantar a nadie. */
+function sneak(i: number, n: number): Pose {
+  const f = i / n
+  const a = Math.cos(f * Math.PI * 2)
+  return { ...STAND, hip: [-1.6, 9.4 + Math.cos((f - 0.04) * Math.PI * 4) * 0.8], lean: 8.4, sink: 0.6, footN: step(f, -2, 3.4, 24), footF: step(f + 0.5, 3, 3.4, 24), handN: [8.6 - a * 2, 10.4], handF: [11.4 + a * 2, 7.4], head: [1, -0.8], face: i === 9 ? 'blink' : 'focus', beat: i }
+}
+
+/** Estudia el plano, levanta la vista y busca la referencia. */
+function map(i: number): Pose {
+  const up = i >= 7 && i < 9
+  return { ...STAND, hip: [-0.6, 0.5], lean: up ? 0.2 : 1.2, sink: BREATH[i % 8] ?? 0, handN: [9.6, up ? 7.4 : 5.8], handF: [17, up ? 6.6 : 5], footN: [-4.8, 0, 0], footF: [4.2, 0, 0], head: up ? [1.1, -0.9] : [0.7, 0.9], face: i === 7 ? 'talk' : i === 4 ? 'blink' : up ? 'calm' : 'focus', beat: i }
+}
+
+/** Moja la venda en el cubo y la alisa sobre el fósil. */
+const PLASTER: readonly (readonly number[])[] = [
+  [0, 9, 5, 13.4],
+  [0.1, 10, 6.4, 16.4],
+  [0.2, 9, 7, 11],
+  [0.3, 9.4, 13, 10.4],
+  [0.55, 10.4, 16, 11.4],
+  [0.75, 10, 13.4, 10.6],
+  [0.92, 9.4, 9, 11],
+]
+function plaster(i: number, n: number): Pose {
+  const [lean = 9, x = 8, y = 12] = cycle(PLASTER, i / n)
+  return { ...KNEEL, hip: [-0.8, 10.8], lean, sink: 1, handN: [x, y], handF: [Math.min(14, x + 3), y - 1.4], head: [0.8, 0.9], face: i === 11 ? 'happy' : i === 5 ? 'blink' : 'focus', beat: i }
+}
+
+/** En cuclillas: estira la cinta, la lee y la recoge. */
+function measure(i: number): Pose {
+  const s = [0, 0.8, 1.8, 2.8, 3.6, 4, 4, 4, 2, 0.8][i] ?? 0
+  return { ...STAND, hip: [-3.4 + s * 0.3, 12.8], lean: 6.6 + s * 0.4, sink: 1, footN: [-6.4, 0, 0.42], footF: [5, 0, 0], handN: [9 + s, 13.6], handF: [6.6, 13.4], head: [0.8, i > 5 && i < 8 ? 1.1 : 0.5], face: i === 7 ? 'talk' : i === 8 ? 'blink' : 'focus', beat: i }
+}
+
+/** Charla: la primera mitad de la vuelta habla con las manos; la otra, escucha y asiente. Dos personas van a contratiempo. */
+function chat(i: number): Pose {
+  if (i < 6) {
+    const g = [0, 2.4, 3.4, 1.4, 3.8, 1.6][i] ?? 0
+    return { ...STAND, hip: [0.5, 0.4], lean: 0.8, sink: BREATH[i] ?? 0, handF: [8 + g, 8.4 - g * 1.7], handN: [3 + g * 0.6, 12.6 - g * 0.5], footN: [-4, 0, 0], footF: [3.6, 0, 0], head: [0.5, i % 3 === 1 ? 0.4 : 0], face: i % 2 === 0 ? 'talk' : 'calm', beat: i }
+  }
+  const nod = i === 8 || i === 10 ? 0.9 : 0
+  return { ...STAND, hip: [-1, 0.6], lean: -0.4, sink: BREATH[i - 5] ?? 0, handN: [6.8, 10.4], handF: [2.6, 11.4], footN: [-3.6, 0, 0], footF: [4.2, 0, 0], head: [0.2, nod], face: i === 9 ? 'happy' : i === 11 ? 'blink' : 'calm', beat: i }
+}
+
+/** Se seca la frente y resopla con la otra mano en la cadera. */
+function wipe(i: number): Pose {
+  const u = [0, 0.6, 1, 1, 1, 1, 0.9, 0.4, 0, 0][i] ?? 0
+  const across = [0, 0, -1.4, 0, 1.4, 2.8, 3.4, 2, 0, 0][i] ?? 0
+  return { ...STAND, hip: [-0.8, 0.6], lean: -0.6 - u * 0.4, sink: i >= 8 ? 1.4 : 0, handN: [4 + u * 6.4 + across, 14 - u * 22.4], handF: [-1.6, 13], footN: [-4.4, 0, 0], footF: [4, 0, 0], head: [-u * 0.6, u * 0.4], face: u > 0.8 ? 'blink' : i === 8 ? 'talk' : i === 9 ? 'happy' : 'calm', beat: i }
+}
+
+/** Clava una estaca con banderín para marcar el sitio. */
+const STAKE: readonly (readonly number[])[] = [
+  [0, 9.4, 2.4, -0.4],
+  [0.2, 3.4, -5, -1.5],
+  [0.34, -1.6, -8, -2.2],
+  [0.42, 9.4, 4, 0.02],
+  [0.5, 9.6, 4.6, 0.08],
+  [0.7, 9.6, 4.2, -0.02],
+]
+function stake(i: number, n: number): Pose {
+  const [x = 9, y = 3, ang = 0] = cycle(STAKE, i / n)
+  return { ...KNEEL, hip: [-1.4, 9.8], lean: 4.4, handN: [x, y], handF: [10.6, 13], tool: ang, head: [0.5, 0.5], face: i === 5 ? 'blink' : 'focus', beat: i }
+}
+
+/** Ofrece una rama, quieto y con el brazo bien estirado. */
+function feed(i: number): Pose {
+  const s = Math.sin((i / 8) * Math.PI * 2)
+  return { ...STAND, hip: [0.4, 2.6], lean: 4.4, sink: BREATH[i] ?? 0, handF: [16.6, 4 + s * 0.9], handN: [5, 13], footN: [-7, 0, 0.2], footF: [6.4, 0, 0], head: [0.8, -0.2], face: i === 2 || i === 3 ? 'happy' : i === 6 ? 'blink' : 'calm', beat: i }
+}
+
+/** Sentado en una caja: anota, repasa y mira a lo lejos. */
+function sit(i: number): Pose {
+  const up = i >= 7
+  const w = up ? 0 : ([0, 1.4, 2.6, 0.4, 1.8, 3, 1][i] ?? 0)
+  return { ...STAND, hip: [-5, 13.4], lean: up ? -0.6 : 2, sink: up ? (i - 6) * 0.3 : 0.6, footN: [8.4, 0, 0], footF: [12, 0, 0], handN: up ? [8, 12] : [9.4 + w, 8.4], handF: [6, 10.6], head: up ? [0.8, -0.6] : [0.6, 0.9], face: up ? (i === 8 ? 'happy' : 'calm') : i === 3 ? 'blink' : 'focus', beat: i }
+}
+
+/** Levanta el cubo, lo vuelca despacio y lo sacude. */
+function pour(i: number): Pose {
+  const u = [0, 0.35, 0.75, 1, 1, 1, 1, 0.9, 0.5, 0.1][i] ?? 0
+  return { ...STAND, hip: [-0.8, 2.4 - u * 0.8], lean: 1.6 + u * 2.4, handN: [9.4 + u * 1.6, 11 - u * 9], handF: [11 + u * 1.6, 9.6 - u * 10], tool: u * 1.35, footN: [-6.4, 0, 0], footF: [5.6, 0, 0], head: [0.6, 0.4], face: i === 9 ? 'blink' : i === 5 ? 'happy' : 'focus', beat: i }
+}
+
+/** «¡Bien!»: pulgar arriba y una sonrisa. */
+function thumbs(i: number): Pose {
+  const u = [0.3, 0.8, 1, 0.92, 1, 0.5][i] ?? 1
+  return { ...STAND, hip: [-0.4, 0.3], lean: 0.4 - u * 0.6, handN: [3 + u * 12, 15 - u * 13], handF: [0.6, 14], footN: [-3.8, 0, 0], footF: [3.4, 0, 0], head: [0.4, i === 3 ? 0.8 : 0], face: i === 3 ? 'blink' : 'happy', beat: i }
+}
+
 export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
   const n = MOVES[move].n
   switch (move) {
@@ -375,6 +515,19 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
     case 'lift': return lift(i, n)
     case 'stow': return stow(i, n)
     case 'aim': return aim(id, i)
+    case 'sift': return sift(i)
+    case 'detect': return detect(i, n)
+    case 'sneak': return sneak(i, n)
+    case 'map': return map(i)
+    case 'plaster': return plaster(i, n)
+    case 'measure': return measure(i)
+    case 'chat': return chat(i)
+    case 'wipe': return wipe(i)
+    case 'stake': return stake(i, n)
+    case 'feed': return feed(i)
+    case 'sit': return sit(i)
+    case 'pour': return pour(i)
+    case 'thumbs': return thumbs(i)
     case 'cheer': return cheer(id, i)
     case 'ride':
       // Sentado en un vehículo: mira el paisaje con las manos en el regazo.
@@ -385,14 +538,17 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
 
 /** Fotograma del paso, el trote o la carga para `px` recorridos. */
 export function strideFrame(px: number, move: Move = 'walk'): number {
-  const n = MOVES[move].n
-  return ((Math.floor((px / (move === 'run' ? RUN_STRIDE : STRIDE)) * n) % n) + n) % n
+  const { n, stride = STRIDE } = MOVES[move]
+  return ((Math.floor((px / stride) * n) % n) + n) % n
 }
 
 /** Fotograma de una animación: por lo andado, por el reloj o repartido en lo que dura la tarea (`span`). */
 export function moveFrame(move: Move, clock: number, span: number, walked: number): number {
   const m = MOVES[move]
-  if (move === 'walk' || move === 'run' || move === 'carry') return strideFrame(walked, move)
+  if (m.stride !== undefined) return strideFrame(walked, move)
   if (m.once) return Math.min(m.n - 1, Math.floor((clock / Math.max(0.1, span)) * m.n))
-  return Math.floor(clock * m.fps) % m.n
+  const u = (clock / m.secs) % 1
+  const ends = ENDS[move]
+  for (let i = 0; i < m.n; i++) if (u < (ends[i] ?? 1)) return i
+  return m.n - 1
 }

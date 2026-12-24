@@ -2859,4 +2859,6 @@ export const fr: Dictionary = {
   "field.colossalBanner": "GISEMENT COLOSSAL !",
   "field.duoBanner": "COUPLE APEX",
   "float.cover": "PHOTO DE UNE !",
+  "emergency.bar.containment": "Confinement",
+  "emergency.bar.adrenaline": "Adrénaline",
 }

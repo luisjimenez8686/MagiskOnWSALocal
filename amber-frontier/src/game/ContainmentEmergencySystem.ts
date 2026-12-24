@@ -74,8 +74,10 @@ export interface Fugitive extends Target, ParkLook {
   struckBig: boolean
   pose: DinoPose
   poseTimer: number
-  /** Dónde planta cara (px del parque). `x` es dónde está y `homeX`, por dónde salió. */
+  /** Dónde planta cara (px del parque). `x` es dónde está y `homeX`, dónde andaba en su recinto. */
   standX: number
+  /** El boquete de la cerca: por ahí vuelve a casa. */
+  breachX: number
 }
 
 export type EmergencyOutcome =
@@ -166,7 +168,7 @@ export class ContainmentEmergencySystem {
   readonly foe: Fugitive = {
     species: 'triceratops', site: false, boss: true, elite: false, affix: 'none', hp: 1, shield: 0, tired: 0, sedate: 0, status: new StatusSet(), hitFlash: 0, flashRest: 0,
     rare: false, morph: 'normal', region: null, stage: 'adult', female: false, patternSeed: 0,
-    maxHp: 1, maxShield: 0, atk: 1, rallied: false, charge: -1, move: 'ram', chargeCd: 0, attackT: 0, struckT: 99, struckBig: false, pose: 'idle', poseTimer: 0, x: 0, homeX: 0, standX: 0,
+    maxHp: 1, maxShield: 0, atk: 1, rallied: false, charge: -1, move: 'ram', chargeCd: 0, attackT: 0, struckT: 99, struckBig: false, pose: 'idle', poseTimer: 0, x: 0, homeX: 0, standX: 0, breachX: 0,
   }
   phase: EmergencyPhase = 'idle'
   /** Segundos en la fase y de contención. */
@@ -177,6 +179,8 @@ export class ContainmentEmergencySystem {
   /** El jugador ha echado una mano. */
   manual = false
   won = false
+  /** Lo fuera que está de su recinto: 0 = dentro, 1 = plantado en el paseo. */
+  out01 = 0
   private roll = 0
   private readonly out: EmergencyOutcome[] = []
 
@@ -233,9 +237,10 @@ export class ContainmentEmergencySystem {
     switch (this.phase) {
       case 'alert':
         // Sale de su recinto y va hasta donde planta cara.
-        this.stroll(e.homeX, e.standX, this.t / (CE.alertSeconds * 0.8))
+        this.out01 = this.stroll(e.homeX, e.standX, (this.t - CE.roarSeconds) / (CE.alertSeconds * 0.92 - CE.roarSeconds))
         if (this.t < CE.alertSeconds) break
         e.x = e.standX
+        this.out01 = 1
         this.enter('fight')
         this.out.push({ type: 'engage' })
         break
@@ -249,8 +254,8 @@ export class ContainmentEmergencySystem {
         if (this.t >= CE.sedateSeconds) this.enter('return')
         break
       case 'return':
-        // Se despierta tranquilo y vuelve por donde salió.
-        this.stroll(e.standX, e.homeX, this.t / CE.returnSeconds)
+        // Se despierta tranquilo y vuelve a entrar por el boquete.
+        this.out01 = 1 - this.stroll(e.standX, e.breachX, this.t / CE.returnSeconds)
         if (this.t >= CE.returnSeconds) this.finish(park)
         break
       case 'idle':
@@ -305,7 +310,7 @@ export class ContainmentEmergencySystem {
     if (!this.active) return
     this.phase = 'idle'
     this.t = 0
-    park.comeHome()
+    park.comeHome(this.foe.breachX)
   }
 
   // ---------------------------------------------------------------- cuándo y quién
@@ -349,11 +354,14 @@ export class ContainmentEmergencySystem {
     this.roll = 0
     this.drill = drill
     this.manual = this.won = false
-    this.seconds = 0
+    this.seconds = this.out01 = 0
     this.level = emergencyLevel(park.state.level, p.level)
     e.species = id
     park.escapee(id, e)
     e.standX = park.zoneCenter(id) + CE.stage.ahead
+    const plot = park.plotOf(id)
+    const gate = e.standX + DISTRICTS.landHalf[SPECIES[id].size] + CE.stage.breach
+    e.breachX = plot ? Math.max(plot.left + CE.stage.breachPad, Math.min(plot.right - CE.stage.breachPad, gate)) : gate
     const power = fugitivePower(id, this.level, p.biome, p.stats)
     e.hp = e.maxHp = power.hp
     e.shield = e.maxShield = power.shield
@@ -368,7 +376,7 @@ export class ContainmentEmergencySystem {
     e.struckT = 99
     e.struckBig = false
     e.pose = 'roar'
-    e.poseTimer = 1.4
+    e.poseTimer = CE.roarSeconds
     this.muster(p)
     this.enter('alert')
     this.out.push({ type: 'alert', species: id, drill })
@@ -398,11 +406,13 @@ export class ContainmentEmergencySystem {
   }
 
   /** Camina de `a` a `b` (`k` de 0 a 1), arrancando y frenando con suavidad. */
-  private stroll(a: number, b: number, k: number): void {
+  private stroll(a: number, b: number, k: number): number {
     const e = this.foe
     const f = Math.min(1, Math.max(0, k))
-    e.x = a + (b - a) * f * f * (3 - 2 * f)
-    if (e.pose !== 'roar') e.pose = f < 1 && Math.abs(b - a) > 4 ? 'walk' : 'idle'
+    const u = f * f * (3 - 2 * f)
+    e.x = a + (b - a) * u
+    if (f > 0 || e.pose !== 'roar') e.pose = f > 0 && f < 1 && Math.abs(b - a) > 4 ? 'walk' : 'idle'
+    return u
   }
 
   /** Centro del primero de la fila (px del parque): llega corriendo con el aviso y se retira al acabar. */
@@ -568,7 +578,7 @@ export class ContainmentEmergencySystem {
 
   private finish(park: ParkSystem): void {
     const s = this.state
-    park.comeHome()
+    park.comeHome(this.foe.breachX)
     if (!this.drill) {
       if (this.won) s.contained++
       else s.backup++

@@ -49,12 +49,12 @@ function keyOf(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pa
   return ((((SPECIES_IDS.indexOf(id) * 4 + where) * 4 + (alpha ? 2 : 0) + (park ? 1 : 0)) * 2 + (rare ? 1 : 0)) * 8 + MORPH_IDS.indexOf(morph)) * 8 + (female ? 4 : 0) + pat
 }
 
-/** (L4·44) Posturas de ataque de un individuo del Parque (los topes amistosos), con sus mismos colores. */
-export function variantStrike(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pattern: number, alpha: boolean, region: RegionId | null = null): StrikeSheet {
-  const base = strikeSheet(id, rare, true, alpha)
+/** (L4·44) Posturas de ataque de un individuo del Parque, con sus mismos colores. `park`: a la escala del recinto (los topes amistosos). */
+export function variantStrike(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pattern: number, alpha: boolean, region: RegionId | null = null, park = true): StrikeSheet {
+  const base = strikeSheet(id, rare, park, alpha)
   const pat = pattern & 3
   if (morph === 'normal' && !female && pat === 0 && region === null) return base
-  const key = keyOf(id, rare, morph, female, pat, true, alpha, region)
+  const key = keyOf(id, rare, morph, female, pat, park, alpha, region)
   let s = strikes.get(key)
   if (!s) {
     s = { ...base, canvas: recolor(base.canvas, morph, female, pat, region, base.frameWidth, base.frameHeight) }

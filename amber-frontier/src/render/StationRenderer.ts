@@ -24,8 +24,6 @@ const LABEL_FONT = 'bold 8px "Courier New", monospace'
 const HAZARD_UP = 0.7
 const HAZARD_DOWN = 1.5
 const HAZARD_FLOOR = 0.22
-/** Fracción final de la despedida en la que el yacimiento se desvanece. */
-const SITE_FADE = 0.35
 /** Segundos en los que la veta dorada aparece y se apaga. */
 const VEIN_FADE = 0.45
 
@@ -74,10 +72,10 @@ export class StationRenderer {
     const x = Math.round(e.x) + shiver
     const base = GROUND_Y + SITE_SINK
     const cy = base - Math.round(f.tall * 0.46)
-    ctx.globalAlpha = exp.siteFade * Math.min(1, sub / SITE_FADE)
+    ctx.globalAlpha = exp.siteFade
     if (e.elite || e.boss) {
       const a = ctx.globalAlpha
-      ctx.globalAlpha = a * (0.3 + 0.12 * Math.sin(time * 3))
+      ctx.globalAlpha = a * (0.3 + 0.12 * Math.sin(time * 3)) * sub
       oval(ctx, x, GROUND_Y + 1, Math.round(f.half * 1.12), 5, '#fbbf24')
       ctx.globalAlpha = a
     }
@@ -86,6 +84,17 @@ export class StationRenderer {
     if (done) this.drawReveal(ctx, x, cy, f.half, sub)
     ctx.globalAlpha = 1
     return cy
+  }
+
+  /** Lo ya excavado: el fósil al aire, hasta que se levanta el campamento. */
+  drawDug(ctx: CanvasRenderingContext2D, exp: ExpeditionSystem): void {
+    for (const d of exp.dug) {
+      if (!d.active) continue
+      const f = this.sites.size(d.boss)
+      ctx.globalAlpha = Math.max(0, d.fade)
+      ctx.drawImage(this.light.of(this.sites.cell(exp.biome, d.species, d.boss, 3)), Math.round(d.x) - f.cx, GROUND_Y + SITE_SINK - f.h)
+    }
+    ctx.globalAlpha = 1
   }
 
   /** Yacimiento que espera su turno, tal como se encontró. */

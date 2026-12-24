@@ -1486,6 +1486,8 @@ if (section('Escenas entre dinosaurios: topes, cobijo bajo la lluvia, comedero y
   {
     const rain = stage('maiasaura', 2, { baby: true, weather: 'rain' })
     const dry = stage('maiasaura', 2, { baby: true })
+    // Sin clima: si la expedición explora una Estación Meteorológica, esta podría traer lluvia de verdad.
+    dry.weather.enabled = false
     let covered = 0
     let far = 0
     let odd = 0
@@ -2719,8 +2721,10 @@ if (section('La historia solo avanza con la computadora en uso')) {
   for (let i = 0; i < 600; i++) w.hiddenTick(1, (now += 1000))
   check('con la ventana oculta tampoco', frozen(w) === before)
   w.presence.seen()
+  // Cansado a propósito: así se ve que el descanso cura. En ese primer paso ya puede caerle un golpe, de ahí el margen.
+  w.expedition.squad.hp = w.expedition.squad.stats.maxHp * 0.4
   now = play(w, 0.1, now)
-  check('al volver sale enseguida, con el equipo descansado', !w.resting && w.expedition.squad.hp === w.expedition.squad.stats.maxHp)
+  check('al volver sale enseguida, con el equipo descansado', !w.resting && w.expedition.squad.hp >= w.expedition.squad.stats.maxHp * 0.85, `${w.expedition.squad.hp} / ${w.expedition.squad.stats.maxHp}`)
   check('un aviso dice que vuelven al trabajo', w.toasts.items.some((x) => x.title === m.t('toast.backToWork') || x.title === m.t('toast.bornAway')), JSON.stringify(w.toasts.items.map((x) => x.title)))
   now = play(w, 5, now)
   check('y la partida sigue donde estaba', frozen(w) !== before && w.session.seconds >= PRESENCE.minutes * 60)

@@ -3,7 +3,8 @@ import { AMBER, OAK, STEEL, WHITE } from '../art/build'
 import { ramp, rgb, tone, type Painter, type Ramp } from '../art/Painter'
 import { box, part, type Bones, type Pose, type Pt } from './Figure'
 import { BLACK, camera, DARK_LEATHER, LEATHER, tierRamp } from './gear'
-import { DIG_HIT, SHOVEL_THROW, type Move } from './moves'
+import { campBehind, campFront, usesCampTool } from './campTools'
+import { DIG_HIT, MOVES, SHOVEL_THROW, type Move } from './moves'
 
 /**
  * Herramientas de la excavación, a escala (35 px = 1 m): pico de 90 cm, pala de un metro, brocha, carpeta de campo,
@@ -110,10 +111,11 @@ function canteen(p: Painter, x: number, y: number, ang: number): void {
 
 /** Animaciones en las que las manos llevan una herramienta común y no el instrumento propio. */
 export const usesTool = (move: Move): boolean =>
-  move === 'dig' || move === 'shovel' || move === 'brush' || move === 'carry' || move === 'note' || move === 'point' || move === 'inspect' || move === 'drink' || move === 'brace' || move === 'lift' || move === 'stow'
+  move === 'dig' || move === 'shovel' || move === 'brush' || move === 'carry' || move === 'note' || move === 'point' || move === 'inspect' || move === 'drink' || move === 'brace' || move === 'lift' || move === 'stow' || usesCampTool(move)
 
 /** Con el pico en alto el mango pasa por detrás de la cabeza. */
 export function toolBehind(p: Painter, b: Bones, move: Move, pose: Pose, tier: number): void {
+  campBehind(p, b, move, pose, tier)
   if (move === 'dig' && (pose.tool ?? 0) < -0.9) pickaxe(p, b.haN, pose.tool ?? 0, tier)
 }
 
@@ -144,7 +146,7 @@ export function toolFront(p: Painter, id: SpecialistId, b: Bones, move: Move, po
     }
     case 'brush':
       brushTool(p, b.haN[0] + 1, b.haN[1] + 2, 0.9)
-      if (i % 4 !== 3) chips(p, b.haN[0] + 7, b.haN[1] + 8, (i % 4) / 3.4, DIRT, 5, 6)
+      if (i % 6 < 4) chips(p, b.haN[0] + 7, b.haN[1] + 8, (i % 6) / 4.4, DIRT, 5, 6)
       return
     case 'note':
       clipboard(p, b.haF[0] + 3, b.haF[1] - 2)
@@ -165,5 +167,6 @@ export function toolFront(p: Painter, id: SpecialistId, b: Bones, move: Move, po
       if (i < 5) crate(p, b.haN[0] + 3 + (i === 4 ? 3 : 0), b.haN[1] - 4)
       return
     default:
+      campFront(p, b, move, MOVES[move].n, pose, tier)
   }
 }

@@ -1,6 +1,6 @@
-import { GROUND_Y, TURRET } from '../game/config'
+import { GROUND_Y } from '../game/config'
 import type { Shot } from '../game/combat/Combat'
-import type { GameWorld } from '../game/GameWorld'
+import type { CrewStage } from '../game/world/CrewStage'
 import { SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import { MUZZLE } from './people/moves'
 import { FLASH_X, ShotArt, type BeamId, type Strip } from './ShotArt'
@@ -19,46 +19,55 @@ export class ProjectilePool {
   private away = false
 
   /**
-   * `shots` son los del escuadrón que actúa: el de la expedición o, con `drop` ≠ null, el que atiende la emergencia
-   * del Parque (`drop` = px que baja su plano). `dx`, `dy`: cuánto se ha movido el objetivo de su puesto.
+   * `shots` son los del escuadrón que actúa y `cast`, dónde está cada uno: el equipo de la expedición o el que atiende
+   * la emergencia del Parque (`drop` = px que baja su plano). `turretX`: dónde está plantada la torreta.
+   * `dx`, `dy`: cuánto se ha movido el objetivo de su puesto. `calm`: son instrumentos de campo, no una contención.
    */
-  draw(ctx: CanvasRenderingContext2D, w: GameWorld, shots: readonly Shot[], targetY: number, dx: number, dy: number, drop: number | null = null): void {
-    const order = w.formation()
-    const park = drop !== null
+  draw(ctx: CanvasRenderingContext2D, time: number, shots: readonly Shot[], cast: CrewStage, turretX: number, targetY: number, dx: number, dy: number, calm: boolean, drop = 0): void {
     // En el campo los instrumentos no hacen daño: nada tapa al animal al que se fotografía o se atiende.
-    this.calm = !park && w.expedition.event.station !== 'containment'
+    this.calm = calm
     for (let i = 0; i < shots.length; i++) {
       const s = shots[i]
       if (!s || !s.active) continue
       const id = SPECIALIST_IDS[s.from]
       if (!id) continue
-      const slot = order.indexOf(id)
+      const goal = s.to + dx
       // (L4·12) Los pulsos de la torreta salen de su bocina.
-      const turret = s.kind === 'turret_pulse'
-      const at = turret || slot < 0 ? 0 : slot
-      if (turret) {
-        const tx = (park ? w.emergencyX(0) : w.specialistX(0)) + TURRET.ahead + 14
-        this.drawShot(ctx, s, tx, GROUND_Y + (drop ?? 0) - 27, Math.max(tx + 8, s.to - 18 + dx), targetY + dy, w.time)
-        continue
-      }
-      if (park) {
-        const px = w.emergencyX(at) + MUZZLE[id][0]
-        this.drawShot(ctx, s, px, GROUND_Y + (drop ?? 0) + MUZZLE[id][1], Math.max(px + 8, s.to - 18 + dx), targetY + dy, w.time)
+      if (s.kind === 'turret_pulse') {
+        this.drawShot(ctx, s, turretX + 14, GROUND_Y + drop - 27, Math.max(turretX + 22, goal - 18), targetY + dy, time)
         continue
       }
       // Cada disparo sale de donde está quien lo hace, mire hacia donde mire.
-      const m = w.cast.of(id)
-      const x0 = m.x + m.face * MUZZLE[id][0]
-      const goal = s.to + dx
+      const m = cast.of(id)
+      const x0 = Math.round(m.x + m.face * MUZZLE[id][0])
+      const y0 = GROUND_Y + drop + m.z + MUZZLE[id][1] + (m.move === 'snap' ? 9 : 0)
       this.away = m.move !== 'work' && m.move !== 'snap' && m.move !== 'aim'
-      this.drawShot(ctx, s, x0, GROUND_Y + m.z + MUZZLE[id][1] + (m.move === 'snap' ? 9 : 0), m.x <= goal ? Math.max(x0 + 8, goal - 18) : Math.min(x0 - 8, goal + 18), targetY + dy, w.time)
+      if (m.x <= goal) this.drawShot(ctx, s, x0, y0, Math.max(x0 + 8, goal - 18), targetY + dy, time)
+      else {
+        // Hacia la izquierda: el mismo dibujo, en espejo.
+        ctx.save()
+        ctx.translate(2 * x0, 0)
+        ctx.scale(-1, 1)
+        this.drawShot(ctx, s, x0, y0, Math.max(x0 + 8, 2 * x0 - goal - 18), targetY + dy, time)
+        ctx.restore()
+      }
     }
   }
 
   /** (L4·42) Fogonazo en la boca del instrumento: `fired` va de 1 (dispara) a 0. */
-  drawMuzzle(ctx: CanvasRenderingContext2D, id: SpecialistId, x: number, y: number, fired: number): void {
+  drawMuzzle(ctx: CanvasRenderingContext2D, id: SpecialistId, x: number, y: number, ahead: number, face: 1 | -1, fired: number): void {
     const s = this.art.flash(id)
-    cell(ctx, s, Math.min(s.n - 1, Math.floor((1 - fired) * s.n)), Math.round(x - FLASH_X), Math.round(y - s.h / 2))
+    const i = Math.min(s.n - 1, Math.floor((1 - fired) * s.n))
+    const top = Math.round(y - s.h / 2)
+    if (face > 0) {
+      cell(ctx, s, i, x + ahead - FLASH_X, top)
+      return
+    }
+    ctx.save()
+    ctx.translate(x, 0)
+    ctx.scale(-1, 1)
+    cell(ctx, s, i, ahead - FLASH_X, top)
+    ctx.restore()
   }
 
   private drawShot(ctx: CanvasRenderingContext2D, s: Shot, x0: number, y0: number, x1: number, y1: number, time: number): void {
@@ -137,15 +146,14 @@ export class ProjectilePool {
   /** Haz continuo: el tramo se repite en columnas estrechas que siguen la pendiente. */
   private beam(ctx: CanvasRenderingContext2D, id: BeamId, frame: number, x0: number, y0: number, x1: number, y1: number, a: number): void {
     const s = this.art.beam(id)
-    const dir = x1 < x0 ? -1 : 1
-    const len = Math.round(Math.abs(x1 - x0))
+    const len = Math.round(x1 - x0)
     if (len <= 0 || a <= 0) return
     const step = 4
     const row = (frame % s.n) * s.w
     ctx.globalAlpha = a
     for (let i = 0; i < len; i += step) {
       const wd = Math.min(step, len - i)
-      ctx.drawImage(s.img, row + (i % s.w), 0, wd, s.h, Math.round(x0) + (dir > 0 ? i : -i - wd), Math.round(y0 + ((y1 - y0) * i) / len - s.h / 2), wd, s.h)
+      ctx.drawImage(s.img, row + (i % s.w), 0, wd, s.h, Math.round(x0) + i, Math.round(y0 + ((y1 - y0) * i) / len - s.h / 2), wd, s.h)
     }
     ctx.globalAlpha = 1
   }

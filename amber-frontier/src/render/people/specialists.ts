@@ -176,14 +176,14 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   const dive = kit === 'dive'
   const frost = kit === 'frost_plateau'
   const m = tierRamp(t.outfit)
-  const sway = move === 'walk' || move === 'carry' ? 1.6 + Math.sin(pose.beat * 1.05) * 1.2 : move === 'run' ? 4 + Math.sin(pose.beat * 1.26) * 1.4 : move === 'dig' ? 1 + Math.sin(pose.beat * 0.9) * 1.6 : move === 'cheer' ? [0, 1, -1.5, -1, 0.6, 2, 2.4, 1][pose.beat] ?? 0 : Math.sin((pose.beat / 8) * Math.PI * 2) * 0.9
+  const sway = move === 'walk' || move === 'carry' || move === 'detect' || move === 'sneak' ? 1.6 + Math.sin(pose.beat * 1.05) * 1.2 : move === 'run' ? 4 + Math.sin(pose.beat * 1.26) * 1.4 : move === 'dig' ? 1 + Math.sin(pose.beat * 0.9) * 1.6 : move === 'cheer' ? [0, 1, -1.5, -1, 0.6, 2, 2.4, 1][pose.beat] ?? 0 : Math.sin((pose.beat / 8) * Math.PI * 2) * 0.9
   const busy = move === 'work' || move === 'aim'
   const tool = !prop && usesTool(move)
   const lab = id === 'vet' && !suit
 
   // --- espalda
   if (dive) airTanks(p, b, coat)
-  const seated = move === 'ride'
+  const seated = move === 'ride' || move === 'sit'
   if (id === 'tracker' && move !== 'aim' && !seated) slungRifle(p, b, t.gear, dive)
   if (!dive && !seated) back(p, id, t, b, l, frost ? coat : l.vest, pose.beat)
   if (kit) kitBack(p, kit, b, sway, !seated && (t.outfit >= 2 || id === 'engineer') ? 11 : 2)
@@ -240,6 +240,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   arm(p, b.shN, b.elN, b.haN, ao)
   if (id === 'engineer') bracer(p, b.elN, b.haN, t.gear, move === 'aim' && pose.beat === 2)
   if (busy) effects(p, id, b, move, pose)
+  if (move === 'thumbs' && pose.beat > 0) thumb(p, b, ao.glove ?? l.skin)
 }
 
 const TINT = new Map<Ramp, Ramp>()
@@ -384,6 +385,13 @@ function nearItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Mo
     default:
       return
   }
+}
+
+/** El pulgar hacia arriba, sobre el puño cercano. */
+function thumb(p: Painter, b: Bones, r: Ramp): void {
+  p.begin()
+  p.rect(Math.round(b.haN[0]) - 1, Math.round(b.haN[1]) - 6, 2, 5, tone(r, 0.5))
+  p.end({ ink: 0.55, shadow: 0 })
 }
 
 /** Chispas, polvo y destellos de la acción. */

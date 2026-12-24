@@ -30,7 +30,7 @@ import { renderPostcard } from './Postcard'
 import { dinoSheets, strikeSheet } from './sprites/HdDinosaurs'
 import { variantSheet, variantStrike } from './sprites/DinoVariants'
 import { fill, oval } from './sprites/hdDraw'
-import { createCanvas, ctx2d, px, whiteSilhouette } from './sprites/pixelArt'
+import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { iconCanvas } from './IconArt'
 import { clipPool, wadeRipples } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
@@ -46,22 +46,16 @@ import { ammoniteArt, curiousGlint, digArt, FLY, flyStrip, moodArt, nestArt, sea
 import { SafariRenderer } from './SafariRenderer'
 import { OUTLINE } from './sprites/sheet'
 import { calfLeft, feverLeft, TacticalArt } from './TacticalArt'
-import { SOLE } from './people/Figure'
 import { kitOf } from './people/kits'
-import { moveFrame, MUZZLE, type Move } from './people/moves'
-import { drawStrip } from './people/sheets'
 import { SpecialistSheets } from './people/SpecialistSheets'
+import { CrewRenderer, crewLook, LAMP_Y, lampDrop } from './CrewRenderer'
+import { EmergencyRenderer } from './EmergencyRenderer'
+import { Silhouettes } from './Silhouettes'
 import { StationRenderer } from './StationRenderer'
 import { NightLifeRenderer } from './NightLifeRenderer'
 import { TerrainRenderer } from './TerrainRenderer'
 import { BiomeLifeRenderer } from './BiomeLifeRenderer'
-import { torchBeam } from './WeatherArt'
 import { WeatherRenderer } from './WeatherRenderer'
-
-/** Píxel del sprite refinado (64x64) donde apoyan los pies. */
-const SPEC_TOP = GROUND_Y - SOLE
-/** Altura de la linterna frontal sobre el suelo. */
-const LAMP_Y = GROUND_Y - 62
 
 /** (L3·42) Fotograma congelado y su sujeto (centro en px de la franja). */
 export interface CleanFrame {
@@ -103,8 +97,6 @@ const DOME_PAD = 40
 /** Renglones de texto de un aviso y su alto (px). */
 const TOAST_LINES = 3
 const TOAST_LINE_H = 9
-/** Centro de la cabeza del especialista, en píxeles desde el borde superior de su celda (64x64). */
-/** Haz suave de linterna de cada miembro (L2·8). */
 const SEASON_LOOK: Readonly<Record<GameWorld['season'], { veil: string; a: string; b: string }>> = {
   spring: { veil: 'rgba(244,114,182,0.035)', a: '#fbcfe8', b: '#f9a8d4' },
   summer: { veil: 'rgba(250,204,21,0.03)', a: '#ecfccb', b: '#d9f99d' },
@@ -114,7 +106,6 @@ const SEASON_LOOK: Readonly<Record<GameWorld['season'], { veil: string; a: strin
 const ABYSS_SHADE = 'rgba(2,6,23,0.38)'
 const ABYSS_CYAN_HALO = 'rgba(34,211,238,0.30)'
 const ABYSS_PINK_HALO = 'rgba(232,121,249,0.28)'
-const BUBBLE = 'rgba(224, 242, 254, 0.85)'
 /** Altura del centro de un volador al rozar el suelo en su zambullida (px). */
 const STRIKE_SKIM = 24
 /** Altura máxima de un dinosaurio en la franja (Estilo M). */
@@ -207,15 +198,13 @@ export class Renderer {
   private readonly care = new CareArt()
   /** (L2·21) Destello suave 16x16 de la ventana curiosa (Calma Perfecta). */
   private readonly curiousGlint: HTMLCanvasElement = curiousGlint()
-  /** Siluetas blancas para el destello de impacto (horneadas la primera vez que se necesitan). */
-  private readonly flashes = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>()
+  private readonly flash = new Silhouettes()
   /** Centro vertical del enemigo actual (para apuntar los proyectiles). */
   private enemyY = GROUND_Y - 30
   private readonly icons: { track: HTMLCanvasElement; nest: HTMLCanvasElement; seaNest: HTMLCanvasElement; fossil: HTMLCanvasElement; amber: HTMLCanvasElement; bubbles: HTMLCanvasElement; ammonite: HTMLCanvasElement }
-  /** (L2·8) Haz de linterna de los compañeros del líder (horneado la primera noche). */
-  private beam: HTMLCanvasElement | null = null
   /** Temporizador visual de celebración del equipo (estado de presentación, no de juego). */
   private cheer = 0
+  private party = 0
   private bossBanner = 0
   /** Título y nombre del cartel del Jefe (o del Dúo), compuestos una vez al aparecer. */
   private bossTitle = ''
@@ -228,6 +217,9 @@ export class Renderer {
   /** (L4·8) Destello azul del Domo de Emergencia. */
   private domeFlash = 0
   private readonly tactical = new TacticalArt()
+  private readonly crew = new CrewRenderer(this.light, this.dolls, this.shots, this.flash)
+  private readonly crewView = crewLook()
+  private readonly alarm = new EmergencyRenderer(this.light, this.vehicles, this.crew, this.shots, this.bursts, this.tactical, this.flash)
   /** Yacimientos, safaris y rescates de la expedición de campo. */
   private readonly stations = new StationRenderer(this.light)
   private bossSeen = false
@@ -255,6 +247,8 @@ export class Renderer {
   /** Eventos de presentación (los vacía main.ts cada frame). */
   onEvent(e: GameEvent): void {
     if (e.type === 'rescue' || e.type === 'complete' || e.type === 'hatch') this.cheer = 1.6
+    // El equipo entero solo salta por algo grande; de lo de cada día se alegra quien lo ha hecho (`CrewStage`).
+    if (e.type === 'complete' || e.type === 'hatch') this.party = 2.7
     if (e.type === 'waveEvent' || e.type === 'fever') {
       this.waveBanner = WAVE_BANNER
       this.waveKind = e.type === 'fever' ? 'fever' : e.kind
@@ -274,6 +268,7 @@ export class Renderer {
     this.lastTime = w.time
     this.dolls.frame()
     if (this.cheer > 0) this.cheer -= dt
+    if (this.party > 0) this.party -= dt
     if (this.bossBanner > 0) this.bossBanner = Math.max(0, this.bossBanner - dt)
     if (this.waveBanner > 0) this.waveBanner = Math.max(0, this.waveBanner - dt)
     if (this.domeFlash > 0) this.domeFlash = Math.max(0, this.domeFlash - dt)
@@ -373,9 +368,11 @@ export class Renderer {
         ctx.translate(-cam, 0)
       }
       this.drawPark(ctx, w)
+      this.alarm.draw(ctx, w, false, this.clean)
       this.park.drawSplashes(ctx)
       this.park.layer(ctx, 2)
       this.drawParkMarks(ctx, w)
+      this.alarm.draw(ctx, w, true, this.clean)
       ctx.translate(cam, 0)
       if (air) this.weather.ambience(ctx, null, w.weather.kind, phase, w.time, width, scenery)
       this.park.drawFade(ctx, w.park)
@@ -589,6 +586,7 @@ export class Renderer {
     this.field.drawClues(ctx, exp.clues, w.time, exp.biome === 'coral_lagoon')
     this.drawCrew(ctx, w, true)
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
+    this.stations.drawDug(ctx, exp)
     if (exp.hasEvent && e.kind === 'encounter') for (let k = exp.waitingCount; k >= 1; k--) this.drawWaiting(ctx, w, k)
     if (exp.twinStanding) this.drawTwin(ctx, w, e)
     if (exp.hasEvent) this.drawEvent(ctx, w, e)
@@ -596,14 +594,14 @@ export class Renderer {
     const order = w.formation()
     const we = w.worldEvents.event
     const underwater = exp.biome === 'coral_lagoon'
-    if (we.active && we.kind === 'convoy') this.vehicles.drawConvoy(ctx, w.vehicleX, (w.specialistX(0) + w.specialistX(order.length - 1)) / 2, w.time, exp.distance, exp.walking, underwater)
+    if (we.active && we.kind === 'convoy') this.vehicles.drawConvoy(ctx, w.vehicleX, (w.specialistX(0) + w.specialistX(order.length - 1)) / 2, w.time, exp.distance, exp.moving, underwater)
     const nightBeams = w.dayNight.phase === 'night' && !underwater
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo; (L2·26) minisubmarino en la Laguna. Acompañan desde el principio.
-    if (underwater) this.vehicles.drawSub(ctx, w.vehicleX, w.time, exp.walking, w.crew.vehicle, w.dayNight.phase === 'night')
+    if (underwater) this.vehicles.drawSub(ctx, w.vehicleX, w.time, exp.moving, w.crew.vehicle, w.dayNight.phase === 'night')
     else {
       if (nightBeams) this.vehicles.drawJeepLights(ctx, w.vehicleX, w.crew.vehicle)
-      this.vehicles.drawJeep(ctx, w.vehicleX, w.time, exp.distance, exp.walking, w.crew.vehicle, nightBeams)
+      this.vehicles.drawJeep(ctx, w.vehicleX, w.time, exp.distance, exp.moving, w.crew.vehicle, nightBeams)
     }
     // (L4·12) Torreta Bio-Sónica delante del líder: solo en combate; se despliega y se pliega.
     const sq = exp.squad
@@ -634,7 +632,7 @@ export class Renderer {
       fill(ctx, 0, 0, w.width, GAME_HEIGHT, '#38bdf8')
       ctx.globalAlpha = 1
     }
-    if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w, exp.squad.shots, this.enemyY, Math.round(this.strike.dx), Math.round(this.strike.dy))
+    if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w.time, exp.squad.shots, w.cast, w.specialistX(0) + TURRET.ahead, this.enemyY, Math.round(this.strike.dx), Math.round(this.strike.dy), StationRenderer.field(e))
     this.stations.drawHazardFront(ctx, exp, w.time, w.width)
     this.field.drawRadar(ctx, exp.state, w.time, ctx.canvas.width)
     if (this.debugHitboxes) {
@@ -651,63 +649,17 @@ export class Renderer {
   private drawCrew(ctx: CanvasRenderingContext2D, w: GameWorld, behind: boolean): void {
     const exp = w.expedition
     const e = exp.event
-    const underwater = exp.biome === 'coral_lagoon'
-    const kit = kitOf(exp.biome)
-    const lights = w.dayNight.phase === 'night' && !underwater
     const field = StationRenderer.field(e)
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
-    const hurt = fighting ? exp.squad.hurt : 0
-    const push = -Math.round(hurt * (field ? 8 : 14)) + (hurt > 0 ? (Math.floor(w.time * 40) % 2) : 0)
-    const lead = w.formation()[0]
-    for (const c of w.cast.depth) {
-      if (c.z < -0.5 !== behind) continue
-      const id = c.id
-      // Retroceso al disparar y sacudida al recibir un golpe.
-      const fired = fighting && !field ? this.recoilOf(w, id) : 0
-      const x = Math.round(c.x - fired * 3) + push
-      const dz = Math.round(c.z)
-      const moving = c.move === 'walk' || c.move === 'run' || c.move === 'carry'
-      const want = this.cheer > 0 && !moving && c.move !== 'aim' ? 'cheer' : c.move
-      const s = this.dolls.strip(id, w.team.member(id), w.wardrobe[id], kit, want)
-      // En guardia, 0–1 apunta, 2 dispara y 3 se recupera.
-      const i = s.move === 'aim' ? (fired > 0.5 ? 2 : fired > 0 ? 3 : Math.floor(c.clock * 1.4) % 2) : moveFrame(s.move, s.move === 'cheer' && want !== c.move ? w.time + c.walked : c.clock, c.span, c.walked)
-      const flip = c.face < 0
-      drawStrip(ctx, this.light.of(s.canvas), i, x, SPEC_TOP + dz, flip)
-      if (hurt > 0 && !field) {
-        ctx.globalAlpha = Math.min(0.4, hurt * 2)
-        drawStrip(ctx, this.flashOf(s.canvas), i, x, SPEC_TOP + dz, flip)
-        ctx.globalAlpha = 1
-      }
-      // (L4·42) Fogonazo propio en la boca de cada instrumento.
-      if (fired > 0) this.shots.drawMuzzle(ctx, id, x + MUZZLE[id][0], GROUND_Y + dz + MUZZLE[id][1], fired)
-      // (L2·8) De noche cada miembro lleva su haz de linterna (el del líder lo dibuja la vida nocturna).
-      if (lights && id !== lead) {
-        const beam = (this.beam ??= torchBeam('#fff2b0'))
-        ctx.save()
-        ctx.translate(x, LAMP_Y - 17 + dz + lampDrop(s.move))
-        ctx.scale(c.face, 1)
-        ctx.globalAlpha = 0.45
-        ctx.drawImage(beam, 7, 0)
-        ctx.restore()
-      }
-      if (underwater) {
-        const hy = GROUND_Y - 57 + dz + lampDrop(s.move)
-        // Burbujas que suben del casco (posición calculada con el tiempo, sin estado).
-        for (let b = 0; b < 3; b++) {
-          const t = (w.time * 0.9 + b * 0.37 + c.slot * 0.21) % 1
-          const by = Math.round(hy - 18 - t * 26)
-          const bx = Math.round(x + 6 * c.face + Math.sin(w.time * 3 + b * 2 + c.slot) * 2)
-          ctx.fillStyle = BUBBLE
-          ctx.fillRect(bx, by, b === 0 ? 2 : 1, b === 0 ? 2 : 1)
-        }
-      }
-      // Energía de la habilidad bajo los pies (parpadea llena).
-      const m = w.team.member(id)
-      const full = m.energy >= 100
-      fill(ctx, x - 9, GROUND_Y + dz + 2, 18, 3, OUTLINE)
-      if (!full || Math.floor(w.time * 4) % 2 === 0) fill(ctx, x - 8, GROUND_Y + dz + 3, Math.round(16 * m.energy / 100), 1, SPECIALIST_COLOR[id])
-      if (id === lead) leaderMark(ctx, x, GROUND_Y - 78 + dz + (Math.floor(w.time * 2) % 2))
-    }
+    const o = this.crewView
+    o.wet = exp.biome === 'coral_lagoon'
+    o.kit = kitOf(exp.biome)
+    o.lights = w.dayNight.phase === 'night' && !o.wet
+    o.shots = fighting && !field ? exp.squad.shots : null
+    o.hurt = fighting ? exp.squad.hurt : 0
+    o.recoil = field ? 8 : 14
+    o.cheer = this.party > 0
+    this.crew.draw(ctx, w, w.cast, o, behind)
   }
 
   /** (L4·15) Cría acompañante entre la fila y el vehículo: corre, vuela o nada; las terrestres bucean en una burbuja de aire. */
@@ -717,7 +669,7 @@ export class Renderer {
     const fw = sheet.frameWidth
     const fh = sheet.frameHeight
     const h = Math.round(fh * k)
-    const walking = w.expedition.walking
+    const walking = w.expedition.moving
     const diet = SPECIES[id].diet
     const anim = walking ? 'walk' : this.cheer > 0 ? 'roar' : 'idle'
     const row = sheet.rows[anim] ?? sheet.rows['idle'] ?? 0
@@ -903,7 +855,7 @@ export class Renderer {
     const flip = away !== s.flip
     const cx = x + s.dx + (hit ? (flip ? -hit.ax : hit.ax) * k : 0)
     const by = Math.round(bottom + s.dy + (hit ? hit.ay * k : 0))
-    FieldArt.drawScaledXY(ctx, flash ? this.flashOf(sheet.canvas) : this.light.of(sheet.canvas), cell * fw, row * fh, fw, fh, cx, by, k * s.turn, k, flip)
+    FieldArt.drawScaledXY(ctx, flash ? this.flash.of(sheet.canvas) : this.light.of(sheet.canvas), cell * fw, row * fh, fw, fh, cx, by, k * s.turn, k, flip)
   }
 
   /** (L4·5) Cría perdida: tiembla tras su adulto, corre hacia el equipo a salvo o se marcha. */
@@ -1097,16 +1049,6 @@ export class Renderer {
     this.tactical.drawAffinity(ctx, e.species, cx, bw)
   }
 
-  /** Silueta blanca de una hoja (caché por lienzo: se hornea una sola vez por especie). */
-  private flashOf(src: HTMLCanvasElement): HTMLCanvasElement {
-    let f = this.flashes.get(src)
-    if (!f) {
-      f = whiteSilhouette(src, src.width, src.height)
-      this.flashes.set(src, f)
-    }
-    return f
-  }
-
   /** Barra de vida del equipo bajo sus pies, oleadas del nivel y cartel del Jefe Apex. */
   private drawCombatHud(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const exp = w.expedition
@@ -1115,8 +1057,10 @@ export class Renderer {
     const x0 = Math.round(w.specialistX(n - 1) - 14)
     const x1 = Math.round(w.specialistX(0) + 14)
     const ratio = sq.hp / Math.max(1, sq.stats.maxHp)
-    bar(ctx, x0, GROUND_Y + 10, x1 - x0, ratio, ratio < 0.3 ? '#ef4444' : ratio < 0.6 ? '#f59e0b' : '#22c55e')
-    if (sq.shield > 0) bar(ctx, x0, GROUND_Y + 14, x1 - x0, sq.shield / sq.shieldMax, '#38bdf8')
+    // En el campo cada uno va por su lado: el aguante se lee en el HUD, no bajo unos pies que ya no están ahí.
+    const row = exp.event.station === 'containment' || sq.regroup > 0
+    if (row) bar(ctx, x0, GROUND_Y + 10, x1 - x0, ratio, ratio < 0.3 ? '#ef4444' : ratio < 0.6 ? '#f59e0b' : '#22c55e')
+    if (row && sq.shield > 0) bar(ctx, x0, GROUND_Y + 14, x1 - x0, sq.shield / sq.shieldMax, '#38bdf8')
     // (L3·4) Nube de Esporas: motas verdes que flotan sobre el escuadrón.
     if (sq.slowed) {
       for (let i = 0; i < 8; i++) {
@@ -1226,19 +1170,6 @@ export class Renderer {
     ctx.globalAlpha = 1
   }
 
-  /** 0-1: cuánto hace que este especialista disparó (para el retroceso). Sin asignar. */
-  private recoilOf(w: GameWorld, id: SpecialistId): number {
-    const shots = w.expedition.squad.shots
-    const idx = SPECIALIST_IDS.indexOf(id)
-    let best = 0
-    for (let k = 0; k < shots.length; k++) {
-      const sh = shots[k]
-      if (!sh || !sh.active || sh.from !== idx || sh.t > 0.35) continue
-      best = Math.max(best, 1 - sh.t / 0.35)
-    }
-    return best
-  }
-
   // ---------------------------------------------------------------- parque
 
   /** Animales de los recintos a la vista, en px del parque. */
@@ -1246,7 +1177,7 @@ export class Renderer {
     const wet = (w.weather.kind === 'rain' || w.weather.kind === 'storm') && !w.park.state.dome && w.settings.weatherEnabled && w.settings.viewMode !== 'focus'
     const view = this.walkerPose
     for (const wk of w.park.walkers) {
-      if (!w.park.isLive(wk)) continue
+      if (!w.park.isLive(wk) || wk.out || wk.tucked >= 1) continue
       // (16)(17) Morfo y dimorfismo: variante recoloreada (caché LRU, horneada una vez).
       const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true, wk.stage === 'alpha', wk.region)
       const diet = SPECIES[wk.species].diet
@@ -1279,6 +1210,14 @@ export class Renderer {
       const sink = Math.round(ParkSystem.sink(wk))
       bottom += sink
       const alpha = wk.stage === 'alpha'
+      if (wk.tucked > 0) {
+        // Camino de su refugio (o de vuelta): se desvanece sin adornos.
+        ctx.globalAlpha = 1 - wk.tucked
+        const step = Math.floor(wk.phase * 6) % (sheet.frames['walk'] ?? 1)
+        FieldArt.drawScaledXY(ctx, this.light.of(sheet.canvas), step * sheet.frameWidth, (sheet.rows['walk'] ?? 0) * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, wk.x, bottom, k, k, wk.dir === 1)
+        ctx.globalAlpha = 1
+        continue
+      }
       const crystal = wk.morph === 'amber_crystal'
       if (crystal) drawCrystalGlow(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, flyer || swimmer || sink > 0 ? -1 : bottom - 1, w.time)
       if (alpha) drawAlphaHalo(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, h, w.time, w.dayNight.phase === 'night')
@@ -1353,7 +1292,7 @@ export class Renderer {
   /** Por encima de todo el parque: Favorito, burbujas de estado y la señal del incidente. */
   private drawParkMarks(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     for (const wk of w.park.walkers) {
-      if (!w.park.isLive(wk) || (!wk.fav && wk.bubble === 'none')) continue
+      if (!w.park.isLive(wk) || wk.out || wk.tucked > 0 || (!wk.fav && wk.bubble === 'none')) continue
       const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true, wk.stage === 'alpha', wk.region)
       const h = Math.round(sheet.frameHeight * growth(wk.stage, sheet.frameHeight))
       const diet = SPECIES[wk.species].diet
@@ -1507,25 +1446,12 @@ export class Renderer {
   }
 }
 
-/** ¿Este especialista trabaja en el evento? (animación de trabajo) */
-/** Px que baja la cabeza (y la linterna) en cada postura. */
-function lampDrop(move: Move): number {
-  return move === 'brush' || move === 'inspect' ? 15 : move === 'snap' || move === 'work' ? 6 : move === 'dig' || move === 'shovel' ? 3 : move === 'brace' ? 9 : 0
-}
-
 function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, ratio: number, color: string): void {
   const r = Math.max(0, Math.min(1, ratio))
   fill(ctx, x - 1, y - 1, w + 2, 5, OUTLINE)
   fill(ctx, x, y, w, 3, '#1a2421')
   fill(ctx, x, y, Math.round(w * r), 3, color)
   fill(ctx, x, y, Math.round(w * r), 1, '#ffffff33')
-}
-
-function leaderMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
-  fill(ctx, x - 3, y - 3, 7, 1, OUTLINE)
-  fill(ctx, x - 2, y - 2, 5, 1, '#f59e0b')
-  fill(ctx, x - 1, y - 1, 3, 1, '#f59e0b')
-  px(ctx, x, y, '#f59e0b')
 }
 
 /** (L2·16) Insignia del Favorito: estrella dorada de 7x7 con contorno. */

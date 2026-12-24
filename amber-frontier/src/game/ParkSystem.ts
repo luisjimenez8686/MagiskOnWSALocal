@@ -152,6 +152,8 @@ export interface ParkWalker {
   careT: number
   /** Se ha escapado: no está en su recinto hasta que el equipo lo devuelva. */
   out: boolean
+  /** Recogido en su refugio mientras hay una emergencia en su recinto: de 0 (a la vista) a 1. */
+  tucked: number
 }
 
 /** Aspecto de un individuo concreto, para seguirlo fuera de su recinto, y dónde estaba (px del parque). */
@@ -922,10 +924,35 @@ export class ParkSystem {
     w.bubble = 'none'
   }
 
-  /** El fugado vuelve a su recinto, por donde salió. */
-  comeHome(): void {
+  /** El fugado ya está en su recinto: sigue desde donde ha entrado (`x`). */
+  comeHome(x: number): void {
     this.awayId = null
-    for (const w of this.walkers) w.out = false
+    for (const w of this.walkers) {
+      if (!w.out) continue
+      w.out = false
+      w.x = Math.min(w.maxX, Math.max(w.minX, x))
+      w.dir = -1
+      w.pose = 'walk'
+      w.goal = NaN
+      w.timer = 3
+    }
+  }
+
+  /** Con uno fuera, los demás se retiran a su refugio, cada uno hacia la linde que tiene más cerca. */
+  private tuck(w: ParkWalker, dt: number): void {
+    if (w.tucked >= 1) return
+    w.phase += dt
+    w.act = 'none'
+    w.wish = w.care = 'none'
+    w.bubble = 'none'
+    w.goal = NaN
+    w.pose = 'walk'
+    w.timer = 0.5
+    w.perchY = -1
+    w.settle = Math.max(0, w.settle - dt * 2)
+    w.dir = w.x * 2 >= w.minX + w.maxX ? 1 : -1
+    w.x = Math.min(w.maxX, Math.max(w.minX, w.x + w.dir * SPECIES[w.species].walkSpeed * 1.6 * dt))
+    w.tucked = Math.min(1, w.tucked + dt / DISTRICTS.tuckSeconds)
   }
 
   /** Marca al paseante que está fuera (también tras rehacer la plantilla). */
@@ -1386,6 +1413,7 @@ export class ParkSystem {
           care: 'none',
           careT: 0,
           out: false,
+          tucked: 0,
         })
       }
     }
@@ -1411,7 +1439,7 @@ export class ParkSystem {
           dir: old ? old.dir : n % 2 === 0 ? 1 : -1,
           pose: 'idle', timer: randRange(this.rng, 0.3, 2), minX: min, maxX: max, left: plot.left, right: plot.right, shoreX: -1,
           phase: old ? old.phase : this.rng() * Math.PI * 2, lane: 0, laneGoal: 0, perchX: 0, perchY: -1, aired: 0, settle: 0, goal: NaN, turn: 0,
-          wish: old ? old.wish : 'none', wishT: old ? old.wishT : 0, care: 'none', careT: 0, out: false,
+          wish: old ? old.wish : 'none', wishT: old ? old.wishT : 0, care: 'none', careT: 0, out: false, tucked: old ? old.tucked : 0,
         })
       }
     }
@@ -1667,6 +1695,11 @@ export class ParkSystem {
     if (this.state.nursery) this.nursery.update(dt)
     for (const w of this.walkers) {
       if (!this.isLive(w) || w.out) continue
+      if (this.awayId === w.species && !w.crib) {
+        this.tuck(w, dt)
+        continue
+      }
+      if (w.tucked > 0) w.tucked = Math.max(0, w.tucked - dt / DISTRICTS.tuckSeconds)
       w.phase += dt
       w.timer -= dt
       if (w.bubbleT > 0) {

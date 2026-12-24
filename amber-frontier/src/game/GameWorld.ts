@@ -15,7 +15,8 @@ import {
 import { NIGHT_FX, TRAVERSE, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, VEHICLE_GAP } from './config'
-import { crewScene, CrewStage } from './world/CrewStage'
+import { ResponseTeam } from './world/ResponseTeam'
+import { crewScene, CrewStage, MAX_SPOTS } from './world/CrewStage'
 import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type ApexMechanic, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
@@ -223,6 +224,8 @@ export class GameWorld {
   readonly cast = new CrewStage()
   private readonly crewScene = crewScene()
   private crewBiome: BiomeId | null = null
+  /** El mismo equipo en la emergencia del Parque (posiciones en px del parque). */
+  readonly response = new ResponseTeam()
   readonly shake: CameraShake
   readonly floats = new FloatingTextPool()
   readonly toasts = new ToastQueue()
@@ -427,15 +430,39 @@ export class GameWorld {
     const e = ex.event
     const s = this.crewScene
     const met = ex.hasEvent && e.kind === 'encounter' && !e.fever
-    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : !met ? 'trail' : e.station === 'containment' ? 'guard' : e.station === 'apex_milestone' ? 'rescue' : e.station
+    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : ex.hasEvent && e.fever ? 'trail' : met && e.station === 'containment' ? 'guard' : 'field'
     s.scroll = scroll
     s.front = ex.teamFrontX
     s.spacing = this.teamSpacing
-    s.cx = met ? ex.stopX : ex.teamFrontX + FIELD_STATIONS.digGap
-    s.half = !met ? 40 : e.site ? (e.boss ? FIELD_STATIONS.colossalBox.w : FIELD_STATIONS.digBox.w) / 2 : STOP_GAP[SPECIES[e.species].size] * (e.boss ? 0.86 : 0.72)
-    s.coming = met && !e.active
-    s.next = met ? ex.nextX : -1
-    s.far = met && ex.waitingCount > 0 ? ex.waitingX(ex.waitingCount) + 72 : ex.teamFrontX + (this.width - ex.teamFrontX) * 0.45
+    // Entre un objetivo y el siguiente hay un tick sin ninguno: se queda lo que había.
+    if (met) {
+      s.cx = ex.stopX
+      s.half = this.spotHalf(e.species, e.site, e.boss)
+      s.big = e.boss
+      s.ahead = ex.groundAhead
+      s.count = Math.min(MAX_SPOTS, 1 + ex.waitingCount)
+      for (let k = 0; k < s.count; k++) {
+        const p = s.spots[k]
+        if (!p) continue
+        p.done = false
+        p.kind = ex.digging ? 'dig' : ex.station === 'rescue' || ex.station === 'apex_milestone' ? 'patient' : 'animal'
+        p.serial = ex.serial + k
+        p.x = k === 0 ? e.x : ex.waitingX(k)
+        p.rest = p.kind === 'dig' ? p.x : ex.restX(k) + s.ahead
+        p.half = k === 0 ? s.half : this.spotHalf(ex.queue[ex.state.eventsDone + k] ?? e.species, e.site, false)
+      }
+      for (const d of ex.dug) {
+        const p = s.spots[s.count]
+        if (!p || !d.active || d.leaving) continue
+        p.done = true
+        p.kind = 'dig'
+        p.serial = d.serial
+        p.x = p.rest = d.x
+        p.half = this.spotHalf(d.species, true, d.boss)
+        s.count++
+      }
+    }
+    s.far = Math.min(this.width - 70, Math.max(ex.teamFrontX + (this.width - ex.teamFrontX) * 0.78, ex.waitingCount > 0 ? ex.waitingX(ex.waitingCount) + 110 : 0))
     s.truck = this.vehicleX + CREW_STAGE.truck
     s.width = this.width
     s.warn = met && e.active && e.charge >= 0 && telegraphs(e)
@@ -446,6 +473,12 @@ export class GameWorld {
       this.cast.place(s, this.formation())
     }
     this.cast.update(dt, s, this.formation())
+  }
+
+  /** Medio ancho de un objetivo de la expedición: lo que ocupa la roca o el animal. */
+  private spotHalf(species: SpeciesId, site: boolean, boss: boolean): number {
+    if (site) return (boss ? FIELD_STATIONS.colossalBox.w : FIELD_STATIONS.digBox.w) / 2
+    return STOP_GAP[SPECIES[species].size] * (boss ? 0.95 : 0.84)
   }
 
   /** Orden de la fila (líder primero). Lista reutilizada. */
@@ -829,6 +862,7 @@ export class GameWorld {
     // En una reunión (o con el Diorama Pacífico) no queda ninguna a medias: la cierran los drones.
     if (this.emergency.active && isCalm(this.settings)) this.handleEmergency(this.emergency.standDown())
     this.handleEmergency(this.emergency.update(dt, this.park, es))
+    this.response.step(dt, this.emergency, this.park.worldWidth, this.formation(), this.parkShown)
     this.placeWishes()
     // (L4·65) Los inspectores solo cuentan el tiempo con la ventana a la vista.
     if (this.inspection.active && !this.hidden) this.endInspection(this.inspection.update(dt, this.park))
@@ -1024,7 +1058,7 @@ export class GameWorld {
     // (21) Vocalizaciones del Parque: un dinosaurio que ruge o se exhibe puede llamar.
     if (!this.hidden && this.mode === 'park' && this.rng() < ETHOLOGY.vocalChance) {
       for (const wk of this.park.walkers) {
-        if (wk.out || (wk.pose !== 'roar' && wk.act !== 'display' && wk.act !== 'stretch')) continue
+        if (wk.out || wk.tucked > 0 || (wk.pose !== 'roar' && wk.act !== 'display' && wk.act !== 'stretch')) continue
         this.events.push({ type: 'vocal', family: vocalFamily(wk.species) })
         break
       }
@@ -1977,17 +2011,25 @@ export class GameWorld {
 
   /** ¿Se está viendo la contención en la franja? */
   get emergencyShown(): boolean {
-    return this.emergency.active && this.mode === 'park' && this.settings.parkView === 'classic' && !this.hidden
+    return this.emergency.active && this.parkShown
+  }
+
+  /** Se está viendo el Parque (y no el Safari ni la expedición). */
+  private get parkShown(): boolean {
+    return this.mode === 'park' && this.settings.parkView === 'classic' && !this.hidden
   }
 
   /** Alto del centro del animal fugado, en la franja. */
   get fugitiveY(): number {
-    return this.eventCenterY(this.emergency.foe.species)
+    const id = this.emergency.foe.species
+    return SPECIES[id].diet === 'swimmer' ? (DISTRICTS.surface + DISTRICTS.bed) / 2 : this.eventCenterY(id)
   }
 
   /** x en pantalla del especialista que ocupa la posición `slot` en la contención. */
   emergencyX(slot: number): number {
-    return Math.round(this.parkX(this.emergency.teamX)) - slot * CONTAINMENT_EMERGENCY.stage.spacing
+    const id = this.formation()[slot]
+    const r = this.response
+    return Math.round(this.parkX(id !== undefined && r.on ? r.cast.of(id).x : this.emergency.teamX - slot * CONTAINMENT_EMERGENCY.stage.spacing))
   }
 
   private handleEmergency(list: readonly EmergencyOutcome[]): void {
@@ -4862,7 +4904,7 @@ export class GameWorld {
       }
     }
     for (const w of this.park.walkers) {
-      if (w.out) continue
+      if (w.out || w.tucked > 0.5) continue
       const box = DINO_BOX[SPECIES[w.species].size]
       h.width = box.w
       h.height = box.h

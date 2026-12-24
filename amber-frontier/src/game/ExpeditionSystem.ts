@@ -427,6 +427,28 @@ export const STOP_GAP: Readonly<Record<BodySize, number>> = { small: 58, medium:
 const MAX_QUEUE = 4
 const SIZE_ORDER: readonly BodySize[] = ['small', 'medium', 'large', 'huge']
 
+/** Yacimiento ya excavado: se queda a la vista, con el fósil al aire, mientras el equipo lo mide, lo enyesa y lo recoge. */
+export interface DugSite {
+  active: boolean
+  /** Empieza otra tanda: se va cubriendo. */
+  leaving: boolean
+  x: number
+  species: SpeciesId
+  boss: boolean
+  serial: number
+  fade: number
+}
+const MAX_DUG = 5
+
+/** Marcha que arranca y frena con suavidad (0–1 → 0–1). */
+const RAMP = 0.28
+function glide(u: number): number {
+  const top = 1 / (1 - RAMP)
+  if (u < RAMP) return (top * u * u) / (2 * RAMP)
+  if (u > 1 - RAMP) return 1 - (top * (1 - u) * (1 - u)) / (2 * RAMP)
+  return top * (u - RAMP / 2)
+}
+
 export class ExpeditionSystem {
   /** Enemigo en curso. Un solo objeto reciclado: sin asignaciones por frame. */
   readonly event: TrailEvent = {
@@ -500,6 +522,17 @@ export class ExpeditionSystem {
   hasEvent = false
   /** El equipo camina (el mundo hace scroll) o está parado combatiendo. */
   walking = true
+  /** El suelo se está moviendo en este tick, y px que le quedan por pasar en la transición en curso. */
+  moving = false
+  ground = 0
+  /** 0–1 de la transición en curso (la marcha arranca y frena con suavidad). */
+  private approachU = 0
+  /** Puesto que ocupa en pantalla el yacimiento en curso: el equipo va de uno a otro, no la roca hacia el equipo. */
+  private siteSlot = 0
+  /** Yacimientos ya excavados que siguen a la vista hasta que se levanta el campamento (reciclados). */
+  readonly dug: readonly DugSite[] = Array.from({ length: MAX_DUG }, () => ({ active: false, leaving: false, x: 0, species: 'triceratops' as SpeciesId, boss: false, serial: -1, fade: 0 }))
+  /** Número de orden del objetivo actual (solo para seguirle la pista mientras la cola avanza; no se guarda). */
+  serial = 0
   /** Distancia recorrida (px) para el parallax. */
   distance = 0
   /** Coordenada x del frente del equipo (la fija la vista con resize). */
@@ -550,6 +583,7 @@ export class ExpeditionSystem {
     this.raid = this.home = this.foe = null
     this.squad.healScale = 1
     this.restartWave(false)
+    this.clearDug()
     this.resetRun()
     this.sign.clear()
     if (this.state.destAlt) this.sign.raise(this.state.destination, this.state.destAlt)
@@ -639,6 +673,7 @@ export class ExpeditionSystem {
     this.destOutT = sameIsle ? DESTINATION.fadeSeconds : 0
     this.destFadeIn = 0
     this.destX = this.destTarget()
+    this.clearDug()
     this.sign.clear()
     for (const c of this.clues) c.active = false
   }
@@ -737,7 +772,7 @@ export class ExpeditionSystem {
   /** Se acerca mientras el escuadrón camina; retrocede despacio si se repite una oleada. */
   private tickDestination(dt: number): void {
     const target = this.destTarget()
-    if (this.destX > target && this.walking) this.destX = Math.max(target, this.destX - DESTINATION.approachSpeed * dt)
+    if (this.destX > target && this.moving) this.destX = Math.max(target, this.destX - DESTINATION.approachSpeed * dt)
     else if (this.destX < target) this.destX = Math.min(target, this.destX + DESTINATION.approachSpeed * dt)
     if (this.destOutT > 0) this.destOutT = Math.max(0, this.destOutT - dt)
     else if (this.destFadeIn < 1) this.destFadeIn = Math.min(1, this.destFadeIn + dt / DESTINATION.fadeSeconds)
@@ -992,7 +1027,7 @@ export class ExpeditionSystem {
     if (raid) {
       if (raid.outro > 0) {
         raid.outro -= dt
-        this.walking = false
+        this.walking = this.moving = false
         if (raid.outro <= 0 && this.leaveRaid()) this.out.push({ type: 'raidHome' })
         return this.out
       }
@@ -1000,7 +1035,7 @@ export class ExpeditionSystem {
     }
     if (sq.regroup > 0) {
       // Reagrupamiento tras caer: quietos, luego HP al 100 % y se repite la oleada.
-      this.walking = false
+      this.walking = this.moving = false
       sq.regroup -= dt
       if (sq.regroup <= 0) {
         sq.regroup = 0
@@ -1018,17 +1053,21 @@ export class ExpeditionSystem {
     }
     const e = this.event
     const stopX = this.stopXOf(e)
+    this.moving = false
     if (!e.active) {
       // Transición: el escuadrón avanza y el dinosaurio camina hacia él (duración constante).
       this.walking = true
-      const speed = (this.approach / this.approachTime) * (1 + this.speedBonus)
-      const step = Math.min(speed * dt, Math.max(0, e.x - stopX))
-      e.x -= step
-      // El fondo avanza como antes; el resto del acercamiento lo camina el dinosaurio. Una roca no anda: va con el suelo.
-      const scroll = e.site ? step : step * Math.min(1, WAVE_VIEW.scrollPerTransition / this.approach)
+      const from = this.approachU
+      const u = (this.approachU = Math.min(1, from + (dt * (1 + this.speedBonus)) / this.approachTime))
+      const part = glide(u) - glide(from)
+      e.x = u >= 1 ? stopX : Math.max(stopX, e.x - this.approach * part)
+      // El suelo solo avanza lo justo; el resto del acercamiento lo camina el dinosaurio (o el equipo, si es una roca).
+      const scroll = this.ground * part
+      this.moving = scroll > 0
       this.distance += scroll
-      this.scrollClues(scroll)
-      if (e.x <= stopX + 0.01) {
+      this.scrollClues(scroll, (e.site ? (this.entering ? FIELD_STATIONS.clueEntry : FIELD_STATIONS.siteGap * this.gapScale) : WAVE_VIEW.scrollPerTransition) * (u - from))
+      for (const d of this.dug) if (d.active && d.leaving && (d.fade -= dt / FIELD_STATIONS.dugFade) <= 0) d.active = false
+      if (u >= 1) {
         e.active = true
         e.homeX = e.roamTo = e.x
         this.walking = false
@@ -1103,6 +1142,7 @@ export class ExpeditionSystem {
 
   /** Olvida lo propio de una oleada: evento, cría, heridas en espera y objetivo marcado. */
   private clearWave(): void {
+    for (const d of this.dug) d.leaving = true
     this.wounds.fill(0)
     this.lockSlot = -1
     this.waveEvent = null
@@ -1116,15 +1156,45 @@ export class ExpeditionSystem {
     this.state.stage = Math.min(COMBAT.waves, Math.max(1, stage))
   }
 
-  /** Las pistas se desplazan con el mundo y aparecen cada cierta distancia. */
-  private scrollClues(step: number): void {
+  /** Px de suelo que faltan para que acabe la transición en curso. */
+  get groundAhead(): number {
+    return this.hasEvent && !this.event.active && !this.event.fever ? this.ground * (1 - glide(this.approachU)) : 0
+  }
+
+  /** Lo excavado se queda a la vista en su sitio. */
+  private leaveDug(e: TrailEvent): void {
+    let slot = this.dug[0]
+    for (const d of this.dug) {
+      if (!d.active) {
+        slot = d
+        break
+      }
+      if (slot && d.serial < slot.serial) slot = d
+    }
+    if (!slot) return
+    slot.active = true
+    slot.leaving = false
+    slot.x = e.x
+    slot.species = e.species
+    slot.boss = e.boss
+    slot.serial = this.serial
+    slot.fade = 1
+  }
+
+  private clearDug(): void {
+    for (const d of this.dug) d.active = false
+  }
+
+  /** Las pistas se desplazan con el mundo y aparecen cada `trek` px de camino. */
+  private scrollClues(step: number, trek = step): void {
     this.sign.scroll(step)
+    for (const d of this.dug) if (d.active) d.x -= step
     for (const c of this.clues) {
       if (!c.active) continue
       c.x -= step
       if (c.x < -20) c.active = false
     }
-    this.nextClue -= step
+    this.nextClue -= trek
     if (this.nextClue > 0) return
     this.nextClue = randRange(this.rng, CLUES.gapMin * 0.4, CLUES.gapMax * 0.4)
     for (const c of this.clues) {
@@ -1431,6 +1501,11 @@ export class ExpeditionSystem {
     return this.waitingCount > 0 ? this.slotX(1) : -1
   }
 
+  /** Dónde se queda el objetivo en curso (0) o el k-ésimo de los que esperan. */
+  restX(k: number): number {
+    return k === 0 ? this.stopX : this.slotX(k)
+  }
+
   /** Puesto fijo k (k ≥ 1) de la cola de espera. */
   private slotX(k: number): number {
     // Los yacimientos van a distancias iguales: al avanzar se mueve el suelo entero, no la roca.
@@ -1449,21 +1524,21 @@ export class ExpeditionSystem {
     if (e.active) return slot
     const rem = Math.max(0, e.x - this.stopXOf(e))
     if (this.entering || e.site) return slot + rem
-    return slot + this.waitGap * Math.min(1, rem / this.approach)
+    return slot + this.waitGap * Math.min(1, rem / Math.max(1, this.approach))
   }
 
   /** 0–1: los yacimientos de una estación nueva se descubren entre el polvo mientras el equipo se acerca. */
   get siteFade(): number {
     const e = this.event
     if (!this.entering || e.active) return 1
-    return Math.max(0, Math.min(1, (1 - (e.x - this.stopXOf(e)) / this.approach) * 3))
+    return Math.max(0, Math.min(1, this.approachU * 2.4))
   }
 
   /** (L4·4) Altura extra (px) de la Emboscada Aérea mientras cae en picado. */
   get diveHeight(): number {
     const e = this.event
     if (!e.diving || !this.hasEvent) return 0
-    const p = Math.max(0, Math.min(1, (e.x - this.stopXOf(e)) / this.approach))
+    const p = Math.max(0, Math.min(1, (e.x - this.stopXOf(e)) / Math.max(1, this.approach)))
     return WAVE_EVENTS.ambush.dive * p
   }
 
@@ -1475,6 +1550,7 @@ export class ExpeditionSystem {
 
   private prepare(e: TrailEvent): void {
     const s = this.state
+    this.serial++
     // La Bengala espera si toca el Jefe… o la especie objetivo del reto.
     const target = this.targetWave && s.eventsDone === this.queueLen - 1
     const flared = this.flareQueued && !this.isBossWave && !target
@@ -1569,18 +1645,28 @@ export class ExpeditionSystem {
     this.squad.doubleDna = false
     // (L3·ajuste) La oleada entra desde el borde derecho; los siguientes salen de su puesto de espera.
     const prevX = e.x
-    const stopX = this.stopXOf(e)
     this.entering = s.eventsDone === 0
+    const slot = this.siteSlot
+    this.siteSlot = e.site && !e.boss ? Math.min(s.eventsDone, this.siteRoom) : 0
+    const stopX = this.stopXOf(e)
     e.x = this.entering ? Math.max(this.width + 30, stopX + QUEUE_GAP) : Math.max(prevX, this.slotX(1), stopX + QUEUE_GAP)
-    if (e.site) e.x = this.entering ? stopX + FIELD_STATIONS.siteEntry : this.slotX(1)
+    if (e.site) e.x = this.entering ? stopX + FIELD_STATIONS.siteEntry : stopX + (slot + 1 - this.siteSlot) * FIELD_STATIONS.siteGap * this.gapScale
     // (L4·6) El segundo Jefe del Dúo avanza desde donde estaba, no desde la cola.
     if (this.duo && s.eventsDone > 0) e.x = Math.max(this.twinFromX, stopX + 1)
-    this.approach = Math.max(1, e.x - stopX)
-    this.approachTime = (this.entering ? WAVE_VIEW.entrySeconds : COMBAT.transition) * (this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.time : 1)
+    this.approach = Math.max(0, e.x - stopX)
+    this.approachU = 0
+    // La cámara solo se mueve entre una tanda y la siguiente; en la Arena se sigue caminando hacia cada rival.
+    this.ground = e.site ? this.approach : st === 'containment' ? Math.min(this.approach, WAVE_VIEW.scrollPerTransition) : this.entering ? WAVE_VIEW.entryScroll : 0
+    this.approachTime = (this.entering ? (e.site || st === 'containment' ? WAVE_VIEW.entrySeconds : WAVE_VIEW.herdSeconds) : e.site && this.approach === 0 ? FIELD_STATIONS.siteNext : COMBAT.transition) * (this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.time : 1)
+  }
+
+  /** Cuántos yacimientos, además del primero, caben a lo ancho sin mover la cámara. */
+  private get siteRoom(): number {
+    return Math.max(0, Math.floor((this.width - FIELD_STATIONS.siteMargin - this.teamFrontX - FIELD_STATIONS.digGap) / (FIELD_STATIONS.siteGap * this.gapScale)))
   }
 
   private stopXOf(e: TrailEvent): number {
-    if (e.site) return this.teamFrontX + (e.boss ? FIELD_STATIONS.colossalGap : FIELD_STATIONS.digGap)
+    if (e.site) return this.teamFrontX + (e.boss ? FIELD_STATIONS.colossalGap : FIELD_STATIONS.digGap + this.siteSlot * FIELD_STATIONS.siteGap * this.gapScale)
     return this.teamFrontX + STOP_GAP[SPECIES[e.species].size] * (e.boss ? 1.2 : e.elite ? 1.1 : 1)
   }
 
@@ -2156,6 +2242,7 @@ export class ExpeditionSystem {
   }
 
   private finishEvent(): void {
+    if (this.event.site) this.leaveDug(this.event)
     this.hasEvent = false
     this.walking = true
     const s = this.state

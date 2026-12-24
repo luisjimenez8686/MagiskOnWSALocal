@@ -843,6 +843,8 @@ export const PARK_CAM = {
 
 /** Vida dentro de cada recinto. */
 export const DISTRICTS = {
+  /** Lo que tardan en recogerse en su refugio (o en volver a salir) los demás del recinto si uno se escapa (s). */
+  tuckSeconds: 1.1,
   /** Los animales van en un plano medio, entre el público y el primer término: todos a esta escala. */
   scale: 0.8,
   /** Media anchura y alto aproximados del animal por talla (ya a escala): nadie asoma por el borde de su recinto. */
@@ -1191,11 +1193,13 @@ export const CONTAINMENT_EMERGENCY = {
   drill: { cooldown: 5 * 60, rewards: 0.25 },
   /** Aviso y llegada del equipo, drones de respaldo, sedación y vuelta al recinto (s). */
   alertSeconds: 2.4,
+  /** Ruge un momento junto a la cerca rota antes de echar a andar (s). */
+  roarSeconds: 0.55,
   droneSeconds: 3,
   sedateSeconds: 1.6,
   returnSeconds: 2.6,
   /** Puesta en escena (px): el animal planta cara un poco a la derecha del centro del recinto, y el equipo, delante. */
-  stage: { ahead: 92, gap: 58, run: 240, spacing: 30, warnPad: 18 },
+  stage: { ahead: 92, gap: 58, run: 240, spacing: 42, warnPad: 18, breach: 124, breachPad: 76 },
   /** Nivel del animal: el del Parque por esto, o el de la expedición si es mayor. */
   levelPerParkLevel: 1.5,
   /** Vida y ataque respecto a un salvaje de su nivel (`levelMultipliers`). */
@@ -1304,9 +1308,19 @@ export const FIELD_STATIONS = {
   /** Distancia (px) del líder al centro del yacimiento, normal y colosal. */
   digGap: 78,
   colossalGap: 122,
-  /** Separación entre los yacimientos que esperan y desde dónde se ve llegar el primero (px): la roca no camina. */
+  /**
+   * Los yacimientos de una tanda están repartidos por la escena y la cámara no se mueve mientras se trabaja en ellos:
+   * separación, lo que avanza el suelo al llegar a una tanda nueva y margen que se deja a la derecha (px).
+   */
   siteGap: 150,
-  siteEntry: 300,
+  siteEntry: 200,
+  siteMargin: 110,
+  /** s entre un yacimiento y el siguiente de la misma tanda: la cámara no se mueve, así que basta un respiro. */
+  siteNext: 1,
+  /** s que tarda en cubrirse lo ya excavado cuando se levanta el campamento. */
+  dugFade: 2.2,
+  /** Camino (px) que cuenta para encontrar pistas al llegar a una tanda de yacimientos. */
+  clueEntry: 300,
   /** Zona de clic del yacimiento (px). */
   digBox: { w: 92, h: 60 },
   colossalBox: { w: 196, h: 86 },
@@ -1319,30 +1333,88 @@ export const FIELD_STATIONS = {
  * escena: no cambia el ritmo de trabajo ni el aguante.
  */
 export const CREW_STAGE = {
-  walk: 58,
-  carry: 46,
-  run: 112,
-  /** Se echa a trotar si le queda más de `far` px o si el suelo pasa más deprisa que `hurry`. */
-  far: 150,
-  hurry: 80,
-  runOn: 88,
-  runOff: 76,
-  accel: 300,
-  brake: 170,
+  /** Pasean a 1,1 m/s, cargados algo menos; solo trotan en la Arena, en una emergencia o si la marcha pasa de `hurry`. */
+  walk: 38,
+  carry: 30,
+  run: 92,
+  hurry: 72,
+  runOn: 66,
+  runOff: 56,
+  /** Por debajo de esta velocidad (px/s) están quietos. */
+  still: 4,
+  accel: 90,
+  accelGuard: 260,
+  brake: 60,
   /** Fondo de la escena: px que suben o bajan los pies, y por dónde se cruza por detrás o por delante de algo. */
   back: -7,
   front: 4,
-  depthSpeed: 16,
-  /** s que tarda cada uno en dejar lo que hacía al cambiar de sitio. */
-  lag: 1.1,
+  depthSpeed: 9,
+  /** s que se toma cada uno, como mucho, antes de ponerse con otra cosa. */
+  lag: 1.8,
   /** Distancia mínima entre dos personas: en planos distintos y en el mismo (px). */
-  apart: 24,
-  apartNear: 34,
-  /** Sitio de carga del vehículo, desde su punto de referencia (px). */
+  apart: 26,
+  apartNear: 40,
+  /** Sitio de carga del vehículo, desde su punto de referencia, y lo que se deja libre a su lado (px). */
   truck: -118,
+  aisle: 40,
+  /** Hueco alrededor de lo que se está estudiando, y lo más lejos que alguien se va a por un sitio (px). */
+  keepOff: 12,
+  reach: 330,
+  /** Lo más lejos que se lleva una caja o se va a charlar. */
+  haul: 230,
+  /** Por el campo: hasta dónde se busca el sitio siguiente, por detrás y por delante (px). */
+  stroll: [-70, 300] as readonly [number, number],
+  /** Gente por yacimiento (y en uno colosal), y cuántos acuden cuando le toca a uno en el que no hay nadie. */
+  crew: 2,
+  crewBig: 4,
+  call: 1,
+  callBig: 3,
+  callPatient: 3,
+  /** Parte de las veces en que se prefiere lo que hay que hacer aquí a pasear, dibujar el plano o sentarse. */
+  onTask: 0.62,
+  /** Al elegir tarea, px de paseo que «cuesta» saltarse el turno de otra y pararse a descansar o charlar. */
+  turnCost: 22,
+  restCost: 90,
+  /** s que se respetan de una tarea recién empezada antes de llamar a alguien a otro sitio. */
+  settle: 7,
+  /** Lo que cansa se interrumpe cada tanto para secarse la frente (s). */
+  breather: 3.8,
+  breatherEvery: [9, 15] as readonly [number, number],
+  /** Al charlar: distancia entre las dos personas (px) y lo que habla cada una (s). */
+  talkGap: 44,
+  talkTurn: 3,
+  /** Alegría por lo de todos los días y por algo grande (s). */
+  glad: 2.4,
+  gladBig: 2.7,
   /** Paso atrás o adelante en guardia y cada cuánto se da (s). */
   guardStep: 9,
-  guardEvery: [2.2, 5] as readonly [number, number],
+  guardEvery: [2.6, 6] as readonly [number, number],
+  /** Quienes rodean al animal: hueco hasta él y entre ellos (px). */
+  flankGap: 46,
+  flankStep: 34,
+} as const
+
+/** Cómo llega y se marcha el equipo de una emergencia del Parque (px y s). */
+export const RESPONSE_TEAM = {
+  /** El todoterreno entra desde esta distancia y tarda esto; para a `truckGap` del último de la fila. */
+  approach: 760,
+  approachSeconds: 1,
+  truckGap: 30,
+  /** Desde el morro hasta la puerta, y lo que tarda en bajar cada uno tras el anterior. */
+  door: 74,
+  stagger: 0.09,
+  /** Si la vista llega antes de este momento del aviso, se ve la llegada entera. */
+  freshSeconds: 0.6,
+  /** Buceando: lo que tardan en bajar (o en subir), y desde qué altura. */
+  diveSeconds: 1.5,
+  diveDepth: 92,
+  /** Al acabar esperan como mucho `boardSeconds` a que suban todos y salen acelerando (px/s²). */
+  boardSeconds: 5.5,
+  driveOff: 260,
+  driveOffSeconds: 2.6,
+  /** Balizas y valla rota: lo que tardan en levantarse y en recogerse. */
+  raiseSeconds: 0.35,
+  lowerSeconds: 0.9,
 } as const
 
 /** Qué se excava en cada isla (el arte de cada uno está en `FossilSiteArt`). */
@@ -2020,9 +2092,12 @@ export const WAVE_VIEW = {
   /** Dinosaurios en espera visibles como máximo. */
   maxWaiting: 3,
   /** Segundos que tarda una oleada nueva en entrar desde el borde derecho. */
-  entrySeconds: 4.2,
-  /** El fondo se desplaza como mucho QUEUE_GAP px por transición; el resto lo camina el dinosaurio. */
+  entrySeconds: 4.4,
+  /** Y una manada en el campo, que llega sin prisa. */
+  herdSeconds: 5.2,
+  /** Px que avanza el suelo hasta cada rival (en la Arena) y hasta una tanda nueva de animales; el resto lo camina el dinosaurio. */
   scrollPerTransition: 70,
+  entryScroll: 120,
 } as const
 
 /**
