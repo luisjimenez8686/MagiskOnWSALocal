@@ -13,6 +13,7 @@ import type { IconId } from '../../render/IconArt'
 import { bar, button, copyText, el, section, setDisabled, setLabel, setText, toggle } from '../dom'
 import { iconImg } from '../../render/IconArt'
 import { destBlock } from '../destBlock'
+import { forecastBlock } from '../forecastBlock'
 import { nextBlock } from '../nextBlock'
 import { BIOME_ICON } from '../biomeIcons'
 import { raidLive, renderChallengesPane, waveText } from '../challengesPane'
@@ -63,6 +64,8 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   const auto = toggle(t('hud.autoLvlTip'), exp.state.autoAdvance, (v) => world.setAutoAdvance(v))
   status.append(stageLine, stageBar.root, powerLine, powerBar.root, apexLine, readyLine, readyBar.root, lvRow, auto, info, weatherIcon, radarLine, radarBar.root, clueLine, worldLine)
   root.append(status)
+  const forecast = forecastBlock(world)
+  root.append(forecast.root)
   const dest = destBlock(world)
   root.append(dest.root)
 
@@ -156,9 +159,10 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
     live.update()
     // En una incursión la isla de la campaña espera: aquí solo queda por dónde va y cómo dejarla.
     const away = exp.raid !== null
-    for (const e of [status, dest.root, baitSec, list]) e.hidden = away
+    for (const e of [status, forecast.root, dest.root, baitSec, list]) e.hidden = away
     if (away) return
     steps.update()
+    forecast.update()
     dest.update()
     if (reportOpen) paintReport()
     const s = exp.state

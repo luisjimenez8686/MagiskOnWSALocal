@@ -23,6 +23,7 @@ import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_
 import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
 import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, MAX_DT, NEXT, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
+import type { CombatPulse } from './audio/MusicSystem'
 import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers } from './ExpeditionSystem'
 import { formatNumber } from './format'
 import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
@@ -332,6 +333,7 @@ export class GameWorld {
   /** (L2·7) Estación del parque (mes real). */
   season: (typeof SEASON_BY_MONTH)[number] = 'summer'
   private readonly emergencyStep: EmergencyStep
+  private readonly emergencyPulse: CombatPulse = { stage: 1, waves: 1, fighting: true, elite: false, event: false, squadHp: 1, combat: true, boss: true, bossHp: 1, unleashed: false, destination: false }
   /** Una emergencia llevó sola al Parque (o cambió el Safari por la vista clásica): al acabar se deja como estaba. */
   private emergencyParked = false
   private emergencySafari = false
@@ -846,7 +848,10 @@ export class GameWorld {
       this.particles.scroll(scrolled)
       this.floats.scroll(scrolled)
     }
-    if (!wasWalking && this.expedition.walking && this.mode === 'expedition') this.events.push({ type: 'track' })
+    if (this.mode === 'expedition') {
+      if (!wasWalking && this.expedition.walking) this.events.push({ type: 'track' })
+      else if (wasWalking && !this.expedition.walking && this.expedition.event.active) this.events.push({ type: 'station', kind: this.expedition.event.station, stage: 'start' })
+    }
     this.stepCrew(dt, Math.max(0, scrolled))
 
     const ps = this.parkStep
@@ -1434,6 +1439,7 @@ export class GameWorld {
           }
           if (show && !o.onSquad) {
             if (ev.site) {
+              if (o.crit) this.events.push({ type: 'station', kind: ev.station, stage: 'work' })
               if (o.crit) this.particles.puff(o.x - 22, GROUND_Y - 26, SITE_DUST[siteOf(this.expedition.biome)], 3, 9)
             } else if (ev.station === 'safari' && ev.pose === 'eat') this.particles.puff(o.x - 30, this.eventCenterY(ev.species) + (SPECIES[ev.species].diet === 'flyer' || SPECIES[ev.species].diet === 'swimmer' ? 8 : DINO_BOX[SPECIES[ev.species].size].h / 2 - 5), BAIT_CRUMBS, 2, 7)
           }
@@ -1474,6 +1480,7 @@ export class GameWorld {
             this.particles.coins(o.x, GROUND_Y - 20, o.boss ? 10 : o.elite ? 6 : 3)
             this.particles.dnaSparkle(o.x, GROUND_Y - 14)
             if (o.boss) this.shake.shake('medium')
+            this.events.push({ type: 'station', kind: o.station, stage: 'done' })
           }
           if (o.boss) this.toasts.push(t(o.station === 'containment' ? 'toast.apexContained' : o.site ? 'toast.apexDug' : 'toast.apexDown'), SPECIES[o.species].name, '#f59e0b', 5)
           // (L4·74) Un Jefe del Simulacro cuenta como un Élite: es un dinosaurio del santuario.
@@ -2014,6 +2021,30 @@ export class GameWorld {
     return this.emergency.active && this.parkShown
   }
 
+  /** Cómo de apretada está la escena que se ve, para la música: la contención del Parque manda si se está mirando. */
+  get scenePulse(): Readonly<CombatPulse> {
+    const e = this.emergency
+    if (!this.emergencyShown) return this.expedition.pulse
+    const p = this.emergencyPulse
+    p.squadHp = e.squad.hp / Math.max(1, e.squad.stats.maxHp)
+    p.bossHp = e.foe.hp / Math.max(1, e.foe.maxHp)
+    p.unleashed = e.foe.rallied || e.foe.charge >= 0
+    p.destination = e.phase === 'sedated' || e.phase === 'return'
+    return p
+  }
+
+  /** Suena la música de pelea: contención a la vista, o un Apex de la Arena. */
+  get realCombat(): boolean {
+    return this.emergencyShown || (this.expedition.station === 'containment' && this.expedition.isBossWave)
+  }
+
+  /** Hay una contención en marcha y desde aquí no se ve: el HUD ofrece ir (nunca en una reunión ni en Pacífico). */
+  get emergencyAway(): boolean {
+    if (!this.emergency.active || isCalm(this.settings)) return false
+    const x = this.parkX(this.emergency.foe.x)
+    return !this.parkShown || x < 0 || x > this.width
+  }
+
   /** Se está viendo el Parque (y no el Safari ni la expedición). */
   private get parkShown(): boolean {
     return this.mode === 'park' && this.settings.parkView === 'classic' && !this.hidden
@@ -2048,14 +2079,17 @@ export class GameWorld {
           if (o.drill || this.settings.autoFocusEmergency) this.goToEmergency(!o.drill)
           break
         case 'engage':
-          this.events.push({ type: 'emergency', stage: 'engage' })
+          if (show) this.events.push({ type: 'emergency', stage: 'engage' })
           break
         case 'hit': {
           if (!show || !(o.crit || o.onSquad || o.amount >= 10)) break
           const jitter = (this.time * 53 % 20) - 10
           if (o.onSquad) this.floats.spawn(formatNumber(o.amount), team, GROUND_Y - 66, '#fda4af', o.crit)
           else this.floats.spawn(formatNumber(o.amount), x + jitter, y - 24 - (this.time * 37 % 14), o.effect > 0 ? '#86efac' : o.effect < 0 ? '#94a3b8' : o.crit ? '#fde047' : '#f8fafc', o.crit)
-          if (o.crit) this.shake.shake('light')
+          if (o.crit) {
+            this.shake.shake('light')
+            if (!o.onSquad) this.events.push({ type: 'emergency', stage: 'dart' })
+          }
           break
         }
         case 'miss':
@@ -2087,8 +2121,8 @@ export class GameWorld {
           if (show) {
             this.floats.spawn(t(`ult.${o.id}.name`), team, GROUND_Y - 96, SPECIALIST_COLOR[o.id], true)
             this.shake.shake('light')
+            this.events.push({ type: 'emergency', stage: 'ultimate' })
           }
-          this.events.push({ type: 'emergency', stage: 'ultimate' })
           break
         case 'backup':
           this.toasts.push(t('toast.drones'), t('toast.dronesText'), '#7dd3fc', 5)
@@ -2099,8 +2133,8 @@ export class GameWorld {
             this.floats.spawn(t('float.sedated'), x, y - 48, '#a7f3d0', true)
             this.particles.goldenAura(x, GROUND_Y - 24, 26, 14)
             this.shake.shake('light')
+            this.events.push({ type: 'emergency', stage: 'sedated' })
           }
-          this.events.push({ type: 'emergency', stage: 'sedated' })
           break
         case 'resolved':
           this.settleEmergency(o, x, show)

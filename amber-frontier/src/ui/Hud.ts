@@ -2,13 +2,19 @@ import { formatClock, formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { specialistName } from '../game/SpecialistSystem'
 import { t } from '../i18n'
+import { SPECIES } from '../game/speciesCatalog'
 import { iconImg } from '../render/IconArt'
 import { COMBAT } from '../game/config'
+import type { StationKind } from '../game/ExpeditionSystem'
 import type { Settings } from '../game/Settings'
 import { FOCUS_TAGS, type FocusTag } from '../game/wellbeing/FocusLog'
 import { FOCUS_TAG_COLOR } from './focusChart'
 import { waveText } from './challengesPane'
 import { bar, button, el, setText } from './dom'
+import { STATION_ICON, STATION_NAME } from './stations'
+
+/** Por debajo de esta parte del Aguante, su barra avisa. */
+const LOW_STAMINA = 0.3
 
 /**
  * Barra compacta sobre el borde superior de la franja (zona de cielo): fondos, racha, modo,
@@ -23,11 +29,16 @@ export class Hud {
   private readonly pomoBtn: HTMLButtonElement
   private readonly tabletBtn: HTMLButtonElement
   private lastMode = ''
-  // Combate: nivel · oleada, HP y Energía del escuadrón, y los toggles Auto-Ult / Auto-Nv.
+  // Trabajo de campo: estación, nivel · etapa, Aguante y Energía del equipo, y los toggles Auto-Ult / Auto-Nv.
   private readonly waveChip: HTMLSpanElement
+  private readonly waveIcon: HTMLSpanElement
   private readonly waveText: HTMLSpanElement
-  private readonly hpBar = bar('#4ade80')
-  private readonly enBar = bar('#38bdf8')
+  private readonly hpBar = bar('var(--hud-stamina)')
+  private readonly enBar = bar('var(--hud-energy)')
+  private lastStation: StationKind | null = null
+  /** Emergencia en el Parque sin nadie mirando: un clic y allí. */
+  private readonly alertBtn: HTMLButtonElement
+  private alertFor = ''
   private readonly autoUlt: HTMLButtonElement
   private readonly autoLvl: HTMLButtonElement
   /** (F6·45) Diorama ⇄ Foco y (F6·48) chip de flujo. */
@@ -71,10 +82,17 @@ export class Hud {
     this.peaceBtn = button('', () => this.set({ peaceful: !world.settings.peaceful }), undefined, 'hud-btn hud-toggle')
     this.pomoBtn = button('', () => this.togglePomodoro(), 'timer', 'hud-btn')
     this.waveChip = el('span', 'hud-chip hud-combat')
+    this.waveIcon = el('span', 'hud-station')
     this.waveText = el('span')
+    const bars = el('span', 'hud-bars')
     this.hpBar.root.classList.add('hud-bar')
     this.enBar.root.classList.add('hud-bar')
-    this.waveChip.append(this.waveText, this.hpBar.root, this.enBar.root)
+    bars.append(this.hpBar.root, this.enBar.root)
+    this.waveChip.append(this.waveIcon, this.waveText, bars)
+    this.alertBtn = button('', () => world.goToEmergency(), 'alert', 'hud-btn hud-alert hidden')
+    // Cuelga del botón del Parque: se ve en cualquier ancho y no mueve de sitio a los demás.
+    const mode = el('span', 'hud-mode')
+    mode.append(this.modeBtn, this.alertBtn)
     this.autoUlt = button('', () => world.setAutoUltimate(!world.expedition.state.autoUltimate), undefined, 'hud-btn hud-toggle')
     this.autoLvl = button('', () => world.setAutoAdvance(!world.expedition.state.autoAdvance), undefined, 'hud-btn hud-toggle')
     this.tagPop = el('div', 'hud-pop hidden')
@@ -88,7 +106,7 @@ export class Hud {
     }
     this.tagBtns = { work: mk('work'), study: mk('study'), code: mk('code'), reading: mk('reading') }
     this.tagPop.append(this.tagTitle, tagRow)
-    this.root.append(this.tabletBtn, this.meetingBtn, fundsBox, streakBox, this.restChip, this.weekendChip, this.modeBtn, this.leaderBtn, this.pomoBtn, this.flowChip, this.viewBtn, this.peaceBtn, this.waveChip, this.autoUlt, this.autoLvl, this.tagPop)
+    this.root.append(this.tabletBtn, this.meetingBtn, fundsBox, streakBox, this.restChip, this.weekendChip, mode, this.leaderBtn, this.pomoBtn, this.flowChip, this.viewBtn, this.peaceBtn, this.waveChip, this.autoUlt, this.autoLvl, this.tagPop)
     parent.append(this.root)
     this.relabel()
   }
@@ -113,6 +131,8 @@ export class Hud {
     this.lastMode = ''
     this.lastView = ''
     this.lastShields = -1
+    this.lastStation = null
+    this.alertFor = ''
     this.meetingBtn.replaceChildren(iconImg('briefcase'), document.createTextNode(t('ui.hud.meeting')))
     this.meetingBtn.title = t('ui.hud.meetingExit')
     this.tagTitle.textContent = t('ui.hud.pickTag')
@@ -128,6 +148,18 @@ export class Hud {
     this.restChip.replaceChildren(iconImg('moon'), document.createTextNode(t('ui.hud.resting')))
     this.restChip.title = t('ui.hud.restingTip')
     this.update()
+  }
+
+  /** Un animal fuera de su recinto y nadie mirando: la píldora late hasta que se va a verlo o vuelve a casa. */
+  private updateAlert(): void {
+    const w = this.world
+    const away = w.emergencyAway
+    this.alertBtn.classList.toggle('hidden', !away)
+    const id = w.emergency.escaped
+    if (!away || id === null || id === this.alertFor) return
+    this.alertFor = id
+    this.alertBtn.replaceChildren(iconImg('alert'), document.createTextNode(t('hud.alert')))
+    this.alertBtn.title = t('hud.alertTip', { name: w.park.nickname(id) ?? SPECIES[id].name })
   }
 
   private toggleView(): void {
@@ -200,15 +232,27 @@ export class Hud {
     this.flowChip.classList.toggle('hidden', !w.flowActive)
     this.root.classList.toggle('resting', w.resting)
     this.peaceBtn.classList.toggle('active', w.settings.peaceful)
-    // Combate (siempre visible: la expedición sigue en segundo plano en el Modo Parque).
+    // Trabajo de campo (siempre visible: la expedición sigue en segundo plano en el Modo Parque).
     const ex = w.expedition
     const sq = ex.squad
     let wave = waveText(w)
     if (w.focusLeft > 0) wave += ` · ${t('hud.focus', { m: Math.ceil(w.focusLeft / 60) })}`
     setText(this.waveText, wave)
-    this.waveChip.classList.toggle('boss', ex.isBossWave)
-    this.hpBar.set(sq.hp / sq.stats.maxHp)
-    this.enBar.set(sq.energy / COMBAT.energyMax)
+    const station = ex.station
+    if (station !== this.lastStation) {
+      this.lastStation = station
+      this.waveIcon.replaceChildren(iconImg(STATION_ICON[station]))
+      this.waveChip.classList.toggle('apex', station === 'apex_milestone')
+      this.waveChip.classList.toggle('boss', station === 'containment')
+    }
+    const hp = sq.hp / Math.max(1, sq.stats.maxHp)
+    const en = sq.energy / COMBAT.energyMax
+    this.hpBar.set(hp)
+    this.enBar.set(en)
+    this.hpBar.root.classList.toggle('low', hp < LOW_STAMINA)
+    const tip = `${t(STATION_NAME[station])} · ${t('hud.bars', { hp: Math.round(Math.max(0, hp) * 100), en: Math.round(en * 100) })}`
+    if (this.waveChip.title !== tip) this.waveChip.title = tip
+    this.updateAlert()
     this.autoUlt.classList.toggle('active', ex.state.autoUltimate)
     this.autoLvl.classList.toggle('active', ex.state.autoAdvance)
   }

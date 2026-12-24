@@ -118,6 +118,8 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   prod.append(
     choice([{ value: 'micro' as const, label: t('ui.set.pomoMicro') }, { value: 'short' as const, label: t('ui.set.pomoShort') }, { value: 'long' as const, label: t('ui.set.pomoLong') }], s().pomoPreset, (v) => set({ pomoPreset: v })),
     toggle(t('ui.set.peaceful'), s().peaceful, (v) => set({ peaceful: v })),
+    toggle(t('ui.set.autoFocusEmergency'), s().autoFocusEmergency, (v) => set({ autoFocusEmergency: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.autoFocusEmergencyNote')),
     toggle(t('ui.set.autoParkBreak'), s().autoParkBreak, (v) => set({ autoParkBreak: v })),
     toggle(t('ui.set.eyeBreak'), s().eyeBreak, (v) => set({ eyeBreak: v })),
     el('div', 'tb-small tb-muted', t('ui.set.flowNote')),

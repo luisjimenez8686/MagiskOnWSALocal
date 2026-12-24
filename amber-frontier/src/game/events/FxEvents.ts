@@ -1,5 +1,6 @@
 import type { WaveEventKind } from '../combat/WaveEvents'
 import { FLOATING_TEXT, LIMITS } from '../config'
+import type { StationKind } from '../ExpeditionSystem'
 
 /**
  * Eventos de PRESENTACIÓN (sonidos, UI) que la lógica emite y main.ts vacía cada frame.
@@ -23,8 +24,10 @@ export type GameEvent =
   | { type: 'ability'; id: 'flare' | 'calmProtocol' | 'burst' | 'scan' | 'perimeter' | 'turret' }
   | { type: 'incident' }
   | { type: 'incidentResolved' }
-  /** Emergencia de contención del Parque. */
-  | { type: 'emergency'; stage: 'alert' | 'engage' | 'ultimate' | 'backup' | 'sedated' | 'resolved' }
+  /** Emergencia de contención del Parque (`dart`: un dardo que acierta de lleno, si se está viendo). */
+  | { type: 'emergency'; stage: 'alert' | 'engage' | 'dart' | 'ultimate' | 'backup' | 'sedated' | 'resolved' }
+  /** Trabajo de campo a la vista: llegan a la estación, un golpe de pico de los buenos, y la dejan terminada. */
+  | { type: 'station'; kind: StationKind; stage: 'start' | 'work' | 'done' }
   | { type: 'coin' }
   /** (L4·4) Evento en plena oleada (cartel en la franja). */
   | { type: 'waveEvent'; kind: WaveEventKind }

@@ -29,6 +29,8 @@
   --info: #38bdf8;
   --info-soft: #7dd3fc;
   --info-line: #0369a1;
+  --teal-soft: #5eead4;
+  --teal-line: #0f766e;
   --gold: #fde047;
   --gold-soft: #fde68a;
   --gold-line: #b45309;
@@ -83,6 +85,8 @@
   --info: #0b4a73;
   --info-soft: #0b4a73;
   --info-line: #0b4a73;
+  --teal-soft: #0a4f4a;
+  --teal-line: #0d6b63;
   --gold: #6b4300;
   --gold-soft: #6b4300;
   --gold-line: #8a5200;
@@ -137,6 +141,8 @@
   --info: #5cc8ff;
   --info-soft: #9adcff;
   --info-line: #1f7fae;
+  --teal-soft: #8ff5e3;
+  --teal-line: #1f9c8d;
   --gold: #ffe066;
   --gold-soft: #ffeaa0;
   --gold-line: #b58a1f;
@@ -191,6 +197,8 @@
   --info: #6fd6ff;
   --info-soft: #a6e6ff;
   --info-line: #6fd6ff;
+  --teal-soft: #9afbe9;
+  --teal-line: #4ff0d6;
   --gold: #ffee58;
   --gold-soft: #fff3a0;
   --gold-line: #ffd60a;
@@ -244,9 +252,22 @@
 }
 .hud-chip { white-space: nowrap; }
 .hud-btn { padding: 1px 5px; }
-.hud-combat { gap: 4px; }
+.hud-combat { gap: 4px; pointer-events: auto; }
+/* Hito Apex: verde azulado. El rojo queda para la única pelea de verdad, la Arena. */
+.hud-combat.apex { border-color: var(--teal-line); color: var(--teal-soft); }
 .hud-combat.boss { border-color: var(--bad-line); color: var(--bad-soft); }
-.hud-bar { width: 34px; min-width: 34px; flex: none; height: 4px; }
+.hud-station { display: inline-flex; }
+/* Aguante arriba, Energía abajo. */
+.hud-bars { display: inline-flex; flex-direction: column; gap: 2px; --hud-stamina: #4ade80; --hud-energy: #38bdf8; }
+.hud-bar { width: 46px; min-width: 46px; flex: none; height: 5px; }
+.hud-bar.low { --hud-stamina: #fb7185; }
+/* Emergencia en el Parque: bajo el botón del Parque, late despacio y sin parpadear. */
+.hud-mode { position: relative; display: inline-flex; }
+.hud-alert { position: absolute; top: calc(100% + 4px); left: 0; z-index: 1; white-space: nowrap; border-color: var(--bad-line); color: var(--bad-soft); font-weight: bold; animation: hud-alert 1.4s ease-in-out infinite; }
+.hud-alert.hidden { display: none; }
+.hud.focus .hud-alert { animation: none; }
+@keyframes hud-alert { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad-line) 55%, transparent); background: color-mix(in srgb, var(--bad-line) 45%, var(--hud-bg)); } }
+@media (prefers-reduced-motion: reduce) { .hud-alert { animation: none; } }
 .hud-toggle { opacity: 0.55; }
 .hud-toggle.active { opacity: 1; }
 
@@ -339,6 +360,7 @@ html.photo .park-nav { display: none; }
 .tb-small { font-size: 10px; }
 .tb-muted { color: var(--muted); }
 .tb-good { color: var(--ok); }
+.tb-forecast > span:not(.tb-grow) { gap: 2px; min-width: 62px; justify-content: flex-end; }
 .tb-warn { color: var(--bad); }
 .tb-fact { color: var(--paper); font-style: italic; }
 .tb-tag { font-size: 9px; color: var(--muted); border: 1px solid var(--line); border-radius: 2px; padding: 0 3px; }

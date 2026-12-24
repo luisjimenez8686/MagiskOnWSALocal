@@ -1,3 +1,4 @@
+import { PARK_COMBAT_CAPS } from '../game/config'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIALIST_IDS } from '../game/SpecialistSystem'
@@ -7,15 +8,21 @@ import { el, section, setText } from './dom'
 const pct = (v: number): string => (Math.round(v * 1000) / 10).toString()
 
 /**
- * Bloque compacto «Bonos del Parque al Escuadrón» (Equipo y Parque): lo que aporta cada especie del
- * santuario al combate, y las estadísticas resultantes del escuadrón.
+ * Bloque compacto «Bonos del Parque al Equipo» (Equipo y Parque): lo que aporta el santuario al trabajo de campo, ya
+ * pasado por la curva de rendimiento decreciente (`PARK_COMBAT_CAPS`), y las estadísticas que le quedan al equipo.
  */
 export function parkBonusBlock(world: GameWorld): { root: HTMLDivElement; update: () => void } {
   const root = section(t('combat.parkBonus'), 'park')
   const line1 = el('div', 'tb-small tb-strong')
-  const line2 = el('div', 'tb-small tb-muted')
+  const line2 = el('div', 'tb-small tb-strong')
+  const cap = el('div', 'tb-small tb-muted', t('combat.parkBonusCap'))
   const stats = el('div', 'tb-small')
-  root.append(line1, line2, stats)
+  const top = PARK_COMBAT_CAPS.park
+  root.title = t('combat.parkBonusTip', {
+    atk: pct(top.atkPct.cap), hp: pct(top.maxHpPct.cap), crit: pct(top.critChance.cap), def: pct(top.defPct.cap),
+    aps: pct(top.attackSpeed.cap), en: pct(top.energyGain.cap), pen: pct(top.shieldPen.cap), res: pct(top.bossResist.cap),
+  })
+  root.append(line1, line2, cap, stats)
   const update = (): void => {
     const b = world.park.getParkCombatBonuses()
     setText(line1, t('combat.parkBonusLine', { atk: pct(b.atk), hp: pct(b.hp), crit: pct(b.crit), def: pct(b.def) }))

@@ -11,6 +11,7 @@ import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
 import { bondRow, careBlock } from '../careBlock'
 import { crestBlock } from '../liveryBlock'
+import { drillBlock } from '../drillBlock'
 import { openEncyclopedia } from '../realFacts'
 import { sanctuaryBlocks } from '../sanctuaryBlock'
 import { parkMaterials } from '../../game/sanctuary/Resources'
@@ -73,7 +74,8 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   }, 'crest')
   showCrest()
   head.append(crestBtn)
-  root.append(head, crest.root)
+  const drill = drillBlock(world)
+  root.append(head, crest.root, drill.root)
   const care = careBlock(world)
   root.append(care.root)
   const res = resourcesBlock(world)
@@ -303,6 +305,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
 
   return () => {
     if (!grid.hidden) for (const f of planTiles) f()
+    drill.update()
     bonus.update()
     care.update()
     res.update()

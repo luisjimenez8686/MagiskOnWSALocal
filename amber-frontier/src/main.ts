@@ -107,6 +107,15 @@ function rebuildTracks(): void {
 }
 
 const ABILITY_SOUND: Readonly<Record<string, SoundName>> = { flare: 'flare', calmProtocol: 'calm', burst: 'darts', scan: 'scan', perimeter: 'flow', turret: 'scan' }
+/** Emergencia de contención: aviso breve, dardos, onda de calma, drones, alivio y vuelta a casa. */
+const EMERGENCY_SOUND = { alert: 'alarm', engage: 'dart', dart: 'dart', ultimate: 'shock', backup: 'scan', sedated: 'stabilize', resolved: 'resolved' } as const satisfies Record<Extract<FxEvent, { type: 'emergency' }>['stage'], SoundName>
+/** Trabajo de campo: sonar al llegar a un yacimiento, pico mientras se excava y acorde cálido al poner a salvo a un animal. */
+function stationSound(e: Extract<FxEvent, { type: 'station' }>): SoundName | null {
+  if (e.kind === 'containment') return e.stage === 'done' ? 'stabilize' : null
+  if (e.stage === 'work') return 'pick'
+  if (e.stage === 'start') return e.kind === 'excavation' ? 'sonar' : null
+  return e.kind === 'rescue' || e.kind === 'apex_milestone' ? 'stabilize' : null
+}
 function soundFor(e: FxEvent): SoundName | null {
   switch (e.type) {
     case 'click': return 'click'
@@ -122,6 +131,8 @@ function soundFor(e: FxEvent): SoundName | null {
     case 'ability': return ABILITY_SOUND[e.id] ?? null
     case 'waveEvent': return e.kind === 'ambush' ? 'warn' : e.kind === 'meteors' ? 'flow' : 'notify'
     case 'dome': return 'dome'
+    case 'emergency': return EMERGENCY_SOUND[e.stage]
+    case 'station': return stationSound(e)
     case 'fever': return 'notify'
     case 'incident': return 'warn'
     case 'incidentResolved': return 'resolved'
@@ -426,7 +437,7 @@ function handleEvent(e: FxEvent): void {
   tablet.onEvent(e)
   if (e.type === 'vocal') sound.vocalize(e.family, world.settings.officeMode)
   const s = soundFor(e)
-  if (s) sound.play(s)
+  if (s) sound.play(s, world.settings.officeMode)
   // La música también lo celebra, en su propia tonalidad.
   if (e.type === 'complete' || e.type === 'hatch') musicPlayer.flourish()
   if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)
@@ -501,11 +512,13 @@ function tickAudio(): void {
   music.applyPrefs(s)
   music.syncPomodoro(world.pomodoro.state)
   const inPark = world.mode === 'park'
+  // Una contención a la vista (o un Apex de la Arena) es la única escena con música de pelea; el campo es para explorar.
+  const fight = world.realCombat
   const now = performance.now() / 1000
   const corner = !inPark ? null : s.parkView === 'safari' ? 'safari' : world.park.place === 'lagoon' ? 'oceanarium' : 'park'
   musicPlayer.scene = music.settle(corner, world.expedition.biome, now)
-  musicPlayer.mood = music.moodFor({ park: inPark, boss: world.expedition.isBossWave, peaceful: isCalm(s), focus: world.pomodoro.state === 'focus' }, now)
-  musicPlayer.tension = music.feel(world.expedition.pulse, now)
+  musicPlayer.mood = music.moodFor({ park: inPark && !world.emergencyShown, boss: fight, peaceful: isCalm(s), focus: world.pomodoro.state === 'focus' }, now)
+  musicPlayer.tension = music.feel(world.scenePulse, now)
   musicPlayer.sync(music, world.dayNight.isNight, isQuiet(s) || paused || world.resting)
   soundscape.update({
     biome: world.mode === 'park' ? 'park' : world.expedition.biome,

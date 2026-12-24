@@ -27,6 +27,7 @@ export type IconId =
   | 'target' | 'seed' | 'resonance' | 'clade' | 'compare' | 'morph'
   | 'wrench' | 'stone' | 'heart' | 'fruit' | 'meat' | 'fish' | 'ball' | 'brush' | 'goal' | 'bug' | 'shell' | 'gift' | 'signpost'
   | 'syringe' | 'museum'
+  | 'station_excavation' | 'station_safari' | 'station_rescue' | 'station_apex' | 'station_arena'
   | `dest_${DestinationKind}`
   | WorkIconId
 
@@ -36,6 +37,62 @@ const O = '#1a1c2c'
 type FindIcon = `find_${NewFindId}`
 
 const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId>, (ctx: Ctx2D) => void>> = {
+  // ---- estaciones de campo (HUD y Mapa)
+  station_excavation: (ctx) => {
+    // Pico de excavación clavado en un bloque con un hueso asomando.
+    orect(ctx, 2, 12, 12, 3, '#a16207')
+    fill(ctx, 2, 12, 12, 1, '#ca8a04')
+    fill(ctx, 9, 13, 4, 1, '#fef3c7')
+    ostroke(ctx, 4, 12, 10, 4, 2, '#b45309')
+    ostroke(ctx, 5, 2, 10, 3, 2, '#cbd5e1')
+    ostroke(ctx, 10, 3, 14, 8, 2, '#94a3b8')
+    px(ctx, 6, 2, '#f8fafc')
+    px(ctx, 9, 3, '#f8fafc')
+  },
+  station_safari: (ctx) => {
+    // Cámara de campo con teleobjetivo y destello.
+    orect(ctx, 1, 6, 11, 8, '#334155')
+    fill(ctx, 1, 6, 11, 2, '#475569')
+    orect(ctx, 3, 4, 4, 2, '#64748b')
+    ooval(ctx, 9, 10, 4, 4, '#1e293b')
+    oval(ctx, 9, 10, 2, 2, '#38bdf8')
+    px(ctx, 8, 9, '#e0f2fe')
+    px(ctx, 2, 7, '#f43f5e')
+    for (const [x, y] of [[13, 1], [13, 3], [12, 2], [14, 2]] as const) px(ctx, x, y, '#fde047')
+    px(ctx, 13, 2, '#fffbeb')
+  },
+  station_rescue: (ctx) => {
+    // Cruz de rescate sobre su botiquín.
+    orect(ctx, 1, 4, 14, 11, '#f8fafc')
+    fill(ctx, 1, 13, 14, 2, '#cbd5e1')
+    orect(ctx, 5, 2, 6, 2, '#94a3b8')
+    fill(ctx, 6, 6, 4, 7, '#ef4444')
+    fill(ctx, 4, 8, 8, 3, '#ef4444')
+    fill(ctx, 6, 6, 3, 1, '#fca5a5')
+    fill(ctx, 4, 8, 2, 1, '#fca5a5')
+  },
+  station_apex: (ctx) => {
+    // Corona del Hito Apex, con su gota de ámbar.
+    orect(ctx, 2, 11, 12, 3, '#d97706')
+    otri(ctx, 1, 3, 2, 11, 7, 11, '#fbbf24')
+    otri(ctx, 15, 3, 9, 11, 14, 11, '#fbbf24')
+    otri(ctx, 8, 1, 4, 11, 12, 11, '#fbbf24')
+    fill(ctx, 3, 10, 10, 2, '#fbbf24')
+    fill(ctx, 3, 12, 10, 1, '#f59e0b')
+    ooval(ctx, 8, 9, 1, 1, '#ea580c')
+    px(ctx, 8, 8, '#fff7ed')
+    for (const x of [1, 14]) px(ctx, x, 3, '#fef3c7')
+    px(ctx, 8, 2, '#fef3c7')
+  },
+  station_arena: (ctx) => {
+    // Escudo de la Arena con un rayo de aturdimiento.
+    otri(ctx, 2, 8, 14, 8, 8, 15, '#1d4ed8')
+    orect(ctx, 2, 2, 12, 6, '#1d4ed8')
+    fill(ctx, 3, 7, 10, 2, '#1d4ed8')
+    fill(ctx, 3, 3, 10, 1, '#60a5fa')
+    otri(ctx, 10, 3, 5, 9, 9, 9, '#fde047')
+    otri(ctx, 7, 8, 11, 8, 6, 14, '#fde047')
+  },
   target: (ctx) => {
     // Diana con su punto de ámbar (objetivo del relevo de huevos).
     ooval(ctx, 8, 8, 6, 6, '#f8fafc')

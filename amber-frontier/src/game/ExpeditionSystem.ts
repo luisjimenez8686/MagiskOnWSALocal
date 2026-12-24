@@ -733,7 +733,7 @@ export class ExpeditionSystem {
     return true
   }
 
-  private readonly pulseNow: CombatPulse = { stage: 1, waves: COMBAT.waves, fighting: false, elite: false, event: false, squadHp: 1, boss: false, bossHp: 1, unleashed: false, destination: false }
+  private readonly pulseNow: CombatPulse = { stage: 1, waves: COMBAT.waves, fighting: false, elite: false, event: false, squadHp: 1, combat: false, boss: false, bossHp: 1, unleashed: false, destination: false }
   /** Cómo de apretada está la cosa, para la música (objeto reutilizado). */
   get pulse(): Readonly<CombatPulse> {
     const p = this.pulseNow
@@ -743,6 +743,7 @@ export class ExpeditionSystem {
     p.elite = p.fighting && e.elite
     p.event = this.waveEvent !== null || this.duo || this.feverT > 0
     p.squadHp = this.squad.hp / Math.max(1, this.squad.stats.maxHp)
+    p.combat = this.station === 'containment'
     p.boss = this.isBossWave
     p.bossHp = e.boss ? e.hp / Math.max(1, e.maxHp) : 1
     p.unleashed = e.boss && e.unleashed

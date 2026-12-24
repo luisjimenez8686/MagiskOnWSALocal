@@ -431,17 +431,21 @@ if (section('Banda sonora y paisaje sonoro')) {
 
   {
     // Tensión: crece con cada oleada, el Jefe manda y el alivio llega despacio.
-    const pulse = (o = {}) => ({ stage: 1, waves: 6, fighting: true, elite: false, event: false, squadHp: 1, boss: false, bossHp: 1, unleashed: false, destination: false, ...o })
+    const pulse = (o = {}) => ({ stage: 1, waves: 6, fighting: true, elite: false, event: false, squadHp: 1, combat: false, boss: false, bossHp: 1, unleashed: false, destination: false, ...o })
     const climb = [1, 2, 3, 4, 5].map((stage) => m.tensionOf(pulse({ stage })))
-    check('la tensión sube oleada a oleada', climb.every((x, i) => i === 0 || x > climb[i - 1]) && climb[0] <= 0.25 && climb[4] >= m.SCORE.tense)
+    check('en el campo la tensión sube estación a estación, sin sonar a pelea', climb.every((x, i) => i === 0 || x > climb[i - 1]) && climb[0] <= 0.25 && climb[4] >= m.SCORE.steady && climb[4] < m.SCORE.tense, climb.map((x) => x.toFixed(2)).join(' '))
     check('Élites, eventos y heridas aprietan; caminar afloja', m.tensionOf(pulse({ elite: true })) > climb[0] && m.tensionOf(pulse({ event: true })) > climb[0] && m.tensionOf(pulse({ squadHp: 0.2 })) > climb[0] && m.tensionOf(pulse({ fighting: false })) < climb[0])
-    check('el Jefe es lo más tenso y su último aliento, el máximo', m.tensionOf(pulse({ stage: 6, boss: true })) > m.tensionOf(pulse({ stage: 5, elite: true, event: true, squadHp: 0.1 })) && m.tensionOf(pulse({ stage: 6, boss: true, bossHp: 0.3 })) === 1)
+    const apex = (o = {}) => m.tensionOf(pulse({ stage: 6, boss: true, ...o }))
+    check('el Hito Apex aprieta más que cualquier estación tranquila y al final suena tenso', apex() > climb[4] && apex({ bossHp: 0.3 }) > apex() && apex({ bossHp: 0.3 }) >= m.SCORE.tense)
+    // La única pelea de verdad es la contención (fuga en el Parque o Arena): lo más tenso del juego, y su último aliento, el máximo.
+    const worst = Math.max(m.tensionOf(pulse({ stage: 5, elite: true, event: true, squadHp: 0.1 })), apex({ bossHp: 0.1, unleashed: true, elite: true, event: true, squadHp: 0.1 }))
+    check('la contención es lo más tenso y su último aliento, el máximo', apex({ combat: true }) > worst && apex({ combat: true, bossHp: 0.3 }) === 1 && apex({ combat: true, unleashed: true }) === 1, `${worst.toFixed(2)} ${apex({ combat: true }).toFixed(2)}`)
     check('al explorar el destino, calma', m.tensionOf(pulse({ stage: 6, boss: true, destination: true })) < 0.1)
     const mt = new m.MusicSystem(rngOf(1))
     let t = 0
     const run = (o, seconds) => { for (let i = 0; i < seconds * 5; i++) mt.feel(pulse(o), (t += 0.2)); return mt.tension }
     run({}, 30)
-    const up = run({ stage: 6, boss: true }, 3), down = run({ destination: true }, 3)
+    const up = run({ stage: 6, boss: true, combat: true }, 3), down = run({ destination: true }, 3)
     check('sube en segundos y se relaja poco a poco', up > 0.75 && down > 0.5 && run({ destination: true }, 40) < 0.1, `${up.toFixed(2)} ${down.toFixed(2)}`)
     // El paseo del Parque no cambia de canción al pasar de largo.
     const mk = new m.MusicSystem(rngOf(1))

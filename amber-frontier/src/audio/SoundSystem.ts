@@ -4,12 +4,18 @@ import { bakeEffect, bakeVoice, FX_RATE, VOICE_VARIANTS, type SoundName } from '
 export type { SoundName } from './effects'
 
 /** Separación mínima entre sonidos iguales (ms) para no saturar con acciones rápidas. */
-const MIN_GAP_MS: Readonly<Partial<Record<SoundName, number>>> = { coin: 140, click: 40, pickup: 90, notify: 400, warn: 1500 }
+const MIN_GAP_MS: Readonly<Partial<Record<SoundName, number>>> = {
+  coin: 140, click: 40, pickup: 90, notify: 400, warn: 1500,
+  pick: 2600, sonar: 2200, shutter: 900, stabilize: 1500, alarm: 4000, dart: 650, shock: 1200,
+}
+/** Los que hace el trabajo por sí solo: en modo oficina llegan amortiguados y mucho más espaciados. */
+const WORK_SOUNDS: ReadonlySet<SoundName> = new Set<SoundName>(['pick', 'sonar', 'shutter', 'stabilize', 'alarm', 'dart', 'shock'])
+const OFFICE_GAP = 4
 /** Entre dos voces de dinosaurio (ms); en modo oficina, muy de vez en cuando. */
 const VOICE_GAP_MS = 3500
 const VOICE_GAP_OFFICE_MS = 20000
-/** Modo oficina: las voces llegan como a través de una pared. */
-const OFFICE = { gain: 0.35, lowpass: 700 } as const
+/** Modo oficina: las voces llegan como a través de una pared, y el trabajo, desde la sala de al lado. */
+const OFFICE = { gain: 0.35, lowpass: 700, workLowpass: 1400 } as const
 
 /**
  * Efectos de sonido. Vive fuera de src/game/: la lógica emite eventos y aquí se traducen a sonidos. Cada
@@ -53,12 +59,13 @@ export class SoundSystem {
     return this.ctx
   }
 
-  play(name: SoundName): void {
+  play(name: SoundName, office = false): void {
     if (this.muted || this.volume <= 0) return
     const now = performance.now()
-    if (now - (this.lastPlayed.get(name) ?? -Infinity) < (MIN_GAP_MS[name] ?? 0)) return
+    const soft = office && WORK_SOUNDS.has(name)
+    if (now - (this.lastPlayed.get(name) ?? -Infinity) < (MIN_GAP_MS[name] ?? 0) * (soft ? OFFICE_GAP : 1)) return
     this.lastPlayed.set(name, now)
-    this.fire(name, () => bakeEffect(name), 1)
+    this.fire(name, () => bakeEffect(name), soft ? OFFICE.gain : 1, soft ? OFFICE.workLowpass : 0)
   }
 
   /** (21) Voz de una familia de dinosaurios. */

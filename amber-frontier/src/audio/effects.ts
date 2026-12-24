@@ -12,9 +12,11 @@ import { grain, NATURE_RATE, normalise, outdoors, whistle } from './nature'
 export type SoundName =
   | 'click' | 'pickup' | 'coin' | 'notify' | 'shutter' | 'sonar' | 'flow' | 'rescue' | 'hatch' | 'levelUp' | 'flare'
   | 'calm' | 'darts' | 'scan' | 'warn' | 'dome' | 'resolved' | 'chest' | 'pomodoro'
+  | 'pick' | 'stabilize' | 'alarm' | 'dart' | 'shock'
 export const SOUND_NAMES: readonly SoundName[] = [
   'click', 'pickup', 'coin', 'notify', 'shutter', 'sonar', 'flow', 'rescue', 'hatch', 'levelUp', 'flare',
   'calm', 'darts', 'scan', 'warn', 'dome', 'resolved', 'chest', 'pomodoro',
+  'pick', 'stabilize', 'alarm', 'dart', 'shock',
 ]
 
 export const FX_RATE = NATURE_RATE
@@ -32,6 +34,22 @@ function strike(x: Float32Array, voice: Voice, midi: number, at: number, gain: n
     const k = Math.floor(p)
     const f = p - k
     x[i] = (x[i] ?? 0) + ((src[k] ?? 0) * (1 - f) + (src[k + 1] ?? 0) * f) * gain
+  }
+}
+
+/** Nota sostenida de un instrumento en bucle (cuerdas): entra desde el silencio, se mantiene y se va. */
+function pad(x: Float32Array, voice: Voice, midi: number, seconds: number, gain: number): void {
+  const zone = zoneFor(voice, midi)
+  const src = bakeSample(voice, zone).channels[0]
+  if (!src || src.length < 2) return
+  const step = (Math.pow(2, (midi - zone) / 12) * BAKE_RATE) / FX_RATE
+  const n = Math.min(x.length, Math.floor(seconds * FX_RATE))
+  const last = src.length - 1
+  for (let i = 0, p = 0; i < n; i++, p = (p + step) % last) {
+    const k = Math.floor(p)
+    const f = p - k
+    const env = Math.min(1, i / (0.35 * FX_RATE)) * Math.min(1, (n - i) / (0.6 * n))
+    x[i] = (x[i] ?? 0) + ((src[k] ?? 0) * (1 - f) + (src[k + 1] ?? 0) * f) * gain * env * env
   }
 }
 
@@ -183,6 +201,52 @@ export function bakeEffect(name: SoundName): Float32Array {
       run(x, 'celesta', [74, 78, 81], 0.02, 0.6, 0.58)
       strike(x, 'bass', 38, 0.58, 0.8)
       return normalise(fade(x, 1), 0.07)
+    }
+    case 'pick': {
+      // Excavación: la punta del pico da en la piedra, el golpe sordo del suelo y cuatro chinas que ruedan.
+      const x = buffer(0.6)
+      grain(x, 40, 1240, 0.014, 0.55)
+      grain(x, 40, 2060, 0.007, 0.26)
+      grain(x, 60, 172, 0.034, 0.7, -0.25)
+      for (let i = 0; i < 6; i++) grain(x, Math.floor((0.07 + rng() * 0.26) * FX_RATE), 640 + rng() * 900, 0.004 + rng() * 0.004, 0.16 * (1 - i / 8))
+      return normalise(outdoors(fade(x, 0.2), 0.4), 0.03)
+    }
+    case 'stabilize': {
+      // Rescate: acorde cálido que se abre despacio, como un suspiro de alivio.
+      const x = buffer(3)
+      pad(x, 'strings', 50, 2.8, 0.45)
+      pad(x, 'strings', 57, 2.8, 0.3)
+      run(x, 'harp', [57, 62, 66, 69], 0.09, 0.75)
+      run(x, 'vibes', [74, 78], 0.16, 0.5, 0.42)
+      return normalise(fade(x, 1.3), 0.05)
+    }
+    case 'alarm': {
+      // Fuga en el Parque: dos toques de trompa, breves y sin estridencias, y un tambor debajo.
+      const x = buffer(1.9)
+      strike(x, 'drum', 45, 0, 0.8)
+      strike(x, 'horn', 62, 0, 0.6)
+      strike(x, 'horn', 69, 0.24, 0.75)
+      strike(x, 'drum', 47, 0.62, 0.7)
+      strike(x, 'horn', 62, 0.62, 0.5)
+      strike(x, 'horn', 69, 0.86, 0.65)
+      return normalise(fade(x, 0.8), 0.07)
+    }
+    case 'dart': {
+      // Un dardo tranquilizante: soplido corto y el «toc» al clavarse.
+      const x = buffer(0.4)
+      whistle(x, 0.004, 0.08, 760, 400, 0.5)
+      grain(x, Math.floor(0.084 * FX_RATE), 440, 0.013, 0.55, -0.2)
+      grain(x, Math.floor(0.084 * FX_RATE), 150, 0.03, 0.4, -0.2)
+      return normalise(fade(x, 0.12), 0.036)
+    }
+    case 'shock': {
+      // Onda de calma: un golpe grave que se deshace en latidos cada vez más flojos.
+      const x = buffer(1.5)
+      strike(x, 'drum', 41, 0, 0.9)
+      for (let i = 0; i < 9; i++) grain(x, Math.floor((0.03 + i * 0.055) * FX_RATE), 210 - i * 9, 0.03, 0.5 * 0.78 ** i, -0.1)
+      whistle(x, 0.05, 0.8, 392, 262, 0.18, 0.004)
+      strike(x, 'vibes', 69, 0.12, 0.4)
+      return normalise(fade(x, 0.5), 0.055)
     }
   }
 }

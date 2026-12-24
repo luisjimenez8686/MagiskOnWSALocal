@@ -59,6 +59,7 @@ export type MusicEvent = { type: 'cadence' }
 /** Lo que la música necesita saber del juego. */
 export interface MoodInput {
   park: boolean
+  /** Pelea de verdad: una contención del Parque a la vista, o un Apex de la Arena. */
   boss: boolean
   peaceful: boolean
   focus: boolean
@@ -69,13 +70,17 @@ export interface CombatPulse {
   /** Oleada 1–`waves`; la última es el Jefe Apex. */
   stage: number
   waves: number
-  /** Dinosaurio delante. Si no, la escuadra camina, recoge o descansa. */
+  /** Trabajo entre manos. Si no, el equipo camina, recoge o descansa. */
   fighting: boolean
+  /** Ejemplar Élite: en el campo, un rescate urgente. */
   elite: boolean
   /** Estampida, emboscada, dúo o fiebre. */
   event: boolean
-  /** Salud de la escuadra y del Jefe (0–1). */
+  /** Aguante del equipo y lo que le queda al Apex (0–1). */
   squadHp: number
+  /** Contención con dardos (Arena o fuga). En el campo nadie pelea. */
+  combat: boolean
+  /** Hito Apex; en una contención, el animal que hay que calmar. */
   boss: boolean
   bossHp: number
   unleashed: boolean
@@ -83,17 +88,20 @@ export interface CombatPulse {
   destination: boolean
 }
 
-/** Tensión que pide la escena, de 0 (paseo) a 1 (último aliento del Jefe Apex). Crece oleada a oleada. */
+/**
+ * Tensión que pide la escena, de 0 (paseo) a 1 (una contención en su momento más difícil). En el campo manda la
+ * exploración: crece un poco en cada estación, el rescate la aviva y el Hito Apex la sube sin llegar a pelea.
+ */
 export function tensionOf(c: CombatPulse): number {
   if (c.destination) return 0.08
-  if (c.boss) return c.unleashed || c.bossHp < 0.35 ? 1 : 0.86
+  if (c.combat && c.boss) return c.unleashed || c.bossHp < 0.35 ? 1 : 0.86
   const climb = Math.min(1, Math.max(0, (c.stage - 1) / Math.max(1, c.waves - 2)))
-  let t = 0.22 + 0.46 * climb
-  if (!c.fighting) t -= 0.08
+  let t = c.boss ? (c.unleashed || c.bossHp < 0.35 ? 0.64 : 0.54) : 0.14 + 0.2 * climb
+  if (!c.fighting) t -= 0.06
   if (c.elite) t += 0.12
-  if (c.event) t += 0.12
-  if (c.squadHp < 0.35) t += 0.14
-  return Math.min(0.82, Math.max(0, t))
+  if (c.event) t += 0.1
+  if (c.squadHp < 0.35) t += 0.12
+  return Math.min(0.74, Math.max(0, t))
 }
 
 export function isAudioFileName(name: string): boolean {
