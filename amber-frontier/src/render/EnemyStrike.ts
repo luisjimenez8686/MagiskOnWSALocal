@@ -3,7 +3,7 @@ import { attackStyle, type AttackStyle, type SpeciesId } from '../game/speciesCa
 import { bayer, Painter, ramp, rgb, tone, type RGB } from './art/Painter'
 import { DINO_STEPS } from './sprites/dinoTurn'
 
-/** Paso del giro (1–8) para un avance de 0 a 1. */
+/** Paso del giro (1–9) para un avance de 0 a 1. */
 const steps = (k: number): number => Math.max(1, Math.min(DINO_STEPS - 1, Math.round(k * DINO_STEPS)))
 
 /**

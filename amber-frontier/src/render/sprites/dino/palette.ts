@@ -86,6 +86,22 @@ function ramp(out: Uint8Array, mat: Mat, hex: string, dim = 0): void {
   set(6, hslRgb(lean(h, BLUE, 0.18 * cold), Math.min(0.62, s * 0.85 + 0.05), Math.max(0.12, l - down * 2.9)))
 }
 
+/**
+ * La misma piel vista de tres cuartos o de frente: lo lejano (patas, brazos y alas del otro lado, más oscuros de perfil)
+ * se iguala con lo cercano conforme el animal da la cara. `k` = 0 de perfil, 1 de frente.
+ */
+export function turnTable(table: Uint8Array, k: number): Uint8Array {
+  const out = table.slice()
+  const stride = TONE_COUNT * 3
+  for (const [far, near] of [[M.far, M.body], [M.farAccent, M.accent], [M.farSkin, M.skin], [M.farHorn, M.horn]] as const) {
+    for (let i = 0; i < stride; i++) {
+      const a = table[far * stride + i] ?? 0
+      out[far * stride + i] = Math.round(a + ((table[near * stride + i] ?? 0) - a) * k)
+    }
+  }
+  return out
+}
+
 /** Tabla de color `[material][tono]` de una piel (se calcula una vez por especie y variante). */
 export function colorTable(k: Skin): Uint8Array {
   const out = new Uint8Array(MAT_COUNT * TONE_COUNT * 3)

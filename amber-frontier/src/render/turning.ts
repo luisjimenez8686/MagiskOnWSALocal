@@ -1,5 +1,4 @@
 import { TURNING } from '../game/config'
-import type { SpeciesId } from '../game/speciesCatalog'
 import { DINO_ANGLES, DINO_STEPS, DinoTurn } from './sprites/dinoTurn'
 import type { BakedSheet } from './sprites/sheet'
 
@@ -38,34 +37,34 @@ export class Turns {
 /** Lo que tarda en volverse un animal de `wide` px de largo: cuanto más grande, más despacio. */
 export const turnSeconds = (wide: number): number => TURNING.base + wide * TURNING.perPx
 
-/** Paso (0–9) que toca con avance `p`. */
+/** Paso (0–10) que toca con avance `p`. */
 export const turnStep = (p: number): number => Math.round(p * p * (3 - 2 * p) * DINO_STEPS)
 
-/** De ese paso en adelante ya mira hacia el lado nuevo: la lámina va volteada. */
+/** Pasado el paso de frente ya mira hacia el lado nuevo: la lámina va volteada. */
 export const pastFront = (step: number): boolean => step > DINO_ANGLES
 
 class DinoTurns {
   private readonly sheets = new WeakMap<HTMLCanvasElement, DinoTurn>()
   private last = -1
 
-  private of(id: SpeciesId, sheet: BakedSheet): DinoTurn {
+  private of(sheet: BakedSheet): DinoTurn {
     let t = this.sheets.get(sheet.canvas)
-    if (!t) this.sheets.set(sheet.canvas, (t = new DinoTurn(sheet, id)))
+    if (!t) this.sheets.set(sheet.canvas, (t = new DinoTurn(sheet)))
     return t
   }
 
   /** Va horneando los ángulos de lo que hay a la vista: como mucho uno por frame, para que no se note. */
-  warm(id: SpeciesId, sheet: BakedSheet, time: number): void {
+  warm(sheet: BakedSheet, time: number): void {
     if (time === this.last) return
-    const t = this.of(id, sheet)
+    const t = this.of(sheet)
     if (t.ready) return
     this.last = time
     t.warm()
   }
 
-  /** Lámina a `step` pasos de la vuelta (1–8): del 5 en adelante se dibuja volteada. */
-  frame(id: SpeciesId, sheet: BakedSheet, step: number): HTMLCanvasElement {
-    return this.of(id, sheet).frame(pastFront(step) ? DINO_STEPS - step : step)
+  /** Lámina a `step` pasos de la vuelta (1–9): del 6 en adelante se dibuja volteada. */
+  frame(sheet: BakedSheet, step: number): HTMLCanvasElement {
+    return this.of(sheet).frame(pastFront(step) ? DINO_STEPS - step : step)
   }
 }
 

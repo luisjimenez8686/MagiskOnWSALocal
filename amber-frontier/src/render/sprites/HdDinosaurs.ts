@@ -1,12 +1,14 @@
 import { DISTRICTS } from '../../game/config'
 import { attackStyle, SPECIES, type SpeciesId } from '../../game/speciesCatalog'
+import { angleOf, DINO_ANGLES, setTurn } from './dinoTurn'
 import { createCanvas } from './pixelArt'
 import type { AnimRow, BakedSheet } from './sheet'
-import { colorTable, TONE_COUNT } from './dino/palette'
+import { colorTable, TONE_COUNT, turnTable } from './dino/palette'
 import { Raster } from './dino/Raster'
 import { Frame, REST, type Pose } from './dino/rig'
 import { ART, type SpeciesArt } from './dino/speciesArt'
 import { STRIKE_ROWS, strikePose } from './dino/strikes'
+import { TurnRaster } from './dino/TurnRaster'
 
 /**
  * (L4·31) Las 108 especies a resolución de 1 píxel, como las personas, los vehículos y los biomas.
@@ -159,7 +161,7 @@ function scaleOf(id: SpeciesId): number {
 }
 
 /** Todas las celdas de una especie en índices (material × 7 + tono), con un recorte común. */
-interface Cells { w: number; h: number; data: Uint8Array; rows: readonly AnimRow[]; box: Box }
+interface Cells { w: number; h: number; data: Uint8Array; rows: readonly AnimRow[]; box: Box; s: number }
 
 /** `k` dibuja al animal más pequeño (otro plano de la escena) con el mismo trazo limpio. */
 function cellsOf(id: SpeciesId, k = 1, only?: readonly string[], alpha = false): Cells {
@@ -195,11 +197,11 @@ function cellsOf(id: SpeciesId, k = 1, only?: readonly string[], alpha = false):
     // El penacho del Alfa no cambia la talla de los demás.
     if (!alpha) scales.set(id, s / k)
   }
-  return pack(parts, b, rows)
+  return pack(parts, b, rows, s)
 }
 
 /** Junta las celdas sueltas en una tira con el recorte común `b`. */
-function pack(parts: readonly { b: Box; d: Uint8Array }[], b: Box, rows: readonly AnimRow[]): Cells {
+function pack(parts: readonly { b: Box; d: Uint8Array }[], b: Box, rows: readonly AnimRow[], s: number): Cells {
   const w = b.x1 - b.x0 + 1
   const h = b.y1 - b.y0 + 1
   const data = new Uint8Array(w * h * rows.reduce((n, r) => n + r.count, 0))
@@ -209,7 +211,7 @@ function pack(parts: readonly { b: Box; d: Uint8Array }[], b: Box, rows: readonl
       data.set(q.d.subarray((y - q.b.y0) * pw, (y - q.b.y0 + 1) * pw), i * w * h + (y - b.y0) * w + q.b.x0 - b.x0)
     }
   })
-  return { w, h, data, rows, box: b }
+  return { w, h, data, rows, box: b, s }
 }
 
 /** (L4·41) Las seis celdas de ataque, a la misma escala que la hoja normal y con su propio recorte. */
@@ -224,7 +226,7 @@ function strikeCells(id: SpeciesId, k: number, alpha: boolean): Cells {
     p.alpha = alpha
     parts.push(cut(renderPose(a, s, p), b))
   }
-  return pack(parts, b, STRIKE_ROWS)
+  return pack(parts, b, STRIKE_ROWS, s)
 }
 
 /** Recorta lo dibujado, lo guarda en índices y ensancha el recorte común. */
@@ -275,6 +277,64 @@ function paintSheet(c: Cells, table: Uint8Array): BakedSheet {
   return { canvas, frameWidth: w, frameHeight: h, frames, rows }
 }
 
+// ---------------------------------------------------------------- de tres cuartos y de frente
+
+let turner: TurnRaster | null = null
+/** Paso de cada ángulo: al girar va moviendo las patas (de frente, plantado; los voladores, el ala: 1 arriba, -1 abajo). */
+const TURN_PHASE = [0, 0.1, 0.32, 0.56, 0.8, -1] as const
+const TURN_FLAP = [0, 0.95, 0.5, 0, -0.35, 0.35] as const
+
+export interface Pixels { w: number; h: number; data: Uint8ClampedArray }
+
+/** El animal de la hoja `c` girado al ángulo `k` (1–5), con su centro inferior en el mismo sitio que la celda de perfil. */
+function turnedPixels(id: SpeciesId, c: Pick<Cells, 'box' | 's'>, table: Uint8Array, alpha: boolean, k: number): Pixels {
+  const a = ART[id]
+  const r = (turner ??= new TurnRaster(RW, RH))
+  const phi = angleOf(k)
+  const land = a.by === 'stature'
+  const oy = land ? RH - 3 : RH / 2
+  r.aim(phi, (c.box.x0 + c.box.x1) / 2)
+  r.floor = land ? oy : RH - 1
+  const pose: Pose = { ...REST, phase: a.by === 'length' && k === 5 ? 0 : TURN_PHASE[k] ?? 0, alpha }
+  pose.sway = Math.sin(pose.phase * TAU + 0.6)
+  if (a.by === 'span') pose.wing = TURN_FLAP[k] ?? 0
+  a.draw(new Frame(r, OX, oy, c.s), pose)
+  const b = emptyBox()
+  boxOf(r, b)
+  // Simétrico respecto al eje: quien lo dibuja lo centra.
+  const half = Math.max(r.axis - b.x0, b.x1 - r.axis, 1)
+  const w = half * 2 + 1
+  const y0 = Math.min(b.y0, c.box.y1)
+  const h = c.box.y1 - y0 + 1
+  const data = new Uint8ClampedArray(w * h * 4)
+  r.paint(turnTable(table, Math.sin(phi)), data, r.axis - half, y0, w, h)
+  return { w, h, data }
+}
+
+function turnedCell(id: SpeciesId, c: Pick<Cells, 'box' | 's'>, table: Uint8Array, alpha: boolean, k: number): HTMLCanvasElement {
+  const p = turnedPixels(id, c, table, alpha, k)
+  const canvas = createCanvas(p.w, p.h)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas 2D no disponible')
+  const img = ctx.createImageData(p.w, p.h)
+  img.data.set(p.data)
+  ctx.putImageData(img, 0, 0)
+  return canvas
+}
+
+/** Los píxeles de una especie, sin lienzo (para las pruebas): de perfil en reposo y en cada ángulo de la vuelta. */
+export function turnPixels(id: SpeciesId, rare: boolean): Pixels[] {
+  const a = ART[id]
+  const c = cellsOf(id, 1)
+  const table = colorTable(rare ? a.r : a.n)
+  const r = render(a, c.s, a.by === 'span' ? 'walk' : 'idle', 0)
+  const data = new Uint8ClampedArray(c.w * c.h * 4)
+  r.paint(table, data, c.box.x0, c.box.y0, c.w, c.h)
+  const out: Pixels[] = [{ w: c.w, h: c.h, data }]
+  for (let k = 1; k <= DINO_ANGLES; k++) out.push(turnedPixels(id, c, table, false, k))
+  return out
+}
+
 // ---------------------------------------------------------------- API
 
 export interface DinoSheets {
@@ -292,12 +352,21 @@ class LazySheets implements DinoSheets {
   constructor(private readonly id: SpeciesId, private readonly k: number, private readonly alpha = false) {
     const c = cellsOf(id, k, undefined, alpha)
     this.box = c.box
-    this.normal = paintSheet(c, colorTable(ART[id].n))
+    this.normal = this.paint(c, false)
   }
 
   get rare(): BakedSheet {
-    this.rareSheet ??= paintSheet(cellsOf(this.id, this.k, undefined, this.alpha), colorTable(ART[this.id].r))
+    this.rareSheet ??= this.paint(cellsOf(this.id, this.k, undefined, this.alpha), true)
     return this.rareSheet
+  }
+
+  private paint(c: Cells, rare: boolean): BakedSheet {
+    const table = colorTable(rare ? ART[this.id].r : ART[this.id].n)
+    const sheet = paintSheet(c, table)
+    // Solo hacen falta las medidas: las celdas no se guardan.
+    const size = { box: c.box, s: c.s }
+    setTurn(sheet.canvas, (k) => turnedCell(this.id, size, table, this.alpha, k))
+    return sheet
   }
 }
 

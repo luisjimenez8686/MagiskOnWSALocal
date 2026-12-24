@@ -1,5 +1,5 @@
 import { M, type Mat } from './palette'
-import { hash, type CommitO, type Pattern, type Raster, type TubeO } from './Raster'
+import { hash, type Across, type CommitO, type Pattern, type Raster, type TubeO } from './Raster'
 
 /**
  * Esqueleto común de todos los planos: marcos locales (adelante, arriba), postura, patas articuladas, ojos,
@@ -49,6 +49,15 @@ export interface Pose {
 /** Postura neutra: de pie, quieto. */
 export const REST: Readonly<Pose> = { phase: -1, breathe: 0, sway: 0, headUp: 0, jaw: 0, low: 0, blink: false, food: false, reach: 0, aim: 0, lean: 0, crouch: 0, whip: 0, claw: 0, kick: 0, wing: null }
 
+/** Cómo cae a lo ancho lo que se dibuja (ver `Raster.lane`); el grueso puede cambiar de un punto a otro (px). */
+export interface AcrossO {
+  readonly pair?: boolean
+  readonly girth?: number
+  readonly lean?: Across | null
+  readonly thick?: number | Across
+  readonly over?: number
+}
+
 /** Marco local: `f` hacia delante (el animal mira a la izquierda) y `u` hacia arriba. */
 export class Frame {
   private readonly fx: number
@@ -78,6 +87,51 @@ export class Frame {
     const dx = (o.X(f, u) - this.ox) / this.s
     const dy = (o.Y(f, u) - this.oy) / this.s
     return [dx * this.fx + dy * this.fy, dx * this.ux + dy * this.uy]
+  }
+
+  /** Avance y altura (en este marco) del punto (x, y) del perfil. */
+  F(x: number, y: number): number { return ((x - this.ox) * this.fx + (y - this.oy) * this.fy) / this.s }
+  U(x: number, y: number): number { return ((x - this.ox) * this.ux + (y - this.oy) * this.uy) / this.s }
+
+  /** A lo ancho del animal, lo siguiente va a `z` del plano central (medidas de diseño). De perfil no se nota: cuenta al girarlo. */
+  at(z = 0, o: AcrossO = {}): this {
+    const { r, s } = this
+    const t = o.thick
+    r.lane = z * s
+    r.girth = o.girth ?? r.build
+    r.pair = o.pair === true
+    r.lean = o.lean ?? null
+    r.thick = t === undefined ? 1 : typeof t === 'number' ? Math.max(0.8, t * s) : t
+    r.over = o.over ?? 0
+    r.warp = null
+    return this
+  }
+
+  /** Después de `at`: al girarlo, el miembro que nace en (f, u) se abre hacia fuera hasta `deg` grados. */
+  swing(f: number, u: number, deg: number): this {
+    const { r } = this
+    if (!r.turned) return this
+    const a = deg * RAD * Math.min(1, r.facing * 1.4)
+    const c = Math.cos(a)
+    const n = Math.sin(a) * (r.lane < 0 ? -1 : 1)
+    const x0 = this.X(f, u)
+    const y0 = this.Y(f, u)
+    const z0 = r.lane
+    r.warp = (x, y, out) => {
+      const dx = x - x0
+      const dy = y - y0
+      out.x = x0 + dx * c
+      out.y = y0 + dy * c
+      out.z = z0 + Math.sqrt(dx * dx + dy * dy) * n
+    }
+    return this
+  }
+
+  /** Para `lean`: lo que se aleja de (f, u) se abre hacia fuera `k` veces esa distancia. */
+  spread(f: number, u: number, k: number): Across {
+    const x0 = this.X(f, u)
+    const y0 = this.Y(f, u)
+    return (x, y) => Math.hypot(x - x0, y - y0) * k
   }
 
   tube(p: readonly number[], m: Mat, o: TubeO = {}): this {
@@ -242,6 +296,7 @@ export function sail(fr: Frame, spine: readonly number[], from: number, to: numb
     return best
   }
   const hMax = Math.max(4, height(0.5) * fr.s)
+  fr.at(0, { thick: 0.7 })
   fr.poly(pts, m, (x, y) => { const d = near(x, y) / hMax; return d < 0.22 ? 3 : d < 0.62 ? 2 : 1 }, false, (x, y) => (near(x, y) < hMax * 0.3 + hash(x >> 2, 1) * 3 ? top : m))
   fr.done()
   // Espinas neurales: línea oscura con luz al lado.
@@ -429,19 +484,16 @@ export function eye(fr: Frame, f: number, u: number, size: EyeSize, blink: boole
   const w = map[0]?.length ?? 1
   const x0 = Math.round(fr.X(f, u) - w / 2)
   const y0 = Math.round(fr.Y(f, u) - map.length / 2)
-  for (let y = 0; y < map.length; y++) for (let x = 0; x < w; x++) {
+  const mid = Math.floor(map.length / 2)
+  fr.r.decal(x0, y0, w, map.length, (x, y) => {
     const c = map[y]?.[x]
-    if (!c || c === '.') continue
-    if (blink) {
-      const mid = Math.floor(map.length / 2)
-      fr.r.put(x0 + x, y0 + y, y === mid ? M.pupil : lid, y === mid ? 2 : y < mid ? 1 : 2, false)
-      continue
-    }
-    if (c === 'd') fr.r.put(x0 + x, y0 + y, M.pupil, 2, false)
-    else if (c === 'w') fr.r.put(x0 + x, y0 + y, M.white, 3, false)
-    else if (c === 'k') fr.r.put(x0 + x, y0 + y, M.pupil, 1, false)
-    else fr.r.put(x0 + x, y0 + y, M.iris, y >= map.length - 2 ? 3 : 2, false)
-  }
+    if (!c || c === '.') return 0
+    if (blink) return y === mid ? M.pupil * 8 + 2 : lid * 8 + (y < mid ? 1 : 2)
+    if (c === 'd') return M.pupil * 8 + 2
+    if (c === 'w') return M.white * 8 + 3
+    if (c === 'k') return M.pupil * 8 + 1
+    return M.iris * 8 + (y >= map.length - 2 ? 3 : 2)
+  })
 }
 
 // ---------------------------------------------------------------- cabezas
@@ -504,6 +556,8 @@ export interface HeadO {
   readonly eye: EyeSize
   /** Antifaz de acento sobre el ojo. */
   readonly mask?: boolean | undefined
+  /** Ancho del cráneo respecto de su fondo (si no, el de su familia). */
+  readonly wide?: number | undefined
   /** Mejilla y garganta con otro color. */
   readonly throat?: boolean | undefined
   readonly pat?: Pattern | undefined
@@ -512,6 +566,23 @@ export interface HeadO {
   readonly front?: ((h: Frame, L: number, D: number) => void) | undefined
   readonly food?: 'leaf' | 'meat' | 'fish' | undefined
   readonly belly?: boolean | undefined
+}
+
+/** Ancho de la cabeza de cada familia respecto de su alto: planas las de anfibios y cocodrilos, estrechas las de terópodos. */
+const WIDE: Readonly<Record<HeadKind, number>> = {
+  tyrant: 0.8, allo: 0.64, abeli: 0.72, spino: 0.62, raptor: 0.68, compy: 0.74, ostrich: 0.7, ovi: 0.68, theri: 0.68, duck: 0.86, iguana: 0.78, dome: 0.86, parrot: 0.9, horned: 0.8, sauro: 0.92,
+  diplo: 0.86, stego: 0.8, tank: 1.15, croc: 1.12, raui: 0.7, bird: 0.7, dicyno: 0.98, gorgon: 0.78, pely: 0.68, edapho: 0.78, parei: 1.15, dinoceph: 0.98, amphib: 1.65, boomerang: 1.5,
+}
+
+/** Radio del perfil en el avance `f` (0–1). */
+function girthAt(p: Prof, f: number): number {
+  for (let i = 0; i + 5 < p.length; i += 3) {
+    const a = p[i] ?? 0
+    const b = p[i + 3] ?? 0
+    if (f < a || f > b) continue
+    return (p[i + 2] ?? 0) + ((p[i + 5] ?? 0) - (p[i + 2] ?? 0)) * ((f - a) / Math.max(0.001, b - a))
+  }
+  return f < (p[0] ?? 0) ? (p[2] ?? 0) : (p[p.length - 1] ?? 0)
 }
 
 function scaled(p: Prof, L: number, D: number): number[] {
@@ -541,12 +612,17 @@ export function drawHead(h: Frame, o: HeadO, p: Pose): void {
   const L = o.len
   const D = o.dep
   const jaw = Math.max(p.jaw, p.low > 0.5 ? p.jaw : (sh.rest ?? 0))
+  const wide = o.wide ?? WIDE[o.kind]
+  // Medio ancho del labio en cada punto (px): por ahí van los dientes y la comisura.
+  const lipZ = (x: number, y: number): number => girthAt(sh.skull, h.F(x, y) / L) * D * wide * 0.7 * h.s
+  h.at(0, { girth: wide })
   if (p.alpha && o.kind !== 'horned') {
     // (L4·43) Penacho de la nuca del Alfa.
     for (let i = 0; i < 4; i++) plume(h, L * (0.1 - i * 0.05), D * (0.42 - i * 0.12), 138 + i * 15, Math.max(D * 0.95, 8 / h.s) * (i === 1 ? 1.15 : 1 - i * 0.1), Math.max(0.9 / h.s, D * 0.075), M.accent, { tip: M.accent2, shift: i % 2, bend: 26 })
     h.done()
   }
   o.back?.(h, L, D)
+  h.at(0, { girth: wide, thick: D * wide * 0.26 })
   const jf = sh.joint[0] * L
   const ju = sh.joint[1] * D
   const j = h.sub(jf, ju, -jaw * sh.gape)
@@ -562,13 +638,14 @@ export function drawHead(h: Frame, o: HeadO, p: Pose): void {
       j.done({ bare: true })
     }
   }
-  j.tube(jp, M.body, { belly: o.belly === false ? undefined : M.belly, bellyAt: -0.1, openTo: 0.1 })
+  j.tube(jp, M.body, { belly: o.belly === false ? undefined : M.belly, bellyAt: h.r.turned ? -1.2 : -0.1, openTo: 0.1 })
   if (sh.beak !== undefined) {
     const b = tail(sh.jaw, sh.beak - 0.06)
     if (b.length >= 6) j.tube(scaled(b, L, D), M.beak, { shift: -1 })
   }
   j.done()
   // Dientes de abajo.
+  h.at(0, { pair: true, lean: lipZ, over: 2 })
   const teeth = sh.teeth
   const big = teeth ? Math.max(1, Math.round(teeth[2] * h.s * Math.min(1, D / 14))) : 0
   if (teeth && jaw > 0.25) {
@@ -579,6 +656,7 @@ export function drawHead(h: Frame, o: HeadO, p: Pose): void {
     }
   }
   const pat = o.pat
+  h.at(0, { girth: wide })
   h.tube(scaled(sh.skull, L, D), M.body, { openTo: 0.12, pat, patMat: M.pat, scales: 0.6 })
   if (sh.beak !== undefined) {
     const b = tail(sh.skull, sh.beak)
@@ -586,6 +664,7 @@ export function drawHead(h: Frame, o: HeadO, p: Pose): void {
   }
   h.done({ ao: true })
   // Dientes de arriba, sobre el labio.
+  h.at(0, { pair: true, lean: lipZ, over: 2 })
   if (teeth) {
     const n = Math.max(3, Math.floor(((teeth[1] - teeth[0]) * L * h.s) / 3))
     for (let i = 0; i < n; i++) {
@@ -602,12 +681,14 @@ export function drawHead(h: Frame, o: HeadO, p: Pose): void {
     const f0 = 0.2 * L
     h.line(f0, lipAt(sh.skull, 0.2) * D * 0.96, (sh.beak ?? 0.86) * L, lipAt(sh.skull, sh.beak ?? 0.86) * D * 0.98, M.body, 6)
   }
+  h.at(0)
   if (sh.nostril) h.put(sh.nostril[0] * L, sh.nostril[1] * D, sh.beak !== undefined && sh.nostril[0] >= sh.beak ? M.beak : M.body, 6)
   if (o.mask) {
     const e = sh.eye
     for (let k = -2; k <= 2; k++) h.line((e[0] - 0.24) * L, e[1] * D + k / h.s, (e[0] + 0.16) * L, (e[1] - 0.04) * D + (k * 0.6) / h.s, M.accent, k < -1 ? 1 : 2)
   }
   o.front?.(h, L, D)
+  h.at(0)
   // Arco del ojo: luz encima y sombra debajo para que asiente en el cráneo.
   const ef = sh.eye[0] * L
   const eu = sh.eye[1] * D

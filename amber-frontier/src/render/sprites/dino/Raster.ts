@@ -43,9 +43,16 @@ export interface CommitO {
   readonly bare?: boolean | undefined
 }
 
-const LX = -0.3
-const LY = -0.72
-const LZ = 0.626
+export const LX = -0.3
+export const LY = -0.72
+export const LZ = 0.626
+
+/** Punto del animal: perfil (x, y) y fondo z (positivo, el costado de quien mira). */
+export interface Spot { x: number; y: number; z: number }
+export type Warp = (x: number, y: number, out: Spot) => void
+
+/** Medida que cambia de un punto a otro del perfil (px). */
+export type Across = (x: number, y: number) => number
 
 /** Ruido entero estable 0–1. */
 export function hash(x: number, y: number, seed = 0): number {
@@ -74,26 +81,51 @@ export function toneOf(l: number): number {
 }
 
 export class Raster {
+  /** Dibuja al animal girado (`TurnRaster`); si no, de perfil. */
+  readonly turned: boolean = false
+  /**
+   * Dónde cae a lo ancho lo que se dibuja ahora. De perfil no cambia nada: solo lo usa `TurnRaster`. `lane` = px del
+   * plano central al eje de la pieza (positivo, el lado de quien mira); `lean`, cuánto se aparta además en cada punto;
+   * `girth`, ancho respecto del alto; `thick`, medio grueso de las láminas; `pair`, si está a los dos lados; `over`, px
+   * que se adelanta para que la pieza no se hunda en la que pisa.
+   */
+  lane = 0
+  lean: Across | null = null
+  girth = 1
+  thick: number | Across = 1
+  pair = false
+  over = 0
+  /** Ancho del cuerpo de este animal respecto de su alto. */
+  build = 1
+  /** Cuánto mira de frente: 0 de perfil, 1 de cara. */
+  facing = 0
+  /** Lleva lo que se dibuja a otro sitio (las alas se dibujan en planta y se despliegan a lo ancho). */
+  warp: Warp | null = null
   readonly mat: Uint8Array
   readonly tone: Uint8Array
   // Pieza en curso: máscara (1 normal, 2 sin línea interior), material, tono y distancia al centro.
-  private readonly mark: Uint8Array
-  private readonly pm: Uint8Array
-  private readonly pt: Uint8Array
+  protected readonly mark: Uint8Array
+  protected readonly pm: Uint8Array
+  protected readonly pt: Uint8Array
   private readonly best: Float32Array
-  private readonly bu: Float32Array
-  private readonly bn: Float32Array
-  private readonly bx: Float32Array
+  protected readonly bu: Float32Array
+  protected readonly bn: Float32Array
+  protected readonly bx: Float32Array
   private readonly by: Float32Array
-  private readonly ba: Float32Array
-  private readonly stampId: Int32Array
+  protected readonly ba: Float32Array
+  protected readonly stampId: Int32Array
   private stamp = 0
   /** Última fila dibujable (suelo): nada asoma por debajo de los pies. */
   floor: number
-  private x0 = 0
-  private y0 = 0
-  private x1 = -1
-  private y1 = -1
+  protected x0 = 0
+  protected y0 = 0
+  protected x1 = -1
+  protected y1 = -1
+  // Recorte del tubo en curso.
+  private tx0 = 0
+  private ty0 = 0
+  private tx1 = -1
+  private ty1 = -1
 
   constructor(readonly w: number, readonly h: number) {
     const n = w * h
@@ -120,9 +152,14 @@ export class Raster {
     this.y0 = this.h
     this.x1 = -1
     this.y1 = -1
+    this.lane = this.over = 0
+    this.lean = null
+    this.warp = null
+    this.girth = this.thick = this.build = 1
+    this.pair = false
   }
 
-  private grow(x0: number, y0: number, x1: number, y1: number): void {
+  protected grow(x0: number, y0: number, x1: number, y1: number): void {
     if (x0 < this.x0) this.x0 = Math.max(0, x0)
     if (y0 < this.y0) this.y0 = Math.max(0, y0)
     if (x1 > this.x1) this.x1 = Math.min(this.w - 1, x1)
@@ -137,10 +174,10 @@ export class Raster {
     const n = Math.floor(p.length / 3)
     if (n < 2) return
     const id = ++this.stamp
-    let bx0 = this.w
-    let by0 = this.h
-    let bx1 = -1
-    let by1 = -1
+    this.tx0 = this.w
+    this.ty0 = this.h
+    this.tx1 = -1
+    this.ty1 = -1
     let arc = 0
     let px = NaN
     let py = NaN
@@ -167,75 +204,60 @@ export class Raster {
         if (!Number.isNaN(px)) arc += Math.hypot(x - px, y - py)
         px = x
         py = y
-        const u = (s + t) / (n - 1)
-        const ix0 = Math.max(0, Math.ceil(x - r))
-        const ix1 = Math.min(this.w - 1, Math.floor(x + r))
-        const iy0 = Math.max(0, Math.ceil(y - r))
-        const iy1 = Math.min(this.floor, Math.floor(y + r))
-        const inv = 1 / r
-        for (let yy = iy0; yy <= iy1; yy++) {
-          const ny = (yy - y) * inv
-          for (let xx = ix0; xx <= ix1; xx++) {
-            const nx = (xx - x) * inv
-            const d = nx * nx + ny * ny
-            if (d > 1) continue
-            const i = yy * this.w + xx
-            if (this.stampId[i] === id && (this.best[i] ?? 9) <= d) continue
-            this.stampId[i] = id
-            this.best[i] = d
-            this.bu[i] = u
-            this.bn[i] = nx * -ty + ny * tx
-            this.bx[i] = nx
-            this.by[i] = ny
-            this.ba[i] = arc
-          }
-        }
-        if (ix0 < bx0) bx0 = ix0
-        if (iy0 < by0) by0 = iy0
-        if (ix1 > bx1) bx1 = ix1
-        if (iy1 > by1) by1 = iy1
+        this.ball(id, x, y, r, tx, ty, (s + t) / (n - 1), arc)
       }
     }
-    if (bx1 < bx0) return
-    this.grow(bx0, by0, bx1, by1)
-    const belly = o.belly ?? 0
-    const bellyAt = o.bellyAt ?? 0.3
-    const b0 = o.bellyFrom ?? 0
-    const b1 = o.bellyTo ?? 1
-    const pat = o.pat
-    const patMat = o.patMat ?? M.pat
-    const shift = o.shift ?? 0
-    const seed = o.seed ?? 0
-    const scales = o.scales ?? 0
+    this.skin(id, m, o)
+  }
+
+  /** Color de la piel que dejaron las rebanadas del tubo `id`. */
+  protected skin(id: number, m: Mat, o: TubeO): void {
+    if (this.tx1 < this.tx0) return
+    this.grow(this.tx0, this.ty0, this.tx1, this.ty1)
     const openTo = o.openTo ?? -1
     const openFrom = o.openFrom ?? 2
-    for (let yy = by0; yy <= by1; yy++) {
-      for (let xx = bx0; xx <= bx1; xx++) {
+    for (let yy = this.ty0; yy <= this.ty1; yy++) {
+      for (let xx = this.tx0; xx <= this.tx1; xx++) {
         const i = yy * this.w + xx
         if (this.stampId[i] !== id) continue
         const u = this.bu[i] ?? 0
-        const side = this.bn[i] ?? 0
-        const d = this.best[i] ?? 0
-        const a = this.ba[i] ?? 0
-        let l = (this.bx[i] ?? 0) * LX + (this.by[i] ?? 0) * LY + Math.sqrt(Math.max(0, 1 - d)) * LZ
-        let mm: number = m
-        if (belly !== 0 && u >= b0 && u <= b1 && side < -bellyAt - (hash(a >> 1, 3, seed) - 0.5) * 0.12) {
-          mm = belly
-          l += 0.12
-        } else if (pat && patterned(pat, a, side, xx, yy, seed)) {
-          mm = patMat
-        }
-        let t = toneOf(l) + shift
-        if (scales > 0 && mm !== belly && t > 0 && t < 4) {
-          const q = hash(xx, yy, seed + 7)
-          if (q < 0.05 * scales) t++
-          else if (q > 1 - 0.06 * scales) t--
-        }
+        const l = (this.bx[i] ?? 0) * LX + (this.by[i] ?? 0) * LY + Math.sqrt(Math.max(0, 1 - (this.best[i] ?? 0))) * LZ
+        const k = skinAt(m, o, u, this.bn[i] ?? 0, this.ba[i] ?? 0, l, xx, yy)
         this.mark[i] = u <= openTo || u >= openFrom ? 2 : 1
-        this.pm[i] = mm
-        this.pt[i] = t < 0 ? 0 : t > 4 ? 4 : t
+        this.pm[i] = k >> 3
+        this.pt[i] = k & 7
       }
     }
+  }
+
+  /** Una rebanada de la piel: disco de radio `r` en (x, y), con la espina hacia (tx, ty). */
+  protected ball(id: number, x: number, y: number, r: number, tx: number, ty: number, u: number, arc: number): void {
+    const ix0 = Math.max(0, Math.ceil(x - r))
+    const ix1 = Math.min(this.w - 1, Math.floor(x + r))
+    const iy0 = Math.max(0, Math.ceil(y - r))
+    const iy1 = Math.min(this.floor, Math.floor(y + r))
+    const inv = 1 / r
+    for (let yy = iy0; yy <= iy1; yy++) {
+      const ny = (yy - y) * inv
+      for (let xx = ix0; xx <= ix1; xx++) {
+        const nx = (xx - x) * inv
+        const d = nx * nx + ny * ny
+        if (d > 1) continue
+        const i = yy * this.w + xx
+        if (this.stampId[i] === id && (this.best[i] ?? 9) <= d) continue
+        this.stampId[i] = id
+        this.best[i] = d
+        this.bu[i] = u
+        this.bn[i] = nx * -ty + ny * tx
+        this.bx[i] = nx
+        this.by[i] = ny
+        this.ba[i] = arc
+      }
+    }
+    if (ix0 < this.tx0) this.tx0 = ix0
+    if (iy0 < this.ty0) this.ty0 = iy0
+    if (ix1 > this.tx1) this.tx1 = ix1
+    if (iy1 > this.ty1) this.ty1 = iy1
   }
 
   /** Polígono relleno (par–impar). `tone` fijo o función de la posición. */
@@ -271,14 +293,19 @@ export class Raster {
         if (b < a) continue
         this.grow(a, yy, b, yy)
         for (let xx = a; xx <= b; xx++) {
-          const i = yy * this.w + xx
-          this.mark[i] = open ? 2 : 1
-          this.pm[i] = matAt ? matAt(xx, yy) : m
           const t = typeof tone === 'number' ? tone : tone(xx, yy)
-          this.pt[i] = t < 0 ? 0 : t > 6 ? 6 : Math.round(t)
+          this.cell(xx, yy, matAt ? matAt(xx, yy) : m, t < 0 ? 0 : t > 6 ? 6 : Math.round(t), open)
         }
       }
     }
+  }
+
+  /** Un píxel de una lámina de la pieza en curso. */
+  protected cell(xx: number, yy: number, m: Mat, t: number, open: boolean): void {
+    const i = yy * this.w + xx
+    this.mark[i] = open ? 2 : 1
+    this.pm[i] = m
+    this.pt[i] = t
   }
 
   /** Punto de la pieza en curso. */
@@ -286,11 +313,16 @@ export class Raster {
     const xx = Math.round(x)
     const yy = Math.round(y)
     if (xx < 0 || yy < 0 || xx >= this.w || yy >= this.h) return
-    const i = yy * this.w + xx
-    this.mark[i] = 1
-    this.pm[i] = m
-    this.pt[i] = tone
+    this.cell(xx, yy, m, tone, false)
     this.grow(xx, yy, xx, yy)
+  }
+
+  /** Dibujito que siempre se ve de frente aunque el animal gire (los ojos): `at` da material × 8 + tono, o 0 si no hay nada. */
+  decal(x0: number, y0: number, w: number, h: number, at: (x: number, y: number) => number): void {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = at(x, y)
+      if (k !== 0) this.put(x0 + x, y0 + y, (k >> 3) as Mat, k & 7, false)
+    }
   }
 
   /** Pinta directo sobre lo ya dibujado (`only`: solo si hay algo debajo). */
@@ -399,6 +431,27 @@ export class Raster {
       out[j + 3] = 255
     }
   }
+}
+
+/** Material × 8 + tono de un punto de la piel: `u` y `a` = lugar en la espina (0–1 y px), `side` = −1 vientre … 1 lomo, `l` = luz. */
+export function skinAt(m: Mat, o: TubeO, u: number, side: number, a: number, l: number, xx: number, yy: number): number {
+  const belly = o.belly ?? 0
+  const seed = o.seed ?? 0
+  const scales = o.scales ?? 0
+  let mm: number = m
+  if (belly !== 0 && u >= (o.bellyFrom ?? 0) && u <= (o.bellyTo ?? 1) && side < -(o.bellyAt ?? 0.3) - (hash(a >> 1, 3, seed) - 0.5) * 0.12) {
+    mm = belly
+    l += 0.12
+  } else if (o.pat && patterned(o.pat, a, side, xx, yy, seed)) {
+    mm = o.patMat ?? M.pat
+  }
+  let t = toneOf(l) + (o.shift ?? 0)
+  if (scales > 0 && mm !== belly && t > 0 && t < 4) {
+    const q = hash(xx, yy, seed + 7)
+    if (q < 0.05 * scales) t++
+    else if (q > 1 - 0.06 * scales) t--
+  }
+  return mm * 8 + (t < 0 ? 0 : t > 4 ? 4 : t)
 }
 
 /** ¿Lleva dibujo este punto de la piel? `a` = longitud recorrida en px; `side` = -1 vientre … 1 lomo. */

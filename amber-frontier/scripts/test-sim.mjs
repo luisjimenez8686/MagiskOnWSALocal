@@ -69,7 +69,7 @@ const MODULES = [
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
   'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/IslandView',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
-  'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame',
+  'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -1366,6 +1366,46 @@ if (section('Catálogo de 108 especies: planos, biomas, Apex, fichas, semiacuát
 }
 
 // ---------------------------------------------------------------- tres parques a lo largo
+if (section('Los animales conservan su color al darse la vuelta')) {
+  const linear = (v) => (v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92)
+  const cube = (v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116)
+  /** Color medio (Lab) y parte casi blanca de lo dibujado. */
+  const look = ({ data }) => {
+    const sum = [0, 0, 0]
+    let n = 0
+    let pale = 0
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 200) continue
+      const [r, g, b] = [linear(data[i] / 255), linear(data[i + 1] / 255), linear(data[i + 2] / 255)]
+      const y = cube(0.2126 * r + 0.7152 * g + 0.0722 * b)
+      const l = 116 * y - 16
+      sum[0] += l
+      sum[1] += 500 * (cube((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505) - y)
+      sum[2] += 200 * (y - cube((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089))
+      n++
+      if (l > 85) pale++
+    }
+    return { mean: sum.map((v) => v / Math.max(1, n)), pale: pale / Math.max(1, n), n }
+  }
+  const white = []
+  const drift = []
+  const bare = []
+  for (const id of m.SPECIES_IDS) for (const rare of [false, true]) {
+    const [side, ...turned] = m.turnPixels(id, rare).map(look)
+    turned.forEach((v, k) => {
+      const name = `${id}${rare ? ' raro' : ''} a ${(k + 1) * 18}°`
+      if (v.n < side.n * 0.18) bare.push(name)
+      if (v.pale > side.pale + 0.12) white.push(`${name} +${Math.round((v.pale - side.pale) * 100)} %`)
+      // De frente del todo manda lo que hay delante (una gola, una vela de canto): se mira hasta los 72°.
+      if (k < 4 && Math.hypot(...v.mean.map((x, i) => x - side.mean[i])) > 24) drift.push(name)
+    })
+  }
+  check('ninguna especie se pone blanca al girar', white.length === 0, white.slice(0, 6).join(', '))
+  check('su color medio se mantiene en toda la vuelta', drift.length === 0, drift.slice(0, 6).join(', '))
+  check('en ningún ángulo se queda sin dibujar', bare.length === 0, bare.slice(0, 6).join(', '))
+}
+
+// ----------------------------------------------------------------
 if (section('Parque a lo largo: Reserva, Gran Aviario y Oceanario, un recinto por especie y cámara viajera')) {
   const { SPECIES, SPECIES_IDS } = m
   const PASS = new Set(['entrance', 'trail', 'plaza', 'glasshouse', 'garden', 'tunnel', 'isthmus', 'nursery', 'genomics', 'heritage', 'rnd', 'end', 'wharf'])

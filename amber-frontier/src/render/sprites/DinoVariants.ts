@@ -1,5 +1,6 @@
 import { MORPH_IDS, REGION_IDS, type MorphId, type RegionId } from '../../game/sanctuary/Genome'
 import { SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
+import { setTurn, turnOf } from './dinoTurn'
 import { alphaSheets, dinoSheets, strikeSheet, type StrikeSheet } from './HdDinosaurs'
 import { setGlow } from '../Emissive'
 import { paintCrystal, paintRegion } from './OddityPaint'
@@ -36,6 +37,12 @@ export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, femal
     return hit
   }
   const sheet: BakedSheet = { ...base, canvas: recolor(base.canvas, morph, female, pat, region, base.frameWidth, base.frameHeight) }
+  // Al girar lleva los mismos colores: se tiñe igual cada ángulo.
+  const turn = turnOf(base.canvas)
+  if (turn) setTurn(sheet.canvas, (k) => {
+    const img = turn(k)
+    return recolor(img, morph, female, pat, region, img.width, img.height)
+  })
   cache.set(key, sheet)
   if (cache.size > LRU_MAX) {
     const oldest = cache.keys().next().value

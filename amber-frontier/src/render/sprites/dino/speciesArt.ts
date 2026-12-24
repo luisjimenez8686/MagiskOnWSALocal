@@ -94,23 +94,31 @@ function art(draw: SpeciesArt['draw'], size: number, by: SpeciesArt['by'], n: Sk
 // ---------------------------------------------------------------- adornos de cabeza
 
 const brow = (len: number, h: number) => (f: Frame, L: number, D: number): void => {
+  f.at(D * 0.24, { pair: true })
   f.tube([L * 0.12, D * 0.42, 1, L * 0.24, D * 0.5 + h, 1.7, L * 0.24 + len, D * 0.4, 0.9], M.accent)
   f.done()
 }
 /** Dos crestas finas paralelas (Dilophosaurus). */
 const twinCrest = (f: Frame, L: number, D: number): void => {
   for (const far of [true, false]) {
-    const o = far ? 2.4 : 0
+    const o = far && !f.r.turned ? 2.4 : 0
+    f.at(far ? -D * 0.2 : D * 0.2, { thick: 0.7, lean: (x, y) => Math.max(0, f.U(x, y) - D * 0.4) * 0.22 * f.s })
     f.poly([L * 0.72 + o, D * 0.12, L * 0.62 + o, D * 0.74, L * 0.4 + o, D * 1.16, L * 0.16 + o, D * 1.02, L * 0.06 + o, D * 0.5, L * 0.2 + o, D * 0.3], far ? M.farAccent : M.accent, (x, y) => ((x + y * 2) % 7 === 0 ? 1 : y < f.Y(L * 0.4, D * 0.86) ? 3 : 2))
     f.done()
   }
 }
 /** Abanico en peineta sobre la frente (Cryolophosaurus). */
 const combCrest = (f: Frame, L: number, D: number): void => {
+  // Atravesada en la frente: de cara es un abanico que se abre y se redondea arriba.
+  f.at(0, { thick: (x, y) => {
+    const v = Math.max(0, Math.min(1, (f.U(x, y) - D * 0.3) / (D * 0.7)))
+    return D * f.s * (0.16 + 0.3 * v) * Math.sqrt(1 - Math.pow(v, 5))
+  } })
   f.poly([L * 0.42, D * 0.2, L * 0.62, D * 0.56, L * 0.56, D * 0.86, L * 0.36, D * 1.0, L * 0.12, D * 0.94, -L * 0.02, D * 0.7, L * 0.04, D * 0.3], M.accent, (x) => ((x | 0) % 3 === 0 ? 1 : 3))
   f.done()
 }
 const domeHead = (k: number, spikes: boolean) => (f: Frame, L: number, D: number): void => {
+  f.at(0, { girth: 0.86 })
   f.tube([-L * 0.02, D * 0.3, D * 0.2, L * 0.16, D * 0.44, D * 0.36 * k, L * 0.42, D * 0.34, D * 0.3 * k, L * 0.58, D * 0.16, D * 0.14], M.accent)
   f.done()
   if (spikes) for (const [a, b] of [[-0.08, 0.28], [-0.1, 0.06], [0.72, 0.1], [0.62, 0.2]] as const) {
@@ -125,12 +133,14 @@ const tubeCrest = (len: number) => (f: Frame, L: number, D: number): void => {
 const helmet = (h: number, back: number) => (f: Frame, L: number, D: number): void => {
   const y0 = f.Y(0, D * 0.2)
   const H = (h + D * 0.4) * f.s
+  f.at(0, { thick: 1.6 })
   f.poly([L * 0.66, D * 0.08, L * 0.56, D * 0.4 + h * 0.5, L * 0.36, D * 0.36 + h, L * 0.06 - back * 0.3, D * 0.34 + h * 0.96, -L * 0.14 - back, D * 0.24 + h * 0.5, -L * 0.1, D * 0.08], M.accent, (_x, y) => ((y0 - y) / H > 0.78 ? 3 : (y0 - y) / H > 0.36 ? 2 : 1), false, (_x, y) => ((y0 - y) / H > 0.8 ? M.accent2 : M.accent))
   f.done()
 }
 /** Hacha de Lambeosaurus: placa hacia delante y púa hacia atrás. */
 const hatchet = (f: Frame, L: number, D: number): void => {
   horn(f, L * 0.1, D * 0.4, L * 0.62, 146, 8, 2)
+  f.at(0, { thick: 1.3 })
   f.poly([L * 0.6, D * 0.1, L * 0.66, D * 0.86, L * 0.52, D * 1.36, L * 0.22, D * 1.3, L * 0.1, D * 0.84, L * 0.12, D * 0.32], M.accent, (x, y) => ((x * 2 + y) % 9 === 0 ? 1 : y < f.Y(L * 0.4, D * 0.9) ? 3 : 2), false, (_x, y) => (y < f.Y(L * 0.4, D * 1.12) ? M.accent2 : M.accent))
   f.done()
 }
@@ -147,6 +157,7 @@ const tuft = (n: number, len: number, up = 128) => (f: Frame, L: number, D: numb
 /** Casco redondeado de ovirraptórido. */
 const casque = (h: number, len: number) => (f: Frame, L: number, D: number): void => {
   const y0 = f.Y(0, D * 0.2)
+  f.at(0, { thick: 1.4 })
   f.poly([L * 0.74, -D * 0.02, L * 0.7, D * 0.3 + h * 0.6, L * 0.5, D * 0.36 + h, L * 0.2, D * 0.4 + h * 0.7, L * 0.2 - len, D * 0.36, L * 0.2, D * 0.22], M.accent, (x, y) => (y0 - y > (D * 0.2 + h * 0.62) * f.s ? 3 : (x + y) % 6 === 0 ? 1 : 2))
   f.done()
 }
@@ -155,23 +166,30 @@ const wattle = (f: Frame, L: number, D: number): void => {
   f.done()
 }
 const cheekHorns = (f: Frame, L: number, D: number): void => {
+  f.at(D * 0.44, { pair: true, lean: f.spread(L * 0.04, D * 0.1, 0.9) })
   horn(f, L * 0.02, -D * 0.12, L * 0.36, 208, -18, 1.8)
   horn(f, L * 0.06, D * 0.34, L * 0.34, 150, 14, 1.8)
 }
 /** Cuernos de frente y nariz de ceratopsio (se dibujan tras la cabeza). */
 const horns = (browLen: number, browAng: number, bend: number, nose: number, noseAng = 80) => (f: Frame, L: number, D: number): void => {
+  f.at(0, { girth: 1 })
   if (nose > 0) horn(f, L * 0.76, D * 0.12, nose, noseAng, 12, 2.6)
+  // De frente, los dos cuernos de la frente nacen sobre cada ojo y se separan hacia la punta.
+  f.at(D * 0.26, { pair: true, girth: 1, lean: f.spread(L * 0.26, D * 0.42, 0.34) })
   if (browLen > 0) horn(f, L * 0.26, D * 0.42, browLen, browAng, bend, 2.5)
 }
 const farHorn = (browLen: number, browAng: number, bend: number) => (f: Frame, L: number, D: number): void => {
-  if (browLen > 0) horn(f, L * 0.4, D * 0.4, browLen * 0.94, browAng, bend, 2.1, true)
+  // Al girar, el cuerno lejano es el espejo del cercano (`horns`).
+  if (browLen > 0 && !f.r.turned) horn(f, L * 0.4, D * 0.4, browLen * 0.94, browAng, bend, 2.1, true)
 }
 const boss = (f: Frame, L: number, D: number): void => {
+  f.at(0, { girth: 1.2 })
   f.tube([L * 0.8, D * 0.06, 2.4, L * 0.6, D * 0.3, 3.8, L * 0.34, D * 0.44, 3.2], M.horn, { pat: pat('mottle', 4, 0.6, -1), patMat: M.accent2 })
   f.done()
 }
-const tusks = (len: number) => (f: Frame, L: number, D: number): void => horn(f, L * 0.6, -D * 0.34, len, -98, 14, 1.5)
+const tusks = (len: number) => (f: Frame, L: number, D: number): void => horn(f.at(D * 0.26, { pair: true }), L * 0.6, -D * 0.34, len, -98, 14, 1.5)
 const sabers = (len: number) => (f: Frame, L: number, D: number): void => {
+  f.at(D * 0.17, { pair: true })
   f.tube([L * 0.8, -D * 0.26, 1.35, L * 0.79, -D * 0.26 - len * 0.55, 1.15, L * 0.72, -D * 0.26 - len, 0.4], M.tooth)
   f.done()
 }
@@ -187,15 +205,20 @@ function shield(o: FrillO, D: number, far?: (f: Frame, L: number, D: number) => 
 // ---------------------------------------------------------------- lomos
 
 const plates = (n: number, h: number, w: number, from = 0.16, to = 0.93) => (fr: Frame, s: readonly number[]): void => {
-  // Dos hileras alternas: la lejana, más oscura, asoma entre las cercanas.
+  // Dos hileras alternas: la lejana, más oscura, asoma entre las cercanas. De frente se abren en abanico, cada una lo suyo.
+  const v = (x: number, y: number): number => Math.max(0, fr.U(x, y) - (s[10] ?? 0)) * (0.3 + 0.24 * Math.sin((fr.F(x, y) / w) * 2.4)) * fr.s
+  fr.at(-w * 0.32, { thick: 1.7, lean: v })
   ridge(fr, s, from + 0.035, to - 0.03, n - 1, (t) => h * 0.9 * Math.pow(Math.sin(Math.PI * (0.1 + t * 0.78)), 0.8) + 2, w, M.farAccent, 'plate')
+  fr.at(w * 0.32, { thick: 1.7, lean: v })
   ridge(fr, s, from, to, n, (t) => h * Math.pow(Math.sin(Math.PI * (0.1 + t * 0.78)), 0.8) + 2.5, w, M.accent, 'plate')
 }
 /** Púas de la cola (thagomizer). */
 const tailSpikes = (len: number, n = 2) => (fr: Frame, s: readonly number[]): void => {
   for (let i = 0; i < n; i++) {
     const [f, u, r] = along(s, 0.025 + i * 0.05)
+    fr.at(-r * 0.4, { lean: fr.spread(f, u, 0.9) })
     horn(fr, f + 1.5, u + r * 0.4, len, 128, 12, 1.5, true)
+    fr.at(r * 0.4, { lean: fr.spread(f, u, 0.9) })
     horn(fr, f, u + r * 0.5, len, 146, 10, 1.6)
   }
 }
@@ -203,6 +226,7 @@ const club = (r: number) => (fr: Frame, s: readonly number[]): void => {
   const f = s[0] ?? 0
   const u = s[1] ?? 0
   // Dos placas óseas redondeadas, con el surco entre ambas, y la pieza menuda de la punta.
+  fr.at(0, { girth: 1.5 })
   fr.tube([f + r * 1.7, u, r * 0.42, f + r * 0.8, u, r * 0.8, f - r * 0.1, u + 0.2, r], M.accent)
   fr.done()
   fr.tube([f + r * 0.3, u - r * 0.5, r * 0.34, f - r * 0.5, u - r * 0.44, r * 0.62], M.accent)
@@ -212,6 +236,8 @@ const armour = (cols: number, rows: readonly number[], size: number, spikes: num
   osteoderms(fr, s, 0.2, 0.86, cols, rows, size, M.accent)
   if (spikes > 0) for (let i = 0; i < 6; i++) {
     const [f, u, r] = along(s, 0.36 + i * 0.085)
+    // Salen de los costados, casi en horizontal.
+    fr.at(r * fr.r.build * 0.92, { pair: true, girth: 1, lean: fr.spread(f, u - r * 0.18, 1.1) })
     horn(fr, f, u - r * 0.18, spikes * (0.8 + (i > 3 ? 0.5 : 0)), 206 - i * 6, -10, 2)
   }
 }
@@ -393,15 +419,17 @@ export const ART: Readonly<Record<SpeciesId, SpeciesArt>> = {
   stegosaurus: art(Q(thyreo({ head: head('stego', 19, 11, 3, { food: 'leaf' }), back: plates(9, 22, 7.5), over: tailSpikes(14), pat: pat('stripes', 9, 0.4, 0.05) })), 4, 'stature',
     sk('#7d7048', '#f2e8c6', '#4a4430', '#d9743a', '#ffc23a', { accent2: '#f0b25a', beak: '#5a5038' }), sk('#3a9458', '#e0f6e4', '#1d5a34', '#ee4a62', '#ffe05a', { beak: '#2c4a34' })),
   kentrosaurus: art(Q(thyreo({ hip: 31, sho: 22, len: 32, r: [12, 13, 10], head: head('stego', 17, 10, 3, { food: 'leaf' }), back: (fr, s) => {
+    // Placas y púas van por pares: de frente se abren en V.
+    fr.at(1.6, { pair: true, thick: 1, lean: (_x, y) => Math.max(0, fr.U(0, y) - (s[10] ?? 0)) * 0.24 * fr.s })
     ridge(fr, s, 0.58, 0.93, 5, (t) => 12 - t * 5, 6, M.accent, 'plate')
     ridge(fr, s, 0.08, 0.52, 6, (t) => 15 + Math.sin(t * Math.PI) * 5, 1.9, M.horn, 'spike', 0.5)
-  }, over: both(tailSpikes(13), (fr, s) => { const [f, u, r] = along(s, 0.7); horn(fr, f, u + r * 0.1, 19, 164, 10, 2.4) }), pat: pat('bands', 9, 0.4, 0) })), 1.9, 'stature',
+  }, over: both(tailSpikes(13), (fr, s) => { const [f, u, r] = along(s, 0.7); fr.at(r * 0.9, { pair: true, girth: 1 }).swing(f, u, 58); horn(fr, f, u + r * 0.1, 19, 164, 10, 2.4) }), pat: pat('bands', 9, 0.4, 0) })), 1.9, 'stature',
     sk('#94984a', '#f4f3d4', '#565c2c', '#d8622a', '#ffc23a', { beak: '#565a34' }), sk('#566a84', '#e6ecf4', '#2f3f56', '#2fb8d0', '#8af4ff', { beak: '#34425a' })),
   ankylosaurus: art(Q(thyreo({ hip: 24, sho: 21, len: 31, r: [14, 16, 13], bellyAt: 0.56, tail: { len: 38, up: -5, r: 7.5 }, neck: { len: 10, ang: 4, r0: 9.5, r1: 8 }, leg: { w: 1.5 }, head: head('tank', 21, 17, 3, { food: 'leaf', back: cheekHorns }), over: both(club(5.2), armour(8, [0.72, 0.36, 0.02], 1.7, 8)), pat: pat('bands', 9, 0.3, 0.2) })), 1.7, 'stature',
     sk('#96744e', '#f1e5cd', '#5e4430', '#cdb184', '#ffc23a', { beak: '#544432' }), sk('#34559e', '#e0ebfb', '#1b3068', '#f0c23a', '#ffe05a', { beak: '#22355e' })),
   nodosaurus: art(Q(thyreo({ hip: 25, sho: 21, len: 30, r: [12.5, 14.5, 11.5], bellyAt: 0.52, tail: { len: 42, up: -7, r: 7 }, leg: { w: 1.4 }, head: head('tank', 19, 13, 3, { food: 'leaf' }), over: armour(11, [0.78, 0.5, 0.22], 1.1, 0), back: (fr, s) => ridge(fr, s, 0.1, 0.94, 20, () => 3, 1.5, M.accent, 'scute'), pat: pat('mottle', 7, 0.4, 0) })), 1.5, 'stature',
     sk('#6f8350', '#eaf0d6', '#42512e', '#b8c482', '#ffc23a', { beak: '#4a5638' }), sk('#a8324c', '#ffe9ec', '#66162a', '#f8dc80', '#ffe05a', { beak: '#58202e' })),
-  edmontonia: art(Q(thyreo({ hip: 25, sho: 23, len: 30, r: [13, 15.5, 13], bellyAt: 0.54, tail: { len: 38, up: -6, r: 7 }, leg: { w: 1.44 }, head: head('tank', 20, 14, 3, { food: 'leaf' }), over: both(armour(9, [0.74, 0.4], 1.5, 5), (fr, s) => { for (const [t, l, a] of [[0.74, 20, 14], [0.68, 17, -8], [0.8, 13, 24]] as const) { const [f, u, r] = along(s, t); horn(fr, f, u - r * 0.3, l, a, 10, 3) } }), pat: pat('saddle', 8, 0.4, 0.5) })), 1.7, 'stature',
+  edmontonia: art(Q(thyreo({ hip: 25, sho: 23, len: 30, r: [13, 15.5, 13], bellyAt: 0.54, tail: { len: 38, up: -6, r: 7 }, leg: { w: 1.44 }, head: head('tank', 20, 14, 3, { food: 'leaf' }), over: both(armour(9, [0.74, 0.4], 1.5, 5), (fr, s) => { for (const [t, l, a] of [[0.74, 20, 14], [0.68, 17, -8], [0.8, 13, 24]] as const) { const [f, u, r] = along(s, t); fr.at(r * 0.9, { pair: true, girth: 1 }).swing(f, u - r * 0.3, 40); horn(fr, f, u - r * 0.3, l, a, 10, 3) } }), pat: pat('saddle', 8, 0.4, 0.5) })), 1.7, 'stature',
     sk('#677466', '#ebf0e6', '#3c483e', '#c3cdb0', '#ffc23a', { beak: '#424e44' }), sk('#2f6ea4', '#e0eefc', '#17406a', '#f0982a', '#ffe05a', { beak: '#1f466a' })),
   saichania: art(Q(thyreo({ hip: 25, sho: 22, len: 32, r: [13.5, 16, 13], bellyAt: 0.54, tail: { len: 40, up: -4, r: 7.4 }, neck: { len: 10, ang: 4, r0: 9.5, r1: 8 }, leg: { w: 1.5 }, head: head('tank', 21, 17, 3, { food: 'leaf', back: cheekHorns }), back: (fr, s) => ridge(fr, s, 0.24, 0.9, 11, (t) => 7 + Math.sin(t * Math.PI) * 4, 2.2, M.horn, 'spike', 0.6), over: both(club(4.8), armour(8, [0.66, 0.3], 1.5, 10)), pat: pat('stripes', 9, 0.36, 0.1) })), 1.75, 'stature',
     sk('#c08a5a', '#faeccf', '#7a4c30', '#e6cfa0', '#ffb52a', { beak: '#6a4a34', horn: '#efe2c0' }), sk('#3f4654', '#d5dce6', '#1f242f', '#e8573a', '#ffd23a', { beak: '#2c323e', horn: '#f0c89a' })),
@@ -435,10 +463,19 @@ export const ART: Readonly<Record<SpeciesId, SpeciesArt>> = {
     sk('#4d7fae', '#f0f7fc', '#2b5380', '#34608e', '#ffd23a'), sk('#e676ae', '#fff3f9', '#b03c74', '#c23c80', '#ffe05a')),
   nothosaurus: art(S({ spine: [-66, 1, 1.2, -44, 0, 3.4, -20, 0, 7, 2, 0, 8.6, 18, 1, 6.6, 30, 3.5, 4.4, 42, 7, 3.8, 48, 8.5, 3.8], head: head('croc', 21, 10, 3, { food: 'fish' }), headAng: -4, flip: { len: 15, w: 3.4, at: [0.62, 0.3], kind: 'paddle' }, tail: 'eel', tailH: 5, wave: 5, pat: pat('bands', 9, 0.4, -0.1) }), 4, 'length',
     sk('#64985a', '#f1f8e2', '#376236', '#3f6f34', '#ffd23a'), sk('#2f9cd8', '#e6f6fe', '#155c8c', '#f59e0b', '#ffe05a')),
-  archelon: art(S({ spine: [-24, -3, 2, -14, -2, 7, 0, 0, 11, 14, 0, 10, 24, 0, 6.4, 31, 1, 5.6], head: head('parrot', 16, 13, 3, { food: 'fish' }), headAng: -2, flip: { len: 32, w: 6, at: [0.68, 0.24], kind: 'wing' }, tail: 'none', tailH: 0, wave: 0.8, over: (fr, s, p) => {
+  archelon: art(S({ spine: [-24, -3, 2, -14, -2, 7, 0, 0, 11, 14, 0, 10, 24, 0, 6.4, 31, 1, 5.6], head: head('parrot', 16, 13, 3, { food: 'fish' }), headAng: -2, wide: 1.25, flip: { len: 32, w: 6, at: [0.68, 0.24], kind: 'wing' }, tail: 'none', tailH: 0, wave: 0.8, over: (fr, s, p) => {
     // Caparazón coriáceo con quillas y placas.
     const y = (s[7] ?? 0) + 1
+    // Una bóveda: más ancha abajo y en el centro, cerrada en la línea del lomo.
+    fr.at(0, { pair: true, thick: 1.2, lean: (xx, yy) => {
+      const f = fr.F(xx, yy)
+      const a = (f + 2) / 27
+      const top = 18.6 * Math.sqrt(Math.max(0.02, 1 - a * a * 0.96)) - 0.6
+      const b = Math.max(0, fr.U(xx, yy) - y + 3) / top
+      return 17 * fr.s * Math.sqrt(Math.max(0, 1 - a * a) * Math.max(0, 1 - b * b))
+    } })
     fr.poly([23, y + 2, 17, y + 10, 4, y + 15, -10, y + 13, -22, y + 5, -27, y - 3, -14, y - 5, 6, y - 5, 19, y - 3], M.accent, (xx, yy) => { const d = (fr.Y(0, y + 15) - yy) / (fr.Y(0, y + 15) - fr.Y(0, y - 5)); return d < 0.24 ? 3 : d < 0.66 ? 2 : 1 + ((xx + yy) % 5 === 0 ? 1 : 0) }).done({ ao: true })
+    fr.at(0)
     for (let i = 0; i < 6; i++) fr.line(18 - i * 7.6, y + 12 - Math.abs(i - 2) * 1.6, 15 - i * 7, y - 3, M.accent, 0)
     fr.line(20, y + 5, -23, y + 4, M.accent, 0)
     fr.line(20, y + 6, -22, y + 5, M.accent, 4)
@@ -455,11 +492,16 @@ export const ART: Readonly<Record<SpeciesId, SpeciesArt>> = {
     const u = s[(n - 1) * 3 + 1] ?? 0
     const jaw = Math.max(0.18, p.jaw)
     const j = fr.sub(27, u - 6, -jaw * 24)
+    fr.at(0, { girth: 2.4, thick: 4 })
     fr.poly([28, u - 4, 45, u - 3, ...fr.from(j, 17, -1), 30, u - 9], M.mouth, 1).done()
     j.tube([-6, -2, 5, 6, -3, 4.6, 15, -1.6, 3], M.accent2).done()
+    fr.at(2.6, { pair: true, thick: 1.6 })
     j.poly([11, 0, 17.5, 1, 16.4, 6.5, 13.4, 1.6], M.horn, 3).done()
+    fr.at(0)
     fr.tube([4, u + 0.6, 14, 18, u + 1, 14.6, 32, u + 1.6, 12.4, 41, u + 1, 8.4], M.accent2, { openTo: 0.02, scales: 1.4 }).done({ ao: true })
+    fr.at(3, { pair: true, thick: 1.6 })
     fr.poly([40, u - 6.5, 47, u - 5, 45.4, u - 12.5, 42, u - 8], M.horn, 3).done()
+    fr.at(0)
     // Suturas entre placas.
     fr.line(21, u + 15, 17, u - 12, M.accent2, 0); fr.line(20, u + 15, 16, u - 12, M.accent2, 3)
     fr.line(17, u + 2, 5, u + 5, M.accent2, 0); fr.line(33, u + 13, 28, u + 3, M.accent2, 0); fr.line(28, u + 3, 18, u + 1, M.accent2, 0)
@@ -479,8 +521,10 @@ export const ART: Readonly<Record<SpeciesId, SpeciesArt>> = {
     const u = s[(n - 1) * 3 + 1] ?? 0
     const jaw = Math.max(0.55, p.jaw)
     const j = fr.sub(37, u - 4, -jaw * 26)
+    fr.at(0, { girth: 1.5, thick: 3 })
     fr.poly([38, u - 3, 56, u - 1, ...fr.from(j, 17, -1), 38, u - 8], M.mouth, 1).done()
     j.tube([-5, -1, 4.4, 8, -2, 3.8, 17, -0.4, 2], M.body, { belly: M.belly, bellyAt: -0.3, openTo: 0.12 }).done()
+    fr.at(0)
     // Espiral dentada: disco oscuro con la hilera de dientes enrollada, asomando sobre la mandíbula.
     const cx = j.X(12.5, 3.4)
     const cy = j.Y(12.5, 3.4)
@@ -513,7 +557,7 @@ export const ART: Readonly<Record<SpeciesId, SpeciesArt>> = {
     sk('#8c5c42', '#f5dfc6', '#3f241c', '#3f241c', '#ffe03a'), sk('#4c4c5e', '#d9d9e8', '#23232f', '#c83c4a', '#ff6a5a')),
   eryops: art(Q(crawler({ hip: 14, sho: 14, len: 34, r: [10, 12, 11], tail: { len: 34, up: -6, r: 6.4 }, neck: { len: 7, ang: 4, r0: 10, r1: 9.4 }, head: head('amphib', 28, 17, 3, { food: 'fish' }), headAng: 0, leg: { w: 1.7, kind: 'sprawl' }, pat: pat('spots', 8, 0.4, -0.1), scales: 0.4 })), 0.55, 'stature',
     sk('#6a7a48', '#f0efcc', '#38462a', '#c89a3a', '#ffb52a'), sk('#8a5a9a', '#f5e6fa', '#522c62', '#f0c04a', '#ffe05a')),
-  diplocaulus: art(Q(crawler({ hip: 9, sho: 9, len: 30, r: [6.4, 7.6, 7], tail: { len: 46, up: -3, r: 5 }, neck: { len: 5, ang: 4, r0: 6.6, r1: 6.2 }, head: head('boomerang', 14, 13, 3, { food: 'fish', back: (f, L, D) => { f.tube([L * 0.5, D * 0.1, D * 0.24, L * 0.02, D * 0.55, D * 0.27, -L * 0.62, D * 0.98, D * 0.17, -L * 1.05, D * 1.26, 0.8], M.far).done() }, front: (f, L, D) => { f.tube([L * 0.62, D * 0.04, D * 0.14, L * 0.16, D * 0.04, D * 0.3, -L * 0.46, D * 0.02, D * 0.22, -L * 1.05, D * 0.14, 0.9], M.body, { pat: pat('dapple', 5, 0.6, -1), openTo: 0.4 }).done({ ao: true }) } }), headAng: 4, leg: { w: 1.4, kind: 'sprawl' }, pat: pat('dapple', 6, 0.7, -0.2), scales: 0.2 })), 0.34, 'stature',
+  diplocaulus: art(Q(crawler({ hip: 9, sho: 9, len: 30, r: [6.4, 7.6, 7], tail: { len: 46, up: -3, r: 5 }, neck: { len: 5, ang: 4, r0: 6.6, r1: 6.2 }, head: head('boomerang', 14, 13, 3, { food: 'fish', back: (f, L, D) => { if (!f.r.turned) f.tube([L * 0.5, D * 0.1, D * 0.24, L * 0.02, D * 0.55, D * 0.27, -L * 0.62, D * 0.98, D * 0.17, -L * 1.05, D * 1.26, 0.8], M.far).done() }, front: (f, L, D) => { f.at(0, { pair: true, girth: 1, lean: f.spread(L * 0.62, D * 0.04, 1.05) }); f.tube([L * 0.62, D * 0.04, D * 0.14, L * 0.16, D * 0.04, D * 0.3, -L * 0.46, D * 0.02, D * 0.22, -L * 1.05, D * 0.14, 0.9], M.body, { pat: pat('dapple', 5, 0.6, -1), openTo: 0.4 }).done({ ao: true }) } }), headAng: 4, leg: { w: 1.4, kind: 'sprawl' }, pat: pat('dapple', 6, 0.7, -0.2), scales: 0.2 })), 0.34, 'stature',
     sk('#4f7a70', '#eef6dc', '#294a46', '#e0a03a', '#ffd23a'), sk('#d86a3a', '#fff0dc', '#8c3414', '#2f3a5a', '#ffe05a')),
   koolasuchus: art(Q(crawler({ hip: 12, sho: 12, len: 29, r: [10, 12, 11.4], tail: { len: 36, up: -3, r: 7.6 }, neck: { len: 7, ang: 2, r0: 10.4, r1: 10 }, head: head('amphib', 33, 19, 3, { food: 'fish' }), headAng: 0, leg: { w: 1.5, kind: 'sprawl' }, pat: pat('mottle', 8, 0.6, -0.2), scales: 0.3, back: croc(9, 2.4, 0.04, 0.4) })), 0.75, 'stature',
     sk('#546a5e', '#eaf0dc', '#2c3e38', '#3d5a50', '#ffc23a'), sk('#c8a050', '#fff7dc', '#82602a', '#5a3a1c', '#ff8a3c')),

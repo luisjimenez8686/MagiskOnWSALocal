@@ -922,11 +922,11 @@ export class Renderer {
     const cx = x + s.dx + (hit ? (flip ? -hit.ax : hit.ax) * k : 0)
     const by = Math.round(bottom + s.dy + (hit ? hit.ay * k : 0))
     if (s.turn > 0) {
-      const img = dinoTurns.frame(id, base, s.turn)
-      FieldArt.drawScaledXY(ctx, flash ? this.flash.of(img) : this.light.of(img), 0, 0, fw, fh, cx, by, k, k, away !== pastFront(s.turn))
+      const img = dinoTurns.frame(base, s.turn)
+      FieldArt.drawScaledXY(ctx, flash ? this.flash.of(img) : this.light.of(img), 0, 0, img.width, img.height, cx, by, k, k, away !== pastFront(s.turn))
       return
     }
-    if (s.style === 'tail' || s.style === 'dive') dinoTurns.warm(id, base, tick)
+    if (s.style === 'tail' || s.style === 'dive') dinoTurns.warm(base, tick)
     FieldArt.drawScaledXY(ctx, flash ? this.flash.of(sheet.canvas) : this.light.of(sheet.canvas), cell * fw, row * fh, fw, fh, cx, by, k, k, flip)
   }
 
@@ -1308,7 +1308,7 @@ export class Renderer {
       else view.plain(wk.x + shakeX)
       const cx = view.x
       const spun = this.turns.progress(wk, wk.dir, w.time, turnSeconds(sheet.frameWidth * k))
-      dinoTurns.warm(wk.species, sheet, w.time)
+      dinoTurns.warm(sheet, w.time)
       const leap = act === 'leap' ? ParkSystem.leapProgress(wk) : 0
       if (leap > 0) {
         // Salto: el cuerpo sigue el arco, morro arriba al salir y abajo al entrar.
@@ -1328,8 +1328,8 @@ export class Renderer {
         // Dándose la vuelta: pasa de cara, pisando en el sitio.
         const step = turnStep(spun)
         const near = step === 0 || step === DINO_STEPS
-        const img = near ? sheet.canvas : dinoTurns.frame(wk.species, sheet, step)
-        FieldArt.drawScaledXY(ctx, this.light.of(img), near ? sx : 0, near ? row * sheet.frameHeight : 0, sheet.frameWidth, sheet.frameHeight, cx, bottom - (step & 1), k, k, pastFront(step) === (wk.dir === 1))
+        const img = near ? sheet.canvas : dinoTurns.frame(sheet, step)
+        FieldArt.drawScaledXY(ctx, this.light.of(img), near ? sx : 0, near ? row * sheet.frameHeight : 0, near ? sheet.frameWidth : img.width, near ? sheet.frameHeight : img.height, cx, bottom - (step & 1), k, k, pastFront(step) === (wk.dir === 1))
       } else {
         FieldArt.drawScaledXY(ctx, this.light.of(sheet.canvas), sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, k, wk.dir === 1)
       }

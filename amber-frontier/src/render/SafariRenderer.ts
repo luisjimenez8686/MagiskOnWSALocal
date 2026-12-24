@@ -531,11 +531,12 @@ export class SafariRenderer {
   /** El animal de lado o, si acaba de cambiar de sentido, dándose la vuelta. */
   private beast(ctx: CanvasRenderingContext2D, w: GameWorld, d: SafariDino, sheet: BakedSheet, anim: string, tick: number, cx: number, bottom: number, k: number): void {
     const p = this.turns.progress(d, d.dir, w.time, turnSeconds(sheet.frameWidth * k))
-    dinoTurns.warm(d.species, sheet, w.time)
+    dinoTurns.warm(sheet, w.time)
     const step = turnStep(p)
     if (p >= 1 || step === DINO_STEPS) return this.sheet(ctx, sheet, anim, tick, cx, bottom, k, d.dir === 1)
     if (step === 0) return this.sheet(ctx, sheet, anim, tick, cx, bottom, k, d.dir === -1)
-    FieldArt.drawScaled(ctx, this.light.of(dinoTurns.frame(d.species, sheet, step)), 0, 0, sheet.frameWidth, sheet.frameHeight, cx, bottom - (step & 1), k, pastFront(step) === (d.dir === 1))
+    const img = dinoTurns.frame(sheet, step)
+    FieldArt.drawScaled(ctx, this.light.of(img), 0, 0, img.width, img.height, cx, bottom - (step & 1), k, pastFront(step) === (d.dir === 1))
   }
 
   private status(ctx: CanvasRenderingContext2D, w: GameWorld, d: SafariDino, top: number, heart: HTMLCanvasElement): void {
