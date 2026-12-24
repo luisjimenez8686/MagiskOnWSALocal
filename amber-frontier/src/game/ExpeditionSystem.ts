@@ -1,11 +1,11 @@
 import type { CombatPulse } from './audio/MusicSystem'
 import { Crossroads } from './world/Crossroads'
-import { ADVANCE, ANCESTRAL, BAIT, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_SUPPLIES, HIT_FLASH, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STANCE, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION } from './config'
+import { ADVANCE, ANCESTRAL, APEX_MECHANICS, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_SUPPLIES, HIT_FLASH, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STANCE, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss } from './config'
 import { affinityMult, affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
 import { duoPartner, isDuoLevel, type WaveEventKind } from './combat/WaveEvents'
-import { apexOf, comfortLevel, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, readiness, Squad, squadDps, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
+import { apexOf, bossAtkMult, bossHpMult, comfortLevel, coreApex, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, isFormation, readiness, Squad, squadDps, waveRecovery, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
 import { useSupply, type SuppliesState } from './combat/FieldSupplies'
 import type { DroneMode, QuickId } from './crew/FieldCrew'
 import { endlessFoe, isMark, type RaidFoe, type RaidKind, type RaidPlan } from './endgame/Challenge'
@@ -102,6 +102,15 @@ export interface TrailEvent {
   /** (Extra·2) Segundos de forcejeo y cansancio acumulado (daño extra que recibe). */
   fightT: number
   tired: number
+  /** Ficha de Jefe Apex principal (null = Jefe secundario, de isla exterior o dinosaurio normal). */
+  core: CoreApexBoss | null
+  /** Su mecánica: s hasta la próxima vez (−1 = sin reloj), veces que ha saltado, s que quedan de regeneración y si ya la frenaron. */
+  apexT: number
+  apexN: number
+  apexLeft: number
+  apexCut: boolean
+  /** Frenesí Glacial: ataque acumulado (fracción). */
+  frenzy: number
 }
 
 /** (L4·5) Cría perdida detrás de su adulto. */
@@ -323,6 +332,9 @@ export type ExpeditionOutcome =
   | { type: 'charge'; x: number }
   | { type: 'heal'; amount: number }
   | { type: 'unleashed'; ram: boolean; x: number }
+  /** Un Jefe principal usa su mecánica (`n` = veces en este combate), o el escuadrón se la corta (`full`: del todo). */
+  | { type: 'apex'; kind: ApexMechanic; n: number; x: number }
+  | { type: 'apexCut'; kind: 'regen' | 'spore_cloud'; full: boolean; x: number }
   | { type: 'combo'; combo: ComboId; a: SpecialistId; b: SpecialistId; x: number }
   | { type: 'momentum'; n: number }
   | { type: 'destination'; kind: DestinationKind; rations: number; wood: number; stone: number; funds: number; supply: boolean; egg: SpeciesId | null }
@@ -410,6 +422,7 @@ export class ExpeditionSystem {
     charge: -1, chargeCd: 0, shieldCd: 0, attackT: 0, struckT: 99, struckBig: false, hitFlash: 0, flashRest: 0, subdue: -1, curious: 0, curiousCd: 0, perfect: false,
     unleashed: false, ram: false, ramFollow: -1, haste: false, sporeT: 0, darted: false, ancestral: false,
     ambush: false, diving: false, bounty: 0, fever: false, fightT: 0, tired: 0,
+    core: null, apexT: -1, apexN: 0, apexLeft: 0, apexCut: false, frenzy: 0,
   }
   /** (L3·25/27/29) Modificadores activos (los rellena GameWorld; objeto reutilizado). */
   readonly mods: ExpeditionMods = { diet: null, eliteMult: 1, enemyHpMult: 1, enemyAtkMult: 1, lootMult: 1, ancestral: false, migrant: null, migrantBiome: null, target: null }
@@ -605,6 +618,7 @@ export class ExpeditionSystem {
     sq.hp = sq.stats.maxHp
     sq.regroup = 0
     sq.slowed = false
+    sq.clearApex()
     sq.camouflaged = false
     sq.adrenaline = 0
     sq.dome = 0
@@ -614,7 +628,7 @@ export class ExpeditionSystem {
     r.cleared++
     const sq = this.squad
     if (r.kind === 'rush') sq.hp = Math.min(sq.stats.maxHp, sq.hp + sq.stats.maxHp * RAID.rushHeal)
-    else sq.heal(COMBAT.waveHeal + sq.stats.regen)
+    else sq.heal(waveRecovery(sq.stats), 'vet', true)
     const s = this.state
     if (r.kind === 'endless' && s.momentum < TACTICS.momentumMax) {
       s.momentum++
@@ -886,6 +900,16 @@ export class ExpeditionSystem {
   /** Antiguo Protocolo de Calma: ahora cura al escuadrón (lo usa la habilidad del Veterinario). */
   calmEncounter(): void {
     this.squad.heal(COMBAT.ultHeal * 0.5)
+  }
+
+  /** Disipa las esporas (cura del Veterinario o Perímetro Seguro del Guardabosques). Devuelve si había nube de un Jefe. */
+  cleanse(): boolean {
+    return this.squad.purge()
+  }
+
+  /** Lo mismo, desde dentro del combate: lo anuncia. */
+  private clearSpores(e: TrailEvent): void {
+    if (this.squad.purge()) this.out.push({ type: 'apexCut', kind: 'spore_cloud', full: true, x: Math.round(e.x) })
   }
 
   setAutoAdvance(v: boolean): void {
@@ -1234,7 +1258,7 @@ export class ExpeditionSystem {
   private hpAt(i: number): number {
     const boss = this.isBossWave
     const elite = !boss && (this.queueElite[i] ?? false)
-    const kind = boss ? COMBAT.bossHp * (this.duo ? DUO.hp : 1) : elite ? COMBAT.eliteHp : 1
+    const kind = boss ? bossHpMult(this.state.biome, this.queue[i] ?? 'triceratops') * (this.duo ? DUO.hp : 1) : elite ? COMBAT.eliteHp : 1
     const event = this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.hp : this.waveEvent === 'guard' ? WAVE_EVENTS.guard.hp : 1
     return Math.max(1, Math.round(enemyHp(this.queue[i] ?? 'triceratops', this.state.biome, this.level) * kind * event * this.mods.enemyHpMult * (this.foe?.hp ?? 1) * (this.isAncestral ? ANCESTRAL.hp : 1)))
   }
@@ -1388,11 +1412,19 @@ export class ExpeditionSystem {
     if (!(this.duo && s.eventsDone > 0)) e.darted = e.boss && this.supplies !== null && useSupply(this.supplies, 'darts')
     this.squad.camouflaged = e.affix === 'chameleon'
     this.squad.slowed = false
+    // Jefe Apex principal: su ficha y su mecánica empiezan de cero.
+    this.squad.clearApex()
+    e.core = e.boss ? coreApex(s.biome, id) : null
+    e.apexT = firstApex(e.core)
+    e.apexN = 0
+    e.apexLeft = 0
+    e.apexCut = false
+    e.frenzy = 0
     const anc = e.ancestral ? ANCESTRAL : null
     const locked = this.lockSlot === s.eventsDone && s.eventsDone > 0
     if (this.lockSlot <= s.eventsDone) this.lockSlot = -1
     const eventAtk = this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.atk : 1
-    const atkMult = (e.boss ? COMBAT.bossAtk * (this.duo ? DUO.atk : 1) : e.elite ? COMBAT.eliteAtk : 1) * this.mods.enemyAtkMult * (this.foe?.atk ?? 1) * (anc ? anc.atk : 1) * eventAtk * (locked ? 1 - TARGET_LOCK.atk : 1)
+    const atkMult = (e.boss ? bossAtkMult(s.biome, id) * (this.duo ? DUO.atk : 1) : e.elite ? COMBAT.eliteAtk : 1) * this.mods.enemyAtkMult * (this.foe?.atk ?? 1) * (anc ? anc.atk : 1) * eventAtk * (locked ? 1 - TARGET_LOCK.atk : 1)
     e.maxHp = this.hpAt(s.eventsDone)
     e.hp = Math.max(1, e.maxHp - Math.round(this.wounds[s.eventsDone] ?? 0))
     e.bounty = this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.funds : this.waveEvent === 'guard' ? WAVE_EVENTS.guard.funds : 0
@@ -1406,15 +1438,17 @@ export class ExpeditionSystem {
     e.perfect = false
     e.fightT = 0
     e.tired = 0
-    e.maxShield = e.affix === 'current' ? Math.round(e.maxHp * COMBAT.currentShield) : e.boss && level >= COMBAT.bossShieldFrom ? Math.round(e.maxHp * COMBAT.bossShield) : 0
-    e.shield = e.maxShield
+    // Escudo periódico de los Jefes; el de Corriente llega a los 9 s aunque el nivel aún no traiga escudo de salida.
+    const periodic = e.boss ? bossShieldPct(level) : 0
+    e.shield = Math.round(e.maxHp * (e.affix === 'current' ? COMBAT.currentShield : periodic))
+    e.maxShield = e.core?.mechanic === 'current_shield' ? Math.round(e.maxHp * Math.max(periodic, APEX_MECHANICS.current_shield.shield)) : e.shield
     e.status.reset()
     // (L4·9) El objetivo prioritario llega ralentizado.
     if (locked) e.status.apply('slow', TARGET_LOCK.slowSeconds)
     e.sedate = 0
     e.charge = -1
     e.chargeCd = e.ambush ? WAVE_EVENTS.ambush.delay : this.chargeEvery(e)
-    e.shieldCd = COMBAT.bossShieldEvery
+    e.shieldCd = DIFFICULTY_CURVE.bossShieldEverySec
     e.attackT = COMBAT.enemyAttackEvery
     e.struckT = 99
     e.hitFlash = 0
@@ -1583,6 +1617,12 @@ export class ExpeditionSystem {
         if (tactical) break
         e.sedate = COMBAT.sedateSeconds
         if (st.dose()) this.out.push({ type: 'deepSedation', x })
+        // La sedación frena la regeneración del Jefe a la mitad; la Sedación Profunda la corta del todo.
+        if (e.apexLeft > 0 && (!e.apexCut || st.deep > 0)) {
+          e.apexCut = true
+          if (st.deep > 0) e.apexLeft = 0
+          this.out.push({ type: 'apexCut', kind: 'regen', full: e.apexLeft <= 0, x })
+        }
         break
       case 'photographer':
         if (tactical) st.apply('disorient', STANCE.strobeDisorient)
@@ -1673,7 +1713,7 @@ export class ExpeditionSystem {
   /** Ataques automáticos del escuadrón, cada uno a su ritmo y en su modo. */
   private volley(e: TrailEvent, dt: number): void {
     const sq = this.squad
-    const aps = sq.stats.aps * sq.apsMult
+    const aps = sq.apsNow
     for (const id of SPECIALIST_IDS) {
       sq.timers[id] -= dt * aps
       if (sq.timers[id] > 0) continue
@@ -1733,13 +1773,16 @@ export class ExpeditionSystem {
       }
     }
     // (L3·1) Jefe Apex Desatado al 50 %.
-    if (e.boss && !e.unleashed && e.hp > 0 && e.hp <= e.maxHp * TACTICS.unleashAt) this.unleash(e)
+    if (e.boss && !e.unleashed && e.hp > 0 && e.hp <= e.maxHp * (e.core?.enragedThreshold ?? TACTICS.unleashAt)) this.unleash(e)
+    if (e.core !== null) this.tickApex(e, e.core, dt, x)
+    sq.bleedOut(dt)
     // Escudo periódico del Jefe en niveles avanzados.
     if (e.boss && e.maxShield > 0 && e.shield <= 0 && e.tired === 0) {
       e.shieldCd -= dt
       if (e.shieldCd <= 0) {
         e.shield = e.maxShield
-        e.shieldCd = COMBAT.bossShieldEvery
+        e.shieldCd = DIFFICULTY_CURVE.bossShieldEverySec
+        if (e.core?.mechanic === 'current_shield') this.apexFx(e, 'current_shield', x)
       }
     }
     // Ataques del escuadrón (todos a la vez, cada uno a su ritmo).
@@ -1751,7 +1794,7 @@ export class ExpeditionSystem {
     if (sq.healTimer <= 0) {
       sq.healTimer = COMBAT.vetHealEvery
       const healed = sq.heal((COMBAT.vetHeal + st.regen * 0.25) * (this.state.stances.vet === 'tactical' ? 1 + STANCE.cryoHeal : 1))
-      if (sq.slowed) sq.slowed = false
+      this.clearSpores(e)
       if (healed > 0.5) this.out.push({ type: 'heal', amount: Math.round(healed) })
     }
     sq.flashTimer -= dt
@@ -1780,6 +1823,46 @@ export class ExpeditionSystem {
     }
   }
 
+  /** Mecánica propia de un Jefe principal: solo relojes y números. Dormido o aturdido, espera a despertar. */
+  private tickApex(e: TrailEvent, core: CoreApexBoss, dt: number, x: number): void {
+    if (e.apexLeft > 0 && e.hp > 0) {
+      const m = APEX_MECHANICS.regen
+      const step = Math.min(dt, e.apexLeft)
+      e.hp = Math.min(e.maxHp, e.hp + e.maxHp * m.perSecond * (e.apexCut ? m.sedated : 1) * step)
+      e.apexLeft = Math.max(0, e.apexLeft - dt)
+    }
+    if (e.apexT < 0) return
+    e.apexT = Math.max(0, e.apexT - dt)
+    if (e.apexT > 0 || e.hp <= 0 || e.status.stun > 0 || e.status.deep > 0) return
+    const sq = this.squad
+    switch (core.mechanic) {
+      case 'roar_slow':
+        e.apexT = APEX_MECHANICS.roar_slow.every
+        sq.roared = APEX_MECHANICS.roar_slow.seconds
+        e.pose = 'roar'
+        e.poseTimer = 1.4
+        break
+      case 'spore_cloud':
+        e.apexT = APEX_MECHANICS.spore_cloud.every
+        sq.spores = APEX_MECHANICS.spore_cloud.seconds
+        break
+      case 'glacial_frenzy':
+        e.frenzy = Math.min(APEX_MECHANICS.glacial_frenzy.max, e.frenzy + APEX_MECHANICS.glacial_frenzy.atk)
+        // En el tope ya no crece: el reloj se para.
+        e.apexT = e.frenzy < APEX_MECHANICS.glacial_frenzy.max - 1e-9 ? APEX_MECHANICS.glacial_frenzy.every : -1
+        break
+      default:
+        e.apexT = -1
+        return
+    }
+    this.apexFx(e, core.mechanic, x)
+  }
+
+  private apexFx(e: TrailEvent, kind: ApexMechanic, x: number): void {
+    e.apexN++
+    this.out.push({ type: 'apex', kind, n: e.apexN, x })
+  }
+
   /** (L4·8) Una vez por expedición: escudo del 25 % de la vida durante 6 s. */
   private deployDome(): void {
     const sq = this.squad
@@ -1806,15 +1889,15 @@ export class ExpeditionSystem {
     this.twinT -= dt
     if (this.twinT > 0) return
     this.twinT += COMBAT.enemyAttackEvery
-    const d = this.squad.takeHit(this.event.atk * DUO.support * (1 - this.poise(this.event.species)), true)
+    const d = this.squad.takeHit(this.event.atk * DUO.support, true, this.poise(this.event.species))
     this.out.push({ type: 'hit', amount: Math.round(d), crit: false, x: this.teamFrontX, onSquad: true, effect: 0 })
   }
 
   /** (L4·54) Fracción de daño que quita el rasgo Aplomo contra un Jefe de esa especie (la fija GameWorld). */
   poise: (id: SpeciesId) => number = () => 0
 
-  /** (L4·3) Un golpe contra el escuadrón: si está desorientado, puede fallar. */
-  private strike(e: TrailEvent, raw: number, crit: boolean): void {
+  /** (L4·3) Un golpe contra el escuadrón: si está desorientado, puede fallar. Devuelve si acertó. */
+  private strike(e: TrailEvent, raw: number, crit: boolean): boolean {
     e.struckT = 0
     e.struckBig = crit
     // (L4·25) La Tormenta de Arena también hace fallar golpes.
@@ -1822,21 +1905,22 @@ export class ExpeditionSystem {
     if (miss > 0 && this.rng() < miss) {
       this.squad.mitigated += raw
       this.out.push({ type: 'miss', x: Math.round(e.x) })
-      return
+      return false
     }
-    const d = this.squad.takeHit(e.boss ? raw * (1 - this.poise(e.species)) : raw, e.boss)
+    const d = this.squad.takeHit(raw, e.boss, e.boss ? this.poise(e.species) : 0)
     this.out.push({ type: 'hit', amount: Math.round(d), crit, x: this.teamFrontX, onSquad: true, effect: 0 })
+    return true
   }
 
   private enemyTurn(e: TrailEvent, dt: number): void {
     const x = Math.round(e.x)
     // (L4·3) Ralentizado: prepara los golpes más despacio (el aviso ya empezado no se alarga).
     const pace = dt * (e.status.slow > 0 ? 1 - STATUS.slow : 1)
-    const atk = e.atk * (e.sedate > 0 ? 1 - COMBAT.sedate : 1)
+    const atk = e.atk * (1 + e.frenzy) * (e.sedate > 0 ? 1 - COMBAT.sedate : 1)
     // (L3·1) Segundo golpe de la embestida doble.
     if (e.ramFollow >= 0) {
       e.ramFollow -= dt
-      if (e.ramFollow < 0) this.strike(e, atk * COMBAT.bossChargeMult * TACTICS.ramSecond, true)
+      if (e.ramFollow < 0) this.strike(e, atk * (e.core?.chargeMult ?? COMBAT.bossChargeMult) * TACTICS.ramSecond, true)
     }
     const heavy = e.affix === 'heavy'
     if (telegraphs(e)) {
@@ -1844,7 +1928,11 @@ export class ExpeditionSystem {
         e.charge -= dt
         if (e.charge < 0) {
           // Golpe cargado: lo absorben DEF, escudo y curación (o se bloquea con un clic a tiempo).
-          this.strike(e, atk * chargeMult(e), true)
+          const landed = this.strike(e, atk * chargeMult(e), true)
+          if (landed && e.core?.mechanic === 'volcanic_bleed') {
+            this.squad.bleed = APEX_MECHANICS.volcanic_bleed.seconds
+            this.apexFx(e, 'volcanic_bleed', x)
+          }
           e.ambush = false
           e.chargeCd = this.chargeEvery(e)
           if (e.ram) e.ramFollow = 0.35
@@ -1911,10 +1999,10 @@ export class ExpeditionSystem {
         // Protocolo de Emergencia: cura 35 % + escudo temporal.
         sq.heal(COMBAT.ultHeal * power)
         sq.raiseShield(sq.stats.maxHp * COMBAT.ultShield * power, COMBAT.ultShieldSeconds, 'vet')
-        sq.slowed = false
+        this.clearSpores(e)
         break
       case 'photographer':
-        // Flash Estroboscópico: 5 s de críticos garantizados y fondos ×1,5.
+        // Flash Estroboscópico: 5 s con el crítico en su techo y fondos ×1,5.
         sq.strobe = COMBAT.ultStrobeSeconds * power
         e.status.apply('disorient', STATUS.disorientUlt)
         sq.camouflaged = false
@@ -1930,7 +2018,7 @@ export class ExpeditionSystem {
         // (F5·38) Perímetro Seguro: el grupo recibe la mitad de daño y el objetivo queda aturdido.
         sq.perimeter = COMBAT.perimeterSeconds * power
         e.status.apply('stun', COMBAT.ultNetStun * 0.5 * power)
-        sq.slowed = false
+        this.clearSpores(e)
         this.attack('ranger', power)
         break
       case 'engineer':
@@ -1945,7 +2033,7 @@ export class ExpeditionSystem {
   /** (L3·1) Segunda fase del Jefe Apex: rugido, más ataque, embestida doble o escudo y ventana de calma. */
   private unleash(e: TrailEvent): void {
     e.unleashed = true
-    e.atk *= TACTICS.unleashAtk
+    e.atk *= e.core?.enragedAtkMult ?? TACTICS.unleashAtk
     e.ram = this.rng() < 0.5
     if (e.ram) e.chargeCd = Math.min(e.chargeCd, 1.5)
     else {
@@ -1958,13 +2046,17 @@ export class ExpeditionSystem {
     e.pose = 'roar'
     e.poseTimer = 1.4
     this.out.push({ type: 'unleashed', ram: e.ram, x: Math.round(e.x) })
+    if (e.core?.mechanic === 'regen') {
+      e.apexLeft = APEX_MECHANICS.regen.seconds
+      this.apexFx(e, 'regen', Math.round(e.x))
+    }
   }
 
   /** Fondos por someter al dinosaurio en curso (`mult` = Élite, Jefe…). */
   private killFunds(e: TrailEvent, mult: number): number {
     const level = this.level
     const loot = this.mods.lootMult * (e.ancestral ? ANCESTRAL.funds : 1)
-    return COMBAT.fundsBase * (1 + 0.35 * (level - 1)) * (DIFFICULTY_CURVE.biome[this.state.biome] ?? 1) * rarityMult(e.species) * mult * (1 + COMBAT.photoFunds) * (this.squad.strobe > 0 ? COMBAT.ultStrobeFunds : 1) * loot * this.raidLoot
+    return COMBAT.fundsBase * (1 + 0.35 * (level - 1)) * biomeDifficulty(this.state.biome) * rarityMult(e.species) * mult * (1 + COMBAT.photoFunds) * (this.squad.strobe > 0 ? COMBAT.ultStrobeFunds : 1) * loot * this.raidLoot
   }
 
   /** (L4·74) Los Jefes del Simulacro son dinosaurios del santuario: su botín es menor. */
@@ -1978,6 +2070,8 @@ export class ExpeditionSystem {
     e.hp = 0
     e.charge = -1
     e.subdue = 0.4
+    e.apexLeft = 0
+    sq.clearApex()
     s.rescues++
     const level = this.level
     const r = rarityMult(e.species)
@@ -2003,6 +2097,7 @@ export class ExpeditionSystem {
     sq.regroup = COMBAT.regroupSeconds
     sq.energy = Math.min(sq.energy, COMBAT.energyMax * 0.5)
     sq.slowed = false
+    sq.clearApex()
     sq.adrenaline = 0
     s.escapes++
     sq.dome = 0
@@ -2045,7 +2140,7 @@ export class ExpeditionSystem {
     s.eventsDone = 0
     if (this.raid) return this.raidWaveDone(this.raid, this.event.boss)
     // Oleada superada: recuperación parcial (más con saurópodos en el Parque).
-    this.squad.heal(COMBAT.waveHeal + this.squad.stats.regen)
+    this.squad.heal(waveRecovery(this.squad.stats), 'vet', true)
     // (L3·7) Ímpetu: +1 carga por oleada superada sin reagruparse.
     if (s.momentum < TACTICS.momentumMax) {
       s.momentum++
@@ -2116,7 +2211,7 @@ export function telegraphs(e: TrailEvent): boolean {
 
 /** Segundos que dura el aviso de su golpe cargado. */
 export function chargeTime(e: TrailEvent): number {
-  return e.ambush ? WAVE_EVENTS.ambush.warn : e.affix === 'heavy' ? TACTICS.heavyTime : COMBAT.bossChargeTime
+  return e.ambush ? WAVE_EVENTS.ambush.warn : e.affix === 'heavy' ? TACTICS.heavyTime : e.core?.telegraphSec ?? COMBAT.bossChargeTime
 }
 
 /** (L4·41) Segundos hasta su próximo golpe, o Infinity si no prepara ninguno. */
@@ -2127,7 +2222,17 @@ export function nextHit(e: TrailEvent): number {
 }
 
 function chargeMult(e: TrailEvent): number {
-  return e.ambush ? WAVE_EVENTS.ambush.mult : e.boss ? COMBAT.bossChargeMult : TACTICS.heavyMult
+  return e.ambush ? WAVE_EVENTS.ambush.mult : e.boss ? e.core?.chargeMult ?? COMBAT.bossChargeMult : TACTICS.heavyMult
+}
+
+/** Segundos hasta la primera vez de una mecánica con reloj propio (−1 = no lo lleva: la disparan otros momentos). */
+function firstApex(core: CoreApexBoss | null): number {
+  switch (core?.mechanic) {
+    case 'roar_slow': return APEX_MECHANICS.roar_slow.every
+    case 'spore_cloud': return APEX_MECHANICS.spore_cloud.every
+    case 'glacial_frenzy': return APEX_MECHANICS.glacial_frenzy.every
+    default: return -1
+  }
 }
 
 /** Disparo de cada especialista en su modo estándar (el del Explorador depende del crítico y la isla). */

@@ -990,11 +990,8 @@ export const COMBAT = {
   atkPerGear: 0.09,
   baseDef: 0.05,
   defPerOutfit: 0.02,
-  defCap: 0.6,
   baseCrit: 0.05,
   critPerGadget: 0.008,
-  critCap: 0.75,
-  critCapBuffed: 0.95,
   critMult: 1.5,
   apsPerGadget: 0.02,
   leaderBonus: 0.25,
@@ -1050,17 +1047,13 @@ export const COMBAT = {
   eliteScale: 1.15,
   eliteFunds: 2.5,
   eliteDna: 2,
-  /** Jefe Apex. */
+  /** Jefe Apex que no está entre los seis principales (`CORE_APEX_BOSSES`). */
   bossHp: 5.5,
   bossAtk: 1.8,
   bossScale: 1.25,
   bossChargeEvery: 7,
   bossChargeTime: 0.85,
   bossChargeMult: 3,
-  /** Nivel a partir del cual el jefe levanta un escudo periódico. */
-  bossShieldFrom: 4,
-  bossShield: 0.25,
-  bossShieldEvery: 12,
   // Avance y derrota.
   regroupSeconds: 3,
   bossFailsToLevelDown: 2,
@@ -1106,14 +1099,186 @@ export const ADVANCE = {
   retreatBossSeconds: 210,
 } as const
 
-/** Curva de dificultad: crecimiento por nivel y multiplicador por bioma. */
+// ======================================================================= Balance definitivo
+
+/**
+ * Curva de dificultad. Hasta `softenStartLevel` cada nivel multiplica vida y ataque por la tasa temprana; desde el
+ * siguiente, por la tardía: el final del juego sigue siendo más duro, pero sin volverse un muro.
+ */
 export const DIFFICULTY_CURVE = {
-  hpGrowth: 1.38,
-  atkGrowth: 1.24,
-  biome: { fern_valley: 1, amber_canyon: 1.7, coral_lagoon: 2.6, tar_marsh: 3.4, frost_plateau: 4.4, ash_peaks: 5.6, geothermal_rift: 7.2, ochre_dunes: 6.4, primordial_canopy: 7, magnolia_vale: 7.8, permian_basin: 8.6, mirror_salt: 9.6 } as Readonly<Record<string, number>>,
+  hpPerLevel: 1.38,
+  atkPerLevel: 1.24,
+  softenStartLevel: 20,
+  hpPerLevelLate: 1.3,
+  atkPerLevelLate: 1.19,
+  /** Escudo periódico de los Jefes Apex: fracción de su vida, lo que crece por nivel, su tope y cada cuántos s vuelve. */
+  bossShieldStartLevel: 4,
+  bossShieldBasePct: 0.15,
+  bossShieldPerLevel: 0.015,
+  bossShieldCapPct: 0.35,
+  bossShieldEverySec: 9,
   /** Margen del Poder Recomendado sobre el estrictamente necesario contra el Jefe. */
   powerMargin: 1.2,
 } as const
+
+/** Multiplicador de vida, ataque y botín de cada isla. */
+export const BIOME_DIFFICULTY: Readonly<Record<string, number>> = {
+  // Principales.
+  fern_valley: 1,
+  amber_canyon: 1.7,
+  coral_lagoon: 2.6,
+  tar_marsh: 3.4,
+  frost_plateau: 4.4,
+  ash_peaks: 5.6,
+  // Exteriores y final del juego.
+  geothermal_rift: 7.2,
+  ochre_dunes: 8.4,
+  primordial_canopy: 10.2,
+  magnolia_vale: 12.5,
+  permian_basin: 15.5,
+  mirror_salt: 19,
+}
+
+/** Dureza de una isla (1 si no se conoce). */
+export function biomeDifficulty(biomeId: string): number {
+  return BIOME_DIFFICULTY[biomeId] ?? 1
+}
+
+/** Crecimiento acumulado desde el nivel 1 con el tramo suavizado. Admite niveles con decimales (es continuo). */
+function growth(level: number, early: number, late: number): number {
+  const soft = DIFFICULTY_CURVE.softenStartLevel
+  return Math.pow(early, Math.min(Math.max(1, level), soft) - 1) * Math.pow(late, Math.max(0, level - soft))
+}
+
+/** Vida de un enemigo de ese nivel respecto al nivel 1 (sin la isla). No asigna: vale para cualquier bucle. */
+export function levelHp(level: number): number {
+  return growth(level, DIFFICULTY_CURVE.hpPerLevel, DIFFICULTY_CURVE.hpPerLevelLate)
+}
+
+/** Ataque de un enemigo de ese nivel respecto al nivel 1 (sin la isla). */
+export function levelAtk(level: number): number {
+  return growth(level, DIFFICULTY_CURVE.atkPerLevel, DIFFICULTY_CURVE.atkPerLevelLate)
+}
+
+/** Multiplicadores de vida y ataque de un enemigo según su nivel y su isla. */
+export function levelMultipliers(level: number, biomeId: string): { hp: number; atk: number } {
+  const b = biomeDifficulty(biomeId)
+  return { hp: levelHp(level) * b, atk: levelAtk(level) * b }
+}
+
+/** Escudo periódico de un Jefe Apex de ese nivel (fracción de su vida; 0 = aún no lo levanta). */
+export function bossShieldPct(level: number): number {
+  const c = DIFFICULTY_CURVE
+  return level < c.bossShieldStartLevel ? 0 : Math.min(c.bossShieldCapPct, c.bossShieldBasePct + c.bossShieldPerLevel * (level - c.bossShieldStartLevel))
+}
+
+/** Mecánica propia de cada Jefe Apex principal. */
+export type ApexMechanic = 'regen' | 'roar_slow' | 'current_shield' | 'spore_cloud' | 'glacial_frenzy' | 'volcanic_bleed'
+
+export interface CoreApexBoss {
+  readonly speciesId: string
+  /** Vida, ataque y golpe cargado respecto a un salvaje de su especie y nivel. */
+  readonly hpMult: number
+  readonly atkMult: number
+  readonly chargeMult: number
+  /** Segundos de aviso del golpe cargado (la ventana para bloquearlo). */
+  readonly telegraphSec: number
+  /** Fracción de vida a la que se desata y lo que crece su ataque. */
+  readonly enragedThreshold: number
+  readonly enragedAtkMult: number
+  /** Bajas de su especie que cuenta vencerlo. */
+  readonly defeatCredit: number
+  readonly mechanic: ApexMechanic
+}
+
+const APEX_COMMON = { telegraphSec: 0.85, enragedThreshold: 0.5, enragedAtkMult: 1.25, defeatCredit: 25 } as const
+
+/** Los seis Jefes Apex principales, uno por isla (los demás de su rotación usan los valores de `COMBAT`). */
+export const CORE_APEX_BOSSES = {
+  fern_valley: { speciesId: 'spinosaurus', hpMult: 5.5, atkMult: 1.75, chargeMult: 2.8, ...APEX_COMMON, mechanic: 'regen' },
+  amber_canyon: { speciesId: 'trex', hpMult: 5.8, atkMult: 1.9, chargeMult: 3.2, ...APEX_COMMON, mechanic: 'roar_slow' },
+  coral_lagoon: { speciesId: 'mosasaurus', hpMult: 5.6, atkMult: 1.8, chargeMult: 3, ...APEX_COMMON, mechanic: 'current_shield' },
+  tar_marsh: { speciesId: 'suchomimus', hpMult: 5.4, atkMult: 1.85, chargeMult: 2.9, ...APEX_COMMON, mechanic: 'spore_cloud' },
+  frost_plateau: { speciesId: 'yutyrannus', hpMult: 5.7, atkMult: 1.95, chargeMult: 3.1, ...APEX_COMMON, mechanic: 'glacial_frenzy' },
+  ash_peaks: { speciesId: 'carcharodontosaurus', hpMult: 6.2, atkMult: 2.05, chargeMult: 3.4, ...APEX_COMMON, mechanic: 'volcanic_bleed' },
+} as const satisfies Readonly<Record<string, CoreApexBoss>>
+
+/** Números de cada mecánica (fracciones y segundos). */
+export const APEX_MECHANICS = {
+  /** Al desatarse, una vez por combate. Sedado durante la ventana rinde la mitad; la Sedación Profunda la corta. */
+  regen: { perSecond: 0.02, seconds: 5, sedated: 0.5 },
+  /** Rugido: frena los ataques del escuadrón. */
+  roar_slow: { every: 12, seconds: 3, aps: 0.15 },
+  /** Escudo de Corriente (la penetración de escudo lo atraviesa). */
+  current_shield: { every: 9, shield: 0.22 },
+  /** Nube de esporas: la limpia una cura del Veterinario o el Perímetro Seguro del Guardabosques. */
+  spore_cloud: { every: 8, seconds: 4, aps: 0.25 },
+  /** Frenesí Glacial: más ataque cada vez, hasta su tope. */
+  glacial_frenzy: { every: 10, atk: 0.05, max: 0.3 },
+  /** Sangrado tras el golpe cargado, si no se bloquea. */
+  volcanic_bleed: { perSecond: 0.03, seconds: 4 },
+} as const
+
+export type BalanceRarity = 'common' | 'uncommon' | 'rare' | 'legendary'
+
+/** Desbloqueo de especies: bajas por rareza, escalado del principio, créditos por baja y ADN de cada huevo. */
+export const UNLOCK_BALANCE = {
+  baseDefeats: { common: 400, uncommon: 900, rare: 2000, legendary: 5000 } as Readonly<Record<BalanceRarity, number>>,
+  minDefeats: { common: 16, uncommon: 36, rare: 80, legendary: 200 } as Readonly<Record<BalanceRarity, number>>,
+  /** Fracción de `baseDefeats` con el Parque vacío y lo que sube con cada especie que ya vive en él (hasta 1). */
+  scaleBase: 0.04,
+  scalePerSpecies: 0.032,
+  creditNormal: 1,
+  creditElite: 3,
+  creditBoss: 25,
+  dnaPerEgg: { common: 40, uncommon: 70, rare: 130, legendary: 240 } as Readonly<Record<BalanceRarity, number>>,
+} as const
+
+/** Bajas que pide hoy una especie de esa rareza con `unlockedSpeciesCount` especies en el Parque. */
+export function effectiveUnlockDefeats(rarity: BalanceRarity, unlockedSpeciesCount: number): number {
+  const u = UNLOCK_BALANCE
+  const scale = Math.min(1, u.scaleBase + u.scalePerSpecies * Math.max(0, unlockedSpeciesCount))
+  return Math.max(u.minDefeats[rarity], Math.round(u.baseDefeats[rarity] * scale))
+}
+
+/**
+ * Topes de los bonos de combate. `park`: curva hiperbólica de cada bono del Parque (nunca llega a `cap`; con
+ * `raw = knee` va por la mitad). `global`: techo de la suma de todo (base, equipo, Calibración, Reliquias, Genoma,
+ * Parque y efectos temporales).
+ */
+export const PARK_COMBAT_CAPS = {
+  park: {
+    atkPct: { cap: 1.8, knee: 1.2 },
+    maxHpPct: { cap: 2, knee: 1.3 },
+    defPct: { cap: 0.35, knee: 0.25 },
+    critChance: { cap: 0.25, knee: 0.2 },
+    critMult: { cap: 1.2, knee: 0.9 },
+    attackSpeed: { cap: 0.6, knee: 0.45 },
+    energyGain: { cap: 0.75, knee: 0.55 },
+    flierBonusDmg: { cap: 0.5, knee: 0.35 },
+    shieldPen: { cap: 0.65, knee: 0.45 },
+    bossResist: { cap: 0.35, knee: 0.25 },
+    hpRegenPerWave: { cap: 0.2, knee: 0.15 },
+  },
+  global: {
+    defPct: 0.6,
+    critChanceBase: 0.75,
+    critChanceBuffed: 0.95,
+    /** Sobre el ×1,5 de base. */
+    critMultBonus: 4,
+    attackSpeedBonus: 1.5,
+    energyGainBonus: 1.5,
+    shieldPen: 0.85,
+    bossResist: 0.5,
+    /** Vida que se recupera entre oleadas, contando la de base. */
+    hpRegenPerWave: 0.45,
+  },
+} as const
+
+/** Rendimiento decreciente: crece siempre y se acerca a `cap` sin tocarlo. */
+export function applyParkSoftCap(raw: number, cap: number, knee: number): number {
+  return raw > 0 ? cap * (raw / (raw + knee)) : 0
+}
 
 /** Jefes Apex por bioma (rotan con el nivel). */
 export const APEX_BOSSES = {
@@ -1134,17 +1299,8 @@ export const APEX_BOSSES = {
   mirror_salt: ['giganotosaurus', 'mapusaurus', 'spinosaurus'],
 } as const
 
-/** (Fase 2) Bajas necesarias para desbloquear una especie, por rareza. */
+/** (Fase 2) Lo que dan las bajas de una especie que ya vive en el Parque (para desbloquearla: `UNLOCK_BALANCE`). */
 export const UNLOCK = {
-  defeats: { common: 400, uncommon: 900, rare: 2000, legendary: 5000 } as Readonly<Record<'common' | 'uncommon' | 'rare' | 'legendary', number>>,
-  /**
-   * (Extra·3) Los primeros dinosaurios llegan pronto: fracción de esas bajas según cuántas especies hay ya en el
-   * Parque (con `ramp.length` o más, la cuenta completa). Las raras y legendarias no bajan de su mínimo.
-   */
-  ramp: [0.0075, 0.02, 0.04, 0.07, 0.11, 0.16, 0.23, 0.32, 0.45, 0.6, 0.8] as readonly number[],
-  rampFloor: { common: 0, uncommon: 0, rare: 0.05, legendary: 0.1 } as Readonly<Record<'common' | 'uncommon' | 'rare' | 'legendary', number>>,
-  eliteDefeats: 3,
-  bossDefeats: 25,
   /** Maestría de Campo tras desbloquear: bajas → +daño contra esa especie. */
   mastery: [50, 150, 400] as readonly number[],
   masteryDamage: [0.05, 0.1, 0.15] as readonly number[],
@@ -1162,7 +1318,6 @@ export const PARK_COMBAT = {
   euphoriaMult: 1.15,
   okFrom: 75,
   lowMult: 0.6,
-  bossResCap: 0.5,
   /** Foco del Escuadrón al completar un Pomodoro. */
   focusSeconds: 10 * 60,
   focusAtk: 0.3,

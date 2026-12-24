@@ -212,6 +212,8 @@ export class CareSystem {
       const wet = w.care === 'bath'
       w.care = 'none'
       w.careT = 0
+      // Deja de correr tras la pelota: si no, al llegar se pondría a comer donde no hay nada.
+      w.goal = NaN
       if (wet) {
         w.act = 'shake'
         w.pose = 'idle'

@@ -1,5 +1,5 @@
-import { APEX_BOSSES, COMBAT, DIFFICULTY_CURVE, RAID, RETO } from '../config'
-import { enemyAtk, enemyHp, recommendedPower } from '../combat/Combat'
+import { APEX_BOSSES, DIFFICULTY_CURVE, levelAtk, levelHp, RAID, RETO } from '../config'
+import { bossPower, recommendedPower } from '../combat/Combat'
 import { asRec, posInt } from '../ExpeditionSystem'
 import { ALL_SPECIES, livesIn, PALEO, SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
@@ -33,17 +33,18 @@ export interface RaidPlan {
   from: number
 }
 
-/** Poder que pide un Jefe concreto en una isla y nivel. */
-function bossPower(id: SpeciesId, biome: PlayableBiomeId, level: number): number {
-  const hp = enemyHp(id, biome, level) * COMBAT.bossHp
-  const dps = (enemyAtk(id, biome, level) * COMBAT.bossAtk) / COMBAT.enemyAttackEvery
-  return Math.sqrt(hp * dps * DIFFICULTY_CURVE.powerMargin)
+/** Nivel (con decimales) en el que un enemigo pide `ratio` veces el Poder del nivel 1, con el tramo suavizado. */
+function levelFor(ratio: number): number {
+  const c = DIFFICULTY_CURVE
+  const soft = Math.sqrt(levelHp(c.softenStartLevel) * levelAtk(c.softenStartLevel))
+  return ratio <= soft
+    ? 1 + Math.log(Math.max(1, ratio)) / Math.log(Math.sqrt(c.hpPerLevel * c.atkPerLevel))
+    : c.softenStartLevel + Math.log(ratio / soft) / Math.log(Math.sqrt(c.hpPerLevelLate * c.atkPerLevelLate))
 }
 
 /** Nivel y ajuste con los que ese Jefe pide exactamente `power`. */
 export function foeAt(id: SpeciesId, biome: PlayableBiomeId, power: number): RaidFoe {
-  const growth = Math.sqrt(DIFFICULTY_CURVE.hpGrowth * DIFFICULTY_CURVE.atkGrowth)
-  const level = Math.max(1, 1 + Math.floor(Math.log(Math.max(1, power / bossPower(id, biome, 1))) / Math.log(growth)))
+  const level = Math.max(1, Math.floor(levelFor(power / bossPower(id, biome, 1))))
   const k = power / bossPower(id, biome, level)
   return { species: id, level, hp: k, atk: k }
 }
@@ -101,8 +102,7 @@ export function endlessLevel(depth: number): number {
 export function endlessFoe(depth: number): RaidFoe {
   const lv = endlessLevel(depth)
   const level = Math.floor(lv + 1e-9)
-  const rest = Math.max(0, lv - level)
-  return { species: null, level, hp: Math.pow(DIFFICULTY_CURVE.hpGrowth, rest), atk: Math.pow(DIFFICULTY_CURVE.atkGrowth, rest) }
+  return { species: null, level, hp: Math.max(1, levelHp(lv) / levelHp(level)), atk: Math.max(1, levelAtk(lv) / levelAtk(level)) }
 }
 
 /**

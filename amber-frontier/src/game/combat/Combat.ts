@@ -1,4 +1,7 @@
-import { ADVANCE, APEX_BOSSES, CALIBRATION, COMBAT, DIFFICULTY_CURVE, PARK_COMBAT, UNLOCK, RESOURCES, TACTICS, TURRET } from '../config'
+import {
+  ADVANCE, APEX_BOSSES, APEX_MECHANICS, applyParkSoftCap, biomeDifficulty, CALIBRATION, COMBAT, CORE_APEX_BOSSES, DIFFICULTY_CURVE, effectiveUnlockDefeats, levelAtk, levelHp, PARK_COMBAT,
+  PARK_COMBAT_CAPS, RESOURCES, TACTICS, TURRET, UNLOCK, UNLOCK_BALANCE, type CoreApexBoss,
+} from '../config'
 import { PerfMonitor } from './PerfMonitor'
 import { ALL_SPECIES, RARITIES, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { appearsIn } from '../demo'
@@ -29,6 +32,28 @@ export interface ParkCombatBonuses {
 
 export function newParkCombatBonuses(): ParkCombatBonuses {
   return { atk: 0, hp: 0, def: 0, crit: 0, critDmg: 0, aps: 0, energy: 0, regen: 0, shieldPen: 0, bossRes: 0, airDmg: 0 }
+}
+
+const PARK_CAP = PARK_COMBAT_CAPS.park
+
+/** Pasa cada suma bruta del Parque por su curva hiperbólica (escribe en `out`, sin asignar). */
+export function softenPark(raw: ParkCombatBonuses, out: ParkCombatBonuses): ParkCombatBonuses {
+  out.atk = soft(raw.atk, PARK_CAP.atkPct)
+  out.hp = soft(raw.hp, PARK_CAP.maxHpPct)
+  out.def = soft(raw.def, PARK_CAP.defPct)
+  out.crit = soft(raw.crit, PARK_CAP.critChance)
+  out.critDmg = soft(raw.critDmg, PARK_CAP.critMult)
+  out.aps = soft(raw.aps, PARK_CAP.attackSpeed)
+  out.energy = soft(raw.energy, PARK_CAP.energyGain)
+  out.airDmg = soft(raw.airDmg, PARK_CAP.flierBonusDmg)
+  out.shieldPen = soft(raw.shieldPen, PARK_CAP.shieldPen)
+  out.bossRes = soft(raw.bossRes, PARK_CAP.bossResist)
+  out.regen = soft(raw.regen, PARK_CAP.hpRegenPerWave)
+  return out
+}
+
+function soft(raw: number, c: { readonly cap: number; readonly knee: number }): number {
+  return applyParkSoftCap(raw, c.cap, c.knee)
 }
 
 export interface SquadStats {
@@ -93,7 +118,10 @@ export function formationLoot(f: Formation): number {
   return f === 'harvest' ? TACTICS.harvestLoot : 0
 }
 
-/** Estadísticas reales del escuadrón (escribe en `out`, sin asignar). */
+/** Techos de la suma de todos los bonos (equipo, Calibración, Reliquias, Genoma, Parque y efectos temporales). */
+const CAP = PARK_COMBAT_CAPS.global
+
+/** Estadísticas reales del escuadrón, ya dentro de los topes globales (escribe en `out`, sin asignar). */
 export function computeSquad(team: TeamState, park: ParkCombatBonuses, buffs: SquadBuffs, out: SquadStats): SquadStats {
   let levels = 0
   let outfit = 0
@@ -119,20 +147,25 @@ export function computeSquad(team: TeamState, park: ParkCombatBonuses, buffs: Sq
   }
   out.maxHp = Math.round(COMBAT.baseHp * (1 + COMBAT.hpPerLevel * (levels - SPECIALIST_IDS.length) / SPECIALIST_IDS.length) * (1 + COMBAT.hpPerOutfit * outfit) * (1 + (CALIBRATION.hp * calOutfit) / SPECIALIST_IDS.length) * (1 + park.hp))
   const fDef = buffs.formation === 'vanguard' ? 1 + TACTICS.vanguardDef : buffs.formation === 'containment' ? 1 + TACTICS.containmentDef : 1
-  out.def = Math.min(COMBAT.defCap, (COMBAT.baseDef + COMBAT.defPerOutfit * outfit + park.def + moduleSum(team, 'def')) * fDef * (1 + buffs.defMult))
+  out.def = Math.min(CAP.defPct, (COMBAT.baseDef + COMBAT.defPerOutfit * outfit + park.def + moduleSum(team, 'def')) * fDef * (1 + buffs.defMult))
   out.healMult = buffs.formation === 'containment' ? 1 + TACTICS.containmentHeal : 1
   out.healMult *= 1 + buffs.healMult + moduleSum(team, 'heal')
-  out.crit = Math.min(COMBAT.critCap, COMBAT.baseCrit + COMBAT.critPerGadget * gadget + park.crit)
-  out.critMult = COMBAT.critMult + park.critDmg + (CALIBRATION.critDmg * calGadget) / SPECIALIST_IDS.length
-  out.aps = 1 + COMBAT.apsPerGadget * gadget + park.aps + moduleSum(team, 'aps')
-  out.energyGain = 1 + park.energy + moduleSum(team, 'energy')
+  out.crit = Math.min(CAP.critChanceBase, COMBAT.baseCrit + COMBAT.critPerGadget * gadget + park.crit)
+  out.critMult = COMBAT.critMult + Math.min(CAP.critMultBonus, park.critDmg + (CALIBRATION.critDmg * calGadget) / SPECIALIST_IDS.length)
+  out.aps = 1 + Math.min(CAP.attackSpeedBonus, COMBAT.apsPerGadget * gadget + park.aps + moduleSum(team, 'aps'))
+  out.energyGain = 1 + Math.min(CAP.energyGainBonus, park.energy + moduleSum(team, 'energy'))
   out.bigDmg = moduleSum(team, 'big')
   out.dna = moduleSum(team, 'dna')
-  out.regen = park.regen
-  out.shieldPen = Math.min(1, park.shieldPen)
-  out.bossRes = Math.min(PARK_COMBAT.bossResCap, park.bossRes)
+  out.regen = Math.min(CAP.hpRegenPerWave, park.regen)
+  out.shieldPen = Math.min(CAP.shieldPen, park.shieldPen)
+  out.bossRes = Math.min(CAP.bossResist, park.bossRes)
   out.airDmg = park.airDmg
   return out
+}
+
+/** Fracción de vida que se recupera entre oleadas: la de base, la del Parque y los bonos de curación, con su techo. */
+export function waveRecovery(s: SquadStats): number {
+  return Math.min(CAP.hpRegenPerWave, (COMBAT.waveHeal + s.regen) * s.healMult)
 }
 
 /** Daño por segundo esperado del escuadrón (para el Poder y la simulación ausente). */
@@ -163,18 +196,14 @@ export function squadPower(s: SquadStats): number {
 export type EnemyAffix = 'none' | 'armored' | 'frenzy' | 'regen' | 'current' | 'pack_call' | 'chameleon' | 'heavy' | 'spores'
 export const ELITE_AFFIXES: readonly EnemyAffix[] = ['armored', 'frenzy', 'regen', 'pack_call', 'chameleon', 'heavy', 'spores']
 
-function biomeMult(biome: PlayableBiomeId): number {
-  return DIFFICULTY_CURVE.biome[biome] ?? 1
-}
-
 export function enemyHp(id: SpeciesId, biome: PlayableBiomeId, level: number): number {
   const r = RARITIES.indexOf(SPECIES[id].rarity)
-  return COMBAT.enemyHp * Math.pow(DIFFICULTY_CURVE.hpGrowth, level - 1) * biomeMult(biome) * (COMBAT.rarityHp[r] ?? 1)
+  return COMBAT.enemyHp * levelHp(level) * biomeDifficulty(biome) * (COMBAT.rarityHp[r] ?? 1)
 }
 
 export function enemyAtk(id: SpeciesId, biome: PlayableBiomeId, level: number): number {
   const r = RARITIES.indexOf(SPECIES[id].rarity)
-  return COMBAT.enemyAtk * Math.pow(DIFFICULTY_CURVE.atkGrowth, level - 1) * biomeMult(biome) * (COMBAT.rarityAtk[r] ?? 1)
+  return COMBAT.enemyAtk * levelAtk(level) * biomeDifficulty(biome) * (COMBAT.rarityAtk[r] ?? 1)
 }
 
 /** (L3·27) Desfase semanal del Jefe Apex rotativo de la Sima (lo fija GameWorld con la semana ISO). */
@@ -187,12 +216,31 @@ export function apexOf(biome: PlayableBiomeId, level: number): SpeciesId {
   return list[(level - 1 + shift) % list.length] ?? list[0]
 }
 
+/** Ficha de Jefe principal de esa especie en esa isla, o null si allí es un Jefe secundario (o de una isla exterior). */
+export function coreApex(biome: PlayableBiomeId, id: SpeciesId): CoreApexBoss | null {
+  const core = (CORE_APEX_BOSSES as Readonly<Partial<Record<PlayableBiomeId, CoreApexBoss>>>)[biome]
+  return core !== undefined && core.speciesId === id ? core : null
+}
+
+/** Vida y ataque de un Jefe respecto a un salvaje de su especie: los de su ficha o, si no la tiene, los generales. */
+export function bossHpMult(biome: PlayableBiomeId, id: SpeciesId): number {
+  return coreApex(biome, id)?.hpMult ?? COMBAT.bossHp
+}
+
+export function bossAtkMult(biome: PlayableBiomeId, id: SpeciesId): number {
+  return coreApex(biome, id)?.atkMult ?? COMBAT.bossAtk
+}
+
+/** Poder que pide un Jefe concreto en una isla y nivel (con margen). */
+export function bossPower(id: SpeciesId, biome: PlayableBiomeId, level: number): number {
+  const hp = enemyHp(id, biome, level) * bossHpMult(biome, id)
+  const dps = (enemyAtk(id, biome, level) * bossAtkMult(biome, id)) / COMBAT.enemyAttackEvery
+  return Math.sqrt(hp * dps * DIFFICULTY_CURVE.powerMargin)
+}
+
 /** Poder Recomendado: el necesario para vencer al Jefe Apex del nivel (con margen). */
 export function recommendedPower(biome: PlayableBiomeId, level: number): number {
-  const boss = apexOf(biome, level)
-  const hp = enemyHp(boss, biome, level) * COMBAT.bossHp
-  const dps = (enemyAtk(boss, biome, level) * COMBAT.bossAtk) / COMBAT.enemyAttackEvery
-  return Math.round(Math.sqrt(hp * dps * DIFFICULTY_CURVE.powerMargin))
+  return Math.round(bossPower(apexOf(biome, level), biome, level))
 }
 
 // ---------------------------------------------------------------- (Extra·2) avance inteligente
@@ -217,12 +265,13 @@ function meanWildHp(biome: PlayableBiomeId): number {
 
 /** Segundos previstos para someter a un salvaje medio de ese nivel (`hpMult` = Semanal o Ancestrales). */
 export function wildSeconds(s: SquadStats, biome: PlayableBiomeId, level: number, hpMult = 1): number {
-  return (meanWildHp(biome) * Math.pow(DIFFICULTY_CURVE.hpGrowth, level - 1) * hpMult) / Math.max(1e-6, squadDps(s))
+  return (meanWildHp(biome) * levelHp(level) * hpMult) / Math.max(1e-6, squadDps(s))
 }
 
 /** Segundos previstos para el Jefe Apex de ese nivel. */
 export function bossSeconds(s: SquadStats, biome: PlayableBiomeId, level: number, hpMult = 1): number {
-  return (enemyHp(apexOf(biome, level), biome, level) * COMBAT.bossHp * hpMult) / Math.max(1e-6, squadDps(s))
+  const id = apexOf(biome, level)
+  return (enemyHp(id, biome, level) * bossHpMult(biome, id) * hpMult) / Math.max(1e-6, squadDps(s))
 }
 
 /** Preparación del escuadrón para un nivel: 1 = lo justo para ir a buen ritmo; más es holgura. */
@@ -249,13 +298,12 @@ export function enemiesInWave(level: number): number {
 
 /** Bajas necesarias para desbloquear una especie en el Parque: por rareza y según cuántas especies viven ya en él. */
 export function unlockDefeats(id: SpeciesId, owned: number): number {
-  const r = SPECIES[id].rarity
-  return Math.ceil(UNLOCK.defeats[r] * Math.max(UNLOCK.rampFloor[r], UNLOCK.ramp[Math.max(0, owned)] ?? 1))
+  return effectiveUnlockDefeats(SPECIES[id].rarity, owned)
 }
 
-/** Lo que suma una baja al contador: 1, Élite +2, Jefe Apex +15. */
-export function defeatValue(elite: boolean, boss: boolean): number {
-  return boss ? UNLOCK.bossDefeats : elite ? UNLOCK.eliteDefeats : 1
+/** Lo que suma una baja al contador: 1, Élite 3, Jefe Apex 25 (o lo que diga su ficha). */
+export function defeatValue(elite: boolean, boss: boolean, core: CoreApexBoss | null = null): number {
+  return boss ? core?.defeatCredit ?? UNLOCK_BALANCE.creditBoss : elite ? UNLOCK_BALANCE.creditElite : UNLOCK_BALANCE.creditNormal
 }
 
 /** Rango de Maestría de Campo (0–3) por bajas totales. */
@@ -319,6 +367,10 @@ export class Squad {
   adrenaline = 0
   /** (L3·4) Ralentizado por Nube de Esporas (hasta que actúe el Veterinario o el Guardabosques). */
   slowed = false
+  /** Mecánicas de los Jefes principales: segundos que quedan de rugido, de nube de esporas y de sangrado. */
+  roared = 0
+  spores = 0
+  bleed = 0
   /** (L4·8) Segundos restantes del Domo de Emergencia (0 = no desplegado). */
   dome = 0
   /** Escudo con el que empezó el escudo actual (para la barra) y quién lo puso (para el monitor). */
@@ -341,14 +393,44 @@ export class Squad {
   private next = 0
 
   get critNow(): number {
-    if (this.strobe > 0) return 1
-    const c = Math.min(COMBAT.critCapBuffed, this.stats.crit + (this.weakSpot > 0 ? COMBAT.weakSpotCrit : 0) + (this.adrenaline > 0 ? TACTICS.adrenalineCrit : 0))
+    if (this.strobe > 0) return CAP.critChanceBuffed
+    const c = Math.min(CAP.critChanceBuffed, this.stats.crit + (this.weakSpot > 0 ? COMBAT.weakSpotCrit : 0) + (this.adrenaline > 0 ? TACTICS.adrenalineCrit : 0))
     return this.camouflaged ? c * TACTICS.chameleonCrit : c
   }
 
-  /** (L3) Multiplicador de velocidad de ataque de los buffs temporales. */
-  get apsMult(): number {
-    return (this.boost > 0 ? 1 + COMBAT.boostAps : 1) * (this.adrenaline > 0 ? 1 + TACTICS.adrenalineAps : 1) * (this.slowed ? 1 - TACTICS.sporesAps : 1)
+  /** Velocidad de ataque de ahora: la suma con impulsos no pasa del techo; lo que frena se nota siempre. */
+  get apsNow(): number {
+    const fast = this.stats.aps * (this.boost > 0 ? 1 + COMBAT.boostAps : 1) * (this.adrenaline > 0 ? 1 + TACTICS.adrenalineAps : 1)
+    return Math.min(1 + CAP.attackSpeedBonus, fast)
+      * (this.slowed ? 1 - TACTICS.sporesAps : 1)
+      * (this.spores > 0 ? 1 - APEX_MECHANICS.spore_cloud.aps : 1)
+      * (this.roared > 0 ? 1 - APEX_MECHANICS.roar_slow.aps : 1)
+  }
+
+  /** Empieza o acaba un combate: nada de lo que hizo el Jefe anterior se arrastra. */
+  clearApex(): void {
+    this.roared = this.spores = this.bleed = 0
+  }
+
+  /** Limpia la nube de esporas del Jefe. Devuelve si la había. */
+  purge(): boolean {
+    this.slowed = false
+    if (this.spores <= 0) return false
+    this.spores = 0
+    return true
+  }
+
+  /** Sangrado: una fracción de la vida máxima por segundo. El escudo lo absorbe antes; la defensa no cuenta. */
+  bleedOut(dt: number): void {
+    if (this.bleed <= 0) return
+    let d = this.stats.maxHp * APEX_MECHANICS.volcanic_bleed.perSecond * Math.min(dt, this.bleed)
+    this.bleed = Math.max(0, this.bleed - dt)
+    if (this.shield > 0) {
+      const a = Math.min(this.shield, d)
+      this.shield -= a
+      d -= a
+    }
+    this.hp = Math.max(0, this.hp - d)
   }
 
   fire(kind: ShotKind, from: number, to: number, y: number, crit: boolean): void {
@@ -372,6 +454,8 @@ export class Squad {
     if (this.boostCd > 0) this.boostCd -= dt
     if (this.hurt > 0) this.hurt = Math.max(0, this.hurt - dt)
     if (this.adrenaline > 0) this.adrenaline = Math.max(0, this.adrenaline - dt)
+    if (this.roared > 0) this.roared = Math.max(0, this.roared - dt)
+    if (this.spores > 0) this.spores = Math.max(0, this.spores - dt)
     if (this.perimeter > 0) this.perimeter = Math.max(0, this.perimeter - dt)
     if (this.shieldTime > 0) {
       this.shieldTime -= dt
@@ -414,9 +498,12 @@ export class Squad {
     this.energy = Math.min(COMBAT.energyMax, this.energy + n * this.stats.energyGain)
   }
 
-  /** Daño recibido (escudo primero). Devuelve el daño aplicado al HP. */
-  takeHit(raw: number, boss: boolean): number {
-    let d = raw * (1 - this.stats.def) * (boss ? 1 - this.stats.bossRes : 1)
+  /**
+   * Daño recibido (escudo primero). Devuelve el daño aplicado al HP. `poise`: rasgo Aplomo contra ese Jefe; con la
+   * resistencia del escuadrón, los dos juntos respetan el techo global.
+   */
+  takeHit(raw: number, boss: boolean, poise = 0): number {
+    let d = raw * (1 - this.stats.def) * (boss ? 1 - Math.min(CAP.bossResist, 1 - (1 - this.stats.bossRes) * (1 - poise)) : 1)
     if (this.perimeter > 0) {
       this.perf.add('block', 'ranger', d * COMBAT.perimeterReduce)
       d *= 1 - COMBAT.perimeterReduce

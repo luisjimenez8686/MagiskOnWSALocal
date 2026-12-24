@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import { UNLOCK_BALANCE } from './config'
 import type { BiomeId } from './world/biomes'
 
 /**
@@ -99,11 +100,12 @@ export function livesIn(s: SpeciesDef, biome: BiomeId): boolean {
   return extra !== undefined && extra.includes(s.id)
 }
 
-function def(d: Omit<SpeciesDef, 'name' | 'fact'>): SpeciesDef {
+function def(d: Omit<SpeciesDef, 'name' | 'fact' | 'dnaForEgg'>): SpeciesDef {
   const nameKey = `species.${d.id}.name` as const
   const factKey = `species.${d.id}.fact` as const
   return {
     ...d,
+    dnaForEgg: UNLOCK_BALANCE.dnaPerEgg[d.rarity],
     get name() { return t(nameKey) },
     get fact() { return t(factKey) },
   }
@@ -222,29 +224,29 @@ const ROWS: readonly Row[] = [
   ['deinosuchus', 'legendary', 'carnivore', 'permian_basin', 'huge', 26, 8],
 ]
 
-/** Valores por rareza: [peso de aparición, ADN por huevo, minutos de incubación, resistencia]. */
-const BY_RARITY: Readonly<Record<Rarity, readonly [number, number, number, number]>> = {
-  common: [36, 40, 90, 1],
-  uncommon: [24, 70, 150, 1.3],
-  rare: [11, 130, 240, 1.65],
-  legendary: [5, 240, 480, 2.2],
+/** Valores por rareza: [peso de aparición, minutos de incubación, resistencia]. El ADN por huevo está en `UNLOCK_BALANCE`. */
+const BY_RARITY: Readonly<Record<Rarity, readonly [number, number, number]>> = {
+  common: [36, 90, 1],
+  uncommon: [24, 150, 1.3],
+  rare: [11, 240, 1.65],
+  legendary: [5, 480, 2.2],
 }
 
 function fromRow([id, rarity, diet, biome, size, appeal, walkSpeed]: Row): SpeciesDef {
-  const [weight, dnaForEgg, incubationMinutes, calmResist] = BY_RARITY[rarity]
+  const [weight, incubationMinutes, calmResist] = BY_RARITY[rarity]
   const tier = RARITIES.indexOf(rarity)
   // Cercas: herbívoros 1–3; carnívoros, voladores y nadadores piden una más (4 los legendarios).
   const fenceReq = Math.min(4, (diet === 'herbivore' ? 1 : 2) + Math.max(0, tier - 1))
-  return def({ id, rarity, diet, biome, appeal, fenceReq, calmResist, dnaForEgg, incubationMinutes, weight, size, walkSpeed })
+  return def({ id, rarity, diet, biome, appeal, fenceReq, calmResist, incubationMinutes, weight, size, walkSpeed })
 }
 
 const BASE: Readonly<Record<'triceratops' | 'velociraptor' | 'brachiosaurus' | 'stegosaurus' | 'pteranodon' | 'trex', SpeciesDef>> = {
-  triceratops: def({ id: 'triceratops', rarity: 'common', diet: 'herbivore', biome: 'fern_valley', appeal: 6, fenceReq: 1, calmResist: 1, dnaForEgg: 8, incubationMinutes: 60, weight: 40, size: 'large', walkSpeed: 9 }),
-  velociraptor: def({ id: 'velociraptor', rarity: 'uncommon', diet: 'carnivore', biome: 'fern_valley', appeal: 8, fenceReq: 2, calmResist: 1.25, dnaForEgg: 12, incubationMinutes: 90, weight: 30, size: 'small', walkSpeed: 18 }),
-  brachiosaurus: def({ id: 'brachiosaurus', rarity: 'rare', diet: 'herbivore', biome: 'fern_valley', appeal: 14, fenceReq: 2, calmResist: 1.6, dnaForEgg: 20, incubationMinutes: 150, weight: 12, size: 'huge', walkSpeed: 6 }),
-  stegosaurus: def({ id: 'stegosaurus', rarity: 'common', diet: 'herbivore', biome: 'amber_canyon', appeal: 7, fenceReq: 1, calmResist: 1.1, dnaForEgg: 9, incubationMinutes: 60, weight: 40, size: 'large', walkSpeed: 8 }),
-  pteranodon: def({ id: 'pteranodon', rarity: 'uncommon', diet: 'flyer', biome: 'amber_canyon', appeal: 9, fenceReq: 3, calmResist: 1.3, dnaForEgg: 14, incubationMinutes: 90, weight: 30, size: 'medium', walkSpeed: 22 }),
-  trex: def({ id: 'trex', rarity: 'legendary', diet: 'carnivore', biome: 'amber_canyon', appeal: 24, fenceReq: 4, calmResist: 2.2, dnaForEgg: 30, incubationMinutes: 240, weight: 6, size: 'huge', walkSpeed: 10 }),
+  triceratops: def({ id: 'triceratops', rarity: 'common', diet: 'herbivore', biome: 'fern_valley', appeal: 6, fenceReq: 1, calmResist: 1, incubationMinutes: 60, weight: 40, size: 'large', walkSpeed: 9 }),
+  velociraptor: def({ id: 'velociraptor', rarity: 'uncommon', diet: 'carnivore', biome: 'fern_valley', appeal: 8, fenceReq: 2, calmResist: 1.25, incubationMinutes: 90, weight: 30, size: 'small', walkSpeed: 18 }),
+  brachiosaurus: def({ id: 'brachiosaurus', rarity: 'rare', diet: 'herbivore', biome: 'fern_valley', appeal: 14, fenceReq: 2, calmResist: 1.6, incubationMinutes: 150, weight: 12, size: 'huge', walkSpeed: 6 }),
+  stegosaurus: def({ id: 'stegosaurus', rarity: 'common', diet: 'herbivore', biome: 'amber_canyon', appeal: 7, fenceReq: 1, calmResist: 1.1, incubationMinutes: 60, weight: 40, size: 'large', walkSpeed: 8 }),
+  pteranodon: def({ id: 'pteranodon', rarity: 'uncommon', diet: 'flyer', biome: 'amber_canyon', appeal: 9, fenceReq: 3, calmResist: 1.3, incubationMinutes: 90, weight: 30, size: 'medium', walkSpeed: 22 }),
+  trex: def({ id: 'trex', rarity: 'legendary', diet: 'carnivore', biome: 'amber_canyon', appeal: 24, fenceReq: 4, calmResist: 2.2, incubationMinutes: 240, weight: 6, size: 'huge', walkSpeed: 10 }),
 }
 
 export const SPECIES: Readonly<Record<SpeciesId, SpeciesDef>> = (() => {

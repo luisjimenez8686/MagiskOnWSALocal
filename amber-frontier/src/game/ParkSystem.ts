@@ -1,4 +1,4 @@
-import { newParkCombatBonuses, type ParkCombatBonuses } from './combat/Combat'
+import { newParkCombatBonuses, softenPark, type ParkCombatBonuses } from './combat/Combat'
 import { AMPHIBIAN, BREEDING, CARE, CLINIC, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, MORPHS, NICKNAME_MAX, NURSERY, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
 import { REGION_IDS, SPECIAL_MORPHS, type GenomeSystem, type MorphId, type RegionId, type TraitId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
@@ -313,6 +313,7 @@ export class ParkSystem {
   autoSeconds: number = PARK.incidentAutoSeconds
 
   private readonly combat: ParkCombatBonuses = newParkCombatBonuses()
+  private readonly combatRaw: ParkCombatBonuses = newParkCombatBonuses()
   /** (Extra·5) Vínculo con los animales. */
   readonly care: CareSystem
   private readonly careOut: CareOutcome[] = []
@@ -342,12 +343,21 @@ export class ParkSystem {
   }
 
   /**
-   * (Combate F3) Bonos permanentes del Parque al escuadrón: cada especie aporta según rareza, nivel de
-   * cerca/tanque y bienestar (≥95 % → 115 %, 75–94 % → 100 %, <75 % → 60 %; nunca negativo), repartido
-   * por plano corporal y dieta. Devuelve un objeto reutilizado (no guardarlo ni modificarlo).
+   * (Combate F3) Bonos permanentes del Parque al escuadrón, ya suavizados: la suma de todas las especies pasa por una
+   * curva de rendimiento decreciente (`PARK_COMBAT_CAPS.park`). Cada especie y cada nivel de recinto sigue sumando,
+   * pero ningún bono llega a su tope. Devuelve un objeto reutilizado (no guardarlo).
    */
   getParkCombatBonuses(): ParkCombatBonuses {
-    const b = this.combat
+    return softenPark(this.getParkCombatBonusesRaw(), this.combat)
+  }
+
+  /**
+   * La suma bruta, sin la curva (pruebas y ayudas de la interfaz): cada especie aporta según rareza, nivel de
+   * cerca/tanque, Vínculo y bienestar (≥95 % → 115 %, 75–94 % → 100 %, <75 % → 60 %; nunca negativo), repartido por
+   * plano corporal y dieta. Objeto reutilizado.
+   */
+  getParkCombatBonusesRaw(): ParkCombatBonuses {
+    const b = this.combatRaw
     b.atk = b.hp = b.def = b.crit = b.critDmg = b.aps = b.energy = b.regen = b.shieldPen = b.bossRes = b.airDmg = 0
     let vigorous = 0
     let silent = 0
@@ -1054,6 +1064,8 @@ export class ParkSystem {
       const crib = this.plotList.find((p) => p.kind === 'nursery')
       if (crib) this.nursery.place(crib.left, crib.right)
       this.follow(before)
+      // Los paseantes se mudan con el plano: ni un fotograma en el sitio del recinto anterior.
+      this.rebuildWalkers()
     }
     return this.plotList
   }
