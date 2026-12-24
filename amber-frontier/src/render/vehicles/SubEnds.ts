@@ -1,11 +1,11 @@
-import { AMBER, ball, bar, crate, DARK_STEEL, GLASS, LIT, OAK, STEEL, WHITE } from '../art/build'
-import { bayer, LX, LY, LZ, Painter, rgb, tone } from '../art/Painter'
-import { CREAM, RED, TEAL } from '../park/parkKit'
-import { mirror, sitter } from './JeepEnds'
+import { AMBER, ball, bar, crate, DARK_STEEL, LIT, OAK, STEEL, WHITE } from '../art/build'
+import { LX, LY, LZ, Painter, tone } from '../art/Painter'
+import { CREAM, RED } from '../park/parkKit'
+import { mirror } from './JeepEnds'
 import { coat, type Livery } from './livery'
 import { bubble, hullHalf, PROP, SUB_CY as CY, SUB_H, SUB_LAMP } from './SubArt'
 
-/** El submarino de frente (la burbuja, con quien pilota) y por detrás (casco, timones en cruz y hélice carenada). */
+/** El submarino de frente y por detrás (casco, timones en cruz y hélice carenada). La burbuja, con quien pilota, la pone la vuelta. */
 export const SUB_WIDE = 60
 const C = SUB_WIDE / 2 - 0.5
 /** Radio de la burbuja y del casco. */
@@ -37,26 +37,6 @@ export function subFace(level: number, lit: boolean, l: Livery): HTMLCanvasEleme
   const p = new Painter(SUB_WIDE, SUB_H)
   turret(p, l)
   skids(p, level)
-  const d = (x: number, y: number): number => Math.hypot(x - C, y - CY) / BR
-  // Dentro de la burbuja: mamparo, luces de la cabina, piloto y consola.
-  p.area(0, CY - BR, C + 1, CY + BR + 1, (x, y) => (d(x, y) > 0.99 ? null : tone(TEAL, -0.45 - (y - CY) * 0.012 + (bayer(x, y) - 0.5) * 0.1)))
-  for (let y = CY - 18; y < CY + 8; y += 6) if (d(8, y) < 0.92) p.rect(9, y, 3, 2, tone(y % 4 ? AMBER : GLASS, 0.5))
-  p.area(0, CY + 12, C + 1, CY + BR, (x, y) => (d(x, y) > 0.98 ? null : tone(DARK_STEEL, 0.3 - (y - CY - 12) * 0.06)))
-  mirror(p)
-  sitter(p, Math.round(C), CY - 4, 2, false)
-  p.area(13, CY + 9, C + 1, CY + 18, (x, y) => (d(x, y) > 0.95 ? null : tone(DARK_STEEL, 0.45 - (y - CY - 9) * 0.05)))
-  p.rect(18, CY + 11, 8, 4, tone(GLASS, 0.6))
-  p.rect(19, CY + 12, 5, 1, rgb('#ffffff'))
-  // Vidrio y aro de unión.
-  for (let y = CY - BR - 2; y <= CY + BR + 2; y++) for (let x = 0; x <= C; x++) {
-    const k = d(x, y)
-    if (k > 1.02) continue
-    const a = Math.atan2(y - CY, x - C)
-    p.put(x, y, rgb('#e8fbff'), k > 0.95 ? 0.75 : k > 0.76 && k < 0.86 && a > -2.6 && a < -1.7 ? 0.7 : 0.06 + k * k * 0.12)
-  }
-  p.begin()
-  for (let y = CY - BR - 3; y <= CY + BR + 3; y++) for (let x = 0; x <= C; x++) if (d(x, y) > 0.985 && d(x, y) < 1.1) p.put(x, y, tone(STEEL, 0.7 - (y - CY + BR) * 0.015))
-  p.end({ ink: 0.6, shadow: 0 })
   // Foco de la torreta y cesta con muestras.
   bar(p, C, 12, C, SUB_LAMP.y, 2.4, STEEL)
   ball(p, C, SUB_LAMP.y, 5, 4.6, DARK_STEEL, { end: { ink: 0.55, shadow: 0 } })
@@ -119,14 +99,15 @@ export function subTail(level: number, l: Livery): HTMLCanvasElement {
   return p.canvas()
 }
 
-/** La cabina, para que quien pilota no se parta en dos al girar. */
+/** La cabina, que es una esfera. */
 export const SUB_GLOBE = { x: 128, y: CY, r: BR } as const
 const dome = (x: number, v: number): number => Math.sqrt(Math.max(1, 818 - (x - 128) * (x - 128) - v * v))
 
 /** El casco y la burbuja son redondos; torreta, timones, focos y brazo van por el centro. Lo demás, como se ve de frente. */
 export function subSection(x: number, y: number): number {
   const v = y - CY
-  if (bubble(x, y) <= 1.02) return dome(x, v)
+  // Foco y brazo, por delante de la burbuja.
+  if (bubble(x, y) <= 1.02) return v < 0 ? 4 : 3
   const h = hullHalf(x)
   if (h > 0 && Math.abs(v) <= h + 1) return Math.sqrt(Math.max(1, h * h - v * v))
   if (bubble(x, y) <= 1.1) return dome(x, v)
@@ -135,4 +116,12 @@ export function subSection(x: number, y: number): number {
   if (y < 18) return x < 99 && x > 63 ? 11 * Math.sqrt(Math.max(0.02, 1 - Math.pow((x - 81) / 17.5, 2))) : 4
   if (x > 133 && v > 10) return x > 149 && v > 27 ? 6 : 3
   return -1
+}
+
+const PANEL = [-9, 9, 0] as const
+const CHAIR = [-8, 8, 0] as const
+const LIGHTS = [-12, 12, 9] as const
+/** Lo que ocupa a lo ancho cada cosa de la cabina: consola, asiento y las luces del mamparo, a los dos lados. */
+export function subSpan(x: number, y: number): readonly [number, number, number] {
+  return x > 131 ? PANEL : x > 108 || y > CY + 8 ? CHAIR : LIGHTS
 }

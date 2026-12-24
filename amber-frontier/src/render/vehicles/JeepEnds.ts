@@ -1,23 +1,18 @@
 import { AMBER, ball, bar, crate, DARK_STEEL, GLASS, LIT, OAK, PINE, STEEL } from '../art/build'
-import { Painter, ramp, rgb, tone, type Ramp } from '../art/Painter'
+import { Painter, rgb, tone } from '../art/Painter'
 import { crest } from '../Crest'
 import { CREAM, RED } from '../park/parkKit'
 import { JEEP_AXLE_Y, JEEP_DOOR as DOOR, JEEP_H, JEEP_LAMP, JEEP_WHEEL_R } from './JeepArt'
-import { bedroll, HIDE, MUD, RUBBER, splash } from './kit'
+import { bedroll, MUD, RUBBER, splash } from './kit'
 import { coat, type Livery } from './livery'
 
 /**
  * El todoterreno de frente y por detrás: 1,9 m de ancho, con cada pieza a la misma altura que en su lámina de lado
- * (`JeepArt`). Son simétricos: sirven para dar la vuelta hacia cualquiera de los dos lados (`turn.ts`).
+ * (`JeepArt`). Son simétricos: sirven para dar la vuelta hacia cualquiera de los dos lados (`turn.ts`). Van vacíos y con
+ * los huecos transparentes: a quienes viajan los pone la vuelta, cada cual en su plaza.
  */
 export const JEEP_WIDE = 66
 const C = JEEP_WIDE / 2 - 0.5
-const NIGHT = ramp('#2a2f3e', 0.7, '#0c0e1a', '#8fa2b8')
-const PEOPLE: readonly (readonly [Ramp, Ramp, Ramp])[] = [
-  [ramp('#d8902c'), ramp('#b87a4c'), ramp('#e8dcc0')],
-  [ramp('#6f8038'), ramp('#e0a878'), ramp('#7a8a3c')],
-  [ramp('#1f6f8a'), ramp('#7c4e30'), ramp('#1f8fa0')],
-]
 
 /** Copia la mitad izquierda en la derecha. */
 export function mirror(p: Painter): void {
@@ -57,26 +52,6 @@ function canopy(p: Painter, l: Livery): void {
   p.end({ ink: 0.62, shadow: 0 })
 }
 
-/** Bulto de una persona sentada, de frente o de espaldas: hombros, cabeza y gorra. */
-export function sitter(p: Painter, x: number, y: number, who: 0 | 1 | 2, back: boolean): void {
-  const [cap, face, shirt] = PEOPLE[who] ?? PEOPLE[0] as readonly [Ramp, Ramp, Ramp]
-  p.begin()
-  p.area(x - 8, y + 7, x + 9, y + 20, (px, py) => {
-    const u = (px - x) / 8
-    return Math.pow(Math.abs(u), 3) > (py - y - 6) / 4 ? null : tone(shirt, 0.25 - (py - y - 7) * 0.05 - (Math.abs(u) > 0.7 ? 0.3 : 0))
-  })
-  p.end({ ink: 0.5, shadow: 0 })
-  p.begin()
-  p.area(x - 6, y - 6, x + 7, y + 9, (px, py) => {
-    const d = Math.pow((px - x) / 5.4, 2) + Math.pow((py - y) / 6.6, 2)
-    if (d > 1) return null
-    if (py < y - 1) return tone(cap, 0.5 - (py - y + 6) * 0.08)
-    if (back) return tone(NIGHT, 0.1 - (py - y) * 0.04)
-    return py === y - 1 ? tone(cap, -0.4) : (py === y + 1 && (px === x - 2 || px === x + 2)) ? rgb('#241a22') : tone(face, 0.3 - (py - y) * 0.06)
-  })
-  p.end({ ink: 0.55, shadow: 0 })
-}
-
 /** Chapa de una cara: laterales algo metidos hacia arriba, franja, filete y barro en los bajos. */
 function panel(p: Painter, l: Livery, y0: number, y1: number): void {
   p.begin()
@@ -102,16 +77,12 @@ function flares(p: Painter): void {
 export function jeepFace(level: number, lit: boolean, l: Livery): HTMLCanvasElement {
   const p = new Painter(JEEP_WIDE, JEEP_H)
   tyres(p)
-  // Parabrisas: marco, dos plazas detrás del vidrio y su brillo.
-  p.area(8, 11, C + 1, DOOR + 1, (x, y) => (x < 9 - (y - 11) * 0.07 ? null : tone(NIGHT, -0.1 + (y - 11) * 0.015)))
-  sitter(p, 21, 25, 0, false)
-  for (let y = 12; y < DOOR; y++) for (let x = 8; x <= C; x++) if (p.has(x, y)) p.put(x, y, rgb('#cdeef8'), (x + y) % 17 < 4 ? 0.5 : 0.2)
+  // Marco del parabrisas; el vidrio va aparte (`jeepShield`).
   bar(p, 8, 10, 5, DOOR + 1, 2.4, DARK_STEEL)
   p.begin()
   p.rect(6, DOOR - 1, C - 5, 2, tone(DARK_STEEL, 0.35))
   p.rect(7, 11, C - 6, 2, tone(DARK_STEEL, 0.5))
   p.end({ ink: 0.5, shadow: 0 })
-  p.line(26, DOOR - 2, 14, DOOR - 8, 1, tone(DARK_STEEL, 0))
   // Retrovisor.
   p.begin()
   p.rect(0, DOOR - 12, 5, 7, tone(DARK_STEEL, 0.4))
@@ -169,12 +140,6 @@ export function jeepFace(level: number, lit: boolean, l: Livery): HTMLCanvasElem
 export function jeepTail(level: number, lit: boolean, l: Livery): HTMLCanvasElement {
   const p = new Painter(JEEP_WIDE, JEEP_H)
   tyres(p)
-  // Interior en sombra, respaldos y la gente de espaldas.
-  p.area(8, 11, C + 1, DOOR + 1, (x, y) => (x < 9 - (y - 11) * 0.07 ? null : tone(NIGHT, -0.35 + (y - 11) * 0.012)))
-  sitter(p, 21, 24, 1, true)
-  p.begin()
-  p.area(12, DOOR - 9, 30, DOOR + 1, (x, y) => (y < DOOR - 6 && (x < 14 || x > 27) ? null : tone(HIDE, 0.35 - (y - DOOR + 9) * 0.07)))
-  p.end({ ink: 0.55, shadow: 0 })
   bar(p, 8, 10, 6, DOOR + 1, 2.6, STEEL)
   canopy(p, l)
   bedroll(p, 14, 0, 38, 6, l.cloth)
@@ -207,12 +172,33 @@ export function jeepTail(level: number, lit: boolean, l: Livery): HTMLCanvasElem
   return p.canvas()
 }
 
-/** Lo que va más metido que la chapa: quien viaja, sus asientos, la carga de la baca, la rueda de repuesto y el radomo. */
+/** Vidrio del parabrisas, con sus reflejos y el limpiaparabrisas. */
+export function jeepShield(): HTMLCanvasElement {
+  const p = new Painter(JEEP_WIDE, JEEP_H)
+  for (let y = 13; y < DOOR - 1; y++) for (let x = 0; x < JEEP_WIDE; x++) if (Math.abs(x - C) < C - 8 + (y - 11) * 0.07) p.put(x, y, rgb('#cdeef8'), (x + y) % 34 < 4 ? 0.24 : 0.09)
+  p.line(26, DOOR - 2, 14, DOOR - 8, 1, tone(DARK_STEEL, 0))
+  p.line(51, DOOR - 2, 39, DOOR - 8, 1, tone(DARK_STEEL, 0))
+  return p.canvas()
+}
+/** Columna de la lámina de lado por la que pasa el vidrio en cada fila: va inclinado. */
+export const jeepShieldAt = (y: number): number => 103 + (y - 11) * 0.26
+
+/** Lo que va más metido que la chapa: la carga de la baca, la rueda de repuesto y el radomo. */
 export function jeepHalf(x: number, y: number): number {
   if (y < 6) return x < 20 ? 6 : 21
-  // Entre el techo y la puerta, sin contar los cuatro montantes.
-  if (y >= 14 && y < DOOR - 7 && x > 19 && x < 99 && (x < 55 || x > 60)) return 21
   if (x < 11 && y > 33 && y < 63) return Math.sqrt(Math.max(0, 185 - (y - 48) * (y - 48)))
+  // El segundo montante del parabrisas y el esnórquel van en un solo costado; los retrovisores, en los dos.
+  if (y < DOOR - 4 && x > 103.5 + (y - 10) * 0.26 && (y < 27 || y > 36 || x < 110 || x > 117)) return -4
   // Una rueda no llega de lado a lado: la vista de frente ya deja el hueco.
   return -1
+}
+
+const DASH = [-26, 26, 0] as const
+const HELM_SEAT = [-20, -3, 0] as const
+const BENCH = [-21, 21, 0] as const
+const TRIPOD = [8, 12, 0] as const
+const BOXES = [2, 17, 0] as const
+/** Lo que ocupa a lo ancho cada cosa de la cabina: salpicadero, asiento de quien conduce, trípode, nevera y banco de atrás. */
+export function jeepSpan(x: number): readonly [number, number, number] {
+  return x > 97 ? DASH : x > 61 ? HELM_SEAT : x > 52 ? TRIPOD : x > 38 ? BOXES : BENCH
 }

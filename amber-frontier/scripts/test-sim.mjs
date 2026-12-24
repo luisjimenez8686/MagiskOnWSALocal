@@ -16,6 +16,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const HOURS = Number(process.env.SIM_HOURS ?? 12)
 /** Solo los bloques de balance (rápido). */
 const BALANCE_ONLY = process.argv.includes('--balance') || workerData?.balance === true
+/** Para trabajar en una parte: `SIM_ONLY=vehículos npm run test:sim` ejecuta solo las secciones que contengan ese texto. */
+const ONLY = process.env.SIM_ONLY ?? ''
 /** Las secciones se reparten entre varios hilos: cada uno coge la primera libre. Ninguna depende de otra. */
 const THREADS = Math.max(2, Math.min(4, os.availableParallelism()))
 let index = -1
@@ -45,6 +47,7 @@ let turn = -1
 const section = (name) => {
   turn++
   if (BALANCE_ONLY && !name.startsWith('Balance')) return false
+  if (!name.includes(ONLY)) return false
   if (Atomics.compareExchange(workerData.taken, turn, 0, 1) !== 0) return false
   flush()
   index = turn
@@ -70,6 +73,7 @@ const MODULES = [
   'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/IslandView',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
+  'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -102,7 +106,8 @@ if (isMainThread) {
   for (const e of crashes) console.error(`\n  FALLA  una sección se interrumpió: ${e.stack ?? e}`)
   const bad = done.reduce((n, d) => n + d.failed, crashes.length)
   const blocks = done.filter((d) => /^\n?Balance/.test(d.lines[0]))
-  console.log(`\n${done.reduce((n, d) => n + d.passed, 0)} comprobaciones correctas, ${bad} fallidas · bloques de balance: ${(Math.max(...blocks.map((d) => d.ms)) / 1000).toFixed(1)} s el más largo, ${(blocks.reduce((n, d) => n + d.ms, 0) / 1000).toFixed(1)} s en total`)
+  if (blocks.length === 0) console.log(`\n${done.reduce((n, d) => n + d.passed, 0)} comprobaciones correctas, ${bad} fallidas`)
+  else console.log(`\n${done.reduce((n, d) => n + d.passed, 0)} comprobaciones correctas, ${bad} fallidas · bloques de balance: ${(Math.max(...blocks.map((d) => d.ms)) / 1000).toFixed(1)} s el más largo, ${(blocks.reduce((n, d) => n + d.ms, 0) / 1000).toFixed(1)} s en total`)
   process.exit(bad === 0 ? 0 : 1)
 }
 const bundle = await import(pathToFileURL(workerData.bundle).href)
@@ -1403,6 +1408,127 @@ if (section('Los animales conservan su color al darse la vuelta')) {
   check('ninguna especie se pone blanca al girar', white.length === 0, white.slice(0, 6).join(', '))
   check('su color medio se mantiene en toda la vuelta', drift.length === 0, drift.slice(0, 6).join(', '))
   check('en ningún ángulo se queda sin dibujar', bare.length === 0, bare.slice(0, 6).join(', '))
+}
+
+// ---------------------------------------------------------------- vehículos con la misma gente
+if (section('En los vehículos viajan las mismas personas durante toda la vuelta')) {
+  // Lienzo mínimo: copiar píxeles enteros con desplazamiento es todo lo que necesitan estas láminas.
+  class Pixels {
+    constructor(a, w, h) {
+      this.data = typeof a === 'number' ? new Uint8ClampedArray(a * w * 4) : a
+      this.width = typeof a === 'number' ? a : w
+      this.height = typeof a === 'number' ? w : h
+    }
+  }
+  class Canvas {
+    #w = 1
+    #h = 1
+    img = new Pixels(1, 1)
+    at = [0, 0]
+    set width(v) { this.img = new Pixels((this.#w = v), this.#h) }
+    get width() { return this.#w }
+    set height(v) { this.img = new Pixels(this.#w, (this.#h = v)) }
+    get height() { return this.#h }
+    getContext() { return this }
+    save() {}
+    restore() {}
+    translate(x, y) { this.at = [this.at[0] + x, this.at[1] + y] }
+    getImageData() { return new Pixels(new Uint8ClampedArray(this.img.data), this.#w, this.#h) }
+    putImageData({ data, width, height }, x, y) { this.#paint(data, width, height, x, y, true) }
+    drawImage(c, x, y) { this.#paint(c.img.data, c.width, c.height, Math.round(x + this.at[0]), Math.round(y + this.at[1]), false) }
+    fillRect() {}
+    #paint(d, w, h, x0, y0, raw) {
+      for (let y = Math.max(0, -y0); y < Math.min(h, this.#h - y0); y++) for (let x = Math.max(0, -x0); x < Math.min(w, this.#w - x0); x++) {
+        const i = (y * w + x) * 4
+        const o = ((y + y0) * this.#w + x + x0) * 4
+        const a = raw ? 1 : d[i + 3] / 255
+        if (a === 0) continue
+        for (let q = 0; q < 3; q++) this.img.data[o + q] = d[i + q] * a + this.img.data[o + q] * (1 - a)
+        this.img.data[o + 3] = raw ? d[i + 3] : Math.max(this.img.data[o + 3], d[i + 3])
+      }
+    }
+  }
+  const kept = [globalThis.document, globalThis.ImageData]
+  globalThis.document = { createElement: () => new Canvas() }
+  globalThis.ImageData = Pixels
+  try {
+    const tiers = { gear: 4, outfit: 4, gadget: 4, palette: 0, hideHat: false }
+    const who = ['tracker', 'vet', 'paleontologist']
+    /** Tiñe a alguien de un color puro, sin tocar su silueta, para poder seguirle dentro del vehículo. */
+    const dyed = (c, ch) => {
+      const o = new Canvas()
+      o.width = c.width
+      o.height = c.height
+      for (let i = 0; i < c.img.data.length; i += 4) if (c.img.data[i + 3] > 0) o.img.data.set([0, 1, 2].map((q) => (q === ch ? 255 : 0)).concat(255), i)
+      return o
+    }
+    const light = new m.SceneLight()
+    light.of = (c) => c
+    const asked = new Set()
+    const riders = { count: () => 3, art: (i, turn) => (asked.add(`${i}:${turn.toFixed(2)}`), dyed(m.seatedFigure(who[i], tiers, null, turn), i)) }
+    const cars = new m.FieldVehicles(light)
+    /** Dónde está cada cual (px desde el centro) y cuánto se le ve, con el morro a `yaw` (0 este, 1 oeste). */
+    const seen = (yaw, rear) => {
+      let shot = null
+      const ctx = { save() {}, restore() {}, translate() {}, scale() {}, drawImage: (c) => (shot ??= c) }
+      cars.drawTurning(ctx, 0, 0, yaw, rear, 0, false, 0, false, riders)
+      const at = [0, 1, 2].map(() => ({ n: 0, x: 0 }))
+      const { data } = shot.img
+      for (let i = 0; i < data.length; i += 4) {
+        // El cristal aclara el color puro, pero no cambia cuál manda.
+        const c = [data[i], data[i + 1], data[i + 2]]
+        const top = c.indexOf(Math.max(...c))
+        if (data[i + 3] < 200 || c[top] < 150 || c.some((v, q) => q !== top && v > c[top] * 0.45)) continue
+        at[top].n++
+        at[top].x += (((i / 4) % shot.width) + 0.5 - shot.width / 2) * (yaw > 0.5 ? -1 : 1)
+      }
+      return at.map((r) => ({ n: r.n, x: r.n > 0 ? r.x / r.n : NaN }))
+    }
+    // La carrocería es ocre y tiene rojos (pilotos): se descuenta lo que ya hay sin nadie dentro.
+    const lost = []
+    const jumps = []
+    const views = [0, 0, 0]
+    for (const rear of [false, true]) {
+      let was = null
+      for (let k = 1; k < 30; k++) {
+        const now = seen(k / 30, rear)
+        now.forEach((r, i) => (views[i] += r.n > 40 ? 1 : 0))
+        // Quien conduce o un montante pueden tapar a alguien un momento, pero nunca a todos.
+        if (now.every((r) => r.n < 100)) lost.push(`${rear ? 'de espaldas' : 'de cara'} a ${k * 6}°: ${now.map((r) => r.n)}`)
+        if (was) now.forEach((r, i) => {
+          if (r.n > 60 && was[i].n > 60 && Math.abs(r.x - was[i].x) > 13) jumps.push(`${who[i]} ${rear ? 'de espaldas' : 'de cara'} a ${k * 6}°: ${was[i].x.toFixed(0)} → ${r.x.toFixed(0)}`)
+        })
+        was = now
+      }
+    }
+    check('en ningún ángulo se queda vacío el vehículo', lost.length === 0, lost.slice(0, 4).join(' · '))
+    check('a cada cual se le ve en al menos dos tercios de la vuelta', views.every((n) => n >= 58 * (2 / 3)), String(views))
+    check('nadie cambia de sitio de golpe, tampoco al cruzarse', jumps.length === 0, jumps.slice(0, 4).join(' · '))
+    const [face, back] = [seen(0.5, false), seen(0.5, true)]
+    check('de cara y de espaldas se sientan en el orden contrario', Math.sign(face[0].x - face[2].x) === -Math.sign(back[0].x - back[2].x), JSON.stringify([face, back]))
+    check('cada cual se dibuja en doce posturas, ninguna repetida', [0, 1, 2].every((i) => [...asked].filter((a) => a.startsWith(`${i}:`)).length === 12), String(asked.size))
+
+    // Se les reconoce: su ropa y su piel conservan el color medio al girar, por delante y por detrás.
+    const mean = ({ img: { data } }) => {
+      const s = [0, 0, 0]
+      let n = 0
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200) n = (s.forEach((_, q) => (s[q] += data[i + q])), n + 1)
+      return s.map((v) => v / Math.max(1, n))
+    }
+    const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]))
+    const mixed = []
+    for (const id of m.SPECIALIST_IDS) {
+      const own = mean(m.seatedFigure(id, tiers, null, 0))
+      for (const turn of [0.5, 1, -0.33, -0.67, -1]) if (far(mean(m.seatedFigure(id, tiers, null, turn)), own) > 48) mixed.push(`${id} ${turn}`)
+    }
+    for (const who of ['jeep', 'sub']) {
+      const own = mean(m.driverArt(who, 0, 0))
+      for (const turn of [0.5, 1, -0.33, -0.67, -1]) if (far(mean(m.driverArt(who, 0, turn)), own) > 48) mixed.push(`quien conduce (${who}) ${turn}`)
+    }
+    check('el equipo y quien conduce conservan sus colores en cada ángulo', mixed.length === 0, mixed.join(', '))
+  } finally {
+    ;[globalThis.document, globalThis.ImageData] = kept
+  }
 }
 
 // ----------------------------------------------------------------

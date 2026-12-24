@@ -1,15 +1,15 @@
 import type { SpecialistId } from '../../game/SpecialistSystem'
 import { AMBER, STEEL, WHITE } from '../art/build'
 import { Painter, ramp, rgb, tone, type Ramp, type RGB } from '../art/Painter'
-import { arm, bones, hand, head, leg, revolve, skinRamp, slide, trunk, tube, type Bones, type Mat, type Pose } from './Figure'
+import { arm, bones, hand, head, leg, nape, revolve, skinRamp, slide, trunk, tube, type Bones, type Mat, type Pose } from './Figure'
 import {
   airTanks, backpack, binoculars, BLACK, bracer, camera, DARK_LEATHER, dnaCase, flareGun, foldedDrone, foldedTurret, hammer, injector, LEATHER,
   medBag, netRoll, pouch, radio, radioPack, resonator, rifle, ropeCoil, slungRifle, sparks, stethoscopeBell, straps, tablet, tierRamp, wrench,
 } from './gear'
 import type { Move } from './moves'
-import { divingDome, hairBack, hairFront, headwear, visor } from './headwear'
+import { divingDome, hairAway, hairBack, hairFront, headwear, headwearAway, visor } from './headwear'
 import { toolBehind, toolFront, usesTool } from './fieldTools'
-import { COAT, FUR, kitBack, kitChest, kitHead, NEOPRENE, SILVER, WADER, type Kit } from './kits'
+import { COAT, FUR, kitAway, kitBack, kitChest, kitHead, kitHeadAway, NEOPRENE, SILVER, WADER, type Kit } from './kits'
 
 /** Los seis especialistas: su cara, su ropa de campo por niveles y cómo se visten para cada bioma. */
 export interface GearTiers {
@@ -181,9 +181,13 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   const tool = !prop && usesTool(move)
   const lab = id === 'vet' && !suit
   // Dándose la vuelta, cada capa se pinta aparte y gira a su manera.
-  const k = pose.turn ?? 0
+  const turn = pose.turn ?? 0
+  const k = Math.max(0, turn)
+  /** De espaldas: lo del pecho se va por el borde lejano y, pasada la mitad, se ve lo de detrás. */
+  const away = Math.max(0, -turn)
+  const behind = away >= 0.5
   const layer = (fn: (q: Painter) => void, move: (q: Painter) => void): void => {
-    if (k === 0) return fn(p)
+    if (turn === 0) return fn(p)
     const q = new Painter(p.w, p.h)
     fn(q)
     move(q)
@@ -191,13 +195,13 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
 
   // --- espalda
   const seated = move === 'ride' || move === 'sit'
-  layer((q) => {
+  if (!behind) layer((q) => {
     if (dive) airTanks(q, b, coat)
     if (id === 'tracker' && move !== 'aim' && !seated) slungRifle(q, b, t.gear, dive)
     if (!dive && !seated) back(q, id, t, b, l, frost ? coat : l.vest, pose.beat)
     if (kit) kitBack(q, kit, b, sway, !seated && (t.outfit >= 2 || id === 'engineer') ? 11 : 2)
     if (!noHat(kit) || dive) hairBack(q, id, b, l.hair, dive ? 0 : sway)
-  }, (q) => slide(p, q, Math.round(k * 8)))
+  }, (q) => slide(p, q, Math.round(k * 8 + away * 6)))
 
   if (tool) toolBehind(p, b, move, pose, t.gear)
 
@@ -206,7 +210,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   const boots = dive ? ramp('#c8963c', 1, '#4a2430', '#fff0b0') : frost ? ramp('#8a8f9c', 1, '#2a2c4a', '#ffffff') : kit === 'tar_marsh' ? WADER : l.boots
   const shaft = kit === 'tar_marsh' ? 13 : frost ? 8 : dive ? 4 : t.outfit >= 3 ? 8 : 4.4
   const trim = frost ? FUR : t.outfit >= 3 || kit === 'tar_marsh' ? m : null
-  const lo = { pants, boot: boots, shaft, trim, sole: SOLE_R, wide: frost ? 0.4 : 0, front: k }
+  const lo = { pants, boot: boots, shaft, trim, sole: SOLE_R, wide: frost ? 0.4 : 0, front: turn }
   const sleeve = dive ? NEOPRENE : frost ? coat : kit === 'ash_peaks' ? SILVER : lab ? l.vest : l.shirt
   const ao = {
     sleeve,
@@ -221,18 +225,18 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   arm(p, b.shF, b.elF, b.haF, { ...ao, l: -0.3, patch: null })
   farItem(p, id, t, b, move, pose)
   leg(p, b.hiN, b.knN, b.anN, pose.footN[2], lo)
+  if (behind) {
+    arm(p, b.shN, b.elN, b.haN, ao)
+    backView(p, id, t, kit, b, l, sway, seated, pose.beat)
+    return
+  }
 
   // --- torso
   layer((q) => {
-    if (suit) trunk(q, b, suitPaint(id, kit as Kit, t), frost ? { wide: 1.2, long: 3, flare: 0.6 } : { wide: k * 0.6 })
-    else {
-      const paint = id === 'engineer' ? overallPaint(l, t) : id === 'ranger' ? uniformPaint(l, t) : id === 'vet' ? scrubs(l) : vestPaint(l, t)
-      trunk(q, b, paint, { wide: k * 0.6 })
-      if (lab) fieldCoat(q, b, l, t, sway)
-    }
-    chest(q, id, t, b, move, kit, pose.beat)
+    torso(q, id, t, kit, b, l, sway, k * 0.6, away * 1.7)
+    if (away === 0) chest(q, id, t, b, move, kit, pose.beat)
     if (kit) kitChest(q, kit, b, t.outfit)
-  }, (q) => revolve(p, q, b.chest[0], b.chest[0], k * 2.2, false))
+  }, (q) => (away > 0 ? slide(p, q, 0) : revolve(p, q, b.chest[0], b.chest[0], k * 2.2, false)))
 
   // --- cabeza
   const covered = !t.hideHat && !noHat(kit) && (id === 'tracker' || id === 'photographer' || id === 'paleontologist' || id === 'ranger')
@@ -245,20 +249,63 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
     if (kit) kitHead(q, kit, id, b, t.outfit, sway, k)
     if (dive) divingDome(q, b, coat)
   }, (q) => {
-    revolve(p, q, b.head[0], b.head[0], k * 3.3, k >= 1)
-    if (hat && id === 'tracker' && t.outfit >= 2) visor(p, b, k)
+    revolve(p, q, b.head[0], b.head[0], k * 3.3 - away * 9, k >= 1)
+    if (hat && id === 'tracker' && t.outfit >= 2 && k > 0) visor(p, b, k)
   })
 
   // --- instrumento, mano lejana por delante y brazo cercano
   if (prop) prop(p, b)
   else if (tool) toolFront(p, id, b, move, pose, t.gear)
-  else frontItem(p, id, t, b, move, pose, dive)
+  else if (away === 0) frontItem(p, id, t, b, move, pose, dive)
   if (prop || reaches(id, move)) hand(p, b.haF, ao.glove ?? l.skin, -0.12)
   if (!tool) nearItem(p, id, t, b, move, pose)
   arm(p, b.shN, b.elN, b.haN, ao)
   if (id === 'engineer') bracer(p, b.elN, b.haN, t.gear, move === 'aim' && pose.beat === 2)
   if (busy) effects(p, id, b, move, pose)
   if (move === 'thumbs' && pose.beat > 0) thumb(p, b, ao.glove ?? l.skin)
+}
+
+/** Lo que viste el torso. `slip`: cuánto se han corrido hacia el lado lejano la botonadura y los bolsillos (de espaldas, 1,7). */
+function torso(p: Painter, id: SpecialistId, t: GearTiers, kit: Kit | null, b: Bones, l: Look, sway: number, wide: number, slip: number): void {
+  const slid = (f: Paint): Paint => (slip === 0 ? f : (u, d, light, x, y) => f(u - slip, d, light, x, y))
+  if (sealed(kit)) {
+    trunk(p, b, slid(suitPaint(id, kit as Kit, t)), kit === 'frost_plateau' ? { wide: 1.2, long: 3, flare: 0.6 } : { wide })
+    return
+  }
+  trunk(p, b, slid(id === 'engineer' ? overallPaint(l, t) : id === 'ranger' ? uniformPaint(l, t) : id === 'vet' ? scrubs(l) : vestPaint(l, t)), { wide })
+  if (id === 'vet') fieldCoat(p, b, l, t, sway, slip)
+}
+
+/** De espaldas: la ropa por detrás, la nuca con su pelo y su sombrero, y lo que lleve a la espalda. */
+function backView(p: Painter, id: SpecialistId, t: GearTiers, kit: Kit | null, b: Bones, l: Look, sway: number, seated: boolean, beat: number): void {
+  const dive = kit === 'dive'
+  torso(p, id, t, kit, b, l, sway, 0.6, 1.7)
+  const x = Math.round(b.chest[0])
+  const y = Math.round(b.chest[1])
+  if (!sealed(kit)) {
+    if (id === 'engineer') {
+      // Tirantes cruzados del mono.
+      for (let i = 0; i < 10; i++) for (const s of [-1, 1] as const) p.rect(x + s * (5 - i * 0.7) - 1, y + i, 2, 1, tone(l.vest, 0.3 - i * 0.03))
+      p.rect(x - 1, y + 7, 3, 2, tone(tierRamp(t.outfit), 0.6))
+    } else if (t.outfit >= 1 || id === 'vet') {
+      // Canesú y costura de la espalda.
+      p.rect(x - 6, y + 3, 13, 1, tone(l.vest, -0.35))
+      p.rect(x, y + 4, 1, id === 'vet' ? 18 : 9, tone(l.vest, -0.2))
+    }
+  }
+  if (kit) kitAway(p, kit, b, sway)
+  if (!seated || dive) {
+    const q = new Painter(p.w, p.h)
+    if (dive) airTanks(q, b, COAT[id])
+    else back(q, id, t, b, l, kit === 'frost_plateau' ? COAT[id] : l.vest, beat)
+    slide(p, q, 9)
+  }
+  const hat = !t.hideHat && !noHat(kit)
+  const covered = hat && (id === 'tracker' || id === 'photographer' || id === 'paleontologist' || id === 'ranger')
+  nape(p, b, l.skin)
+  if (kit !== 'frost_plateau') hairAway(p, id, b, l.hair, covered || dive, dive ? 0 : sway)
+  if (hat) headwearAway(p, id, b, t.outfit, sway)
+  if (kit) kitHeadAway(p, kit, id, b, t.outfit, sway)
 }
 
 const TINT = new Map<Ramp, Ramp>()
@@ -280,8 +327,9 @@ function scrubs(l: Look): Paint {
 }
 
 /** Bata de campo por la rodilla, abierta, con bolsillos y fonendoscopio. */
-function fieldCoat(p: Painter, b: Bones, l: Look, t: GearTiers, sway: number): void {
-  trunk(p, b, (u, d, light, x, y) => {
+function fieldCoat(p: Painter, b: Bones, l: Look, t: GearTiers, sway: number, slip = 0): void {
+  trunk(p, b, (v, d, light, x, y) => {
+    const u = v - slip
     const open = d < 9 ? 0.3 - Math.max(0, d - 2) * 0.012 : 0.2 + (d - 9) * 0.02
     const off = u - 0.34
     if (Math.abs(off) < open) return null
@@ -291,6 +339,7 @@ function fieldCoat(p: Painter, b: Bones, l: Look, t: GearTiers, sway: number): v
     if (u > -0.6 && u < -0.1 && d >= 5 && d < 9) return d < 6 ? tone(l.shirt, 0.2) : tone(l.vest, light - 0.16)
     return tone(l.vest, light + (p.noise(x, y * 0.4, 3, 8) - 0.5) * 0.3)
   }, { long: 10, flare: 2.4, swing: sway * 1.4, wide: 0.5 })
+  if (slip > 0) return
   const x = Math.round(b.chest[0])
   const y = Math.round(b.chest[1])
   for (const [dx, dy] of [[-1, 0], [-1, 1], [0, 2], [0, 3], [1, 4], [1, 5], [2, 6], [5, 0], [5, 1], [5, 2], [4, 3], [4, 4], [3, 5], [3, 6], [2, 7], [2, 8]] as const) p.put(x + dx, y + dy, tone(BLACK, 0.35))

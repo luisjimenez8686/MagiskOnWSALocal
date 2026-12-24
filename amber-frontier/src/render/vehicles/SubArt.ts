@@ -26,14 +26,51 @@ export const bubble = (x: number, y: number): number => Math.hypot(x - BX, y - C
 /** Media altura del casco en cada columna. */
 export const hullHalf = (x: number): number => (x < 14 || x > 116 ? -1 : 23 * Math.pow(Math.min(1, (x - 13) / 56), 0.62) * (x > 96 ? 1 - Math.pow((x - 96) / 60, 2) : 1))
 
+/** Plaza de quien pilota: eje de la persona y borde superior de su dibujo. */
+export const SUB_HELM = { x: 122, top: CY + 13 - DRIVER_HIP.y } as const
+
 export function subArt(f: number, level: number, l: Livery): HTMLCanvasElement {
   const p = new Painter(SUB_W, SUB_H)
-  // Interior de la burbuja: mamparo, asiento, consola y piloto.
+  bulkhead(p)
+  fittings(p, f)
+  dome(p, 102)
+  hull(p, level, l)
+  return p.canvas()
+}
+
+/** Las capas del submarino por separado, para dar la vuelta: casco sin burbuja, fondo de la cabina, lo que lleva dentro y el vidrio. */
+export function subShell(level: number, l: Livery): HTMLCanvasElement {
+  const p = new Painter(SUB_W, SUB_H)
+  hull(p, level, l)
+  return p.canvas()
+}
+export function subCabin(): HTMLCanvasElement {
+  const p = new Painter(SUB_W, SUB_H)
+  bulkhead(p)
+  return p.canvas()
+}
+export function subRoom(): HTMLCanvasElement {
+  const p = new Painter(SUB_W, SUB_H)
+  fittings(p, null)
+  return p.canvas()
+}
+export function subGlass(): HTMLCanvasElement {
+  const p = new Painter(SUB_W, SUB_H)
+  dome(p, 0)
+  return p.canvas()
+}
+
+/** Interior de la burbuja: mamparo y suelo. */
+function bulkhead(p: Painter): void {
   p.area(BX - BR, CY - BR, BX + BR + 1, CY + BR + 1, (x, y) => (bubble(x, y) > 0.98 ? null : tone(TEAL, -0.45 - (y - CY) * 0.012 + (bayer(x, y) - 0.5) * 0.1)))
   p.area(BX - BR, CY + 11, BX + BR, CY + BR, (x, y) => (bubble(x, y) > 0.98 ? null : tone(DARK_STEEL, 0.1 - (y - CY - 11) * 0.06)))
+}
+
+/** Luces, asiento, consola y quien pilota (`f`: gesto; null = sin nadie). */
+function fittings(p: Painter, f: number | null): void {
   for (let y = CY - 22; y < CY + 12; y += 5) p.rect(105, y, 3, 2, tone(y % 2 ? AMBER : GLASS, 0.5))
   seat(p, 110, CY + 14, HIDE)
-  p.paste(driverArt('sub', f), 122 - DRIVER_HIP.x, CY + 13 - DRIVER_HIP.y)
+  if (f !== null) p.paste(driverArt('sub', f), SUB_HELM.x - DRIVER_HIP.x, SUB_HELM.top)
   p.clear((x, y) => bubble(x, y) > 1)
   p.begin()
   p.area(136, CY + 1, 151, CY + 18, (x, y) => (x < 139 + (y - CY) * -0.15 || bubble(x, y) > 0.94 ? null : tone(DARK_STEEL, 0.4 - (y - CY) * 0.03)))
@@ -42,9 +79,11 @@ export function subArt(f: number, level: number, l: Livery): HTMLCanvasElement {
   p.rect(142, CY + 5, 4, 1, rgb('#ffffff'))
   for (const [x, r] of [[141, RED], [144, AMBER], [147, LIT]] as const) p.rect(x, CY + 10, 2, 1, tone(r, 0.8))
   p.line(135, CY + 13, 134, CY + 4, 1, tone(STEEL, 0.6))
-  // Vidrio: velo, brillos en arco y canto claro.
-  p.area(BX - BR, CY - BR, BX + BR + 1, CY + BR + 1, () => null)
-  for (let y = CY - BR - 1; y <= CY + BR + 1; y++) for (let x = 102; x <= BX + BR + 1; x++) {
+}
+
+/** Vidrio desde la columna `from` (el casco tapa el resto): velo, brillos en arco y canto claro. */
+function dome(p: Painter, from: number): void {
+  for (let y = CY - BR - 1; y <= CY + BR + 1; y++) for (let x = Math.max(from, BX - BR - 1); x <= BX + BR + 1; x++) {
     const d = bubble(x, y)
     if (d > 1.02) continue
     const a = Math.atan2(y - CY, x - BX)
@@ -52,8 +91,11 @@ export function subArt(f: number, level: number, l: Livery): HTMLCanvasElement {
     p.put(x, y, rgb('#e8fbff'), d > 0.95 ? 0.75 : s ? 0.7 : 0.06 + d * d * 0.12)
   }
   p.begin()
-  for (let y = CY - BR - 1; y <= CY + BR + 1; y++) for (let x = 102; x <= BX + BR + 1; x++) if (bubble(x, y) <= 1.02 && bubble(x, y) > 0.985) p.put(x, y, tone(STEEL, 0.75))
+  for (let y = CY - BR - 1; y <= CY + BR + 1; y++) for (let x = Math.max(from, BX - BR - 1); x <= BX + BR + 1; x++) if (bubble(x, y) <= 1.02 && bubble(x, y) > 0.985) p.put(x, y, tone(STEEL, 0.75))
   p.end({ ink: 0.6, shadow: 0 })
+}
+
+function hull(p: Painter, level: number, l: Livery): void {
   // Lastres, patines y cesta con muestras.
   for (const x of [46, 98]) bar(p, x, CY + 20, x, CY + 38, 3, STEEL)
   p.begin()
@@ -150,7 +192,6 @@ export function subArt(f: number, level: number, l: Livery): HTMLCanvasElement {
     p.end({ ink: 0.55, shadow: 0 })
     p.rect(152, CY + 34, 11, 1, rgb('#3ce0f0'))
   }
-  return p.canvas()
 }
 
 function lampHead(p: Painter, x: number, y: number): void {

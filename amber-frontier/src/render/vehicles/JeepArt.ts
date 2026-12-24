@@ -36,16 +36,41 @@ function top(x: number): number {
   return x < 113 ? DOOR - 3 : DOOR - 2 + (x - 113) * 0.055 + Math.max(0, x - 150) * 0.9
 }
 
+/** Plaza de quien conduce: eje de la persona y borde superior de su dibujo. */
+export const JEEP_HELM = { x: 81, top: DOOR + 8 - DRIVER_HIP.y } as const
+
 /** Detrás: costado lejano, asientos, carga, salpicadero y la persona que conduce (`f`: gesto; negativo = aparcado y vacío). */
 export function jeepBack(f: number, level: number, l: Livery): HTMLCanvasElement {
   const p = new Painter(JEEP_W, JEEP_H)
+  farSide(p, l)
+  cabin(p, level, f)
+  return p.canvas()
+}
+
+/** Costado lejano, por dentro, y lo que va suelto en la cabina (sin volante: lo lleva quien conduce). Para dar la vuelta. */
+export function jeepFar(l: Livery): HTMLCanvasElement {
+  const p = new Painter(JEEP_W, JEEP_H)
+  farSide(p, l)
+  return p.canvas()
+}
+export function jeepRoom(level: number): HTMLCanvasElement {
+  const p = new Painter(JEEP_W, JEEP_H)
+  cabin(p, level, null)
+  return p.canvas()
+}
+
+function farSide(p: Painter, l: Livery): void {
   p.area(14, DOOR - 5, 110, DOOR + 6, (_x, y) => tone(HIDE, -0.75 + (y - DOOR + 5) * 0.03))
   p.begin()
   p.rect(13, DOOR - 7, 97, 3, tone(l.body, -0.15))
   p.end({ ink: 0.55, shadow: 0 })
   for (const x of [22, 62]) post(p, x, 11, DOOR - 5, 2, DARK_STEEL)
+}
+
+/** `f`: gesto de quien conduce; negativo = vacío; null = sin nadie y sin volante. */
+function cabin(p: Painter, level: number, f: number | null): void {
   // Fila trasera: nevera de muestras, trípode de topografía y red enrollada.
-  seat(p, 24, DOOR + 1)
+  seat(p, 24, DOOR + 1, HIDE, true)
   crate(p, 46, DOOR + 1, 16, 12, CREAM, 3)
   p.rect(39, DOOR - 9, 14, 2, tone(RED, 0.5))
   bar(p, 57, DOOR + 1, 53, 15, 1.8, PINE)
@@ -59,16 +84,16 @@ export function jeepBack(f: number, level: number, l: Livery): HTMLCanvasElement
   }
   // Conductor en su asiento, volante y salpicadero.
   seat(p, 68, DOOR + 1)
-  if (f >= 0) p.paste(driverArt('jeep', f), 81 - DRIVER_HIP.x, DOOR + 8 - DRIVER_HIP.y)
+  if (f !== null && f >= 0) p.paste(driverArt('jeep', f), JEEP_HELM.x - DRIVER_HIP.x, JEEP_HELM.top)
   p.begin()
   p.area(98, DOOR - 9, 111, DOOR + 4, (x, y) => (x < 100 + (y - DOOR) * -0.3 ? null : tone(DARK_STEEL, 0.3 - (y - DOOR + 9) * 0.06)))
   p.end({ ink: 0.55, shadow: 0 })
   for (const [x, y, r] of [[103, DOOR - 6, LIT], [106, DOOR - 6, GLASS], [104, DOOR - 3, RED]] as const) p.rect(x, y, 2, 2, tone(r, 0.8))
+  if (f === null) return
   p.line(98, DOOR - 5, 93, DOOR - 9, 1, tone(DARK_STEEL, 0.2))
   p.begin()
   p.area(87, DOOR - 17, 97, DOOR - 2, (x, y) => (Math.abs(Math.hypot((x - 91.5 - (y - DOOR + 9) * -0.18) / 2.4, (y - DOOR + 9.5) / 6.4) - 0.84) < 0.3 ? tone(DARK_STEEL, 0.3) : null))
   p.end({ ink: 0.5, shadow: 0 })
-  return p.canvas()
 }
 
 /** Delante: chapa, parabrisas, techo, baca y mejoras. */

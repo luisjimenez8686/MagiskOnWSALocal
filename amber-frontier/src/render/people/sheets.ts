@@ -28,6 +28,15 @@ function cell(id: SpecialistId, tiers: GearTiers, kit: Kit | null, move: Move, i
   return p
 }
 
+/** Quien viaja sentado, en un ángulo de la vuelta del vehículo: 0 de lado, 1 de cara, −1 de espaldas. */
+export function seatedFigure(id: SpecialistId, tiers: GearTiers, kit: Kit | null, turn: number): HTMLCanvasElement {
+  const p = new Painter(CELL_W, CELL_H)
+  const k = Math.abs(turn)
+  const rest = poseOf(id, 'ride', 0)
+  drawSpecialist(p, id, tiers, kit, { ...rest, handN: [7 - k * 5, 14], handF: [8 - k * 10, 13.6], turn }, 'ride')
+  return p.canvas()
+}
+
 /** Retrato de busto de 40×40 para la Tableta y las tarjetas. */
 export function specialistPortrait(id: SpecialistId, tiers: GearTiers): HTMLCanvasElement {
   const c = createCanvas(40, 40)

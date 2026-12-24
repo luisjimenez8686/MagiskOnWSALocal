@@ -3,7 +3,7 @@ import { AMBER, STEEL, WHITE } from '../art/build'
 import { ramp, rgb, tone, type Painter, type Ramp } from '../art/Painter'
 import { inSkull, shine, tube, type Bones } from './Figure'
 import { BLACK, tierRamp } from './gear'
-import { goggles, headlamp } from './headwear'
+import { divingDome, goggles, headlamp, strapAway } from './headwear'
 import { isOuterBiome, type BiomeId, type OuterBiomeId } from '../../game/world/biomes'
 
 /**
@@ -65,6 +65,100 @@ function cape(p: Painter, b: Bones, r: Ramp, len: number, sway: number, pack: nu
     }
   }
   p.end({ ink: 0.62, shadow: 0.2 })
+}
+
+/** La capa vista por detrás: cae desde los hombros y se abre abajo. */
+function capeAway(p: Painter, b: Bones, r: Ramp, len: number, sway: number, hem?: Ramp): void {
+  const [cx, cy] = b.chest
+  p.begin()
+  for (let j = 0; j < len; j++) {
+    const k = j / len
+    const w = Math.min(8.6, 3.6 + j * 2.4) + k * 3.4
+    const mid = cx - Math.max(0, k - 0.4) * sway
+    for (let x = Math.floor(mid - w); x <= mid + w; x++) {
+      const u = (x - mid) / w
+      p.put(x, cy - 2 + j, tone(hem && j > len - 3 ? hem : r, 0.18 - u * 0.4 + Math.sin(u * 8 + k * 1.6) * 0.26 - k * 0.15))
+    }
+  }
+  p.end({ ink: 0.62, shadow: 0.2 })
+}
+
+/** Lo que se ve de la ropa del bioma por la espalda. */
+export function kitAway(p: Painter, kit: Kit, b: Bones, sway: number): void {
+  const x = Math.round(b.chest[0])
+  const y = Math.round(b.chest[1])
+  switch (kit) {
+    case 'ochre_dunes': return capeAway(p, b, SAND_CAPE, 31, sway, SCARF)
+    case 'primordial_canopy': return capeAway(p, b, RAIN, 29, sway)
+    case 'mirror_salt': return capeAway(p, b, GAITER, 28, sway, SKYBAND)
+    case 'ash_peaks':
+      tube(p, [[x - 5.4, y - 0.4, 2.6], [x + 5.4, y - 0.4, 2.6]], SILVER, { l: 0.05 })
+      p.rect(x - 7, y + 9, 15, 2, tone(AMBER, 0.6))
+      p.rect(x - 7, y + 10, 15, 1, tone(AMBER, 0.95))
+      return
+    case 'permian_basin':
+      tube(p, [[x - 5.4, y, 2.2], [x + 5.4, y, 2.2]], FILTER, { l: 0.05 })
+      return
+    default:
+      return
+  }
+}
+
+/** Lo que cubre la cabeza por detrás. */
+export function kitHeadAway(p: Painter, kit: Kit, id: SpecialistId, b: Bones, tier: number, sway: number): void {
+  const [x, y] = at(b)
+  /** Tela que rodea el cuello y la nuca, anudada. */
+  const wrap = (r: Ramp, from: number, stripe?: Ramp): void => {
+    p.begin()
+    for (let dy = from; dy <= 10; dy++) for (let dx = -8; dx <= 8; dx++) if (inSkull(-Math.abs(dx) * 0.9, Math.min(6.6, dy * 0.75), 0.6)) p.put(x + dx, y + dy, tone(stripe && dy === from + 3 ? stripe : r, shine(dx / 9, (dy - 5) / 9) + ((dy * 2 + dx) % 5 === 0 ? -0.25 : 0.08)))
+    p.end({ ink: 0.58, shadow: 0.2 })
+  }
+  switch (kit) {
+    case 'tar_marsh':
+      p.rect(x - 7, y + 3, 15, 1, tone(BLACK, 0.4))
+      strapAway(p, b, id === 'paleontologist' || id === 'ranger' ? -9 : -6, BLACK, 1.6)
+      return
+    case 'frost_plateau':
+      // Pelo que asoma por el borde, capucha de tres paños cosidos y su cordón en la nuca.
+      p.begin()
+      for (let dy = -13; dy <= 9; dy++) for (let dx = -13; dx <= 13; dx++) if (inSkull(-Math.abs(dx), dy * 0.94, 4.4 + ((dx * 5 + dy * 3) % 4 === 0 ? 0.8 : 0))) p.put(x + dx, y + dy, tone(FUR, shine(dx / 13, dy / 14) + ((dx + dy * 2) % 3 === 0 ? -0.3 : 0.15)))
+      p.end({ ink: 0.55, shadow: 0.2 })
+      p.begin()
+      for (let dy = -11; dy <= 11; dy++) for (let dx = -10; dx <= 10; dx++) {
+        if (!inSkull(-Math.abs(dx), dy * 0.92, 2.2)) continue
+        const seam = Math.abs(Math.abs(dx) - 3.4 - dy * 0.05) < 0.5
+        const fold = dy > 3 && (dy + Math.round(Math.abs(dx) * 0.4)) % 3 === 0
+        p.put(x + dx, y + dy, tone(COAT[id], shine(dx / 10, dy / 12) * 0.85 + (seam ? -0.42 : 0) + (fold ? -0.28 : 0.04)))
+      }
+      p.end({ ink: 0.62, shadow: 0.24 })
+      p.rect(x - 4, y + 7, 9, 1, tone(BLACK, 0.4))
+      p.rect(x - 1, y + 6, 3, 3, tone(AMBER, 0.5))
+      return
+    case 'ash_peaks':
+      strapAway(p, b, 0, BLACK)
+      return
+    case 'ochre_dunes':
+      wrap(SCARF, 2)
+      for (const s of [-1, 1] as const) tube(p, [[x + s, y + 5, 2.2], [x + s * 4 - sway * 0.4, y + 10, 2], [x + s * 4.6 - sway, y + 15, 0.8]], SCARF, { fold: 1, l: s < 0 ? 0.1 : -0.15 })
+      strapAway(p, b, 0, BLACK)
+      return
+    case 'magnolia_vale':
+      kitHead(p, kit, id, b, tier, sway, 1)
+      return
+    case 'permian_basin':
+      strapAway(p, b, 0, BLACK)
+      strapAway(p, b, 5, BLACK, 0.8)
+      return
+    case 'mirror_salt':
+      wrap(GAITER, 3, SKYBAND)
+      strapAway(p, b, 0, SKYBAND)
+      return
+    case 'dive':
+      divingDome(p, b, COAT[id])
+      return
+    default:
+      return
+  }
 }
 
 /** Lo que va por detrás del cuerpo. */

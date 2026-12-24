@@ -2,18 +2,19 @@ import { FIELD_PROPS, GROUND_Y, VEHICLE_GAP } from '../game/config'
 import type { DroneMode } from '../game/crew/FieldCrew'
 import type { PaintId } from '../game/progression/Livery'
 import { crestRev } from './Crest'
+import { driverArt, DRIVER_HIP } from './people/drivers'
 import type { SceneLight } from './SceneLight'
 import { fill, otri } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
-import { JEEP_AUX, JEEP_AXLES, JEEP_AXLE_Y, JEEP_LAMP, JEEP_RADAR, JEEP_WHEEL_R, jeepBack, jeepFront } from './vehicles/JeepArt'
-import { jeepFace, jeepHalf, jeepTail } from './vehicles/JeepEnds'
+import { JEEP_AUX, JEEP_AXLES, JEEP_AXLE_Y, JEEP_LAMP, JEEP_DOOR, JEEP_HELM, JEEP_RADAR, JEEP_WHEEL_R, jeepBack, jeepFar, jeepFront, jeepRoom } from './vehicles/JeepArt'
+import { jeepFace, jeepHalf, jeepShield, jeepShieldAt, jeepSpan, jeepTail } from './vehicles/JeepEnds'
 import { beamArt, BEAM_Y, haloArt, HALO, rollFrame, wheel } from './vehicles/kit'
 import { type Livery, liveryOf } from './vehicles/livery'
 import { coneArt, droneArt, turretArt } from './vehicles/SmallArt'
-import { PROP, SUB_LAMP, SUB_PROBE, subArt, subProp, subShroud } from './vehicles/SubArt'
-import { subFace, SUB_GLOBE, subSection, subTail } from './vehicles/SubEnds'
-import { TurnArt, TURN_STEPS } from './vehicles/turn'
+import { PROP, SUB_HELM, SUB_LAMP, SUB_PROBE, subArt, subCabin, subGlass, subProp, subRoom, subShell, subShroud } from './vehicles/SubArt'
+import { subFace, SUB_GLOBE, subSection, subSpan, subTail } from './vehicles/SubEnds'
+import { type Seat, TurnArt, TURN_STEPS } from './vehicles/turn'
 import { TRUCK_AXLES, TRUCK_AXLE_Y, TRUCK_H, TRUCK_W, TRUCK_WHEEL_R, truckArt } from './vehicles/TruckArt'
 
 /**
@@ -36,6 +37,19 @@ const DRONE_Y = GROUND_Y - 85
 const PAIR = [-1, 1] as const
 const CENTRE = [0] as const
 const CONE_H = GROUND_Y - 2 - (DRONE_Y + DRONE_H - 2)
+
+/** Plazas de atrás: columna de la lámina de lado y hacia qué costado (px desde el centro; negativo, el lejano yendo al este). */
+export const RIDERS = [{ x: 30, t: -15 }, { x: 42, t: 0 }, { x: 54, t: 15 }] as const
+/** Quien conduce va a la izquierda. */
+const HELM_SIDE = -11
+/** De la celda de una persona a la lámina del todoterreno: eje, borde superior y hasta dónde asoma por encima de la puerta. */
+export const RIDER = { axis: 48, top: JEEP_DOOR - 49, cut: JEEP_DOOR + 8 } as const
+
+/** Quienes viajan detrás: cuántos son y su dibujo, sentados, en cada ángulo (1 de cara, −1 de espaldas). */
+export interface Passengers {
+  count(): number
+  art(i: number, turn: number): HTMLCanvasElement
+}
 
 /** Gesto de quien conduce: 1 pestañea, 2 habla por radio de vez en cuando. */
 function driverBeat(time: number): number {
@@ -115,15 +129,16 @@ export class FieldVehicles {
 
   /**
    * El vehículo dando la vuelta. `yaw`: 0 mira al este, 1 al oeste; `rear`: gira de espaldas a quien mira. `cx`: centro
-   * en pantalla; `riders` pinta a quienes van detrás sobre la lámina de lado.
+   * en pantalla; `riders`, quienes van detrás: los mismos, con lo que llevan puesto, en todos los ángulos.
    */
-  drawTurning(ctx: CanvasRenderingContext2D, cx: number, drop: number, yaw: number, rear: boolean, time: number, sub: boolean, level: number, lit: boolean, riders: (g: CanvasRenderingContext2D) => void): void {
+  drawTurning(ctx: CanvasRenderingContext2D, cx: number, drop: number, yaw: number, rear: boolean, time: number, sub: boolean, level: number, lit: boolean, riders: Passengers): void {
     const set = this.turnOf(sub, level, lit, riders)
     const west = yaw > 0.5
     const k = Math.max(1, Math.min(TURN_STEPS, Math.round((west ? 1 - yaw : yaw) * 2 * TURN_STEPS)))
-    const img = this.light.of(set.frame(k, rear))
+    const img = this.light.of(set.frame(k, rear, west))
     const top = (sub ? GROUND_Y - SUB_H - 5 + Math.round(Math.sin(time * 1.6) * 2) : GROUND_Y - JEEP_H + 2) + drop
     const x = Math.round(cx)
+    if (lit) this.sweep(ctx, x, top, yaw, sub, level)
     ctx.save()
     ctx.translate(x, top)
     if (west) ctx.scale(-1, 1)
@@ -139,8 +154,25 @@ export class FieldVehicles {
     ctx.globalAlpha = 1
   }
 
+  /** Los haces de los faros giran con el vehículo: se acortan al venir de cara o alejarse y se abren hacia el otro lado. */
+  private sweep(ctx: CanvasRenderingContext2D, x: number, top: number, yaw: number, sub: boolean, level: number): void {
+    const c = Math.cos(yaw * Math.PI)
+    if (Math.abs(c) < 0.04) return
+    const img = sub ? (this.subBeam ??= beamArt(SUB_LIGHT)) : (this.beam ??= beamArt(LAMP_COLOR))
+    ctx.save()
+    ctx.globalAlpha = Math.abs(c)
+    ctx.translate(x, top)
+    ctx.scale(c, 1)
+    if (sub) ctx.drawImage(img, SUB_LAMP.x - SUB_W / 2, SUB_LAMP.y - BEAM_Y)
+    else {
+      ctx.drawImage(img, JEEP_LAMP.x - JEEP_W / 2, JEEP_LAMP.y - BEAM_Y)
+      if (level >= 1) ctx.drawImage(img, JEEP_AUX.x + 2 - JEEP_W / 2, JEEP_AUX.y - BEAM_Y - 2)
+    }
+    ctx.restore()
+  }
+
   /** Adelanta un ángulo de la vuelta que viene, para que no haya que hornearlos de golpe. */
-  warmTurn(sub: boolean, level: number, lit: boolean, riders: (g: CanvasRenderingContext2D) => void): void {
+  warmTurn(sub: boolean, level: number, lit: boolean, riders: Passengers): void {
     this.turnOf(sub, level, lit, riders).warm()
   }
 
@@ -149,28 +181,42 @@ export class FieldVehicles {
     this.turning = null
   }
 
-  private turnOf(sub: boolean, level: number, lit: boolean, riders: (g: CanvasRenderingContext2D) => void): TurnArt {
+  private turnOf(sub: boolean, level: number, lit: boolean, riders: Passengers): TurnArt {
     const now = this.turning
     if (now && now.sub === sub && now.level === level && now.lit === lit && now.paint === this.paint && now.rev === this.rev) return now.art
     const c = createCanvas(sub ? SUB_W : JEEP_W, sub ? SUB_H : JEEP_H)
     const g = ctx2d(c)
-    // Lámina de lado, completa y sin la luz del momento: esa se aplica después a cada ángulo.
-    this.light.plain(() => {
-      if (sub) {
-        g.translate(SUB_W - 2, -(GROUND_Y - SUB_H - 5))
-        this.drawSub(g, VEHICLE_GAP, 0, false, level, false)
-      } else {
-        g.translate(JEEP_W, -(GROUND_Y - JEEP_H + 2))
-        this.drawJeepBack(g, VEHICLE_GAP, 1, 0, false, level)
-        riders(g)
-        this.drawJeepFront(g, VEHICLE_GAP, 0.4, 0, false, level, lit)
-      }
-    })
     const px = (i: HTMLCanvasElement): ImageData => ctx2d(i).getImageData(0, 0, i.width, i.height)
     const l = this.livery
-    const art = sub
-      ? new TurnArt({ side: px(c), front: px(subFace(level, lit, l)), rear: px(subTail(level, l)), half: subSection, globe: SUB_GLOBE })
-      : new TurnArt({ side: px(c), front: px(jeepFace(level, lit, l)), rear: px(jeepTail(level, lit, l)), half: jeepHalf })
+    let art: TurnArt
+    // Láminas vacías y sin la luz del momento: esa se aplica después a cada ángulo.
+    if (sub) {
+      g.drawImage(subProp(0), PROP.x - 4, PROP.y - PROP.h / 2)
+      g.drawImage(subShroud(), PROP.x - 6, PROP.y - PROP.h / 2 - 2)
+      g.drawImage(subShell(level, l), 0, 0)
+      art = new TurnArt(
+        { side: px(c), front: px(subFace(level, lit, l)), rear: px(subTail(level, l)), half: subSection, room: { side: px(subRoom()), span: subSpan }, globe: { ...SUB_GLOBE, back: px(subCabin()), glass: px(subGlass()) } },
+        [{ x: SUB_HELM.x, t: 0, top: SUB_HELM.top, axis: DRIVER_HIP.x, cut: SUB_H, art: (turn) => driverArt('sub', 0, turn) }],
+      )
+    } else {
+      this.light.plain(() => {
+        g.translate(JEEP_W, -(GROUND_Y - JEEP_H + 2))
+        this.drawJeepFront(g, VEHICLE_GAP, 0.4, 0, false, level, lit)
+      })
+      const side = px(c)
+      // El vidrio inclinado va aparte: aquí solo cuenta la chapa y el marco.
+      for (let y = 11; y < JEEP_DOOR; y++) for (let x = 99; x < 118; x++) if ((side.data[(y * JEEP_W + x) * 4 + 3] ?? 0) < 250) side.data[(y * JEEP_W + x) * 4 + 3] = 0
+      const n = Math.min(RIDERS.length, riders.count())
+      const seats: Seat[] = [{ x: JEEP_HELM.x, t: HELM_SIDE, top: JEEP_HELM.top, axis: DRIVER_HIP.x, cut: RIDER.cut, art: (turn) => driverArt('jeep', 0, turn) }]
+      for (let i = 0; i < n; i++) {
+        const s = RIDERS[i] ?? RIDERS[0]
+        seats.push({ ...s, top: RIDER.top, axis: RIDER.axis, cut: RIDER.cut, lift: [n - 1 - i, i], art: (turn) => riders.art(i, turn) })
+      }
+      art = new TurnArt(
+        { side, front: px(jeepFace(level, lit, l)), rear: px(jeepTail(level, lit, l)), half: jeepHalf, far: px(jeepFar(l)), room: { side: px(jeepRoom(level)), span: jeepSpan }, shield: { art: px(jeepShield()), at: jeepShieldAt } },
+        seats,
+      )
+    }
     this.turning = { sub, level, lit, paint: this.paint, rev: this.rev, art }
     return art
   }

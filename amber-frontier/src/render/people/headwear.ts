@@ -41,6 +41,36 @@ export function hairBack(p: Painter, id: SpecialistId, b: Bones, r: Ramp, sway: 
   }
 }
 
+/** El pelo visto por detrás: cubre la nuca y lleva lo suyo (trenzas, coleta, melena, moño o rizos). */
+export function hairAway(p: Painter, id: SpecialistId, b: Bones, r: Ramp, covered: boolean, sway: number): void {
+  const [x, y] = at(b)
+  const low = id === 'ranger' ? 4 : id === 'photographer' ? 9 : 5
+  hairCap(p, b, r, () => low, { grow: covered ? 0.5 : 1.2, seed: 6 })
+  switch (id) {
+    case 'tracker':
+      for (const s of [-1, 1] as const) tube(p, [[x + s * 4, y + 3, 2.2], [x + s * 4.8 - sway * 0.4, y + 9, 2], [x + s * 4.4 - sway, y + 14, 1.2]], (d) => (d > 9 ? AMBER : r), { l: s < 0 ? 0.1 : -0.15, fold: 1.1 })
+      return
+    case 'vet':
+      tube(p, [[x, y - 5, 2.4], [x + 0.4, y - 2, 3.8], [x + 0.2 - sway * 0.5, y + 5, 3.4], [x - sway, y + 12, 1.1]], (d) => (d < 2 ? AMBER : r), { fold: 1.1, l: 0.12 })
+      return
+    case 'photographer':
+      tube(p, [[x - 5, y + 4, 3], [x - 1, y + 7, 3], [x + 5, y + 4, 3]], r, { fold: 1.2 })
+      return
+    case 'engineer':
+      if (covered) return
+      tube(p, [[x - 0.6, y - 5.6, 4.6], [x + 0.6, y - 4.8, 4.6]], r, { fold: 1.3, seed: 4 })
+      p.begin()
+      p.line(x - 8, y - 9, x + 7, y - 2, 1, tone(PENCIL, 0.4))
+      p.end({ ink: 0.4, shadow: 0.2 })
+      return
+    case 'paleontologist':
+      for (const [k, [dx, dy]] of ([[-5, 3], [-2, 4], [1, 4], [4, 3], ...(covered ? [] : [[-6, -4], [-2, -8], [2, -8], [6, -4]])] as [number, number][]).entries()) tube(p, [[x + dx, y + dy, 2.3], [x + dx + 0.7, y + dy + 0.6, 2.1]], r, { l: 0.1, fold: 1.3, seed: 3 + k, end: { ink: 0.45, shadow: 0.12 } })
+      return
+    case 'ranger':
+      return
+  }
+}
+
 /** Línea del pelo de cada cual: fila hasta la que baja a la altura de `dx`. */
 const LINE: Readonly<Record<SpecialistId, (dx: number) => number>> = {
   tracker: (dx) => (dx < -3 ? 5 : dx < -1 ? 0 : dx < 5 ? -4 : -3),
@@ -108,6 +138,53 @@ export function headlamp(p: Painter, b: Bones, dy: number, tier: number, dx = 5)
   p.rect(x + dx + 2, y + dy - 1, 2, 3, tone(LIT, 0.8))
   p.end({ ink: 0.6, shadow: 0.2 })
   p.put(x + dx + 3, y + dy, rgb('#ffffff'))
+}
+
+/** Lo que rodea la cabeza por detrás: la cinta de unas gafas o de una linterna, con su hebilla. */
+export function strapAway(p: Painter, b: Bones, dy: number, band: Ramp, grow = 1.4): void {
+  const [x, y] = at(b)
+  for (let dx = -9; dx <= 9; dx++) for (const k of [0, 1]) if (inSkull(-Math.abs(dx), dy + k, grow)) p.put(x + dx, y + dy + k, tone(band, (k ? -0.3 : 0.3) - dx * 0.03))
+  p.rect(x - 1, y + dy, 3, 2, tone(STEEL, 0.4))
+}
+
+/** Sombreros, gorras y cintas vistos por detrás. */
+export function headwearAway(p: Painter, id: SpecialistId, b: Bones, tier: number, sway: number): void {
+  const [x, y] = at(b)
+  switch (id) {
+    case 'tracker':
+      if (tier < 2) {
+        // Pañuelo anudado en la nuca.
+        crown(p, b, BANDANA, () => -2, 1.4)
+        for (const s of [-1, 1] as const) tube(p, [[x + s, y - 2, 1.7], [x + s * 3 - sway * 0.4, y + 2, 1.6], [x + s * 3.6 - sway, y + 6, 0.7]], BANDANA, { fold: 0.7, l: s < 0 ? 0.1 : -0.15 })
+        p.rect(x - 1, y - 3, 3, 2, tone(BANDANA, 0.7))
+        return
+      }
+      crown(p, b, CAP, () => -3, 1.7, 1)
+      // Hueco del ajuste, con el pelo asomando.
+      p.rect(x - 2, y - 4, 5, 1, tone(CAP, -0.6))
+      p.rect(x - 2, y - 3, 5, 1, tone(DARK_LEATHER, 0.2))
+      if (tier >= 4) strapAway(p, b, -7, BLACK, 1.9)
+      return
+    case 'photographer': {
+      // La lleva del revés: por detrás se ve la visera.
+      crown(p, b, CAP_AMBER, () => -3, 1.7, 1)
+      p.begin()
+      for (let dx = -7; dx <= 7; dx++) for (let j = 0; j < 3; j++) p.put(x + dx, y - 4 + Math.round((1 - (dx / 7) * (dx / 7)) * 0.8) + j, tone(CAP_AMBER, j === 0 ? 0.6 : j === 1 ? 0.1 : -0.4))
+      p.end({ ink: 0.62, shadow: 0.4 })
+      if (tier >= 3) strapAway(p, b, -7, BLACK, 1.9)
+      return
+    }
+    case 'paleontologist':
+    case 'ranger':
+      headwear(p, id, b, tier, sway, 1)
+      return
+    case 'engineer':
+      strapAway(p, b, -5, LEATHER)
+      return
+    case 'vet':
+      if (tier >= 2) strapAway(p, b, -5, BLACK)
+      return
+  }
 }
 
 /** Visera de la gorra vista casi de cara: un arco sobre la frente. `k` = giro (0–1). */

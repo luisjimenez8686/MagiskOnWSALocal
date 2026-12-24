@@ -2,7 +2,7 @@ import { shownGear, type Cosmetic } from '../../game/progression/Wardrobe'
 import { SPECIALIST_IDS, type SpecialistId, type SpecialistState } from '../../game/SpecialistSystem'
 import type { Kit } from './kits'
 import type { Move } from './moves'
-import { moveStrip, type MoveStrip } from './sheets'
+import { moveStrip, seatedFigure, type MoveStrip } from './sheets'
 
 type Strips = Partial<Record<Move, MoveStrip>>
 
@@ -37,6 +37,12 @@ export class SpecialistSheets {
   /** Al empezar cada frame: vuelve a haber turno para hornear. */
   frame(): void {
     this.baked = false
+  }
+
+  /** Sentado en el vehículo mientras da la vuelta (`turn`: 1 de cara, −1 de espaldas), con lo que lleva puesto. Quien la pide la guarda. */
+  seated(id: SpecialistId, m: SpecialistState, c: Cosmetic, kit: Kit | null, turn: number): HTMLCanvasElement {
+    const g = shownGear(m.gear, c)
+    return seatedFigure(id, { gear: g.gear, outfit: g.outfit, gadget: g.gadget, palette: c.palette, hideHat: c.hideHat }, kit, turn)
   }
 
   /** Tira de `move`, o la última dibujada si aún no le ha tocado hornearse (mirar siempre `move` del resultado). */

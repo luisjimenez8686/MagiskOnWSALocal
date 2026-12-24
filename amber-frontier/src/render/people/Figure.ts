@@ -36,7 +36,7 @@ export interface Pose {
   readonly twist?: number
   /** Ángulo (rad) de la herramienta de mango largo que sujetan las dos manos. */
   readonly tool?: number
-  /** Al darse la vuelta: 0 = en tres cuartos, como siempre; 1 = de cara a quien mira. */
+  /** Al darse la vuelta: 0 = en tres cuartos, como siempre; 1 = de cara a quien mira; −1 = de espaldas. */
   readonly turn?: number
 }
 
@@ -84,10 +84,10 @@ const onward = (kn: Pt, a: Pt, b: Pt, k: number): Pt => (k > 0 ? [kn[0] + ((a[0]
 export function bones(o: Pose): Bones {
   const hip: Pt = [AXIS + o.hip[0], SOLE - 29.4 + o.hip[1]]
   const chest: Pt = [hip[0] + o.lean, hip[1] - 17 + o.sink]
-  const k = o.turn ?? 0
+  const k = Math.abs(o.turn ?? 0)
   const head: Pt = [chest[0] + 1 - k + o.lean * 0.35 + o.head[0], chest[1] - 9.6 + o.head[1]]
   const tw = o.twist ?? 0
-  // De cara, los hombros y las caderas se abren.
+  // De cara o de espaldas, los hombros y las caderas se abren.
   const shN: Pt = [chest[0] - 5 - k * 1.7 + tw, chest[1] + 2]
   const shF: Pt = [chest[0] + 5 + k * 1.7 - tw, chest[1] + 2]
   const haN = toward(shN, [shN[0] + o.handN[0], shN[1] + o.handN[1]], ARM + FOREARM - 0.2)
@@ -207,8 +207,8 @@ export function boot(p: Painter, an: Pt, kn: Pt, ang: number, r: Ramp, h: number
     tube(p, [[top[0], top[1], 3.3], [an[0], an[1] + 1, 2.9]], (s) => (trim && s > 0.4 && s < 1.7 ? trim : r), { l: l + 0.02, fold: 0.5, seed: 5 })
   }
   part(p, an[0], an[1] + 4, ang, 11, (along, b) => {
-    // De cara se ve la puntera, no el largo del pie.
-    const a = along / (1 - front * 0.42) + front * 1.7
+    // De cara se ve la puntera, no el largo del pie; de espaldas, el talón.
+    const a = along / (1 - Math.abs(front) * 0.42) + front * 1.7
     if (a < -3.6 || a > 7.2 || b >= 1 || b < -5) return null
     if (b >= -0.6) return tone(sole, a > 6 ? 0.2 : -0.2 + l)
     const top = a < 1.4 ? -5 : -4.4 + (a - 1.4) * 0.52
@@ -225,7 +225,7 @@ export interface LegO {
   readonly sole: Ramp
   readonly wide?: number
   readonly l?: number
-  /** 0–1: cuánto mira el pie a quien mira. */
+  /** Cuánto mira el pie a quien mira (1) o le da la espalda (−1). */
   readonly front?: number
 }
 
@@ -408,6 +408,20 @@ function beard(p: Painter, hx: number, hy: number, r: Ramp): void {
   p.rect(hx + 2, hy + 4, 5, 1, tone(r, 0.5))
 }
 
+/** La cabeza por detrás: cuello, cráneo y las dos orejas. El pelo y lo que lleve puesto van encima. */
+export function nape(p: Painter, b: Bones, skin: Ramp): void {
+  const [hx, hy] = [Math.round(b.head[0]), Math.round(b.head[1])]
+  tube(p, [[hx, hy + 5, 3], [b.chest[0], b.chest[1] + 1, 3.2]], skin, { l: -0.3, end: { ink: 0.5, shadow: 0 } })
+  p.begin()
+  for (let dy = -8; dy <= 7; dy++) for (let dx = -8; dx <= 8; dx++) if (inSkull(-Math.abs(dx), dy)) p.put(hx + dx, hy + dy, tone(skin, shine(dx / 8.2, (dy - 1) / 9) - (dy > 4 ? 0.25 : 0)))
+  p.end({ ink: 0.62, shadow: 0.3 })
+  for (const s of [-1, 1] as const) {
+    p.begin()
+    p.rect(hx + s * 7 - (s < 0 ? 0 : 1), hy, 2, 3, tone(skin, s < 0 ? 0.4 : 0))
+    p.end({ ink: 0.5, shadow: 0 })
+  }
+}
+
 /** Casquete de pelo: cubre el cráneo por encima de la línea `line(dx)` (fila respecto del centro). */
 export function hairCap(p: Painter, b: Bones, r: Ramp, line: (dx: number) => number, o: { grow?: number; seed?: number; end?: EndO } = {}): void {
   const [hx, hy] = [Math.round(b.head[0]), Math.round(b.head[1])]
@@ -444,7 +458,9 @@ export function revolve(p: Painter, q: Painter, cx: number, to: number, shift: n
     for (let x = Math.ceil(at - w); x <= at + w; x++) {
       const d = x - at
       const u = twin && d > 0 ? -d : d
-      const sx = Math.max(x0, Math.min(x1, Math.round(m + u + turn * Math.sqrt(Math.max(0, 1 - (u / w) * (u / w))))))
+      // El contorno se queda en el borde: lo que gira hacia dentro es el color de al lado, no la línea oscura repetida.
+      const rim = Math.abs(d) > w - 1.2 || x1 - x0 < 6 ? 0 : 2
+      const sx = Math.max(x0 + rim, Math.min(x1 - rim, Math.round(m + u + turn * Math.sqrt(Math.max(0, 1 - (u / w) * (u / w))))))
       const a = q.alpha(sx, y)
       const c = q.get(sx, y)
       if (!c || a < 0.05) continue

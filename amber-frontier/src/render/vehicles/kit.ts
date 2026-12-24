@@ -41,9 +41,11 @@ export function wheel(r: number, k: number, rim: Ramp = STEEL): HTMLCanvasElemen
 }
 
 /** Asiento de cuero con reposacabezas: `x` es la espalda y `base` la altura de la banqueta. */
-export function seat(p: Painter, x: number, base: number, r: Ramp = HIDE): void {
+/** `low`: banco sin reposacabezas, con el respaldo a media espalda. */
+export function seat(p: Painter, x: number, base: number, r: Ramp = HIDE, low = false): void {
   p.begin()
   p.area(x - 4, base - 27, x + 16, base + 5, (px, y) => {
+    if (low && y < base - 11) return null
     const u = px - x + (y - base) * 0.16
     if (y < base - 21) return u < 0 || u > 5 ? null : tone(r, 0.6 - u * 0.12)
     if (y < base - 20) return u > 1 && u < 4 ? tone(DARK_STEEL, 0.2) : null

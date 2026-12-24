@@ -19,7 +19,7 @@ import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { parkScene, WILD_SCENE } from './backgrounds/biomeKit'
 import { RECIPES } from './backgrounds/biomes'
 import { FieldArt } from './FieldArt'
-import { FieldVehicles, JEEP_REAR_WHEEL } from './FieldVehicles'
+import { FieldVehicles, JEEP_REAR_WHEEL, type Passengers, RIDER, RIDERS } from './FieldVehicles'
 import { GroundTraces } from './GroundTraces'
 import { ParkRenderer, type ParkExtras } from './ParkRenderer'
 import { SanctuaryRenderer } from './SanctuaryRenderer'
@@ -49,7 +49,6 @@ import { moveFrame } from './people/moves'
 import { drawStrip } from './people/sheets'
 import { DINO_STEPS } from './sprites/dinoTurn'
 import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from './turning'
-import { JEEP_DOOR } from './vehicles/JeepArt'
 import { SpecialistSheets } from './people/SpecialistSheets'
 import { CrewRenderer, crewLook, LAMP_Y, lampDrop } from './CrewRenderer'
 import { EmergencyRenderer } from './EmergencyRenderer'
@@ -133,7 +132,6 @@ const NAV_ROOM = 420
 /** Lo que asoma el equipo (vehículo incluido) por fuera de su encuadre: más lejos ya no se dibuja. */
 const TEAM_REACH = 300
 /** Asientos de atrás del todoterreno: x de cada quien desde su borde izquierdo, del fondo al más cercano. */
-const RIDERS = [30, 42, 54] as const
 
 /**
  * Dibuja el estado del juego. SOLO lee el mundo (nunca lo muta) y no asigna memoria por frame:
@@ -630,10 +628,10 @@ export class Renderer {
     const we = w.worldEvents.event
     const underwater = exp.biome === 'coral_lagoon'
     if (we.active && we.kind === 'convoy') this.vehicles.drawConvoy(ctx, w.vehicleX, (w.specialistX(0) + w.specialistX(order.length - 1)) / 2, w.time, exp.distance, exp.moving, underwater)
-    const nightBeams = w.dayNight.phase === 'night' && !underwater
+    const night = w.dayNight.phase === 'night'
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo; (L2·26) minisubmarino en la Laguna. Acompañan desde el principio.
-    this.drawVehicle(ctx, w, underwater, nightBeams)
+    this.drawVehicle(ctx, w, underwater, night)
     // (L4·12) Torreta Bio-Sónica delante del líder: solo en combate; se despliega y se pliega.
     const sq = exp.squad
     if (sq.turret > 0 && fighting) {
@@ -699,10 +697,10 @@ export class Renderer {
     if (leg.turning) {
       this.riding = w
       if (turned > 0 && turned < 1) {
-        this.vehicles.drawTurning(ctx, cx + leg.swing, drop, turned, leg.homing, w.time, underwater, w.crew.vehicle, lit, this.paintRiders)
+        this.vehicles.drawTurning(ctx, cx + leg.swing, drop, turned, leg.homing, w.time, underwater, w.crew.vehicle, lit, this.passengers)
         return
       }
-      if (leg.loaded) this.vehicles.warmTurn(underwater, w.crew.vehicle, lit, this.paintRiders)
+      if (leg.loaded) this.vehicles.warmTurn(underwater, w.crew.vehicle, lit, this.passengers)
     } else this.vehicles.endTurn()
     const west = turned >= 1
     if (west) {
@@ -712,41 +710,48 @@ export class Renderer {
     }
     // Las ruedas giran con lo que avanza el vehículo sobre el terreno.
     const ground = (exp.distance + x) * (west ? -1 : 1)
-    if (underwater) this.vehicles.drawSub(ctx, x, w.time, rolling, w.crew.vehicle, w.dayNight.phase === 'night')
+    if (underwater) this.vehicles.drawSub(ctx, x, w.time, rolling, w.crew.vehicle, lit)
     else {
       if (lit) this.vehicles.drawJeepLights(ctx, x, w.crew.vehicle)
       this.vehicles.drawJeepBack(ctx, x, w.time, ground, rolling, w.crew.vehicle)
-      this.drawRiders(ctx, w, x, this.vehicles.jolt(ground, rolling))
+      this.drawRiders(ctx, w, x, this.vehicles.jolt(ground, rolling), west)
       this.vehicles.drawJeepFront(ctx, x, w.time, ground, rolling, w.crew.vehicle, lit)
     }
     if (west) ctx.restore()
   }
 
-  /** Quienes van detrás, para componer la maniobra de dar la vuelta. */
+  /** Quienes van detrás en la maniobra de dar la vuelta: los de siempre, con su equipo y su ropa. */
   private riding: GameWorld | null = null
-  private readonly paintRiders = (g: CanvasRenderingContext2D): void => {
-    if (this.riding) this.drawRiders(g, this.riding, VEHICLE_GAP, 0, true)
+  private readonly passengers: Passengers = {
+    count: () => Math.min(RIDERS.length, this.riding?.cast.members.length ?? 0),
+    art: (i, turn) => {
+      const w = this.riding as GameWorld
+      const m = w.cast.members[i] as (typeof w.cast.members)[number]
+      return this.dolls.seated(m.id, w.team.member(m.id), w.wardrobe[m.id], kitOf(w.expedition.biome), turn)
+    },
   }
 
-  /** Quienes viajan detrás: se les ve de cintura para arriba, por encima de la puerta. `all`: como si ya hubieran subido. */
-  private drawRiders(ctx: CanvasRenderingContext2D, w: GameWorld, x: number, jolt: number, all = false): void {
+  /** Quienes viajan detrás: se les ve de cintura para arriba, por encima de la puerta. Cada cual conserva su plaza: hacia el oeste, el del fondo es quien iba más cerca. */
+  private drawRiders(ctx: CanvasRenderingContext2D, w: GameWorld, x: number, jolt: number, west: boolean): void {
     const kit = kitOf(w.expedition.biome)
+    const cast = w.cast.members
     let n = 0
-    for (const m of w.cast.members) if ((all || m.aboard) && n < RIDERS.length) n++
+    for (const m of cast) if (m.aboard && n < RIDERS.length) n++
     if (n === 0) return
     const left = Math.round(x - VEHICLE_GAP - FIELD_PROPS.jeep.w)
     const top = GROUND_Y - FIELD_PROPS.jeep.h + 2 - jolt
     ctx.save()
     ctx.beginPath()
-    ctx.rect(left, 0, FIELD_PROPS.jeep.w, top + JEEP_DOOR + 8)
+    ctx.rect(left, 0, FIELD_PROPS.jeep.w, top + RIDER.cut)
     ctx.clip()
-    let i = 0
-    for (const m of w.cast.members) {
-      if ((!all && !m.aboard) || i >= n) continue
+    let i = west ? n - 1 : 0
+    for (let k = west ? cast.length - 1 : 0; k >= 0 && k < cast.length; k += west ? -1 : 1) {
+      const m = cast[k]
+      if (!m?.aboard || i < 0 || i >= n) continue
       const s = this.dolls.strip(m.id, w.team.member(m.id), w.wardrobe[m.id], kit, 'ride')
       // El del fondo va antes y algo más alto.
-      drawStrip(ctx, this.light.of(s.canvas), moveFrame(s.move, w.time + i * 1.4, 1, 0), left + (RIDERS[i] ?? 34), top + JEEP_DOOR - 49 - (n - 1 - i), false)
-      i++
+      drawStrip(ctx, this.light.of(s.canvas), moveFrame(s.move, w.time + i * 1.4, 1, 0), left + (RIDERS[i]?.x ?? 34), top + RIDER.top - (west ? i : n - 1 - i), false)
+      i += west ? -1 : 1
     }
     ctx.restore()
   }
