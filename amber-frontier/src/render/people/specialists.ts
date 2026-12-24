@@ -1,13 +1,13 @@
 import type { SpecialistId } from '../../game/SpecialistSystem'
 import { AMBER, STEEL, WHITE } from '../art/build'
-import { ramp, rgb, tone, type Painter, type Ramp, type RGB } from '../art/Painter'
-import { arm, bones, hand, head, leg, skinRamp, trunk, tube, type Bones, type Mat, type Pose } from './Figure'
+import { Painter, ramp, rgb, tone, type Ramp, type RGB } from '../art/Painter'
+import { arm, bones, hand, head, leg, revolve, skinRamp, slide, trunk, tube, type Bones, type Mat, type Pose } from './Figure'
 import {
   airTanks, backpack, binoculars, BLACK, bracer, camera, DARK_LEATHER, dnaCase, flareGun, foldedDrone, foldedTurret, hammer, injector, LEATHER,
   medBag, netRoll, pouch, radio, radioPack, resonator, rifle, ropeCoil, slungRifle, sparks, stethoscopeBell, straps, tablet, tierRamp, wrench,
 } from './gear'
 import type { Move } from './moves'
-import { divingDome, hairBack, hairFront, headwear } from './headwear'
+import { divingDome, hairBack, hairFront, headwear, visor } from './headwear'
 import { toolBehind, toolFront, usesTool } from './fieldTools'
 import { COAT, FUR, kitBack, kitChest, kitHead, NEOPRENE, SILVER, WADER, type Kit } from './kits'
 
@@ -180,14 +180,24 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   const busy = move === 'work' || move === 'aim'
   const tool = !prop && usesTool(move)
   const lab = id === 'vet' && !suit
+  // Dándose la vuelta, cada capa se pinta aparte y gira a su manera.
+  const k = pose.turn ?? 0
+  const layer = (fn: (q: Painter) => void, move: (q: Painter) => void): void => {
+    if (k === 0) return fn(p)
+    const q = new Painter(p.w, p.h)
+    fn(q)
+    move(q)
+  }
 
   // --- espalda
-  if (dive) airTanks(p, b, coat)
   const seated = move === 'ride' || move === 'sit'
-  if (id === 'tracker' && move !== 'aim' && !seated) slungRifle(p, b, t.gear, dive)
-  if (!dive && !seated) back(p, id, t, b, l, frost ? coat : l.vest, pose.beat)
-  if (kit) kitBack(p, kit, b, sway, !seated && (t.outfit >= 2 || id === 'engineer') ? 11 : 2)
-  if (!noHat(kit) || dive) hairBack(p, id, b, l.hair, dive ? 0 : sway)
+  layer((q) => {
+    if (dive) airTanks(q, b, coat)
+    if (id === 'tracker' && move !== 'aim' && !seated) slungRifle(q, b, t.gear, dive)
+    if (!dive && !seated) back(q, id, t, b, l, frost ? coat : l.vest, pose.beat)
+    if (kit) kitBack(q, kit, b, sway, !seated && (t.outfit >= 2 || id === 'engineer') ? 11 : 2)
+    if (!noHat(kit) || dive) hairBack(q, id, b, l.hair, dive ? 0 : sway)
+  }, (q) => slide(p, q, Math.round(k * 8)))
 
   if (tool) toolBehind(p, b, move, pose, t.gear)
 
@@ -196,7 +206,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   const boots = dive ? ramp('#c8963c', 1, '#4a2430', '#fff0b0') : frost ? ramp('#8a8f9c', 1, '#2a2c4a', '#ffffff') : kit === 'tar_marsh' ? WADER : l.boots
   const shaft = kit === 'tar_marsh' ? 13 : frost ? 8 : dive ? 4 : t.outfit >= 3 ? 8 : 4.4
   const trim = frost ? FUR : t.outfit >= 3 || kit === 'tar_marsh' ? m : null
-  const lo = { pants, boot: boots, shaft, trim, sole: SOLE_R, wide: frost ? 0.4 : 0 }
+  const lo = { pants, boot: boots, shaft, trim, sole: SOLE_R, wide: frost ? 0.4 : 0, front: k }
   const sleeve = dive ? NEOPRENE : frost ? coat : kit === 'ash_peaks' ? SILVER : lab ? l.vest : l.shirt
   const ao = {
     sleeve,
@@ -213,23 +223,31 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   leg(p, b.hiN, b.knN, b.anN, pose.footN[2], lo)
 
   // --- torso
-  if (suit) trunk(p, b, suitPaint(id, kit as Kit, t), frost ? { wide: 1.2, long: 3, flare: 0.6 } : {})
-  else {
-    const paint = id === 'engineer' ? overallPaint(l, t) : id === 'ranger' ? uniformPaint(l, t) : id === 'vet' ? scrubs(l) : vestPaint(l, t)
-    trunk(p, b, paint)
-    if (lab) fieldCoat(p, b, l, t, sway)
-  }
-  chest(p, id, t, b, move, kit, pose.beat)
-  if (kit) kitChest(p, kit, b, t.outfit)
+  layer((q) => {
+    if (suit) trunk(q, b, suitPaint(id, kit as Kit, t), frost ? { wide: 1.2, long: 3, flare: 0.6 } : { wide: k * 0.6 })
+    else {
+      const paint = id === 'engineer' ? overallPaint(l, t) : id === 'ranger' ? uniformPaint(l, t) : id === 'vet' ? scrubs(l) : vestPaint(l, t)
+      trunk(q, b, paint, { wide: k * 0.6 })
+      if (lab) fieldCoat(q, b, l, t, sway)
+    }
+    chest(q, id, t, b, move, kit, pose.beat)
+    if (kit) kitChest(q, kit, b, t.outfit)
+  }, (q) => revolve(p, q, b.chest[0], b.chest[0], k * 2.2, false))
 
   // --- cabeza
   const covered = !t.hideHat && !noHat(kit) && (id === 'tracker' || id === 'photographer' || id === 'paleontologist' || id === 'ranger')
-  head(p, b, { skin: l.skin, hair: l.hair, iris: l.iris, face: pose.face, ...(covered ? { brim: -3 } : {}), beard: id === 'paleontologist' ? l.hair : null })
-  hairFront(p, id, b, l.hair, covered)
-  if (id === 'engineer') p.rect(Math.round(b.head[0]), Math.round(b.head[1]) + 4, 2, 1, INK, 0.45)
-  if (!t.hideHat && !noHat(kit)) headwear(p, id, b, t.outfit, sway)
-  if (kit) kitHead(p, kit, id, b, t.outfit, sway)
-  if (dive) divingDome(p, b, coat)
+  const hat = !t.hideHat && !noHat(kit)
+  layer((q) => {
+    head(q, b, { skin: l.skin, hair: l.hair, iris: l.iris, face: pose.face, ...(covered ? { brim: -3 } : {}), beard: id === 'paleontologist' ? l.hair : null })
+    hairFront(q, id, b, l.hair, covered)
+    if (id === 'engineer') q.rect(Math.round(b.head[0]), Math.round(b.head[1]) + 4, 2, 1, INK, 0.45)
+    if (hat) headwear(q, id, b, t.outfit, sway, k)
+    if (kit) kitHead(q, kit, id, b, t.outfit, sway, k)
+    if (dive) divingDome(q, b, coat)
+  }, (q) => {
+    revolve(p, q, b.head[0], b.head[0], k * 3.3, k >= 1)
+    if (hat && id === 'tracker' && t.outfit >= 2) visor(p, b, k)
+  })
 
   // --- instrumento, mano lejana por delante y brazo cercano
   if (prop) prop(p, b)
@@ -340,7 +358,7 @@ function chest(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move,
 
 /** Lo que lleva en la mano lejana. */
 function farItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move, pose: Pose): void {
-  if (id === 'paleontologist' && t.gadget >= 1 && (move === 'idle' || move === 'walk' || move === 'hike' || move === 'run')) dnaCase(p, b.haF, t.gadget)
+  if (id === 'paleontologist' && t.gadget >= 1 && (move === 'idle' || move === 'turn' || move === 'walk' || move === 'hike' || move === 'run')) dnaCase(p, b.haF, t.gadget)
   if (id === 'vet' && move === 'work') tablet(p, b.haF[0] + 5, b.haF[1] - 3, -0.35, pose.beat)
 }
 
@@ -355,7 +373,7 @@ function frontItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: M
   } else if (id === 'photographer') {
     const shot = (move === 'work' && pose.beat === 3) || (move === 'snap' && pose.beat === 4) || (move === 'aim' && pose.beat === 2)
     if (move === 'work' || move === 'aim' || move === 'snap') camera(p, ex + 10 + out * 0.6, ey + 1, t.gear, shot)
-    else camera(p, b.chest[0] + 1.5, b.chest[1] + 9, t.gear, false, 0.62)
+    else camera(p, b.chest[0] + 1.5, b.chest[1] + 9, t.gear, false, 0.62 + (pose.turn ?? 0) * 0.5)
   } else if (id === 'paleontologist' && move === 'aim') resonator(p, b.haN[0] + 3, b.haN[1] - 2, t.gear, pose.beat === 2)
 }
 
@@ -372,14 +390,14 @@ function nearItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Mo
       return
     case 'paleontologist':
       if (move === 'work') hammer(p, b.haN, [-1.15, -1.5, -0.4, 0.35, 0.35, 0.25, -0.4, -1][pose.beat] ?? 0, t.gear)
-      else if (move === 'idle' || move === 'walk' || move === 'hike' || move === 'run') hammer(p, b.haN, 1.25, t.gear)
+      else if (move === 'idle' || move === 'turn' || move === 'walk' || move === 'hike' || move === 'run') hammer(p, b.haN, 1.25, t.gear)
       return
     case 'ranger':
       if (move === 'work') radio(p, b.haN[0] + 1.6, b.haN[1], t.gear, pose.beat % 2 === 0)
       else if (move === 'aim') flareGun(p, b.haN[0] + 1, b.haN[1] - 1, kick - 0.12, t.gear)
       return
     case 'engineer':
-      if (move === 'idle' || move === 'walk' || move === 'hike' || move === 'run') wrench(p, b.haN, 1.2, t.gear)
+      if (move === 'idle' || move === 'turn' || move === 'walk' || move === 'hike' || move === 'run') wrench(p, b.haN, 1.2, t.gear)
       else if (move === 'work') wrench(p, b.haN, 0.3, t.gear)
       return
     default:

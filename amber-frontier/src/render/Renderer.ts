@@ -47,6 +47,8 @@ import { calfLeft, feverLeft, TacticalArt } from './TacticalArt'
 import { kitOf } from './people/kits'
 import { moveFrame } from './people/moves'
 import { drawStrip } from './people/sheets'
+import { DINO_STEPS } from './sprites/dinoTurn'
+import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from './turning'
 import { JEEP_DOOR } from './vehicles/JeepArt'
 import { SpecialistSheets } from './people/SpecialistSheets'
 import { CrewRenderer, crewLook, LAMP_Y, lampDrop } from './CrewRenderer'
@@ -166,6 +168,7 @@ export class Renderer {
   private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false, decor: 0, tech: 0, docked: true }
   private readonly dolls = new SpecialistSheets()
   private readonly light = new SceneLight()
+  private readonly turns = new Turns()
   /** Lo que está clavado en la isla: parajes, embarcadero, guaridas, carteles y manadas. */
   private readonly island = new IslandRenderer(this.light)
   /** Mariposas del parque, una tira por color. */
@@ -688,18 +691,27 @@ export class Renderer {
     const exp = w.expedition
     const x = w.vehicleX
     const rolling = exp.leg.on && exp.leg.ride ? exp.leg.rolling : exp.moving
-    const f = exp.leg.facing
-    const kx = f < 0 ? Math.min(-0.08, f) : Math.max(0.08, f)
+    const leg = exp.leg
+    const turned = leg.turned
     const cx = x - VEHICLE_GAP - FIELD_PROPS.jeep.w / 2
-    if (kx !== 1) {
-      // Da la vuelta sobre sí mismo.
+    // Hacia el oeste rueda un poco más cerca de quien mira.
+    const drop = Math.round(turned * 3)
+    if (leg.turning) {
+      this.riding = w
+      if (turned > 0 && turned < 1) {
+        this.vehicles.drawTurning(ctx, cx + leg.swing, drop, turned, leg.homing, w.time, underwater, w.crew.vehicle, lit, this.paintRiders)
+        return
+      }
+      if (leg.loaded) this.vehicles.warmTurn(underwater, w.crew.vehicle, lit, this.paintRiders)
+    } else this.vehicles.endTurn()
+    const west = turned >= 1
+    if (west) {
       ctx.save()
-      ctx.translate(cx, 0)
-      ctx.scale(kx, 1)
-      ctx.translate(-cx, 0)
+      ctx.translate(2 * cx, drop)
+      ctx.scale(-1, 1)
     }
     // Las ruedas giran con lo que avanza el vehículo sobre el terreno.
-    const ground = (exp.distance + x) * (kx < 0 ? -1 : 1)
+    const ground = (exp.distance + x) * (west ? -1 : 1)
     if (underwater) this.vehicles.drawSub(ctx, x, w.time, rolling, w.crew.vehicle, w.dayNight.phase === 'night')
     else {
       if (lit) this.vehicles.drawJeepLights(ctx, x, w.crew.vehicle)
@@ -707,14 +719,20 @@ export class Renderer {
       this.drawRiders(ctx, w, x, this.vehicles.jolt(ground, rolling))
       this.vehicles.drawJeepFront(ctx, x, w.time, ground, rolling, w.crew.vehicle, lit)
     }
-    if (kx !== 1) ctx.restore()
+    if (west) ctx.restore()
   }
 
-  /** Quienes viajan detrás: se les ve de cintura para arriba, por encima de la puerta. */
-  private drawRiders(ctx: CanvasRenderingContext2D, w: GameWorld, x: number, jolt: number): void {
+  /** Quienes van detrás, para componer la maniobra de dar la vuelta. */
+  private riding: GameWorld | null = null
+  private readonly paintRiders = (g: CanvasRenderingContext2D): void => {
+    if (this.riding) this.drawRiders(g, this.riding, VEHICLE_GAP, 0, true)
+  }
+
+  /** Quienes viajan detrás: se les ve de cintura para arriba, por encima de la puerta. `all`: como si ya hubieran subido. */
+  private drawRiders(ctx: CanvasRenderingContext2D, w: GameWorld, x: number, jolt: number, all = false): void {
     const kit = kitOf(w.expedition.biome)
     let n = 0
-    for (const m of w.cast.members) if (m.aboard && n < RIDERS.length) n++
+    for (const m of w.cast.members) if ((all || m.aboard) && n < RIDERS.length) n++
     if (n === 0) return
     const left = Math.round(x - VEHICLE_GAP - FIELD_PROPS.jeep.w)
     const top = GROUND_Y - FIELD_PROPS.jeep.h + 2 - jolt
@@ -724,7 +742,7 @@ export class Renderer {
     ctx.clip()
     let i = 0
     for (const m of w.cast.members) {
-      if (!m.aboard || i >= n) continue
+      if ((!all && !m.aboard) || i >= n) continue
       const s = this.dolls.strip(m.id, w.team.member(m.id), w.wardrobe[m.id], kit, 'ride')
       // El del fondo va antes y algo más alto.
       drawStrip(ctx, this.light.of(s.canvas), moveFrame(s.move, w.time + i * 1.4, 1, 0), left + (RIDERS[i] ?? 34), top + JEEP_DOOR - 49 - (n - 1 - i), false)
@@ -903,7 +921,13 @@ export class Renderer {
     const flip = away !== s.flip
     const cx = x + s.dx + (hit ? (flip ? -hit.ax : hit.ax) * k : 0)
     const by = Math.round(bottom + s.dy + (hit ? hit.ay * k : 0))
-    FieldArt.drawScaledXY(ctx, flash ? this.flash.of(sheet.canvas) : this.light.of(sheet.canvas), cell * fw, row * fh, fw, fh, cx, by, k * s.turn, k, flip)
+    if (s.turn > 0) {
+      const img = dinoTurns.frame(id, base, s.turn)
+      FieldArt.drawScaledXY(ctx, flash ? this.flash.of(img) : this.light.of(img), 0, 0, fw, fh, cx, by, k, k, away !== pastFront(s.turn))
+      return
+    }
+    if (s.style === 'tail' || s.style === 'dive') dinoTurns.warm(id, base, tick)
+    FieldArt.drawScaledXY(ctx, flash ? this.flash.of(sheet.canvas) : this.light.of(sheet.canvas), cell * fw, row * fh, fw, fh, cx, by, k, k, flip)
   }
 
   /** (L4·5) Cría perdida: tiembla tras su adulto, corre hacia el equipo a salvo o se marcha. */
@@ -1281,9 +1305,10 @@ export class Renderer {
       const shakeX = act === 'shake' ? Math.round(Math.sin(w.time * 40) * 1.5) : 0
       const duel = act === 'butt' && wk.pose === 'roar' ? variantStrike(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, alpha, wk.region) : null
       if (duel) view.butt(wk, duel, k)
-      else if (act === 'circle') view.circle(wk)
       else view.plain(wk.x + shakeX)
       const cx = view.x
+      const spun = this.turns.progress(wk, wk.dir, w.time, turnSeconds(sheet.frameWidth * k))
+      dinoTurns.warm(wk.species, sheet, w.time)
       const leap = act === 'leap' ? ParkSystem.leapProgress(wk) : 0
       if (leap > 0) {
         // Salto: el cuerpo sigue el arco, morro arriba al salir y abajo al entrar.
@@ -1299,8 +1324,14 @@ export class Renderer {
       } else if (duel && view.strike) {
         const flip = wk.dir === 1
         FieldArt.drawScaled(ctx, this.light.of(duel.canvas), view.cell * duel.frameWidth, (duel.rows[view.row] ?? 0) * duel.frameHeight, duel.frameWidth, duel.frameHeight, cx + (flip ? -duel.ax : duel.ax) * k, Math.round(bottom + duel.ay * k), k, flip)
+      } else if (spun < 1) {
+        // Dándose la vuelta: pasa de cara, pisando en el sitio.
+        const step = turnStep(spun)
+        const near = step === 0 || step === DINO_STEPS
+        const img = near ? sheet.canvas : dinoTurns.frame(wk.species, sheet, step)
+        FieldArt.drawScaledXY(ctx, this.light.of(img), near ? sx : 0, near ? row * sheet.frameHeight : 0, sheet.frameWidth, sheet.frameHeight, cx, bottom - (step & 1), k, k, pastFront(step) === (wk.dir === 1))
       } else {
-        FieldArt.drawScaledXY(ctx, this.light.of(sheet.canvas), sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k * view.turn, k, wk.dir === 1)
+        FieldArt.drawScaledXY(ctx, this.light.of(sheet.canvas), sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, k, wk.dir === 1)
       }
       if (wet && !flyer && !swimmer && sink === 0 && act !== 'dive' && !(wk.baby && act === 'shelter')) drawRainOnBack(ctx, sheet, cx, bottom, k, wk.dir === 1, w.time, wk.phase)
       if (act === 'shelter' && !wk.baby && wk.pose === 'idle') drawShelterDrips(ctx, cx, bottom, sheet.frameWidth * k * 0.3, bottom - h * 0.42, w.time)

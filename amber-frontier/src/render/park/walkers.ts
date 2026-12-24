@@ -11,6 +11,8 @@ export const WALK_W = 48
 export const WALK_H = 32
 /** Fase quieta de la tira; las cuatro primeras son el paso. */
 export const STAND = 4
+/** De cara a quien mira: al darse la vuelta. */
+export const FRONT = 5
 const BASE = WALK_H - 2
 const AX = 22
 
@@ -55,6 +57,8 @@ interface Body {
 /** Persona de lado mirando a la derecha; `x` es su eje y `f` la fase. Devuelve la altura de la mano. */
 function person(p: Painter, x: number, b: Body, f: number, arm: Arm = 'swing', lean = 0, base = BASE): number {
   const h = b.h ?? 16
+  const front = f === FRONT
+  if (front && arm !== 'none') arm = 'swing'
   const torso = Math.round((h - 4) * 0.5)
   const n = h - 4 - torso
   const up = f === 1 || f === 3 ? 1 : 0
@@ -71,8 +75,8 @@ function person(p: Painter, x: number, b: Body, f: number, arm: Arm = 'swing', l
   const len = n + up
   p.begin()
   // Pierna de atrás, pierna de delante.
-  limb(x - 1 + (f === STAND ? 1 : 0), f === 0 ? -s : f === 2 ? s : f === 1 ? -1 : 0, f === 1 ? len - 1 : len, -0.45)
-  limb(x - 1, f === 0 ? s : f === 2 ? -s : f === 3 ? -1 : 0, f === 3 ? len - 1 : len, 0.2)
+  limb(x - 1 + (f === STAND ? 1 : front ? 2 : 0), f === 0 ? -s : f === 2 ? s : f === 1 ? -1 : 0, f === 1 ? len - 1 : len, -0.45)
+  limb(x - (front ? 2 : 1), f === 0 ? s : f === 2 ? -s : f === 3 ? -1 : 0, f === 3 ? len - 1 : len, 0.2)
   // Tronco (o abrigo hasta las rodillas) y falda con vuelo.
   const top = hip - torso
   const cloth = b.coat ?? b.shirt
@@ -85,17 +89,19 @@ function person(p: Painter, x: number, b: Body, f: number, arm: Arm = 'swing', l
   if (b.skirt) for (let i = 0; i < 3; i++) p.rect(x - 2 - (i > 0 ? 1 : 0), hip + i - 1, 4 + (i > 0 ? 2 : 0), 1, tone(b.pants, 0.35 - i * 0.2))
   if (b.coat) for (let i = 0; i < Math.min(3, n); i++) p.rect(x - 2 - (i > 1 ? 1 : 0), hip + i, 3 + (i > 1 ? 1 : 0), 1, tone(b.coat, 0.1 - i * 0.12))
   // Cabeza de perfil: cara, ojo, pelo y tocado.
-  const hx = x - 1 + lean
+  const hx = x - (front ? 2 : 1) + lean
   const hy = top - 4
   p.rect(hx, hy, 4, 4, tone(b.skin, 0.35))
   p.rect(hx, hy + 3, 3, 1, tone(b.skin, -0.25))
   p.put(hx + 3, hy + 3, tone(b.beard ? b.hair : b.skin, -0.1))
-  p.put(hx + 2, hy + 2, tone(BLACK, -0.8))
-  if (b.beard) p.rect(hx + 1, hy + 3, 3, 1, tone(b.hair, 0.1))
+  if (front) p.put(hx, hy + 2, tone(BLACK, -0.8))
+  p.put(hx + (front ? 3 : 2), hy + 2, tone(BLACK, -0.8))
+  if (b.beard) p.rect(hx + (front ? 0 : 1), hy + 3, front ? 4 : 3, 1, tone(b.hair, 0.1))
   const hr = b.hair
   if (b.style !== 'bald') {
     p.rect(hx, hy, 4, 1, tone(hr, 0.45))
-    p.rect(hx - 1, hy + 1, 2, 2, tone(hr, 0))
+    p.rect(hx - 1, hy + 1, front ? 1 : 2, 2, tone(hr, 0))
+    if (front) p.rect(hx + 4, hy + 1, 1, 2, tone(hr, -0.2))
   }
   if (b.style === 'long') p.rect(hx - 1, hy + 2, 2, 4, tone(hr, -0.1))
   if (b.style === 'bun') p.rect(hx - 2, hy, 2, 2, tone(hr, 0.2))
@@ -128,6 +134,7 @@ function person(p: Painter, x: number, b: Body, f: number, arm: Arm = 'swing', l
   const sw = f === 0 ? -1 : f === 2 ? 1 : 0
   const alen = Math.max(3, torso - 1)
   let hand = sy + alen
+  if (front && arm !== 'none') p.rect(x + 2 + lean, sy, 1, alen, tone(cloth, 0.1))
   if (arm === 'swing') for (let i = 0; i <= alen; i++) p.rect(sx + 1 + Math.round((sw * 2 * i) / alen), sy + i, 1, 1, i >= alen - 1 ? tone(b.skin, 0.3) : tone(cloth, 0.75))
   else if (arm === 'fore' || arm === 'back') {
     const d = arm === 'fore' ? 1 : -1
@@ -478,11 +485,11 @@ export const WALKERS = CAST.length
 /** Paseantes que valen para cada perfil de visitante. */
 export const PROFILE_WALKERS = { family: [0, 1, 2, 3, 4, 5], photographer: [6, 7, 8], scientist: [9, 10, 11], vip: [12, 13, 14] } as const
 
-/** Tira de cinco fases de un paseante (se hornea la primera vez que asoma). */
+/** Tira de seis fases de un paseante (se hornea la primera vez que asoma). */
 export function walkerStrip(i: number): HTMLCanvasElement {
-  const strip = new Painter(WALK_W * 5, WALK_H)
+  const strip = new Painter(WALK_W * (FRONT + 1), WALK_H)
   const draw = i >= INSPECTOR_FROM ? INSPECTORS[(i - INSPECTOR_FROM) % INSPECTORS.length] : CAST[i]
-  for (let f = 0; f < 5; f++) {
+  for (let f = 0; f <= FRONT; f++) {
     const p = new Painter(WALK_W, WALK_H)
     draw?.(p, f)
     strip.paste(p.canvas(), f * WALK_W, 0)

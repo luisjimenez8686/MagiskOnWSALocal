@@ -110,23 +110,43 @@ export function headlamp(p: Painter, b: Bones, dy: number, tier: number, dx = 5)
   p.put(x + dx + 3, y + dy, rgb('#ffffff'))
 }
 
-export function headwear(p: Painter, id: SpecialistId, b: Bones, tier: number, sway: number): void {
+/** Visera de la gorra vista casi de cara: un arco sobre la frente. `k` = giro (0–1). */
+export function visor(p: Painter, b: Bones, k: number): void {
+  const [x, y] = at(b)
+  const c = (1 - k) * 6
+  const w = 6.6
+  p.begin()
+  for (let dx = -7; dx <= 7; dx++) {
+    const u = dx / w
+    if (Math.abs(u) > 1) continue
+    const top = -5 + Math.round((1 - u * u) * 0.8)
+    for (let j = 0; j < 3; j++) p.put(x + c + dx, y + top + j, tone(CAP, j === 0 ? 0.6 : j === 1 ? 0.1 : -0.4))
+  }
+  p.end({ ink: 0.62, shadow: 0.4 })
+}
+
+/** `k` = cuánto se ha girado hacia quien mira: lo que cuelga por detrás deja de verse. */
+export function headwear(p: Painter, id: SpecialistId, b: Bones, tier: number, sway: number, k = 0): void {
   const [x, y] = at(b)
   const m = tierRamp(tier)
   switch (id) {
     case 'tracker':
       if (tier < 2) {
         // Pañuelo anudado atrás, con las puntas al aire.
-        tube(p, [[x - 6, y - 3, 1.8], [x - 10, y - 1 + sway * 0.3, 1.8], [x - 13 - sway * 0.5, y + 1 + sway * 0.4, 0.8]], BANDANA, { fold: 0.7 })
-        tube(p, [[x - 6, y - 2, 1.6], [x - 9, y + 2, 1.5], [x - 10.4 - sway * 0.6, y + 6, 0.7]], BANDANA, { fold: 0.7, l: -0.2 })
+        if (k === 0) {
+          tube(p, [[x - 6, y - 3, 1.8], [x - 10, y - 1 + sway * 0.3, 1.8], [x - 13 - sway * 0.5, y + 1 + sway * 0.4, 0.8]], BANDANA, { fold: 0.7 })
+          tube(p, [[x - 6, y - 2, 1.6], [x - 9, y + 2, 1.5], [x - 10.4 - sway * 0.6, y + 6, 0.7]], BANDANA, { fold: 0.7, l: -0.2 })
+        }
         crown(p, b, BANDANA, (dx) => (dx > 0 ? -4 : -3), 1.4)
         for (const [i, j] of [[-3, -7], [1, -8], [4, -6], [-5, -5], [0, -5]] as const) p.put(x + i, y + j, tone(BANDANA, 1))
         return
       }
       crown(p, b, CAP, () => -4, 1.7, 1)
-      p.begin()
-      p.area(x + 3, y - 5, x + 14, y - 2, (i, j) => (i - x > 13 - (j - y + 5) * -0.4 ? null : tone(CAP, j === y - 5 ? 0.6 : -0.3 - (i - x) * 0.02)))
-      p.end({ ink: 0.62, shadow: 0.4 })
+      if (k === 0) {
+        p.begin()
+        p.area(x + 3, y - 5, x + 14, y - 2, (i, j) => (i - x > 13 - (j - y + 5) * -0.4 ? null : tone(CAP, j === y - 5 ? 0.6 : -0.3 - (i - x) * 0.02)))
+        p.end({ ink: 0.62, shadow: 0.4 })
+      }
       p.begin()
       p.rect(x + 2, y - 8, 3, 3, tone(AMBER, 0.5))
       p.end({ ink: 0.4, shadow: 0 })
@@ -135,9 +155,11 @@ export function headwear(p: Painter, id: SpecialistId, b: Bones, tier: number, s
     case 'photographer':
       // Gorra del revés: visera hacia la nuca y mechón por delante.
       crown(p, b, CAP_AMBER, (dx) => (dx > 0 ? -4 : -3), 1.7, 1)
-      p.begin()
-      p.area(x - 13, y - 4, x - 4, y - 1, (i, j) => (i < x - 12 + (y - 2 - j) * 0.6 ? null : tone(CAP_AMBER, j === y - 4 ? 0.5 : -0.25)))
-      p.end({ ink: 0.62, shadow: 0.3 })
+      if (k === 0) {
+        p.begin()
+        p.area(x - 13, y - 4, x - 4, y - 1, (i, j) => (i < x - 12 + (y - 2 - j) * 0.6 ? null : tone(CAP_AMBER, j === y - 4 ? 0.5 : -0.25)))
+        p.end({ ink: 0.62, shadow: 0.3 })
+      }
       p.rect(x + 2, y - 4, 4, 1, tone(DARK_LEATHER, 0.3))
       if (tier >= 3) goggles(p, b, -6, BLACK, tierRamp(4), BLACK)
       return
@@ -185,7 +207,7 @@ export function headwear(p: Painter, id: SpecialistId, b: Bones, tier: number, s
       goggles(p, b, -6, STEEL, tier === 0 ? LENS : m, LEATHER, tier >= 3)
       return
     case 'vet':
-      if (tier >= 2) headlamp(p, b, -5, tier)
+      if (tier >= 2) headlamp(p, b, -5, tier, 5 - k * 4)
       return
   }
 }

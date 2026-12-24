@@ -111,7 +111,7 @@ function canteen(p: Painter, x: number, y: number, ang: number): void {
 
 /** Animaciones en las que las manos llevan una herramienta común y no el instrumento propio. */
 export const usesTool = (move: Move): boolean =>
-  move === 'dig' || move === 'shovel' || move === 'brush' || move === 'carry' || move === 'note' || move === 'point' || move === 'inspect' || move === 'drink' || move === 'brace' || move === 'lift' || move === 'stow' || usesCampTool(move)
+  move === 'dig' || move === 'shovel' || move === 'brush' || move === 'carry' || move === 'haul' || move === 'note' || move === 'point' || move === 'inspect' || move === 'drink' || move === 'brace' || move === 'lift' || move === 'stow' || usesCampTool(move)
 
 /** Con el pico en alto el mango pasa por detrás de la cabeza. */
 export function toolBehind(p: Painter, b: Bones, move: Move, pose: Pose, tier: number): void {
@@ -160,8 +160,8 @@ export function toolFront(p: Painter, id: SpecialistId, b: Bones, move: Move, po
       canteen(p, b.haN[0] + (up ? 0 : 1), b.haN[1] + (up ? -1 : 3), up ? 2.7 : -1.4)
       return
     }
-    case 'carry': case 'lift':
-      if (move === 'carry' || i >= 2) crate(p, (b.haN[0] + b.haF[0]) / 2 + 1, (b.haN[1] + b.haF[1]) / 2 - 2)
+    case 'carry': case 'haul': case 'lift':
+      if (move !== 'lift' || i >= 2) crate(p, (b.haN[0] + b.haF[0]) / 2 + 1, (b.haN[1] + b.haF[1]) / 2 - 2)
       return
     case 'stow':
       if (i < 5) crate(p, b.haN[0] + 3 + (i === 4 ? 3 : 0), b.haN[1] - 4)

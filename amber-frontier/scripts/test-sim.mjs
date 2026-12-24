@@ -1310,6 +1310,24 @@ if (section('Catálogo de 108 especies: planos, biomas, Apex, fichas, semiacuát
     const dry = m.SafariSystem.shoreSink(d)
     d.wade = 1
     check('en la ribera: seco en la roca y hundido en el centro de la poza', dry === 0 && outside && m.SafariSystem.shoreSink(d) > AMPHIBIAN.sink * 0.9 && inPool())
+    // El equipo del Safari se da la vuelta antes de echar a andar.
+    const who = w.safari.members.map((p) => ({ dir: p.dir, x: p.x, spin: 0 }))
+    let turns = 0
+    let snaps = 0
+    let slides = 0
+    const isle = w.safari.island
+    for (let i = 0; i < 20 * 60 * 6; i++) {
+      w.safari.update(0.05, 1)
+      w.safari.members.forEach((p, n) => {
+        const old = who[n]
+        if (!p.inRover && !old.inRover) {
+          if (p.dir !== old.dir) { if (p.spin > 0) turns++; else snaps++ }
+          if (p.spin > 0 && old.spin > 0 && p.x !== old.x) slides++
+        }
+        who[n] = { dir: p.dir, x: p.x, spin: p.spin, inRover: p.inRover }
+      })
+    }
+    check('en el Safari también se dan la vuelta antes de andar, y las islas siguen pasando', turns >= 4 && snaps === 0 && slides === 0 && w.safari.island > isle, `${turns} giros, ${snaps} de golpe, ${slides} andando, ${w.safari.island - isle} islas`)
   }
   // 39
   {
@@ -2217,9 +2235,13 @@ if (section('Encrucijada')) {
   let swaps = 0
   let wrong = 0
   let want = null
+  let lost = 0
   const paid = []
   const push = w.toasts.push.bind(w.toasts)
-  w.toasts.push = (...q) => { for (const k of DESTINATION_KINDS) if (q[0] === m.t('toast.destExplored', { name: m.t(m.DEST_NAME[k]) })) { paid.push(k); if (want && want !== k) wrong++; want = null } push(...q) }
+  w.toasts.push = (...q) => { for (const k of DESTINATION_KINDS) if (q[0] === m.t('toast.destExplored', { name: m.t(m.DEST_NAME[k]) })) { paid.push(k); if (want && want !== k) wrong++; want = null }
+    // Tras dos repliegues ante el Jefe se baja de nivel y se cambia de región: aquel destino ya no se explora.
+    if (q[1] === m.t('toast.squadDownLevel') && want !== null) { lost++; want = null }
+    push(...q) }
   for (let i = 0; i < 40 * 60 * 10; i++) {
     w.update(0.1, (clock += 100))
     if (w.forkOpen && want === null && w.expedition.sign.x < 1280) {
@@ -2232,7 +2254,7 @@ if (section('Encrucijada')) {
       }
     }
   }
-  check('en 40 minutos se elige varias veces y siempre se explora lo elegido', swaps >= 4 && wrong === 0 && paid.length > swaps - 2, `${swaps} elecciones, ${paid.length} destinos, ${wrong} fallos`)
+  check('en 40 minutos se elige varias veces y siempre se explora lo elegido', swaps >= 4 && wrong === 0 && paid.length > swaps - 2 - lost && lost < swaps / 2, `${swaps} elecciones, ${paid.length} destinos, ${lost} perdidos, ${wrong} fallos`)
 
   // Guardado.
   {
@@ -2292,6 +2314,11 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
     let retreat = 0
     let out = 0
     let people = 0
+    // Nadie se voltea de golpe: cambia de lado girando, y mientras gira no anda.
+    const pose = new Map()
+    let turns = 0
+    let snaps = 0
+    let slides = 0
     let row = 0
     let rows = 0
     let visits = 0
@@ -2338,6 +2365,12 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
         const near = (at, n) => { for (let k = 0; k < n; k++) if (Math.abs(at + k * m.FIELD_STATIONS.siteGap * x.gapScale - x.sign.x) < 40) return true; return false }
         if ((x.hasEvent && e.site && !e.boss && near(e.x, x.waitingCount + 1)) || (x.ahead.on && x.ahead.site && !x.ahead.boss && near(x.ahead.x, x.ahead.n))) onSite++
       }
+      for (const p of w.cast.members) {
+        const old = pose.get(p.id)
+        if (old && !p.aboard && !old.aboard && p.face !== old.face) { if (p.spin > 0) turns++; else if (w.crewScene.kind === old.kind) snaps++ }
+        if (old && p.spin > 0 && old.spin > p.spin && Math.abs(p.speed) > m.CREW_STAGE.still && Math.abs(p.speed) > Math.abs(old.speed) + 0.01) slides++
+        pose.set(p.id, { face: p.face, aboard: p.aboard, spin: p.spin, speed: p.speed, kind: w.crewScene.kind })
+      }
       // La gente.
       if (w.crewScene.kind === 'march' && x.moving) {
         let lo = Infinity
@@ -2362,6 +2395,7 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
     check(`${width} px: el encuadre no corre`, fast <= JOURNEY.pace * 1.05, `${fast.toFixed(1)} px/s`)
     check(`${width} px: el tramo largo se hace en el vehículo, con todos dentro y sin correr`, drives > 100 && left === 0 && ridden === drives && top <= JOURNEY.drive.fast * 1.05, `${ridden} de ${drives} fotogramas, ${top.toFixed(0)} px/s`)
     check(`${width} px: el equipo camina hacia delante`, hike > people * 0.5 && retreat < hike * 0.03, `${hike} de ${people} andando, ${retreat} hacia atrás`)
+    check(`${width} px: la gente se da la vuelta, nadie se voltea de golpe`, turns > 40 && snaps === 0 && slides === 0, `${turns} giros, ${snaps} de golpe, ${slides} andando`)
     check(`${width} px: nadie se queda fuera de la vista ni van en fila`, out < people * 0.02 && row < rows * 0.1, `${out} fuera, ${row} de ${rows} en fila`)
     check(`${width} px: el cartel no pisa ningún yacimiento`, signs > 100 && onSite === 0, `${onSite} de ${signs}`)
     check(`${width} px: hay quien se acerca a mirar los parajes`, visits >= 5, `${visits}`)
@@ -2572,8 +2606,24 @@ if (section('Isla continua: el mundo sale de la semilla y cada cosa tiene su sit
     run(w, 3)
     w.orderHere()
     let west = 0
-    run(w, 160, () => { if (x.leg.rolling && x.leg.facing < 0) west++; return x.trip.there })
+    // La vuelta del vehículo: ángulo a ángulo, con todos dentro, y mirando otra vez al este antes de que baje nadie.
+    const turn = { was: x.leg.yaw, jump: 0, out: 0, west: 0, east: 0, foot: 0 }
+    run(w, 160, () => {
+      if (x.leg.rolling && x.leg.facing < 0) west++
+      const yaw = x.leg.yaw
+      turn.jump = Math.max(turn.jump, Math.abs(yaw - turn.was))
+      if (yaw > turn.was) turn.west++
+      if (yaw < turn.was) turn.east++
+      const inside = w.cast.members.every((p) => p.aboard)
+      if (yaw > 0 && yaw < 1 && !inside) turn.out++
+      if (yaw > 0 && w.cast.members.some((p) => !p.aboard)) turn.foot++
+      turn.was = yaw
+      return x.trip.there
+    })
     check('también se vuelve sobre los pasos: el vehículo da la vuelta', x.trip.kind === 'harbor' && west > 60 && x.pos < from, `${west}`)
+    const steps = m.JOURNEY.drive.turn / 0.05
+    check('el vehículo se vuelve poco a poco, a la ida y al llegar', turn.jump < 0.06 && turn.west >= steps * 0.8 && turn.east >= steps * 0.8 && x.leg.yaw === 0, `salto ${turn.jump.toFixed(3)}, ${turn.west} y ${turn.east} pasos`)
+    check('mientras da la vuelta van todos dentro', turn.out === 0 && turn.foot === 0, `${turn.out}/${turn.foot}`)
     run(w, 0.2)
     check('en el embarcadero se recuperan las fuerzas', x.squad.hp > x.squad.stats.maxHp * 0.95, `${x.squad.hp}`)
     // Otra guarida.

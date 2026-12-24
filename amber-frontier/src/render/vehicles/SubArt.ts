@@ -17,13 +17,14 @@ export const { w: SUB_W, h: SUB_H } = FIELD_PROPS.sub
 export const PROP = { x: 9, y: 38, w: 9, h: 30 } as const
 export const SUB_LAMP = { x: 125, y: 10 } as const
 export const SUB_PROBE = { x: 160, y: 73 } as const
-const CY = 38
+export const SUB_CY = 38
+const CY = SUB_CY
 const BX = 128
 const BR = 26
 
-const bubble = (x: number, y: number): number => Math.hypot(x - BX, y - CY) / BR
+export const bubble = (x: number, y: number): number => Math.hypot(x - BX, y - CY) / BR
 /** Media altura del casco en cada columna. */
-const half = (x: number): number => (x < 14 || x > 116 ? -1 : 23 * Math.pow(Math.min(1, (x - 13) / 56), 0.62) * (x > 96 ? 1 - Math.pow((x - 96) / 60, 2) : 1))
+export const hullHalf = (x: number): number => (x < 14 || x > 116 ? -1 : 23 * Math.pow(Math.min(1, (x - 13) / 56), 0.62) * (x > 96 ? 1 - Math.pow((x - 96) / 60, 2) : 1))
 
 export function subArt(f: number, level: number, l: Livery): HTMLCanvasElement {
   const p = new Painter(SUB_W, SUB_H)
@@ -78,7 +79,7 @@ export function subArt(f: number, level: number, l: Livery): HTMLCanvasElement {
   // Casco en gota con franja, juntas remachadas y panza en sombra.
   p.begin()
   p.area(13, CY - 25, 117, CY + 26, (x, y) => {
-    const h = half(x)
+    const h = hullHalf(x)
     // El casco abraza la burbuja con un borde cóncavo.
     if (Math.abs(y - CY) > h || bubble(x, y) < 1.02) return null
     const v = (y - CY) / 23
@@ -136,7 +137,7 @@ export function subArt(f: number, level: number, l: Livery): HTMLCanvasElement {
   }
   if (level >= 2) {
     for (const x of [57, 96]) {
-      const h = Math.round(half(x)) + 1
+      const h = Math.round(hullHalf(x)) + 1
       p.begin()
       for (let y = -h; y <= h; y++) p.rect(x - 1, CY + y, 3, 1, tone(STEEL, 0.6 - ((y + h) / (h * 2)) * 0.9 - (y % 6 === 0 ? 0.4 : 0)))
       p.end({ ink: 0.55, shadow: 0 })

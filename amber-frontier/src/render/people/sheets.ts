@@ -35,6 +35,10 @@ export function specialistPortrait(id: SpecialistId, tiers: GearTiers): HTMLCanv
   return c
 }
 
+/** Media vuelta en curso (`k` de 0 a 1 hacia `face`): fotograma y si va volteado. Mira al lado de antes hasta la mitad. */
+export const turnFrame = (k: number): number => (k < 0.34 ? 0 : k < 0.67 ? 1 : 2)
+export const turnFlip = (k: number, face: number): boolean => (k < 0.5 ? face > 0 : face < 0)
+
 /** Dibuja el fotograma `i` de una tira con el cuerpo centrado en `cx`; `flip` = mirando a la izquierda. */
 export function drawStrip(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, i: number, cx: number, top: number, flip: boolean): void {
   if (!flip) {

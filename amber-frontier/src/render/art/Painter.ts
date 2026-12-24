@@ -150,6 +150,12 @@ export class Painter {
     return (d[i + 3] ?? 0) < 8 ? null : [d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0]
   }
 
+  /** Opacidad (0–1) de lo ya pintado. */
+  alpha(x: number, y: number): number {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return 0
+    return (this.buf[(y * this.w + x) * 4 + 3] ?? 0) / 255
+  }
+
   has(x: number, y: number): boolean {
     x = this.col(Math.round(x) + this.ox)
     y = Math.round(y)

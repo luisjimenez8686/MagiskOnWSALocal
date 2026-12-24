@@ -945,6 +945,8 @@ export const AMPHIBIAN = {
  */
 export const STRIKE = {
   wind: 0.44,
+  /** s que tarda en dar la espalda para un coletazo. */
+  spin: 0.26,
   rush: 0.15,
   fx: 0.42,
   charged: 1.35,
@@ -1329,6 +1331,12 @@ export const FIELD_STATIONS = {
 } as const
 
 /**
+ * Giro de animales y paseantes: s que tarda un animal (más cuanto más largo, por px), los de los paseantes de 16 px
+ * (`small`) y los s sin verse a partir de los que alguien reaparece ya vuelto.
+ */
+export const TURNING = { base: 0.55, perPx: 0.0036, small: 0.36, forget: 0.3 } as const
+
+/**
  * El equipo suelto por la escena (`CrewStage`): velocidades reales a escala (35 px = 1 m), en px/s. Solo es puesta en
  * escena: no cambia el ritmo de trabajo ni el aguante.
  */
@@ -1374,6 +1382,8 @@ export const CREW_STAGE = {
   marchFar: 0.62,
   /** Por debajo de esta velocidad (px/s) están quietos. */
   still: 4,
+  /** s que tarda alguien en darse la vuelta: primero gira y luego echa a andar. */
+  turn: 0.44,
   accel: 90,
   accelGuard: 260,
   brake: 60,
@@ -2215,9 +2225,10 @@ export const JOURNEY = {
   /**
    * Los tramos largos se hacen en el vehículo: desde cuántos px, s para que suba todo el mundo, velocidad (12 km/h; en
    * los más largos, hasta `fast`) y s en cogerla. `pickup`: lo que se adelanta el vehículo a buscar a la gente (px) y s
-   * que tarda; `lookBack`: dónde se le ve cuando va hacia el oeste (parte del ancho), con camino a la vista por delante.
+   * que tarda; `lookBack`: dónde se le ve cuando va hacia el oeste (parte del ancho), con camino a la vista por delante; `turn`: s que
+   * tarda en dar la vuelta, y `swing`: lo que se abre al darla (px).
    */
-  drive: { from: 1200, board: 6.2, pace: 120, fast: 210, longer: 34, ramp: 2.2, pickup: 330, reach: [60, 420], pickupSeconds: 4.4, lookBack: 0.66, settle: 0.7 },
+  drive: { from: 1200, board: 6.2, pace: 120, fast: 210, longer: 34, ramp: 2.2, pickup: 330, reach: [60, 420], pickupSeconds: 4.4, lookBack: 0.66, settle: 0.7, turn: 2.6, swing: 30 },
   /** s que el equipo se queda en un sitio al que se le ha mandado, y px/s a los que se marcha un animal al que deja. */
   visit: 9,
   leave: 46,

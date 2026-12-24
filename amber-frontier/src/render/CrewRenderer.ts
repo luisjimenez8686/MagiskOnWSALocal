@@ -1,12 +1,12 @@
 import type { Shot } from '../game/combat/Combat'
-import { GROUND_Y } from '../game/config'
+import { CREW_STAGE, GROUND_Y } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import type { CrewStage } from '../game/world/CrewStage'
 import { SOLE } from './people/Figure'
 import type { Kit } from './people/kits'
 import { moveFrame, MUZZLE, travels, type Move } from './people/moves'
-import { drawStrip } from './people/sheets'
+import { drawStrip, turnFlip, turnFrame } from './people/sheets'
 import type { SpecialistSheets } from './people/SpecialistSheets'
 import type { ProjectilePool } from './ProjectilePool'
 import type { SceneLight } from './SceneLight'
@@ -68,11 +68,14 @@ export class CrewRenderer {
       const fired = o.shots === null ? 0 : recoilOf(o.shots, id)
       const x = Math.round(c.x - c.face * fired * 3) + push
       const dz = Math.round(c.z) + o.drop
-      const want = o.cheer && !travels(c.move) && c.move !== 'aim' ? 'cheer' : c.move
+      // Dándose la vuelta; en plena acción (disparo, golpe) se gira de una vez.
+      const spun = c.spin > 0 && fired === 0 && o.hurt <= 0 ? 1 - c.spin / CREW_STAGE.turn : -1
+      const want: Move = spun >= 0 ? (c.move === 'carry' ? 'haul' : 'turn') : o.cheer && !travels(c.move) && c.move !== 'aim' ? 'cheer' : c.move
       const s = this.dolls.strip(id, w.team.member(id), w.wardrobe[id], o.kit, want)
       // En guardia, 0–1 apunta, 2 dispara y 3 se recupera.
-      const i = s.move === 'aim' ? (fired > 0.5 ? 2 : fired > 0 ? 3 : Math.floor(c.clock * 1.4) % 2) : moveFrame(s.move, s.move === 'cheer' && want !== c.move ? w.time + c.walked : c.clock, c.span, c.walked)
-      const flip = c.face < 0
+      const turning = spun >= 0 && (s.move === 'turn' || s.move === 'haul')
+      const i = turning ? turnFrame(spun) : s.move === 'aim' ? (fired > 0.5 ? 2 : fired > 0 ? 3 : Math.floor(c.clock * 1.4) % 2) : moveFrame(s.move, s.move === 'cheer' && want !== c.move ? w.time + c.walked : c.clock, c.span, c.walked)
+      const flip = turning ? turnFlip(spun, c.face) : c.face < 0
       ctx.globalAlpha = o.alpha
       drawStrip(ctx, this.light.of(s.canvas), i, x, SPEC_TOP + dz, flip)
       if (o.hurt > 0 && o.shots !== null) {

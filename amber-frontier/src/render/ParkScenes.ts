@@ -14,9 +14,8 @@ export class WalkerPoseView {
   strike = false
   row: 'wind' | 'strike' = 'wind'
   cell = 0
-  /** Centro donde dibujar y escorzo horizontal (1 = de lado). */
+  /** Centro donde dibujar. */
   x = 0
-  turn = 1
   /** 0–1 desde el último choque de cabezas (−1: ninguno). */
   hit = -1
 
@@ -26,7 +25,6 @@ export class WalkerPoseView {
     const mid = (w.minX + w.maxX) / 2
     const touch = mid - w.dir * (reachOf(hit) * k - 2)
     this.x = w.x + (touch - w.x) * b.ease + b.back * ETHOLOGY.buttBack * w.dir * b.ease
-    this.turn = 1
     this.hit = b.hit
     // El rebote tras el choque lo da la propia hoja de golpe; entre asaltos se yergue.
     this.strike = b.p > 0.2 && b.p < 0.9
@@ -34,18 +32,9 @@ export class WalkerPoseView {
     this.cell = b.p < 0.4 ? 0 : b.p < 0.58 ? 1 : b.p < 0.68 ? 0 : b.p < 0.78 ? 1 : b.p < 0.84 ? 2 : 3
   }
 
-  /** Vuelo en círculo: se estrecha al virar en cada extremo de la elipse. */
-  circle(w: ParkWalker): void {
-    this.strike = false
-    this.x = w.x
-    this.hit = -1
-    this.turn = Math.max(0.34, Math.min(1, Math.abs(Math.sin(w.turn)) * 2.1))
-  }
-
   plain(x: number): void {
     this.strike = false
     this.x = x
-    this.turn = 1
     this.hit = -1
   }
 }

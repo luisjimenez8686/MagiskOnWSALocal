@@ -1,4 +1,4 @@
-import { AMPHIBIAN, GROUND_Y, GROWTH, NURSERY, SAFARI } from '../game/config'
+import { AMPHIBIAN, CREW_STAGE, GROUND_Y, GROWTH, NURSERY, SAFARI } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { SafariSystem, TASK_OF, type IslandEnv, type IslandKind, type SafariDino } from '../game/park/SafariSystem'
 import { HABITAT_IDS } from '../game/ParkSystem'
@@ -34,7 +34,9 @@ import { dinoEggColor } from './sprites/HdDinosaurs'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import { SOLE } from './people/Figure'
 import { moveFrame } from './people/moves'
-import { drawStrip, type MoveStrip } from './people/sheets'
+import { drawStrip, turnFlip, turnFrame, type MoveStrip } from './people/sheets'
+import { DINO_STEPS } from './sprites/dinoTurn'
+import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from './turning'
 import type { SpecialistSheets } from './people/SpecialistSheets'
 import { SceneLight } from './SceneLight'
 
@@ -108,6 +110,7 @@ export class SafariRenderer {
   private readonly hull = (): HTMLCanvasElement => nautilusFront(this.livery)
   private readonly cells: Cell[] = Array.from({ length: CELLS }, () => ({ island: -1, part: 0, now: null, sig: 0, ready: null, readySig: 0, job: null, jobSig: 0, out: null, age: 0, used: 0 }))
   private readonly light = new SceneLight()
+  private readonly turns = new Turns()
   private w: GameWorld | null = null
   private phase: DayPhase = 'day'
   private frame = 0
@@ -518,11 +521,21 @@ export class SafariRenderer {
     if (sink > 0) {
       const px = d.x - this.cam - (d.side < 0 ? AMPHIBIAN.safariHomes[0] - SAFARI.zones[0][0] : AMPHIBIAN.safariHomes[1] - SAFARI.zones[1][1] + AMPHIBIAN.safariPool)
       clipPool(ctx, px, px + AMPHIBIAN.safariPool)
-      this.sheet(ctx, sheet, anim, tick, cx, bottom, k2, d.dir === -1)
+      this.beast(ctx, w, d, sheet, anim, tick, cx, bottom, k2)
       ctx.restore()
       wadeRipples(ctx, cx, wide, w.time + k, false)
-    } else this.sheet(ctx, sheet, anim, tick, cx, bottom, k2, d.dir === -1)
+    } else this.beast(ctx, w, d, sheet, anim, tick, cx, bottom, k2)
     return bottom - Math.round(sheet.frameHeight * k2)
+  }
+
+  /** El animal de lado o, si acaba de cambiar de sentido, dándose la vuelta. */
+  private beast(ctx: CanvasRenderingContext2D, w: GameWorld, d: SafariDino, sheet: BakedSheet, anim: string, tick: number, cx: number, bottom: number, k: number): void {
+    const p = this.turns.progress(d, d.dir, w.time, turnSeconds(sheet.frameWidth * k))
+    dinoTurns.warm(d.species, sheet, w.time)
+    const step = turnStep(p)
+    if (p >= 1 || step === DINO_STEPS) return this.sheet(ctx, sheet, anim, tick, cx, bottom, k, d.dir === 1)
+    if (step === 0) return this.sheet(ctx, sheet, anim, tick, cx, bottom, k, d.dir === -1)
+    FieldArt.drawScaled(ctx, this.light.of(dinoTurns.frame(d.species, sheet, step)), 0, 0, sheet.frameWidth, sheet.frameHeight, cx, bottom - (step & 1), k, pastFront(step) === (d.dir === 1))
   }
 
   private status(ctx: CanvasRenderingContext2D, w: GameWorld, d: SafariDino, top: number, heart: HTMLCanvasElement): void {
@@ -613,10 +626,13 @@ export class SafariRenderer {
       const m = s.members[i]
       if (!m || m.inRover) continue
       const x = Math.round(m.x - this.cam)
-      const anim = m.walking ? 'walk' : m.working ? 'work' : 'idle'
+      const spun = m.spin > 0 ? 1 - m.spin / CREW_STAGE.turn : -1
+      const anim = spun >= 0 ? 'turn' : m.walking ? 'walk' : m.working ? 'work' : 'idle'
       const wet = this.aquaticAt(s, m.x)
       if (!wet) oval(ctx, x, FEET, 11, 2, '#00000038')
-      this.doll(ctx, dolls.strip(m.id, w.team.member(m.id), w.wardrobe[m.id], wet ? 'dive' : null, anim), w.time + i, m.x * m.dir, x, FEET - SOLE, m.dir === -1)
+      const strip = dolls.strip(m.id, w.team.member(m.id), w.wardrobe[m.id], wet ? 'dive' : null, anim)
+      if (strip.move === 'turn') drawStrip(ctx, this.light.of(strip.canvas), turnFrame(spun), x, FEET - SOLE, turnFlip(spun, m.dir))
+      else this.doll(ctx, strip, w.time + i, m.x * m.dir, x, FEET - SOLE, m.dir === -1)
       if (wet) {
         // Burbujas del regulador.
         const hy = FEET - 57

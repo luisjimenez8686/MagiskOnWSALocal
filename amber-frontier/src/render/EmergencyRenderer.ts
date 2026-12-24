@@ -2,11 +2,13 @@ import { CONTAINMENT_EMERGENCY as CE, DISTRICTS, GAME_HEIGHT, GROUND_Y, GROWTH, 
 import type { Fugitive } from '../game/ContainmentEmergencySystem'
 import { FLYER_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { ParkSystem } from '../game/ParkSystem'
-import { SPECIES } from '../game/speciesCatalog'
+import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import { t, type TranslationKey } from '../i18n'
 import { crewLook, type CrewRenderer } from './CrewRenderer'
 import { EnemyStrike, StrikeBursts } from './EnemyStrike'
 import { FieldArt } from './FieldArt'
+import { DINO_STEPS } from './sprites/dinoTurn'
+import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from './turning'
 import type { FieldVehicles } from './FieldVehicles'
 import { iconCanvas } from './IconArt'
 import { BEACON_H, BEACON_LAMP, BEACON_W, beaconArt, BREACH_X, breachArt, BUOY_H, BUOY_W, buoyArt, haloArt, rescueRov, ROV_H, ROV_W, SPARKS, SWEEP_H, SWEEP_W, sweepArt, type BreachKind } from './park/EmergencyArt'
@@ -40,6 +42,7 @@ const SPIN = 0.9
  * su recinto, el equipo que acude, los drones de respaldo y las barras. Dibuja en px del parque y solo lee el mundo.
  */
 export class EmergencyRenderer {
+  private readonly turns = new Turns()
   private readonly strike = new EnemyStrike()
   private readonly look = crewLook()
   private readonly breaches: Partial<Record<BreachKind, HTMLCanvasElement>> = {}
@@ -199,7 +202,10 @@ export class EmergencyRenderer {
     const tick = asleep && !flying ? 0 : Math.floor(time * (anim === 'roar' ? 5 : going ? 10 : 6))
     // Dormido se encoge un poco y respira despacio.
     const squash = 1 - rest * (0.17 + Math.sin(time * 2.1) * 0.02)
-    this.beast(ctx, e, alpha, sheet, anim, tick, x, bottom, k, squash, right, false)
+    const spun = this.turns.progress(e, right ? 1 : -1, time, turnSeconds(this.wide))
+    dinoTurns.warm(e.species, sheet, time)
+    if (spun < 1 && s.row === 'base' && s.turn === 0 && !asleep) this.spin(ctx, e.species, sheet, turnStep(spun), x, bottom, k, right)
+    else this.beast(ctx, e, alpha, sheet, anim, tick, x, bottom, k, squash, right, false)
     if (e.hitFlash > 0 && fights) {
       ctx.globalAlpha = HIT_FLASH.alpha * Math.min(1, e.hitFlash / HIT_FLASH.seconds)
       this.beast(ctx, e, alpha, sheet, anim, tick, x, bottom, k, squash, right, true)
@@ -223,6 +229,12 @@ export class EmergencyRenderer {
     return wet ? DISTRICTS.bed - 6 : GROUND_Y - 30
   }
 
+  /** Dándose la vuelta hacia `right`, en el paso `step` (0–8). */
+  private spin(ctx: CanvasRenderingContext2D, id: SpeciesId, sheet: BakedSheet, step: number, x: number, bottom: number, k: number, right: boolean): void {
+    const img = dinoTurns.frame(id, sheet, Math.max(1, Math.min(DINO_STEPS - 1, step)))
+    FieldArt.drawScaledXY(ctx, this.light.of(img), 0, 0, sheet.frameWidth, sheet.frameHeight, x, bottom - (step & 1), k, k, pastFront(step) === right)
+  }
+
   private beast(ctx: CanvasRenderingContext2D, e: Fugitive, alpha: boolean, base: BakedSheet, anim: string, tick: number, x: number, bottom: number, k: number, squash: number, right: boolean, white: boolean): void {
     const s = this.strike
     const hit = s.row === 'base' ? null : variantStrike(e.species, e.rare, e.morph, e.female, e.patternSeed, alpha, e.region, false)
@@ -234,7 +246,12 @@ export class EmergencyRenderer {
     const flip = right !== s.flip
     const cx = x + s.dx + (hit ? (flip ? -hit.ax : hit.ax) * k : 0)
     const by = Math.round(bottom + s.dy + (hit ? hit.ay * k : 0))
-    FieldArt.drawScaledXY(ctx, white ? this.flash.of(sheet.canvas) : this.light.of(sheet.canvas), cell * fw, (sheet.rows[name] ?? 0) * fh, fw, fh, cx, by, k * s.turn, k * squash, flip)
+    if (s.turn > 0) {
+      const img = dinoTurns.frame(e.species, base, s.turn)
+      FieldArt.drawScaledXY(ctx, white ? this.flash.of(img) : this.light.of(img), 0, 0, fw, fh, cx, by, k, k * squash, right !== pastFront(s.turn))
+      return
+    }
+    FieldArt.drawScaledXY(ctx, white ? this.flash.of(sheet.canvas) : this.light.of(sheet.canvas), cell * fw, (sheet.rows[name] ?? 0) * fh, fw, fh, cx, by, k, k * squash, flip)
   }
 
   /** Estados sobre la cabeza y el «¡!» con lo que queda para pararlo. */

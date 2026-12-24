@@ -104,3 +104,18 @@ export function beamArt(color: string): HTMLCanvasElement {
   }
   return p.canvas()
 }
+
+export const HALO = 46
+/** Un faro visto de cara: núcleo claro y resplandor tramado. */
+export function haloArt(color: string): HTMLCanvasElement {
+  const p = new Painter(HALO, HALO)
+  const c = rgb(color)
+  for (let y = 0; y < HALO; y++) for (let x = 0; x < HALO; x++) {
+    const d = Math.hypot(x - HALO / 2 + 0.5, y - HALO / 2 + 0.5) / (HALO / 2)
+    if (d >= 1) continue
+    const q = Math.floor((1 - d) * (1 - d) * 0.8 * 14 + bayer(x, y)) / 14
+    if (d < 0.14) p.put(x, y, rgb('#fffdf0'))
+    else if (q > 0) p.put(x, y, c, q)
+  }
+  return p.canvas()
+}

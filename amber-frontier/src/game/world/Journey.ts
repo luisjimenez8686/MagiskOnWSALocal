@@ -68,6 +68,8 @@ export class Leg {
   total = 0
   /** Al parar, nadie se baja: enseguida se sale otra vez. */
   through = false
+  /** Rumbo del vehículo: 0 mira al este, 1 al oeste; entre medias está dando la vuelta. Se conserva de un tramo al siguiente. */
+  yaw = 0
   /** s en los que arranca el vehículo y en los que se para. */
   private board = 0
   private halt = 0
@@ -81,6 +83,8 @@ export class Leg {
   private pace = 1
 
   stop(): void {
+    // Si se sale otra vez enseguida, sigue mirando a donde miraba.
+    if (!this.through) this.yaw = 0
     this.on = this.ride = this.through = false
   }
 
@@ -88,6 +92,7 @@ export class Leg {
   walk(ground: number, seconds: number): void {
     this.on = true
     this.ride = this.through = false
+    this.yaw = 0
     this.dir = 1
     this.ground = ground
     this.t = 0
@@ -108,13 +113,19 @@ export class Leg {
     this.pickup = aboard ? 0 : dir > 0 ? Math.min(pickup, ground * 0.5) : pickup
     this.pace = drivePace(ground)
     this.from = aboard ? D.settle : D.board
-    // Hacia el oeste primero se gira la vista y luego arranca el vehículo.
-    this.board = this.from + (dir > 0 ? 0 : Math.max(0, look - this.pickup) / this.pace)
+    // Primero da la vuelta, si hace falta; hacia el oeste, además, la vista se adelanta y el vehículo arranca después.
+    const turn = D.turn * Math.abs((dir > 0 ? 0 : 1) - this.yaw)
+    this.board = this.from + Math.max(turn, dir > 0 ? 0 : Math.max(0, look - this.pickup) / this.pace)
     this.trip = dir > 0 ? ground - this.pickup : ground + this.pickup
     this.ramp = D.ramp
     this.halt = this.board + spanOf(this.trip, this.pace, D.ramp)
     this.span = spanOf(ground, this.pace, D.ramp)
-    this.total = Math.max(this.halt, this.from + this.span) + (aboard ? 0 : D.settle)
+    this.total = Math.max(this.halt + this.back, this.from + this.span) + (aboard ? 0 : D.settle)
+  }
+
+  /** s que hacen falta al llegar para volver a mirar al este, antes de que baje nadie. */
+  private get back(): number {
+    return this.dir < 0 && !this.through ? JOURNEY.drive.turn : 0
   }
 
   /** Avanza y devuelve los px que ha pasado el suelo (negativos hacia el oeste). `wait`: aún falta gente por subir. */
@@ -123,11 +134,18 @@ export class Leg {
     let t = Math.min(this.total, this.t + dt)
     if (wait && this.waiting) t = Math.min(t, this.from)
     this.t = t
+    if (this.ride) {
+      // Mientras sube gente (t clavado en `from`) aún no gira.
+      const west = this.dir < 0 && t > this.from && (this.through || t < this.halt) ? 1 : this.dir < 0 && t <= this.from ? this.yaw : 0
+      const d = dt / JOURNEY.drive.turn
+      this.yaw += Math.max(-d, Math.min(d, west - this.yaw))
+    }
     return this.dir * this.ground * (this.passed - was)
   }
 
-  /** Orden nueva a medio camino: frena y se para en cuanto puede. */
+  /** Orden nueva a medio camino: frena y se para en cuanto puede, sin que baje nadie. */
   cut(): void {
+    this.through = true
     const v = this.ground / Math.max(0.01, this.span - Math.min(this.ramp, this.span / 2))
     let ground = brake(this.t - this.from, this.span, this.ramp, v)
     if (!this.ride) {
@@ -140,7 +158,10 @@ export class Leg {
     // El vehículo y el encuadre terminan juntos: manda el que necesite más sitio.
     const p = this.pickup
     if (this.dir > 0) ground = brake(this.t - this.board, this.halt - this.board, this.ramp, this.pace) + p
-    if (ground >= this.ground) return
+    if (ground >= this.ground) {
+      this.total = Math.max(this.t, this.halt, this.from + this.span)
+      return
+    }
     this.ground = ground
     this.trip = this.dir > 0 ? ground - p : ground + p
     this.halt = this.board + spanOf(this.trip, this.pace, this.ramp)
@@ -176,7 +197,7 @@ export class Leg {
 
   /** La gente va dentro o está subiendo. */
   get loaded(): boolean {
-    return this.on && this.ride && (this.through || this.t < this.halt)
+    return this.on && this.ride && (this.through || this.t < this.halt + this.back)
   }
 
   /** Aún no ha salido: se puede cambiar de idea sin frenar. */
@@ -184,9 +205,9 @@ export class Leg {
     return this.on && this.ride && this.t <= this.from
   }
 
-  /** Ya ha arrancado: nadie más sube. */
+  /** Ya ha arrancado (o está dando la vuelta): nadie más sube. */
   get away(): boolean {
-    return this.on && this.ride && this.t > this.board
+    return this.on && this.ride && this.t > this.from
   }
 
   /** Las ruedas giran. */
@@ -196,10 +217,28 @@ export class Leg {
 
   /** Hacia dónde mira el vehículo: 1 al este, −1 al oeste; entre medias, dando la vuelta. */
   get facing(): number {
-    if (!this.on || !this.ride || this.dir > 0) return 1
-    const turn = JOURNEY.drive.settle
-    if (this.t < this.board) return Math.max(-1, Math.min(1, 1 - (2 * (this.t - this.board + turn)) / turn))
-    return this.t < this.halt || this.through ? -1 : Math.min(1, -1 + (2 * (this.t - this.halt)) / turn)
+    return 1 - 2 * this.turned
+  }
+
+  /** Parte (0–1) de la media vuelta, cogiendo y soltando el giro con suavidad. */
+  get turned(): number {
+    const y = this.yaw
+    return y * y * (3 - 2 * y)
+  }
+
+  /** Está volviéndose hacia el este (de espaldas a quien mira); si no, hacia el oeste, de cara. */
+  get homing(): boolean {
+    return this.dir > 0 || (!this.through && this.t >= this.halt)
+  }
+
+  /** Px que se abre mientras da la vuelta: sigue un poco adelante antes de cruzarse. */
+  get swing(): number {
+    return Math.sin(this.turned * Math.PI) * JOURNEY.drive.swing * (this.homing ? -1 : 1)
+  }
+
+  /** Hoy le toca darse la vuelta: conviene tener lista la maniobra. */
+  get turning(): boolean {
+    return this.on && this.ride && (this.dir < 0 || this.yaw > 0)
   }
 }
 

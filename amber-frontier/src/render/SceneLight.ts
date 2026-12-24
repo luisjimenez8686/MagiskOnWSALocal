@@ -30,6 +30,14 @@ export class SceneLight {
     this.k = k
   }
 
+  /** Ejecuta `fn` a plena luz: para componer una lámina nueva a partir de otras. */
+  plain(fn: () => void): void {
+    const k = this.k
+    this.k = 0
+    fn()
+    this.k = k
+  }
+
   of(img: HTMLCanvasElement): HTMLCanvasElement {
     if (this.phase === 'day' || this.k <= 0) return img
     let lit = this.cache.get(img)

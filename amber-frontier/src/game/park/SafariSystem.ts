@@ -1,4 +1,4 @@
-import { AMPHIBIAN, SAFARI, SANCTUARY } from '../config'
+import { AMPHIBIAN, CREW_STAGE, SAFARI, SANCTUARY } from '../config'
 import { AMPHIBIOUS, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 
@@ -36,6 +36,8 @@ export interface SafariMember {
   target: number
   goalX: number
   dir: 1 | -1
+  /** s que le quedan para terminar de darse la vuelta hacia `dir`. */
+  spin: number
   walking: boolean
   working: boolean
 }
@@ -106,7 +108,7 @@ export class SafariSystem {
   timer: number = SAFARI.parkPause
   moving = false
   readonly members: SafariMember[] = SPECIALIST_IDS.map((id) => ({
-    id, x: 0, inRover: true, target: 0, goalX: 0, dir: 1 as const, walking: false, working: false,
+    id, x: 0, inRover: true, target: 0, goalX: 0, dir: 1 as const, spin: 0, walking: false, working: false,
   }))
   readonly dinos: SafariDino[] = []
   /** Los de la isla que se acaba de dejar: siguen a lo suyo mientras se pierden de vista. */
@@ -313,6 +315,7 @@ export class SafariSystem {
   update(dt: number, speed: number): readonly SafariOutcome[] {
     this.out.length = 0
     this.moving = false
+    for (const m of this.members) if (m.spin > 0) m.spin = Math.max(0, m.spin - dt)
     switch (this.phase) {
       case 'drive': {
         const goal = this.parkX(this.island)
@@ -346,6 +349,7 @@ export class SafariSystem {
           const two = this.dinos.length > 1
           this.members.forEach((m, i) => {
             m.inRover = false
+            m.spin = 0
             m.x = this.roverX - 50 + i * 18
             m.target = two && i >= 2 ? 1 : 0
             // (F5·38) El Guardabosques vigila desde fuera del grupo, del lado del Rover; (L4·11) detrás, la Bio-Ingeniera.
@@ -368,7 +372,7 @@ export class SafariSystem {
           this.phase = 'tasks'
           for (const m of this.members) {
             const d = this.dinos[m.target]
-            m.dir = d && d.x >= m.x ? 1 : -1
+            this.face(m, d && d.x >= m.x ? 1 : -1)
             m.working = true
           }
         }
@@ -502,6 +506,12 @@ export class SafariSystem {
     return k * (sink + dive * 0.4)
   }
 
+  private face(m: SafariMember, dir: 1 | -1): void {
+    if (m.dir === dir) return
+    m.dir = dir
+    m.spin = CREW_STAGE.turn
+  }
+
   /** Mueve a un miembro hacia su meta; devuelve true si ya llegó. */
   private walk(m: SafariMember, dt: number): boolean {
     const dx = m.goalX - m.x
@@ -510,7 +520,12 @@ export class SafariSystem {
       m.walking = false
       return true
     }
-    m.dir = dx > 0 ? 1 : -1
+    this.face(m, dx > 0 ? 1 : -1)
+    // Primero se da la vuelta y luego echa a andar.
+    if (m.spin > 0) {
+      m.walking = false
+      return false
+    }
     m.x += m.dir * Math.min(Math.abs(dx), SAFARI.walkSpeed * dt)
     m.walking = true
     return false

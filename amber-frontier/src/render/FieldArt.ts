@@ -1,4 +1,4 @@
-import { DISTRICTS, GROUND_Y, INSPECTION, NURSERY } from '../game/config'
+import { DISTRICTS, GROUND_Y, INSPECTION, NURSERY, TURNING } from '../game/config'
 import type { ClueKind, ClueSpot, ExpeditionState } from '../game/ExpeditionSystem'
 import type { ParkSystem, VisitorProfile } from '../game/ParkSystem'
 import type { InspectionSystem } from '../game/park/Inspection'
@@ -6,13 +6,14 @@ import { NurserySystem } from '../game/park/Nursery'
 import type { WorldEvent } from '../game/sanctuary/WorldEventSystem'
 import type { SpeciesId } from '../game/speciesCatalog'
 import { hayBallArt } from './park/NurseryArt'
-import { INSPECTOR_FROM, PROFILE_WALKERS, STAND, WALK_H, WALK_W, WALKERS, walkerStrip } from './park/walkers'
+import { FRONT, INSPECTOR_FROM, PROFILE_WALKERS, STAND, WALK_H, WALK_W, WALKERS, walkerStrip } from './park/walkers'
 import type { SceneLight } from './SceneLight'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
 import { clueArt, digSign, inspectNote, pennantArt, radarArt, reactionArt } from './TrailArt'
+import { Turns } from './turning'
 import { droneArt, rovArt } from './vehicles/SmallArt'
 
 /** Pie de los visitantes con perfil (misma línea que el público de fondo). */
@@ -43,6 +44,8 @@ export class FieldArt {
   private readonly reactions: Partial<Record<VisitorProfile, HTMLCanvasElement>> = {}
   /** Siluetas negras horneadas la primera vez que el radar revela cada especie. */
   private readonly silhouettes = new Map<SpeciesId, HTMLCanvasElement>()
+
+  private readonly turns = new Turns()
 
   constructor(private readonly light: SceneLight) {}
 
@@ -143,7 +146,8 @@ export class FieldArt {
       const dir = t < 0.5 ? 1 : -1
       const x = Math.round(k * STROLL.every + (r >>> 3) % 50 + dir * (go * 2 - 1) * reach)
       // El paso sale de lo andado; quieto mientras mira.
-      const f = go < 1 ? Math.floor((go * 2 * reach) / STROLL.step) & 3 : STAND
+      // Antes de volver sobre sus pasos se da la vuelta, de cara.
+      const f = go < 1 ? Math.floor((go * 2 * reach) / STROLL.step) & 3 : (1 - half) * lap * 0.5 < TURNING.small ? FRONT : STAND
       this.walker(ctx, (r >>> 5) % WALKERS, f, x, dir)
     }
   }
@@ -183,7 +187,9 @@ export class FieldArt {
     const noting = visit.noting > 0
     for (let i = visit.crew.length - 1; i >= 0; i--) {
       const c = visit.crew[i]
-      if (c) this.walker(ctx, INSPECTOR_FROM + i, noting ? STAND : Math.floor((c.x * c.dir) / STROLL.step) & 3, c.x, c.dir)
+      if (!c) continue
+      const spun = this.turns.progress(c, c.dir, c.phase, TURNING.small)
+      this.walker(ctx, INSPECTOR_FROM + i, spun < 1 ? FRONT : noting ? STAND : Math.floor((c.x * c.dir) / STROLL.step) & 3, c.x, c.dir)
     }
     const lead = visit.crew[0]
     if (!noting || !lead) return

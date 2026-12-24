@@ -1,6 +1,10 @@
 import { GROUND_Y, STRIKE } from '../game/config'
 import { attackStyle, type AttackStyle, type SpeciesId } from '../game/speciesCatalog'
 import { bayer, Painter, ramp, rgb, tone, type RGB } from './art/Painter'
+import { DINO_STEPS } from './sprites/dinoTurn'
+
+/** Paso del giro (1–8) para un avance de 0 a 1. */
+const steps = (k: number): number => Math.max(1, Math.min(DINO_STEPS - 1, Math.round(k * DINO_STEPS)))
 
 /**
  * (L4·41) Ataques telegrafiados según el cuerpo de cada animal: qué celda toca, cuánto avanza, si se ha dado
@@ -15,8 +19,8 @@ export class EnemyStrike {
   dx = 0
   dy = 0
   flip = false
-  /** Escorzo al girar (1 = de perfil). */
-  turn = 1
+  /** Dándose la vuelta: paso (1–8) entre mirar al equipo y darle la espalda; 0 = de perfil. */
+  turn = 0
   /** Progreso 0–1 de lo que levanta el golpe (−1 = nada). */
   fx = -1
   big = false
@@ -35,7 +39,7 @@ export class EnemyStrike {
     this.dx = 0
     this.dy = 0
     this.flip = false
-    this.turn = 1
+    this.turn = 0
     this.big = charged
     this.fx = since < STRIKE.fx ? since / STRIKE.fx : -1
     const far = Math.min(m.dist * (charged ? STRIKE.charged : 1), Math.max(8, gap - STRIKE.clear))
@@ -67,8 +71,8 @@ export class EnemyStrike {
         } else {
           const v = (u - 0.42) / 0.58
           this.row = 'base'
-          this.flip = v < 0.9
-          this.turn = v < 0.12 || v > 0.86 ? 0.6 : 1
+          this.flip = v < 0.92
+          this.turn = v < 0.24 ? steps(v / 0.24) : v > 0.76 ? steps((1 - v) / 0.24) : 0
           this.dx = -(far + 40) * (1 - v * v * (3 - 2 * v))
           this.dy = -STRIKE.rise * (1 - v) - Math.sin(v * Math.PI) * 6
         }
@@ -80,8 +84,10 @@ export class EnemyStrike {
       if (s === 'tail') {
         // Acaba el barrido y vuelve a encarar al equipo.
         this.flip = u < 0.84
-        this.turn = u > 0.72 ? 0.6 : 1
-        if (u >= 0.84) this.row = 'base'
+        if (u > 0.58) {
+          this.row = 'base'
+          this.turn = steps((1 - u) / 0.42)
+        }
       }
       return
     }
@@ -95,9 +101,11 @@ export class EnemyStrike {
     if (dive) this.dy = -STRIKE.rise * k
     else if (charged && past > wind * 0.5) this.dx += Math.floor(time * 24) & 1
     if (s === 'tail') {
-      this.flip = past > 0.07
-      this.turn = past < 0.14 ? 0.6 : 1
-      if (past <= 0.07) this.row = 'base'
+      this.flip = past > STRIKE.spin / 2
+      if (past < STRIKE.spin) {
+        this.row = 'base'
+        this.turn = steps(past / STRIKE.spin)
+      }
     }
   }
 }

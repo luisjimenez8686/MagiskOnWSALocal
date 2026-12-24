@@ -36,6 +36,8 @@ export interface Pose {
   readonly twist?: number
   /** Ángulo (rad) de la herramienta de mango largo que sujetan las dos manos. */
   readonly tool?: number
+  /** Al darse la vuelta: 0 = en tres cuartos, como siempre; 1 = de cara a quien mira. */
+  readonly turn?: number
 }
 
 export interface Bones {
@@ -76,17 +78,22 @@ function joint(a: Pt, b: Pt, l1: number, l2: number, s: 1 | -1): Pt {
   return [a[0] + ux * m - uy * h, a[1] + uy * m + ux * h]
 }
 
+/** De cara, la rodilla se dobla hacia quien mira: se queda en la línea de la pierna. */
+const onward = (kn: Pt, a: Pt, b: Pt, k: number): Pt => (k > 0 ? [kn[0] + ((a[0] + b[0]) / 2 - kn[0]) * k, kn[1]] : kn)
+
 export function bones(o: Pose): Bones {
   const hip: Pt = [AXIS + o.hip[0], SOLE - 29.4 + o.hip[1]]
   const chest: Pt = [hip[0] + o.lean, hip[1] - 17 + o.sink]
-  const head: Pt = [chest[0] + 1 + o.lean * 0.35 + o.head[0], chest[1] - 9.6 + o.head[1]]
+  const k = o.turn ?? 0
+  const head: Pt = [chest[0] + 1 - k + o.lean * 0.35 + o.head[0], chest[1] - 9.6 + o.head[1]]
   const tw = o.twist ?? 0
-  const shN: Pt = [chest[0] - 5 + tw, chest[1] + 2]
-  const shF: Pt = [chest[0] + 5 - tw, chest[1] + 2]
+  // De cara, los hombros y las caderas se abren.
+  const shN: Pt = [chest[0] - 5 - k * 1.7 + tw, chest[1] + 2]
+  const shF: Pt = [chest[0] + 5 + k * 1.7 - tw, chest[1] + 2]
   const haN = toward(shN, [shN[0] + o.handN[0], shN[1] + o.handN[1]], ARM + FOREARM - 0.2)
   const haF = toward(shF, [shF[0] + o.handF[0], shF[1] + o.handF[1]], ARM + FOREARM - 0.2)
-  const hiN: Pt = [hip[0] - 2.4, hip[1] + 1]
-  const hiF: Pt = [hip[0] + 2.6, hip[1] + 1]
+  const hiN: Pt = [hip[0] - 2.4 - k * 0.9, hip[1] + 1]
+  const hiF: Pt = [hip[0] + 2.6 + k * 0.7, hip[1] + 1]
   // El tobillo gira alrededor de la punta cuando el talón se levanta.
   const ankle = (f: readonly [number, number, number]): Pt => [AXIS + f[0] + Math.sin(f[2]) * 1.5, SOLE - 5 - f[1] - Math.max(0, Math.sin(f[2])) * 7.4]
   const anN = toward(hiN, ankle(o.footN), THIGH + SHIN - 0.2)
@@ -94,9 +101,9 @@ export function bones(o: Pose): Bones {
   return {
     hip, chest, head, shN, shF, haN, haF, hiN, hiF, anN, anF,
     elN: joint(shN, haN, ARM, FOREARM, 1),
-    elF: joint(shF, haF, ARM, FOREARM, 1),
-    knN: joint(hiN, anN, THIGH, SHIN, -1),
-    knF: joint(hiF, anF, THIGH, SHIN, -1),
+    elF: joint(shF, haF, ARM, FOREARM, k > 0.7 ? -1 : 1),
+    knN: onward(joint(hiN, anN, THIGH, SHIN, -1), hiN, anN, k),
+    knF: onward(joint(hiF, anF, THIGH, SHIN, -1), hiF, anF, k),
   }
 }
 
@@ -193,13 +200,15 @@ export const box = (a: number, b: number, x0: number, y0: number, x1: number, y1
 // ---------------------------------------------------------------- cuerpo
 
 /** Bota: caña, empeine y suela con el giro del pie. `h` = altura de la caña. */
-export function boot(p: Painter, an: Pt, kn: Pt, ang: number, r: Ramp, h: number, sole: Ramp, trim: Ramp | null, l = 0): void {
+export function boot(p: Painter, an: Pt, kn: Pt, ang: number, r: Ramp, h: number, sole: Ramp, trim: Ramp | null, l = 0, front = 0): void {
   if (h > 1) {
     const d = Math.max(1, Math.hypot(kn[0] - an[0], kn[1] - an[1]))
     const top: Pt = [an[0] + ((kn[0] - an[0]) * h) / d, an[1] + ((kn[1] - an[1]) * h) / d]
     tube(p, [[top[0], top[1], 3.3], [an[0], an[1] + 1, 2.9]], (s) => (trim && s > 0.4 && s < 1.7 ? trim : r), { l: l + 0.02, fold: 0.5, seed: 5 })
   }
-  part(p, an[0], an[1] + 4, ang, 11, (a, b) => {
+  part(p, an[0], an[1] + 4, ang, 11, (along, b) => {
+    // De cara se ve la puntera, no el largo del pie.
+    const a = along / (1 - front * 0.42) + front * 1.7
     if (a < -3.6 || a > 7.2 || b >= 1 || b < -5) return null
     if (b >= -0.6) return tone(sole, a > 6 ? 0.2 : -0.2 + l)
     const top = a < 1.4 ? -5 : -4.4 + (a - 1.4) * 0.52
@@ -216,13 +225,15 @@ export interface LegO {
   readonly sole: Ramp
   readonly wide?: number
   readonly l?: number
+  /** 0–1: cuánto mira el pie a quien mira. */
+  readonly front?: number
 }
 
 export function leg(p: Painter, hi: Pt, kn: Pt, an: Pt, ang: number, o: LegO): void {
   const w = o.wide ?? 0
   const l = o.l ?? 0
   tube(p, [[hi[0], hi[1], 4.5 + w], [kn[0], kn[1], 3.5 + w], [an[0], an[1], 2.7 + w * 0.6]], o.pants, { fold: 0.55, seed: 3, l })
-  boot(p, an, kn, ang, o.boot, o.shaft, o.sole, o.trim, l)
+  boot(p, an, kn, ang, o.boot, o.shaft, o.sole, o.trim, l, o.front)
 }
 
 /** Medio ancho del tronco a cada altura (0 = cuello, 1 = cadera). */
@@ -412,3 +423,42 @@ export function hairCap(p: Painter, b: Bones, r: Ramp, line: (dx: number) => num
 }
 
 export const skinRamp = (c: string): Ramp => ramp(c, 0.85, '#6a2338', '#fff0d2')
+
+/**
+ * Pasa a `p` una capa ya pintada (`q`) como si fuera redonda y girase hacia quien mira: el centro de cada fila se corre
+ * `shift` px hacia la izquierda y los bordes se quedan donde están. `cx`, eje de la capa; `to`, dónde queda. `twin`: la
+ * mitad derecha es reflejo de la izquierda (una cara vista de frente es simétrica).
+ */
+export function revolve(p: Painter, q: Painter, cx: number, to: number, shift: number, twin: boolean): void {
+  for (let y = 0; y < q.h; y++) {
+    let x0 = 0
+    let x1 = q.w - 1
+    while (x0 < q.w && q.alpha(x0, y) < 0.05) x0++
+    if (x0 >= q.w) continue
+    while (q.alpha(x1, y) < 0.05) x1--
+    const m = (x0 + x1) / 2
+    const w = (x1 - x0) / 2 + 0.5
+    // La fila entera se centra en el eje nuevo a medida que gira.
+    const at = to + (m - cx) * (twin ? 0 : 0.5)
+    const turn = shift + (twin ? cx - m : 0)
+    for (let x = Math.ceil(at - w); x <= at + w; x++) {
+      const d = x - at
+      const u = twin && d > 0 ? -d : d
+      const sx = Math.max(x0, Math.min(x1, Math.round(m + u + turn * Math.sqrt(Math.max(0, 1 - (u / w) * (u / w))))))
+      const a = q.alpha(sx, y)
+      const c = q.get(sx, y)
+      if (!c || a < 0.05) continue
+      const l = twin && d > 1 ? 0.94 : 1
+      p.put(x, y, l < 1 ? [c[0] * l, c[1] * l, c[2] * l] : c, a > 0.98 ? 1 : a)
+    }
+  }
+}
+
+/** Pasa a `p` la capa `q` corrida `dx` px. */
+export function slide(p: Painter, q: Painter, dx: number): void {
+  for (let y = 0; y < q.h; y++) for (let x = 0; x < q.w; x++) {
+    const a = q.alpha(x, y)
+    const c = a < 0.05 ? null : q.get(x, y)
+    if (c) p.put(x + dx, y, c, a > 0.98 ? 1 : a)
+  }
+}

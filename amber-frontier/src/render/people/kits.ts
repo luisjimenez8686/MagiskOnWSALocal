@@ -130,7 +130,7 @@ export function kitChest(p: Painter, kit: Kit, b: Bones, tier: number): void {
 }
 
 /** Lo que tapa la cara o la cabeza, por encima del sombrero propio. */
-export function kitHead(p: Painter, kit: Kit, id: SpecialistId, b: Bones, tier: number, sway: number): void {
+export function kitHead(p: Painter, kit: Kit, id: SpecialistId, b: Bones, tier: number, sway: number, k = 0): void {
   const [x, y] = at(b)
   switch (kit) {
     case 'tar_marsh':
@@ -140,7 +140,7 @@ export function kitHead(p: Painter, kit: Kit, id: SpecialistId, b: Bones, tier: 
       p.end({ ink: 0.55, shadow: 0.2 })
       p.line(x - 5, y + 1, x, y + 4, 1, tone(BLACK, 0.4))
       p.rect(x + 4, y + 5, 2, 2, tone(COAT[id], 0.3))
-      headlamp(p, b, id === 'paleontologist' || id === 'ranger' ? -8 : -6, tier, 5)
+      headlamp(p, b, id === 'paleontologist' || id === 'ranger' ? -8 : -6, tier, 5 - k * 4)
       return
     case 'frost_plateau': {
       // Capucha con ribete de piel alrededor de la cara.
@@ -166,7 +166,7 @@ export function kitHead(p: Painter, kit: Kit, id: SpecialistId, b: Bones, tier: 
       return
     case 'ochre_dunes':
       // Pañuelo enrollado sobre nariz y boca, con la punta al viento.
-      tube(p, [[x - 6, y + 5, 2.6], [x - 12 - sway, y + 6 + sway * 0.5, 2.4], [x - 18 - sway * 2, y + 9 - sway, 1]], SCARF, { fold: 1 })
+      if (k === 0) tube(p, [[x - 6, y + 5, 2.6], [x - 12 - sway, y + 6 + sway * 0.5, 2.4], [x - 18 - sway * 2, y + 9 - sway, 1]], SCARF, { fold: 1 })
       p.begin()
       for (let dy = 2; dy <= 10; dy++) for (let dx = -7; dx <= 8; dx++) {
         if (dy < 3 - dx * 0.12 || !inSkull(dx * 0.9, Math.min(6.6, dy * 0.75), 0.6)) continue

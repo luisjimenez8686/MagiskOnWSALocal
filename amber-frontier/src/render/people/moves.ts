@@ -4,7 +4,7 @@ import type { SpecialistId } from '../../game/SpecialistSystem'
 import type { Pose, Pt } from './Figure'
 
 /** Animaciones de los especialistas: qué hace el cuerpo en cada fotograma. */
-export type Move = CrewMove | 'ride'
+export type Move = CrewMove | 'ride' | 'turn' | 'haul'
 
 /**
  * Fotogramas de cada una y s que dura una vuelta. `w`: lo que se detiene en cada fotograma respecto de los demás; así
@@ -53,6 +53,9 @@ export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   pour: { n: 10, secs: 4.6, w: [1.4, 0.8, 0.7, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.4] },
   wave: { n: 8, secs: 2.4, w: [1, 0.9, 0.8, 0.8, 0.8, 0.8, 0.9, 1.4] },
   thumbs: { n: 6, secs: 2.4, w: [0.5, 0.5, 1.8, 1.2, 1.6, 0.8] },
+  // Media vuelta (con una caja en brazos, `haul`): se abre, de cara y se cierra hacia el otro lado.
+  turn: { n: 3, secs: 1, once: true },
+  haul: { n: 3, secs: 1, once: true },
 }
 /** Px que recorre una vuelta completa del paso (dos zancadas). */
 export const STRIDE: number = CREW_STAGE.gait.walk
@@ -509,6 +512,27 @@ function thumbs(i: number): Pose {
   return { ...STAND, hip: [-0.4, 0.3], lean: 0.4 - u * 0.6, handN: [3 + u * 12, 15 - u * 13], handF: [0.6, 14], footN: [-3.8, 0, 0], footF: [3.4, 0, 0], head: [0.4, i === 3 ? 0.8 : 0], face: i === 3 ? 'blink' : 'happy', beat: i }
 }
 
+/** Media vuelta sobre un pie: se asienta, pasa de cara y termina de girar apoyando el otro. */
+function turn(id: SpecialistId, i: number, load: boolean): Pose {
+  const k = i === 1 ? 1 : 0.5
+  // Lo que lleva en la mano cambia de lado por delante del cuerpo.
+  const swap = id === 'vet' || id === 'paleontologist' || id === 'engineer'
+  const hands: { handN: Pt; handF: Pt } = load
+    ? i === 1 ? { handN: [1.4, 12.4], handF: [-1.4, 12] } : { handN: [7.6, 12.6], handF: [5.6, 11] }
+    : i === 1 ? (swap ? { handN: [5.4, 14.6], handF: [-4.6, 13.6] } : { handN: [-0.6, 19], handF: [0.6, 19] }) : { handN: [1.2, 17.8], handF: [-1, 18] }
+  return {
+    ...STAND, ...hands,
+    hip: [i === 0 ? 0.6 : 0, i === 1 ? 0.5 : 1.3],
+    sink: i === 1 ? 0 : 0.5,
+    lean: load ? -0.6 * (1 - k) : 0.5 * (1 - k),
+    footN: i === 0 ? [-3, 0, 0.36] : [-3.6, 0, 0],
+    footF: i === 1 ? [3.4, 0.8, 0.2] : i === 2 ? [3.2, 0, 0.3] : [3, 0, 0],
+    face: load ? 'focus' : 'calm',
+    beat: 0,
+    turn: k,
+  }
+}
+
 export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
   const n = MOVES[move].n
   switch (move) {
@@ -543,6 +567,7 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
     case 'sit': return sit(i)
     case 'pour': return pour(i)
     case 'thumbs': return thumbs(i)
+    case 'turn': case 'haul': return turn(id, i, move === 'haul')
     case 'cheer': return cheer(id, i)
     case 'ride':
       // Sentado en un vehículo: mira el paisaje con las manos en el regazo.

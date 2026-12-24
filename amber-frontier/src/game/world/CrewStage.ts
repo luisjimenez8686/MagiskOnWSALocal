@@ -218,6 +218,8 @@ export class CrewMember {
   /** Px que baja (o sube) respecto de la línea del suelo: los de delante tapan a los de detrás. */
   z = 0
   face: 1 | -1 = 1
+  /** s que le quedan para terminar de darse la vuelta hacia `face`. */
+  spin = 0
   move: CrewMove = 'idle'
   /** s en la animación actual y duración de la tarea (las que se hacen una sola vez se reparten en ella). */
   clock = 0
@@ -302,7 +304,7 @@ export class CrewStage {
       const id = order[i]
       if (id === undefined) continue
       const m = this.byId[id]
-      m.lag = m.speed = m.sway = m.glad = m.talk = 0
+      m.lag = m.speed = m.sway = m.glad = m.talk = m.spin = 0
       m.breather = -this.range(CS.breatherEvery)
       // Repartidos a lo ancho desde el primer momento.
       m.x = formed(s.kind) || s.kind === 'trail' || s.kind === 'rest' ? s.front - i * s.spacing : s.truck + CS.aisle + ((i + 0.5) / order.length) * Math.max(60, s.far - s.truck - CS.aisle)
@@ -356,6 +358,7 @@ export class CrewStage {
       if (s.won && !this.won) this.rejoice(s)
     }
     this.won = s.won
+    for (const m of this.members) if (m.spin > 0) m.spin = Math.max(0, m.spin - dt)
     for (let i = 0; i < order.length; i++) {
       const id = order[i]
       if (id === undefined) continue
@@ -387,6 +390,7 @@ export class CrewStage {
       m.aboard = false
       m.job = null
       m.face = 1
+      m.spin = 0
       this.show(m, 'idle', dt)
       this.next(m, slot, s)
       return
@@ -400,7 +404,8 @@ export class CrewStage {
       return
     }
     const top = load ? CS.carry : Math.abs(rel) > CS.brisk ? CS.hike : CS.stride
-    const goal = m.lag > 0 ? 0 : Math.sign(rel) * Math.min(top, CS.carry + Math.abs(rel))
+    let goal = m.lag > 0 ? 0 : Math.sign(rel) * Math.min(top, CS.carry + Math.abs(rel))
+    if (this.pivot(m, goal)) goal = 0
     const push = CS.accel * dt
     m.speed += Math.max(-push, Math.min(push, goal - m.speed))
     m.x += m.speed * dt - s.scroll
@@ -410,8 +415,24 @@ export class CrewStage {
     if (pace < CS.still) return this.show(m, load ? 'carry' : 'idle', dt)
     m.hiking = !load && (m.hiking ? pace > CS.hikeOff : pace > CS.hikeOn)
     m.running = false
-    m.face = m.speed < 0 ? -1 : 1
+    if (m.spin <= 0) this.look(m, m.speed < 0 ? -1 : 1)
     this.show(m, load ? 'carry' : m.hiking ? 'hike' : 'walk', dt)
+  }
+
+  /** Se da la vuelta hacia ese lado (si no miraba ya a él). */
+  private look(m: CrewMember, face: 1 | -1): void {
+    if (m.face === face) return
+    m.face = face
+    // Si estaba a medio girar, vuelve por donde iba.
+    m.spin = CS.turn - m.spin
+  }
+
+  /** Para ir hacia allí hay que girarse antes: mientras tanto no anda. */
+  private pivot(m: CrewMember, goal: number): boolean {
+    if (m.spin > 0) return true
+    if (goal === 0 || goal > 0 === m.face > 0 || Math.abs(m.speed) > CS.still) return false
+    this.look(m, goal > 0 ? 1 : -1)
+    return true
   }
 
   // ---------------------------------------------------------------- a dónde va cada uno
@@ -812,13 +833,14 @@ export class CrewStage {
       // De marcha se adelanta o se rezaga poco a poco; al arrancar echa a andar y el encuadre lo sigue.
       if (hiking) goal = Math.max(0, Math.min(CS.hike, flow + Math.sign(rel) * Math.min(Math.abs(goal), Math.max(CS.drift, JOURNEY.pace - flow))))
       else goal = Math.max(-top, Math.min(Math.max(top * 1.2, flow), goal + flow))
+      if (this.pivot(m, goal)) goal = 0
     }
     const push = (inRow ? CS.accelGuard : CS.accel) * dt
     m.speed += Math.max(-push, Math.min(push, goal - m.speed))
     let step = (m.speed - ground) * dt
     // Nunca se pasa de largo.
     const gain = onScreen ? step : step + s.scroll
-    if (free && Math.abs(gain) > Math.abs(rel) && Math.sign(gain) === Math.sign(rel)) step = dx
+    if (free && m.spin <= 0 && Math.abs(gain) > Math.abs(rel) && Math.sign(gain) === Math.sign(rel)) step = dx
     m.x = Math.max(-40, Math.min(s.width + 40, m.x + step))
     m.walked += Math.abs(m.speed) * dt
     const pace = Math.abs(m.speed)
@@ -832,7 +854,7 @@ export class CrewStage {
       // Al cambiar de paso sigue por el mismo pie.
       if (brisk !== m.hiking) m.walked *= brisk ? CS.gait.hike / CS.gait.walk : CS.gait.walk / CS.gait.hike
       m.hiking = brisk
-      m.face = m.speed < 0 ? -1 : 1
+      if (m.spin <= 0) this.look(m, m.speed < 0 ? -1 : 1)
       this.show(m, load ? 'carry' : m.running ? 'run' : brisk ? 'hike' : 'walk', dt)
       return
     }
@@ -894,7 +916,7 @@ export class CrewStage {
 
   private act(m: CrewMember, slot: number, dt: number, s: CrewScene, load: boolean): void {
     if (formed(s.kind)) {
-      m.face = s.flank && slot >= FLANK ? -1 : 1
+      this.look(m, s.flank && slot >= FLANK ? -1 : 1)
       this.show(m, s.won ? 'cheer' : s.warn || s.kind === 'shelter' ? 'brace' : 'aim', dt)
       if ((m.left -= dt) > 0) return
       // Paso atrás o adelante: nadie se queda clavado.
@@ -949,12 +971,13 @@ export class CrewStage {
 
   private aimAt(m: CrewMember, j: Job, s: CrewScene): void {
     if (j.look !== 'target') {
-      m.face = j.look === 'right' ? 1 : -1
+      this.look(m, j.look === 'right' ? 1 : -1)
       return
     }
     const p = this.find(s, m.spot)
-    if (p) m.face = m.x < p.x ? 1 : -1
-    else if (s.look >= 0 && Math.abs(m.x - s.look) > 8) m.face = m.x < s.look ? 1 : -1
+    if (p) {
+      if (Math.abs(m.x - p.x) > 3) this.look(m, m.x < p.x ? 1 : -1)
+    } else if (s.look >= 0 && Math.abs(m.x - s.look) > 8) this.look(m, m.x < s.look ? 1 : -1)
   }
 
   /** Tras un buen rato picando, se seca la frente. */
@@ -979,8 +1002,8 @@ export class CrewStage {
     }
     o.mate = m
     m.talk = o.talk = m.span
-    m.face = m.x < o.x ? 1 : -1
-    o.face = m.face === 1 ? -1 : 1
+    this.look(m, m.x < o.x ? 1 : -1)
+    this.look(o, m.face === 1 ? -1 : 1)
     m.move = o.move = 'chat'
     m.clock = 0
     // La otra persona empieza escuchando.
@@ -993,7 +1016,7 @@ export class CrewStage {
       m.talk = 0
       return
     }
-    m.face = m.x < o.x ? 1 : -1
+    this.look(m, m.x < o.x ? 1 : -1)
     this.show(m, s.warn ? 'brace' : 'chat', dt)
     m.talk -= dt
     if (m.talk > 0) return

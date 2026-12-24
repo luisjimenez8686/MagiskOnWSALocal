@@ -7,10 +7,13 @@ import { fill, otri } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
 import { JEEP_AUX, JEEP_AXLES, JEEP_AXLE_Y, JEEP_LAMP, JEEP_RADAR, JEEP_WHEEL_R, jeepBack, jeepFront } from './vehicles/JeepArt'
-import { beamArt, BEAM_Y, rollFrame, wheel } from './vehicles/kit'
+import { jeepFace, jeepHalf, jeepTail } from './vehicles/JeepEnds'
+import { beamArt, BEAM_Y, haloArt, HALO, rollFrame, wheel } from './vehicles/kit'
 import { type Livery, liveryOf } from './vehicles/livery'
 import { coneArt, droneArt, turretArt } from './vehicles/SmallArt'
 import { PROP, SUB_LAMP, SUB_PROBE, subArt, subProp, subShroud } from './vehicles/SubArt'
+import { subFace, SUB_GLOBE, subSection, subTail } from './vehicles/SubEnds'
+import { TurnArt, TURN_STEPS } from './vehicles/turn'
 import { TRUCK_AXLES, TRUCK_AXLE_Y, TRUCK_H, TRUCK_W, TRUCK_WHEEL_R, truckArt } from './vehicles/TruckArt'
 
 /**
@@ -29,6 +32,9 @@ const LED: Readonly<Record<DroneMode, string>> = { scan: '#38bdf8', photo: '#fde
 const LAMP_COLOR = '#ffe9a8'
 const SUB_LIGHT = '#d8fbff'
 const DRONE_Y = GROUND_Y - 85
+/** Lado de cada faro; el foco del submarino va en el centro. */
+const PAIR = [-1, 1] as const
+const CENTRE = [0] as const
 const CONE_H = GROUND_Y - 2 - (DRONE_Y + DRONE_H - 2)
 
 /** Gesto de quien conduce: 1 pestañea, 2 habla por radio de vez en cuando. */
@@ -52,6 +58,8 @@ export class FieldVehicles {
   private readonly cones: Partial<Record<DroneMode, HTMLCanvasElement>> = {}
   private beam: HTMLCanvasElement | null = null
   private subBeam: HTMLCanvasElement | null = null
+  private readonly halo: HTMLCanvasElement[] = []
+  private turning: { readonly sub: boolean; readonly level: number; readonly lit: boolean; readonly paint: PaintId; readonly rev: number; readonly art: TurnArt } | null = null
   private readonly bubbles = new Map<string, HTMLCanvasElement>()
 
   private paint: PaintId = 'classic'
@@ -103,6 +111,68 @@ export class FieldVehicles {
     for (const a of JEEP_AXLES) ctx.drawImage(img, left + a - img.width / 2, top + JEEP_AXLE_Y - img.width / 2)
     // (L4·17) El georradar late mientras barre el suelo.
     if (level >= 3 && Math.floor(time * 3) % 3 === 0) fill(ctx, left + JEEP_RADAR.x - 8, body + JEEP_RADAR.y + 1, 19, 1, '#eaffff')
+  }
+
+  /**
+   * El vehículo dando la vuelta. `yaw`: 0 mira al este, 1 al oeste; `rear`: gira de espaldas a quien mira. `cx`: centro
+   * en pantalla; `riders` pinta a quienes van detrás sobre la lámina de lado.
+   */
+  drawTurning(ctx: CanvasRenderingContext2D, cx: number, drop: number, yaw: number, rear: boolean, time: number, sub: boolean, level: number, lit: boolean, riders: (g: CanvasRenderingContext2D) => void): void {
+    const set = this.turnOf(sub, level, lit, riders)
+    const west = yaw > 0.5
+    const k = Math.max(1, Math.min(TURN_STEPS, Math.round((west ? 1 - yaw : yaw) * 2 * TURN_STEPS)))
+    const img = this.light.of(set.frame(k, rear))
+    const top = (sub ? GROUND_Y - SUB_H - 5 + Math.round(Math.sin(time * 1.6) * 2) : GROUND_Y - JEEP_H + 2) + drop
+    const x = Math.round(cx)
+    ctx.save()
+    ctx.translate(x, top)
+    if (west) ctx.scale(-1, 1)
+    ctx.drawImage(img, -img.width / 2, 0)
+    ctx.restore()
+    if (!lit || rear) return
+    // De cara, los faros deslumbran: un halo por cada uno, donde cae en este ángulo.
+    const a = yaw * Math.PI
+    const halo = (this.halo[sub ? 1 : 0] ??= haloArt(sub ? SUB_LIGHT : LAMP_COLOR))
+    const lamp = sub ? SUB_LAMP : JEEP_LAMP
+    ctx.globalAlpha = Math.sin(a) * 0.9
+    for (const side of sub ? CENTRE : PAIR) ctx.drawImage(halo, Math.round(x + (lamp.x - (sub ? SUB_W : JEEP_W) / 2) * Math.cos(a) - side * 21 * Math.sin(a) - HALO / 2), top + lamp.y - HALO / 2)
+    ctx.globalAlpha = 1
+  }
+
+  /** Adelanta un ángulo de la vuelta que viene, para que no haya que hornearlos de golpe. */
+  warmTurn(sub: boolean, level: number, lit: boolean, riders: (g: CanvasRenderingContext2D) => void): void {
+    this.turnOf(sub, level, lit, riders).warm()
+  }
+
+  /** Ya no hace falta: la próxima se compone con la gente y la pintura que haya entonces. */
+  endTurn(): void {
+    this.turning = null
+  }
+
+  private turnOf(sub: boolean, level: number, lit: boolean, riders: (g: CanvasRenderingContext2D) => void): TurnArt {
+    const now = this.turning
+    if (now && now.sub === sub && now.level === level && now.lit === lit && now.paint === this.paint && now.rev === this.rev) return now.art
+    const c = createCanvas(sub ? SUB_W : JEEP_W, sub ? SUB_H : JEEP_H)
+    const g = ctx2d(c)
+    // Lámina de lado, completa y sin la luz del momento: esa se aplica después a cada ángulo.
+    this.light.plain(() => {
+      if (sub) {
+        g.translate(SUB_W - 2, -(GROUND_Y - SUB_H - 5))
+        this.drawSub(g, VEHICLE_GAP, 0, false, level, false)
+      } else {
+        g.translate(JEEP_W, -(GROUND_Y - JEEP_H + 2))
+        this.drawJeepBack(g, VEHICLE_GAP, 1, 0, false, level)
+        riders(g)
+        this.drawJeepFront(g, VEHICLE_GAP, 0.4, 0, false, level, lit)
+      }
+    })
+    const px = (i: HTMLCanvasElement): ImageData => ctx2d(i).getImageData(0, 0, i.width, i.height)
+    const l = this.livery
+    const art = sub
+      ? new TurnArt({ side: px(c), front: px(subFace(level, lit, l)), rear: px(subTail(level, l)), half: subSection, globe: SUB_GLOBE })
+      : new TurnArt({ side: px(c), front: px(jeepFace(level, lit, l)), rear: px(jeepTail(level, lit, l)), half: jeepHalf })
+    this.turning = { sub, level, lit, paint: this.paint, rev: this.rev, art }
+    return art
   }
 
   /** Todoterreno aparcado en el campamento, vacío y con el motor apagado: `x` = su borde izquierdo. */
