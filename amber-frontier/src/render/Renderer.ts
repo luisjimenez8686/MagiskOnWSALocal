@@ -4,6 +4,7 @@ import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
+import type { DayPhase } from '../game/world/DayNightSystem'
 import { docked } from '../game/sanctuary/Barter'
 import { DestinationArt } from './destinations'
 import { drawRaidGauge } from './destinations/raid'
@@ -16,7 +17,7 @@ import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/Spe
 import { SPECIES, vocalFamily, type SpeciesId } from '../game/speciesCatalog'
 import { BaseCamp } from './base/BaseCamp'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
-import { parkScene } from './backgrounds/biomeKit'
+import { parkScene, WILD_SCENE } from './backgrounds/biomeKit'
 import { RECIPES } from './backgrounds/biomes'
 import { FieldArt } from './FieldArt'
 import { SignArt } from './SignArt'
@@ -68,7 +69,7 @@ export interface CleanFrame {
   y: number
 }
 /** (F5·43) Claves de diálogo precalculadas (sin componer cadenas por frame). */
-/** (L4·13) Diálogos a dúo de la Bio-Ingeniera con el Guardabosques y la Paleontóloga. */
+/** (L4·13) Diálogos a dúo de la Bio-Ingeniera con el Guardabosques y el Paleontólogo. */
 const DUO_KEYS: Readonly<Record<'mesh' | 'laser', readonly TranslationKey[]>> = {
   mesh: ['banter.mesh.1', 'banter.mesh.2', 'banter.mesh.3'],
   laser: ['banter.laser.1', 'banter.laser.2', 'banter.laser.3'],
@@ -183,6 +184,8 @@ export class Renderer {
   private readonly restLabel: Caption = { text: '', width: 0 }
   private restSeen = 0
   private atCamp = false
+  /** Hora con la que ya está preparada la escena que se verá al volver del campamento. */
+  private backPhase: DayPhase | null = null
   /** Ancho medido de cada rótulo del destino (se mide una vez por texto: sin asignar por frame). */
   private readonly destLabelW = new Map<string, number>()
   private readonly shots = new ProjectilePool()
@@ -287,7 +290,7 @@ export class Renderer {
     this.safari.dress(w.livery.paint)
     const phase = w.dayNight.phase
     // Hasta que el campamento está pintado se queda la escena en la que estaban, quieta.
-    const resting = w.resting && !this.clean && (this.atCamp || this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic))) && this.base.prepare(w, width, phase)
+    const resting = w.resting && !this.clean && (this.atCamp || this.bg.warm('park', phase, WILD_SCENE)) && this.base.prepare(w, width, phase)
     this.atCamp = resting
     if (!this.clean) this.fade.before(ctx, w, dt, resting)
     ctx.clearRect(0, 0, width, GAME_HEIGHT)
@@ -295,7 +298,10 @@ export class Renderer {
       this.drawBase(ctx, w, width, scenery0, dt)
       return
     }
-    if (!w.resting) this.restSeen = 0
+    if (!w.resting) {
+      this.restSeen = 0
+      this.backPhase = null
+    }
     if (s.screenShake && !this.clean) ctx.translate(w.shake.offsetX, w.shake.offsetY + this.footstep(w))
     const scenery = s.sceneryOpacity
     this.light.set(phase, w.mode === 'expedition' ? RECIPES[w.expedition.biome].grade ?? 1 : 1)
@@ -406,7 +412,9 @@ export class Renderer {
     const phase = w.dayNight.phase
     const s = w.settings
     this.light.set(phase, 1)
-    this.bg.draw(ctx, 'park', phase, 0, width, scenery, s.sceneryOpacity, parkScene(w.park.state.level, w.park.state.clinic), w.time, w.lowPower)
+    this.bg.draw(ctx, 'park', phase, 0, width, scenery, s.sceneryOpacity, WILD_SCENE, w.time, w.lowPower)
+    // La escena a la que se vuelve se prepara a ratos con la hora de ahora, para que el regreso sea inmediato.
+    if (this.backPhase !== phase && this.bg.settled && (w.mode === 'expedition' ? this.bg.warm(w.expedition.biome, phase) : this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic)))) this.backPhase = phase
     this.base.draw(ctx, w, this.vehicles, s.sceneryOpacity, scenery !== 'full')
     this.fade.after(ctx)
     if (this.notices) this.drawToasts(ctx, w, width)

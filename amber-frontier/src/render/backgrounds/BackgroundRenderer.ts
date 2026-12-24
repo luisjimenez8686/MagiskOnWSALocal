@@ -47,11 +47,11 @@ export class BackgroundRenderer {
     const hit = this.cache.get(key)
     if (hit) return (this.current = hit)
     if (same && this.current) {
-      this.job = sceneSteps(place, phase, Math.max(1, level))
+      this.job = sceneSteps(place, phase, level)
       this.jobKey = key
       return this.current
     }
-    return this.store(key, bakeScene(place, phase, Math.max(1, level)))
+    return this.store(key, bakeScene(place, phase, level))
   }
 
   private advance(): void {
@@ -61,13 +61,18 @@ export class BackgroundRenderer {
     this.store(this.jobKey, r.value)
   }
 
+  /** No queda nada por hornear en el lugar que se ve. */
+  get settled(): boolean {
+    return this.job === null
+  }
+
   /** Hornea paso a paso el lugar al que se va a ir, sin tocar el que se ve; `true` cuando ya está listo. */
   warm(place: Place, phase: DayPhase, parkLevel = 1): boolean {
     const level = place === 'park' ? parkLevel : 0
     const key = `${place}|${phase}|${level}`
     if (this.cache.has(key)) return true
     if (!this.ahead || this.aheadKey !== key) {
-      this.ahead = sceneSteps(place, phase, Math.max(1, level))
+      this.ahead = sceneSteps(place, phase, level)
       this.aheadKey = key
     }
     const r = this.ahead.next()

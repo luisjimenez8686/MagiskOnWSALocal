@@ -2769,7 +2769,7 @@ export const de: Dictionary = {
   "ui.return.hatched": "Junge",
   "ui.return.species": "Arten, die in den Park kamen",
   "ui.return.more": "und {n} weitere",
-  "ui.return.eggs": "{n} Eier warten im Labor",
+  "ui.return.eggs": "Wartende Eier im Labor: {n}",
   "ui.return.low": "Knappe Vorräte: {n} von 4",
   "ui.return.grants": "Förderungen abholbereit: {n}",
   "ui.return.ok": "Weiter",

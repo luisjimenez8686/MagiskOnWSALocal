@@ -4,7 +4,7 @@ import { broadleaf, cycad, fernBush, treeFern } from '../../art/flora'
 import { clump, ground, mass, rock, spread, tuft, water } from '../../art/nature'
 import { ramp, rgb, tone, type Painter } from '../../art/Painter'
 import { motion } from '../../Motion'
-import { meadow, MID_BASE, SKY, W, wave, windy, type Env, type Recipe } from '../biomeKit'
+import { meadow, MID_BASE, SKY, W, wave, WILD_SCENE, windy, type Env, type Recipe } from '../biomeKit'
 import { BARK, BARK_RED, FERN, flower, LEAF, LEAF_DEEP, LEAF_WARM, MOSS, STONE, woods } from './valley'
 
 const LAWN = ramp('#6aa644', 0.95)
@@ -171,6 +171,7 @@ function skyBalloon(p: Painter, x: number, y: number): void {
 
 function horizon(p: Painter, e: Env): void {
   const lv = e.level
+  if (lv === WILD_SCENE) return
   // 6: la laguna queda detrás de todo.
   if (lv >= 6) {
     p.begin()
@@ -254,6 +255,7 @@ function horizon(p: Painter, e: Env): void {
 }
 
 function lights(p: Painter, e: Env): void {
+  if (e.level === WILD_SCENE) return
   // Fogata del campamento: arde siempre.
   p.life.push(motion('ember', 46, BASE - 3, 12, 18, '#ff9a3c', { c2: '#ffe08a', s: 2 }), motion('glow', 51, BASE - 3, 26, 20, '#ff9a3c', { s: 11 }))
   if (!e.lit) return

@@ -22,7 +22,7 @@ export interface Env {
   readonly night: boolean
   /** Luces encendidas (ocaso y noche). */
   readonly lit: boolean
-  /** Nivel del parque (1–8): decide qué edificios hay en el horizonte. */
+  /** Nivel del parque (1–8): decide qué edificios hay en el horizonte. 0 es la reserva sin construir (`WILD_SCENE`). */
   readonly level: number
   /** (L4·63) Clínica Veterinaria construida. */
   readonly clinic: boolean
@@ -30,6 +30,8 @@ export interface Env {
 }
 
 const CLINIC_SCENE = 100
+/** La reserva lejos de los edificios: solo montañas, bosque y pradera. Es donde acampa el equipo. */
+export const WILD_SCENE = 0
 /** Nivel del parque y sus instalaciones del horizonte, en el número con el que se guarda cada escena. */
 export const parkScene = (level: number, clinic: boolean): number => level + (clinic ? CLINIC_SCENE : 0)
 

@@ -2769,7 +2769,7 @@ export const fr: Dictionary = {
   "ui.return.hatched": "petits",
   "ui.return.species": "Espèces arrivées au Parc",
   "ui.return.more": "et {n} de plus",
-  "ui.return.eggs": "{n} œufs attendent au Laboratoire",
+  "ui.return.eggs": "Œufs en attente au Laboratoire : {n}",
   "ui.return.low": "Réserves basses : {n} sur 4",
   "ui.return.grants": "Subventions à encaisser : {n}",
   "ui.return.ok": "Continuer",

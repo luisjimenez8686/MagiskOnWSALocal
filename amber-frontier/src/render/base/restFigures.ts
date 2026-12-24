@@ -9,7 +9,7 @@ import { createCanvas, ctx2d } from '../sprites/pixelArt'
 
 /**
  * El equipo descansando en la base, cada cual a su manera: la Rastreadora duerme en la hamaca, la Bio-Ingeniera en
- * el catre, la Veterinaria toma algo caliente, la Fotógrafa repasa sus fotos, la Paleontóloga lee y el Guardabosques
+ * el catre, la Veterinaria toma algo caliente, la Fotógrafa repasa sus fotos, el Paleontólogo lee y el Guardabosques
  * toca la guitarra. Llevan su propia ropa, su equipo y su guardarropa. Láminas a la escala del primer plano (35 px/m).
  */
 export const REST_FRAMES = 8

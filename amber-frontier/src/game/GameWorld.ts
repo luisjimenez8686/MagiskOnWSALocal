@@ -1292,7 +1292,7 @@ export class GameWorld {
         case 'defeated': {
           const focus = this.focusLeft > 0
           const loot = this.park.enclosure(o.species) && masteryRank(this.album.state.entries[o.species].defeats) > 0 ? 1 + UNLOCK.masteryLoot : 1
-          // (L2·24) Combos pasivos con enfriamiento: Rastreador + Fotógrafo y Veterinario + Paleontóloga.
+          // (L2·24) Combos pasivos con enfriamiento: Rastreador + Fotógrafo y Veterinario + Paleontólogo.
           const tm = this.team.state
           const cover = this.played - this.coverAt >= SYNERGY.procCooldown && synergyLevel(tm, 'tracker', 'photographer') > 0
           const intact = this.played - this.intactAt >= SYNERGY.procCooldown && synergyLevel(tm, 'vet', 'paleontologist') > 0
@@ -3373,7 +3373,7 @@ export class GameWorld {
     return e !== null && this.lab.state.chamber === SPECIES[e.species].biome
   }
 
-  /** (12) Sintonía automática: la Paleontóloga de nivel 15 o más la sabe llevar; (L4·52) se puede apagar. */
+  /** (12) Sintonía automática: el Paleontólogo de nivel 15 o más la sabe llevar; (L4·52) se puede apagar. */
   get canChamberAuto(): boolean {
     return this.team.member('paleontologist').level >= LAB.chamberAutoLevel
   }

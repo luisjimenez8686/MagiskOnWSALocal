@@ -52,7 +52,7 @@ export interface LabState {
   sample: SampleKind | null
   sampleLeft: number
   boostLeft: number
-  /** (L4·52) La Cámara sigue sola al huevo (Paleontóloga Nv. 15); sintonizarla a mano lo apaga. */
+  /** (L4·52) La Cámara sigue sola al huevo (Paleontólogo Nv. 15); sintonizarla a mano lo apaga. */
   chamberAuto: boolean
   /** (L4·53) Banco de Semillas: combinaciones de rasgos guardadas (null = hueco libre). */
   bank: (TraitId[] | null)[]

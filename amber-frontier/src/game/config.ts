@@ -244,7 +244,7 @@ export const POMODORO = {
 
 /** La historia solo avanza con la computadora en uso: sin nadie delante el equipo descansa en la base. */
 export const PRESENCE = {
-  /** Minutos sin teclado ni ratón hasta volver a la base: los que se pueden elegir y el de partida. */
+  /** Minutos sin teclado ni ratón hasta que el equipo se va a su campamento: los que se pueden elegir y el de partida. */
   options: [1, 3, 5, 10] as const,
   minutes: 3,
   /** Un hueco mayor entre dos pasos (s) es la computadora suspendida. */
@@ -1783,7 +1783,7 @@ export const LAB = {
   catalystMult: 3,
   catalystAmber: 2,
   catalystFossils: 4,
-  /** (12) Cámara Climática: incubación más rápida con el bioma de origen; auto con Paleontóloga Nv. 15. */
+  /** (12) Cámara Climática: incubación más rápida con el bioma de origen; auto con Paleontólogo Nv. 15. */
   chamberBonus: 0.15,
   chamberAutoLevel: 15,
   /** (13) Refinado: ADN por cada Ámbar Puro; inyección de Ámbar Puro a la incubadora. */

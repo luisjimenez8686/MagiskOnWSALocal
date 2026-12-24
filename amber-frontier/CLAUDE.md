@@ -10,7 +10,7 @@ Nombre provisional: nunca usar la marca «Jurassic».
   Vehículos e instrumentos de campo declaran su tamaño real en `FIELD_PROPS` (`config.ts`) y `npm run test:sim`
   comprueba la escala. Por una cabina, ventana o puerta tiene que caber quien la usa.
 - **La historia solo avanza con la computadora en uso.** Sin teclado ni ratón durante unos minutos, o con la sesión
-  bloqueada, el equipo se va a su campamento (`src/render/base/`, sin edificios: se acampa) y todo queda en pausa.
+  bloqueada, el equipo se va a su campamento (`src/render/base/`, sin edificios, tampoco en el horizonte: se acampa) y todo queda en pausa.
   Con el juego cerrado no se gana nada. Solo los huevos siguen incubándose, a la mitad de ritmo.
 - **No modificar nada dentro de `../taskbar-hero/`.**
 - Antes de tocar el juego, leer el Documento Maestro en Google Drive (§2: reglas técnicas obligatorias).
