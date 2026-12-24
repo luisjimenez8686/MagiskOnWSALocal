@@ -86,6 +86,8 @@ export function forecastField(p: FieldPlan): FieldForecast {
   let fails = 0
   let clears = 0
   let stage = 0
+  // Nivel que se resistió: con el mismo equipo no se reintenta (como en el juego).
+  let wall = Infinity
   while (left > 0) {
     const level = out.level
     const station = FIELD_STATIONS.cycle[stage] ?? 'excavation'
@@ -106,7 +108,7 @@ export function forecastField(p: FieldPlan): FieldForecast {
       if (boss) {
         out.failed++
         if (++fails >= COMBAT.bossFailsToLevelDown && out.level > 1) {
-          out.level--
+          wall = out.level--
           fails = clears = stage = 0
         }
       } else if (++fails > FORECAST.patience && out.level > 1) {
@@ -135,7 +137,7 @@ export function forecastField(p: FieldPlan): FieldForecast {
       continue
     }
     stage = 0
-    if (++clears >= FORECAST.clears && p.autoAdvance && comfortLevel(p.stats, p.biome, out.level + 1) > out.level) {
+    if (++clears >= FORECAST.clears && p.autoAdvance && out.level + 1 < wall && comfortLevel(p.stats, p.biome, out.level + 1) > out.level) {
       out.level++
       clears = 0
     }

@@ -357,7 +357,7 @@ export const es = {
   "hud.viewTip": "Cambiar entre Diorama (todo el paisaje) y Foco (solo suelo y personajes)",
   "toast.breakOver": "Fin del descanso",
   "toast.breakOverText": "El equipo vuelve a la expedición.",
-  "float.photoStars": "+{n} foto · {s} estrellas",
+  "float.photoStars": "+{n} foto · {s}/3 estrellas",
   "postcard.title": "Postal del Santuario",
   "postcard.level": "NIVEL",
   "postcard.stats": "{species} especies · {photos} fotos · {funds} fondos ganados",

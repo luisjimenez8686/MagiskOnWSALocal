@@ -1093,7 +1093,9 @@ export const ADVANCE = {
   killSeconds: 9,
   bossSeconds: 110,
   /** Fracción del Poder Recomendado que hay que tener. */
-  minPower: 0.4,
+  minPower: 0.6,
+  /** Tras bajar de nivel por fallar el Hito Apex, no se vuelve a intentar hasta tener esto por el Poder de entonces. */
+  learn: 1.15,
   /** Si el siguiente nivel pide menos de esta fracción, basta una victoria para subir. */
   easy: 0.4,
   /** Un combate más largo que esto (salvaje / Jefe) acaba en repliegue táctico. */

@@ -5,7 +5,7 @@ import { affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, typ
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
 import { duoPartner, isDuoLevel, type WaveEventKind } from './combat/WaveEvents'
-import { afflict, apexOf, bossAtkMult, bossHpMult, castUltimate, comfortLevel, containmentShot, coreApex, effectOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, fadeFlash, flashHit, isColossal, isFormation, overcharge, readiness, Squad, squadDps, strike, turretPulse, waveRecovery, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
+import { afflict, apexOf, bossAtkMult, bossHpMult, castUltimate, comfortLevel, containmentShot, coreApex, effectOf, ELITE_AFFIXES, enemiesInWave, enemyAtk, enemyHp, fadeFlash, flashHit, isColossal, isFormation, overcharge, readiness, Squad, squadDps, squadPower, strike, turretPulse, waveRecovery, type EnemyAffix, type Formation, type ShotKind } from './combat/Combat'
 import { useSupply, type SuppliesState } from './combat/FieldSupplies'
 import type { DroneMode, QuickId } from './crew/FieldCrew'
 import { endlessFoe, isMark, type RaidFoe, type RaidKind, type RaidPlan } from './endgame/Challenge'
@@ -258,6 +258,8 @@ export interface ExpeditionState {
   bossFails: number
   /** Victorias contra el Jefe del nivel actual (Dominio: hacen falta COMBAT.clearsToAdvance). */
   clears: number
+  /** Nivel de cada isla que se resistió (por él se bajó) y el Poder que tenía el equipo: no se reintenta igual de débil. */
+  walls: Partial<Record<PlayableBiomeId, { level: number; power: number }>>
   /** (L3·3) Formación del escuadrón. */
   formation: Formation
   /** (L3·7) Ímpetu: oleadas seguidas superadas sin caer (0–10). */
@@ -390,6 +392,7 @@ export function newExpeditionState(): ExpeditionState {
     autoUltimate: true,
     bossFails: 0,
     clears: 0,
+    walls: {},
     formation: 'balanced',
     momentum: 0,
     destination: 'cave',
@@ -1089,9 +1092,20 @@ export class ExpeditionSystem {
     return this.mods.enemyHpMult * (this.isAncestral ? ANCESTRAL.hp : 1)
   }
 
-  /** (Extra·2) Preparación del escuadrón para el nivel siguiente de la isla (1 = listo). */
+  /**
+   * (Extra·2) Preparación del escuadrón para el nivel siguiente de la isla (1 = listo). Si ese nivel ya se resistió,
+   * cuenta además lo que ha mejorado el equipo desde entonces: así no rebota entre dos niveles.
+   */
   get nextReadiness(): number {
-    return readiness(this.squad.stats, this.state.biome, this.level + 1, this.hardness)
+    const s = this.state
+    const ready = readiness(this.squad.stats, s.biome, this.level + 1, this.hardness)
+    const wall = s.walls[s.biome]
+    return wall === undefined || this.level + 1 < wall.level ? ready : Math.min(ready, squadPower(this.squad.stats) / (wall.power * ADVANCE.learn))
+  }
+
+  /** El nivel en curso se ha resistido: se recuerda con el Poder que tenía el equipo. */
+  private rememberWall(): void {
+    this.state.walls[this.state.biome] = { level: this.level, power: Math.max(1, squadPower(this.squad.stats)) }
   }
 
   /** Victorias contra el Jefe que pide el nivel actual: 1 si el siguiente se queda corto para el escuadrón. */
@@ -1123,6 +1137,7 @@ export class ExpeditionSystem {
   private retreat(): void {
     const s = this.state
     const level = Math.min(this.level - 1, comfortLevel(this.squad.stats, s.biome, this.level, this.hardness))
+    this.rememberWall()
     this.moveToLevel(level)
     this.out.push({ type: 'retreat', level })
   }
@@ -2225,6 +2240,7 @@ export class ExpeditionSystem {
       this.pushReport(this.level, false)
       s.bossFails++
       if (s.bossFails >= COMBAT.bossFailsToLevelDown && s.level[s.biome] > 1) {
+        this.rememberWall()
         s.level[s.biome]--
         s.clears = 0
         s.bossFails = 0
@@ -2273,6 +2289,7 @@ export class ExpeditionSystem {
     this.feverPending = s.momentum >= TACTICS.momentumMax && this.rng() < FEVER.chance
     s.completed[s.biome]++
     s.clears++
+    if (level >= (s.walls[s.biome]?.level ?? Infinity)) delete s.walls[s.biome]
     // (Extra·2) Sube al dominar el nivel y estar preparado para el siguiente; si aún no, sigue entrenando aquí.
     if (s.autoAdvance && s.clears >= this.clearsNeeded && this.nextReadiness >= 1) {
       s.level[s.biome] = level + 1
@@ -2431,6 +2448,13 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.autoUltimate = o['autoUltimate'] !== false
   base.bossFails = posInt(o['bossFails'], 0, 0, COMBAT.bossFailsToLevelDown)
   base.clears = posInt(o['clears'], 0, 0, COMBAT.clearsToAdvance)
+  const walls = asRec(o['walls'])
+  for (const b of PLAYABLE_BIOMES) {
+    const w = asRec(walls[b])
+    const level = posInt(w['level'], 0, 0, 9999)
+    const power = posInt(w['power'], 0, 0, 1e12)
+    if (level > 1 && power > 0) base.walls[b] = { level, power }
+  }
   base.rescues = posInt(o['rescues'], 0, 0, 1e9)
   // (L3) Formación e Ímpetu (opcionales: las partidas anteriores empiezan en equilibrada y 0).
   base.formation = isFormation(o['formation']) ? o['formation'] : 'balanced'

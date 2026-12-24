@@ -356,7 +356,7 @@ export const pt: Dictionary = {
   "hud.viewTip": "Alternar entre Diorama (paisagem completa) e Foco (só chão e personagens)",
   "toast.breakOver": "Fim da pausa",
   "toast.breakOverText": "A equipe volta à expedição.",
-  "float.photoStars": "+{n} foto · {s} estrelas",
+  "float.photoStars": "+{n} foto · {s}/3 estrelas",
   "postcard.title": "Postal do Santuário",
   "postcard.level": "NÍVEL",
   "postcard.stats": "{species} espécies · {photos} fotos · {funds} fundos ganhos",

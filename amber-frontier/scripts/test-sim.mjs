@@ -4,25 +4,34 @@
 //   5. 0 fugas de DOM en src/game/   6. Steamworks: 50 logros únicos y estadísticas válidas
 //   7. lógica de la Fase 6 (búsqueda, vista previa, marcos, música)
 //   8. textos con clave numérica o de catálogo: las que TypeScript no puede comprobar
+//   Balance 1–6: los bloques de `balance-suite.mjs`, con su tabla de números al final. `npm run test:balance` ejecuta solo esos.
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
+import { BALANCE, summary, tally } from './balance-suite.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const HOURS = Number(process.env.SIM_HOURS ?? 12)
+/** Solo los bloques de balance (rápido). */
+const BALANCE_ONLY = process.argv.includes('--balance') || workerData?.balance === true
 /** Las secciones se reparten entre varios hilos: cada uno coge la primera libre. Ninguna depende de otra. */
 const THREADS = Math.max(2, Math.min(4, os.availableParallelism()))
 let index = -1
 let lines = []
 let failed = 0
 let passed = 0
+let rows = []
+let since = 0
 const flush = () => {
-  if (lines.length > 0) parentPort.postMessage({ index, lines, passed, failed })
+  if (lines.length > 0) parentPort.postMessage({ index, lines, passed, failed, rows, ms: performance.now() - since })
   lines = []
+  rows = []
   passed = failed = 0
 }
+/** Una fila para las tablas de números del final. */
+const row = (table, cells) => rows.push({ table, cells })
 const say = (text) => lines.push(text)
 const check = (name, cond, detail = '') => {
   if (cond) passed++
@@ -35,9 +44,11 @@ const check = (name, cond, detail = '') => {
 let turn = -1
 const section = (name) => {
   turn++
+  if (BALANCE_ONLY && !name.startsWith('Balance')) return false
   if (Atomics.compareExchange(workerData.taken, turn, 0, 1) !== 0) return false
   flush()
   index = turn
+  since = performance.now()
   say(`\n${name}`)
   return true
 }
@@ -51,7 +62,7 @@ const ENTRY = '\0sim-entry'
 const MODULES = [
   'src/game/GameWorld', 'src/game/SaveSystem', 'src/game/config', 'src/game/speciesCatalog', 'src/game/speciesQuery', 'src/game/SavePreview',
   'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/game/Settings', 'src/game/audio/Themes', 'src/game/audio/Score', 'src/game/audio/MusicSystem', 'src/audio/instruments', 'src/audio/nature', 'src/audio/effects', 'src/audio/AmbientSoundscape', 'shared/ipc',
-  'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat',
+  'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat', 'src/game/ContainmentEmergencySystem',
   'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/Livery', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/OfflineSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse',
@@ -79,7 +90,7 @@ if (isMainThread) {
   const done = []
   const crashes = []
   await Promise.all(Array.from({ length: THREADS }, () => new Promise((resolve) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { bundle: path.join(out, 'sim.mjs'), taken } })
+    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { bundle: path.join(out, 'sim.mjs'), taken, balance: BALANCE_ONLY } })
     w.on('message', (msg) => done.push(msg))
     w.on('error', (e) => crashes.push(e))
     w.on('exit', resolve)
@@ -87,9 +98,11 @@ if (isMainThread) {
   rmSync(out, { recursive: true, force: true })
   done.sort((x, y) => x.index - y.index)
   for (const d of done) console.log(d.lines.join('\n'))
+  console.log(summary(done.flatMap((d) => d.rows)))
   for (const e of crashes) console.error(`\n  FALLA  una sección se interrumpió: ${e.stack ?? e}`)
   const bad = done.reduce((n, d) => n + d.failed, crashes.length)
-  console.log(`\n${done.reduce((n, d) => n + d.passed, 0)} comprobaciones correctas, ${bad} fallidas`)
+  const blocks = done.filter((d) => /^\n?Balance/.test(d.lines[0]))
+  console.log(`\n${done.reduce((n, d) => n + d.passed, 0)} comprobaciones correctas, ${bad} fallidas · bloques de balance: ${(Math.max(...blocks.map((d) => d.ms)) / 1000).toFixed(1)} s el más largo, ${(blocks.reduce((n, d) => n + d.ms, 0) / 1000).toFixed(1)} s en total`)
   process.exit(bad === 0 ? 0 : 1)
 }
 const bundle = await import(pathToFileURL(workerData.bundle).href)
@@ -185,6 +198,9 @@ if (section(`3. Simulación de ${HOURS} h`)) {
   let bad = []
   let maxEvents = 0
   let maxToasts = 0
+  const hours = []
+  const count = {}
+  const stop = tally(w, count)
   const steps = HOURS * 36_000
   for (let i = 1; i <= steps && bad.length === 0; i++) {
     now += 100
@@ -196,7 +212,7 @@ if (section(`3. Simulación de ${HOURS} h`)) {
     // Un jugador real: actividad, cambios de vista, compras, Pomodoros e islas nuevas.
     if (i % 50 === 0) w.activityPulse()
     if (i % 3_000 === 0) w.toggleMode()
-    if (i % 6_000 === 0) { w.upgradePark(); for (const id of m.SPECIES_IDS) { w.incubator.prepare(id); w.upgradeFence(id) } }
+    if (i % 6_000 === 0) { w.upgradePark(); w.upgradeAllGear(w.funds * 0.5); for (const id of m.SPECIES_IDS) { w.incubator.prepare(id); w.upgradeFence(id) } }
     if (i % 18_000 === 0) w.startPomodoro(now)
     if (i % 36_000 === 0) {
       for (const b of Object.keys(w.expedition.state.level)) if (w.setBiome(b)) break
@@ -205,6 +221,10 @@ if (section(`3. Simulación de ${HOURS} h`)) {
       if (/:null/.test(text)) for (const p of broken(w.toSaveData(now))) bad.push(p)
       const again = parseSaveText(text)
       check(`hora ${i / 36_000}: el guardado se vuelve a leer`, again !== null && Math.abs(again.funds - w.funds) < 1)
+      hours.push({ dna: count.dna, funds: w.totalFunds, species: w.park.speciesCount, park: w.park.state.level, best: Object.values(w.expedition.state.best).reduce((n, x) => n + x, 0), top: Math.max(...Object.values(w.expedition.state.best)), emergencies: w.emergency.state.contained + w.emergency.state.backup })
+      const h = hours.at(-1)
+      const kinds = Object.values(count.done)
+      if ([1, 4, 8, HOURS].includes(i / 36_000)) row('campo', [`${i / 36_000} h reales, con compras`, String(kinds.reduce((n, x) => n + x, 0)), kinds.join(' / '), `Nv. ${h.top}`, Math.round(count.dna).toLocaleString('es-ES'), Math.round(h.funds).toLocaleString('es-ES'), `${h.species} especies · Parque Nv. ${h.park} · ${h.emergencies} emergencias`])
     }
   }
   const s = w.toSaveData(now)
@@ -212,6 +232,15 @@ if (section(`3. Simulación de ${HOURS} h`)) {
   check('hubo progreso', w.totalFunds > 0 && s.endgame.archive.kills > 0, `fondos ${w.totalFunds}, bajas ${s.endgame.archive.kills}`)
   check('las colas no crecen sin fin', maxEvents < 500 && maxToasts < 20 && w.floats.items.length < 100, `eventos ${maxEvents}, avisos ${maxToasts}`)
   check('las estadísticas son finitas', broken(w.stats).length === 0)
+  stop()
+  check('se pasa por las 4 modalidades de estación', Object.values(count.done).every((n) => n >= 20 * HOURS / 12), JSON.stringify(count.done))
+  check('ADN y Fondos crecen cada hora, sin estancarse', hours.every((h, i) => i === 0 || (h.dna > hours[i - 1].dna && h.funds > hours[i - 1].funds)), JSON.stringify(hours))
+  if (HOURS >= 12) {
+    const third = (k) => [hours[3][k], hours[7][k], hours[11][k]]
+    for (const k of ['species', 'best']) { const [a, b, c] = third(k); check(`12 h: ${k === 'species' ? 'las especies' : 'los niveles'} crecen en cada tercio`, a > hours[0][k] && b > a && c > b, [hours[0][k], a, b, c].join(' → ')) }
+    check('12 h: el Parque sube de nivel', hours[11].park > hours[0].park && hours[11].park >= 3, hours.map((h) => h.park).join(' '))
+    check('12 h: el progreso no se dispara', hours[11].top <= 30 && hours[11].species < 60, `Nv. ${hours[11].top}, ${hours[11].species} especies`)
+  }
   say(`  ${steps} pasos en ${((performance.now() - t0) / 1000).toFixed(1)} s · fondos ${Math.round(w.totalFunds)} · bajas ${s.endgame.archive.kills} · parque Nv. ${s.park.level} · guardado ${(JSON.stringify(s).length / 1024).toFixed(0)} KB`)
   // Ausencia de 12 h y ventana oculta.
   const g = parseSaveText(saveText(w, now))
@@ -1826,6 +1855,32 @@ if (section('Avance inteligente, repliegue, estrellas estables y primeros dinosa
     const weak = win(1.2, 2)
     check('sin preparación no sube aunque lo domine', weak.nextReadiness < 1 && weak.state.level.fern_valley === 1 && weak.state.clears === COMBAT.clearsToAdvance, String(weak.nextReadiness))
   }
+  // Un nivel que se resiste: tras bajar por él no se reintenta con el mismo equipo, y sí cuando ha mejorado.
+  {
+    const P = { tracker: 1, vet: 1, photographer: 1, paleontologist: 1, findMult: 1, photoMult: 1, fossilMult: 1, calmMult: 1 }
+    const x = new m.ExpeditionSystem(m.newExpeditionState(), rngOf(3))
+    const st = x.squad.stats
+    x.state.level.fern_valley = x.state.best.fern_valley = 7
+    x.state.stage = COMBAT.waves
+    for (const k in st.atk) st.atk[k] = 40
+    st.maxHp = x.squad.hp = 12
+    for (let i = 0; i < 9000 && x.state.level.fern_valley === 7; i++) { x.update(0.1, P); if (x.state.level.fern_valley === 7 && x.state.stage < COMBAT.waves) x.state.stage = COMBAT.waves }
+    const wall = x.state.walls.fern_valley
+    check('al fallar dos veces el Hito baja un nivel y lo recuerda', x.state.level.fern_valley === 6 && wall?.level === 7 && wall.power > 0, JSON.stringify(x.state.walls))
+    const same = x.nextReadiness
+    st.maxHp *= ADVANCE.learn ** 2 * 1.01
+    const better = x.nextReadiness
+    check('con el mismo equipo no se da por preparado; mejorado, ya no lo frena ese fallo', same < 1 && better > same && m.squadPower(st) >= wall.power * ADVANCE.learn, `${same} → ${better}`)
+    const back = m.parseExpedition(JSON.parse(JSON.stringify(x.state)))
+    check('se guarda y se lee', JSON.stringify(back.walls) === JSON.stringify(x.state.walls))
+    check('datos dañados o ausentes: sin memoria', [undefined, 3, { fern_valley: 'x' }, { fern_valley: { level: -2, power: NaN } }, { nada: { level: 5, power: 9 } }].every((walls) => JSON.stringify(m.parseExpedition({ walls }).walls) === '{}'))
+    st.maxHp = x.squad.hp = 1e6
+    for (const k in st.atk) st.atk[k] = 4000
+    x.state.level.fern_valley = 7
+    x.state.stage = COMBAT.waves
+    for (let i = 0; i < 9000 && x.state.completed.fern_valley === 0; i++) x.update(0.1, P)
+    check('al completarlo por fin, se olvida', x.state.walls.fern_valley === undefined, JSON.stringify(x.state.walls))
+  }
   // Estrellas: suben al momento y solo bajan si la nota cae con claridad.
   {
     const w = world(32)
@@ -2872,6 +2927,9 @@ if (section('La historia solo avanza con la computadora en uso')) {
 }
 
 // ---------------------------------------------------------------- 8. textos dinámicos
+// ---------------------------------------------------------------- los 6 bloques de balance
+for (const [name, run] of BALANCE) if (section(name)) run({ m, check, say, row, rngOf, broken, newWorld, NOW, root })
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {

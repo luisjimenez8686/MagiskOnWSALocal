@@ -356,7 +356,7 @@ export const de: Dictionary = {
   "hud.viewTip": "Zwischen Diorama (ganze Landschaft) und Fokus (nur Boden und Figuren) wechseln",
   "toast.breakOver": "Pause vorbei",
   "toast.breakOverText": "Das Team bricht wieder zur Expedition auf.",
-  "float.photoStars": "+{n} Foto · {s} Sterne",
+  "float.photoStars": "+{n} Foto · {s}/3 Sterne",
   "postcard.title": "Postkarte aus dem Schutzgebiet",
   "postcard.level": "STUFE",
   "postcard.stats": "{species} Arten · {photos} Fotos · {funds} Mittel verdient",

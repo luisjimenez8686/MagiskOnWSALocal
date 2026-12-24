@@ -12,6 +12,7 @@
     "dist:win": "npm run build && electron-builder --win",
     "icon": "node scripts/generate-icon.mjs",
     "test:sim": "node scripts/test-sim.mjs",
+    "test:balance": "node scripts/test-sim.mjs --balance",
     "check:i18n": "node scripts/check-i18n.mjs",
     "build:demo": "npm run typecheck && AF_DEMO=1 vite build"
   },
