@@ -417,6 +417,11 @@ function traverse(world: GameWorld): Block {
 }
 
 /** Texto corto del progreso para el HUD: oleada de la isla, o Jefe y profundidad de una incursión. */
+export function waveShort(world: GameWorld): string {
+  const x = world.expedition
+  return x.raid ? waveText(world) : t('hud.waveShort', { wave: x.state.stage, waves: COMBAT.waves })
+}
+
 export function waveText(world: GameWorld): string {
   const x = world.expedition
   const r = x.raid

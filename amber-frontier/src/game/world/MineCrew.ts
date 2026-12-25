@@ -19,6 +19,8 @@ export interface MineSite {
   readonly side: 1 | -1
   readonly gathering: boolean
   readonly marks: readonly number[]
+  /** Px de galería que se ven por detrás del frente: nadie se pone más lejos. */
+  readonly behind: number
   readonly cart: MineCart
   /** Paladas de escombro que esperan. */
   rubble: number
@@ -267,10 +269,11 @@ export class MineCrew {
     if (!job) return
     h.step++
     const face = this.face(s, f)
+    const far = Math.min(P.zone[1], s.behind)
     let best = face - s.side * P.zone[0]
     let score = -Infinity
     for (let k = 0; k < 7; k++) {
-      const x = face - s.side * (P.zone[0] + this.rng() * (P.zone[1] - P.zone[0]))
+      const x = face - s.side * (P.zone[0] + this.rng() * (far - P.zone[0]))
       let q = -Math.abs(x - h.m.x) * 0.35 + this.rng() * 40
       for (const o of this.hands) if (o !== h && !o.m.aboard) q -= Math.max(0, CS.apartNear + 14 - Math.abs(o.toX - x)) * 5
       q -= Math.max(0, 52 - Math.abs(s.cart.x - x)) * 4

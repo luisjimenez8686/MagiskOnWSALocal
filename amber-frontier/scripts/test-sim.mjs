@@ -3126,6 +3126,105 @@ if (section('Tamaño de la franja: medidas, guardado y nitidez')) {
   check('densidad entera y suficiente', densityFor(96) === 1 && densityFor(140) === 1 && densityFor(175) === 2 && densityFor(210) === 2 && densityFor(140 * 1.25) === 2 && densityFor(210 * 2) === 2)
 }
 
+if (section('Modo Esquina: ventana, equipo a la vista, mina, cielo y franja completa como siempre')) {
+  const { overlayBounds, windowHeight, WINDOW_ANCHORS, STRIP_SIZES, STRIP_HEIGHTS, CORNER_SCENE, CORNER_PANEL, sanitizeWindowPrefs, isTrayPref, parseSettings, ANCHORS, WAVE_VIEW, TEAM_LAYOUT, VEHICLE_GAP, FIELD_PROPS, PET_IDS } = m
+  const CORNERS = ['cornerLeft', 'cornerRight']
+  // La ventana.
+  const areas = [{ x: 0, y: 0, width: 1920, height: 1032 }, { x: 0, y: 0, width: 1280, height: 680 }, { x: -2560, y: 40, width: 2560, height: 1400 }, { x: 60, y: 0, width: 1306, height: 768 }, { x: 0, y: 0, width: 500, height: 900 }]
+  const all = areas.flatMap((area) => WINDOW_ANCHORS.flatMap((anchor) => STRIP_SIZES.flatMap((strip) => [1, 1.25, 1.5].flatMap((uiScale) => ['bottom', 'top'].map((edge) => {
+    const p = sanitizeWindowPrefs({ anchor, strip, uiScale, edge })
+    return { p, area, b: overlayBounds(p, area) }
+  })))))
+  const inside = ({ p, area, b }) => (b.x >= area.x && b.x + b.width <= area.x + area.width && b.height === windowHeight(p) && (p.edge === 'top' ? b.y === area.y : b.y + b.height === area.y + area.height))
+  check(`la ventana queda dentro de la pantalla y pegada a su borde (${all.length} casos)`, all.every(inside))
+  const right = (a) => a === 'right' || a === 'cornerRight'
+  check('cada una, a su lado', all.every(({ p, area, b }) => p.anchor === 'center' ? Math.abs(b.x - area.x - (area.width - b.width) / 2) <= 1 : right(p.anchor) ? b.x + b.width === area.x + area.width : b.x === area.x))
+  const was = (a, w) => Math.min(w, a === 'full' ? w : Math.max(640, Math.round(a === 'center' ? w * 0.6 : w / 2)))
+  check('la franja completa, las mitades y el centro miden lo de siempre', all.every(({ p, area, b }) => CORNERS.includes(p.anchor) || b.width === was(p.anchor, area.width)))
+  const corner = all.filter(({ p }) => CORNERS.includes(p.anchor))
+  check('en la esquina caben la Tableta y una escena entera', corner.every(({ p, area, b }) => b.width === area.width || (b.width >= CORNER_PANEL * p.uiScale && (b.width * 140) / STRIP_HEIGHTS[p.strip] >= CORNER_SCENE - 1)))
+  check('a escala 100 %: 376, 480, 600 y 720 px de ancho', STRIP_SIZES.map((strip) => overlayBounds(sanitizeWindowPrefs({ anchor: 'cornerRight', strip }), areas[0]).width).join() === '376,480,600,720')
+  // El ajuste.
+  check('se guarda, llega a la ventana y se elige desde la bandeja', CORNERS.every((a) => ANCHORS.includes(a) && parseSettings(JSON.parse(JSON.stringify(parseSettings({ anchor: a })))).anchor === a && sanitizeWindowPrefs({ anchor: a }).anchor === a && isTrayPref({ kind: 'anchor', value: a })))
+  check('de serie, la franja completa; uno inventado vuelve a ella', parseSettings({}).anchor === 'full' && ['corner', 'esquina', 4, null].every((a) => parseSettings({ anchor: a }).anchor === 'full' && sanitizeWindowPrefs({ anchor: a }).anchor === 'full' && !isTrayPref({ kind: 'anchor', value: a })))
+  // El equipo, el todoterreno y la mascota.
+  const small = [480, 548, 564, 600, 640, 720]
+  {
+    const w = newWorld(3)
+    for (const id of PET_IDS) w.album.state.entries[id].rescued = 1
+    const bad = []
+    for (const width of small) for (const pet of [null, ...PET_IDS]) {
+      w.resize(width)
+      w.update(0.05)
+      w.setPet(pet)
+      const left = w.vehicleHome - VEHICLE_GAP - FIELD_PROPS.jeep.w
+      if (left < 8) bad.push(`${width}/${pet}: vehículo en ${left}`)
+      if (w.specialistX(5) < TEAM_LAYOUT.hitWidth / 2 || w.specialistX(0) > width * 0.55) bad.push(`${width}/${pet}: fila ${w.specialistX(5)}–${w.specialistX(0)}`)
+      if (pet && w.petX < 12) bad.push(`${width}/${pet}: mascota en ${w.petX}`)
+    }
+    check('en una ventana pequeña se ven enteros el vehículo, la fila y la mascota', bad.length === 0, bad.join('; '))
+    const moved = []
+    for (const width of [980, 1100, 1280, 1536, 1920, 2560, 3440]) for (const pet of [null, ...PET_IDS]) {
+      w.resize(width)
+      w.setPet(pet)
+      const front = Math.round(Math.min(WAVE_VIEW.frontMax, Math.max(WAVE_VIEW.frontMin, width * WAVE_VIEW.frontRatio)))
+      if (w.expedition.teamFrontX !== front || w.vehicleHome !== w.specialistX(5) - (pet ? m.PETS[pet].room : 0)) moved.push(`${width}/${pet}`)
+    }
+    check('en la franja completa, cada cual donde estaba', moved.length === 0, moved.join('; '))
+  }
+  // Media hora en la ventana más pequeña: el trabajo queda a la vista y la expedición avanza igual.
+  const play = (width, seconds, each) => {
+    const w = newWorld(77)
+    w.skipOnboarding()
+    w.resize(width)
+    w.setMode('expedition')
+    let now = NOW
+    for (let i = 0; i < seconds * 20; i++) {
+      now += 50
+      w.presence.seen?.()
+      w.update(0.05, now)
+      if (i % 10 === 0) w.events.drain()
+      each(w)
+    }
+    return w
+  }
+  {
+    let at = 0, seen = 0, people = 0, out = 0
+    const w = play(CORNER_SCENE, 1500, (w) => {
+      const e = w.expedition
+      if (e.phase !== 'walk' && e.hasEvent && e.event.active) {
+        at++
+        if (e.event.x > 40 && e.event.x < CORNER_SCENE - 30) seen++
+      }
+      if (w.mineVisit.on || w.skyVisit.on || w.view.away) return
+      for (const p of w.cast.members) if (!p.aboard) {
+        people++
+        if (p.x < 0 || p.x > CORNER_SCENE) out++
+      }
+    })
+    const wide = play(1280, 1500, () => undefined)
+    check(`lo que se estudia queda a la vista (${Math.round((100 * seen) / Math.max(1, at))} % del tiempo)`, at > 500 && seen / at > 0.97)
+    check(`y la gente también (${(100 - (100 * out) / Math.max(1, people)).toFixed(1)} %)`, people > 5000 && out / people < 0.12)
+    const done = (x) => m.totalCompleted(x.expedition.state) * 6 + x.expedition.state.stage
+    check(`avanza como en la franja completa (${done(w)} y ${done(wide)} etapas)`, done(w) >= done(wide) * 0.7 && done(w) <= done(wide) * 1.4)
+  }
+  // Mina y cielo: quienes trabajan, dentro de la ventana.
+  for (const [name, order, key] of [['mina', 'orderMine', 'mineVisit'], ['cielo', 'orderSky', 'skyVisit']]) {
+    let n = 0, out = 0
+    play(CORNER_SCENE, 520, (w) => {
+      const v = w[key]
+      if (!v.on && !w.expedition.trip.on) w[order]()
+      if (v.phase !== 'work') return
+      for (const p of v.crew.members) if (!p.aboard) {
+        n++
+        const x = p.x - v.view.px
+        if (x < 0 || x > CORNER_SCENE) out++
+      }
+    })
+    check(`${name}: la gente trabaja a la vista (${(100 - (100 * out) / Math.max(1, n)).toFixed(1)} %)`, n > 3000 && out / n < (key === 'mineVisit' ? 0.03 : 0.2))
+  }
+}
+
 if (section('La mina: terreno por semilla, excavación, visita, herramientas y guardado')) {
   const { MINE, MINE_COLS, MINE_TILES, MineField, newMineIsle, mineIndex, colOf, rowOf, topRow, floorRow, floorY, galleryOf, ORE, AMBER_VEIN, BONE, PLAIN, MINERAL_IDS, MINERAL_TIER, BIOME_MINERALS, MINE_TOOLS, PLAYABLE_BIOMES, toolCost, stock, parseMine, saveMine, newMineState, TILE = MINE.tile } = m
   // Minerales.

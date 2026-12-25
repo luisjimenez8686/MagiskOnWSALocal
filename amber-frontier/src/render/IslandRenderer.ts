@@ -19,6 +19,8 @@ import { dinoSheets } from './sprites/HdDinosaurs'
 import { OUTLINE } from './sprites/sheet'
 
 const LABEL_FONT = 'bold 9px "Courier New", monospace'
+/** Media anchura del renglón de lo que se está haciendo: nombre de la barra y afinidades a los lados (px). */
+const FOOT_HALF = 66
 /** Px antes de asomar a los que se empieza a hornear una guarida. */
 const BAKE = 900
 /** Vaivén de un animal que pasta: dura esto (s), y esto (px) se desplaza. */
@@ -234,6 +236,8 @@ export class IslandRenderer {
     const cx = Math.max(left + lw / 2 + 6, Math.min((Math.max(left, x) + Math.min(right, x + span)) / 2, right - lw / 2 - 6))
     // (L4·6) En ventanas estrechas, la barra del segundo Jefe ocupa ese sitio: el rótulo cede el paso.
     if (exp.twinStanding && exp.twinX() + 40 >= cx - lw / 2 && exp.twinX() - 40 <= cx + lw / 2) return
+    // Lo mismo con lo que se está haciendo: su barra y sus afinidades van en ese renglón.
+    if (exp.hasEvent && exp.event.kind === 'encounter' && exp.event.active && Math.abs(exp.event.x - cx) < lw / 2 + FOOT_HALF) return
     ctx.globalAlpha = a
     ctx.textAlign = 'center'
     ctx.lineWidth = 3

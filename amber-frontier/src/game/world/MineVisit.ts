@@ -151,6 +151,10 @@ export class MineVisit implements MineSite {
   }
 
   /** x de la pared del tajo. */
+  get behind(): number {
+    return this.width * MINE.view.front - MINE.edgeRoom
+  }
+
   get faceX(): number {
     const f = this.field
     if (!f) return 0

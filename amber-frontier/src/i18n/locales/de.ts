@@ -3279,4 +3279,8 @@ export const de: Dictionary = {
   "steam.presence.inspection": "Empfängt die Inspektoren (Park St. {level})",
   "steam.presence.mine": "In der Mine von {biome}, Ebene −{n}",
   "steam.presence.sky": "Im Himmel von {biome}, Ebene +{n}",
+  "tray.anchor.cornerLeft": "Ecke links",
+  "tray.anchor.cornerRight": "Ecke rechts",
+  "ui.set.anchorNote": "In einer Ecke ist das Fenster klein und lässt den Rest des Bildschirms frei; das Spiel läuft unverändert weiter.",
+  "hud.waveShort": "{wave}/{waves}",
 }

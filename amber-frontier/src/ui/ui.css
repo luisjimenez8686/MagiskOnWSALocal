@@ -379,10 +379,17 @@
 .hud-bar.low { --hud-stamina: #fb7185; }
 /* (L4·84) Los dos accesos rápidos que elige el jugador. */
 .hud-quick { position: relative; display: inline-flex; gap: 4px; }
-.hud-label { white-space: nowrap; }
+.hud-label, .hud-lead { white-space: nowrap; }
+.hud-lead:empty { display: none; }
 .hud-rate { margin-left: 2px; color: var(--muted); }
 /* Si la barra no cabe: los accesos se quedan en su icono y luego sobran las barritas. Lo que está en marcha conserva su texto. */
 .hud.tight-1 .hud-quick > .hud-btn:not(.active):not(.hud-alert) > .hud-label, .hud.tight-1 .hud-rate { display: none; }
+.hud-wave-mini { display: none; }
+.hud.tight-3 .hud-streak, .hud.tight-3 .hud-weekend, .hud.tight-3 .hud-flow, .hud.tight-3 .hud-wave { display: none; }
+.hud.tight-3 .hud-wave-mini { display: inline; }
+/* El Pomodoro, solo con lo que queda. */
+.hud.tight-3 .hud-lead { display: none; }
+.hud.tight-4 .hud-funds, .hud.tight-4 .hud-rest { display: none; }
 .hud.tight-2 .hud-bars, .hud.tight-2 .hud-shields, .hud.tight-2 .hud-quick > .hud-btn[data-act="meeting"] > .hud-label { display: none; }
 /* Emergencia en el Parque: bajo los accesos rápidos, late despacio y sin parpadear. */
 .hud-alert { position: absolute; top: calc(100% + 4px); left: 0; z-index: 1; white-space: nowrap; border-color: var(--bad-line); color: var(--bad-soft); font-weight: bold; animation: hud-alert 1.4s ease-in-out infinite; }
@@ -436,6 +443,12 @@
 html.edge-top .park-nav { bottom: auto; top: 0; }
 html.edge-top .park-nav.low { bottom: auto; top: 24px; }
 html.photo .park-nav { display: none; }
+/*
+ * Ventana pequeña (una esquina): la barra de recorrido se queda en lo que hace falta y comparte la fila con el HUD, para no
+ * tapar la escena. El mapa de la isla y las barras de zonas siguen en la Tableta y en las flechas.
+ */
+html.snug .park-nav > .park-track, html.snug .isle-nav > .isle-goal { display: none; }
+html.snug .isle-nav.trip:not(.mine-nav) > .level-dial, html.snug .isle-nav.away:not(.mine-nav) > .level-dial, html.snug .mine-nav.away > .mine-time { display: none; }
 
 /* (L4·89) Punto de novedad: 4×4 px, ámbar en todos los temas y con un filo oscuro para que se vea sobre cualquier fondo. */
 .new-dot { position: absolute; top: 2px; right: 3px; width: 4px; height: 4px; background: #ffb020; box-shadow: 0 0 0 1px #1a1206; pointer-events: none; }
@@ -648,6 +661,11 @@ html.photo .park-nav { display: none; }
   pointer-events: auto;
 }
 .coach.hidden { display: none; }
+/* En una ventana pequeña no cabe al lado de la Tableta: va donde ella y, si está abierta, encima, con la Tableta más baja. */
+html.snug .coach { left: 8px; }
+html.snug:has(.coach:not(.hidden)) .tablet:not([hidden]):not(.tb-dialog) { height: 178px; }
+html.snug:has(.tablet:not([hidden])) .coach { width: 360px; bottom: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1) + 184px); }
+html.snug.edge-top:has(.tablet:not([hidden])) .coach { bottom: auto; top: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1) + 184px); }
 .coach-step { color: var(--info); font-weight: bold; }
 .coach-dots { display: flex; gap: 3px; }
 .coach-dots > span { width: 14px; height: 3px; background: var(--line); }
@@ -978,7 +996,7 @@ button.tb-dest:hover { background: var(--inset-hover); }
 /* (80) Resumen de vuelta: a la derecha de la Tableta, sin taparla. */
 .return-card {
   position: fixed; left: 376px; bottom: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1)); zoom: var(--ui-scale, 1);
-  width: 300px; box-sizing: border-box; padding: 7px 9px; display: flex; flex-direction: column; gap: 5px;
+  width: 340px; max-height: 272px; overflow-y: auto; box-sizing: border-box; padding: 7px 9px; display: flex; flex-direction: column; gap: 5px;
   background: var(--panel-image), var(--slate); border: 2px solid var(--edge); outline: 1px solid var(--amber); outline-offset: -4px; border-radius: 4px;
   font: 11px var(--font); color: var(--ink); cursor: pointer; pointer-events: auto; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
   animation: return-in 0.35s ease-out;
@@ -990,10 +1008,11 @@ button.tb-dest:hover { background: var(--inset-hover); }
 .return-cell { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 0 4px; padding: 3px; background: var(--slate-2); border: 1px solid var(--line); border-radius: 3px; }
 .return-cell > .pix-icon { width: 18px; height: 18px; grid-row: 1 / 3; }
 .return-cell > .tb-small { font-size: 9px; line-height: 10px; overflow-wrap: anywhere; }
-.return-face { width: 38px; height: 38px; }
-.return-species { gap: 3px; }
+.return-face { width: 34px; height: 34px; }
+.return-species { gap: 3px; flex-wrap: wrap; }
+.return-lists { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; align-items: end; }
 /* En pantallas estrechas, encima del centro (con la Tableta cerrada no hay nada que tapar). */
-@media (max-width: 690px) { .return-card { left: auto; right: 8px; } }
+html.snug .return-card { left: auto; right: 8px; }
 html.edge-top .return-card { bottom: auto; top: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1)); }
 html.photo .return-card { display: none; }
 

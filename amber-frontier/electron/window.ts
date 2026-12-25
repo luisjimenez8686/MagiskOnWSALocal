@@ -1,6 +1,6 @@
 import { BrowserWindow, type Rectangle } from 'electron'
 import path from 'node:path'
-import { DEFAULT_WINDOW_PREFS, windowHeight, type WindowPrefs } from '../shared/ipc'
+import { DEFAULT_WINDOW_PREFS, overlayBounds, type WindowPrefs } from '../shared/ipc'
 import { targetDisplay } from './displayPrefs'
 
 /**
@@ -22,24 +22,10 @@ export function windowPrefs(): WindowPrefs {
 
 /**
  * Bounds sobre el borde superior de la barra de tareas del monitor elegido. (F6·46) Anclaje:
- * todo el ancho, mitad izquierda, centro (60 %) o mitad derecha.
+ * todo el ancho, mitad izquierda, centro (60 %), mitad derecha o una de las dos esquinas.
  */
 export function computeOverlayBounds(): Rectangle {
-  const { workArea } = targetDisplay()
-  const height = windowHeight(prefs)
-  let x = workArea.x
-  let width = workArea.width
-  if (prefs.anchor === 'left' || prefs.anchor === 'right') {
-    width = Math.max(640, Math.round(workArea.width / 2))
-    if (prefs.anchor === 'right') x = workArea.x + workArea.width - width
-  } else if (prefs.anchor === 'center') {
-    width = Math.max(640, Math.round(workArea.width * 0.6))
-    x = workArea.x + Math.round((workArea.width - width) / 2)
-  }
-  width = Math.min(width, workArea.width)
-  // (L2·42) Arriba: pegada al borde superior del área de trabajo (la franja queda arriba y el panel debajo).
-  const y = prefs.edge === 'top' ? workArea.y : workArea.y + workArea.height - height
-  return { x, y, width, height }
+  return overlayBounds(prefs, targetDisplay().workArea)
 }
 
 export function createOverlayWindow(): BrowserWindow {

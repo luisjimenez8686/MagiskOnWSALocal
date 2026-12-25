@@ -86,6 +86,8 @@ let strip: number = GAME_HEIGHT
 const toGame = (): number => GAME_HEIGHT / strip
 /** El lienzo se acaba de borrar por un cambio de tamaño: hay que repintarlo aunque la escena esté congelada. */
 let canvasCleared = false
+/** Por debajo de este ancho (px, sin contar la escala de la interfaz) la ventana es pequeña y las barras se recogen. */
+const SNUG = 760
 function applyLayout(): void {
   const s = world.settings
   strip = stripHeight(windowPrefsOf(s))
@@ -99,6 +101,9 @@ function applyLayout(): void {
   // (L3·43) Tema de la Tableta y el HUD: solo variables CSS.
   document.documentElement.dataset['theme'] = s.theme
   setRarityMarks(s.colorblind)
+  // Los lados que dan al escritorio se difuminan, para que la escena no acabe en un corte.
+  renderer.fadeLeft = s.anchor === 'right' || s.anchor === 'center' || s.anchor === 'cornerRight'
+  renderer.fadeRight = s.anchor === 'left' || s.anchor === 'center' || s.anchor === 'cornerLeft'
   resize()
 }
 
@@ -331,6 +336,7 @@ const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch))
 const islandNav = new IslandNav(uiRoot, world)
 const mineNav = new MineNav(uiRoot, world)
 const skyNav = new SkyNav(uiRoot, world)
+const navBars = [parkNav, islandNav, mineNav, skyNav] as const
 function relabelBars(): void {
   hud.relabel()
   parkNav.relabel()
@@ -496,6 +502,24 @@ function handleEvent(e: FxEvent): void {
   if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)
 }
 
+/** HUD y barra de recorrido al día. En una ventana pequeña comparten la fila: el HUD se recoge en lo que la barra le deja. */
+function updateBars(): { readonly root: HTMLElement } | null {
+  const snug = document.documentElement.classList.contains('snug')
+  if (!snug) {
+    hud.reserve = 0
+    hud.update()
+  }
+  for (const b of navBars) b.update(hud.right)
+  const nav = navBars.find((b) => b.open) ?? null
+  if (snug) {
+    hud.reserve = nav === null ? 1 : Math.ceil(nav.root.getBoundingClientRect().width) + 14
+    hud.update()
+    nav?.update(hud.right)
+  }
+  renderer.hudRight = hud.right * toGame()
+  return nav
+}
+
 // ---------- Bucle ----------
 let saveTimer = 0
 let uiTimer = 0
@@ -532,13 +556,7 @@ const loop = new GameLoop({
     if (uiTimer >= 0.25 || place !== uiPlace) {
       uiTimer = 0
       uiPlace = place
-      hud.update()
-      renderer.hudRight = hud.right * toGame()
-      parkNav.update(hud.right)
-      islandNav.update(hud.right)
-      mineNav.update(hud.right)
-      skyNav.update(hud.right)
-      const nav = parkNav.open ? parkNav : islandNav.open ? islandNav : mineNav.open ? mineNav : skyNav.open ? skyNav : null
+      const nav = updateBars()
       renderer.hudBottom = (hud.root.getBoundingClientRect().bottom - gameTop()) * toGame()
       renderer.navBottom = nav === null ? 0 : Math.max(0, nav.root.getBoundingClientRect().bottom - gameTop()) * toGame()
       coach.update()
@@ -623,6 +641,7 @@ if (typeof bridge?.isOnBattery === 'function') {
 applyPower()
 
 function resize(): void {
+  document.documentElement.classList.toggle('snug', window.innerWidth / world.settings.uiScale < SNUG)
   // Asignar el tamaño borra el lienzo: si no cambia, no se toca (evita el parpadeo al cambiar un ajuste).
   // El lienzo lleva un número entero de píxeles por cada píxel del juego y el navegador lo ajusta al tamaño real:
   // así el dibujo y las letras se ven nítidos en cualquier tamaño de franja y con la pantalla a 125 o 150 %.

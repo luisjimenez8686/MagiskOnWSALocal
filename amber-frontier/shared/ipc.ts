@@ -67,9 +67,9 @@ export const IpcChannel = {
   PresenceGet: 'presence:get',
 } as const
 
-/** (F6·45/46) Ajustes de ventana que también se cambian desde la bandeja. */
-export type WindowAnchor = 'full' | 'left' | 'center' | 'right'
-export const WINDOW_ANCHORS: readonly WindowAnchor[] = ['full', 'left', 'center', 'right']
+/** (F6·45/46) Ajustes de ventana que también se cambian desde la bandeja. Las esquinas son una ventana pequeña. */
+export type WindowAnchor = 'full' | 'left' | 'center' | 'right' | 'cornerLeft' | 'cornerRight'
+export const WINDOW_ANCHORS: readonly WindowAnchor[] = ['full', 'left', 'center', 'right', 'cornerLeft', 'cornerRight']
 
 /** (L2·42) Borde del monitor donde se ancla la franja. */
 export type WindowEdge = 'bottom' | 'top'
@@ -130,6 +130,31 @@ export function stripHeight(p: WindowPrefs): number {
 /** Alto total de la ventana: franja + panel escalado. */
 export function windowHeight(p: WindowPrefs): number {
   return stripHeight(p) + Math.round(PANEL_AREA * p.uiScale)
+}
+
+/** Lo menos que miden la mitad y el centro (px), y la parte del monitor que ocupa el centro. */
+const HALF_MIN = 640
+const CENTER_SHARE = 0.6
+/**
+ * En la esquina la ventana no depende del monitor: se ven siempre estos px de escena (la franja mide 140 de alto) al tamaño
+ * de franja elegido. La Tableta tiene que caber entera (sus 360 px y los márgenes, a la escala de la interfaz).
+ */
+export const CORNER_SCENE = 480
+export const CORNER_PANEL = 376
+
+/** Dónde va la ventana dentro del área de trabajo: el anclaje decide el ancho y el lado; el borde, si arriba o abajo. */
+export function overlayBounds(p: WindowPrefs, area: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }): { x: number; y: number; width: number; height: number } {
+  const height = windowHeight(p)
+  const corner = p.anchor === 'cornerLeft' || p.anchor === 'cornerRight'
+  const wish = corner ? Math.max(Math.round((CORNER_SCENE * stripHeight(p)) / STRIP_HEIGHTS.normal), Math.ceil(CORNER_PANEL * p.uiScale))
+    : p.anchor === 'left' || p.anchor === 'right' ? Math.max(HALF_MIN, Math.round(area.width / 2))
+    : p.anchor === 'center' ? Math.max(HALF_MIN, Math.round(area.width * CENTER_SHARE))
+    : area.width
+  const width = Math.min(wish, area.width)
+  const free = area.width - width
+  const x = area.x + (p.anchor === 'right' || p.anchor === 'cornerRight' ? free : p.anchor === 'center' ? Math.round(free / 2) : 0)
+  // (L2·42) Arriba: pegada al borde superior del área de trabajo (la franja queda arriba y el panel debajo).
+  return { x, y: p.edge === 'top' ? area.y : area.y + area.height - height, width, height }
 }
 
 export function sanitizeWindowPrefs(v: unknown): WindowPrefs {

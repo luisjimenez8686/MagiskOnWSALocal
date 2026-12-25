@@ -672,9 +672,11 @@ export class SafariRenderer {
       ctx.font = FONT
       this.labelW = Math.ceil(ctx.measureText(this.labelText).width) + 10
     }
-    const x = Math.round(SafariSystem.islandStart(s.island) + (GATES[0] + GATES[1]) / 2 - this.cam - this.labelW / 2)
-    if (x > this.view || x + this.labelW < 0) return
-    ctx.globalAlpha = a
+    const at = SafariSystem.islandStart(s.island) + (GATES[0] + GATES[1]) / 2 - this.cam
+    if (at > this.view + this.labelW / 2 || at + this.labelW / 2 < 0) return
+    // Se lee entero desde que asoma: cerca del borde se queda junto a él.
+    const x = Math.round(Math.max(LABEL_PAD, Math.min(this.view - this.labelW - LABEL_PAD, at - this.labelW / 2)))
+    ctx.globalAlpha = a * Math.min(1, Math.max(0, (this.view + this.labelW / 2 - at) / 60))
     fill(ctx, x - 1, 29, this.labelW + 2, 15, LABEL_EDGE[s.env])
     fill(ctx, x, 30, this.labelW, 13, 'rgba(26,28,44,0.88)')
     ctx.font = FONT
@@ -698,6 +700,8 @@ const roverBeam = (): HTMLCanvasElement => beamArt('#ffe9a8')
 const subBeam = (): HTMLCanvasElement => beamArt('#d8fbff')
 /** Grietas del huevo a punto de abrirse: posición relativa y tamaño. */
 const CRACKS: readonly (readonly [number, number, number, number])[] = [[0.3, 0.3, 1, 4], [0.34, 0.42, 4, 1], [0.5, 0.36, 1, 3], [0.66, 0.3, 1, 5], [0.6, 0.46, 3, 1]]
+/** Px entre el cartel de la isla y el borde de la ventana. */
+const LABEL_PAD = 8
 const LABEL_EDGE: Readonly<Record<IslandEnv, string>> = { land: '#f59e0b', shore: '#34d399', aviary: '#f472b6', aquatic: '#38bdf8', lab: '#a78bfa', museum: '#e9dfc7' }
 
 /** Alto en pantalla de cada puesto: cápsulas con su monitor, despensa y esqueletos montados. */

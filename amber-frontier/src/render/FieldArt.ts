@@ -24,8 +24,6 @@ const STROLL = { every: 62, share: 78, step: 2.4 } as const
 const HAY_TURNS = 8
 const PENNANT_FRAMES = 4
 const SPLASH = 0.5
-/** El radar queda a la izquierda de la columna de avisos (232 px + márgenes). */
-const RADAR_RIGHT = 280
 
 /**
  * Hallazgos del camino, radar de rarezas con la silueta revelada, dron perdido, Excavación Relámpago y la gente que
@@ -67,11 +65,9 @@ export class FieldArt {
     }
   }
 
-  /** Radar de rarezas (en el cielo, a la izquierda de los avisos) y la silueta del próximo raro. */
-  drawRadar(ctx: CanvasRenderingContext2D, s: ExpeditionState, time: number, width: number): void {
+  /** Radar de rarezas (en el cielo, con su esquina en `x`, `y`) y la silueta del próximo raro. */
+  drawRadar(ctx: CanvasRenderingContext2D, s: ExpeditionState, time: number, x: number, y: number): void {
     if (s.radar <= 0 && !s.revealed) return
-    const x = width - RADAR_RIGHT
-    const y = 34
     ctx.globalAlpha = 0.9
     fill(ctx, x - 2, y - 2, 32, 32, OUTLINE)
     fill(ctx, x - 1, y - 1, 30, 30, '#1a2421')

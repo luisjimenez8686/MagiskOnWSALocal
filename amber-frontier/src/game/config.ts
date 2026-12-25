@@ -170,6 +170,8 @@ export const VEHICLE_GAP = 22
 
 /** Disposición del equipo en la franja (px entre especialistas, de líder hacia atrás). */
 export const TEAM_LAYOUT = {
+  /** En una ventana estrecha el vehículo no se sale por la izquierda: su punto de referencia no baja de aquí (hueco, largo del todoterreno y margen, px). */
+  vehicleMin: 198,
   spacing: 42,
   /** (L4·20) Con 6 especialistas la fila se compacta hasta este mínimo para dejar sitio al vehículo y a la mascota. */
   spacingMin: 31,
@@ -2159,6 +2161,13 @@ export const WAVE_VIEW = {
   frontRatio: 0.28,
   frontMin: 392,
   frontMax: 430,
+  /**
+   * Ventana estrecha (menos de unos 980 px de escena): el frente es esta parte del ancho y, en una esquina, algo más
+   * (`corner`, hasta `cornerMax` px), para que el todoterreno quepa entero con el equipo por delante de él.
+   */
+  narrow: 0.4,
+  corner: 0.5,
+  cornerMax: 240,
   /** Punto de combate respecto al frente y distancia de ahí al primer dinosaurio en espera (a 1280 px). */
   fightOffset: 90,
   firstGap: 170,
@@ -2417,6 +2426,8 @@ export const MINE = {
   /** Vista bajo tierra: parte del ancho en la que se queda el frente, velocidad (px/s), s que tarda en asentarse y s hasta volver sola. */
   view: { front: 0.7, speed: 150, settle: 1.1, idle: 25, stride: 0.45, run: 520 },
   /** Dónde trabaja cada cual, en px por detrás del frente: quienes pican, quien palea, la vagoneta y la zona de los demás. */
+  /** Px que se dejan libres junto al borde de la ventana al buscar un sitio en la galería. */
+  edgeRoom: 26,
   posts: { dig: [31, 43] as readonly number[], under: 15, shovel: 84, cart: 138, zone: [96, 470] as readonly [number, number] },
   /** Cuántos pican a la vez (y con encargos pendientes), s de tajo antes de pasar el pico a otro y paladas a la vista. */
   diggers: 2,
@@ -2498,7 +2509,12 @@ export const SKY = {
    */
   heli: { speed: 150, long: 200, accel: 62, spool: 2.8, hop: 58, land: 26, door: 14, wait: 45 },
   /** Vista: parte del ancho en la que vuela el helicóptero y en la que queda el trabajo. */
-  view: { heli: 0.42, focus: 0.5 },
+  /**
+   * La vista en los pilares: parte del ancho en la que vuela el helicóptero y en la que queda lo que se mira. Quienes trabajan
+   * (a `stand` px del borde del pilar) nunca se van a menos de `keep` px de la orilla de la ventana; por estrecha que sea, `reach`
+   * px de juego. Quien descansa deja libres `edge` px junto a la orilla.
+   */
+  view: { heli: 0.42, focus: 0.5, stand: 120, keep: 170, reach: 40, edge: 100 },
   /** Globo sonda que pasa a la deriva: cada cuántos s, a qué velocidad y a qué altura sobre la cima. */
   balloon: { every: [50, 95] as readonly [number, number], speed: 17, y: 62 },
 } as const

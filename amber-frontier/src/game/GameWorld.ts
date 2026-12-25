@@ -5,7 +5,7 @@ import { surveyFamily } from './park/Survey'
 import type { SafariStop } from './park/SafariSystem'
 import { ContainmentEmergencySystem, type DrillBlock, type EmergencyOutcome, type EmergencyStep } from './ContainmentEmergencySystem'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, FIELD_STATIONS, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS } from './config'
+import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, FIELD_STATIONS, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS, WAVE_VIEW } from './config'
 import { CommentFeed, FESTIVAL_OF_SEASON, isHarshWeather, Monorail, panoramaSubject, stallCost, weatherWelfarePenalty, workshopCost, type CommentContext, type FestivalId, type StallId, type WorkshopId } from './park/Sanctuary'
 import { craftSupply, newSupplies, SUPPLY_IDS as FIELD_SUPPLY_IDS, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
 import {
@@ -601,9 +601,13 @@ export class GameWorld {
     return this.specialistX(SPECIALIST_IDS.length - 1) - TEAM_LAYOUT.hitWidth / 2 - Math.round(this.petRoom / 2) - 4
   }
 
-  /** (L4·20) Punto de referencia del vehículo cuando acompaña al equipo (la mascota camina delante de él). */
+  /**
+   * (L4·20) Punto de referencia del vehículo cuando acompaña al equipo (la mascota camina delante de él). En una ventana
+   * estrecha no hay sitio para que vaya detrás: se queda entero a la vista y la gente, por delante.
+   */
   get vehicleHome(): number {
-    return this.specialistX(SPECIALIST_IDS.length - 1) - this.petRoom
+    const behind = this.specialistX(SPECIALIST_IDS.length - 1) - this.petRoom
+    return this.expedition.teamFrontX < WAVE_VIEW.frontMin ? Math.max(behind, TEAM_LAYOUT.vehicleMin) : behind
   }
 
   /** Y dónde está ahora: en los tramos largos se adelanta, va y viene. */

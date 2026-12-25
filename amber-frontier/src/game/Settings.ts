@@ -1,4 +1,4 @@
-import { DEFAULT_STRIP, stripSizeFrom, type StripSize } from '../../shared/ipc'
+import { DEFAULT_STRIP, stripSizeFrom, WINDOW_ANCHORS, type StripSize, type WindowAnchor } from '../../shared/ipc'
 import { isLocale, type Locale } from '../i18n/types'
 import { isFocusTag, type FocusTag } from './wellbeing/FocusLog'
 import { isPhotoFrame, parseStickers, type PhotoFrameId, type PhotoSticker } from './PhotoFrames'
@@ -155,8 +155,8 @@ export function profileOf(s: Settings): WindowProfile | null {
 }
 
 export type ViewMode = 'diorama' | 'focus'
-export type Anchor = 'full' | 'left' | 'center' | 'right'
-export const ANCHORS: readonly Anchor[] = ['full', 'left', 'center', 'right']
+export type Anchor = WindowAnchor
+export const ANCHORS: readonly Anchor[] = WINDOW_ANCHORS
 export type UiScale = 1 | 1.25 | 1.5
 export const UI_SCALES: readonly UiScale[] = [1, 1.25, 1.5]
 export type PomoPreset = 'micro' | 'short' | 'long' | 'custom'

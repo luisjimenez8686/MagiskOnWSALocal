@@ -3280,4 +3280,8 @@ export const es = {
   "steam.presence.inspection": "Recibiendo a los inspectores (parque Nv. {level})",
   "steam.presence.mine": "En la mina de {biome}, nivel −{n}",
   "steam.presence.sky": "En el cielo de {biome}, nivel +{n}",
+  "tray.anchor.cornerLeft": "Esquina izquierda",
+  "tray.anchor.cornerRight": "Esquina derecha",
+  "ui.set.anchorNote": "En una esquina la ventana es pequeña y deja libre el resto de la pantalla; el juego sigue igual.",
+  "hud.waveShort": "{wave}/{waves}",
 } as const

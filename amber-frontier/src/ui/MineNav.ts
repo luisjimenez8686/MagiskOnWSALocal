@@ -104,6 +104,7 @@ export class MineNav {
     this.exit.classList.toggle('active', v.leaving)
     const leave = t(v.leaving ? 'ui.mine.stay' : 'ui.mine.leave')
     tip(this.exit, leave)
+    this.root.classList.toggle('away', v.view.away)
     this.home.classList.toggle('hidden', !v.view.away)
     this.time.classList.toggle('hidden', v.phase !== 'work')
     setText(this.time, clock(Math.max(0, Math.round(v.left))))

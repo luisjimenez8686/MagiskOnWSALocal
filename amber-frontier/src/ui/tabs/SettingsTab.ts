@@ -117,6 +117,7 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
       toggle(t('ui.set.autoHide'), s().autoHideFullscreen, (v) => set({ autoHideFullscreen: v })),
       el('div', 'tb-small tb-muted', t('ui.set.anchor')),
       choice(ANCHORS.map((a) => ({ value: a, label: t(`tray.anchor.${a}`) })), s().anchor, (v) => set({ anchor: v })),
+      el('div', 'tb-small tb-muted', t('ui.set.anchorNote')),
       el('div', 'tb-small tb-muted', t('ui.set.edge')),
       choice([{ value: 'bottom' as const, label: t('ui.set.edgeBottom') }, { value: 'top' as const, label: t('ui.set.edgeTop') }], s().edge, (v) => set({ edge: v })),
     )

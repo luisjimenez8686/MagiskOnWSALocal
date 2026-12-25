@@ -529,7 +529,14 @@ export class SkyVisit implements SkySite {
       return
     }
     const focus = this.phase === 'gather' ? this.heli.x + this.width * (0.5 - SKY.view.heli) : this.job === 'survey' ? (this.spot + this.peakX) / 2 : this.job === 'rest' ? this.peakX : (this.edge + this.across) / 2 - this.dir * this.width * 0.08
-    v.update(dt, focus - this.width * SKY.view.focus, this.width)
+    // En una ventana pequeña no caben los dos pilares: manda el sitio en el que se trabaja y, de camino, quien va delante.
+    const reach = Math.max(SKY.view.reach, this.width / 2 - SKY.view.keep)
+    const q = this.flight
+    const goal = q.on ? q.x : this.phase === 'gather' ? this.door : this.job === 'survey' ? this.spot : this.job === 'rest' ? this.peakX : this.job === 'build' ? this.tip : this.edge
+    const at = !q.on && this.phase === 'work' && (this.job === 'build' || this.job === 'glide') ? goal - this.dir * SKY.view.stand : goal
+    const near = Math.max(at - reach, Math.min(at + reach, focus))
+    const lead = this.crew.nearestTo(goal)
+    v.update(dt, (lead === null ? near : Math.max(lead - reach, Math.min(lead + reach, near))) - this.width * SKY.view.focus, this.width)
     v.y = skyY(this.tier)
   }
 
@@ -552,6 +559,11 @@ export class SkyVisit implements SkySite {
     const next = this.bestTier(f)
     if (this.t < 5) return
     this.gather(!f.finished(next) && next !== this.tier ? next : -1)
+  }
+
+  /** Px a cada lado de lo que se mira en los que cabe quien no está trabajando. */
+  get span(): number {
+    return this.width / 2 - SKY.view.edge
   }
 
   /** Vuelo con la cuerda: se deja caer, coge la corriente que sube por la pared y llega planeando. */

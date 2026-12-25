@@ -12,9 +12,9 @@ export class LevelDial {
   private readonly face: HTMLSpanElement
 
   constructor(onUp: () => void, onDown: () => void) {
-    this.up = button('', onUp, 'nav_up', 'hud-btn')
-    this.face = el('span', 'level-face')
-    this.down = button('', onDown, 'nav_down', 'hud-btn')
+    this.up = button('', onUp, 'nav_up', 'hud-btn level-dial')
+    this.face = el('span', 'level-face level-dial')
+    this.down = button('', onDown, 'nav_down', 'hud-btn level-dial')
     this.parts = [this.up, this.face, this.down]
   }
 

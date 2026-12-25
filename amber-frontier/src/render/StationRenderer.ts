@@ -250,8 +250,14 @@ export class StationRenderer {
 
   // ---------------------------------------------------------------- barras
 
-  /** Integridad de la roca (baja) o Expediente y Estabilización (suben); la Corteza Dura, en azul debajo. */
-  drawBar(ctx: CanvasRenderingContext2D, e: TrailEvent, station: FieldStationType): void {
+  /** Rótulo de la barra y su ancho, medido una vez. */
+  private barLabel = ''
+  private barLabelW = 0
+  /**
+   * Integridad de la roca (baja) o Expediente y Estabilización (suben); la Corteza Dura, en azul debajo. Devuelve lo que ocupa
+   * (px), para que lo de los lados no lo pise.
+   */
+  drawBar(ctx: CanvasRenderingContext2D, e: TrailEvent, station: FieldStationType): number {
     const cx = Math.round(e.x)
     const w = e.site ? (e.boss ? 112 : 60) : e.boss ? 72 : 52
     const x = cx - (w >> 1)
@@ -260,17 +266,24 @@ export class StationRenderer {
     if (e.site) gauge(ctx, x, y, w, left, left > 0.5 ? '#e7b765' : left > 0.2 ? '#f59e0b' : '#fb923c')
     else if (station === 'safari') gauge(ctx, x, y, w, 1 - left, left < 0.25 ? '#fbbf24' : '#4ade80')
     else gauge(ctx, x, y, w, 1 - left, left < 0.25 ? '#a7f3d0' : '#2dd4bf')
-    if (e.maxShield > 0 && e.shield > 0) gauge(ctx, x, y + 6, w, e.shield / e.maxShield, '#38bdf8')
-    else {
+    if (e.maxShield > 0 && e.shield > 0) {
+      gauge(ctx, x, y + 6, w, e.shield / e.maxShield, '#38bdf8')
+      return w
+    } else {
       ctx.font = LABEL_FONT
       ctx.textAlign = 'center'
       ctx.lineWidth = 3
       ctx.strokeStyle = OUTLINE
       const text = t(LABEL[e.site ? 'excavation' : station])
+      if (text !== this.barLabel) {
+        this.barLabel = text
+        this.barLabelW = Math.ceil(ctx.measureText(text).width)
+      }
       ctx.strokeText(text, cx, GROUND_Y + 14)
       ctx.fillStyle = '#f1f5f9'
       ctx.fillText(text, cx, GROUND_Y + 14)
       ctx.textAlign = 'left'
+      return this.barLabelW
     }
   }
 }

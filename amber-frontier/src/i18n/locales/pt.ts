@@ -3279,4 +3279,8 @@ export const pt: Dictionary = {
   "steam.presence.inspection": "Recebendo os inspetores (parque Nv. {level})",
   "steam.presence.mine": "Na mina de {biome}, nível −{n}",
   "steam.presence.sky": "No céu de {biome}, nível +{n}",
+  "tray.anchor.cornerLeft": "Canto esquerdo",
+  "tray.anchor.cornerRight": "Canto direito",
+  "ui.set.anchorNote": "Em um canto a janela é pequena e deixa livre o resto da tela; o jogo continua igual.",
+  "hud.waveShort": "{wave}/{waves}",
 }

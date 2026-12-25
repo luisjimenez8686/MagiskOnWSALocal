@@ -8,8 +8,9 @@ import { iconImg, type IconId } from '../render/IconArt'
 import { button, el, tip } from './dom'
 import { dinoPortraitUrl, portraitImg } from './portraits'
 
-/** Retratos de especies nuevas que caben en la tarjeta. */
+/** Retratos que caben en una fila de la tarjeta, y en media si hay dos listas. */
 const FACES = 6
+const FACES_HALF = 3
 
 /**
  * (L4·80) Resumen de vuelta tras una ausencia larga: lo conseguido en la última jornada, lo que descansó el equipo y
@@ -64,16 +65,18 @@ export class ReturnCard {
   }
 
   /** Una fila de retratos con su título; nada si la lista está vacía. */
-  private faces(root: HTMLElement, list: readonly SpeciesId[], title: string): void {
+  private faces(root: HTMLElement, list: readonly SpeciesId[], title: string, many: number): void {
     if (list.length === 0) return
     const row = el('div', 'tb-row return-species')
-    for (const id of list.slice(0, FACES)) {
+    for (const id of list.slice(0, many)) {
       const img = portraitImg(dinoPortraitUrl(id, false), 'tb-portrait return-face')
       tip(img, SPECIES[id].name)
       row.append(img)
     }
-    if (list.length > FACES) row.append(el('span', 'tb-small tb-muted', t('ui.return.more', { n: list.length - FACES })))
-    root.append(el('div', 'tb-small tb-good', title), row)
+    if (list.length > many) row.append(el('span', 'tb-small tb-muted', t('ui.return.more', { n: list.length - many })))
+    const box = el('div')
+    box.append(el('div', 'tb-small tb-good', title), row)
+    root.append(box)
   }
 
   private build(r: ReturnReport): HTMLDivElement {
@@ -100,12 +103,16 @@ export class ReturnCard {
       c.append(iconImg(icon), el('span', 'tb-strong', `+${formatNumber(Math.floor(n))}`), el('span', 'tb-small tb-muted', label))
       grid.append(c)
     }
+    // Las que llegaron y las que nacieron, una lista al lado de la otra: así la tarjeta cabe entera sobre la franja.
+    const lists = el('div', 'return-lists')
+    const many = d.species.length > 0 && r.born.length > 0 ? FACES_HALF : FACES
+    this.faces(lists, d.species, t('ui.return.species'), many)
+    this.faces(lists, r.born, t('ui.return.born', { n: r.born.length }), many)
     root.append(head, grid)
-    this.faces(root, d.species, t('ui.return.species'))
+    if (lists.firstChild) root.append(lists)
     const rest = el('div', 'tb-row tb-small tb-muted')
     rest.append(iconImg('moon'), el('span', '', t('ui.return.rest', { t: formatSpan(r.away) })))
     root.append(rest)
-    this.faces(root, r.born, t('ui.return.born', { n: r.born.length }))
     // Lo que conviene mirar ahora.
     const todo: readonly [IconId, number, string][] = [
       ['egg', r.eggs, t('ui.return.eggs', { n: r.eggs })],

@@ -32,6 +32,8 @@ export interface SkySite {
   /** Puerta del helicóptero, y si ya están recogiendo. */
   readonly door: number
   readonly gathering: boolean
+  /** Px a cada lado de lo que pasa en los que se ve a quien descansa. */
+  readonly span: number
   /** ¿Ha quedado al otro lado de un puente a medias? */
   cutOff(x: number): boolean
   /** Alguien ha saltado con la cuerda; alguien trabaja `n` s en lo que toca. */
@@ -285,6 +287,13 @@ export class SkyCrew {
     this.rest(h, s)
   }
 
+  /** x de quien está más cerca de un punto, de los que ya han bajado del helicóptero (null si no hay nadie). */
+  nearestTo(x: number): number | null {
+    let best: number | null = null
+    for (const m of this.members) if (!m.aboard && (best === null || Math.abs(m.x - x) < Math.abs(best - x))) best = m.x
+    return best
+  }
+
   /** ¿Es quien está más cerca del borde, de los que ya andan por la cima? */
   private nearest(h: Hand, x: number): boolean {
     const d = Math.abs(h.m.x - x)
@@ -299,11 +308,12 @@ export class SkyCrew {
     h.task = 'spare'
     h.move = move
     h.left = from + this.rng() * (to - from)
-    const focus = s.job === 'survey' ? s.spot : s.edge - s.dir * 120
+    const wide = Math.min(250, s.span)
+    const focus = s.job === 'survey' ? s.spot : s.edge - s.dir * Math.min(120, s.span / 2)
     let best = focus
     let room = -1
     for (let k = 0; k < 4; k++) {
-      const x = this.within(s, focus + (this.rng() * 2 - 1) * 250)
+      const x = this.within(s, focus + (this.rng() * 2 - 1) * wide)
       let air = 400
       for (const q of this.hands) if (q !== h && !q.m.aboard) air = Math.min(air, Math.abs((q.arrived ? q.m.x : q.toX) - x))
       if (air <= room) continue

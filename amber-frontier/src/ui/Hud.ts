@@ -10,7 +10,7 @@ import { HUD_ACTIONS, shownQuick, type HudAction } from '../game/HudQuick'
 import { DEFAULT_SETTINGS, isCalm, pomodoroPlan, type Settings } from '../game/Settings'
 import { FOCUS_TAGS, type FocusTag } from '../game/wellbeing/FocusLog'
 import { FOCUS_TAG_COLOR } from './focusChart'
-import { waveText } from './challengesPane'
+import { waveShort, waveText } from './challengesPane'
 import { bar, button, el, newDot, setText, tip } from './dom'
 import { STATION_ICON, STATION_NAME } from './stations'
 
@@ -18,6 +18,8 @@ import { STATION_ICON, STATION_NAME } from './stations'
 const LOW_STAMINA = 0.3
 /** Grados de aprieto cuando la barra no cabe: primero los accesos se quedan en su icono; luego sobran las barritas. */
 const TIGHT_MAX = 2
+/** En una ventana pequeña comparte la fila con la barra de recorrido y aún se recoge más: racha y nivel; luego, los fondos. */
+const TIGHT_SNUG = 4
 /** Cada cuántas pasadas (4 Hz) se prueba a volver a desplegarla. */
 const RELAX_EVERY = 16
 
@@ -29,7 +31,7 @@ export interface HudHost {
 }
 
 /** Un acceso rápido: qué enseña ahora y qué hace. */
-interface QuickNow { icon: IconId; label: string; tip: string; on: boolean }
+interface QuickNow { icon: IconId; label: string; lead?: string; tip: string; on: boolean }
 
 /**
  * Barra compacta sobre el borde superior de la franja (zona de cielo): Tableta, fondos, racha, los dos accesos rápidos
@@ -45,12 +47,13 @@ export class Hud {
   private readonly news: (on: boolean) => void
   /** Accesos: los siete existen siempre y se ven los elegidos (y los que están en marcha). */
   private readonly quick = el('span', 'hud-quick')
-  private readonly quickBtns = new Map<HudAction, { b: HTMLButtonElement; label: HTMLSpanElement; key: string }>()
+  private readonly quickBtns = new Map<HudAction, { b: HTMLButtonElement; lead: HTMLSpanElement; label: HTMLSpanElement; key: string }>()
   private quickShown = ''
   // Trabajo de campo: estación, nivel · etapa, Aguante y Energía del equipo.
   private readonly waveChip: HTMLSpanElement
   private readonly waveIcon: HTMLSpanElement
   private readonly waveText: HTMLSpanElement
+  private readonly waveMini: HTMLSpanElement
   private readonly hpBar = bar('var(--hud-stamina)')
   private readonly enBar = bar('var(--hud-energy)')
   private lastStation: StationKind | null = null
@@ -74,13 +77,15 @@ export class Hud {
   /** Lo que se ha recogido para caber en la ventana. */
   private tight = 0
   private relax = 0
+  /** Px de la fila que ocupa la barra de recorrido en una ventana pequeña (0 = cada una en la suya). */
+  reserve = 0
   private edge = 0
 
   constructor(parent: HTMLElement, private readonly world: GameWorld, private readonly host: HudHost) {
     this.root = el('div', 'hud')
     this.tabletBtn = button('', () => host.tablet(), 'tablet', 'hud-btn hud-tablet')
     this.news = newDot(this.tabletBtn)
-    const fundsBox = el('span', 'hud-chip')
+    const fundsBox = el('span', 'hud-chip hud-funds')
     this.funds = el('span')
     this.rate = el('span', 'hud-rate')
     fundsBox.append(iconImg('funds'), this.funds, this.rate)
@@ -93,18 +98,19 @@ export class Hud {
     this.restChip = el('span', 'hud-chip hud-rest')
     this.waveChip = el('span', 'hud-chip hud-combat')
     this.waveIcon = el('span', 'hud-station')
-    this.waveText = el('span')
+    this.waveText = el('span', 'hud-wave')
+    this.waveMini = el('span', 'hud-wave-mini')
     const bars = el('span', 'hud-bars')
     this.hpBar.root.classList.add('hud-bar')
     this.enBar.root.classList.add('hud-bar')
     bars.append(this.hpBar.root, this.enBar.root)
-    this.waveChip.append(this.waveIcon, this.waveText, bars)
+    this.waveChip.append(this.waveIcon, this.waveText, this.waveMini, bars)
     // Cuelga de los accesos rápidos: se ve en cualquier ancho y no mueve de sitio a los demás.
     this.alertBtn = button('', () => world.goToEmergency(), 'alert', 'hud-btn hud-alert hidden')
     for (const a of HUD_ACTIONS) {
       const b = button('', () => this.run(a), undefined, 'hud-btn')
       b.dataset['act'] = a
-      this.quickBtns.set(a, { b, label: el('span', 'hud-label'), key: '' })
+      this.quickBtns.set(a, { b, lead: el('span', 'hud-lead'), label: el('span', 'hud-label'), key: '' })
     }
     this.quick.append(this.alertBtn)
     this.tagPop = el('div', 'hud-pop hidden')
@@ -173,7 +179,7 @@ export class Hud {
       case 'pomodoro': {
         const p = w.pomodoro
         if (p.state === 'idle') return { icon: 'timer', label: t('ui.hud.focus'), tip: t('ui.hud.focusStart', { m: Math.round(pomodoroPlan(s)[0] / 60) }), on: false }
-        return { icon: 'timer', label: `${p.state === 'focus' ? t(`focus.${s.focusTag}`) : t('ui.hud.break')} ${formatClock(p.remaining(Date.now()))}`, tip: t('ui.hud.focusCancel'), on: true }
+        return { icon: 'timer', lead: p.state === 'focus' ? t(`focus.${s.focusTag}`) : t('ui.hud.break'), label: formatClock(p.remaining(Date.now())), tip: t('ui.hud.focusCancel'), on: true }
       }
       // (F6·45) Diorama ⇄ Foco: enseña la vista a la que se cambia.
       case 'focus': return { icon: 'frame', label: t(s.viewMode === 'focus' ? 'hud.toDiorama' : 'hud.toFocus'), tip: t('hud.viewTip'), on: s.viewMode === 'focus' }
@@ -216,9 +222,10 @@ export class Hud {
       const key = `${n.icon}|${n.on}`
       if (key !== q.key) {
         q.key = key
-        q.b.replaceChildren(iconImg(n.icon), q.label)
+        q.b.replaceChildren(iconImg(n.icon), q.lead, q.label)
         q.b.classList.toggle('active', n.on)
       }
+      setText(q.lead, n.lead ?? '')
       setText(q.label, n.label)
       // Recogida en su icono, la ayuda también dice qué es.
       tip(q.b, this.tight > 0 && !n.on ? `${n.label} · ${n.tip}` : n.tip)
@@ -250,7 +257,9 @@ export class Hud {
     if (!open) return
     this.popUntil = Date.now() + 8000
     const at = this.quickBtns.get('pomodoro')?.b
-    this.tagPop.style.left = `${at ? at.offsetLeft + this.quick.offsetLeft : 0}px`
+    const x = at ? at.offsetLeft + this.quick.offsetLeft : 0
+    // En una ventana pequeña no se sale por la derecha.
+    this.tagPop.style.left = `${Math.max(0, Math.min(x, window.innerWidth / this.world.settings.uiScale - this.tagPop.offsetWidth - 14))}px`
     for (const tag of FOCUS_TAGS) this.tagBtns[tag].classList.toggle('active', tag === this.world.settings.focusTag)
   }
 
@@ -271,19 +280,21 @@ export class Hud {
 
   private setTight(level: number): void {
     this.tight = level
-    for (let k = 1; k <= TIGHT_MAX; k++) this.root.classList.toggle(`tight-${k}`, level >= k)
+    for (let k = 1; k <= TIGHT_SNUG; k++) this.root.classList.toggle(`tight-${k}`, level >= k)
   }
 
   /** Si no cabe, se recoge un grado cada vez; de cuando en cuando prueba a desplegarse otra vez. */
   private fit(): void {
-    const room = window.innerWidth - 4
+    const room = window.innerWidth - 4 - this.reserve
+    const max = this.reserve > 0 ? TIGHT_SNUG : TIGHT_MAX
+    if (this.tight > max) this.setTight(max)
     this.edge = this.contentRight()
     if (this.edge <= room && this.tight > 0 && ++this.relax >= RELAX_EVERY) {
       this.relax = 0
       this.setTight(this.tight - 1)
       this.edge = this.contentRight()
     }
-    while (this.edge > room && this.tight < TIGHT_MAX) {
+    while (this.edge > room && this.tight < max) {
       this.setTight(this.tight + 1)
       this.edge = this.contentRight()
     }
@@ -321,6 +332,7 @@ export class Hud {
     let wave = waveText(w)
     if (w.focusLeft > 0) wave += ` · ${t('hud.focus', { m: Math.ceil(w.focusLeft / 60) })}`
     setText(this.waveText, wave)
+    setText(this.waveMini, waveShort(w))
     const station = ex.station
     if (station !== this.lastStation) {
       this.lastStation = station

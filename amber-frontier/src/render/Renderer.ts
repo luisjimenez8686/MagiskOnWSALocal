@@ -89,6 +89,14 @@ const BANTER_KEYS: Readonly<Record<SpecialistId, readonly TranslationKey[]>> = (
 const FONT = 'bold 10px "Courier New", monospace'
 const SMALL_FONT = '9px "Courier New", monospace'
 const TOAST_W = 232
+/** Por debajo de este ancho (px de escena) la ventana es pequeña: avisos y carteles más estrechos, y un aviso cada vez. */
+const SMALL_SCENE = 600
+const TOAST_W_SMALL = 206
+/** El radar queda a la izquierda de la columna de avisos (232 px y sus márgenes) o, en una ventana pequeña, en su esquina. */
+const RADAR_RIGHT = 280
+const RADAR_RIGHT_SMALL = 38
+/** Px en los que la escena se desvanece por los lados que dan al escritorio. */
+const EDGE_FADE = 14
 /** Fila de los avisos centrados (pausa visual y descanso). */
 const NOTICE_Y = 28
 /** Segundos que se ve el aviso de descanso. */
@@ -118,6 +126,8 @@ const ABYSS_CYAN_HALO = 'rgba(34,211,238,0.30)'
 const ABYSS_PINK_HALO = 'rgba(232,121,249,0.28)'
 /** Altura del centro de un volador al rozar el suelo en su zambullida (px). */
 const STRIKE_SKIM = 24
+/** Sitio para los dos iconos de afinidad a los lados del rótulo de la barra (px). */
+const AFFINITY_ROOM = 42
 /** Altura máxima de un dinosaurio en la franja (Estilo M). */
 const MAX_DINO_H = 98
 /** (L3·ajuste) Etiqueta del afijo sobre un Élite que espera en la cola. */
@@ -186,6 +196,10 @@ export class Renderer {
   /** Hasta dónde bajan el HUD y la barra de recorrido (0 = no hay barra), en px de la franja: dependen de la escala de la interfaz. */
   hudBottom = 24
   navBottom = 0
+  /** Lados de la ventana que dan al escritorio: por ahí la escena se desvanece. */
+  fadeLeft = false
+  fadeRight = false
+  private readonly edge: HTMLCanvasElement = edgeFade()
   /** Renglones ya cortados de cada aviso. */
   private readonly toastCache = new WeakMap<Toast, readonly string[]>()
   private readonly eyeLabel: Caption = { text: '', width: 0 }
@@ -431,6 +445,7 @@ export class Renderer {
     toScreen(ctx)
     if (this.clean) return
     this.fade.after(ctx)
+    this.drawEdges(ctx, width)
     // Flash del obturador: toda la franja, sin sacudida.
     if (this.shutter > 0) {
       ctx.globalAlpha = FEEL.shutterAlpha * (this.shutter / FEEL.shutterSeconds)
@@ -512,7 +527,8 @@ export class Renderer {
       ctx.globalAlpha = 1
     }
     if (here > 0) this.stations.drawHazardFront(ctx, exp, w.time, width, here)
-    this.field.drawRadar(ctx, exp.state, w.time, width)
+    const small = width < SMALL_SCENE
+    this.field.drawRadar(ctx, exp.state, w.time, width - (small ? RADAR_RIGHT_SMALL : RADAR_RIGHT), small ? Math.max(28, Math.ceil(this.navBottom) + 5) : 34)
     if (air) this.weather.ambience(ctx, exp.biome, w.weather.kind, phase, w.time, width, scenery)
     if (exp.biome === 'mirror_salt' && !focus && !w.lowPower && !away) this.life.drawMirror(ctx, width, scenery)
     this.scape.drawNear(ctx, exp.island, at, width, scenery0, scenery, w.time, w.lowPower)
@@ -531,6 +547,20 @@ export class Renderer {
     if (this.sonar > 0) this.drawSonar(ctx, leadX + 26 * lead.face, GROUND_Y - 70)
   }
 
+  /** Desvanece los lados que dan al escritorio. */
+  private drawEdges(ctx: CanvasRenderingContext2D, width: number): void {
+    if (!this.fadeLeft && !this.fadeRight) return
+    ctx.globalCompositeOperation = 'destination-out'
+    if (this.fadeLeft) ctx.drawImage(this.edge, 0, 0)
+    if (this.fadeRight) {
+      ctx.translate(width, 0)
+      ctx.scale(-1, 1)
+      ctx.drawImage(this.edge, 0, 0)
+      toScreen(ctx)
+    }
+    ctx.globalCompositeOperation = 'source-over'
+  }
+
   /** Nadie usa la computadora: el equipo descansa en el campamento y la historia espera. */
   private drawBase(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, scenery: SceneryMode, dt: number): void {
     const phase = w.dayNight.phase
@@ -541,6 +571,7 @@ export class Renderer {
     if (this.backPhase !== phase && this.bg.settled && (w.mode === 'expedition' ? this.scape.warm(w.expedition.biome, phase) : this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic)))) this.backPhase = phase
     this.base.draw(ctx, w, this.vehicles, s.sceneryOpacity, scenery !== 'full')
     this.fade.after(ctx)
+    this.drawEdges(ctx, width)
     if (this.notices) this.drawToasts(ctx, w, width)
     // El aviso se ve al llegar y luego deja la escena limpia: el HUD sigue diciendo «En el campamento».
     this.restSeen += dt
@@ -552,7 +583,12 @@ export class Renderer {
   private drawEyeBreak(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
     const x = this.drawNotice(ctx, width, 'eye', t('eye.notice'), this.eyeLabel)
     ctx.fillStyle = '#7dd3fc'
-    ctx.fillRect(x, NOTICE_Y + 16, Math.round((this.eyeLabel.width + 28) * w.eyeBreak.progress), 2)
+    ctx.fillRect(x, this.noticeY(x) + 16, Math.round((width - x * 2) * w.eyeBreak.progress), 2)
+  }
+
+  /** Altura de los avisos centrados: si el HUD llega hasta ellos (`x`, su borde izquierdo), justo por debajo de él. */
+  private noticeY(x: number): number {
+    return x < this.hudRight ? Math.max(NOTICE_Y, Math.ceil(this.hudBottom) + 3) : NOTICE_Y
   }
 
   /** Aviso centrado con icono; devuelve su borde izquierdo. El ancho del texto se mide una vez. */
@@ -562,17 +598,18 @@ export class Renderer {
       c.text = label
       c.width = Math.ceil(ctx.measureText(label).width)
     }
-    const pw = c.width + 28
+    const pw = Math.min(width - 12, c.width + 28)
     const x = Math.round((width - pw) / 2)
+    const y = this.noticeY(x)
     ctx.globalAlpha = 0.82 * alpha
     ctx.fillStyle = OUTLINE
-    ctx.fillRect(x - 1, NOTICE_Y - 1, pw + 2, 20)
+    ctx.fillRect(x - 1, y - 1, pw + 2, 20)
     ctx.fillStyle = '#1a2421'
-    ctx.fillRect(x, NOTICE_Y, pw, 18)
+    ctx.fillRect(x, y, pw, 18)
     ctx.globalAlpha = alpha
-    ctx.drawImage(iconCanvas(icon), x + 3, NOTICE_Y)
+    ctx.drawImage(iconCanvas(icon), x + 3, y)
     ctx.fillStyle = '#e7e5e4'
-    ctx.fillText(label, x + 23, NOTICE_Y + 11)
+    ctx.fillText(label, x + 23, y + 11, pw - 26)
     ctx.globalAlpha = 1
     return x
   }
@@ -1194,8 +1231,8 @@ export class Renderer {
       const mate = exp.twinStanding ? exp.twinX() : 0
       if (mate > 0) bar(ctx, Math.round(mate) - 32, GROUND_Y + 2, 64, 1 - exp.waitingHp(1), '#2dd4bf')
       if (exp.calf.state === 'waiting') bar(ctx, Math.round(exp.calf.x) - 12, GROUND_Y + 5, 24, calfLeft(exp), calfLeft(exp) < 0.3 ? '#ef4444' : '#fbbf24')
-      this.stations.drawBar(ctx, e, e.station)
-      this.tactical.drawAffinity(ctx, e.species, Math.round(e.x), e.site ? (e.boss ? 140 : 88) : 92)
+      const label = this.stations.drawBar(ctx, e, e.station)
+      this.tactical.drawAffinity(ctx, e.species, Math.round(e.x), Math.max(label + AFFINITY_ROOM, e.site ? (e.boss ? 140 : 88) : 92))
       return
     }
     // (L4·6) Barra gemela del segundo Jefe.
@@ -1297,16 +1334,17 @@ export class Renderer {
       const width = viewWidth(ctx)
       const a = Math.min(1, this.bossBanner / 0.4, (2.2 - this.bossBanner) / 0.25)
       const slide = Math.round((1 - Math.min(1, (2.2 - this.bossBanner) / 0.25)) * 60)
-      const bw = 260
+      const bw = Math.min(260, width - 16)
       const bx = Math.round(width / 2 - bw / 2) + slide + w.view.px
+      const y = bannerTop(width, this.hudBottom)
       ctx.globalAlpha = Math.max(0, a)
-      fill(ctx, bx - 2, 40, bw + 4, 30, this.bossField ? '#0d9488' : '#dc2626')
-      fill(ctx, bx, 42, bw, 26, this.bossField ? 'rgba(8,28,26,0.92)' : 'rgba(26,12,12,0.92)')
+      fill(ctx, bx - 2, y, bw + 4, 30, this.bossField ? '#0d9488' : '#dc2626')
+      fill(ctx, bx, y + 2, bw, 26, this.bossField ? 'rgba(8,28,26,0.92)' : 'rgba(26,12,12,0.92)')
       ctx.font = FONT
       ctx.fillStyle = this.bossField ? '#99f6e4' : '#fecaca'
-      ctx.fillText(this.bossTitle, bx + 10, 53)
+      ctx.fillText(this.bossTitle, bx + 10, y + 13, bw - 20)
       ctx.fillStyle = '#fde68a'
-      ctx.fillText(this.bossName, bx + 10, 65)
+      ctx.fillText(this.bossName, bx + 10, y + 25, bw - 20)
       ctx.globalAlpha = 1
     } else if (this.waveBanner > 0) this.drawWaveBanner(ctx, w.view.px)
   }
@@ -1321,22 +1359,23 @@ export class Renderer {
       ctx.font = SMALL_FONT
       const line = ctx.measureText(text).width
       ctx.font = FONT
-      this.waveW = Math.ceil(Math.max(200, line + 42, ctx.measureText(name).width + 42))
+      this.waveW = Math.min(viewWidth(ctx) - 16, Math.ceil(Math.max(200, line + 42, ctx.measureText(name).width + 42)))
     }
     const bw = this.waveW
     const enter = Math.min(1, passed / 0.25)
     const bx = Math.round(viewWidth(ctx) / 2 - bw / 2) + Math.round((1 - enter) * 60) + off
     ctx.globalAlpha = Math.max(0, Math.min(1, this.waveBanner / 0.4, enter))
-    fill(ctx, bx - 2, 40, bw + 4, 30, '#d97706')
-    fill(ctx, bx, 42, bw, 26, 'rgba(28,20,8,0.92)')
-    if (kind === 'fever') ctx.drawImage(this.icons.amber, bx + 5, 42, 24, Math.round((24 * this.icons.amber.height) / this.icons.amber.width))
-    else ctx.drawImage(this.tactical.eventIcon(kind), bx + 6, 45, 20, 20)
+    const y = bannerTop(viewWidth(ctx), this.hudBottom)
+    fill(ctx, bx - 2, y, bw + 4, 30, '#d97706')
+    fill(ctx, bx, y + 2, bw, 26, 'rgba(28,20,8,0.92)')
+    if (kind === 'fever') ctx.drawImage(this.icons.amber, bx + 5, y + 2, 24, Math.round((24 * this.icons.amber.height) / this.icons.amber.width))
+    else ctx.drawImage(this.tactical.eventIcon(kind), bx + 6, y + 5, 20, 20)
     ctx.font = FONT
     ctx.fillStyle = '#fde68a'
-    ctx.fillText(name, bx + 33, 53)
+    ctx.fillText(name, bx + 33, y + 13, bw - 38)
     ctx.font = SMALL_FONT
     ctx.fillStyle = '#e7e5e4'
-    ctx.fillText(text, bx + 33, 64)
+    ctx.fillText(text, bx + 33, y + 24, bw - 38)
     ctx.globalAlpha = 1
   }
 
@@ -1567,11 +1606,14 @@ export class Renderer {
   private drawFloats(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     ctx.textAlign = 'center'
     const off = w.mode === 'expedition' ? w.view.px : 0
+    // Con un cartel puesto, lo que cruza por él sube solo hasta su borde de abajo.
+    const sign = w.mode === 'expedition' && (this.bossBanner > 0 || this.waveBanner > 0) ? bannerTop(viewWidth(ctx), this.hudBottom) + 30 + FLOAT_ROOM : 0
+    const reach = (this.bossBanner > 0 ? 260 : this.waveW) / 2 + 50
     for (const f of w.floats.items) {
       const x = (f.x | 0) - off
       const life = Math.max(0, 1 - f.age / FLOATING_TEXT.life)
       // Sube entero por debajo del HUD y de la barra de recorrido: ninguno acaba tapado.
-      const top = Math.max(12, x < this.hudRight ? this.hudBottom + FLOAT_ROOM : 0, this.navBottom > 0 && x > viewWidth(ctx) - NAV_ROOM ? this.navBottom + FLOAT_ROOM : 0)
+      const top = Math.max(12, Math.abs(x - viewWidth(ctx) / 2) < reach ? sign : 0, x < this.hudRight ? this.hudBottom + FLOAT_ROOM : 0, this.navBottom > 0 && x > viewWidth(ctx) - NAV_ROOM ? this.navBottom + FLOAT_ROOM : 0)
       const y = (f.y + Math.max(0, top - (f.y - FLOATING_TEXT.rise * life))) | 0
       ctx.font = f.big ? FONT : SMALL_FONT
       ctx.globalAlpha = life
@@ -1585,7 +1627,7 @@ export class Renderer {
   }
 
   /** Renglones de un aviso, calculados una sola vez (los idiomas largos necesitan dos o tres). */
-  private toastLines(ctx: CanvasRenderingContext2D, toast: Toast): readonly string[] {
+  private toastLines(ctx: CanvasRenderingContext2D, toast: Toast, wide: number): readonly string[] {
     const known = this.toastCache.get(toast)
     if (known) return known
     const lines: string[] = []
@@ -1593,7 +1635,7 @@ export class Renderer {
     // Solo se corta en espacios normales: los duros («12 %», « : ») mantienen unido lo que va junto.
     for (const word of toast.text.split(' ')) {
       const next = line === '' ? word : `${line} ${word}`
-      if (line !== '' && lines.length < TOAST_LINES - 1 && ctx.measureText(next).width > TOAST_W - 14) {
+      if (line !== '' && lines.length < TOAST_LINES - 1 && ctx.measureText(next).width > wide - 14) {
         lines.push(line)
         line = word
       } else line = next
@@ -1605,25 +1647,30 @@ export class Renderer {
 
   private drawToasts(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
     // Bajo el HUD si llega hasta aquí (monitores estrechos): los avisos nunca quedan tapados.
-    const crowded = this.hudRight > width - TOAST_W - 12
+    const small = width < SMALL_SCENE
+    const tw = small ? TOAST_W_SMALL : TOAST_W
+    const crowded = this.hudRight > width - tw - 12
     let y = 4 + Math.ceil(Math.max(this.navBottom, crowded ? this.hudBottom : 0))
-    for (const t of w.toasts.items) {
+    // En una ventana pequeña taparían la escena: solo el último.
+    const list = w.toasts.items
+    for (let k = small ? Math.max(0, list.length - 1) : 0; k < list.length; k++) {
+      const t = list[k] as Toast
       const fade = Math.min(1, t.time * 4, (t.life - t.time) * 3)
       ctx.globalAlpha = Math.max(0, fade)
-      const x = width - TOAST_W - 8
+      const x = width - tw - 8
       ctx.font = SMALL_FONT
-      const lines = this.toastLines(ctx, t)
+      const lines = this.toastLines(ctx, t, tw)
       const h = (lines.length === 0 ? 15 : 13) + lines.length * TOAST_LINE_H
       ctx.fillStyle = OUTLINE
-      ctx.fillRect(x - 1, y - 1, TOAST_W + 2, h + 2)
+      ctx.fillRect(x - 1, y - 1, tw + 2, h + 2)
       ctx.fillStyle = '#1a2421'
-      ctx.fillRect(x, y, TOAST_W, h)
+      ctx.fillRect(x, y, tw, h)
       ctx.fillStyle = '#e7e5e4'
-      for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i] ?? '', x + 8, y + 19 + i * TOAST_LINE_H, TOAST_W - 14)
+      for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i] ?? '', x + 8, y + 19 + i * TOAST_LINE_H, tw - 14)
       ctx.fillStyle = t.color
       ctx.fillRect(x, y, 3, h)
       ctx.font = FONT
-      ctx.fillText(t.title, x + 8, y + 10, TOAST_W - 14)
+      ctx.fillText(t.title, x + 8, y + 10, tw - 14)
       y += h + 4
     }
     ctx.globalAlpha = 1
@@ -1636,6 +1683,24 @@ function bar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, rat
   fill(ctx, x, y, w, 3, '#1a2421')
   fill(ctx, x, y, Math.round(w * r), 3, color)
   fill(ctx, x, y, Math.round(w * r), 1, '#ffffff33')
+}
+
+/** Dónde va el cartel del Hito o de la oleada: en una ventana pequeña, pegado al HUD, para tapar cielo y no animales. */
+function bannerTop(width: number, hudBottom: number): number {
+  return width < SMALL_SCENE ? Math.ceil(hudBottom) + 3 : 40
+}
+
+/** Columna que borra la escena poco a poco hacia el borde izquierdo (se pinta con `destination-out`). */
+function edgeFade(): HTMLCanvasElement {
+  const c = createCanvas(EDGE_FADE, GAME_HEIGHT)
+  const g = ctx2d(c)
+  for (let x = 0; x < EDGE_FADE; x++) {
+    const k = 1 - (x + 0.5) / EDGE_FADE
+    g.globalAlpha = k * k * (3 - 2 * k)
+    g.fillStyle = '#000'
+    g.fillRect(x, 0, 1, GAME_HEIGHT)
+  }
+  return c
 }
 
 /** (L2·16) Insignia del Favorito: estrella dorada de 7x7 con contorno. */

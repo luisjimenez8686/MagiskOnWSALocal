@@ -104,6 +104,8 @@ export class IslandNav {
     if (!show) return
     this.dial.set(0, t('level.surface'), w.canSky, w.canMine, t('ui.sky.send'), t('ui.mine.send'))
     const away = w.view.away
+    this.root.classList.toggle('away', away)
+    this.root.classList.toggle('trip', !away && ex.trip.on)
     this.send.classList.toggle('hidden', !away)
     this.home.classList.toggle('hidden', !away)
     this.goal.classList.toggle('hidden', away)

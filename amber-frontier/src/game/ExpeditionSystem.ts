@@ -857,7 +857,7 @@ export class ExpeditionSystem {
     this.width = width
     // (L3·ajuste) Escuadra a la izquierda; la oleada en espera se reparte por todo el lado derecho.
     const front = Math.min(WAVE_VIEW.frontMax, Math.max(WAVE_VIEW.frontMin, width * WAVE_VIEW.frontRatio))
-    this.teamFrontX = Math.round(Math.min(front, Math.max(170, width * 0.4)))
+    this.teamFrontX = Math.round(Math.min(front, Math.max(170, width * WAVE_VIEW.narrow, Math.min(WAVE_VIEW.cornerMax, width * WAVE_VIEW.corner))))
     this.gapScale = Math.min(WAVE_VIEW.gapScaleMax, Math.max(1, width / 1280))
     const firstSlot = this.teamFrontX + WAVE_VIEW.fightOffset + WAVE_VIEW.firstGap * this.gapScale
     this.waitGap = Math.max(WAVE_VIEW.gapMin, (width - WAVE_VIEW.rightMargin - firstSlot) / Math.max(1, WAVE_VIEW.maxWaiting - 1))
