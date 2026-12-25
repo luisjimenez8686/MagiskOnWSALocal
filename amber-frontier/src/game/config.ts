@@ -156,6 +156,8 @@ export const FIELD_PROPS = {
   rover: { w: 290, h: 100, lengthM: 8.2, heightM: 2.8 },
   nautilus: { w: 290, h: 104, lengthM: 8.2, heightM: 2.9 },
   truck: { w: 212, h: 96, lengthM: 6, heightM: 2.7 },
+  /** Helicóptero ligero de los pilares del cielo: cabina de burbuja, seis plazas y patines. */
+  heli: { w: 262, h: 88, lengthM: 7.5, heightM: 2.5 },
   drone: { w: 24, h: 13, lengthM: 0.68, heightM: 0.36 },
   /** (L4·12) Torreta Bio-Sónica desplegada sobre su trípode. */
   turret: { w: 30, h: 44, lengthM: 0.85, heightM: 1.24 },
@@ -2260,6 +2262,8 @@ export const ISLAND = {
   harbor: { at: 150, w: 330, stand: 336, shift: 300 },
   /** Bocamina: ancho del claro (está en el tramo largo de una región que elige la semilla), dónde espera el equipo desde el pozo y desde cuántos px antes se decide bajar. */
   mine: { w: 270, stand: 74, notice: 620 },
+  /** Helipuerto (el helicóptero espera en el centro): ancho, dónde espera el equipo, desde cuándo se decide subir y aire que se le busca a los lados. */
+  pad: { w: 316, stand: 96, notice: 620, room: 26 },
   /** Cartel de la encrucijada, desde el primer yacimiento de la región, y centro de la pradera de su manada. */
   sign: 572,
   herd: 2230,
@@ -2374,6 +2378,82 @@ export const MINE = {
   rubble: 7,
   /** Sin que nadie juegue en la mina, casillas alrededor del tajo que responden al ratón (el resto deja pasar los clics). */
   reach: 5,
+} as const
+
+/**
+ * El cielo de cada isla (`world/Sky.ts`): cinco niveles de pilares de roca entre las nubes (del +1 al +5), a los que se
+ * sube en helicóptero. Alturas y anchos en px (35 = 1 m). Todo sale de la semilla de la isla; de lo que haga el equipo se
+ * guarda cuánto lleva cada puente y cada hallazgo.
+ */
+export const SKY = {
+  levels: 5,
+  /** Paisaje de cada nivel, de abajo arriba. */
+  zones: ['jungle', 'spires', 'clouds', 'nests', 'floating'],
+  /** Altura del primer nivel (30 m) y de uno al siguiente (20 m). */
+  base: 1063,
+  step: 709,
+  /** Cuánto se levanta en la ventana la línea del suelo para que se vean los bordes y el mar de nubes (px). */
+  raise: 12,
+  /** Pilares a cada lado del de aterrizaje; ancho de la cima y del vacío hasta el siguiente. */
+  side: [2, 3] as readonly [number, number],
+  top: [560, 740] as readonly [number, number],
+  home: 900,
+  gap: [240, 410] as readonly [number, number],
+  /** Dónde está el pilar de aterrizaje respecto del helipuerto de la isla, y el helicóptero y el campamento respecto de su centro. */
+  drift: [130, 310] as readonly [number, number],
+  pad: -190,
+  camp: 205,
+  /** Aire que se deja entre el borde y lo que se encuentra en la cima, y lo que cae el puente en el medio. */
+  shore: 150,
+  sag: 9,
+  /** Cosas que recoger a mano en cada cima. */
+  picks: [1, 3] as readonly [number, number],
+  /** Trabajo de cada hallazgo (s de una persona) y lo que cuesta en cada nivel; cuántos se ponen a la vez. */
+  work: { nest: 150, fossil: 180, grove: 150, ruin: 160, spring: 130, geode: 170, beacon: 190, summit: 230, camp: 90 },
+  tough: [1, 1.12, 1.26, 1.42, 1.6] as readonly number[],
+  hands: 4,
+  /** Puente: px que arma una persona por segundo y cuántas lo arman; largo de una tabla. */
+  build: 3.1,
+  builders: 3,
+  plank: 9,
+  /** Vuelo en ala delta de quien lleva la primera cuerda: px/s, s que tarda en prepararse y lo que se eleva (px). */
+  glide: { speed: 64, ready: 2.6, rise: 20 },
+  /** Lo que ayuda un clic (parte de una tarea entera) y s entre clics que cuentan. */
+  click: 0.022,
+  clickEvery: 0.16,
+  /** Fondos por nivel de la expedición de cada hallazgo, muestras de ADN y experiencia; crece con la altura. */
+  funds: { nest: 700, fossil: 1500, grove: 600, ruin: 1250, spring: 520, geode: 1100, beacon: 900, summit: 5200, camp: 350, bridge: 260, pick: 90, balloon: 620 },
+  dna: { nest: 44, fossil: 34, spring: 22, summit: 80 },
+  xp: { find: 14, bridge: 5, summit: 60 },
+  rise: [1, 1.25, 1.55, 1.9, 2.3] as readonly number[],
+  /** Madera de una arboleda, minerales de una roca flotante, y agotado todo el cielo de una isla: premio en fondos por nivel. */
+  wood: 6,
+  gems: [3, 6] as readonly [number, number],
+  spent: 42000,
+  /** Lo que se trae: fibra, orquídeas y piedra de cielo por hallazgo (de menos a más), y a partir de qué nivel salen las dos últimas. */
+  goods: { fiber: [3, 6], orchid: [1, 3], stone: [1, 2] } as Readonly<Record<'fiber' | 'orchid' | 'stone', readonly [number, number]>>,
+  /** Mejoras (alas, cuerdas, prismáticos y depósito): efecto por nivel y precio en fibra, orquídeas y piedra, y en fondos. */
+  tools: {
+    max: 5,
+    wing: 0.2,
+    rope: 0.2,
+    scope: 0.15,
+    tank: 0.2,
+    cost: [[8, 0, 0], [18, 3, 0], [30, 10, 0], [46, 20, 3], [70, 36, 9]] as readonly (readonly [number, number, number])[],
+    funds: [4000, 18000, 75000, 280000, 1000000] as readonly number[],
+  },
+  /** Visitas automáticas: s de juego hasta la primera, entre una y otra y lo que duran; y lo que dura una mandada a mano sin tocar nada. */
+  auto: { first: 2100, every: 2400, stay: 135 },
+  manualStay: 480,
+  /**
+   * Helicóptero: velocidad en vertical (y en un trayecto largo) y aceleración (px/s), s en coger vueltas,
+   * lo que se eleva antes de irse y con qué calma se posa, dónde está la puerta desde su centro y s que se espera a la gente.
+   */
+  heli: { speed: 150, long: 200, accel: 62, spool: 2.8, hop: 58, land: 26, door: 14, wait: 45 },
+  /** Vista: parte del ancho en la que vuela el helicóptero y en la que queda el trabajo. */
+  view: { heli: 0.42, focus: 0.5 },
+  /** Globo sonda que pasa a la deriva: cada cuántos s, a qué velocidad y a qué altura sobre la cima. */
+  balloon: { every: [50, 95] as readonly [number, number], speed: 17, y: 62 },
 } as const
 
 /** Mover la vista por la isla sin el equipo (`world/IslandView.ts`). */

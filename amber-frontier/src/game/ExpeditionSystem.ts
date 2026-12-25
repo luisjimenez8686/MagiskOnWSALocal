@@ -465,7 +465,7 @@ export interface GoneAnimal {
 }
 
 /** Sitios de la isla a los que se puede mandar al equipo: un paraje, el embarcadero, la bocamina o un punto cualquiera. */
-export type TripKind = 'mark' | 'harbor' | 'mine' | 'ground'
+export type TripKind = 'mark' | 'harbor' | 'mine' | 'sky' | 'ground'
 export interface Trip {
   on: boolean
   kind: TripKind

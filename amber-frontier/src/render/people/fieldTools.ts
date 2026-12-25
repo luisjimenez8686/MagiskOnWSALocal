@@ -131,7 +131,7 @@ function canteen(p: Painter, x: number, y: number, ang: number): void {
 
 /** Animaciones en las que las manos llevan una herramienta común y no el instrumento propio. */
 export const usesTool = (move: Move): boolean =>
-  move === 'dig' || move === 'hew' || move === 'push' || move === 'light' || move === 'shovel' || move === 'brush' || move === 'carry' || move === 'haul' || move === 'note' || move === 'point' || move === 'inspect' || move === 'drink' || move === 'brace' || move === 'lift' || move === 'stow' || usesCampTool(move)
+  move === 'dig' || move === 'hew' || move === 'push' || move === 'light' || move === 'shovel' || move === 'brush' || move === 'carry' || move === 'haul' || move === 'note' || move === 'point' || move === 'inspect' || move === 'drink' || move === 'brace' || move === 'lift' || move === 'stow' || move === 'glide' || usesCampTool(move)
 
 /** Con el pico en alto el mango pasa por detrás de la cabeza. */
 export function toolBehind(p: Painter, b: Bones, move: Move, pose: Pose, tier: number): void {

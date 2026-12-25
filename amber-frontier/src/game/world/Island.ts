@@ -9,8 +9,8 @@ import { TERRAIN_KINDS, type TerrainKind } from './TerrainSystem'
 
 /**
  * La isla entera, en px del mundo (35 = 1 m). Es una costa que se recorre siempre en el mismo sentido y se cierra sobre sí
- * misma: seis regiones con su guarida y sus estaciones, un embarcadero, una bocamina, parajes, terreno y manadas, cada
- * cosa en su sitio para siempre. Todo sale de la semilla del mundo: la misma semilla da siempre la misma isla. Las
+ * misma: seis regiones con su guarida y sus estaciones, un embarcadero, una bocamina, un helipuerto, parajes, terreno y
+ * manadas, cada cosa en su sitio para siempre. Todo sale de la semilla del mundo: la misma semilla da siempre la misma isla. Las
  * regiones se cuentan sin parar: la 7 es la 1 una vuelta más allá. Lógica pura.
  */
 export const ISLAND_LENGTH = ISLAND.region * ISLAND.regions
@@ -90,13 +90,15 @@ export class Island {
   private readonly lairs: readonly number[]
   /** Sitios de las cinco estaciones de campo de cada región. */
   private readonly sites: readonly (readonly number[])[]
-  readonly marks: readonly IslandMark[]
+  marks: readonly IslandMark[]
   readonly terrain: readonly IslandTerrain[]
   readonly herds: readonly IslandHerd[]
   /** Borde izquierdo del embarcadero y centro del pozo de la mina. */
   readonly harborX = ISLAND.harbor.at
   readonly mineX: number
-  /** Semilla para lo que se genera aparte (el subsuelo). */
+  /** Centro del helipuerto. */
+  readonly padX: number
+  /** Semilla para lo que se genera aparte (el subsuelo y el cielo). */
   readonly seed: number
 
   constructor(readonly biome: PlayableBiomeId, world: number) {
@@ -129,6 +131,46 @@ export class Island {
       blocks.push([sign - CROSSROADS.offscreen / 2, sign + CROSSROADS.offscreen / 2])
     }
     this.marks = marksOf(biome, rng, blocks, this.lairAt(ISLAND.regions - 1))
+    this.padX = this.padOf(blocks)
+  }
+
+  /**
+   * El helipuerto, en un claro de los tramos largos. Se busca al final y con su propio azar, así que las islas de siempre
+   * siguen siendo las mismas: entre todos los sitios en los que cabe holgado se sortea uno. Si en ninguno cabe, ocupa el de
+   * un paraje de los que se repiten, que deja de estar; y si ni así, el sitio más despejado.
+   */
+  private padOf(blocks: readonly Block[]): number {
+    const rng = mulberry(this.seed ^ 0x5e11f1a7)
+    const { w, room } = ISLAND.pad
+    const loose: Block[] = this.terrain.map((q) => [q.x - 4, q.x + TERRAIN.hitW + 4])
+    let free: { x: number; over: IslandMark[] }[] = []
+    let least = Infinity
+    const solid: Block[] = [...blocks, ...this.marks.map((q): Block => [q.x, q.x + q.w])]
+    let best = 0
+    let most = -Infinity
+    for (let n = 0; n < ISLAND.regions; n++) {
+      const to = this.siteAt(n, 4) - w / 2 - 60
+      for (let x = this.siteAt(n, 3) + FIELD_STATIONS.digGap + FIELD_STATIONS.siteGap * 4 + w / 2; x <= to; x += 6) {
+        const air = airOf(x, w, solid)
+        if (air > most) {
+          most = air
+          best = x
+        }
+        if (airOf(x, w, blocks) < room) continue
+        const over = this.marks.filter((q) => airOf(x, w, [[q.x, q.x + q.w]]) < room)
+        // El último de su clase no se quita.
+        if (over.some((q) => this.marks.filter((k) => k.bit === q.bit && !over.includes(k)).length === 0)) continue
+        const cost = over.length * 2 + (airOf(x, w, loose) < 0 ? 1 : 0)
+        if (cost > least) continue
+        if (cost < least) free = []
+        least = cost
+        free.push({ x, over })
+      }
+    }
+    const spot = free[Math.floor(rng() * free.length)]
+    if (!spot) return Math.round(best)
+    if (spot.over.length > 0) this.marks = this.marks.filter((q) => !spot.over.includes(q))
+    return Math.round(spot.x)
   }
 
   lairKind(n: number): DestinationKind {
@@ -194,6 +236,13 @@ function shuffle<T>(list: T[], rng: Rng): T[] {
     list[j] = a
   }
   return list
+}
+
+/** Px libres entre lo que mide `w` centrado en `x` y el bloque más cercano (negativo si lo pisa). */
+function airOf(x: number, w: number, blocks: readonly Block[]): number {
+  let air = Infinity
+  for (const [a, b] of blocks) air = Math.min(air, Math.max(a - (x + w / 2), x - w / 2 - b))
+  return air
 }
 
 /** Si [x, x + w] pisa algún bloque, el primer punto libre a su derecha; si no, `x`. */
@@ -310,4 +359,8 @@ export function harborKey(biome: PlayableBiomeId): 'island.harbor' | 'island.moo
 
 export function mineKey(biome: PlayableBiomeId): 'island.mine' | 'island.mineSea' {
   return biome === 'coral_lagoon' ? 'island.mineSea' : 'island.mine'
+}
+
+export function padKey(biome: PlayableBiomeId): 'island.pad' | 'island.padSea' | 'island.padRift' {
+  return biome === 'coral_lagoon' ? 'island.padSea' : biome === 'geothermal_rift' ? 'island.padRift' : 'island.pad'
 }

@@ -16,6 +16,8 @@ export type CrewMove =
   | 'hike' | 'wave'
   // En la mina: picar por encima de la cabeza, empujar la vagoneta y colgar una antorcha.
   | 'hew' | 'push' | 'light'
+  // En el cielo: colgado del ala delta.
+  | 'glide'
 /**
  * Qué pasa en la escena: estaciones de campo, de marcha hacia la siguiente, registrando la guarida, a la carrera (Fiebre),
  * reponiéndose, en guardia (la Arena y las emergencias), bajo el domo o de viaje en el vehículo.

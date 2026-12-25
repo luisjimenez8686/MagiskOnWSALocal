@@ -12,7 +12,7 @@ import {
   crewFx, newCrew, newCrewFx, PET_IDS, rationCap, toggleRelic, unlockRelic, vehicleCost, type CrewState, type DroneMode, type PetId, type QuickId,
   type RelicId,
 } from './crew/FieldCrew'
-import { NIGHT_FX, TRAVERSE, WEATHER } from './config'
+import { NIGHT_FX, SKY, TRAVERSE, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, VEHICLE_GAP } from './config'
 import { ResponseTeam } from './world/ResponseTeam'
@@ -89,13 +89,15 @@ import { BASE_BIOMES, isOuterBiome, RIFT, type BaseBiomeId, type OuterBiomeId } 
 import { AtlasSystem, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
-import { harborKey, ISLAND_LENGTH, mineKey, mod, nearest, newSeed, ringOf } from './world/Island'
+import { harborKey, ISLAND_LENGTH, mineKey, mod, nearest, newSeed, padKey, ringOf } from './world/Island'
 import { IslandView } from './world/IslandView'
 import { LANDMARKS_PER_BIOME, LandmarkTrail, type LandmarkSpot } from './world/Landmarks'
-import { levelText, mineLevel, zoneOf } from './world/Levels'
+import { levelText, mineLevel, skyLevel, skyMetres, skyY, skyZoneOf, zoneOf } from './world/Levels'
 import { canUpgrade, colOf, floorY, newMineState, saveMine, toolCost, upgradeTool, type MineField, type MineState, type MineToolId } from './world/Mine'
-import { MINERAL_COLOR, MINERAL_TIER } from './world/Minerals'
+import { BIOME_MINERALS, MINERAL_COLOR, MINERAL_TIER } from './world/Minerals'
 import { MineVisit } from './world/MineVisit'
+import { canUpgradeSky, newSkyState, saveSky, skyCost, upgradeSky, type SkyField, type SkyFind, type SkyGood, type SkyState, type SkyToolId } from './world/Sky'
+import { SkyVisit, type SkyTouch } from './world/SkyVisit'
 import { WeatherSystem } from './world/WeatherSystem'
 
 /**
@@ -285,6 +287,9 @@ export class GameWorld {
   readonly mineVisit = new MineVisit(this.mine)
   /** Experiencia ganada picando que aún no llega a un punto. */
   private mineXp = 0
+  /** Los pilares del cielo de cada isla (puentes, hallazgos, materiales y mejoras) y la subida en curso. */
+  sky: SkyState = newSkyState()
+  readonly skyVisit = new SkyVisit(this.sky)
   /** Con la ventana oculta (1 Hz) los eventos del mundo no avanzan. */
   private hidden = false
   /** (L4·69) Cuenta reutilizada de la Ronda General. */
@@ -515,6 +520,14 @@ export class GameWorld {
       s.door = this.mineMouth
       s.away = pit.phase !== 'board' && pit.phase !== 'out'
       s.look = -1
+    }
+    const up = this.skyVisit
+    if (up.on) {
+      // Lo mismo con el helicóptero del helipuerto; arriba se mueven por su cuenta (`SkyCrew`).
+      s.kind = up.phase === 'out' ? 'explore' : 'drive'
+      s.door = this.skyPad + SKY.heli.door
+      s.away = up.phase !== 'board' && up.phase !== 'out'
+      s.look = 1
     }
     s.width = this.width
     s.warn = met && e.active && e.charge >= 0 && telegraphs(e)
@@ -948,6 +961,7 @@ export class GameWorld {
       else if (wasWalking && !this.expedition.walking && this.expedition.event.active) this.events.push({ type: 'station', kind: this.expedition.event.station, stage: 'start' })
     }
     this.stepMine(dt)
+    this.stepSky(dt)
     this.stepCrew(dt, scrolled)
 
     const ps = this.parkStep
@@ -974,7 +988,7 @@ export class GameWorld {
       this.events.push({ type: 'tour' })
     }
     this.handleSafari(this.safari.update(dt, (this.sinceActivity <= ENERGY.activityWindow ? 1.5 : 1) * (1 + this.uniques.bonus('safari') + this.boons.safari + this.boons.speed)))
-    this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition' && !this.mineVisit.below, this.width))
+    this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition' && !this.mineVisit.below && !this.skyVisit.above, this.width))
     this.earn(this.fundsBuf[0] ?? 0)
     // (L2·39) Concentración de Campo: la incubación avanza un 20 % más rápido.
     this.incubator.speedMult = this.incubatorSpeed()
@@ -1329,6 +1343,7 @@ export class GameWorld {
     if (!this.canPrestige) return false
     this.leaveRaid()
     this.mineVisit.stop()
+    this.skyVisit.stop()
     if (this.works.reto.active !== null) this.stopReto()
     const gained = this.patentsOnPrestige()
     this.prestige.count++
@@ -2540,6 +2555,7 @@ export class GameWorld {
       if (show && hp > 0) this.floats.spawn(`+${hp}`, this.specialistX(1), GROUND_Y - 70, '#86efac')
       if (show) this.floats.spawn(t('float.harborRest'), this.specialistX(0), GROUND_Y - 92, '#a7f3d0', true)
     } else if (kind === 'mine') this.mineVisit.enter(this.expedition.biome, this.expedition.island.seed, this.mineMouth, this.width, ref !== MINE_AUTO, ref)
+    else if (kind === 'sky') this.skyVisit.enter(this.expedition.biome, this.expedition.island.seed, this.skyPad, this.width, ref !== MINE_AUTO, ref)
   }
 
   // ---------------------------------------------------------------- la mina
@@ -2559,7 +2575,7 @@ export class GameWorld {
 
   /** ¿Se está viendo el subsuelo? */
   get mineShown(): boolean {
-    return this.mode === 'expedition' && !this.hidden && this.mineVisit.below
+    return this.mode === 'expedition' && !this.hidden && !this.resting && this.mineVisit.below
   }
 
   /** Un paso de la mina: la bajada en curso o, si no hay nadie abajo, si toca entrar al pasar por delante. */
@@ -2715,7 +2731,7 @@ export class GameWorld {
   /** ¿Se les puede mandar ahora a la mina? */
   get canMine(): boolean {
     const ex = this.expedition
-    return !this.resting && ex.canOrder && !this.mineVisit.on && !(ex.trip.on && ex.trip.kind === 'mine')
+    return !this.resting && ex.canOrder && !this.mineVisit.on && !this.skyVisit.on && !(ex.trip.on && ex.trip.kind === 'mine')
   }
 
   /** Manda al equipo a la mina de esta isla, esté donde esté; `gallery` = a qué galería bajan (−1 = donde lo dejaron). */
@@ -2788,6 +2804,277 @@ export class GameWorld {
     if (r === 'mark') this.floats.spawn(t('float.mineMark'), Math.round(colOf(tile) * MINE.tile - v.view.x), y - 16, '#fde68a')
     else if (r === 'full') this.floats.spawn(t('float.mineFull'), x, y - 16, '#fca5a5')
     this.payMine()
+  }
+
+  // ---------------------------------------------------------------- los pilares del cielo
+
+  /** Dónde está el centro del helipuerto en la ventana. */
+  get skyPad(): number {
+    const ex = this.expedition
+    return nearest(ex.island.padX, ex.pos) - ex.distance
+  }
+
+  /** El cielo de la isla en curso (null si aún no ha subido nadie). */
+  get skyField(): SkyField | null {
+    const ex = this.expedition
+    const i = this.sky.islands[ex.biome]
+    return i && i.seed === ex.island.seed ? this.skyVisit.fieldOf(ex.biome, ex.island.seed) : null
+  }
+
+  /** ¿Se está viendo el cielo (o la isla alejándose)? */
+  get skyShown(): boolean {
+    return this.mode === 'expedition' && !this.hidden && !this.resting && this.skyVisit.above
+  }
+
+  /** Un paso del cielo: la subida en curso o, si no hay nadie arriba, si toca despegar al pasar por el helipuerto. */
+  private stepSky(dt: number): void {
+    const v = this.skyVisit
+    const ex = this.expedition
+    const s = this.sky
+    if (s.wait > 0) s.wait -= dt
+    if (this.skyHoverLeft > 0) this.skyHoverLeft -= dt
+    const trip = ex.trip
+    if (!v.on) {
+      if (!s.auto || s.wait > 0 || !ex.canOrder || ex.ordered || trip.on || !ex.leg.on || ex.event.active || ex.exploring || this.mineVisit.on) return
+      const x = ex.island.padX - ISLAND.pad.stand
+      const way = nearest(x, ex.pos) - ex.pos
+      if (way > 0 && way < ISLAND.pad.notice) ex.visit('sky', x, MINE_AUTO)
+      return
+    }
+    if (ex.raid !== null || !trip.on || !trip.there || trip.kind !== 'sky' || v.field?.isle.seed !== ex.island.seed) {
+      v.stop()
+      return
+    }
+    ex.hold(1)
+    const seen = this.mode === 'expedition' && !this.hidden
+    if (seen && this.view.away && v.phase === 'ride' && !v.above) this.view.home(this.width)
+    const x = v.view.px
+    const y = v.sink
+    v.update(dt, seen ? this.cast : null, this.formation(), this.width)
+    if (seen && v.on) {
+      this.particles.scroll(v.view.px - x, y - v.sink)
+      this.floats.scroll(v.view.px - x, y - v.sink)
+    }
+    this.paySky()
+    if (v.on) return
+    s.wait = SKY.auto.every
+    ex.hold(0.5)
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Suma materiales del cielo; un buen telescopio encuentra más. Devuelve cuántos. */
+  private gainGoods(id: SkyGood, mult = 1): number {
+    const [lo, hi] = SKY.goods[id]
+    const n = Math.max(1, Math.floor((lo + Math.floor(this.rng() * (hi - lo + 1))) * mult * (1 + SKY.tools.scope * this.sky.tools.scope) + this.rng()))
+    this.sky.goods[id] += n
+    return n
+  }
+
+  /** Lo que ha pasado arriba: se paga, se anuncia y suena. */
+  private paySky(): void {
+    const v = this.skyVisit
+    const lv = this.expedition.level
+    const rate = lv * (1 + this.uniques.bonus('funds'))
+    const show = this.skyShown
+    for (const e of v.out) {
+      const at = 'x' in e ? Math.round(e.x - v.view.x) : 0
+      const y = 'y' in e ? Math.round(v.screenY(e.y)) : 0
+      switch (e.type) {
+        case 'heli':
+          // El despegue ya se oye venir: solo suenan el arranque y la toma.
+          if (e.stage !== 'off' && this.mode === 'expedition' && !this.hidden) this.events.push({ type: 'sky', what: e.stage })
+          break
+        case 'jump':
+          if (show) this.events.push({ type: 'sky', what: 'glide' })
+          break
+        case 'rope':
+          if (!show) break
+          this.particles.puff(at, y - 4, WOOD_DUST, 5, 4)
+          this.floats.spawn(t('float.skyRope'), at, y - 74, '#bae6fd', true)
+          this.events.push({ type: 'sky', what: 'rope' })
+          break
+        case 'plank':
+          if (!show) break
+          this.particles.puff(at, y - 2, WOOD_DUST, 3, 4)
+          this.events.push({ type: 'sky', what: 'plank' })
+          break
+        case 'work':
+          if (!show) break
+          this.particles.puff(at, y - 8, SKY_DUST[e.kind], 3, 5)
+          this.events.push({ type: 'sky', what: 'work' })
+          break
+        case 'bridge': {
+          const funds = Math.round(SKY.funds.bridge * (SKY.rise[v.tier] ?? 1) * rate)
+          this.earn(funds)
+          this.teamXp(Math.max(1, Math.round(SKY.xp.bridge * lv)))
+          this.events.push({ type: 'progressChanged' })
+          if (!show) break
+          this.particles.goldenAura(at, y - 4, 130, 18)
+          this.floats.spawn(t('float.skyBridge', { n: formatNumber(funds) }), at, y - 74, '#fde68a', true)
+          this.events.push({ type: 'sky', what: 'bridge' })
+          break
+        }
+        case 'pick': {
+          const id = e.good
+          const n = this.gainGoods(id, 0.5)
+          this.earn(Math.round(SKY.funds.pick * rate))
+          if (!show) break
+          this.floats.spawn(t('float.skyGood', { n, name: t(`skyGood.${id}`) }), at, y - 34, SKY_GOOD_COLOR[id], true)
+          this.particles.goldenAura(at, y - 10, 16, 8)
+          this.events.push({ type: 'sky', what: 'pick' })
+          break
+        }
+        case 'balloon': {
+          const funds = Math.round(SKY.funds.balloon * rate)
+          this.earn(funds)
+          if (!show) break
+          this.floats.spawn(t('float.skyBalloon', { n: formatNumber(funds) }), at, y - 20, '#fef3c7', true)
+          this.particles.goldenAura(at, y, 22, 12)
+          this.events.push({ type: 'sky', what: 'balloon' })
+          break
+        }
+        case 'find':
+          this.paySkyFind(e.kind, e.tier, e.species, at, y, show, rate)
+          break
+        case 'higher':
+          this.toasts.push(t('toast.skyHigher', { n: levelText(skyLevel(e.tier)) }), t('toast.skyHigherText', { zone: t(`sky.zone.${skyZoneOf(e.tier)}`), m: skyMetres(e.tier) }), '#bae6fd', 7)
+          this.events.push({ type: 'complete' })
+          break
+        case 'spent':
+          this.earn(Math.round(SKY.spent * rate))
+          this.toasts.push(t('toast.skySpent'), t('toast.skySpentText', { f: formatNumber(SKY.spent * rate) }), '#fbbf24', 8)
+          this.events.push({ type: 'complete' })
+          v.renew()
+          break
+      }
+    }
+    v.out.length = 0
+  }
+
+  /** Una cima explorada: cada hallazgo deja lo suyo. */
+  private paySkyFind(kind: SkyFind, tier: number, species: SpeciesId, at: number, y: number, show: boolean, rate: number): void {
+    const up = SKY.rise[tier] ?? 1
+    const funds = Math.round(SKY.funds[kind] * up * rate)
+    const scope = 1 + SKY.tools.scope * this.sky.tools.scope
+    this.earn(funds)
+    this.teamXp(Math.max(1, Math.round((kind === 'summit' ? SKY.xp.summit : SKY.xp.find) * up * this.expedition.level)))
+    let extra = ''
+    const dna = (id: SpeciesId, base: number): void => {
+      const n = Math.round(base * up * scope)
+      this.gainSamples(id, n)
+      extra = t('float.dna', { n })
+    }
+    const goods = (id: SkyGood, mult = 1): void => {
+      extra = t('float.skyGood', { n: this.gainGoods(id, mult), name: t(`skyGood.${id}`) })
+    }
+    switch (kind) {
+      case 'nest':
+        goods('fiber', 0.6)
+        dna(species, SKY.dna.nest)
+        break
+      case 'fossil':
+        dna(this.trackedSpecies(), SKY.dna.fossil)
+        this.rollInclusion(LAB.inclusionChance.fossil, at, show)
+        break
+      case 'grove':
+        goods('fiber')
+        goods('orchid')
+        break
+      case 'ruin':
+        goods('stone')
+        goods('fiber', 0.5)
+        break
+      case 'spring':
+        this.expedition.squad.heal(1, 'vet', true)
+        goods('orchid', 0.7)
+        dna(this.trackedSpecies(), SKY.dna.spring)
+        break
+      case 'geode': {
+        const list = BIOME_MINERALS[this.expedition.biome]
+        const id = list[Math.floor(this.rng() * list.length)]
+        goods('stone', 1.4)
+        if (!id) break
+        const [lo, hi] = SKY.gems
+        const n = Math.round((lo + Math.floor(this.rng() * (hi - lo + 1))) * (MINERAL_TIER[id] === 2 ? 0.5 : 1))
+        this.mine.minerals[id] += n
+        this.mine.found[id] += n
+        extra = t('float.mineral', { n, name: t(`mineral.${id}`) })
+        break
+      }
+      case 'beacon':
+        goods('stone', 0.7)
+        break
+      case 'summit':
+        dna(this.trackedSpecies(), SKY.dna.summit)
+        this.rollSkeleton(1, at, false)
+        break
+      case 'camp':
+        this.addResources(SKY.wood, 0, 0, at, false)
+        break
+    }
+    this.toasts.push(t(`sky.find.${kind}`), t(kind === 'nest' ? 'toast.skyNest' : 'toast.skyFind', { name: SPECIES[species].name, f: formatNumber(funds) }), SKY_COLOR[kind], kind === 'summit' ? 8 : 5)
+    this.events.push({ type: 'progressChanged' })
+    if (!show) return
+    this.particles.goldenAura(at, y - 20, kind === 'summit' ? 150 : 100, kind === 'summit' ? 26 : 16)
+    if (extra) this.floats.spawn(extra, at, y - 78, SKY_COLOR[kind], true)
+    this.events.push({ type: 'sky', what: 'find' })
+  }
+
+  /** ¿Se les puede mandar ahora al helipuerto? */
+  get canSky(): boolean {
+    const ex = this.expedition
+    return !this.resting && ex.canOrder && !this.mineVisit.on && !this.skyVisit.on && !(ex.trip.on && ex.trip.kind === 'sky')
+  }
+
+  /** Manda al equipo al helipuerto de esta isla, esté donde esté; `tier` = a qué altura suben (−1 = donde quede algo por ver). */
+  orderSky(tier = -1): boolean {
+    const ex = this.expedition
+    if (!this.canSky || !ex.visit('sky', ex.island.padX - ISLAND.pad.stand, tier)) return false
+    this.setMode('expedition')
+    this.view.home(this.width)
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  setSkyAuto(on: boolean): void {
+    this.sky.auto = on
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Mejora para el cielo: se paga con lo que se recoge arriba y con fondos. */
+  upgradeSkyTool(id: SkyToolId): BuyResult {
+    const cost = skyCost(this.sky, id)
+    if (!cost) return 'max'
+    if (this.funds < cost.funds) return 'funds'
+    if (!canUpgradeSky(this.sky, id, this.funds)) return 'materials'
+    this.funds -= cost.funds
+    upgradeSky(this.sky, id)
+    this.events.push({ type: 'levelUp' })
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  /** Lo que hay bajo el ratón en el cielo, y s que quedan de señalarlo. */
+  skyAt: { what: SkyTouch; i: number } | null = null
+  private skyHoverLeft = 0
+  get skyHover(): { what: SkyTouch; i: number } | null {
+    return this.skyHoverLeft > 0 && this.skyShown ? this.skyAt : null
+  }
+
+  private skyTarget(x: number, y: number): 'sky' | null {
+    const v = this.skyVisit
+    this.skyAt = v.touchAt(x + v.view.x, v.screenY(skyY(v.tier)) - y)
+    this.skyHoverLeft = this.skyAt ? 1.4 : 0
+    return this.skyAt ? 'sky' : null
+  }
+
+  private clickSky(x: number, y: number): void {
+    const q = this.skyAt
+    if (!q) return
+    const r = this.skyVisit.tap(q)
+    if (r === 'go') this.floats.spawn(t('float.skyGo', { name: t(`sky.find.${this.skyVisit.field?.peak(this.skyVisit.tier, q.i)?.kind ?? 'camp'}`) }), x, y - 24, '#fde68a', true)
+    else if (r === 'help') this.particles.puff(x, y, q.what === 'gap' ? WOOD_DUST : SKY_DUST[this.skyVisit.find], 3, 5)
+    this.paySky()
   }
 
   /** Clic en su distintivo: se estudia a fondo, una sola vez. */
@@ -5279,10 +5566,11 @@ export class GameWorld {
     return !this.resting && this.targetAt(x, y) !== null
   }
 
-  private targetAt(x: number, y: number): 'mine' | 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'fugitive' | 'drone' | 'tour' | 'place' | ClueSpot | TerrainSpot | LandmarkSpot | ParkWalker | null {
+  private targetAt(x: number, y: number): 'mine' | 'sky' | 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'fugitive' | 'drone' | 'tour' | 'place' | ClueSpot | TerrainSpot | LandmarkSpot | ParkWalker | null {
     const h = this.hit
     if (this.mode === 'expedition') {
       if (this.mineVisit.below) return this.mineTarget(x, y)
+      if (this.skyVisit.above) return this.skyTarget(x, y)
       if (this.view.away) {
         // La vista está en otro tramo: lo que cae lejos del equipo no se alcanza con la mano, se manda al equipo.
         x += this.view.px
@@ -5451,6 +5739,11 @@ export class GameWorld {
       p.x = at - ring + i.mineX - ISLAND.mine.stand
       return p
     }
+    if (Math.abs(ring - i.padX) <= ISLAND.pad.w / 2) {
+      p.kind = 'sky'
+      p.x = at - ring + i.padX - ISLAND.pad.stand
+      return p
+    }
     for (let k = 0; k < i.marks.length; k++) {
       const m = i.marks[k]
       if (!m || ring < m.x || ring > m.x + m.w) continue
@@ -5468,6 +5761,7 @@ export class GameWorld {
     if (p.kind === 'lair') return t(DEST_NAME[i.lairKind(p.ref)])
     if (p.kind === 'harbor') return t(harborKey(i.biome))
     if (p.kind === 'mine') return t(mineKey(i.biome))
+    if (p.kind === 'sky') return t(padKey(i.biome))
     if (p.kind === 'mark') return t(`landmark.${i.marks[p.ref]?.kind ?? 'log'}`)
     return ''
   }
@@ -5475,13 +5769,14 @@ export class GameWorld {
   /** ¿Se puede arrastrar el paisaje desde (x, y)? Solo mientras se mira lejos del equipo y sobre algo que no sea suyo. */
   canPan(x: number, y: number): boolean {
     if (this.mode !== 'expedition' || this.resting) return false
-    if (this.mineVisit.below) return true
+    if (this.mineVisit.below || this.skyVisit.above) return true
     return this.view.away && this.targetAt(x, y) === 'place'
   }
 
   /** Arrastra `dx` px lo que se está viendo: la isla o la galería. */
   pan(dx: number): void {
     if (this.mineShown) this.mineVisit.view.drag(dx)
+    else if (this.skyShown) this.skyVisit.view.drag(dx)
     else this.view.drag(dx, this.expedition.distance)
   }
 
@@ -5513,6 +5808,10 @@ export class GameWorld {
   cancelOrder(): void {
     if (this.mineVisit.on) {
       this.mineVisit.leave()
+      return
+    }
+    if (this.skyVisit.on) {
+      this.skyVisit.leave()
       return
     }
     if (this.expedition.cancelVisit()) this.events.push({ type: 'progressChanged' })
@@ -5569,6 +5868,10 @@ export class GameWorld {
     }
     if (target === 'mine') {
       this.clickMine(x, y)
+      return true
+    }
+    if (target === 'sky') {
+      this.clickSky(x, y)
       return true
     }
     if (target === 'place') {
@@ -5672,6 +5975,7 @@ export class GameWorld {
       works: this.works,
       containment: this.emergency.state,
       mine: saveMine(this.mine),
+      sky: saveSky(this.sky),
       session: { ...this.session, funds: Math.floor(this.session.funds) },
     }
   }
@@ -5721,6 +6025,8 @@ export class GameWorld {
     this.works = g.works
     this.mine = g.mine
     this.mineVisit.load(g.mine)
+    this.sky = g.sky
+    this.skyVisit.load(g.sky)
     this.endgame.archive.grants = grantMask(g.works.grants)
     this.reto = g.works.reto.active === null ? null : decodeReto(g.works.reto.active)
     this.budgetSeen = -1
@@ -5769,6 +6075,15 @@ const NO_SPECIES: readonly SpeciesId[] = []
 const MINE_AUTO = -2
 /** Esquirlas al picar: tierra, piedra y roca dura; ámbar y hueso; serrín y chispas. */
 const ROCK_CHIPS: readonly (readonly string[])[] = [['#b98a5a', '#8f6440', '#d8b082'], ['#a9a3ad', '#837b8b', '#cfc8d2'], ['#7f8aa6', '#5f6884', '#b4bed6']]
+/** Lo que salta al trabajar en cada hallazgo del cielo, y el color con el que se anuncia. */
+const SKY_DUST: Readonly<Record<SkyFind, readonly string[]>> = {
+  nest: ['#e7d8b1', '#c2a878'], fossil: ['#e7e0cf', '#c9bfa6'], grove: ['#a3e635', '#f0abfc'], ruin: ['#d6d3d1', '#a8a29e'], spring: ['#bae6fd', '#f0f9ff'],
+  geode: ['#c4b5fd', '#67e8f9'], beacon: ['#fdba74', '#fef3c7'], summit: ['#fde68a', '#fffbeb'], camp: ['#d8a86a', '#fde68a'],
+}
+export const SKY_COLOR: Readonly<Record<SkyFind, string>> = {
+  nest: '#fde68a', fossil: '#e7e0cf', grove: '#bef264', ruin: '#d6d3d1', spring: '#7dd3fc', geode: '#c4b5fd', beacon: '#fdba74', summit: '#fbbf24', camp: '#fcd34d',
+}
+export const SKY_GOOD_COLOR: Readonly<Record<SkyGood, string>> = { fiber: '#bef264', orchid: '#f0abfc', stone: '#a5b4fc' }
 const AMBER_CHIPS: readonly string[] = ['#f59e0b', '#fde68a', '#fffbeb']
 const BONE_CHIPS: readonly string[] = ['#e7e0cf', '#c9bfa6', '#b98a5a']
 const WOOD_DUST: readonly string[] = ['#d8a86a', '#a8713e']

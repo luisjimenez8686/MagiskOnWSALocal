@@ -12,8 +12,10 @@ Nombre provisional: nunca usar la marca «Jurassic».
 - **La historia solo avanza con la computadora en uso.** Sin teclado ni ratón durante unos minutos, o con la sesión
   bloqueada, el equipo se va a su campamento (`src/render/base/`, sin edificios, tampoco en el horizonte: se acampa) y todo queda en pausa.
   Con el juego cerrado no se gana nada. Solo los huevos siguen incubándose, a la mitad de ritmo.
-- **El mundo sale de una semilla.** Cada isla (`game/world/Island.ts`) y la mina de su subsuelo (`game/world/Mine.ts`) se generan
-  siempre igual para la misma semilla; en la partida solo se guarda lo que se ha hecho en ellas.
+- **El mundo sale de una semilla, en todos sus niveles.** Cada isla (`game/world/Island.ts`, nivel 0), la mina de su subsuelo
+  (`game/world/Mine.ts`, −1 a −10) y los pilares de su cielo (`game/world/Sky.ts`, +1 a +5) se generan siempre igual para la misma
+  semilla; en la partida solo se guarda lo que se ha hecho en ellos. `npm run test:sim` lo comprueba nivel por nivel, y que los
+  mundos ya empezados no cambien.
 - **No modificar nada dentro de `../taskbar-hero/`.**
 - Antes de tocar el juego, leer el Documento Maestro en Google Drive (§2: reglas técnicas obligatorias).
 - `src/game/` lógica pura (sin DOM ni Electron). `src/render/` solo lee y no asigna por frame.

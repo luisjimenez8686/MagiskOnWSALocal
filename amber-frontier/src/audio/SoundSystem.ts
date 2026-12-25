@@ -8,9 +8,10 @@ const MIN_GAP_MS: Readonly<Partial<Record<SoundName, number>>> = {
   coin: 140, click: 40, pickup: 90, notify: 400, warn: 1500,
   pick: 2600, sonar: 2200, shutter: 900, stabilize: 1500, alarm: 4000, dart: 650, shock: 1200,
   dig: 480, crumble: 700, gem: 260, torch: 900, timber: 1500, cart: 2500, lift: 2500, clank: 1500, discovery: 2500,
+  spool: 6000, settle: 4000, glide: 2500, rope: 1200, bridge: 2500, chip: 2200,
 }
 /** Los que hace el trabajo por sí solo: en modo oficina llegan amortiguados y mucho más espaciados. */
-const WORK_SOUNDS: ReadonlySet<SoundName> = new Set<SoundName>(['pick', 'sonar', 'shutter', 'stabilize', 'alarm', 'dart', 'shock', 'dig', 'crumble', 'torch', 'timber', 'cart', 'lift', 'clank'])
+const WORK_SOUNDS: ReadonlySet<SoundName> = new Set<SoundName>(['pick', 'sonar', 'shutter', 'stabilize', 'alarm', 'dart', 'shock', 'dig', 'crumble', 'torch', 'timber', 'cart', 'lift', 'clank', 'spool', 'settle', 'glide', 'rope', 'chip'])
 const OFFICE_GAP = 4
 /** Entre dos voces de dinosaurio (ms); en modo oficina, muy de vez en cuando. */
 const VOICE_GAP_MS = 3500

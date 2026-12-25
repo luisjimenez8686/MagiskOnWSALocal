@@ -16,6 +16,7 @@ import { iconImg } from '../../render/IconArt'
 import { destBlock } from '../destBlock'
 import { forecastBlock } from '../forecastBlock'
 import { renderMinePane } from '../minePane'
+import { renderSkyPane } from '../skyPane'
 import { nextBlock } from '../nextBlock'
 import { worldBlock } from '../worldBlock'
 import { BIOME_ICON } from '../biomeIcons'
@@ -31,7 +32,7 @@ const WEATHER_ICON: Readonly<Record<string, IconId>> = { clear: 'sun', rain: 'ra
 
 /** Mapa: Expedición (la isla en curso), Mina, Archipiélago (mapa, campamentos y sectores), Desafíos y Crónica. */
 export const renderMapTab: TabRender = (outer, ctx) =>
-  subviews(outer, ctx, 'map', (v) => t(`ui.map.view.${v}`), { expedition: renderExpeditionPane, mine: renderMinePane, atlas: renderAtlasPane, challenges: renderChallengesPane, chronicle: renderChroniclePane })
+  subviews(outer, ctx, 'map', (v) => t(`ui.map.view.${v}`), { expedition: renderExpeditionPane, mine: renderMinePane, sky: renderSkyPane, atlas: renderAtlasPane, challenges: renderChallengesPane, chronicle: renderChroniclePane })
 
 /** (L4·10) El registro se recuerda abierto o cerrado. */
 let reportOpen = false

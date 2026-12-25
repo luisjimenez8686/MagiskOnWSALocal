@@ -2,6 +2,7 @@ import { CREW_STAGE as CS, MINE } from '../config'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 import { mulberry } from './AtlasSystem'
 import { CrewMember, type CrewMove } from './CrewStage'
+import { act, byDepth, stride } from './Hands'
 import { colOf, floorRow, mineIndex, rowOf, topRow, type MineField } from './Mine'
 
 /**
@@ -108,11 +109,11 @@ export class MineCrew {
     m.z = z
     m.speed = m.spin = 0
     m.face = h.m.slot % 2 === 0 ? 1 : -1
-    this.act(m, 'idle')
+    act(m, 'idle')
     m.clock = this.rng() * 4
     h.task = 'ride'
     h.arrived = true
-    this.sort()
+    byDepth(this.depth)
   }
 
   /** Sale de la jaula arriba: deja de verse aquí. */
@@ -173,7 +174,7 @@ export class MineCrew {
       if (h.task === 'ride') continue
       if (h.glad > 0) {
         h.glad -= dt
-        this.act(m, h.glad > 0 ? 'cheer' : 'idle')
+        act(m, h.glad > 0 ? 'cheer' : 'idle')
         continue
       }
       if (s.gathering && h.task !== 'board') this.toCage(h)
@@ -183,9 +184,9 @@ export class MineCrew {
       }
       if (h.task === 'none') this.next(h, s, f)
       if (h.task === 'cart') this.cart(h, s, dt)
-      else if (this.go(h, dt)) this.work(h, s, f, dt)
+      else if (stride(h, dt)) this.work(h, s, f, dt)
     }
-    this.sort()
+    byDepth(this.depth)
   }
 
   // ---------------------------------------------------------------- qué hacer
@@ -382,7 +383,7 @@ export class MineCrew {
       case 'board':
         h.task = 'ride'
         m.speed = 0
-        this.act(m, 'idle')
+        act(m, 'idle')
         return
       case 'dig': {
         if (f.isle.dug[h.tile] === 1 || h.tile < 0) {
@@ -390,7 +391,7 @@ export class MineCrew {
           if (h.left <= 0 || !this.aim(h, s, f)) this.tire(h)
           return
         }
-        this.act(m, h.move)
+        act(m, h.move)
         const { secs, hit } = MINE.swing
         const was = Math.floor((m.clock - dt) / secs - hit)
         if (Math.floor(m.clock / secs - hit) > was) {
@@ -400,7 +401,7 @@ export class MineCrew {
         return
       }
       case 'shovel': {
-        this.act(m, 'shovel')
+        act(m, 'shovel')
         const secs = 3.6
         if (Math.floor(m.clock / secs - 0.6) > Math.floor((m.clock - dt) / secs - 0.6) && s.rubble > 0 && s.cart.load < MINE.cart.room) {
           s.rubble--
@@ -412,14 +413,14 @@ export class MineCrew {
       }
       case 'torch': case 'frame':
         m.span = 2.2
-        this.act(m, h.move)
+        act(m, h.move)
         if (h.left > 0) return
         s.build(h.task, h.tile)
         h.task = 'none'
         h.lag = 0.3
         return
       default:
-        this.act(m, h.move)
+        act(m, h.move)
         if (h.move === 'detect') this.roam(h, s, f, dt)
         if (h.left > 0) return
         h.task = 'none'
@@ -460,7 +461,7 @@ export class MineCrew {
     const dir = goal >= cart.x ? 1 : -1
     if (h.stage === 'dump') {
       m.span = 3
-      this.act(m, 'stow')
+      act(m, 'stow')
       if (m.clock < 1.6) return
       if (cart.load > 0) s.unload()
       if (m.clock < 3) return
@@ -472,7 +473,7 @@ export class MineCrew {
       if (h.stage === 'out') {
         h.stage = 'dump'
         m.clock = 0
-        this.act(m, 'idle')
+        act(m, 'idle')
         return
       }
       h.task = 'none'
@@ -484,7 +485,7 @@ export class MineCrew {
       h.toX = hold
       h.toZ = 1
       h.look = dir
-      if (!this.go(h, dt)) return
+      if (!stride(h, dt)) return
       m.speed = 0
     }
     // Arranca despacio y frena al llegar.
@@ -495,7 +496,7 @@ export class MineCrew {
     cart.rolled += step
     m.x = cart.x - dir * (MINE.cart.reach + 12)
     m.walked += Math.abs(step)
-    this.act(m, 'push')
+    act(m, 'push')
   }
 
   // ---------------------------------------------------------------- moverse
@@ -508,69 +509,11 @@ export class MineCrew {
     h.arrived = Math.abs(h.toX - h.m.x) < 3
   }
 
-  /** Un paso hacia su sitio. Devuelve true cuando está en él y mirando a donde toca. */
-  private go(h: Hand, dt: number): boolean {
-    const m = h.m
-    const dx = h.toX - m.x
-    const far = Math.abs(dx)
-    // Se cruzan por carriles distintos: hacia el este por detrás, hacia el oeste por delante.
-    const lane = far > 46 ? (dx > 0 ? CS.back + 1 : CS.front + 1) : h.toZ
-    m.z += Math.max(-CS.depthSpeed * dt, Math.min(CS.depthSpeed * dt, lane - m.z))
-    if (h.arrived || far < 1.5) {
-      h.arrived = true
-      m.speed = 0
-      if (m.face !== h.look) this.turn(m, h.look)
-      if (m.spin > 0) {
-        this.act(m, 'idle')
-        return false
-      }
-      return true
-    }
-    const dir = dx > 0 ? 1 : -1
-    if (m.face !== dir && far > 11) this.turn(m, dir)
-    if (m.spin > 0) {
-      m.speed = 0
-      this.act(m, 'idle')
-      return false
-    }
-    const top = far > 520 ? CS.hike : far > 170 ? CS.stride : CS.walk
-    const v = Math.min(top, Math.abs(m.speed) + CS.accel * dt, Math.sqrt(2 * CS.brake * far) + 3)
-    m.speed = dir * v
-    const step = Math.min(far, v * dt)
-    m.x += dir * step
-    m.walked += step * (dir === m.face ? 1 : -1)
-    this.act(m, v > CS.hikeOn ? 'hike' : 'walk')
-    return false
-  }
-
-  private turn(m: CrewMember, dir: 1 | -1): void {
-    if (m.face === dir) return
-    m.face = dir
-    m.spin = CS.turn - m.spin
-  }
-
-  private act(m: CrewMember, move: CrewMove): void {
-    if (m.move === move) return
-    m.move = move
-    m.clock = 0
-  }
-
   private face(s: MineSite, f: MineField): number {
     return s.side === 1 ? (f.east[s.gallery] ?? 0) * T + T / 2 : (f.west[s.gallery] ?? 0) * T - T / 2
   }
 
   private range(r: readonly [number, number]): number {
     return r[0] + this.rng() * (r[1] - r[0])
-  }
-
-  private sort(): void {
-    const d = this.depth
-    for (let i = 1; i < d.length; i++) {
-      const a = d[i]
-      if (!a) continue
-      let j = i - 1
-      for (; j >= 0 && (d[j]?.z ?? 0) > a.z; j--) d[j + 1] = d[j] as CrewMember
-      d[j + 1] = a
-    }
   }
 }

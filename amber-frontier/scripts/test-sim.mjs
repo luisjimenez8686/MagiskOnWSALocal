@@ -70,7 +70,7 @@ const MODULES = [
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/OfflineSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse', 'src/game/world/Journey', 'src/game/world/Landmarks',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
-  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/IslandView', 'src/game/world/Levels', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit',
+  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/IslandView', 'src/game/world/Levels', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit', 'src/game/world/Sky', 'src/game/world/SkyVisit',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
@@ -3094,6 +3094,298 @@ if (section('La mina: terreno por semilla, excavación, visita, herramientas y g
   }
 }
 
+// ---------------------------------------------------------------- la semilla, nivel por nivel
+if (section('La semilla manda en todos los niveles, del −10 al +5')) {
+  const { Island, MineField, SkyField, newMineIsle, newSkyIsle, MINE, SKY, PLAYABLE_BIOMES, colOf, rowOf, topRow, floorRow, mineIndex, galleryOf, levelText, mineLevel, skyLevel, MINE_COLS } = m
+  // Todo lo que hay en un nivel de una isla de un mundo.
+  const print = (biome, world, level) => {
+    const isle = new Island(biome, world)
+    if (level === 0) return JSON.stringify([isle.marks, isle.terrain, isle.herds, isle.mineX, isle.padX, [0, 1, 2, 3, 4, 5].map((n) => [isle.lairKind(n), isle.lairAt(n), [1, 2, 3, 4, 5].map((s) => isle.siteAt(n, s))])])
+    if (level > 0) return JSON.stringify(new SkyField(biome, newSkyIsle(isle.seed)).row(level - 1).peaks)
+    const g = -level - 1
+    const f = mines.get(`${biome} ${world}`) ?? new MineField(biome, newMineIsle(isle.seed))
+    mines.set(`${biome} ${world}`, f)
+    const out = []
+    for (let r = g === 0 ? 0 : floorRow(g - 1); r < floorRow(g); r++) for (let c = -MINE.half; c <= MINE.half; c++) { const i = mineIndex(c, r); out.push(f.rock[i], f.what[i], f.room[i] > 0 ? 1 : 0) }
+    return `${out.join('')}|${JSON.stringify([f.bones.filter((q) => q.gallery === g), f.caves.filter((q) => q.gallery === g)])}`
+  }
+  const mines = new Map()
+  const levels = [...Array.from({ length: MINE.galleries }, (_, g) => mineLevel(g)).reverse(), 0, ...Array.from({ length: SKY.levels }, (_, q) => skyLevel(q))]
+  check('dieciséis niveles seguidos, del −10 al +5', levels.map(levelText).join() === '−10,−9,−8,−7,−6,−5,−4,−3,−2,−1,0,+1,+2,+3,+4,+5')
+  const worlds = [...Array.from({ length: 22 }, (_, k) => k * 7919 + 3), 2024, 2025]
+  let hash = 2166136261
+  for (const level of levels) {
+    let same = true
+    let unlike = ''
+    const all = new Set()
+    for (const b of PLAYABLE_BIOMES) {
+      const seen = new Set()
+      for (const s of worlds) {
+        const p = print(b, s, level)
+        if (s === worlds[1]) { const keep = mines.get(`${b} ${s}`); mines.delete(`${b} ${s}`); if (print(b, s, level) !== p) same = false; if (keep) mines.set(`${b} ${s}`, keep) }
+        if (seen.has(p)) unlike ||= `${b} ${s}`
+        seen.add(p)
+        all.add(p)
+        if (s === 2024) for (let i = 0; i < p.length; i++) hash = Math.imul(hash ^ p.charCodeAt(i), 16777619) >>> 0
+      }
+    }
+    check(`nivel ${levelText(level)}: misma semilla, lo mismo; otra semilla, otro contenido`, same && unlike === '' && all.size === worlds.length * PLAYABLE_BIOMES.length, `${unlike} ${all.size} distintos de ${worlds.length * PLAYABLE_BIOMES.length}`)
+  }
+  // Las partidas empezadas no pueden cambiar de terreno con una actualización.
+  check('el mundo 2024 es el de siempre en sus dieciséis niveles', hash === 535755765, `${hash}`)
+  check('en una misma isla no hay dos niveles iguales', PLAYABLE_BIOMES.every((b) => new Set(levels.map((l) => print(b, 2024, l))).size === levels.length))
+  // Desde la partida: escribir una semilla cambia la isla, la mina y el cielo a la vez; y volver a escribir la de antes los devuelve.
+  {
+    const w = newWorld(77)
+    w.skipOnboarding()
+    w.setMode('expedition')
+    const at = (seed) => {
+      w.expedition.setSeed(seed)
+      const e = w.expedition
+      return [JSON.stringify([e.island.marks, e.island.mineX, e.island.padX]), JSON.stringify([...w.mineVisit.fieldOf(e.biome, e.island.seed).what]), JSON.stringify(w.skyVisit.fieldOf(e.biome, e.island.seed).rows)]
+    }
+    const a = at(31), b = at(32), c = at(31)
+    check('cambiar la semilla cambia el suelo, la mina y el cielo; repetirla los repite', a.every((v, i) => v !== b[i] && v === c[i]) && a[0].includes(String(w.expedition.island.padX)))
+  }
+}
+
+// ---------------------------------------------------------------- el cielo
+if (section('El cielo: pilares por semilla, helicóptero, puentes, hallazgos, mejoras y guardado')) {
+  const { SKY, SKY_FINDS, SKY_TOOLS, SKY_GOODS, SkyField, SkyVisit, newSkyIsle, newSkyState, parseSky, saveSky, skyCost, skyY, skyMetres, skyZoneOf, dipAt, flyersOf, ISLAND, Island, PLAYABLE_BIOMES, SPECIES, FIELD_PROPS, PX_PER_METRE, SPECIALIST_IDS, DESTINATION, TERRAIN } = m
+  // El terreno.
+  let bad = ''
+  const at = Object.fromEntries(SKY_FINDS.map((k) => [k, [0, 0, 0, 0, 0]]))
+  for (const b of PLAYABLE_BIOMES) for (let seed = 0; seed < 100; seed++) {
+    const f = new SkyField(b, newSkyIsle(new Island(b, seed * 7919 + 3).seed))
+    const fail = (why) => { bad ||= `${b} ${seed}: ${why}` }
+    if (f.rows.length !== SKY.levels) fail('alturas')
+    f.rows.forEach((r, tier) => {
+      const n = r.peaks.length
+      if (n < SKY.side[0] * 2 + 1 || n > SKY.side[1] * 2 + 1) fail(`${n} cimas`)
+      const kinds = r.peaks.map((p) => p.kind)
+      kinds.forEach((k) => at[k][tier]++)
+      if (kinds.filter((k) => k === 'camp').length !== 1 || kinds[r.home] !== 'camp') fail('campamento')
+      const end = tier === SKY.levels - 1 ? 'summit' : 'beacon'
+      if (kinds.filter((k) => k === 'beacon' || k === 'summit').join() !== end || (kinds[0] !== end && kinds[n - 1] !== end)) fail('la baliza no está en una punta')
+      if (kinds.some((k, i) => k === kinds[i + 1])) fail('dos hallazgos iguales seguidos')
+      if (kinds.includes('geode') && tier === 0) fail('geoda en el primer nivel')
+      r.peaks.forEach((p, i) => {
+        if (i < n - 1) { const [a, z] = f.gap(tier, i); if (z - a < SKY.gap[0] - 2 || z - a > SKY.gap[1] + 2) fail(`vacío de ${z - a}`) }
+        if (Math.abs(p.site - p.x) > p.w / 2 - 90) fail('hallazgo en el borde')
+        if (p.kind === 'nest' && SPECIES[p.species].diet !== 'flyer') fail('nido de quien no vuela')
+        if (p.picks.some((x) => Math.abs(x - p.x) > p.w / 2 - 30 || Math.abs(x - p.site) < 90)) fail('algo que recoger fuera de sitio')
+        if (f.peakAt(tier, p.x) !== i) fail('peakAt')
+      })
+      const h = r.peaks[r.home]
+      if (Math.abs(r.pad - h.x) + FIELD_PROPS.heli.w / 2 > h.w / 2 - 40) fail('el helicóptero no cabe en su cima')
+      if (Math.abs(r.pad - h.site) < FIELD_PROPS.heli.w / 2 + 40) fail('el campamento, bajo el helicóptero')
+    })
+  }
+  check('6.000 alturas: cimas, vacíos, campamento y hallazgos en su sitio', bad === '', bad)
+  check('todos los hallazgos salen, y cada altura tiene los suyos', SKY_FINDS.every((k) => at[k].some((v) => v > 0)) && at.nest[3] === Math.max(...at.nest) && at.geode[4] === Math.max(...at.geode) && at.geode[0] === 0 && at.summit.slice(0, 4).every((v) => v === 0))
+  check('en los nidos hay voladores de la isla, si los tiene', PLAYABLE_BIOMES.every((b) => flyersOf(b).length > 0 && flyersOf(b).every((id) => SPECIES[id].diet === 'flyer')))
+  check('cinco paisajes, a 30, 50, 70, 90 y 110 m', [0, 1, 2, 3, 4].map(skyMetres).join() === '30,50,70,90,110' && [0, 1, 2, 3, 4].map(skyZoneOf).join() === 'jungle,spires,clouds,nests,floating')
+  // El helipuerto.
+  {
+    let tight = 0, under = ''
+    for (const b of PLAYABLE_BIOMES) for (let seed = 0; seed < 100; seed++) {
+      const i = new Island(b, seed * 7919 + 3)
+      const half = ISLAND.pad.w / 2
+      const air = (a, z) => Math.max(a - (i.padX + half), i.padX - half - z)
+      const solid = [[i.harborX, i.harborX + ISLAND.harbor.w], [i.mineX - ISLAND.mine.w / 2, i.mineX + ISLAND.mine.w / 2], ...Array.from({ length: 6 }, (_, n) => [i.lairAt(n), i.lairAt(n) + DESTINATION.span[i.lairKind(n)]])]
+      if (solid.some(([a, z]) => air(a, z) < 0)) under ||= `${b} ${seed}`
+      if (i.marks.some((q) => air(q.x, q.x + q.w) < 0)) tight++
+    }
+    check('1.200 islas: el helipuerto nunca pisa la mina, el embarcadero ni una guarida', under === '', under)
+    check('y casi nunca un paraje', tight <= 6, `${tight}`)
+    check('el helicóptero cabe en su plataforma y la gente, en el helicóptero', FIELD_PROPS.heli.w < ISLAND.pad.w && FIELD_PROPS.heli.heightM > 1.75 * 1.2 && Math.abs(FIELD_PROPS.heli.w / PX_PER_METRE - FIELD_PROPS.heli.lengthM) < 0.3)
+  }
+  // Puentes y hallazgos.
+  {
+    const f = new SkyField('fern_valley', newSkyIsle(8))
+    check('un puente se tiende poco a poco y avisa una sola vez', !f.span(0, 0, 60) && f.bridge(0, 0) === 60 && f.span(0, 0, 60) && f.bridge(0, 0) === 100 && !f.span(0, 0, 5))
+    check('los puentes cuelgan en el medio y no en los bordes', dipAt(0, 300, 100, 1, 0) === 0 && dipAt(1, 300, 100, 1, 0) === 0 && dipAt(0.5, 300, 100, 1, 0) > 4 && dipAt(0.5, 300, 30, 1, 0) > 4 && dipAt(0.5, SKY.gap[1], 40, 1, 0) < 22)
+    for (let q = 0; q < SKY.levels; q++) f.row(q).peaks.forEach((_, i) => f.study(q, i, 100))
+    check('sin abrir todas las alturas no se da por completado', f.finished(0) && !f.spent && [1, 2, 3, 4].every((q) => f.rise() === q) && f.rise() === -1 && f.spent)
+    const again = new SkyField('fern_valley', { ...f.isle, cycle: 1, sites: [] })
+    check('completado, quedan los mismos pilares con otros hallazgos', again.rows.every((r, q) => r.peaks.every((p, i) => p.x === f.rows[q].peaks[i].x && p.w === f.rows[q].peaks[i].w)) && JSON.stringify(again.rows) !== JSON.stringify(f.rows) && again.progress(0) === 0)
+  }
+  // Guardado.
+  {
+    const s = newSkyState()
+    s.islands.ash_peaks = newSkyIsle(4000000000)
+    const f = new SkyField('ash_peaks', s.islands.ash_peaks)
+    f.rise()
+    f.span(0, 1, 100)
+    f.study(1, 0, 99.9)
+    Object.assign(s.goods, { fiber: 9, stone: 2 })
+    Object.assign(s.tools, { rope: 3 })
+    s.peaks = 4
+    s.auto = false
+    const text = JSON.stringify(saveSky(s))
+    const back = parseSky(JSON.parse(text))
+    check('puentes, hallazgos, materiales y mejoras se guardan', JSON.stringify(saveSky(back)) === text && back.islands.ash_peaks.high === 2 && back.islands.ash_peaks.bridges[0][1] === 100 && back.islands.ash_peaks.sites[1][0] === 99 && back.auto === false && back.tools.rope === 3)
+    check('una isla ocupa menos de 400 bytes', JSON.stringify(saveSky(s).islands).length < 400, `${JSON.stringify(saveSky(s).islands).length}`)
+    const odd = [null, 7, 'cielo', [], { goods: 4, tools: null, islands: { fern_valley: { seed: 'x' }, atlantis: { seed: 1 } } }, { wait: -9, goods: { fiber: -4, stone: 1e99 }, tools: { wing: 99, rope: NaN }, count: 'a', islands: { fern_valley: { seed: 1e20, cycle: -4, high: 90, bridges: [[900, 'a', null, -3]], sites: 'no' } } }].map((raw) => parseSky(raw))
+    check('un cielo dañado se corrige y nunca rompe la partida', odd.every((q) => broken(saveSky(q)).length === 0 && SKY_TOOLS.every((id) => q.tools[id] >= 0 && q.tools[id] <= SKY.tools.max) && SKY_GOODS.every((id) => q.goods[id] >= 0)) && odd[5].islands.fern_valley.high === SKY.levels && new SkyField('fern_valley', odd[5].islands.fern_valley).bridge(0, 0) === 100 && new SkyField('fern_valley', odd[5].islands.fern_valley).bridge(0, 1) === 0 && odd[4].islands.fern_valley === undefined)
+    const old = JSON.parse(saveText(newWorld(5)))
+    delete old.sky
+    check('una partida de antes del cielo se abre con el cielo por estrenar', Object.keys(parseSaveText(JSON.stringify(old)).sky.islands).length === 0)
+  }
+  // Mejoras.
+  {
+    const w = newWorld(4)
+    w.funds = 1e9
+    check('sin materiales no hay mejora', w.upgradeSkyTool('wing') === 'materials')
+    for (const g of SKY_GOODS) w.sky.goods[g] = 1000
+    const cost = skyCost(w.sky, 'wing')
+    check('la mejora cobra lo que se trae de arriba y fondos', w.upgradeSkyTool('wing') === 'ok' && SKY_GOODS.every((g, i) => w.sky.goods[g] === 1000 - cost.goods[i]) && w.funds === 1e9 - cost.funds && w.sky.tools.wing === 1)
+    for (let k = 0; k < 4; k++) w.upgradeSkyTool('wing')
+    check('cinco niveles y ni uno más', w.sky.tools.wing === SKY.tools.max && w.upgradeSkyTool('wing') === 'max' && skyCost(w.sky, 'wing') === null)
+    w.funds = 0
+    check('sin fondos, tampoco', w.upgradeSkyTool('rope') === 'funds' && w.sky.tools.rope === 0)
+  }
+  // Una subida de verdad.
+  const up = (seed, biome = 'fern_valley') => {
+    const w = newWorld(700 + seed)
+    w.skipOnboarding()
+    w.resize(1280)
+    w.setMode('expedition')
+    Object.assign(w.expedition.state, { seed, biome })
+    w.expedition.arrive()
+    return w
+  }
+  const run = (w, seconds, stop = () => false, each = () => undefined) => {
+    for (let i = 0; i < seconds * 30; i++) {
+      w.now = (w.now ?? NOW) + 1000 / 30
+      w.presence.seen?.()
+      w.update(1 / 30, w.now)
+      if (i % 10 === 0) w.events.drain()
+      each(w)
+      if (stop(w)) return true
+    }
+    return false
+  }
+  for (const biome of ['fern_valley', 'coral_lagoon', 'geothermal_rift']) {
+    const w = up(9, biome)
+    const v = w.skyVisit
+    check(`${biome}: se manda al equipo al helipuerto`, run(w, 200, () => w.orderSky()) && w.expedition.trip.kind === 'sky' && !w.orderSky())
+    check(`${biome}: llega y embarca`, run(w, 260, () => v.on) && v.phase === 'board' && v.level === 0)
+    let jumpX = 0, jumpY = 0, x = v.view.px, y = v.view.py, fall = '', aboard = 0
+    const watch = () => {
+      jumpX = Math.max(jumpX, Math.abs(v.view.px - x))
+      jumpY = Math.max(jumpY, Math.abs(v.view.py - y))
+      x = v.view.px
+      y = v.view.py
+      if (v.phase === 'ride') aboard = Math.max(aboard, v.crew.members.filter((c) => !c.aboard).length)
+      if (v.phase !== 'work' && v.phase !== 'gather') return
+      // Nadie anda por el aire: o está en una cima, o en la parte ya armada de un puente, o vuela con el ala.
+      for (const c of v.crew.members) {
+        if (c.aboard || c === v.crew.flyer || v.field.peakAt(v.tier, c.x) >= 0) continue
+        const g = v.row.peaks.findIndex((p) => p.x > c.x) - 1
+        const [a, z] = v.field.gap(v.tier, g)
+        const u = ((c.x - a) / (z - a)) * 100
+        const built = v.field.bridge(v.tier, g)
+        if (built < 100 && !(v.dir === 1 ? u < built + 4 : u > 96 - built)) fall ||= `${c.id} ${c.move} en ${u.toFixed(0)} de ${built.toFixed(0)}`
+      }
+    }
+    check(`${biome}: el helicóptero sube con todo el equipo y se posa en su cima`, run(w, 90, () => v.phase === 'work', watch) && v.heli.x === v.row.pad && v.heli.y === skyY(0) && v.level === 1 && w.skyShown && aboard === 0)
+    const funds = w.totalFunds
+    run(w, 300, () => v.phase !== 'work' && v.phase !== 'gather', watch)
+    check(`${biome}: en cinco minutos exploran cimas, tienden puentes y cobran`, w.sky.peaks >= 2 && w.sky.bridges >= 2 && w.totalFunds > funds && SKY_GOODS.some((g) => w.sky.goods[g] > 0), `${w.sky.peaks} cimas, ${w.sky.bridges} puentes`)
+    check(`${biome}: nadie anda por el aire`, fall === '', fall)
+    check(`${biome}: la vista se mueve sin saltos`, jumpX <= SKY.heli.long / 30 + 1.5 && jumpY <= SKY.heli.long / 30 + 1.5, `${jumpX.toFixed(1)} y ${jumpY.toFixed(1)} px`)
+    // Los clics.
+    if (v.phase === 'work') {
+      const ground = v.screenY(skyY(v.tier))
+      const all = v.row.peaks.flatMap((p, i) => p.picks.map((px, k) => [px, i * 8 + k])).filter(([, id]) => !v.picked.has(id))
+      const [px, id] = all[0] ?? [0, -1]
+      const goods = SKY_GOODS.reduce((n, g) => n + w.sky.goods[g], 0)
+      v.view.look?.(px, 1280)
+      run(w, 2, () => Math.abs(px - v.view.x - 640) < 500)
+      const sx = Math.round(px - v.view.x)
+      if (id >= 0 && sx > 0 && sx < 1280) check(`${biome}: lo que brilla se recoge con un clic, una vez`, w.isInteractiveAt(sx, ground - 8) && (w.click(sx, ground - 8), SKY_GOODS.reduce((n, g) => n + w.sky.goods[g], 0) > goods) && v.touchAt(px, 8)?.what !== 'pick')
+      check(`${biome}: el cielo vacío deja pasar los clics`, !w.isInteractiveAt(Math.round(v.row.pad - v.view.x), ground - 130))
+    }
+    // Volver.
+    v.leave()
+    let last = -1
+    check(`${biome}: vuelven a la isla y la expedición sigue`, run(w, 260, () => !v.on, () => { if (v.on) last = v.level }) && last === 0 && !w.skyShown && run(w, 120, () => !w.expedition.trip.on && w.expedition.event.active) && w.sky.wait > 0)
+    const save = parseSaveText(saveText(w))
+    check(`${biome}: la partida guarda el cielo`, JSON.stringify(saveSky(save.sky)) === JSON.stringify(saveSky(w.sky)) && save.sky.peaks === w.sky.peaks && broken(w.toSaveData(NOW)).length === 0)
+  }
+  // Varias alturas, el cartel y las tres capas de la isla.
+  {
+    const w = up(9)
+    const v = w.skyVisit
+    const f = v.fieldOf('fern_valley', w.expedition.island.seed)
+    f.rise()
+    f.rise()
+    const seen = []
+    const note = () => { if (seen.at(-1) !== v.level) seen.push(v.level) }
+    check('se les puede mandar a una altura concreta', run(w, 200, () => w.orderSky(2)) && run(w, 400, () => v.phase === 'work', note) && v.tier === 2)
+    check('al subir, el cartel cuenta los niveles uno a uno', seen.join() === '0,1,2,3', seen.join())
+    check('desde arriba se va a cualquier altura abierta y a ninguna más', !v.travel(3) && !v.travel(-1) && v.travel(0) && run(w, 200, () => v.phase === 'work' && v.tier === 0, note) && v.level === 1)
+    v.leave()
+    run(w, 260, () => !v.on, note)
+    check('y al volver, la cuenta termina en 0', seen.at(-1) === 0 && seen.at(-2) === 1, seen.join())
+    check('de vuelta en la isla se puede bajar a la mina: tres mundos en uno', run(w, 300, () => w.orderMine()) && run(w, 400, () => w.mineVisit.phase === 'work') && w.mineVisit.level === -1 && !w.canSky)
+  }
+  // La baliza abre la altura siguiente.
+  {
+    const w = up(14)
+    const v = w.skyVisit
+    const f = v.fieldOf('fern_valley', w.expedition.island.seed)
+    const r = f.row(0)
+    r.peaks.forEach((p, i) => { if (p.kind !== 'beacon') f.study(0, i, 100); if (i < r.peaks.length - 1) f.span(0, i, 100) })
+    run(w, 200, () => w.orderSky())
+    check('encendida la baliza se abre el nivel +2 y suben solos', run(w, 700, () => v.phase === 'work' && v.tier === 1) && f.isle.high === 2 && v.level === 2)
+  }
+  // Por su cuenta y casos raros.
+  {
+    const w = up(12)
+    const v = w.skyVisit
+    w.sky.wait = 0
+    w.setMineAuto(false)
+    check('al pasar por delante, suben solos y vuelven solos', run(w, 4000, () => v.on) && !v.manual && run(w, 600, () => !v.on) && w.sky.wait > SKY.auto.every - 60, `${w.sky.wait}`)
+    w.setSkyAuto(false)
+    w.sky.wait = 0
+    check('con «suben solos» apagado, no suben', !run(w, 1200, () => v.on))
+    run(w, 200, () => w.orderSky())
+    run(w, 260, () => v.phase === 'ride')
+    run(w, 4)
+    w.expedition.setSeed(13)
+    run(w, 1)
+    check('cambiar de mundo en pleno vuelo los devuelve a la isla nueva', !v.on && !w.skyShown && w.skyField === null)
+    run(w, 200, () => w.orderSky())
+    run(w, 300, () => v.phase === 'work')
+    const done = w.sky.peaks
+    for (let i = 0; i < 260; i++) { w.now += 1000; w.presence.seen?.(); w.hiddenTick ? w.hiddenTick(1, w.now) : w.update(0.1, w.now) }
+    check('oculto, el cielo sigue sin dibujarse', w.sky.peaks > done && Number.isFinite(v.view.x), `${w.sky.peaks - done}`)
+    w.load(parseSaveText(saveText(w)), w.now)
+    check('al abrir una partida no hay nadie arriba', !v.on && !w.skyShown)
+  }
+  {
+    const w = up(21)
+    const p = w.presence
+    run(w, 200, () => w.orderSky())
+    run(w, 300, () => w.skyVisit.phase === 'work')
+    const left = w.skyVisit.left
+    p.armed = true
+    const nap = (s) => { for (let i = 0; i < s * 30; i++) { w.now += 1000 / 30; p.report(3600, false); w.update(1 / 30, w.now) } }
+    nap(90)
+    const at = w.skyVisit.left
+    nap(60)
+    check('sin nadie en la computadora el cielo se queda en pausa y no tapa el campamento', w.resting && !w.skyShown && w.skyVisit.phase === 'work' && w.skyVisit.left === at && at <= left)
+    p.seen()
+    w.now += 33
+    w.update(1 / 30, w.now)
+    check('y al volver siguen donde estaban', !w.resting && w.skyShown && w.skyVisit.phase === 'work' && w.skyVisit.left < at)
+    const v = new SkyVisit(newSkyState())
+    check('una visita sin empezar no hace nada', !v.on && !v.above && v.level === 0 && (v.update(1, null, SPECIALIST_IDS, 1280), !v.on))
+  }
+}
+
 if (section('7 bis. Enciclopedia de datos reales')) {
   {
     const runs = m.mapRuns()
@@ -3842,6 +4134,7 @@ if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
     'vehículo y rangos': [...upTo(m.VEHICLES.upgrades.length, (n) => `vehicle.level.${n}`), ...upTo(m.SPECIALIST.masteryLevels.length, (n) => `rank.${n}`)],
     'sinergias y sus diálogos': [...m.SYNERGIES.flatMap((s) => [`synergy.${s.id}.name`, `synergy.${s.id}.fx`]), ...['mesh', 'laser'].flatMap((k) => upTo(m.SYNERGY.duoLines, (n) => `banter.${k}.${n}`))],
     'insumos': ['darts', 'lure', 'extraction', 'battery', 'repair'].flatMap((k) => [`ui.supplies.${k}`, `ui.supplies.${k}.hint`]),
+    'mina y cielo': [...m.MINE.zones.map((k) => `mine.zone.${k}`), ...m.MINERAL_IDS.map((k) => `mineral.${k}`), ...m.SKY.zones.map((k) => `sky.zone.${k}`), ...m.SKY_FINDS.map((k) => `sky.find.${k}`), ...m.SKY_GOODS.map((k) => `skyGood.${k}`), ...m.SKY_TOOLS.flatMap((k) => [`ui.sky.${k}`, `ui.sky.${k}Fx`])],
     'esqueletos': m.SKELETON_IDS.map((k) => `skeleton.bonus.${m.SKELETON_BONUS[k]}`),
     'pinturas y emblema': [...m.PAINT_IDS.flatMap((k) => [`paint.${k}`, `paint.${k}.text`, `paint.need.${k}`]), ...m.SHIELD_IDS.map((k) => `crest.shield.${k}`), ...m.CREST_ICONS.map((k) => `crest.icon.${k}`), ...m.CREST_COLORS.map((_, i) => `crest.color.${i}`)],
     'morfos, adaptaciones y rasgos': [...m.MORPH_IDS.map((k) => `morph.${k}`), ...m.REGION_IDS.map((k) => `region.${k}.name`), ...m.TRAIT_IDS.flatMap((k) => [`trait.${k}.name`, `trait.${k}.text`])],

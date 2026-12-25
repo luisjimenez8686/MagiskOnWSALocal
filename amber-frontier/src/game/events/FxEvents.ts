@@ -31,6 +31,8 @@ export type GameEvent =
   | { type: 'coin' }
   /** La mina: un golpe de pico, una casilla abierta, un hallazgo, una antorcha, la vagoneta al vaciarse y el ascensor. */
   | { type: 'mine'; what: 'pick' | 'break' | 'gem' | 'torch' | 'timber' | 'cart' | 'lift' | 'stop' | 'find' }
+  /** Los pilares del cielo: el helicóptero coge vueltas y se posa, salto en ala delta, tabla, puente entero, recogida y hallazgo. */
+  | { type: 'sky'; what: 'spool' | 'land' | 'glide' | 'rope' | 'plank' | 'bridge' | 'work' | 'pick' | 'balloon' | 'find' }
   /** (L4·4) Evento en plena oleada (cartel en la franja). */
   | { type: 'waveEvent'; kind: WaveEventKind }
   /** (L4·8) Domo de Emergencia desplegado. */

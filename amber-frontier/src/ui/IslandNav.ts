@@ -60,7 +60,7 @@ export class IslandNav {
     this.cancel = button('', () => world.cancelOrder(), 'nav_stop', 'hud-btn')
     this.send = button('', () => world.orderHere(), 'vehicle', 'hud-btn')
     this.home = button('', () => world.view.home(world.width), 'team', 'hud-btn')
-    this.dial = new LevelDial(() => undefined, () => world.orderMine())
+    this.dial = new LevelDial(() => world.orderSky(), () => world.orderMine())
     this.root.append(...this.dial.parts, this.goal, this.cancel, this.send, this.home, this.prev, this.track, this.next)
     this.root.addEventListener('wheel', (e) => {
       e.preventDefault()
@@ -99,10 +99,10 @@ export class IslandNav {
   update(hudRight: number): void {
     const w = this.world
     const ex = w.expedition
-    const show = w.mode === 'expedition' && !w.settings.meeting && !w.resting && ex.raid === null && !w.mineShown
+    const show = w.mode === 'expedition' && !w.settings.meeting && !w.resting && ex.raid === null && !w.mineShown && !w.skyShown
     this.root.classList.toggle('hidden', !show)
     if (!show) return
-    this.dial.set(0, t('level.surface'), false, w.canMine, '', t('ui.mine.send'))
+    this.dial.set(0, t('level.surface'), w.canSky, w.canMine, t('ui.sky.send'), t('ui.mine.send'))
     const away = w.view.away
     this.send.classList.toggle('hidden', !away)
     this.home.classList.toggle('hidden', !away)
@@ -138,7 +138,7 @@ export class IslandNav {
       const h = this.hovered
       h.kind = trip.kind
       h.ref = trip.ref
-      icon = trip.kind === 'harbor' ? 'harbor' : trip.kind === 'mine' ? 'mine' : trip.kind === 'mark' ? 'eye' : 'goal'
+      icon = trip.kind === 'harbor' ? 'harbor' : trip.kind === 'mine' ? 'mine' : trip.kind === 'sky' ? 'heli' : trip.kind === 'mark' ? 'eye' : 'goal'
       name = this.world.placeName(h) || t('ui.isle.ground')
       left = Math.abs(trip.x - ex.pos)
     } else {
@@ -207,6 +207,7 @@ export class IslandNav {
     let name = ''
     for (let k = 0; k < ISLAND.regions; k++) if (Math.abs(around(x, ex.island.lairAt(k) + 160)) < half) name = t(DEST_NAME[ex.island.lairKind(k)])
     if (!name && Math.abs(around(x, ex.island.mineX)) < half / 2) name = w.placeName(w.spotAt(ex.island.mineX, this.hovered))
+    if (!name && Math.abs(around(x, ex.island.padX)) < half / 2) name = w.placeName(w.spotAt(ex.island.padX, this.hovered))
     if (!name && Math.abs(around(x, ex.island.harborX + ISLAND.harbor.w / 2)) < half / 2) name = w.placeName(w.spotAt(ex.island.harborX + 10, this.hovered))
     return t('ui.isle.goal', { name: name || t('ui.isle.ground'), n })
   }

@@ -431,6 +431,11 @@ html.photo .park-nav { display: none; }
 .mine-floor.z-crystal { --zone: #b59aff; }
 .mine-floor.z-ember { --zone: #ff8a55; }
 .mine-floor.z-amber { --zone: #ffbf3c; }
+.mine-floor.z-jungle { --zone: #8ed081; }
+.mine-floor.z-spires { --zone: #d9a878; }
+.mine-floor.z-clouds { --zone: #9fd0f0; }
+.mine-floor.z-nests { --zone: #f2b0c0; }
+.mine-floor.z-floating { --zone: #b9a7ff; }
 .mine-note { min-height: 2.5em; margin-top: 4px; }
 .mine-pips { display: inline-flex; gap: 2px; }
 .mine-pips > i { width: 7px; height: 5px; background: var(--track); border: 1px solid var(--line); border-radius: 1px; }
@@ -440,6 +445,10 @@ html.photo .park-nav { display: none; }
 .mine-tier.t1 { --tier: #c084fc; }
 .mine-tier.t2 { --tier: #fbbf24; }
 .mine-cost > .mine-tier::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 3px; background: var(--tier); transform: rotate(45deg) scale(0.9); }
+/* Los materiales del cielo, con su icono. */
+.sky-bag { margin-bottom: 4px; }
+.sky-good { display: inline-flex; align-items: center; gap: 2px; color: var(--ink); border-bottom: 1px solid var(--tier); }
+.sky-good[hidden] { display: none; }
 .mine-shelf > .tb-tile { font: inherit; border-bottom: 2px solid var(--tier); }
 .mine-shelf > .tb-tile.locked { border-bottom-color: var(--line-dim); }
 .mine-count { position: absolute; right: 1px; bottom: 0; padding: 0 2px; font: bold 9px var(--font); color: var(--ink); background: var(--hud-bg); border-radius: 2px; }

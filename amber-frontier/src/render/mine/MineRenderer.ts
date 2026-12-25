@@ -1,4 +1,3 @@
-import { t } from '../../i18n'
 import { GAME_HEIGHT, GROUND_Y, MINE, PX_PER_METRE } from '../../game/config'
 import type { GameWorld } from '../../game/GameWorld'
 import type { PlayableBiomeId } from '../../game/world/biomes'
@@ -9,6 +8,7 @@ import type { MineVisit } from '../../game/world/MineVisit'
 import { type CrewRenderer, crewLook, LAMP_Y, lampDrop } from '../CrewRenderer'
 import { drawDestinationArt } from '../destinations'
 import type { LiveDestination } from '../destinations/Stage'
+import { corners, fadeTop, LevelSign } from '../LevelSign'
 import type { SceneLight } from '../SceneLight'
 import { hash } from '../sprites/dino/Raster'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
@@ -33,12 +33,7 @@ const Q = 4
 const DARK_ROWS = Math.ceil(GAME_HEIGHT / Q) + 1
 /** Oscuridad de cada galería (0–1). */
 const GLOOM = [0.6, 0.64, 0.68, 0.71, 0.74, 0.75, 0.74, 0.76, 0.75, 0.77] as const
-const LABEL_FONT = 'bold 9px "Courier New", monospace'
 const DIAL_FONT = 'bold 13px "Courier New", monospace'
-const TITLE_FONT = 'bold 26px "Courier New", monospace'
-const ZONE_FONT = 'bold 11px "Courier New", monospace'
-/** s que se queda el rótulo grande al llegar a un nivel. */
-const TITLE = 3.6
 /** Color de cada zona en rótulos y motas del aire. */
 const ZONE_INK: Readonly<Record<MineZone, string>> = { roots: '#fde68a', stone: '#cfe3ff', crystal: '#d9c6ff', ember: '#ffb38a', amber: '#ffd36a' }
 const ZONE_DUST: Readonly<Record<MineZone, string>> = { roots: '#ffe6b8', stone: '#e6ecf6', crystal: '#d6c0ff', ember: '#ff9a4a', amber: '#ffcf5a' }
@@ -52,14 +47,6 @@ const POSTS: readonly (readonly [number, number])[] = [[0, 1], [2, 3], [0, 1], [
 const WARM = '#ff9a3c'
 const COLD = '#7fe6ff'
 const HEAD = '#ffe9b0'
-
-interface Caption {
-  level: number
-  lang: string
-  text: string
-  name: string
-  zone: string
-}
 
 /**
  * Lo que se ve bajo tierra: el terreno, el pozo con su jaula, lo que ha montado el equipo, las cavidades y la gente
@@ -96,9 +83,8 @@ export class MineRenderer {
   private field: MineField | null = null
   private caves: (LiveDestination | null)[] = []
   private dark: HTMLCanvasElement | null = null
-  private fade: HTMLCanvasElement | null = null
   private readonly dial = dialArt()
-  private readonly caption: Caption = { level: 1, lang: '', text: '', name: '', zone: '' }
+  private readonly sign = new LevelSign()
 
   constructor(private readonly crew: CrewRenderer, private readonly light: SceneLight) {}
 
@@ -225,8 +211,11 @@ export class MineRenderer {
     if (!w.lowPower) this.drawAir(ctx, f, v, vx, vy, width, time, wet)
     // El indicador de la jaula se lee siempre, a oscuras también.
     this.drawDial(ctx, v.level, -vx, cy - CAGE_Y + 30 + GROUND_Y - vy)
-    this.drawFade(ctx, width, Math.max(0, Math.min(1, (vy - 60) / 80)))
-    this.drawLabel(ctx, v, width)
+    fadeTop(ctx, width, Math.max(0, Math.min(1, (vy - 60) / 80)))
+    if (v.level === 0) return
+    const g = -v.level - 1
+    const zone = zoneOf(g)
+    this.sign.draw(ctx, v.level, `mine.zone.${zone}`, Math.round(floorY(g) / PX_PER_METRE), ZONE_INK[zone], v.phase === 'work' ? v.here : -1, width)
   }
 
   /** La jaula, la vagoneta y la gente, que siempre pisa la línea del suelo de la ventana. */
@@ -599,14 +588,14 @@ export class MineRenderer {
       const i = v.marks[k] ?? 0
       const x = colOf(i) * T - T / 2 - vx
       const y = rowOf(i) * T + GROUND_Y - vy
-      corners(ctx, x, y, Math.round(pulse), '#fbbf24', k === 0 ? 1 : 0.75)
+      corners(ctx, x, y, T, T, Math.round(pulse), '#fbbf24', k === 0 ? 1 : 0.75)
     }
     const h = w.mineHover
     if (h < 0) return
     const a = Math.min(1, w.mineHoverLeft * 3)
     const x = colOf(h) * T - T / 2 - vx
     const y = rowOf(h) * T + GROUND_Y - vy
-    if (w.mineHoverRock) corners(ctx, x, y, 0, '#fff7e0', a * 0.9)
+    if (w.mineHoverRock) corners(ctx, x, y, T, T, 0, '#fff7e0', a * 0.9)
     else {
       // Así quedaría la antorcha.
       ctx.globalAlpha = a * (0.45 + 0.12 * Math.sin(w.time * 5))
@@ -681,26 +670,6 @@ export class MineRenderer {
     ctx.globalAlpha = 1
   }
 
-  /** Lo alto de la franja se desvanece, como el cielo arriba. */
-  private drawFade(ctx: CanvasRenderingContext2D, width: number, k: number): void {
-    if (k <= 0) return
-    if (!this.fade) {
-      const c = (this.fade = createCanvas(1, 26))
-      const g = ctx2d(c)
-      for (let y = 0; y < 26; y++) {
-        const u = 1 - y / 26
-        g.globalAlpha = Math.min(1, u * u * 1.15)
-        g.fillStyle = '#000'
-        g.fillRect(0, y, 1, 1)
-      }
-    }
-    ctx.globalCompositeOperation = 'destination-out'
-    ctx.globalAlpha = k
-    ctx.drawImage(this.fade, 0, 0, 1, 26, 0, 0, width, 26)
-    ctx.globalAlpha = 1
-    ctx.globalCompositeOperation = 'source-over'
-  }
-
   /** El número del indicador de la jaula: cuenta los niveles al pasar. */
   private drawDial(ctx: CanvasRenderingContext2D, level: number, x: number, y: number): void {
     if (y < -DIAL_H || y > GAME_HEIGHT) return
@@ -712,65 +681,4 @@ export class MineRenderer {
     ctx.fillText(levelText(level), left + DIAL_W / 2, y + 13)
     ctx.textAlign = 'left'
   }
-
-  /** En qué nivel están: siempre al pie y, al llegar a uno, un momento en grande. */
-  private drawLabel(ctx: CanvasRenderingContext2D, v: MineVisit, width: number): void {
-    const level = v.level
-    if (level === 0) return
-    const c = this.caption
-    const lang = t('level.name', { n: '' })
-    const g = -level - 1
-    const zone = zoneOf(g)
-    if (c.level !== level || c.lang !== lang) {
-      c.level = level
-      c.lang = lang
-      c.zone = t(`mine.zone.${zone}`)
-      c.name = t('level.name', { n: levelText(level) })
-      c.text = t('mine.gallery', { n: levelText(level), zone: c.zone, m: Math.round(floorY(g) / PX_PER_METRE) })
-    }
-    const x = Math.round(width / 2)
-    ctx.textAlign = 'center'
-    ctx.lineJoin = 'round'
-    this.write(ctx, c.text, x, GROUND_Y + 13, LABEL_FONT, ZONE_INK[zone], 3)
-    const late = v.phase === 'work' ? v.here : TITLE
-    if (late < TITLE) {
-      ctx.globalAlpha = Math.min(1, late / 0.5, (TITLE - late) / 1.1)
-      this.write(ctx, c.name, x, 48, TITLE_FONT, '#fff7e0', 5)
-      this.write(ctx, c.zone, x, 63, ZONE_FONT, ZONE_INK[zone], 3)
-      ctx.globalAlpha = 1
-    }
-    ctx.textAlign = 'left'
-  }
-
-  private write(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, color: string, edge: number): void {
-    ctx.font = font
-    ctx.lineWidth = edge
-    ctx.strokeStyle = OUTLINE
-    ctx.strokeText(text, x, y)
-    ctx.fillStyle = color
-    ctx.fillText(text, x, y)
-  }
-}
-
-/** Cuatro esquinas de una casilla, `out` px hacia fuera. */
-function corners(ctx: CanvasRenderingContext2D, x: number, y: number, out: number, color: string, a: number): void {
-  const x0 = x - out
-  const y0 = y - out
-  const x1 = x + T + out
-  const y1 = y + T + out
-  ctx.globalAlpha = a
-  for (let k = 0; k < 2; k++) {
-    // Primero el filo oscuro, después el color.
-    const o = k === 0 ? 1 : 0
-    ctx.fillStyle = k === 0 ? OUTLINE : color
-    ctx.fillRect(x0 + o, y0 + o, 6, 1)
-    ctx.fillRect(x0 + o, y0 + o, 1, 6)
-    ctx.fillRect(x1 - 6 + o, y0 + o, 6, 1)
-    ctx.fillRect(x1 - 1 + o, y0 + o, 1, 6)
-    ctx.fillRect(x0 + o, y1 - 1 + o, 6, 1)
-    ctx.fillRect(x0 + o, y1 - 6 + o, 1, 6)
-    ctx.fillRect(x1 - 6 + o, y1 - 1 + o, 6, 1)
-    ctx.fillRect(x1 - 1 + o, y1 - 6 + o, 1, 6)
-  }
-  ctx.globalAlpha = 1
 }

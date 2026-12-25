@@ -10,9 +10,10 @@ import { isOuterBiome, type BiomeId, type OuterBiomeId } from '../../game/world/
  * Ropa y protección de cada bioma: el equipo se la pone solo al llegar. Botas de pescador y mascarilla en el manglar,
  * parka con capucha en el bosque boreal, chaqueta ignífuga y visor en la caldera, turbante y gafas en las dunas,
  * capa y arnés en el dosel, sombrero de paja con velo en las magnolias, respirador en el Pérmico, gafas de espejo en
- * el salar y traje de buceo completo bajo el agua. En la mina, casco con lámpara y arnés reflectante.
+ * el salar y traje de buceo completo bajo el agua. En la mina, casco con lámpara y arnés reflectante; en los pilares del
+ * cielo, casco de escalada con gafas, arnés con mosquetón y un pañuelo al viento.
  */
-export type Kit = 'tar_marsh' | 'frost_plateau' | 'ash_peaks' | 'dive' | 'mine' | OuterBiomeId
+export type Kit = 'tar_marsh' | 'frost_plateau' | 'ash_peaks' | 'dive' | 'mine' | 'sky' | OuterBiomeId
 
 export function kitOf(biome: BiomeId): Kit | null {
   if (biome === 'coral_lagoon') return 'dive'
@@ -48,6 +49,7 @@ const FIRE_LENS = ramp('#f2702a', 1, '#8a1420', '#fff0a0')
 const MIRROR = ramp('#6cc4f4', 1, '#8a78d0', '#ffffff')
 const LEAF = ramp('#7dbb48', 1, '#1f4a3a', '#f4ffb8')
 const HIVIS = ramp('#ff9a2e', 1, '#8a2a1c', '#fff2b4')
+const CORD = ramp('#e8c868', 1, '#7a4a2a', '#fffbe0')
 const REFLEX = ramp('#e8f0f4', 0.9, '#6a78a0', '#ffffff')
 
 /** Casco de minero en el color de cada cual: nervio central, ala corta y banda reflectante. `turned`: de espaldas. */
@@ -68,6 +70,45 @@ function hardHat(p: Painter, b: Bones, id: SpecialistId, k: number, turned: bool
   const front = turned ? 10 : 12 - k * 2
   for (let dx = -10; dx <= front; dx++) for (let j = 0; j < 2; j++) p.put(x + dx, y - 3 + j + (dx > 8 ? 1 : 0), tone(r, j === 0 ? 0.55 - dx * 0.03 : -0.45))
   p.end({ ink: 0.6, shadow: 0.42 })
+}
+
+/** Casco de escalada: calota lisa con respiraderos y una franja clara, sin ala. */
+function climbHelmet(p: Painter, b: Bones, id: SpecialistId, k: number, turned: boolean): void {
+  const [x, y] = at(b)
+  const r = COAT[id]
+  p.begin()
+  for (let dy = -13; dy <= -2; dy++) for (let dx = -10; dx <= 10; dx++) {
+    const u = (dx - 0.2) / 9.7
+    const v = (dy + 2) / 10.6
+    if (u * u + v * v > 1) continue
+    // Tres ranuras a cada lado y una franja blanca que recorre la coronilla.
+    const mid = turned ? 0 : 3.4 - k * 3.4
+    const vent = dy > -10 && dy < -6 && Math.abs(Math.abs(dx - mid) - 4.4) < 0.9
+    const band = Math.abs(dx - mid + (dy + 8) * 0.12) < 1.5
+    p.put(x + dx, y + dy, vent ? tone(BLACK, 0.2) : tone(band ? WHITE : r, shine(u, (dy + 7) / 9) + 0.12 - (dy > -4 ? 0.35 : 0)))
+  }
+  p.end({ ink: 0.62, shadow: 0.28 })
+}
+
+/** Arnés de escalada: tirantes, cinturón con mosquetón, perneras y una vuelta de cuerda al costado. */
+function climbHarness(p: Painter, b: Bones, turned: boolean): void {
+  const x = Math.round(b.chest[0])
+  const y = Math.round(b.chest[1])
+  for (const s of turned ? [-1, 1] : [-1, 0.7]) for (let j = 0; j < 13; j++) p.rect(Math.round(x + s * (turned ? 4.4 - j * 0.6 : 4.7 - j * 0.12)), y + 1 + j, 2, 1, tone(WEB, 0.42 - s * 0.2 - j * 0.02))
+  p.begin()
+  p.rect(x - 7, y + 13, 14, 3, tone(WEB, 0.3))
+  p.rect(x - 7, y + 13, 14, 1, tone(WEB, 0.7))
+  p.end({ ink: 0.5, shadow: 0.2 })
+  if (turned) return
+  p.begin()
+  p.area(x + 2, y + 13, x + 6, y + 19, (i, j) => ((i === x + 3 || i === x + 4) && j > y + 13 && j < y + 18 ? null : tone(STEEL, 0.6)))
+  p.end({ ink: 0.5, shadow: 0 })
+  p.begin()
+  p.area(x - 9, y + 12, x - 2, y + 21, (i, j) => {
+    const d = Math.hypot((i - x + 5.5) / 3.4, (j - y - 16.5) / 4.4)
+    return d > 1 || d < 0.4 ? null : tone(CORD, (i + j) % 3 === 0 ? -0.3 : 0.4)
+  })
+  p.end({ ink: 0.5, shadow: 0.1 })
 }
 
 /** Arnés reflectante: dos tirantes y una banda en la cintura. `far` = separación de los tirantes. */
@@ -137,6 +178,8 @@ export function kitAway(p: Painter, kit: Kit, b: Bones, sway: number): void {
       return
     case 'mine':
       return harness(p, b, true)
+    case 'sky':
+      return climbHarness(p, b, true)
     default:
       return
   }
@@ -197,6 +240,11 @@ export function kitHeadAway(p: Painter, kit: Kit, id: SpecialistId, b: Bones, ti
     case 'mine':
       hardHat(p, b, id, 0, true)
       return
+    case 'sky':
+      wrap(COAT[id], 4)
+      climbHelmet(p, b, id, 0, true)
+      strapAway(p, b, -6, BLACK, 1.8)
+      return
     default:
       return
   }
@@ -207,6 +255,11 @@ export function kitBack(p: Painter, kit: Kit, b: Bones, sway: number, pack: numb
   if (kit === 'ochre_dunes') cape(p, b, SAND_CAPE, 31, sway, pack, SCARF)
   else if (kit === 'primordial_canopy') cape(p, b, RAIN, 29, sway, pack)
   else if (kit === 'mirror_salt') cape(p, b, GAITER, 28, sway, pack, SKYBAND)
+  else if (kit === 'sky') {
+    // Las dos puntas del pañuelo, que se lleva el viento.
+    const [x, y] = at(b)
+    for (const [d, l] of [[0, 14], [3, 10]] as const) tube(p, [[x - 5, y + 9 + d * 0.4, 2], [x - 5 - l * 0.55 - sway, y + 9 + d + sway * 0.6, 2], [x - 5 - l - sway * 1.8, y + 10 + d * 1.4 - sway, 0.9]], SCARF, { fold: 1, l: d ? -0.15 : 0.1 })
+  }
 }
 
 /** Lo que va sobre el pecho y los hombros. */
@@ -248,6 +301,9 @@ export function kitChest(p: Painter, kit: Kit, b: Bones, tier: number): void {
       return
     case 'mine':
       return harness(p, b, false)
+    case 'sky':
+      tube(p, [[x - 5, y + 0.6, 2.2], [x, y - 0.4, 2.4], [x + 5.4, y + 0.8, 2]], SCARF, { fold: 0.8 })
+      return climbHarness(p, b, false)
     case 'dive': {
       // Chaleco de flotabilidad: franjas, manómetro y tubo del regulador.
       const m = tierRamp(tier)
@@ -363,6 +419,12 @@ export function kitHead(p: Painter, kit: Kit, id: SpecialistId, b: Bones, tier: 
     case 'mine':
       hardHat(p, b, id, k, false)
       headlamp(p, b, -7, tier, 6 - k * 5)
+      return
+    case 'sky':
+      climbHelmet(p, b, id, k, false)
+      goggles(p, b, -6, BLACK, MIRROR, BLACK, true)
+      // Barbuquejo.
+      p.line(x - 3, y + 1, x + 1, y + 8, 1, tone(BLACK, 0.3))
       return
     default:
       return

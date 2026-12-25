@@ -28,6 +28,7 @@ import { ReturnCard } from './ui/ReturnCard'
 import { Hud } from './ui/Hud'
 import { IslandNav } from './ui/IslandNav'
 import { MineNav } from './ui/MineNav'
+import { SkyNav } from './ui/SkyNav'
 import { ParkNav } from './ui/ParkNav'
 import { confirmImport } from './ui/ImportDialog'
 import { PhotoMode } from './ui/PhotoMode'
@@ -122,6 +123,7 @@ function stationSound(e: Extract<FxEvent, { type: 'station' }>): SoundName | nul
   return e.kind === 'rescue' || e.kind === 'apex_milestone' ? 'stabilize' : null
 }
 /** La mina: cada golpe, cada piedra y la jaula. */
+const SKY_SOUND = { spool: 'spool', land: 'settle', glide: 'glide', rope: 'rope', plank: 'timber', bridge: 'bridge', work: 'chip', pick: 'gem', balloon: 'gem', find: 'discovery' } as const satisfies Record<Extract<FxEvent, { type: 'sky' }>['what'], SoundName>
 const MINE_SOUND = { pick: 'dig', break: 'crumble', gem: 'gem', torch: 'torch', timber: 'timber', cart: 'cart', lift: 'lift', stop: 'clank', find: 'discovery' } as const satisfies Record<Extract<FxEvent, { type: 'mine' }>['what'], SoundName>
 function soundFor(e: FxEvent): SoundName | null {
   switch (e.type) {
@@ -141,6 +143,7 @@ function soundFor(e: FxEvent): SoundName | null {
     case 'emergency': return EMERGENCY_SOUND[e.stage]
     case 'station': return stationSound(e)
     case 'mine': return MINE_SOUND[e.what]
+    case 'sky': return SKY_SOUND[e.what]
     case 'fever': return 'notify'
     case 'incident': return 'warn'
     case 'incidentResolved': return 'resolved'
@@ -321,11 +324,13 @@ const hud = new Hud(uiRoot, world, () => tablet.toggle(), (patch) => changeSetti
 const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch))
 const islandNav = new IslandNav(uiRoot, world)
 const mineNav = new MineNav(uiRoot, world)
+const skyNav = new SkyNav(uiRoot, world)
 function relabelBars(): void {
   hud.relabel()
   parkNav.relabel()
   islandNav.relabel()
   mineNav.relabel()
+  skyNav.relabel()
 }
 const tablet = new Tablet(uiRoot, { world, actions }, (open) => {
   hud.setTabletOpen(open)
@@ -497,7 +502,8 @@ const loop = new GameLoop({
       parkNav.update(hud.right)
       islandNav.update(hud.right)
       mineNav.update(hud.right)
-      renderer.navOpen = parkNav.open || islandNav.open || mineNav.open
+      skyNav.update(hud.right)
+      renderer.navOpen = parkNav.open || islandNav.open || mineNav.open || skyNav.open
       coach.update()
       returnCard.tick(0.25)
       tablet.tick()
@@ -520,6 +526,7 @@ const loop = new GameLoop({
     parkNav.follow()
     islandNav.follow()
     mineNav.follow()
+    skyNav.follow()
     if (import.meta.env.DEV) trailer?.afterDraw()
   },
 })

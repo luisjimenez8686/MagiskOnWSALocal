@@ -37,15 +37,15 @@ export class Stage extends Painter {
   private loose: Loose[] = []
   private readonly named = new Map<string, Painter>()
 
-  /** `wet` = bajo el agua: el vaivén es más ancho. */
-  constructor(readonly span: number, readonly wet = false) {
-    super(span + BLEED * 2, H)
+  /** `wet` = bajo el agua: el vaivén es más ancho. `tall` y `foot`: alto del lienzo y fila del suelo, si no son los comunes. */
+  constructor(readonly span: number, readonly wet = false, tall: number = H, readonly foot: number = tall - 1) {
+    super(span + BLEED * 2, tall)
     this.ox = BLEED
   }
 
   /** Pieza suelta con su propio movimiento. */
   part(base: number | null, amp: number, s: number, z: 0 | 1 | 2 = 1): Painter {
-    const p = new Painter(this.w, H)
+    const p = new Painter(this.w, this.h)
     p.ox = this.ox
     this.loose.push({ p, base, amp, s, z })
     return p
@@ -62,7 +62,7 @@ export class Stage extends Painter {
 
   /** Árboles y algas altas, por detrás de la construcción. */
   get back(): Painter {
-    return this.layer('back', H - 1, this.wet ? 5 : 2.4, 1.3, 0)
+    return this.layer('back', this.foot, this.wet ? 5 : 2.4, 1.3, 0)
   }
 
   /** Hiedras y lianas sobre la fachada. */
@@ -72,7 +72,7 @@ export class Stage extends Painter {
 
   /** Matas del primer término. */
   get front(): Painter {
-    return this.layer('front', H - 1, this.wet ? 2.4 : 1.8, 0.4, 2)
+    return this.layer('front', this.foot, this.wet ? 2.4 : 1.8, 0.4, 2)
   }
 
   override at(dx: number, fn: () => void): void {
@@ -95,7 +95,20 @@ export class Stage extends Painter {
     if (q instanceof Stage) this.loose = [...this.loose, ...q.loose]
   }
 
+  /** El dibujo y cada una de sus partes sueltas: para teñirlas o acabarlas de una en una. */
+  get sheets(): readonly Painter[] {
+    return [this, ...this.loose.map((l) => l.p)]
+  }
+
   finish(): LiveDestination {
+    const steps = this.finishSteps()
+    let r = steps.next()
+    while (!r.done) r = steps.next()
+    return r.value
+  }
+
+  /** Lo mismo, repartido: una lámina por paso. */
+  *finishSteps(): Generator<void, LiveDestination> {
     const sways: Sway[] = []
     let life: readonly Motion[] = this.life
     for (const l of this.loose) {
@@ -103,6 +116,7 @@ export class Stage extends Painter {
       const s = sway(img, -BLEED, l.base ?? 0, l.amp, l.s, l.z)
       sways.push(l.base === null ? { ...s, base: s.top } : s)
       life = [...life, ...l.p.life]
+      yield
     }
     return { img: this.canvas(), sways, life }
   }

@@ -8,7 +8,7 @@ export const ISLE_MAP_H = 18
 export const ISLE_ICON = 16
 
 /**
- * La isla en pequeño, de punta a punta: el camino, los parajes, el embarcadero, la mina y las guaridas. `now` = región a la que se
+ * La isla en pequeño, de punta a punta: el camino, los parajes, el embarcadero, la mina, el helipuerto y las guaridas. `now` = región a la que se
  * va (encendida; −1 = ninguna) y `cleared` = máscara de las ya exploradas (apagadas).
  */
 export function paintIslandMap(canvas: HTMLCanvasElement, isle: Island, now: number, cleared: number): void {
@@ -39,6 +39,15 @@ export function paintIslandMap(canvas: HTMLCanvasElement, isle: Island, now: num
   g.fillStyle = '#0c0a14'
   g.fillRect(m, H - 11, 1, 1)
   g.fillRect(m - 1, H - 4, 3, 3)
+  // El helipuerto: la diana y, encima, el rotor.
+  const p = at(isle.padX)
+  g.fillStyle = '#e2e8f0'
+  g.fillRect(p - 3, H - 9, 7, 1)
+  g.fillStyle = '#e8a33d'
+  g.fillRect(p - 1, H - 8, 4, 3)
+  g.fillRect(p - 3, H - 7, 2, 1)
+  g.fillStyle = '#fde047'
+  g.fillRect(p - 3, H - 4, 7, 1)
   for (let n = 0; n < ISLAND.regions; n++) {
     const x = Math.max(0, Math.min(W - ISLE_ICON, at(isle.lairAt(n) + 160) - ISLE_ICON / 2))
     g.globalAlpha = n === now || now < 0 ? 1 : (cleared >> n) & 1 ? 0.35 : 0.75

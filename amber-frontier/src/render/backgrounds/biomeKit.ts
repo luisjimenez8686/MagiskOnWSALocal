@@ -110,7 +110,7 @@ const NEAR: Readonly<Record<DayPhase, readonly number[]>> = {
   night: [0.6, 0.17, 0.22, 0.34, 2, 4, 14],
 }
 
-const CLOUD: Readonly<Record<DayPhase, Ramp>> = {
+export const CLOUD: Readonly<Record<DayPhase, Ramp>> = {
   dawn: ramp('#f3d3d8', 0.7, '#9a86c0', '#fffaf0'),
   day: ramp('#e4eef6', 0.8, '#86a6cc', '#ffffff'),
   dusk: ramp('#e58f78', 0.8, '#5b3a86', '#ffe0a8'),
@@ -130,7 +130,7 @@ export function gradeLit(p: Painter, phase: DayPhase, lights: ReadonlySet<number
 }
 
 /** Tiñe una pieza suelta como un plano del bioma: la hora del día y su bruma. */
-export function tint(p: Painter, b: Recipe, phase: DayPhase, haze: number): void {
+export function tint(p: Painter, b: Pick<Recipe, 'sky' | 'grade'>, phase: DayPhase, haze: number): void {
   const stops = b.sky[phase]
   p.grade(lerpGrade(GRADE[phase], b.grade ?? 1), rgb(stops[stops.length - 1]?.[1] ?? '#ffffff'), haze)
 }

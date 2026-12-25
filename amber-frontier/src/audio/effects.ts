@@ -14,11 +14,13 @@ export type SoundName =
   | 'calm' | 'darts' | 'scan' | 'warn' | 'dome' | 'resolved' | 'chest' | 'pomodoro'
   | 'pick' | 'stabilize' | 'alarm' | 'dart' | 'shock'
   | 'dig' | 'crumble' | 'gem' | 'torch' | 'timber' | 'cart' | 'lift' | 'clank' | 'discovery'
+  | 'spool' | 'settle' | 'glide' | 'rope' | 'bridge' | 'chip'
 export const SOUND_NAMES: readonly SoundName[] = [
   'click', 'pickup', 'coin', 'notify', 'shutter', 'sonar', 'flow', 'rescue', 'hatch', 'levelUp', 'flare',
   'calm', 'darts', 'scan', 'warn', 'dome', 'resolved', 'chest', 'pomodoro',
   'pick', 'stabilize', 'alarm', 'dart', 'shock',
   'dig', 'crumble', 'gem', 'torch', 'timber', 'cart', 'lift', 'clank', 'discovery',
+  'spool', 'settle', 'glide', 'rope', 'bridge', 'chip',
 ]
 
 export const FX_RATE = NATURE_RATE
@@ -333,6 +335,70 @@ export function bakeEffect(name: SoundName): Float32Array {
       run(x, 'harp', [62, 66, 69, 73, 78], 0.13, 0.6, 0.15)
       run(x, 'celesta', [81, 85, 90], 0.2, 0.42, 0.85)
       return normalise(fade(outdoors(x, 0.6), 1.5), 0.055)
+    }
+    // ---- el cielo: aire libre, madera y cuerda
+    case 'spool': {
+      // El helicóptero: la turbina que silba, las palas que cogen vueltas y se alejan hacia arriba.
+      const x = buffer(9)
+      whistle(x, 0.05, 3.4, 196, 440, 0.1, 0.004)
+      whistle(x, 3.2, 5.4, 440, 415, 0.07, 0.004)
+      let t = 0.15
+      for (let gap = 0.42; t < 8.6; gap = Math.max(0.105, gap * 0.9)) {
+        const force = Math.min(1, t / 2.6) * (t < 4 ? 1 : Math.max(0.12, 1 - (t - 4) / 5))
+        grain(x, Math.floor(t * FX_RATE), 74, 0.034, 0.9 * force, -0.3)
+        grain(x, Math.floor((t + 0.012) * FX_RATE), 148, 0.018, 0.28 * force, -0.2)
+        t += gap
+      }
+      return normalise(fade(x, 2), 0.032)
+    }
+    case 'settle': {
+      // Toca con los patines y las palas se van parando.
+      const x = buffer(5)
+      grain(x, 40, 118, 0.07, 0.8, -0.2)
+      grain(x, Math.floor(0.05 * FX_RATE), 262, 0.05, 0.3)
+      whistle(x, 0.05, 4, 415, 185, 0.07, 0.004)
+      let t = 0.1
+      for (let gap = 0.12; t < 4.4; gap *= 1.09) {
+        const force = Math.max(0, 1 - t / 4.6)
+        grain(x, Math.floor(t * FX_RATE), 74, 0.034, 0.8 * force, -0.3)
+        t += gap
+      }
+      return normalise(fade(x, 1.2), 0.03)
+    }
+    case 'glide': {
+      // La tela que se tensa y el viento que la levanta.
+      const x = buffer(2.8)
+      grain(x, 60, 210, 0.03, 0.6, -0.2)
+      grain(x, Math.floor(0.07 * FX_RATE), 330, 0.02, 0.35, -0.2)
+      whistle(x, 0.08, 2.5, 294, 392, 0.22, 0.012)
+      whistle(x, 0.3, 2.1, 440, 587, 0.08, 0.01)
+      run(x, 'harp', [69, 74, 78], 0.16, 0.34, 0.12)
+      return normalise(fade(x, 1.1), 0.032)
+    }
+    case 'rope': {
+      // La cuerda corre por la polea y queda tensa.
+      const x = buffer(1.5)
+      for (let i = 0; i < 16; i++) grain(x, Math.floor((0.02 + i * 0.036) * FX_RATE), 760 + rng() * 380, 0.004, 0.2)
+      whistle(x, 0.6, 0.5, 147, 220, 0.4, 0.004)
+      strike(x, 'kalimba', 62, 0.62, 0.6)
+      return normalise(fade(x, 0.5), 0.034)
+    }
+    case 'bridge': {
+      // El último tablón y un arpegio abierto, como quien mira el paso ya hecho.
+      const x = buffer(3.4)
+      grain(x, 40, 310, 0.03, 0.8, -0.1)
+      grain(x, 40, 128, 0.05, 0.5, -0.2)
+      run(x, 'harp', [62, 69, 74, 78, 81], 0.1, 0.6, 0.18)
+      pad(x, 'strings', 57, 3.2, 0.24)
+      strike(x, 'celesta', 86, 0.8, 0.4)
+      return normalise(fade(outdoors(x, 0.4), 1.3), 0.046)
+    }
+    case 'chip': {
+      // Trabajo fino: brocha, sobre y herramienta pequeña.
+      const x = buffer(0.6)
+      for (let i = 0; i < 9; i++) grain(x, Math.floor((0.01 + i * 0.04 + rng() * 0.012) * FX_RATE), 900 + rng() * 700, 0.003, 0.3 * (0.6 + rng() * 0.4))
+      grain(x, Math.floor(0.42 * FX_RATE), 520, 0.012, 0.4)
+      return normalise(fade(x, 0.2), 0.016)
     }
   }
 }

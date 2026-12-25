@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, WINGBEAT } from '../game/config'
+import { CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
@@ -7,6 +7,9 @@ import { FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { docked } from '../game/sanctuary/Barter'
 import { IslandRenderer } from './IslandRenderer'
+import { ISLE_GONE, SkyRenderer } from './sky/SkyRenderer'
+import { HeliRenderer } from './vehicles/HeliRenderer'
+import { wingFrame } from './wings'
 import { chargeTime, nextHit, telegraphs, type TrailEvent } from '../game/ExpeditionSystem'
 import { duoPartner, type WaveEventKind } from '../game/combat/WaveEvents'
 import type { EnemyAffix } from '../game/combat/Combat'
@@ -146,14 +149,6 @@ const FLOW_AURA = '#f59e0b'
 /** Mariposas a la vez en pantalla. */
 const FLIES = 9
 
-/** Fotograma de vuelo: unos aletazos y un planeo con las alas horizontales, más largo cuanto mayor es el animal. */
-function wingFrame(phase: number, size: keyof typeof DISTRICTS.shown): number {
-  const { fps, beats, glide } = WINGBEAT[size]
-  const flap = (beats * WINGBEAT.frames) / fps
-  const t = phase % (flap + glide)
-  return t < flap ? WINGBEAT.level + Math.floor(t * fps) : WINGBEAT.level
-}
-
 export class Renderer {
   private readonly bg = new BackgroundRenderer()
   private readonly weather = new WeatherRenderer()
@@ -229,6 +224,7 @@ export class Renderer {
   private readonly crewView = crewLook()
   /** La mina de cada isla: la bocamina y todo lo de abajo. */
   private readonly mine = new MineRenderer(this.crew, this.light)
+  private readonly sky = new SkyRenderer(this.crew, this.dolls, new HeliRenderer(this.light, this.dolls), this.light)
   private readonly alarm = new EmergencyRenderer(this.light, this.vehicles, this.crew, this.shots, this.bursts, this.tactical, this.flash)
   /** Yacimientos, safaris y rescates de la expedición de campo. */
   private readonly stations = new StationRenderer(this.light)
@@ -315,7 +311,26 @@ export class Renderer {
     this.light.set(phase, w.mode === 'expedition' ? RECIPES[w.expedition.biome].grade ?? 1 : 1)
     if (w.mode === 'expedition') {
       this.mine.warmUp(w, width)
-      if (!w.mineVisit.below) this.drawSurface(ctx, w, width, w.view.px, dt)
+      this.sky.warmUp(w, width)
+      if (w.skyVisit.above) {
+        const v = w.skyVisit
+        const bare = scenery0 !== 'full'
+        this.light.set(phase, 1)
+        this.sky.drawBack(ctx, w, width, scenery, bare)
+        // La isla se queda abajo mientras sube el helicóptero, hasta que se pierde de vista.
+        if (v.sink < ISLE_GONE) {
+          this.light.set(phase, RECIPES[w.expedition.biome].grade ?? 1)
+          ctx.save()
+          ctx.beginPath()
+          ctx.rect(0, v.sink, width, GAME_HEIGHT)
+          ctx.clip()
+          ctx.translate(0, v.sink)
+          this.drawSurface(ctx, w, width, w.view.px + v.view.px + Math.round(w.skyPad), dt)
+          ctx.restore()
+          this.light.set(phase, 1)
+        }
+        this.sky.drawFront(ctx, w, width, scenery, bare, this.clean)
+      } else if (!w.mineVisit.below) this.drawSurface(ctx, w, width, w.view.px, dt)
       else {
         const v = w.mineVisit.view
         // La superficie sube y se pierde por arriba mientras baja la jaula; después solo queda el subsuelo.
@@ -384,7 +399,7 @@ export class Renderer {
     // Bajo el agua de la laguna del Safari no vuelan mariposas ni caen hojas.
     const sunk = w.mode === 'park' && s.parkView === 'safari' && w.safari.env === 'aquatic' && w.safari.phase !== 'drive'
     if (w.mode === 'park' && s.seasonalPark && !focus && !sunk) drawSeason(ctx, w, width)
-    if (!focus && !w.lowPower && !sunk && !(w.mode === 'expedition' && w.mineVisit.below)) this.drawAmbient(ctx, w)
+    if (!focus && !w.lowPower && !sunk && !(w.mode === 'expedition' && (w.mineVisit.below || w.skyVisit.above))) this.drawAmbient(ctx, w)
     this.drawParticles(ctx, w)
     if (!this.clean) this.drawFloats(ctx, w)
     toScreen(ctx)
@@ -424,7 +439,7 @@ export class Renderer {
     const weatherOn = s.weatherEnabled && !focus
     const air = weatherOn && !w.lowPower
     const phase = w.dayNight.phase
-    const under = w.mineVisit.below
+    const away = w.mineVisit.below || w.skyVisit.above
     const exp = w.expedition
     const right = width + off
     const at = exp.distance + off
@@ -449,6 +464,8 @@ export class Renderer {
     this.island.drawGone(ctx, w)
     const pit = !focus && scenery0 === 'full' && exp.islandA > 0 ? this.island.pit(off, right) : null
     if (pit !== null || w.mineVisit.on) this.mine.drawMouth(ctx, w, w.mineVisit.on ? Math.round(w.mineMouth) : (pit ?? 0), exp.islandA)
+    const pad = !focus && scenery0 === 'full' && exp.islandA > 0 ? this.island.helipad(off, right) : null
+    if (pad !== null || w.skyVisit.on) this.sky.drawParked(ctx, w, w.skyVisit.on ? Math.round(w.skyPad) : (pad ?? 0), w.skyVisit.on ? 1 : exp.islandA)
     if (near) this.drawExpedition(ctx, w, right)
     ctx.translate(off, 0)
     if (this.domeFlash > 0) {
@@ -459,11 +476,11 @@ export class Renderer {
     if (here > 0) this.stations.drawHazardFront(ctx, exp, w.time, width, here)
     this.field.drawRadar(ctx, exp.state, w.time, width)
     if (air) this.weather.ambience(ctx, exp.biome, w.weather.kind, phase, w.time, width, scenery)
-    if (exp.biome === 'mirror_salt' && !focus && !w.lowPower && !under) this.life.drawMirror(ctx, width, scenery)
+    if (exp.biome === 'mirror_salt' && !focus && !w.lowPower && !away) this.life.drawMirror(ctx, width, scenery)
     this.bg.drawNear(ctx, exp.biome, phase, at, width, scenery0, scenery, w.time, w.lowPower)
     ctx.translate(-off, 0)
     this.island.drawLabels(ctx, w, off, right)
-    if (!this.clean && !w.mineVisit.on) this.island.drawPins(ctx, w)
+    if (!this.clean && !w.mineVisit.on && !w.skyVisit.on) this.island.drawPins(ctx, w)
     // Barras, afinidades y carteles por delante de la hierba cercana, para que se lean siempre.
     if (near && exp.hasEvent && exp.event.kind === 'encounter') {
       this.drawFootBars(ctx, w)
@@ -770,8 +787,8 @@ export class Renderer {
   private drawRiders(ctx: CanvasRenderingContext2D, w: GameWorld, x: number, jolt: number, west: boolean): void {
     const kit = kitOf(w.expedition.biome)
     const cast = w.cast.members
-    // En la mina han subido a la jaula: el vehículo espera vacío.
-    if (w.mineVisit.on) return
+    // Han subido a la jaula de la mina o al helicóptero: el vehículo espera vacío.
+    if (w.mineVisit.on || w.skyVisit.on) return
     let n = 0
     for (const m of cast) if (m.aboard && n < RIDERS.length) n++
     if (n === 0) return

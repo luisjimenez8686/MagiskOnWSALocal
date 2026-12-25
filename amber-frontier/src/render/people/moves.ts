@@ -57,6 +57,7 @@ export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   hew: { n: 14, secs: 3, w: [1.5, 1.2, 1.1, 1.1, 1.1, 1.3, 1.9, 0.4, 0.5, 1.3, 1.5, 1.2, 1.1, 1.4] },
   push: { n: 12, secs: 1, stride: 32 },
   light: { n: 10, secs: 1, once: true },
+  glide: { n: 6, secs: 1.8 },
   // Media vuelta (con una caja en brazos, `haul`): se abre, de cara y se cierra hacia el otro lado.
   turn: { n: 3, secs: 1, once: true },
   haul: { n: 3, secs: 1, once: true },
@@ -577,6 +578,15 @@ function turn(id: SpecialistId, i: number, load: boolean): Pose {
   }
 }
 
+/**
+ * Colgado del ala delta: el cuerpo recto, los pies juntos y las dos manos por delante, en la barra. Se dibuja de pie y
+ * quien lo pinta lo tumba en el aire.
+ */
+function glide(i: number, n: number): Pose {
+  const s = Math.sin((i / n) * Math.PI * 2)
+  return { ...STAND, lean: -1.4, head: [-2.6, 0.4], footN: [-5 + s * 0.6, 1.4, 0.95], footF: [-3.4 - s * 0.6, 1, 0.95], handN: [14.6, -4 + s * 0.4], handF: [13.8, -5 + s * 0.4], face: i === n - 1 ? 'blink' : 'happy', beat: i }
+}
+
 export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
   const n = MOVES[move].n
   switch (move) {
@@ -616,6 +626,7 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
     case 'thumbs': return thumbs(i)
     case 'turn': case 'haul': return turn(id, i, move === 'haul')
     case 'cheer': return cheer(id, i)
+    case 'glide': return glide(i, n)
     case 'ride':
       // Sentado en un vehículo: mira el paisaje con las manos en el regazo.
       return { ...STAND, handN: [7, 14], handF: [8, 13.6], sink: BREATH[i * 2] ?? 0, head: [[0, 0, 1, 1][i] ?? 0, 0], face: i === 3 ? 'happy' : i === 1 ? 'blink' : 'calm', beat: i }

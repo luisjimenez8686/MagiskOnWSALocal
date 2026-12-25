@@ -35,7 +35,7 @@ interface Baked {
 export function* landmarkSteps(kind: ScenicKind, biome: PlayableBiomeId, phase: DayPhase): Generator<void, LiveDestination> {
   const m = MATS[biome]
   const wet = biome === 'coral_lagoon'
-  const site = kind === 'harbor' || kind === 'mine' ? SITES[kind] : null
+  const site = kind === 'harbor' || kind === 'mine' || kind === 'pad' ? SITES[kind] : null
   const p = new Stage(site ? site.span : LANDMARK.span[kind as LandmarkKind], wet)
   const parts = site ? site.parts(m, biome) : (LAND[kind as LandmarkKind] ?? SEA[kind as LandmarkKind] ?? (() => []))(m)
   for (const part of parts) {
@@ -49,7 +49,7 @@ export function* landmarkSteps(kind: ScenicKind, biome: PlayableBiomeId, phase: 
 }
 
 /** Los que se guardan: todos los de la isla a dos horas del día, y los de la isla de la que se viene. */
-const KEEP = 21
+const KEEP = 24
 /** Tiempo (ms) que se dedica por fotograma si lo que falta ya está a la vista, y lo que tarda en aparecer (s). */
 const BUDGET = 7
 const FADE = 0.4

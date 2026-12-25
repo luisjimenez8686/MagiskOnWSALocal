@@ -3,13 +3,17 @@ import { MINE } from '../config'
 const V = MINE.view
 
 /**
- * La vista bajo tierra: `x` = borde izquierdo de lo que se ve, en px de la mina. Sola, va detrás del frente con calma;
- * con las flechas o arrastrando se aparta para mirar otro tramo de la galería y, al rato de no tocarla, vuelve.
+ * La vista fuera de la superficie: en la mina y entre los pilares del cielo. `x` = borde izquierdo de lo que se ve, en px
+ * de ese sitio. Sola, va detrás del trabajo con calma; con las flechas o arrastrando se aparta para mirar otro tramo y,
+ * al rato de no tocarla, vuelve.
  */
 export class MineView {
   x = 0
-  /** Profundidad que queda en la línea del suelo de la ventana. */
+  /** Profundidad (o altura) que queda en la línea del suelo de la ventana. */
   y = 0
+  /** Extremos de lo que se puede ver. */
+  private lo = -(MINE.half + 1.5) * MINE.tile
+  private hi = (MINE.half + 1.5) * MINE.tile
   away = false
   drive: -1 | 0 | 1 = 0
   private speed = 0
@@ -31,6 +35,11 @@ export class MineView {
     this.home()
     this.back = false
     this.speed = 0
+  }
+
+  bound(lo: number, hi: number): void {
+    this.lo = lo
+    this.hi = hi
   }
 
   push(dir: -1 | 0 | 1): void {
@@ -71,8 +80,9 @@ export class MineView {
   }
 
   update(dt: number, auto: number, width: number): void {
-    const hi = Math.max(0, (MINE.half + 1.5) * MINE.tile - width)
-    const lo = -(MINE.half + 1.5) * MINE.tile
+    const lo = this.lo
+    // En una ventana más ancha que todo el sitio, el centro (x = 0) nunca se sale por la izquierda.
+    const hi = Math.max(0, this.hi - width)
     let want: number
     if (!this.away) {
       const goal = Math.max(lo, Math.min(hi, auto))

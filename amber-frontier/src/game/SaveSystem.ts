@@ -11,6 +11,7 @@ import { parseNext, type NextState } from './progression/NextSteps'
 import { parseWardrobe, type WardrobeState } from './progression/Wardrobe'
 import { parseWorkday, type Workday } from './progression/Workday'
 import { parseMine, type MineSave, type MineState } from './world/Mine'
+import { parseSky, type SkySave, type SkyState } from './world/Sky'
 import { parseExpedition, posInt, type ExpeditionState } from './ExpeditionSystem'
 import { parseIncubator, type IncubatorState } from './IncubatorSystem'
 import { parseInspection, type InspectionState } from './park/Inspection'
@@ -93,11 +94,13 @@ export interface SaveData {
   containment: ContainmentState
   /** La mina de cada isla: lo excavado, los minerales y las mejoras. */
   mine: MineSave
+  /** Los pilares del cielo de cada isla: puentes, hallazgos, materiales y mejoras (opcional). */
+  sky: SkySave
   /** (L4·80) Lo conseguido en la jornada en curso y el último instante con alguien delante (opcional). */
   session: Workday
 }
 
-export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt' | 'mine'> & { mine: MineState }
+export type LoadedGame = Omit<SaveData, 'game' | 'version' | 'savedAt' | 'mine' | 'sky'> & { mine: MineState; sky: SkyState }
 
 /** Texto JSON → partida válida, o null si no es una partida de Amber Frontier. Nunca lanza. */
 export function parseSaveText(text: string | null): LoadedGame | null {
@@ -151,6 +154,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     works: parseWorks(o['works']),
     containment: parseContainment(o['containment']),
     mine: parseMine(o['mine']),
+    sky: parseSky(o['sky']),
     session: parseWorkday(o['session'], saved),
   }
 }

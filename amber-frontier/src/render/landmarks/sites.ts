@@ -13,9 +13,10 @@ import { motion } from '../Motion'
 /**
  * Los sitios fijos de cada isla que no son parajes ni guaridas. El embarcadero es por donde se llega: en tierra, una
  * lancha de seis metros amarrada a un muelle de madera; en la Laguna, su quilla vista desde el fondo, con la cadena, la
- * cesta y la cuna del submarino; en la Sima, un montacargas. Todo a la escala del equipo (35 px por metro).
+ * cesta y la cuna del submarino; en la Sima, un montacargas. El helipuerto es de donde se sube al cielo. Todo a la escala
+ * del equipo (35 px por metro).
  */
-export type SiteKind = 'harbor' | 'mine'
+export type SiteKind = 'harbor' | 'mine' | 'pad'
 export interface Site {
   readonly span: number
   parts(m: Mats, biome: PlayableBiomeId): readonly Part[]
@@ -486,7 +487,193 @@ function grotto(m: Mats): readonly Part[] {
   }]
 }
 
+// ---------------------------------------------------------------- el helipuerto
+
+/** Centro de la diana, donde queda la cabina. */
+const DIANA = ISLAND.pad.w / 2
+const PAD_RED = ramp('#c8452f', 1, '#3a1226', '#ffd0b0')
+
+/** Plataforma de aterrizaje de 7 m: tablones sobre vigas (o chapa), borde ámbar y negro y luces a ras de suelo. */
+function deck(p: Stage, r: Ramp, wood: boolean): void {
+  const x0 = DIANA - 124
+  const x1 = DIANA + 124
+  p.begin()
+  p.area(x0, B - 6, x1, B + 1, (x, y) => {
+    const edge = Math.min(x - x0, x1 - 1 - x)
+    if (edge < 6 - (y - B + 6) && y < B - 3) return null
+    if (y < B - 4) {
+      // El tablero, casi de canto: la diana y las marcas se leen como trazos.
+      const d = Math.abs(x - DIANA)
+      if ((d > 44 && d < 52) || d < 4) return tone(CREAM, 0.75)
+      if (d > 104 && d < 112) return tone(AMBER, 0.55)
+      return tone(r, 0.6 + (p.noise(x * 2, y, 3, 4) - 0.5) * 0.5 - (wood && x % 9 === 0 ? 0.9 : 0))
+    }
+    return Math.floor((x + (y - B) * 1.4) / 9) % 2 ? tone(AMBER, 0.35 - (y - B + 4) * 0.12) : tone(DARK_STEEL, -0.2)
+  })
+  p.end({ ink: 0.6, shadow: 0.3 })
+  for (const x of [x0 + 9, x1 - 10] as const) ball(p, x, B - 8, 3, 3, LIT, { gloss: 1 })
+}
+
+/** Manga de viento a franjas en su mástil de 3 m: la mece la brisa. */
+function windsock(p: Stage, x: number, r: Ramp): void {
+  post(p, x, B - 104, B + 1, 3, STEEL)
+  for (const s of [-1, 1] as const) p.line(x, B - 70, x + s * 13, B, 1, tone(DARK_STEEL, 0.3))
+  bar(p, x - 5, B - 104, x + 5, B - 104, 2, STEEL)
+  const q = p.part(null, 1.8, 2.4)
+  q.begin()
+  q.area(x + 1, B - 108, x + 42, B - 82, (px, py) => {
+    const u = (px - x - 1) / 41
+    const mid = B - 102 + u * u * 15
+    const half = 6.6 - u * 3.4
+    if (Math.abs(py - mid) > half) return null
+    return tone(Math.floor(u * 5) % 2 ? CREAM : r, 0.45 - ((py - mid) / half) * 0.6 + (p.noise(px, py, 6, 4) - 0.5) * 0.4)
+  })
+  q.end({ ink: 0.5, shadow: 0 })
+}
+
+/** Cartel del helipuerto: un helicóptero visto de lado. */
+function heliSign(p: Stage, x: number, y: number): void {
+  board(p, x, y, 30, 22, HULL, CREAM)
+  const c = tone(CREAM, 0.7)
+  p.rect(x + 6, y + 5, 19, 1, c)
+  p.rect(x + 16, y + 6, 1, 2, c)
+  for (const [a, b, w] of [[13, 8, 9], [12, 9, 12], [6, 10, 18], [5, 9, 2], [13, 11, 11], [14, 12, 8], [12, 15, 13]] as const) p.rect(x + a, y + b, w, 1, c)
+  p.rect(x + 15, y + 13, 1, 2, c)
+  p.rect(x + 21, y + 13, 1, 2, c)
+}
+
+/** Depósito de combustible en su cuna, con la manguera enrollada. */
+function fuelTank(p: Stage, x: number, r: Ramp): void {
+  for (const k of [10, 52] as const) poly(p, [[x + k - 4, B - 12], [x + k + 4, B - 12], [x + k + 7, B + 1], [x + k - 7, B + 1]], DARK_STEEL, { l: 0.1 })
+  p.begin()
+  p.area(x, B - 40, x + 62, B - 9, (px, py) => {
+    const cap = Math.max(0, 7 - Math.min(px - x, x + 61 - px))
+    const v = (py - B + 24.5) / (15.4 - (cap * cap) / 9)
+    if (Math.abs(v) > 1) return null
+    const band = px === x + 20 || px === x + 42
+    return py > B - 29 && py < B - 24 ? tone(AMBER, 0.45 - v * 0.6) : tone(r, 0.35 - v * 0.75 - (band ? 0.5 : 0) + (p.noise(px * 0.5, py, 6, 3) - 0.5) * 0.25)
+  })
+  p.end({ ink: 0.6, shadow: 0.3 })
+  p.rect(x + 28, B - 44, 7, 4, tone(DARK_STEEL, 0.3))
+  // Surtidor y manguera.
+  p.rect(x + 63, B - 33, 7, 34, tone(PAD_RED, 0.2))
+  p.rect(x + 63, B - 33, 2, 34, tone(PAD_RED, 0.6))
+  p.rect(x + 64, B - 29, 5, 6, tone(CREAM, 0.5))
+  for (let k = 0; k < 3; k++) p.area(x + 58 - k, B - 20 - k, x + 78 + k, B + 1, (px, py) => (Math.abs(Math.hypot((px - x - 68) * 0.95, py - B + 9) - 5.5 - k * 1.6) < 0.7 ? tone(RUBBER, 0.1 + k * 0.2) : null))
+}
+
+/** Puesto de radio al aire libre: mesa plegable, equipo encendido, toldo y antena. */
+function radioDesk(p: Stage, x: number): void {
+  for (const k of [0, 47] as const) p.rect(x + k, B - 64, 2, 65, tone(PINE, 0.2))
+  poly(p, [[x - 9, B - 60], [x + 4, B - 70], [x + 47, B - 73], [x + 59, B - 62], [x + 57, B - 58], [x - 8, B - 56]], (px, py) => tone(CLOTH, 0.5 - (py - B + 72) * 0.05 + p.relief(px, py, 9, 6) * 0.8 - (px > x + 46 ? 0.35 : 0)))
+  bar(p, x + 4, B - 27, x + 45, B - 27, 3, PINE)
+  p.line(x + 9, B - 26, x + 20, B, 2, tone(PINE, -0.1))
+  p.line(x + 40, B - 26, x + 29, B, 2, tone(PINE, -0.35))
+  crate(p, x + 8, B - 28, 19, 14, DARK_STEEL, 5)
+  p.rect(x + 11, B - 39, 8, 5, rgb('#8ff0c0'))
+  for (const k of [0, 3, 6] as const) p.rect(x + 11 + k, B - 32, 2, 2, tone(k ? LIT : AMBER, 0.7))
+  p.rect(x + 31, B - 34, 10, 6, tone(CREAM, 0.5))
+  p.line(x + 33, B - 32, x + 39, B - 32, 1, tone(HULL, 0.1))
+  p.line(x + 49, B - 60, x + 54, B - 112, 1, tone(DARK_STEEL, 0.35))
+  ball(p, x + 54, B - 113, 1.6, 1.6, PAD_RED)
+}
+
+function helipad(m: Mats): readonly Part[] {
+  const cold = m.plant === 'pine'
+  return [
+    {
+      x: 0,
+      paint: (p) => {
+        tall(p, m, 6, B, 94, 9)
+        tall(p, m, 308, B, 82, 4)
+        fuelTank(p, 26, cold ? CREAM : HULL)
+        radioDesk(p, 214)
+      },
+    },
+    {
+      x: 0,
+      paint: (p) => {
+        windsock(p, 292, PAD_RED)
+        deck(p, PINE, true)
+        heliSign(p, 104, B - 62)
+        post(p, 119, B - 40, B - 4, 4, TIMBER, { kind: 'wood' })
+        for (const [x, r] of [[2, RUST], [15, AMBER]] as const) barrel(p, x + 8, B + 1, 13, 22, r, { hoops: STEEL })
+        crate(p, 270, B + 1, 22, 17, PINE, 4)
+        crate(p, 274, B - 16, 15, 11, OAK, 8)
+        plant(p, m, 306, B + 1, 14, 5)
+        plant(p, m, 2, B + 1, 12, 8)
+      },
+      light: (p, night) => {
+        for (const x of [DIANA - 115, DIANA + 114] as const) p.glow(x, B - 8, night ? 26 : 10, night ? 20 : 8, rgb('#9ff5d0'), night ? 0.55 : 0.3)
+        p.glow(228, B - 36, night ? 26 : 12, night ? 20 : 10, rgb('#8ff0c0'), night ? 0.4 : 0.18)
+        if (night) p.life.push(motion('glow', DIANA - 115, B - 8, 40, 28, '#8ff5c8', { s: 3, z: 2 }), motion('glow', DIANA + 114, B - 8, 40, 28, '#8ff5c8', { s: 7, z: 2 }))
+      },
+    },
+  ]
+}
+
+/** En la Laguna el helicóptero espera seco bajo una cúpula: aquí van su cimiento, los pilotes con luces y las bombonas de flotación. */
+function domeBase(m: Mats): readonly Part[] {
+  return [{
+    x: 0,
+    paint: (p) => {
+      tall(p, m, 4, B, 88, 4)
+      tall(p, m, 314, B, 96, 7)
+      mass(p, 0, 316, (x) => B + 1 - 7 * (1 - Math.pow((x - DIANA) / 158, 2)) + (p.noise(x, 0, 11, 5) - 0.5) * 2, B + 1, m.soil, { relief: 9, seed: 6, end: { ink: 0.4, shadow: 0.2 } })
+      for (const s of [-1, 1] as const) {
+        post(p, DIANA + s * 148, B - 74, B, 4, STEEL)
+        ball(p, DIANA + s * 148, B - 78, 5, 5.5, ramp('#bff6ff', 0.8, '#2a7aa8', '#ffffff'), { gloss: 1, l: 0.3 })
+        barrel(p, DIANA + s * 134, B + 1, 11, 24, s > 0 ? AMBER : HULL, { hoops: STEEL })
+      }
+      heliSign(p, 276, B - 50)
+      deck(p, STEEL, false)
+      branchCoral(p, 30, B + 1, 20, CORAL_O, TIP, 4)
+      fanCoral(p, 298, B + 1, 18, PURPLE, 7)
+      plant(p, m, 14, B + 1, 12, 6)
+      p.life.push(motion('fish', 20, 30, 260, 40, '#ffb03a', { c2: '#fff4d8', s: 5, z: 2 }), motion('beam', 80, 0, 150, 100, '#dffcff', { s: 6 }))
+    },
+    light: (p, night) => {
+      for (const s of [-1, 1] as const) {
+        p.glow(DIANA + s * 148, B - 78, night ? 36 : 16, night ? 30 : 14, rgb('#9feeff'), night ? 0.5 : 0.25)
+        p.life.push(motion('glow', DIANA + s * 148, B - 78, 42, 38, '#8fe8ff', { s: s + 3, z: 2 }))
+      }
+    },
+  }]
+}
+
+/** En la Sima, repisa de acero anclada a la roca, con focos que marcan la chimenea por la que se sale. */
+function ledge(m: Mats): readonly Part[] {
+  return [{
+    x: 0,
+    paint: (p) => {
+      tall(p, m, 4, B, 86, 3)
+      rock(p, 30, B + 1, 36, 50, m.rock, 5, { facet: 11 })
+      rock(p, 300, B + 1, 26, 56, m.rock, 9, { facet: 12 })
+      crystals(p, 52, B + 1, 26, m.leaf, 4, 5)
+      fuelTank(p, 62, HULL)
+      radioDesk(p, 214)
+      for (const x of [16, 276] as const) {
+        truss(p, x, B - 90, x, B + 1, 7, 9, STEEL, 12)
+        // Foco hacia arriba.
+        poly(p, [[x - 8, B - 104], [x + 9, B - 108], [x + 6, B - 92], [x - 4, B - 91]], DARK_STEEL, { l: 0.2 })
+        p.rect(x - 7, B - 106, 15, 3, rgb('#fff2c0'))
+      }
+      deck(p, STEEL, false)
+      heliSign(p, 104, B - 62)
+      post(p, 119, B - 40, B - 4, 4, STEEL)
+      plant(p, m, 296, B + 1, 15, 6)
+    },
+    light: (p, night) => {
+      for (const x of [16, 276] as const) {
+        p.glow(x, B - 106, 30, 26, rgb('#ffeab0'), night ? 0.5 : 0.35)
+        p.life.push(motion('glow', x, B - 108, 46, 40, '#ffe2a0', { s: x % 5, z: 2 }))
+      }
+    },
+  }]
+}
+
 export const SITES: Readonly<Record<SiteKind, Site>> = {
   harbor: { span: ISLAND.harbor.w, parts: (m, biome) => (biome === 'coral_lagoon' ? mooring(m) : biome === 'geothermal_rift' ? hoist(m) : port(m, biome)) },
   mine: { span: ISLAND.mine.w, parts: (m, biome) => (biome === 'coral_lagoon' ? grotto(m) : pithead(m)) },
+  pad: { span: ISLAND.pad.w, parts: (m, biome) => (biome === 'coral_lagoon' ? domeBase(m) : biome === 'geothermal_rift' ? ledge(m) : helipad(m)) },
 }
