@@ -23,6 +23,8 @@ Nombre provisional: nunca usar la marca «Jurassic».
   sacudida solo con `ctx.translate()`.
 - Ventana = franja (96, 140, 175 o 210 px; de serie, 175) + 280 × escala de la interfaz. La escena lógica mide siempre 140 px de alto; el lienzo guarda 1 o 2 píxeles enteros por cada uno (`src/render/screen.ts`: usar `viewWidth(ctx)` y `toScreen(ctx)`, nunca `ctx.canvas.width` ni `setTransform` a mano), panel máx. 360x270 con scroll, `data-interactive` en toda UI.
 - `uiohook-napi`: solo pulsos genéricos; jamás qué tecla.
+- Hojas de dinosaurio: siempre a través de `SheetCache` (`src/render/sprites/`), que pone tope a la memoria.
+- Lo que se añada con especies propias (Jefes, manadas, voladores) pasa por `src/game/demo.ts`: la demo solo enseña sus 8 especies.
 - Arte procedural con `Painter` (`src/render/art/`) a resolución nativa, horneado una vez; sin emojis en la UI.
 - Textos con `t('clave')` en 5 idiomas (es, en, pt, fr, de); `npm run check:i18n` sin problemas.
 - Tras cada cambio: `npm run typecheck` y `npm run build`; actualizar el Documento Maestro, que vive
@@ -33,4 +35,7 @@ Nombre provisional: nunca usar la marca «Jurassic».
 ## Comandos
 - `npm run dev` — Vite + Electron con recarga
 - `npm run typecheck` / `npm run build`
+- `npm run verify:release` — lo de antes de publicar, en un solo paso: tipos, textos, simulación de 24 h, versión completa y demo, que no se cuelen herramientas de prueba, reglas del proyecto y `taskbar-hero/` intacto
+- `AF_DEBUG=1 npx vite build` — la única compilación en la que existe `?debug` (`src/platform/build.ts`); la que se publica no lo lleva
+- `?trailer` (solo en `npm run dev`) — Modo Captura; con T se ve la lista de escenas y teclas
 - `npm run dist:win` — instalador NSIS + portable (en Windows)
