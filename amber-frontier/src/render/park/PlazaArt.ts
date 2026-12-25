@@ -15,11 +15,18 @@ import {
 } from './parkKit'
 import { LAB_ART_W, labSteps } from './LabHouse'
 import { visitorCenter } from './VisitorArt'
+import { MINERAL_COLOR, MINERAL_IDS } from '../../game/world/Minerals'
+import { MINERAL_CASE_Y, MINERAL_WING_H, MINERAL_WING_W, mineralCaseX, mineralLightsArt, mineralWingArt } from './MineralWing'
 import { MUSEUM_SMALL_H, museumFacadeArt } from './MuseumFacade'
 import { STALL_H, STALL_W, stallArt } from './StallArt'
 import { infoPanel, landDivider } from './LandArt'
+import { bellSheet, pedestalGlow, pedestals, pedestalSpots } from './PedestalArt'
 import { PlotBuilder, statue, type PlotSpec } from './PlotArt'
 import { shade } from './people'
+
+/** Suelo de los pedestales, y ancho de la lámina de la campana. */
+const PEDESTAL_Y = 129
+const BELL_SHEET = 44
 
 // ------------------------------------------------------------------ entrada
 
@@ -51,8 +58,21 @@ export function* entranceSteps(s: PlotSpec, out: PlotBuilder): Generator<void, v
     glow.push(x + 90, x + 206, x + 322)
     yield
   }
+  // (L5·2) Ala de Mineralogía, a continuación: cada pieza expuesta da su propia luz de noche.
+  const wing = x + (s.museum.length > 0 ? PARK_MAP.entrance.museum : 0) + 4
+  if (s.minerals !== 0) {
+    back.paste(mineralWingArt(s.minerals, on), wing, FEET + 1 - MINERAL_WING_H)
+    MINERAL_IDS.forEach((id, i) => {
+      if ((s.minerals & (1 << i)) === 0) return
+      const at = wing + mineralCaseX(i)
+      if (on) back.life.push(motion('glow', at, FEET - MINERAL_CASE_Y, 22, 28, MINERAL_COLOR[id], { s: i * 0.9, z: 0 }))
+      else if (i % 3 === 0) back.life.push(motion('sparkle', at, FEET - MINERAL_CASE_Y, 8, 10, '#ffffff', { s: i * 1.7, z: 0 }))
+    })
+    yield
+  }
   smallBench(back, L + 22)
   gradeLit(back, s.phase, LIGHTS)
+  if (on && s.minerals !== 0) back.paste(mineralLightsArt(s.minerals), wing, FEET + 1 - MINERAL_WING_H)
   if (on) for (const g of glow) back.glow(g, FEET - 14, 74, 34, WARM, 0.32)
   if (on) for (const d of [-22, 22]) back.life.push(motion('glow', gate + d, FEET - 33, 26, 24, '#ffb45a', { s: 11 + d, z: 0 }))
   back.life.push(motion('crest', gate - 21, FEET - 60, 1, 8, '#ffffff', { s: 1, z: 0 }), motion('crest', gate + 23, FEET - 60, 1, 8, '#ffffff', { s: 3, z: 0 }))
@@ -83,6 +103,7 @@ export function* entranceSteps(s: PlotSpec, out: PlotBuilder): Generator<void, v
   const lamps = [L + 14, L + PARK_MAP.entrance.base - 12]
   if (s.level >= 3) lamps.push(L + PARK_MAP.entrance.base + 206)
   if (s.museum.length > 0) lamps.push(x + 104, x + 306)
+  if (s.minerals !== 0) lamps.push(wing + MINERAL_WING_W + 6)
   lamps.forEach((q, k) => streetLamp(front, EDGE + q, GAME_HEIGHT - 3, on, seed + k))
   banner(front, EDGE + w - 26, GAME_HEIGHT - 4, 100, RESERVE, 'leaf')
   fernBush(front, EDGE + w - 34, GAME_HEIGHT + 1, 11, FERN, seed + 8)
@@ -211,6 +232,10 @@ export function* plazaSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void
   const on = isLit(s.phase)
   const { w, seed } = s
   const cx = Math.round(w / 2)
+  // (L5·10) Los pedestales, a los lados de la fuente y en su mismo plano.
+  const honour = s.honour.length > 0
+  const spots = honour ? pedestalSpots(w, s.cafe > 0 ? STALL_W : 0, s.shop > 0 ? STALL_W : 0) : []
+  const [out0 = 0, in0 = 0, in1 = 0, out1 = 0] = spots
   const trees = new Painter(w, GAME_HEIGHT)
   backTrees(trees, 10, w - 10, seed + 3, Math.round(w / 36))
   gradePhase(trees, s.phase)
@@ -232,7 +257,7 @@ export function* plazaSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void
   }
   for (const x of [cx - 32, cx + 18]) smallBench(back, x)
   if (s.decor & 1) {
-    paintStatue(back, (s.shop > 0 ? cx + 78 + STALL_W : cx + 78) + 26, FEET, 0.4)
+    paintStatue(back, honour ? Math.round((in1 + out1) / 2) : (s.shop > 0 ? cx + 78 + STALL_W : cx + 78) + 26, FEET, 0.4)
   }
   gradeLit(back, s.phase, LIGHTS)
   if (on) for (const x of [...stalls, cx]) back.glow(x, FEET - 18, 40, 24, WARM, 0.42)
@@ -242,25 +267,35 @@ export function* plazaSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void
   const fore = new Painter(w, GAME_HEIGHT)
   paving(fore, 0, w, TERRA, { seed, mosaic: CREAM, joint: ramp('#a06a50'), cx })
   fountain(fore, cx, on)
-  gradePhase(fore, s.phase)
+  const hung = honour ? pedestals(fore, spots, s.honour, PEDESTAL_Y, on, seed).bell : -1
+  gradeLit(fore, s.phase, LIGHTS)
   if (on) fore.glow(cx, 120, 88, 26, rgb('#a8f0ff'), 0.32)
+  if (on && honour) pedestalGlow(fore, spots, s.honour, PEDESTAL_Y)
   // Surtidores: seis arcos que caen hacia el centro y uno alto por detrás de la escultura.
   for (const [k, d] of [-62, -40, 40, 62].entries()) fore.life.push(motion('jet', cx + d, 126, -d * 0.55, 20 + (k % 2) * 6, '#f4feff', { s: k * 3 }))
   fore.life.push(motion('glint', cx - 68, 123, 136, 6, '#f4feff', { s: seed }))
   if (on) fore.life.push(motion('glow', cx, 104, 120, 90, '#7fe0ff', { s: 3 }))
   out.still(fore, 1)
+  if (hung >= 0) {
+    const b = bellSheet(BELL_SHEET, GAME_HEIGHT, BELL_SHEET / 2, PEDESTAL_Y)
+    gradePhase(b.p, s.phase)
+    if (on) b.p.glow(BELL_SHEET / 2, b.hook + 16, 22, 24, WARM, 0.3)
+    out.swing(b.p, 1, b.hook, 1.6, seed + 5, hung - BELL_SHEET / 2)
+  }
   yield
   const front = edged(w)
   const B = GAME_HEIGHT - 4
   streetLamp(front, EDGE + cx - 104, B, on, seed + 1)
   streetLamp(front, EDGE + cx + 104, B, on, seed + 2)
-  signpost(front, EDGE + cx + (s.shop > 0 ? 216 : 92), B + 1)
-  bench(front, EDGE + cx - 92 - 74, B - 1)
+  const sign = s.shop > 0 ? (honour ? Math.min(216, in1 - cx - 46) : 216) : 92
+  signpost(front, EDGE + cx + sign, B + 1)
+  if (!honour || s.cafe > 0) bench(front, EDGE + cx - 92 - 74, B - 1)
   topiary(front, EDGE + 40, B, 48, seed + 5, true)
   if (w > 520) {
-    streetLamp(front, EDGE + cx - 250, B, on, seed + 3)
-    streetLamp(front, EDGE + cx + 264, B, on, seed + 4)
-    topiary(front, EDGE + cx + 168, B, 42, seed + 6)
+    // Con pedestales, las farolas de fuera quedan entre los dos de cada lado y el seto deja el sitio libre.
+    streetLamp(front, EDGE + (honour ? Math.round((out0 + in0) / 2) : cx - 250), B, on, seed + 3)
+    streetLamp(front, EDGE + (honour ? Math.round((in1 + out1) / 2) : cx + 264), B, on, seed + 4)
+    if (!honour || s.shop > 0) topiary(front, EDGE + cx + Math.min(168, sign - 40), B, 42, seed + 6)
   }
   banner(front, EDGE + w - 24, B, 100, s.next === 'tunnel' ? OCEAN : SKYWARD, s.next === 'tunnel' ? 'wave' : 'wing')
   clump(front, EDGE + w - 10, GAME_HEIGHT, 14, 8, LEAF, seed + 9, { leaf: 3, ragged: 0.8, dots: YEL, dotAmount: 0.2 })

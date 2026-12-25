@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import type { GameWorld } from '../game/GameWorld'
-import { CREST_COLORS, CREST_ICONS, type Crest, PAINT_IDS, paintGoal, type PaintId, paintUnlocked, SHIELD_IDS } from '../game/progression/Livery'
+import { packCredit } from './packsBlock'
+import { CREST_COLORS, CREST_ICONS, type Crest, packCrest, PAINT_IDS, paintGoal, type PaintId, paintUnlocked, SHIELD_IDS } from '../game/progression/Livery'
 import { crestArt, crestRev, setCrest } from '../render/Crest'
 import { vehicleSwatch } from '../render/vehicles/livery'
 import { vehiclePreview } from '../render/vehicles/preview'
@@ -36,7 +37,7 @@ export function paintBlock(world: GameWorld): Block {
   root.append(view, grid, status)
   function update(): void {
     const { archive } = world.endgame
-    setCrest(world.livery.crest)
+    setCrest(world.crest)
     const key = `${shown}|${crestRev}|${world.crew.vehicle}`
     if (key !== drawn) {
       drawn = key
@@ -106,19 +107,41 @@ export function crestBlock(world: GameWorld): Block {
   const fields = row(t('ui.crest.field'), 'field')
   const marks = row(t('ui.crest.mark'), 'mark')
 
+  // (L5·10) Los de los paquetes: se ponen encima del propio, que se conserva.
+  const packBtns = world.packs.packs.flatMap((p) => p.crests.map((it) => {
+    const key = `${p.id}/${it.id}`
+    const b = button('', () => {
+      world.setPackCrest(world.livery.pack === key ? '' : key)
+      update()
+    }, undefined, 'tb-crest-btn')
+    b.append(crestArt(8, packCrest(it)))
+    tip(b, `${it.name} \u00b7 ${packCredit(p)}`)
+    return { b, key }
+  }))
+  if (packBtns.length > 0) {
+    const line = el('div', 'tb-crest-row')
+    line.append(...packBtns.map((x) => x.b))
+    root.append(el('div', 'tb-small tb-muted', t('ui.packs.yours')), line)
+  }
+  const packNote = el('div', 'tb-small tb-warn', t('ui.packs.missing'))
+  root.append(packNote)
+
   let drawn = ''
   function update(): void {
     const c = world.livery.crest
-    const key = `${c.shield}|${c.icon}|${c.field}|${c.mark}`
+    const own = world.livery.pack === '' || world.packs.crest(world.livery.pack) === null
+    const key = `${c.shield}|${c.icon}|${c.field}|${c.mark}|${world.livery.pack}|${own ? 1 : 0}`
     if (key === drawn) return
     drawn = key
-    view.replaceChildren(crestArt(18, c))
+    view.replaceChildren(crestArt(18, world.crest))
+    for (const x of packBtns) mark(x.b, x.key === world.livery.pack)
+    packNote.hidden = world.livery.pack === '' || !own
     SHIELD_IDS.forEach((shield, i) => shapeBtns[i]?.replaceChildren(crestArt(8, { ...c, shield })))
     CREST_ICONS.forEach((icon, i) => iconBtns[i]?.replaceChildren(crestArt(8, { ...c, icon })))
-    SHIELD_IDS.forEach((id, i) => mark(shapeBtns[i], id === c.shield))
-    CREST_ICONS.forEach((id, i) => mark(iconBtns[i], id === c.icon))
-    fields.forEach((b, i) => mark(b, i === c.field))
-    marks.forEach((b, i) => mark(b, i === c.mark))
+    SHIELD_IDS.forEach((id, i) => mark(shapeBtns[i], own && id === c.shield))
+    CREST_ICONS.forEach((id, i) => mark(iconBtns[i], own && id === c.icon))
+    fields.forEach((b, i) => mark(b, own && i === c.field))
+    marks.forEach((b, i) => mark(b, own && i === c.mark))
   }
   return { root, update }
 }

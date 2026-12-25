@@ -1,19 +1,22 @@
 import { t, type TranslationKey } from '../../i18n'
-import { NICKNAME_MAX, PARK, PX_PER_METRE, SUMMIT, SURVEY, THEME } from '../../game/config'
+import { AERIAL, NICKNAME_MAX, PARK, PX_PER_METRE, SUMMIT, SURVEY, THEME } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import { parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, type SpeciesId, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
-import { bar, button, el, section, setDisabled, setText, toggle, tip } from '../dom'
+import { bar, button, el, section, setDisabled, setLabel, setText, toggle, tip } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
 import { kindOf } from '../../game/park/ParkMap'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
 import { bondRow, careBlock } from '../careBlock'
+import { familyTree } from '../breedBlock'
+import { parkVisitBlock } from '../parkVisitBlock'
 import { crestBlock } from '../liveryBlock'
 import { drillBlock } from '../drillBlock'
 import { openEncyclopedia } from '../realFacts'
 import { sanctuaryBlocks } from '../sanctuaryBlock'
+import { pedestalBlock } from '../pedestalBlock'
 import { parkMaterials } from '../../game/sanctuary/Resources'
 import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
@@ -85,6 +88,10 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   // (L3·17–24) Santuario profundo, Puestos, Taller del Safari y Comentarios.
   const sanct = sanctuaryBlocks(world)
   root.append(...sanct.roots)
+  const visit = world.panelShown('visit') || world.visit.on ? parkVisitBlock(world, actions) : null
+  if (visit) root.append(visit.root)
+  const honour = world.panelShown('pedestals') ? pedestalBlock(world) : null
+  if (honour) root.append(honour.root)
 
   // (6) Suministros.
   const sup = section(t('ui.park.supplies'), 'lab')
@@ -220,14 +227,22 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       actions.showTab('album', 'real')
     }, 'scroll')
     extraRow.append(enrichLabel, enrichBtn, see, leftBtn, pinBtn, rightBtn, vaxBtn, facts)
+    // (L5·2) Jardinería Aérea: orquídeas y fibra del Cielo.
+    const airRow = el('div', 'tb-row tb-small tb-wrap')
+    const airLabel = el('span', 'tb-grow')
+    const airBtn = button('', () => world.plantAerial(id), 'orchid')
+    airRow.append(airLabel, airBtn)
     const bond = bondRow(world, id)
-    body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, nickRow, extraRow)
+    // (L5·4) Tres generaciones de los nacidos aquí.
+    const kin = familyTree(world, id)
+    body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, airRow, nickRow, extraRow, kin.root)
     card.append(body)
     card.dataset['anchor'] = `enc-${id}`
     cards.set(id, card)
     rows.set(id, () => {
       see.classList.toggle('active', park.focus === id)
       bond.update()
+      kin.update()
       const isFav = park.state.favorite === id
       favBtn.classList.toggle('active', isFav)
       favBtn.classList.toggle('tb-fav', isFav)
@@ -256,6 +271,15 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
         setDisabled(enrichBtn, world.funds < world.enrichCost())
       }
       enrichLabel.classList.toggle('tb-good', e.enrich)
+      airRow.hidden = !e.aerial && !world.panelShown('sky')
+      airBtn.hidden = e.aerial
+      airLabel.classList.toggle('tb-good', e.aerial)
+      setText(airLabel, t(e.aerial ? 'ui.park.aerialOn' : 'ui.park.aerial', { w: AERIAL.welfare, a: Math.round(AERIAL.appeal * 100) }))
+      if (!e.aerial) {
+        setLabel(airBtn, t('ui.park.aerialCost', { o: AERIAL.orchid, f: AERIAL.fiber }))
+        tip(airBtn, t('ui.park.aerialHave', { o: world.sky.goods.orchid, f: world.sky.goods.fiber }))
+        setDisabled(airBtn, !world.canPlantAerial)
+      }
       // (L3·14) Generación del linaje (G2, G3...) junto a las cifras del recinto.
       setText(stats, `${t('ui.park.enclosureStats', { count: e.count, rare: e.rare, welfare: Math.round(e.welfare) })} · ${t('ui.park.temper', { t: temperamentName(TEMPERAMENT_OF[id]) })}${e.gen > 1 ? ` · ${t('ui.park.gen', { g: e.gen, n: Math.round(ParkSystem.lineageBonus(e) * 100) })}` : ''}`)
       // (5) Vida social, (6) escasez y (10) cría natural.
@@ -310,6 +334,8 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     care.update()
     res.update()
     sanct.update()
+    visit?.update()
+    honour?.update()
     crest.update()
     const lvl = park.state.level
     setText(levelLine, t('ui.park.level', { level: lvl, max: PARK.maxParkLevel }))

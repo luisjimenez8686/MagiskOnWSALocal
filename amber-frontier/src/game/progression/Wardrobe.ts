@@ -1,5 +1,6 @@
 import { ENDGAME, GRANTS } from '../config'
 import { asRec, posInt } from '../ExpeditionSystem'
+import { packKey } from '../packs/packKey'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 
 /**
@@ -19,6 +20,8 @@ export interface Cosmetic {
   look: number
   /** Mayor tier de equipo alcanzado alguna vez (desbloquea los tiers visuales; sobrevive a la Nueva Reserva). */
   best: number
+  /** (L5·10) Uniforme de un paquete (`paquete/pieza`), o ''. Con él, `palette` va detrás de las del juego. */
+  pack: string
 }
 
 /** Piezas de equipo que se dibujan (sin asignar: un objeto de trabajo por especialista). */
@@ -49,8 +52,15 @@ export type WardrobeState = Record<SpecialistId, Cosmetic>
 
 export function newWardrobe(): WardrobeState {
   const w = {} as WardrobeState
-  for (const id of SPECIALIST_IDS) w[id] = { palette: 0, hideHat: false, look: -1, best: 0 }
+  for (const id of SPECIALIST_IDS) w[id] = { palette: 0, hideHat: false, look: -1, best: 0, pack: '' }
   return w
+}
+
+/** Lo que se guarda: el número de un uniforme de paquete solo vale en esta sesión, así que viaja su referencia. */
+export function plainWardrobe(w: WardrobeState): WardrobeState {
+  const out = {} as WardrobeState
+  for (const id of SPECIALIST_IDS) out[id] = { ...w[id], palette: w[id].palette < TOTAL_PALETTES ? w[id].palette : 0 }
+  return out
 }
 
 export function parseWardrobe(raw: unknown): WardrobeState {
@@ -60,6 +70,7 @@ export function parseWardrobe(raw: unknown): WardrobeState {
     const c = asRec(o[id])
     base[id].palette = posInt(c['palette'], 0, 0, TOTAL_PALETTES - 1)
     base[id].hideHat = c['hideHat'] === true
+    base[id].pack = packKey(c['pack'])
     base[id].best = posInt(c['best'], 0, 0, 5)
     const look = c['look']
     base[id].look = typeof look === 'number' && Number.isInteger(look) && look >= 0 && look <= 5 ? look : -1

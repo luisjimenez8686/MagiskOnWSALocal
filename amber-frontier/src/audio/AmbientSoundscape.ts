@@ -1,5 +1,8 @@
 import type { BiomeId, WeatherKind } from '../game/world/biomes'
-import { BED_RMS, BEDS, bakeBed, bakeCall, NATURE_RATE, VARIANTS, type Bed, type Call } from './nature'
+import type { StudyLevels } from '../game/audio/StudyMix'
+import { BED_RMS, BEDS, type Bed, type Call } from './nature'
+import { FADE_TAU, NatureLayer, NatureStage, type Beds, type Caller } from './NatureLayer'
+import { StudyMixer } from './StudyMixer'
 
 /**
  * Paisaje sonoro: cada lugar suena a lo que tiene. Camas muy suaves (brisa, lluvia, brasas) y, encima,
@@ -19,17 +22,15 @@ export interface AmbientTarget {
   volume: number
   /** Descanso del Pomodoro o juego oculto/en pausa: silencio. */
   quiet: boolean
-  /** (L4·81) Mezcla de la gramola (0–1): suena en cualquier lugar, también en los descansos. */
-  rain: number
-  fire: number
-  sea: number
+  /** (L5·9) Mesa de ambiente: sus cinco capas y si toca que suenen (en cualquier lugar, también en los descansos). */
+  study: StudyLevels
+  studyOn: boolean
+  /** (L5·9) 1, o el nivel de «Atenuar». */
+  duck: number
   /** Solo la callan el silencio general, la pausa y el equipo descansando en la base. */
   still: boolean
 }
 
-type Beds = Partial<Record<Bed, number>>
-/** Un sonido suelto: cada cuántos segundos de media, con qué fuerza y a qué hora. */
-interface Caller { readonly call: Call; readonly every: number; readonly gain: number; readonly when?: 'day' | 'night'; readonly fauna?: boolean }
 interface Place { readonly beds: Beds; readonly callers: readonly Caller[] }
 
 const day = (call: Call, every: number, gain = 1): Caller => ({ call, every, gain, when: 'day', fauna: true })
@@ -66,7 +67,7 @@ const FAUNA: Readonly<Record<WeatherKind, number>> = { clear: 1, rain: 3.5, stor
 const BED_BUDGET = 0.05
 
 export function bedsFor(biome: BiomeId | 'park', weather: WeatherKind, isNight: boolean): Record<Bed, number> {
-  const m: Record<Bed, number> = { wind: 0, leaves: 0, rain: 0, rumble: 0, fire: 0, crickets: 0, deep: 0, sea: 0, ...PLACES[biome].beds }
+  const m: Record<Bed, number> = { wind: 0, leaves: 0, rain: 0, rumble: 0, fire: 0, crickets: 0, deep: 0, sea: 0, cavern: 0, ...PLACES[biome].beds }
   // Bajo el agua la lluvia apenas se oye.
   const above = biome === 'coral_lagoon' ? 0.2 : 1
   if (weather === 'rain') {
@@ -106,204 +107,37 @@ export function bedsFor(biome: BiomeId | 'park', weather: WeatherKind, isNight: 
 
 /** Nivel general: con los ajustes de fábrica el paisaje queda claramente por debajo de la música. */
 export const AMBIENT_LEVEL = 0.85
-/** Constante de tiempo de los fundidos: unos 3 s de un lugar a otro. */
-const FADE_TAU = 1
-
-interface BedNodes { gain: GainNode; sources: AudioBufferSourceNode[]; level: number; offAt: number }
-
-/** Mandos de la gramola → cama que mueven. El oído es logarítmico: a media carrera suena a la mitad, no a tope. */
-export function mixFor(rain: number, fire: number, sea: number): Beds {
-  return { rain: rain ** 1.6, fire: fire ** 1.6, sea: sea ** 1.6 }
+/** Animales y sonidos sueltos de un lugar: cada clima trae los suyos y espacia (o calla) a la fauna. */
+function callersFor(biome: BiomeId | 'park', weather: WeatherKind, isNight: boolean): Caller[] {
+  const shy = FAUNA[weather]
+  return [...PLACES[biome].callers, ...(WEATHER_CALLERS[weather] ?? [])]
+    .filter((c) => (c.when === undefined || (c.when === 'night') === isNight) && !(c.fauna && shy === Infinity))
+    .map((c) => (c.fauna ? { ...c, every: c.every * shy } : c))
 }
 
 export class AmbientSoundscape {
-  private ctx: AudioContext | null = null
-  private master: GainNode | null = null
-  /** Salida propia de la mezcla de la gramola: no depende del volumen del paisaje. */
-  private mix: GainNode | null = null
-  private readonly beds = new Map<Bed, BedNodes>()
-  private readonly mixBeds = new Map<Bed, BedNodes>()
-  private readonly buffers = new Map<string, AudioBuffer>()
-  private key = ''
-  private callers: readonly Caller[] = []
-  /** Momento de la próxima llamada de cada animal o sonido suelto. */
-  private due: number[] = []
-  private wanted: Beds | null = null
-  private mixKey = 'off'
-  private mixWanted: Beds | null = null
-  private silentSince = 0
+  private readonly stage = new NatureStage()
+  private readonly place = new NatureLayer(this.stage, FADE_TAU)
+  /** (L5·9) La mesa de ambiente comparte el audio y los sonidos ya horneados. */
+  private readonly study = new StudyMixer(this.stage)
+  private key = 'off'
 
   /** Llamar a 5 Hz. */
   update(t: AmbientTarget): void {
     const audible = t.enabled && !t.muted && !t.quiet && t.volume > 0
-    const key = audible ? `${t.biome}|${t.weather}|${t.night ? 1 : 0}|${t.volume.toFixed(2)}` : 'off'
-    const mixed = !t.muted && !t.still && t.rain + t.fire + t.sea > 0
-    const mixKey = mixed ? `${t.rain.toFixed(2)}|${t.fire.toFixed(2)}|${t.sea.toFixed(2)}` : 'off'
+    const key = audible ? `${t.biome}|${t.weather}|${t.night ? 1 : 0}|${t.volume.toFixed(2)}|${t.duck}` : 'off'
     if (key !== this.key) {
       this.key = key
-      this.apply(audible, t)
+      this.place.set(audible ? t.volume * t.duck * AMBIENT_LEVEL : 0, audible ? bedsFor(t.biome, t.weather, t.night) : null, audible ? callersFor(t.biome, t.weather, t.night) : [])
     }
-    if (mixKey !== this.mixKey) {
-      this.mixKey = mixKey
-      this.applyMix(mixed, t)
-    }
-    if (audible) {
-      this.tendBeds(this.beds, this.wanted, this.master)
-      this.tendCallers()
-    }
-    // Al apagarla se sigue atendiendo hasta que se desvanece del todo.
-    if (mixed || this.mixBeds.size > 0) this.tendBeds(this.mixBeds, this.mixWanted, this.mix)
-    if (audible || mixed) this.silentSince = 0
-    else this.maybeSuspend()
+    if (audible) this.place.tend()
+    const mixed = this.study.update(t.studyOn && !t.muted && !t.still, t.study, t.night, t.duck)
+    this.stage.rest(!audible && !mixed)
   }
 
   dispose(): void {
-    void this.ctx?.close()
-    this.ctx = null
-    this.beds.clear()
-    this.mixBeds.clear()
-    this.buffers.clear()
-  }
-
-  private apply(audible: boolean, t: AmbientTarget): void {
-    if (!audible && !this.ctx) return
-    const ctx = this.ensure()
-    if (!ctx || !this.master) return
-    const now = ctx.currentTime
-    if (audible && ctx.state === 'suspended') void ctx.resume()
-    this.master.gain.setTargetAtTime(audible ? t.volume * AMBIENT_LEVEL : 0, now, FADE_TAU)
-    if (!audible) return
-    this.wanted = bedsFor(t.biome, t.weather, t.night)
-    const shy = FAUNA[t.weather]
-    this.callers = [...PLACES[t.biome].callers, ...(WEATHER_CALLERS[t.weather] ?? [])]
-      .filter((c) => (c.when === undefined || (c.when === 'night') === t.night) && !(c.fauna && shy === Infinity))
-      .map((c) => (c.fauna ? { ...c, every: c.every * shy } : c))
-    this.due = this.callers.map((c) => now + 1 + Math.random() * c.every)
-  }
-
-  private applyMix(on: boolean, t: AmbientTarget): void {
-    if (!on && !this.ctx) return
-    const ctx = this.ensure()
-    if (!ctx || !this.mix) return
-    if (on && ctx.state === 'suspended') void ctx.resume()
-    this.mix.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, FADE_TAU * 0.6)
-    this.mixWanted = on ? mixFor(t.rain, t.fire, t.sea) : {}
-  }
-
-  private ensure(): AudioContext | null {
-    if (this.ctx) return this.ctx
-    if (typeof AudioContext === 'undefined') return null
-    const ctx = new AudioContext({ latencyHint: 'playback' })
-    this.ctx = ctx
-    const master = ctx.createGain()
-    master.gain.value = 0
-    master.connect(ctx.destination)
-    this.master = master
-    const mix = ctx.createGain()
-    mix.gain.value = 0
-    mix.connect(ctx.destination)
-    this.mix = mix
-    return ctx
-  }
-
-  private buffer(ctx: AudioContext, key: string, bake: () => Float32Array): AudioBuffer {
-    let b = this.buffers.get(key)
-    if (!b) {
-      const data = bake()
-      b = ctx.createBuffer(1, data.length, NATURE_RATE)
-      b.copyToChannel(data as Float32Array<ArrayBuffer>, 0)
-      this.buffers.set(key, b)
-    }
-    return b
-  }
-
-  /** Enciende la cama que falte (una por llamada), ajusta su nivel y apaga las que ya no se oyen. */
-  private tendBeds(beds: Map<Bed, BedNodes>, wanted: Beds | null, out: GainNode | null): void {
-    const { ctx } = this
-    if (!ctx || !out || !wanted) return
-    const now = ctx.currentTime
-    let opened = false
-    for (const bed of BEDS) {
-      const level = wanted[bed] ?? 0
-      let n = beds.get(bed)
-      if (!n) {
-        if (level <= 0 || opened) continue
-        opened = true
-        n = this.openBed(ctx, out, bed)
-        beds.set(bed, n)
-      }
-      if (n.level !== level) {
-        n.level = level
-        n.gain.gain.setTargetAtTime(level, now, FADE_TAU)
-        n.offAt = level > 0 ? 0 : now + FADE_TAU * 6
-      } else if (n.offAt > 0 && now > n.offAt) {
-        for (const s of n.sources) {
-          s.stop()
-          s.disconnect()
-        }
-        n.gain.disconnect()
-        beds.delete(bed)
-      }
-    }
-  }
-
-  /** La misma cama a dos alturas del bucle, una a cada lado: estéreo ancho sin gastar el doble de memoria. */
-  private openBed(ctx: AudioContext, master: GainNode, bed: Bed): BedNodes {
-    const buf = this.buffer(ctx, bed, () => bakeBed(bed))
-    const gain = ctx.createGain()
-    gain.gain.value = 0
-    gain.connect(master)
-    const at = Math.random() * buf.duration
-    const sources = [-0.7, 0.7].map((side, i) => {
-      const src = ctx.createBufferSource()
-      src.buffer = buf
-      src.loop = true
-      const pan = ctx.createStereoPanner()
-      pan.pan.value = side
-      src.connect(pan)
-      pan.connect(gain)
-      src.start(0, (at + (i * buf.duration) / 2.3) % buf.duration)
-      return src
-    })
-    return { gain, sources, level: 0, offAt: 0 }
-  }
-
-  /** Lanza los sonidos sueltos que tocan, cada uno en su sitio y a su distancia. */
-  private tendCallers(): void {
-    const { ctx, master } = this
-    if (!ctx || !master) return
-    const now = ctx.currentTime
-    for (let i = 0; i < this.callers.length; i++) {
-      const c = this.callers[i]
-      if (!c || now < (this.due[i] ?? 0)) continue
-      this.due[i] = now + c.every * (0.45 + Math.random() * 1.1)
-      const v = Math.floor(Math.random() * VARIANTS)
-      const src = ctx.createBufferSource()
-      src.buffer = this.buffer(ctx, `${c.call}${v}`, () => bakeCall(c.call, v))
-      src.playbackRate.value = c.call === 'crystal' ? 1 : 0.94 + Math.random() * 0.12
-      const g = ctx.createGain()
-      g.gain.value = c.gain * (0.4 + Math.random() * 0.6)
-      const pan = ctx.createStereoPanner()
-      pan.pan.value = Math.random() * 1.6 - 0.8
-      src.connect(g)
-      g.connect(pan)
-      pan.connect(master)
-      src.start(now + 0.02 + Math.random() * 0.15)
-      src.onended = () => {
-        src.disconnect()
-        g.disconnect()
-        pan.disconnect()
-      }
-      // Uno por llamada: nunca dos horneados seguidos ni dos animales a la vez.
-      return
-    }
-  }
-
-  /** Tras unos segundos en silencio se suspende el AudioContext (cero CPU). */
-  private maybeSuspend(): void {
-    const ctx = this.ctx
-    if (!ctx || ctx.state !== 'running') return
-    if (this.silentSince === 0) this.silentSince = ctx.currentTime
-    else if (ctx.currentTime - this.silentSince > 6) void ctx.suspend()
+    this.place.clear()
+    this.study.clear()
+    this.stage.dispose()
   }
 }

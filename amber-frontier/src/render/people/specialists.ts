@@ -1,3 +1,4 @@
+import type { PackUniform } from '../../game/packs/PackSchema'
 import type { SpecialistId } from '../../game/SpecialistSystem'
 import { AMBER, STEEL, WHITE } from '../art/build'
 import { Painter, ramp, rgb, tone, type Ramp, type RGB } from '../art/Painter'
@@ -44,6 +45,17 @@ export const PALETTES: readonly (readonly [string, string, string] | null)[] = [
   ['#b8327c', '#3c1250', '#8ff0d8'],
 ]
 
+/** (L5·10) Uniformes de los paquetes cosméticos: van detrás de los del juego. La lista solo crece. */
+let packed: readonly PackUniform[] = []
+export function setPackUniforms(l: readonly PackUniform[]): void {
+  packed = l
+}
+export function paletteColors(n: number): readonly [string, string, string] | null {
+  if (n < PALETTES.length) return PALETTES[n] ?? null
+  const u = packed[n - PALETTES.length]
+  return u ? [u.main, u.shadow, u.light] : null
+}
+
 interface Look {
   readonly skin: Ramp
   readonly hair: Ramp
@@ -71,7 +83,7 @@ const INK = rgb('#1c1a2a')
 
 function lookOf(id: SpecialistId, t: GearTiers): Look {
   const base = LOOKS[id]
-  const c = PALETTES[t.palette]
+  const c = paletteColors(t.palette)
   if (!c) return base
   const vest = ramp(c[0], 1, c[1], c[2])
   return { ...base, vest, pants: id === 'engineer' ? vest : base.pants }

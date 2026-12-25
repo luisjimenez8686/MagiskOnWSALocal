@@ -1,26 +1,36 @@
 import { globalShortcut } from 'electron'
-import { MEETING_ACCELERATORS, type MeetingKeyId } from '../shared/ipc'
+import { DUCK_ACCELERATORS, MEETING_ACCELERATORS, type DuckKeyId, type MeetingKeyId } from '../shared/ipc'
 
 /**
- * (L3·37) Atajo global del Modo Reunión. Se elige de una lista cerrada (Ajustes): nunca se captura
- * ninguna tecla. Al cambiarlo se libera el anterior.
+ * (L3·37, L5·9) Atajos globales que se eligen de una lista cerrada (Ajustes): nunca se captura ninguna tecla. Al cambiar uno se
+ * libera el anterior.
+ *
+ * La función que devuelve registra el atajo elegido: `false` si otra aplicación ya lo usa y `null` si no hubo cambios.
  */
-let current: MeetingKeyId = 'none'
-let registered: string | null = null
-
-/** Registra el atajo elegido. Devuelve false si otra aplicación ya lo usa y null si no hubo cambios. */
-export function setMeetingKey(id: MeetingKeyId, onPress: () => void): boolean | null {
-  if (id === current) return null
-  current = id
-  if (registered !== null) globalShortcut.unregister(registered)
-  registered = null
-  const accelerator = MEETING_ACCELERATORS[id]
-  if (accelerator === null) return true
-  try {
-    if (!globalShortcut.register(accelerator, onPress)) return false
-    registered = accelerator
-    return true
-  } catch {
-    return false
+function keySlot<Id extends string>(table: Readonly<Record<Id, string | null>>): (id: Id, onPress: () => void) => boolean | null {
+  let current: Id | null = null
+  let registered: string | null = null
+  return (id, onPress) => {
+    if (id === current) return null
+    // Sin atajo desde el principio no hay nada que contar.
+    const quiet = current === null && table[id] === null
+    current = id
+    if (quiet) return null
+    if (registered !== null) globalShortcut.unregister(registered)
+    registered = null
+    const accelerator = table[id]
+    if (accelerator === null) return true
+    try {
+      if (!globalShortcut.register(accelerator, onPress)) return false
+      registered = accelerator
+      return true
+    } catch {
+      return false
+    }
   }
 }
+
+/** Modo Reunión. */
+export const setMeetingKey = keySlot<MeetingKeyId>(MEETING_ACCELERATORS)
+/** (L5·9) «Atenuar al 20 %». */
+export const setDuckKey = keySlot<DuckKeyId>(DUCK_ACCELERATORS)

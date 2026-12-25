@@ -27,6 +27,9 @@ import { parseLab, type LabState } from './sanctuary/Lab'
 import { parseFocusLog, type FocusDay } from './wellbeing/FocusLog'
 import { parseDayLog, type DayTally } from './wellbeing/DayLog'
 import { parseNovelty, type NoveltySeen } from './progression/Novelty'
+import { parsePanels, type PanelState } from './ProgressionGates'
+import { parseHonour, type HonourState } from './park/Pedestals'
+import { parseReserveLog, type LogEntry } from './ReserveLogSystem'
 import { parseEndgame, type EndgameState } from './endgame/Endgame'
 import { parseWorks, type WorksState } from './sanctuary/Works'
 
@@ -90,6 +93,14 @@ export interface SaveData {
   dayLog: DayTally[]
   /** (L4·89) Lo ya visto en la Tableta (opcional: sin la sección, nada de lo que había cuenta como nuevo). */
   novelty: NoveltySeen | null
+  /** (L5·1) Módulos de la Tableta destapados (opcional: sin la sección, los que ya cumplan su hito). */
+  panels: PanelState | null
+  /** (L5·7) Bitácora de la Reserva (opcional: sin la sección, lo ya logrado entra sin fecha). */
+  reserveLog: LogEntry[] | null
+  /** (L5·10) Piezas ganadas y pedestales de la plaza (opcional: sin la sección, lo ya cumplido cuenta sin avisar). */
+  honour: HonourState | null
+  /** (L5·5) Fenómenos: lo que falta para el siguiente y cuántos se han visto (lo sanea `PhenomenaSystem.load`). */
+  phenomena: unknown
   /** (L4·14–19) Reliquias, mascota, módulo del dron, vehículo e insumos automáticos (opcional). */
   crew: CrewState
   /** (L4·65) Visitas de Inspectores (opcional; sobrevive a la Nueva Reserva). */
@@ -157,6 +168,10 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     focusLog: parseFocusLog(o['focusLog']),
     dayLog: parseDayLog(o['dayLog']),
     novelty: parseNovelty(o['novelty']),
+    panels: parsePanels(o['panels']),
+    phenomena: o['phenomena'] ?? null,
+    reserveLog: parseReserveLog(o['reserveLog']),
+    honour: parseHonour(o['honour']),
     crew: parseCrew(o['crew']),
     inspection: parseInspection(o['inspection']),
     works: parseWorks(o['works']),

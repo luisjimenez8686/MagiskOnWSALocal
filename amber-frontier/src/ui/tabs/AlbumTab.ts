@@ -18,6 +18,7 @@ import { resistantTo, vulnerableTo } from '../../game/combat/Affinity'
 import { AFFINITY } from '../../game/config'
 import { dinoPortraitUrl, inclusionGemUrl, portraitImg, trophyUrl } from '../portraits'
 import { cladeBlock } from '../cladeBlock'
+import { reserveLogBlock } from '../reserveLogBlock'
 import { compareBlock } from '../compareBlock'
 import { catalystEggButton, commonPending, morphPips, morphsQueue, morphsText, regionsText, traitList } from '../morphs'
 import { encyclopediaBlock, realFactsTable } from '../realFacts'
@@ -83,15 +84,14 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   root.append(head)
   root.append(encyclopediaBlock(world))
   // (L4·55) Cladograma: sus retratos abren la ficha de arriba.
-  root.append(cladeBlock(world, (id) => {
+  if (world.panelShown('clades')) root.append(cladeBlock(world, (id) => {
     showDetail(id)
     detail.scrollIntoView({ block: 'nearest' })
   }))
+  root.append(reserveLogBlock(world))
   const archive = archiveBlock(world)
   root.append(archive.root)
-  root.append(trophiesBlock(world))
-  root.append(uniquesBlock(world.uniques))
-  root.append(inclusionsBlock(world))
+  if (world.panelShown('showcase')) root.append(trophiesBlock(world), uniquesBlock(world.uniques), inclusionsBlock(world))
 
   const tiles = new Map<SpeciesId, HTMLButtonElement>()
   let selected: SpeciesId | null = null
@@ -394,6 +394,7 @@ function inclusionsBlock(world: GameWorld): HTMLElement {
 function trophiesBlock(world: GameWorld): HTMLElement {
   const { wins } = world.inspection.state
   const sec = section(t('ui.album.trophies'), 'trophy')
+  sec.dataset['anchor'] = 'showcase'
   if (wins.every((n) => n === 0)) sec.append(el('div', 'tb-small tb-muted', t('ui.album.trophyEmpty')))
   const grid = el('div', 'tb-cups')
   INSPECT_RANKS.forEach((rank, i) => {

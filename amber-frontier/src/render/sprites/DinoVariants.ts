@@ -138,3 +138,23 @@ function recolor(src: HTMLCanvasElement, morph: MorphId, female: boolean, pat: n
   ctx.putImageData(img, 0, 0)
   return c
 }
+
+/** (L5·4) El primer fotograma de una hoja, recortado a lo dibujado: retratos de la Tableta. */
+export function sheetPortrait(s: BakedSheet): HTMLCanvasElement {
+  const { frameWidth: w, frameHeight: h } = s
+  const d = ctx2d(s.canvas).getImageData(0, (s.rows['idle'] ?? 0) * h, w, h).data
+  let x0 = w
+  let x1 = 0
+  let y0 = h
+  let y1 = 0
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if ((d[(y * w + x) * 4 + 3] ?? 0) < 40) continue
+    x0 = Math.min(x0, x)
+    x1 = Math.max(x1, x)
+    y0 = Math.min(y0, y)
+    y1 = Math.max(y1, y)
+  }
+  const c = createCanvas(Math.max(1, x1 - x0 + 1), Math.max(1, y1 - y0 + 1))
+  ctx2d(c).drawImage(s.canvas, -x0, -y0 - (s.rows['idle'] ?? 0) * h)
+  return c
+}

@@ -53,7 +53,7 @@ const CAST: Cast = {
 const CYCLE = 17
 const WALK = 11
 
-interface Mini {
+export interface Mini {
   readonly img: HTMLCanvasElement
   readonly w: number
   readonly h: number
@@ -87,6 +87,11 @@ function bake(a: Actor, place: Place, phase: DayPhase): Mini {
   p.paste(flat, 0, 0)
   tint(p, RECIPES[place], phase, a.haze)
   return { img: p.canvas(), w, h, walk, idle }
+}
+
+/** (L5·5) Una especie en vuelo o a nado, ya teñida para el cielo del Parque: la bandada migratoria. */
+export function bakeHerd(id: SpeciesId, k: number, phase: DayPhase, haze: number): Mini {
+  return bake(herd(id, 'fly', 1, k, 0, 1, haze, 0, 0), 'park', phase)
 }
 
 const NONE: readonly Actor[] = []

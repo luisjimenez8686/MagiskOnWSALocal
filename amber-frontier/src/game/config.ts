@@ -512,6 +512,11 @@ export const SOCIAL = {
 /** (L2·36) Enriquecimiento de recintos: +8 de bienestar; coste = base × nivel del parque. */
 export const ENRICH = { welfare: 8, costBase: 250, useChance: 0.2 } as const
 
+/** (L5·2) Jardinería Aérea de un recinto: lo que se trae del Cielo para plantarla, bienestar y atractivo que da. */
+export const AERIAL = { orchid: 2, fiber: 4, welfare: 4, appeal: 0.05 } as const
+/** (L5·2) Ala de Mineralogía: propina extra de los Científicos por cada mineral expuesto. */
+export const MINERALOGY = { tips: 0.01 } as const
+
 /** (6) Suministros del santuario (por minuto). */
 export const SUPPLIES = {
   cap: 500,
@@ -797,7 +802,7 @@ export const PARK_MAP = {
   /** Laboratorio (600) y Despensa (124). */
   lab: 724,
   /** Plaza de entrada, y lo que crece con el Centro de Visitantes (Nv. 3) y el Museo. */
-  entrance: { base: 216, centre: 332, museum: 416 },
+  entrance: { base: 216, centre: 332, museum: 416, minerals: 290 },
   /** Ancho de un recinto: fijo + factor · √(largo real en metros), para que a cada animal le sobre sitio. */
   land: { base: 370, perRoot: 124 },
   aviary: { base: 400, perRoot: 112 },
@@ -808,7 +813,7 @@ export const PARK_MAP = {
   trail: 72,
   garden: 110,
   isthmus: 96,
-  plaza: { base: 440, stall: 142 },
+  plaza: { base: 440, stall: 142, honour: 256 },
   glasshouse: 430,
   tunnel: 440,
   /** (L4·62) Guardería, y (L4·64) los dos edificios de los últimos niveles, antes del puerto. */
@@ -3018,3 +3023,79 @@ export const BUDGET = {
 
 /** (L4·80) Resumen de la última jornada: ausencia que la cierra, lo mínimo jugado para contarla y lo que se queda (s). */
 export const RETURN = { awaySeconds: 3600, minPlayed: 5 * 60, cardSeconds: 16 } as const
+
+/**
+ * (L5·1) Revelación progresiva de la Tableta: hitos que destapan cada módulo avanzado, segundos entre una presentación y
+ * la siguiente, y lo que se queda la tarjeta en pantalla.
+ */
+export const PANELS = {
+  gear: 5,
+  pureAmber: LAB.resonanceCost,
+  rdPark: 3,
+  servicesPark: 2,
+  inspectSpecies: INSPECTION.minSpecies,
+  tradeRuns: 1,
+  challengeRuns: ENDGAME.weeklyMinRuns,
+  cladeSeen: 6,
+  gap: 40,
+  cardSeconds: 24,
+} as const
+
+/** (L5·3) Travesía marítima entre dos islas: lo que dura (s) y fila desde la que un clic la salta (encima solo hay cielo). */
+export const VOYAGE = { seconds: 7, clickTop: 30 } as const
+
+/**
+ * (L5·4) Cría dirigida: registro de nacidos por recinto, probabilidad de heredar el morfo de un progenitor (el Ámbar Cristalino,
+ * mucho menos) y su adaptación, ADN que cuesta (veces el de un huevo) y bienestar que pide la pareja.
+ */
+export const LINEAGE = { keep: 14, morph: 0.3, crystal: 0.06, region: 0.4, dna: 1.5, minWelfare: 60 } as const
+
+/**
+ * (L5·5) Fenómenos del archipiélago: cada cuánto (s), lo que dura cada estampa y su efecto, y los efectos: incubación, fotos,
+ * bienestar y ADN de cada hallazgo de la marea. `rainSeconds`: lo que tiene que haber llovido para que salga el arcoíris.
+ */
+export const PHENOMENA = {
+  minSeconds: 600, maxSeconds: 720, retry: 30, fade: 5, boonSeconds: 300, rainSeconds: 25, rainbowGap: 300,
+  seconds: { comets: 150, flock: 130, lowTide: 130, rainbow: 150 },
+  hatch: 0.2, photo: 0.15, welfare: 10, finds: 7, dna: 2, reach: 90,
+} as const
+
+/** (L5·6) El claro del campamento: su ancho y, desde su borde izquierdo, dónde se hace cada cosa (px). */
+export const CAMP = { width: 1100, sniff: 908, pet: 672, curl: 850, look: 1010 } as const
+/**
+ * (L5·6) Visitantes del campamento: segundos de descanso hasta que viene uno, lo que se queda en cada sitio, a qué paso anda
+ * (px/s), la despedida al volver alguien y lo que se encuentra en sus huellas.
+ */
+export const CAMP_VISIT = {
+  after: 600, retry: 60, speed: 17, bye: 26, pause: 0.7, leave: 3.6, dna: 3, photo: 72,
+  stay: { look: 9, sniff: 26, pet: 24, curl: 120 },
+} as const
+
+/**
+ * (L5·10) Pedestales de la plaza: cuántos hay y lo que pide cada pieza: rangos S de los Inspectores, inclusiones de ámbar
+ * distintas, islas cartografiadas y emergencias contenidas.
+ */
+export const PEDESTAL = { slots: 4, goal: { trophy: 1, fountain: 8, model: 12, bell: 10 } } as const
+
+/**
+ * (L5·10) Paquetes cosméticos (`packs/*.json`): cuántos archivos y de qué tamaño (bytes), piezas de cada clase por paquete,
+ * signos de un nombre, lado del dibujo de un emblema y sus signos mínimos. Contrastes: texto sobre los fondos, figura sobre
+ * su campo, y hasta qué luminancia es oscuro (o desde cuál, claro) un fondo que deja leer los avisos.
+ */
+export const PACK = {
+  format: 'amber-frontier-pack', version: 1, maxFiles: 32, maxBytes: 32768,
+  max: { themes: 4, uniforms: 8, crests: 8 }, nameMax: 28, figure: 11, figureMin: 12,
+  minContrast: 4.5, crestContrast: 1.8, darkTo: 0.046, lightFrom: 0.54,
+} as const
+
+/** (L5·7) Bitácora de la Reserva: hitos que guarda. */
+export const RESERVE_LOG = { keep: 40 } as const
+
+/**
+ * (L5·8) Visita a otra Reserva: prefijo de su código, recintos que lleva, lo más largo que se lee de un texto pegado y el ritmo
+ * de las tareas del Rover allí (como con actividad). `species`: con cuántas propias aparece en la Tableta.
+ */
+export const VISIT = { prefix: 'PARQUE-', pens: 6, maxText: 4000, pace: 1.5, species: 3 } as const
+
+/** (L5·9) «Atenuar»: a qué nivel queda todo el sonido (sin silenciarlo). */
+export const DUCK = { level: 0.2 } as const

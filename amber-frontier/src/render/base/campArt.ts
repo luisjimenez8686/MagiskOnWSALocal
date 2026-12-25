@@ -1,4 +1,4 @@
-import { GAME_HEIGHT, GROUND_Y } from '../../game/config'
+import { CAMP, GAME_HEIGHT, GROUND_Y } from '../../game/config'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import { AMBER, ball, bar, barrel, cable, crate, GLASS, LIT, OAK, PINE, poly, post, STEEL, WHITE } from '../art/build'
 import { broadleaf, fernBush } from '../art/flora'
@@ -18,7 +18,7 @@ import { clothesPosts, KHAKI, laundry, PEBBLE, SAILCLOTH, TRIM, wallTent, woodpi
  * detrás (21 px por metro) y, en la otra orilla, los dinosaurios que bajan a beber. No hay edificios: se acampa.
  * El claro mide `CAMP_W` y va centrado; el bosque llena el resto.
  */
-export const CAMP_W = 1100
+export const CAMP_W = CAMP.width
 /** Suelo del primer plano. */
 export const BASE = GROUND_Y + 3
 /** Sitio de cada cosa dentro del claro (px desde su borde izquierdo). */
@@ -285,6 +285,25 @@ function clutter(p: Painter, x: number): void {
   bar(p, x - 9, BASE - 21, x + 9, BASE - 21, 1.6, STEEL)
 }
 
+/** Mochila de campo de pie en el suelo: 45 cm, con tapa, bolsillo y la esterilla enrollada encima. */
+function backpack(p: Painter, x: number, cloth: Ramp, trim: Ramp): void {
+  p.begin()
+  p.area(x - 7, BASE - 16, x + 8, BASE, (px, y) => {
+    const u = (px - x) / 7
+    const v = (y - BASE + 16) / 16
+    if (Math.abs(u) > 0.98 - Math.max(0, 0.22 - v) * 1.6) return null
+    if (v < 0.3) return tone(cloth, 0.62 - u * 0.3 - v)
+    if (v > 0.5 && Math.abs(u) < 0.62) return tone(cloth, (v < 0.58 ? 0.6 : 0.28) - u * 0.25)
+    return tone(cloth, 0.2 - u * 0.35 - v * 0.2)
+  })
+  p.end({ ink: 0.6, shadow: 0.35 })
+  p.rect(x - 4, BASE - 12, 1, 5, tone(trim, 0.5))
+  p.rect(x + 3, BASE - 12, 1, 5, tone(trim, 0.2))
+  p.put(x - 4, BASE - 7, tone(STEEL, 0.9))
+  p.put(x + 3, BASE - 7, tone(STEEL, 0.7))
+  bedroll(p, x - 8, BASE - 21, 16, 6, trim)
+}
+
 /** Letrero con las flechas del Parque y de los senderos. */
 function signs(p: Painter, x: number): void {
   post(p, x, BASE - 70, BASE, 5, OAK, { kind: 'wood', cap: true })
@@ -510,6 +529,8 @@ export function* bakeCamp(width: number, phase: DayPhase): Generator<void, Camp>
   campTable(props, X + SPOT.table, on)
   restFly(props, X + SPOT.cot, on)
   clutter(props, X + 948)
+  backpack(props, X + CAMP.sniff - 9, KHAKI, RED)
+  backpack(props, X + CAMP.sniff - 24, TEAL, AMBER)
   post(props, X + SPOT.flag, 10, BASE, 4, WHITE, { cap: true })
   ball(props, X + SPOT.flag, 8, 3, 3, AMBER, {})
   signs(props, X + 1082)

@@ -57,7 +57,9 @@ export class PhotoMode {
     if (!got) return false
     const { world } = this.host
     const def = SPECIES[got.species]
-    const nick = world.park.nickname(got.species)
+    // De visita, el apodo y el nivel son los de la otra Reserva.
+    const guest = world.visit.card
+    const nick = guest ? (world.visit.pen(got.species)?.nickname ?? '') : world.park.nickname(got.species)
     const date = new Date().toLocaleDateString(LOCALE_INFO[getLocale()].htmlLang)
     const [period, metres] = PALEO[got.species]
     const shot: PhotoShot = {
@@ -68,7 +70,7 @@ export class PhotoMode {
       zoom: 1,
       frame: frameUnlocked(world.settings.photoFrame, world.endgame.archive) ? world.settings.photoFrame : 'amber',
       title: nick ? `${nick} · ${def.name}` : def.name,
-      subtitle: t('photo.caption', { level: world.park.state.level, date }),
+      subtitle: t('photo.caption', { level: guest?.level ?? world.park.state.level, date }),
       stickers: world.settings.photoStickers,
       name: nick || def.name,
       date,

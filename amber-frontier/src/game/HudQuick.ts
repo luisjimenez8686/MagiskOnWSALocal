@@ -1,6 +1,6 @@
 /** (L4·84) Accesos rápidos de la barra: el jugador elige dos y el resto queda en la Tableta. */
-export type HudAction = 'mode' | 'leader' | 'pomodoro' | 'focus' | 'peaceful' | 'meeting' | 'photo'
-export const HUD_ACTIONS: readonly HudAction[] = ['mode', 'leader', 'pomodoro', 'focus', 'peaceful', 'meeting', 'photo']
+export type HudAction = 'mode' | 'leader' | 'pomodoro' | 'focus' | 'peaceful' | 'meeting' | 'photo' | 'duck'
+export const HUD_ACTIONS: readonly HudAction[] = ['mode', 'leader', 'pomodoro', 'focus', 'peaceful', 'meeting', 'photo', 'duck']
 export type HudQuick = readonly [HudAction, HudAction]
 
 const isHudAction = (v: unknown): v is HudAction => (HUD_ACTIONS as readonly unknown[]).includes(v)

@@ -1,10 +1,14 @@
 import { PRESENCE, PRODUCTIVITY, type RestMinutes } from '../../game/config'
 import { getLocale, LOCALE_INFO, LOCALES, t } from '../../i18n'
 import { meetingKeyLabel, STRIP_SIZES } from '../../../shared/ipc'
-import { ANCHORS, BREAK_TIPS, clampOpacity, MEETING_KEYS, POMO_BELLS, POMO_PRESETS, PROFILE_IDS, profileOf, UI_SCALES, UI_THEMES, type UiScale } from '../../game/Settings'
+import { ANCHORS, BREAK_TIPS, clampOpacity, MEETING_KEYS, POMO_BELLS, POMO_PRESETS, PROFILE_IDS, profileOf, UI_SCALES, UI_THEMES, type UiScale, type UiTheme } from '../../game/Settings'
 import { HUD_ACTIONS, pickQuick, type HudAction } from '../../game/HudQuick'
 import { button, choice, el, section, setText, slider, toggle, tip } from '../dom'
 import { jukeboxBlock } from '../jukeboxBlock'
+import { studyBlock } from '../studyBlock'
+import { baseTheme } from '../../game/packs/PackSchema'
+import { packCredit, packsBlock } from '../packsBlock'
+import { dressTheme } from '../packTheme'
 import { iconImg, type IconId } from '../../render/IconArt'
 import type { TabRender } from '../types'
 import { DEMO_MODE } from '../../game/demo'
@@ -16,7 +20,7 @@ function clockTime(ms: number): string {
 }
 
 /** Iconos de los accesos rápidos en su selector. */
-const QUICK_ICON: Readonly<Record<HudAction, IconId>> = { mode: 'park', leader: 'rotate', pomodoro: 'timer', focus: 'frame', peaceful: 'peace', meeting: 'briefcase', photo: 'camera' }
+const QUICK_ICON: Readonly<Record<HudAction, IconId>> = { mode: 'park', leader: 'rotate', pomodoro: 'timer', focus: 'frame', peaceful: 'peace', meeting: 'briefcase', photo: 'camera', duck: 'sound' }
 
 /** Ajustes: idioma, audio y paisajes sonoros, escenario, atenuar, privacidad, guardado y Steam (y, solo en desarrollo, depuración). */
 export const renderSettingsTab: TabRender = (root, ctx) => {
@@ -72,30 +76,40 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
   // (L3·43) Tema: cada botón lleva `data-theme`, así que se ve con sus propios colores.
   const looks = section(t('ui.set.theme'), 'tablet')
   const themes = el('div', 'tb-themes')
-  const themeBtns = UI_THEMES.map((id) => {
+  const themeBtn = (base: UiTheme, label: string, on: () => boolean, pick: () => void): { b: HTMLButtonElement; on: () => boolean } => {
     const b = el('button', 'tb-theme')
     b.type = 'button'
     b.dataset['interactive'] = ''
-    b.dataset['theme'] = id
-    b.append(el('span', 'tb-theme-dot'), el('span', '', t(`theme.${id}`)))
+    b.dataset['theme'] = base
+    b.append(el('span', 'tb-theme-dot'), el('span', '', label))
     b.addEventListener('click', (e) => {
       e.stopPropagation()
-      set({ theme: id })
+      pick()
       paintThemes()
     })
     themes.append(b)
-    return b
-  })
+    return { b, on }
+  }
+  const packed = (): boolean => world.packs.theme(s().packTheme) !== null
+  const themeBtns = UI_THEMES.map((id) => themeBtn(id, t(`theme.${id}`), () => !packed() && s().theme === id, () => set({ theme: id, packTheme: '' })))
+  // (L5·10) Los de los paquetes, cada uno con sus colores.
+  for (const p of world.packs.packs) for (const th of p.themes) {
+    const key = `${p.id}/${th.id}`
+    const x = themeBtn(baseTheme(th), th.name, () => s().packTheme === key, () => set({ packTheme: key }))
+    dressTheme(x.b.style, th)
+    tip(x.b, packCredit(p))
+    themeBtns.push(x)
+  }
   const paintThemes = (): void => {
-    for (const b of themeBtns) {
-      const on = b.dataset['theme'] === s().theme
-      b.classList.toggle('active', on)
-      b.setAttribute('aria-pressed', String(on))
+    for (const { b, on } of themeBtns) {
+      b.classList.toggle('active', on())
+      b.setAttribute('aria-pressed', String(on()))
     }
   }
   paintThemes()
   looks.append(themes)
   root.append(looks)
+  if (actions.desktop || world.packs.rev > 0) root.append(packsBlock(world, actions))
 
   const view = section(t('ui.set.view'), 'biome_fern')
   const phaseBtn = button('', () => world.dayNight.cycleOverride(), 'sun')
@@ -144,6 +158,8 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
   }
   paintQuick()
   quick.append(quickRow, el('div', 'tb-small tb-muted', t('ui.set.hudNote')))
+  // (L5·1) La Tableta se va destapando con el juego, salvo que se quiera ver entera.
+  quick.append(toggle(t('ui.set.allPanels'), s().allPanels, (v) => set({ allPanels: v })), el('div', 'tb-small tb-muted', t('ui.set.allPanelsNote')))
   root.append(quick)
 
   // (F6·48) Productividad.
@@ -205,6 +221,8 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
 
   const juke = jukeboxBlock(ctx)
   root.append(juke.root)
+  const study = studyBlock(ctx)
+  root.append(study.root)
 
   const music = section(t('ui.set.music'), 'music')
   const musicOn = toggle(t('ui.set.musicOn'), !s().musicMuted, (v) => set({ musicMuted: !v }))
@@ -231,6 +249,7 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     toggle(t('ui.set.weather'), s().weatherEnabled, (v) => set({ weatherEnabled: v })),
     toggle(t('ui.set.seasonal'), s().seasonalPark, (v) => set({ seasonalPark: v })),
     toggle(t('ui.park.tour'), s().parkTour, (v) => set({ parkTour: v })),
+    toggle(t('ui.set.voyage'), s().seaVoyage, (v) => set({ seaVoyage: v })),
   )
   root.append(scene)
 
@@ -275,6 +294,7 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     setText(profNote, cur ? t(`profile.${cur}.tip`) : t('ui.set.profileCustom'))
     if (actions.desktop) setText(keyNote, actions.meetingKeyFree() ? '' : t('toast.keyTakenText'))
     juke.update()
+    study.update()
     // La gramola también enciende la música.
     if (musicBox) musicBox.checked = !s().musicMuted
     const pw = actions.power()

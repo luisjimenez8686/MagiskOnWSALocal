@@ -18,6 +18,7 @@ export function crewBlock(world: GameWorld): { root: HTMLElement; update: () => 
 
   // ---- reliquias
   const rel = section(t('ui.relics.title'), 'relic_amber_compass')
+  rel.dataset['anchor'] = 'relics'
   rel.append(el('div', 'tb-small tb-muted', t('ui.relics.hint', { n: RELIC_SLOTS })))
   const slots = el('div', 'tb-slots')
   const slotBtns: HTMLButtonElement[] = []
@@ -71,6 +72,7 @@ export function crewBlock(world: GameWorld): { root: HTMLElement; update: () => 
 
   // ---- cría acompañante
   const pets = section(t('ui.pet.title'), 'egg')
+  pets.dataset['anchor'] = 'pets'
   pets.append(el('div', 'tb-small tb-muted', t('ui.pet.hint')))
   const petRow = el('div', 'tb-pets')
   const petNote = el('div', 'tb-small')
@@ -138,7 +140,10 @@ export function crewBlock(world: GameWorld): { root: HTMLElement; update: () => 
     setDisabled(up, cost === null || world.resources.wood < cost.wood || world.resources.stone < cost.stone)
   })
 
-  root.append(rel, pets, drone, car)
+  // (L5·1) Reliquias y mascota aparecen con la primera de cada una.
+  if (world.panelShown('relics')) root.append(rel)
+  if (world.panelShown('pets')) root.append(pets)
+  root.append(drone, car)
   const update = (): void => {
     for (const u of updaters) u()
   }

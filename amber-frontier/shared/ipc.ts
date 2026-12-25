@@ -29,6 +29,10 @@ export const IpcChannel = {
   MusicPickFiles: 'music:pickFiles',
   /** renderer → main (invoke): lee un audio elegido. Devuelve Uint8Array o null si no existe/no es válido. */
   MusicReadFile: 'music:readFile',
+  /** (L5·10) renderer → main (invoke): los paquetes cosméticos de `packs/`, ya comprobados. Devuelve PackFileInfo[]. */
+  PacksList: 'packs:list',
+  /** renderer → main (invoke): abre la carpeta `packs/` en el explorador (la crea si falta). Devuelve boolean. */
+  PacksOpen: 'packs:open',
   /** main → renderer: "Pausar/Reanudar música" desde la bandeja. */
   MusicToggle: 'music:toggle',
   /** renderer → main (invoke): lee `saves/save.json` (o un backup si está corrupto). Devuelve SaveLoadResult. */
@@ -55,6 +59,8 @@ export const IpcChannel = {
   TrayPref: 'tray:pref',
   /** (L3·37) main → renderer: ¿se pudo registrar el atajo del Modo Reunión? Payload: boolean */
   MeetingKeyStatus: 'meeting:key-status',
+  /** (L5·9) main → renderer: ¿se pudo registrar el atajo de «Atenuar al 20 %»? Payload: boolean */
+  DuckKeyStatus: 'duck:key-status',
   /** (L3·39) renderer → main (invoke): ¿el equipo funciona con batería? Devuelve boolean. */
   PowerGet: 'power:get',
   /** (L3·39) main → renderer: cambió la alimentación. Payload: boolean (true = batería) */
@@ -83,6 +89,22 @@ export const MEETING_ACCELERATORS = {
   none: null,
 } as const
 export type MeetingKeyId = keyof typeof MEETING_ACCELERATORS
+
+/**
+ * (L5·9) Atajos de «Atenuar al 20 %»: solo teclas de función. Ctrl+Alt+letra es AltGr en muchos teclados y escribiría símbolos.
+ */
+export const DUCK_ACCELERATORS = {
+  ctrl_shift_f9: 'CommandOrControl+Shift+F9',
+  ctrl_shift_f10: 'CommandOrControl+Shift+F10',
+  ctrl_shift_f7: 'CommandOrControl+Shift+F7',
+  none: null,
+} as const
+export type DuckKeyId = keyof typeof DUCK_ACCELERATORS
+export const DUCK_KEYS: readonly DuckKeyId[] = ['ctrl_shift_f9', 'ctrl_shift_f10', 'ctrl_shift_f7', 'none']
+
+export function duckKeyLabel(id: DuckKeyId): string {
+  return (DUCK_ACCELERATORS[id] ?? '').replace('CommandOrControl', 'Ctrl')
+}
 
 /** Texto legible del atajo ("Ctrl+Shift+F8"), o cadena vacía sin atajo. */
 export function meetingKeyLabel(id: MeetingKeyId): string {
@@ -116,9 +138,12 @@ export interface WindowPrefs {
   /** (L3·37) Modo Reunión activo y su atajo global. */
   meeting: boolean
   meetingKey: MeetingKeyId
+  /** (L5·9) Sonido al 20 % y su atajo global. */
+  ducked: boolean
+  duckKey: DuckKeyId
 }
 
-export const DEFAULT_WINDOW_PREFS: WindowPrefs = { strip: DEFAULT_STRIP, anchor: 'full', uiScale: 1, autoHideFullscreen: true, focusView: false, edge: 'bottom', peaceful: false, meeting: false, meetingKey: 'ctrl_shift_f8' }
+export const DEFAULT_WINDOW_PREFS: WindowPrefs = { strip: DEFAULT_STRIP, anchor: 'full', uiScale: 1, autoHideFullscreen: true, focusView: false, edge: 'bottom', peaceful: false, meeting: false, meetingKey: 'ctrl_shift_f8', ducked: false, duckKey: 'ctrl_shift_f9' }
 
 /** Alto del área reservada al panel. */
 export const PANEL_AREA = 280
@@ -171,12 +196,14 @@ export function sanitizeWindowPrefs(v: unknown): WindowPrefs {
     peaceful: o['peaceful'] === true,
     meeting: o['meeting'] === true,
     meetingKey: typeof o['meetingKey'] === 'string' && Object.hasOwn(MEETING_ACCELERATORS, o['meetingKey']) ? (o['meetingKey'] as MeetingKeyId) : d.meetingKey,
+    ducked: o['ducked'] === true,
+    duckKey: DUCK_KEYS.find((k) => k === o['duckKey']) ?? d.duckKey,
   }
 }
 
 /** Cambio pedido desde la bandeja. */
 export type TrayPref =
-  | { kind: 'focusView' | 'autoHideFullscreen' | 'peaceful' | 'meeting'; value: boolean }
+  | { kind: 'focusView' | 'autoHideFullscreen' | 'peaceful' | 'meeting' | 'ducked'; value: boolean }
   | { kind: 'strip'; value: StripSize }
   | { kind: 'anchor'; value: WindowAnchor }
   | { kind: 'edge'; value: WindowEdge }
@@ -187,7 +214,7 @@ export function isTrayPref(v: unknown): v is TrayPref {
   if (o['kind'] === 'anchor') return (WINDOW_ANCHORS as readonly unknown[]).includes(o['value'])
   if (o['kind'] === 'edge') return (WINDOW_EDGES as readonly unknown[]).includes(o['value'])
   if (o['kind'] === 'strip') return (STRIP_SIZES as readonly unknown[]).includes(o['value'])
-  return (o['kind'] === 'focusView' || o['kind'] === 'autoHideFullscreen' || o['kind'] === 'peaceful' || o['kind'] === 'meeting') && typeof o['value'] === 'boolean'
+  return (o['kind'] === 'focusView' || o['kind'] === 'autoHideFullscreen' || o['kind'] === 'peaceful' || o['kind'] === 'meeting' || o['kind'] === 'ducked') && typeof o['value'] === 'boolean'
 }
 
 /** Estado de Steam visto desde el renderer (todo false/null sin Steam: modo offline silencioso). */
@@ -284,6 +311,30 @@ export function looksLikeSave(v: unknown): boolean {
   return o['game'] === 'amber-frontier' && typeof version === 'number' && Number.isFinite(version) && version >= 1
 }
 
+/** (L5·10) Un archivo de `packs/`: el paquete vuelto a escribir por el proceso principal, o qué tiene mal y dónde. */
+export interface PackFileInfo {
+  readonly file: string
+  readonly text: string | null
+  readonly error: string | null
+  readonly at: string
+}
+
+/** Lo que llega por IPC, saneado: solo textos cortos y como mucho `max` archivos. */
+export function parsePackFiles(v: unknown, max = 64): PackFileInfo[] {
+  if (!Array.isArray(v)) return []
+  const out: PackFileInfo[] = []
+  for (const x of v.slice(0, max) as unknown[]) {
+    if (typeof x !== 'object' || x === null) continue
+    const o = x as Record<string, unknown>
+    if (typeof o['file'] !== 'string') continue
+    out.push({
+      file: o['file'].slice(0, 80), text: typeof o['text'] === 'string' ? o['text'] : null,
+      error: typeof o['error'] === 'string' ? o['error'].slice(0, 20) : null, at: typeof o['at'] === 'string' ? o['at'].slice(0, 80) : '',
+    })
+  }
+  return out
+}
+
 /** Extensiones de audio aceptadas por el reproductor. */
 export const MUSIC_EXTENSIONS = ['mp3', 'ogg', 'wav'] as const
 /** Tamaño máximo de un archivo de música leído por IPC (bytes). */
@@ -321,10 +372,15 @@ export interface AmberFrontierApi {
   pickMusicFiles(): Promise<string[]>
   readMusicFile(path: string): Promise<Uint8Array | null>
   onMusicToggle(listener: () => void): () => void
+  /** (L5·10) Paquetes cosméticos de `packs/`, y abrir esa carpeta. */
+  listPacks(): Promise<PackFileInfo[]>
+  openPacksFolder(): Promise<boolean>
   /** (F6·45/46) Ajuste cambiado desde la bandeja. */
   onTrayPref(listener: (pref: TrayPref) => void): () => void
   /** (L3·37) Si el atajo del Modo Reunión lo tiene otra aplicación, llega false. */
   onMeetingKeyStatus(listener: (ok: boolean) => void): () => void
+  /** (L5·9) Lo mismo con el atajo de «Atenuar al 20 %». */
+  onDuckKeyStatus(listener: (ok: boolean) => void): () => void
   /** (L3·39) Alimentación del equipo (true = batería). */
   isOnBattery(): Promise<boolean>
   onPowerChange(listener: (onBattery: boolean) => void): () => void

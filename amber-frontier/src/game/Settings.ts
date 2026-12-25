@@ -1,10 +1,12 @@
-import { DEFAULT_STRIP, stripSizeFrom, WINDOW_ANCHORS, type StripSize, type WindowAnchor } from '../../shared/ipc'
+import { DEFAULT_STRIP, DUCK_KEYS, stripSizeFrom, type DuckKeyId, WINDOW_ANCHORS, type StripSize, type WindowAnchor } from '../../shared/ipc'
 import { isLocale, type Locale } from '../i18n/types'
 import { isFocusTag, type FocusTag } from './wellbeing/FocusLog'
 import { isPhotoFrame, parseStickers, type PhotoFrameId, type PhotoSticker } from './PhotoFrames'
 import { isAudioFileName, MUSIC, type BreakBehavior, type MusicPiece, type MusicSource } from './audio/MusicSystem'
 import { MUSIC_SCENES } from './audio/Themes'
+import { parseStudyPresets, STUDY_PRESETS, STUDY_WHEN, type StudyLevels, type StudyWhen } from './audio/StudyMix'
 import { parseHudQuick, type HudAction } from './HudQuick'
+import { packKey } from './packs/packKey'
 import { PRESENCE, PRODUCTIVITY, type RestMinutes } from './config'
 
 /** Escenario completo con parallax o solo la franja de suelo (cero obstrucción). */
@@ -47,10 +49,18 @@ export interface Settings {
   musicTracks: string[]
   /** (L4·81) Gramola: la pieza elegida a mano, o `auto` = la de cada lugar. */
   musicPiece: MusicPiece
-  /** (L4·81) Mezcla propia de lluvia, hoguera y mar (0..1), aparte de lo que suene en el lugar. */
+  /** (L4·81, L5·9) Mesa de ambiente: cinco capas (0..1) aparte de lo que suene en el lugar. */
   mixRain: number
   mixFire: number
   mixSea: number
+  mixCave: number
+  mixBreeze: number
+  /** (L5·9) Cuándo suena la mesa y sus dos mezclas guardadas. */
+  mixWhen: StudyWhen
+  mixPresets: readonly [StudyLevels, StudyLevels]
+  /** (L5·9) Todo el sonido al 20 %, sin silenciarlo, y su atajo global. */
+  ducked: boolean
+  duckKey: DuckKeyId
   /** (L4·82) Bajo y percusión suaves en el Hito Apex. */
   musicApex: boolean
   /** Debug: dibuja hitboxes y línea de suelo. */
@@ -106,10 +116,16 @@ export interface Settings {
   pomoNotify: boolean
   /** (L3·43) Tema visual de la Tableta y el HUD. */
   theme: UiTheme
+  /** (L5·10) Tema de un paquete puesto encima (`paquete/pieza`), o ''. */
+  packTheme: string
   /** (L3·42) Último marco elegido en el Modo Fotografía. */
   photoFrame: PhotoFrameId
   /** (L4·47) Pegatinas de la fotografía. */
   photoStickers: readonly PhotoSticker[]
+  /** (L5·1) Enseñar todos los módulos de la Tableta, también los que aún no se han alcanzado. */
+  allPanels: boolean
+  /** (L5·3) Enseñar el barco en el mar al cambiar de isla. */
+  seaVoyage: boolean
 }
 
 /** (L3·43) Temas: solo cambian variables CSS (`src/ui/ui.css`). */
@@ -125,6 +141,14 @@ export const BREAK_TIPS: readonly BreakTip[] = ['off', 'water', 'stretch', 'both
 
 /** (L3·37) Atajos disponibles para el Modo Reunión (lista cerrada: nunca se captura una tecla). */
 export type MeetingKey = 'none' | 'ctrl_shift_f8' | 'ctrl_alt_m' | 'ctrl_shift_j'
+/** (L5·9) Niveles de la mesa de ambiente, en el orden de STUDY_LAYERS, y al revés. */
+export function studyLevels(s: Settings): StudyLevels {
+  return [s.mixRain, s.mixFire, s.mixSea, s.mixCave, s.mixBreeze]
+}
+export function studyPatch(l: StudyLevels): Pick<Settings, 'mixRain' | 'mixFire' | 'mixSea' | 'mixCave' | 'mixBreeze'> {
+  return { mixRain: l[0], mixFire: l[1], mixSea: l[2], mixCave: l[3], mixBreeze: l[4] }
+}
+
 export const MEETING_KEYS: readonly MeetingKey[] = ['ctrl_shift_f8', 'ctrl_alt_m', 'ctrl_shift_j', 'none']
 
 /** (L3·37) Silencio y calma efectivos: el Modo Reunión se superpone sin tocar las preferencias. */
@@ -196,6 +220,12 @@ export const DEFAULT_SETTINGS: Settings = {
   mixRain: 0,
   mixFire: 0,
   mixSea: 0,
+  mixCave: 0,
+  mixBreeze: 0,
+  mixWhen: 'focus',
+  mixPresets: STUDY_PRESETS,
+  ducked: false,
+  duckKey: 'ctrl_shift_f9',
   musicApex: true,
   debugHitboxes: false,
   viewMode: 'diorama',
@@ -225,8 +255,11 @@ export const DEFAULT_SETTINGS: Settings = {
   batterySaver: true,
   pomoNotify: false,
   theme: 'slate',
+  packTheme: '',
   photoFrame: 'amber',
   photoStickers: ['stamp'],
+  allPanels: false,
+  seaVoyage: true,
 }
 
 export function clampOpacity(v: number): number {
@@ -280,6 +313,13 @@ export function parseSettings(raw: unknown): Settings {
     // Quien tenía encendidos los chasquidos de fogata los conserva en la mezcla nueva.
     mixFire: num(r['mixFire'], r['musicCrackle'] === true ? 0.4 : d.mixFire, 0, 1),
     mixSea: num(r['mixSea'], d.mixSea, 0, 1),
+    mixCave: num(r['mixCave'], d.mixCave, 0, 1),
+    mixBreeze: num(r['mixBreeze'], d.mixBreeze, 0, 1),
+    // Quien ya usaba la mezcla de la gramola la oía siempre: que no se le calle.
+    mixWhen: oneOf(r['mixWhen'], STUDY_WHEN, [r['mixRain'], r['mixFire'], r['mixSea']].some((v) => typeof v === 'number' && v > 0) || r['musicCrackle'] === true ? 'always' : d.mixWhen),
+    mixPresets: parseStudyPresets(r['mixPresets']),
+    ducked: bool(r['ducked'], d.ducked),
+    duckKey: oneOf(r['duckKey'], DUCK_KEYS, d.duckKey),
     musicApex: bool(r['musicApex'], d.musicApex),
     debugHitboxes: bool(r['debugHitboxes'], d.debugHitboxes),
     viewMode: r['viewMode'] === 'focus' ? 'focus' : 'diorama',
@@ -309,7 +349,10 @@ export function parseSettings(raw: unknown): Settings {
     batterySaver: bool(r['batterySaver'], d.batterySaver),
     pomoNotify: bool(r['pomoNotify'], d.pomoNotify),
     theme: (UI_THEMES as readonly unknown[]).includes(r['theme']) ? (r['theme'] as UiTheme) : d.theme,
+    packTheme: packKey(r['packTheme']),
     photoFrame: isPhotoFrame(r['photoFrame']) ? r['photoFrame'] : d.photoFrame,
     photoStickers: parseStickers(r['photoStickers'], d.photoStickers),
+    allPanels: bool(r['allPanels'], d.allPanels),
+    seaVoyage: bool(r['seaVoyage'], d.seaVoyage),
   }
 }

@@ -1,5 +1,6 @@
+import { nextGen, pairFrom, parseKin, recordBirth, type KinRow, type Look, type Pair, type Profile } from './park/Lineage'
 import { newParkCombatBonuses, softenPark, type ParkCombatBonuses } from './combat/Combat'
-import { AMPHIBIAN, BREEDING, CARE, CLINIC, CONTAINMENT_EMERGENCY, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, MORPHS, NICKNAME_MAX, NURSERY, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
+import { AERIAL, AMPHIBIAN, BREEDING, CARE, CLINIC, CONTAINMENT_EMERGENCY, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, MINERALOGY, MORPHS, NICKNAME_MAX, NURSERY, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
 import { REGION_IDS, SPECIAL_MORPHS, type GenomeSystem, type MorphId, type RegionId, type TraitId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, vocalFamily, type SpeciesId } from './speciesCatalog'
@@ -8,6 +9,7 @@ import type { DinoFamily } from './combat/Affinity'
 import { bondLevel, CareSystem, type CareOutcome, type WishKind } from './park/Care'
 import { districtId, isHabitat, preferredHabitat, type DistrictId, type HabitatId } from './park/Habitat'
 import { NurserySystem } from './park/Nursery'
+import type { PieceId } from './park/Pedestals'
 import { buildMap, kindOf, ParkCamera, type Landmark, type Plot } from './park/ParkMap'
 import { MAX_SUPPLY_CAP } from './sanctuary/Boons'
 import { randRange, type Rng } from './types'
@@ -36,6 +38,10 @@ export interface EnclosureState {
   habitat: HabitatId
   /** (L2·36) Enriquecimiento instalado (comedero, alimentador, percha térmica o tronco rascador). */
   enrich: boolean
+  /** (L5·2) Jardinería Aérea: orquídeas y brotes colgantes del Cielo. */
+  aerial: boolean
+  /** (L5·4) Los últimos nacidos aquí, con sus progenitores (ver `park/Lineage`). */
+  kin: KinRow[]
   /** (L3·14) Generación más alta nacida en el Parque (1 = fundadores; G2, G3... por cría natural). */
   gen: number
   /** (Extra·5) Confianza ganada con los cuidados: da el nivel de vínculo y no baja nunca. */
@@ -46,6 +52,7 @@ export interface EnclosureState {
   reinforced: number
 }
 
+export type { KinRow, Pair, Profile } from './park/Lineage'
 export { HABITAT_IDS, preferredHabitat, type HabitatId } from './park/Habitat'
 
 /** (6) Suministros del santuario. */
@@ -236,7 +243,7 @@ export function newParkState(): ParkState {
 }
 
 function newEnclosure(rare: boolean, habitat: HabitatId): EnclosureState {
-  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: SPECIAL_MORPHS.map(() => 0), regions: REGION_IDS.map(() => 0), habitat, enrich: false, gen: 1, trust: 0, vaccine: 0, reinforced: 0 }
+  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: SPECIAL_MORPHS.map(() => 0), regions: REGION_IDS.map(() => 0), habitat, enrich: false, aerial: false, kin: [], gen: 1, trust: 0, vaccine: 0, reinforced: 0 }
 }
 
 export function fenceUpgradeCost(fence: number): number {
@@ -263,6 +270,12 @@ export class ParkSystem {
   weatherPenalty = 0
   /** (L3·17) Esqueletos expuestos en el Museo (más VIPs). */
   museum = 0
+  /** (L5·2) Minerales expuestos en el Ala de Mineralogía, un bit por cada uno, y cuántos son. */
+  minerals = 0
+  mineralCount = 0
+  /** (L5·10) Qué hay en cada pedestal de la plaza, y si hay algo (lo fija GameWorld). */
+  honour: readonly (PieceId | null)[] = []
+  honoured = false
   /** (L4·12) Pasiva de la Bio-Ingeniera: producción de suministros. */
   supplyMult = 1
   /** (L4·71, 78 y 79) Mejoras permanentes que fija GameWorld: tope de suministros, consumos, incidentes, cría y propinas. */
@@ -472,7 +485,7 @@ export class ParkSystem {
    * Llega un dinosaurio (rescatado o incubado). Crea el recinto si no existía. Los nacidos en la
    * incubadora llegan como cría (`hatchling`); los rescates, como adultos.
    */
-  addDino(id: SpeciesId, rare: boolean, morph: MorphId = 'normal', baby = false, region: RegionId | null = null): void {
+  addDino(id: SpeciesId, rare: boolean, morph: MorphId = 'normal', baby = false, region: RegionId | null = null, pair: Pair | null = null): void {
     let e = this.state.enclosures[id]
     if (e) {
       e.count++
@@ -485,11 +498,34 @@ export class ParkSystem {
     const mi = SPECIAL_MORPHS.indexOf(morph)
     if (mi >= 0) e.morphs[mi] = (e.morphs[mi] ?? 0) + 1
     if (region) e.regions[REGION_IDS.indexOf(region)] = (e.regions[REGION_IDS.indexOf(region)] ?? 0) + 1
+    // (L5·4) Cría dirigida: queda apuntada con sus progenitores y su generación.
+    if (pair) e.gen = Math.max(e.gen, recordBirth(e.kin, { morph, region }, pair, nextGen(e.kin, pair)).gen)
     if (baby) {
       e.babies++
       e.babyAge = 0
     }
     this.rosterDirty = true
+  }
+
+  /** (L5·4) Adultos del recinto agrupados por su aspecto, repartidos igual que los que pasean. */
+  adultProfiles(id: SpeciesId): readonly Profile[] {
+    const e = this.enclosure(id)
+    const out: Profile[] = []
+    if (!e) return out
+    const n = Math.max(0, e.count - e.babies)
+    const regional = Math.min(n, e.regions.reduce((a, b) => a + b, 0))
+    let idx = 0
+    let left = e.morphs[0] ?? 0
+    for (let i = 0; i < n; i++) {
+      while (idx < SPECIAL_MORPHS.length && left <= 0) left = e.morphs[++idx] ?? 0
+      const morph = SPECIAL_MORPHS[idx] ?? 'normal'
+      left--
+      const region = regionAt(e, n - 1 - i, regional)
+      const same = out.find((p) => p.morph === morph && p.region === region)
+      if (same) same.n++
+      else out.push({ morph, region, n: 1 })
+    }
+    return out
   }
 
   /** (16) Individuos con algún morfo especial. */
@@ -709,6 +745,7 @@ export class ParkSystem {
     // (L2·32) Bono de Manada (compensa el hacinamiento) y (L2·36) enriquecimiento.
     if (this.isHerd(id)) w += SOCIAL.herdWelfare
     if (e.enrich) w += ENRICH.welfare
+    if (e.aerial) w += AERIAL.welfare
     // (Extra·5) Un animal que confía vive más tranquilo.
     w += bondLevel(e.trust) * CARE.welfarePerLevel
     // (5) Vecinos: herbívoros pacíficos juntos están más tranquilos; carnívoros rivales se inquietan.
@@ -860,7 +897,8 @@ export class ParkSystem {
     const night = this.night ? this.nightAppealMult : 1
     // (L4·61) Distrito temático.
     const theme = this.districtOf(id) !== null ? 1 + THEME.appeal : 1
-    return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * bond * night * theme * (0.4 + 0.6 * (e.welfare / 100))
+    const garden = e.aerial ? 1 + AERIAL.appeal : 1
+    return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * bond * night * theme * garden * (0.4 + 0.6 * (e.welfare / 100))
   }
 
   /** Fondos por minuto sin multiplicadores externos (racha, Pomodoro, habilidades). */
@@ -1066,6 +1104,12 @@ export class ParkSystem {
     e.babyAge = 0
     // (L3·14) La cría registra su generación: una más que la más alta del recinto.
     e.gen = Math.min(99, e.gen + 1)
+    // (L5·4) Sus padres son los dos primeros adultos que se ven en el recinto.
+    const id = SPECIES_IDS.find((s) => this.state.enclosures[s] === e)
+    const adults = id ? this.adultProfiles(id) : []
+    const mom = adults[0]
+    const dad = mom && mom.n > 1 ? mom : adults[1] ?? mom
+    if (mom && dad) recordBirth(e.kin, PLAIN, pairFrom(e.kin, mom, dad, e.babies - 1), e.gen)
     this.state.naturalHatched++
     this.rosterDirty = true
   }
@@ -1146,7 +1190,7 @@ export class ParkSystem {
   /** Plano del parque, de izquierda a derecha. Se rehace solo al cambiar lo que lo define. */
   plots(): readonly Plot[] {
     const st = this.state
-    const sig = st.level * 16 + (st.cafe > 0 ? 1 : 0) + (st.shop > 0 ? 2 : 0) + (this.museum > 0 ? 4 : 0) + (st.nursery ? 8 : 0) + (this.rnd ? 1024 : 0)
+    const sig = st.level * 16 + (st.cafe > 0 ? 1 : 0) + (st.shop > 0 ? 2 : 0) + (this.museum > 0 ? 4 : 0) + (st.nursery ? 8 : 0) + (this.rnd ? 1024 : 0) + (this.minerals !== 0 ? 2048 : 0) + (this.honoured ? 4096 : 0)
     if (this.mapDirty || sig !== this.mapSig) this.remap(sig)
     return this.plotList
   }
@@ -1161,7 +1205,7 @@ export class ParkSystem {
     const before = this.plotList
     this.plotList = buildMap({
       species: SPECIES_IDS.filter((id) => st.enclosures[id]), pinned: st.pinned, level: st.level,
-      cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, nursery: st.nursery, rnd: this.rnd, view: this.width,
+      cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, minerals: this.minerals !== 0, honour: this.honoured, nursery: st.nursery, rnd: this.rnd, view: this.width,
     })
     this.shown.length = 0
     this.plotById.clear()
@@ -1311,6 +1355,14 @@ export class ParkSystem {
   }
 
   /** (L2·16) Apodo del recinto (vacío lo borra). */
+  /** (L5·2) Planta la Jardinería Aérea del recinto (lo que cuesta lo cobra GameWorld). */
+  plantAerial(id: SpeciesId): boolean {
+    const e = this.state.enclosures[id]
+    if (!e || e.aerial) return false
+    e.aerial = true
+    return true
+  }
+
   setNickname(id: SpeciesId, name: string): void {
     const clean = cleanNickname(name)
     if (clean) this.state.nicknames[id] = clean
@@ -2161,6 +2213,8 @@ export class ParkSystem {
 
   /** (L3·20) Puestos: la Cafetería mima a las Familias y la Tienda de Fósiles a los Fotógrafos. */
   stallMult(p: VisitorProfile): number {
+    // (L5·2) A los Científicos les pesa lo que haya en el Ala de Mineralogía.
+    if (p === 'scientist') return 1 + MINERALOGY.tips * this.mineralCount
     const lv = p === 'family' ? this.state.cafe : p === 'photographer' ? this.state.shop : 0
     // (L4·62) Con crías jugando en la guardería, las Familias dejan más.
     return (1 + SANCTUARY.stallTipPerLevel * lv) * (p === 'family' && this.nurseryBusy ? 1 + NURSERY.familyTips : 1)
@@ -2191,6 +2245,9 @@ export class ParkSystem {
     }
   }
 }
+
+/** Una cría natural nace con el aspecto corriente de su especie. */
+const PLAIN: Look = { morph: 'normal', region: null }
 
 /** Adaptación del adulto número `k` contando desde el último (null si ya se han repartido todas). */
 function regionAt(e: EnclosureState, k: number, total: number): RegionId | null {
@@ -2238,6 +2295,10 @@ export function parsePark(v: unknown): ParkState {
       habitat: isHabitat(e['habitat']) ? e['habitat'] : SPECIES[k].diet === 'swimmer' ? 'water' : 'plains',
       // L2: enriquecimiento (las partidas anteriores empiezan sin él).
       enrich: e['enrich'] === true,
+      // L5·2: Jardinería Aérea (las partidas anteriores empiezan sin ella).
+      aerial: e['aerial'] === true,
+      // L5·4: nacidos con sus progenitores (las partidas anteriores empiezan sin registro).
+      kin: parseKin(e['kin']),
       // L3·14: linaje (las partidas anteriores empiezan en la generación fundadora).
       gen: posInt(e['gen'], 1, 1, 99),
       // Extra·5: vínculo (las partidas anteriores empiezan sin él).
@@ -2295,10 +2356,11 @@ export function cleanNickname(v: string): string {
   let out = ''
   for (const ch of v) {
     const c = ch.codePointAt(0) ?? 0
-    if (c < 32 || c === 127) continue
+    // Ni caracteres de control ni marcas invisibles que cambian el orden del texto.
+    if (c < 32 || (c >= 127 && c < 160) || c === 0x200e || c === 0x200f || c === 0x2028 || c === 0x2029 || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0xfeff) continue
     out += ch
   }
-  return [...out.trim()].slice(0, NICKNAME_MAX).join('')
+  return [...out.trim()].slice(0, NICKNAME_MAX).join('').trim()
 }
 
 function num(v: unknown, fallback: number, min: number, max: number): number {

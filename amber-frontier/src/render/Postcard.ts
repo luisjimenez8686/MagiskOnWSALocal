@@ -11,6 +11,8 @@ import type { BakedSheet } from './sprites/sheet'
 import { CELL_H, CELL_W } from './people/Figure'
 import type { SpecialistSheets } from './people/SpecialistSheets'
 import { crestArt } from './Crest'
+import type { ParkCard } from '../game/ParkVisitCodec'
+import { variantSheet } from './sprites/DinoVariants'
 import { iconCanvas } from './IconArt'
 import type { SceneLight } from './SceneLight'
 
@@ -40,28 +42,41 @@ function frame(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, sheet: Bak
   ctx.restore()
 }
 
-/** Las especies más vistosas del parque de un medio (tierra, aire o agua). */
-function stars(w: GameWorld, medium: 'land' | 'air' | 'water', max: number): SpeciesId[] {
-  const own = SPECIES_IDS.filter((id) => {
+/** Las especies más vistosas de un parque (el propio o el visitado) en un medio: tierra, aire o agua. */
+function stars(ids: readonly SpeciesId[], medium: 'land' | 'air' | 'water', max: number): SpeciesId[] {
+  const own = ids.filter((id) => {
     const { diet } = SPECIES[id]
-    return w.park.enclosure(id) !== undefined && (diet === 'swimmer' ? 'water' : diet === 'flyer' ? 'air' : 'land') === medium
+    return (diet === 'swimmer' ? 'water' : diet === 'flyer' ? 'air' : 'land') === medium
   })
   own.sort((a, b) => SPECIES[b].appeal - SPECIES[a].appeal)
   return own.slice(0, max)
 }
 
-/** Se genera solo al exportar (no por frame). */
-export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: SpecialistSheets, light: SceneLight): HTMLCanvasElement {
+/** Recorta un texto a `max` px, con puntos suspensivos si no cabe. */
+function fit(ctx: CanvasRenderingContext2D, text: string, max: number): string {
+  if (ctx.measureText(text).width <= max) return text
+  let s = [...text]
+  while (s.length > 1 && ctx.measureText(`${s.join('')}\u2026`).width > max) s = s.slice(0, -1)
+  return `${s.join('').trimEnd()}\u2026`
+}
+
+/** Se genera solo al exportar (no por frame). `guest` (L5·8): recuerdo de la visita a otra Reserva, con sus animales y su emblema. */
+export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: SpecialistSheets, light: SceneLight, guest: ParkCard | null = null): HTMLCanvasElement {
+  const ids = guest ? guest.pens.map((p) => p.species) : SPECIES_IDS.filter((id) => w.park.enclosure(id) !== undefined)
+  const level = guest?.level ?? w.park.state.level
   const scene = createCanvas(SCENE_W, SCENE_H)
   const sc = ctx2d(scene)
   sc.imageSmoothingEnabled = false
   // Un santuario solo marino se retrata bajo el agua, con el equipo de buceo; si no, en tierra firme.
-  const land = stars(w, 'land', 2)
-  const air = stars(w, 'air', 1)
-  const sea = land.length + air.length === 0 ? stars(w, 'water', 2) : []
+  const land = stars(ids, 'land', 2)
+  const air = stars(ids, 'air', 1)
+  const sea = land.length + air.length === 0 ? stars(ids, 'water', 2) : []
   const wet = sea.length > 0
-  bg.draw(sc, wet ? 'coral_lagoon' : 'park', w.dayNight.phase, 0, SCENE_W, 'full', 1, parkScene(w.park.state.level, w.park.state.clinic))
-  const sheetOf = (id: SpeciesId): BakedSheet => dinoSheets(id)[(w.park.enclosure(id)?.rare ?? 0) > 0 ? 'rare' : 'normal']
+  bg.draw(sc, wet ? 'coral_lagoon' : 'park', w.dayNight.phase, 0, SCENE_W, 'full', 1, parkScene(level, !guest && w.park.state.clinic))
+  const sheetOf = (id: SpeciesId): BakedSheet => {
+    const p = guest?.pens.find((q) => q.species === id)
+    return p ? variantSheet(id, false, p.morph, false, 0, false, false, p.region) : dinoSheets(id)[(w.park.enclosure(id)?.rare ?? 0) > 0 ? 'rare' : 'normal']
+  }
   // El equipo saluda a la izquierda y los animales más vistosos posan a su lado, sin taparse.
   const crewW = SPECIALIST_IDS.length * CREW_STEP + 10
   const posing = wet ? sea : land
@@ -112,7 +127,7 @@ export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: Spec
   ctx.fillStyle = '#7c2d12'
   ctx.textAlign = 'center'
   ctx.font = `bold 11px ${FONT}`
-  ctx.fillText(`${t('postcard.level')} ${w.park.state.level}`, sx + 35, 86)
+  ctx.fillText(`${t('postcard.level')} ${level}`, sx + 35, 86)
   ctx.textAlign = 'left'
   ctx.globalAlpha = 0.6
   ctx.strokeStyle = '#4a2c5a'
@@ -130,16 +145,25 @@ export function renderPostcard(w: GameWorld, bg: BackgroundRenderer, dolls: Spec
   ctx.globalAlpha = 1
 
   // Pie: emblema de la Reserva (L4·48), título, datos y estrellas.
-  const emblem = crestArt(12)
+  const emblem = crestArt(12, guest?.crest)
   ctx.drawImage(emblem, 12, 278, emblem.width * 2, emblem.height * 2)
   ctx.fillStyle = '#7c2d12'
   ctx.font = `bold 18px ${FONT}`
-  ctx.fillText(t('postcard.title'), 78, 298)
+  ctx.fillText(t(guest ? 'postcard.visit' : 'postcard.title'), 78, 298)
   ctx.fillStyle = '#44403c'
   ctx.font = `11px ${FONT}`
+  const day = t('postcard.date', { date: new Date().toLocaleDateString(LOCALE_INFO[getLocale()].htmlLang) })
+  if (guest) {
+    // Los nombres de quienes viven allí y, a la derecha, el emblema de quien fue a verlos.
+    ctx.fillText(fit(ctx, t('postcard.met', { names: guest.pens.map((p) => p.nickname || SPECIES[p.species].name).join(', ') }), POSTCARD_WIDTH - 190), 78, 316)
+    ctx.fillText(day, 78, 331)
+    const own = crestArt(9)
+    ctx.drawImage(own, POSTCARD_WIDTH - 60, 286, own.width * 2, own.height * 2)
+    return canvas
+  }
   const species = w.park.speciesCount
   ctx.fillText(t('postcard.stats', { species, photos: formatNumber(w.album.state.totalPhotos), funds: formatNumber(w.totalFunds) }), 78, 316)
-  ctx.fillText(t('postcard.date', { date: new Date().toLocaleDateString(LOCALE_INFO[getLocale()].htmlLang) }), 78, 331)
+  ctx.fillText(day, 78, 331)
   const three = w.album.threeStarCount
   ctx.fillText(t('postcard.stars', { n: three }), POSTCARD_WIDTH - 210, 316)
   for (let i = 0; i < 3; i++) {

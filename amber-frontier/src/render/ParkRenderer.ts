@@ -2,6 +2,8 @@ import { DISTRICTS, GAME_HEIGHT, GROUND_Y, PARK, PARK_MAP } from '../game/config
 import type { IncubatorSystem } from '../game/IncubatorSystem'
 import { HABITAT_IDS, LAB_WIDTH, type ParkSystem } from '../game/ParkSystem'
 import { DISTRICT_IDS } from '../game/park/Habitat'
+import type { PieceId } from '../game/park/Pedestals'
+import { pieceIndex } from './park/PedestalArt'
 import type { Plot, PlotKind } from '../game/park/ParkMap'
 import { FESTIVAL_IDS, type FestivalId } from '../game/park/Sanctuary'
 import { SKELETON_IDS } from '../game/sanctuary/Lab'
@@ -35,6 +37,7 @@ export interface ParkExtras {
   docked: boolean
 }
 
+const NO_PIECES: readonly (PieceId | null)[] = []
 const EGG_X = LAB_EGG_X
 const EGG_Y = GROUND_Y - 30
 /** Altura del escudo de la Cúpula sobre los recintos. */
@@ -168,7 +171,7 @@ export class ParkRenderer {
     const e = c.key ? s.enclosures[c.key] : undefined
     if (c.key && (c.kind === 'land' || c.kind === 'aviary' || c.kind === 'lagoon')) {
       const d = this.park?.districtOf(c.key) ?? null
-      n = mix(n, d ? DISTRICT_IDS.indexOf(d) + 1 : 0)
+      n = mix(n, (d ? DISTRICT_IDS.indexOf(d) + 1 : 0) + (e?.aerial ? 64 : 0))
       n = mix(n, d && this.park?.isDistrictHead(c.key) ? LOCALES.indexOf(getLocale()) + 1 : 0)
     }
     switch (c.kind) {
@@ -191,10 +194,12 @@ export class ParkRenderer {
       case 'entrance':
         n = mix(n, s.level)
         n = mix(n, x.museumMask)
+        n = mix(n, this.park?.minerals ?? 0)
         n = mix(n, (x.decor & 2) + this.fence(c.next) * 4)
         break
       case 'plaza':
         n = mix(n, s.cafe * 8 + s.shop)
+        if (this.park?.honoured) for (const id of this.park.honour) n = mix(n, pieceIndex(id))
         n = mix(n, (x.decor & 1) + this.fence(c.prev) * 4 + (c.next?.kind === 'tunnel' ? 2 : 0))
         break
       case 'nursery':
@@ -300,6 +305,7 @@ export class ParkRenderer {
       habitat: e?.habitat ?? 'forest', fence: e?.fence ?? 1, amphibious: c.key !== null && AMPHIBIOUS.has(c.key), enrich: e?.enrich ?? false,
       fenceL: this.fence(c.prev), fenceR: this.fence(c.next), prev: c.prev?.kind ?? null, next: c.next?.kind ?? null,
       cafe: s?.cafe ?? 0, shop: s?.shop ?? 0, museum: SKELETON_IDS.filter((_, i) => ((x?.museumMask ?? 0) & (1 << i)) !== 0),
+      minerals: this.park?.minerals ?? 0, aerial: e?.aerial ?? false, honour: this.park?.honoured ? this.park.honour : NO_PIECES,
       festival: x?.festival ?? null, decor: x?.decor ?? 0, dome: x?.dome ?? false,
       tech: x?.tech ?? 0, docked: x?.docked ?? false,
       district, districtName: district && c.key && this.park?.isDistrictHead(c.key) ? t(`district.${district}`) : null,

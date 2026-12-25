@@ -17,6 +17,11 @@ export type GameEvent =
   | { type: 'photo' }
   /** (L3·19) Se abrió un Tour VIP del monorraíl. */
   | { type: 'tour' }
+  /** (L5·3) El barco zarpa, y llega. */
+  | { type: 'setSail' }
+  | { type: 'landfall' }
+  /** (L5·5) Empieza un fenómeno del archipiélago. */
+  | { type: 'phenomenon' }
   | { type: 'dna' }
   | { type: 'rescue'; species: string }
   | { type: 'hatch'; rare: boolean }

@@ -75,6 +75,8 @@ const MODULES = [
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
   'src/render/sprites/SheetCache', 'src/game/HudQuick', 'src/game/wellbeing/DayLog', 'src/game/wellbeing/FocusLog', 'src/game/wellbeing/BreakCare', 'src/game/progression/StreakSystem', 'src/game/progression/Novelty', 'src/game/world/BreakTeam', 'src/ui/placeTip', 'src/ui/tabIds',
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
+  'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
+  'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -4488,7 +4490,7 @@ if (section('La historia solo avanza con la computadora en uso')) {
   w.expedition.squad.hp = w.expedition.squad.stats.maxHp * 0.4
   now = play(w, 0.1, now)
   check('al volver sale enseguida, con el equipo descansado', !w.resting && w.expedition.squad.hp >= w.expedition.squad.stats.maxHp * 0.85, `${w.expedition.squad.hp} / ${w.expedition.squad.stats.maxHp}`)
-  check('un aviso dice que vuelven al trabajo', w.toasts.items.some((x) => x.title === m.t('toast.backToWork') || x.title === m.t('toast.bornAway')), JSON.stringify(w.toasts.items.map((x) => x.title)))
+  check('al volver se cuenta: con un aviso o, si hubo visita en el campamento, con su tarjeta', w.returnReport?.visit !== undefined || w.toasts.items.some((x) => x.title === m.t('toast.backToWork') || x.title === m.t('toast.bornAway')), JSON.stringify(w.toasts.items.map((x) => x.title)))
   now = play(w, 5, now)
   check('y la partida sigue donde estaba', frozen(w) !== before && w.session.seconds >= PRESENCE.minutes * 60)
 
@@ -4656,8 +4658,8 @@ if (section('Fase 9: gramola, capa Apex, campanas, accesos rápidos, tu día, Po
   check('la pieza elegida suena en todas partes, de día y de noche', ['calm', 'focus', 'field', 'boss'].every((x) => ms.choose(x, false) === 'lagoon' && ms.choose(x, true) === 'lagoon'))
   check('y siempre por su cara tranquila', ms.moodFor({ park: false, boss: true, peaceful: false, focus: false }, 1) === 'calm' && ms.moodFor({ park: false, boss: false, peaceful: false, focus: true }, 2) === 'focus')
   check('al volver a «Dinámico» manda otra vez el lugar', (ms.applyPrefs({ ...ms.prefs, musicPiece: 'auto' }), ms.choose('calm', false) === 'jungle'))
-  const mix = m.mixFor(0.5, 0, 1)
-  check('la mezcla: a cero, silencio; a media carrera, menos de la mitad', mix.fire === 0 && mix.sea === 1 && mix.rain > 0.2 && mix.rain < 0.5)
+  const mix = m.studyBeds([0.5, 0, 1, 0, 0], false)
+  check('la mezcla: a cero, silencio; a media carrera, menos de la mitad', mix.fire === undefined && mix.sea > 0 && mix.rain > mix.sea * 0.2 && mix.rain < mix.sea * 0.5)
 
   // (82) Capa del Hito Apex: opcional, muy suave y con entrada y salida lentas.
   const climb = new m.MusicSystem(rngOf(2))
@@ -4689,8 +4691,8 @@ if (section('Fase 9: gramola, capa Apex, campanas, accesos rápidos, tu día, Po
   check('pasar de pestaña es un roce brevísimo', m.bakeEffect('tab').length / m.FX_RATE < 0.2)
 
   // (84) Accesos rápidos.
-  check('se eligen dos de siete; el tercero echa al más antiguo', JSON.stringify(m.pickQuick(['mode', 'pomodoro'], 'photo')) === '["pomodoro","photo"]' && JSON.stringify(m.pickQuick(['mode', 'pomodoro'], 'mode')) === '["mode","pomodoro"]' && m.HUD_ACTIONS.length === 7)
-  check('cualquier serie de clics deja siempre dos distintos', (() => { const r = rngOf(8); let q = D.hudQuick; for (let i = 0; i < 400; i++) { q = m.pickQuick(q, m.HUD_ACTIONS[Math.floor(r() * 7)]); if (q.length !== 2 || q[0] === q[1]) return false } return true })())
+  check('se eligen dos de ocho; el tercero echa al más antiguo', JSON.stringify(m.pickQuick(['mode', 'pomodoro'], 'photo')) === '["pomodoro","photo"]' && JSON.stringify(m.pickQuick(['mode', 'pomodoro'], 'mode')) === '["mode","pomodoro"]' && m.HUD_ACTIONS.length === 8)
+  check('cualquier serie de clics deja siempre dos distintos', (() => { const r = rngOf(8); let q = D.hudQuick; for (let i = 0; i < 400; i++) { q = m.pickQuick(q, m.HUD_ACTIONS[Math.floor(r() * m.HUD_ACTIONS.length)]); if (q.length !== 2 || q[0] === q[1]) return false } return true })())
   check('durante el tutorial se ven los de partida', m.shownQuick(['photo', 'leader'], true, D.hudQuick) === D.hudQuick && m.shownQuick(['photo', 'leader'], false, D.hudQuick)[0] === 'photo')
   check('un guardado roto vuelve a los de partida', [undefined, 'mode', ['mode'], ['mode', 'mode'], ['mode', 'cheat'], [1, 2]].every((v) => JSON.stringify(load({ hudQuick: v })?.hudQuick) === JSON.stringify(D.hudQuick)) && JSON.stringify(load({ hudQuick: ['photo', 'peaceful'] })?.hudQuick) === '["photo","peaceful"]')
 
@@ -4851,6 +4853,445 @@ if (section('Fase 9: ayudas dentro de la Tableta, teclado y seis temas con contr
     if (v['on-ok'] && rgb(v['ok-fill']) && ratio(rgb(v['on-ok']), rgb(v['ok-fill'])) < 4.5) low.push('botón de cobro')
     check(`tema ${id}: todo el texto a 4,5:1 o más`, low.length === 0, low.join('; '))
   }
+  // (L5·10) Los temas de un paquete, sobre su tema de base: cada aviso y cada rareza se siguen leyendo.
+  for (const th of m.parsePack(JSON.stringify(m.SAMPLE_PACK)).pack.themes) {
+    const v = { ...themed.find(([id]) => id === m.baseTheme(th))[1], ...m.themeVars(th) }
+    const low = ['slate', 'slate-2', 'slate-3', 'inset'].flatMap((g) => TEXT.filter((k) => ratio(rgb(v[k]), rgb(v[g])) < 4.5).map((k) => `${k} en ${g} ${ratio(rgb(v[k]), rgb(v[g])).toFixed(2)}`))
+    check(`tema de paquete «${th.name}»: todo el texto a 4,5:1 o más`, low.length === 0, low.join('; '))
+  }
+}
+
+// ---------------------------------------------------------------- Lista 5 · Fase 1
+/** Un mundo con recintos hechos y sin nada que interrumpa. */
+const park5 = (ids = [], seed = 51, n = 3) => {
+  const w = newWorld(seed)
+  w.skipOnboarding?.()
+  w.expedition.state.opened = [...m.BIOME_IDS]
+  for (const id of ids) {
+    for (let i = 0; i < n; i++) w.park.addDino(id, false)
+    w.park.state.enclosures[id].welfare = 90
+  }
+  return w
+}
+const run5 = (w, seconds, now = NOW, dt = 0.1) => { for (let i = 0; i < seconds / dt; i++) w.update(dt, now + i * dt * 1000); return now + seconds * 1000 }
+/** Guarda, cambia el texto a mano y vuelve a abrir. */
+const reopen5 = (w, edit = () => {}, now = NOW) => {
+  const o = JSON.parse(saveText(w, now))
+  edit(o)
+  const g = parseSaveText(JSON.stringify(o))
+  if (g === null) return null
+  const v = newWorld(52)
+  v.load(g, now)
+  return v
+}
+const JUNK = [null, 7, 'x', [], {}, [[]], [null], { a: 1 }, [{ kind: 3 }], NaN, true]
+
+if (section('Lista 5 · 1. Revelación progresiva de la Tableta')) {
+  const G = m.ProgressionGates
+  const facts = (o = {}) => ({ ...m.newPanelFacts(), ...o })
+  const w = newWorld(61)
+  run5(w, 2)
+  check('una partida nueva empieza con todos los módulos avanzados tapados', m.PANEL_IDS.length === 20 && m.PANEL_IDS.every((id) => !w.panelShown(id)), w.panels.state.open.join())
+  const goal = {
+    calibration: { gear: m.PANELS.gear }, relics: { relics: 1 }, pets: { pets: 1 }, mine: { mine: true }, sky: { sky: true }, challenges: { challenges: 1 }, resonance: { pureAmber: m.PANELS.pureAmber },
+    seeds: { traitSlots: 1 }, bones: { bones: 1 }, rd: { parkLevel: m.PANELS.rdPark }, services: { parkLevel: m.PANELS.servicesPark }, inspection: { species: m.PANELS.inspectSpecies }, trade: { runs: m.PANELS.tradeRuns },
+    research: { research: true }, patents: { patents: true }, clades: { seen: m.PANELS.cladeSeen }, showcase: { showcase: 1 }, breeding: { pairs: 1 }, visit: { species: m.VISIT.species }, pedestals: { pieces: 1 },
+  }
+  const wrong = m.PANEL_IDS.filter((id) => { const g = new G(); g.check(facts(goal[id])); return !g.isOpen(id) })
+  check('cada hito destapa su módulo', Object.keys(goal).length === m.PANEL_IDS.length && wrong.length === 0, wrong.join())
+  const near = m.PANEL_IDS.filter((id) => { const g = new G(), [k, v] = Object.entries(goal[id])[0]; g.check(facts({ [k]: typeof v === 'number' ? v - 1 : false, ...(k === 'parkLevel' ? { parkLevel: v - 1 } : {}) })); return g.isOpen(id) })
+  check('y un paso antes sigue tapado', near.length === 0, near.join())
+  const g = new G()
+  check('la primera pasada avisa del cambio y la segunda ya no', g.check(facts({ gear: 5, relics: 2, pets: 1 })) && !g.check(facts({ gear: 5, relics: 2, pets: 1 })))
+  const first = g.next(); g.tell(first)
+  check('se presentan de uno en uno', first === 'calibration' && g.next() === null)
+  for (let i = 0; i < m.PANELS.gap; i++) g.second()
+  check('y con un respiro entre uno y otro', g.next() === 'relics')
+  g.check(facts())
+  check('lo destapado no se vuelve a tapar', g.isOpen('relics') && g.isOpen('calibration'))
+  const p = park5(['triceratops', 'velociraptor', 'stegosaurus'])
+  run5(p, 2)
+  check('con tres especies y parejas aparecen Inspección o Visita y Cría', p.panelShown('visit') && p.panelShown('breeding') && !p.panelShown('patents'), p.panels.state.open.join())
+  const back = reopen5(p)
+  check('se guarda qué está destapado y qué se ha presentado', JSON.stringify(back.panels.state) === JSON.stringify(p.panels.state))
+  const older = reopen5(p, (o) => { delete o.panels })
+  check('en una partida anterior lo cumplido ya está a la vista, sin tarjetas', older.panelShown('visit') && older.panels.next() === null && older.panels.state.told.length === older.panels.state.open.length && older.panels.state.open.length > 0)
+  const all = newWorld(62)
+  all.settings.allPanels = true
+  check('«Mostrar todo» en Ajustes los enseña sin gastarlos', m.PANEL_IDS.every((id) => all.panelShown(id)) && all.panels.state.open.length === 0)
+  p.atlas.state.epilogue = true
+  p.park.state.level = 5
+  const had = [...p.panels.state.open]
+  if (p.canPrestige) p.newReserve()
+  check('una Nueva Reserva no tapa nada', had.every((id) => p.panelShown(id)))
+  const dirty = m.parsePanels({ open: ['relics', 'relics', 'nada', 4], told: ['relics', 'mine'] })
+  check('un guardado roto se limpia', JSON.stringify(dirty) === '{"open":["relics"],"told":["relics"]}' && m.parsePanels(undefined) === null && JUNK.every((x) => { const r = m.parsePanels(x); return r === null || (Array.isArray(r.open) && r.open.length === 0) }))
+}
+
+if (section('Lista 5 · 2. Puente mina y cielo con el Parque')) {
+  const w = park5(['triceratops', 'gallimimus'])
+  run5(w, 1.2)
+  check('sin minerales no hay ala', w.park.minerals === 0 && w.park.mineralCount === 0)
+  const spec = (minerals) => m.buildMap({ species: ['triceratops'], pinned: [], level: 4, cafe: false, shop: false, museum: false, minerals, honour: false, nursery: false, rnd: false, view: 1200 })
+  const width = (map) => map.find((q) => q.kind === 'entrance').right - map.find((q) => q.kind === 'entrance').left
+  check('el edificio de entrada solo crece cuando hay algo que exponer', width(spec(true)) - width(spec(false)) === m.PARK_MAP.entrance.minerals)
+  const [a, b] = m.MINERAL_IDS
+  w.mine.found[a] = 3; w.mine.found[b] = 1
+  run5(w, 1.2)
+  check('cada mineral extraído entra en su vitrina, una vez', w.park.mineralCount === 2 && w.park.minerals === 3)
+  for (const id of m.MINERAL_IDS) w.mine.found[id] = 1
+  run5(w, 1.2)
+  check('con los quince, el ala está completa', m.MINERAL_IDS.length === 15 && w.park.mineralCount === 15 && w.park.minerals === 2 ** 15 - 1)
+  const goods = w.sky.goods
+  goods.orchid = m.AERIAL.orchid - 1; goods.fiber = m.AERIAL.fiber
+  check('sin bastantes orquídeas no se planta', !w.canPlantAerial && w.plantAerial('triceratops') === 'funds')
+  goods.orchid = m.AERIAL.orchid + 1
+  const was = [w.park.appeal('triceratops'), w.park.welfareTarget?.('triceratops') ?? 0]
+  check('plantar gasta 2 orquídeas y 4 fibras', w.plantAerial('triceratops') === 'ok' && goods.orchid === 1 && goods.fiber === 0 && w.park.enclosure('triceratops').aerial)
+  check('y da ×1,05 de atractivo', near4(w.park.appeal('triceratops') / was[0], 1 + m.AERIAL.appeal), `${w.park.appeal('triceratops') / was[0]}`)
+  check('solo una vez por recinto, y nunca en uno que no existe', w.plantAerial('triceratops') === 'max' && w.plantAerial('trex') === 'locked')
+  check('se guarda', reopen5(w).park.enclosure('triceratops').aerial && !reopen5(w).park.enclosure('gallimimus').aerial)
+  check('una partida anterior empieza sin plantar', reopen5(w, (o) => { for (const e of Object.values(o.park.enclosures)) delete e.aerial }).park.enclosure('triceratops').aerial === false)
+  // Los mismos segundos con y sin jardín: +4 de bienestar.
+  const twin = (plant) => { const v = park5(['triceratops'], 77); if (plant) v.park.plantAerial('triceratops'); v.park.state.enclosures.triceratops.welfare = 40; v.settings.weatherEnabled = v.weather.enabled = false; run5(v, 120); return v.park.enclosure('triceratops').welfare }
+  const [plain, green] = [twin(false), twin(true)]
+  check('el bienestar sube con el jardín', green > plain && green - plain <= m.AERIAL.welfare + 0.5, `${plain.toFixed(1)} → ${green.toFixed(1)}`)
+}
+
+if (section('Lista 5 · 3. Travesía marítima')) {
+  const start = (o = {}) => { const w = park5([], 71); w.settings.seaVoyage = o.setting ?? true; w.sails = o.sails ?? true; w.setMode('expedition'); return w }
+  const go = (w, to = 'amber_canyon') => { const ok = w.setBiome(to); return ok && w.voyage.on }
+  const w = start()
+  const from = w.expedition.biome
+  check('al cambiar de isla se zarpa', go(w) && w.voyage.from === from && w.voyage.to === 'amber_canyon' && w.voyage.leg === 0)
+  const at = w.expedition.distance
+  let now = run5(w, 3)
+  check('la expedición espera a que acabe', w.expedition.distance === at && w.voyage.on && w.voyage.k > 0.4 && w.voyage.k < 0.46, `${w.voyage.k}`)
+  now = run5(w, m.VOYAGE.seconds - 2.9, now)
+  check('a los siete segundos se llega y se sigue', !w.voyage.on && (run5(w, 3, now), w.expedition.distance > at))
+  const c = start(); go(c)
+  check('un clic en el mar la salta; en el cielo no', !c.isInteractiveAt(300, 5) && c.isInteractiveAt(300, 90) && c.click(300, 5) === false && c.voyage.on && c.click(300, 90) === true && !c.voyage.on)
+  check('apagada en Ajustes, o sin quien la pinte, no hay viaje', !go(start({ setting: false })) && !go(start({ sails: false })))
+  const s = start()
+  check('a la isla en la que se está no se viaja', (s.setBiome(s.expedition.biome), !s.voyage.on))
+  const pk = start(); pk.setMode('park'); pk.setBiome('amber_canyon')
+  check('mirando el Parque tampoco', !pk.voyage.on)
+  const h = start(); go(h); h.setMode('park'); run5(h, 0.2)
+  check('ir al Parque a mitad la da por terminada', !h.voyage.on)
+  check('no se guarda', !('voyage' in JSON.parse(saveText(w))) && !reopen5(start()).voyage.on)
+  const v = new m.SeaVoyage(), seeds = []
+  for (const to of ['amber_canyon', 'tar_marsh', 'coral_lagoon']) { v.start('fern_valley', to, 2, 4); seeds.push(v.seed) }
+  check('cada viaje es distinto, y la Travesía sabe por qué etapa va', new Set(seeds).size === 3 && v.leg === 2 && v.legs === 4 && v.update(m.VOYAGE.seconds) && !v.update(1) && !v.skip())
+}
+
+if (section('Lista 5 · 4. Cría dirigida y árbol familiar')) {
+  const L = (morph = 'normal', region = null) => ({ morph, region })
+  const w = park5(['triceratops'], 81, 2)
+  const e = w.park.enclosure('triceratops')
+  w.park.addDino('triceratops', false, 'albino')
+  w.park.addDino('triceratops', false, 'normal', false, 'polar')
+  w.incubator.state.dna.triceratops = 0
+  const prof = w.park.adultProfiles('triceratops')
+  check('los aspectos de los adultos cuadran con el recinto', prof.reduce((n, p) => n + p.n, 0) === e.count && prof.some((p) => p.morph === 'albino') && prof.some((p) => p.region === 'polar'), JSON.stringify(prof))
+  check('dos iguales piden dos ejemplares', w.breedBlock('triceratops', L('albino'), L('albino')) === 'pair' && w.breedBlock('triceratops', L(), L()) !== 'pair' && w.breedBlock('trex', L(), L()) === 'pair')
+  e.welfare = 20
+  check('con poco bienestar no crían', w.breedBlock('triceratops', L(), L('albino')) === 'welfare')
+  e.welfare = 90
+  check('hace falta ADN', w.breedBlock('triceratops', L(), L('albino')) === 'dna')
+  const cost = Math.ceil(m.SPECIES.triceratops.dnaForEgg * m.LINEAGE.dna)
+  w.incubator.state.dna.triceratops = cost * 3
+  check('cuesta una vez y media el ADN de un huevo', w.breedPair('triceratops', L(), L('albino')) && w.incubator.state.dna.triceratops === cost * 2)
+  check('un solo huevo dirigido por especie', w.breedBlock('triceratops', L(), L('albino')) === 'queued' && !w.breedPair('triceratops', L(), L()))
+  const pair = reopen5(w).incubator.state.queue.find((q) => q.pair !== null)?.pair
+  check('el huevo recuerda a sus padres al guardar', pair?.[0].morph === 'normal' && pair[1].morph === 'albino')
+  // Herencia: reparto y tiradas.
+  const odds = m.inheritOdds(L('albino', 'polar'), L('albino', 'arid'))
+  const one = m.inheritOdds(L('albino'), L('amber_crystal'))
+  check('dos padres iguales heredan más, y el Ámbar Cristalino casi nunca', near4(odds.morphs[0].p, 1 - (1 - m.LINEAGE.morph) ** 2) && one.morphs.length === 2 && near4(one.morphs[0].p, m.LINEAGE.morph) && near4(one.morphs[1].p, m.LINEAGE.crystal))
+  check('dos adaptaciones distintas se reparten sin pasar del 100 %', odds.regions.length === 2 && odds.regions.reduce((n, r) => n + r.p, 0) <= 1)
+  const r = rngOf(5), hits = {}
+  for (let i = 0; i < 40000; i++) { const k = m.pickInherited(one.morphs, r()) ?? 'nada'; hits[k] = (hits[k] ?? 0) + 1 }
+  check('las tiradas salen con esas probabilidades', Math.abs(hits.albino / 40000 - m.LINEAGE.morph) < 0.01 && Math.abs(hits.amber_crystal / 40000 - m.LINEAGE.crystal) < 0.006, JSON.stringify(hits))
+  // Linaje.
+  const rows = []
+  const a = m.recordBirth(rows, L('albino'), m.pairFrom(rows, L(), L('albino')), 2)
+  const p2 = m.pairFrom(rows, L('albino'), L())
+  const b = m.recordBirth(rows, L('albino', 'polar'), p2, m.nextGen(rows, p2))
+  check('la cría de un nacido es de la generación siguiente', a.gen === 2 && b.gen === 3 && b.parents[0].kin === a.n && b.parents[1].kin === 0)
+  check('nadie es padre y madre a la vez', (() => { const [x, y] = m.pairFrom(rows, L('albino'), L('albino')); return x.kin !== 0 && x.kin !== y.kin })())
+  for (let i = 0; i < 40; i++) { const q = m.pairFrom(rows, L(), L()); m.recordBirth(rows, L(), q, m.nextGen(rows, q)) }
+  check('el registro no crece sin límite y sigue en orden', rows.length === m.LINEAGE.keep && rows.every((x, i) => i === 0 || x[0] === rows[i - 1][0] + 1) && m.kinOf(rows, 1) === null)
+  const clean = m.parseKin(rows)
+  check('ida y vuelta exacta', JSON.stringify(clean) === JSON.stringify(rows))
+  check('filas rotas fuera, y ningún padre posterior a su cría', m.parseKin([[1], 'x', [5, 0, 99, 99, 9, 0, 0, 2, 0, 0], [4, 2, 0, 0, 0, 0, 0, 0, 0, 0]]).length === 1 && m.parseKin([[5, 0, 99, 99, 9, 0, 0, 2, 0, 0]])[0][4] === 0 && JUNK.every((x) => m.parseKin(x).length === 0 && m.parsePair(x) === null))
+  // Nacimiento de verdad: el huevo se abre y entra en el árbol.
+  w.incubator.state.queue.forEach((q) => { q.progress = 1e9 })
+  const n0 = e.count
+  run5(w, 2)
+  const kin = e.kin.map((x) => m.unpackKin(x))
+  check('al nacer se apunta con sus dos padres', e.count === n0 + 1 && kin.length === 1 && kin[0].parents[1].morph === 'albino' && ['normal', 'albino'].includes(kin[0].morph), JSON.stringify(kin))
+  check('el árbol se guarda', JSON.stringify(reopen5(w).park.enclosure('triceratops').kin) === JSON.stringify(e.kin))
+  const old = reopen5(w, (o) => { for (const x of Object.values(o.park.enclosures)) delete x.kin; for (const q of o.incubator.queue) delete q.pair })
+  check('una partida anterior empieza con el árbol vacío', old.park.enclosure('triceratops').kin.length === 0 && old.park.enclosure('triceratops').count === e.count && old.incubator.state.queue.every((q) => q.pair === null))
+}
+
+if (section('Lista 5 · 5. Cuatro fenómenos del archipiélago')) {
+  const P = m.PHENOMENA
+  const scene = (o = {}) => ({ sky: true, coast: false, phase: 'day', wet: false, distance: 0, width: 1200, ...o })
+  const watch = (seed, s, seconds = 3600, dt = 0.5) => { const p = new m.PhenomenaSystem(); p.seed = seed; const out = []; for (let t = 0; t < seconds; t += dt) for (const o of p.update(dt, typeof s === 'function' ? s(t) : s)) out.push({ t, ...o }); return [p, out] }
+  const starts = (out) => out.filter((o) => o.type === 'start')
+  const firsts = Array.from({ length: 60 }, (_, i) => { const p = new m.PhenomenaSystem(); return p.state.wait })
+  check('el primero espera entre 10 y 12 minutos', P.minSeconds === 600 && P.maxSeconds === 720 && firsts.every((t) => t >= 600 && t <= 720))
+  const gaps = Array.from({ length: 8 }, (_, i) => starts(watch(i + 1, scene({ phase: 'dusk', coast: true }), 7200)[1])).flatMap((l) => l.slice(1).map((o, i) => o.t - l[i].t))
+  check('y luego uno cada 10–12 minutos contados desde que se va el anterior', gaps.length > 40 && Math.min(...gaps) >= 600 && Math.max(...gaps) <= 720 + P.seconds.comets + 31, `${Math.min(...gaps)}–${Math.max(...gaps)} s`)
+  const seenIn = (s) => new Set(Array.from({ length: 10 }, (_, i) => starts(watch(i + 1, s, 7200)[1]).map((o) => o.id)).flat())
+  check('de día pasan bandadas, nunca estrellas fugaces', [...seenIn(scene())].join() === 'flock')
+  check('de noche, estrellas fugaces y nunca bandadas', [...seenIn(scene({ phase: 'night' }))].join() === 'comets')
+  check('la marea baja solo en la costa', seenIn(scene({ coast: true })).has('lowTide') && [...seenIn(scene({ sky: false, coast: true }))].join() === 'lowTide')
+  check('bajo tierra o dentro no hay ninguno', seenIn(scene({ sky: false })).size === 0)
+  const twice = starts(watch(3, scene({ phase: 'dusk', coast: true }), 40000)[1]).map((o) => o.id)
+  check('no se repite el mismo dos veces seguidas', twice.length > 30 && twice.every((id, i) => i === 0 || id !== twice[i - 1]))
+  const rain = (len) => starts(watch(2, (t) => scene({ wet: t > 350 && t < 350 + len }), 500)[1]).map((o) => o.id).join()
+  check('el arcoíris sale al escampar, si ha llovido un rato', rain(60) === 'rainbow' && rain(10) === '')
+  check('y no de noche', starts(watch(2, (t) => scene({ phase: 'night', wet: t > 350 && t < 420 }), 500)[1]).length === 0)
+  const p = new m.PhenomenaSystem()
+  p.start('comets', scene({ phase: 'night' }))
+  let last = 0, jump = 0, shown = 0
+  for (let t = 0; t < 200; t += 0.1) { p.update(0.1, scene({ phase: 'night' })); jump = Math.max(jump, Math.abs(p.alpha - last)); last = p.alpha; if (p.alpha > 0) shown += 0.1 }
+  check('entra y se va despacio', jump < 0.03 && Math.abs(shown - P.seconds.comets) < 1, `${jump.toFixed(3)} ${shown.toFixed(0)} s`)
+  let boon = 200
+  while (p.has('comets') && boon < 400) { p.update(0.1, scene({ phase: 'night' })); boon += 0.1 }
+  check('su efecto dura cinco minutos', Math.abs(boon - P.boonSeconds) < 1, boon.toFixed(1))
+  const tide = new m.PhenomenaSystem(), finds = []
+  tide.start('lowTide', scene({ coast: true }))
+  for (let t = 0; t < 130; t += 0.1) for (const o of tide.update(0.1, scene({ coast: true, distance: t * 4 }))) if (o.type === 'find') finds.push(o)
+  check('la marea deja siete hallazgos como mucho, y cada uno se recoge una vez', finds.length > 0 && finds.length <= P.finds && tide.finds.length === 0, `${finds.length}`)
+  // En el juego: efectos medidos.
+  const w = park5(['triceratops', 'velociraptor'], 91)
+  w.weather.enabled = false; w.settings.weatherEnabled = false
+  const speed = () => w.incubatorSpeed()
+  const base = speed()
+  w.phenomena.start('comets', w.phenomenaNow())
+  check('estrellas fugaces: +20 % de incubación', near4(speed() / base, 1 + P.hatch) || near4(speed() - base, P.hatch), `${base} → ${speed()}`)
+  w.phenomena.boon = null
+  check('y se va con ellas', near4(speed(), base))
+  const g = reopen5(w)
+  check('se guarda cuánto falta y lo visto, no el fenómeno en marcha', g.phenomena.active === null && g.phenomena.state.seen[0] === 1 && Math.abs(g.phenomena.state.wait - w.phenomena.state.wait) < 1)
+  check('una partida anterior espera su primer fenómeno', (() => { const v = reopen5(w, (o) => { delete o.phenomena }); return v.phenomena.state.seen.every((n) => n === 0) && v.phenomena.state.wait >= P.retry })())
+  const q = new m.PhenomenaSystem()
+  check('basura en el guardado no rompe nada', JUNK.every((x) => { q.load(x); return Number.isFinite(q.state.wait) && q.state.wait >= P.retry && q.state.seen.length === 4 && q.state.seen.every(Number.isInteger) }) && (q.load({ wait: -9, seen: [NaN, 1e99, -3, 2.7] }), q.state.seen.join() === '0,1000000,0,2'))
+  check('no gasta la semilla del mundo: su azar es propio', !/world\.rng|this\.rng/.test(readFileSync(path.join(root, 'src/game/PhenomenaSystem.ts'), 'utf8')))
+}
+
+if (section('Lista 5 · 6. Quién viene al campamento')) {
+  const V = m.CAMP_VISIT
+  const away = (o = {}) => {
+    const w = park5(o.ids ?? ['velociraptor', 'brachiosaurus'], 95)
+    w.resize?.(1200)
+    if (o.fav) w.park.setFavorite(o.fav)
+    w.presence.armed = true
+    let now = run5(w, 2)
+    w.presence.report(0, true)
+    const rest = (s) => { for (let i = 0; i < s * 10; i++) { now += 100; w.update(0.1, now) } }
+    const back = () => { w.presence.report(0, false); w.presence.seen(); now += 100; w.update(0.1, now) }
+    return { w, rest, back, step: (s) => { for (let i = 0; i < s * 10; i++) { now += 100; w.presence.seen(); w.update(0.1, now) } } }
+  }
+  const a = away({ fav: 'velociraptor' })
+  a.rest(V.after - 5)
+  check('antes de diez minutos no viene nadie', V.after === 600 && a.w.resting && !a.w.camp.here)
+  a.rest(20)
+  check('después viene el Favorito del Parque', a.w.camp.here && a.w.camp.guest.species === 'velociraptor' && !a.w.camp.guest.big)
+  const acts = new Set(), xs = []
+  for (let i = 0; i < 400; i++) { const x0 = a.w.camp.x; a.rest(0.5); acts.add(a.w.camp.act); xs.push(Math.abs(a.w.camp.x - x0)) }
+  check('husmea, se acerca y se tumba, sin dar un salto', acts.has('sniff') && acts.has('curl') && Math.max(...xs) <= V.speed * 0.5 + 0.01, `${[...acts].join()} ${Math.max(...xs)}`)
+  const stars = a.w.album.state.entries.velociraptor.stars, day = a.w.session.seconds
+  a.back()
+  const rp = a.w.returnReport
+  check('al volver se cuenta lo que hizo', rp?.visit?.species === 'velociraptor' && rp.brief && rp.visit.act !== 'look' && Math.abs(rp.day.seconds - day) <= 1, JSON.stringify([rp?.visit, rp?.brief, rp?.day.seconds, day]))
+  check('con una foto de tres estrellas o algo de ADN', stars < 3 ? rp.visit.photo && a.w.album.state.entries.velociraptor.stars === 3 : rp.visit.dna === V.dna)
+  check('mientras se despide, los clics no tocan la escena', a.w.campShown && !a.w.isInteractiveAt(600, 90))
+  a.step(V.leave + 0.5)
+  check('y en unos segundos se ha ido', !a.w.campShown && !a.w.camp.here)
+  const big = away({ fav: 'brachiosaurus' })
+  big.rest(V.after + 120)
+  check('uno enorme se queda en el borde del claro', big.w.camp.guest?.big === true && big.w.camp.act === 'look' && big.w.camp.x > 1000, `${big.w.camp.x}`)
+  const none = away({ ids: [] })
+  none.rest(V.after + 10)
+  check('sin Favorito viene un pequeño de la isla', none.w.camp.here && m.SPECIES[none.w.camp.guest.species].size === 'small' && m.livesIn(m.SPECIES[none.w.camp.guest.species], none.w.expedition.biome))
+  const sea = away({ ids: ['mosasaurus'], fav: 'mosasaurus' })
+  sea.rest(V.after + 10)
+  check('un Favorito del mar no sale del agua', sea.w.camp.guest !== null && m.SPECIES[sea.w.camp.guest.species].diet !== 'swimmer')
+  const short = away({ fav: 'velociraptor' })
+  short.rest(120); short.back()
+  check('un descanso corto sigue como siempre', short.w.returnReport === null && !short.w.campShown)
+  const l = reopen5(a.w)
+  check('no se guarda a mitad de visita', !l.camp.here && l.camp.leaving === 0)
+}
+
+if (section('Lista 5 · 7. Bitácora de la Reserva')) {
+  const S = m.ReserveLogSystem
+  const f = (o = {}) => ({ ...m.newLogFacts(), ...o })
+  const w = park5([], 97)
+  run5(w, 2)
+  check('una Reserva nueva la tiene vacía', w.reserveLog.list.length === 0, JSON.stringify(w.reserveLog.list))
+  w.album.state.entries.triceratops.rescued = 1
+  run5(w, 1.5)
+  const e = w.reserveLog.list[0]
+  check('el primer rescate se apunta con su especie y la fecha de hoy', w.reserveLog.list.length === 1 && e.kind === 'rescue' && e.ref === 'triceratops' && /^\d{4}-\d\d-\d\d$/.test(e.day), JSON.stringify(e))
+  w.album.state.entries.velociraptor.rescued = 3
+  run5(w, 2.5)
+  check('y solo el primero', w.reserveLog.list.length === 1)
+  const log = new S()
+  const everything = f({ rescue: 'trex', hatch: 'trex', contained: 'trex', crystal: 'trex', wonder: 'fern_valley', apex: ['fern_valley', 'tar_marsh'], inspectS: true, clades: true, mineDeep: true, skyTop: true, allWonders: true, epilogue: true, reserves: 2 })
+  check('cada hito entra una vez', log.check(everything, '2026-06-10') && log.list.length === 5 + 2 + 6 + 2 && !log.check(everything, '2026-06-11'), `${log.list.length}`)
+  check('lo último va primero', log.newest()[0].kind === 'reserve' && log.newest()[0].ref === '2' && log.list[0].kind === 'rescue')
+  log.check(f({ reserves: 200 }), '2026-06-12')
+  check('tope de 40 sin perder la primera Reserva ni lo irrepetible', log.list.length === m.RESERVE_LOG.keep && log.has('reserve', '1') && log.has('reserve', '200') && log.has('rescue') && log.has('epilogue'))
+  const old = park5(['triceratops'], 98)
+  old.album.state.entries.triceratops.hatched = 2
+  old.album.state.entries.triceratops.rescued = 2
+  const g = reopen5(old, (o) => { delete o.reserveLog })
+  check('una partida anterior trae lo ya logrado, sin fecha ni nombre inventados', g.reserveLog.has('hatch') && g.reserveLog.has('rescue') && g.reserveLog.list.every((x) => x.day === '' && (x.kind === 'apex' || x.ref === '')), JSON.stringify(g.reserveLog.list))
+  check('ida y vuelta exacta', JSON.stringify(m.parseReserveLog(JSON.parse(JSON.stringify(log.list)))) === JSON.stringify(log.list))
+  const dirty = m.parseReserveLog([{ kind: 'rescue', ref: 'trex', day: '2026-02-30' }, { kind: 'rescue', ref: 'trex', day: '2026-02-20' }, { kind: 'apex', ref: 'luna', day: '' }, { kind: 'reserve', ref: '-1', day: '' }, { kind: 'nada', ref: '', day: '' }, { kind: 'epilogue', ref: '<b>', day: '' }])
+  check('fechas imposibles, repetidos y basura fuera', dirty.length === 1 && dirty[0].day === '' && m.parseReserveLog(undefined) === null && JUNK.every((x) => { const r = m.parseReserveLog(x); return r === null || r.length === 0 }), JSON.stringify(dirty))
+}
+
+if (section('Lista 5 · 8. Visita a otra Reserva por código')) {
+  const crest = { shield: 'round', icon: m.CREST_ICONS[2], field: 3, mark: 0 }
+  const pen = (species, nickname = '', o = {}) => ({ species, nickname, morph: 'normal', region: null, habitat: 'plains', fence: 1, ...o })
+  const card = (pens, o = {}) => ({ crest, level: 5, museum: 0, pens, ...o })
+  const same = (c) => JSON.stringify(m.readPark(m.encodePark(c))) === JSON.stringify(c)
+  const one = card([pen('trex', 'Ñandú Güero'), pen('triceratops', '한국 恐竜'), pen('mosasaurus', 'O’Neil-7', { morph: 'albino', region: 'polar', fence: 3 })], { museum: 5 })
+  const code = m.encodePark(one)
+  check('ida y vuelta exacta, con acentos y otros alfabetos', same(one) && /^PARQUE-[0-9A-Z]+$/.test(code), code)
+  const bad = []
+  m.SPECIES_IDS.forEach((id, i) => { if (!same(card([pen(id, i % 3 ? '' : 'Lola', { morph: m.MORPH_IDS[i % m.MORPH_IDS.length], region: [null, ...m.REGION_IDS][i % (m.REGION_IDS.length + 1)], habitat: m.HABITAT_IDS[i % m.HABITAT_IDS.length], fence: 1 + (i % m.PARK.maxFence) })], { level: 1 + (i % m.PARK.maxParkLevel) }))) bad.push(id) })
+  check('las 108 especies con todos los aspectos, hábitats y cercas', m.SPECIES_IDS.length === 108 && bad.length === 0, bad.slice(0, 4).join())
+  check('el mismo parque da siempre el mismo código', m.encodePark(structuredClone(one)) === code)
+  check('se encuentra dentro de un mensaje, en minúsculas también', m.readPark(`mira: ${code.toLowerCase()}, ¡ven!`) !== null)
+  const digits = code.slice(7)
+  let passed = 0, tried = 0
+  for (let i = 0; i < digits.length; i++) for (const ch of '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ') { if (ch === digits[i]) continue; tried++; if (m.readPark(`PARQUE-${digits.slice(0, i)}${ch}${digits.slice(i + 1)}`)) passed++ }
+  check('cambiar un solo signo lo invalida', passed === 0, `${passed} de ${tried}`)
+  let swaps = 0
+  for (let i = 0; i + 1 < digits.length; i++) if (digits[i] !== digits[i + 1] && m.readPark(`PARQUE-${digits.slice(0, i)}${digits[i + 1]}${digits[i]}${digits.slice(i + 2)}`)) swaps++
+  check('también intercambiar dos, cortar o alargar', swaps === 0 && !m.readPark(code.slice(0, -1)) && !m.readPark(`${code}2`) && !m.readPark('PARQUE-') && !m.readPark('') && !m.readPark('AMBAR-1234'))
+  check('un parque imposible no se acepta aunque esté bien escrito', !m.readPark(m.encodePark(card([pen('trex'), pen('trex')]))) && !m.readPark(m.encodePark(card([]))) && !m.readPark(m.encodePark(card([pen('trex')], { crest: { ...crest, mark: 3 } }))) && !m.readPark(m.encodePark(card([pen('trex')], { level: 0 }))))
+  const r = rngOf(8)
+  let odd = 0
+  for (let i = 0; i < 20000; i++) if (m.readPark(`PARQUE-${Array.from({ length: 12 + Math.floor(r() * 60) }, () => '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(r() * 32)]).join('')}`)) odd++
+  check('veinte mil códigos al azar: ninguno cuela', odd === 0, `${odd}`)
+  // En el juego: se mira y nada más.
+  const w = park5(['triceratops', 'velociraptor', 'stegosaurus', 'gallimimus', 'ankylosaurus', 'dilophosaurus', 'trex'], 103)
+  w.park.setNickname('stegosaurus', 'Púas')
+  w.park.setFavorite('ankylosaurus')
+  const mine = w.parkCode(), shown = m.readPark(mine)
+  check('el propio enseña seis recintos, con el Favorito y el del apodo delante', shown.pens.length === m.VISIT.pens && shown.pens[0].species === 'ankylosaurus' && shown.pens[1].species === 'stegosaurus' && shown.pens[1].nickname === 'Púas')
+  check('sin recintos no hay código', newWorld(3).parkCode() === '')
+  const twin = park5(['triceratops', 'velociraptor'], 104), guest = park5(['triceratops', 'velociraptor'], 104)
+  twin.setMode('park'); guest.setMode('park')
+  check('se va con el código de otra persona', guest.visitPark(`Mi parque: ${code}`) && guest.visit.on && guest.tour === guest.visit.safari && guest.tourShown)
+  check('durante la visita no se toca nada', !guest.isInteractiveAt(400, 100) && guest.click(400, 100) === false)
+  run5(twin, 60); run5(guest, 60)
+  const theirs = ['trex', 'mosasaurus'], e = guest.album.state.entries
+  check('un minuto de visita no da nada de lo que se ve allí', theirs.every((id) => !guest.park.enclosure(id) && !e[id].seen && e[id].photos === 0 && guest.incubator.state.dna[id] === 0))
+  check('y la propia Reserva sigue a su ritmo', Math.abs(guest.funds / twin.funds - 1) < 0.05 && guest.park.enclosure('triceratops').count === twin.park.enclosure('triceratops').count, `${guest.funds.toFixed(0)} y ${twin.funds.toFixed(0)}`)
+  check('no se guarda', !saveText(guest).includes(code) && !reopen5(guest).visit.on)
+  guest.setMode('expedition')
+  check('salir a la expedición la termina', !guest.visit.on)
+  check('un texto cualquiera no lleva a ningún sitio', !guest.visitPark('hola') && !guest.visit.on)
+  const alarm = park5(['triceratops'], 105)
+  Object.defineProperty(alarm.emergency, 'active', { get: () => true })
+  check('con una contención en marcha el equipo no se va', !alarm.canVisit && !alarm.visitPark(code))
+}
+
+if (section('Lista 5 · 9. Mesa de ambiente y atenuación')) {
+  const S = m.STUDY_LAYERS
+  const only = (i, v = 1) => S.map((_, k) => (k === i ? v : 0))
+  check('a cero, silencio', Object.keys(m.studyBeds([0, 0, 0, 0, 0], false)).length === 0 && m.studyCallers([0, 0, 0, 0, 0], true).length === 0)
+  const sum = (b) => Math.sqrt(Object.entries(b).reduce((n, [k, v]) => n + (v * m.BED_RMS[k]) ** 2, 0))
+  check('a media carrera, menos de la mitad', S.every((_, i) => { const a = sum(m.studyBeds(only(i, 0.5), false)), b = sum(m.studyBeds(only(i), false)); return a > b * 0.2 && a < b * 0.5 }))
+  check('las cinco a tope no atruenan', sum(m.studyBeds([1, 1, 1, 1, 1], true)) <= 0.0751)
+  check('cada capa trae lo suyo', m.studyBeds(only(0), false).rain > 0 && m.studyBeds(only(1), false).fire > 0 && m.studyBeds(only(2), false).sea > 0 && m.studyBeds(only(3), false).cavern > 0 && m.studyCallers(only(3), false)[0].call === 'echo')
+  const calls = (night) => m.studyCallers(only(4), night).map((c) => c.call).join()
+  check('la brisa: pájaros de día; búho, ranas y grillos de noche', calls(false).includes('dove') && !calls(false).includes('owl') && calls(true).includes('owl') && !m.studyBeds(only(4), false).crickets && m.studyBeds(only(4), true).crickets > 0)
+  check('dos mezclas guardadas; la estropeada vuelve a la de fábrica', JSON.stringify(m.parseStudyPresets([[2, -1, 0.5, NaN, 1], 'x'])) === JSON.stringify([[1, 0, 0.5, 0, 1], m.STUDY_PRESETS[1]]) && JUNK.every((x) => m.parseStudyPresets(x).length === 2))
+  const load = (settings) => parseSaveText(JSON.stringify({ ...newWorld(3).toSaveData(NOW), settings }))?.settings
+  check('quien ya usaba la mezcla la sigue oyendo siempre; quien no, al concentrarse', load({ mixRain: 0.4 }).mixWhen === 'always' && load({}).mixWhen === 'focus' && load({ mixRain: 0.4, mixWhen: 'focus' }).mixWhen === 'focus' && load({ mixWhen: 'nunca' }).mixWhen === 'focus')
+  const ms = new m.MusicSystem(rngOf(1)), full = ms.targetGain
+  ms.dim = m.DUCK.level
+  check('atenuar baja la música al 20 %, sin apagarla', m.DUCK.level === 0.2 && near4(ms.targetGain, full * 0.2) && ms.targetGain > 0)
+  const w = newWorld(4)
+  w.settings.ducked = true; w.settings.duckKey = m.DUCK_KEYS[1]
+  check('se recuerda, y un atajo desconocido vuelve al de fábrica', reopen5(w).settings.ducked && reopen5(w).settings.duckKey === m.DUCK_KEYS[1] && load({ duckKey: 'ctrl_alt_supr', ducked: 'sí' }).duckKey === m.DEFAULT_SETTINGS.duckKey && load({ ducked: 'sí' }).ducked === false)
+  const pr = m.sanitizeWindowPrefs({ ducked: true, duckKey: 'nada' })
+  check('la ventana solo acepta un sí o un no y un atajo de la lista', pr.ducked === true && m.DUCK_KEYS.includes(pr.duckKey) && m.sanitizeWindowPrefs({ ducked: 1 }).ducked === false && m.isTrayPref({ kind: 'ducked', value: true }) && !m.isTrayPref({ kind: 'ducked', value: 'sí' }))
+  check('los atajos son teclas de función: ninguno pisa la escritura', m.DUCK_KEYS.length >= 3 && m.DUCK_KEYS.every((k) => k === 'none' || /f\d+$/.test(k)))
+  check('está entre los atajos de la barra', m.HUD_ACTIONS.includes('duck'))
+}
+
+if (section('Lista 5 · 10. Pedestales de la plaza y paquetes cosméticos')) {
+  const s = m.newHonour(), out = []
+  const goal = m.PEDESTAL.goal
+  check('cuatro pedestales vacíos y ninguna pieza', s.slots.length === 4 && s.slots.every((x) => x === null) && s.earned.length === 0 && !m.anyPiece(s.slots))
+  check('un paso antes de su meta no se gana', m.earnPieces(s, Object.fromEntries(m.PIECE_IDS.map((id) => [id, goal[id] - 1])), out).length === 0)
+  check('en la meta, cada una una vez', m.earnPieces(s, { ...goal }, out).length === 4 && m.earnPieces(s, { ...goal }, out).length === 0)
+  check('poner, cambiar de sitio y retirar', m.placePiece(s, 'trophy', 0) && m.placePiece(s, 'bell', 2) && m.placePiece(s, 'trophy', 2) && s.slots.join() === 'bell,,trophy,' && m.placePiece(s, 'bell', 0) && s.slots.join() === ',,trophy,')
+  check('ni pedestales que no existen ni piezas sin ganar', !m.placePiece(s, 'bell', 4) && !m.placePiece(s, 'bell', 0.5) && !m.placePiece(m.newHonour(), 'bell', 0))
+  const dirty = m.parseHonour({ earned: ['bell', 'bell', 'corona'], slots: ['bell', 'bell', 'trophy', 3, 'bell'] })
+  check('un guardado roto se limpia', JSON.stringify(dirty) === '{"earned":["bell"],"slots":["bell",null,null,null]}' && m.parseHonour(undefined) === null && JUNK.every((x) => m.parseHonour(x).slots.length === 4))
+  const w = park5(['triceratops'], 111)
+  run5(w, 1.5)
+  check('una Reserva nueva no tiene ninguna', w.honour.earned.length === 0 && !w.park.honoured)
+  w.emergency.state.contained = goal.bell
+  run5(w, 1.5)
+  check('diez contenciones: la campana, con su aviso', w.honour.earned.join() === 'bell' && w.toasts.items.some((x) => /amp/i.test(x.title + x.text)), JSON.stringify(w.toasts.items.map((x) => x.text)))
+  const plaza = (v) => { const q = v.park.plots().find((x) => x.kind === 'plaza'); return q.right - q.left }
+  const before = plaza(w)
+  check('se coloca en el pedestal elegido y la plaza se ensancha', w.placePiece('bell', 3) && w.park.honoured && (run5(w, 0.3), plaza(w) === before + m.PARK_MAP.plaza.honour))
+  check('al retirarla vuelve a su ancho', w.placePiece('bell', 3) && !w.park.honoured && (run5(w, 0.3), plaza(w) === before))
+  w.placePiece('bell', 1)
+  check('se guarda dónde está', reopen5(w).honour.slots.join() === ',bell,,' && reopen5(w).park.honoured)
+  const old = reopen5(w, (o) => { delete o.honour })
+  check('una partida anterior la recibe sin aviso y sin colocar', old.honour.earned.join() === 'bell' && !old.park.honoured && !old.toasts.items.some((x) => /campana/i.test(x.text)))
+
+  // Paquetes: el esquema no deja pasar nada que no sea un color, un nombre o un dibujo.
+  const sample = () => structuredClone(m.SAMPLE_PACK)
+  const read = (o) => m.parsePack(typeof o === 'string' ? o : JSON.stringify(o))
+  const ok = read(sample())
+  check('el paquete de muestra es válido', ok.ok && ok.pack.themes.length === 2 && ok.pack.uniforms.length === 2 && ok.pack.crests.length === 1, JSON.stringify(ok).slice(0, 120))
+  check('escribir y volver a leer da lo mismo', JSON.stringify(read(m.writePack(ok.pack)).pack) === JSON.stringify(ok.pack))
+  const with5 = (f) => { const o = sample(); f(o); return o }
+  const cases = {
+    size: `{"x":"${'a'.repeat(m.PACK.maxBytes)}"}`, json: '{', format: with5((o) => { o.format = 'otro' }), version: with5((o) => { o.version = 2 }), unknown: with5((o) => { o.script = 'alert(1)' }),
+    missing: with5((o) => { delete o.themes[0].ink }), text: with5((o) => { o.name = '<img src=x onerror=1>' }), id: with5((o) => { o.id = '../../etc' }), color: with5((o) => { o.uniforms[0].main = 'url(http://x)' }),
+    contrast: with5((o) => { o.themes[0].ink = '#203020' }), choice: with5((o) => { o.crests[0].icon = 'calavera' }), figure: with5((o) => { o.crests[0].figure[3] = 'demasiado larga para caber' }),
+    limit: with5((o) => { o.crests = Array.from({ length: m.PACK.max.crests + 1 }, (_, i) => ({ ...o.crests[0], id: `c${i}` })) }), repeated: with5((o) => { o.uniforms[1].id = o.uniforms[0].id }), empty: with5((o) => { delete o.themes; delete o.uniforms; delete o.crests }),
+  }
+  const wrong = Object.entries(cases).filter(([e, o]) => { const r = read(o); return r.ok || r.error !== e }).map(([e, o]) => `${e}→${JSON.stringify(read(o)).slice(0, 60)}`)
+  check('cada defecto se rechaza y se explica con su motivo', wrong.length === 0 && m.parsePack(5).error === 'read' && Object.keys(cases).length + 1 === m.PACK_ERRORS.length, wrong.join(' · '))
+  const sneaky = [(o) => { o.themes[0].css = 'x' }, (o) => { o.themes[0].panel = '#1c2618;background:url(x)' }, (o) => { o.themes[0].name = 'a\u202eb' }, (o) => { o.crests[0].figure = 'x' }, (o) => { o.uniforms = { length: 1 } }, (o) => { o.author = 4 }, (o) => { o.themes[0] = null }, (o) => { o.themes[1].panel = '#808080' }]
+  check('ni CSS, ni marcas invisibles, ni tipos cambiados', sneaky.every((f) => !read(with5(f)).ok) && !read('{"__proto__":{"format":"amber-frontier-pack"},"version":1}').ok && JUNK.every((x) => !read(x === undefined ? 'undefined' : x).ok))
+  const reg = new m.PackRegistry(), file = (o, name = 'a.json') => ({ file: name, text: JSON.stringify(o), error: null, at: '' })
+  reg.load([file(sample()), file(sample(), 'copia.json'), { file: 'x.json', text: null, error: 'size', at: '' }, { file: 'y.json', text: null, error: 'inventado', at: '' }])
+  check('dos con el mismo id: entra el primero; los demás dicen qué les pasa', reg.packs.length === 1 && reg.issues.map((x) => x.error).join() === 'repeated,size,read')
+  const p = park5([], 113)
+  p.loadPacks([file(sample())])
+  const n = m.TOTAL_PALETTES
+  check('un uniforme y un emblema se visten', p.setPackUniform('ranger', 'helechal/helecho') && p.wardrobe.ranger.palette >= n && p.setPackCrest('helechal/brote') && p.crest !== p.livery.crest && !p.setPackUniform('vet', 'otro/pieza') && !p.setPackCrest('otro/pieza'))
+  const text = saveText(p), saved = JSON.parse(text)
+  check('en el guardado va la referencia, nunca un número de paleta que otro no tenga', saved.wardrobe.ranger.palette < n && text.includes('helechal/helecho') && text.includes('helechal/brote') && !text.includes('#5c7a34'))
+  const v = newWorld(114)
+  v.load(parseSaveText(text), NOW)
+  check('sin el paquete se ve lo de serie, sin olvidar la elección', v.wardrobe.ranger.palette < n && v.wardrobe.ranger.pack === 'helechal/helecho' && v.crest === v.livery.crest && saveText(v).includes('helechal/brote'))
+  v.loadPacks([file(sample())])
+  check('al volver a ponerlo, todo sigue como estaba', v.wardrobe.ranger.palette >= n && v.crest !== v.livery.crest)
+  v.setPalette('ranger', 0); v.setPackCrest('')
+  check('elegir una paleta de serie o el propio emblema lo suelta', v.wardrobe.ranger.pack === '' && v.wardrobe.ranger.palette === 0 && v.crest === v.livery.crest)
+  check('una referencia retorcida no se guarda', m.packKey('../x') === '' && m.packKey('a/b/c') === '' && m.packKey(`${'a'.repeat(25)}/b`) === '' && m.packKey(4) === '' && m.packKey('a/b') === 'a/b')
+  const src = readFileSync(path.join(root, 'electron/cosmeticPacks.ts'), 'utf8')
+  check('el proceso principal solo lee .json de su carpeta, sin enlaces ni subcarpetas', /isFile\(\)/.test(src) && /\.json/.test(src) && !/eval|require\(|import\(|recursive: true, withFileTypes/.test(src))
 }
 
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
@@ -4885,6 +5326,11 @@ if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
     'datos reales': [...m.SPECIES_IDS.map((k) => `species.${k}.means`), ...new Set(m.SPECIES_IDS.map((k) => `eats.${m.eats(k)}`)), ...new Set(Object.values(m.REAL_GROUP).map((k) => `group.${k}`))],
     'inclusiones': m.INCLUSION_IDS.flatMap((k) => [`inclusion.${k}`, `inclusion.${k}.text`]),
     'cladograma': m.CLADE_IDS.flatMap((k) => [`clade.${k}`, `clade.fx.${m.CLADE_BONUS[k]}`]),
+    'módulos de la Tableta': m.PANEL_IDS.flatMap((k) => [`panel.${k}.name`, `panel.${k}.text`]),
+    'cría y visitas': [...['pair', 'welfare', 'queued', 'full', 'dna'].map((k) => `ui.breed.no.${k}`), ...['sniff', 'pet', 'curl', 'look'].map((k) => `ui.return.visit.${k}`)],
+    'fenómenos y bitácora': [...m.PHENOMENON_IDS.flatMap((k) => [`phenomenon.${k}.name`, `phenomenon.${k}.text`]), ...m.LOG_KINDS.map((k) => `log.${k}`)],
+    'mesa de ambiente y atajos': [...m.STUDY_LAYERS.map((k) => `study.${k}`), ...m.STUDY_WHEN.map((k) => `ui.study.when.${k}`), ...m.HUD_ACTIONS.map((k) => `hud.quick.${k}`)],
+    'pedestales y paquetes': [...m.PIECE_IDS.flatMap((k) => [`honour.${k}`, `honour.${k}.need`]), ...m.PACK_ERRORS.map((k) => `ui.packs.error.${k}`)],
     'marcos y pegatinas': [...m.PHOTO_FRAME_IDS.flatMap((k) => [`photo.frame.${k}`, m.GRANTS.frames.includes(k) ? 'photo.need.grant' : `photo.need.${k}`]), ...m.PHOTO_STICKERS.map((k) => `photo.sticker.${k}`)],
   }
   for (const [name, keys] of Object.entries(families)) {

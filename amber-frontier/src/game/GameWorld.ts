@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { BARTER, BUDGET, CLINIC, CONTAINMENT_EMERGENCY, GRANTS, INSPECTION, NURSERY, PRESENCE, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY } from './config'
+import { AERIAL, CAMP_VISIT, PHENOMENA, LINEAGE, VOYAGE, BARTER, BUDGET, CLINIC, CONTAINMENT_EMERGENCY, GRANTS, INSPECTION, NURSERY, PANELS, PRESENCE, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY } from './config'
 import { INSPECT_RANKS, InspectionSystem, newInspectionState } from './park/Inspection'
 import { surveyFamily } from './park/Survey'
 import type { SafariStop } from './park/SafariSystem'
@@ -39,13 +39,13 @@ import { computeReputation, newReputation } from './sanctuary/Reputation'
 import { cheapestUpgrade, nextCost, type ModuleChoice, type NextPiece } from './progression/Calibration'
 import { WorldEventSystem, type WorldEventKind, type WorldEventOutcome } from './sanctuary/WorldEventSystem'
 import { PomodoroSystem } from './PomodoroSystem'
-import { Cladogram, cladeBonusAt, CLADE_BONUS } from './progression/Cladogram'
+import { CLADE_IDS, Cladogram, cladeBonusAt, CLADE_BONUS } from './progression/Cladogram'
 import { AchievementSystem, achievementName, type AchievementId, type AchievementStats } from './progression/AchievementSystem'
 import { comeBack, newWorkday, type ReturnReport, type Workday } from './progression/Workday'
 import { Presence } from './Presence'
 import { dateKey, weekday, newStreakState, StreakSystem } from './progression/StreakSystem'
 import type { LoadedGame, SaveData } from './SaveSystem'
-import { SAVE } from './config'
+import { PEDESTAL, SAVE } from './config'
 import { DEFAULT_SETTINGS, isCalm, pomodoroPlan, type Settings } from './Settings'
 import { EyeBreak } from './wellbeing/EyeBreak'
 import { FocusLog } from './wellbeing/FocusLog'
@@ -67,9 +67,10 @@ import { pointInRect, type Rect, type Rng } from './types'
 import { BIOME_IDS, BIOMES, PLAYABLE_BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
 import { PHOTO_FRAME_IDS } from './PhotoFrames'
-import { cosmeticMask, type Crest, editCrest, type LiveryState, newLivery, PAINT_IDS, type PaintId, paintUnlocked } from './progression/Livery'
+import { cosmeticMask, type Crest, editCrest, type LiveryState, newLivery, PAINT_IDS, type PaintId, paintUnlocked, packCrest } from './progression/Livery'
 import { goalText, NextSteps, type Goal } from './progression/NextSteps'
-import { newWardrobe, PALETTE_COUNT, palettesUnlocked, SHOP_PALETTES_END, TOTAL_PALETTES, type WardrobeState } from './progression/Wardrobe'
+import { newPanelFacts, newPanelState, ProgressionGates, type PanelFacts, type PanelId } from './ProgressionGates'
+import { newWardrobe, PALETTE_COUNT, palettesUnlocked, plainWardrobe, SHOP_PALETTES_END, TOTAL_PALETTES, type WardrobeState } from './progression/Wardrobe'
 import { APEX_ROTATION } from './combat/Combat'
 import { APEX_BOSSES, ENDGAME, SITE_DUST, siteOf } from './config'
 import {
@@ -98,10 +99,20 @@ import { IslandView } from './world/IslandView'
 import { isWonder, LANDMARKS_PER_BIOME, LandmarkTrail, sightKey, type LandmarkSpot } from './world/Landmarks'
 import { levelText, mineLevel, skyLevel, skyMetres, skyY, skyZoneOf, zoneOf } from './world/Levels'
 import { canUpgrade, colOf, floorY, newMineState, saveMine, toolCost, upgradeTool, type MineField, type MineState, type MineToolId } from './world/Mine'
-import { BIOME_MINERALS, MINERAL_COLOR, MINERAL_TIER } from './world/Minerals'
+import { BIOME_MINERALS, MINERAL_COLOR, MINERAL_IDS, MINERAL_TIER } from './world/Minerals'
 import { MineVisit } from './world/MineVisit'
 import { canUpgradeSky, newSkyState, saveSky, skyCost, upgradeSky, type SkyField, type SkyFind, type SkyGood, type SkyState, type SkyToolId } from './world/Sky'
 import { SkyVisit, type SkyTouch } from './world/SkyVisit'
+import { newLogFacts, ReserveLogSystem } from './ReserveLogSystem'
+import { anyPiece, earnPieces, newHonour, newPieceFacts, placePiece, type HonourState, type PieceId } from './park/Pedestals'
+import { PackRegistry, type PackFile } from './packs/PackRegistry'
+import { packKey } from './packs/packKey'
+import { ParkVisit, showPens } from './ParkVisit'
+import { encodePark, readPark, type ParkCard } from './ParkVisitCodec'
+import { SeaVoyage } from './world/SeaVoyage'
+import { CampVisitor, type CampAnecdote, type Guest } from './CampVisitor'
+import { PhenomenaSystem, type PhenomenaScene, type PhenomenonId } from './PhenomenaSystem'
+import { inheritOdds, pairFrom, pickInherited, sameLook, type Look } from './park/Lineage'
 import { WeatherSystem } from './world/WeatherSystem'
 
 /**
@@ -133,6 +144,8 @@ function ambientFor(mode: GameMode, biome: PlayableBiomeId): AmbientKind {
 }
 
 export type BuyResult = 'ok' | 'funds' | 'max' | 'locked' | 'materials'
+/** (L5·4) Por qué no se puede criar a una pareja: falta uno, bienestar bajo, ya hay huevo suyo, cola llena o poco ADN. */
+export type BreedBlock = 'pair' | 'welfare' | 'queued' | 'full' | 'dna'
 /** (L4·71) Resultado de investigar una tecnología. */
 export type TechResult = BuyResult | 'fossils'
 
@@ -191,6 +204,8 @@ export class GameWorld {
   mode: GameMode = 'expedition'
   /** Parque-safari en islas (el Rover lleva al equipo de isla en isla). */
   readonly safari = new SafariSystem()
+  /** (L5·8) Visita a la Reserva de otra persona (solo mirar). */
+  readonly visit = new ParkVisit()
   /** (L3·19) Monorraíl del horizonte y Tour VIP. */
   readonly monorail: Monorail
   /** (L3·24) Comentarios de visitantes (los 5 últimos). */
@@ -271,6 +286,9 @@ export class GameWorld {
   readonly cladogram = new Cladogram()
   /** (Extra·5) Próximos pasos. */
   readonly next = new NextSteps()
+  /** (L5·1) Módulos de la Tableta ya destapados. */
+  readonly panels = new ProgressionGates()
+  private readonly panelBuf: PanelFacts = newPanelFacts()
   private readonly goalsDone: Goal[] = []
   private forkHinted = false
   /** (Combate F3) Foco del Escuadrón tras un Pomodoro: segundos restantes. */
@@ -305,6 +323,24 @@ export class GameWorld {
   /** La historia solo avanza con alguien delante: sin nadie, el equipo descansa en la base (`resting`). */
   readonly presence = new Presence()
   resting = false
+  /** (L5·3) Travesía por mar entre dos islas. Solo se zarpa si hay quien la pinte (`sails`, lo pone la ventana). */
+  readonly voyage = new SeaVoyage()
+  /** (L5·7) Bitácora de la Reserva. */
+  readonly reserveLog = new ReserveLogSystem()
+  private readonly logFacts = newLogFacts()
+  /** (L5·10) Pedestales de la plaza y paquetes cosméticos de `packs/`. */
+  honour: HonourState = newHonour()
+  private readonly pieceFacts = newPieceFacts()
+  private readonly newPieces: PieceId[] = []
+  readonly packs = new PackRegistry()
+  /** El emblema que se ve: el propio o el de un paquete. */
+  crest: Readonly<Crest> = this.livery.crest
+  /** (L5·6) Quien se asoma al campamento mientras el equipo descansa. */
+  readonly camp = new CampVisitor()
+  /** (L5·5) Fenómenos del archipiélago. */
+  readonly phenomena = new PhenomenaSystem()
+  private readonly phenomenaScene: PhenomenaScene = { sky: false, coast: false, phase: 'day', wet: false, distance: 0, width: 0 }
+  sails = false
   /** (L4·80) La jornada en curso y el resumen de la anterior, pendiente de enseñar (la UI lo consume). */
   session: Workday = newWorkday()
   returnReport: ReturnReport | null = null
@@ -445,6 +481,7 @@ export class GameWorld {
 
   setMode(mode: GameMode): void {
     if (mode === this.mode) return
+    this.visit.end()
     this.mode = mode
     if (mode === 'park') this.onboard('park')
     this.ambient.setKind(ambientFor(mode, this.expedition.biome))
@@ -463,6 +500,7 @@ export class GameWorld {
     this.expedition.resize(this.width)
     this.park.resize(this.width)
     this.safari.resize(this.width)
+    this.visit.safari.resize(this.width)
     this.ambient.resize(this.width)
   }
 
@@ -914,7 +952,7 @@ export class GameWorld {
   /** (L3·19) El tren se ve (y se puede tocar) en el Parque con el horizonte a la vista. */
   get trainVisible(): boolean {
     const s = this.settings
-    return this.mode === 'park' && this.hasMonorail && s.viewMode !== 'focus' && (s.parkView === 'safari' || s.sceneryMode === 'full')
+    return this.mode === 'park' && !this.visit.on && this.hasMonorail && s.viewMode !== 'focus' && (s.parkView === 'safari' || s.sceneryMode === 'full')
   }
 
   /** (L3·17) Esqueletos completos como máscara de bits (orden de SKELETON_IDS). */
@@ -965,7 +1003,10 @@ export class GameWorld {
 
     const wasWalking = this.expedition.walking
     const before = this.expedition.distance
-    this.handleExpedition(this.expedition.update(dt, this.powers))
+    // En el mar la expedición espera; si se cambia de vista, la travesía termina.
+    if (this.voyage.on && (this.mode !== 'expedition' || this.hidden)) this.voyage.skip()
+    if (this.voyage.update(dt)) this.events.push({ type: 'landfall' })
+    this.handleExpedition(this.expedition.update(this.voyage.on ? 0 : dt, this.powers))
     if (this.expedition.hasEvent && this.expedition.event.kind === 'encounter' && this.expedition.event.active) this.eat(dt)
     const scrolled = this.expedition.distance - before
     if (scrolled !== 0) this.explore(Math.abs(scrolled) * JOURNEY.mapShare)
@@ -995,7 +1036,7 @@ export class GameWorld {
     ps.raining = this.weather.raining
     ps.stars = this.stars
     ps.night = this.dayNight.phase === 'night'
-    ps.open = this.mode === 'park' && !this.hidden && this.settings.parkView === 'classic'
+    ps.open = this.parkShown
     this.handlePark(this.park.update(dt, ps, this.fundsBuf))
     const es = this.emergencyContext()
     // En una reunión (o con el Diorama Pacífico) no queda ninguna a medias: la cierran los drones.
@@ -1012,6 +1053,7 @@ export class GameWorld {
       this.events.push({ type: 'tour' })
     }
     this.handleSafari(this.safari.update(dt, (this.sinceActivity <= ENERGY.activityWindow ? 1.5 : 1) * (1 + this.uniques.bonus('safari') + this.boons.safari + this.boons.speed)))
+    if (this.visit.on && !this.hidden) this.stepVisit(dt)
     this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition' && !this.mineVisit.below && !this.skyVisit.above, this.width))
     this.earn(this.fundsBuf[0] ?? 0)
     // (L2·39) Concentración de Campo: la incubación avanza un 20 % más rápido.
@@ -1026,6 +1068,8 @@ export class GameWorld {
     this.updateFlow(dt)
     this.updateEyeBreak(dt)
     this.stepBreak(dt)
+
+    if (!this.hidden) this.stepPhenomena(dt)
 
     this.secondTimer += dt
     if (this.secondTimer >= 1) {
@@ -1060,13 +1104,56 @@ export class GameWorld {
       if (away) this.toBase()
       else this.fromBase(now)
     }
-    if (!away) return false
+    if (!away) {
+      this.camp.bye(dt, this.width)
+      return false
+    }
+    this.camp.rest(dt, this.width, this.crew.pet !== null, this.pickGuest)
     this.pomodoro.hold(gap)
     // Lo único que sigue: la hora del día sobre la base y los avisos que ya estaban en pantalla.
     this.dayNight.update(dt)
     this.toasts.update(dt)
     this.shake.update(dt)
     return true
+  }
+
+  /** ¿Se ve el campamento? También un momento después de volver, mientras se va quien estaba de visita. */
+  get campShown(): boolean {
+    return this.resting || this.camp.leaving > 0
+  }
+
+  /** (L5·6) El Favorito del Parque, si puede venir andando o volando, o un dinosaurio pequeño de la isla. */
+  private readonly pickGuest = (): Guest | null => {
+    const fav = this.park.state.favorite
+    let id: SpeciesId | undefined
+    if (fav !== null && SPECIES[fav].diet !== 'swimmer' && this.park.state.enclosures[fav]) id = fav
+    else {
+      const small = SPECIES_IDS.filter((k) => SPECIES[k].size === 'small' && SPECIES[k].diet !== 'swimmer' && SPECIES[k].diet !== 'flyer')
+      const local = small.filter((k) => livesIn(SPECIES[k], this.expedition.biome))
+      const list = local.length > 0 ? local : small.filter((k) => livesIn(SPECIES[k], 'fern_valley'))
+      const known = list.filter((k) => this.album.state.entries[k].seen)
+      const from = known.length > 0 ? known : list
+      id = from[Math.floor(this.session.seconds + this.session.defeats) % Math.max(1, from.length)]
+    }
+    if (id === undefined) return null
+    const { size } = SPECIES[id]
+    return { species: id, big: size === 'large' || size === 'huge', half: DINO_BOX[size].w * 0.9 }
+  }
+
+  /** (L5·6) La visita se cuenta al volver: una foto de 3 estrellas para el Álbum o algo de ADN. */
+  private campStory(): CampAnecdote | null {
+    const g = this.camp.guest
+    if (!g) return null
+    const s = this.camp.leave((this.session.seconds % 97) / 97, this.album.state.entries[g.species].stars >= 3)
+    if (!s) return null
+    if (s.photo) {
+      this.album.photo(s.species, CAMP_VISIT.photo, 'idle', 3)
+      this.earn(CAMP_VISIT.photo)
+    } else {
+      this.album.see(s.species)
+      this.incubator.addDna(s.species, s.dna)
+    }
+    return s
   }
 
   private toBase(): void {
@@ -1096,11 +1183,12 @@ export class GameWorld {
     const long = away >= RETURN.awaySeconds
     if (long) this.session = newWorkday(day.last, day.gone)
     const born = this.eggsAway(away)
-    if (long) {
-      if (day.seconds < RETURN.minPlayed && born.length === 0) return
+    const visit = this.campStory() ?? undefined
+    if (long || visit) {
+      if (!visit && day.seconds < RETURN.minPlayed && born.length === 0) return
       let low = 0
       for (const k of SUPPLY_IDS) if (this.park.state.supplies[k] < this.park.supplyCap * SUPPLIES.restockBelow) low++
-      this.returnReport = { day, away: Math.floor(away), born, eggs: this.incubator.state.queue.length, low }
+      this.returnReport = { day, away: Math.floor(away), born, eggs: this.incubator.state.queue.length, low, visit, brief: !long }
     } else if (born.length > 1) this.toasts.push(t('toast.bornAway'), t('toast.bornAwayText', { n: born.length }), '#fbbf24', 6)
     else if (born[0]) this.toasts.push(t('toast.bornAway'), SPECIES[born[0]].name, '#fbbf24', 6)
     else if (away >= PRESENCE.welcomeSeconds) this.toasts.push(t('toast.backToWork'), t('toast.backToWorkText'), '#86efac', 5)
@@ -1146,7 +1234,7 @@ export class GameWorld {
     p.photographer = this.team.power('photographer')
     p.paleontologist = this.team.power('paleontologist')
     p.findMult = this.team.findMult
-    p.photoMult = this.team.fundsMult
+    p.photoMult = this.team.fundsMult * (this.phenomena.has('flock') ? 1 + PHENOMENA.photo : 1)
     p.fossilMult = this.worldEvents.fossilMult * (1 + this.fossilBonus)
     p.calmMult = 1 + PRESTIGE.calmPerPatent * this.prestige.patents
   }
@@ -1185,6 +1273,7 @@ export class GameWorld {
     }
     if (this.routine.ensureDay(dateKey(new Date(now)))) this.events.push({ type: 'progressChanged' })
     this.refreshNovelty()
+    this.panelSecond()
     this.atlasSecond()
     this.endgameSecond(now)
     this.worksSecond(now)
@@ -1197,7 +1286,7 @@ export class GameWorld {
     this.sanctuarySecond()
     this.safari.setRoster(this.park.species(this.rosterBuf), this.park.state.museumStop && this.museumOpen)
     // (21) Vocalizaciones del Parque: un dinosaurio que ruge o se exhibe puede llamar.
-    if (!this.hidden && this.mode === 'park' && this.rng() < ETHOLOGY.vocalChance) {
+    if (!this.hidden && this.mode === 'park' && !this.visit.on && this.rng() < ETHOLOGY.vocalChance) {
       for (const wk of this.park.walkers) {
         if (wk.out || wk.tucked > 0 || (wk.pose !== 'roar' && wk.act !== 'display' && wk.act !== 'stretch')) continue
         this.events.push({ type: 'vocal', family: vocalFamily(wk.species) })
@@ -1207,6 +1296,8 @@ export class GameWorld {
     const today = dateKey(new Date(now))
     this.streakSecond(today)
     this.nextSecond()
+    this.logSecond(today)
+    this.honourSecond(true)
     // (Extra·5) La primera encrucijada de cada sesión se explica.
     if (!this.forkHinted && this.mode === 'expedition' && this.forkOpen && this.expedition.sign.x < this.width - CROSSROADS.offscreen) {
       this.forkHinted = true
@@ -1429,6 +1520,115 @@ export class GameWorld {
   /** Depuración: lanza un evento del mundo ya. */
   forceWorldEvent(kind: WorldEventKind): void {
     this.worldEvents.force(kind, this.width)
+  }
+
+  /** (L5·5) ¿Se ve el cielo abierto, y es una costa con marea? */
+  phenomenaNow(): PhenomenaScene {
+    const s = this.phenomenaScene
+    const field = this.mode === 'expedition'
+    const surface = field && !this.mineVisit.below && !this.skyVisit.above && !this.voyage.on && this.expedition.raid === null
+    s.sky = surface ? this.expedition.biome !== 'coral_lagoon' : !field && !this.visit.on && this.settings.parkView !== 'safari'
+    s.coast = surface && (this.expedition.biome === 'coral_lagoon' || this.expedition.biome === 'tar_marsh')
+    s.phase = this.dayNight.phase
+    s.wet = this.weather.enabled && (this.weather.kind === 'rain' || this.weather.kind === 'storm')
+    s.distance = this.expedition.distance
+    s.width = this.width
+    return s
+  }
+
+  /** (L5·7) Lo que haya pasado por primera vez entra en la Bitácora con la fecha de hoy. */
+  private logSecond(day: string): void {
+    const f = this.logFacts
+    const log = this.reserveLog
+    const album = this.album.state.entries
+    const crystal = 1 << SPECIAL_MORPHS.indexOf('amber_crystal')
+    if (!log.has('rescue')) f.rescue = SPECIES_IDS.find((id) => album[id].rescued > 0) ?? null
+    if (!log.has('hatch')) f.hatch = SPECIES_IDS.find((id) => album[id].hatched > 0) ?? null
+    if (!log.has('crystal')) f.crystal = SPECIES_IDS.find((id) => (album[id].morphs & crystal) !== 0) ?? null
+    if (!log.has('contained')) f.contained = this.emergency.state.contained > 0 ? this.emergency.foe.species : null
+    if (!log.has('wonder')) f.wonder = BIOME_IDS.find((b) => this.atlas.state.wonders[b]) ?? null
+    f.apex.length = 0
+    let deep = 0
+    let high = 0
+    for (const b of BIOME_IDS) {
+      if (this.expedition.campaign.level[b] > 1) f.apex.push(b)
+      deep = Math.max(deep, this.mine.islands[b]?.deep ?? 0)
+      high = Math.max(high, this.sky.islands[b]?.high ?? 0)
+    }
+    f.inspectS = (this.inspection.state.wins[INSPECT_RANKS.length - 1] ?? 0) > 0
+    f.clades = this.cladogram.atLeast(2) === CLADE_IDS.length
+    f.mineDeep = deep >= MINE.galleries
+    f.skyTop = high >= SKY.levels
+    f.allWonders = this.atlas.wonders() === PLAYABLE_BIOMES.length
+    f.epilogue = this.atlas.state.epilogue
+    f.reserves = this.prestige.count
+    if (log.check(f, day)) this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L5·10) Piezas de la plaza que se acaban de ganar. Una partida de antes las recibe sin aviso (`tell` falso). */
+  private honourSecond(tell: boolean): void {
+    const f = this.pieceFacts
+    f.trophy = this.inspection.state.wins[INSPECT_RANKS.length - 1] ?? 0
+    f.fountain = this.lab.inclusionCount
+    f.model = 0
+    for (const b of BIOME_IDS) if (this.atlas.sectors(b) > 0) f.model++
+    f.bell = this.emergency.state.contained
+    for (const id of earnPieces(this.honour, f, this.newPieces)) {
+      if (!tell) continue
+      this.toasts.push(t('toast.piece'), t('toast.pieceText', { name: t(`honour.${id}`) }), '#fbbf24', 7)
+      this.events.push({ type: 'complete' })
+      this.events.push({ type: 'progressChanged' })
+    }
+  }
+
+  /** (L5·10) Lo que lleva cada pieza hacia su meta. */
+  pieceCount(id: PieceId): number {
+    return Math.min(this.pieceFacts[id], PEDESTAL.goal[id])
+  }
+
+  /** (L5·10) Pone, cambia de sitio o retira una pieza de los pedestales de la plaza. */
+  placePiece(id: PieceId, slot: number): boolean {
+    if (!placePiece(this.honour, id, slot)) return false
+    this.showHonour()
+    this.events.push({ type: 'click' })
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  private showHonour(): void {
+    this.park.honour = [...this.honour.slots]
+    this.park.honoured = anyPiece(this.honour.slots)
+  }
+
+  private stepPhenomena(dt: number): void {
+    for (const o of this.phenomena.update(dt, this.phenomenaNow())) {
+      if (o.type === 'boonEnd') {
+        if (o.id === 'rainbow') this.applyWeatherFx()
+        continue
+      }
+      if (o.type === 'start') {
+        const p = PHENOMENA
+        const n: Record<PhenomenonId, number> = { comets: p.hatch * 100, flock: p.photo * 100, lowTide: p.dna, rainbow: p.welfare }
+        this.toasts.push(t(`phenomenon.${o.id}.name`), t(`phenomenon.${o.id}.text`, { n: Math.round(n[o.id]), m: Math.round(p.boonSeconds / 60) }), '#fde68a', 8)
+        this.events.push({ type: 'phenomenon' })
+        if (o.id === 'rainbow') this.applyWeatherFx()
+        continue
+      }
+      // Lo que descubre la marea: ADN de una especie de esa costa que ya se conozca.
+      const id = this.tideSpecies()
+      this.incubator.addDna(id, PHENOMENA.dna)
+      this.contracts.add('dna', PHENOMENA.dna)
+      if (o.x < 0 || o.x > this.width) continue
+      this.floats.spawn(t('float.dna', { n: PHENOMENA.dna }), o.x, GROUND_Y - 20, '#5eead4')
+      this.particles.dnaSparkle(o.x, GROUND_Y - 6)
+      this.events.push({ type: 'dna' })
+    }
+  }
+
+  /** De la isla y ya vista en el Álbum; si no hay ninguna, la que se tiene delante. */
+  private tideSpecies(): SpeciesId {
+    const known = SPECIES_IDS.filter((id) => SPECIES[id].biome === this.expedition.biome && this.album.state.entries[id].seen)
+    return known[this.phenomena.state.seen.reduce((a, b) => a + b, Math.floor(this.phenomena.t)) % Math.max(1, known.length)] ?? this.expedition.event.species
   }
 
   private handleWorld(list: readonly WorldEventOutcome[]): void {
@@ -2038,7 +2238,7 @@ export class GameWorld {
 
   /** Tareas del safari: alimentar, revisión, foto y muestra de ADN junto a cada dinosaurio. */
   private handleSafari(list: readonly SafariOutcome[]): void {
-    const show = this.mode === 'park' && !this.hidden
+    const show = this.mode === 'park' && !this.visit.on && !this.hidden
     const sx = this.safari.camX
     for (const o of list) {
       if (o.type === 'island') {
@@ -2134,6 +2334,59 @@ export class GameWorld {
     }
   }
 
+  // ---------------------------------------------------------------- (L5·8) visita a otra Reserva
+
+  /** Lo que se ve de esta Reserva en su código. */
+  parkCard(): ParkCard {
+    return { crest: { ...this.livery.crest }, level: this.park.state.level, museum: this.museumMask, pens: showPens(this.park) }
+  }
+
+  /** Código para compartir; vacío si aún no hay recintos. */
+  parkCode(): string {
+    const card = this.parkCard()
+    return card.pens.length > 0 ? encodePark(card) : ''
+  }
+
+  /** Con una contención en marcha el equipo no se puede ir. */
+  get canVisit(): boolean {
+    return !this.emergency.active && !this.resting
+  }
+
+  /** Lee un código y lleva al equipo allí. `false` si no es un código o no se puede salir ahora. */
+  visitPark(text: string): boolean {
+    const card = readPark(text)
+    if (!card || !this.canVisit) return false
+    this.setMode('park')
+    this.visit.start(card, this.width)
+    this.events.push({ type: 'modeChanged' })
+    return true
+  }
+
+  /** De vuelta al Parque, tal como se dejó. */
+  leaveVisit(): void {
+    if (!this.visit.on) return
+    this.visit.end()
+    this.events.push({ type: 'modeChanged' })
+  }
+
+  /** El recorrido de la visita: se oye a los animales, y nada más. */
+  private stepVisit(dt: number): void {
+    for (const o of this.visit.update(dt)) {
+      const d = this.visit.safari.dinos[0]
+      if (o.type === 'island' && d && d.station < 0) this.events.push({ type: 'vocal', family: vocalFamily(d.species) })
+    }
+  }
+
+  /** Recorrido del Rover que se está viendo: el de casa o el de la visita. */
+  get tour(): SafariSystem {
+    return this.visit.on ? this.visit.safari : this.safari
+  }
+
+  /** ¿Se ve ahora un recorrido en Rover? */
+  get tourShown(): boolean {
+    return this.mode === 'park' && (this.visit.on || this.settings.parkView === 'safari')
+  }
+
   /** De px del parque a px de pantalla (la vista clásica sigue a la cámara; el Safari tiene la suya). */
   parkX(x: number): number {
     return this.settings.parkView === 'safari' ? x : x - this.park.camera.px
@@ -2183,7 +2436,7 @@ export class GameWorld {
     c.leader = this.team.leader
     c.autoUltimate = this.expedition.state.autoUltimate
     c.storm = this.weather.enabled && this.weather.kind === 'storm'
-    c.blocked = this.hidden || isCalm(this.settings) || this.expedition.raid !== null
+    c.blocked = this.hidden || isCalm(this.settings) || this.expedition.raid !== null || this.visit.on
     return c
   }
 
@@ -2218,7 +2471,7 @@ export class GameWorld {
 
   /** Se está viendo el Parque (y no el Safari ni la expedición). */
   private get parkShown(): boolean {
-    return this.mode === 'park' && this.settings.parkView === 'classic' && !this.hidden
+    return this.mode === 'park' && this.settings.parkView === 'classic' && !this.hidden && !this.visit.on
   }
 
   /** Alto del centro del animal fugado, en la franja. */
@@ -2451,11 +2704,13 @@ export class GameWorld {
       this.session.hatched++
       this.daily('hatch', 1)
       // (15) Los nacidos en la incubadora llegan como cría; (16) pueden traer morfo.
-      const morph: MorphId = o.crystal ? 'amber_crystal' : this.rollMorph(o.species, o.catalyst, true)
+      // (L5·4) De una pareja elegida, antes de la tirada corriente, lo que hereda de sus progenitores.
+      const odds = o.pair ? inheritOdds(o.pair[0], o.pair[1]) : null
+      const morph: MorphId = o.crystal ? 'amber_crystal' : (odds && pickInherited(odds.morphs, this.rng())) ?? this.rollMorph(o.species, o.catalyst, true)
       // (L4·52) Incubado con el clima de otra isla: a veces nace adaptado a él.
       const wants = regionFor(o.species, this.lab.state.chamber)
-      const region = wants && this.rng() < MORPHS.regionChance ? wants : null
-      this.park.addDino(o.species, o.rare, morph, true, region)
+      const region = (odds && pickInherited(odds.regions, this.rng())) ?? (wants && this.rng() < MORPHS.regionChance ? wants : null)
+      this.park.addDino(o.species, o.rare, morph, true, region, o.pair)
       if (morph !== 'normal') this.sealMorph(o.species, morph)
       if (region) {
         const isNew = this.album.region(o.species, REGION_IDS.indexOf(region))
@@ -3384,7 +3639,7 @@ export class GameWorld {
     fx.dna += this.treeFx.dna + this.boons.dna
     fx.xp += this.treeFx.xp + this.boons.xp
     fx.luck += this.lab.inclusionCount * LAB.inclusionLuck
-    this.park.welfareBonus = (d === 'conservation' ? ATLAS.decisionWelfare : 0) + (nf ? nf.welfare : 0) + this.boons.welfare
+    this.park.welfareBonus = (d === 'conservation' ? ATLAS.decisionWelfare : 0) + (nf ? nf.welfare : 0) + this.boons.welfare + (this.phenomena.has('rainbow') ? PHENOMENA.welfare : 0)
     this.squadBuffs.weatherAtk = fx.atk
     this.expedition.weatherEnemyAtk = fx.enemyAtk
     this.expedition.weatherRare = fx.rare
@@ -4588,6 +4843,7 @@ export class GameWorld {
   private incubatorSpeed(): number {
     let k = 1 + this.lab.skeletonBonus('hatch') + this.lab.inclusionCount * LAB.inclusionHatch + this.treeFx.breed + this.cladogram.fx.hatch + this.boons.incubation
     if (this.chamberMatches) k += LAB.chamberBonus
+    if (this.phenomena.has('comets')) k += PHENOMENA.hatch
     if (this.hasGenomics) k += SUMMIT.genomicsHatch
     return k
   }
@@ -4760,6 +5016,7 @@ export class GameWorld {
     const ps = this.park.state
     this.park.weatherPenalty = this.weather.enabled ? weatherWelfarePenalty(this.weather.kind, ps.dome) : 0
     this.park.museum = this.lab.completeCount
+    this.countMinerals()
     this.safari.speedMult = 1 + SANCTUARY.workshopSpeed * ps.workshop.speed
     const fest = this.park.speciesCount > 0 ? FESTIVAL_OF_SEASON[this.season] : null
     if (fest !== this.festival) {
@@ -5313,6 +5570,58 @@ export class GameWorld {
     return noveltyOf(this.seen, this.noveltyNow(), this.novelty)
   }
 
+  // ---------------------------------------------------------------- (L5·1) módulos de la Tableta
+
+  private panelFacts(): PanelFacts {
+    const f = this.panelBuf
+    const ex = this.expedition
+    const ps = this.park.state
+    f.gear = 0
+    for (const id of SPECIALIST_IDS) {
+      const g = this.team.member(id).gear
+      f.gear = Math.max(f.gear, g.gear, g.outfit, g.gadget)
+    }
+    f.relics = this.crew.relics.length
+    f.pets = 0
+    for (const id of PET_IDS) if (this.petAvailable(id)) f.pets++
+    // Basta con que el equipo se acerque a la primera: la tarjeta llega cuando la tiene delante.
+    f.pairs = this.breedable().length
+    f.pieces = this.honour.earned.length
+    f.mine = this.mineVisit.on || (ex.trip.on && ex.trip.kind === 'mine')
+    f.sky = this.skyVisit.on || (ex.trip.on && ex.trip.kind === 'sky')
+    for (const b of PLAYABLE_BIOMES) {
+      if (this.mine.islands[b]) f.mine = true
+      if (this.sky.islands[b]) f.sky = true
+    }
+    // En la demo no se juegan, pero la pestaña dice qué hay en el juego completo.
+    f.challenges = (totalCompleted(ex.state) >= PANELS.challengeRuns || ex.state.riftOpen ? 1 : 0) + (this.openIsles >= TRAVERSE.legs ? 1 : 0)
+    f.pureAmber = this.lab.state.pureAmber + (this.lab.resonating ? PANELS.pureAmber : 0)
+    f.traitSlots = 0
+    for (const id of SPECIES_IDS) f.traitSlots += this.genome.slots(id)
+    f.bones = 0
+    for (const id of SKELETON_IDS) f.bones += this.lab.pieces(id)
+    f.parkLevel = ps.level
+    f.species = this.park.speciesCount
+    f.runs = totalCompleted(ex.state)
+    f.research = this.endgame.research.unlocked
+    f.patents = this.canPrestige || this.prestige.count > 0 || this.prestige.patents > 0
+    f.seen = this.album.seenCount
+    f.showcase = this.uniques.count + this.lab.inclusionCount
+    for (const n of this.inspection.state.wins) f.showcase += n
+    return f
+  }
+
+  /** Una vez por segundo: destapa lo que haya cumplido su hito. */
+  private panelSecond(): void {
+    this.panels.second()
+    if (this.panels.check(this.panelFacts())) this.events.push({ type: 'progressChanged' })
+  }
+
+  /** ¿Se ve ese módulo en la Tableta? */
+  panelShown(id: PanelId): boolean {
+    return this.settings.allPanels || this.panels.isOpen(id)
+  }
+
   /** La Tableta enseña ese sitio: lo que contaba deja de ser nuevo. */
   seeNovelty(spot: NoveltySpot): void {
     markSeen(this.seen, this.noveltyNow(), spot)
@@ -5429,6 +5738,7 @@ export class GameWorld {
       const p = (c.palette + k) % TOTAL_PALETTES
       if (this.paletteAvailable(p)) {
         c.palette = p
+        c.pack = ''
         break
       }
     }
@@ -5443,7 +5753,44 @@ export class GameWorld {
   setPalette(id: SpecialistId, p: number): void {
     if (!this.paletteAvailable(Math.floor(p))) return
     this.wardrobe[id].palette = Math.max(0, Math.min(TOTAL_PALETTES - 1, Math.floor(p)))
+    this.wardrobe[id].pack = ''
     this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L5·10) Los paquetes que hay en `packs/`: se comprueban y se visten las piezas elegidas. */
+  loadPacks(files: readonly PackFile[]): void {
+    this.packs.load(files)
+    this.wearPacks()
+  }
+
+  /** (L5·10) Uniforme de un paquete. */
+  setPackUniform(id: SpecialistId, key: string): boolean {
+    if (this.packs.uniform(key) < 0) return false
+    this.wardrobe[id].pack = packKey(key)
+    this.wearPacks()
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** (L5·10) Emblema de un paquete ('' = volver al propio). */
+  setPackCrest(key: string): boolean {
+    if (key !== '' && this.packs.crest(key) === null) return false
+    this.livery.pack = packKey(key)
+    this.wearPacks()
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** Viste lo elegido de los paquetes presentes; lo que falte se ve como de serie, sin olvidar la elección. */
+  private wearPacks(): void {
+    for (const id of SPECIALIST_IDS) {
+      const c = this.wardrobe[id]
+      const n = c.pack === '' ? -1 : this.packs.uniform(c.pack)
+      if (n >= 0) c.palette = TOTAL_PALETTES + n
+      else if (c.palette >= TOTAL_PALETTES) c.palette = 0
+    }
+    const p = this.packs.crest(this.livery.pack)
+    this.crest = p ? packCrest(p) : this.livery.crest
   }
 
   /** (L2·46) Tier visual (−1 = el del equipo real); solo los ya alcanzados. */
@@ -5468,6 +5815,8 @@ export class GameWorld {
   /** (L4·48) Cambia la forma, la figura o los colores del emblema. */
   setCrest(patch: Partial<Crest>): void {
     editCrest(this.livery.crest, patch)
+    this.livery.pack = ''
+    this.wearPacks()
     this.events.push({ type: 'progressChanged' })
   }
 
@@ -5538,6 +5887,7 @@ export class GameWorld {
   /** (F4·35) Enfoca un recinto desde la vista de plano: lo lleva a la vista y cambia al Parque. */
   focusEnclosure(id: SpeciesId): void {
     this.park.setFocus(this.park.focus === id ? null : id)
+    if (this.park.focus) this.leaveVisit()
     if (this.park.focus && this.mode !== 'park') this.setMode('park')
     this.events.push({ type: 'progressChanged' })
   }
@@ -5580,6 +5930,39 @@ export class GameWorld {
     if (e.enrich) return 'max'
     if (!this.spend(this.enrichCost())) return 'funds'
     this.park.enrich(id)
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  /** (L5·2) Minerales que ya se han sacado de alguna mina: los que expone el Museo. */
+  private countMinerals(): void {
+    let mask = 0
+    let n = 0
+    for (let i = 0; i < MINERAL_IDS.length; i++) {
+      const id = MINERAL_IDS[i]
+      if (id === undefined || this.mine.found[id] <= 0) continue
+      mask |= 1 << i
+      n++
+    }
+    this.park.minerals = mask
+    this.park.mineralCount = n
+  }
+
+  /** (L5·2) ¿Hay orquídeas y fibra para plantar un recinto? */
+  get canPlantAerial(): boolean {
+    return this.sky.goods.orchid >= AERIAL.orchid && this.sky.goods.fiber >= AERIAL.fiber
+  }
+
+  /** (L5·2) Jardinería Aérea: planta en un recinto lo traído del Cielo. */
+  plantAerial(id: SpeciesId): BuyResult {
+    const e = this.park.enclosure(id)
+    if (!e) return 'locked'
+    if (e.aerial) return 'max'
+    if (!this.canPlantAerial) return 'funds'
+    this.sky.goods.orchid -= AERIAL.orchid
+    this.sky.goods.fiber -= AERIAL.fiber
+    this.park.plantAerial(id)
+    this.toasts.push(t('toast.aerial'), t('toast.aerialText', { name: this.park.nickname(id) ?? SPECIES[id].name, w: AERIAL.welfare, a: Math.round(AERIAL.appeal * 100) }), '#f0abfc', 5)
     this.events.push({ type: 'progressChanged' })
     return 'ok'
   }
@@ -5627,6 +6010,35 @@ export class GameWorld {
     return 'ok'
   }
 
+  /** (L5·4) Especies con pareja: dos adultos o más en su recinto. */
+  breedable(): readonly SpeciesId[] {
+    return SPECIES_IDS.filter((id) => {
+      const e = this.park.enclosure(id)
+      return e !== undefined && e.count - e.babies >= 2
+    })
+  }
+
+  /** (L5·4) Lo que impide criar a esa pareja ahora mismo, o null si se puede. */
+  breedBlock(id: SpeciesId, a: Look, b: Look): BreedBlock | null {
+    const e = this.park.enclosure(id)
+    const list = this.park.adultProfiles(id)
+    const has = (l: Look): number => list.find((p) => sameLook(p, l))?.n ?? 0
+    if (!e || has(a) < 1 || has(b) < (sameLook(a, b) ? 2 : 1)) return 'pair'
+    if (e.welfare < LINEAGE.minWelfare) return 'welfare'
+    if (this.incubator.bredQueued(id)) return 'queued'
+    if (this.incubator.queueFull) return 'full'
+    return this.incubator.state.dna[id] < IncubatorSystem.breedDna(id) ? 'dna' : null
+  }
+
+  /** (L5·4) Prepara el huevo de dos adultos elegidos en el Laboratorio. */
+  breedPair(id: SpeciesId, a: Look, b: Look): boolean {
+    const e = this.park.enclosure(id)
+    if (!e || this.breedBlock(id, a, b) !== null || !this.incubator.prepareBred(id, pairFrom(e.kin, a, b, e.babies))) return false
+    this.toasts.push(t('toast.bred'), SPECIES[id].name, '#f9a8d4', 5)
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
   prepareEgg(id: SpeciesId): boolean {
     // Solo especies ya desbloqueadas: los huevos suman individuos, no especies nuevas.
     if (!this.park.enclosure(id) || !this.incubator.canPrepare(id)) return false
@@ -5661,6 +6073,7 @@ export class GameWorld {
     if (this.leaveRaid() && this.expedition.biome === biome) return true
     // (L4·30) Elegir otra isla a mano abandona la Travesía.
     if (this.endgame.traverse.active && currentLeg(this.endgame.traverse) !== biome) this.stopTraverse()
+    const from = this.expedition.biome
     const ok = this.expedition.setBiome(biome, this.stars)
     if (ok) {
       this.ambient.setKind(ambientFor(this.mode, biome))
@@ -5668,9 +6081,19 @@ export class GameWorld {
       this.applyWeatherFx()
       this.view.reset()
       this.levelTime = 0
+      this.setSail(from, biome)
       this.events.push({ type: 'progressChanged' })
     }
     return ok
+  }
+
+  /** (L5·3) Zarpa hacia `to`, si se quiere ver y hay alguien delante. */
+  private setSail(from: PlayableBiomeId, to: PlayableBiomeId): void {
+    this.voyage.skip()
+    if (!this.sails || !this.settings.seaVoyage || this.mode !== 'expedition' || this.hidden || this.resting) return
+    const tr = this.endgame.traverse
+    this.voyage.start(from, to, tr.active ? tr.leg + 1 : 0, tr.active ? TRAVERSE.legs : 0)
+    if (this.voyage.on) this.events.push({ type: 'setSail' })
   }
 
   /** Una semilla cualquiera para un mundo nuevo. */
@@ -5719,7 +6142,8 @@ export class GameWorld {
 
   /** ¿Hay algo clicable en (x, y) de la franja de 140 px? Usa posiciones BASE (sin sacudida). */
   isInteractiveAt(x: number, y: number): boolean {
-    return !this.resting && this.targetAt(x, y) !== null
+    if (this.voyage.on) return y >= VOYAGE.clickTop
+    return !this.campShown && !this.visit.on && this.targetAt(x, y) !== null
   }
 
   private targetAt(x: number, y: number): 'mine' | 'sky' | 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'fugitive' | 'drone' | 'tour' | 'place' | ClueSpot | TerrainSpot | LandmarkSpot | ParkWalker | null {
@@ -5975,7 +6399,9 @@ export class GameWorld {
 
   /** Clic del jugador en la franja. Devuelve true si hizo algo. */
   click(x: number, y: number): boolean {
-    const target = this.resting ? null : this.targetAt(x, y)
+    // (L5·3) Un clic en el mar salta la travesía.
+    if (this.voyage.on) return y >= VOYAGE.clickTop && this.voyage.skip()
+    const target = this.campShown || this.visit.on ? null : this.targetAt(x, y)
     if (target === null) return false
     if (target === 'leader' || target === 'event') {
       if (!this.team.tryImpulse()) return true
@@ -6117,7 +6543,7 @@ export class GameWorld {
       uniques: this.uniques.state,
       resources: this.resources,
       atlas: this.atlas.state,
-      wardrobe: this.wardrobe,
+      wardrobe: plainWardrobe(this.wardrobe),
       livery: this.livery,
       next: this.next.state,
       routine: this.routine.state,
@@ -6128,6 +6554,10 @@ export class GameWorld {
       focusLog: this.focusLog.days,
       dayLog: this.dayLog.days,
       novelty: { ...this.seen },
+      panels: this.panels.state,
+      phenomena: this.phenomena.state,
+      reserveLog: this.reserveLog.list,
+      honour: this.honour,
       crew: this.crew,
       inspection: this.inspection.state,
       works: this.works,
@@ -6166,6 +6596,7 @@ export class GameWorld {
     this.atlas.state = g.atlas
     this.wardrobe = g.wardrobe
     this.livery = g.livery
+    this.wearPacks()
     this.next.state = g.next
     this.cosmetics = -1
     if (!paintUnlocked(g.livery.paint, g.endgame.archive)) this.livery.paint = 'classic'
@@ -6207,6 +6638,16 @@ export class GameWorld {
     this.seen = g.novelty ?? { hatched: now0.hatched, skeletons: now0.skeletons, notes: now0.notes, research: now0.research }
     this.refreshNovelty()
     this.chronicleComplete = this.atlas.complete
+    // (L5·1) En una partida de antes, lo que ya cumple su hito está a la vista sin que nadie lo presente.
+    this.phenomena.load(g.phenomena)
+    this.visit.end()
+    this.reserveLog.list = g.reserveLog ?? []
+    if (g.reserveLog === null) this.logSecond('')
+    this.honour = g.honour ?? newHonour()
+    if (g.honour === null) this.honourSecond(false)
+    this.showHonour()
+    this.panels.state = g.panels ?? newPanelState()
+    this.panels.check(this.panelFacts(), g.panels === null)
     this.weather.enabled = g.settings.weatherEnabled
     this.mode = g.mode
     this.ambient.setKind(ambientFor(this.mode, this.expedition.biome))
@@ -6228,6 +6669,7 @@ export class GameWorld {
     this.incubator.takeGained()
     this.returnReport = null
     this.resting = false
+    this.camp.reset()
     this.endAbsence(comeBack(this.session, now))
   }
 }

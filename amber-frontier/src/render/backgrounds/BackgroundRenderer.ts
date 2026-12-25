@@ -20,6 +20,8 @@ const KEEP = 12
  * Es decorativo: nunca entra en el hit-testing.
  */
 export class BackgroundRenderer {
+  /** (L5·5) Lo que cruza el cielo entre el fondo y el plano medio. */
+  behind: ((ctx: CanvasRenderingContext2D, width: number) => void) | null = null
   private readonly cache = new Map<string, SceneTiles>()
   private readonly fauna = new Fauna()
   private lastPlace: Place | null = null
@@ -107,6 +109,7 @@ export class BackgroundRenderer {
       return
     }
     drawPlane(ctx, t.far, distance * PARALLAX.far, width, time, still, opacity)
+    this.behind?.(ctx, width)
     const live = mode === 'full'
     if (live) this.fauna.draw(ctx, place, phase, 0, distance * PARALLAX.far, width, still ? 0 : time, opacity)
     drawPlane(ctx, t.mid, distance * PARALLAX.mid, width, time, still, opacity)

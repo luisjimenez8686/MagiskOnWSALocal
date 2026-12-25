@@ -1,6 +1,7 @@
 import { AMPHIBIAN, CREW_STAGE, GROUND_Y, GROWTH, NURSERY, SAFARI } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { SafariSystem, TASK_OF, type IslandEnv, type IslandKind, type SafariDino } from '../game/park/SafariSystem'
+import type { Egg } from '../game/IncubatorSystem'
 import { HABITAT_IDS } from '../game/ParkSystem'
 import { SKELETON_IDS } from '../game/sanctuary/Lab'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
@@ -23,7 +24,8 @@ import {
 import { sectionSteps } from './safari/sections'
 import { beamArt } from './vehicles/kit'
 import { type Livery, liveryOf } from './vehicles/livery'
-import { crestRev } from './Crest'
+import { crestRev, lendCrest } from './Crest'
+import type { ParkVisit } from '../game/ParkVisit'
 import type { PaintId } from '../game/progression/Livery'
 import { BADGE_H, BADGE_W, badgeArt, type BadgeKind } from './safari/TaskBadge'
 import { viewfinder } from './SanctuaryArt'
@@ -113,6 +115,11 @@ export class SafariRenderer {
   private readonly light = new SceneLight()
   private readonly turns = new Turns()
   private w: GameWorld | null = null
+  /** (L5·8) Reserva visitada (null = la propia) y de qué visita son las piezas horneadas. */
+  private guest: ParkVisit | null = null
+  private host = 0
+  private readonly names: string[] = []
+  private readonly nameW: number[] = []
   private phase: DayPhase = 'day'
   private frame = 0
   private time = 0
@@ -135,17 +142,15 @@ export class SafariRenderer {
   private labelW = 0
 
   draw(ctx: CanvasRenderingContext2D, w: GameWorld, dolls: SpecialistSheets, phase: DayPhase, bubbleHeart: HTMLCanvasElement, sanct: SanctuaryRenderer): void {
-    const s = w.safari
-    this.w = w
-    this.phase = phase
-    this.view = viewWidth(ctx)
-    const cam = (this.cam = Math.round(s.camX))
+    const s = w.tour
+    this.aim(w, phase, viewWidth(ctx))
+    const cam = this.cam
     this.light.set(phase, ENV_LIGHT[s.env])
     this.bake(w.time)
     // Archipiélago al fondo y, sobre la viga del horizonte, (L3·19) el tren.
-    const sea = this.backdrop(phase, w.park.state.level)
+    const sea = this.backdrop(phase, this.guest?.card?.level ?? w.park.state.level)
     drawPlane(ctx, sea.far, cam * 0.1, this.view, w.time, w.lowPower, 1)
-    sanct.drawTrain(ctx, w, phase)
+    if (!this.guest) sanct.drawTrain(ctx, w, phase)
     drawPlane(ctx, sea.mid, cam * 0.35, this.view, w.time, w.lowPower, 1)
     drawPlane(ctx, sea.ground, cam * 0.7, this.view, w.time, w.lowPower, 1)
 
@@ -163,6 +168,7 @@ export class SafariRenderer {
           const top = d.station >= 0 ? stationTop(d.station) : this.animal(ctx, w, d, s.env, k, s.phase === 'tasks' && d.progress < 1)
           if (k === s.panoTarget) panoTop = top
           this.status(ctx, w, d, top, bubbleHeart)
+          if (this.guest) this.name(ctx, d, k, top)
         }
         this.panorama(ctx, w, panoTop)
       } else if (z === 2) {
@@ -171,6 +177,38 @@ export class SafariRenderer {
       }
     }
     this.label(ctx, s)
+  }
+
+  /** De quién es el recorrido, desde dónde se mira y con qué luz. */
+  private aim(w: GameWorld, phase: DayPhase, view: number): void {
+    this.w = w
+    this.phase = phase
+    this.view = view
+    this.cam = Math.round(w.tour.camX)
+    this.guest = w.visit.on ? w.visit : null
+    const host = this.guest ? this.guest.count : 0
+    if (host === this.host) return
+    // Es otro parque: nada de lo pintado sirve.
+    this.host = host
+    this.names.length = this.nameW.length = 0
+    for (const c of this.cells) {
+      c.island = -1
+      c.now = c.ready = c.job = c.out = null
+      c.sig = c.readySig = c.jobSig = c.age = c.used = 0
+    }
+  }
+
+  /** Al ir de visita se queda la escena de antes hasta que lo que se va a ver está pintado: nada aparece a trozos. */
+  prepare(w: GameWorld, phase: DayPhase, view: number): boolean {
+    this.aim(w, phase, view)
+    this.bake(w.time)
+    this.backdrop(phase, this.guest?.card?.level ?? w.park.state.level)
+    for (const c of this.cells) if (c.now && c.used === this.frame) c.age = APPEAR
+    const last = Math.floor((this.cam + this.view + SAFARI.bridgeW) / SPAN)
+    for (let i = Math.max(0, Math.floor((this.cam - SAFARI.bridgeW) / SPAN)); i <= last; i++) for (const part of ORDER) {
+      if (this.seen(i, part, 0, 0) && !this.cells.some((c) => c.island === i && c.part === part && c.now !== null)) return false
+    }
+    return true
   }
 
   // ---------------------------------------------------------------- caché
@@ -203,7 +241,7 @@ export class SafariRenderer {
   }
 
   private seen(i: number, part: SectionPart, before: number, after: number): boolean {
-    const [a, b] = rangeIn(this.w?.safari.envAt(i) ?? 'land', part)
+    const [a, b] = rangeIn(this.w?.tour.envAt(i) ?? 'land', part)
     const x0 = SafariSystem.islandStart(i) - this.cam
     return x0 + b > -before && x0 + a < this.view + after
   }
@@ -228,7 +266,7 @@ export class SafariRenderer {
   }
 
   private speciesOf(i: number, part: SectionPart): SpeciesId | null {
-    const l = this.w?.safari.speciesAt(i)
+    const l = this.w?.tour.speciesAt(i)
     return (part === 0 ? l?.[0] : part === 2 ? l?.[1] : null) ?? null
   }
 
@@ -236,26 +274,30 @@ export class SafariRenderer {
   private want(i: number, part: SectionPart): number {
     const w = this.w
     if (!w) return 1
-    const env = w.safari.envAt(i)
+    const env = w.tour.envAt(i)
     let n = PHASES.indexOf(this.phase) * 6 + ENVS.indexOf(env) + 1
-    if (part === 3) n = n * 7 + ENVS.indexOf(w.safari.envAt(i + 1))
-    if (env === 'museum' && part !== 3) n = n * 1024 + w.museumMask
+    if (part === 3) n = n * 7 + ENVS.indexOf(w.tour.envAt(i + 1))
+    if (env === 'museum' && part !== 3) n = n * 1024 + this.museum(w)
     const id = this.speciesOf(i, part)
     if (id) {
-      const e = w.park.state.enclosures[id]
+      const e = this.guest ? this.guest.pen(id) : w.park.state.enclosures[id]
       n = ((n * 128 + SPECIES_IDS.indexOf(id) + 1) * 8 + (e?.fence ?? 1)) * 8 + HABITAT_IDS.indexOf(e?.habitat ?? 'forest')
     }
     return (n * 4 + part + 1) * 64 + (crestRev & 63)
   }
 
+  private museum(w: GameWorld): number {
+    return this.guest?.card ? this.guest.card.museum : w.museumMask
+  }
+
   private spec(i: number, part: SectionPart): SectionSpec {
     const w = this.w
     const id = this.speciesOf(i, part)
-    const e = id ? w?.park.state.enclosures[id] : undefined
-    const mask = w?.museumMask ?? 0
+    const e = id ? (this.guest ? this.guest.pen(id) : w?.park.state.enclosures[id]) : undefined
+    const mask = w ? this.museum(w) : 0
     return {
-      env: w?.safari.envAt(i) ?? 'land', part, species: id, habitat: e?.habitat ?? 'forest', fence: e?.fence ?? 1, phase: this.phase,
-      seed: id ? SPECIES_IDS.indexOf(id) + 3 : part + 2, museum: SKELETON_IDS.filter((_, k) => (mask & (1 << k)) !== 0), next: w?.safari.envAt(i + 1) ?? 'land',
+      env: w?.tour.envAt(i) ?? 'land', part, species: id, habitat: e?.habitat ?? 'forest', fence: e?.fence ?? 1, phase: this.phase,
+      seed: id ? SPECIES_IDS.indexOf(id) + 3 : part + 2, museum: SKELETON_IDS.filter((_, k) => (mask & (1 << k)) !== 0), next: w?.tour.envAt(i + 1) ?? 'land',
     }
   }
 
@@ -266,7 +308,11 @@ export class SafariRenderer {
       c.jobSig = want
       c.job = sectionSteps(this.spec(c.island, c.part), c.out)
     }
-    if (!c.job.next().done) return false
+    const card = this.guest?.card
+    const mine = card ? lendCrest(card.crest) : null
+    const done = c.job.next().done
+    if (mine) lendCrest(mine)
+    if (!done) return false
     c.ready = c.out.done()
     c.readySig = want
     c.job = c.out = null
@@ -352,11 +398,15 @@ export class SafariRenderer {
   /** Lo que cambia en cada isla sin volver a hornearla: cápsulas, decoraciones, Cúpula y festival. */
   private props(ctx: CanvasRenderingContext2D, w: GameWorld, i: number, sanct: SanctuaryRenderer): void {
     if (i < 0) return
-    const s = w.safari
+    const s = w.tour
     const env = s.envAt(i)
     const x0 = SafariSystem.islandStart(i) - this.cam
     const lit = this.phase === 'night' || this.phase === 'dusk'
     // (L3·23) Banderines del festival en la baranda de los puentes.
+    if (this.guest) {
+      if (env === 'lab') this.pods(ctx, w, x0 + SAFARI.labStops[0])
+      return
+    }
     if (w.festival) {
       const a = env === 'aquatic' ? SAFARI.islandW + SAFARI.bridgeW / 2 + 150 : SAFARI.islandW + 12
       const b = SPAN - (s.envAt(i + 1) === 'aquatic' ? SAFARI.bridgeW / 2 + 150 : 12)
@@ -404,7 +454,7 @@ export class SafariRenderer {
   private pods(ctx: CanvasRenderingContext2D, w: GameWorld, cx: number): void {
     const left = Math.round(cx - PODS_W / 2)
     if (left > this.view || left + PODS_W < 0) return
-    const q = w.incubator.state.queue
+    const q = this.guest ? NO_EGGS : w.incubator.state.queue
     const top = stationTop(0) + SCREEN_H + 3
     const back = this.img('podBack', podBack)
     const front = this.img('podFront', podFront)
@@ -492,7 +542,8 @@ export class SafariRenderer {
 
   /** Dibuja un animal en su recinto y devuelve su altura en pantalla. */
   private animal(ctx: CanvasRenderingContext2D, w: GameWorld, d: SafariDino, env: IslandEnv, k: number, attended: boolean): number {
-    const sheet = variantSheet(d.species, false, 'normal', k === 1)
+    const pen = this.guest?.pen(d.species)
+    const sheet = pen ? variantSheet(d.species, false, pen.morph, false, 0, false, false, pen.region) : variantSheet(d.species, false, 'normal', k === 1)
     const { diet } = SPECIES[d.species]
     const k2 = Math.min(1, MAX_DINO_H / sheet.frameHeight)
     const cx = Math.round(d.x + d.off - this.cam)
@@ -542,16 +593,36 @@ export class SafariRenderer {
 
   private status(ctx: CanvasRenderingContext2D, w: GameWorld, d: SafariDino, top: number, heart: HTMLCanvasElement): void {
     const cx = Math.round(d.x + d.off - this.cam)
-    if (!this.clean && (w.safari.phase === 'tasks' || d.progress > 0)) bar(ctx, cx - 30, Math.max(30, top - 8), 60, d.progress, d.progress >= 1 ? '#4ade80' : '#fbbf24')
+    if (!this.clean && (w.tour.phase === 'tasks' || d.progress > 0)) bar(ctx, cx - 30, Math.max(30, top - 8), 60, d.progress, d.progress >= 1 ? '#4ade80' : '#fbbf24')
     if (d.happy <= 0 || d.station >= 0) return
     ctx.globalAlpha = Math.min(1, d.happy)
     ctx.drawImage(heart, cx - 6, Math.max(26, top - 24) - (Math.floor(w.time * 3) % 2))
     ctx.globalAlpha = 1
   }
 
+  /** Cartel con el apodo de cada animal de la Reserva visitada (o su especie, si no lo tiene). */
+  private name(ctx: CanvasRenderingContext2D, d: SafariDino, k: number, top: number): void {
+    if (this.clean || d.station >= 0 || !this.guest) return
+    ctx.font = FONT
+    const id = SPECIES_IDS.indexOf(d.species)
+    let text = this.names[id]
+    if (text === undefined) {
+      text = this.names[id] = this.guest.pen(d.species)?.nickname || SPECIES[d.species].name
+      this.nameW[id] = Math.ceil(ctx.measureText(text).width) + 8
+    }
+    const w = this.nameW[id] ?? 0
+    const x = Math.round(d.x + d.off - this.cam - w / 2)
+    // Por encima del animal y de su barra; los más altos lo llevan junto a la cabeza, sin subirse al cielo que se desvanece.
+    const y = Math.max(46 + k * 2, top - 26)
+    fill(ctx, x - 1, y - 1, w + 2, 14, '#b45309')
+    fill(ctx, x, y, w, 12, 'rgba(26,28,44,0.88)')
+    ctx.fillStyle = '#fef3c7'
+    ctx.fillText(text, x + 4, y + 9)
+  }
+
   /** (L3·21) Visor de la parada panorámica: encuadre, piloto REC y estrellas. */
   private panorama(ctx: CanvasRenderingContext2D, w: GameWorld, top: number): void {
-    const s = w.safari
+    const s = w.tour
     const d = s.panoLeft > 0 ? s.dinos[s.panoTarget] : undefined
     if (!d || top < 0) return
     const cx = Math.round(d.x + d.off - this.cam)
@@ -568,7 +639,7 @@ export class SafariRenderer {
   // ---------------------------------------------------------------- vehículo y equipo
 
   private vehicle(ctx: CanvasRenderingContext2D, w: GameWorld, dolls: SpecialistSheets): void {
-    const s = w.safari
+    const s = w.tour
     const night = this.phase === 'night'
     const sub = this.aquaticAt(s, s.roverX)
     const left = Math.round(s.roverX - this.cam - ROVER_W / 2)
@@ -623,7 +694,7 @@ export class SafariRenderer {
   }
 
   private team(ctx: CanvasRenderingContext2D, w: GameWorld, dolls: SpecialistSheets): void {
-    const s = w.safari
+    const s = w.tour
     for (let i = 0; i < s.members.length; i++) {
       const m = s.members[i]
       if (!m || m.inRover) continue
@@ -696,6 +767,8 @@ export class SafariRenderer {
   }
 }
 
+/** Las cápsulas de la Reserva visitada están vacías: sus huevos no van en el código. */
+const NO_EGGS: readonly Egg[] = []
 const roverBeam = (): HTMLCanvasElement => beamArt('#ffe9a8')
 const subBeam = (): HTMLCanvasElement => beamArt('#d8fbff')
 /** Grietas del huevo a punto de abrirse: posición relativa y tamaño. */

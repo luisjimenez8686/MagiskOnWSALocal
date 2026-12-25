@@ -34,6 +34,10 @@ export interface MapSpec {
   readonly cafe: boolean
   readonly shop: boolean
   readonly museum: boolean
+  /** (L5·2) Ala de Mineralogía: hay algún mineral que exponer. */
+  readonly minerals: boolean
+  /** (L5·10) Hay alguna pieza en los pedestales de la plaza. */
+  readonly honour: boolean
   /** (L4·62) Guardería construida. */
   readonly nursery: boolean
   /** (L4·71) Hay alguna tecnología investigada: el Centro de I+D está levantado. */
@@ -119,11 +123,14 @@ export function buildMap(s: MapSpec): Plot[] {
   const gate = M.lab + M.entrance.base
   const centre = s.level >= 3 ? M.entrance.centre : 0
   const museum = s.museum ? M.entrance.museum : 0
-  add('entrance', gate + centre + museum, null, [M.lab / 2, gate + centre / 2, ...(museum ? [gate + centre + museum / 2] : [])])
+  const minerals = s.minerals ? M.entrance.minerals : 0
+  add('entrance', gate + centre + museum + minerals, null, [
+    M.lab / 2, gate + centre / 2, ...(museum ? [gate + centre + museum / 2] : []), ...(minerals ? [gate + centre + museum + minerals / 2] : []),
+  ])
   row(land, 'land', 'trail', M.trail)
   // (L4·62) La guardería queda junto a la plaza, donde pasean las familias.
   if (s.nursery) add('nursery', M.nursery)
-  add('plaza', M.plaza.base + (s.cafe ? M.plaza.stall : 0) + (s.shop ? M.plaza.stall : 0))
+  add('plaza', M.plaza.base + (s.cafe ? M.plaza.stall : 0) + (s.shop ? M.plaza.stall : 0) + (s.honour ? M.plaza.honour : 0))
   if (air.length > 0) {
     add('glasshouse', M.glasshouse)
     row(air, 'aviary', 'garden', M.garden)

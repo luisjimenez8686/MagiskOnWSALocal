@@ -34,6 +34,10 @@ export interface TrayActions {
   isMeeting(): boolean
   toggleMeeting(): void
   meetingKey(): string
+  /** (L5·9) Sonido al 20 % y texto de su atajo. */
+  isDucked(): boolean
+  toggleDucked(): void
+  duckKey(): string
   edge(): WindowEdge
   setEdge(e: WindowEdge): void
   toggleAutoHide(): void
@@ -59,6 +63,7 @@ export class AppTray {
       { label: paused ? t('tray.resume') : t('tray.pause'), click: () => a.togglePause() },
       { label: a.meetingKey() ? `${t('tray.meeting')} (${a.meetingKey()})` : t('tray.meeting'), type: 'checkbox', checked: a.isMeeting(), click: () => a.toggleMeeting() },
       { label: t('tray.mute'), type: 'checkbox', checked: a.isMuted(), click: () => a.toggleMute() },
+      { label: a.duckKey() ? `${t('tray.duck')} (${a.duckKey()})` : t('tray.duck'), type: 'checkbox', checked: a.isDucked(), click: () => a.toggleDucked() },
       { label: t('tray.music'), click: () => a.toggleMusic() },
       { label: a.isHidden() ? t('tray.show') : t('tray.hide'), click: () => a.toggleHidden() },
       { type: 'separator' },

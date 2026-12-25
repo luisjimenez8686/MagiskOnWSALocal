@@ -1,4 +1,5 @@
 import type { FestivalId } from '../../game/park/Sanctuary'
+import type { PieceId } from '../../game/park/Pedestals'
 import type { DistrictId } from '../../game/park/Habitat'
 import type { PlotKind } from '../../game/park/ParkMap'
 import type { HabitatId } from '../../game/ParkSystem'
@@ -45,6 +46,11 @@ export interface PlotSpec {
   readonly cafe: number
   readonly shop: number
   readonly museum: readonly SkeletonId[]
+  /** (L5·2) Minerales expuestos, un bit por cada uno, y Jardinería Aérea en el recinto. */
+  readonly minerals: number
+  readonly aerial: boolean
+  /** (L5·10) Qué hay en cada pedestal de la plaza; vacío mientras no haya ninguna pieza puesta. */
+  readonly honour: readonly (PieceId | null)[]
   readonly festival: FestivalId | null
   /** Decoraciones compradas (bit 0 estatua, 1 arco, 2 faroles). */
   readonly decor: number

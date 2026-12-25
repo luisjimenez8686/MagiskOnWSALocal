@@ -2,17 +2,18 @@ import './style.css'
 import './ui/ui.css'
 import { STEAM_OFFLINE, stripHeight, type PresenceReport, type TrayPref, type WindowPrefs } from '../shared/ipc'
 import { AmbientSoundscape } from './audio/AmbientSoundscape'
+import type { StudyLevels } from './game/audio/StudyMix'
 import { MusicPlayer } from './audio/MusicPlayer'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
 import { GameLoop } from './engine/GameLoop'
 import { MusicSystem, trackNameFromPath, type MusicTrack } from './game/audio/MusicSystem'
-import { BATTERY_FPS, GAME_HEIGHT, HIDDEN_TICK_MS, SAVE, TARGET_FPS } from './game/config'
+import { BATTERY_FPS, DUCK, GAME_HEIGHT, HIDDEN_TICK_MS, SAVE, TARGET_FPS } from './game/config'
 import type { GameEvent as FxEvent } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
 import { setRarityMarks } from './game/speciesCatalog'
 import { parseSaveText } from './game/SaveSystem'
 import { previewOf, saveVersionOf } from './game/SavePreview'
-import { isCalm, isQuiet, WINDOW_PROFILES, type PomoBell, type Settings } from './game/Settings'
+import { isCalm, isQuiet, studyLevels, WINDOW_PROFILES, type PomoBell, type Settings } from './game/Settings'
 import { getLocale, LOCALE_INFO, onLocaleChange, resolveLocale, setLocale, t } from './i18n'
 import { ClickThroughController } from './input/ClickThroughController'
 import { PointerInput } from './input/PointerInput'
@@ -24,7 +25,12 @@ import { steamStatValues } from './platform/steamStats'
 import { Renderer } from './render/Renderer'
 import { densityFor } from './render/screen'
 import { renderStatsCard } from './render/StatsCard'
+import { baseTheme } from './game/packs/PackSchema'
+import type { PackFile } from './game/packs/PackRegistry'
+import { setPackUniforms } from './render/people/specialists'
+import { dressTheme } from './ui/packTheme'
 import { Coach } from './ui/Coach'
+import { DoctorCard } from './ui/DoctorCard'
 import { ReturnCard } from './ui/ReturnCard'
 import { Hud } from './ui/Hud'
 import { IslandNav } from './ui/IslandNav'
@@ -58,6 +64,8 @@ const renderer = new Renderer()
 const DEBUG = DEBUG_BUILD && new URLSearchParams(location.search).has('debug')
 if (DEBUG) (window as unknown as { amberDebug: GameWorld }).amberDebug = world
 /** (L3·50) Modo Captura: solo existe en desarrollo y nunca lee ni escribe la partida real. */
+world.sails = true
+world.phenomena.seed = Date.now() % 9973
 const TRAILER = import.meta.env.DEV && new URLSearchParams(location.search).has('trailer')
 let trailer: { afterDraw(): void } | null = null
 const stored = TRAILER ? null : await saveStore.load()
@@ -74,7 +82,7 @@ function persist(): void {
   saveStore.write(saveText())
 }
 function windowPrefsOf(s: Settings): WindowPrefs {
-  return { strip: s.strip, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus', edge: s.edge, peaceful: s.peaceful, meeting: s.meeting, meetingKey: s.meetingKey }
+  return { strip: s.strip, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus', edge: s.edge, peaceful: s.peaceful, meeting: s.meeting, meetingKey: s.meetingKey, ducked: s.ducked, duckKey: s.duckKey }
 }
 const syncMain = (): void => {
   const s = world.settings
@@ -99,7 +107,10 @@ function applyLayout(): void {
   // (L3·37) Modo Reunión: franja y HUD al 40 % (solo CSS).
   document.documentElement.classList.toggle('meeting', s.meeting)
   // (L3·43) Tema de la Tableta y el HUD: solo variables CSS.
-  document.documentElement.dataset['theme'] = s.theme
+  // (L5·10) El de un paquete parte de uno del juego (claro u oscuro, para los avisos) y cambia sus variables.
+  const pack = world.packs.theme(s.packTheme)
+  document.documentElement.dataset['theme'] = pack ? baseTheme(pack) : s.theme
+  dressTheme(root, pack)
   setRarityMarks(s.colorblind)
   // Los lados que dan al escritorio se difuminan, para que la escena no acabe en un corte.
   renderer.fadeLeft = s.anchor === 'right' || s.anchor === 'center' || s.anchor === 'cornerRight'
@@ -142,6 +153,9 @@ function soundFor(e: FxEvent): SoundName | null {
     case 'dna': return 'pickup'
     case 'photo': return 'shutter'
     case 'tour': return 'notify'
+    case 'setSail': return 'bellSonar'
+    case 'landfall': return 'settle'
+    case 'phenomenon': return 'bellHarp'
     case 'sonar': return 'sonar'
     case 'flow': return 'flow'
     case 'rescue': return 'rescue'
@@ -150,7 +164,8 @@ function soundFor(e: FxEvent): SoundName | null {
     case 'ability': return ABILITY_SOUND[e.id] ?? null
     case 'waveEvent': return e.kind === 'ambush' ? 'warn' : e.kind === 'meteors' ? 'flow' : 'notify'
     case 'dome': return 'dome'
-    case 'emergency': return EMERGENCY_SOUND[e.stage]
+    // (L5·10) Con la campana en la plaza, una contención se celebra con su toque.
+    case 'emergency': return e.stage === 'resolved' && world.honour.slots.includes('bell') ? 'bellField' : EMERGENCY_SOUND[e.stage]
     case 'station': return stationSound(e)
     case 'mine': return MINE_SOUND[e.what]
     case 'sky': return SKY_SOUND[e.what]
@@ -172,7 +187,10 @@ function soundFor(e: FxEvent): SoundName | null {
 /** Aplica los ajustes a todo lo que no es lógica (audio, render, CSS). */
 function applySettings(): void {
   const s = world.settings
-  sound.setVolume(s.volume)
+  // (L5·9) Atenuado: los tres sonidos (efectos, lugar y música) bajan juntos, con su fundido.
+  const dim = s.ducked ? DUCK.level : 1
+  sound.setVolume(s.volume, dim)
+  music.dim = dim
   sound.setMuted(isQuiet(s))
   music.applyPrefs(s)
   renderer.debugHitboxes = DEBUG_BUILD && s.debugHitboxes
@@ -199,6 +217,8 @@ function changeSettings(patch: Partial<Settings>): void {
   const wasMeeting = world.settings.meeting
   const wasMusicOff = world.settings.musicMuted
   world.settings = { ...world.settings, ...patch }
+  // Al mover la mesa de ambiente se oye un momento, aunque ahora no tocara.
+  if (patch.mixRain !== undefined || patch.mixFire !== undefined || patch.mixSea !== undefined || patch.mixCave !== undefined || patch.mixBreeze !== undefined) studyUntil = performance.now() + STUDY_PREVIEW_MS
   applySettings()
   applyPower()
   if (wasMusicOff && !world.settings.musicMuted) music.play()
@@ -318,6 +338,10 @@ const actions: UiActions = {
   },
   openPhoto,
   exportPostcard: () => void savePngTo(renderer.postcard(world).toDataURL('image/png'), 'amber-frontier-postal.png', 'toast.postcardSaved'),
+  exportVisitPostcard: () => {
+    const card = world.visit.card
+    if (card) void savePngTo(renderer.postcard(world, card).toDataURL('image/png'), 'amber-frontier-visita.png', 'toast.postcardSaved')
+  },
   tabletOpened: () => undefined,
   showTab: (id, anchor) => tablet.show(id, anchor),
   applyProfile: (id) => {
@@ -327,12 +351,38 @@ const actions: UiActions = {
   },
   power: () => ({ battery: onBattery, saving: world.lowPower }),
   meetingKeyFree: () => meetingKeyFree,
+  duckKeyFree: () => duckKeyFree,
   steamStatus: () => (bridge ? steam.status : STEAM_OFFLINE),
   desktop: bridge !== undefined,
+  reloadPacks,
+  openPacks: () => {
+    void bridge?.openPacksFolder().then((ok) => {
+      if (!ok) world.toasts.push(t('toast.packsFolder'), '', '#fb923c', 4)
+      return reloadPacks()
+    })
+  },
 }
 
+// ---------- (L5·10) Paquetes cosméticos ----------
+/** Lo leído por el proceso principal se vuelve a comprobar aquí antes de usarlo. */
+function wearPacks(files: readonly PackFile[]): void {
+  world.loadPacks(files)
+  setPackUniforms(world.packs.looks)
+  applyLayout()
+  tablet.rebuild()
+}
+async function reloadPacks(): Promise<void> {
+  if (typeof bridge?.listPacks !== 'function') return
+  try {
+    wearPacks(await bridge.listPacks())
+  } catch {
+    // Sin carpeta de paquetes se juega con lo de serie.
+  }
+}
+if (DEBUG) (window as unknown as { amberPacks: typeof wearPacks }).amberPacks = wearPacks
+
 const hud = new Hud(uiRoot, world, { tablet: () => tablet.toggle(), photo: () => openPhoto(), set: (patch) => changeSettings(patch) })
-const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch))
+const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch), () => actions.exportVisitPostcard())
 const islandNav = new IslandNav(uiRoot, world)
 const mineNav = new MineNav(uiRoot, world)
 const skyNav = new SkyNav(uiRoot, world)
@@ -350,6 +400,11 @@ const tablet = new Tablet(uiRoot, { world, actions }, (open) => {
 })
 const coach = new Coach(uiRoot, world)
 const returnCard = new ReturnCard(uiRoot, world)
+const doctorCard = new DoctorCard(uiRoot, world, {
+  // En una ventana pequeña ocupa el sitio de la Tableta: espera a que se cierre.
+  busy: () => !coach.root.classList.contains('hidden') || returnCard.isOpen || photo.isOpen || uiRoot.querySelector('.tb-dialog') !== null || (tablet.isOpen && document.documentElement.classList.contains('snug')),
+  show: (tab, anchor) => tablet.show(tab, anchor),
+})
 
 // ---------- (L3·42) Modo Fotografía ----------
 let photoFromTablet = false
@@ -394,6 +449,10 @@ bindKeys({
   modal: () => photo.isOpen || uiRoot.querySelector('.tb-dialog') !== null,
   dismiss: () => {
     if (hud.dismiss()) return true
+    if (doctorCard.isOpen) {
+      doctorCard.close()
+      return true
+    }
     if (!returnCard.isOpen) return false
     returnCard.close()
     return true
@@ -418,11 +477,13 @@ onLocaleChange((l) => {
   relabelBars()
   coach.relabel()
   returnCard.relabel()
+  doctorCard.relabel()
 })
 
 applySettings()
 rebuildTracks()
 syncMain()
+void reloadPacks()
 if (!world.settings.musicMuted) music.play()
 // (F6·45/46) Ajustes de ventana desde la bandeja: se aplican y guardan aquí y vuelven al proceso principal.
 if (typeof bridge?.onTrayPref === 'function') {
@@ -433,6 +494,7 @@ if (typeof bridge?.onTrayPref === 'function') {
     else if (p.kind === 'edge') changeSettings({ edge: p.value })
     else if (p.kind === 'peaceful') changeSettings({ peaceful: p.value })
     else if (p.kind === 'meeting') changeSettings({ meeting: p.value })
+    else if (p.kind === 'ducked') changeSettings({ ducked: p.value })
     else changeSettings({ autoHideFullscreen: p.value })
     tablet.rebuild()
     relabelBars()
@@ -443,6 +505,13 @@ let meetingKeyFree = true
 if (typeof bridge?.onMeetingKeyStatus === 'function') {
   bridge.onMeetingKeyStatus((ok) => {
     meetingKeyFree = ok
+    if (!ok) world.toasts.push(t('toast.keyTaken'), t('toast.keyTakenText'), '#fb923c', 6)
+  })
+}
+let duckKeyFree = true
+if (typeof bridge?.onDuckKeyStatus === 'function') {
+  bridge.onDuckKeyStatus((ok) => {
+    duckKeyFree = ok
     if (!ok) world.toasts.push(t('toast.keyTaken'), t('toast.keyTakenText'), '#fb923c', 6)
   })
 }
@@ -552,7 +621,7 @@ const loop = new GameLoop({
       persist()
     }
     uiTimer += dt
-    const place = world.mode === 'park' ? world.settings.parkView : 'expedition'
+    const place = world.visit.on ? 'visit' : world.mode === 'park' ? world.settings.parkView : 'expedition'
     if (uiTimer >= 0.25 || place !== uiPlace) {
       uiTimer = 0
       uiPlace = place
@@ -561,6 +630,7 @@ const loop = new GameLoop({
       renderer.navBottom = nav === null ? 0 : Math.max(0, nav.root.getBoundingClientRect().bottom - gameTop()) * toGame()
       coach.update()
       returnCard.tick(0.25)
+      doctorCard.tick(0.25)
       tablet.tick()
       tooltip.tick()
       if (keyboardOn && !panelOpen()) setKeyboard(false)
@@ -588,6 +658,12 @@ const loop = new GameLoop({
   },
 })
 
+/** Travesía por mar: las olas, y ninguna otra capa. */
+const voyageSea: StudyLevels = [0, 0, 0.6, 0, 0]
+/** (L5·9) Hasta cuándo se oye la mesa por haberla tocado. */
+const STUDY_PREVIEW_MS = 8000
+let studyUntil = 0
+
 function tickAudio(): void {
   const s = world.settings
   music.applyPrefs(s)
@@ -596,7 +672,7 @@ function tickAudio(): void {
   // Una contención a la vista (o un Apex de la Arena) es la única escena con música de pelea; el campo es para explorar.
   const fight = world.realCombat
   const now = performance.now() / 1000
-  const corner = !inPark ? null : s.parkView === 'safari' ? 'safari' : world.park.place === 'lagoon' ? 'oceanarium' : 'park'
+  const corner = !inPark ? null : world.tourShown ? 'safari' : world.park.place === 'lagoon' ? 'oceanarium' : 'park'
   music.settle(corner, world.expedition.biome, now)
   const pulse = world.scenePulse
   const night = world.dayNight.isNight
@@ -609,16 +685,17 @@ function tickAudio(): void {
   musicPlayer.chime = s.volume <= 0
   musicPlayer.sync(music, night, isQuiet(s) || paused || world.resting)
   soundscape.update({
-    biome: world.mode === 'park' ? 'park' : world.expedition.biome,
+    biome: world.mode === 'park' || world.voyage.on ? 'park' : world.expedition.biome,
     weather: world.weather.kind,
     night: world.dayNight.isNight,
     enabled: s.ambientOn,
     muted: isQuiet(s),
     volume: s.ambientVolume,
     quiet: paused || hidden || world.resting || world.pomodoro.state === 'break',
-    rain: s.mixRain,
-    fire: s.mixFire,
-    sea: s.mixSea,
+    // En la travesía por mar siempre se oyen las olas.
+    study: world.voyage.on ? voyageSea : studyLevels(s),
+    studyOn: world.voyage.on || s.mixWhen === 'always' || s.viewMode === 'focus' || world.pomodoro.state !== 'idle' || performance.now() < studyUntil,
+    duck: s.ducked ? DUCK.level : 1,
     still: paused || world.resting,
   })
 }

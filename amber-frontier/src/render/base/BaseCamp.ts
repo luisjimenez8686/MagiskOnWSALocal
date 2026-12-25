@@ -5,6 +5,8 @@ import type { SpecialistId } from '../../game/SpecialistSystem'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import { Fauna, herd } from '../backgrounds/Fauna'
 import { FieldArt } from '../FieldArt'
+import { DINO_STEPS } from '../sprites/dinoTurn'
+import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from '../turning'
 import type { FieldVehicles } from '../FieldVehicles'
 import { drawMotions, drawSway, motionAlpha, wind } from '../Motion'
 import { AXIS, SOLE } from '../people/Figure'
@@ -50,6 +52,8 @@ export class BaseCamp {
   private readonly blankets: HTMLCanvasElement[] = []
   private readonly cloth: { back: HTMLCanvasElement; front: HTMLCanvasElement }[] = []
   private zzz: HTMLCanvasElement | null = null
+  private heart: HTMLCanvasElement | null = null
+  private readonly turns = new Turns()
   /** Cuántas personas tienen ya lista su lámina de descanso. */
   private dressed = 0
 
@@ -106,6 +110,7 @@ export class BaseCamp {
     drawMotions(ctx, c.life, 1, 0, time)
     this.drawTeam(ctx, w, c, time)
     if (w.crew.pet !== null) this.drawPet(ctx, w, c.x + SPOT.pet, time)
+    if (w.camp.here) this.drawVisitor(ctx, w, time)
     const flame = (this.flames[Math.floor(time * 11) % FLAME.frames] ??= flameArt(Math.floor(time * 11) % FLAME.frames))
     ctx.drawImage(flame, c.x + SPOT.fire - FLAME.w / 2, BASE - 4 - FLAME.h)
     drawMotions(ctx, c.glow, 2, 0, time)
@@ -153,6 +158,46 @@ export class BaseCamp {
     ctx.globalAlpha = Math.min(1, p * 6, (0.72 - p) * 5)
     ctx.drawImage(img, Math.round(x - img.width / 2 + Math.sin(p * 7) * 2), Math.round(y - img.height - p * 9))
     ctx.globalAlpha = 1
+  }
+
+  /** (L5·6) Quien se asoma al claro: anda, husmea, mira a la mascota o duerme hecho un ovillo. */
+  private drawVisitor(ctx: CanvasRenderingContext2D, w: GameWorld, time: number): void {
+    const v = w.camp
+    if (!v.guest) return
+    const id = v.guest.species
+    const sheet = dinoSheets(id).normal
+    const flyer = SPECIES[id].diet === 'flyer'
+    const fw = sheet.frameWidth
+    const fh = sheet.frameHeight
+    const still = !v.moving
+    const curled = still && v.act === 'curl'
+    const anim = !still ? 'walk' : flyer ? 'perch' : v.act === 'sniff' ? 'eat' : 'idle'
+    const rate = !still ? (flyer ? 7 : 6) : anim === 'eat' ? 2.6 : 2
+    const f = curled ? 0 : Math.floor(time * rate) % (sheet.frames[anim] ?? 1)
+    const row = sheet.rows[anim] ?? 0
+    const bottom = BASE + (v.act === 'curl' ? 6 : 9) - (flyer && !still ? 26 : 0)
+    const img = this.light.of(sheet.canvas)
+    const x = Math.round(v.x)
+    dinoTurns.warm(sheet, w.time)
+    const spun = this.turns.progress(v, v.dir, w.time, turnSeconds(fw))
+    const step = turnStep(spun)
+    if (spun < 1 && step > 0 && step < DINO_STEPS) {
+      const face = dinoTurns.frame(sheet, step)
+      FieldArt.drawScaledXY(ctx, this.light.of(face), 0, 0, face.width, face.height, x, bottom - (step & 1), 1, 1, pastFront(step) === (v.dir === 1))
+      return
+    }
+    const low = curled ? 0.8 + Math.sin(time * 1.7) * 0.02 : 1
+    FieldArt.drawScaledXY(ctx, img, f * fw, row * fh, fw, fh, x, bottom, 1, low, v.dir === 1)
+    if (curled && v.t > 3) this.drawSleep(ctx, x - fw * 0.3, bottom - fh * 0.7, time + 0.9)
+    else if (still && v.act === 'pet' && w.crew.pet !== null) {
+      // Se cae bien con la mascota: un corazón de vez en cuando.
+      const p = (time * 0.16) % 1
+      if (p > 0.4) return
+      const h = (this.heart ??= moodArt('heart'))
+      ctx.globalAlpha = Math.min(1, p * 12, (0.4 - p) * 10)
+      ctx.drawImage(h, Math.round(x - fw * 0.3 - h.width / 2), Math.round(bottom - fh - h.height - 2 - p * 8))
+      ctx.globalAlpha = 1
+    }
   }
 
   /** La cría acompañante, tranquila junto al fuego; los voladores se posan y la tortuga se tumba. */

@@ -1,3 +1,4 @@
+import type { CampAnecdote } from '../CampVisitor'
 import { asRec, posInt } from '../ExpeditionSystem'
 import { SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
 
@@ -33,6 +34,10 @@ export interface ReturnReport {
   /** Huevos en la incubadora y suministros del Parque que están bajos. */
   readonly eggs: number
   readonly low: number
+  /** (L5·6) Quién se asomó al campamento. */
+  readonly visit?: CampAnecdote | undefined
+  /** Descanso corto: solo la anécdota, sin cerrar la jornada. */
+  readonly brief?: boolean
 }
 
 export function newWorkday(last = 0, gone = 0): Workday {

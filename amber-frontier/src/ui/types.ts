@@ -14,6 +14,8 @@ export interface UiActions {
   /** (L3·42) Abre el Modo Fotografía en el Santuario. */
   openPhoto(): void
   exportPostcard(): void
+  /** (L5·8) Recuerdo de la Reserva que se está visitando, en PNG. */
+  exportVisitPostcard(): void
   /** (L2·43) Copiar la postal al portapapeles. */
   copyPostcard(): void
   /** (F6·44) Se abrió la Tableta (paso 1 del tutorial). */
@@ -37,9 +39,13 @@ export interface UiActions {
   power(): { battery: boolean; saving: boolean }
   /** (L3·37) false = el atajo del Modo Reunión lo usa otra aplicación. */
   meetingKeyFree(): boolean
+  duckKeyFree(): boolean
   steamStatus(): SteamStatusInfo
   /** ¿Corre dentro de Electron? (archivos, Steam, inicio con Windows). */
   readonly desktop: boolean
+  /** (L5·10) Vuelve a leer `packs/`, y abre esa carpeta. */
+  reloadPacks(): Promise<void>
+  openPacks(): void
 }
 
 export interface TabContext {

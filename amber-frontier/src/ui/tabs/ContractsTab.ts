@@ -162,6 +162,7 @@ const renderSciencePane: TabRender = (root, { world }) => {
   root.append(grants.root)
   // (L3·26) Encargos de Investigación de la Dra. Mar Arce (15 hitos tras la Crónica).
   const res = section(t('ui.research.title'), 'scroll')
+  res.dataset['anchor'] = 'research'
   const resLock = el('div', 'tb-small tb-muted', t('ui.research.locked'))
   const resCard = el('div', 'tb-card tb-research')
   const resBody = el('div', 'tb-grow tb-col')
@@ -177,7 +178,7 @@ const renderSciencePane: TabRender = (root, { world }) => {
   resCard.append(resFace, resBody, resBtn)
   const resDone = el('div', 'tb-small tb-strong', t('ui.research.done'))
   res.append(resLock, resCard, resDone)
-  root.append(res)
+  if (world.panelShown('research')) root.append(res)
   let lastRes = ''
 
   return () => {
@@ -245,6 +246,7 @@ const renderReservePane: TabRender = (root, { world }) => {
   root.append(shop)
 
   const pre = section(t('ui.prestige.title'), 'park')
+  pre.dataset['anchor'] = 'patents'
   const preText = el('div', 'tb-small tb-muted')
   const have = el('div', 'tb-small')
   let armed = false
@@ -259,7 +261,8 @@ const renderReservePane: TabRender = (root, { world }) => {
     world.newReserve()
   }, 'park')
   pre.append(preText, have, go)
-  root.append(pre)
+  const patents = world.panelShown('patents')
+  if (patents) root.append(pre)
 
   // (L3·28 y L4·79) Árbol de Patentes Genéticas: 4 ramas × 5 rangos (el rango k cuesta k patentes).
   const tree = section(t('ui.tree.title'), 'patent')
@@ -302,7 +305,7 @@ const renderReservePane: TabRender = (root, { world }) => {
     world.respecTree()
   }, 'rotate')
   tree.append(respec)
-  root.append(tree)
+  if (patents) root.append(tree)
 
   return () => {
     budget.update()

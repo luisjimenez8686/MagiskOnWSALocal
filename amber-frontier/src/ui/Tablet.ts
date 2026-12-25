@@ -9,7 +9,7 @@ import { renderLabTab } from './tabs/LabTab'
 import { renderMapTab } from './tabs/MapTab'
 import { renderParkTab } from './tabs/ParkTab'
 import { renderSettingsTab } from './tabs/SettingsTab'
-import { renderTeamTab } from './tabs/TeamTab'
+import { openEquipment, renderTeamTab } from './tabs/TeamTab'
 import { KEEP_FOCUS } from './speciesTools'
 import { TAB_IDS, type TabId } from './tabIds'
 import type { TabContext, TabRender } from './types'
@@ -138,7 +138,10 @@ export class Tablet {
 
   /** (Extra·5) Abre una pestaña y la desplaza hasta una sección. */
   show(tab: TabId, anchor?: string): void {
-    if (anchor !== undefined) revealAnchor(anchor)
+    if (anchor !== undefined) {
+      revealAnchor(anchor)
+      if (tab === 'team') openEquipment()
+    }
     this.current = tab
     this.body.scrollTop = 0
     if (this.openState) {
@@ -146,7 +149,7 @@ export class Tablet {
       this.buildBody()
     } else this.open()
     const to = anchor === undefined ? null : this.body.querySelector<HTMLElement>(`[data-anchor="${anchor}"]`)
-    if (to) this.body.scrollTop = to.getBoundingClientRect().top - this.body.getBoundingClientRect().top - 2
+    if (to && to.offsetParent !== null) this.body.scrollTop = to.getBoundingClientRect().top - this.body.getBoundingClientRect().top - 2
   }
 
   /** Reconstruye todo (cambio de idioma o partida importada). */

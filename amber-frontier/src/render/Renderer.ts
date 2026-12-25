@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP } from '../game/config'
+import { CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
@@ -21,6 +21,7 @@ import { BaseCamp } from './base/BaseCamp'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { ScapeScene } from './scape/ScapeScene'
 import { parkScene, WILD_SCENE } from './backgrounds/biomeKit'
+import { BIOMES } from '../game/world/biomes'
 import { RECIPES } from './backgrounds/biomes'
 import { FieldArt } from './FieldArt'
 import { FieldVehicles, JEEP_REAR_WHEEL, type Passengers, RIDER, RIDERS } from './FieldVehicles'
@@ -39,7 +40,10 @@ import { clipPool, wadeRipples } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
 import { LAB_EGG_X } from './park/LabHouse'
 import { setCrest } from './Crest'
+import type { ParkCard } from '../game/ParkVisitCodec'
 import { SceneFade } from './SceneFade'
+import { SeaVoyageRenderer } from './voyage/SeaVoyageRenderer'
+import { PhenomenaRenderer } from './PhenomenaRenderer'
 import { circleDepth, drawButtStar, drawFallingLeaves, drawRainOnBack, drawShelterDrips, WalkerPoseView } from './ParkScenes'
 import { drawAlphaHalo, drawAlphaMotes, drawCrystalGlow, drawCrystalSparks } from './AlphaAura'
 import { EnemyStrike, StrikeBursts } from './EnemyStrike'
@@ -169,6 +173,8 @@ export class Renderer {
   /** Hora con la que se ve la escena: la del juego, pero no cambia hasta que su paisaje está pintado (en la isla, a mitad del fundido). */
   private landPhase: DayPhase = 'day'
   private inPark = false
+  /** Recorrido en Rover que se vio en el último fotograma: −1 ninguno, 0 el de casa, n la visita n. */
+  private toured = -1
   private drawn = false
   private readonly weather = new WeatherRenderer()
   private readonly night = new NightLifeRenderer()
@@ -219,6 +225,10 @@ export class Renderer {
   /** (L4·44) Postura de las escenas del Parque (reutilizada). */
   private readonly walkerPose = new WalkerPoseView()
   private readonly fade = new SceneFade()
+  private readonly sea: SeaVoyageRenderer
+  private readonly wonders: PhenomenaRenderer
+  private readonly voyageLabel: Caption = { text: '', width: 0 }
+  private voyageHint = 0
   private readonly safari = new SafariRenderer()
   /** (19) Burbujas de estado 12x12 horneadas una vez. */
   private readonly bubbles: Readonly<Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement>> = { drop: moodArt('drop'), heart: moodArt('heart'), note: moodArt('note'), bolt: moodArt('bolt'), zzz: moodArt('zzz') }
@@ -274,6 +284,9 @@ export class Renderer {
   notices = true
 
   constructor() {
+    this.sea = new SeaVoyageRenderer(this.light, this.dolls)
+    this.wonders = new PhenomenaRenderer(this.light)
+    this.bg.behind = this.scape.behind = this.wonders.behind
     this.icons = { track: trackArt(), nest: nestArt(), seaNest: seaNestArt(), fossil: digArt(false), amber: digArt(true), bubbles: seaTrackArt(), ammonite: ammoniteArt() }
   }
 
@@ -316,30 +329,42 @@ export class Renderer {
     const air = weatherOn && !w.lowPower
     toScreen(ctx)
     // (L4·46 y 48) Pintura y emblema: solo comparan y, si cambiaron, invalidan lo horneado.
-    setCrest(w.livery.crest)
+    setCrest(w.crest)
     this.vehicles.dress(w.livery.paint)
     this.safari.dress(w.livery.paint)
     let phase = w.dayNight.phase
     // Hasta que el campamento está pintado se queda la escena en la que estaban, quieta.
-    const resting = w.resting && !this.clean && (this.atCamp || this.bg.warm('park', phase, WILD_SCENE)) && this.base.prepare(w, width, phase)
+    const resting = w.campShown && !this.clean && (this.atCamp || this.bg.warm('park', phase, WILD_SCENE)) && this.base.prepare(w, width, phase)
     this.atCamp = resting
+    // (L5·3) En el mar entre dos islas: hasta que el barco está pintado se queda la isla de la que se sale.
+    const sailing = !resting && w.voyage.on && !this.clean
+    if (sailing && !this.sea.prepare(w, phase)) return
+    this.wonders.set(this.clean || w.lowPower ? null : w.phenomena, phase, w.time, w.settings.sceneryOpacity)
     // Al llegar a otra isla se queda la escena de antes, quieta, hasta que su paisaje está pintado.
-    if (!resting && w.mode === 'expedition' && !this.scape.ready(w.expedition.biome, phase, this.drawn && !this.clean ? ARRIVAL_MS : Infinity)) return
+    if (!resting && !sailing && w.mode === 'expedition' && !this.scape.ready(w.expedition.biome, phase, this.drawn && !this.clean ? ARRIVAL_MS : Infinity)) return
     this.drawn = true
-    const inPark = !resting && w.mode === 'park' && s.parkView === 'classic'
-    if (!resting && w.mode === 'expedition') this.landPhase = this.scape.shown(w.expedition.biome, phase)
+    const tour = resting || !w.tourShown ? -1 : w.visit.on ? w.visit.count : 0
+    // (L5·8) De visita a otra Reserva: la escena de antes espera a que la nueva esté pintada.
+    if (tour >= 0 && tour !== this.toured && !this.clean && !this.safari.prepare(w, phase, width)) return
+    this.toured = tour
+    const inPark = !resting && w.mode === 'park' && !w.tourShown
+    if (!resting && !sailing && w.mode === 'expedition') this.landPhase = this.scape.shown(w.expedition.biome, phase)
     else {
       if (!inPark || !this.inPark || this.clean || phase === this.landPhase || this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic))) this.landPhase = phase
       phase = this.landPhase
     }
     this.inPark = inPark
-    if (!this.clean) this.fade.before(ctx, w, dt, resting ? phase : this.landPhase, resting)
+    if (!this.clean) this.fade.before(ctx, w, dt, resting || sailing ? phase : this.landPhase, resting, sailing)
     ctx.clearRect(0, 0, width, GAME_HEIGHT)
     if (resting) {
       this.drawBase(ctx, w, width, scenery0, dt)
       return
     }
-    if (!w.resting) {
+    if (sailing) {
+      this.drawVoyage(ctx, w, width, phase, scenery0)
+      return
+    }
+    if (!w.campShown) {
       this.restSeen = 0
       this.backPhase = null
     }
@@ -382,11 +407,11 @@ export class Renderer {
         }
         this.mine.draw(ctx, w, width, scenery, this.clean)
       }
-    } else if (s.parkView === 'safari') {
+    } else if (w.tourShown) {
       this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart, this.sanct)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
-      if (air && w.safari.env !== 'aquatic') this.weather.ambience(ctx, null, w.weather.kind, phase, w.time, width, scenery)
-      const inc = w.park.incident
+      if (air && w.tour.env !== 'aquatic') this.weather.ambience(ctx, null, w.weather.kind, phase, w.time, width, scenery)
+      const inc = w.visit.on ? null : w.park.incident
       if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
     } else {
       const cam = w.park.camera.px
@@ -435,13 +460,16 @@ export class Renderer {
       if (air) this.weather.ambience(ctx, null, w.weather.kind, phase, w.time, width, scenery)
       this.park.drawFade(ctx, w.park)
     }
-    if (this.crack > 0 && w.mode === 'park') this.drawEggCrack(ctx, w.parkX(LAB_EGG_X), GROUND_Y - 30)
+    if (this.crack > 0 && w.mode === 'park' && !w.visit.on) this.drawEggCrack(ctx, w.parkX(LAB_EGG_X), GROUND_Y - 30)
     // Bajo el agua de la laguna del Safari no vuelan mariposas ni caen hojas.
-    const sunk = w.mode === 'park' && s.parkView === 'safari' && w.safari.env === 'aquatic' && w.safari.phase !== 'drive'
+    const sunk = w.tourShown && w.tour.env === 'aquatic' && w.tour.phase !== 'drive'
     if (w.mode === 'park' && s.seasonalPark && !focus && !sunk) drawSeason(ctx, w, width)
     if (!focus && !w.lowPower && !sunk && !(w.mode === 'expedition' && (w.mineVisit.below || w.skyVisit.above))) this.drawAmbient(ctx, w)
-    this.drawParticles(ctx, w)
-    if (!this.clean) this.drawFloats(ctx, w)
+    // Lo que pasa mientras tanto en casa no se ve desde la Reserva visitada.
+    if (!w.visit.on) {
+      this.drawParticles(ctx, w)
+      if (!this.clean) this.drawFloats(ctx, w)
+    }
     toScreen(ctx)
     if (this.clean) return
     this.fade.after(ctx)
@@ -503,6 +531,7 @@ export class Renderer {
     ctx.translate(-off, 0)
     if (!focus && scenery0 === 'full') this.island.drawScenery(ctx, w, off, right, scenery)
     this.terrain.draw(ctx, w.terrain.spots, exp.biome, w.time, phase, off, right)
+    this.wonders.ground(ctx, exp.distance, off, right)
     this.drawTraces(ctx, w, off, right)
     this.stations.step(exp, dt)
     this.island.drawPlaces(ctx, w, off, right)
@@ -579,6 +608,44 @@ export class Renderer {
     if (a > 0) this.drawNotice(ctx, width, 'moon', t('rest.notice'), this.restLabel, a)
   }
 
+  /** (L5·3) El barco de la Reserva entre dos islas, con el nombre de la que espera. La isla nueva se pinta mientras tanto. */
+  private drawVoyage(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, phase: DayPhase, scenery: SceneryMode): void {
+    this.scape.warm(w.expedition.biome, phase)
+    this.sea.draw(ctx, w, width, phase, w.settings.sceneryOpacity, scenery !== 'full')
+    this.fade.after(ctx)
+    this.drawEdges(ctx, width)
+    if (this.notices) this.drawToasts(ctx, w, width)
+    const v = w.voyage
+    const a = Math.min(1, v.t * 3, (VOYAGE.seconds - v.t) * 2)
+    const name = BIOMES[v.to].name
+    const title = v.leg > 0 ? t('voyage.leg', { n: v.leg, max: v.legs, name }) : t('voyage.to', { name })
+    const hint = t('voyage.skip')
+    if (this.voyageLabel.text !== title) {
+      this.voyageLabel.text = title
+      ctx.font = FONT
+      this.voyageLabel.width = Math.ceil(ctx.measureText(title).width)
+      ctx.font = SMALL_FONT
+      this.voyageHint = Math.ceil(ctx.measureText(hint).width)
+    }
+    // Una sola línea sobre el agua, para no tapar el barco; sin sitio, solo el rumbo.
+    const both = this.voyageLabel.width + this.voyageHint + 40 <= width
+    const bw = Math.min(width - 8, this.voyageLabel.width + (both ? this.voyageHint + 12 : 0) + 14)
+    const bx = Math.round(width / 2 - bw / 2)
+    const y = GAME_HEIGHT - 17
+    ctx.globalAlpha = Math.max(0, a)
+    fill(ctx, bx, y, bw, 15, 'rgba(8,24,34,0.88)')
+    fill(ctx, bx, y, 2, 15, '#22d3ee')
+    ctx.font = FONT
+    ctx.fillStyle = '#a5f3fc'
+    ctx.fillText(title, bx + 8, y + 11, bw - 12)
+    if (both) {
+      ctx.font = SMALL_FONT
+      ctx.fillStyle = '#e7e5e4'
+      ctx.fillText(hint, bx + 20 + this.voyageLabel.width, y + 11)
+    }
+    ctx.globalAlpha = 1
+  }
+
   /** (L3·34) Aviso discreto de la pausa visual: ojo, una frase y una barra fina que se llena sola. */
   private drawEyeBreak(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
     const x = this.drawNotice(ctx, width, 'eye', t('eye.notice'), this.eyeLabel)
@@ -645,8 +712,8 @@ export class Renderer {
     let view = w.settings.parkView
     const at = w.park.camera.x
     let cam = w.park.camera.px
-    if (view === 'safari') for (const d of w.safari.dinos) if (d.station < 0) offer(d.species, d.x + d.off - w.safari.camX)
-    if (best === null) {
+    if (w.tourShown) for (const d of w.tour.dinos) if (d.station < 0) offer(d.species, d.x + d.off - w.tour.camX)
+    if (best === null && !w.visit.on) {
       view = 'classic'
       for (const wk of w.park.walkers) offer(wk.species, wk.x - cam)
       if (best === null) {
@@ -682,9 +749,9 @@ export class Renderer {
   }
 
   /** (F6·47) Postal del Santuario para exportar (no se llama por frame). */
-  postcard(w: GameWorld): HTMLCanvasElement {
+  postcard(w: GameWorld, guest: ParkCard | null = null): HTMLCanvasElement {
     this.light.set(w.dayNight.phase, 1)
-    return renderPostcard(w, this.bg, this.dolls, this.light)
+    return renderPostcard(w, this.bg, this.dolls, this.light, guest)
   }
 
   // ---------------------------------------------------------------- (F6·49) game feel
@@ -697,8 +764,8 @@ export class Renderer {
   }
 
   private hasSauropod(w: GameWorld): boolean {
-    if (w.settings.parkView === 'safari') {
-      for (const d of w.safari.dinos) if (d.station < 0 && vocalFamily(d.species) === 'sauropod') return true
+    if (w.tourShown) {
+      for (const d of w.tour.dinos) if (d.station < 0 && vocalFamily(d.species) === 'sauropod') return true
       return false
     }
     for (const wk of w.park.walkers) if (w.park.inView(wk.x, wk.x) && wk.stage !== 'hatchling' && wk.pose === 'walk' && vocalFamily(wk.species) === 'sauropod') return true
@@ -1725,7 +1792,7 @@ function growth(stage: GrowthStage, frameHeight: number): number {
 
 /** ¿Queda ese punto de la pantalla bajo la superficie de un estanque del Oceanario? */
 function underwater(w: GameWorld, x: number, y: number): boolean {
-  return w.mode === 'park' && w.settings.parkView === 'classic' && y > DISTRICTS.surface - 4 && w.park.inTank(x + w.park.camera.px)
+  return w.mode === 'park' && !w.tourShown && y > DISTRICTS.surface - 4 && w.park.inTank(x + w.park.camera.px)
 }
 
 /**

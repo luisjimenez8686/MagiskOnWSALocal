@@ -185,6 +185,8 @@ export class Hud {
       case 'focus': return { icon: 'frame', label: t(s.viewMode === 'focus' ? 'hud.toDiorama' : 'hud.toFocus'), tip: t('hud.viewTip'), on: s.viewMode === 'focus' }
       case 'peaceful': return { icon: 'peace', label: t('ui.hud.peaceful'), tip: t('ui.set.peaceful'), on: s.peaceful }
       case 'meeting': return { icon: 'briefcase', label: t('ui.hud.meeting'), tip: t(s.meeting ? 'ui.hud.meetingExit' : 'ui.hud.meetingEnter'), on: s.meeting }
+      // (L5·9) Todo el sonido al 20 %, sin silenciarlo.
+      case 'duck': return { icon: 'sound', label: t('ui.hud.duck'), tip: t(s.ducked ? 'ui.hud.duckOff' : 'ui.hud.duckTip'), on: s.ducked }
       case 'photo': return { icon: 'camera', label: t('ui.hud.photo'), tip: t('ui.hud.photoTip'), on: false }
     }
   }
@@ -199,17 +201,19 @@ export class Hud {
       case 'focus': this.host.set({ viewMode: s.viewMode === 'focus' ? 'diorama' : 'focus' }); break
       case 'peaceful': this.host.set({ peaceful: !s.peaceful }); break
       case 'meeting': this.host.set({ meeting: !s.meeting }); break
+      case 'duck': this.host.set({ ducked: !s.ducked }); break
       case 'photo': this.host.photo(); break
     }
     this.updateQuick()
   }
 
-  /** Los dos elegidos y, si no están entre ellos, el Pomodoro en marcha y la salida de la reunión. */
+  /** Los dos elegidos y, si no están entre ellos, el Pomodoro en marcha la salida de la reunión y la vuelta del sonido atenuado. */
   private updateQuick(): void {
     const w = this.world
     const list: HudAction[] = [...shownQuick(w.settings.hudQuick, w.routine.state.onboard < ONBOARDING.steps, DEFAULT_SETTINGS.hudQuick)]
     if (w.pomodoro.state !== 'idle' && !list.includes('pomodoro')) list.push('pomodoro')
     if (w.settings.meeting && !list.includes('meeting')) list.push('meeting')
+    if (w.settings.ducked && !w.settings.meeting && !list.includes('duck')) list.push('duck')
     const shown = list.join()
     if (shown !== this.quickShown) {
       this.quickShown = shown

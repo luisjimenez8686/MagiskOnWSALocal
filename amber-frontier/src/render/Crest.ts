@@ -1,4 +1,4 @@
-import { CREST_COLORS, type Crest, type CrestIcon, newLivery, type ShieldId } from '../game/progression/Livery'
+import { type Crest, crestField, type CrestIcon, crestMark, newLivery, type ShieldId } from '../game/progression/Livery'
 import { mix, Painter, ramp, rgb, tone, type Ramp } from './art/Painter'
 
 /**
@@ -11,10 +11,17 @@ export let crestRev = 1
 
 /** Adopta el emblema de la partida; devuelve si cambió. */
 export function setCrest(c: Readonly<Crest>): boolean {
-  if (c.shield === now.shield && c.icon === now.icon && c.field === now.field && c.mark === now.mark) return false
+  if (c.shield === now.shield && c.icon === now.icon && c.field === now.field && c.mark === now.mark && c.art === now.art) return false
   now = { ...c }
   crestRev++
   return true
+}
+
+/** (L5·8) Mientras se hornea la Reserva visitada, sus carteles llevan su emblema. Devuelve el que había, para reponerlo. */
+export function lendCrest(c: Readonly<Crest>): Readonly<Crest> {
+  const before = now
+  now = c as Crest
+  return before
 }
 
 /** Figuras a cuatro tamaños, dibujadas a mano: `#` cuerpo, `+` luz, `-` sombra. */
@@ -69,8 +76,8 @@ function widthOf(s: ShieldId, v: number): number {
 
 /** Escudo de radio `r` centrado en (`cx`, `cy`). Con `r` ≥ 5 lleva filete y luz; por debajo, campo y figura. */
 export function crest(p: Painter, cx: number, cy: number, r: number, c: Crest = now): void {
-  const field = ramp(CREST_COLORS[c.field] ?? CREST_COLORS[0], 0.85)
-  const mark = ramp(CREST_COLORS[c.mark] ?? CREST_COLORS[1], 1)
+  const field = ramp(crestField(c), 0.85)
+  const mark = ramp(crestMark(c), 1)
   const x0 = Math.round(cx)
   const y0 = Math.round(cy)
   const n = Math.round(r)
@@ -87,12 +94,13 @@ export function crest(p: Painter, cx: number, cy: number, r: number, c: Crest = 
     return edge ? tone(mark, 0.15 - v * 0.5 - ((x - x0) / n) * 0.2) : tone(field, 0.45 - v * 0.4 - ((x - x0) / n) * 0.25)
   })
   p.end({ ink: 0.55, shadow: r >= 5 ? 0.15 : 0 })
-  figure(p, c.icon, x0, y0 + (c.shield === 'heater' || c.shield === 'banner' ? -Math.round(n * 0.12) : 0), (r - rim) * 1.36, mark, field)
+  figure(p, c, x0, y0 + (c.shield === 'heater' || c.shield === 'banner' ? -Math.round(n * 0.12) : 0), (r - rim) * 1.36, mark, field)
 }
 
 /** La figura más detallada que cabe en `size` px; la mayor se amplía a múltiplos enteros si sobra sitio. */
-function figure(p: Painter, id: CrestIcon, cx: number, cy: number, size: number, r: Ramp, field: Ramp): void {
-  const l = FIGURES[id]
+function figure(p: Painter, c: Readonly<Crest>, cx: number, cy: number, size: number, r: Ramp, field: Ramp): void {
+  // (L5·10) El dibujo propio de un paquete solo existe a la talla mayor: en pequeño vale la figura que indique.
+  const l = c.art?.figure ? [...FIGURES[c.icon].slice(0, -1), c.art.figure] : FIGURES[c.icon]
   let best = l[0]
   for (const m of l) if (m.length <= size + 0.6) best = m
   if (!best) return
@@ -136,11 +144,11 @@ function cloth(h: number): HTMLCanvasElement {
   if (!c) {
     const w = Math.round(h * 1.6)
     const p = new Painter(w, h)
-    const field = ramp(CREST_COLORS[now.field] ?? CREST_COLORS[0], 0.8)
-    const mark = ramp(CREST_COLORS[now.mark] ?? CREST_COLORS[1], 1)
+    const field = ramp(crestField(now), 0.8)
+    const mark = ramp(crestMark(now), 1)
     const band = h >= 12 ? 2 : 1
     p.area(0, 0, w, h, (_x, y) => (y < band || y >= h - band ? tone(mark, y < band ? 0.2 : -0.25) : tone(field, 0.35 - (y / h) * 0.35)))
-    figure(p, now.icon, w >> 1, h >> 1, h - band * 2 - 1, mark, field)
+    figure(p, now, w >> 1, h >> 1, h - band * 2 - 1, mark, field)
     cloths.set(h, (c = p.canvas()))
   }
   return c

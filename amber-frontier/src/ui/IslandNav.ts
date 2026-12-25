@@ -99,7 +99,7 @@ export class IslandNav {
   update(hudRight: number): void {
     const w = this.world
     const ex = w.expedition
-    const show = w.mode === 'expedition' && !w.settings.meeting && !w.resting && ex.raid === null && !w.mineShown && !w.skyShown
+    const show = w.mode === 'expedition' && !w.settings.meeting && !w.resting && !w.voyage.on && ex.raid === null && !w.mineShown && !w.skyShown
     this.root.classList.toggle('hidden', !show)
     if (!show) return
     this.dial.set(0, t('level.surface'), w.canSky, w.canMine, t('ui.sky.send'), t('ui.mine.send'))

@@ -58,6 +58,7 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   const radarBar = bar('#c084fc')
   const clueLine = el('div', 'tb-small tb-muted')
   const worldLine = el('div', 'tb-small tb-strong')
+  const phenLine = el('div', 'tb-small tb-good')
   const powerLine = el('div', 'tb-small tb-strong')
   const powerBar = bar('#a3e635')
   const apexLine = el('div', 'tb-small tb-muted')
@@ -73,7 +74,7 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   const lvRow = el('div', 'tb-row')
   lvRow.append(lvDown, lvText, lvUp, lvBest)
   const auto = toggle(t('hud.autoLvlTip'), exp.state.autoAdvance, (v) => world.setAutoAdvance(v))
-  status.append(stageLine, stageBar.root, powerLine, powerBar.root, apexLine, readyLine, readyBar.root, lvRow, auto, info, weatherIcon, radarLine, radarBar.root, clueLine, worldLine)
+  status.append(stageLine, stageBar.root, powerLine, powerBar.root, apexLine, readyLine, readyBar.root, lvRow, auto, info, weatherIcon, radarLine, radarBar.root, clueLine, worldLine, phenLine)
   root.append(status)
   const forecast = forecastBlock(world)
   root.append(forecast.root)
@@ -205,6 +206,10 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
     const we = world.worldEvents.event
     worldLine.hidden = !we.active
     if (we.active) setText(worldLine, t('ui.map.world', { name: t(`world.${we.kind}.name`) }))
+    // (L5·5) Fenómeno en curso, o su efecto mientras dure.
+    const ph = world.phenomena
+    phenLine.hidden = ph.boon === null
+    if (ph.boon) setText(phenLine, t('ui.map.phenomenon', { name: t(`phenomenon.${ph.boon}.name`), m: Math.max(1, Math.ceil(ph.boonLeft / 60)) }))
     const bait = s.bait
     setText(baitInfo, bait ? t('ui.map.baitActive', { name: t(`bait.${bait}.name`) }) : t('ui.map.baitCost', { n: formatNumber(world.baitCost()) }))
     const cost = formatNumber(world.baitCost())

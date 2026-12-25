@@ -24,6 +24,8 @@ const keyOf = (biome: PlayableBiomeId, phase: DayPhase): string => `${biome}|${p
  * mismo sitio a cualquier hora, solo cambia la luz. Es decorativo: nunca entra en el hit-testing.
  */
 export class ScapeScene {
+  /** (L5·5) Lo que cruza el cielo, detrás de las montañas. */
+  behind: ((ctx: CanvasRenderingContext2D, width: number) => void) | null = null
   private readonly cache = new Map<string, BakedScape>()
   private readonly land = new ScapeRenderer()
   private fauna = new Fauna()
@@ -123,6 +125,7 @@ export class ScapeScene {
     const at = mod(distance, ISLAND_LENGTH) * SCAPE.plane.far
     drawPlane(ctx, now.sky, at, width, time, still, opacity, opacity * (1 - k))
     if (next) drawPlane(ctx, next.sky, at, width, time, still, opacity * k)
+    this.behind?.(ctx, width)
     this.plane(ctx, 'far', now, k, isle, distance, width, time, still, opacity)
     this.plane(ctx, 'hills', now, k, isle, distance, width, time, still, opacity)
     if (mode === 'full') this.herds(ctx, 0, SCAPE.plane.hills, isle, distance, width, still ? 0 : time, opacity, k)

@@ -1,11 +1,12 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import path from 'node:path'
-import { DEFAULT_WINDOW_PREFS, IpcChannel, meetingKeyLabel, sanitizeWindowPrefs, type MainSettings, type TrayPref } from '../shared/ipc'
+import { DEFAULT_WINDOW_PREFS, IpcChannel, duckKeyLabel, meetingKeyLabel, sanitizeWindowPrefs, type MainSettings, type TrayPref } from '../shared/ipc'
 import { isLocale, localeFromSystem, setLocale } from '../src/i18n'
 import { ActivityTracker } from './activityTracker'
 import { registerBossKey, unregisterBossKey } from './bossKey'
 import { registerCardExport } from './cardExport'
-import { setMeetingKey } from './meetingKey'
+import { registerCosmeticPacks } from './cosmeticPacks'
+import { setDuckKey, setMeetingKey } from './meetingKey'
 import { registerMusicFiles } from './musicFiles'
 import { notifyPomodoroDone, registerPowerWatch } from './power'
 import { registerPresence } from './presence'
@@ -112,6 +113,8 @@ function registerIpc(): void {
     // (L3·37) El atajo solo pide el cambio: lo aplica y guarda el renderer.
     const keyOk = setMeetingKey(settings.window.meetingKey, () => sendTrayPref({ kind: 'meeting', value: !windowPrefs().meeting }))
     if (keyOk !== null) overlay.webContents.send(IpcChannel.MeetingKeyStatus, keyOk)
+    const duckOk = setDuckKey(settings.window.duckKey, () => sendTrayPref({ kind: 'ducked', value: !windowPrefs().ducked }))
+    if (duckOk !== null) overlay.webContents.send(IpcChannel.DuckKeyStatus, duckOk)
     if (loginChanged) applyOpenAtLogin(settings.openAtLogin)
     setLocale(settings.locale)
     tray?.refreshMenu()
@@ -125,6 +128,7 @@ function registerIpc(): void {
 
   registerCardExport(() => overlay)
   registerMusicFiles(() => overlay)
+  registerCosmeticPacks(() => overlay)
   registerSaveStorage(() => overlay)
   registerSteamIpc(() => overlay)
 }
@@ -212,6 +216,9 @@ function createApp(): void {
     isMeeting: () => windowPrefs().meeting,
     toggleMeeting: () => sendTrayPref({ kind: 'meeting', value: !windowPrefs().meeting }),
     meetingKey: () => meetingKeyLabel(windowPrefs().meetingKey),
+    isDucked: () => windowPrefs().ducked,
+    toggleDucked: () => sendTrayPref({ kind: 'ducked', value: !windowPrefs().ducked }),
+    duckKey: () => duckKeyLabel(windowPrefs().duckKey),
     edge: () => windowPrefs().edge,
     setEdge: (e) => sendTrayPref({ kind: 'edge', value: e }),
     toggleAutoHide: () => sendTrayPref({ kind: 'autoHideFullscreen', value: !windowPrefs().autoHideFullscreen }),

@@ -11,11 +11,11 @@ import { noiseRng } from './instruments'
 export const NATURE_RATE = 24000
 
 /** Camas que se repiten sin costura. */
-export type Bed = 'wind' | 'leaves' | 'rain' | 'rumble' | 'fire' | 'crickets' | 'deep' | 'sea'
-export const BEDS: readonly Bed[] = ['wind', 'leaves', 'rain', 'rumble', 'fire', 'crickets', 'deep', 'sea']
+export type Bed = 'wind' | 'leaves' | 'rain' | 'rumble' | 'fire' | 'crickets' | 'deep' | 'sea' | 'cavern'
+export const BEDS: readonly Bed[] = ['wind', 'leaves', 'rain', 'rumble', 'fire', 'crickets', 'deep', 'sea', 'cavern']
 /** Sonidos sueltos. */
-export type Call = 'whistle' | 'trill' | 'warble' | 'dove' | 'owl' | 'frog' | 'bubbles' | 'drip' | 'wave' | 'gust' | 'geyser' | 'crystal' | 'ice' | 'song'
-export const CALLS: readonly Call[] = ['whistle', 'trill', 'warble', 'dove', 'owl', 'frog', 'bubbles', 'drip', 'wave', 'gust', 'geyser', 'crystal', 'ice', 'song']
+export type Call = 'whistle' | 'trill' | 'warble' | 'dove' | 'owl' | 'frog' | 'bubbles' | 'drip' | 'wave' | 'gust' | 'geyser' | 'crystal' | 'ice' | 'song' | 'echo'
+export const CALLS: readonly Call[] = ['whistle', 'trill', 'warble', 'dove', 'owl', 'frog', 'bubbles', 'drip', 'wave', 'gust', 'geyser', 'crystal', 'ice', 'song', 'echo']
 /** Versiones de cada llamada: nunca suena dos veces igual seguida. */
 export const VARIANTS = 4
 
@@ -80,7 +80,7 @@ export function normalise(x: Float32Array, rms: number, ceiling = 0.9): Float32A
 const buffer = (s: number): Float32Array => new Float32Array(Math.floor(s * NATURE_RATE))
 
 /** Volumen eficaz de cada cama a ganancia 1 (la mezcla cuenta con él para no pasarse). */
-export const BED_RMS: Readonly<Record<Bed, number>> = { wind: 0.042, leaves: 0.045, rain: 0.042, rumble: 0.055, fire: 0.05, crickets: 0.03, deep: 0.05, sea: 0.05 }
+export const BED_RMS: Readonly<Record<Bed, number>> = { wind: 0.042, leaves: 0.045, rain: 0.042, rumble: 0.055, fire: 0.05, crickets: 0.03, deep: 0.05, sea: 0.05, cavern: 0.034 }
 
 export function bakeBed(bed: Bed): Float32Array {
   const rng = noiseRng(9001 + BEDS.indexOf(bed) * 77)
@@ -171,6 +171,20 @@ export function bakeBed(bed: Bed): Float32Array {
         if (rng() < 0.09 * e * e) grain(x, i, 1100 * Math.pow(2.3, rng()), 0.0014 + rng() * 0.002, 0.035 * e * rng() ** 2)
       }
       return normalise(x, BED_RMS.sea)
+    }
+    case 'cavern': {
+      // (L5·9) Gruta: aire quieto y grave, y un hilo de agua que cae al fondo en gotitas sueltas, cada una con su rebote.
+      const x = buffer(19)
+      const g = swell(rng, [1, 2, 3])
+      air(x, rng, (u) => 95 + 45 * g(u), (u) => 0.18 + 0.3 * g(u), 1.2)
+      for (let k = 0; k < 19 * 3.2; k++) {
+        const at = rng() * x.length
+        const f = 720 * Math.pow(2.6, rng())
+        const a = 0.05 + rng() ** 2 * 0.16
+        const far = 0.09 + rng() * 0.05
+        for (let j = 0; j < 4; j++) grain(x, Math.floor(at + j * far * NATURE_RATE) % x.length, f * (1 - j * 0.004), 0.012 + rng() * 0.006, a * 0.5 ** j, 0.3)
+      }
+      return normalise(x, BED_RMS.cavern)
     }
   }
 }
@@ -330,6 +344,19 @@ export function bakeCall(call: Call, variant: number): Float32Array {
       whistle(x, 0.05, 1.6, f, f * 1.5, 0.5, 0, 0.05)
       whistle(x, 1.9, 2.2, f * 1.42, f * 0.8, 0.6, 0, 0.08)
       return normalise(outdoors(outdoors(x, 1), 0.8), 0.07)
+    }
+    case 'echo': {
+      // (L5·9) Una gota gorda en un charco de la gruta: el «ploc» y seis rebotes que se van apagando y oscureciendo.
+      const x = buffer(3.4)
+      const f = r(620, 1080)
+      const wall = r(0.27, 0.36)
+      for (let i = 0; i < 7; i++) {
+        const at = Math.floor((0.02 + i * wall * (1 + i * 0.03)) * NATURE_RATE)
+        const a = 0.6 * 0.52 ** i
+        grain(x, at, f * (1 - i * 0.012), 0.034, a, 0.4)
+        grain(x, at + Math.floor(0.021 * NATURE_RATE), f * 1.62, 0.014, a * 0.35 * 0.6 ** i, 0.2)
+      }
+      return normalise(x, 0.05)
     }
   }
 }

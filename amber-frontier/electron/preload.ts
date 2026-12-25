@@ -4,6 +4,7 @@ import {
   IpcChannel,
   isSteamStatus,
   isTrayPref,
+  parsePackFiles,
   parsePresence,
   sanitizeWindowPrefs,
   type TrayPref,
@@ -86,11 +87,14 @@ const api: AmberFrontierApi = {
     const r: unknown = await ipcRenderer.invoke(IpcChannel.MusicReadFile, String(path))
     return r instanceof Uint8Array ? r : null
   },
+  listPacks: async () => parsePackFiles(await ipcRenderer.invoke(IpcChannel.PacksList)),
+  openPacksFolder: async () => (await ipcRenderer.invoke(IpcChannel.PacksOpen)) === true,
   onMusicToggle: (listener) => subscribe(IpcChannel.MusicToggle, () => undefined, () => listener()),
   onTrayPref: (listener) =>
     subscribe<TrayPref | null>(IpcChannel.TrayPref, (p) => (isTrayPref(p) ? p : null), (p) => {
       if (p) listener(p)
     }),
+  onDuckKeyStatus: (listener) => subscribe(IpcChannel.DuckKeyStatus, (p) => p === true, listener),
   onMeetingKeyStatus: (listener) => subscribe(IpcChannel.MeetingKeyStatus, (p) => p === true, listener),
   isOnBattery: async () => (await ipcRenderer.invoke(IpcChannel.PowerGet)) === true,
   onPowerChange: (listener) => subscribe(IpcChannel.PowerChanged, (p) => p === true, listener),

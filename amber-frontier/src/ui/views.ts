@@ -1,4 +1,5 @@
 import { NOVELTY_SPOTS, type NoveltySpot } from '../game/progression/Novelty'
+import type { PanelId } from '../game/ProgressionGates'
 import { button, el, newDot } from './dom'
 import { arrowNav, markTab } from './keyboard'
 import type { TabContext, TabRender } from './types'
@@ -31,12 +32,17 @@ export function forgetHome(): void {
 const ANCHORS: Readonly<Record<string, readonly [ViewGroup, AnyView]>> = {
   mine: ['map', 'mine'],
   sky: ['map', 'sky'],
+  challenges: ['map', 'challenges'],
   daily: ['desk', 'today'],
   contracts: ['desk', 'today'],
   barter: ['desk', 'trade'],
   grants: ['desk', 'science'],
+  research: ['desk', 'science'],
+  patents: ['desk', 'reserve'],
   dna: ['lab', 'lab'],
   bones: ['lab', 'lab'],
+  reson: ['lab', 'lab'],
+  bank: ['lab', 'lab'],
   rd: ['lab', 'rd'],
 }
 
@@ -46,11 +52,19 @@ export function revealAnchor(anchor: string): void {
   if (at) current.set(at[0], at[1])
 }
 
+/** (L5·1) Subvistas que aparecen al cumplir su hito. */
+const GATED: Readonly<Partial<Record<AnyView, PanelId>>> = { mine: 'mine', sky: 'sky', challenges: 'challenges', rd: 'rd', trade: 'trade' }
+
 /** Pinta la barra de subvistas y la elegida; las demás se montan la primera vez que se abren. */
 export function subviews<G extends ViewGroup>(outer: HTMLElement, ctx: TabContext, group: G, label: (v: ViewOf<G>) => string, panes: Readonly<Record<ViewOf<G>, TabRender>>): () => void {
-  const list = VIEWS[group] as readonly ViewOf<G>[]
+  const list = (VIEWS[group] as readonly ViewOf<G>[]).filter((v) => {
+    const gate = GATED[v]
+    return gate === undefined || ctx.world.panelShown(gate)
+  })
   const now = (): ViewOf<G> => list.find((v) => v === current.get(group)) ?? (list[0] as ViewOf<G>)
   const nav = el('div', 'tb-choice tb-views')
+  // Con una sola no hay nada que elegir.
+  nav.hidden = list.length < 2
   outer.append(nav)
   const built = new Map<ViewOf<G>, { root: HTMLDivElement; update: () => void }>()
   const btns = new Map<ViewOf<G>, HTMLButtonElement>()

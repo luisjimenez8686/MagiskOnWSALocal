@@ -408,7 +408,17 @@
 .park-nav.low { bottom: calc(var(--strip, 140px) / var(--ui-scale, 1) - 50px); }
 .park-nav.hidden, .park-nav > .hidden { display: none; }
 .park-nav > .hud-btn { padding: 1px 3px; }
-.park-nav.safari > :not(.nav-isle):not(:last-child), .park-nav:not(.safari) > .nav-isle { display: none; }
+.park-nav.safari > :not(.nav-isle):not(:last-child):not(.nav-visit), .park-nav:not(.safari) > .nav-isle, .park-nav:not(.visit) > .nav-visit { display: none; }
+/* (L5·8) De visita: de quién es el parque, su postal y la vuelta a casa. */
+.visit-host { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; background: var(--hud-bg); border: 1px solid var(--amber); border-radius: 3px; font: 11px/20px var(--font); color: var(--ink); white-space: nowrap; }
+.visit-card { align-items: center; gap: 8px; padding: 5px; background: var(--slate-3); border: 1px solid var(--edge); border-radius: 3px; }
+.visit-crest { display: grid; justify-items: center; gap: 2px; flex: 0 0 auto; }
+.visit-crest .crest-img { width: 34px; height: 34px; image-rendering: pixelated; }
+.visit-faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 3px; flex: 1; min-width: 0; }
+.visit-face { width: 100%; height: 34px; object-fit: contain; }
+.visit-host img { height: 16px; width: auto; image-rendering: pixelated; }
+.park-nav > .go-home { border-color: var(--amber); }
+html.snug .visit-host > span { display: none; }
 .park-track {
   position: relative; width: 92px; height: 14px; cursor: ew-resize; touch-action: none;
   background: var(--hud-bg) no-repeat 0 100% / 100% 4px; border: 1px solid var(--edge); border-radius: 3px;
@@ -462,7 +472,7 @@ html.snug .isle-nav.trip:not(.mine-nav) > .level-dial, html.snug .isle-nav.away:
 .tip.in-tablet { max-width: 236px; }
 .tip[hidden] { display: none; }
 /* Foco del teclado: siempre a la vista, y nada cuando se usa el ratón. */
-.hud :focus-visible, .tablet :focus-visible, .coach :focus-visible, .return-card :focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+.hud :focus-visible, .tablet :focus-visible, .coach :focus-visible, .return-card :focus-visible, .doctor-card :focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
 .tb-btn.active:focus-visible, .tb-theme:focus-visible { outline-color: var(--ink); }
 :focus:not(:focus-visible) { outline-color: transparent; }
 
@@ -1012,6 +1022,17 @@ button.tb-dest:hover { background: var(--inset-hover); }
 .return-species { gap: 3px; flex-wrap: wrap; }
 .return-lists { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; align-items: end; }
 /* En pantallas estrechas, encima del centro (con la Tableta cerrada no hay nada que tapar). */
+.log-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.log-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 7px; align-items: center; padding: 3px 5px; background: var(--slate-2); border: 1px solid var(--line); border-radius: 3px; }
+.log-row .tb-strong { overflow-wrap: anywhere; }
+.log-face { width: 34px; height: 28px; object-fit: contain; }
+.log-icon { display: grid; place-items: center; }
+.log-icon .pix-icon { width: 22px; height: 22px; }
+.return-visit { gap: 8px; align-items: center; padding: 4px; background: var(--slate-2); border: 1px solid var(--line); border-radius: 3px; }
+/* La foto espontánea, con su marco blanco. */
+.return-shot { flex: none; padding: 3px 3px 2px; background: #f4ead2; border-radius: 1px; transform: rotate(-3deg); text-align: center; line-height: 0; }
+.return-shot .tb-portrait { width: 46px; height: 38px; background: #7fb0a0; border: 0; }
+.return-stars { color: #b45309; font-size: 10px; line-height: 10px; letter-spacing: 1px; }
 html.snug .return-card { left: auto; right: 8px; }
 html.edge-top .return-card { bottom: auto; top: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1)); }
 html.photo .return-card { display: none; }
@@ -1030,7 +1051,10 @@ html.photo .return-card { display: none; }
 .tb-juke-list[hidden] { display: none; }
 .tb-juke-list > .tb-btn { min-width: 0; justify-content: center; font-size: 10px; overflow: hidden; }
 .tb-juke-mix { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
-.tb-juke-mix .tb-slider > span { flex-basis: 74px; }
+.tb-juke-mix .tb-slider > span { flex-basis: 104px; }
+.tb-juke-mix .tb-slider > .pix-icon { flex: 0 0 auto; }
+.study-slot { align-items: center; gap: 6px; }
+.study-slot > .tb-grow { min-width: 0; }
 /* (85) Tu día: tres cifras y tu media debajo. */
 .tb-day { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .tb-day-cell { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 0 5px; padding: 4px 5px; background: var(--slate-2); border: 1px solid var(--line); border-radius: 3px; }
@@ -1041,3 +1065,57 @@ html.photo .return-card { display: none; }
 .tb-day-avg:empty { display: none; }
 .tb-day-cell.up { border-color: var(--ok); }
 .tb-day-cell.up > .tb-day-now { color: var(--ok); }
+
+/* ---------- Lista 5 · Fase 1 ---------- */
+/* (1) La Dra. Mar Arce presenta un módulo: una línea a la derecha de la Tableta, sin taparla. */
+.doctor-card {
+  /* 4 px más arriba que la Tableta: con la interfaz al 150 % la barra asoma sobre la franja. */
+  position: fixed; left: 376px; bottom: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1) + 4px); zoom: var(--ui-scale, 1);
+  width: 356px; box-sizing: border-box; padding: 6px 8px; display: flex; align-items: center; gap: 8px;
+  background: var(--panel-image), var(--slate); border: 2px solid var(--edge); outline: 1px solid var(--info); outline-offset: -4px; border-radius: 4px;
+  font: 11px var(--font); color: var(--ink); pointer-events: auto; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35); animation: doctor-in 0.35s ease-out;
+}
+/* Aparece en su sitio: deslizándose taparía la barra un instante. */
+@keyframes doctor-in { from { transform: scale(0.96); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .doctor-card { animation: none; } }
+.doctor-face { width: 38px; height: 38px; flex: none; image-rendering: pixelated; border: 1px solid var(--line); border-radius: 3px; background: var(--slate-2); }
+.doctor-title { color: var(--info); font-weight: bold; }
+.doctor-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 4px; flex: none; align-self: stretch; }
+.doctor-close { padding: 0 5px; line-height: 14px; }
+html.snug .doctor-card { left: 8px; }
+html.edge-top .doctor-card { bottom: auto; top: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1)); }
+html.photo .doctor-card { display: none; }
+/* (4) Cría dirigida: un progenitor por fila, y el árbol de tres generaciones. */
+.tb-breed { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.tb-breed > .tb-muted { width: 12px; font-weight: bold; }
+.tb-look { position: relative; width: 38px; height: 32px; padding: 1px; display: flex; align-items: center; justify-content: center; cursor: pointer;
+  background: var(--inset); border: 1px solid var(--line); border-radius: 3px; color: var(--ink); }
+.tb-look:hover { background: var(--inset-hover); }
+.tb-look.active { outline: 2px solid var(--amber); outline-offset: -1px; }
+.tb-look:disabled { opacity: 0.4; cursor: default; }
+.tb-look-img { width: 34px; height: 28px; object-fit: contain; image-rendering: pixelated; }
+.tb-look-n { position: absolute; right: 1px; bottom: 0; font: 9px var(--font); background: var(--slate); padding: 0 2px; border-radius: 2px; }
+.tb-look-name { min-width: 0; overflow-wrap: anywhere; }
+.tb-kin-title { text-align: center; min-width: 0; overflow-wrap: anywhere; }
+.tb-kin-tree { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 250px; align-self: center; }
+.tb-kin-row { display: grid; grid-template-columns: 1fr; justify-items: center; width: 100%; }
+.tb-kin-row.two { grid-template-columns: 1fr 1fr; }
+.tb-kin-row.four { grid-template-columns: repeat(4, 1fr); }
+.tb-kin-node { display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--inset); border: 1px solid var(--line); border-radius: 3px; padding: 1px 3px; box-sizing: border-box; }
+.tb-kin-node.special { border-color: var(--amber); }
+.tb-kin-node.empty { border-style: dashed; opacity: 0.55; }
+.tb-kin-node.small { width: 40px; height: 26px; }
+.tb-kin-node.mid { width: 74px; height: 44px; }
+.tb-kin-node.big { width: 96px; height: 58px; }
+.tb-kin-img { max-width: 100%; flex: 1 1 0; min-height: 0; object-fit: contain; image-rendering: pixelated; }
+.tb-kin-gen { font: 9px var(--font); color: var(--muted); white-space: nowrap; }
+.tb-kin-join { width: 100%; height: 8px; display: block; fill: none; stroke: var(--muted); stroke-width: 1px; }
+
+/* (L5·10) Pedestales de la plaza y paquetes cosméticos. */
+.honour-row { align-items: center; gap: 8px; padding: 5px; background: var(--slate-3); border: 1px solid var(--edge); border-radius: 3px; }
+.honour-face { width: 52px; height: 58px; flex: none; image-rendering: pixelated; }
+.honour-row.locked .honour-face { filter: grayscale(1) brightness(0.55); }
+.honour-slots { margin-top: 3px; }
+.honour-slots .tb-btn { min-width: 28px; justify-content: center; }
+.pack-row { padding: 4px 6px; background: var(--slate-3); border: 1px solid var(--edge); border-radius: 3px; margin-top: 3px; overflow-wrap: anywhere; }
+.pack-row.bad { border-color: var(--bad-line); }

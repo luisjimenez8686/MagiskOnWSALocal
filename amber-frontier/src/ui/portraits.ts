@@ -3,9 +3,15 @@ import type { SpecialistId } from '../game/SpecialistSystem'
 import type { SpeciesId } from '../game/speciesCatalog'
 import { shownGear, type Cosmetic } from '../game/progression/Wardrobe'
 import { dinoPortrait } from '../render/sprites/HdDinosaurs'
+import { sheetPortrait, variantSheet } from '../render/sprites/DinoVariants'
+import type { Look } from '../game/park/Lineage'
+import type { Crest } from '../game/progression/Livery'
+import { crestArt } from '../render/Crest'
 import { doctorPortrait } from '../render/people/doctor'
 import { specialistPortrait } from '../render/people/sheets'
 import type { InspectRank } from '../game/park/Inspection'
+import type { PieceId } from '../game/park/Pedestals'
+import { pieceArt } from '../render/park/PedestalArt'
 import type { SkeletonId } from '../game/sanctuary/Lab'
 import { inclusionGem, skeletonPlate } from '../render/LabArt'
 import { compareChart, scaleChart } from '../render/ScaleArt'
@@ -52,6 +58,12 @@ export function dinoPortraitUrl(id: SpeciesId, rare: boolean): string {
   return cached(`d:${id}:${rare ? 1 : 0}`, () => dinoPortrait(id, rare))
 }
 
+/** (L5·4) Retrato de un individuo con su morfo y su adaptación. */
+export function dinoLookUrl(id: SpeciesId, look: Look): string {
+  if (look.morph === 'normal' && look.region === null) return dinoPortraitUrl(id, false)
+  return cached(`l:${id}:${look.morph}:${look.region ?? ''}`, () => sheetPortrait(variantSheet(id, false, look.morph, false, 0, false, false, look.region)))
+}
+
 /** (L3·9/16) Placa de esqueleto y gema de inclusión del Laboratorio Vivo. */
 export function skeletonPlateUrl(id: SkeletonId, mask: number): string {
   return cached(`k:${id}:${mask}`, () => skeletonPlate(id, mask))
@@ -62,6 +74,11 @@ export function inclusionGemUrl(i: number, found: boolean): string {
 }
 
 /** (L4·65) Trofeo de los Inspectores: copa del rango o su hueco en la vitrina. */
+/** (L5·10) Pieza de los pedestales de la plaza. */
+export function pieceUrl(id: PieceId): string {
+  return cached(`q:${id}`, () => pieceArt(id))
+}
+
 export function trophyUrl(rank: InspectRank, won: boolean): string {
   return cached(`t:${rank}:${won ? 1 : 0}`, () => trophyArt(rank, won))
 }
@@ -89,4 +106,9 @@ export function compareChartUrl(a: SpeciesId, ma: number, b: SpeciesId, mb: numb
 /** (L4·55) Árbol del cladograma con el estado de sus ocho ramas. */
 export function cladeTreeUrl(tiers: readonly CladeTier[], selected: number): string {
   return cached(`t:${tiers.join('')}:${selected}`, () => cladeTree(tiers, selected))
+}
+
+/** (L5·8) Emblema suelto de cualquier Reserva. */
+export function crestImg(c: Crest, r: number): HTMLImageElement {
+  return portraitImg(cached(`e:${c.shield}:${c.icon}:${c.field}:${c.mark}:${c.art ? `${c.art.field}${c.art.mark}${c.art.figure?.join('') ?? ''}` : ''}:${r}`, () => crestArt(r, c)), 'crest-img')
 }

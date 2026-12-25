@@ -1,10 +1,12 @@
 import { t } from '../i18n'
-import { CLINIC, INSPECTION, NURSERY, SANCTUARY, SURVEY } from '../game/config'
+import { CLINIC, INSPECTION, MINERALOGY, NURSERY, SANCTUARY, SURVEY } from '../game/config'
 import { formatClock, formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { stallCost, weatherWelfarePenalty, workshopCost, WORKSHOP_IDS, type StallId, type UpgradeCost } from '../game/park/Sanctuary'
 import { INSPECT_CRITERIA, INSPECT_RANKS } from '../game/park/Inspection'
+import { SKELETON_IDS } from '../game/sanctuary/Lab'
 import { SPECIES } from '../game/speciesCatalog'
+import { MINERAL_IDS } from '../game/world/Minerals'
 import { iconImg } from '../render/IconArt'
 import { button, el, section, setDisabled, setText, toggle, tip } from './dom'
 
@@ -34,7 +36,9 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
   const park = world.park
   // --- Santuario profundo.
   const deep = section(t('ui.sanct.title'), 'park')
+  deep.dataset['anchor'] = 'services'
   const museumLine = el('div', 'tb-small')
+  const mineralLine = el('div', 'tb-small')
   const museumStop = toggle(t('ui.sanct.museumStop'), park.state.museumStop, (v) => world.setMuseumStop(v))
   const domeRow = el('div', 'tb-row tb-small')
   const domeLabel = el('span', 'tb-grow')
@@ -57,10 +61,11 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
   const tourBtn = button(t('ui.sanct.tourClaim'), () => world.claimTour(), 'funds')
   tourRow.append(tourLabel, tourBtn)
   const festLine = el('div', 'tb-small tb-good')
-  deep.append(museumLine, museumStop, domeRow, nursRow, clinRow, weatherLine, trainLine, tourRow, festLine)
+  deep.append(museumLine, mineralLine, museumStop, domeRow, nursRow, clinRow, weatherLine, trainLine, tourRow, festLine)
 
   // --- (L4·65) Visita de Inspectores: qué miran, cómo va cada cosa y qué rango darían ahora.
   const visit = section(t('ui.inspect.title'), 'trophy')
+  visit.dataset['anchor'] = 'inspect'
   const visitLine = el('div', 'tb-small')
   visit.append(visitLine)
   const marks = INSPECT_CRITERIA.map((c) => {
@@ -187,13 +192,17 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
     const lab = world.lab
     const n = lab.completeCount
     if (n > 0) {
-      setText(museumLine, t('ui.sanct.museum', { n, f: pct(n * SANCTUARY.museumFundsPerSkeleton), v: n * SANCTUARY.museumVipWeightPerSkeleton }))
+      setText(museumLine, t('ui.sanct.museum', { n, total: SKELETON_IDS.length, f: pct(n * SANCTUARY.museumFundsPerSkeleton), v: n * SANCTUARY.museumVipWeightPerSkeleton }))
       museumLine.classList.add('tb-good')
     } else {
       setText(museumLine, t('ui.sanct.museumLocked'))
       museumLine.classList.remove('tb-good')
     }
     museumStop.hidden = n === 0
+    // (L5·2) Ala de Mineralogía.
+    const gems = park.mineralCount
+    mineralLine.classList.toggle('tb-good', gems > 0)
+    setText(mineralLine, gems > 0 ? t('ui.sanct.minerals', { n: gems, total: MINERAL_IDS.length, p: pct(gems * MINERALOGY.tips) }) : t('ui.sanct.mineralsLocked'))
     const ps = park.state
     const kind = world.weather.kind
     if (ps.dome) {
@@ -260,5 +269,8 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
       it.root.classList.toggle('tb-comment-warn', c.warn)
     }
   }
-  return { roots: [deep, visit, stalls, shop, talk], update }
+  // (L5·1) Los servicios llegan con el Nv. 2 del Parque y los Inspectores, cuando hay algo que inspeccionar.
+  const services = world.panelShown('services')
+  const roots = [...(services ? [deep] : []), ...(world.panelShown('inspection') ? [visit] : []), ...(services ? [stalls, shop] : []), talk]
+  return { roots, update }
 }

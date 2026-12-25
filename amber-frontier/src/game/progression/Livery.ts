@@ -1,6 +1,9 @@
 import type { ArchiveState } from '../endgame/Endgame'
 import { COSMETICS } from '../config'
 import { asRec, posInt } from '../ExpeditionSystem'
+import { packKey } from '../packs/packKey'
+import type { PackCrest } from '../packs/PackSchema'
+import { CREST_ICONS, SHIELD_IDS, type CrestIcon, type ShieldId } from './crestIds'
 import { frameUnlocked, PHOTO_FRAME_IDS } from '../PhotoFrames'
 
 /**
@@ -10,11 +13,7 @@ import { frameUnlocked, PHOTO_FRAME_IDS } from '../PhotoFrames'
 export const PAINT_IDS = ['classic', 'jungle', 'gobi', 'arctic', 'obsidian', 'gold'] as const
 export type PaintId = (typeof PAINT_IDS)[number]
 
-export const SHIELD_IDS = ['round', 'heater', 'hex', 'banner'] as const
-export type ShieldId = (typeof SHIELD_IDS)[number]
-
-export const CREST_ICONS = ['amber', 'leaf', 'tooth', 'ammonite', 'claw', 'track'] as const
-export type CrestIcon = (typeof CREST_ICONS)[number]
+export { CREST_ICONS, SHIELD_IDS, type CrestIcon, type ShieldId } from './crestIds'
 
 /** Tintes del emblema: el campo del escudo y la figura eligen cada uno el suyo. */
 export const CREST_COLORS = ['#efe4cc', '#f2a72c', '#2f9f96', '#5a9a3e', '#c8643c', '#c8383c', '#2f5a9a', '#8a5ac0', '#3a4454', '#e8f2f6'] as const
@@ -25,15 +24,32 @@ export interface Crest {
   /** Índices en `CREST_COLORS`: campo del escudo y figura. Nunca coinciden. */
   field: number
   mark: number
+  /** (L5·10) Emblema de un paquete: colores propios y, si lo trae, su dibujo. No se guarda: se busca por su referencia. */
+  readonly art?: CrestArt
 }
+
+export interface CrestArt {
+  readonly field: string
+  readonly mark: string
+  readonly figure: readonly string[] | null
+}
+
+/** Emblema de un paquete, con la forma que entiende el dibujo. */
+export const packCrest = (p: PackCrest): Crest => ({ shield: p.shield, icon: p.icon, field: 0, mark: 1, art: { field: p.field, mark: p.mark, figure: p.figure } })
+
+/** Colores del emblema: campo y figura. */
+export const crestField = (c: Readonly<Crest>): string => c.art?.field ?? CREST_COLORS[c.field] ?? CREST_COLORS[0]
+export const crestMark = (c: Readonly<Crest>): string => c.art?.mark ?? CREST_COLORS[c.mark] ?? CREST_COLORS[1]
 
 export interface LiveryState {
   paint: PaintId
   crest: Crest
+  /** (L5·10) Emblema de un paquete puesto encima del propio (`paquete/pieza`), o ''. */
+  pack: string
 }
 
 export function newLivery(): LiveryState {
-  return { paint: 'classic', crest: { shield: 'round', icon: 'amber', field: 0, mark: 1 } }
+  return { paint: 'classic', crest: { shield: 'round', icon: 'amber', field: 0, mark: 1 }, pack: '' }
 }
 
 export interface PaintGoal {
@@ -89,5 +105,5 @@ export function parseLivery(raw: unknown): LiveryState {
     mark: posInt(c['mark'], d.crest.mark, 0, CREST_COLORS.length - 1),
   }
   if (crest.field === crest.mark) crest.mark = crest.field === d.crest.mark ? d.crest.field : d.crest.mark
-  return { paint: pick(PAINT_IDS, o['paint'], d.paint), crest }
+  return { paint: pick(PAINT_IDS, o['paint'], d.paint), crest, pack: packKey(o['pack']) }
 }

@@ -1,5 +1,6 @@
 import { RETURN } from '../game/config'
 import { formatNumber, formatSpan } from '../game/format'
+import type { CampAnecdote } from '../game/CampVisitor'
 import type { GameWorld } from '../game/GameWorld'
 import type { ReturnReport } from '../game/progression/Workday'
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
@@ -79,6 +80,23 @@ export class ReturnCard {
     root.append(box)
   }
 
+  /** (L5·6) Quién se asomó al campamento, qué hizo y lo que dejó. */
+  private story(v: CampAnecdote): HTMLDivElement {
+    const row = el('div', 'tb-row return-visit')
+    const nick = this.world.park.nickname(v.species)
+    const name = nick ? `${nick} (${SPECIES[v.species].name})` : SPECIES[v.species].name
+    const text = el('div', 'tb-grow')
+    text.append(
+      el('div', 'tb-small', t(`ui.return.visit.${v.act}`, { name })),
+      el('div', 'tb-small tb-good', v.photo ? t('ui.return.visitPhoto') : t('ui.return.visitDna', { n: v.dna })),
+    )
+    const shot = el('div', 'return-shot')
+    shot.append(portraitImg(dinoPortraitUrl(v.species, false), 'tb-portrait'))
+    if (v.photo) shot.append(el('div', 'return-stars', '\u2605\u2605\u2605'))
+    row.append(shot, text)
+    return row
+  }
+
   private build(r: ReturnReport): HTMLDivElement {
     const d = r.day
     const root = el('div', 'return-card')
@@ -86,7 +104,7 @@ export class ReturnCard {
     root.setAttribute('role', 'status')
     root.addEventListener('click', () => this.close())
     const head = el('div', 'tb-row')
-    head.append(iconImg('briefcase'), el('span', 'return-title tb-grow', t('ui.return.title')), el('span', 'tb-small tb-muted', d.seconds < 60 ? '' : t('ui.return.time', { t: formatSpan(d.seconds) })))
+    head.append(iconImg('briefcase'), el('span', 'return-title tb-grow', t(r.brief ? 'ui.return.brief' : 'ui.return.title')), el('span', 'tb-small tb-muted', r.brief || d.seconds < 60 ? '' : t('ui.return.time', { t: formatSpan(d.seconds) })))
     // Lo recogido: solo lo que no es cero.
     const grid = el('div', 'return-grid')
     const cells: readonly [IconId, number, string][] = [
@@ -98,7 +116,7 @@ export class ReturnCard {
       ['heart', d.hatched, t('ui.return.hatched')],
     ]
     for (const [icon, n, label] of cells) {
-      if (n <= 0) continue
+      if (n <= 0 || r.brief) continue
       const c = el('div', 'return-cell')
       c.append(iconImg(icon), el('span', 'tb-strong', `+${formatNumber(Math.floor(n))}`), el('span', 'tb-small tb-muted', label))
       grid.append(c)
@@ -108,7 +126,9 @@ export class ReturnCard {
     const many = d.species.length > 0 && r.born.length > 0 ? FACES_HALF : FACES
     this.faces(lists, d.species, t('ui.return.species'), many)
     this.faces(lists, r.born, t('ui.return.born', { n: r.born.length }), many)
-    root.append(head, grid)
+    root.append(head)
+    if (grid.firstChild) root.append(grid)
+    if (r.visit) root.append(this.story(r.visit))
     if (lists.firstChild) root.append(lists)
     const rest = el('div', 'tb-row tb-small tb-muted')
     rest.append(iconImg('moon'), el('span', '', t('ui.return.rest', { t: formatSpan(r.away) })))
@@ -120,7 +140,7 @@ export class ReturnCard {
       ['alert', r.low, t('ui.return.low', { n: r.low })],
     ]
     for (const [icon, n, text] of todo) {
-      if (n <= 0) continue
+      if (n <= 0 || r.brief) continue
       const line = el('div', 'tb-row tb-small')
       line.append(iconImg(icon), el('span', '', text))
       root.append(line)

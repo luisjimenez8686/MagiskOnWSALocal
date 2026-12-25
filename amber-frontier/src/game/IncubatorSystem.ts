@@ -1,4 +1,5 @@
-import { INCUBATOR, LAB, MORPHS } from './config'
+import { INCUBATOR, LAB, LINEAGE, MORPHS } from './config'
+import { parsePair, type Pair } from './park/Lineage'
 import { asRec, posInt } from './ExpeditionSystem'
 import { MAX_EXTRA_EGGS } from './sanctuary/Boons'
 import { isSpeciesId, perSpecies, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
@@ -22,6 +23,8 @@ export interface Egg {
   catalyst: boolean
   /** (L4·51) Nacerá con el morfo mítico (Pomodoro con mucha suerte o Catalizador Supremo). */
   crystal: boolean
+  /** (L5·4) Cría dirigida: sus dos progenitores (null = huevo corriente). */
+  pair: Pair | null
 }
 
 export interface IncubatorState {
@@ -34,7 +37,7 @@ export interface IncubatorState {
 }
 
 export type IncubatorOutcome =
-  | { type: 'hatched'; species: SpeciesId; rare: boolean; catalyst: boolean; crystal: boolean }
+  | { type: 'hatched'; species: SpeciesId; rare: boolean; catalyst: boolean; crystal: boolean; pair: Pair | null }
   | { type: 'rareSecured'; species: SpeciesId }
   | { type: 'crystalSecured'; species: SpeciesId }
 
@@ -114,7 +117,26 @@ export class IncubatorSystem {
   prepare(id: SpeciesId, catalyst = false): boolean {
     if (!this.canPrepare(id)) return false
     this.state.dna[id] -= SPECIES[id].dnaForEgg
-    this.state.queue.push({ species: id, progress: 0, rare: false, amber: false, catalyst, crystal: false })
+    this.state.queue.push({ species: id, progress: 0, rare: false, amber: false, catalyst, crystal: false, pair: null })
+    return true
+  }
+
+  /** (L5·4) ADN de un huevo de cría dirigida. */
+  static breedDna(id: SpeciesId): number {
+    return Math.ceil(SPECIES[id].dnaForEgg * LINEAGE.dna)
+  }
+
+  /** ¿Hay ya un huevo de cría dirigida de esa especie en la cola? */
+  bredQueued(id: SpeciesId): boolean {
+    return this.state.queue.some((e) => e.species === id && e.pair !== null)
+  }
+
+  /** (L5·4) Huevo de una pareja elegida: cuesta más ADN y solo hay uno por especie a la vez. */
+  prepareBred(id: SpeciesId, pair: Pair): boolean {
+    const dna = IncubatorSystem.breedDna(id)
+    if (this.queueFull || this.bredQueued(id) || this.state.dna[id] < dna) return false
+    this.state.dna[id] -= dna
+    this.state.queue.push({ species: id, progress: 0, rare: false, amber: false, catalyst: false, crystal: false, pair })
     return true
   }
 
@@ -124,7 +146,7 @@ export class IncubatorSystem {
       this.addDna(id, Math.ceil(SPECIES[id].dnaForEgg / 2))
       return false
     }
-    this.state.queue.push({ species: id, progress: 0, rare: false, amber: true, catalyst: false, crystal: false })
+    this.state.queue.push({ species: id, progress: 0, rare: false, amber: true, catalyst: false, crystal: false, pair: null })
     return true
   }
 
@@ -191,7 +213,7 @@ export class IncubatorSystem {
     const rare = e.rare || this.rng() < INCUBATOR.baseRareChance
     this.state.hatched++
     if (rare) this.state.rareHatched++
-    this.out.push({ type: 'hatched', species: e.species, rare, catalyst: e.catalyst, crystal: e.crystal })
+    this.out.push({ type: 'hatched', species: e.species, rare, catalyst: e.catalyst, crystal: e.crystal, pair: e.pair })
     // El sobrante pasa al siguiente huevo (un Pomodoro largo no se desperdicia).
     const next = this.current
     if (next) next.progress += spare
@@ -211,7 +233,7 @@ export function parseIncubator(v: unknown, scale = 1): IncubatorState {
       const species = e['species']
       if (!isSpeciesId(species)) continue
       const progress = typeof e['progress'] === 'number' && Number.isFinite(e['progress']) ? Math.max(0, e['progress']) * scale : 0
-      base.queue.push({ species, progress: Math.min(progress, eggSeconds(species)), rare: e['rare'] === true, amber: e['amber'] === true, catalyst: e['catalyst'] === true, crystal: e['crystal'] === true })
+      base.queue.push({ species, progress: Math.min(progress, eggSeconds(species)), rare: e['rare'] === true, amber: e['amber'] === true, catalyst: e['catalyst'] === true, crystal: e['crystal'] === true, pair: parsePair(e['pair']) })
     }
   }
   base.hatched = posInt(o['hatched'], 0, 0, 1e9)

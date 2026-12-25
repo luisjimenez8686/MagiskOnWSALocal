@@ -3,6 +3,7 @@ import { GRANT_IDS, GRANT_PRIZE } from '../../game/endgame/Grants'
 import { PALETTE_COUNT, SHOP_PALETTES_END, TOTAL_PALETTES } from '../../game/progression/Wardrobe'
 import { SYNERGIES, synergyLevel, type SynergyId } from '../../game/progression/Synergy'
 import { PALETTES } from '../../render/people/specialists'
+import { packCredit } from '../packsBlock'
 import { ENERGY, SPECIALIST } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import {
@@ -37,6 +38,11 @@ function paletteGrant(p: number): string {
 }
 
 /** Equipo: nivel, energía, habilidad, líder y mejoras de equipo de campo de cada especialista. */
+/** Los saltos a una sección del equipo (calibración, reliquias, mascota) no llevan al Guardarropa. */
+export function openEquipment(): void {
+  wardrobeView = false
+}
+
 export const renderTeamTab: TabRender = (root, { world }) => {
   const team = world.team
   const views = el('div', 'tb-choice')
@@ -69,7 +75,8 @@ export const renderTeamTab: TabRender = (root, { world }) => {
   // (Extra·4) Taller de calibración: mejorar todo de una vez o dejar que lo haga solo.
   const cal = calibrationBlock(world)
   root.append(cal.root)
-  equipEls.push(cal.root)
+  if (world.panelShown('calibration')) equipEls.push(cal.root)
+  else cal.root.hidden = true
   // (L3) Formación, Ímpetu, Insumos de Campo y monitor de desempeño.
   const tac = tacticsBlock(world)
   root.append(tac.root)
@@ -212,6 +219,19 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       swBtns.push(sw)
       swatches.append(sw)
     }
+    // (L5·10) Uniformes de los paquetes, detrás de los del juego.
+    const packBtns = world.packs.packs.flatMap((p) => p.uniforms.map((u) => {
+      const key = `${p.id}/${u.id}`
+      const sw = el('button', 'tb-swatch')
+      sw.dataset['interactive'] = ''
+      sw.style.background = u.main
+      tip(sw, `${u.name} \u00b7 ${packCredit(p)}`)
+      sw.addEventListener('click', () => world.setPackUniform(id, key))
+      return { sw, key }
+    }))
+    const packRow = el('div', 'tb-row tb-wrap')
+    if (packBtns.length > 0) packRow.append(el('span', 'tb-small tb-muted', t('ui.packs.yours')), ...packBtns.map((x) => x.sw))
+    const packNote = el('div', 'tb-small tb-warn', t('ui.packs.missing'))
     const hat = toggle(t('ui.wardrobe.hideHat'), world.wardrobe[id].hideHat, (v) => world.setHideHat(id, v))
     const pieces = el('div', 'tb-small tb-muted')
     // (L2·46) Tier visual: Auto (el del equipo) o cualquiera ya alcanzado; cero estadísticas.
@@ -223,7 +243,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       lookRow.append(lb)
     }
     const palNote = el('div', 'tb-small tb-muted')
-    ward.append(wardTitle, el('div', 'tb-small tb-muted', t('ui.wardrobe.look')), lookRow, swatches, palNote, hat, pieces)
+    ward.append(wardTitle, el('div', 'tb-small tb-muted', t('ui.wardrobe.look')), lookRow, swatches, packRow, packNote, palNote, hat, pieces)
     root.append(card)
 
     let lastLook = ''
@@ -231,7 +251,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       // Retrato al día con el guardarropa y el equipo.
       const c = world.wardrobe[id]
       const unlocked = world.palettesUnlocked()
-      const look = `${m.gear.gear}${m.gear.outfit}${m.gear.gadget}${c.palette}${c.hideHat ? 1 : 0}${c.look}${c.best}${unlocked}|${world.endgame.shop.palettes}|${world.endgame.archive.grants}`
+      const look = `${m.gear.gear}${m.gear.outfit}${m.gear.gadget}${c.palette}${c.hideHat ? 1 : 0}${c.look}${c.best}${unlocked}|${c.pack}|${world.endgame.shop.palettes}|${world.endgame.archive.grants}`
       if (look !== lastLook) {
         lastLook = look
         portrait.src = specialistPortraitUrl(id, m, c)
@@ -242,6 +262,8 @@ export const renderTeamTab: TabRender = (root, { world }) => {
           // (L4·73) Las de las subvenciones dicen con cuál se ganan.
           if (i >= SHOP_PALETTES_END) tip(s, world.paletteAvailable(i) ? paletteName(i) : `${paletteName(i)} · ${paletteGrant(i)}`)
         })
+        for (const x of packBtns) x.sw.classList.toggle('active', x.key === c.pack)
+        packNote.hidden = c.pack === '' || world.packs.uniform(c.pack) >= 0
         lookBtns.forEach((b, i) => {
           b.classList.toggle('active', c.look === i - 1)
           setDisabled(b, i - 1 > c.best)

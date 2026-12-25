@@ -173,9 +173,12 @@ export class MusicSystem {
   }
 
   /** Ganancia objetivo 0..1 (volumen de Música, silencio y atenuación del descanso). */
+  /** (L5·9) «Atenuar al 20 %»: 1 o su nivel. */
+  dim = 1
+
   get targetGain(): number {
     if (this.prefs.musicMuted) return 0
-    return this.prefs.musicVolume * (this.ducked ? MUSIC.duckRatio : 1)
+    return this.prefs.musicVolume * (this.ducked ? MUSIC.duckRatio : 1) * this.dim
   }
 
   applyPrefs(p: MusicPrefs): void {

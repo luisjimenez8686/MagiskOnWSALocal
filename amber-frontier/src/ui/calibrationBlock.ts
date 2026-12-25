@@ -16,6 +16,7 @@ let bought = 0
 /** (Extra·4) Taller de calibración: qué toca mejorar, un botón para comprarlo todo y la compra automática. */
 export function calibrationBlock(world: GameWorld): { root: HTMLElement; update: () => void } {
   const root = section(t('ui.cal.title'), 'wrench')
+  root.dataset['anchor'] = 'cal'
   const next = el('div', 'tb-small tb-strong')
   const all = button(t('ui.cal.all'), () => {
     bought = world.upgradeAllNow()

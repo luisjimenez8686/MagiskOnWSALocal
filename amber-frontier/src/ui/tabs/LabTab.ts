@@ -10,6 +10,7 @@ import { BIOME_ICON } from '../biomeIcons'
 import { dinoPortraitUrl, portraitImg, skeletonPlateUrl } from '../portraits'
 import { renderRdPane } from '../rdBlock'
 import { subviews } from '../views'
+import { breedBlock } from '../breedBlock'
 import { catalystEggButton, commonPending, morphPips, morphsQueue, traitList } from '../morphs'
 import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
@@ -71,8 +72,16 @@ const renderLabPane: TabRender = (root, { world }) => {
   head.append(catalyst, boosts, relay, relayNext)
   root.append(head)
 
+  // (L5·4) Cría dirigida.
+  const breed = section(t('ui.breed.title'), 'clade')
+  breed.dataset['anchor'] = 'breed'
+  const pairs = breedBlock(world)
+  breed.append(pairs.root)
+  if (world.panelShown('breeding')) root.append(breed)
+
   // (L4·58) Resonancia Genética.
   const reson = section(t('ui.reson.title'), 'resonance')
+  reson.dataset['anchor'] = 'reson'
   const minutes = Math.round(LAB.resonanceSeconds / 60)
   reson.append(el('div', 'tb-small tb-muted', t('ui.reson.text', { t: minutes, d: Math.round(LAB.resonanceDna * 100), m: Math.round(LAB.resonanceMorph * 100) })))
   const resonLine = el('div', 'tb-small tb-strong')
@@ -81,7 +90,7 @@ const renderLabPane: TabRender = (root, { world }) => {
   const resonRow = el('div', 'tb-row')
   resonRow.append(resonLine, resonBar.root)
   reson.append(resonRow, resonBtn)
-  root.append(reson)
+  if (world.panelShown('resonance')) root.append(reson)
 
   // (13/15) Laboratorio Vivo.
   const live = section(t('ui.lab.live'), 'lab')
@@ -101,6 +110,7 @@ const renderLabPane: TabRender = (root, { world }) => {
 
   // (L4·53) Banco de Semillas Genéticas.
   const bank = section(t('ui.bank.title'), 'seed')
+  bank.dataset['anchor'] = 'bank'
   bank.append(el('div', 'tb-small tb-muted', t('ui.bank.hint', { n: LAB.bankSlots })))
   const ready100: SpeciesId[] = []
   const applyBtns: HTMLButtonElement[] = []
@@ -121,7 +131,7 @@ const renderLabPane: TabRender = (root, { world }) => {
     row.append(body, apply, button(t('ui.bank.clear'), () => world.clearBank(slot)))
     bank.append(row)
   }
-  root.append(bank)
+  if (world.panelShown('seeds')) root.append(bank)
 
   const dna = section(t('ui.lab.dna'), 'dna')
   dna.dataset['anchor'] = 'dna'
@@ -227,13 +237,14 @@ const renderLabPane: TabRender = (root, { world }) => {
       bonus.classList.toggle('tb-muted', !lab.complete(id))
     })
   }
-  root.append(bones)
+  if (world.panelShown('bones')) root.append(bones)
 
   let lastQueue = ''
   return () => {
+    if (breed.isConnected) pairs.update()
     const e = inc.current
     if (e) {
-      setText(current, `${SPECIES[e.species].name}${e.amber ? ` · ${t('ui.lab.amber')}` : ''}${e.rare ? ` · ${t('ui.lab.rare')}` : ''}${e.catalyst ? ` · ${t('ui.lab.catalyzed')}` : ''}${e.crystal ? ` · ${t('morph.amber_crystal')}` : ''}`)
+      setText(current, `${SPECIES[e.species].name}${e.amber ? ` · ${t('ui.lab.amber')}` : ''}${e.rare ? ` · ${t('ui.lab.rare')}` : ''}${e.catalyst ? ` · ${t('ui.lab.catalyzed')}` : ''}${e.crystal ? ` · ${t('morph.amber_crystal')}` : ''}${e.pair ? ` · ${t('ui.breed.tag')}` : ''}`)
       progress.set(inc.currentRatio)
       const left = Math.max(0, inc.eggTime(e.species) - e.progress)
       const s = left / inc.rate

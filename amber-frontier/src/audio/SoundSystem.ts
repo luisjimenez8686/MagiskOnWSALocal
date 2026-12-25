@@ -35,8 +35,9 @@ export class SoundSystem {
   private lastVoice = -Infinity
   private turn = 0
 
-  setVolume(volume: number): void {
-    this.volume = Math.min(1, Math.max(0, volume))
+  /** `dim` (L5·9): 1, o el nivel de «Atenuar al 20 %». */
+  setVolume(volume: number, dim = 1): void {
+    this.volume = Math.min(1, Math.max(0, volume)) * dim
     this.applyGain()
   }
 
