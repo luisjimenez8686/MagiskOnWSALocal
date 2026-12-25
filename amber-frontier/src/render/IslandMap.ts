@@ -9,9 +9,10 @@ export const ISLE_ICON = 16
 
 /**
  * La isla en pequeño, de punta a punta: el camino, los parajes, el embarcadero, la mina, el helipuerto y las guaridas. `now` = región a la que se
- * va (encendida; −1 = ninguna) y `cleared` = máscara de las ya exploradas (apagadas).
+ * va (encendida; −1 = ninguna) y `cleared` = máscara de las ya exploradas (apagadas). La maravilla es un rombo dorado:
+ * hueco hasta que se ve (`seen`).
  */
-export function paintIslandMap(canvas: HTMLCanvasElement, isle: Island, now: number, cleared: number): void {
+export function paintIslandMap(canvas: HTMLCanvasElement, isle: Island, now: number, cleared: number, seen: boolean): void {
   const g = canvas.getContext('2d')
   if (!g) return
   const W = ISLE_MAP_W
@@ -48,6 +49,21 @@ export function paintIslandMap(canvas: HTMLCanvasElement, isle: Island, now: num
   g.fillRect(p - 3, H - 7, 2, 1)
   g.fillStyle = '#fde047'
   g.fillRect(p - 3, H - 4, 7, 1)
+  // La maravilla.
+  const q = at(isle.wonder.x + isle.wonder.w / 2)
+  for (let j = -4; j <= 4; j++) {
+    const r = 4 - Math.abs(j)
+    g.fillStyle = '#3b2a10'
+    g.fillRect(q - r - 1, H - 8 + j, r * 2 + 3, 1)
+  }
+  for (let j = -3; j <= 3; j++) {
+    const r = 3 - Math.abs(j)
+    g.fillStyle = '#fde047'
+    g.fillRect(q - r, H - 8 + j, r * 2 + 1, 1)
+    if (r < 1) continue
+    g.fillStyle = seen ? '#fff7c2' : '#3b2a10'
+    g.fillRect(q - r + 1, H - 8 + j, seen ? r : r * 2 - 1, 1)
+  }
   for (let n = 0; n < ISLAND.regions; n++) {
     const x = Math.max(0, Math.min(W - ISLE_ICON, at(isle.lairAt(n) + 160) - ISLE_ICON / 2))
     g.globalAlpha = n === now || now < 0 ? 1 : (cleared >> n) & 1 ? 0.35 : 0.75

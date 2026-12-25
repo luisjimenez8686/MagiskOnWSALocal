@@ -113,10 +113,11 @@ export class IslandNav {
       const label = name ? t('ui.isle.sendTo', { name }) : t('ui.isle.send')
       tip(this.send, label)
     } else this.paintGoal()
-    const key = `${ex.biome}|${ex.state.seed}|${ex.state.cleared}|${ex.lair}`
+    const seen = w.atlas.state.wonders[ex.biome]
+    const key = `${ex.biome}|${ex.state.seed}|${ex.state.cleared}|${ex.lair}|${seen}`
     if (key !== this.lastMap) {
       this.lastMap = key
-      paintIslandMap(this.map, ex.island, mod(ex.lair, ISLAND.regions), ex.state.cleared)
+      paintIslandMap(this.map, ex.island, mod(ex.lair, ISLAND.regions), ex.state.cleared, seen)
     }
     if (w.width !== this.lastWidth) {
       this.lastWidth = w.width
@@ -206,6 +207,7 @@ export class IslandNav {
     if (Math.abs(around(x, ex.pos)) < half / 3) return t('ui.isle.team')
     let name = ''
     for (let k = 0; k < ISLAND.regions; k++) if (Math.abs(around(x, ex.island.lairAt(k) + 160)) < half) name = t(DEST_NAME[ex.island.lairKind(k)])
+    if (Math.abs(around(x, ex.island.wonder.x + ex.island.wonder.w / 2)) < half / 2) name = t(w.wonderKey)
     if (!name && Math.abs(around(x, ex.island.mineX)) < half / 2) name = w.placeName(w.spotAt(ex.island.mineX, this.hovered))
     if (!name && Math.abs(around(x, ex.island.padX)) < half / 2) name = w.placeName(w.spotAt(ex.island.padX, this.hovered))
     if (!name && Math.abs(around(x, ex.island.harborX + ISLAND.harbor.w / 2)) < half / 2) name = w.placeName(w.spotAt(ex.island.harborX + 10, this.hovered))

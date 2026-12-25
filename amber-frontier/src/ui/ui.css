@@ -616,6 +616,7 @@ html.photo .park-nav { display: none; }
 .tb-unique-icon { width: 32px; height: 32px; image-rendering: pixelated; flex: none; }
 /* (F4·31) Mapa del archipiélago y entrada de código de sector. */
 .tb-map { width: 100%; max-width: 340px; image-rendering: pixelated; border: 1px solid var(--edge); border-radius: 3px; cursor: pointer; display: block; }
+.tb-postcard { width: 100%; margin: 2px 0; max-width: 420px; image-rendering: pixelated; border: 1px solid var(--edge); border-radius: 3px; display: block; }
 .tb-input { font: 11px var(--font); color: var(--ink); background: var(--inset); border: 1px solid var(--line); border-radius: 3px; padding: 2px 4px; min-width: 0; }
 .tb-input:focus { outline: 1px solid var(--amber); }
 /* (F5·41) Muestras de paleta del guardarropa. */

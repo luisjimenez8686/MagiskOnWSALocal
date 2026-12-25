@@ -1,7 +1,7 @@
-import { GROUND_Y, LANDMARK } from '../../game/config'
+import { GROUND_Y, LANDMARK, WONDER } from '../../game/config'
 import type { PlayableBiomeId } from '../../game/world/biomes'
 import type { DayPhase } from '../../game/world/DayNightSystem'
-import type { LandmarkKind } from '../../game/world/Landmarks'
+import { isWonder, type LandmarkKind, type WonderKind } from '../../game/world/Landmarks'
 import { tint } from '../backgrounds/biomeKit'
 import { RECIPES } from '../backgrounds/biomes'
 import { drawDestinationArt } from '../destinations'
@@ -9,10 +9,12 @@ import { MATS } from '../destinations/kit'
 import { BLEED, Stage, type LiveDestination } from '../destinations/Stage'
 import { LAND } from './land'
 import { SEA } from './sea'
+import { warmGrand } from '../MotionGrand'
 import { SITES, type SiteKind } from './sites'
+import { WONDER_ART } from './wonders'
 
-/** Lo que hay clavado en la isla: un paraje o uno de sus sitios fijos (el embarcadero). */
-export type ScenicKind = LandmarkKind | SiteKind
+/** Lo que hay clavado en la isla: un paraje, su maravilla o uno de sus sitios fijos (el embarcadero). */
+export type ScenicKind = LandmarkKind | WonderKind | SiteKind
 export interface ScenicSpot {
   readonly active: boolean
   readonly kind: ScenicKind
@@ -36,20 +38,29 @@ export function* landmarkSteps(kind: ScenicKind, biome: PlayableBiomeId, phase: 
   const m = MATS[biome]
   const wet = biome === 'coral_lagoon'
   const site = kind === 'harbor' || kind === 'mine' || kind === 'pad' ? SITES[kind] : null
-  const p = new Stage(site ? site.span : LANDMARK.span[kind as LandmarkKind], wet)
-  const parts = site ? site.parts(m, biome) : (LAND[kind as LandmarkKind] ?? SEA[kind as LandmarkKind] ?? (() => []))(m)
+  const great = !site && isWonder(kind as LandmarkKind | WonderKind)
+  const p = great ? new Stage(WONDER.span, wet, WONDER.height) : new Stage(site ? site.span : LANDMARK.span[kind as LandmarkKind], wet)
+  const parts = site ? site.parts(m, biome) : great ? WONDER_ART[kind as WonderKind](m) : (LAND[kind as LandmarkKind] ?? SEA[kind as LandmarkKind] ?? (() => []))(m)
   for (const part of parts) {
     p.at(part.x, () => part.paint(p))
     yield
   }
-  tint(p, RECIPES[biome], phase, LANDMARK.haze)
+  tint(p, RECIPES[biome], phase, great ? WONDER.haze : LANDMARK.haze)
   yield
-  for (const part of parts) p.at(part.x, () => part.light?.(p, phase === 'night'))
+  for (const part of parts) if (part.light) {
+    p.at(part.x, () => part.light?.(p, phase === 'night'))
+    if (great) yield
+  }
+  if (great) {
+    const live = yield* p.finishSteps()
+    for (const m of live.life) if (warmGrand(m)) yield
+    return live
+  }
   return p.finish()
 }
 
 /** Los que se guardan: todos los de la isla a dos horas del día, y los de la isla de la que se viene. */
-const KEEP = 24
+const KEEP = 26
 /** Tiempo (ms) que se dedica por fotograma si lo que falta ya está a la vista, y lo que tarda en aparecer (s). */
 const BUDGET = 7
 const FADE = 0.4

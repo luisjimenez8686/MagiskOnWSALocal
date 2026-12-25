@@ -2559,6 +2559,29 @@ export const LANDMARK = {
   pinSign: 54,
 } as const
 
+/**
+ * La maravilla de cada isla: un lugar único (`world/Landmarks.ts`), siempre en la pradera de una de sus manadas, que elige la
+ * semilla. Verla por primera vez da ADN de la especie que se sigue, fondos × nivel y experiencia × nivel, y queda en el Atlas.
+ */
+export const WONDER = {
+  /** Doce metros de largo y todo el alto de la escena (px; 35 por metro). */
+  span: 420,
+  height: 125,
+  haze: 0.05,
+  /** Aire (px) que se le busca a los lados con todo lo demás de la isla. */
+  room: 40,
+  dna: 60,
+  funds: 260,
+  xp: 12,
+  /** Las doce vistas: ADN, además. */
+  allDna: 200,
+  /** Su lupa va a un lado (fracción del ancho): en el centro está lo que se viene a ver. */
+  pin: 0.13,
+  /** La manada de su pradera pasta a los lados: a partir de aquí (px desde el centro) y algo más junta. */
+  aside: 214,
+  squeeze: 0.7,
+} as const
+
 /** (Extra·5) Encrucijada: el cartel con dos destinos posibles. */
 export const CROSSROADS = {
   /** Se cierra cuando el líder está a esta distancia del poste. */

@@ -2581,11 +2581,11 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
       for (; d < m.ISLAND_LENGTH * 51; d += 7) {
         const q = tr.update(isle, d, 0, 1280, 420)
         if (q) met.push(q.serial)
-        for (const o of tr.spots) if (o.active && Math.abs(m.around(d + o.x, isle.marks[o.serial].x)) > 1e-6) bad ||= `${b}: ${o.kind} se mueve`
+        for (const o of tr.spots) if (o.active && Math.abs(m.around(d + o.x, isle.sight(o.serial).x)) > 1e-6) bad ||= `${b}: ${o.kind} se mueve`
       }
-      if (met.length !== isle.marks.length || new Set(met).size !== met.length) bad ||= `${b}: ${met.length} de ${isle.marks.length}`
+      if (met.length !== isle.marks.length + 1 || new Set(met).size !== met.length) bad ||= `${b}: ${met.length} de ${isle.marks.length + 1}`
     }
-    check('en una vuelta a la isla se pasa una vez por cada paraje, siempre en su sitio', bad === '', bad)
+    check('en una vuelta a la isla se pasa una vez por cada paraje y por la maravilla, siempre en su sitio', bad === '', bad)
   }
   // Descubrirlos, estudiarlos y guardarlos.
   {
@@ -2639,7 +2639,7 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
     for (const k of Object.keys(w.expedition.state.completed)) w.expedition.state.completed[k] = 40
     w.setBiome('coral_lagoon')
     w.update(0.1, NOW + 100)
-    check('otra isla, otro camino', w.expedition.biome === 'coral_lagoon' && w.trail.spots.every((o) => !o.active || LANDMARKS.coral_lagoon.includes(o.kind)))
+    check('otra isla, otro camino', w.expedition.biome === 'coral_lagoon' && w.trail.spots.every((o) => !o.active || o.kind === m.WONDERS.coral_lagoon || LANDMARKS.coral_lagoon.includes(o.kind)))
   }
 }
 
@@ -3092,6 +3092,106 @@ if (section('La mina: terreno por semilla, excavación, visita, herramientas y g
     check('oculto, la mina sigue sin dibujarse', w.mine.tiles > tiles && Number.isFinite(v.view.x))
     w.load(parseSaveText(saveText(w)), w.now)
     check('al abrir una partida no hay nadie dentro', !v.on && !w.mineShown)
+  }
+}
+
+// ---------------------------------------------------------------- las doce maravillas
+if (section('Las doce maravillas: una por isla, a la vista y con su premio')) {
+  const { Island, LandmarkTrail, WONDERS, WONDER, LANDMARKS, LANDMARK, PLAYABLE_BIOMES, ISLAND, ISLAND_LENGTH, DESTINATION, CROSSROADS, FIELD_STATIONS, isWonder, sightKey } = m
+  check('doce islas, doce maravillas distintas', PLAYABLE_BIOMES.length === 12 && new Set(PLAYABLE_BIOMES.map((b) => WONDERS[b])).size === 12)
+  check('una maravilla no es un paraje, y cada una tiene su nombre', PLAYABLE_BIOMES.every((b) => isWonder(WONDERS[b]) && sightKey(WONDERS[b]) === `wonder.${WONDERS[b]}` && LANDMARKS[b].every((k) => !isWonder(k) && sightKey(k) === `landmark.${k}`)))
+  let bad = ''
+  const regions = new Set()
+  const spots = new Set()
+  for (const b of PLAYABLE_BIOMES) for (let s = 0; s < 150; s++) {
+    const i = new Island(b, s * 7919 + 3)
+    const q = i.wonder
+    const fail = (why) => { bad ||= `${b} ${s}: ${why}` }
+    if (q.kind !== WONDERS[b] || q.w !== WONDER.span || JSON.stringify(new Island(b, s * 7919 + 3).wonder) !== JSON.stringify(q)) fail('no es la suya')
+    const solid = [[i.harborX, i.harborX + ISLAND.harbor.w, 'embarcadero'], [i.mineX - ISLAND.mine.w / 2, i.mineX + ISLAND.mine.w / 2, 'mina'], [i.padX - ISLAND.pad.w / 2, i.padX + ISLAND.pad.w / 2, 'helipuerto'], ...i.marks.map((k) => [k.x, k.x + k.w, k.kind])]
+    for (let n = -1; n < 7; n++) {
+      solid.push([i.lairAt(n), i.lairAt(n) + DESTINATION.span[i.lairKind(n)], 'guarida'])
+      const g = i.signAt(n, FIELD_STATIONS.siteGap)
+      solid.push([g - CROSSROADS.offscreen / 2, g + CROSSROADS.offscreen / 2, 'cartel'])
+    }
+    for (const [from, to, what] of solid) for (const o of [-ISLAND_LENGTH, 0, ISLAND_LENGTH]) if (q.x < to + o + WONDER.room && q.x + q.w > from + o - WONDER.room) fail(`sin aire junto a ${what}`)
+    const home = i.herds.filter((h) => Math.abs(h.x - q.x - q.w / 2) <= 1)
+    if (home.length !== 1) fail('fuera de una pradera')
+    for (const h of i.herds) for (let k = 0; k < h.at.length; k++) {
+      const x = i.grazeX(h, k)
+      if (h === home[0] ? Math.abs(x - h.x) < WONDER.span / 2 : x !== h.x + h.at[k]) fail('la manada la tapa o se ha movido otra')
+    }
+    if (i.sight(i.marks.length) !== q || i.sight(0) !== i.marks[0] || i.sight(i.marks.length + 1) !== undefined) fail('numeración')
+    regions.add(Math.floor(q.x / ISLAND.region))
+    spots.add(`${b} ${q.x}`)
+  }
+  check(`1.800 islas: en una pradera, con ${WONDER.room} px libres a cada lado y la manada apartada`, bad === '', bad)
+  check('la semilla decide en qué región está', regions.size === 6 && spots.size > 1000, `${regions.size} regiones, ${spots.size} sitios`)
+  // En una vuelta a la isla se pasa una vez por ella.
+  {
+    let odd = ''
+    for (const b of PLAYABLE_BIOMES) {
+      const isle = new Island(b, 77)
+      const tr = new LandmarkTrail()
+      tr.update(isle, ISLAND_LENGTH * 20, 0, 1280, 420)
+      let n = 0
+      for (let d = ISLAND_LENGTH * 20; d < ISLAND_LENGTH * 21; d += 9) if (isWonder(tr.update(isle, d, 0, 1280, 420)?.kind ?? 'log')) n++
+      if (n !== 1) odd ||= `${b}: ${n}`
+    }
+    check('en una vuelta a la isla se pasa una vez por su maravilla', odd === '', odd)
+  }
+  // Descubrirla, volver a verla y verlas todas.
+  {
+    const w = newWorld(88)
+    w.skipOnboarding()
+    w.resize(1280)
+    w.setMode('expedition')
+    w.update(0.1, NOW)
+    const b = w.expedition.biome
+    const spot = (biome) => ({ active: true, kind: WONDERS[biome], bit: -1, x: 500, w: WONDER.span, serial: w.expedition.island.marks.length, passed: true, studied: false, side: 0 })
+    const dna = () => Object.values(w.incubator.state.dna).reduce((n, v) => n + (v ?? 0), 0)
+    const at = { kind: 'mark', ref: w.expedition.island.marks.length, x: 0 }
+    const before = w.placeName(at)
+    let d0 = dna()
+    const f0 = w.funds
+    w.meetLandmark(spot(b))
+    check('verla por primera vez: Atlas, ADN y fondos', w.atlas.wonders() === 1 && w.atlas.state.wonders[b] && dna() - d0 === WONDER.dna && w.funds - f0 >= WONDER.funds && w.atlas.landmarks(b) === 0, `${dna() - d0} ADN, ${Math.round(w.funds - f0)} fondos`)
+    check('hasta entonces no se dice cuál es', before !== w.placeName(at) && w.placeName(at).length > 3, `${before} → ${w.placeName(at)}`)
+    d0 = dna()
+    w.meetLandmark(spot(b))
+    check('volver a verla paga como un paraje y no cuenta dos veces', w.atlas.wonders() === 1 && dna() - d0 === LANDMARK.dna)
+    // El sitio se puede señalar y el equipo se queda delante.
+    const q = w.expedition.island.wonder
+    const p = w.spotAt(q.x + q.w / 2)
+    check('se puede mandar al equipo a verla', p.kind === 'mark' && p.ref === w.expedition.island.marks.length && Math.abs(p.x - q.x - q.w * LANDMARK.stand) < 1)
+    const went = w.canWonder && w.orderWonder()
+    check('desde el Atlas se les manda a verla', went && !w.canWonder && w.expedition.trip.kind === 'mark' && w.placeName(w.expedition.trip) === w.placeName(at))
+    const raw = JSON.parse(saveText(w))
+    check('queda guardada', parseSaveText(JSON.stringify(raw)).atlas.wonders[b] === true)
+    raw.atlas.wonders = { [b]: 'x', amber_canyon: 1, tar_marsh: true, luna: true }
+    const odd = parseSaveText(JSON.stringify(raw)).atlas.wonders
+    delete raw.atlas.wonders
+    const old = parseSaveText(JSON.stringify(raw)).atlas.wonders
+    check('partida anterior o dañada: sin ver, o solo lo que es seguro', PLAYABLE_BIOMES.every((k) => old[k] === false && odd[k] === (k === 'tar_marsh')))
+    for (const k of PLAYABLE_BIOMES) if (k !== b && k !== 'mirror_salt') w.atlas.behold(k)
+    for (const k of Object.keys(w.expedition.state.completed)) w.expedition.state.completed[k] = 60
+    w.expedition.state.riftOpen = true
+    w.setBiome('mirror_salt')
+    w.update(0.1, NOW + 100)
+    d0 = dna()
+    w.meetLandmark(spot('mirror_salt'))
+    check('las doce: premio aparte, una sola vez', w.expedition.biome === 'mirror_salt' && w.atlas.wonders() === 12 && dna() - d0 === WONDER.dna + WONDER.allDna, `${w.expedition.biome} ${w.atlas.wonders()} ${dna() - d0}`)
+  }
+  // El equipo la descubre caminando, sin que nadie toque nada.
+  {
+    const w = newWorld(4)
+    w.skipOnboarding()
+    w.resize(1280)
+    w.setMode('expedition')
+    let t = NOW
+    let h = 0
+    while (w.atlas.wonders() === 0 && h < 6 * 3600) { w.update(0.1, t); t += 100; h += 0.1 }
+    check('jugando sin tocar nada, el equipo la encuentra', w.atlas.wonders() >= 1, `a los ${Math.round(h / 60)} min`)
   }
 }
 

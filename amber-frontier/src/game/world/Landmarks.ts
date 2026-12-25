@@ -1,4 +1,4 @@
-import { ISLAND, LANDMARK } from '../config'
+import { ISLAND, LANDMARK, WONDER } from '../config'
 import type { PlayableBiomeId } from './biomes'
 import { around, ISLAND_LENGTH, type Island } from './Island'
 
@@ -26,19 +26,42 @@ export const LANDMARKS: Readonly<Record<PlayableBiomeId, readonly LandmarkKind[]
   permian_basin: ['pillars', 'boneyard', 'pools', 'tracks', 'arch', 'camp'],
   mirror_salt: ['pillars', 'pools', 'tracks', 'boneyard', 'arch', 'camp'],
 }
+/** La maravilla de cada isla: solo hay una en todo el archipiélago. */
+export type WonderKind = 'veil' | 'amberRiver' | 'flames' | 'iceVault' | 'jellies' | 'lavafall' | 'crystalHall' | 'oasis' | 'motherTree' | 'lilies' | 'geyser' | 'prism'
+export const WONDERS: Readonly<Record<PlayableBiomeId, WonderKind>> = {
+  fern_valley: 'veil',
+  amber_canyon: 'amberRiver',
+  tar_marsh: 'flames',
+  frost_plateau: 'iceVault',
+  coral_lagoon: 'jellies',
+  ash_peaks: 'lavafall',
+  geothermal_rift: 'crystalHall',
+  ochre_dunes: 'oasis',
+  primordial_canopy: 'motherTree',
+  magnolia_vale: 'lilies',
+  permian_basin: 'geyser',
+  mirror_salt: 'prism',
+}
+export function isWonder(kind: LandmarkKind | WonderKind): kind is WonderKind {
+  return !(kind in LANDMARK.span)
+}
+/** Clave de su nombre. */
+export function sightKey(kind: LandmarkKind | WonderKind): `landmark.${LandmarkKind}` | `wonder.${WonderKind}` {
+  return isWonder(kind) ? `wonder.${kind}` : `landmark.${kind}`
+}
 /** Parajes por isla. */
 export const LANDMARKS_PER_BIOME = 6
 
 export interface LandmarkSpot {
   /** Está cerca de lo que se ve: hay que pintarlo. */
   active: boolean
-  readonly kind: LandmarkKind
-  /** Lugar que ocupa en la lista de la isla (0–5): su casilla del Atlas. */
+  readonly kind: LandmarkKind | WonderKind
+  /** Lugar que ocupa en la lista de la isla (0–5): su casilla del Atlas (−1 = la maravilla). */
   readonly bit: number
   /** Borde izquierdo en pantalla (px, con la vista en el equipo) y ancho. */
   x: number
   readonly w: number
-  /** Su número en la isla. */
+  /** Su número en la isla (`Island.sight`). */
   readonly serial: number
   /** El equipo ya ha pasado por él / ya se ha estudiado. Se olvida cuando queda lejos. */
   passed: boolean
@@ -63,14 +86,14 @@ export class LandmarkTrail {
     const fresh = island !== this.island
     if (fresh) {
       this.island = island
-      this.spots = island.marks.map((m, i) => ({ active: false, kind: m.kind, bit: m.bit, x: 0, w: m.w, serial: i, passed: false, studied: false, side: 0 }))
+      this.spots = [...island.marks, { ...island.wonder, bit: -1 }].map((m, i) => ({ active: false, kind: m.kind, bit: m.bit, x: 0, w: m.w, serial: i, passed: false, studied: false, side: 0 }))
     }
     const leap = fresh || Math.abs(distance - this.last) > LEAP
     this.last = distance
     const mid = distance + off + width / 2
     let met: LandmarkSpot | null = null
     for (const s of this.spots) {
-      const m = island.marks[s.serial]
+      const m = island.sight(s.serial)
       if (!m) continue
       const c = m.x + m.w / 2
       s.x = width / 2 + off + around(mid, c) - m.w / 2
@@ -90,13 +113,13 @@ export class LandmarkTrail {
 
   /** ¿Se puede estudiar? Se ve entero (o casi) y nadie lo ha hecho aún. `off` = lo que se ha apartado la vista. */
   static open(s: LandmarkSpot, width: number, off = 0): boolean {
-    const c = s.x + s.w * 0.5 - off
+    const c = s.x + s.w * (isWonder(s.kind) ? WONDER.pin : 0.5) - off
     return s.active && !s.studied && c < width - 20 && c > 20
   }
 
   /** Centro del distintivo: el del paraje, o a un lado del cartel (`sign`, NaN si no hay) para no taparlo. */
   static pinX(s: LandmarkSpot, sign: number): number {
-    const x = s.x + s.w / 2
+    const x = s.x + s.w * (isWonder(s.kind) ? WONDER.pin : 0.5)
     if (!(Math.abs(x - sign) < LANDMARK.pinSign)) return x
     return x < sign ? sign - LANDMARK.pinSign : sign + LANDMARK.pinSign
   }

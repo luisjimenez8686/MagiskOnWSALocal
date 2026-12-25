@@ -6,11 +6,12 @@ import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { Crossroads } from '../game/world/Crossroads'
 import { harborKey, mineKey, nearest, padKey } from '../game/world/Island'
-import { LANDMARKS, LandmarkTrail } from '../game/world/Landmarks'
+import { isWonder, LANDMARKS, LandmarkTrail, WONDERS } from '../game/world/Landmarks'
+import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../game/world/biomes'
 import { DestinationArt } from './destinations'
 import { drawRaidGauge } from './destinations/raid'
 import { FieldArt } from './FieldArt'
-import { LandmarkArt, type ScenicSpot } from './landmarks'
+import { LandmarkArt, type ScenicKind, type ScenicSpot } from './landmarks'
 import { pinArt } from './PinArt'
 import type { SceneLight } from './SceneLight'
 import { SignArt } from './SignArt'
@@ -24,6 +25,8 @@ const BAKE = 900
 const GRAZE = 27
 const GRAZE_STEP = 34
 const DINO_H = 98
+/** Todo lo que hay que pintar de cada isla: su maravilla y sus parajes. */
+const SIGHTS: ReadonlyMap<PlayableBiomeId, readonly ScenicKind[]> = new Map(PLAYABLE_BIOMES.map((b) => [b, [WONDERS[b], ...LANDMARKS[b]]]))
 /** Cada cuántos fotogramas se adelanta un paso de lo que queda lejos. */
 const REST = 4
 
@@ -65,7 +68,7 @@ export class IslandRenderer {
     this.pad.active = this.pad.x < right + BAKE && this.pad.x + this.pad.w > left - BAKE / 2
     // Un respiro entre fotograma y fotograma: lo que no corre prisa, solo de vez en cuando.
     const idle = ++this.frame % REST === 0
-    this.scenic.step(this.fixed, w.trail.spots, biome, phase, left, right, idle ? LANDMARKS[biome] : null)
+    this.scenic.step(this.fixed, w.trail.spots, biome, phase, left, right, idle ? SIGHTS.get(biome) ?? null : null)
     this.scenic.draw(ctx, this.fixed, biome, phase, left, right, exp.islandA * opacity, w.time, w.lowPower)
     this.scenic.draw(ctx, w.trail.spots, biome, phase, left, right, exp.islandA * opacity, w.time, w.lowPower)
     this.drawHerds(ctx, w, left, right, exp.islandA)
@@ -146,7 +149,7 @@ export class IslandRenderer {
       const herd = herds[h]
       if (!herd) continue
       const x0 = nearest(herd.x, mid) - exp.distance
-      if (x0 < left - 330 || x0 > right + 330) continue
+      if (x0 < left - 520 || x0 > right + 520) continue
       ctx.globalAlpha = alpha
       for (let i = 0; i < herd.at.length; i++) {
         const u = (time + i * 8.3 + h * 3.1) % GRAZE
@@ -155,7 +158,7 @@ export class IslandRenderer {
         const back = Math.min(1, Math.max(0, (u - 22.6) / 4.4))
         const walking = (out > 0 && out < 1) || (back > 0 && back < 1)
         const k = out * out * (3 - 2 * out) - back * back * (3 - 2 * back)
-        const x = x0 + (herd.at[i] ?? 0) + GRAZE_STEP * k
+        const x = x0 + exp.island.grazeX(herd, i) - herd.x + GRAZE_STEP * k
         const startled = exp.leg.rolling && Math.abs(x - w.vehicleX) < 190
         // Vuelve sobre sus pasos mirando al otro lado; lo demás del tiempo, cada uno a lo suyo.
         const east = startled ? x < w.vehicleX : walking ? back <= 0 : (i + (u > 14 ? 1 : 0)) % 2 === 0
@@ -210,6 +213,7 @@ export class IslandRenderer {
     if (w.landmarksShown && this.harbor.active) this.label(ctx, w, harborKey(exp.biome), this.harbor.x, this.harbor.w, exp.islandA, left, right)
     if (w.landmarksShown && this.mine.active) this.label(ctx, w, mineKey(exp.biome), this.mine.x, this.mine.w, exp.islandA, left, right)
     if (w.landmarksShown && this.pad.active) this.label(ctx, w, padKey(exp.biome), this.pad.x, this.pad.w, exp.islandA, left, right)
+    if (w.landmarksShown) for (const s of w.trail.spots) if (s.active && isWonder(s.kind)) this.label(ctx, w, w.wonderKey, s.x, s.w, exp.islandA, left, right)
   }
 
   private place(ctx: CanvasRenderingContext2D, w: GameWorld, kind: DestinationKind, x: number, a: number, left: number, right: number): void {

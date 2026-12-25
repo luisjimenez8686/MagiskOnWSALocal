@@ -31,6 +31,8 @@ export interface AtlasState {
   camps: Record<BiomeId, number>
   /** Parajes descubiertos de cada isla: un bit por cada uno de `LANDMARKS`. */
   landmarks: Record<BiomeId, number>
+  /** Islas cuya maravilla ya se ha visto. */
+  wonders: Record<BiomeId, boolean>
   sightings: Sighting[]
   sightTimer: number
   /** Capítulos desbloqueados (1–6) y notas de campo (0–12). */
@@ -59,13 +61,13 @@ export const CHAPTERS = 6
 export const NOTES = 12
 export const SECTORS = 4
 
-function perBiome(v: number): Record<BiomeId, number> {
+function perBiome<T>(v: T): Record<BiomeId, T> {
   return { fern_valley: v, amber_canyon: v, tar_marsh: v, frost_plateau: v, coral_lagoon: v, ash_peaks: v, geothermal_rift: v, ochre_dunes: v, primordial_canopy: v, magnolia_vale: v, permian_basin: v, mirror_salt: v }
 }
 
 export function newAtlasState(): AtlasState {
   return {
-    explored: perBiome(0), camps: perBiome(0), landmarks: perBiome(0), sightings: [], sightTimer: ATLAS.sightingEvery * 0.5,
+    explored: perBiome(0), camps: perBiome(0), landmarks: perBiome(0), wonders: perBiome(false), sightings: [], sightTimer: ATLAS.sightingEvery * 0.5,
     chapters: 1, notes: 0, decision: 'none', sectorCode: -1, sectorLeft: 0,
   }
 }
@@ -151,6 +153,20 @@ export class AtlasSystem {
     const m = 1 << bit
     if ((this.state.landmarks[b] & m) !== 0) return false
     this.state.landmarks[b] |= m
+    return true
+  }
+
+  /** Maravillas vistas en todo el archipiélago (0–12). */
+  wonders(): number {
+    let n = 0
+    for (const b of BIOME_IDS) if (this.state.wonders[b]) n++
+    return n
+  }
+
+  /** Anota la maravilla de una isla; `true` si es la primera vez que se ve. */
+  behold(b: BiomeId): boolean {
+    if (this.state.wonders[b]) return false
+    this.state.wonders[b] = true
     return true
   }
 
@@ -297,10 +313,12 @@ export function parseAtlas(raw: unknown): AtlasState {
   const ex = asRec(o['explored'])
   const ca = asRec(o['camps'])
   const la = asRec(o['landmarks'])
+  const wo = asRec(o['wonders'])
   for (const b of BIOME_IDS) {
     base.explored[b] = num(ex[b], 0, 0, 1e9)
     base.camps[b] = posInt(ca[b], 0, 0, ATLAS.campMax)
     base.landmarks[b] = posInt(la[b], 0, 0, (1 << LANDMARKS_PER_BIOME) - 1)
+    base.wonders[b] = wo[b] === true
   }
   if (Array.isArray(o['sightings'])) {
     for (const r of o['sightings'].slice(0, ATLAS.maxSightings)) {

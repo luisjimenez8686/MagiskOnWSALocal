@@ -1,10 +1,10 @@
-import { COMBAT, CROSSROADS, DESTINATION, FIELD_STATIONS, ISLAND, JOURNEY, LANDMARK, TERRAIN } from '../config'
+import { COMBAT, CROSSROADS, DESTINATION, FIELD_STATIONS, ISLAND, JOURNEY, LANDMARK, TERRAIN, WONDER } from '../config'
 import type { DestinationKind } from '../ExpeditionSystem'
 import { ALL_SPECIES, livesIn, type BodySize, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
 import { mulberry } from './AtlasSystem'
 import type { PlayableBiomeId } from './biomes'
-import { LANDMARKS, LANDMARKS_PER_BIOME, type LandmarkKind } from './Landmarks'
+import { LANDMARKS, LANDMARKS_PER_BIOME, type LandmarkKind, WONDERS, type WonderKind } from './Landmarks'
 import { TERRAIN_KINDS, type TerrainKind } from './TerrainSystem'
 
 /**
@@ -48,6 +48,12 @@ export interface IslandMark {
   readonly kind: LandmarkKind
   /** Lugar que ocupa en la lista de la isla (0–5): su casilla del Atlas. */
   readonly bit: number
+  readonly x: number
+  readonly w: number
+}
+/** La maravilla: borde izquierdo y ancho. */
+export interface IslandWonder {
+  readonly kind: WonderKind
   readonly x: number
   readonly w: number
 }
@@ -98,6 +104,8 @@ export class Island {
   readonly mineX: number
   /** Centro del helipuerto. */
   readonly padX: number
+  /** Su maravilla, en la pradera de una de las manadas. */
+  readonly wonder: IslandWonder
   /** Semilla para lo que se genera aparte (el subsuelo y el cielo). */
   readonly seed: number
 
@@ -124,14 +132,46 @@ export class Island {
     for (let n = -1; n < ISLAND.regions; n++) blocks.push([this.lairAt(n), this.lairAt(n) + DESTINATION.span[this.lairKind(n)]])
     this.terrain = terrainOf(biome, rng, blocks)
     this.herds = herdsOf(biome, rng)
+    const solid: Block[] = [...blocks]
     // Los parajes, además, dejan libres las praderas y el sitio del cartel.
     for (const h of this.herds) blocks.push([h.x - ISLAND.pasture / 2, h.x + ISLAND.pasture / 2])
     for (let n = 0; n < ISLAND.regions; n++) {
       const sign = this.signAt(n, FIELD_STATIONS.siteGap)
       blocks.push([sign - CROSSROADS.offscreen / 2, sign + CROSSROADS.offscreen / 2])
+      solid.push([sign - CROSSROADS.offscreen / 2, sign + CROSSROADS.offscreen / 2])
     }
     this.marks = marksOf(biome, rng, blocks, this.lairAt(ISLAND.regions - 1))
     this.padX = this.padOf(blocks)
+    solid.push([this.padX - ISLAND.pad.w / 2, this.padX + ISLAND.pad.w / 2], ...this.marks.map((q): Block => [q.x, q.x + q.w]))
+    this.wonder = this.wonderOf(solid)
+  }
+
+  /**
+   * Las praderas son el único sitio ancho que nada más ocupa: la maravilla va al fondo de una de ellas, con la manada
+   * pastando delante. Se elige lo último y con su propio azar, entre las que tienen aire a los dos lados.
+   */
+  private wonderOf(solid: readonly Block[]): IslandWonder {
+    const rng = mulberry(this.seed ^ 0x3a7e1b05)
+    const air = this.herds.map((h) => airOf(h.x, WONDER.span, solid))
+    const need = Math.min(WONDER.room, Math.max(...air))
+    const wide = this.herds.filter((_, i) => (air[i] ?? -Infinity) >= need)
+    const h = wide[Math.floor(rng() * wide.length)] ?? this.herds[0]
+    return { kind: WONDERS[this.biome], x: Math.round((h?.x ?? ISLAND.herd) - WONDER.span / 2), w: WONDER.span }
+  }
+
+  /** Dónde pasta el animal `i` de una manada; si comparte pradera con la maravilla, a un lado para dejarla a la vista. */
+  grazeX(h: IslandHerd, i: number): number {
+    const d = h.at[i] ?? 0
+    if (Math.abs(this.wonder.x + this.wonder.w / 2 - h.x) > 1) return h.x + d
+    const n = h.at.length
+    const half = Math.floor(n / 2)
+    const gap = (((h.at[n - 1] ?? 0) - (h.at[0] ?? 0)) / Math.max(1, n - 1)) * WONDER.squeeze
+    return h.x + (i < half ? -(WONDER.aside + (half - 1 - i) * gap) : WONDER.aside + (i - half) * gap)
+  }
+
+  /** Lo que hay que ver en la isla, por su número: los parajes y, después del último, la maravilla. */
+  sight(serial: number): IslandMark | IslandWonder | undefined {
+    return serial === this.marks.length ? this.wonder : this.marks[serial]
   }
 
   /**

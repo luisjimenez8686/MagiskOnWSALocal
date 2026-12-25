@@ -47,13 +47,14 @@ export function worldBlock(world: GameWorld, selected: () => BiomeId): { root: H
       const pick = selected()
       const biome = isPlayableBiome(pick) ? pick : s.biome
       const own = seed === s.seed
-      const k = `${s.seed}|${s.cleared}|${s.biome}|${seed}|${biome}`
+      const seen = world.atlas.state.wonders[biome]
+      const k = `${s.seed}|${s.cleared}|${s.biome}|${seed}|${biome}|${seen}`
       if (k === key) return
       key = k
       setText(now, t('ui.seed.current', { n: s.seed }))
       setText(what, seed === null ? t('ui.seed.empty') : t('ui.seed.other', { n: seed, biome: BIOMES[biome].name }))
       map.hidden = seed === null
-      if (seed !== null) paintIslandMap(map, islandOf(biome, seed), -1, 0)
+      if (seed !== null) paintIslandMap(map, islandOf(biome, seed), -1, 0, seen)
       setDisabled(go, seed === null || own)
       keep.hidden = own || seed === null
     },

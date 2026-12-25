@@ -21,7 +21,7 @@ import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type ApexMechanic, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
-import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, MAX_DT, MINE, NEXT, POMODORO, PX_PER_METRE, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
+import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, MAX_DT, MINE, NEXT, POMODORO, PX_PER_METRE, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WONDER, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import type { CombatPulse } from './audio/MusicSystem'
 import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers, type TripKind } from './ExpeditionSystem'
@@ -64,7 +64,7 @@ import { appearsIn } from './demo'
 import { vocalFamily } from './speciesCatalog'
 import { FEATHERED, livesIn, ALL_SPECIES, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
-import { BIOME_IDS, BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
+import { BIOME_IDS, BIOMES, PLAYABLE_BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
 import { PHOTO_FRAME_IDS } from './PhotoFrames'
 import { cosmeticMask, type Crest, editCrest, type LiveryState, newLivery, PAINT_IDS, type PaintId, paintUnlocked } from './progression/Livery'
@@ -95,7 +95,7 @@ import { DayNightSystem } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
 import { harborKey, ISLAND_LENGTH, mineKey, mod, nearest, newSeed, padKey, ringOf } from './world/Island'
 import { IslandView } from './world/IslandView'
-import { LANDMARKS_PER_BIOME, LandmarkTrail, type LandmarkSpot } from './world/Landmarks'
+import { isWonder, LANDMARKS_PER_BIOME, LandmarkTrail, sightKey, type LandmarkSpot } from './world/Landmarks'
 import { levelText, mineLevel, skyLevel, skyMetres, skyY, skyZoneOf, zoneOf } from './world/Levels'
 import { canUpgrade, colOf, floorY, newMineState, saveMine, toolCost, upgradeTool, type MineField, type MineState, type MineToolId } from './world/Mine'
 import { BIOME_MINERALS, MINERAL_COLOR, MINERAL_TIER } from './world/Minerals'
@@ -2535,6 +2535,10 @@ export class GameWorld {
   /** El equipo pasa por un paraje: toma muestras y, si no se conocía, queda anotado en el Atlas. */
   private meetLandmark(s: LandmarkSpot | null): void {
     if (!s) return
+    if (isWonder(s.kind)) {
+      this.meetWonder(s)
+      return
+    }
     const b = this.expedition.biome
     const first = this.atlas.discover(b, s.bit)
     const id = this.sampleLandmark(s, first ? LANDMARK.foundDna : LANDMARK.dna, first ? LANDMARK.foundFunds : LANDMARK.funds, LANDMARK.traces)
@@ -2547,6 +2551,28 @@ export class GameWorld {
       this.events.push({ type: 'complete' })
     }
     this.events.push({ type: 'progressChanged' })
+  }
+
+  /** La maravilla de la isla: la primera vez se celebra; las demás es un paraje más, el mejor. */
+  private meetWonder(s: LandmarkSpot): void {
+    const first = this.atlas.behold(this.expedition.biome)
+    const id = this.sampleLandmark(s, first ? WONDER.dna : LANDMARK.dna, first ? WONDER.funds : LANDMARK.funds, LANDMARK.traces)
+    if (!first || !isWonder(s.kind)) return
+    this.teamXp(WONDER.xp * this.expedition.level)
+    if (this.mode === 'expedition' && !this.hidden) this.particles.goldenAura(Math.round(s.x + s.w / 2), GROUND_Y - 40, 40, 18)
+    this.toasts.push(t('toast.wonder', { name: t(`wonder.${s.kind}`) }), t(`wonder.${s.kind}.text`), '#fde047', 9)
+    if (this.atlas.wonders() === PLAYABLE_BIOMES.length) {
+      this.gainSamples(id, WONDER.allDna)
+      this.toasts.push(t('toast.wonderAll'), t('toast.wonderAllText', { n: WONDER.allDna }), '#fbbf24', 9)
+    }
+    this.events.push({ type: 'complete' })
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Clave del nombre de la maravilla de la isla en curso; mientras no se ha visto, no se dice cuál es. */
+  get wonderKey(): TranslationKey {
+    const ex = this.expedition
+    return this.atlas.state.wonders[ex.biome] ? sightKey(ex.island.wonder.kind) : 'ui.atlas.wonderUnknown'
   }
 
   /** Centro en pantalla del distintivo de un paraje. */
@@ -2754,6 +2780,23 @@ export class GameWorld {
   orderMine(gallery = -1): boolean {
     const ex = this.expedition
     if (!this.canMine || !ex.visit('mine', ex.island.mineX - ISLAND.mine.stand, gallery)) return false
+    this.setMode('expedition')
+    this.view.home(this.width)
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** ¿Se les puede mandar ahora a ver la maravilla de la isla? */
+  get canWonder(): boolean {
+    const ex = this.expedition
+    return !this.resting && ex.canOrder && !this.mineVisit.on && !this.skyVisit.on && !(ex.trip.on && ex.trip.kind === 'mark' && ex.trip.ref === ex.island.marks.length)
+  }
+
+  /** Manda al equipo a la maravilla de esta isla. */
+  orderWonder(): boolean {
+    const ex = this.expedition
+    const q = ex.island.wonder
+    if (!this.canWonder || !ex.visit('mark', q.x + q.w * LANDMARK.stand, ex.island.marks.length)) return false
     this.setMode('expedition')
     this.view.home(this.width)
     this.events.push({ type: 'progressChanged' })
@@ -3112,7 +3155,7 @@ export class GameWorld {
     this.addCredits(id, traces, false, x, show, true)
     if (show) {
       this.particles.dnaSparkle(x, GROUND_Y - 34)
-      this.floats.spawn(t('float.landmark', { name: t(`landmark.${s.kind}`), n: dna }), x, GROUND_Y - 66, '#fde68a')
+      this.floats.spawn(t('float.landmark', { name: t(sightKey(s.kind)), n: dna }), x, GROUND_Y - 66, '#fde68a')
     }
     return id
   }
@@ -5813,8 +5856,8 @@ export class GameWorld {
       p.x = at - ring + i.padX - ISLAND.pad.stand
       return p
     }
-    for (let k = 0; k < i.marks.length; k++) {
-      const m = i.marks[k]
+    for (let k = 0; k <= i.marks.length; k++) {
+      const m = i.sight(k)
       if (!m || ring < m.x || ring > m.x + m.w) continue
       p.kind = 'mark'
       p.ref = k
@@ -5831,7 +5874,7 @@ export class GameWorld {
     if (p.kind === 'harbor') return t(harborKey(i.biome))
     if (p.kind === 'mine') return t(mineKey(i.biome))
     if (p.kind === 'sky') return t(padKey(i.biome))
-    if (p.kind === 'mark') return t(`landmark.${i.marks[p.ref]?.kind ?? 'log'}`)
+    if (p.kind === 'mark') return t(p.ref === i.marks.length ? this.wonderKey : sightKey(i.sight(p.ref)?.kind ?? 'log'))
     return ''
   }
 

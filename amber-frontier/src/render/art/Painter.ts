@@ -79,6 +79,8 @@ export interface EndO {
   readonly shadow?: number
   /** Opacidad de la pieza entera. */
   readonly alpha?: number
+  /** Funde con lo que tiene al lado: solo lleva contorno y sombra entre estas dos columnas. */
+  readonly only?: readonly [number, number]
 }
 
 export class Painter {
@@ -205,7 +207,7 @@ export class Painter {
     const yb = Math.min(h - 1, this.y1 + 3)
     for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
       const i = (y * w + this.col(x)) * 4
-      if ((piece[i + 3] ?? 0) > 100) continue
+      if ((piece[i + 3] ?? 0) > 100 || (o.only && (x < o.only[0] + this.ox || x > o.only[1] + this.ox))) continue
       // Contorno: el color de la pieza vecina, oscurecido.
       if (ink > 0) {
         let n = on(x, y + 1)

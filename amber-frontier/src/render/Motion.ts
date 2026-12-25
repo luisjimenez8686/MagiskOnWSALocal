@@ -2,6 +2,7 @@ import { cloud } from './art/nature'
 import { hex, mix, Painter, ramp, rgb } from './art/Painter'
 import { drawCrestFlag } from './Crest'
 import { drawCast, type CastKind } from './MotionCast'
+import { drawGrand, type GrandKind } from './MotionGrand'
 import { hash } from './sprites/dino/Raster'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
@@ -11,7 +12,7 @@ import { createCanvas, ctx2d } from './sprites/pixelArt'
  * como las mece el viento, con el pie fijo; y las piezas animadas (`Motion`): agua que cae, surtidores,
  * destellos, banderas, humo, brasas, luces que respiran y chispas.
  */
-export type MotionKind = CastKind
+export type MotionKind = CastKind | GrandKind
   | 'fall' | 'jet' | 'glint' | 'flag' | 'smoke' | 'ember' | 'glow' | 'bubbles' | 'spark' | 'drip' | 'fish' | 'bird' | 'foam' | 'beam'
   | 'crest' | 'twinkle' | 'plume' | 'dust' | 'boil' | 'flow' | 'sparkle' | 'mist'
 
@@ -511,6 +512,6 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       break
     }
     default:
-      drawCast(ctx, m, x, time, A, glowOf)
+      if (!drawGrand(ctx, m, x, time, A)) drawCast(ctx, m, x, time, A, glowOf)
   }
 }

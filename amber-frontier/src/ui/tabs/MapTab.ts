@@ -2,14 +2,15 @@ import { t, type TranslationKey } from '../../i18n'
 import { ATLAS, COMBAT, REPUTATION } from '../../game/config'
 import { clock } from '../../game/endgame/Endgame'
 import { CHAPTERS, DECISIONS, NOTES, parseSectorCode, SECTORS, sectorCodeText, seededSector } from '../../game/world/AtlasSystem'
-import { LANDMARKS, LANDMARKS_PER_BIOME } from '../../game/world/Landmarks'
+import { LANDMARKS, LANDMARKS_PER_BIOME, WONDERS } from '../../game/world/Landmarks'
 import { isleAt, MAP_H, MAP_W, MapArt } from '../../render/MapArt'
+import { WonderCard } from '../../render/WonderCard'
 import { apexOf } from '../../game/combat/Combat'
 import { SPECIES } from '../../game/speciesCatalog'
 import { BAIT_IDS, isBiomeUnlocked } from '../../game/ExpeditionSystem'
 import { formatNumber } from '../../game/format'
 import { pieceName, specialistName } from '../../game/SpecialistSystem'
-import { BIOME_IDS, BIOMES, isOuterBiome, isPlayableBiome, type BiomeId } from '../../game/world/biomes'
+import { BIOME_IDS, BIOMES, isOuterBiome, isPlayableBiome, PLAYABLE_BIOMES, type BiomeId } from '../../game/world/biomes'
 import type { IconId } from '../../render/IconArt'
 import { bar, button, copyText, el, section, setDisabled, setLabel, setText, toggle, tip } from '../dom'
 import { iconImg } from '../../render/IconArt'
@@ -256,13 +257,21 @@ const renderAtlasPane: TabRender = (root, { world }) => {
   const placeLine = el('div', 'tb-small')
   const placeList = el('div', 'tb-small tb-muted')
   let lastPlaces = ''
+  // Su maravilla: la postal, el nombre y lo que se cuenta de ella. Sin ver, solo la silueta.
+  const wonderBox = el('div', 'tb-col')
+  const wonderName = el('div', 'tb-strong')
+  const postcard = new WonderCard(el('canvas', 'tb-postcard'))
+  const wonderText = el('div', 'tb-small tb-muted')
+  const wonderCount = el('div', 'tb-small')
+  const wonderGo = button(t('ui.atlas.wonderGo'), () => world.orderWonder(), 'vehicle')
+  wonderBox.append(wonderName, postcard.canvas, wonderText, wonderGo, wonderCount)
   const sightLine = el('div', 'tb-small')
   const campLine = el('div', 'tb-row tb-small')
   const campLabel = el('span', 'tb-grow')
   const campBtn = button(t('ui.atlas.build'), () => world.buildCamp(selected), 'funds')
   campLine.append(campLabel, campBtn)
   const campFx = el('div', 'tb-small tb-muted')
-  card.append(head, sectorsLine, sectorBar.root, placeLine, placeList, sightLine, campLine, campFx)
+  card.append(head, sectorsLine, sectorBar.root, placeLine, placeList, sightLine, campLine, campFx, wonderBox)
   root.append(card)
 
   const seedSec = worldBlock(world, () => selected)
@@ -340,6 +349,17 @@ const renderAtlasPane: TabRender = (root, { world }) => {
       lastPlaces = places
       setText(placeLine, t('ui.atlas.landmarks', { n: atlas.landmarks(b), max: LANDMARKS_PER_BIOME }))
       setText(placeList, LANDMARKS[b].map((k, i) => ((mask >> i) & 1 ? t(`landmark.${k}`) : t('ui.atlas.landmarkUnknown'))).join(' · '))
+    }
+    wonderBox.hidden = !open || !isPlayableBiome(b)
+    if (open && isPlayableBiome(b)) {
+      const seen = atlas.state.wonders[b]
+      const kind = WONDERS[b]
+      setText(wonderName, t(seen ? `wonder.${kind}` : 'ui.atlas.wonderUnknown'))
+      setText(wonderText, t(seen ? `wonder.${kind}.text` : 'ui.atlas.wonderHint'))
+      setText(wonderCount, t('ui.atlas.wonders', { n: atlas.wonders(), max: PLAYABLE_BIOMES.length }))
+      postcard.show(b, seen, world.lowPower)
+      wonderGo.hidden = world.expedition.biome !== b
+      setDisabled(wonderGo, !world.canWonder)
     }
     const sg = atlas.sightingIn(b)
     setText(sightLine, sg ? `${t('ui.atlas.sighting', { name: SPECIES[sg.species].name, m: Math.ceil(sg.left / 60) })} · ${t('ui.atlas.sightingFx')}` : t('ui.atlas.noSighting'))
