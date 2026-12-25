@@ -3,7 +3,7 @@ import { LAB, MORPHS } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import type { SpeciesId } from '../game/speciesCatalog'
 import { t } from '../i18n'
-import { button, el, setDisabled } from './dom'
+import { button, el, setDisabled, tip } from './dom'
 
 /** (L4·60) Diario de Mutaciones: piezas que comparten el Laboratorio y el Álbum. */
 
@@ -14,7 +14,7 @@ export function morphPips(world: GameWorld, id: SpeciesId): HTMLDivElement {
   SPECIAL_MORPHS.forEach((m, i) => {
     const on = (mask & (1 << i)) !== 0
     const pip = el('span', on ? `tb-morph on ${m}` : 'tb-morph')
-    pip.title = on ? morphName(m) : t('ui.morphs.missing', { list: morphName(m) })
+    tip(pip, on ? morphName(m) : t('ui.morphs.missing', { list: morphName(m) }))
     row.append(pip)
   })
   return row
@@ -40,7 +40,7 @@ export function morphsQueue(world: GameWorld, ids: readonly SpeciesId[]): Specie
 /** Botón «Huevo catalizado» y su refresco. */
 export function catalystEggButton(world: GameWorld, id: SpeciesId): { root: HTMLButtonElement; update: () => void } {
   const b = button(t('ui.morphs.egg'), () => world.catalystEgg(id), 'egg')
-  b.title = t('ui.morphs.eggHint', { a: LAB.catalystAmber, f: LAB.catalystFossils, n: LAB.catalystMult })
+  tip(b, t('ui.morphs.eggHint', { a: LAB.catalystAmber, f: LAB.catalystFossils, n: LAB.catalystMult }))
   return { root: b, update: () => setDisabled(b, !world.park.enclosure(id) || !world.incubator.canPrepare(id) || !world.canCatalyst) }
 }
 

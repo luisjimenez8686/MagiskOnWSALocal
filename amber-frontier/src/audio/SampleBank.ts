@@ -21,7 +21,7 @@ export function voicesOf(scene: MusicScene, action: boolean): { core: Voice[]; a
   const th = THEMES[scene]
   const drive = driveOf(scene)
   const calm: Voice[] = th.groove ? [th.pad, 'bass', th.lead[0], ...th.groove.lines.map((l) => l.voice)] : ['piano', th.pad]
-  const calmAll: Voice[] = [...calm, 'piano', 'bass', ...th.lead, th.color, 'celesta']
+  const calmAll: Voice[] = [...calm, 'piano', 'bass', ...th.lead, th.color, 'celesta', 'drum', 'tick', 'shaker']
   if (!drive) return { core: calm, all: [...new Set(calmAll)] }
   const by = [...drive.lines].sort((a, b) => (a.from ?? 0) - (b.from ?? 0))
   const core: Voice[] = [th.pad, 'bass', drive.lead[0], ...by.filter((l) => (l.from ?? 0) <= CORE).map((l) => l.voice)]

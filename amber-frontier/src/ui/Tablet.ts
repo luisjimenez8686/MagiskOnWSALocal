@@ -1,7 +1,8 @@
 import type { GameEvent as FxEvent } from '../game/events/FxEvents'
 import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
-import { el } from './dom'
+import { button, el, newDot, setLabel, tip } from './dom'
+import { arrowNav, isTyping, markTab } from './keyboard'
 import { renderAlbumTab } from './tabs/AlbumTab'
 import { renderContractsTab } from './tabs/ContractsTab'
 import { renderLabTab } from './tabs/LabTab'
@@ -10,11 +11,9 @@ import { renderParkTab } from './tabs/ParkTab'
 import { renderSettingsTab } from './tabs/SettingsTab'
 import { renderTeamTab } from './tabs/TeamTab'
 import { KEEP_FOCUS } from './speciesTools'
+import { TAB_IDS, type TabId } from './tabIds'
 import type { TabContext, TabRender } from './types'
-import { revealAnchor } from './views'
-
-export const TAB_IDS = ['map', 'team', 'park', 'lab', 'contracts', 'album', 'settings'] as const
-export type TabId = (typeof TAB_IDS)[number]
+import { forgetHome, goHome, revealAnchor } from './views'
 
 const TABS: Readonly<Record<TabId, { icon: IconId; render: TabRender; live: boolean }>> = {
   map: { icon: 'map', render: renderMapTab, live: true },
@@ -27,11 +26,14 @@ const TABS: Readonly<Record<TabId, { icon: IconId; render: TabRender; live: bool
   settings: { icon: 'settings', render: renderSettingsTab, live: false },
 }
 
+/** Con qué se reconoce una pieza aunque se vuelva a crear. */
+const labelOf = (e: Element): string => `${e.tagName}|${e.getAttribute('aria-label') ?? ''}|${e.textContent ?? ''}`
+
 /** Eventos que cambian la estructura de las pestañas (no solo números). */
 const STRUCTURAL: ReadonlySet<FxEvent['type']> = new Set(['progressChanged', 'rescue', 'hatch', 'achievement', 'photo', 'modeChanged'])
 
 /**
- * «Tableta de Campo»: panel desplegable de 360x270 encima de la franja, con 6 pestañas de iconos
+ * «Tableta de Campo»: panel desplegable de 360x270 encima de la franja, con 7 pestañas de iconos
  * y scroll interno. Todo lo clicable lleva `data-interactive` (el resto de la ventana sigue siendo
  * click-through). Solo lee el mundo y llama a sus métodos públicos.
  */
@@ -41,6 +43,10 @@ export class Tablet {
   private readonly closeBtn: HTMLButtonElement
   private readonly tabBar: HTMLDivElement
   private readonly body: HTMLDivElement
+  /** Parque ⇄ Expedición: siempre a mano, aunque no esté entre los accesos rápidos de la barra. */
+  private readonly modeBtn: HTMLButtonElement
+  private modeShown = ''
+  private readonly tabs = new Map<TabId, { b: HTMLButtonElement; dot: (on: boolean) => void }>()
   private current: TabId = 'map'
   private updater: (() => void) | null = null
   private dirty = false
@@ -61,9 +67,12 @@ export class Tablet {
       this.close()
     })
     this.closeBtn = close
-    head.append(iconImg('tablet'), this.title, close)
+    this.modeBtn = button('', () => ctx.world.toggleMode(), 'park', 'tablet-mode')
+    head.append(iconImg('tablet'), this.title, this.modeBtn, close)
     this.tabBar = el('div', 'tablet-tabs')
+    arrowNav(this.tabBar, (b) => b.click())
     this.body = el('div', 'tablet-body')
+    this.body.setAttribute('role', 'tabpanel')
     this.root.append(head, this.tabBar, this.body)
     parent.append(this.root)
     this.build()
@@ -98,11 +107,33 @@ export class Tablet {
     else this.open()
   }
 
-  select(tab: TabId): void {
-    if (tab === this.current) return
-    this.current = tab
-    this.body.scrollTop = 0
-    this.build()
+  /** `focus` = se ha elegido con el teclado: la pestaña se queda con el foco. */
+  select(tab: TabId, focus = false): void {
+    if (tab !== this.current) {
+      this.current = tab
+      this.body.scrollTop = 0
+      this.ctx.actions.uiSound('tab')
+      this.markTabs()
+      this.buildBody()
+    }
+    if (focus) this.tabs.get(tab)?.b.focus()
+  }
+
+  /**
+   * (L4·88) Un paso atrás con Escape: pliega lo desplegado en la sección donde está el foco o vuelve a la primera
+   * subvista. false = no queda nada que cerrar dentro.
+   */
+  back(): boolean {
+    const a = document.activeElement
+    const open = a && this.body.contains(a) ? a.closest('.tb-section')?.querySelector<HTMLElement>('[aria-expanded="true"]') : null
+    if (open) {
+      open.click()
+      open.focus({ preventScroll: true })
+      return true
+    }
+    if (!goHome()) return false
+    this.ctx.actions.uiSound('tab')
+    return true
   }
 
   /** (Extra·5) Abre una pestaña y la desplaza hasta una sección. */
@@ -110,8 +141,10 @@ export class Tablet {
     if (anchor !== undefined) revealAnchor(anchor)
     this.current = tab
     this.body.scrollTop = 0
-    if (this.openState) this.build()
-    else this.open()
+    if (this.openState) {
+      this.markTabs()
+      this.buildBody()
+    } else this.open()
     const to = anchor === undefined ? null : this.body.querySelector<HTMLElement>(`[data-anchor="${anchor}"]`)
     if (to) this.body.scrollTop = to.getBoundingClientRect().top - this.body.getBoundingClientRect().top - 2
   }
@@ -130,6 +163,7 @@ export class Tablet {
   /** 4 Hz: refresca números; reconstruye si cambió la estructura (conservando el scroll). */
   tick(): void {
     if (!this.openState) return
+    this.updateHead()
     if (this.dirty && TABS[this.current].live && !this.typing()) {
       this.dirty = false
       const scroll = this.body.scrollTop
@@ -137,12 +171,13 @@ export class Tablet {
       const a = document.activeElement
       const keep = a instanceof HTMLInputElement && this.body.contains(a) ? a.dataset[KEEP_FOCUS] : undefined
       const caret = a instanceof HTMLInputElement && keep !== undefined ? a.selectionStart : null
+      const spot = keep === undefined ? this.focusSpot(a) : null
       this.buildBody()
       if (keep !== undefined) {
         const again = this.body.querySelector<HTMLInputElement>(`input[data-${KEEP_FOCUS}="${keep}"]`)
         again?.focus({ preventScroll: true })
         if (again && caret !== null) again.setSelectionRange(caret, caret)
-      }
+      } else if (spot) this.refocus(spot)
       this.body.scrollTop = scroll
       return
     }
@@ -152,30 +187,92 @@ export class Tablet {
   /** Se está escribiendo un apodo o una tarea: reconstruir ahora borraría lo que aún no se confirmó. */
   private typing(): boolean {
     const a = document.activeElement
-    return a instanceof HTMLInputElement && a.type === 'text' && a.dataset[KEEP_FOCUS] === undefined && this.body.contains(a)
+    return a instanceof HTMLInputElement && isTyping(a) && a.dataset[KEEP_FOCUS] === undefined && this.body.contains(a)
+  }
+
+  /** Dónde estaba el foco del teclado, para dejarlo en el mismo sitio tras reconstruir la pestaña. */
+  private focusSpot(a: Element | null): { at: number; label: string } | null {
+    if (!a || !this.body.contains(a)) return null
+    return { at: this.focusables().indexOf(a as HTMLElement), label: labelOf(a) }
+  }
+
+  private refocus(spot: { at: number; label: string }): void {
+    const list = this.focusables()
+    let best: HTMLElement | undefined
+    let gap = Infinity
+    list.forEach((e, i) => {
+      if (labelOf(e) === spot.label && Math.abs(i - spot.at) < gap) {
+        gap = Math.abs(i - spot.at)
+        best = e
+      }
+    })
+    ;(best ?? list[Math.min(spot.at, list.length - 1)])?.focus({ preventScroll: true })
+  }
+
+  private focusables(): HTMLElement[] {
+    return [...this.body.querySelectorAll<HTMLElement>('button, input, select, [tabindex]')]
+  }
+
+  /** Modo al que lleva el botón de la cabecera y puntos de novedad de las pestañas. */
+  private updateHead(): void {
+    const w = this.ctx.world
+    if (w.mode !== this.modeShown) {
+      this.modeShown = w.mode
+      const toPark = w.mode === 'expedition'
+      this.modeBtn.replaceChildren(iconImg(toPark ? 'park' : 'expedition'))
+      setLabel(this.modeBtn, t(toPark ? 'mode.park' : 'mode.expedition'))
+      tip(this.modeBtn, t('ui.hud.mode'))
+    }
+    const n = w.novelty
+    this.news('map', n.map)
+    this.news('lab', n.lab)
+    this.news('contracts', n.contracts)
+  }
+
+  /** (L4·89) Punto de novedad de una pestaña; su ayuda también lo dice. */
+  private news(id: TabId, on: boolean): void {
+    const tab = this.tabs.get(id)
+    if (!tab) return
+    tab.dot(on)
+    const base = t('ui.tab.key', { name: t(`ui.tab.${id}`), n: TAB_IDS.indexOf(id) + 1 })
+    tip(tab.b, on ? `${base} · ${t('ui.tab.new')}` : base)
+  }
+
+  private markTabs(): void {
+    for (const [id, { b }] of this.tabs) markTab(b, id === this.current)
   }
 
   private build(): void {
     this.title.textContent = t('ui.tablet.title')
-    this.closeBtn.title = t('ui.close')
+    tip(this.closeBtn, t('ui.tablet.close'))
+    this.tabBar.setAttribute('aria-label', t('ui.tablet.title'))
+    this.modeShown = ''
+    // Al cambiar de idioma el foco se queda en la misma pestaña.
+    const held = this.tabBar.contains(document.activeElement)
     this.tabBar.replaceChildren()
-    for (const id of TAB_IDS) {
-      const b = el('button', id === this.current ? 'tablet-tab active' : 'tablet-tab')
+    this.tabs.clear()
+    TAB_IDS.forEach((id, i) => {
+      const b = el('button', 'tablet-tab')
       b.type = 'button'
       b.setAttribute('data-interactive', '')
-      b.title = t(`ui.tab.${id}`)
       b.append(iconImg(TABS[id].icon), el('span', '', t(`ui.tab.${id}`)))
+      tip(b, t('ui.tab.key', { name: t(`ui.tab.${id}`), n: i + 1 }))
       b.addEventListener('click', (e) => {
         e.stopPropagation()
         this.select(id)
       })
       this.tabBar.append(b)
-    }
+      this.tabs.set(id, { b, dot: newDot(b) })
+    })
+    this.markTabs()
+    if (held) this.tabs.get(this.current)?.b.focus()
+    this.updateHead()
     if (this.openState) this.buildBody()
   }
 
   private buildBody(): void {
     this.dirty = false
+    forgetHome()
     this.body.replaceChildren()
     this.updater = TABS[this.current].render(this.body, this.ctx)
     this.updater()

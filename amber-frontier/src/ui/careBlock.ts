@@ -6,7 +6,7 @@ import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import { t } from '../i18n'
 import { iconImg } from '../render/IconArt'
 import { iconOf } from '../render/CareArt'
-import { bar, button, el, section, setText } from './dom'
+import { bar, button, el, section, setText, tip } from './dom'
 
 interface Block {
   readonly root: HTMLElement
@@ -41,7 +41,7 @@ export function bondRow(world: GameWorld, id: SpeciesId): Block {
       if (!e) return
       const n = bondLevel(e.trust)
       h.set(n)
-      h.root.title = t('ui.care.level', { n, max: MAX_BOND })
+      tip(h.root, t('ui.care.level', { n, max: MAX_BOND }))
       progress.set(bondRatio(e.trust))
     },
   }

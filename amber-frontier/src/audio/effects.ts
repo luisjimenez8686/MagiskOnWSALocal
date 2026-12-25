@@ -11,13 +11,16 @@ import { grain, NATURE_RATE, normalise, outdoors, whistle } from './nature'
  */
 export type SoundName =
   | 'click' | 'pickup' | 'coin' | 'notify' | 'shutter' | 'sonar' | 'flow' | 'rescue' | 'hatch' | 'levelUp' | 'flare'
-  | 'calm' | 'darts' | 'scan' | 'warn' | 'dome' | 'resolved' | 'chest' | 'pomodoro'
+  | 'calm' | 'darts' | 'scan' | 'warn' | 'dome' | 'resolved' | 'chest'
+  // (L4·83) La Tableta y los logros, y (L4·86) las tres campanas del Pomodoro.
+  | 'tab' | 'skeleton' | 'inclusion' | 'combo' | 'eyeDone' | 'bellField' | 'bellHarp' | 'bellSonar'
   | 'pick' | 'stabilize' | 'alarm' | 'dart' | 'shock'
   | 'dig' | 'crumble' | 'gem' | 'torch' | 'timber' | 'cart' | 'lift' | 'clank' | 'discovery'
   | 'spool' | 'settle' | 'glide' | 'rope' | 'bridge' | 'chip'
 export const SOUND_NAMES: readonly SoundName[] = [
   'click', 'pickup', 'coin', 'notify', 'shutter', 'sonar', 'flow', 'rescue', 'hatch', 'levelUp', 'flare',
-  'calm', 'darts', 'scan', 'warn', 'dome', 'resolved', 'chest', 'pomodoro',
+  'calm', 'darts', 'scan', 'warn', 'dome', 'resolved', 'chest',
+  'tab', 'skeleton', 'inclusion', 'combo', 'eyeDone', 'bellField', 'bellHarp', 'bellSonar',
   'pick', 'stabilize', 'alarm', 'dart', 'shock',
   'dig', 'crumble', 'gem', 'torch', 'timber', 'cart', 'lift', 'clank', 'discovery',
   'spool', 'settle', 'glide', 'rope', 'bridge', 'chip',
@@ -199,12 +202,98 @@ export function bakeEffect(name: SoundName): Float32Array {
       strike(x, 'bass', 38, 0, 0.7)
       return normalise(fade(x, 1), 0.065)
     }
-    case 'pomodoro': {
-      const x = buffer(3.2)
-      run(x, 'marimba', [57, 62, 66, 69], 0.14, 0.8)
-      run(x, 'celesta', [74, 78, 81], 0.02, 0.6, 0.58)
-      strike(x, 'bass', 38, 0.58, 0.8)
-      return normalise(fade(x, 1), 0.07)
+    case 'tab': {
+      // Una ficha de cartón que se pasa: el roce de la hoja y dos toques de madera muy cortos.
+      const x = buffer(0.13)
+      for (let i = 0; i < 34; i++) {
+        const u = i / 34
+        grain(x, Math.floor((0.003 + u * 0.05 + rng() * 0.004) * FX_RATE), 900 + 1500 * u + rng() * 500, 0.0012 + rng() * 0.001, 0.16 * Math.sin(Math.PI * Math.min(1, u + 0.1)))
+      }
+      grain(x, Math.floor(0.052 * FX_RATE), 540, 0.009, 0.75, -0.15)
+      grain(x, Math.floor(0.058 * FX_RATE), 1180, 0.004, 0.32)
+      return normalise(fade(x, 0.04), 0.042)
+    }
+    case 'skeleton': {
+      // Los huesos encajan uno a uno, de abajo arriba, y la sala entera se ilumina.
+      const x = buffer(3.6)
+      for (const [i, midi] of [50, 57, 62, 66, 69].entries()) {
+        strike(x, 'marimba', midi, 0.02 + i * 0.13, 0.85)
+        grain(x, Math.floor((0.02 + i * 0.13) * FX_RATE), 1250 + i * 130, 0.003, 0.05)
+      }
+      pad(x, 'strings', 62, 3.2, 0.26)
+      strike(x, 'bass', 38, 0.72, 0.8)
+      run(x, 'celesta', [74, 78, 81, 86], 0.11, 0.55, 0.76)
+      return normalise(fade(outdoors(x, 0.4), 1.2), 0.06)
+    }
+    case 'inclusion': {
+      // El ámbar cede con un crujido mínimo y suelta la luz que guardaba.
+      const x = buffer(2.8)
+      for (let i = 0; i < 9; i++) grain(x, Math.floor((0.004 + rng() * 0.16) * FX_RATE), 1500 + rng() * 1500, 0.0022, 0.1 + rng() * 0.16, -0.2)
+      strike(x, 'kalimba', 66, 0.2, 0.7)
+      run(x, 'kalimba', [73, 78, 81], 0.12, 0.6, 0.32)
+      run(x, 'celesta', [85, 90], 0.2, 0.3, 0.7)
+      return normalise(fade(outdoors(x, 0.7), 1.1), 0.042)
+    }
+    case 'combo': {
+      // Dos manos a la vez que se cruzan: una sube, la otra baja y se encuentran en la tónica.
+      const x = buffer(2.4)
+      run(x, 'marimba', [57, 62, 66, 69], 0.055, 0.8)
+      run(x, 'harp', [81, 78, 76, 74], 0.055, 0.7)
+      strike(x, 'bass', 38, 0.24, 0.9)
+      for (const midi of [62, 69, 74]) strike(x, 'marimba', midi, 0.26, 0.6)
+      strike(x, 'celesta', 86, 0.34, 0.45)
+      return normalise(fade(x, 0.9), 0.058)
+    }
+    case 'eyeDone': {
+      // Soltar el aire: dos cuerdas que se abren despacio y una nota clara al final.
+      const x = buffer(3.4)
+      pad(x, 'strings', 62, 3.1, 0.5)
+      pad(x, 'strings', 69, 3.1, 0.36)
+      run(x, 'vibes', [74, 78], 0.34, 0.5, 0.5)
+      strike(x, 'celesta', 81, 1.25, 0.34)
+      return normalise(fade(outdoors(x, 0.5), 1.2), 0.042)
+    }
+    case 'bellField': {
+      // Campana de campo: los parciales de una campana de bronce (zumbido, fundamental, tercera menor, quinta, octava).
+      const x = buffer(4.6)
+      for (const [at, force] of [[0.004, 1], [0.95, 0.62]] as const) {
+        for (const [ratio, amp, tau] of [[0.5, 0.5, 0.75], [1, 0.62, 0.55], [1.183, 0.34, 0.42], [1.506, 0.2, 0.34], [2, 0.36, 0.3], [2.514, 0.12, 0.2], [2.662, 0.1, 0.18], [3.011, 0.07, 0.14]] as const) {
+          grain(x, Math.floor(at * FX_RATE), 587.33 * ratio, tau, amp * force)
+        }
+        grain(x, Math.floor(at * FX_RATE), 1900, 0.004, 0.05 * force)
+      }
+      return normalise(fade(outdoors(x, 0.8), 1.6), 0.037)
+    }
+    case 'bellHarp': {
+      // Arpa Lo-Fi: un acorde de novena que baja como quien cierra un cuaderno, con la cinta algo floja.
+      const x = buffer(4.2)
+      const soft = [81, 78, 76, 73, 69, 66, 62] as const
+      soft.forEach((midi, i) => strike(x, 'harp', midi, 0.01 + i * 0.12 + i * i * 0.006, 0.85 - i * 0.03))
+      strike(x, 'vibes', 74, 1.12, 0.42)
+      strike(x, 'bass', 38, 1.12, 0.7)
+      const wobble = new Float32Array(x.length)
+      for (let i = 0; i < x.length; i++) {
+        const p = i - (1 + Math.sin((i / FX_RATE) * Math.PI * 2 * 0.9)) * 9
+        const k = Math.max(0, Math.floor(p))
+        const f = Math.max(0, p) - k
+        wobble[i] = (x[k] ?? 0) * (1 - f) + (x[k + 1] ?? 0) * f
+      }
+      return normalise(fade(wobble, 1.4), 0.068)
+    }
+    case 'bellSonar': {
+      // Sonar suave: un pulso redondo que se aleja en el agua, cada eco más lejos y más oscuro.
+      const x = buffer(4.4)
+      for (const [i, g] of [1, 0.46, 0.2, 0.09].entries()) {
+        const at = Math.floor((0.01 + i * 0.78) * FX_RATE)
+        const n = Math.floor(1.5 * FX_RATE)
+        for (let k = 0; k < n && at + k < x.length; k++) {
+          const s = k / FX_RATE
+          const env = Math.min(1, s / 0.03) * Math.exp(-s / 0.34)
+          const w = Math.PI * 2 * s
+          x[at + k] = (x[at + k] ?? 0) + g * env * (Math.sin(w * 587.33) + 0.3 * Math.sin(w * 440) + (0.16 / (i + 1)) * Math.sin(w * 1174.66))
+        }
+      }
+      return normalise(fade(outdoors(x, 0.9), 1.4), 0.031)
     }
     case 'pick': {
       // Excavación: la punta del pico da en la piedra, el golpe sordo del suelo y cuatro chinas que ruedan.

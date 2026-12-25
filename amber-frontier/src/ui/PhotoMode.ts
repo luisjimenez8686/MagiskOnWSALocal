@@ -7,7 +7,7 @@ import { iconImg } from '../render/IconArt'
 import { composePhoto, cropSize, PHOTO_ZOOMS, type PhotoShot } from '../render/ParkPhoto'
 import type { CleanFrame } from '../render/Renderer'
 import { GRANT_IDS, GRANT_PRIZE, type GrantFrame } from '../game/endgame/Grants'
-import { button, el, setDisabled, setText } from './dom'
+import { button, el, setDisabled, setText, tip } from './dom'
 import { metresText } from './realFacts'
 
 /** Pasos de las flechas de encuadre (px de la franja). */
@@ -81,12 +81,12 @@ export class PhotoMode {
     root.setAttribute('aria-label', t('photo.title'))
     const head = el('div', 'tablet-head')
     const close = button('\u00d7', () => this.close())
-    close.title = t('photo.close')
+    tip(close, t('photo.close'))
     head.append(iconImg('camera'), el('span', 'tablet-title', t('photo.title')), close)
     const view = el('canvas', 'photo-view')
     view.setAttribute('role', 'img')
     view.setAttribute('aria-label', shot.title)
-    view.title = t('photo.drag')
+    tip(view, t('photo.drag'))
 
     const status = el('div', 'photo-status tb-small tb-muted')
     const draw = (): void => {
@@ -121,7 +121,7 @@ export class PhotoMode {
     const aim = el('div', 'photo-row')
     const arrow = (label: string, key: TranslationKey, dx: number, dy: number): HTMLButtonElement => {
       const b = button(label, () => nudge(dx, dy))
-      b.title = t(key)
+      tip(b, t(key))
       b.setAttribute('aria-label', t(key))
       return b
     }
@@ -153,8 +153,8 @@ export class PhotoMode {
     }
     const prev = button('\u2039', () => step(-1))
     const next = button('\u203a', () => step(1))
-    prev.title = t('photo.prevFrame')
-    next.title = t('photo.nextFrame')
+    tip(prev, t('photo.prevFrame'))
+    tip(next, t('photo.nextFrame'))
     prev.style.flex = next.style.flex = '0 0 26px'
     frames.append(prev, frameName, next)
 
@@ -180,8 +180,7 @@ export class PhotoMode {
         draw()
       }, s)
       b.style.flex = '0 0 26px'
-      b.title = t(`photo.sticker.${s}`)
-      b.setAttribute('aria-label', b.title)
+      tip(b, t(`photo.sticker.${s}`))
       const mark = (): void => {
         const on = shot.stickers.includes(s)
         b.classList.toggle('active', on)

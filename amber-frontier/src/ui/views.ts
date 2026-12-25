@@ -1,4 +1,6 @@
-import { button, el } from './dom'
+import { NOVELTY_SPOTS, type NoveltySpot } from '../game/progression/Novelty'
+import { button, el, newDot } from './dom'
+import { arrowNav, markTab } from './keyboard'
 import type { TabContext, TabRender } from './types'
 
 /** Subvistas de las pestañas con más contenido: en pantalla solo hay una, y se recuerda mientras la app está abierta. */
@@ -12,6 +14,18 @@ export type ViewOf<G extends ViewGroup> = (typeof VIEWS)[G][number]
 
 type AnyView = ViewOf<ViewGroup>
 const current = new Map<ViewGroup, AnyView>()
+/** Cómo abrir una subvista de la pestaña que está en pantalla (Escape vuelve a la primera). */
+let home: (() => boolean) | null = null
+
+const spotOf = (group: ViewGroup, v: AnyView): NoveltySpot | null => NOVELTY_SPOTS.find((s) => s === `${group}.${v}`) ?? null
+
+/** Vuelve a la primera subvista. false = ya estaba en ella o la pestaña no tiene. */
+export function goHome(): boolean {
+  return home?.() ?? false
+}
+export function forgetHome(): void {
+  home = null
+}
 
 /** Sección (`data-anchor`) → subvista donde está, para los saltos desde otra pestaña. */
 const ANCHORS: Readonly<Record<string, readonly [ViewGroup, AnyView]>> = {
@@ -40,6 +54,14 @@ export function subviews<G extends ViewGroup>(outer: HTMLElement, ctx: TabContex
   outer.append(nav)
   const built = new Map<ViewOf<G>, { root: HTMLDivElement; update: () => void }>()
   const btns = new Map<ViewOf<G>, HTMLButtonElement>()
+  const dots: { v: ViewOf<G>; spot: NoveltySpot; set: (on: boolean) => void }[] = []
+  // (L4·89) Lo que se está viendo deja de ser nuevo; lo que espera una acción sigue avisando.
+  const news = (): void => {
+    for (const d of dots) {
+      if (d.v === now() && ctx.world.novelty[d.spot]) ctx.world.seeNovelty(d.spot)
+      d.set(ctx.world.novelty[d.spot])
+    }
+  }
   const show = (v: ViewOf<G>): void => {
     current.set(group, v)
     let pane = built.get(v)
@@ -50,18 +72,34 @@ export function subviews<G extends ViewGroup>(outer: HTMLElement, ctx: TabContex
       built.set(v, pane)
     }
     for (const [k, p] of built) p.root.hidden = k !== v
-    for (const [k, b] of btns) b.classList.toggle('active', k === v)
+    for (const [k, b] of btns) markTab(b, k === v)
     pane.update()
+    news()
   }
   for (const v of list) {
     const b = button(label(v), () => {
       if (now() === v) return
       outer.scrollTop = 0
+      ctx.actions.uiSound('tab')
       show(v)
     })
     btns.set(v, b)
+    const spot = spotOf(group, v)
+    if (spot) dots.push({ v, spot, set: newDot(b) })
     nav.append(b)
   }
+  arrowNav(nav, (b) => b.click())
   show(now())
-  return () => built.get(now())?.update()
+  home = () => {
+    const first = list[0] as ViewOf<G>
+    if (now() === first) return false
+    outer.scrollTop = 0
+    show(first)
+    btns.get(first)?.focus({ preventScroll: true })
+    return true
+  }
+  return () => {
+    built.get(now())?.update()
+    news()
+  }
 }

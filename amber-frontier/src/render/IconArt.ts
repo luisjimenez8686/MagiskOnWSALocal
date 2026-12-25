@@ -20,7 +20,7 @@ export type IconId =
   | 'biome_fern' | 'biome_canyon' | 'biome_lagoon' | 'biome_soon' | 'biome_marsh' | 'biome_boreal' | 'biome_caldera'
   | 'sun' | 'rain' | 'fog' | 'ash' | 'storm' | 'aurora' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert' | 'charge'
   | 'adrenaline'
-  | 'shield' | 'eye' | 'briefcase' | 'moon' | 'battery'
+  | 'shield' | 'eye' | 'briefcase' | 'moon' | 'battery' | 'water' | 'stretch' | 'jukebox' | 'bell' | 'frame' | 'peace'
   | 'biome_dunes' | 'biome_canopy' | 'biome_magnolia' | 'biome_permian' | 'biome_salt' | 'sandstorm' | 'spores' | 'mineral' | 'eclipse' | 'traverse'
   | 'biome_rift' | 'medal' | 'calendar' | 'migrate' | 'patent' | 'scroll'
   | `find_${NewFindId}`
@@ -491,6 +491,58 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId |
     ooval(ctx, 8, 8, 6, 6, '#fde68a')
     oval(ctx, 11, 6, 4, 4, '#1a2421')
     px(ctx, 13, 11, '#fef3c7')
+  },
+  water: (ctx) => {
+    // (L4·87) Vaso de agua con su reflejo.
+    orect(ctx, 4, 2, 8, 12, '#e0f2fe')
+    fill(ctx, 5, 6, 6, 7, '#38bdf8')
+    fill(ctx, 5, 6, 6, 1, '#7dd3fc')
+    fill(ctx, 6, 8, 1, 4, '#bae6fd')
+    px(ctx, 9, 10, '#0ea5e9')
+  },
+  stretch: (ctx) => {
+    // (L4·87) Alguien que se estira con los brazos en alto.
+    ostroke(ctx, 8, 8, 5, 1, 2, '#d8a070')
+    ostroke(ctx, 8, 8, 11, 1, 2, '#d8a070')
+    oval(ctx, 8, 5, 2, 2, '#d8a070')
+    orect(ctx, 6, 7, 5, 5, '#b45309')
+    fill(ctx, 6, 12, 2, 3, '#4d7c0f')
+    fill(ctx, 9, 12, 2, 3, '#4d7c0f')
+  },
+  jukebox: (ctx) => {
+    // (L4·81) Gramola: arco de luz, disco y rejilla.
+    ooval(ctx, 8, 7, 6, 6, '#b45309')
+    orect(ctx, 2, 7, 13, 8, '#92400e')
+    oval(ctx, 8, 7, 4, 4, '#1a2421')
+    oval(ctx, 8, 7, 2, 2, '#f59e0b')
+    px(ctx, 8, 7, '#fef3c7')
+    fill(ctx, 4, 12, 9, 1, '#fde68a')
+    fill(ctx, 4, 14, 9, 1, '#fde68a')
+  },
+  frame: (ctx) => {
+    // (L4·84) Vista Foco: cuatro esquinas y el sujeto en medio.
+    for (const [x, y, sx, sy] of [[2, 2, 1, 1], [13, 2, -1, 1], [2, 13, 1, -1], [13, 13, -1, -1]] as const) {
+      ostroke(ctx, x, y, x + sx * 3, y, 2, '#cbd5e1')
+      ostroke(ctx, x, y, x, y + sy * 3, 2, '#cbd5e1')
+    }
+    ooval(ctx, 8, 8, 2, 2, '#f59e0b')
+  },
+  peace: (ctx) => {
+    // (L4·84) Diorama Pacífico: una ramita con sus hojas.
+    ostroke(ctx, 4, 14, 11, 3, 1, '#a16207')
+    ooval(ctx, 5, 8, 2, 1, '#86efac')
+    ooval(ctx, 11, 9, 2, 1, '#4ade80')
+    ooval(ctx, 7, 4, 2, 1, '#86efac')
+    ooval(ctx, 12, 3, 2, 1, '#4ade80')
+  },
+  bell: (ctx) => {
+    // (L4·86) Campana de campo.
+    ooval(ctx, 8, 6, 4, 4, '#f59e0b')
+    orect(ctx, 4, 6, 9, 5, '#f59e0b')
+    orect(ctx, 2, 11, 13, 2, '#d97706')
+    fill(ctx, 6, 5, 1, 5, '#fde68a')
+    oval(ctx, 8, 14, 1, 1, '#fef3c7')
+    px(ctx, 8, 1, '#fde68a')
   },
   battery: (ctx) => {
     orect(ctx, 1, 4, 12, 8, '#e2e8f0')

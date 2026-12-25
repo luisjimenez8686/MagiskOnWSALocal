@@ -10,7 +10,7 @@ import {
   specialistName, specialistRole, xpToNext, pendingSpec, specialistRank, type SpecialistId,
 } from '../../game/SpecialistSystem'
 import { iconImg } from '../../render/IconArt'
-import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
+import { bar, button, el, section, setDisabled, setText, toggle, tip } from '../dom'
 import { portraitImg, specialistPortraitUrl } from '../portraits'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
@@ -122,7 +122,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     who.append(name, role, rank)
     head.append(who)
     const leaderBtn = button('', () => world.setLeader(id), 'leader', 'tb-icon-btn')
-    leaderBtn.title = t('ui.team.makeLeader')
+    tip(leaderBtn, t('ui.team.makeLeader'))
     head.append(leaderBtn)
     card.append(head)
 
@@ -142,7 +142,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     for (const s of STANCES) {
       const pulse = pulseOf(id, s)
       const b = button(t(`stance.${id}.${s}.name`), () => world.setStance(id, s), `pulse_${pulse}`)
-      b.title = t('ui.stance.emits', { pulse: t(`pulse.${pulse}`) })
+      tip(b, t('ui.stance.emits', { pulse: t(`pulse.${pulse}`) }))
       stanceBtns.push({ s, b })
       stanceRow.append(b)
     }
@@ -190,8 +190,8 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       const label = el('span', 'tb-grow')
       const a = button(t(`spec.${id}.branchA`), () => world.chooseSpec(id, i, 1))
       const b = button(t(`spec.${id}.branchB`), () => world.chooseSpec(id, i, 2))
-      a.title = t('ui.spec.aText', { n: Math.round((SPECIALIST.specAtk[i] ?? 0) * 100) })
-      b.title = t('ui.spec.bText', { n: Math.round((SPECIALIST.specPower[i] ?? 0) * 100) })
+      tip(a, t('ui.spec.aText', { n: Math.round((SPECIALIST.specAtk[i] ?? 0) * 100) }))
+      tip(b, t('ui.spec.bText', { n: Math.round((SPECIALIST.specPower[i] ?? 0) * 100) }))
       row.append(label, a, b)
       more.append(row)
       tierRows.push({ label, a, b })
@@ -207,7 +207,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       const sw = el('button', 'tb-swatch')
       sw.dataset['interactive'] = ''
       sw.style.background = PALETTES[p]?.[0] ?? SPECIALIST_COLOR[id]
-      sw.title = paletteName(p)
+      tip(sw, paletteName(p))
       sw.addEventListener('click', () => world.setPalette(id, p))
       swBtns.push(sw)
       swatches.append(sw)
@@ -240,7 +240,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
           s.classList.toggle('locked', !world.paletteAvailable(i))
           setDisabled(s, !world.paletteAvailable(i))
           // (L4·73) Las de las subvenciones dicen con cuál se ganan.
-          if (i >= SHOP_PALETTES_END) s.title = world.paletteAvailable(i) ? paletteName(i) : `${paletteName(i)} · ${paletteGrant(i)}`
+          if (i >= SHOP_PALETTES_END) tip(s, world.paletteAvailable(i) ? paletteName(i) : `${paletteName(i)} · ${paletteGrant(i)}`)
         })
         lookBtns.forEach((b, i) => {
           b.classList.toggle('active', c.look === i - 1)
@@ -270,7 +270,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       const need = SPECIALIST.masteryLevels[rk]
       const now = rk > 0 ? t('ui.rank.now', { name: t(`rank.${rk}` as TranslationKey), p: Math.round(rk * SPECIALIST.masteryPerRank * 100) }) : ''
       setText(rank, now || (need === undefined ? '' : t('ui.rank.next', { name: t(`rank.${rk + 1}` as TranslationKey), n: need })))
-      rank.title = need === undefined ? '' : t('ui.rank.next', { name: t(`rank.${rk + 1}` as TranslationKey), n: need })
+      tip(rank, need === undefined ? '' : t('ui.rank.next', { name: t(`rank.${rk + 1}` as TranslationKey), n: need }))
       xp.set(m.level >= SPECIALIST.maxLevel ? 1 : m.xp / xpToNext(m.level))
       energy.set(m.energy / ENERGY.max)
       setDisabled(abilityBtn, !team.isReady(id))

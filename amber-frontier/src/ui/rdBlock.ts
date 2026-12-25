@@ -3,7 +3,7 @@ import { formatNumber } from '../game/format'
 import { branchOf, nextTech, TECH_BRANCHES, TECH_IDS, TECH_TREE, techCost, type TechId } from '../game/sanctuary/TechTree'
 import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
-import { bar, button, el, section, setDisabled, setText } from './dom'
+import { bar, button, el, section, setDisabled, setText, tip } from './dom'
 import type { TabRender } from './types'
 
 /** Cifra que enseña el efecto de cada tecnología. */
@@ -64,7 +64,7 @@ export const renderRdPane: TabRender = (root, { world }) => {
         last = ''
         update()
       }, `tech_${id}`, 'tb-node')
-      tile.title = t(`tech.${id}.name`)
+      tip(tile, t(`tech.${id}.name`))
       tile.setAttribute('aria-label', t(`tech.${id}.name`))
       tiles.set(id, tile)
       row.append(tile)

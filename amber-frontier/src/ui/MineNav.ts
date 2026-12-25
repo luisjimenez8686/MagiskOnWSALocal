@@ -4,7 +4,7 @@ import type { GameWorld } from '../game/GameWorld'
 import { levelText } from '../game/world/Levels'
 import { t } from '../i18n'
 import { MINE_BAR_H, MINE_BAR_W, paintMineBar } from '../render/mine/MineMap'
-import { button, el, setDisabled, setText } from './dom'
+import { button, el, setDisabled, setText, tip } from './dom'
 import { holdArrow } from './holdArrow'
 import { LevelDial } from './LevelDial'
 
@@ -74,10 +74,10 @@ export class MineNav {
   }
 
   relabel(): void {
-    this.prev.title = t('ui.isle.prev')
-    this.next.title = t('ui.isle.next')
-    this.track.title = t('ui.mine.track')
-    this.home.title = t('ui.isle.home')
+    tip(this.prev, t('ui.isle.prev'))
+    tip(this.next, t('ui.isle.next'))
+    tip(this.track, t('ui.mine.track'))
+    tip(this.home, t('ui.isle.home'))
   }
 
   /** Cada fotograma: el tramo que se mira y el tajo. */
@@ -103,18 +103,18 @@ export class MineNav {
     setDisabled(this.exit, busy)
     this.exit.classList.toggle('active', v.leaving)
     const leave = t(v.leaving ? 'ui.mine.stay' : 'ui.mine.leave')
-    if (this.exit.title !== leave) this.exit.title = leave
+    tip(this.exit, leave)
     this.home.classList.toggle('hidden', !v.view.away)
     this.time.classList.toggle('hidden', v.phase !== 'work')
     setText(this.time, clock(Math.max(0, Math.round(v.left))))
-    this.time.title = t('ui.mine.left')
+    tip(this.time, t('ui.mine.left'))
     const key = `${f.biome}|${f.isle.seed}|${f.isle.cycle}|${f.version}|${v.gallery}`
     if (key !== this.lastMap) {
       this.lastMap = key
       paintMineBar(this.map, f, v.gallery)
     }
     this.thumb.style.width = `${Math.min(100, (w.width / SPAN) * 100).toFixed(2)}%`
-    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.offsetWidth - 14)
+    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.getBoundingClientRect().width - 14)
     this.follow()
   }
 

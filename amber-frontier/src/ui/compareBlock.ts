@@ -4,7 +4,7 @@ import { cladeOf } from '../game/progression/Cladogram'
 import { dietName, PALEO, periodName, rarityName, SPECIES, SPECIES_IDS, TEMPERAMENT_OF, temperamentName, type SpeciesId } from '../game/speciesCatalog'
 import { t } from '../i18n'
 import { COMPARE_COLOR } from '../render/ScaleArt'
-import { button, el } from './dom'
+import { button, el, tip } from './dom'
 import { compareChartUrl, dinoPortraitUrl, portraitImg } from './portraits'
 import { metresText, midKg, weightShort } from './realFacts'
 
@@ -62,7 +62,7 @@ export function compareBlock(world: GameWorld, id: SpeciesId): HTMLElement {
       const b = el('button', o === other ? 'tb-strip-item active' : 'tb-strip-item')
       b.type = 'button'
       b.setAttribute('data-interactive', '')
-      b.title = SPECIES[o].name
+      tip(b, SPECIES[o].name)
       b.setAttribute('aria-pressed', String(o === other))
       b.append(portraitImg(dinoPortraitUrl(o, false), 'tb-strip-img'))
       b.addEventListener('click', (ev) => {

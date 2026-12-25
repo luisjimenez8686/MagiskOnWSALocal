@@ -56,7 +56,7 @@ export function createOverlayWindow(): BrowserWindow {
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: true,
-    // No roba el foco al usuario cuando hace clic en el héroe.
+    // No roba el foco al hacer clic en la franja; solo la Tableta lo pide, y mientras se usa (`setWindowKeyboard`).
     focusable: false,
     show: false,
     webPreferences: {
@@ -80,6 +80,20 @@ export function createOverlayWindow(): BrowserWindow {
   win.once('ready-to-show', () => win.showInactive())
 
   return win
+}
+
+/**
+ * (L4·88) Con el foco la Tableta puede recibir texto (apodos, tareas, buscador) y atajos; sin él, la ventana vuelve a ser
+ * transparente para el teclado. Al soltarlo, `blur()` se lo devuelve a la ventana de debajo.
+ */
+export function setWindowKeyboard(win: BrowserWindow, on: boolean): void {
+  if (win.isDestroyed() || win.isFocusable() === on) return
+  if (!on && win.isFocused()) win.blur()
+  win.setFocusable(on)
+  // Cambiar esto puede devolverla a la barra de tareas o quitarla de encima: se fija otra vez.
+  win.setSkipTaskbar(true)
+  win.setAlwaysOnTop(true, 'screen-saver')
+  if (on) win.focus()
 }
 
 export function resetOverlayPosition(win: BrowserWindow): void {

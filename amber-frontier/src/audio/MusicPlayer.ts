@@ -16,7 +16,6 @@ const MIX = {
   /** Filtro de toda la música: de noche se apaga el brillo. */
   toneDay: 9000,
   toneNight: 4600,
-  crackle: 0.05,
 } as const
 
 /** Una pieza sonando: su propia salida seca y su envío a la sala, para poder fundirla entera. */
@@ -54,6 +53,10 @@ export class MusicPlayer {
   mood: Mood = 'calm'
   /** Tensión del combate (0–1): decide cuántos instrumentos tocan. */
   tension = 0
+  /** (L4·82) Nivel de la capa del Hito Apex (0–1). */
+  apex = 0
+  /** Los efectos están apagados: el fin del Pomodoro lo marca la música con tres notas. */
+  chime = false
 
   private audio: HTMLAudioElement | null = null
   private audioNode: MediaElementAudioSourceNode | null = null
@@ -66,7 +69,6 @@ export class MusicPlayer {
   private stopAt = 0
   private lastGain = -1
   private lastPlaying = false
-  private crackleOn = false
   private seed = (Date.now() ^ 0x5bd1e995) >>> 0
 
   constructor(
@@ -120,7 +122,7 @@ export class MusicPlayer {
 
   /** Aplica el estado (se llama ~5 veces por segundo). */
   sync(music: MusicSystem, night: boolean, globalMuted: boolean): void {
-    for (const e of music.events.splice(0)) if (e.type === 'cadence') this.cadence(music, globalMuted)
+    for (const e of music.events.splice(0)) if (e.type === 'cadence' && this.chime) this.cadence(music, globalMuted)
     const playing = music.playing
     if (!playing && !this.active) {
       this.lastPlaying = false
@@ -147,7 +149,6 @@ export class MusicPlayer {
         this.lastGain = -1
       }
       if (this.active === 'generative' && this.voice && this.voice.composer.scene !== this.scene) this.crossfade(ctx)
-      this.crackleOn = this.active === 'generative' && music.prefs.musicCrackle
       if (this.audio && this.audio.paused && this.active === 'local' && this.audio.src) void this.audio.play().catch(() => undefined)
       if (target !== this.lastGain || !this.lastPlaying) {
         this.ramp(master, target, now, music.fadeSeconds)
@@ -187,7 +188,6 @@ export class MusicPlayer {
     }
     if (this.voice && this.ctx) this.retire(this.ctx, this.voice, 0.05)
     this.voice = null
-    this.crackleOn = false
     if (this.audio) this.audio.pause()
   }
 
@@ -249,11 +249,10 @@ export class MusicPlayer {
     // Tras una suspensión larga (equipo dormido) no se recupera lo perdido: se sigue desde ahora.
     if (v.nextBarTime < ctx.currentTime - 0.5) v.nextBarTime = ctx.currentTime + 0.1
     while (v.nextBarTime < ctx.currentTime + LOOKAHEAD) {
-      const bar = v.composer.next(this.mood, this.night, this.tension)
+      const bar = v.composer.next(this.mood, this.night, this.tension, this.apex)
       for (const n of bar.notes) this.play(ctx, v, n, v.nextBarTime, bar.beatSeconds)
       v.nextBarTime += bar.beats * bar.beatSeconds
     }
-    if (this.crackleOn && this.rng() < 0.3) this.crackle(ctx)
   }
 
   /** Canal de un instrumento dentro de la pieza: nivel, sitio en el estéreo y envío a la sala. */
@@ -323,28 +322,6 @@ export class MusicPlayer {
     const { ctx, voice: v } = this
     if (!ctx || !v || this.active !== 'generative' || !this.bank?.ready(v.composer.scene, this.action)) return
     for (const n of v.composer.flourish()) this.play(ctx, v, n, ctx.currentTime + 0.05, 0.8)
-  }
-
-  /** Fogata: chasquidos sueltos de leña, sin ruido de fondo. */
-  private crackle(ctx: AudioContext): void {
-    if (!this.master) return
-    const at = ctx.currentTime + this.rng() * 0.25
-    const osc = ctx.createOscillator()
-    osc.type = 'triangle'
-    osc.frequency.setValueAtTime(900 + this.rng() * 1700, at)
-    osc.frequency.exponentialRampToValueAtTime(320, at + 0.02)
-    const env = ctx.createGain()
-    env.gain.setValueAtTime(0.0001, at)
-    env.gain.linearRampToValueAtTime(MIX.crackle * (0.3 + this.rng() * 0.7), at + 0.001)
-    env.gain.exponentialRampToValueAtTime(0.0001, at + 0.012 + this.rng() * 0.02)
-    osc.connect(env)
-    env.connect(this.master)
-    osc.start(at)
-    osc.stop(at + 0.04)
-    osc.onended = () => {
-      osc.disconnect()
-      env.disconnect()
-    }
   }
 
   // ---------- Pistas locales ----------

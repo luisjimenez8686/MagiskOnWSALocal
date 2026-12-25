@@ -4,7 +4,7 @@ import { CREST_COLORS, CREST_ICONS, type Crest, PAINT_IDS, paintGoal, type Paint
 import { crestArt, crestRev, setCrest } from '../render/Crest'
 import { vehicleSwatch } from '../render/vehicles/livery'
 import { vehiclePreview } from '../render/vehicles/preview'
-import { button, el, section, setText } from './dom'
+import { button, el, section, setText, tip } from './dom'
 
 interface Block {
   root: HTMLElement
@@ -75,16 +75,14 @@ export function crestBlock(world: GameWorld): Block {
   const shapes = el('div', 'tb-crest-row')
   const shapeBtns = SHIELD_IDS.map((shield) => {
     const b = button('', () => set({ shield }), undefined, 'tb-crest-btn')
-    b.title = t(`crest.shield.${shield}`)
-    b.setAttribute('aria-label', b.title)
+    tip(b, t(`crest.shield.${shield}`))
     shapes.append(b)
     return b
   })
   const icons = el('div', 'tb-crest-row')
   const iconBtns = CREST_ICONS.map((icon) => {
     const b = button('', () => set({ icon }), undefined, 'tb-crest-btn')
-    b.title = t(`crest.icon.${icon}`)
-    b.setAttribute('aria-label', b.title)
+    tip(b, t(`crest.icon.${icon}`))
     icons.append(b)
     return b
   })
@@ -97,8 +95,7 @@ export function crestBlock(world: GameWorld): Block {
       s.type = 'button'
       s.dataset['interactive'] = ''
       s.style.background = color
-      s.title = t(`crest.color.${i as CrestColor}`)
-      s.setAttribute('aria-label', `${label}: ${s.title}`)
+      tip(s, `${label}: ${t(`crest.color.${i as CrestColor}`)}`)
       s.addEventListener('click', () => set({ [key]: i }))
       line.append(s)
       return s

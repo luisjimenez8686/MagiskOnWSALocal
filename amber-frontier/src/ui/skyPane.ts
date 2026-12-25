@@ -8,7 +8,7 @@ import { SKY_GOODS, SKY_TOOLS, skyCost, type SkyGood, type SkyToolId } from '../
 import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
 import { paintSkyPlan, SKY_PLAN_H, SKY_PLAN_W } from '../render/sky/SkyMap'
-import { button, el, section, setDisabled, setLabel, setText, toggle } from './dom'
+import { button, el, section, setDisabled, setLabel, setText, toggle, tip } from './dom'
 import type { TabRender } from './types'
 
 const GOOD_ICON: Readonly<Record<SkyGood, IconId>> = { fiber: 'fiber', orchid: 'orchid', stone: 'skystone' }
@@ -145,7 +145,7 @@ function toolBlock(world: GameWorld): Block {
   const held = SKY_GOODS.map((g) => {
     const c = el('span', 'tb-small sky-good')
     c.style.setProperty('--tier', SKY_GOOD_COLOR[g])
-    c.title = t(`skyGood.${g}`)
+    tip(c, t(`skyGood.${g}`))
     const n = el('span')
     c.append(iconImg(GOOD_ICON[g]), n)
     bag.append(c)
@@ -164,7 +164,7 @@ function toolBlock(world: GameWorld): Block {
     const chips = SKY_GOODS.map((g) => {
       const c = el('span', 'tb-small sky-good')
       c.style.setProperty('--tier', SKY_GOOD_COLOR[g])
-      c.title = t(`skyGood.${g}`)
+      tip(c, t(`skyGood.${g}`))
       const n = el('span')
       c.append(iconImg(GOOD_ICON[g]), n)
       cost.append(c)
@@ -173,7 +173,7 @@ function toolBlock(world: GameWorld): Block {
     const btn = button('', () => world.upgradeSkyTool(id), 'funds')
     const price = document.createTextNode('')
     btn.append(price)
-    btn.title = t('ui.sky.upgrade')
+    tip(btn, t('ui.sky.upgrade'))
     body.append(head, fx, cost)
     card.append(iconImg(id, 'tb-icon-lg'), body, btn)
     root.append(card)

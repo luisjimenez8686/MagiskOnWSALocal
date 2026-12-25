@@ -203,6 +203,19 @@ const ALARM: Readonly<Record<Beats, string>> = { 4: '0-0- u-0- 0-0- l-w-', 3: '0
 /** Redoble que empuja hacia la sección siguiente (último pulso y medio del compás). */
 const FILL: Readonly<Record<Beats, string>> = { 4: '.... .... ..xo xxXX', 3: '......xoxxXX', 6: '......xoxxXX' }
 
+/**
+ * (L4·82) Capa del Hito Apex, por encima de lo que esté sonando: bajo redondo (fundamental y una quinta a contratiempo),
+ * bombo de fieltro, aro y arena. Tan floja que se nota más cuando se va que cuando llega.
+ */
+interface ApexLayer { readonly bass: readonly (readonly [beat: number, sign: '0' | 'q', length: number])[]; readonly kick: readonly number[]; readonly rim: readonly number[]; readonly sand: readonly number[] }
+const APEX: Readonly<Record<Beats, ApexLayer>> = {
+  4: { bass: [[0, '0', 1.9], [2.5, 'q', 1.2]], kick: [0, 2.5], rim: [1, 3], sand: [0.5, 1.5, 2, 3.5] },
+  3: { bass: [[0, '0', 1.7], [2, 'q', 0.9]], kick: [0], rim: [2], sand: [1, 1.5] },
+  6: { bass: [[0, '0', 2.7], [4, 'q', 1.7]], kick: [0, 4], rim: [3], sand: [1, 2, 5] },
+}
+/** Por debajo de este nivel la capa no toca. */
+const APEX_FLOOR = 0.06
+
 /** Voz que canta a otra octava para quedarse en su sitio. */
 const LEAD_SHIFT: Readonly<Partial<Record<Voice, number>>> = { strings: -12, horn: -12 }
 
@@ -308,9 +321,9 @@ export class Composer {
 
   /**
    * Siguiente compás. `mood`, `night` y `tension` (0 = camino despejado, 1 = último aliento del Jefe) pueden
-   * cambiar en cualquier momento: se notan en este mismo compás.
+   * cambiar en cualquier momento: se notan en este mismo compás. `apex` (0–1) es el nivel de la capa del Hito Apex.
    */
-  next(mood: Mood, night: boolean, tension = 0.4): BarPlan {
+  next(mood: Mood, night: boolean, tension = 0.4, apex = 0): BarPlan {
     const phase = this.drive && (mood === 'field' || mood === 'boss') ? mood : 'calm'
     if (phase !== this.phase) {
       // Otra situación: lo que quedaba por tocar ya no viene a cuento.
@@ -345,6 +358,8 @@ export class Composer {
     this.voicing = voiceLead(chord.tones, this.voicing)
     if (drive) this.action(drive, slot, sec.bars[slot.index] ?? [], chord, next, tension, add)
     else this.serene(slot, sec.bars[slot.index] ?? [], mood, night, chord, next, add)
+    // En una contención ya suena la música de pelea entera.
+    if (apex > APEX_FLOOR && phase !== 'boss') this.apexLayer(beats, apex, chord, next, add)
     this.bar++
     return plan
   }
@@ -355,6 +370,16 @@ export class Composer {
     let m = (v[i % v.length] ?? 60) + 12 * Math.floor(i / v.length) + shift
     while (m > SCORE.maxMidi) m -= 12
     return m
+  }
+
+  private apexLayer(beats: Beats, level: number, chord: Chord, next: Chord, add: Add): void {
+    const l = APEX[beats]
+    const low = nearest(chord.bass, 40)
+    for (const [beat, sign, length] of l.bass) add('bass', beat, low + degree(sign, chord, next), length, (beat === 0 ? 0.44 : 0.36) * level)
+    for (const beat of l.kick) add('drum', beat, 41, 1, (beat === 0 ? 0.34 : 0.26) * level)
+    // El aro llega un pelo tarde: es lo que lo hace descansado.
+    for (const beat of l.rim) add('tick', beat, 66, 1, 0.24 * level, 0.014)
+    for (const beat of l.sand) if (this.rng() > 0.12) add('shaker', beat, 60, 1, (0.18 + this.rng() * 0.06) * level)
   }
 
   // ---------- Cara serena ----------

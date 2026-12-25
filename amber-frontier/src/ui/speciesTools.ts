@@ -2,7 +2,7 @@ import type { GameWorld } from '../game/GameWorld'
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import { matchesQuery, sortSpecies, SPECIES_SORTS, type SpeciesFacts, type SpeciesSort } from '../game/speciesQuery'
 import { t } from '../i18n'
-import { button, el, setText } from './dom'
+import { button, el, setText, tip } from './dom'
 
 /** Atributo de los campos cuyo foco y cursor sobreviven a una reconstrucción de la pestaña (ver Tablet). */
 export const KEEP_FOCUS = 'keep'
@@ -51,7 +51,7 @@ export function speciesTools(world: GameWorld, key: ToolsKey, onChange: () => vo
     onChange()
     input.focus()
   })
-  clear.title = t('sort.clear')
+  tip(clear, t('sort.clear'))
   input.addEventListener('input', () => {
     st.query = input.value
     onChange()

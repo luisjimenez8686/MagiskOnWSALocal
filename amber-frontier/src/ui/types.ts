@@ -1,7 +1,8 @@
 import type { SteamStatusInfo } from '../../shared/ipc'
+import type { MusicScene } from '../game/audio/Themes'
 import type { GameWorld } from '../game/GameWorld'
-import type { Settings, WindowProfile } from '../game/Settings'
-import type { TabId } from './Tablet'
+import type { PomoBell, Settings, WindowProfile } from '../game/Settings'
+import type { TabId } from './tabIds'
 
 /** Acciones que la Tableta pide a main.ts (la UI nunca toca guardado, audio ni Electron directamente). */
 export interface UiActions {
@@ -22,6 +23,13 @@ export interface UiActions {
   showTab(id: TabId, anchor?: string): void
   /** Pieza o pista que suena ('' en silencio). */
   nowPlaying(): string
+  /** (L4·81) Gramola: ¿suena la música? y pausar o seguir. */
+  musicOn(): boolean
+  toggleMusic(): void
+  /** Pieza que toca ahora mismo (la del lugar, en «Dinámico»). */
+  musicScene(): MusicScene
+  /** (L4·83/86) Sonido propio de la interfaz: pasar de pestaña o probar una campana. */
+  uiSound(name: 'tab' | PomoBell): void
   pickMusic(): void
   /** (L3·38) Perfil rápido de ventana (repinta la pestaña). */
   applyProfile(id: WindowProfile): void

@@ -14,7 +14,7 @@ import { initSteam, registerSteamIpc, steamService } from './steamService'
 import { displayLabel, loadDisplayPreference, setDisplayPreference, targetDisplay } from './displayPrefs'
 import { FullscreenWatch } from './fullscreenWatch'
 import { AppTray } from './tray'
-import { createOverlayWindow, resetOverlayPosition, setWindowPrefs, windowPrefs } from './window'
+import { createOverlayWindow, resetOverlayPosition, setWindowPrefs, windowPrefs, setWindowKeyboard } from './window'
 
 let overlay: BrowserWindow | null = null
 let tray: AppTray | null = null
@@ -95,6 +95,12 @@ function registerIpc(): void {
     setInteractive(value && !paused)
   })
 
+  // (L4·88) Teclado para la Tableta: solo mientras se usa, y nunca con el juego oculto o en pausa.
+  ipcMain.on(IpcChannel.SetKeyboard, (event, value: unknown) => {
+    if (!overlay || event.sender !== overlay.webContents || typeof value !== 'boolean') return
+    setWindowKeyboard(overlay, value && !paused && overlay.isVisible())
+  })
+
   ipcMain.on(IpcChannel.SyncSettings, (event, value: unknown) => {
     if (!overlay || event.sender !== overlay.webContents || !isMainSettings(value)) return
     const loginChanged = value.openAtLogin !== settings.openAtLogin
@@ -127,6 +133,7 @@ function setHidden(hidden: boolean): void {
   if (!overlay || overlay.isDestroyed()) return
   if (hidden) {
     setInteractive(false)
+    setWindowKeyboard(overlay, false)
     overlay.hide()
   } else {
     overlay.showInactive()

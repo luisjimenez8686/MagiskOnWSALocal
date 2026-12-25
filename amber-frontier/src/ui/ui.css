@@ -1,5 +1,5 @@
 /* Tableta de Campo + HUD. Iconos procedurales (sin emojis).
-   (L3·43) Cuatro temas solo con variables: ninguna regla de abajo lleva un color fijo ni cambia medidas.
+   (L3·43 y L4·90) Seis temas solo con variables: ninguna regla de abajo lleva un color fijo ni cambia medidas.
    `data-theme` va en <html>; en un botón de Ajustes enseña ese tema en miniatura. */
 :root { --font: 'Consolas', 'Courier New', monospace; }
 :root, [data-theme="slate"] {
@@ -23,7 +23,7 @@
   --ok: #4ade80;
   --ok-fill: #86efac;
   --on-ok: #14532d;
-  --bad: #f87171;
+  --bad: #fb8383;
   --bad-soft: #fca5a5;
   --bad-line: #b91c1c;
   --info: #38bdf8;
@@ -47,10 +47,10 @@
   --blue-soft: #bfdbfe;
   --r-common: #d6d3c4;
   --r-uncommon: #4ade80;
-  --r-rare: #60a5fa;
+  --r-rare: #6aabfa;
   --r-legendary: #f59e0b;
-  --u-epic: #c084fc;
-  --u-mythic: #fb7185;
+  --u-epic: #c68ffc;
+  --u-mythic: #fc8296;
   --s-tracker: #a3e635;
   --s-vet: #5eead4;
   --s-photographer: #fbbf24;
@@ -227,6 +227,119 @@
   --s-engineer: #8dffd0;
 }
 
+[data-theme="botanic"] {
+  --slate: #171c33;
+  --slate-2: #1f2643;
+  --slate-3: #2b3459;
+  --amber: #b5e36b;
+  --ink: #ebe8f7;
+  --muted: #a9b1d4;
+  --hud-bg: rgba(23, 28, 51, 0.86);
+  --panel-image: radial-gradient(circle at 12px 14px, rgba(181, 227, 107, 0.1) 0 1px, transparent 2px) 0 0 / 46px 38px, radial-gradient(90% 60% at 100% 0%, rgba(150, 120, 230, 0.16), transparent 70%);
+  --edge: #090c1a;
+  --line: #3a4573;
+  --line-dim: #2a3257;
+  --line-strong: #7280b8;
+  --inset: #0e1226;
+  --inset-hover: #1a203d;
+  --track: #090c1a;
+  --veil: rgba(200, 205, 255, 0.05);
+  --locked: 0.65;
+  --ok: #6fe3a1;
+  --ok-fill: #93eebb;
+  --on-ok: #0b3a24;
+  --bad: #ff8f9c;
+  --bad-soft: #ffb9c1;
+  --bad-line: #cf4d62;
+  --info: #7cc4ff;
+  --info-soft: #aad9ff;
+  --info-line: #3f78bd;
+  --teal-soft: #86eddb;
+  --teal-line: #2d9184;
+  --gold: #ffe07a;
+  --gold-soft: #ffeab0;
+  --gold-line: #b0893a;
+  --star-off: #4d5890;
+  --orange: #ffae78;
+  --orange-soft: #ffdcc2;
+  --violet: #d2c4ff;
+  --violet-fill: #b79cff;
+  --violet-line: #8a6be0;
+  --pink: #f7b8f2;
+  --cyan: #8beaff;
+  --paper: #d8d4c0;
+  --blue-line: #9fc4ff;
+  --blue-soft: #c9dcff;
+  --r-common: #d9d7e6;
+  --r-uncommon: #6fe3a1;
+  --r-rare: #8bb9ff;
+  --r-legendary: #ffc65c;
+  --u-epic: #cda6ff;
+  --u-mythic: #ff95ae;
+  --s-tracker: #c0ec70;
+  --s-vet: #72e8d3;
+  --s-photographer: #ffd36b;
+  --s-paleontologist: #ffae78;
+  --s-ranger: #a9c8ff;
+  --s-engineer: #6be0b0;
+}
+[data-theme="arctic"] {
+  --slate: #e6eff5;
+  --slate-2: #d6e3ec;
+  --slate-3: #c3d5e1;
+  --amber: #a03607;
+  --ink: #12293a;
+  --muted: #3d586b;
+  --hud-bg: rgba(230, 239, 245, 0.94);
+  --panel-image: linear-gradient(168deg, rgba(255, 255, 255, 0.75), transparent 45%), repeating-linear-gradient(118deg, rgba(40, 100, 140, 0.05) 0 1px, transparent 1px 13px);
+  --edge: #2c4a5e;
+  --line: #8dabbd;
+  --line-dim: #aec5d3;
+  --line-strong: #4d7288;
+  --inset: #f4f9fc;
+  --inset-hover: #ffffff;
+  --track: #1d3646;
+  --veil: rgba(30, 80, 110, 0.07);
+  --locked: 0.75;
+  --ok: #0f5a34;
+  --ok-fill: #1f7a49;
+  --on-ok: #f4fff9;
+  --bad: #9c1524;
+  --bad-soft: #941322;
+  --bad-line: #b21f30;
+  --info: #0b4c80;
+  --info-soft: #0b4c80;
+  --info-line: #1568a8;
+  --teal-soft: #0a5153;
+  --teal-line: #0f7376;
+  --gold: #674500;
+  --gold-soft: #674500;
+  --gold-line: #946100;
+  --star-off: #8fa9b8;
+  --orange: #8c3500;
+  --orange-soft: #7d2f00;
+  --violet: #48299a;
+  --violet-fill: #9a74e6;
+  --violet-line: #6a45c4;
+  --pink: #7c1c68;
+  --cyan: #0b5063;
+  --paper: #33485a;
+  --blue-line: #215a9c;
+  --blue-soft: #194c89;
+  --r-common: #3f4d58;
+  --r-uncommon: #0f5a34;
+  --r-rare: #134b93;
+  --r-legendary: #8f3a00;
+  --u-epic: #641fa3;
+  --u-mythic: #9b1240;
+  --s-tracker: #3a5200;
+  --s-vet: #08534d;
+  --s-photographer: #674500;
+  --s-paleontologist: #8c3500;
+  --s-ranger: #194c89;
+  --s-engineer: #095a3f;
+}
+
 .pix-icon { width: 16px; height: 16px; image-rendering: pixelated; flex: none; vertical-align: middle; }
 .tb-icon-lg { width: 24px; height: 24px; }
 
@@ -252,6 +365,9 @@
 }
 .hud-chip { white-space: nowrap; }
 .hud-btn { padding: 1px 5px; }
+/* Las piezas con ayuda la enseñan aunque dejen pasar los clics. */
+.hud-chip[data-tip] { pointer-events: auto; }
+.hud-tablet { position: relative; }
 .hud-combat { gap: 4px; pointer-events: auto; }
 /* Hito Apex: verde azulado. El rojo queda para la única pelea de verdad, la Arena. */
 .hud-combat.apex { border-color: var(--teal-line); color: var(--teal-soft); }
@@ -261,15 +377,19 @@
 .hud-bars { display: inline-flex; flex-direction: column; gap: 2px; --hud-stamina: #4ade80; --hud-energy: #38bdf8; }
 .hud-bar { width: 46px; min-width: 46px; flex: none; height: 5px; }
 .hud-bar.low { --hud-stamina: #fb7185; }
-/* Emergencia en el Parque: bajo el botón del Parque, late despacio y sin parpadear. */
-.hud-mode { position: relative; display: inline-flex; }
+/* (L4·84) Los dos accesos rápidos que elige el jugador. */
+.hud-quick { position: relative; display: inline-flex; gap: 4px; }
+.hud-label { white-space: nowrap; }
+.hud-rate { margin-left: 2px; color: var(--muted); }
+/* Si la barra no cabe: los accesos se quedan en su icono y luego sobran las barritas. Lo que está en marcha conserva su texto. */
+.hud.tight-1 .hud-quick > .hud-btn:not(.active):not(.hud-alert) > .hud-label, .hud.tight-1 .hud-rate { display: none; }
+.hud.tight-2 .hud-bars, .hud.tight-2 .hud-shields, .hud.tight-2 .hud-quick > .hud-btn[data-act="meeting"] > .hud-label { display: none; }
+/* Emergencia en el Parque: bajo los accesos rápidos, late despacio y sin parpadear. */
 .hud-alert { position: absolute; top: calc(100% + 4px); left: 0; z-index: 1; white-space: nowrap; border-color: var(--bad-line); color: var(--bad-soft); font-weight: bold; animation: hud-alert 1.4s ease-in-out infinite; }
 .hud-alert.hidden { display: none; }
 .hud.focus .hud-alert { animation: none; }
 @keyframes hud-alert { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad-line) 55%, transparent); background: color-mix(in srgb, var(--bad-line) 45%, var(--hud-bg)); } }
 @media (prefers-reduced-motion: reduce) { .hud-alert { animation: none; } }
-.hud-toggle { opacity: 0.55; }
-.hud-toggle.active { opacity: 1; }
 
 /* Barra de recorrido del Parque: arriba a la derecha, a la altura del HUD (o en segunda fila si no cabe). */
 .park-nav {
@@ -278,7 +398,7 @@
   zoom: var(--ui-scale, 1);
   display: flex; gap: 3px; align-items: center;
 }
-.park-nav.low { bottom: calc((var(--strip, 140px) - 50px) / var(--ui-scale, 1)); }
+.park-nav.low { bottom: calc(var(--strip, 140px) / var(--ui-scale, 1) - 50px); }
 .park-nav.hidden, .park-nav > .hidden { display: none; }
 .park-nav > .hud-btn { padding: 1px 3px; }
 .park-nav.safari > :not(.nav-isle):not(:last-child), .park-nav:not(.safari) > .nav-isle { display: none; }
@@ -314,8 +434,24 @@
 .isle-goal { min-width: 58px; justify-content: center; }
 .isle-goal-icon { display: inline-flex; }
 html.edge-top .park-nav { bottom: auto; top: 0; }
-html.edge-top .park-nav.low { bottom: auto; top: calc(24px / var(--ui-scale, 1)); }
+html.edge-top .park-nav.low { bottom: auto; top: 24px; }
 html.photo .park-nav { display: none; }
+
+/* (L4·89) Punto de novedad: 4×4 px, ámbar en todos los temas y con un filo oscuro para que se vea sobre cualquier fondo. */
+.new-dot { position: absolute; top: 2px; right: 3px; width: 4px; height: 4px; background: #ffb020; box-shadow: 0 0 0 1px #1a1206; pointer-events: none; }
+
+/* (L4·88) Ayudas: una sola pieza para toda la interfaz. En la Tableta nunca se sale de su rectángulo. */
+.tip {
+  position: fixed; left: 0; top: 0; z-index: 20; zoom: var(--ui-scale, 1); box-sizing: border-box; width: max-content; max-width: 280px;
+  padding: 3px 6px; font: 10px/1.35 var(--font); color: var(--ink); background: var(--slate-3); border: 1px solid var(--amber); border-radius: 3px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); white-space: pre-line; overflow-wrap: anywhere; pointer-events: none;
+}
+.tip.in-tablet { max-width: 236px; }
+.tip[hidden] { display: none; }
+/* Foco del teclado: siempre a la vista, y nada cuando se usa el ratón. */
+.hud :focus-visible, .tablet :focus-visible, .coach :focus-visible, .return-card :focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+.tb-btn.active:focus-visible, .tb-theme:focus-visible { outline-color: var(--ink); }
+:focus:not(:focus-visible) { outline-color: transparent; }
 
 /* ---- Botones y controles comunes ---- */
 .tb-btn {
@@ -353,10 +489,12 @@ html.photo .park-nav { display: none; }
 .tablet[hidden] { display: none; }
 .tablet-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 2px; color: var(--amber); font-weight: bold; }
 .tablet-title { flex: 1; }
+.tablet-mode { padding: 0 5px; font-size: 10px; font-weight: normal; }
+.tablet-mode > .pix-icon { width: 14px; height: 14px; }
 .tablet-close { background: var(--slate-3); border: 1px solid var(--line-strong); border-radius: 3px; cursor: pointer; color: var(--ink); font: bold 13px var(--font); line-height: 1; padding: 1px 6px; }
 .tablet-tabs { display: flex; gap: 2px; padding: 2px 6px; border-bottom: 1px solid var(--edge); }
 .tablet-tab {
-  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px;
   font: 9px var(--font); color: var(--muted); background: transparent; border: 1px solid transparent;
   border-radius: 3px; padding: 2px 0; cursor: pointer;
 }
@@ -406,7 +544,8 @@ html.photo .park-nav { display: none; }
 .tb-toggle, .tb-slider { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .tb-toggle input { accent-color: var(--amber); margin: 0; }
 .tb-slider span { flex: 0 0 120px; }
-.tb-slider input { flex: 1; accent-color: var(--amber); }
+.tb-slider input { flex: 1; min-width: 0; accent-color: var(--amber); }
+.tb-slider-now { flex: 0 0 44px; text-align: right; font-size: 10px; color: var(--muted); }
 .tb-choice { display: flex; gap: 3px; flex-wrap: wrap; }
 
 /* Álbum en cuadrícula: 33 retratos de 36 px (8 por fila en el panel de 360 px). */
@@ -513,7 +652,7 @@ html.photo .park-nav { display: none; }
 .coach-dots > span.on { background: var(--info); }
 .coach-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 /* (45) Modo Foco: HUD mínima. */
-.hud.focus .hud-combat, .hud.focus .hud-toggle, .hud.focus .hud-leader { display: none; }
+.hud.focus .hud-combat { display: none; }
 /* (48) Chip de flujo. */
 .hud-flow { color: var(--violet); border-color: var(--violet-line); }
 .hud-flow.hidden { display: none; }
@@ -604,8 +743,7 @@ html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--str
 .hud-shields { display: inline-flex; }
 .hud-shield { width: 12px; height: 12px; }
 .hud-weekend { color: var(--gold-soft); border-color: var(--gold-line); }
-.hud-weekend.hidden, .hud-meeting.hidden, .hud-pop.hidden { display: none; }
-.hud-meeting { border-color: var(--blue-line); color: var(--blue-soft); }
+.hud-weekend.hidden, .hud-pop.hidden { display: none; }
 .hud-pop {
   position: absolute; bottom: calc(100% + 8px); left: 0; padding: 4px 6px; display: flex; flex-direction: column; gap: 3px;
   background: var(--slate); border: 1px solid var(--amber); border-radius: 4px;
@@ -615,8 +753,8 @@ html.meeting .hud { opacity: 0.4; transition: opacity 0.2s ease; }
 /* En la base: solo quedan los fondos, la racha, el Pomodoro y el aviso. */
 .hud-rest { display: none; color: var(--gold-soft); border-color: var(--gold-line); }
 .hud.resting .hud-rest { display: inline-flex; align-items: center; gap: 4px; }
-.hud.resting .hud-combat, .hud.resting .hud-toggle, .hud.resting .hud-leader, .hud.resting .hud-flow, .hud.resting .hud-weekend { display: none; }
-html.meeting .hud-combat, html.meeting .hud-toggle, html.meeting .hud-leader, html.meeting .hud-weekend { display: none; }
+.hud.resting .hud-combat, .hud.resting [data-act="leader"], .hud.resting [data-act="peaceful"], .hud.resting .hud-flow, .hud.resting .hud-weekend { display: none; }
+html.meeting .hud-combat, html.meeting [data-act="leader"], html.meeting [data-act="peaceful"], html.meeting .hud-weekend { display: none; }
 html.meeting .hud:hover { opacity: 1; }
 .tb-dot { width: 8px; height: 8px; flex: none; display: inline-block; border: 1px solid var(--edge); }
 .tb-dim { opacity: 0.25; filter: grayscale(1); }
@@ -769,7 +907,7 @@ button.tb-dest:hover { background: var(--inset-hover); }
 /* ---------- Lista 4 · Fase 8: economía científica ---------- */
 /* Subvistas de una pestaña: una sola a la vez, repartidas a lo ancho. */
 .tb-views { margin: 2px 0 4px; flex-wrap: nowrap; }
-.tb-views > .tb-btn { flex: 1 1 auto; min-width: 0; justify-content: center; padding: 3px 2px; font-size: 10px; white-space: nowrap; }
+.tb-views > .tb-btn { position: relative; flex: 1 1 auto; min-width: 0; justify-content: center; padding: 3px 2px; font-size: 10px; white-space: nowrap; }
 /* (71) Árbol de I+D: tres filas de cinco nodos unidos por una vía. */
 .tb-branch-name { margin-top: 4px; color: var(--gold-soft); }
 .tb-tree { display: flex; justify-content: space-between; align-items: center; }
@@ -849,3 +987,29 @@ button.tb-dest:hover { background: var(--inset-hover); }
 @media (max-width: 690px) { .return-card { left: auto; right: 8px; } }
 html.edge-top .return-card { bottom: auto; top: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1)); }
 html.photo .return-card { display: none; }
+
+/* ---------- Lista 4 · Fase 9 ---------- */
+/* (81) Gramola: el disco, la pieza y sus mandos. */
+.tb-juke { display: flex; align-items: center; gap: 4px; padding: 5px 6px; background: var(--slate-2); border: 1px solid var(--edge); border-radius: 3px; }
+.tb-juke > .tb-btn { padding: 2px 4px; }
+.tb-juke > .tb-grow { margin-left: 3px; }
+.tb-juke-disc { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 1px solid var(--edge); background: radial-gradient(circle, var(--amber) 0 3px, #14100c 3px 5px, #2b241d 5px 6px, #14100c 6px 8px, #2b241d 8px 9px, #14100c 9px 11px, #2b241d 11px 12px, #14100c 12px); position: relative; }
+.tb-juke-disc::after { content: ''; position: absolute; left: 14px; top: 3px; width: 2px; height: 6px; background: #ffffff55; transform-origin: 1px 12px; }
+.tb-juke-disc.on::after { animation: tb-juke-spin 3.6s linear infinite; }
+@keyframes tb-juke-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .tb-juke-disc.on::after { animation: none; } }
+.tb-juke-list { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.tb-juke-list[hidden] { display: none; }
+.tb-juke-list > .tb-btn { min-width: 0; justify-content: center; font-size: 10px; overflow: hidden; }
+.tb-juke-mix { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
+.tb-juke-mix .tb-slider > span { flex-basis: 74px; }
+/* (85) Tu día: tres cifras y tu media debajo. */
+.tb-day { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.tb-day-cell { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 0 5px; padding: 4px 5px; background: var(--slate-2); border: 1px solid var(--line); border-radius: 3px; }
+.tb-day-cell > .pix-icon { grid-row: 1 / 3; }
+.tb-day-now { font-weight: bold; font-size: 12px; white-space: nowrap; }
+.tb-day-name { font-size: 9px; color: var(--muted); }
+.tb-day-avg { grid-column: 1 / 3; margin-top: 2px; font-size: 9px; color: var(--muted); }
+.tb-day-avg:empty { display: none; }
+.tb-day-cell.up { border-color: var(--ok); }
+.tb-day-cell.up > .tb-day-now { color: var(--ok); }

@@ -12,7 +12,7 @@ import { GameWorld } from './game/GameWorld'
 import { setRarityMarks } from './game/speciesCatalog'
 import { parseSaveText } from './game/SaveSystem'
 import { previewOf, saveVersionOf } from './game/SavePreview'
-import { isCalm, isQuiet, WINDOW_PROFILES, type Settings } from './game/Settings'
+import { isCalm, isQuiet, WINDOW_PROFILES, type PomoBell, type Settings } from './game/Settings'
 import { BIOMES } from './game/world/biomes'
 import { getLocale, LOCALE_INFO, onLocaleChange, resolveLocale, setLocale, t } from './i18n'
 import { ClickThroughController } from './input/ClickThroughController'
@@ -33,6 +33,8 @@ import { ParkNav } from './ui/ParkNav'
 import { confirmImport } from './ui/ImportDialog'
 import { PhotoMode } from './ui/PhotoMode'
 import { Tablet } from './ui/Tablet'
+import { Tooltip } from './ui/Tooltip'
+import { bindKeys } from './ui/keyboard'
 import type { UiActions } from './ui/types'
 
 /**
@@ -125,6 +127,8 @@ function stationSound(e: Extract<FxEvent, { type: 'station' }>): SoundName | nul
 /** La mina: cada golpe, cada piedra y la jaula. */
 const SKY_SOUND = { spool: 'spool', land: 'settle', glide: 'glide', rope: 'rope', plank: 'timber', bridge: 'bridge', work: 'chip', pick: 'gem', balloon: 'gem', find: 'discovery' } as const satisfies Record<Extract<FxEvent, { type: 'sky' }>['what'], SoundName>
 const MINE_SOUND = { pick: 'dig', break: 'crumble', gem: 'gem', torch: 'torch', timber: 'timber', cart: 'cart', lift: 'lift', stop: 'clank', find: 'discovery' } as const satisfies Record<Extract<FxEvent, { type: 'mine' }>['what'], SoundName>
+/** (L4·86) Campana elegida para el fin del Pomodoro. */
+const BELL_SOUND: Readonly<Record<PomoBell, SoundName>> = { field: 'bellField', harp: 'bellHarp', sonar: 'bellSonar' }
 function soundFor(e: FxEvent): SoundName | null {
   switch (e.type) {
     case 'click': return 'click'
@@ -149,8 +153,12 @@ function soundFor(e: FxEvent): SoundName | null {
     case 'incidentResolved': return 'resolved'
     case 'coin': return 'coin'
     case 'complete': return 'chest'
+    case 'skeletonDone': return 'skeleton'
+    case 'inclusion': return 'inclusion'
+    case 'comboUlt': return 'combo'
+    case 'eyeDone': return 'eyeDone'
     case 'achievement': return 'notify'
-    case 'pomodoroDone': return 'pomodoro'
+    case 'pomodoroDone': return BELL_SOUND[world.settings.pomoBell]
     default: return null
   }
 }
@@ -294,7 +302,21 @@ const actions: UiActions = {
       if (ok) world.toasts.push(t('toast.postcardCopied'), '', '#f59e0b', 3)
     })
   },
-  nowPlaying: () => (music.playing && !world.settings.musicMuted ? music.trackName : ''),
+  nowPlaying: () => (music.playing && !world.settings.musicMuted && !isQuiet(world.settings) ? music.trackName : ''),
+  musicOn: () => music.playing && !world.settings.musicMuted,
+  toggleMusic: () => {
+    // Con la música apagada en Ajustes, el botón la enciende; si no, pausa o sigue por donde iba.
+    if (world.settings.musicMuted) {
+      changeSettings({ musicMuted: false })
+      music.play()
+    } else music.toggle()
+    tickAudio()
+  },
+  musicScene: () => musicPlayer.scene,
+  uiSound: (name) => {
+    if (name === 'tab') sound.play('tab', world.settings.officeMode)
+    else sound.play(BELL_SOUND[name])
+  },
   pickMusic: () => {
     if (typeof bridge?.pickMusicFiles !== 'function') return
     void bridge.pickMusicFiles().then((picked) => {
@@ -320,7 +342,7 @@ const actions: UiActions = {
   desktop: bridge !== undefined,
 }
 
-const hud = new Hud(uiRoot, world, () => tablet.toggle(), (patch) => changeSettings(patch))
+const hud = new Hud(uiRoot, world, { tablet: () => tablet.toggle(), photo: () => openPhoto(), set: (patch) => changeSettings(patch) })
 const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch))
 const islandNav = new IslandNav(uiRoot, world)
 const mineNav = new MineNav(uiRoot, world)
@@ -373,6 +395,33 @@ function openPhoto(): void {
   if (world.mode !== 'park') world.setMode('park')
   if (!photo.open()) world.toasts.push(t('photo.none'), '', '#fb923c', 4)
 }
+// ---------- (L4·88) Ayudas y teclado ----------
+const tooltip = new Tooltip(uiRoot)
+/** Paneles que pueden usar el teclado: la Tableta, la cámara y los diálogos. */
+const panelOpen = (): boolean => uiRoot.querySelector('.tablet:not([hidden])') !== null
+bindKeys({
+  tablet,
+  modal: () => photo.isOpen || uiRoot.querySelector('.tb-dialog') !== null,
+  dismiss: () => {
+    if (hud.dismiss()) return true
+    if (!returnCard.isOpen) return false
+    returnCard.close()
+    return true
+  },
+})
+// La ventana no tiene el foco (no molesta a quien trabaja) hasta que se hace clic dentro de un panel; al cerrarlo lo suelta.
+let keyboardOn = false
+function setKeyboard(on: boolean): void {
+  if (on === keyboardOn) return
+  keyboardOn = on
+  if (typeof bridge?.setKeyboard === 'function') bridge.setKeyboard(on)
+}
+uiRoot.addEventListener('pointerdown', (e) => {
+  if (e.target instanceof Element && e.target.closest('.tablet')) setKeyboard(true)
+}, { capture: true })
+// Se ha ido a otra aplicación: la próxima vez hay que volver a pedirlo.
+window.addEventListener('blur', () => setKeyboard(false))
+
 onLocaleChange((l) => {
   document.documentElement.lang = LOCALE_INFO[l].htmlLang
   tablet.rebuild()
@@ -456,8 +505,10 @@ function handleEvent(e: FxEvent): void {
   if (e.type === 'vocal') sound.vocalize(e.family, world.settings.officeMode)
   const s = soundFor(e)
   if (s) sound.play(s, world.settings.officeMode)
+  // Se acabó el descanso: la misma campana, más lejos.
+  if (e.type === 'breakOver') sound.play(BELL_SOUND[world.settings.pomoBell], false, 0.55)
   // La música también lo celebra, en su propia tonalidad.
-  if (e.type === 'complete' || e.type === 'hatch') musicPlayer.flourish()
+  if (e.type === 'complete' || e.type === 'skeletonDone' || e.type === 'hatch') musicPlayer.flourish()
   if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)
 }
 
@@ -503,10 +554,14 @@ const loop = new GameLoop({
       islandNav.update(hud.right)
       mineNav.update(hud.right)
       skyNav.update(hud.right)
-      renderer.navOpen = parkNav.open || islandNav.open || mineNav.open || skyNav.open
+      const nav = parkNav.open ? parkNav : islandNav.open ? islandNav : mineNav.open ? mineNav : skyNav.open ? skyNav : null
+      renderer.hudBottom = (hud.root.getBoundingClientRect().bottom - gameTop()) * toGame()
+      renderer.navBottom = nav === null ? 0 : Math.max(0, nav.root.getBoundingClientRect().bottom - gameTop()) * toGame()
       coach.update()
       returnCard.tick(0.25)
       tablet.tick()
+      tooltip.tick()
+      if (keyboardOn && !panelOpen()) setKeyboard(false)
     }
     audioTimer += dt
     if (audioTimer >= 0.2) {
@@ -540,10 +595,17 @@ function tickAudio(): void {
   const fight = world.realCombat
   const now = performance.now() / 1000
   const corner = !inPark ? null : s.parkView === 'safari' ? 'safari' : world.park.place === 'lagoon' ? 'oceanarium' : 'park'
-  musicPlayer.scene = music.settle(corner, world.expedition.biome, now)
-  musicPlayer.mood = music.moodFor({ park: inPark && !world.emergencyShown, boss: fight, peaceful: isCalm(s), focus: world.pomodoro.state === 'focus' }, now)
-  musicPlayer.tension = music.feel(world.scenePulse, now)
-  musicPlayer.sync(music, world.dayNight.isNight, isQuiet(s) || paused || world.resting)
+  music.settle(corner, world.expedition.biome, now)
+  const pulse = world.scenePulse
+  const night = world.dayNight.isNight
+  const mood = music.moodFor({ park: inPark && !world.emergencyShown, boss: fight, peaceful: isCalm(s), focus: world.pomodoro.state === 'focus' }, now)
+  musicPlayer.mood = mood
+  musicPlayer.scene = music.choose(mood, night)
+  musicPlayer.tension = music.feel(pulse, now)
+  // (L4·82) El Hito Apex a la vista: bajo y percusión lo-fi muy suaves por encima de lo que suene.
+  musicPlayer.apex = music.swell(!inPark && !fight && pulse.boss && !pulse.destination, now)
+  musicPlayer.chime = s.volume <= 0
+  musicPlayer.sync(music, night, isQuiet(s) || paused || world.resting)
   soundscape.update({
     biome: world.mode === 'park' ? 'park' : world.expedition.biome,
     weather: world.weather.kind,
@@ -552,6 +614,10 @@ function tickAudio(): void {
     muted: isQuiet(s),
     volume: s.ambientVolume,
     quiet: paused || hidden || world.resting || world.pomodoro.state === 'break',
+    rain: s.mixRain,
+    fire: s.mixFire,
+    sea: s.mixSea,
+    still: paused || world.resting,
   })
 }
 
@@ -603,7 +669,12 @@ function applyRunState(): void {
       for (const e of world.events.drain()) {
         if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)
         // (L3·40) Fin de Pomodoro con la ventana oculta: aviso nativo si el jugador lo activó.
-        else if (e.type === 'pomodoroDone' && hidden && world.settings.pomoNotify && !world.settings.meeting && typeof bridge?.notifyPomodoro === 'function') bridge.notifyPomodoro()
+        // (L4·86) La campana suena igual: quien esconde la franja sigue contando con el temporizador.
+        else if (e.type === 'breakOver') sound.play(BELL_SOUND[world.settings.pomoBell], false, 0.55)
+        else if (e.type === 'pomodoroDone') {
+          sound.play(BELL_SOUND[world.settings.pomoBell])
+          if (hidden && world.settings.pomoNotify && !world.settings.meeting && typeof bridge?.notifyPomodoro === 'function') bridge.notifyPomodoro()
+        }
       }
       tickAudio()
     }, HIDDEN_TICK_MS)

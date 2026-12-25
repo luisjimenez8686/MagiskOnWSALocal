@@ -60,6 +60,9 @@ const api: AmberFrontierApi = {
   setInteractive(interactive) {
     ipcRenderer.send(IpcChannel.SetInteractive, interactive === true)
   },
+  setKeyboard(on) {
+    ipcRenderer.send(IpcChannel.SetKeyboard, on === true)
+  },
   syncSettings(settings: MainSettings) {
     ipcRenderer.send(IpcChannel.SyncSettings, {
       muted: settings.muted === true,

@@ -13,7 +13,7 @@ import { AMPHIBIOUS, vocalFamily, livesIn, type Diet, TEMPERAMENT_OF, temperamen
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank } from '../../game/combat/Combat'
-import { bar, button, el, section } from '../dom'
+import { bar, button, el, section, tip } from '../dom'
 import { resistantTo, vulnerableTo } from '../../game/combat/Affinity'
 import { AFFINITY } from '../../game/config'
 import { dinoPortraitUrl, inclusionGemUrl, portraitImg, trophyUrl } from '../portraits'
@@ -97,7 +97,10 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   let selected: SpeciesId | null = null
 
   const showDetail = (id: SpeciesId | null): void => {
-    if (selected) tiles.get(selected)?.classList.remove('active')
+    if (selected) {
+      tiles.get(selected)?.classList.remove('active')
+      tiles.get(selected)?.setAttribute('aria-expanded', 'false')
+    }
     selected = id
     remembered = id
     detail.replaceChildren()
@@ -106,6 +109,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
       return
     }
     tiles.get(id)?.classList.add('active')
+    tiles.get(id)?.setAttribute('aria-expanded', 'true')
     const def = SPECIES[id]
     const entry = album.entries[id]
     detail.append(portraitImg(dinoPortraitUrl(id, false), entry.seen ? 'tb-portrait-dino' : 'tb-portrait-dino unknown'))
@@ -147,7 +151,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     const tile = el('button', entry.seen ? 'tb-tile' : 'tb-tile locked')
     tile.type = 'button'
     tile.setAttribute('data-interactive', '')
-    tile.title = entry.seen ? SPECIES[id].name : t('ui.album.unknown')
+    tip(tile, entry.seen ? SPECIES[id].name : t('ui.album.unknown'))
     tile.style.borderColor = entry.seen ? `var(--r-${SPECIES[id].rarity})` : ''
     tile.append(portraitImg(dinoPortraitUrl(id, false), entry.seen ? 'tb-tile-img' : 'tb-tile-img unknown'))
     if (entry.photos > 0) tile.append(iconImg('camera'))
@@ -325,7 +329,7 @@ function traitsBlock(world: GameWorld, id: SpeciesId): HTMLElement {
   for (const tr of TRAIT_IDS) {
     const on = g.has(id, tr)
     const b = button(traitName(tr), () => world.toggleTrait(id, tr), undefined, on ? 'active' : '')
-    b.title = traitText(tr)
+    tip(b, traitText(tr))
     if (!on && used >= slots) b.disabled = true
     row.append(b)
   }
@@ -336,13 +340,13 @@ function traitsBlock(world: GameWorld, id: SpeciesId): HTMLElement {
     const set = world.lab.state.bank[slot]
     if (set && world.canApplyBank(id)) {
       const use = button(t('ui.bank.use', { n: slot + 1 }), () => world.applyBank(slot, id), 'seed')
-      use.title = traitList(set)
+      tip(use, traitList(set))
       seeds.append(use)
     }
   }
   if (used > 0) for (let slot = 0; slot < LAB.bankSlots; slot++) {
     const save = button(t('ui.bank.save', { n: slot + 1 }), () => world.bankTraits(slot, id))
-    save.title = t('ui.bank.saveHint', { n: slot + 1 })
+    tip(save, t('ui.bank.saveHint', { n: slot + 1 }))
     seeds.append(save)
   }
   if (seeds.childElementCount > 0) box.append(seeds)
@@ -369,7 +373,7 @@ function inclusionsBlock(world: GameWorld): HTMLElement {
     const cell = el('div', found ? 'tb-gem' : 'tb-gem locked')
     cell.append(portraitImg(inclusionGemUrl(i, found), 'tb-gem-img'))
     cell.append(el('div', 'tb-small', found ? t(`inclusion.${inc}`) : t('ui.inclusion.unknown')))
-    cell.title = found ? t(`inclusion.${inc}.text`) : t('ui.inclusion.hint')
+    tip(cell, found ? t(`inclusion.${inc}.text`) : t('ui.inclusion.hint'))
     grid.append(cell)
   })
   sec.append(grid)
@@ -411,7 +415,7 @@ function uniquesBlock(u: { count: number; has(id: string): boolean }): HTMLEleme
       const only = d.biomes[0]
       txt.append(el('div', 'tb-small tb-muted', d.biomes.length === 1 && only ? t('ui.unique.only', { biome: t(`biome.${only}.name`) }) : t('ui.unique.onlyNew')))
     }
-    cell.title = known ? t(`unique.${d.id}.text` as TranslationKey) : ''
+    tip(cell, known ? t(`unique.${d.id}.text` as TranslationKey) : '')
     cell.append(txt)
     grid.append(cell)
   }

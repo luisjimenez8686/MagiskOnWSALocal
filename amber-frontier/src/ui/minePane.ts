@@ -10,7 +10,7 @@ import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
 import { MINE_PLAN_W, minePlanHeight, paintMinePlan } from '../render/mine/MineMap'
 import { specimen } from '../render/mine/stamps'
-import { button, el, section, setDisabled, setLabel, setText, toggle } from './dom'
+import { button, el, section, setDisabled, setLabel, setText, toggle, tip } from './dom'
 import type { TabRender } from './types'
 
 type Piece = MineralId | 'amber'
@@ -172,14 +172,14 @@ function toolBlock(world: GameWorld): Block {
     const cost = el('div', 'tb-row tb-wrap mine-cost')
     const chips = TIERS.map((tier) => {
       const c = el('span', `tb-small mine-tier t${tier}`)
-      c.title = t(`ui.mine.tier${tier}`)
+      tip(c, t(`ui.mine.tier${tier}`))
       cost.append(c)
       return c
     })
     const btn = button('', () => world.upgradeMineTool(id), 'funds')
     const price = document.createTextNode('')
     btn.append(price)
-    btn.title = t('ui.mine.upgrade')
+    tip(btn, t('ui.mine.upgrade'))
     body.append(head, fx, cost)
     card.append(iconImg(TOOL_ICON[id], 'tb-icon-lg'), body, btn)
     root.append(card)
@@ -261,7 +261,7 @@ function shelfBlock(world: GameWorld): Block {
       q.b.classList.toggle('active', q.id === picked)
       setText(q.n, n === 0 ? '' : formatNumber(q.id === 'amber' ? n : m.minerals[q.id]))
       const label = n > 0 ? t(`mineral.${q.id}`) : t('ui.mine.unknown')
-      if (q.b.title !== label) q.b.title = label
+      tip(q.b, label)
     }
     const head = t('ui.mine.collection', { n: known, max: PIECES.length })
     if (title.data !== head) title.data = head

@@ -3,8 +3,8 @@ import { formatNumber } from '../game/format'
 import { goalText, newGoalView, readGoal, type Goal, type GoalKind } from '../game/progression/NextSteps'
 import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
-import { bar, button, el, section, setText } from './dom'
-import type { TabId } from './Tablet'
+import { bar, button, el, section, setText, tip } from './dom'
+import type { TabId } from './tabIds'
 import type { UiActions } from './types'
 
 const ICON: Readonly<Record<GoalKind, IconId>> = {
@@ -47,7 +47,7 @@ function row(world: GameWorld, actions: UiActions, g: Goal, i: number): { root: 
   const to = WHERE[g.kind]
   if (to) root.append(button(t('ui.next.go'), () => actions.showTab(to[0], g.kind === 'bond' || g.kind === 'fence' ? `enc-${g.arg}` : to[1])))
   const other = button('', () => world.swapGoal(i), 'rotate')
-  other.title = t('ui.next.other')
+  tip(other, t('ui.next.other'))
   other.setAttribute('aria-label', t('ui.next.other'))
   root.append(other)
   return {

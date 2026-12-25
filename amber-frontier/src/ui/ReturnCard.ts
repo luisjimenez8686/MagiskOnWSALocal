@@ -5,7 +5,7 @@ import type { ReturnReport } from '../game/progression/Workday'
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
-import { button, el } from './dom'
+import { button, el, tip } from './dom'
 import { dinoPortraitUrl, portraitImg } from './portraits'
 
 /** Retratos de especies nuevas que caben en la tarjeta. */
@@ -69,7 +69,7 @@ export class ReturnCard {
     const row = el('div', 'tb-row return-species')
     for (const id of list.slice(0, FACES)) {
       const img = portraitImg(dinoPortraitUrl(id, false), 'tb-portrait return-face')
-      img.title = SPECIES[id].name
+      tip(img, SPECIES[id].name)
       row.append(img)
     }
     if (list.length > FACES) row.append(el('span', 'tb-small tb-muted', t('ui.return.more', { n: list.length - FACES })))

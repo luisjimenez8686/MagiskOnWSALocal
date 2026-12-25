@@ -7,7 +7,7 @@ import { t, type TranslationKey } from '../i18n'
 import type { IconId } from '../render/IconArt'
 import { iconImg } from '../render/IconArt'
 import { PALETTES } from '../render/people/specialists'
-import { bar, button, el, section, setDisabled, setText } from './dom'
+import { bar, button, el, section, setDisabled, setText, tip } from './dom'
 
 const ICON: Readonly<Record<GrantId, IconId>> = {
   marine: 'zone_lagoon', feathered: 'grant_feather', permian: 'biome_permian', sky: 'zone_aviary', rift: 'biome_rift',
@@ -19,7 +19,7 @@ function paintPay(root: HTMLElement, r: GrantReward): void {
   const items = [['funds', r.funds, 'good.funds'], ['fossil', r.fossils, 'good.fossils'], ['medal', r.medals, 'good.medals'], ['amber', r.amber, 'good.amber']] as const
   root.replaceChildren(...items.filter(([, n]) => n > 0).map(([icon, n, name]) => {
     const s = el('span', '')
-    s.title = t(name, { n: formatNumber(n) })
+    tip(s, t(name, { n: formatNumber(n) }))
     s.append(iconImg(icon), document.createTextNode(formatNumber(n)))
     return s
   }))

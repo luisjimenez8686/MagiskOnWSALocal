@@ -1,7 +1,7 @@
 import { FOCUS_TAGS, daySeconds, type FocusDay, type FocusTag } from '../game/wellbeing/FocusLog'
 import type { GameWorld } from '../game/GameWorld'
 import { getLocale, LOCALE_INFO, t } from '../i18n'
-import { el } from './dom'
+import { el, tip } from './dom'
 
 /**
  * Color fijo de cada etiqueta. Paleta categórica comprobada sobre la pizarra #1a2421: separación con
@@ -66,7 +66,7 @@ export function focusChart(world: GameWorld): { root: HTMLDivElement; update: ()
           // La primera etiqueta queda abajo.
           stack.prepend(seg)
         })
-        col.title = lines.join('\n')
+        tip(col, lines.join('\n'))
         col.append(el('div', 'tb-focus-val', sum >= 30 ? String(minutes(sum)) : ''), stack, el('div', 'tb-focus-day', fmt.format(date).replace('.', '').slice(0, 3)))
         return col
       }),

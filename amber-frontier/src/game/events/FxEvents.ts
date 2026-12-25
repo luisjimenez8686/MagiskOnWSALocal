@@ -40,8 +40,14 @@ export type GameEvent =
   /** (L4·7) Empieza la Fiebre de Ámbar. */
   | { type: 'fever' }
   | { type: 'complete' }
+  /** (L4·83) Un esqueleto fósil entero, una inclusión de ámbar abierta, un Combo de definitivas y una pausa visual hecha. */
+  | { type: 'skeletonDone' }
+  | { type: 'inclusion' }
+  | { type: 'comboUlt' }
+  | { type: 'eyeDone' }
   | { type: 'achievement'; id: string }
   | { type: 'pomodoroDone' }
+  | { type: 'breakOver' }
   | { type: 'modeChanged' }
   | { type: 'progressChanged' }
   /** (21) Vocalización procedural de una familia de dinosaurios. */

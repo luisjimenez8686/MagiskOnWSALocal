@@ -13,16 +13,16 @@ export type CrewMove =
   | 'idle' | 'walk' | 'run' | 'carry' | 'work' | 'dig' | 'shovel' | 'brush' | 'note' | 'point' | 'snap' | 'inspect' | 'drink'
   | 'brace' | 'lift' | 'stow' | 'aim' | 'cheer'
   | 'sift' | 'detect' | 'map' | 'plaster' | 'measure' | 'chat' | 'wipe' | 'stake' | 'sneak' | 'feed' | 'sit' | 'pour' | 'thumbs'
-  | 'hike' | 'wave'
+  | 'hike' | 'wave' | 'stretch'
   // En la mina: picar por encima de la cabeza, empujar la vagoneta y colgar una antorcha.
   | 'hew' | 'push' | 'light'
   // En el cielo: colgado del ala delta.
   | 'glide'
 /**
  * Qué pasa en la escena: estaciones de campo, de marcha hacia la siguiente, registrando la guarida, a la carrera (Fiebre),
- * reponiéndose, en guardia (la Arena y las emergencias), bajo el domo o de viaje en el vehículo.
+ * reponiéndose, en guardia (la Arena y las emergencias), bajo el domo, de viaje en el vehículo o de descanso en el Parque.
  */
-export type CrewScenery = 'drive' | 'field' | 'march' | 'explore' | 'trail' | 'rest' | 'guard' | 'shelter'
+export type CrewScenery = 'drive' | 'field' | 'march' | 'explore' | 'trail' | 'rest' | 'guard' | 'shelter' | 'break'
 /** ¿Van todos juntos, cada uno en su puesto? */
 const formed = (k: CrewScenery): boolean => k === 'guard' || k === 'shelter'
 
@@ -112,6 +112,17 @@ const TRAIL: Readonly<Record<SpecialistId, readonly Job[]>> = {
   engineer: [job('work', 'group', 8, 12, { z: 3 })],
 }
 
+/** De descanso en la plaza del Parque: sentarse, charlar, beber, estirarse y mirar el sitio con calma. */
+const loose = job('stretch', 'here', 7, 7.4, HERE)
+const BREAK: Readonly<Record<SpecialistId, readonly Job[]>> = {
+  tracker: [seat(3), chat, job('point', 'field', 6, 9, { z: -4 }), loose, drink, job('map', 'field', 10, 15, { z: 2, look: 'left' })],
+  vet: [chat, seat(-4), drink, job('note', 'field', 9, 13, { z: 3 }), loose],
+  photographer: [job('snap', 'field', 9, 13, { z: 3 }), seat(-3), chat, job('snap', 'field', 8, 12, { z: 2, look: 'left' }), loose, drink],
+  paleontologist: [job('note', 'field', 10, 14, { z: -3, look: 'left' }), chat, drink, seat(4), loose],
+  ranger: [job('map', 'field', 10, 14, { z: -5 }), drink, chat, seat(2), loose],
+  engineer: [seat(-5), loose, chat, drink, job('note', 'field', 9, 13, { z: 4 })],
+}
+
 /** De marcha: anda con el grupo, cada cual a su aire. */
 const HIKE: Job = job('hike', 'march', CS.wanderEvery[0], CS.wanderEvery[1], { z: 0 })
 /** Lo que se para a hacer cada uno en ruta: el grupo sigue y luego lo alcanza. */
@@ -149,7 +160,7 @@ const DRY: ReadonlySet<CrewMove> = new Set<CrewMove>(['drink', 'wipe', 'pour', '
 /** Lo que cansa: cada cierto tiempo se para a secarse la frente. */
 const HARD: ReadonlySet<CrewMove> = new Set<CrewMove>(['dig', 'shovel', 'stake', 'sift'])
 /** Lo que se puede dejar a medias para charlar un momento. */
-const TALKS: ReadonlySet<CrewMove> = new Set<CrewMove>(['idle', 'note', 'work', 'map', 'point', 'sift', 'shovel', 'dig', 'wipe', 'drink', 'thumbs'])
+const TALKS: ReadonlySet<CrewMove> = new Set<CrewMove>(['idle', 'note', 'work', 'map', 'point', 'sift', 'shovel', 'dig', 'wipe', 'drink', 'thumbs', 'stretch'])
 /** En guardia: de dos en dos y al tresbolillo, no en hilera. px por detrás del primero (en separaciones) y fondo. */
 const GUARD: readonly (readonly [number, number])[] = [[0, 3], [0.55, -6], [1.5, 4], [2.05, -5], [3, 2], [3.5, -6]]
 /** Desde este puesto se rodea al animal (`flank`). */
@@ -377,6 +388,20 @@ export class CrewStage {
     this.sort()
   }
 
+  /** Todos a la vez, cada uno donde esté: un trago o un estirón. Lo que tenían entre manos lo retoman después. */
+  together(move: 'drink' | 'stretch', s: CrewScene): void {
+    const j = move === 'drink' ? SIP : LIMBER
+    for (const m of this.members) {
+      if (m.aboard) continue
+      // Quien va de camino lo hace al llegar.
+      this.foundX = m.arrived ? m.x : m.toX
+      this.foundSpot = -1
+      this.start(m, j, s)
+      // No son un reloj: cada cual tarda lo suyo en empezar.
+      m.lag = this.rng() * CS.lag * 0.7
+    }
+  }
+
   /** ¿Van todos dentro? */
   get allAboard(): boolean {
     for (const m of this.members) if (!m.aboard) return false
@@ -442,7 +467,7 @@ export class CrewStage {
   // ---------------------------------------------------------------- a dónde va cada uno
 
   private deck(m: CrewMember, s: CrewScene): readonly Job[] {
-    return s.kind === 'rest' ? REST[m.id] : s.kind === 'explore' ? EXPLORE[m.id] : s.kind === 'trail' ? TRAIL[m.id] : DECK[m.id]
+    return s.kind === 'rest' ? REST[m.id] : s.kind === 'break' ? BREAK[m.id] : s.kind === 'explore' ? EXPLORE[m.id] : s.kind === 'trail' ? TRAIL[m.id] : DECK[m.id]
   }
 
   private find(s: CrewScene, serial: number): CrewSpot | null {
@@ -556,9 +581,11 @@ export class CrewStage {
   private seekField(m: CrewMember, j: Job, s: CrewScene, anywhere: boolean): boolean {
     const lo = s.truck + CS.aisle + s.ahead
     const hi = Math.max(lo + 60, s.far + s.ahead)
+    // Quien sale a la plaza elige entre toda ella: buscando desde la puerta, todos querrían el primer hueco.
+    const fresh = s.kind === 'break' && m.x < lo
     let best = -Infinity
     for (let k = 0; k < 7; k++) {
-      const x = Math.max(lo, Math.min(hi, m.x + (anywhere ? (this.rng() - 0.5) * 260 : CS.stroll[0] + this.rng() * (CS.stroll[1] - CS.stroll[0]))))
+      const x = fresh ? lo + this.rng() * (hi - lo) : Math.max(lo, Math.min(hi, m.x + (anywhere ? (this.rng() - 0.5) * 260 : CS.stroll[0] + this.rng() * (CS.stroll[1] - CS.stroll[0]))))
       if (!this.outside(x, s) || !this.free(m, x, j.z)) continue
       let room = 170
       for (const o of this.members) if (o !== m) room = Math.min(room, Math.abs(o.toX - x))
@@ -1055,5 +1082,8 @@ export class CrewStage {
   }
 }
 
+/** Lo que hace todo el equipo mientras se ve el aviso del descanso: dos tragos, o estirarse dos veces. */
+const SIP: Job = job('drink', 'here', 9.2, 9.2, HERE)
+const LIMBER: Job = job('stretch', 'here', 14, 14.4, HERE)
 /** Si no hay nada mejor que hacer: mira alrededor un momento. */
 const IDLE: Job = job('idle', 'here', 3, 5, HERE)

@@ -11,6 +11,7 @@ import { formatNumber } from '../../game/format'
 import { FOSSILS_PER_EGG } from '../../game/GameWorld'
 import { bar, button, el, section, setDisabled, setLabel, setText } from '../dom'
 import { budgetBlock } from '../budgetBlock'
+import { dayReportBlock } from '../dayReportBlock'
 import { grantsBlock } from '../grantsBlock'
 import { doctorPortraitUrl, portraitImg } from '../portraits'
 import { renderTradePane } from '../tradeBlocks'
@@ -37,8 +38,10 @@ function branchFx(b: PatentBranch, r: number): string {
 export const renderContractsTab: TabRender = (outer, ctx) =>
   subviews(outer, ctx, 'desk', (v) => t(`ui.desk.view.${v}`), { today: renderTodayPane, trade: renderTradePane, science: renderSciencePane, reserve: renderReservePane })
 
-/** Hoy: enfoque, misiones del escritorio, tareas del día y (9) contratos de campo. */
+/** Hoy: (L4·85) el día en tres cifras, enfoque, misiones del escritorio, tareas del día y (9) contratos de campo. */
 const renderTodayPane: TabRender = (root, { world, actions }) => {
+  const day = dayReportBlock(world)
+  root.append(day.root)
   // (L3·35) Enfoque: etiqueta, inicio rápido y minutos de los últimos 7 días.
   const focus = section(t('ui.focus.title'), 'timer')
   const tagRow = el('div', 'tb-choice')
@@ -142,6 +145,7 @@ const renderTodayPane: TabRender = (root, { world, actions }) => {
     const po = world.pomodoro
     setLabel(pomoBtn, po.state === 'idle' ? t('ui.focus.start') : `${t(po.state === 'focus' ? 'ui.focus.cancel' : 'ui.hud.break')} ${formatClock(po.remaining(Date.now()))}`)
     chart.update()
+    day.update()
     for (const d of deskRows) d()
     setText(dailyNote, t('ui.daily.note', { n: formatNumber(world.dailyReward()), xp: PRODUCTIVITY.dailyXp, done: r.state.tasksDone }))
     for (const d of dailyRows) d()

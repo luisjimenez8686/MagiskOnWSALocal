@@ -11,7 +11,7 @@ import { formatNumber } from '../../game/format'
 import { pieceName, specialistName } from '../../game/SpecialistSystem'
 import { BIOME_IDS, BIOMES, isOuterBiome, isPlayableBiome, type BiomeId } from '../../game/world/biomes'
 import type { IconId } from '../../render/IconArt'
-import { bar, button, copyText, el, section, setDisabled, setLabel, setText, toggle } from '../dom'
+import { bar, button, copyText, el, section, setDisabled, setLabel, setText, toggle, tip } from '../dom'
 import { iconImg } from '../../render/IconArt'
 import { destBlock } from '../destBlock'
 import { forecastBlock } from '../forecastBlock'
@@ -59,8 +59,8 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   const readyBar = bar('#38bdf8')
   const lvDown = button('\u2212', () => world.stepLevel(-1), undefined, 'tb-step')
   const lvUp = button('+', () => world.stepLevel(1), undefined, 'tb-step')
-  lvDown.title = t('ui.map.levelDown')
-  lvUp.title = t('ui.map.levelUp')
+  tip(lvDown, t('ui.map.levelDown'))
+  tip(lvUp, t('ui.map.levelUp'))
   const lvText = el('span', 'tb-strong')
   const lvBest = el('span', 'tb-small tb-muted')
   const lvRow = el('div', 'tb-row')

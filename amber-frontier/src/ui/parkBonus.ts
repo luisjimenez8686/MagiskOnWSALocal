@@ -3,7 +3,7 @@ import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIALIST_IDS } from '../game/SpecialistSystem'
 import { t } from '../i18n'
-import { el, section, setText } from './dom'
+import { el, section, setText, tip } from './dom'
 
 const pct = (v: number): string => (Math.round(v * 1000) / 10).toString()
 
@@ -18,10 +18,10 @@ export function parkBonusBlock(world: GameWorld): { root: HTMLDivElement; update
   const cap = el('div', 'tb-small tb-muted', t('combat.parkBonusCap'))
   const stats = el('div', 'tb-small')
   const top = PARK_COMBAT_CAPS.park
-  root.title = t('combat.parkBonusTip', {
+  tip(root, t('combat.parkBonusTip', {
     atk: pct(top.atkPct.cap), hp: pct(top.maxHpPct.cap), crit: pct(top.critChance.cap), def: pct(top.defPct.cap),
     aps: pct(top.attackSpeed.cap), en: pct(top.energyGain.cap), pen: pct(top.shieldPen.cap), res: pct(top.bossResist.cap),
-  })
+  }))
   root.append(line1, line2, cap, stats)
   const update = (): void => {
     const b = world.park.getParkCombatBonuses()

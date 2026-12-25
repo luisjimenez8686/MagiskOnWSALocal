@@ -46,10 +46,14 @@ import { Presence } from './Presence'
 import { dateKey, weekday, newStreakState, StreakSystem } from './progression/StreakSystem'
 import type { LoadedGame, SaveData } from './SaveSystem'
 import { SAVE } from './config'
-import { DEFAULT_SETTINGS, isCalm, type Settings } from './Settings'
+import { DEFAULT_SETTINGS, isCalm, pomodoroPlan, type Settings } from './Settings'
 import { EyeBreak } from './wellbeing/EyeBreak'
 import { FocusLog } from './wellbeing/FocusLog'
-import { EYE_BREAK, STREAK, WEEKEND } from './config'
+import { DayLog, newDayReport, type DayReport } from './wellbeing/DayLog'
+import { BreakCare } from './wellbeing/BreakCare'
+import { BreakTeam } from './world/BreakTeam'
+import { markSeen, newNoveltyFlags, noveltyOf, type NoveltyFlags, type NoveltyNow, type NoveltySeen, type NoveltySpot } from './progression/Novelty'
+import { BREAK_CARE, EYE_BREAK, STREAK, WEEKEND } from './config'
 import {
   ABILITY_OF, type SpecBranch, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
   type GearSlot, type SpecialistId,
@@ -317,6 +321,15 @@ export class GameWorld {
   /** (L3·34) Pausa visual 20-20-20, (L3·35) diario de enfoque y (L3·39) ahorro de batería (lo fija main.ts). */
   readonly eyeBreak = new EyeBreak()
   readonly focusLog = new FocusLog([])
+  /** (L4·85) Pomodoros y rescates por día, (L4·87) aviso del descanso y el equipo descansando en la plaza. */
+  readonly dayLog = new DayLog([])
+  readonly breakCare = new BreakCare()
+  readonly breakTeam = new BreakTeam()
+  private readonly dayBuf = newDayReport()
+  /** (L4·89) Lo ya visto y lo que tiene novedades (se recalcula cada segundo y al abrir un sitio). */
+  private seen: NoveltySeen = { hatched: 0, skeletons: 0, notes: 0, research: 0 }
+  readonly novelty: NoveltyFlags = newNoveltyFlags()
+  private readonly noveltyBuf: NoveltyNow = { hatched: 0, skeletons: 0, notes: 0, research: 0, eggReady: false, claims: 0, researchReady: false }
   lowPower = false
   /** (L3·33) ×2 mientras dura la Guardia Dominical. */
   sundayMult = 1
@@ -1001,6 +1014,7 @@ export class GameWorld {
     else if (pomo === 'breakOver') this.onBreakOver()
     this.updateFlow(dt)
     this.updateEyeBreak(dt)
+    this.stepBreak(dt)
 
     this.secondTimer += dt
     if (this.secondTimer >= 1) {
@@ -1159,6 +1173,7 @@ export class GameWorld {
       if (night && this.mode === 'expedition') this.toasts.push(t(`night.${night}.name`), t(`night.${night}.fx`), '#a5b4fc', 6)
     }
     if (this.routine.ensureDay(dateKey(new Date(now)))) this.events.push({ type: 'progressChanged' })
+    this.refreshNovelty()
     this.atlasSecond()
     this.endgameSecond(now)
     this.worksSecond(now)
@@ -1682,6 +1697,7 @@ export class GameWorld {
             this.shake.shake('medium')
           }
           this.events.push({ type: 'ability', id: ABILITY_OF[o.b] })
+          this.events.push({ type: 'comboUlt' })
           break
         case 'quick':
           this.quickFeedback(o.id, show)
@@ -1878,7 +1894,7 @@ export class GameWorld {
     this.contracts.add('rescue')
     this.daily('rescue', 1)
     this.teamXp(EXPEDITION.rescueXp)
-    if (this.streak.rescue(dateKey(new Date()))) this.onStreakDay()
+    this.noteRescue()
     if (this.park.enclosure(id)) {
       // Especie repetida: muestra de ADN y donación de los visitantes (no se amontonan en el parque).
       const dna = Math.max(1, Math.round(def.dnaForEgg * EXPEDITION.duplicateDnaFraction))
@@ -2419,7 +2435,7 @@ export class GameWorld {
         this.events.push({ type: 'progressChanged' })
         continue
       }
-      if (this.streak.rescue(dateKey(new Date()))) this.onStreakDay()
+      this.noteRescue()
       this.toasts.push(t(o.rare ? 'toast.hatchedRare' : 'toast.hatched'), SPECIES[o.species].name, o.rare ? '#c084fc' : '#fbbf24', 6)
       if (this.mode === 'park') this.particles.goldenAura(70, GROUND_Y - 20, 30, 16)
       this.events.push({ type: 'hatch', rare: o.rare })
@@ -4453,7 +4469,7 @@ export class GameWorld {
     const piece = t(`skeleton.piece.${d.piece}`)
     if (d.complete) {
       this.toasts.push(t('toast.skeletonDone', { name }), t(`skeleton.bonus.${SKELETON_BONUS_KEY[d.skeleton]}` as TranslationKey, { n: Math.round(LAB.skeletonBonus * 100) }), '#fde68a', 8)
-      this.events.push({ type: 'complete' })
+      this.events.push({ type: 'skeletonDone' })
       this.applyWeatherFx()
     } else {
       this.toasts.push(t('toast.skeletonPiece'), t('toast.skeletonPieceText', { piece, name, n: this.lab.pieces(d.skeleton) }), '#e7e5e4', 5)
@@ -4476,6 +4492,7 @@ export class GameWorld {
       this.floats.spawn(t(`inclusion.${id}`), x, GROUND_Y - 80, '#fbbf24', true)
       this.particles.goldenAura(x, GROUND_Y - 14, 18, 10)
     }
+    this.events.push({ type: 'inclusion' })
     this.applyWeatherFx()
     this.events.push({ type: 'progressChanged' })
   }
@@ -5000,12 +5017,15 @@ export class GameWorld {
     this.particles.goldenAura(this.mode === 'park' ? 70 : this.specialistX(0), GROUND_Y - 20, 40, 18)
     this.events.push({ type: 'pomodoroDone' })
     this.daily('pomodoro', 1)
+    this.dayLog.add(dateKey(new Date()), 'pomodoros')
     // (L3·34) Se ofrece descansar la vista (nunca en una reunión ni con la ventana oculta).
     if (this.settings.eyeBreak && !this.settings.meeting && !this.hidden) this.eyeBreak.start()
     // (F6·48) Descanso: el equipo vuelve al Parque y regresa a la expedición al terminar.
     if (this.settings.autoParkBreak && this.mode === 'expedition') {
       this.setMode('park')
       this.breakParked = true
+      // (L4·87) El equipo descansa en la plaza: la vista empieza ahí y luego sigue de paseo.
+      this.park.watch(BreakTeam.plaza, BREAK_CARE.hold)
     }
   }
 
@@ -5013,6 +5033,7 @@ export class GameWorld {
     if (this.breakParked && this.mode === 'park') this.setMode('expedition')
     this.breakParked = false
     this.toasts.push(t('toast.breakOver'), t('toast.breakOverText'), '#38bdf8', 5)
+    this.events.push({ type: 'breakOver' })
   }
 
   // ---------------------------------------------------------------- (F6) rutina
@@ -5160,7 +5181,55 @@ export class GameWorld {
     this.park.addWelfareAll(EYE_BREAK.welfare)
     this.toasts.push(t('toast.eyeDone'), t('toast.eyeDoneText', { n: EYE_BREAK.welfare }), '#7dd3fc', 5)
     if (this.mode === 'park') this.particles.goldenAura(70, GROUND_Y - 20, 30, 14)
+    this.events.push({ type: 'eyeDone' })
     this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L4·87) Descanso del Pomodoro: el aviso de agua o de estirarse y el equipo en la plaza del Parque, a la vez. */
+  private stepBreak(dt: number): void {
+    const on = this.pomodoro.state === 'break' && !this.settings.meeting
+    this.breakCare.update(dt, on && !this.hidden, this.eyeBreak.active, this.settings.breakTip)
+    const entrance = this.park.plots()[0]
+    this.breakTeam.step(dt, on, this.parkShown, !this.response.on && !this.emergency.active, entrance?.right ?? 0, this.formation(), this.breakCare.tip)
+  }
+
+  /** Un rescate o un nacimiento cuentan para la racha y (L4·85) para el resumen del día. */
+  private noteRescue(): void {
+    const day = dateKey(new Date())
+    this.dayLog.add(day, 'rescued')
+    if (this.streak.rescue(day)) this.onStreakDay()
+  }
+
+  /** (L4·85) Hoy frente al promedio de los 7 días anteriores (objeto reutilizado). */
+  dayReport(now: number): DayReport {
+    return this.dayLog.report(this.focusLog.days, new Date(now), this.dayBuf)
+  }
+
+  // ---------------------------------------------------------------- (L4·89) novedades
+
+  private noveltyNow(): NoveltyNow {
+    const n = this.noveltyBuf
+    n.hatched = this.incubator.state.hatched
+    n.skeletons = Math.max(this.lab.completeCount, this.endgame.archive.skeletons)
+    n.notes = this.atlas.state.notes
+    n.research = this.endgame.research.unlocked ? this.endgame.research.step + 1 : 0
+    n.eggReady = this.incubator.current === null && this.nextAutoEgg() !== null
+    n.claims = 0
+    for (let i = 0; i < this.contracts.state.list.length; i++) if (this.contracts.canClaim(i)) n.claims++
+    for (const k of this.routine.state.tasks) if (!k.claimed && k.progress >= k.target) n.claims++
+    n.researchReady = this.researchNow()?.ready === true
+    return n
+  }
+
+  /** Recalcula los puntos de las pestañas. */
+  refreshNovelty(): NoveltyFlags {
+    return noveltyOf(this.seen, this.noveltyNow(), this.novelty)
+  }
+
+  /** La Tableta enseña ese sitio: lo que contaba deja de ser nuevo. */
+  seeNovelty(spot: NoveltySpot): void {
+    markSeen(this.seen, this.noveltyNow(), spot)
+    this.refreshNovelty()
   }
 
   /** (L3·33/36) Cambio de día de la racha, Bien Descansado y Guardia Dominical (1 Hz). */
@@ -5550,7 +5619,7 @@ export class GameWorld {
   startPomodoro(now: number, testMode = false): void {
     this.logFocus(now)
     this.eyeBreak.cancel()
-    const [focus, rest] = PRODUCTIVITY.presets[this.settings.pomoPreset]
+    const [focus, rest] = pomodoroPlan(this.settings)
     this.pomodoro.start(testMode ? POMODORO.testSeconds : focus, now, rest)
   }
 
@@ -5970,6 +6039,8 @@ export class GameWorld {
       lab: this.lab.state,
       endgame: this.endgame,
       focusLog: this.focusLog.days,
+      dayLog: this.dayLog.days,
+      novelty: { ...this.seen },
       crew: this.crew,
       inspection: this.inspection.state,
       works: this.works,
@@ -6017,6 +6088,7 @@ export class GameWorld {
     this.cladeSecond(false)
     this.endgame = g.endgame
     this.focusLog.days = g.focusLog
+    this.dayLog.days = g.dayLog
     this.crew = g.crew
     this.inspection.state = g.inspection
     this.inspection.left = 0
@@ -6043,6 +6115,10 @@ export class GameWorld {
       this.routine.state.fromDemo = true
       this.toasts.push(t('toast.demoTransfer'), t('toast.demoTransferText'), '#f59e0b', 8)
     }
+    // (L4·89) Una partida de antes de los avisos empieza con todo visto.
+    const now0 = this.noveltyNow()
+    this.seen = g.novelty ?? { hatched: now0.hatched, skeletons: now0.skeletons, notes: now0.notes, research: now0.research }
+    this.refreshNovelty()
     this.chronicleComplete = this.atlas.complete
     this.weather.enabled = g.settings.weatherEnabled
     this.mode = g.mode

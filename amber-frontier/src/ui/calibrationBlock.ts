@@ -4,7 +4,7 @@ import { formatNumber } from '../game/format'
 import { cheapestUpgrade, meanCalibration, MODULE_CHOICES, moduleFx, moduleRank, moduleSum, type ModuleChoice, type NextPiece } from '../game/progression/Calibration'
 import { pieceName, specialistName, type GearSlot, type SpecialistId } from '../game/SpecialistSystem'
 import { t } from '../i18n'
-import { button, el, section, setDisabled, setText, toggle } from './dom'
+import { button, el, section, setDisabled, setText, toggle, tip } from './dom'
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'] as const
 
@@ -65,8 +65,8 @@ export function moduleRow(world: GameWorld, id: SpecialistId, slot: GearSlot): M
         const fx = moduleFx(slot, c)
         setText(b, `${t(`mod.${fx}`)} ${ROMAN[rank] ?? rank}`)
         b.classList.toggle('active', m.mod[slot] === c)
-        const tip = `${t(`mod.${fx}.fx`, { n: percent(rank * CALIBRATION.module[fx]) })} ${t('ui.cal.total', { n: percent(moduleSum(world.team.state, fx)) })}`
-        if (b.title !== tip) b.title = tip
+        const text = `${t(`mod.${fx}.fx`, { n: percent(rank * CALIBRATION.module[fx]) })} ${t('ui.cal.total', { n: percent(moduleSum(world.team.state, fx)) })}`
+        tip(b, text)
       }
     },
   }

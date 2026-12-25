@@ -5,7 +5,7 @@ import { regionFor, regionName } from '../../game/sanctuary/Genome'
 import { SKELETON_BONUS, SKELETON_IDS, SKELETON_PIECES } from '../../game/sanctuary/Lab'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../../game/world/biomes'
-import { bar, button, el, section, setDisabled, setLabel, setText, toggle } from '../dom'
+import { bar, button, el, section, setDisabled, setLabel, setText, toggle, tip } from '../dom'
 import { BIOME_ICON } from '../biomeIcons'
 import { dinoPortraitUrl, portraitImg, skeletonPlateUrl } from '../portraits'
 import { renderRdPane } from '../rdBlock'
@@ -44,26 +44,26 @@ const renderLabPane: TabRender = (root, { world }) => {
   const chamberBtns = new Map<PlayableBiomeId, HTMLButtonElement>()
   for (const b of PLAYABLE_BIOMES) {
     const btn = button('', () => world.setChamber(b), BIOME_ICON[b])
-    btn.title = t(`biome.${b}.name`)
+    tip(btn, t(`biome.${b}.name`))
     chamberBtns.set(b, btn)
     chamberRow.append(btn)
   }
   head.append(chamberLine, chamberRow, regionLine)
   const follow = toggle(t('ui.lab.chamberFollow'), world.chamberAuto, (v) => world.setChamberAuto(v))
-  follow.title = t('ui.lab.chamberFollowHint')
+  tip(follow, t('ui.lab.chamberFollowHint'))
   if (world.canChamberAuto) head.append(follow)
 
   // (11) Catalizador de Morfo y (13) inyección de Ámbar Puro.
   const catalyst = toggle(t('ui.lab.catalyst', { a: LAB.catalystAmber, f: LAB.catalystFossils }), lab.state.catalystNext, (v) => world.setCatalyst(v))
-  catalyst.title = t('ui.lab.catalystHint', { n: LAB.catalystMult })
+  tip(catalyst, t('ui.lab.catalystHint', { n: LAB.catalystMult }))
   const inject = button(t('ui.lab.inject', { n: LAB.injectCost, p: Math.round(LAB.injectBoost * 100) }), () => world.injectAmber(), 'egg')
   const supreme = button(t('ui.lab.supreme', { n: LAB.supremeAmber }), () => world.supremeCatalyst(), 'morph')
-  supreme.title = t('ui.lab.supremeHint', { p: Math.round(MORPHS.crystalChance * 100) })
+  tip(supreme, t('ui.lab.supremeHint', { p: Math.round(MORPHS.crystalChance * 100) }))
   const boosts = el('div', 'tb-row tb-wrap')
   boosts.append(inject, supreme)
   // (L4·57) Relevo automático.
   const relay = toggle(t('ui.lab.autoEgg'), lab.state.autoEgg, (v) => world.setAutoEgg(v))
-  relay.title = t('ui.lab.autoEggHint')
+  tip(relay, t('ui.lab.autoEggHint'))
   const relayNext = el('div', 'tb-row tb-small tb-muted')
   const relayFace = portraitImg('', 'tb-mini')
   const relayText = el('span', '')
@@ -150,7 +150,7 @@ const renderLabPane: TabRender = (root, { world }) => {
     const cata = catalystEggButton(world, id)
     // (L4·57) Objetivo del relevo.
     const goal = button('', () => world.setEggTarget(id), 'target', lab.state.target === id ? 'tb-icon-btn active' : 'tb-icon-btn')
-    goal.title = t('ui.lab.target')
+    tip(goal, t('ui.lab.target'))
     goal.setAttribute('aria-pressed', String(lab.state.target === id))
     const side = el('div', 'tb-row')
     side.append(goal, btn, cata.root)

@@ -12,7 +12,7 @@ import { BIOME_IDS, BIOMES, type BiomeId } from '../game/world/biomes'
 import { t } from '../i18n'
 import { iconImg } from '../render/IconArt'
 import { BIOME_ICON } from './biomeIcons'
-import { bar, button, copyText, el, section, setDisabled, setLabel, setText } from './dom'
+import { bar, button, copyText, el, section, setDisabled, setLabel, setText, tip } from './dom'
 import { dinoPortraitUrl, portraitImg } from './portraits'
 import type { TabRender } from './types'
 
@@ -82,7 +82,7 @@ function rush(world: GameWorld): Block {
         pays = []
         bosses.replaceChildren(...list.map((id, i) => {
           const card = el('div', 'tb-boss')
-          card.title = t('ui.rush.pay', { n: i + 1, m: RAID.rushMedals[i] ?? 0, f: RAID.rushFossils[i] ?? 0 })
+          tip(card, t('ui.rush.pay', { n: i + 1, m: RAID.rushMedals[i] ?? 0, f: RAID.rushFossils[i] ?? 0 }))
           const pay = el('div', 'tb-row tb-small')
           pay.append(iconImg('medal'), el('span', '', String(RAID.rushMedals[i] ?? 0)), iconImg('fossil'), el('span', '', String(RAID.rushFossils[i] ?? 0)))
           card.append(portraitImg(dinoPortraitUrl(id, false)), el('div', 'tb-small tb-boss-name', SPECIES[id].name), pay)
@@ -213,13 +213,13 @@ function reto(world: GameWorld): Block {
     setLabel(share, t('ui.reto.copy'))
     if (code === null || r === null) return
     face.src = dinoPortraitUrl(r.species, false)
-    face.title = SPECIES[r.species].name
+    tip(face, SPECIES[r.species].name)
     setText(place, `${BIOMES[r.biome].name} · ${SPECIES[r.species].name}`)
     r.mods.forEach((m, i) => {
       const e = tagEls[i]
       if (!e) return
       setText(e, t(`weekly.mod.${m}`))
-      e.title = t(`weekly.fx.${m}`)
+      tip(e, t(`weekly.fx.${m}`))
     })
     const old = retoAge(r, world.weekly.week)
     setText(age, old === 0 ? t('ui.reto.week') : t('ui.reto.weekAgo', { n: old }))
@@ -271,7 +271,7 @@ function reto(world: GameWorld): Block {
         form.biome = b
         change()
       }, BIOME_ICON[b], b === form.biome ? 'active' : '')
-      btn.title = BIOMES[b].name
+      tip(btn, BIOMES[b].name)
       btn.setAttribute('aria-label', BIOMES[b].name)
       return btn
     }))
@@ -283,7 +283,7 @@ function reto(world: GameWorld): Block {
         form.mods = on ? form.mods.filter((x) => x !== m) : [...form.mods, m].slice(-2)
         change()
       }, undefined, on ? 'active' : '')
-      btn.title = t(`weekly.fx.${m}`)
+      tip(btn, t(`weekly.fx.${m}`))
       return btn
     }))
     const grid = el('div', 'tb-grid')
@@ -293,7 +293,7 @@ function reto(world: GameWorld): Block {
         change()
       }, undefined, id === form.species ? 'tb-tile active' : 'tb-tile')
       tile.classList.remove('tb-btn')
-      tile.title = SPECIES[id].name
+      tip(tile, SPECIES[id].name)
       tile.setAttribute('aria-label', SPECIES[id].name)
       const img = portraitImg(dinoPortraitUrl(id, false), 'tb-tile-img')
       tile.append(img)

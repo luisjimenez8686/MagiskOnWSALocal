@@ -293,6 +293,25 @@ export const EYE_BREAK = {
 /** (L3·35) Diario de enfoque. */
 export const FOCUS_LOG = { keepDays: 35, chartDays: 7 } as const
 
+/** (L4·85) Resumen del día: días anteriores con los que se compara. */
+export const DAY_REPORT = { days: 7 } as const
+
+/** (L4·87) Aviso de agua o de estiramiento en el descanso del Pomodoro (s). */
+export const BREAK_CARE = {
+  /** Desde que empieza el descanso (el equipo tiene tiempo de salir a la plaza), o desde que acaba la pausa visual. */
+  delay: 12,
+  seconds: 16,
+  /** Con un descanso largo se repite cada tanto; con uno más corto que esto, solo una vez. */
+  every: 240,
+  fade: 0.6,
+  /** El equipo en la plaza del Parque: puerta por la que sale, y desde dónde y hasta dónde se reparte respecto de ella (px). */
+  door: 330,
+  before: 160,
+  span: 470,
+  /** La vista se queda en la plaza este rato (s) antes de seguir de paseo. */
+  hold: 60,
+} as const
+
 /** (L3·39) FPS con el ahorro de batería activo. */
 export const BATTERY_FPS = 15
 
@@ -1841,6 +1860,8 @@ export const ONBOARDING = {
 export const PRODUCTIVITY = {
   /** [foco, descanso] en segundos. */
   presets: { micro: [15 * 60, 3 * 60], short: [25 * 60, 5 * 60], long: [50 * 60, 10 * 60] },
+  /** (L4·86) Perfil a medida (min): de dónde a dónde llegan foco y descanso, y con cuánto empieza. */
+  custom: { focus: 40, focusMin: 10, focusMax: 90, focusStep: 5, rest: 8, restMin: 2, restMax: 20 },
   /** Actividad continua necesaria para entrar en flujo (s). */
   flowSeconds: 5 * 60,
   /** (L2·39) Silencio que rompe el flujo (s). */

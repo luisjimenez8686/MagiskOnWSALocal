@@ -2,16 +2,16 @@ import type { BiomeId } from '../world/biomes'
 import { DRIVES } from './Drives'
 
 /**
- * Una pieza original por paisaje, escrita a mano: la del Parque, la del Oceanario, la del Safari y una para cada
- * isla. Cada isla tiene dos caras: la serena (`a` y `b`, para el Modo Pacífico) y la de acción (`Drives.ts`), que
+ * Una pieza original por paisaje, escrita a mano: la del Parque, la del Oceanario, la del Safari, una para cada isla
+ * y (L4·81) una segunda para las noches tranquilas de las Dunas, el Dosel y el Pérmico. Cada isla tiene dos caras: la serena (`a` y `b`, para el Modo Pacífico) y la de acción (`Drives.ts`), que
  * se va cargando de instrumentos según se tensa el combate. Aquí solo está la partitura; `Score.ts` la arregla
  * compás a compás según lo que pase en el juego y `src/audio/MusicPlayer.ts` la toca.
  *
  * Melodía: `nota/pulsos` separadas por espacios, `-` = silencio y `|` = barra de compás (8 compases por sección).
  */
 
-export type MusicScene = 'sanctuary' | 'oceanarium' | 'safari' | 'jungle' | 'canopy' | 'canyon' | 'dunes' | 'lagoon' | 'frost' | 'salt' | 'ember' | 'rift' | 'permian' | 'mangrove' | 'blossom'
-export const MUSIC_SCENES: readonly MusicScene[] = ['sanctuary', 'oceanarium', 'safari', 'jungle', 'canopy', 'canyon', 'dunes', 'lagoon', 'frost', 'salt', 'ember', 'rift', 'permian', 'mangrove', 'blossom']
+export type MusicScene = 'sanctuary' | 'oceanarium' | 'safari' | 'jungle' | 'canopy' | 'canyon' | 'dunes' | 'lagoon' | 'frost' | 'salt' | 'ember' | 'rift' | 'permian' | 'mangrove' | 'blossom' | 'oasis' | 'mist' | 'tide'
+export const MUSIC_SCENES: readonly MusicScene[] = ['sanctuary', 'oceanarium', 'safari', 'jungle', 'canopy', 'canyon', 'dunes', 'lagoon', 'frost', 'salt', 'ember', 'rift', 'permian', 'mangrove', 'blossom', 'oasis', 'mist', 'tide']
 
 /** Instrumentos horneados en `src/audio/instruments.ts`. */
 export type Voice =
@@ -288,6 +288,58 @@ export const THEMES: Readonly<Record<MusicScene, Theme>> = {
       melody: 'F5/1 Ab5/1 Db5/2 | Bb5/1.5 G5/.5 Eb5/2 | C5/1 F5/1 Ab5/2 | G5/2 Eb5/1 C5/1 | Ab5/2 F5/1 Ab5/1 | G5/1 Bb5/1 Eb5/2 | Db5/1 F5/1 Ab5/1 F5/1 | G5/3 -/1',
     },
   },
+  // «Pozo de estrellas» · Re hijaz en 3/4. La noche de las Dunas: una nana junto al agua.
+  oasis: {
+    bpm: 88, beats: 3, lead: ['flute', 'harp'], color: 'kalimba', pad: 'strings', swing: 0,
+    a: {
+      chords: 'Dsus4 D Ebmaj7 D Cm6 Ebmaj7 Gm D',
+      melody: 'A4/2 G4/1 | F#4/1 A4/1 D5/1 | G5/1.5 F#5/.5 D5/1 | A5/2 F#5/1 | G5/1 Eb5/1 C5/1 | Bb4/1 D5/1 G5/1 | Bb5/1.5 A5/.5 G5/1 | A5/2 -/1',
+    },
+    b: {
+      chords: 'Gm Cm6 D Ebmaj7 Gm Cm6 D Dsus4',
+      melody: 'D5/1 G5/1 Bb5/1 | A5/1.5 G5/.5 Eb5/1 | F#5/1 A5/1 D6/1 | Bb5/1 G5/1 D5/1 | Bb5/1.5 A5/.5 G5/1 | G5/1 Eb5/.5 D5/.5 C5/1 | D5/1 F#5/1 A5/1 | G5/2 -/1',
+    },
+    groove: {
+      bass: '0-----|q-----',
+      lines: [
+        { voice: 'harp', hits: '0.2.1.|..3.2.', level: 0.3 },
+        { voice: 'kalimba', hits: '......|......|......|..2.34', pitch: 12, level: 0.2 },
+      ],
+    },
+  },
+  // «Niebla entre las copas» · Re dórico en 4/4. El Dosel cuando ya solo se oye gotear.
+  mist: {
+    bpm: 58, beats: 4, lead: ['piano', 'clarinet'], color: 'harp', pad: 'choir', swing: 0,
+    a: {
+      chords: 'Dm9 G6 Fmaj7 Em7 Dm9 Am7 Cadd9 G6',
+      melody: 'A4/1.5 D5/.5 F5/2 | E5/1 D5/1 B4/2 | C5/1 E5/1 A5/2 | G5/1.5 E5/.5 D5/2 | F5/1 E5/1 D5/1 A4/1 | C5/1 E5/1 G5/2 | E5/1.5 D5/.5 C5/1 G4/1 | A4/1 B4/2 -/1',
+    },
+    b: {
+      chords: 'Fmaj7 Cadd9 G/B Am7 Fmaj7 Em7 Dm9 Dm9',
+      melody: 'A5/2 C6/1 A5/1 | G5/1.5 E5/.5 D5/2 | B4/1 D5/1 G5/2 | E5/3 C5/1 | A5/1 E5/1 C5/1 E5/1 | D5/1 G5/1 B5/2 | A5/1 F5/1 D5/2 | E5/1 D5/2 -/1',
+    },
+  },
+  // «Marea sin orillas» · Fa menor en 6/8. El mar que rodeaba el único continente.
+  tide: {
+    bpm: 114, beats: 6, lead: ['piano', 'clarinet'], color: 'vibes', pad: 'strings', swing: 0,
+    a: {
+      chords: 'Fm9 Dbmaj7 Abmaj7 Eb Fm9 Bbm7 Dbmaj7 Csus4',
+      melody: 'C5/2 F5/1 Ab5/3 | Ab5/2 F5/1 C5/3 | Eb5/2 G5/1 C6/3 | Bb5/3 G5/3 | Ab5/2 G5/1 F5/3 | Db5/2 F5/1 Bb4/3 | C5/2 F5/1 Ab5/2 F5/1 | G5/5 -/1',
+    },
+    b: {
+      chords: 'Dbmaj7 Eb Cm7 Fm9 Bbm7 Eb Abmaj7 Abmaj7',
+      melody: 'F5/2 Ab5/1 C6/3 | Bb5/2 G5/1 Eb5/3 | Eb5/2 G5/1 Bb5/3 | Ab5/3 F5/3 | F5/2 Db5/1 Bb4/3 | G4/2 Bb4/1 Eb5/3 | C5/2 Eb5/1 G5/3 | Eb5/3 C5/2 -/1',
+    },
+  },
+}
+
+/** (L4·81) Cara nocturna de tres islas: comparte tono y cara de acción con la de día. */
+const NIGHT_OF: Readonly<Partial<Record<MusicScene, MusicScene>>> = { dunes: 'oasis', canopy: 'mist', permian: 'tide' }
+const DAY_OF: Readonly<Partial<Record<MusicScene, MusicScene>>> = { oasis: 'dunes', mist: 'canopy', tide: 'permian' }
+
+/** Pieza que toca de noche en ese lugar (la misma si no tiene otra). */
+export function nightScene(scene: MusicScene): MusicScene {
+  return NIGHT_OF[scene] ?? scene
 }
 
 const SCENE_OF: Readonly<Record<BiomeId, MusicScene>> = {
@@ -314,7 +366,14 @@ export function sceneFor(corner: ParkCorner | null, biome: BiomeId): MusicScene 
   return SCENE_OF[biome]
 }
 
+/** Dónde la pone el juego: las islas o el rincón del Parque, y si es la de la noche (para la gramola). */
+export function placesOf(scene: MusicScene): { corner: ParkCorner | null; biomes: BiomeId[]; night: boolean } {
+  const day = DAY_OF[scene] ?? scene
+  const corner = day === 'sanctuary' ? 'park' : day === 'oceanarium' || day === 'safari' ? day : null
+  return { corner, biomes: (Object.keys(SCENE_OF) as BiomeId[]).filter((b) => SCENE_OF[b] === day), night: day !== scene }
+}
+
 /** Cara de acción de una pieza (las del santuario no tienen). */
 export function driveOf(scene: MusicScene): Drive | null {
-  return DRIVES[scene] ?? null
+  return DRIVES[DAY_OF[scene] ?? scene] ?? null
 }

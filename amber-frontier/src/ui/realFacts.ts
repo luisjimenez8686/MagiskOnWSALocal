@@ -4,7 +4,7 @@ import { PALEO, periodName, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId }
 import { matchesQuery } from '../game/speciesQuery'
 import type { GameWorld } from '../game/GameWorld'
 import { getLocale, LOCALE_INFO, t } from '../i18n'
-import { button, copyText, el, section } from './dom'
+import { button, copyText, el, section, tip } from './dom'
 import { fossilMapUrl, naturalPlateUrl, scaleChartUrl } from './portraits'
 import { KEEP_FOCUS } from './speciesTools'
 
@@ -87,7 +87,7 @@ function timeline(id: SpeciesId): HTMLElement {
   for (const [name, from, to] of TIMELINE) {
     const seg = el('span', `tb-time-seg ${name}`)
     seg.style.width = `${(100 * (from - to)) / TIMELINE_START}%`
-    seg.title = name === 'carboniferous' || name === 'cenozoic' ? t(`ui.real.${name}`) : periodName(name)
+    tip(seg, name === 'carboniferous' || name === 'cenozoic' ? t(`ui.real.${name}`) : periodName(name))
     box.append(seg)
   }
   const [a, b] = timelineSpan(id)
@@ -174,8 +174,8 @@ export function encyclopediaBlock(world: GameWorld): HTMLElement {
   }
   const prev = button('‹', () => step(-1))
   const next = button('›', () => step(1))
-  prev.title = t('ui.real.prev')
-  next.title = t('ui.real.next')
+  tip(prev, t('ui.real.prev'))
+  tip(next, t('ui.real.next'))
   nav.append(prev, count, next)
   panel.append(input, names, nav, sheet)
 

@@ -55,7 +55,7 @@ import { DINO_STEPS } from './sprites/dinoTurn'
 import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from './turning'
 import { SpecialistSheets } from './people/SpecialistSheets'
 import { MineRenderer, SURFACE_GONE } from './mine/MineRenderer'
-import { CrewRenderer, crewLook, LAMP_Y, lampDrop } from './CrewRenderer'
+import { CrewRenderer, crewLook, LAMP_Y, lampDrop, type CrewLook } from './CrewRenderer'
 import { EmergencyRenderer } from './EmergencyRenderer'
 import { Silhouettes } from './Silhouettes'
 import { StationRenderer } from './StationRenderer'
@@ -130,8 +130,8 @@ const AFFIX_LABEL: Readonly<Record<EnemyAffix, TranslationKey | null>> = {
   spores: 'combat.affix.spores',
 }
 const AFFIX_FONT = 'bold 8px "Courier New", monospace'
-/** Hasta dónde baja el HUD, más el alto de una letra. */
-const HUD_BOTTOM = 38
+/** Lo que se deja bajo el HUD o la barra de recorrido para que quepa una letra. */
+const FLOAT_ROOM = 12
 /** Ancho que puede ocupar la barra de recorrido en la esquina derecha (px). */
 const NAV_ROOM = 420
 /** Lo que asoma el equipo (vehículo incluido) por fuera de su encuadre: más lejos ya no se dibuja. */
@@ -174,12 +174,16 @@ export class Renderer {
   private readonly base = new BaseCamp(this.light)
   /** Borde derecho del HUD en px de la franja (lo mide main.ts). */
   hudRight = 0
-  /** La barra de recorrido del Parque ocupa la esquina: los avisos bajan una fila. */
-  navOpen = false
+  /** Hasta dónde bajan el HUD y la barra de recorrido (0 = no hay barra), en px de la franja: dependen de la escala de la interfaz. */
+  hudBottom = 24
+  navBottom = 0
   /** Renglones ya cortados de cada aviso. */
   private readonly toastCache = new WeakMap<Toast, readonly string[]>()
   private readonly eyeLabel: Caption = { text: '', width: 0 }
   private readonly restLabel: Caption = { text: '', width: 0 }
+  private readonly careLabel: Caption = { text: '', width: 0 }
+  /** (L4·87) De descanso: sin barras de energía ni linternas. */
+  private readonly breakLook: CrewLook = { ...crewLook(), bars: false }
   private restSeen = 0
   private atCamp = false
   /** Hora con la que ya está preparada la escena que se verá al volver del campamento. */
@@ -252,9 +256,9 @@ export class Renderer {
 
   /** Eventos de presentación (los vacía main.ts cada frame). */
   onEvent(e: GameEvent): void {
-    if (e.type === 'rescue' || e.type === 'complete' || e.type === 'hatch') this.cheer = 1.6
+    if (e.type === 'rescue' || e.type === 'complete' || e.type === 'skeletonDone' || e.type === 'hatch') this.cheer = 1.6
     // El equipo entero solo salta por algo grande; de lo de cada día se alegra quien lo ha hecho (`CrewStage`).
-    if (e.type === 'complete' || e.type === 'hatch') this.party = 2.7
+    if (e.type === 'complete' || e.type === 'skeletonDone' || e.type === 'hatch') this.party = 2.7
     if (e.type === 'waveEvent' || e.type === 'fever') {
       this.waveBanner = WAVE_BANNER
       this.waveKind = e.type === 'fever' ? 'fever' : e.kind
@@ -386,6 +390,7 @@ export class Renderer {
         ctx.translate(-cam, 0)
       }
       this.drawPark(ctx, w)
+      this.drawBreakTeam(ctx, w)
       this.alarm.draw(ctx, w, false, this.clean)
       this.park.drawSplashes(ctx)
       this.park.layer(ctx, 2)
@@ -425,6 +430,17 @@ export class Renderer {
     }
     if (this.notices) this.drawToasts(ctx, w, width)
     if (w.eyeBreak.active) this.drawEyeBreak(ctx, w, width)
+    else if (w.breakCare.tip !== null) this.drawNotice(ctx, width, w.breakCare.tip === 'water' ? 'water' : 'stretch', t(`care.${w.breakCare.tip}`), this.careLabel, w.breakCare.alpha)
+  }
+
+  /** (L4·87) El equipo, de descanso en la plaza de entrada mientras dura la pausa del Pomodoro. */
+  private drawBreakTeam(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const b = w.breakTeam
+    if (!b.on) return
+    const o = this.breakLook
+    o.alpha = b.alpha
+    this.crew.draw(ctx, w, b.cast, o, true)
+    this.crew.draw(ctx, w, b.cast, o, false)
   }
 
   /**
@@ -518,7 +534,7 @@ export class Renderer {
   }
 
   /** Aviso centrado con icono; devuelve su borde izquierdo. El ancho del texto se mide una vez. */
-  private drawNotice(ctx: CanvasRenderingContext2D, width: number, icon: 'eye' | 'moon', label: string, c: Caption, alpha = 1): number {
+  private drawNotice(ctx: CanvasRenderingContext2D, width: number, icon: 'eye' | 'moon' | 'water' | 'stretch', label: string, c: Caption, alpha = 1): number {
     ctx.font = SMALL_FONT
     if (label !== c.text) {
       c.text = label
@@ -1533,7 +1549,7 @@ export class Renderer {
       const x = (f.x | 0) - off
       const life = Math.max(0, 1 - f.age / FLOATING_TEXT.life)
       // Sube entero por debajo del HUD y de la barra de recorrido: ninguno acaba tapado.
-      const top = x < this.hudRight || (this.navOpen && x > viewWidth(ctx) - NAV_ROOM) ? HUD_BOTTOM : 12
+      const top = Math.max(12, x < this.hudRight ? this.hudBottom + FLOAT_ROOM : 0, this.navBottom > 0 && x > viewWidth(ctx) - NAV_ROOM ? this.navBottom + FLOAT_ROOM : 0)
       const y = (f.y + Math.max(0, top - (f.y - FLOATING_TEXT.rise * life))) | 0
       ctx.font = f.big ? FONT : SMALL_FONT
       ctx.globalAlpha = life
@@ -1568,7 +1584,7 @@ export class Renderer {
   private drawToasts(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
     // Bajo el HUD si llega hasta aquí (monitores estrechos): los avisos nunca quedan tapados.
     const crowded = this.hudRight > width - TOAST_W - 12
-    let y = this.navOpen ? (crowded ? 52 : 28) : crowded ? 28 : 4
+    let y = 4 + Math.ceil(Math.max(this.navBottom, crowded ? this.hudBottom : 0))
     for (const t of w.toasts.items) {
       const fade = Math.min(1, t.time * 4, (t.life - t.time) * 3)
       ctx.globalAlpha = Math.max(0, fade)

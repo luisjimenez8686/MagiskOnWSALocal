@@ -2,8 +2,10 @@ import { DEFAULT_STRIP, stripSizeFrom, type StripSize } from '../../shared/ipc'
 import { isLocale, type Locale } from '../i18n/types'
 import { isFocusTag, type FocusTag } from './wellbeing/FocusLog'
 import { isPhotoFrame, parseStickers, type PhotoFrameId, type PhotoSticker } from './PhotoFrames'
-import { isAudioFileName, MUSIC, type BreakBehavior, type MusicSource } from './audio/MusicSystem'
-import { PRESENCE, type RestMinutes } from './config'
+import { isAudioFileName, MUSIC, type BreakBehavior, type MusicPiece, type MusicSource } from './audio/MusicSystem'
+import { MUSIC_SCENES } from './audio/Themes'
+import { parseHudQuick, type HudAction } from './HudQuick'
+import { PRESENCE, PRODUCTIVITY, type RestMinutes } from './config'
 
 /** Escenario completo con parallax o solo la franja de suelo (cero obstrucción). */
 export type SceneryMode = 'full' | 'ground'
@@ -40,10 +42,17 @@ export interface Settings {
   musicSync: boolean
   /** La música sigue la acción. */
   musicDynamic: boolean
-  musicCrackle: boolean
   musicBreak: BreakBehavior
   musicShuffle: boolean
   musicTracks: string[]
+  /** (L4·81) Gramola: la pieza elegida a mano, o `auto` = la de cada lugar. */
+  musicPiece: MusicPiece
+  /** (L4·81) Mezcla propia de lluvia, hoguera y mar (0..1), aparte de lo que suene en el lugar. */
+  mixRain: number
+  mixFire: number
+  mixSea: number
+  /** (L4·82) Bajo y percusión suaves en el Hito Apex. */
+  musicApex: boolean
   /** Debug: dibuja hitboxes y línea de suelo. */
   debugHitboxes: boolean
   /** (F6·45) Diorama (todo el paisaje) o Foco (solo suelo y personajes, HUD mínimo). */
@@ -58,8 +67,16 @@ export interface Settings {
   uiScale: UiScale
   /** (F6·50) Símbolos de rareza para daltonismo. */
   colorblind: boolean
-  /** (F6·48) Pomodoro 25/5 o 50/10. */
+  /** (F6·48) Pomodoro 15/3, 25/5, 50/10 o a medida. */
   pomoPreset: PomoPreset
+  /** (L4·86) Minutos de foco y de descanso del perfil a medida, y campana del final. */
+  pomoFocus: number
+  pomoBreak: number
+  pomoBell: PomoBell
+  /** (L4·87) Aviso de agua o de estiramiento durante el descanso. */
+  breakTip: BreakTip
+  /** (L4·84) Los dos accesos rápidos de la barra. */
+  hudQuick: readonly [HudAction, HudAction]
   /** (F6·48) Ir al Parque en los descansos del Pomodoro y volver al terminar. */
   autoParkBreak: boolean
   /** Ir solo al Parque cuando hay una emergencia de contención (y volver al acabar). */
@@ -96,8 +113,15 @@ export interface Settings {
 }
 
 /** (L3·43) Temas: solo cambian variables CSS (`src/ui/ui.css`). */
-export type UiTheme = 'slate' | 'parchment' | 'sub' | 'contrast'
-export const UI_THEMES: readonly UiTheme[] = ['slate', 'parchment', 'sub', 'contrast']
+export type UiTheme = 'slate' | 'parchment' | 'sub' | 'contrast' | 'botanic' | 'arctic'
+export const UI_THEMES: readonly UiTheme[] = ['slate', 'parchment', 'sub', 'contrast', 'botanic', 'arctic']
+
+/** (L4·86) Tonos de finalización. */
+export type PomoBell = 'field' | 'harp' | 'sonar'
+export const POMO_BELLS: readonly PomoBell[] = ['field', 'harp', 'sonar']
+/** (L4·87) Qué se recuerda en los descansos. */
+export type BreakTip = 'off' | 'water' | 'stretch' | 'both'
+export const BREAK_TIPS: readonly BreakTip[] = ['off', 'water', 'stretch', 'both']
 
 /** (L3·37) Atajos disponibles para el Modo Reunión (lista cerrada: nunca se captura una tecla). */
 export type MeetingKey = 'none' | 'ctrl_shift_f8' | 'ctrl_alt_m' | 'ctrl_shift_j'
@@ -135,7 +159,13 @@ export type Anchor = 'full' | 'left' | 'center' | 'right'
 export const ANCHORS: readonly Anchor[] = ['full', 'left', 'center', 'right']
 export type UiScale = 1 | 1.25 | 1.5
 export const UI_SCALES: readonly UiScale[] = [1, 1.25, 1.5]
-export type PomoPreset = 'micro' | 'short' | 'long'
+export type PomoPreset = 'micro' | 'short' | 'long' | 'custom'
+export const POMO_PRESETS: readonly PomoPreset[] = ['micro', 'short', 'long', 'custom']
+
+/** (L4·86) [foco, descanso] en segundos del Pomodoro elegido. */
+export function pomodoroPlan(s: Pick<Settings, 'pomoPreset' | 'pomoFocus' | 'pomoBreak'>): readonly [number, number] {
+  return s.pomoPreset === 'custom' ? [s.pomoFocus * 60, s.pomoBreak * 60] : PRODUCTIVITY.presets[s.pomoPreset]
+}
 export type Edge = 'bottom' | 'top'
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -159,10 +189,14 @@ export const DEFAULT_SETTINGS: Settings = {
   musicSource: 'generative',
   musicSync: true,
   musicDynamic: true,
-  musicCrackle: false,
   musicBreak: 'duck',
   musicShuffle: false,
   musicTracks: [],
+  musicPiece: 'auto',
+  mixRain: 0,
+  mixFire: 0,
+  mixSea: 0,
+  musicApex: true,
   debugHitboxes: false,
   viewMode: 'diorama',
   strip: DEFAULT_STRIP,
@@ -171,6 +205,11 @@ export const DEFAULT_SETTINGS: Settings = {
   uiScale: 1,
   colorblind: false,
   pomoPreset: 'short',
+  pomoFocus: PRODUCTIVITY.custom.focus,
+  pomoBreak: PRODUCTIVITY.custom.rest,
+  pomoBell: 'field',
+  breakTip: 'off',
+  hudQuick: ['mode', 'pomodoro'],
   autoParkBreak: true,
   autoFocusEmergency: false,
   screenShake: true,
@@ -196,6 +235,10 @@ export function clampOpacity(v: number): number {
 
 function num(v: unknown, fallback: number, min: number, max: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback
+}
+/** Una de la lista, o la de partida. */
+function oneOf<T extends string>(v: unknown, list: readonly T[], fallback: T): T {
+  return list.find((x) => x === v) ?? fallback
 }
 function bool(v: unknown, fallback: boolean): boolean {
   return typeof v === 'boolean' ? v : fallback
@@ -229,10 +272,15 @@ export function parseSettings(raw: unknown): Settings {
     musicSource: r['musicSource'] === 'local' ? 'local' : 'generative',
     musicSync: bool(r['musicSync'], d.musicSync),
     musicDynamic: bool(r['musicDynamic'], d.musicDynamic),
-    musicCrackle: bool(r['musicCrackle'], d.musicCrackle),
     musicBreak: r['musicBreak'] === 'pause' ? 'pause' : 'duck',
     musicShuffle: bool(r['musicShuffle'], d.musicShuffle),
     musicTracks: tracks,
+    musicPiece: oneOf<MusicPiece>(r['musicPiece'], ['auto', ...MUSIC_SCENES], d.musicPiece),
+    mixRain: num(r['mixRain'], d.mixRain, 0, 1),
+    // Quien tenía encendidos los chasquidos de fogata los conserva en la mezcla nueva.
+    mixFire: num(r['mixFire'], r['musicCrackle'] === true ? 0.4 : d.mixFire, 0, 1),
+    mixSea: num(r['mixSea'], d.mixSea, 0, 1),
+    musicApex: bool(r['musicApex'], d.musicApex),
     debugHitboxes: bool(r['debugHitboxes'], d.debugHitboxes),
     viewMode: r['viewMode'] === 'focus' ? 'focus' : 'diorama',
     strip: stripSizeFrom(r['strip'], r['compact']),
@@ -240,7 +288,12 @@ export function parseSettings(raw: unknown): Settings {
     autoHideFullscreen: bool(r['autoHideFullscreen'], d.autoHideFullscreen),
     uiScale: (UI_SCALES as readonly unknown[]).includes(r['uiScale']) ? (r['uiScale'] as UiScale) : d.uiScale,
     colorblind: bool(r['colorblind'], d.colorblind),
-    pomoPreset: r['pomoPreset'] === 'long' || r['pomoPreset'] === 'micro' ? r['pomoPreset'] : 'short',
+    pomoPreset: oneOf(r['pomoPreset'], POMO_PRESETS, d.pomoPreset),
+    pomoFocus: Math.round(num(r['pomoFocus'], d.pomoFocus, PRODUCTIVITY.custom.focusMin, PRODUCTIVITY.custom.focusMax)),
+    pomoBreak: Math.round(num(r['pomoBreak'], d.pomoBreak, PRODUCTIVITY.custom.restMin, PRODUCTIVITY.custom.restMax)),
+    pomoBell: oneOf(r['pomoBell'], POMO_BELLS, d.pomoBell),
+    breakTip: oneOf(r['breakTip'], BREAK_TIPS, d.breakTip),
+    hudQuick: parseHudQuick(r['hudQuick'], d.hudQuick),
     autoParkBreak: bool(r['autoParkBreak'], d.autoParkBreak),
     autoFocusEmergency: bool(r['autoFocusEmergency'], d.autoFocusEmergency),
     screenShake: bool(r['screenShake'], d.screenShake),

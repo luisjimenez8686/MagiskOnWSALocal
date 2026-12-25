@@ -53,6 +53,8 @@ export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   pour: { n: 10, secs: 4.6, w: [1.4, 0.8, 0.7, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.4] },
   wave: { n: 8, secs: 2.4, w: [1, 0.9, 0.8, 0.8, 0.8, 0.8, 0.9, 1.4] },
   thumbs: { n: 6, secs: 2.4, w: [0.5, 0.5, 1.8, 1.2, 1.6, 0.8] },
+  // Descanso: brazos arriba de puntillas, a un lado, al otro, y un par de vueltas al cuello.
+  stretch: { n: 14, secs: 7, w: [1, 0.7, 0.7, 1.3, 1, 0.8, 1.4, 0.8, 0.8, 1.4, 0.8, 0.9, 1.1, 1.1] },
   // En la mina: picar por encima de la cabeza, empujar la vagoneta y colgar una antorcha en la pared.
   hew: { n: 14, secs: 3, w: [1.5, 1.2, 1.1, 1.1, 1.1, 1.3, 1.9, 0.4, 0.5, 1.3, 1.5, 1.2, 1.1, 1.4] },
   push: { n: 12, secs: 1, stride: 32 },
@@ -551,6 +553,29 @@ function wave(i: number): Pose {
   return { ...STAND, hip: [-0.6, 0.3], lean: -0.6 * u, sink: 0, handN: [2 + u * 3 + s, 16 - u * 32 + Math.abs(s) * 0.5], handF: [0.4, 13.6], footN: [-4.2, 0, 0], footF: [3.8, 0, 0], head: [-0.4, -0.5 * u], face: i === 7 ? 'blink' : i % 3 === 1 ? 'talk' : 'happy', beat: i }
 }
 
+/** Se estira: brazos arriba de puntillas, se vence a un lado y al otro, y suelta el cuello con las manos en la cintura. */
+function stretch(i: number): Pose {
+  const up = [0, 0.45, 0.85, 1, 1, 1, 1, 1, 1, 1, 0.7, 0.25, 0, 0][i] ?? 0
+  const side = [0, 0, 0, 0, 0, 0.6, 1, 0.5, -0.5, -1, -0.4, 0, 0, 0][i] ?? 0
+  const toes = [0, 0, 0.6, 1, 0.9, 0.2, 0, 0, 0, 0, 0, 0, 0, 0][i] ?? 0
+  const neck = i === 12 ? 1 : i === 13 ? -1 : 0
+  const rest = i >= 11
+  return {
+    ...STAND,
+    hip: [-side * 1.5, 0.2 - toes * 1.6],
+    lean: side * 4.2 - up * 0.4,
+    sink: Math.abs(side) * 0.8,
+    footN: [-4, toes * 1.3, toes * 0.5],
+    footF: [3.4, toes * 1.3, toes * 0.5],
+    // Las dos manos juntas por encima de la cabeza; al final, a la cintura.
+    handN: rest ? [-3.4 + neck * 0.4, 12.4] : [-1.5 + up * 6.4 + side * 3.4, 19 - up * 39 + Math.abs(side) * 2.4],
+    handF: rest ? [4.6 + neck * 0.4, 12] : [2.6 + up * 0.2 + side * 3.4, 18.6 - up * 38.8 + Math.abs(side) * 2.6],
+    head: [side * 1.6 + neck * 1.3, up > 0.8 ? -0.4 : neck === 0 ? 0 : 0.7],
+    face: up > 0.9 ? 'blink' : i >= 12 ? 'happy' : 'calm',
+    beat: i,
+  }
+}
+
 /** «¡Bien!»: pulgar arriba y una sonrisa. */
 function thumbs(i: number): Pose {
   const u = [0.3, 0.8, 1, 0.92, 1, 0.5][i] ?? 1
@@ -624,6 +649,7 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
     case 'sit': return sit(i)
     case 'pour': return pour(i)
     case 'thumbs': return thumbs(i)
+    case 'stretch': return stretch(i)
     case 'turn': case 'haul': return turn(id, i, move === 'haul')
     case 'cheer': return cheer(id, i)
     case 'glide': return glide(i, n)

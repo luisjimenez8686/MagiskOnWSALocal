@@ -25,6 +25,8 @@ import { parseRoutine, type RoutineState } from './progression/Routine'
 import { parseSupplies, type SuppliesState } from './combat/FieldSupplies'
 import { parseLab, type LabState } from './sanctuary/Lab'
 import { parseFocusLog, type FocusDay } from './wellbeing/FocusLog'
+import { parseDayLog, type DayTally } from './wellbeing/DayLog'
+import { parseNovelty, type NoveltySeen } from './progression/Novelty'
 import { parseEndgame, type EndgameState } from './endgame/Endgame'
 import { parseWorks, type WorksState } from './sanctuary/Works'
 
@@ -84,6 +86,10 @@ export interface SaveData {
   endgame: EndgameState
   /** (L3·35) Diario de enfoque (opcional en guardados anteriores). */
   focusLog: FocusDay[]
+  /** (L4·85) Pomodoros y rescates de cada día (opcional). */
+  dayLog: DayTally[]
+  /** (L4·89) Lo ya visto en la Tableta (opcional: sin la sección, nada de lo que había cuenta como nuevo). */
+  novelty: NoveltySeen | null
   /** (L4·14–19) Reliquias, mascota, módulo del dron, vehículo e insumos automáticos (opcional). */
   crew: CrewState
   /** (L4·65) Visitas de Inspectores (opcional; sobrevive a la Nueva Reserva). */
@@ -149,6 +155,8 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     lab: parseLab(o['lab']),
     endgame: parseEndgame(o['endgame']),
     focusLog: parseFocusLog(o['focusLog']),
+    dayLog: parseDayLog(o['dayLog']),
+    novelty: parseNovelty(o['novelty']),
     crew: parseCrew(o['crew']),
     inspection: parseInspection(o['inspection']),
     works: parseWorks(o['works']),

@@ -4,7 +4,7 @@ import { formatNumber } from '../../game/format'
 import { parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, type SpeciesId, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
-import { bar, button, el, section, setDisabled, setText, toggle } from '../dom'
+import { bar, button, el, section, setDisabled, setText, toggle, tip } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
 import { kindOf } from '../../game/park/ParkMap'
 import { parkBonusBlock } from '../parkBonus'
@@ -136,7 +136,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       tile.style.background = HABITAT_TINT[e.habitat]
       tile.style.borderColor = e.welfare >= 75 ? 'var(--ok)' : e.welfare >= 45 ? 'var(--gold)' : 'var(--bad)'
       tile.classList.toggle('active', park.focus === id)
-      tile.title = `${SPECIES[id].name} · ${t(`habitat.${e.habitat}`)} · ${Math.round(e.welfare)} %${park.focus === id ? ` · ${t('ui.park.focus')}` : ''}`
+      tip(tile, `${SPECIES[id].name} · ${t(`habitat.${e.habitat}`)} · ${Math.round(e.welfare)} %${park.focus === id ? ` · ${t('ui.park.focus')}` : ''}`)
     })
   }
   root.append(plan)
@@ -210,8 +210,8 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     // (L4·68) Orden de los fijados: un puesto a la izquierda o a la derecha.
     const leftBtn = button('', () => world.movePin(id, -1), 'nav_prev')
     const rightBtn = button('', () => world.movePin(id, 1), 'nav_next')
-    leftBtn.title = t('ui.park.moveLeft')
-    rightBtn.title = t('ui.park.moveRight')
+    tip(leftBtn, t('ui.park.moveLeft'))
+    tip(rightBtn, t('ui.park.moveRight'))
     // (L4·63) Vacuna preventiva.
     const vaxBtn = button(t('ui.vaccine.one'), () => world.vaccinate(id), 'syringe')
     const enrichBtn = button('', () => world.buyEnrichment(id), 'funds')
@@ -244,7 +244,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       }
       vaxBtn.hidden = !park.state.clinic || e.vaccine > 0
       if (!vaxBtn.hidden) {
-        vaxBtn.title = `${formatNumber(world.vaccineCost())} · ${t('ui.vaccine.hint')}`
+        tip(vaxBtn, `${formatNumber(world.vaccineCost())} · ${t('ui.vaccine.hint')}`)
         setDisabled(vaxBtn, world.funds < world.vaccineCost())
       }
       const item = t(`enrich.${def.diet}`)
@@ -293,7 +293,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
         const cost = world.fenceCost(e.fence)
         const mat = world.fenceMats(e.fence)
         costLabel(fenceBtn, cost)
-        fenceBtn.title = t('ui.res.cost', { w: mat.wood, s: mat.stone })
+        tip(fenceBtn, t('ui.res.cost', { w: mat.wood, s: mat.stone }))
         setText(fenceLabel, `${t(low ? 'ui.park.fenceLow' : 'ui.park.fence', { level: e.fence, req: def.fenceReq })} · ${t('ui.res.cost', { w: mat.wood, s: mat.stone })}`)
         setDisabled(fenceBtn, world.funds < cost || world.resources.wood < mat.wood || world.resources.stone < mat.stone)
       }

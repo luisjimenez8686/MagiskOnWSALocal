@@ -1,9 +1,11 @@
-import { PRESENCE, type RestMinutes } from '../../game/config'
+import { PRESENCE, PRODUCTIVITY, type RestMinutes } from '../../game/config'
 import { getLocale, LOCALE_INFO, LOCALES, t } from '../../i18n'
 import { meetingKeyLabel, STRIP_SIZES } from '../../../shared/ipc'
-import { ANCHORS, clampOpacity, MEETING_KEYS, PROFILE_IDS, profileOf, UI_SCALES, UI_THEMES, type UiScale } from '../../game/Settings'
-import { button, choice, el, section, setText, slider, toggle } from '../dom'
-import { iconImg } from '../../render/IconArt'
+import { ANCHORS, BREAK_TIPS, clampOpacity, MEETING_KEYS, POMO_BELLS, POMO_PRESETS, PROFILE_IDS, profileOf, UI_SCALES, UI_THEMES, type UiScale } from '../../game/Settings'
+import { HUD_ACTIONS, pickQuick, type HudAction } from '../../game/HudQuick'
+import { button, choice, el, section, setText, slider, toggle, tip } from '../dom'
+import { jukeboxBlock } from '../jukeboxBlock'
+import { iconImg, type IconId } from '../../render/IconArt'
 import type { TabRender } from '../types'
 import { DEMO_MODE } from '../../game/demo'
 import { ACHIEVEMENT_IDS } from '../../game/progression/AchievementSystem'
@@ -12,8 +14,12 @@ function clockTime(ms: number): string {
   return new Date(ms).toLocaleTimeString(LOCALE_INFO[getLocale()].htmlLang, { hour: '2-digit', minute: '2-digit' })
 }
 
+/** Iconos de los accesos rápidos en su selector. */
+const QUICK_ICON: Readonly<Record<HudAction, IconId>> = { mode: 'park', leader: 'rotate', pomodoro: 'timer', focus: 'frame', peaceful: 'peace', meeting: 'briefcase', photo: 'camera' }
+
 /** Ajustes: idioma, audio y paisajes sonoros, escenario, atenuar, privacidad, guardado, Steam y depuración. */
-export const renderSettingsTab: TabRender = (root, { world, actions }) => {
+export const renderSettingsTab: TabRender = (root, ctx) => {
+  const { world, actions } = ctx
   const s = (): typeof world.settings => world.settings
   const set = actions.setSettings
 
@@ -27,7 +33,7 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   const profRow = el('div', 'tb-choice')
   const profBtns = PROFILE_IDS.map((id) => {
     const b = button(t(`profile.${id}`), () => actions.applyProfile(id))
-    b.title = t(`profile.${id}.tip`)
+    tip(b, t(`profile.${id}.tip`))
     profRow.append(b)
     return () => b.classList.toggle('active', profileOf(s()) === id)
   })
@@ -114,10 +120,58 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   }
   root.append(view)
 
+  // (L4·84) Los dos accesos rápidos de la barra: al pulsar otro, sale el más antiguo.
+  const quick = section(t('ui.set.hud'), 'tablet')
+  const quickRow = el('div', 'tb-choice')
+  const quickBtns = HUD_ACTIONS.map((a) => {
+    const b = button(t(`hud.quick.${a}`), () => {
+      set({ hudQuick: pickQuick(s().hudQuick, a) })
+      paintQuick()
+    }, QUICK_ICON[a])
+    quickRow.append(b)
+    return { a, b }
+  })
+  const paintQuick = (): void => {
+    for (const { a, b } of quickBtns) {
+      const on = s().hudQuick.includes(a)
+      b.classList.toggle('active', on)
+      b.setAttribute('aria-pressed', String(on))
+    }
+  }
+  paintQuick()
+  quick.append(quickRow, el('div', 'tb-small tb-muted', t('ui.set.hudNote')))
+  root.append(quick)
+
   // (F6·48) Productividad.
   const prod = section(t('ui.set.productivity'), 'timer')
+  // (L4·86) Perfil a medida: de 10 a 90 min de foco y de 2 a 20 de descanso.
+  const PC = PRODUCTIVITY.custom
+  const mins = (v: number): string => t('ui.focus.min', { m: v })
+  const custom = el('div', 'tb-stack')
+  custom.append(
+    slider(t('ui.set.pomoFocus'), s().pomoFocus, PC.focusMin, PC.focusMax, PC.focusStep, (v) => set({ pomoFocus: v }), mins),
+    slider(t('ui.set.pomoRest'), s().pomoBreak, PC.restMin, PC.restMax, 1, (v) => set({ pomoBreak: v }), mins),
+  )
+  const paintCustom = (): void => {
+    custom.hidden = s().pomoPreset !== 'custom'
+  }
+  paintCustom()
   prod.append(
-    choice([{ value: 'micro' as const, label: t('ui.set.pomoMicro') }, { value: 'short' as const, label: t('ui.set.pomoShort') }, { value: 'long' as const, label: t('ui.set.pomoLong') }], s().pomoPreset, (v) => set({ pomoPreset: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.pomo')),
+    choice(POMO_PRESETS.map((id) => ({ value: id, label: t(`pomo.${id}`) })), s().pomoPreset, (v) => {
+      set({ pomoPreset: v })
+      paintCustom()
+    }),
+    custom,
+    el('div', 'tb-small tb-muted', t('ui.set.pomoBell')),
+    choice(POMO_BELLS.map((id) => ({ value: id, label: t(`bell.${id}`) })), s().pomoBell, (v) => {
+      set({ pomoBell: v })
+      // Se elige de oído.
+      actions.uiSound(v)
+    }),
+    el('div', 'tb-small tb-muted', t('ui.set.breakTip')),
+    choice(BREAK_TIPS.map((id) => ({ value: id, label: t(`breakTip.${id}`) })), s().breakTip, (v) => set({ breakTip: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.breakTipNote')),
     toggle(t('ui.set.peaceful'), s().peaceful, (v) => set({ peaceful: v })),
     toggle(t('ui.set.autoFocusEmergency'), s().autoFocusEmergency, (v) => set({ autoFocusEmergency: v })),
     el('div', 'tb-small tb-muted', t('ui.set.autoFocusEmergencyNote')),
@@ -145,10 +199,14 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   )
   root.append(audio)
 
+  const juke = jukeboxBlock(ctx)
+  root.append(juke.root)
+
   const music = section(t('ui.set.music'), 'music')
-  const nowLine = el('div', 'tb-small tb-muted')
+  const musicOn = toggle(t('ui.set.musicOn'), !s().musicMuted, (v) => set({ musicMuted: !v }))
+  const musicBox = musicOn.querySelector('input')
   music.append(
-    toggle(t('ui.set.musicOn'), !s().musicMuted, (v) => set({ musicMuted: !v })),
+    musicOn,
     slider(t('ui.set.musicVolume'), s().musicVolume, 0, 1, 0.05, (v) => set({ musicVolume: v })),
     choice(
       [{ value: 'generative' as const, label: t('ui.set.musicGenerative') }, { value: 'local' as const, label: t('ui.set.musicLocal', { n: s().musicTracks.length }) }],
@@ -156,10 +214,8 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
       (v) => set({ musicSource: v }),
     ),
     toggle(t('ui.set.musicDynamic'), s().musicDynamic, (v) => set({ musicDynamic: v })),
-    toggle(t('ui.set.musicCrackle'), s().musicCrackle, (v) => set({ musicCrackle: v })),
     toggle(t('ui.set.musicSync'), s().musicSync, (v) => set({ musicSync: v })),
   )
-  music.append(nowLine)
   if (actions.desktop) music.append(button(t('ui.set.musicPick'), () => actions.pickMusic(), 'import'))
   root.append(music)
 
@@ -214,8 +270,9 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
     const cur = profileOf(s())
     setText(profNote, cur ? t(`profile.${cur}.tip`) : t('ui.set.profileCustom'))
     if (actions.desktop) setText(keyNote, actions.meetingKeyFree() ? '' : t('toast.keyTakenText'))
-    const piece = actions.nowPlaying()
-    setText(nowLine, piece ? t('ui.set.musicNow', { name: piece }) : '')
+    juke.update()
+    // La gramola también enciende la música.
+    if (musicBox) musicBox.checked = !s().musicMuted
     const pw = actions.power()
     setText(powerLine, t(pw.saving ? 'ui.set.powerSaving' : pw.battery ? 'ui.set.powerBattery' : 'ui.set.powerAc'))
     const sk = world.streak

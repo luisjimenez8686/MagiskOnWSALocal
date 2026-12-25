@@ -4,7 +4,7 @@ import type { SafariStop } from '../game/park/SafariSystem'
 import type { Settings } from '../game/Settings'
 import { t, type TranslationKey } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
-import { button, el } from './dom'
+import { button, el, tip } from './dom'
 
 /** Los tres parques del Santuario, con el color de su tramo en la barra. */
 const ZONES = [
@@ -89,11 +89,11 @@ export class ParkNav {
   }
 
   relabel(): void {
-    for (const z of this.zones) z.btn.title = t(`park.zone.${z.place}`)
-    for (const s of this.isles) s.btn.title = t(s.title)
-    this.prev.title = t('ui.nav.prev')
-    this.next.title = t('ui.nav.next')
-    this.track.title = t('ui.nav.scrub')
+    for (const z of this.zones) tip(z.btn, t(`park.zone.${z.place}`))
+    for (const s of this.isles) tip(s.btn, t(s.title))
+    tip(this.prev, t('ui.nav.prev'))
+    tip(this.next, t('ui.nav.next'))
+    tip(this.track, t('ui.nav.scrub'))
     this.lastTour = null
     this.lastView = ''
     this.lastRev = -1
@@ -118,10 +118,10 @@ export class ParkNav {
       this.lastView = w.settings.parkView
       this.root.classList.toggle('safari', safari)
       this.view.replaceChildren(iconImg(safari ? 'park' : 'vehicle'))
-      this.view.title = t(safari ? 'ui.nav.toPark' : 'ui.nav.toSafari')
+      tip(this.view, t(safari ? 'ui.nav.toPark' : 'ui.nav.toSafari'))
     }
     // Si el HUD llega hasta aquí (monitores estrechos), la barra baja a la segunda fila.
-    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.offsetWidth - 14)
+    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.getBoundingClientRect().width - 14)
     if (safari) {
       const sf = w.safari
       sf.favorite = w.park.state.favorite
@@ -136,7 +136,7 @@ export class ParkNav {
     if (w.settings.parkTour !== this.lastTour) {
       this.lastTour = w.settings.parkTour
       this.tour.replaceChildren(iconImg(w.settings.parkTour ? 'nav_pause' : 'nav_play'))
-      this.tour.title = t(w.settings.parkTour ? 'ui.nav.pause' : 'ui.nav.play')
+      tip(this.tour, t(w.settings.parkTour ? 'ui.nav.pause' : 'ui.nav.play'))
     }
     const park = w.park
     const place = park.place

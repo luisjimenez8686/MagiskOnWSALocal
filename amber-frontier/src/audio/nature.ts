@@ -11,8 +11,8 @@ import { noiseRng } from './instruments'
 export const NATURE_RATE = 24000
 
 /** Camas que se repiten sin costura. */
-export type Bed = 'wind' | 'leaves' | 'rain' | 'rumble' | 'fire' | 'crickets' | 'deep'
-export const BEDS: readonly Bed[] = ['wind', 'leaves', 'rain', 'rumble', 'fire', 'crickets', 'deep']
+export type Bed = 'wind' | 'leaves' | 'rain' | 'rumble' | 'fire' | 'crickets' | 'deep' | 'sea'
+export const BEDS: readonly Bed[] = ['wind', 'leaves', 'rain', 'rumble', 'fire', 'crickets', 'deep', 'sea']
 /** Sonidos sueltos. */
 export type Call = 'whistle' | 'trill' | 'warble' | 'dove' | 'owl' | 'frog' | 'bubbles' | 'drip' | 'wave' | 'gust' | 'geyser' | 'crystal' | 'ice' | 'song'
 export const CALLS: readonly Call[] = ['whistle', 'trill', 'warble', 'dove', 'owl', 'frog', 'bubbles', 'drip', 'wave', 'gust', 'geyser', 'crystal', 'ice', 'song']
@@ -80,7 +80,7 @@ export function normalise(x: Float32Array, rms: number, ceiling = 0.9): Float32A
 const buffer = (s: number): Float32Array => new Float32Array(Math.floor(s * NATURE_RATE))
 
 /** Volumen eficaz de cada cama a ganancia 1 (la mezcla cuenta con él para no pasarse). */
-export const BED_RMS: Readonly<Record<Bed, number>> = { wind: 0.042, leaves: 0.045, rain: 0.042, rumble: 0.055, fire: 0.05, crickets: 0.03, deep: 0.05 }
+export const BED_RMS: Readonly<Record<Bed, number>> = { wind: 0.042, leaves: 0.045, rain: 0.042, rumble: 0.055, fire: 0.05, crickets: 0.03, deep: 0.05, sea: 0.05 }
 
 export function bakeBed(bed: Bed): Float32Array {
   const rng = noiseRng(9001 + BEDS.indexOf(bed) * 77)
@@ -151,6 +151,26 @@ export function bakeBed(bed: Bed): Float32Array {
       const g = swell(rng, [1, 2, 3])
       air(x, rng, (u) => 90 + 60 * g(u), (u) => 0.3 + 0.7 * g(u), 1.8)
       return normalise(x, BED_RMS.deep)
+    }
+    case 'sea': {
+      // (L4·81) La orilla de noche: tres olas distintas que llegan, rompen y se retiran, pisándose un poco.
+      const x = buffer(26)
+      const surf = [[0.02, 0.34, 1], [0.37, 0.4, 0.72], [0.69, 0.33, 0.9]] as const
+      const env = (u: number): number => {
+        let v = 0
+        for (const [at, span, a] of surf) {
+          const w = (((u - at) % 1) + 1) % 1 / span
+          if (w < 1) v += a * (w < 0.36 ? (w / 0.36) ** 2 : ((1 - w) / 0.64) ** 1.7)
+        }
+        return v
+      }
+      air(x, rng, (u) => 170 + 560 * Math.min(1, env(u)), (u) => 0.07 + env(u), 0.8)
+      // Espuma: burbujas diminutas mientras el agua se retira.
+      for (let i = 0; i < x.length; i += 40) {
+        const e = Math.min(1, env(i / x.length))
+        if (rng() < 0.09 * e * e) grain(x, i, 1100 * Math.pow(2.3, rng()), 0.0014 + rng() * 0.002, 0.035 * e * rng() ** 2)
+      }
+      return normalise(x, BED_RMS.sea)
     }
   }
 }

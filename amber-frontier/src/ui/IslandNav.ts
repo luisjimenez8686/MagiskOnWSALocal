@@ -5,7 +5,7 @@ import { around, ISLAND_LENGTH, mod } from '../game/world/Island'
 import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
 import { ISLE_ICON, ISLE_MAP_H, ISLE_MAP_W, paintIslandMap } from '../render/IslandMap'
-import { button, el, setText } from './dom'
+import { button, el, setText, tip } from './dom'
 import { holdArrow } from './holdArrow'
 import { LevelDial } from './LevelDial'
 
@@ -76,11 +76,11 @@ export class IslandNav {
   }
 
   relabel(): void {
-    this.prev.title = t('ui.isle.prev')
-    this.next.title = t('ui.isle.next')
-    this.track.title = t('ui.isle.track')
-    this.home.title = t('ui.isle.home')
-    this.cancel.title = t('ui.isle.cancel')
+    tip(this.prev, t('ui.isle.prev'))
+    tip(this.next, t('ui.isle.next'))
+    tip(this.track, t('ui.isle.track'))
+    tip(this.home, t('ui.isle.home'))
+    tip(this.cancel, t('ui.isle.cancel'))
     this.lastGoal = ''
   }
 
@@ -111,7 +111,7 @@ export class IslandNav {
     if (away) {
       const name = w.placeName(w.spotAt(ex.distance + w.view.px + w.width / 2, this.hovered))
       const label = name ? t('ui.isle.sendTo', { name }) : t('ui.isle.send')
-      if (this.send.title !== label) this.send.title = label
+      tip(this.send, label)
     } else this.paintGoal()
     const key = `${ex.biome}|${ex.state.seed}|${ex.state.cleared}|${ex.lair}`
     if (key !== this.lastMap) {
@@ -123,7 +123,7 @@ export class IslandNav {
       for (const th of this.thumbs) th.style.width = `${Math.min(100, (w.width / ISLAND_LENGTH) * 100).toFixed(2)}%`
     }
     // Si el HUD llega hasta aquí (monitores estrechos), la barra baja a la segunda fila.
-    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.offsetWidth - 14)
+    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.getBoundingClientRect().width - 14)
     this.follow()
   }
 
@@ -155,7 +155,7 @@ export class IslandNav {
     if (this.lastGoal.split('|')[0] !== icon) this.goalIcon.replaceChildren(iconImg(icon))
     this.lastGoal = key
     setText(this.goalText, there ? t('float.mineMark') : `${n} m`)
-    this.goal.title = there || (ex.exploring && !trip.on) ? t('ui.isle.exploring', { name }) : t('ui.isle.goal', { name, n })
+    tip(this.goal, there || (ex.exploring && !trip.on) ? t('ui.isle.exploring', { name }) : t('ui.isle.goal', { name, n }))
   }
 
   /** La vista va a donde se dirige el equipo. */
@@ -190,7 +190,7 @@ export class IslandNav {
         this.follow()
         return
       }
-      this.track.title = this.nameNear(this.at(e))
+      tip(this.track, this.nameNear(this.at(e)))
     })
     const drop = (): void => { this.dragging = false }
     this.track.addEventListener('pointerup', drop)

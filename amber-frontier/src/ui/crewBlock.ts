@@ -5,7 +5,7 @@ import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIES } from '../game/speciesCatalog'
 import { iconImg } from '../render/IconArt'
-import { button, el, section, setDisabled, setText } from './dom'
+import { button, el, section, setDisabled, setText, tip } from './dom'
 import { dinoPortraitUrl, portraitImg } from './portraits'
 
 /**
@@ -41,7 +41,7 @@ export function crewBlock(world: GameWorld): { root: HTMLElement; update: () => 
       const id = world.crew.slots[i] ?? null
       b.classList.toggle('active', id !== null)
       b.replaceChildren(...(id === null ? [] : [iconImg(`relic_${id}`)]), el('span', '', id === null ? t('ui.relics.empty') : t(`relic.${id}.name`)))
-      b.title = id === null ? '' : t('ui.relics.remove')
+      tip(b, id === null ? '' : t('ui.relics.remove'))
       setDisabled(b, id === null)
     })
   })
@@ -83,7 +83,7 @@ export function crewBlock(world: GameWorld): { root: HTMLElement; update: () => 
       b.classList.toggle('active', world.crew.pet === id)
       const ok = id === null || world.petAvailable(id)
       setDisabled(b, !ok)
-      b.title = id === null ? '' : ok ? t(`pet.${id}.fx`) : t('ui.pet.locked', { name: SPECIES[id].name })
+      tip(b, id === null ? '' : ok ? t(`pet.${id}.fx`) : t('ui.pet.locked', { name: SPECIES[id].name }))
     })
   }
   petBtn(null)

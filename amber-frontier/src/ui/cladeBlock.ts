@@ -4,7 +4,7 @@ import { CLADE } from '../game/config'
 import { PALEO, periodName, SPECIES, type Period, type SpeciesId } from '../game/speciesCatalog'
 import { t } from '../i18n'
 import { TREE_ORDER } from '../render/CladeArt'
-import { bar, button, el, section } from './dom'
+import { bar, button, el, section, tip } from './dom'
 import { cladeTreeUrl, dinoPortraitUrl, portraitImg } from './portraits'
 
 /** Árbol abierto y rama elegida; sobreviven a las reconstrucciones de la pestaña. */
@@ -38,7 +38,7 @@ export function cladeBlock(world: GameWorld, onSpecies: (id: SpeciesId) => void)
     const b = el('button', `tb-clade-tip tier${clade.tier(id)}`)
     b.type = 'button'
     b.setAttribute('data-interactive', '')
-    b.title = t(`clade.${id}`)
+    tip(b, t(`clade.${id}`))
     b.append(portraitImg(dinoPortraitUrl(CLADE_FACE[id], false), clade.have[id] > 0 ? 'tb-clade-face' : 'tb-clade-face unknown'), el('span', '', `${clade.have[id]}/${CLADE_SPECIES[id].length}`))
     b.addEventListener('click', (ev) => {
       ev.stopPropagation()
@@ -115,7 +115,7 @@ export function cladeBlock(world: GameWorld, onSpecies: (id: SpeciesId) => void)
     const b = el('button', known ? 'tb-kin-item' : 'tb-kin-item pending')
     b.type = 'button'
     b.setAttribute('data-interactive', '')
-    b.title = seen ? SPECIES[id].name : t('ui.album.unknown')
+    tip(b, seen ? SPECIES[id].name : t('ui.album.unknown'))
     b.append(portraitImg(dinoPortraitUrl(id, false), seen ? 'tb-strip-img' : 'tb-strip-img unknown'))
     b.addEventListener('click', (ev) => {
       ev.stopPropagation()

@@ -5,7 +5,7 @@ export type { SoundName } from './effects'
 
 /** Separación mínima entre sonidos iguales (ms) para no saturar con acciones rápidas. */
 const MIN_GAP_MS: Readonly<Partial<Record<SoundName, number>>> = {
-  coin: 140, click: 40, pickup: 90, notify: 400, warn: 1500,
+  coin: 140, click: 40, pickup: 90, notify: 400, warn: 1500, tab: 70, combo: 1500, inclusion: 600,
   pick: 2600, sonar: 2200, shutter: 900, stabilize: 1500, alarm: 4000, dart: 650, shock: 1200,
   dig: 480, crumble: 700, gem: 260, torch: 900, timber: 1500, cart: 2500, lift: 2500, clank: 1500, discovery: 2500,
   spool: 6000, settle: 4000, glide: 2500, rope: 1200, bridge: 2500, chip: 2200,
@@ -61,13 +61,14 @@ export class SoundSystem {
     return this.ctx
   }
 
-  play(name: SoundName, office = false): void {
+  /** `gain` = fuerza relativa: el final del descanso toca la misma campana, más lejos. */
+  play(name: SoundName, office = false, gain = 1): void {
     if (this.muted || this.volume <= 0) return
     const now = performance.now()
     const soft = office && WORK_SOUNDS.has(name)
     if (now - (this.lastPlayed.get(name) ?? -Infinity) < (MIN_GAP_MS[name] ?? 0) * (soft ? OFFICE_GAP : 1)) return
     this.lastPlayed.set(name, now)
-    this.fire(name, () => bakeEffect(name), soft ? OFFICE.gain : 1, soft ? OFFICE.workLowpass : 0)
+    this.fire(name, () => bakeEffect(name), (soft ? OFFICE.gain : 1) * gain, soft ? OFFICE.workLowpass : 0)
   }
 
   /** (21) Voz de una familia de dinosaurios. */

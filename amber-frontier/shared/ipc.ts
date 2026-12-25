@@ -6,6 +6,11 @@ import type { Locale } from '../src/i18n/types'
 export const IpcChannel = {
   /** renderer → main: el cursor entró/salió de un área interactiva. Payload: boolean */
   SetInteractive: 'window:set-interactive',
+  /**
+   * (L4·88) renderer → main: la Tableta necesita el teclado (se ha hecho clic dentro) o ya no. Payload: boolean.
+   * Solo decide si la ventana puede tener el foco: ninguna tecla viaja por aquí.
+   */
+  SetKeyboard: 'window:set-keyboard',
   /** main → renderer: pausar o reanudar el juego. Payload: boolean (true = pausado) */
   SetPaused: 'game:set-paused',
   /** main → renderer: el usuario cambió "Silenciar audio" desde la bandeja. Payload: boolean */
@@ -277,6 +282,8 @@ export interface MainSettings {
 /** API que el preload expone en `window.amberFrontier`. */
 export interface AmberFrontierApi {
   setInteractive(interactive: boolean): void
+  /** (L4·88) true = la Tableta quiere el teclado; false = se lo devuelve a la aplicación de debajo. */
+  setKeyboard(on: boolean): void
   syncSettings(settings: MainSettings): void
   /** Los `on*` devuelven una función para desuscribirse. */
   onSetPaused(listener: (paused: boolean) => void): () => void

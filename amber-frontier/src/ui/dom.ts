@@ -8,6 +8,41 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text
   return e
 }
 
+/**
+ * (L4·88) Texto de ayuda de una pieza: lo enseña `Tooltip`, con el mismo aspecto en todas partes. Sin letras propias, es
+ * además su nombre para los lectores de pantalla; con ellas, lo amplía.
+ */
+export function tip(node: HTMLElement, text: string): void {
+  const before = node.dataset['tip'] ?? ''
+  if (before === text) return
+  const label = node.getAttribute('aria-label')
+  const ours = label === null || label === before
+  node.removeAttribute('aria-description')
+  if (ours) node.removeAttribute('aria-label')
+  if (!text) {
+    delete node.dataset['tip']
+    return
+  }
+  node.dataset['tip'] = text
+  node.setAttribute(ours && !node.textContent ? 'aria-label' : 'aria-description', text)
+}
+
+/** (L4·89) Punto de novedad: 4×4 px en la esquina, discreto y sin parpadeo. Devuelve cómo encenderlo o apagarlo. */
+export function newDot(node: HTMLElement): (on: boolean) => void {
+  let dot: HTMLElement | null = null
+  return (on) => {
+    if (on === (dot !== null)) return
+    if (on) {
+      dot = el('i', 'new-dot')
+      dot.setAttribute('aria-hidden', 'true')
+      node.append(dot)
+    } else {
+      dot?.remove()
+      dot = null
+    }
+  }
+}
+
 export function button(label: string, onClick: () => void, icon?: IconId, cls = ''): HTMLButtonElement {
   const b = el('button', cls ? `tb-btn ${cls}` : 'tb-btn')
   b.type = 'button'
@@ -106,7 +141,8 @@ export function toggle(label: string, value: boolean, onChange: (v: boolean) => 
   return l
 }
 
-export function slider(label: string, value: number, min: number, max: number, step: number, onChange: (v: number) => void): HTMLLabelElement {
+/** `show` = cómo se escribe el valor junto al nombre (sin él, solo el mando). */
+export function slider(label: string, value: number, min: number, max: number, step: number, onChange: (v: number) => void, show?: (v: number) => string): HTMLLabelElement {
   const l = el('label', 'tb-slider')
   l.setAttribute('data-interactive', '')
   const input = el('input')
@@ -115,17 +151,34 @@ export function slider(label: string, value: number, min: number, max: number, s
   input.max = String(max)
   input.step = String(step)
   input.value = String(value)
+  const name = el('span', '', label)
+  l.append(name, input)
+  if (show) {
+    const out = el('output', 'tb-slider-now', show(value))
+    l.append(out)
+    input.addEventListener('input', () => setText(out, show(Number(input.value))))
+  }
   input.addEventListener('input', () => onChange(Number(input.value)))
-  l.append(el('span', '', label), input)
   return l
 }
 
-/** Grupo de botones excluyentes (idioma, modo de escenario). */
+/** Grupo de botones excluyentes (idioma, modo de escenario): el pulsado queda marcado al momento. */
 export function choice<T extends string>(options: readonly { value: T; label: string }[], current: T, onPick: (v: T) => void): HTMLDivElement {
   const g = el('div', 'tb-choice')
-  for (const o of options) {
-    const b = button(o.label, () => onPick(o.value), undefined, o.value === current ? 'active' : '')
+  g.setAttribute('role', 'group')
+  const btns: HTMLButtonElement[] = []
+  const mark = (at: number): void => btns.forEach((b, i) => {
+    b.classList.toggle('active', i === at)
+    b.setAttribute('aria-pressed', String(i === at))
+  })
+  options.forEach((o, i) => {
+    const b = button(o.label, () => {
+      mark(i)
+      onPick(o.value)
+    })
+    btns.push(b)
     g.append(b)
-  }
+  })
+  mark(options.findIndex((o) => o.value === current))
   return g
 }

@@ -3,7 +3,7 @@ import type { PomodoroState } from '../PomodoroSystem'
 import type { Rng } from '../types'
 import type { Mood } from './Score'
 import type { BiomeId } from '../world/biomes'
-import { sceneFor, type MusicScene, type ParkCorner } from './Themes'
+import { nightScene, sceneFor, type MusicScene, type ParkCorner } from './Themes'
 
 /**
  * Estado del reproductor de música (lógica pura, separada de los efectos de sonido).
@@ -15,6 +15,8 @@ import { sceneFor, type MusicScene, type ParkCorner } from './Themes'
 
 export type MusicSource = 'generative' | 'local'
 export type BreakBehavior = 'duck' | 'pause'
+/** (L4·81) Pieza elegida en la gramola, o la que pida cada escena. */
+export type MusicPiece = 'auto' | MusicScene
 
 export const MUSIC = {
   defaultVolume: 0.3,
@@ -29,6 +31,9 @@ export const MUSIC = {
   relaxSeconds: 9,
   /** Rato que hay que quedarse en un rincón del Parque para que cambie la pieza (s). */
   settleSeconds: 5,
+  /** (L4·82) Capa del Hito Apex: tarda en asomar y todavía más en irse (constantes de tiempo, s). */
+  apexIn: 5,
+  apexOut: 9,
   /** Archivos aceptados. */
   extensions: ['mp3', 'ogg', 'wav'] as const,
   maxCustomTracks: 40,
@@ -49,7 +54,8 @@ export interface MusicPrefs {
   musicSync: boolean
   /** La música sigue la acción (Jefe, expedición, Pomodoro). Apagado: siempre serena. */
   musicDynamic: boolean
-  musicCrackle: boolean
+  musicPiece: MusicPiece
+  musicApex: boolean
   musicBreak: BreakBehavior
   musicShuffle: boolean
 }
@@ -132,12 +138,17 @@ export class MusicSystem {
     musicSource: 'generative',
     musicSync: true,
     musicDynamic: true,
-    musicCrackle: false,
+    musicPiece: 'auto',
+    musicApex: true,
     musicBreak: 'duck',
     musicShuffle: false,
   }
-  /** Pieza del lugar actual (para el rótulo «Sonando»). */
+  /** Pieza del lugar actual y la que de verdad suena (la elegida en la gramola o la nocturna). */
   scene: MusicScene = 'sanctuary'
+  piece: MusicScene = 'sanctuary'
+  /** (L4·82) Nivel de la capa del Hito Apex (0–1). */
+  apex = 0
+  private apexAt = -1
   /** Tensión que oye la música, ya suavizada (0–1). */
   tension = 0
   private tensionAt = -1
@@ -158,7 +169,7 @@ export class MusicSystem {
   }
 
   get trackName(): string {
-    return this.currentTrack?.name ?? t(`music.piece.${this.scene}`)
+    return this.currentTrack?.name ?? t(`music.piece.${this.piece}`)
   }
 
   /** Ganancia objetivo 0..1 (volumen de Música, silencio y atenuación del descanso). */
@@ -178,6 +189,8 @@ export class MusicSystem {
     else if (this.bossSince < 0) this.bossSince = now
     if (!this.prefs.musicDynamic) return 'calm'
     if (i.focus) return 'focus'
+    // Una pieza elegida a mano suena siempre por su cara tranquila.
+    if (this.prefs.musicPiece !== 'auto') return 'calm'
     if (boss && now - this.bossSince < MUSIC.bossSeconds) return 'boss'
     return i.park || i.peaceful ? 'calm' : 'field'
   }
@@ -205,6 +218,23 @@ export class MusicSystem {
     const stroll = (s: MusicScene): boolean => s === 'sanctuary' || s === 'oceanarium'
     if (scene !== this.scene && (!(stroll(scene) && stroll(this.scene)) || now - this.wantedAt >= MUSIC.settleSeconds)) this.scene = scene
     return this.scene
+  }
+
+  /** (L4·81) Lo que toca la gramola: la pieza elegida o, en dinámico, la del lugar (de noche y en calma, su nocturno). */
+  choose(mood: Mood, night: boolean): MusicScene {
+    const p = this.prefs.musicPiece
+    this.piece = p !== 'auto' ? p : night && (mood === 'calm' || mood === 'focus') ? nightScene(this.scene) : this.scene
+    return this.piece
+  }
+
+  /** (L4·82) Sube al llegar al Hito Apex y vuelve a la calma, todavía más despacio, al terminar. `now` en segundos. */
+  swell(near: boolean, now: number): number {
+    const dt = this.apexAt < 0 ? 0 : Math.min(2, Math.max(0, now - this.apexAt))
+    this.apexAt = now
+    const target = near && this.prefs.musicApex ? 1 : 0
+    this.apex += (target - this.apex) * (1 - Math.exp(-dt / (target > this.apex ? MUSIC.apexIn : MUSIC.apexOut)))
+    if (target === 0 && this.apex < 0.01) this.apex = 0
+    return this.apex
   }
 
   setTracks(tracks: MusicTrack[]): void {

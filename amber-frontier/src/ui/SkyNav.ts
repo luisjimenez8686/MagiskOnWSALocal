@@ -3,7 +3,7 @@ import type { GameWorld } from '../game/GameWorld'
 import { levelText } from '../game/world/Levels'
 import { t } from '../i18n'
 import { paintSkyBar, SKY_BAR_H, SKY_BAR_W } from '../render/sky/SkyMap'
-import { button, el, setDisabled, setText } from './dom'
+import { button, el, setDisabled, setText, tip } from './dom'
 import { holdArrow } from './holdArrow'
 import { LevelDial } from './LevelDial'
 
@@ -69,10 +69,10 @@ export class SkyNav {
   }
 
   relabel(): void {
-    this.prev.title = t('ui.isle.prev')
-    this.next.title = t('ui.isle.next')
-    this.track.title = t('ui.sky.track')
-    this.home.title = t('ui.isle.home')
+    tip(this.prev, t('ui.isle.prev'))
+    tip(this.next, t('ui.isle.next'))
+    tip(this.track, t('ui.sky.track'))
+    tip(this.home, t('ui.isle.home'))
   }
 
   /** Cada fotograma: el tramo que se mira y dónde trabajan. */
@@ -101,18 +101,18 @@ export class SkyNav {
     setDisabled(this.exit, busy)
     this.exit.classList.toggle('active', v.leaving)
     const leave = t(v.leaving ? 'ui.sky.stay' : 'ui.sky.leave')
-    if (this.exit.title !== leave) this.exit.title = leave
+    tip(this.exit, leave)
     this.home.classList.toggle('hidden', !v.view.away)
     this.time.classList.toggle('hidden', v.phase !== 'work')
     setText(this.time, clock(Math.max(0, Math.round(v.left))))
-    this.time.title = t('ui.sky.left')
+    tip(this.time, t('ui.sky.left'))
     const key = `${f.biome}|${f.isle.seed}|${f.isle.cycle}|${f.version}|${v.tier}`
     if (key !== this.lastMap) {
       this.lastMap = key
       paintSkyBar(this.map, f, v.tier)
     }
     this.thumb.style.width = `${Math.min(100, (w.width / (r.hi - r.lo)) * 100).toFixed(2)}%`
-    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.offsetWidth - 14)
+    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.getBoundingClientRect().width - 14)
     this.follow()
   }
 

@@ -6,7 +6,7 @@ import { stallCost, weatherWelfarePenalty, workshopCost, WORKSHOP_IDS, type Stal
 import { INSPECT_CRITERIA, INSPECT_RANKS } from '../game/park/Inspection'
 import { SPECIES } from '../game/speciesCatalog'
 import { iconImg } from '../render/IconArt'
-import { button, el, section, setDisabled, setText, toggle } from './dom'
+import { button, el, section, setDisabled, setText, toggle, tip } from './dom'
 
 const STALL_IDS: readonly StallId[] = ['cafe', 'shop']
 
@@ -14,12 +14,12 @@ function costButton(btn: HTMLButtonElement, cost: UpgradeCost | null, world: Gam
   if (!cost) {
     setText(btn, t('ui.max'))
     setDisabled(btn, true)
-    btn.title = ''
+    tip(btn, '')
     return
   }
   const txt = formatNumber(cost.funds)
   if (btn.lastChild?.textContent !== txt) btn.replaceChildren(iconImg('funds'), document.createTextNode(txt))
-  btn.title = t('ui.res.cost', { w: cost.wood, s: cost.stone })
+  tip(btn, t('ui.res.cost', { w: cost.wood, s: cost.stone }))
   setDisabled(btn, world.funds < cost.funds || world.resources.wood < cost.wood || world.resources.stone < cost.stone)
 }
 
@@ -70,7 +70,7 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
     const dots = [0, 1, 2].map(() => el('span', 'tb-pip tb-pip-ok'))
     pips.append(...dots)
     row.append(label, pips)
-    row.title = t(`ui.inspect.tip.${c}`)
+    tip(row, t(`ui.inspect.tip.${c}`))
     visit.append(row)
     return { c, row, label, dots }
   })
@@ -153,7 +153,7 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
     if (ps.clinic) {
       const left = world.unvaccinated
       setText(clinLabel, t('ui.facility.clinicOn', { name: clinic, n: park.speciesCount - left, total: park.speciesCount }))
-      vaxBtn.title = `${formatNumber(world.vaccineCost() * left)} · ${t('ui.vaccine.hint')}`
+      tip(vaxBtn, `${formatNumber(world.vaccineCost() * left)} · ${t('ui.vaccine.hint')}`)
       setDisabled(vaxBtn, left === 0 || world.funds < world.vaccineCost())
     } else if (clinBtn.hidden) setText(clinLabel, t('ui.facility.nurseryLocked', { name: clinic, n: CLINIC.level }))
     else {

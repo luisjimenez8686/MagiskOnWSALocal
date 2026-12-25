@@ -73,6 +73,7 @@ const MODULES = [
   'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/IslandView', 'src/game/world/Levels', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit', 'src/game/world/Sky', 'src/game/world/SkyVisit',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
+  'src/game/HudQuick', 'src/game/wellbeing/DayLog', 'src/game/wellbeing/FocusLog', 'src/game/wellbeing/BreakCare', 'src/game/progression/StreakSystem', 'src/game/progression/Novelty', 'src/game/world/BreakTeam', 'src/ui/placeTip', 'src/ui/tabIds',
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
 ]
 if (isMainThread) {
@@ -407,7 +408,7 @@ if (section('Banda sonora y paisaje sonoro')) {
     }
     check(`${scene}: compases exactos y melodía sin roces`, bad.length === 0, bad.join(', '))
   }
-  check('quince piezas, todas distintas', m.MUSIC_SCENES.length === 15 && new Set(m.MUSIC_SCENES.map((s) => m.THEMES[s].a.melody)).size === 15)
+  check('dieciocho piezas, todas distintas', m.MUSIC_SCENES.length === 18 && new Set(m.MUSIC_SCENES.map((s) => m.THEMES[s].a.melody)).size === 18 && new Set(m.MUSIC_SCENES.map((s) => m.THEMES[s].a.chords)).size === 18)
   const biomes = Object.keys(m.BIOMES)
   const mine = biomes.map((b) => m.sceneFor(null, b))
   check('cada isla tiene su propia pieza, con aventura, tensión y Jefe', new Set(mine).size === biomes.length && mine.every((s) => m.driveOf(s)))
@@ -4108,6 +4109,225 @@ if (section('La historia solo avanza con la computadora en uso')) {
 // ---------------------------------------------------------------- 8. textos dinámicos
 // ---------------------------------------------------------------- los 6 bloques de balance
 for (const [name, run] of BALANCE) if (section(name)) run({ m, check, say, row, rngOf, broken, newWorld, NOW, root })
+
+// ---------------------------------------------------------------- Lista 4, Fase 9
+if (section('Fase 9: gramola, capa Apex, campanas, accesos rápidos, tu día, Pomodoro a medida, descansos y novedades')) {
+  const D = m.DEFAULT_SETTINGS
+  const load = (settings) => parseSaveText(JSON.stringify({ ...newWorld(3).toSaveData(NOW), settings }))?.settings
+
+  // (81) Gramola: tres nocturnos nuevos, pieza a mano y modo dinámico.
+  const ms = new m.MusicSystem(rngOf(1))
+  const night3 = [['ochre_dunes', 'dunes', 'oasis'], ['primordial_canopy', 'canopy', 'mist'], ['permian_basin', 'permian', 'tide']]
+  for (const [biome, day, night] of night3) {
+    ms.settle(null, biome, 0)
+    check(`${day}: de día su pieza y de noche, en calma, la nueva`, ms.choose('calm', false) === day && ms.choose('calm', true) === night && ms.choose('focus', true) === night)
+    check(`${day}: con acción sigue la suya, también de noche`, ms.choose('field', true) === day && ms.choose('boss', true) === day)
+    const p = m.placesOf(night)
+    check(`${night}: la gramola sabe dónde suena`, p.night && p.biomes.length === 1 && p.biomes[0] === biome && !m.placesOf(day).night)
+  }
+  check('las 18 piezas suenan en algún sitio', m.MUSIC_SCENES.every((s) => { const p = m.placesOf(s); return p.corner !== null || p.biomes.length > 0 }))
+  ms.settle(null, 'fern_valley', 9)
+  check('un lugar sin nocturno no cambia de noche', ms.choose('calm', true) === 'jungle')
+  ms.applyPrefs({ ...ms.prefs, musicPiece: 'lagoon' })
+  check('la pieza elegida suena en todas partes, de día y de noche', ['calm', 'focus', 'field', 'boss'].every((x) => ms.choose(x, false) === 'lagoon' && ms.choose(x, true) === 'lagoon'))
+  check('y siempre por su cara tranquila', ms.moodFor({ park: false, boss: true, peaceful: false, focus: false }, 1) === 'calm' && ms.moodFor({ park: false, boss: false, peaceful: false, focus: true }, 2) === 'focus')
+  check('al volver a «Dinámico» manda otra vez el lugar', (ms.applyPrefs({ ...ms.prefs, musicPiece: 'auto' }), ms.choose('calm', false) === 'jungle'))
+  const mix = m.mixFor(0.5, 0, 1)
+  check('la mezcla: a cero, silencio; a media carrera, menos de la mitad', mix.fire === 0 && mix.sea === 1 && mix.rain > 0.2 && mix.rain < 0.5)
+
+  // (82) Capa del Hito Apex: opcional, muy suave y con entrada y salida lentas.
+  const climb = new m.MusicSystem(rngOf(2))
+  let clock = 0
+  const swell = (near, seconds) => { let max = 0; for (let i = 0; i < seconds * 5; i++) { const was = climb.apex; climb.swell(near, (clock += 0.2)); max = Math.max(max, Math.abs(climb.apex - was)) } return max }
+  const inStep = swell(true, 30), up = climb.apex
+  const outStep = swell(false, 6), half = climb.apex
+  swell(false, 90)
+  check('entra y sale sin escalones, y el alivio es más lento', up > 0.95 && inStep < 0.08 && outStep < inStep && half > 0.3 && climb.apex === 0, `${up.toFixed(2)} ${inStep.toFixed(3)} ${outStep.toFixed(3)} ${half.toFixed(2)}`)
+  climb.applyPrefs({ ...climb.prefs, musicApex: false })
+  check('se puede apagar', (swell(true, 30), climb.apex === 0))
+  const band = (apex, mood = 'field', tension = 0.12, scene = 'jungle') => {
+    const c = new m.Composer(rngOf(4), scene)
+    const out = { drum: 0, tick: 0, shaker: 0, bass: 0, loud: 0, notes: 0 }
+    for (let i = 0; i < 48; i++) for (const n of c.next(mood, false, tension, apex).notes) { out.notes++; if (n.voice in out) { out[n.voice]++; out.loud = Math.max(out.loud, n.voice === 'bass' ? 0 : n.velocity) } }
+    return out
+  }
+  const off = band(0, 'calm', 0), on = band(1, 'calm', 0)
+  check('sin Hito Apex la música en calma no lleva percusión', off.drum + off.tick + off.shaker === 0)
+  check('con él se oyen bajo, bombo, aro y arena, muy flojos', on.drum > 40 && on.tick > 40 && on.shaker > 40 && on.bass > off.bass && on.loud < 0.4, JSON.stringify(on))
+  check('en una contención no se añade nada: ya suena la suya', JSON.stringify(band(1, 'boss', 0.9)) === JSON.stringify(band(0, 'boss', 0.9)))
+  check('todas las piezas la llevan a su compás', m.MUSIC_SCENES.every((s) => { const x = band(1, 'calm', 0, s); return x.drum >= 40 && x.shaker > 20 }))
+
+  // (83/86) Sonidos propios: discretos y con la misma fuerza en las tres campanas.
+  const loudness = (name) => { const x = m.bakeEffect(name), w = Math.floor(m.FX_RATE * 0.2); let best = 0; for (let i = 0; i + w < x.length; i += w >> 1) { let s = 0; for (let k = 0; k < w; k++) s += x[i + k] ** 2; best = Math.max(best, Math.sqrt(s / w)) } return best }
+  const bells = ['bellField', 'bellHarp', 'bellSonar'].map(loudness)
+  check('las tres campanas suenan igual de fuerte (±1,5 dB)', 20 * Math.log10(Math.max(...bells) / Math.min(...bells)) < 1.5, bells.map((x) => x.toFixed(3)).join(' '))
+  check('cada momento tiene su sonido', ['tab', 'skeleton', 'inclusion', 'combo', 'eyeDone', 'bellField', 'bellHarp', 'bellSonar'].every((n) => m.SOUND_NAMES.includes(n)))
+  check('pasar de pestaña es un roce brevísimo', m.bakeEffect('tab').length / m.FX_RATE < 0.2)
+
+  // (84) Accesos rápidos.
+  check('se eligen dos de siete; el tercero echa al más antiguo', JSON.stringify(m.pickQuick(['mode', 'pomodoro'], 'photo')) === '["pomodoro","photo"]' && JSON.stringify(m.pickQuick(['mode', 'pomodoro'], 'mode')) === '["mode","pomodoro"]' && m.HUD_ACTIONS.length === 7)
+  check('cualquier serie de clics deja siempre dos distintos', (() => { const r = rngOf(8); let q = D.hudQuick; for (let i = 0; i < 400; i++) { q = m.pickQuick(q, m.HUD_ACTIONS[Math.floor(r() * 7)]); if (q.length !== 2 || q[0] === q[1]) return false } return true })())
+  check('durante el tutorial se ven los de partida', m.shownQuick(['photo', 'leader'], true, D.hudQuick) === D.hudQuick && m.shownQuick(['photo', 'leader'], false, D.hudQuick)[0] === 'photo')
+  check('un guardado roto vuelve a los de partida', [undefined, 'mode', ['mode'], ['mode', 'mode'], ['mode', 'cheat'], [1, 2]].every((v) => JSON.stringify(load({ hudQuick: v })?.hudQuick) === JSON.stringify(D.hudQuick)) && JSON.stringify(load({ hudQuick: ['photo', 'peaceful'] })?.hudQuick) === '["photo","peaceful"]')
+
+  // Ajustes nuevos: saneados y con la opción antigua heredada.
+  const bad = load({ musicPiece: 'nada', mixRain: 7, mixFire: -2, mixSea: 'x', pomoPreset: 'eterno', pomoFocus: 900, pomoBreak: 0, pomoBell: 5, breakTip: 'pizza', theme: 'rosa' })
+  check('valores fuera de rango se corrigen', bad && bad.musicPiece === 'auto' && bad.mixRain === 1 && bad.mixFire === 0 && bad.mixSea === 0 && bad.pomoPreset === D.pomoPreset && bad.pomoFocus === 90 && bad.pomoBreak === 2 && bad.pomoBell === 'field' && bad.breakTip === 'off' && bad.theme === 'slate', JSON.stringify(bad))
+  const good = load({ musicPiece: 'tide', mixRain: 0.35, pomoPreset: 'custom', pomoFocus: 75, pomoBreak: 12, pomoBell: 'sonar', breakTip: 'both', theme: 'arctic', musicApex: false })
+  check('y los buenos se conservan', good && good.musicPiece === 'tide' && good.mixRain === 0.35 && good.pomoPreset === 'custom' && good.pomoFocus === 75 && good.pomoBreak === 12 && good.pomoBell === 'sonar' && good.breakTip === 'both' && good.theme === 'arctic' && good.musicApex === false)
+  check('quien oía la fogata la conserva en la mezcla', load({ musicCrackle: true })?.mixFire === 0.4 && load({})?.mixFire === 0)
+
+  // (86) Pomodoro a medida.
+  check('duraciones de cada perfil', JSON.stringify(['micro', 'short', 'long', 'custom'].map((pomoPreset) => m.pomodoroPlan({ pomoPreset, pomoFocus: 75, pomoBreak: 12 }))) === '[[900,180],[1500,300],[3000,600],[4500,720]]')
+  {
+    const w = newWorld(5)
+    w.settings = { ...w.settings, pomoPreset: 'custom', pomoFocus: 10, pomoBreak: 2 }
+    const t0 = Date.now()
+    w.startPomodoro(t0)
+    check('el reloj arranca con los minutos elegidos', w.pomodoro.state === 'focus' && Math.abs(w.pomodoro.remaining(t0) - 600) < 1)
+  }
+
+  // (85) Tu día frente a los 7 anteriores.
+  {
+    const today = new Date(2026, 5, 10, 12), key = (k) => m.dayKeyAt(today, -k)
+    const log = new m.DayLog([])
+    log.add(key(0), 'pomodoros', 3); log.add(key(0), 'rescued'); log.add(key(1), 'pomodoros', 2); log.add(key(3), 'rescued', 4); log.add(key(9), 'pomodoros', 50)
+    const focus = [{ day: key(0), secs: [600, 300, 0, 0] }, { day: key(1), secs: [1200, 0, 0, 0] }, { day: key(5), secs: [0, 0, 2400, 0] }, { day: key(8), secs: [9999, 0, 0, 0] }]
+    const r = log.report(focus, today, m.newDayReport())
+    check('hoy: enfoque, Pomodoros y rescates', r.focus === 900 && r.pomodoros === 3 && r.rescued === 1)
+    check('la media solo cuenta días de uso de los 7 anteriores', r.days === 3 && r.avgFocus === 1200 && near4(r.avgPomodoros, 2 / 3) && near4(r.avgRescued, 4 / 3), JSON.stringify(r))
+    check('el objeto se reutiliza sin arrastrar nada', JSON.stringify(log.report(focus, today, r)) === JSON.stringify(log.report(focus, today, m.newDayReport())))
+    const fresh = new m.DayLog([]).report([], today, m.newDayReport())
+    check('recién instalado: sin media y sin NaN', fresh.days === 0 && Object.values(fresh).every((x) => x === 0))
+    for (let k = 0; k < 500; k++) log.add(m.dayKeyAt(today, -k), 'rescued')
+    check('el diario no crece sin límite', log.days.length === m.FOCUS_LOG.keepDays && log.days.at(-1).day === key(0))
+    check('un diario roto se limpia', JSON.stringify(m.parseDayLog([null, { day: 'ayer' }, { day: '2026-06-01', pomodoros: -4, rescued: 2.9 }, { day: '2026-06-01', pomodoros: 9 }, { day: '2026-05-30', pomodoros: Infinity }])) === '[{"day":"2026-05-30","pomodoros":0,"rescued":0},{"day":"2026-06-01","pomodoros":0,"rescued":2}]' && m.parseDayLog('x').length === 0)
+    const w = newWorld(6)
+    w.dayLog.add(m.dateKey(new Date()), 'rescued', 2)
+    const back = parseSaveText(saveText(w))
+    check('se guarda y se carga', back?.dayLog.length === 1 && back.dayLog[0].rescued === 2)
+    const old = JSON.parse(saveText(w)); delete old.dayLog; delete old.novelty
+    const o = parseSaveText(JSON.stringify(old))
+    check('una partida anterior carga sin la sección', o !== null && o.dayLog.length === 0 && o.novelty === null)
+  }
+
+  // (87) Agua y estiramientos.
+  {
+    const run = (want, seconds, busyUntil = 0, on = true) => { const c = new m.BreakCare(), seen = []; let shown = 0; for (let t = 0; t < seconds; t += 0.1) { const was = c.tip; c.update(0.1, on, t < busyUntil, want); if (c.tip && !was) seen.push([c.tip, t]); if (c.tip) shown += 0.1 } return { seen, shown } }
+    const B = m.BREAK_CARE
+    check('apagado de fábrica y apagado no molesta', D.breakTip === 'off' && run('off', 900).seen.length === 0 && run('water', 900, 0, false).seen.length === 0)
+    const short = run('water', 180)
+    check('en un descanso corto, un solo aviso breve', short.seen.length === 1 && Math.abs(short.shown - B.seconds) < 0.5, JSON.stringify(short))
+    const both = run('both', 600)
+    check('con «ambos» se turnan', both.seen.length >= 2 && both.seen[0][0] === 'water' && both.seen[1][0] === 'stretch')
+    check('espera a que acabe la pausa visual', run('stretch', 60, 20).seen[0][1] >= 20 + B.delay - 0.3)
+    const c = new m.BreakCare()
+    let jump = 0, last = 0
+    for (let t = 0; t < 40; t += 0.1) { c.update(0.1, true, false, 'water'); jump = Math.max(jump, Math.abs(c.alpha - last)); last = c.alpha }
+    check('entra y sale con suavidad', jump < 0.25, jump.toFixed(2))
+  }
+  {
+    // El equipo sale del Laboratorio, descansa en la plaza y hace lo que se recuerda.
+    const team = new m.BreakTeam(), order = [...m.SPECIALIST_IDS]
+    const right = 900
+    let far = 0, out = 0
+    const moves = new Set()
+    const step = (seconds, want, tip = null, clear = true) => { for (let t = 0; t < seconds; t += 1 / 30) { const was = team.cast.members.map((x) => x.x); team.step(1 / 30, want, true, clear, right, order, tip); team.cast.members.forEach((x, i) => { if (!x.aboard) { if (was[i] !== undefined) far = Math.max(far, Math.abs(x.x - was[i])); if (x.x < 0 || x.x > right) out++; moves.add(x.move) } }) } }
+    step(40, true)
+    check('salen todos a la plaza, sin saltos y sin salirse', team.on && team.cast.members.every((x) => !x.aboard) && far < 4 && out === 0, `${far.toFixed(1)} px, ${out} fuera`)
+    moves.clear(); step(6, true, 'stretch')
+    check('con el aviso de estirarse, se estiran', moves.has('stretch'), [...moves].join())
+    moves.clear(); step(2, true); step(6, true, 'water')
+    check('con el de agua, beben', moves.has('drink'), [...moves].join())
+    step(60, false)
+    check('al acabar vuelven dentro', !team.on)
+    team.step(1 / 30, true, true, true, right, order, null); step(3, true, null, false)
+    check('una emergencia los retira sin cortes', !team.on || team.alpha === 0)
+    // En la plaza más pequeña y en la mediana: a los 14 s ya están los seis fuera, separados y no en la puerta.
+    for (const kind of ['base', 'centre']) {
+      const t = new m.BreakTeam(), end = m.PARK_MAP.lab + m.PARK_MAP.entrance[kind]
+      for (let k = 0; k < 14 * 30; k++) t.step(1 / 30, true, true, true, end, order, null)
+      const by = (k) => t.cast.members.map((x) => x[k]).sort((a, b) => a - b), xs = by('x'), to = by('toX')
+      // Al andar se cruzan; el sitio al que va cada cual sí está libre.
+      const gap = Math.min(...to.slice(1).map((x, i) => x - to[i]))
+      check(`plaza ${kind}: nadie se queda en la puerta`, xs[0] > m.BREAK_CARE.door + 200 && to[5] - to[0] > 220 && gap > 14, `${xs.map(Math.round).join()} → ${to.map(Math.round).join()}`)
+    }
+  }
+
+  // (89) Novedades.
+  {
+    const zero = { hatched: 0, skeletons: 0, notes: 0, research: 0 }
+    const now = (o = {}) => ({ ...zero, eggReady: false, claims: 0, researchReady: false, ...o })
+    const lit = (seen, n) => { const f = m.noveltyOf(seen, n, m.newNoveltyFlags()); return m.NOVELTY_SPOTS.filter((k) => f[k]).join() }
+    check('sin nada nuevo, ningún punto', lit(zero, now()) === '')
+    check('nota de la Dra. Mar Arce → Mapa y Crónica', lit(zero, now({ notes: 1 })) === 'map,map.chronicle')
+    check('huevo listo, cría o esqueleto → Laboratorio', ['eggReady', 'hatched', 'skeletons'].every((k) => lit(zero, now({ [k]: k === 'eggReady' ? true : 1 })) === 'lab,lab.lab'))
+    check('algo por cobrar → Contratos, Hoy', lit(zero, now({ claims: 2 })) === 'contracts,desk.today' && lit(zero, now({ researchReady: true })) === 'contracts,desk.science')
+    const seen = { ...zero }, n = now({ notes: 3, skeletons: 1, hatched: 2, claims: 1 })
+    m.markSeen(seen, n, 'map.chronicle')
+    check('mirar un sitio apaga solo lo suyo', lit(seen, n) === 'lab,lab.lab,contracts,desk.today')
+    m.markSeen(seen, n, 'lab.lab'); m.markSeen(seen, n, 'desk.today')
+    check('un cobro pendiente sigue avisando hasta cobrarlo', lit(seen, n) === 'contracts,desk.today' && lit(seen, { ...n, claims: 0 }) === '')
+    const w = newWorld(9)
+    w.atlas.state.notes = 4
+    const old = JSON.parse(saveText(w)); delete old.novelty
+    const w2 = newWorld(9); w2.load(parseSaveText(JSON.stringify(old)), NOW)
+    check('una partida anterior no se llena de puntos', !w2.novelty['map.chronicle'])
+    w2.atlas.state.notes++; w2.refreshNovelty()
+    const lit2 = w2.novelty['map.chronicle']
+    w2.seeNovelty('map.chronicle')
+    const back = parseSaveText(saveText(w2))
+    check('una nota nueva sí, y lo visto se guarda', lit2 && !w2.novelty['map.chronicle'] && back?.novelty?.notes === w2.atlas.state.notes)
+  }
+}
+if (section('Fase 9: ayudas dentro de la Tableta, teclado y seis temas con contraste AA')) {
+  // (88) La ayuda nunca se sale de los 360×270, esté donde esté la pieza.
+  const frame = { left: 40, top: 30, right: 400, bottom: 300 }, r = rngOf(12), out = [], cover = []
+  for (let i = 0; i < 6000; i++) {
+    const w = 20 + r() * 330, h = 14 + r() * 120, x = frame.left + r() * 350, y = frame.top + r() * 262
+    const at = { left: x, top: y, right: Math.min(frame.right, x + 8 + r() * 200), bottom: Math.min(frame.bottom, y + 8 + r() * 40) }
+    const p = m.placeTip(at, w, h, frame)
+    if (p.x < frame.left || p.y < frame.top || p.x + w > frame.right || p.y + h > frame.bottom) out.push([w, h, p])
+    // Con sitio por encima o por debajo, no tapa su propia pieza.
+    const room = Math.max(at.top - frame.top, frame.bottom - at.bottom) >= h + 10
+    if (room && p.y < at.bottom && p.y + h > at.top) cover.push([w, h, p])
+  }
+  check('6000 ayudas: ninguna fuera del rectángulo', out.length === 0, JSON.stringify(out[0]))
+  check('ni encima de su propia pieza si hay sitio', cover.length === 0, JSON.stringify(cover[0]))
+  check('teclas 1–7, también las del bloque numérico', m.TAB_IDS.every((id, i) => m.tabForKey(`Digit${i + 1}`) === id && m.tabForKey(`Numpad${i + 1}`) === id) && ['Digit8', 'Digit0', 'KeyA', 'Escape', 'F1', 'Digit12'].every((k) => m.tabForKey(k) === null))
+  const ui = files('src/ui', /\.ts$/).map((f) => [path.relative(root, f), readFileSync(f, 'utf8')])
+  const native = ui.filter(([, s]) => /\b(?!this\b)\w+(?:\.\w+)*\.title\s*=[^=]|setAttribute\('title'/.test(s.replace(/this\.title\s*=/g, ''))).map(([f]) => f)
+  check('ninguna pieza usa la ayuda del sistema: todas llevan la del juego', native.length === 0, native.join(', '))
+  // El teclado de la Tableta no pasa por el gancho global ni guarda nada.
+  const keys = ui.find(([f]) => f.endsWith('keyboard.ts'))[1]
+  check('el teclado de la Tableta es de la página: sin IPC, sin gancho global, sin guardar', !/uiohook|bridge|ipc|localStorage|push\(/i.test(keys))
+  const pre = readFileSync(path.join(root, 'electron/preload.ts'), 'utf8')
+  check('por el puente solo viaja un sí o un no', /setKeyboard\(on\) \{\s*ipcRenderer\.send\(IpcChannel\.SetKeyboard, on === true\)/.test(pre))
+
+  // (90) Contraste de los seis temas, leído del propio CSS.
+  const css = readFileSync(path.join(root, 'src/ui/ui.css'), 'utf8')
+  const vars = (sel) => Object.fromEntries([...(new RegExp(`(?:^|\\n)${sel.replace(/[[\]"]/g, '\\$&')}[^{]*\\{([^}]*)\\}`).exec(css)?.[1] ?? '').matchAll(/--([\w-]+):\s*([^;]+);/g)].map((x) => [x[1], x[2].trim()]))
+  const rgb = (v) => { const h = /^#([0-9a-f]{6})$/i.exec(v ?? ''); if (h) return [0, 2, 4].map((i) => parseInt(h[1].slice(i, i + 2), 16)); const f = /^rgba?\(([^)]+)\)$/.exec(v ?? ''); return f ? f[1].split(',').map(Number) : null }
+  const lum = (c) => { const [a, b, d] = c.map((x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }); return 0.2126 * a + 0.7152 * b + 0.0722 * d }
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+  const start = vars(':root, [data-theme="slate"]')
+  const TEXT = ['amber', 'ink', 'muted', 'ok', 'bad', 'bad-soft', 'info', 'info-soft', 'teal-soft', 'gold', 'gold-soft', 'orange', 'orange-soft', 'violet', 'pink', 'cyan', 'blue-soft', 'r-common', 'r-uncommon', 'r-rare', 'r-legendary', 'u-epic', 'u-mythic', 's-tracker', 's-vet', 's-photographer', 's-paleontologist', 's-ranger', 's-engineer']
+  const themed = m.UI_THEMES.map((id) => [id, id === 'slate' ? start : { ...start, ...vars(`[data-theme="${id}"]`) }])
+  check('seis temas, cada uno con todas sus variables', themed.length === 6 && themed.every(([id]) => id === 'slate' || Object.keys(vars(`[data-theme="${id}"]`)).length > 0) && ['botanic', 'arctic'].every((id) => { const own = vars(`[data-theme="${id}"]`), ref = vars('[data-theme="parchment"]'); return Object.keys(ref).every((k) => k in own) }))
+  for (const [id, v] of themed) {
+    const low = []
+    for (const ground of ['slate', 'slate-2', 'slate-3', 'inset']) for (const ink of TEXT) {
+      const a = rgb(v[ink]), b = rgb(v[ground])
+      if (!a || !b) low.push(`${ink}/${ground} sin color`)
+      else if (ratio(a, b) < 4.5) low.push(`${ink} en ${ground} ${ratio(a, b).toFixed(2)}`)
+    }
+    // El texto de un botón encendido va sobre su color.
+    const onAmber = ratio(rgb(v.slate), rgb(v.amber))
+    if (onAmber < 4.5) low.push(`botón encendido ${onAmber.toFixed(2)}`)
+    if (v['on-ok'] && rgb(v['ok-fill']) && ratio(rgb(v['on-ok']), rgb(v['ok-fill'])) < 4.5) low.push('botón de cobro')
+    check(`tema ${id}: todo el texto a 4,5:1 o más`, low.length === 0, low.join('; '))
+  }
+}
 
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))

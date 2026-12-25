@@ -1,5 +1,5 @@
 import { levelText } from '../game/world/Levels'
-import { button, el, setDisabled, setText } from './dom'
+import { button, el, setDisabled, setText, tip } from './dom'
 
 /**
  * El mando de niveles, como el panel de un ascensor: subir, el nivel en el que está el equipo y bajar. Es el mismo en la
@@ -23,10 +23,10 @@ export class LevelDial {
     setText(this.face, levelText(level))
     this.face.classList.toggle('below', level < 0)
     this.face.classList.toggle('above', level > 0)
-    if (this.face.title !== title) this.face.title = title
+    tip(this.face, title)
     setDisabled(this.up, !up)
     setDisabled(this.down, !down)
-    if (this.up.title !== upTitle) this.up.title = upTitle
-    if (this.down.title !== downTitle) this.down.title = downTitle
+    tip(this.up, upTitle)
+    tip(this.down, downTitle)
   }
 }
