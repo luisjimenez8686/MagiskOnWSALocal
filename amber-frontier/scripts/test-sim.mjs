@@ -2800,6 +2800,36 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
     check(`${width} px: el cartel no pisa ningún yacimiento`, signs > 100 && onSite === 0, `${onSite} de ${signs}`)
     check(`${width} px: hay quien se acerca a mirar los parajes`, visits >= 5, `${visits}`)
   }
+  // La torreta: se planta donde haga falta y la gente se aparta de delante.
+  {
+    let covered = 0
+    let seen = 0
+    let moved = 0
+    for (const seed of [3, 14, 41]) {
+      const w = new m.GameWorld({ rng: m.mulberry(seed), hourNow: () => 12 })
+      w.skipOnboarding()
+      w.setMode('expedition')
+      let now = Date.UTC(2026, 5, 15, 12)
+      let since = 0
+      for (let i = 0; i < 30 * 60 * 10; i++) {
+        // Un Hito tras otro: es donde la gente se planta delante del animal.
+        if (i % 1350 === 0) w.expedition.restart(m.COMBAT.waves)
+        w.update(1 / 30, (now += 1000 / 30), true)
+        if (i % 30 === 0) { w.events.drain(); w.activityPulse() }
+        const x = w.expedition
+        const e = x.event
+        if (e.active && e.kind === 'encounter' && x.squad.turret <= 0 && i % 90 === 0) x.squad.deployTurret(1)
+        const up = w.crewScene.post >= 0 && w.crewScene.kind === 'field'
+        since = up ? since + 1 / 30 : 0
+        if (since === 0) continue
+        const near = w.cast.members.some((p) => !p.aboard && p.arrived && Math.abs(p.x - w.turretX) < 22)
+        if (since < 0.1 && near) moved++
+        // Lo que tarda en enterarse y dar unos pasos.
+        if (since > 5) { seen++; if (near) covered++ }
+      }
+    }
+    check('nadie se queda delante de la torreta desplegada', seen > 300 && moved > 0 && covered < seen * 0.03, `${covered} de ${seen} fotogramas; ${moved} veces hubo que apartarse`)
+  }
   // Parajes: los de cada isla, y el recorrido que se hace ante ellos.
   {
     const sea = new Set(LANDMARKS.coral_lagoon)

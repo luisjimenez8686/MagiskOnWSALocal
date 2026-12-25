@@ -196,6 +196,8 @@ export interface CrewScene {
   /** Dónde se queda (o se quedará) el objetivo de ahora y su medio ancho: ahí no se planta nadie. */
   cx: number
   half: number
+  /** Dónde está plantada la torreta (−1 si no hay): nadie se pone delante. */
+  post: number
   /** Hasta dónde se adelanta quien explora. */
   far: number
   /** De marcha: centro de un paraje a mano (−1 si no hay), hasta dónde se reparten ante él y cuál es. */
@@ -224,7 +226,7 @@ export interface CrewScene {
 }
 
 export const crewScene = (): CrewScene => ({
-  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, won: false, wet: false,
+  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, won: false, wet: false,
   spots: Array.from({ length: MAX_SPOTS }, () => ({ kind: 'dig' as SpotKind, serial: -1, x: 0, rest: 0, half: 40, done: false })),
 })
 
@@ -288,6 +290,7 @@ export class CrewStage {
   /** Resultado de la última búsqueda de sitio. */
   private foundX = 0
   private foundSpot = -1
+  private post = -1
 
   constructor() {
     const map = {} as Record<SpecialistId, CrewMember>
@@ -338,6 +341,7 @@ export class CrewStage {
     const was = this.kind
     const changed = was !== s.kind
     this.kind = s.kind
+    this.post = s.kind === 'field' ? s.post : -1
     // El suelo se lleva consigo los sitios de campo abierto.
     if (s.scroll !== 0) for (const m of this.members) if (this.grounded(m, s)) m.toX -= s.scroll
     if (changed) for (let i = 0; i < order.length; i++) {
@@ -514,6 +518,7 @@ export class CrewStage {
 
   /** ¿Cabe aquí sin pisar a nadie? */
   private free(m: CrewMember, x: number, z: number): boolean {
+    if (this.post >= 0 && Math.abs(x - this.post) < CS.apartPost) return false
     for (const o of this.members) {
       if (o === m) continue
       const d = Math.abs((o.arrived ? o.x : o.toX) - x)
@@ -938,6 +943,8 @@ export class CrewStage {
       const p = this.overlap(m.toX, s)
       over = (p !== null && p.kind !== 'dig') || Math.abs(m.toX - s.ahead - s.cx) < s.half + 2
     }
+    // Se despliega la torreta donde estaba: se aparta.
+    if (this.post >= 0 && j.place !== 'truck' && j.place !== 'group' && Math.abs(m.toX - this.post) < CS.apartPost - 4) over = true
     if (!over) return
     m.lag = Math.max(m.lag, 0.4 + this.rng() * CS.lag)
     this.next(m, slot, s)

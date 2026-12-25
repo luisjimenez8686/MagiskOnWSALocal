@@ -1424,6 +1424,8 @@ export const CREW_STAGE = {
   aisle: 40,
   /** Hueco alrededor de lo que se está estudiando, y lo más lejos que alguien se va a por un sitio (px). */
   keepOff: 12,
+  /** …ni delante de la torreta desplegada. */
+  apartPost: 36,
   reach: 330,
   /** Lo más lejos que se lleva una caja o se va a charlar. */
   haul: 230,

@@ -14,7 +14,7 @@ import {
 } from './crew/FieldCrew'
 import { NIGHT_FX, SKY, TRAVERSE, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
-import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, VEHICLE_GAP } from './config'
+import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
 import { ResponseTeam } from './world/ResponseTeam'
 import { crewScene, CrewStage, MAX_SPOTS } from './world/CrewStage'
 import { DEMO_MODE, demoBiomeAllowed } from './demo'
@@ -523,6 +523,7 @@ export class GameWorld {
         s.count++
       }
     }
+    s.post = met && e.active && e.subdue < 0 && ex.squad.turret > 0 ? this.turretX : -1
     s.far = exploring ? Math.min(this.width - 40, ex.lairX(ex.explored) + DESTINATION.span[ex.island.lairKind(ex.explored)] * 0.9 - s.ahead) : s.kind === 'march' ? this.width * CREW_STAGE.marchFar : Math.min(this.width - 70, Math.max(ex.teamFrontX + (this.width - ex.teamFrontX) * 0.78, ex.waitingCount > 0 ? ex.waitingX(ex.waitingCount) + 110 : 0))
     s.truck = this.vehicleHome + CREW_STAGE.truck
     s.door = this.vehicleX + CREW_STAGE.truck
@@ -578,6 +579,11 @@ export class GameWorld {
   /** x (centro) del especialista en la posición `slot` de la fila (0 = líder, delante). */
   specialistX(slot: number): number {
     return this.expedition.teamFrontX - Math.round(slot * this.teamSpacing)
+  }
+
+  /** Donde se planta la Torreta Bio-Sónica: delante del líder, a la vista. */
+  get turretX(): number {
+    return this.specialistX(0) + TURRET.ahead
   }
 
   /** (L4·20) Separación de la fila: se compacta para que quepan los 6, la mascota y el vehículo. */

@@ -726,7 +726,7 @@ export class Renderer {
     const sq = exp.squad
     if (sq.turret > 0 && fighting) {
       const rise = Math.min(1, (TURRET.seconds - sq.turret) / TURRET.deploySeconds, sq.turret / TURRET.deploySeconds)
-      this.vehicles.drawTurret(ctx, w.specialistX(0) + TURRET.ahead, rise, rise >= 1 && sq.turretT > TURRET.every - 0.16)
+      this.vehicles.drawTurret(ctx, w.turretX, rise, rise >= 1 && sq.turretT > TURRET.every - 0.16)
     }
     this.drawCrew(ctx, w, false)
     // (L4·41) Lo que levantan los golpes, por delante del equipo.
@@ -746,7 +746,7 @@ export class Renderer {
     // (L4·8) Domo de Emergencia y (L4·4) micro-meteoritos sobre el escuadrón.
     if (exp.squad.dome > 0) this.tactical.drawDome(ctx, w.specialistX(order.length - 1) - DOME_PAD, w.specialistX(0) + DOME_PAD, exp.squad.dome * 2, w.time)
     if (exp.waveEvent === 'meteors' && exp.hasEvent) this.tactical.drawMeteors(ctx, w.specialistX(order.length - 1), w.specialistX(0), w.time)
-    if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w.time, exp.squad.shots, w.cast, w.specialistX(0) + TURRET.ahead, this.enemyY, Math.round(this.strike.dx), Math.round(this.strike.dy), StationRenderer.field(e))
+    if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w.time, exp.squad.shots, w.cast, w.turretX, this.enemyY, Math.round(this.strike.dx), Math.round(this.strike.dy), StationRenderer.field(e))
     if (this.debugHitboxes) {
       ctx.strokeStyle = '#ef4444'
       const c = w.cast.of(order[0] ?? 'tracker')
