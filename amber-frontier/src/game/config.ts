@@ -2279,17 +2279,22 @@ export const ISLAND = {
 } as const
 
 /**
- * La mina de cada isla (`world/Mine.ts`): cinco galerías bajo la bocamina, en casillas de 24 px (69 cm). Una galería mide
- * tres casillas de alto (2 m: cabe cualquiera con casco) y va separada de la siguiente por dos de roca. Todo sale de la
- * semilla de la isla; de lo que haya picado el equipo se guarda qué casillas están abiertas.
+ * La mina de cada isla (`world/Mine.ts`): diez niveles bajo la bocamina (del −1 al −10), en casillas de 24 px (69 cm). Una
+ * galería mide tres casillas de alto (2 m: cabe cualquiera con casco) y va separada de la siguiente por dos de roca. Todo
+ * sale de la semilla de la isla; de lo que haya picado el equipo se guarda qué casillas están abiertas.
  */
 export const MINE = {
   tile: 24,
   /** Casillas a cada lado del pozo, medio ancho del pozo y filas en total. */
   half: 84,
   shaft: 2,
-  rows: 30,
-  galleries: 5,
+  rows: 55,
+  galleries: 10,
+  /** Las primeras cinco se generan aparte de las demás: así, las minas empezadas cuando solo había cinco siguen igual. */
+  band: 5,
+  /** Terrenos que se atraviesan bajando y niveles que dura cada uno. */
+  zones: ['roots', 'stone', 'crystal', 'ember', 'amber'],
+  perZone: 2,
   /** Fila del techo de la primera galería, filas de alto y filas de una galería a la siguiente. */
   first: 3,
   tall: 3,
@@ -2297,12 +2302,12 @@ export const MINE = {
   /** Anchurón junto al pozo que se abre con cada galería (casillas a cada lado, desde el pozo). */
   station: 5,
   /** Columnas que hay que abrir en una galería para profundizar el pozo hasta la siguiente. */
-  unlock: [18, 24, 30, 36] as readonly number[],
+  unlock: [14, 16, 18, 20, 22, 24, 26, 28, 30] as readonly number[],
   /** Golpes que aguanta cada cosa, lo que endurece la roca en cada galería y lo que pica una persona de cada golpe. */
   hits: { soft: 1.4, stone: 2, hard: 3, bone: 2, amber: 2.4, ore: 3 },
-  tough: [1, 1.12, 1.26, 1.42, 1.6] as readonly number[],
+  tough: [1, 1.12, 1.26, 1.42, 1.6, 1.72, 1.84, 1.96, 2.08, 2.2] as readonly number[],
   /** Parte de tierra blanda y de roca dura en cada galería (el resto, piedra). */
-  rock: [[0.72, 0.03], [0.5, 0.08], [0.3, 0.14], [0.16, 0.26], [0.1, 0.36]] as readonly (readonly [number, number])[],
+  rock: [[0.72, 0.03], [0.5, 0.08], [0.3, 0.14], [0.16, 0.26], [0.1, 0.36], [0.1, 0.38], [0.14, 0.4], [0.1, 0.44], [0.16, 0.42], [0.12, 0.48]] as readonly (readonly [number, number])[],
   /** s que dura un golpe de pico y en qué momento de la vuelta se clava (lo marca la animación `dig`). */
   swing: { secs: 3, hit: 0.578 },
   /** Lo que rinde quien sabe de esto. */
@@ -2314,10 +2319,11 @@ export const MINE = {
   /** Una veta cada tantas columnas de galería (de media), y casillas que ocupa. */
   veinEvery: 6.5,
   vein: [2, 6] as readonly [number, number],
-  /** De cada veta, las que son de ámbar (el doble en el Cañón de Ámbar). */
+  /** De cada veta, las que son de ámbar (el doble en el Cañón de Ámbar), y cuánto más hay en los niveles del ámbar. */
   amberShare: 0.24,
+  amberDeep: 1.7,
   /** Peso de cada categoría de mineral (común, raro, precioso) en cada galería. */
-  tiers: [[1, 0.14, 0], [0.85, 0.5, 0.05], [0.7, 0.75, 0.14], [0.55, 0.8, 0.3], [0.45, 0.8, 0.55]] as readonly (readonly [number, number, number])[],
+  tiers: [[1, 0.14, 0], [0.85, 0.5, 0.05], [0.7, 0.75, 0.14], [0.55, 0.8, 0.3], [0.45, 0.8, 0.55], [0.38, 0.8, 0.66], [0.32, 0.78, 0.78], [0.26, 0.76, 0.9], [0.2, 0.74, 1.02], [0.14, 0.72, 1.15]] as readonly (readonly [number, number, number])[],
   /** Cavidades por galería y ancho (casillas). */
   caves: [2, 3] as readonly [number, number],
   cave: [6, 12] as readonly [number, number],
@@ -2327,7 +2333,7 @@ export const MINE = {
   frameEvery: 6,
   torchEvery: 7,
   torchWood: 1,
-  maxTorches: 220,
+  maxTorches: 320,
   /** Piezas que da cada casilla de mineral. */
   pieces: [1, 3] as readonly [number, number],
   /** Fondos por casilla y nivel de la expedición: mineral de cada categoría, ámbar, hueso y una cavidad o un esqueleto enteros. */
@@ -2337,7 +2343,7 @@ export const MINE = {
   xp: { tile: 0.12, ore: 3, cave: 10, skeleton: 30 },
   firstFind: 1500,
   /** Agotada la isla entera, la mina se cierra y se abre en otra veta: premio en fondos por nivel. */
-  spent: 24000,
+  spent: 60000,
   /** Mejoras de la mina (pico, lámpara, vagoneta y entibado): niveles, efecto por nivel y precio en piezas por categoría y en fondos. */
   tools: {
     max: 5,

@@ -1,7 +1,8 @@
 import { MINE } from '../../game/config'
 import { mulberry } from '../../game/world/AtlasSystem'
 import type { PlayableBiomeId } from '../../game/world/biomes'
-import { BONE, colAt, floorY, inMine, MINE_TILES, mineIndex, PLAIN, type CaveKind, type MineCave, type MineField } from '../../game/world/Mine'
+import { zoneOf, type MineZone } from '../../game/world/Levels'
+import { BONE, CAVE_KINDS, colAt, floorY, inMine, MINE_TILES, mineIndex, PLAIN, type CaveKind, type MineCave, type MineField } from '../../game/world/Mine'
 import { clamp, haze, hex, mix, ramp, rgb, type Ramp, type RGB } from '../art/Painter'
 import { MATS } from '../destinations/kit'
 import { skeletonMount } from '../LabArt'
@@ -77,38 +78,44 @@ function cell(x: number, y: number, size: number, s: number): void {
 // ---------------------------------------------------------------- colores
 
 /** Tono de cada galería: tierra, piedra y roca dura. Se mezclan con los de la isla. */
-const SOFT = ['#7a5236', '#8a5538', '#6f6156', '#4f5468', '#483a52'] as const
-const STONE = ['#8b8078', '#8d6c58', '#6b7682', '#575f86', '#50446c'] as const
-const HARD = ['#6c6c7a', '#605f70', '#4c5c74', '#3f4a76', '#3a3056'] as const
+const SOFT = ['#7a5236', '#8a5538', '#6f6156', '#4f5468', '#483a52', '#4c4270', '#54342e', '#4a2628', '#5c4526', '#6a4e1e'] as const
+const STONE = ['#8b8078', '#8d6c58', '#6b7682', '#575f86', '#50446c', '#6450a0', '#5c4144', '#4e2f36', '#6b5034', '#7a5a2c'] as const
+const HARD = ['#6c6c7a', '#605f70', '#4c5c74', '#3f4a76', '#3a3056', '#43357c', '#39262e', '#2c1a22', '#43301f', '#4c3418'] as const
 const DARK = '#130e1b'
-export const CAVE_TINT: Readonly<Record<CaveKind, string>> = { crystal: '#8f6ae0', fungi: '#3fae7a', spring: '#3f8fd0', ember: '#e0602c' }
-const CAVES: readonly CaveKind[] = ['crystal', 'fungi', 'spring', 'ember']
+export const CAVE_TINT: Readonly<Record<CaveKind, string>> = { crystal: '#8f6ae0', fungi: '#3fae7a', spring: '#3f8fd0', ember: '#e0602c', lake: '#2fb8c8', amber: '#e89a2c' }
+/** Lo que corre por las grietas de cada zona: raicillas y cuarzo arriba; amatista, lava o ámbar más abajo. */
+export const ZONE_GLOW: Readonly<Partial<Record<MineZone, string>>> = { crystal: '#a884ff', ember: '#ff6a24', amber: '#ffb43c' }
+const GLOWS: readonly MineZone[] = ['crystal', 'ember', 'amber']
 
 /** Bajo la Laguna la roca está empapada: todo tira al azul verdoso. */
 const WET = '#2f8aa0'
 
 const blend = (a: RGB, b: string, t: number): string => hex(mix(a, rgb(b), t))
 
-/** Rampas de una isla, en una tabla: [estrato × 4 + (tierra, piedra, dura, pared del fondo)] y, después, una pared por tipo de cavidad. */
-const SETS = 6 * 4 + CAVES.length
+/** Rampas de una isla, en una tabla: [estrato × 4 + (tierra, piedra, dura, pared del fondo)] y, después, una pared por tipo de cavidad y lo que brilla en cada zona. */
+const BANDS = MINE.galleries + 1
+const CAVE_SET = BANDS * 4
+const GLOW_SET = CAVE_SET + CAVE_KINDS.length
+const SETS = GLOW_SET + GLOWS.length
 function palette(biome: PlayableBiomeId): Uint8Array {
   const m = MATS[biome]
   const wet = biome === 'coral_lagoon'
   const soak = (c: string, t: number): string => (wet ? blend(rgb(c), WET, t) : c)
   const out = new Uint8Array(SETS * 21)
   const set = (k: number, r: Ramp): void => r.forEach((c, i) => out.set(c.map(Math.round), k * 21 + i * 3))
-  for (let s = 0; s < 6; s++) {
+  for (let s = 0; s < BANDS; s++) {
     const g = Math.max(0, s - 1)
     const band = m.strata?.[(s + 1) % m.strata.length] ?? m.rock
-    const soft = ramp(soak(s === 0 ? blend(m.soil[3], '#3f2a20', 0.22) : blend(m.soil[3], SOFT[g] ?? SOFT[0], 0.42 + g * 0.1), 0.34), 0.95)
-    const stone = ramp(soak(blend(band[3], STONE[g] ?? STONE[0], 0.4 + g * 0.1), 0.4), 0.95, '#15132e')
-    const hard = ramp(soak(blend(m.rock[3], HARD[g] ?? HARD[0], 0.55 + g * 0.09), 0.3), 1, '#0e0e2a', '#e4ecff')
+    const soft = ramp(soak(s === 0 ? blend(m.soil[3], '#3f2a20', 0.22) : blend(m.soil[3], SOFT[g] ?? SOFT[0], Math.min(0.86, 0.42 + g * 0.1)), 0.34), 0.95)
+    const stone = ramp(soak(blend(band[3], STONE[g] ?? STONE[0], Math.min(0.86, 0.4 + g * 0.1)), 0.4), 0.95, '#15132e')
+    const hard = ramp(soak(blend(m.rock[3], HARD[g] ?? HARD[0], Math.min(0.94, 0.55 + g * 0.09)), 0.3), 1, '#0e0e2a', '#e4ecff')
     set(s * 4, soft)
     set(s * 4 + 1, stone)
     set(s * 4 + 2, hard)
     set(s * 4 + 3, haze(ramp(blend(mix(soft[3], stone[3], 0.55), wet ? '#2a7a98' : '#5a4a58', wet ? 0.45 : 0.2), 0.72), wet ? '#062030' : DARK, 0.5))
   }
-  CAVES.forEach((k, i) => set(24 + i, haze(ramp(blend(m.rock[3], CAVE_TINT[k], 0.3), 0.95), DARK, 0.48)))
+  CAVE_KINDS.forEach((k, i) => set(CAVE_SET + i, haze(ramp(blend(m.rock[3], CAVE_TINT[k], 0.3), 0.95), DARK, 0.48)))
+  GLOWS.forEach((z, i) => set(GLOW_SET + i, ramp(ZONE_GLOW[z] ?? '#ffffff', 1, z === 'crystal' ? '#2a1466' : '#4a1408', '#fff4d8')))
   return out
 }
 
@@ -333,13 +340,13 @@ export class StrataBaker {
       }
       // Estrato: bancos ondulados que siguen la pendiente del terreno.
       const sy = y + (noise(x / 70, 0.5, 6) - 0.5) * 30 + (noise(x / 19, y / 40, 7) - 0.5) * 7
-      const s = sy < 50 ? 0 : clamp(1 + Math.floor((sy - 50) / (MINE.pitch * T)), 1, 5)
+      const s = sy < 50 ? 0 : clamp(1 + Math.floor((sy - 50) / (MINE.pitch * T)), 1, MINE.galleries)
       let set: number
       let l: number
       if (open) {
         const room = f.room[inMine(c, r) ? mineIndex(c, r) : 0] ?? 0
         const cave = room > 0 ? f.caves[room - 1] : undefined
-        set = cave ? 24 + CAVES.indexOf(cave.kind) : s * 4 + 3
+        set = cave ? CAVE_SET + CAVE_KINDS.indexOf(cave.kind) : s * 4 + 3
         cell(x, y, cave ? 22 : 17, 11)
         l = (cave ? 0.12 + (noise(x / 26, y / 20, 9) - 0.5) * 1.1 : 0.02) + (F.id - 0.5) * 0.42 - F.dy * 0.3 - F.dx * 0.16 + (noise(x / 3, y / 3, 12) - 0.5) * 0.5
         if (F.d2 - F.d1 < 1.1) l -= 0.42
@@ -387,7 +394,16 @@ export class StrataBaker {
           if (kind === 2 && at(x, y, 28) > 0.994) l = 1
         }
         // Vetillas claras que cruzan los estratos hondos.
-        if (s >= 2 && Math.abs(noise(x / 34, y / 21, 29) - 0.5) < 0.006 + noise(x / 9, y / 9, 30) * 0.007) l += 0.7
+        const glow = s >= 5 ? GLOWS.indexOf(zoneOf(s - 1)) : -1
+        const thread = Math.abs(noise(x / 34, y / 21, 29) - 0.5)
+        if (s >= 2 && thread < 0.006 + noise(x / 9, y / 9, 30) * 0.007) {
+          l += 0.7
+          if (glow >= 0) [set, l] = [GLOW_SET + glow, 0.35 + (at(x, y, 33) - 0.5) * 0.5]
+        } else if (glow >= 0 && near > 3) {
+          // Abajo del todo la roca está preñada: alrededor de cada hilo, un halo, y en las juntas, lo que se filtra.
+          if (thread < 0.022) l += 0.3
+          else if (noise(x / 27, y / 19, 34) > 0.7 && F.d2 - F.d1 < 1.3) [set, l] = [GLOW_SET + glow, -0.25 + (noise(x / 5, y / 5, 35) - 0.5) * 0.9]
+        }
         // Junta entre un estrato y el siguiente.
         const seam = (sy - 50) % (MINE.pitch * T)
         if (sy > 48 && Math.min(Math.abs(seam), MINE.pitch * T - Math.abs(seam)) < 1.1) l -= 0.45

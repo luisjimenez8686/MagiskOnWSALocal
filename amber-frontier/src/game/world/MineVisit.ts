@@ -3,6 +3,7 @@ import type { SkeletonId } from '../sanctuary/Lab'
 import type { SpecialistId } from '../SpecialistSystem'
 import type { PlayableBiomeId } from './biomes'
 import type { CrewStage } from './CrewStage'
+import { mineLevel } from './Levels'
 import { MineCrew, type MineCart, type MineSite } from './MineCrew'
 import { AMBER_VEIN, BONE, colAt, colOf, floorRow, floorY, galleryOf, inMine, MineField, mineIndex, newMineIsle, ORE, rowOf, topRow, type CaveKind, type MineState } from './Mine'
 import type { MineralId } from './Minerals'
@@ -49,8 +50,9 @@ export class MineVisit implements MineSite {
   readonly marks: number[] = []
   /** La ha pedido el jugador: se quedan hasta que diga (o hasta que lleve un buen rato sin tocar nada). */
   manual = false
-  /** s dentro, s en esta fase y s que faltan para subir solos. */
+  /** s dentro, s desde que llegaron a este nivel, s en esta fase y s que faltan para subir solos. */
   time = 0
+  here = 0
   private t = 0
   left = 0
   /** Pasa a la galería que se acaba de abrir dentro de estos s (0 = nada pendiente). */
@@ -67,6 +69,14 @@ export class MineVisit implements MineSite {
     this.state = state
     this.stop()
     this.field = null
+  }
+
+  /** Nivel por el que van, como en el indicador de un ascensor: 0 = la superficie, −1 = la primera galería. Va contando mientras baja la jaula. */
+  get level(): number {
+    if (this.phase === 'off' || this.phase === 'board' || this.phase === 'out') return 0
+    if (this.phase !== 'ride') return mineLevel(this.gallery)
+    if (this.liftY < floorY(0) / 2) return 0
+    return mineLevel(Math.max(0, Math.min(MINE.galleries - 1, Math.round((this.liftY - floorY(0)) / (MINE.pitch * T)))))
   }
 
   /** ¿Hay alguien dentro o subiendo a la jaula? */
@@ -93,10 +103,12 @@ export class MineVisit implements MineSite {
     return this.field
   }
 
-  /** Empieza a subir gente a la jaula. `mouthX`: dónde está la bocamina en la ventana. */
-  enter(biome: PlayableBiomeId, seed: number, mouthX: number, width: number, manual: boolean): boolean {
+  /** Empieza a subir gente a la jaula. `mouthX`: dónde está la bocamina en la ventana; `goal`: galería que se ha pedido (−1 = la que toque). */
+  enter(biome: PlayableBiomeId, seed: number, mouthX: number, width: number, manual: boolean, goal = -1): boolean {
     if (this.phase !== 'off') return false
     const f = this.fieldOf(biome, seed)
+    // Una mina de cuando había menos niveles, ya lista para seguir bajando.
+    if (f.ripe) this.deepen(f)
     this.width = width
     this.mouthX = mouthX
     this.manual = manual
@@ -107,7 +119,7 @@ export class MineVisit implements MineSite {
     this.crew.clear()
     this.view.place(-mouthX, 0)
     this.left = (manual ? MINE.manualStay : MINE.auto.stay) * this.stayMult
-    this.to = this.bestGallery(f)
+    this.to = goal >= 0 && goal < f.isle.deep ? goal : this.bestGallery(f)
     this.gallery = this.to
     this.settle()
     this.go('board')
@@ -204,6 +216,7 @@ export class MineVisit implements MineSite {
     this.width = width
     this.t += dt
     this.time += dt
+    this.here += dt
     this.lastTap += dt
     switch (this.phase) {
       case 'board': {
@@ -295,8 +308,17 @@ export class MineVisit implements MineSite {
       return
     }
     this.gallery = this.to
+    this.here = 0
     this.go('work')
     this.crew.alight()
+  }
+
+  /** El pozo llega a la galería siguiente. */
+  private deepen(f: MineField): boolean {
+    const n = f.deepen()
+    if (n < 0) return false
+    this.out.push({ type: 'deeper', gallery: n })
+    return true
   }
 
   private toil(dt: number): void {
@@ -371,14 +393,10 @@ export class MineVisit implements MineSite {
       this.crew.cheer(2.6)
       this.out.push({ type: 'cave', x: (v.c + v.w / 2 - 0.5) * T, y: floorY(g) - 44, kind: v.kind, gallery: g })
     }
-    if (f.isle.deep === g + 1 && f.advance(g) >= (MINE.unlock[g] ?? Infinity)) {
-      const n = f.deepen()
-      if (n >= 0) {
-        this.crew.cheer(2.6)
-        this.out.push({ type: 'deeper', gallery: n })
-        // Con tiempo por delante, bajan a estrenarla.
-        if (this.left > 45 && this.marks.length === 0) this.moving = 4
-      }
+    if (f.isle.deep === g + 1 && f.ripe && this.deepen(f)) {
+      this.crew.cheer(2.6)
+      // Con tiempo por delante, bajan a estrenarla.
+      if (this.left > 45 && this.marks.length === 0) this.moving = 4
     }
     if (f.spent) this.out.push({ type: 'spent' })
   }

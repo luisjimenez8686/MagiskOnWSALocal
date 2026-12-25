@@ -3,10 +3,11 @@ import { SKELETON_IDS, type SkeletonId } from '../sanctuary/Lab'
 import type { Rng } from '../types'
 import { mulberry } from './AtlasSystem'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from './biomes'
+import { zoneOf } from './Levels'
 import { BIOME_MINERALS, MINERAL_IDS, MINERAL_TIER, type MineralId } from './Minerals'
 
 /**
- * El subsuelo de cada isla: un corte del terreno en casillas de 24 px bajo la bocamina. Cinco galerías a los dos lados de
+ * El subsuelo de cada isla: un corte del terreno en casillas de 24 px bajo la bocamina. Diez galerías a los dos lados de
  * un pozo, cada una en su estrato, con vetas de ámbar y de minerales, cavidades naturales y un esqueleto entero esperando.
  * Todo sale de la semilla de la isla: solo se guarda qué casillas están abiertas. Lógica pura.
  *
@@ -36,7 +37,8 @@ export const AMBER_VEIN = 1
 export const BONE = 2
 export const ORE = 3
 
-export type CaveKind = 'crystal' | 'fungi' | 'spring' | 'ember'
+export const CAVE_KINDS = ['crystal', 'fungi', 'spring', 'ember', 'lake', 'amber'] as const
+export type CaveKind = (typeof CAVE_KINDS)[number]
 export interface MineCave {
   readonly kind: CaveKind
   readonly gallery: number
@@ -117,6 +119,22 @@ function grain(seed: number, x: number, y: number): number {
 const WATER_BONES: readonly SkeletonId[] = ['mosasaurus', 'sarcosuchus', 'spinosaurus']
 const LAND_BONES: readonly SkeletonId[] = SKELETON_IDS.filter((id) => id !== 'mosasaurus')
 
+/** Qué hay en una cavidad de los cinco primeros niveles, según una suerte entre 0 y 1… */
+function shallow(g: number, hot: boolean, r: number): CaveKind {
+  if ((hot && r < 0.4) || (g === MINE.band - 1 && r < 0.3)) return 'ember'
+  if (g < 2) return r < 0.6 ? 'fungi' : 'spring'
+  return r < 0.55 ? 'crystal' : r < 0.8 ? 'spring' : 'fungi'
+}
+
+/** …y en las de más abajo, donde manda el terreno: cristal, brasas o ámbar, con algún lago que brilla solo. */
+function deep(g: number, r: number): CaveKind {
+  switch (zoneOf(g)) {
+    case 'ember': return r < 0.6 ? 'ember' : r < 0.85 ? 'lake' : 'crystal'
+    case 'amber': return r < 0.62 ? 'amber' : r < 0.88 ? 'lake' : 'ember'
+    default: return r < 0.55 ? 'crystal' : r < 0.9 ? 'lake' : 'spring'
+  }
+}
+
 /** El terreno de una mina y lo que ya está abierto en él. */
 export class MineField {
   /** 0 tierra blanda, 1 piedra, 2 roca dura. */
@@ -148,22 +166,32 @@ export class MineField {
         this.rock[mineIndex(c, r)] = u < soft ? 0 : u > 1 - hard ? 2 : 1
       }
     }
-    this.bones = this.placeBones(biome, rng)
-    this.caves = this.placeCaves(biome, rng)
-    this.placeVeins(biome, rng)
+    const bones: MineBones[] = []
+    const caves: MineCave[] = []
+    this.bones = bones
+    this.caves = caves
+    // Por tandas, cada una con su propia racha de suertes: ampliar la mina hacia abajo no mueve lo de arriba.
+    for (let from = 0; from < MINE.galleries; from += MINE.band) {
+      const to = Math.min(MINE.galleries, from + MINE.band)
+      const luck = from === 0 ? rng : mulberry((seed + from) >>> 0)
+      this.placeBones(biome, luck, from, to, bones)
+      this.placeCaves(biome, luck, from, to, caves)
+      this.placeVeins(biome, luck, from, to)
+    }
     for (let g = 0; g < isle.deep; g++) this.openStation(g)
     for (let g = 0; g < MINE.galleries; g++) this.measure(g)
   }
 
   // ---------------------------------------------------------------- terreno
 
-  private placeBones(biome: PlayableBiomeId, rng: Rng): MineBones[] {
+  private placeBones(biome: PlayableBiomeId, rng: Rng, from: number, to: number, out: MineBones[]): void {
     const B = MINE.bones
-    const pool = [...(biome === 'coral_lagoon' ? WATER_BONES : LAND_BONES)]
-    const out: MineBones[] = []
+    const all = biome === 'coral_lagoon' ? WATER_BONES : LAND_BONES
+    // Mientras queden sin salir, ninguno se repite.
+    const pool = all.filter((id) => !out.some((b) => b.id === id))
     let side = rng() < 0.5 ? -1 : 1
-    for (let g = 0; g < MINE.galleries; g++) {
-      if (pool.length === 0) pool.push(...WATER_BONES)
+    for (let g = from; g < to; g++) {
+      if (pool.length === 0) pool.push(...all)
       const id = pool.splice(Math.floor(rng() * pool.length), 1)[0] ?? 'trex'
       // Uno a cada lado; el primero, cerca del pozo.
       const near = B.from + Math.floor(rng() * (g === 0 ? 6 : B.to - B.from))
@@ -173,13 +201,11 @@ export class MineField {
       out.push({ id, gallery: g, c, r })
       for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) this.what[mineIndex(c + x, r + y)] = BONE
     }
-    return out
   }
 
-  private placeCaves(biome: PlayableBiomeId, rng: Rng): MineCave[] {
-    const out: MineCave[] = []
+  private placeCaves(biome: PlayableBiomeId, rng: Rng, from: number, to: number, out: MineCave[]): void {
     const hot = biome === 'ash_peaks' || biome === 'geothermal_rift'
-    for (let g = 0; g < MINE.galleries; g++) {
+    for (let g = from; g < to; g++) {
       const n = MINE.caves[0] + (rng() < 0.5 ? MINE.caves[1] - MINE.caves[0] : 0)
       for (let k = 0; k < n; k++) for (let tries = 0; tries < 12; tries++) {
         const w = MINE.cave[0] + Math.floor(rng() * (MINE.cave[1] - MINE.cave[0] + 1))
@@ -188,13 +214,12 @@ export class MineField {
         const c = side > 0 ? near : -near - w + 1
         if (!this.free(g, c - 3, w + 6)) continue
         const r = rng()
-        const kind: CaveKind = (hot && r < 0.4) || (g === MINE.galleries - 1 && r < 0.3) ? 'ember' : g < 2 ? (r < 0.6 ? 'fungi' : 'spring') : r < 0.55 ? 'crystal' : r < 0.8 ? 'spring' : 'fungi'
+        const kind = g < MINE.band ? shallow(g, hot, r) : deep(g, r)
         out.push({ kind, gallery: g, c, w, raise: Math.max(2, w - 4) })
         this.carve(out.length, g, c, w, Math.max(2, w - 4))
         break
       }
     }
-    return out
   }
 
   private free(g: number, c: number, w: number): boolean {
@@ -214,28 +239,32 @@ export class MineField {
     }
   }
 
-  private placeVeins(biome: PlayableBiomeId, rng: Rng): void {
-    const amber = MINE.amberShare * (biome === 'amber_canyon' ? 2 : 1)
-    for (let g = 0; g < MINE.galleries; g++) {
+  private placeVeins(biome: PlayableBiomeId, rng: Rng, from: number, to: number): void {
+    const share = MINE.amberShare * (biome === 'amber_canyon' ? 2 : 1)
+    const low = topRow(from) - 1
+    const high = floorRow(to - 1)
+    for (let g = from; g < to; g++) {
       const tiers = MINE.tiers[g] ?? [1, 0, 0]
+      const amber = share * (zoneOf(g) === 'amber' ? MINE.amberDeep : 1)
       for (const side of [-1, 1]) {
         for (let at = MINE.shaft + MINE.station + 2 + rng() * 4; at < MINE.half - 2; at += MINE.veinEvery * (0.5 + rng())) {
           const what = rng() < amber ? AMBER_VEIN : ORE + this.pick(tiers, rng)
           // Los preciosos vienen en vetas cortas.
           const [lo, hi] = MINE.vein
           const n = Math.max(1, lo + Math.floor(rng() * (hi - lo + 1)) - (what >= ORE + 4 ? 2 : 0))
-          this.vein(what, side * Math.round(at), topRow(g) + Math.floor(rng() * 4.4) - 0.7, n, rng)
+          this.vein(what, side * Math.round(at), topRow(g) + Math.floor(rng() * 4.4) - 0.7, n, rng, low, high)
         }
       }
     }
     // Las cavidades crían minerales en el techo y en las paredes.
     for (const v of this.caves) {
+      if (v.gallery < from) continue
       const tiers = MINE.tiers[v.gallery] ?? [1, 0, 0]
       for (let k = 0; k < 3; k++) {
         const c = v.c + (k === 0 ? -1 : k === 1 ? v.w : Math.floor(v.w / 2 + (rng() - 0.5) * 3))
         const r = k === 2 ? floorRow(v.gallery) : topRow(v.gallery) + Math.floor(rng() * MINE.tall)
         const i = mineIndex(c, r)
-        if (inMine(c, r) && this.what[i] === PLAIN && this.room[i] === 0) this.what[i] = ORE + this.pick(tiers, rng)
+        if (inMine(c, r) && this.what[i] === PLAIN && this.room[i] === 0) this.what[i] = v.kind === 'amber' ? AMBER_VEIN : ORE + this.pick(tiers, rng)
       }
     }
   }
@@ -248,14 +277,14 @@ export class MineField {
     return 4
   }
 
-  private vein(what: number, c0: number, r0: number, n: number, rng: Rng): void {
+  private vein(what: number, c0: number, r0: number, n: number, rng: Rng, low: number, high: number): void {
     let c = c0
     let r = Math.floor(r0)
     const dir = rng() < 0.5 ? -1 : 1
     for (let k = 0, tries = 0; k < n && tries < 20; tries++) {
       const i = mineIndex(c, r)
       const g = galleryOf(r)
-      if (inMine(c, r) && Math.abs(c) > MINE.shaft + MINE.station && r >= topRow(g) - 1 && r <= floorRow(g) && this.what[i] === PLAIN && this.room[i] === 0) {
+      if (inMine(c, r) && r >= low && r <= high && Math.abs(c) > MINE.shaft + MINE.station && r >= topRow(g) - 1 && r <= floorRow(g) && this.what[i] === PLAIN && this.room[i] === 0) {
         this.what[i] = what
         k++
       }
@@ -330,6 +359,12 @@ export class MineField {
     return found
   }
 
+  /** ¿Está el pozo listo para llegar a la galería siguiente? */
+  get ripe(): boolean {
+    const g = this.isle.deep - 1
+    return this.advance(g) >= (MINE.unlock[g] ?? Infinity)
+  }
+
   /** Un pozo más hondo: se abre la galería siguiente. */
   deepen(): number {
     const g = this.isle.deep
@@ -382,7 +417,7 @@ export class MineField {
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 
-/** Casillas abiertas, a 6 por letra. */
+/** Casillas abiertas, a 6 por letra; lo que queda por debajo de lo último excavado no se escribe. */
 function pack(dug: Uint8Array): string {
   let out = ''
   for (let i = 0; i < dug.length; i += 6) {
@@ -390,7 +425,7 @@ function pack(dug: Uint8Array): string {
     for (let k = 0; k < 6; k++) if (dug[i + k] === 1) v |= 1 << k
     out += B64[v] ?? 'A'
   }
-  return out
+  return out.replace(/A+$/, '')
 }
 
 function unpack(text: string): Uint8Array {

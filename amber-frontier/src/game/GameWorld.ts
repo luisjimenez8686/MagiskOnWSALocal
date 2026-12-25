@@ -92,6 +92,7 @@ import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/Te
 import { harborKey, ISLAND_LENGTH, mineKey, mod, nearest, newSeed, ringOf } from './world/Island'
 import { IslandView } from './world/IslandView'
 import { LANDMARKS_PER_BIOME, LandmarkTrail, type LandmarkSpot } from './world/Landmarks'
+import { levelText, mineLevel, zoneOf } from './world/Levels'
 import { canUpgrade, colOf, floorY, newMineState, saveMine, toolCost, upgradeTool, type MineField, type MineState, type MineToolId } from './world/Mine'
 import { MINERAL_COLOR, MINERAL_TIER } from './world/Minerals'
 import { MineVisit } from './world/MineVisit'
@@ -2538,7 +2539,7 @@ export class GameWorld {
       const hp = Math.round(this.expedition.squad.heal(1, 'vet', true))
       if (show && hp > 0) this.floats.spawn(`+${hp}`, this.specialistX(1), GROUND_Y - 70, '#86efac')
       if (show) this.floats.spawn(t('float.harborRest'), this.specialistX(0), GROUND_Y - 92, '#a7f3d0', true)
-    } else if (kind === 'mine') this.mineVisit.enter(this.expedition.biome, this.expedition.island.seed, this.mineMouth, this.width, ref !== MINE_AUTO)
+    } else if (kind === 'mine') this.mineVisit.enter(this.expedition.biome, this.expedition.island.seed, this.mineMouth, this.width, ref !== MINE_AUTO, ref)
   }
 
   // ---------------------------------------------------------------- la mina
@@ -2689,7 +2690,7 @@ export class GameWorld {
           if (show) this.events.push({ type: 'mine', what: 'cart' })
           break
         case 'deeper':
-          this.toasts.push(t('toast.mineDeeper', { n: e.gallery + 1 }), t('toast.mineDeeperText', { m: Math.round(floorY(e.gallery) / PX_PER_METRE) }), '#93c5fd', 7)
+          this.toasts.push(t('toast.mineDeeper', { n: levelText(mineLevel(e.gallery)) }), t('toast.mineDeeperText', { zone: t(`mine.zone.${zoneOf(e.gallery)}`), m: Math.round(floorY(e.gallery) / PX_PER_METRE) }), '#93c5fd', 7)
           this.events.push({ type: 'complete' })
           break
         case 'spent':
@@ -2711,11 +2712,16 @@ export class GameWorld {
     this.teamXp(xp)
   }
 
-  /** Manda al equipo a la mina de esta isla, esté donde esté. */
-  orderMine(): boolean {
+  /** ¿Se les puede mandar ahora a la mina? */
+  get canMine(): boolean {
     const ex = this.expedition
-    if (this.resting || !ex.canOrder || this.mineVisit.on || (ex.trip.on && ex.trip.kind === 'mine')) return false
-    if (!ex.visit('mine', ex.island.mineX - ISLAND.mine.stand)) return false
+    return !this.resting && ex.canOrder && !this.mineVisit.on && !(ex.trip.on && ex.trip.kind === 'mine')
+  }
+
+  /** Manda al equipo a la mina de esta isla, esté donde esté; `gallery` = a qué galería bajan (−1 = donde lo dejaron). */
+  orderMine(gallery = -1): boolean {
+    const ex = this.expedition
+    if (!this.canMine || !ex.visit('mine', ex.island.mineX - ISLAND.mine.stand, gallery)) return false
     this.setMode('expedition')
     this.view.home(this.width)
     this.events.push({ type: 'progressChanged' })
@@ -5760,14 +5766,14 @@ export class GameWorld {
 const NO_SPECIES: readonly SpeciesId[] = []
 
 /** `ref` de una visita a la mina decidida por el equipo al pasar por delante. */
-const MINE_AUTO = 1
+const MINE_AUTO = -2
 /** Esquirlas al picar: tierra, piedra y roca dura; ámbar y hueso; serrín y chispas. */
 const ROCK_CHIPS: readonly (readonly string[])[] = [['#b98a5a', '#8f6440', '#d8b082'], ['#a9a3ad', '#837b8b', '#cfc8d2'], ['#7f8aa6', '#5f6884', '#b4bed6']]
 const AMBER_CHIPS: readonly string[] = ['#f59e0b', '#fde68a', '#fffbeb']
 const BONE_CHIPS: readonly string[] = ['#e7e0cf', '#c9bfa6', '#b98a5a']
 const WOOD_DUST: readonly string[] = ['#d8a86a', '#a8713e']
 const EMBERS: readonly string[] = ['#fde047', '#fb923c', '#fff7cc']
-const CAVE_COLOR = { crystal: '#c4b5fd', fungi: '#86efac', spring: '#7dd3fc', ember: '#fdba74' } as const
+const CAVE_COLOR = { crystal: '#c4b5fd', fungi: '#86efac', spring: '#7dd3fc', ember: '#fdba74', lake: '#5eead4', amber: '#fbbf24' } as const
 
 /** (L3·9) Clave del texto del bono de cada esqueleto. */
 const SKELETON_BONUS_KEY: Readonly<Record<SkeletonId, string>> = SKELETON_BONUS

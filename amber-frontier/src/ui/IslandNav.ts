@@ -7,6 +7,7 @@ import { iconImg, type IconId } from '../render/IconArt'
 import { ISLE_ICON, ISLE_MAP_H, ISLE_MAP_W, paintIslandMap } from '../render/IslandMap'
 import { button, el, setText } from './dom'
 import { holdArrow } from './holdArrow'
+import { LevelDial } from './LevelDial'
 
 /**
  * Barra de la isla: enseña la isla entera de punta a punta (las seis guaridas, el embarcadero y los parajes), por dónde
@@ -17,6 +18,7 @@ export class IslandNav {
   readonly root: HTMLDivElement
   private readonly prev: HTMLButtonElement
   private readonly next: HTMLButtonElement
+  private readonly dial: LevelDial
   private readonly send: HTMLButtonElement
   private readonly home: HTMLButtonElement
   private readonly cancel: HTMLButtonElement
@@ -58,7 +60,8 @@ export class IslandNav {
     this.cancel = button('', () => world.cancelOrder(), 'nav_stop', 'hud-btn')
     this.send = button('', () => world.orderHere(), 'vehicle', 'hud-btn')
     this.home = button('', () => world.view.home(world.width), 'team', 'hud-btn')
-    this.root.append(this.goal, this.cancel, this.send, this.home, this.prev, this.track, this.next)
+    this.dial = new LevelDial(() => undefined, () => world.orderMine())
+    this.root.append(...this.dial.parts, this.goal, this.cancel, this.send, this.home, this.prev, this.track, this.next)
     this.root.addEventListener('wheel', (e) => {
       e.preventDefault()
       step(e.deltaY + e.deltaX > 0 ? 1 : -1)
@@ -99,6 +102,7 @@ export class IslandNav {
     const show = w.mode === 'expedition' && !w.settings.meeting && !w.resting && ex.raid === null && !w.mineShown
     this.root.classList.toggle('hidden', !show)
     if (!show) return
+    this.dial.set(0, t('level.surface'), false, w.canMine, '', t('ui.mine.send'))
     const away = w.view.away
     this.send.classList.toggle('hidden', !away)
     this.home.classList.toggle('hidden', !away)

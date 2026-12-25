@@ -70,7 +70,7 @@ const MODULES = [
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/OfflineSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse', 'src/game/world/Journey', 'src/game/world/Landmarks',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
-  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/IslandView', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit',
+  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/IslandView', 'src/game/world/Levels', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
@@ -2896,7 +2896,7 @@ if (section('La mina: terreno por semilla, excavación, visita, herramientas y g
   check('480 minas: esqueletos, cavidades y vetas en su sitio', bad === '', bad)
   check('en el Cañón de Ámbar hay el doble de ámbar', amber[1] / (amber[0] / 11) > 1.5, `${(amber[1] / (amber[0] / 11)).toFixed(2)} veces`)
   const share = tierAt.map((q) => q[2] / (q[0] + q[1] + q[2]))
-  check('cuanto más hondo, más preciosos', share.every((v, g) => g === 0 || v > share[g - 1]) && share[4] > 0.08, share.map((v) => (v * 100).toFixed(1)).join(' / '))
+  check('cuanto más hondo, más preciosos', share.every((v, g) => g === 0 || v > share[g - 1]) && share[4] > 0.08 && share[MINE.galleries - 1] > 0.2, share.map((v) => (v * 100).toFixed(1)).join(' / '))
   // Excavar.
   {
     const f = new MineField('fern_valley', newMineIsle(5))
@@ -2909,11 +2909,27 @@ if (section('La mina: terreno por semilla, excavación, visita, herramientas y g
     const cave = f.caves.find((q) => q.gallery === 0)
     const from = cave.c > 0 ? cave.c - 1 : cave.c + cave.w
     check('al romper la pared de una cavidad se abre entera', f.dig(mineIndex(from, topRow(0) + 1)) === f.caves.indexOf(cave) && [...f.room].every((id, i) => id !== f.caves.indexOf(cave) + 1 || f.isle.dug[i] === 1))
-    check('cada galería abre la siguiente hasta la quinta', [1, 2, 3, 4].every((g) => f.deepen() === g && f.open(0, floorRow(g) - 1)) && f.deepen() === -1)
+    check('cada galería abre la siguiente hasta la última', Array.from({ length: MINE.galleries - 1 }, (_, k) => k + 1).every((g) => f.deepen() === g && f.open(0, floorRow(g) - 1)) && f.deepen() === -1)
     // Todo excavado.
     for (let i = 0; i < MINE_TILES; i++) if (rowOf(i) >= topRow(0) && !f.open(colOf(i), rowOf(i))) f.isle.dug[i] = 1
     const g = new MineField('fern_valley', f.isle)
     check('una mina entera excavada se da por agotada', g.spent && g.progress(2) === 1)
+  }
+  // Niveles.
+  {
+    const { levelText, mineLevel, zoneOf } = m
+    check('diez niveles, del −1 al −10, y uno de cada cosa por nivel', MINE.galleries === 10 && levelText(mineLevel(0)) === '−1' && levelText(mineLevel(MINE.galleries - 1)) === '−10' && levelText(0) === '0' && levelText(3) === '+3' && [MINE.tough, MINE.rock, MINE.tiers].every((q) => q.length === MINE.galleries) && MINE.unlock.length === MINE.galleries - 1 && floorRow(MINE.galleries - 1) < MINE.rows)
+    check('cada dos niveles cambia el terreno', Array.from({ length: MINE.galleries }, (_, g) => zoneOf(g)).join() === 'roots,roots,stone,stone,crystal,crystal,ember,ember,amber,amber')
+    // Huella de los cinco primeros niveles tal y como eran cuando la mina solo tenía cinco: las partidas empezadas no cambian.
+    let print5 = 2166136261
+    for (const b of PLAYABLE_BIOMES) for (const seed of [3, 7922, 4000000000]) {
+      const f = new MineField(b, newMineIsle(seed, seed % 2))
+      for (let i = 0; i < MINE_COLS * (floorRow(4) + 1); i++) print5 = Math.imul(print5 ^ (f.rock[i] * 64 + f.what[i] * 8 + f.room[i]), 16777619) >>> 0
+    }
+    check('los cinco primeros niveles son los de siempre', print5 === 2335534365, `${print5}`)
+    const kinds = new Set()
+    for (let seed = 0; seed < 30; seed++) for (const c of new MineField('fern_valley', newMineIsle(seed)).caves) kinds.add(`${zoneOf(c.gallery)}:${c.kind}`)
+    check('las grutas de ámbar solo están al fondo y los lagos, de la mitad para abajo', kinds.has('amber:amber') && kinds.has('ember:ember') && kinds.has('crystal:lake') && !['roots', 'stone'].some((z) => kinds.has(`${z}:amber`) || kinds.has(`${z}:lake`)))
   }
   // Guardado.
   {
@@ -3026,6 +3042,30 @@ if (section('La mina: terreno por semilla, excavación, visita, herramientas y g
     check(`${biome}: vuelven arriba y la expedición sigue`, run(w, 200, () => !v.on) && !w.mineShown && run(w, 120, () => !w.expedition.trip.on && w.expedition.event.active) && w.mine.wait > 0)
     const save = parseSaveText(saveText(w))
     check(`${biome}: la partida guarda la mina`, save.mine.tiles === w.mine.tiles && JSON.stringify(saveMine(save.mine)) === JSON.stringify(saveMine(w.mine)) && broken(w.toSaveData(NOW)).length === 0)
+  }
+  // El cartel de nivel y elegir a cuál se baja.
+  {
+    const w = down(9)
+    const v = w.mineVisit
+    const f = v.fieldOf('fern_valley', w.expedition.island.seed)
+    while (f.isle.deep < 7) f.deepen()
+    check('en la superficie, el nivel es el 0', v.level === 0 && run(w, 200, () => w.canMine))
+    const seen = []
+    const note = () => { if (seen.at(-1) !== v.level) seen.push(v.level) }
+    check('se les puede mandar a un nivel concreto', w.orderMine(5) && run(w, 400, () => v.phase === 'work', note) && v.gallery === 5)
+    check('al bajar, el cartel cuenta los niveles uno a uno', seen.join() === '0,-1,-2,-3,-4,-5,-6', seen.join())
+    check('desde abajo se va a cualquier nivel al que llegue el pozo, y a ninguno más', !v.travel(7) && !v.travel(-1) && v.travel(2) && run(w, 200, () => v.phase === 'work' && v.gallery === 2, note) && v.level === -3)
+    v.leave()
+    run(w, 200, () => !v.on, note)
+    check('y al subir, la cuenta termina en 0', seen.at(-1) === 0 && seen.at(-2) === -1, seen.join())
+    // Una partida de cuando el pozo terminaba en el nivel −5, con ese nivel ya abierto de sobra.
+    const old = down(9)
+    const g = old.mineVisit.fieldOf('fern_valley', old.expedition.island.seed)
+    while (g.isle.deep < 5) g.deepen()
+    for (let c = 8; c < 60; c++) for (let r = topRow(4); r < floorRow(4); r++) if (!g.open(c, r)) g.dig(mineIndex(c, r))
+    run(old, 200, () => old.orderMine())
+    run(old, 400, () => old.mineVisit.phase === 'work')
+    check('una mina de cinco niveles ya abierta sigue bajando', g.isle.deep >= 6 && old.mineVisit.gallery >= 4)
   }
   // Por su cuenta y casos raros.
   {

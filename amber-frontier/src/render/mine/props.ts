@@ -1,5 +1,6 @@
 import { MINE } from '../../game/config'
 import type { PlayableBiomeId } from '../../game/world/biomes'
+import { levelText, type MineZone } from '../../game/world/Levels'
 import type { CaveKind } from '../../game/world/Mine'
 import { AMBER, ball, bar, barrel, board, crate, DARK_STEEL, LIT, OAK, PINE, poly, post, RUST, STEEL, WHITE } from '../art/build'
 import { anemone, branchCoral, mushroom, tubes } from '../art/flora'
@@ -348,23 +349,41 @@ export function postArt(kind: number, biome: PlayableBiomeId): HTMLCanvasElement
   })
 }
 
-/** Cartel del número de galería. */
-export function signArt(n: number): HTMLCanvasElement {
-  const c = bake(30, 26, (p) => {
-    for (const x of [6, 23] as const) p.rect(x, 0, 1, 6, tone(IRON, 0.3))
-    board(p, 1, 5, 28, 20, ramp('#2f6f68', 1, '#10223c', '#dffbf0'), ramp('#ece3cd'))
+/** Fondo del cartel de nivel: cada zona de la mina, el suyo. */
+const SIGN: Readonly<Record<MineZone, string>> = { roots: '#2f6f68', stone: '#3f5f86', crystal: '#5b3f9a', ember: '#8f3420', amber: '#8a5a12' }
+export const SIGN_W = 44
+export const SIGN_H = 32
+/** Cartel de nivel que cuelga del techo junto al ascensor. */
+export function signArt(level: number, zone: MineZone): HTMLCanvasElement {
+  const c = bake(SIGN_W, SIGN_H, (p) => {
+    for (const x of [7, 36] as const) p.rect(x, 0, 1, 7, tone(IRON, 0.4))
+    board(p, 1, 6, 42, 25, ramp(SIGN[zone], 1, '#10162c', '#f4fbe8'), ramp('#ece3cd'))
+    for (const [x, y] of [[4, 9], [39, 9], [4, 27], [39, 27]] as const) p.put(x, y, tone(AMBER, 0.6))
   })
   const g = ctx2d(c)
-  g.font = 'bold 15px "Courier New", monospace'
+  g.font = 'bold 20px "Courier New", monospace'
   g.textAlign = 'center'
   g.textBaseline = 'middle'
+  g.fillStyle = 'rgba(8, 6, 16, 0.55)'
+  g.fillText(levelText(level), 23, 21)
   g.fillStyle = '#fff4d0'
-  g.fillText(String(n), 15, 16)
+  g.fillText(levelText(level), 22, 20)
   return c
+}
+
+/** El indicador de la jaula: caja de latón sobre la puerta. El número se escribe encima al dibujar. */
+export const DIAL_W = 34
+export const DIAL_H = 17
+export function dialArt(): HTMLCanvasElement {
+  return bake(DIAL_W, DIAL_H, (p) => {
+    board(p, 0, 0, DIAL_W, DIAL_H, ramp('#191426', 1, '#0a0814', '#4a3c5a'), ramp('#d6a24a', 1, '#4a2a18', '#ffe9b0'))
+    for (const x of [2, DIAL_W - 3] as const) p.put(x, 2, tone(AMBER, 0.9))
+  })
 }
 
 // ---------------------------------------------------------------- cavidades
 
+const RESIN = ramp('#e89018', 1, '#6a2408', '#fff2b8')
 const CORE = rgb('#fff0a0')
 const HOT = rgb('#ff8a2a')
 const CRYSTAL: readonly Ramp[] = [ramp('#9a62e8', 1, '#2a1060', '#f8e6ff'), ramp('#5fb6f0', 1, '#143a7a', '#f0fdff'), ramp('#f07ab8', 1, '#5a1450', '#fff0f8')]
@@ -380,7 +399,7 @@ export function caveArt(kind: CaveKind, w: number, raise: number, biome: Playabl
   const along = (k: number, n: number, s: number): number => 10 + ((k + 0.5) / n) * (w - 20) + (hash(k, seed, s) - 0.5) * ((w - 20) / n) * 0.7
   const n = Math.round(w / 34)
   const pale = ramp(hex(mix(m.rock[4], rgb('#8a94b0'), 0.4)), 0.9)
-  hanging(p, 8, w - 8, (x) => roof(x) - 3, kind === 'crystal' ? 20 : 26, kind === 'ember' ? ramp('#4a3a44') : pale, seed, 10, { ink: 0.5, shadow: 0.2 })
+  hanging(p, 8, w - 8, (x) => roof(x) - 3, kind === 'crystal' ? 20 : 26, kind === 'ember' ? ramp('#4a3a44') : kind === 'amber' ? RESIN : pale, seed, kind === 'amber' ? 8 : 10, { ink: 0.5, shadow: 0.2 })
   switch (kind) {
     case 'crystal':
       for (let k = 0; k < n; k++) {
@@ -432,6 +451,49 @@ export function caveArt(kind: CaveKind, w: number, raise: number, biome: Playabl
       for (let k = 0; k < n; k++) fissure(p, along(k, n, 5) - 14, B - 2 - (k % 2), 26 + hash(k, seed, 6) * 16, seed + k, CORE, HOT, crust)
       for (let k = 0; k < 3; k++) rock(p, along(k, 3, 9), B + 1, 10, 9 + k * 4, ramp('#4a3a44', 1, '#170a18', '#ffb070'), seed + k)
       p.life.push(motion('glow', w / 2, B - 10, w, 80, '#ff7a2a', { s: seed }), motion('smoke', w * 0.6, B - 40, 14, 30, '#5a4a50', { s: seed + 4 }))
+      break
+    }
+    case 'lake': {
+      // Un lago quieto con plancton que brilla: el agua alumbra la gruta desde abajo.
+      const deep = ramp('#1f9fb8', 1, '#06283e', '#e6fffa')
+      const x0 = Math.max(9, from - 8)
+      const x1 = w - x0
+      const moss = ramp('#3f9a8a')
+      for (const s of [0, 1] as const) for (let k = 0; k < 3; k++) rock(p, s === 0 ? x0 - 1 - k * 5 : x1 + 1 + k * 5, B + 1, 10 - k * 2, 14 - k * 3, m.rock, seed + k + s * 7, { cap: moss })
+      for (let k = 0; k < n; k++) crystals(p, along(k, n, 2), B - 8, 9 + hash(k, seed, 3) * 13, CRYSTAL[1] ?? RESIN, seed + k, 3)
+      water(p, x0, x1, B - 11, B + 1, deep, seed, { glint: rgb('#eafffb'), mirror: 0.45, calm: 0.7 })
+      for (let k = 0; k < Math.round((x1 - x0) / 9); k++) p.put(Math.round(x0 + 4 + hash(k, seed, 7) * (x1 - x0 - 8)), Math.round(B - 9 + hash(k, seed, 8) * 8), rgb(k % 3 === 0 ? '#ffffff' : '#7ff6e6'))
+      p.life.push(
+        motion('glow', w / 2, B - 12, w * 0.95, 74, '#38e0e0', { s: seed }),
+        motion('glint', x0 + 4, B - 10, x1 - x0 - 8, 9, '#d8fffa', { s: seed + 1 }),
+        motion(wet ? 'bubbles' : 'moth', x0 + 6, low + 6, x1 - x0 - 12, 56, '#a8fff0', { c2: '#4fd8e8', s: seed + 2, z: 2 }),
+      )
+      if (!wet) p.life.push(motion('drip', w / 2, roof(w / 2) + 14, 4, 48, '#bff6ff', { s: seed + 3 }))
+      break
+    }
+    case 'amber': {
+      // La resina de un bosque entero: carámbanos, gotas grandes con un bicho dentro y charcos que se hicieron piedra.
+      mass(p, 8, w - 8, (x) => B - 3 - 7 * Math.sin(((x - 8) / (w - 16)) * Math.PI) - (p.noise(x, 0, 11, seed) - 0.5) * 5, B + 1, ramp('#a8641c', 1, '#3a1408', '#ffd884'), { relief: 5, seed })
+      for (let k = 0; k < n; k++) crystals(p, along(k, n, 2), B, 15 + hash(k, seed, 3) * 26, RESIN, seed + k, 4)
+      const drops = Math.max(2, Math.round(n * 0.7))
+      for (let k = 0; k < drops; k++) {
+        const x = along(k, drops, 4)
+        const r = 8 + hash(k, seed, 5) * 6
+        const y = B - 12 - hash(k, seed, 6) * 14
+        ball(p, x, y, r, r * 1.2, RESIN, { gloss: 1 })
+        // Una libélula a contraluz: el cuerpo a lo largo y las cuatro alas abiertas.
+        const cx = Math.round(x)
+        const cy = Math.round(y)
+        const lean = k % 2 === 0 ? 1 : -1
+        for (let q = -5; q <= 6; q++) p.put(cx + Math.round((q * lean) / 4), cy + q, rgb(q === -5 ? '#2a0e04' : '#4a1c08'))
+        p.put(cx - lean * 2, cy - 5, rgb('#2a0e04'))
+        for (let q = 2; q <= 5; q++) for (const s of [-1, 1] as const) {
+          p.put(cx + s * q - lean, cy - 3 - Math.floor(q / 3), rgb('#9a4c12'))
+          p.put(cx + s * q, cy + Math.floor(q / 4), rgb('#9a4c12'))
+        }
+        p.life.push(motion('glow', x, y, r * 4.4, r * 4, '#ffb43c', { s: k * 2 + seed }))
+      }
+      p.life.push(motion('glow', w / 2, B - 22, w, 84, '#ff9d1e', { s: seed }), motion('sparkle', 14, low + 8, w - 28, 50, '#fff0b8', { s: seed + 3, z: 2 }))
       break
     }
   }

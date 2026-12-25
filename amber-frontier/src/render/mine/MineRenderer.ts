@@ -2,6 +2,7 @@ import { t } from '../../i18n'
 import { GAME_HEIGHT, GROUND_Y, MINE, PX_PER_METRE } from '../../game/config'
 import type { GameWorld } from '../../game/GameWorld'
 import type { PlayableBiomeId } from '../../game/world/biomes'
+import { levelText, mineLevel, zoneOf, type MineZone } from '../../game/world/Levels'
 import { AMBER_VEIN, BONE, colOf, floorRow, floorY, MINE_COLS, mineIndex, ORE, rowOf, topRow, type CaveKind, type MineField } from '../../game/world/Mine'
 import { MINERAL_COLOR } from '../../game/world/Minerals'
 import type { MineVisit } from '../../game/world/MineVisit'
@@ -13,9 +14,9 @@ import { hash } from '../sprites/dino/Raster'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
 import { OUTLINE } from '../sprites/sheet'
 import { torchBeam } from '../WeatherArt'
-import { batArt, BAT_H, BAT_W, cageArt, CAGE_X, CAGE_Y, CART_X, CART_Y, cartArt, caveArt, FLAME_H, FLAME_W, FLAMES, flameArt, frameArt, FRAME_H, FRAME_W, landingArt, lightArt, lipArt, LIP_W, POST_H, POST_W, postArt, RAIL_W, railArt, SHAFT_W, shaftArt, signArt, TORCH_W, torchArt, WHEEL, wheelArt } from './props'
+import { batArt, BAT_H, BAT_W, cageArt, CAGE_X, CAGE_Y, CART_X, CART_Y, cartArt, caveArt, DIAL_H, DIAL_W, dialArt, FLAME_H, FLAME_W, FLAMES, flameArt, frameArt, FRAME_H, FRAME_W, landingArt, lightArt, lipArt, LIP_W, POST_H, POST_W, postArt, RAIL_W, railArt, SHAFT_W, shaftArt, SIGN_W, signArt, TORCH_W, torchArt, WHEEL, wheelArt } from './props'
 import { crack } from './stamps'
-import { CAVE_TINT, StrataBaker } from './strata'
+import { CAVE_TINT, StrataBaker, ZONE_GLOW } from './strata'
 
 const T = MINE.tile
 /** Hasta qué profundidad (px) se sigue viendo algo de la superficie. */
@@ -31,24 +32,33 @@ const HURRY = 11
 const Q = 4
 const DARK_ROWS = Math.ceil(GAME_HEIGHT / Q) + 1
 /** Oscuridad de cada galería (0–1). */
-const GLOOM = [0.6, 0.64, 0.68, 0.71, 0.74] as const
+const GLOOM = [0.6, 0.64, 0.68, 0.71, 0.74, 0.75, 0.74, 0.76, 0.75, 0.77] as const
 const LABEL_FONT = 'bold 9px "Courier New", monospace'
+const DIAL_FONT = 'bold 13px "Courier New", monospace'
+const TITLE_FONT = 'bold 26px "Courier New", monospace'
+const ZONE_FONT = 'bold 11px "Courier New", monospace'
+/** s que se queda el rótulo grande al llegar a un nivel. */
+const TITLE = 3.6
+/** Color de cada zona en rótulos y motas del aire. */
+const ZONE_INK: Readonly<Record<MineZone, string>> = { roots: '#fde68a', stone: '#cfe3ff', crystal: '#d9c6ff', ember: '#ffb38a', amber: '#ffd36a' }
+const ZONE_DUST: Readonly<Record<MineZone, string>> = { roots: '#ffe6b8', stone: '#e6ecf6', crystal: '#d6c0ff', ember: '#ff9a4a', amber: '#ffcf5a' }
 /** Radio de luz (px) de antorchas, linternas, jaula y vagoneta. */
 const REACH = { torch: 118, lamp: 74, cage: 96, post: 62 } as const
 /** Lo que añade cada nivel de la lámpara. */
 const LAMP_UP = 0.08
 /** Puestos junto al pozo de cada galería: al oeste y al este (`postArt`). */
-const POSTS: readonly (readonly [number, number])[] = [[0, 1], [2, 3], [0, 1], [3, 2], [0, 1]]
+const POSTS: readonly (readonly [number, number])[] = [[0, 1], [2, 3], [0, 1], [3, 2], [0, 1], [2, 0], [3, 1], [0, 2], [1, 3], [2, 1]]
 /** Resplandor de la llama y del globo de la gruta. */
 const WARM = '#ff9a3c'
 const COLD = '#7fe6ff'
 const HEAD = '#ffe9b0'
 
 interface Caption {
-  g: number
+  level: number
   lang: string
   text: string
-  width: number
+  name: string
+  zone: string
 }
 
 /**
@@ -76,6 +86,7 @@ export class MineRenderer {
   private readonly cold = lightArt(COLD)
   private readonly pale = lightArt(HEAD)
   private readonly tints = new Map<CaveKind, HTMLCanvasElement>()
+  private readonly seeps = new Map<string, HTMLCanvasElement>()
   /** Lo que depende de la isla. */
   private biome: PlayableBiomeId | null = null
   private carts: HTMLCanvasElement[] = []
@@ -86,7 +97,8 @@ export class MineRenderer {
   private caves: (LiveDestination | null)[] = []
   private dark: HTMLCanvasElement | null = null
   private fade: HTMLCanvasElement | null = null
-  private readonly caption: Caption = { g: -1, lang: '', text: '', width: 0 }
+  private readonly dial = dialArt()
+  private readonly caption: Caption = { level: 1, lang: '', text: '', name: '', zone: '' }
 
   constructor(private readonly crew: CrewRenderer, private readonly light: SceneLight) {}
 
@@ -121,6 +133,7 @@ export class MineRenderer {
     }
     ctx.globalAlpha = alpha
     ctx.drawImage(this.light.of(this.cage[1]), x - CAGE_X, GROUND_Y - CAGE_Y)
+    this.drawDial(ctx, 0, x, GROUND_Y - CAGE_Y + 30)
     // La luz del techo de la jaula.
     ctx.globalCompositeOperation = 'lighter'
     ctx.globalAlpha = alpha * (w.dayNight.phase === 'night' ? 0.3 : 0.1)
@@ -210,8 +223,10 @@ export class MineRenderer {
     this.drawLights(ctx, w, f, v, vx, vy, width, wet, lamp)
     if (!clean) this.drawMarks(ctx, w, v, vx, vy)
     if (!w.lowPower) this.drawAir(ctx, f, v, vx, vy, width, time, wet)
+    // El indicador de la jaula se lee siempre, a oscuras también.
+    this.drawDial(ctx, v.level, -vx, cy - CAGE_Y + 30 + GROUND_Y - vy)
     this.drawFade(ctx, width, Math.max(0, Math.min(1, (vy - 60) / 80)))
-    if (v.phase === 'work' || v.phase === 'gather') this.drawLabel(ctx, v.gallery, width)
+    this.drawLabel(ctx, v, width)
   }
 
   /** La jaula, la vagoneta y la gente, que siempre pisa la línea del suelo de la ventana. */
@@ -311,8 +326,10 @@ export class MineRenderer {
       const x = side === 0 ? -PIT - 3 - POST_W : PIT + 3
       if (art && x < right && x + POST_W > vx) ctx.drawImage(art, x, y - POST_H + 1)
     }
-    const sign = (this.signs[g] ??= signArt(g + 1))
-    ctx.drawImage(sign, PIT + 66, y - MINE.tall * T - 1)
+    // Un cartel a cada lado del pozo: se ve desde cualquiera de los dos frentes.
+    const sign = (this.signs[g] ??= signArt(mineLevel(g), zoneOf(g)))
+    ctx.drawImage(sign, PIT + 60, y - MINE.tall * T - 1)
+    ctx.drawImage(sign, -PIT - 60 - SIGN_W, y - MINE.tall * T - 1)
     for (let k = 0; k < f.isle.frames.length; k++) {
       const i = f.isle.frames[k] ?? 0
       const x = colOf(i) * T
@@ -488,6 +505,7 @@ export class MineRenderer {
       if (!tint) this.tints.set(q.kind, (tint = lightArt(CAVE_TINT[q.kind])))
       this.glow(ctx, tint, x, y, q.w * T * 0.6, 76, 0.26 + 0.05 * Math.sin(time * 0.8 + q.c))
     }
+    if (vy > floorY(MINE.band - 2)) this.drawSeeps(ctx, f, vx, vy, width, time)
     ctx.restore()
     // Linternas de los cascos, cada una hacia donde se mira.
     ctx.globalCompositeOperation = 'lighter'
@@ -514,6 +532,26 @@ export class MineRenderer {
     }
     this.drawGlints(ctx, f, vx, vy, width, time)
     ctx.globalAlpha = 1
+  }
+
+  /** Lo que se filtra por las grietas de la zona alumbra un poco a su alrededor: late despacio, cada sitio a su ritmo. */
+  private drawSeeps(ctx: CanvasRenderingContext2D, f: MineField, vx: number, vy: number, width: number, time: number): void {
+    const c0 = Math.max(-MINE.half, Math.floor((vx - 40) / T))
+    const c1 = Math.min(MINE.half, Math.ceil((vx + width + 40) / T))
+    const r0 = Math.max(topRow(MINE.band - 1), Math.floor((vy - GROUND_Y) / T))
+    const r1 = Math.min(MINE.rows - 1, Math.floor((vy + 24) / T))
+    for (let r = r0; r <= r1; r++) {
+      const hue = ZONE_GLOW[zoneOf(Math.floor((r * T - 50) / (MINE.pitch * T)))]
+      if (!hue) continue
+      let img = this.seeps.get(hue)
+      if (!img) this.seeps.set(hue, (img = lightArt(hue)))
+      for (let c = c0; c <= c1; c++) {
+        const k = hash(c, r, 51)
+        if (k > 0.075 || f.open(c, r)) continue
+        const rad = 20 + k * 260
+        this.glow(ctx, img, c * T - vx, r * T + 12 + GROUND_Y - vy, rad, rad * 0.8, 0.15 + 0.07 * Math.sin(time * (0.7 + k * 9) + c * 1.7))
+      }
+    }
   }
 
   /** Destellos de lo que queda por sacar: se adivina hasta donde no llega la luz. */
@@ -585,15 +623,18 @@ export class MineRenderer {
     const east = (f.east[g] ?? 0) * T + T / 2
     const roof = topRow(g) * T + GROUND_Y - vy
     const floor = GROUND_Y
-    ctx.fillStyle = wet ? '#d8f6ff' : '#ffe6b8'
+    const zone = zoneOf(g)
+    // En las brasas el aire sube, como sobre una hoguera; en el resto, el polvo cae flotando.
+    const rise = wet || zone === 'ember'
+    ctx.fillStyle = wet ? '#d8f6ff' : ZONE_DUST[zone]
     for (let k = 0; k < 26; k++) {
       const lane = hash(k, 1, 7)
       const span = 760
       const mx = Math.floor((vx + width / 2) / span) * span + ((hash(k, 2, 7) * span + time * (3 + lane * 5) * (k % 2 ? 1 : -1)) % span + span) % span + (k % 3 - 1) * span
       if (mx < west || mx > east) continue
       const x = Math.round(mx - vx)
-      const u = (time * (wet ? 0.09 : 0.022) * (0.6 + lane) + hash(k, 3, 7)) % 1
-      const y = Math.round(wet ? floor - u * (floor - roof - 6) : roof + 6 + ((lane * 3 + u) % 1) * (floor - roof - 12))
+      const u = (time * (wet ? 0.09 : rise ? 0.07 : 0.022) * (0.6 + lane) + hash(k, 3, 7)) % 1
+      const y = Math.round(rise ? floor - u * (floor - roof - 6) : roof + 6 + ((lane * 3 + u) % 1) * (floor - roof - 12))
       ctx.globalAlpha = (0.22 + 0.2 * Math.sin(time * 1.1 + k * 2)) * Math.sin(u * Math.PI)
       ctx.fillRect(x, y, wet && k % 3 === 0 ? 2 : 1, wet && k % 3 === 0 ? 2 : 1)
     }
@@ -660,24 +701,54 @@ export class MineRenderer {
     ctx.globalCompositeOperation = 'source-over'
   }
 
-  private drawLabel(ctx: CanvasRenderingContext2D, g: number, width: number): void {
+  /** El número del indicador de la jaula: cuenta los niveles al pasar. */
+  private drawDial(ctx: CanvasRenderingContext2D, level: number, x: number, y: number): void {
+    if (y < -DIAL_H || y > GAME_HEIGHT) return
+    const left = Math.round(x - DIAL_W / 2)
+    ctx.drawImage(this.dial, left, y)
+    ctx.font = DIAL_FONT
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#ffcf5a'
+    ctx.fillText(levelText(level), left + DIAL_W / 2, y + 13)
+    ctx.textAlign = 'left'
+  }
+
+  /** En qué nivel están: siempre al pie y, al llegar a uno, un momento en grande. */
+  private drawLabel(ctx: CanvasRenderingContext2D, v: MineVisit, width: number): void {
+    const level = v.level
+    if (level === 0) return
     const c = this.caption
-    const lang = t('mine.gallery', { n: '', m: '' })
-    ctx.font = LABEL_FONT
-    if (c.g !== g || c.lang !== lang) {
-      c.g = g
+    const lang = t('level.name', { n: '' })
+    const g = -level - 1
+    const zone = zoneOf(g)
+    if (c.level !== level || c.lang !== lang) {
+      c.level = level
       c.lang = lang
-      c.text = t('mine.gallery', { n: g + 1, m: Math.round(floorY(g) / PX_PER_METRE) })
-      c.width = ctx.measureText(c.text).width
+      c.zone = t(`mine.zone.${zone}`)
+      c.name = t('level.name', { n: levelText(level) })
+      c.text = t('mine.gallery', { n: levelText(level), zone: c.zone, m: Math.round(floorY(g) / PX_PER_METRE) })
     }
     const x = Math.round(width / 2)
     ctx.textAlign = 'center'
-    ctx.lineWidth = 3
-    ctx.strokeStyle = OUTLINE
-    ctx.strokeText(c.text, x, GROUND_Y + 13)
-    ctx.fillStyle = '#fde68a'
-    ctx.fillText(c.text, x, GROUND_Y + 13)
+    ctx.lineJoin = 'round'
+    this.write(ctx, c.text, x, GROUND_Y + 13, LABEL_FONT, ZONE_INK[zone], 3)
+    const late = v.phase === 'work' ? v.here : TITLE
+    if (late < TITLE) {
+      ctx.globalAlpha = Math.min(1, late / 0.5, (TITLE - late) / 1.1)
+      this.write(ctx, c.name, x, 48, TITLE_FONT, '#fff7e0', 5)
+      this.write(ctx, c.zone, x, 63, ZONE_FONT, ZONE_INK[zone], 3)
+      ctx.globalAlpha = 1
+    }
     ctx.textAlign = 'left'
+  }
+
+  private write(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, color: string, edge: number): void {
+    ctx.font = font
+    ctx.lineWidth = edge
+    ctx.strokeStyle = OUTLINE
+    ctx.strokeText(text, x, y)
+    ctx.fillStyle = color
+    ctx.fillText(text, x, y)
   }
 }
 

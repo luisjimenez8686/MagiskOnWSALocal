@@ -5,11 +5,12 @@ import { CAVE_TINT } from './strata'
 
 /** Plano de toda la mina: una casilla, un píxel. */
 export const MINE_PLAN_W = MINE_COLS
-export const MINE_PLAN_H = MINE.rows + 1
-/** Barra de recorrido: las cinco galerías, una franja cada una. */
+export const minePlanHeight = (f: MineField): number => Math.min(MINE.rows, floorRow(Math.min(MINE.galleries - 1, f.isle.deep)) + 1) + 1
+/** Barra de recorrido: cinco niveles seguidos, una franja cada uno; el que se ve va lo más centrado que se puede. */
 const LANE = 4
+const LANES = 5
 export const MINE_BAR_W = MINE_COLS
-export const MINE_BAR_H = MINE.galleries * LANE
+export const MINE_BAR_H = LANES * LANE
 
 const ROCK = ['#5a4032', '#574f55', '#3e3a4c'] as const
 const AIR = '#d9bd8a'
@@ -32,13 +33,14 @@ function known(f: MineField, i: number): string | null {
   return id === null ? null : MINERAL_COLOR[id]
 }
 
-/** Corte de la mina entera: la superficie, el pozo, lo excavado, las antorchas y lo que asoma en las paredes. */
-export function paintMinePlan(canvas: HTMLCanvasElement, f: MineField): void {
+/** Corte de la mina entera: la superficie, el pozo, lo excavado, las antorchas y lo que asoma en las paredes. `now` = la galería en la que está el equipo (−1 = ninguna). */
+export function paintMinePlan(canvas: HTMLCanvasElement, f: MineField, now: number): void {
   const g = canvas.getContext('2d')
   if (!g) return
   g.fillStyle = '#7fae5c'
   g.fillRect(0, 0, MINE_PLAN_W, 1)
-  for (let i = 0; i < MINE_TILES; i++) {
+  const shown = Math.min(MINE_TILES, (canvas.height - 1) * MINE_COLS)
+  for (let i = 0; i < shown; i++) {
     const r = rowOf(i)
     g.globalAlpha = 1
     g.fillStyle = known(f, i) ?? ROCK[f.rock[i] ?? 1] ?? ROCK[1]
@@ -50,17 +52,28 @@ export function paintMinePlan(canvas: HTMLCanvasElement, f: MineField): void {
   g.fillRect(MINE.half, 0, 1, floorRow(f.isle.deep - 1))
   g.fillStyle = '#ff7a1e'
   for (const i of f.isle.torches) g.fillRect(colOf(i) + MINE.half, rowOf(i) + 1, 1, 1)
+  if (now < 0) return
+  // Dos puntas a los lados señalan el nivel del equipo.
+  g.fillStyle = '#4ade80'
+  const y = topRow(now) + 2
+  for (let k = 0; k < 3; k++) {
+    g.fillRect(0, y - 2 + k, 3 - Math.abs(2 - k), 1)
+    g.fillRect(0, y + 2 - k, 3 - Math.abs(2 - k), 1)
+    g.fillRect(MINE_PLAN_W - 3 + Math.abs(2 - k), y - 2 + k, 3 - Math.abs(2 - k), 1)
+    g.fillRect(MINE_PLAN_W - 3 + Math.abs(2 - k), y + 2 - k, 3 - Math.abs(2 - k), 1)
+  }
 }
 
-/** La barra: cada galería en su franja, encendida la que se está viendo. */
+/** La barra: cada nivel en su franja, encendido el que se está viendo. */
 export function paintMineBar(canvas: HTMLCanvasElement, f: MineField, now: number): void {
   const g = canvas.getContext('2d')
   if (!g) return
   g.globalAlpha = 1
   g.fillStyle = '#17141f'
   g.fillRect(0, 0, MINE_BAR_W, MINE_BAR_H)
-  for (let n = 0; n < MINE.galleries; n++) {
-    const y = n * LANE
+  const first = Math.max(0, Math.min(MINE.galleries - LANES, now - 2))
+  for (let n = first; n < first + LANES; n++) {
+    const y = (n - first) * LANE
     const lit = n === now
     g.fillStyle = n >= f.isle.deep ? '#1f1b29' : lit ? '#5a4436' : '#3a2f33'
     g.fillRect(0, y, MINE_BAR_W, LANE - 1)
@@ -80,5 +93,5 @@ export function paintMineBar(canvas: HTMLCanvasElement, f: MineField, now: numbe
     }
   }
   g.fillStyle = '#e2e8f0'
-  g.fillRect(MINE.half, 0, 1, f.isle.deep * LANE - 1)
+  g.fillRect(MINE.half, 0, 1, Math.max(0, Math.min(LANES, f.isle.deep - first)) * LANE - 1)
 }
