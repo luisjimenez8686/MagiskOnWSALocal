@@ -29,6 +29,8 @@ export type GameEvent =
   /** Trabajo de campo a la vista: llegan a la estación, un golpe de pico de los buenos, y la dejan terminada. */
   | { type: 'station'; kind: StationKind; stage: 'start' | 'work' | 'done' }
   | { type: 'coin' }
+  /** La mina: un golpe de pico, una casilla abierta, un hallazgo, una antorcha, la vagoneta al vaciarse y el ascensor. */
+  | { type: 'mine'; what: 'pick' | 'break' | 'gem' | 'torch' | 'timber' | 'cart' | 'lift' | 'stop' | 'find' }
   /** (L4·4) Evento en plena oleada (cartel en la franja). */
   | { type: 'waveEvent'; kind: WaveEventKind }
   /** (L4·8) Domo de Emergencia desplegado. */
@@ -112,8 +114,11 @@ export class FloatingTextPool {
   }
 
   /** Desplaza los textos con el scroll de la expedición. */
-  scroll(dx: number): void {
-    for (const f of this.items) f.x -= dx
+  scroll(dx: number, dy = 0): void {
+    for (const f of this.items) {
+      f.x -= dx
+      f.y -= dy
+    }
   }
 }
 

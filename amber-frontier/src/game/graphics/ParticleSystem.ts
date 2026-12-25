@@ -124,7 +124,28 @@ export class ParticleSystem {
   }
 
   /** Desplaza todo con el scroll de la expedición (el equipo camina anclado). */
-  scroll(dx: number): void {
-    for (const p of this.particles) p.x -= dx
+  scroll(dx: number, dy = 0): void {
+    for (const p of this.particles) {
+      p.x -= dx
+      p.y -= dy
+    }
+  }
+
+  /** Esquirlas de roca al picar: saltan hacia el lado de quien pica, caen y rebotan en el suelo de la galería. */
+  chips(x: number, y: number, colors: readonly string[], count: number, dir: number): void {
+    const rng = this.rng
+    for (let i = 0; i < count; i++) {
+      this.spawn({
+        x: x + randRange(rng, -5, 5),
+        y: y + randRange(rng, -8, 8),
+        vx: dir * randRange(rng, 8, 62) + randRange(rng, -14, 14),
+        vy: randRange(rng, -92, -18),
+        size: randInt(rng, 1, 3),
+        color: colors[i % colors.length] ?? '#ffffff',
+        life: randRange(rng, 0.45, 0.95),
+        gravity: 420,
+        bounce: 0.32,
+      })
+    }
   }
 }

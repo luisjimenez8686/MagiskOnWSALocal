@@ -15,7 +15,7 @@ import { motion } from '../Motion'
  * lancha de seis metros amarrada a un muelle de madera; en la Laguna, su quilla vista desde el fondo, con la cadena, la
  * cesta y la cuna del submarino; en la Sima, un montacargas. Todo a la escala del equipo (35 px por metro).
  */
-export type SiteKind = 'harbor'
+export type SiteKind = 'harbor' | 'mine'
 export interface Site {
   readonly span: number
   parts(m: Mats, biome: PlayableBiomeId): readonly Part[]
@@ -353,6 +353,140 @@ function hoist(m: Mats): readonly Part[] {
   }]
 }
 
+// ---------------------------------------------------------------- la bocamina
+
+const TIMBER = ramp('#9a6c42', 1, '#2a1826', '#ffe6b8')
+/** Centro del pozo. */
+const PIT = ISLAND.mine.w / 2
+
+/** Castillete de madera de 3 m sobre el pozo: dos caballetes, riostras, tornapunta hacia la caseta y tejadillo para la polea. */
+function headframe(p: Stage, wet: boolean): void {
+  const r = wet ? STEEL : TIMBER
+  const kind = wet ? 'metal' : 'wood'
+  // Tornapuntas de atrás.
+  bar(p, PIT + 30, B - 100, PIT + 96, B, 5, r)
+  bar(p, PIT + 18, B - 100, PIT + 80, B, 4, r)
+  for (const t of [0.35, 0.7] as const) bar(p, PIT + 30 + 66 * t, B - 100 + 100 * t, PIT + 18 + 62 * t, B - 100 + 100 * t, 2, r)
+  for (const s of [-1, 1] as const) {
+    // Las patas dejan paso a la jaula y abren un poco hacia abajo.
+    bar(p, PIT + s * 63, B - 98, PIT + s * 67, B + 1, 8, r)
+    p.begin()
+    p.rect(PIT + s * 67 - 8, B - 5, 17, 6, tone(ramp('#aaa79f', 0.95, '#2c2c48', '#fffaf0'), 0))
+    p.rect(PIT + s * 67 - 8, B - 5, 17, 1, tone(WHITE, 0.4))
+    p.end({ ink: 0.55, shadow: 0.2 })
+    bar(p, PIT + s * 62, B - 72, PIT + s * 38, B - 95, 4, r)
+    for (const y of [30, 66] as const) p.rect(PIT + s * 65 - 5, B - y, 11, 3, tone(DARK_STEEL, 0.15))
+  }
+  // Puente de arriba, con barandilla y el eje de la polea.
+  bar(p, PIT - 72, B - 97, PIT + 72, B - 97, 7, r)
+  bar(p, PIT - 22, B - 104, PIT + 22, B - 104, 4, DARK_STEEL)
+  for (const s of [-1, 1] as const) post(p, PIT + s * 20, B - 114, B - 97, 4, r, { kind })
+  rail(p, PIT - 68, PIT - 28, B - 100, 11, wet ? STEEL : PINE, 10)
+  rail(p, PIT + 28, PIT + 66, B - 100, 11, wet ? STEEL : PINE, 10)
+}
+
+/** Vagoneta aparcada sobre su vía, y el montón de lo que se ha ido sacando. */
+function dump(p: Stage, m: Mats): void {
+  mass(p, 0, 62, (x) => B + 1 - 34 * Math.pow(Math.max(0, Math.sin(((x + 14) / 80) * Math.PI)), 0.8) - (p.noise(x, 0, 6, 3) - 0.5) * 5, B + 1, m.rock, { relief: 6, seed: 12, end: { ink: 0.5, shadow: 0.2 } })
+  for (const [x, y, c] of [[16, 26, AMBER], [33, 29, ramp('#8fd0ff')], [44, 17, AMBER], [25, 13, ramp('#c08af0')]] as const) ball(p, x, B - y, 2.4, 2, c, { gloss: 1 })
+  for (const [x, r, h] of [[54, 9, 11], [8, 10, 14]] as const) rock(p, x, B + 1, r, h, m.rock, x, { cap: m.cap, facet: 6 })
+  limb(p, [[42, B - 22], [50, B - 56]], 1.8, 1.8, PINE, 3)
+  poly(p, [[40, B - 24], [46, B - 22], [44, B - 10], [38, B - 13]], STEEL)
+}
+
+/** Caseta del torno: tablas, ventana encendida, chimenea y el cartel del pico. */
+function engineHouse(p: Stage, m: Mats, frozen: boolean): void {
+  const x0 = 214
+  const x1 = 266
+  wall(p, x0, B - 58, x1, B + 1, 'plank', OAK, { seed: 5, size: 5, eave: 5, dirt: 0.6 })
+  post(p, x1 - 11, B - 91, B - 66, 7, DARK_STEEL, { bands: 7, cap: true })
+  roof(p, x0 - 7, x1 + 6, B - 78, B - 57, 9, 'metal', RUST, { seed: 8, ...(frozen && m.cap ? { cap: m.cap, capAmount: 0.7 } : {}) })
+  pane(p, x0 + 7, B - 46, 16, 14, { frame: CREAM, lit: true })
+  p.begin()
+  p.rect(x0 + 29, B - 45, 18, 46, tone(ramp('#2f7f78', 1, '#10223c', '#dffbf0'), -0.1))
+  for (let x = 0; x < 18; x += 6) p.rect(x0 + 29 + x, B - 45, 1, 46, tone(HULL, -0.7))
+  p.rect(x0 + 29, B - 45, 18, 2, tone(HULL, 0.6))
+  p.rect(x0 + 43, B - 22, 2, 3, tone(AMBER, 0.6))
+  p.end({ ink: 0.55, shadow: 0.2 })
+}
+
+/** Cartel de la mina: dos picos cruzados. */
+function pickSign(p: Stage, x: number, y: number): void {
+  board(p, x, y, 26, 21, HULL, CREAM)
+  for (const s of [-1, 1] as const) {
+    p.line(x + 13 - s * 7, y + 16, x + 13 + s * 5, y + 6, 2, tone(PINE, 0.35))
+    for (const [a, b] of [[-3, 3], [-1, 1], [1, 0], [3, 0], [5, 2], [7, 4]] as const) p.rect(x + 12 + s * (a + 3), y + 4 + b, 2, 2, tone(STEEL, 0.6))
+  }
+}
+
+function pithead(m: Mats): readonly Part[] {
+  const frozen = m.plant === 'pine'
+  return [
+    {
+      x: 0,
+      paint: (p) => {
+        tall(p, m, 10, B, 90, 6)
+        tall(p, m, 262, B, 96, 4)
+        headframe(p, false)
+      },
+    },
+    {
+      x: 0,
+      paint: (p) => {
+        dump(p, m)
+        engineHouse(p, m, frozen)
+        pickSign(p, PIT - 90, B - 62)
+        post(p, PIT - 77, B - 41, B + 1, 4, TIMBER, { kind: 'wood' })
+        lantern(p, PIT + 73, B - 1)
+        crate(p, 206, B + 1, 20, 16, PINE, 7)
+        plant(p, m, 4, B + 1, 13, 3)
+        plant(p, m, 268, B + 1, 14, 8)
+        p.life.push(motion('smoke', 258, B - 94, 12, 26, '#a8a4b0', { c2: '#d8d4dc', s: 3 }))
+      },
+      light: (p, night) => {
+        p.glow(229, B - 39, night ? 44 : 20, night ? 34 : 16, rgb('#ffd27a'), night ? 0.5 : 0.2)
+        p.glow(PIT + 73, B - 8, night ? 30 : 14, night ? 24 : 12, rgb('#ffd27a'), night ? 0.5 : 0.25)
+        if (night) p.life.push(motion('glow', 229, B - 38, 60, 46, '#ffc860', { s: 4, z: 2 }), motion('glow', PIT + 73, B - 8, 40, 32, '#ffc45a', { s: 12, z: 2 }))
+      },
+    },
+  ]
+}
+
+/** En la Laguna, el pozo es la boca de una gruta: pórtico de acero cubierto de coral y globos de luz. */
+function grotto(m: Mats): readonly Part[] {
+  return [{
+    x: 0,
+    paint: (p) => {
+      tall(p, m, 12, B, 92, 4)
+      tall(p, m, 258, B, 84, 7)
+      headframe(p, true)
+      mass(p, 0, 70, (x) => B + 1 - 26 * Math.pow(Math.max(0, Math.sin(((x + 10) / 84) * Math.PI)), 0.8) - (p.noise(x, 0, 7, 3) - 0.5) * 5, B + 1, m.rock, { relief: 7, seed: 5, end: { ink: 0.5, shadow: 0.2 } })
+      rock(p, 240, B + 1, 30, 46, m.rock, 6, { facet: 10 })
+      crystals(p, 218, B + 1, 26, ramp('#5fb6f0', 1, '#143a7a', '#f0fdff'), 5, 4)
+      branchCoral(p, 24, B - 20, 22, CORAL_O, TIP, 4)
+      fanCoral(p, 48, B - 14, 20, PURPLE, 7)
+      branchCoral(p, 252, B - 34, 20, PINK, TIP, 9)
+      fanCoral(p, PIT - 60, B - 96, 11, PINK, 3)
+      branchCoral(p, PIT + 58, B - 98, 12, CORAL_O, TIP, 6)
+      pickSign(p, PIT - 90, B - 60)
+      post(p, PIT - 77, B - 39, B + 1, 4, STEEL)
+      for (const x of [PIT - 67, PIT + 67] as const) ball(p, x, B - 80, 5, 5.5, ramp('#bff6ff', 0.8, '#2a7aa8', '#ffffff'), { gloss: 1, l: 0.3 })
+      // Botellas de aire de repuesto en su jaula.
+      for (const [x, c] of [[206, AMBER], [216, HULL], [226, AMBER]] as const) barrel(p, x, B + 1, 9, 26, c, { hoops: STEEL })
+      kelp(p.front, 266, B + 1, 52, m.leaf, 3)
+      kelp(p.front, 5, B + 1, 44, m.leaf, 8)
+      p.life.push(motion('bubbles', PIT - 30, B - 10, 60, 90, '#ecfff8', { s: 4 }), motion('fish', 30, 26, 200, 40, '#7fe0ff', { c2: '#ffffff', s: 8, z: 2 }))
+    },
+    light: (p, night) => {
+      for (const x of [PIT - 67, PIT + 67] as const) {
+        p.glow(x, B - 80, night ? 34 : 16, night ? 30 : 14, rgb('#9feeff'), night ? 0.5 : 0.25)
+        p.life.push(motion('glow', x, B - 80, 40, 36, '#8fe8ff', { s: x % 7, z: 2 }))
+      }
+    },
+  }]
+}
+
 export const SITES: Readonly<Record<SiteKind, Site>> = {
   harbor: { span: ISLAND.harbor.w, parts: (m, biome) => (biome === 'coral_lagoon' ? mooring(m) : biome === 'geothermal_rift' ? hoist(m) : port(m, biome)) },
+  mine: { span: ISLAND.mine.w, parts: (m, biome) => (biome === 'coral_lagoon' ? grotto(m) : pithead(m)) },
 }

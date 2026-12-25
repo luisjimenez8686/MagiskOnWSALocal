@@ -2258,8 +2258,8 @@ export const ISLAND = {
   lairGap: 408,
   /** El embarcadero, al empezar la primera región: su sitio, su largo, dónde espera el equipo y lo que corre a las tres primeras estaciones. */
   harbor: { at: 150, w: 330, stand: 336, shift: 300 },
-  /** Bocamina: ancho del claro (está en el tramo largo de una región que elige la semilla). */
-  mine: { w: 270 },
+  /** Bocamina: ancho del claro (está en el tramo largo de una región que elige la semilla), dónde espera el equipo desde el pozo y desde cuántos px antes se decide bajar. */
+  mine: { w: 270, stand: 74, notice: 620 },
   /** Cartel de la encrucijada, desde el primer yacimiento de la región, y centro de la pradera de su manada. */
   sign: 572,
   herd: 2230,
@@ -2276,6 +2276,98 @@ export const ISLAND = {
   slack: 40,
   /** Un paraje se vuelve a poder estudiar cuando el equipo se ha alejado esta parte de la isla. */
   forget: 0.3,
+} as const
+
+/**
+ * La mina de cada isla (`world/Mine.ts`): cinco galerías bajo la bocamina, en casillas de 24 px (69 cm). Una galería mide
+ * tres casillas de alto (2 m: cabe cualquiera con casco) y va separada de la siguiente por dos de roca. Todo sale de la
+ * semilla de la isla; de lo que haya picado el equipo se guarda qué casillas están abiertas.
+ */
+export const MINE = {
+  tile: 24,
+  /** Casillas a cada lado del pozo, medio ancho del pozo y filas en total. */
+  half: 84,
+  shaft: 2,
+  rows: 30,
+  galleries: 5,
+  /** Fila del techo de la primera galería, filas de alto y filas de una galería a la siguiente. */
+  first: 3,
+  tall: 3,
+  pitch: 5,
+  /** Anchurón junto al pozo que se abre con cada galería (casillas a cada lado, desde el pozo). */
+  station: 5,
+  /** Columnas que hay que abrir en una galería para profundizar el pozo hasta la siguiente. */
+  unlock: [18, 24, 30, 36] as readonly number[],
+  /** Golpes que aguanta cada cosa, lo que endurece la roca en cada galería y lo que pica una persona de cada golpe. */
+  hits: { soft: 1.4, stone: 2, hard: 3, bone: 2, amber: 2.4, ore: 3 },
+  tough: [1, 1.12, 1.26, 1.42, 1.6] as readonly number[],
+  /** Parte de tierra blanda y de roca dura en cada galería (el resto, piedra). */
+  rock: [[0.72, 0.03], [0.5, 0.08], [0.3, 0.14], [0.16, 0.26], [0.1, 0.36]] as readonly (readonly [number, number])[],
+  /** s que dura un golpe de pico y en qué momento de la vuelta se clava (lo marca la animación `dig`). */
+  swing: { secs: 3, hit: 0.578 },
+  /** Lo que rinde quien sabe de esto. */
+  knack: { paleontologist: 1.2, engineer: 1.2 } as Readonly<Partial<Record<string, number>>>,
+  /** Golpe de un clic, en golpes de pico; s entre clics que cuentan y casillas que se pueden dejar marcadas. */
+  click: 1.2,
+  clickEvery: 0.16,
+  marks: 12,
+  /** Una veta cada tantas columnas de galería (de media), y casillas que ocupa. */
+  veinEvery: 6.5,
+  vein: [2, 6] as readonly [number, number],
+  /** De cada veta, las que son de ámbar (el doble en el Cañón de Ámbar). */
+  amberShare: 0.24,
+  /** Peso de cada categoría de mineral (común, raro, precioso) en cada galería. */
+  tiers: [[1, 0.14, 0], [0.85, 0.5, 0.05], [0.7, 0.75, 0.14], [0.55, 0.8, 0.3], [0.45, 0.8, 0.55]] as readonly (readonly [number, number, number])[],
+  /** Cavidades por galería y ancho (casillas). */
+  caves: [2, 3] as readonly [number, number],
+  cave: [6, 12] as readonly [number, number],
+  /** Un esqueleto por galería: 10 × 4 casillas (240 × 96 px, la lámina del Laboratorio). */
+  bones: { w: 10, h: 4, from: 16, to: 60 },
+  /** Entibado y antorchas que pone el equipo solo (cada tantas casillas), y madera que cuesta una antorcha a mano. */
+  frameEvery: 6,
+  torchEvery: 7,
+  torchWood: 1,
+  maxTorches: 220,
+  /** Piezas que da cada casilla de mineral. */
+  pieces: [1, 3] as readonly [number, number],
+  /** Fondos por casilla y nivel de la expedición: mineral de cada categoría, ámbar, hueso y una cavidad o un esqueleto enteros. */
+  funds: { tier: [190, 380, 900] as readonly number[], amber: 460, bone: 34, cave: 900, skeleton: 2600 },
+  /** Muestras de ADN: ámbar, hueso, cavidad y esqueleto. La primera pieza de cada mineral da además estos fondos por nivel. */
+  dna: { amber: 14, bone: 1, cave: 12, skeleton: 60 },
+  xp: { tile: 0.12, ore: 3, cave: 10, skeleton: 30 },
+  firstFind: 1500,
+  /** Agotada la isla entera, la mina se cierra y se abre en otra veta: premio en fondos por nivel. */
+  spent: 24000,
+  /** Mejoras de la mina (pico, lámpara, vagoneta y entibado): niveles, efecto por nivel y precio en piezas por categoría y en fondos. */
+  tools: {
+    max: 5,
+    pick: 0.18,
+    lamp: 0.2,
+    cart: 0.12,
+    props: 0.2,
+    cost: [[12, 0, 0], [26, 4, 0], [40, 14, 0], [60, 30, 3], [90, 55, 10]] as readonly (readonly [number, number, number])[],
+    funds: [3000, 14000, 60000, 240000, 900000] as readonly number[],
+  },
+  /** Visitas automáticas: s de juego hasta la primera, entre una y otra, y lo que duran dentro; y lo que dura una mandada a mano sin tocar nada. */
+  auto: { first: 1200, every: 1500, stay: 150 },
+  manualStay: 420,
+  /** Ascensor: velocidad, aceleración (px/s) y s que se espera a que suba todo el mundo. */
+  lift: { speed: 74, accel: 46, wait: 40, halfW: 52 },
+  /** Vagoneta: paso de quien la empuja (px/s), cuántas paladas caben y largo (px). */
+  cart: { push: 30, room: 8, w: 50, reach: 26 },
+  /** Piedra que se aprovecha de cada vagoneta. */
+  cartStone: 3,
+  /** Vista bajo tierra: parte del ancho en la que se queda el frente, velocidad (px/s), s que tarda en asentarse y s hasta volver sola. */
+  view: { front: 0.7, speed: 150, settle: 1.1, idle: 25, stride: 0.45, run: 520 },
+  /** Dónde trabaja cada cual, en px por detrás del frente: quienes pican, quien palea, la vagoneta y la zona de los demás. */
+  posts: { dig: [31, 43] as readonly number[], under: 15, shovel: 84, cart: 138, zone: [96, 470] as readonly [number, number] },
+  /** Cuántos pican a la vez (y con encargos pendientes), s de tajo antes de pasar el pico a otro y paladas a la vista. */
+  diggers: 2,
+  diggersBusy: 3,
+  shift: [34, 58] as readonly [number, number],
+  rubble: 7,
+  /** Sin que nadie juegue en la mina, casillas alrededor del tajo que responden al ratón (el resto deja pasar los clics). */
+  reach: 5,
 } as const
 
 /** Mover la vista por la isla sin el equipo (`world/IslandView.ts`). */

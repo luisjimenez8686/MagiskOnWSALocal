@@ -26,6 +26,7 @@ import { Coach } from './ui/Coach'
 import { ReturnCard } from './ui/ReturnCard'
 import { Hud } from './ui/Hud'
 import { IslandNav } from './ui/IslandNav'
+import { MineNav } from './ui/MineNav'
 import { ParkNav } from './ui/ParkNav'
 import { confirmImport } from './ui/ImportDialog'
 import { PhotoMode } from './ui/PhotoMode'
@@ -117,6 +118,8 @@ function stationSound(e: Extract<FxEvent, { type: 'station' }>): SoundName | nul
   if (e.stage === 'start') return e.kind === 'excavation' ? 'sonar' : null
   return e.kind === 'rescue' || e.kind === 'apex_milestone' ? 'stabilize' : null
 }
+/** La mina: cada golpe, cada piedra y la jaula. */
+const MINE_SOUND = { pick: 'dig', break: 'crumble', gem: 'gem', torch: 'torch', timber: 'timber', cart: 'cart', lift: 'lift', stop: 'clank', find: 'discovery' } as const satisfies Record<Extract<FxEvent, { type: 'mine' }>['what'], SoundName>
 function soundFor(e: FxEvent): SoundName | null {
   switch (e.type) {
     case 'click': return 'click'
@@ -134,6 +137,7 @@ function soundFor(e: FxEvent): SoundName | null {
     case 'dome': return 'dome'
     case 'emergency': return EMERGENCY_SOUND[e.stage]
     case 'station': return stationSound(e)
+    case 'mine': return MINE_SOUND[e.what]
     case 'fever': return 'notify'
     case 'incident': return 'warn'
     case 'incidentResolved': return 'resolved'
@@ -230,9 +234,7 @@ async function importSave(): Promise<void> {
   syncMain()
   saveStore.writeNow(saveText())
   tablet.rebuild()
-  hud.relabel()
-  parkNav.relabel()
-  islandNav.relabel()
+  relabelBars()
   world.toasts.push(t('toast.imported'), '', '#f59e0b', 4)
 }
 
@@ -304,9 +306,7 @@ const actions: UiActions = {
   applyProfile: (id) => {
     changeSettings(WINDOW_PROFILES[id])
     tablet.rebuild()
-    hud.relabel()
-    parkNav.relabel()
-    islandNav.relabel()
+    relabelBars()
   },
   power: () => ({ battery: onBattery, saving: world.lowPower }),
   meetingKeyFree: () => meetingKeyFree,
@@ -317,6 +317,13 @@ const actions: UiActions = {
 const hud = new Hud(uiRoot, world, () => tablet.toggle(), (patch) => changeSettings(patch))
 const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch))
 const islandNav = new IslandNav(uiRoot, world)
+const mineNav = new MineNav(uiRoot, world)
+function relabelBars(): void {
+  hud.relabel()
+  parkNav.relabel()
+  islandNav.relabel()
+  mineNav.relabel()
+}
 const tablet = new Tablet(uiRoot, { world, actions }, (open) => {
   hud.setTabletOpen(open)
   if (open) actions.tabletOpened()
@@ -361,9 +368,7 @@ function openPhoto(): void {
 onLocaleChange((l) => {
   document.documentElement.lang = LOCALE_INFO[l].htmlLang
   tablet.rebuild()
-  hud.relabel()
-  parkNav.relabel()
-  islandNav.relabel()
+  relabelBars()
   coach.relabel()
   returnCard.relabel()
 })
@@ -383,9 +388,7 @@ if (typeof bridge?.onTrayPref === 'function') {
     else if (p.kind === 'meeting') changeSettings({ meeting: p.value })
     else changeSettings({ autoHideFullscreen: p.value })
     tablet.rebuild()
-    hud.relabel()
-    parkNav.relabel()
-    islandNav.relabel()
+    relabelBars()
   })
 }
 // (L3·37) El atajo elegido lo tiene otra aplicación: se avisa y Ajustes lo muestra.
@@ -412,7 +415,7 @@ const toGame = (): number => GAME_HEIGHT / strip
 clickThrough.addHitTester((x, y) => y >= gameTop() && y < gameTop() + strip && !photo.isOpen && world.isInteractiveAt(x * toGame(), (y - gameTop()) * toGame()))
 new PointerInput(canvas, (x, y) => { if (!photo.isOpen) world.click(x, y) }, {
   can: (x, y) => !photo.isOpen && world.canPan(x, y),
-  move: (dx) => world.view.drag(-dx, world.expedition.distance),
+  move: (dx) => world.pan(-dx),
 })
 bridge?.onActivityPulse(() => {
   world.presence.seen()
@@ -492,7 +495,8 @@ const loop = new GameLoop({
       renderer.hudRight = hud.right * toGame()
       parkNav.update(hud.right)
       islandNav.update(hud.right)
-      renderer.navOpen = parkNav.open || islandNav.open
+      mineNav.update(hud.right)
+      renderer.navOpen = parkNav.open || islandNav.open || mineNav.open
       coach.update()
       returnCard.tick(0.25)
       tablet.tick()
@@ -514,6 +518,7 @@ const loop = new GameLoop({
     renderer.draw(ctx, world)
     parkNav.follow()
     islandNav.follow()
+    mineNav.follow()
     if (import.meta.env.DEV) trailer?.afterDraw()
   },
 })

@@ -48,6 +48,26 @@ function shovel(p: Painter, at: Pt, ang: number, tier: number, load: number): vo
   })
 }
 
+/** Antorcha de medio metro: mango, trapo con brea y la llama. */
+const FLAME = [rgb('#ff8a2a'), rgb('#ffc23c'), rgb('#fff4b8')] as const
+function torch(p: Painter, x: number, y: number, ang: number, beat: number): void {
+  part(p, x, y, ang, 15, (a, b) => {
+    if (box(a, b, -4, -1, 9, 1)) return tone(OAK, 0.35 - b * 0.3)
+    return box(a, b, 9, -2, 13.4, 2) ? tone(DARK_LEATHER, 0.3 - b * 0.18) : null
+  }, { ink: 0.55, shadow: 0.2 })
+  const tx = x + Math.cos(ang) * 13
+  const ty = y + Math.sin(ang) * 13
+  for (let k = 0; k < 3; k++) {
+    const c = FLAME[k] ?? FLAME[0]
+    const h = 11 - k * 3.4 + (beat % 2) * 1.2
+    for (let q = 0; q < h; q++) {
+      const w = (3.4 - k * 1) * Math.sin(Math.min(1, (q + 1.4) / 4) * Math.PI * 0.5) * (1 - q / (h + 0.6))
+      const sway = Math.sin(beat * 1.7 + q * 0.5) * q * 0.1
+      for (let d = -Math.ceil(w); d <= w; d++) if (Math.abs(d) <= w) p.put(Math.round(tx + d + sway), Math.round(ty - q), c)
+    }
+  }
+}
+
 /** Polvo y esquirlas: puntos que salen de (x, y) y caen. `u` = 0–1 desde el golpe. */
 function chips(p: Painter, x: number, y: number, u: number, r: Ramp, n: number, wide: number): void {
   for (let i = 0; i < n; i++) {
@@ -111,7 +131,7 @@ function canteen(p: Painter, x: number, y: number, ang: number): void {
 
 /** Animaciones en las que las manos llevan una herramienta común y no el instrumento propio. */
 export const usesTool = (move: Move): boolean =>
-  move === 'dig' || move === 'shovel' || move === 'brush' || move === 'carry' || move === 'haul' || move === 'note' || move === 'point' || move === 'inspect' || move === 'drink' || move === 'brace' || move === 'lift' || move === 'stow' || usesCampTool(move)
+  move === 'dig' || move === 'hew' || move === 'push' || move === 'light' || move === 'shovel' || move === 'brush' || move === 'carry' || move === 'haul' || move === 'note' || move === 'point' || move === 'inspect' || move === 'drink' || move === 'brace' || move === 'lift' || move === 'stow' || usesCampTool(move)
 
 /** Con el pico en alto el mango pasa por detrás de la cabeza. */
 export function toolBehind(p: Painter, b: Bones, move: Move, pose: Pose, tier: number): void {
@@ -137,6 +157,21 @@ export function toolFront(p: Painter, id: SpecialistId, b: Bones, move: Move, po
       if (u >= 0.1 && u < 1) chips(p, b.haN[0] + Math.cos(ang) * 28, b.haN[1] + Math.sin(ang) * 28, u, DIRT, 13, 13)
       return
     }
+    case 'hew': {
+      pickaxe(p, b.haN, ang, tier)
+      if (i === DIG_HIT) for (let k = 0; k < 14; k++) {
+        const a = -0.1 - (k / 13) * 0.8
+        for (let w = 0; w < 3; w++) p.put(Math.round(b.haN[0] + Math.cos(a) * (25 - w)), Math.round(b.haN[1] + 7 - (k / 13) * 7 + Math.sin(a) * (25 - w)), SWISH, (k / 13) * 0.55 - w * 0.1)
+      }
+      const u = (i - DIG_HIT + 0.7) / 5.4
+      if (u >= 0.1 && u < 1) chips(p, b.haN[0] + Math.cos(ang) * 28, b.haN[1] + Math.sin(ang) * 28 + 2, u, DIRT, 12, 12)
+      return
+    }
+    case 'push':
+      return
+    case 'light':
+      if (i < 7) torch(p, b.haF[0], b.haF[1], -1.35, i)
+      return
     case 'shovel': {
       const load = i >= 5 && i < SHOVEL_THROW ? 1 : 0
       shovel(p, b.haN, ang, tier, load)

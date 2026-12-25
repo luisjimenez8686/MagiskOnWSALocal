@@ -21,7 +21,7 @@ import { DEMO_MODE, demoBiomeAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type ApexMechanic, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
-import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, MAX_DT, NEXT, POMODORO, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
+import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, MAX_DT, MINE, NEXT, POMODORO, PX_PER_METRE, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import type { CombatPulse } from './audio/MusicSystem'
 import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers, type TripKind } from './ExpeditionSystem'
@@ -89,9 +89,12 @@ import { BASE_BIOMES, isOuterBiome, RIFT, type BaseBiomeId, type OuterBiomeId } 
 import { AtlasSystem, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
-import { harborKey, ISLAND_LENGTH, mod, newSeed, ringOf } from './world/Island'
+import { harborKey, ISLAND_LENGTH, mineKey, mod, nearest, newSeed, ringOf } from './world/Island'
 import { IslandView } from './world/IslandView'
 import { LANDMARKS_PER_BIOME, LandmarkTrail, type LandmarkSpot } from './world/Landmarks'
+import { canUpgrade, colOf, floorY, newMineState, saveMine, toolCost, upgradeTool, type MineField, type MineState, type MineToolId } from './world/Mine'
+import { MINERAL_COLOR, MINERAL_TIER } from './world/Minerals'
+import { MineVisit } from './world/MineVisit'
 import { WeatherSystem } from './world/WeatherSystem'
 
 /**
@@ -276,6 +279,11 @@ export class GameWorld {
   readonly crewFx = newCrewFx()
   /** Raciones, madera y piedra. */
   resources: ResourceState = newResourceState()
+  /** La mina de cada isla (lo excavado, minerales y mejoras) y la bajada en curso. */
+  mine: MineState = newMineState()
+  readonly mineVisit = new MineVisit(this.mine)
+  /** Experiencia ganada picando que aún no llega a un punto. */
+  private mineXp = 0
   /** Con la ventana oculta (1 Hz) los eventos del mundo no avanzan. */
   private hidden = false
   /** (L4·69) Cuenta reutilizada de la Ronda General. */
@@ -499,6 +507,14 @@ export class GameWorld {
     s.truck = this.vehicleHome + CREW_STAGE.truck
     s.door = this.vehicleX + CREW_STAGE.truck
     s.away = leg.away || ex.aboard
+    const pit = this.mineVisit
+    if (pit.on) {
+      // Suben a la jaula de la bocamina como si fuera un vehículo; abajo se mueven por su cuenta (`MineCrew`).
+      s.kind = pit.phase === 'out' ? 'explore' : 'drive'
+      s.door = this.mineMouth
+      s.away = pit.phase !== 'board' && pit.phase !== 'out'
+      s.look = -1
+    }
     s.width = this.width
     s.warn = met && e.active && e.charge >= 0 && telegraphs(e)
     s.won = met && e.subdue >= 0
@@ -930,6 +946,7 @@ export class GameWorld {
       if (!wasWalking && this.expedition.walking) this.events.push({ type: 'track' })
       else if (wasWalking && !this.expedition.walking && this.expedition.event.active) this.events.push({ type: 'station', kind: this.expedition.event.station, stage: 'start' })
     }
+    this.stepMine(dt)
     this.stepCrew(dt, scrolled)
 
     const ps = this.parkStep
@@ -956,7 +973,7 @@ export class GameWorld {
       this.events.push({ type: 'tour' })
     }
     this.handleSafari(this.safari.update(dt, (this.sinceActivity <= ENERGY.activityWindow ? 1.5 : 1) * (1 + this.uniques.bonus('safari') + this.boons.safari + this.boons.speed)))
-    this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition', this.width))
+    this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition' && !this.mineVisit.below, this.width))
     this.earn(this.fundsBuf[0] ?? 0)
     // (L2·39) Concentración de Campo: la incubación avanza un 20 % más rápido.
     this.incubator.speedMult = this.incubatorSpeed()
@@ -1310,6 +1327,7 @@ export class GameWorld {
   newReserve(): boolean {
     if (!this.canPrestige) return false
     this.leaveRaid()
+    this.mineVisit.stop()
     if (this.works.reto.active !== null) this.stopReto()
     const gained = this.patentsOnPrestige()
     this.prestige.count++
@@ -2520,7 +2538,250 @@ export class GameWorld {
       const hp = Math.round(this.expedition.squad.heal(1, 'vet', true))
       if (show && hp > 0) this.floats.spawn(`+${hp}`, this.specialistX(1), GROUND_Y - 70, '#86efac')
       if (show) this.floats.spawn(t('float.harborRest'), this.specialistX(0), GROUND_Y - 92, '#a7f3d0', true)
+    } else if (kind === 'mine') this.mineVisit.enter(this.expedition.biome, this.expedition.island.seed, this.mineMouth, this.width, ref !== MINE_AUTO)
+  }
+
+  // ---------------------------------------------------------------- la mina
+
+  /** Dónde está el pozo de la mina en la ventana. */
+  get mineMouth(): number {
+    const ex = this.expedition
+    return nearest(ex.island.mineX, ex.pos) - ex.distance
+  }
+
+  /** El subsuelo de la isla en curso (null si aún no ha bajado nadie). */
+  get mineField(): MineField | null {
+    const ex = this.expedition
+    const i = this.mine.islands[ex.biome]
+    return i && i.seed === ex.island.seed ? this.mineVisit.fieldOf(ex.biome, ex.island.seed) : null
+  }
+
+  /** ¿Se está viendo el subsuelo? */
+  get mineShown(): boolean {
+    return this.mode === 'expedition' && !this.hidden && this.mineVisit.below
+  }
+
+  /** Un paso de la mina: la bajada en curso o, si no hay nadie abajo, si toca entrar al pasar por delante. */
+  private stepMine(dt: number): void {
+    const v = this.mineVisit
+    const ex = this.expedition
+    const m = this.mine
+    if (m.wait > 0) m.wait -= dt
+    if (this.mineHoverLeft > 0) this.mineHoverLeft -= dt
+    const trip = ex.trip
+    if (!v.on) {
+      // De camino, el encuentro siguiente ya está preparado: lo que cuenta es que no haya empezado.
+      if (!m.auto || m.wait > 0 || !ex.canOrder || ex.ordered || trip.on || !ex.leg.on || ex.event.active || ex.exploring) return
+      const x = ex.island.mineX - ISLAND.mine.stand
+      const way = nearest(x, ex.pos) - ex.pos
+      if (way > 0 && way < ISLAND.mine.notice) ex.visit('mine', x, MINE_AUTO)
+      return
     }
+    // Una incursión, otra isla u otro mundo se los llevan a otra parte.
+    if (ex.raid !== null || !trip.on || !trip.there || trip.kind !== 'mine' || v.field?.isle.seed !== ex.island.seed) {
+      v.stop()
+      return
+    }
+    ex.hold(1)
+    const seen = this.mode === 'expedition' && !this.hidden
+    // Si se estaba mirando otro sitio de la isla, la vista vuelve para bajar con ellos.
+    if (seen && this.view.away && v.phase === 'ride' && !v.below) this.view.home(this.width)
+    const x = v.view.px
+    const y = v.view.py
+    v.update(dt, seen ? this.cast : null, this.formation(), this.width)
+    if (seen && v.on) {
+      this.particles.scroll(v.view.px - x, v.view.py - y)
+      this.floats.scroll(v.view.px - x, v.view.py - y)
+    }
+    this.payMine()
+    if (v.on) return
+    m.wait = MINE.auto.every
+    ex.hold(0.5)
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Lo que ha pasado abajo: se paga, se anuncia y suena. */
+  private payMine(): void {
+    const v = this.mineVisit
+    const m = this.mine
+    const lv = this.expedition.level
+    const rate = lv * (1 + this.uniques.bonus('funds'))
+    const show = this.mineShown
+    // Con mejores lámparas se ven muestras que antes se quedaban en la roca.
+    const samples = (n: number): number => Math.round(n * (1 + MINE.tools.lamp * m.tools.lamp))
+    for (const e of v.out) {
+      const at = 'x' in e ? Math.round(e.x - v.view.x) : 0
+      const y = 'y' in e ? Math.round(e.y - v.view.y) + GROUND_Y : 0
+      switch (e.type) {
+        case 'hit':
+        case 'dug': {
+          const big = e.type === 'dug'
+          if (big) this.mineXp += MINE.xp.tile * lv
+          if (show) {
+            this.particles.chips(at - v.side * 8, y, e.what === 1 ? AMBER_CHIPS : e.what === 2 ? BONE_CHIPS : ROCK_CHIPS[e.rock] ?? BONE_CHIPS, big ? 7 : 3, -v.side)
+            this.events.push({ type: 'mine', what: big ? 'break' : 'pick' })
+          }
+          if (!big || (e.what !== 1 && e.what !== 2)) break
+          const amber = e.what === 1
+          const funds = Math.round((amber ? MINE.funds.amber : MINE.funds.bone) * rate)
+          const id = this.trackedSpecies()
+          this.earn(funds)
+          if (!amber) {
+            const n = Math.floor(MINE.dna.bone * (1 + MINE.tools.lamp * m.tools.lamp) + this.rng())
+            this.incubator.addDna(id, n)
+            this.contracts.add('dna', n)
+            break
+          }
+          this.gainSamples(id, samples(MINE.dna.amber))
+          this.rollInclusion(LAB.inclusionChance.fossil, at, show)
+          if (!show) break
+          this.floats.spawn(t('float.dna', { n: samples(MINE.dna.amber) }), at, y - 14, '#fbbf24', true)
+          this.particles.dnaSparkle(at, y)
+          this.events.push({ type: 'mine', what: 'gem' })
+          break
+        }
+        case 'ore': {
+          const [lo, hi] = MINE.pieces
+          // La vagoneta grande aprovecha lo que antes se perdía: la fracción se reparte a suertes.
+          const n = Math.floor((lo + Math.floor(this.rng() * (hi - lo + 1))) * (1 + MINE.tools.cart * m.tools.cart) + this.rng())
+          const first = m.found[e.id] === 0
+          const tier = MINERAL_TIER[e.id]
+          m.minerals[e.id] += n
+          m.found[e.id] += n
+          this.earn(Math.round((MINE.funds.tier[tier] ?? 0) * rate + (first ? MINE.firstFind * rate : 0)))
+          this.mineXp += MINE.xp.ore * lv
+          const name = t(`mineral.${e.id}`)
+          if (first) this.toasts.push(t('toast.mineral', { name }), t('toast.mineralText', { f: formatNumber(MINE.firstFind * rate) }), MINERAL_COLOR[e.id], 5)
+          this.events.push({ type: 'progressChanged' })
+          if (!show) break
+          this.floats.spawn(t('float.mineral', { n, name }), at, y - 14, MINERAL_COLOR[e.id], tier === 2)
+          this.particles.goldenAura(at, y + 6, 18, 5 + tier * 4)
+          this.events.push({ type: 'mine', what: 'gem' })
+          break
+        }
+        case 'skeleton': {
+          this.earn(Math.round(MINE.funds.skeleton * rate))
+          this.gainSamples(this.trackedSpecies(), samples(MINE.dna.skeleton))
+          this.mineXp += MINE.xp.skeleton * lv
+          this.toasts.push(t('toast.mineSkeleton'), t('toast.mineSkeletonText', { name: t(`skeleton.${e.id}`), f: formatNumber(MINE.funds.skeleton * rate), n: samples(MINE.dna.skeleton) }), '#fde68a', 7)
+          this.rollSkeleton(1, at, false)
+          if (show) this.particles.goldenAura(at, y + 20, 150, 26)
+          this.events.push({ type: 'mine', what: 'find' })
+          break
+        }
+        case 'cave': {
+          this.earn(Math.round(MINE.funds.cave * rate))
+          this.gainSamples(this.trackedSpecies(), samples(MINE.dna.cave))
+          this.mineXp += MINE.xp.cave * lv
+          this.toasts.push(t(`mine.cave.${e.kind}`), t('toast.mineCaveText', { f: formatNumber(MINE.funds.cave * rate), n: samples(MINE.dna.cave) }), CAVE_COLOR[e.kind], 6)
+          if (show) this.particles.goldenAura(at, y + 20, 120, 18)
+          this.events.push({ type: 'mine', what: 'find' })
+          break
+        }
+        case 'torch':
+        case 'frame':
+          if (!show) break
+          this.particles.puff(at, y, e.type === 'torch' ? EMBERS : WOOD_DUST, 5, 4)
+          this.events.push({ type: 'mine', what: e.type === 'torch' ? 'torch' : 'timber' })
+          break
+        case 'cart':
+          this.addResources(0, 0, MINE.cartStone, at, show)
+          if (show) this.events.push({ type: 'mine', what: 'cart' })
+          break
+        case 'deeper':
+          this.toasts.push(t('toast.mineDeeper', { n: e.gallery + 1 }), t('toast.mineDeeperText', { m: Math.round(floorY(e.gallery) / PX_PER_METRE) }), '#93c5fd', 7)
+          this.events.push({ type: 'complete' })
+          break
+        case 'spent':
+          this.earn(Math.round(MINE.spent * rate))
+          this.toasts.push(t('toast.mineSpent'), t('toast.mineSpentText', { f: formatNumber(MINE.spent * rate) }), '#fbbf24', 8)
+          this.events.push({ type: 'complete' })
+          v.renew()
+          break
+        case 'lift':
+          if (!show && e.stage === 'stop') break
+          this.events.push({ type: 'mine', what: e.stage === 'start' ? 'lift' : 'stop' })
+          break
+      }
+    }
+    v.out.length = 0
+    if (this.mineXp < 1) return
+    const xp = Math.floor(this.mineXp)
+    this.mineXp -= xp
+    this.teamXp(xp)
+  }
+
+  /** Manda al equipo a la mina de esta isla, esté donde esté. */
+  orderMine(): boolean {
+    const ex = this.expedition
+    if (this.resting || !ex.canOrder || this.mineVisit.on || (ex.trip.on && ex.trip.kind === 'mine')) return false
+    if (!ex.visit('mine', ex.island.mineX - ISLAND.mine.stand)) return false
+    this.setMode('expedition')
+    this.view.home(this.width)
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  setMineAuto(on: boolean): void {
+    this.mine.auto = on
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Mejora de la mina: se paga con minerales de cada categoría y con fondos. */
+  upgradeMineTool(id: MineToolId): BuyResult {
+    const cost = toolCost(this.mine, id)
+    if (!cost) return 'max'
+    if (this.funds < cost.funds) return 'funds'
+    if (!canUpgrade(this.mine, id, this.funds)) return 'materials'
+    this.funds -= cost.funds
+    upgradeTool(this.mine, id)
+    this.events.push({ type: 'levelUp' })
+    this.events.push({ type: 'progressChanged' })
+    return 'ok'
+  }
+
+  /** Casilla de la mina que hay bajo el ratón. */
+  private readonly mineAt: { tile: number; use: 'rock' | 'wall' } = { tile: -1, use: 'rock' }
+
+  /** s que quedan de señalar la casilla que hay bajo el ratón. */
+  mineHoverLeft = 0
+  get mineHover(): number {
+    return this.mineHoverLeft > 0 && this.mineShown ? this.mineAt.tile : -1
+  }
+  get mineHoverRock(): boolean {
+    return this.mineAt.use === 'rock'
+  }
+
+  /** ¿Se puede hacer algo en ese punto del subsuelo? Picar roca o colgar una antorcha en la pared. */
+  private mineTarget(x: number, y: number): 'mine' | null {
+    const v = this.mineVisit
+    const q = v.at(x + v.view.px + this.view.px, y - GROUND_Y + v.view.py)
+    this.mineHoverLeft = 0
+    if (!q || (q.use === 'wall' && !v.canLight(q.tile))) return null
+    this.mineHoverLeft = 1.4
+    this.mineAt.tile = q.tile
+    this.mineAt.use = q.use
+    return 'mine'
+  }
+
+  private clickMine(x: number, y: number): void {
+    const v = this.mineVisit
+    const { tile, use } = this.mineAt
+    if (use === 'wall') {
+      if (this.resources.wood < MINE.torchWood) {
+        this.floats.spawn(t('float.needWood'), x, y - 12, '#fca5a5')
+        return
+      }
+      this.resources.wood -= MINE.torchWood
+      v.touch()
+      v.build('torch', tile)
+      this.payMine()
+      return
+    }
+    const r = v.tap(tile)
+    if (r === 'mark') this.floats.spawn(t('float.mineMark'), Math.round(colOf(tile) * MINE.tile - v.view.x), y - 16, '#fde68a')
+    else if (r === 'full') this.floats.spawn(t('float.mineFull'), x, y - 16, '#fca5a5')
+    this.payMine()
   }
 
   /** Clic en su distintivo: se estudia a fondo, una sola vez. */
@@ -5012,9 +5273,10 @@ export class GameWorld {
     return !this.resting && this.targetAt(x, y) !== null
   }
 
-  private targetAt(x: number, y: number): 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'fugitive' | 'drone' | 'tour' | 'place' | ClueSpot | TerrainSpot | LandmarkSpot | ParkWalker | null {
+  private targetAt(x: number, y: number): 'mine' | 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'fugitive' | 'drone' | 'tour' | 'place' | ClueSpot | TerrainSpot | LandmarkSpot | ParkWalker | null {
     const h = this.hit
     if (this.mode === 'expedition') {
+      if (this.mineVisit.below) return this.mineTarget(x, y)
       if (this.view.away) {
         // La vista está en otro tramo: lo que cae lejos del equipo no se alcanza con la mano, se manda al equipo.
         x += this.view.px
@@ -5178,6 +5440,11 @@ export class GameWorld {
       p.x = at - ring + ISLAND.harbor.stand
       return p
     }
+    if (Math.abs(ring - i.mineX) <= ISLAND.mine.w / 2) {
+      p.kind = 'mine'
+      p.x = at - ring + i.mineX - ISLAND.mine.stand
+      return p
+    }
     for (let k = 0; k < i.marks.length; k++) {
       const m = i.marks[k]
       if (!m || ring < m.x || ring > m.x + m.w) continue
@@ -5194,13 +5461,22 @@ export class GameWorld {
     const i = this.expedition.island
     if (p.kind === 'lair') return t(DEST_NAME[i.lairKind(p.ref)])
     if (p.kind === 'harbor') return t(harborKey(i.biome))
+    if (p.kind === 'mine') return t(mineKey(i.biome))
     if (p.kind === 'mark') return t(`landmark.${i.marks[p.ref]?.kind ?? 'log'}`)
     return ''
   }
 
   /** ¿Se puede arrastrar el paisaje desde (x, y)? Solo mientras se mira lejos del equipo y sobre algo que no sea suyo. */
   canPan(x: number, y: number): boolean {
-    return this.mode === 'expedition' && this.view.away && !this.resting && this.targetAt(x, y) === 'place'
+    if (this.mode !== 'expedition' || this.resting) return false
+    if (this.mineVisit.below) return true
+    return this.view.away && this.targetAt(x, y) === 'place'
+  }
+
+  /** Arrastra `dx` px lo que se está viendo: la isla o la galería. */
+  pan(dx: number): void {
+    if (this.mineShown) this.mineVisit.view.drag(dx)
+    else this.view.drag(dx, this.expedition.distance)
   }
 
   /** «Ir aquí»: manda al equipo al último sitio señalado (`place`) y la vista vuelve con él para verlo salir. */
@@ -5229,6 +5505,10 @@ export class GameWorld {
 
   /** El encargo en curso se deja: el equipo sigue explorando desde donde esté. */
   cancelOrder(): void {
+    if (this.mineVisit.on) {
+      this.mineVisit.leave()
+      return
+    }
     if (this.expedition.cancelVisit()) this.events.push({ type: 'progressChanged' })
   }
 
@@ -5279,6 +5559,10 @@ export class GameWorld {
       const k = target === 'wait1' ? 1 : target === 'wait2' ? 2 : 3
       if (this.expedition.toggleLock(k)) this.floats.spawn(t('float.locked'), Math.round(this.expedition.waitingX(k)), GROUND_Y - 80, '#fbbf24', true)
       this.events.push({ type: 'click' })
+      return true
+    }
+    if (target === 'mine') {
+      this.clickMine(x, y)
       return true
     }
     if (target === 'place') {
@@ -5381,6 +5665,7 @@ export class GameWorld {
       inspection: this.inspection.state,
       works: this.works,
       containment: this.emergency.state,
+      mine: saveMine(this.mine),
       session: { ...this.session, funds: Math.floor(this.session.funds) },
     }
   }
@@ -5428,6 +5713,8 @@ export class GameWorld {
     this.stationRest.fill(0)
     // (L4·71–77) Economía científica.
     this.works = g.works
+    this.mine = g.mine
+    this.mineVisit.load(g.mine)
     this.endgame.archive.grants = grantMask(g.works.grants)
     this.reto = g.works.reto.active === null ? null : decodeReto(g.works.reto.active)
     this.budgetSeen = -1
@@ -5471,6 +5758,16 @@ export class GameWorld {
 }
 
 const NO_SPECIES: readonly SpeciesId[] = []
+
+/** `ref` de una visita a la mina decidida por el equipo al pasar por delante. */
+const MINE_AUTO = 1
+/** Esquirlas al picar: tierra, piedra y roca dura; ámbar y hueso; serrín y chispas. */
+const ROCK_CHIPS: readonly (readonly string[])[] = [['#b98a5a', '#8f6440', '#d8b082'], ['#a9a3ad', '#837b8b', '#cfc8d2'], ['#7f8aa6', '#5f6884', '#b4bed6']]
+const AMBER_CHIPS: readonly string[] = ['#f59e0b', '#fde68a', '#fffbeb']
+const BONE_CHIPS: readonly string[] = ['#e7e0cf', '#c9bfa6', '#b98a5a']
+const WOOD_DUST: readonly string[] = ['#d8a86a', '#a8713e']
+const EMBERS: readonly string[] = ['#fde047', '#fb923c', '#fff7cc']
+const CAVE_COLOR = { crystal: '#c4b5fd', fungi: '#86efac', spring: '#7dd3fc', ember: '#fdba74' } as const
 
 /** (L3·9) Clave del texto del bono de cada esqueleto. */
 const SKELETON_BONUS_KEY: Readonly<Record<SkeletonId, string>> = SKELETON_BONUS

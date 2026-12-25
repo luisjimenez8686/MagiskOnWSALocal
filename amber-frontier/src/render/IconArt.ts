@@ -3,6 +3,7 @@ import { createCanvas, ctx2d, px, type Ctx2D } from './sprites/pixelArt'
 import type { DroneMode, RelicId } from '../game/crew/FieldCrew'
 import type { DestinationKind } from '../game/ExpeditionSystem'
 import { isNewFind, type NewFindId } from '../game/progression/UniqueSystem'
+import { isMineIcon, MINE_ICONS, type MineIconId } from './mineIcons'
 import { isWorkIcon, WORK_ICONS, type WorkIconId } from './workIcons'
 
 /**
@@ -30,13 +31,14 @@ export type IconId =
   | 'station_excavation' | 'station_safari' | 'station_rescue' | 'station_apex' | 'station_arena'
   | `dest_${DestinationKind}`
   | WorkIconId
+  | MineIconId
 
 const SIZE = 16
 const O = '#1a1c2c'
 
 type FindIcon = `find_${NewFindId}`
 
-const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId>, (ctx: Ctx2D) => void>> = {
+const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId>, (ctx: Ctx2D) => void>> = {
   // ---- estaciones de campo (HUD y Mapa)
   station_excavation: (ctx) => {
     // Pico de excavación clavado en un bloque con un hueso asomando.
@@ -1392,6 +1394,7 @@ function drawIcon(id: IconId, ctx: Ctx2D): void {
     const find = id.slice(5)
     if (isNewFind(find)) FIND[find](ctx)
   } else if (isWorkIcon(id)) WORK_ICONS[id](ctx)
+  else if (isMineIcon(id)) MINE_ICONS[id](ctx)
   else DRAW[id](ctx)
 }
 

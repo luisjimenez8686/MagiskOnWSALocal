@@ -93,7 +93,7 @@ export class Island {
   readonly marks: readonly IslandMark[]
   readonly terrain: readonly IslandTerrain[]
   readonly herds: readonly IslandHerd[]
-  /** Borde izquierdo del embarcadero y centro de la boca de la mina. */
+  /** Borde izquierdo del embarcadero y centro del pozo de la mina. */
   readonly harborX = ISLAND.harbor.at
   readonly mineX: number
   /** Semilla para lo que se genera aparte (el subsuelo). */
@@ -306,4 +306,8 @@ export function seedFrom(text: string): number | null {
 /** Cómo se llama en cada isla el sitio por el que se llega: por mar, buceando o bajando por la sima. */
 export function harborKey(biome: PlayableBiomeId): 'island.harbor' | 'island.mooring' | 'island.hoist' {
   return biome === 'coral_lagoon' ? 'island.mooring' : biome === 'geothermal_rift' ? 'island.hoist' : 'island.harbor'
+}
+
+export function mineKey(biome: PlayableBiomeId): 'island.mine' | 'island.mineSea' {
+  return biome === 'coral_lagoon' ? 'island.mineSea' : 'island.mine'
 }

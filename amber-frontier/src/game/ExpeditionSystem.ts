@@ -531,7 +531,7 @@ export class ExpeditionSystem {
   lair = 0
   explored = -1
   /** El equipo va adonde se le ha mandado, aunque haya que volver atrás. */
-  private ordered = false
+  ordered = false
   /** Visita encargada a un sitio de la isla. */
   readonly trip: Trip = { on: false, kind: 'ground', ref: -1, x: 0, stay: 0, there: false }
   /** Opacidad de lo que es de la isla: en una incursión se funde con su escenario, y al volver, al revés. */

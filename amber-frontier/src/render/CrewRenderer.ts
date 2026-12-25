@@ -2,7 +2,7 @@ import type { Shot } from '../game/combat/Combat'
 import { CREW_STAGE, GROUND_Y } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
-import type { CrewStage } from '../game/world/CrewStage'
+import type { CrewMember } from '../game/world/CrewStage'
 import { SOLE } from './people/Figure'
 import type { Kit } from './people/kits'
 import { moveFrame, MUZZLE, travels, type Move } from './people/moves'
@@ -34,12 +34,14 @@ export interface CrewLook {
   leadLight: boolean
   wet: boolean
   cheer: boolean
+  /** Energía bajo los pies y marca de quien va al frente. */
+  bars: boolean
   /** Px que baja (o, bucear, que sube) todo el plano, y opacidad. */
   drop: number
   alpha: number
 }
 
-export const crewLook = (): CrewLook => ({ kit: null, shots: null, hurt: 0, recoil: 0, lights: false, leadLight: false, wet: false, cheer: false, drop: 0, alpha: 1 })
+export const crewLook = (): CrewLook => ({ kit: null, shots: null, hurt: 0, recoil: 0, lights: false, leadLight: false, wet: false, cheer: false, bars: true, drop: 0, alpha: 1 })
 
 /**
  * El equipo, cada uno donde esté (`CrewStage`): su postura, la herramienta, la linterna, las burbujas y la energía.
@@ -57,7 +59,7 @@ export class CrewRenderer {
   ) {}
 
   /** Dibuja a los que van por detrás del objetivo (`behind`) o a los de delante. */
-  draw(ctx: CanvasRenderingContext2D, w: GameWorld, cast: CrewStage, o: CrewLook, behind: boolean): void {
+  draw(ctx: CanvasRenderingContext2D, w: GameWorld, cast: { readonly depth: readonly CrewMember[] }, o: CrewLook, behind: boolean): void {
     if (o.alpha <= 0) return
     const push = -Math.round(o.hurt * o.recoil) + (o.hurt > 0 ? Math.floor(w.time * 40) % 2 : 0)
     const lead = w.formation()[0]
@@ -106,6 +108,9 @@ export class CrewRenderer {
           ctx.fillRect(bx, by, b === 0 ? 2 : 1, b === 0 ? 2 : 1)
         }
       }
+      ctx.globalAlpha = 1
+      if (!o.bars) continue
+      ctx.globalAlpha = o.alpha
       // Energía de la habilidad bajo los pies (parpadea llena).
       const m = w.team.member(id)
       const full = m.energy >= 100
@@ -130,7 +135,7 @@ function recoilOf(shots: readonly Shot[], id: SpecialistId): number {
 }
 
 /** Px que baja la cabeza (y la linterna) en cada postura. */
-const LAMP_DROP: Partial<Record<Move, number>> = { brush: 15, inspect: 15, measure: 14, plaster: 13, sit: 12, stake: 11, sneak: 10, brace: 9, snap: 6, work: 6, dig: 3, shovel: 3, sift: 3, feed: 2, pour: 2 }
+const LAMP_DROP: Partial<Record<Move, number>> = { brush: 15, inspect: 15, measure: 14, plaster: 13, sit: 12, stake: 11, sneak: 10, brace: 9, push: 7, snap: 6, work: 6, dig: 3, shovel: 3, sift: 3, feed: 2, pour: 2 }
 export const lampDrop = (move: Move): number => LAMP_DROP[move] ?? 0
 
 function leaderMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {

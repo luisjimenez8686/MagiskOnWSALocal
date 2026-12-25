@@ -70,7 +70,7 @@ const MODULES = [
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/OfflineSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse', 'src/game/world/Journey', 'src/game/world/Landmarks',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
-  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/IslandView',
+  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/IslandView', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
   'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
@@ -2840,6 +2840,198 @@ if (section('Isla continua: el mundo sale de la semilla y cada cosa tiene su sit
     const was = x.island
     check('cambiar de semilla cambia la isla y se desembarca otra vez', x.setSeed(5) && x.island !== was && Math.abs(x.pos % ISLAND_LENGTH - ISLAND.harbor.stand) < 1 && x.state.cleared === 0 && JSON.stringify(x.state.level) === JSON.stringify(lv))
     check('volver a la de antes es volver al mismo mundo', !x.setSeed(5) && x.setSeed(4) && print(x.island) === print(was) && islandOf(x.biome, 4) === x.island)
+  }
+}
+
+if (section('La mina: terreno por semilla, excavación, visita, herramientas y guardado')) {
+  const { MINE, MINE_COLS, MINE_TILES, MineField, newMineIsle, mineIndex, colOf, rowOf, topRow, floorRow, floorY, galleryOf, ORE, AMBER_VEIN, BONE, PLAIN, MINERAL_IDS, MINERAL_TIER, BIOME_MINERALS, MINE_TOOLS, PLAYABLE_BIOMES, toolCost, stock, parseMine, saveMine, newMineState, TILE = MINE.tile } = m
+  // Minerales.
+  check('quince minerales de tres categorías, todos en alguna isla', MINERAL_IDS.length === 15 && new Set(MINERAL_IDS).size === 15 && [0, 1, 2].every((q) => MINERAL_IDS.filter((id) => MINERAL_TIER[id] === q).length >= 3) && MINERAL_IDS.every((id) => PLAYABLE_BIOMES.some((b) => BIOME_MINERALS[b].includes(id))))
+  check('cada isla tiene cinco: dos comunes, dos raros y uno precioso', PLAYABLE_BIOMES.every((b) => BIOME_MINERALS[b].map((id) => MINERAL_TIER[id]).join() === '0,0,1,1,2' && new Set(BIOME_MINERALS[b]).size === 5))
+  // El terreno.
+  const print = (f) => JSON.stringify([[...f.rock], [...f.what], [...f.room], f.caves, f.bones])
+  check('la misma semilla da la misma mina; otra, otra', print(new MineField('fern_valley', newMineIsle(77))) === print(new MineField('fern_valley', newMineIsle(77))) && print(new MineField('fern_valley', newMineIsle(77))) !== print(new MineField('fern_valley', newMineIsle(78))))
+  check('agotada, la nueva veta de la misma isla es otra mina', print(new MineField('fern_valley', newMineIsle(77, 0))) !== print(new MineField('fern_valley', newMineIsle(77, 1))))
+  let bad = ''
+  let amber = [0, 0]
+  const tierAt = Array.from({ length: MINE.galleries }, () => [0, 0, 0])
+  for (const b of PLAYABLE_BIOMES) for (let seed = 0; seed < 40; seed++) {
+    const f = new MineField(b, newMineIsle(seed * 7919 + 3))
+    const fail = (why) => { bad ||= `${b} ${seed}: ${why}` }
+    if (f.bones.length !== MINE.galleries || f.bones.some((q, g) => q.gallery !== g)) fail('un esqueleto por galería')
+    if (b === 'coral_lagoon' ? f.bones.some((q) => !['mosasaurus', 'sarcosuchus', 'spinosaurus'].includes(q.id)) : f.bones.some((q) => q.id === 'mosasaurus')) fail('esqueleto de otro sitio')
+    if (f.caves.length < MINE.galleries) fail(`${f.caves.length} cavidades`)
+    f.caves.forEach((v, k) => { if (v.c - 1 < -MINE.half || v.c + v.w > MINE.half || Math.abs(v.c) <= MINE.shaft + MINE.station) fail(`cavidad ${k} fuera`) })
+    let ores = 0
+    for (let i = 0; i < MINE_TILES; i++) {
+      const c = colOf(i), r = rowOf(i), w = f.what[i]
+      if (mineIndex(c, r) !== i) fail('índices')
+      if (w === PLAIN) continue
+      if (Math.abs(c) <= MINE.shaft + MINE.station) fail('veta en el pozo')
+      if (f.room[i] !== 0) fail('veta dentro de una cavidad')
+      if (w === AMBER_VEIN) amber[b === 'amber_canyon' ? 1 : 0]++
+      if (w >= ORE) { ores++; const id = f.mineral(i); if (!id) fail('mineral desconocido'); else tierAt[galleryOf(r)][MINERAL_TIER[id]]++ }
+    }
+    if (ores < 80) fail(`solo ${ores} casillas de mineral`)
+  }
+  check('480 minas: esqueletos, cavidades y vetas en su sitio', bad === '', bad)
+  check('en el Cañón de Ámbar hay el doble de ámbar', amber[1] / (amber[0] / 11) > 1.5, `${(amber[1] / (amber[0] / 11)).toFixed(2)} veces`)
+  const share = tierAt.map((q) => q[2] / (q[0] + q[1] + q[2]))
+  check('cuanto más hondo, más preciosos', share.every((v, g) => g === 0 || v > share[g - 1]) && share[4] > 0.08, share.map((v) => (v * 100).toFixed(1)).join(' / '))
+  // Excavar.
+  {
+    const f = new MineField('fern_valley', newMineIsle(5))
+    const face = mineIndex(f.east[0] + 1, topRow(0) + 1)
+    const inside = mineIndex(f.east[0] + 3, topRow(0) + 1)
+    check('se entra por el pozo y se pica lo que da al aire', f.open(0, 0) && f.exposed(colOf(face), rowOf(face)) && !f.exposed(colOf(inside), rowOf(inside)))
+    const v = f.version, east = f.east[0]
+    for (let r = topRow(0); r < floorRow(0); r++) f.dig(mineIndex(east + 1, r))
+    check('abrir una columna entera hace avanzar la galería', f.version > v && f.east[0] >= east + 1 && f.advance(0) >= 1)
+    const cave = f.caves.find((q) => q.gallery === 0)
+    const from = cave.c > 0 ? cave.c - 1 : cave.c + cave.w
+    check('al romper la pared de una cavidad se abre entera', f.dig(mineIndex(from, topRow(0) + 1)) === f.caves.indexOf(cave) && [...f.room].every((id, i) => id !== f.caves.indexOf(cave) + 1 || f.isle.dug[i] === 1))
+    check('cada galería abre la siguiente hasta la quinta', [1, 2, 3, 4].every((g) => f.deepen() === g && f.open(0, floorRow(g) - 1)) && f.deepen() === -1)
+    // Todo excavado.
+    for (let i = 0; i < MINE_TILES; i++) if (rowOf(i) >= topRow(0) && !f.open(colOf(i), rowOf(i))) f.isle.dug[i] = 1
+    const g = new MineField('fern_valley', f.isle)
+    check('una mina entera excavada se da por agotada', g.spent && g.progress(2) === 1)
+  }
+  // Guardado.
+  {
+    const s = newMineState()
+    s.islands.fern_valley = newMineIsle(4000000000)
+    const f = new MineField('fern_valley', s.islands.fern_valley)
+    for (let k = 0; k < 30; k++) f.dig(mineIndex(8 + k, topRow(0) + (k % 3)))
+    f.isle.torches.push(mineIndex(9, topRow(0) + 1))
+    Object.assign(s.tools, { pick: 3, lamp: 1 })
+    s.minerals.quartz = 4
+    s.found.quartz = 9
+    s.tiles = 30
+    s.auto = false
+    const text = JSON.stringify(saveMine(s))
+    const back = parseMine(JSON.parse(text))
+    check('lo excavado, las antorchas y el almacén se guardan', JSON.stringify(saveMine(back)) === text && back.islands.fern_valley.dug.every((v, i) => v === s.islands.fern_valley.dug[i]) && back.auto === false)
+    check('una isla ocupa menos de 1 KB en la partida', text.length < 2200 && JSON.stringify(saveMine(s).islands).length < 1024, `${JSON.stringify(saveMine(s).islands).length}`)
+    const odd = [null, 7, 'mina', [], { minerals: 4, tools: null, islands: { fern_valley: { seed: 'x', dug: 5 }, atlantis: { seed: 1, dug: '' } } }, { wait: -9, minerals: { quartz: -4, jade: 1e99 }, tools: { pick: 99, lamp: NaN }, count: 'a', islands: { fern_valley: { seed: 1e20, cycle: -4, deep: 90, dug: '!!??ñ'.repeat(4000), torches: [1, 1, -4, 1e9, 'a', 2.5], frames: {} } } }].map((raw) => parseMine(raw))
+    check('una mina dañada se corrige y nunca rompe la partida', odd.every((q) => broken(saveMine(q)).length === 0 && MINE_TOOLS.every((id) => q.tools[id] >= 0 && q.tools[id] <= MINE.tools.max) && MINERAL_IDS.every((id) => q.found[id] >= q.minerals[id])) && odd[5].islands.fern_valley.deep === MINE.galleries && odd[5].islands.fern_valley.torches.join() === '1' && odd[4].islands.fern_valley === undefined)
+  }
+  // Herramientas.
+  {
+    const w = newWorld(3)
+    w.funds = 1e9
+    check('sin minerales no hay mejora', w.upgradeMineTool('pick') === 'materials')
+    w.mine.minerals.quartz = 5000
+    w.mine.found.quartz = 5000
+    const rare = MINERAL_IDS.find((id) => MINERAL_TIER[id] === 1)
+    const fine = MINERAL_IDS.find((id) => MINERAL_TIER[id] === 2)
+    w.mine.minerals[rare] = w.mine.minerals[fine] = 1000
+    const cost = toolCost(w.mine, 'pick')
+    const had = [0, 1, 2].map((q) => stock(w.mine, q))
+    const f0 = w.funds
+    check('la mejora cobra minerales de su categoría y fondos', w.upgradeMineTool('pick') === 'ok' && [0, 1, 2].every((q) => stock(w.mine, q) === had[q] - cost.tiers[q]) && w.funds === f0 - cost.funds && w.mine.tools.pick === 1)
+    for (let k = 0; k < 4; k++) w.upgradeMineTool('pick')
+    check('cinco niveles y ni uno más', w.mine.tools.pick === MINE.tools.max && w.upgradeMineTool('pick') === 'max' && toolCost(w.mine, 'pick') === null)
+    w.funds = 0
+    check('sin fondos, tampoco', w.upgradeMineTool('lamp') === 'funds' && w.mine.tools.lamp === 0)
+    check('la colección no baja al gastar', w.mine.found.quartz === 5000)
+  }
+  // Una bajada de verdad.
+  const down = (seed, biome = 'fern_valley') => {
+    const w = newWorld(500 + seed)
+    w.skipOnboarding()
+    w.resize(1280)
+    w.setMode('expedition')
+    Object.assign(w.expedition.state, { seed, biome })
+    w.expedition.arrive()
+    w.cast.clear?.()
+    return w
+  }
+  const run = (w, seconds, stop = () => false, each = () => undefined) => {
+    for (let i = 0; i < seconds * 30; i++) {
+      w.now = (w.now ?? NOW) + 1000 / 30
+      w.presence.seen?.()
+      w.update(1 / 30, w.now)
+      if (i % 10 === 0) w.events.drain()
+      each(w)
+      if (stop(w)) return true
+    }
+    return false
+  }
+  for (const biome of ['fern_valley', 'coral_lagoon']) {
+    const w = down(9, biome)
+    const v = w.mineVisit
+    check(`${biome}: se manda al equipo a la mina`, run(w, 200, () => w.orderMine()) && w.expedition.trip.kind === 'mine' && !w.orderMine())
+    check(`${biome}: llega y sube a la jaula`, run(w, 240, () => v.on) && v.phase === 'board')
+    // La cámara: ni saltos al bajar ni al andar.
+    let jumpX = 0, jumpY = 0, x = v.view.px, y = v.view.py
+    const watch = () => { jumpX = Math.max(jumpX, Math.abs(v.view.px - x)); jumpY = Math.max(jumpY, Math.abs(v.view.py - y)); x = v.view.px; y = v.view.py }
+    check(`${biome}: el ascensor baja hasta la galería`, run(w, 90, () => v.phase === 'work', watch) && v.view.y === floorY(v.gallery) && w.mineShown)
+    const tiles = w.mine.tiles, funds = w.totalFunds, xp = w.team.state.members.tracker.level
+    let far = 0
+    run(w, 150, () => false, () => { watch(); for (const p of v.crew.members) if (!p.aboard && v.phase === 'work' && (p.x < (v.field.west[v.gallery] - 0.5) * TILE || p.x > (v.field.east[v.gallery] + 0.5) * TILE)) far++ })
+    check(`${biome}: en dos minutos y medio se abre galería y se cobra`, w.mine.tiles - tiles >= 15 && w.totalFunds > funds && xp >= 1, `${w.mine.tiles - tiles} casillas, ${w.totalFunds - funds} fondos`)
+    check(`${biome}: nadie se mete en la roca`, far === 0, `${far}`)
+    check(`${biome}: la vista se mueve sin saltos`, jumpX <= MINE.view.speed / 30 + 1.5 && jumpY <= MINE.lift.speed / 30 + 1.5, `${jumpX.toFixed(1)} y ${jumpY.toFixed(1)} px`)
+    check(`${biome}: el equipo cuelga antorchas y entiba`, v.field.isle.torches.length >= 1 && v.field.isle.frames.length >= 1, `${v.field.isle.torches.length} y ${v.field.isle.frames.length}`)
+    // Los clics.
+    if (run(w, 60, () => v.phase === 'work')) {
+      const at = (i) => [Math.round(colOf(i) * TILE - v.view.px), Math.round((rowOf(i) + 0.5) * TILE - v.view.py + m.GROUND_Y)]
+      const c = v.side === 1 ? v.field.east[v.gallery] + 1 : v.field.west[v.gallery] - 1
+      const r = [0, 1, 2].map((k) => topRow(v.gallery) + k).find((q) => v.field.exposed(c, q))
+      const near = at(mineIndex(c, r))
+      const deep = at(mineIndex(c + v.side * 4, topRow(v.gallery) + 1))
+      const wear = v.field.wear[mineIndex(c, r)]
+      const n = w.mine.tiles
+      check(`${biome}: un clic en la roca pica`, w.isInteractiveAt(...near) && (w.click(...near), v.field.wear[mineIndex(c, r)] > wear || w.mine.tiles > n))
+      check(`${biome}: y más adentro deja un encargo que se puede quitar`, w.isInteractiveAt(...deep) && (w.click(...deep), v.marks.includes(mineIndex(c + v.side * 4, topRow(v.gallery) + 1))) && (w.isInteractiveAt(...deep), w.click(...deep), !v.marks.includes(mineIndex(c + v.side * 4, topRow(v.gallery) + 1))))
+      check(`${biome}: el pozo y el suelo dejan pasar los clics`, !w.isInteractiveAt(Math.round(-v.view.px), m.GROUND_Y - 30) && !w.isInteractiveAt(near[0], 2))
+      w.resources.wood = 0
+      const lit = v.field.isle.torches.length
+      let spot = null
+      for (let q = MINE.shaft + 1; q <= v.field.east[v.gallery] && !spot; q++) { const i = mineIndex(q, topRow(v.gallery) + 1); if (v.canLight(i)) spot = i }
+      if (spot === null) for (let q = -MINE.shaft - 1; q >= v.field.west[v.gallery] && spot === null; q--) { const i = mineIndex(q, topRow(v.gallery) + 1); if (v.canLight(i)) spot = i }
+      if (spot !== null) {
+        const [tx, ty] = at(spot)
+        v.manual = true
+        w.isInteractiveAt(tx, ty)
+        w.click(tx, ty)
+        const none = v.field.isle.torches.length === lit
+        w.resources.wood = 3
+        w.isInteractiveAt(tx, ty)
+        w.click(tx, ty)
+        check(`${biome}: una antorcha cuesta una madera`, none && v.field.isle.torches.length === lit + 1 && w.resources.wood === 3 - MINE.torchWood)
+      }
+    }
+    // Volver.
+    v.leave()
+    check(`${biome}: vuelven arriba y la expedición sigue`, run(w, 200, () => !v.on) && !w.mineShown && run(w, 120, () => !w.expedition.trip.on && w.expedition.event.active) && w.mine.wait > 0)
+    const save = parseSaveText(saveText(w))
+    check(`${biome}: la partida guarda la mina`, save.mine.tiles === w.mine.tiles && JSON.stringify(saveMine(save.mine)) === JSON.stringify(saveMine(w.mine)) && broken(w.toSaveData(NOW)).length === 0)
+  }
+  // Por su cuenta y casos raros.
+  {
+    const w = down(12)
+    const v = w.mineVisit
+    w.mine.wait = 0
+    check('al pasar por delante, bajan solos y vuelven solos', run(w, 3000, () => v.on) && !v.manual && run(w, 600, () => !v.on) && w.mine.wait > MINE.auto.every - 60, `${w.mine.wait}`)
+    check('no vuelven a bajar hasta que toca', !run(w, 300, () => v.on))
+    w.setMineAuto(false)
+    w.mine.wait = 0
+    check('con «bajan solos» apagado, no bajan', !run(w, 1200, () => v.on))
+    run(w, 200, () => w.orderMine())
+    run(w, 240, () => v.phase === 'ride')
+    w.expedition.setSeed(13)
+    run(w, 1)
+    check('cambiar de mundo a mitad de bajada los saca', !v.on && !w.mineShown)
+    check('la mina de la isla nueva está por estrenar', w.mineField === null)
+    run(w, 200, () => w.orderMine())
+    run(w, 240, () => v.phase === 'work')
+    w.setHidden?.(true)
+    const tiles = w.mine.tiles
+    for (let i = 0; i < 200; i++) { w.now += 1000; w.presence.seen?.(); w.hiddenTick ? w.hiddenTick(1, w.now) : w.update(0.1, w.now) }
+    check('oculto, la mina sigue sin dibujarse', w.mine.tiles > tiles && Number.isFinite(v.view.x))
+    w.load(parseSaveText(saveText(w)), w.now)
+    check('al abrir una partida no hay nadie dentro', !v.on && !w.mineShown)
   }
 }
 

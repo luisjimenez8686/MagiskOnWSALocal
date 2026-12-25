@@ -4,7 +4,7 @@ import type { DestinationKind } from '../game/ExpeditionSystem'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import { Crossroads } from '../game/world/Crossroads'
-import { harborKey, nearest } from '../game/world/Island'
+import { harborKey, mineKey, nearest } from '../game/world/Island'
 import { LANDMARKS, LandmarkTrail } from '../game/world/Landmarks'
 import { DestinationArt } from './destinations'
 import { drawRaidGauge } from './destinations/raid'
@@ -41,7 +41,8 @@ export class IslandRenderer {
   private readonly widths = new Map<string, number>()
   private frame = 0
   private readonly harbor: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'harbor', x: 0, w: ISLAND.harbor.w, serial: 0 }
-  private readonly fixed: readonly ScenicSpot[] = [this.harbor]
+  private readonly mine: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'mine', x: 0, w: ISLAND.mine.w, serial: 1 }
+  private readonly fixed: readonly ScenicSpot[] = [this.harbor, this.mine]
 
   constructor(private readonly light: SceneLight) {}
 
@@ -53,12 +54,20 @@ export class IslandRenderer {
     const phase = w.dayNight.phase
     this.harbor.x = nearest(exp.island.harborX, exp.distance + (left + right) / 2) - exp.distance
     this.harbor.active = this.harbor.x < right + BAKE && this.harbor.x + this.harbor.w > left - BAKE / 2
+    this.mine.x = nearest(exp.island.mineX, exp.distance + (left + right) / 2) - exp.distance - ISLAND.mine.w / 2
+    this.mine.active = this.mine.x < right + BAKE && this.mine.x + this.mine.w > left - BAKE / 2
     // Un respiro entre fotograma y fotograma: lo que no corre prisa, solo de vez en cuando.
     const idle = ++this.frame % REST === 0
     this.scenic.step(this.fixed, w.trail.spots, biome, phase, left, right, idle ? LANDMARKS[biome] : null)
     this.scenic.draw(ctx, this.fixed, biome, phase, left, right, exp.islandA * opacity, w.time, w.lowPower)
     this.scenic.draw(ctx, w.trail.spots, biome, phase, left, right, exp.islandA * opacity, w.time, w.lowPower)
     this.drawHerds(ctx, w, left, right, exp.islandA)
+  }
+
+  /** Centro del pozo de la mina, si se ve (null si no). */
+  pit(left: number, right: number): number | null {
+    const x = this.mine.x + ISLAND.mine.w / 2
+    return this.mine.active && x < right + 80 && x > left - 80 ? Math.round(x) : null
   }
 
   /** Guaridas, escenario de una incursión y carteles. */
@@ -186,6 +195,7 @@ export class IslandRenderer {
     if (exp.islandA <= 0.5) return
     for (let n = this.first(w, left); this.edge(w, n) < right; n++) this.place(ctx, w, exp.island.lairKind(n), exp.lairX(n), exp.islandA, left, right)
     if (w.landmarksShown && this.harbor.active) this.label(ctx, w, harborKey(exp.biome), this.harbor.x, this.harbor.w, exp.islandA, left, right)
+    if (w.landmarksShown && this.mine.active) this.label(ctx, w, mineKey(exp.biome), this.mine.x, this.mine.w, exp.islandA, left, right)
   }
 
   private place(ctx: CanvasRenderingContext2D, w: GameWorld, kind: DestinationKind, x: number, a: number, left: number, right: number): void {

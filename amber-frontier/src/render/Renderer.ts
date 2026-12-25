@@ -50,6 +50,7 @@ import { drawStrip } from './people/sheets'
 import { DINO_STEPS } from './sprites/dinoTurn'
 import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from './turning'
 import { SpecialistSheets } from './people/SpecialistSheets'
+import { MineRenderer, SURFACE_GONE } from './mine/MineRenderer'
 import { CrewRenderer, crewLook, LAMP_Y, lampDrop } from './CrewRenderer'
 import { EmergencyRenderer } from './EmergencyRenderer'
 import { Silhouettes } from './Silhouettes'
@@ -164,7 +165,7 @@ export class Renderer {
   private readonly park = new ParkRenderer(this.sanct)
   private readonly parkHow = { still: false, ground: false, sync: false }
   private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false, decor: 0, tech: 0, docked: true }
-  private readonly dolls = new SpecialistSheets()
+  private readonly dolls = new SpecialistSheets(18)
   private readonly light = new SceneLight()
   private readonly turns = new Turns()
   /** Lo que está clavado en la isla: parajes, embarcadero, guaridas, carteles y manadas. */
@@ -225,6 +226,8 @@ export class Renderer {
   private readonly tactical = new TacticalArt()
   private readonly crew = new CrewRenderer(this.light, this.dolls, this.shots, this.flash)
   private readonly crewView = crewLook()
+  /** La mina de cada isla: la bocamina y todo lo de abajo. */
+  private readonly mine = new MineRenderer(this.crew, this.light)
   private readonly alarm = new EmergencyRenderer(this.light, this.vehicles, this.crew, this.shots, this.bursts, this.tactical, this.flash)
   /** Yacimientos, safaris y rescates de la expedición de campo. */
   private readonly stations = new StationRenderer(this.light)
@@ -310,55 +313,22 @@ export class Renderer {
     const scenery = s.sceneryOpacity
     this.light.set(phase, w.mode === 'expedition' ? RECIPES[w.expedition.biome].grade ?? 1 : 1)
     if (w.mode === 'expedition') {
-      const exp = w.expedition
-      // Lo que se mira puede estar apartado del equipo: `off` px; todo lo del suelo se dibuja en las coordenadas del equipo.
-      const off = w.view.px
-      const right = width + off
-      const at = exp.distance + off
-      this.bg.draw(ctx, exp.biome, phase, at, width, scenery0, scenery, 1, w.time, w.lowPower)
-      if (!focus) this.night.drawBack(ctx, exp.biome, phase, w.time, at, width)
-      if (!focus && scenery0 === 'full') this.life.drawBack(ctx, exp.biome, phase, w.time, at, width)
-      if (w.abyss) drawAbyss(ctx, w.time, width)
-      ctx.translate(-off, 0)
-      if (!focus && scenery0 === 'full') this.island.drawScenery(ctx, w, off, right, scenery)
-      this.terrain.draw(ctx, w.terrain.spots, exp.biome, w.time, phase, off, right)
-      this.drawTraces(ctx, w, off, right)
-      this.stations.step(exp, dt)
-      this.island.drawPlaces(ctx, w, off, right)
-      ctx.translate(off, 0)
-      if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery, phase)
-      // El equipo solo se dibuja si puede asomar algo suyo.
-      const near = Math.abs(off) < width + TEAM_REACH
-      // El polvo, las esporas o la corriente de la estación son de donde trabajan: se disipan al apartar la vista.
-      const here = Math.max(0, 1 - Math.abs(off) / (width * 0.7))
-      if (here > 0) this.stations.drawHazardBack(ctx, exp, w.time, width, here)
-      ctx.translate(-off, 0)
-      this.island.drawGone(ctx, w)
-      if (near) this.drawExpedition(ctx, w, right)
-      ctx.translate(off, 0)
-      if (this.domeFlash > 0) {
-        ctx.globalAlpha = (this.domeFlash / DOME_FLASH) * 0.32
-        fill(ctx, 0, 0, width, GAME_HEIGHT, '#38bdf8')
-        ctx.globalAlpha = 1
+      this.mine.warmUp(w, width)
+      if (!w.mineVisit.below) this.drawSurface(ctx, w, width, w.view.px, dt)
+      else {
+        const v = w.mineVisit.view
+        // La superficie sube y se pierde por arriba mientras baja la jaula; después solo queda el subsuelo.
+        if (v.py < SURFACE_GONE) {
+          ctx.save()
+          ctx.beginPath()
+          ctx.rect(0, -v.py, width, GAME_HEIGHT)
+          ctx.clip()
+          ctx.translate(0, -v.py)
+          this.drawSurface(ctx, w, width, w.view.px + v.px + Math.round(w.mineMouth), dt)
+          ctx.restore()
+        }
+        this.mine.draw(ctx, w, width, scenery, this.clean)
       }
-      if (here > 0) this.stations.drawHazardFront(ctx, exp, w.time, width, here)
-      this.field.drawRadar(ctx, exp.state, w.time, width)
-      if (air) this.weather.ambience(ctx, exp.biome, w.weather.kind, phase, w.time, width, scenery)
-      if (exp.biome === 'mirror_salt' && !focus && !w.lowPower) this.life.drawMirror(ctx, width, scenery)
-      this.bg.drawNear(ctx, exp.biome, phase, at, width, scenery0, scenery, w.time, w.lowPower)
-      ctx.translate(-off, 0)
-      this.island.drawLabels(ctx, w, off, right)
-      if (!this.clean) this.island.drawPins(ctx, w)
-      // Barras, afinidades y carteles por delante de la hierba cercana, para que se lean siempre.
-      if (near && exp.hasEvent && exp.event.kind === 'encounter') {
-        this.drawFootBars(ctx, w)
-        this.drawCombatHud(ctx, w)
-      }
-      ctx.translate(off, 0)
-      const lead = w.cast.of(w.formation()[0] ?? 'tracker')
-      const leadX = Math.round(lead.x) - off
-      if (!focus) this.night.drawFront(ctx, exp.biome, phase, w.time, width, leadX, Math.round(LAMP_Y + lead.z + lampDrop(lead.move)), lead.face, !lead.aboard)
-      if (this.sonar > 0) this.drawSonar(ctx, leadX + 26 * lead.face, GROUND_Y - 70)
     } else if (s.parkView === 'safari') {
       this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart, this.sanct)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
@@ -413,7 +383,7 @@ export class Renderer {
     // Bajo el agua de la laguna del Safari no vuelan mariposas ni caen hojas.
     const sunk = w.mode === 'park' && s.parkView === 'safari' && w.safari.env === 'aquatic' && w.safari.phase !== 'drive'
     if (w.mode === 'park' && s.seasonalPark && !focus && !sunk) drawSeason(ctx, w, width)
-    if (!focus && !w.lowPower && !sunk) this.drawAmbient(ctx, w)
+    if (!focus && !w.lowPower && !sunk && !(w.mode === 'expedition' && w.mineVisit.below)) this.drawAmbient(ctx, w)
     this.drawParticles(ctx, w)
     if (!this.clean) this.drawFloats(ctx, w)
     ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -439,6 +409,70 @@ export class Renderer {
     }
     if (this.notices) this.drawToasts(ctx, w, width)
     if (w.eyeBreak.active) this.drawEyeBreak(ctx, w, width)
+  }
+
+  /**
+   * La isla y lo que pasa en ella. Lo que se mira puede estar apartado del equipo: `off` px; todo lo del suelo se dibuja
+   * en las coordenadas del equipo.
+   */
+  private drawSurface(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, off: number, dt: number): void {
+    const s = w.settings
+    const focus = s.viewMode === 'focus'
+    const scenery0 = focus ? 'ground' : s.sceneryMode
+    const scenery = s.sceneryOpacity
+    const weatherOn = s.weatherEnabled && !focus
+    const air = weatherOn && !w.lowPower
+    const phase = w.dayNight.phase
+    const under = w.mineVisit.below
+    const exp = w.expedition
+    const right = width + off
+    const at = exp.distance + off
+    this.bg.draw(ctx, exp.biome, phase, at, width, scenery0, scenery, 1, w.time, w.lowPower)
+    if (!focus) this.night.drawBack(ctx, exp.biome, phase, w.time, at, width)
+    if (!focus && scenery0 === 'full') this.life.drawBack(ctx, exp.biome, phase, w.time, at, width)
+    if (w.abyss) drawAbyss(ctx, w.time, width)
+    ctx.translate(-off, 0)
+    if (!focus && scenery0 === 'full') this.island.drawScenery(ctx, w, off, right, scenery)
+    this.terrain.draw(ctx, w.terrain.spots, exp.biome, w.time, phase, off, right)
+    this.drawTraces(ctx, w, off, right)
+    this.stations.step(exp, dt)
+    this.island.drawPlaces(ctx, w, off, right)
+    ctx.translate(off, 0)
+    if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery, phase)
+    // El equipo solo se dibuja si puede asomar algo suyo.
+    const near = Math.abs(off) < width + TEAM_REACH
+    // El polvo, las esporas o la corriente de la estación son de donde trabajan: se disipan al apartar la vista.
+    const here = Math.max(0, 1 - Math.abs(off) / (width * 0.7))
+    if (here > 0) this.stations.drawHazardBack(ctx, exp, w.time, width, here)
+    ctx.translate(-off, 0)
+    this.island.drawGone(ctx, w)
+    const pit = !focus && scenery0 === 'full' && exp.islandA > 0 ? this.island.pit(off, right) : null
+    if (pit !== null || w.mineVisit.on) this.mine.drawMouth(ctx, w, w.mineVisit.on ? Math.round(w.mineMouth) : (pit ?? 0), exp.islandA)
+    if (near) this.drawExpedition(ctx, w, right)
+    ctx.translate(off, 0)
+    if (this.domeFlash > 0) {
+      ctx.globalAlpha = (this.domeFlash / DOME_FLASH) * 0.32
+      fill(ctx, 0, 0, width, GAME_HEIGHT, '#38bdf8')
+      ctx.globalAlpha = 1
+    }
+    if (here > 0) this.stations.drawHazardFront(ctx, exp, w.time, width, here)
+    this.field.drawRadar(ctx, exp.state, w.time, width)
+    if (air) this.weather.ambience(ctx, exp.biome, w.weather.kind, phase, w.time, width, scenery)
+    if (exp.biome === 'mirror_salt' && !focus && !w.lowPower && !under) this.life.drawMirror(ctx, width, scenery)
+    this.bg.drawNear(ctx, exp.biome, phase, at, width, scenery0, scenery, w.time, w.lowPower)
+    ctx.translate(-off, 0)
+    this.island.drawLabels(ctx, w, off, right)
+    if (!this.clean && !w.mineVisit.on) this.island.drawPins(ctx, w)
+    // Barras, afinidades y carteles por delante de la hierba cercana, para que se lean siempre.
+    if (near && exp.hasEvent && exp.event.kind === 'encounter') {
+      this.drawFootBars(ctx, w)
+      this.drawCombatHud(ctx, w)
+    }
+    ctx.translate(off, 0)
+    const lead = w.cast.of(w.formation()[0] ?? 'tracker')
+    const leadX = Math.round(lead.x) - off
+    if (!focus) this.night.drawFront(ctx, exp.biome, phase, w.time, width, leadX, Math.round(LAMP_Y + lead.z + lampDrop(lead.move)), lead.face, !lead.aboard)
+    if (this.sonar > 0) this.drawSonar(ctx, leadX + 26 * lead.face, GROUND_Y - 70)
   }
 
   /** Nadie usa la computadora: el equipo descansa en el campamento y la historia espera. */
@@ -735,6 +769,8 @@ export class Renderer {
   private drawRiders(ctx: CanvasRenderingContext2D, w: GameWorld, x: number, jolt: number, west: boolean): void {
     const kit = kitOf(w.expedition.biome)
     const cast = w.cast.members
+    // En la mina han subido a la jaula: el vehículo espera vacío.
+    if (w.mineVisit.on) return
     let n = 0
     for (const m of cast) if (m.aboard && n < RIDERS.length) n++
     if (n === 0) return

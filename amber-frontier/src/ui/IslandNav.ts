@@ -6,9 +6,7 @@ import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
 import { ISLE_ICON, ISLE_MAP_H, ISLE_MAP_W, paintIslandMap } from '../render/IslandMap'
 import { button, el, setText } from './dom'
-
-/** Una pulsación más larga que esto (ms) mueve la vista mientras se mantiene. */
-const HOLD_MS = 220
+import { holdArrow } from './holdArrow'
 
 /**
  * Barra de la isla: enseña la isla entera de punta a punta (las seis guaridas, el embarcadero y los parajes), por dónde
@@ -34,15 +32,16 @@ export class IslandNav {
   private lastMap = ''
   private lastGoal = ''
   private lastWidth = 0
-  private holdTimer = 0
   private dragging = false
   private moved = false
 
   constructor(parent: HTMLElement, private readonly world: GameWorld) {
     this.root = el('div', 'park-nav isle-nav hidden')
     this.root.setAttribute('data-interactive', '')
-    this.prev = this.arrow(-1, 'nav_prev')
-    this.next = this.arrow(1, 'nav_next')
+    const step = (dir: 1 | -1): void => world.view.step(dir, world.expedition.distance, world.width)
+    const push = (dir: 1 | -1 | 0): void => world.view.push(dir, world.expedition.distance)
+    this.prev = holdArrow(-1, 'nav_prev', step, push)
+    this.next = holdArrow(1, 'nav_next', step, push)
     this.track = el('div', 'park-track isle-track')
     this.track.setAttribute('data-interactive', '')
     this.map = el('canvas')
@@ -62,7 +61,7 @@ export class IslandNav {
     this.root.append(this.goal, this.cancel, this.send, this.home, this.prev, this.track, this.next)
     this.root.addEventListener('wheel', (e) => {
       e.preventDefault()
-      world.view.step(e.deltaY + e.deltaX > 0 ? 1 : -1, world.expedition.distance, world.width)
+      step(e.deltaY + e.deltaX > 0 ? 1 : -1)
     }, { passive: false })
     parent.append(this.root)
     this.relabel()
@@ -97,7 +96,7 @@ export class IslandNav {
   update(hudRight: number): void {
     const w = this.world
     const ex = w.expedition
-    const show = w.mode === 'expedition' && !w.settings.meeting && !w.resting && ex.raid === null
+    const show = w.mode === 'expedition' && !w.settings.meeting && !w.resting && ex.raid === null && !w.mineShown
     this.root.classList.toggle('hidden', !show)
     if (!show) return
     const away = w.view.away
@@ -135,7 +134,7 @@ export class IslandNav {
       const h = this.hovered
       h.kind = trip.kind
       h.ref = trip.ref
-      icon = trip.kind === 'harbor' ? 'harbor' : trip.kind === 'mark' ? 'eye' : 'goal'
+      icon = trip.kind === 'harbor' ? 'harbor' : trip.kind === 'mine' ? 'mine' : trip.kind === 'mark' ? 'eye' : 'goal'
       name = this.world.placeName(h) || t('ui.isle.ground')
       left = Math.abs(trip.x - ex.pos)
     } else {
@@ -145,12 +144,14 @@ export class IslandNav {
       left = ex.exploring ? 0 : ex.toLair
     }
     const n = Math.round(left / PX_PER_METRE)
-    const key = `${icon}|${name}|${n}`
+    // Ya han llegado: en vez de «0 m», dónde están.
+    const there = trip.on && trip.there
+    const key = `${icon}|${name}|${there ? '' : n}`
     if (key === this.lastGoal) return
     if (this.lastGoal.split('|')[0] !== icon) this.goalIcon.replaceChildren(iconImg(icon))
     this.lastGoal = key
-    setText(this.goalText, `${n} m`)
-    this.goal.title = ex.exploring && !trip.on ? t('ui.isle.exploring', { name }) : t('ui.isle.goal', { name, n })
+    setText(this.goalText, there ? t('float.mineMark') : `${n} m`)
+    this.goal.title = there || (ex.exploring && !trip.on) ? t('ui.isle.exploring', { name }) : t('ui.isle.goal', { name, n })
   }
 
   /** La vista va a donde se dirige el equipo. */
@@ -159,30 +160,6 @@ export class IslandNav {
     const ex = w.expedition
     const at = ex.trip.on ? ex.trip.x : ex.island.lairAt(ex.exploring ? ex.explored : ex.lair) + 200
     w.view.look(at, ex.distance, w.width)
-  }
-
-  /** Flecha: un toque avanza una zancada; mantenerla pulsada corre hasta soltarla. */
-  private arrow(dir: 1 | -1, icon: IconId): HTMLButtonElement {
-    const w = this.world
-    let held = false
-    const b = button('', () => {
-      if (!held) w.view.step(dir, w.expedition.distance, w.width)
-      held = false
-    }, icon, 'hud-btn')
-    const stop = (): void => {
-      window.clearTimeout(this.holdTimer)
-      if (w.view.drive !== 0) w.view.push(0, w.expedition.distance)
-    }
-    b.addEventListener('pointerdown', () => {
-      held = false
-      window.clearTimeout(this.holdTimer)
-      this.holdTimer = window.setTimeout(() => {
-        held = true
-        w.view.push(dir, w.expedition.distance)
-      }, HOLD_MS)
-    })
-    for (const ev of ['pointerup', 'pointerleave', 'pointercancel'] as const) b.addEventListener(ev, stop)
-    return b
   }
 
   /** Sitio de la isla que hay bajo el ratón, contado cerca del equipo. */
@@ -225,6 +202,7 @@ export class IslandNav {
     if (Math.abs(around(x, ex.pos)) < half / 3) return t('ui.isle.team')
     let name = ''
     for (let k = 0; k < ISLAND.regions; k++) if (Math.abs(around(x, ex.island.lairAt(k) + 160)) < half) name = t(DEST_NAME[ex.island.lairKind(k)])
+    if (!name && Math.abs(around(x, ex.island.mineX)) < half / 2) name = w.placeName(w.spotAt(ex.island.mineX, this.hovered))
     if (!name && Math.abs(around(x, ex.island.harborX + ISLAND.harbor.w / 2)) < half / 2) name = w.placeName(w.spotAt(ex.island.harborX + 10, this.hovered))
     return t('ui.isle.goal', { name: name || t('ui.isle.ground'), n })
   }

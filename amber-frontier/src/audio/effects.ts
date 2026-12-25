@@ -13,10 +13,12 @@ export type SoundName =
   | 'click' | 'pickup' | 'coin' | 'notify' | 'shutter' | 'sonar' | 'flow' | 'rescue' | 'hatch' | 'levelUp' | 'flare'
   | 'calm' | 'darts' | 'scan' | 'warn' | 'dome' | 'resolved' | 'chest' | 'pomodoro'
   | 'pick' | 'stabilize' | 'alarm' | 'dart' | 'shock'
+  | 'dig' | 'crumble' | 'gem' | 'torch' | 'timber' | 'cart' | 'lift' | 'clank' | 'discovery'
 export const SOUND_NAMES: readonly SoundName[] = [
   'click', 'pickup', 'coin', 'notify', 'shutter', 'sonar', 'flow', 'rescue', 'hatch', 'levelUp', 'flare',
   'calm', 'darts', 'scan', 'warn', 'dome', 'resolved', 'chest', 'pomodoro',
   'pick', 'stabilize', 'alarm', 'dart', 'shock',
+  'dig', 'crumble', 'gem', 'torch', 'timber', 'cart', 'lift', 'clank', 'discovery',
 ]
 
 export const FX_RATE = NATURE_RATE
@@ -247,6 +249,90 @@ export function bakeEffect(name: SoundName): Float32Array {
       whistle(x, 0.05, 0.8, 392, 262, 0.18, 0.004)
       strike(x, 'vibes', 69, 0.12, 0.4)
       return normalise(fade(x, 0.5), 0.055)
+    }
+    // ---- la mina: todo suena dentro de una galería, con su eco
+    case 'dig': {
+      // El pico en la roca: el filo, el golpe en el suelo y unas chinas.
+      const x = buffer(0.9)
+      grain(x, 40, 980, 0.012, 0.5)
+      grain(x, 40, 1630, 0.006, 0.2)
+      grain(x, 60, 138, 0.045, 0.8, -0.25)
+      for (let i = 0; i < 5; i++) grain(x, Math.floor((0.08 + rng() * 0.2) * FX_RATE), 520 + rng() * 700, 0.004 + rng() * 0.004, 0.14 * (1 - i / 7))
+      return normalise(fade(outdoors(x, 1.1), 0.35), 0.024)
+    }
+    case 'crumble': {
+      // La casilla cede: un crujido hondo y piedras que ruedan hasta pararse.
+      const x = buffer(1.3)
+      grain(x, 40, 96, 0.08, 0.9, -0.35)
+      grain(x, 60, 164, 0.05, 0.6, -0.3)
+      for (let i = 0; i < 26; i++) {
+        const u = rng() ** 1.6
+        grain(x, Math.floor((0.02 + u * 0.75) * FX_RATE), 240 + rng() * 620, 0.006 + rng() * 0.012, 0.3 * (1 - u) + 0.04, -0.2)
+      }
+      return normalise(fade(outdoors(x, 0.9), 0.4), 0.034)
+    }
+    case 'gem': {
+      // Un cristal que se suelta: dos láminas muy limpias.
+      const x = buffer(1.9)
+      run(x, 'celesta', [85, 90], 0.07, 0.7)
+      strike(x, 'kalimba', 78, 0, 0.6)
+      return normalise(fade(outdoors(x, 0.7), 0.8), 0.034)
+    }
+    case 'torch': {
+      // Se prende: una bocanada que sube y chisporrotea.
+      const x = buffer(1.4)
+      whistle(x, 0.01, 0.36, 130, 250, 0.7, 0.01)
+      for (let i = 0; i < 34; i++) grain(x, Math.floor((0.06 + rng() ** 1.4 * 1.05) * FX_RATE), 420 + rng() * 900, 0.003 + rng() * 0.004, 0.24 * rng() + 0.05)
+      return normalise(fade(x, 0.5), 0.03)
+    }
+    case 'timber': {
+      // Tres mazazos en madera hueca.
+      const x = buffer(1.3)
+      for (const [at, k] of [[0.01, 0.8], [0.3, 0.9], [0.58, 1]] as const) {
+        grain(x, Math.floor(at * FX_RATE), 310, 0.03, 0.7 * k, -0.1)
+        grain(x, Math.floor(at * FX_RATE), 640, 0.014, 0.3 * k)
+        grain(x, Math.floor(at * FX_RATE), 128, 0.05, 0.4 * k, -0.2)
+      }
+      return normalise(fade(outdoors(x, 0.9), 0.35), 0.034)
+    }
+    case 'cart': {
+      // La vagoneta se vacía: chapa grave y una tolva de piedras.
+      const x = buffer(1.7)
+      for (const [f, a, t] of [[212, 0.5, 0.16], [357, 0.28, 0.11], [538, 0.14, 0.07]] as const) grain(x, 40, f, t, a)
+      for (let i = 0; i < 44; i++) {
+        const u = rng() ** 1.3
+        grain(x, Math.floor((0.05 + u * 1.05) * FX_RATE), 210 + rng() * 520, 0.008 + rng() * 0.012, 0.26 * (1 - u) + 0.03, -0.2)
+      }
+      return normalise(fade(outdoors(x, 0.8), 0.4), 0.032)
+    }
+    case 'lift': {
+      // La polea arranca: un gemido de cable y los empalmes de las guías, cada vez más seguidos.
+      const x = buffer(3)
+      whistle(x, 0.02, 2.8, 82, 124, 0.6, 0.004)
+      whistle(x, 0.1, 2.6, 246, 372, 0.12, 0.006)
+      let t = 0.05
+      for (let gap = 0.5; t < 2.5; gap = Math.max(0.2, gap * 0.86)) {
+        grain(x, Math.floor(t * FX_RATE), 184, 0.03, 0.4, -0.15)
+        grain(x, Math.floor((t + 0.045) * FX_RATE), 236, 0.02, 0.24, -0.1)
+        t += gap
+      }
+      return normalise(fade(x, 1), 0.034)
+    }
+    case 'clank': {
+      // La jaula se asienta: tope de hierro y cadena que se destensa.
+      const x = buffer(1.6)
+      for (const [f, a, t] of [[148, 0.8, 0.12], [331, 0.4, 0.2], [604, 0.18, 0.13], [917, 0.08, 0.09]] as const) grain(x, 40, f, t, a)
+      for (let i = 0; i < 7; i++) grain(x, Math.floor((0.16 + i * 0.055 + rng() * 0.02) * FX_RATE), 700 + rng() * 420, 0.009, 0.14 * (1 - i / 9))
+      return normalise(fade(outdoors(x, 1), 0.5), 0.036)
+    }
+    case 'discovery': {
+      // Algo enorme en la oscuridad: cuerdas que se abren y campanas que suben.
+      const x = buffer(4)
+      pad(x, 'strings', 50, 3.7, 0.4)
+      pad(x, 'strings', 57, 3.7, 0.28)
+      run(x, 'harp', [62, 66, 69, 73, 78], 0.13, 0.6, 0.15)
+      run(x, 'celesta', [81, 85, 90], 0.2, 0.42, 0.85)
+      return normalise(fade(outdoors(x, 0.6), 1.5), 0.055)
     }
   }
 }

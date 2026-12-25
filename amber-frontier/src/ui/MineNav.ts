@@ -1,0 +1,137 @@
+import { MINE, PX_PER_METRE } from '../game/config'
+import { clock } from '../game/endgame/Endgame'
+import type { GameWorld } from '../game/GameWorld'
+import { floorY } from '../game/world/Mine'
+import { t } from '../i18n'
+import { MINE_BAR_H, MINE_BAR_W, paintMineBar } from '../render/mine/MineMap'
+import { button, el, setDisabled, setText } from './dom'
+import { holdArrow } from './holdArrow'
+
+const SPAN = (MINE.half * 2 + 1) * MINE.tile
+const LEFT = -(MINE.half + 0.5) * MINE.tile
+
+/**
+ * Barra de la mina, en el sitio de la de la isla mientras el equipo está bajo tierra: las cinco galerías con lo excavado y
+ * lo que asoma, por dónde va el tajo y qué tramo se mira. Se cambia de galería, se recorre la que se ve y se les manda subir.
+ */
+export class MineNav {
+  readonly root: HTMLDivElement
+  private readonly time: HTMLSpanElement
+  private readonly up: HTMLButtonElement
+  private readonly down: HTMLButtonElement
+  private readonly prev: HTMLButtonElement
+  private readonly next: HTMLButtonElement
+  private readonly home: HTMLButtonElement
+  private readonly exit: HTMLButtonElement
+  private readonly track: HTMLDivElement
+  private readonly map: HTMLCanvasElement
+  private readonly thumb: HTMLDivElement
+  private readonly team: HTMLDivElement
+  private lastMap = ''
+  private dragging = false
+
+  constructor(parent: HTMLElement, private readonly world: GameWorld) {
+    const v = world.mineVisit
+    this.root = el('div', 'park-nav isle-nav mine-nav hidden')
+    this.root.setAttribute('data-interactive', '')
+    this.time = el('span', 'mine-time')
+    this.up = button('', () => v.travel(v.gallery - 1), 'nav_up', 'hud-btn')
+    this.down = button('', () => v.travel(v.gallery + 1), 'nav_down', 'hud-btn')
+    const step = (dir: 1 | -1): void => v.view.step(dir, world.width)
+    const push = (dir: 1 | -1 | 0): void => v.view.push(dir)
+    this.prev = holdArrow(-1, 'nav_prev', step, push)
+    this.next = holdArrow(1, 'nav_next', step, push)
+    this.track = el('div', 'park-track isle-track')
+    this.track.setAttribute('data-interactive', '')
+    this.map = el('canvas')
+    this.map.width = MINE_BAR_W
+    this.map.height = MINE_BAR_H
+    this.thumb = el('div', 'park-thumb')
+    this.team = el('div', 'isle-team')
+    this.track.append(this.map, this.thumb, this.team)
+    this.wireTrack()
+    this.home = button('', () => v.view.home(), 'team', 'hud-btn')
+    // Mandarlos subir; si ya estaban recogiendo, que se queden.
+    this.exit = button('', () => {
+      if (v.leaving) v.travel(v.gallery)
+      else v.leave()
+    }, 'lift_up', 'hud-btn')
+    this.root.append(this.time, this.home, this.up, this.down, this.prev, this.track, this.next, this.exit)
+    this.root.addEventListener('wheel', (e) => {
+      e.preventDefault()
+      step(e.deltaY + e.deltaX > 0 ? 1 : -1)
+    }, { passive: false })
+    parent.append(this.root)
+    this.relabel()
+  }
+
+  get open(): boolean {
+    return !this.root.classList.contains('hidden')
+  }
+
+  relabel(): void {
+    this.up.title = t('ui.mine.up')
+    this.down.title = t('ui.mine.down')
+    this.prev.title = t('ui.isle.prev')
+    this.next.title = t('ui.isle.next')
+    this.track.title = t('ui.mine.track')
+    this.home.title = t('ui.isle.home')
+  }
+
+  /** Cada fotograma: el tramo que se mira y el tajo. */
+  follow(): void {
+    if (!this.open) return
+    const v = this.world.mineVisit
+    this.thumb.style.left = `${(((v.view.x - LEFT) / SPAN) * 100).toFixed(2)}%`
+    this.team.style.left = `${(((v.faceX - LEFT) / SPAN) * 100).toFixed(2)}%`
+  }
+
+  /** 4 Hz. */
+  update(hudRight: number): void {
+    const w = this.world
+    const v = w.mineVisit
+    const f = v.field
+    const show = w.mineShown && !w.settings.meeting && f !== null
+    this.root.classList.toggle('hidden', !show)
+    if (!show) return
+    const busy = v.phase !== 'work' && v.phase !== 'gather'
+    setDisabled(this.up, busy || v.gallery <= 0)
+    setDisabled(this.down, busy || v.gallery + 1 >= f.isle.deep)
+    setDisabled(this.exit, busy)
+    this.exit.classList.toggle('active', v.leaving)
+    const leave = t(v.leaving ? 'ui.mine.stay' : 'ui.mine.leave')
+    if (this.exit.title !== leave) this.exit.title = leave
+    this.home.classList.toggle('hidden', !v.view.away)
+    setText(this.time, v.phase === 'work' ? clock(Math.max(0, Math.round(v.left))) : `${Math.round(floorY(v.gallery) / PX_PER_METRE)} m`)
+    this.time.title = t('ui.mine.left')
+    const key = `${f.biome}|${f.isle.seed}|${f.isle.cycle}|${f.version}|${v.gallery}`
+    if (key !== this.lastMap) {
+      this.lastMap = key
+      paintMineBar(this.map, f, v.gallery)
+    }
+    this.thumb.style.width = `${Math.min(100, (w.width / SPAN) * 100).toFixed(2)}%`
+    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.offsetWidth - 14)
+    this.follow()
+  }
+
+  private wireTrack(): void {
+    const v = this.world.mineVisit
+    const at = (e: PointerEvent): number => {
+      const r = this.track.getBoundingClientRect()
+      return LEFT + (r.width > 0 ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0.5) * SPAN
+    }
+    this.track.addEventListener('pointerdown', (e) => {
+      this.dragging = true
+      this.track.setPointerCapture(e.pointerId)
+      v.view.look(at(e), this.world.width)
+    })
+    this.track.addEventListener('pointermove', (e) => {
+      if (!this.dragging || Math.abs(e.movementX) < 1) return
+      v.view.set(at(e), this.world.width)
+      this.follow()
+    })
+    const drop = (): void => { this.dragging = false }
+    this.track.addEventListener('pointerup', drop)
+    this.track.addEventListener('pointercancel', drop)
+  }
+}

@@ -80,7 +80,7 @@ function lookOf(id: SpecialistId, t: GearTiers): Look {
 /** ¿La prenda del bioma tapa la ropa propia del torso y los brazos? */
 const sealed = (kit: Kit | null): boolean => kit === 'frost_plateau' || kit === 'dive'
 /** ¿Lleva puesto algo que no deja sitio al sombrero propio? */
-const noHat = (kit: Kit | null): boolean => kit === 'frost_plateau' || kit === 'dive' || kit === 'magnolia_vale'
+const noHat = (kit: Kit | null): boolean => kit === 'frost_plateau' || kit === 'dive' || kit === 'magnolia_vale' || kit === 'mine'
 
 // ---------------------------------------------------------------- torso
 
@@ -176,7 +176,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   const dive = kit === 'dive'
   const frost = kit === 'frost_plateau'
   const m = tierRamp(t.outfit)
-  const sway = move === 'walk' || move === 'hike' || move === 'carry' || move === 'detect' || move === 'sneak' ? 1.6 + Math.sin(pose.beat * 1.05) * 1.2 : move === 'run' ? 4 + Math.sin(pose.beat * 1.26) * 1.4 : move === 'dig' ? 1 + Math.sin(pose.beat * 0.9) * 1.6 : move === 'cheer' ? [0, 1, -1.5, -1, 0.6, 2, 2.4, 1][pose.beat] ?? 0 : Math.sin((pose.beat / 8) * Math.PI * 2) * 0.9
+  const sway = move === 'walk' || move === 'hike' || move === 'carry' || move === 'push' || move === 'detect' || move === 'sneak' ? 1.6 + Math.sin(pose.beat * 1.05) * 1.2 : move === 'run' ? 4 + Math.sin(pose.beat * 1.26) * 1.4 : move === 'dig' ? 1 + Math.sin(pose.beat * 0.9) * 1.6 : move === 'cheer' ? [0, 1, -1.5, -1, 0.6, 2, 2.4, 1][pose.beat] ?? 0 : Math.sin((pose.beat / 8) * Math.PI * 2) * 0.9
   const busy = move === 'work' || move === 'aim'
   const tool = !prop && usesTool(move)
   const lab = id === 'vet' && !suit
@@ -200,7 +200,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
     if (id === 'tracker' && move !== 'aim' && !seated) slungRifle(q, b, t.gear, dive)
     if (!dive && !seated) back(q, id, t, b, l, frost ? coat : l.vest, pose.beat)
     if (kit) kitBack(q, kit, b, sway, !seated && (t.outfit >= 2 || id === 'engineer') ? 11 : 2)
-    if (!noHat(kit) || dive) hairBack(q, id, b, l.hair, dive ? 0 : sway)
+    if (!noHat(kit) || dive || kit === 'mine') hairBack(q, id, b, l.hair, dive ? 0 : sway)
   }, (q) => slide(p, q, Math.round(k * 8 + away * 6)))
 
   if (tool) toolBehind(p, b, move, pose, t.gear)
@@ -217,7 +217,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
     len: suit || lab || kit === 'ash_peaks' || kit === 'permian_basin' || kit === 'mirror_salt' || kit === 'ochre_dunes' ? 18 : id === 'engineer' ? 9 : 12.6,
     skin: l.skin,
     cuff: dive ? coat : frost ? FUR : lab ? WHITE : tone2(l.shirt),
-    glove: dive ? BLACK : frost ? BLACK : kit === 'ash_peaks' || kit === 'permian_basin' || kit === 'tar_marsh' ? BLACK : id === 'engineer' ? LEATHER : null,
+    glove: dive ? BLACK : frost ? BLACK : kit === 'ash_peaks' || kit === 'permian_basin' || kit === 'tar_marsh' ? BLACK : id === 'engineer' || kit === 'mine' ? LEATHER : null,
     wide: frost ? 1 : lab ? 0.4 : 0,
     patch: id === 'ranger' && !suit ? AMBER : null,
   }
@@ -239,7 +239,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   }, (q) => (away > 0 ? slide(p, q, 0) : revolve(p, q, b.chest[0], b.chest[0], k * 2.2, false)))
 
   // --- cabeza
-  const covered = !t.hideHat && !noHat(kit) && (id === 'tracker' || id === 'photographer' || id === 'paleontologist' || id === 'ranger')
+  const covered = kit === 'mine' || (!t.hideHat && !noHat(kit) && (id === 'tracker' || id === 'photographer' || id === 'paleontologist' || id === 'ranger'))
   const hat = !t.hideHat && !noHat(kit)
   layer((q) => {
     head(q, b, { skin: l.skin, hair: l.hair, iris: l.iris, face: pose.face, ...(covered ? { brim: -3 } : {}), beard: id === 'paleontologist' ? l.hair : null })
@@ -301,7 +301,7 @@ function backView(p: Painter, id: SpecialistId, t: GearTiers, kit: Kit | null, b
     slide(p, q, 9)
   }
   const hat = !t.hideHat && !noHat(kit)
-  const covered = hat && (id === 'tracker' || id === 'photographer' || id === 'paleontologist' || id === 'ranger')
+  const covered = kit === 'mine' || hat && (id === 'tracker' || id === 'photographer' || id === 'paleontologist' || id === 'ranger')
   nape(p, b, l.skin)
   if (kit !== 'frost_plateau') hairAway(p, id, b, l.hair, covered || dive, dive ? 0 : sway)
   if (hat) headwearAway(p, id, b, t.outfit, sway)

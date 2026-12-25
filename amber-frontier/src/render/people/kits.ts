@@ -10,9 +10,9 @@ import { isOuterBiome, type BiomeId, type OuterBiomeId } from '../../game/world/
  * Ropa y protección de cada bioma: el equipo se la pone solo al llegar. Botas de pescador y mascarilla en el manglar,
  * parka con capucha en el bosque boreal, chaqueta ignífuga y visor en la caldera, turbante y gafas en las dunas,
  * capa y arnés en el dosel, sombrero de paja con velo en las magnolias, respirador en el Pérmico, gafas de espejo en
- * el salar y traje de buceo completo bajo el agua.
+ * el salar y traje de buceo completo bajo el agua. En la mina, casco con lámpara y arnés reflectante.
  */
-export type Kit = 'tar_marsh' | 'frost_plateau' | 'ash_peaks' | 'dive' | OuterBiomeId
+export type Kit = 'tar_marsh' | 'frost_plateau' | 'ash_peaks' | 'dive' | 'mine' | OuterBiomeId
 
 export function kitOf(biome: BiomeId): Kit | null {
   if (biome === 'coral_lagoon') return 'dive'
@@ -47,6 +47,42 @@ const SKYBAND = ramp('#2f9fe0')
 const FIRE_LENS = ramp('#f2702a', 1, '#8a1420', '#fff0a0')
 const MIRROR = ramp('#6cc4f4', 1, '#8a78d0', '#ffffff')
 const LEAF = ramp('#7dbb48', 1, '#1f4a3a', '#f4ffb8')
+const HIVIS = ramp('#ff9a2e', 1, '#8a2a1c', '#fff2b4')
+const REFLEX = ramp('#e8f0f4', 0.9, '#6a78a0', '#ffffff')
+
+/** Casco de minero en el color de cada cual: nervio central, ala corta y banda reflectante. `turned`: de espaldas. */
+function hardHat(p: Painter, b: Bones, id: SpecialistId, k: number, turned: boolean): void {
+  const [x, y] = at(b)
+  const r = COAT[id]
+  p.begin()
+  for (let dy = -13; dy <= -3; dy++) for (let dx = -10; dx <= 10; dx++) {
+    const u = (dx - 0.4) / 9.6
+    const v = (dy + 3) / 10
+    if (u * u + v * v > 1) continue
+    const rib = Math.abs(dx - (turned ? 0 : 1 - k)) < 1 && dy < -5
+    p.put(x + dx, y + dy, dy >= -5 && dy < -3 ? tone(REFLEX, 0.35 - u * 0.4) : tone(r, shine(u, (dy + 8) / 9) + 0.1 + (rib ? 0.5 : 0)))
+  }
+  p.end({ ink: 0.62, shadow: 0.28 })
+  // Ala: por delante sobresale como una visera.
+  p.begin()
+  const front = turned ? 10 : 12 - k * 2
+  for (let dx = -10; dx <= front; dx++) for (let j = 0; j < 2; j++) p.put(x + dx, y - 3 + j + (dx > 8 ? 1 : 0), tone(r, j === 0 ? 0.55 - dx * 0.03 : -0.45))
+  p.end({ ink: 0.6, shadow: 0.42 })
+}
+
+/** Arnés reflectante: dos tirantes y una banda en la cintura. `far` = separación de los tirantes. */
+function harness(p: Painter, b: Bones, turned: boolean): void {
+  const x = Math.round(b.chest[0])
+  const y = Math.round(b.chest[1])
+  for (const s of turned ? [-1, 1] : [-1, 0.72]) for (let j = 0; j < 13; j++) {
+    const k = turned ? 4.4 - j * 0.62 : 4.6 - Math.abs(j - 7) * 0.1
+    const px = Math.round(x + s * k)
+    p.rect(px, y + 1 + j, 2, 1, tone(HIVIS, 0.4 - s * 0.2))
+    p.rect(px + (s < 0 ? 1 : 0), y + 1 + j, 1, 1, tone(REFLEX, 0.6 - s * 0.2))
+  }
+  p.rect(x - 7, y + 12, 14, 3, tone(HIVIS, 0.3))
+  p.rect(x - 7, y + 13, 14, 1, tone(REFLEX, 0.7))
+}
 
 const at = (b: Bones): readonly [number, number] => [Math.round(b.head[0]), Math.round(b.head[1])]
 
@@ -99,6 +135,8 @@ export function kitAway(p: Painter, kit: Kit, b: Bones, sway: number): void {
     case 'permian_basin':
       tube(p, [[x - 5.4, y, 2.2], [x + 5.4, y, 2.2]], FILTER, { l: 0.05 })
       return
+    case 'mine':
+      return harness(p, b, true)
     default:
       return
   }
@@ -156,6 +194,9 @@ export function kitHeadAway(p: Painter, kit: Kit, id: SpecialistId, b: Bones, ti
     case 'dive':
       divingDome(p, b, COAT[id])
       return
+    case 'mine':
+      hardHat(p, b, id, 0, true)
+      return
     default:
       return
   }
@@ -205,6 +246,8 @@ export function kitChest(p: Painter, kit: Kit, b: Bones, tier: number): void {
     case 'ochre_dunes':
       tube(p, [[x - 7, y + 1.4, 2.4], [x - 1, y + 0.6, 2.6], [x + 6, y + 1.6, 2]], SAND_CAPE, { fold: 0.8 })
       return
+    case 'mine':
+      return harness(p, b, false)
     case 'dive': {
       // Chaleco de flotabilidad: franjas, manómetro y tubo del regulador.
       const m = tierRamp(tier)
@@ -316,6 +359,10 @@ export function kitHead(p: Painter, kit: Kit, id: SpecialistId, b: Bones, tier: 
       for (let dy = 3; dy <= 10; dy++) for (let dx = -7; dx <= 8; dx++) if (inSkull(dx * 0.92, Math.min(6.6, dy * 0.75), 0.4) && dy >= 4 - dx * 0.12) p.put(x + dx, y + dy, tone(dy === 6 ? SKYBAND : GAITER, shine(dx / 9, (dy - 5) / 9) + 0.1))
       p.end({ ink: 0.55, shadow: 0.2 })
       goggles(p, b, 0, WHITE, MIRROR, SKYBAND, true)
+      return
+    case 'mine':
+      hardHat(p, b, id, k, false)
+      headlamp(p, b, -7, tier, 6 - k * 5)
       return
     default:
       return

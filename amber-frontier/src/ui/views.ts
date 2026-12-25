@@ -3,7 +3,7 @@ import type { TabContext, TabRender } from './types'
 
 /** Subvistas de las pestañas con más contenido: en pantalla solo hay una, y se recuerda mientras la app está abierta. */
 export const VIEWS = {
-  map: ['expedition', 'atlas', 'challenges', 'chronicle'],
+  map: ['expedition', 'mine', 'atlas', 'challenges', 'chronicle'],
   lab: ['lab', 'rd'],
   desk: ['today', 'trade', 'science', 'reserve'],
 } as const
@@ -15,6 +15,7 @@ const current = new Map<ViewGroup, AnyView>()
 
 /** Sección (`data-anchor`) → subvista donde está, para los saltos desde otra pestaña. */
 const ANCHORS: Readonly<Record<string, readonly [ViewGroup, AnyView]>> = {
+  mine: ['map', 'mine'],
   daily: ['desk', 'today'],
   contracts: ['desk', 'today'],
   barter: ['desk', 'trade'],

@@ -35,7 +35,7 @@ interface Baked {
 export function* landmarkSteps(kind: ScenicKind, biome: PlayableBiomeId, phase: DayPhase): Generator<void, LiveDestination> {
   const m = MATS[biome]
   const wet = biome === 'coral_lagoon'
-  const site = kind === 'harbor' ? SITES[kind] : null
+  const site = kind === 'harbor' || kind === 'mine' ? SITES[kind] : null
   const p = new Stage(site ? site.span : LANDMARK.span[kind as LandmarkKind], wet)
   const parts = site ? site.parts(m, biome) : (LAND[kind as LandmarkKind] ?? SEA[kind as LandmarkKind] ?? (() => []))(m)
   for (const part of parts) {

@@ -53,6 +53,10 @@ export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   pour: { n: 10, secs: 4.6, w: [1.4, 0.8, 0.7, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.4] },
   wave: { n: 8, secs: 2.4, w: [1, 0.9, 0.8, 0.8, 0.8, 0.8, 0.9, 1.4] },
   thumbs: { n: 6, secs: 2.4, w: [0.5, 0.5, 1.8, 1.2, 1.6, 0.8] },
+  // En la mina: picar por encima de la cabeza, empujar la vagoneta y colgar una antorcha en la pared.
+  hew: { n: 14, secs: 3, w: [1.5, 1.2, 1.1, 1.1, 1.1, 1.3, 1.9, 0.4, 0.5, 1.3, 1.5, 1.2, 1.1, 1.4] },
+  push: { n: 12, secs: 1, stride: 32 },
+  light: { n: 10, secs: 1, once: true },
   // Media vuelta (con una caja en brazos, `haul`): se abre, de cara y se cierra hacia el otro lado.
   turn: { n: 3, secs: 1, once: true },
   haul: { n: 3, secs: 1, once: true },
@@ -274,6 +278,46 @@ export const DIG_HIT = 8
 function dig(i: number, n: number): Pose {
   const [hx = 0, hy = 0, lean = 0, x = 9, y = 6, ang = 0] = cycle(DIG, i / n)
   return { ...STAND, ...grip(x, y, ang, 6.5), hip: [hx, hy], lean, footN: [-8.4, 0, i >= 7 && i <= 11 ? 0.3 : 0], footF: [6.4, 0, 0], head: [i >= 8 && i <= 10 ? 0.6 : 0, 0], face: i === DIG_HIT ? 'blink' : 'focus', beat: i }
+}
+
+/** Picar en alto: carga abajo, sube el pico de un tirón contra la bóveda, lo desclava y lo baja. */
+const HEW: readonly (readonly number[])[] = [
+  // momento, cadera x, y, hombros, x e y de la mano, ángulo del mango
+  [0, -0.8, 2.2, 0.6, 7.4, 5, -0.5],
+  [0.18, -2, 3.4, -0.6, 4.6, 7.6, -0.72],
+  [0.38, -2.6, 4, -1.6, 2.6, 6.4, -1.0],
+  [0.5, -2.4, 3.4, -1.4, 3, 4.6, -1.08],
+  [0.57, 1, -0.6, 1.6, 9.4, -7.6, -0.96],
+  [0.7, 1, -0.5, 1.6, 9.2, -7.2, -0.94],
+  [0.84, 0, 1, 1, 8.6, -1, -0.7],
+]
+function hew(i: number, n: number): Pose {
+  const [hx = 0, hy = 0, lean = 0, x = 7, y = 4, ang = -0.6] = cycle(HEW, i / n)
+  return { ...STAND, ...grip(x, y, ang, 6.5), hip: [hx, hy], lean, footN: [-7.4, 0, i >= 8 && i <= 11 ? 0.5 : 0], footF: [6, 0, 0], head: [-0.4, i >= 7 && i <= 11 ? -1 : -0.4], face: i === DIG_HIT ? 'blink' : 'focus', beat: i }
+}
+
+/** Empujar la vagoneta: brazos rectos contra la barra, el cuerpo volcado y pasos cortos con toda la planta. */
+function push(i: number, n: number): Pose {
+  const f = i / n
+  const bob = Math.cos((f - 0.04) * Math.PI * 4)
+  return {
+    ...STAND,
+    hip: [-4.6, 3.4 + bob * 0.7],
+    lean: 9.4 + bob * 0.4,
+    head: [0.4, 0.4 - bob * 0.3],
+    footN: step(f, -7.4, 2.6),
+    footF: step(f + 0.5, -4.6, 2.6),
+    handN: [13.6, 7.4 + bob * 0.3],
+    handF: [12.8, 6.4 + bob * 0.3],
+    face: i === 5 ? 'blink' : 'focus',
+    beat: i,
+  }
+}
+
+/** Cuelga una antorcha: la prende abajo, la sube al soporte y la suelta. */
+function light(i: number): Pose {
+  const u = [0, 0, 0.12, 0.5, 0.9, 1, 1, 0.8, 0.35, 0][i] ?? 0
+  return { ...STAND, hip: [-0.6 + u * 0.8, 1 - u * 1], lean: 1 + u * 1.6, handF: [9 + u * 5.4, 10 - u * 17], handN: [i < 3 ? 9.4 : 4 - u * 3, i < 3 ? 12.4 : 15], footN: [-5, 0, u * 0.2], footF: [5, 0, 0], head: [0.6, 0.6 - u * 1.5], face: i === 9 ? 'happy' : i === 7 ? 'blink' : 'focus', beat: i }
 }
 
 /** Palear: clava, hace palanca, levanta la carga y la lanza a un lado. */
@@ -543,6 +587,9 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
     case 'carry': return carry(i, n)
     case 'work': return work(id, i)
     case 'dig': return dig(i, n)
+    case 'hew': return hew(i, n)
+    case 'push': return push(i, n)
+    case 'light': return light(i)
     case 'shovel': return shovel(i, n)
     case 'brush': return brush(i)
     case 'note': return note(i)

@@ -294,6 +294,10 @@
 .isle-nav > .hud-btn { padding: 0 3px; }
 .isle-nav .isle-track { width: 204px; height: 18px; overflow: hidden; background: var(--hud-bg); }
 .isle-nav .isle-track > canvas { display: block; width: 204px; height: 18px; image-rendering: pixelated; }
+/* La de la mina: el mapa son sus cinco galerías, y delante, el tiempo que les queda abajo. */
+.mine-nav .isle-track { width: 169px; height: 20px; }
+.mine-nav .isle-track > canvas { width: 169px; height: 20px; }
+.mine-time { min-width: 34px; padding: 0 4px; text-align: center; font: 11px var(--font); color: var(--amber); background: var(--hud-bg); border: 1px solid var(--edge); border-radius: 3px; line-height: 18px; }
 .isle-team {
   position: absolute; bottom: 0; width: 0; height: 0; margin-left: -4px; pointer-events: none;
   border: 4px solid transparent; border-bottom: 6px solid #4ade80; border-top: 0;
@@ -408,6 +412,19 @@ html.photo .park-nav { display: none; }
 .tb-tile-img { width: 34px; height: 34px; image-rendering: pixelated; object-fit: contain; }
 .tb-tile-img.unknown { filter: brightness(0) opacity(0.5); }
 .tb-tile > .icon, .tb-tile > img:not(.tb-tile-img) { position: absolute; right: 0; bottom: 0; width: 9px; height: 9px; }
+/* La mina: niveles de cada mejora, precios por categoría y la vitrina de minerales. */
+.mine-pips { display: inline-flex; gap: 2px; }
+.mine-pips > i { width: 7px; height: 5px; background: var(--track); border: 1px solid var(--line); border-radius: 1px; }
+.mine-pips > i.on { background: var(--amber); border-color: var(--amber); }
+.mine-cost[hidden], .mine-tier[hidden] { display: none; }
+.mine-tier { --tier: #cfd8e6; }
+.mine-tier.t1 { --tier: #c084fc; }
+.mine-tier.t2 { --tier: #fbbf24; }
+.mine-cost > .mine-tier::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 3px; background: var(--tier); transform: rotate(45deg) scale(0.9); }
+.mine-shelf > .tb-tile { font: inherit; border-bottom: 2px solid var(--tier); }
+.mine-shelf > .tb-tile.locked { border-bottom-color: var(--line-dim); }
+.mine-count { position: absolute; right: 1px; bottom: 0; padding: 0 2px; font: bold 9px var(--font); color: var(--ink); background: var(--hud-bg); border-radius: 2px; }
+.mine-count:empty { display: none; }
 .tb-paleo-scale { width: 200px; height: 52px; margin-top: 2px; }
 /* (Extra·1) Láminas de la Enciclopedia: a su tamaño, o lo que quepa. */
 .tb-lamina { display: block; max-width: 100%; height: auto; margin: 2px auto; border-radius: 2px; }
