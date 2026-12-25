@@ -1,5 +1,5 @@
 import { Menu, Tray } from 'electron'
-import { WINDOW_ANCHORS, WINDOW_EDGES, type WindowAnchor, type WindowEdge } from '../shared/ipc'
+import { STRIP_HEIGHTS, STRIP_SIZES, WINDOW_ANCHORS, WINDOW_EDGES, type StripSize, type WindowAnchor, type WindowEdge } from '../shared/ipc'
 import { t } from '../src/i18n'
 import { createTrayIcon } from './trayIcon'
 
@@ -19,11 +19,11 @@ export interface TrayActions {
   resetPosition(): void
   isHidden(): boolean
   toggleHidden(): void
-  /** (F6·45/46) Vista Foco, franja compacta, anclaje y ocultar con pantalla completa. */
+  /** (F6·45/46) Vista Foco, tamaño de la franja, anclaje y ocultar con pantalla completa. */
   isFocusView(): boolean
   toggleFocusView(): void
-  isCompact(): boolean
-  toggleCompact(): void
+  strip(): StripSize
+  setStrip(s: StripSize): void
   anchor(): WindowAnchor
   setAnchor(a: WindowAnchor): void
   isAutoHide(): boolean
@@ -63,7 +63,15 @@ export class AppTray {
       { label: a.isHidden() ? t('tray.show') : t('tray.hide'), click: () => a.toggleHidden() },
       { type: 'separator' },
       { label: t('tray.focusView'), type: 'checkbox', checked: a.isFocusView(), click: () => a.toggleFocusView() },
-      { label: t('tray.compact'), type: 'checkbox', checked: a.isCompact(), click: () => a.toggleCompact() },
+      {
+        label: t('tray.strip'),
+        submenu: STRIP_SIZES.map((id) => ({
+          label: `${t(`strip.${id}`)} (${STRIP_HEIGHTS[id]} px)`,
+          type: 'radio' as const,
+          checked: a.strip() === id,
+          click: () => a.setStrip(id),
+        })),
+      },
       { label: t('tray.autoHide'), type: 'checkbox', checked: a.isAutoHide(), click: () => a.toggleAutoHide() },
       { label: t('tray.peaceful'), type: 'checkbox', checked: a.isPeaceful(), click: () => a.togglePeaceful() },
       {

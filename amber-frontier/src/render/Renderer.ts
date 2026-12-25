@@ -27,6 +27,7 @@ import { SceneLight } from './SceneLight'
 import { renderPostcard } from './Postcard'
 import { dinoSheets, strikeSheet } from './sprites/HdDinosaurs'
 import { variantSheet, variantStrike } from './sprites/DinoVariants'
+import { toScreen, viewWidth } from './screen'
 import { fill, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { iconCanvas } from './IconArt'
@@ -272,7 +273,7 @@ export class Renderer {
   }
 
   draw(ctx: CanvasRenderingContext2D, w: GameWorld): void {
-    const width = ctx.canvas.width
+    const width = viewWidth(ctx)
     const dt = Math.max(0, Math.min(0.1, w.time - this.lastTime))
     this.lastTime = w.time
     this.dolls.frame()
@@ -290,7 +291,7 @@ export class Renderer {
     const scenery0 = focus ? 'ground' : s.sceneryMode
     const weatherOn = s.weatherEnabled && !focus
     const air = weatherOn && !w.lowPower
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    toScreen(ctx)
     // (L4·46 y 48) Pintura y emblema: solo comparan y, si cambiaron, invalidan lo horneado.
     setCrest(w.livery.crest)
     this.vehicles.dress(w.livery.paint)
@@ -386,7 +387,7 @@ export class Renderer {
     if (!focus && !w.lowPower && !sunk && !(w.mode === 'expedition' && w.mineVisit.below)) this.drawAmbient(ctx, w)
     this.drawParticles(ctx, w)
     if (!this.clean) this.drawFloats(ctx, w)
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    toScreen(ctx)
     if (this.clean) return
     this.fade.after(ctx)
     // Flash del obturador: toda la franja, sin sacudida.
@@ -1238,7 +1239,7 @@ export class Renderer {
       this.bossSeen = false
     }
     if (this.bossBanner > 0) {
-      const width = ctx.canvas.width
+      const width = viewWidth(ctx)
       const a = Math.min(1, this.bossBanner / 0.4, (2.2 - this.bossBanner) / 0.25)
       const slide = Math.round((1 - Math.min(1, (2.2 - this.bossBanner) / 0.25)) * 60)
       const bw = 260
@@ -1269,7 +1270,7 @@ export class Renderer {
     }
     const bw = this.waveW
     const enter = Math.min(1, passed / 0.25)
-    const bx = Math.round(ctx.canvas.width / 2 - bw / 2) + Math.round((1 - enter) * 60) + off
+    const bx = Math.round(viewWidth(ctx) / 2 - bw / 2) + Math.round((1 - enter) * 60) + off
     ctx.globalAlpha = Math.max(0, Math.min(1, this.waveBanner / 0.4, enter))
     fill(ctx, bx - 2, 40, bw + 4, 30, '#d97706')
     fill(ctx, bx, 42, bw, 26, 'rgba(28,20,8,0.92)')
@@ -1515,7 +1516,7 @@ export class Renderer {
       const x = (f.x | 0) - off
       const life = Math.max(0, 1 - f.age / FLOATING_TEXT.life)
       // Sube entero por debajo del HUD y de la barra de recorrido: ninguno acaba tapado.
-      const top = x < this.hudRight || (this.navOpen && x > ctx.canvas.width - NAV_ROOM) ? HUD_BOTTOM : 12
+      const top = x < this.hudRight || (this.navOpen && x > viewWidth(ctx) - NAV_ROOM) ? HUD_BOTTOM : 12
       const y = (f.y + Math.max(0, top - (f.y - FLOATING_TEXT.rise * life))) | 0
       ctx.font = f.big ? FONT : SMALL_FONT
       ctx.globalAlpha = life

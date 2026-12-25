@@ -1,6 +1,6 @@
 import { PRESENCE, type RestMinutes } from '../../game/config'
 import { getLocale, LOCALE_INFO, LOCALES, t } from '../../i18n'
-import { meetingKeyLabel } from '../../../shared/ipc'
+import { meetingKeyLabel, STRIP_SIZES } from '../../../shared/ipc'
 import { ANCHORS, clampOpacity, MEETING_KEYS, PROFILE_IDS, profileOf, UI_SCALES, UI_THEMES, type UiScale } from '../../game/Settings'
 import { button, choice, el, section, setText, slider, toggle } from '../dom'
 import { iconImg } from '../../render/IconArt'
@@ -93,6 +93,8 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   const view = section(t('ui.set.view'), 'biome_fern')
   view.append(
     choice([{ value: 'diorama' as const, label: t('ui.set.viewDiorama') }, { value: 'focus' as const, label: t('ui.set.viewFocus') }], s().viewMode, (v) => set({ viewMode: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.strip')),
+    choice(STRIP_SIZES.map((id) => ({ value: id, label: t(`strip.${id}`) })), s().strip, (v) => set({ strip: v })),
     el('div', 'tb-small tb-muted', t('ui.set.uiScale')),
     choice(UI_SCALES.map((k) => ({ value: String(k), label: `${Math.round(k * 100)} %` })), String(s().uiScale), (v) => {
       const k = UI_SCALES.find((x) => String(x) === v)
@@ -103,7 +105,6 @@ export const renderSettingsTab: TabRender = (root, { world, actions }) => {
   )
   if (actions.desktop) {
     view.append(
-      toggle(t('ui.set.compact'), s().compact, (v) => set({ compact: v })),
       toggle(t('ui.set.autoHide'), s().autoHideFullscreen, (v) => set({ autoHideFullscreen: v })),
       el('div', 'tb-small tb-muted', t('ui.set.anchor')),
       choice(ANCHORS.map((a) => ({ value: a, label: t(`tray.anchor.${a}`) })), s().anchor, (v) => set({ anchor: v })),

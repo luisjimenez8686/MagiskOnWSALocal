@@ -20,6 +20,8 @@ export class PointerInput {
     private readonly target: HTMLElement,
     private readonly onClick: (x: number, y: number) => void,
     private readonly drag?: DragHandler,
+    /** Píxeles de la página → píxeles del juego (la franja se ve a distintos tamaños). */
+    private readonly scale: () => number = () => 1,
   ) {
     target.addEventListener('pointerdown', this.down)
     if (!drag) return
@@ -35,21 +37,12 @@ export class PointerInput {
     this.target.removeEventListener('pointercancel', this.cancel)
   }
 
-  /** Si es un canvas mostrado a otro tamaño (franja compacta), se pasa a su resolución interna. */
-  private get scale(): number {
-    const t = this.target
-    const w = t.getBoundingClientRect().width
-    return t instanceof HTMLCanvasElement && w > 0 ? t.width / w : 1
-  }
-
   private x(e: PointerEvent): number {
-    return (e.clientX - this.target.getBoundingClientRect().left) * this.scale
+    return (e.clientX - this.target.getBoundingClientRect().left) * this.scale()
   }
 
   private y(e: PointerEvent): number {
-    const rect = this.target.getBoundingClientRect()
-    const t = this.target
-    return (e.clientY - rect.top) * (t instanceof HTMLCanvasElement && rect.height > 0 ? t.height / rect.height : 1)
+    return (e.clientY - this.target.getBoundingClientRect().top) * this.scale()
   }
 
   private readonly down = (e: PointerEvent): void => {

@@ -84,9 +84,20 @@ export function meetingKeyLabel(id: MeetingKeyId): string {
   return (MEETING_ACCELERATORS[id] ?? '').replace('CommandOrControl', 'Ctrl')
 }
 
+/** Alto de la franja en pantalla (px). La escena lógica mide siempre 140: lo demás es tamaño de dibujo. */
+export const STRIP_HEIGHTS = { compact: 96, normal: 140, large: 175, huge: 210 } as const
+export type StripSize = keyof typeof STRIP_HEIGHTS
+export const STRIP_SIZES: readonly StripSize[] = ['compact', 'normal', 'large', 'huge']
+export const DEFAULT_STRIP: StripSize = 'large'
+
+/** Tamaño guardado. Antes solo había «compacta sí o no»: quien la tenía la conserva; el resto estrena el tamaño grande. */
+export function stripSizeFrom(size: unknown, compact: unknown): StripSize {
+  return STRIP_SIZES.find((id) => id === size) ?? (compact === true ? 'compact' : DEFAULT_STRIP)
+}
+
 export interface WindowPrefs {
-  /** Franja compacta de 96 px en vez de 140. */
-  compact: boolean
+  /** Tamaño de la franja de juego. */
+  strip: StripSize
   anchor: WindowAnchor
   /** Escala de la UI (1, 1.25, 1.5): agranda la zona del panel. */
   uiScale: number
@@ -102,15 +113,13 @@ export interface WindowPrefs {
   meetingKey: MeetingKeyId
 }
 
-export const DEFAULT_WINDOW_PREFS: WindowPrefs = { compact: false, anchor: 'full', uiScale: 1, autoHideFullscreen: true, focusView: false, edge: 'bottom', peaceful: false, meeting: false, meetingKey: 'ctrl_shift_f8' }
+export const DEFAULT_WINDOW_PREFS: WindowPrefs = { strip: DEFAULT_STRIP, anchor: 'full', uiScale: 1, autoHideFullscreen: true, focusView: false, edge: 'bottom', peaceful: false, meeting: false, meetingKey: 'ctrl_shift_f8' }
 
-/** Alto de la franja de juego en pantalla y del área reservada al panel. */
-export const STRIP_HEIGHT = 140
-export const COMPACT_STRIP_HEIGHT = 96
+/** Alto del área reservada al panel. */
 export const PANEL_AREA = 280
 
 export function stripHeight(p: WindowPrefs): number {
-  return p.compact ? COMPACT_STRIP_HEIGHT : STRIP_HEIGHT
+  return STRIP_HEIGHTS[p.strip]
 }
 
 /** Alto total de la ventana: franja + panel escalado. */
@@ -123,7 +132,7 @@ export function sanitizeWindowPrefs(v: unknown): WindowPrefs {
   const d = DEFAULT_WINDOW_PREFS
   const scale = o['uiScale']
   return {
-    compact: typeof o['compact'] === 'boolean' ? o['compact'] : d.compact,
+    strip: stripSizeFrom(o['strip'], o['compact']),
     anchor: (WINDOW_ANCHORS as readonly unknown[]).includes(o['anchor']) ? (o['anchor'] as WindowAnchor) : d.anchor,
     uiScale: scale === 1.25 || scale === 1.5 ? scale : 1,
     autoHideFullscreen: typeof o['autoHideFullscreen'] === 'boolean' ? o['autoHideFullscreen'] : d.autoHideFullscreen,
@@ -137,7 +146,8 @@ export function sanitizeWindowPrefs(v: unknown): WindowPrefs {
 
 /** Cambio pedido desde la bandeja. */
 export type TrayPref =
-  | { kind: 'focusView' | 'compact' | 'autoHideFullscreen' | 'peaceful' | 'meeting'; value: boolean }
+  | { kind: 'focusView' | 'autoHideFullscreen' | 'peaceful' | 'meeting'; value: boolean }
+  | { kind: 'strip'; value: StripSize }
   | { kind: 'anchor'; value: WindowAnchor }
   | { kind: 'edge'; value: WindowEdge }
 
@@ -146,7 +156,8 @@ export function isTrayPref(v: unknown): v is TrayPref {
   const o = v as Record<string, unknown>
   if (o['kind'] === 'anchor') return (WINDOW_ANCHORS as readonly unknown[]).includes(o['value'])
   if (o['kind'] === 'edge') return (WINDOW_EDGES as readonly unknown[]).includes(o['value'])
-  return (o['kind'] === 'focusView' || o['kind'] === 'compact' || o['kind'] === 'autoHideFullscreen' || o['kind'] === 'peaceful' || o['kind'] === 'meeting') && typeof o['value'] === 'boolean'
+  if (o['kind'] === 'strip') return (STRIP_SIZES as readonly unknown[]).includes(o['value'])
+  return (o['kind'] === 'focusView' || o['kind'] === 'autoHideFullscreen' || o['kind'] === 'peaceful' || o['kind'] === 'meeting') && typeof o['value'] === 'boolean'
 }
 
 /** Estado de Steam visto desde el renderer (todo false/null sin Steam: modo offline silencioso). */

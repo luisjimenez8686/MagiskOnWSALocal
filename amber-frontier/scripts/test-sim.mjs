@@ -73,7 +73,7 @@ const MODULES = [
   'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/IslandView', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
-  'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
+  'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -2841,6 +2841,25 @@ if (section('Isla continua: el mundo sale de la semilla y cada cosa tiene su sit
     check('cambiar de semilla cambia la isla y se desembarca otra vez', x.setSeed(5) && x.island !== was && Math.abs(x.pos % ISLAND_LENGTH - ISLAND.harbor.stand) < 1 && x.state.cleared === 0 && JSON.stringify(x.state.level) === JSON.stringify(lv))
     check('volver a la de antes es volver al mismo mundo', !x.setSeed(5) && x.setSeed(4) && print(x.island) === print(was) && islandOf(x.biome, 4) === x.island)
   }
+}
+
+if (section('Tamaño de la franja: medidas, guardado y nitidez')) {
+  const { STRIP_SIZES, STRIP_HEIGHTS, DEFAULT_STRIP, windowHeight, sanitizeWindowPrefs, isTrayPref, parseSettings, WINDOW_PROFILES, profileOf, densityFor } = m
+  check('cuatro tamaños, de menor a mayor', STRIP_SIZES.map((id) => STRIP_HEIGHTS[id]).join() === '96,140,175,210')
+  check('de serie, la franja grande', DEFAULT_STRIP === 'large' && parseSettings({}).strip === 'large' && sanitizeWindowPrefs(null).strip === 'large')
+  check('quien tenía la franja compacta la conserva', parseSettings({ compact: true }).strip === 'compact' && sanitizeWindowPrefs({ compact: true }).strip === 'compact')
+  check('quien no la tenía estrena la grande', parseSettings({ compact: false }).strip === 'large')
+  check('el tamaño elegido manda sobre el ajuste antiguo', parseSettings({ compact: true, strip: 'huge' }).strip === 'huge')
+  check('un tamaño roto vuelve al de serie', ['toString', 'xl', 210, null, {}].every((v) => parseSettings({ strip: v }).strip === 'large'))
+  for (const id of STRIP_SIZES) {
+    const back = parseSettings(JSON.parse(JSON.stringify(parseSettings({ strip: id }))))
+    check(`${id}: se guarda, llega a la ventana y deja sitio al panel`, back.strip === id && windowHeight(sanitizeWindowPrefs({ strip: id, uiScale: 1.5 })) === STRIP_HEIGHTS[id] + 420)
+    check(`${id}: se puede elegir desde la bandeja`, isTrayPref({ kind: 'strip', value: id }))
+  }
+  check('la bandeja no acepta tamaños inventados', !isTrayPref({ kind: 'strip', value: 'enorme' }) && !isTrayPref({ kind: 'strip', value: true }) && !isTrayPref({ kind: 'compact', value: true }))
+  check('cada perfil de ventana se reconoce a sí mismo', Object.entries(WINDOW_PROFILES).every(([id, p]) => profileOf({ ...parseSettings({}), ...p }) === id))
+  // Píxeles enteros por píxel del juego: 1 si la franja mide 140 o menos, 2 si mide más (también con la pantalla al 125 o 150 %).
+  check('densidad entera y suficiente', densityFor(96) === 1 && densityFor(140) === 1 && densityFor(175) === 2 && densityFor(210) === 2 && densityFor(140 * 1.25) === 2 && densityFor(210 * 2) === 2)
 }
 
 if (section('La mina: terreno por semilla, excavación, visita, herramientas y guardado')) {

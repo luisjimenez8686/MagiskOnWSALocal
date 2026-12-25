@@ -21,6 +21,7 @@ import { createSaveStore } from './platform/SaveStore'
 import { createPlatformBridge, type PlatformSource } from './platform/PlatformBridge'
 import { steamStatValues } from './platform/steamStats'
 import { Renderer } from './render/Renderer'
+import { densityFor } from './render/screen'
 import { renderStatsCard } from './render/StatsCard'
 import { Coach } from './ui/Coach'
 import { ReturnCard } from './ui/ReturnCard'
@@ -69,14 +70,16 @@ function persist(): void {
   saveStore.write(saveText())
 }
 function windowPrefsOf(s: Settings): WindowPrefs {
-  return { compact: s.compact, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus', edge: s.edge, peaceful: s.peaceful, meeting: s.meeting, meetingKey: s.meetingKey }
+  return { strip: s.strip, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus', edge: s.edge, peaceful: s.peaceful, meeting: s.meeting, meetingKey: s.meetingKey }
 }
 const syncMain = (): void => {
   const s = world.settings
   bridge?.syncSettings({ muted: s.muted, activityEnabled: s.activityEnabled, openAtLogin: s.openAtLogin, locale: getLocale(), window: windowPrefsOf(s) })
 }
-/** (F6·46/50) Alto visible de la franja (140 o 96 px) y escala de la UI, como variables CSS. */
-let strip = GAME_HEIGHT
+/** (F6·46/50) Alto visible de la franja (96, 140, 175 o 210 px) y escala de la UI, como variables CSS. */
+let strip: number = GAME_HEIGHT
+/** Pantalla → coordenadas lógicas de la franja (que mide 140 px de alto se vea del tamaño que se vea). */
+const toGame = (): number => GAME_HEIGHT / strip
 /** El lienzo se acaba de borrar por un cambio de tamaño: hay que repintarlo aunque la escena esté congelada. */
 let canvasCleared = false
 function applyLayout(): void {
@@ -382,7 +385,7 @@ if (typeof bridge?.onTrayPref === 'function') {
   bridge.onTrayPref((p: TrayPref) => {
     if (p.kind === 'anchor') changeSettings({ anchor: p.value })
     else if (p.kind === 'focusView') changeSettings({ viewMode: p.value ? 'focus' : 'diorama' })
-    else if (p.kind === 'compact') changeSettings({ compact: p.value })
+    else if (p.kind === 'strip') changeSettings({ strip: p.value })
     else if (p.kind === 'edge') changeSettings({ edge: p.value })
     else if (p.kind === 'peaceful') changeSettings({ peaceful: p.value })
     else if (p.kind === 'meeting') changeSettings({ meeting: p.value })
@@ -410,13 +413,11 @@ if (stored?.recovered && loaded) world.toasts.push(t('save.recoveredTitle'), t('
 // ---------- Entrada y click-through ----------
 const clickThrough = new ClickThroughController((interactive) => bridge?.setInteractive(interactive))
 const gameTop = (): number => (world.settings.edge === 'top' ? 0 : window.innerHeight - strip)
-/** Pantalla → coordenadas lógicas de la franja (en modo compacto la franja de 140 px se ve a 96). */
-const toGame = (): number => GAME_HEIGHT / strip
 clickThrough.addHitTester((x, y) => y >= gameTop() && y < gameTop() + strip && !photo.isOpen && world.isInteractiveAt(x * toGame(), (y - gameTop()) * toGame()))
 new PointerInput(canvas, (x, y) => { if (!photo.isOpen) world.click(x, y) }, {
   can: (x, y) => !photo.isOpen && world.canPan(x, y),
   move: (dx) => world.pan(-dx),
-})
+}, toGame)
 bridge?.onActivityPulse(() => {
   world.presence.seen()
   world.activityPulse()
@@ -566,13 +567,16 @@ applyPower()
 
 function resize(): void {
   // Asignar el tamaño borra el lienzo: si no cambia, no se toca (evita el parpadeo al cambiar un ajuste).
-  const width = Math.round(window.innerWidth * (GAME_HEIGHT / strip))
-  if (canvas.width === width && canvas.height === GAME_HEIGHT) return
-  canvas.width = width
-  canvas.height = GAME_HEIGHT
+  // El lienzo lleva un número entero de píxeles por cada píxel del juego y el navegador lo ajusta al tamaño real:
+  // así el dibujo y las letras se ven nítidos en cualquier tamaño de franja y con la pantalla a 125 o 150 %.
+  const width = Math.round(window.innerWidth * toGame())
+  const k = densityFor(strip * window.devicePixelRatio)
+  if (canvas.width === width * k && canvas.height === GAME_HEIGHT * k) return
+  canvas.width = width * k
+  canvas.height = GAME_HEIGHT * k
   canvasCleared = true
   ctx.imageSmoothingEnabled = false
-  world.resize(canvas.width)
+  world.resize(width)
 }
 window.addEventListener('resize', resize)
 resize()

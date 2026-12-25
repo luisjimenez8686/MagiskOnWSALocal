@@ -1,6 +1,7 @@
 import { GAME_HEIGHT, GROUND_Y } from '../game/config'
 import type { BiomeId } from '../game/world/biomes'
 import type { DayPhase } from '../game/world/DayNightSystem'
+import { density } from './screen'
 import { fill } from './sprites/hdDraw'
 
 /** Parallax del plano medio (el mismo de BackgroundRenderer). */
@@ -25,10 +26,11 @@ export class BiomeLifeRenderer {
    */
   drawMirror(ctx: CanvasRenderingContext2D, width: number, opacity: number): void {
     const h = GAME_HEIGHT - GROUND_Y - 1
+    const k = density(ctx)
     ctx.save()
-    ctx.setTransform(1, 0, 0, -1, 0, GAME_HEIGHT)
+    ctx.setTransform(k, 0, 0, -k, 0, GAME_HEIGHT * k)
     ctx.globalAlpha = 0.34 * opacity
-    ctx.drawImage(ctx.canvas, 0, GROUND_Y - 46, width, 46, 0, 0, width, h)
+    ctx.drawImage(ctx.canvas, 0, (GROUND_Y - 46) * k, width * k, 46 * k, 0, 0, width, h)
     ctx.restore()
   }
 

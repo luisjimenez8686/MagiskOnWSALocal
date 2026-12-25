@@ -1,5 +1,6 @@
-import { SCENE_FADE } from '../game/config'
+import { GAME_HEIGHT, SCENE_FADE } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
+import { viewWidth } from './screen'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
 /**
@@ -41,7 +42,7 @@ export class SceneFade {
     if (this.left <= 0 || !this.snap) return
     const t = this.left / SCENE_FADE
     ctx.globalAlpha = t * t * (3 - 2 * t)
-    ctx.drawImage(this.snap, 0, 0)
+    ctx.drawImage(this.snap, 0, 0, viewWidth(ctx), GAME_HEIGHT)
     ctx.globalAlpha = 1
   }
 }

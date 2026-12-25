@@ -199,7 +199,7 @@ export class Trailer {
   private compose(): void {
     const src = this.host.canvas
     const c = this.mix
-    const W = src.width * OUT_SCALE
+    const W = (src.width / src.height) * GAME_HEIGHT * OUT_SCALE
     const H = GAME_HEIGHT * OUT_SCALE
     if (c.width !== W || c.height !== H) {
       c.width = W

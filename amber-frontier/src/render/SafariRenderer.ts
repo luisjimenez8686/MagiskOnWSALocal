@@ -29,6 +29,7 @@ import { BADGE_H, BADGE_W, badgeArt, type BadgeKind } from './safari/TaskBadge'
 import { viewfinder } from './SanctuaryArt'
 import { GARLAND_W, type SanctuaryRenderer } from './SanctuaryRenderer'
 import { variantSheet } from './sprites/DinoVariants'
+import { viewWidth } from './screen'
 import { fill, oval } from './sprites/hdDraw'
 import { dinoEggColor } from './sprites/HdDinosaurs'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
@@ -137,7 +138,7 @@ export class SafariRenderer {
     const s = w.safari
     this.w = w
     this.phase = phase
-    this.view = ctx.canvas.width
+    this.view = viewWidth(ctx)
     const cam = (this.cam = Math.round(s.camX))
     this.light.set(phase, ENV_LIGHT[s.env])
     this.bake(w.time)
@@ -362,7 +363,7 @@ export class SafariRenderer {
       const k = Math.round(1 + Math.sin(w.time * 2.6))
       for (let x = a; x < b; x += GARLAND_W) {
         const cut = Math.min(GARLAND_W, b - x)
-        if (x0 + x < ctx.canvas.width && x0 + x + cut > 0) ctx.drawImage(sanct.garland(w.festival, k, this.phase), 0, 0, cut, 30, Math.round(x0 + x), 58, cut, 30)
+        if (x0 + x < this.view && x0 + x + cut > 0) ctx.drawImage(sanct.garland(w.festival, k, this.phase), 0, 0, cut, 30, Math.round(x0 + x), 58, cut, 30)
       }
     }
     if (env === 'lab') {

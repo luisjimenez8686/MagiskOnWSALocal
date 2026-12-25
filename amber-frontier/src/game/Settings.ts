@@ -1,3 +1,4 @@
+import { DEFAULT_STRIP, stripSizeFrom, type StripSize } from '../../shared/ipc'
 import { isLocale, type Locale } from '../i18n/types'
 import { isFocusTag, type FocusTag } from './wellbeing/FocusLog'
 import { isPhotoFrame, parseStickers, type PhotoFrameId, type PhotoSticker } from './PhotoFrames'
@@ -47,8 +48,8 @@ export interface Settings {
   debugHitboxes: boolean
   /** (F6·45) Diorama (todo el paisaje) o Foco (solo suelo y personajes, HUD mínimo). */
   viewMode: ViewMode
-  /** (F6·46) Franja compacta de 96 px. */
-  compact: boolean
+  /** (F6·46) Tamaño de la franja en pantalla: 96, 140, 175 o 210 px. */
+  strip: StripSize
   /** (F6·46) Anclaje horizontal de la ventana en el monitor. */
   anchor: Anchor
   /** (F6·46) Ocultar la ventana cuando otra app está a pantalla completa (Windows). */
@@ -112,11 +113,11 @@ export function isCalm(s: Settings): boolean {
 
 /** (L3·38) Perfiles rápidos de ventana: ajustan en bloque altura, opacidad, vista y volumen. */
 export type WindowProfile = 'work' | 'study' | 'show'
-type ProfileKeys = 'compact' | 'sceneryOpacity' | 'viewMode' | 'peaceful' | 'volume' | 'ambientVolume' | 'musicVolume' | 'meeting'
+type ProfileKeys = 'strip' | 'sceneryOpacity' | 'viewMode' | 'peaceful' | 'volume' | 'ambientVolume' | 'musicVolume' | 'meeting'
 export const WINDOW_PROFILES: Readonly<Record<WindowProfile, Pick<Settings, ProfileKeys>>> = {
-  work: { compact: true, sceneryOpacity: 0.6, viewMode: 'diorama', peaceful: true, volume: 0.15, ambientVolume: 0.15, musicVolume: 0.15, meeting: false },
-  study: { compact: true, sceneryOpacity: 0.5, viewMode: 'focus', peaceful: true, volume: 0.1, ambientVolume: 0.3, musicVolume: 0.25, meeting: false },
-  show: { compact: false, sceneryOpacity: 1, viewMode: 'diorama', peaceful: false, volume: 0.5, ambientVolume: 0.35, musicVolume: 0.4, meeting: false },
+  work: { strip: 'compact', sceneryOpacity: 0.6, viewMode: 'diorama', peaceful: true, volume: 0.15, ambientVolume: 0.15, musicVolume: 0.15, meeting: false },
+  study: { strip: 'compact', sceneryOpacity: 0.5, viewMode: 'focus', peaceful: true, volume: 0.1, ambientVolume: 0.3, musicVolume: 0.25, meeting: false },
+  show: { strip: 'huge', sceneryOpacity: 1, viewMode: 'diorama', peaceful: false, volume: 0.5, ambientVolume: 0.35, musicVolume: 0.4, meeting: false },
 }
 export const PROFILE_IDS: readonly WindowProfile[] = ['work', 'study', 'show']
 
@@ -164,7 +165,7 @@ export const DEFAULT_SETTINGS: Settings = {
   musicTracks: [],
   debugHitboxes: false,
   viewMode: 'diorama',
-  compact: false,
+  strip: DEFAULT_STRIP,
   anchor: 'full',
   autoHideFullscreen: true,
   uiScale: 1,
@@ -234,7 +235,7 @@ export function parseSettings(raw: unknown): Settings {
     musicTracks: tracks,
     debugHitboxes: bool(r['debugHitboxes'], d.debugHitboxes),
     viewMode: r['viewMode'] === 'focus' ? 'focus' : 'diorama',
-    compact: bool(r['compact'], d.compact),
+    strip: stripSizeFrom(r['strip'], r['compact']),
     anchor: (ANCHORS as readonly unknown[]).includes(r['anchor']) ? (r['anchor'] as Anchor) : d.anchor,
     autoHideFullscreen: bool(r['autoHideFullscreen'], d.autoHideFullscreen),
     uiScale: (UI_SCALES as readonly unknown[]).includes(r['uiScale']) ? (r['uiScale'] as UiScale) : d.uiScale,

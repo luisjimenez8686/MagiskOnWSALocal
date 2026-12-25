@@ -19,7 +19,7 @@ Nombre provisional: nunca usar la marca «Jurassic».
 - `src/game/` lógica pura (sin DOM ni Electron). `src/render/` solo lee y no asigna por frame.
 - 30 FPS, `MAX_DT = 0.1`, tick de 1 Hz oculto, partículas 60 + 15, textos flotantes 24,
   sacudida solo con `ctx.translate()`.
-- Ventana de 420 px (140 + 280), panel máx. 360x270 con scroll, `data-interactive` en toda UI.
+- Ventana = franja (96, 140, 175 o 210 px; de serie, 175) + 280 × escala de la interfaz. La escena lógica mide siempre 140 px de alto; el lienzo guarda 1 o 2 píxeles enteros por cada uno (`src/render/screen.ts`: usar `viewWidth(ctx)` y `toScreen(ctx)`, nunca `ctx.canvas.width` ni `setTransform` a mano), panel máx. 360x270 con scroll, `data-interactive` en toda UI.
 - `uiohook-napi`: solo pulsos genéricos; jamás qué tecla.
 - Arte procedural con `Painter` (`src/render/art/`) a resolución nativa, horneado una vez; sin emojis en la UI.
 - Textos con `t('clave')` en 5 idiomas (es, en, pt, fr, de); `npm run check:i18n` sin problemas.

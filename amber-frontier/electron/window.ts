@@ -4,14 +4,14 @@ import { DEFAULT_WINDOW_PREFS, windowHeight, type WindowPrefs } from '../shared/
 import { targetDisplay } from './displayPrefs'
 
 /**
- * Alto total de la ventana: franja de juego (140 px, o 96 en modo compacto) + zona del panel
+ * Alto total de la ventana: franja de juego (96, 140, 175 o 210 px) + zona del panel
  * (280 px × escala de UI). La ventana nunca se redimensiona al abrir menús (evita parpadeos); la zona
  * superior es transparente y deja pasar los clics mientras no haya nada interactivo encima.
  */
 let prefs: WindowPrefs = DEFAULT_WINDOW_PREFS
 
 export function setWindowPrefs(next: WindowPrefs): boolean {
-  const changed = next.compact !== prefs.compact || next.anchor !== prefs.anchor || next.uiScale !== prefs.uiScale || next.edge !== prefs.edge
+  const changed = next.strip !== prefs.strip || next.anchor !== prefs.anchor || next.uiScale !== prefs.uiScale || next.edge !== prefs.edge
   prefs = next
   return changed
 }

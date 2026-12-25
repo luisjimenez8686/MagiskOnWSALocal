@@ -16,7 +16,8 @@ body {
   bottom: 0;
   display: block;
   width: 100%;
-  image-rendering: pixelated;
+  /* El lienzo ya lleva 1 o 2 píxeles enteros por píxel del juego: suavizar solo el ajuste final lo deja nítido. */
+  image-rendering: auto;
 }
 
 /* Atenuar al pasar el cursor (Ajustes): solo opacidad CSS, el hit-testing no cambia. */
