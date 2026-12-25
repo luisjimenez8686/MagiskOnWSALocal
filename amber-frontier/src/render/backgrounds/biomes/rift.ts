@@ -8,16 +8,19 @@ import { MID_BASE, W, wave, windy, type Recipe, type Stops } from '../biomeKit'
 import { riftCritters } from '../critters'
 import { CORE, CRUST, DEEP, HOT } from './peaks'
 
-const WALL = ramp('#6a4a5c', 1, '#140a1e', '#ffb884')
-const BASALT = ramp('#57506a', 1, '#100c1e', '#d8d0f4')
-const CYAN = ramp('#2fc9de', 1, '#0a3a5e', '#f0ffff')
-const VIOLET = ramp('#a06af0', 1, '#2a1060', '#fbe8ff')
-const STEM = ramp('#d6cbe8', 0.9, '#4a3a70')
-const DOTS = ramp('#eafcff', 0.6, '#5a9ac0')
+export const WALL = ramp('#6a4a5c', 1, '#140a1e', '#ffb884')
+export const BASALT = ramp('#57506a', 1, '#100c1e', '#d8d0f4')
+export const CYAN = ramp('#2fc9de', 1, '#0a3a5e', '#f0ffff')
+export const VIOLET = ramp('#a06af0', 1, '#2a1060', '#fbe8ff')
+export const STEM = ramp('#d6cbe8', 0.9, '#4a3a70')
+export const DOTS = ramp('#eafcff', 0.6, '#5a9ac0')
 
 const CAVE: Stops = [[0, '#12091c'], [0.35, '#2a1230'], [0.7, '#5e2030'], [1, '#a83c22']]
 const FALLS = [[74, 40, 5], [238, 34, 9], [396, 46, 6]] as const
 const CAPS: readonly (readonly [number, number, number, boolean])[] = [[36, 52, 40, false], [58, 30, 24, true], [168, 64, 48, true], [194, 36, 28, false], [300, 44, 34, false], [322, 70, 50, true], [420, 58, 44, false], [444, 32, 26, true]]
+
+/** Suelo del bioma en corte, sin nada encima: lo comparten la lámina de siempre y el paisaje por semilla. */
+export const riftSoil = (p: Painter): void => ground(p, (x) => 121 + wave(x, [0.8, 5, 1], [0.5, 12, 0]), GAME_HEIGHT, ramp('#3f3648', 1, '#0e0a16'), { turf: ramp('#6d6480', 1, '#1a1428', '#e8d8ff'), turfH: 3, stones: BASALT, stoneAmount: 0.08, path: { y: 3, h: 7, r: ramp('#5b5168', 0.9, '#191226') }, seed: 27 })
 
 /** (L3·27) Sima Geotérmica: gran caverna con cortinas de magma, columnas y setas gigantes. Sin fases. */
 export const RIFT: Recipe = {
@@ -109,7 +112,7 @@ export const RIFT: Recipe = {
     {
       haze: 0,
       paint(p) {
-        ground(p, (x) => 121 + wave(x, [0.8, 5, 1], [0.5, 12, 0]), GAME_HEIGHT, ramp('#3f3648', 1, '#0e0a16'), { turf: ramp('#6d6480', 1, '#1a1428', '#e8d8ff'), turfH: 3, stones: BASALT, stoneAmount: 0.08, path: { y: 3, h: 7, r: ramp('#5b5168', 0.9, '#191226') }, seed: 27 })
+        riftSoil(p)
       },
       glow(p) {
         for (const [x, l] of [[18, 74], [142, 58], [252, 88], [386, 70]] as const) river(p, x, 134, l)
@@ -137,7 +140,7 @@ export const RIFT: Recipe = {
 }
 
 /** Río de magma que corre por el corte del suelo. */
-function river(p: Painter, x: number, y: number, l: number): void {
+export function river(p: Painter, x: number, y: number, l: number): void {
   p.glow(x + l / 2, y, l * 0.62, 9, HOT, 0.5)
   for (let k = 0; k < l; k++) {
     const hw = 0.6 + Math.sin((k / l) * Math.PI) * (2.2 + p.noise(x + k, 1, 7, 3) * 1.6)

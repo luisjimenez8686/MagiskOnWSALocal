@@ -2,16 +2,19 @@ import { GAME_HEIGHT, GROUND_Y } from '../../../game/config'
 import { cycad, snag } from '../../art/flora'
 import { arch, column, crystals } from '../../art/geo'
 import { ground, mass, rock, spread, tuft } from '../../art/nature'
-import { ramp, rgb, tone } from '../../art/Painter'
+import { ramp, rgb, tone, type Painter } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { meadow, MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
 import { canyonCritters } from '../critters'
 import { ammonite } from './valley'
 
-const ROCK = [ramp('#c8743c'), ramp('#d98f52'), ramp('#b45f34'), ramp('#e2a868'), ramp('#a5522f')] as const
-const PALE = [ramp('#d59a6a'), ramp('#e0b184'), ramp('#c78557'), ramp('#e8c49a')] as const
-const AMBER = ramp('#f0a01e', 1, '#7a3208', '#fff6c0')
-const SAGE = ramp('#8f9a52')
+export const ROCK = [ramp('#c8743c'), ramp('#d98f52'), ramp('#b45f34'), ramp('#e2a868'), ramp('#a5522f')] as const
+export const PALE = [ramp('#d59a6a'), ramp('#e0b184'), ramp('#c78557'), ramp('#e8c49a')] as const
+export const AMBER = ramp('#f0a01e', 1, '#7a3208', '#fff6c0')
+export const SAGE = ramp('#8f9a52')
+
+/** Suelo del bioma en corte, sin nada encima: lo comparten la lámina de siempre y el paisaje por semilla. */
+export const canyonSoil = (p: Painter): void => ground(p, (x) => 121 + wave(x, [0.8, 4, 2]), GAME_HEIGHT, ramp('#b0643a'), { turf: ramp('#d9a566', 0.9), turfH: 4, stones: ramp('#e0b080'), stoneAmount: 0.07, strata: [ROCK[2], ROCK[0], ROCK[4], ROCK[1]], path: { y: 3, h: 7, r: ramp('#dba873', 0.9) }, seed: 9 })
 
 export const CANYON: Recipe = {
   seed: 23,
@@ -93,7 +96,7 @@ export const CANYON: Recipe = {
     {
       haze: 0,
       paint(p) {
-        ground(p, (x) => 121 + wave(x, [0.8, 4, 2]), GAME_HEIGHT, ramp('#b0643a'), { turf: ramp('#d9a566', 0.9), turfH: 4, stones: ramp('#e0b080'), stoneAmount: 0.07, strata: [ROCK[2], ROCK[0], ROCK[4], ROCK[1]], path: { y: 3, h: 7, r: ramp('#dba873', 0.9) }, seed: 9 })
+        canyonSoil(p)
         for (const [x, y] of [[62, 134], [214, 136], [330, 133], [446, 136]] as const) for (const [dx, dy, l] of [[0, 0, 0.9], [1, 0, 0.5], [-1, 0, 0.3], [0, 1, -0.2], [1, 1, -0.5], [0, -1, 0.7]] as const) p.put(x + dx, y + dy, AMBER[Math.round(3 + l * 3) as 0 | 1 | 2 | 3 | 4 | 5 | 6])
         ammonite(p, 140, 135, 3)
         for (const [x, w] of [[30, 90], [200, 110], [360, 90]] as const) p.life.push(motion('dust', x, 122, w, 6, '#ffe4ba', { s: x }))

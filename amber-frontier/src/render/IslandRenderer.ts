@@ -3,6 +3,7 @@ import { CROSSROADS, DESTINATION, FIELD_STATIONS, GROUND_Y, ISLAND, LANDMARK } f
 import type { DestinationKind } from '../game/ExpeditionSystem'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
+import type { DayPhase } from '../game/world/DayNightSystem'
 import { Crossroads } from '../game/world/Crossroads'
 import { harborKey, mineKey, nearest, padKey } from '../game/world/Island'
 import { LANDMARKS, LandmarkTrail } from '../game/world/Landmarks'
@@ -45,6 +46,9 @@ export class IslandRenderer {
   private readonly pad: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'pad', x: 0, w: ISLAND.pad.w, serial: 2 }
   private readonly fixed: readonly ScenicSpot[] = [this.harbor, this.mine, this.pad]
 
+  /** Hora con la que se ve la isla; la pone quien la dibuja. */
+  phase: DayPhase = 'day'
+
   constructor(private readonly light: SceneLight) {}
 
   /** Detrás del todo: parajes y embarcadero. */
@@ -52,7 +56,7 @@ export class IslandRenderer {
     const exp = w.expedition
     if (exp.islandA <= 0) return
     const biome = exp.biome
-    const phase = w.dayNight.phase
+    const { phase } = this
     this.harbor.x = nearest(exp.island.harborX, exp.distance + (left + right) / 2) - exp.distance
     this.harbor.active = this.harbor.x < right + BAKE && this.harbor.x + this.harbor.w > left - BAKE / 2
     this.mine.x = nearest(exp.island.mineX, exp.distance + (left + right) / 2) - exp.distance - ISLAND.mine.w / 2
@@ -82,7 +86,7 @@ export class IslandRenderer {
   /** Guaridas, escenario de una incursión y carteles. */
   drawPlaces(ctx: CanvasRenderingContext2D, w: GameWorld, left: number, right: number): void {
     const exp = w.expedition
-    const phase = w.dayNight.phase
+    const { phase } = this
     const y = GROUND_Y - DESTINATION.height + 3
     if (exp.islandA > 0) {
       let near = false
@@ -117,7 +121,7 @@ export class IslandRenderer {
 
   private drawSigns(ctx: CanvasRenderingContext2D, w: GameWorld, left: number, right: number): void {
     const exp = w.expedition
-    const phase = w.dayNight.phase
+    const { phase } = this
     for (let n = this.first(w, left); this.edge(w, n) < right; n++) {
       let s = exp.sign
       const own = n === exp.site

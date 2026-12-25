@@ -7,27 +7,30 @@ import { ramp, rgb, type Painter } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
 
-const ASH = ramp('#6d6064', 1, '#1c1424', '#ffe2c8')
-const BASALT = ramp('#5d5865', 1, '#15111f', '#e6dcef')
-const CINDER = ramp('#8a4a3a', 1, '#2a1018', '#ffd0a0')
-const CHAR = ramp('#4a3c3c', 1, '#120c12', '#d9c2b0')
-const SULFUR = ramp('#d9c23a', 1, '#6a4a10', '#fffbd0')
+export const ASH = ramp('#6d6064', 1, '#1c1424', '#ffe2c8')
+export const BASALT = ramp('#5d5865', 1, '#15111f', '#e6dcef')
+export const CINDER = ramp('#8a4a3a', 1, '#2a1018', '#ffd0a0')
+export const CHAR = ramp('#4a3c3c', 1, '#120c12', '#d9c2b0')
+export const SULFUR = ramp('#d9c23a', 1, '#6a4a10', '#fffbd0')
 export const CORE = rgb('#fff0a0')
 export const HOT = rgb('#ff8a1e')
 export const DEEP = rgb('#c22a12')
 export const CRUST = rgb('#3a1418')
 
-const STREAMS = [
+export const STREAMS = [
   [[243, 50], [236, 62], [224, 74], [219, 88], [202, 102], [196, 116]],
   [[256, 51], [262, 64], [259, 78], [274, 90], [282, 106], [298, 118]],
   [[262, 50], [282, 66], [296, 74], [318, 84]],
 ] as const
 
-function cone(x: number, cx: number, w: number, top: number, crater: number): number {
+export function cone(x: number, cx: number, w: number, top: number, crater: number): number {
   const d = Math.abs(x - cx)
   if (d < crater) return top + (d < crater * 0.75 ? 3 : 0)
   return top + Math.pow((d - crater) / w, 0.82) * 62
 }
+
+/** Suelo del bioma en corte, sin nada encima: lo comparten la lámina de siempre y el paisaje por semilla. */
+export const peaksSoil = (p: Painter): void => ground(p, (x) => 121 + wave(x, [0.8, 5, 0], [0.5, 11, 1]), GAME_HEIGHT, ramp('#4b3f44', 1, '#120c14'), { turf: ramp('#8d8084', 0.9, '#2a2030'), turfH: 4, stones: BASALT, stoneAmount: 0.09, path: { y: 4, h: 6, r: ramp('#75676a', 0.9, '#241a26') }, seed: 23 })
 
 export const PEAKS: Recipe = {
   seed: 83,
@@ -123,7 +126,7 @@ export const PEAKS: Recipe = {
     {
       haze: 0,
       paint(p) {
-        ground(p, (x) => 121 + wave(x, [0.8, 5, 0], [0.5, 11, 1]), GAME_HEIGHT, ramp('#4b3f44', 1, '#120c14'), { turf: ramp('#8d8084', 0.9, '#2a2030'), turfH: 4, stones: BASALT, stoneAmount: 0.09, path: { y: 4, h: 6, r: ramp('#75676a', 0.9, '#241a26') }, seed: 23 })
+        peaksSoil(p)
       },
       glow(p) {
         for (const [x, y, l] of [[34, 134, 46], [158, 136, 38], [274, 133, 58], [402, 135, 44]] as const) {
@@ -147,6 +150,6 @@ export const PEAKS: Recipe = {
   ],
 }
 
-function embers(p: Painter, x: number, y: number, seed: number): void {
+export function embers(p: Painter, x: number, y: number, seed: number): void {
   for (let i = 0; i < 7; i++) p.put(x + (hash(i, seed) - 0.5) * 14, y + (hash(i, seed + 1) - 0.5) * 26, i % 2 ? HOT : CORE)
 }

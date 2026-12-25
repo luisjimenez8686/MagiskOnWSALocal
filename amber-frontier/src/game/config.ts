@@ -822,6 +822,8 @@ export const PARK_MAP = {
 
 /** (L4·49) Fundido entre Expedición, Parque, Safari y biomas (segundos). */
 export const SCENE_FADE = 0.3
+/** Fundido de lo que va delante del paisaje cuando cambia la luz del día (s). */
+export const LIGHT_FADE = 0.9
 
 /** (L4·50) Indicadores del decorado: faro del Laboratorio (giro en rad/s y halo en px) y pilotos de la Despensa. */
 export const INDICATORS = {
@@ -2301,6 +2303,21 @@ export const ISLAND = {
   slack: 40,
   /** Un paraje se vuelve a poder estudiar cuando el equipo se ha alejado esta parte de la isla. */
   forget: 0.3,
+} as const
+
+/**
+ * El paisaje de cada isla (`world/Scape.ts`): zonas que se suceden a lo largo de la costa y lo que crece en ellas, planta a
+ * planta, en cada plano. Cada plano se mueve a una parte de la velocidad del suelo (`plane`); con ese largo de isla todos dan
+ * la vuelta a la vez que ella y su lámina de 480 px cae siempre en su sitio.
+ */
+export const SCAPE = {
+  plane: { far: 0.15, hills: 0.3, mid: 0.45, ground: 1, near: 1.3 },
+  /** Zonas por isla (mínimo y máximo), lo que puede variar el largo de una y lo que dura el paso de una a otra (partes de vuelta). */
+  zones: [10, 12] as readonly [number, number],
+  uneven: 0.45,
+  blend: 0.016,
+  /** Lo que tarda la luz en pasar de una hora del día a la siguiente (s). */
+  turn: 5,
 } as const
 
 /**

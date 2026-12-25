@@ -23,11 +23,11 @@ export function drawBand(ctx: CanvasRenderingContext2D, s: Sheet, offset: number
 /**
  * Dibuja un plano del escenario con todo lo que se mueve en él. Las láminas mecidas se copian en franjas
  * desplazadas (con el pie quieto). Sin asignar memoria: se llama en cada fotograma. `still` = ahorro de
- * batería: el paisaje queda quieto.
+ * batería: el paisaje queda quieto. `alive` = opacidad de lo que se mueve por encima, si no es la de las láminas.
  */
-export function drawPlane(ctx: CanvasRenderingContext2D, sheets: readonly Sheet[], offset: number, width: number, time: number, still: boolean, alpha: number): void {
+export function drawPlane(ctx: CanvasRenderingContext2D, sheets: readonly Sheet[], offset: number, width: number, time: number, still: boolean, alpha: number, alive = alpha): void {
   const start = -Math.floor(mod(offset, TILE_W))
-  motionAlpha(alpha)
+  motionAlpha(alive)
   for (const s of sheets) {
     const { img, move, amp, top, bottom } = s
     ctx.globalAlpha = alpha

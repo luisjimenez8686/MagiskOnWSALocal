@@ -7,19 +7,19 @@ import { motion } from '../../Motion'
 import { meadow, MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
 import { permianCritters } from '../critters'
 
-const RED = [ramp('#b04a34'), ramp('#c96a44'), ramp('#93392c'), ramp('#dc946a'), ramp('#a8543c'), ramp('#e8b48c')] as const
-const LEAF = ramp('#6f8f3c')
-const FERN = ramp('#87963c')
-const BARK = ramp('#8a7058')
-const STEM = ramp('#7f9a58')
-const MINERAL = ramp('#dcb890', 0.9, '#6a3040', '#fffbe8')
-const POOL = ramp('#37b8b4', 1, '#0c3f66', '#eafff0')
+export const RED = [ramp('#b04a34'), ramp('#c96a44'), ramp('#93392c'), ramp('#dc946a'), ramp('#a8543c'), ramp('#e8b48c')] as const
+export const LEAF = ramp('#6f8f3c')
+export const FERN = ramp('#87963c')
+export const BARK = ramp('#8a7058')
+export const STEM = ramp('#7f9a58')
+export const MINERAL = ramp('#dcb890', 0.9, '#6a3040', '#fffbe8')
+export const POOL = ramp('#37b8b4', 1, '#0c3f66', '#eafff0')
 
 /** Conos de géiser del plano medio: [x, alto]. El vapor animado sale de aquí. */
 const PERMIAN_VENTS: ReadonlyArray<readonly [number, number]> = [[122, 20], [256, 27]]
 
 /** Poza termal: anillos de minerales de colores y agua turquesa. */
-function pool(p: Painter, cx: number, cy: number, rx: number, ry: number, seed: number): void {
+export function pool(p: Painter, cx: number, cy: number, rx: number, ry: number, seed: number): void {
   // Agua a punto de hervir: borbotones, reflejos y vaho.
   p.life.push(motion('glint', cx - rx * 0.7, cy - ry * 0.4, rx * 1.4, ry, '#eafff0', { s: seed % 9 }), motion('boil', cx - rx * 0.25, cy, 2, 2, '#f4fffa', { c2: '#6fd8d0', s: seed % 13 }), motion('boil', cx + rx * 0.35, cy + 1, 2, 2, '#f4fffa', { c2: '#6fd8d0', s: (seed + 5) % 13 }), motion('smoke', cx, cy - 1, 14, 26, '#f6efe8', { c2: '#ead8d0', s: seed % 5 }))
   const rings = [ramp('#a85a34'), ramp('#e08a34'), ramp('#eccb58'), ramp('#8fcf7a')]
@@ -32,7 +32,8 @@ function pool(p: Painter, cx: number, cy: number, rx: number, ry: number, seed: 
 }
 
 /** Cono de géiser en terrazas de sínter. */
-function geyser(p: Painter, x: number, base: number, h: number): void {
+export function geyser(p: Painter, x: number, base: number, h: number): void {
+  h = Math.round(h)
   p.begin()
   p.area(x - h * 1.3, base - h, x + h * 1.3 + 1, base, (px, py) => {
     const t = (base - py) / h
@@ -46,6 +47,9 @@ function geyser(p: Painter, x: number, base: number, h: number): void {
   })
   p.end()
 }
+
+/** Suelo del bioma en corte, sin nada encima: lo comparten la lámina de siempre y el paisaje por semilla. */
+export const permianSoil = (p: Painter): void => ground(p, (x) => 121 + wave(x, [0.9, 4, 1]), GAME_HEIGHT, RED[2], { turf: ramp('#c4704a', 0.95), turfH: 4, stones: RED[5], stoneAmount: 0.06, strata: [RED[2], RED[0], RED[4], RED[1]], path: { y: 3, h: 7, r: ramp('#d08c62', 0.9) }, seed: 43 })
 
 export const PERMIAN: Recipe = {
   seed: 229,
@@ -132,7 +136,7 @@ export const PERMIAN: Recipe = {
     {
       haze: 0,
       paint(p) {
-        ground(p, (x) => 121 + wave(x, [0.9, 4, 1]), GAME_HEIGHT, RED[2], { turf: ramp('#c4704a', 0.95), turfH: 4, stones: RED[5], stoneAmount: 0.06, strata: [RED[2], RED[0], RED[4], RED[1]], path: { y: 3, h: 7, r: ramp('#d08c62', 0.9) }, seed: 43 })
+        permianSoil(p)
         for (const [x, rx] of [[78, 30], [232, 24], [378, 34]] as const) pool(p, x, 134, rx, 4, x)
       },
       glow(p, e) {

@@ -8,16 +8,16 @@ import { motion } from '../../Motion'
 import { meadow, MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
 import { dunesCritters } from '../critters'
 
-const SAND = ramp('#e2ab63', 1, '#6a2f3a', '#fff4d0')
-const SAND2 = ramp('#d8955a', 1, '#5a2840', '#ffeac0')
-const SAND3 = ramp('#ebbf80', 0.9, '#8a4a48', '#fff8e0')
-const ROCK = [ramp('#c2663a'), ramp('#d98a4f'), ramp('#a9502e'), ramp('#e6ae72'), ramp('#8f4128')] as const
-const BONE = ramp('#e6dab8', 0.9, '#6a4a3a')
-const EGG = ramp('#e9dcc0', 0.9, '#7a5a4a')
-const SCRUB = ramp('#9a9450')
+export const SAND = ramp('#e2ab63', 1, '#6a2f3a', '#fff4d0')
+export const SAND2 = ramp('#d8955a', 1, '#5a2840', '#ffeac0')
+export const SAND3 = ramp('#ebbf80', 0.9, '#8a4a48', '#fff8e0')
+export const ROCK = [ramp('#c2663a'), ramp('#d98a4f'), ramp('#a9502e'), ramp('#e6ae72'), ramp('#8f4128')] as const
+export const BONE = ramp('#e6dab8', 0.9, '#6a4a3a')
+export const EGG = ramp('#e9dcc0', 0.9, '#7a5a4a')
+export const SCRUB = ramp('#9a9450')
 
 /** Duna: cara de barlovento encendida, cresta afilada y cara de avalancha en sombra, con rizos de viento. */
-function dune(p: Painter, cx: number, base: number, w: number, h: number, r: Ramp, seed: number, crest = 0.62): void {
+export function dune(p: Painter, cx: number, base: number, w: number, h: number, r: Ramp, seed: number, crest = 0.62): void {
   p.begin()
   p.area(cx - w / 2, base - h - 2, cx + w / 2, GAME_HEIGHT, (x, y) => {
     const t = (x - (cx - w / 2)) / w
@@ -36,7 +36,7 @@ function dune(p: Painter, cx: number, base: number, w: number, h: number, r: Ram
 }
 
 /** Nido fósil de ovirraptor: anillo de arena con huevos alargados en espiral. */
-function nest(p: Painter, x: number, y: number, s: number): void {
+export function nest(p: Painter, x: number, y: number, s: number): void {
   rock(p, x, y + 2, s * 1.35, s * 0.62, SAND2, Math.round(x), { facet: 30, end: { ink: 0.45, shadow: 0.2 } })
   for (let i = 0; i < 7; i++) {
     const a = Math.PI * (1.08 + (i / 6) * 0.84)
@@ -65,6 +65,18 @@ export function buried(p: Painter, x: number, base: number, s: number): void {
     }
   }
   p.end({ ink: 0.55, shadow: 0.1 })
+}
+
+/** Arena con sus rizos, sin nada encima. */
+export function dunesSoil(p: Painter): void {
+  const top = (x: number): number => 121 + wave(x, [1.2, 3, 0], [0.5, 9, 1])
+  ground(p, top, GAME_HEIGHT, ramp('#d08c50', 1, '#5a2838'), { turf: SAND, turfH: 6, stones: ROCK[0], stoneAmount: 0.035, seed: 31 })
+  for (let x = 0; x < W; x++) for (let y = Math.round(top(x)) + 2; y < GAME_HEIGHT; y++) {
+    const d = y - top(x)
+    const v = Math.sin(d * 1.35 + wave(x, [2.6, 5, 0], [1.2, 14, 2]) + p.noise(x, y, 30, 4) * 3)
+    if (v > 0.7) p.put(x, y, SAND[d > 9 ? 4 : 5])
+    else if (v < -0.8) p.put(x, y, SAND2[2])
+  }
 }
 
 export const DUNES: Recipe = {
@@ -131,14 +143,7 @@ export const DUNES: Recipe = {
     {
       haze: 0,
       paint(p) {
-        const top = (x: number): number => 121 + wave(x, [1.2, 3, 0], [0.5, 9, 1])
-        ground(p, top, GAME_HEIGHT, ramp('#d08c50', 1, '#5a2838'), { turf: SAND, turfH: 6, stones: ROCK[0], stoneAmount: 0.035, seed: 31 })
-        for (let x = 0; x < W; x++) for (let y = Math.round(top(x)) + 2; y < GAME_HEIGHT; y++) {
-          const d = y - top(x)
-          const v = Math.sin(d * 1.35 + wave(x, [2.6, 5, 0], [1.2, 14, 2]) + p.noise(x, y, 30, 4) * 3)
-          if (v > 0.7) p.put(x, y, SAND[d > 9 ? 4 : 5])
-          else if (v < -0.8) p.put(x, y, SAND2[2])
-        }
+        dunesSoil(p)
         buried(p, 96, 134, 17)
         for (const [x, y] of [[214, 132], [348, 134], [452, 131]] as const) for (let k = 0; k < 6; k++) p.put(x + k, y - (k === 0 || k === 5 ? 1 : 0), BONE[k < 3 ? 6 : 4])
         // Arena que corre a ras de suelo.

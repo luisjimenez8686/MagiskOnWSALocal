@@ -7,11 +7,11 @@ import { W, wave, type Env, type Recipe } from '../biomeKit'
 import { saltCritters } from '../critters'
 import { milkyWay } from './dunes'
 
-const SALT = ramp('#e6eaf2', 0.9, '#7a8cc0', '#ffffff')
-const ROSE = ramp('#eec0cc', 0.9, '#8a5a9a', '#ffffff')
-const CRYSTAL = ramp('#a8d4ea', 1, '#3a5aa0', '#ffffff')
+export const SALT = ramp('#e6eaf2', 0.9, '#7a8cc0', '#ffffff')
+export const ROSE = ramp('#eec0cc', 0.9, '#8a5a9a', '#ffffff')
+export const CRYSTAL = ramp('#a8d4ea', 1, '#3a5aa0', '#ffffff')
 /** Línea del horizonte: por debajo todo es espejo. */
-const HORIZON = 104
+export const HORIZON = 104
 
 /** Refleja lo pintado por encima de `y0` sobre las filas de abajo. */
 function mirror(p: Painter, y0: number, y1: number, a: number, tint: string, k: number): void {
@@ -25,7 +25,8 @@ function mirror(p: Painter, y0: number, y1: number, a: number, tint: string, k: 
 }
 
 /** Montón cónico de sal recién rastrillada. */
-function cone(p: Painter, x: number, base: number, w: number, h: number, seed: number): void {
+export function cone(p: Painter, x: number, base: number, w: number, h: number, seed: number): void {
+  h = Math.round(h)
   p.begin()
   p.area(x - w / 2 - 2, base - h, x + w / 2 + 3, base, (px, py) => {
     const t = (base - py) / h

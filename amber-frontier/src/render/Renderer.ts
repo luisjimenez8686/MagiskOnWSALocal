@@ -19,6 +19,7 @@ import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/Spe
 import { SPECIES, vocalFamily, type SpeciesId } from '../game/speciesCatalog'
 import { BaseCamp } from './base/BaseCamp'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
+import { ScapeScene } from './scape/ScapeScene'
 import { parkScene, WILD_SCENE } from './backgrounds/biomeKit'
 import { RECIPES } from './backgrounds/biomes'
 import { FieldArt } from './FieldArt'
@@ -92,6 +93,8 @@ const TOAST_W = 232
 const NOTICE_Y = 28
 /** Segundos que se ve el aviso de descanso. */
 const NOTICE_TIME = 14
+/** Milisegundos por fotograma para pintar la isla a la que se llega (a la vista está la escena anterior). */
+const ARRIVAL_MS = 26
 /** Texto de un aviso y su ancho, medido una sola vez. */
 interface Caption {
   text: string
@@ -151,6 +154,12 @@ const FLIES = 9
 
 export class Renderer {
   private readonly bg = new BackgroundRenderer()
+  /** El paisaje de la isla de Expedición. */
+  private readonly scape = new ScapeScene()
+  /** Hora con la que se ve la escena: la del juego, pero no cambia hasta que su paisaje está pintado (en la isla, a mitad del fundido). */
+  private landPhase: DayPhase = 'day'
+  private inPark = false
+  private drawn = false
   private readonly weather = new WeatherRenderer()
   private readonly night = new NightLifeRenderer()
   /** (L4·29) Vida ambiental y fenómenos nocturnos de las islas exteriores. */
@@ -296,11 +305,21 @@ export class Renderer {
     setCrest(w.livery.crest)
     this.vehicles.dress(w.livery.paint)
     this.safari.dress(w.livery.paint)
-    const phase = w.dayNight.phase
+    let phase = w.dayNight.phase
     // Hasta que el campamento está pintado se queda la escena en la que estaban, quieta.
     const resting = w.resting && !this.clean && (this.atCamp || this.bg.warm('park', phase, WILD_SCENE)) && this.base.prepare(w, width, phase)
     this.atCamp = resting
-    if (!this.clean) this.fade.before(ctx, w, dt, resting)
+    // Al llegar a otra isla se queda la escena de antes, quieta, hasta que su paisaje está pintado.
+    if (!resting && w.mode === 'expedition' && !this.scape.ready(w.expedition.biome, phase, this.drawn && !this.clean ? ARRIVAL_MS : Infinity)) return
+    this.drawn = true
+    const inPark = !resting && w.mode === 'park' && s.parkView === 'classic'
+    if (!resting && w.mode === 'expedition') this.landPhase = this.scape.shown(w.expedition.biome, phase)
+    else {
+      if (!inPark || !this.inPark || this.clean || phase === this.landPhase || this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic))) this.landPhase = phase
+      phase = this.landPhase
+    }
+    this.inPark = inPark
+    if (!this.clean) this.fade.before(ctx, w, dt, resting ? phase : this.landPhase, resting)
     ctx.clearRect(0, 0, width, GAME_HEIGHT)
     if (resting) {
       this.drawBase(ctx, w, width, scenery0, dt)
@@ -312,7 +331,7 @@ export class Renderer {
     }
     if (s.screenShake && !this.clean) ctx.translate(w.shake.offsetX, w.shake.offsetY + this.footstep(w))
     const scenery = s.sceneryOpacity
-    this.light.set(phase, w.mode === 'expedition' ? RECIPES[w.expedition.biome].grade ?? 1 : 1)
+    this.light.set(this.landPhase, w.mode === 'expedition' ? RECIPES[w.expedition.biome].grade ?? 1 : 1)
     if (w.mode === 'expedition') {
       this.mine.warmUp(w, width)
       this.sky.warmUp(w, width)
@@ -323,7 +342,7 @@ export class Renderer {
         this.sky.drawBack(ctx, w, width, scenery, bare)
         // La isla se queda abajo mientras sube el helicóptero, hasta que se pierde de vista.
         if (v.sink < ISLE_GONE) {
-          this.light.set(phase, RECIPES[w.expedition.biome].grade ?? 1)
+          this.light.set(this.landPhase, RECIPES[w.expedition.biome].grade ?? 1)
           ctx.save()
           ctx.beginPath()
           ctx.rect(0, v.sink, width, GAME_HEIGHT)
@@ -357,6 +376,8 @@ export class Renderer {
       if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
     } else {
       const cam = w.park.camera.px
+      // La isla a la que se saldrá se prepara a ratos, para que ir de expedición sea inmediato.
+      if (!w.lowPower && !this.clean && this.bg.settled) this.scape.warm(w.expedition.biome, phase)
       this.bg.draw(ctx, 'park', phase, cam, width, scenery0, scenery, parkScene(w.park.state.level, w.park.state.clinic), w.time, w.lowPower)
       this.sanct.drawTrain(ctx, w, phase)
       const ext = this.parkExt
@@ -454,12 +475,13 @@ export class Renderer {
     const scenery = s.sceneryOpacity
     const weatherOn = s.weatherEnabled && !focus
     const air = weatherOn && !w.lowPower
-    const phase = w.dayNight.phase
+    const phase = this.landPhase
+    this.island.phase = phase
     const away = w.mineVisit.below || w.skyVisit.above
     const exp = w.expedition
     const right = width + off
     const at = exp.distance + off
-    this.bg.draw(ctx, exp.biome, phase, at, width, scenery0, scenery, 1, w.time, w.lowPower)
+    this.scape.draw(ctx, exp.island, w.dayNight.phase, at, width, scenery0, scenery, w.time, w.lowPower)
     if (!focus) this.night.drawBack(ctx, exp.biome, phase, w.time, at, width)
     if (!focus && scenery0 === 'full') this.life.drawBack(ctx, exp.biome, phase, w.time, at, width)
     if (w.abyss) drawAbyss(ctx, w.time, width)
@@ -493,7 +515,7 @@ export class Renderer {
     this.field.drawRadar(ctx, exp.state, w.time, width)
     if (air) this.weather.ambience(ctx, exp.biome, w.weather.kind, phase, w.time, width, scenery)
     if (exp.biome === 'mirror_salt' && !focus && !w.lowPower && !away) this.life.drawMirror(ctx, width, scenery)
-    this.bg.drawNear(ctx, exp.biome, phase, at, width, scenery0, scenery, w.time, w.lowPower)
+    this.scape.drawNear(ctx, exp.island, at, width, scenery0, scenery, w.time, w.lowPower)
     ctx.translate(-off, 0)
     this.island.drawLabels(ctx, w, off, right)
     if (!this.clean && !w.mineVisit.on && !w.skyVisit.on) this.island.drawPins(ctx, w)
@@ -516,7 +538,7 @@ export class Renderer {
     this.light.set(phase, 1)
     this.bg.draw(ctx, 'park', phase, 0, width, scenery, s.sceneryOpacity, WILD_SCENE, w.time, w.lowPower)
     // La escena a la que se vuelve se prepara a ratos con la hora de ahora, para que el regreso sea inmediato.
-    if (this.backPhase !== phase && this.bg.settled && (w.mode === 'expedition' ? this.bg.warm(w.expedition.biome, phase) : this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic)))) this.backPhase = phase
+    if (this.backPhase !== phase && this.bg.settled && (w.mode === 'expedition' ? this.scape.warm(w.expedition.biome, phase) : this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic)))) this.backPhase = phase
     this.base.draw(ctx, w, this.vehicles, s.sceneryOpacity, scenery !== 'full')
     this.fade.after(ctx)
     if (this.notices) this.drawToasts(ctx, w, width)
@@ -696,7 +718,7 @@ export class Renderer {
     const we = w.worldEvents.event
     const underwater = exp.biome === 'coral_lagoon'
     if (we.active && we.kind === 'convoy') this.vehicles.drawConvoy(ctx, w.vehicleX, (w.specialistX(0) + w.specialistX(order.length - 1)) / 2, w.time, exp.distance, exp.moving, underwater)
-    const night = w.dayNight.phase === 'night'
+    const night = this.landPhase === 'night'
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo; (L2·26) minisubmarino en la Laguna. Acompañan desde el principio.
     this.drawVehicle(ctx, w, underwater, night)
@@ -744,7 +766,7 @@ export class Renderer {
     const o = this.crewView
     o.wet = exp.biome === 'coral_lagoon'
     o.kit = kitOf(exp.biome)
-    o.lights = w.dayNight.phase === 'night' && !o.wet
+    o.lights = this.landPhase === 'night' && !o.wet
     o.shots = fighting && !field ? exp.squad.shots : null
     o.hurt = fighting ? exp.squad.hurt : 0
     o.recoil = field ? 8 : 14
@@ -1368,7 +1390,7 @@ export class Renderer {
       }
       const crystal = wk.morph === 'amber_crystal'
       if (crystal) drawCrystalGlow(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, flyer || swimmer || sink > 0 ? -1 : bottom - 1, w.time)
-      if (alpha) drawAlphaHalo(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, h, w.time, w.dayNight.phase === 'night')
+      if (alpha) drawAlphaHalo(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, h, w.time, this.landPhase === 'night')
       if (sink > 0) clipPool(ctx, wk.shoreX, wk.right - 5)
       const asleep = act === 'sleep' && !flyer
       // (L3·34) Bebiendo: charca a sus pies, bajo el hocico.
@@ -1491,7 +1513,7 @@ export class Renderer {
 
   private drawAmbient(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const kind = w.ambient.kind
-    const night = w.dayNight.phase === 'night'
+    const night = this.landPhase === 'night'
     // Con lluvia, mariposas y luciérnagas se resguardan.
     if (kind === 'butterflies' && (w.weather.kind === 'rain' || w.weather.kind === 'storm') && w.settings.weatherEnabled && !(w.mode === 'park' && w.park.state.dome)) return
     for (const m of w.ambient.motes) {

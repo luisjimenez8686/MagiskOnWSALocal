@@ -7,16 +7,16 @@ import { motion } from '../../Motion'
 import { breath, MID_BASE, tide, W, wave, type Env, type Recipe } from '../biomeKit'
 import { lagoonCritters } from '../critters'
 
-const REEF = ramp('#6f8f94', 1, '#123a5e', '#e8fff2')
-const ALGAE = ramp('#7f9c4a')
-const KELP = ramp('#7d9a35', 1, '#173f3a', '#f2ffb0')
-const PINK = ramp('#ec5f8f', 1, '#4a1450', '#ffe3ea')
-const ORANGE = ramp('#f08a3a', 1, '#6a1f3a', '#fff0c0')
-const PURPLE = ramp('#9a62d6', 1, '#2a1660', '#f3ddff')
-const YELLOW = ramp('#eac648', 1, '#7a4a20', '#fffbd8')
-const TEAL = ramp('#3fc3ae', 1, '#0c4a5c', '#e6fff4')
-const WHITE = ramp('#f4ece4', 0.8, '#7a86b0')
-const SAND = ramp('#dfcb98', 0.9, '#4f6f8a')
+export const REEF = ramp('#6f8f94', 1, '#123a5e', '#e8fff2')
+export const ALGAE = ramp('#7f9c4a')
+export const KELP = ramp('#7d9a35', 1, '#173f3a', '#f2ffb0')
+export const PINK = ramp('#ec5f8f', 1, '#4a1450', '#ffe3ea')
+export const ORANGE = ramp('#f08a3a', 1, '#6a1f3a', '#fff0c0')
+export const PURPLE = ramp('#9a62d6', 1, '#2a1660', '#f3ddff')
+export const YELLOW = ramp('#eac648', 1, '#7a4a20', '#fffbd8')
+export const TEAL = ramp('#3fc3ae', 1, '#0c4a5c', '#e6fff4')
+export const WHITE = ramp('#f4ece4', 0.8, '#7a86b0')
+export const SAND = ramp('#dfcb98', 0.9, '#4f6f8a')
 
 /** Rayos de sol que bajan en diagonal desde la superficie. */
 function shafts(p: Painter, e: Env, a: number): void {
@@ -36,7 +36,7 @@ function shafts(p: Painter, e: Env, a: number): void {
   }
 }
 
-const ridge = (x: number): number => 94 + wave(x, [6, 3, 2], [3, 8, 0])
+export const ridge = (x: number): number => 94 + wave(x, [6, 3, 2], [3, 8, 0])
 /** Arrecife lejano: lo blando (abanicos y tubos) se mece; lo duro, no. */
 function reef(p: Painter, e: Env, soft: boolean): void {
   for (const x of spread(W, 13, e.r)) {
@@ -50,6 +50,16 @@ function reef(p: Painter, e: Env, soft: boolean): void {
 }
 
 const sand = (x: number): number => 121 + wave(x, [1, 3, 0], [0.6, 8, 1])
+
+/** Fondo de arena con sus ondas, sin nada encima. */
+export function lagoonSoil(p: Painter): void {
+  ground(p, sand, GAME_HEIGHT, SAND, { stones: ramp('#a8a49a', 0.9, '#2f4f6e'), stoneAmount: 0.04, seed: 21 })
+  for (let x = 0; x < W; x++) for (let y = Math.round(sand(x)); y < GAME_HEIGHT; y++) {
+    const v = Math.sin((y - sand(x)) * 1.25 + wave(x, [2.2, 6, 0], [1.4, 13, 1]))
+    if (v > 0.72) p.put(x, y, SAND[5])
+    else if (v < -0.82) p.put(x, y, SAND[2])
+  }
+}
 
 export const LAGOON: Recipe = {
   seed: 53,
@@ -162,13 +172,7 @@ export const LAGOON: Recipe = {
     {
       haze: 0,
       paint(p) {
-        ground(p, sand, GAME_HEIGHT, SAND, { stones: ramp('#a8a49a', 0.9, '#2f4f6e'), stoneAmount: 0.04, seed: 21 })
-        // Ondas de arena.
-        for (let x = 0; x < W; x++) for (let y = Math.round(sand(x)); y < GAME_HEIGHT; y++) {
-          const v = Math.sin((y - sand(x)) * 1.25 + wave(x, [2.2, 6, 0], [1.4, 13, 1]))
-          if (v > 0.72) p.put(x, y, SAND[5])
-          else if (v < -0.82) p.put(x, y, SAND[2])
-        }
+        lagoonSoil(p)
         for (const [x, y] of [[70, 130], [196, 134], [308, 129], [424, 133]] as const) star(p, x, y, x % 4 ? ORANGE : PINK)
         for (const [x, y] of [[118, 134], [250, 130], [366, 135]] as const) shell(p, x, y)
       },
@@ -212,13 +216,13 @@ export const LAGOON: Recipe = {
   ],
 }
 
-function star(p: Painter, x: number, y: number, r: typeof PINK): void {
+export function star(p: Painter, x: number, y: number, r: typeof PINK): void {
   for (let i = 0; i < 5; i++) {
     const a = -Math.PI / 2 + (i * Math.PI * 2) / 5
     for (let k = 0; k <= 4; k++) p.put(x + Math.cos(a) * k, y + Math.sin(a) * k * 0.7, tone(r, 0.5 - k * 0.12 - Math.sin(a) * 0.3))
   }
 }
 
-function shell(p: Painter, x: number, y: number): void {
+export function shell(p: Painter, x: number, y: number): void {
   for (let j = 0; j < 4; j++) for (let i = -3 + (j >> 1); i <= 3 - (j >> 1); i++) p.put(x + i, y - j, tone(WHITE, (i & 1 ? -0.4 : 0.5) + j * 0.1))
 }

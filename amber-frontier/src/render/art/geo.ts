@@ -22,6 +22,7 @@ export function column(p: Painter, cx: number, top: number, base: number, wTop: 
   const seed = o.seed ?? 1
   const band = o.band ?? 6
   const talus = o.talus ?? 0
+  top = Math.round(top)
   const h = base - top
   p.begin()
   p.area(cx - wBase - talus * 2, top, cx + wBase + talus * 2, base, (x, y) => {

@@ -2,16 +2,19 @@ import { GAME_HEIGHT, GROUND_Y } from '../../../game/config'
 import { snag } from '../../art/flora'
 import { crystals, hanging } from '../../art/geo'
 import { conifer, ground, mass, rock, spread, tuft } from '../../art/nature'
-import { clamp, ramp, rgb, tone } from '../../art/Painter'
+import { clamp, ramp, rgb, tone, type Painter } from '../../art/Painter'
 import { motion } from '../../Motion'
 import { MID_BASE, W, wave, windy, type Recipe } from '../biomeKit'
 
-const SNOW = ramp('#dfeaf5', 0.95, '#5f86bc', '#ffffff')
-const PINE = ramp('#2f6652')
-const PINE2 = ramp('#3d7a58')
-const BARK = ramp('#5f4a3c')
-const ICE = ramp('#7cc3e2', 1, '#1f4f8c', '#f4ffff')
-const STONE = ramp('#7d8799')
+export const SNOW = ramp('#dfeaf5', 0.95, '#5f86bc', '#ffffff')
+export const PINE = ramp('#2f6652')
+export const PINE2 = ramp('#3d7a58')
+export const BARK = ramp('#5f4a3c')
+export const ICE = ramp('#7cc3e2', 1, '#1f4f8c', '#f4ffff')
+export const STONE = ramp('#7d8799')
+
+/** Suelo del bioma en corte, sin nada encima: lo comparten la lámina de siempre y el paisaje por semilla. */
+export const frostSoil = (p: Painter): void => ground(p, (x) => 121 + wave(x, [1.2, 3, 0], [0.6, 7, 1]), GAME_HEIGHT, ramp('#6f8fb8', 0.9, '#23406e'), { turf: SNOW, turfH: 9, stones: ICE, stoneAmount: 0.05, strata: [ramp('#8fc0e0', 0.9, '#2a5a94'), ramp('#79a8d0', 0.9, '#2a5a94'), ramp('#a9d3ea', 0.8, '#2a5a94')], seed: 17 })
 
 export const FROST: Recipe = {
   seed: 71,
@@ -110,7 +113,7 @@ export const FROST: Recipe = {
     {
       haze: 0,
       paint(p) {
-        ground(p, (x) => 121 + wave(x, [1.2, 3, 0], [0.6, 7, 1]), GAME_HEIGHT, ramp('#6f8fb8', 0.9, '#23406e'), { turf: SNOW, turfH: 9, stones: ICE, stoneAmount: 0.05, strata: [ramp('#8fc0e0', 0.9, '#2a5a94'), ramp('#79a8d0', 0.9, '#2a5a94'), ramp('#a9d3ea', 0.8, '#2a5a94')], seed: 17 })
+        frostSoil(p)
         // Huellas y brotes que asoman.
         for (let x = 14; x < W; x += 31) {
           p.rect(x, 126 + (x % 2), 3, 1, SNOW[2])

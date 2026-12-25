@@ -29,6 +29,9 @@ export function woods(p: Painter, y: (x: number) => number, size: number, rows: 
 
 const hill = (x: number): number => 92 + wave(x, [6, 3, 1], [3, 7, 0])
 
+/** Suelo del bioma en corte, sin nada encima: lo comparten la lámina de siempre y el paisaje por semilla. */
+export const valleySoil = (p: Painter): void => ground(p, (x) => 121 + wave(x, [0.8, 5, 0]), GAME_HEIGHT, ramp('#7d5636'), { turf: ramp('#6fa63c'), blades: 6, turfH: 5, stones: ramp('#a59a8a'), stoneAmount: 0.06, path: { y: 5, h: 6, r: ramp('#b08a5e') }, seed: 5 })
+
 export const VALLEY: Recipe = {
   seed: 11,
   sky: SKY,
@@ -94,7 +97,7 @@ export const VALLEY: Recipe = {
     {
       haze: 0,
       paint(p) {
-        ground(p, (x) => 121 + wave(x, [0.8, 5, 0]), GAME_HEIGHT, ramp('#7d5636'), { turf: ramp('#6fa63c'), blades: 6, turfH: 5, stones: ramp('#a59a8a'), stoneAmount: 0.06, path: { y: 5, h: 6, r: ramp('#b08a5e') }, seed: 5 })
+        valleySoil(p)
         ammonite(p, 118, 135, 4)
         ammonite(p, 371, 136, 3)
       },

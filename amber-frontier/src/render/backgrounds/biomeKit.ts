@@ -135,7 +135,7 @@ export function tint(p: Painter, b: Pick<Recipe, 'sky' | 'grade'>, phase: DayPha
   p.grade(lerpGrade(GRADE[phase], b.grade ?? 1), rgb(stops[stops.length - 1]?.[1] ?? '#ffffff'), haze)
 }
 /** Pie de lo que crece en el plano lejano. */
-const FAR_BASE = 116
+export const FAR_BASE = 116
 
 function lerpGrade(g: readonly number[], k: number): readonly number[] {
   return g.map((v, i) => (i < 4 ? 1 : 0) * (1 - k) + v * k)
@@ -166,41 +166,81 @@ function sheet(p: Painter, m: Move | undefined, root: number, fade: boolean): Sh
   return { img, move: m?.k ?? 'still', amp: m?.amp ?? 0, s: m?.s ?? 0, root: r, tip: Math.abs(top - r) > Math.abs(bottom - r) ? top : bottom, top, bottom, life: p.life }
 }
 
+/** Con qué se pinta un bioma a una hora: su entorno, el color del horizonte y la fuerza del tinte. */
+export interface Bench {
+  readonly phase: DayPhase
+  readonly horizon: RGB
+  readonly k: number
+  env(n: number): Env
+}
+
+export function benchOf(b: Pick<Recipe, 'seed' | 'sky' | 'grade'>, phase: DayPhase, level = 1): Bench {
+  const stops = b.sky[phase]
+  return {
+    phase,
+    horizon: rgb(stops[stops.length - 1]?.[1] ?? '#ffffff'),
+    k: b.grade ?? 1,
+    env: (n) => ({ phase, night: phase === 'night', lit: phase === 'night' || phase === 'dusk', level: level % CLINIC_SCENE, clinic: level >= CLINIC_SCENE, r: rngOf(b.seed + n) }),
+  }
+}
+
+interface StackO {
+  /** Primer plano: más oscuro y solo en la banda de abajo. */
+  readonly near?: boolean
+  /** Sin tinte de fase. */
+  readonly raw?: boolean
+  readonly onto?: Painter
+  readonly extra?: (e: Env) => readonly Motion[]
+  readonly done?: (p: Painter) => void
+  /** Se desvanece arriba, donde termina la franja. */
+  readonly fade?: boolean
+}
+
+/** Tiñe lo pintado para su plano y le pone después sus luces. */
+export function finish(p: Painter, k: Bench, haze: number, o: Pick<StackO, 'near' | 'raw'>, glow?: () => void): void {
+  p.grade(o.raw ? RAW : lerpGrade((o.near ? NEAR : GRADE)[k.phase], k.k), k.horizon, haze)
+  glow?.()
+  if (o.near) p.clear((_x, y) => y < GAME_HEIGHT - NEAR_BAND)
+}
+
+/** Pinta los planos: los quietos seguidos se funden en una sola lámina; los que se mueven van aparte. */
+export function* stack(k: Bench, out: Sheet[], list: readonly Plane[], n: number, root: number, o: StackO = {}): Generator<void, void> {
+  let still: Painter | null = o.onto ?? null
+  const flush = (): void => {
+    if (!still) return
+    o.done?.(still)
+    out.push(sheet(still, undefined, root, o.fade ?? true))
+    still = null
+  }
+  let { extra } = o
+  for (const l of list) {
+    const e = k.env(n)
+    const p = new Painter(W, GAME_HEIGHT, true)
+    l.paint(p, e)
+    if (extra) p.life = [...p.life, ...extra(e)]
+    extra = undefined
+    finish(p, k, l.haze, o, () => l.glow?.(p, e))
+    if (l.move) {
+      flush()
+      out.push(sheet(p, l.move, root, o.fade ?? true))
+    } else if (still) still.over(p)
+    else still = p
+    yield
+  }
+  flush()
+}
+
+/** Solo el cielo: astros, nubes y lo que haya en el aire, sin montes. */
+export function* skySteps(b: Recipe, phase: DayPhase): Generator<void, readonly Sheet[]> {
+  const { after: _after, afterMid: _afterMid, light: _light, lightMid: _lightMid, critters: _critters, ...rest } = b
+  return (yield* bakeSteps({ ...rest, far: [], mid: [], ground: [], near: [] }, phase)).far
+}
+
 /** Hornea por pasos: quien quiera repartir el trabajo entre frames avanza el generador. */
 export function* bakeSteps(b: Recipe, phase: DayPhase, level = 1): Generator<void, SceneTiles> {
-  const env = (n: number): Env => ({ phase, night: phase === 'night', lit: phase === 'night' || phase === 'dusk', level: level % CLINIC_SCENE, clinic: level >= CLINIC_SCENE, r: rngOf(b.seed + n) })
+  const bench = benchOf(b, phase, level)
+  const { env, horizon } = bench
   const stops = b.sky[phase].map(([t, c]) => [t, rgb(c)] as const)
-  const horizon = stops[stops.length - 1]?.[1] ?? rgb('#ffffff')
-  const k = b.grade ?? 1
-
-  /** Pinta los planos: los quietos seguidos se funden en una sola lámina; los que se mueven van aparte. */
-  function* stack(out: Sheet[], list: readonly Plane[], n: number, root: number, o: { table?: typeof GRADE; raw?: boolean; onto?: Painter; extra?: (e: Env) => readonly Motion[]; done?: (p: Painter) => void; fade?: boolean; band?: boolean } = {}): Generator<void, void> {
-    let still: Painter | null = o.onto ?? null
-    const flush = (): void => {
-      if (!still) return
-      o.done?.(still)
-      out.push(sheet(still, undefined, root, o.fade ?? true))
-      still = null
-    }
-    let { extra } = o
-    for (const l of list) {
-      const e = env(n)
-      const p = new Painter(W, GAME_HEIGHT, true)
-      l.paint(p, e)
-      if (extra) p.life = [...p.life, ...extra(e)]
-      extra = undefined
-      p.grade(o.raw ? RAW : lerpGrade((o.table ?? GRADE)[phase], k), horizon, l.haze)
-      l.glow?.(p, e)
-      if (o.band) p.clear((_x, y) => y < GAME_HEIGHT - NEAR_BAND)
-      if (l.move) {
-        flush()
-        out.push(sheet(p, l.move, root, o.fade ?? true))
-      } else if (still) still.over(p)
-      else still = p
-      yield
-    }
-    flush()
-  }
 
   const far: Sheet[] = []
   const back = new Painter(W, GAME_HEIGHT, true)
@@ -235,24 +275,24 @@ export function* bakeSteps(b: Recipe, phase: DayPhase, level = 1): Generator<voi
   yield
   if (b.after) {
     const { after } = b
-    yield* stack(far, b.far, 1, FAR_BASE, { onto: back, done: (p) => after(p, env(6)) })
+    yield* stack(bench, far, b.far, 1, FAR_BASE, { onto: back, done: (p) => after(p, env(6)) })
     far.push(...clouds)
   } else {
     far.push(sheet(back, undefined, 0, true))
-    if (b.air) yield* stack(far, b.air, 8, FAR_BASE, { raw: true })
+    if (b.air) yield* stack(bench, far, b.air, 8, FAR_BASE, { raw: true })
     far.push(...clouds)
-    yield* stack(far, b.far, 1, FAR_BASE)
+    yield* stack(bench, far, b.far, 1, FAR_BASE)
   }
-  if (b.light) yield* stack(far, b.light, 6, FAR_BASE, { raw: true })
+  if (b.light) yield* stack(bench, far, b.light, 6, FAR_BASE, { raw: true })
 
   const mid: Sheet[] = []
   const { afterMid } = b
-  yield* stack(mid, b.mid, 2, MID_BASE + 1, afterMid ? { done: (p) => afterMid(p, env(7)) } : {})
-  if (b.lightMid) yield* stack(mid, b.lightMid, 7, MID_BASE, { raw: true })
+  yield* stack(bench, mid, b.mid, 2, MID_BASE + 1, afterMid ? { done: (p) => afterMid(p, env(7)) } : {})
+  if (b.lightMid) yield* stack(bench, mid, b.lightMid, 7, MID_BASE, { raw: true })
   const ground: Sheet[] = []
-  yield* stack(ground, b.ground, 3, GROUND_Y, { fade: false, ...(b.critters ? { extra: b.critters } : {}) })
+  yield* stack(bench, ground, b.ground, 3, GROUND_Y, { fade: false, ...(b.critters ? { extra: b.critters } : {}) })
   const near: Sheet[] = []
-  yield* stack(near, b.near, 4, GAME_HEIGHT, { fade: false, table: NEAR, band: true })
+  yield* stack(bench, near, b.near, 4, GAME_HEIGHT, { fade: false, near: true })
   return { far, mid, ground, near }
 }
 

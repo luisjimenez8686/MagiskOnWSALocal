@@ -7,15 +7,15 @@ import { MID_BASE, W, wave, windy, type Env, type Recipe } from '../biomeKit'
 import { marshCritters } from '../critters'
 import { woods } from './valley'
 
-const LEAF = ramp('#5c7d3c')
-const LEAF2 = ramp('#44704a')
-const BARK = ramp('#6d5a48')
-const HANG = ramp('#9aa86a')
-const WATER = ramp('#5d8a78', 0.9, '#12312f', '#e6ffe0')
-const TAR = ramp('#2c2430', 0.9, '#08060c', '#c9b8d8')
-const REED = ramp('#8f9a4c')
-const HEAD = ramp('#6d4424')
-const LILY = ramp('#6fa04a')
+export const LEAF = ramp('#5c7d3c')
+export const LEAF2 = ramp('#44704a')
+export const BARK = ramp('#6d5a48')
+export const HANG = ramp('#9aa86a')
+export const WATER = ramp('#5d8a78', 0.9, '#12312f', '#e6ffe0')
+export const TAR = ramp('#2c2430', 0.9, '#08060c', '#c9b8d8')
+export const REED = ramp('#8f9a4c')
+export const HEAD = ramp('#6d4424')
+export const LILY = ramp('#6fa04a')
 
 /** Charco de brea: labio de barro, superficie espejeante y burbujas. */
 export function tarPool(p: Painter, cx: number, cy: number, rx: number, ry: number, seed: number): void {
@@ -38,7 +38,7 @@ export function tarPool(p: Painter, cx: number, cy: number, rx: number, ry: numb
   for (const [dx, s] of [[-0.62, 3], [-0.18, 4], [0.42, 3]] as const) p.life.push(motion('boil', cx + dx * rx, cy + (s === 4 ? 1 : 0), s, s, '#c9b8d8', { c2: '#3a3042', s: seed + s + (dx > 0 ? 9 : 0) }))
 }
 
-function lily(p: Painter, x: number, y: number, s: number, bloom: boolean): void {
+export function lily(p: Painter, x: number, y: number, s: number, bloom: boolean): void {
   p.area(x - s, y - 1, x + s + 1, y + 2, (px, py) => (Math.hypot((px - x) / s, (py - y) / 1.4) > 1 || (px > x && py === y) ? null : tone(LILY, 0.4 - (px - x) / s * 0.5)))
   if (bloom) for (const [dx, dy] of [[0, -2], [-1, -1], [1, -1], [0, -1]] as const) p.put(x + dx, y + dy, dy === -2 ? [255, 246, 250] : [240, 170, 200])
 }
@@ -47,6 +47,9 @@ function lily(p: Painter, x: number, y: number, s: number, bloom: boolean): void
 function grove(p: Painter, e: Env): void {
   for (const x of spread(W, 7, e.r)) mangrove(p, x, 111, 50 + e.r() * 16, 44, e.r() < 0.5 ? LEAF : LEAF2, BARK, HANG, Math.round(x))
 }
+
+/** Suelo del bioma en corte, sin nada encima: lo comparten la lámina de siempre y el paisaje por semilla. */
+export const marshSoil = (p: Painter): void => ground(p, (x) => 121 + wave(x, [1, 4, 1]), GAME_HEIGHT, ramp('#5a4632'), { turf: ramp('#7b8f42'), blades: 6, turfH: 4, stones: ramp('#8a8070'), stoneAmount: 0.03, path: { y: 4, h: 6, r: ramp('#85694a') }, seed: 13 })
 
 export const MARSH: Recipe = {
   seed: 61,
@@ -120,7 +123,7 @@ export const MARSH: Recipe = {
     {
       haze: 0,
       paint(p) {
-        ground(p, (x) => 121 + wave(x, [1, 4, 1]), GAME_HEIGHT, ramp('#5a4632'), { turf: ramp('#7b8f42'), blades: 6, turfH: 4, stones: ramp('#8a8070'), stoneAmount: 0.03, path: { y: 4, h: 6, r: ramp('#85694a') }, seed: 13 })
+        marshSoil(p)
         tarPool(p, 92, 133, 27, 4, 3)
         tarPool(p, 262, 134, 34, 4, 7)
         tarPool(p, 412, 133, 22, 4, 11)

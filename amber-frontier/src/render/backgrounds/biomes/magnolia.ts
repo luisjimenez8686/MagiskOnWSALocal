@@ -9,18 +9,18 @@ import { magnoliaCritters } from '../critters'
 import { nightBlooms } from '../nightGlow'
 import { flower, woods } from './valley'
 
-const PINK = ramp('#f0a3c0', 0.95, '#7a3a86', '#ffffff')
-const ROSE = ramp('#e27aa8', 1, '#5f2a78', '#fff0f6')
-const CREAM = ramp('#f6e3dc', 0.8, '#a06a9a', '#ffffff')
-const LEAF = ramp('#5f9a4a')
-const GRASS = ramp('#79ac48')
-const BARK = ramp('#7b6470', 1, '#1f1a38')
-const RIVER = ramp('#5fb4d4', 0.9, '#205a90', '#ffffff')
+export const PINK = ramp('#f0a3c0', 0.95, '#7a3a86', '#ffffff')
+export const ROSE = ramp('#e27aa8', 1, '#5f2a78', '#fff0f6')
+export const CREAM = ramp('#f6e3dc', 0.8, '#a06a9a', '#ffffff')
+export const LEAF = ramp('#5f9a4a')
+export const GRASS = ramp('#79ac48')
+export const BARK = ramp('#7b6470', 1, '#1f1a38')
+export const RIVER = ramp('#5fb4d4', 0.9, '#205a90', '#ffffff')
 
 /** Flor de magnolia abierta: tépalos anchos alrededor de un centro dorado. */
 const OPEN = ['..aba..', '.abbba.', 'abcdcba', 'bbdedbb', '.cbdbc.', '..cbc..'] as const
 const BUD = ['..a..', '.abb.', 'aabbc', 'abbcc', '.bcc.'] as const
-function bloom(p: Painter, x: number, y: number, s: number, r = PINK): void {
+export function bloom(p: Painter, x: number, y: number, s: number, r = PINK): void {
   const map: readonly string[] = s > 3.6 ? OPEN : BUD
   p.begin()
   for (let j = 0; j < map.length; j++) {
@@ -34,7 +34,7 @@ function bloom(p: Painter, x: number, y: number, s: number, r = PINK): void {
   p.end({ ink: 0.4, shadow: 0.15 })
 }
 
-function magnolia(p: Painter, x: number, h: number, w: number, seed: number): void {
+export function magnolia(p: Painter, x: number, h: number, w: number, seed: number): void {
   broadleaf(p, x, MID_BASE + 1, h, w, seed % 2 ? PINK : ROSE, BARK, seed, { dots: seed % 2 ? CREAM : PINK, dotAmount: 0.3 })
   for (let i = 0; i < 9; i++) {
     const a = hash(i, seed) * Math.PI * 2
@@ -43,7 +43,10 @@ function magnolia(p: Painter, x: number, h: number, w: number, seed: number): vo
   }
 }
 
-const knoll = (x: number): number => 96 + wave(x, [6, 2, 2], [3, 6, 0])
+export const knoll = (x: number): number => 96 + wave(x, [6, 2, 2], [3, 6, 0])
+
+/** Suelo del bioma en corte, sin nada encima: lo comparten la lámina de siempre y el paisaje por semilla. */
+export const magnoliaSoil = (p: Painter): void => ground(p, (x) => 121 + wave(x, [0.8, 5, 1]), GAME_HEIGHT, ramp('#80594a', 1, '#20142c'), { turf: GRASS, blades: 6, turfH: 5, stones: ramp('#b0a4a4'), stoneAmount: 0.05, path: { y: 5, h: 6, r: ramp('#c09a80') }, seed: 41 })
 
 export const MAGNOLIA: Recipe = {
   seed: 227,
@@ -129,7 +132,7 @@ export const MAGNOLIA: Recipe = {
     {
       haze: 0,
       paint(p) {
-        ground(p, (x) => 121 + wave(x, [0.8, 5, 1]), GAME_HEIGHT, ramp('#80594a', 1, '#20142c'), { turf: GRASS, blades: 6, turfH: 5, stones: ramp('#b0a4a4'), stoneAmount: 0.05, path: { y: 5, h: 6, r: ramp('#c09a80') }, seed: 41 })
+        magnoliaSoil(p)
         for (let i = 0; i < 150; i++) {
           const x = hash(i, 5) * W
           const y = 121 + hash(i, 7) * 13

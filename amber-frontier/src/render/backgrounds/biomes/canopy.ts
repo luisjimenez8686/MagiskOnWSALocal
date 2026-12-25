@@ -7,14 +7,14 @@ import { breath, MID_BASE, W, wave, windy, type Env, type Recipe } from '../biom
 import { canopyCritters } from '../critters'
 import { glowCaps, glowShelves } from '../nightGlow'
 
-const BARK = ramp('#8a5238', 1, '#1f1428')
-const BARK2 = ramp('#74503c', 1, '#1a1428')
-const MOSS = ramp('#6f9a3a')
-const LEAF = ramp('#3f8a4a')
-const LEAF2 = ramp('#5f9f3c')
-const FERN = ramp('#58a04a')
-const WOOD = ramp('#b0824c')
-const ROPE = ramp('#cbb07a', 0.9)
+export const BARK = ramp('#8a5238', 1, '#1f1428')
+export const BARK2 = ramp('#74503c', 1, '#1a1428')
+export const MOSS = ramp('#6f9a3a')
+export const LEAF = ramp('#3f8a4a')
+export const LEAF2 = ramp('#5f9f3c')
+export const FERN = ramp('#58a04a')
+export const WOOD = ramp('#b0824c')
+export const ROPE = ramp('#cbb07a', 0.9)
 
 /** Techo de hojas en lo alto del cuadro. */
 function roof(p: Painter, y: (x: number) => number, size: number, r: Ramp, seed: number, n: number): void {
@@ -25,7 +25,7 @@ function roof(p: Painter, y: (x: number) => number, size: number, r: Ramp, seed:
 }
 
 /** Liana colgante con hojas. */
-function liana(p: Painter, x: number, y0: number, len: number, seed: number): void {
+export function liana(p: Painter, x: number, y0: number, len: number, seed: number): void {
   p.begin()
   for (let k = 0; k < len; k++) {
     const sx = x + Math.sin(k * 0.08 + seed) * 3
@@ -36,7 +36,7 @@ function liana(p: Painter, x: number, y0: number, len: number, seed: number): vo
 }
 
 /** Haces de luz entre los fustes: `list` = [x arriba, ancho]. */
-function beams(p: Painter, e: Env, a: number, list: readonly (readonly [number, number])[]): void {
+export function beams(p: Painter, e: Env, a: number, list: readonly (readonly [number, number])[]): void {
   const c = rgb(e.phase === 'dawn' ? '#ffe2c4' : e.phase === 'dusk' ? '#ffb870' : e.night ? '#9ab8ff' : '#fdffd0')
   for (const [x0, w] of list) for (let y = 14; y < GROUND_Y; y++) {
     const cx = x0 + (y - 14) * 0.36
@@ -46,7 +46,7 @@ function beams(p: Painter, e: Env, a: number, list: readonly (readonly [number, 
 }
 
 /** Plataforma redonda abrazada al tronco, con barandilla de cuerda y puntales. */
-function platform(p: Painter, x: number, y: number, half: number): void {
+export function platform(p: Painter, x: number, y: number, half: number): void {
   for (const s of [-1, 1] as const) limb(p, [[x + s * half * 0.8, y + 3], [x + s * 7, y + 17]], 2.4, 2.4, WOOD, 5)
   p.begin()
   p.area(x - half, y, x + half + 1, y + 5, (px, py) => (py === y ? tone(WOOD, px % 5 === 0 ? -0.2 : 0.75) : tone(WOOD, py === y + 4 ? -0.8 : -0.1 - (px % 5 === 0 ? 0.6 : 0))))
@@ -61,7 +61,7 @@ function platform(p: Painter, x: number, y: number, half: number): void {
 }
 
 /** Puente colgante de tablas entre dos troncos. */
-function bridge(p: Painter, x0: number, x1: number, y: number, sag: number): void {
+export function bridge(p: Painter, x0: number, x1: number, y: number, sag: number): void {
   p.begin()
   for (let x = x0; x <= x1; x++) {
     const t = (x - x0) / (x1 - x0)
@@ -78,7 +78,7 @@ function bridge(p: Painter, x0: number, x1: number, y: number, sag: number): voi
 }
 
 /** Cabaña de observación con techo de fronda. */
-function hut(p: Painter, x: number, y: number): void {
+export function hut(p: Painter, x: number, y: number): void {
   p.begin()
   p.area(x - 12, y - 20, x + 13, y, (px, py) => {
     if (Math.abs(px - x) < 4 && py > y - 13) return Math.abs(px - x) > 2 ? tone(WOOD, -0.5) : tone(WOOD, -1)
@@ -98,6 +98,9 @@ function hut(p: Painter, x: number, y: number): void {
 
 /** Baldas de hongos en los fustes: `[x, y, tamaño]`; de noche se encienden. */
 const SHELVES = [[57, 88, 5], [94, 104, 6], [262, 96, 6], [302, 108, 6], [424, 98, 5]] as const
+
+/** Suelo del bioma en corte, sin nada encima: lo comparten la lámina de siempre y el paisaje por semilla. */
+export const canopySoil = (p: Painter): void => ground(p, (x) => 121 + wave(x, [1, 4, 0], [0.6, 9, 2]), GAME_HEIGHT, ramp('#5c3f30', 1, '#160e1c'), { turf: MOSS, blades: 4, turfH: 5, stones: ramp('#8a8f80'), stoneAmount: 0.04, path: { y: 5, h: 6, r: ramp('#8a6446') }, seed: 37 })
 
 export const CANOPY: Recipe = {
   seed: 223,
@@ -196,7 +199,7 @@ export const CANOPY: Recipe = {
     {
       haze: 0,
       paint(p) {
-        ground(p, (x) => 121 + wave(x, [1, 4, 0], [0.6, 9, 2]), GAME_HEIGHT, ramp('#5c3f30', 1, '#160e1c'), { turf: MOSS, blades: 4, turfH: 5, stones: ramp('#8a8f80'), stoneAmount: 0.04, path: { y: 5, h: 6, r: ramp('#8a6446') }, seed: 37 })
+        canopySoil(p)
         // Raíces que cruzan el corte y brotes de helecho.
         for (const [x, l] of [[40, 70], [190, 56], [318, 80], [430, 44]] as const) limb(p, [[x, 128], [x + l * 0.3, 132], [x + l * 0.7, 130], [x + l, 137]], 3, 1.4, BARK2, x)
         for (const [x, h, c] of [[132, 7, '#e0583a'], [140, 5, '#e0583a'], [290, 7, '#e8a83a'], [404, 6, '#e0583a']] as const) mushroom(p, x, 123, h, h, ramp(c), ramp('#efe4cc', 0.8), x, ramp('#fff8e8', 0.5))
@@ -230,7 +233,7 @@ export const CANOPY: Recipe = {
 }
 
 /** Hongo de repisa en un tronco. */
-function shelf(p: Painter, x: number, y: number, s: number): void {
+export function shelf(p: Painter, x: number, y: number, s: number): void {
   const r = ramp('#e0a45a')
   for (const [dx, dy, k] of [[0, 0, 1], [2, -5, 0.75], [-1, 5, 0.8]] as const) {
     p.begin()

@@ -70,7 +70,7 @@ const MODULES = [
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/OfflineSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse', 'src/game/world/Journey', 'src/game/world/Landmarks',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
-  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/IslandView', 'src/game/world/Levels', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit', 'src/game/world/Sky', 'src/game/world/SkyVisit',
+  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/Scape', 'src/render/scape/biomes/index', 'src/game/world/IslandView', 'src/game/world/Levels', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit', 'src/game/world/Sky', 'src/game/world/SkyVisit',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
   'src/game/HudQuick', 'src/game/wellbeing/DayLog', 'src/game/wellbeing/FocusLog', 'src/game/wellbeing/BreakCare', 'src/game/progression/StreakSystem', 'src/game/progression/Novelty', 'src/game/world/BreakTeam', 'src/ui/placeTip', 'src/ui/tabIds',
@@ -3148,6 +3148,68 @@ if (section('La semilla manda en todos los niveles, del −10 al +5')) {
     const a = at(31), b = at(32), c = at(31)
     check('cambiar la semilla cambia el suelo, la mina y el cielo; repetirla los repite', a.every((v, i) => v !== b[i] && v === c[i]) && a[0].includes(String(w.expedition.island.padX)))
   }
+}
+
+// ---------------------------------------------------------------- el paisaje de la isla
+if (section('El paisaje de la isla: zonas, plantas y mezcla por semilla')) {
+  const { Island, PLAYABLE_BIOMES, Scape, scapeOf, ZONES, ZONES_PER_BIOME, SCAPES, SCAPE, ISLAND_LENGTH, planeLength, zoneSpot } = m
+  const text = (s, layers) => JSON.stringify([s.zones, layers.map((l, i) => l.tiers.map((t, j) => s.plant(planeLength(l.plane), i * 8 + j, t.of, t.gap)))])
+  let bad = '', recipe = '', hash = 2166136261
+  const mix = []
+  for (const b of PLAYABLE_BIOMES) {
+    const layers = SCAPES[b]
+    // Las recetas: cada peso y cada separación, para las cinco zonas; un suelo que se pueda pisar y un horizonte.
+    if (new Set(ZONES[b]).size !== ZONES_PER_BIOME) recipe ||= `${b}: zonas`
+    for (const id of ['far', 'hills', 'mid', 'ground', 'near']) if (!layers.some((l) => l.plane === id)) recipe ||= `${b}: falta el plano ${id}`
+    if (!layers.find((l) => l.plane === 'ground')?.base?.length) recipe ||= `${b}: sin suelo`
+    for (const l of layers) {
+      if (!(l.haze >= 0 && l.haze < 1)) recipe ||= `${b} ${l.plane}: bruma ${l.haze}`
+      for (const t of l.tiers) {
+        if (t.gap.length !== ZONES_PER_BIOME || t.gap.some((g) => !(g > 0.2))) recipe ||= `${b} ${l.plane}: separación ${t.gap}`
+        for (const k of t.of) if (k.at.length !== ZONES_PER_BIOME || k.at.some((v) => !(v >= 0)) || !k.at.some((v) => v > 0) || !(k.w > 0)) recipe ||= `${b} ${l.plane}: pesos ${k.at}`
+      }
+    }
+    const seen = new Set()
+    for (let world = 0; world < 60; world++) {
+      const isle = new Island(b, world * 7919 + 5)
+      const s = new Scape(isle)
+      const fail = (why) => { bad ||= `${b} ${world}: ${why}` }
+      const n = s.zones.length
+      if (n < SCAPE.zones[0] || n > SCAPE.zones[1]) fail(`${n} zonas`)
+      if (new Set(s.zones.map((z) => z.kind)).size !== ZONES_PER_BIOME) fail('no salen las cinco')
+      if (s.zones.some((z, i) => z.kind === s.zones[(i + 1) % n].kind)) fail('dos iguales seguidas')
+      if (Math.abs(s.zones.reduce((a, z) => a + z.span, 0) - 1) > 1e-9) fail('las zonas no dan la vuelta entera')
+      for (let i = 0; i < 400; i++) {
+        s.mixAt(i / 400, mix)
+        if (Math.abs(mix.reduce((a, v) => a + v, 0) - 1) > 1e-9 || mix.some((v) => v < 0)) fail(`mezcla en ${i / 400}`)
+        if (!(mix[s.zoneAt(i / 400).kind] >= 0.5 - 1e-9)) fail(`en ${i / 400} manda otra zona`)
+      }
+      layers.forEach((l, i) => l.tiers.forEach((t, j) => {
+        const long = planeLength(l.plane)
+        const list = s.plant(long, i * 8 + j, t.of, t.gap)
+        if (list.length < 3) fail(`${l.plane} casi vacío (${list.length})`)
+        for (const q of list) if (!(q.x >= 0 && q.x <= long + 12 && q.pick >= 0 && q.pick < 1 && t.of[q.kind])) fail(`${l.plane}: planta fuera (${q.x})`)
+        t.of.forEach((k, kind) => { if (k.few && list.filter((q) => q.kind === kind).length > k.few) fail(`${l.plane}: demasiados hitos`) })
+        // Lo que solo crece en una zona no aparece en medio de otra.
+        for (const q of list) { s.mixAt(q.x / long, mix); if (mix.every((v, z) => v === 0 || t.of[q.kind].at[z] === 0) && Math.abs(q.x % long) > 40 && (s.mixAt((q.x - t.of[q.kind].w / 2) / long, mix), mix.every((v, z) => v === 0 || t.of[q.kind].at[z] === 0))) fail(`${l.plane}: planta de otra zona en ${q.x}`) }
+      }))
+      const p = text(s, layers)
+      if (text(new Scape(new Island(b, world * 7919 + 5)), layers) !== p) fail('otra vez, otro paisaje')
+      if (seen.has(p)) fail('repetido')
+      seen.add(p)
+    }
+    const p = text(new Scape(new Island(b, 2024)), layers)
+    for (let i = 0; i < p.length; i++) hash = Math.imul(hash ^ p.charCodeAt(i), 16777619) >>> 0
+  }
+  check('las doce recetas están completas', recipe === '', recipe)
+  check('720 islas: zonas, mezcla y plantas en su sitio, iguales con la misma semilla y distintas con otra', bad === '', bad)
+  // Los planos dan la vuelta a la vez que la isla y sus láminas de 480 px cierran sin salto.
+  check('todos los planos cierran al dar la vuelta', Object.values(SCAPE.plane).every((v) => Math.abs((ISLAND_LENGTH * v) % 480) < 1e-6 || Math.abs((ISLAND_LENGTH * v) % 480 - 480) < 1e-6))
+  check('la zona que se ve recorre la isla entera una sola vez', zoneSpot(0, 0) === 0 && Math.abs(zoneSpot(ISLAND_LENGTH / 2, 0) - 0.5) < 1e-9 && Math.abs(zoneSpot(ISLAND_LENGTH, 0)) < 1e-9)
+  const isle = new Island('fern_valley', 3)
+  check('el paisaje de una isla se calcula una vez', scapeOf(isle) === scapeOf(isle) && scapeOf(isle) !== scapeOf(new Island('fern_valley', 3)))
+  // Las partidas empezadas conservan su paisaje.
+  check('el paisaje del mundo 2024 es el de siempre', hash === 3298482345, `${hash}`)
 }
 
 // ---------------------------------------------------------------- el cielo
