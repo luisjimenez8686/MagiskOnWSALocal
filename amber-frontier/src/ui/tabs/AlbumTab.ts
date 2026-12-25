@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../../i18n'
-import { ACHIEVEMENT_IDS, achievementName, achievementText } from '../../game/progression/AchievementSystem'
+import { ACHIEVEMENT_IDS, achievementName, achievementNeed, achievementProgress, achievementText, type AchievementId } from '../../game/progression/AchievementSystem'
 import { LAB, TEMPERAMENT } from '../../game/config'
 import { INCLUSION_IDS, SKELETON_IDS } from '../../game/sanctuary/Lab'
 import { formatNumber } from '../../game/format'
@@ -13,7 +13,7 @@ import { AMPHIBIOUS, vocalFamily, livesIn, type Diet, TEMPERAMENT_OF, temperamen
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank } from '../../game/combat/Combat'
-import { bar, button, el, section, tip } from '../dom'
+import { bar, button, el, section, setText, tip } from '../dom'
 import { resistantTo, vulnerableTo } from '../../game/combat/Affinity'
 import { AFFINITY } from '../../game/config'
 import { dinoPortraitUrl, inclusionGemUrl, portraitImg, trophyUrl } from '../portraits'
@@ -194,6 +194,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   applyFilter()
 
   const ach = section(t('ui.album.achievements', { n: world.achievements.unlocked.size, total: ACHIEVEMENT_IDS.length }), 'trophy')
+  const counts: { id: AchievementId; n: HTMLDivElement }[] = []
   for (const id of ACHIEVEMENT_IDS) {
     const got = world.achievements.unlocked.has(id)
     const row = el('div', got ? 'tb-ach' : 'tb-ach locked')
@@ -201,10 +202,19 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     const body = el('div', 'tb-grow')
     body.append(el('div', 'tb-strong tb-small', achievementName(id)), el('div', 'tb-small tb-muted', achievementText(id)))
     row.append(body)
+    // (L4·92) Lo que falta, a la vista, en los que piden una cantidad.
+    if (!got && achievementNeed(id) > 1) {
+      const n = el('div', 'tb-small tb-ach-n')
+      counts.push({ id, n })
+      row.append(n)
+    }
     ach.append(row)
   }
   root.append(ach)
-  return archive.update
+  return () => {
+    archive.update()
+    for (const c of counts) setText(c.n, `${formatNumber(Math.floor(achievementProgress(c.id, world.stats)))} / ${formatNumber(achievementNeed(c.id))}`)
+  }
 }
 
 /** (L3·32) Subvista compacta del Archivo de Récords Históricos (toda la cuenta; sobrevive a la Nueva Reserva). */

@@ -35,10 +35,12 @@ export interface AtlasState {
   wonders: Record<BiomeId, boolean>
   sightings: Sighting[]
   sightTimer: number
-  /** Capítulos desbloqueados (1–6) y notas de campo (0–12). */
+  /** Capítulos desbloqueados (1–9) y notas de campo de las seis primeras islas (0–12); las otras salen de su cartografía. */
   chapters: number
   notes: number
   decision: Decision
+  /** (L4·91) La Dra. Mar Arce ha cerrado el cuaderno. */
+  epilogue: boolean
   /** Código sembrado activo (0–9999) y segundos restantes; -1 sin sector. */
   sectorCode: number
   sectorLeft: number
@@ -57,8 +59,14 @@ export interface ChronicleCtx {
   parkLevel: number
 }
 
-export const CHAPTERS = 6
-export const NOTES = 12
+/** La Crónica principal acaba con una decisión; después (L4·91) siguen las islas de fuera y el epílogo. */
+export const MAIN_CHAPTERS = 6
+export const CHAPTERS = 9
+/** Isla de la que habla cada capítulo de la segunda parte. */
+export const LATE_CHAPTERS: readonly BiomeId[] = ['ochre_dunes', 'primordial_canopy', 'permian_basin']
+/** Dos notas por isla. Las de las seis primeras llegan con la cartografía total y las demás, con la de su isla. */
+export const NOTES = BIOME_IDS.length * 2
+const BASE_NOTES = BASE_BIOMES.length * 2
 export const SECTORS = 4
 
 function perBiome<T>(v: T): Record<BiomeId, T> {
@@ -68,7 +76,7 @@ function perBiome<T>(v: T): Record<BiomeId, T> {
 export function newAtlasState(): AtlasState {
   return {
     explored: perBiome(0), camps: perBiome(0), landmarks: perBiome(0), wonders: perBiome(false), sightings: [], sightTimer: ATLAS.sightingEvery * 0.5,
-    chapters: 1, notes: 0, decision: 'none', sectorCode: -1, sectorLeft: 0,
+    chapters: 1, notes: 0, decision: 'none', epilogue: false, sectorCode: -1, sectorLeft: 0,
   }
 }
 
@@ -136,9 +144,29 @@ export class AtlasSystem {
     const before = this.sectors(b)
     this.state.explored[b] = Math.min(1e9, this.state.explored[b] + meters)
     if (this.sectors(b) <= before) return false
-    const target = Math.min(NOTES, noteCountFor(this.totalSectors()))
+    const target = noteCountFor(this.totalSectors())
     if (target > this.state.notes) this.state.notes = target
     return true
+  }
+
+  /** ¿Está escrita la nota `i` (0–23)? Las islas van en el orden de `BIOME_IDS`, dos notas cada una. */
+  noteOpen(i: number): boolean {
+    if (i < BASE_NOTES) return i < this.state.notes
+    const b = BIOME_IDS[i >> 1]
+    return b !== undefined && this.sectors(b) >= (ATLAS.outerNotes[i & 1] ?? SECTORS)
+  }
+
+  /** Notas escritas en total (0–24). */
+  noteCount(): number {
+    let n = this.state.notes
+    for (let i = BASE_NOTES; i < NOTES; i++) if (this.noteOpen(i)) n++
+    return n
+  }
+
+  /** ¿Están las dos notas de una isla? (dan ADN en ella) */
+  studied(b: BiomeId): boolean {
+    const i = BIOME_IDS.indexOf(b) * 2
+    return this.noteOpen(i) && this.noteOpen(i + 1)
   }
 
   /** Parajes descubiertos (0–6) de una isla. */
@@ -251,21 +279,44 @@ export class AtlasSystem {
     if (n === 3 && this.campCount() >= ATLAS.chapterCamps) n = 4
     if (n === 4 && ctx.parkLevel >= ATLAS.chapterParkLevel) n = 5
     if (n === 5 && ctx.species >= ATLAS.chapterFinalSpecies && BASE_BIOMES.every((b) => this.sectors(b) > 0)) n = 6
+    if (this.state.decision === 'none') return n
+    // (L4·91) La segunda parte no depende de lo que haya ahora en el Parque: una Nueva Reserva no la corta.
+    n = MAIN_CHAPTERS
+    for (const b of LATE_CHAPTERS) {
+      if (this.sectors(b) < ATLAS.lateSectors) break
+      n++
+    }
     return n
+  }
+
+  /** Islas con la cartografía que pide el epílogo (0–12). */
+  epilogueIsles(): number {
+    let n = 0
+    for (const b of BIOME_IDS) if (this.sectors(b) >= ATLAS.lateSectors) n++
+    return n
+  }
+
+  /** (L4·91) Cierra el cuaderno la primera vez que se cumple todo; `true` solo entonces. */
+  closeBook(): boolean {
+    if (this.state.epilogue || this.state.chapters < CHAPTERS || this.epilogueIsles() < BIOME_IDS.length) return false
+    this.state.epilogue = true
+    return true
   }
 
   /** Sube los capítulos; devuelve el número del nuevo capítulo o 0. */
   advanceChronicle(ctx: ChronicleCtx): number {
-    const notes = Math.min(NOTES, noteCountFor(this.totalSectors()))
+    const notes = noteCountFor(this.totalSectors())
     if (notes > this.state.notes) this.state.notes = notes
     const n = this.chaptersFor(ctx)
     if (n <= this.state.chapters) return 0
-    this.state.chapters = n
+    // La segunda parte se lee capítulo a capítulo, aunque ya se cumplan los tres.
+    this.state.chapters = this.state.chapters >= MAIN_CHAPTERS ? this.state.chapters + 1 : n
+    if (this.state.chapters < n) return this.state.chapters
     return n
   }
 
   get canDecide(): boolean {
-    return this.state.chapters >= CHAPTERS && this.state.decision === 'none'
+    return this.state.chapters >= MAIN_CHAPTERS && this.state.decision === 'none'
   }
 
   get complete(): boolean {
@@ -296,10 +347,10 @@ export class AtlasSystem {
   }
 }
 
-/** Notas de campo desbloqueadas con `sectors` sectores revelados (la nota k pide ≈1,75·k sectores). */
+/** Notas de las seis primeras islas con `sectors` sectores revelados (la nota k pide ≈1,75·k sectores). */
 export function noteCountFor(sectors: number): number {
   let n = 0
-  for (let k = 1; k <= NOTES; k++) if (sectors >= Math.ceil(1 + 1.75 * (k - 1))) n = k
+  for (let k = 1; k <= BASE_NOTES; k++) if (sectors >= Math.ceil(1 + 1.75 * (k - 1))) n = k
   return n
 }
 
@@ -331,9 +382,10 @@ export function parseAtlas(raw: unknown): AtlasState {
   }
   base.sightTimer = num(o['sightTimer'], base.sightTimer, 0, ATLAS.sightingEvery)
   base.chapters = posInt(o['chapters'], 1, 1, CHAPTERS)
-  base.notes = posInt(o['notes'], 0, 0, NOTES)
+  base.notes = posInt(o['notes'], 0, 0, BASE_NOTES)
   const d = o['decision']
   base.decision = d === 'conservation' || d === 'genomics' || d === 'outreach' ? d : 'none'
+  base.epilogue = o['epilogue'] === true && base.chapters >= CHAPTERS
   base.sectorCode = posInt(o['sectorCode'], -1, -1, 9999)
   base.sectorLeft = base.sectorCode >= 0 ? num(o['sectorLeft'], 0, 0, ATLAS.sectorLife) : 0
   return base

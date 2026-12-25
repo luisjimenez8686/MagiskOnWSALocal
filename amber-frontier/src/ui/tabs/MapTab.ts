@@ -1,16 +1,17 @@
 import { t, type TranslationKey } from '../../i18n'
 import { ATLAS, COMBAT, REPUTATION } from '../../game/config'
+import type { GameWorld } from '../../game/GameWorld'
 import { clock } from '../../game/endgame/Endgame'
-import { CHAPTERS, DECISIONS, NOTES, parseSectorCode, SECTORS, sectorCodeText, seededSector } from '../../game/world/AtlasSystem'
+import { CHAPTERS, DECISIONS, MAIN_CHAPTERS, NOTES, parseSectorCode, SECTORS, sectorCodeText, seededSector } from '../../game/world/AtlasSystem'
 import { LANDMARKS, LANDMARKS_PER_BIOME, WONDERS } from '../../game/world/Landmarks'
 import { isleAt, MAP_H, MAP_W, MapArt } from '../../render/MapArt'
 import { WonderCard } from '../../render/WonderCard'
 import { apexOf } from '../../game/combat/Combat'
-import { SPECIES } from '../../game/speciesCatalog'
+import { SPECIES, SPECIES_IDS } from '../../game/speciesCatalog'
 import { BAIT_IDS, isBiomeUnlocked } from '../../game/ExpeditionSystem'
 import { formatNumber } from '../../game/format'
 import { pieceName, specialistName } from '../../game/SpecialistSystem'
-import { BIOME_IDS, BIOMES, isOuterBiome, isPlayableBiome, PLAYABLE_BIOMES, type BiomeId } from '../../game/world/biomes'
+import { BASE_BIOMES, BIOME_IDS, BIOMES, isOuterBiome, isPlayableBiome, PLAYABLE_BIOMES, type BiomeId } from '../../game/world/biomes'
 import type { IconId } from '../../render/IconArt'
 import { bar, button, copyText, el, section, setDisabled, setLabel, setText, toggle, tip } from '../dom'
 import { iconImg } from '../../render/IconArt'
@@ -28,6 +29,11 @@ import type { TabRender } from '../types'
 
 /** Un solo mapa horneado para toda la sesión. */
 const mapArt = new MapArt()
+/** Las postales también se quedan: la Tableta rehace la pestaña con cada novedad y volver a pintarlas se vería como un parpadeo. */
+let atlasCard: WonderCard | null = null
+let epilogueCards: readonly [WonderCard, WonderCard] | null = null
+let epilogueStart = -1
+const newCard = (): WonderCard => new WonderCard(el('canvas', 'tb-postcard'))
 
 const WEATHER_ICON: Readonly<Record<string, IconId>> = { clear: 'sun', rain: 'rain', storm: 'storm', fog: 'fog', ash: 'ash', aurora: 'aurora', sandstorm: 'sandstorm', spores: 'spores', mineral: 'mineral', eclipse: 'eclipse' }
 
@@ -260,7 +266,7 @@ const renderAtlasPane: TabRender = (root, { world }) => {
   // Su maravilla: la postal, el nombre y lo que se cuenta de ella. Sin ver, solo la silueta.
   const wonderBox = el('div', 'tb-col')
   const wonderName = el('div', 'tb-strong')
-  const postcard = new WonderCard(el('canvas', 'tb-postcard'))
+  const postcard = (atlasCard ??= newCard())
   const wonderText = el('div', 'tb-small tb-muted')
   const wonderCount = el('div', 'tb-small')
   const wonderGo = button(t('ui.atlas.wonderGo'), () => world.orderWonder(), 'vehicle')
@@ -394,7 +400,7 @@ const renderAtlasPane: TabRender = (root, { world }) => {
   }
 }
 
-/** (F4·36) Crónica Científica de la Dra. Mar Arce. */
+/** (F4·36, L4·91) Crónica Científica de la Dra. Mar Arce: seis capítulos, la decisión, tres más por las islas de fuera y el epílogo. */
 const renderChroniclePane: TabRender = (root, { world }) => {
   const atlas = world.atlas
   const head = section(t('ui.map.view.chronicle'), 'album')
@@ -407,14 +413,39 @@ const renderChroniclePane: TabRender = (root, { world }) => {
   head.append(card0)
   root.append(head)
   const chapters: { title: HTMLDivElement; text: HTMLDivElement; card: HTMLDivElement }[] = []
-  for (let i = 1; i <= CHAPTERS; i++) {
+  const addChapter = (into: HTMLElement): void => {
     const card = el('div', 'tb-card tb-col')
     const title = el('div', 'tb-strong')
     const text = el('div', 'tb-small tb-fact')
     card.append(title, text)
-    root.append(card)
+    into.append(card)
     chapters.push({ title, text, card })
   }
+  for (let i = 1; i <= MAIN_CHAPTERS; i++) addChapter(root)
+
+  const dec = section(t('ui.chronicle.decide'), 'album')
+  const decText = el('div', 'tb-small tb-muted', t('ui.chronicle.decideText'))
+  dec.append(decText)
+  const decRows: { root: HTMLElement; button: HTMLButtonElement }[] = []
+  for (const d of DECISIONS) {
+    const row = el('div', 'tb-card')
+    const body = el('div', 'tb-grow tb-col')
+    body.append(el('div', 'tb-strong', t(`chronicle.decision.${d}.name`)), el('div', 'tb-small tb-muted', t(`chronicle.decision.${d}.text`)))
+    const b = button(t('ui.chronicle.choose'), () => world.decideChronicle(d))
+    decRows.push({ root: row, button: b })
+    row.append(body, b)
+    dec.append(row)
+  }
+  const chosen = el('div', 'tb-small tb-strong')
+  dec.append(chosen)
+  root.append(dec)
+
+  const late = section(t('ui.chronicle.part2'), 'album')
+  for (let i = MAIN_CHAPTERS + 1; i <= CHAPTERS; i++) addChapter(late)
+  const end = epilogueCard(world)
+  late.append(end.root)
+  root.append(late)
+
   const notesSec = section(t('ui.chronicle.notes'), 'album')
   const notes: HTMLDivElement[] = []
   notesSec.append(el('div', 'tb-small tb-muted', t('ui.chronicle.notesHint')))
@@ -426,30 +457,16 @@ const renderChroniclePane: TabRender = (root, { world }) => {
     notesSec.append(n)
   }
   root.append(notesSec)
-  const dec = section(t('ui.chronicle.decide'), 'album')
-  const decText = el('div', 'tb-small tb-muted', t('ui.chronicle.decideText'))
-  dec.append(decText)
-  const decBtns: HTMLButtonElement[] = []
-  for (const d of DECISIONS) {
-    const row = el('div', 'tb-card')
-    const body = el('div', 'tb-grow tb-col')
-    body.append(el('div', 'tb-strong', t(`chronicle.decision.${d}.name`)), el('div', 'tb-small tb-muted', t(`chronicle.decision.${d}.text`)))
-    const b = button(t('ui.chronicle.choose'), () => world.decideChronicle(d))
-    decBtns.push(b)
-    row.append(body, b)
-    dec.append(row)
-  }
-  const chosen = el('div', 'tb-small tb-strong')
-  dec.append(chosen)
-  root.append(dec)
 
-  let lastKey = -1
+  let lastKey = ''
   return () => {
+    end.update()
     const s = atlas.state
-    const key = s.chapters * 100 + s.notes * 4 + DECISIONS.indexOf(s.decision as (typeof DECISIONS)[number]) + 1
+    const written = atlas.noteCount()
+    const key = `${s.chapters}|${written}|${s.decision}`
     if (key === lastKey) return
     lastKey = key
-    setText(prog, t('ui.chronicle.progress', { c: s.chapters, cm: CHAPTERS, n: s.notes, nm: NOTES }))
+    setText(prog, t('ui.chronicle.progress', { c: s.chapters, cm: CHAPTERS, n: written, nm: NOTES }))
     chapters.forEach((c, i) => {
       const n = i + 1
       const open = n <= s.chapters
@@ -459,12 +476,92 @@ const renderChroniclePane: TabRender = (root, { world }) => {
       c.text.hidden = !open
     })
     notes.forEach((nd, i) => {
-      const open = i < s.notes
-      setText(nd, open ? `${i + 1}. ${t(`chronicle.note${i + 1}` as TranslationKey)}` : `${i + 1}. ${t('ui.chronicle.noteLocked')}`)
+      const open = atlas.noteOpen(i)
+      const text = open ? t(`chronicle.note${i + 1}` as TranslationKey) : i < BASE_BIOMES.length * 2 ? t('ui.chronicle.noteLocked') : t('ui.chronicle.noteOuter', { n: ATLAS.outerNotes[i & 1] ?? SECTORS })
+      setText(nd, `${i + 1}. ${text}`)
       nd.classList.toggle('tb-muted', !open)
     })
-    for (const b of decBtns) setDisabled(b, !atlas.canDecide)
-    chosen.hidden = s.decision === 'none'
-    if (s.decision !== 'none') setText(chosen, t('ui.chronicle.chosen', { name: t(`chronicle.decision.${s.decision}.name`) }))
+    const done = s.decision !== 'none'
+    decText.hidden = done
+    decRows.forEach((r, i) => {
+      // Ya elegido, solo queda el camino que se tomó.
+      r.root.hidden = done && DECISIONS[i] !== s.decision
+      r.button.hidden = done
+      setDisabled(r.button, !atlas.canDecide)
+    })
+    chosen.hidden = !done
+    if (done) setText(chosen, t('ui.chronicle.chosen', { name: t(`chronicle.decision.${s.decision as (typeof DECISIONS)[number]}.name`) }))
   }
+}
+
+const NUMBERS = ['species', 'km', 'wonders', 'photos', 'rescues', 'focus'] as const
+/** Segundos que se queda cada isla en la postal del epílogo, y cuándo empieza a pintarse la siguiente (ya acabado el fundido). */
+const SLIDE = 9
+const SLIDE_NEXT = 2.5
+
+/** (L4·91) El epílogo: las doce maravillas de una en una, lo que escribe la doctora y la reserva en números. */
+function epilogueCard(world: GameWorld): { root: HTMLElement; update: () => void } {
+  const card = el('div', 'tb-card tb-col')
+  const title = el('div', 'tb-strong')
+  const body = el('div', 'tb-letter')
+  // Dos postales superpuestas: la siguiente se pinta sin verse y una se funde con la otra.
+  const slides = (epilogueCards ??= [newCard(), newCard()])
+  const frame = el('div', 'tb-slides')
+  frame.append(slides[0].canvas, slides[1].canvas)
+  const where = el('div', 'tb-small tb-muted')
+  const texts = [el('div', 'tb-small tb-fact'), el('div', 'tb-small tb-fact'), el('div', 'tb-small tb-fact')] as const
+  const sign = el('div', 'tb-small tb-strong', t('chronicle.epilogue.sign'))
+  const grid = el('div', 'tb-archive tb-archive-3')
+  const cells = NUMBERS.map((k) => {
+    const cell = el('div', 'tb-archive-cell')
+    const value = el('div', 'tb-archive-value')
+    cell.append(value, el('div', 'tb-small tb-muted', t(`ui.chronicle.num.${k}`)))
+    grid.append(cell)
+    return value
+  })
+  body.append(frame, where, ...texts, sign, el('div', 'tb-small tb-strong', t('ui.chronicle.numbers')), grid)
+  card.append(title, body)
+  let last = -1
+  let slide = -1
+  const update = (): void => {
+    const s = world.atlas.state
+    const n = s.epilogue ? BIOME_IDS.length + 1 : world.atlas.epilogueIsles()
+    if (n !== last) {
+      last = n
+      card.classList.toggle('locked', !s.epilogue)
+      body.hidden = !s.epilogue
+      setText(title, s.epilogue ? t('chronicle.epilogue.title') : t('ui.chronicle.epilogueLocked', { n, max: BIOME_IDS.length }))
+      if (s.epilogue) {
+        setText(texts[0], t('chronicle.epilogue.text'))
+        if (s.decision !== 'none') setText(texts[1], t(`chronicle.epilogue.${s.decision}`))
+        setText(texts[2], t('chronicle.epilogue.end'))
+      }
+    }
+    if (!s.epilogue) return
+    const now = performance.now() / 1000
+    if (epilogueStart < 0) epilogueStart = now
+    const i = Math.floor((now - epilogueStart) / SLIDE)
+    const b = BIOME_IDS[i % BIOME_IDS.length] ?? 'fern_valley'
+    const seen = s.wonders[b]
+    slides[(i & 1) as 0 | 1].show(b, seen, world.lowPower)
+    if ((now - epilogueStart) % SLIDE > SLIDE_NEXT) {
+      const next = BIOME_IDS[(i + 1) % BIOME_IDS.length] ?? 'fern_valley'
+      slides[(1 - (i & 1)) as 0 | 1].show(next, s.wonders[next], true)
+    }
+    if (i !== slide) {
+      slide = i
+      slides[0].canvas.classList.toggle('off', (i & 1) === 1)
+      slides[1].canvas.classList.toggle('off', (i & 1) === 0)
+      setText(where, seen ? `${t(`wonder.${WONDERS[b]}`)} · ${t(`biome.${b}.name`)}` : t(`biome.${b}.name`))
+    }
+    let metres = 0
+    for (const id of BIOME_IDS) metres += s.explored[id]
+    const hours = world.stats.focusSeconds / 3600
+    const values = [
+      `${world.album.seenCount} / ${SPECIES_IDS.length}`, `${formatNumber(Math.round(metres / 1000))} km`, `${world.atlas.wonders()} / ${BIOME_IDS.length}`,
+      formatNumber(world.album.state.totalPhotos), formatNumber(world.stats.rescues), `${formatNumber(Math.floor(hours))} h`,
+    ]
+    cells.forEach((c, k) => setText(c, values[k] ?? ''))
+  }
+  return { root: card, update }
 }

@@ -1,7 +1,7 @@
 // (L3·49) Pruebas sin DOM: `npm run test:sim`. Empaqueta la lógica pura con Vite y la ejecuta en Node.
 //   1. migración de guardados v1 → versión actual   2. rechazo de partidas ajenas (Taskbar Hero) o rotas
 //   3. simulación acelerada de 12 h sin NaN ni desbordamientos   4. 0 emojis en la interfaz
-//   5. 0 fugas de DOM en src/game/   6. Steamworks: 50 logros únicos y estadísticas válidas
+//   5. 0 fugas de DOM en src/game/   6. Steamworks: 65 logros únicos, 16 estadísticas y Rich Presence en todos los idiomas
 //   7. lógica de la Fase 6 (búsqueda, vista previa, marcos, música)
 //   8. textos con clave numérica o de catálogo: las que TypeScript no puede comprobar
 //   Balance 1–6: los bloques de `balance-suite.mjs`, con su tabla de números al final. `npm run test:balance` ejecuta solo esos.
@@ -64,7 +64,7 @@ const files = (dir, ext = /\.(ts|css|html)$/) =>
 const ENTRY = '\0sim-entry'
 const MODULES = [
   'src/game/GameWorld', 'src/game/SaveSystem', 'src/game/config', 'src/game/speciesCatalog', 'src/game/speciesQuery', 'src/game/SavePreview',
-  'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/game/Settings', 'src/game/audio/Themes', 'src/game/audio/Score', 'src/game/audio/MusicSystem', 'src/audio/instruments', 'src/audio/nature', 'src/audio/effects', 'src/audio/AmbientSoundscape', 'shared/ipc',
+  'src/game/PhotoFrames', 'src/game/progression/AchievementSystem', 'src/platform/steamAchievements', 'src/platform/steamStats', 'src/platform/steamPresence', 'src/game/Settings', 'src/game/audio/Themes', 'src/game/audio/Score', 'src/game/audio/MusicSystem', 'src/audio/instruments', 'src/audio/nature', 'src/audio/effects', 'src/audio/AmbientSoundscape', 'shared/ipc',
   'src/game/combat/Affinity', 'src/game/combat/Status', 'src/game/combat/WaveEvents', 'src/game/combat/TacticalLog', 'src/game/combat/Combat', 'src/game/ContainmentEmergencySystem', 'src/engine/GameLoop',
   'src/i18n/index', 'src/game/progression/Wardrobe', 'src/game/progression/Livery', 'src/game/progression/UniqueSystem', 'src/game/sanctuary/Lab', 'src/game/world/AtlasSystem', 'src/game/SpecialistSystem',
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/OfflineSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
@@ -315,13 +315,139 @@ if (section('5. Lógica sin DOM')) {
 // ---------------------------------------------------------------- 6. Steam
 if (section('6. Steamworks')) {
   const names = m.ACHIEVEMENT_IDS.map((id) => m.steamApiName(id))
-  check('50 logros', m.ACHIEVEMENT_IDS.length === 50, String(m.ACHIEVEMENT_IDS.length))
-  check('nombres de API únicos y válidos', new Set(names).size === 50 && names.every((n) => typeof n === 'string' && m.STEAM_API_NAME_RE.test(n)), names.filter((n, i) => names.indexOf(n) !== i).join(', '))
+  check('65 logros', m.ACHIEVEMENT_IDS.length === 65, String(m.ACHIEVEMENT_IDS.length))
+  check('nombres de API únicos y válidos', new Set(names).size === 65 && names.every((n) => typeof n === 'string' && m.STEAM_API_NAME_RE.test(n)), names.filter((n, i) => names.indexOf(n) !== i).join(', '))
   const w = newWorld()
   const v = m.steamStatValues(w.stats)
   check('estadísticas enteras de 32 bits', Object.keys(v).length === m.STEAM_STAT_NAMES.length && Object.entries(v).every(([k, n]) => m.STEAM_API_NAME_RE.test(k) && Number.isInteger(n) && n >= 0))
   const huge = m.steamStatValues({ ...w.stats, fundsEarned: 1e300, kills: NaN })
   check('estadísticas saturan sin romperse', huge.STAT_FUNDS_EARNED === 2_147_483_647 && huge.STAT_DEFEATS === 0)
+  check('16 estadísticas con las cinco de la Fase 10', m.STEAM_STAT_NAMES.length === 16 && ['STAT_ENDLESS_MAX', 'STAT_BOSSRUSH_WINS', 'STAT_INSPECTIONS_S', 'STAT_INCLUSIONS', 'STAT_BRANCHES_DONE'].every((k) => m.STEAM_STAT_NAMES.includes(k)))
+  // Una partida nueva no tiene nada hecho; una con todo hecho los tiene todos.
+  check('una partida nueva empieza sin logros', m.ACHIEVEMENT_IDS.every((id) => m.achievementProgress(id, w.stats) < m.achievementNeed(id)), m.ACHIEVEMENT_IDS.filter((id) => m.achievementProgress(id, w.stats) >= m.achievementNeed(id)).join())
+  const all = Object.fromEntries(Object.entries(w.stats).map(([k, x]) => [k, typeof x === 'boolean' ? true : 1e9]))
+  check('con todo hecho, los 65', new m.AchievementSystem().check(all, []).length === 65 && m.ACHIEVEMENT_IDS.every((id) => m.achievementProgress(id, all) === m.achievementNeed(id)))
+  const nan = Object.fromEntries(Object.entries(w.stats).map(([k, x]) => [k, typeof x === 'boolean' ? false : NaN]))
+  check('un número roto no regala un logro', new m.AchievementSystem().check(nan, []).length === 0 && m.ACHIEVEMENT_IDS.every((id) => m.achievementProgress(id, nan) === 0))
+
+  // (L4·92) Los nuevos leen lo que de verdad ha pasado en la partida.
+  {
+    const g = newWorld(11)
+    const has = (id) => g.achievements.unlocked.has(id)
+    const tick = () => { for (let i = 0; i < 45; i++) g.update(1 / 30) }
+    const NEW = ['engineer_max', 'biomes_10', 'bossrush_clear', 'endless_25', 'inspector_s', 'park_lv8', 'relics_all', 'rd_complete', 'mine_deep', 'sky_top', 'wonders_all', 'epilogue', 'mascot_bond']
+    tick()
+    check('ninguno de los nuevos sale solo', !NEW.some(has), NEW.filter(has).join())
+    const eng = g.team.member('engineer')
+    eng.spec = [1, 2, 1]
+    for (const k of m.GEAR_SLOTS) eng.gear[k] = m.SPECIALIST.maxGearTier - 1
+    m.BIOME_IDS.slice(0, 9).forEach((b) => { g.atlas.state.explored[b] = m.ATLAS.sectorMeters[0] })
+    g.works.raids.depth = 24
+    g.inspection.state.wins[2] = 4
+    g.park.state.level = 7
+    g.crew.relics.push(...m.RELIC_IDS.slice(1))
+    g.works.tech.push(...m.TECH_IDS.slice(1))
+    g.mine.islands.fern_valley = { ...(g.mine.islands.fern_valley ?? {}), deep: m.MINE.galleries - 1 }
+    tick()
+    check('a falta de un paso, tampoco', !NEW.some(has), NEW.filter(has).join())
+    for (const k of m.GEAR_SLOTS) eng.gear[k] = m.SPECIALIST.maxGearTier
+    g.atlas.state.explored[m.BIOME_IDS[9]] = m.ATLAS.sectorMeters[0]
+    g.works.raids.depth = 25
+    g.works.raids.wins = 1
+    g.inspection.state.wins[3] = 1
+    g.park.state.level = 8
+    g.crew.relics.push(m.RELIC_IDS[0])
+    g.works.tech.push(m.TECH_IDS[0])
+    tick()
+    const want = ['engineer_max', 'biomes_10', 'endless_25', 'bossrush_clear', 'inspector_s', 'park_lv8', 'relics_all', 'rd_complete']
+    check('y al darlo, sí', want.every(has), want.filter((id) => !has(id)).join())
+  }
+
+  // (L4·93) Rich Presence.
+  {
+    const vdf = readFileSync(path.join(root, 'docs/steam_rich_presence_loc.vdf'), 'utf8')
+    const langs = Object.fromEntries([...vdf.matchAll(/\n\t"(\w+)"\n\t\{\n\t\t"Tokens"\n\t\t\{\n([\s\S]*?)\n\t\t\}/g)].map((x) => [x[1], Object.fromEntries([...x[2].matchAll(/"(#\w+)"\t"([^"]*)"/g)].map((y) => [y[1], y[2]]))]))
+    const LOCALE = { english: 'en', spanish: 'es', latam: 'es', brazilian: 'pt', portuguese: 'pt', french: 'fr', german: 'de' }
+    check('siete idiomas de Steam', Object.keys(langs).sort().join() === Object.keys(LOCALE).sort().join(), Object.keys(langs).join())
+    const odd = []
+    for (const [l, tk] of Object.entries(langs)) {
+      for (const k of m.PRESENCE_KINDS) if (!tk[m.PRESENCE_TOKEN[k]]) odd.push(`${l}:${k}`)
+      for (const b of m.BIOME_IDS) if (tk[`#Biome_${b}`] !== m.tIn(LOCALE[l], `biome.${b}.name`)) odd.push(`${l}:${b}`)
+      if (Object.keys(tk).length !== m.PRESENCE_KINDS.length + m.BIOME_IDS.length) odd.push(`${l} sobra algo`)
+    }
+    check('cada idioma tiene todos los estados y las doce islas con su nombre del juego', odd.length === 0, odd.slice(0, 6).join())
+    const g = newWorld(12)
+    const seen = []
+    const say1 = (kind) => {
+      const p = m.steamPresence(g), used = [...vdf.matchAll(/%(\w+)%/g)].map((x) => x[1])
+      seen.push(m.presenceKind(g) === kind && p.details.steam_display === m.PRESENCE_TOKEN[kind] && !/[{}]|undefined|NaN/.test(p.statusText) && used.every((k) => k in p.details) && Object.keys(p.details).length <= 12 ? '' : `${kind}: ${m.presenceKind(g)} «${p.statusText}»`)
+    }
+    g.setMode('expedition'); g.update(1 / 30); say1('expedition')
+    g.setMode('park'); say1('park')
+    Object.defineProperty(g.inspection, 'active', { value: true, configurable: true }); say1('inspection'); delete g.inspection.active
+    g.setMode('expedition'); g.update(1 / 30)
+    for (const [visit, lv, kind] of [['mineVisit', -4, 'mine'], ['skyVisit', 3, 'sky']]) {
+      Object.defineProperty(g[visit], 'on', { value: true, configurable: true }); Object.defineProperty(g[visit], 'level', { value: lv, configurable: true })
+      say1(kind)
+      if (!m.steamPresence(g).statusText.includes(String(Math.abs(lv)))) seen.push(`${kind} sin nivel`)
+      delete g[visit].on; delete g[visit].level
+    }
+    for (const kind of ['rush', 'endless']) { g.expedition.raid = { kind, foes: [], wave: 3, cleared: 2, time: 0, outro: 0, won: false }; say1(kind) }
+    g.expedition.raid = null
+    g.resting = true; say1('rest'); g.resting = false
+    check('la presencia dice lo que está pasando', seen.every((x) => x === ''), seen.filter(Boolean).join(' | '))
+  }
+}
+
+// ---------------------------------------------------------------- 6b. Crónica completa
+if (section('Fase 10: la Crónica llega al epílogo y las doce islas tienen notas')) {
+  const S = m.ATLAS.sectorMeters
+  const map = (a, biomes, n) => biomes.forEach((b) => { a.state.explored[b] = n > 0 ? S[n - 1] : 0 })
+  const ctx = { species: 40, parkLevel: 8 }
+  const a = new m.AtlasSystem(m.newAtlasState())
+  const camp = (x) => { x.state.camps.fern_valley = x.state.camps.amber_canyon = true }
+  map(a, m.BIOME_IDS, 4); camp(a)
+  check('sin decisión, la Crónica espera en el capítulo 6', a.advanceChronicle(ctx) === 6 && a.advanceChronicle(ctx) === 0 && a.canDecide && !a.closeBook())
+  a.decide('outreach')
+  check('después, un capítulo cada vez', [0, 1, 2, 3].map(() => a.advanceChronicle(ctx)).join() === '7,8,9,0')
+  check('el cuaderno se cierra una sola vez', a.closeBook() && !a.closeBook() && a.state.epilogue)
+
+  const b = new m.AtlasSystem(m.newAtlasState())
+  map(b, m.BASE_BIOMES, 1); camp(b)
+  b.advanceChronicle(ctx); b.decide('conservation')
+  const steps = []
+  for (const isle of m.LATE_CHAPTERS) { map(b, [isle], 1); steps.push(b.advanceChronicle(ctx)); map(b, [isle], 2); steps.push(b.advanceChronicle({ species: 0, parkLevel: 1 })) }
+  check('los capítulos 7–9 piden 2 sectores en su isla y no dependen del Parque', steps.join() === '0,7,0,8,0,9', steps.join())
+  check('el epílogo pide 2 sectores en las doce', !b.closeBook() && b.epilogueIsles() === 3)
+  map(b, m.BIOME_IDS, 2)
+  check('y entonces llega', b.epilogueIsles() === 12 && b.closeBook())
+
+  const c = new m.AtlasSystem(m.newAtlasState())
+  const outer = m.BIOME_IDS.slice(6)
+  check('24 notas, dos por isla', m.NOTES === 24 && c.noteCount() === 0 && !m.BIOME_IDS.some((x) => c.studied(x)))
+  const grow = outer.map((x) => { const n = []; for (let k = 1; k <= 4; k++) { map(c, [x], k); n.push([0, 1].filter((j) => c.noteOpen(m.BIOME_IDS.indexOf(x) * 2 + j)).length + (c.studied(x) ? 'e' : '')) } map(c, [x], 0); return n.join() })
+  check('las de fuera salen de su propia cartografía: a los 2 y a los 3 sectores', grow.every((x) => x === '0,1,2e,2e'), grow.join(' | '))
+  check('las seis primeras, como siempre', (() => { const d = new m.AtlasSystem(m.newAtlasState()); d.state.notes = 5; return d.noteCount() === 5 && d.studied('fern_valley') && d.studied('amber_canyon') && !d.studied('tar_marsh') })())
+
+  // En la partida: +5 % de ADN en la isla estudiada, el aviso, el premio y el guardado.
+  const w = newWorld(21)
+  w.expedition.state.opened.push('ochre_dunes')
+  w.setMode('expedition')
+  const dna = (isle, n) => { w.atlas.state.explored[isle] = n > 0 ? S[n - 1] : 0; w.expedition.setBiome(isle); for (let i = 0; i < 40; i++) w.update(1 / 30); return w.expedition.biome === isle ? w.fx.dna : NaN }
+  const gain = dna('ochre_dunes', 3) - dna('ochre_dunes', 2)
+  check('las dos notas dan +5 % de ADN también en las islas de fuera', Math.abs(gain - m.ATLAS.noteDna) < 1e-9, String(gain))
+  map(w.atlas, m.BIOME_IDS, 2)
+  w.atlas.state.chapters = 9; w.atlas.state.decision = 'genomics'
+  const amber = w.lab.state.pureAmber
+  for (let i = 0; i < 30 * 12; i++) w.update(1 / 30)
+  check('al cerrar el cuaderno: Ámbar Puro y logro', w.atlas.state.epilogue && w.lab.state.pureAmber - amber >= m.ATLAS.epilogueAmber && w.achievements.unlocked.has('epilogue'), String(w.lab.state.pureAmber - amber))
+  const back = parseSaveText(saveText(w))
+  check('se guarda y vuelve', back?.atlas?.epilogue === true && back.atlas.chapters === 9)
+  const old = JSON.parse(saveText(w)); delete old.atlas.epilogue; old.atlas.chapters = 6
+  const o = parseSaveText(JSON.stringify(old))
+  check('una partida anterior a la Fase 10 sigue donde estaba', o?.atlas?.epilogue === false && o.atlas.chapters === 6 && o.atlas.decision === 'genomics')
+  old.atlas.epilogue = true
+  check('un epílogo sin sus capítulos no vale', parseSaveText(JSON.stringify(old))?.atlas?.epilogue === false)
 }
 
 // ---------------------------------------------------------------- 7. Fase 6

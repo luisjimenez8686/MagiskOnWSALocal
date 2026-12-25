@@ -1777,11 +1777,16 @@ export const ATLAS = {
   chapterCamps: 2,
   chapterParkLevel: 4,
   chapterFinalSpecies: 12,
+  /** (L4·91) Sectores que piden los capítulos 7–9 en su isla y el epílogo en las doce, y ámbar puro con el que se celebra. */
+  lateSectors: 2,
+  epilogueAmber: 12,
   /** Decisiones finales. */
   decisionWelfare: 10,
   decisionDna: 0.2,
   /** (L2·47) Notas por pares: las notas 2b+1 y 2b+2 son del bioma b; con ambas, +5 % de ADN allí. */
   noteDna: 0.05,
+  /** (L4·91) Sectores de la isla que piden sus dos notas, de la Sima en adelante. */
+  outerNotes: [2, 3] as readonly number[],
   decisionFunds: 0.15,
   /** Sector sembrado: duración en segundos activos. */
   sectorLife: 1200,

@@ -51,7 +51,7 @@ export class EpicBridge implements IPlatformBridge {
   syncStats(): void {}
 }
 
-/** Adaptador de Steamworks (50 logros, 11 estadísticas, Steam Cloud en el proceso principal, Rich Presence). */
+/** Adaptador de Steamworks (65 logros, 16 estadísticas, Steam Cloud en el proceso principal, Rich Presence). */
 export class SteamPlatform implements IPlatformBridge {
   readonly id: PlatformId = 'steam'
   private readonly steam: SteamBridge

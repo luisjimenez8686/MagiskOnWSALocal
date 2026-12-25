@@ -540,6 +540,7 @@ html.photo .park-nav { display: none; }
 
 .tb-ach { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
 .tb-ach.locked { opacity: var(--locked); }
+.tb-ach-n { white-space: nowrap; color: var(--amber); }
 
 .tb-toggle, .tb-slider { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .tb-toggle input { accent-color: var(--amber); margin: 0; }
@@ -736,6 +737,13 @@ html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--str
 .tb-cup-img { width: 44px; height: 52px; image-rendering: pixelated; }
 /* (L3·32) Archivo de Récords Históricos. */
 .tb-archive { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.tb-slides { position: relative; }
+.tb-slides > .tb-postcard { transition: opacity 1.4s ease-in-out; }
+.tb-slides > .tb-postcard + .tb-postcard { position: absolute; inset: 0; }
+.tb-slides > .off { opacity: 0; }
+.tb-letter { display: flex; flex-direction: column; gap: 7px; }
+.tb-letter[hidden] { display: none; }
+.tb-archive-3 { grid-template-columns: repeat(3, 1fr); }
 .tb-archive-cell { text-align: center; padding: 4px 2px; background: var(--slate-2); border: 1px solid var(--edge); border-radius: 3px; min-width: 0; }
 .tb-archive-value { color: var(--amber); font-weight: bold; font-size: 12px; }
 

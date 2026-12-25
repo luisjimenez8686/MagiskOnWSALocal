@@ -55,6 +55,22 @@ export const STEAM_ACHIEVEMENTS: Readonly<Record<string, string>> = {
   clade_first: 'ACH_FIRST_CLADE',
   clades_all: 'ACH_TREE_OF_LIFE',
   inclusions_all: 'ACH_AMBER_CABINET',
+  // (L4·92)
+  engineer_max: 'ACH_ENGINEER_MAX',
+  biomes_10: 'ACH_BIOMES_10',
+  species_108: 'ACH_SPECIES_108',
+  bossrush_clear: 'ACH_BOSSRUSH_CLEAR',
+  endless_25: 'ACH_ENDLESS_25',
+  inspector_s: 'ACH_INSPECTOR_S',
+  park_lv8: 'ACH_PARK_LV8',
+  districts_3: 'ACH_DISTRICTS_3',
+  mascot_bond: 'ACH_MASCOT_BOND',
+  relics_all: 'ACH_RELICS_ALL',
+  rd_complete: 'ACH_RD_COMPLETE',
+  mine_deep: 'ACH_MINE_DEEP',
+  sky_top: 'ACH_SKY_TOP',
+  wonders_all: 'ACH_WONDERS_12',
+  epilogue: 'ACH_EPILOGUE',
 }
 
 export function steamApiName(achievementId: string): string | null {

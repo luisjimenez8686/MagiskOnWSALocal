@@ -53,9 +53,9 @@ import { DayLog, newDayReport, type DayReport } from './wellbeing/DayLog'
 import { BreakCare } from './wellbeing/BreakCare'
 import { BreakTeam } from './world/BreakTeam'
 import { markSeen, newNoveltyFlags, noveltyOf, type NoveltyFlags, type NoveltyNow, type NoveltySeen, type NoveltySpot } from './progression/Novelty'
-import { BREAK_CARE, EYE_BREAK, STREAK, WEEKEND } from './config'
+import { BREAK_CARE, EYE_BREAK, SPECIALIST, STREAK, WEEKEND } from './config'
 import {
-  ABILITY_OF, type SpecBranch, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
+  ABILITY_OF, GEAR_SLOTS, type SpecBranch, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
   type GearSlot, type SpecialistId,
 } from './SpecialistSystem'
 import type { Stance } from './combat/Affinity'
@@ -110,7 +110,7 @@ import { WeatherSystem } from './world/WeatherSystem'
  * el modo solo decide cuál se dibuja y recibe clics (se alterna en 1 clic).
  */
 import { SafariSystem, type SafariOutcome, type WildEnv } from './park/SafariSystem'
-import { bondStep, CareSystem, MAX_BOND, type CareOutcome } from './park/Care'
+import { bondLevel, bondStep, CareSystem, MAX_BOND, type CareOutcome } from './park/Care'
 import { fenceMaterials, newResourceState, parkMaterials, type ResourceState } from './sanctuary/Resources'
 import { newUniqueState, UNIQUE_TIER_COLOR, UniqueSystem, type UniqueSource } from './progression/UniqueSystem'
 
@@ -394,6 +394,7 @@ export class GameWorld {
     dailyDone: 0, flows: 0, prestiges: 0, onboarded: false, lagoonRuns: 0, frontierBiomes: 0, morphsSeen: 0, stars: 0,
     skeletons: 0, riftRuns: 0, ancestralKills: 0, fullWeeks: 0, researchSteps: 0, deepest: 0, abyssKills: 0, migrantKills: 0, kills: 0,
     bestStreak: 0, focusSeconds: 0, services: 0, crystals: 0, regionals: 0, clades: 0, inclusions: 0,
+    engineerMax: false, islands: 0, mineLevel: 0, skyLevel: 0, wonders: 0, epilogue: false, rushWins: 0, endlessMax: 0, inspectionsS: 0, districts: 0, petBond: 0, relics: 0, techs: 0,
   }
   private readonly hit: Rect = { x: 0, y: 0, width: 0, height: 0 }
   /** (Extra·5) Quién pide lo que hay bajo el cursor. */
@@ -1252,6 +1253,27 @@ export class GameWorld {
     s.bestStreak = eg.archive.bestStreak
     s.focusSeconds = eg.archive.focusSeconds
     s.services = (this.museumOpen ? 1 : 0) + (this.park.state.cafe > 0 ? 1 : 0) + (this.park.state.shop > 0 ? 1 : 0)
+    // (L4·92) Mundo, desafíos y Parque al completo.
+    const eng = this.team.member('engineer')
+    s.engineerMax = eng.spec.every((b) => b !== 0) && GEAR_SLOTS.every((k) => eng.gear[k] >= SPECIALIST.maxGearTier)
+    s.islands = 0
+    s.mineLevel = 0
+    s.skyLevel = 0
+    for (const b of BIOME_IDS) {
+      if (this.atlas.sectors(b) > 0) s.islands++
+      s.mineLevel = Math.max(s.mineLevel, this.mine.islands[b]?.deep ?? 0)
+      s.skyLevel = Math.max(s.skyLevel, this.sky.islands[b]?.high ?? 0)
+    }
+    s.wonders = this.atlas.wonders()
+    s.epilogue = this.atlas.state.epilogue
+    s.rushWins = this.works.raids.wins
+    s.endlessMax = this.works.raids.depth
+    s.inspectionsS = this.inspection.state.wins[INSPECT_RANKS.length - 1] ?? 0
+    s.districts = this.park.districtCount
+    s.petBond = 0
+    for (const id of PET_IDS) s.petBond = Math.max(s.petBond, bondLevel(this.park.enclosure(id)?.trust ?? 0))
+    s.relics = this.crew.relics.length
+    s.techs = this.works.tech.length
     for (const id of this.achievements.check(s, this.newAchievements)) {
       this.toasts.push(t('toast.achievement'), achievementName(id), '#f59e0b', 5)
       this.events.push({ type: 'achievement', id })
@@ -3341,7 +3363,7 @@ export class GameWorld {
     fx.xp += this.cladogram.fx.xp
     fx.dna += this.cladogram.fx.dna + (this.lab.resonating ? LAB.resonanceDna : 0)
     // (L2·47) Las dos Notas Perdidas del bioma actual: +5 % de ADN en él.
-    if (this.atlas.state.notes >= 2 * BIOME_IDS.indexOf(this.expedition.biome) + 2) fx.dna += ATLAS.noteDna
+    if (this.atlas.studied(this.expedition.biome)) fx.dna += ATLAS.noteDna
     if (d === 'outreach') fx.funds += ATLAS.decisionFunds
     // (L3·23) Noche de Auroras: +20 % de XP en invierno.
     if (this.festival === 'aurora') fx.xp += SANCTUARY.festivalAurora
@@ -3379,8 +3401,20 @@ export class GameWorld {
   /** (F4·36) Comprueba si se abre un capítulo nuevo de la Crónica. */
   private checkChronicle(): void {
     const n = this.atlas.advanceChronicle({ species: this.park.speciesCount, parkLevel: this.park.state.level })
-    if (n === 0) return
+    if (n === 0) {
+      if (this.atlas.closeBook()) this.onEpilogue()
+      return
+    }
     this.toasts.push(t('toast.chapter', { n }), t(`chronicle.ch${n}.title` as TranslationKey), '#f0abfc', 7)
+    this.events.push({ type: 'complete' })
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L4·91) La Crónica se cierra: las doce islas están en el mapa. */
+  private onEpilogue(): void {
+    this.lab.state.pureAmber = Math.min(99999, this.lab.state.pureAmber + ATLAS.epilogueAmber)
+    this.toasts.push(t('chronicle.epilogue.title'), t('toast.epilogue', { n: ATLAS.epilogueAmber }), '#fde047', 10)
+    if (this.mode === 'expedition' && !this.hidden) this.particles.goldenAura(this.specialistX(0), GROUND_Y - 30, 60, 24)
     this.events.push({ type: 'complete' })
     this.events.push({ type: 'progressChanged' })
   }
@@ -5254,7 +5288,7 @@ export class GameWorld {
     const n = this.noveltyBuf
     n.hatched = this.incubator.state.hatched
     n.skeletons = Math.max(this.lab.completeCount, this.endgame.archive.skeletons)
-    n.notes = this.atlas.state.notes
+    n.notes = this.atlas.noteCount()
     n.research = this.endgame.research.unlocked ? this.endgame.research.step + 1 : 0
     n.eggReady = this.incubator.current === null && this.nextAutoEgg() !== null
     n.claims = 0

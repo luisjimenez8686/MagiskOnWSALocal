@@ -13,12 +13,12 @@ import { setRarityMarks } from './game/speciesCatalog'
 import { parseSaveText } from './game/SaveSystem'
 import { previewOf, saveVersionOf } from './game/SavePreview'
 import { isCalm, isQuiet, WINDOW_PROFILES, type PomoBell, type Settings } from './game/Settings'
-import { BIOMES } from './game/world/biomes'
 import { getLocale, LOCALE_INFO, onLocaleChange, resolveLocale, setLocale, t } from './i18n'
 import { ClickThroughController } from './input/ClickThroughController'
 import { PointerInput } from './input/PointerInput'
 import { createSaveStore } from './platform/SaveStore'
 import { createPlatformBridge, type PlatformSource } from './platform/PlatformBridge'
+import { steamPresence } from './platform/steamPresence'
 import { steamStatValues } from './platform/steamStats'
 import { Renderer } from './render/Renderer'
 import { densityFor } from './render/screen'
@@ -177,31 +177,11 @@ function applySettings(): void {
 // ---------- Steam ----------
 const steam = createPlatformBridge(bridge)
 const achievementListeners: ((id: string) => void)[] = []
-/** Oleada que enseña la presencia: la de la isla o, en una incursión, la ronda o la profundidad. */
-const presenceStage = (): number => world.expedition.raid?.wave ?? world.expedition.state.stage
 const steamSource: PlatformSource = {
   unlockedAchievements: () => world.achievements.list(),
   onAchievement: (fn) => achievementListeners.push(fn),
   stats: () => steamStatValues(world.stats),
-  presence: () => {
-    const biome = BIOMES[world.expedition.biome].name
-    return {
-      statusText: world.resting
-        ? t('steam.presence.rest')
-        : world.pomodoro.isFocus
-        ? t('steam.presence.pomodoro', { biome })
-        : world.mode === 'park'
-          ? t('steam.presence.park', { level: world.park.state.level })
-          : t('steam.presence.expedition', { biome, stage: presenceStage() }),
-      // (L2·50) Rich Presence localizada por Steam (tokens en docs/steam_rich_presence_loc.vdf).
-      details: {
-        steam_display: world.resting ? '#Status_Rest' : world.pomodoro.isFocus ? '#Status_Pomodoro' : world.mode === 'park' ? '#Status_Park' : '#Status_Expedition',
-        biome: world.expedition.biome,
-        stage: String(presenceStage()),
-        level: String(world.park.state.level),
-      },
-    }
-  },
+  presence: () => steamPresence(world),
 }
 void steam.attach(steamSource)
 

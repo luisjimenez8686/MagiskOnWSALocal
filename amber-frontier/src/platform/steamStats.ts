@@ -17,6 +17,12 @@ const STATS: readonly { api: string; read: (s: AchievementStats) => number }[] =
   { api: 'STAT_BEST_STREAK', read: (s) => s.bestStreak },
   { api: 'STAT_SKELETONS', read: (s) => s.skeletons },
   { api: 'STAT_FUNDS_EARNED', read: (s) => s.fundsEarned },
+  // (L4·92)
+  { api: 'STAT_ENDLESS_MAX', read: (s) => s.endlessMax },
+  { api: 'STAT_BOSSRUSH_WINS', read: (s) => s.rushWins },
+  { api: 'STAT_INSPECTIONS_S', read: (s) => s.inspectionsS },
+  { api: 'STAT_INCLUSIONS', read: (s) => s.inclusions },
+  { api: 'STAT_BRANCHES_DONE', read: (s) => s.clades },
 ]
 export const STEAM_STAT_NAMES: readonly string[] = STATS.map((x) => x.api)
 
