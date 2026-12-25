@@ -20,11 +20,11 @@ const SPOUT = 7
 
 const baked = new WeakMap<Motion, HTMLCanvasElement>()
 
-function once(m: Motion, w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+function once(m: Motion, w: number, h: number, paint: (g: CanvasRenderingContext2D, m: Motion) => void): HTMLCanvasElement {
   let c = baked.get(m)
   if (!c) {
     c = createCanvas(Math.max(1, w), Math.max(1, h))
-    paint(ctx2d(c))
+    paint(ctx2d(c), m)
     baked.set(m, c)
   }
   return c
@@ -162,7 +162,7 @@ export function drawGrand(ctx: CanvasRenderingContext2D, m: Motion, x: number, t
   const { y, w, h, s } = m
   switch (m.k) {
     case 'pour': {
-      const tile = once(m, w, TILE, (g) => streaks(g, m))
+      const tile = once(m, w, TILE, streaks)
       const at = Math.floor(time * (m.path?.[0] ?? 60)) % TILE
       ctx.globalAlpha = A
       for (let top = at - TILE; top < h; top += TILE) {
@@ -262,7 +262,7 @@ export function between(a: string, b: string, t: number): string {
 export function warmGrand(m: Motion): boolean {
   switch (m.k) {
     case 'pour':
-      once(m, m.w, TILE, (g) => streaks(g, m))
+      once(m, m.w, TILE, streaks)
       return true
     case 'flame':
       fire(m)

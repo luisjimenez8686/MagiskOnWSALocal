@@ -193,7 +193,7 @@ export class AmbientSoundscape {
   private ensure(): AudioContext | null {
     if (this.ctx) return this.ctx
     if (typeof AudioContext === 'undefined') return null
-    const ctx = new AudioContext()
+    const ctx = new AudioContext({ latencyHint: 'playback' })
     this.ctx = ctx
     const master = ctx.createGain()
     master.gain.value = 0

@@ -44,6 +44,11 @@ const LAMP_UP = 0.08
 /** Puestos junto al pozo de cada galería: al oeste y al este (`postArt`). */
 const POSTS: readonly (readonly [number, number])[] = [[0, 1], [2, 3], [0, 1], [3, 2], [0, 1], [2, 0], [3, 1], [0, 2], [1, 3], [2, 1]]
 /** Resplandor de la llama y del globo de la gruta. */
+/** Listas fijas de los bucles de cada fotograma. */
+const SIGNS = [-1, 1] as const
+const SIDES = [0, 1] as const
+const AXLES = [-12, 12] as const
+
 const WARM = '#ff9a3c'
 const COLD = '#7fe6ff'
 const HEAD = '#ffe9b0'
@@ -296,7 +301,7 @@ export class MineRenderer {
     const y = floorY(g)
     const right = vx + width
     // Vías a los dos lados, hasta donde trabaja la vagoneta.
-    for (const s of [-1, 1] as const) {
+    for (const s of SIGNS) {
       const face = s === 1 ? (f.east[g] ?? 0) : -(f.west[g] ?? 0)
       const x0 = PIT + 6
       const x1 = face * T - 34
@@ -310,7 +315,7 @@ export class MineRenderer {
       }
     }
     // El puesto de cada lado y el número de la galería.
-    for (const side of [0, 1] as const) {
+    for (const side of SIDES) {
       const art = this.posts[POSTS[g]?.[side] ?? 0]
       const x = side === 0 ? -PIT - 3 - POST_W : PIT + 3
       if (art && x < right && x + POST_W > vx) ctx.drawImage(art, x, y - POST_H + 1)
@@ -356,7 +361,7 @@ export class MineRenderer {
     if (!art) return
     ctx.drawImage(art, x, y)
     const f = ((Math.floor(v.cart.rolled / 4) % 4) + 4) % 4
-    for (const dx of [-12, 12] as const) ctx.drawImage(this.wheel, f * WHEEL, 0, WHEEL, WHEEL, x + CART_X + dx - 6, y + CART_Y - 11, WHEEL, WHEEL)
+    for (const dx of AXLES) ctx.drawImage(this.wheel, f * WHEEL, 0, WHEEL, WHEEL, x + CART_X + dx - 6, y + CART_Y - 11, WHEEL, WHEEL)
   }
 
   /** Grietas de lo que está a medio picar. */

@@ -1023,7 +1023,7 @@ export const de: Dictionary = {
   "ui.archive.hint": "Dein ganzes Konto: Es übersteht jedes Neue Reservat.",
   "ui.archive.show": "Archiv anzeigen",
   "ui.archive.hide": "Archiv ausblenden",
-  "ui.archive.crit": "Bester Präzisionstreffer",
+  "ui.archive.crit": "Bester Volltreffer",
   "ui.archive.deepest": "Tiefster Lauf",
   "ui.archive.focus": "Fokus",
   "ui.archive.streak": "Beste Serie",

@@ -19,9 +19,10 @@ export default defineConfig({
       preload: { input: 'electron/preload.ts' },
     }),
   ],
-  // (F6·50) Banderas de compilación: `AF_DEMO=1` versión demo; `AF_STORE=epic|none` tienda.
+  // (F6·50) Banderas de compilación: `AF_DEMO=1` versión demo; `AF_STORE=epic|none` tienda; `AF_DEBUG=1` herramientas de prueba.
   define: {
     __AF_DEMO__: JSON.stringify(process.env['AF_DEMO'] === '1'),
+    __AF_DEBUG__: JSON.stringify(process.env['AF_DEBUG'] === '1'),
     __AF_STORE__: JSON.stringify(process.env['AF_STORE'] ?? 'steam'),
   },
   build: {

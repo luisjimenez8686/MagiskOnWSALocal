@@ -14,6 +14,8 @@ const MIN_GAP_MS: Readonly<Partial<Record<SoundName, number>>> = {
 const WORK_SOUNDS: ReadonlySet<SoundName> = new Set<SoundName>(['pick', 'sonar', 'shutter', 'stabilize', 'alarm', 'dart', 'shock', 'dig', 'crumble', 'torch', 'timber', 'cart', 'lift', 'clank', 'spool', 'settle', 'glide', 'rope', 'chip'])
 const OFFICE_GAP = 4
 /** Entre dos voces de dinosaurio (ms); en modo oficina, muy de vez en cuando. */
+/** Sin sonidos durante este rato, el audio de los efectos se duerme (ms). Más largo que cualquier efecto. */
+const IDLE_MS = 20000
 const VOICE_GAP_MS = 3500
 const VOICE_GAP_OFFICE_MS = 20000
 /** Modo oficina: las voces llegan como a través de una pared, y el trabajo, desde la sala de al lado. */
@@ -38,6 +40,9 @@ export class SoundSystem {
     this.applyGain()
   }
 
+  /** Cuenta atrás para dormir el audio. */
+  private idle = 0
+
   setMuted(muted: boolean): void {
     this.muted = muted
     this.applyGain()
@@ -58,6 +63,9 @@ export class SoundSystem {
       this.master.connect(ctx.destination)
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume()
+    // (L4·95) Los efectos son sueltos: entre uno y otro el dispositivo de audio se duerme.
+    window.clearTimeout(this.idle)
+    this.idle = window.setTimeout(() => void this.ctx?.suspend(), IDLE_MS)
     return this.ctx
   }
 

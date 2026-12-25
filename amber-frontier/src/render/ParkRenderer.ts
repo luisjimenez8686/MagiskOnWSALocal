@@ -52,6 +52,8 @@ const APPEAR = 0.35
 /** En «Solo Suelo», franja inferior que se conserva de la tierra y de los pasos. */
 const STRIP = 14
 const PHASES: readonly DayPhase[] = ['dawn', 'day', 'dusk', 'night']
+/** Suma un dato a la huella de un tramo. */
+const mix = (n: number, v: number): number => (Math.imul(n, 31) + v + 1) | 0
 const live = (k: PlotKind): boolean => k === 'land' || k === 'aviary' || k === 'lagoon'
 
 /** Un tramo del parque con su dibujo: el que se ve (`now`) y el que se está horneando. */
@@ -163,56 +165,53 @@ export class ParkRenderer {
     const x = this.ext
     if (!s || !x) return 1
     let n = PHASES.indexOf(this.phase) + 1 + crestRev * 8
-    const mix = (v: number): void => {
-      n = (Math.imul(n, 31) + v + 1) | 0
-    }
     const e = c.key ? s.enclosures[c.key] : undefined
     if (c.key && (c.kind === 'land' || c.kind === 'aviary' || c.kind === 'lagoon')) {
       const d = this.park?.districtOf(c.key) ?? null
-      mix(d ? DISTRICT_IDS.indexOf(d) + 1 : 0)
-      mix(d && this.park?.isDistrictHead(c.key) ? LOCALES.indexOf(getLocale()) + 1 : 0)
+      n = mix(n, d ? DISTRICT_IDS.indexOf(d) + 1 : 0)
+      n = mix(n, d && this.park?.isDistrictHead(c.key) ? LOCALES.indexOf(getLocale()) + 1 : 0)
     }
     switch (c.kind) {
       case 'land':
-        mix(e?.fence ?? 1)
-        mix(HABITAT_IDS.indexOf(e?.habitat ?? 'forest'))
-        mix((e?.enrich ? 1 : 0) + (x.dome ? 2 : 0) + (x.decor & 4))
-        mix(x.festival ? FESTIVAL_IDS.indexOf(x.festival) + 1 : 0)
+        n = mix(n, e?.fence ?? 1)
+        n = mix(n, HABITAT_IDS.indexOf(e?.habitat ?? 'forest'))
+        n = mix(n, (e?.enrich ? 1 : 0) + (x.dome ? 2 : 0) + (x.decor & 4))
+        n = mix(n, x.festival ? FESTIVAL_IDS.indexOf(x.festival) + 1 : 0)
         break
       case 'aviary':
-        mix(e?.enrich ? 1 : 0)
+        n = mix(n, e?.enrich ? 1 : 0)
         break
       case 'lagoon':
-        mix((e?.fence ?? 1) >= 5 ? 3 : (e?.fence ?? 1) >= 3 ? 2 : 1)
+        n = mix(n, (e?.fence ?? 1) >= 5 ? 3 : (e?.fence ?? 1) >= 3 ? 2 : 1)
         break
       case 'trail':
-        mix(this.fence(c.prev))
-        mix(this.fence(c.next))
+        n = mix(n, this.fence(c.prev))
+        n = mix(n, this.fence(c.next))
         break
       case 'entrance':
-        mix(s.level)
-        mix(x.museumMask)
-        mix((x.decor & 2) + this.fence(c.next) * 4)
+        n = mix(n, s.level)
+        n = mix(n, x.museumMask)
+        n = mix(n, (x.decor & 2) + this.fence(c.next) * 4)
         break
       case 'plaza':
-        mix(s.cafe * 8 + s.shop)
-        mix((x.decor & 1) + this.fence(c.prev) * 4 + (c.next?.kind === 'tunnel' ? 2 : 0))
+        n = mix(n, s.cafe * 8 + s.shop)
+        n = mix(n, (x.decor & 1) + this.fence(c.prev) * 4 + (c.next?.kind === 'tunnel' ? 2 : 0))
         break
       case 'nursery':
       case 'genomics':
       case 'heritage':
-        mix(this.fence(c.prev))
+        n = mix(n, this.fence(c.prev))
         break
       case 'rnd':
-        mix(x.tech)
-        mix(this.fence(c.prev))
+        n = mix(n, x.tech)
+        n = mix(n, this.fence(c.prev))
         break
       case 'wharf':
-        mix(x.docked ? 1 : 0)
+        n = mix(n, x.docked ? 1 : 0)
         break
       case 'end':
-        mix(s.level)
-        mix(this.fence(c.prev))
+        n = mix(n, s.level)
+        n = mix(n, this.fence(c.prev))
         break
       default:
     }
@@ -229,7 +228,11 @@ export class ParkRenderer {
     let stale: Cell | null = null
     let ahead: Cell | null = null
     for (const c of this.cells) {
-      if (!this.shown(c, BEHIND, AHEAD)) continue
+      if (!this.shown(c, BEHIND, AHEAD)) {
+        // (L4·95) Lo que se quedó a medias al pasar de largo se suelta: cada borrador pesa varias veces su dibujo.
+        c.job = c.out = null
+        continue
+      }
       const want = this.want(c)
       if (c.sig === want && c.now) {
         c.job = c.out = null

@@ -1147,32 +1147,36 @@ export class ParkSystem {
   plots(): readonly Plot[] {
     const st = this.state
     const sig = st.level * 16 + (st.cafe > 0 ? 1 : 0) + (st.shop > 0 ? 2 : 0) + (this.museum > 0 ? 4 : 0) + (st.nursery ? 8 : 0) + (this.rnd ? 1024 : 0)
-    if (this.mapDirty || sig !== this.mapSig) {
-      this.mapDirty = false
-      this.mapSig = sig
-      this.mapRev++
-      this.rosterDirty = true
-      const before = this.plotList
-      this.plotList = buildMap({
-        species: SPECIES_IDS.filter((id) => st.enclosures[id]), pinned: st.pinned, level: st.level,
-        cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, nursery: st.nursery, rnd: this.rnd, view: this.width,
-      })
-      this.shown.length = 0
-      this.plotById.clear()
-      this.order.clear()
-      for (const p of this.plotList) if (p.id !== null) {
-        this.order.set(p.id, this.shown.length)
-        this.shown.push(p.id)
-        this.plotById.set(p.id, p)
-      }
-      this.themesDirty = true
-      const crib = this.plotList.find((p) => p.kind === 'nursery')
-      if (crib) this.nursery.place(crib.left, crib.right)
-      this.follow(before)
-      // Los paseantes se mudan con el plano: ni un fotograma en el sitio del recinto anterior.
-      this.rebuildWalkers()
-    }
+    if (this.mapDirty || sig !== this.mapSig) this.remap(sig)
     return this.plotList
+  }
+
+  /** (L4·95) Aparte de `plots`, que se consulta miles de veces por segundo: con los cierres de aquí dentro pedía memoria en cada una. */
+  private remap(sig: number): void {
+    const st = this.state
+    this.mapDirty = false
+    this.mapSig = sig
+    this.mapRev++
+    this.rosterDirty = true
+    const before = this.plotList
+    this.plotList = buildMap({
+      species: SPECIES_IDS.filter((id) => st.enclosures[id]), pinned: st.pinned, level: st.level,
+      cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, nursery: st.nursery, rnd: this.rnd, view: this.width,
+    })
+    this.shown.length = 0
+    this.plotById.clear()
+    this.order.clear()
+    for (const p of this.plotList) if (p.id !== null) {
+      this.order.set(p.id, this.shown.length)
+      this.shown.push(p.id)
+      this.plotById.set(p.id, p)
+    }
+    this.themesDirty = true
+    const crib = this.plotList.find((p) => p.kind === 'nursery')
+    if (crib) this.nursery.place(crib.left, crib.right)
+    this.follow(before)
+    // Los paseantes se mudan con el plano: ni un fotograma en el sitio del recinto anterior.
+    this.rebuildWalkers()
   }
 
   /** Al cambiar el plano, la vista (o el viaje en curso) sigue ante el mismo recinto o edificio. */

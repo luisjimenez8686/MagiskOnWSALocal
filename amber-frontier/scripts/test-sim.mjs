@@ -1,6 +1,6 @@
 // (L3·49) Pruebas sin DOM: `npm run test:sim`. Empaqueta la lógica pura con Vite y la ejecuta en Node.
 //   1. migración de guardados v1 → versión actual   2. rechazo de partidas ajenas (Taskbar Hero) o rotas
-//   3. simulación acelerada de 12 h sin NaN ni desbordamientos   4. 0 emojis en la interfaz
+//   3. simulación acelerada de 24 h sin NaN ni desbordamientos   4. 0 emojis en la interfaz
 //   5. 0 fugas de DOM en src/game/   6. Steamworks: 65 logros únicos, 16 estadísticas y Rich Presence en todos los idiomas
 //   7. lógica de la Fase 6 (búsqueda, vista previa, marcos, música)
 //   8. textos con clave numérica o de catálogo: las que TypeScript no puede comprobar
@@ -13,7 +13,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { BALANCE, summary, tally } from './balance-suite.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const HOURS = Number(process.env.SIM_HOURS ?? 12)
+const HOURS = Number(process.env.SIM_HOURS ?? 24)
 /** Solo los bloques de balance (rápido). */
 const BALANCE_ONLY = process.argv.includes('--balance') || workerData?.balance === true
 /** Para trabajar en una parte: `SIM_ONLY=vehículos npm run test:sim` ejecuta solo las secciones que contengan ese texto. */
@@ -73,7 +73,7 @@ const MODULES = [
   'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/Scape', 'src/render/scape/biomes/index', 'src/game/world/IslandView', 'src/game/world/Levels', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit', 'src/game/world/Sky', 'src/game/world/SkyVisit',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
-  'src/game/HudQuick', 'src/game/wellbeing/DayLog', 'src/game/wellbeing/FocusLog', 'src/game/wellbeing/BreakCare', 'src/game/progression/StreakSystem', 'src/game/progression/Novelty', 'src/game/world/BreakTeam', 'src/ui/placeTip', 'src/ui/tabIds',
+  'src/render/sprites/SheetCache', 'src/game/HudQuick', 'src/game/wellbeing/DayLog', 'src/game/wellbeing/FocusLog', 'src/game/wellbeing/BreakCare', 'src/game/progression/StreakSystem', 'src/game/progression/Novelty', 'src/game/world/BreakTeam', 'src/ui/placeTip', 'src/ui/tabIds',
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
 ]
 if (isMainThread) {
@@ -168,6 +168,50 @@ if (section(`1. Migración v1 → v${SAVE.version}`)) for (let v = 1; v <= SAVE.
   check(`v${v} no pierde especies`, Boolean(data.park.enclosures.triceratops && data.park.enclosures.velociraptor))
 }
 
+// (L4·97) Una partida de la primera versión con todo lo que hoy existe: ninguna especie, isla ni número se pierde por el camino.
+if (section('1 bis. Una partida v1 completa llega entera a la versión actual')) {
+  const all = Object.fromEntries(m.SPECIES_IDS.map((id, i) => [id, { count: 1 + (i % 4), rare: i % 5 === 0 ? 1 : 0, fence: 1 + (i % 3), welfare: 50 + (i % 50) }]))
+  const v1 = {
+    ...base, version: 1, ...layers[0],
+    expedition: { biome: 'fern_valley', stage: 1, level: Object.fromEntries(m.BIOME_IDS.map((b, i) => [b, 3 + i])) },
+    park: { level: 5, enclosures: all },
+    album: { entries: Object.fromEntries(m.SPECIES_IDS.map((id, i) => [id, { seen: true, photos: i, rescued: 1 }])), totalPhotos: 99 },
+  }
+  const w = newWorld(97)
+  w.load(parseSaveText(JSON.stringify(v1)), NOW)
+  check('las 108 especies siguen en su recinto', m.SPECIES_IDS.length === 108 && m.SPECIES_IDS.every((id, i) => w.park.enclosure(id)?.count >= 1 + (i % 4)), m.SPECIES_IDS.filter((id) => !w.park.enclosure(id)).slice(0, 5).join(' '))
+  check('las 108 especies siguen en el Álbum', m.SPECIES_IDS.every((id) => w.album.state.entries[id].seen))
+  check('el nivel de las 12 islas se conserva', m.BIOME_IDS.length === 12 && m.BIOME_IDS.every((b, i) => w.expedition.state.level[b] >= 3 + i), JSON.stringify(w.expedition.state.level))
+  // Se juega un rato en cada isla y se guarda y se vuelve a abrir: todo sigue igual.
+  let now = NOW
+  const s = w.expedition.state
+  s.riftOpen = s.permianOpen = true
+  s.opened = [...m.BIOME_IDS]
+  for (const b of m.BIOME_IDS) {
+    check(`${b}: se puede ir`, s.biome === b || w.setBiome(b))
+    for (let i = 0; i < 1_200; i++) { now += 100; w.update(0.1, now); if (i % 50 === 0) w.activityPulse() }
+    const bad = broken(w.toSaveData(now))
+    check(`${b}: 2 min sin números rotos`, bad.length === 0, bad.slice(0, 4).join(', '))
+  }
+  const text = saveText(w, now)
+  const again = newWorld(98)
+  again.load(parseSaveText(text), now)
+  const strip = (g) => { const { lastSavedTimestamp, ...rest } = JSON.parse(saveText(g, now)); return rest }
+  const [a, b] = [strip(w), strip(again)]
+  // Los relojes en marcha (huevos, crías) pueden moverse menos de un segundo entre guardar y abrir.
+  const same = (x, y) => (typeof x === 'number' && typeof y === 'number' ? Math.abs(x - y) < 1 : x !== null && y !== null && typeof x === 'object' && typeof y === 'object' ? [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => same(x[k], y[k])) : x === y)
+  const differ = Object.keys(a).filter((k) => !same(a[k], b[k]))
+  for (const k of ['park', 'album', 'team', 'achievements', 'genome', 'uniques']) check(`guardar y abrir no cambia «${k}»`, !differ.includes(k), JSON.stringify(b[k])?.slice(0, 160))
+  // Un número roto dentro del archivo (edición a mano, disco dañado) no contamina la partida.
+  const dirty = JSON.parse(text)
+  dirty.funds = 'NaN'; dirty.park.level = -7; dirty.expedition.stage = 1e99; dirty.team = null
+  const g = parseSaveText(JSON.stringify(dirty))
+  const w3 = newWorld(99)
+  if (g) w3.load(g, now)
+  for (let i = 0; i < 300; i++) w3.update(0.1, now + i * 100)
+  check('un archivo con valores imposibles se sanea', broken(w3.toSaveData(now)).length === 0 && w3.funds >= 0 && w3.park.state.level >= 1)
+}
+
 // ---------------------------------------------------------------- 2. rechazo
 if (section('El reloj del juego va al paso del real, sea cual sea la pantalla')) {
   const raf = globalThis.requestAnimationFrame, cancel = globalThis.cancelAnimationFrame, perf = performance.now
@@ -257,7 +301,7 @@ if (section(`3. Simulación de ${HOURS} h`)) {
       hours.push({ dna: count.dna, funds: w.totalFunds, species: w.park.speciesCount, park: w.park.state.level, best: Object.values(w.expedition.state.best).reduce((n, x) => n + x, 0), top: Math.max(...Object.values(w.expedition.state.best)), emergencies: w.emergency.state.contained + w.emergency.state.backup })
       const h = hours.at(-1)
       const kinds = Object.values(count.done)
-      if ([1, 4, 8, HOURS].includes(i / 36_000)) row('campo', [`${i / 36_000} h reales, con compras`, String(kinds.reduce((n, x) => n + x, 0)), kinds.join(' / '), `Nv. ${h.top}`, Math.round(count.dna).toLocaleString('es-ES'), Math.round(h.funds).toLocaleString('es-ES'), `${h.species} especies · Parque Nv. ${h.park} · ${h.emergencies} emergencias`])
+      if ([1, 4, 8, 12, HOURS].includes(i / 36_000)) row('campo', [`${i / 36_000} h reales, con compras`, String(kinds.reduce((n, x) => n + x, 0)), kinds.join(' / '), `Nv. ${h.top}`, Math.round(count.dna).toLocaleString('es-ES'), Math.round(h.funds).toLocaleString('es-ES'), `${h.species} especies · Parque Nv. ${h.park} · ${h.emergencies} emergencias`])
     }
   }
   const s = w.toSaveData(now)
@@ -273,6 +317,13 @@ if (section(`3. Simulación de ${HOURS} h`)) {
     for (const k of ['species', 'best']) { const [a, b, c] = third(k); check(`12 h: ${k === 'species' ? 'las especies' : 'los niveles'} crecen en cada tercio`, a > hours[0][k] && b > a && c > b, [hours[0][k], a, b, c].join(' → ')) }
     check('12 h: el Parque sube de nivel', hours[11].park > hours[0].park && hours[11].park >= 3, hours.map((h) => h.park).join(' '))
     check('12 h: el progreso no se dispara', hours[11].top <= 30 && hours[11].species < 60, `Nv. ${hours[11].top}, ${hours[11].species} especies`)
+  }
+  if (HOURS >= 24) {
+    // (L4·94) La curva larga: sigue subiendo en la segunda mitad del día y cada hora rinde más, sin dispararse.
+    const [half, full] = [hours[11], hours[23]]
+    check('24 h: niveles, especies y Fondos siguen creciendo', full.best > half.best && full.species > half.species && full.funds > half.funds * 2, JSON.stringify([half, full]))
+    check('24 h: el progreso no se dispara', full.top <= 40 && full.species < 80 && full.funds < 1e10 && full.funds / half.funds < 60, JSON.stringify(full))
+    check('24 h: ninguna hora se queda en blanco', hours.every((h, i) => i === 0 || h.funds - hours[i - 1].funds > (hours[i - 1].funds / i) * 0.2))
   }
   say(`  ${steps} pasos en ${((performance.now() - t0) / 1000).toFixed(1)} s · fondos ${Math.round(w.totalFunds)} · bajas ${s.endgame.archive.kills} · parque Nv. ${s.park.level} · guardado ${(JSON.stringify(s).length / 1024).toFixed(0)} KB`)
   // Ausencia de 12 h y ventana oculta.
@@ -310,6 +361,62 @@ if (section('5. Lógica sin DOM')) {
     code.split('\n').forEach((line, i) => { if (dom.test(line) || outside.test(line)) hits.push(`${path.relative(root, f)}:${i + 1}`) })
   }
   check('0 fugas de DOM en src/game', hits.length === 0, hits.slice(0, 8).join(', '))
+}
+
+// (L4·95) Memoria de las hojas de dinosaurio y reglas del motor de dibujo.
+if (section('5 bis. Hojas con tope de memoria y reglas de dibujo')) {
+  const c = new m.SheetCache(100, (v) => v)
+  for (let k = 0; k < 10; k++) c.set(k, 10)
+  check('caben justo diez hojas de 10 en 100', c.size === 10 && c.bytes === 100)
+  c.get(0)
+  c.set(10, 10)
+  check('sale la que lleva más tiempo sin usarse, no la más antigua', c.get(0) === 10 && c.get(1) === undefined && c.bytes === 100)
+  c.set(11, 95)
+  check('una hoja grande desaloja las que hagan falta', c.get(11) === 95 && c.bytes <= 100 && c.size === 1, `${c.size} ${c.bytes}`)
+  c.set(12, 500)
+  check('la recién pedida se queda aunque sola pase del tope', c.get(12) === 500 && c.size === 1)
+  // Las que crecen después de guardarse (se hornean por partes) también cuentan al repasar.
+  const grow = [{ n: 40 }, { n: 40 }]
+  const g = new m.SheetCache(100, (v) => v.n)
+  g.set(0, grow[0]); g.set(1, grow[1])
+  grow[1].n = 80
+  g.trim()
+  check('una hoja que crece también se cuenta', g.size === 1 && g.get(1) === grow[1])
+  const rng = rngOf(95)
+  const r = new m.SheetCache(1_000, (v) => v)
+  let over = 0
+  for (let i = 0; i < 20_000; i++) { const k = Math.floor(rng() * 400); if (r.get(k) === undefined) r.set(k, 1 + Math.floor(rng() * 90)); if (r.bytes > 1_000) over++ }
+  check('20 000 usos al azar: nunca se pasa del tope', over === 0 && r.size > 5)
+  // La escena se mide con `viewWidth`: el lienzo es más grande que ella según el tamaño de la franja.
+  const code = (f) => readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (x) => x.replace(/[^\n]/g, ' ')).replace(/(^|[^:])\/\/.*$/gm, '$1')
+  const wide = []
+  for (const f of files('src/render', /\.ts$/)) if (!f.endsWith('screen.ts')) code(f).split('\n').forEach((line, i) => { if (/\bctx\.canvas\.(width|height)\b/.test(line)) wide.push(`${path.relative(root, f)}:${i + 1}`) })
+  check('nadie dibuja con el ancho del lienzo', wide.length === 0, wide.slice(0, 6).join(', '))
+  // La postal del parque cambia los ajustes y la cámara mientras se pinta y los devuelve al acabar: es la única excepción.
+  const card = /Renderer\.ts$/, lends = /\bw\.(settings|park\.camera\.x) = /
+  const writes = []
+  for (const f of files('src/render', /\.ts$/)) code(f).split('\n').forEach((line, i) => { if (/\b(world|w)\.[\w.]+\s*(\+|-|\*)?=[^=>]/.test(line) && !(card.test(f) && lends.test(line))) writes.push(`${path.relative(root, f)}:${i + 1}`) })
+  check('el dibujo no cambia la partida', writes.length === 0, writes.slice(0, 6).join(', '))
+}
+
+// (L4·100) Cada control de la interfaz se marca para que el clic no lo atraviese.
+if (section('5 ter. Ningún control se queda sin marcar')) {
+  const loose = []
+  for (const f of files('src/ui', /\.ts$/)) {
+    const lines = readFileSync(f, 'utf8').split('\n')
+    lines.forEach((line, i) => {
+      const v = /(?:const|let)?\s*(\w+)\s*=\s*(?:el|document\.createElement)\('(button|input|select|textarea)'/.exec(line)
+      if (!v) return
+      // La marca va en las líneas siguientes, sobre la misma variable (el campo oculto de copiar no se pulsa).
+      const near = lines.slice(i, i + 14).join('\n')
+      const marked = new RegExp(`\\b${v[1]}\\.(setAttribute\\('data-interactive'|dataset\\['?interactive|dataset\\.interactive)`).test(near)
+      const offscreen = v[2] === 'textarea' && /execCommand/.test(near)
+      // Casillas y deslizadores van dentro de una etiqueta que ya está marcada.
+      const inLabel = /el\('label'[\s\S]*setAttribute\('data-interactive'/.test(lines.slice(Math.max(0, i - 4), i).join('\n'))
+      if (!marked && !offscreen && !inLabel) loose.push(`${path.relative(root, f)}:${i + 1}`)
+    })
+  }
+  check('botones y campos con data-interactive', loose.length === 0, loose.join(', '))
 }
 
 // ---------------------------------------------------------------- 6. Steam

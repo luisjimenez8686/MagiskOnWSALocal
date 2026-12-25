@@ -1,4 +1,4 @@
-import { t } from '../i18n'
+import { getLocale, t } from '../i18n'
 import { GROUND_Y } from '../game/config'
 import { levelText, type MineZone, type SkyZone } from '../game/world/Levels'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
@@ -20,7 +20,7 @@ export class LevelSign {
 
   /** `area`: clave del nombre de la zona; `here` = s desde que llegaron (−1 = de paso). */
   draw(ctx: CanvasRenderingContext2D, level: number, area: `mine.zone.${MineZone}` | `sky.zone.${SkyZone}`, metres: number, ink: string, here: number, width: number): void {
-    const lang = t('level.name', { n: '' })
+    const lang = getLocale()
     if (this.level !== level || this.lang !== lang) {
       this.level = level
       this.lang = lang

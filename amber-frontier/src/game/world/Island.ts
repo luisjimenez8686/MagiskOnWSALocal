@@ -1,6 +1,7 @@
 import { COMBAT, CROSSROADS, DESTINATION, FIELD_STATIONS, ISLAND, JOURNEY, LANDMARK, TERRAIN, WONDER } from '../config'
+import { demoStandIn } from '../demo'
 import type { DestinationKind } from '../ExpeditionSystem'
-import { ALL_SPECIES, livesIn, type BodySize, type SpeciesId } from '../speciesCatalog'
+import { ALL_SPECIES, livesIn, SPECIES, type BodySize, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
 import { mulberry } from './AtlasSystem'
 import type { PlayableBiomeId } from './biomes'
@@ -372,7 +373,10 @@ function herdsOf(biome: PlayableBiomeId, rng: Rng): IslandHerd[] {
   return Array.from({ length: ISLAND.regions }, (_, n) => {
     const s = pool[n % Math.max(1, pool.length)]
     const x = n * ISLAND.region + ISLAND.herd + Math.round((rng() * 2 - 1) * ISLAND.vary.herd)
-    return { species: s?.id ?? 'triceratops', x, at: (HERD[s?.size ?? 'medium']).map((d) => d + Math.round((rng() * 2 - 1) * 14)) }
+    const id = s?.id ?? 'triceratops'
+    const at = (HERD[s?.size ?? 'medium']).map((d) => d + Math.round((rng() * 2 - 1) * 14))
+    const seen = demoStandIn(id, biome, n)
+    return { species: seen, x, at: seen === id ? at : HERD[SPECIES[seen].size] }
   })
 }
 

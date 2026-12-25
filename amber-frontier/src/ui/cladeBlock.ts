@@ -21,6 +21,7 @@ const bonusText = (id: CladeId, tier: CladeTier): string => t(`clade.fx.${CLADE_
 export function cladeBlock(world: GameWorld, onSpecies: (id: SpeciesId) => void): HTMLElement {
   const clade = world.cladogram
   const sec = section(t('ui.clade.title', { n: clade.atLeast(2), total: CLADE_IDS.length }), 'clade')
+  sec.dataset['anchor'] = 'clade'
   const toggleBtn = button('', () => {
     open = !open
     paint()

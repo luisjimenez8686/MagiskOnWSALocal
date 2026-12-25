@@ -8,6 +8,7 @@ import { jukeboxBlock } from '../jukeboxBlock'
 import { iconImg, type IconId } from '../../render/IconArt'
 import type { TabRender } from '../types'
 import { DEMO_MODE } from '../../game/demo'
+import { DEBUG_BUILD } from '../../platform/build'
 import { ACHIEVEMENT_IDS } from '../../game/progression/AchievementSystem'
 
 function clockTime(ms: number): string {
@@ -17,7 +18,7 @@ function clockTime(ms: number): string {
 /** Iconos de los accesos rápidos en su selector. */
 const QUICK_ICON: Readonly<Record<HudAction, IconId>> = { mode: 'park', leader: 'rotate', pomodoro: 'timer', focus: 'frame', peaceful: 'peace', meeting: 'briefcase', photo: 'camera' }
 
-/** Ajustes: idioma, audio y paisajes sonoros, escenario, atenuar, privacidad, guardado, Steam y depuración. */
+/** Ajustes: idioma, audio y paisajes sonoros, escenario, atenuar, privacidad, guardado y Steam (y, solo en desarrollo, depuración). */
 export const renderSettingsTab: TabRender = (root, ctx) => {
   const { world, actions } = ctx
   const s = (): typeof world.settings => world.settings
@@ -97,6 +98,7 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
   root.append(looks)
 
   const view = section(t('ui.set.view'), 'biome_fern')
+  const phaseBtn = button('', () => world.dayNight.cycleOverride(), 'sun')
   view.append(
     choice([{ value: 'diorama' as const, label: t('ui.set.viewDiorama') }, { value: 'focus' as const, label: t('ui.set.viewFocus') }], s().viewMode, (v) => set({ viewMode: v })),
     el('div', 'tb-small tb-muted', t('ui.set.strip')),
@@ -108,6 +110,7 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     }),
     toggle(t('ui.set.colorblind'), s().colorblind, (v) => set({ colorblind: v })),
     toggle(t('ui.set.shake'), s().screenShake, (v) => set({ screenShake: v })),
+    phaseBtn,
   )
   if (actions.desktop) {
     view.append(
@@ -256,14 +259,14 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
   steam.append(steamLine, cloudLine, el('div', 'tb-small tb-muted', t('ui.set.steamAch', { n: world.achievements.unlocked.size, total: ACHIEVEMENT_IDS.length })))
   root.append(steam)
 
-  const debug = section(t('ui.set.debug'), 'alert')
-  const phaseBtn = button('', () => world.dayNight.cycleOverride(), 'sun')
-  debug.append(
-    toggle(t('ui.set.hitboxes'), s().debugHitboxes, (v) => set({ debugHitboxes: v })),
-    phaseBtn,
-    button(t('ui.set.testPomodoro'), () => world.startPomodoro(Date.now(), true), 'timer'),
-  )
-  root.append(debug)
+  if (DEBUG_BUILD) {
+    const debug = section(t('ui.set.debug'), 'alert')
+    debug.append(
+      toggle(t('ui.set.hitboxes'), s().debugHitboxes, (v) => set({ debugHitboxes: v })),
+      button(t('ui.set.testPomodoro'), () => world.startPomodoro(Date.now(), true), 'timer'),
+    )
+    root.append(debug)
+  }
 
   return () => {
     for (const f of profBtns) f()

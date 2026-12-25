@@ -6,16 +6,16 @@ import { setGlow } from '../Emissive'
 import { paintCrystal, paintRegion } from './OddityPaint'
 import { createCanvas, ctx2d } from './pixelArt'
 import type { BakedSheet } from './sheet'
+import { canvasBytes, SheetCache } from './SheetCache'
 
 /**
  * (16) Morfos y (17) dimorfismo sutil: recolorea la hoja horneada de una especie (una sola vez por
- * combinación) y la guarda en una caché LRU de tamaño fijo. Nunca se llama con valores nuevos por frame:
+ * combinación) y la guarda en una caché con tope de memoria (se suelta la que lleve más sin usarse). Nunca se llama con valores nuevos por frame:
  * la plantilla del Parque cambia pocas veces y cada variante se reutiliza.
  */
-const LRU_MAX = 48
-const cache = new Map<number, BakedSheet>()
-const strikes = new Map<number, StrikeSheet>()
-const STRIKE_MAX = 10
+const MB = 1024 * 1024
+const cache = new SheetCache<BakedSheet>(40 * MB, (s) => canvasBytes(s.canvas))
+const strikes = new SheetCache<StrikeSheet>(12 * MB, (s) => canvasBytes(s.canvas))
 
 /**
  * (L2·12) `pattern` (patternSeed 0–3) da una variación sutil por individuo: 0 es la hoja base; 1 más
@@ -30,12 +30,7 @@ export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, femal
   if (morph === 'normal' && !female && pat === 0 && region === null) return base
   const key = keyOf(id, rare, morph, female, pat, park, alpha, region)
   const hit = cache.get(key)
-  if (hit) {
-    // Mover al final (más reciente).
-    cache.delete(key)
-    cache.set(key, hit)
-    return hit
-  }
+  if (hit) return hit
   const sheet: BakedSheet = { ...base, canvas: recolor(base.canvas, morph, female, pat, region, base.frameWidth, base.frameHeight) }
   // Al girar lleva los mismos colores: se tiñe igual cada ángulo.
   const turn = turnOf(base.canvas)
@@ -43,12 +38,7 @@ export function variantSheet(id: SpeciesId, rare: boolean, morph: MorphId, femal
     const img = turn(k)
     return recolor(img, morph, female, pat, region, img.width, img.height)
   })
-  cache.set(key, sheet)
-  if (cache.size > LRU_MAX) {
-    const oldest = cache.keys().next().value
-    if (oldest !== undefined) cache.delete(oldest)
-  }
-  return sheet
+  return cache.set(key, sheet)
 }
 
 function keyOf(id: SpeciesId, rare: boolean, morph: MorphId, female: boolean, pat: number, park: boolean, alpha: boolean, region: RegionId | null): number {
@@ -62,16 +52,7 @@ export function variantStrike(id: SpeciesId, rare: boolean, morph: MorphId, fema
   const pat = pattern & 3
   if (morph === 'normal' && !female && pat === 0 && region === null) return base
   const key = keyOf(id, rare, morph, female, pat, park, alpha, region)
-  let s = strikes.get(key)
-  if (!s) {
-    s = { ...base, canvas: recolor(base.canvas, morph, female, pat, region, base.frameWidth, base.frameHeight) }
-    if (strikes.size >= STRIKE_MAX) {
-      const oldest = strikes.keys().next().value
-      if (oldest !== undefined) strikes.delete(oldest)
-    }
-    strikes.set(key, s)
-  }
-  return s
+  return strikes.get(key) ?? strikes.set(key, { ...base, canvas: recolor(base.canvas, morph, female, pat, region, base.frameWidth, base.frameHeight) })
 }
 
 function recolor(src: HTMLCanvasElement, morph: MorphId, female: boolean, pat: number, region: RegionId | null, fw: number, fh: number): HTMLCanvasElement {

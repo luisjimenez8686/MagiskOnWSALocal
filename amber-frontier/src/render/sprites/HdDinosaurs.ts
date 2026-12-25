@@ -1,8 +1,9 @@
 import { DISTRICTS } from '../../game/config'
-import { attackStyle, SPECIES, type SpeciesId } from '../../game/speciesCatalog'
+import { attackStyle, SPECIES, SPECIES_IDS, type SpeciesId } from '../../game/speciesCatalog'
 import { angleOf, DINO_ANGLES, setTurn } from './dinoTurn'
 import { createCanvas } from './pixelArt'
 import type { AnimRow, BakedSheet } from './sheet'
+import { canvasBytes, SheetCache } from './SheetCache'
 import { colorTable, TONE_COUNT, turnTable } from './dino/palette'
 import { Raster } from './dino/Raster'
 import { Frame, REST, type Pose } from './dino/rig'
@@ -356,8 +357,15 @@ class LazySheets implements DinoSheets {
   }
 
   get rare(): BakedSheet {
-    this.rareSheet ??= this.paint(cellsOf(this.id, this.k, undefined, this.alpha), true)
+    if (!this.rareSheet) {
+      this.rareSheet = this.paint(cellsOf(this.id, this.k, undefined, this.alpha), true)
+      sheets.trim()
+    }
     return this.rareSheet
+  }
+
+  get bytes(): number {
+    return canvasBytes(this.normal.canvas) + (this.rareSheet ? canvasBytes(this.rareSheet.canvas) : 0)
   }
 
   private paint(c: Cells, rare: boolean): BakedSheet {
@@ -370,9 +378,11 @@ class LazySheets implements DinoSheets {
   }
 }
 
-const sheets = new Map<SpeciesId, LazySheets>()
-const parkSheets = new Map<SpeciesId, LazySheets>()
-const alphas = new Map<SpeciesId, LazySheets>()
+/** (L4·95) Memoria para las hojas de todas las especies y para las de ataque. Caben las 108 a la escala del Parque. */
+const SHEET_BUDGET = 104 * 1024 * 1024
+const STRIKE_BUDGET = 24 * 1024 * 1024
+/** Por especie, tres hojas: a su talla (0), a la escala del Parque (1) y Alfa (2). */
+const sheets = new SheetCache<LazySheets>(SHEET_BUDGET, (s) => s.bytes)
 
 /** Hojas de una especie (se hornean la primera vez que aparece; después es una búsqueda en un Map). `park` = a la escala de los recintos. */
 export function dinoSheets(id: SpeciesId, park = false): DinoSheets {
@@ -385,19 +395,13 @@ export function alphaSheets(id: SpeciesId): DinoSheets {
 }
 
 function alphaLazy(id: SpeciesId): LazySheets {
-  let s = alphas.get(id)
-  if (!s) alphas.set(id, (s = new LazySheets(id, DISTRICTS.scale, true)))
-  return s
+  const key = SPECIES_IDS.indexOf(id) * 3 + 2
+  return sheets.get(key) ?? sheets.set(key, new LazySheets(id, DISTRICTS.scale, true))
 }
 
 function lazy(id: SpeciesId, park: boolean): LazySheets {
-  const m = park ? parkSheets : sheets
-  let s = m.get(id)
-  if (!s) {
-    s = new LazySheets(id, park ? DISTRICTS.scale : 1)
-    m.set(id, s)
-  }
-  return s
+  const key = SPECIES_IDS.indexOf(id) * 3 + (park ? 1 : 0)
+  return sheets.get(key) ?? sheets.set(key, new LazySheets(id, park ? DISTRICTS.scale : 1))
 }
 
 /** Hoja de ataque: (`ax`, `ay`) lleva el centro inferior de su celda desde el de la hoja normal. */
@@ -407,19 +411,17 @@ export interface StrikeSheet extends BakedSheet {
 }
 
 /** Por especie, en ocho casillas: rara (1), a la escala del Parque (2) y Alfa (4). */
-const strikes = new Map<SpeciesId, (StrikeSheet | undefined)[]>()
+const strikes = new SheetCache<StrikeSheet>(STRIKE_BUDGET, (s) => canvasBytes(s.canvas))
 
 /** (L4·41) Preparación y golpe de una especie (se hornea la primera vez que entra en combate). */
 export function strikeSheet(id: SpeciesId, rare = false, park = false, alpha = false): StrikeSheet {
-  let l = strikes.get(id)
-  if (!l) strikes.set(id, (l = []))
-  const at = (rare ? 1 : 0) + (park ? 2 : 0) + (alpha ? 4 : 0)
-  let s = l[at]
+  const key = SPECIES_IDS.indexOf(id) * 8 + (rare ? 1 : 0) + (park ? 2 : 0) + (alpha ? 4 : 0)
+  let s = strikes.get(key)
   if (!s) {
     const base = (alpha ? alphaLazy(id) : lazy(id, park)).box
     const c = strikeCells(id, park ? DISTRICTS.scale : 1, alpha)
     s = { ...paintSheet(c, colorTable(rare ? ART[id].r : ART[id].n)), ax: (c.box.x0 + c.box.x1 - base.x0 - base.x1) / 2, ay: c.box.y1 - base.y1 }
-    l[at] = s
+    strikes.set(key, s)
   }
   return s
 }

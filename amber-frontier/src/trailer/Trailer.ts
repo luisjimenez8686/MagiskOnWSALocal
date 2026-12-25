@@ -1,9 +1,10 @@
-import { COMBAT, ETHOLOGY, GAME_HEIGHT } from '../game/config'
+import { COMBAT, DUO, ETHOLOGY, GAME_HEIGHT, PARK } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import type { Settings } from '../game/Settings'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
-import type { WeatherKind } from '../game/world/biomes'
+import { BIOMES, PLAYABLE_BIOMES, type PlayableBiomeId, type WeatherKind } from '../game/world/biomes'
 import { button, el, setText } from '../ui/dom'
+import type { TabId } from '../ui/tabIds'
 import './trailer.css'
 
 /**
@@ -11,7 +12,7 @@ import './trailer.css'
  * `import.meta.env.DEV`, así que ni este archivo ni sus textos llegan a la compilación de producción.
  * La partida real no corre peligro: con `?trailer` no se carga ni se escribe ningún guardado.
  *
- * Teclas: 1–9 y 0 escenas · H HUD · P fotograma PNG · R grabar/parar WebM a 30 FPS · T este panel.
+ * Teclas: 1–9, 0 y letras, escenas (la lista está en el panel) · H HUD · P fotograma PNG · R grabar/parar WebM a 30 FPS · T este panel.
  */
 export interface TrailerHost {
   world: GameWorld
@@ -19,12 +20,19 @@ export interface TrailerHost {
   setSettings(patch: Partial<Settings>): void
   /** Sin avisos en la franja (los números de combate se quedan). */
   setNotices(v: boolean): void
+  showTablet(tab: TabId, anchor?: string): void
+  closeTablet(): void
 }
 
 /** Escala de la grabación y del PNG: píxeles enteros, sin suavizar. */
 const OUT_SCALE = 2
 const FPS = 30
-const PARK_CAST: readonly SpeciesId[] = ['brachiosaurus', 'triceratops', 'trex', 'stegosaurus', 'pteranodon', 'mosasaurus', 'plesiosaurus', 'velociraptor']
+const PARK_CAST: readonly SpeciesId[] = ['brachiosaurus', 'triceratops', 'trex', 'stegosaurus', 'pteranodon', 'mosasaurus', 'plesiosaurus', 'velociraptor', 'ankylosaurus', 'spinosaurus', 'quetzalcoatlus']
+/** Quien luce el morfo Ámbar Cristalino: vive solo en su recinto, así que en plano no hay ningún otro. */
+const CRYSTAL: SpeciesId = 'parasaurolophus'
+const CRADLE: readonly SpeciesId[] = ['triceratops', 'stegosaurus', 'ankylosaurus']
+/** Tope de simulación (s) para que el equipo llegue andando a la mina, al helipuerto o a la maravilla. */
+const WALK_MAX = 240
 const SKIES: Readonly<Record<string, readonly [string, string]>> = {
   dawn: ['#7f8fc0', '#ffd9a8'], day: ['#6fb7de', '#dff1e6'], dusk: ['#4b4a86', '#f7b26a'], night: ['#0b1128', '#2b3d70'],
 }
@@ -40,6 +48,7 @@ export class Trailer {
   private readonly status = el('div', 'trailer-status')
   private readonly mix = document.createElement('canvas')
   private comboTimer = 0
+  private biome = 0
   private recorder: MediaRecorder | null = null
   private readonly scenes: readonly Scene[]
 
@@ -52,7 +61,11 @@ export class Trailer {
       w.album.state.entries[id].seen = true
       if (!w.park.enclosure(id)) w.park.addDino(id, false)
     }
-    w.park.state.level = Math.max(w.park.state.level, 5)
+    w.park.state.level = PARK.maxParkLevel
+    // Las doce islas abiertas: aquí no se desbloquea nada jugando.
+    const s = w.expedition.state
+    s.riftOpen = s.permianOpen = true
+    s.opened = [...PLAYABLE_BIOMES]
     w.park.markRosterDirty()
     this.scenes = [
       { key: '1', name: 'Jefe Apex', run: () => this.boss() },
@@ -65,6 +78,17 @@ export class Trailer {
       { key: '8', name: 'Laguna', run: () => this.field('coral_lagoon', 'day', 'clear') },
       { key: '9', name: 'Santuario de día', run: () => this.park('safari', 'day', 'clear') },
       { key: '0', name: 'Reiniciar escena', run: () => this.field('fern_valley', 'day', 'clear') },
+      { key: 'b', name: 'Siguiente isla (12)', run: () => this.nextBiome(1) },
+      { key: 'v', name: 'Isla anterior', run: () => this.nextBiome(-1) },
+      { key: 'n', name: 'Su noche y su clima', run: () => this.nightHere() },
+      { key: 'i', name: 'Bio-Ingeniera con torreta', run: () => this.turret() },
+      { key: 'd', name: 'Dos Jefes a la vez', run: () => this.twins() },
+      { key: 'c', name: 'Ámbar Cristalino', run: () => this.crystal() },
+      { key: 'g', name: 'Guardería', run: () => this.nursery() },
+      { key: 'k', name: 'Cladograma completo', run: () => this.cladogram() },
+      { key: 'm', name: 'Mina', run: () => this.walk((w) => w.orderMine(), (w) => w.mineVisit.on) },
+      { key: 's', name: 'Cielo', run: () => this.walk((w) => w.orderSky(), (w) => w.skyVisit.on) },
+      { key: 'w', name: 'Maravilla de la isla', run: () => this.walk((w) => w.orderWonder(), (w) => !w.expedition.trip.on) },
     ]
     this.build()
     window.addEventListener('keydown', (e) => this.onKey(e))
@@ -88,9 +112,12 @@ export class Trailer {
   }
 
   private play(s: Scene): void {
-    this.host.world.toasts.items.length = 0
-    s.run()
+    window.clearInterval(this.comboTimer)
+    this.host.closeTablet()
+    document.documentElement.classList.remove('trailer-tablet')
     setText(this.status, s.name)
+    s.run()
+    this.host.world.toasts.items.length = 0
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -122,11 +149,14 @@ export class Trailer {
     w.weather.hold()
   }
 
-  private field(biome: 'fern_valley' | 'frost_plateau' | 'coral_lagoon', phase: 'day' | 'night', weather: WeatherKind): void {
+  private field(biome: PlayableBiomeId, phase: 'day' | 'night', weather: WeatherKind): void {
     const w = this.host.world
+    w.leaveRaid()
+    w.mineVisit.leave()
+    w.skyVisit.leave()
     w.setMode('expedition')
-    // Sin pasar por el desbloqueo: aquí todas las islas están disponibles.
-    w.expedition.state.biome = biome
+    this.biome = Math.max(0, PLAYABLE_BIOMES.indexOf(biome))
+    if (w.expedition.biome !== biome) w.setBiome(biome)
     w.expedition.restart()
     w.dayNight.setOverride(phase)
     this.weather(weather)
@@ -138,6 +168,100 @@ export class Trailer {
     w.setMode('park')
     w.dayNight.setOverride(phase)
     this.weather(weather)
+  }
+
+  private get here(): PlayableBiomeId {
+    return PLAYABLE_BIOMES[this.biome] ?? 'fern_valley'
+  }
+
+  private nextBiome(step: 1 | -1): void {
+    this.biome = (this.biome + step + PLAYABLE_BIOMES.length) % PLAYABLE_BIOMES.length
+    this.field(this.here, 'day', 'clear')
+    setText(this.status, BIOMES[this.here].name)
+  }
+
+  /** La misma isla, de noche y con el clima que la distingue (el último de su lista que no sea cielo limpio). */
+  private nightHere(): void {
+    const own = BIOMES[this.here].weathers.filter((k) => k !== 'clear')
+    this.field(this.here, 'night', own[own.length - 1] ?? 'clear')
+  }
+
+  /** Lidera la Bio-Ingeniera ante el Jefe de la isla; la torreta se planta cuando ya lo tiene delante. */
+  private turret(): void {
+    const w = this.host.world
+    w.setLeader('engineer')
+    this.field(this.here, 'day', 'clear')
+    w.expedition.restart(COMBAT.waves)
+    this.when(() => w.expedition.event.active, () => w.expedition.squad.deployTurret(1))
+  }
+
+  /** Dúo de Caza: aparece en los niveles que marca `DUO`. */
+  private twins(): void {
+    const w = this.host.world
+    this.field(this.here, 'day', 'clear')
+    const s = w.expedition.state
+    s.best[this.here] = Math.max(s.best[this.here] ?? 1, DUO.fromLevel)
+    s.level[this.here] = DUO.fromLevel
+    w.expedition.restart(COMBAT.waves)
+  }
+
+  private crystal(): void {
+    const w = this.host.world
+    if (!w.park.enclosure(CRYSTAL)) {
+      w.album.state.entries[CRYSTAL].seen = true
+      w.park.addDino(CRYSTAL, true, 'amber_crystal')
+      w.park.markRosterDirty()
+    }
+    this.park('classic', 'day', 'clear')
+    w.park.lookAt(CRYSTAL)
+  }
+
+  private nursery(): void {
+    const w = this.host.world
+    if (!w.park.state.nursery) {
+      w.park.state.nursery = true
+      for (const id of CRADLE) w.park.addDino(id, false, 'normal', true)
+      w.park.markRosterDirty()
+    }
+    this.park('classic', 'day', 'clear')
+    const plot = w.park.plots().find((p) => p.kind === 'nursery')
+    if (plot) w.park.watch((plot.left + plot.right) / 2)
+  }
+
+  /** El árbol con las 108 especies: solo se ve la Tableta, sin el resto del HUD. */
+  private cladogram(): void {
+    const w = this.host.world
+    for (const id of SPECIES_IDS) {
+      w.album.state.entries[id].seen = true
+      if (!w.park.enclosure(id)) w.park.addDino(id, false)
+    }
+    w.park.markRosterDirty()
+    // Un latido para que el árbol cuente las especies nuevas.
+    w.update(0.1, Date.now())
+    document.documentElement.classList.add('trailer-tablet')
+    this.host.showTablet('album', 'clade')
+    const open = document.querySelector<HTMLElement>('[data-anchor="clade"] [aria-expanded="false"]')
+    open?.click()
+  }
+
+  /** Manda al equipo a un sitio de la isla y adelanta el paseo hasta que llega. */
+  private walk(order: (w: GameWorld) => boolean, there: (w: GameWorld) => boolean): void {
+    const w = this.host.world
+    this.field(this.here, 'day', 'clear')
+    let t = 0
+    for (; t < WALK_MAX && !order(w); t += 0.1) w.update(0.1, Date.now())
+    for (; t < WALK_MAX && !there(w); t += 0.1) w.update(0.1, Date.now())
+    w.events.drain()
+  }
+
+  /** Espera a que se dé una situación de la escena para lanzar algo (una sola vez). */
+  private when(ready: () => boolean, run: () => void): void {
+    window.clearInterval(this.comboTimer)
+    this.comboTimer = window.setInterval(() => {
+      if (!ready()) return
+      window.clearInterval(this.comboTimer)
+      run()
+    }, 50)
   }
 
   private boss(): void {

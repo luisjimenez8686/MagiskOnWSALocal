@@ -1,6 +1,9 @@
 /* (L3·50) Solo desarrollo. */
-html.trailer-clean .hud, html.trailer-clean .coach, html.trailer-clean .tablet { display: none; }
+html.trailer-clean .hud, html.trailer-clean .coach, html.trailer-clean .park-nav, html.trailer-clean .tablet { display: none; }
 .trailer-panel { position: fixed; right: 8px; top: 8px; width: 190px; padding: 6px; display: flex; flex-direction: column; gap: 3px; background: var(--slate); color: var(--ink); border: 1px solid var(--amber); font: 11px var(--font); z-index: 9; }
 .trailer-panel[hidden] { display: none; }
 .trailer-title { color: var(--amber); font-weight: bold; }
 .trailer-status { min-height: 14px; }
+/* Cladograma: la Tableta se ve aunque el resto del HUD esté oculto. */
+html.trailer-clean.trailer-tablet .tablet:not([hidden]) { display: flex; }
+.trailer-panel { max-height: calc(100vh - 16px); overflow-y: auto; }

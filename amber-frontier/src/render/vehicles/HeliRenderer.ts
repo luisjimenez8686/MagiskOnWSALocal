@@ -18,6 +18,8 @@ const H = FIELD_PROPS.heli.h
 /** Vueltas a partir de las cuales las palas ya no se distinguen, y cuando solo se ve el disco. */
 const BLUR = [0.34, 0.62] as const
 /** Motas de polvo que levanta el rotor cerca del suelo, y hasta qué altura (px) llega el viento. */
+/** Las palas de una en una y su borrón. */
+const SPEEDS = [false, true] as const
 const DUST = 26
 const WASH = 74
 
@@ -111,7 +113,7 @@ export class HeliRenderer {
 
   private drawRotor(ctx: CanvasRenderingContext2D, X: number, Y: number, rotor: number, a: number): void {
     const u = Math.max(0, Math.min(1, (rotor - BLUR[0]) / (BLUR[1] - BLUR[0])))
-    for (const fast of [false, true] as const) {
+    for (const fast of SPEEDS) {
       const k = fast ? u : 1 - u
       const img = k > 0 ? this.blade(this.rotors, fast) : undefined
       if (!img) continue
@@ -122,7 +124,7 @@ export class HeliRenderer {
 
   private drawTail(ctx: CanvasRenderingContext2D, X: number, Y: number, rotor: number, a: number): void {
     const u = Math.max(0, Math.min(1, (rotor - BLUR[0] * 0.6) / (BLUR[1] - BLUR[0])))
-    for (const fast of [false, true] as const) {
+    for (const fast of SPEEDS) {
       const k = fast ? u : 1 - u
       const img = k > 0 ? this.blade(this.tails, fast) : undefined
       if (!img) continue

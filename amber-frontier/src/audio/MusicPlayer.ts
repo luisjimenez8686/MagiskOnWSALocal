@@ -1,13 +1,15 @@
 import type { MusicSystem, MusicTrack } from '../game/audio/MusicSystem'
 import { Composer, SCORE, type Mood, type Note } from '../game/audio/Score'
 import type { MusicScene, Voice } from '../game/audio/Themes'
-import { INSTRUMENTS, roomImpulse } from './instruments'
+import { BAKE_RATE, INSTRUMENTS, roomImpulse } from './instruments'
 import { SampleBank } from './SampleBank'
 
 const MUSIC_DIR = `${import.meta.env.BASE_URL}assets/music/`
 /** Planificador ligero: cada 250 ms programa lo que cae en el próximo segundo y medio. */
 const TICK_MS = 250
 const LOOKAHEAD = 1.6
+/** Silencio tras el fundido antes de dormir el audio (s): lo que tarda en apagarse el eco. */
+const QUIET_SECONDS = 4
 
 /** Mezcla general. El techo suave solo actúa si alguien sube el volumen al máximo. */
 const MIX = {
@@ -38,6 +40,8 @@ export type MusicFileReader = ((path: string) => Promise<Uint8Array | null>) | n
 export class MusicPlayer {
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
+  private tracks: AudioContext | null = null
+  private tracksGain: GainNode | null = null
   /** Entrada seca y entrada de la sala, comunes a todas las piezas. */
   private bus: GainNode | null = null
   private room: ConvolverNode | null = null
@@ -67,6 +71,8 @@ export class MusicPlayer {
   /** Lo que suena ahora mismo (puede ir por detrás del estado durante un fundido). */
   private active: 'generative' | 'local' | null = null
   private stopAt = 0
+  /** Desde cuándo no se oye nada (reloj del audio), o 0. */
+  private quietSince = 0
   private lastGain = -1
   private lastPlaying = false
   private seed = (Date.now() ^ 0x5bd1e995) >>> 0
@@ -85,7 +91,9 @@ export class MusicPlayer {
     if (this.ctx) return this.ctx
     const Ctor = window.AudioContext
     if (!Ctor) return null
-    const ctx = new Ctor()
+    // (L4·95) Es música de fondo: bloques largos, muchos menos despertares del procesador.
+    // A la frecuencia de las muestras: suena igual y la sala cuesta menos de la mitad.
+    const ctx = new Ctor({ latencyHint: 'playback', sampleRate: BAKE_RATE })
     this.ctx = ctx
     this.bank = new SampleBank(ctx)
     const ceiling = ctx.createWaveShaper()
@@ -120,6 +128,20 @@ export class MusicPlayer {
     return ctx
   }
 
+  /** Las pistas del jugador van aparte, a la frecuencia de su equipo: sin tocarles la calidad. */
+  private ensureTracks(): AudioContext | null {
+    if (this.tracks) return this.tracks
+    const Ctor = window.AudioContext
+    if (!Ctor) return null
+    const ctx = new Ctor({ latencyHint: 'playback' })
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    gain.connect(ctx.destination)
+    this.tracks = ctx
+    this.tracksGain = gain
+    return ctx
+  }
+
   /** Aplica el estado (se llama ~5 veces por segundo). */
   sync(music: MusicSystem, night: boolean, globalMuted: boolean): void {
     for (const e of music.events.splice(0)) if (e.type === 'cadence' && this.chime) this.cadence(music, globalMuted)
@@ -128,21 +150,39 @@ export class MusicPlayer {
       this.lastPlaying = false
       return
     }
-    const ctx = this.ensure()
-    const master = this.master
+    // En silencio no se abre nada: ni el audio ni las muestras.
+    if (!this.active && (globalMuted || music.targetGain <= 0)) {
+      this.lastPlaying = false
+      return
+    }
+    const wanted = music.source
+    const local = wanted === 'local'
+    const ctx = local ? this.ensureTracks() : this.ensure()
+    const master = local ? this.tracksGain : this.master
     if (!ctx || !master) return
-    if (ctx.state === 'suspended' && playing) void ctx.resume()
+    const target = playing && !globalMuted ? music.targetGain : 0
+    // (L4·95) En silencio (volumen a cero, el equipo en la base) no se calcula nada: se duerme al acabar el fundido.
+    if (target > 0) {
+      this.quietSince = 0
+      if (ctx.state === 'suspended') void ctx.resume()
+    } else if (playing && ctx.state === 'running') {
+      if (this.quietSince === 0) this.quietSince = ctx.currentTime
+      else if (ctx.currentTime - this.quietSince > music.fadeSeconds + QUIET_SECONDS) void ctx.suspend()
+    }
     this.setNight(night)
     const now = ctx.currentTime
-    const target = playing && !globalMuted ? music.targetGain : 0
-    const wanted = music.source
-
     if (playing) {
       // Cambio de fuente o de pista: fundido de salida y arranque de la nueva.
       const trackChanged = wanted === 'local' && music.trackVersion !== this.loadedVersion
       if (this.active !== wanted || trackChanged) {
         this.stopSources()
         this.active = wanted
+        this.quietSince = 0
+        // La otra fuente se duerme en cuanto se apaga.
+        const other = local ? this.ctx : this.tracks
+        if (other) window.setTimeout(() => {
+          if (this.active === wanted) void other.suspend()
+        }, 400)
         if (wanted === 'generative') this.startGenerative(ctx)
         else void this.startLocal(music)
         this.ramp(master, 0, now, 0.01)
@@ -159,11 +199,12 @@ export class MusicPlayer {
       this.ramp(master, 0, now, music.fadeSeconds)
       this.stopAt = now + music.fadeSeconds + 0.05
       this.lastGain = 0
-    } else if (this.stopAt > 0 && now >= this.stopAt) {
+    } else if (this.stopAt > 0 && (now >= this.stopAt || ctx.state === 'suspended')) {
       this.stopSources()
       this.active = null
       this.stopAt = 0
-      void ctx.suspend()
+      void this.ctx?.suspend()
+      void this.tracks?.suspend()
     }
     this.lastPlaying = playing
   }
@@ -327,8 +368,8 @@ export class MusicPlayer {
   // ---------- Pistas locales ----------
 
   private async startLocal(music: MusicSystem): Promise<void> {
-    const ctx = this.ctx
-    const master = this.master
+    const ctx = this.tracks
+    const master = this.tracksGain
     const track = music.currentTrack
     this.loadedVersion = music.trackVersion
     if (!ctx || !master || !track) return
@@ -388,7 +429,10 @@ export class MusicPlayer {
       src.start(ctx.currentTime + 0.05 + i * 0.24)
       src.onended = () => {
         src.disconnect()
-        if (i === CADENCE.length - 1) out.disconnect()
+        if (i < CADENCE.length - 1) return
+        out.disconnect()
+        // Si no suena la banda sonora, este audio solo era para las campanas.
+        if (this.active !== 'generative') void ctx.suspend()
       }
     })
   }

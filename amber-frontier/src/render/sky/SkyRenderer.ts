@@ -51,6 +51,10 @@ const WISPS = 9
 const RAIL = 27
 /** A qué escala y a qué distancia vuelan los adultos sobre un nido. */
 const FAR_WING = 0.6
+/** Las dos hojas de la cúpula. */
+const HALVES = [0, 1] as const
+/** Opacidad de lo nuevo mientras se funde sobre lo de antes. */
+const faded = (s: Slot, a: number): number => (s.old || s.fade < 1 ? a * s.fade : a)
 
 /**
  * Lo que se ve por encima de la isla: el cielo con sus torres y mares de nubes, las cimas con sus hallazgos, los puentes,
@@ -179,7 +183,7 @@ export class SkyRenderer {
     if (off === 0) {
       ctx.drawImage(d.glass, x - half, base - DOME_H)
       ctx.drawImage(ring, x - half, base - 6)
-    } else for (const s of [0, 1] as const) {
+    } else for (const s of HALVES) {
       // Las hojas se recogen hacia fuera, una sobre otra.
       const wide = Math.max(24, Math.round(half * (1 - gap * 0.72)))
       const at = s === 0 ? x - half - off * 0.28 : x + half - wide + off * 0.28
@@ -224,13 +228,11 @@ export class SkyRenderer {
     // Las primeras filas del cielo aparecen poco a poco, como las de la isla.
 
     const time = w.lowPower ? 0 : w.time
-    const each = (s: Slot, draw: (value: unknown, a: number) => void): void => {
-      if (s.old) draw(s.old, opacity)
-      if (s.value) draw(s.value, s.old || s.fade < 1 ? opacity * s.fade : opacity)
-    }
-    each(scene, (q, a) => this.drawScene(ctx, q as SkyScene, clouds.value as SkyClouds | null, seg, vx, vy, width, time, phase, a))
-    if (veil) each(veil, (q, a) => this.drawVeil(ctx, q as HTMLCanvasElement, v, vx, width, time, a))
     const c = clouds.value as SkyClouds | null
+    if (scene.old) this.drawScene(ctx, scene.old as SkyScene, c, seg, vx, vy, width, time, phase, opacity)
+    if (scene.value) this.drawScene(ctx, scene.value as SkyScene, c, seg, vx, vy, width, time, phase, faded(scene, opacity))
+    if (veil?.old) this.drawVeil(ctx, veil.old as HTMLCanvasElement, v, vx, width, time, opacity)
+    if (veil?.value) this.drawVeil(ctx, veil.value as HTMLCanvasElement, v, vx, width, time, faded(veil, opacity))
     if (c) {
       this.drawWisps(ctx, c, seg, vx, vy, width, time, false, opacity * (veil ? Math.max(0, Math.min(1, (vy - this.rim) / 90)) : 1))
       for (let t = 0; t < SKY.levels; t++) this.drawDeck(ctx, c, v, t, vx * 0.7 + 200, 0, width, opacity)

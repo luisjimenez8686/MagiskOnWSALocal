@@ -1,5 +1,5 @@
 import {
-  ADVANCE, APEX_BOSSES, APEX_MECHANICS, applyParkSoftCap, biomeDifficulty, CALIBRATION, COMBAT, CORE_APEX_BOSSES, DIFFICULTY_CURVE, effectiveUnlockDefeats, HIT_FLASH, levelAtk, levelHp, PARK_COMBAT,
+  ADVANCE, APEX_MECHANICS, applyParkSoftCap, biomeDifficulty, CALIBRATION, COMBAT, CORE_APEX_BOSSES, DIFFICULTY_CURVE, effectiveUnlockDefeats, HIT_FLASH, levelAtk, levelHp, PARK_COMBAT,
   PARK_COMBAT_CAPS, RESOURCES, STANCE, STATUS, TACTICS, TEMPERAMENT, TURRET, UNLOCK, UNLOCK_BALANCE, type CoreApexBoss,
 } from '../config'
 import { affinityMult, affinityOf, pulseOf, type AffinityEffect, type Stance } from './Affinity'
@@ -7,7 +7,7 @@ import type { StatusSet } from './Status'
 import { PerfMonitor } from './PerfMonitor'
 import { isDuoLevel } from './WaveEvents'
 import { ALL_SPECIES, RARITIES, SPECIES, TEMPERAMENT_OF, type SpeciesId } from '../speciesCatalog'
-import { appearsIn } from '../demo'
+import { apexList, appearsIn } from '../demo'
 import { SPECIALIST_IDS, rankBonus, specBonus, type SpecialistId, type TeamState } from '../SpecialistSystem'
 import { moduleSum } from '../progression/Calibration'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../world/biomes'
@@ -214,9 +214,9 @@ export const APEX_ROTATION = { rift: 0 }
 
 /** Jefe Apex de un nivel (rota entre los del bioma; en la Sima también rota cada semana). */
 export function apexOf(biome: PlayableBiomeId, level: number): SpeciesId {
-  const list = APEX_BOSSES[biome]
+  const list = apexList(biome)
   const shift = biome === 'geothermal_rift' ? APEX_ROTATION.rift : 0
-  return list[(level - 1 + shift) % list.length] ?? list[0]
+  return list[(level - 1 + shift) % list.length] ?? 'trex'
 }
 
 /** Ficha de Jefe principal de esa especie en esa isla, o null si allí es un Jefe secundario (o de una isla exterior). */

@@ -14,7 +14,8 @@
     "test:sim": "node scripts/test-sim.mjs",
     "test:balance": "node scripts/test-sim.mjs --balance",
     "check:i18n": "node scripts/check-i18n.mjs",
-    "build:demo": "npm run typecheck && AF_DEMO=1 vite build"
+    "build:demo": "npm run typecheck && AF_DEMO=1 vite build",
+    "verify:release": "node scripts/verify-release.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

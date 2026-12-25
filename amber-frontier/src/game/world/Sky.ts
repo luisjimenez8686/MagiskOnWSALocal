@@ -1,4 +1,5 @@
 import { SKY } from '../config'
+import { demoStandIn } from '../demo'
 import { ALL_SPECIES, livesIn, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
 import { mulberry } from './AtlasSystem'
@@ -85,7 +86,7 @@ export function newSkyIsle(seed: number): SkyIsle {
 const FLYERS = ALL_SPECIES.filter((s) => s.diet === 'flyer')
 export function flyersOf(biome: PlayableBiomeId): readonly SpeciesId[] {
   const own = FLYERS.filter((s) => livesIn(s, biome))
-  return (own.length > 0 ? own : FLYERS.filter((s) => s.rarity !== 'legendary')).map((s) => s.id)
+  return (own.length > 0 ? own : FLYERS.filter((s) => s.rarity !== 'legendary')).map((s, i) => demoStandIn(s.id, biome, i))
 }
 
 /** Lo que puede esperar en una cima, con su peso en cada altura. */

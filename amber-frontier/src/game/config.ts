@@ -1944,6 +1944,8 @@ export const DEMO = {
   species: ['triceratops', 'velociraptor', 'brachiosaurus', 'stegosaurus', 'pteranodon', 'trex', 'parasaurolophus', 'ankylosaurus'],
   /** Especies que en la demo aparecen además en un bioma de la demo. */
   extra: { fern_valley: ['parasaurolophus'], amber_canyon: ['ankylosaurus'] },
+  /** Sus Hitos Apex: los de la versión completa no están entre las 8. */
+  apex: { fern_valley: ['brachiosaurus', 'triceratops'], amber_canyon: ['trex', 'stegosaurus'] },
 } as const
 
 // ---------------------------------------------------------------- Tercera lista · Fase 1 (1–8): combate táctico

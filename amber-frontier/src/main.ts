@@ -17,6 +17,7 @@ import { getLocale, LOCALE_INFO, onLocaleChange, resolveLocale, setLocale, t } f
 import { ClickThroughController } from './input/ClickThroughController'
 import { PointerInput } from './input/PointerInput'
 import { createSaveStore } from './platform/SaveStore'
+import { DEBUG_BUILD } from './platform/build'
 import { createPlatformBridge, type PlatformSource } from './platform/PlatformBridge'
 import { steamPresence } from './platform/steamPresence'
 import { steamStatValues } from './platform/steamStats'
@@ -53,8 +54,8 @@ const bridge = window.amberFrontier
 const saveStore = createSaveStore(bridge, window.localStorage, SAVE.key)
 const world = new GameWorld()
 const renderer = new Renderer()
-// Depuración local: `?debug` expone el mundo en la consola (nunca en uso normal).
-const DEBUG = new URLSearchParams(location.search).has('debug')
+// Depuración local: `?debug` expone el mundo en la consola (no existe en la compilación normal).
+const DEBUG = DEBUG_BUILD && new URLSearchParams(location.search).has('debug')
 if (DEBUG) (window as unknown as { amberDebug: GameWorld }).amberDebug = world
 /** (L3·50) Modo Captura: solo existe en desarrollo y nunca lee ni escribe la partida real. */
 const TRAILER = import.meta.env.DEV && new URLSearchParams(location.search).has('trailer')
@@ -169,8 +170,9 @@ function applySettings(): void {
   sound.setVolume(s.volume)
   sound.setMuted(isQuiet(s))
   music.applyPrefs(s)
-  renderer.debugHitboxes = s.debugHitboxes
-  if (s.muted || s.musicMuted) music.pause()
+  renderer.debugHitboxes = DEBUG_BUILD && s.debugHitboxes
+  // El silencio general no la para: se duerme sola y vuelve al quitarlo.
+  if (s.musicMuted) music.pause()
   applyLayout()
 }
 
@@ -190,9 +192,11 @@ if (DEBUG) (window as unknown as { amberSetSettings: typeof changeSettings }).am
 function changeSettings(patch: Partial<Settings>): void {
   const prevLocale = world.settings.locale
   const wasMeeting = world.settings.meeting
+  const wasMusicOff = world.settings.musicMuted
   world.settings = { ...world.settings, ...patch }
   applySettings()
   applyPower()
+  if (wasMusicOff && !world.settings.musicMuted) music.play()
   if (world.settings.meeting && !wasMeeting) {
     // (L3·37) En una reunión no debe quedar nada abierto ni ningún aviso a medias.
     tablet.close()
@@ -413,7 +417,7 @@ onLocaleChange((l) => {
 applySettings()
 rebuildTracks()
 syncMain()
-if (!world.settings.muted && !world.settings.musicMuted) music.play()
+if (!world.settings.musicMuted) music.play()
 // (F6·45/46) Ajustes de ventana desde la bandeja: se aplican y guardan aquí y vuelven al proceso principal.
 if (typeof bridge?.onTrayPref === 'function') {
   bridge.onTrayPref((p: TrayPref) => {
@@ -689,5 +693,5 @@ applyRunState()
 // (L3·50) Import dinámico dentro de DEV: la compilación de producción no contiene este módulo.
 if (import.meta.env.DEV && TRAILER) {
   const { Trailer } = await import('./trailer/Trailer')
-  trailer = new Trailer({ world, canvas, setSettings: (p) => changeSettings(p), setNotices: (v) => { renderer.notices = v } })
+  trailer = new Trailer({ world, canvas, setSettings: (p) => changeSettings(p), setNotices: (v) => { renderer.notices = v }, showTablet: (tab, anchor) => tablet.show(tab, anchor), closeTablet: () => tablet.close() })
 }

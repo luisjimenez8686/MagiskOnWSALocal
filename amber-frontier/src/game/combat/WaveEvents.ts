@@ -1,4 +1,5 @@
-import { APEX_BOSSES, DUO } from '../config'
+import { DUO } from '../config'
+import { apexList } from '../demo'
 import type { SpeciesId } from '../speciesCatalog'
 import type { PlayableBiomeId } from '../world/biomes'
 import { apexOf } from './Combat'
@@ -19,6 +20,6 @@ export function isDuoLevel(level: number): boolean {
 export function duoPartner(biome: PlayableBiomeId, level: number): SpeciesId {
   const lead = apexOf(biome, level)
   if (Math.floor((level - DUO.fromLevel) / DUO.every) % 2 === 1) return lead
-  const list: readonly SpeciesId[] = APEX_BOSSES[biome]
+  const list = apexList(biome)
   return list[(list.indexOf(lead) + 1) % list.length] ?? lead
 }

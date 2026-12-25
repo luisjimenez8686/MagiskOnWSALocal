@@ -149,7 +149,8 @@ function notifyHidden(hidden: boolean): void {
 }
 
 function loadRenderer(win: BrowserWindow): void {
-  const devServerUrl = process.env['VITE_DEV_SERVER_URL']
+  // Instalado, nunca se abre otra dirección: solo los archivos del propio juego.
+  const devServerUrl = app.isPackaged ? undefined : process.env['VITE_DEV_SERVER_URL']
   if (devServerUrl) void win.loadURL(process.env['AF_TRAILER'] === '1' ? new URL('?trailer', devServerUrl).href : devServerUrl)
   else void win.loadFile(path.join(__dirname, '../dist/index.html'))
 }
