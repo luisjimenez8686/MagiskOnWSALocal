@@ -10,9 +10,10 @@ const MIN_GAP_MS: Readonly<Partial<Record<SoundName, number>>> = {
   dig: 480, crumble: 700, gem: 260, torch: 900, timber: 1500, cart: 2500, lift: 2500, clank: 1500, discovery: 2500,
   spool: 6000, settle: 4000, glide: 2500, rope: 1200, bridge: 2500, chip: 2200,
   cable: 4000, slab: 520, unseal: 3000, grotto: 3000, seeds: 500, resin: 260, zipline: 3500, landing: 700, rest: 4000,
+  heart: 420, breath: 3500, sniff: 1500, stare: 2500, twig: 900, hush: 700,
 }
 /** Los que hace el trabajo por sí solo: en modo oficina llegan amortiguados y mucho más espaciados. */
-const WORK_SOUNDS: ReadonlySet<SoundName> = new Set<SoundName>(['pick', 'pickFirm', 'pickBone', 'sonar', 'shutter', 'stabilize', 'alarm', 'dart', 'shock', 'dig', 'crumble', 'torch', 'timber', 'cart', 'lift', 'clank', 'spool', 'settle', 'glide', 'rope', 'chip', 'cable', 'slab', 'landing'])
+const WORK_SOUNDS: ReadonlySet<SoundName> = new Set<SoundName>(['pick', 'pickFirm', 'pickBone', 'sonar', 'shutter', 'stabilize', 'alarm', 'dart', 'shock', 'dig', 'crumble', 'torch', 'timber', 'cart', 'lift', 'clank', 'spool', 'settle', 'glide', 'rope', 'chip', 'cable', 'slab', 'landing', 'heart', 'breath', 'sniff', 'stare', 'twig', 'hush'])
 const OFFICE_GAP = 4
 /** Entre dos voces de dinosaurio (ms); en modo oficina, muy de vez en cuando. */
 /** Sin sonidos durante este rato, el audio de los efectos se duerme (ms). Más largo que cualquier efecto. */

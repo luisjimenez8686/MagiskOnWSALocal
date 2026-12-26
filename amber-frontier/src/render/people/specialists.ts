@@ -176,7 +176,7 @@ function suitPaint(id: SpecialistId, kit: Kit, t: GearTiers): Paint {
 // ---------------------------------------------------------------- figura completa
 
 /** ¿La mano lejana pasa por delante del cuerpo en esta acción? */
-const reaches = (id: SpecialistId, move: Move): boolean => usesTool(move) || (id === 'photographer' && move === 'snap') || (move === 'aim' && (id === 'tracker' || id === 'paleontologist' || id === 'photographer' || id === 'vet')) || (move === 'work' && (id === 'tracker' || id === 'photographer' || id === 'vet'))
+const reaches = (id: SpecialistId, move: Move): boolean => usesTool(move) || (id === 'photographer' && move === 'snap') || (move === 'aim' && (id === 'tracker' || id === 'paleontologist' || id === 'photographer' || id === 'vet')) || ((move === 'work' || move === 'lurk') && (id === 'tracker' || id === 'photographer' || id === 'vet'))
 
 /** Lo que tiene entre las manos en un rato libre: se pinta entre el cuerpo y el brazo cercano. */
 export type Prop = (p: Painter, b: Bones) => void
@@ -386,7 +386,7 @@ function chest(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move,
   if (t.gear >= 2) pouch(p, hx + 2, hy - 1, 5, 6, LEATHER, t.gear)
   if (id === 'tracker') {
     if (t.gadget >= 1) pouch(p, hx - 8, hy, 7, 8, DARK_LEATHER, t.gadget)
-    if (move !== 'work') {
+    if (move !== 'work' && move !== 'lurk') {
       if (!suit) p.line(x + 1, y, x + 2, y + 6, 1, tone(DARK_LEATHER, 0.2))
       binoculars(p, x + 2, y + 8, t.gear, false)
     }
@@ -422,7 +422,7 @@ function chest(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move,
 /** Lo que lleva en la mano lejana. */
 function farItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move, pose: Pose): void {
   if (id === 'paleontologist' && t.gadget >= 1 && (move === 'idle' || move === 'turn' || move === 'walk' || move === 'hike' || move === 'run')) dnaCase(p, b.haF, t.gadget)
-  if (id === 'vet' && move === 'work') tablet(p, b.haF[0] + 5, b.haF[1] - 3, -0.35, pose.beat)
+  if (id === 'vet' && (move === 'work' || move === 'lurk')) tablet(p, b.haF[0] + 5, b.haF[1] - 3, -0.35, pose.beat)
 }
 
 /** Instrumento que se sujeta con las dos manos o a la altura de los ojos. */
@@ -431,11 +431,11 @@ function frontItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: M
   const ey = Math.round(b.head[1])
   const out = dive ? 7 : 0
   if (id === 'tracker') {
-    if (move === 'work') binoculars(p, ex + 9 + out * 0.6, ey + 1, t.gear, true, pose.beat === 4)
+    if (move === 'work' || move === 'lurk') binoculars(p, ex + 9 + out * 0.6, ey + 1, t.gear, true, pose.beat === 4)
     if (move === 'aim') rifle(p, b.haN[0], b.haN[1] - 1, pose.beat === 2 ? -0.09 : -0.02, t.gear, dive)
   } else if (id === 'photographer') {
-    const shot = (move === 'work' && pose.beat === 3) || (move === 'snap' && pose.beat === 4) || (move === 'aim' && pose.beat === 2)
-    if (move === 'work' || move === 'aim' || move === 'snap') camera(p, ex + 10 + out * 0.6, ey + 1, t.gear, shot)
+    const shot = (move === 'work' && pose.beat === 3) || (move === 'snap' && pose.beat === 4) || (move === 'lurk' && pose.beat === 5) || (move === 'aim' && pose.beat === 2)
+    if (move === 'work' || move === 'aim' || move === 'snap' || move === 'lurk') camera(p, ex + 10 + out * 0.6, ey + 1, t.gear, shot)
     else camera(p, b.chest[0] + 1.5, b.chest[1] + 9, t.gear, false, 0.62 + (pose.turn ?? 0) * 0.5)
   } else if (id === 'paleontologist' && move === 'aim') resonator(p, b.haN[0] + 3, b.haN[1] - 2, t.gear, pose.beat === 2)
 }
@@ -449,7 +449,7 @@ function nearItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Mo
       else if (move === 'work') {
         tube(p, [[b.chest[0] + 3, b.chest[1] + 9, 0.6], [b.haN[0] - 3, b.haN[1] + 3, 0.6], [b.haN[0] + 2, b.haN[1] + 1, 0.6]], BLACK, { end: { ink: 0, shadow: 0 } })
         stethoscopeBell(p, b.haN[0] + 4, b.haN[1] + 1)
-      } else if (move !== 'ride') medBag(p, b.haN, t.gear, COAT.vet)
+      } else if (move !== 'ride' && move !== 'lurk') medBag(p, b.haN, t.gear, COAT.vet)
       return
     case 'paleontologist':
       if (move === 'work') hammer(p, b.haN, [-1.15, -1.5, -0.4, 0.35, 0.35, 0.25, -0.4, -1][pose.beat] ?? 0, t.gear)

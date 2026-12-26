@@ -21,6 +21,8 @@ export type SoundName =
   | 'cable' | 'slab' | 'unseal' | 'grotto' | 'seeds' | 'resin' | 'zipline' | 'landing' | 'rest'
   // (L5·21) El pico en la roca firme y el cincel junto al fósil.
   | 'pickFirm' | 'pickBone'
+  // «El Acecho»: el corazón, el resuello del animal, olfatea, clava la mirada, cruje una rama y todos quietos.
+  | 'heart' | 'breath' | 'sniff' | 'stare' | 'twig' | 'hush'
 export const SOUND_NAMES: readonly SoundName[] = [
   'click', 'pickup', 'coin', 'notify', 'shutter', 'sonar', 'flow', 'rescue', 'hatch', 'levelUp', 'flare',
   'calm', 'darts', 'scan', 'warn', 'dome', 'resolved', 'chest',
@@ -30,6 +32,7 @@ export const SOUND_NAMES: readonly SoundName[] = [
   'spool', 'settle', 'glide', 'rope', 'bridge', 'chip',
   'cable', 'slab', 'unseal', 'grotto', 'seeds', 'resin', 'zipline', 'landing', 'rest',
   'pickFirm', 'pickBone',
+  'heart', 'breath', 'sniff', 'stare', 'twig', 'hush',
 ]
 
 export const FX_RATE = NATURE_RATE
@@ -333,6 +336,50 @@ export function bakeEffect(name: SoundName): Float32Array {
         grain(x, Math.floor((0.44 + k * 0.24 + u * 0.17) * FX_RATE), 900 + rng() * 1300, 0.003 + rng() * 0.003, 0.05 * Math.sin(u * Math.PI))
       }
       return normalise(outdoors(fade(x, 0.25), 0.4), 0.026)
+    }
+    case 'heart': {
+      // Dos golpes de parche, sordos: el segundo, más corto y más hondo.
+      const x = buffer(0.62)
+      for (const [at, f, g, tau] of [[0.012, 62, 0.9, 0.055], [0.235, 52, 0.62, 0.045]] as const) {
+        grain(x, Math.floor(at * FX_RATE), f, tau, g, -0.3)
+        grain(x, Math.floor(at * FX_RATE), f * 2.1, tau * 0.6, g * 0.36, -0.3)
+        grain(x, Math.floor(at * FX_RATE), f * 3.7, tau * 0.3, g * 0.12, -0.2)
+      }
+      return normalise(fade(x, 0.2), 0.06)
+    }
+    case 'breath': {
+      // Un pecho enorme: aire que entra y sale más largo, con el ronquido debajo.
+      const x = buffer(2.5)
+      voice(x, rng, { at: 0.02, length: 0.8, pitch: arc(38, 46, 42, 0.6), force: hold(0.45, 0.6), cavities: [[430, 260, 1], [980, 380, 0.4]], rough: 0.9, breath: 2.2 })
+      voice(x, rng, { at: 1.0, length: 1.2, pitch: arc(44, 40, 29, 0.2), force: hold(0.12, 0.3), cavities: [[190, 120, 1], [420, 220, 0.8], [900, 320, 0.22]], rough: 0.8, breath: 1.7 })
+      return normalise(outdoors(fade(x, 0.4), 0.7), 0.04)
+    }
+    case 'sniff': {
+      // Tres resoplidos cortos por la nariz.
+      const x = buffer(1.1)
+      for (const [at, len, g] of [[0.01, 0.11, 0.7], [0.2, 0.12, 0.85], [0.42, 0.26, 1]] as const) voice(x, rng, { at, length: len, pitch: () => 52, force: (u) => hold(0.3, 0.55)(u) * g, cavities: [[720, 300, 1], [1450, 420, 0.5]], rough: 0.8, breath: 2.6 })
+      return normalise(outdoors(fade(x, 0.25), 0.5), 0.034)
+    }
+    case 'stare': {
+      // Cuerdas graves a medio tono una de otra, y un golpe de parche: ha levantado la cabeza.
+      const x = buffer(2.3)
+      grain(x, 40, 56, 0.16, 0.5, -0.25)
+      pad(x, 'strings', 50, 2.2, 0.5)
+      pad(x, 'strings', 51, 2, 0.34)
+      return normalise(fade(x, 0.8), 0.05)
+    }
+    case 'twig': {
+      // Rama seca: el chasquido, y las astillas que caen.
+      const x = buffer(0.55)
+      for (const [at, f, tau, g] of [[0.004, 1240, 0.006, 0.9], [0.005, 610, 0.012, 0.7], [0.016, 1720, 0.004, 0.5], [0.021, 330, 0.02, 0.4]] as const) grain(x, Math.floor(at * FX_RATE), f, tau, g, -0.2)
+      for (let i = 0; i < 12; i++) grain(x, Math.floor((0.05 + rng() * 0.3) * FX_RATE), 700 + rng() * 1300, 0.003 + rng() * 0.004, 0.16 * (1 - i / 14))
+      return normalise(outdoors(fade(x, 0.15), 0.6), 0.04)
+    }
+    case 'hush': {
+      // La mano en alto y todo el mundo contiene el aliento: dos notas graves de arpa, muy quedas.
+      const x = buffer(1.5)
+      run(x, 'harp', [57, 62], 0.09, 0.8)
+      return normalise(fade(x, 0.7), 0.035)
     }
     case 'stabilize': {
       // Rescate: acorde cálido que se abre despacio, como un suspiro de alivio.

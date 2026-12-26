@@ -12,7 +12,7 @@ import { FOCUS_TAGS, type FocusTag } from '../game/wellbeing/FocusLog'
 import { FOCUS_TAG_COLOR } from './focusChart'
 import { waveShort, waveText } from './challengesPane'
 import { bar, button, el, newDot, setText, tip } from './dom'
-import { STATION_ICON, STATION_NAME } from './stations'
+import { STALK_ICON, STALK_NAME, STATION_ICON, STATION_NAME } from './stations'
 
 /** Por debajo de esta parte del Aguante, su barra avisa. */
 const LOW_STAMINA = 0.3
@@ -57,6 +57,7 @@ export class Hud {
   private readonly hpBar = bar('var(--hud-stamina)')
   private readonly enBar = bar('var(--hud-energy)')
   private lastStation: StationKind | null = null
+  private lastStalk = false
   /** Emergencia en el Parque sin nadie mirando: un clic y allí. */
   private readonly alertBtn: HTMLButtonElement
   private alertFor = ''
@@ -338,9 +339,11 @@ export class Hud {
     setText(this.waveText, wave)
     setText(this.waveMini, waveShort(w))
     const station = ex.station
-    if (station !== this.lastStation) {
+    const stalking = ex.stalk.on && !ex.raid
+    if (station !== this.lastStation || stalking !== this.lastStalk) {
       this.lastStation = station
-      this.waveIcon.replaceChildren(iconImg(STATION_ICON[station]))
+      this.lastStalk = stalking
+      this.waveIcon.replaceChildren(iconImg(stalking ? STALK_ICON : STATION_ICON[station]))
       this.waveChip.classList.toggle('apex', station === 'apex_milestone')
       this.waveChip.classList.toggle('boss', station === 'containment')
     }
@@ -349,7 +352,7 @@ export class Hud {
     this.hpBar.set(hp)
     this.enBar.set(en)
     this.hpBar.root.classList.toggle('low', hp < LOW_STAMINA)
-    tip(this.waveChip, `${t(STATION_NAME[station])} · ${t('hud.bars', { hp: Math.round(Math.max(0, hp) * 100), en: Math.round(en * 100) })}`)
+    tip(this.waveChip, `${t(stalking ? STALK_NAME : STATION_NAME[station])} · ${t('hud.bars', { hp: Math.round(Math.max(0, hp) * 100), en: Math.round(en * 100) })}`)
     this.updateAlert()
     this.fit()
   }

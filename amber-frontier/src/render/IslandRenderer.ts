@@ -15,6 +15,7 @@ import { LandmarkArt, type ScenicKind, type ScenicSpot } from './landmarks'
 import { pinArt } from './PinArt'
 import type { SceneLight } from './SceneLight'
 import { SignArt } from './SignArt'
+import { drawYoung, youngAt } from './StalkRenderer'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { OUTLINE } from './sprites/sheet'
 
@@ -174,6 +175,7 @@ export class IslandRenderer {
   drawGone(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     for (const g of w.expedition.gone) {
       if (!g.active) continue
+      if (g.young) for (let i = 0; i < 2; i++) drawYoung(ctx, this.light, g.species, Math.round(g.x + youngAt(g.species, i)), i, 'walk', w.time, true)
       this.animal(ctx, g.species, g.x, g.t < 0 ? 'idle' : 'walk', w.time + g.x * 0.01, g.t < 0 ? 5 : 8, g.t >= 0, g.elite || g.boss ? 1.16 : 1, GROUND_Y + 2)
     }
   }

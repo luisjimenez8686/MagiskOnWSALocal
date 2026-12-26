@@ -225,7 +225,7 @@ function notebook(p: Painter, x: number, y: number): void {
 }
 
 /** Tareas de este grupo. */
-const CAMP: ReadonlySet<Move> = new Set<Move>(['sift', 'detect', 'map', 'plaster', 'measure', 'stake', 'feed', 'pour', 'sit', 'chat', 'wipe', 'sneak', 'thumbs', 'wave', 'stretch'])
+const CAMP: ReadonlySet<Move> = new Set<Move>(['sift', 'detect', 'map', 'plaster', 'measure', 'stake', 'feed', 'pour', 'sit', 'chat', 'wipe', 'sneak', 'duck', 'thumbs', 'wave', 'stretch'])
 export const usesCampTool = (move: Move): boolean => CAMP.has(move)
 
 /** Por detrás del cuerpo: la caja en la que se sienta. */

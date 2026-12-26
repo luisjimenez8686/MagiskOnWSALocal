@@ -30,6 +30,7 @@ export type IconId =
   | 'wrench' | 'stone' | 'heart' | 'fruit' | 'meat' | 'fish' | 'ball' | 'brush' | 'goal' | 'bug' | 'shell' | 'gift' | 'signpost'
   | 'syringe' | 'museum'
   | 'station_excavation' | 'station_safari' | 'station_rescue' | 'station_apex' | 'station_arena'
+  | 'station_stalk' | 'stalk_hunt' | 'stalk_roar' | 'stalk_young'
   | `dest_${DestinationKind}`
   | WorkIconId
   | MineIconId
@@ -64,6 +65,47 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId |
     px(ctx, 2, 7, '#f43f5e')
     for (const [x, y] of [[13, 1], [13, 3], [12, 2], [14, 2]] as const) px(ctx, x, y, '#fde047')
     px(ctx, 13, 2, '#fffbeb')
+  },
+  station_stalk: (ctx) => {
+    // El ojo del depredador entre las hojas.
+    ooval(ctx, 8, 8, 7, 5, '#facc15')
+    oval(ctx, 8, 7, 5, 3, '#fde047')
+    fill(ctx, 7, 4, 2, 9, '#1a1c2c')
+    px(ctx, 6, 6, '#fffbeb')
+    for (const [x, y, w] of [[0, 1, 7], [1, 2, 6], [2, 3, 4], [9, 1, 7], [9, 2, 6], [10, 3, 4]] as const) fill(ctx, x, y, w, 1, y === 1 ? '#4ade80' : '#15803d')
+    for (const [x, y, w] of [[0, 14, 6], [1, 13, 4], [10, 14, 6], [11, 13, 4]] as const) fill(ctx, x, y, w, 1, y === 13 ? '#4ade80' : '#15803d')
+  },
+  stalk_hunt: (ctx) => {
+    // Tres zarpazos.
+    for (const [x, len] of [[2, 11], [6, 13], [10, 11]] as const) {
+      ostroke(ctx, x + 3, 2, x, 2 + len - 1, 2, '#ef4444')
+      fill(ctx, x + 3, 3, 1, 3, '#fca5a5')
+    }
+  },
+  stalk_roar: (ctx) => {
+    // Fauces abiertas y la onda del rugido.
+    orect(ctx, 6, 2, 9, 4, '#65a30d')
+    orect(ctx, 7, 11, 7, 3, '#4d7c0f')
+    fill(ctx, 12, 5, 3, 7, '#65a30d')
+    fill(ctx, 8, 6, 4, 5, '#b91c1c')
+    for (const x of [6, 8, 10]) fill(ctx, x, 6, 1, 2, '#fffbeb')
+    for (const x of [7, 9]) fill(ctx, x, 9, 1, 2, '#fffbeb')
+    px(ctx, 12, 3, '#fde047')
+    fill(ctx, 6, 2, 9, 1, '#a3e635')
+    fill(ctx, 3, 5, 1, 7, '#fde68a')
+    fill(ctx, 1, 4, 1, 9, '#f59e0b')
+  },
+  stalk_young: (ctx) => {
+    // La cría que asoma del huevo.
+    ooval(ctx, 8, 11, 5, 4, '#fef3c7')
+    fill(ctx, 4, 9, 9, 1, '#1a1c2c')
+    ooval(ctx, 8, 6, 3, 3, '#84cc16')
+    orect(ctx, 3, 6, 4, 2, '#a3e635')
+    px(ctx, 7, 5, '#1a1c2c')
+    px(ctx, 6, 5, '#fffbeb')
+    for (const x of [4, 6, 9, 11]) px(ctx, x, 9, '#fef3c7')
+    px(ctx, 6, 12, '#d6b26c')
+    px(ctx, 10, 13, '#d6b26c')
   },
   station_rescue: (ctx) => {
     // Cruz de rescate sobre su botiquín.

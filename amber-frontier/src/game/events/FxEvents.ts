@@ -38,6 +38,8 @@ export type GameEvent =
   | { type: 'mine'; what: 'pick' | 'break' | 'gem' | 'torch' | 'timber' | 'cart' | 'lift' | 'stop' | 'find' | 'cable' | 'slab' | 'unseal' | 'grotto' | 'seeds' | 'rest' }
   /** Los pilares del cielo: el helicóptero coge vueltas y se posa, salto en ala delta, tabla, puente entero, recogida y hallazgo. */
   | { type: 'sky'; what: 'spool' | 'land' | 'glide' | 'rope' | 'plank' | 'bridge' | 'work' | 'pick' | 'balloon' | 'find' | 'resin' | 'zip' | 'unhook' | 'rest' }
+  /** «El Acecho»: rastro fresco, agachados, olfatea, mira, quietos a la orden, cruje una rama, lo que se vino a ver, descubiertos, a correr, los deja; el corazón y el resuello del animal. */
+  | { type: 'stalk'; what: 'trail' | 'creep' | 'watch' | 'sniff' | 'look' | 'safe' | 'still' | 'snap' | 'study' | 'climax' | 'spotted' | 'run' | 'lost' | 'beat' | 'breath' }
   /** (L4·4) Evento en plena oleada (cartel en la franja). */
   | { type: 'waveEvent'; kind: WaveEventKind }
   /** (L4·8) Domo de Emergencia desplegado. */

@@ -26,6 +26,9 @@ export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   carry: { n: 12, secs: 1, stride: 34 },
   detect: { n: 16, secs: 1, stride: 22 },
   sneak: { n: 12, secs: 1, stride: 24 },
+  // Tras un depredador: observar agachado, y hecho un ovillo mientras mira.
+  lurk: { n: 10, secs: 7.6, w: [1.4, 1, 1, 0.8, 1.3, 1.6, 0.8, 1, 1.2, 1.1] },
+  duck: { n: 6, secs: 3.4, w: [1.4, 1, 0.5, 1.4, 1, 0.7] },
   work: { n: 8, secs: 3.6, w: [1.5, 1.8, 0.5, 0.6, 1.8, 1.7, 1.2, 1.2] },
   dig: { n: 14, secs: 3, w: [1.5, 1.2, 1.1, 1.1, 1.1, 1.3, 1.9, 0.4, 0.5, 1.3, 1.5, 1.2, 1.1, 1.4] },
   shovel: { n: 14, secs: 3.6, w: [1.4, 1, 0.9, 1.4, 1.2, 1.1, 1.1, 1.1, 0.8, 0.6, 0.8, 1.4, 1.5, 1.2] },
@@ -470,6 +473,29 @@ function sneak(i: number, n: number): Pose {
   return { ...STAND, hip: [-1.6, 9.4 + Math.cos((f - 0.04) * Math.PI * 4) * 0.8], lean: 8.4, sink: 0.6, footN: step(f, -2, 3.4, 24), footF: step(f + 0.5, 3, 3.4, 24), handN: [8.6 - a * 2, 10.4], handF: [11.4 + a * 2, 7.4], head: [1, -0.8], face: i === 9 ? 'blink' : 'focus', beat: i }
 }
 
+/** En cuclillas tras los helechos: cada cual con lo suyo, sin levantar la cabeza más de lo justo. */
+function lurk(id: SpecialistId, i: number): Pose {
+  const breath = BREATH[i % 8] ?? 0
+  const low: Pose = { ...STAND, hip: [-2.6, 12.4], lean: 5.4, sink: 0.6 + breath * 0.6, footN: [-6.4, 0, 0.5], footF: [5.2, 0, 0], face: i === 7 ? 'blink' : 'focus', beat: i }
+  const look = [0, 0, 0.6, 1, 1, 1, 0.6, 0, 0, 0][i] ?? 0
+  switch (id) {
+    // Prismáticos y cámara, pegados a los ojos.
+    case 'tracker': return { ...low, ...toEyes(look), head: [look, 0] }
+    case 'photographer': return { ...low, ...toEyes(0.4, i === 5 ? -0.7 : 0), handF: [7.4, -6 + (i === 5 ? -0.7 : 0)], lean: 4 }
+    // Toma notas, da el parte por señas o sujeta la rama que tapa a los demás.
+    case 'vet': return { ...low, handN: [9.6 + (i % 2) * 1.4, 9 - (i % 3) * 0.5], handF: [8, 11.4], head: [0.8, i > 1 && i < 6 ? 0.9 : -0.2] }
+    case 'paleontologist': return { ...low, handN: [6 + look * 1.6, 12.6], handF: [11.4, 8.6 - look * 1.4], head: [0.8 + look * 0.4, -0.3] }
+    case 'ranger': return { ...low, handN: [8.8, 12], handF: [12.6 + look * 3, 3.6 - look * 4], head: [0.6, -0.4], face: i === 4 ? 'talk' : low.face }
+    case 'engineer': return { ...low, handN: [7, 12.6 + look], handF: [10.4, 11.4], head: [0.9, look * 0.6] }
+  }
+}
+
+/** Hecho un ovillo, sin respirar: la cabeza entre los hombros y las manos pegadas al suelo. */
+function duck(i: number): Pose {
+  const eye = i === 2
+  return { ...STAND, hip: [-4, 16.4], lean: 11.4, sink: 2.4 + (i > 2 ? 0.4 : 0), footN: [-7.4, 0, 0.7], footF: [4.4, 0, 0.1], handN: [9.4, 15.6], handF: [12, 14.8], head: [1.4, -0.6], face: eye ? 'blink' : 'focus', beat: i }
+}
+
 /** Estudia el plano, levanta la vista y busca la referencia. */
 function map(i: number): Pose {
   const up = i >= 7 && i < 9
@@ -657,6 +683,8 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
     case 'sift': return sift(i)
     case 'detect': return detect(i, n)
     case 'sneak': return sneak(i, n)
+    case 'lurk': return lurk(id, i)
+    case 'duck': return duck(i)
     case 'map': return map(i)
     case 'plaster': return plaster(i, n)
     case 'measure': return measure(i)

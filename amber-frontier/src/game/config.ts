@@ -1411,6 +1411,8 @@ export const CREW_STAGE = {
   /** De viaje: a cuántos px de la puerta se sube, lo que se retrasa cada uno en echar a andar y s entre uno y otro al bajar. */
   board: 9,
   boardLag: 1.1,
+  /** …y si hay que salir corriendo. */
+  rushLag: 0.35,
   alight: 0.75,
   doorStep: 12,
   /** Lo más que se espera a quien se ha quedado lejos (s). */
@@ -3286,3 +3288,75 @@ export const VISIT = { prefix: 'PARQUE-', pens: 6, maxText: 4000, pace: 1.5, spe
 
 /** (L5·9) «Atenuar»: a qué nivel queda todo el sonido (sin silenciarlo). */
 export const DUCK = { level: 0.2 } as const
+
+/**
+ * «El Acecho» (`StalkSystem.ts`): el estudio de un gran depredador desde un puesto camuflado. Medidas en px (35 = 1 m),
+ * tiempos en s. Dura siempre lo mismo, sea cual sea el Poder del equipo: aquí no se gana por fuerza sino por paciencia.
+ */
+export const STALK = {
+  /** px por encima del animal que también valen al hacer clic: ahí está el ojo que avisa. */
+  eyeHit: 34,
+  /** Expediciones completas antes del primero, probabilidad en cada safari y safaris seguidos sin ninguno tras los que toca seguro. */
+  from: 1,
+  chance: 0.12,
+  atLeast: 8,
+  /** Tras un acecho encargado desde el Mapa: safaris que han de pasar para encargar otro. */
+  rest: 2,
+  /** Rastro a pie, lo mínimo si la estación siguiente está cerca, últimos metros agachados y paso en cada tramo (px/s). */
+  trail: 400,
+  trailMin: 110,
+  creep: 92,
+  pace: { trail: 45, creep: 21 },
+  /** Lo más que se espera a que todos se bajen y se junten (s), px que puede ir rezagado el último y los que se adelanta el primero. */
+  gather: 7,
+  stray: 90,
+  lead: 46,
+  /** Del primero del equipo al animal: parte de lo que queda de pantalla y tope; y aire que se deja entre el animal y lo que haya en la estación siguiente. */
+  gap: { share: 0.54, max: 380, clear: 24 },
+  /** s de observación tranquila que hacen falta para llegar a lo que se vino a ver. */
+  studySeconds: 26,
+  /** s que dura cada estado del animal, y los de más si le ha extrañado algo. */
+  mood: { first: [6, 8], feed: [5, 8], sniff: [1.6, 2.3], look: [2.8, 3.8], doubt: 1.4 } as {
+    readonly first: readonly [number, number]; readonly feed: readonly [number, number]
+    readonly sniff: readonly [number, number]; readonly look: readonly [number, number]; readonly doubt: number
+  },
+  /** s que pasan desde que levanta la cabeza hasta que se sabe si alguien se ha movido. */
+  reflex: 0.9,
+  /** Probabilidad de quedarse quietos sin que nadie lo mande, y lo que suman o restan la noche, la experiencia, el viento y los nervios. */
+  check: { base: 0.78, hidden: 0.07, skill: 0.07, wind: 0.16, alarm: 0.08, min: 0.5, max: 0.96 },
+  /** Nivel de quien rastrea con el que ya no se aprende más de esto, y lo que tapan la noche y la niebla (0–1). */
+  mastery: 40,
+  cover: { night: 0.6, fog: 1 },
+  /** Alarma (0–1): lo que sube al partirse una rama, lo que baja por segundo mientras come y lo que sube con el viento en contra. */
+  alarm: { snap: [0.52, 0.7] as readonly [number, number], fade: 0.012, wind: 0.012 },
+  /** A la orden («¡quietos!»): lo que se adelanta el estudio y lo que se calma el animal. */
+  still: { study: 0.06, alarm: 0.14 },
+  /** Foto a escondidas mientras come: lo que se anota, lo que se oye el obturador, cuántas da el carrete y cada cuánto. */
+  shot: { study: 0.05, alarm: 0.07, max: 4, cooldown: 2.6, value: 0.5 },
+  /** s entre cambios del viento y lo que gira por segundo. */
+  wind: { every: [9, 16] as readonly [number, number], turn: 0.16 },
+  /** Latidos: s entre uno y otro en calma y con el miedo en el cuerpo; y s entre los resoplidos del animal. */
+  beat: { calm: 1.5, scared: 0.52 },
+  breath: [4.5, 7.5] as readonly [number, number],
+  /** s que dura lo que se presencia, y en qué parte de ellos sale la foto. */
+  scene: 7,
+  photoAt: 0.58,
+  /** Px que se acerca al mirar y que corre tras una presa; px/s a los que se marcha después y s que el equipo aguarda escondido. */
+  step: 12,
+  lunge: 170,
+  stroll: 44,
+  outro: 3.4,
+  /**
+   * Descubiertos: s que ruge antes de arrancar; s que se tarda en salir pitando con todos dentro, velocidad del vehículo y
+   * px que se aleja, s en girar, en recoger a la gente y en coger velocidad; dónde queda en la pantalla y lo que se ve del
+   * animal detrás; velocidad y aceleración de este, s que persigue, distancia a la que nunca llega, px que gana y pierde,
+   * y s de respiro al parar.
+   */
+  charge: 1.7,
+  flee: { view: 46, board: 1.1, pace: 176, turn: 1.5, pickup: 1.5, ramp: 1.3, ground: 820, look: 0.56, run: 240, accel: 260, seconds: 5.8, gap: 44, surge: 16, rest: 6 },
+  /**
+   * Recompensa. Dura lo que tres safaris y vale por ellos: fondos, ADN, experiencia y estudios que suma para el Parque;
+   * la primera vez que se presencia algo, y lo que queda si los descubren.
+   */
+  loot: { funds: 7, dna: 4, credits: 4, first: 0.5, partial: 0.4, partialMin: 0.35, xp: 9 },
+} as const

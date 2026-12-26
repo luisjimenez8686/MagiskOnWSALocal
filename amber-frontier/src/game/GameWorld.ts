@@ -12,7 +12,7 @@ import {
   crewFx, newCrew, newCrewFx, PET_IDS, rationCap, toggleRelic, unlockRelic, vehicleCost, type CrewState, type DroneMode, type PetId, type QuickId,
   type RelicId,
 } from './crew/FieldCrew'
-import { NIGHT_FX, SKY, TRAVERSE, WEATHER } from './config'
+import { NIGHT_FX, SKY, STALK, TRAVERSE, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
 import { ResponseTeam } from './world/ResponseTeam'
@@ -24,7 +24,8 @@ import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonu
 import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, laneY, MAX_DT, MINE, NEXT, POMODORO, PX_PER_METRE, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WONDER, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import type { CombatPulse } from './audio/MusicSystem'
-import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers, type TripKind } from './ExpeditionSystem'
+import { ALL_STUDIES, type StudyKind } from './StalkSystem'
+import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StalkStep, type StationKind, type TeamPowers, type TripKind } from './ExpeditionSystem'
 import { formatNumber } from './format'
 import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
 import { CameraShake } from './graphics/CameraShake'
@@ -423,7 +424,7 @@ export class GameWorld {
   /** (L2·7) Estación del parque (mes real). */
   season: (typeof SEASON_BY_MONTH)[number] = 'summer'
   private readonly emergencyStep: EmergencyStep
-  private readonly emergencyPulse: CombatPulse = { stage: 1, waves: 1, fighting: true, elite: false, event: false, squadHp: 1, combat: true, boss: true, bossHp: 1, unleashed: false, destination: false }
+  private readonly emergencyPulse: CombatPulse = { stage: 1, waves: 1, fighting: true, elite: false, event: false, squadHp: 1, combat: true, boss: true, bossHp: 1, unleashed: false, destination: false, dread: 0 }
   /** Una emergencia llevó sola al Parque (o cambió el Safari por la vista clásica): al acabar se deja como estaba. */
   private emergencyParked = false
   private emergencySafari = false
@@ -460,6 +461,7 @@ export class GameWorld {
       stats: this.expedition.squad.stats, level: 1, biome: this.expedition.biome, stances: this.expedition.state.stances, leader: this.team.leader,
       autoUltimate: true, storm: false, blocked: false,
     }
+    this.expedition.studied = (id) => this.album.state.entries[id].studies
     this.expedition.undiscovered = (id) => !this.album.state.entries[id].seen
     this.expedition.wanted = () => this.nearestSpecies()
     // (L4·54) Aplomo: el equipo ya conoce a la familia de ese Jefe Apex.
@@ -516,11 +518,41 @@ export class GameWorld {
     this.ambient.resize(this.width)
   }
 
+  /** «El Acecho»: lo que ayuda a esconderse, y los latidos y el resuello que se oyen mientras dura (solo a la vista). */
+  private stepStalk(dt: number): void {
+    const ex = this.expedition
+    const k = ex.stalk
+    if (!k.on) return
+    ex.concealment = this.weather.enabled && this.weather.kind === 'fog' ? STALK.cover.fog : this.dayNight.phase === 'night' ? STALK.cover.night : 0
+    ex.stalkSkill = Math.min(1, this.team.member('tracker').level / STALK.mastery)
+    if (this.mode !== 'expedition' || this.hidden || k.phase === 'way') return
+    if (k.phase !== 'rest' && (this.beatT -= dt) <= 0) {
+      this.beatT = STALK.beat.calm + (STALK.beat.scared - STALK.beat.calm) * k.dread
+      this.events.push({ type: 'stalk', what: 'beat' })
+    }
+    if ((k.phase === 'creep' || (k.phase === 'watch' && k.mood === 'feed')) && (this.breathT -= dt) <= 0) {
+      this.breathT = STALK.breath[0] + (STALK.breath[1] - STALK.breath[0]) * ((k.t * 0.37) % 1)
+      this.events.push({ type: 'stalk', what: 'breath' })
+    }
+  }
+
+  /** s hasta el próximo latido y el próximo resoplido. */
+  private beatT = 0
+  private breathT = 1.5
+
+  /** Seguir el rastro de un depredador en el próximo safari (`any`: el que haya; null: dejarlo). */
+  orderStalk(id: SpeciesId | 'any' | null): boolean {
+    const ok = this.expedition.orderStalk(id)
+    if (ok) this.events.push({ type: 'progressChanged' })
+    return ok
+  }
+
   /** Mueve a cada especialista por la escena según lo que pasa. Fuera de la vista no se calcula: al volver, en su sitio. */
   private stepCrew(dt: number, scroll: number): void {
     if (this.mode !== 'expedition' || this.hidden) {
       this.crewBiome = null
-      this.expedition.boarding = false
+      this.expedition.boarding = this.expedition.strays = this.expedition.exposed = false
+      this.expedition.vehicleRear = this.vehicleX - VEHICLE_GAP
       return
     }
     const ex = this.expedition
@@ -531,7 +563,12 @@ export class GameWorld {
     s.ahead = ex.groundAhead
     const leg = ex.leg
     const visit = ex.trip
-    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : leg.loaded || ex.aboard ? 'drive' : exploring || visit.there ? 'explore'
+    // Tras un depredador: a pie por el rastro, agachados en el puesto y, si hay que salir corriendo, a recobrar el aliento.
+    const k = ex.stalk
+    s.hush = k.phase === 'trail'
+    s.still = k.watched
+    s.rush = leg.rush
+    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : leg.loaded || ex.aboard ? 'drive' : k.quiet ? 'stalk' : k.phase === 'rest' ? 'rest' : k.on ? 'march' : exploring || visit.there ? 'explore'
       : visit.on || (leg.on && !ex.hasEvent) ? 'march' : !ex.hasEvent ? (s.kind === 'drive' ? 'march' : s.kind) : e.fever ? 'trail'
       : met && e.station === 'containment' ? 'guard' : ex.marching && !e.active && s.ahead > CREW_STAGE.fanOut ? 'march' : 'field'
     s.stroll = ex.herdV > CREW_STAGE.still
@@ -544,7 +581,7 @@ export class GameWorld {
     s.front = ex.teamFrontX
     s.spacing = this.teamSpacing
     // Entre un objetivo y el siguiente hay un tick sin ninguno: se queda lo que había.
-    if (exploring || visit.on || s.kind === 'march' || s.kind === 'drive') {
+    if (exploring || visit.on || k.on || s.kind === 'march' || s.kind === 'drive') {
       s.count = 0
       s.big = false
     } else if (met) {
@@ -574,7 +611,7 @@ export class GameWorld {
       }
     }
     s.post = met && e.active && e.subdue < 0 && ex.squad.turret > 0 ? this.turretX : -1
-    s.far = exploring ? Math.min(this.width - 40, ex.lairX(ex.explored) + DESTINATION.span[ex.island.lairKind(ex.explored)] * 0.9 - s.ahead) : s.kind === 'march' ? this.width * CREW_STAGE.marchFar : Math.min(this.width - 70, Math.max(ex.teamFrontX + (this.width - ex.teamFrontX) * 0.78, ex.waitingCount > 0 ? ex.waitingX(ex.waitingCount) + 110 : 0))
+    s.far = exploring ? Math.min(this.width - 40, ex.lairX(ex.explored) + DESTINATION.span[ex.island.lairKind(ex.explored)] * 0.9 - s.ahead) : k.on ? ex.teamFrontX + STALK.lead : s.kind === 'march' ? this.width * CREW_STAGE.marchFar : Math.min(this.width - 70, Math.max(ex.teamFrontX + (this.width - ex.teamFrontX) * 0.78, ex.waitingCount > 0 ? ex.waitingX(ex.waitingCount) + 110 : 0))
     s.truck = this.vehicleHome + CREW_STAGE.truck
     s.door = this.vehicleX + CREW_STAGE.truck
     s.away = leg.away || ex.aboard
@@ -608,6 +645,17 @@ export class GameWorld {
     for (const m of this.cast.members) sum += m.x
     ex.pickup = Math.max(JOURNEY.drive.reach[0], Math.min(JOURNEY.drive.reach[1], sum / this.cast.members.length - s.truck))
     ex.lookBack = this.width * JOURNEY.drive.lookBack - s.truck
+    // En la huida, el vehículo se queda donde quepa también lo que viene detrás.
+    if (k.on) ex.lookBack = Math.min(this.width * STALK.flee.look, this.width - STALK.flee.gap - STOP_GAP[SPECIES[k.species].size] - STALK.flee.view + VEHICLE_GAP) - this.vehicleHome
+    // Quien persigue al equipo nunca llega al vehículo ni al último que corre hacia él.
+    ex.vehicleRear = this.vehicleX - VEHICLE_GAP
+    ex.strays = ex.exposed = false
+    const tail = this.specialistX(SPECIALIST_IDS.length - 1) - STALK.stray
+    for (const m of this.cast.members) {
+      if (!m.aboard) ex.vehicleRear = Math.max(ex.vehicleRear, m.x + TEAM_LAYOUT.hitWidth / 2)
+      if (m.aboard || m.x < tail) ex.strays = true
+      if (m.x > ex.teamFrontX + TEAM_LAYOUT.hitWidth / 2) ex.exposed = true
+    }
     this.boardWait = s.kind === 'drive' && leg.waiting && !this.cast.allAboard ? this.boardWait + dt : 0
     ex.boarding = this.boardWait > 0 && this.boardWait < JOURNEY.drive.board + CREW_STAGE.boardWait
   }
@@ -1018,6 +1066,7 @@ export class GameWorld {
     // En el mar la expedición espera; si se cambia de vista, la travesía termina.
     if (this.voyage.on && (this.mode !== 'expedition' || this.hidden)) this.voyage.skip()
     if (this.voyage.update(dt)) this.events.push({ type: 'landfall' })
+    this.stepStalk(dt)
     this.handleExpedition(this.expedition.update(this.voyage.on ? 0 : dt, this.powers))
     if (this.expedition.hasEvent && this.expedition.event.kind === 'encounter' && this.expedition.event.active) this.eat(dt)
     const scrolled = this.expedition.distance - before
@@ -1686,6 +1735,46 @@ export class GameWorld {
 
   // ---------------------------------------------------------------- resultados
 
+  /** Lo que se dice, se oye y tiembla en cada momento de un acecho. */
+  private onStalk(what: StalkStep, id: SpeciesId, kind: StudyKind, x: number, show: boolean): void {
+    if (!show) return
+    const crew = this.specialistX(1)
+    this.events.push({ type: 'stalk', what })
+    switch (what) {
+      case 'trail':
+        this.breathT = 1.5
+        this.toasts.push(t('toast.stalk.trail'), t('toast.stalk.trailText'), '#fca5a5', 5)
+        return
+      case 'creep':
+        this.floats.spawn(t('float.stalk.creep'), crew, GROUND_Y - 88, '#e2e8f0')
+        return
+      case 'look':
+        this.floats.spawn(t('float.stalk.look'), crew, GROUND_Y - 84, '#fde047', true)
+        return
+      case 'snap':
+        this.floats.spawn(t('float.stalk.snap'), crew, GROUND_Y - 84, '#fb923c', true)
+        this.particles.puff(this.specialistX(2), GROUND_Y - 6, ['#8a5a34', '#d8b888', '#4d7c0f'], 7, 8)
+        return
+      case 'climax':
+        this.floats.spawn(t(`stalk.kind.${kind}`), x, GROUND_Y - 108, '#fde047', true)
+        if (kind === 'roar') this.shake.shake('light')
+        if (kind !== 'young') this.events.push({ type: 'vocal', family: vocalFamily(id) })
+        return
+      case 'spotted':
+        this.floats.spawn(t('float.stalk.spotted'), x, GROUND_Y - 108, '#f87171', true)
+        this.shake.shake('medium')
+        this.events.push({ type: 'vocal', family: vocalFamily(id) })
+        return
+      case 'run':
+        this.floats.spawn(t('float.stalk.run'), this.vehicleX, GROUND_Y - 96, '#fca5a5', true)
+        return
+      case 'lost':
+        this.floats.spawn(t('float.stalk.lost'), x, GROUND_Y - 100, '#cbd5e1')
+        return
+      default:
+    }
+  }
+
   private handleExpedition(list: readonly ExpeditionOutcome[]): void {
     const nested = this.onTrail
     this.onTrail = true
@@ -1764,6 +1853,40 @@ export class GameWorld {
           if (o.egg !== null) {
             const kept = this.incubator.addAmberEgg(o.egg)
             this.toasts.push(t('toast.amberEgg'), kept ? SPECIES[o.egg].name : t('toast.amberEggToDna'), '#f59e0b')
+          }
+          break
+        }
+        case 'stalk':
+          this.onStalk(o.what, o.species, o.kind, o.x, show)
+          break
+        case 'studied': {
+          this.addCredits(o.species, STALK.loot.credits, false, o.x, show, true)
+          // La primera vez que se presencia: ADN de más y su sello en el Álbum; con los tres, un Huevo de Ámbar.
+          if (!this.album.study(o.species, o.kind)) break
+          const dna = Math.round(SPECIES[o.species].dnaForEgg * STALK.loot.first)
+          this.incubator.addDna(o.species, dna)
+          this.addGenome(o.species, dna)
+          this.contracts.add('dna', dna)
+          this.toasts.push(t('toast.stalk.first', { name: SPECIES[o.species].name }), t('toast.stalk.firstText', { what: t(`stalk.kind.${o.kind}`), n: dna }), '#fbbf24', 6)
+          if (this.album.state.entries[o.species].studies === ALL_STUDIES) {
+            const kept = this.incubator.addAmberEgg(o.species)
+            this.toasts.push(t('toast.stalk.all', { name: SPECIES[o.species].name }), t(kept ? 'toast.amberEgg' : 'toast.amberEggToDna'), '#f59e0b', 6)
+          }
+          this.events.push({ type: 'progressChanged' })
+          break
+        }
+        case 'halfStudy': {
+          const funds = Math.round(o.funds * this.sundayMult * (1 + this.streak.bonus))
+          this.earn(funds)
+          this.incubator.addDna(o.species, o.dna)
+          this.addGenome(o.species, o.dna)
+          this.contracts.add('dna', o.dna)
+          this.album.see(o.species)
+          this.teamXp(o.xp)
+          this.toasts.push(t('toast.stalk.flee'), t('toast.stalk.fleeText', { n: Math.round(o.study * 100) }), '#fdba74', 5)
+          if (show) {
+            this.floats.spawn(t('float.funds', { n: formatNumber(funds) }), o.x, GROUND_Y - 84, '#fde68a')
+            this.floats.spawn(t('float.dna', { n: o.dna }), o.x, GROUND_Y - 66, '#fbbf24')
           }
           break
         }
@@ -6548,6 +6671,23 @@ export class GameWorld {
         if (pointInRect(x, y, h, 2)) return c
       }
       const e = this.expedition.event
+      // «El Acecho»: solo se puede tocar algo desde el puesto (la orden de quedarse quietos, o una foto a escondidas).
+      const stalk = this.expedition.stalk
+      if (stalk.on) {
+        if (stalk.phase !== 'watch') return null
+        const box = DINO_BOX[SPECIES[e.species].size]
+        h.width = box.w
+        h.height = box.h
+        h.x = e.x - box.w / 2
+        h.y = this.eventCenterY(e.species) - box.h / 2 - STALK.eyeHit
+        h.height += STALK.eyeHit
+        if (pointInRect(x, y, h, 4)) return 'event'
+        h.x = this.specialistX(SPECIALIST_IDS.length - 1) - TEAM_LAYOUT.hitWidth / 2
+        h.width = this.specialistX(0) + TEAM_LAYOUT.hitWidth - h.x
+        h.height = TEAM_LAYOUT.hitHeight
+        h.y = GROUND_Y - h.height + 4
+        return pointInRect(x, y, h, 2) ? 'leader' : null
+      }
       // (L4·5) La cría, delante de los demás: es pequeña y tiene prisa.
       const c = this.expedition.calf
       if (c.state === 'waiting' && this.expedition.hasEvent) {
@@ -6771,8 +6911,11 @@ export class GameWorld {
     const target = this.campShown || this.visit.on ? null : this.targetAt(x, y)
     if (target === null) return false
     if (target === 'leader' || target === 'event') {
-      if (!this.team.tryImpulse()) return true
-      this.team.chargeAll(ENERGY.perPulse)
+      const hushed = this.expedition.stalk.on
+      if (!hushed) {
+        if (!this.team.tryImpulse()) return true
+        this.team.chargeAll(ENERGY.perPulse)
+      }
       const r = this.expedition.impulse()
       const e = this.expedition.event
       this.handleExpedition(this.expedition.clicked)
@@ -6801,7 +6944,12 @@ export class GameWorld {
         this.floats.spawn(t('float.pose'), Math.round(e.x), GROUND_Y - 100, '#fde047', true)
       }
       else if (r === 'boost') this.particles.puff(e.x, GROUND_Y - 8, ['#a3e635', '#fef3c7'], 5, 4)
-      this.events.push({ type: 'click' })
+      else if (r === 'still') {
+        this.floats.spawn(t('float.stalk.still'), this.specialistX(1), GROUND_Y - 84, '#a7f3d0', true)
+        this.events.push({ type: 'stalk', what: 'still' })
+      }
+      // En el puesto no se oye ni un clic.
+      if (!hushed) this.events.push({ type: 'click' })
       return true
     }
     if (target === 'calf') {

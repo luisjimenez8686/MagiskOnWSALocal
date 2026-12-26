@@ -63,6 +63,7 @@ import { MineRenderer, SURFACE_GONE } from './mine/MineRenderer'
 import { CrewRenderer, crewLook, LAMP_Y, lampDrop, type CrewLook } from './CrewRenderer'
 import { EmergencyRenderer } from './EmergencyRenderer'
 import { Silhouettes } from './Silhouettes'
+import { StalkRenderer } from './StalkRenderer'
 import { StationRenderer } from './StationRenderer'
 import { NightLifeRenderer } from './NightLifeRenderer'
 import { TerrainRenderer } from './TerrainRenderer'
@@ -268,6 +269,7 @@ export class Renderer {
   private readonly alarm = new EmergencyRenderer(this.light, this.vehicles, this.crew, this.shots, this.bursts, this.tactical, this.flash)
   /** Yacimientos, safaris y rescates de la expedición de campo. */
   private readonly stations = new StationRenderer(this.light)
+  private readonly stalk = new StalkRenderer(this.light)
   private bossSeen = false
   private bossRound = 0
   private lastTime = 0
@@ -537,6 +539,7 @@ export class Renderer {
     this.wonders.ground(ctx, exp.distance, off, right)
     this.drawTraces(ctx, w, off, right)
     this.stations.step(exp, dt)
+    this.stalk.step(w, dt, right)
     this.island.drawPlaces(ctx, w, off, right)
     ctx.translate(off, 0)
     if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery, phase)
@@ -564,6 +567,7 @@ export class Renderer {
     if (air) this.weather.ambience(ctx, exp.biome, w.weather.kind, phase, w.time, width, scenery)
     if (exp.biome === 'mirror_salt' && !focus && !w.lowPower && !away) this.life.drawMirror(ctx, width, scenery)
     this.scape.drawNear(ctx, exp.island, at, width, scenery0, scenery, w.time, w.lowPower)
+    this.stalk.drawAir(ctx, w, width, at)
     ctx.translate(-off, 0)
     this.island.drawLabels(ctx, w, off, right)
     if (!this.clean && !w.mineVisit.on && !w.skyVisit.on) this.island.drawPins(ctx, w)
@@ -575,7 +579,7 @@ export class Renderer {
     ctx.translate(off, 0)
     const lead = w.cast.of(w.formation()[0] ?? 'tracker')
     const leadX = Math.round(lead.x) - off
-    if (!focus) this.night.drawFront(ctx, exp.biome, phase, w.time, width, leadX, Math.round(LAMP_Y + laneY(lead.z) + lampDrop(lead.move)), lead.face, !lead.aboard)
+    if (!focus) this.night.drawFront(ctx, exp.biome, phase, w.time, width, leadX, Math.round(LAMP_Y + laneY(lead.z) + lampDrop(lead.move)), lead.face, !lead.aboard && !exp.stalk.quiet)
     if (this.sonar > 0) this.drawSonar(ctx, leadX + 26 * lead.face, GROUND_Y - 70)
   }
 
@@ -814,18 +818,21 @@ export class Renderer {
     const e = exp.event
     this.drawAhead(ctx, w, right)
     this.field.drawClues(ctx, exp.clues, w.time, isSea(exp.biome))
+    this.stalk.drawBack(ctx, w, right)
     this.drawCrew(ctx, w, true)
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
     this.stations.drawDug(ctx, exp)
     if (exp.hasEvent && e.kind === 'encounter') for (let k = exp.waitingCount; k >= 1; k--) this.drawWaiting(ctx, w, k, right)
     if (exp.twinStanding) this.drawTwin(ctx, w, e, right)
+    this.stalk.drawCast(ctx, w)
     if (exp.hasEvent) this.drawEvent(ctx, w, e)
     if (exp.calf.state !== 'none') this.drawCalf(ctx, w)
     const order = w.formation()
     const we = w.worldEvents.event
     const underwater = isSea(exp.biome)
     if (we.active && we.kind === 'convoy') this.vehicles.drawConvoy(ctx, w.vehicleX, (w.specialistX(0) + w.specialistX(order.length - 1)) / 2, w.time, exp.distance, exp.moving, underwater)
-    const night = this.landPhase === 'night'
+    // En el puesto, luces fuera: los faros y las linternas los delatarían.
+    const night = this.landPhase === 'night' && !exp.stalk.quiet
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo; (L2·26) minisubmarino en la Laguna. Acompañan desde el principio.
     this.drawVehicle(ctx, w, underwater, night)
@@ -836,6 +843,7 @@ export class Renderer {
       this.vehicles.drawTurret(ctx, w.turretX, rise, rise >= 1 && sq.turretT > TURRET.every - 0.16)
     }
     this.drawCrew(ctx, w, false)
+    this.stalk.drawFront(ctx, w, right)
     // (L4·41) Lo que levantan los golpes, por delante del equipo.
     if (exp.hasEvent && e.kind === 'encounter' && e.active) this.bursts.draw(ctx, this.strike, w.specialistX(0) + 16)
     if (exp.twinStanding && e.active) this.bursts.draw(ctx, this.twinStrike, w.specialistX(0) + 22)
@@ -873,7 +881,7 @@ export class Renderer {
     const o = this.crewView
     o.wet = isSea(exp.biome)
     o.kit = kitOf(exp.biome)
-    o.lights = this.landPhase === 'night' && !o.wet
+    o.lights = this.landPhase === 'night' && !o.wet && !exp.stalk.quiet
     o.shots = fighting && !field ? exp.squad.shots : null
     o.hurt = fighting ? exp.squad.hurt : 0
     o.recoil = field ? 8 : 14
@@ -1186,7 +1194,9 @@ export class Renderer {
       bottom -= Math.round(w.expedition.diveHeight)
       const top = bottom - h
       this.enemyY = top + h / 2
-      const tick = Math.floor(w.time * (e.fever ? 12 : anim === 'roar' ? 5 : 6))
+      // «El Acecho»: no se desvanece ni se aparta, se va andando; y cuando carga, corre.
+      const stalk = w.expedition.stalk
+      const tick = Math.floor(w.time * (e.fever || stalk.phase === 'flee' || (stalk.kind === 'hunt' && stalk.phase === 'study' && anim === 'walk' && e.face < 0) ? 13 : anim === 'roar' ? 5 : stalk.on && anim === 'eat' ? 3 : 6))
       if (e.ancestral && e.subdue < 0) this.ancestralAura(ctx, Math.round(e.x), bottom, h, Math.round(fw * k), w.time)
       // Aura dorada (Élite) o carmesí (Jefe Apex) bajo el dinosaurio.
       if ((e.elite || e.boss) && e.subdue < 0) {
@@ -1208,10 +1218,10 @@ export class Renderer {
       const charging = e.charge >= 0 || e.ramFollow >= 0
       s.solve(e.species, held ? Infinity : nextHit(e), fights && !field ? e.struckT : 99, charging ? chargeTime(e) : STRIKE.wind, charging || e.struckBig, e.x - (fw * k) / 2 - w.expedition.teamFrontX, GROUND_Y - STRIKE_SKIM - (bottom - h / 2), w.time)
       // Al ser sometido se inclina y cae hacia atrás.
-      const ex = e.x + (e.subdue >= 0 ? Math.round((1 - sub) * (field ? 46 : 10)) : 0)
+      const ex = e.x + (e.subdue >= 0 && !stalk.on ? Math.round((1 - sub) * (field ? 46 : 10)) : 0)
       const away = e.fever || (field && (e.subdue >= 0 || (e.active && e.face < 0)))
       const pose = s.flip && s.style === 'dive' ? 'walk' : anim
-      if (sub < 1) ctx.globalAlpha = Math.max(0, field ? Math.min(1, sub * 2.4) : sub)
+      if (sub < 1 && !stalk.on) ctx.globalAlpha = Math.max(0, field ? Math.min(1, sub * 2.4) : sub)
       // (L3·4) Piel Camaleónica sin revelar: medio transparente.
       else if (e.affix === 'chameleon' && w.expedition.squad.camouflaged) ctx.globalAlpha = 0.5 + 0.1 * Math.sin(w.time * 3)
       else if (e.station === 'rescue' && !e.active) ctx.globalAlpha = w.expedition.siteFade
@@ -1230,6 +1240,10 @@ export class Renderer {
       if (field && e.station !== 'safari') this.stations.drawTrap(ctx, w.expedition, e, top + h / 2, fw * k, w.time)
       if (!e.active) return
       const cx = Math.round(e.x)
+      if (stalk.on) {
+        this.stalk.drawOver(ctx, w, top + h / 2)
+        return
+      }
       if (field && e.subdue >= 0) {
         if (e.station !== 'safari') this.stations.drawHeart(ctx, ex - fw * k * 0.26, Math.max(52, top), 1 - sub, w.time)
         return
@@ -1287,6 +1301,10 @@ export class Renderer {
   private drawFootBars(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const exp = w.expedition
     const e = exp.event
+    if (exp.stalk.on) {
+      this.stalk.drawHud(ctx, w)
+      return
+    }
     // (L4·9) Vida con la que llegará cada dinosaurio en espera (si va herido o marcado).
     for (let k = exp.waitingCount; k >= 1; k--) {
       const locked = exp.isLocked(k)

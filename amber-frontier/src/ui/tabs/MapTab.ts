@@ -19,6 +19,7 @@ import { forecastBlock } from '../forecastBlock'
 import { renderLevelsPane } from '../levelsPane'
 import { aheadLine } from '../observatoryBlock'
 import { nextBlock } from '../nextBlock'
+import { stalkBlock } from '../stalkBlock'
 import { worldBlock } from '../worldBlock'
 import { BIOME_ICON } from '../biomeIcons'
 import { raidLive, renderChallengesPane, waveText } from '../challengesPane'
@@ -126,7 +127,9 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
     row.append(label, btn)
     baitSec.append(row)
   }
-  root.append(baitSec)
+  // «El Acecho»: seguir el rastro de un depredador (desde que se conoce el oficio).
+  const stalk = exp.stalkKnown ? stalkBlock(world) : null
+  root.append(...(stalk ? [stalk.root] : []), baitSec)
 
   const list = section(t('ui.map.biomes'), 'map')
   const biomeLines: { id: BiomeId; node: HTMLDivElement }[] = []
@@ -171,10 +174,12 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
     // En una incursión la isla de la campaña espera: aquí solo queda por dónde va y cómo dejarla.
     const away = exp.raid !== null
     for (const e of [status, forecast.root, dest.root, baitSec, list]) e.hidden = away
+    if (stalk) stalk.root.hidden = away
     if (away) return
     steps.update()
     forecast.update()
     dest.update()
+    stalk?.update()
     if (reportOpen) paintReport()
     const s = exp.state
     setText(stageLine, `${BIOMES[s.biome].name} · ${waveText(world)}`)

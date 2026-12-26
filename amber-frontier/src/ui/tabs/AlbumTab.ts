@@ -18,6 +18,7 @@ import { resistantTo, vulnerableTo } from '../../game/combat/Affinity'
 import { AFFINITY } from '../../game/config'
 import { dinoPortraitUrl, inclusionGemUrl, portraitImg, trophyUrl } from '../portraits'
 import { cladeBlock } from '../cladeBlock'
+import { studySeals } from '../stalkBlock'
 import { reserveLogBlock } from '../reserveLogBlock'
 import { compareBlock } from '../compareBlock'
 import { catalystEggButton, commonPending, morphPips, morphsQueue, morphsText, regionsText, traitList } from '../morphs'
@@ -117,6 +118,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     if (entry.seen) {
       const name = el('div', 'tb-strong', def.name)
       name.style.color = `var(--r-${def.rarity})`
+      const seals = studySeals(world, id)
       body.append(
         name,
         el('div', 'tb-small tb-muted', `${rarityName(def.rarity)} · ${dietName(def.diet)}`),
@@ -132,6 +134,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
         el('div', 'tb-small tb-fact', def.fact),
         // (L2·18) Pureza genómica y morfos vistos; (L4·60) cuáles faltan y su Catalizador.
         el('div', 'tb-small tb-strong', t('ui.album.genomeLine', { p: Math.floor(world.genome.purity(id)), n: world.album.morphCount(id), m: SPECIAL_MORPHS.length })),
+        ...(seals ? [seals] : []),
         morphsBlock(world, id),
         traitsBlock(world, id),
         lineageLine(world, id),

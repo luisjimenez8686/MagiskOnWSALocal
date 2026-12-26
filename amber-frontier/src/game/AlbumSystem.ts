@@ -2,6 +2,7 @@ import { asRec, posInt } from './ExpeditionSystem'
 import type { DinoPose } from './ExpeditionSystem'
 import { perSpecies, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { bits, REGION_IDS, SPECIAL_MORPHS } from './sanctuary/Genome'
+import { ALL_STUDIES, isHunter, STUDY_KINDS, type StudyKind } from './StalkSystem'
 
 /**
  * Álbum de Campo: enciclopedia de especies vistas, mejor foto de cada una y estadísticas.
@@ -26,6 +27,8 @@ export interface AlbumEntry {
   defeats: number
   /** (F6·47) Mejor puntuación de foto: 0 (sin foto) a 3 estrellas. */
   stars: number
+  /** «El Acecho»: lo que se ha llegado a presenciar de un depredador (bitmask de STUDY_KINDS). */
+  studies: number
 }
 
 export interface AlbumState {
@@ -35,7 +38,7 @@ export interface AlbumState {
 }
 
 function newEntry(): AlbumEntry {
-  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, regions: 0, defeats: 0, stars: 0 }
+  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, regions: 0, defeats: 0, stars: 0, studies: 0 }
 }
 
 export function newAlbumState(): AlbumState {
@@ -119,6 +122,23 @@ export class AlbumSystem {
     return true
   }
 
+  /** Estudio único de un depredador; true si es la primera vez que se presencia. */
+  study(id: SpeciesId, kind: StudyKind): boolean {
+    this.see(id)
+    const e = this.state.entries[id]
+    const m = 1 << STUDY_KINDS.indexOf(kind)
+    if (e.studies & m) return false
+    e.studies |= m
+    return true
+  }
+
+  /** Estudios únicos reunidos, y los que hay por reunir. */
+  get studyCount(): number {
+    let n = 0
+    for (const id of SPECIES_IDS) n += bits(this.state.entries[id].studies)
+    return n
+  }
+
   /** (L4·51–52) Especies con el sello mítico y con alguna adaptación regional. */
   get crystalCount(): number {
     const m = 1 << SPECIAL_MORPHS.indexOf('amber_crystal')
@@ -184,6 +204,7 @@ export function parseAlbum(v: unknown): AlbumState {
       regions: posInt(e['regions'], 0, 0, (1 << REGION_IDS.length) - 1),
       defeats: posInt(e['defeats'], 0, 0, 1e9),
       // Fotos de antes de la Fase 6: valen 1 estrella.
+      studies: isHunter(id) ? posInt(e['studies'], 0, 0, ALL_STUDIES) : 0,
       stars: posInt(e['stars'], posInt(e['photos'], 0, 0, 1e9) > 0 ? 1 : 0, 0, 3),
     }
   }

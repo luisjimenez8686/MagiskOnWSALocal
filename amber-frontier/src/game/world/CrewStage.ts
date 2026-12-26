@@ -18,13 +18,16 @@ export type CrewMove =
   | 'hew' | 'push' | 'light'
   // En el cielo: colgado del ala delta, y del cable de un canopy.
   | 'glide' | 'hang'
+  // Tras un depredador: observar agachado desde el puesto, y hecho un ovillo, sin respirar.
+  | 'lurk' | 'duck'
 /**
  * Qué pasa en la escena: estaciones de campo, de marcha hacia la siguiente, registrando la guarida, a la carrera (Fiebre),
- * reponiéndose, en guardia (la Arena y las emergencias), bajo el domo, de viaje en el vehículo o de descanso en el Parque.
+ * reponiéndose, en guardia (la Arena y las emergencias), bajo el domo, agachados tras un depredador, de viaje en el
+ * vehículo o de descanso en el Parque.
  */
-export type CrewScenery = 'drive' | 'field' | 'march' | 'explore' | 'trail' | 'rest' | 'guard' | 'shelter' | 'break'
+export type CrewScenery = 'drive' | 'field' | 'march' | 'explore' | 'trail' | 'rest' | 'guard' | 'shelter' | 'stalk' | 'break'
 /** ¿Van todos juntos, cada uno en su puesto? */
-const formed = (k: CrewScenery): boolean => k === 'guard' || k === 'shelter'
+const formed = (k: CrewScenery): boolean => k === 'guard' || k === 'shelter' || k === 'stalk'
 
 /** Lo que atrae al equipo: un yacimiento, un animal que observar o uno al que atender. */
 export type SpotKind = 'dig' | 'animal' | 'patient'
@@ -63,7 +66,7 @@ const survey = (z: number): Job => job('map', 'field', 10, 16, { z })
 /** Del yacimiento al vehículo con una caja de muestras. */
 const HAUL: readonly Job[] = [job('lift', 'dig', 1.5, 1.5, { side: 'left', near: [22, 44], z: 3 }), job('stow', 'truck', 2, 2, { load: true, look: 'left' })]
 /** Con la cámara: se acerca agachado y luego dispara. */
-const STALK: readonly Job[] = [job('sneak', 'animal', 4, 6, { near: [70, 150], z: 4, roam: 9 }), job('snap', 'animal', 10, 15, { near: [34, 150], z: 4 })]
+const SNEAK_UP: readonly Job[] = [job('sneak', 'animal', 4, 6, { near: [70, 150], z: 4, roam: 9 }), job('snap', 'animal', 10, 15, { near: [34, 150], z: 4 })]
 
 const DECK: Readonly<Record<SpecialistId, readonly Job[]>> = {
   paleontologist: [
@@ -84,7 +87,7 @@ const DECK: Readonly<Record<SpecialistId, readonly Job[]>> = {
     job('inspect', 'field', 10, 15, { z: 3 }), job('feed', 'patient', 10, 14, { near: [20, 36], z: 3 }), job('sift', 'dig', 12, 16, { near: [36, 60], z: -4 }), seat(3), job('note', 'dig', 9, 13, { near: [24, 60], z: -4 }), drink, job('pour', 'patient', 9, 13, { near: [28, 42], z: 3 }),
   ],
   photographer: [
-    ...STALK, job('snap', 'dig', 11, 16, { near: [40, 96], z: 4 }), job('work', 'field', 8, 12, { z: -5 }), chat, job('snap', 'patient', 9, 13, { near: [50, 100], z: 4 }), seat(3), job('work', 'animal', 9, 13, { near: [60, 180], z: 4 }),
+    ...SNEAK_UP, job('snap', 'dig', 11, 16, { near: [40, 96], z: 4 }), job('work', 'field', 8, 12, { z: -5 }), chat, job('snap', 'patient', 9, 13, { near: [50, 100], z: 4 }), seat(3), job('work', 'animal', 9, 13, { near: [60, 180], z: 4 }),
     job('note', 'field', 8, 12, { z: 2 }), job('snap', 'dig', 10, 14, { near: [30, 80], z: -5 }), drink, survey(3),
   ],
   tracker: [
@@ -163,6 +166,10 @@ const HARD: ReadonlySet<CrewMove> = new Set<CrewMove>(['dig', 'shovel', 'stake',
 const TALKS: ReadonlySet<CrewMove> = new Set<CrewMove>(['idle', 'note', 'work', 'map', 'point', 'sift', 'shovel', 'dig', 'wipe', 'drink', 'thumbs', 'stretch'])
 /** En guardia: de dos en dos y al tresbolillo, no en hilera. px por detrás del primero (en separaciones) y fondo. */
 const GUARD: readonly (readonly [number, number])[] = [[0, 3], [0.55, -6], [1.5, 4], [2.05, -5], [3, 2], [3.5, -6]]
+/** En el puesto camuflado: a dos fondos y algo más juntos, para que se vea a todos. */
+const HIDE: readonly (readonly [number, number])[] = [[0, 3], [0.8, -4], [1.62, 2], [2.42, -5], [3.22, 3], [4, -4]]
+/** Siguiendo un rastro solo se hace lo que no hace ruido. */
+const HUSHED: ReadonlySet<CrewMove> = new Set<CrewMove>(['inspect', 'note', 'point', 'work'])
 /** Desde este puesto se rodea al animal (`flank`). */
 const FLANK = 4
 /** Como mucho, tantos sitios a la vista a la vez: el de ahora, los que esperan y los ya excavados. */
@@ -223,10 +230,14 @@ export interface CrewScene {
   /** Objetivo cumplido. */
   won: boolean
   wet: boolean
+  /** Tras un rastro: en silencio. El animal mira hacia el puesto: nadie se mueve. Descubiertos: al vehículo, corriendo. */
+  hush: boolean
+  still: boolean
+  rush: boolean
 }
 
 export const crewScene = (): CrewScene => ({
-  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, won: false, wet: false,
+  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, won: false, wet: false, hush: false, still: false, rush: false,
   spots: Array.from({ length: MAX_SPOTS }, () => ({ kind: 'dig' as SpotKind, serial: -1, x: 0, rest: 0, half: 40, done: false })),
 })
 
@@ -356,7 +367,7 @@ export class CrewStage {
         this.leave(m)
         m.spot = -1
         m.arrived = false
-        m.lag = m.aboard ? 0 : m.glad * 0.5 + this.rng() * CS.boardLag
+        m.lag = m.aboard ? 0 : s.rush ? this.rng() * CS.rushLag : m.glad * 0.5 + this.rng() * CS.boardLag
         m.glad = 0
         this.riding = true
         continue
@@ -439,10 +450,10 @@ export class CrewStage {
       m.job = null
       return
     }
-    const top = load ? CS.carry : Math.abs(rel) > CS.brisk ? CS.hike : CS.stride
-    let goal = m.lag > 0 ? 0 : Math.sign(rel) * Math.min(top, CS.carry + Math.abs(rel))
+    const top = s.rush ? (s.wet ? CS.hike : CS.run) : load ? CS.carry : Math.abs(rel) > CS.brisk ? CS.hike : CS.stride
+    let goal = m.lag > 0 ? 0 : Math.sign(rel) * Math.min(top, (s.rush ? CS.hike : CS.carry) + Math.abs(rel))
     if (this.pivot(m, goal)) goal = 0
-    const push = CS.accel * dt
+    const push = (s.rush ? CS.accelGuard : CS.accel) * dt
     m.speed += Math.max(-push, Math.min(push, goal - m.speed))
     m.x += m.speed * dt - s.scroll
     m.walked += Math.abs(m.speed) * dt
@@ -450,9 +461,9 @@ export class CrewStage {
     const pace = Math.abs(m.speed)
     if (pace < CS.still) return this.show(m, load ? 'carry' : 'idle', dt)
     m.hiking = !load && (m.hiking ? pace > CS.hikeOff : pace > CS.hikeOn)
-    m.running = false
+    m.running = s.rush && !s.wet && (m.running ? pace > CS.runOff : pace > CS.runOn)
     if (m.spin <= 0) this.look(m, m.speed < 0 ? -1 : 1)
-    this.show(m, load ? 'carry' : m.hiking ? 'hike' : 'walk', dt)
+    this.show(m, m.running ? 'run' : load ? 'carry' : m.hiking ? 'hike' : 'walk', dt)
   }
 
   /** Se da la vuelta hacia ese lado (si no miraba ya a él). */
@@ -496,6 +507,7 @@ export class CrewStage {
   private goalX(m: CrewMember, slot: number, s: CrewScene): number {
     if (formed(s.kind)) {
       if (s.recall) return s.truck + (slot % 3) * 14
+      if (s.kind === 'stalk') return s.front - (HIDE[slot]?.[0] ?? slot) * s.spacing
       if (s.flank && slot >= FLANK) return s.cx + s.half + CS.flankGap + (slot - FLANK) * CS.flankStep + m.sway
       return s.front - (GUARD[slot]?.[0] ?? slot) * s.spacing + m.sway
     }
@@ -651,7 +663,7 @@ export class CrewStage {
       this.leave(m)
       m.job = null
       m.spot = -1
-      m.toZ = GUARD[slot]?.[1] ?? 0
+      m.toZ = (s.kind === 'stalk' ? HIDE : GUARD)[slot]?.[1] ?? 0
       m.left = this.range(CS.guardEvery)
       m.arrived = false
       return
@@ -680,7 +692,7 @@ export class CrewStage {
       let still = 0
       for (const o of this.members) if (o.job && o.job.place !== 'march') still++
       if (still < CS.sights && this.visit(m, s)) return
-      if (j && still < CS.halts && s.ahead > CS.haltRoom && !(s.wet && DRY.has(j.move)) && m.x - j.secs[1] * JOURNEY.pace > lo) {
+      if (j && still < CS.halts && s.ahead > (s.hush ? CS.haltRoom / 2 : CS.haltRoom) && !(s.wet && DRY.has(j.move)) && !(s.hush && !HUSHED.has(j.move)) && m.x - j.secs[1] * JOURNEY.pace > lo) {
         // Le cuesta un par de pasos pararse.
         this.foundX = m.x + CS.settleStep
         const z = m.toZ
@@ -846,6 +858,7 @@ export class CrewStage {
 
   private tick(m: CrewMember, slot: number, dt: number, s: CrewScene): void {
     const inRow = formed(s.kind)
+    const hidden = s.kind === 'stalk'
     m.age += dt
     if (!inRow) this.review(m, slot, s)
     const place = m.job?.place
@@ -866,7 +879,7 @@ export class CrewStage {
     const free = m.lag <= 0 && m.talk <= 0
     let goal = 0
     if (free) {
-      const top = load ? CS.carry : (inRow || ground > CS.hurry) && !s.wet ? CS.run : s.kind === 'explore' || Math.abs(rel) > CS.brisk ? CS.stride : CS.walk
+      const top = hidden ? CS.stride : load ? CS.carry : (inRow || ground > CS.hurry) && !s.wet ? CS.run : s.kind === 'explore' || Math.abs(rel) > CS.brisk ? CS.stride : CS.walk
       const near = Math.sqrt(2 * CS.brake * Math.abs(rel)) * 0.8
       goal = Math.abs(rel) < (m.arrived ? 3 : 1) ? 0 : Math.sign(rel) * Math.min(top, near)
       // De marcha se adelanta o se rezaga poco a poco; al arrancar echa a andar y el encuadre lo sigue.
@@ -874,7 +887,7 @@ export class CrewStage {
       else goal = Math.max(-top, Math.min(Math.max(top * 1.2, flow), goal + flow))
       if (this.pivot(m, goal)) goal = 0
     }
-    const push = (inRow ? CS.accelGuard : CS.accel) * dt
+    const push = (inRow && !hidden ? CS.accelGuard : CS.accel) * dt
     m.speed += Math.max(-push, Math.min(push, goal - m.speed))
     let step = (m.speed - ground) * dt
     // Nunca se pasa de largo.
@@ -894,10 +907,11 @@ export class CrewStage {
       if (brisk !== m.hiking) m.walked *= brisk ? CS.gait.hike / CS.gait.walk : CS.gait.walk / CS.gait.hike
       m.hiking = brisk
       if (m.spin <= 0) this.look(m, m.speed < 0 ? -1 : 1)
-      this.show(m, load ? 'carry' : m.running ? 'run' : brisk ? 'hike' : 'walk', dt)
+      // Agachados y sin prisa; solo quien llega de lejos lo hace aún de pie.
+      this.show(m, hidden && !brisk ? 'sneak' : load ? 'carry' : m.running ? 'run' : brisk ? 'hike' : 'walk', dt)
       return
     }
-    this.act(m, slot, dt, s, load)
+    this.act(m, slot, dt, s, load, goal === 0 && m.spin <= 0)
   }
 
   /** Para cruzar un objetivo se rodea por detrás o por delante, nunca a través. */
@@ -955,9 +969,12 @@ export class CrewStage {
 
   // ---------------------------------------------------------------- en el sitio
 
-  private act(m: CrewMember, slot: number, dt: number, s: CrewScene, load: boolean): void {
+  /** `settled`: no está a punto de echar a andar ni dándose la vuelta para hacerlo. */
+  private act(m: CrewMember, slot: number, dt: number, s: CrewScene, load: boolean, settled: boolean): void {
+    if (s.kind === 'stalk') return this.hide(m, slot, dt, s, settled)
     if (formed(s.kind)) {
-      this.look(m, s.flank && slot >= FLANK ? -1 : 1)
+      // A quien le toca volver sobre sus pasos hasta su puesto se le deja girarse.
+      if (settled || m.arrived) this.look(m, s.flank && slot >= FLANK ? -1 : 1)
       this.show(m, s.won ? 'cheer' : s.warn || s.kind === 'shelter' ? 'brace' : 'aim', dt)
       if ((m.left -= dt) > 0) return
       // Paso atrás o adelante: nadie se queda clavado.
@@ -1003,6 +1020,17 @@ export class CrewStage {
     if ((m.left -= dt) > 0) return
     if (!busy) m.lag = this.rng() * CS.lag
     this.next(m, slot, s)
+  }
+
+  /** En el puesto: cada cual observa a su manera y, en cuanto el animal levanta la cabeza, todos al suelo. */
+  private hide(m: CrewMember, slot: number, dt: number, s: CrewScene, settled: boolean): void {
+    if (settled) this.look(m, 1)
+    const want: CrewMove = s.won ? 'thumbs' : s.still ? 'duck' : 'lurk'
+    // Nadie reacciona a la vez.
+    const late = m.move !== want && (m.move === 'lurk' || m.move === 'duck')
+    if (!late) m.left = 0.06 + ((slot * 3) % 5) * 0.08
+    else if ((m.left -= dt) > 0) return this.show(m, m.move, dt)
+    this.show(m, want, dt)
   }
 
   private gapTo(m: CrewMember, s: CrewScene): number {

@@ -168,7 +168,7 @@ function recoilOf(shots: readonly Shot[], id: SpecialistId): number {
 }
 
 /** Px que baja la cabeza (y la linterna) en cada postura. */
-const LAMP_DROP: Partial<Record<Move, number>> = { brush: 15, inspect: 15, measure: 14, plaster: 13, sit: 12, stake: 11, sneak: 10, brace: 9, push: 7, snap: 6, work: 6, dig: 3, shovel: 3, sift: 3, feed: 2, pour: 2 }
+const LAMP_DROP: Partial<Record<Move, number>> = { duck: 21, brush: 15, inspect: 15, lurk: 14, measure: 14, plaster: 13, sit: 12, stake: 11, sneak: 10, brace: 9, push: 7, snap: 6, work: 6, dig: 3, shovel: 3, sift: 3, feed: 2, pour: 2 }
 export const lampDrop = (move: Move): number => LAMP_DROP[move] ?? 0
 
 function leaderMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {

@@ -9,3 +9,7 @@ export const STATION_ICON: Readonly<Record<StationKind, IconId>> = {
 export const STATION_NAME = {
   excavation: 'hud.station.excavation', safari: 'hud.station.safari', rescue: 'hud.station.rescue', apex_milestone: 'hud.station.apex', containment: 'hud.station.arena',
 } as const satisfies Record<StationKind, TranslationKey>
+
+/** «El Acecho»: el safari en el que se sigue el rastro de un depredador tiene su propio rótulo. */
+export const STALK_ICON: IconId = 'station_stalk'
+export const STALK_NAME = 'hud.station.stalk' as const satisfies TranslationKey

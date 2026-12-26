@@ -92,6 +92,8 @@ export interface CombatPulse {
   unleashed: boolean
   /** Explorando el destino: ya pasó lo peor. */
   destination: boolean
+  /** (0–1) «El Acecho»: lo que aprieta estar cerca de un gran depredador, por encima de lo que diga la estación. */
+  dread: number
 }
 
 /**
@@ -100,6 +102,7 @@ export interface CombatPulse {
  */
 export function tensionOf(c: CombatPulse): number {
   if (c.destination) return 0.08
+  if (c.dread > 0) return c.dread
   if (c.combat && c.boss) return c.unleashed || c.bossHp < 0.35 ? 1 : 0.86
   const climb = Math.min(1, Math.max(0, (c.stage - 1) / Math.max(1, c.waves - 2)))
   let t = c.boss ? (c.unleashed || c.bossHp < 0.35 ? 0.64 : 0.54) : 0.14 + 0.2 * climb

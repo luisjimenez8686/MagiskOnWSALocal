@@ -77,7 +77,7 @@ const MODULES = [
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
-  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine',
+  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -3201,7 +3201,9 @@ if (section('Modo Esquina: ventana, equipo a la vista, mina, cielo y franja comp
     let at = 0, seen = 0, people = 0, out = 0
     const w = play(CORNER_SCENE, 1500, (w) => {
       const e = w.expedition
-      if (e.phase !== 'walk' && e.hasEvent && e.event.active) {
+      // Siguiendo un rastro el animal aún no se ve: de eso se trata («El Acecho» lo comprueba desde el puesto).
+      const tracking = e.stalk.phase === 'trail' || e.stalk.phase === 'creep'
+      if (e.phase !== 'walk' && e.hasEvent && e.event.active && !tracking) {
         at++
         if (e.event.x > 40 && e.event.x < CORNER_SCENE - 30) seen++
       }
@@ -5929,6 +5931,140 @@ if (section('Lista 5 · 21. Fósiles que asoman en la excavación')) {
     check(`${biome}: el hallazgo se dice una sola vez por yacimiento`, ends === 1 && said.length === 1 && said[0] === m.t(`float.find.${m.fossilFind(species)}`), `${said.length} · ${said[0]}`)
     check(`${biome}: las capas se oyen en orden, de la costra al fósil`, bad === 0 && heard.length > 0 && heard.at(-1) === 2 && heard.every((v, i) => i === 0 || v >= heard[i - 1]), heard.join(''))
   }
+}
+
+if (section('El Acecho: el estudio de los depredadores')) {
+  const S = m.STALK
+  const hunters = m.SPECIES_IDS.filter(m.isHunter)
+  check('solo se acecha a carnívoros y a reptiles marinos que cazan, y nunca a los voladores', hunters.length >= 30 && hunters.every((id) => m.SPECIES[id].diet !== 'flyer' && m.SPECIES[id].diet !== 'herbivore'), hunters.length)
+  // ---- el puesto: animal, viento y paciencia, con miles de acechos sueltos
+  const sit = (seed, click, hidden = 0, skill = 0.4, dt = 0.1) => {
+    const k = new m.Stalk()
+    k.begin('trex', 'roar', null, seed)
+    k.enter('watch')
+    const seen = { sniff: 0, look: 0, safe: 0, snap: 0 }
+    let t = 0
+    for (; t < 400; t += dt) {
+      const b = k.watch(dt, hidden, skill)
+      if (b in seen) seen[b]++
+      if (click && k.mood !== 'feed' && k.frozen <= 0) k.click()
+      if (b === 'spotted' || b === 'study') return { won: b === 'study', t, seen, k }
+    }
+    return { won: false, t, seen, k }
+  }
+  const many = (n, ...a) => Array.from({ length: n }, (_, i) => sit(i * 7919 + 11, ...a))
+  const share = (l) => l.filter((r) => !r.won).length / l.length
+  const alone = many(3000, false), ordered = many(3000, true), dark = many(3000, false, 1, 1)
+  check('en reposo el equipo se las arregla casi siempre: lo descubren entre el 8 % y el 25 % de las veces', share(alone) > 0.08 && share(alone) < 0.25, (100 * share(alone)).toFixed(1))
+  check('con la orden dada a tiempo no lo descubren nunca', share(ordered) === 0, (100 * share(ordered)).toFixed(2))
+  check('de noche, con niebla y con experiencia cuesta mucho menos que los vean', share(dark) < share(alone) * 0.6, (100 * share(dark)).toFixed(1))
+  check('siempre termina: entre 20 s y 90 s en el puesto', [...alone, ...ordered, ...dark].every((r) => r.t < 90) && ordered.every((r) => r.t > 20), Math.max(...alone.map((r) => r.t)).toFixed(0))
+  check('en cada acecho el animal olfatea y levanta la cabeza al menos dos veces', ordered.every((r) => r.seen.sniff >= 2 && r.seen.look >= 2))
+  check('olfatea siempre antes de mirar: hay tiempo de reaccionar', alone.every((r) => r.seen.sniff - r.seen.look <= 1 && r.seen.sniff >= r.seen.look))
+  check('a un tic por segundo tampoco se atasca', many(400, false, 0, 0.4, 1).every((r) => r.t < 120))
+  const w1 = sit(5, false), w2 = sit(5, false)
+  check('la misma semilla da el mismo acecho', w1.t === w2.t && w1.won === w2.won && w1.k.wind === w2.k.wind)
+  { // El viento delata y las fotos se oyen.
+    const k = new m.Stalk()
+    k.begin('trex', 'roar', null, 3)
+    k.enter('watch')
+    k.wind = -1
+    const calm = k.chance(0, 0)
+    k.wind = 1
+    check('el viento a la espalda los delata', k.chance(0, 0) < calm - 0.1)
+    let shots = 0
+    for (let i = 0; i < 40; i++) { k.mood = 'feed'; k.moodT = 0; k.moodFor = 9; if (k.click() === 'snapshot') shots++; for (let j = 0; j < 30; j++) { k.moodT = 0; k.wind = -1; k.watch(0.1, 0, 0) } }
+    check('las fotos a escondidas tienen tope y nunca descubren por sí solas', shots === S.shot.max && k.alarm < 1, shots)
+  }
+  // ---- en la isla: el viaje entero, a tres anchos de ventana y con y sin suerte
+  const go = (seed, biome, width, kind, spot) => {
+    const w = field5(seed, biome)
+    w.resize(width)
+    for (const x of Object.values(w.team.state.members)) x.level = 30
+    const ex = w.expedition, k = ex.stalk
+    const r = { phases: [], jump: 0, off: 0, hidden: true, camp: 0, out: null, w, prey: null, seen: '' }
+    if (!ex.orderStalk('any')) return { ...r, out: 'sin encargo' }
+    let last = null, x = 0, pin = null
+    const ok = until5(w, 900, () => r.out !== null, () => {
+      if (k.phase !== last) { r.phases.push(k.phase); last = k.phase; if (k.phase === 'way') { k.kind = kind; r.prey = k.prey } if (k.phase === 'watch') r.seen = k.species }
+      if (spot && k.phase === 'watch' && k.t > 3) { k.alarm = 1; k.wind = 1; if (k.mood !== 'feed') k.moodT = 99 }
+      if (!spot && k.phase === 'watch') k.alarm = 0
+      if (k.phase === 'watch' && k.t > 2.5) {
+        // Todos agachados tras el puesto, entre el vehículo y el animal, y el animal a la vista.
+        const front = Math.max(...w.cast.members.filter((c) => !c.aboard).map((c) => c.x))
+        if (w.cast.members.some((c) => c.aboard) || front > ex.teamFrontX + 6 || ex.event.x > width || ex.event.x < front + 24) r.hidden = false
+        const c = ex.camps.find((q) => q.on && Math.abs(q.x - ex.teamFrontX) < 4)
+        if (c) r.camp++
+        pin = c ?? pin
+      }
+      if (k.on && k.phase !== 'way' && last === k.phase && Math.abs(ex.event.x - x) > 30 && r.phases.at(-2) !== 'way') r.jump++
+      x = ex.event.x
+      if (k.phase === 'flee' && k.t > 1.5 && !k.lost && ex.event.x - 40 > width) r.off++
+      if (r.phases.length > 2 && k.phase === 'off') r.out = 'fin'
+    })
+    if (!ok) r.out = 'atascado en ' + k.phase
+    r.pin = pin
+    return r
+  }
+  const widths = [300, 560, 1024]
+  const runs = []
+  const KINDS = m.STUDY_KINDS
+  ;[['fern_valley', 300], ['ash_peaks', 560], ['coral_lagoon', 1024], ['twilight_deep', 300], ['golden_grove', 1024], ['primordial_canopy', 560]].forEach(([b, width], i) => {
+    for (const spot of [false, true]) runs.push({ b, width, spot, ...go(20 + i, b, width, KINDS[i % 3] === 'hunt' ? 'hunt' : KINDS[i % 3], spot) })
+  })
+  const bad = (f) => runs.filter((r) => !f(r)).map((r) => `${r.b} ${r.width} ${r.spot}: ${r.out} ${r.phases.join('>')}`).join('; ')
+  const all = (f) => runs.every(f)
+  check('todos los acechos acaban, en tierra y en el mar, a 300, 560 y 1024 px', widths.length === 3 && all((r) => r.out === 'fin'), bad((r) => r.out === 'fin'))
+  check('rastro, agachados, puesto y estudio, en ese orden', runs.filter((r) => !r.spot).every((r) => /way>trail>creep>watch>study>off$/.test(r.phases.join('>'))), bad((r) => r.spot || /way>trail>creep>watch>study>off$/.test(r.phases.join('>'))))
+  check('si los descubren: carga, huida, respiro y a seguir', runs.filter((r) => r.spot).every((r) => /watch>charge>flee>rest>off$/.test(r.phases.join('>'))), bad((r) => !r.spot || /watch>charge>flee>rest>off$/.test(r.phases.join('>'))))
+  check('en el puesto están todos a pie, juntos y por detrás del animal, que se ve', all((r) => r.hidden), bad((r) => r.hidden))
+  check('el puesto se levanta justo donde se agachan', all((r) => r.camp > 5), bad((r) => r.camp > 5))
+  check('nada salta de sitio', all((r) => r.jump === 0), bad((r) => r.jump === 0))
+  check('al huir, el perseguidor no se sale de la pantalla', all((r) => r.off === 0), bad((r) => r.off === 0))
+  check('la presa vive en la isla, no caza y es más pequeña', runs.filter((r) => r.prey).every((r) => !m.isHunter(r.prey) && m.appearsIn(m.SPECIES[r.prey], r.b)))
+  // ---- lo que se gana
+  const won = runs.find((r) => !r.spot), lost = runs.find((r) => r.spot)
+  const bits = (w) => m.SPECIES_IDS.reduce((a, id) => a + w.album.state.entries[id].studies, 0)
+  check('presenciarlo deja su sello en el Álbum; si los descubren, no', bits(won.w) > 0 && won.w.album.studyCount === 1 && bits(lost.w) === 0, `${bits(won.w)} ${bits(lost.w)}`)
+  check('descubiertos, se gana algo igualmente y nadie resulta herido', lost.w.totalFunds > 0 && lost.w.expedition.squad.hp > 0)
+  check('un encargo cumplido deja descansar la isla; uno fallido se repite', won.w.expedition.state.stalk.wanted === null && won.w.expedition.state.stalk.rest > 0 && !won.w.orderStalk('any') && lost.w.expedition.state.stalk.wanted !== null)
+  {
+    const w = field5(77)
+    const a = w.album
+    check('tres estudios distintos por especie, y repetir no cuenta', a.study('trex', 'hunt') && !a.study('trex', 'hunt') && a.study('trex', 'roar') && a.study('trex', 'young') && a.state.entries.trex.studies === m.ALL_STUDIES && a.studyCount === 3)
+    check('no se encarga una especie que no vive aquí ni una que no caza', !w.orderStalk('triceratops') && !w.orderStalk('mosasaurus') && w.orderStalk('any') && w.orderStalk(null) && !w.orderStalk(null))
+    w.orderStalk('any')
+    a.study('spinosaurus', 'young')
+    const v = reopen5(w)
+    check('sellos y encargo sobreviven al cerrar', v.album.state.entries.trex.studies === 7 && v.album.state.entries.spinosaurus.studies === 4 && v.expedition.state.stalk.wanted === 'any')
+    check('una partida anterior se abre sin acechos', reopen5(w, (o) => { delete o.expedition.stalk; for (const e of Object.values(o.album.entries)) delete e.studies })?.album.studyCount === 0)
+    check('un guardado manipulado no rompe nada ni inventa sellos', JUNK.every((j) => { const g = reopen5(w, (o) => { o.expedition.stalk = j; o.album.entries.trex.studies = j; o.album.entries.triceratops.studies = 7 }); return g !== null && g.album.state.entries.triceratops.studies === 0 && g.album.state.entries.trex.studies <= 7 && [null, 'any'].includes(g.expedition.state.stalk.wanted) }))
+    const raid = field5(78)
+    raid.orderStalk('any')
+    until5(raid, 600, (x) => x.expedition.stalk.phase === 'trail')
+    const camps = raid.expedition.camps.filter((c) => c.on).length
+    const back = reopen5(raid)
+    check('cerrar a mitad de un acecho vuelve al camino sin perder el encargo', camps === 1 && back.expedition.stalk.phase === 'off' && back.expedition.state.stalk.wanted === 'any')
+    until5(back, 30)
+    check('irse de la isla recoge el puesto', (() => { raid.expedition.state.opened = [...m.BIOME_IDS]; raid.setBiome('amber_canyon'); return raid.expedition.camps.every((c) => !c.on) && !raid.expedition.stalk.on })())
+  }
+  // ---- cada cuánto salen solos
+  {
+    const w = field5(79)
+    w.expedition.state.completed.fern_valley = 5
+    let stations = 0, stalks = 0, was = '', on = false, gap = 0, worst = 0
+    until5(w, 5400, () => false, () => {
+      const ex = w.expedition, key = `${ex.level}/${ex.state.stage}/${ex.station}`
+      if (key !== was) { was = key; if (ex.station === 'safari') { stations++; gap++; worst = Math.max(worst, gap) } }
+      if (ex.stalk.on && !on) { stalks++; gap = 0 }
+      on = ex.stalk.on
+    })
+    check('sin encargarlos aparecen de vez en cuando, nunca más de uno de cada tres safaris', stalks >= 1 && stalks <= stations / 3 && worst <= S.atLeast + 4, `${stalks} de ${stations} safaris, espera ${worst}`)
+  }
+  // ---- lo que se oye
+  check('la tensión sube paso a paso y es máxima al huir', (() => { const k = new m.Stalk(); k.begin('trex', 'roar', null, 1); const d = (p, mood = 'feed') => { k.enter(p); k.mood = mood; return k.dread }; return d('way') === 0 && d('trail') < d('creep') + 0.05 && d('watch', 'feed') < d('watch', 'sniff') && d('watch', 'sniff') < d('watch', 'look') && d('charge') === 1 && d('rest') < 0.3 })())
+  check('la música sigue al acecho aunque la estación sea tranquila', m.tensionOf({ ...field5(80).expedition.pulse, dread: 0.7 }) === 0.7)
+  check('el latido y el resuello son graves; la rama, seca y breve', ['heart', 'breath', 'sniff', 'stare', 'twig', 'hush'].every((n) => m.SOUND_NAMES.includes(n)) && m.bakeEffect('heart').length / m.FX_RATE < 0.8 && m.bakeEffect('twig').length / m.FX_RATE < 0.8)
 }
 
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {

@@ -51,6 +51,16 @@ export function wayTime(ground: number): number {
   return D.board + spanOf(ground, drivePace(ground), D.ramp) + D.settle
 }
 
+/** Salida a toda prisa: s que se tarda en salir con todos dentro, velocidad (px/s), y s en girar, en recoger a la gente y en coger velocidad. */
+export interface LegRush {
+  readonly board: number
+  readonly pace: number
+  readonly turn: number
+  readonly pickup: number
+  readonly ramp: number
+}
+const CALM: LegRush = { board: JOURNEY.drive.board, pace: 0, turn: JOURNEY.drive.turn, pickup: JOURNEY.drive.pickupSeconds, ramp: JOURNEY.drive.ramp }
+
 /**
  * Un tramo del camino: a pie o en vehículo, hacia el este o de vuelta. A pie, el equipo echa a andar y el encuadre lo
  * sigue. En vehículo, el todoterreno (o el submarino) se adelanta a recoger a la gente, arranca y el encuadre va detrás;
@@ -73,14 +83,23 @@ export class Leg {
   /** s en los que arranca el vehículo y en los que se para. */
   private board = 0
   private halt = 0
-  /** Encuadre: s en los que echa a andar, s que tarda y lo que tarda en coger velocidad. */
+  /** s en los que ya no se espera a nadie. */
   private from = 0
+  /** Encuadre: s en los que echa a andar, s que tarda y lo que tarda en coger velocidad. */
+  private start = 0
   private span = 0
   private ramp = 1
   /** Px que el vehículo se adelanta a por la gente, su camino y su velocidad. */
   private pickup = 0
   private trip = 0
   private pace = 1
+  /** Con qué prisa se hace. */
+  private hurry: LegRush = CALM
+
+  /** A toda prisa: la gente corre hasta el vehículo. */
+  get rush(): boolean {
+    return this.on && this.ride && this.hurry !== CALM
+  }
 
   stop(): void {
     // Si se sale otra vez enseguida, sigue mirando a donde miraba.
@@ -92,40 +111,45 @@ export class Leg {
   walk(ground: number, seconds: number): void {
     this.on = true
     this.ride = this.through = false
+    this.hurry = CALM
     this.yaw = 0
     this.dir = 1
     this.ground = ground
     this.t = 0
     this.total = Math.max(seconds, marchSeconds(ground))
-    this.from = JOURNEY.lead
+    this.from = this.start = JOURNEY.lead
     this.span = this.total - JOURNEY.lead
     this.ramp = JOURNEY.ramp
   }
 
-  /** En vehículo. `look` = lo que se adelanta el encuadre hacia el oeste (px); `aboard`: ya van todos dentro. */
-  drive(ground: number, dir: 1 | -1, pickup: number, look: number, aboard: boolean): void {
+  /** En vehículo. `look` = lo que se adelanta el encuadre hacia el oeste (px); `aboard`: ya van todos dentro; `rush`: a toda prisa. */
+  drive(ground: number, dir: 1 | -1, pickup: number, look: number, aboard: boolean, rush: LegRush = CALM): void {
     const D = JOURNEY.drive
+    this.hurry = rush
     this.on = this.ride = true
     this.through = false
     this.dir = dir
     this.ground = ground
     this.t = 0
     this.pickup = aboard ? 0 : dir > 0 ? Math.min(pickup, ground * 0.5) : pickup
-    this.pace = drivePace(ground)
-    this.from = aboard ? D.settle : D.board
+    this.pace = rush.pace > 0 ? rush.pace : drivePace(ground)
+    this.from = aboard ? D.settle : rush.board
     // Primero da la vuelta, si hace falta; hacia el oeste, además, la vista se adelanta y el vehículo arranca después.
-    const turn = D.turn * Math.abs((dir > 0 ? 0 : 1) - this.yaw)
-    this.board = this.from + Math.max(turn, dir > 0 ? 0 : Math.max(0, look - this.pickup) / this.pace)
+    const turn = rush.turn * Math.abs((dir > 0 ? 0 : 1) - this.yaw)
+    const lead = dir > 0 ? 0 : (rush === CALM ? Math.max(0, look - this.pickup) : look - this.pickup) / this.pace
+    this.board = this.from + Math.max(turn, lead)
+    // En una ventana estrecha la vuelta dura más que ese adelanto: el encuadre espera, y el vehículo no se sale de la vista.
+    this.start = dir > 0 ? this.from : this.board - lead
     this.trip = dir > 0 ? ground - this.pickup : ground + this.pickup
-    this.ramp = D.ramp
-    this.halt = this.board + spanOf(this.trip, this.pace, D.ramp)
-    this.span = spanOf(ground, this.pace, D.ramp)
-    this.total = Math.max(this.halt + this.back, this.from + this.span) + (aboard ? 0 : D.settle)
+    this.ramp = rush.ramp
+    this.halt = this.board + spanOf(this.trip, this.pace, rush.ramp)
+    this.span = spanOf(ground, this.pace, rush.ramp)
+    this.total = Math.max(this.halt + this.back, this.start + this.span) + (aboard ? 0 : D.settle)
   }
 
   /** s que hacen falta al llegar para volver a mirar al este, antes de que baje nadie. */
   private get back(): number {
-    return this.dir < 0 && !this.through ? JOURNEY.drive.turn : 0
+    return this.dir < 0 && !this.through ? this.hurry.turn : 0
   }
 
   /** Avanza y devuelve los px que ha pasado el suelo (negativos hacia el oeste). `wait`: aún falta gente por subir. */
@@ -137,7 +161,7 @@ export class Leg {
     if (this.ride) {
       // Mientras sube gente (t clavado en `from`) aún no gira.
       const west = this.dir < 0 && t > this.from && (this.through || t < this.halt) ? 1 : this.dir < 0 && t <= this.from ? this.yaw : 0
-      const d = dt / JOURNEY.drive.turn
+      const d = dt / this.hurry.turn
       this.yaw += Math.max(-d, Math.min(d, west - this.yaw))
     }
     return this.dir * this.ground * (this.passed - was)
@@ -147,26 +171,26 @@ export class Leg {
   cut(): void {
     this.through = true
     const v = this.ground / Math.max(0.01, this.span - Math.min(this.ramp, this.span / 2))
-    let ground = brake(this.t - this.from, this.span, this.ramp, v)
+    let ground = brake(this.t - this.start, this.span, this.ramp, v)
     if (!this.ride) {
       if (ground >= this.ground) return
       this.ground = ground
       this.span = ground <= 0 ? 0 : spanOf(ground, v, Math.min(this.ramp, this.span / 2))
-      this.total = this.from + this.span
+      this.total = this.start + this.span
       return
     }
     // El vehículo y el encuadre terminan juntos: manda el que necesite más sitio.
     const p = this.pickup
     if (this.dir > 0) ground = brake(this.t - this.board, this.halt - this.board, this.ramp, this.pace) + p
     if (ground >= this.ground) {
-      this.total = Math.max(this.t, this.halt, this.from + this.span)
+      this.total = Math.max(this.t, this.halt, this.start + this.span)
       return
     }
     this.ground = ground
     this.trip = this.dir > 0 ? ground - p : ground + p
     this.halt = this.board + spanOf(this.trip, this.pace, this.ramp)
     this.span = spanOf(ground, this.pace, this.ramp)
-    this.total = Math.max(this.halt, this.from + this.span)
+    this.total = Math.max(this.halt, this.start + this.span)
   }
 
   get done(): boolean {
@@ -175,7 +199,7 @@ export class Leg {
 
   /** Parte (0–1) del camino que ha pasado ya bajo el encuadre, y px que faltan. */
   get passed(): number {
-    return this.done ? 1 : eased(this.t - this.from, this.span, this.ramp)
+    return this.done ? 1 : eased(this.t - this.start, this.span, this.ramp)
   }
 
   get left(): number {
@@ -190,7 +214,7 @@ export class Leg {
   /** Px que el vehículo está por delante de su sitio de siempre en la pantalla. */
   get shift(): number {
     if (!this.on || !this.ride) return 0
-    const s = Math.min(1, this.t / JOURNEY.drive.pickupSeconds)
+    const s = Math.min(1, this.t / this.hurry.pickup)
     const jeep = this.pickup * s * s * (3 - 2 * s) + this.dir * this.trip * eased(this.t - this.board, this.halt - this.board, this.ramp)
     return jeep - this.dir * this.ground * this.passed
   }
@@ -212,7 +236,7 @@ export class Leg {
 
   /** Las ruedas giran. */
   get rolling(): boolean {
-    return this.on && this.ride && ((this.pickup > 0 && this.t < JOURNEY.drive.pickupSeconds) || (this.t > this.board && this.t < this.halt))
+    return this.on && this.ride && ((this.pickup > 0 && this.t < this.hurry.pickup) || (this.t > this.board && this.t < this.halt))
   }
 
   /** Hacia dónde mira el vehículo: 1 al este, −1 al oeste; entre medias, dando la vuelta. */

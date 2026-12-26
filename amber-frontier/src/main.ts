@@ -146,6 +146,8 @@ function stationSound(e: Extract<FxEvent, { type: 'station' }>): SoundName | nul
 /** La mina: cada golpe, cada piedra y la jaula. */
 const SKY_SOUND = { spool: 'spool', land: 'settle', glide: 'glide', rope: 'rope', plank: 'timber', bridge: 'bridge', work: 'chip', pick: 'gem', balloon: 'gem', find: 'discovery', resin: 'resin', zip: 'zipline', unhook: 'landing', rest: 'rest' } as const satisfies Record<Extract<FxEvent, { type: 'sky' }>['what'], SoundName>
 const MINE_SOUND = { pick: 'dig', break: 'crumble', gem: 'gem', torch: 'torch', timber: 'timber', cart: 'cart', lift: 'lift', stop: 'clank', find: 'discovery', cable: 'cable', slab: 'slab', unseal: 'unseal', grotto: 'grotto', seeds: 'seeds', rest: 'rest' } as const satisfies Record<Extract<FxEvent, { type: 'mine' }>['what'], SoundName>
+/** «El Acecho»: lo que se oye desde el puesto. El latido y el resuello van aparte, con la fuerza de cada momento. */
+const STALK_SOUND: Readonly<Partial<Record<Extract<FxEvent, { type: 'stalk' }>['what'], SoundName>>> = { trail: 'stare', sniff: 'sniff', look: 'stare', still: 'hush', safe: 'pickup', snap: 'twig', climax: 'discovery', spotted: 'warn', lost: 'resolved', beat: 'heart', breath: 'breath' }
 /** (L4·86) Campana elegida para el fin del Pomodoro. */
 const BELL_SOUND: Readonly<Record<PomoBell, SoundName>> = { field: 'bellField', harp: 'bellHarp', sonar: 'bellSonar' }
 function soundFor(e: FxEvent): SoundName | null {
@@ -171,6 +173,7 @@ function soundFor(e: FxEvent): SoundName | null {
     case 'station': return stationSound(e)
     case 'mine': return MINE_SOUND[e.what]
     case 'sky': return SKY_SOUND[e.what]
+    case 'stalk': return STALK_SOUND[e.what] ?? null
     case 'fever': return 'notify'
     case 'incident': return 'warn'
     case 'incidentResolved': return 'resolved'
@@ -565,7 +568,11 @@ function handleEvent(e: FxEvent): void {
   tablet.onEvent(e)
   if (e.type === 'vocal') sound.vocalize(e.family, world.settings.officeMode)
   const s = soundFor(e)
-  if (s) sound.play(s, world.settings.officeMode, 1, e.type === 'station' && e.stage === 'work' ? SITE_PITCH[siteOf(world.expedition.biome)] : 1)
+  if (s) {
+    // Cuanto más cerca de que los descubran, más fuerte late y más deprisa.
+    const dread = e.type === 'stalk' ? world.expedition.stalk.dread : 0
+    sound.play(s, world.settings.officeMode, s === 'heart' ? 0.35 + 0.65 * dread : s === 'breath' ? 0.5 + 0.5 * dread : 1, e.type === 'station' && e.stage === 'work' ? SITE_PITCH[siteOf(world.expedition.biome)] : s === 'heart' ? 0.96 + 0.16 * dread : 1)
+  }
   // Se acabó el descanso: la misma campana, más lejos.
   if (e.type === 'breakOver') sound.play(BELL_SOUND[world.settings.pomoBell], false, 0.55)
   // La música también lo celebra, en su propia tonalidad.
