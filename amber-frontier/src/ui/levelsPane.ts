@@ -1,6 +1,6 @@
 import { MINE, PX_PER_METRE, RAIL, RELAY, SKY } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
-import { BIOMES } from '../game/world/biomes'
+import { BIOMES, isSea } from '../game/world/biomes'
 import { bare, linked, rootShown } from '../game/world/Depths'
 import { levelText, mineLevel, skyLevel, skyMetres, skyZoneOf, zoneOf } from '../game/world/Levels'
 import { floorY } from '../game/world/Mine'
@@ -140,7 +140,7 @@ function liftBlock(world: GameWorld): Block {
     const k = [ex.biome, f?.isle.seed, f?.version, s?.isle.seed, s?.version, world.mine.relay, world.sky.relay].join('|')
     if (k !== art) {
       art = k
-      paintLift(canvas, { sky: s, mine: f, seed: ex.island.seed % 9973, wet: ex.biome === 'coral_lagoon', relayMine: world.mine.relay, relaySky: world.sky.relay })
+      paintLift(canvas, { sky: s, mine: f, seed: ex.island.seed % 9973, wet: isSea(ex.biome), relayMine: world.mine.relay, relaySky: world.sky.relay })
     }
     const at = world.level
     const to = world.heading

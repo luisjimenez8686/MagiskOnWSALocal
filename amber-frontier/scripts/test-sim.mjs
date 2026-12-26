@@ -120,6 +120,8 @@ const { GameWorld, parseSaveText, SAVE } = m
 
 /** Generador determinista (mulberry32): un fallo se puede repetir. */
 const near4 = (a, b) => Math.abs(a - b) < 1e-9
+/** Huella FNV-1a de un texto, encadenable. */
+const fnv = (h, text) => { for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0; return h }
 const rngOf = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
@@ -184,7 +186,7 @@ if (section('1 bis. Una partida v1 completa llega entera a la versión actual'))
   w.load(parseSaveText(JSON.stringify(v1)), NOW)
   check('las 108 especies siguen en su recinto', m.SPECIES_IDS.length === 108 && m.SPECIES_IDS.every((id, i) => w.park.enclosure(id)?.count >= 1 + (i % 4)), m.SPECIES_IDS.filter((id) => !w.park.enclosure(id)).slice(0, 5).join(' '))
   check('las 108 especies siguen en el Álbum', m.SPECIES_IDS.every((id) => w.album.state.entries[id].seen))
-  check('el nivel de las 12 islas se conserva', m.BIOME_IDS.length === 12 && m.BIOME_IDS.every((b, i) => w.expedition.state.level[b] >= 3 + i), JSON.stringify(w.expedition.state.level))
+  check('el nivel de las 14 islas se conserva', m.BIOME_IDS.length === 14 && m.BIOME_IDS.every((b, i) => w.expedition.state.level[b] >= 3 + i), JSON.stringify(w.expedition.state.level))
   // Se juega un rato en cada isla y se guarda y se vuelve a abrir: todo sigue igual.
   let now = NOW
   const s = w.expedition.state
@@ -485,7 +487,7 @@ if (section('6. Steamworks')) {
       for (const b of m.BIOME_IDS) if (tk[`#Biome_${b}`] !== m.tIn(LOCALE[l], `biome.${b}.name`)) odd.push(`${l}:${b}`)
       if (Object.keys(tk).length !== m.PRESENCE_KINDS.length + m.BIOME_IDS.length) odd.push(`${l} sobra algo`)
     }
-    check('cada idioma tiene todos los estados y las doce islas con su nombre del juego', odd.length === 0, odd.slice(0, 6).join())
+    check('cada idioma tiene todos los estados y las catorce islas con su nombre del juego', odd.length === 0, odd.slice(0, 6).join())
     const g = newWorld(12)
     const seen = []
     const say1 = (kind) => {
@@ -510,7 +512,7 @@ if (section('6. Steamworks')) {
 }
 
 // ---------------------------------------------------------------- 6b. Crónica completa
-if (section('Fase 10: la Crónica llega al epílogo y las doce islas tienen notas')) {
+if (section('Fase 10: la Crónica llega al epílogo y las catorce islas tienen notas')) {
   const S = m.ATLAS.sectorMeters
   const map = (a, biomes, n) => biomes.forEach((b) => { a.state.explored[b] = n > 0 ? S[n - 1] : 0 })
   const ctx = { species: 40, parkLevel: 8 }
@@ -528,13 +530,13 @@ if (section('Fase 10: la Crónica llega al epílogo y las doce islas tienen nota
   const steps = []
   for (const isle of m.LATE_CHAPTERS) { map(b, [isle], 1); steps.push(b.advanceChronicle(ctx)); map(b, [isle], 2); steps.push(b.advanceChronicle({ species: 0, parkLevel: 1 })) }
   check('los capítulos 7–9 piden 2 sectores en su isla y no dependen del Parque', steps.join() === '0,7,0,8,0,9', steps.join())
-  check('el epílogo pide 2 sectores en las doce', !b.closeBook() && b.epilogueIsles() === 3)
+  check('el epílogo pide 2 sectores en las catorce', !b.closeBook() && b.epilogueIsles() === 3)
   map(b, m.BIOME_IDS, 2)
-  check('y entonces llega', b.epilogueIsles() === 12 && b.closeBook())
+  check('y entonces llega', b.epilogueIsles() === 14 && b.closeBook())
 
   const c = new m.AtlasSystem(m.newAtlasState())
   const outer = m.BIOME_IDS.slice(6)
-  check('24 notas, dos por isla', m.NOTES === 24 && c.noteCount() === 0 && !m.BIOME_IDS.some((x) => c.studied(x)))
+  check('28 notas, dos por isla', m.NOTES === 28 && c.noteCount() === 0 && !m.BIOME_IDS.some((x) => c.studied(x)))
   const grow = outer.map((x) => { const n = []; for (let k = 1; k <= 4; k++) { map(c, [x], k); n.push([0, 1].filter((j) => c.noteOpen(m.BIOME_IDS.indexOf(x) * 2 + j)).length + (c.studied(x) ? 'e' : '')) } map(c, [x], 0); return n.join() })
   check('las de fuera salen de su propia cartografía: a los 2 y a los 3 sectores', grow.every((x) => x === '0,1,2e,2e'), grow.join(' | '))
   check('las seis primeras, como siempre', (() => { const d = new m.AtlasSystem(m.newAtlasState()); d.state.notes = 5; return d.noteCount() === 5 && d.studied('fern_valley') && d.studied('amber_canyon') && !d.studied('tar_marsh') })())
@@ -644,12 +646,12 @@ if (section('Banda sonora y paisaje sonoro')) {
     }
     check(`${scene}: compases exactos y melodía sin roces`, bad.length === 0, bad.join(', '))
   }
-  check('dieciocho piezas, todas distintas', m.MUSIC_SCENES.length === 18 && new Set(m.MUSIC_SCENES.map((s) => m.THEMES[s].a.melody)).size === 18 && new Set(m.MUSIC_SCENES.map((s) => m.THEMES[s].a.chords)).size === 18)
+  check('veinte piezas, todas distintas', m.MUSIC_SCENES.length === 20 && new Set(m.MUSIC_SCENES.map((s) => m.THEMES[s].a.melody)).size === 20 && new Set(m.MUSIC_SCENES.map((s) => m.THEMES[s].a.chords)).size === 20)
   const biomes = Object.keys(m.BIOMES)
   const mine = biomes.map((b) => m.sceneFor(null, b))
   check('cada isla tiene su propia pieza, con aventura, tensión y Jefe', new Set(mine).size === biomes.length && mine.every((s) => m.driveOf(s)))
   const faces = mine.flatMap((s) => { const d = m.driveOf(s); return [d.c.melody, d.d.melody, d.e.melody] })
-  check('36 temas de acción distintos', new Set(faces).size === biomes.length * 3)
+  check('42 temas de acción distintos', new Set(faces).size === biomes.length * 3)
   check('cada isla con su ritmo', new Set(mine.map((s) => JSON.stringify(m.driveOf(s).lines))).size === biomes.length)
   check('el agua es un vals (3/4): la laguna y el Oceanario', m.THEMES.lagoon.beats === 3 && m.driveOf('lagoon').beats === 3 && m.THEMES.oceanarium.beats === 3)
   check('la acción lleva pulso: siempre más viva que la calma', mine.every((s) => {
@@ -1328,11 +1330,11 @@ if (section('Islas exteriores: 5 biomas, 5 destinos, climas, terrenos, noches y 
       Object.assign(s, extra)
       return OUTER_BIOMES.filter((b) => m.isBiomeUnlocked(s, b))
     }
-    check('12 biomas; las exteriores se abren con 48, 66, 88, 115 y 145 expediciones', BIOME_IDS.length === 12 && [47, 48, 66, 88, 115, 145].map((n) => open(n).length).join() === '0,1,2,3,4,5')
+    check('14 biomas; las exteriores se abren con 40, 48, 66, 76, 88, 115 y 145 expediciones', BIOME_IDS.length === 14 && [39, 40, 47, 48, 65, 66, 75, 76, 87, 88, 114, 115, 144, 145].map((n) => open(n).length).join() === '0,1,1,2,2,3,3,4,4,5,5,6,6,7')
     check('la Cuenca del Pérmico se abre tras una Nueva Reserva', open(0, { permianOpen: true }).join() === 'permian_basin')
     const poor = OUTER_BIOMES.filter((b) => {
       const pool = SPECIES_IDS.filter((id) => m.appearsIn(SPECIES[id], b))
-      return pool.length < 6 || new Set(pool.map((id) => SPECIES[id].diet)).size < 2
+      return pool.length < 6 || (!m.isSea(b) && new Set(pool.map((id) => SPECIES[id].diet)).size < 2)
     })
     check('cada isla nueva tiene fauna variada', poor.length === 0, poor.join())
     const bad = OUTER_BIOMES.filter((b) => {
@@ -1383,16 +1385,16 @@ if (section('Islas exteriores: 5 biomas, 5 destinos, climas, terrenos, noches y 
 
   // 27: destinos.
   {
-    check('8 destinos; el Muelle solo existe en la Laguna', DESTINATION_KINDS.length === 8 && BIOME_IDS.every((b) => m.destinationAllowed('dock', b) === (b === 'coral_lagoon')))
+    check('8 destinos; el Muelle solo existe bajo el mar', DESTINATION_KINDS.length === 8 && BIOME_IDS.every((b) => m.destinationAllowed('dock', b) === m.isSea(b)))
     const land = ['nest', 'pit', 'tower', 'geode', 'station']
-    check('ningún destino de tierra bajo el agua', land.every((k) => !m.destinationAllowed(k, 'coral_lagoon')))
+    check('ningún destino de tierra bajo el agua', m.SEA_BIOMES.every((b) => land.every((k) => !m.destinationAllowed(k, b))))
     {
       // Al salir de la Laguna, ni el destino a la vista ni el que se desvanece pueden seguir siendo de agua.
       const w = at('fern_valley', 41)
       const x = w.expedition
       const wrong = []
       for (const b of BIOME_IDS) {
-        if (b === 'coral_lagoon' || b === 'geothermal_rift') continue
+        if (m.isSea(b) || b === 'geothermal_rift') continue
         w.setBiome('coral_lagoon')
         x.state.destination = 'dock'
         x.destPrevKind = 'dock'
@@ -1504,11 +1506,11 @@ if (section('Catálogo de 108 especies: planos, biomas, Apex, fichas, semiacuát
   check('los 4 planos nuevos tienen fauna', ['crocodilian', 'glider', 'synapsid', 'fish'].every((p) => plans(p) >= 2))
   check('nativas: 12 de Dunas, 12 de Dosel y 12 del Pérmico y las aguas', native('ochre_dunes').length === 12 && native('primordial_canopy').length === 12 && news.length - 24 === 12 && native('permian_basin').length >= 10, `${native('permian_basin').length}`)
   const swims = (id) => SPECIES[id].diet === 'swimmer'
-  const wet = BIOME_IDS.flatMap((b) => SPECIES_IDS.filter((id) => m.livesIn(SPECIES[id], b) && swims(id) !== (b === 'coral_lagoon')).map((id) => `${id}@${b}`))
-  check('los nadadores solo viven en la Laguna y nadie de tierra en ella', wet.length === 0, wet.slice(0, 5).join())
+  const wet = BIOME_IDS.flatMap((b) => SPECIES_IDS.filter((id) => m.livesIn(SPECIES[id], b) && swims(id) !== m.isSea(b)).map((id) => `${id}@${b}`))
+  check('los nadadores solo viven en las dos islas de mar y nadie de tierra en ellas', wet.length === 0, wet.slice(0, 5).join())
   check('ningún bioma repite especie como nativa y visitante', Object.entries(ALSO_IN).every(([b, l]) => new Set(l).size === l.length && l.every((id) => SPECIES[id].biome !== b)))
   // 35
-  check('cada bioma tiene al menos 3 Jefes: marinos en la Laguna y de tierra en el resto', BIOME_IDS.every((b) => APEX_BOSSES[b].length >= 3 && APEX_BOSSES[b].every((id) => swims(id) === (b === 'coral_lagoon'))))
+  check('cada bioma tiene al menos 3 Jefes: marinos en el mar y de tierra en el resto', BIOME_IDS.every((b) => APEX_BOSSES[b].length >= 3 && APEX_BOSSES[b].every((id) => swims(id) === m.isSea(b))))
   check('los Jefes nuevos viven en su bioma', ['ochre_dunes', 'primordial_canopy', 'permian_basin'].every((b) => APEX_BOSSES[b].every((id) => m.livesIn(SPECIES[id], b))))
   check('los Jefes de Dunas, Dosel y Pérmico son los pedidos', APEX_BOSSES.ochre_dunes.join() === 'tarbosaurus,gigantoraptor,saichania' && APEX_BOSSES.primordial_canopy.join() === 'acrocanthosaurus,concavenator,austroraptor' && APEX_BOSSES.permian_basin.join() === 'inostrancevia,dimetrodon,deinosuchus')
   // 36
@@ -2357,7 +2359,7 @@ if (section('Avance inteligente, repliegue, estrellas estables y primeros dinosa
   // Islas: más espaciadas, sin quitar ninguna a quien ya la tenía.
   {
     const old = m.parseExpedition({ biome: 'mirror_salt', completed: { fern_valley: 40 }, level: { mirror_salt: 3 } })
-    check('una partida anterior conserva sus islas', PLAYABLE_BIOMES.every((b) => b === 'geothermal_rift' || m.isBiomeUnlocked(old, b)) && old.biome === 'mirror_salt' && old.best.mirror_salt === 3)
+    check('una partida anterior conserva sus islas', PLAYABLE_BIOMES.slice(0, 12).every((b) => b === 'geothermal_rift' || m.isBiomeUnlocked(old, b)) && old.biome === 'mirror_salt' && old.best.mirror_salt === 3)
     check('una partida nueva las abre a su ritmo', JSON.stringify(m.parseExpedition({ ...m.newExpeditionState(), completed: { fern_valley: 40 } }).opened) === '[]' && !m.isBiomeUnlocked(m.parseExpedition({ ...m.newExpeditionState(), completed: { fern_valley: 40 } }), 'ochre_dunes'))
     check('ninguna isla se abre antes que con las reglas anteriores', PLAYABLE_BIOMES.every((b) => LEGACY_UNLOCK[b] === undefined || BIOMES[b].unlockExpeditions > LEGACY_UNLOCK[b]))
     const w = world(33)
@@ -2839,8 +2841,8 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
   }
   // Parajes: los de cada isla, y el recorrido que se hace ante ellos.
   {
-    const sea = new Set(LANDMARKS.coral_lagoon)
-    check('cada isla tiene seis parajes distintos, y los del mar solo están en el mar', PLAYABLE_BIOMES.every((b) => LANDMARKS[b].length === LANDMARKS_PER_BIOME && new Set(LANDMARKS[b]).size === LANDMARKS_PER_BIOME && (b === 'coral_lagoon' || LANDMARKS[b].every((k) => !sea.has(k)))))
+    const sea = new Set(m.SEA_BIOMES.flatMap((b) => LANDMARKS[b]))
+    check('cada isla tiene seis parajes distintos, y los del mar solo están en el mar', PLAYABLE_BIOMES.every((b) => LANDMARKS[b].length === LANDMARKS_PER_BIOME && new Set(LANDMARKS[b]).size === LANDMARKS_PER_BIOME && (m.isSea(b) || LANDMARKS[b].every((k) => !sea.has(k)))))
     let bad = ''
     for (const b of PLAYABLE_BIOMES) {
       const isle = m.islandOf(b, 77)
@@ -2950,12 +2952,12 @@ if (section('Isla continua: el mundo sale de la semilla y cada cosa tiene su sit
     marks += i.marks.length
     n0++
     for (const q of i.terrain) for (const [from, to, what] of blocks) if (q.x > from && q.x < to) fail(`${q.kind} sobre ${what}`)
-    if (!i.herds.every((h) => { const s = SPECIES[h.species]; return livesIn(s, b) && s.diet === (b === 'coral_lagoon' ? 'swimmer' : 'herbivore') })) fail('manada de otro sitio')
+    if (!i.herds.every((h) => { const s = SPECIES[h.species]; return livesIn(s, b) && s.diet === (m.isSea(b) ? 'swimmer' : 'herbivore') })) fail('manada de otro sitio')
     if (i.herds.length !== 6) fail('manadas')
     spread.add(i.mineRegion)
     if (i.mineRegion < 1 || i.mineX < i.siteAt(i.mineRegion, 3) || i.mineX > i.siteAt(i.mineRegion, 4)) fail('mina fuera de su tramo')
   }
-  check('1.800 islas: cada guarida, estación, paraje y manada en su sitio y sin pisarse', bad === '', bad)
+  check('2.100 islas: cada guarida, estación, paraje y manada en su sitio y sin pisarse', bad === '', bad)
   check('hay un paraje cada pocos pasos y la mina cambia de región', marks / n0 > 30 && spread.size === 5, `${(marks / n0).toFixed(1)} parajes por isla`)
   check('la isla se cierra sobre sí misma', around(ISLAND_LENGTH - 10, 10) === 20 && around(10, ISLAND_LENGTH - 10) === -20 && nearest(50, ISLAND_LENGTH * 3 + 20) === ISLAND_LENGTH * 3 + 50 && mod(-5, 100) === 95 && ringOf(-1) === 5 && ringOf(613) === 1)
   check('la semilla se escribe como número o como texto', seedFrom('12345') === 12345 && seedFrom(' ámbar ') === seedFrom('Ámbar') && seedFrom('ámbar') !== seedFrom('resina') && seedFrom('   ') === null && [seedFrom('99999999999'), seedFrom('-4'), newSeed(rngOf(4))].every((v) => Number.isInteger(v) && v >= 0 && v <= 4294967295))
@@ -3248,7 +3250,7 @@ if (section('La mina: terreno por semilla, excavación, visita, herramientas y g
     const f = new MineField(b, newMineIsle(seed * 7919 + 3))
     const fail = (why) => { bad ||= `${b} ${seed}: ${why}` }
     if (f.bones.length !== MINE.galleries || f.bones.some((q, g) => q.gallery !== g)) fail('un esqueleto por galería')
-    if (b === 'coral_lagoon' ? f.bones.some((q) => !['mosasaurus', 'sarcosuchus', 'spinosaurus'].includes(q.id)) : f.bones.some((q) => q.id === 'mosasaurus')) fail('esqueleto de otro sitio')
+    if (m.isSea(b) ? f.bones.some((q) => !['mosasaurus', 'sarcosuchus', 'spinosaurus'].includes(q.id)) : f.bones.some((q) => q.id === 'mosasaurus')) fail('esqueleto de otro sitio')
     if (f.caves.length < MINE.galleries) fail(`${f.caves.length} cavidades`)
     f.caves.forEach((v, k) => { if (v.c - 1 < -MINE.half || v.c + v.w > MINE.half || Math.abs(v.c) <= MINE.shaft + MINE.station) fail(`cavidad ${k} fuera`) })
     let ores = 0
@@ -3263,7 +3265,7 @@ if (section('La mina: terreno por semilla, excavación, visita, herramientas y g
     }
     if (ores < 80) fail(`solo ${ores} casillas de mineral`)
   }
-  check('480 minas: esqueletos, cavidades y vetas en su sitio', bad === '', bad)
+  check('560 minas: esqueletos, cavidades y vetas en su sitio', bad === '', bad)
   check('en el Cañón de Ámbar hay el doble de ámbar', amber[1] / (amber[0] / 11) > 1.5, `${(amber[1] / (amber[0] / 11)).toFixed(2)} veces`)
   const share = tierAt.map((q) => q[2] / (q[0] + q[1] + q[2]))
   check('cuanto más hondo, más preciosos', share.every((v, g) => g === 0 || v > share[g - 1]) && share[4] > 0.08 && share[MINE.galleries - 1] > 0.2, share.map((v) => (v * 100).toFixed(1)).join(' / '))
@@ -3292,7 +3294,7 @@ if (section('La mina: terreno por semilla, excavación, visita, herramientas y g
     check('cada dos niveles cambia el terreno', Array.from({ length: MINE.galleries }, (_, g) => zoneOf(g)).join() === 'roots,roots,stone,stone,crystal,crystal,ember,ember,amber,amber')
     // Huella de los cinco primeros niveles tal y como eran cuando la mina solo tenía cinco: las partidas empezadas no cambian.
     let print5 = 2166136261
-    for (const b of PLAYABLE_BIOMES) for (const seed of [3, 7922, 4000000000]) {
+    for (const b of PLAYABLE_BIOMES.slice(0, 12)) for (const seed of [3, 7922, 4000000000]) {
       const f = new MineField(b, newMineIsle(seed, seed % 2))
       for (let i = 0; i < MINE_COLS * (floorRow(4) + 1); i++) print5 = Math.imul(print5 ^ (f.rock[i] * 64 + f.what[i] * 8 + f.room[i]), 16777619) >>> 0
     }
@@ -3464,10 +3466,10 @@ if (section('La mina: terreno por semilla, excavación, visita, herramientas y g
   }
 }
 
-// ---------------------------------------------------------------- las doce maravillas
-if (section('Las doce maravillas: una por isla, a la vista y con su premio')) {
+// ---------------------------------------------------------------- las catorce maravillas
+if (section('Las catorce maravillas: una por isla, a la vista y con su premio')) {
   const { Island, LandmarkTrail, WONDERS, WONDER, LANDMARKS, LANDMARK, PLAYABLE_BIOMES, ISLAND, ISLAND_LENGTH, DESTINATION, CROSSROADS, FIELD_STATIONS, isWonder, sightKey } = m
-  check('doce islas, doce maravillas distintas', PLAYABLE_BIOMES.length === 12 && new Set(PLAYABLE_BIOMES.map((b) => WONDERS[b])).size === 12)
+  check('catorce islas, catorce maravillas distintas', PLAYABLE_BIOMES.length === 14 && new Set(PLAYABLE_BIOMES.map((b) => WONDERS[b])).size === 14)
   check('una maravilla no es un paraje, y cada una tiene su nombre', PLAYABLE_BIOMES.every((b) => isWonder(WONDERS[b]) && sightKey(WONDERS[b]) === `wonder.${WONDERS[b]}` && LANDMARKS[b].every((k) => !isWonder(k) && sightKey(k) === `landmark.${k}`)))
   let bad = ''
   const regions = new Set()
@@ -3494,7 +3496,7 @@ if (section('Las doce maravillas: una por isla, a la vista y con su premio')) {
     regions.add(Math.floor(q.x / ISLAND.region))
     spots.add(`${b} ${q.x}`)
   }
-  check(`1.800 islas: en una pradera, con ${WONDER.room} px libres a cada lado y la manada apartada`, bad === '', bad)
+  check(`2.100 islas: en una pradera, con ${WONDER.room} px libres a cada lado y la manada apartada`, bad === '', bad)
   check('la semilla decide en qué región está', regions.size === 6 && spots.size > 1000, `${regions.size} regiones, ${spots.size} sitios`)
   // En una vuelta a la isla se pasa una vez por ella.
   {
@@ -3549,7 +3551,7 @@ if (section('Las doce maravillas: una por isla, a la vista y con su premio')) {
     w.update(0.1, NOW + 100)
     d0 = dna()
     w.meetLandmark(spot('mirror_salt'))
-    check('las doce: premio aparte, una sola vez', w.expedition.biome === 'mirror_salt' && w.atlas.wonders() === 12 && dna() - d0 === WONDER.dna + WONDER.allDna, `${w.expedition.biome} ${w.atlas.wonders()} ${dna() - d0}`)
+    check('las catorce: premio aparte, una sola vez', w.expedition.biome === 'mirror_salt' && w.atlas.wonders() === 14 && dna() - d0 === WONDER.dna + WONDER.allDna, `${w.expedition.biome} ${w.atlas.wonders()} ${dna() - d0}`)
   }
   // El equipo la descubre caminando, sin que nadie toque nada.
   {
@@ -3583,7 +3585,9 @@ if (section('La semilla manda en todos los niveles, del −10 al +5')) {
   const levels = [...Array.from({ length: MINE.galleries }, (_, g) => mineLevel(g)).reverse(), 0, ...Array.from({ length: SKY.levels }, (_, q) => skyLevel(q))]
   check('dieciséis niveles seguidos, del −10 al +5', levels.map(levelText).join() === '−10,−9,−8,−7,−6,−5,−4,−3,−2,−1,0,+1,+2,+3,+4,+5')
   const worlds = [...Array.from({ length: 22 }, (_, k) => k * 7919 + 3), 2024, 2025]
-  let hash = 2166136261
+  // Las doce primeras islas y las dos que llegaron después llevan cada una su huella: sumar islas no toca las de siempre.
+  const FIRST = new Set(PLAYABLE_BIOMES.slice(0, 12))
+  let hash = 2166136261, late = 2166136261
   for (const level of levels) {
     let same = true
     let unlike = ''
@@ -3596,13 +3600,14 @@ if (section('La semilla manda en todos los niveles, del −10 al +5')) {
         if (seen.has(p)) unlike ||= `${b} ${s}`
         seen.add(p)
         all.add(p)
-        if (s === 2024) for (let i = 0; i < p.length; i++) hash = Math.imul(hash ^ p.charCodeAt(i), 16777619) >>> 0
+        if (s === 2024) { if (FIRST.has(b)) hash = fnv(hash, p); else late = fnv(late, p) }
       }
     }
     check(`nivel ${levelText(level)}: misma semilla, lo mismo; otra semilla, otro contenido`, same && unlike === '' && all.size === worlds.length * PLAYABLE_BIOMES.length, `${unlike} ${all.size} distintos de ${worlds.length * PLAYABLE_BIOMES.length}`)
   }
   // Las partidas empezadas no pueden cambiar de terreno con una actualización.
   check('el mundo 2024 es el de siempre en sus dieciséis niveles', hash === 535755765, `${hash}`)
+  check('y el Bosque Dorado y el Jardín Abisal también, desde que existen', late === 2398873837, `${late}`)
   check('en una misma isla no hay dos niveles iguales', PLAYABLE_BIOMES.every((b) => new Set(levels.map((l) => print(b, 2024, l))).size === levels.length))
   // Desde la partida: escribir una semilla cambia la isla, la mina y el cielo a la vez; y volver a escribir la de antes los devuelve.
   {
@@ -3623,7 +3628,7 @@ if (section('La semilla manda en todos los niveles, del −10 al +5')) {
 if (section('El paisaje de la isla: zonas, plantas y mezcla por semilla')) {
   const { Island, PLAYABLE_BIOMES, Scape, scapeOf, ZONES, ZONES_PER_BIOME, SCAPES, LAND, FLORA, SCAPE, ISLAND_LENGTH, planeLength, zoneSpot } = m
   const text = (s, layers) => JSON.stringify([s.zones, layers.map((l, i) => l.tiers.map((t, j) => s.plant(planeLength(l.plane), i * 8 + j, t.of, t.gap)))])
-  let bad = '', recipe = '', hash = 2166136261, full = 2166136261, order = '', sown = ''
+  let bad = '', recipe = '', hash = 2166136261, full = 2166136261, late = 2166136261, order = '', sown = ''
   const mix = []
   for (const b of PLAYABLE_BIOMES) {
     const layers = SCAPES[b]
@@ -3669,8 +3674,7 @@ if (section('El paisaje de la isla: zonas, plantas y mezcla por semilla')) {
     }
     const old = new Scape(new Island(b, 2024))
     const p = text(old, LAND[b]), q = text(old, layers)
-    for (let i = 0; i < p.length; i++) hash = Math.imul(hash ^ p.charCodeAt(i), 16777619) >>> 0
-    for (let i = 0; i < q.length; i++) full = Math.imul(full ^ q.charCodeAt(i), 16777619) >>> 0
+    if (PLAYABLE_BIOMES.indexOf(b) < 12) { hash = fnv(hash, p); full = fnv(full, q) } else late = fnv(late, q)
     // La flora se suma detrás de lo que había: ocho hileras por plano como mucho, y ninguna de antes cambia de número.
     layers.forEach((l, i) => {
       if (l.tiers.length > 8 || LAND[b][i].tiers.some((t, j) => l.tiers[j] !== t)) order ||= `${b} ${l.plane}`
@@ -3681,8 +3685,8 @@ if (section('El paisaje de la isla: zonas, plantas y mezcla por semilla')) {
     for (let z = 0; z < ZONES_PER_BIOME; z++) if (Object.values(FLORA[b]).flat().flatMap((t) => t.of).filter((k) => k.at[z] >= 0.2).length < 3) sown ||= `${b}: poca variedad en ${ZONES[b][z]}`
     if (Object.values(FLORA[b]).flat().flatMap((t) => t.of).length < 9) sown ||= `${b}: pocas plantas`
   }
-  check('las doce recetas están completas', recipe === '', recipe)
-  check('720 islas: zonas, mezcla y plantas en su sitio, iguales con la misma semilla y distintas con otra', bad === '', bad)
+  check('las catorce recetas están completas', recipe === '', recipe)
+  check('840 islas: zonas, mezcla y plantas en su sitio, iguales con la misma semilla y distintas con otra', bad === '', bad)
   // Los planos dan la vuelta a la vez que la isla y sus láminas de 480 px cierran sin salto.
   check('todos los planos cierran al dar la vuelta', Object.values(SCAPE.plane).every((v) => Math.abs((ISLAND_LENGTH * v) % 480) < 1e-6 || Math.abs((ISLAND_LENGTH * v) % 480 - 480) < 1e-6))
   check('la zona que se ve recorre la isla entera una sola vez', zoneSpot(0, 0) === 0 && Math.abs(zoneSpot(ISLAND_LENGTH / 2, 0) - 0.5) < 1e-9 && Math.abs(zoneSpot(ISLAND_LENGTH, 0)) < 1e-9)
@@ -3693,6 +3697,7 @@ if (section('El paisaje de la isla: zonas, plantas y mezcla por semilla')) {
   check('la flora nueva no mueve ni un árbol de los que ya estaban', order === '', order)
   check('cada isla tiene flora nueva en todos los planos y en sus cinco zonas', sown === '', sown)
   check('y crece siempre en el mismo sitio (mundo 2024)', full === 3962136706, `${full}`)
+  check('las dos islas nuevas, también', late === 3089222531, `${late}`)
 }
 
 // ---------------------------------------------------------------- el cielo
@@ -3727,7 +3732,7 @@ if (section('El cielo: pilares por semilla, helicóptero, puentes, hallazgos, me
       if (Math.abs(r.pad - h.site) < FIELD_PROPS.heli.w / 2 + 40) fail('el campamento, bajo el helicóptero')
     })
   }
-  check('6.000 alturas: cimas, vacíos, campamento y hallazgos en su sitio', bad === '', bad)
+  check('7.000 alturas: cimas, vacíos, campamento y hallazgos en su sitio', bad === '', bad)
   check('todos los hallazgos salen, y cada altura tiene los suyos', SKY_FINDS.every((k) => at[k].some((v) => v > 0)) && at.nest[3] === Math.max(...at.nest) && at.geode[4] === Math.max(...at.geode) && at.geode[0] === 0 && at.summit.slice(0, 4).every((v) => v === 0))
   check('en los nidos hay voladores de la isla, si los tiene', PLAYABLE_BIOMES.every((b) => flyersOf(b).length > 0 && flyersOf(b).every((id) => SPECIES[id].diet === 'flyer')))
   check('cinco paisajes, a 30, 50, 70, 90 y 110 m', [0, 1, 2, 3, 4].map(skyMetres).join() === '30,50,70,90,110' && [0, 1, 2, 3, 4].map(skyZoneOf).join() === 'jungle,spires,clouds,nests,floating')
@@ -3742,7 +3747,7 @@ if (section('El cielo: pilares por semilla, helicóptero, puentes, hallazgos, me
       if (solid.some(([a, z]) => air(a, z) < 0)) under ||= `${b} ${seed}`
       if (i.marks.some((q) => air(q.x, q.x + q.w) < 0)) tight++
     }
-    check('1.200 islas: el helipuerto nunca pisa la mina, el embarcadero ni una guarida', under === '', under)
+    check('1.400 islas: el helipuerto nunca pisa la mina, el embarcadero ni una guarida', under === '', under)
     check('y casi nunca un paraje', tight <= 6, `${tight}`)
     check('el helicóptero cabe en su plataforma y la gente, en el helicóptero', FIELD_PROPS.heli.w < ISLAND.pad.w && FIELD_PROPS.heli.heightM > 1.75 * 1.2 && Math.abs(FIELD_PROPS.heli.w / PX_PER_METRE - FIELD_PROPS.heli.lengthM) < 0.3)
   }
@@ -4291,7 +4296,7 @@ if (section('Fase 8: I+D, Barco de Suministros, subvenciones, Simulacro, Sin Fin
   let roster = true
   for (let wk = 0; wk < 300; wk++) {
     const a = m.rushBosses(wk, open)
-    if (a.length !== 5 || new Set(a).size !== 5 || a.some((id) => SPECIES[id].diet === 'swimmer') || a.join() !== m.rushBosses(wk, open).join() || m.rushBiome(wk, open) === 'coral_lagoon') roster = false
+    if (a.length !== 5 || new Set(a).size !== 5 || a.some((id) => SPECIES[id].diet === 'swimmer') || a.join() !== m.rushBosses(wk, open).join() || m.isSea(m.rushBiome(wk, open))) roster = false
   }
   check('(74) 5 Jefes distintos y de tierra cada semana, siempre los mismos esa semana', roster)
   const plan = m.rushPlan(9, 4000, open)
@@ -5510,7 +5515,7 @@ if (section('Lista 5 · 14. Sismógrafo de galerías')) {
   })
   const n = rich + calm
   check('marca como ricas unas pocas galerías, no todas', rich / n > 0.15 && rich / n < 0.5, `${((rich / n) * 100).toFixed(0)} %`)
-  check('señala siempre la bóveda y los lagos, y donde están', vaults === 144 && wrong === 0 && bad === '', `${vaults} ${wrong} ${bad}`)
+  check('señala siempre la bóveda y los lagos, y donde están', vaults === 12 * m.PLAYABLE_BIOMES.length && wrong === 0 && bad === '', `${vaults} ${wrong} ${bad}`)
   const f = new m.MineField('fern_valley', m.newMineIsle(77))
   const g = Array.from({ length: MINE.galleries }, (_, k) => k).sort((a, b) => sound(f, b).score - sound(f, a).score)[0]
   const q = sound(f, g)
@@ -5703,9 +5708,10 @@ if (section('Lista 5 · 18. Puente o canopy, alternados')) {
   check('en cada altura se alternan: nunca dos iguales seguidos ni una sola manera', same === 0 && poor === 0 && gaps > 5000, `${gaps} vacíos, ${zips} con canopy`)
   check('hay de los dos por igual, y no siempre empieza el mismo', Math.abs(zips / gaps - 0.5) < 0.05 && Math.abs(first / rows - 0.5) < 0.06, `${((zips / gaps) * 100).toFixed(0)} %, ${((first / rows) * 100).toFixed(0)} %`)
   check('la misma semilla da siempre lo mismo, y el cable va solo donde le toca', off === 0 && stray === 0, `${off} ${stray}`)
-  let print = 0
-  islands5(60, (biome, seed) => { const f = new m.SkyField(biome, m.newSkyIsle(seed)); const t = JSON.stringify([f.rows.map((r) => [r.home, r.pad, r.peaks]), f.heights.thermals, f.heights.dome]); for (let i = 0; i < t.length; i++) print = (Math.imul(print, 31) + t.charCodeAt(i)) >>> 0 })
+  let print = 0, late = 0
+  islands5(60, (biome, seed) => { const f = new m.SkyField(biome, m.newSkyIsle(seed)); const t = JSON.stringify([f.rows.map((r) => [r.home, r.pad, r.peaks]), f.heights.thermals, f.heights.dome]); for (let i = 0; i < t.length; i++) if (m.PLAYABLE_BIOMES.indexOf(biome) < 12) print = (Math.imul(print, 31) + t.charCodeAt(i)) >>> 0; else late = (Math.imul(late, 31) + t.charCodeAt(i)) >>> 0 })
   check('las cimas, las corrientes y el observatorio de cada semilla son los de siempre', print === 2318545286, `${print}`)
+  check('y los de las dos islas nuevas, desde que existen', late === 1948113190, `${late}`)
   const line = { gap: 0, west: 100, east: 520 }
   let rough = 0, low = 999
   for (let x = line.west; x < line.east; x++) { const c = cableAt(line, x); rough = Math.max(rough, Math.abs(cableAt(line, x + 1) - c)); low = Math.min(low, c) }

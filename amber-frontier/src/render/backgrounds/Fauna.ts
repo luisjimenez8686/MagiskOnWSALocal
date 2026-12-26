@@ -47,6 +47,8 @@ const CAST: Cast = {
   magnolia_vale: [herd('maiasaura', 'walk', 4, 0.38, 112, 2.3, 0.34, 0.5, 8), herd('confuciusornis', 'fly', 5, 0.6, 44, 15, 0.25, 0.3, 6)],
   permian_basin: [herd('edaphosaurus', 'walk', 3, 0.5, 115, 2, 0.28, 0.55, 14), herd('moschops', 'walk', 2, 0.5, 116, -2.6, 0.24, 0.2, 12)],
   mirror_salt: [herd('diplodocus', 'walk', 3, 0.34, 107, 2, 0.36, 0.5, 16), herd('quetzalcoatlus', 'fly', 2, 0.32, 44, -9, 0.32, 0.7, 20)],
+  golden_grove: [herd('edmontosaurus', 'walk', 4, 0.38, 112, 2.2, 0.36, 0.5, 9), herd('ornithomimus', 'walk', 4, 0.42, 116, -15, 0.26, 0.85, 6), herd('archaeopteryx', 'fly', 4, 0.6, 46, 12, 0.24, 0.3, 8)],
+  twilight_deep: [herd('plesiosaurus', 'swim', 2, 0.5, 52, 6, 0.5, 0.4, 60), herd('ichthyosaurus', 'swim', 5, 0.3, 74, -19, 0.42, 0.75, 7), herd('mosasaurus', 'swim', 1, 0.4, 66, 5, 0.62, 0.12, 40)],
 }
 
 /** Ciclo de los que caminan: andan un rato y se paran a pastar. */

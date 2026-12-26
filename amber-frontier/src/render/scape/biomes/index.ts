@@ -3,8 +3,10 @@ import { FLORA } from '../flora'
 import type { Layer } from '../scapeKit'
 import { CANOPY_SCAPE } from './canopy'
 import { CANYON_SCAPE } from './canyon'
+import { DEEP_SCAPE } from './deep'
 import { DUNES_SCAPE } from './dunes'
 import { FROST_SCAPE } from './frost'
+import { GOLDEN_SCAPE } from './golden'
 import { LAGOON_SCAPE } from './lagoon'
 import { MAGNOLIA_SCAPE } from './magnolia'
 import { MARSH_SCAPE } from './marsh'
@@ -28,6 +30,8 @@ export const LAND: Readonly<Record<PlayableBiomeId, readonly Layer[]>> = {
   magnolia_vale: MAGNOLIA_SCAPE,
   permian_basin: PERMIAN_SCAPE,
   mirror_salt: SALT_SCAPE,
+  golden_grove: GOLDEN_SCAPE,
+  twilight_deep: DEEP_SCAPE,
 }
 
 const grown = (biome: PlayableBiomeId): readonly Layer[] => LAND[biome].map((l) => {
@@ -49,4 +53,6 @@ export const SCAPES: Readonly<Record<PlayableBiomeId, readonly Layer[]>> = {
   magnolia_vale: grown('magnolia_vale'),
   permian_basin: grown('permian_basin'),
   mirror_salt: grown('mirror_salt'),
+  golden_grove: grown('golden_grove'),
+  twilight_deep: grown('twilight_deep'),
 }

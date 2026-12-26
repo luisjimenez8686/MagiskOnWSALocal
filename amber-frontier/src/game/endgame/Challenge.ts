@@ -4,7 +4,7 @@ import { asRec, posInt } from '../ExpeditionSystem'
 import { ALL_SPECIES, livesIn, PALEO, SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
 import { mulberry } from '../world/AtlasSystem'
-import { BIOME_IDS, RIFT, type BiomeId, type PlayableBiomeId } from '../world/biomes'
+import { BIOME_IDS, RIFT, isSea, type BiomeId, type PlayableBiomeId } from '../world/biomes'
 import { WEEKLY_MODS, type WeeklyMod } from './WeeklyMods'
 
 /**
@@ -49,7 +49,7 @@ export function foeAt(id: SpeciesId, biome: PlayableBiomeId, power: number): Rai
   return { species: id, level, hp: k, atk: k }
 }
 
-const LAND_ISLES: readonly PlayableBiomeId[] = BIOME_IDS.filter((b) => b !== 'coral_lagoon' && b !== RIFT)
+const LAND_ISLES: readonly PlayableBiomeId[] = BIOME_IDS.filter((b) => !isSea(b) && b !== RIFT)
 
 /** Barajado determinista (Fisher–Yates). */
 function shuffled<T>(list: readonly T[], r: Rng): T[] {
@@ -214,7 +214,7 @@ export function pairFits(a: WeeklyMod, b: WeeklyMod, biome: BiomeId): boolean {
   if (a === b) return false
   const both = (x: WeeklyMod): boolean => a === x || b === x
   if (both('carnivores') && both('herbivores')) return false
-  if (biome === 'coral_lagoon' && (both('fog') || both('carnivores') || both('herbivores'))) return false
+  if (isSea(biome) && (both('fog') || both('carnivores') || both('herbivores'))) return false
   return !(biome === RIFT && (both('ancestral') || both('fog')))
 }
 

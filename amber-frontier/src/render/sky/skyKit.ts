@@ -1,5 +1,5 @@
 import type { DayPhase } from '../../game/world/DayNightSystem'
-import type { PlayableBiomeId } from '../../game/world/biomes'
+import { isSea, type PlayableBiomeId } from '../../game/world/biomes'
 import type { SkyZone } from '../../game/world/Levels'
 import { clump, conifer, limb } from '../art/nature'
 import { broadleaf, cycad, scaleTree, snag, treeFern } from '../art/flora'
@@ -15,11 +15,13 @@ import { hash } from '../sprites/dino/Raster'
 /** Sobre la Laguna asoman torres de caliza con selva; sobre la Sima, farallones de basalto con helechos y cristales. */
 const KARST: Mats = { rock: ramp('#a9a594', 1, '#3a4a66', '#fffbe8'), soil: ramp('#8a6a48'), turf: ramp('#62ae4c'), leaf: ramp('#3f9a52'), bark: ramp('#8a6248'), plant: 'fern', cap: ramp('#5fa648') }
 const BASALT: Mats = { rock: ramp('#6b5c78'), soil: ramp('#4a3d4c'), turf: ramp('#6f9f5c'), leaf: ramp('#3f9a78'), bark: ramp('#7a6272'), plant: 'fern', cap: ramp('#6a9a58') }
-export const skyMats = (b: PlayableBiomeId): Mats => (b === 'coral_lagoon' ? KARST : b === 'geothermal_rift' ? BASALT : MATS[b])
+/** Sobre el Jardín Abisal, farallones de pizarra que salen del mar abierto, con prados de viento en lo alto. */
+const STACKS: Mats = { rock: ramp('#6f7c98', 1, '#1f2a50', '#eef6ff'), soil: ramp('#6a5a50'), turf: ramp('#7fae5a'), leaf: ramp('#4f8f6a'), bark: ramp('#75645c'), plant: 'fern', cap: ramp('#74a254') }
+export const skyMats = (b: PlayableBiomeId): Mats => (b === 'coral_lagoon' ? KARST : b === 'twilight_deep' ? STACKS : b === 'geothermal_rift' ? BASALT : MATS[b])
 
 /** El color del aire de la isla; donde abajo no hay cielo (el mar, la sima), uno despejado. */
 const OPEN: Pick<Recipe, 'sky' | 'grade'> = { sky: SKY, grade: 1 }
-export const skyAir = (b: PlayableBiomeId): Pick<Recipe, 'sky' | 'grade'> => (b === 'coral_lagoon' || b === 'geothermal_rift' ? OPEN : RECIPES[b])
+export const skyAir = (b: PlayableBiomeId): Pick<Recipe, 'sky' | 'grade'> => (isSea(b) || b === 'geothermal_rift' ? OPEN : RECIPES[b])
 
 /** Hacia dónde se oscurece el cielo al ganar altura. */
 const HIGH: Readonly<Record<DayPhase, RGB>> = { dawn: rgb('#5a6cc8'), day: rgb('#1f62bc'), dusk: rgb('#2a1c62'), night: rgb('#040618') }

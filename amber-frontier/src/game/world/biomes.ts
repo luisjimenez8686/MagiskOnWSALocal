@@ -6,7 +6,7 @@ import { t } from '../../i18n'
  * (`tar_marsh`), Bosque Boreal Cretácico (`frost_plateau`), Costa del Mar Interior (`coral_lagoon`,
  * submarina) y Caldera Volcánica (`ash_peaks`).
  */
-export const BIOME_IDS = ['fern_valley', 'amber_canyon', 'tar_marsh', 'frost_plateau', 'coral_lagoon', 'ash_peaks', 'geothermal_rift', 'ochre_dunes', 'primordial_canopy', 'magnolia_vale', 'permian_basin', 'mirror_salt'] as const
+export const BIOME_IDS = ['fern_valley', 'amber_canyon', 'tar_marsh', 'frost_plateau', 'coral_lagoon', 'ash_peaks', 'geothermal_rift', 'ochre_dunes', 'primordial_canopy', 'magnolia_vale', 'permian_basin', 'mirror_salt', 'golden_grove', 'twilight_deep'] as const
 export type BiomeId = (typeof BIOME_IDS)[number]
 /**
  * (L3·27) Los 6 biomas del archipiélago (sin la Sima Geotérmica secreta): cartografía, Crónica,
@@ -16,11 +16,20 @@ export const BASE_BIOMES = ['fern_valley', 'amber_canyon', 'tar_marsh', 'frost_p
 export type BaseBiomeId = (typeof BASE_BIOMES)[number]
 /** (L3·27) 7.º bioma secreto de endgame. */
 export const RIFT: BiomeId = 'geothermal_rift'
-/** (L4·21–23) Las 5 islas de la ampliación: Dunas de Ocre, Dosel Primordial, Valle de las Magnolias, Cuenca del Pérmico y Salar Espejo. */
-export const OUTER_BIOMES = ['ochre_dunes', 'primordial_canopy', 'magnolia_vale', 'permian_basin', 'mirror_salt'] as const satisfies readonly BiomeId[]
+/**
+ * (L4·21–23) Las islas de la ampliación: Dunas de Ocre, Dosel Primordial, Valle de las Magnolias, Cuenca del Pérmico y Salar
+ * Espejo; y las dos últimas en llegar, el Bosque Dorado y el Jardín Abisal (submarina, como la Laguna).
+ */
+export const OUTER_BIOMES = ['ochre_dunes', 'primordial_canopy', 'magnolia_vale', 'permian_basin', 'mirror_salt', 'golden_grove', 'twilight_deep'] as const satisfies readonly BiomeId[]
 export type OuterBiomeId = (typeof OUTER_BIOMES)[number]
 export function isOuterBiome(b: BiomeId): b is OuterBiomeId {
   return (OUTER_BIOMES as readonly BiomeId[]).includes(b)
+}
+/** Las islas que se exploran bajo el agua: equipo de buceo, submarino y reptiles marinos. */
+export const SEA_BIOMES = ['coral_lagoon', 'twilight_deep'] as const satisfies readonly BiomeId[]
+export type SeaBiomeId = (typeof SEA_BIOMES)[number]
+export function isSea(b: string | null | undefined): b is SeaBiomeId {
+  return b === 'coral_lagoon' || b === 'twilight_deep'
 }
 export const PLAYABLE_BIOMES = BIOME_IDS
 export type PlayableBiomeId = (typeof PLAYABLE_BIOMES)[number]
@@ -85,6 +94,10 @@ export const BIOMES: Readonly<Record<BiomeId, BiomeDef>> = {
   permian_basin: biome({ id: 'permian_basin', playable: true, unlockExpeditions: 115, events: { track: 2, nest: 1, fossil: 6, encounter: 5 }, weathers: ['clear', 'mineral', 'mineral', 'fog', 'storm'] }),
   // (L4·ampliación) Salar Espejo: una lámina de agua sobre sal blanca que refleja el cielo.
   mirror_salt: biome({ id: 'mirror_salt', playable: true, unlockExpeditions: 145, events: { track: 5, nest: 1, fossil: 3, encounter: 5 }, weathers: ['clear', 'clear', 'aurora', 'mineral', 'sandstorm'] }),
+  // Bosque Dorado: otoño del Cretácico polar, con ginkgos de oro, secuoyas rojizas y lagos entre la bruma.
+  golden_grove: biome({ id: 'golden_grove', playable: true, unlockExpeditions: 40, events: { track: 4, nest: 3, fossil: 2, encounter: 4 }, weathers: ['clear', 'clear', 'rain', 'fog', 'fog', 'aurora'] }),
+  // Jardín Abisal: praderas de lirios de mar y arrecifes de esponjas de cristal donde apenas llega el sol. Agua clara o turbia.
+  twilight_deep: biome({ id: 'twilight_deep', playable: true, unlockExpeditions: 76, events: { track: 1, nest: 1, fossil: 5, encounter: 5 }, weathers: ['clear', 'clear', 'fog'] }),
 }
 
 export function isPlayableBiome(v: unknown): v is PlayableBiomeId {

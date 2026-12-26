@@ -1,5 +1,5 @@
 import { GAME_HEIGHT, GROUND_Y, SKY_FADE } from '../game/config'
-import type { BiomeId, WeatherKind } from '../game/world/biomes'
+import { isSea, type BiomeId, type WeatherKind } from '../game/world/biomes'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { auroraSheet, BOLT_H, BOLT_W, boltArt, cloudGlow, dustSheet, ECLIPSE, eclipseArt, fogSheet, GLOW_W, goldMotes, mineralSheet, MOTE, sandStream, stormDeck, VEIL_W, type BoltArt } from './WeatherArt'
 
@@ -48,7 +48,7 @@ export class WeatherRenderer {
    * `biome` es null en el Parque. Bajo el agua no hay nada de esto.
    */
   ambience(ctx: CanvasRenderingContext2D, biome: BiomeId | null, kind: WeatherKind, phase: DayPhase, time: number, width: number, opacity: number): void {
-    if (biome === 'coral_lagoon') return
+    if (isSea(biome)) return
     const wet = kind === 'rain' || kind === 'storm'
     const sand = biome === 'ochre_dunes' && kind !== 'sandstorm' && !wet
     const gold = phase === 'dusk' && !wet && kind !== 'sandstorm' && kind !== 'ash'

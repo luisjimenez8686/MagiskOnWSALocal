@@ -1,6 +1,6 @@
 import { MINE } from '../../game/config'
 import { mulberry } from '../../game/world/AtlasSystem'
-import type { PlayableBiomeId } from '../../game/world/biomes'
+import { isSea, type PlayableBiomeId } from '../../game/world/biomes'
 import { zoneOf, type MineZone } from '../../game/world/Levels'
 import { BONE, CAVE_KINDS, colAt, floorY, inMine, MINE_TILES, mineIndex, PLAIN, type CaveKind, type MineCave, type MineField } from '../../game/world/Mine'
 import { clamp, haze, hex, mix, ramp, rgb, type Ramp, type RGB } from '../art/Painter'
@@ -99,7 +99,7 @@ const GLOW_SET = CAVE_SET + CAVE_KINDS.length
 const SETS = GLOW_SET + GLOWS.length
 function palette(biome: PlayableBiomeId): Uint8Array {
   const m = MATS[biome]
-  const wet = biome === 'coral_lagoon'
+  const wet = isSea(biome)
   const soak = (c: string, t: number): string => (wet ? blend(rgb(c), WET, t) : c)
   const out = new Uint8Array(SETS * 21)
   const set = (k: number, r: Ramp): void => r.forEach((c, i) => out.set(c.map(Math.round), k * 21 + i * 3))

@@ -110,7 +110,7 @@ function amberFountain(p: Painter, cx: number, base: number, on: boolean): void 
   for (const [dx, dy, a] of [[-5, 9, 0.95], [-6, 11, 0.95], [-7, 13, 0.8], [-7, 15, 0.55], [-4, 8, 0.7], [6, 28, 0.4], [4, 30, 0.35]] as const) p.put(cx + dx, top + dy, FOAM, a)
 }
 
-/** Maqueta del archipiélago: doce islas en su mar, en una mesa de roble y bajo una vitrina. */
+/** Maqueta del archipiélago: todas las islas en su mar, en una mesa de roble y bajo una vitrina. */
 function model(p: Painter, cx: number, base: number, on: boolean): void {
   // Mesa.
   for (const d of [-17, 17]) post(p, cx + d, base - 7, base, 3, OAK)

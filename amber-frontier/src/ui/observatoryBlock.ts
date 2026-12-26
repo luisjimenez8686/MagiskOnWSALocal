@@ -1,3 +1,4 @@
+import { isSea } from '../game/world/biomes'
 import { OBSERVATORY } from '../game/config'
 import { clock } from '../game/endgame/Endgame'
 import { formatNumber } from '../game/format'
@@ -70,7 +71,7 @@ export function observatoryBlock(world: GameWorld): { readonly root: HTMLElement
       for (const q of btns) {
         const can = world.canCall(q.kind)
         // Bajo el agua no llueve: el botón lo dice en vez de quedarse mudo.
-        setLabel(q.b, q.kind === 'rain' && world.expedition.biome === 'coral_lagoon' ? t('ui.observ.dry') : t(q.kind === 'clear' ? 'toast.callClear' : 'toast.callRain'))
+        setLabel(q.b, q.kind === 'rain' && isSea(world.expedition.biome) ? t('ui.observ.dry') : t(q.kind === 'clear' ? 'toast.callClear' : 'toast.callRain'))
         setDisabled(q.b, !can || wait > 0)
       }
     },

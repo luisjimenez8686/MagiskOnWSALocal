@@ -1,4 +1,4 @@
-import type { PlayableBiomeId } from '../../game/world/biomes'
+import { isSea, type PlayableBiomeId } from '../../game/world/biomes'
 import { ISLAND } from '../../game/config'
 import { AMBER, ball, bar, barrel, board, cable, crate, DARK_STEEL, GLASS, LIT, OAK, pane, PINE, poly, post, rail, roof, RUST, STEEL, truss, wall, WHITE } from '../art/build'
 import { branchCoral, fanCoral, kelp } from '../art/flora'
@@ -38,6 +38,7 @@ const SEAS: Readonly<Partial<Record<PlayableBiomeId, Ramp>>> = {
   ochre_dunes: ramp('#3fb0b0', 0.95, '#125a72', '#f4fff0'),
   mirror_salt: ramp('#8fb8d8', 0.9, '#4a6a9e', '#ffffff'),
   permian_basin: ramp('#4a9aa0', 0.9, '#1c4462', '#fff0dc'),
+  golden_grove: ramp('#5f93a8', 0.9, '#24466a', '#fff2d0'),
 }
 
 /** Aro de neumático que hace de defensa. */
@@ -673,7 +674,7 @@ function ledge(m: Mats): readonly Part[] {
 }
 
 export const SITES: Readonly<Record<SiteKind, Site>> = {
-  harbor: { span: ISLAND.harbor.w, parts: (m, biome) => (biome === 'coral_lagoon' ? mooring(m) : biome === 'geothermal_rift' ? hoist(m) : port(m, biome)) },
-  mine: { span: ISLAND.mine.w, parts: (m, biome) => (biome === 'coral_lagoon' ? grotto(m) : pithead(m)) },
-  pad: { span: ISLAND.pad.w, parts: (m, biome) => (biome === 'coral_lagoon' ? domeBase(m) : biome === 'geothermal_rift' ? ledge(m) : helipad(m)) },
+  harbor: { span: ISLAND.harbor.w, parts: (m, biome) => (isSea(biome) ? mooring(m) : biome === 'geothermal_rift' ? hoist(m) : port(m, biome)) },
+  mine: { span: ISLAND.mine.w, parts: (m, biome) => (isSea(biome) ? grotto(m) : pithead(m)) },
+  pad: { span: ISLAND.pad.w, parts: (m, biome) => (isSea(biome) ? domeBase(m) : biome === 'geothermal_rift' ? ledge(m) : helipad(m)) },
 }

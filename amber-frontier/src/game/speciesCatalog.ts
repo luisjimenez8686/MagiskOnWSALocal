@@ -87,6 +87,11 @@ export const ALSO_IN: Readonly<Partial<Record<BiomeId, readonly SpeciesId[]>>> =
   permian_basin: ['postosuchus', 'dimorphodon', 'irritator', 'suchomimus', 'baryonyx'],
   // (L4·ampliación) Salar Espejo: gigantes y voladores que cruzan la llanura.
   mirror_salt: ['amargasaurus', 'ouranosaurus', 'gallimimus', 'ugrunaaluk', 'hatzegopteryx', 'mapusaurus', 'apatosaurus', 'quetzalcoatlus', 'dreadnoughtus', 'carcharodontosaurus', 'giganotosaurus', 'austroraptor', 'argentinosaurus'],
+  // Bosque Dorado: fauna de los bosques polares (Alaska, Australia y la Antártida del Cretácico) cuando cae la hoja.
+  golden_grove: ['leaellynasaura', 'ugrunaaluk', 'edmontosaurus', 'pachyrhinosaurus', 'ornithomimus', 'alaskacephale', 'maiasaura', 'muttaburrasaurus', 'beipiaosaurus', 'therizinosaurus', 'troodon', 'cryolophosaurus', 'nanuqsaurus', 'allosaurus', 'yutyrannus',
+    'archaeopteryx', 'quetzalcoatlus', 'koolasuchus'],
+  // Jardín Abisal: los que bajan a cazar donde apenas hay luz.
+  twilight_deep: ['ichthyosaurus', 'plesiosaurus', 'archelon', 'dunkleosteus', 'helicoprion', 'elasmosaurus', 'tylosaurus', 'liopleurodon', 'kronosaurus', 'mosasaurus'],
 }
 
 /** (L4·26) Especies emplumadas: el Nido Colgante del Dosel guarda su ADN o su huevo. */

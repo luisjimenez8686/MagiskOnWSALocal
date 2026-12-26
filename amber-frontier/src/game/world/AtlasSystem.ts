@@ -70,7 +70,7 @@ const BASE_NOTES = BASE_BIOMES.length * 2
 export const SECTORS = 4
 
 function perBiome<T>(v: T): Record<BiomeId, T> {
-  return { fern_valley: v, amber_canyon: v, tar_marsh: v, frost_plateau: v, coral_lagoon: v, ash_peaks: v, geothermal_rift: v, ochre_dunes: v, primordial_canopy: v, magnolia_vale: v, permian_basin: v, mirror_salt: v }
+  return { fern_valley: v, amber_canyon: v, tar_marsh: v, frost_plateau: v, coral_lagoon: v, ash_peaks: v, geothermal_rift: v, ochre_dunes: v, primordial_canopy: v, magnolia_vale: v, permian_basin: v, mirror_salt: v, golden_grove: v, twilight_deep: v }
 }
 
 export function newAtlasState(): AtlasState {
@@ -149,7 +149,7 @@ export class AtlasSystem {
     return true
   }
 
-  /** ¿Está escrita la nota `i` (0–23)? Las islas van en el orden de `BIOME_IDS`, dos notas cada una. */
+  /** ¿Está escrita la nota `i` (0–27)? Las islas van en el orden de `BIOME_IDS`, dos notas cada una. */
   noteOpen(i: number): boolean {
     if (i < BASE_NOTES) return i < this.state.notes
     const b = BIOME_IDS[i >> 1]

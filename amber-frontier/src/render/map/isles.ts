@@ -5,7 +5,7 @@ import {
   type Isle, type Model, type Noise, type Prop, type Spot,
 } from './isleKit'
 
-/** Las doce maquetas de la carta, una por bioma. */
+/** Las catorce maquetas de la carta, una por bioma. */
 
 const GRASS = ramp('#7fb24c', 0.9, '#1f4f48', '#fbffb0')
 const ORANGE = ramp('#d8783a', 1, '#5a1e34', '#ffe0a0')
@@ -30,6 +30,14 @@ const PALE = ramp('#fbd6e2', 0.8, '#b06898', '#ffffff')
 const LAGOON = ramp('#3fd0d8', 0.8, '#1878a8', '#f4fff0')
 const VILE = ramp('#a878f0', 0.9, '#3c2470', '#f4e4ff')
 const CYAN = ramp('#38dcec', 0.9, '#14648c', '#f0ffff')
+const GINKGO = ramp('#f2c23a', 0.95, '#9a4c24', '#fff8c0')
+const CRIMSON = ramp('#c8402e', 1, '#4a1430', '#ffc48a')
+const COPPER = ramp('#e08434', 1, '#6a2430', '#ffe6a0')
+const RUSSET = ramp('#a9542c', 1, '#36162c', '#ffc07a')
+const TAWNY = ramp('#b7a24a', 0.9, '#4a4030', '#fff4b0')
+const MERE = ramp('#6fa6bc', 0.9, '#2c5478', '#fff8e0')
+const SLATE = ramp('#5f6f8e', 1, '#141c40', '#dcecff')
+const ABYSS = ramp('#1c4f9c', 0.9, '#0a1444', '#7fdcf4')
 const ROOFR = ramp('#d0543c')
 const ROOFT = ramp('#2f9c94')
 const WOOD = ramp('#b98a56')
@@ -343,13 +351,57 @@ function shroom(p: Painter, x: number, y: number, h: number, r: Ramp): void {
   p.end({ ink: 0.5, shadow: 0.2 })
 }
 
+/** Laguito del Bosque Dorado, entre las lomas. */
+const mere = (s: { readonly X: number; readonly Z: number }): number => Math.hypot((s.X + 8) / 13, (s.Z - 12) / 8)
+const golden: Model = {
+  seed: 41,
+  rise: (s, n) => 2 + smooth(0, 0.3, s.e) * 2 + (hill(s, -24, -16, 24, 12) + hill(s, 18, -20, 28, 15) + hill(s, 34, 4, 16, 7)) * smooth(1, 1.6, mere(s)) + n(s.X, s.Z, 11, 1) * 2.6 * smooth(1, 1.4, mere(s)),
+  top: (s, l, n) => {
+    const q = mere(s)
+    // Lago manso: el oro de la orilla se refleja en el borde.
+    if (q < 1) return tone(q > 0.8 ? GINKGO : MERE, 0.3 + speck(n, s, 4) * 0.6)
+    return n(s.X * 1.6, s.Z * 1.6, 3, 8) > 0.6 && s.e > 0.12 ? tone(GINKGO, l + 0.05) : beach(s, l, n, TAWNY)
+  },
+  wall: rockWall(STONE),
+  props: (_i, n) => [
+    ...on(scatter(n, 25, 41, 14).filter((q) => mere({ X: q[0], Z: q[1] }) > 1.35), (p, x, y, k, i) => (i % 4 === 1 ? redwood(p, x, y, 10 + Math.round(k * 6), RUSSET, i) : tree(p, x, y, 2.5 + k * 1.8, i % 4 === 3 ? CRIMSON : i % 5 === 0 ? COPPER : GINKGO, i))),
+    at(20, 20, (p, x, y) => hut(p, x - 4, y, 8, 4, WOOD, ROOFR)),
+  ],
+}
+
+/** Agujero azul: un anillo de roca y arena alrededor de un pozo que no se le ve el fondo. */
+const abyssal: Model = {
+  seed: 45,
+  cut: (X, Z) => {
+    const r = Math.hypot(X / 46, Z / 40)
+    return r < 0.62 ? 0.9 : Math.abs(X + 16) < 5 && Z > 8 ? 0.9 : 0
+  },
+  rise: (s, n) => 1.6 + smooth(0, 0.14, s.e) * 2 + n(s.X, s.Z, 7, 1) * 2 + Math.max(peak(s, -30, -14, 14, 13, 9, 1), peak(s, 30, -16, 16, 17, 9, 3), peak(s, 6, -33, 13, 10, 7, 5)),
+  top: (s, l, n) => tone(s.z > 7 ? SLATE : s.e > 0.12 && n(s.X, s.Z, 8, 7) > 0.52 ? MOSS : SAND, l + speck(n, s, 5) * 0.5),
+  wall: (s, h, l, n) => tone(h < 1.6 ? SAND : SLATE, l - 0.1 + (n(s.X * 1.6, h * 2.4, 3, 2) - 0.5) * 0.8),
+  props: (_i, n) => [
+    ...on(scatter(n, 11, 43, 18).filter(([X, Z]) => Math.hypot(X / 46, Z / 40) > 0.7 && Z > -8), (p, x, y, k, i) => (i % 3 === 0 ? cone(p, x, y, 1.8 + k, 4 + k * 4, SLATE, i) : palm(p, x, y, 5 + Math.round(k * 3), LEAF, i % 2 ? 1 : -1))),
+    at(27, 17, (p, x, y) => light(p, x, y)),
+    at(0, 0, (p, x, y) => buoy(p, x, y)),
+  ],
+}
+/** Boya con su luz, en medio del pozo. */
+function buoy(p: Painter, x: number, y: number): void {
+  p.begin()
+  p.rect(x - 2, y - 1, 5, 2, tone(ROOFR, 0.1))
+  p.rect(x - 1, y - 4, 3, 3, tone(YOLK, 0.2))
+  p.put(x, y - 5, rgb('#fff2a0'))
+  p.end({ ink: 0.6, shadow: 0.2 })
+}
+
 export const MODELS: Readonly<Record<BiomeId, Model>> = {
   fern_valley: fern, amber_canyon: amber, tar_marsh: marsh, frost_plateau: frost, coral_lagoon: coral, ash_peaks: ash,
   ochre_dunes: dunes, primordial_canopy: primordial, magnolia_vale: magnolia, permian_basin: permian, mirror_salt: salt, geothermal_rift: rift,
+  golden_grove: golden, twilight_deep: abyssal,
 }
 
 /** Agua clara del fondo de una laguna o de un canal abierto dentro de la costa. */
-export const SHOALS: Readonly<Partial<Record<BiomeId, Ramp>>> = { coral_lagoon: LAGOON, tar_marsh: BOG }
+export const SHOALS: Readonly<Partial<Record<BiomeId, Ramp>>> = { coral_lagoon: LAGOON, tar_marsh: BOG, twilight_deep: ABYSS }
 
 /** Boca del volcán, de la sima y de los géiseres: puntos en píxeles desde el centro de la isla. */
 export const VENTS: Readonly<Partial<Record<BiomeId, readonly (readonly [number, number])[]>>> = {

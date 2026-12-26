@@ -9,7 +9,7 @@ import { around, ISLAND_LENGTH, type Island } from './Island'
  */
 export type LandmarkKind =
   | 'log' | 'spring' | 'arch' | 'boneyard' | 'grove' | 'nests' | 'camp' | 'outcrop' | 'tracks' | 'pools' | 'lookout' | 'pillars'
-  | 'reef' | 'kelp' | 'bow' | 'clams' | 'skeleton' | 'vents'
+  | 'reef' | 'kelp' | 'bow' | 'clams' | 'skeleton' | 'vents' | 'sponges'
 
 /** Los seis de cada isla, de más a menos frecuente. El orden se guarda en el Atlas: no se cambia. */
 export const LANDMARKS: Readonly<Record<PlayableBiomeId, readonly LandmarkKind[]>> = {
@@ -25,9 +25,11 @@ export const LANDMARKS: Readonly<Record<PlayableBiomeId, readonly LandmarkKind[]
   magnolia_vale: ['grove', 'nests', 'spring', 'tracks', 'log', 'lookout'],
   permian_basin: ['pillars', 'boneyard', 'pools', 'tracks', 'arch', 'camp'],
   mirror_salt: ['pillars', 'pools', 'tracks', 'boneyard', 'arch', 'camp'],
+  golden_grove: ['grove', 'log', 'spring', 'nests', 'camp', 'tracks'],
+  twilight_deep: ['sponges', 'skeleton', 'vents', 'reef', 'clams', 'bow'],
 }
 /** La maravilla de cada isla: solo hay una en todo el archipiélago. */
-export type WonderKind = 'veil' | 'amberRiver' | 'flames' | 'iceVault' | 'jellies' | 'lavafall' | 'crystalHall' | 'oasis' | 'motherTree' | 'lilies' | 'geyser' | 'prism'
+export type WonderKind = 'veil' | 'amberRiver' | 'flames' | 'iceVault' | 'jellies' | 'lavafall' | 'crystalHall' | 'oasis' | 'motherTree' | 'lilies' | 'geyser' | 'prism' | 'goldenElder' | 'lilyRaft'
 export const WONDERS: Readonly<Record<PlayableBiomeId, WonderKind>> = {
   fern_valley: 'veil',
   amber_canyon: 'amberRiver',
@@ -41,6 +43,8 @@ export const WONDERS: Readonly<Record<PlayableBiomeId, WonderKind>> = {
   magnolia_vale: 'lilies',
   permian_basin: 'geyser',
   mirror_salt: 'prism',
+  golden_grove: 'goldenElder',
+  twilight_deep: 'lilyRaft',
 }
 export function isWonder(kind: LandmarkKind | WonderKind): kind is WonderKind {
   return !(kind in LANDMARK.span)

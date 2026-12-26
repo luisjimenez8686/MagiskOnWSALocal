@@ -64,7 +64,7 @@ import { appearsIn } from './demo'
 import { fossilFind, vocalFamily, type FossilFind } from './speciesCatalog'
 import { FEATHERED, livesIn, ALL_SPECIES, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
-import { BIOME_IDS, BIOMES, PLAYABLE_BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
+import { BIOME_IDS, BIOMES, PLAYABLE_BIOMES, WEATHER_COLOR, isSea, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
 import { PHOTO_FRAME_IDS } from './PhotoFrames'
 import { cosmeticMask, type Crest, editCrest, type LiveryState, newLivery, PAINT_IDS, type PaintId, paintUnlocked, packCrest } from './progression/Livery'
@@ -141,6 +141,8 @@ function ambientFor(mode: GameMode, biome: PlayableBiomeId): AmbientKind {
   if (mode === 'park') return 'butterflies'
   if (biome === 'magnolia_vale') return 'petals'
   if (biome === 'mirror_salt') return 'glints'
+  if (biome === 'golden_grove') return 'leaves'
+  if (biome === 'twilight_deep') return 'marine'
   return biome === 'amber_canyon' || biome === 'ochre_dunes' || biome === 'permian_basin' ? 'dust' : biome === 'coral_lagoon' ? 'bubbles' : biome === 'frost_plateau' ? 'snow' : biome === 'ash_peaks' || biome === 'geothermal_rift' ? 'embers' : 'spores'
 }
 
@@ -595,7 +597,7 @@ export class GameWorld {
     s.width = this.width
     s.warn = met && e.active && e.charge >= 0 && telegraphs(e)
     s.won = met && e.subdue >= 0
-    s.wet = ex.biome === 'coral_lagoon'
+    s.wet = isSea(ex.biome)
     if (this.crewBiome !== ex.biome) {
       this.crewBiome = ex.biome
       this.cast.place(s, this.formation())
@@ -732,7 +734,7 @@ export class GameWorld {
   /** (L4·25) Eclipse Breve: solo de día y a cielo abierto (ni bajo el agua, ni en la Sima, ni con niebla perpetua). */
   private get eclipseChance(): number {
     const b = this.expedition.biome
-    if (this.mode === 'park' || b === 'coral_lagoon' || b === RIFT || this.dayNight.phase === 'night' || this.weeklyFx.fog) return 0
+    if (this.mode === 'park' || isSea(b) || b === RIFT || this.dayNight.phase === 'night' || this.weeklyFx.fog) return 0
     return WEATHER.eclipseChance
   }
 
@@ -1538,8 +1540,8 @@ export class GameWorld {
     const s = this.phenomenaScene
     const field = this.mode === 'expedition'
     const surface = field && !this.mineVisit.below && !this.skyVisit.above && !this.voyage.on && this.expedition.raid === null
-    s.sky = surface ? this.expedition.biome !== 'coral_lagoon' : !field && !this.visit.on && this.settings.parkView !== 'safari'
-    s.coast = surface && (this.expedition.biome === 'coral_lagoon' || this.expedition.biome === 'tar_marsh')
+    s.sky = surface ? !isSea(this.expedition.biome) : !field && !this.visit.on && this.settings.parkView !== 'safari'
+    s.coast = surface && (isSea(this.expedition.biome) || this.expedition.biome === 'tar_marsh')
     s.phase = this.dayNight.phase
     s.wet = this.weather.enabled && (this.weather.kind === 'rain' || this.weather.kind === 'storm')
     s.distance = this.expedition.distance
@@ -2096,7 +2098,7 @@ export class GameWorld {
           const total = totalCompleted(this.expedition.state)
           for (const b of BIOME_IDS) {
             if (BIOMES[b].unlockExpeditions !== total || !demoBiomeAllowed(b) || this.expedition.state.opened.includes(b) || (b === 'permian_basin' && this.expedition.state.permianOpen)) continue
-            this.toasts.push(t('toast.biomeUnlocked'), BIOMES[b].name, b === 'coral_lagoon' ? '#22d3ee' : '#fb923c', 6)
+            this.toasts.push(t('toast.biomeUnlocked'), BIOMES[b].name, isSea(b) ? '#22d3ee' : '#fb923c', 6)
           }
           this.events.push({ type: 'complete' })
           this.events.push({ type: 'progressChanged' })
@@ -3712,7 +3714,7 @@ export class GameWorld {
 
   /** Bajo la Laguna no llueve; en la Niebla Perpetua no hay ventana que valga. */
   canCall(kind: CalledWeather): boolean {
-    return this.domeOn && this.weather.enabled && !this.weeklyFx.fog && (kind === 'clear' || this.expedition.biome !== 'coral_lagoon')
+    return this.domeOn && this.weather.enabled && !this.weeklyFx.fog && (kind === 'clear' || !isSea(this.expedition.biome))
   }
 
   /** Ventana Despejada o Lluvia Suave sobre la isla: una vez por hora. */
@@ -4022,7 +4024,7 @@ export class GameWorld {
     this.events.push({ type: 'progressChanged' })
   }
 
-  /** (L4·91) La Crónica se cierra: las doce islas están en el mapa. */
+  /** (L4·91) La Crónica se cierra: las catorce islas están en el mapa. */
   private onEpilogue(): void {
     this.lab.state.pureAmber = Math.min(99999, this.lab.state.pureAmber + ATLAS.epilogueAmber)
     this.toasts.push(t('chronicle.epilogue.title'), t('toast.epilogue', { n: ATLAS.epilogueAmber }), '#fde047', 10)

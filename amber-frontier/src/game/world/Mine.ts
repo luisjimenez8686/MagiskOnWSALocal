@@ -2,7 +2,7 @@ import { MINE, VAULT } from '../config'
 import { SKELETON_IDS, type SkeletonId } from '../sanctuary/Lab'
 import type { Rng } from '../types'
 import { mulberry } from './AtlasSystem'
-import { PLAYABLE_BIOMES, type PlayableBiomeId } from './biomes'
+import { PLAYABLE_BIOMES, isSea, type PlayableBiomeId } from './biomes'
 import { bare, depthsOf, type Depths } from './Depths'
 import { zoneOf } from './Levels'
 import { BIOME_MINERALS, MINERAL_IDS, MINERAL_TIER, type MineralId } from './Minerals'
@@ -209,7 +209,7 @@ export class MineField {
 
   private placeBones(biome: PlayableBiomeId, rng: Rng, from: number, to: number, out: MineBones[]): void {
     const B = MINE.bones
-    const all = biome === 'coral_lagoon' ? WATER_BONES : LAND_BONES
+    const all = isSea(biome) ? WATER_BONES : LAND_BONES
     // Mientras queden sin salir, ninguno se repite.
     const pool = all.filter((id) => !out.some((b) => b.id === id))
     let side = rng() < 0.5 ? -1 : 1

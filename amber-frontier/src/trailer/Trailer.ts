@@ -62,7 +62,7 @@ export class Trailer {
       if (!w.park.enclosure(id)) w.park.addDino(id, false)
     }
     w.park.state.level = PARK.maxParkLevel
-    // Las doce islas abiertas: aquí no se desbloquea nada jugando.
+    // Las catorce islas abiertas: aquí no se desbloquea nada jugando.
     const s = w.expedition.state
     s.riftOpen = s.permianOpen = true
     s.opened = [...PLAYABLE_BIOMES]

@@ -21,7 +21,7 @@ import { BaseCamp } from './base/BaseCamp'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { ScapeScene } from './scape/ScapeScene'
 import { parkScene, WILD_SCENE } from './backgrounds/biomeKit'
-import { BIOMES } from '../game/world/biomes'
+import { BIOMES, isSea } from '../game/world/biomes'
 import { RECIPES } from './backgrounds/biomes'
 import { FieldArt } from './FieldArt'
 import { FieldVehicles, JEEP_REAR_WHEEL, type Passengers, RIDER, RIDERS } from './FieldVehicles'
@@ -165,6 +165,9 @@ const FLOW_AURA = '#f59e0b'
 
 /** Mariposas a la vez en pantalla. */
 const FLIES = 9
+
+/** Colores de la hoja que cae en el Bosque Dorado. */
+const LEAF_FALL = ['#f8d24a', '#e9a62c', '#f2c23a', '#d8702c', '#c8452e'] as const
 
 export class Renderer {
   private readonly bg = new BackgroundRenderer()
@@ -686,8 +689,8 @@ export class Renderer {
     if (w.lowPower) return
     const exp = w.expedition
     const biome = exp.biome
-    const ground = biome === 'frost_plateau' ? 'snow' : (biome === 'coral_lagoon' && !w.abyss) || biome === 'ochre_dunes' ? 'sand' : 'none'
-    const wheel = biome !== 'coral_lagoon' ? w.vehicleX - JEEP_REAR_WHEEL : NaN
+    const ground = biome === 'frost_plateau' ? 'snow' : (isSea(biome) && !w.abyss) || biome === 'ochre_dunes' ? 'sand' : 'none'
+    const wheel = !isSea(biome) ? w.vehicleX - JEEP_REAR_WHEEL : NaN
     this.traces.step(exp.distance, w.time, ground, w.cast.members, wheel, w.terrain.spots)
     this.traces.draw(ctx, exp.distance, w.time, left, right, w.terrain.spots)
   }
@@ -810,7 +813,7 @@ export class Renderer {
     const exp = w.expedition
     const e = exp.event
     this.drawAhead(ctx, w, right)
-    this.field.drawClues(ctx, exp.clues, w.time, exp.biome === 'coral_lagoon')
+    this.field.drawClues(ctx, exp.clues, w.time, isSea(exp.biome))
     this.drawCrew(ctx, w, true)
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
     this.stations.drawDug(ctx, exp)
@@ -820,7 +823,7 @@ export class Renderer {
     if (exp.calf.state !== 'none') this.drawCalf(ctx, w)
     const order = w.formation()
     const we = w.worldEvents.event
-    const underwater = exp.biome === 'coral_lagoon'
+    const underwater = isSea(exp.biome)
     if (we.active && we.kind === 'convoy') this.vehicles.drawConvoy(ctx, w.vehicleX, (w.specialistX(0) + w.specialistX(order.length - 1)) / 2, w.time, exp.distance, exp.moving, underwater)
     const night = this.landPhase === 'night'
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
@@ -868,7 +871,7 @@ export class Renderer {
     const field = StationRenderer.field(e)
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     const o = this.crewView
-    o.wet = exp.biome === 'coral_lagoon'
+    o.wet = isSea(exp.biome)
     o.kit = kitOf(exp.biome)
     o.lights = this.landPhase === 'night' && !o.wet
     o.shots = fighting && !field ? exp.squad.shots : null
@@ -1270,7 +1273,7 @@ export class Renderer {
       }
       return
     }
-    const lagoon = w.expedition.biome === 'coral_lagoon'
+    const lagoon = isSea(w.expedition.biome)
     const icon = e.kind === 'track'
       ? (lagoon ? this.icons.bubbles : this.icons.track)
       : e.kind === 'nest' ? (lagoon ? this.icons.seaNest : this.icons.nest) : e.amber ? this.icons.amber : lagoon ? this.icons.ammonite : this.icons.fossil
@@ -1646,6 +1649,22 @@ export class Renderer {
             ctx.fillRect(x - 2, y, 5, 1)
             ctx.fillRect(x, y - 2, 1, 5)
           }
+          continue
+        }
+        if (kind === 'leaves') {
+          // Hoja de ginkgo: planea de cara, se pone de canto y se deja caer.
+          const turn = Math.sin(m.phase * 1.6)
+          ctx.fillStyle = LEAF_FALL[w.ambient.motes.indexOf(m) % LEAF_FALL.length] ?? '#f2c23a'
+          if (turn > 0.3) {
+            ctx.fillRect(x - 1, y, 4, 2)
+            ctx.fillRect(x, y + 2, 2, 1)
+          } else if (turn > -0.4) ctx.fillRect(x, y, 3, 1)
+          else ctx.fillRect(x, y, 1, 3)
+          continue
+        }
+        if (kind === 'marine') {
+          ctx.fillStyle = w.ambient.motes.indexOf(m) % 4 === 0 && night ? 'rgba(122, 240, 255, 0.85)' : 'rgba(214, 232, 248, 0.6)'
+          ctx.fillRect(x, y, (m.phase | 0) % 3 === 0 ? 2 : 1, 1)
           continue
         }
         if (kind === 'petals') {

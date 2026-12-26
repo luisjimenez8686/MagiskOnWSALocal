@@ -4,6 +4,8 @@ import type { DayPhase } from '../../game/world/DayNightSystem'
 import type { TerrainKind } from '../../game/world/TerrainSystem'
 import { ball, poly } from '../art/build'
 import { anemone, brainCoral, branchCoral, fanCoral, fernBush, horsetail, mushroom } from '../art/flora'
+import { glassSponge } from '../art/floraDeep'
+import { seaLily, seaPen } from '../art/floraReef'
 import { basalt, crystals } from '../art/geo'
 import { clump, frond, limb, rock, tuft } from '../art/nature'
 import { bayer, mix, Painter, ramp, rgb, tone, type Ramp, type RGB } from '../art/Painter'
@@ -47,6 +49,7 @@ const SALT = ramp('#f0eef6', 0.8, '#8a90c4', '#ffffff')
 const CORAL_A = ramp('#f0588c', 1, '#6a1450', '#ffe0e8')
 const CORAL_B = ramp('#f0a03c', 1, '#7a2a34', '#fff4c0')
 const CORAL_C = ramp('#8c6ad8', 1, '#2c1a68', '#f0e0ff')
+const GLASS = ramp('#bfe6f4', 1, '#2f5a9a', '#ffffff')
 const TIP = ramp('#ffe6f0', 0.7, '#f088b4', '#ffffff')
 const CORE = rgb('#fff0a0')
 const HOT = rgb('#ff8a2c')
@@ -67,6 +70,8 @@ const SOIL: Readonly<Record<BiomeId, { earth: Ramp; stone: Ramp; leaf: Ramp }>> 
   magnolia_vale: { earth: ramp('#8c6c4c'), stone: GREY, leaf: GRASS },
   permian_basin: { earth: ramp('#a85c40', 1, '#4a1a34', '#ffd2a0'), stone: RED_ROCK, leaf: ramp('#7a8a44') },
   mirror_salt: { earth: SALT, stone: PALE, leaf: DRY },
+  golden_grove: { earth: ramp('#74503c'), stone: GREY, leaf: ramp('#d9a032') },
+  twilight_deep: { earth: ramp('#98a2b8', 0.9, '#2c3a68', '#eef6ff'), stone: ramp('#5f7094', 1, '#141d46', '#dcecff'), leaf: ramp('#4a8fa4') },
 }
 
 /** Lomo de tierra irregular que asienta la pieza: `w` de semiancho y `h` de alto. */
@@ -254,10 +259,21 @@ const PAINT: Readonly<Record<TerrainKind, Paint>> = {
     dress(p, CX, 41, s, 3, false)
   },
   // ------------------------------------------------------------ coral brillante
-  coral: (p, used) => {
-    const s = SOIL.coral_lagoon
+  coral: (p, used, biome) => {
+    const s = SOIL[biome]
     mound(p, CX, 38, 6, s.earth, 5)
     rock(p, CX + 3, G + 2, 21, 11, s.stone, 9)
+    if (biome === 'twilight_deep') {
+      // En lo hondo no hay corales de sol: canasta de cristal y lirios de mar, encendidos por dentro.
+      glassSponge(p, CX + 5, G + 1, used ? 14 : 20, used ? 15 : 34, GLASS, 5)
+      seaPen(p, CX - 17, G + 1, used ? 12 : 25, CORAL_B, TIP, 3)
+      seaLily(p, CX + 25, G + 2, used ? 14 : 31, CORAL_A, TIP, 7)
+      anemone(p, CX - 28, G + 3, 7, ramp('#5a8ae0'), TIP, 4)
+      if (!used) p.life.push(motion('glow', CX + 4, G - 18, 62, 54, '#6ad8ff', { s: 3 }), motion('sparkle', CX - 14, G - 34, 42, 28, '#d8f6ff', { s: 5 }))
+      p.life.push(motion('bubbles', CX - 20, G - 6, 46, 48, '#cfe8ff', { s: 9 }))
+      dress(p, CX, 34, s, 7, false)
+      return
+    }
     fanCoral(p, CX - 17, G - 2, 15, used ? CORAL_C : CORAL_C, 4)
     branchCoral(p, CX + 3, G - 6, used ? 15 : 31, CORAL_A, TIP, 6)
     branchCoral(p, CX + 19, G - 1, used ? 11 : 20, CORAL_B, TIP, 3)

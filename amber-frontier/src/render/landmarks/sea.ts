@@ -1,5 +1,7 @@
 import { ball, bar, barrel, OAK, PINE, poly, RUST } from '../art/build'
 import { anemone, brainCoral, branchCoral, fanCoral, kelp, tubes } from '../art/flora'
+import { glassSponge } from '../art/floraDeep'
+import { seaLily } from '../art/floraReef'
 import { limb, mass, rock } from '../art/nature'
 import { clamp, hex, ramp, rgb, tone } from '../art/Painter'
 import { B, BONE, CORAL_O, DARK, longBone, mound, PINK, plant, PURPLE, ribs, tall, TIP, type Mats } from '../destinations/kit'
@@ -8,7 +10,7 @@ import { rockArch } from './land'
 import { motion } from '../Motion'
 import { hash } from '../sprites/dino/Raster'
 
-/** Parajes de la Laguna: todo bajo el agua, con corales, algas, peces y burbujas en vez de árboles y pájaros. */
+/** Parajes de la Laguna y del Jardín Abisal: todo bajo el agua, con corales, algas, peces y burbujas en vez de árboles y pájaros. */
 const HULL = ramp('#7a5a44', 1, '#241a2e', '#d8c0a0')
 const PEARL = ramp('#f4e6f0', 0.8, '#a080b0', '#ffffff')
 
@@ -172,6 +174,25 @@ function vents(p: Stage, m: Mats): void {
   plant(p, m, 224, B + 1, 16, 10)
 }
 
+const GLASS = ramp('#bfe6f4', 1, '#2f5a9a', '#ffffff')
+const STEM = ramp('#d8dce4', 0.9, '#4a5688', '#ffffff')
+
+/** Arrecife de esponjas de cristal: torres de sílice de hasta tres metros, encendidas por dentro. */
+function glassCastle(p: Stage, m: Mats): void {
+  tall(p, m, 12, B, 96, 5)
+  bed(p, m, 262, 12, 7)
+  rock(p, 66, B + 1, 34, 26, m.rock, 9, { cap: m.cap, facet: 9 })
+  rock(p, 196, B + 1, 38, 32, m.rock, 15, { cap: m.cap, facet: 9 })
+  const towers = [[36, 0, 20, 46, 3], [226, 0, 22, 52, 21], [92, 14, 25, 66, 7], [176, 18, 27, 70, 13], [62, 18, 16, 34, 5], [208, 24, 15, 32, 17], [134, 4, 40, 106, 11]] as const
+  for (const [x, up, w, h, k] of towers) glassSponge(p, x, B - up, w, h, GLASS, k)
+  for (const [x, w, h, k] of [[108, 14, 24, 25], [160, 16, 28, 29], [22, 10, 18, 31], [244, 11, 20, 33]] as const) glassSponge(p, x, B + 1, w, h, GLASS, k)
+  seaLily(p, 50, B + 1, 44, PINK, STEM, 4)
+  seaLily(p, 192, B + 1, 38, CORAL_O, STEM, 9)
+  for (const [x, s, r] of [[78, 9, PINK], [148, 10, PURPLE], [218, 8, CORAL_O]] as const) anemone(p.front, x, B + 1, s, r, TIP, x)
+  for (const [x, up, w, h, k] of towers) if (h > 40) p.life.push(motion('glow', x, B - up - h * 0.5, w * 2.6, h * 1.1, '#6ad8ff', { s: k % 7 }))
+  p.life.push(fish(40, 20, 190, 60, '#8ae8ff', '#ffffff', 4), fish(70, 60, 130, 36, '#ffa8d8', '#ffffff', 9, 2), motion('sparkle', 100, B - 104, 70, 90, '#eafcff', { s: 3 }), motion('bubbles', 128, B - 100, 14, 60, '#dff4ff', { s: 6 }))
+}
+
 export const SEA: Readonly<Record<string, (m: Mats) => readonly Part[]>> = {
   reef: (m) => [{ x: 0, paint: (p) => reefArch(p, m) }],
   kelp: (m) => [{ x: 0, paint: (p) => kelpForest(p, m) }],
@@ -179,4 +200,5 @@ export const SEA: Readonly<Record<string, (m: Mats) => readonly Part[]>> = {
   clams: (m) => [{ x: 0, paint: (p) => clamGarden(p, m) }],
   skeleton: (m) => [{ x: 0, paint: (p) => seaSkeleton(p, m) }],
   vents: (m) => [{ x: 0, paint: (p) => vents(p, m) }],
+  sponges: (m) => [{ x: 0, paint: (p) => glassCastle(p, m) }],
 }

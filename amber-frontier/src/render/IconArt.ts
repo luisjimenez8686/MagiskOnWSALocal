@@ -21,7 +21,7 @@ export type IconId =
   | 'sun' | 'rain' | 'fog' | 'ash' | 'storm' | 'aurora' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert' | 'charge'
   | 'adrenaline'
   | 'shield' | 'eye' | 'briefcase' | 'moon' | 'battery' | 'water' | 'stretch' | 'jukebox' | 'bell' | 'frame' | 'peace'
-  | 'biome_dunes' | 'biome_canopy' | 'biome_magnolia' | 'biome_permian' | 'biome_salt' | 'sandstorm' | 'spores' | 'mineral' | 'eclipse' | 'traverse'
+  | 'biome_dunes' | 'biome_canopy' | 'biome_magnolia' | 'biome_permian' | 'biome_salt' | 'biome_golden' | 'biome_deep' | 'sandstorm' | 'spores' | 'mineral' | 'eclipse' | 'traverse'
   | 'biome_rift' | 'medal' | 'calendar' | 'migrate' | 'patent' | 'scroll'
   | `find_${NewFindId}`
   | 'zone_land' | 'zone_aviary' | 'zone_lagoon' | 'nav_prev' | 'nav_next' | 'nav_pause' | 'nav_play' | 'nav_stop' | 'harbor'
@@ -762,6 +762,26 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId |
     fill(ctx, 6, 11, 5, 1, '#dbeafe')
     fill(ctx, 7, 13, 3, 1, '#dbeafe')
     fill(ctx, 1, 9, 14, 1, '#ffffff')
+  },
+  biome_golden: (ctx) => {
+    // Hoja de ginkgo: abanico de oro hendido por el medio, con su rabillo.
+    ooval(ctx, 5, 6, 4, 4, '#f2b92e')
+    ooval(ctx, 11, 6, 4, 4, '#e09a26')
+    otri(ctx, 3, 8, 13, 8, 8, 13, '#f2b92e')
+    fill(ctx, 4, 7, 8, 2, '#f7cf55')
+    fill(ctx, 3, 4, 2, 1, '#fff0a8')
+    fill(ctx, 8, 2, 1, 5, '#7a4a1c')
+    stroke(ctx, 8, 9, 8, 15, 1, '#8a5a2a')
+  },
+  biome_deep: (ctx) => {
+    // Lirio de mar encendido en lo hondo.
+    ooval(ctx, 8, 8, 7, 7, '#16265e')
+    fill(ctx, 3, 13, 10, 1, '#4a5a86')
+    stroke(ctx, 8, 13, 8, 8, 1, '#bfe8ff')
+    for (const [x, y] of [[4, 4], [6, 3], [8, 2], [10, 3], [12, 4]] as const) stroke(ctx, 8, 8, x, y, 1, '#5fd8f4')
+    for (const [x, y] of [[4, 4], [8, 2], [12, 4]] as const) px(ctx, x, y, '#ffffff')
+    px(ctx, 4, 10, '#8af0ff')
+    px(ctx, 12, 9, '#ff9ad8')
   },
   sandstorm: (ctx) => {
     for (const [x, y, w] of [[3, 3, 10], [1, 6, 9], [5, 9, 10], [2, 12, 8]] as const) {

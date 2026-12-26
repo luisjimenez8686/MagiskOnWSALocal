@@ -36,6 +36,8 @@ export const TERRAIN_KINDS: Readonly<Record<BiomeId, readonly TerrainKind[]>> = 
   magnolia_vale: ['blossom', 'blossom', 'bush'],
   permian_basin: ['thermal', 'thermal', 'fissure', 'amber'],
   mirror_salt: ['salt', 'salt', 'amber'],
+  golden_grove: ['bush', 'bush', 'amber'],
+  twilight_deep: ['coral'],
 }
 
 /**

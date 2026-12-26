@@ -1,6 +1,6 @@
 import { GAME_HEIGHT, GROUND_Y, laneY, MINE, PX_PER_METRE, RAIL, RELAY, VAULT } from '../../game/config'
 import type { GameWorld } from '../../game/GameWorld'
-import type { PlayableBiomeId } from '../../game/world/biomes'
+import { isSea, type PlayableBiomeId } from '../../game/world/biomes'
 import { bare, linked } from '../../game/world/Depths'
 import { levelText, mineLevel, zoneOf, type MineZone } from '../../game/world/Levels'
 import { AMBER_VEIN, BONE, colOf, floorRow, floorY, MINE_COLS, mineIndex, ORE, rowOf, topRow, type CaveKind, type MineField } from '../../game/world/Mine'
@@ -182,7 +182,7 @@ export class MineRenderer {
 
   private people(w: GameWorld): void {
     const o = this.look
-    o.wet = w.expedition.biome === 'coral_lagoon'
+    o.wet = isSea(w.expedition.biome)
     o.kit = o.wet ? 'dive' : 'mine'
     o.lights = o.leadLight = o.cheer = o.bars = false
   }
@@ -204,7 +204,7 @@ export class MineRenderer {
     const dt = Math.max(0, Math.min(0.1, time - this.last))
     this.last = time
     this.settle(f, w.mine.relay, dt)
-    const wet = f.biome === 'coral_lagoon'
+    const wet = isSea(f.biome)
     const lamp = 1 + LAMP_UP * w.mine.tools.lamp
 
     ctx.translate(-vx, GROUND_Y - vy)
@@ -936,7 +936,7 @@ export class MineRenderer {
     } else {
       // Así quedaría la antorcha.
       ctx.globalAlpha = a * (0.45 + 0.12 * Math.sin(w.time * 5))
-      ctx.drawImage(this.torch[v.field?.biome === 'coral_lagoon' ? 1 : 0], x + T / 2 - (TORCH_W >> 1), y - 2)
+      ctx.drawImage(this.torch[isSea(v.field?.biome) ? 1 : 0], x + T / 2 - (TORCH_W >> 1), y - 2)
       ctx.globalAlpha = 1
     }
   }

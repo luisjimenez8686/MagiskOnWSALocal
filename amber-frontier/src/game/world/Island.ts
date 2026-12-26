@@ -4,7 +4,7 @@ import type { DestinationKind } from '../ExpeditionSystem'
 import { ALL_SPECIES, livesIn, SPECIES, type BodySize, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
 import { mulberry } from './AtlasSystem'
-import type { PlayableBiomeId } from './biomes'
+import { isSea, type PlayableBiomeId } from './biomes'
 import { LANDMARKS, LANDMARKS_PER_BIOME, type LandmarkKind, WONDERS, type WonderKind } from './Landmarks'
 import { TERRAIN_KINDS, type TerrainKind } from './TerrainSystem'
 
@@ -20,6 +20,7 @@ export const ISLAND_LENGTH = ISLAND.region * ISLAND.regions
 const LAND: readonly DestinationKind[] = ['cave', 'nest', 'outpost', 'pit', 'station', 'tower', 'geode']
 const LAIRS: Readonly<Partial<Record<PlayableBiomeId, readonly DestinationKind[]>>> = {
   coral_lagoon: ['cave', 'dock', 'outpost'],
+  twilight_deep: ['cave', 'dock', 'outpost'],
   geothermal_rift: ['cave', 'nest', 'outpost', 'pit', 'geode'],
 }
 export function lairsOf(biome: PlayableBiomeId): readonly DestinationKind[] {
@@ -358,7 +359,7 @@ function terrainOf(biome: PlayableBiomeId, rng: Rng, blocks: readonly Block[]): 
     // Todo lo que da la isla aparece, y lo más propio se repite.
     out.push({ kind: options[(from + i) % options.length] ?? 'bush', x: Math.round(x) })
   }
-  if (biome === 'coral_lagoon') return out
+  if (isSea(biome)) return out
   const wet = ISLAND_LENGTH / ISLAND.puddles
   for (let i = 0; i < ISLAND.puddles; i++) out.push({ kind: 'puddle', x: Math.round(clear(wet * (i + 0.2 + rng() * 0.6), 60, 30, blocks)) })
   return out
@@ -368,7 +369,7 @@ const HERD: Readonly<Record<BodySize, readonly number[]>> = { small: [-160, -92,
 
 /** Una manada mansa por región: animales de la isla que viven allí, pase o no el equipo. */
 function herdsOf(biome: PlayableBiomeId, rng: Rng): IslandHerd[] {
-  const diet = biome === 'coral_lagoon' ? 'swimmer' : 'herbivore'
+  const diet = isSea(biome) ? 'swimmer' : 'herbivore'
   const pool = shuffle(ALL_SPECIES.filter((s) => livesIn(s, biome) && s.diet === diet && s.rarity !== 'legendary'), rng)
   return Array.from({ length: ISLAND.regions }, (_, n) => {
     const s = pool[n % Math.max(1, pool.length)]
@@ -398,13 +399,13 @@ export function seedFrom(text: string): number | null {
 
 /** Cómo se llama en cada isla el sitio por el que se llega: por mar, buceando o bajando por la sima. */
 export function harborKey(biome: PlayableBiomeId): 'island.harbor' | 'island.mooring' | 'island.hoist' {
-  return biome === 'coral_lagoon' ? 'island.mooring' : biome === 'geothermal_rift' ? 'island.hoist' : 'island.harbor'
+  return isSea(biome) ? 'island.mooring' : biome === 'geothermal_rift' ? 'island.hoist' : 'island.harbor'
 }
 
 export function mineKey(biome: PlayableBiomeId): 'island.mine' | 'island.mineSea' {
-  return biome === 'coral_lagoon' ? 'island.mineSea' : 'island.mine'
+  return isSea(biome) ? 'island.mineSea' : 'island.mine'
 }
 
 export function padKey(biome: PlayableBiomeId): 'island.pad' | 'island.padSea' | 'island.padRift' {
-  return biome === 'coral_lagoon' ? 'island.padSea' : biome === 'geothermal_rift' ? 'island.padRift' : 'island.pad'
+  return isSea(biome) ? 'island.padSea' : biome === 'geothermal_rift' ? 'island.padRift' : 'island.pad'
 }

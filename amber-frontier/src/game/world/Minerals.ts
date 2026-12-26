@@ -36,4 +36,6 @@ export const BIOME_MINERALS: Readonly<Record<PlayableBiomeId, readonly [MineralI
   magnolia_vale: ['quartz', 'selenite', 'rhodochrosite', 'amethyst', 'silver'],
   permian_basin: ['pyrite', 'malachite', 'azurite', 'rhodochrosite', 'gold'],
   mirror_salt: ['selenite', 'quartz', 'amethyst', 'fluorite', 'opal'],
+  golden_grove: ['quartz', 'pyrite', 'citrine', 'rhodochrosite', 'gold'],
+  twilight_deep: ['pyrite', 'selenite', 'pearl', 'azurite', 'opal'],
 }

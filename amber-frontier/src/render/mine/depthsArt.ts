@@ -1,5 +1,5 @@
 import { MINE, RAIL } from '../../game/config'
-import type { PlayableBiomeId } from '../../game/world/biomes'
+import { isSea, type PlayableBiomeId } from '../../game/world/biomes'
 import type { VaultPrize } from '../../game/world/Depths'
 import { parting } from '../../game/world/RailLine'
 import type { SpeciesId } from '../../game/speciesCatalog'
@@ -190,7 +190,7 @@ const GEMS: readonly Ramp[] = [ramp('#9a62e8', 1, '#2a1060', '#f8e6ff'), ramp('#
 
 /** La cámara abierta: columnas partidas a los lados y, dentro, lo que llevaba millones de años sin ver la luz. */
 export function chamberArt(w: number, prize: VaultPrize, biome: PlayableBiomeId, seed: number): LiveDestination {
-  const wet = biome === 'coral_lagoon'
+  const wet = isSea(biome)
   const p = new Stage(w, wet, VAULT_H, TALL - 1)
   const m = MATS[biome]
   const c = w / 2
@@ -334,7 +334,7 @@ export function seaBones(p: Painter, id: SpeciesId, x: number, y: number, dig: R
  * laja de la orilla, un animal marino. `w` = ancho (px).
  */
 export function sunkenArt(w: number, id: SpeciesId, biome: PlayableBiomeId, seed: number): LiveDestination {
-  const wet = biome === 'coral_lagoon'
+  const wet = isSea(biome)
   const p = new Stage(w, wet, LAKE_H, LAKE_FOOT - 1)
   const m = MATS[biome]
   const F = LAKE_FOOT
@@ -469,7 +469,7 @@ export const REST_W = 166
 export const REST_H = 66
 /** Puesto de relevo a −5: lámparas cargando, estufa con la tetera, mesa puesta, agua y un paravientos con bombillas. */
 export function restArt(biome: PlayableBiomeId): LiveDestination {
-  const wet = biome === 'coral_lagoon'
+  const wet = isSea(biome)
   const p = new Stage(REST_W, wet, REST_H, REST_H - 5)
   const b = REST_H - 4
   // Tarima de tablas.

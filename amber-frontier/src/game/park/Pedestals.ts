@@ -1,6 +1,6 @@
 /**
  * (L5·10) Los cuatro pedestales de la plaza: cada pieza se gana una vez (el Trofeo S de los Inspectores, la fuente de
- * ámbar, la maqueta de las doce islas y la campana de contención) y se coloca en el pedestal que se quiera. Solo adornan.
+ * ámbar, la maqueta de las catorce islas y la campana de contención) y se coloca en el pedestal que se quiera. Solo adornan.
  * Lógica pura; se guarda en la sección `honour` y sobrevive a la Nueva Reserva.
  */
 import { PEDESTAL } from '../config'

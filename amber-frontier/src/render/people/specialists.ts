@@ -228,7 +228,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   const sleeve = dive ? NEOPRENE : frost ? coat : kit === 'ash_peaks' ? SILVER : lab ? l.vest : l.shirt
   const ao = {
     sleeve,
-    len: suit || lab || kit === 'ash_peaks' || kit === 'permian_basin' || kit === 'mirror_salt' || kit === 'ochre_dunes' ? 18 : id === 'engineer' ? 9 : 12.6,
+    len: suit || lab || kit === 'ash_peaks' || kit === 'permian_basin' || kit === 'mirror_salt' || kit === 'ochre_dunes' || kit === 'golden_grove' ? 18 : id === 'engineer' ? 9 : 12.6,
     skin: l.skin,
     cuff: dive ? coat : frost ? FUR : lab ? WHITE : tone2(l.shirt),
     glove: dive ? BLACK : frost ? BLACK : kit === 'ash_peaks' || kit === 'permian_basin' || kit === 'tar_marsh' ? BLACK : id === 'engineer' || helmet(kit) ? LEATHER : null,

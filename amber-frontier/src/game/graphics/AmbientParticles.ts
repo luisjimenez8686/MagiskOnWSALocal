@@ -6,8 +6,8 @@ import { randRange, type Rng } from '../types'
  * en el Valle de Helechos, polvo de ámbar en el Cañón, burbujas en la Laguna, mariposas en el Parque.
  * Pool fijo.
  */
-/** (L4) `petals`: pétalos de magnolia que caen; `glints`: destellos de sal. (F3·23) `snow`: copos en el Bosque Boreal; `embers`: brasas que suben en la Caldera. */
-export type AmbientKind = 'spores' | 'dust' | 'butterflies' | 'bubbles' | 'snow' | 'embers' | 'petals' | 'glints'
+/** (L4) `petals`: pétalos de magnolia que caen; `glints`: destellos de sal; `leaves`: hojas de ginkgo que caen dando vueltas; `marine`: nieve marina, lo que baja despacio desde la superficie. (F3·23) `snow`: copos en el Bosque Boreal; `embers`: brasas que suben en la Caldera. */
+export type AmbientKind = 'spores' | 'dust' | 'butterflies' | 'bubbles' | 'snow' | 'embers' | 'petals' | 'glints' | 'leaves' | 'marine'
 
 export interface AmbientMote {
   x: number
@@ -56,6 +56,14 @@ export class AmbientParticles {
       m.vx = randRange(this.rng, -14, -4)
       m.vy = randRange(this.rng, 5, 10)
     }
+    if (this.kind === 'leaves') {
+      m.vx = randRange(this.rng, -11, -2)
+      m.vy = randRange(this.rng, 6, 12)
+    }
+    if (this.kind === 'marine') {
+      m.vx = randRange(this.rng, -3, 1)
+      m.vy = randRange(this.rng, 2, 5)
+    }
     if (this.kind === 'glints') m.vx = m.vy = 0
   }
 
@@ -72,7 +80,7 @@ export class AmbientParticles {
       else if (m.x > this.width + 8) this.place(m, -4)
       // Las burbujas suben hasta la superficie y renacen en el fondo.
       if ((this.kind === 'bubbles' || this.kind === 'embers') && m.y < 28) m.y = this.height - 18
-      else if ((this.kind === 'snow' || this.kind === 'petals') && m.y > this.height - 12) m.y = 30
+      else if ((this.kind === 'snow' || this.kind === 'petals' || this.kind === 'leaves' || this.kind === 'marine') && m.y > this.height - 12) m.y = 30
       else if (m.y < this.top() - 4 || m.y > this.height - 10) m.y = randRange(this.rng, this.top() + 10, this.height - 24)
     }
   }

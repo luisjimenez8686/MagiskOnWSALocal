@@ -1,5 +1,5 @@
 import { GROUND_Y, WONDER } from '../game/config'
-import type { PlayableBiomeId } from '../game/world/biomes'
+import { isSea, type PlayableBiomeId } from '../game/world/biomes'
 import { WONDERS } from '../game/world/Landmarks'
 import { sky } from './art/nature'
 import { hex, Painter, rgb, tone } from './art/Painter'
@@ -96,7 +96,7 @@ export class WonderCard {
       g.drawImage(r.back, 0, 0)
       g.save()
       g.translate(0, y)
-      drawDestinationArt(g, r.live, 1, time, r.biome === 'coral_lagoon' ? 0.6 : 1)
+      drawDestinationArt(g, r.live, 1, time, isSea(r.biome) ? 0.6 : 1)
       g.restore()
       return
     }

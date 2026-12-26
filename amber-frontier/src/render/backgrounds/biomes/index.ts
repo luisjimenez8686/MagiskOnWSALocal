@@ -3,8 +3,10 @@ import type { Place } from '../ProceduralBackgrounds'
 import { ARCHIPELAGO } from './archipelago'
 import { CANOPY } from './canopy'
 import { CANYON } from './canyon'
+import { DEEP } from './deep'
 import { DUNES } from './dunes'
 import { FROST } from './frost'
+import { GOLDEN } from './golden'
 import { LAGOON } from './lagoon'
 import { MAGNOLIA } from './magnolia'
 import { MARSH } from './marsh'
@@ -29,6 +31,8 @@ export const RECIPES: Readonly<Record<Place, Recipe>> = {
   magnolia_vale: MAGNOLIA,
   permian_basin: PERMIAN,
   mirror_salt: SALT_FLAT,
+  golden_grove: GOLDEN,
+  twilight_deep: DEEP,
   park: PARK,
   archipelago: ARCHIPELAGO,
 }

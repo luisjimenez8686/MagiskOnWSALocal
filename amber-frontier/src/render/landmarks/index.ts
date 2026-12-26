@@ -1,5 +1,5 @@
 import { GROUND_Y, LANDMARK, WONDER } from '../../game/config'
-import type { PlayableBiomeId } from '../../game/world/biomes'
+import { isSea, type PlayableBiomeId } from '../../game/world/biomes'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import { isWonder, type LandmarkKind, type WonderKind } from '../../game/world/Landmarks'
 import { tint } from '../backgrounds/biomeKit'
@@ -36,7 +36,7 @@ interface Baked {
 /** Hornea un paraje por pasos: pintarlo, teñirlo como su plano del bioma y separar lo que se mueve. */
 export function* landmarkSteps(kind: ScenicKind, biome: PlayableBiomeId, phase: DayPhase): Generator<void, LiveDestination> {
   const m = MATS[biome]
-  const wet = biome === 'coral_lagoon'
+  const wet = isSea(biome)
   const site = kind === 'harbor' || kind === 'mine' || kind === 'pad' ? SITES[kind] : null
   const great = !site && isWonder(kind as LandmarkKind | WonderKind)
   const p = great ? new Stage(WONDER.span, wet, WONDER.height) : new Stage(site ? site.span : LANDMARK.span[kind as LandmarkKind], wet)
@@ -137,7 +137,7 @@ export class LandmarkArt {
       const x = Math.round(s.x)
       const y = GROUND_Y - art.img.height + 1
       ctx.translate(x, y)
-      drawDestinationArt(ctx, art, b.fade * alpha, still ? 21.3 : time + s.serial * 3.7, biome === 'coral_lagoon' ? 0.6 : 1)
+      drawDestinationArt(ctx, art, b.fade * alpha, still ? 21.3 : time + s.serial * 3.7, isSea(biome) ? 0.6 : 1)
       ctx.translate(-x, -y)
     }
   }

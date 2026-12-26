@@ -7,15 +7,15 @@ import { drawMotion, motion, type Motion } from './Motion'
 import { fill } from './sprites/hdDraw'
 
 /**
- * (F4·31) Carta ilustrada del archipiélago para el panel de la Tableta (340×240): doce maquetas en relieve
+ * (F4·31) Carta ilustrada del archipiélago para el panel de la Tableta (340×296): catorce maquetas en relieve
  * sobre el mar, con el marco graduado, las rutas y la rosa de los vientos. El mar, las islas y la niebla (por
  * sectores) se hornean una vez; por frame solo se copian lienzos y se mueven la espuma, el humo, el barco,
  * la niebla y los pulsos de avistamiento, sin crear objetos.
  */
 export const MAP_W = 340
-export const MAP_H = 240
+export const MAP_H = 296
 
-/** Doce islas en cuatro filas; ninguna costa toca a otra y la rosa de los vientos queda al sureste. */
+/** Catorce islas en cinco filas; ninguna costa toca a otra y la rosa de los vientos queda al sureste. */
 const ISLES: Readonly<Record<BiomeId, Isle>> = {
   geothermal_rift: { cx: 57, cy: 39, rx: 40, ry: 15 },
   frost_plateau: { cx: 168, cy: 41, rx: 48, ry: 17 },
@@ -29,6 +29,8 @@ const ISLES: Readonly<Record<BiomeId, Isle>> = {
   coral_lagoon: { cx: 53, cy: 207, rx: 42, ry: 17 },
   tar_marsh: { cx: 147, cy: 208, rx: 39, ry: 16 },
   magnolia_vale: { cx: 238, cy: 207, rx: 40, ry: 16 },
+  twilight_deep: { cx: 55, cy: 263, rx: 41, ry: 17 },
+  golden_grove: { cx: 170, cy: 263, rx: 46, ry: 16 },
 }
 
 /** De atrás adelante: lo de abajo tapa lo de arriba. */
@@ -41,12 +43,13 @@ const ROUTES: ReadonlyArray<readonly [BiomeId, BiomeId]> = [
   ['frost_plateau', 'mirror_salt'], ['primordial_canopy', 'ash_peaks'], ['primordial_canopy', 'magnolia_vale'], ['ash_peaks', 'permian_basin'],
   ['permian_basin', 'mirror_salt'], ['coral_lagoon', 'tar_marsh'], ['tar_marsh', 'magnolia_vale'], ['magnolia_vale', 'ochre_dunes'],
   ['ochre_dunes', 'permian_basin'], ['primordial_canopy', 'ochre_dunes'],
+  ['coral_lagoon', 'twilight_deep'], ['twilight_deep', 'golden_grove'], ['tar_marsh', 'golden_grove'], ['golden_grove', 'magnolia_vale'],
 ]
 
 /** Derrota del barco: baja por el estrecho del oeste y sube por el del este; entre medias sale de la carta. */
 const LANE = [
-  [108, -8], [110, 24], [111, 58], [117, 76], [115, 104], [111, 128], [109, 150], [107, 176], [99, 196], [97, 222], [97, 250],
-  [292, 250], [290, 222], [288, 192], [268, 180], [226, 178], [224, 150], [225, 122], [227, 96], [224, 70], [226, 44], [223, 20], [223, -8],
+  [108, -8], [110, 24], [111, 58], [117, 76], [115, 104], [111, 128], [109, 150], [107, 176], [99, 196], [98, 222], [105, 244], [110, 266], [111, 306],
+  [250, 306], [252, 262], [280, 244], [290, 222], [288, 192], [268, 180], [226, 178], [224, 150], [225, 122], [227, 96], [224, 70], [226, 44], [223, 20], [223, -8],
 ] as const
 const SHIP_SPEED = 7
 
@@ -482,7 +485,7 @@ function leg(i: number): number {
 
 /** Farallones y bajos sueltos entre las islas. */
 function reefs(p: Painter): void {
-  for (const [i, [x, y, r]] of ([[17, 14, 3], [222, 26, 4], [15, 66, 3], [113, 52, 2.4], [229, 124, 3.4], [326, 126, 3], [15, 180, 3], [104, 236, 3], [196, 234, 2.6], [331, 182, 3.4], [274, 228, 3], [229, 74, 2.6]] as const).entries()) {
+  for (const [i, [x, y, r]] of ([[17, 14, 3], [222, 26, 4], [15, 66, 3], [113, 52, 2.4], [229, 124, 3.4], [326, 126, 3], [15, 180, 3], [104, 236, 3], [196, 236, 2.6], [16, 238, 2.6], [228, 276, 3], [282, 270, 4], [292, 276, 2.6], [326, 256, 3], [270, 286, 2.4], [14, 288, 2.6], [331, 182, 3.4], [274, 228, 3], [229, 74, 2.6]] as const).entries()) {
     p.area(x - r * 2.4, y - 2, x + r * 2.4, y + 4, (px, py) => (Math.hypot((px - x) / (r * 2.3), (py - y - 0.5) / 3) > 1 ? null : tone(SHALLOW, 0.35)))
     p.begin()
     p.area(x - r, y - r * 1.5, x + r + 1, y + 1, (px, py) => {

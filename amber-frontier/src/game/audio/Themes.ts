@@ -10,8 +10,8 @@ import { DRIVES } from './Drives'
  * Melodía: `nota/pulsos` separadas por espacios, `-` = silencio y `|` = barra de compás (8 compases por sección).
  */
 
-export type MusicScene = 'sanctuary' | 'oceanarium' | 'safari' | 'jungle' | 'canopy' | 'canyon' | 'dunes' | 'lagoon' | 'frost' | 'salt' | 'ember' | 'rift' | 'permian' | 'mangrove' | 'blossom' | 'oasis' | 'mist' | 'tide'
-export const MUSIC_SCENES: readonly MusicScene[] = ['sanctuary', 'oceanarium', 'safari', 'jungle', 'canopy', 'canyon', 'dunes', 'lagoon', 'frost', 'salt', 'ember', 'rift', 'permian', 'mangrove', 'blossom', 'oasis', 'mist', 'tide']
+export type MusicScene = 'sanctuary' | 'oceanarium' | 'safari' | 'jungle' | 'canopy' | 'canyon' | 'dunes' | 'lagoon' | 'frost' | 'salt' | 'ember' | 'rift' | 'permian' | 'mangrove' | 'blossom' | 'oasis' | 'mist' | 'tide' | 'autumn' | 'abyss'
+export const MUSIC_SCENES: readonly MusicScene[] = ['sanctuary', 'oceanarium', 'safari', 'jungle', 'canopy', 'canyon', 'dunes', 'lagoon', 'frost', 'salt', 'ember', 'rift', 'permian', 'mangrove', 'blossom', 'oasis', 'mist', 'tide', 'autumn', 'abyss']
 
 /** Instrumentos horneados en `src/audio/instruments.ts`. */
 export type Voice =
@@ -331,6 +331,30 @@ export const THEMES: Readonly<Record<MusicScene, Theme>> = {
       melody: 'F5/2 Ab5/1 C6/3 | Bb5/2 G5/1 Eb5/3 | Eb5/2 G5/1 Bb5/3 | Ab5/3 F5/3 | F5/2 Db5/1 Bb4/3 | G4/2 Bb4/1 Eb5/3 | C5/2 Eb5/1 G5/3 | Eb5/3 C5/2 -/1',
     },
   },
+  // «Hojas de ginkgo» · Fa mayor. Tarde de otoño: un piano sin prisa y un clarinete que lo recoge.
+  autumn: {
+    bpm: 66, beats: 4, lead: ['piano', 'clarinet'], color: 'harp', pad: 'strings', swing: 0.12,
+    a: {
+      chords: 'Fmaj7 Am7 Bbmaj7 C Fmaj7 Dm7 Gm7 C7sus4',
+      melody: 'A4/1 C5/1 F5/2 | E5/1.5 C5/.5 A4/2 | D5/1 F5/1 A5/1 F5/1 | G5/2 E5/1 C5/1 | A5/1.5 G5/.5 F5/1 C5/1 | D5/1 F5/1 A4/2 | Bb4/1 D5/1 G5/1 F5/1 | G5/3 -/1',
+    },
+    b: {
+      chords: 'Bbmaj7 C Am7 Dm7 Gm7 C7 Fmaj7 Fmaj7',
+      melody: 'D5/1 F5/1 A5/2 | G5/1.5 E5/.5 C5/2 | E5/1 G5/1 C6/1 A5/1 | F5/1 D5/1 A4/2 | Bb4/1 D5/1 F5/1.5 G5/.5 | E5/1 G5/1 Bb5/1 G5/1 | A5/2 F5/1 C5/1 | A4/3 -/1',
+    },
+  },
+  // «Faroles del abismo» · Mi bemol lidio en 3/4. Donde no llega el sol: notas sueltas que se encienden, como lo que vive allí.
+  abyss: {
+    bpm: 88, beats: 3, lead: ['kalimba', 'vibes'], color: 'bells', pad: 'choir', swing: 0,
+    a: {
+      chords: 'Ebmaj7 F/Eb Ebmaj7 Cm7 Abmaj7 Gm7 Fm7 Bb7sus4',
+      melody: 'G4/1 Bb4/1 D5/1 | C5/2 A4/1 | Bb4/1 D5/1 Eb5/1 | G5/2 Eb5/1 | C5/1 Eb5/1 G5/1 | F5/2 D5/1 | Ab4/1 C5/1 F5/1 | F5/2 -/1',
+    },
+    b: {
+      chords: 'Abmaj7 Bb Gm7 Cm7 Fm7 Bb7 Ebmaj7 Ebmaj7',
+      melody: 'C5/1 Eb5/1 G5/1 | F5/1.5 D5/.5 Bb4/1 | D5/1 F5/1 Bb5/1 | G5/1 Eb5/1 C5/1 | Ab4/1 C5/1 Eb5/1 | D5/1 F5/1 Ab5/1 | G5/1.5 Eb5/.5 Bb4/1 | G4/2 -/1',
+    },
+  },
 }
 
 /** (L4·81) Cara nocturna de tres islas: comparte tono y cara de acción con la de día. */
@@ -355,6 +379,8 @@ const SCENE_OF: Readonly<Record<BiomeId, MusicScene>> = {
   permian_basin: 'permian',
   tar_marsh: 'mangrove',
   magnolia_vale: 'blossom',
+  golden_grove: 'autumn',
+  twilight_deep: 'abyss',
 }
 
 /** Rincón del santuario en el que está la cámara. */

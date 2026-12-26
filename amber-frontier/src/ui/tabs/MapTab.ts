@@ -504,7 +504,7 @@ const NUMBERS = ['species', 'km', 'wonders', 'photos', 'rescues', 'focus'] as co
 const SLIDE = 9
 const SLIDE_NEXT = 2.5
 
-/** (L4·91) El epílogo: las doce maravillas de una en una, lo que escribe la doctora y la reserva en números. */
+/** (L4·91) El epílogo: las catorce maravillas de una en una, lo que escribe la doctora y la reserva en números. */
 function epilogueCard(world: GameWorld): { root: HTMLElement; update: () => void } {
   const card = el('div', 'tb-card tb-col')
   const title = el('div', 'tb-strong')

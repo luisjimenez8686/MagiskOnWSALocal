@@ -1,7 +1,7 @@
 import { GAME_HEIGHT, GROUND_Y, laneY, OBSERVATORY, PX_PER_METRE, RELAY, SKY, THERMAL, ZIPLINE } from '../../game/config'
 import { SKY_GOOD_COLOR, type GameWorld } from '../../game/GameWorld'
 import { SPECIES, type SpeciesId } from '../../game/speciesCatalog'
-import type { PlayableBiomeId } from '../../game/world/biomes'
+import { isSea, type PlayableBiomeId } from '../../game/world/biomes'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import { cableAt, ledgeX, wayOf, type Cable } from '../../game/world/Heights'
 import { skyY, skyZoneOf, type SkyZone } from '../../game/world/Levels'
@@ -50,6 +50,7 @@ const keyOf = (kind: number, tier = 0, i = 0, done = false): number => kind * 10
 const ZONE_INK: Readonly<Record<SkyZone, string>> = { jungle: '#d3f29a', spires: '#ffe0b0', clouds: '#dff0ff', nests: '#ffd0a0', floating: '#e2ccff' }
 const AIR: Readonly<Partial<Record<PlayableBiomeId, readonly [string, string]>>> = {
   frost_plateau: ['#ffffff', '#dfeeff'], ash_peaks: ['#ffb070', '#b8a8a0'], magnolia_vale: ['#ffd0e4', '#ffffff'], ochre_dunes: ['#ffe2a8', '#f4c888'], mirror_salt: ['#ffffff', '#cfe8ff'],
+  golden_grove: ['#ffd24a', '#f08a3a'],
 }
 const LEAVES: readonly [string, string] = ['#e6f7a8', '#fff3c0']
 /** Nubecillas sueltas de cada tramo y cuántas pasan por delante de todo. */
@@ -227,7 +228,7 @@ export class SkyRenderer {
     const rotor = v.on ? v.heli.rotor : 0
     const up = v.on ? Math.max(0, Math.round(v.heli.y)) : 0
     this.heli.draw(ctx, w, x, GROUND_Y - PAD_ISLE - up, rotor, v.on ? v.heli.lean : 0, phase, a)
-    if (w.expedition.biome === 'coral_lagoon') this.drawDome(ctx, x, GROUND_Y + 2 - up, 0, a)
+    if (isSea(w.expedition.biome)) this.drawDome(ctx, x, GROUND_Y + 2 - up, 0, a)
     else this.heli.drawWash(ctx, w.time, x, GROUND_Y, up, rotor, dustOf(w.expedition.biome), a)
   }
 
@@ -345,7 +346,7 @@ export class SkyRenderer {
     if (y > GAME_HEIGHT) return
     ctx.globalAlpha = a
     tile(ctx, img, vx * 0.85, y, width)
-    if (this.biome !== 'coral_lagoon' || y < -8) return
+    if (!isSea(this.biome) || y < -8) return
     // Oleaje: crestas cortas que van y vienen por la superficie.
     ctx.fillStyle = '#ffffff'
     for (let k = Math.floor(vx / 23); k < (vx + width) / 23; k++) {
@@ -425,7 +426,7 @@ export class SkyRenderer {
       this.crewOf(w, v, gy, phase)
       this.crew.draw(ctx, w, v.crew, this.look, true)
     }
-    const dive = f.biome === 'coral_lagoon' && v.heli.y < this.rim + 420
+    const dive = isSea(f.biome) && v.heli.y < this.rim + 420
     this.heli.draw(ctx, w, x, base, v.heli.rotor, v.heli.lean, phase, 1)
     if (dive) this.drawBell(ctx, v, x)
     if (Math.abs(v.heli.y - skyY(v.tier)) < 90) this.heli.drawWash(ctx, time, x, gy - 2, v.heli.y - skyY(v.tier), v.heli.rotor, dustOf(f.biome), 1)

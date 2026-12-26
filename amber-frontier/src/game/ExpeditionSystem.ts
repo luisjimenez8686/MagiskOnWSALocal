@@ -15,7 +15,7 @@ import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
 import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, type BodySize, type Diet, type SpeciesDef, type SpeciesId } from './speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from './demo'
 import { randInt, randRange, type Rng } from './types'
-import { BIOMES, isPlayableBiome, LEGACY_UNLOCK, PLAYABLE_BIOMES, RIFT, type PlayableBiomeId } from './world/biomes'
+import { BIOMES, isPlayableBiome, LEGACY_UNLOCK, PLAYABLE_BIOMES, RIFT, isSea, type PlayableBiomeId } from './world/biomes'
 
 /**
  * Expedición de campo: cada nivel de isla son 6 estaciones automáticas (`FIELD_STATIONS.cycle`): dos excavaciones,
@@ -381,17 +381,17 @@ export type ExpeditionOutcome =
 export function newExpeditionState(seed = 1): ExpeditionState {
   return {
     biome: 'fern_valley',
-    level: { fern_valley: 1, amber_canyon: 1, tar_marsh: 1, frost_plateau: 1, coral_lagoon: 1, ash_peaks: 1, geothermal_rift: 1, ochre_dunes: 1, primordial_canopy: 1, magnolia_vale: 1, permian_basin: 1, mirror_salt: 1 },
+    level: { fern_valley: 1, amber_canyon: 1, tar_marsh: 1, frost_plateau: 1, coral_lagoon: 1, ash_peaks: 1, geothermal_rift: 1, ochre_dunes: 1, primordial_canopy: 1, magnolia_vale: 1, permian_basin: 1, mirror_salt: 1, golden_grove: 1, twilight_deep: 1 },
     stage: 1,
     eventsDone: 0,
-    completed: { fern_valley: 0, amber_canyon: 0, tar_marsh: 0, frost_plateau: 0, coral_lagoon: 0, ash_peaks: 0, geothermal_rift: 0, ochre_dunes: 0, primordial_canopy: 0, magnolia_vale: 0, permian_basin: 0, mirror_salt: 0 },
+    completed: { fern_valley: 0, amber_canyon: 0, tar_marsh: 0, frost_plateau: 0, coral_lagoon: 0, ash_peaks: 0, geothermal_rift: 0, ochre_dunes: 0, primordial_canopy: 0, magnolia_vale: 0, permian_basin: 0, mirror_salt: 0, golden_grove: 0, twilight_deep: 0 },
     rescues: 0,
     bait: null,
     radar: 0,
     revealed: null,
     escapes: 0,
     cluesFound: 0,
-    best: { fern_valley: 1, amber_canyon: 1, tar_marsh: 1, frost_plateau: 1, coral_lagoon: 1, ash_peaks: 1, geothermal_rift: 1, ochre_dunes: 1, primordial_canopy: 1, magnolia_vale: 1, permian_basin: 1, mirror_salt: 1 },
+    best: { fern_valley: 1, amber_canyon: 1, tar_marsh: 1, frost_plateau: 1, coral_lagoon: 1, ash_peaks: 1, geothermal_rift: 1, ochre_dunes: 1, primordial_canopy: 1, magnolia_vale: 1, permian_basin: 1, mirror_salt: 1, golden_grove: 1, twilight_deep: 1 },
     opened: [],
     autoAdvance: true,
     autoUltimate: true,
@@ -1755,7 +1755,7 @@ export class ExpeditionSystem {
       species[i] = (rescue ? this.calling() : null) ?? this.rollSpecies()
       const elite = rescue || this.rng() < chance
       let affix: EnemyAffix = elite ? (ELITE_AFFIXES[randInt(this.rng, 0, ELITE_AFFIXES.length - 1)] ?? 'armored') : 'none'
-      if (elite && this.state.biome === 'coral_lagoon' && this.rng() < 0.4) affix = 'current'
+      if (elite && isSea(this.state.biome) && this.rng() < 0.4) affix = 'current'
       elites[i] = elite
       affixes[i] = affix
     }
@@ -1817,7 +1817,7 @@ export class ExpeditionSystem {
   private startWaveEvent(digging: boolean): boolean {
     if (digging) return this.rng() < WAVE_EVENTS.digMeteors && this.setWaveEvent('meteors', null)
     const diet = this.mods.diet
-    const lagoon = this.state.biome === 'coral_lagoon'
+    const lagoon = isSea(this.state.biome)
     const small = lagoon || (diet !== null && diet !== 'herbivore') ? null : this.pickSpecies('herbivore', true)
     const flyer = lagoon || (diet !== null && diet !== 'flyer') ? null : this.pickSpecies('flyer', false)
     let r = randInt(this.rng, 0, 1 + (small !== null ? 1 : 0) + (flyer !== null ? 1 : 0))
@@ -2359,7 +2359,7 @@ export class ExpeditionSystem {
     if (id === 'paleontologist' && !tactical) this.splash(dmg * COMBAT.splash)
     // Foto de Portada: un acierto pleno del Fotógrafo con un animal delante.
     if (crit && id === 'photographer' && !e.site) e.cover = true
-    sq.fire(e.station === 'containment' ? containmentShot(id, tactical, crit, this.state.biome === 'coral_lagoon') : FIELD_SHOT[e.site ? 'excavation' : e.station][id], SPECIALIST_IDS.indexOf(id), x, 0, crit)
+    sq.fire(e.station === 'containment' ? containmentShot(id, tactical, crit, isSea(this.state.biome)) : FIELD_SHOT[e.site ? 'excavation' : e.station][id], SPECIALIST_IDS.indexOf(id), x, 0, crit)
     this.out.push({ type: 'hit', amount: Math.max(1, Math.round(dmg)), crit, x, onSquad: false, effect })
   }
 

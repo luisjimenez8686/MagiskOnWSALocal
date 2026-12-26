@@ -1,6 +1,6 @@
 import { GAME_HEIGHT, SKY } from '../../game/config'
 import type { DayPhase } from '../../game/world/DayNightSystem'
-import type { PlayableBiomeId } from '../../game/world/biomes'
+import { isSea, type PlayableBiomeId, type SeaBiomeId } from '../../game/world/biomes'
 import { skyZoneOf, type SkyZone } from '../../game/world/Levels'
 import { crystals } from '../art/geo'
 import { clump, sky } from '../art/nature'
@@ -34,7 +34,7 @@ export const DECK_H = DECK.hi - DECK.lo
 /** Altura de la vista, respecto del suelo de un nivel, a la que solo se ven nubes: ahí se cambia de paisaje. */
 export const SWAP = -282
 /** Hasta dónde suben el agua de la Laguna y las paredes de la Sima (px sobre la isla): después, el aire libre. */
-export const RIMS: Readonly<Partial<Record<PlayableBiomeId, number>>> = { coral_lagoon: 196, geothermal_rift: 548 }
+export const RIMS: Readonly<Partial<Record<PlayableBiomeId, number>>> = { coral_lagoon: 196, twilight_deep: 620, geothermal_rift: 548 }
 export const VEIL_W = 640
 
 export interface SkyScene {
@@ -334,12 +334,12 @@ export function* cloudSteps(biome: PlayableBiomeId, phase: DayPhase): Generator<
 
 // ---------------------------------------------------------------- lo que hay antes de salir al aire
 
-/** El agua de la Laguna por encima de la escena, hasta la superficie: haces de luz, brillos en el techo y burbujas. */
-function* water(phase: DayPhase): Generator<void, HTMLCanvasElement> {
-  const rim = RIMS.coral_lagoon ?? 0
+/** El agua por encima de la escena, hasta la superficie: haces de luz, brillos en el techo y burbujas. */
+function* water(biome: SeaBiomeId, phase: DayPhase): Generator<void, HTMLCanvasElement> {
+  const rim = RIMS[biome] ?? 0
   const h = rim + 40
   const p = new Painter(VEIL_W, h, true)
-  const deep = rgb(RECIPES.coral_lagoon.sky[phase][0]?.[1] ?? '#0f4a7a')
+  const deep = rgb(RECIPES[biome].sky[phase][0]?.[1] ?? '#0f4a7a')
   const lit = mix(deep, phase === 'night' ? rgb('#4a86b8') : phase === 'day' ? rgb('#e2fff4') : rgb('#fff0c8'), phase === 'night' ? 0.5 : 0.62)
   const dark = mix(deep, phase === 'night' ? rgb('#04101f') : phase === 'day' ? rgb('#1a86a8') : rgb('#7a3a78'), 0.34)
   for (let y0 = 0; y0 < h; y0 += 32) {
@@ -418,7 +418,7 @@ function* chasm(phase: DayPhase): Generator<void, HTMLCanvasElement> {
 
 /** Lo que se cruza antes del aire libre: agua o roca; en las demás islas, nada. */
 export function* veilSteps(biome: PlayableBiomeId, phase: DayPhase): Generator<void, HTMLCanvasElement | null> {
-  if (biome === 'coral_lagoon') return yield* water(phase)
+  if (isSea(biome)) return yield* water(biome, phase)
   if (biome === 'geothermal_rift') return yield* chasm(phase)
   return null
 }

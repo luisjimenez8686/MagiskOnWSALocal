@@ -4,19 +4,19 @@ import { ramp, rgb, tone, type Painter, type Ramp } from '../art/Painter'
 import { inSkull, shine, tube, type Bones } from './Figure'
 import { BLACK, tierRamp } from './gear'
 import { divingDome, goggles, headlamp, strapAway } from './headwear'
-import { isOuterBiome, type BiomeId, type OuterBiomeId } from '../../game/world/biomes'
+import { isOuterBiome, isSea, type BiomeId, type OuterBiomeId, type SeaBiomeId } from '../../game/world/biomes'
 
 /**
  * Ropa y protección de cada bioma: el equipo se la pone solo al llegar. Botas de pescador y mascarilla en el manglar,
  * parka con capucha en el bosque boreal, chaqueta ignífuga y visor en la caldera, turbante y gafas en las dunas,
  * capa y arnés en el dosel, sombrero de paja con velo en las magnolias, respirador en el Pérmico, gafas de espejo en
- * el salar y traje de buceo completo bajo el agua. En la mina, casco con lámpara y arnés reflectante; en los pilares del
+ * el salar, manta de lana a cuadros, bufanda y una hoja de ginkgo en el bosque dorado, y traje de buceo completo bajo el agua. En la mina, casco con lámpara y arnés reflectante; en los pilares del
  * cielo, casco de escalada con gafas, arnés con mosquetón y un pañuelo al viento.
  */
-export type Kit = 'tar_marsh' | 'frost_plateau' | 'ash_peaks' | 'dive' | 'mine' | 'sky' | OuterBiomeId
+export type Kit = 'tar_marsh' | 'frost_plateau' | 'ash_peaks' | 'dive' | 'mine' | 'sky' | Exclude<OuterBiomeId, SeaBiomeId>
 
 export function kitOf(biome: BiomeId): Kit | null {
-  if (biome === 'coral_lagoon') return 'dive'
+  if (isSea(biome)) return 'dive'
   if (biome === 'geothermal_rift') return 'ash_peaks'
   if (biome === 'tar_marsh' || biome === 'frost_plateau' || biome === 'ash_peaks' || isOuterBiome(biome)) return biome
   return null
@@ -48,6 +48,10 @@ const SKYBAND = ramp('#2f9fe0')
 const FIRE_LENS = ramp('#f2702a', 1, '#8a1420', '#fff0a0')
 const MIRROR = ramp('#6cc4f4', 1, '#8a78d0', '#ffffff')
 const LEAF = ramp('#7dbb48', 1, '#1f4a3a', '#f4ffb8')
+const TARTAN = ramp('#b9502c', 1, '#4a1a34', '#ffd8a0')
+const TARTAN_GOLD = ramp('#f0bc48', 1, '#8a4a22', '#fff6c8')
+const TARTAN_PINE = ramp('#4f6a3c', 1, '#1f2c3a', '#d8e8a0')
+const GINKGO = ramp('#f6cc3c', 1, '#a05a1c', '#fffbc0')
 const HIVIS = ramp('#ff9a2e', 1, '#8a2a1c', '#fff2b4')
 const CORD = ramp('#e8c868', 1, '#7a4a2a', '#fffbe0')
 const REFLEX = ramp('#e8f0f4', 0.9, '#6a78a0', '#ffffff')
@@ -125,10 +129,34 @@ function harness(p: Painter, b: Bones, turned: boolean): void {
   p.rect(x - 7, y + 13, 14, 1, tone(REFLEX, 0.7))
 }
 
+/** Tela a cuadros: franjas doradas y de pino que se cruzan sobre el teja. `x` e `y`, en px de la tela. */
+const plaid = (x: number, y: number): Ramp => {
+  const i = ((Math.round(x) % 7) + 7) % 7
+  const j = ((Math.round(y) % 7) + 7) % 7
+  return i === 0 || j === 0 ? TARTAN_GOLD : i === 3 || j === 3 ? TARTAN_PINE : TARTAN
+}
+
+/** Hoja de ginkgo: un abanico con su hendidura y su rabillo. */
+function ginkgo(p: Painter, x: number, y: number): void {
+  p.begin()
+  p.area(x - 5, y - 6, x + 6, y + 2, (i, j) => {
+    const dx = i - x
+    const dy = y - j
+    const d = Math.hypot(dx, dy)
+    return dy < 0 || d > 5.4 || Math.abs(dx) > dy * 1.15 + 0.4 || (Math.abs(dx) < 0.5 && dy > 3) ? null : tone(GINKGO, 0.55 - Math.abs(dx) * 0.09 + (Math.round(dx + dy) % 2 === 0 ? 0.12 : -0.12))
+  })
+  p.line(x, y, x - 1, y + 3, 1, tone(GINKGO, -0.5))
+  p.end({ ink: 0.55, shadow: 0.2 })
+}
+
 const at = (b: Bones): readonly [number, number] => [Math.round(b.head[0]), Math.round(b.head[1])]
 
+/** Tela lisa o con dibujo. */
+type Cloth = Ramp | ((x: number, y: number) => Ramp)
+const dye = (c: Cloth, x: number, y: number): Ramp => (typeof c === 'function' ? c(x, y) : c)
+
 /** Capa por la espalda, con vuelo: se abomba sobre la mochila (`pack` = px de bulto). */
-function cape(p: Painter, b: Bones, r: Ramp, len: number, sway: number, pack: number, hem?: Ramp): void {
+function cape(p: Painter, b: Bones, r: Cloth, len: number, sway: number, pack: number, hem?: Ramp): void {
   const [cx, cy] = b.chest
   p.begin()
   for (let j = 0; j < len; j++) {
@@ -138,14 +166,14 @@ function cape(p: Painter, b: Bones, r: Ramp, len: number, sway: number, pack: nu
     const right = cx + 3 - k * 4
     for (let x = Math.floor(left); x < right; x++) {
       const u = (x - left) / Math.max(1, right - left)
-      p.put(x, cy - 1 + j, tone(hem && j > len - 3 ? hem : r, 0.3 - u * 0.7 + Math.sin(u * 9 + k * 2) * 0.28 - k * 0.15))
+      p.put(x, cy - 1 + j, tone(hem && j > len - 3 ? hem : dye(r, x - left, j), 0.3 - u * 0.7 + Math.sin(u * 9 + k * 2) * 0.28 - k * 0.15))
     }
   }
   p.end({ ink: 0.62, shadow: 0.2 })
 }
 
 /** La capa vista por detrás: cae desde los hombros y se abre abajo. */
-function capeAway(p: Painter, b: Bones, r: Ramp, len: number, sway: number, hem?: Ramp): void {
+function capeAway(p: Painter, b: Bones, r: Cloth, len: number, sway: number, hem?: Ramp): void {
   const [cx, cy] = b.chest
   p.begin()
   for (let j = 0; j < len; j++) {
@@ -154,7 +182,7 @@ function capeAway(p: Painter, b: Bones, r: Ramp, len: number, sway: number, hem?
     const mid = cx - Math.max(0, k - 0.4) * sway
     for (let x = Math.floor(mid - w); x <= mid + w; x++) {
       const u = (x - mid) / w
-      p.put(x, cy - 2 + j, tone(hem && j > len - 3 ? hem : r, 0.18 - u * 0.4 + Math.sin(u * 8 + k * 1.6) * 0.26 - k * 0.15))
+      p.put(x, cy - 2 + j, tone(hem && j > len - 3 ? hem : dye(r, x - mid, j), 0.18 - u * 0.4 + Math.sin(u * 8 + k * 1.6) * 0.26 - k * 0.15))
     }
   }
   p.end({ ink: 0.62, shadow: 0.2 })
@@ -168,6 +196,7 @@ export function kitAway(p: Painter, kit: Kit, b: Bones, sway: number): void {
     case 'ochre_dunes': return capeAway(p, b, SAND_CAPE, 31, sway, SCARF)
     case 'primordial_canopy': return capeAway(p, b, RAIN, 29, sway)
     case 'mirror_salt': return capeAway(p, b, GAITER, 28, sway, SKYBAND)
+    case 'golden_grove': return capeAway(p, b, plaid, 17, sway * 0.5, TARTAN_GOLD)
     case 'ash_peaks':
       tube(p, [[x - 5.4, y - 0.4, 2.6], [x + 5.4, y - 0.4, 2.6]], SILVER, { l: 0.05 })
       p.rect(x - 7, y + 9, 15, 2, tone(AMBER, 0.6))
@@ -234,6 +263,10 @@ export function kitHeadAway(p: Painter, kit: Kit, id: SpecialistId, b: Bones, ti
       wrap(GAITER, 3, SKYBAND)
       strapAway(p, b, 0, SKYBAND)
       return
+    case 'golden_grove':
+      wrap(COAT[id], 5)
+      for (const s of [-1, 1] as const) tube(p, [[x + s, y + 8, 2.4], [x + s * 2.6 - sway * 0.3, y + 13, 2.2], [x + s * 3 - sway * 0.6, y + 18, 1.8]], COAT[id], { fold: 1, l: s < 0 ? 0.15 : -0.1 })
+      return
     case 'dive':
       divingDome(p, b, COAT[id])
       return
@@ -255,6 +288,7 @@ export function kitBack(p: Painter, kit: Kit, b: Bones, sway: number, pack: numb
   if (kit === 'ochre_dunes') cape(p, b, SAND_CAPE, 31, sway, pack, SCARF)
   else if (kit === 'primordial_canopy') cape(p, b, RAIN, 29, sway, pack)
   else if (kit === 'mirror_salt') cape(p, b, GAITER, 28, sway, pack, SKYBAND)
+  else if (kit === 'golden_grove') cape(p, b, plaid, 18, sway * 0.6, pack * 0.75, TARTAN_GOLD)
   else if (kit === 'sky') {
     // Las dos puntas del pañuelo, que se lleva el viento.
     const [x, y] = at(b)
@@ -299,6 +333,20 @@ export function kitChest(p: Painter, kit: Kit, b: Bones, tier: number): void {
     case 'ochre_dunes':
       tube(p, [[x - 7, y + 1.4, 2.4], [x - 1, y + 0.6, 2.6], [x + 6, y + 1.6, 2]], SAND_CAPE, { fold: 0.8 })
       return
+    case 'golden_grove': {
+      // Manta de lana a cuadros sobre los hombros, en pico por delante, con su fleco.
+      p.begin()
+      for (let j = -1; j <= 11; j++) {
+        const w = Math.min(8, 5.4 + (j + 1) * 1.1)
+        for (let dx = -Math.ceil(w); dx <= Math.ceil(w); dx++) {
+          if (Math.abs(dx) > w || j > 11 - Math.abs(dx - 1.5) * 0.62) continue
+          const edge = j > 10 - Math.abs(dx - 1.5) * 0.62
+          p.put(x + dx, y + j, edge ? tone(TARTAN_GOLD, (dx & 1) === 0 ? 0.35 : -0.35) : tone(plaid(dx + 1, j + 2), 0.35 - (dx / w) * 0.4 - j * 0.03))
+        }
+      }
+      p.end({ ink: 0.6, shadow: 0.24 })
+      return
+    }
     case 'mine':
       return harness(p, b, false)
     case 'sky':
@@ -368,6 +416,16 @@ export function kitHead(p: Painter, kit: Kit, id: SpecialistId, b: Bones, tier: 
       p.end({ ink: 0.58, shadow: 0.2 })
       goggles(p, b, 0, ramp('#a8702c'), AMBER, BLACK, true)
       return
+    case 'golden_grove': {
+      // Bufanda de punto en el color de cada cual, con la punta colgando, y una hoja de ginkgo prendida.
+      const c = COAT[id]
+      if (k === 0) tube(p, [[x - 3, y + 10, 2.4], [x - 4 - sway * 0.3, y + 15, 2.3], [x - 4.6 - sway * 0.8, y + 20, 2]], (s) => (Math.round(s) % 4 === 0 ? TARTAN_GOLD : c), { fold: 0.6 })
+      p.begin()
+      for (let dy = 6; dy <= 12; dy++) for (let dx = -7; dx <= 7; dx++) if (Math.hypot(dx / 7.4, (dy - 9) / 3.4) <= 1) p.put(x + dx, y + dy, tone(c, shine(dx / 9, (dy - 9) / 5) + ((dx + dy * 2) % 3 === 0 ? -0.28 : 0.12)))
+      p.end({ ink: 0.58, shadow: 0.24 })
+      ginkgo(p, x - 6, y - 6)
+      return
+    }
     case 'primordial_canopy':
       // Hoja prendida en la cinta.
       p.begin()

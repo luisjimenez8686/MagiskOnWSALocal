@@ -52,6 +52,8 @@ export const MATS: Readonly<Record<PlayableBiomeId, Mats>> = {
   magnolia_vale: M('#9a94a4', '#80594a', '#79ac48', '#5f9a4a', '#7b6470', 'bloom', '#79ac48'),
   permian_basin: M('#a8543c', '#93392c', '#c4704a', '#87963c', '#8a7058', 'horsetail', undefined, ['#b04a34', '#c96a44', '#93392c', '#dc946a', '#a8543c']),
   mirror_salt: M('#a9a6c0', '#c9d2e4', '#e6eaf2', '#a8d4ea', '#8f7a72', 'salt', '#f2f5fb'),
+  golden_grove: M('#8c8a92', '#6e4a38', '#b59a42', '#e2a92e', '#6d5148', 'fern', '#a08c3e'),
+  twilight_deep: M('#56688c', '#8a93a8', '#8a93a8', '#5f86a0', '#6a7088', 'reef', '#4f7f8c'),
 }
 
 export const BONE = ramp('#e6d9b8', 0.95, '#6a4a3a', '#fffdf2')

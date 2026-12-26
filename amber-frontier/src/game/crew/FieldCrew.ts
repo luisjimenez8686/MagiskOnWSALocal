@@ -1,7 +1,7 @@
 import { PETS, RELICS, VEHICLES, RESOURCES } from '../config'
 import type { AchievementStats } from '../progression/AchievementSystem'
 import type { SpeciesId } from '../speciesCatalog'
-import type { PlayableBiomeId } from '../world/biomes'
+import { isSea, type PlayableBiomeId } from '../world/biomes'
 
 /**
  * (L4·14–17, 19) Preparativos de la expedición: reliquias equipadas, cría acompañante, módulo del dron,
@@ -64,7 +64,7 @@ export function crewFx(s: CrewState, biome: PlayableBiomeId, out: CrewFx): CrewF
   for (const id of s.slots) if (id !== null) addFx(out, RELICS[id].fx)
   if (s.pet !== null) {
     const p = PETS[s.pet]
-    if (!p.waterOnly || biome === 'coral_lagoon') addFx(out, p.fx)
+    if (!p.waterOnly || isSea(biome)) addFx(out, p.fx)
   }
   if (s.vehicle >= VEHICLES.probeLevel) out.fossil += VEHICLES.probeFossil
   return out

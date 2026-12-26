@@ -405,7 +405,7 @@ export const WEATHER_FX: Readonly<Record<'clear' | 'rain' | 'storm' | 'fog' | 'a
 }
 
 /** (L4·29) Fenómenos nocturnos de las islas nuevas (`welfare`: puntos de bienestar del Parque). */
-export const NIGHT_FX: Readonly<Record<'ochre_dunes' | 'primordial_canopy' | 'magnolia_vale' | 'permian_basin' | 'mirror_salt', WeatherFx & { readonly welfare: number }>> = {
+export const NIGHT_FX: Readonly<Record<'ochre_dunes' | 'primordial_canopy' | 'magnolia_vale' | 'permian_basin' | 'mirror_salt' | 'golden_grove' | 'twilight_deep', WeatherFx & { readonly welfare: number }>> = {
   /** Cielo Estrellado del Desierto. */
   ochre_dunes: { ...NO_FX, welfare: 0, xp: 0.2 },
   /** Hongos del Dosel. */
@@ -416,6 +416,10 @@ export const NIGHT_FX: Readonly<Record<'ochre_dunes' | 'primordial_canopy' | 'ma
   permian_basin: { ...NO_FX, welfare: 0, luck: 0.2 },
   /** Mar de Estrellas. */
   mirror_salt: { ...NO_FX, welfare: 0, rare: 0.1 },
+  /** Luna de la Cosecha. */
+  golden_grove: { ...NO_FX, welfare: 8, funds: 0.15 },
+  /** Constelación Abisal. */
+  twilight_deep: { ...NO_FX, welfare: 0, dna: 0.12, luck: 0.1 },
 }
 
 /** (L4·30) Travesía del Archipiélago: etapas y prima sobre todo lo ganado al caer el último Jefe. */
@@ -1172,6 +1176,9 @@ export const BIOME_DIFFICULTY: Readonly<Record<string, number>> = {
   magnolia_vale: 12.5,
   permian_basin: 15.5,
   mirror_salt: 19,
+  // Las dos últimas en llegar, entre las que ya estaban.
+  golden_grove: 6.4,
+  twilight_deep: 11.3,
 }
 
 /** Dureza de una isla (1 si no se conoce). */
@@ -1518,6 +1525,8 @@ export const FIELD_BIOME: Readonly<Record<string, { readonly site: FossilSiteKin
   magnolia_vale: { site: 'sediment', hazard: 'flood' },
   permian_basin: { site: 'sediment', hazard: 'heat' },
   mirror_salt: { site: 'ice', hazard: 'heat' },
+  golden_grove: { site: 'sediment', hazard: 'flood' },
+  twilight_deep: { site: 'reef', hazard: 'current' },
 }
 
 /** (L5·21) Tono del pico en cada roca: la brea lo apaga, el hielo lo aclara. */
@@ -1655,6 +1664,8 @@ export const APEX_BOSSES = {
   magnolia_vale: ['trex', 'baryonyx', 'nanuqsaurus'],
   permian_basin: ['inostrancevia', 'dimetrodon', 'deinosuchus'],
   mirror_salt: ['giganotosaurus', 'mapusaurus', 'spinosaurus'],
+  golden_grove: ['yutyrannus', 'therizinosaurus', 'allosaurus'],
+  twilight_deep: ['kronosaurus', 'tylosaurus', 'dunkleosteus'],
 } as const
 
 /** (Fase 2) Lo que dan las bajas de una especie que ya vive en el Parque (para desbloquearla: `UNLOCK_BALANCE`). */
@@ -1806,7 +1817,7 @@ export const ATLAS = {
   chapterCamps: 2,
   chapterParkLevel: 4,
   chapterFinalSpecies: 12,
-  /** (L4·91) Sectores que piden los capítulos 7–9 en su isla y el epílogo en las doce, y ámbar puro con el que se celebra. */
+  /** (L4·91) Sectores que piden los capítulos 7–9 en su isla y el epílogo en todas, y ámbar puro con el que se celebra. */
   lateSectors: 2,
   epilogueAmber: 12,
   /** Decisiones finales. */
@@ -2742,7 +2753,7 @@ export const LANDMARK = {
   /** Ancho de cada uno, a escala (35 px = 1 m). */
   span: {
     log: 256, spring: 240, arch: 286, boneyard: 284, grove: 238, nests: 222, camp: 246, outcrop: 208, tracks: 226, pools: 248, lookout: 186, pillars: 236,
-    reef: 276, kelp: 236, bow: 296, clams: 214, skeleton: 288, vents: 234,
+    reef: 276, kelp: 236, bow: 296, clams: 214, skeleton: 288, vents: 234, sponges: 262,
   },
   /** Bruma que los separa del primer término. */
   haze: 0.13,
@@ -2779,7 +2790,7 @@ export const WONDER = {
   dna: 60,
   funds: 260,
   xp: 12,
-  /** Las doce vistas: ADN, además. */
+  /** Todas vistas: ADN, además. */
   allDna: 200,
   /** Su lupa va a un lado (fracción del ancho): en el centro está lo que se viene a ver. */
   pin: 0.13,

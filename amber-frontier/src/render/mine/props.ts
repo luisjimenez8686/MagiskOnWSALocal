@@ -1,5 +1,5 @@
 import { MINE } from '../../game/config'
-import type { PlayableBiomeId } from '../../game/world/biomes'
+import { isSea, type PlayableBiomeId } from '../../game/world/biomes'
 import { levelText, type MineZone } from '../../game/world/Levels'
 import type { CaveKind } from '../../game/world/Mine'
 import { AMBER, ball, bar, barrel, board, crate, DARK_STEEL, LIT, OAK, PINE, poly, post, RUST, STEEL, WHITE } from '../art/build'
@@ -390,7 +390,7 @@ const CRYSTAL: readonly Ramp[] = [ramp('#9a62e8', 1, '#2a1060', '#f8e6ff'), ramp
 
 /** Lo que hay en una cavidad: `w` = ancho (px) y `raise` = el tramo del medio, con el techo una casilla más alto. Suelo en la última fila. */
 export function caveArt(kind: CaveKind, w: number, raise: number, biome: PlayableBiomeId, seed: number): LiveDestination {
-  const wet = biome === 'coral_lagoon'
+  const wet = isSea(biome)
   const p = new Stage(w, wet)
   const m = MATS[biome]
   const low = B - MINE.tall * T + 4

@@ -18,6 +18,7 @@ export const REGION_IDS = ['polar', 'basalt', 'luminous'] as const
 export type RegionId = (typeof REGION_IDS)[number]
 const REGION_OF: Readonly<Partial<Record<PlayableBiomeId, RegionId>>> = {
   frost_plateau: 'polar', ash_peaks: 'basalt', coral_lagoon: 'luminous', geothermal_rift: 'luminous',
+  golden_grove: 'polar', twilight_deep: 'luminous',
 }
 /** Adaptación que puede salir al incubar `id` con la Cámara en `chamber` (null en su isla de origen o sin sintonizar). */
 export function regionFor(id: SpeciesId, chamber: PlayableBiomeId | null): RegionId | null {

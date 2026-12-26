@@ -14,6 +14,7 @@ export type ZoneId =
   | 'grove' | 'ferns' | 'glade' | 'crags' | 'shore' | 'mesas' | 'needles' | 'scrub' | 'amber' | 'deadwood' | 'mangrove' | 'reeds' | 'tar'
   | 'pines' | 'snowfield' | 'ice' | 'kelp' | 'reef' | 'sandbar' | 'seeps' | 'basalt' | 'burnt' | 'lava' | 'sulfur' | 'fungi' | 'crystals'
   | 'dunes' | 'oasis' | 'bones' | 'giants' | 'blossom' | 'scaletrees' | 'horsetails' | 'geysers' | 'saltworks' | 'mirror' | 'rosesalt'
+  | 'golden' | 'redwoods' | 'mere' | 'lilies' | 'sponges' | 'bonefall'
 
 /** Zonas por isla. */
 export const ZONES_PER_BIOME = 5
@@ -31,6 +32,8 @@ export const ZONES: Readonly<Record<PlayableBiomeId, readonly ZoneId[]>> = {
   magnolia_vale: ['blossom', 'glade', 'shore', 'ferns', 'crags'],
   permian_basin: ['scaletrees', 'horsetails', 'geysers', 'mesas', 'crystals'],
   mirror_salt: ['saltworks', 'crystals', 'mirror', 'rosesalt', 'crags'],
+  golden_grove: ['golden', 'redwoods', 'mere', 'glade', 'crags'],
+  twilight_deep: ['lilies', 'sponges', 'bonefall', 'crags', 'seeps'],
 }
 
 /** Una zona: cuál de las cinco, dónde empieza y cuánto dura (partes de la vuelta a la isla). */

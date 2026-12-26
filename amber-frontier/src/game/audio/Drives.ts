@@ -350,4 +350,61 @@ export const DRIVES: Readonly<Partial<Record<MusicScene, Drive>>> = {
       { voice: 'horn', hits: '*--- .... ..*- ....', from: 0.72, level: 0.42 },
     ],
   },
+  // Bosque Dorado · Fa mayor → Re menor. La hojarasca se levanta: clarinete, cuerdas a tirones y caja con escobillas.
+  autumn: {
+    bpm: 114, beats: 4, swing: 0.08, lead: ['clarinet', 'flute', 'horn'],
+    c: {
+      chords: 'F C Dm Bb F Gm Bb C7sus4',
+      melody: 'C5/.5 F5/.5 A5/1 G5/.5 F5/.5 C5/1 | E5/.5 G5/.5 C6/1 G5/1 E5/1 | F5/.5 A5/.5 D6/1 C6/.5 A5/.5 F5/1 | D5/1 F5/1 Bb5/2 | A5/.5 C6/.5 F5/1 A5/.5 G5/.5 F5/1 | G5/.5 Bb5/.5 D6/1 Bb5/1 G5/1 | F5/.5 D5/.5 Bb4/1 D5/1 F5/1 | G5/1 F5/.5 C5/.5 G5/2',
+    },
+    d: {
+      chords: 'Dm Dm Eb Dm Bb C A7 A7',
+      melody: 'D5/.5 D5/.5 F5/.5 D5/.5 A5/1 G5/.5 F5/.5 | D5/.5 F5/.5 A5/.5 D6/1.5 C6/1 | Bb5/1 G5/.5 Eb5/.5 G5/1 Bb5/1 | A5/1.5 F5/.5 D5/2 | D5/.5 F5/.5 Bb5/1 A5/.5 F5/.5 D5/1 | E5/.5 G5/.5 C6/1 E6/2 | C#6/1 A5/.5 G5/.5 E5/1 C#5/1 | E5/1 G5/1 A5/1 C#6/1',
+    },
+    e: {
+      chords: 'Dm Bb Gm A7 Dm Bb Eb A7',
+      melody: 'D5/1 A4/.5 D5/.5 F5/1 A5/1 | F5/1 D5/.5 F5/.5 Bb5/2 | G5/1 D5/.5 G5/.5 Bb5/1 A5/.5 G5/.5 | E5/1 C#5/.5 E5/.5 A5/2 | D6/1 A5/.5 F5/.5 D5/1 F5/1 | F5/1 D5/.5 F5/.5 Bb5/2 | G5/1 Bb5/1 Eb5/1 G5/1 | A5/1 G5/.5 E5/.5 C#5/1 E5/1',
+    },
+    bass: '0--. q-0- ..q- 0---',
+    hot: '0-0. q-0- 0-q- u-0-',
+    lines: [
+      { voice: 'harp', hits: '0.1. 2.3. 2.1. 0.2.', pitch: 12, level: 0.3 },
+      { voice: 'snare', hits: 'o.oo o.oo o.oo o.xo', from: 0.12, level: 0.34 },
+      { voice: 'pizz', hits: '.... *..* .... *...', from: 0.2, level: 0.42 },
+      { voice: 'conga', hits: 'X..x ..o. X..x .oo.', pitch: 55, from: 0.26, level: 0.52 },
+      { voice: 'marimba', hits: '..3. .2.. ..4. .3..', pitch: 12, from: 0.36, level: 0.3 },
+      { voice: 'drum', hits: 'X... .... X..x ....', pitch: 43, from: 0.44, level: 0.72 },
+      { voice: 'stacc', hits: '0.01 0.0. 2.01 0.0.', from: 0.58, level: 0.48 },
+      { voice: 'horn', hits: '*--- .... *--- ..*.', from: 0.78, level: 0.4 },
+    ],
+  },
+  // Jardín Abisal · Mi bemol → Do menor. Un latido hondo, campanas que responden y algo muy grande que se acerca.
+  abyss: {
+    bpm: 120, beats: 4, swing: 0, lead: ['kalimba', 'vibes', 'horn'],
+    c: {
+      chords: 'Eb Bb Cm Ab Eb Gm Ab Bb7sus4',
+      melody: 'G5/.5 Bb5/.5 Eb6/1 D6/.5 Bb5/.5 G5/1 | F5/1 D5/.5 F5/.5 Bb5/2 | Eb5/.5 G5/.5 C6/1 Bb5/.5 G5/.5 Eb5/1 | C5/1 Eb5/1 Ab5/2 | Bb5/1 G5/.5 Eb5/.5 G5/1 Bb5/1 | D6/1 Bb5/.5 G5/.5 D5/2 | Eb5/.5 Ab5/.5 C6/1 Ab5/1 Eb5/1 | F5/1 Ab5/1 Bb5/2',
+    },
+    d: {
+      chords: 'Cm Db Cm Db Ab Fm G7 G7',
+      melody: 'C5/.5 Eb5/.5 G5/.5 C6/1.5 G5/1 | Ab5/1 F5/.5 Db5/.5 F5/1 Ab5/1 | G5/.5 Eb5/.5 C5/1 Eb5/.5 F5/.5 G5/1 | F5/1 Ab5/1 Db6/2 | C6/1 Ab5/.5 Eb5/.5 Ab5/1 C6/1 | C6/1 Ab5/1 F5/2 | B5/1 G5/.5 F5/.5 D5/1 B4/1 | D5/1 F5/1 G5/1 B5/1',
+    },
+    e: {
+      chords: 'Cm Ab Fm G7 Cm Ab Db G7',
+      melody: 'C5/1.5 G5/.5 Eb5/1 C5/1 | Eb5/1 C5/.5 Eb5/.5 Ab5/2 | F5/1 C5/.5 F5/.5 Ab5/1 C6/1 | B5/1 G5/.5 D5/.5 F5/2 | C6/1 G5/.5 Eb5/.5 C5/1 Eb5/1 | Ab5/1 Eb5/.5 Ab5/.5 C6/2 | Db6/1 Ab5/1 F5/1 Ab5/1 | G5/1 F5/.5 D5/.5 B4/1 D5/1',
+    },
+    bass: '0-0- .... 0-0- ..q-',
+    hot: '0-0- ..0- 0-0- c-q-',
+    lines: [
+      { voice: 'drum', hits: 'X.x. .... X.x. ....', pitch: 38, level: 0.6 },
+      { voice: 'bells', hits: '.... x... .... ..x.', from: 0.08, level: 0.36 },
+      { voice: 'harp', hits: '0... 1... 2... 3...|3... 2... 1... 0...', pitch: 12, level: 0.3 },
+      { voice: 'kalimba', hits: '..2. ..3. ..4. ..3.', pitch: 12, from: 0.22, level: 0.32 },
+      { voice: 'pizz', hits: '...* .... ...* ..*.', from: 0.32, level: 0.42 },
+      { voice: 'conga', hits: '..o. X.o. ..o. X.oo', pitch: 50, from: 0.4, level: 0.54 },
+      { voice: 'stacc', hits: '0... 0.0. 1... 0.0.', from: 0.56, level: 0.5 },
+      { voice: 'snare', hits: '.... x..o .... x.oo', from: 0.7, level: 0.42 },
+      { voice: 'horn', hits: '*--- ---- *--- ----', from: 0.8, level: 0.42 },
+    ],
+  },
 }

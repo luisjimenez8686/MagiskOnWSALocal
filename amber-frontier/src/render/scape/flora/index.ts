@@ -2,6 +2,7 @@ import type { PlayableBiomeId } from '../../../game/world/biomes'
 import type { PlaneId, Tier } from '../scapeKit'
 import { CANYON, DUNES, PEAKS, PERMIAN, SALT } from './dry'
 import { CANOPY, MAGNOLIA, MARSH, VALLEY } from './green'
+import { DEEP, GOLDEN } from './late'
 import { FROST, LAGOON, RIFT } from './strange'
 
 /**
@@ -23,4 +24,6 @@ export const FLORA: Readonly<Record<PlayableBiomeId, Flora>> = {
   magnolia_vale: MAGNOLIA,
   permian_basin: PERMIAN,
   mirror_salt: SALT,
+  golden_grove: GOLDEN,
+  twilight_deep: DEEP,
 }

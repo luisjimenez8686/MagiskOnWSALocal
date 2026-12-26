@@ -1,3 +1,4 @@
+import { isSea } from '../game/world/biomes'
 import { t, type TranslationKey } from '../i18n'
 import { PETS, RELICS, VEHICLES } from '../game/config'
 import { DRONE_MODES, PET_IDS, RELIC_IDS, RELIC_SLOTS, vehicleCost, type PetId } from '../game/crew/FieldCrew'
@@ -95,7 +96,7 @@ export function crewBlock(world: GameWorld): { root: HTMLElement; update: () => 
     const cur = world.crew.pet
     const next = PET_IDS.find((id) => !world.petAvailable(id))
     setText(petNote, cur !== null ? t(`pet.${cur}.fx`) : next !== undefined ? t('ui.pet.locked', { name: SPECIES[next].name }) : '')
-    petNote.classList.toggle('tb-muted', cur === null || (PETS[cur].waterOnly && world.expedition.biome !== 'coral_lagoon'))
+    petNote.classList.toggle('tb-muted', cur === null || (PETS[cur].waterOnly && !isSea(world.expedition.biome)))
   })
 
   // ---- dron

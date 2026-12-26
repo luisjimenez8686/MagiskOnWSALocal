@@ -1,7 +1,7 @@
 import { DESTINATION } from '../../game/config'
 import type { DestinationKind } from '../../game/ExpeditionSystem'
 import type { DayPhase } from '../../game/world/DayNightSystem'
-import type { PlayableBiomeId } from '../../game/world/biomes'
+import { isSea, type PlayableBiomeId } from '../../game/world/biomes'
 import { gradePhase } from '../backgrounds/biomeKit'
 import { drawMotions, drawSway, motionAlpha } from '../Motion'
 import { caveParts } from './cave'
@@ -111,7 +111,7 @@ export class DestinationArt {
       s.late = false
     }
     const t = still ? STILL_AT : time
-    const pace = biome === 'coral_lagoon' ? 0.6 : 1
+    const pace = isSea(biome) ? 0.6 : 1
     ctx.translate(x, y)
     // El nuevo aparece sobre el anterior, que se retira después: nunca se transparenta el fondo.
     if (s.old) drawDestinationArt(ctx, s.old, a * Math.min(1, 2 - 2 * u), t, pace)
@@ -152,7 +152,7 @@ function layers(kind: DestinationKind, biome: PlayableBiomeId, m: Mats, explored
     case 'nest':
       return one(nestParts(m, explored))
     case 'outpost':
-      return one(biome === 'coral_lagoon' ? habitatParts(m, explored) : outpostParts(m, biome, explored))
+      return one(isSea(biome) ? habitatParts(m, explored) : outpostParts(m, biome, explored))
     case 'pit':
       return one(pitParts(m, explored))
     case 'tower':
@@ -173,7 +173,7 @@ function layers(kind: DestinationKind, biome: PlayableBiomeId, m: Mats, explored
 /** Hornea un destino módulo a módulo; el valor final es el dibujo listo. */
 export function* destinationSteps(kind: DestinationKind, biome: PlayableBiomeId, explored: boolean, phase: DayPhase): Baking {
   const m = MATS[biome]
-  const wet = biome === 'coral_lagoon'
+  const wet = isSea(biome)
   const w = DESTINATION.span[kind]
   const plan = layers(kind, biome, m, explored)
   let out: Stage | null = null

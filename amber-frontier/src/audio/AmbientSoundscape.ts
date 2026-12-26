@@ -1,4 +1,4 @@
-import type { BiomeId, WeatherKind } from '../game/world/biomes'
+import { isSea, type BiomeId, type WeatherKind } from '../game/world/biomes'
 import type { StudyLevels } from '../game/audio/StudyMix'
 import { BED_RMS, BEDS, type Bed, type Call } from './nature'
 import { FADE_TAU, NatureLayer, NatureStage, type Beds, type Caller } from './NatureLayer'
@@ -51,6 +51,8 @@ const PLACES: Readonly<Record<Setting, Place>> = {
   amber_canyon: { beds: { wind: 0.7 }, callers: [any('gust', 18, 0.8), day('whistle', 26, 0.5), night('owl', 24, 0.7)] },
   ochre_dunes: { beds: { wind: 0.75 }, callers: [any('gust', 12), day('whistle', 34, 0.4)] },
   tar_marsh: { beds: { leaves: 0.3, crickets: 0.25 }, callers: [any('bubbles', 9, 0.7), any('drip', 11, 0.6), day('dove', 20, 0.7), { call: 'frog', every: 6, gain: 0.8, fauna: true }, night('owl', 22, 0.8)] },
+  golden_grove: { beds: { leaves: 0.75, wind: 0.3 }, callers: [any('gust', 21, 0.5), day('dove', 13), day('warble', 11, 0.8), day('trill', 19, 0.5), night('owl', 17, 0.9)] },
+  twilight_deep: { beds: { deep: 1, cavern: 0.25 }, callers: [any('bubbles', 8, 0.6), any('crystal', 14, 0.35), { call: 'song', every: 18, gain: 0.8, fauna: true }] },
   coral_lagoon: { beds: { deep: 1 }, callers: [any('bubbles', 4.5, 0.8), { call: 'song', every: 26, gain: 0.7, fauna: true }] },
   frost_plateau: { beds: { wind: 0.85 }, callers: [any('ice', 15, 0.8), any('crystal', 19, 0.5), any('gust', 22, 0.6)] },
   mirror_salt: { beds: { wind: 0.5 }, callers: [any('crystal', 9, 0.6), any('wave', 13, 0.5)] },
@@ -76,7 +78,7 @@ export function bedsFor(biome: Setting, weather: WeatherKind, isNight: boolean):
   const m: Record<Bed, number> = { wind: 0, leaves: 0, rain: 0, rumble: 0, fire: 0, crickets: 0, deep: 0, sea: 0, cavern: 0, ...PLACES[biome].beds }
   // Bajo el agua la lluvia apenas se oye.
   if (biome === 'mine') return m
-  const above = biome === 'coral_lagoon' ? 0.2 : 1
+  const above = biome !== 'park' && biome !== 'sky' && isSea(biome) ? 0.2 : 1
   if (weather === 'rain') {
     m.rain = 0.8 * above
     m.leaves *= 0.4

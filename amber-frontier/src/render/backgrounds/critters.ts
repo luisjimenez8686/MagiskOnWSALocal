@@ -58,3 +58,17 @@ export const permianCritters: Critters = () => [
 ]
 
 export const saltCritters: Critters = () => [motion('crab', 190, 131, 90, 1, '#f08aa0', { s: 3 })]
+
+/** Mariposas de otoño y las últimas libélulas sobre el lago; de noche, polillas doradas. */
+export const goldenCritters: Critters = (e) => e.night
+  ? [moth(110, 84, 120, 30, '#ffe08a', 4), moth(330, 86, 120, 28, '#ffc070', 9)]
+  : [butterfly(50, 86, 120, 28, '#e8602c', '#ffe0a0', 2), butterfly(290, 84, 120, 28, '#f8d24a', '#ffffff', 6), dragonfly(200, 88, 100, 26, '#c8402e', '#ffe0b8', 4, 13)]
+
+/** En la penumbra: medusas que laten, amonites y cangrejos pálidos. */
+export const deepCritters: Critters = () => [
+  motion('jelly', 40, 36, 120, 62, '#8ae8ff', { c2: '#eaffff', s: 2 }),
+  motion('jelly', 210, 44, 110, 50, '#e0a0ff', { c2: '#fbe8ff', s: 5 }),
+  motion('jelly', 360, 38, 100, 58, '#ffa0c8', { c2: '#ffe8f2', s: 8 }),
+  motion('ammonite', 0, 74, W, 12, '#c8a070', { c2: '#ffd8c0', s: 4 }),
+  motion('crab', 120, 130, 90, 1, '#e8d8e8', { s: 6 }),
+]

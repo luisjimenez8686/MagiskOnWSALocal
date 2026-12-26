@@ -1,4 +1,4 @@
-import type { BiomeId } from '../game/world/biomes'
+import { isSea, type BiomeId } from '../game/world/biomes'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { GROUND_Y } from '../game/config'
 import { drawMotion, motion, type Motion } from './Motion'
@@ -7,7 +7,7 @@ import { torchBeam } from './WeatherArt'
 const FIREFLIES = 16
 const EYES = 4
 /** Biomas sin luciérnagas: agua, roca, arena, azufre y sal. */
-const BARE: ReadonlySet<BiomeId> = new Set<BiomeId>(['coral_lagoon', 'ash_peaks', 'geothermal_rift', 'ochre_dunes', 'permian_basin', 'mirror_salt'])
+const BARE: ReadonlySet<BiomeId> = new Set<BiomeId>(['coral_lagoon', 'twilight_deep', 'ash_peaks', 'geothermal_rift', 'ochre_dunes', 'permian_basin', 'mirror_salt'])
 const HALO: Motion = motion('glow', 0, 0, 13, 13, '#c8ff7a', { s: 2 })
 const LENS: Motion = motion('glow', 0, 0, 22, 18, '#fff4c0', { s: 5 })
 
@@ -23,7 +23,7 @@ export class NightLifeRenderer {
   /** Detrás del equipo: ojos en el plano medio (parallax 0.45). */
   drawBack(ctx: CanvasRenderingContext2D, biome: BiomeId, phase: DayPhase, time: number, distance: number, width: number): void {
     if (phase !== 'night' && phase !== 'dusk') return
-    if (biome === 'coral_lagoon' || biome === 'mirror_salt') return
+    if (isSea(biome) || biome === 'mirror_salt') return
     const span = width + 200
     for (let i = 0; i < EYES; i++) {
       // Parpadeo: cerrados una fracción corta de cada ciclo y apagados la mitad del tiempo.
@@ -46,7 +46,7 @@ export class NightLifeRenderer {
     if (phase !== 'night' && phase !== 'dusk') return
     if (phase === 'night' && lamp) {
       // Haz de la linterna (bajo el agua también: foco de buceo).
-      const wet = biome === 'coral_lagoon'
+      const wet = isSea(biome)
       const img = wet ? (this.diver ??= torchBeam('#bae6fd')) : (this.beam ??= torchBeam('#fff2b0'))
       ctx.save()
       ctx.translate(leadX, leadHeadY + 2)

@@ -25,6 +25,8 @@
 			"#Biome_magnolia_vale"	"Magnolia Vale"
 			"#Biome_permian_basin"	"Permian Basin"
 			"#Biome_mirror_salt"	"Mirror Salt Flat"
+			"#Biome_golden_grove"	"Golden Grove"
+			"#Biome_twilight_deep"	"Twilight Deep"
 		}
 	}
 	"spanish"
@@ -52,6 +54,8 @@
 			"#Biome_magnolia_vale"	"Valle de las Magnolias"
 			"#Biome_permian_basin"	"Cuenca del Pérmico"
 			"#Biome_mirror_salt"	"Salar Espejo"
+			"#Biome_golden_grove"	"Bosque Dorado"
+			"#Biome_twilight_deep"	"Jardín Abisal"
 		}
 	}
 	"latam"
@@ -79,6 +83,8 @@
 			"#Biome_magnolia_vale"	"Valle de las Magnolias"
 			"#Biome_permian_basin"	"Cuenca del Pérmico"
 			"#Biome_mirror_salt"	"Salar Espejo"
+			"#Biome_golden_grove"	"Bosque Dorado"
+			"#Biome_twilight_deep"	"Jardín Abisal"
 		}
 	}
 	"brazilian"
@@ -106,6 +112,8 @@
 			"#Biome_magnolia_vale"	"Vale das Magnólias"
 			"#Biome_permian_basin"	"Bacia do Permiano"
 			"#Biome_mirror_salt"	"Salar Espelho"
+			"#Biome_golden_grove"	"Bosque Dourado"
+			"#Biome_twilight_deep"	"Jardim Abissal"
 		}
 	}
 	"portuguese"
@@ -133,6 +141,8 @@
 			"#Biome_magnolia_vale"	"Vale das Magnólias"
 			"#Biome_permian_basin"	"Bacia do Permiano"
 			"#Biome_mirror_salt"	"Salar Espelho"
+			"#Biome_golden_grove"	"Bosque Dourado"
+			"#Biome_twilight_deep"	"Jardim Abissal"
 		}
 	}
 	"french"
@@ -160,6 +170,8 @@
 			"#Biome_magnolia_vale"	"Val des magnolias"
 			"#Biome_permian_basin"	"Bassin du Permien"
 			"#Biome_mirror_salt"	"Salar miroir"
+			"#Biome_golden_grove"	"Bois doré"
+			"#Biome_twilight_deep"	"Jardin abyssal"
 		}
 	}
 	"german"
@@ -187,6 +199,8 @@
 			"#Biome_magnolia_vale"	"Magnoliental"
 			"#Biome_permian_basin"	"Perm-Becken"
 			"#Biome_mirror_salt"	"Spiegelsalzsee"
+			"#Biome_golden_grove"	"Goldener Hain"
+			"#Biome_twilight_deep"	"Dämmertiefe"
 		}
 	}
 }
