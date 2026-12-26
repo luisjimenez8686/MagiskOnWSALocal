@@ -1,9 +1,9 @@
-import { GAME_HEIGHT, GROUND_Y, OBSERVATORY, PX_PER_METRE, RELAY, SKY, THERMAL, ZIPLINE } from '../../game/config'
+import { GAME_HEIGHT, GROUND_Y, laneY, OBSERVATORY, PX_PER_METRE, RELAY, SKY, THERMAL, ZIPLINE } from '../../game/config'
 import { SKY_GOOD_COLOR, type GameWorld } from '../../game/GameWorld'
 import { SPECIES, type SpeciesId } from '../../game/speciesCatalog'
 import type { PlayableBiomeId } from '../../game/world/biomes'
 import type { DayPhase } from '../../game/world/DayNightSystem'
-import { cableAt, landing, ledgeX, zipped } from '../../game/world/Heights'
+import { cableAt, ledgeX, wayOf, type Cable } from '../../game/world/Heights'
 import { skyY, skyZoneOf, type SkyZone } from '../../game/world/Levels'
 import { pickGood, SKY_GOODS, type SkyField, type SkyGood, type SkyPeak } from '../../game/world/Sky'
 import { dipAt, type SkyVisit } from '../../game/world/SkyVisit'
@@ -23,11 +23,12 @@ import { OUTLINE } from '../sprites/sheet'
 import type { HeliRenderer } from '../vehicles/HeliRenderer'
 import { wingFrame } from '../wings'
 import { FIND_FOOT, findSpan, findSteps } from './finds'
-import { DOME_SPAN, DROP_H, DROP_W, dropArt, LEDGE_SPAN, LEDGE_TOP, ledgeSteps, MAST_W, mastArt, observatorySteps, REFUGE_SPAN, refugeSteps, riseArt, RISE_H, RISE_W, TROLLEY_W, trolleyArt } from './heightsArt'
+import { DOME_SPAN, DROP_H, DROP_W, dropArt, LEDGE_SPAN, LEDGE_TOP, ledgeSteps, observatorySteps, REFUGE_SPAN, refugeSteps, riseArt, RISE_H, RISE_W, TOWER_AXIS, TOWER_W, towerArt, TROLLEY_W, trolleyArt } from './heightsArt'
 import { lineOf, PEAK_DEEP, PEAK_TOP, peakSteps } from './peaks'
 import { BAG_W, bagArt, BALLOON_CY, BALLOON_W, balloonArt, bridgePost, DOME_H, DOME_W, domeArt, GOOD, goodArt, PLANK_W, plankArt, POST_H, POST_W, ROPES, WING_BAR, wingArt } from './props'
 import { cloudSteps, DECK, DECK_H, DISC, discY, FAR_K, MID_K, RIMS, sceneSteps, sceneTop, SEA_FAR, SEA_MID, type SkyClouds, type SkyScene, SWAP, veilSteps } from './scenes'
 import { SkyBaker, type Slot } from './SkyBaker'
+import { skyMats } from './skyKit'
 
 /** Hasta cuándo (px que ha bajado) se sigue viendo algo de la isla. */
 export const ISLE_GONE = GAME_HEIGHT + 2
@@ -59,6 +60,8 @@ const RAIL = 27
 const FAR_WING = 0.6
 /** Lo que tarda en aparecer algo nuevo (1/s) y a qué velocidad sube el aire caliente (px/s). */
 const EASE = 0.8
+/** A qué altura va la primera cuerda, antes de que haya torres (px). */
+const GUIDE = 24
 const DRAFT = 38
 /** Las dos hojas de la cúpula. */
 const HALVES = [0, 1] as const
@@ -92,17 +95,17 @@ export class SkyRenderer {
   private rim = 0
   private last = 0
   private quiet = 0
-  // (Lista 5) Lo que se ve ya de cada cosa nueva (0–1): observatorio, refugio, nidos y tirolina de cada altura.
+  // (Lista 5) Lo que se ve ya de cada cosa nueva (0–1): observatorio, refugio, y nidos.
   private readonly riseImg = riseArt()
   private readonly drop = dropArt()
-  private readonly mast = mastArt(ZIPLINE.mast)
-  private readonly stop = mastArt(ZIPLINE.low)
+  private readonly tower = towerArt(ZIPLINE.mast)
   private readonly trolley = trolleyArt()
   private readonly amber = lightArt('#ffb43c')
   private towerIn = 0
   private refugeIn = 0
   private nestIn = new Float64Array(0)
-  private readonly zipIn = new Float64Array(SKY.levels)
+  /** Hierba y roca de las cimas de esta isla, para mientras no esté pintada una. */
+  private plain: readonly [string, string, string] = ['', '', '']
 
   constructor(private readonly crew: CrewRenderer, private readonly dolls: SpecialistSheets, private readonly heli: HeliRenderer, private readonly light: SceneLight) {
     for (const g of SKY_GOODS) {
@@ -143,7 +146,7 @@ export class SkyRenderer {
     if (!same) this.refugeIn = 0
     this.towerIn = 0
     this.nestIn = new Float64Array(f.heights.thermals.length)
-    for (let t = 0; t < SKY.levels; t++) this.zipIn[t] = zipped(f, t) ? 1 : 0
+    this.ropePhase = null
   }
 
   /** Lo recién ganado aparece poco a poco, en cuanto está pintado. */
@@ -153,7 +156,6 @@ export class SkyRenderer {
     this.towerIn = ease(this.towerIn, f.isle.dome && this.baker.ready(keyOf(TOWER, f.heights.dome, 0, true)))
     this.refugeIn = ease(this.refugeIn, w.sky.relay && this.baker.ready(keyOf(REFUGE, RELAY.tier)))
     for (let k = 0; k < this.nestIn.length; k++) this.nestIn[k] = ease(this.nestIn[k] ?? 0, (f.isle.nests & (1 << k)) !== 0 && this.baker.ready(keyOf(LEDGE, f.heights.thermals[k]?.tier ?? 0, k, true)))
-    for (let t = 0; t < SKY.levels; t++) this.zipIn[t] = ease(this.zipIn[t] ?? 0, zipped(f, t))
   }
 
   /** Pide lo que hay entre las cimas de una altura: observatorio, refugio y cornisas. */
@@ -398,6 +400,8 @@ export class SkyRenderer {
     if (this.ropePhase !== phase) {
       this.ropePhase = phase
       this.rope = [lineOf(ROPES, 0.45, phase), lineOf(ROPES, -0.55, phase)]
+      const m = skyMats(f.biome)
+      this.plain = [lineOf(m.turf, 0.3, phase), lineOf(m.turf, -0.35, phase), lineOf(m.rock, -0.15, phase)]
     }
 
     if (clouds && !bare && this.rim === 0) this.drawSeam(ctx, clouds, v.sink, vx, width, time, opacity)
@@ -426,8 +430,8 @@ export class SkyRenderer {
     if (dive) this.drawBell(ctx, v, x)
     if (Math.abs(v.heli.y - skyY(v.tier)) < 90) this.heli.drawWash(ctx, time, x, gy - 2, v.heli.y - skyY(v.tier), v.heli.rotor, dustOf(f.biome), 1)
     else if (v.heli.y < 90 && !dive) this.heli.drawWash(ctx, time, x, v.screenY(0), v.heli.y, v.heli.rotor, dustOf(f.biome), 1)
-    this.drawCable(ctx, f, v, gy, vx, width)
     if (up) {
+      this.drawTrolleys(ctx, v, gy)
       this.crew.draw(ctx, w, v.crew, this.look, false)
       if (v.flight.on) this.drawGlider(ctx, w, v, gy)
       this.drawRails(ctx, f, v, v.tier, gy, vx, width, time)
@@ -457,11 +461,11 @@ export class SkyRenderer {
     o.lights = o.leadLight = phase === 'night'
     this.visit = v
     this.clock = w.time
-    o.give = this.give
+    o.foot = this.foot
   }
   private visit: SkyVisit | null = null
   private clock = 0
-  private readonly give = (x: number): number => this.visit?.dip(x, this.clock) ?? 0
+  private readonly foot = (x: number, z: number): number => this.visit?.foot(x, z, this.clock) ?? laneY(z)
 
   // ---------------------------------------------------------------- las cimas
 
@@ -471,7 +475,10 @@ export class SkyRenderer {
       const p = peaks[i]
       if (!p || Math.abs(p.x - vx - width / 2) > (width + p.w) / 2 + 40) continue
       this.drawFlyers(ctx, f, p, tier, i, gy, time, false)
-      this.drawArt(ctx, this.baker.ask(keyOf(PEAK, tier, i), true), Math.round(p.x - p.w / 2), gy - PEAK_TOP, time)
+      const s = this.baker.ask(keyOf(PEAK, tier, i), true)
+      // Sin pintar todavía, la cima ya se ve: nadie se queda de pie sobre las nubes.
+      if (!s.old && (!s.value || s.fade < 1)) this.drawPlain(ctx, p, gy)
+      this.drawArt(ctx, s, Math.round(p.x - p.w / 2), gy - PEAK_TOP, time)
     }
     this.drawHeights(ctx, f, tier, gy, vx, width, time)
     for (let i = 0; i < peaks.length; i++) {
@@ -483,6 +490,18 @@ export class SkyRenderer {
       for (let k = 0; tier === v.tier && k < p.picks.length; k++) if (!v.picked.has(i * 8 + k)) this.drawPick(ctx, p, k, gy, time)
       if (i < peaks.length - 1) this.drawBridge(ctx, f, tier, i, gy, vx, width, w.time)
     }
+    this.drawCables(ctx, f, tier, gy, vx, width)
+  }
+
+  /** La silueta de una cima: hierba y roca lisas, que el dibujo va tapando. */
+  private drawPlain(ctx: CanvasRenderingContext2D, p: SkyPeak, gy: number): void {
+    const x = Math.round(p.x - p.w / 2)
+    ctx.fillStyle = this.plain[2]
+    for (let y = gy + 8, k = 0; y < GAME_HEIGHT; y += 6, k++) ctx.fillRect(x + 3 + k * 3, y, p.w - 6 - k * 6, 6)
+    ctx.fillStyle = this.plain[1]
+    ctx.fillRect(x, gy + 3, p.w, 6)
+    ctx.fillStyle = this.plain[0]
+    ctx.fillRect(x + 2, gy, p.w - 4, 4)
   }
 
   /** Un dibujo del horneado: aparece poco a poco, y el de otra hora se funde con el de antes. */
@@ -552,7 +571,7 @@ export class SkyRenderer {
     FieldArt.drawScaledXY(ctx, this.light.of(sheet.canvas), frame * fw, row * fh, fw, fh, Math.round(x), Math.round(y + (fh * s) / 2), kx, s, way < 0)
   }
 
-  // ---------------------------------------------------------------- (Lista 5) corrientes, cornisas, observatorio, refugio y tirolina
+  // ---------------------------------------------------------------- (Lista 5) corrientes, cornisas, observatorio, refugio y canopys
 
   private drawHeights(ctx: CanvasRenderingContext2D, f: SkyField, tier: number, gy: number, vx: number, width: number, time: number): void {
     const h = f.heights
@@ -577,17 +596,6 @@ export class SkyRenderer {
       }
     }
     if (home && tier === RELAY.tier && this.refugeIn > 0) this.drawArt(ctx, this.baker.ask(keyOf(REFUGE, tier), true), Math.round(home.x + RELAY.camp - REFUGE_SPAN / 2), gy + 2 - FIND_FOOT, time, this.refugeIn)
-    const z = this.zipIn[tier] ?? 0
-    if (z <= 0) return
-    const west = landing(f, tier, 1)
-    const east = landing(f, tier, -1)
-    ctx.globalAlpha = z
-    for (const x of h.masts[tier] ?? []) {
-      if (x < vx - 30 || x > vx + width + 30) continue
-      const img = this.light.of(x === west || x === east ? this.stop : this.mast)
-      ctx.drawImage(img, Math.round(x) - MAST_W / 2, gy + 2 - img.height)
-    }
-    ctx.globalAlpha = 1
   }
 
   /** Columna de aire que sube por el vacío: hilos de bruma y hojas que giran con ella. */
@@ -622,27 +630,57 @@ export class SkyRenderer {
     ctx.globalAlpha = 1
   }
 
-  /** El cable de la tirolina con sus marcas, y la polea de quien va colgado. */
-  private drawCable(ctx: CanvasRenderingContext2D, f: SkyField, v: SkyVisit, gy: number, vx: number, width: number): void {
-    const a = this.zipIn[v.tier] ?? 0
-    const m = f.heights.masts[v.tier]
-    if (a <= 0 || !m) return
-    const from = Math.max(m[0] ?? 0, Math.floor(vx))
-    const to = Math.min(m[m.length - 1] ?? 0, Math.ceil(vx + width))
-    ctx.globalAlpha = a
-    ctx.fillStyle = this.rope[1]
+  /** Los canopys de una altura: las torres suben de abajo arriba, se pasa la guía y el cable se va tensando de este lado al otro. */
+  private drawCables(ctx: CanvasRenderingContext2D, f: SkyField, tier: number, gy: number, vx: number, width: number): void {
+    const list = f.heights.cables[tier]
+    if (!list) return
+    const img = this.light.of(this.tower)
+    for (const q of list) {
+      const done = f.bridge(tier, q.gap) / 100
+      if (done <= 0 || q.east < vx - TOWER_W || q.west > vx + width + TOWER_W) continue
+      const k = Math.min(1, done / ZIPLINE.towers)
+      const taut = Math.max(0, (done - ZIPLINE.towers) / (1 - ZIPLINE.towers))
+      const tall = Math.max(4, Math.round(img.height * k))
+      ctx.drawImage(img, 0, img.height - tall, TOWER_W, tall, q.west - TOWER_AXIS, gy + 2 - tall, TOWER_W, tall)
+      ctx.save()
+      ctx.translate(q.east + TOWER_AXIS, gy + 2 - tall)
+      ctx.scale(-1, 1)
+      ctx.drawImage(img, 0, img.height - tall, TOWER_W, tall, 0, 0, TOWER_W, tall)
+      ctx.restore()
+      // La guía va de punta a punta desde el primer día; el cable de verdad la va siguiendo.
+      const top = Math.max(GUIDE, ZIPLINE.mast * k)
+      const east = q.gap >= f.row(tier).home
+      const x0 = q.west + 7
+      const x1 = q.east - 7
+      const reach = x0 + (x1 - x0) * (east ? taut : 1 - taut)
+      if (taut < 1) this.strand(ctx, q, east ? reach : x0, east ? x1 : reach, top, taut, gy, vx, width, 0, 1)
+      if (taut > 0) this.strand(ctx, q, east ? x0 : reach, east ? reach : x1, top, taut, gy, vx, width, 1, 2)
+    }
+  }
+
+  /** Un trozo de cable, de `a` a `b`, con la curva que le toca. */
+  private strand(ctx: CanvasRenderingContext2D, q: Cable, a: number, b: number, top: number, taut: number, gy: number, vx: number, width: number, ink: 0 | 1, thick: number): void {
+    ctx.fillStyle = this.rope[ink]
+    const from = Math.max(Math.round(a), Math.floor(vx))
+    const to = Math.min(Math.round(b), Math.ceil(vx + width))
     let run = from
     let was = NaN
-    for (let x = from; x <= to + 1; x++) {
-      const up = x > to ? 0 : cableAt(f, v.tier, x)
-      const y = up > 0 ? Math.round(gy - up) : NaN
-      if (y === was) continue
-      if (!Number.isNaN(was)) ctx.fillRect(run, was, x - run, 2)
+    for (let x = from; x <= to; x++) {
+      const y = Math.round(gy - cableAt(q, x, top, taut))
+      if (y === was && x < to) continue
+      if (!Number.isNaN(was)) ctx.fillRect(run, was, x - run, thick)
       run = x
       was = y
     }
-    for (const p of v.crew.members) if (!p.aboard && p.move === 'glide' && p.rise > 0) ctx.drawImage(this.trolley, Math.round(p.x - TROLLEY_W / 2), Math.round(gy - cableAt(f, v.tier, p.x)) - 5)
-    ctx.globalAlpha = 1
+  }
+
+  /** La polea de quien va colgado. */
+  private drawTrolleys(ctx: CanvasRenderingContext2D, v: SkyVisit, gy: number): void {
+    for (const { m, cable } of v.crew.riders) {
+      if (!cable || !m.hung) continue
+      const x = m.x + m.face * ZIPLINE.grip
+      ctx.drawImage(this.trolley, Math.round(x - TROLLEY_W / 2), Math.round(gy - cableAt(cable, x)) - 5)
+    }
   }
 
   /** Resina que gotea en los jardines: se hincha, cae como la miel y se queda brillando en la hierba. */
@@ -676,7 +714,7 @@ export class SkyRenderer {
   /** Puente colgante: cuerda, tablas ya puestas y el pasamanos del fondo; el de delante va por encima de la gente. */
   private drawBridge(ctx: CanvasRenderingContext2D, f: SkyField, tier: number, g: number, gy: number, vx: number, width: number, time: number): void {
     const built = f.bridge(tier, g)
-    if (built <= 0) return
+    if (built <= 0 || wayOf(f, tier, g) === 'zip') return
     const [a, b] = f.gap(tier, g)
     if (b < vx - 20 || a > vx + width + 20) return
     const len = b - a
@@ -710,7 +748,7 @@ export class SkyRenderer {
     const peaks = f.row(tier).peaks
     for (let g = 0; g < peaks.length - 1; g++) {
       const built = f.bridge(tier, g)
-      if (built <= 0) continue
+      if (built <= 0 || wayOf(f, tier, g) === 'zip') continue
       const [a, b] = f.gap(tier, g)
       if (b < vx - 20 || a > vx + width + 20) continue
       const d = this.dips

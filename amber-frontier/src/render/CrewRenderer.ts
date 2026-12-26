@@ -1,5 +1,5 @@
 import type { Shot } from '../game/combat/Combat'
-import { CREW_STAGE, GROUND_Y } from '../game/config'
+import { CREW_STAGE, GROUND_Y, laneY } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import type { CrewMember } from '../game/world/CrewStage'
@@ -21,6 +21,29 @@ const SPEC_TOP = GROUND_Y - SOLE
 export const LAMP_Y = GROUND_Y - 62
 const BUBBLE = 'rgba(224, 242, 254, 0.85)'
 
+/** Sombra de contacto: ancho y alto (px). */
+const SHADE_W = 30
+const SHADE_H = 7
+
+/** Óvalo suave que oscurece el suelo justo debajo de alguien. */
+function shadeArt(): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = SHADE_W
+  c.height = SHADE_H
+  const g = c.getContext('2d')
+  if (!g) return c
+  for (let y = 0; y < SHADE_H; y++) for (let x = 0; x < SHADE_W; x++) {
+    const u = ((x + 0.5) / SHADE_W) * 2 - 1
+    const v = ((y + 0.5) / SHADE_H) * 2 - 1
+    const d = u * u + v * v
+    if (d >= 1) continue
+    // Tres escalones, sin degradados: se lee igual de nítida que el resto del dibujo.
+    g.fillStyle = `rgba(14, 12, 24, ${d < 0.3 ? 0.42 : d < 0.65 ? 0.3 : 0.15})`
+    g.fillRect(x, y, 1, 1)
+  }
+  return c
+}
+
 /** Cómo se ve el equipo en la escena de turno. Quien dibuja reutiliza el mismo objeto. */
 export interface CrewLook {
   kit: Kit | null
@@ -39,17 +62,18 @@ export interface CrewLook {
   /** Px que baja (o, bucear, que sube) todo el plano, y opacidad. */
   drop: number
   alpha: number
-  /** Px que cede el suelo donde pisa cada uno (un puente colgante), según su x; null si es firme. */
-  give: ((x: number) => number) | null
+  /** Px bajo `GROUND_Y` en los que pisa quien está en `x` por el carril `z`; null si el suelo es llano (`laneY`). */
+  foot: ((x: number, z: number) => number) | null
 }
 
-export const crewLook = (): CrewLook => ({ kit: null, shots: null, hurt: 0, recoil: 0, lights: false, leadLight: false, wet: false, cheer: false, bars: true, drop: 0, alpha: 1, give: null })
+export const crewLook = (): CrewLook => ({ kit: null, shots: null, hurt: 0, recoil: 0, lights: false, leadLight: false, wet: false, cheer: false, bars: true, drop: 0, alpha: 1, foot: null })
 
 /**
  * El equipo, cada uno donde esté (`CrewStage`): su postura, la herramienta, la linterna, las burbujas y la energía.
  * Sirve para la expedición y para las emergencias del Parque. Solo lee el mundo.
  */
 export class CrewRenderer {
+  private readonly shade = shadeArt()
   /** (L2·8) Haz de linterna (horneado la primera noche). */
   private beam: HTMLCanvasElement | null = null
 
@@ -66,13 +90,14 @@ export class CrewRenderer {
     const push = -Math.round(o.hurt * o.recoil) + (o.hurt > 0 ? Math.floor(w.time * 40) % 2 : 0)
     const lead = w.formation()[0]
     for (const c of cast.depth) {
-      // Quien vuela lo dibuja la escena, con sus alas; quien cuelga de una tirolina, no.
-      if (c.aboard || (c.move === 'glide' && c.rise <= 0) || c.z < -0.5 !== behind) continue
+      // Quien vuela lo dibuja la escena, con sus alas.
+      if (c.aboard || c.move === 'glide' || c.z < -0.5 !== behind) continue
       const id = c.id
       // Retroceso al disparar y sacudida al recibir un golpe.
       const fired = o.shots === null ? 0 : recoilOf(o.shots, id)
       const x = Math.round(c.x - c.face * fired * 3) + push
-      const dz = Math.round(c.z) - Math.round(c.rise) + o.drop + (o.give ? Math.round(o.give(c.x)) : 0)
+      const sole = c.hung ? 0 : Math.round(o.foot ? o.foot(c.x, c.z) : laneY(c.z))
+      const dz = sole - Math.round(c.rise) + o.drop
       // Dándose la vuelta; en plena acción (disparo, golpe) se gira de una vez.
       const spun = c.spin > 0 && fired === 0 && o.hurt <= 0 ? 1 - c.spin / CREW_STAGE.turn : -1
       const want: Move = spun >= 0 ? (c.move === 'carry' ? 'haul' : 'turn') : o.cheer && !travels(c.move) && c.move !== 'aim' ? 'cheer' : c.move
@@ -81,6 +106,11 @@ export class CrewRenderer {
       const turning = spun >= 0 && (s.move === 'turn' || s.move === 'haul')
       const i = turning ? turnFrame(spun) : s.move === 'aim' ? (fired > 0.5 ? 2 : fired > 0 ? 3 : Math.floor(c.clock * 1.4) % 2) : moveFrame(s.move, s.move === 'cheer' && want !== c.move ? w.time + c.walked : c.clock, c.span, c.walked)
       const flip = turning ? turnFlip(spun, c.face) : c.face < 0
+      // La sombra bajo las botas: es lo que dice que pisan el suelo.
+      if (!o.wet && !c.hung) {
+        ctx.globalAlpha = o.alpha
+        ctx.drawImage(this.shade, x - (SHADE_W >> 1), GROUND_Y + sole + o.drop - (SHADE_H >> 1))
+      }
       ctx.globalAlpha = o.alpha
       drawStrip(ctx, this.light.of(s.canvas), i, x, SPEC_TOP + dz, flip)
       if (o.hurt > 0 && o.shots !== null) {

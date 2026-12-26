@@ -85,9 +85,9 @@ function isleBlock(world: GameWorld): Block {
       setDisabled(go, v.on ? v.phase === 'ride' || v.phase === 'out' : !world.canSky)
       if (box && box.checked !== s.auto) box.checked = s.auto
       stats.hidden = s.peaks === 0
-      setText(stats, t('ui.sky.stats', { peaks: formatNumber(s.peaks), bridges: formatNumber(s.bridges), nests: formatNumber(s.nests) }))
-      airStats.hidden = s.hidden + s.resin + s.zips === 0
-      setText(airStats, t('ui.sky.airStats', { h: formatNumber(s.hidden), r: formatNumber(s.resin), z: formatNumber(s.zips) }))
+      setText(stats, t('ui.sky.stats', { peaks: formatNumber(s.peaks), bridges: formatNumber(s.bridges), zips: formatNumber(s.zips), nests: formatNumber(s.nests) }))
+      airStats.hidden = s.hidden + s.resin === 0
+      setText(airStats, t('ui.sky.airStats', { h: formatNumber(s.hidden), r: formatNumber(s.resin) }))
     },
   }
 }

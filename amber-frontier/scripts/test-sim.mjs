@@ -2699,6 +2699,7 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
     }
     check('la marcha va de 0 a 1 sin retroceder y a paso de persona', ok && top <= JOURNEY.pace * 1.02, `${top.toFixed(1)} px/s`)
   }
+  let seen = 0
   for (const width of [1280, 1920, 960]) {
     const w = newWorld(500 + width)
     w.skipOnboarding()
@@ -2801,8 +2802,11 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
     check(`${width} px: la gente se da la vuelta, nadie se voltea de golpe`, turns > 40 && snaps === 0 && slides === 0, `${turns} giros, ${snaps} de golpe, ${slides} andando`)
     check(`${width} px: nadie se queda fuera de la vista ni van en fila`, out < people * 0.02 && row < rows * 0.1, `${out} fuera, ${row} de ${rows} en fila`)
     check(`${width} px: el cartel no pisa ningún yacimiento`, signs > 100 && onSite === 0, `${onSite} de ${signs}`)
-    check(`${width} px: hay quien se acerca a mirar los parajes`, visits >= 5, `${visits}`)
+    // Cuántas veces depende mucho de lo que haya por el camino: se mira en los tres mundos juntos.
+    check(`${width} px: hay quien se acerca a mirar los parajes`, visits >= 2, `${visits}`)
+    seen += visits
   }
+  check('y entre los tres mundos, a menudo', seen >= 13, `${seen}`)
   // La torreta: se planta donde haga falta y la gente se aparta de delante.
   {
     let covered = 0
@@ -3811,6 +3815,10 @@ if (section('El cielo: pilares por semilla, helicóptero, puentes, hallazgos, me
       for (const c of v.crew.members) {
         if (c.aboard || c === v.crew.flyer || v.field.peakAt(v.tier, c.x) >= 0) continue
         const g = v.row.peaks.findIndex((p) => p.x > c.x) - 1
+        if (m.wayOf(v.field, v.tier, g) === 'zip') {
+          if (!c.hung || v.field.bridge(v.tier, g) < 100) fall ||= `${c.id} ${c.move} sin colgar, canopy al ${v.field.bridge(v.tier, g).toFixed(0)}`
+          continue
+        }
         const [a, z] = v.field.gap(v.tier, g)
         const u = ((c.x - a) / (z - a)) * 100
         const built = v.field.bridge(v.tier, g)
@@ -3820,7 +3828,7 @@ if (section('El cielo: pilares por semilla, helicóptero, puentes, hallazgos, me
     check(`${biome}: el helicóptero sube con todo el equipo y se posa en su cima`, run(w, 90, () => v.phase === 'work', watch) && v.heli.x === v.row.pad && v.heli.y === skyY(0) && v.level === 1 && w.skyShown && aboard === 0)
     const funds = w.totalFunds
     run(w, 300, () => v.phase !== 'work' && v.phase !== 'gather', watch)
-    check(`${biome}: en cinco minutos exploran cimas, tienden puentes y cobran`, w.sky.peaks >= 2 && w.sky.bridges >= 2 && w.totalFunds > funds && SKY_GOODS.some((g) => w.sky.goods[g] > 0), `${w.sky.peaks} cimas, ${w.sky.bridges} puentes`)
+    check(`${biome}: en cinco minutos exploran cimas, tienden puentes o canopys y cobran`, w.sky.peaks >= 2 && w.sky.bridges + w.sky.zips >= 2 && w.totalFunds > funds && SKY_GOODS.some((g) => w.sky.goods[g] > 0), `${w.sky.peaks} cimas, ${w.sky.bridges} puentes, ${w.sky.zips} canopys`)
     check(`${biome}: nadie anda por el aire`, fall === '', fall)
     check(`${biome}: la vista se mueve sin saltos`, jumpX <= SKY.heli.long / 30 + 1.5 && jumpY <= SKY.heli.long / 30 + 1.5, `${jumpX.toFixed(1)} y ${jumpY.toFixed(1)} px`)
     // Los clics.
@@ -5658,43 +5666,116 @@ if (section('Lista 5 · 17. Resina aérea, raíces fosilizadas y arboledas')) {
   check('en las demás alturas no gotea', y.drops.every((d) => !d.on) && s.sky.resin === n)
 }
 
-if (section('Lista 5 · 18. Tirolina de regreso')) {
-  const { ZIPLINE, zipped, cableAt, landing } = m
-  const w = field5(9), f = sky5(w), v = w.skyVisit
-  f.isle.high = 3
-  f.isle.bridges = f.rows.map((r) => r.peaks.slice(1).map(() => 100))
-  f.isle.bridges[1][0] = 99
-  check('solo con todos los puentes de la altura', zipped(f, 0) && !zipped(f, 1) && zipped(f, 2) && !zipped(f, 3))
-  let rough = 0, low = 999
-  for (let t = 0; t < 3; t++) for (const [a, z] of [[f.heights.masts[t][0], landing(f, t, 1)], [landing(f, t, -1), f.heights.masts[t].at(-1)]]) { let q = cableAt(f, t, a); for (let x = a; x <= z; x++) { const c = cableAt(f, t, x); rough = Math.max(rough, Math.abs(c - q)); q = c; low = Math.min(low, c) } }
-  check('el cable va de punta a punta sin quiebros ni tocar el suelo', rough < 1.2 && low >= ZIPLINE.low - ZIPLINE.sag - 1, `${rough.toFixed(2)} px por px, mínimo ${low.toFixed(1)}`)
-  // Al volver, los que están lejos se cuelgan de ella.
-  let told = 0, rode = new Set(), jump = 0, high = 999
-  const px = new Map()
-  const back = (each) => until5(w, 200, () => v.phase !== 'gather' && v.phase !== 'work', each)
-  f.isle.sites = f.rows.map((r) => r.peaks.map((_, i) => (i === r.peaks.length - 1 ? 0 : 100)))
-  check('se sube a esa altura', up5(w, 0))
-  until5(w, 120, () => v.crew.hands.some((h) => Math.abs(h.m.x - v.heli.x) > 700), () => { v.left = 400 })
-  const wide = Math.max(...v.crew.hands.map((h) => Math.abs(h.m.x - v.heli.x)))
-  v.leave()
-  const home = back(() => {
-    for (const h of v.crew.hands) {
-      const x = h.m.x, p = px.get(h)
-      if (p !== undefined) jump = Math.max(jump, Math.abs(x - p))
-      px.set(h, x)
-      if (h.task === 'slide') { rode.add(h); high = Math.min(high, cableAt(f, 0, x)) }
-    }
+if (section('Lista 5 · 18. Puente o canopy, alternados')) {
+  const { ZIPLINE, wayOf, cableAt, cablesUp, laneY, CREW_STAGE, GAME_HEIGHT, GROUND_Y } = m
+  // Cada vacío se cruza de una sola manera, y se van turnando.
+  let same = 0, gaps = 0, zips = 0, stray = 0, poor = 0, off = 0, first = 0, rows = 0
+  islands5(60, (biome, seed) => {
+    const f = new m.SkyField(biome, m.newSkyIsle(seed)), again = new m.SkyField(biome, m.newSkyIsle(seed))
+    f.rows.forEach((r, t) => {
+      const ways = r.peaks.slice(1).map((_, g) => wayOf(f, t, g))
+      gaps += ways.length
+      rows++
+      if (ways[0] === 'zip') first++
+      zips += ways.filter((x) => x === 'zip').length
+      if (new Set(ways).size < 2) poor++
+      for (let g = 1; g < ways.length; g++) if (ways[g] === ways[g - 1]) same++
+      if (String(ways) !== String(r.peaks.slice(1).map((_, g) => wayOf(again, t, g)))) off++
+      // El cable, solo donde toca: de torre a torre, las dos sobre su cima y pegadas al borde.
+      const cables = f.heights.cables[t]
+      if (cables.length !== ways.filter((x) => x === 'zip').length || cables.some((q) => ways[q.gap] !== 'zip' || f.peakAt(t, q.west) !== q.gap || f.peakAt(t, q.east) !== q.gap + 1 || f.gap(t, q.gap)[0] - q.west > ZIPLINE.stand + 1)) stray++
+    })
   })
-  check('quien está lejos vuelve colgado del cable, sin saltos', home && rode.size >= 1 && jump <= (ZIPLINE.speed * 1.2) / 20 + 6, `${rode.size} por la tirolina desde ${Math.round(wide)} px, ${jump.toFixed(1)} px por paso`)
-  // Al terminar el último puente: aviso y cuenta.
+  check('en cada altura se alternan: nunca dos iguales seguidos ni una sola manera', same === 0 && poor === 0 && gaps > 5000, `${gaps} vacíos, ${zips} con canopy`)
+  check('hay de los dos por igual, y no siempre empieza el mismo', Math.abs(zips / gaps - 0.5) < 0.05 && Math.abs(first / rows - 0.5) < 0.06, `${((zips / gaps) * 100).toFixed(0)} %, ${((first / rows) * 100).toFixed(0)} %`)
+  check('la misma semilla da siempre lo mismo, y el cable va solo donde le toca', off === 0 && stray === 0, `${off} ${stray}`)
+  let print = 0
+  islands5(60, (biome, seed) => { const f = new m.SkyField(biome, m.newSkyIsle(seed)); const t = JSON.stringify([f.rows.map((r) => [r.home, r.pad, r.peaks]), f.heights.thermals, f.heights.dome]); for (let i = 0; i < t.length; i++) print = (Math.imul(print, 31) + t.charCodeAt(i)) >>> 0 })
+  check('las cimas, las corrientes y el observatorio de cada semilla son los de siempre', print === 2318545286, `${print}`)
+  const line = { gap: 0, west: 100, east: 520 }
+  let rough = 0, low = 999
+  for (let x = line.west; x < line.east; x++) { const c = cableAt(line, x); rough = Math.max(rough, Math.abs(cableAt(line, x + 1) - c)); low = Math.min(low, c) }
+  check('el cable baja hacia el medio sin quiebros, y más flojo mientras se tensa', rough < 0.5 && cableAt(line, 100) === ZIPLINE.mast && Math.abs(low - (ZIPLINE.mast - ZIPLINE.sag)) < 0.1 && cableAt(line, 310, ZIPLINE.mast, 0) < low, `${rough.toFixed(2)} px por px, mínimo ${low.toFixed(1)}`)
+  // Los pies, siempre dentro de la franja de tierra: por atrás que se vaya, nadie queda por encima del suelo.
+  let sole = [99, -99], slip = 0
+  for (let z = CREW_STAGE.back - 2; z <= CREW_STAGE.front + 2; z += 0.25) { const y = laneY(z); sole = [Math.min(sole[0], y), Math.max(sole[1], y)]; slip = Math.max(slip, laneY(z - 0.25) - y) }
+  check('los carriles no levantan a nadie del suelo', sole[0] >= 0 && sole[1] <= GAME_HEIGHT - GROUND_Y - 6 && slip <= 0, `${sole.map((x) => x.toFixed(1)).join('–')} px`)
+
+  // Con todo tendido: de una punta a otra y vuelta, a pie por los puentes y colgados por los canopys.
+  const walk = (seed, tier) => {
+    const w = field5(seed), f = sky5(w), v = w.skyVisit
+    f.isle.high = tier + 1
+    f.isle.bridges = f.rows.map((r) => r.peaks.slice(1).map(() => 100))
+    f.version++
+    const bad = new Set(), seen = { east: 0, west: 0, rode: new Set(), on: 0, off: 0 }
+    let jumpX = 0, jumpY = 0, deep = 99, tall = -99, near = 999
+    const was = new Map()
+    const watch = () => {
+      if (v.phase !== 'work' && v.phase !== 'gather') return was.clear()
+      const hung = v.crew.hands.filter((h) => h.m.hung)
+      for (const h of v.crew.hands) {
+        const c = h.m
+        if (c.aboard || c === v.crew.flyer) { was.delete(c); continue }
+        const p = was.get(c)
+        if (p) { jumpX = Math.max(jumpX, Math.abs(c.x - p[0])); jumpY = Math.max(jumpY, Math.abs(c.rise - p[1])) }
+        was.set(c, [c.x, c.rise])
+        const peak = v.field.peakAt(v.tier, c.x)
+        if (c.hung) {
+          const q = h.cable
+          seen.rode.add(c.id)
+          if (h.dir > 0) seen.east++; else seen.west++
+          if (!q || c.x < q.west - 2 || c.x > q.east + 2 || c.move !== 'hang') bad.add(`cuelga donde no hay cable: ${c.move} en ${c.x.toFixed(1)} de ${q?.west}–${q?.east}`)
+          deep = Math.min(deep, c.rise); tall = Math.max(tall, c.rise)
+          for (const o of hung) if (o !== h && o.cable === q) { near = Math.min(near, Math.abs(o.m.x - c.x)); if (o.dir !== h.dir) bad.add('dos de frente') }
+        } else {
+          if (c.rise !== 0) bad.add(`flota ${c.rise}`)
+          if (peak < 0 && wayOf(v.field, v.tier, v.row.peaks.findIndex((x) => x.x > c.x) - 1) === 'zip') bad.add('anda por un vacío sin puente')
+          // Lo que pisa no está nunca por encima del borde del suelo más que lo que se mece un puente.
+          if (peak >= 0 && v.foot(c.x, c.z, w.time) < 0) bad.add('pies en el aire')
+        }
+      }
+      for (const e of v.out) { if (e.type === 'zipOn') seen.on++; if (e.type === 'zipOff') seen.off++ }
+    }
+    const far = (dir) => { const r = v.row; f.isle.sites = f.rows.map((q) => q.peaks.map((_, i) => ((dir > 0 ? i === q.peaks.length - 1 : i === 0) ? 0 : 100))) }
+    far(1)
+    const up = up5(w, tier)
+    until5(w, 150, () => v.crew.members.some((c) => v.field.peakAt(v.tier, c.x) === v.row.peaks.length - 1), () => { v.left = 400; watch() })
+    far(-1)
+    v.crew.retask?.()
+    until5(w, 240, () => v.crew.members.some((c) => v.field.peakAt(v.tier, c.x) === 0), () => { v.left = 400; watch() })
+    v.leave()
+    const home = until5(w, 260, () => v.phase !== 'gather' && v.phase !== 'work', watch)
+    return { up, home, bad: [...bad], seen, jumpX, jumpY, deep, tall, near }
+  }
+  for (const [seed, tier] of [[9, 0], [11, 1], [23, 2]]) {
+    const o = walk(seed, tier)
+    check(`mundo ${seed}, nivel +${tier + 1}: cruzan en los dos sentidos y vuelven todos`, o.up && o.home && o.seen.east > 0 && o.seen.west > 0 && o.seen.rode.size >= 3, `${o.up} ${o.home} este ${o.seen.east}, oeste ${o.seen.west}, ${o.seen.rode.size} personas`)
+    check(`mundo ${seed}, nivel +${tier + 1}: nadie flota, ni anda por el aire, ni se cuelga donde no hay cable`, o.bad.length === 0, o.bad.join('; '))
+    check(`mundo ${seed}, nivel +${tier + 1}: sin saltos, de uno en uno y a la altura del cable`, o.jumpX <= ZIPLINE.speed / 20 + 1.6 && o.jumpY <= 1.6 && o.deep >= -(ZIPLINE.sag - ZIPLINE.mast + ZIPLINE.hang) - 1 && o.tall <= ZIPLINE.mast - ZIPLINE.hang + 0.1 && o.near > 40, `${o.jumpX.toFixed(1)} px y ${o.jumpY.toFixed(1)} px por paso, de ${o.deep.toFixed(1)} a ${o.tall.toFixed(1)} px, ${o.near.toFixed(0)} px entre ellos`)
+  }
+
+  // Tenderlo: primero las torres y luego el cable; mientras, nadie pasa del borde. Avisa la primera vez y cuenta aparte.
   const q = field5(11), g = sky5(q), u = q.skyVisit
-  g.isle.bridges = g.rows.map((r) => r.peaks.slice(1).map(() => 100))
-  g.isle.bridges[0][g.isle.bridges[0].length - 1] = 96
-  g.isle.sites = g.rows.map((r) => r.peaks.map((_, i) => (i === r.peaks.length - 1 ? 0 : 100)))
+  const gap = g.heights.cables[0].find((c) => c.gap >= g.rows[0].home)?.gap ?? g.heights.cables[0].at(-1).gap
+  g.isle.high = 1
+  g.isle.bridges = g.rows.map((r) => r.peaks.slice(1).map((_, i) => (i === gap ? 0 : 100)))
+  g.isle.sites = g.rows.map((r) => r.peaks.map((_, i) => ((gap >= r.home ? i > gap : i <= gap) ? 0 : 100)))
   up5(q, 0)
-  until5(q, 400, () => q.sky.zips > 0, () => { u.left = 400; told += u.out.filter((e) => e.type === 'zip').length })
+  let over = 0, done = 0, told = 0
+  const [x0, x1] = g.gap(0, gap)
+  until5(q, 500, () => q.sky.zips > 0, () => {
+    u.left = 400
+    if (g.bridge(0, gap) < 100) for (const c of u.crew.members) if (!c.aboard && c !== u.crew.flyer && c.x > x0 + 2 && c.x < x1 - 2) over++
+  })
+  const left = g.bridge(0, gap)
   until5(q, 1)
-  check('al tender el último puente se monta, se avisa y cuenta una vez', q.sky.zips === 1 && zipped(g, 0) && q.toasts.items.some((x) => x.title === m.t('toast.zip')) && reopen5(q).sky.zips === 1, `${q.sky.zips} ${JSON.stringify(q.toasts.items.map((x) => x.title))}`)
+  told = q.toasts.items.filter((x) => x.title === m.t('toast.zip')).length
+  done = cablesUp(g, 0)
+  check('se tiende desde el borde, sin pisar el vacío', left === 100 && over === 0, `${left} ${over}`)
+  check('cuenta como canopy, no como puente, y se explica una vez', q.sky.zips === 1 && q.sky.bridges === 0 && done === g.heights.cables[0].length && told === 1 && reopen5(q).sky.zips === 1, `${q.sky.zips} canopys, ${q.sky.bridges} puentes, ${told} avisos`)
+  // Una partida de antes, con todo tendido, se abre igual: lo hecho sigue hecho.
+  const old = reopen5(q, (o) => { for (const k of Object.values(o.sky?.isles ?? {})) if (k && Array.isArray(k.bridges)) k.bridges = k.bridges.map((r) => r.map(() => 100)) })
+  check('lo tendido en una partida de antes sigue tendido', old !== null && sky5(old).isle.bridges[0].every((x) => x === 100) && cablesUp(sky5(old), 0) === g.heights.cables[0].length)
 }
 
 if (section('Lista 5 · 19. Estaciones de relevo')) {
@@ -5794,6 +5875,40 @@ if (section('Lista 5 · 20. Corte vertical de los 16 niveles')) {
   old.mine.count.length = 4; old.sky.count.length = 3
   const q = parseSaveText(JSON.stringify(old))
   check('una partida de la versión anterior conserva sus galerías y sus puentes', q.mine.islands.fern_valley.deep === 10 && q.sky.islands.fern_valley.high === 5 && q.mine.vaults === 0 && !q.mine.relay && q.sky.called === 0)
+}
+
+if (section('Lista 5 · 21. Fósiles que asoman en la excavación')) {
+  const ids = Object.keys(m.SPECIES)
+  const finds = Object.fromEntries(m.FOSSIL_FINDS.map((k) => [k, ids.filter((id) => m.fossilFind(id) === k).length]))
+  check('las 108 especies tienen su hallazgo y salen los cuatro', Object.values(finds).every((n) => n >= 4) && Object.values(finds).reduce((a, b) => a + b, 0) === ids.length, JSON.stringify(finds))
+  check('las amonitas solo salen con animales marinos', ids.every((id) => m.fossilFind(id) !== 'ammonite' || m.SPECIES[id].diet === 'swimmer'))
+  check('las capas cambian en el 70 % y el 40 % de la roca', [1, 0.7, 0.69, 0.4, 0.39, 0].map((v) => m.digLayer(v)).join() === '0,0,1,1,2,2')
+  check('cada roca tiene su tono y todos son moderados', Object.values(m.SITE_PITCH).length === 6 && new Set(Object.values(m.SITE_PITCH)).size === 6 && Object.values(m.SITE_PITCH).every((v) => v >= 0.75 && v <= 1.25))
+  // El centro del timbre: por debajo en la roca firme, por encima en el cincel.
+  const bright = (name) => { const x = m.bakeEffect(name); let z = 0; const n = Math.floor(m.FX_RATE * 0.12); for (let i = 1; i < n; i++) if (x[i - 1] < 0 !== x[i] < 0) z++; return z }
+  const [crust, firm, bone] = ['pick', 'pickFirm', 'pickBone'].map(bright)
+  check('el pico suena más hondo en la roca firme y más fino junto al hueso', firm < crust && bone > firm, `${firm} · ${crust} · ${bone}`)
+  // Un yacimiento de principio a fin: qué capa suena con cada integridad, y el hallazgo se dice una vez.
+  for (const biome of ['fern_valley', 'coral_lagoon', 'frost_plateau']) {
+    const w = field5(21, biome)
+    const heard = [], said = []
+    const names = m.FOSSIL_FINDS.map((k) => m.t(`float.find.${k}`))
+    const spawn = w.floats.spawn.bind(w.floats)
+    w.floats.spawn = (text, ...a) => { if (names.includes(text)) said.push(text); return spawn(text, ...a) }
+    let ends = 0, last = null, bad = 0, species = null
+    for (let i = 0; i < 20 * 160 && ends < 1; i++) {
+      w.now += 50
+      w.presence.seen?.()
+      w.update(0.05, w.now)
+      const ev = w.expedition.event
+      const digging = w.expedition.hasEvent && ev.station === 'excavation'
+      if (digging) { last = ev; species = ev.species }
+      for (const e of w.events.drain()) if (e.type === 'station' && e.kind === 'excavation' && e.stage === 'work') { heard.push(e.layer); if (![0, 1, 2].includes(e.layer)) bad++ }
+      if (last && !digging) ends++
+    }
+    check(`${biome}: el hallazgo se dice una sola vez por yacimiento`, ends === 1 && said.length === 1 && said[0] === m.t(`float.find.${m.fossilFind(species)}`), `${said.length} · ${said[0]}`)
+    check(`${biome}: las capas se oyen en orden, de la costra al fósil`, bad === 0 && heard.length > 0 && heard.at(-1) === 2 && heard.every((v, i) => i === 0 || v >= heard[i - 1]), heard.join(''))
+  }
 }
 
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {

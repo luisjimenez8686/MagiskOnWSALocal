@@ -7,7 +7,7 @@ import { MusicPlayer } from './audio/MusicPlayer'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
 import { GameLoop } from './engine/GameLoop'
 import { MusicSystem, trackNameFromPath, type MusicTrack } from './game/audio/MusicSystem'
-import { BATTERY_FPS, DUCK, GAME_HEIGHT, HIDDEN_TICK_MS, SAVE, TARGET_FPS } from './game/config'
+import { BATTERY_FPS, DUCK, GAME_HEIGHT, HIDDEN_TICK_MS, SAVE, SITE_PITCH, siteOf, TARGET_FPS } from './game/config'
 import type { GameEvent as FxEvent } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
 import { setRarityMarks } from './game/speciesCatalog'
@@ -134,10 +134,12 @@ function rebuildTracks(): void {
 const ABILITY_SOUND: Readonly<Record<string, SoundName>> = { flare: 'flare', calmProtocol: 'calm', burst: 'darts', scan: 'scan', perimeter: 'flow', turret: 'scan' }
 /** Emergencia de contención: aviso breve, dardos, onda de calma, drones, alivio y vuelta a casa. */
 const EMERGENCY_SOUND = { alert: 'alarm', engage: 'dart', dart: 'dart', ultimate: 'shock', backup: 'scan', sedated: 'stabilize', resolved: 'resolved' } as const satisfies Record<Extract<FxEvent, { type: 'emergency' }>['stage'], SoundName>
+/** (L5·21) Costra, roca firme y lecho del fósil: el pico suena distinto en cada capa. */
+const DIG_SOUND = ['pick', 'pickFirm', 'pickBone'] as const satisfies readonly SoundName[]
 /** Trabajo de campo: sonar al llegar a un yacimiento, pico mientras se excava y acorde cálido al poner a salvo a un animal. */
 function stationSound(e: Extract<FxEvent, { type: 'station' }>): SoundName | null {
   if (e.kind === 'containment') return e.stage === 'done' ? 'stabilize' : null
-  if (e.stage === 'work') return 'pick'
+  if (e.stage === 'work') return DIG_SOUND[e.layer ?? 0]
   if (e.stage === 'start') return e.kind === 'excavation' ? 'sonar' : null
   return e.kind === 'rescue' || e.kind === 'apex_milestone' ? 'stabilize' : null
 }
@@ -563,7 +565,7 @@ function handleEvent(e: FxEvent): void {
   tablet.onEvent(e)
   if (e.type === 'vocal') sound.vocalize(e.family, world.settings.officeMode)
   const s = soundFor(e)
-  if (s) sound.play(s, world.settings.officeMode)
+  if (s) sound.play(s, world.settings.officeMode, 1, e.type === 'station' && e.stage === 'work' ? SITE_PITCH[siteOf(world.expedition.biome)] : 1)
   // Se acabó el descanso: la misma campana, más lejos.
   if (e.type === 'breakOver') sound.play(BELL_SOUND[world.settings.pomoBell], false, 0.55)
   // La música también lo celebra, en su propia tonalidad.

@@ -1,9 +1,9 @@
-import { GROUND_Y, RELAY, RESIN, SKY, THERMAL } from '../config'
+import { GROUND_Y, laneY, RELAY, RESIN, SKY, THERMAL, ZIPLINE } from '../config'
 import type { SpecialistId } from '../SpecialistSystem'
 import type { SpeciesId } from '../speciesCatalog'
 import type { PlayableBiomeId } from './biomes'
 import type { CrewMember, CrewStage } from './CrewStage'
-import { cableAt, draft, landing, ledgeX, zipped } from './Heights'
+import { draft, ledgeX, wayOf, type Cable, type Way } from './Heights'
 import { skyLevel, skyY } from './Levels'
 import { mulberry } from './AtlasSystem'
 import { MineView } from './MineView'
@@ -20,18 +20,18 @@ export type SkyPhase = 'off' | 'board' | 'ride' | 'work' | 'gather' | 'out'
 
 export type SkyEvent =
   | { type: 'heli'; stage: 'spool' | 'off' | 'land' }
-  | { type: 'jump' | 'rope' | 'bridge'; x: number; y: number }
+  | { type: 'jump' | 'rope'; x: number; y: number }
+  | { type: 'bridge'; way: Way; first: boolean; tier: number; x: number; y: number }
   | { type: 'plank' | 'work'; x: number; y: number; kind: SkyFind }
   | { type: 'find'; x: number; y: number; kind: SkyFind; tier: number; species: SpeciesId }
   | { type: 'pick'; x: number; y: number; good: SkyGood }
   | { type: 'balloon'; x: number; y: number }
   | { type: 'higher'; tier: number }
   | { type: 'spent' }
-  // (L5·15–19) Un nido escondido, una gota de resina (cogida al vuelo o del suelo), la tirolina tendida y el relevo.
+  // (L5·15–19) Un nido escondido, una gota de resina (cogida al vuelo o del suelo), quien se cuelga del canopy y quien se suelta, y el relevo.
   | { type: 'ledge'; x: number; y: number; species: SpeciesId; tier: number }
   | { type: 'resin'; x: number; y: number; hand: boolean }
-  | { type: 'zip'; tier: number }
-  | { type: 'zipOff'; x: number; y: number }
+  | { type: 'zipOn' | 'zipOff'; x: number; y: number }
   | { type: 'relay'; stage: 'rest' | 'back' }
 
 /** Lo que se puede tocar. */
@@ -49,6 +49,8 @@ export interface ResinDrop {
 }
 
 const H = SKY.heli
+/** Parte del fondo de la escena que cabe a lo ancho de un puente. */
+const DECK_LANE = 0.3
 const smooth = (k: number): number => {
   const q = Math.max(0, Math.min(1, k))
   return q * q * (3 - 2 * q)
@@ -281,7 +283,10 @@ export class SkyVisit implements SkySite {
   get tip(): number {
     const f = this.field
     if (!f || this.gapAt < 0) return this.edge
-    return this.edge + (this.across - this.edge) * (f.bridge(this.tier, this.gapAt) / 100)
+    const built = f.bridge(this.tier, this.gapAt)
+    // Un canopy se arma desde el borde: hasta que no está, no hay dónde pisar.
+    if (this.way === 'zip') return built >= 100 ? this.across : this.edge
+    return this.edge + (this.across - this.edge) * (built / 100)
   }
   /** Dónde está el tajo. */
   get faceX(): number {
@@ -303,35 +308,27 @@ export class SkyVisit implements SkySite {
     return this.heli.x + H.door
   }
 
-  // ---------------------------------------------------------------- (L5·18, 19) tirolina y refugio
+  // ---------------------------------------------------------------- (L5·18, 19) canopys y refugio
 
-  /** ¿Está puesta la tirolina de esta altura? */
-  get zip(): boolean {
-    return this.field !== null && zipped(this.field, this.tier)
+  /** Cómo se cruza el vacío en el que se está trabajando. */
+  get way(): Way {
+    return this.field && this.gapAt >= 0 ? wayOf(this.field, this.tier, this.gapAt) : 'bridge'
   }
-  /** Alto del cable en un punto, y el poste más a mano para volver desde ahí. */
-  cable(x: number): number {
-    return this.field ? cableAt(this.field, this.tier, x) : 0
-  }
-  /** ¿Queda al otro lado de un vacío la cima del helicóptero? */
-  beyond(x: number): boolean {
-    return this.field !== null && (x < landing(this.field, this.tier, 1) - 30 || x > landing(this.field, this.tier, -1) + 30)
-  }
-  landing(face: 1 | -1): number {
-    return this.field ? landing(this.field, this.tier, face) : this.door
-  }
-  mast(x: number): number {
-    let best = x
+  /** El primer canopy ya tendido que hay que pasar para ir de un punto a otro (null si se llega andando). */
+  cableBetween(from: number, to: number): Cable | null {
+    const f = this.field
+    let best: Cable | null = null
     let near = Infinity
-    for (const m of this.field?.heights.masts[this.tier] ?? []) {
-      const d = Math.abs(m - x)
-      // De los dos de su cima, mejor el que queda hacia casa.
-      const cost = d + (Math.abs(m - this.door) > Math.abs(x - this.door) ? 60 : 0)
-      if (cost >= near) continue
-      near = cost
-      best = m
+    for (const q of f?.heights.cables[this.tier] ?? []) {
+      const mid = (q.west + q.east) / 2
+      if (from < mid === to < mid || Math.abs(mid - from) >= near || (f?.bridge(this.tier, q.gap) ?? 0) < 100) continue
+      near = Math.abs(mid - from)
+      best = q
     }
     return best
+  }
+  hook(x: number): void {
+    this.out.push({ type: 'zipOn', x, y: skyY(this.tier) })
   }
   unhook(x: number): void {
     this.out.push({ type: 'zipOff', x, y: skyY(this.tier) })
@@ -410,7 +407,9 @@ export class SkyVisit implements SkySite {
       this.advance((seconds * SKY.build * (1 + SKY.tools.rope * this.state.tools.rope) * 100) / Math.max(1, px))
       if (this.beat > 2.4) {
         this.beat = 0
-        this.out.push({ type: 'plank', x: this.tip, y, kind: this.find })
+        // Tablas y madera de las torres; cuando toca tensar el cable suena a herramienta.
+        const cable = this.way === 'zip' && f.bridge(this.tier, this.gapAt) > ZIPLINE.towers * 100
+        this.out.push({ type: cable ? 'work' : 'plank', x: this.way === 'zip' ? this.edge - this.dir * ZIPLINE.stand : this.tip, y, kind: this.find })
       }
       return
     }
@@ -428,14 +427,11 @@ export class SkyVisit implements SkySite {
     const y = skyY(this.tier)
     if (this.job === 'build' && this.gapAt >= 0) {
       if (!f.span(this.tier, this.gapAt, amount)) return
-      this.state.bridges++
+      const way = this.way
+      if (way === 'zip') this.state.zips++
+      else this.state.bridges++
       this.crew.cheer(2.2)
-      this.out.push({ type: 'bridge', x: (this.edge + this.across) / 2, y })
-      if (zipped(f, this.tier)) {
-        this.state.zips++
-        f.version++
-        this.out.push({ type: 'zip', tier: this.tier })
-      }
+      this.out.push({ type: 'bridge', way, first: (way === 'zip' ? this.state.zips : this.state.bridges) === 1, tier: this.tier, x: (this.edge + this.across) / 2, y })
       this.plan()
       return
     }
@@ -571,7 +567,8 @@ export class SkyVisit implements SkySite {
     this.soar(dt)
     this.drift(dt)
     this.dripping(dt)
-    this.crew.update(dt, this)
+    // En la isla y volando los lleva otro: aquí solo andan los que han bajado.
+    if (this.phase === 'work' || this.phase === 'gather') this.crew.update(dt, this)
     this.follow(dt)
   }
 
@@ -901,16 +898,28 @@ export class SkyVisit implements SkySite {
     this.gather(-1)
   }
 
-  /** Lo que cae un puente en un punto (px), y se mece. */
-  dip(x: number, time: number): number {
+  /**
+   * Px por debajo del borde del suelo en los que pisa quien está en `x` por el carril `z`. En la cima, el de siempre; en un
+   * puente, sobre las tablas, que ceden y se mecen y son mucho más estrechas.
+   */
+  foot(x: number, z: number, time: number): number {
     const f = this.field
     const r = this.row
-    if (!f || !r || f.peakAt(this.tier, x) >= 0) return 0
-    const g = r.peaks.findIndex((p) => p.x > x) - 1
-    if (g < 0) return 0
-    const [a, b] = f.gap(this.tier, g)
-    const u = (x - a) / Math.max(1, b - a)
-    return dipAt(u, b - a, f.bridge(this.tier, g), time, g)
+    const lane = laneY(z)
+    if (!f || !r || f.peakAt(this.tier, x) >= 0) return lane
+    let g = -1
+    for (const p of r.peaks) {
+      if (p.x > x) break
+      g++
+    }
+    const a = r.peaks[g]
+    const b = r.peaks[g + 1]
+    if (!a || !b || wayOf(f, this.tier, g) === 'zip') return lane
+    const x0 = a.x + a.w / 2
+    const x1 = b.x - b.w / 2
+    const deck = 1 + lane * DECK_LANE + dipAt((x - x0) / Math.max(1, x1 - x0), x1 - x0, f.bridge(this.tier, g), time, g)
+    // Del suelo a las tablas, sin escalón.
+    return lane + (deck - lane) * Math.min(1, Math.min(x - x0, x1 - x) / 14)
   }
 }
 

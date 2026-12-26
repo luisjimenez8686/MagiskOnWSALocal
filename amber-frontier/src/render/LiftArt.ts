@@ -1,6 +1,6 @@
 import { MINE, RELAY, SEISMO, SKY } from '../game/config'
 import { bare, linked, railOf, type Sounding } from '../game/world/Depths'
-import { zipped } from '../game/world/Heights'
+import { wayOf } from '../game/world/Heights'
 import { zoneOf, type MineZone } from '../game/world/Levels'
 import { AMBER_VEIN, mineIndex, ORE, topRow, type MineField } from '../game/world/Mine'
 import type { SkyField } from '../game/world/Sky'
@@ -100,13 +100,18 @@ function paintSky(g: CanvasRenderingContext2D, v: LiftView, t: number, y: number
     if (!f || !next) continue
     const x1 = Math.round(((next.x - next.w / 2 - lo) / span) * (LIFT_W - 6)) + 3
     const br = f.bridge(t, i)
-    if (br > 0) {
+    if (br <= 0) continue
+    if (wayOf(f, t, i) === 'zip') {
+      // Canopy: dos postes y el cable por arriba.
+      g.fillStyle = br >= 100 ? '#ffe9b0' : '#8a7356'
+      g.fillRect(b - 1, top - 4, 1, 4)
+      g.fillRect(x1, top - 4, 1, 4)
+      g.fillRect(b, top - 4, 1, 1)
+      g.fillRect(x1 - 1, top - 4, 1, 1)
+      g.fillRect(b + 1, top - 3, x1 - b - 2, 1)
+    } else {
       g.fillStyle = br >= 100 ? '#f0d09a' : '#8a7356'
       g.fillRect(b, top, x1 - b, 1)
-    }
-    if (zipped(f, t)) {
-      g.fillStyle = '#ffe9b0'
-      g.fillRect(b - 2, top - 4, x1 - b + 4, 1)
     }
   }
   if (f && open) {

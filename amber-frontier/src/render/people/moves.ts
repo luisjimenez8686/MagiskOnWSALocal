@@ -60,6 +60,7 @@ export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   push: { n: 12, secs: 1, stride: 32 },
   light: { n: 10, secs: 1, once: true },
   glide: { n: 6, secs: 1.8 },
+  hang: { n: 8, secs: 2.8 },
   // Media vuelta (con una caja en brazos, `haul`): se abre, de cara y se cierra hacia el otro lado.
   turn: { n: 3, secs: 1, once: true },
   haul: { n: 3, secs: 1, once: true },
@@ -612,6 +613,23 @@ function glide(i: number, n: number): Pose {
   return { ...STAND, lean: -1.4, head: [-2.6, 0.4], footN: [-5 + s * 0.6, 1.4, 0.95], footF: [-3.4 - s * 0.6, 1, 0.95], handN: [14.6, -4 + s * 0.4], handF: [13.8, -5 + s * 0.4], face: i === n - 1 ? 'blink' : 'happy', beat: i }
 }
 
+/** Colgado del cable: las dos manos en la polea, recostado en el arnés y las piernas encogidas, que se balancean. */
+function hang(i: number, n: number): Pose {
+  const s = Math.sin((i / n) * Math.PI * 2)
+  const c = Math.cos((i / n) * Math.PI * 2)
+  return {
+    ...STAND,
+    lean: -4.6 - s * 0.5,
+    footN: [6.6 + s * 2, 6.4 + s * 0.9, -0.3],
+    footF: [11 + c * 1.4, 10.6 + c * 0.8, -0.42],
+    handN: [13.4 + s * 0.5, -15.6],
+    handF: [15.6 + s * 0.5, -15.2],
+    head: [-0.6 + s * 0.3, -0.4],
+    face: i === n - 1 ? 'blink' : i < 5 ? 'happy' : 'calm',
+    beat: i,
+  }
+}
+
 export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
   const n = MOVES[move].n
   switch (move) {
@@ -653,6 +671,7 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
     case 'turn': case 'haul': return turn(id, i, move === 'haul')
     case 'cheer': return cheer(id, i)
     case 'glide': return glide(i, n)
+    case 'hang': return hang(i, n)
     case 'ride':
       // Sentado en un vehículo: mira el paisaje con las manos en el regazo.
       return { ...STAND, handN: [7, 14], handF: [8, 13.6], sink: BREATH[i * 2] ?? 0, head: [[0, 0, 1, 1][i] ?? 0, 0], face: i === 3 ? 'happy' : i === 1 ? 'blink' : 'calm', beat: i }

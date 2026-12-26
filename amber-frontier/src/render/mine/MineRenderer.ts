@@ -1,4 +1,4 @@
-import { GAME_HEIGHT, GROUND_Y, MINE, PX_PER_METRE, RAIL, RELAY, VAULT } from '../../game/config'
+import { GAME_HEIGHT, GROUND_Y, laneY, MINE, PX_PER_METRE, RAIL, RELAY, VAULT } from '../../game/config'
 import type { GameWorld } from '../../game/GameWorld'
 import type { PlayableBiomeId } from '../../game/world/biomes'
 import { bare, linked } from '../../game/world/Depths'
@@ -714,7 +714,7 @@ export class MineRenderer {
     }
     for (const m of v.crew.members) {
       if (m.aboard) continue
-      const y = LAMP_Y + 8 + m.z + lampDrop(m.move)
+      const y = LAMP_Y + 8 + laneY(m.z) + lampDrop(m.move)
       g.globalAlpha = 0.7
       this.spot(g, m.x - vx, y + 14, REACH.lamp * lamp, 66 * lamp)
       g.globalAlpha = 0.6
@@ -831,7 +831,7 @@ export class MineRenderer {
       const x = Math.round(m.x) - vx
       if (x < -110 || x > width + 110) continue
       ctx.save()
-      ctx.translate(x, LAMP_Y - 17 + Math.round(m.z) + lampDrop(m.move))
+      ctx.translate(x, LAMP_Y - 17 + Math.round(laneY(m.z)) + lampDrop(m.move))
       ctx.scale(m.face, 1)
       ctx.globalAlpha = wet ? 0.3 : 0.4
       ctx.drawImage(this.beam, 7, 0)

@@ -19,6 +19,8 @@ export type SoundName =
   | 'spool' | 'settle' | 'glide' | 'rope' | 'bridge' | 'chip'
   // (L5·11–19) El cable, la losa, la gruta, las semillas, la resina, la tirolina y el relevo.
   | 'cable' | 'slab' | 'unseal' | 'grotto' | 'seeds' | 'resin' | 'zipline' | 'landing' | 'rest'
+  // (L5·21) El pico en la roca firme y el cincel junto al fósil.
+  | 'pickFirm' | 'pickBone'
 export const SOUND_NAMES: readonly SoundName[] = [
   'click', 'pickup', 'coin', 'notify', 'shutter', 'sonar', 'flow', 'rescue', 'hatch', 'levelUp', 'flare',
   'calm', 'darts', 'scan', 'warn', 'dome', 'resolved', 'chest',
@@ -27,6 +29,7 @@ export const SOUND_NAMES: readonly SoundName[] = [
   'dig', 'crumble', 'gem', 'torch', 'timber', 'cart', 'lift', 'clank', 'discovery',
   'spool', 'settle', 'glide', 'rope', 'bridge', 'chip',
   'cable', 'slab', 'unseal', 'grotto', 'seeds', 'resin', 'zipline', 'landing', 'rest',
+  'pickFirm', 'pickBone',
 ]
 
 export const FX_RATE = NATURE_RATE
@@ -306,6 +309,30 @@ export function bakeEffect(name: SoundName): Float32Array {
       grain(x, 60, 172, 0.034, 0.7, -0.25)
       for (let i = 0; i < 6; i++) grain(x, Math.floor((0.07 + rng() * 0.26) * FX_RATE), 640 + rng() * 900, 0.004 + rng() * 0.004, 0.16 * (1 - i / 8))
       return normalise(outdoors(fade(x, 0.2), 0.4), 0.03)
+    }
+    case 'pickFirm': {
+      // Segunda capa: la roca está sana. Golpe más hondo y cerrado, un armónico de piedra y una lasca que cae.
+      const x = buffer(0.75)
+      grain(x, 40, 860, 0.018, 0.5)
+      grain(x, 40, 1420, 0.009, 0.24)
+      grain(x, 60, 118, 0.055, 0.85, -0.3)
+      grain(x, Math.floor(0.006 * FX_RATE), 430, 0.05, 0.3)
+      for (let i = 0; i < 3; i++) grain(x, Math.floor((0.16 + i * 0.075 + rng() * 0.03) * FX_RATE), 520 + rng() * 320, 0.009, 0.2 * (1 - i / 4))
+      return normalise(outdoors(fade(x, 0.25), 0.5), 0.031)
+    }
+    case 'pickBone': {
+      // Junto al fósil se cambia el pico por el cincel: tres toques finos y dos pasadas de cepillo.
+      const x = buffer(1.05)
+      for (const [at, f, g] of [[0.004, 1980, 0.5], [0.13, 2140, 0.42], [0.255, 1890, 0.36]] as const) {
+        grain(x, Math.floor(at * FX_RATE), f, 0.01, g)
+        grain(x, Math.floor(at * FX_RATE), f * 0.37, 0.02, g * 0.55)
+        grain(x, Math.floor(at * FX_RATE), 236, 0.03, g * 0.4, -0.1)
+      }
+      for (let k = 0; k < 2; k++) for (let i = 0; i < 46; i++) {
+        const u = i / 46
+        grain(x, Math.floor((0.44 + k * 0.24 + u * 0.17) * FX_RATE), 900 + rng() * 1300, 0.003 + rng() * 0.003, 0.05 * Math.sin(u * Math.PI))
+      }
+      return normalise(outdoors(fade(x, 0.25), 0.4), 0.026)
     }
     case 'stabilize': {
       // Rescate: acorde cálido que se abre despacio, como un suspiro de alivio.

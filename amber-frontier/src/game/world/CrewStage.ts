@@ -16,8 +16,8 @@ export type CrewMove =
   | 'hike' | 'wave' | 'stretch'
   // En la mina: picar por encima de la cabeza, empujar la vagoneta y colgar una antorcha.
   | 'hew' | 'push' | 'light'
-  // En el cielo: colgado del ala delta.
-  | 'glide'
+  // En el cielo: colgado del ala delta, y del cable de un canopy.
+  | 'glide' | 'hang'
 /**
  * Qué pasa en la escena: estaciones de campo, de marcha hacia la siguiente, registrando la guarida, a la carrera (Fiebre),
  * reponiéndose, en guardia (la Arena y las emergencias), bajo el domo, de viaje en el vehículo o de descanso en el Parque.
@@ -234,8 +234,9 @@ export class CrewMember {
   x = 0
   /** Px que baja (o sube) respecto de la línea del suelo: los de delante tapan a los de detrás. */
   z = 0
-  /** Px que lleva los pies por encima del suelo (colgado de una tirolina). */
+  /** Px que lleva los pies por encima del suelo (o por debajo, si es negativo) quien cuelga de un cable, y si está colgado. */
   rise = 0
+  hung = false
   face: 1 | -1 = 1
   /** s que le quedan para terminar de darse la vuelta hacia `face`. */
   spin = 0

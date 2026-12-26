@@ -5,8 +5,8 @@ import { flyersOf, type SkyField } from './Sky'
 
 /**
  * (L5·15, 16, 18) Lo que hay entre los pilares del cielo: columnas de aire caliente que suben por el vacío, nidos
- * escondidos en las cornisas a los que solo se llega volando, el observatorio que se puede restaurar y las tirolinas que
- * quedan tendidas cuando una altura tiene todos sus puentes. Sale de la semilla con su propia racha de suertes: los
+ * escondidos en las cornisas a los que solo se llega volando, el observatorio que se puede restaurar y cómo se cruza cada
+ * vacío: por un puente colgante o por un canopy. Sale de la semilla con su propia racha de suertes: los
  * pilares de siempre no se mueven. Lógica pura.
  */
 export interface Thermal {
@@ -20,12 +20,23 @@ export interface Thermal {
   readonly species: SpeciesId
 }
 
+/** Cómo se cruza un vacío. Nunca de las dos maneras. */
+export type Way = 'bridge' | 'zip'
+
+/** Un canopy: el cable va de la torre del oeste a la del este. */
+export interface Cable {
+  readonly gap: number
+  readonly west: number
+  readonly east: number
+}
+
 export interface Heights {
   readonly thermals: readonly Thermal[]
   /** Altura en la que están las ruinas del observatorio. */
   readonly dome: number
-  /** Postes de la tirolina de cada altura, de oeste a este. */
-  readonly masts: readonly (readonly number[])[]
+  /** De cada altura, cómo se cruza cada vacío (se van alternando) y dónde están sus canopys. */
+  readonly ways: readonly (readonly Way[])[]
+  readonly cables: readonly (readonly Cable[])[]
 }
 
 export function heightsOf(f: SkyField): Heights {
@@ -55,9 +66,18 @@ export function heightsOf(f: SkyField): Heights {
       })
     }
   }
-  // Dos postes por cima, a un paso de cada borde: el cable pasa por encima de los puentes.
-  const masts = f.rows.map((r) => r.peaks.flatMap((p, i) => [...(i > 0 ? [p.x - p.w / 2 + 34] : []), ...(i < r.peaks.length - 1 ? [p.x + p.w / 2 - 34] : [])]))
-  return { thermals, dome, masts }
+  // Un vacío se cruza por puente, el siguiente por canopy, y así. Con cuál se empieza lo dice la semilla, en su propia racha.
+  const coin = mulberry((f.isle.seed ^ 0x39d1c7e3) >>> 0)
+  const ways = f.rows.map((r) => {
+    const odd = coin() < 0.5 ? 0 : 1
+    return r.peaks.slice(1).map((_, g): Way => (g % 2 === odd ? 'zip' : 'bridge'))
+  })
+  const cables = ways.map((row, tier) => row.flatMap((way, gap): Cable[] => {
+    if (way !== 'zip') return []
+    const [a, b] = f.gap(tier, gap)
+    return [{ gap, west: Math.round(a) - ZIPLINE.stand, east: Math.round(b) + ZIPLINE.stand }]
+  }))
+  return { thermals, dome, ways, cables }
 }
 
 /** Dónde está el nido de una corriente: x de la cornisa. */
@@ -72,35 +92,19 @@ export function draft(f: SkyField, tier: number, x: number): number {
   return 1
 }
 
-/** (L5·18) Con todos los puentes de una altura tendidos, queda puesta la tirolina de regreso. */
-export function zipped(f: SkyField, tier: number): boolean {
-  if (tier >= f.isle.high) return false
-  for (let g = 0; g < f.row(tier).peaks.length - 1; g++) if (f.bridge(tier, g) < 100) return false
-  return true
+/** (L5·18) Cómo se cruza un vacío. */
+export const wayOf = (f: SkyField, tier: number, gap: number): Way => f.heights.ways[tier]?.[gap] ?? 'bridge'
+
+/** Cuántos canopys hay ya tendidos en una altura. */
+export function cablesUp(f: SkyField, tier: number): number {
+  let n = 0
+  if (tier < f.isle.high) for (const q of f.heights.cables[tier] ?? []) if (f.bridge(tier, q.gap) >= 100) n++
+  return n
 }
 
-/** Poste en el que acaba la tirolina en la cima del helicóptero, viniendo del oeste (`face` 1) o del este (−1). */
-export function landing(f: SkyField, tier: number, face: 1 | -1): number {
-  const r = f.row(tier)
-  const p = r.peaks[r.home]
-  return p ? p.x - face * (p.w / 2 - 34) : r.pad
-}
-
-/** Alto del cable de la tirolina sobre el suelo en un punto (px); 0 donde no hay. En la cima del helicóptero no pasa. */
-export function cableAt(f: SkyField, tier: number, x: number): number {
-  const m = f.heights.masts[tier]
-  if (!m) return 0
-  const west = landing(f, tier, 1)
-  const east = landing(f, tier, -1)
-  if (x > west && x < east) return 0
-  for (let i = 1; i < m.length; i++) {
-    const a = m[i - 1] ?? 0
-    const b = m[i] ?? 0
-    if (x < a || x > b || (a === west && b === east)) continue
-    const u = (x - a) / Math.max(1, b - a)
-    const from = a === east ? ZIPLINE.low : ZIPLINE.mast
-    const to = b === west ? ZIPLINE.low : ZIPLINE.mast
-    return from + (to - from) * u - 4 * u * (1 - u) * ZIPLINE.sag * Math.min(1, (b - a) / 420)
-  }
-  return 0
+/** Alto del cable de un canopy sobre el suelo (px) en un punto; `top`: alto en las torres; `taut` 0–1: lo tenso que está ya. */
+export function cableAt(q: Cable, x: number, top: number = ZIPLINE.mast, taut = 1): number {
+  const len = q.east - q.west
+  const u = Math.max(0, Math.min(1, (x - q.west) / Math.max(1, len)))
+  return top - 4 * u * (1 - u) * (ZIPLINE.sag + ZIPLINE.slack * (1 - taut)) * Math.min(1, len / 400)
 }

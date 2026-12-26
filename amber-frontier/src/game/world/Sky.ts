@@ -75,7 +75,7 @@ export interface SkyState {
   peaks: number
   bridges: number
   nests: number
-  /** (L5·15, 17, 18) Nidos escondidos, gotas de resina recogidas y tirolinas tendidas. */
+  /** (L5·15, 17, 18) Nidos escondidos, gotas de resina recogidas y canopys tendidos. */
   hidden: number
   resin: number
   zips: number

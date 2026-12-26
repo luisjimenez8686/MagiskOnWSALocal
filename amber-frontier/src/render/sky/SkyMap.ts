@@ -1,3 +1,4 @@
+import { wayOf } from '../../game/world/Heights'
 import { SKY } from '../../game/config'
 import { SKY_COLOR } from '../../game/GameWorld'
 import type { SkyField, SkyRow } from '../../game/world/Sky'
@@ -32,7 +33,16 @@ function paintRow(g: CanvasRenderingContext2D, f: SkyField, row: SkyRow, w: numb
       const v = f.bridge(row.tier, i)
       const x0 = b
       const x1 = Math.round(at(next.x - next.w / 2))
-      if (v > 0) {
+      if (v > 0 && wayOf(f, row.tier, i) === 'zip') {
+        // Canopy: un poste a cada lado y el cable, que cede en el medio.
+        const up = h > 16 ? 5 : 3
+        g.fillStyle = v >= 100 ? '#ffe9b0' : '#8a7356'
+        g.fillRect(x0 - 1, top - up, 1, up)
+        g.fillRect(x1, top - up, 1, up)
+        g.fillRect(x0, top - up, 1, 1)
+        g.fillRect(x1 - 1, top - up, 1, 1)
+        g.fillRect(x0 + 1, top - up + 1, x1 - x0 - 2, 1)
+      } else if (v > 0) {
         g.fillStyle = v >= 100 ? '#e8c48a' : '#8a7356'
         g.fillRect(x0, top + 1, x1 - x0, 1)
       }

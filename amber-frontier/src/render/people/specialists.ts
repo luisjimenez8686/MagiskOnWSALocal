@@ -208,7 +208,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   }
 
   // --- espalda
-  const seated = move === 'ride' || move === 'sit' || move === 'glide'
+  const seated = move === 'ride' || move === 'sit' || move === 'glide' || move === 'hang'
   if (!behind) layer((q) => {
     if (dive) airTanks(q, b, coat)
     if (id === 'tracker' && move !== 'aim' && !seated) slungRifle(q, b, t.gear, dive)

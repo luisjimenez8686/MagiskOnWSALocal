@@ -462,6 +462,23 @@ export function attackStyle(id: SpeciesId): AttackStyle {
   }
 }
 
+/** (L5·21) Lo que asoma primero en el yacimiento de cada especie: su pieza más reconocible. */
+export type FossilFind = 'skull' | 'claw' | 'ammonite' | 'vertebra'
+export const FOSSIL_FINDS: readonly FossilFind[] = ['skull', 'claw', 'ammonite', 'vertebra']
+
+export function fossilFind(id: SpeciesId): FossilFind {
+  if (CLAWS.has(id) || RUNNERS.has(id)) return 'claw'
+  const { size } = SPECIES[id]
+  switch (vocalFamily(id)) {
+    case 'raptor': case 'glider': case 'pterosaur': return 'claw'
+    // Con los nadadores pequeños salen amonitas; los grandes dejan un cráneo de dientes cónicos.
+    case 'fish': return 'ammonite'
+    case 'marine': return size === 'small' || size === 'medium' ? 'ammonite' : 'skull'
+    case 'sauropod': case 'thyreophoran': return 'vertebra'
+    case 'theropod': case 'ceratopsian': case 'hadrosaur': case 'crocodilian': case 'synapsid': return 'skull'
+  }
+}
+
 /** (21) Plano corporal de cada especie (vocalizaciones por familia). */
 export const PLAN_OF: Readonly<Record<SpeciesId, BodyPlanFamily>> = perSpecies((id) => {
   const d = SPECIES[id].diet

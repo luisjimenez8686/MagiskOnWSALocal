@@ -131,7 +131,7 @@ function canteen(p: Painter, x: number, y: number, ang: number): void {
 
 /** Animaciones en las que las manos llevan una herramienta común y no el instrumento propio. */
 export const usesTool = (move: Move): boolean =>
-  move === 'dig' || move === 'hew' || move === 'push' || move === 'light' || move === 'shovel' || move === 'brush' || move === 'carry' || move === 'haul' || move === 'note' || move === 'point' || move === 'inspect' || move === 'drink' || move === 'brace' || move === 'lift' || move === 'stow' || move === 'glide' || usesCampTool(move)
+  move === 'dig' || move === 'hew' || move === 'push' || move === 'light' || move === 'shovel' || move === 'brush' || move === 'carry' || move === 'haul' || move === 'note' || move === 'point' || move === 'inspect' || move === 'drink' || move === 'brace' || move === 'lift' || move === 'stow' || move === 'glide' || move === 'hang' || usesCampTool(move)
 
 /** Con el pico en alto el mango pasa por detrás de la cabeza. */
 export function toolBehind(p: Painter, b: Bones, move: Move, pose: Pose, tier: number): void {
@@ -169,6 +169,18 @@ export function toolFront(p: Painter, id: SpecialistId, b: Bones, move: Move, po
     }
     case 'push':
       return
+    case 'hang': {
+      // La eslinga, del arnés del pecho a la polea, con su mosquetón; y el manillar en el que van las manos.
+      const x = (b.haN[0] + b.haF[0]) / 2
+      const y = Math.min(b.haN[1], b.haF[1])
+      p.begin()
+      p.line(b.chest[0] + 5, b.chest[1] + 9, x, y - 5, 2, tone(AMBER, 0.2))
+      p.rect(Math.round(b.chest[0]) + 4, Math.round(b.chest[1]) + 7, 3, 4, tone(STEEL, 0.6))
+      p.rect(Math.round(x) - 6, Math.round(y) - 1, 13, 2, tone(STEEL, 0.1))
+      p.rect(Math.round(x), Math.round(y) - 6, 2, 6, tone(STEEL, 0.3))
+      p.end({ ink: 0.55, shadow: 0 })
+      return
+    }
     case 'light':
       if (i < 7) torch(p, b.haF[0], b.haF[1], -1.35, i)
       return

@@ -1,5 +1,5 @@
 import { siteOf, type FossilSiteKind } from '../../game/config'
-import { SPECIES, type Diet, type SpeciesId } from '../../game/speciesCatalog'
+import { fossilFind, SPECIES, type Diet, type FossilFind, type SpeciesId } from '../../game/speciesCatalog'
 import type { PlayableBiomeId } from '../../game/world/biomes'
 import { ball, bar, cable, poly, STEEL } from '../art/build'
 import { basalt, crystals } from '../art/geo'
@@ -8,12 +8,14 @@ import { clamp, hex, mix, Painter, ramp, rgb, tone, type Ramp, type RGB } from '
 import { BONE, CORAL_O, DARK, longBone, MATS, PINK, PURPLE, skull, TIP, type Mats } from '../destinations/kit'
 import { setGlow } from '../Emissive'
 import { hash } from './dino/Raster'
+import { around, column, find } from './fossilFinds'
 
 /**
  * Yacimientos de la expedición de campo: el bloque que se excava en cada isla (roca estratificada, roca con vetas de
  * ámbar, arrecife fósil, brea, hielo o columnas de basalto) con el fósil dentro. Cada bloque tiene cuatro láminas: tal
- * como se encuentra, a la mitad, casi abierto y con el fósil a la luz. A escala: 35 px = 1 m (la vara de medir que
- * acompaña a cada tajo mide un metro justo).
+ * como se encuentra, con la segunda capa a la vista, con la silueta del hallazgo asomando (L5·21: cráneo, garra,
+ * amonita o vértebra, según la especie) y con el fósil a la luz. A escala: 35 px = 1 m (la vara de medir que acompaña a
+ * cada tajo mide un metro justo).
  *
  * Todo se hornea por pasos mientras el equipo llega a la isla (`warm`, una lámina por fotograma); dibujar solo copia.
  */
@@ -31,7 +33,9 @@ export const SITE_SINK = 3
 const SMALL = { w: 124, h: 76, half: 43, tall: 57, open: 0.62 } as const
 const LARGE = { w: 244, h: 98, half: 97, tall: 83, open: 0.78 } as const
 /** Cuánto del hueco está abierto en cada lámina. */
-const OPEN = [0.32, 0.66, 0.9, 1.08] as const
+const OPEN = [0.32, 0.6, 0.92, 1.08] as const
+/** Cuánto se ha limpiado, en cada lámina, lo que acompaña al hallazgo y el hallazgo mismo (el resto es matriz pegada). */
+const CLEAN = [[0.1, 0.12], [0.2, 0.24], [0.42, 1], [1, 1]] as const
 /** Islas que se conservan horneadas a la vez. */
 const KEEP = 3
 
@@ -335,10 +339,49 @@ function fossil(p: Painter, diet: Diet, x: number, y: number, L: number, big: bo
   }
 }
 
+/** El fósil de un yacimiento colosal y dónde va, en él, la pieza que asoma primero: [x, y, tamaño] en largos del animal. */
+const SPOT: Readonly<Record<FossilFind, readonly [number, number, number]>> = {
+  skull: [-0.36, -0.02, 0.27],
+  claw: [-0.2, 0.08, 0.24],
+  ammonite: [0.3, -0.12, 0.27],
+  vertebra: [0.03, -0.05, 0.27],
+}
+
+/** (L5·21) Encaja el fósil en la matriz del hueco, tan limpio como toca en esta lámina. */
+function embed(core: Painter, diet: Diet, what: FossilFind, x: number, y: number, half: number, big: boolean, crack: SiteCrack, s: Style): void {
+  const rest = new Painter(core.w, core.h)
+  const main = new Painter(core.w, core.h)
+  if (big) {
+    const L = half * 1.62
+    const [dx, dy, k] = SPOT[what]
+    fossil(rest, diet, x, y, L, true)
+    // Cada pieza va donde le toca en el esqueleto: el cráneo sobre el suyo, las vértebras de lado en la columna…
+    if (what === 'vertebra') column(main, x + dx * L, y + dy * L, k * L)
+    else find(main, what, diet, x + dx * L, y + dy * L, k * L)
+  } else {
+    around(rest, what, diet, x, y + 1, 40)
+    find(main, what, diet, x, y + 1, 40)
+  }
+  const [a, b] = CLEAN[crack]
+  const rim = crack === 2 ? s.lip : null
+  for (let py = 0; py < core.h; py++) for (let px = 0; px < core.w; px++) {
+    const under = rest.get(px, py)
+    const over = main.get(px, py)
+    if (!under && !over) {
+      // El surco que deja el cincel alrededor de la pieza: luz por arriba y sombra por debajo.
+      if (rim && main.has(px + 1, py + 1)) core.put(px, py, rim, 0.7)
+      else if (rim && main.has(px - 1, py - 2)) core.put(px, py, [14, 10, 24], 0.6)
+      continue
+    }
+    if (under) core.put(px, py, under, a)
+    if (over) core.put(px, py, over, b)
+  }
+}
+
 // ---------------------------------------------------------------- composición
 
 /** Una lámina del yacimiento: bloque, hueco abierto hasta `crack`, grietas, escombro y útiles de medida. */
-function paint(biome: PlayableBiomeId, diet: Diet, big: boolean, crack: SiteCrack): HTMLCanvasElement {
+function paint(biome: PlayableBiomeId, diet: Diet, what: FossilFind, big: boolean, crack: SiteCrack): HTMLCanvasElement {
   const f = frame(big)
   const s = styleOf(biome)
   const seed = biome.length * 3 + (big ? 5 : 0) + 2
@@ -353,7 +396,7 @@ function paint(biome: PlayableBiomeId, diet: Diet, big: boolean, crack: SiteCrac
   // Interior del hueco: la matriz oscura con el fósil encajado.
   const core = new Painter(f.w, f.h)
   core.area(0, 0, f.w, f.h, (x, y) => tone(s.inner, -0.25 + (y - oy) * 0.012 + core.relief(x, y, 7, seed + 4) * 0.7 + (core.noise(x, y, 3, seed) - 0.5) * 0.3))
-  fossil(core, diet, ox, oy + (big ? 0 : 2), half * (big ? 1.62 : 1.5), big)
+  embed(core, diet, what, ox, oy, half, big, crack, s)
   const F = { tilt: 0, crack: false }
   const depth = (x: number, y: number): number => {
     block.facet(x, y, big ? 9 : 7, seed + 77, F)
@@ -536,8 +579,9 @@ export class FossilSiteArt {
   /** Lámina de un yacimiento (si aún no estaba, se hornea en el acto). */
   cell(biome: PlayableBiomeId, id: SpeciesId, big: boolean, crack: SiteCrack): HTMLCanvasElement {
     const diet = SPECIES[id].diet
-    const s = this.slot(biome, diet, big)
-    return (s[crack] ??= paint(biome, diet, big, crack))
+    const what = fossilFind(id)
+    const s = this.slot(biome, diet, what, big)
+    return (s[crack] ??= paint(biome, diet, what, big, crack))
   }
 
   size(big: boolean): SiteFrame {
@@ -561,17 +605,18 @@ export class FossilSiteArt {
       const id = queue[i]
       if (id === undefined) continue
       const diet = SPECIES[id].diet
-      const s = this.slot(biome, diet, big)
+      const what = fossilFind(id)
+      const s = this.slot(biome, diet, what, big)
       if (s[crack as SiteCrack]) continue
-      s[crack as SiteCrack] = paint(biome, diet, big, crack as SiteCrack)
+      s[crack as SiteCrack] = paint(biome, diet, what, big, crack as SiteCrack)
       return false
     }
     this.vein(big)
     return true
   }
 
-  private slot(biome: PlayableBiomeId, diet: Diet, big: boolean): Cells {
-    const key = `${biome}|${diet}|${big ? 1 : 0}`
+  private slot(biome: PlayableBiomeId, diet: Diet, what: FossilFind, big: boolean): Cells {
+    const key = `${biome}|${diet}|${what}|${big ? 1 : 0}`
     let s = this.slots.get(key)
     if (!s) {
       s = [null, null, null, null]

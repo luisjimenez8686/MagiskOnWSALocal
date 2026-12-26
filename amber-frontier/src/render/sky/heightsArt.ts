@@ -13,7 +13,7 @@ import { skyAir, skyMats, SNOW } from './skyKit'
 
 /**
  * (Lista 5 · 15–19) Lo que se gana en las alturas: el observatorio, el refugio del nivel +3, los nidos de las cornisas,
- * las columnas de aire caliente, la resina que gotea y los postes de la tirolina. A la escala del equipo (35 px por metro).
+ * las columnas de aire caliente, la resina que gotea y las torres de los canopys. A la escala del equipo (35 px por metro).
  */
 const COPPER = ramp('#4fae98', 1, '#123248', '#eafff0')
 const STONE = ramp('#b4aa96', 0.95, '#38324c', '#fff6dc')
@@ -22,6 +22,7 @@ const NAVY = ramp('#2c4a78', 1, '#0a1430', '#cfe4ff')
 const EGG = ramp('#e6d3aa', 0.9, '#6a4a4a', '#fffdf0')
 const RESIN = ramp('#f0981c', 1, '#6e2606', '#fff6c4')
 const ROPE = rgb('#c9a468')
+const ROPE_INK = ramp('#c9a468', 1, '#4a2c1c', '#fff0c4')
 
 const lights = (phase: DayPhase): number => (phase === 'night' ? 1 : phase === 'dusk' ? 0.7 : 0.35)
 
@@ -396,21 +397,52 @@ export function dropArt(): readonly [HTMLCanvasElement, HTMLCanvasElement] {
   return [fall.canvas(), rest.canvas()]
 }
 
-// ---------------------------------------------------------------- (18) tirolina
+// ---------------------------------------------------------------- (18) canopy
 
-export const MAST_W = 34
-/** Poste de madera de `h` px con riostras, la rueda en lo alto y el banderín del color del equipo. El cable va por la fila 12. */
-export function mastArt(h: number): HTMLCanvasElement {
-  const H = h + 12
-  const p = new Painter(MAST_W, H)
-  const c = MAST_W / 2
-  for (const s of [-1, 1] as const) bar(p, c, H - 40, c + s * 14, H - 2, 3, OAK)
-  post(p, c, 8, H - 1, 6, PINE, { kind: 'wood', bands: 30 })
-  bar(p, c - 10, 12, c + 10, 12, 4, OAK)
-  bar(p, c - 9, H - 18, c + 9, H - 18, 2, OAK)
-  for (const y of [15, 15 + ((H - 30) >> 1), H - 24]) p.rect(c - 4, y, 8, 3, ROPE)
-  for (const s of [-1, 1] as const) ball(p, c + s * 9, 8, 4, 4, STEEL, { gloss: 1 })
-  poly(p, [[c + 3, 24], [c + 16, 28], [c + 3, 33]], SCARLET)
+export const TOWER_W = 74
+/** Columna del dibujo por la que pasa el eje de la torre, y fila del cable. */
+export const TOWER_AXIS = 48
+export const TOWER_CABLE = 14
+/**
+ * Torre de salida de un canopy, con el cable a `h` px: cuatro patas de tronco con sus riostras, la viga de la que cuelga la
+ * rueda, los vientos que la sujetan tierra adentro y el banderín del equipo. Mira hacia el este; la de enfrente va en espejo.
+ */
+export function towerArt(h: number): HTMLCanvasElement {
+  const H = h + TOWER_CABLE + 2
+  const p = new Painter(TOWER_W, H)
+  const c = TOWER_AXIS
+  const foot = H - 2
+  // Vientos: dos cuerdas hasta sus estacas, con el tensor a media altura.
+  for (const [x, y] of [[7, 0], [20, 3]] as const) {
+    cable(p, c - 2, TOWER_CABLE + 4, x, foot - 6 + y, 2, ROPE)
+    bar(p, x - 2, foot - 9 + y, x + 1, foot + y, 2.4, OAK)
+  }
+  // Las patas del fondo, más juntas y en sombra.
+  for (const s of [-1, 1] as const) bar(p, c + s * 3, 16, c + s * 8, foot - 3, 3, OAK, { shadow: 0.4 })
+  // Riostras en aspa y travesaños.
+  for (const [y0, y1] of [[24, 46], [48, foot - 8]] as const) {
+    const w0 = 4 + (y0 / foot) * 9
+    const w1 = 4 + (y1 / foot) * 9
+    bar(p, c - w0, y0, c + w1, y1, 2, PINE)
+    bar(p, c + w0, y0, c - w1, y1, 2, PINE)
+  }
+  for (const s of [-1, 1] as const) bar(p, c + s * 4, 10, c + s * 13, foot, 4.4, PINE)
+  for (const y of [22, 47, foot - 6] as const) {
+    const w = 5 + (y / foot) * 9
+    bar(p, c - w, y, c + w, y, 3, OAK)
+    for (const s of [-1, 1] as const) p.rect(Math.round(c + s * (w - 1)) - 2, y - 2, 4, 4, tone(ROPE_INK, 0.35))
+  }
+  // Viga de cabeza y la rueda del cable.
+  bar(p, c - 12, 9, c + 13, 9, 5, OAK)
+  ball(p, c + 7, TOWER_CABLE, 4.6, 4.6, STEEL, { gloss: 1 })
+  p.rect(c + 6, TOWER_CABLE - 1, 3, 3, tone(DARK_STEEL, 0.1))
+  // Casco colgado de su gancho y cuerda recogida.
+  ball(p, c - 9, 31, 4.4, 3.4, SCARLET, { gloss: 1 })
+  p.rect(c - 14, 33, 10, 1, tone(SCARLET, -0.4))
+  for (let k = 0; k < 3; k++) p.rect(c + 9, 52 + k * 2, 7, 1, tone(ROPE_INK, k === 1 ? -0.2 : 0.5))
+  // Banderín.
+  bar(p, c - 11, 1, c - 11, 9, 1.6, OAK)
+  poly(p, [[c - 11, 1], [c - 25, 4], [c - 11, 7]], SCARLET)
   return p.canvas()
 }
 

@@ -21,7 +21,7 @@ import { DEMO_MODE, demoBiomeAllowed, demoSpeciesAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type ApexMechanic, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
 import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
-import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, MAX_DT, MINE, NEXT, POMODORO, PX_PER_METRE, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WONDER, WORLD_EVENTS } from './config'
+import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, laneY, MAX_DT, MINE, NEXT, POMODORO, PX_PER_METRE, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WONDER, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import type { CombatPulse } from './audio/MusicSystem'
 import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StationKind, type TeamPowers, type TripKind } from './ExpeditionSystem'
@@ -61,7 +61,7 @@ import {
 import type { Stance } from './combat/Affinity'
 import { recommendUpgrade } from './combat/TacticalLog'
 import { appearsIn } from './demo'
-import { vocalFamily } from './speciesCatalog'
+import { fossilFind, vocalFamily, type FossilFind } from './speciesCatalog'
 import { FEATHERED, livesIn, ALL_SPECIES, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
 import { BIOME_IDS, BIOMES, PLAYABLE_BIOMES, WEATHER_COLOR, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
@@ -72,7 +72,7 @@ import { goalText, NextSteps, type Goal } from './progression/NextSteps'
 import { newPanelFacts, newPanelState, ProgressionGates, type PanelFacts, type PanelId } from './ProgressionGates'
 import { newWardrobe, PALETTE_COUNT, palettesUnlocked, plainWardrobe, SHOP_PALETTES_END, TOTAL_PALETTES, type WardrobeState } from './progression/Wardrobe'
 import { APEX_ROTATION } from './combat/Combat'
-import { APEX_BOSSES, ENDGAME, SITE_DUST, siteOf } from './config'
+import { APEX_BOSSES, digLayer, ENDGAME, SITE_DUST, siteOf } from './config'
 import {
   clock, effectiveDay, migrationFor, newEndgame, noteRecord, owned, PATENT_BRANCHES, patentsSpent, rankCost, recordOf, shopPrice, treeBonus,
   weekdayOf, weeklyBiome, weeklyEffect, weeklyPlan, weeklyReward, weekOfDay, type EndgameState, type Migration, type PatentBranch, type SectorRecord,
@@ -161,6 +161,13 @@ export interface IslandPlace {
 }
 export const DEST_NAME: Readonly<Record<DestinationKind, TranslationKey>> = { cave: 'dest.cave', nest: 'dest.nest', outpost: 'dest.outpost', pit: 'dest.pit', tower: 'dest.tower', geode: 'dest.geode', station: 'dest.station', dock: 'dest.dock', arena: 'dest.arena', shaft: 'dest.shaft' }
 /** Lo que se anuncia al cerrar cada estación. */
+/** (L5·21) Lo que asoma en el yacimiento. */
+const FIND_FLOAT: Readonly<Record<FossilFind, TranslationKey>> = {
+  skull: 'float.find.skull',
+  claw: 'float.find.claw',
+  ammonite: 'float.find.ammonite',
+  vertebra: 'float.find.vertebra',
+}
 const STATION_DONE: Readonly<Record<StationKind, TranslationKey>> = {
   excavation: 'float.stationDig', safari: 'float.stationSafari', rescue: 'float.stationRescue', apex_milestone: 'float.stationApex', containment: 'float.subdued',
 }
@@ -227,6 +234,8 @@ export class GameWorld {
   private coverAt = -1e9
   /** ¿Ya se celebró la foto de portada de este encuentro? */
   private coverSaid = false
+  /** (L5·21) Ya se ha dicho qué asoma en este yacimiento. */
+  private findSaid = false
   private intactAt = -1e9
 
   readonly rng: Rng
@@ -1808,7 +1817,16 @@ export class GameWorld {
           }
           if (show && !o.onSquad) {
             if (ev.site) {
-              if (o.crit) this.events.push({ type: 'station', kind: ev.station, stage: 'work' })
+              const layer = digLayer(ev.hp / ev.maxHp)
+              if (layer < 2) this.findSaid = false
+              const emerges = layer === 2 && !this.findSaid
+              if (emerges) {
+                // (L5·21) La silueta del hallazgo asoma: se dice qué es y salta la última costra.
+                this.findSaid = true
+                this.floats.spawn(t(FIND_FLOAT[fossilFind(ev.species)]), o.x, GROUND_Y - 100, '#fde68a', false)
+                this.particles.puff(o.x, GROUND_Y - 26, SITE_DUST[siteOf(this.expedition.biome)], 8, 18)
+              }
+              if (o.crit || emerges) this.events.push({ type: 'station', kind: ev.station, stage: 'work', layer })
               if (o.crit) this.particles.puff(o.x - 22, GROUND_Y - 26, SITE_DUST[siteOf(this.expedition.biome)], 3, 9)
             } else if (ev.station === 'safari' && ev.pose === 'eat') this.particles.puff(o.x - 30, this.eventCenterY(ev.species) + (SPECIES[ev.species].diet === 'flyer' || SPECIES[ev.species].diet === 'swimmer' ? 8 : DINO_BOX[SPECIES[ev.species].size].h / 2 - 5), BAIT_CRUMBS, 2, 7)
           }
@@ -3484,9 +3502,11 @@ export class GameWorld {
           this.earn(funds)
           this.teamXp(Math.max(1, Math.round(SKY.xp.bridge * lv)))
           this.events.push({ type: 'progressChanged' })
+          // El primer canopy de la partida se explica.
+          if (e.way === 'zip' && e.first) this.toasts.push(t('toast.zip'), t('toast.zipText', { n: levelText(skyLevel(e.tier)) }), '#7dd3fc', 7)
           if (!show) break
           this.particles.goldenAura(at, y - 4, 130, 18)
-          this.floats.spawn(t('float.skyBridge', { n: formatNumber(funds) }), at, y - 74, '#fde68a', true)
+          this.floats.spawn(t(e.way === 'zip' ? 'float.skyZip' : 'float.skyBridge', { n: formatNumber(funds) }), at, y - 74, '#fde68a', true)
           this.events.push({ type: 'sky', what: 'bridge' })
           break
         }
@@ -3536,10 +3556,8 @@ export class GameWorld {
           this.events.push({ type: 'sky', what: 'resin' })
           break
         }
-        case 'zip':
-          this.toasts.push(t('toast.zip'), t('toast.zipText', { n: levelText(skyLevel(e.tier)) }), '#7dd3fc', 7)
+        case 'zipOn':
           if (show) this.events.push({ type: 'sky', what: 'zip' })
-          this.events.push({ type: 'progressChanged' })
           break
         case 'zipOff':
           if (!show) break
@@ -6554,7 +6572,7 @@ export class GameWorld {
       h.width = TEAM_LAYOUT.hitWidth
       h.height = TEAM_LAYOUT.hitHeight
       h.x = lead.x - h.width / 2
-      h.y = GROUND_Y + lead.z - h.height
+      h.y = GROUND_Y + laneY(lead.z) - h.height
       if (pointInRect(x, y, h, 2)) return 'leader'
       // (L4·9) Dinosaurios en espera: se pueden marcar como objetivo prioritario.
       for (let k = this.expedition.waitingCount; k >= 1; k--) {

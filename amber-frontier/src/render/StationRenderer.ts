@@ -1,4 +1,4 @@
-import { FIELD_STATIONS, GROUND_Y, SKY_FADE, type FieldStationType } from '../game/config'
+import { digLayer, FIELD_STATIONS, GROUND_Y, SKY_FADE, type FieldStationType } from '../game/config'
 import { chargeTime, telegraphs, type ExpeditionSystem, type TrailEvent } from '../game/ExpeditionSystem'
 import type { SpeciesId } from '../game/speciesCatalog'
 import { t, type TranslationKey } from '../i18n'
@@ -30,6 +30,9 @@ const HAZARD_REACH = 330
 const VEIN_FADE = 0.45
 /** Px antes de asomar en los que se hornea lo que viene. */
 const AHEAD_BAKE = 320
+
+/** Color de la barra en cada capa del yacimiento. */
+const SITE_BAR = ['#e7b765', '#f59e0b', '#fb923c'] as const
 
 export class StationRenderer {
   private readonly sites = new FossilSiteArt()
@@ -74,7 +77,7 @@ export class StationRenderer {
     const f = this.sites.size(e.boss)
     const done = e.subdue >= 0
     const left = e.hp / e.maxHp
-    const crack: SiteCrack = done ? 3 : left > 0.5 ? 0 : left > 0.2 ? 1 : 2
+    const crack: SiteCrack = done ? 3 : digLayer(left)
     const sub = done ? e.subdue / e.outro : 1
     // Cada golpe del pico hace vibrar el bloque un píxel.
     const shiver = !done && e.hitFlash > 0 ? (Math.floor(time * 30) % 2 === 0 ? 1 : -1) : 0
@@ -263,7 +266,7 @@ export class StationRenderer {
     const x = cx - (w >> 1)
     const y = GROUND_Y + 2
     const left = Math.max(0, Math.min(1, e.hp / e.maxHp))
-    if (e.site) gauge(ctx, x, y, w, left, left > 0.5 ? '#e7b765' : left > 0.2 ? '#f59e0b' : '#fb923c')
+    if (e.site) gauge(ctx, x, y, w, left, SITE_BAR[digLayer(left)])
     else if (station === 'safari') gauge(ctx, x, y, w, 1 - left, left < 0.25 ? '#fbbf24' : '#4ade80')
     else gauge(ctx, x, y, w, 1 - left, left < 0.25 ? '#a7f3d0' : '#2dd4bf')
     if (e.maxShield > 0 && e.shield > 0) {

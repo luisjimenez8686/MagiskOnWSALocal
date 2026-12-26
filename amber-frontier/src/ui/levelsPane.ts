@@ -4,7 +4,7 @@ import { BIOMES } from '../game/world/biomes'
 import { bare, linked, rootShown } from '../game/world/Depths'
 import { levelText, mineLevel, skyLevel, skyMetres, skyZoneOf, zoneOf } from '../game/world/Levels'
 import { floorY } from '../game/world/Mine'
-import { zipped } from '../game/world/Heights'
+import { cablesUp } from '../game/world/Heights'
 import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
 import { LIFT_H, LIFT_ROW, LIFT_ROWS, LIFT_W, paintLift } from '../render/LiftArt'
@@ -245,7 +245,7 @@ function traitsOf(world: GameWorld, n: number): Trait[] {
   const s = world.skyField
   if (q === RELAY.tier && world.sky.relay) out.push(['relay', t('ui.lift.relay'), true])
   if (!s || q >= s.isle.high) return out
-  if (zipped(s, q)) out.push(['rope', t('ui.lift.zip'), true])
+  if (cablesUp(s, q) > 0) out.push(['rope', t('ui.lift.zip'), true])
   if (s.heights.dome === q) out.push(['dome', t(s.isle.dome ? 'ui.lift.dome' : 'ui.lift.domeRuin'), s.isle.dome])
   if (s.heights.thermals.some((h) => h.tier === q)) out.push(['wing', t('ui.lift.thermal'), false])
   if (skyLevel(q) === SKY.levels) out.push(['fruit', t('ui.lift.resin'), false])

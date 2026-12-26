@@ -6,13 +6,13 @@ export type { SoundName } from './effects'
 /** Separación mínima entre sonidos iguales (ms) para no saturar con acciones rápidas. */
 const MIN_GAP_MS: Readonly<Partial<Record<SoundName, number>>> = {
   coin: 140, click: 40, pickup: 90, notify: 400, warn: 1500, tab: 70, combo: 1500, inclusion: 600,
-  pick: 2600, sonar: 2200, shutter: 900, stabilize: 1500, alarm: 4000, dart: 650, shock: 1200,
+  pick: 2600, pickFirm: 2600, pickBone: 2600, sonar: 2200, shutter: 900, stabilize: 1500, alarm: 4000, dart: 650, shock: 1200,
   dig: 480, crumble: 700, gem: 260, torch: 900, timber: 1500, cart: 2500, lift: 2500, clank: 1500, discovery: 2500,
   spool: 6000, settle: 4000, glide: 2500, rope: 1200, bridge: 2500, chip: 2200,
   cable: 4000, slab: 520, unseal: 3000, grotto: 3000, seeds: 500, resin: 260, zipline: 3500, landing: 700, rest: 4000,
 }
 /** Los que hace el trabajo por sí solo: en modo oficina llegan amortiguados y mucho más espaciados. */
-const WORK_SOUNDS: ReadonlySet<SoundName> = new Set<SoundName>(['pick', 'sonar', 'shutter', 'stabilize', 'alarm', 'dart', 'shock', 'dig', 'crumble', 'torch', 'timber', 'cart', 'lift', 'clank', 'spool', 'settle', 'glide', 'rope', 'chip', 'cable', 'slab', 'landing'])
+const WORK_SOUNDS: ReadonlySet<SoundName> = new Set<SoundName>(['pick', 'pickFirm', 'pickBone', 'sonar', 'shutter', 'stabilize', 'alarm', 'dart', 'shock', 'dig', 'crumble', 'torch', 'timber', 'cart', 'lift', 'clank', 'spool', 'settle', 'glide', 'rope', 'chip', 'cable', 'slab', 'landing'])
 const OFFICE_GAP = 4
 /** Entre dos voces de dinosaurio (ms); en modo oficina, muy de vez en cuando. */
 /** Sin sonidos durante este rato, el audio de los efectos se duerme (ms). Más largo que cualquier efecto. */
@@ -71,14 +71,14 @@ export class SoundSystem {
     return this.ctx
   }
 
-  /** `gain` = fuerza relativa: el final del descanso toca la misma campana, más lejos. */
-  play(name: SoundName, office = false, gain = 1): void {
+  /** `gain` = fuerza relativa: el final del descanso toca la misma campana, más lejos. `rate` = tono (la roca de cada isla). */
+  play(name: SoundName, office = false, gain = 1, rate = 1): void {
     if (this.muted || this.volume <= 0) return
     const now = performance.now()
     const soft = office && WORK_SOUNDS.has(name)
     if (now - (this.lastPlayed.get(name) ?? -Infinity) < (MIN_GAP_MS[name] ?? 0) * (soft ? OFFICE_GAP : 1)) return
     this.lastPlayed.set(name, now)
-    this.fire(name, () => bakeEffect(name), (soft ? OFFICE.gain : 1) * gain, soft ? OFFICE.workLowpass : 0)
+    this.fire(name, () => bakeEffect(name), (soft ? OFFICE.gain : 1) * gain, soft ? OFFICE.workLowpass : 0, rate)
   }
 
   /** (21) Voz de una familia de dinosaurios. */
@@ -91,7 +91,7 @@ export class SoundSystem {
     this.fire(`${family}${v}`, () => bakeVoice(family, v), office ? OFFICE.gain : 1, office ? OFFICE.lowpass : 0)
   }
 
-  private fire(key: string, bake: () => Float32Array, gain: number, lowpass = 0): void {
+  private fire(key: string, bake: () => Float32Array, gain: number, lowpass = 0, rate = 1): void {
     const ctx = this.ensureContext()
     const master = this.master
     if (!ctx || !master) return
@@ -105,7 +105,7 @@ export class SoundSystem {
     const src = ctx.createBufferSource()
     src.buffer = buffer
     // Un pelo distinto cada vez, como en la vida.
-    src.playbackRate.value = 0.985 + Math.random() * 0.03
+    src.playbackRate.value = (0.985 + Math.random() * 0.03) * rate
     const g = ctx.createGain()
     g.gain.value = gain
     let filter: BiquadFilterNode | null = null

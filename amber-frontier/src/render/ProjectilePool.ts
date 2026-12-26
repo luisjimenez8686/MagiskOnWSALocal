@@ -1,4 +1,4 @@
-import { GROUND_Y } from '../game/config'
+import { GROUND_Y, laneY } from '../game/config'
 import type { Shot } from '../game/combat/Combat'
 import type { CrewStage } from '../game/world/CrewStage'
 import { SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
@@ -40,7 +40,7 @@ export class ProjectilePool {
       // Cada disparo sale de donde está quien lo hace, mire hacia donde mire.
       const m = cast.of(id)
       const x0 = Math.round(m.x + m.face * MUZZLE[id][0])
-      const y0 = GROUND_Y + drop + m.z + MUZZLE[id][1] + (m.move === 'snap' ? 9 : 0)
+      const y0 = GROUND_Y + drop + laneY(m.z) + MUZZLE[id][1] + (m.move === 'snap' ? 9 : 0)
       this.away = m.move !== 'work' && m.move !== 'snap' && m.move !== 'aim'
       if (m.x <= goal) this.drawShot(ctx, s, x0, y0, Math.max(x0 + 8, goal - 18), targetY + dy, time)
       else {

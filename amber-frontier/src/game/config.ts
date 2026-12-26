@@ -1327,6 +1327,8 @@ export const FIELD_STATIONS = {
   /** Excavación: ADN extra, probabilidad de que salga una esquirla de ámbar y veta dorada (se puede tocar). */
   digDna: 1.35,
   digShard: 0.12,
+  /** (L5·21) Integridad de la roca en la que se pasa a la segunda capa y a la del fósil (ahí asoma la silueta del hallazgo). */
+  layers: [0.7, 0.4] as readonly [number, number],
   vein: { chance: 0.45, first: [1.2, 3.2] as readonly [number, number], seconds: 4.5, extract: 0.15, amber: 2 },
   /** Safari: fondos extra, estrellas mínimas de la foto con pose y s que dura la pose especial. */
   safariFunds: 1.35,
@@ -1468,6 +1470,14 @@ export const CREW_STAGE = {
   flankStep: 34,
 } as const
 
+/**
+ * Px por debajo del borde del suelo (`GROUND_Y`) en los que pisa quien va por el carril `z` (`CREW_STAGE.back`…`front`).
+ * El fondo de la escena son carriles, no altura: por atrás que se vaya, los pies siempre quedan dentro de la franja de tierra.
+ */
+export function laneY(z: number): number {
+  return z < 0 ? Math.max(0, 2.5 + (2.5 * z) / -CREW_STAGE.back) : 3 + Math.min(CREW_STAGE.front + 1, z)
+}
+
 /** Cómo llega y se marcha el equipo de una emergencia del Parque (px y s). */
 export const RESPONSE_TEAM = {
   /** El todoterreno entra desde esta distancia y tarda esto; para a `truckGap` del último de la fila. */
@@ -1510,6 +1520,9 @@ export const FIELD_BIOME: Readonly<Record<string, { readonly site: FossilSiteKin
   mirror_salt: { site: 'ice', hazard: 'heat' },
 }
 
+/** (L5·21) Tono del pico en cada roca: la brea lo apaga, el hielo lo aclara. */
+export const SITE_PITCH: Readonly<Record<FossilSiteKind, number>> = { sediment: 1, amber: 0.96, reef: 1.07, tar: 0.8, ice: 1.2, basalt: 0.89 }
+
 /** Color del polvo y las lascas que saltan de cada tipo de roca. */
 export const SITE_DUST: Readonly<Record<FossilSiteKind, readonly string[]>> = {
   sediment: ['#d9c39a', '#a98a5e', '#f1e4c4'],
@@ -1522,6 +1535,13 @@ export const SITE_DUST: Readonly<Record<FossilSiteKind, readonly string[]>> = {
 
 export function siteOf(biomeId: string): FossilSiteKind {
   return FIELD_BIOME[biomeId]?.site ?? 'sediment'
+}
+
+/** (L5·21) Capa del yacimiento según la integridad que le queda (0–1): costra, roca firme o lecho del fósil. */
+export type DigLayer = 0 | 1 | 2
+export function digLayer(left: number): DigLayer {
+  const [firm, bed] = FIELD_STATIONS.layers
+  return left < bed ? 2 : left < firm ? 1 : 0
 }
 
 export function hazardOf(biomeId: string): FieldHazard {
@@ -2656,8 +2676,29 @@ export const OBSERVATORY = {
   ahead: 2,
 } as const
 
-/** (L5·18) Tirolina de regreso: velocidad (px/s), alto del cable en los postes y lo que cede (px), y s entre uno y el siguiente. */
-export const ZIPLINE = { speed: 92, accel: 34, mast: 92, low: 74, sag: 14, gap: 1.5 } as const
+/**
+ * (L5·18) Canopy de los pilares: la mitad de los vacíos se cruza colgado de un cable y la otra mitad por un puente, nunca
+ * las dos cosas en el mismo. El cable va de torre a torre, solo por encima del vacío.
+ */
+export const ZIPLINE = {
+  /** Lo más rápido que se cruza y lo que se tarda en coger y perder velocidad (px/s, px/s²). */
+  speed: 84,
+  accel: 30,
+  /** Alto del cable en las torres; de los pies a la polea de quien cuelga, y lo que la lleva por delante; de la torre al borde (px). */
+  mast: 72,
+  hang: 66,
+  grip: 9,
+  stand: 18,
+  /** Lo que cede en el medio, y lo que cuelga de más mientras se tensa (px). */
+  sag: 24,
+  slack: 26,
+  /** Parte de la obra que se va en levantar las torres; el resto es pasar y tensar el cable. */
+  towers: 0.45,
+  /** s que se tarda en engancharse, px entre uno y el siguiente en el cable, y entre los que hacen cola. */
+  clip: 1.1,
+  apart: 96,
+  queue: 25,
+} as const
 
 /** Mover la vista por la isla sin el equipo (`world/IslandView.ts`). */
 export const ISLAND_VIEW = {

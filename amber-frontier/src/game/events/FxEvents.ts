@@ -1,5 +1,5 @@
 import type { WaveEventKind } from '../combat/WaveEvents'
-import { FLOATING_TEXT, LIMITS } from '../config'
+import { FLOATING_TEXT, LIMITS, type DigLayer } from '../config'
 import type { StationKind } from '../ExpeditionSystem'
 
 /**
@@ -31,8 +31,8 @@ export type GameEvent =
   | { type: 'incidentResolved' }
   /** Emergencia de contención del Parque (`dart`: un dardo que acierta de lleno, si se está viendo). */
   | { type: 'emergency'; stage: 'alert' | 'engage' | 'dart' | 'ultimate' | 'backup' | 'sedated' | 'resolved' }
-  /** Trabajo de campo a la vista: llegan a la estación, un golpe de pico de los buenos, y la dejan terminada. */
-  | { type: 'station'; kind: StationKind; stage: 'start' | 'work' | 'done' }
+  /** Trabajo de campo a la vista: llegan a la estación, un golpe de pico de los buenos (y en qué capa), y la dejan terminada. */
+  | { type: 'station'; kind: StationKind; stage: 'start' | 'work' | 'done'; layer?: DigLayer }
   | { type: 'coin' }
   /** La mina: un golpe de pico, una casilla abierta, un hallazgo, una antorcha, la vagoneta al vaciarse y el ascensor. */
   | { type: 'mine'; what: 'pick' | 'break' | 'gem' | 'torch' | 'timber' | 'cart' | 'lift' | 'stop' | 'find' | 'cable' | 'slab' | 'unseal' | 'grotto' | 'seeds' | 'rest' }

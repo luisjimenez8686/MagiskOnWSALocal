@@ -1,4 +1,4 @@
-import { GROUND_Y } from '../game/config'
+import { GROUND_Y, laneY } from '../game/config'
 import { SPECIALIST_IDS } from '../game/SpecialistSystem'
 import type { CrewMember } from '../game/world/CrewStage'
 import type { TerrainSpot } from '../game/world/TerrainSystem'
@@ -88,7 +88,7 @@ export class GroundTraces {
       const x = m.x + (k % 2 === 0 ? 3 : -2)
       if (ground !== 'none') {
         const cell = Math.round((distance + x) / STRIDE)
-        this.print(cell * STRIDE, Math.max(0, Math.round(m.z) + (cell % 2 === 0 ? 3 : 1)), 0, time)
+        this.print(cell * STRIDE, Math.round(laneY(m.z)) + (cell % 2 === 0 ? 1 : -1), 0, time)
       }
       this.splash(x, distance, time, spots)
     }

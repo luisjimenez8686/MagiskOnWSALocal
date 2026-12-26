@@ -3,14 +3,17 @@ import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 import { mulberry } from './AtlasSystem'
 import { CrewMember, type CrewMove } from './CrewStage'
 import { act, byDepth, stride, type Stride } from './Hands'
+import { cableAt, type Cable } from './Heights'
 import type { SkyFind } from './Sky'
 
 /**
  * El equipo en los pilares: quien va delante cruza el vacío en ala delta con la primera cuerda; otros arman el puente
- * tabla a tabla, avanzando sobre lo que ya está puesto; al otro lado unos estudian lo que hay y otros miran el paisaje,
+ * tabla a tabla, avanzando sobre lo que ya está puesto, o levantan las torres de un canopy y tensan el cable; al otro lado unos estudian lo que hay y otros miran el paisaje,
  * hacen fotos, dibujan o descansan al borde. Pasean, no corren.
  */
-type Task = 'none' | 'glide' | 'fly' | 'far' | 'build' | 'survey' | 'spare' | 'board' | 'ride' | 'rest' | 'hook' | 'slide'
+type Task = 'none' | 'glide' | 'fly' | 'far' | 'build' | 'survey' | 'spare' | 'board' | 'ride' | 'rest'
+/** De camino, ante un canopy: ir hasta la torre, engancharse o cruzar colgado. */
+type Via = 'none' | 'walk' | 'clip' | 'slide'
 
 /** Qué toca ahora: cruzar, tender el puente o estudiar lo que hay en la cima. */
 export type SkyJob = 'glide' | 'build' | 'survey' | 'rest'
@@ -34,13 +37,9 @@ export interface SkySite {
   readonly gathering: boolean
   /** Px a cada lado de lo que pasa en los que se ve a quien descansa. */
   readonly span: number
-  /** (L5·18) Tirolina de regreso: si está puesta, a qué altura va el cable y qué poste pilla mejor. */
-  readonly zip: boolean
-  cable(x: number): number
-  mast(x: number): number
-  /** ¿Está el helicóptero al otro lado del vacío?, y poste en el que acaba el cable según hacia dónde se va. */
-  beyond(x: number): boolean
-  landing(face: 1 | -1): number
+  /** (L5·18) El primer canopy que hay que pasar para ir de un punto a otro; alguien se cuelga de él y alguien se suelta. */
+  cableBetween(from: number, to: number): Cable | null
+  hook(x: number): void
   unhook(x: number): void
   /** (L5·19) s de descanso que quedan en el refugio, y dónde está. */
   readonly resting: number
@@ -68,10 +67,20 @@ class Hand implements Stride {
   post = 0
   /** s hasta poder descansar otra vez. */
   fresh = 0
+  /** ¿Ha bajado ya del helicóptero? */
+  out = false
+  /** Cruce en curso: por qué cable, hacia dónde, el camino hasta la torre, s que faltan para estar enganchado y lo que ya cuelga (0–1). */
+  via: Via = 'none'
+  cable: Cable | null = null
+  dir: 1 | -1 = 1
+  readonly path: Stride
+  clip = 0
+  lift = 0
 
   constructor(id: SpecialistId, slot: number) {
     this.m = new CrewMember(id, slot)
     this.m.aboard = true
+    this.path = { m: this.m, toX: 0, toZ: -2, look: 1, arrived: false }
   }
 }
 
@@ -87,8 +96,6 @@ const DECK: Readonly<Record<SpecialistId, readonly Spare[]>> = {
 }
 /** (L5·19) En el refugio: sentarse, algo caliente, beber y charlar. */
 const BREAK: readonly [Spare, ...Spare[]] = [['sit', 14, 20], ['pour', 9, 13], ['chat', 9, 13], ['sit', 13, 18], ['drink', 4.6, 5.2], ['stretch', 5, 7]]
-/** Px de los pies al cable cuando se va colgado. */
-const HANG = 66
 /** Cómo se trabaja en cada hallazgo, por puestos: gesto, px desde el centro y hacia qué lado del mundo queda más cerca. */
 type Post = readonly [move: CrewMove, dx: number, z: number]
 const POSTS: Readonly<Record<SkyFind, readonly Post[]>> = {
@@ -110,8 +117,10 @@ export class SkyCrew {
   readonly members: readonly CrewMember[] = this.hands.map((h) => h.m)
   readonly depth: CrewMember[] = [...this.members]
   private readonly rng = mulberry(0x71c3)
-  /** s hasta que se pueda enganchar el siguiente a la tirolina. */
-  private queue = 0
+  /** Todos, con el cable del que cuelgan (si cuelgan de alguno). */
+  get riders(): readonly { readonly m: CrewMember; readonly cable: Cable | null }[] {
+    return this.hands
+  }
   /** Quien vuela con la cuerda. */
   flyer: CrewMember | null = null
 
@@ -123,8 +132,18 @@ export class SkyCrew {
     for (const h of this.hands) {
       h.task = 'none'
       h.m.aboard = true
+      h.out = false
+      this.drop(h)
     }
     this.flyer = null
+  }
+
+  /** Se suelta del cable, o deja de ir hacia él. */
+  private drop(h: Hand): void {
+    h.via = 'none'
+    h.cable = null
+    h.m.hung = false
+    h.m.rise = 0
   }
 
   /** Sube al helicóptero: se le ve por la ventanilla. */
@@ -133,6 +152,8 @@ export class SkyCrew {
     if (!h) return
     h.task = 'ride'
     h.m.aboard = true
+    h.out = false
+    this.drop(h)
   }
   leave(id: SpecialistId): void {
     const h = this.hand(id)
@@ -154,6 +175,7 @@ export class SkyCrew {
       if (h.task !== 'ride') continue
       const m = h.m
       h.task = 'none'
+      h.out = true
       h.lag = 0.8 + 0.85 * i++
       m.x = door
       m.z = 2
@@ -165,18 +187,18 @@ export class SkyCrew {
 
   /** Al final se quedan: quien iba hacia el helicóptero vuelve a lo suyo. */
   recall(): void {
-    for (const h of this.hands) if (h.task === 'board' || h.task === 'glide' || h.task === 'hook') h.task = 'none'
+    for (const h of this.hands) if (h.task === 'board' || h.task === 'glide') h.task = 'none'
   }
 
   cheer(seconds: number): void {
-    for (const h of this.hands) if (!h.m.aboard && h.arrived && h.task !== 'board' && h.task !== 'fly') h.glad = seconds
+    for (const h of this.hands) if (!h.m.aboard && h.arrived && h.task !== 'board' && h.task !== 'fly' && h.via === 'none') h.glad = seconds
   }
 
   /** Cambia lo que toca: todos dejan lo que hacían (salvo quien vuela), cada uno a su ritmo. */
   retask(): void {
     let i = 0
     for (const h of this.hands) {
-      if (h.task === 'ride' || h.task === 'fly' || h.task === 'board' || h.task === 'slide') continue
+      if (h.task === 'ride' || h.task === 'fly' || h.task === 'board') continue
       h.task = 'none'
       if (!h.m.aboard) h.lag = Math.max(h.lag, 0.5 * i++ * (0.6 + this.rng() * 0.8))
     }
@@ -201,13 +223,12 @@ export class SkyCrew {
   }
 
   update(dt: number, s: SkySite): void {
-    if (this.queue > 0) this.queue -= dt
     for (const h of this.hands) {
       const m = h.m
       if (h.task === 'ride') continue
       // Los que aún no han salido por la puerta.
       if (m.aboard) {
-        if ((h.lag -= dt) > 0) continue
+        if (!h.out || (h.lag -= dt) > 0) continue
         h.lag = 0
         m.aboard = false
       }
@@ -215,7 +236,7 @@ export class SkyCrew {
       m.clock += dt
       if (h.fresh > 0) h.fresh -= dt
       if (h.task === 'fly') continue
-      if (h.task === 'slide') {
+      if (h.via === 'slide') {
         this.slide(h, s, dt)
         continue
       }
@@ -224,7 +245,7 @@ export class SkyCrew {
         act(m, h.glad > 0 ? 'cheer' : 'idle')
         continue
       }
-      if (s.gathering && h.task !== 'board' && h.task !== 'hook' && !(h.task === 'glide' && s.cutOff(m.x))) {
+      if (s.gathering && h.task !== 'board' && !(h.task === 'glide' && s.cutOff(m.x))) {
         h.arrived = false
         h.lag = h.m.slot * 0.35
         // Quien está al otro lado de un puente a medias vuelve como fue: volando.
@@ -235,15 +256,6 @@ export class SkyCrew {
         h.look = far ? (s.dir === 1 ? -1 : 1) : 1
         h.left = 0.8
         h.move = 'stake'
-        // Lejos del helicóptero y con la tirolina puesta, se vuelve por el aire.
-        if (!far && s.zip && s.beyond(m.x)) {
-          h.task = 'hook'
-          h.toX = s.mast(m.x)
-          h.toZ = -2
-          h.look = s.door > h.toX ? 1 : -1
-          h.left = 1.1
-          h.move = 'light'
-        }
       }
       if (h.lag > 0) {
         h.lag -= dt
@@ -253,6 +265,7 @@ export class SkyCrew {
       if (h.task === 'none') this.next(h, s)
       // Quien arma el puente va avanzando con él.
       if (h.task === 'build') this.follow(h, s)
+      if (!h.arrived && this.cross(h, s, dt)) continue
       if (stride(h, dt)) this.work(h, s, dt)
     }
     byDepth(this.depth)
@@ -387,22 +400,86 @@ export class SkyCrew {
     h.look = s.dir
   }
 
-  /** Colgado del cable: coge velocidad, frena al llegar y se suelta en el poste del helipuerto. */
+  // ---------------------------------------------------------------- por el canopy
+
+  /** Con un canopy de por medio: va a la torre, espera su turno y se engancha. Devuelve true mientras esté en ello. */
+  private cross(h: Hand, s: SkySite, dt: number): boolean {
+    const m = h.m
+    const q = s.cableBetween(m.x, h.toX)
+    if (!q) {
+      if (h.via !== 'none') this.drop(h)
+      return false
+    }
+    const dir = h.toX > m.x ? 1 : -1
+    if (h.cable !== q || h.dir !== dir || h.via === 'none') {
+      h.via = 'walk'
+      h.cable = q
+      h.dir = dir
+      h.path.arrived = false
+    }
+    const tower = dir === 1 ? q.west : q.east
+    if (h.via === 'walk') {
+      // Hacen cola en el orden en que llegan.
+      let rank = 0
+      const d = Math.abs(m.x - tower)
+      for (const o of this.hands) {
+        if (o === h || o.m.aboard || o.cable !== q || o.dir !== dir || (o.via !== 'walk' && o.via !== 'clip')) continue
+        const e = Math.abs(o.m.x - tower)
+        if (o.via === 'clip' || e < d - 0.5 || (e < d + 0.5 && o.m.slot < m.slot)) rank++
+      }
+      const to = tower - dir * rank * ZIPLINE.queue
+      if (Math.abs(to - h.path.toX) > 3) {
+        h.path.toX = to
+        h.path.arrived = false
+      }
+      h.path.look = dir
+      if (!stride(h.path, dt)) return true
+      act(m, 'idle')
+      if (rank > 0) return true
+      h.via = 'clip'
+      h.clip = ZIPLINE.clip
+    }
+    if ((h.clip -= dt) > 0) {
+      act(m, 'light')
+      m.span = 1.4
+      return true
+    }
+    // Uno detrás de otro, y nunca dos de frente.
+    for (const o of this.hands) if (o.via === 'slide' && o.cable === q && (o.dir !== dir || Math.abs(o.m.x - tower) < ZIPLINE.apart)) {
+      act(m, 'idle')
+      return true
+    }
+    h.via = 'slide'
+    h.lift = 0
+    m.face = dir
+    m.spin = m.speed = 0
+    m.hung = true
+    act(m, 'hang')
+    s.hook(m.x)
+    return true
+  }
+
+  /** Colgado del cable: coge velocidad, frena al llegar y se suelta en la otra torre. */
   private slide(h: Hand, s: SkySite, dt: number): void {
     const m = h.m
-    const end = s.landing(m.face)
-    const left = (end - m.x) * m.face
-    m.speed = Math.min(ZIPLINE.speed, Math.abs(m.speed) + ZIPLINE.accel * dt, Math.sqrt(2 * ZIPLINE.accel * Math.max(0, left)) + 6)
-    m.x += m.face * Math.min(Math.max(0, left), m.speed * dt)
-    act(m, 'glide')
-    // Se eleva al salir y baja al final, sin saltos.
-    const hang = Math.max(1, s.cable(m.x) - HANG)
-    h.left = Math.min(1, h.left + dt / 0.8)
-    m.rise = Math.max(0.01, hang * Math.min(h.left, Math.max(0, left / 34)))
+    const q = h.cable
+    if (!q) {
+      this.drop(h)
+      return
+    }
+    const left = Math.max(0, ((h.dir === 1 ? q.east : q.west) - m.x) * h.dir)
+    const v = Math.min(ZIPLINE.speed, Math.abs(m.speed) + ZIPLINE.accel * dt, Math.sqrt(2 * ZIPLINE.accel * left) + 6)
+    m.speed = h.dir * v
+    m.x += h.dir * Math.min(left, v * dt)
+    act(m, 'hang')
+    // Los pies se despegan del suelo al colgarse y vuelven a él al llegar, sin saltos.
+    h.lift = Math.min(1, h.lift + dt / 0.7)
+    m.rise = (cableAt(q, m.x + h.dir * ZIPLINE.grip) - ZIPLINE.hang) * Math.min(h.lift, left / ZIPLINE.stand)
     if (left > 0.6) return
-    m.rise = m.speed = 0
-    h.task = 'none'
-    h.lag = 0.3
+    m.speed = 0
+    this.drop(h)
+    h.arrived = false
+    h.lag = Math.max(h.lag, 0.3)
     act(m, 'idle')
     s.unhook(m.x)
   }
@@ -427,16 +504,6 @@ export class SkyCrew {
         this.flyer = m
         act(m, 'glide')
         s.takeoff(m)
-        return
-      case 'hook':
-        act(m, h.move)
-        m.span = 1.4
-        if (h.left > 0 || this.queue > 0) return
-        this.queue = ZIPLINE.gap
-        h.task = 'slide'
-        h.left = 0
-        m.face = s.door > m.x ? 1 : -1
-        m.speed = 0
         return
       case 'build':
         if (s.job !== 'build') {

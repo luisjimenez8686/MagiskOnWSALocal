@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE } from '../game/config'
+import { CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
@@ -572,7 +572,7 @@ export class Renderer {
     ctx.translate(off, 0)
     const lead = w.cast.of(w.formation()[0] ?? 'tracker')
     const leadX = Math.round(lead.x) - off
-    if (!focus) this.night.drawFront(ctx, exp.biome, phase, w.time, width, leadX, Math.round(LAMP_Y + lead.z + lampDrop(lead.move)), lead.face, !lead.aboard)
+    if (!focus) this.night.drawFront(ctx, exp.biome, phase, w.time, width, leadX, Math.round(LAMP_Y + laneY(lead.z) + lampDrop(lead.move)), lead.face, !lead.aboard)
     if (this.sonar > 0) this.drawSonar(ctx, leadX + 26 * lead.face, GROUND_Y - 70)
   }
 
@@ -854,7 +854,7 @@ export class Renderer {
     if (this.debugHitboxes) {
       ctx.strokeStyle = '#ef4444'
       const c = w.cast.of(order[0] ?? 'tracker')
-      ctx.strokeRect(c.x - 15, GROUND_Y + c.z - 56, 30, 56)
+      ctx.strokeRect(c.x - 15, GROUND_Y + laneY(c.z) - 56, 30, 56)
     }
   }
 
