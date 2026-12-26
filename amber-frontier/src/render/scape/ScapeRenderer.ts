@@ -22,6 +22,8 @@ interface Row {
 interface Bed {
   readonly length: number
   readonly rows: readonly Row[]
+  /** En qué orden se pintan las hileras, de atrás adelante. */
+  readonly order: readonly number[]
 }
 
 /** Una planta: el pie queda quieto y la punta se mece; lo que cuelga, al revés. Sin asignar memoria. */
@@ -82,6 +84,7 @@ export class ScapeRenderer {
       const length = planeLength(layer.plane)
       return {
         length,
+        order: layer.tiers.map((t, j) => [t.under === undefined ? j : t.under - 0.5, j] as const).sort((a, b) => a[0] - b[0]).map(([, j]) => j),
         rows: layer.tiers.map((t, j) => {
           const list = scape.plant(length, i * 8 + j, t.of, t.gap).sort((a, b) => a.z - b.z)
           return { n: list.length, kind: Uint8Array.from(list, (q) => q.kind), x: Int32Array.from(list, (q) => q.x), pick: Float32Array.from(list, (q) => q.pick) }
@@ -106,7 +109,8 @@ export class ScapeRenderer {
       if (m) drawPlane(ctx, m.base, at, width, time, still, alpha * k)
       const off = Math.floor(at)
       ctx.globalAlpha = alpha
-      for (let j = 0; j < bed.rows.length; j++) {
+      for (let o = 0; o < bed.order.length; o++) {
+        const j = bed.order[o] ?? 0
         const row = bed.rows[j]
         const kinds = l.tiers[j]
         if (row && kinds) this.row(ctx, row, kinds, m?.tiers[j] ?? null, bed.length, off, width, time, still, alpha, k)

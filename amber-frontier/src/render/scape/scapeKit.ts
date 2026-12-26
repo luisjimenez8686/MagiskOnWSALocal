@@ -29,6 +29,8 @@ export interface Stamp extends Growth {
 export interface Tier {
   readonly gap: readonly number[]
   readonly of: readonly Stamp[]
+  /** Se pinta justo detrás de la hilera con este número; sin esto, en su propio orden. */
+  readonly under?: number
 }
 
 export interface Layer {

@@ -70,7 +70,7 @@ const MODULES = [
   'src/game/crew/FieldCrew', 'src/game/ParkSystem', 'src/game/park/ParkMap', 'src/game/ExpeditionSystem', 'src/game/OfflineSystem', 'src/game/progression/Synergy', 'src/game/combat/FieldSupplies',
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse', 'src/game/world/Journey', 'src/game/world/Landmarks',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
-  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/Scape', 'src/render/scape/biomes/index', 'src/game/world/IslandView', 'src/game/world/Levels', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit', 'src/game/world/Sky', 'src/game/world/SkyVisit',
+  'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/Scape', 'src/render/scape/biomes/index', 'src/render/scape/flora/index', 'src/game/world/IslandView', 'src/game/world/Levels', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit', 'src/game/world/Sky', 'src/game/world/SkyVisit',
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
   'src/render/sprites/SheetCache', 'src/game/HudQuick', 'src/game/wellbeing/DayLog', 'src/game/wellbeing/FocusLog', 'src/game/wellbeing/BreakCare', 'src/game/progression/StreakSystem', 'src/game/progression/Novelty', 'src/game/world/BreakTeam', 'src/ui/placeTip', 'src/ui/tabIds',
@@ -3621,9 +3621,9 @@ if (section('La semilla manda en todos los niveles, del −10 al +5')) {
 
 // ---------------------------------------------------------------- el paisaje de la isla
 if (section('El paisaje de la isla: zonas, plantas y mezcla por semilla')) {
-  const { Island, PLAYABLE_BIOMES, Scape, scapeOf, ZONES, ZONES_PER_BIOME, SCAPES, SCAPE, ISLAND_LENGTH, planeLength, zoneSpot } = m
+  const { Island, PLAYABLE_BIOMES, Scape, scapeOf, ZONES, ZONES_PER_BIOME, SCAPES, LAND, FLORA, SCAPE, ISLAND_LENGTH, planeLength, zoneSpot } = m
   const text = (s, layers) => JSON.stringify([s.zones, layers.map((l, i) => l.tiers.map((t, j) => s.plant(planeLength(l.plane), i * 8 + j, t.of, t.gap)))])
-  let bad = '', recipe = '', hash = 2166136261
+  let bad = '', recipe = '', hash = 2166136261, full = 2166136261, order = '', sown = ''
   const mix = []
   for (const b of PLAYABLE_BIOMES) {
     const layers = SCAPES[b]
@@ -3667,8 +3667,19 @@ if (section('El paisaje de la isla: zonas, plantas y mezcla por semilla')) {
       if (seen.has(p)) fail('repetido')
       seen.add(p)
     }
-    const p = text(new Scape(new Island(b, 2024)), layers)
+    const old = new Scape(new Island(b, 2024))
+    const p = text(old, LAND[b]), q = text(old, layers)
     for (let i = 0; i < p.length; i++) hash = Math.imul(hash ^ p.charCodeAt(i), 16777619) >>> 0
+    for (let i = 0; i < q.length; i++) full = Math.imul(full ^ q.charCodeAt(i), 16777619) >>> 0
+    // La flora se suma detrás de lo que había: ocho hileras por plano como mucho, y ninguna de antes cambia de número.
+    layers.forEach((l, i) => {
+      if (l.tiers.length > 8 || LAND[b][i].tiers.some((t, j) => l.tiers[j] !== t)) order ||= `${b} ${l.plane}`
+      for (const t of l.tiers) if (t.under !== undefined && !(t.under >= 0 && t.under < LAND[b][i].tiers.length)) order ||= `${b} ${l.plane}: detrás de ${t.under}`
+    })
+    // Hay plantas nuevas en los cuatro planos con vida y en cada una de las cinco zonas.
+    for (const id of ['hills', 'mid', 'ground', 'near']) if (!FLORA[b][id]?.length) sown ||= `${b}: ${id}`
+    for (let z = 0; z < ZONES_PER_BIOME; z++) if (Object.values(FLORA[b]).flat().flatMap((t) => t.of).filter((k) => k.at[z] >= 0.2).length < 3) sown ||= `${b}: poca variedad en ${ZONES[b][z]}`
+    if (Object.values(FLORA[b]).flat().flatMap((t) => t.of).length < 9) sown ||= `${b}: pocas plantas`
   }
   check('las doce recetas están completas', recipe === '', recipe)
   check('720 islas: zonas, mezcla y plantas en su sitio, iguales con la misma semilla y distintas con otra', bad === '', bad)
@@ -3679,6 +3690,9 @@ if (section('El paisaje de la isla: zonas, plantas y mezcla por semilla')) {
   check('el paisaje de una isla se calcula una vez', scapeOf(isle) === scapeOf(isle) && scapeOf(isle) !== scapeOf(new Island('fern_valley', 3)))
   // Las partidas empezadas conservan su paisaje.
   check('el paisaje del mundo 2024 es el de siempre', hash === 3298482345, `${hash}`)
+  check('la flora nueva no mueve ni un árbol de los que ya estaban', order === '', order)
+  check('cada isla tiene flora nueva en todos los planos y en sus cinco zonas', sown === '', sown)
+  check('y crece siempre en el mismo sitio (mundo 2024)', full === 3962136706, `${full}`)
 }
 
 // ---------------------------------------------------------------- el cielo
