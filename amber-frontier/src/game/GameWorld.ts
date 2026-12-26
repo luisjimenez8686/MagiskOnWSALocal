@@ -12,7 +12,7 @@ import {
   crewFx, newCrew, newCrewFx, PET_IDS, rationCap, toggleRelic, unlockRelic, vehicleCost, type CrewState, type DroneMode, type PetId, type QuickId,
   type RelicId,
 } from './crew/FieldCrew'
-import { NIGHT_FX, SKY, STALK, TRAVERSE, WEATHER } from './config'
+import { HERD_SCENE, NIGHT_FX, SKY, STALK, TRAVERSE, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
 import { ResponseTeam } from './world/ResponseTeam'
@@ -24,6 +24,7 @@ import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonu
 import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, laneY, MAX_DT, MINE, NEXT, POMODORO, PX_PER_METRE, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WONDER, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import type { CombatPulse } from './audio/MusicSystem'
+import { halfOf, type HerdKind } from './HerdScene'
 import { ALL_STUDIES, type StudyKind } from './StalkSystem'
 import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StalkStep, type StationKind, type TeamPowers, type TripKind } from './ExpeditionSystem'
 import { formatNumber } from './format'
@@ -462,6 +463,7 @@ export class GameWorld {
       autoUltimate: true, storm: false, blocked: false,
     }
     this.expedition.studied = (id) => this.album.state.entries[id].studies
+    this.expedition.staged = (id) => this.album.state.entries[id].scenes
     this.expedition.undiscovered = (id) => !this.album.state.entries[id].seen
     this.expedition.wanted = () => this.nearestSpecies()
     // (L4·54) Aplomo: el equipo ya conoce a la familia de ese Jefe Apex.
@@ -516,6 +518,12 @@ export class GameWorld {
     this.safari.resize(this.width)
     this.visit.safari.resize(this.width)
     this.ambient.resize(this.width)
+  }
+
+  /** (L5·22) Px que recorre un vuelo rasante hasta dar la vuelta, por detrás de todo el equipo. */
+  get flybySpan(): number {
+    const ex = this.expedition
+    return ex.event.homeX - Math.max(40, this.specialistX(SPECIALIST_IDS.length - 1) - HERD_SCENE.swoop.past)
   }
 
   /** «El Acecho»: lo que ayuda a esconderse, y los latidos y el resuello que se oyen mientras dura (solo a la vista). */
@@ -612,6 +620,16 @@ export class GameWorld {
     }
     s.post = met && e.active && e.subdue < 0 && ex.squad.turret > 0 ? this.turretX : -1
     s.far = exploring ? Math.min(this.width - 40, ex.lairX(ex.explored) + DESTINATION.span[ex.island.lairKind(ex.explored)] * 0.9 - s.ahead) : k.on ? ex.teamFrontX + STALK.lead : s.kind === 'march' ? this.width * CREW_STAGE.marchFar : Math.min(this.width - 70, Math.max(ex.teamFrontX + (this.width - ex.teamFrontX) * 0.78, ex.waitingCount > 0 ? ex.waitingX(ex.waitingCount) + 110 : 0))
+    // (L5·22) Ante una escena de manada nadie se mete por medio; y si pasan volando por encima, se agachan.
+    const c = ex.scene
+    s.swoop = -1e4
+    s.clear = 1e9
+    if (c.on && met) {
+      if (c.kind !== 'flyby') {
+        s.count = Math.min(s.count, 1)
+        s.far = s.clear = Math.max(s.front - 20, s.cx - s.half - 8)
+      } else if (e.active && c.acting && c.face(0) > 0) s.swoop = e.x + c.dx(0, this.flybySpan)
+    }
     s.truck = this.vehicleHome + CREW_STAGE.truck
     s.door = this.vehicleX + CREW_STAGE.truck
     s.away = leg.away || ex.aboard
@@ -1735,6 +1753,18 @@ export class GameWorld {
 
   // ---------------------------------------------------------------- resultados
 
+  /** (L5·22) Foto de una escena de manada: la primera de cada una deja su sello en el Álbum y ADN de más. */
+  private onScene(id: SpeciesId, kind: HerdKind, x: number, show: boolean): void {
+    if (show) this.particles.goldenAura(x, GROUND_Y - 30, 12, 10)
+    if (!this.album.scene(id, kind)) return
+    const dna = Math.round(SPECIES[id].dnaForEgg * HERD_SCENE.first)
+    this.incubator.addDna(id, dna)
+    this.addGenome(id, dna)
+    this.contracts.add('dna', dna)
+    this.toasts.push(t('toast.herd.first', { name: SPECIES[id].name }), t('toast.herd.firstText', { what: t(`herd.kind.${kind}`), n: dna }), '#fbbf24', 6)
+    this.events.push({ type: 'progressChanged' })
+  }
+
   /** Lo que se dice, se oye y tiembla en cada momento de un acecho. */
   private onStalk(what: StalkStep, id: SpeciesId, kind: StudyKind, x: number, show: boolean): void {
     if (!show) return
@@ -1842,8 +1872,14 @@ export class GameWorld {
           if (isNew) this.toasts.push(t('toast.newSpecies'), SPECIES[o.species].name, RARITY_COLOR[SPECIES[o.species].rarity])
           if (show) this.floats.spawn(t('float.photoStars', { n: formatNumber(value), s: stars }), o.x, GROUND_Y - 70, stars >= 3 ? '#fde047' : '#fef3c7')
           this.events.push({ type: 'photo' })
+          if (o.scene !== null) this.onScene(o.species, o.scene, o.x, show)
           break
         }
+        case 'herd':
+          if (!show) break
+          if (o.what === 'start') this.floats.spawn(t(`herd.kind.${o.kind}`), o.x, GROUND_Y - 104, '#fde68a', true)
+          else this.events.push({ type: 'vocal', family: vocalFamily(o.species) })
+          break
         case 'shards': {
           // Ámbar de la excavación: esquirlas para el próximo Huevo de Ámbar.
           if (show) {
@@ -6664,6 +6700,18 @@ export class GameWorld {
         h.y = GROUND_Y - h.height + 4
         return pointInRect(x, y, h, 2) ? 'leader' : null
       }
+      // (L5·22) En el instante bueno de una escena de manada, cualquiera de los animales vale para la foto.
+      const scene = this.expedition.scene
+      if (scene.prime) {
+        const a = this.expedition.event.x
+        const b = this.expedition.waitingX(1)
+        const pad = halfOf(scene.lead)
+        h.x = (scene.kind === 'flyby' ? this.specialistX(SPECIALIST_IDS.length - 1) : a) - pad
+        h.width = b + halfOf(scene.mate) - h.x
+        h.y = HERD_SCENE.top
+        h.height = GROUND_Y + 4 - h.y
+        if (pointInRect(x, y, h, 0)) return 'event'
+      }
       const we = this.worldEvents.event
       if (we.active && we.kind === 'drone') {
         h.width = 30
@@ -6944,6 +6992,7 @@ export class GameWorld {
         this.particles.goldenAura(e.x, GROUND_Y - 30, 14, 10)
         this.floats.spawn(t('float.pose'), Math.round(e.x), GROUND_Y - 100, '#fde047', true)
       }
+      else if (r === 'scene') this.floats.spawn(t('float.herd.prime'), Math.round(e.x), GROUND_Y - 100, '#fde047', true)
       else if (r === 'boost') this.particles.puff(e.x, GROUND_Y - 8, ['#a3e635', '#fef3c7'], 5, 4)
       else if (r === 'still') {
         this.floats.spawn(t('float.stalk.still'), this.specialistX(1), GROUND_Y - 84, '#a7f3d0', true)

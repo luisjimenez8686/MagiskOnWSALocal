@@ -3,7 +3,7 @@ import { mulberry } from './world/AtlasSystem'
 import { Crossroads } from './world/Crossroads'
 import { ISLAND_LENGTH, islandOf, lairsOf, mod, nearest, ringOf, seedFrom, type Island } from './world/Island'
 import { Leg, marchAt, newAhead, type AheadStation } from './world/Journey'
-import { ADVANCE, ANCESTRAL, APEX_MECHANICS, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STALK, STANCE, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
+import { ADVANCE, ANCESTRAL, APEX_MECHANICS, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STALK, STANCE, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
 import { affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
@@ -13,6 +13,7 @@ import { useSupply, type SuppliesState } from './combat/FieldSupplies'
 import type { DroneMode, QuickId } from './crew/FieldCrew'
 import { endlessFoe, isMark, type RaidFoe, type RaidKind, type RaidPlan } from './endgame/Challenge'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
+import { canStage, halfOf, HERD_KINDS, herdBit, HerdScene, type HerdKind } from './HerdScene'
 import { ALL_STUDIES, isHunter, newCamp, Stalk, STUDY_KINDS, type StalkCamp, type StudyKind } from './StalkSystem'
 import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, type BodySize, type Diet, type SpeciesDef, type SpeciesId } from './speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from './demo'
@@ -292,6 +293,8 @@ export interface ExpeditionState {
   report: TacticalReport | null
   /** «El Acecho»: safaris seguidos sin ninguno, depredador al que se ha mandado seguir (`any`: el que sea) y safaris que faltan para poder encargar otro. */
   stalk: { since: number; wanted: SpeciesId | 'any' | null; rest: number }
+  /** (L5·22) Safaris seguidos sin ver una escena de manada. */
+  herdSince: number
 }
 
 /** (L3·ajuste) Destinos: Guarida del Apex, Hábitat del Apex y Base de investigación abandonada. */
@@ -333,7 +336,7 @@ export type ExpeditionOutcome =
   | { type: 'egg'; species: SpeciesId; x: number }
   | { type: 'funds'; amount: number; x: number }
   /** `min`: estrellas aseguradas (pose especial); `site`: la foto es del yacimiento, no de un animal. */
-  | { type: 'photo'; species: SpeciesId; value: number; pose: DinoPose; x: number; rare: boolean; min: 0 | 2 | 3; site: boolean }
+  | { type: 'photo'; species: SpeciesId; value: number; pose: DinoPose; x: number; rare: boolean; min: 0 | 2 | 3; site: boolean; scene: HerdKind | null }
   /** Esquirlas de ámbar de una excavación (y el Huevo de Ámbar, si con ellas se completa). */
   | { type: 'shards'; n: number; egg: SpeciesId | null; x: number }
   | { type: 'rescued'; species: SpeciesId; rare: boolean; x: number }
@@ -383,6 +386,8 @@ export type ExpeditionOutcome =
   | { type: 'drone'; mode: DroneMode; amount: number }
   // ---- «El Acecho»
   | { type: 'stalk'; what: StalkStep; species: SpeciesId; kind: StudyKind; x: number }
+  /** (L5·22) Empieza una escena de manada, o uno de ellos se luce o avisa a los suyos. */
+  | { type: 'herd'; what: 'start' | 'call'; species: SpeciesId; kind: HerdKind; x: number }
   /** Se ha presenciado algo que casi nadie ha visto, o los descubrieron y vuelven con lo que habían anotado (`study`, 0–1). */
   | { type: 'studied'; species: SpeciesId; kind: StudyKind; x: number }
   | { type: 'halfStudy'; species: SpeciesId; study: number; funds: number; dna: number; xp: number; x: number }
@@ -425,6 +430,7 @@ export function newExpeditionState(seed = 1): ExpeditionState {
     amberShards: 0,
     report: null,
     stalk: { since: 0, wanted: null, rest: 0 },
+    herdSince: 0,
   }
 }
 
@@ -604,6 +610,11 @@ export class ExpeditionSystem {
   concealment = 0
   stalkSkill = 0
   studied: ((id: SpeciesId) => number) | null = null
+  /** (L5·22) Lo que está haciendo la manada, y las escenas ya fotografiadas de cada especie (bits). */
+  readonly scene = new HerdScene()
+  staged: ((id: SpeciesId) => number) | null = null
+  /** Azar del último safari que se formó: lo comparten el acecho y las escenas, para no mover el de la expedición. */
+  private fate: Rng | null = null
   /** Borde derecho del vehículo o de quien aún corre hacia él (px de la pantalla): el animal nunca llega. */
   vehicleRear = 0
   /** Queda gente por bajar del vehículo o muy atrás: el rastro espera. */
@@ -786,6 +797,7 @@ export class ExpeditionSystem {
     this.clearDug()
     for (const c of this.clues) c.active = false
     for (const c of this.camps) c.on = false
+    this.scene.pool = -1e4
   }
 
   private freshSquad(): void {
@@ -885,6 +897,7 @@ export class ExpeditionSystem {
     for (const c of this.clues) c.x += d
     for (const g of this.gone) g.x += d
     for (const c of this.camps) c.x += d
+    this.scene.pool += d
     this.tickPlaces(0)
   }
 
@@ -992,6 +1005,7 @@ export class ExpeditionSystem {
     this.clearDug()
     for (const g of this.gone) g.active = false
     for (const c of this.camps) c.on = false
+    this.scene.pool = -1e4
     for (const c of this.clues) c.active = false
     this.restartWave(true)
     this.settle()
@@ -1353,7 +1367,7 @@ export class ExpeditionSystem {
    * dorada, hace la foto de una pose especial o da la Calma Perfecta; si no hay nada de eso, impulso de ritmo
    * durante 3 s (con enfriamiento). Los resultados quedan en `clicked`.
    */
-  impulse(): 'parry' | 'counter' | 'boost' | 'perfect' | 'vein' | 'pose' | 'still' | 'snapshot' | null {
+  impulse(): 'parry' | 'counter' | 'boost' | 'perfect' | 'vein' | 'pose' | 'scene' | 'still' | 'snapshot' | null {
     this.out.length = 0
     const e = this.event
     // En un acecho, un clic es la orden de quedarse quietos o una foto a escondidas.
@@ -1385,6 +1399,11 @@ export class ExpeditionSystem {
       e.golden = true
       e.hp = Math.max(1, e.hp - e.maxHp * FIELD_STATIONS.vein.extract)
       return 'vein'
+    }
+    // (L5·22) La foto de una escena de manada, en el instante bueno.
+    if (this.scene.prime && this.hasEvent && e.active && this.powers) {
+      this.sceneShot(e, this.powers, HERD_SCENE.photo.prime)
+      return 'scene'
     }
     // (L2·21) Calma Perfecta: clic durante la ventana curiosa.
     if (this.hasEvent && e.active && e.subdue < 0 && e.curious > 0 && !e.perfect) {
@@ -1516,6 +1535,10 @@ export class ExpeditionSystem {
         this.walking = false
       }
       if (u >= 1 && this.stalk.on) this.stalkStep('trail')
+      if (u >= 1 && this.scene.phase === 'way') {
+        this.scene.start()
+        this.herdStep('start')
+      }
     } else if (this.stalk.on) this.tickStalk(e, dt, p)
     else if (e.fever) this.chase(e, dt)
     else {
@@ -1523,7 +1546,8 @@ export class ExpeditionSystem {
       this.fight(e, dt, p)
     }
     this.tickCalf(dt)
-    if (!this.stalk.on) this.animatePose(e, dt)
+    if (this.scene.on && e.active) this.tickScene(e, dt, p)
+    else if (!this.stalk.on) this.animatePose(e, dt)
     this.tickCamps(e, dt)
     return this.out
   }
@@ -1588,7 +1612,7 @@ export class ExpeditionSystem {
       const span = this.herdOn ? h.walk : h.graze
       this.herdT = randRange(this.rng, span[0], span[1])
     }
-    const go = this.herdOn && e.subdue < 0 && e.curious <= 0 && e.curiousCd > 0
+    const go = this.herdOn && !this.scene.on && e.subdue < 0 && e.curious <= 0 && e.curiousCd > 0
     // Frena a tiempo para no pasarse del tramo.
     const goal = go ? Math.min(h.speed, Math.sqrt(2 * h.accel * Math.max(0, this.herdLeft))) : 0
     const v = (this.herdV += Math.max(-h.accel * dt, Math.min(h.accel * dt, goal - this.herdV)))
@@ -1684,6 +1708,7 @@ export class ExpeditionSystem {
     this.duo = false
     this.calf.state = 'none'
     this.stalk.stop()
+    this.scene.stop()
   }
 
   /** (L3·25) Empieza la expedición de cero en la isla actual (al activar la semanal). */
@@ -1742,6 +1767,7 @@ export class ExpeditionSystem {
   /** Todo lo que está clavado en el suelo se desplaza a la vez; cada cierto camino aparece una pista. */
   private scrollWorld(step: number): void {
     this.ahead.x -= step
+    this.scene.pool -= step
     for (const g of this.gone) g.x -= step
     for (const c of this.camps) {
       c.x -= step
@@ -1809,7 +1835,7 @@ export class ExpeditionSystem {
       this.queue[this.queueLen - 1] = this.mods.target ?? 'triceratops'
       return
     }
-    if (st === 'safari' && this.rollStalk()) return
+    if (st === 'safari' && (this.rollStalk() || this.rollScene())) return
     // Los eventos de manada son cosa del safari; a una excavación solo puede caerle la lluvia de meteoritos.
     if (--this.wavesToEvent <= 0 && !rescue && this.startWaveEvent(st === 'excavation')) this.wavesToEvent = randInt(this.rng, WAVE_EVENTS.everyMin, WAVE_EVENTS.everyMax)
     // (L4·5) Cría perdida tras el primer dinosaurio de la oleada (no en estampidas ni emboscadas, ni en un yacimiento).
@@ -1847,8 +1873,9 @@ export class ExpeditionSystem {
   private rollStalk(): boolean {
     const s = this.state
     const k = s.stalk
+    this.fate = null
     if (this.raid || this.flareQueued || (k.wanted === null && !this.stalkKnown)) return false
-    const own = mulberry(Math.floor(this.rng() * 4294967296))
+    const own = (this.fate = mulberry(Math.floor(this.rng() * 4294967296)))
     const id = k.wanted !== null || k.since >= STALK.atLeast || own() < STALK.chance ? this.pickHunter(own, k.wanted) : null
     if (id === null) {
       k.since++
@@ -1873,6 +1900,80 @@ export class ExpeditionSystem {
     this.plain(0, id)
     this.stalk.begin(id, kind, prey, Math.floor(own() * 4294967296))
     return true
+  }
+
+  // ---------------------------------------------------------------- (L5·22) escenas de manada
+
+  /** De vez en cuando la manada está haciendo algo que casi nunca se ve. Mejor algo que aún no se haya fotografiado de esa especie. */
+  private rollScene(): boolean {
+    const s = this.state
+    const own = this.fate
+    if (own === null || this.queueLen < 2) return false
+    if (s.herdSince < HERD_SCENE.atLeast && own() >= HERD_SCENE.chance) {
+      s.herdSince++
+      return false
+    }
+    const lead = this.queue[0] ?? 'triceratops'
+    const seen = this.staged?.(lead) ?? 0
+    let kind: HerdKind | null = null
+    let n = 0
+    for (let pass = 0; pass < 2 && kind === null; pass++) for (const k of HERD_KINDS) {
+      if (!canStage(lead, k) || (pass === 0 && (seen & herdBit(k)) !== 0)) continue
+      if (own() * ++n < 1) kind = k
+    }
+    if (kind === null) return false
+    // Es cosa de dos de la misma especie; a beber van juntos los que haya.
+    const second = this.queue[1]
+    if (second !== lead && !(kind === 'waterhole' && second !== undefined && canStage(second, 'waterhole'))) this.plain(1, lead)
+    s.herdSince = 0
+    this.scene.begin(kind, lead, this.queue[1] ?? lead)
+    return true
+  }
+
+  /** Lo que se separan los dos (px, de centro a centro) si hay sitio. */
+  private sceneGap(): number {
+    const c = this.scene
+    const both = halfOf(c.lead) + halfOf(c.mate)
+    return c.kind === 'waterhole' ? both + HERD_SCENE.pool[SPECIES[c.lead].size] : c.kind === 'courtship' ? both - 4 : both + 14
+  }
+
+  /** Coloca la escena al echar a andar hacia ella: dónde se pone el segundo y, si van a beber, dónde está el agua. */
+  private setScene(stopX: number, way: number): void {
+    const c = this.scene
+    if (!c.on) return
+    if (c.kind === 'flyby') return
+    const slot = this.slotX(1)
+    const mine = halfOf(c.lead)
+    const both = mine + halfOf(c.mate)
+    c.poolR = c.kind === 'waterhole' ? HERD_SCENE.pool[SPECIES[c.lead].size] : 0
+    const room = this.width - HERD_SCENE.shown - stopX
+    // En una ventana estrecha se apiñan: siempre se ven los dos.
+    const gap = Math.max(mine * 0.7, Math.min(room, this.sceneGap()))
+    c.reach = stopX + gap - slot
+    c.pool = c.kind === 'waterhole' ? stopX + way + mine + (gap - both) / 2 : -1e4
+  }
+
+  private tickScene(e: TrailEvent, dt: number, p: TeamPowers): void {
+    const c = this.scene
+    // Si algo se lo lleva antes de tiempo (un clic, una habilidad), el segundo vuelve a su sitio.
+    if (e.subdue >= 0) return
+    const was = c.pose(0)
+    if (c.step(dt)) this.sceneShot(e, p, HERD_SCENE.photo.auto)
+    if (!c.acting) return this.animatePose(e, dt)
+    e.pose = c.pose(0)
+    e.face = c.face(0)
+    e.poseTimer = 0
+    e.x = c.kind === 'flyby' ? e.homeX : e.homeX + c.dx(0)
+    if (e.pose !== was && (e.pose === 'roar' || e.pose === 'breach')) this.herdStep('call')
+  }
+
+  private herdStep(what: 'start' | 'call'): void {
+    this.out.push({ type: 'herd', what, species: this.scene.lead, kind: this.scene.kind, x: Math.round(this.event.x) })
+  }
+
+  private sceneShot(e: TrailEvent, p: TeamPowers, mult: number): void {
+    this.scene.shot = true
+    this.shoot(e, p, mult, 3, this.scene.kind)
   }
 
   /** El depredador al que se sigue: el encargado o, si no, uno de la isla (antes aquellos de los que queda algo por ver). */
@@ -2433,7 +2534,9 @@ export class ExpeditionSystem {
    */
   waitingX(k: number): number {
     const e = this.event
-    const slot = this.slotX(k)
+    // (L5·22) En una escena de manada el segundo se pone junto al primero, y a los demás no los pisa.
+    const c = this.scene
+    const slot = this.slotX(k) + (c.on ? (k === 1 ? c.reach + (c.kind === 'flyby' || !c.acting ? 0 : c.dx(1)) : Math.max(0, c.reach)) : 0)
     if (e.active) return slot
     const rem = e.x - this.stopXOf(e)
     if (this.entering || e.site) return slot + rem
@@ -2555,15 +2658,26 @@ export class ExpeditionSystem {
     this.marching = this.entering && this.raid === null && !fever
     const slot = this.siteSlot
     this.siteSlot = e.site && !e.boss ? Math.min(s.eventsDone, this.siteRoom) : 0
-    const stopX = this.stopXOf(e)
+    let stopX = this.stopXOf(e)
+    if (this.entering && this.scene.on && this.scene.kind !== 'flyby') {
+      // (L5·22) En una ventana estrecha se corren a la izquierda para que quepan los dos.
+      const c = this.scene
+      const fits = this.width - this.sceneGap() - halfOf(c.mate) * HERD_SCENE.fits
+      c.shift = Math.round(Math.max(0, stopX - Math.max(halfOf(c.lead) + HERD_SCENE.team, fits)))
+      stopX -= c.shift
+    }
     if (this.marching) return this.march(e, stopX)
     if (this.entering) this.siteFade = e.site ? 0 : 1
-    e.x = this.entering ? Math.max(this.width + 30, stopX + QUEUE_GAP) : Math.max(prevX, this.slotX(1), stopX + QUEUE_GAP)
+    // (L5·22) Si estaba en plena escena de manada, sale de donde le ha pillado.
+    const from = this.slotX(1) + (this.scene.on ? this.scene.reach : 0)
+    if (!this.entering) this.scene.stop()
+    e.x = this.entering ? Math.max(this.width + 30, stopX + QUEUE_GAP) : Math.max(prevX, from, stopX + QUEUE_GAP)
     if (e.site) e.x = this.entering ? stopX + FIELD_STATIONS.siteEntry : stopX + (slot + 1 - this.siteSlot) * FIELD_STATIONS.siteGap * this.gapScale
     // (L4·6) El segundo Jefe del Dúo avanza desde donde estaba, no desde la cola.
     if (this.duo && s.eventsDone > 0) e.x = Math.max(this.twinFromX, stopX + 1)
     this.approach = Math.max(0, e.x - stopX)
     this.approachU = 0
+    if (this.entering) this.setScene(stopX, 0)
     // Dentro de una tanda la cámara no se mueve (salvo unos pasos con la manada); en la Arena se camina hacia cada rival.
     const stroll = st === 'safari' && !this.raid ? Math.min(this.herdLeft, JOURNEY.herd.step) : 0
     if (!this.entering) this.herdLeft -= stroll
@@ -2614,6 +2728,7 @@ export class ExpeditionSystem {
     // Lo que el animal anda por su cuenta: entra desde el borde o viene de un poco más allá.
     const ownWalk = planted ? 0 : way < 0 ? QUEUE_GAP : Math.max(this.width + 30 - stopX - way, QUEUE_GAP)
     e.x = stopX + way + ownWalk
+    this.setScene(stopX, way)
     this.ground = Math.abs(way)
     this.approach = this.ground + ownWalk
     this.approachU = 0
@@ -2631,7 +2746,8 @@ export class ExpeditionSystem {
     if (e.site) return this.teamFrontX + (e.boss ? FIELD_STATIONS.colossalGap : FIELD_STATIONS.digGap + this.siteSlot * FIELD_STATIONS.siteGap * this.gapScale)
     // A un depredador se le observa de lejos; mientras se sigue su rastro, más lejos aún.
     if (this.stalk.on) return this.teamFrontX + this.watchGap(e.species) + this.stalk.left
-    return this.teamFrontX + STOP_GAP[SPECIES[e.species].size] * (e.boss ? 1.2 : e.elite ? 1.1 : 1)
+    const x = this.teamFrontX + STOP_GAP[SPECIES[e.species].size] * (e.boss ? 1.2 : e.elite ? 1.1 : 1)
+    return x - (this.state.eventsDone === 0 ? this.scene.shift : 0)
   }
 
   /** (L3·27) Los enemigos de la Sima (o con el modificador semanal) son Ancestrales. */
@@ -2775,10 +2891,10 @@ export class ExpeditionSystem {
   }
 
   /** Hace una foto del objetivo (al Álbum si es un animal; si es un yacimiento, solo se vende). Devuelve su valor. */
-  private shoot(e: TrailEvent, p: TeamPowers, mult: number, min: 0 | 2 | 3 = 0): number {
+  private shoot(e: TrailEvent, p: TeamPowers, mult: number, min: 0 | 2 | 3 = 0, scene: HerdKind | null = null): number {
     const value = this.photoValue(e, p, mult)
     e.photos++
-    this.out.push({ type: 'photo', species: e.species, value, pose: e.pose, x: Math.round(e.x), rare: e.rareVariant, min, site: e.site })
+    this.out.push({ type: 'photo', species: e.species, value, pose: e.pose, x: Math.round(e.x), rare: e.rareVariant, min, site: e.site, scene })
     return value
   }
 
@@ -2842,7 +2958,7 @@ export class ExpeditionSystem {
     if (this.waveEvent === 'guard') this.tickGuard(e, dt)
     // (L2·21) Ventana curiosa en raros/legendarios y especies curiosas (no en el tick oculto de 1 Hz).
     if (e.curious > 0) e.curious -= dt
-    else if (this.windows && !e.perfect && !e.site && (e.station === 'safari' || curiousEligible(e.species))) {
+    else if (this.windows && !this.scene.on && !e.perfect && !e.site && (e.station === 'safari' || curiousEligible(e.species))) {
       e.curiousCd -= dt
       if (e.curiousCd <= 0 && this.herdV < HERD_STILL) {
         e.curious = PERFECT_CALM.window
@@ -2911,6 +3027,8 @@ export class ExpeditionSystem {
     }
     // Definitiva automática del líder.
     if (sq.autoUltimate && sq.energy >= COMBAT.energyMax && e.hp > 0) this.ultimate(true)
+    // (L5·22) Con la manada en plena escena nadie da el estudio por terminado.
+    if (this.scene.on) e.hp = Math.max(e.hp, e.maxHp * HERD_SCENE.hold)
     if (e.hp <= 0) return this.subdue(e)
     // Ataques del enemigo (el aturdimiento los detiene).
     if (e.status.stun <= 0 && e.status.deep <= 0) this.enemyTurn(e, dt)
@@ -3455,6 +3573,7 @@ export function parseExpedition(v: unknown): ExpeditionState {
   const stalk = asRec(o['stalk'])
   base.stalk.since = posInt(stalk['since'], 0, 0, STALK.atLeast)
   base.stalk.rest = posInt(stalk['rest'], 0, 0, STALK.rest)
+  base.herdSince = posInt(o['herdSince'], 0, 0, HERD_SCENE.atLeast)
   const wanted = stalk['wanted']
   if (wanted === 'any' || (isSpeciesId(wanted) && isHunter(wanted) && appearsIn(SPECIES[wanted], base.biome))) base.stalk.wanted = wanted
   if (!destinationAllowed(base.destination, base.biome)) base.destination = 'cave'

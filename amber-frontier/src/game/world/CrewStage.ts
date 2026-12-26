@@ -1,4 +1,4 @@
-import { CREW_STAGE as CS, JOURNEY } from '../config'
+import { CREW_STAGE as CS, HERD_SCENE, JOURNEY } from '../config'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 import { mulberry } from './AtlasSystem'
 
@@ -234,10 +234,13 @@ export interface CrewScene {
   hush: boolean
   still: boolean
   rush: boolean
+  /** (L5·22) x que nadie debe pasar: más allá la manada está a lo suyo. Y x de lo que pasa volando a ras de cabeza (−1e4 si nada). */
+  clear: number
+  swoop: number
 }
 
 export const crewScene = (): CrewScene => ({
-  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, won: false, wet: false, hush: false, still: false, rush: false,
+  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, won: false, wet: false, hush: false, still: false, rush: false, clear: 1e9, swoop: -1e4,
   spots: Array.from({ length: MAX_SPOTS }, () => ({ kind: 'dig' as SpotKind, serial: -1, x: 0, rest: 0, half: 40, done: false })),
 })
 
@@ -559,7 +562,7 @@ export class CrewStage {
     this.foundSpot = -1
     this.foundX = m.x
     switch (j.place) {
-      case 'here': return this.outside(m.x, s) && m.x - s.ahead > s.truck + CS.aisle
+      case 'here': return this.outside(m.x, s) && m.x - s.ahead > s.truck + CS.aisle && m.x - s.ahead < s.clear
       case 'truck': return Math.abs(m.x - s.truck) < CS.haul
       case 'group': case 'march': return true
       case 'mate': return this.seekMate(m, s)
@@ -582,7 +585,7 @@ export class CrewStage {
           const d = j.near[0] + ((j.near[1] - j.near[0]) * k) / 3
           const off = j.side === 'over' ? side * p.half * (0.12 + k * 0.17) : side * (p.half + d)
           const x = p.rest + off
-          if (x < lo || x > hi || !this.free(m, x, j.z)) continue
+          if (x < lo || x > hi || x - s.ahead > s.clear || !this.free(m, x, j.z)) continue
           const walk = this.trek(m, x, s)
           if (walk > CS.reach && !anywhere && only < 0) continue
           const score = bias + walk * (j.place === 'animal' ? 1.6 : 0.7)
@@ -600,7 +603,7 @@ export class CrewStage {
   /** Terreno libre: prueba unos cuantos puntos por delante y se queda con el más despejado. */
   private seekField(m: CrewMember, j: Job, s: CrewScene, anywhere: boolean): boolean {
     const lo = s.truck + CS.aisle + s.ahead
-    const hi = Math.max(lo + 60, s.far + s.ahead)
+    const hi = Math.max(lo + 60, Math.min(s.clear, s.far) + s.ahead)
     // Quien sale a la plaza elige entre toda ella: buscando desde la puerta, todos querrían el primer hueco.
     const fresh = s.kind === 'break' && m.x < lo
     let best = -Infinity
@@ -678,7 +681,23 @@ export class CrewStage {
     if (this.pick(m, s, anywhere, null)) return
     this.foundX = m.x
     this.foundSpot = -1
+    if (m.x - s.ahead > s.clear) this.back(m, s)
     this.start(m, IDLE, s)
+  }
+
+  /** Está donde no debe y no hay nada que hacer más acá: se va al hueco más despejado de los que quedan. */
+  private back(m: CrewMember, s: CrewScene): void {
+    const lo = s.truck + CS.aisle + s.ahead
+    const hi = Math.max(lo + 60, s.clear + s.ahead)
+    let best = -1
+    for (let k = 0; k <= 8; k++) {
+      const x = hi - ((hi - lo) * k) / 8
+      let room = 170
+      for (const o of this.members) if (o !== m) room = Math.min(room, Math.abs(o.toX - x))
+      if (room <= best) continue
+      best = room
+      this.foundX = x
+    }
   }
 
   /** De marcha: de vez en cuando alguien se para a mirar algo; si no, cambia de sitio en el grupo. */
@@ -962,6 +981,8 @@ export class CrewStage {
     }
     // Se despliega la torreta donde estaba: se aparta.
     if (this.post >= 0 && j.place !== 'truck' && j.place !== 'group' && Math.abs(m.toX - this.post) < CS.apartPost - 4) over = true
+    // La manada necesita sitio: quien estaba más allá se aparta.
+    if (m.toX - s.ahead > s.clear && j.place !== 'truck' && j.place !== 'group') over = true
     if (!over) return
     m.lag = Math.max(m.lag, 0.4 + this.rng() * CS.lag)
     this.next(m, slot, s)
@@ -980,6 +1001,11 @@ export class CrewStage {
       // Paso atrás o adelante: nadie se queda clavado.
       m.sway = (this.rng() * 2 - 1) * CS.guardStep
       m.left = this.range(CS.guardEvery)
+      return
+    }
+    // Pasan volando a ras de cabeza: al suelo un momento, y a seguir.
+    if (Math.abs(m.x - s.swoop) < HERD_SCENE.duck) {
+      this.show(m, 'duck', dt)
       return
     }
     const j = m.job

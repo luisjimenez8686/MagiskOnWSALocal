@@ -77,7 +77,7 @@ const MODULES = [
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
-  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem',
+  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/HerdScene',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -6079,6 +6079,107 @@ if (section('El Acecho: el estudio de los depredadores')) {
   check('en cuanto deja de perseguirlos, la tensión afloja', (() => { const k = new m.Stalk(); k.begin('trex', 'roar', null, 1); k.enter('flee'); const a = k.dread; k.lost = true; return a === 1 && k.dread < 0.5 })())
   check('la música sigue al acecho aunque la estación sea tranquila', m.tensionOf({ ...field5(80).expedition.pulse, dread: 0.7 }) === 0.7)
   check('el latido y el resuello son graves; la rama, seca y breve', ['heart', 'breath', 'sniff', 'stare', 'twig', 'hush'].every((n) => m.SOUND_NAMES.includes(n)) && m.bakeEffect('heart').length / m.FX_RATE < 0.8 && m.bakeEffect('twig').length / m.FX_RATE < 0.8)
+}
+
+if (section('Lista 5 · 22. Escenas especiales de manada')) {
+  const H = m.HERD_SCENE
+  const kinds = m.HERD_KINDS
+  const of = (id) => kinds.filter((k) => m.canStage(id, k))
+  check('las 108 especies tienen al menos una escena propia', m.SPECIES_IDS.every((id) => of(id).length >= 1 && m.herdMask(id) === of(id).reduce((a, k) => a | m.herdBit(k), 0)))
+  check('cada escena la hace quien puede: rasante solo los voladores, beber solo en tierra', m.SPECIES_IDS.every((id) => m.canStage(id, 'flyby') === (m.SPECIES[id].diet === 'flyer') && !(m.canStage(id, 'waterhole') && ['flyer', 'swimmer'].includes(m.SPECIES[id].diet))))
+  // ---- la puesta en escena suelta: sin tirones
+  let worst = 0, late = 0
+  for (const k of kinds) {
+    const c = new m.HerdScene()
+    const id = m.SPECIES_IDS.find((q) => m.canStage(q, k))
+    c.begin(k, id, id)
+    c.reach = 30
+    c.start()
+    let last = [c.dx(0, 300), c.dx(1, 300), c.dy(0, 60, 30), c.dy(1, 60, 30)], shots = 0
+    for (let i = 0; i < 1200 && c.on; i++) {
+      if (c.step(1 / 30)) { shots++; c.shot = true }
+      const now = [c.dx(0, 300), c.dx(1, 300), c.dy(0, 60, 30), c.dy(1, 60, 30)]
+      now.forEach((v, j) => { worst = Math.max(worst, Math.abs(v - last[j])) })
+      last = now
+    }
+    if (shots !== 1 || c.on) late++
+  }
+  check('nada salta: a 30 fotogramas por segundo nadie se mueve más de 9 px de uno a otro', worst < 9, worst.toFixed(1))
+  check('cada escena acaba sola y pide una única foto', late === 0, late)
+  // ---- en la isla, a tres anchos y en tierra, mar y aire
+  const play = (seed, biome, width, kind, { click = false, hidden = false } = {}) => {
+    const w = field5(seed, biome)
+    w.resize(width)
+    if (hidden) w.hidden = true
+    const x = w.expedition, c = x.scene
+    x.state.completed[biome] = 1
+    const r = { w, on: false, act: 0, jump: 0, lost: 0, near: 0, frames: 0, stars: 0, kind: null, end: false, id: null, mixed: false, before: 0 }
+    x.rollStalk = function () { this.fate = m.mulberry(seed * 77 + this.state.stage); return false }
+    let force = true
+    const roll = x.rollScene.bind(x)
+    x.rollScene = function () {
+      const lead = this.queue[0]
+      if (!force || this.queueLen < 2) return false
+      const pick = m.canStage(lead, kind) ? lead : m.SPECIES_IDS.find((q) => m.canStage(q, kind) && m.appearsIn(m.SPECIES[q], biome))
+      if (!pick) return false
+      this.queue[0] = pick
+      w.album.state.entries[pick].scenes = m.herdMask(pick) & ~m.herdBit(kind)
+      this.state.herdSince = H.atLeast
+      const ok = roll()
+      if (ok) { force = false; r.id = pick; r.before = w.album.state.entries[pick].scenes }
+      return ok
+    }
+    let ax = null, bx = null
+    until5(w, 900, () => r.end, () => {
+      if (!c.on) { if (r.on) r.end = true; return }
+      r.on = true
+      r.kind = c.kind
+      if (x.stalk.on || x.raid || x.feverPending) r.mixed = true
+      if (c.phase === 'way') { ax = null; return }
+      if (c.acting) {
+        r.act++
+        if (click && c.prime) w.click(Math.round(x.event.x), 100)
+      }
+      const a = x.event.x, b = x.waitingX(1)
+      if (ax !== null && c.on && x.event.subdue < 0 && (Math.abs(a - ax) > 24 || Math.abs(b - bx) > 24)) r.jump++
+      ax = a; bx = b
+      if (c.acting && c.kind !== 'flyby') {
+        r.frames++
+        if (a < 20 || a > width - 4 || b > width + m.halfOf(c.mate) * 0.6) r.lost++
+        if (w.cast.members.some((q) => !q.aboard && q.arrived && q.x > a + m.halfOf(c.lead) * 0.5 && q.x < b - 6)) r.near++
+      }
+    })
+    if (r.id) r.stars = w.album.state.entries[r.id].stars
+    return r
+  }
+  const runs = [
+    ['fern_valley', 1024, 'courtship'], ['fern_valley', 300, 'courtship'], ['frost_plateau', 560, 'sentinel'], ['fern_valley', 300, 'sentinel'],
+    ['tar_marsh', 1024, 'waterhole'], ['fern_valley', 300, 'waterhole'], ['primordial_canopy', 1024, 'flyby'], ['primordial_canopy', 300, 'flyby'], ['coral_lagoon', 560, 'courtship'],
+  ].map(([b, width, k], i) => ({ b, width, k, ...play(30 + i, b, width, k, { click: i % 2 === 0 }) }))
+  const bad = (f) => runs.filter((r) => !f(r)).map((r) => `${r.b} ${r.width} ${r.k} ${r.id}: ${JSON.stringify({ ...r, w: 0 })}`).join('; ')
+  const every = (name, f) => check(name, runs.every(f), bad(f))
+  every('las cuatro escenas se representan y terminan, en tierra, mar y aire, a 300, 560 y 1024 px', (r) => r.end && r.kind === r.k && r.act > 20)
+  every('ninguno de los dos da un salto', (r) => r.jump === 0)
+  every('mientras dura se ve a los dos', (r) => r.lost === 0)
+  every('nadie se mete entre ellos', (r) => r.near <= r.frames * 0.12)
+  every('siempre deja foto de tres estrellas y su sello en el Álbum', (r) => r.stars === 3 && (r.w.album.state.entries[r.id].scenes & m.herdBit(r.k)) !== 0)
+  every('nunca coincide con un acecho, una incursión ni una estampida', (r) => !r.mixed)
+  const slow = play(61, 'fern_valley', 1024, 'courtship', { hidden: true })
+  check('con la ventana oculta también termina', slow.end && slow.stars === 3)
+  { // Sin una expedición a la espalda no salen; y con ella, de vez en cuando.
+    const w = field5(71)
+    let n = 0
+    until5(w, 500, () => w.expedition.state.completed['fern_valley'] > 0, () => { if (w.expedition.scene.on) n++ })
+    check('en la primera expedición no sale ninguna', n === 0, n)
+  }
+  // ---- sellos y guardado
+  const w = field5(72), a = w.album
+  check('un sello por escena, y repetir no cuenta', a.scene('triceratops', 'courtship') && !a.scene('triceratops', 'courtship') && a.scene('triceratops', 'waterhole') && a.sceneCount === 2)
+  w.expedition.state.herdSince = 7
+  const v = reopen5(w)
+  check('sellos y espera sobreviven al cerrar', v.album.sceneCount === 2 && v.expedition.state.herdSince === 7)
+  check('una partida anterior se abre sin escenas', reopen5(w, (o) => { delete o.expedition.herdSince; for (const e of Object.values(o.album.entries)) delete e.scenes })?.album.sceneCount === 0)
+  check('un guardado manipulado no inventa escenas imposibles', JUNK.every((j) => { const g = reopen5(w, (o) => { o.expedition.herdSince = j; o.album.entries.triceratops.scenes = 255; o.album.entries.trex.scenes = j }); return g !== null && g.album.state.entries.triceratops.scenes === m.herdMask('triceratops') && g.expedition.state.herdSince <= H.atLeast && (g.album.state.entries.trex.scenes & ~m.herdMask('trex')) === 0 }))
 }
 
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {

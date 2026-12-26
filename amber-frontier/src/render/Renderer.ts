@@ -63,6 +63,7 @@ import { MineRenderer, SURFACE_GONE } from './mine/MineRenderer'
 import { CrewRenderer, crewLook, LAMP_Y, lampDrop, type CrewLook } from './CrewRenderer'
 import { EmergencyRenderer } from './EmergencyRenderer'
 import { Silhouettes } from './Silhouettes'
+import { HerdRenderer } from './HerdRenderer'
 import { StalkRenderer } from './StalkRenderer'
 import { StationRenderer } from './StationRenderer'
 import { NightLifeRenderer } from './NightLifeRenderer'
@@ -270,6 +271,7 @@ export class Renderer {
   /** Yacimientos, safaris y rescates de la expedición de campo. */
   private readonly stations = new StationRenderer(this.light)
   private readonly stalk = new StalkRenderer(this.light)
+  private readonly herd = new HerdRenderer(this.light, this.stations)
   private bossSeen = false
   private bossRound = 0
   private lastTime = 0
@@ -822,10 +824,12 @@ export class Renderer {
     this.drawCrew(ctx, w, true)
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
     this.stations.drawDug(ctx, exp)
+    this.herd.drawPool(ctx, w, right)
     if (exp.hasEvent && e.kind === 'encounter') for (let k = exp.waitingCount; k >= 1; k--) this.drawWaiting(ctx, w, k, right)
     if (exp.twinStanding) this.drawTwin(ctx, w, e, right)
     this.stalk.drawCast(ctx, w)
     if (exp.hasEvent) this.drawEvent(ctx, w, e)
+    this.herd.drawShore(ctx, w, right)
     if (exp.calf.state !== 'none') this.drawCalf(ctx, w)
     const order = w.formation()
     const we = w.worldEvents.event
@@ -844,6 +848,14 @@ export class Renderer {
     }
     this.drawCrew(ctx, w, false)
     this.stalk.drawFront(ctx, w, right)
+    // (L5·22) En el vuelo rasante pasan por encima de todos.
+    if (exp.hasEvent && exp.scene.on && e.active && e.subdue < 0) {
+      if (exp.scene.kind === 'flyby') {
+        this.herd.drawOne(ctx, w, 1)
+        this.enemyY = this.herd.drawOne(ctx, w, 0)
+      }
+      if (!this.clean) this.herd.drawOver(ctx, w)
+    }
     // (L4·41) Lo que levantan los golpes, por delante del equipo.
     if (exp.hasEvent && e.kind === 'encounter' && e.active) this.bursts.draw(ctx, this.strike, w.specialistX(0) + 16)
     if (exp.twinStanding && e.active) this.bursts.draw(ctx, this.twinStrike, w.specialistX(0) + 22)
@@ -1022,6 +1034,11 @@ export class Renderer {
     if (id === undefined) return
     const x = Math.round(exp.waitingX(k))
     if (x > right + 90) return
+    // (L5·22) El segundo de una escena de manada.
+    if (k === 1 && exp.scene.on && exp.event.subdue < 0) {
+      if (exp.scene.kind !== 'flyby' || !exp.event.active) this.herd.drawOne(ctx, w, 1)
+      return
+    }
     const elite = exp.queueElite[i] ?? false
     if (exp.digging) {
       this.waitingTag(ctx, exp.isLocked(k), elite ? AFFIX_LABEL[exp.queueAffix[i] ?? 'none'] : null, x, this.stations.drawWaitingSite(ctx, exp, id, x), 88, w.time)
@@ -1171,6 +1188,11 @@ export class Renderer {
     // Ya se ha dado la vuelta: lo dibuja la isla, marchándose.
     if (w.expedition.stalk.on && w.expedition.stalk.lost) return
     const field = StationRenderer.field(e)
+    if (w.expedition.scene.on && e.subdue < 0) {
+      this.strike.solve(e.species, Infinity, 99, STRIKE.wind, false, 0, 0, w.time)
+      if (w.expedition.scene.kind !== 'flyby' || !e.active) this.enemyY = this.herd.drawOne(ctx, w, 0)
+      return
+    }
     if (field && e.site) {
       this.strike.solve(e.species, Infinity, 99, STRIKE.wind, false, 0, 0, w.time)
       this.enemyY = this.stations.drawSite(ctx, w.expedition, e, w.time)
@@ -1317,6 +1339,10 @@ export class Renderer {
       if ((locked || hp < 1) && x < w.width + w.view.px) bar(ctx, x - 16, GROUND_Y + 5, 32, hp, locked ? '#fbbf24' : '#4ade80')
     }
     if (!e.active || e.subdue >= 0) return
+    if (exp.scene.acting) {
+      this.herd.drawBar(ctx, exp)
+      return
+    }
     if (StationRenderer.field(e) && e.station !== 'containment') {
       const mate = exp.twinStanding ? exp.twinX() : 0
       if (mate > 0) bar(ctx, Math.round(mate) - 32, GROUND_Y + 2, 64, 1 - exp.waitingHp(1), '#2dd4bf')

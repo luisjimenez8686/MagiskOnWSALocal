@@ -2,8 +2,9 @@ import { t, type TranslationKey } from '../i18n'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
 import { isHunter, STUDY_KINDS, type StudyKind } from '../game/StalkSystem'
-import { iconImg, type IconId } from '../render/IconArt'
-import { button, el, section, setDisabled, setLabel, setText, tip } from './dom'
+import type { IconId } from '../render/IconArt'
+import { button, el, section, setDisabled, setLabel, setText } from './dom'
+import { sealRow } from './herdBlock'
 
 export const STUDY_ICON: Readonly<Record<StudyKind, IconId>> = { hunt: 'stalk_hunt', roar: 'stalk_roar', young: 'stalk_young' }
 
@@ -64,15 +65,7 @@ export function studySeals(world: GameWorld, id: SpeciesId): HTMLElement | null 
   const seen = world.album.state.entries[id].studies
   const box = el('div', 'tb-col')
   box.append(el('div', 'tb-small tb-strong', t('ui.stalk.seals')))
-  const row = el('div', 'tb-row tb-wrap')
-  STUDY_KINDS.forEach((kind, i) => {
-    const on = (seen & (1 << i)) !== 0
-    const seal = el('span', on ? 'tb-seal on' : 'tb-seal')
-    seal.append(iconImg(STUDY_ICON[kind]), document.createTextNode(t(on ? `stalk.kind.${kind}` : 'ui.stalk.unseen')))
-    tip(seal, t(`stalk.kind.${kind}`))
-    row.append(seal)
-  })
-  box.append(row)
+  box.append(sealRow(STUDY_KINDS.map((kind, i) => ({ icon: STUDY_ICON[kind], name: t(`stalk.kind.${kind}`), on: (seen & (1 << i)) !== 0 }))))
   if (world.expedition.canStalk(id)) {
     const order = orderButton(world, id)
     // La ficha no se repinta sola: el botón se pone al día al pulsarlo.

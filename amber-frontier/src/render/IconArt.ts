@@ -31,6 +31,7 @@ export type IconId =
   | 'syringe' | 'museum'
   | 'station_excavation' | 'station_safari' | 'station_rescue' | 'station_apex' | 'station_arena'
   | 'station_stalk' | 'stalk_hunt' | 'stalk_roar' | 'stalk_young'
+  | 'herd_court' | 'herd_watch' | 'herd_drink' | 'herd_flyby'
   | `dest_${DestinationKind}`
   | WorkIconId
   | MineIconId
@@ -106,6 +107,48 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId |
     for (const x of [4, 6, 9, 11]) px(ctx, x, 9, '#fef3c7')
     px(ctx, 6, 12, '#d6b26c')
     px(ctx, 10, 13, '#d6b26c')
+  },
+  herd_court: (ctx) => {
+    // Dos crestas enfrentadas y un corazón encima.
+    for (const [x, d] of [[3, 1], [12, -1]] as const) {
+      ooval(ctx, x, 11, 3, 3, d > 0 ? '#22d3ee' : '#fb923c')
+      ostroke(ctx, x - d * 2, 9, x - d * 3 + d, 5, 2, d > 0 ? '#0e7490' : '#c2410c')
+      px(ctx, x + d, 10, '#1a1c2c')
+    }
+    orect(ctx, 5, 2, 6, 3, '#ef4444')
+    orect(ctx, 6, 4, 4, 2, '#ef4444')
+    fill(ctx, 7, 2, 2, 1, '#1a1c2c')
+    fill(ctx, 6, 3, 1, 1, '#fecaca')
+  },
+  herd_watch: (ctx) => {
+    // Cuello erguido sobre la loma: vigila el horizonte.
+    ooval(ctx, 8, 15, 8, 3, '#a16207')
+    orect(ctx, 6, 5, 3, 8, '#65a30d')
+    orect(ctx, 6, 2, 7, 4, '#84cc16')
+    px(ctx, 9, 3, '#1a1c2c')
+    fill(ctx, 6, 2, 6, 1, '#bef264')
+    fill(ctx, 14, 2, 1, 1, '#fde68a')
+    fill(ctx, 14, 4, 2, 1, '#fde68a')
+    fill(ctx, 14, 6, 1, 1, '#fde68a')
+  },
+  herd_drink: (ctx) => {
+    // Una cabeza que baja hasta el agua.
+    ooval(ctx, 8, 13, 7, 2, '#38bdf8')
+    fill(ctx, 4, 12, 6, 1, '#e0f2fe')
+    ostroke(ctx, 13, 2, 9, 7, 3, '#65a30d')
+    orect(ctx, 5, 7, 6, 4, '#84cc16')
+    px(ctx, 8, 8, '#1a1c2c')
+    fill(ctx, 6, 7, 4, 1, '#bef264')
+  },
+  herd_flyby: (ctx) => {
+    // Alas abiertas a ras de suelo.
+    otri(ctx, 0, 4, 8, 9, 7, 6, '#fb923c')
+    otri(ctx, 15, 3, 8, 9, 10, 5, '#f97316')
+    ooval(ctx, 8, 9, 3, 2, '#fdba74')
+    orect(ctx, 10, 8, 5, 2, '#fdba74')
+    fill(ctx, 1, 13, 14, 1, '#65a30d')
+    fill(ctx, 3, 12, 3, 1, '#a3e635')
+    fill(ctx, 9, 12, 4, 1, '#a3e635')
   },
   station_rescue: (ctx) => {
     // Cruz de rescate sobre su botiquín.

@@ -3360,3 +3360,42 @@ export const STALK = {
    */
   loot: { funds: 7, dna: 4, credits: 4, first: 0.5, partial: 0.4, partialMin: 0.35, xp: 9 },
 } as const
+
+/**
+ * (L5·22) Escenas de manada (`HerdScene.ts`): cuatro momentos raros del safari. Tiempos en s, medidas en px, y lo que va
+ * de 0 a 1 es una parte de la escena.
+ */
+export const HERD_SCENE = {
+  /** Probabilidad en cada safari con al menos dos animales, y safaris seguidos sin ninguna tras los que toca seguro. */
+  chance: 0.1,
+  atLeast: 12,
+  seconds: { courtship: 8, sentinel: 8, waterhole: 9, flyby: 10 },
+  /** El instante bueno: un clic entonces se lleva la mejor foto; si nadie pulsa, la hace el equipo al terminar. */
+  prime: {
+    courtship: [0.58, 0.8], sentinel: [0.45, 0.72], waterhole: [0.55, 0.78], flyby: [0.12, 0.28],
+  } as Readonly<Record<'courtship' | 'sentinel' | 'waterhole' | 'flyby', readonly [number, number]>>,
+  /** Lo que vale la foto si la hace el equipo y si se pide en el instante bueno; y ADN de la primera vez (parte de lo que cuesta un huevo). */
+  photo: { auto: 1.5, prime: 2.5 },
+  first: 0.25,
+  /** Mientras dura, el estudio no baja de esta parte: nadie se marcha a medias. */
+  hold: 0.08,
+  /** Px que se acercan en el cortejo, que avanza el vigía, que suben y bajan bajo el agua; y px/s a los que el segundo vuelve a su sitio. */
+  lean: 7,
+  stride: 13,
+  waltz: 9,
+  part: 26,
+  /** s que se quedan ya en su sitio, mientras se giran, antes de seguir a lo suyo. */
+  settle: 1.6,
+  /** Radio del bebedero según lo grandes que sean, y lo mínimo que ha de verse del segundo (px). */
+  pool: { small: 24, medium: 28, large: 32, huge: 36 },
+  shown: 26,
+  /** En una ventana estrecha: parte de medio cuerpo que se ve del segundo, y px que se le dejan al equipo a la izquierda. */
+  fits: 0.5,
+  team: 66,
+  /** Vuelo rasante: px que deja hasta el suelo, px que sube al pasar sobre el equipo, lo que tarda en arrancar y lo que se retrasa el segundo; y px que pasa de largo. */
+  swoop: { clear: 7, rise: 24, wait: 0.06, lag: 0.08, past: 70 },
+  /** Desde qué altura de la escena se puede pulsar para la foto. */
+  top: 30,
+  /** Px a cada lado del que vuela en los que el equipo se agacha. */
+  duck: 46,
+} as const

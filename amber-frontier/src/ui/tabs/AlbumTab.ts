@@ -19,6 +19,7 @@ import { AFFINITY } from '../../game/config'
 import { dinoPortraitUrl, inclusionGemUrl, portraitImg, trophyUrl } from '../portraits'
 import { cladeBlock } from '../cladeBlock'
 import { studySeals } from '../stalkBlock'
+import { herdCount, herdSeals } from '../herdBlock'
 import { reserveLogBlock } from '../reserveLogBlock'
 import { compareBlock } from '../compareBlock'
 import { catalystEggButton, commonPending, morphPips, morphsQueue, morphsText, regionsText, traitList } from '../morphs'
@@ -58,6 +59,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   const album = world.album.state
   const head = section(t('ui.album.title', { seen: world.album.seenCount, total: SPECIES_IDS.length }), 'album')
   head.append(el('div', 'tb-small tb-muted', t('ui.album.photos', { n: album.totalPhotos })))
+  if (world.album.sceneCount > 0) head.append(herdCount(world))
   // (F6·47) Estrellas y postal.
   const starRow = el('div', 'tb-row tb-wrap')
   starRow.append(
@@ -135,6 +137,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
         // (L2·18) Pureza genómica y morfos vistos; (L4·60) cuáles faltan y su Catalizador.
         el('div', 'tb-small tb-strong', t('ui.album.genomeLine', { p: Math.floor(world.genome.purity(id)), n: world.album.morphCount(id), m: SPECIAL_MORPHS.length })),
         ...(seals ? [seals] : []),
+        ...(world.expedition.stalkKnown ? [herdSeals(world, id)] : []),
         morphsBlock(world, id),
         traitsBlock(world, id),
         lineageLine(world, id),

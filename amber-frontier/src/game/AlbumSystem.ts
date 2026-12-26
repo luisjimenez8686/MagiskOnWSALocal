@@ -2,6 +2,7 @@ import { asRec, posInt } from './ExpeditionSystem'
 import type { DinoPose } from './ExpeditionSystem'
 import { perSpecies, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { bits, REGION_IDS, SPECIAL_MORPHS } from './sanctuary/Genome'
+import { herdBit, herdMask, type HerdKind } from './HerdScene'
 import { ALL_STUDIES, isHunter, STUDY_KINDS, type StudyKind } from './StalkSystem'
 
 /**
@@ -29,6 +30,8 @@ export interface AlbumEntry {
   stars: number
   /** «El Acecho»: lo que se ha llegado a presenciar de un depredador (bitmask de STUDY_KINDS). */
   studies: number
+  /** (L5·22) Escenas de manada fotografiadas (bitmask de HERD_KINDS). */
+  scenes: number
 }
 
 export interface AlbumState {
@@ -38,7 +41,7 @@ export interface AlbumState {
 }
 
 function newEntry(): AlbumEntry {
-  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, regions: 0, defeats: 0, stars: 0, studies: 0 }
+  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, regions: 0, defeats: 0, stars: 0, studies: 0, scenes: 0 }
 }
 
 export function newAlbumState(): AlbumState {
@@ -132,6 +135,22 @@ export class AlbumSystem {
     return true
   }
 
+  /** (L5·22) Escena de manada; true si es la primera vez que se fotografía. */
+  scene(id: SpeciesId, kind: HerdKind): boolean {
+    this.see(id)
+    const e = this.state.entries[id]
+    const m = herdBit(kind)
+    if (e.scenes & m) return false
+    e.scenes |= m
+    return true
+  }
+
+  get sceneCount(): number {
+    let n = 0
+    for (const id of SPECIES_IDS) n += bits(this.state.entries[id].scenes)
+    return n
+  }
+
   /** Estudios únicos reunidos, y los que hay por reunir. */
   get studyCount(): number {
     let n = 0
@@ -199,12 +218,13 @@ export function parseAlbum(v: unknown): AlbumState {
       bestMoment: typeof m === 'string' && (PHOTO_MOMENTS as readonly string[]).includes(m) ? (m as PhotoMoment) : 'idle',
       rescued: posInt(e['rescued'], 0, 0, 1e9),
       hatched: posInt(e['hatched'], 0, 0, 1e9),
-      moments: posInt(e['moments'], 0, 0, 15),
+      moments: posInt(e['moments'], 0, 0, (1 << PHOTO_MOMENTS.length) - 1),
       morphs: posInt(e['morphs'], 0, 0, (1 << SPECIAL_MORPHS.length) - 1),
       regions: posInt(e['regions'], 0, 0, (1 << REGION_IDS.length) - 1),
       defeats: posInt(e['defeats'], 0, 0, 1e9),
-      // Fotos de antes de la Fase 6: valen 1 estrella.
       studies: isHunter(id) ? posInt(e['studies'], 0, 0, ALL_STUDIES) : 0,
+      scenes: posInt(e['scenes'], 0, 0, 255) & herdMask(id),
+      // Fotos de antes de la Fase 6: valen 1 estrella.
       stars: posInt(e['stars'], posInt(e['photos'], 0, 0, 1e9) > 0 ? 1 : 0, 0, 3),
     }
   }
