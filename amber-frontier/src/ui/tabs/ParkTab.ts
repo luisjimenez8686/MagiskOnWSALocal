@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../../i18n'
-import { AERIAL, NICKNAME_MAX, PARK, PX_PER_METRE, SUMMIT, SURVEY, THEME } from '../../game/config'
+import { AERIAL, NICKNAME_MAX, GROVE, PARK, PX_PER_METRE, SUMMIT, SURVEY, THEME } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import { parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, type SpeciesId, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
@@ -232,10 +232,15 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const airLabel = el('span', 'tb-grow')
     const airBtn = button('', () => world.plantAerial(id), 'orchid')
     airRow.append(airLabel, airBtn)
+    // (L5·17) Arboleda fósil: semillas de las raíces de la mina.
+    const groveRow = el('div', 'tb-row tb-small tb-wrap')
+    const groveLabel = el('span', 'tb-grow')
+    const groveBtn = button('', () => world.plantGrove(id), 'seed')
+    groveRow.append(groveLabel, groveBtn)
     const bond = bondRow(world, id)
     // (L5·4) Tres generaciones de los nacidos aquí.
     const kin = familyTree(world, id)
-    body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, airRow, nickRow, extraRow, kin.root)
+    body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, airRow, groveRow, nickRow, extraRow, kin.root)
     card.append(body)
     card.dataset['anchor'] = `enc-${id}`
     cards.set(id, card)
@@ -279,6 +284,16 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
         setLabel(airBtn, t('ui.park.aerialCost', { o: AERIAL.orchid, f: AERIAL.fiber }))
         tip(airBtn, t('ui.park.aerialHave', { o: world.sky.goods.orchid, f: world.sky.goods.fiber }))
         setDisabled(airBtn, !world.canPlantAerial)
+      }
+      const grown = e.flora > 0
+      groveRow.hidden = !grown && !world.panelShown('mine')
+      groveBtn.hidden = grown
+      groveLabel.classList.toggle('tb-good', grown)
+      setText(groveLabel, t(grown ? 'ui.park.groveOn' : 'ui.park.grove', { w: GROVE.welfare, a: Math.round(GROVE.appeal * 100) }))
+      if (!grown) {
+        setLabel(groveBtn, t('ui.park.groveCost', { n: GROVE.seeds }))
+        tip(groveBtn, t('ui.park.groveHave', { n: world.mine.seeds }))
+        setDisabled(groveBtn, !world.canPlantGrove)
       }
       // (L3·14) Generación del linaje (G2, G3...) junto a las cifras del recinto.
       setText(stats, `${t('ui.park.enclosureStats', { count: e.count, rare: e.rare, welfare: Math.round(e.welfare) })} · ${t('ui.park.temper', { t: temperamentName(TEMPERAMENT_OF[id]) })}${e.gen > 1 ? ` · ${t('ui.park.gen', { g: e.gen, n: Math.round(ParkSystem.lineageBonus(e) * 100) })}` : ''}`)

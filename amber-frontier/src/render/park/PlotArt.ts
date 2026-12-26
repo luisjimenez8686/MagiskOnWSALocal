@@ -49,6 +49,8 @@ export interface PlotSpec {
   /** (L5·2) Minerales expuestos, un bit por cada uno, y Jardinería Aérea en el recinto. */
   readonly minerals: number
   readonly aerial: boolean
+  /** (L5·17) Arboleda fósil plantada con semillas de la mina (0 = no hay). */
+  readonly flora: number
   /** (L5·10) Qué hay en cada pedestal de la plaza; vacío mientras no haya ninguna pieza puesta. */
   readonly honour: readonly (PieceId | null)[]
   readonly festival: FestivalId | null

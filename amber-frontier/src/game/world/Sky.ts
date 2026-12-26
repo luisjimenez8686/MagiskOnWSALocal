@@ -4,6 +4,7 @@ import { ALL_SPECIES, livesIn, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
 import { mulberry } from './AtlasSystem'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from './biomes'
+import { heightsOf, type Heights } from './Heights'
 
 /**
  * El cielo de cada isla: cinco alturas de pilares de roca que asoman entre las nubes, a los que se llega en helicóptero
@@ -53,6 +54,9 @@ export interface SkyIsle {
   high: number
   bridges: number[][]
   sites: number[][]
+  /** (L5·15) Nidos escondidos ya vistos: un bit cada uno, por su orden. (L5·16) Observatorio restaurado. */
+  nests: number
+  dome: boolean
 }
 
 export const SKY_TOOLS = ['wing', 'rope', 'scope', 'tank'] as const
@@ -71,15 +75,24 @@ export interface SkyState {
   peaks: number
   bridges: number
   nests: number
+  /** (L5·15, 17, 18) Nidos escondidos, gotas de resina recogidas y tirolinas tendidas. */
+  hidden: number
+  resin: number
+  zips: number
+  /** (L5·19) Montado el refugio de relevo del nivel +3. */
+  relay: boolean
+  /** (L5·16) Última vez (reloj) que se pidió un clima, y la hora más tardía que se ha visto. */
+  called: number
+  lastSeen: number
   islands: Partial<Record<PlayableBiomeId, SkyIsle>>
 }
 
 export function newSkyState(): SkyState {
-  return { auto: true, wait: SKY.auto.first, goods: { fiber: 0, orchid: 0, stone: 0 }, tools: { wing: 0, rope: 0, scope: 0, tank: 0 }, peaks: 0, bridges: 0, nests: 0, islands: {} }
+  return { auto: true, wait: SKY.auto.first, goods: { fiber: 0, orchid: 0, stone: 0 }, tools: { wing: 0, rope: 0, scope: 0, tank: 0 }, peaks: 0, bridges: 0, nests: 0, hidden: 0, resin: 0, zips: 0, relay: false, called: 0, lastSeen: 0, islands: {} }
 }
 
 export function newSkyIsle(seed: number): SkyIsle {
-  return { seed, cycle: 0, high: 1, bridges: [], sites: [] }
+  return { seed, cycle: 0, high: 1, bridges: [], sites: [], nests: 0, dome: false }
 }
 
 /** Voladores de la isla; si no tiene propios, los que cruzan de una a otra. */
@@ -103,6 +116,8 @@ const between = (rng: Rng, r: readonly [number, number]): number => r[0] + rng()
 
 export class SkyField {
   readonly rows: readonly SkyRow[]
+  /** (L5·15, 16) Corrientes térmicas, nidos de cornisa y observatorio. */
+  readonly heights: Heights
   /** Cambia cada vez que lo hecho altera el dibujo. */
   version = 0
 
@@ -112,6 +127,7 @@ export class SkyField {
       isle.bridges[r.tier] = fit(isle.bridges[r.tier], r.peaks.length - 1)
       isle.sites[r.tier] = fit(isle.sites[r.tier], r.peaks.length)
     }
+    this.heights = heightsOf(this)
   }
 
   row(tier: number): SkyRow {
@@ -251,8 +267,11 @@ export interface SkySave {
   wait: number
   goods: Record<SkyGood, number>
   tools: Record<SkyToolId, number>
-  count: [number, number, number]
-  islands: Partial<Record<PlayableBiomeId, { seed: number; cycle: number; high: number; bridges: number[][]; sites: number[][] }>>
+  count: readonly number[]
+  relay: boolean
+  called: number
+  lastSeen: number
+  islands: Partial<Record<PlayableBiomeId, { seed: number; cycle: number; high: number; bridges: number[][]; sites: number[][]; nests?: number; dome?: boolean }>>
 }
 
 export function saveSky(s: SkyState): SkySave {
@@ -261,9 +280,9 @@ export function saveSky(s: SkyState): SkySave {
   const floor = (rows: readonly (readonly number[])[], high: number): number[][] => rows.slice(0, high).map((r) => r.map((v) => Math.floor(v)))
   for (const b of PLAYABLE_BIOMES) {
     const i = s.islands[b]
-    if (i) islands[b] = { seed: i.seed, cycle: i.cycle, high: i.high, bridges: floor(i.bridges, i.high), sites: floor(i.sites, i.high) }
+    if (i) islands[b] = { seed: i.seed, cycle: i.cycle, high: i.high, bridges: floor(i.bridges, i.high), sites: floor(i.sites, i.high), ...(i.nests > 0 ? { nests: i.nests } : {}), ...(i.dome ? { dome: true } : {}) }
   }
-  return { auto: s.auto, wait: Math.round(s.wait), goods: s.goods, tools: s.tools, count: [s.peaks, s.bridges, s.nests], islands }
+  return { auto: s.auto, wait: Math.round(s.wait), goods: s.goods, tools: s.tools, count: [s.peaks, s.bridges, s.nests, s.hidden, s.resin, s.zips], relay: s.relay, called: s.called, lastSeen: s.lastSeen, islands }
 }
 
 const whole = (v: unknown, max: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0)
@@ -284,13 +303,19 @@ export function parseSky(raw: unknown): SkyState {
   s.peaks = whole(count[0], 1e9)
   s.bridges = whole(count[1], 1e9)
   s.nests = whole(count[2], 1e9)
+  s.hidden = whole(count[3], 1e9)
+  s.resin = whole(count[4], 1e9)
+  s.zips = whole(count[5], 1e9)
+  s.relay = o['relay'] === true
+  s.called = whole(o['called'], 8.64e15)
+  s.lastSeen = whole(o['lastSeen'], 8.64e15)
   const islands = (o['islands'] ?? {}) as Record<string, unknown>
   for (const b of PLAYABLE_BIOMES) {
     const q = islands[b]
     if (typeof q !== 'object' || q === null) continue
     const i = q as Record<string, unknown>
     if (typeof i['seed'] !== 'number') continue
-    s.islands[b] = { seed: whole(i['seed'], 4294967295), cycle: whole(i['cycle'], 1e6), high: Math.max(1, whole(i['high'], SKY.levels)), bridges: table(i['bridges']), sites: table(i['sites']) }
+    s.islands[b] = { seed: whole(i['seed'], 4294967295), cycle: whole(i['cycle'], 1e6), high: Math.max(1, whole(i['high'], SKY.levels)), bridges: table(i['bridges']), sites: table(i['sites']), nests: whole(i['nests'], 1023), dome: i['dome'] === true }
   }
   return s
 }

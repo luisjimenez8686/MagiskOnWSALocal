@@ -1,10 +1,13 @@
-import { MINE } from '../config'
+import { MINE, RELAY, ROOTS, SUNKEN, VAULT } from '../config'
 import type { SkeletonId } from '../sanctuary/Lab'
 import type { SpecialistId } from '../SpecialistSystem'
+import type { SpeciesId } from '../speciesCatalog'
 import type { PlayableBiomeId } from './biomes'
 import type { CrewStage } from './CrewStage'
+import { bare, canCrack, linked, rootShown, type MineVault, type VaultPrize } from './Depths'
 import { mineLevel } from './Levels'
 import { MineCrew, type MineCart, type MineSite } from './MineCrew'
+import { LANDING, RailLine } from './RailLine'
 import { AMBER_VEIN, BONE, colAt, colOf, floorRow, floorY, galleryOf, inMine, MineField, mineIndex, newMineIsle, ORE, rowOf, topRow, type CaveKind, type MineState } from './Mine'
 import type { MineralId } from './Minerals'
 import { MineView } from './MineView'
@@ -25,7 +28,17 @@ export type MineEvent =
   | { type: 'torch' | 'frame' | 'cart'; x: number; y: number }
   | { type: 'deeper'; gallery: number }
   | { type: 'spent' }
+  // (L5·11–19) El cable de la vagoneta, la bóveda, los lagos, las raíces y el puesto de relevo.
+  | { type: 'rails'; gallery: number }
+  | { type: 'vault'; stage: 'found' | 'hit' | 'open'; x: number; y: number; prize: VaultPrize; gallery: number }
+  | { type: 'lake'; x: number; y: number; gallery: number }
+  | { type: 'fossil'; x: number; y: number; species: SpeciesId }
+  | { type: 'root'; x: number; y: number; seeds: number }
+  | { type: 'relay'; stage: 'rest' | 'back' }
   | { type: 'lift'; stage: 'start' | 'stop' }
+
+/** Lo que se puede hacer con el ratón en un punto: picar, colgar una antorcha, dar a la losa, sacar un fósil o recoger semillas. */
+export type MineUse = 'rock' | 'wall' | 'vault' | 'lake' | 'root'
 
 const T = MINE.tile
 /** Al llegar abajo el suelo de la jaula queda a ras del de la galería. */
@@ -44,8 +57,17 @@ export class MineVisit implements MineSite {
   /** Suelo de la jaula: px bajo tierra, y su velocidad. */
   liftY = 0
   private liftV = 0
-  readonly cart: MineCart = { x: 0, load: 0, rolled: 0 }
+  /** (L5·11) La vía de cada lado del pozo: al este y al oeste. */
+  readonly lines: readonly [RailLine, RailLine] = [new RailLine(1), new RailLine(-1)]
   rubble = 0
+  /** (L5·12, 13, 17) Se ha visto la bóveda en esta bajada; s que lleva el equipo con el fósil de un lago y s hasta la próxima raíz. */
+  private sawVault = false
+  private lakeWork = 0
+  private rootWait = 0
+  /** (L5·19) s de descanso que quedan en el puesto de relevo, si ya se ha usado en esta bajada y a dónde se vuelve después. */
+  resting = 0
+  private rested = false
+  private back = -1
   /** Casillas que ha señalado el jugador, por orden. */
   readonly marks: number[] = []
   /** La ha pedido el jugador: se quedan hasta que diga (o hasta que lleve un buen rato sin tocar nada). */
@@ -77,6 +99,12 @@ export class MineVisit implements MineSite {
     if (this.phase !== 'ride') return mineLevel(this.gallery)
     if (this.liftY < floorY(0) / 2) return 0
     return mineLevel(Math.max(0, Math.min(MINE.galleries - 1, Math.round((this.liftY - floorY(0)) / (MINE.pitch * T)))))
+  }
+
+  /** Nivel al que van ahora mismo, o null si ya están en el suyo. */
+  get bound(): number | null {
+    if (this.phase === 'off' || this.phase === 'work' || this.phase === 'out') return null
+    return this.phase === 'board' ? mineLevel(this.gallery) : this.to < 0 ? 0 : mineLevel(this.to)
   }
 
   /** ¿Hay alguien dentro o subiendo a la jaula? */
@@ -119,7 +147,10 @@ export class MineVisit implements MineSite {
     this.crew.clear()
     this.view.place(-mouthX, 0)
     this.left = (manual ? MINE.manualStay : MINE.auto.stay) * this.stayMult
-    this.to = goal >= 0 && goal < f.isle.deep ? goal : this.bestGallery(f)
+    this.sawVault = this.rested = false
+    this.resting = this.lakeWork = 0
+    this.rootWait = ROOTS.every
+    this.to = goal >= 0 && goal < f.isle.deep ? goal : this.sealed(f) ?? this.bestGallery(f)
     this.gallery = this.to
     this.settle()
     this.go('board')
@@ -137,6 +168,14 @@ export class MineVisit implements MineSite {
     return f.isle.deep - 1
   }
 
+  /** Galería de la bóveda, si ya la conocen y hoy llevan con qué abrirla. */
+  private sealed(f: MineField): number | null {
+    const v = f.isle.vault
+    const tools = this.state.tools
+    if (v.open || v.seen === 0 || !bare(f, f.depths.vault)) return null
+    return tools.pick >= VAULT.tool || tools.props >= VAULT.tool || v.seen + 1 >= VAULT.visits ? f.depths.vault.gallery : null
+  }
+
   /** Lado por el que se sigue (el que menos avanzado va) y la vagoneta en su sitio. */
   private settle(): void {
     const f = this.field
@@ -145,9 +184,39 @@ export class MineVisit implements MineSite {
     const e = f.east[g] ?? 0
     const w = -(f.west[g] ?? 0)
     this.side = w >= MINE.half ? 1 : e >= MINE.half ? -1 : e === w ? (g % 2 === 0 ? 1 : -1) : e < w ? 1 : -1
-    this.cart.x = this.side * Math.max(MINE.lift.halfW + 34, Math.abs(this.faceX) - MINE.posts.cart)
-    this.cart.load = 0
     this.rubble = 0
+    for (const l of this.lines) l.settle(this.edge(l.side), this.wired(l.side), l.side === this.side, this.wired())
+  }
+
+  /** px del pozo a la pared del tajo de un lado. */
+  private edge(side: 1 | -1): number {
+    const f = this.field
+    return f ? (side === 1 ? (f.east[this.gallery] ?? 0) : -(f.west[this.gallery] ?? 0)) * T + T / 2 : 0
+  }
+  private wired(side?: 1 | -1): boolean {
+    return this.field !== null && linked(this.field, this.gallery, side)
+  }
+
+  get line(): RailLine {
+    return this.lines[this.side === 1 ? 0 : 1]
+  }
+  get cart(): MineCart {
+    return this.line.cart
+  }
+  /** (L5·11) ¿Llega el cable al tajo en el que trabajan? ¿Está en marcha? */
+  get roped(): boolean {
+    return this.wired(this.side)
+  }
+  get hauling(): boolean {
+    return this.line.on
+  }
+
+  /** Pasan al otro frente. Sin cable, la vagoneta es la misma y hay que llevarla; con él, cada lado tiene las suyas. */
+  private flank(side: 1 | -1): void {
+    if (side === this.side) return
+    const from = this.line
+    this.side = side
+    if (!this.wired()) this.line.take(from)
   }
 
   /** x de la pared del tajo. */
@@ -177,6 +246,7 @@ export class MineVisit implements MineSite {
       this.go('out')
     } else if (this.phase === 'work' || (this.phase === 'gather' && this.to >= 0)) this.gather(-1)
     else if (this.phase === 'ride' && this.to >= 0) this.to = -1
+    this.back = -1
   }
 
   /** A otra galería (solo a las que llega el pozo). */
@@ -190,6 +260,8 @@ export class MineVisit implements MineSite {
       this.crew.alight()
       return true
     }
+    this.resting = 0
+    this.back = -1
     this.touch()
     this.gather(g)
     return true
@@ -198,6 +270,7 @@ export class MineVisit implements MineSite {
   private gather(to: number): void {
     this.to = to
     this.moving = 0
+    this.resting = 0
     this.view.home()
     this.go('gather')
   }
@@ -211,6 +284,7 @@ export class MineVisit implements MineSite {
   touch(): void {
     if (this.leaving) return
     this.manual = true
+    this.resting = 0
     this.left = Math.max(this.left, MINE.manualStay * this.stayMult)
   }
 
@@ -258,8 +332,135 @@ export class MineVisit implements MineSite {
       }
     }
     if (!this.on) return
+    if (this.phase === 'work' || this.phase === 'gather') {
+      const any = this.wired()
+      for (const l of this.lines) if (l.update(dt, this.edge(l.side), this.wired(l.side), l.side === this.side, any)) this.unload()
+    }
     this.crew.update(dt, this)
     this.follow(dt)
+  }
+
+  // ---------------------------------------------------------------- (L5·12, 13, 17) lo que guarda la roca
+
+  /** Bóveda que se puede abrir ahora mismo desde esta galería. */
+  get crack(): MineVault | null {
+    const f = this.field
+    if (!f || f.isle.vault.open || f.depths.vault.gallery !== this.gallery || !bare(f, f.depths.vault)) return null
+    return canCrack(f, this.state.tools.pick, this.state.tools.props) ? f.depths.vault : null
+  }
+
+  /** Lago de esta galería con el fósil por sacar (índice, −1 si ninguno). */
+  get fossil(): number {
+    const f = this.field
+    if (!f) return -1
+    return f.depths.lakes.findIndex((q, k) => q.gallery === this.gallery && (f.isle.lakes & (1 << k)) === 0 && bare(f, q))
+  }
+
+  /** Raíz fosilizada a la vista en esta galería, cuando toca recogerla (−1 si ninguna). */
+  get root(): number {
+    const f = this.field
+    if (!f || this.rootWait > 0) return -1
+    let best = -1
+    let near = Infinity
+    f.depths.roots.forEach((q, i) => {
+      const d = Math.abs(q.c * T - this.faceX)
+      if (q.gallery !== this.gallery || d >= near || !rootShown(f, i)) return
+      near = d
+      best = i
+    })
+    return best
+  }
+
+  /** Un golpe de maza a la losa. */
+  ram(power: number): void {
+    const f = this.field
+    const v = this.crack
+    if (!f || !v) return
+    const s = f.isle.vault
+    const x = (v.c + v.w / 2 - 0.5) * T
+    const y = floorY(v.gallery) - 38
+    s.wear = Math.min(VAULT.hits, s.wear + power)
+    f.version++
+    if (s.wear < VAULT.hits - 0.01) {
+      this.out.push({ type: 'vault', stage: 'hit', x, y, prize: v.prize, gallery: v.gallery })
+      return
+    }
+    s.open = true
+    this.state.vaults++
+    this.crew.cheer(3.4)
+    this.out.push({ type: 'vault', stage: 'open', x, y, prize: v.prize, gallery: v.gallery })
+  }
+
+  /** Saca el fósil de la orilla de un lago. */
+  salvage(k: number): void {
+    const f = this.field
+    const q = f?.depths.lakes[k]
+    if (!f || !q || (f.isle.lakes & (1 << k)) !== 0) return
+    f.isle.lakes |= 1 << k
+    this.state.lakes++
+    this.lakeWork = 0
+    f.version++
+    this.crew.cheer(2.6)
+    this.out.push({ type: 'fossil', x: (q.c + q.w / 2 - 0.5) * T, y: floorY(q.gallery) - 30, species: q.species })
+  }
+
+  /** El equipo trabaja en el fósil; a su tiempo, sale. */
+  tend(dt: number): void {
+    const k = this.fossil
+    if (k < 0) return
+    this.lakeWork += dt
+    if (this.lakeWork >= SUNKEN.wait) this.salvage(k)
+  }
+
+  /** Recoge las semillas de una raíz fosilizada. */
+  pluck(i: number): void {
+    const f = this.field
+    const q = f?.depths.roots[i]
+    if (!f || !q || !rootShown(f, i)) return
+    f.isle.roots |= 1 << i
+    this.state.seeds += q.seeds
+    this.rootWait = ROOTS.every
+    f.version++
+    this.out.push({ type: 'root', x: q.c * T, y: topRow(q.gallery) * T + 10, seeds: q.seeds })
+  }
+
+  /** La primera vez que se tiene delante la bóveda en cada bajada. */
+  private watch(f: MineField, dt: number): void {
+    if (this.rootWait > 0) this.rootWait -= dt
+    const v = f.depths.vault
+    if (this.sawVault || f.isle.vault.open || v.gallery !== this.gallery || !bare(f, v)) return
+    this.sawVault = true
+    const s = f.isle.vault
+    s.seen = Math.min(99, s.seen + 1)
+    if (s.seen === 1) this.out.push({ type: 'vault', stage: 'found', x: (v.c + v.w / 2 - 0.5) * T, y: floorY(v.gallery) - 38, prize: v.prize, gallery: v.gallery })
+  }
+
+  // ---------------------------------------------------------------- (L5·19) el puesto de relevo
+
+  /** ¿Pueden descansar allí en vez de subir? */
+  private get shelter(): boolean {
+    return this.state.relay && !this.rested && (this.field?.isle.deep ?? 0) > RELAY.gallery
+  }
+
+  /** Van al puesto (o se sientan, si ya están en su nivel). */
+  private relieve(): void {
+    this.rested = true
+    this.left = RELAY.rest + 60
+    if (this.gallery === RELAY.gallery) {
+      this.back = -1
+      this.rest()
+    } else {
+      this.back = this.gallery
+      this.gather(RELAY.gallery)
+    }
+  }
+
+  private rest(): void {
+    this.resting = RELAY.rest
+    this.t = 0
+    this.view.home()
+    this.crew.recall()
+    this.out.push({ type: 'relay', stage: 'rest' })
   }
 
   private get crewed(): number {
@@ -271,7 +472,11 @@ export class MineVisit implements MineSite {
   private follow(dt: number): void {
     const F = MINE.view.front
     let x = -this.mouthX
-    if (this.phase === 'work' || (this.phase === 'gather' && this.to >= 0)) x = this.faceX - this.width * (this.side === 1 ? F : 1 - F)
+    const v = this.crack
+    if (this.phase === 'work' && this.resting > 0 && this.crew.lounging) x = RELAY.at - this.width / 2
+    // Con la losa a medio abrir, la vista está con quienes golpean.
+    else if (this.phase === 'work' && v && this.crew.ramming) x = (v.c + v.w / 2 - 0.5) * T - this.width * (v.c > 0 ? 0.55 : 0.45)
+    else if (this.phase === 'work' || (this.phase === 'gather' && this.to >= 0)) x = this.faceX - this.width * (this.side === 1 ? F : 1 - F)
     else if (this.phase === 'ride' && this.to >= 0 && this.view.y > 60) x = this.stationX
     this.view.update(dt, x, this.width)
     this.view.y = this.phase === 'work' || this.phase === 'gather' ? floorY(this.gallery) : this.liftY
@@ -315,6 +520,7 @@ export class MineVisit implements MineSite {
     this.here = 0
     this.go('work')
     this.crew.alight()
+    if (this.back >= 0 && this.gallery === RELAY.gallery) this.rest()
   }
 
   /** El pozo llega a la galería siguiente. */
@@ -328,12 +534,29 @@ export class MineVisit implements MineSite {
   private toil(dt: number): void {
     const f = this.field
     if (!f) return
+    this.watch(f, dt)
+    if (this.resting > 0) {
+      // Cuenta desde que alguien se sienta.
+      if (this.crew.lounging || this.t > 60) this.resting -= dt
+      if (this.resting > 0) return
+      // Lámparas llenas y a lo suyo otra vez.
+      this.left = (this.manual ? MINE.manualStay : MINE.auto.stay) * this.stayMult * RELAY.refill
+      this.out.push({ type: 'relay', stage: 'back' })
+      this.crew.recall()
+      const back = this.back
+      this.back = -1
+      if (back >= 0 && back !== this.gallery) this.gather(back)
+      return
+    }
     // El camino de vuelta también cuenta.
     this.left -= dt
     if (this.left <= Math.min(24, Math.abs(this.faceX) / 60)) {
-      this.gather(-1)
+      if (this.shelter) this.relieve()
+      else this.gather(-1)
       return
     }
+    // Primero, lo que ya está a la vista: la bóveda y el fósil de la orilla.
+    if (this.crack || this.fossil >= 0) return
     if (this.moving > 0) {
       this.moving -= dt
       if (this.moving <= 0) this.gather(this.bestGallery(f))
@@ -349,7 +572,7 @@ export class MineVisit implements MineSite {
       else this.gather(-1)
       return
     }
-    this.side = this.side === 1 ? -1 : 1
+    this.flank(this.side === 1 ? -1 : 1)
   }
 
   // ---------------------------------------------------------------- el trabajo
@@ -375,6 +598,7 @@ export class MineVisit implements MineSite {
       return
     }
     const g = galleryOf(r)
+    const tied = linked(f, g)
     const cave = f.dig(i)
     this.unmark(i)
     this.state.tiles++
@@ -383,6 +607,8 @@ export class MineVisit implements MineSite {
     const id = f.mineral(i)
     if (what >= ORE && id !== null) this.out.push({ type: 'ore', x, y, id, gallery: g })
     if (what === AMBER_VEIN) this.state.amber++
+    if (f.breached >= 0) this.flood(f, f.breached)
+    if (!tied && linked(f, g)) this.out.push({ type: 'rails', gallery: g })
     if (what === BONE) {
       const b = f.bonesAt(i)
       if (b && f.bonesLeft(b) === 0) {
@@ -403,6 +629,27 @@ export class MineVisit implements MineSite {
       if (this.left > 45 && this.marks.length === 0) this.moving = 4
     }
     if (f.spent) this.out.push({ type: 'spent' })
+  }
+
+  /** (L5·13) Se ha llegado a un lago: lo que la roca tenía dentro cae a la orilla. */
+  private flood(f: MineField, k: number): void {
+    const q = f.depths.lakes[k]
+    if (!q) return
+    for (const j of f.freed) {
+      const id = f.mineral(j)
+      const x = colOf(j) * T
+      const y = rowOf(j) * T + T / 2
+      this.unmark(j)
+      if (id !== null) this.out.push({ type: 'ore', x, y, id, gallery: q.gallery })
+      else if (f.what[j] === AMBER_VEIN) {
+        this.state.amber++
+        this.out.push({ type: 'dug', x, y, what: AMBER_VEIN, rock: f.rock[j] ?? 1, gallery: q.gallery })
+      }
+    }
+    f.freed.length = 0
+    this.lakeWork = 0
+    this.crew.cheer(2.6)
+    this.out.push({ type: 'lake', x: (q.c + q.w / 2 - 0.5) * T, y: floorY(q.gallery) - 44, gallery: q.gallery })
   }
 
   /** Agotada del todo: se abre otra veta (terreno nuevo) para la próxima bajada. */
@@ -445,6 +692,7 @@ export class MineVisit implements MineSite {
 
   /** ¿Hay ya una antorcha cerca? */
   private lit(c: number, g: number): boolean {
+    if ((this.field?.lakeAt(c, topRow(g)) ?? -1) >= 0) return true
     for (const i of this.field?.isle.torches ?? []) if (galleryOf(rowOf(i)) === g && Math.abs(colOf(i) - c) < 4) return true
     return false
   }
@@ -453,20 +701,22 @@ export class MineVisit implements MineSite {
   private roomy(c: number, g: number): boolean {
     const f = this.field
     if (!f) return true
-    if (f.open(c, topRow(g) - 1)) return true
+    if (f.open(c, topRow(g) - 1) || f.lakeAt(c, topRow(g)) >= 0) return true
+    const v = f.depths.vault
+    if (v.gallery === g && c >= v.c - 1 && c <= v.c + v.w) return true
     for (const b of f.bones) if (b.gallery === g && c > b.c && c < b.c + MINE.bones.w - 1) return true
     return false
   }
 
   unload(): void {
-    this.cart.load = 0
-    this.out.push({ type: 'cart', x: this.cart.x, y: floorY(this.gallery) - 20 })
+    if (!this.roped) this.cart.load = 0
+    this.out.push({ type: 'cart', x: this.side * LANDING, y: floorY(this.gallery) - 20 })
   }
 
   // ---------------------------------------------------------------- el jugador
 
-  /** Qué hay en un punto de la mina: roca que se puede picar, pared en la que colgar una antorcha o nada. */
-  at(x: number, y: number): { tile: number; use: 'rock' | 'wall' } | null {
+  /** Qué hay en un punto de la mina: algo que recoger o abrir, roca que se puede picar, pared en la que colgar una antorcha o nada. */
+  at(x: number, y: number): { tile: number; use: MineUse } | null {
     const f = this.field
     if (!f || (this.phase !== 'work' && this.phase !== 'gather')) return null
     const c = colAt(x)
@@ -474,6 +724,14 @@ export class MineVisit implements MineSite {
     const g = this.gallery
     if (!inMine(c, r) || r < topRow(g) - 1 || r > floorRow(g)) return null
     const i = mineIndex(c, r)
+    const vault = f.depths.vault
+    if (vault.gallery === g && !f.isle.vault.open && c >= vault.c && c < vault.c + vault.w && r >= topRow(g) && r < floorRow(g) && bare(f, vault)) return { tile: 0, use: 'vault' }
+    const lake = f.lakeAt(c, r)
+    if (lake >= 0) return (f.isle.lakes & (1 << lake)) === 0 ? { tile: lake, use: 'lake' } : null
+    if (r <= topRow(g)) {
+      const k = f.depths.roots.findIndex((q, j) => q.gallery === g && Math.abs(q.c - c) <= (r === topRow(g) ? 0 : 1) && rootShown(f, j))
+      if (k >= 0) return { tile: k, use: 'root' }
+    }
     // Si han bajado por su cuenta, solo se ofrece lo que tiene algo dentro y el tajo: el resto de la franja deja pasar los clics.
     const face = Math.round(this.faceX / T)
     if (!this.manual && Math.abs(c - face) > MINE.reach && (f.open(c, r) || (f.what[i] ?? 0) === 0)) return null
@@ -512,8 +770,8 @@ export class MineVisit implements MineSite {
     const c = colOf(i)
     const f = this.field
     if (f) {
-      if (c > (f.east[this.gallery] ?? 0)) this.side = 1
-      else if (c < (f.west[this.gallery] ?? 0)) this.side = -1
+      if (c > (f.east[this.gallery] ?? 0)) this.flank(1)
+      else if (c < (f.west[this.gallery] ?? 0)) this.flank(-1)
     }
     this.moving = 0
     this.crew.call()

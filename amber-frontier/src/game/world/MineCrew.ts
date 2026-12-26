@@ -1,6 +1,7 @@
-import { CREW_STAGE as CS, MINE } from '../config'
+import { CREW_STAGE as CS, MINE, RELAY, ROOTS, SUNKEN, VAULT } from '../config'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 import { mulberry } from './AtlasSystem'
+import type { MineVault } from './Depths'
 import { CrewMember, type CrewMove } from './CrewStage'
 import { act, byDepth, stride } from './Hands'
 import { colOf, floorRow, mineIndex, rowOf, topRow, type MineField } from './Mine'
@@ -10,7 +11,7 @@ import { colOf, floorRow, mineIndex, rowOf, topRow, type MineField } from './Min
  * demás entiban, cuelgan antorchas, limpian huesos, dibujan, hacen fotos o descansan. Se relevan: nadie pica todo el
  * rato. A diferencia de la superficie, aquí el trabajo es de verdad: cada golpe de pico cuenta.
  */
-type Task = 'none' | 'dig' | 'shovel' | 'cart' | 'torch' | 'frame' | 'brush' | 'spare' | 'board' | 'ride'
+type Task = 'none' | 'dig' | 'shovel' | 'cart' | 'torch' | 'frame' | 'brush' | 'spare' | 'board' | 'ride' | 'crack' | 'fossil' | 'root' | 'rest'
 
 /** Lo que la visita (`MineVisit`) le cuenta al equipo y lo que el equipo hace en ella. */
 export interface MineSite {
@@ -22,6 +23,15 @@ export interface MineSite {
   /** Px de galería que se ven por detrás del frente: nadie se pone más lejos. */
   readonly behind: number
   readonly cart: MineCart
+  /** (L5·11) La vagoneta va por cable (nadie la empuja), y si ahora mismo está de camino. */
+  readonly roped: boolean
+  readonly hauling: boolean
+  /** (L5·12, 13, 17) Bóveda que se puede abrir, lago con el fósil por sacar y raíz por recoger (−1 = nada). */
+  readonly crack: MineVault | null
+  readonly fossil: number
+  readonly root: number
+  /** (L5·19) s de descanso que quedan en el puesto de relevo. */
+  readonly resting: number
   /** Paladas de escombro que esperan. */
   rubble: number
   /** Un golpe de pico en una casilla. */
@@ -32,6 +42,10 @@ export interface MineSite {
   due(what: 'torch' | 'frame'): number
   /** Una palada dentro de la vagoneta; la vagoneta, vaciada en el montacargas. */
   unload(): void
+  /** Un mazazo a la losa, un rato con el fósil de un lago y una raíz recogida. */
+  ram(power: number): void
+  tend(dt: number): void
+  pluck(root: number): void
 }
 
 export interface MineCart {
@@ -39,6 +53,8 @@ export interface MineCart {
   load: number
   /** px que ha rodado, para girar las ruedas. */
   rolled: number
+  /** Por qué vía del apartadero pasa. */
+  readonly lane: 1 | -1
 }
 
 class Hand {
@@ -77,6 +93,8 @@ const DECK: Readonly<Record<SpecialistId, readonly Spare[]>> = {
   ranger: [['point', 6, 9], ['measure', 9, 13], ['drink', 4.6, 5.2], ['note', 8, 12], ['sit', 11, 16], ['inspect', 8, 12]],
   engineer: [['work', 9, 13], ['measure', 9, 12], ['note', 8, 12], ['drink', 4.6, 5.2], ['work', 9, 13], ['sit', 10, 14]],
 }
+/** (L5·19) En el puesto de relevo: sentarse, beber, servirse algo caliente y charlar. */
+const BREAK: readonly [Spare, ...Spare[]] = [['sit', 14, 20], ['pour', 9, 13], ['chat', 9, 13], ['sit', 13, 18], ['drink', 4.6, 5.2], ['stretch', 5, 7]]
 /** Puestos en la jaula del ascensor: px desde su centro y fondo. */
 const CAGE: readonly (readonly [number, number])[] = [[-38, -4], [-23, 3], [-7, -5], [9, 2], [24, -4], [38, 3]]
 const T = MINE.tile
@@ -148,6 +166,28 @@ export class MineCrew {
     for (const h of this.hands) if (h.arrived && h.task !== 'ride' && h.task !== 'board') h.glad = seconds
   }
 
+  /** Cambio de planes para todos (al puesto de relevo, o de vuelta al tajo). */
+  recall(): void {
+    for (const h of this.hands) {
+      if (h.m.aboard) continue
+      h.task = 'none'
+      h.glad = 0
+      h.lag = Math.max(h.lag, 0.2 + this.rng() * 1.4)
+    }
+  }
+
+  /** ¿Se ha sentado ya alguien en el puesto de relevo? */
+  get lounging(): boolean {
+    for (const h of this.hands) if (!h.m.aboard && h.task === 'rest' && h.arrived) return true
+    return false
+  }
+
+  /** ¿Hay alguien ya dando a la losa de la bóveda? */
+  get ramming(): boolean {
+    for (const h of this.hands) if (!h.m.aboard && h.task === 'crack' && h.arrived) return true
+    return false
+  }
+
   /** Quien esté sin tarea importante acude ya a lo que acaba de señalar el jugador. */
   call(): void {
     let digging = 0
@@ -199,6 +239,9 @@ export class MineCrew {
     let cart = false
     let builder = false
     let brush = false
+    let ram = 0
+    let kneel = 0
+    let root = false
     for (const q of this.hands) {
       if (q.m.aboard || q === h) continue
       if (q.task === 'dig') digging++
@@ -206,8 +249,51 @@ export class MineCrew {
       else if (q.task === 'cart') cart = true
       else if (q.task === 'torch' || q.task === 'frame') builder = true
       else if (q.task === 'brush') brush = true
+      else if (q.task === 'crack') ram++
+      else if (q.task === 'fossil') kneel++
+      else if (q.task === 'root') root = true
     }
     h.arrived = false
+    if (s.resting > 0) {
+      const [move, from, to] = BREAK[(h.m.slot + h.step++) % BREAK.length] ?? BREAK[0]
+      h.task = 'rest'
+      h.move = move
+      h.left = from + this.rng() * (to - from)
+      h.look = h.m.slot % 2 === 0 ? 1 : -1
+      this.head(h, RELAY.at + (RELAY.seats[h.m.slot] ?? 0), h.m.slot % 2 === 0 ? CS.back + 2 : CS.front - 2, s, f)
+      return
+    }
+    if (s.crack && ram < VAULT.hands && s.marks.length === 0) {
+      const at = (s.crack.c + s.crack.w / 2 - 0.5) * T
+      // Cada cual a un lado de la losa que esté libre.
+      const off = VAULT.stand.find((q) => !this.hands.some((o) => o !== h && o.task === 'crack' && Math.abs(o.toX - at - q) < 4)) ?? 52
+      h.task = 'crack'
+      h.move = off > 60 ? 'hew' : 'dig'
+      h.look = off > 0 ? -1 : 1
+      this.head(h, at + off, off > 60 ? -6 : 1, s, f)
+      return
+    }
+    if (s.fossil >= 0 && kneel < SUNKEN.stand.length && s.marks.length === 0) {
+      const q = f.depths.lakes[s.fossil]
+      const off = SUNKEN.stand.find((x) => !this.hands.some((o) => o !== h && o.task === 'fossil' && Math.abs(o.toX - this.mid(q) - x) < 4)) ?? 0
+      h.task = 'fossil'
+      h.move = off < 0 ? 'brush' : 'plaster'
+      h.look = off < 0 ? 1 : -1
+      this.head(h, this.mid(q) + off, -4, s, f)
+      return
+    }
+    if (!root && s.root >= 0) {
+      const q = f.depths.roots[s.root]
+      if (q) {
+        h.task = 'root'
+        h.tile = s.root
+        h.move = 'hew'
+        h.look = q.c * T >= h.m.x ? 1 : -1
+        h.left = ROOTS.dig
+        this.head(h, q.c * T - h.look * P.under, -5, s, f)
+        return
+      }
+    }
     const need = s.marks.length > 0 ? MINE.diggersBusy : MINE.diggers
     if (digging < need && (h.rest <= 0 || digging === 0) && this.aim(h, s, f)) {
       h.task = 'dig'
@@ -215,7 +301,7 @@ export class MineCrew {
       return
     }
     const base = this.face(s, f) - s.side * P.cart
-    if (!cart && (s.cart.load >= MINE.cart.room || (base - s.cart.x) * s.side > 44)) {
+    if (!cart && !s.roped && (s.cart.load >= MINE.cart.room || (base - s.cart.x) * s.side > 44)) {
       h.task = 'cart'
       h.stage = s.cart.load >= MINE.cart.room ? 'out' : 'in'
       return
@@ -234,7 +320,7 @@ export class MineCrew {
         return
       }
     }
-    if (!shovel && s.rubble >= 2 && s.cart.load < MINE.cart.room && !cart) {
+    if (!shovel && s.rubble >= 2 && s.cart.load < MINE.cart.room && !cart && !s.hauling && Math.abs(base - s.cart.x) < 60) {
       h.task = 'shovel'
       h.move = 'shovel'
       h.look = s.side === 1 ? -1 : 1
@@ -244,6 +330,10 @@ export class MineCrew {
     }
     if (!brush && this.rng() < 0.6 && this.bones(h, s, f)) return
     this.spare(h, s, f)
+  }
+
+  private mid(q: { readonly c: number; readonly w: number } | undefined): number {
+    return q ? (q.c + q.w / 2 - 0.5) * T : 0
   }
 
   /** Un hueso recién descubierto que limpiar, cerca del frente. */
@@ -403,6 +493,32 @@ export class MineCrew {
         }
         return
       }
+      case 'crack': {
+        if (!s.crack || s.marks.length > 0) {
+          this.tire(h)
+          return
+        }
+        act(m, h.move)
+        const { secs, hit } = MINE.swing
+        if (Math.floor(m.clock / secs - hit) > Math.floor((m.clock - dt) / secs - hit)) s.ram(MINE.knack[m.id] ?? 1)
+        return
+      }
+      case 'fossil':
+        act(m, h.move)
+        if (s.fossil < 0 || s.marks.length > 0) this.tire(h)
+        else s.tend(dt)
+        return
+      case 'root':
+        act(m, h.move)
+        if (h.left > 0) return
+        s.pluck(h.tile)
+        this.tire(h)
+        return
+      case 'rest':
+        act(m, h.move)
+        if (h.left > 0) return
+        h.task = 'none'
+        return
       case 'shovel': {
         act(m, 'shovel')
         const secs = 3.6
@@ -411,7 +527,7 @@ export class MineCrew {
           s.cart.load++
         }
         // Si la vagoneta se ha llenado o se ha movido, a otra cosa.
-        if (h.left <= 0 || s.cart.load >= MINE.cart.room || s.rubble <= 0 || Math.abs(m.x - s.cart.x) > P.cart) this.tire(h)
+        if (h.left <= 0 || s.hauling || s.cart.load >= MINE.cart.room || s.rubble <= 0 || Math.abs(m.x - s.cart.x) > P.cart) this.tire(h)
         return
       }
       case 'torch': case 'frame':
@@ -460,6 +576,12 @@ export class MineCrew {
     if (!f) return
     const m = h.m
     const cart = s.cart
+    // Ya hay cable: a otra cosa.
+    if (s.roped) {
+      h.task = 'none'
+      m.speed = 0
+      return
+    }
     const goal = h.stage === 'in' ? this.face(s, f) - s.side * P.cart : s.side * (MINE.lift.halfW + MINE.cart.w / 2 + 8)
     const dir = goal >= cart.x ? 1 : -1
     if (h.stage === 'dump') {

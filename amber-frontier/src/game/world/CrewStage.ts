@@ -234,6 +234,8 @@ export class CrewMember {
   x = 0
   /** Px que baja (o sube) respecto de la línea del suelo: los de delante tapan a los de detrás. */
   z = 0
+  /** Px que lleva los pies por encima del suelo (colgado de una tirolina). */
+  rise = 0
   face: 1 | -1 = 1
   /** s que le quedan para terminar de darse la vuelta hacia `face`. */
   spin = 0

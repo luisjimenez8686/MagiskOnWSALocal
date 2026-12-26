@@ -77,6 +77,7 @@ const MODULES = [
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
+  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -5292,6 +5293,507 @@ if (section('Lista 5 · 10. Pedestales de la plaza y paquetes cosméticos')) {
   check('una referencia retorcida no se guarda', m.packKey('../x') === '' && m.packKey('a/b/c') === '' && m.packKey(`${'a'.repeat(25)}/b`) === '' && m.packKey(4) === '' && m.packKey('a/b') === 'a/b')
   const src = readFileSync(path.join(root, 'electron/cosmeticPacks.ts'), 'utf8')
   check('el proceso principal solo lee .json de su carpeta, sin enlaces ni subcarpetas', /isFile\(\)/.test(src) && /\.json/.test(src) && !/eval|require\(|import\(|recursive: true, withFileTypes/.test(src))
+}
+
+// ---------------------------------------------------------------- Lista 5 · Fase 2
+/** Un mundo en el campo, con todo a la vista y sin prisa por ir a ningún sitio. */
+const field5 = (seed, biome = 'fern_valley') => {
+  const w = newWorld(500 + seed)
+  w.skipOnboarding()
+  w.resize(1280)
+  w.settings.allPanels = true
+  w.setMode('expedition')
+  Object.assign(w.expedition.state, { seed, biome })
+  w.expedition.arrive()
+  w.now = NOW
+  return w
+}
+const until5 = (w, seconds, stop = () => false, each = () => {}) => {
+  for (let i = 0; i < seconds * 20; i++) {
+    w.now += 50
+    w.presence.seen?.()
+    w.update(0.05, w.now)
+    if (i % 10 === 0) w.events.drain()
+    each(w)
+    if (stop(w)) return true
+  }
+  return false
+}
+const mine5 = (w) => w.mineVisit.fieldOf(w.expedition.biome, w.expedition.island.seed)
+const sky5 = (w) => w.skyVisit.fieldOf(w.expedition.biome, w.expedition.island.seed)
+/** Abre una galería a mano, del pozo a la columna `to`. */
+const bore5 = (f, g, to) => {
+  while (f.isle.deep <= g) f.deepen()
+  for (let c = 0; Math.abs(c) <= Math.abs(to); c += Math.sign(to)) for (let r = m.topRow(g); r < m.floorRow(g); r++) if (!f.open(c, r)) f.dig(m.mineIndex(c, r))
+}
+const down5 = (w, g) => until5(w, 200, () => w.orderMine(g)) && until5(w, 500, () => w.mineVisit.phase === 'work' && w.mineVisit.gallery === g)
+const up5 = (w, tier) => until5(w, 200, () => w.orderSky(tier)) && until5(w, 500, () => w.skyVisit.phase === 'work' && w.skyVisit.tier === tier)
+const islands5 = (n, f) => { for (const b of m.PLAYABLE_BIOMES) for (let q = 0; q < n; q++) f(b, new m.Island(b, q * 7919 + 3).seed) }
+
+if (section('Lista 5 · 11. Vagoneta sobre raíles')) {
+  const { RAIL, MINE, RailLine, linked, railOf, sidingOf, parting, LANDING } = m
+  const f = new m.MineField('fern_valley', m.newMineIsle(77))
+  check('una galería recién abierta no tiene cable, y una sin abrir tampoco', !linked(f, 0) && !linked(f, 5) && railOf(f, 5, 1) === 0)
+  bore5(f, 0, RAIL.link + RAIL.lag - 1)
+  const before = linked(f, 0, 1)
+  bore5(f, 0, RAIL.link + RAIL.lag)
+  check(`el cable se monta con ${RAIL.link} casillas de vía, y solo en su lado`, !before && linked(f, 0, 1) && !linked(f, 0, -1) && linked(f, 0) && railOf(f, 0, 1) === RAIL.link)
+  // Las dos vagonetas del cable.
+  const T = MINE.tile, edge = 40 * T
+  for (const side of [1, -1]) {
+    const q = new RailLine(side)
+    q.settle(edge, true, true, true)
+    q.cart.load = MINE.cart.room
+    let hop = 0, cross = null, out = 0, a = q.cart.x, b = q.twin.x, trips = 0, t = 0
+    const full = q.cart
+    while (trips === 0 && t++ < 6000) {
+      const c = q.cart, d = q.twin
+      if (q.update(1 / 30, edge, true, true, true)) { trips++; break }
+      hop = Math.max(hop, Math.abs(c.x - a), Math.abs(d.x - b))
+      if (cross === null && Math.abs(d.x) >= Math.abs(c.x)) cross = Math.abs(c.x - q.siding)
+      if (Math.abs(c.x) < LANDING - 1 || Math.abs(d.x) > edge || c.x * side < 0) out++
+      a = c.x; b = d.x
+    }
+    check(`${side === 1 ? 'este' : 'oeste'}: la llena baja hasta el montacargas, se vacía y se cambian`, trips === 1 && q.twin === full && full.load === 0 && Math.abs(Math.abs(full.x) - LANDING) < 1, `${t}`)
+    check('se cruzan en el apartadero, donde hay dos vías', cross !== null && cross < 26 && parting(cross) > 0.9, `a ${cross?.toFixed(1)} px`)
+    check('ruedan sin saltos ni salirse de la vía', out === 0 && hop < (RAIL.speed * 3) / 30, `${hop.toFixed(2)} px por paso, ${out} fuera`)
+  }
+  check('el apartadero queda entre el pozo y el tajo a cualquier distancia', Array.from({ length: 60 }, (_, k) => (k + 22) * T).every((e) => sidingOf(e) > LANDING && sidingOf(e) < e - MINE.posts.cart))
+  // Lo que se aprovecha de más.
+  const ore = (deep) => {
+    const w = field5(3)
+    bore5(mine5(w), 0, deep)
+    w.mineVisit.enter(w.expedition.biome, w.expedition.island.seed, 0, 1280, true, 0)
+    w.mineVisit.out.length = 0
+    for (let k = 0; k < 400; k++) {
+      for (let j = 0; j < 20; j++) w.mineVisit.out.push({ type: 'ore', x: 0, y: 0, id: 'quartz', gallery: 0 })
+      w.payMine()
+      w.events.drain()
+    }
+    return w.mine.minerals.quartz / 8000
+  }
+  const plain = ore(6), rail = ore(RAIL.link + RAIL.lag + 2)
+  check('con cable se saca un 10 % más de mineral', Math.abs(rail / plain - 1 - RAIL.yield) < 0.025, `${plain.toFixed(3)} → ${rail.toFixed(3)} por veta`)
+  // En la mina de verdad: el aviso, una sola vez, y piedra al llegar arriba.
+  const w = field5(9)
+  bore5(mine5(w), 0, 18); bore5(mine5(w), 0, -18)
+  let told = 0
+  check('al alargar la galería se monta el cable y se avisa', down5(w, 0) && (w.mineVisit.travel(0), until5(w, 420, () => linked(w.mineVisit.field, 0), () => { for (const e of w.mineVisit.out) if (e.type === 'rails') told++ })), `lado ${w.mineVisit.side}, ${w.mineVisit.field.east[0]} y ${w.mineVisit.field.west[0]}`)
+  const stone = w.resources.stone
+  let on = 0
+  until5(w, 260, () => false, () => { if (w.mineVisit.hauling) on++ })
+  check('y las vagonetas suben y bajan solas', on > 100 && w.resources.stone > stone, `${(on / 20).toFixed(0)} s en marcha, +${Math.round(w.resources.stone - stone)} piedra`)
+}
+
+if (section('Lista 5 · 12. Bóvedas geológicas selladas')) {
+  const { VAULT, VAULT_PRIZES, canCrack, bare, MINE } = m
+  let bad = ''
+  const prizes = {}, floors = {}
+  islands5(60, (b, seed) => {
+    const f = new m.MineField(b, m.newMineIsle(seed)), g = new m.MineField(b, m.newMineIsle(seed)), v = f.depths.vault
+    if (JSON.stringify(f.depths) !== JSON.stringify(g.depths)) bad ||= `${b} ${seed}: no es fija`
+    if (v.gallery < VAULT.from || v.gallery >= MINE.galleries) bad ||= `${b} ${seed}: nivel ${v.gallery}`
+    if (Math.max(-v.c, v.c + v.w - 1) > MINE.half || (v.c <= MINE.station && v.c + v.w > -MINE.station)) bad ||= `${b} ${seed}: columna ${v.c}`
+    if (f.caves.some((q) => q.gallery === v.gallery && q.c <= v.c + v.w && q.c + q.w >= v.c)) bad ||= `${b} ${seed}: en una caverna`
+    if (f.depths.lakes.some((q) => q.gallery === v.gallery && q.c < v.c + v.w && q.c + q.w > v.c)) bad ||= `${b} ${seed}: en un lago`
+    prizes[v.prize] = (prizes[v.prize] ?? 0) + 1
+    floors[v.gallery] = (floors[v.gallery] ?? 0) + 1
+  })
+  check('una por isla, fija por semilla, del −5 al −10 y sin pisar nada', bad === '' && Object.keys(floors).length === MINE.galleries - VAULT.from, bad || JSON.stringify(floors))
+  check('los tres premios salen, y ninguno se lo lleva todo', VAULT_PRIZES.every((k) => prizes[k] > 720 * 0.2), JSON.stringify(prizes))
+  const cyc = new m.MineField('fern_valley', m.newMineIsle(77, 0)).depths.vault, cyc1 = new m.MineField('fern_valley', m.newMineIsle(77, 1)).depths.vault
+  check('una mina renovada trae otra', JSON.stringify(cyc) !== JSON.stringify(cyc1))
+  const f = new m.MineField('fern_valley', m.newMineIsle(77))
+  check('hace falta pico o entibado de nivel 3, o una segunda bajada', !canCrack(f, 2, 2) && canCrack(f, 3, 0) && canCrack(f, 0, 3) && (f.isle.vault.seen = 1, !canCrack(f, 0, 0)) && (f.isle.vault.seen = 2, canCrack(f, 0, 0)))
+  // De verdad: la primera bajada solo la encuentra; la segunda, la abre.
+  const w = field5(9), g = mine5(w), v = g.depths.vault, visit = w.mineVisit
+  bore5(g, v.gallery, v.c > 0 ? v.c + v.w + 2 : v.c - 3)
+  check('asoma cuando la galería la deja entera a la vista', bare(g, v))
+  check('en la primera bajada se encuentra y no se puede abrir', down5(w, v.gallery) && until5(w, 5, () => g.isle.vault.seen === 1) && visit.crack === null && w.toasts.items.some((x) => x.title === m.t('toast.vaultFound', { n: `\u2212${v.gallery + 1}` })), JSON.stringify(w.toasts.items.map((x) => x.title)))
+  until5(w, 20)
+  check('sin herramientas, la losa ni se inmuta', g.isle.vault.wear === 0 && !g.isle.vault.open)
+  visit.leave()
+  until5(w, 300, () => !visit.on && w.canMine)
+  const mid = JSON.stringify(m.saveMine(w.mine).islands[w.expedition.biome].vault)
+  const funds = w.totalFunds
+  check('a la segunda llevan cuñas y la abren entre varios', down5(w, v.gallery) && until5(w, 5, () => visit.crack !== null) && until5(w, 420, () => g.isle.vault.open) && w.mine.vaults === 1 && w.totalFunds >= funds + VAULT.funds, `${g.isle.vault.wear}`)
+  until5(w, 30)
+  check('se abre una sola vez', w.mine.vaults === 1 && visit.crack === null)
+  const back = reopen5(w)
+  check('se guarda si se ha visto, lo golpeada que está y si se abrió', mid === '[1,0,0]' && back.mine.islands[w.expedition.biome].vault.open && back.mine.vaults === 1, mid)
+  // Los tres premios, y el filón cuando ya no falta nada.
+  const pay = (prize, prep = () => {}) => {
+    const q = field5(4)
+    prep(q)
+    const was = { bones: JSON.stringify(q.skeletons ?? q.bones ?? null), text: '', minerals: { ...q.mine.minerals } }
+    q.payVault('open', prize, 6, 0, 0, false, 1)
+    return { q, was, toast: q.toasts.items.map((x) => x.text).join(' '), more: m.MINERAL_IDS.reduce((n, id) => n + q.mine.minerals[id] - was.minerals[id], 0) }
+  }
+  const bones = pay('bones'), amber = pay('amber'), lode = pay('lode')
+  check('pieza de esqueleto, inclusión rara o un lote de minerales hondos', bones.toast.includes(m.t('vault.bones')) && bones.more === 0 && amber.more === 0 && lode.more >= VAULT.lode[0] / 2, `${bones.toast} · ${amber.toast} · ${lode.toast}`)
+}
+
+if (section('Lista 5 · 13. Lagos subterráneos y pasarelas de luces')) {
+  const { SUNKEN, MINE, SPECIES, bare } = m
+  let bad = '', total = 0, none = 0
+  const beasts = new Set(), floors = new Set()
+  islands5(60, (b, seed) => {
+    const f = new m.MineField(b, m.newMineIsle(seed)), q = f.depths.lakes
+    if (q.length === 0) none++
+    total += q.length
+    for (const s of q) {
+      beasts.add(s.species); floors.add(s.gallery)
+      if (s.gallery < SUNKEN.from) bad ||= `${b} ${seed}: nivel ${s.gallery}`
+      if (SPECIES[s.species].diet !== 'swimmer' && !SPECIES[s.species].aquatic && SPECIES[s.species].biome !== 'coral_lagoon') bad ||= `${b} ${seed}: ${s.species} no es de mar`
+      if (Math.max(-s.c, s.c + s.w - 1) > MINE.half || (s.c <= MINE.station && s.c + s.w > -MINE.station)) bad ||= `${b} ${seed}: columna ${s.c}`
+      if (f.caves.some((c) => c.gallery === s.gallery && c.c <= s.c + s.w && c.c + c.w >= s.c)) bad ||= `${b} ${seed}: en una caverna`
+    }
+  })
+  check('del −7 al −10, con sitio para la pasarela y nunca en el pozo', bad === '' && floors.size === MINE.galleries - SUNKEN.from, bad)
+  check('ninguna mina se queda sin lago', none === 0 && total / 720 > 1.5, `${(total / 720).toFixed(2)} por mina`)
+  check('los fósiles son de animales de mar variados', beasts.size >= 5, [...beasts].join())
+  const w = field5(9), f = mine5(w), v = w.mineVisit, k = 0, q = f.depths.lakes[k]
+  bore5(f, q.gallery, q.c > 0 ? q.c + q.w + 2 : q.c - 3)
+  w.expedition.state.opened = ['fern_valley']
+  const dna = () => w.incubator.state.dna?.[q.species] ?? w.incubator.dnaOf?.(q.species) ?? 0
+  const had = JSON.stringify(w.toSaveData(NOW).incubator)
+  check('se llega a uno, con el fósil en la orilla', bare(f, q) && down5(w, q.gallery) && v.fossil >= 0)
+  check('el equipo lo saca sin haber pisado la costa', until5(w, 240, () => w.mine.lakes === 1) && (until5(w, 1), JSON.stringify(w.toSaveData(NOW).incubator) !== had) && w.toasts.items.some((x) => x.text.includes(SPECIES[q.species].name)), JSON.stringify(w.toasts.items.map((x) => x.text)))
+  const bit = f.isle.lakes
+  v.salvage(k)
+  until5(w, 2)
+  check('cada fósil, una vez', f.isle.lakes === bit && w.mine.lakes === 1 && dna() >= 0)
+  let wet = 0
+  until5(w, 60, () => false, () => { for (const p of v.crew.members) if (!Number.isFinite(p.x)) wet++ })
+  check('se guarda y nadie se pierde por la pasarela', wet === 0 && reopen5(w).mine.islands.fern_valley.lakes === bit)
+}
+
+if (section('Lista 5 · 14. Sismógrafo de galerías')) {
+  const { sound, MINE, SEISMO } = m
+  let rich = 0, calm = 0, wrong = 0, vaults = 0, bad = '', peak = 0
+  islands5(12, (b, seed) => {
+    const f = new m.MineField(b, m.newMineIsle(seed))
+    const v0 = f.version
+    let vault = 0
+    for (let g = 0; g < MINE.galleries; g++) {
+      const q = sound(f, g)
+      q.rich ? rich++ : calm++
+      peak = Math.max(peak, q.score)
+      if (q.vault) { vault++; if (f.depths.vault.gallery !== g) wrong++ }
+      if (q.lake !== f.depths.lakes.some((s) => s.gallery === g)) wrong++
+      if (Math.abs(q.c) > MINE.half || !Number.isFinite(q.score)) bad ||= `${b} ${seed} ${g}`
+    }
+    if (vault === 1) vaults++
+    if (f.version !== v0) bad ||= 'cambia la mina al mirarla'
+  })
+  const n = rich + calm
+  check('marca como ricas unas pocas galerías, no todas', rich / n > 0.15 && rich / n < 0.5, `${((rich / n) * 100).toFixed(0)} %`)
+  check('señala siempre la bóveda y los lagos, y donde están', vaults === 144 && wrong === 0 && bad === '', `${vaults} ${wrong} ${bad}`)
+  const f = new m.MineField('fern_valley', m.newMineIsle(77))
+  const g = Array.from({ length: MINE.galleries }, (_, k) => k).sort((a, b) => sound(f, b).score - sound(f, a).score)[0]
+  const q = sound(f, g)
+  while (f.isle.deep <= g) f.deepen()
+  for (let c = q.c - 4; c <= q.c + 4; c++) for (let r = m.topRow(g) - 1; r <= m.floorRow(g); r++) if (!f.open(c, r)) f.dig(m.mineIndex(c, r))
+  const later = sound(f, g)
+  check('al sacar la veta, la aguja señala otro sitio con menos', later.score < q.score && Math.abs(later.c - q.c) >= SEISMO.span / 2, `${q.score.toFixed(1)} en ${q.c} → ${later.score.toFixed(1)} en ${later.c}`)
+  f.isle.vault.open = true
+  check('abierta la bóveda, deja de marcarla', !sound(f, f.depths.vault.gallery).vault)
+  const s = f.depths.lakes[0]
+  bore5(f, s.gallery, s.c > 0 ? s.c + s.w + 1 : s.c - 2)
+  check('y un lago ya descubierto, también', !f.depths.lakes.some((x) => x.gallery === s.gallery && !m.bare(f, x)) === !sound(f, s.gallery).lake)
+}
+
+if (section('Lista 5 · 15. Corrientes térmicas')) {
+  const { THERMAL, SKY, SPECIES, draft, ledgeX } = m
+  let bad = '', few = 9, n = 0
+  islands5(60, (b, seed) => {
+    const f = new m.SkyField(b, m.newSkyIsle(seed)), q = f.heights.thermals
+    if (JSON.stringify(q) !== JSON.stringify(new m.SkyField(b, m.newSkyIsle(seed)).heights.thermals)) bad ||= 'no son fijas'
+    few = Math.min(few, q.length); n += q.length
+    for (const t of q) {
+      const [a, z] = f.gap(t.tier, t.gap)
+      if (t.tier < THERMAL.from || t.tier >= SKY.levels) bad ||= `${b} ${seed}: altura ${t.tier}`
+      if (t.x < a || t.x > z) bad ||= `${b} ${seed}: fuera del vacío`
+      if (SPECIES[t.species].diet !== 'flyer') bad ||= `${b} ${seed}: nido de ${t.species}`
+      const x = ledgeX(f, t), p = f.peak(t.tier, t.peak)
+      if (!p || Math.abs(x - p.x) > p.w / 2 || Math.abs(x - t.x) > Math.abs(p.x - t.x)) bad ||= `${b} ${seed}: el nido no da a la corriente`
+    }
+    if (q.length > 10) bad ||= 'no caben en el guardado'
+  })
+  check('suben por el vacío entre pilares, del +3 al +5, siempre en el mismo sitio', bad === '' && few >= 1, bad || `${(n / 720).toFixed(1)} por isla`)
+  const f = new m.SkyField('fern_valley', m.newSkyIsle(77)), t = f.heights.thermals[0]
+  check('dentro se vuela al doble; fuera y en otra altura, como siempre', THERMAL.boost === 2 && draft(f, t.tier, t.x) === 2 && draft(f, t.tier, t.x + THERMAL.half) === 1 && draft(f, 0, t.x) === 1)
+  // De verdad: alguien cruza una en ala delta, y se descubre el nido.
+  const w = field5(9), v = w.skyVisit, g = sky5(w), th = g.heights.thermals[0]
+  g.isle.high = 5
+  check('se llega a su altura', up5(w, th.tier))
+  let k = 0
+  const found = until5(w, 700, () => w.sky.hidden > 0, () => {
+    v.left = Math.max(v.left, 60)
+    if (k++ % 800 === 0 && v.phase === 'work' && !v.flight.on) v.tap({ what: 'thermal', i: 0 })
+  })
+  until5(w, 1)
+  check('quien vuela por la corriente descubre el nido escondido', found && w.sky.hidden === 1 && w.toasts.items.some((x) => x.title === m.t('toast.ledge')), `${k / 20} s, ${JSON.stringify(w.toasts.items.map((x) => x.title))}`)
+  // Dos vuelos enteros sobre el mismo vacío: con la corriente y como si no la hubiera.
+  g.isle.bridges[th.tier] = g.row(th.tier).peaks.slice(1).map(() => 100)
+  const fly = () => {
+    const keep = [...g.heights.thermals]
+    until5(w, 60, () => !v.flight.on)
+    v.left = 900
+    let secs = 0, from = null, rise = 0
+    until5(w, 400, () => from !== null && !v.flight.on, () => { if (!v.flight.on) { if (v.phase === 'work' && k++ % 300 === 0) v.tap({ what: 'thermal', i: 0 }) } else { from ??= v.flight.from; secs += 0.05; rise = Math.max(rise, v.flight.y) } })
+    return { secs, rise, keep }
+  }
+  const warm = fly()
+  g.heights.thermals.length = 0
+  g.heights.thermals.push({ ...th, x: 1e6 })
+  const cold = fly()
+  check('el vuelo dura menos y sube más que sin corriente', warm.secs > 1 && warm.secs < cold.secs * 0.9 && warm.rise > cold.rise + 5, `${warm.secs.toFixed(1)} s y ${warm.rise.toFixed(0)} px con ella; ${cold.secs.toFixed(1)} s y ${cold.rise.toFixed(0)} px sin ella`)
+  const nests = g.isle.nests
+  check('y no se cuenta dos veces', (until5(w, 20), (g.isle.nests & nests) === nests) && w.sky.hidden === [...g.isle.nests.toString(2)].filter((x) => x === '1').length && reopen5(w).sky.islands.fern_valley.nests === g.isle.nests)
+}
+
+if (section('Lista 5 · 16. Observatorio meteorológico')) {
+  const { OBSERVATORY, PLAYABLE_BIOMES, BIOMES } = m
+  const tiers = new Set()
+  islands5(30, (b, seed) => tiers.add(new m.SkyField(b, m.newSkyIsle(seed)).heights.dome))
+  check('sus ruinas están en el +4 o en el +5, según la isla', [...tiers].sort().join() === OBSERVATORY.tiers.join())
+  const w = field5(9), f = sky5(w)
+  check('antes de llegar arriba no se puede ni ver', w.domeTier === -1 && w.restoreDome() === 'locked' && !w.domeOn)
+  f.isle.high = f.heights.dome + 1
+  w.funds = OBSERVATORY.funds - 1
+  const poor = w.restoreDome()
+  w.funds = 1e6
+  const bare = w.restoreDome()
+  Object.assign(w.sky.goods, { fiber: OBSERVATORY.cost.fiber + 3, stone: OBSERVATORY.cost.stone })
+  check('se restaura con fibra, piedra y fondos, y una vez', poor === 'funds' && bare === 'materials' && w.domeTier === f.heights.dome && w.restoreDome() === 'ok' && w.sky.goods.fiber === 3 && w.sky.goods.stone === 0 && w.funds === 1e6 - OBSERVATORY.funds && w.restoreDome() === 'max' && w.domeOn)
+  // Los dos climas que vienen, y que se cumplen.
+  let ok = 0
+  for (let s = 0; s < 40; s++) {
+    const q = field5(s, PLAYABLE_BIOMES[s % PLAYABLE_BIOMES.length])
+    const said = [...q.weatherAhead].slice(0, 2), seen = []
+    for (let k = 0; k < 2; k++) { q.weather.timer = 0.01; q.weather.update(0.1, BIOMES[q.expedition.biome].weathers); seen.push(q.weather.kind) }
+    if (said.length === 2 && said.join() === seen.join()) ok++
+  }
+  check('anuncia los dos próximos climas, y aciertan', ok === 40, `${ok}/40`)
+  // Pedir uno.
+  let now = NOW
+  check('sin observatorio no se puede pedir', !field5(8).callWeather('clear', now))
+  w.weather.kind = 'fog'
+  check('una Ventana Despejada llega al momento y se queda un rato', w.callWeather('clear', now) && w.weather.kind === 'clear' && w.weather.left === OBSERVATORY.seconds)
+  check('una vez por hora', !w.callWeather('rain', now + 1000) && w.weatherWait(now) === 3600_000 && !w.callWeather('rain', now + 3599_000) && w.weather.kind === 'clear')
+  now += 3600_000
+  const rain = w.callWeather('rain', now)
+  check('a la hora, Lluvia Suave', rain && w.weather.kind === 'rain')
+  // El reloj, adelantado y atrasado.
+  const back = now - 3 * 86400_000
+  check('atrasar el reloj no la devuelve antes', !w.callWeather('clear', back) && w.weatherWait(back) > 3 * 86400_000 - 1)
+  const kept = reopen5(w, () => {}, now)
+  check('ni cerrar y abrir', kept.domeOn && !kept.callWeather('clear', now + 60_000) && kept.weatherWait(now + 60_000) > 3500_000)
+  const ahead = now + 400 * 86400_000
+  w.callWeather('clear', ahead)
+  check('adelantarlo y volver deja esperando, no gana nada', w.weatherWait(now) > 0 && !w.callWeather('rain', now))
+  // Donde no toca.
+  const sea = field5(9, 'coral_lagoon'), s = sky5(sea)
+  s.isle.high = 5; s.isle.dome = true
+  check('en la laguna no hay lluvia que pedir', !sea.canCall('rain') && sea.canCall('clear') && !sea.callWeather('rain', NOW) && sea.callWeather('clear', NOW))
+  check('un clima pedido es siempre uno de los de la isla', PLAYABLE_BIOMES.every((b) => { const q = field5(2, b); sky5(q).isle.dome = true; return ['clear', 'rain'].every((k) => !q.canCall(k) || (q.sky.called = 0, q.sky.lastSeen = 0, q.callWeather(k, NOW), q.weather.kind === k)) }))
+}
+
+if (section('Lista 5 · 17. Resina aérea, raíces fosilizadas y arboledas')) {
+  const { ROOTS, RESIN, GROVE, MINE, rootShown } = m
+  let bad = '', seeds = 9
+  islands5(60, (b, seed) => {
+    const f = new m.MineField(b, m.newMineIsle(seed)), q = f.depths.roots
+    let n = 0
+    for (let g = 0; g < ROOTS.galleries; g++) { const k = q.filter((r) => r.gallery === g).length; if (k < ROOTS.each[0] || k > ROOTS.each[1]) bad ||= `${b} ${seed}: ${k} en el ${g}` }
+    for (const r of q) { n += r.seeds; if (r.gallery >= ROOTS.galleries || Math.abs(r.c) > MINE.half || Math.abs(r.c) <= MINE.shaft) bad ||= `${b} ${seed}: ${r.c}` }
+    seeds = Math.min(seeds, n)
+    if (q.length > 31) bad ||= 'no caben en el guardado'
+  })
+  check('raíces en el −1 y el −2 de todas las islas, con semillas para más de una arboleda', bad === '' && seeds >= GROVE.seeds * 2, bad || `${seeds}`)
+  const w = field5(9), f = mine5(w), v = w.mineVisit
+  bore5(f, 0, 40)
+  const shown = f.depths.roots.filter((_, i) => rootShown(f, i)).length
+  check('asoman al abrir la galería', shown >= 1 && down5(w, 0) && v.gallery === 0)
+  check('el equipo las recoge al pasar', until5(w, 300, () => w.mine.seeds > 0) && f.isle.roots > 0, `${shown} a la vista`)
+  const bits = f.isle.roots, got = w.mine.seeds
+  const first = f.depths.roots.findIndex((_, i) => (bits & (1 << i)) !== 0)
+  v.pluck(first)
+  check('cada raíz, una vez, y se guarda', w.mine.seeds === got && reopen5(w).mine.seeds === got && reopen5(w).mine.islands.fern_valley.roots === bits)
+  // La arboleda en el Parque.
+  const p = park5(['triceratops', 'pteranodon'], 121)
+  p.mine.seeds = GROVE.seeds - 1
+  const none = p.plantGrove('triceratops')
+  p.mine.seeds = GROVE.seeds + 1
+  const calm = p.park.welfareFloor?.('triceratops')
+  const look = () => p.park.attraction?.() ?? p.park.appeal ?? 0
+  const a0 = look()
+  check('plantar una cuesta semillas y se hace una vez por recinto', none === 'materials' && p.plantGrove('triceratops') === 'ok' && p.mine.seeds === 1 && p.plantGrove('triceratops') === 'max' && p.plantGrove('stegosaurus') === 'locked')
+  check('el recinto la enseña y la guarda', p.park.enclosure('triceratops').flora === 1 && p.park.enclosure('pteranodon').flora === 0 && reopen5(p).park.state.enclosures.triceratops.flora === 1 && look() >= a0 && calm === p.park.welfareFloor?.('triceratops'))
+  const odd = JUNK.map((x) => reopen5(p, (o) => { for (const e of Array.isArray(o.park?.enclosures) ? o.park.enclosures : Object.values(o.park?.enclosures ?? {})) e.flora = x }))
+  check('un recinto con la arboleda estropeada se abre igual', odd.every((q) => q !== null && [0, 1].includes(q.park.state.enclosures.triceratops.flora)))
+  // La resina del cielo.
+  const s = field5(9), g = sky5(s), y = s.skyVisit
+  g.isle.high = 5
+  g.isle.bridges = g.rows.map((r) => r.peaks.slice(1).map(() => 0))
+  check('arriba del todo gotea resina', up5(s, RESIN.tier) && until5(s, 60, () => y.drops.some((d) => d.on)))
+  let top = 0
+  const steps = []
+  let prev = null
+  until5(s, 14, () => y.drops[0].down, () => { const d = y.drops[0]; if (d.on && prev !== null) steps.push(prev - d.y); prev = d.on ? d.y : null; top = Math.max(top, d.y) })
+  check('cae despacio hasta el suelo', y.drops[0].down && y.drops[0].y === 0 && Math.max(...steps) <= RESIN.fall / 20 + 0.01, `${Math.max(...steps)}`)
+  const cash = s.totalFunds
+  const hand = y.tap({ what: 'resin', i: 0 })
+  y.crew.retask?.()
+  until5(s, 0.1)
+  const byHand = s.totalFunds - cash
+  check('un clic la recoge', hand === 'resin' && s.sky.resin === 1 && byHand >= RESIN.funds && y.tap({ what: 'resin', i: 0 }) === 'wait', `${byHand}`)
+  until5(s, 200, () => s.sky.resin >= 3, () => { y.left = 200; if (y.phase === 'work' && y.tier !== RESIN.tier) y.travel(RESIN.tier) })
+  check('la que nadie recoge la aprovecha el equipo, y nunca hay más de tres', s.sky.resin >= 3 && y.drops.length === 3 && RESIN.idle < 1)
+  y.travel(1)
+  until5(s, 120, () => y.phase === 'work' && y.tier === 1)
+  const n = s.sky.resin
+  until5(s, 40, () => y.tier !== 1)
+  check('en las demás alturas no gotea', y.drops.every((d) => !d.on) && s.sky.resin === n)
+}
+
+if (section('Lista 5 · 18. Tirolina de regreso')) {
+  const { ZIPLINE, zipped, cableAt, landing } = m
+  const w = field5(9), f = sky5(w), v = w.skyVisit
+  f.isle.high = 3
+  f.isle.bridges = f.rows.map((r) => r.peaks.slice(1).map(() => 100))
+  f.isle.bridges[1][0] = 99
+  check('solo con todos los puentes de la altura', zipped(f, 0) && !zipped(f, 1) && zipped(f, 2) && !zipped(f, 3))
+  let rough = 0, low = 999
+  for (let t = 0; t < 3; t++) for (const [a, z] of [[f.heights.masts[t][0], landing(f, t, 1)], [landing(f, t, -1), f.heights.masts[t].at(-1)]]) { let q = cableAt(f, t, a); for (let x = a; x <= z; x++) { const c = cableAt(f, t, x); rough = Math.max(rough, Math.abs(c - q)); q = c; low = Math.min(low, c) } }
+  check('el cable va de punta a punta sin quiebros ni tocar el suelo', rough < 1.2 && low >= ZIPLINE.low - ZIPLINE.sag - 1, `${rough.toFixed(2)} px por px, mínimo ${low.toFixed(1)}`)
+  // Al volver, los que están lejos se cuelgan de ella.
+  let told = 0, rode = new Set(), jump = 0, high = 999
+  const px = new Map()
+  const back = (each) => until5(w, 200, () => v.phase !== 'gather' && v.phase !== 'work', each)
+  f.isle.sites = f.rows.map((r) => r.peaks.map((_, i) => (i === r.peaks.length - 1 ? 0 : 100)))
+  check('se sube a esa altura', up5(w, 0))
+  until5(w, 120, () => v.crew.hands.some((h) => Math.abs(h.m.x - v.heli.x) > 700), () => { v.left = 400 })
+  const wide = Math.max(...v.crew.hands.map((h) => Math.abs(h.m.x - v.heli.x)))
+  v.leave()
+  const home = back(() => {
+    for (const h of v.crew.hands) {
+      const x = h.m.x, p = px.get(h)
+      if (p !== undefined) jump = Math.max(jump, Math.abs(x - p))
+      px.set(h, x)
+      if (h.task === 'slide') { rode.add(h); high = Math.min(high, cableAt(f, 0, x)) }
+    }
+  })
+  check('quien está lejos vuelve colgado del cable, sin saltos', home && rode.size >= 1 && jump <= (ZIPLINE.speed * 1.2) / 20 + 6, `${rode.size} por la tirolina desde ${Math.round(wide)} px, ${jump.toFixed(1)} px por paso`)
+  // Al terminar el último puente: aviso y cuenta.
+  const q = field5(11), g = sky5(q), u = q.skyVisit
+  g.isle.bridges = g.rows.map((r) => r.peaks.slice(1).map(() => 100))
+  g.isle.bridges[0][g.isle.bridges[0].length - 1] = 96
+  g.isle.sites = g.rows.map((r) => r.peaks.map((_, i) => (i === r.peaks.length - 1 ? 0 : 100)))
+  up5(q, 0)
+  until5(q, 400, () => q.sky.zips > 0, () => { u.left = 400; told += u.out.filter((e) => e.type === 'zip').length })
+  until5(q, 1)
+  check('al tender el último puente se monta, se avisa y cuenta una vez', q.sky.zips === 1 && zipped(g, 0) && q.toasts.items.some((x) => x.title === m.t('toast.zip')) && reopen5(q).sky.zips === 1, `${q.sky.zips} ${JSON.stringify(q.toasts.items.map((x) => x.title))}`)
+}
+
+if (section('Lista 5 · 19. Estaciones de relevo')) {
+  const { RELAY, MINE, SKY } = m
+  const w = field5(9), f = mine5(w), g = sky5(w)
+  check('primero hay que haber llegado al nivel', !w.relayMineOpen && !w.relaySkyOpen && w.buildMineRelay() === 'locked' && w.buildSkyRelay() === 'locked')
+  while (f.isle.deep <= RELAY.gallery) f.deepen()
+  g.isle.high = RELAY.tier + 1
+  w.funds = 0
+  const poor = [w.buildMineRelay(), w.buildSkyRelay()]
+  w.funds = 1e6
+  const bare = [w.buildMineRelay(), w.buildSkyRelay()]
+  for (const id of m.MINERAL_IDS) w.mine.minerals[id] = w.mine.found[id] = 100
+  for (const id of m.SKY_GOODS) w.sky.goods[id] = 100
+  const had = [0, 1, 2].map((q) => m.stock(w.mine, q))
+  check('cuestan minerales o materiales del cielo, y fondos', poor.join() === 'funds,funds' && bare.join() === 'materials,materials' && w.buildMineRelay() === 'ok' && w.buildSkyRelay() === 'ok' && [0, 1, 2].every((q) => m.stock(w.mine, q) === had[q] - RELAY.mine.cost[q]) && w.funds === 1e6 - RELAY.mine.funds - RELAY.sky.funds && w.buildMineRelay() === 'max' && w.buildSkyRelay() === 'max')
+  check('se guardan', reopen5(w).mine.relay && reopen5(w).sky.relay && !reopen5(w, (o) => { o.mine.relay = 'x'; delete o.sky.relay }).mine.relay)
+  // En la mina: se acaba el tiempo en el −3, bajan al −5, descansan y siguen.
+  const v = w.mineVisit
+  check('se baja a trabajar', down5(w, 2))
+  v.left = 2
+  const seen = new Set()
+  const rest = until5(w, 240, () => v.resting > 0, () => seen.add(v.gallery))
+  check('al agotarse, van al puesto del −5 en vez de subir', rest && v.gallery === RELAY.gallery && v.on && w.toasts.items.some((x) => x.title === m.t('toast.relayMine', { n: `\u2212${RELAY.gallery + 1}` })), `${v.gallery} ${JSON.stringify(w.toasts.items.map((x) => x.title))}`)
+  const woke = until5(w, RELAY.rest + 5, () => v.resting <= 0)
+  check('descansan un rato y vuelven con las lámparas llenas', woke && v.left > MINE.auto.stay * RELAY.refill * 0.9, `${v.left.toFixed(0)} s`)
+  check('y al nivel en el que estaban', until5(w, 200, () => v.phase === 'work' && v.gallery === 2))
+  v.left = 2
+  check('una vez por bajada: la segunda, a casa', until5(w, 300, () => !v.on || v.resting > 0) && !v.on)
+  // Sin puesto, como siempre.
+  const q = field5(9)
+  while (mine5(q).isle.deep <= RELAY.gallery) mine5(q).deepen()
+  down5(q, 2)
+  q.mineVisit.left = 2
+  check('sin puesto montado suben a la superficie', until5(q, 300, () => !q.mineVisit.on || q.mineVisit.resting > 0) && !q.mineVisit.on)
+  // En el cielo.
+  until5(w, 300, () => !w.mineVisit.on && w.canSky)
+  const s = w.skyVisit
+  check('se sube a trabajar', up5(w, 0))
+  s.left = 2
+  check('en el cielo, igual: refugio del +3', until5(w, 260, () => s.resting > 0) && s.tier === RELAY.tier && s.crew.lounging !== undefined)
+  check('descansan y siguen en su altura', until5(w, RELAY.rest + 5, () => s.resting <= 0) && s.left > SKY.auto.stay * RELAY.refill * 0.9 && until5(w, 200, () => s.phase === 'work' && s.tier === 0), `${s.left.toFixed(0)}`)
+  s.left = 2
+  check('y la segunda, a casa', until5(w, 400, () => !s.on || s.resting > 0) && !s.on)
+}
+
+if (section('Lista 5 · 20. Corte vertical de los 16 niveles')) {
+  const { MINE, SKY } = m
+  const w = field5(9)
+  const v = w.mineVisit, s = w.skyVisit
+  const all = Array.from({ length: SKY.levels + 1 + MINE.galleries }, (_, k) => SKY.levels - k)
+  check('dieciséis niveles, del +5 al −10', all.length === 16 && all[0] === 5 && all.at(-1) === -10)
+  until5(w, 200, () => w.expedition.canOrder)
+  check('al principio solo se puede ir al −1 y al +1', all.filter((n) => w.canReach(n)).join() === '1,-1', all.filter((n) => w.canReach(n)).join())
+  check('a un nivel sin abrir no se va', !w.goToLevel(-7) && !w.goToLevel(4) && !w.goToLevel(0) && w.heading === null)
+  while (mine5(w).isle.deep < 10) mine5(w).deepen()
+  sky5(w).isle.high = 5
+  until5(w, 200, () => w.expedition.canOrder)
+  check('con todo abierto, se llega a los quince y no a uno que no existe', all.filter((n) => w.canReach(n)).length === 15 && !w.canReach(-11) && !w.canReach(6))
+  const go = (n, secs = 900) => until5(w, 300, () => w.goToLevel(n)) && w.heading === n && until5(w, secs, () => w.level === n && (n === 0 ? !v.on && !s.on : (n < 0 ? v : s).phase === 'work'))
+  check('un clic y bajan al −8', go(-8), `${w.level} ${w.heading}`)
+  check('otro clic y de ahí al −2 sin salir de la mina', go(-2) && v.on)
+  check('y del −2 al +4: suben, cruzan la isla y despegan', go(4), `${w.level} ${w.heading}`)
+  check('del +4 al +1', go(1) && s.on)
+  check('y a la superficie', go(0) && w.level === 0)
+  until5(w, 5)
+  check('al llegar, la orden queda cumplida', w.heading === null)
+  // La columna: 16 filas que se pueden pulsar, dentro de la pestaña del mapa.
+  const src = readFileSync(path.join(root, 'src/ui/levelsPane.ts'), 'utf8')
+  const views = readFileSync(path.join(root, 'src/ui/views.ts'), 'utf8')
+  check('cada fila es un botón con data-interactive y nombre legible', /data-interactive/.test(src) && /aria-label/.test(src))
+  check('la mina, el cielo y los niveles comparten una sola vista', /map: \['expedition', 'levels'/.test(views) && !/map: \[[^\]]*'(mine|sky)'/.test(views) && /mine: \['map', 'levels'\]/.test(views))
+  // Guardados dañados en todo lo nuevo de la fase.
+  const base = JSON.parse(saveText(w, NOW))
+  let broke = ''
+  for (const key of ['mine', 'sky']) for (const x of JUNK) {
+    for (const field of ['relay', 'seeds', 'count', 'called', 'lastSeen', 'islands']) {
+      const o = structuredClone(base)
+      o[key][field] = x
+      const g = parseSaveText(JSON.stringify(o))
+      if (g === null || broken(g[key === 'mine' ? 'mine' : 'sky']).length > 0) broke ||= `${key}.${field}=${JSON.stringify(x)}`
+    }
+    for (const field of ['vault', 'lakes', 'roots', 'nests', 'dome', 'high', 'deep']) {
+      const o = structuredClone(base)
+      for (const i of Object.values(o[key].islands)) i[field] = x
+      const g = parseSaveText(JSON.stringify(o))
+      if (g === null) { broke ||= `${key}.*.${field}=${JSON.stringify(x)}`; continue }
+      const q = newWorld(5)
+      q.load(g, NOW)
+      run5(q, 0.5)
+    }
+  }
+  check('un guardado roto en cualquier dato nuevo se abre igual', broke === '', broke)
+  const old = structuredClone(base)
+  for (const k of ['seeds', 'relay']) delete old.mine[k]
+  for (const k of ['relay', 'called', 'lastSeen']) delete old.sky[k]
+  old.mine.count.length = 4; old.sky.count.length = 3
+  const q = parseSaveText(JSON.stringify(old))
+  check('una partida de la versión anterior conserva sus galerías y sus puentes', q.mine.islands.fern_valley.deep === 10 && q.sky.islands.fern_valley.high === 5 && q.mine.vaults === 0 && !q.mine.relay && q.sky.called === 0)
 }
 
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {

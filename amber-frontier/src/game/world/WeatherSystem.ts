@@ -10,6 +10,8 @@ export class WeatherSystem {
   kind: WeatherKind = 'clear'
   enabled = true
   private timer: number
+  /** (L5·16) Climas ya decididos: solo se sortean por adelantado cuando el Observatorio los pide. */
+  private readonly queue: WeatherKind[] = []
 
   constructor(private readonly rng: Rng) {
     this.timer = randRange(rng, WEATHER.minSeconds, WEATHER.maxSeconds)
@@ -29,7 +31,7 @@ export class WeatherSystem {
       this.kind = 'eclipse'
       return true
     }
-    const next = pick(this.rng, options)
+    const next = this.queue.length > 0 && options.includes(this.queue[0] ?? 'clear') ? (this.queue.shift() ?? 'clear') : pick(this.rng, options)
     if (next === this.kind) return false
     this.kind = next
     return true
@@ -45,6 +47,26 @@ export class WeatherSystem {
       return true
     }
     return false
+  }
+
+  /** s que faltan para el próximo cambio. */
+  get left(): number {
+    return Math.max(0, this.timer)
+  }
+
+  /** (L5·16) Los próximos `n` climas del lugar, en orden. Lo que se anuncia es lo que llega (salvo un eclipse). */
+  ahead(options: readonly WeatherKind[], n: number): readonly WeatherKind[] {
+    for (let i = this.queue.length - 1; i >= 0; i--) if (!options.includes(this.queue[i] ?? 'eclipse')) this.queue.splice(i, 1)
+    while (this.queue.length < n) this.queue.push(pick(this.rng, options))
+    return this.queue
+  }
+
+  /** (L5·16) Trae un clima ahora mismo y lo mantiene un rato. True si cambia. */
+  call(kind: WeatherKind, seconds: number): boolean {
+    this.timer = seconds
+    if (this.kind === kind) return false
+    this.kind = kind
+    return true
   }
 
   /** (L3·50) Mantiene el clima actual (modo Captura). */

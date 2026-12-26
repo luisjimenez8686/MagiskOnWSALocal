@@ -1,13 +1,17 @@
-import { GAME_HEIGHT, GROUND_Y, MINE, PX_PER_METRE } from '../../game/config'
+import { GAME_HEIGHT, GROUND_Y, MINE, PX_PER_METRE, RAIL, RELAY, VAULT } from '../../game/config'
 import type { GameWorld } from '../../game/GameWorld'
 import type { PlayableBiomeId } from '../../game/world/biomes'
+import { bare, linked } from '../../game/world/Depths'
 import { levelText, mineLevel, zoneOf, type MineZone } from '../../game/world/Levels'
 import { AMBER_VEIN, BONE, colOf, floorRow, floorY, MINE_COLS, mineIndex, ORE, rowOf, topRow, type CaveKind, type MineField } from '../../game/world/Mine'
 import { MINERAL_COLOR } from '../../game/world/Minerals'
+import type { MineCart } from '../../game/world/MineCrew'
 import type { MineVisit } from '../../game/world/MineVisit'
+import { LANDING, parting, sidingOf, type RailLine } from '../../game/world/RailLine'
 import { type CrewRenderer, crewLook, LAMP_Y, lampDrop } from '../CrewRenderer'
 import { drawDestinationArt } from '../destinations'
 import type { LiveDestination } from '../destinations/Stage'
+import { chamberArt, FOSSIL_H, FOSSIL_W, LAKE_FOOT, lakeFossilArt, REST_H, REST_W, restArt, ROOT_H, ROOT_W, rootArt, sealArt, SEAM_GLOW, sidingArt, SIDING_H, sunkenArt, winchArt, WINCH_H, WINCH_W } from './depthsArt'
 import { corners, fadeTop, LevelSign } from '../LevelSign'
 import type { SceneLight } from '../SceneLight'
 import { hash } from '../sprites/dino/Raster'
@@ -48,10 +52,21 @@ const POSTS: readonly (readonly [number, number])[] = [[0, 1], [2, 3], [0, 1], [
 const SIGNS = [-1, 1] as const
 const SIDES = [0, 1] as const
 const AXLES = [-12, 12] as const
+/** (L5·17) Dibujos distintos de raíz fosilizada. */
+const ROOTS_ART = 3
+/** Cada cuántos px lleva el cable una marca: así se ve correr. */
+const STRAND = 26
+/** Lo que tarda una cosa de estas en aparecer o irse del todo (1/s). */
+const EASE = 1.6
+const ease = (v: number, on: boolean, dt: number): number => (on ? Math.min(1, v + dt * EASE) : Math.max(0, v - dt * EASE))
 
 const WARM = '#ff9a3c'
 const COLD = '#7fe6ff'
 const HEAD = '#ffe9b0'
+
+/** Lo golpeada que está la losa de la bóveda: 0 entera … 3 a punto de ceder. */
+const stageOf = (wear: number): number => (wear <= 0 ? 0 : Math.min(3, 1 + Math.floor((wear / VAULT.hits) * 3)))
+const smooth = (k: number): number => k * k * (3 - 2 * k)
 
 /**
  * Lo que se ve bajo tierra: el terreno, el pozo con su jaula, lo que ha montado el equipo, las cavidades y la gente
@@ -87,6 +102,28 @@ export class MineRenderer {
   private lip: HTMLCanvasElement | null = null
   private field: MineField | null = null
   private caves: (LiveDestination | null)[] = []
+  // (L5·11) Vía de cable: apartadero, torno y polea del tajo. Las vagonetas del nivel que se acaba de dejar se quedan donde estaban.
+  private readonly siding = sidingArt()
+  private readonly winch = [winchArt(false), winchArt(true)] as const
+  private readonly parked = { g: -1, x: new Float64Array(4), load: new Float64Array(4), alpha: new Float64Array(4) }
+  private readonly spare: MineCart = { x: 0, load: 0, rolled: 0, lane: 1 }
+  // (L5·12, 13, 17, 19) Bóveda, lagos, raíces y puesto de relevo, con lo que se ve ya de cada cosa (0–1).
+  private readonly seals: (HTMLCanvasElement | null)[] = [null, null, null, null]
+  private sealAt = 0
+  private sealOld = 0
+  private sealMix = 1
+  private chamber: LiveDestination | null = null
+  private opened = 0
+  private lakes: (LiveDestination | null)[] = []
+  private fossils: (HTMLCanvasElement | null)[] = []
+  private lakeIn = new Float64Array(0)
+  private fossilIn = new Float64Array(0)
+  private readonly roots: (readonly [HTMLCanvasElement, HTMLCanvasElement] | null)[] = [null, null, null]
+  private podIn = new Float64Array(0)
+  private rest: LiveDestination | null = null
+  private restIn = 0
+  private readonly seam = lightArt(SEAM_GLOW)
+  private last = 0
   private dark: HTMLCanvasElement | null = null
   private readonly dial = dialArt()
   private readonly sign = new LevelSign()
@@ -164,6 +201,9 @@ export class MineRenderer {
     const top = Math.max(0, vy - GROUND_Y)
     const ready = this.strata.bake(vx - 8, top, vx + width + 8, vy + 20, HURRY)
     if (ready && this.strata.bake(vx - 260, top, vx + width + 260, vy + (v.phase === 'ride' ? 180 : 20), CALM)) this.prepare(f, v.gallery, vx - 320, vx + width + 320)
+    const dt = Math.max(0, Math.min(0.1, time - this.last))
+    this.last = time
+    this.settle(f, w.mine.relay, dt)
     const wet = f.biome === 'coral_lagoon'
     const lamp = 1 + LAMP_UP * w.mine.tools.lamp
 
@@ -196,7 +236,9 @@ export class MineRenderer {
     for (let g = 0; g < f.isle.deep; g++) {
       const y = floorY(g)
       if (y - MINE.tall * T - T > vy + 18 || y + 12 < top) continue
+      this.drawSecrets(ctx, f, g, vx, width, w.lowPower ? 0 : time)
       this.drawGallery(ctx, f, g, vx, width, wet)
+      this.drawTracks(ctx, f, v, g, vx, width, time)
     }
     this.drawCaves(ctx, f, vx, width, top, vy + 18, time, w.lowPower)
     const cy = Math.round(v.liftY)
@@ -204,9 +246,9 @@ export class MineRenderer {
     // Al salir de la luz de fuera, la jaula y los suyos pasan poco a poco a la de la mina.
     this.people(w)
     const inside = w.dayNight.phase === 'day' ? 1 : Math.max(0, Math.min(1, (vy - 10) / 70))
-    if (inside < 1) this.drawLoad(ctx, w, v, vy, cy, 1)
+    if (inside < 1) this.drawLoad(ctx, w, v, vy, cy, 1, inside <= 0)
     this.light.set('day', 1)
-    if (inside > 0) this.drawLoad(ctx, w, v, vy, cy, inside)
+    if (inside > 0) this.drawLoad(ctx, w, v, vy, cy, inside, true)
     this.drawCracks(ctx, f, v, vx, width)
     ctx.translate(vx, vy - GROUND_Y)
 
@@ -224,7 +266,7 @@ export class MineRenderer {
   }
 
   /** La jaula, la vagoneta y la gente, que siempre pisa la línea del suelo de la ventana. */
-  private drawLoad(ctx: CanvasRenderingContext2D, w: GameWorld, v: MineVisit, vy: number, cy: number, a: number): void {
+  private drawLoad(ctx: CanvasRenderingContext2D, w: GameWorld, v: MineVisit, vy: number, cy: number, a: number, carts: boolean): void {
     ctx.globalAlpha = a
     ctx.drawImage(this.light.of(this.cage[0]), -CAGE_X, cy - CAGE_Y)
     ctx.globalAlpha = 1
@@ -232,7 +274,7 @@ export class MineRenderer {
     ctx.translate(0, vy - GROUND_Y)
     this.crew.draw(ctx, w, v.crew, this.look, true)
     ctx.translate(0, GROUND_Y - vy)
-    if (v.phase === 'work' || v.phase === 'gather') this.drawCart(ctx, v)
+    if (carts) this.drawCarts(ctx, v)
     ctx.translate(0, vy - GROUND_Y)
     this.crew.draw(ctx, w, v.crew, this.look, false)
     ctx.translate(0, GROUND_Y - vy)
@@ -248,6 +290,7 @@ export class MineRenderer {
     if (this.field !== f) {
       this.field = f
       this.caves = f.caves.map(() => null)
+      this.meet(f)
     }
     this.strata.use(f)
   }
@@ -258,6 +301,7 @@ export class MineRenderer {
     this.carts = [0, 1, 2, 3].map((n) => cartArt(n, biome))
     this.posts = [null, null, null, null]
     this.lip = lipArt(biome)
+    this.rest = null
   }
 
   /** Cavidades y puestos que faltan por pintar cerca de lo que se ve: uno por fotograma. */
@@ -275,6 +319,7 @@ export class MineRenderer {
       this.caves[i] = caveArt(c.kind, c.w * T, c.raise * T, f.biome, (f.isle.seed + i * 31) & 1023)
       return
     }
+    this.prepareSecrets(f, g, x0, x1)
   }
 
   private cable(ctx: CanvasRenderingContext2D, x: number, y0: number, y1: number): void {
@@ -318,7 +363,13 @@ export class MineRenderer {
     for (const side of SIDES) {
       const art = this.posts[POSTS[g]?.[side] ?? 0]
       const x = side === 0 ? -PIT - 3 - POST_W : PIT + 3
-      if (art && x < right && x + POST_W > vx) ctx.drawImage(art, x, y - POST_H + 1)
+      if (!art || x >= right || x + POST_W <= vx) continue
+      // (L5·19) El puesto de relevo ocupa el sitio del de siempre.
+      const a = side === 0 && g === RELAY.gallery ? 1 - this.restIn : 1
+      if (a <= 0) continue
+      ctx.globalAlpha = a
+      ctx.drawImage(art, x, y - POST_H + 1)
+      ctx.globalAlpha = 1
     }
     // Un cartel a cada lado del pozo: se ve desde cualquiera de los dos frentes.
     const sign = (this.signs[g] ??= signArt(mineLevel(g), zoneOf(g)))
@@ -353,15 +404,252 @@ export class MineRenderer {
     }
   }
 
-  private drawCart(ctx: CanvasRenderingContext2D, v: MineVisit): void {
-    const x = Math.round(v.cart.x) - CART_X
-    const y = floorY(v.gallery) + 2 - CART_Y
-    const n = Math.ceil((v.cart.load / MINE.cart.room) * 3)
+  /** Las vagonetas del nivel en el que se trabaja, y las que se quedaron en el que se acaba de dejar. */
+  private drawCarts(ctx: CanvasRenderingContext2D, v: MineVisit): void {
+    const p = this.parked
+    const at = v.phase === 'work' || v.phase === 'gather'
+    if (at) p.g = v.gallery
+    else if (p.g >= 0 && p.g !== v.gallery) {
+      const y = floorY(p.g)
+      for (let k = 0; k < 4; k++) {
+        const c = this.spare
+        c.x = c.rolled = p.x[k] ?? 0
+        c.load = p.load[k] ?? 0
+        this.drawCart(ctx, c, y, p.alpha[k] ?? 0)
+      }
+    }
+    if (v.phase === 'board' || v.phase === 'out') return
+    const y = floorY(v.gallery)
+    for (let i = 0; i < 2; i++) {
+      const l = v.lines[i as 0 | 1]
+      // Primero la que va por la vía de detrás.
+      for (let k = 0; k < 2; k++) {
+        const c = (k === 0) === (l.cart.lane < 0) ? l.cart : l.twin
+        const a = c === l.cart ? l.shown : l.shown * l.tied
+        this.drawCart(ctx, c, y - this.lane(l, c), a)
+        if (!at) continue
+        p.x[i * 2 + k] = c.x
+        p.load[i * 2 + k] = c.load
+        p.alpha[i * 2 + k] = a
+      }
+    }
+  }
+
+  /** Lo que se aparta (px) la vagoneta de la vía de detrás al pasar por el apartadero. */
+  private lane(l: RailLine, c: MineCart): number {
+    if (c.lane > 0) return 0
+    return Math.round(RAIL.part * Math.max(parting(c.x - l.siding) * l.mix, parting(c.x - l.last) * (1 - l.mix)))
+  }
+
+  private drawCart(ctx: CanvasRenderingContext2D, c: MineCart, floor: number, a: number): void {
+    if (a <= 0) return
+    const x = Math.round(c.x) - CART_X
+    const y = floor + 2 - CART_Y
+    const n = Math.ceil((c.load / MINE.cart.room) * 3)
     const art = this.carts[Math.min(3, n)]
     if (!art) return
+    ctx.globalAlpha = a
     ctx.drawImage(art, x, y)
-    const f = ((Math.floor(v.cart.rolled / 4) % 4) + 4) % 4
+    const f = ((Math.floor(c.rolled / 4) % 4) + 4) % 4
     for (const dx of AXLES) ctx.drawImage(this.wheel, f * WHEEL, 0, WHEEL, WHEEL, x + CART_X + dx - 6, y + CART_Y - 11, WHEEL, WHEEL)
+    ctx.globalAlpha = 1
+  }
+
+  // ---------------------------------------------------------------- (Lista 5) lo que guarda la roca
+
+  /** Mina recién abierta: cada cosa, tal y como está. */
+  private meet(f: MineField): void {
+    const d = f.depths
+    this.seals.fill(null)
+    this.sealAt = this.sealOld = stageOf(f.isle.vault.wear)
+    this.sealMix = 1
+    this.chamber = null
+    this.opened = f.isle.vault.open ? 1 : 0
+    this.lakes = d.lakes.map(() => null)
+    this.fossils = d.lakes.map(() => null)
+    this.lakeIn = Float64Array.from(d.lakes, (q) => (bare(f, q) ? 1 : 0))
+    this.fossilIn = Float64Array.from(d.lakes, (_q, k) => ((f.isle.lakes & (1 << k)) === 0 ? 1 : 0))
+    this.podIn = Float64Array.from(d.roots, (_q, i) => ((f.isle.roots & (1 << i)) === 0 ? 1 : 0))
+    this.parked.g = -1
+  }
+
+  /** Lo que acaba de cambiar aparece o se va poco a poco. */
+  private settle(f: MineField, relay: boolean, dt: number): void {
+    const d = f.depths
+    this.restIn = ease(this.restIn, relay && this.rest !== null, dt)
+    this.opened = ease(this.opened, f.isle.vault.open && this.chamber !== null, dt)
+    const s = stageOf(f.isle.vault.wear)
+    if (s !== this.sealAt && this.seals[s]) {
+      this.sealOld = this.sealAt
+      this.sealAt = s
+      this.sealMix = 0
+    }
+    this.sealMix = Math.min(1, this.sealMix + dt * 5)
+    for (let k = 0; k < d.lakes.length; k++) {
+      const q = d.lakes[k]
+      if (!q) continue
+      this.lakeIn[k] = ease(this.lakeIn[k] ?? 0, bare(f, q) && this.lakes[k] !== null, dt)
+      this.fossilIn[k] = ease(this.fossilIn[k] ?? 0, (f.isle.lakes & (1 << k)) === 0, dt)
+    }
+    for (let i = 0; i < d.roots.length; i++) this.podIn[i] = ease(this.podIn[i] ?? 0, (f.isle.roots & (1 << i)) === 0, dt)
+  }
+
+  /** Lo que falte por pintar de todo esto cerca de lo que se ve: una lámina por fotograma. */
+  private prepareSecrets(f: MineField, g: number, x0: number, x1: number): void {
+    const d = f.depths
+    const seed = f.isle.seed & 1023
+    if (g === RELAY.gallery && !this.rest) {
+      this.rest = restArt(f.biome)
+      return
+    }
+    for (let k = 0; k < d.lakes.length; k++) {
+      const q = d.lakes[k]
+      if (!q || q.gallery !== g || (q.c + q.w) * T < x0 || q.c * T > x1) continue
+      if (!this.lakes[k]) {
+        this.lakes[k] = sunkenArt(q.w * T, q.species, f.biome, seed + k * 17)
+        return
+      }
+      if (!this.fossils[k]) {
+        this.fossils[k] = lakeFossilArt(q.species)
+        return
+      }
+    }
+    const v = d.vault
+    if (v.gallery === g && (v.c + v.w) * T > x0 && v.c * T < x1) {
+      const s = stageOf(f.isle.vault.wear)
+      // La de ahora y la siguiente: al ceder no se espera a nada.
+      for (let k = s; k <= Math.min(3, s + 1); k++) if (!this.seals[k] && !f.isle.vault.open) {
+        this.seals[k] = sealArt(v.w * T, k, f.biome, seed)
+        return
+      }
+      if (!this.chamber) {
+        this.chamber = chamberArt(v.w * T, v.prize, f.biome, seed)
+        return
+      }
+    }
+    if (g < 2) for (let k = 0; k < ROOTS_ART; k++) if (!this.roots[k]) {
+      this.roots[k] = rootArt(k * 7 + 3)
+      return
+    }
+  }
+
+  /** Bóveda, lagos, raíces y puesto de relevo de una galería. */
+  private drawSecrets(ctx: CanvasRenderingContext2D, f: MineField, g: number, vx: number, width: number, time: number): void {
+    const d = f.depths
+    const y = floorY(g)
+    const seen = (c: number, w: number): boolean => c * T - T / 2 < vx + width + 40 && (c + w) * T > vx - 40
+    if (g === RELAY.gallery && this.restIn > 0 && this.rest && seen(-10, 8)) this.live(ctx, this.rest, RELAY.at - REST_W / 2 + 4, y - REST_H + 4, this.restIn, time)
+    for (let k = 0; k < d.lakes.length; k++) {
+      const q = d.lakes[k]
+      const a = this.lakeIn[k] ?? 0
+      const art = this.lakes[k]
+      if (!q || q.gallery !== g || a <= 0 || !art || !seen(q.c, q.w)) continue
+      const x = q.c * T - T / 2
+      this.live(ctx, art, x, y - LAKE_FOOT, a, time)
+      const b = this.fossils[k]
+      const left = Math.min(a, this.fossilIn[k] ?? 0)
+      if (b && left > 0) {
+        ctx.globalAlpha = left
+        ctx.drawImage(b, x + (q.w * T) / 2 - FOSSIL_W / 2, y - FOSSIL_H - 4)
+        ctx.globalAlpha = 1
+      }
+    }
+    const v = d.vault
+    if (v.gallery === g && bare(f, v) && seen(v.c, v.w)) {
+      const x = v.c * T - T / 2
+      const top = y - MINE.tall * T
+      if (this.opened < 1) {
+        const now = this.seals[this.sealAt]
+        const old = this.seals[this.sealOld]
+        if (old && this.sealMix < 1) ctx.drawImage(old, x, top)
+        ctx.globalAlpha = old && this.sealMix < 1 ? this.sealMix : 1
+        if (now) ctx.drawImage(now, x, top)
+        ctx.globalAlpha = 1
+      }
+      if (this.opened > 0 && this.chamber) this.live(ctx, this.chamber, x, top, this.opened, time)
+    }
+    for (let i = 0; i < d.roots.length; i++) {
+      const q = d.roots[i]
+      if (!q || q.gallery !== g || !seen(q.c - 1, 3) || q.c < (f.west[g] ?? 0) || q.c > (f.east[g] ?? 0) || f.open(q.c, topRow(g) - 1)) continue
+      const art = this.roots[i % ROOTS_ART]
+      if (!art) continue
+      const x = q.c * T - ROOT_W / 2
+      const top = topRow(g) * T - 1
+      ctx.drawImage(art[0], x, top)
+      const a = this.podIn[i] ?? 0
+      if (a <= 0) continue
+      ctx.globalAlpha = a
+      // Se mecen un poco: están a punto de caer.
+      ctx.drawImage(art[1], x + Math.round(Math.sin(time * 1.3 + i * 2.1) * 0.7), top)
+      ctx.globalAlpha = 1
+    }
+  }
+
+  private live(ctx: CanvasRenderingContext2D, d: LiveDestination, x: number, y: number, a: number, time: number): void {
+    ctx.translate(x, y)
+    drawDestinationArt(ctx, d, a, time)
+    ctx.translate(-x, -y)
+  }
+
+  /** (L5·11) Apartadero, cable, torno y polea de una galería; y, si no es en la que se trabaja, sus vagonetas de paseo. */
+  private drawTracks(ctx: CanvasRenderingContext2D, f: MineField, v: MineVisit, g: number, vx: number, width: number, time: number): void {
+    const here = g === v.gallery && v.phase !== 'board' && v.phase !== 'out'
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? 1 : -1
+      const l = v.lines[i as 0 | 1]
+      const a = here ? l.tied : linked(f, g, side) ? 1 : 0
+      if (a <= 0) continue
+      const y = floorY(g)
+      const face = (side === 1 ? (f.east[g] ?? 0) : -(f.west[g] ?? 0)) * T
+      const edge = face + T / 2
+      const mid = here ? l.siding : side * sidingOf(edge)
+      ctx.globalAlpha = a * (here ? l.mix : 1)
+      ctx.drawImage(this.siding, Math.round(mid - RAIL.siding / 2), y + 3 - SIDING_H)
+      if (here && l.mix < 1) {
+        ctx.globalAlpha = a * (1 - l.mix)
+        ctx.drawImage(this.siding, Math.round(l.last - RAIL.siding / 2), y + 3 - SIDING_H)
+      }
+      ctx.globalAlpha = a
+      // Paseo de un nivel en el que no hay nadie: ida y vuelta, con un respiro en cada punta.
+      const span = Math.max(1, face - MINE.posts.cart + T / 2 - LANDING)
+      const lap = (span / RAIL.speed + 6) * 2
+      const u = (time / lap + g * 0.37 + i * 0.5) % 1
+      const go = smooth(Math.max(0, Math.min(1, ((u < 0.5 ? u : 1 - u) * lap - 3) / (span / RAIL.speed))))
+      const roll = here ? l.cart.rolled : side * go * span
+      const x0 = side * (LANDING - 20)
+      const x1 = side * (face - 44)
+      this.strand(ctx, Math.min(x0, x1), Math.max(x0, x1), y - 2, roll, vx, width)
+      ctx.drawImage(this.winch[0], x0 - WINCH_W / 2, y - WINCH_H + 3)
+      ctx.drawImage(this.winch[1], x1 - WINCH_W / 2, y - WINCH_H + 3)
+      const s = this.sheave.width / 4
+      const turn = ((Math.floor(roll / 5) % 4) + 4) % 4
+      ctx.drawImage(this.sheave, turn * s, 0, s, s, Math.round(x0 - 2 - s / 2), y - 24, s, s)
+      ctx.drawImage(this.sheave, turn * s, 0, s, s, Math.round(x1 - s / 2), y - 24, s, s)
+      if (!here && g !== this.parked.g) for (const k of SIDES) {
+        const c = this.spare
+        c.x = c.rolled = side * (LANDING + (k === 0 ? go : 1 - go) * span)
+        c.load = (k === 0) === u >= 0.5 ? MINE.cart.room : 0
+        this.drawCart(ctx, c, y - (k === 0 ? 0 : Math.round(RAIL.part * parting(c.x - mid))), 1)
+      }
+      ctx.globalAlpha = 1
+    }
+  }
+
+  /** El cable, tenso entre los raíles: lleva marcas claras que corren con él. */
+  private strand(ctx: CanvasRenderingContext2D, x0: number, x1: number, y: number, roll: number, vx: number, width: number): void {
+    const a = Math.max(x0, vx)
+    const b = Math.min(x1, vx + width)
+    if (b <= a) return
+    ctx.fillStyle = '#17111c'
+    ctx.fillRect(a, y, b - a, 2)
+    ctx.fillStyle = '#7d8896'
+    ctx.fillRect(a, y, b - a, 1)
+    ctx.fillStyle = '#e8eef8'
+    const from = Math.floor((a - roll) / STRAND)
+    for (let k = from; k * STRAND + roll < b; k++) {
+      const x = Math.round(k * STRAND + roll)
+      if (x >= a) ctx.fillRect(x, y, Math.min(4, b - x), 1)
+    }
   }
 
   /** Grietas de lo que está a medio picar. */
@@ -440,6 +728,32 @@ export class MineRenderer {
       g.globalAlpha = 0.86
       this.spot(g, x, y, q.w * T * 0.62 + 40, 92)
     }
+    // (Lista 5) Los faroles del lago, la luz de la bóveda, las piñas de las raíces y las bombillas del relevo.
+    const d = f.depths
+    for (let k = 0; k < d.lakes.length; k++) {
+      const q = d.lakes[k]
+      const a = this.lakeIn[k] ?? 0
+      if (!q || a <= 0) continue
+      const y = floorY(q.gallery) - 30 + oy
+      if (y < -90 || y > GAME_HEIGHT + 90) continue
+      g.globalAlpha = 0.93 * a
+      for (let x = q.c * T + 14; x < (q.c + q.w) * T - 20; x += 62) if (x - vx > -90 && x - vx < width + 90) this.spot(g, x - vx, y, 82, 78)
+    }
+    const z = d.vault
+    if (bare(f, z)) {
+      g.globalAlpha = 0.5 + 0.4 * this.opened
+      this.spot(g, (z.c + z.w / 2 - 0.5) * T - vx, floorY(z.gallery) - 36 + oy, 96, 66)
+    }
+    for (let i = 0; i < d.roots.length; i++) {
+      const q = d.roots[i]
+      if (!q || (this.podIn[i] ?? 0) <= 0 || q.gallery >= f.isle.deep || q.c < (f.west[q.gallery] ?? 0) || q.c > (f.east[q.gallery] ?? 0)) continue
+      g.globalAlpha = 0.55 * (this.podIn[i] ?? 0)
+      this.spot(g, q.c * T - vx, topRow(q.gallery) * T + 30 + oy, 42, 34)
+    }
+    if (this.restIn > 0) {
+      g.globalAlpha = 0.9 * this.restIn
+      this.spot(g, RELAY.at - vx, floorY(RELAY.gallery) - 28 + oy, 128, 62)
+    }
     g.globalCompositeOperation = 'source-over'
     g.globalAlpha = 1
     // Solo del corte para abajo, y sin tocar lo que sea transparente.
@@ -499,6 +813,15 @@ export class MineRenderer {
       if (!tint) this.tints.set(q.kind, (tint = lightArt(CAVE_TINT[q.kind])))
       this.glow(ctx, tint, x, y, q.w * T * 0.6, 76, 0.26 + 0.05 * Math.sin(time * 0.8 + q.c))
     }
+    const z = f.depths.vault
+    if (bare(f, z)) this.glow(ctx, this.seam, (z.c + z.w / 2 - 0.5) * T - vx, floorY(z.gallery) - 38 + oy, 70, 46, (0.2 + 0.09 * Math.sin(time * 1.4)) * (1 - this.opened))
+    for (let i = 0; i < f.depths.roots.length; i++) {
+      const q = f.depths.roots[i]
+      const a = this.podIn[i] ?? 0
+      if (!q || a <= 0 || q.gallery >= f.isle.deep || q.c < (f.west[q.gallery] ?? 0) || q.c > (f.east[q.gallery] ?? 0)) continue
+      this.glow(ctx, this.warm, q.c * T - vx, topRow(q.gallery) * T + 34 + oy, 30, 24, a * (0.2 + 0.07 * Math.sin(time * 1.7 + i)))
+    }
+    if (this.restIn > 0) this.glow(ctx, this.warm, RELAY.at + 2 - vx, floorY(RELAY.gallery) - 24 + oy, 84, 42, 0.2 * this.restIn)
     if (vy > floorY(MINE.band - 2)) this.drawSeeps(ctx, f, vx, vy, width, time)
     ctx.restore()
     // Linternas de los cascos, cada una hacia donde se mira.
@@ -600,8 +923,17 @@ export class MineRenderer {
     const a = Math.min(1, w.mineHoverLeft * 3)
     const x = colOf(h) * T - T / 2 - vx
     const y = rowOf(h) * T + GROUND_Y - vy
-    if (w.mineHoverRock) corners(ctx, x, y, T, T, 0, '#fff7e0', a * 0.9)
-    else {
+    const use = w.mineHoverUse
+    const f = v.field
+    if (use === 'rock') corners(ctx, x, y, T, T, 0, '#fff7e0', a * 0.9)
+    else if (use === 'vault' && f) corners(ctx, f.depths.vault.c * T - T / 2 - vx + 4, GROUND_Y - MINE.tall * T + 4, f.depths.vault.w * T - 8, MINE.tall * T - 6, Math.round(pulse), '#9fe8ff', a)
+    else if (use === 'lake' && f) {
+      const q = f.depths.lakes[h]
+      if (q) corners(ctx, (q.c + q.w / 2 - 0.5) * T - 74 - vx, GROUND_Y - 52, 152, 40, Math.round(pulse), '#a8fff0', a)
+    } else if (use === 'root' && f) {
+      const q = f.depths.roots[h]
+      if (q) corners(ctx, q.c * T - 26 - vx, topRow(q.gallery) * T + GROUND_Y - vy + 2, 52, ROOT_H - 4, Math.round(pulse), '#ffd98a', a)
+    } else {
       // Así quedaría la antorcha.
       ctx.globalAlpha = a * (0.45 + 0.12 * Math.sin(w.time * 5))
       ctx.drawImage(this.torch[v.field?.biome === 'coral_lagoon' ? 1 : 0], x + T / 2 - (TORCH_W >> 1), y - 2)

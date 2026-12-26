@@ -1,8 +1,9 @@
-import { MINE } from '../config'
+import { MINE, VAULT } from '../config'
 import { SKELETON_IDS, type SkeletonId } from '../sanctuary/Lab'
 import type { Rng } from '../types'
 import { mulberry } from './AtlasSystem'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from './biomes'
+import { bare, depthsOf, type Depths } from './Depths'
 import { zoneOf } from './Levels'
 import { BIOME_MINERALS, MINERAL_IDS, MINERAL_TIER, type MineralId } from './Minerals'
 
@@ -63,6 +64,11 @@ export interface MineIsle {
   dug: Uint8Array
   torches: number[]
   frames: number[]
+  /** (L5·12) Bóveda sellada: bajadas en las que se ha tenido delante, golpes que lleva y si ya dio lo suyo. */
+  vault: { seen: number; wear: number; open: boolean }
+  /** (L5·13, 17) Fósiles de los lagos y raíces ya recogidos: un bit cada uno, por su orden. */
+  lakes: number
+  roots: number
 }
 
 export const MINE_TOOLS = ['pick', 'lamp', 'cart', 'props'] as const
@@ -82,6 +88,13 @@ export interface MineState {
   amber: number
   caves: number
   skeletons: number
+  /** (L5·12, 13) Bóvedas abiertas y fósiles marinos sacados de los lagos. */
+  vaults: number
+  lakes: number
+  /** (L5·17) Semillas de plantas antiguas por plantar en el Parque. */
+  seeds: number
+  /** (L5·19) Montado el puesto de relevo del nivel −5. */
+  relay: boolean
   islands: Partial<Record<PlayableBiomeId, MineIsle>>
 }
 
@@ -92,11 +105,11 @@ const zeros = <K extends string>(ids: readonly K[]): Record<K, number> => {
 }
 
 export function newMineState(): MineState {
-  return { auto: true, wait: MINE.auto.first, minerals: zeros(MINERAL_IDS), found: zeros(MINERAL_IDS), tools: zeros(MINE_TOOLS), tiles: 0, amber: 0, caves: 0, skeletons: 0, islands: {} }
+  return { auto: true, wait: MINE.auto.first, minerals: zeros(MINERAL_IDS), found: zeros(MINERAL_IDS), tools: zeros(MINE_TOOLS), tiles: 0, amber: 0, caves: 0, skeletons: 0, vaults: 0, lakes: 0, seeds: 0, relay: false, islands: {} }
 }
 
 export function newMineIsle(seed: number, cycle = 0): MineIsle {
-  return { seed, cycle, deep: 1, dug: new Uint8Array(MINE_TILES), torches: [], frames: [] }
+  return { seed, cycle, deep: 1, dug: new Uint8Array(MINE_TILES), torches: [], frames: [], vault: { seen: 0, wear: 0, open: false }, lakes: 0, roots: 0 }
 }
 
 /** Fondo de una casilla dentro del ruido suave de la roca (0–1). */
@@ -147,6 +160,11 @@ export class MineField {
   readonly caves: readonly MineCave[]
   readonly bones: readonly MineBones[]
   readonly ores: readonly MineralId[]
+  /** (L5·12–17) Bóveda, lagos y raíces fosilizadas. */
+  readonly depths: Depths
+  /** Lago al que se acaba de llegar con el último `dig` (−1 = ninguno), y vetas que han quedado sueltas con él. */
+  breached = -1
+  readonly freed: number[] = []
   /** Última columna abierta del todo a cada lado del pozo, por galería. */
   readonly west: number[] = []
   readonly east: number[] = []
@@ -178,8 +196,13 @@ export class MineField {
       this.placeCaves(biome, luck, from, to, caves)
       this.placeVeins(biome, luck, from, to)
     }
+    this.depths = depthsOf(this)
     for (let g = 0; g < isle.deep; g++) this.openStation(g)
     for (let g = 0; g < MINE.galleries; g++) this.measure(g)
+    // Una galería que ya pasaba por donde ahora hay un lago: se ve entero, con su techo.
+    for (const q of this.depths.lakes) if (bare(this, q)) this.flood(q)
+    if (bare(this, this.depths.vault)) this.strip(this.depths.vault, 1)
+    this.freed.length = 0
   }
 
   // ---------------------------------------------------------------- terreno
@@ -301,7 +324,14 @@ export class MineField {
 
   /** Sin picar y con el aire al lado (hacia arriba, abajo o los costados). */
   exposed(c: number, r: number): boolean {
-    return inMine(c, r) && !this.open(c, r) && (this.open(c - 1, r) || this.open(c + 1, r) || this.open(c, r - 1) || this.open(c, r + 1))
+    return inMine(c, r) && !this.open(c, r) && this.lakeAt(c, r) < 0 && (this.open(c - 1, r) || this.open(c + 1, r) || this.open(c, r - 1) || this.open(c, r + 1))
+  }
+
+  /** Lago ya descubierto que hay en una casilla de galería o de su suelo (−1 si ninguno). */
+  lakeAt(c: number, r: number): number {
+    const g = galleryOf(r)
+    if (r < topRow(g)) return -1
+    return this.depths.lakes.findIndex((q) => q.gallery === g && c >= q.c && c < q.c + q.w && bare(this, q))
   }
 
   /** Mineral que hay en una casilla (null si no es de mineral). */
@@ -354,9 +384,41 @@ export class MineField {
       for (let j = 0; j < MINE_TILES; j++) if (this.room[j] === id) this.isle.dug[j] = 1
       found = id - 1
     }
+    this.breached = this.breach(c, r)
     this.measure(galleryOf(r))
     this.version++
     return found
+  }
+
+  /** (L5·13) Si la casilla (c, r) toca un lago, la caverna entera queda al aire. */
+  private breach(c: number, r: number): number {
+    const g = galleryOf(r)
+    if (r < topRow(g) || r >= floorRow(g)) return -1
+    const k = this.depths.lakes.findIndex((q) => q.gallery === g && c >= q.c - 1 && c <= q.c + q.w)
+    const q = this.depths.lakes[k]
+    if (!q || bare(this, q)) return -1
+    this.flood(q)
+    return k
+  }
+
+  /** Abre una caverna de agua entera: el techo sube una casilla, menos en las orillas. */
+  private flood(q: { readonly gallery: number; readonly c: number; readonly w: number }): void {
+    this.freed.length = 0
+    const g = q.gallery
+    for (let x = q.c; x < q.c + q.w; x++) for (let y = topRow(g) - 1; y < floorRow(g); y++) {
+      if (y < topRow(g) && (x < q.c + 1 || x > q.c + q.w - 2)) continue
+      const i = mineIndex(x, y)
+      if (this.isle.dug[i] !== 1 && (this.what[i] ?? 0) !== PLAIN) this.freed.push(i)
+      this.isle.dug[i] = 1
+    }
+    this.strip(q, 0)
+  }
+
+  /** Quita el entibado y las antorchas de un tramo (y de `pad` casillas a cada lado): estorban a lo que hay detrás. */
+  private strip(q: { readonly gallery: number; readonly c: number; readonly w: number }, pad: number): void {
+    const out = (i: number): boolean => galleryOf(rowOf(i)) !== q.gallery || colOf(i) < q.c - pad || colOf(i) >= q.c + q.w + pad
+    this.isle.torches = this.isle.torches.filter(out)
+    this.isle.frames = this.isle.frames.filter(out)
   }
 
   /** ¿Está el pozo listo para llegar a la galería siguiente? */
@@ -443,17 +505,26 @@ export interface MineSave {
   minerals: Record<MineralId, number>
   found: Record<MineralId, number>
   tools: Record<MineToolId, number>
-  count: readonly [number, number, number, number]
-  islands: Partial<Record<PlayableBiomeId, { seed: number; cycle: number; deep: number; dug: string; torches: readonly number[]; frames: readonly number[] }>>
+  count: readonly number[]
+  seeds: number
+  relay: boolean
+  islands: Partial<Record<PlayableBiomeId, { seed: number; cycle: number; deep: number; dug: string; torches: readonly number[]; frames: readonly number[]; vault?: readonly [number, number, number]; lakes?: number; roots?: number }>>
 }
 
 export function saveMine(s: MineState): MineSave {
   const islands: MineSave['islands'] = {}
   for (const b of PLAYABLE_BIOMES) {
     const i = s.islands[b]
-    if (i) islands[b] = { seed: i.seed, cycle: i.cycle, deep: i.deep, dug: pack(i.dug), torches: i.torches, frames: i.frames }
+    if (!i) continue
+    const v = i.vault
+    islands[b] = {
+      seed: i.seed, cycle: i.cycle, deep: i.deep, dug: pack(i.dug), torches: i.torches, frames: i.frames,
+      ...(v.seen > 0 ? { vault: [v.seen, Math.round(v.wear * 10) / 10, v.open ? 1 : 0] as const } : {}),
+      ...(i.lakes > 0 ? { lakes: i.lakes } : {}),
+      ...(i.roots > 0 ? { roots: i.roots } : {}),
+    }
   }
-  return { auto: s.auto, wait: Math.round(s.wait), minerals: s.minerals, found: s.found, tools: s.tools, count: [s.tiles, s.amber, s.caves, s.skeletons], islands }
+  return { auto: s.auto, wait: Math.round(s.wait), minerals: s.minerals, found: s.found, tools: s.tools, count: [s.tiles, s.amber, s.caves, s.skeletons, s.vaults, s.lakes], seeds: s.seeds, relay: s.relay, islands }
 }
 
 const whole = (v: unknown, max: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0)
@@ -484,12 +555,18 @@ export function parseMine(raw: unknown): MineState {
   s.amber = whole(count[1], 1e9)
   s.caves = whole(count[2], 1e9)
   s.skeletons = whole(count[3], 1e9)
+  s.vaults = whole(count[4], 1e9)
+  s.lakes = whole(count[5], 1e9)
+  s.seeds = whole(o['seeds'], 1e6)
+  s.relay = o['relay'] === true
   const islands = (o['islands'] ?? {}) as Record<string, unknown>
   for (const b of PLAYABLE_BIOMES) {
     const raw2 = islands[b]
     if (typeof raw2 !== 'object' || raw2 === null) continue
     const q = raw2 as Record<string, unknown>
     if (typeof q['seed'] !== 'number' || typeof q['dug'] !== 'string') continue
+    const vault: readonly unknown[] = Array.isArray(q['vault']) ? q['vault'] : []
+    const wear = vault[1]
     s.islands[b] = {
       seed: whole(q['seed'], 4294967295),
       cycle: whole(q['cycle'], 1e6),
@@ -497,6 +574,9 @@ export function parseMine(raw: unknown): MineState {
       dug: unpack(q['dug']),
       torches: tiles(q['torches'], MINE.maxTorches),
       frames: tiles(q['frames'], MINE.maxTorches),
+      vault: { seen: whole(vault[0], 99), wear: typeof wear === 'number' && Number.isFinite(wear) ? Math.max(0, Math.min(VAULT.hits, wear)) : 0, open: vault[2] === 1 },
+      lakes: whole(q['lakes'], 255),
+      roots: whole(q['roots'], 65535),
     }
   }
   return s
@@ -527,7 +607,13 @@ export function canUpgrade(s: MineState, id: MineToolId, funds: number): boolean
 export function upgradeTool(s: MineState, id: MineToolId): void {
   const c = toolCost(s, id)
   if (!c) return
-  c.tiers.forEach((n, tier) => {
+  spendMinerals(s, c.tiers)
+  s.tools[id]++
+}
+
+/** Gasta piezas de cada categoría, de lo que más haya. */
+export function spendMinerals(s: MineState, tiers: readonly [number, number, number]): void {
+  tiers.forEach((n, tier) => {
     for (let left = n; left > 0; left--) {
       let top: MineralId | null = null
       for (const m of MINERAL_IDS) if (MINERAL_TIER[m] === tier && s.minerals[m] > (top === null ? 0 : s.minerals[top])) top = m
@@ -535,5 +621,4 @@ export function upgradeTool(s: MineState, id: MineToolId): void {
       s.minerals[top]--
     }
   })
-  s.tools[id]++
 }

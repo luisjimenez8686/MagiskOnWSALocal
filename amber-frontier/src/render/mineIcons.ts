@@ -2,12 +2,47 @@ import { fill, ooval, orect, ostroke, otri, oval, stroke, tri } from './sprites/
 import { px, type Ctx2D } from './sprites/pixelArt'
 
 /** Iconos de la mina: la bocamina, sus cuatro mejoras, el ascensor y las flechas de una galería a otra. */
-export type MineIconId = 'mine' | 'pickaxe' | 'lantern' | 'minecart' | 'timber' | 'lift_up' | 'nav_up' | 'nav_down'
+export type MineIconId = 'relay' | 'seismo' | 'vault' | 'mine' | 'pickaxe' | 'lantern' | 'minecart' | 'timber' | 'lift_up' | 'nav_up' | 'nav_down'
 
 const O = '#1a1c2c'
 const ARROW = '#e7d9b0'
 
 export const MINE_ICONS: Readonly<Record<MineIconId, (ctx: Ctx2D) => void>> = {
+  relay: (ctx) => {
+    // Caseta de relevo con su farol encendido.
+    ctx.globalAlpha = 0.3
+    oval(ctx, 8, 10, 7, 5, '#fbbf24')
+    ctx.globalAlpha = 1
+    orect(ctx, 3, 7, 10, 8, '#8a5a34')
+    fill(ctx, 3, 9, 10, 1, '#6b4326')
+    fill(ctx, 3, 12, 10, 1, '#6b4326')
+    otri(ctx, 0, 8, 16, 8, 8, 1, '#c8553a')
+    fill(ctx, 3, 7, 10, 1, '#f0a07a')
+    orect(ctx, 6, 9, 4, 6, '#fde68a')
+    fill(ctx, 7, 10, 2, 5, '#fff7cf')
+    px(ctx, 13, 10, '#fbbf24')
+    px(ctx, 13, 11, '#ea580c')
+  },
+  seismo: (ctx) => {
+    // Tambor de papel con la aguja y su sacudida.
+    orect(ctx, 1, 13, 14, 2, '#7a5236')
+    orect(ctx, 2, 3, 9, 9, '#f3ead0')
+    fill(ctx, 2, 3, 9, 1, '#fffaf0')
+    fill(ctx, 2, 11, 9, 1, '#c9b98e')
+    ostroke(ctx, 13, 12, 13, 3, 1, '#94a3b8')
+    stroke(ctx, 13, 3, 9, 7, 1, '#475569')
+    for (const [x0, y0, x1, y1] of [[2, 7, 4, 7], [4, 7, 5, 4], [5, 4, 6, 10], [6, 10, 7, 5], [7, 5, 8, 8], [8, 8, 9, 7]] as const) stroke(ctx, x0, y0, x1, y1, 1, '#e11d48')
+  },
+  vault: (ctx) => {
+    // Losa partida con cristales detrás.
+    orect(ctx, 2, 2, 12, 13, '#6d5a78')
+    fill(ctx, 2, 2, 12, 1, '#a48fb4')
+    fill(ctx, 2, 14, 12, 1, '#463a52')
+    fill(ctx, 6, 3, 4, 11, '#1c1230')
+    for (const [x, y, c] of [[7, 8, '#c4a7ff'], [8, 6, '#8fe8ff'], [8, 10, '#ffd27a']] as const) otri(ctx, x - 2, y + 4, x + 2, y + 4, x, y - 2, c)
+    px(ctx, 4, 6, '#d9c8e6')
+    px(ctx, 11, 9, '#463a52')
+  },
   mine: (ctx) => {
     // Castillete con su polea sobre la boca del pozo.
     fill(ctx, 0, 13, 16, 3, '#7a5236')

@@ -2524,6 +2524,141 @@ export const SKY = {
   balloon: { every: [50, 95] as readonly [number, number], speed: 17, y: 62 },
 } as const
 
+// ---------------------------------------------------------------- Lista 5 · Fase 2 (11–20): la mina y el cielo por dentro
+
+/**
+ * (L5·11) Vía de cable de una galería: dos vagonetas atadas al mismo cable, que se cruzan a mitad de camino en un
+ * apartadero. Se tiende sola detrás del tajo.
+ */
+export const RAIL = {
+  /** Casillas que la vía va por detrás del tajo, y las que hacen falta desde el pozo para montar el cable. */
+  lag: 4,
+  link: 16,
+  /** Mineral de más que se aprovecha en una galería con cable. */
+  yield: 0.1,
+  /** Velocidad y aceleración (px/s), s que espera una vagoneta a medio llenar y s que tarda en vaciarse. */
+  speed: 42,
+  accel: 16,
+  wait: 34,
+  pause: 4,
+  /** Largo del apartadero (px), cada cuántos px se puede plantar y lo que se separan en él las dos vías. */
+  siding: 208,
+  step: 96,
+  part: 8,
+} as const
+
+/** (L5·12) Bóveda sellada: una por isla, detrás de una losa en la pared del fondo de una galería honda. */
+export const VAULT = {
+  /** Galerías en las que puede estar (−5 a −10), casillas desde el pozo y ancho de la losa. */
+  from: 4,
+  near: [13, 46] as readonly [number, number],
+  w: 6,
+  /** Nivel del pico o del entibado que la abre a la primera; si no, a la segunda bajada llevan cuñas. */
+  tool: 3,
+  visits: 2,
+  /** Golpes que aguanta, cuántos se ponen a la vez y a qué distancia de su centro (px). */
+  hits: 30,
+  hands: 3,
+  stand: [52, -52, 80] as readonly number[],
+  /** Premio: fondos por nivel de la expedición, muestras y, si toca un filón, piezas de los minerales hondos de la isla. */
+  funds: 5200,
+  dna: 40,
+  xp: 40,
+  lode: [16, 24] as readonly [number, number],
+} as const
+
+/** (L5·13) Lagos subterráneos de los niveles −7 a −10, con pasarela de luces y un animal marino fosilizado en la orilla. */
+export const SUNKEN = {
+  from: 6,
+  w: [10, 13] as readonly [number, number],
+  near: [11, 62] as readonly [number, number],
+  odds: 0.72,
+  /** Fondos por nivel al dar con uno; muestras del animal marino y s que tarda el equipo en sacarlas si nadie lo toca. */
+  funds: 1500,
+  dna: 64,
+  xp: 14,
+  /** Cuántos se ponen a ello y a qué distancia del centro (px). */
+  stand: [-24, 30] as readonly number[],
+  wait: 26,
+} as const
+
+/** (L5·17) Raíces fosilizadas de los niveles −1 y −2: cada una suelta semillas de plantas antiguas para el Parque. */
+export const ROOTS = {
+  galleries: 2,
+  each: [5, 7] as readonly [number, number],
+  seeds: [1, 2] as readonly [number, number],
+  /** s que tarda el equipo en recoger cada una que quede a la vista. */
+  every: 26,
+  dig: 7,
+  funds: 120,
+} as const
+
+/** (L5·17) Arboleda fósil de un recinto: semillas que cuesta, y bienestar y atractivo que da. */
+export const GROVE = { seeds: 4, welfare: 3, appeal: 0.04, kinds: 1 } as const
+
+/** (L5·17) Resina que gotea en los Jardines del Cielo (+5): cada cuántos s, a qué velocidad cae (px/s) y lo que vale. */
+export const RESIN = {
+  tier: 4,
+  every: [13, 24] as readonly [number, number],
+  fall: 26,
+  from: 104,
+  /** s que se queda en el suelo; si nadie la coge, el equipo aprovecha esta parte. */
+  rest: 7,
+  idle: 0.35,
+  funds: 420,
+  dna: 9,
+} as const
+
+/** (L5·14) Sismógrafo: desde qué puntuación una veta es rica, casillas de la ventana en que se mide y peso de cada cosa. */
+export const SEISMO = { span: 7, rich: 27, amber: 2.4, tiers: [0.8, 1.9, 4] as readonly number[] } as const
+
+/** (L5·19) Puestos de relevo de los niveles −5 y +3: el equipo repone lámparas y aguante sin volver a la superficie. */
+export const RELAY = {
+  gallery: 4,
+  tier: 2,
+  /** Dónde está respecto del pozo (px) y dónde se pone cada cual. */
+  at: -150,
+  seats: [-66, -40, -14, 16, 44, 70] as readonly number[],
+  /** Dónde está el refugio del cielo respecto del centro del pilar de aterrizaje (px). */
+  camp: 4,
+  /** s que dura el descanso y parte del tiempo de la visita que devuelve. */
+  rest: 20,
+  refill: 0.75,
+  /** Lo que cuesta montarlos: minerales por categoría o materiales del cielo, y fondos. */
+  mine: { cost: [24, 10, 1] as readonly [number, number, number], funds: 22000 },
+  sky: { cost: [20, 6, 2] as readonly [number, number, number], funds: 28000 },
+} as const
+
+/** (L5·15) Corrientes térmicas de los niveles +3 a +5: suben por el vacío y llevan el ala delta. */
+export const THERMAL = {
+  from: 2,
+  /** Medio ancho (px), cuánto se acelera el vuelo dentro y lo que se eleva de más (px). */
+  half: 62,
+  boost: 2,
+  lift: 15,
+  /** Nido escondido en la cornisa de un pilar: px desde el borde, por debajo de la cima, muestras y fondos por nivel. */
+  ledge: 20,
+  below: 15,
+  dna: 26,
+  funds: 640,
+} as const
+
+/** (L5·16) Observatorio meteorológico de altura (+4 o +5). */
+export const OBSERVATORY = {
+  tiers: [3, 4] as readonly number[],
+  /** Dónde está respecto del centro del pilar de aterrizaje (px). */
+  at: 4,
+  cost: { fiber: 16, stone: 6 },
+  funds: 60000,
+  /** Cada cuánto se puede pedir un clima (ms de reloj), lo que dura (s de juego) y climas que anuncia. */
+  everyMs: 3600_000,
+  seconds: 300,
+  ahead: 2,
+} as const
+
+/** (L5·18) Tirolina de regreso: velocidad (px/s), alto del cable en los postes y lo que cede (px), y s entre uno y el siguiente. */
+export const ZIPLINE = { speed: 92, accel: 34, mast: 92, low: 74, sag: 14, gap: 1.5 } as const
+
 /** Mover la vista por la isla sin el equipo (`world/IslandView.ts`). */
 export const ISLAND_VIEW = {
   /** Una pulsación de la flecha (parte del ancho), velocidad al mantenerla (px/s) y s en cogerla. */

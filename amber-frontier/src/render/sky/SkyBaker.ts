@@ -48,6 +48,11 @@ export class SkyBaker {
     if (forget) this.slots.clear()
   }
 
+  /** ¿Está ya pintado? */
+  ready(key: number): boolean {
+    return (this.slots.get(key)?.value ?? null) !== null
+  }
+
   /** Pide un dibujo. `now`: se está viendo ya. */
   ask(key: number, now: boolean): Slot {
     let s = this.slots.get(key)

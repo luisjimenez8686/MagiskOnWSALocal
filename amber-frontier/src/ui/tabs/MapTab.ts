@@ -12,19 +12,19 @@ import { BAIT_IDS, isBiomeUnlocked } from '../../game/ExpeditionSystem'
 import { formatNumber } from '../../game/format'
 import { pieceName, specialistName } from '../../game/SpecialistSystem'
 import { BASE_BIOMES, BIOME_IDS, BIOMES, isOuterBiome, isPlayableBiome, PLAYABLE_BIOMES, type BiomeId } from '../../game/world/biomes'
-import type { IconId } from '../../render/IconArt'
 import { bar, button, copyText, el, section, setDisabled, setLabel, setText, toggle, tip } from '../dom'
 import { iconImg } from '../../render/IconArt'
 import { destBlock } from '../destBlock'
 import { forecastBlock } from '../forecastBlock'
-import { renderMinePane } from '../minePane'
-import { renderSkyPane } from '../skyPane'
+import { renderLevelsPane } from '../levelsPane'
+import { aheadLine } from '../observatoryBlock'
 import { nextBlock } from '../nextBlock'
 import { worldBlock } from '../worldBlock'
 import { BIOME_ICON } from '../biomeIcons'
 import { raidLive, renderChallengesPane, waveText } from '../challengesPane'
 import { doctorPortraitUrl, portraitImg } from '../portraits'
 import { subviews } from '../views'
+import { WEATHER_ICON } from '../weatherIcons'
 import type { TabRender } from '../types'
 
 /** Un solo mapa horneado para toda la sesión. */
@@ -35,11 +35,9 @@ let epilogueCards: readonly [WonderCard, WonderCard] | null = null
 let epilogueStart = -1
 const newCard = (): WonderCard => new WonderCard(el('canvas', 'tb-postcard'))
 
-const WEATHER_ICON: Readonly<Record<string, IconId>> = { clear: 'sun', rain: 'rain', storm: 'storm', fog: 'fog', ash: 'ash', aurora: 'aurora', sandstorm: 'sandstorm', spores: 'spores', mineral: 'mineral', eclipse: 'eclipse' }
-
-/** Mapa: Expedición (la isla en curso), Mina, Archipiélago (mapa, campamentos y sectores), Desafíos y Crónica. */
+/** Mapa: Expedición (la isla en curso), Niveles (cielo, superficie y mina), Archipiélago (mapa, campamentos y sectores), Desafíos y Crónica. */
 export const renderMapTab: TabRender = (outer, ctx) =>
-  subviews(outer, ctx, 'map', (v) => t(`ui.map.view.${v}`), { expedition: renderExpeditionPane, mine: renderMinePane, sky: renderSkyPane, atlas: renderAtlasPane, challenges: renderChallengesPane, chronicle: renderChroniclePane })
+  subviews(outer, ctx, 'map', (v) => t(`ui.map.view.${v}`), { expedition: renderExpeditionPane, levels: renderLevelsPane, atlas: renderAtlasPane, challenges: renderChallengesPane, chronicle: renderChroniclePane })
 
 /** (L4·10) El registro se recuerda abierto o cerrado. */
 let reportOpen = false
@@ -54,6 +52,7 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   const stageBar = bar('#f59e0b')
   const info = el('div', 'tb-row tb-muted')
   const weatherIcon = el('div', 'tb-row')
+  const ahead = aheadLine(world)
   const radarLine = el('div', 'tb-small')
   const radarBar = bar('#c084fc')
   const clueLine = el('div', 'tb-small tb-muted')
@@ -74,7 +73,7 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   const lvRow = el('div', 'tb-row')
   lvRow.append(lvDown, lvText, lvUp, lvBest)
   const auto = toggle(t('hud.autoLvlTip'), exp.state.autoAdvance, (v) => world.setAutoAdvance(v))
-  status.append(stageLine, stageBar.root, powerLine, powerBar.root, apexLine, readyLine, readyBar.root, lvRow, auto, info, weatherIcon, radarLine, radarBar.root, clueLine, worldLine, phenLine)
+  status.append(stageLine, stageBar.root, powerLine, powerBar.root, apexLine, readyLine, readyBar.root, lvRow, auto, info, weatherIcon, ahead.root, radarLine, radarBar.root, clueLine, worldLine, phenLine)
   root.append(status)
   const forecast = forecastBlock(world)
   root.append(forecast.root)
@@ -222,10 +221,11 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
       btn.classList.toggle('active', bait === b)
       setDisabled(btn, bait !== null || world.funds < world.baitCost())
     })
+    ahead.update()
     const w = world.weather.kind
     if (w !== lastWeather) {
       lastWeather = w
-      weatherIcon.replaceChildren(iconImg(WEATHER_ICON[w] ?? 'sun'), document.createTextNode(t(`ui.weather.${w}`)))
+      weatherIcon.replaceChildren(iconImg(WEATHER_ICON[w]), document.createTextNode(t(`ui.weather.${w}`)))
     }
   }
 }

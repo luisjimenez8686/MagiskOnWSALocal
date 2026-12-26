@@ -6,7 +6,7 @@ import type { TabContext, TabRender } from './types'
 
 /** Subvistas de las pestañas con más contenido: en pantalla solo hay una, y se recuerda mientras la app está abierta. */
 export const VIEWS = {
-  map: ['expedition', 'mine', 'sky', 'atlas', 'challenges', 'chronicle'],
+  map: ['expedition', 'levels', 'atlas', 'challenges', 'chronicle'],
   lab: ['lab', 'rd'],
   desk: ['today', 'trade', 'science', 'reserve'],
 } as const
@@ -30,8 +30,9 @@ export function forgetHome(): void {
 
 /** Sección (`data-anchor`) → subvista donde está, para los saltos desde otra pestaña. */
 const ANCHORS: Readonly<Record<string, readonly [ViewGroup, AnyView]>> = {
-  mine: ['map', 'mine'],
-  sky: ['map', 'sky'],
+  levels: ['map', 'levels'],
+  mine: ['map', 'levels'],
+  sky: ['map', 'levels'],
   challenges: ['map', 'challenges'],
   daily: ['desk', 'today'],
   contracts: ['desk', 'today'],
@@ -50,16 +51,25 @@ const ANCHORS: Readonly<Record<string, readonly [ViewGroup, AnyView]>> = {
 export function revealAnchor(anchor: string): void {
   const at = ANCHORS[anchor]
   if (at) current.set(at[0], at[1])
+  if (anchor === 'mine' || anchor === 'sky') realm = anchor
+}
+
+/** (L5·20) Qué mundo enseña el panel de Niveles bajo la columna: se recuerda mientras la app está abierta. */
+export type Realm = 'mine' | 'sky'
+let realm: Realm | null = null
+export const liftRealm = (): Realm | null => realm
+export function setLiftRealm(r: Realm): void {
+  realm = r
 }
 
 /** (L5·1) Subvistas que aparecen al cumplir su hito. */
-const GATED: Readonly<Partial<Record<AnyView, PanelId>>> = { mine: 'mine', sky: 'sky', challenges: 'challenges', rd: 'rd', trade: 'trade' }
+const GATED: Readonly<Partial<Record<AnyView, readonly PanelId[]>>> = { levels: ['mine', 'sky'], challenges: ['challenges'], rd: ['rd'], trade: ['trade'] }
 
 /** Pinta la barra de subvistas y la elegida; las demás se montan la primera vez que se abren. */
 export function subviews<G extends ViewGroup>(outer: HTMLElement, ctx: TabContext, group: G, label: (v: ViewOf<G>) => string, panes: Readonly<Record<ViewOf<G>, TabRender>>): () => void {
   const list = (VIEWS[group] as readonly ViewOf<G>[]).filter((v) => {
     const gate = GATED[v]
-    return gate === undefined || ctx.world.panelShown(gate)
+    return gate === undefined || gate.some((p) => ctx.world.panelShown(p))
   })
   const now = (): ViewOf<G> => list.find((v) => v === current.get(group)) ?? (list[0] as ViewOf<G>)
   const nav = el('div', 'tb-choice tb-views')

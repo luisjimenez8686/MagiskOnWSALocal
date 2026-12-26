@@ -12,8 +12,8 @@ import { StudyMixer } from './StudyMixer'
  * se hornean al pedirlos por primera vez (uno por llamada) y en silencio el contexto se suspende.
  */
 export interface AmbientTarget {
-  /** Bioma de la expedición o 'park' en el Modo Parque. */
-  biome: BiomeId | 'park'
+  /** Bioma de la expedición, 'park' en el Modo Parque, o (L5) dentro de la mina y entre los pilares del cielo. */
+  biome: Setting
   weather: WeatherKind
   /** (F3·30) De noche callan los pájaros y salen los grillos. */
   night: boolean
@@ -31,13 +31,19 @@ export interface AmbientTarget {
   still: boolean
 }
 
+/** Dónde está el jugador, para el oído. */
+export type Setting = BiomeId | 'park' | 'mine' | 'sky'
+
 interface Place { readonly beds: Beds; readonly callers: readonly Caller[] }
 
 const day = (call: Call, every: number, gain = 1): Caller => ({ call, every, gain, when: 'day', fauna: true })
 const night = (call: Call, every: number, gain = 1): Caller => ({ call, every, gain, when: 'night', fauna: true })
 const any = (call: Call, every: number, gain = 1): Caller => ({ call, every, gain })
 
-const PLACES: Readonly<Record<BiomeId | 'park', Place>> = {
+const PLACES: Readonly<Record<Setting, Place>> = {
+  // Bajo tierra: el aire de la caverna, gotas y algún eco. Arriba: viento abierto y pájaros lejanos.
+  mine: { beds: { cavern: 0.9 }, callers: [any('drip', 6, 0.7), any('echo', 11, 0.7)] },
+  sky: { beds: { wind: 0.7, leaves: 0.15 }, callers: [any('gust', 15, 0.6), day('whistle', 14, 0.5), day('trill', 24, 0.4), night('owl', 28, 0.4)] },
   park: { beds: { leaves: 0.5, wind: 0.2 }, callers: [day('whistle', 8), day('trill', 15, 0.7), day('dove', 19, 0.9), night('owl', 24, 0.8)] },
   fern_valley: { beds: { leaves: 0.7, wind: 0.2 }, callers: [day('whistle', 7), day('trill', 12, 0.7), day('dove', 17), night('owl', 20, 0.8), night('frog', 12, 0.7)] },
   primordial_canopy: { beds: { leaves: 0.8 }, callers: [day('warble', 7), day('trill', 10, 0.7), day('dove', 15), any('drip', 9, 0.6), night('owl', 16), night('frog', 10, 0.7)] },
@@ -66,9 +72,10 @@ const FAUNA: Readonly<Record<WeatherKind, number>> = { clear: 1, rain: 3.5, stor
 /** Tope de la mezcla (volumen eficaz): se junte lo que se junte, el paisaje no tapa la música. */
 const BED_BUDGET = 0.05
 
-export function bedsFor(biome: BiomeId | 'park', weather: WeatherKind, isNight: boolean): Record<Bed, number> {
+export function bedsFor(biome: Setting, weather: WeatherKind, isNight: boolean): Record<Bed, number> {
   const m: Record<Bed, number> = { wind: 0, leaves: 0, rain: 0, rumble: 0, fire: 0, crickets: 0, deep: 0, sea: 0, cavern: 0, ...PLACES[biome].beds }
   // Bajo el agua la lluvia apenas se oye.
+  if (biome === 'mine') return m
   const above = biome === 'coral_lagoon' ? 0.2 : 1
   if (weather === 'rain') {
     m.rain = 0.8 * above
@@ -108,7 +115,8 @@ export function bedsFor(biome: BiomeId | 'park', weather: WeatherKind, isNight: 
 /** Nivel general: con los ajustes de fábrica el paisaje queda claramente por debajo de la música. */
 export const AMBIENT_LEVEL = 0.85
 /** Animales y sonidos sueltos de un lugar: cada clima trae los suyos y espacia (o calla) a la fauna. */
-function callersFor(biome: BiomeId | 'park', weather: WeatherKind, isNight: boolean): Caller[] {
+function callersFor(biome: Setting, weather: WeatherKind, isNight: boolean): Caller[] {
+  if (biome === 'mine') return [...PLACES.mine.callers]
   const shy = FAUNA[weather]
   return [...PLACES[biome].callers, ...(WEATHER_CALLERS[weather] ?? [])]
     .filter((c) => (c.when === undefined || (c.when === 'night') === isNight) && !(c.fauna && shy === Infinity))

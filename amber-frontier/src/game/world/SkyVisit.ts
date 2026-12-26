@@ -1,8 +1,9 @@
-import { GROUND_Y, SKY } from '../config'
+import { GROUND_Y, RELAY, RESIN, SKY, THERMAL } from '../config'
 import type { SpecialistId } from '../SpecialistSystem'
 import type { SpeciesId } from '../speciesCatalog'
 import type { PlayableBiomeId } from './biomes'
 import type { CrewMember, CrewStage } from './CrewStage'
+import { cableAt, draft, landing, ledgeX, zipped } from './Heights'
 import { skyLevel, skyY } from './Levels'
 import { mulberry } from './AtlasSystem'
 import { MineView } from './MineView'
@@ -26,9 +27,26 @@ export type SkyEvent =
   | { type: 'balloon'; x: number; y: number }
   | { type: 'higher'; tier: number }
   | { type: 'spent' }
+  // (L5·15–19) Un nido escondido, una gota de resina (cogida al vuelo o del suelo), la tirolina tendida y el relevo.
+  | { type: 'ledge'; x: number; y: number; species: SpeciesId; tier: number }
+  | { type: 'resin'; x: number; y: number; hand: boolean }
+  | { type: 'zip'; tier: number }
+  | { type: 'zipOff'; x: number; y: number }
+  | { type: 'relay'; stage: 'rest' | 'back' }
 
 /** Lo que se puede tocar. */
-export type SkyTouch = 'pick' | 'gap' | 'site' | 'peak' | 'balloon'
+export type SkyTouch = 'pick' | 'gap' | 'site' | 'peak' | 'balloon' | 'thermal' | 'resin'
+
+/** (L5·17) Una gota de resina: cae despacio y se queda un rato en el suelo. */
+export interface ResinDrop {
+  on: boolean
+  x: number
+  y: number
+  /** s cayendo o, ya en el suelo, s que lleva allí; s desde que se ha cogido (−1 = nadie). */
+  t: number
+  down: boolean
+  taken: number
+}
 
 const H = SKY.heli
 const smooth = (k: number): number => {
@@ -62,7 +80,16 @@ export class SkyVisit implements SkySite {
   /** Puente por tender (el de la cima `gapAt` a la siguiente), o −1. */
   gapAt = -1
   /** Vuelo en ala delta en curso. */
-  readonly flight = { on: false, id: 'tracker' as SpecialistId, x: 0, y: 0, from: 0, to: 0, t: 0, secs: 1 }
+  readonly flight = { on: false, id: 'tracker' as SpecialistId, x: 0, y: 0, from: 0, to: 0, t: 0, secs: 1, push: 1 }
+  /** (L5·15) Vuelo de reconocimiento pedido: el vacío con la corriente que se quiere ver (−1 = ninguno). */
+  private air = -1
+  /** (L5·17) Gotas de resina en el aire o en el suelo. */
+  readonly drops: readonly ResinDrop[] = Array.from({ length: 3 }, () => ({ on: false, x: 0, y: 0, t: 0, down: false, taken: -1 }))
+  private drip = 0
+  /** (L5·19) s de descanso que quedan en el refugio, si ya se ha usado en esta subida y a qué altura se vuelve después. */
+  resting = 0
+  private rested = false
+  private back = -1
   /** Globo sonda a la deriva: x de su centro, y si se ha recogido (o aún no ha salido). */
   readonly balloon = { on: false, x: 0, y: 0, dir: 1 as 1 | -1, t: 0, caught: false }
   /** Recogidas en esta visita: `cima × 8 + cuál`. */
@@ -117,6 +144,11 @@ export class SkyVisit implements SkySite {
     if (this.heli.y < SKY.base / 2) return 0
     return skyLevel(Math.max(0, Math.min(SKY.levels - 1, Math.round((this.heli.y - SKY.base) / SKY.step))))
   }
+  /** Nivel al que van ahora mismo, o null si ya están en el suyo. */
+  get bound(): number | null {
+    if (this.phase === 'off' || this.phase === 'work' || this.phase === 'out') return null
+    return this.phase === 'board' ? skyLevel(this.tier) : this.to < 0 ? 0 : skyLevel(this.to)
+  }
   get row(): SkyRow | null {
     return this.field ? this.field.row(this.tier) : null
   }
@@ -140,7 +172,11 @@ export class SkyVisit implements SkySite {
     this.moving = 0
     this.slip = 0
     this.picked.clear()
-    this.wish = -1
+    this.wish = this.air = this.back = -1
+    this.resting = 0
+    this.rested = false
+    for (const q of this.drops) q.on = false
+    this.drip = 6
     this.heli.x = this.heli.y = this.heli.v = this.heli.rotor = this.heli.lean = 0
     this.crew.clear()
     this.view.place(-padX, 0)
@@ -171,6 +207,7 @@ export class SkyVisit implements SkySite {
     this.crew.clear()
     this.flight.on = false
     this.balloon.on = false
+    for (const q of this.drops) q.on = false
     this.view.place(0, 0)
     this.heli.x = this.heli.y = this.heli.v = this.heli.rotor = this.heli.lean = 0
   }
@@ -181,6 +218,7 @@ export class SkyVisit implements SkySite {
       this.go('out')
     } else if (this.phase === 'work' || (this.phase === 'gather' && this.to >= 0)) this.gather(-1)
     else if (this.phase === 'ride' && this.to >= 0) this.reroute(-1)
+    this.back = -1
   }
 
   /** A otra altura (solo a las que ya se han abierto). */
@@ -196,6 +234,7 @@ export class SkyVisit implements SkySite {
       this.plan()
       return true
     }
+    this.back = -1
     this.touch()
     this.gather(tier)
     return true
@@ -204,6 +243,8 @@ export class SkyVisit implements SkySite {
   private gather(to: number): void {
     this.to = to
     this.moving = 0
+    this.resting = 0
+    this.air = -1
     this.view.home()
     this.go('gather')
   }
@@ -218,6 +259,7 @@ export class SkyVisit implements SkySite {
     if (this.leaving) return
     this.manual = true
     this.left = Math.max(this.left, SKY.manualStay * this.stayMult)
+    if (this.resting > 0) this.wake()
   }
 
   // ---------------------------------------------------------------- lo que ve el equipo (`SkySite`)
@@ -261,6 +303,78 @@ export class SkyVisit implements SkySite {
     return this.heli.x + H.door
   }
 
+  // ---------------------------------------------------------------- (L5·18, 19) tirolina y refugio
+
+  /** ¿Está puesta la tirolina de esta altura? */
+  get zip(): boolean {
+    return this.field !== null && zipped(this.field, this.tier)
+  }
+  /** Alto del cable en un punto, y el poste más a mano para volver desde ahí. */
+  cable(x: number): number {
+    return this.field ? cableAt(this.field, this.tier, x) : 0
+  }
+  /** ¿Queda al otro lado de un vacío la cima del helicóptero? */
+  beyond(x: number): boolean {
+    return this.field !== null && (x < landing(this.field, this.tier, 1) - 30 || x > landing(this.field, this.tier, -1) + 30)
+  }
+  landing(face: 1 | -1): number {
+    return this.field ? landing(this.field, this.tier, face) : this.door
+  }
+  mast(x: number): number {
+    let best = x
+    let near = Infinity
+    for (const m of this.field?.heights.masts[this.tier] ?? []) {
+      const d = Math.abs(m - x)
+      // De los dos de su cima, mejor el que queda hacia casa.
+      const cost = d + (Math.abs(m - this.door) > Math.abs(x - this.door) ? 60 : 0)
+      if (cost >= near) continue
+      near = cost
+      best = m
+    }
+    return best
+  }
+  unhook(x: number): void {
+    this.out.push({ type: 'zipOff', x, y: skyY(this.tier) })
+  }
+
+  /** Centro del refugio del nivel +3. */
+  get shelterX(): number {
+    const r = this.row
+    return (r?.peaks[r.home]?.x ?? 0) + RELAY.camp
+  }
+  private get shelter(): boolean {
+    return this.state.relay && !this.rested && (this.field?.isle.high ?? 0) > RELAY.tier
+  }
+
+  private relieve(): void {
+    this.rested = true
+    if (this.tier === RELAY.tier) {
+      this.back = -1
+      this.rest()
+    } else {
+      this.back = this.tier
+      this.gather(RELAY.tier)
+    }
+  }
+  private rest(): void {
+    this.resting = RELAY.rest
+    this.t = 0
+    this.job = 'rest'
+    this.view.home()
+    this.crew.retask()
+    this.out.push({ type: 'relay', stage: 'rest' })
+  }
+  /** Descansados: otra vez a lo suyo. */
+  private wake(): void {
+    this.resting = 0
+    this.left = Math.max(this.left, (this.manual ? SKY.manualStay : SKY.auto.stay) * this.stayMult * RELAY.refill)
+    this.out.push({ type: 'relay', stage: 'back' })
+    const back = this.back
+    this.back = -1
+    if (back >= 0 && back !== this.tier) this.gather(back)
+    else this.plan()
+  }
+
   /** ¿Queda un punto más allá de lo que lleva armado el puente en curso? */
   cutOff(x: number): boolean {
     const f = this.field
@@ -279,6 +393,7 @@ export class SkyVisit implements SkySite {
     q.x = q.from
     q.y = 0
     q.t = 0
+    q.push = 1
     q.secs = Math.abs(q.to - q.from) / (SKY.glide.speed * (1 + SKY.tools.wing * this.state.tools.wing))
     m.face = q.to > q.from ? 1 : -1
     m.spin = 0
@@ -316,6 +431,11 @@ export class SkyVisit implements SkySite {
       this.state.bridges++
       this.crew.cheer(2.2)
       this.out.push({ type: 'bridge', x: (this.edge + this.across) / 2, y })
+      if (zipped(f, this.tier)) {
+        this.state.zips++
+        f.version++
+        this.out.push({ type: 'zip', tier: this.tier })
+      }
       this.plan()
       return
     }
@@ -350,7 +470,7 @@ export class SkyVisit implements SkySite {
   private plan(): void {
     const f = this.field
     const r = this.row
-    if (!f || !r) return
+    if (!f || !r || this.resting > 0) return
     const n = r.peaks.length
     // Con alguien al otro lado de un puente a medias, primero se acaba.
     const busy = this.gapAt >= 0 && f.bridge(this.tier, this.gapAt) < 100 && (this.flight.on || this.crew.members.some((m) => !m.aboard && this.cutOff(m.x)))
@@ -364,6 +484,16 @@ export class SkyVisit implements SkySite {
         if (cost >= near) continue
         near = cost
         goal = i
+      }
+      // Un vuelo para ver de cerca una corriente: el que se haya pedido o el que descubra un nido.
+      const g = this.air >= 0 ? this.air : goal < 0 ? this.unseen(f) : -1
+      if (g >= 0) {
+        this.at = this.at <= g ? g : g + 1
+        this.goal = this.at === g ? g + 1 : g
+        this.gapAt = g
+        this.job = 'glide'
+        this.crew.retask()
+        return
       }
       if (goal < 0) {
         this.goal = this.at
@@ -387,6 +517,12 @@ export class SkyVisit implements SkySite {
       this.job = f.bridge(this.tier, this.gapAt) > 0 ? 'build' : 'glide'
     }
     this.crew.retask()
+  }
+
+  /** Vacío con puente, corriente y un nido que aún no ha visto nadie (−1 si no queda). */
+  private unseen(f: SkyField): number {
+    const i = f.heights.thermals.findIndex((q, k) => q.tier === this.tier && (f.isle.nests & (1 << k)) === 0 && f.bridge(q.tier, q.gap) >= 100)
+    return f.heights.thermals[i]?.gap ?? -1
   }
 
   // ---------------------------------------------------------------- un paso
@@ -434,6 +570,7 @@ export class SkyVisit implements SkySite {
     if (this.phase !== 'ride' && !(this.crew.seated >= order.length && (this.phase === 'board' || this.phase === 'gather'))) h.rotor = Math.max(0, h.rotor - dt / (H.spool * 1.6))
     this.soar(dt)
     this.drift(dt)
+    this.dripping(dt)
     this.crew.update(dt, this)
     this.follow(dt)
   }
@@ -510,7 +647,8 @@ export class SkyVisit implements SkySite {
     if (r) this.view.bound(r.lo, r.hi)
     this.go('work')
     this.crew.alight(this.door)
-    this.plan()
+    if (this.back >= 0 && this.tier === RELAY.tier) this.rest()
+    else this.plan()
   }
 
   /** Dónde tiene que estar la vista mientras vuela: de donde estaba el helipuerto en la ventana, a llevarlo algo a la izquierda. */
@@ -528,11 +666,12 @@ export class SkyVisit implements SkySite {
       v.y = Math.max(0, this.heli.y)
       return
     }
-    const focus = this.phase === 'gather' ? this.heli.x + this.width * (0.5 - SKY.view.heli) : this.job === 'survey' ? (this.spot + this.peakX) / 2 : this.job === 'rest' ? this.peakX : (this.edge + this.across) / 2 - this.dir * this.width * 0.08
+    const camp = this.resting > 0 && this.phase === 'work' ? this.shelterX : null
+    const focus = camp !== null ? camp : this.phase === 'gather' ? this.heli.x + this.width * (0.5 - SKY.view.heli) : this.job === 'survey' ? (this.spot + this.peakX) / 2 : this.job === 'rest' ? this.peakX : (this.edge + this.across) / 2 - this.dir * this.width * 0.08
     // En una ventana pequeña no caben los dos pilares: manda el sitio en el que se trabaja y, de camino, quien va delante.
     const reach = Math.max(SKY.view.reach, this.width / 2 - SKY.view.keep)
     const q = this.flight
-    const goal = q.on ? q.x : this.phase === 'gather' ? this.door : this.job === 'survey' ? this.spot : this.job === 'rest' ? this.peakX : this.job === 'build' ? this.tip : this.edge
+    const goal = q.on ? q.x : camp !== null ? camp : this.phase === 'gather' ? this.door : this.job === 'survey' ? this.spot : this.job === 'rest' ? this.peakX : this.job === 'build' ? this.tip : this.edge
     const at = !q.on && this.phase === 'work' && (this.job === 'build' || this.job === 'glide') ? goal - this.dir * SKY.view.stand : goal
     const near = Math.max(at - reach, Math.min(at + reach, focus))
     const lead = this.crew.nearestTo(goal)
@@ -543,10 +682,17 @@ export class SkyVisit implements SkySite {
   private toil(dt: number): void {
     const f = this.field
     if (!f) return
+    if (this.resting > 0) {
+      // Cuenta desde que alguien se sienta.
+      if (this.crew.lounging || this.t > 60) this.resting -= dt
+      if (this.resting <= 0) this.wake()
+      return
+    }
     this.left -= dt
     // El camino de vuelta también cuenta.
     if (this.left <= Math.min(40, Math.abs(this.peakX - this.heli.x) / 60)) {
-      this.gather(-1)
+      if (this.shelter) this.relieve()
+      else this.gather(-1)
       return
     }
     if (this.moving > 0) {
@@ -571,20 +717,80 @@ export class SkyVisit implements SkySite {
     const q = this.flight
     const m = this.crew.flyer
     if (!q.on || !m) return
-    q.t += dt
+    // Dentro de una corriente térmica el aire empuja y levanta el ala, sin tirones.
+    const f = this.field
+    const wind = f ? draft(f, this.tier, q.x) : 1
+    q.push += (wind - q.push) * Math.min(1, dt * 2.6)
+    q.t += dt * q.push
     const k = Math.min(1, q.t / q.secs)
     q.x = q.from + (q.to - q.from) * k
-    q.y = SKY.glide.rise * Math.sin(Math.PI * k) * (1 - 0.35 * Math.cos(Math.PI * k)) - 5 * Math.sin(Math.min(1, k * 5) * Math.PI)
+    q.y = SKY.glide.rise * Math.sin(Math.PI * k) * (1 - 0.35 * Math.cos(Math.PI * k)) - 5 * Math.sin(Math.min(1, k * 5) * Math.PI) + THERMAL.lift * ((q.push - 1) / (THERMAL.boost - 1)) * Math.sin(Math.PI * k)
+    if (f && wind > 1) this.spy(f, q.x)
     m.x = q.x
     if (k < 1) return
     q.on = false
     const there = !this.gathering
     this.crew.land()
     if (!there || !this.field || this.gapAt < 0 || this.job !== 'glide') return
+    // Era solo por ver la corriente: el puente ya estaba.
+    if (this.field.bridge(this.tier, this.gapAt) >= 100) {
+      this.air = -1
+      this.at = this.goal
+      this.plan()
+      return
+    }
     this.field.span(this.tier, this.gapAt, 1)
     this.out.push({ type: 'rope', x: q.x, y: skyY(this.tier) })
     this.job = 'build'
     this.crew.retask()
+  }
+
+  /** (L5·15) Desde la corriente se ve lo que esconde la cornisa. */
+  private spy(f: SkyField, x: number): void {
+    f.heights.thermals.forEach((q, k) => {
+      if (q.tier !== this.tier || (f.isle.nests & (1 << k)) !== 0 || Math.abs(x - q.x) >= THERMAL.half) return
+      f.isle.nests |= 1 << k
+      this.state.hidden++
+      f.version++
+      this.out.push({ type: 'ledge', x: ledgeX(f, q), y: skyY(this.tier) - THERMAL.below, species: q.species, tier: this.tier })
+    })
+  }
+
+  /** (L5·17) En los Jardines del Cielo gotea resina de las ramas altas: cae sin prisa y brilla un rato en el suelo. */
+  private dripping(dt: number): void {
+    const f = this.field
+    if (!f) return
+    for (const q of this.drops) {
+      if (!q.on) continue
+      q.t += dt
+      if (q.taken >= 0) {
+        if ((q.taken += dt) > 0.5) q.on = false
+      } else if (!q.down) {
+        // Se estira, se suelta y cae como la miel.
+        q.y = Math.max(0, RESIN.from - RESIN.fall * Math.max(0, q.t - 1.1))
+        if (q.y > 0) continue
+        q.down = true
+        q.t = 0
+      } else if (q.t > RESIN.rest) {
+        q.taken = 0
+        this.state.resin++
+        this.out.push({ type: 'resin', x: q.x, y: skyY(this.tier), hand: false })
+      }
+    }
+    if (this.phase !== 'work' || this.tier !== RESIN.tier) return
+    if ((this.drip -= dt) > 0) return
+    this.drip = RESIN.every[0] + this.rng() * (RESIN.every[1] - RESIN.every[0])
+    const q = this.drops.find((d) => !d.on)
+    if (!q) return
+    const x = this.view.x + (0.16 + this.rng() * 0.68) * this.width
+    const p = f.peak(this.tier, f.peakAt(this.tier, x))
+    if (!p) return
+    q.on = true
+    q.x = Math.round(Math.max(p.x - p.w / 2 + 40, Math.min(p.x + p.w / 2 - 40, x)))
+    q.y = RESIN.from
+    q.t = 0
+    q.down = false
+    q.taken = -1
   }
 
   private drift(dt: number): void {
@@ -616,11 +822,17 @@ export class SkyVisit implements SkySite {
     if (!f || !r || (this.phase !== 'work' && this.phase !== 'gather')) return null
     const b = this.balloon
     if (b.on && !b.caught && Math.abs(x - b.x) < 20 && Math.abs(y - b.y) < 26) return { what: 'balloon', i: 0 }
+    for (let k = 0; k < this.drops.length; k++) {
+      const q = this.drops[k]
+      if (q?.on && q.taken < 0 && Math.abs(x - q.x) < 15 && Math.abs(y - q.y - 6) < 20) return { what: 'resin', i: k }
+    }
     if (y < -14 || y > 74) return null
     const i = f.peakAt(this.tier, x)
     if (i < 0) {
       const g = r.peaks.findIndex((p) => p.x > x) - 1
-      return g === this.gapAt && this.job === 'build' ? { what: 'gap', i: g } : null
+      if (g === this.gapAt && this.job === 'build') return { what: 'gap', i: g }
+      const k = f.heights.thermals.findIndex((q) => q.tier === this.tier && q.gap === g && Math.abs(q.x - x) < THERMAL.half * 0.7)
+      return k >= 0 && !this.flight.on ? { what: 'thermal', i: k } : null
     }
     const p = r.peaks[i]
     if (!p) return null
@@ -630,7 +842,7 @@ export class SkyVisit implements SkySite {
   }
 
   /** Clic: ayuda en lo que se está haciendo, recoge algo o manda al equipo a otra cima. */
-  tap(q: { what: SkyTouch; i: number }): 'help' | 'pick' | 'go' | 'balloon' | 'wait' {
+  tap(q: { what: SkyTouch; i: number }): 'help' | 'pick' | 'go' | 'balloon' | 'resin' | 'soar' | 'wait' {
     const f = this.field
     const r = this.row
     if (!f || !r) return 'wait'
@@ -641,6 +853,24 @@ export class SkyVisit implements SkySite {
       this.balloon.t = 0
       this.out.push({ type: 'balloon', x: this.balloon.x, y: y + this.balloon.y })
       return 'balloon'
+    }
+    if (q.what === 'resin') {
+      const d = this.drops[q.i]
+      if (!d?.on || d.taken >= 0) return 'wait'
+      d.taken = 0
+      this.state.resin++
+      this.out.push({ type: 'resin', x: d.x, y: y + d.y, hand: true })
+      return 'resin'
+    }
+    if (q.what === 'thermal') {
+      const w = f.heights.thermals[q.i]
+      if (!w || this.phase !== 'work') return 'wait'
+      // Con puente, alguien sale a planear; sin él, van a por la cima de enfrente.
+      if (f.bridge(this.tier, w.gap) >= 100) this.air = w.gap
+      else this.wish = r.home <= w.gap ? w.gap + 1 : w.gap
+      this.moving = 0
+      this.plan()
+      return 'soar'
     }
     if (q.what === 'pick') {
       const p = r.peaks[Math.floor(q.i / 8)]

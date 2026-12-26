@@ -66,13 +66,13 @@ export class CrewRenderer {
     const push = -Math.round(o.hurt * o.recoil) + (o.hurt > 0 ? Math.floor(w.time * 40) % 2 : 0)
     const lead = w.formation()[0]
     for (const c of cast.depth) {
-      // Quien vuela lo dibuja la escena, con sus alas.
-      if (c.aboard || c.move === 'glide' || c.z < -0.5 !== behind) continue
+      // Quien vuela lo dibuja la escena, con sus alas; quien cuelga de una tirolina, no.
+      if (c.aboard || (c.move === 'glide' && c.rise <= 0) || c.z < -0.5 !== behind) continue
       const id = c.id
       // Retroceso al disparar y sacudida al recibir un golpe.
       const fired = o.shots === null ? 0 : recoilOf(o.shots, id)
       const x = Math.round(c.x - c.face * fired * 3) + push
-      const dz = Math.round(c.z) + o.drop + (o.give ? Math.round(o.give(c.x)) : 0)
+      const dz = Math.round(c.z) - Math.round(c.rise) + o.drop + (o.give ? Math.round(o.give(c.x)) : 0)
       // Dándose la vuelta; en plena acción (disparo, golpe) se gira de una vez.
       const spun = c.spin > 0 && fired === 0 && o.hurt <= 0 ? 1 - c.spin / CREW_STAGE.turn : -1
       const want: Move = spun >= 0 ? (c.move === 'carry' ? 'haul' : 'turn') : o.cheer && !travels(c.move) && c.move !== 'aim' ? 'cheer' : c.move

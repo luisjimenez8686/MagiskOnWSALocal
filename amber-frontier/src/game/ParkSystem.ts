@@ -1,6 +1,6 @@
 import { nextGen, pairFrom, parseKin, recordBirth, type KinRow, type Look, type Pair, type Profile } from './park/Lineage'
 import { newParkCombatBonuses, softenPark, type ParkCombatBonuses } from './combat/Combat'
-import { AERIAL, AMPHIBIAN, BREEDING, CARE, CLINIC, CONTAINMENT_EMERGENCY, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, MINERALOGY, MORPHS, NICKNAME_MAX, NURSERY, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
+import { AERIAL, AMPHIBIAN, BREEDING, CARE, CLINIC, CONTAINMENT_EMERGENCY, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, MINERALOGY, MORPHS, NICKNAME_MAX, NURSERY, GROVE, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, REPUTATION, SANCTUARY, SOCIAL, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
 import { REGION_IDS, SPECIAL_MORPHS, type GenomeSystem, type MorphId, type RegionId, type TraitId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, vocalFamily, type SpeciesId } from './speciesCatalog'
@@ -40,6 +40,8 @@ export interface EnclosureState {
   enrich: boolean
   /** (L5·2) Jardinería Aérea: orquídeas y brotes colgantes del Cielo. */
   aerial: boolean
+  /** (L5·17) Planta fósil de su arboleda: 0 = ninguna, 1 = ginkgo. */
+  flora: number
   /** (L5·4) Los últimos nacidos aquí, con sus progenitores (ver `park/Lineage`). */
   kin: KinRow[]
   /** (L3·14) Generación más alta nacida en el Parque (1 = fundadores; G2, G3... por cría natural). */
@@ -243,7 +245,7 @@ export function newParkState(): ParkState {
 }
 
 function newEnclosure(rare: boolean, habitat: HabitatId): EnclosureState {
-  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: SPECIAL_MORPHS.map(() => 0), regions: REGION_IDS.map(() => 0), habitat, enrich: false, aerial: false, kin: [], gen: 1, trust: 0, vaccine: 0, reinforced: 0 }
+  return { welfare: 70, fence: 1, count: 1, rare: rare ? 1 : 0, bond: 0, egg: -1, babies: 0, babyAge: 0, morphs: SPECIAL_MORPHS.map(() => 0), regions: REGION_IDS.map(() => 0), habitat, enrich: false, aerial: false, flora: 0, kin: [], gen: 1, trust: 0, vaccine: 0, reinforced: 0 }
 }
 
 export function fenceUpgradeCost(fence: number): number {
@@ -746,6 +748,7 @@ export class ParkSystem {
     if (this.isHerd(id)) w += SOCIAL.herdWelfare
     if (e.enrich) w += ENRICH.welfare
     if (e.aerial) w += AERIAL.welfare
+    if (e.flora > 0) w += GROVE.welfare
     // (Extra·5) Un animal que confía vive más tranquilo.
     w += bondLevel(e.trust) * CARE.welfarePerLevel
     // (5) Vecinos: herbívoros pacíficos juntos están más tranquilos; carnívoros rivales se inquietan.
@@ -897,7 +900,7 @@ export class ParkSystem {
     const night = this.night ? this.nightAppealMult : 1
     // (L4·61) Distrito temático.
     const theme = this.districtOf(id) !== null ? 1 + THEME.appeal : 1
-    const garden = e.aerial ? 1 + AERIAL.appeal : 1
+    const garden = (e.aerial ? 1 + AERIAL.appeal : 1) * (e.flora > 0 ? 1 + GROVE.appeal : 1)
     return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * bond * night * theme * garden * (0.4 + 0.6 * (e.welfare / 100))
   }
 
@@ -1354,7 +1357,6 @@ export class ParkSystem {
     return true
   }
 
-  /** (L2·16) Apodo del recinto (vacío lo borra). */
   /** (L5·2) Planta la Jardinería Aérea del recinto (lo que cuesta lo cobra GameWorld). */
   plantAerial(id: SpeciesId): boolean {
     const e = this.state.enclosures[id]
@@ -1363,6 +1365,15 @@ export class ParkSystem {
     return true
   }
 
+  /** (L5·17) Planta la arboleda fósil del recinto (las semillas las cobra GameWorld). */
+  plantGrove(id: SpeciesId, flora: number): boolean {
+    const e = this.state.enclosures[id]
+    if (!e || e.flora > 0) return false
+    e.flora = flora
+    return true
+  }
+
+  /** (L2·16) Apodo del recinto (vacío lo borra). */
   setNickname(id: SpeciesId, name: string): void {
     const clean = cleanNickname(name)
     if (clean) this.state.nicknames[id] = clean
@@ -2297,6 +2308,8 @@ export function parsePark(v: unknown): ParkState {
       enrich: e['enrich'] === true,
       // L5·2: Jardinería Aérea (las partidas anteriores empiezan sin ella).
       aerial: e['aerial'] === true,
+      // L5·17: arboleda fósil (las partidas anteriores empiezan sin ella).
+      flora: num(e['flora'], 0, 0, GROVE.kinds),
       // L5·4: nacidos con sus progenitores (las partidas anteriores empiezan sin registro).
       kin: parseKin(e['kin']),
       // L3·14: linaje (las partidas anteriores empiezan en la generación fundadora).

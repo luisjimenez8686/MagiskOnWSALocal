@@ -10,6 +10,7 @@ import { dinoPortrait } from '../sprites/HdDinosaurs'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
 import { aerialGarden } from './AerialGarden'
 import { aviarySteps } from './AviaryArt'
+import { fossilGrove, groveOnRim, GROVE_BASE } from './FossilGrove'
 import { deck, enrichment, LIGHTS, promenadeRail } from './parkKit'
 import { infoPanel, landFlora, landFore, landGround, landWall, type LandZone } from './LandArt'
 import { oceanSteps, waterTint } from './OceanArt'
@@ -96,6 +97,8 @@ function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   const stiff = s.habitat === 'snow' ? 1.3 : s.habitat === 'rocky' ? 1 : 2.1
   out.swing(left, 1, GROUND_Y + 3, stiff, seed, -O)
   out.swing(right, 1, GROUND_Y + 3, stiff, seed + 2.4, -O)
+  // (L5·17) Ginkgos entre las plantas de los costados.
+  if (s.flora > 0) fossilGrove(out, w, 70, (shore ?? w) - 60, GROVE_BASE, seed, phase)
   yield
   landGround(ground, zo)
   if (s.enrich && s.diet) enrichment(ground, s.diet, O + (shore === undefined ? w - DISTRICTS.enrich : Math.max(40, shore - 34)))
@@ -154,6 +157,7 @@ function* airSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   gradePhase(p, s.phase)
   out.still(p, 1)
   if (s.aerial) aerialGarden(out, s.w, 60, s.w - 40, FEET + 3, s.seed, s.phase, { drop: 16 })
+  if (s.flora > 0) fossilGrove(out, s.w, 80, s.w - 90, GROVE_BASE, s.seed, s.phase)
   lights(s, out, 50, s.w - 30, s.w * 0.82)
   out.add(motion('glint', s.w * 0.4, GROUND_Y - 6, 40, 4, '#f4feff', { s: s.seed }))
 }
@@ -178,6 +182,7 @@ function* seaSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   const tier = s.fence >= 5 ? 3 : s.fence >= 3 ? 2 : 1
   yield* oceanSteps({ w: s.w, surface: DISTRICTS.surface, bed: DISTRICTS.bed, phase: s.phase, tier, seed: s.seed, cove: s.w < COVE }, out)
   if (s.aerial) aerialGarden(out, s.w, 12, s.w - 12, DISTRICTS.surface - 9, s.seed, s.phase, { step: 74, drop: 9 })
+  if (s.flora > 0) groveOnRim(out, s.w, 20, s.w - 20, DISTRICTS.surface - 9, s.seed, s.phase)
   lights(s, out, 0, s.w, s.w * 0.27, { base: DISTRICTS.bed, rim: DISTRICTS.surface - 1 })
   const S = DISTRICTS.surface
   out.show = [0.14, 0.32, 0.68, 0.86].flatMap((f, i) => [

@@ -3,14 +3,17 @@ import { clock } from '../game/endgame/Endgame'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { BIOMES, PLAYABLE_BIOMES } from '../game/world/biomes'
-import { levelText, mineLevel, zoneOf } from '../game/world/Levels'
-import { floorY, MINE_TOOLS, stock, toolCost, type MineToolId } from '../game/world/Mine'
+import { sound, type Sounding } from '../game/world/Depths'
+import { levelText, mineLevel } from '../game/world/Levels'
+import { MINE_TOOLS, stock, toolCost, type MineToolId } from '../game/world/Mine'
 import { BIOME_MINERALS, MINERAL_IDS, MINERAL_TIER, type MineralId } from '../game/world/Minerals'
 import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
+import { paintTrace } from '../render/LiftArt'
 import { MINE_PLAN_W, minePlanHeight, paintMinePlan } from '../render/mine/MineMap'
 import { specimen } from '../render/mine/stamps'
 import { button, el, section, setDisabled, setLabel, setText, toggle, tip } from './dom'
+import { relayBlock } from './relayBlock'
 import type { TabRender } from './types'
 
 type Piece = MineralId | 'amber'
@@ -22,14 +25,19 @@ const TIERS = [0, 1, 2] as const
 /** La pieza elegida se recuerda mientras la app está abierta. */
 let picked: Piece = 'quartz'
 
-/** Mapa · Mina: cómo va la de esta isla, el equipo con el que se trabaja y la colección de minerales. */
+/** Niveles · Mina: cómo va la de esta isla, el sismógrafo, el puesto de relevo, el equipo con el que se trabaja y la colección de minerales. */
 export const renderMinePane: TabRender = (root, { world }) => {
   const isle = isleBlock(world)
+  const seismo = seismoBlock(world)
+  const relay = relayBlock(world, 'mine')
   const tools = toolBlock(world)
   const shelf = shelfBlock(world)
-  root.append(isle.root, tools.root, shelf.root)
+  tools.root.append(relay.root)
+  root.append(isle.root, seismo.root, tools.root, shelf.root)
   return () => {
     isle.update()
+    seismo.update()
+    relay.update()
     tools.update()
     shelf.update()
   }
@@ -59,8 +67,8 @@ function isleBlock(world: GameWorld): Block {
   const row = el('div', 'tb-row tb-wrap')
   row.append(go, auto)
   const stats = el('div', 'tb-small tb-muted')
-  const floors = floorPanel(world)
-  root.append(where, floors.root, plan, state, row, el('div', 'tb-small tb-muted', t('ui.mine.how', { n: MINE.torchWood })), stats)
+  const deepStats = el('div', 'tb-small tb-muted')
+  root.append(where, plan, state, row, el('div', 'tb-small tb-muted', t('ui.mine.how', { n: MINE.torchWood })), stats, deepStats)
 
   let key = ''
   return {
@@ -82,7 +90,6 @@ function isleBlock(world: GameWorld): Block {
           paintMinePlan(plan, f, at)
         }
       }
-      floors.update()
       const name = BIOMES[ex.biome].name
       if (f) {
         let p = 0
@@ -96,66 +103,85 @@ function isleBlock(world: GameWorld): Block {
       if (box && box.checked !== m.auto) box.checked = m.auto
       stats.hidden = m.tiles === 0
       setText(stats, t('ui.mine.stats', { tiles: formatNumber(m.tiles), caves: formatNumber(m.caves), bones: formatNumber(m.skeletons) }))
+      deepStats.hidden = m.vaults + m.lakes + m.seeds === 0
+      setText(deepStats, t('ui.mine.deepStats', { v: formatNumber(m.vaults), l: formatNumber(m.lakes), s: formatNumber(m.seeds) }))
     },
   }
 }
 
-/** El panel del ascensor: un botón por nivel, con lo que lleva excavado. Al pulsarlo, el equipo va allí; debajo, qué hay en cada uno. */
-function floorPanel(world: GameWorld): Block {
-  const root = el('div', 'tb-col')
-  const grid = el('div', 'mine-floors')
-  const note = el('div', 'tb-small tb-muted mine-note')
-  root.append(grid, note)
-  /** Nivel que se señala con el ratón o el teclado (−1 = ninguno). */
-  let over = -1
-  const keys = Array.from({ length: MINE.galleries }, (_, g) => {
-    const b = button('', () => {
-      const v = world.mineVisit
-      if (g >= (world.mineField?.isle.deep ?? 1)) return
-      if (v.on) v.travel(g)
-      else world.orderMine(g)
-    }, undefined, `mine-floor z-${zoneOf(g)}`)
-    const n = el('span', '', levelText(mineLevel(g)))
-    const fill = el('i')
-    b.append(n, fill)
-    for (const ev of ['pointerenter', 'focus'] as const) b.addEventListener(ev, () => {
-      over = g
-      update()
-    })
-    for (const ev of ['pointerleave', 'blur'] as const) b.addEventListener(ev, () => {
-      over = -1
-      update()
-    })
-    grid.append(b)
-    return { b, fill, p: -1 }
-  })
-  const update = (): void => {
-    const v = world.mineVisit
-    const f = world.mineField
-    const deep = f?.isle.deep ?? 1
-    const at = v.on ? v.gallery : -1
-    const free = v.on ? v.phase === 'work' || v.phase === 'gather' : world.canMine
-    keys.forEach((q, g) => {
-      const open = g < deep
-      q.b.classList.toggle('shut', !open)
-      q.b.classList.toggle('active', g === at)
-      q.b.setAttribute('aria-disabled', String(!open || !free))
-      const p = Math.round((f?.progress(g) ?? 0) * 100)
-      if (p !== q.p) {
-        q.p = p
-        q.fill.style.width = `${p}%`
-      }
-    })
-    const g = over >= 0 ? over : at >= 0 ? at : deep - 1
-    const zone = t(`mine.zone.${zoneOf(g)}`)
-    const n = levelText(mineLevel(g))
-    const up = levelText(mineLevel(g - 1))
-    const text = g < deep
-      ? t('ui.mine.floor', { n, zone, m: Math.round(floorY(g) / PX_PER_METRE), p: Math.floor((f?.progress(g) ?? 0) * 100) }) + (over >= 0 && g !== at && free ? ` · ${t('ui.mine.floorGo')}` : '')
-      : g > deep ? t('ui.mine.floorFar', { n, zone, up }) : t('ui.mine.floorShut', { n, zone, up, c: Math.max(1, (MINE.unlock[g - 1] ?? 0) - (f?.advance(g - 1) ?? 0)) })
-    setText(note, text)
+/** Lo que marca la aguja en cada galería de la mina de esta isla; se vuelve a medir solo cuando algo cambia. */
+let sounded: { key: string; list: readonly Sounding[] } | null = null
+export function soundings(world: GameWorld): readonly Sounding[] | null {
+  const f = world.mineField
+  if (!f) return null
+  const key = `${f.isle.seed}|${f.isle.cycle}|${f.version}`
+  if (sounded?.key !== key) sounded = { key, list: Array.from({ length: MINE.galleries }, (_, g) => sound(f, g)) }
+  return sounded.list
+}
+
+/** La aguja, en palabras: primero lo que no se debe pasar por alto. */
+export function readingOf(q: Sounding): readonly (readonly [kind: 'vault' | 'lake' | 'rich' | 'calm', text: string])[] {
+  const out: (readonly ['vault' | 'lake' | 'rich' | 'calm', string])[] = []
+  if (q.vault) out.push(['vault', t('ui.seismo.vault')])
+  if (q.lake) out.push(['lake', t('ui.seismo.lake')])
+  if (q.rich) out.push(['rich', t(q.c >= 0 ? 'ui.seismo.east' : 'ui.seismo.west', { m: Math.max(1, Math.round((Math.abs(q.c) * MINE.tile) / PX_PER_METRE)) })])
+  if (out.length === 0) out.push(['calm', t(q.score > 0 ? 'ui.seismo.some' : 'ui.seismo.quiet')])
+  return out
+}
+
+const DRUM_W = 34
+const DRUM_H = 17
+
+/** (L5·14) Sismógrafo: una tira con el temblor de las diez galerías y, en palabras, lo que conviene ir a buscar. */
+function seismoBlock(world: GameWorld): Block {
+  const root = section(t('ui.seismo.title'), 'seismo')
+  const drum = el('div', 'seismo')
+  const heads = Array.from({ length: MINE.galleries }, (_, i) => el('span', '', levelText(mineLevel(i))))
+  const strip = el('canvas')
+  strip.width = DRUM_W * MINE.galleries
+  strip.height = DRUM_H
+  drum.append(...heads, strip)
+  const keys = el('div', 'tb-row tb-wrap tb-small tb-muted')
+  for (const [k, text] of [['r', 'ui.seismo.keyRich'], ['v', 'ui.seismo.keyVault'], ['l', 'ui.seismo.keyLake']] as const) {
+    const one = el('span', 'tb-row')
+    one.append(el('i', `pip-${k}`), document.createTextNode(t(text)))
+    keys.append(one)
   }
-  return { root, update }
+  const list = el('div', 'tb-col tb-small')
+  root.append(drum, keys, list)
+  let was: readonly Sounding[] | null = null
+  let deep = -1
+  return {
+    root,
+    update: () => {
+      const now = soundings(world)
+      root.hidden = now === null
+      const f = world.mineField
+      if (!now || !f || (now === was && deep === f.isle.deep)) return
+      was = now
+      deep = f.isle.deep
+      const g = strip.getContext('2d')
+      if (!g) return
+      g.fillStyle = '#f0e6ca'
+      g.fillRect(0, 0, strip.width, DRUM_H)
+      now.forEach((q, i) => {
+        const x = i * DRUM_W
+        g.fillStyle = i % 2 ? '#e8dcba' : '#f0e6ca'
+        g.fillRect(x, 0, DRUM_W, DRUM_H)
+        g.fillStyle = '#d5c79f'
+        g.fillRect(x, DRUM_H >> 1, DRUM_W, 1)
+        paintTrace(g, x + 2, 1, DRUM_W - 4, DRUM_H - 2, q, f.isle.seed + i)
+        heads[i]?.classList.toggle('shut', i >= f.isle.deep)
+      })
+      // Como mucho, cuatro avisos: antes los que ya están a mano.
+      const news = now.flatMap((q, i) => readingOf(q).filter(([k]) => k !== 'calm').map(([k, text]) => ({ i, k, text }))).sort((a, b) => Number(a.i >= f.isle.deep) - Number(b.i >= f.isle.deep) || a.i - b.i).slice(0, 4)
+      list.replaceChildren(...news.map((q) => {
+        const row = el('div', q.i < f.isle.deep ? 'tb-row' : 'tb-row tb-muted')
+        row.append(el('i', `pip-${q.k === 'rich' ? 'r' : q.k === 'vault' ? 'v' : 'l'}`), el('span', 'tb-strong', levelText(mineLevel(q.i))), el('span', 'tb-grow', q.text))
+        return row
+      }))
+    },
+  }
 }
 
 /** Picos, lámparas, vagoneta y entibado: lo que dan ahora y lo que cuesta el nivel siguiente. */

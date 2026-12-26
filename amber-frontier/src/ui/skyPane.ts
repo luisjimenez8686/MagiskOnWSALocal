@@ -3,28 +3,34 @@ import { clock } from '../game/endgame/Endgame'
 import { formatNumber } from '../game/format'
 import { SKY_GOOD_COLOR, type GameWorld } from '../game/GameWorld'
 import { BIOMES } from '../game/world/biomes'
-import { levelText, skyLevel, skyMetres, skyZoneOf } from '../game/world/Levels'
-import { SKY_GOODS, SKY_TOOLS, skyCost, type SkyGood, type SkyToolId } from '../game/world/Sky'
+import { levelText, skyLevel } from '../game/world/Levels'
+import { SKY_GOODS, SKY_TOOLS, skyCost, type SkyToolId } from '../game/world/Sky'
 import { t } from '../i18n'
-import { iconImg, type IconId } from '../render/IconArt'
+import { iconImg } from '../render/IconArt'
 import { paintSkyPlan, SKY_PLAN_H, SKY_PLAN_W } from '../render/sky/SkyMap'
+import { GOOD_ICON } from './costChips'
 import { button, el, section, setDisabled, setLabel, setText, toggle, tip } from './dom'
+import { observatoryBlock } from './observatoryBlock'
+import { relayBlock } from './relayBlock'
 import type { TabRender } from './types'
-
-const GOOD_ICON: Readonly<Record<SkyGood, IconId>> = { fiber: 'fiber', orchid: 'orchid', stone: 'skystone' }
 
 interface Block {
   readonly root: HTMLElement
   update(): void
 }
 
-/** Mapa · Cielo: cómo va el de esta isla, lo recogido y el equipo con el que se sube. */
+/** Niveles · Cielo: cómo va el de esta isla, el observatorio, el refugio, lo recogido y el equipo con el que se sube. */
 export const renderSkyPane: TabRender = (root, { world }) => {
   const isle = isleBlock(world)
+  const dome = observatoryBlock(world)
+  const relay = relayBlock(world, 'sky')
   const tools = toolBlock(world)
-  root.append(isle.root, tools.root)
+  tools.root.append(relay.root)
+  root.append(isle.root, dome.root, tools.root)
   return () => {
     isle.update()
+    dome.update()
+    relay.update()
     tools.update()
   }
 }
@@ -49,8 +55,8 @@ function isleBlock(world: GameWorld): Block {
   const row = el('div', 'tb-row tb-wrap')
   row.append(go, auto)
   const stats = el('div', 'tb-small tb-muted')
-  const floors = floorPanel(world)
-  root.append(where, floors.root, plan, state, row, el('div', 'tb-small tb-muted', t('ui.sky.how')), stats)
+  const airStats = el('div', 'tb-small tb-muted')
+  root.append(where, plan, state, row, el('div', 'tb-small tb-muted', t('ui.sky.how')), stats, airStats)
 
   let key = ''
   return {
@@ -67,7 +73,6 @@ function isleBlock(world: GameWorld): Block {
         plan.hidden = f === null
         if (f) paintSkyPlan(plan, f, at)
       }
-      floors.update()
       const name = BIOMES[ex.biome].name
       if (f) {
         let p = 0
@@ -81,60 +86,10 @@ function isleBlock(world: GameWorld): Block {
       if (box && box.checked !== s.auto) box.checked = s.auto
       stats.hidden = s.peaks === 0
       setText(stats, t('ui.sky.stats', { peaks: formatNumber(s.peaks), bridges: formatNumber(s.bridges), nests: formatNumber(s.nests) }))
+      airStats.hidden = s.hidden + s.resin + s.zips === 0
+      setText(airStats, t('ui.sky.airStats', { h: formatNumber(s.hidden), r: formatNumber(s.resin), z: formatNumber(s.zips) }))
     },
   }
-}
-
-/** Un botón por altura, con lo que lleva explorado. Al pulsarlo, el equipo vuela allí; debajo, qué hay en cada una. */
-function floorPanel(world: GameWorld): Block {
-  const root = el('div', 'tb-col')
-  const grid = el('div', 'mine-floors')
-  const note = el('div', 'tb-small tb-muted mine-note')
-  root.append(grid, note)
-  /** Nivel que se señala con el ratón o el teclado (−1 = ninguno). */
-  let over = -1
-  const keys = Array.from({ length: SKY.levels }, (_, q) => {
-    const b = button('', () => {
-      const v = world.skyVisit
-      if (q >= (world.skyField?.isle.high ?? 1)) return
-      if (v.on) v.travel(q)
-      else world.orderSky(q)
-    }, undefined, `mine-floor z-${skyZoneOf(q)}`)
-    const fill = el('i')
-    b.append(el('span', '', levelText(skyLevel(q))), fill)
-    const point = (n: number) => (): void => {
-      over = n
-      update()
-    }
-    for (const ev of ['pointerenter', 'focus'] as const) b.addEventListener(ev, point(q))
-    for (const ev of ['pointerleave', 'blur'] as const) b.addEventListener(ev, point(-1))
-    grid.append(b)
-    return { b, fill, p: -1 }
-  })
-  const update = (): void => {
-    const v = world.skyVisit
-    const f = world.skyField
-    const high = f?.isle.high ?? 1
-    const at = v.on ? v.tier : -1
-    const free = v.on ? v.phase === 'work' || v.phase === 'gather' : world.canSky
-    keys.forEach((k, q) => {
-      const open = q < high
-      k.b.classList.toggle('shut', !open)
-      k.b.classList.toggle('active', q === at)
-      k.b.setAttribute('aria-disabled', String(!open || !free))
-      const p = Math.round((f?.progress(q) ?? 0) * 100)
-      if (p === k.p) return
-      k.p = p
-      k.fill.style.width = `${p}%`
-    })
-    const q = over >= 0 ? over : at >= 0 ? at : high - 1
-    const zone = t(`sky.zone.${skyZoneOf(q)}`)
-    const n = levelText(skyLevel(q))
-    setText(note, q < high
-      ? t('ui.sky.floor', { n, zone, m: skyMetres(q), p: Math.floor((f?.progress(q) ?? 0) * 100) }) + (over >= 0 && q !== at && free ? ` · ${t('ui.sky.floorGo')}` : '')
-      : t('ui.sky.floorShut', { n, zone, up: levelText(skyLevel(high - 1)) }))
-  }
-  return { root, update }
 }
 
 /** Lo recogido y las cuatro mejoras: lo que dan y lo que cuesta el nivel siguiente. */

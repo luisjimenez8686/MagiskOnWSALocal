@@ -2,7 +2,7 @@ import { fill, ooval, orect, ostroke, otri, oval, stroke, tri } from './sprites/
 import { px, type Ctx2D } from './sprites/pixelArt'
 
 /** Iconos del cielo: el helicóptero, volver a la isla, las cuatro mejoras y los tres materiales. */
-export type SkyIconId = 'heli' | 'heli_down' | 'wing' | 'rope' | 'scope' | 'tank' | 'fiber' | 'orchid' | 'skystone'
+export type SkyIconId = 'dome' | 'heli' | 'heli_down' | 'wing' | 'rope' | 'scope' | 'tank' | 'fiber' | 'orchid' | 'skystone'
 
 const O = '#1a1c2c'
 
@@ -21,6 +21,22 @@ function chopper(ctx: Ctx2D, y: number): void {
 }
 
 export const SKY_ICONS: Readonly<Record<SkyIconId, (ctx: Ctx2D) => void>> = {
+  dome: (ctx) => {
+    // Cúpula de cobre abierta, con el telescopio asomando.
+    orect(ctx, 3, 9, 10, 6, '#cfc3a8')
+    fill(ctx, 3, 9, 10, 1, '#fff3d4')
+    fill(ctx, 11, 10, 2, 5, '#9a8f7c')
+    ooval(ctx, 8, 9, 6, 6, '#4fae98')
+    fill(ctx, 1, 10, 14, 6, '#cfc3a8')
+    fill(ctx, 1, 10, 1, 6, '#1a1c2c')
+    fill(ctx, 14, 10, 1, 6, '#1a1c2c')
+    fill(ctx, 1, 9, 14, 1, '#1a1c2c')
+    fill(ctx, 1, 15, 14, 1, '#1a1c2c')
+    fill(ctx, 4, 5, 2, 3, '#9be3cf')
+    ostroke(ctx, 8, 7, 13, 2, 2, '#f1f5f9')
+    fill(ctx, 6, 11, 4, 4, '#2c4a78')
+    px(ctx, 9, 13, '#ffd27a')
+  },
   heli: (ctx) => {
     chopper(ctx, 1)
     fill(ctx, 1, 14, 14, 2, '#8fbf5a')

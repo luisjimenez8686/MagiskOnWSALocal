@@ -1,8 +1,9 @@
-import { GAME_HEIGHT, GROUND_Y, PX_PER_METRE, SKY } from '../../game/config'
+import { GAME_HEIGHT, GROUND_Y, OBSERVATORY, PX_PER_METRE, RELAY, SKY, THERMAL, ZIPLINE } from '../../game/config'
 import { SKY_GOOD_COLOR, type GameWorld } from '../../game/GameWorld'
-import { SPECIES } from '../../game/speciesCatalog'
+import { SPECIES, type SpeciesId } from '../../game/speciesCatalog'
 import type { PlayableBiomeId } from '../../game/world/biomes'
 import type { DayPhase } from '../../game/world/DayNightSystem'
+import { cableAt, landing, ledgeX, zipped } from '../../game/world/Heights'
 import { skyY, skyZoneOf, type SkyZone } from '../../game/world/Levels'
 import { pickGood, SKY_GOODS, type SkyField, type SkyGood, type SkyPeak } from '../../game/world/Sky'
 import { dipAt, type SkyVisit } from '../../game/world/SkyVisit'
@@ -22,6 +23,7 @@ import { OUTLINE } from '../sprites/sheet'
 import type { HeliRenderer } from '../vehicles/HeliRenderer'
 import { wingFrame } from '../wings'
 import { FIND_FOOT, findSpan, findSteps } from './finds'
+import { DOME_SPAN, DROP_H, DROP_W, dropArt, LEDGE_SPAN, LEDGE_TOP, ledgeSteps, MAST_W, mastArt, observatorySteps, REFUGE_SPAN, refugeSteps, riseArt, RISE_H, RISE_W, TROLLEY_W, trolleyArt } from './heightsArt'
 import { lineOf, PEAK_DEEP, PEAK_TOP, peakSteps } from './peaks'
 import { BAG_W, bagArt, BALLOON_CY, BALLOON_W, balloonArt, bridgePost, DOME_H, DOME_W, domeArt, GOOD, goodArt, PLANK_W, plankArt, POST_H, POST_W, ROPES, WING_BAR, wingArt } from './props'
 import { cloudSteps, DECK, DECK_H, DISC, discY, FAR_K, MID_K, RIMS, sceneSteps, sceneTop, SEA_FAR, SEA_MID, type SkyClouds, type SkyScene, SWAP, veilSteps } from './scenes'
@@ -38,6 +40,10 @@ const CLOUDS = 1
 const VEIL = 2
 const PEAK = 3
 const FIND = 4
+// (Lista 5) Observatorio, refugio y nidos de las cornisas.
+const TOWER = 5
+const REFUGE = 6
+const LEDGE = 7
 const keyOf = (kind: number, tier = 0, i = 0, done = false): number => kind * 1000 + (tier + 1) * 100 + i * 2 + (done ? 1 : 0)
 /** Color de cada paisaje en los rótulos y en lo que flota en el aire. */
 const ZONE_INK: Readonly<Record<SkyZone, string>> = { jungle: '#d3f29a', spires: '#ffe0b0', clouds: '#dff0ff', nests: '#ffd0a0', floating: '#e2ccff' }
@@ -51,6 +57,9 @@ const WISPS = 9
 const RAIL = 27
 /** A qué escala y a qué distancia vuelan los adultos sobre un nido. */
 const FAR_WING = 0.6
+/** Lo que tarda en aparecer algo nuevo (1/s) y a qué velocidad sube el aire caliente (px/s). */
+const EASE = 0.8
+const DRAFT = 38
 /** Las dos hojas de la cúpula. */
 const HALVES = [0, 1] as const
 /** Opacidad de lo nuevo mientras se funde sobre lo de antes. */
@@ -83,6 +92,17 @@ export class SkyRenderer {
   private rim = 0
   private last = 0
   private quiet = 0
+  // (Lista 5) Lo que se ve ya de cada cosa nueva (0–1): observatorio, refugio, nidos y tirolina de cada altura.
+  private readonly riseImg = riseArt()
+  private readonly drop = dropArt()
+  private readonly mast = mastArt(ZIPLINE.mast)
+  private readonly stop = mastArt(ZIPLINE.low)
+  private readonly trolley = trolleyArt()
+  private readonly amber = lightArt('#ffb43c')
+  private towerIn = 0
+  private refugeIn = 0
+  private nestIn = new Float64Array(0)
+  private readonly zipIn = new Float64Array(SKY.levels)
 
   constructor(private readonly crew: CrewRenderer, private readonly dolls: SpecialistSheets, private readonly heli: HeliRenderer, private readonly light: SceneLight) {
     for (const g of SKY_GOODS) {
@@ -103,6 +123,9 @@ export class SkyRenderer {
     if (kind === SCENE) return sceneSteps(this.biome, tier, this.seed, phase)
     if (kind === CLOUDS) return cloudSteps(this.biome, phase)
     if (kind === VEIL) return veilSteps(this.biome, phase)
+    if (kind === TOWER) return observatorySteps(this.biome, this.seed, phase, key % 2 === 1)
+    if (kind === REFUGE) return refugeSteps(this.biome, phase)
+    if (kind === LEDGE) return ledgeSteps(this.biome, this.seed + i * 13, phase, key % 2 === 1)
     const p = f?.peak(tier, i)
     if (!p) return nothing()
     return kind === PEAK ? peakSteps(this.biome, tier, p, phase) : findSteps(this.biome, p.kind, p.seed, phase, key % 2 === 1)
@@ -117,6 +140,39 @@ export class SkyRenderer {
     this.seed = f.isle.seed
     this.rim = RIMS[f.biome] ?? 0
     this.baker.renew(!same)
+    if (!same) this.refugeIn = 0
+    this.towerIn = 0
+    this.nestIn = new Float64Array(f.heights.thermals.length)
+    for (let t = 0; t < SKY.levels; t++) this.zipIn[t] = zipped(f, t) ? 1 : 0
+  }
+
+  /** Lo recién ganado aparece poco a poco, en cuanto está pintado. */
+  private settle(w: GameWorld, f: SkyField, dt: number): void {
+    const step = dt * EASE
+    const ease = (v: number, on: boolean): number => (on ? Math.min(1, v + step) : Math.max(0, v - step))
+    this.towerIn = ease(this.towerIn, f.isle.dome && this.baker.ready(keyOf(TOWER, f.heights.dome, 0, true)))
+    this.refugeIn = ease(this.refugeIn, w.sky.relay && this.baker.ready(keyOf(REFUGE, RELAY.tier)))
+    for (let k = 0; k < this.nestIn.length; k++) this.nestIn[k] = ease(this.nestIn[k] ?? 0, (f.isle.nests & (1 << k)) !== 0 && this.baker.ready(keyOf(LEDGE, f.heights.thermals[k]?.tier ?? 0, k, true)))
+    for (let t = 0; t < SKY.levels; t++) this.zipIn[t] = ease(this.zipIn[t] ?? 0, zipped(f, t))
+  }
+
+  /** Pide lo que hay entre las cimas de una altura: observatorio, refugio y cornisas. */
+  private askHeights(w: GameWorld, f: SkyField, tier: number, vx: number, width: number, now: boolean): void {
+    const r = f.row(tier)
+    const home = r.peaks[r.home]
+    const near = home !== undefined && Math.abs(home.x - vx - width / 2) < (width + home.w) / 2 + 60
+    if (near && tier === f.heights.dome) {
+      if (this.towerIn < 1) this.baker.ask(keyOf(TOWER, tier), now)
+      if (f.isle.dome) this.baker.ask(keyOf(TOWER, tier, 0, true), now)
+    }
+    if (near && tier === RELAY.tier && w.sky.relay) this.baker.ask(keyOf(REFUGE, tier), now)
+    for (let k = 0; k < f.heights.thermals.length; k++) {
+      const q = f.heights.thermals[k]
+      if (!q || q.tier !== tier || Math.abs(q.x - vx - width / 2) > width / 2 + 340) continue
+      const seen = (f.isle.nests & (1 << k)) !== 0
+      if (!seen || (this.nestIn[k] ?? 0) < 1) this.baker.ask(keyOf(LEDGE, tier, k), now)
+      if (seen) this.baker.ask(keyOf(LEDGE, tier, k, true), now)
+    }
   }
 
   /** Mientras suben al helicóptero se va pintando lo primero que se va a ver; sin nadie arriba, se olvida. */
@@ -139,6 +195,7 @@ export class SkyRenderer {
     this.baker.ask(keyOf(CLOUDS), false)
     this.baker.ask(keyOf(SCENE, v.tier), false)
     this.askRow(v, f, v.tier, f.row(v.tier).pad - width * SKY.view.heli, width, false)
+    this.askHeights(w, f, v.tier, f.row(v.tier).pad - width * SKY.view.heli, width, false)
     this.baker.run(dt, 6)
   }
 
@@ -213,7 +270,11 @@ export class SkyRenderer {
     const scene = b.ask(keyOf(SCENE, seg), true)
     const clouds = b.ask(keyOf(CLOUDS), true)
     const veil = this.rim > 0 && vy < this.rim + GAME_HEIGHT * 2 ? b.ask(keyOf(VEIL), true) : null
-    for (let t = 0; t < SKY.levels; t++) if (shown(v, t)) this.askRow(v, f, t, vx, width, true)
+    for (let t = 0; t < SKY.levels; t++) if (shown(v, t)) {
+      this.askRow(v, f, t, vx, width, true)
+      this.askHeights(w, f, t, vx, width, true)
+    }
+    this.settle(w, f, dt)
     if (v.phase === 'ride') {
       // Lo que viene: el paisaje del tramo siguiente y las cimas a las que van.
       const next = v.leaving ? Math.min(seg, seg - 1) : v.tier > seg ? seg + 1 : v.tier
@@ -221,6 +282,7 @@ export class SkyRenderer {
       if (!v.leaving) {
         b.ask(keyOf(SCENE, v.tier), false)
         this.askRow(v, f, v.tier, f.row(v.tier).pad - width * SKY.view.heli, width, false)
+        this.askHeights(w, f, v.tier, f.row(v.tier).pad - width * SKY.view.heli, width, false)
       }
     }
     b.run(dt)
@@ -364,11 +426,13 @@ export class SkyRenderer {
     if (dive) this.drawBell(ctx, v, x)
     if (Math.abs(v.heli.y - skyY(v.tier)) < 90) this.heli.drawWash(ctx, time, x, gy - 2, v.heli.y - skyY(v.tier), v.heli.rotor, dustOf(f.biome), 1)
     else if (v.heli.y < 90 && !dive) this.heli.drawWash(ctx, time, x, v.screenY(0), v.heli.y, v.heli.rotor, dustOf(f.biome), 1)
+    this.drawCable(ctx, f, v, gy, vx, width)
     if (up) {
       this.crew.draw(ctx, w, v.crew, this.look, false)
       if (v.flight.on) this.drawGlider(ctx, w, v, gy)
       this.drawRails(ctx, f, v, v.tier, gy, vx, width, time)
     }
+    this.drawDrops(ctx, v, gy, time)
     if (v.balloon.on) this.drawBalloon(ctx, v, gy)
     ctx.translate(vx, 0)
 
@@ -409,6 +473,7 @@ export class SkyRenderer {
       this.drawFlyers(ctx, f, p, tier, i, gy, time, false)
       this.drawArt(ctx, this.baker.ask(keyOf(PEAK, tier, i), true), Math.round(p.x - p.w / 2), gy - PEAK_TOP, time)
     }
+    this.drawHeights(ctx, f, tier, gy, vx, width, time)
     for (let i = 0; i < peaks.length; i++) {
       const p = peaks[i]
       if (!p) continue
@@ -463,26 +528,147 @@ export class SkyRenderer {
   /** Los adultos de un nido, en círculos amplios alrededor de la cima: por detrás a la ida y por delante a la vuelta. */
   private drawFlyers(ctx: CanvasRenderingContext2D, f: SkyField, p: SkyPeak, tier: number, i: number, gy: number, time: number, near: boolean): void {
     if (p.kind !== 'nest' && !(p.kind === 'summit' && i % 2 === 0)) return
-    const sheet = dinoSheets(p.species).normal
+    const n = f.done(tier, i) ? 2 : 1
+    for (let k = 0; k < n; k++) this.drawSoarer(ctx, p.species, p.site, gy - 66 - k * 14, 250, 34 + k * 9, time + k * 1.7, p.seed + k * 48, near)
+  }
+
+  /** Un reptil volador en círculos alrededor de (`cx`, `y`): `reach` px a cada lado, una vuelta cada `secs` s. */
+  private drawSoarer(ctx: CanvasRenderingContext2D, id: SpeciesId, cx: number, y0: number, reach: number, secs: number, time: number, seed: number, near: boolean): void {
+    const u = ((time / secs + (seed % 97) / 97) % 1) * Math.PI * 2
+    const depth = Math.sin(u)
+    if (depth > 0 !== near) return
+    const sheet = dinoSheets(id).normal
     const fw = sheet.frameWidth
     const fh = sheet.frameHeight
-    const { size } = SPECIES[p.species]
+    const { size } = SPECIES[id]
     const row = sheet.rows['walk'] ?? 0
-    const n = f.done(tier, i) ? 2 : 1
-    for (let k = 0; k < n; k++) {
-      const lap = (time / (34 + k * 9) + (p.seed % 97) / 97 + k * 0.5) % 1
-      const u = lap * Math.PI * 2
-      const depth = Math.sin(u)
-      if (depth > 0 !== near) continue
-      const s = FAR_WING * (0.8 + 0.2 * depth) * Math.min(1, 74 / fh)
-      const x = p.site + Math.cos(u) * 250
-      const y = gy - 66 - k * 14 + depth * 12 + Math.sin(time * 0.6 + k * 3) * 5
-      const frame = wingFrame(time + k * 1.7 + (p.seed % 13), size) % (sheet.frames['walk'] ?? 1)
-      // Se aleja del centro hacia los lados: al dar la vuelta pasa de frente, un instante estrecho.
-      const way = -Math.sin(u)
-      const kx = s * Math.max(0.35, Math.min(1, Math.abs(way) * 3.2))
-      FieldArt.drawScaledXY(ctx, this.light.of(sheet.canvas), frame * fw, row * fh, fw, fh, Math.round(x), Math.round(y + (fh * s) / 2), kx, s, way < 0)
+    const s = FAR_WING * (0.8 + 0.2 * depth) * Math.min(1, 74 / fh)
+    const x = cx + Math.cos(u) * reach
+    const y = y0 + depth * 12 + Math.sin(time * 0.6 + seed) * 5
+    const frame = wingFrame(time + (seed % 13), size) % (sheet.frames['walk'] ?? 1)
+    // Se aleja del centro hacia los lados: al dar la vuelta pasa de frente, un instante estrecho.
+    const way = -Math.sin(u)
+    const kx = s * Math.max(0.35, Math.min(1, Math.abs(way) * 3.2))
+    FieldArt.drawScaledXY(ctx, this.light.of(sheet.canvas), frame * fw, row * fh, fw, fh, Math.round(x), Math.round(y + (fh * s) / 2), kx, s, way < 0)
+  }
+
+  // ---------------------------------------------------------------- (Lista 5) corrientes, cornisas, observatorio, refugio y tirolina
+
+  private drawHeights(ctx: CanvasRenderingContext2D, f: SkyField, tier: number, gy: number, vx: number, width: number, time: number): void {
+    const h = f.heights
+    for (let k = 0; k < h.thermals.length; k++) {
+      const q = h.thermals[k]
+      if (!q || q.tier !== tier || Math.abs(q.x - vx - width / 2) > width / 2 + 340) continue
+      const a = this.nestIn[k] ?? 0
+      const x = Math.round(ledgeX(f, q) - LEDGE_SPAN / 2)
+      if (a < 1) this.drawArt(ctx, this.baker.ask(keyOf(LEDGE, tier, k), true), x, gy - LEDGE_TOP, time)
+      if (a > 0) this.drawArt(ctx, this.baker.ask(keyOf(LEDGE, tier, k, true), true), x, gy - LEDGE_TOP, time, a)
+      this.drawSoarer(ctx, q.species, q.x, gy - 62, 96, 26, time, f.isle.seed + k, false)
+      this.drawDraft(ctx, q.x, gy, time, k)
+      this.drawSoarer(ctx, q.species, q.x, gy - 62, 96, 26, time, f.isle.seed + k, true)
     }
+    const r = f.row(tier)
+    const home = r.peaks[r.home]
+    if (home && tier === h.dome) {
+      const x = Math.round(home.x + OBSERVATORY.at - DOME_SPAN / 2)
+      if (x < vx + width + 40 && x + DOME_SPAN > vx - 40) {
+        if (this.towerIn < 1) this.drawArt(ctx, this.baker.ask(keyOf(TOWER, tier), true), x, gy + 2 - FIND_FOOT, time)
+        if (this.towerIn > 0) this.drawArt(ctx, this.baker.ask(keyOf(TOWER, tier, 0, true), true), x, gy + 2 - FIND_FOOT, time, this.towerIn)
+      }
+    }
+    if (home && tier === RELAY.tier && this.refugeIn > 0) this.drawArt(ctx, this.baker.ask(keyOf(REFUGE, tier), true), Math.round(home.x + RELAY.camp - REFUGE_SPAN / 2), gy + 2 - FIND_FOOT, time, this.refugeIn)
+    const z = this.zipIn[tier] ?? 0
+    if (z <= 0) return
+    const west = landing(f, tier, 1)
+    const east = landing(f, tier, -1)
+    ctx.globalAlpha = z
+    for (const x of h.masts[tier] ?? []) {
+      if (x < vx - 30 || x > vx + width + 30) continue
+      const img = this.light.of(x === west || x === east ? this.stop : this.mast)
+      ctx.drawImage(img, Math.round(x) - MAST_W / 2, gy + 2 - img.height)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** Columna de aire que sube por el vacío: hilos de bruma y hojas que giran con ella. */
+  private drawDraft(ctx: CanvasRenderingContext2D, cx: number, gy: number, time: number, k: number): void {
+    const img = this.riseImg
+    const x = Math.round(cx - RISE_W / 2)
+    ctx.globalAlpha = 1
+    for (let y = GAME_HEIGHT - Math.floor(mod(time * DRAFT + k * 40, RISE_H)); y > -RISE_H; y -= RISE_H) ctx.drawImage(img, x, y)
+    // Hojas y plumas que dan vueltas mientras suben: las del fondo, más pequeñas y tenues.
+    for (let i = 0; i < 14; i++) {
+      const s = hash(i, k, 51)
+      const u = mod(time * (0.07 + s * 0.04) + hash(i, k, 52), 1)
+      const turn = u * 15 + s * 6.3
+      const near = Math.sin(turn) > 0
+      const x0 = Math.round(cx + Math.cos(turn) * (16 + 34 * u))
+      const y0 = Math.round(gy + 34 - u * 140)
+      ctx.globalAlpha = Math.sin(u * Math.PI) * (near ? 1 : 0.55)
+      const flat = Math.sin(time * 3.4 + i * 2)
+      if (i % 5 === 0) {
+        ctx.fillStyle = '#fffaf0'
+        ctx.fillRect(x0 - 3, y0, 3, 1)
+        ctx.fillRect(x0, y0 - 1, 3, 2)
+        ctx.fillRect(x0 + 3, y0 - 2, 2, 1)
+        continue
+      }
+      ctx.fillStyle = LEAVES[i % 2 === 0 ? 0 : 1]
+      const w = near ? 5 : 3
+      if (flat > 0.2) ctx.fillRect(x0, y0, w, 2)
+      else if (flat > -0.4) ctx.fillRect(x0 + 1, y0 - 1, w - 2, 3)
+      else ctx.fillRect(x0 + 2, y0 - 2, 2, w)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /** El cable de la tirolina con sus marcas, y la polea de quien va colgado. */
+  private drawCable(ctx: CanvasRenderingContext2D, f: SkyField, v: SkyVisit, gy: number, vx: number, width: number): void {
+    const a = this.zipIn[v.tier] ?? 0
+    const m = f.heights.masts[v.tier]
+    if (a <= 0 || !m) return
+    const from = Math.max(m[0] ?? 0, Math.floor(vx))
+    const to = Math.min(m[m.length - 1] ?? 0, Math.ceil(vx + width))
+    ctx.globalAlpha = a
+    ctx.fillStyle = this.rope[1]
+    let run = from
+    let was = NaN
+    for (let x = from; x <= to + 1; x++) {
+      const up = x > to ? 0 : cableAt(f, v.tier, x)
+      const y = up > 0 ? Math.round(gy - up) : NaN
+      if (y === was) continue
+      if (!Number.isNaN(was)) ctx.fillRect(run, was, x - run, 2)
+      run = x
+      was = y
+    }
+    for (const p of v.crew.members) if (!p.aboard && p.move === 'glide' && p.rise > 0) ctx.drawImage(this.trolley, Math.round(p.x - TROLLEY_W / 2), Math.round(gy - cableAt(f, v.tier, p.x)) - 5)
+    ctx.globalAlpha = 1
+  }
+
+  /** Resina que gotea en los jardines: se hincha, cae como la miel y se queda brillando en la hierba. */
+  private drawDrops(ctx: CanvasRenderingContext2D, v: SkyVisit, gy: number, time: number): void {
+    for (const q of v.drops) {
+      if (!q.on) continue
+      const gone = q.taken < 0 ? 0 : Math.min(1, q.taken / 0.5)
+      const y = gy - Math.round(q.y)
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.globalAlpha = (0.42 + 0.12 * Math.sin(time * 3 + q.x)) * (1 - gone)
+      ctx.drawImage(this.amber, q.x - 24, y - 28, 48, 42)
+      ctx.globalCompositeOperation = 'source-over'
+      ctx.globalAlpha = 1 - gone
+      if (q.down) {
+        // Al llegar al suelo se aplasta y se recoge en una gota gorda.
+        const k = q.taken < 0 ? Math.min(1, q.t / 0.35) : 1
+        const wide = Math.round(26 * (1.3 - 0.3 * k))
+        const tall = Math.round(14 * (0.5 + 0.5 * k))
+        ctx.drawImage(this.drop[1], q.x - (wide >> 1), y + 3 - tall - Math.round(gone * 16), wide, tall)
+      } else {
+        const k = Math.min(1, q.t / 1.1)
+        const tall = Math.max(2, Math.round(DROP_H * (0.25 + 0.75 * k) + Math.sin(q.t * 7) * 1.2))
+        ctx.drawImage(this.drop[0], q.x - (DROP_W >> 1), y - tall - Math.round(gone * 16), DROP_W, tall)
+      }
+    }
+    ctx.globalAlpha = 1
   }
 
   // ---------------------------------------------------------------- puentes
@@ -675,6 +861,16 @@ export class SkyRenderer {
     const pulse = Math.round(1.5 + Math.sin(w.time * 4) * 1.2)
     if (h.what === 'balloon') {
       corners(ctx, Math.round(v.balloon.x - vx) - 22, Math.round(gy - v.balloon.y) - 25, 44, 52, pulse, '#fff7e0', 0.9)
+      return
+    }
+    if (h.what === 'resin') {
+      const q = v.drops[h.i]
+      if (q?.on) corners(ctx, Math.round(q.x - vx) - 14, gy - Math.round(q.y) - 25, 28, 30, pulse, '#ffc45a', 0.95)
+      return
+    }
+    if (h.what === 'thermal') {
+      const q = f.heights.thermals[h.i]
+      if (q) corners(ctx, Math.round(q.x - vx) - THERMAL.half + 8, gy - 86, THERMAL.half * 2 - 16, 96, pulse, '#fff7e0', 0.9)
       return
     }
     if (h.what === 'gap') {

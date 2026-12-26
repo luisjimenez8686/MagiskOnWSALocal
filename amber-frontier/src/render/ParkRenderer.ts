@@ -171,7 +171,7 @@ export class ParkRenderer {
     const e = c.key ? s.enclosures[c.key] : undefined
     if (c.key && (c.kind === 'land' || c.kind === 'aviary' || c.kind === 'lagoon')) {
       const d = this.park?.districtOf(c.key) ?? null
-      n = mix(n, (d ? DISTRICT_IDS.indexOf(d) + 1 : 0) + (e?.aerial ? 64 : 0))
+      n = mix(n, (d ? DISTRICT_IDS.indexOf(d) + 1 : 0) + (e?.aerial ? 64 : 0) + (e?.flora ?? 0) * 128)
       n = mix(n, d && this.park?.isDistrictHead(c.key) ? LOCALES.indexOf(getLocale()) + 1 : 0)
     }
     switch (c.kind) {
@@ -305,7 +305,7 @@ export class ParkRenderer {
       habitat: e?.habitat ?? 'forest', fence: e?.fence ?? 1, amphibious: c.key !== null && AMPHIBIOUS.has(c.key), enrich: e?.enrich ?? false,
       fenceL: this.fence(c.prev), fenceR: this.fence(c.next), prev: c.prev?.kind ?? null, next: c.next?.kind ?? null,
       cafe: s?.cafe ?? 0, shop: s?.shop ?? 0, museum: SKELETON_IDS.filter((_, i) => ((x?.museumMask ?? 0) & (1 << i)) !== 0),
-      minerals: this.park?.minerals ?? 0, aerial: e?.aerial ?? false, honour: this.park?.honoured ? this.park.honour : NO_PIECES,
+      minerals: this.park?.minerals ?? 0, aerial: e?.aerial ?? false, flora: e?.flora ?? 0, honour: this.park?.honoured ? this.park.honour : NO_PIECES,
       festival: x?.festival ?? null, decor: x?.decor ?? 0, dome: x?.dome ?? false,
       tech: x?.tech ?? 0, docked: x?.docked ?? false,
       district, districtName: district && c.key && this.park?.isDistrictHead(c.key) ? t(`district.${district}`) : null,
