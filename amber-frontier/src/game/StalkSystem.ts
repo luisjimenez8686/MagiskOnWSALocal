@@ -106,6 +106,11 @@ export class Stalk {
     return this.phase !== 'off'
   }
 
+  /** Ya se ha encontrado el rastro: la escena es suya (sin radar, avisos de parajes ni nada más que tocar). */
+  get staged(): boolean {
+    return this.phase !== 'off' && this.phase !== 'way'
+  }
+
   /** En el puesto o a punto de llegar: hay que estar callados. */
   get quiet(): boolean {
     return this.phase === 'creep' || this.phase === 'watch' || this.phase === 'study'
@@ -139,7 +144,7 @@ export class Stalk {
         return 0.66
       case 'charge':
       case 'flee':
-        return 1
+        return this.lost ? 0.45 : 1
       case 'rest':
         return 0.2
       default:

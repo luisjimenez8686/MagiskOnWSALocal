@@ -563,7 +563,7 @@ export class Renderer {
     }
     if (here > 0) this.stations.drawHazardFront(ctx, exp, w.time, width, here)
     const small = width < SMALL_SCENE
-    this.field.drawRadar(ctx, exp.state, w.time, width - (small ? RADAR_RIGHT_SMALL : RADAR_RIGHT), small ? Math.max(28, Math.ceil(this.navBottom) + 5) : 34)
+    if (!exp.stalk.staged) this.field.drawRadar(ctx, exp.state, w.time, width - (small ? RADAR_RIGHT_SMALL : RADAR_RIGHT), small ? Math.max(28, Math.ceil(this.navBottom) + 5) : 34)
     if (air) this.weather.ambience(ctx, exp.biome, w.weather.kind, phase, w.time, width, scenery)
     if (exp.biome === 'mirror_salt' && !focus && !w.lowPower && !away) this.life.drawMirror(ctx, width, scenery)
     this.scape.drawNear(ctx, exp.island, at, width, scenery0, scenery, w.time, w.lowPower)
@@ -1168,6 +1168,8 @@ export class Renderer {
   }
 
   private drawEvent(ctx: CanvasRenderingContext2D, w: GameWorld, e: TrailEvent): void {
+    // Ya se ha dado la vuelta: lo dibuja la isla, marchándose.
+    if (w.expedition.stalk.on && w.expedition.stalk.lost) return
     const field = StationRenderer.field(e)
     if (field && e.site) {
       this.strike.solve(e.species, Infinity, 99, STRIKE.wind, false, 0, 0, w.time)

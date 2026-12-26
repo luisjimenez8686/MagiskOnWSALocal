@@ -198,7 +198,7 @@ export class IslandRenderer {
 
   /** Distintivo de los parajes sin estudiar: una lupa que flota sobre ellos. */
   drawPins(ctx: CanvasRenderingContext2D, w: GameWorld): void {
-    if (!w.landmarksShown) return
+    if (!w.landmarksShown || w.expedition.stalk.staged) return
     for (const s of w.trail.spots) {
       if (!LandmarkTrail.open(s, w.width, w.view.px)) continue
       const x = Math.round(w.pinX(s))

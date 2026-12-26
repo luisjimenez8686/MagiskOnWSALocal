@@ -6022,6 +6022,19 @@ if (section('El Acecho: el estudio de los depredadores')) {
   check('nada salta de sitio', all((r) => r.jump === 0), bad((r) => r.jump === 0))
   check('al huir, el perseguidor no se sale de la pantalla', all((r) => r.off === 0), bad((r) => r.off === 0))
   check('la presa vive en la isla, no caza y es más pequeña', runs.filter((r) => r.prey).every((r) => !m.isHunter(r.prey) && m.appearsIn(m.SPECIES[r.prey], r.b)))
+  {
+    const w = field5(81)
+    w.orderStalk('any')
+    until5(w, 600, (x) => x.expedition.stalk.phase === 'watch' && x.expedition.stalk.t > 3)
+    const e = w.expedition.event, over = []
+    for (const s of w.trail.spots) s.active = false
+    for (const c of w.expedition.clues) Object.assign(c, { active: true, x: e.x })
+    for (let y = 60; y < 124; y += 8) over.push(w.isInteractiveAt(Math.round(e.x), y))
+    w.expedition.stalk.mood = 'sniff'
+    w.expedition.stalk.frozen = 0
+    w.click(Math.round(e.x), 118)
+    check('en el puesto manda el animal: ni rastros ni parajes roban el clic', over.every(Boolean) && w.expedition.stalk.stills === 1, `${over} ${w.expedition.stalk.stills}`)
+  }
   // ---- lo que se gana
   const won = runs.find((r) => !r.spot), lost = runs.find((r) => r.spot)
   const bits = (w) => m.SPECIES_IDS.reduce((a, id) => a + w.album.state.entries[id].studies, 0)
@@ -6063,6 +6076,7 @@ if (section('El Acecho: el estudio de los depredadores')) {
   }
   // ---- lo que se oye
   check('la tensión sube paso a paso y es máxima al huir', (() => { const k = new m.Stalk(); k.begin('trex', 'roar', null, 1); const d = (p, mood = 'feed') => { k.enter(p); k.mood = mood; return k.dread }; return d('way') === 0 && d('trail') < d('creep') + 0.05 && d('watch', 'feed') < d('watch', 'sniff') && d('watch', 'sniff') < d('watch', 'look') && d('charge') === 1 && d('rest') < 0.3 })())
+  check('en cuanto deja de perseguirlos, la tensión afloja', (() => { const k = new m.Stalk(); k.begin('trex', 'roar', null, 1); k.enter('flee'); const a = k.dread; k.lost = true; return a === 1 && k.dread < 0.5 })())
   check('la música sigue al acecho aunque la estación sea tranquila', m.tensionOf({ ...field5(80).expedition.pulse, dread: 0.7 }) === 0.7)
   check('el latido y el resuello son graves; la rama, seca y breve', ['heart', 'breath', 'sniff', 'stare', 'twig', 'hush'].every((n) => m.SOUND_NAMES.includes(n)) && m.bakeEffect('heart').length / m.FX_RATE < 0.8 && m.bakeEffect('twig').length / m.FX_RATE < 0.8)
 }

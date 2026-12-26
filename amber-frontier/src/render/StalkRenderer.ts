@@ -87,12 +87,17 @@ export class StalkRenderer {
 
   constructor(private readonly light: SceneLight) {}
 
+  /** El rojo del peligro (0–1): sube de golpe y se apaga despacio cuando dejan de perseguirlos. */
+  private heat = 0
+
   /** Mueve lo que solo se ve (la presa, la penumbra) y va horneando el puesto por el camino. `right`: borde derecho de lo que se mira. */
   step(w: GameWorld, dt: number, right: number): void {
     const exp = w.expedition
     const k = exp.stalk
     const goal = !k.on || exp.raid ? 0 : k.phase === 'trail' ? 0.4 : k.phase === 'creep' ? 0.8 : k.phase === 'watch' ? 1 : k.phase === 'study' ? (exp.event.subdue >= 0 ? 0.25 : 0.7) : k.chased ? 0.45 : 0
     this.veil += Math.max(-dt * 0.5, Math.min(dt * 0.4, goal - this.veil))
+    const heat = k.chased ? (k.lost ? 0 : 0.75) : k.phase === 'watch' ? k.alarm * 0.7 + (k.mood === 'look' ? 0.18 : 0) : 0
+    this.heat += (heat - this.heat) * Math.min(1, dt * (heat > this.heat ? 9 : 1.6))
     if (k.phase === 'way') this.warm(exp.biome, this.span(w), k.species)
     const moved = exp.distance - this.lastD
     this.lastD = exp.distance
@@ -398,9 +403,8 @@ export class StalkRenderer {
     const side = Math.round(width * 0.26)
     ctx.globalAlpha = v
     this.sides(ctx, this.dark, width, side)
-    const heat = k.chased ? 0.75 : k.phase === 'watch' ? k.alarm * 0.7 + (k.mood === 'look' ? 0.18 : 0) : 0
-    if (heat > 0.02) {
-      ctx.globalAlpha = heat * (0.62 + 0.38 * Math.sin(w.time * (k.chased ? 11 : 6)))
+    if (this.heat > 0.02) {
+      ctx.globalAlpha = this.heat * (0.62 + 0.38 * Math.sin(w.time * (k.chased ? 11 : 6)))
       this.sides(ctx, this.red, width, Math.round(side * 0.6))
     }
     ctx.globalAlpha = 1

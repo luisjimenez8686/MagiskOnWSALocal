@@ -6646,6 +6646,24 @@ export class GameWorld {
         x += this.view.px
         if (x < 0 || x > this.width) return this.placeAt(x, y) ? 'place' : null
       }
+      // «El Acecho»: solo se puede tocar algo desde el puesto (la orden de quedarse quietos, o una foto a escondidas).
+      const stalk = this.expedition.stalk
+      if (stalk.staged) {
+        if (stalk.phase !== 'watch') return null
+        const e = this.expedition.event
+        const box = DINO_BOX[SPECIES[e.species].size]
+        h.width = box.w
+        h.height = box.h
+        h.x = e.x - box.w / 2
+        h.y = this.eventCenterY(e.species) - box.h / 2 - STALK.eyeHit
+        h.height += STALK.eyeHit
+        if (pointInRect(x, y, h, 4)) return 'event'
+        h.x = this.specialistX(SPECIALIST_IDS.length - 1) - TEAM_LAYOUT.hitWidth / 2
+        h.width = this.specialistX(0) + TEAM_LAYOUT.hitWidth - h.x
+        h.height = TEAM_LAYOUT.hitHeight
+        h.y = GROUND_Y - h.height + 4
+        return pointInRect(x, y, h, 2) ? 'leader' : null
+      }
       const we = this.worldEvents.event
       if (we.active && we.kind === 'drone') {
         h.width = 30
@@ -6671,23 +6689,6 @@ export class GameWorld {
         if (pointInRect(x, y, h, 2)) return c
       }
       const e = this.expedition.event
-      // «El Acecho»: solo se puede tocar algo desde el puesto (la orden de quedarse quietos, o una foto a escondidas).
-      const stalk = this.expedition.stalk
-      if (stalk.on) {
-        if (stalk.phase !== 'watch') return null
-        const box = DINO_BOX[SPECIES[e.species].size]
-        h.width = box.w
-        h.height = box.h
-        h.x = e.x - box.w / 2
-        h.y = this.eventCenterY(e.species) - box.h / 2 - STALK.eyeHit
-        h.height += STALK.eyeHit
-        if (pointInRect(x, y, h, 4)) return 'event'
-        h.x = this.specialistX(SPECIALIST_IDS.length - 1) - TEAM_LAYOUT.hitWidth / 2
-        h.width = this.specialistX(0) + TEAM_LAYOUT.hitWidth - h.x
-        h.height = TEAM_LAYOUT.hitHeight
-        h.y = GROUND_Y - h.height + 4
-        return pointInRect(x, y, h, 2) ? 'leader' : null
-      }
       // (L4·5) La cría, delante de los demás: es pequeña y tiene prisa.
       const c = this.expedition.calf
       if (c.state === 'waiting' && this.expedition.hasEvent) {
