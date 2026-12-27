@@ -15,7 +15,7 @@ const WHERE: Readonly<Record<PanelId, readonly [TabId, string]>> = {
   services: ['park', 'services'], inspection: ['park', 'inspect'],
   trade: ['contracts', 'barter'], research: ['contracts', 'research'], patents: ['contracts', 'patents'],
   clades: ['album', 'clade'], showcase: ['album', 'showcase'], breeding: ['lab', 'breed'], visit: ['park', 'visit'],
-  pedestals: ['park', 'pedestals'],
+  pedestals: ['park', 'pedestals'], nightWatch: ['map', 'watch'],
 }
 
 /** Qué impide enseñarla ahora: el tutorial, otra tarjeta, un diálogo o una Tableta que ocupa todo el sitio. */

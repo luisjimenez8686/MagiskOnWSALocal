@@ -7,7 +7,7 @@ import { PANELS, VISIT } from './config'
 
 export const PANEL_IDS = [
   'calibration', 'relics', 'pets', 'mine', 'sky', 'challenges', 'resonance', 'seeds', 'bones', 'rd',
-  'services', 'inspection', 'trade', 'research', 'patents', 'clades', 'showcase', 'breeding', 'visit', 'pedestals',
+  'services', 'inspection', 'trade', 'research', 'patents', 'clades', 'showcase', 'breeding', 'visit', 'pedestals', 'nightWatch',
 ] as const
 export type PanelId = (typeof PANEL_IDS)[number]
 
@@ -70,6 +70,7 @@ const REACHED: Readonly<Record<PanelId, (f: PanelFacts) => boolean>> = {
   breeding: (f) => f.pairs > 0,
   visit: (f) => f.species >= VISIT.species,
   pedestals: (f) => f.pieces > 0,
+  nightWatch: (f) => f.runs >= PANELS.watchRuns,
 }
 
 export interface PanelState {

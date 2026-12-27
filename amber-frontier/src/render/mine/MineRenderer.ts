@@ -164,7 +164,7 @@ export class MineRenderer {
     this.drawDial(ctx, 0, x, GROUND_Y - CAGE_Y + 30)
     // La luz del techo de la jaula.
     ctx.globalCompositeOperation = 'lighter'
-    ctx.globalAlpha = alpha * (w.dayNight.phase === 'night' ? 0.3 : 0.1)
+    ctx.globalAlpha = alpha * (w.scenePhase === 'night' ? 0.3 : 0.1)
     ctx.drawImage(this.pale, x - 44, GROUND_Y - 96, 88, 84)
     ctx.globalCompositeOperation = 'source-over'
     ctx.globalAlpha = 1
@@ -245,7 +245,7 @@ export class MineRenderer {
     this.cable(ctx, 0, Math.min(-98, top), cy - 92)
     // Al salir de la luz de fuera, la jaula y los suyos pasan poco a poco a la de la mina.
     this.people(w)
-    const inside = w.dayNight.phase === 'day' ? 1 : Math.max(0, Math.min(1, (vy - 10) / 70))
+    const inside = w.scenePhase === 'day' ? 1 : Math.max(0, Math.min(1, (vy - 10) / 70))
     if (inside < 1) this.drawLoad(ctx, w, v, vy, cy, 1, inside <= 0)
     this.light.set('day', 1)
     if (inside > 0) this.drawLoad(ctx, w, v, vy, cy, inside, true)

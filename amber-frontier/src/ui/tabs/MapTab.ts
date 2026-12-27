@@ -16,6 +16,7 @@ import { bar, button, copyText, el, section, setDisabled, setLabel, setText, tog
 import { iconImg } from '../../render/IconArt'
 import { destBlock } from '../destBlock'
 import { forecastBlock } from '../forecastBlock'
+import { watchBlock } from '../watchBlock'
 import { renderLevelsPane } from '../levelsPane'
 import { aheadLine } from '../observatoryBlock'
 import { nextBlock } from '../nextBlock'
@@ -78,6 +79,9 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   root.append(status)
   const forecast = forecastBlock(world)
   root.append(forecast.root)
+  // (L5·27) Guardia nocturna, cuando el equipo ya conoce el terreno.
+  const watch = world.panelShown('nightWatch') ? watchBlock(world) : null
+  if (watch) root.append(watch.root)
   const dest = destBlock(world)
   root.append(dest.root)
 
@@ -174,10 +178,12 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
     // En una incursión la isla de la campaña espera: aquí solo queda por dónde va y cómo dejarla.
     const away = exp.raid !== null
     for (const e of [status, forecast.root, dest.root, baitSec, list]) e.hidden = away
+    if (watch) watch.root.hidden = away
     if (stalk) stalk.root.hidden = away
     if (away) return
     steps.update()
     forecast.update()
+    watch?.update()
     dest.update()
     stalk?.update()
     if (reportOpen) paintReport()
@@ -203,7 +209,7 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
       const lv = s.level[bl.id]
       setText(bl.node, `${t('combat.level', { n: lv })} · ${t('combat.power', { p: formatNumber(power), r: formatNumber(world.recommended(bl.id)) })} · ${t('combat.apex', { name: SPECIES[apexOf(bl.id, lv)].name })}`)
     }
-    setText(info, t('ui.map.info', { rescues: s.rescues, phase: t(`phase.${world.dayNight.phase}`) }))
+    setText(info, t('ui.map.info', { rescues: s.rescues, phase: t(`phase.${world.fieldPhase}`) }))
     setText(radarLine, s.revealed ? t('ui.map.revealed') : t('ui.map.radar', { n: Math.round(s.radar) }))
     radarBar.set(s.revealed ? 1 : s.radar / 100)
     setText(clueLine, t('ui.map.clues', { n: s.cluesFound, e: s.escapes }))

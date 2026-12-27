@@ -59,6 +59,8 @@ export interface CrewLook {
   /** Linternas de noche. `lead`: también la del líder (en la expedición la dibuja la vida nocturna). */
   lights: boolean
   leadLight: boolean
+  /** Fuerza del haz (0–1). */
+  beam: number
   wet: boolean
   cheer: boolean
   /** Energía bajo los pies y marca de quien va al frente. */
@@ -70,7 +72,7 @@ export interface CrewLook {
   foot: ((x: number, z: number) => number) | null
 }
 
-export const crewLook = (): CrewLook => ({ kit: null, shots: null, hurt: 0, recoil: 0, fallen: 'all', sway: 0, lights: false, leadLight: false, wet: false, cheer: false, bars: true, drop: 0, alpha: 1, foot: null })
+export const crewLook = (): CrewLook => ({ kit: null, shots: null, hurt: 0, recoil: 0, fallen: 'all', sway: 0, lights: false, leadLight: false, beam: 0.45, wet: false, cheer: false, bars: true, drop: 0, alpha: 1, foot: null })
 
 /**
  * El equipo, cada uno donde esté (`CrewStage`): su postura, la herramienta, la linterna, las burbujas y la energía.
@@ -130,7 +132,7 @@ export class CrewRenderer {
         ctx.save()
         ctx.translate(x, LAMP_Y - 17 + dz + lampDrop(s.move))
         ctx.scale(c.face, 1)
-        ctx.globalAlpha = 0.45 * o.alpha
+        ctx.globalAlpha = o.beam * o.alpha
         ctx.drawImage(beam, 7, 0)
         ctx.restore()
       }

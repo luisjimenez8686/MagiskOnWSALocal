@@ -77,7 +77,7 @@ const MODULES = [
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
-  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/FieldRisk', 'src/game/Spill', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
+  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/nocturnal', 'src/game/FieldRisk', 'src/game/Spill', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -4923,11 +4923,11 @@ if (section('Lista 5 · 1. Revelación progresiva de la Tableta')) {
   const facts = (o = {}) => ({ ...m.newPanelFacts(), ...o })
   const w = newWorld(61)
   run5(w, 2)
-  check('una partida nueva empieza con todos los módulos avanzados tapados', m.PANEL_IDS.length === 20 && m.PANEL_IDS.every((id) => !w.panelShown(id)), w.panels.state.open.join())
+  check('una partida nueva empieza con todos los módulos avanzados tapados', m.PANEL_IDS.length === 21 && m.PANEL_IDS.every((id) => !w.panelShown(id)), w.panels.state.open.join())
   const goal = {
     calibration: { gear: m.PANELS.gear }, relics: { relics: 1 }, pets: { pets: 1 }, mine: { mine: true }, sky: { sky: true }, challenges: { challenges: 1 }, resonance: { pureAmber: m.PANELS.pureAmber },
     seeds: { traitSlots: 1 }, bones: { bones: 1 }, rd: { parkLevel: m.PANELS.rdPark }, services: { parkLevel: m.PANELS.servicesPark }, inspection: { species: m.PANELS.inspectSpecies }, trade: { runs: m.PANELS.tradeRuns },
-    research: { research: true }, patents: { patents: true }, clades: { seen: m.PANELS.cladeSeen }, showcase: { showcase: 1 }, breeding: { pairs: 1 }, visit: { species: m.VISIT.species }, pedestals: { pieces: 1 },
+    research: { research: true }, patents: { patents: true }, clades: { seen: m.PANELS.cladeSeen }, showcase: { showcase: 1 }, breeding: { pairs: 1 }, visit: { species: m.VISIT.species }, pedestals: { pieces: 1 }, nightWatch: { runs: m.PANELS.watchRuns },
   }
   const wrong = m.PANEL_IDS.filter((id) => { const g = new G(); g.check(facts(goal[id])); return !g.isOpen(id) })
   check('cada hito destapa su módulo', Object.keys(goal).length === m.PANEL_IDS.length && wrong.length === 0, wrong.join())
@@ -7014,6 +7014,55 @@ if (section('Lista 5 · 26. Bocetos a tinta de los parajes')) {
   check('los bits son los del Atlas: no se puede dibujar lo que no existe', !a.sketch('amber_canyon', 6) && !a.sketch('amber_canyon', -1) && a.sketches('amber_canyon') === 0)
 }
 
+if (section('Lista 5 · 27. Guardia nocturna de campo')) {
+  const night = Object.keys(m.NOCTURNAL)
+  const perIsle = m.PLAYABLE_BIOMES.map((b) => night.filter((id) => m.appearsIn(m.SPECIES[id], b)).length)
+  check('en todas las islas hay fauna que anda de noche, y también otra que no', night.every((id) => m.SPECIES[id]) && perIsle.every((n, i) => n >= 2 && n < m.ALL_SPECIES.filter((s) => m.appearsIn(s, m.PLAYABLE_BIOMES[i])).length), perIsle.join(' '))
+  check('cada una dice por qué se cree', night.every((id) => m.NIGHT_REASONS.includes(m.NOCTURNAL[id])) && m.NIGHT_REASONS.every((r) => night.some((id) => m.NOCTURNAL[id] === r)))
+
+  const w = field5(27, 'fern_valley')
+  const ex = w.expedition
+  check('de serie se sale con la hora del reloj', !ex.state.nightWatch && w.fieldPhase === 'day' && w.scenePhase === 'day')
+  const weights = () => m.ALL_SPECIES.filter((s) => ex.here(s)).map((s) => [s.id, ex.weightOf(s.id)])
+  const before = weights()
+  w.setNightWatch(true)
+  const after = new Map(weights())
+  check('de guardia es de noche en el campo a cualquier hora; el Parque sigue con el reloj', w.fieldPhase === 'night' && w.scenePhase === 'night' && w.dayNight.phase === 'day' && (w.setMode('park'), w.scenePhase === 'day' && w.fieldPhase === 'night'))
+  w.setMode('expedition')
+  check('la fauna nocturna pesa un 20 % más al aparecer y la demás, lo mismo', m.NIGHT_WATCH.fauna === 0.2 && before.every(([id, k]) => Math.abs(after.get(id) / k - (m.NOCTURNAL[id] ? 1.2 : 1)) < 1e-9))
+  const tally = (on, hatching) => {
+    const g = field5(28)
+    g.expedition.state.nightWatch = on
+    const n = { normal: 0 }
+    // Un barrido parejo de la tirada, en vez de azar: la proporción sale exacta.
+    const N = 400
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { let k = 0; g.rng = () => ((k++ === 0 ? i : j) + 0.5) / N; const id = g.rollMorph('triceratops', false, hatching); n[id] = (n[id] ?? 0) + 1 }
+    return n
+  }
+  const [day, dark, egg0, egg1] = [tally(false, false), tally(true, false), tally(false, true), tally(true, true)]
+  const ratio = (id) => dark[id] / day[id]
+  check('el Plumaje Luminoso sale un 20 % más en el campo; los demás morfos, igual', Math.abs(ratio('feathered') - 1.2) < 0.06 && ['albino', 'melanistic', 'amber_gold'].every((id) => Math.abs(ratio(id) - 1) < 0.06), Object.keys(day).map((id) => `${id} ${ratio(id).toFixed(3)}`).join(' · '))
+  check('los huevos no cambian', JSON.stringify(egg0) === JSON.stringify(egg1))
+
+  run5(w, 60)
+  check('de noche hay más sitio donde esconderse, y no hay eclipses', w.eclipseChance === 0 && (w.stepStalk(0), !ex.wild && !ex.stalk.on || ex.concealment >= m.STALK.cover.night))
+  const sea = field5(29, 'coral_lagoon')
+  sea.expedition.state.completed.coral_lagoon = m.ABYSS.minRuns
+  run5(sea, 3)
+  const shut = sea.abyss
+  sea.setNightWatch(true)
+  run5(sea, 3)
+  check('quien solo juega de día también puede ver la Fosa Abisal', !shut && sea.abyss)
+
+  const v = reopen5(w)
+  check('la guardia se guarda', v.expedition.state.nightWatch === true && v.fieldPhase === 'night')
+  check('un guardado sin ella, o estropeado, sale con la hora del reloj', JUNK.filter((j) => j !== true).every((j) => !reopen5(w, (o) => { o.expedition.nightWatch = j }).expedition.state.nightWatch) && !reopen5(w, (o) => { delete o.expedition.nightWatch }).expedition.state.nightWatch)
+  Object.defineProperty(w, 'canPrestige', { get: () => true })
+  check('una Nueva Reserva la conserva', w.newReserve() && w.expedition.state.nightWatch)
+  w.setNightWatch(false)
+  check('y se quita igual de fácil', w.fieldPhase === 'day')
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {
@@ -7028,6 +7077,7 @@ if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
     'pulsos y familias': [...m.PULSE_KINDS.map((k) => `pulse.${k}`), ...m.DINO_FAMILIES.map((f) => `family.${f}`)],
     'modos de disparo': m.SPECIALIST_IDS.flatMap((s) => m.STANCES.flatMap((x) => [`stance.${s}.${x}.name`, `stance.${s}.${x}.hint`])),
     'estados alterados': m.STATUS_IDS.map((k) => `status.${k}`),
+    'por qué andaba de noche': m.NIGHT_REASONS.map((r) => `ui.album.nightWhy.${r}`),
     'notas del Cuaderno de Parajes': m.SKETCH_KINDS.map((k) => `sketch.note.${k}`),
     'vínculo': [...upTo(m.MAX_BOND, (n) => `bond.perk${n}`), ...m.WISH_KINDS.flatMap((k) => [`ui.care.asks.${k}`, ...(k === 'gift' ? [] : [`ui.care.loves.${k}`])])],
     'santuario avanzado': [...m.DISTRICT_IDS.map((k) => `district.${k}`), 'facility.nursery', 'facility.clinic', 'toast.nurseryBuilt', 'toast.clinicBuilt'],

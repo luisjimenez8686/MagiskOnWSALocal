@@ -3,7 +3,8 @@ import { mulberry } from './world/AtlasSystem'
 import { Crossroads } from './world/Crossroads'
 import { ISLAND_LENGTH, islandOf, lairsOf, mod, nearest, ringOf, seedFrom, type Island } from './world/Island'
 import { Leg, marchAt, newAhead, type AheadStation } from './world/Journey'
-import { ADVANCE, ANCESTRAL, APEX_MECHANICS, ATTACK, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, HURT, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RESCUE_PAIR, RETO, STALK, STANCE, STUDY_ACT, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TRUST, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
+import { NIGHT_WATCH, ADVANCE, ANCESTRAL, APEX_MECHANICS, ATTACK, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, HURT, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RESCUE_PAIR, RETO, STALK, STANCE, STUDY_ACT, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TRUST, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
+import { NOCTURNAL } from './nocturnal'
 import { affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
@@ -283,6 +284,8 @@ export interface ExpeditionState {
   /** (Extra·5) El otro destino de la encrucijada mientras se pueda elegir, y el preferido cuando salga. */
   destAlt: DestinationKind | null
   destPref: DestinationKind | null
+  /** (L5·27) Guardia nocturna: las salidas se hacen de noche, sea la hora que sea. */
+  nightWatch: boolean
   /** (L3·27) Sima Geotérmica abierta (Crónica completa o 1 Nueva Reserva); no se pierde nunca. */
   riftOpen: boolean
   /** (L4·23) Cuenca del Pérmico abierta por una Nueva Reserva (si no, por expediciones). */
@@ -437,6 +440,7 @@ export function newExpeditionState(seed = 1): ExpeditionState {
     cleared: 0,
     destAlt: null,
     destPref: null,
+    nightWatch: false,
     riftOpen: false,
     permianOpen: false,
     stances: newStances(),
@@ -3464,7 +3468,9 @@ export class ExpeditionSystem {
     if (this.mods.diet !== null && d.diet !== this.mods.diet && this.dietOk && this.mods.target !== id) return 0
     // (L3·29) Especie migratoria del día: ×3 en la isla a la que llegó.
     const mig = this.mods.migrant === id && this.mods.migrantBiome === this.state.biome ? ANCESTRAL.migrantWeight : 1
-    return this.baitWeight(id, d) * mig * (this.mods.target === id ? RETO.weight : 1)
+    // (L5·27) De guardia nocturna sale más la fauna que anda de noche.
+    const night = this.state.nightWatch && NOCTURNAL[id] !== undefined ? 1 + NIGHT_WATCH.fauna : 1
+    return this.baitWeight(id, d) * mig * (this.mods.target === id ? RETO.weight : 1) * night
   }
 
   /** (L3·29) ¿Puede aparecer aquí? Las del bioma y la especie migratoria del día en su isla de llegada. */
@@ -4365,6 +4371,7 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.destination = isDestinationKind(o['destination']) ? o['destination'] : 'cave'
   base.permianOpen = o['permianOpen'] === true
   base.riftOpen = o['riftOpen'] === true
+  base.nightWatch = o['nightWatch'] === true
   // (L4) Modos de disparo, Domo, esquirlas y último registro (opcionales).
   base.stances = parseStances(o['stances'])
   base.domeUsed = o['domeUsed'] === true

@@ -331,7 +331,7 @@ export class Trailer {
     }
     const ctx = c.getContext('2d')
     if (!ctx) return
-    const [a, b] = SKIES[this.host.world.dayNight.phase] ?? ['#6fb7de', '#dff1e6']
+    const [a, b] = SKIES[this.host.world.scenePhase] ?? ['#6fb7de', '#dff1e6']
     const g = ctx.createLinearGradient(0, 0, 0, H)
     g.addColorStop(0, a)
     g.addColorStop(1, b)

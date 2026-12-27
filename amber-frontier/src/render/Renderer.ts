@@ -69,6 +69,7 @@ import { SpillRenderer } from './SpillArt'
 import { StalkRenderer } from './StalkRenderer'
 import { StationRenderer } from './StationRenderer'
 import { NightLifeRenderer } from './NightLifeRenderer'
+import { WatchLights } from './WatchLights'
 import { TerrainRenderer } from './TerrainRenderer'
 import { BiomeLifeRenderer } from './BiomeLifeRenderer'
 import { WeatherRenderer } from './WeatherRenderer'
@@ -192,6 +193,7 @@ export class Renderer {
   private drawn = false
   private readonly weather = new WeatherRenderer()
   private readonly night = new NightLifeRenderer()
+  private readonly watch = new WatchLights()
   /** (L4·29) Vida ambiental y fenómenos nocturnos de las islas exteriores. */
   private readonly life = new BiomeLifeRenderer()
   private readonly terrain = new TerrainRenderer()
@@ -352,9 +354,11 @@ export class Renderer {
     setCrest(w.crest)
     this.vehicles.dress(w.livery.paint)
     this.safari.dress(w.livery.paint)
-    let phase = w.dayNight.phase
+    const clock = w.dayNight.phase
     // Hasta que el campamento está pintado se queda la escena en la que estaban, quieta.
-    const resting = w.campShown && !this.clean && (this.atCamp || this.bg.warm('park', phase, WILD_SCENE)) && this.base.prepare(w, width, phase)
+    const resting = w.campShown && !this.clean && (this.atCamp || this.bg.warm('park', clock, WILD_SCENE)) && this.base.prepare(w, width, clock)
+    // El campamento tiene la hora del reloj; el campo, la suya (de guardia nocturna siempre es de noche).
+    let phase = resting ? clock : w.scenePhase
     this.atCamp = resting
     // (L5·3) En el mar entre dos islas: hasta que el barco está pintado se queda la isla de la que se sale.
     const sailing = !resting && w.voyage.on && !this.clean
@@ -544,7 +548,7 @@ export class Renderer {
     const exp = w.expedition
     const right = width + off
     const at = exp.distance + off
-    this.scape.draw(ctx, exp.island, w.dayNight.phase, at, width, scenery0, scenery, w.time, w.lowPower)
+    this.scape.draw(ctx, exp.island, w.scenePhase, at, width, scenery0, scenery, w.time, w.lowPower)
     if (!focus) this.night.drawBack(ctx, exp.biome, phase, w.time, at, width)
     if (!focus && scenery0 === 'full') this.life.drawBack(ctx, exp.biome, phase, w.time, at, width)
     if (w.abyss) drawAbyss(ctx, w.time, width)
@@ -569,7 +573,11 @@ export class Renderer {
     if (pit !== null || w.mineVisit.on) this.mine.drawMouth(ctx, w, w.mineVisit.on ? Math.round(w.mineMouth) : (pit ?? 0), exp.islandA)
     const pad = !focus && scenery0 === 'full' && exp.islandA > 0 ? this.island.helipad(off, right) : null
     if (pad !== null || w.skyVisit.on) this.sky.drawParked(ctx, w, w.skyVisit.on ? Math.round(w.skyPad) : (pad ?? 0), w.skyVisit.on ? 1 : exp.islandA)
+    // (L5·27) Faroles de la guardia nocturna: la estaca, detrás del equipo; su resplandor, por delante.
+    this.watch.step(w, phase === 'night' && !focus)
+    this.watch.drawBack(ctx, w, this.light, off, right)
     if (near) this.drawExpedition(ctx, w, right)
+    this.watch.drawFront(ctx, w, off, right)
     ctx.translate(off, 0)
     if (this.domeFlash > 0) {
       ctx.globalAlpha = (this.domeFlash / DOME_FLASH) * 0.32
@@ -583,6 +591,10 @@ export class Renderer {
     if (exp.biome === 'mirror_salt' && !focus && !w.lowPower && !away) this.life.drawMirror(ctx, width, scenery)
     this.scape.drawNear(ctx, exp.island, at, width, scenery0, scenery, w.time, w.lowPower)
     this.stalk.drawAir(ctx, w, width, at)
+    // La linterna de quien va delante y las luciérnagas, por debajo de carteles y barras.
+    const lead = w.cast.of(w.formation()[0] ?? 'tracker')
+    const leadX = Math.round(lead.x) - off
+    if (!focus) this.night.drawFront(ctx, exp.biome, phase, w.time, width, leadX, Math.round(LAMP_Y + laneY(lead.z) + lampDrop(lead.move)), lead.face, !lead.aboard && !exp.stalk.quiet)
     ctx.translate(-off, 0)
     this.island.drawLabels(ctx, w, off, right)
     if (!this.clean && !w.mineVisit.on && !w.skyVisit.on) this.island.drawPins(ctx, w)
@@ -592,9 +604,6 @@ export class Renderer {
       this.drawCombatHud(ctx, w)
     }
     ctx.translate(off, 0)
-    const lead = w.cast.of(w.formation()[0] ?? 'tracker')
-    const leadX = Math.round(lead.x) - off
-    if (!focus) this.night.drawFront(ctx, exp.biome, phase, w.time, width, leadX, Math.round(LAMP_Y + laneY(lead.z) + lampDrop(lead.move)), lead.face, !lead.aboard && !exp.stalk.quiet)
     if (this.sonar > 0) this.drawSonar(ctx, leadX + 26 * lead.face, GROUND_Y - 70)
   }
 
@@ -619,7 +628,8 @@ export class Renderer {
     this.light.set(phase, 1)
     this.bg.draw(ctx, 'park', phase, 0, width, scenery, s.sceneryOpacity, WILD_SCENE, w.time, w.lowPower)
     // La escena a la que se vuelve se prepara a ratos con la hora de ahora, para que el regreso sea inmediato.
-    if (this.backPhase !== phase && this.bg.settled && (w.mode === 'expedition' ? this.scape.warm(w.expedition.biome, phase) : this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic)))) this.backPhase = phase
+    const back = w.scenePhase
+    if (this.backPhase !== back && this.bg.settled && (w.mode === 'expedition' ? this.scape.warm(w.expedition.biome, back) : this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic)))) this.backPhase = back
     this.base.draw(ctx, w, this.vehicles, s.sceneryOpacity, scenery !== 'full')
     this.fade.after(ctx)
     this.drawEdges(ctx, width)
@@ -928,6 +938,8 @@ export class Renderer {
     o.wet = isSea(exp.biome)
     o.kit = kitOf(exp.biome)
     o.lights = this.landPhase === 'night' && !o.wet && !exp.stalk.quiet
+    // De guardia, las linternas alumbran de verdad.
+    o.beam = 0.45 + this.watch.level * 0.5
     // Plantando cara, los instrumentos se disparan como en la Arena.
     const facing = exp.stalk.facing
     o.shots = fighting && (!field || facing) ? exp.squad.shots : null

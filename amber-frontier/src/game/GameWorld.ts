@@ -13,7 +13,7 @@ import {
   crewFx, newCrew, newCrewFx, PET_IDS, rationCap, toggleRelic, unlockRelic, vehicleCost, type CrewState, type DroneMode, type PetId, type QuickId,
   type RelicId,
 } from './crew/FieldCrew'
-import { HERD_SCENE, NIGHT_FX, SKY, STALK, TRAVERSE, TRUST, WEATHER } from './config'
+import { HERD_SCENE, NIGHT_FX, NIGHT_WATCH, SKY, STALK, TRAVERSE, TRUST, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
 import { ResponseTeam } from './world/ResponseTeam'
@@ -98,7 +98,7 @@ import { budgetPerk, budgetReached } from './progression/Budget'
 import { RESEARCH_COUNT, researchReward, researchView, type ResearchCtx, type ResearchView } from './endgame/Research'
 import { BASE_BIOMES, isOuterBiome, RIFT, type BaseBiomeId, type OuterBiomeId } from './world/biomes'
 import { AtlasSystem, mulberry, newAtlasState, SECTORS, SKETCH_PLATES, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
-import { DayNightSystem } from './world/DayNightSystem'
+import { DayNightSystem, type DayPhase } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
 import { harborKey, ISLAND_LENGTH, mineKey, mod, nearest, newSeed, padKey, ringOf } from './world/Island'
 import { IslandView } from './world/IslandView'
@@ -549,7 +549,7 @@ export class GameWorld {
     ex.onAttack = this.settings.onAttack
     ex.unattended = this.mode !== 'expedition' || this.hidden || isCalm(this.settings)
     if (!k.on && !ex.wild) return
-    ex.concealment = this.weather.enabled && this.weather.kind === 'fog' ? STALK.cover.fog : this.dayNight.phase === 'night' ? STALK.cover.night : 0
+    ex.concealment = this.weather.enabled && this.weather.kind === 'fog' ? STALK.cover.fog : this.fieldPhase === 'night' ? STALK.cover.night : 0
     ex.stalkSkill = Math.min(1, this.team.member('tracker').level / STALK.mastery)
     // De quien se deja ver de cerca no hay nada que temer: ni latidos ni resuello.
     if (!k.on || k.open || this.mode !== 'expedition' || this.hidden || k.phase === 'way') return
@@ -877,7 +877,7 @@ export class GameWorld {
   /** (L4·25) Eclipse Breve: solo de día y a cielo abierto (ni bajo el agua, ni en la Sima, ni con niebla perpetua). */
   private get eclipseChance(): number {
     const b = this.expedition.biome
-    if (this.mode === 'park' || isSea(b) || b === RIFT || this.dayNight.phase === 'night' || this.weeklyFx.fog) return 0
+    if (this.mode === 'park' || isSea(b) || b === RIFT || this.fieldPhase === 'night' || this.weeklyFx.fog) return 0
     return WEATHER.eclipseChance
   }
 
@@ -988,6 +988,25 @@ export class GameWorld {
       this.events.push({ type: 'progressChanged' })
     }
     return r
+  }
+
+  /** (L5·27) Hora a la que se sale al campo: la del reloj o, con la guardia nocturna, siempre de noche. */
+  get fieldPhase(): DayPhase {
+    return this.expedition.state.nightWatch ? 'night' : this.dayNight.phase
+  }
+
+  /** Hora de lo que se está viendo: el campo tiene la suya; el Parque, la del reloj. */
+  get scenePhase(): DayPhase {
+    return this.mode === 'expedition' ? this.fieldPhase : this.dayNight.phase
+  }
+
+  /** (L5·27) Pone o quita la guardia nocturna. El paisaje cambia de hora con el mismo fundido que al anochecer. */
+  setNightWatch(v: boolean): void {
+    const s = this.expedition.state
+    if (s.nightWatch === v) return
+    s.nightWatch = v
+    this.toasts.push(t(v ? 'toast.watchOn' : 'toast.watchOff'), t(v ? 'toast.watchOnText' : 'toast.watchOffText'), '#a5b4fc', 5)
+    this.events.push({ type: 'progressChanged' })
   }
 
   setAutoAdvance(v: boolean): void {
@@ -1421,14 +1440,14 @@ export class GameWorld {
     // (L2·7) Estación del parque según el mes real.
     this.season = SEASON_BY_MONTH[new Date(now).getMonth()] ?? 'summer'
     // (L2·5) Fosa Abisal: la Laguna avanzada de noche.
-    const abyss = this.expedition.biome === 'coral_lagoon' && this.dayNight.phase === 'night' && this.expedition.state.completed.coral_lagoon >= ABYSS.minRuns
+    const abyss = this.expedition.biome === 'coral_lagoon' && this.fieldPhase === 'night' && this.expedition.state.completed.coral_lagoon >= ABYSS.minRuns
     if (abyss !== this.abyss) {
       this.abyss = abyss
       if (abyss && this.mode === 'expedition') this.toasts.push(t('toast.abyss'), t('toast.abyssText'), '#22d3ee', 6)
     }
     // (L4·29) Fenómeno nocturno de las islas nuevas.
     const b = this.expedition.biome
-    const night = this.dayNight.phase === 'night' && isOuterBiome(b) ? b : null
+    const night = this.fieldPhase === 'night' && isOuterBiome(b) ? b : null
     if (night !== this.nightBiome) {
       this.nightBiome = night
       if (night && this.mode === 'expedition') this.toasts.push(t(`night.${night}.name`), t(`night.${night}.fx`), '#a5b4fc', 6)
@@ -1651,9 +1670,10 @@ export class GameWorld {
     this.funds = 0
     this.team.state = newTeamState()
     // El mundo es el mismo: se vuelve a desembarcar en él.
-    const { destPref, seed } = this.expedition.state
+    const { destPref, seed, nightWatch } = this.expedition.state
     this.expedition.state = newExpeditionState(seed)
     this.expedition.state.destPref = destPref
+    this.expedition.state.nightWatch = nightWatch
     this.expedition.hasEvent = false
     this.expedition.reload()
     this.view.reset()
@@ -1691,7 +1711,7 @@ export class GameWorld {
     const surface = field && !this.mineVisit.below && !this.skyVisit.above && !this.voyage.on && this.expedition.raid === null
     s.sky = surface ? !isSea(this.expedition.biome) : !field && !this.visit.on && this.settings.parkView !== 'safari'
     s.coast = surface && (isSea(this.expedition.biome) || this.expedition.biome === 'tar_marsh')
-    s.phase = this.dayNight.phase
+    s.phase = this.scenePhase
     s.wet = this.weather.enabled && (this.weather.kind === 'rain' || this.weather.kind === 'storm')
     s.distance = this.expedition.distance
     s.width = this.width
@@ -3361,7 +3381,9 @@ export class GameWorld {
 
   /** (16) Tirada de morfo (más probable con pureza genómica del 25 %). El mítico no sale aquí. */
   private rollMorph(id: SpeciesId, catalyst = false, hatching = false): MorphId {
-    if (this.rng() >= this.morphChance(id, catalyst, hatching)) return 'normal'
+    // (L5·27) De guardia nocturna, el Plumaje Luminoso (el último de la lista) sale un 20 % más; los demás, igual.
+    const glow = !hatching && this.expedition.state.nightWatch ? NIGHT_WATCH.morph : 0
+    if (this.rng() >= this.morphChance(id, catalyst, hatching) * (1 + glow / COMMON_MORPHS.length)) return 'normal'
     // (L3·11) Con catalizador, el morfo sale entre los que aún faltan en el Álbum.
     const seen = this.album.state.entries[id].morphs & COMMON_MORPH_MASK
     const missing = catalyst ? COMMON_MORPHS.length - bits(seen) : 0
@@ -3372,7 +3394,7 @@ export class GameWorld {
         return COMMON_MORPHS[i] ?? 'albino'
       }
     }
-    return COMMON_MORPHS[Math.floor(this.rng() * COMMON_MORPHS.length)] ?? 'albino'
+    return COMMON_MORPHS[Math.min(COMMON_MORPHS.length - 1, Math.floor(this.rng() * (COMMON_MORPHS.length + glow)))] ?? 'albino'
   }
 
   private sealMorph(id: SpeciesId, morph: MorphId): void {
@@ -6345,7 +6367,7 @@ export class GameWorld {
 
   /** Luz dorada (amanecer/atardecer) o Ráfaga activa: +1 estrella en las fotos. */
   private get goldenLight(): boolean {
-    const p = this.dayNight.phase
+    const p = this.fieldPhase
     return p === 'dawn' || p === 'dusk' || this.team.effects.burst > 0
   }
 

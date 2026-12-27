@@ -20,6 +20,7 @@ import { dinoPortraitUrl, inclusionGemUrl, portraitImg, trophyUrl } from '../por
 import { cladeBlock } from '../cladeBlock'
 import { studySeals } from '../stalkBlock'
 import { herdCount, herdSeals } from '../herdBlock'
+import { nightLine } from '../watchBlock'
 import { reserveLogBlock } from '../reserveLogBlock'
 import { compareBlock } from '../compareBlock'
 import { catalystEggButton, commonPending, morphPips, morphsQueue, morphsText, regionsText, traitList } from '../morphs'
@@ -124,6 +125,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
       const name = el('div', 'tb-strong', def.name)
       name.style.color = `var(--r-${def.rarity})`
       const seals = studySeals(world, id)
+      const night = nightLine(id)
       body.append(
         name,
         el('div', 'tb-small tb-muted', `${rarityName(def.rarity)} · ${dietName(def.diet)}`),
@@ -131,6 +133,8 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
         el('div', 'tb-small tb-muted', t('ui.album.temper', { t: temperamentName(TEMPERAMENT_OF[id]), who: t(`spec.${TEMPERAMENT[TEMPERAMENT_OF[id]].best}.name`) })),
         // Cómo se toma que se le acerque gente: de cerca, con cuidado o solo a escondidas.
         trustLine(id),
+        // (L5·27) Si andaba de noche, y por qué se cree.
+        ...(night ? [night] : []),
         // (L4·1) Afinidad táctica de su familia.
         affinityLines(id),
         el('div', 'tb-small', t('ui.album.entry', {

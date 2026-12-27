@@ -691,7 +691,7 @@ function tickAudio(): void {
   const corner = !inPark ? null : world.tourShown ? 'safari' : world.park.place === 'lagoon' ? 'oceanarium' : 'park'
   music.settle(corner, world.expedition.biome, now)
   const pulse = world.scenePulse
-  const night = world.dayNight.isNight
+  const night = world.scenePhase === 'night'
   const mood = music.moodFor({ park: inPark && !world.emergencyShown, boss: fight, peaceful: isCalm(s), focus: world.pomodoro.state === 'focus' }, now)
   musicPlayer.mood = mood
   musicPlayer.scene = music.choose(mood, night)
@@ -703,7 +703,7 @@ function tickAudio(): void {
   soundscape.update({
     biome: world.mode === 'park' || world.voyage.on ? 'park' : world.mineShown ? 'mine' : world.skyShown ? 'sky' : world.expedition.biome,
     weather: world.weather.kind,
-    night: world.dayNight.isNight,
+    night,
     enabled: s.ambientOn,
     muted: isQuiet(s),
     volume: s.ambientVolume,

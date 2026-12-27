@@ -192,7 +192,7 @@ export class SkyRenderer {
     }
     this.quiet = 0
     this.open(f)
-    this.baker.begin(w.dayNight.phase, w.time)
+    this.baker.begin(w.scenePhase, w.time)
     this.baker.ask(keyOf(SCENE, -1), false)
     if (this.rim > 0) this.baker.ask(keyOf(VEIL), false)
     this.baker.ask(keyOf(CLOUDS), false)
@@ -224,7 +224,7 @@ export class SkyRenderer {
   drawParked(ctx: CanvasRenderingContext2D, w: GameWorld, x: number, a: number): void {
     const v = w.skyVisit
     if (v.above) return
-    const phase = w.dayNight.phase
+    const phase = w.scenePhase
     const rotor = v.on ? v.heli.rotor : 0
     const up = v.on ? Math.max(0, Math.round(v.heli.y)) : 0
     this.heli.draw(ctx, w, x, GROUND_Y - PAD_ISLE - up, rotor, v.on ? v.heli.lean : 0, phase, a)
@@ -264,7 +264,7 @@ export class SkyRenderer {
     this.last = w.time
     this.quiet = 0
     this.open(f)
-    const phase = w.dayNight.phase
+    const phase = w.scenePhase
     const vx = v.view.px + w.view.px
     const vy = v.view.y
     const seg = segment(vy)
@@ -393,7 +393,7 @@ export class SkyRenderer {
     const v = w.skyVisit
     const f = v.field
     if (!f) return
-    const phase = w.dayNight.phase
+    const phase = w.scenePhase
     const vx = v.view.px + w.view.px
     const vy = v.view.y
     const time = w.lowPower ? 0 : w.time

@@ -64,7 +64,7 @@ export class PhotoMode {
     const [period, metres] = PALEO[got.species]
     const shot: PhotoShot = {
       scene: got.canvas,
-      phase: world.dayNight.phase,
+      phase: world.scenePhase,
       x: 0,
       y: 0,
       zoom: 1,
@@ -137,7 +137,7 @@ export class PhotoMode {
         const again = this.host.capture()
         if (!again) return
         shot.scene = again.canvas
-        shot.phase = world.dayNight.phase
+        shot.phase = world.scenePhase
         zoomTo(shot.zoom, again.x, again.y)
       }, 'rotate'),
     )

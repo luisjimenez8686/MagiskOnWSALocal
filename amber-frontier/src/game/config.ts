@@ -3308,11 +3308,18 @@ export const PANELS = {
   servicesPark: 2,
   inspectSpecies: INSPECTION.minSpecies,
   tradeRuns: 1,
+  watchRuns: 3,
   challengeRuns: ENDGAME.weeklyMinRuns,
   cladeSeen: 6,
   gap: 40,
   cardSeconds: 24,
 } as const
+
+/**
+ * (L5·27) Guardia nocturna de campo: cuánto más aparecen la fauna nocturna y el Plumaje Luminoso, y los faroles que jalonan
+ * el camino (px entre uno y otro, y lo que se desvía cada uno).
+ */
+export const NIGHT_WATCH = { fauna: 0.2, morph: 0.2, pitch: 236, jitter: 58 } as const
 
 /** (L5·3) Travesía marítima entre dos islas: lo que dura (s) y fila desde la que un clic la salta (encima solo hay cielo). */
 export const VOYAGE = { seconds: 7, clickTop: 30 } as const
