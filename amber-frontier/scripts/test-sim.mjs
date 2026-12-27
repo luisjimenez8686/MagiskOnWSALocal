@@ -77,7 +77,7 @@ const MODULES = [
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
-  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
+  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/FieldRisk', 'src/game/Spill', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -5951,7 +5951,7 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
     const with_ = (act) => m.SPECIES_IDS.filter((id) => m.studyAct(id, 'hunt') === act)
     check('cada una hace lo que le toca: picados los que vuelan, bancos los que nadan, duelos los grandes herbívoros', with_('dive').every((id) => m.SPECIES[id].diet === 'flyer') && with_('shoal').every((id) => m.SPECIES[id].diet === 'swimmer') && with_('duel').every((id) => m.SPECIES[id].diet === 'herbivore' && m.SPECIES[id].size !== 'small') && with_('hunt').every(m.isHunter) && with_('hunt').length === hunters.length)
     const nerve = (n) => m.SPECIES_IDS.filter((id) => m.nerveOf(id) === n)
-    check('si los descubren: el cazador carga, quien sabe defenderse amaga y los demás se espantan', nerve('charge').length === hunters.length + 1 && nerve('charge').includes('velociraptor') && hunters.every((id) => m.nerveOf(id) === 'charge') && nerve('bluff').length >= 10 && nerve('bluff').every((id) => m.SPECIES[id].diet === 'herbivore' && m.SPECIES[id].size !== 'small') && nerve('bolt').length >= 20 && nerve('bolt').includes('pteranodon'), m.SPECIES_IDS.length - nerve('bolt').length)
+    check('si los descubren: el cazador carga, quien sabe defenderse amaga y los demás se espantan', nerve('charge').length === hunters.length + 3 && ['velociraptor', 'quetzalcoatlus', 'hatzegopteryx'].every((id) => nerve('charge').includes(id)) && hunters.every((id) => m.nerveOf(id) === 'charge') && nerve('bluff').length >= 10 && nerve('bluff').every((id) => m.SPECIES[id].diet === 'herbivore' && m.SPECIES[id].size !== 'small') && nerve('bolt').length >= 20 && nerve('bolt').includes('pteranodon'), m.SPECIES_IDS.length - nerve('bolt').length)
     check('las tres reacciones y las nueve escenas tienen nombre en los cinco idiomas', ['es', 'en', 'pt', 'fr', 'de'].every((l) => { m.setLocale(l); return m.STUDY_ACTS.every((a) => !m.t(`stalk.act.${a}`).startsWith('stalk.')) && ['bolt', 'bluff', 'flee', 'kept', 'fleeText'].every((k) => !m.t(`toast.stalk.${k}`).startsWith('toast.')) }))
     m.setLocale('es')
     // Los que se baten se tocan con el morro: su medida es suya, no la de por defecto.
@@ -6363,14 +6363,14 @@ if (section('Cara a cara: huir o plantar cara')) {
   const aided = runs.at(-2)
   check('sin suerte, pero con la bengala a tiempo en cada carga, se le para igual', /calm/.test(path(aided)) && aided.beats.length === m.chargesOf('triceratops'), `${path(aided)} ${aided.beats}`)
   every('el animal no da saltos ni se sale de la pantalla', (r) => r.jump === 0 && r.off === 0)
-  every('con la carga lanzada están todos recogidos, y nunca toca a nadie', (r) => r.late < 26 && r.touch === 0)
+  every('con la carga lanzada están todos recogidos, y mientras corre no toca a nadie', (r) => r.late < 26 && r.touch === 0)
   every('despliegan la torreta para aguantar', (r) => r.plan !== 'stand' || r.turret > 0)
-  every('nadie sale herido y siempre se gana algo', (r) => r.hp > 0 && r.after > 0)
+  every('si gana el animal no se saca nada y alguien sale herido; si no, siempre se gana algo', (r) => r.hp > 0 && (r.beats.length === K.lives && !/calm/.test(path(r)) ? r.after < 60 && r.w.risk.wounded === 1 : r.after > 0 && r.w.risk.wounded === 0))
   every('quien elige lo tiene a la vista unos segundos', (r) => r.box > 40 && r.face > 2)
   check('haberle aguantado la mirada queda en el Álbum; huir o perder, no', runs.every((r) => r.faced === (/calm/.test(path(r)) ? 1 : 0)), runs.map((r) => r.faced).join(''))
   check('ganar da mucho más que huir, y perder no compensa', cases.every((_, i) => by(i, 0).after > by(i, 2).after * 1.5 && by(i, 1).after <= by(i, 0).after * 0.6), cases.map((_, i) => [0, 1, 2].map((n) => by(i, n).after.toFixed(0)).join('/')).join(' '))
   check('de una manada, los demás huyen y el que carga es uno', runs.filter((r) => r.from === 'herd').every((r) => r.sudden === true && r.herd >= 1) && runs.filter((r) => r.from !== 'herd').every((r) => r.sudden === false))
-  every('después de un ataque hay un respiro antes de otra sorpresa', (r) => r.peace >= 0 && r.peace <= K.rest)
+  every('después de un ataque hay un respiro antes de otra sorpresa', (r) => r.peace >= 0 && r.peace <= Math.max(K.rest, m.HURT.peace))
   {
     // ---- quién decide
     const wait = (plan, edit, pick) => {
@@ -6407,7 +6407,7 @@ if (section('Cara a cara: huir o plantar cara')) {
     const v = reopen5(w)
     check('y el respiro también', v.expedition.state.stalk.peace === 1)
     check('una partida anterior se abre igual', (() => { const g = reopen5(w, (o) => { delete o.expedition.stalk.peace; for (const e of Object.values(o.album.entries)) delete e.faced }); return g.expedition.state.stalk.peace === 0 && g.album.state.entries.trex.faced === 0 })())
-    check('un guardado manipulado no rompe nada', JUNK.every((j) => { const g = reopen5(w, (o) => { o.expedition.stalk.peace = j; o.album.entries.trex.faced = j; o.album.entries.gallimimus.faced = 9 }); const p = g?.expedition.state.stalk.peace; return g !== null && Number.isInteger(p) && p >= 0 && p <= K.rest && Number.isInteger(g.album.state.entries.trex.faced) && g.album.state.entries.trex.faced >= 0 && g.album.state.entries.gallimimus.faced === 0 }))
+    check('un guardado manipulado no rompe nada', JUNK.every((j) => { const g = reopen5(w, (o) => { o.expedition.stalk.peace = j; o.album.entries.trex.faced = j; o.album.entries.gallimimus.faced = 9 }); const p = g?.expedition.state.stalk.peace; return g !== null && Number.isInteger(p) && p >= 0 && p <= Math.max(K.rest, m.HURT.peace) && Number.isInteger(g.album.state.entries.trex.faced) && g.album.state.entries.trex.faced >= 0 && g.album.state.entries.gallimimus.faced === 0 }))
     check('lo que se deja dicho para un ataque se lee con cuidado', m.ATTACK_PLANS.every(m.isAttackPlan) && JUNK.every((j) => !m.isAttackPlan(j)) && m.parseSettings({ onAttack: 'stand' }).onAttack === 'stand' && JUNK.every((j) => m.parseSettings({ onAttack: j }).onAttack === 'auto'))
   }
   {
@@ -6436,6 +6436,139 @@ if (section('Cara a cara: huir o plantar cara')) {
   }
   check('suena: galope, bengala y dardo', ['gallop', 'flash', 'dart'].every((n) => m.SOUND_NAMES.includes(n)))
   check('la tensión, al máximo mientras dura y casi nada al calmarse', (() => { const k = new m.Stalk(); k.begin('trex', 'roar', null, 1); const d = (p) => { k.enter(p); return k.dread }; return d('face') === 1 && d('stand') === 1 && d('calm') < 0.4 })())
+}
+
+if (section('Los dinosaurios también ganan')) {
+  const H = m.HURT, K = m.ATTACK, ids = m.SPECIALIST_IDS
+  {
+    // ---- las cuentas
+    const fresh = () => new m.FieldRisk(m.newFieldRisk())
+    const r = fresh(), stock = { trex: 9, triceratops: 1000 }
+    r.gather(1000, 40, 30); r.sample('trex', 9); r.sample('triceratops', 50); r.sample('trex', -4)
+    const got = {}
+    const spill = (k, spare = { funds: 1e9, wood: 1e9, stone: 1e9 }) => r.spill(k, spare, (id) => stock[id], (id, n) => { got[id] = (got[id] ?? 0) + n; stock[id] -= n })
+    const l = { ...spill(0.25) }
+    check('se pierde esa parte de lo recogido en la salida, cosa por cosa', l.funds === 250 && l.wood === 10 && l.stone === 7 && l.dna === 3 + 13 && got.trex === 3 && got.triceratops === 13 && r.state.haul.funds === 750 && r.state.haul.dna.trex === 6, JSON.stringify(l))
+    const poor = { ...spill(1, { funds: 12.9, wood: 0, stone: -5 }) }
+    check('nunca más de lo que queda por perder, ni deja nada en negativo', poor.funds === 12 && poor.wood === 0 && poor.stone === 0 && stock.trex === 0 && stock.triceratops > 0 && Object.values(r.state.haul.dna).every((n) => n > 0), JSON.stringify(poor))
+    r.secure()
+    check('al terminar la salida ya no hay nada que perder', !r.loaded && r.samples === 0 && Object.values(spill(1)).every((n) => n === 0))
+    const w = fresh()
+    check('dos heridos a la vez como mucho, y nadie dos veces', w.wound('vet', 'trex') && !w.wound('vet', 'trex') && w.wound('tracker', 'trex') && !w.wound('ranger', 'trex') && w.wounded === H.max && w.fit.vet === H.fit && w.fit.ranger === 1)
+    const well = []
+    for (let s = 0; s < H.heal + 5; s++) { const id = w.mend(1); if (id) well.push(id) }
+    check('se curan solos con el tiempo, y se avisa de cada uno', well.length === 2 && new Set(well).size === 2 && w.wounded === 0 && w.fit.vet === 1 && w.state.by.vet === null, well.join())
+    w.wound('vet', 'trex')
+    const full = w.cureCost('vet')
+    for (let s = 0; s < H.heal * 0.7; s++) w.mend(1)
+    check('la cura cuesta menos cuanto menos falta, y nunca es gratis', full === H.cure && w.cureCost('vet') < full / 2 && w.cureCost('vet') >= 1 && w.cure('vet') && !w.cure('vet') && w.fit.vet === 1)
+    const odds = [0, 0.5, 1, 1.5, 2, 9].map(m.catchChance)
+    check('huir también tiene su riesgo: menos cuanto mejor va el equipo, nunca nulo ni seguro', odds.every((p, i) => p >= K.catch.min && p <= K.catch.max && (i === 0 || p <= odds[i - 1])) && odds[0] > odds[5] + 0.1, odds.map((p) => p.toFixed(2)).join(' '))
+    check('un guardado manipulado no rompe nada', JUNK.every((j) => [j, { hurt: j, by: j, haul: j, beaten: j }, { hurt: { tracker: j, vet: 1e9, ranger: 1e9, engineer: 1e9 }, by: { vet: j }, haul: { funds: j, wood: -4, stone: Infinity, dna: { trex: j, nadie: 4 } } }].every((raw) => { const s = m.parseFieldRisk(raw), hurt = ids.filter((id) => s.hurt[id] > 0); return ids.every((id) => Number.isFinite(s.hurt[id]) && s.hurt[id] >= 0 && s.hurt[id] <= H.heal && (s.by[id] === null || m.isSpeciesId(s.by[id]))) && hurt.length <= H.max && [s.haul.funds, s.haul.wood, s.haul.stone, s.beaten].every((n) => Number.isFinite(n) && n >= 0) && Object.keys(s.haul.dna).every(m.isSpeciesId) })))
+  }
+  {
+    // ---- lo que se ve caer
+    for (const wet of [false, true]) {
+      const s = new m.Spill(rngOf(9))
+      for (let i = 0; i < 40; i++) s.toss(['crate', 'coin', 'vial', 'wood'][i % 4], 400, 34, i % 3 ? -1 : 1, wet)
+      let low = 0, wide = 0, settled = 0
+      for (let i = 0; i < 40 * 30 && s.busy; i++) { s.step(1 / 30, 0, wet); for (const it of s.items) if (it.on) { low = Math.min(low, it.y); wide = Math.max(wide, Math.abs(it.x - 400)); if (it.y === 0 && it.vy === 0) settled++ } }
+      check(`lo que cae se queda en el suelo${wet ? ' también bajo el agua' : ''}, cerca, y con el tiempo desaparece`, low === 0 && wide > 10 && wide < 160 && settled > 100 && !s.busy && s.items.length === 14, `${wide.toFixed(0)} px`)
+    }
+  }
+  // ---- en la isla: gana el animal
+  const face = (seed, biome, id, plan, { from = 'spot', luck = false, width = 1024, catches = null, hurt = [] } = {}) => {
+    const w = field5(seed, biome)
+    w.resize(width)
+    for (const x of Object.values(w.team.state.members)) x.level = 30
+    w.settings.onAttack = plan
+    for (const h of hurt) w.risk.wound(h, id)
+    const ex = w.expedition, k = ex.stalk, f = k.fight, size = f.size.bind(f)
+    f.size = (...a) => { size(...a); f.rng = () => (luck ? 0.05 : 0.97) }
+    const r = { w, k, ex, id, steps: [], blows: [], falls: 0, up: 0, near: Infinity, out: null, stage: 0 }
+    const step = ex.stalkStep.bind(ex)
+    ex.stalkStep = (what, ...a) => { r.steps.push(what); return step(what, ...a) }
+    if (!ex.orderStalk(id)) return { ...r, out: 'sin encargo' }
+    let last = null, was = null
+    until5(w, 900, () => r.out !== null, () => {
+      if (k.phase !== last) {
+        if (k.phase === 'way') { k.begin(id, 'roar', null, seed); k.earnest = true; k.lurk = from === 'ambush' ? 0.5 : 0 }
+        if (k.phase === 'face') {
+          // Lo que llevan encima en ese momento, en cifras redondas.
+          w.risk.secure()
+          w.risk.gather(10000, 100, 100); w.risk.sample(id, 100)
+          w.funds = 50000; w.resources.wood = w.resources.stone = 500; w.incubator.state.dna[id] = 300
+          r.stage = ex.state.stage; r.faced = true
+        }
+        if (k.phase === 'charge' && catches !== null) k.chases = catches
+        last = k.phase
+      }
+      if (from === 'spot' && k.phase === 'watch' && k.t > 3) { k.alarm = 1; k.wind = 1; if (k.mood !== 'feed') k.moodT = 99 }
+      const now = [w.funds, w.incubator.state.dna[id], w.resources.wood, w.risk.wounded]
+      if (r.faced && was && now[1] < was[1]) { const d = w.cast.members.find((c) => c.down > 0); r.blows.push({ funds: was[0] - now[0], dna: was[1] - now[1], wood: was[2] - now[2], hurt: now[3] - was[3], who: d?.id ?? null, gap: Math.abs((d ? d.x : ex.vehicleRear) - w.quarryX), rammed: w.rammed < 0.2 }) }
+      was = now
+      if (w.cast.members.some((c) => c.move === 'fall')) r.falls++
+      if (r.faced && k.phase === 'off') r.out = 'fin'
+    })
+    return r
+  }
+  const lose = [['frost_plateau', 'trex', 1024, 'spot'], ['coral_lagoon', 'mosasaurus', 560, 'ambush'], ['ash_peaks', 'allosaurus', 300, 'ambush'], ['ash_peaks', 'quetzalcoatlus', 1024, 'spot']].map(([b, id, width, from], i) => face(300 + i, b, id, 'stand', { from, width }))
+  const tell = (l) => l.map((r) => `${r.id}: ${r.out} ${r.steps.join('>')} ${JSON.stringify(r.blows)} heridos ${r.w.risk.wounded} etapa ${r.stage}→${r.ex.state.stage}`).join('; ').slice(0, 1500)
+  check('si se le cuela dos veces, gana él: primero derriba a alguien y después lo hiere', lose.every((r) => r.out === 'fin' && r.steps.filter((x) => x === 'hit').length === 2 && r.blows.length === 2 && r.blows[0].hurt === 0 && r.blows[1].hurt === 1 && r.blows[0].who !== null && r.blows[1].who !== null && r.falls > 40), tell(lose))
+  const cut = (n, k) => Math.floor(n * k), first = cut(10000, H.loss.knock), second = cut(10000 - first, H.loss.wound)
+  check('y cada golpe cuesta lo suyo: un 10 % y luego un 35 % de lo recogido', H.loss.knock === 0.1 && H.loss.wound === 0.35 && lose.every((r) => r.blows[0].funds === first && r.blows[0].dna === 10 && r.blows[0].wood === 10 && r.blows[1].funds === second && r.blows[1].dna === 32 && r.w.funds >= 50000 - first - second), tell(lose))
+  check('el golpe cae sobre quien está en el suelo', lose.every((r) => r.blows.every((b) => b.gap < 14)), lose.map((r) => r.blows.map((b) => b.gap.toFixed(0)).join('/')).join(' '))
+  check('ni estudio ni sello, y la etapa se repite', lose.every((r) => r.ex.state.stage === r.stage && r.w.album.state.entries[r.id].faced === 0 && r.w.risk.state.beaten === 1), tell(lose))
+  check('después dejan al equipo un respiro', lose.every((r) => r.ex.state.stalk.peace >= K.rest && r.ex.state.stalk.peace <= Math.max(K.rest, H.peace)), lose.map((r) => r.ex.state.stalk.peace).join())
+  check('bajo el agua, si los pillan fuera, la jaula baja antes del ataque', lose[1].steps.includes('cage') && lose[1].steps.indexOf('cage') < lose[1].steps.indexOf('landed') && lose[1].steps.indexOf('landed') < lose[1].steps.indexOf('rush') && !lose[0].steps.includes('cage'), lose[1].steps.join('>'))
+  {
+    const a = face(310, 'frost_plateau', 'trex', 'stand', { luck: true })
+    check('si ganan ellos, nadie cae y no se pierde nada', a.out === 'fin' && a.blows.length === 0 && a.falls === 0 && a.w.risk.wounded === 0 && a.w.album.state.entries.trex.faced === 1, tell([a]))
+    const b = face(311, 'frost_plateau', 'trex', 'flee', { catches: true }), c = face(311, 'frost_plateau', 'trex', 'flee', { catches: false })
+    check('huyendo, si los alcanza, muerde la carga: un 15 %, y nadie sale herido', b.out === 'fin' && b.blows.length === 1 && b.blows[0].funds === 1500 && b.blows[0].dna === 15 && b.blows[0].rammed && b.w.risk.wounded === 0 && b.steps.filter((x) => x === 'snatch').length === 1, tell([b]))
+    check('y si no los alcanza, se van con todo', c.out === 'fin' && c.blows.length === 0 && !c.steps.includes('snatch'), tell([c]))
+    const d = face(312, 'frost_plateau', 'trex', 'stand', { hurt: ['tracker', 'vet'] })
+    check('con dos de baja no hay más heridos, pero lo recogido se pierde igual', d.out === 'fin' && d.w.risk.wounded === H.max && d.blows.length === 2 && d.blows.every((x) => x.hurt === 0 && x.who !== 'tracker' && x.who !== 'vet') && d.blows[1].funds === second, tell([d]))
+  }
+  {
+    // ---- después: rinde menos, cojea, se cura
+    const w = lose[0].w, who = ids.find((id) => w.risk.isHurt(id)), atk = () => w.expedition.squad.stats.atk[who]
+    const low = atk()
+    let limp = 0, hop = 0
+    until5(w, 40, () => false, () => { const c = w.cast.of(who); if (c.move === 'limp') limp++; else if (c.move === 'walk' || c.move === 'hike') hop++ })
+    check('quien está herido cojea al andar', limp > 20 && hop === 0, `${who} ${limp} ${hop}`)
+    const v = reopen5(w)
+    check('las heridas y lo recogido se guardan', v.risk.isHurt(who) && Math.abs(v.risk.state.hurt[who] - w.risk.state.hurt[who]) < 1 && v.risk.state.by[who] === 'trex' && v.risk.fit[who] === H.fit && v.risk.state.beaten === 1 && Math.abs(v.risk.state.haul.funds - w.risk.state.haul.funds) < 1)
+    check('una partida anterior se abre sin heridos', (() => { const g = reopen5(w, (o) => { delete o.fieldRisk }); return g.risk.wounded === 0 && !g.risk.loaded && g.funds > 0 })())
+    check('y una manipulada, también', JUNK.every((j) => { const g = reopen5(w, (o) => { o.fieldRisk = j }); return g !== null && g.risk.wounded === 0 }))
+    w.resources.rations = 0
+    const no = !w.canTreat(who) && !w.treat(who)
+    w.resources.rations = 100
+    const cost = w.risk.cureCost(who), yes = w.treat(who)
+    check('con raciones se cura en el acto y vuelve a rendir del todo', no && yes && !w.risk.isHurt(who) && w.resources.rations === 100 - cost && atk() > low * 1.4, `${cost} raciones, ${low.toFixed(1)} → ${atk().toFixed(1)}`)
+    const p = lose[1].w
+    p.settings = { ...p.settings, pomoPreset: 'custom', pomoFocus: 1, pomoBreak: 1 }
+    p.startPomodoro(p.now, true)
+    const hurt = p.risk.wounded
+    until5(p, 90, () => p.risk.wounded === 0)
+    check('terminar un Pomodoro cura a todos', hurt === 1 && p.risk.wounded === 0)
+    const q = lose[2].w
+    q.risk.gather(500)
+    q.setBiome('fern_valley')
+    check('al cambiar de isla, lo recogido queda a salvo', !q.risk.loaded && q.risk.wounded === 1)
+  }
+  {
+    // ---- a la larga: ganan alguna vez, pero nadie se queda atascado
+    const w = field5(320)
+    w.expedition.state.completed.fern_valley = 5
+    let blows = 0, down = 0, most = 0, poor = 0
+    const step = w.expedition.stalkStep.bind(w.expedition)
+    w.expedition.stalkStep = (what, ...a) => { if (what === 'hit' || what === 'snatch') blows++; return step(what, ...a) }
+    const start = w.expedition.state.level.fern_valley + w.expedition.state.completed.fern_valley
+    until5(w, 7200, () => false, () => { if (w.risk.wounded > 0) down++; most = Math.max(most, w.risk.wounded); if (w.funds < 0 || w.resources.wood < 0 || w.resources.stone < 0) poor++ })
+    check('en dos horas pasa de vez en cuando, y se sigue avanzando', blows >= 1 && blows <= 40 && most <= H.max && poor === 0 && w.expedition.state.level.fern_valley + w.expedition.state.completed.fern_valley > start, `${blows} golpes, ${(down / 1440).toFixed(0)} % del tiempo con alguien herido, nivel ${w.expedition.state.level.fern_valley}`)
+  }
+  check('suena: mordisco, embestida a la jaula y carga que cae', ['chomp', 'ram', 'spill'].every((n) => m.SOUND_NAMES.includes(n)))
 }
 
 if (section('Lista 5 · 22. Escenas especiales de manada')) {

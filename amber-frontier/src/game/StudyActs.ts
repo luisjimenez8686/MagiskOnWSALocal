@@ -50,8 +50,8 @@ export const takesTwo = (act: StudyAct): boolean => act === 'duel' || act === 'r
  */
 export type Nerve = 'charge' | 'bluff' | 'bolt'
 
-/** Pequeños, pero no se arredran ante nadie. */
-const FIERCE: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['velociraptor'])
+/** No cazan nada tan grande, pero no se arredran: el velociraptor y los dos gigantes con alas, que se lanzan en picado. */
+const FIERCE: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['velociraptor', 'quetzalcoatlus', 'hatzegopteryx'])
 
 export function nerveOf(id: SpeciesId): Nerve {
   if (isHunter(id) || FIERCE.has(id)) return 'charge'

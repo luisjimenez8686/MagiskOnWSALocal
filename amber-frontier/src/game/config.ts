@@ -3577,7 +3577,7 @@ export const ATTACK = {
  * a alguien (y entonces el equipo se retira), alcanza el vehículo mientras huyen, o tumba a todo el grupo en una estación de contención.
  */
 export const HURT = {
-  loss: { knock: 0.08, wound: 0.25, cargo: 0.12, rout: 0.15 },
+  loss: { knock: 0.1, wound: 0.35, cargo: 0.15, rout: 0.2 },
   /** s de juego que tarda en curarse, lo que rinde mientras (1 = del todo) y heridos a la vez como mucho. */
   heal: 600,
   fit: 0.6,

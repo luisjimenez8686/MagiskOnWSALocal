@@ -878,8 +878,9 @@ export class Renderer {
     }
     this.drawCrew(ctx, w, false)
     this.stalk.drawFront(ctx, w, right)
-    if (!underwater) this.drawCrew(ctx, w, false, 'only')
     this.herd.drawCover(ctx, w, right, true)
+    // Quien ha salido rodando queda por delante de las matas.
+    if (!underwater) this.drawCrew(ctx, w, false, 'only')
     // (L5·22) En el vuelo rasante pasan por encima de todos.
     if (exp.hasEvent && exp.scene.on && e.active && e.subdue < 0) {
       if (exp.scene.kind === 'flyby') {

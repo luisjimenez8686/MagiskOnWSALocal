@@ -27,6 +27,7 @@ import { densityFor } from './render/screen'
 import { renderStatsCard } from './render/StatsCard'
 import { baseTheme } from './game/packs/PackSchema'
 import type { PackFile } from './game/packs/PackRegistry'
+import { isSea } from './game/world/biomes'
 import { setPackUniforms } from './render/people/specialists'
 import { dressTheme } from './ui/packTheme'
 import { Coach } from './ui/Coach'
@@ -148,7 +149,7 @@ function stationSound(e: Extract<FxEvent, { type: 'station' }>): SoundName | nul
 const SKY_SOUND = { spool: 'spool', land: 'settle', glide: 'glide', rope: 'rope', plank: 'timber', bridge: 'bridge', work: 'chip', pick: 'gem', balloon: 'gem', find: 'discovery', resin: 'resin', zip: 'zipline', unhook: 'landing', rest: 'rest' } as const satisfies Record<Extract<FxEvent, { type: 'sky' }>['what'], SoundName>
 const MINE_SOUND = { pick: 'dig', break: 'crumble', gem: 'gem', torch: 'torch', timber: 'timber', cart: 'cart', lift: 'lift', stop: 'clank', find: 'discovery', cable: 'cable', slab: 'slab', unseal: 'unseal', grotto: 'grotto', seeds: 'seeds', rest: 'rest' } as const satisfies Record<Extract<FxEvent, { type: 'mine' }>['what'], SoundName>
 /** «El Acecho»: lo que se oye desde el puesto. El latido y el resuello van aparte, con la fuerza de cada momento. */
-const STALK_SOUND: Readonly<Partial<Record<Extract<FxEvent, { type: 'stalk' }>['what'], SoundName>>> = { trail: 'stare', sniff: 'sniff', look: 'stare', still: 'hush', safe: 'pickup', snap: 'twig', climax: 'discovery', spotted: 'warn', halt: 'crumble', lost: 'resolved', ambush: 'warn', face: 'stare', stand: 'dome', rush: 'gallop', held: 'flash', slip: 'crumble', calm: 'stabilize', dart: 'dart', flare: 'pickup', beat: 'heart', breath: 'breath' }
+const STALK_SOUND: Readonly<Partial<Record<Extract<FxEvent, { type: 'stalk' }>['what'], SoundName>>> = { trail: 'stare', sniff: 'sniff', look: 'stare', still: 'hush', safe: 'pickup', snap: 'twig', climax: 'discovery', spotted: 'warn', halt: 'crumble', lost: 'resolved', ambush: 'warn', face: 'stare', stand: 'dome', rush: 'gallop', held: 'flash', slip: 'crumble', calm: 'stabilize', hit: 'chomp', snatch: 'spill', cage: 'cable', landed: 'clank', dart: 'dart', flare: 'pickup', beat: 'heart', breath: 'breath' }
 /** (L4·86) Campana elegida para el fin del Pomodoro. */
 const BELL_SOUND: Readonly<Record<PomoBell, SoundName>> = { field: 'bellField', harp: 'bellHarp', sonar: 'bellSonar' }
 function soundFor(e: FxEvent): SoundName | null {
@@ -174,7 +175,8 @@ function soundFor(e: FxEvent): SoundName | null {
     case 'station': return stationSound(e)
     case 'mine': return MINE_SOUND[e.what]
     case 'sky': return SKY_SOUND[e.what]
-    case 'stalk': return STALK_SOUND[e.what] ?? null
+    // Bajo el agua no hay mordisco: es la jaula la que recibe el golpe.
+    case 'stalk': return e.what === 'hit' && isSea(world.expedition.biome) ? 'ram' : (STALK_SOUND[e.what] ?? null)
     case 'fever': return 'notify'
     case 'incident': return 'warn'
     case 'incidentResolved': return 'resolved'

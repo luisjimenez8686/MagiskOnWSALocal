@@ -18,7 +18,7 @@ export type SoundName =
   | 'dig' | 'crumble' | 'gem' | 'torch' | 'timber' | 'cart' | 'lift' | 'clank' | 'discovery'
   | 'spool' | 'settle' | 'glide' | 'rope' | 'bridge' | 'chip'
   // (L5·11–19) El cable, la losa, la gruta, las semillas, la resina, la tirolina y el relevo.
-  | 'cable' | 'slab' | 'unseal' | 'grotto' | 'seeds' | 'resin' | 'zipline' | 'landing' | 'rest'
+  | 'cable' | 'slab' | 'unseal' | 'grotto' | 'seeds' | 'resin' | 'zipline' | 'landing' | 'rest' | 'chomp' | 'ram' | 'spill'
   // (L5·21) El pico en la roca firme y el cincel junto al fósil.
   | 'pickFirm' | 'pickBone'
   // «El Acecho»: el corazón, el resuello del animal, olfatea, clava la mirada, cruje una rama y todos quietos.
@@ -32,7 +32,7 @@ export const SOUND_NAMES: readonly SoundName[] = [
   'pick', 'stabilize', 'alarm', 'dart', 'shock',
   'dig', 'crumble', 'gem', 'torch', 'timber', 'cart', 'lift', 'clank', 'discovery',
   'spool', 'settle', 'glide', 'rope', 'bridge', 'chip',
-  'cable', 'slab', 'unseal', 'grotto', 'seeds', 'resin', 'zipline', 'landing', 'rest',
+  'cable', 'slab', 'unseal', 'grotto', 'seeds', 'resin', 'zipline', 'landing', 'rest', 'chomp', 'ram', 'spill',
   'pickFirm', 'pickBone',
   'heart', 'breath', 'sniff', 'stare', 'twig', 'hush',
   'gallop', 'flash',
@@ -662,6 +662,34 @@ export function bakeEffect(name: SoundName): Float32Array {
       for (let i = 0; i < 40; i++) grain(x, Math.floor((0.05 + i * 0.066) * FX_RATE), 540 + 160 * Math.sin(i / 7), 0.004, 0.12)
       run(x, 'harp', [81, 78, 74, 69, 66, 62], 0.12, 0.5, 0.5)
       return normalise(fade(outdoors(x, 0.4), 1), 0.036)
+    }
+    case 'chomp': {
+      // Las fauces se cierran: el golpe sordo del cuerpo, el chasquido de los dientes y lo que se desgarra de la mochila.
+      const x = buffer(0.9)
+      grain(x, 40, 74, 0.09, 0.95, -0.4)
+      grain(x, 90, 148, 0.05, 0.5, -0.35)
+      for (const [at, f, a] of [[0.03, 620, 0.3], [0.045, 910, 0.16], [0.075, 540, 0.2]] as const) grain(x, Math.floor(at * FX_RATE), f, 0.009, a, -0.2)
+      for (let i = 0; i < 9; i++) grain(x, Math.floor((0.16 + i * 0.034 + rng() * 0.02) * FX_RATE), 190 + rng() * 240, 0.014, 0.16 * (1 - i / 10), -0.3)
+      return normalise(fade(outdoors(x, 0.7), 0.3), 0.04)
+    }
+    case 'ram': {
+      // Una embestida contra la jaula, oída desde dentro: el hierro que resuena hondo y despacio, y las burbujas que suben.
+      const x = buffer(2.2)
+      grain(x, 40, 58, 0.14, 0.9, -0.3)
+      for (const [f, a, t] of [[112, 0.7, 0.34], [187, 0.4, 0.42], [301, 0.2, 0.3], [463, 0.08, 0.2]] as const) grain(x, 70, f, t, a, -0.02)
+      for (let i = 0; i < 12; i++) grain(x, Math.floor((0.35 + i * 0.09 + rng() * 0.05) * FX_RATE), 330 + rng() * 420, 0.016, 0.1 * (1 - i / 14), 0.5)
+      return normalise(fade(x, 0.7), 0.04)
+    }
+    case 'spill': {
+      // La carga que se suelta: el tirón, las cajas que caen una tras otra y un frasco que rueda.
+      const x = buffer(1.5)
+      grain(x, 40, 104, 0.07, 0.8, -0.35)
+      for (const [at, f, a] of [[0.12, 172, 0.55], [0.27, 146, 0.48], [0.46, 205, 0.36], [0.68, 160, 0.24]] as const) {
+        grain(x, Math.floor(at * FX_RATE), f, 0.034, a, -0.25)
+        grain(x, Math.floor((at + 0.008) * FX_RATE), f * 2.7, 0.012, a * 0.34, -0.2)
+      }
+      for (let i = 0; i < 6; i++) grain(x, Math.floor((0.74 + i * 0.07) * FX_RATE), 1180 + (i % 2) * 160, 0.01, 0.07 * (1 - i / 7))
+      return normalise(fade(outdoors(x, 0.8), 0.4), 0.036)
     }
     case 'landing': {
       // Botas en la tierra y el mosquetón que se suelta.

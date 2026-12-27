@@ -1941,15 +1941,13 @@ export class GameWorld {
     const mortal = !cargo && k.fight.mortal
     const who = cargo ? null : this.nearestTo(k.seed + k.fight.slips)
     const name = who ? specialistLabel(who) : ''
-    if (mortal && who) {
-      this.risk.wound(who, id)
-      this.refreshSquad()
-    }
+    // Con dos de baja ya no hay más heridos: la tercera vez todo queda en el golpe.
+    const down = mortal && who !== null && this.risk.wound(who, id)
+    if (down) this.refreshSquad()
     const l = this.lose(cargo ? 'cargo' : mortal ? 'wound' : 'knock')
-    this.struckWho = who
-    this.struckX = this.quarryX
+    this.struckWho = down ? who : null
     if (cargo) this.rammed = 0
-    if (mortal) this.toasts.push(t('toast.hurt', { name: SPECIES[id].name, who: name }), this.lossText(l), '#f87171', 6)
+    if (mortal) this.toasts.push(down ? t('toast.hurt', { name: SPECIES[id].name, who: name }) : t('float.attack.knock', { who: name }), this.lossText(l), '#f87171', 6)
     else if (cargo) this.toasts.push(t('toast.cargo', { name: SPECIES[id].name }), this.lossText(l), '#fb923c', 6)
     this.events.push({ type: 'progressChanged' })
     if (!show || this.hidden) return
@@ -1958,7 +1956,7 @@ export class GameWorld {
     else this.particles.puff(x + 6, GROUND_Y - 6, ['#8a5a34', '#d8b888', '#c2ab86'], 12, 14)
     if (who) {
       this.cast.knock(who, -1)
-      this.floats.spawn(t(mortal ? 'float.attack.hurt' : 'float.attack.knock', { who: name }), x, GROUND_Y - 100, mortal ? '#f87171' : '#fb923c', true)
+      this.floats.spawn(t(down ? 'float.attack.hurt' : 'float.attack.knock', { who: name }), x, GROUND_Y - 100, down ? '#f87171' : '#fb923c', true)
     } else this.floats.spawn(t('float.attack.cargo'), x, GROUND_Y - 100, '#fb923c', true)
     this.shake.shake(mortal ? 'medium' : 'light')
     this.scatter(l, x, 34, cargo)
