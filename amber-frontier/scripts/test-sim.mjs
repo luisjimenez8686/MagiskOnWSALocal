@@ -6453,6 +6453,23 @@ if (section('Los dinosaurios también ganan')) {
     check('nunca más de lo que queda por perder, ni deja nada en negativo', poor.funds === 12 && poor.wood === 0 && poor.stone === 0 && stock.trex === 0 && stock.triceratops > 0 && Object.values(r.state.haul.dna).every((n) => n > 0), JSON.stringify(poor))
     r.secure()
     check('al terminar la salida ya no hay nada que perder', !r.loaded && r.samples === 0 && Object.values(spill(1)).every((n) => n === 0))
+    {
+      const q = fresh(), bag = { ...stock }, all = { funds: 1e9, wood: 1e9, stone: 1e9 }
+      q.gather(1000, 100, 100)
+      check('con las mochilas enteras no se pierde nada al volver', q.leaked === 0)
+      q.spill(0.35, all, (id) => bag[id], () => {}); q.tear(0.35)
+      q.gather(1000)
+      const once = q.leaked * q.state.haul.funds
+      check('una herida rompe las mochilas: se pierde la misma parte de lo que recogen después', Math.abs(once - 350) < 1e-6 && q.state.torn === 0.35 && q.state.haul.funds === 1650, once.toFixed(1))
+      q.spill(0.1, all, (id) => bag[id], () => {}); q.tear(0.1); q.gather(2000)
+      // Se pierde la misma parte se mire como se mire: 1000·0,65·0,9 + 1000·0,65·0,9 + 2000·0,585.
+      const left = q.state.haul.funds * (1 - q.leaked)
+      check('y varios golpes se suman sin contar nada dos veces', Math.abs(left - (585 + 585 + 1170)) < 1.5, left.toFixed(1))
+      for (let i = 0; i < 20; i++) { q.spill(0.35, all, (id) => bag[id], () => {}); q.tear(0.35); q.gather(1000) }
+      check('por muchos golpes que reciban, siempre vuelven con algo', q.state.torn === H.torn && q.leaked <= H.torn && q.leaked > 0.35)
+      q.secure()
+      check('en la base se cosen', q.state.torn === 0 && q.state.owed === 0 && q.leaked === 0)
+    }
     const w = fresh()
     check('dos heridos a la vez como mucho, y nadie dos veces', w.wound('vet', 'trex') && !w.wound('vet', 'trex') && w.wound('tracker', 'trex') && !w.wound('ranger', 'trex') && w.wounded === H.max && w.fit.vet === H.fit && w.fit.ranger === 1)
     const well = []
@@ -6464,7 +6481,7 @@ if (section('Los dinosaurios también ganan')) {
     check('la cura cuesta menos cuanto menos falta, y nunca es gratis', full === H.cure && w.cureCost('vet') < full / 2 && w.cureCost('vet') >= 1 && w.cure('vet') && !w.cure('vet') && w.fit.vet === 1)
     const odds = [0, 0.5, 1, 1.5, 2, 9].map(m.catchChance)
     check('huir también tiene su riesgo: menos cuanto mejor va el equipo, nunca nulo ni seguro', odds.every((p, i) => p >= K.catch.min && p <= K.catch.max && (i === 0 || p <= odds[i - 1])) && odds[0] > odds[5] + 0.1, odds.map((p) => p.toFixed(2)).join(' '))
-    check('un guardado manipulado no rompe nada', JUNK.every((j) => [j, { hurt: j, by: j, haul: j, beaten: j }, { hurt: { tracker: j, vet: 1e9, ranger: 1e9, engineer: 1e9 }, by: { vet: j }, haul: { funds: j, wood: -4, stone: Infinity, dna: { trex: j, nadie: 4 } } }].every((raw) => { const s = m.parseFieldRisk(raw), hurt = ids.filter((id) => s.hurt[id] > 0); return ids.every((id) => Number.isFinite(s.hurt[id]) && s.hurt[id] >= 0 && s.hurt[id] <= H.heal && (s.by[id] === null || m.isSpeciesId(s.by[id]))) && hurt.length <= H.max && [s.haul.funds, s.haul.wood, s.haul.stone, s.beaten].every((n) => Number.isFinite(n) && n >= 0) && Object.keys(s.haul.dna).every(m.isSpeciesId) })))
+    check('un guardado manipulado no rompe nada', JUNK.every((j) => [j, { hurt: j, by: j, haul: j, beaten: j, torn: j, owed: j }, { hurt: { tracker: j, vet: 1e9, ranger: 1e9, engineer: 1e9 }, by: { vet: j }, haul: { funds: j, wood: -4, stone: Infinity, dna: { trex: j, nadie: 4 } } }].every((raw) => { const s = m.parseFieldRisk(raw), hurt = ids.filter((id) => s.hurt[id] > 0); return ids.every((id) => Number.isFinite(s.hurt[id]) && s.hurt[id] >= 0 && s.hurt[id] <= H.heal && (s.by[id] === null || m.isSpeciesId(s.by[id]))) && hurt.length <= H.max && [s.haul.funds, s.haul.wood, s.haul.stone, s.beaten].every((n) => Number.isFinite(n) && n >= 0) && Object.keys(s.haul.dna).every(m.isSpeciesId) })))
   }
   {
     // ---- lo que se ve caer
@@ -6558,6 +6575,26 @@ if (section('Los dinosaurios también ganan')) {
     w.resources.rations = 100
     const cost = w.risk.cureCost(who), yes = w.treat(who)
     check('con raciones se cura en el acto y vuelve a rendir del todo', no && yes && !w.risk.isHurt(who) && w.resources.rations === 100 - cost && atk() > low * 1.4, `${cost} raciones, ${low.toFixed(1)} → ${atk().toFixed(1)}`)
+    {
+      // Con las mochilas rotas, el premio de la salida también llega mermado, y se avisa.
+      const run = (torn) => {
+        const u = field5(330), ex = u.expedition, seen = []
+        ex.state.completed.fern_valley = 5
+        const push = u.toasts.push.bind(u.toasts); u.toasts.push = (a, b, ...c) => { seen.push(a); return push(a, b, ...c) }
+        const secure = u.risk.secure.bind(u.risk); let end = null, from = 0
+        u.risk.secure = () => { end ??= { got: u.funds, haul: u.risk.state.haul.funds }; secure() }
+        until5(u, 20, () => false)
+        u.risk.secure(); end = null; from = u.funds
+        if (torn) { u.risk.gather(1000); u.lose('wound') }
+        let fell = 0; const toss = u.spill.toss.bind(u.spill); u.spill.toss = (...a) => { fell++; return toss(...a) }
+        until5(u, 1500, () => end !== null)
+        const full = u.totalFunds
+        return { end, from, seen, fell, full, torn: u.risk.state.torn }
+      }
+      const sound = run(false), ripped = run(true), word = m.t('toast.torn')
+      check('con las mochilas rotas la salida entera trae menos, premio incluido, y se avisa al volver', ripped.end !== null && ripped.seen.includes(word) && !sound.seen.includes(word) && ripped.torn === 0 && ripped.end.haul > 0, JSON.stringify([ripped.end, sound.end]))
+      check('y por el camino se les va cayendo algo', ripped.fell >= 3 && sound.fell === 0, `${ripped.fell} ${sound.fell}`)
+    }
     const p = lose[1].w
     p.settings = { ...p.settings, pomoPreset: 'custom', pomoFocus: 1, pomoBreak: 1 }
     p.startPomodoro(p.now, true)

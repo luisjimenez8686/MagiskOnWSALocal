@@ -31,7 +31,9 @@ export function hurtBlock(world: GameWorld): { root: HTMLElement; update: () => 
   })
   const haul = section(t('ui.haul.title'), 'briefcase')
   const what = el('div', 'tb-small tb-strong')
-  haul.append(what, el('div', 'tb-small tb-muted', t('ui.haul.hint')))
+  const torn = el('div', 'tb-small tb-strong')
+  torn.style.color = '#fb923c'
+  haul.append(what, torn, el('div', 'tb-small tb-muted', t('ui.haul.hint')))
   root.append(ward, haul)
 
   function update(): void {
@@ -49,6 +51,8 @@ export function hurtBlock(world: GameWorld): { root: HTMLElement; update: () => 
       setDisabled(r.btn, !world.canTreat(r.id))
     }
     setText(what, world.haulText() || t('ui.haul.none'))
+    torn.hidden = s.torn <= 0
+    if (s.torn > 0) setText(torn, t('ui.haul.torn', { p: Math.round(s.torn * 100) }))
   }
   update()
   return { root, update }

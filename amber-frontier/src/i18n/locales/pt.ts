@@ -3746,4 +3746,6 @@ export const pt: Dictionary = {
   "ui.haul.title": "Coletado nesta saída",
   "ui.haul.hint": "Fica a salvo ao terminar o destino. Até lá, se um animal os alcançar, uma parte se perde.",
   "ui.haul.none": "Ainda não levam nada.",
+  "toast.torn": "Voltam com as mochilas rasgadas",
+  "ui.haul.torn": "Mochilas rasgadas: até voltarem à base, perde-se {p}% do que coletarem.",
 }

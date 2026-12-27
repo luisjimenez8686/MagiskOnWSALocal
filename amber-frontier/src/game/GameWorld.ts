@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { ATTACK, AERIAL, CAMP_VISIT, OBSERVATORY, GROVE, PHENOMENA, RAIL, RELAY, RESIN, SUNKEN, THERMAL, VAULT, ROOTS, LINEAGE, VOYAGE, BARTER, BUDGET, CLINIC, CONTAINMENT_EMERGENCY, GRANTS, INSPECTION, NURSERY, PANELS, PRESENCE, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY } from './config'
+import { ATTACK, AERIAL, CAMP_VISIT, OBSERVATORY, GROVE, PHENOMENA, RAIL, RELAY, RESIN, SUNKEN, THERMAL, VAULT, ROOTS, LINEAGE, VOYAGE, BARTER, BUDGET, CLINIC, CONTAINMENT_EMERGENCY, GRANTS, INSPECTION, NURSERY, PANELS, PRESENCE, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY, HURT } from './config'
 import { INSPECT_RANKS, InspectionSystem, newInspectionState } from './park/Inspection'
 import { surveyFamily } from './park/Survey'
 import type { SafariStop } from './park/SafariSystem'
@@ -210,6 +210,9 @@ const INCIDENT_TEXT: Readonly<Record<IncidentKind, TranslationKey>> = {
   filter: 'toast.incidentFilterText',
   mesh: 'toast.incidentMeshText',
 }
+
+/** Lo que se va cayendo de una mochila rota. */
+const LEAKS = ['note', 'coin', 'vial', 'coin'] as const satisfies readonly SpillKind[]
 
 export interface GameWorldOptions {
   rng?: Rng
@@ -1242,6 +1245,7 @@ export class GameWorld {
     this.dayNight.update(dt)
     this.particles.update(dt)
     if (!this.lowPower) this.ambient.update(dt, this.mode === 'expedition' ? scrolled : 0)
+    this.drip(dt)
     if (this.spill.busy) this.spill.step(dt, this.mode === 'expedition' ? scrolled : 0, isSea(this.expedition.biome))
     if (this.rammed < 99) this.rammed += dt
     this.floats.update(dt)
@@ -1877,13 +1881,41 @@ export class GameWorld {
 
   /** Se pierde por el camino una parte de lo recogido en esta salida (nunca lo que ya estaba en la base). */
   private lose(blow: Blow): Loss {
+    const l = this.drop(lossOf(blow))
+    this.risk.tear(lossOf(blow))
+    if (blow === 'wound' || blow === 'rout') this.risk.state.beaten++
+    return l
+  }
+
+  private drop(share: number): Loss {
     const r = this.resources
-    const l = this.risk.spill(lossOf(blow), { funds: this.funds, wood: r.wood, stone: r.stone }, this.stockOf, this.spoil)
+    const l = this.risk.spill(share, { funds: this.funds, wood: r.wood, stone: r.stone }, this.stockOf, this.spoil)
     this.funds -= l.funds
     r.wood -= l.wood
     r.stone -= l.stone
-    if (blow === 'wound' || blow === 'rout') this.risk.state.beaten++
     return l
+  }
+
+  /** De vuelta en la base: lo recogido queda a salvo. Con las mochilas rotas, llegan con menos. */
+  private unload(): void {
+    const leaked = this.risk.leaked
+    if (leaked > 0) {
+      const what = this.goods(this.drop(leaked))
+      if (what !== '') this.toasts.push(t('toast.torn'), t('toast.loss', { what }), '#fb923c', 6)
+    }
+    this.risk.secure()
+  }
+
+  /** Con las mochilas rotas, de vez en cuando se le cae algo a quien va andando. */
+  private dripT = 0
+  private drip(dt: number): void {
+    if (this.risk.state.torn <= 0 || this.mode !== 'expedition' || this.hidden || this.lowPower) return
+    if ((this.dripT -= dt) > 0) return
+    const who = this.cast.members.find((m) => !m.aboard && (m.move === 'walk' || m.move === 'hike' || m.move === 'limp'))
+    if (!who) return
+    this.dripT = HURT.drip
+    const kind = LEAKS[this.fxDir++ % LEAKS.length] ?? 'note'
+    this.spill.toss(kind, who.x - 6 * who.face, 26, who.face === 1 ? -1 : 1, isSea(this.expedition.biome), 0.3)
   }
   private readonly stockOf = (id: SpeciesId): number => this.incubator.state.dna[id]
   private readonly spoil = (id: SpeciesId, n: number): void => this.incubator.spoil(id, n)
@@ -2631,7 +2663,7 @@ export class GameWorld {
             this.toasts.push(t('toast.biomeUnlocked'), BIOMES[b].name, isSea(b) ? '#22d3ee' : '#fb923c', 6)
           }
           // Salida terminada: lo recogido ya está en la base.
-          this.risk.secure()
+          this.unload()
           this.events.push({ type: 'complete' })
           this.events.push({ type: 'progressChanged' })
           break
@@ -7006,7 +7038,7 @@ export class GameWorld {
     const ok = this.expedition.setBiome(biome, this.stars)
     if (ok) {
       // De una isla a otra se pasa por la base: lo recogido queda a salvo.
-      this.risk.secure()
+      this.unload()
       this.spill.clear()
       this.ambient.setKind(ambientFor(this.mode, biome))
       this.weather.sanitize(this.weatherOptions())

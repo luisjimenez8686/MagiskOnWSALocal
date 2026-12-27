@@ -3746,4 +3746,6 @@ export const de: Dictionary = {
   "ui.haul.title": "Ausbeute dieses Ausflugs",
   "ui.haul.hint": "Sicher, sobald das Ziel geschafft ist. Bis dahin geht ein Teil verloren, wenn ein Tier sie erwischt.",
   "ui.haul.none": "Noch nichts dabei.",
+  "toast.torn": "Zurück mit zerrissenen Rucksäcken",
+  "ui.haul.torn": "Zerrissene Rucksäcke: Bis zur Rückkehr zur Basis gehen {p} % der Ausbeute verloren.",
 }

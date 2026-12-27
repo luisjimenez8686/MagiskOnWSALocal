@@ -41,13 +41,13 @@ export class Spill {
     return false
   }
 
-  /** Sale despedido desde (`x`, `y`) hacia ese lado. */
-  toss(kind: SpillKind, x: number, y: number, dir: 1 | -1, wet: boolean): void {
+  /** Sale despedido desde (`x`, `y`) hacia ese lado. `force`: 1 = de un golpe; menos, si solo se cae de una mochila. */
+  toss(kind: SpillKind, x: number, y: number, dir: 1 | -1, wet: boolean, force = 1): void {
     const it = this.items[this.next]
     this.next = (this.next + 1) % MAX
     if (!it) return
     const heavy = kind === 'crate' ? 0.7 : 1
-    const slow = wet ? 0.5 : 1
+    const slow = (wet ? 0.5 : 1) * force
     it.on = true
     it.kind = kind
     it.x = x

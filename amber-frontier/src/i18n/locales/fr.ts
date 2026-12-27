@@ -3746,4 +3746,6 @@ export const fr: Dictionary = {
   "ui.haul.title": "Récolté pendant cette sortie",
   "ui.haul.hint": "En sécurité une fois la destination terminée. D'ici là, si un animal les rattrape, une partie est perdue.",
   "ui.haul.none": "Rien pour l'instant.",
+  "toast.torn": "Retour avec des sacs déchirés",
+  "ui.haul.torn": "Sacs déchirés : jusqu'au retour à la base, {p} % de ce qu'ils ramassent est perdu.",
 }

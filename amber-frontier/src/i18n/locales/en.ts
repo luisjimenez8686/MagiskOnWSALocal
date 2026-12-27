@@ -3746,4 +3746,6 @@ export const en: Dictionary = {
   "ui.haul.title": "Collected on this outing",
   "ui.haul.hint": "It is safe once the destination is done. Until then, if an animal gets to them, part of it is lost.",
   "ui.haul.none": "They are not carrying anything yet.",
+  "toast.torn": "Back with torn packs",
+  "ui.haul.torn": "Torn packs: until they are back at base, {p}% of what they collect is lost.",
 }

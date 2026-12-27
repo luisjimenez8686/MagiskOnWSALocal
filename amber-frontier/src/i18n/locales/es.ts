@@ -3747,4 +3747,6 @@ export const es = {
   "ui.haul.title": "Recogido en esta salida",
   "ui.haul.hint": "Queda a salvo al terminar el destino. Hasta entonces, si un animal los alcanza, se pierde una parte.",
   "ui.haul.none": "Aún no llevan nada encima.",
+  "toast.torn": "Vuelven con las mochilas rotas",
+  "ui.haul.torn": "Mochilas rotas: hasta volver a la base se pierde el {p} % de lo que recojan.",
 } as const

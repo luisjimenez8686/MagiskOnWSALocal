@@ -32,6 +32,9 @@ export interface FieldRiskState {
   hurt: Record<SpecialistId, number>
   by: Record<SpecialistId, SpeciesId | null>
   haul: Haul
+  /** Mochilas rotas: parte (0–1) que se queda por el camino hasta volver a la base, y lo que ya se ha ido dejando así, en fondos. */
+  torn: number
+  owed: number
   /** Veces que un dinosaurio se ha salido con la suya. */
   beaten: number
 }
@@ -43,7 +46,7 @@ const each = <T>(v: T): Record<SpecialistId, T> => {
 }
 
 export function newFieldRisk(): FieldRiskState {
-  return { hurt: each(0), by: each<SpeciesId | null>(null), haul: { funds: 0, wood: 0, stone: 0, dna: {} }, beaten: 0 }
+  return { hurt: each(0), by: each<SpeciesId | null>(null), haul: { funds: 0, wood: 0, stone: 0, dna: {} }, torn: 0, owed: 0, beaten: 0 }
 }
 
 const rec = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
@@ -72,6 +75,8 @@ export function parseFieldRisk(raw: unknown): FieldRiskState {
     const dna = Math.floor(amount(v, 99999))
     if (isSpeciesId(id) && dna > 0) out.haul.dna[id] = dna
   }
+  out.torn = amount(o['torn'], HURT.torn)
+  out.owed = out.torn > 0 ? amount(o['owed'], out.haul.funds) : 0
   out.beaten = Math.floor(amount(o['beaten'], 1e9))
   return out
 }
@@ -100,6 +105,7 @@ export class FieldRisk {
   gather(funds: number, wood = 0, stone = 0): void {
     const h = this.state.haul
     h.funds += Math.max(0, funds)
+    this.state.owed += Math.max(0, funds) * this.state.torn
     h.wood += Math.max(0, wood)
     h.stone += Math.max(0, stone)
   }
@@ -127,6 +133,22 @@ export class FieldRisk {
     const h = this.state.haul
     h.funds = h.wood = h.stone = 0
     h.dna = {}
+    this.state.torn = this.state.owed = 0
+  }
+
+  /** Un golpe rompe las mochilas: desde ahora también se pierde esa parte de lo que recojan, hasta que vuelvan. */
+  tear(share: number): void {
+    const s = this.state
+    const k = Math.max(0, Math.min(1, share))
+    s.owed = Math.min(s.haul.funds, s.owed * (1 - k))
+    s.torn = Math.min(HURT.torn, 1 - (1 - s.torn) * (1 - k))
+  }
+
+  /** Lo que falta al volver con las mochilas rotas, como parte de todo lo que traen. */
+  get leaked(): number {
+    const s = this.state
+    if (s.torn <= 0) return 0
+    return s.haul.funds > 0 ? Math.min(HURT.torn, s.owed / s.haul.funds) : s.torn
   }
 
   /**

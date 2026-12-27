@@ -3578,9 +3578,13 @@ export const ATTACK = {
 /**
  * Los dinosaurios también ganan (`FieldRisk.ts`). Parte de lo recogido en la salida que se pierde según lo que pase: los derriba, hiere
  * a alguien (y entonces el equipo se retira), alcanza el vehículo mientras huyen, o tumba a todo el grupo en una estación de contención.
+ * Además rompe las mochilas: esa misma parte se queda por el camino de todo lo que recojan hasta volver, premio incluido (`torn`: lo más
+ * que llega a perderse así). `drip`: s entre dos cosas que se les van cayendo.
  */
 export const HURT = {
   loss: { knock: 0.1, wound: 0.35, cargo: 0.15, rout: 0.2 },
+  torn: 0.6,
+  drip: 4.5,
   /** s de juego que tarda en curarse, lo que rinde mientras (1 = del todo) y heridos a la vez como mucho. */
   heal: 600,
   fit: 0.6,
