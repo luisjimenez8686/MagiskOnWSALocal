@@ -23,6 +23,8 @@ export type SoundName =
   | 'pickFirm' | 'pickBone'
   // «El Acecho»: el corazón, el resuello del animal, olfatea, clava la mirada, cruje una rama y todos quietos.
   | 'heart' | 'breath' | 'sniff' | 'stare' | 'twig' | 'hush'
+  // «Cara a cara»: el galope que se acerca y la bengala que lo frena.
+  | 'gallop' | 'flash'
 export const SOUND_NAMES: readonly SoundName[] = [
   'click', 'pickup', 'coin', 'notify', 'shutter', 'sonar', 'flow', 'rescue', 'hatch', 'levelUp', 'flare',
   'calm', 'darts', 'scan', 'warn', 'dome', 'resolved', 'chest',
@@ -33,6 +35,7 @@ export const SOUND_NAMES: readonly SoundName[] = [
   'cable', 'slab', 'unseal', 'grotto', 'seeds', 'resin', 'zipline', 'landing', 'rest',
   'pickFirm', 'pickBone',
   'heart', 'breath', 'sniff', 'stare', 'twig', 'hush',
+  'gallop', 'flash',
 ]
 
 export const FX_RATE = NATURE_RATE
@@ -380,6 +383,32 @@ export function bakeEffect(name: SoundName): Float32Array {
       const x = buffer(1.5)
       run(x, 'harp', [57, 62], 0.09, 0.8)
       return normalise(fade(x, 0.7), 0.035)
+    }
+    case 'gallop': {
+      // Patas pesadas que se acercan: cada golpe llega antes y más fuerte que el anterior, con la tierra que salta.
+      const x = buffer(1.7)
+      let at = 0.02
+      for (let i = 0; i < 11 && at < 1.35; i++) {
+        const g = 0.35 + 0.65 * (i / 10)
+        grain(x, Math.floor(at * FX_RATE), 58 + (i % 2) * 9, 0.06, g, -0.35)
+        grain(x, Math.floor((at + 0.004) * FX_RATE), 132 + rng() * 30, 0.028, g * 0.5, -0.3)
+        for (let k = 0; k < 3; k++) grain(x, Math.floor((at + 0.02 + rng() * 0.06) * FX_RATE), 420 + rng() * 520, 0.005 + rng() * 0.006, g * 0.1)
+        at += 0.17 - i * 0.006
+      }
+      return normalise(outdoors(fade(x, 0.3), 0.7), 0.065)
+    }
+    case 'flash': {
+      // Una bengala: prende con un golpe seco y se queda siseando mientras cae.
+      const x = buffer(1.6)
+      grain(x, 30, 190, 0.05, 0.9, -0.3)
+      grain(x, 60, 420, 0.02, 0.5, -0.2)
+      for (let i = 0; i < 90; i++) {
+        const u = i / 90
+        grain(x, Math.floor((0.03 + u * 1.2) * FX_RATE), 1500 + rng() * 1900, 0.0025 + rng() * 0.003, 0.22 * (1 - u) ** 1.4 * (0.5 + rng() * 0.5))
+      }
+      strike(x, 'marimba', 69, 0.02, 0.4)
+      strike(x, 'marimba', 76, 0.09, 0.4)
+      return normalise(outdoors(fade(x, 0.4), 0.7), 0.045)
     }
     case 'stabilize': {
       // Rescate: acorde cálido que se abre despacio, como un suspiro de alivio.

@@ -28,9 +28,9 @@ export type IconId =
   | 'pulse_acoustic' | 'pulse_sedative' | 'pulse_light' | 'pulse_thermal'
   | 'target' | 'seed' | 'resonance' | 'clade' | 'compare' | 'morph'
   | 'wrench' | 'stone' | 'heart' | 'fruit' | 'meat' | 'fish' | 'ball' | 'brush' | 'goal' | 'bug' | 'shell' | 'gift' | 'signpost'
-  | 'syringe' | 'museum'
+  | 'syringe' | 'flare' | 'museum'
   | 'station_excavation' | 'station_safari' | 'station_rescue' | 'station_apex' | 'station_arena'
-  | 'station_stalk' | 'stalk_hunt' | 'stalk_roar' | 'stalk_young'
+  | 'station_stalk' | 'stalk_face' | 'stalk_hunt' | 'stalk_roar' | 'stalk_young'
   | 'stalk_duel' | 'stalk_romp' | 'stalk_pounce' | 'stalk_dive' | 'stalk_shoal' | 'stalk_call'
   | 'trust_sociable' | 'trust_wary' | 'trust_elusive'
   | 'herd_court' | 'herd_watch' | 'herd_drink' | 'herd_flyby'
@@ -109,6 +109,31 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId |
     ostroke(ctx, 9, 10, 7, 14, 1, '#6d28d9')
     ostroke(ctx, 12, 10, 14, 13, 1, '#6d28d9')
     for (const [x, y, n] of [[0, 4, 4], [1, 8, 3], [0, 11, 5], [2, 14, 3]] as const) fill(ctx, x, y, n, 1, '#ddd6fe')
+  },
+  flare: (ctx) => {
+    // Una bengala de mano encendida.
+    ostroke(ctx, 3, 14, 8, 8, 3, '#dc2626')
+    fill(ctx, 4, 12, 1, 1, '#fca5a5')
+    fill(ctx, 6, 10, 1, 1, '#fca5a5')
+    oval(ctx, 11, 5, 4, 4, '#f97316')
+    oval(ctx, 11, 5, 3, 3, '#fde047')
+    fill(ctx, 10, 4, 2, 2, '#ffffff')
+    for (const [x, y] of [[11, 0], [15, 1], [15, 8], [6, 2]] as const) px(ctx, x, y, '#fdba74')
+  },
+  stalk_face: (ctx) => {
+    // De frente: la cabeza baja, los dos cuernos y los ojos encendidos.
+    ostroke(ctx, 3, 7, 1, 1, 2, '#fef3c7')
+    ostroke(ctx, 12, 7, 14, 1, 2, '#fef3c7')
+    ooval(ctx, 8, 8, 5, 5, '#b45309')
+    oval(ctx, 8, 6, 4, 2, '#f59e0b')
+    fill(ctx, 4, 7, 3, 2, '#1a1c2c')
+    fill(ctx, 9, 7, 3, 2, '#1a1c2c')
+    fill(ctx, 5, 7, 2, 1, '#ef4444')
+    fill(ctx, 9, 7, 2, 1, '#ef4444')
+    orect(ctx, 6, 10, 4, 4, '#92400e')
+    px(ctx, 6, 12, '#1a1c2c')
+    px(ctx, 9, 12, '#1a1c2c')
+    fill(ctx, 7, 10, 2, 1, '#d97706')
   },
   stalk_hunt: (ctx) => {
     // Tres zarpazos.

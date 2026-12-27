@@ -240,7 +240,8 @@ export class Hud {
   /** Un animal fuera de su recinto y nadie mirando: la píldora late hasta que se va a verlo o vuelve a casa. */
   private updateAlert(): void {
     const w = this.world
-    const away = w.emergencyAway
+    // Con un animal encima, lo del Parque espera: ahí van los dos botones.
+    const away = w.emergencyAway && !w.choosing
     this.alertBtn.classList.toggle('hidden', !away)
     const id = w.emergency.escaped
     if (!away || id === null || id === this.alertFor) return

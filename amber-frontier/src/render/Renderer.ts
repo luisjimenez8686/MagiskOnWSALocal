@@ -859,7 +859,7 @@ export class Renderer {
     this.drawVehicle(ctx, w, underwater, night)
     // (L4·12) Torreta Bio-Sónica delante del líder: solo en combate; se despliega y se pliega.
     const sq = exp.squad
-    if (sq.turret > 0 && fighting) {
+    if (sq.turret > 0 && (fighting || exp.stalk.facing)) {
       const rise = Math.min(1, (TURRET.seconds - sq.turret) / TURRET.deploySeconds, sq.turret / TURRET.deploySeconds)
       this.vehicles.drawTurret(ctx, w.turretX, rise, rise >= 1 && sq.turretT > TURRET.every - 0.16)
     }
@@ -891,7 +891,7 @@ export class Renderer {
     // (L4·8) Domo de Emergencia y (L4·4) micro-meteoritos sobre el escuadrón.
     if (exp.squad.dome > 0) this.tactical.drawDome(ctx, w.specialistX(order.length - 1) - DOME_PAD, w.specialistX(0) + DOME_PAD, exp.squad.dome * 2, w.time)
     if (exp.waveEvent === 'meteors' && exp.hasEvent) this.tactical.drawMeteors(ctx, w.specialistX(order.length - 1), w.specialistX(0), w.time)
-    if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w.time, exp.squad.shots, w.cast, w.turretX, this.enemyY, Math.round(this.strike.dx), Math.round(this.strike.dy), StationRenderer.field(e))
+    if (exp.hasEvent && e.kind === 'encounter') this.shots.draw(ctx, w.time, exp.squad.shots, w.cast, w.turretX, this.enemyY, Math.round(this.strike.dx), Math.round(this.strike.dy), StationRenderer.field(e) && !exp.stalk.facing)
     if (this.debugHitboxes) {
       ctx.strokeStyle = '#ef4444'
       const c = w.cast.of(order[0] ?? 'tracker')
@@ -912,9 +912,11 @@ export class Renderer {
     o.wet = isSea(exp.biome)
     o.kit = kitOf(exp.biome)
     o.lights = this.landPhase === 'night' && !o.wet && !exp.stalk.quiet
-    o.shots = fighting && !field ? exp.squad.shots : null
+    // Plantando cara, los instrumentos se disparan como en la Arena.
+    const facing = exp.stalk.facing
+    o.shots = fighting && (!field || facing) ? exp.squad.shots : null
     o.hurt = fighting ? exp.squad.hurt : 0
-    o.recoil = field ? 8 : 14
+    o.recoil = field && !facing ? 8 : 14
     // Al acecho nadie se pone a dar saltos.
     o.cheer = this.party > 0 && !exp.stalk.quiet
     this.crew.draw(ctx, w, w.cast, o, behind)

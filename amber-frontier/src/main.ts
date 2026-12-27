@@ -32,6 +32,7 @@ import { dressTheme } from './ui/packTheme'
 import { Coach } from './ui/Coach'
 import { DoctorCard } from './ui/DoctorCard'
 import { ReturnCard } from './ui/ReturnCard'
+import { AttackPrompt } from './ui/attackPrompt'
 import { Hud } from './ui/Hud'
 import { IslandNav } from './ui/IslandNav'
 import { MineNav } from './ui/MineNav'
@@ -147,7 +148,7 @@ function stationSound(e: Extract<FxEvent, { type: 'station' }>): SoundName | nul
 const SKY_SOUND = { spool: 'spool', land: 'settle', glide: 'glide', rope: 'rope', plank: 'timber', bridge: 'bridge', work: 'chip', pick: 'gem', balloon: 'gem', find: 'discovery', resin: 'resin', zip: 'zipline', unhook: 'landing', rest: 'rest' } as const satisfies Record<Extract<FxEvent, { type: 'sky' }>['what'], SoundName>
 const MINE_SOUND = { pick: 'dig', break: 'crumble', gem: 'gem', torch: 'torch', timber: 'timber', cart: 'cart', lift: 'lift', stop: 'clank', find: 'discovery', cable: 'cable', slab: 'slab', unseal: 'unseal', grotto: 'grotto', seeds: 'seeds', rest: 'rest' } as const satisfies Record<Extract<FxEvent, { type: 'mine' }>['what'], SoundName>
 /** «El Acecho»: lo que se oye desde el puesto. El latido y el resuello van aparte, con la fuerza de cada momento. */
-const STALK_SOUND: Readonly<Partial<Record<Extract<FxEvent, { type: 'stalk' }>['what'], SoundName>>> = { trail: 'stare', sniff: 'sniff', look: 'stare', still: 'hush', safe: 'pickup', snap: 'twig', climax: 'discovery', spotted: 'warn', halt: 'crumble', lost: 'resolved', beat: 'heart', breath: 'breath' }
+const STALK_SOUND: Readonly<Partial<Record<Extract<FxEvent, { type: 'stalk' }>['what'], SoundName>>> = { trail: 'stare', sniff: 'sniff', look: 'stare', still: 'hush', safe: 'pickup', snap: 'twig', climax: 'discovery', spotted: 'warn', halt: 'crumble', lost: 'resolved', ambush: 'warn', face: 'stare', stand: 'dome', rush: 'gallop', held: 'flash', slip: 'crumble', calm: 'stabilize', dart: 'dart', flare: 'pickup', beat: 'heart', breath: 'breath' }
 /** (L4·86) Campana elegida para el fin del Pomodoro. */
 const BELL_SOUND: Readonly<Record<PomoBell, SoundName>> = { field: 'bellField', harp: 'bellHarp', sonar: 'bellSonar' }
 function soundFor(e: FxEvent): SoundName | null {
@@ -387,6 +388,7 @@ async function reloadPacks(): Promise<void> {
 if (DEBUG) (window as unknown as { amberPacks: typeof wearPacks }).amberPacks = wearPacks
 
 const hud = new Hud(uiRoot, world, { tablet: () => tablet.toggle(), photo: () => openPhoto(), set: (patch) => changeSettings(patch) })
+const attack = new AttackPrompt(uiRoot, world)
 const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch), () => actions.exportVisitPostcard())
 const islandNav = new IslandNav(uiRoot, world)
 const mineNav = new MineNav(uiRoot, world)
@@ -394,6 +396,7 @@ const skyNav = new SkyNav(uiRoot, world)
 const navBars = [parkNav, islandNav, mineNav, skyNav] as const
 function relabelBars(): void {
   hud.relabel()
+  attack.relabel()
   parkNav.relabel()
   islandNav.relabel()
   mineNav.relabel()
@@ -594,6 +597,7 @@ function updateBars(): { readonly root: HTMLElement } | null {
     hud.update()
     nav?.update(hud.right)
   }
+  attack.update()
   renderer.hudRight = hud.right * toGame()
   return nav
 }

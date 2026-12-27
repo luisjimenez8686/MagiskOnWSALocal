@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { AERIAL, CAMP_VISIT, OBSERVATORY, GROVE, PHENOMENA, RAIL, RELAY, RESIN, SUNKEN, THERMAL, VAULT, ROOTS, LINEAGE, VOYAGE, BARTER, BUDGET, CLINIC, CONTAINMENT_EMERGENCY, GRANTS, INSPECTION, NURSERY, PANELS, PRESENCE, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY } from './config'
+import { ATTACK, AERIAL, CAMP_VISIT, OBSERVATORY, GROVE, PHENOMENA, RAIL, RELAY, RESIN, SUNKEN, THERMAL, VAULT, ROOTS, LINEAGE, VOYAGE, BARTER, BUDGET, CLINIC, CONTAINMENT_EMERGENCY, GRANTS, INSPECTION, NURSERY, PANELS, PRESENCE, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY } from './config'
 import { INSPECT_RANKS, InspectionSystem, newInspectionState } from './park/Inspection'
 import { surveyFamily } from './park/Survey'
 import type { SafariStop } from './park/SafariSystem'
@@ -530,6 +530,8 @@ export class GameWorld {
   private stepStalk(dt: number): void {
     const ex = this.expedition
     const k = ex.stalk
+    ex.onAttack = this.settings.onAttack
+    ex.unattended = this.mode !== 'expedition' || this.hidden || isCalm(this.settings)
     if (!k.on && !ex.wild) return
     ex.concealment = this.weather.enabled && this.weather.kind === 'fog' ? STALK.cover.fog : this.dayNight.phase === 'night' ? STALK.cover.night : 0
     ex.stalkSkill = Math.min(1, this.team.member('tracker').level / STALK.mastery)
@@ -556,6 +558,19 @@ export class GameWorld {
     return ok
   }
 
+  /** Hay que elegir ahora, y hay alguien mirando a quien preguntárselo. */
+  get choosing(): boolean {
+    const k = this.expedition.stalk
+    return k.phase === 'face' && k.arrived && k.choice === null && this.mode === 'expedition' && !this.hidden && !this.resting && !isCalm(this.settings)
+  }
+
+  /** Un animal va a cargar y es cosa de quien juega: huir o plantarle cara. false si ya está decidido. */
+  chooseAttack(what: 'flee' | 'stand'): boolean {
+    const ok = this.expedition.chooseAttack(what)
+    if (ok) this.events.push({ type: 'click' })
+    return ok
+  }
+
   /** Mueve a cada especialista por la escena según lo que pasa. Fuera de la vista no se calcula: al volver, en su sitio. */
   private stepCrew(dt: number, scroll: number): void {
     if (this.mode !== 'expedition' || this.hidden) {
@@ -577,7 +592,7 @@ export class GameWorld {
     s.hush = k.phase === 'trail' && !k.open
     s.still = k.watched
     s.rush = leg.rush
-    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : leg.loaded || ex.aboard ? 'drive' : k.quiet ? 'stalk' : k.near ? 'field' : k.phase === 'rest' ? 'rest' : k.on ? 'march' : exploring || visit.there ? 'explore'
+    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : leg.loaded || ex.aboard ? 'drive' : k.facing ? 'guard' : k.quiet ? 'stalk' : k.near ? 'field' : k.phase === 'rest' ? 'rest' : k.on ? 'march' : exploring || visit.there ? 'explore'
       : visit.on || (leg.on && !ex.hasEvent) ? 'march' : !ex.hasEvent ? (s.kind === 'drive' ? 'march' : s.kind) : e.fever ? 'trail'
       : met && e.station === 'containment' ? 'guard' : ex.marching && !e.active && s.ahead > CREW_STAGE.fanOut ? 'march' : 'field'
     s.stroll = ex.herdV > CREW_STAGE.still
@@ -587,7 +602,8 @@ export class GameWorld {
     s.lookHalf = place ? place.w * 0.3 : 0
     s.lookId = place ? place.serial : -1
     s.scroll = scroll
-    s.front = ex.teamFrontX
+    // Cada vez que se cuela, el equipo cede unos pasos.
+    s.front = ex.teamFrontX - (k.facing ? ATTACK.run.yield * k.fight.slips : 0)
     s.spacing = this.teamSpacing
     // Entre un objetivo y el siguiente hay un tick sin ninguno: se queda lo que había.
     s.meet = k.near || ex.friendly
@@ -677,8 +693,9 @@ export class GameWorld {
       s.look = 1
     }
     s.width = this.width
-    s.warn = met && e.active && e.charge >= 0 && telegraphs(e)
-    s.won = met && e.subdue >= 0
+    s.warn = met && e.active && (k.facing ? (k.phase === 'face' && (!k.arrived || k.t < ATTACK.menace)) || k.fight.phase === 'rush' : e.charge >= 0 && telegraphs(e))
+    s.dodge = k.facing && k.fight.phase === 'slip'
+    s.won = met && (e.subdue >= 0 || k.phase === 'calm')
     s.wet = isSea(ex.biome)
     if (this.crewBiome !== ex.biome) {
       this.crewBiome = ex.biome
@@ -1796,7 +1813,7 @@ export class GameWorld {
   private onStalk(what: StalkStep, id: SpeciesId, kind: StudyKind, x: number, show: boolean): void {
     if (!show) return
     const crew = this.specialistX(1)
-    const { nerve, act, open } = this.expedition.stalk
+    const { nerve, act, open, sudden, fight } = this.expedition.stalk
     // De cerca no hay suspenso: solo la curiosidad de unos y otros.
     if (open && what !== 'climax') {
       if (what === 'trail') this.toasts.push(t('toast.meet.title'), t('toast.meet.text', { name: SPECIES[id].name }), '#86efac', 5)
@@ -1838,6 +1855,41 @@ export class GameWorld {
         this.shake.shake('light')
         this.particles.puff(x - 20, GROUND_Y - 4, ['#8a5a34', '#d8b888', '#c2ab86'], 9, 12)
         this.events.push({ type: 'vocal', family: vocalFamily(id) })
+        return
+      case 'ambush':
+        this.floats.spawn(t('float.attack.ambush'), crew, GROUND_Y - 88, '#f87171', true)
+        this.shake.shake('medium')
+        return
+      case 'face':
+        // De una manada sale sin avisar; tras un rastro, ya se ha dicho que los ha visto.
+        if (!sudden) return
+        this.floats.spawn(t('float.attack.face'), x, GROUND_Y - 108, '#f87171', true)
+        this.shake.shake('medium')
+        this.events.push({ type: 'vocal', family: vocalFamily(id) })
+        return
+      case 'stand':
+        this.floats.spawn(t('float.attack.stand'), crew, GROUND_Y - 88, '#e2e8f0', true)
+        return
+      case 'gather':
+        this.events.push({ type: 'vocal', family: vocalFamily(id) })
+        return
+      case 'rush':
+        this.shake.shake('light')
+        this.particles.puff(x + 20, GROUND_Y - 4, ['#8a5a34', '#d8b888', '#c2ab86'], 8, 12)
+        return
+      case 'held':
+        this.floats.spawn(t(fight.stopped >= fight.need ? 'float.attack.last' : 'float.attack.held'), x, GROUND_Y - 104, '#a7f3d0', true)
+        this.shake.shake('light')
+        this.particles.puff(x - 26, GROUND_Y - 22, ['#fffbeb', '#fde68a', '#fb923c'], 12, 12)
+        return
+      case 'slip':
+        this.floats.spawn(t('float.attack.slip'), crew, GROUND_Y - 88, '#fb923c', true)
+        this.shake.shake('medium')
+        this.particles.puff(x - 30, GROUND_Y - 4, ['#8a5a34', '#d8b888', '#c2ab86'], 12, 14)
+        return
+      case 'calm':
+        this.floats.spawn(t('float.attack.calm'), x, GROUND_Y - 108, '#a7f3d0', true)
+        this.particles.goldenAura(x, GROUND_Y - 30, 14, 10)
         return
       case 'run':
         this.floats.spawn(t('float.stalk.run'), this.vehicleX, GROUND_Y - 96, '#fca5a5', true)
@@ -1955,6 +2007,18 @@ export class GameWorld {
           this.events.push({ type: 'progressChanged' })
           break
         }
+        case 'faced': {
+          this.addCredits(o.species, ATTACK.loot.credits, false, o.x, show, true)
+          // Le han visto los ojos de cerca: la primera vez, ADN de más y su sello en el Álbum.
+          if (!this.album.face(o.species)) break
+          const dna = Math.round(SPECIES[o.species].dnaForEgg * ATTACK.loot.first)
+          this.incubator.addDna(o.species, dna)
+          this.addGenome(o.species, dna)
+          this.contracts.add('dna', dna)
+          this.toasts.push(t('toast.attack.first', { name: SPECIES[o.species].name }), t('toast.attack.firstText', { n: dna }), '#fbbf24', 6)
+          this.events.push({ type: 'progressChanged' })
+          break
+        }
         case 'stare':
           // Una especie esquiva los ha visto: hay un momento para mandar que nadie se mueva.
           if (!show) break
@@ -1988,9 +2052,9 @@ export class GameWorld {
           this.contracts.add('dna', o.dna)
           this.album.see(o.species)
           this.teamXp(o.xp)
-          const { nerve } = this.expedition.stalk
+          const { nerve, sudden, stood } = this.expedition.stalk
           // Solo hay que ponerse a salvo de quien carga de verdad.
-          this.toasts.push(t(nerve === 'bolt' ? 'toast.stalk.bolt' : nerve === 'bluff' ? 'toast.stalk.bluff' : 'toast.stalk.flee'), t(nerve === 'charge' ? 'toast.stalk.fleeText' : 'toast.stalk.kept', { n: Math.round(o.study * 100) }), '#fdba74', 5)
+          this.toasts.push(t(nerve === 'bolt' ? 'toast.stalk.bolt' : nerve === 'bluff' ? 'toast.stalk.bluff' : stood ? 'toast.attack.lost' : sudden ? 'toast.attack.fled' : 'toast.stalk.flee'), t(sudden ? 'toast.attack.kept' : nerve === 'charge' ? 'toast.stalk.fleeText' : 'toast.stalk.kept', { n: Math.round(o.study * 100) }), '#fdba74', 5)
           if (show) {
             this.floats.spawn(t('float.funds', { n: formatNumber(funds) }), o.x, GROUND_Y - 84, '#fde68a')
             this.floats.spawn(t('float.dna', { n: o.dna }), o.x, GROUND_Y - 66, '#fbbf24')
@@ -6757,8 +6821,18 @@ export class GameWorld {
       const stalk = this.expedition.stalk
       if (this.expedition.fled > 0) return null
       if (stalk.staged) {
-        if (stalk.phase !== 'watch') return null
         const e = this.expedition.event
+        if (stalk.facing) {
+          // Encarado, basta con tocarlo a él (o casi): para decidir que se quedan, para el dardo o para la bengala.
+          if (!stalk.awaits) return null
+          const wide = halfOf(e.species)
+          h.width = wide * 2
+          h.height = DINO_BOX[SPECIES[e.species].size].h
+          h.x = e.x - wide
+          h.y = this.eventCenterY(e.species) - h.height / 2
+          return pointInRect(x, y, h, ATTACK.hitPad) ? 'event' : null
+        }
+        if (stalk.phase !== 'watch') return null
         const box = DINO_BOX[SPECIES[e.species].size]
         h.width = box.w
         h.height = box.h
@@ -7069,6 +7143,13 @@ export class GameWorld {
       else if (r === 'still') {
         this.floats.spawn(t('float.stalk.still'), this.specialistX(1), GROUND_Y - 84, '#a7f3d0', true)
         this.events.push({ type: 'stalk', what: 'still' })
+      }
+      else if (r === 'dart') {
+        this.floats.spawn(t('float.attack.dart'), Math.round(e.x), GROUND_Y - 96, '#a7f3d0', true)
+        this.events.push({ type: 'stalk', what: 'dart' })
+      } else if (r === 'flare') {
+        this.floats.spawn(t('float.attack.flare'), this.specialistX(1), GROUND_Y - 88, '#fde047', true)
+        this.events.push({ type: 'stalk', what: 'flare' })
       }
       else if (r === 'treat') this.floats.spawn(t('float.meet.treat'), this.specialistX(1), GROUND_Y - 84, '#bbf7d0', true)
       // En el puesto no se oye ni un clic.

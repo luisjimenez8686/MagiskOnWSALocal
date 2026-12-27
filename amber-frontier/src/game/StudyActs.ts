@@ -50,8 +50,11 @@ export const takesTwo = (act: StudyAct): boolean => act === 'duel' || act === 'r
  */
 export type Nerve = 'charge' | 'bluff' | 'bolt'
 
+/** Pequeños, pero no se arredran ante nadie. */
+const FIERCE: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['velociraptor'])
+
 export function nerveOf(id: SpeciesId): Nerve {
-  if (isHunter(id)) return 'charge'
+  if (isHunter(id) || FIERCE.has(id)) return 'charge'
   const { diet, size } = SPECIES[id]
   if (diet !== 'herbivore' || size === 'small') return 'bolt'
   return size === 'huge' || TEMPERAMENT_OF[id] === 'territorial' ? 'bluff' : 'bolt'

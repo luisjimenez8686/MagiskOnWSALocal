@@ -1,4 +1,5 @@
-import { STALK, TRUST } from './config'
+import { ATTACK, STALK, TRUST } from './config'
+import { Standoff, type AttackPlan } from './Standoff'
 import type { Rng } from './types'
 import { TRUST_OF, type SpeciesId, type Trust } from './speciesCatalog'
 import { actMove, isHunter, nerveOf, studyAct, type ActMove, type Nerve, type StudyAct, type StudyKind } from './StudyActs'
@@ -8,8 +9,8 @@ import { mulberry } from './world/AtlasSystem'
  * «El Acecho»: el estudio de un animal en libertad. Cada especie tiene su carácter (`TRUST_OF`). A las sociables se va a la
  * vista: se dejan estudiar de cerca y hasta se arriman a curiosear. A las demás se les sigue el rastro a pie, se llega agachado hasta un puesto camuflado y desde allí se le observa sin
  * que se entere. Come, se para, olfatea… y levanta la cabeza: mientras mira hacia el puesto, nadie puede moverse. Si todo
- * va bien se presencia algo que casi nadie ha visto (`StudyActs.ts`); si los descubre, un cazador carga y el equipo se
- * marcha en el vehículo, quien sabe defenderse amaga y los demás se espantan: queda lo que haya dado tiempo a anotar.
+ * va bien se presencia algo que casi nadie ha visto (`StudyActs.ts`); si los descubre, un cazador carga y hay que huir en el
+ * vehículo o plantarle cara (`Standoff.ts`), quien sabe defenderse amaga (o carga también) y los demás se espantan: queda lo que haya dado tiempo a anotar.
  * Con las esquivas hay mucho menos margen: sin sigilo es casi imposible. Nadie sale herido, ni las personas ni el animal.
  *
  * Aquí solo están las reglas: relojes, alarma, viento y azar propio (no toca el de la expedición). Quién se mueve y por
@@ -22,7 +23,9 @@ export type StalkPhase =
   | 'way' | 'trail' | 'creep'
   /** En el puesto: observando, y presenciando lo que se vino a ver. */
   | 'watch' | 'study'
-  /** Descubiertos: el animal carga y el equipo se marcha en el vehículo; amaga; o se espanta. Y a recobrar el aliento. */
+  /** Va a cargar y hay que elegir; le plantan cara; y se le ha pasado. */
+  | 'face' | 'stand' | 'calm'
+  /** El animal carga y el equipo se marcha en el vehículo; amaga; o se espanta. Y a recobrar el aliento. */
   | 'charge' | 'flee' | 'bluff' | 'bolt' | 'rest'
 export type StalkMood = 'feed' | 'sniff' | 'look'
 
@@ -39,7 +42,7 @@ export type StalkBeat =
   | 'greet'
 
 /** Qué ha hecho un clic. */
-export type StalkClick = 'still' | 'snapshot' | 'treat' | 'hush' | null
+export type StalkClick = 'still' | 'snapshot' | 'treat' | 'dart' | 'flare' | 'hush' | null
 
 /** Otro de su especie que entra en escena: con quien se mide o con quien juega. `x`, en px de la escena. */
 export interface StalkMate extends ActMove {
@@ -138,6 +141,11 @@ export class Stalk {
     return this.phase === 'creep' || this.phase === 'watch' || this.phase === 'study' || this.phase === 'bluff' || this.phase === 'bolt' || (this.phase === 'rest' && this.nerve !== 'charge')
   }
 
+  /** Cara a cara con él: decidiéndose, aguantándole las cargas o viendo cómo se le pasa. */
+  get facing(): boolean {
+    return this.phase === 'face' || this.phase === 'stand' || this.phase === 'calm'
+  }
+
   /** Descubiertos: corriendo hacia el vehículo o ya en él. */
   get chased(): boolean {
     return this.phase === 'charge' || this.phase === 'flee'
@@ -154,6 +162,25 @@ export class Stalk {
   /** El animal ha dejado de perseguirlos y se marcha por su cuenta: solo queda el equipo. */
   lost = false
 
+  /** Las cargas, si se le planta cara; lo que se ha elegido (null: aún nada) y s que hay para hacerlo. */
+  readonly fight = new Standoff()
+  choice: 'flee' | 'stand' | null = null
+  limit: number = ATTACK.choose
+  /** Quien amaga va esta vez en serio. */
+  private earnest = false
+  /** Parte del rastro que quedará cuando salga él a su encuentro (0: no saldrá). Y ya está delante de ellos. */
+  private lurk = 0
+  arrived = true
+  /** Ha salido de una manada, a plena vista: ni rastro ni puesto. Cuántos quedaban por documentar, y si llegaron a plantarle cara. */
+  sudden = false
+  herd = 1
+  stood = false
+
+  /** s que quedan para elegir. */
+  get deadline(): number {
+    return this.phase === 'face' && this.arrived && this.choice === null ? Math.max(0, this.limit - this.t) : 0
+  }
+
   /** Lo que aprieta la escena, de 0 a 1: la siguen la música y los latidos. Con quien no caza, menos. */
   get dread(): number {
     if (this.open) return 0
@@ -167,6 +194,10 @@ export class Stalk {
         return d * Math.min(0.9, (this.mood === 'feed' ? 0.44 : this.mood === 'sniff' ? 0.62 : 0.74) + 0.16 * this.alarm)
       case 'study':
         return d * 0.66
+      case 'calm':
+        return 0.3
+      case 'face':
+      case 'stand':
       case 'charge':
       case 'flee':
       case 'bluff':
@@ -191,9 +222,14 @@ export class Stalk {
     this.hunter = isHunter(species)
     this.dy = 0
     this.fast = this.met = this.mate.on = false
-    this.shown = this.lost = false
+    this.shown = this.lost = this.sudden = this.stood = false
+    this.herd = 1
     this.seed = seed >>> 0
     this.rng = mulberry(this.seed)
+    const own = mulberry(this.seed ^ 0x5f3759df)
+    this.earnest = own() < ATTACK.bluff
+    const [from, to] = ATTACK.ambushAt
+    this.lurk = own() < ATTACK.ambush && this.nerve === 'charge' ? from + (to - from) * own() : 0
     this.t = 0
     this.left = this.trail = 0
     this.study = this.alarm = 0
@@ -207,8 +243,47 @@ export class Stalk {
     this.settle('feed', this.open ? TRUST.open.first : STALK.mood.first)
   }
 
+  /** Un animal de una manada se encara de repente. `herd`: los que quedaban por documentar, contándolo a él. */
+  spring(species: SpeciesId, herd: number, seed: number): void {
+    this.begin(species, 'roar', null, seed)
+    this.sudden = this.earnest = true
+    this.herd = herd
+  }
+
+  /** El cazador los ha olido a ellos y no espera a que lleguen. */
+  get turns(): boolean {
+    return (this.phase === 'trail' || this.phase === 'creep') && this.lurk > 0 && this.left <= this.trail * this.lurk
+  }
+
+  /** ¿Va a cargar de verdad? Entonces ya es un cazador más: de él hay que ponerse a salvo. */
+  get charges(): boolean {
+    return this.nerve === 'charge' || (this.nerve === 'bluff' && this.earnest)
+  }
+
+  /** Se les encara. `edge`: preparación del equipo; `plan`: lo que ha dejado dicho quien juega; `alone`: no hay nadie mirando a quien preguntar. */
+  confront(edge: number, plan: AttackPlan, alone: boolean): void {
+    this.nerve = 'charge'
+    this.choice = null
+    this.arrived = true
+    this.limit = plan === 'auto' && !alone ? ATTACK.choose : ATTACK.brisk
+    this.fight.size(this.species, edge, this.seed ^ 0x2545f491)
+    this.enter('face')
+  }
+
+  /** Un clic en él sirve de algo ahora mismo: decidirse, un dardo o la bengala. */
+  get awaits(): boolean {
+    if (this.phase === 'face') return this.arrived && this.choice === null
+    return this.phase === 'stand' && this.fight.open
+  }
+
+  /** Lo que hará el equipo si nadie elige. */
+  planned(plan: AttackPlan): 'flee' | 'stand' {
+    return plan === 'auto' ? (this.fight.odds >= ATTACK.dare ? 'stand' : 'flee') : plan
+  }
+
   stop(): void {
     this.phase = 'off'
+    this.fight.stop()
     this.frozen = this.dy = 0
     this.fast = this.mate.on = false
   }
@@ -322,6 +397,7 @@ export class Stalk {
    * bocado: se arrima a por él.
    */
   click(): StalkClick {
+    if (this.phase === 'stand') return this.fight.click()
     if (this.phase !== 'watch') return null
     if (this.open) {
       if (this.shotCd > 0 || this.study >= 1) return 'hush'

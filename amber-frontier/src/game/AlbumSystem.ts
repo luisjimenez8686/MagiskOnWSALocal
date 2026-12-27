@@ -3,6 +3,7 @@ import type { DinoPose } from './ExpeditionSystem'
 import { perSpecies, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { bits, REGION_IDS, SPECIAL_MORPHS } from './sanctuary/Genome'
 import { herdBit, herdMask, type HerdKind } from './HerdScene'
+import { canCharge } from './Standoff'
 import { ALL_STUDIES, STUDY_KINDS, type StudyKind } from './StudyActs'
 
 /**
@@ -32,6 +33,8 @@ export interface AlbumEntry {
   studies: number
   /** (L5·22) Escenas de manada fotografiadas (bitmask de HERD_KINDS). */
   scenes: number
+  /** Veces que se le ha plantado cara y se ha calmado. */
+  faced: number
 }
 
 export interface AlbumState {
@@ -41,7 +44,7 @@ export interface AlbumState {
 }
 
 function newEntry(): AlbumEntry {
-  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, regions: 0, defeats: 0, stars: 0, studies: 0, scenes: 0 }
+  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, regions: 0, defeats: 0, stars: 0, studies: 0, scenes: 0, faced: 0 }
 }
 
 export function newAlbumState(): AlbumState {
@@ -145,6 +148,12 @@ export class AlbumSystem {
     return true
   }
 
+  /** Le han aguantado las cargas; true si es la primera vez con esta especie. */
+  face(id: SpeciesId): boolean {
+    this.see(id)
+    return this.state.entries[id].faced++ === 0
+  }
+
   get sceneCount(): number {
     let n = 0
     for (const id of SPECIES_IDS) n += bits(this.state.entries[id].scenes)
@@ -224,6 +233,7 @@ export function parseAlbum(v: unknown): AlbumState {
       defeats: posInt(e['defeats'], 0, 0, 1e9),
       studies: posInt(e['studies'], 0, 0, ALL_STUDIES),
       scenes: posInt(e['scenes'], 0, 0, 255) & herdMask(id),
+      faced: canCharge(id) ? posInt(e['faced'], 0, 0, 1e6) : 0,
       // Fotos de antes de la Fase 6: valen 1 estrella.
       stars: posInt(e['stars'], posInt(e['photos'], 0, 0, 1e9) > 0 ? 1 : 0, 0, 3),
     }

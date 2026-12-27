@@ -7,6 +7,7 @@ import { MUSIC_SCENES } from './audio/Themes'
 import { parseStudyPresets, STUDY_PRESETS, STUDY_WHEN, type StudyLevels, type StudyWhen } from './audio/StudyMix'
 import { parseHudQuick, type HudAction } from './HudQuick'
 import { packKey } from './packs/packKey'
+import { isAttackPlan, type AttackPlan } from './Standoff'
 import { PRESENCE, PRODUCTIVITY, type RestMinutes } from './config'
 
 /** Escenario completo con parallax o solo la franja de suelo (cero obstrucción). */
@@ -126,6 +127,8 @@ export interface Settings {
   allPanels: boolean
   /** (L5·3) Enseñar el barco en el mar al cambiar de isla. */
   seaVoyage: boolean
+  /** Qué hace el equipo si un animal carga y nadie elige: lo que vea más prudente, irse o plantarle cara. */
+  onAttack: AttackPlan
 }
 
 /** (L3·43) Temas: solo cambian variables CSS (`src/ui/ui.css`). */
@@ -260,6 +263,7 @@ export const DEFAULT_SETTINGS: Settings = {
   photoStickers: ['stamp'],
   allPanels: false,
   seaVoyage: true,
+  onAttack: 'auto',
 }
 
 export function clampOpacity(v: number): number {
@@ -354,5 +358,6 @@ export function parseSettings(raw: unknown): Settings {
     photoStickers: parseStickers(r['photoStickers'], d.photoStickers),
     allPanels: bool(r['allPanels'], d.allPanels),
     seaVoyage: bool(r['seaVoyage'], d.seaVoyage),
+    onAttack: isAttackPlan(r['onAttack']) ? r['onAttack'] : d.onAttack,
   }
 }

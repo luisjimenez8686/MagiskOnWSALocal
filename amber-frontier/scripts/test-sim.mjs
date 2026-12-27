@@ -77,7 +77,7 @@ const MODULES = [
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
-  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
+  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -5951,7 +5951,7 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
     const with_ = (act) => m.SPECIES_IDS.filter((id) => m.studyAct(id, 'hunt') === act)
     check('cada una hace lo que le toca: picados los que vuelan, bancos los que nadan, duelos los grandes herbívoros', with_('dive').every((id) => m.SPECIES[id].diet === 'flyer') && with_('shoal').every((id) => m.SPECIES[id].diet === 'swimmer') && with_('duel').every((id) => m.SPECIES[id].diet === 'herbivore' && m.SPECIES[id].size !== 'small') && with_('hunt').every(m.isHunter) && with_('hunt').length === hunters.length)
     const nerve = (n) => m.SPECIES_IDS.filter((id) => m.nerveOf(id) === n)
-    check('si los descubren: el cazador carga, quien sabe defenderse amaga y los demás se espantan', nerve('charge').length === hunters.length && nerve('bluff').length >= 10 && nerve('bluff').every((id) => m.SPECIES[id].diet === 'herbivore' && m.SPECIES[id].size !== 'small') && nerve('bolt').length >= 20 && nerve('bolt').includes('pteranodon'), m.SPECIES_IDS.length - nerve('bolt').length)
+    check('si los descubren: el cazador carga, quien sabe defenderse amaga y los demás se espantan', nerve('charge').length === hunters.length + 1 && nerve('charge').includes('velociraptor') && hunters.every((id) => m.nerveOf(id) === 'charge') && nerve('bluff').length >= 10 && nerve('bluff').every((id) => m.SPECIES[id].diet === 'herbivore' && m.SPECIES[id].size !== 'small') && nerve('bolt').length >= 20 && nerve('bolt').includes('pteranodon'), m.SPECIES_IDS.length - nerve('bolt').length)
     check('las tres reacciones y las nueve escenas tienen nombre en los cinco idiomas', ['es', 'en', 'pt', 'fr', 'de'].every((l) => { m.setLocale(l); return m.STUDY_ACTS.every((a) => !m.t(`stalk.act.${a}`).startsWith('stalk.')) && ['bolt', 'bluff', 'flee', 'kept', 'fleeText'].every((k) => !m.t(`toast.stalk.${k}`).startsWith('toast.')) }))
     m.setLocale('es')
     // Los que se baten se tocan con el morro: su medida es suya, no la de por defecto.
@@ -6061,13 +6061,15 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
     const w = field5(seed, biome)
     w.resize(width)
     for (const x of Object.values(w.team.state.members)) x.level = 30
+    // Aquí se mira el acecho; plantar cara tiene su propio apartado.
+    w.settings.onAttack = 'flee'
     const ex = w.expedition, k = ex.stalk
     const id = m.SPECIES_IDS.find((q) => m.appearsIn(m.SPECIES[q], biome) && who(q))
     const r = { phases: [], jump: 0, off: 0, hidden: true, camp: 0, out: null, w, prey: null, seen: id, act: id && m.studyAct(id, kind), nerve: id && m.nerveOf(id), open: id && m.TRUST_OF[id] === 'sociable', pair: 0, wide: 0, close: 0, watched: 0, tents: 0 }
     if (!id || !ex.orderStalk(id)) return { ...r, out: `sin encargo ${biome} ${kind}` }
     let last = null, x = 0, pin = null
     const ok = until5(w, 900, () => r.out !== null, () => {
-      if (k.phase !== last) { r.phases.push(k.phase); last = k.phase; if (k.phase === 'way') { const prey = m.takesTwo(r.act) ? id : r.act === 'hunt' ? ex.pickPrey(rngOf(seed), id) : null; k.begin(id, kind, prey, seed); r.prey = prey } if (k.phase === 'watch') r.same = k.species === id }
+      if (k.phase !== last) { r.phases.push(k.phase); last = k.phase; if (k.phase === 'way') { const prey = m.takesTwo(r.act) ? id : r.act === 'hunt' ? ex.pickPrey(rngOf(seed), id) : null; k.begin(id, kind, prey, seed); k.lurk = 0; r.prey = prey } if (k.phase === 'watch') r.same = k.species === id }
       if (spot && k.phase === 'watch' && k.t > 3) { k.alarm = 1; k.wind = 1; if (k.mood !== 'feed' && !r.open) k.moodT = 99; if (r.open) k.click() }
       if (!spot && k.phase === 'watch') k.alarm = 0
       if (r.open) {
@@ -6110,8 +6112,8 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
   check('rastro, agachados, puesto y estudio, en ese orden', runs.filter((r) => !r.spot && !r.open).every((r) => /way>trail>creep>watch>study>off$/.test(r.phases.join('>'))), bad((r) => r.spot || r.open || /way>trail>creep>watch>study>off$/.test(r.phases.join('>'))))
   check('a una sociable se llega andando, y nada de lo que pase la espanta', runs.filter((r) => r.open).length === 10 && all((r) => !r.open || /way>trail>watch>study>off$/.test(r.phases.join('>'))), bad((r) => !r.open || /way>trail>watch>study>off$/.test(r.phases.join('>'))))
   check('y se la estudia de cerca, de pie y sin puesto', all((r) => !r.open || (r.watched > 60 && r.tents === 0 && r.close > 0.9)), bad((r) => !r.open || (r.watched > 60 && r.tents === 0 && r.close > 0.9)) + runs.filter((r) => r.open).map((r) => r.close.toFixed(2)).join())
-  const ends = { charge: /watch>charge>flee>rest>off$/, bluff: /watch>bluff>rest>off$/, bolt: /watch>bolt>rest>off$/ }
-  check('si los descubren: carga y huida, amago o estampida, según quién sea; luego un respiro y a seguir', all((r) => !r.spot || r.open || ends[r.nerve].test(r.phases.join('>'))), bad((r) => !r.spot || r.open || ends[r.nerve].test(r.phases.join('>'))))
+  const ends = { charge: /watch>face>charge>flee>rest>off$/, bluff: /watch>(bluff|face>charge>flee)>rest>off$/, bolt: /watch>bolt>rest>off$/ }
+  check('si los descubren: se les encara y huyen, amago o estampida, según quién sea; luego un respiro y a seguir', all((r) => !r.spot || r.open || ends[r.nerve].test(r.phases.join('>'))), bad((r) => !r.spot || r.open || ends[r.nerve].test(r.phases.join('>'))))
   check('cuando es cosa de dos, el segundo entra a tiempo y se le ve también en la ventana estrecha', runs.filter((r) => !r.spot || r.open).every((r) => m.takesTwo(r.act) === (r.pair > 0) && (r.pair === 0 || r.wide > 60)), bad((r) => (r.spot && !r.open) || (m.takesTwo(r.act) === (r.pair > 0) && (r.pair === 0 || r.wide > 60))))
   check('en el puesto están todos a pie, juntos y por detrás del animal, que se ve; ante una sociable, nadie se agacha', all((r) => r.hidden), bad((r) => r.hidden))
   check('el puesto se levanta justo donde se agachan', all((r) => r.open || r.camp > 5), bad((r) => r.open || r.camp > 5))
@@ -6255,6 +6257,174 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
   check('en cuanto deja de perseguirlos, la tensión afloja', (() => { const k = new m.Stalk(); k.begin('trex', 'roar', null, 1); k.enter('flee'); const a = k.dread; k.lost = true; return a === 1 && k.dread < 0.5 })())
   check('la música sigue al acecho aunque la estación sea tranquila', m.tensionOf({ ...field5(80).expedition.pulse, dread: 0.7 }) === 0.7)
   check('el latido y el resuello son graves; la rama, seca y breve', ['heart', 'breath', 'sniff', 'stare', 'twig', 'hush'].every((n) => m.SOUND_NAMES.includes(n)) && m.bakeEffect('heart').length / m.FX_RATE < 0.8 && m.bakeEffect('twig').length / m.FX_RATE < 0.8)
+}
+
+if (section('Cara a cara: huir o plantar cara')) {
+  const K = m.ATTACK
+  const nerve = (id) => m.nerveOf(id), calm = (id) => m.TRUST_OF[id] === 'sociable'
+  {
+    // ---- quién carga
+    const all = m.SPECIES_IDS, can = all.filter(m.canCharge)
+    check('cargan los cazadores y quien sabe defenderse; nunca una sociable ni quien se espanta', can.length >= 30 && all.every((id) => m.canCharge(id) === (!calm(id) && nerve(id) !== 'bolt')) && ['trex', 'triceratops', 'mosasaurus', 'velociraptor'].every(m.canCharge) && ['gallimimus', 'pteranodon', 'brachiosaurus'].every((id) => !m.canCharge(id)), can.length)
+    const serious = (id) => Array.from({ length: 800 }, (_, i) => { const k = new m.Stalk(); k.begin(id, 'roar', null, i * 7907 + 3); return k.charges }).filter(Boolean).length / 800
+    check('descubiertos, un cazador va siempre en serio; quien amaga, más o menos la mitad; quien se espanta, nunca', serious('trex') === 1 && Math.abs(serious('triceratops') - K.bluff) < 0.06 && serious('pteranodon') === 0, serious('triceratops').toFixed(2))
+    const lurks = Array.from({ length: 800 }, (_, i) => { const k = new m.Stalk(); k.begin('trex', 'roar', null, i * 7907 + 3); k.phase = 'trail'; k.trail = 300; k.left = 1; return k.turns }).filter(Boolean).length / 800
+    check('siguiendo a un cazador, a veces es él quien sale a su encuentro', Math.abs(lurks - K.ambush) < 0.06, lurks.toFixed(2))
+    // ---- las cuentas: la probabilidad que se enseña es la de verdad
+    const play = (id, edge, seed, how) => {
+      const f = new m.Standoff()
+      f.size(id, edge, seed)
+      const odds = f.odds
+      f.begin()
+      for (let t = 0; t < 300; t += 0.1) {
+        if (how === 'dart' && f.phase === 'gather' && f.open) f.click()
+        if (how === 'flare' && f.prime) f.click()
+        const b = f.step(0.1, true)
+        if (b === 'won' || b === 'lost') return { won: b === 'won', odds, t, darts: f.darts, slips: f.slips }
+      }
+      return { won: false, odds, t: 999, darts: 0, slips: 0 }
+    }
+    const share = (id, edge, how) => { const l = Array.from({ length: 3000 }, (_, i) => play(id, edge, i * 6151 + 7, how)); return { p: l.filter((r) => r.won).length / l.length, odds: l[0].odds, l } }
+    const cases = [['compsognathus', 1], ['velociraptor', 1.4], ['trex', 0.4], ['trex', 1], ['trex', 3], ['triceratops', 0.8]].map(([id, edge]) => ({ id, edge, ...share(id, edge) }))
+    check('el tanto por ciento del botón es el que sale jugando', cases.every((c) => Math.abs(c.p - c.odds) < 0.03), cases.map((c) => `${c.id} ${c.edge}: ${(c.odds * 100).toFixed(0)}/${(c.p * 100).toFixed(0)}`).join(', '))
+    check('ni imposible ni seguro, y con mejor equipo siempre sube', m.SPECIES_IDS.every((id) => { let was = 0; for (const e of [0, 0.3, 0.6, 1, 1.5, 2, 9]) { const p = m.standOdds(m.stopChance(id, e), m.chargesOf(id), K.lives); if (p < was || p < 0.08 || p > 0.98) return false; was = p } return was > 0.5 }))
+    const dart = share('trex', 1, 'dart'), flare = share('trex', 0.2, 'flare')
+    check('los dardos ayudan, con tope; con la bengala siempre a tiempo no se cuela nunca', dart.p > cases[3].p + 0.04 && dart.l.every((r) => r.darts <= K.dart.max) && flare.p === 1 && flare.l.every((r) => r.slips === 0), `${(cases[3].p * 100).toFixed(0)} → ${(dart.p * 100).toFixed(0)} % con dardos`)
+    check('siempre acaba en menos de un minuto', cases.every((c) => c.l.every((r) => r.t < 60)), Math.max(...cases.flatMap((c) => c.l.map((r) => r.t))).toFixed(0))
+    check('a un tic por segundo también termina', Array.from({ length: 300 }, (_, i) => { const f = new m.Standoff(); f.size('trex', 1, i); f.begin(); for (let t = 0; t < 120; t++) { const b = f.step(1, true); if (b === 'won' || b === 'lost') return true } return false }).every(Boolean))
+  }
+  // ---- en la isla: de dónde viene, qué se elige y cómo acaba, a tres anchos
+  const go = (seed, biome, width, id, from, plan, luck, click) => {
+    const w = field5(seed, biome)
+    w.resize(width)
+    for (const x of Object.values(w.team.state.members)) x.level = 30
+    w.settings.onAttack = plan
+    const ex = w.expedition, k = ex.stalk, f = k.fight
+    const size = f.size.bind(f)
+    f.size = (...a) => { size(...a); if (luck !== null) f.rng = () => (luck ? 0.05 : 0.97) }
+    if (from === 'herd') {
+      const settle = ex.settleHerd.bind(ex)
+      ex.state.completed[biome] = 3
+      const own = rngOf(seed)
+      ex.rollStalk = () => { ex.fate = own; return false }
+      ex.rollScene = () => false
+      ex.settleHerd = () => { for (let i = 0; i < ex.queueLen; i++) { ex.queue[i] = id; ex.queueElite[i] = false } settle(); ex.wavesToEvent = 99 }
+      ex.rollTemper = () => { ex.temper = true }
+    } else if (!ex.orderStalk(id)) return { out: `sin encargo ${id}` }
+    const r = { b: biome, width, id, from, plan, w, phases: [], beats: '', jump: 0, off: 0, touch: 0, front: 0, face: 0, box: 0, out: null, floats: 0, late: 0, sum: null, hp: 0, faced: 0, turret: 0, shots: 0, sudden: null, armed: true }
+    let last = null, x = 0, rush = null
+    until5(w, 900, () => r.out !== null, () => {
+      const e = ex.event
+      if (k.phase !== last) {
+        r.phases.push(k.phase)
+        if (k.phase === 'way') { k.begin(id, 'roar', null, seed); k.earnest = true; k.lurk = from === 'ambush' ? 0.5 : 0 }
+        if (k.phase === 'face') { r.sum = [w.totalFunds, w.album.state.entries[id].faced]; r.sudden = k.sudden; x = e.x; r.herd = k.herd }
+        last = k.phase
+      }
+      if (from === 'spot' && k.phase === 'watch' && k.t > 3) { k.alarm = 1; k.wind = 1; if (k.mood !== 'feed') k.moodT = 99 }
+      if (k.phase === 'face') { r.face += 0.05; if (w.choosing) r.box++ }
+      if (k.facing) {
+        if (Math.abs(e.x - x) > 16) r.jump++
+        if (e.x - m.halfOf(id) * 0.6 > width && k.arrived && k.phase !== 'calm') r.off++
+        const people = w.cast.members.filter((c) => !c.aboard)
+        const front = Math.max(...people.map((c) => c.x))
+        // Con la carga lanzada ya no queda nadie por delante, y el animal no llega a tocar a nadie.
+        if (f.phase === 'rush' && f.t > 0.8) { r.late = Math.max(r.late, front - ex.teamFrontX); if (e.x - m.reachOf(id) * 0.5 < front) r.touch++ }
+        if (f.phase === 'rush' && rush !== f.stopped + f.slips * 10) { rush = f.stopped + f.slips * 10; r.beats += 'r' }
+        r.turret = Math.max(r.turret, ex.squad.turret)
+        if (ex.squad.shots.some?.((s) => s.active)) r.shots++
+        if (click && k.awaits && k.phase === 'stand') w.click(Math.round(e.x), 100)
+      }
+      x = e.x
+      if (r.phases.includes('face') && k.phase === 'off') { r.out = 'fin'; r.hp = ex.squad.hp }
+    })
+    if (r.out === null) r.out = 'atascado en ' + k.phase
+    until5(w, 6)
+    r.after = w.totalFunds - (r.sum?.[0] ?? 0)
+    r.faced = w.album.state.entries[id].faced
+    r.peace = ex.state.stalk.peace
+    return r
+  }
+  const cases = [['fern_valley', 300, 'triceratops'], ['frost_plateau', 1024, 'trex'], ['coral_lagoon', 560, 'mosasaurus'], ['fern_valley', 560, 'velociraptor'], ['ash_peaks', 1024, 'allosaurus'], ['coral_lagoon', 300, 'mosasaurus']]
+  const runs = []
+  cases.forEach(([b, width, id], i) => {
+    const hunter = m.isHunter(id), from = hunter ? ['spot', 'ambush'][i % 2] : 'herd'
+    runs.push(go(120 + i, b, width, id, from, 'stand', true, false), go(120 + i, b, width, id, from, 'stand', false, false), go(120 + i, b, width, id, hunter && !calm(id) ? 'spot' : from, 'flee', null, false))
+  })
+  runs.push(go(140, 'fern_valley', 1024, 'triceratops', 'herd', 'stand', false, true), go(141, 'ash_peaks', 560, 'allosaurus', 'herd', 'stand', true, false))
+  const bad = (f) => runs.filter((r) => !f(r)).map((r) => `${r.b} ${r.width} ${r.id} ${r.from} ${r.plan}: ${r.out} ${r.phases?.join('>')} ${r.beats} salto ${r.jump} fuera ${r.off} toca ${r.touch} tarde ${r.late?.toFixed(0)} cara ${r.face?.toFixed(1)} fondos ${r.after?.toFixed(0)}`).join('; ')
+  const every = (name, f) => check(name, runs.every(f), bad(f))
+  every('todos los ataques acaban, en tierra y en el mar, a 300, 560 y 1024 px', (r) => r.out === 'fin')
+  const path = (r) => r.phases.join('>')
+  every('huir es huir: al vehículo y lejos, sin plantar cara', (r) => r.plan !== 'flee' || /face>charge>flee>rest>off$/.test(path(r)))
+  every('plantar cara es aguantar: o se calma, o acaban yéndose', (r) => r.plan !== 'stand' || /face>stand>(calm|charge>flee>rest)>off$/.test(path(r)))
+  const by = (i, n) => runs[i * 3 + n]
+  check('con suerte se le para las veces que toca; sin ella se cuela dos y se van', cases.every(([, , id], i) => by(i, 0).beats.length === m.chargesOf(id) && /calm/.test(path(by(i, 0))) && by(i, 1).beats.length === K.lives && /charge/.test(path(by(i, 1)))), bad(() => false).slice(0, 900))
+  const aided = runs.at(-2)
+  check('sin suerte, pero con la bengala a tiempo en cada carga, se le para igual', /calm/.test(path(aided)) && aided.beats.length === m.chargesOf('triceratops'), `${path(aided)} ${aided.beats}`)
+  every('el animal no da saltos ni se sale de la pantalla', (r) => r.jump === 0 && r.off === 0)
+  every('con la carga lanzada están todos recogidos, y nunca toca a nadie', (r) => r.late < 26 && r.touch === 0)
+  every('despliegan la torreta para aguantar', (r) => r.plan !== 'stand' || r.turret > 0)
+  every('nadie sale herido y siempre se gana algo', (r) => r.hp > 0 && r.after > 0)
+  every('quien elige lo tiene a la vista unos segundos', (r) => r.box > 40 && r.face > 2)
+  check('haberle aguantado la mirada queda en el Álbum; huir o perder, no', runs.every((r) => r.faced === (/calm/.test(path(r)) ? 1 : 0)), runs.map((r) => r.faced).join(''))
+  check('ganar da mucho más que huir, y perder no compensa', cases.every((_, i) => by(i, 0).after > by(i, 2).after * 1.5 && by(i, 1).after <= by(i, 0).after * 0.6), cases.map((_, i) => [0, 1, 2].map((n) => by(i, n).after.toFixed(0)).join('/')).join(' '))
+  check('de una manada, los demás huyen y el que carga es uno', runs.filter((r) => r.from === 'herd').every((r) => r.sudden === true && r.herd >= 1) && runs.filter((r) => r.from !== 'herd').every((r) => r.sudden === false))
+  every('después de un ataque hay un respiro antes de otra sorpresa', (r) => r.peace >= 0 && r.peace <= K.rest)
+  {
+    // ---- quién decide
+    const wait = (plan, edit, pick) => {
+      const w = field5(150, 'ash_peaks'), ex = w.expedition, k = ex.stalk
+      w.settings.onAttack = plan
+      ex.orderStalk('allosaurus')
+      until5(w, 600, () => k.phase === 'trail')
+      k.lurk = 0
+      until5(w, 200, () => k.phase === 'watch' && k.t > 1)
+      edit?.(w)
+      until5(w, 0.1)
+      ex.discovered(ex.event)
+      let t = 0, asked = 0
+      until5(w, 30, () => k.phase !== 'face', () => { t += 0.05; if (w.choosing) { asked++; if (pick && t > 1) w.chooseAttack(pick) } })
+      return { t, asked, phase: k.phase, odds: k.fight.odds, limit: k.limit, w }
+    }
+    const strong = (w) => { w.expedition.stalk.fight.size = function (...a) { m.Standoff.prototype.size.apply(this, a); this.chance = 0.85 } }
+    const weak = (w) => { w.expedition.stalk.fight.size = function (...a) { m.Standoff.prototype.size.apply(this, a); this.chance = 0.35 } }
+    const a = wait('auto', strong), b = wait('auto', weak), c = wait('stand', weak), d = wait('flee', strong)
+    check('si nadie toca nada, el equipo decide según el riesgo', a.phase === 'stand' && b.phase === 'charge' && a.asked > 60 && a.t >= K.choose && a.t < K.choose + 1, `${a.t.toFixed(1)} s`)
+    check('con una orden dejada de antemano se hace eso, y se decide antes', c.phase === 'stand' && d.phase === 'charge' && c.t < a.t && d.limit === K.brisk)
+    const e = wait('auto', weak, 'stand'), f = wait('auto', strong, 'flee')
+    check('y los dos botones mandan más que nadie', e.phase === 'stand' && f.phase === 'charge' && f.t < 1.5, `${e.t.toFixed(1)} ${f.t.toFixed(1)}`)
+    const g = wait('auto', (w) => { strong(w); w.setMode('park') }), h = wait('auto', (w) => { strong(w); w.settings.peaceful = true })
+    check('en el Parque o en modo tranquilo no se pregunta nada: lo resuelven solos', g.asked === 0 && h.asked === 0 && g.phase !== 'face' && g.t < a.t, `${g.asked} ${h.asked} ${g.t.toFixed(1)}`)
+    check('fuera de un ataque no hay nada que elegir', !a.w.chooseAttack('flee') && !field5(151).chooseAttack('stand'))
+  }
+  {
+    // ---- los guardados
+    const w = field5(160)
+    check('el sello del Cara a cara se guarda, y solo cuenta la primera vez', w.album.face('trex') && !w.album.face('trex') && reopen5(w).album.state.entries.trex.faced === 2)
+    w.settings.onAttack = 'stand'
+    w.expedition.state.stalk.peace = 1
+    const v = reopen5(w)
+    check('y el respiro también', v.expedition.state.stalk.peace === 1)
+    check('una partida anterior se abre igual', (() => { const g = reopen5(w, (o) => { delete o.expedition.stalk.peace; for (const e of Object.values(o.album.entries)) delete e.faced }); return g.expedition.state.stalk.peace === 0 && g.album.state.entries.trex.faced === 0 })())
+    check('un guardado manipulado no rompe nada', JUNK.every((j) => { const g = reopen5(w, (o) => { o.expedition.stalk.peace = j; o.album.entries.trex.faced = j; o.album.entries.gallimimus.faced = 9 }); const p = g?.expedition.state.stalk.peace; return g !== null && Number.isInteger(p) && p >= 0 && p <= K.rest && Number.isInteger(g.album.state.entries.trex.faced) && g.album.state.entries.trex.faced >= 0 && g.album.state.entries.gallimimus.faced === 0 }))
+    check('lo que se deja dicho para un ataque se lee con cuidado', m.ATTACK_PLANS.every(m.isAttackPlan) && JUNK.every((j) => !m.isAttackPlan(j)) && m.parseSettings({ onAttack: 'stand' }).onAttack === 'stand' && JUNK.every((j) => m.parseSettings({ onAttack: j }).onAttack === 'auto'))
+  }
+  {
+    // ---- cada cuánto pasa, jugando sin tocar nada
+    const w = field5(170)
+    w.expedition.state.completed.fern_valley = 5
+    let n = 0, on = false, safaris = 0, was = ''
+    until5(w, 7200, () => false, () => {
+      const ex = w.expedition, key = `${ex.level}/${ex.state.stage}/${ex.station}`
+      if (key !== was) { was = key; if (ex.station === 'safari') safaris++ }
+      if (ex.stalk.phase === 'face' && !on) n++
+      on = ex.stalk.phase === 'face'
+    })
+    check('pasa de vez en cuando, nunca todo el rato', n >= 1 && n <= safaris / 5, `${n} en ${safaris} safaris`)
+  }
+  check('suena: galope, bengala y dardo', ['gallop', 'flash', 'dart'].every((n) => m.SOUND_NAMES.includes(n)))
+  check('la tensión, al máximo mientras dura y casi nada al calmarse', (() => { const k = new m.Stalk(); k.begin('trex', 'roar', null, 1); const d = (p) => { k.enter(p); return k.dread }; return d('face') === 1 && d('stand') === 1 && d('calm') < 0.4 })())
 }
 
 if (section('Lista 5 · 22. Escenas especiales de manada')) {

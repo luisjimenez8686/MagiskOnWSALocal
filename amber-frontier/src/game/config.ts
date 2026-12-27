@@ -3440,6 +3440,66 @@ export const TRUST = {
 } as const
 
 /**
+ * «Cara a cara»: a veces un animal carga de verdad contra el equipo. Quien juega tiene unos segundos para elegir entre huir
+ * en el vehículo y plantarle cara; si no toca nada, el equipo decide según sus posibilidades.
+ */
+export const ATTACK = {
+  /**
+   * Quién carga. Descubiertos tras un rastro, un cazador siempre; quien amaga, esta parte de las veces va en serio. En un
+   * safari a la vista: la parte de las veces en que un cazador esquivo ataca en vez de huir, y la de los safaris en que un cazador, o un
+   * animal con cuernos, púas o corazas, está de malas y se encara en cuanto los mira.
+   */
+  bluff: 0.5,
+  /** Quien sigue a un cazador a veces es el cazado: parte de los rastros en que sale a su encuentro, y cuánto queda entonces por andar (0–1). */
+  ambush: 0.45,
+  ambushAt: [0.4, 0.62] as readonly [number, number],
+  shy: 0.6,
+  stare: { charge: 0.55, bluff: 0.4 },
+  /** Safaris que pasan como poco entre una carga y la siguiente. */
+  rest: 1,
+  /** s para elegir, y los que tarda el equipo si ya sabe lo que quiere quien juega; s que brama nada más verlos. */
+  choose: 6.5,
+  brisk: 3.4,
+  menace: 1.5,
+  /** Con menos posibilidades que estas, el equipo se va por su cuenta. */
+  dare: 0.55,
+  /** Cargas que hay que pararle según su talla, y veces que puede colarse antes de que haya que irse. */
+  need: { small: 2, medium: 2, large: 3, huge: 3 },
+  lives: 2,
+  /**
+   * Probabilidad de parar una carga: la de un equipo justo para el nivel, lo que cambia por cada punto de preparación que
+   * falte o que sobre (hasta `edgeMax`), por su talla y por cada grado de rareza.
+   */
+  stop: { base: 0.68, short: 0.36, ahead: 0.09, edgeMax: 2, size: { small: 0.06, medium: 0.03, large: 0, huge: -0.03 }, rare: 0.012, min: 0.3, max: 0.9 },
+  /** Un dardo sedante: lo que ayuda en cada carga que quede, y cuántos admite. */
+  dart: { calm: 0.05, max: 4 },
+  /**
+   * s que se prepara la primera vez y las siguientes, que corre, que se queda parado al frenarlo y que tardan en apartarse si se
+   * cuela; y en qué parte de la carrera se sabe si se para.
+   */
+  round: { first: [2.4, 3], gather: [2, 2.9], rush: 1.7, judge: 0.66, halt: 1.7, slip: 1.6 } as {
+    readonly first: readonly [number, number]; readonly gather: readonly [number, number]
+    readonly rush: number; readonly judge: number; readonly halt: number; readonly slip: number
+  },
+  /**
+   * El sitio: px que ha de haber de carrera como poco; los que deja hasta el equipo si nadie lo para; parte de medio cuerpo que se
+   * ve siempre detrás del pecho, por pequeña que sea la ventana; parte de la carrera que lleva hecha cuando lo paran; px/s a los que
+   * sale a su encuentro, y a los que vuelve a su sitio según su talla; y px que retrocede el equipo cada vez que se cuela.
+   */
+  run: { min: 60, clear: 30, shown: 0.4, half: 0.62, entry: 150, back: { small: 96, medium: 92, large: 82, huge: 66 }, yield: 12 },
+  /** Px alrededor del animal en los que vale el clic: va deprisa y hay que acertarle. */
+  hitPad: 10,
+  /** Calmado: s que se queda mirándolos, y cuándo le hacen la foto. */
+  calm: 4,
+  photoAt: 1.2,
+  /**
+   * Recompensa. Si se le calma: el botín del acecho entero (o el de lo que quedaba de manada, y algo más), con el ADN multiplicado;
+   * estudios que suma; y ADN de la primera vez. Si se van, lo que se conserva de una manada; y si los echa, qué parte de eso.
+   */
+  loot: { herd: 1.4, dna: 1.3, credits: 2, first: 0.35, fled: 0.4, lost: 0.6 },
+} as const
+
+/**
  * Lo que se presencia desde el puesto (`StudyActs.ts`), en px. En una ventana estrecha: parte del segundo que ha de verse
  * (`shown`). Duelo: parte de su medio cuerpo que deja libre hasta el puesto (negativa: en la esquina la cola queda por
  * detrás de las matas), lo que se solapan las cabezas al chocar, desde dónde se retan, lo que empujan y tiembla el

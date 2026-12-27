@@ -268,6 +268,8 @@ export interface CrewScene {
   recall: boolean
   /** Ráfaga a punto de llegar. */
   warn: boolean
+  /** Se les echa encima: a un lado. */
+  dodge: boolean
   /** Objetivo cumplido. */
   won: boolean
   wet: boolean
@@ -286,7 +288,7 @@ export interface CrewScene {
 }
 
 export const crewScene = (): CrewScene => ({
-  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, won: false, wet: false, wild: false, meet: false, covers: Array.from({ length: FIELD_STATIONS.wild.max }, () => -1e4), hush: false, still: false, rush: false, clear: 1e9, swoop: -1e4,
+  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, dodge: false, won: false, wet: false, wild: false, meet: false, covers: Array.from({ length: FIELD_STATIONS.wild.max }, () => -1e4), hush: false, still: false, rush: false, clear: 1e9, swoop: -1e4,
   spots: Array.from({ length: MAX_SPOTS }, () => ({ kind: 'dig' as SpotKind, serial: -1, x: 0, rest: 0, half: 40, done: false })),
 })
 
@@ -983,7 +985,7 @@ export class CrewStage {
     const low = s.wild && !inRow && m.x > s.cx + s.ahead - s.half - CS.wild.hush
     let goal = 0
     if (free) {
-      const top = hidden ? CS.stride : low && !hiking ? CS.wild.pace : load ? CS.carry : (inRow || ground > CS.hurry) && !s.wet ? CS.run : s.kind === 'explore' || Math.abs(rel) > CS.brisk ? CS.stride : CS.walk
+      const top = hidden ? CS.stride : low && !hiking ? CS.wild.pace : load ? CS.carry : inRow || ground > CS.hurry ? (s.wet ? CS.hike : CS.run) : s.kind === 'explore' || Math.abs(rel) > CS.brisk ? CS.stride : CS.walk
       const near = Math.sqrt(2 * CS.brake * Math.abs(rel)) * 0.8
       goal = Math.abs(rel) < (m.arrived ? 3 : 1) ? 0 : Math.sign(rel) * Math.min(top, near)
       // De marcha se adelanta o se rezaga poco a poco; al arrancar echa a andar y el encuadre lo sigue.
@@ -1084,7 +1086,7 @@ export class CrewStage {
     if (formed(s.kind)) {
       // A quien le toca volver sobre sus pasos hasta su puesto se le deja girarse.
       if (settled || m.arrived) this.look(m, s.flank && slot >= FLANK ? -1 : 1)
-      this.show(m, s.won ? 'cheer' : s.warn || s.kind === 'shelter' ? 'brace' : 'aim', dt)
+      this.show(m, s.dodge ? 'duck' : s.won ? 'cheer' : s.warn || s.kind === 'shelter' ? 'brace' : 'aim', dt)
       if ((m.left -= dt) > 0) return
       // Paso atrás o adelante: nadie se queda clavado.
       m.sway = (this.rng() * 2 - 1) * CS.guardStep

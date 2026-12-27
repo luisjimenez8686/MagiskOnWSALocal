@@ -3,7 +3,8 @@ import type { GameWorld } from '../game/GameWorld'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
 import { STUDY_KINDS, studyAct, type StudyAct } from '../game/StudyActs'
 import type { IconId } from '../render/IconArt'
-import { button, el, section, setDisabled, setLabel, setText } from './dom'
+import { ATTACK_PLANS, canCharge } from '../game/Standoff'
+import { button, choice, el, section, setDisabled, setLabel, setText } from './dom'
 import { sealRow } from './herdBlock'
 
 export const STUDY_ICON: Readonly<Record<StudyAct, IconId>> = {
@@ -17,6 +18,7 @@ const STUDIES_TOTAL = SPECIES_IDS.length * STUDY_KINDS.length
 function stage(world: GameWorld): TranslationKey {
   const k = world.expedition.stalk
   if (k.open) return k.near ? 'ui.stalk.now.meet' : 'ui.stalk.now.walk'
+  if (k.facing) return k.phase === 'face' ? 'ui.stalk.now.face' : k.phase === 'stand' ? 'ui.stalk.now.stand' : 'ui.stalk.now.calm'
   return k.chased ? 'ui.stalk.now.flee' : k.phase === 'bluff' ? 'ui.stalk.now.bluff' : k.phase === 'bolt' ? 'ui.stalk.now.bolt' : k.phase === 'rest' ? 'ui.stalk.now.rest' : k.phase === 'watch' || k.phase === 'study' ? 'ui.stalk.now.watch' : 'ui.stalk.now.trail'
 }
 
@@ -43,7 +45,10 @@ export function stalkBlock(world: GameWorld): { root: HTMLElement; update: () =>
   const row = el('div', 'tb-row')
   const count = el('div', 'tb-small tb-grow')
   row.append(count, order.root)
-  root.append(el('div', 'tb-small tb-muted', t('ui.stalk.info')), state, row, el('div', 'tb-small tb-muted', t('ui.stalk.hint')))
+  root.append(el('div', 'tb-small tb-muted', t('ui.stalk.info')), state, row, el('div', 'tb-small tb-muted', t('ui.stalk.hint')), el('div', 'tb-small tb-muted', t('ui.attack.plan')))
+  root.append(choice(ATTACK_PLANS.map((value) => ({ value, label: t(`ui.attack.plan.${value}`) })), world.settings.onAttack, (v) => {
+    world.settings.onAttack = v
+  }))
   const update = (): void => {
     const k = exp.stalk
     const s = exp.state.stalk
@@ -64,10 +69,13 @@ export function studySeals(world: GameWorld, id: SpeciesId): HTMLElement | null 
   const seen = world.album.state.entries[id].studies
   const box = el('div', 'tb-col')
   box.append(el('div', 'tb-small tb-strong', t('ui.stalk.seals')))
-  box.append(sealRow(STUDY_KINDS.map((kind, i) => {
+  const seals = STUDY_KINDS.map((kind, i) => {
     const act = studyAct(id, kind)
     return { icon: STUDY_ICON[act], name: t(`stalk.act.${act}`), on: (seen & (1 << i)) !== 0 }
-  })))
+  })
+  // Quien puede cargar tiene uno más: haberle aguantado la mirada.
+  if (canCharge(id)) seals.push({ icon: 'stalk_face', name: t('ui.attack.seal'), on: world.album.state.entries[id].faced > 0 })
+  box.append(sealRow(seals))
   if (world.expedition.canStalk(id)) {
     const order = orderButton(world, id)
     // La ficha no se repinta sola: el botón se pone al día al pulsarlo.

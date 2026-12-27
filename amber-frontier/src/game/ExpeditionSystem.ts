@@ -3,7 +3,7 @@ import { mulberry } from './world/AtlasSystem'
 import { Crossroads } from './world/Crossroads'
 import { ISLAND_LENGTH, islandOf, lairsOf, mod, nearest, ringOf, seedFrom, type Island } from './world/Island'
 import { Leg, marchAt, newAhead, type AheadStation } from './world/Journey'
-import { ADVANCE, ANCESTRAL, APEX_MECHANICS, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STALK, STANCE, STUDY_ACT, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TRUST, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
+import { ADVANCE, ANCESTRAL, APEX_MECHANICS, ATTACK, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STALK, STANCE, STUDY_ACT, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TRUST, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
 import { affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
@@ -15,7 +15,8 @@ import { endlessFoe, isMark, type RaidFoe, type RaidKind, type RaidPlan } from '
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
 import { canStage, halfOf, HERD_KINDS, herdBit, HerdScene, type HerdKind } from './HerdScene'
 import { newCamp, Stalk, type StalkCamp } from './StalkSystem'
-import { actMove, ALL_STUDIES, isHunter, pairWait, perform, STUDY_KINDS, studyAct, takesTwo, reachOf, type ActRoom, type StudyKind } from './StudyActs'
+import { canCharge, type AttackPlan } from './Standoff'
+import { actMove, ALL_STUDIES, isHunter, nerveOf, pairWait, perform, STUDY_KINDS, studyAct, takesTwo, reachOf, type ActRoom, type StudyKind } from './StudyActs'
 import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, TRUST_OF, TRUSTS, type BodySize, type Diet, type SpeciesDef, type SpeciesId, type Trust } from './speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from './demo'
 import { randInt, randRange, type Rng } from './types'
@@ -293,7 +294,7 @@ export interface ExpeditionState {
   /** (L4·10) Último Registro Táctico. */
   report: TacticalReport | null
   /** «El Acecho»: safaris seguidos sin ninguno, depredador al que se ha mandado seguir (`any`: el que sea) y safaris que faltan para poder encargar otro. */
-  stalk: { since: number; wanted: SpeciesId | 'any' | null; rest: number }
+  stalk: { since: number; wanted: SpeciesId | 'any' | null; rest: number; peace: number }
   /** (L5·22) Safaris seguidos sin ver una escena de manada. */
   herdSince: number
 }
@@ -391,6 +392,8 @@ export type ExpeditionOutcome =
   | { type: 'herd'; what: 'start' | 'call'; species: SpeciesId; kind: HerdKind; x: number }
   /** Se ha presenciado algo que casi nadie ha visto, o los descubrieron y vuelven con lo que habían anotado (`study`, 0–1). */
   | { type: 'studied'; species: SpeciesId; kind: StudyKind; x: number }
+  /** Le han plantado cara a un animal y se ha calmado: un estudio que solo se consigue así. */
+  | { type: 'faced'; species: SpeciesId; x: number }
   | { type: 'halfStudy'; species: SpeciesId; study: number; funds: number; dna: number; xp: number; x: number }
   /** Una manada en un safari: los ha visto y duda; se arrima a comer de la mano; o huyen todos y queda lo poco que se anotó. */
   | { type: 'stare'; species: SpeciesId; x: number }
@@ -398,7 +401,7 @@ export type ExpeditionOutcome =
   | { type: 'spooked'; species: SpeciesId; funds: number; dna: number; xp: number; x: number }
 
 /** Lo que va pasando en un acecho. */
-export type StalkStep = 'trail' | 'creep' | 'watch' | 'sniff' | 'look' | 'safe' | 'snap' | 'greet' | 'study' | 'climax' | 'spotted' | 'run' | 'halt' | 'lost'
+export type StalkStep = 'ambush' | 'face' | 'stand' | 'gather' | 'rush' | 'held' | 'slip' | 'calm' | 'trail' | 'creep' | 'watch' | 'sniff' | 'look' | 'safe' | 'snap' | 'greet' | 'study' | 'climax' | 'spotted' | 'run' | 'halt' | 'lost'
 
 export function newExpeditionState(seed = 1): ExpeditionState {
   return {
@@ -434,7 +437,7 @@ export function newExpeditionState(seed = 1): ExpeditionState {
     domeUsed: false,
     amberShards: 0,
     report: null,
-    stalk: { since: 0, wanted: null, rest: 0 },
+    stalk: { since: 0, wanted: null, rest: 0, peace: 0 },
     herdSince: 0,
   }
 }
@@ -592,6 +595,10 @@ export class ExpeditionSystem {
   fled = 0
   /** Una manada esquiva que aún no los ha mirado: al llegar es lo primero que hace, y hasta entonces nadie empieza. */
   private alert = false
+  /** No va a huir: en cuanto se decida, carga. */
+  private hot = false
+  /** Hoy está de malas: la primera vez que los mire, se les encara. */
+  private temper = false
   /** Una sociable se arrima a comer de la mano: s que le quedan (0: no) y s hasta la próxima vez. */
   hand = 0
   private handCd = 0
@@ -637,6 +644,10 @@ export class ExpeditionSystem {
   private fate: Rng | null = null
   /** Borde derecho del vehículo o de quien aún corre hacia él (px de la pantalla): el animal nunca llega. */
   vehicleRear = 0
+  /** Lo que ha dejado dicho quien juega para cuando un animal cargue. */
+  onAttack: AttackPlan = 'auto'
+  /** Nadie mira la expedición (o ha pedido calma): no hay a quien preguntar. */
+  unattended = false
   /** Queda gente por bajar del vehículo o muy atrás: el rastro espera. */
   strays = false
   /** Alguien asoma aún por delante del puesto. */
@@ -1388,19 +1399,26 @@ export class ExpeditionSystem {
    * dorada, hace la foto de una pose especial o da la Calma Perfecta; si no hay nada de eso, impulso de ritmo
    * durante 3 s (con enfriamiento). Los resultados quedan en `clicked`.
    */
-  impulse(): 'parry' | 'counter' | 'boost' | 'perfect' | 'vein' | 'pose' | 'scene' | 'still' | 'snapshot' | 'treat' | null {
+  impulse(): 'parry' | 'counter' | 'boost' | 'perfect' | 'vein' | 'pose' | 'scene' | 'still' | 'snapshot' | 'treat' | 'dart' | 'flare' | null {
     this.out.length = 0
     const e = this.event
     // En un acecho, un clic es la orden de quedarse quietos o una foto a escondidas.
     if (this.stalk.on && this.hasEvent && e.active) {
+      // Con el animal encarado, tocarlo es decir que se quedan.
+      if (this.stalk.phase === 'face') {
+        this.chooseAttack('stand')
+        return null
+      }
       const r = this.stalk.click()
+      if (r === 'dart') this.throwAt(e, 'vet')
+      else if (r === 'flare') this.throwAt(e, 'ranger')
       if (r === 'snapshot' && this.powers) this.shoot(e, this.powers, STALK.shot.value)
       return r === 'hush' ? null : r
     }
     // Una manada esquiva los ha visto: a la orden, nadie se mueve y se le pasa.
     if (this.staring) {
       this.nerves = 0
-      this.alert = false
+      this.alert = this.hot = false
       return 'still'
     }
     if (this.fled > 0) return null
@@ -1744,11 +1762,12 @@ export class ExpeditionSystem {
     this.waveEvent = null
     this.duo = false
     this.calf.state = 'none'
+    if (this.stalk.facing) this.squad.turret = 0
     this.stalk.stop()
     this.scene.stop()
     this.herd = 'wary'
     this.nerves = this.fled = this.hand = 0
-    this.alert = false
+    this.alert = this.hot = this.temper = false
   }
 
   /** (L3·25) Empieza la expedición de cero en la isla actual (al activar la semanal). */
@@ -1883,6 +1902,8 @@ export class ExpeditionSystem {
         return
       }
       this.settleHerd()
+      // El día que la manada ya tiene bastante con un suceso, nadie más la enfada.
+      if (this.wavesToEvent > 1) this.rollTemper()
     }
     // Los eventos de manada son cosa del safari; a una excavación solo puede caerle la lluvia de meteoritos.
     if (--this.wavesToEvent <= 0 && !rescue && this.startWaveEvent(st === 'excavation')) {
@@ -1906,6 +1927,14 @@ export class ExpeditionSystem {
     for (let i = 1; i < this.queueLen; i++) if (TRUSTS.indexOf(TRUST_OF[this.queue[i] ?? lead]) > top) this.queue[i] = lead
     if (this.herd === 'elusive' && !this.stalkKnown) this.herd = 'wary'
     this.alert = this.herd === 'elusive'
+  }
+
+  /** ¿Está hoy de malas quien guía la manada? Si es así, en cuanto los mire se les encara. */
+  private rollTemper(): void {
+    const own = this.fate
+    const lead = this.queue[0]
+    if (own === null || lead === undefined || this.herd !== 'wary' || this.state.stalk.peace > 0 || this.queueElite[0] === true || !canCharge(lead)) return
+    this.temper = own() < ATTACK.stare[nerveOf(lead) === 'charge' ? 'charge' : 'bluff']
   }
 
   // ---------------------------------------------------------------- «El Acecho»
@@ -1942,6 +1971,7 @@ export class ExpeditionSystem {
     this.fate = null
     if (this.raid || this.flareQueued || (k.wanted === null && !this.stalkKnown)) return false
     const own = (this.fate = mulberry(Math.floor(this.rng() * 4294967296)))
+    if (k.peace > 0) k.peace--
     // Si quien anda por ahí es una especie esquiva, casi siempre se la sigue a ella: a la vista no hay manera.
     const lead = this.queue[0]
     const shy = lead !== undefined && TRUST_OF[lead] === 'elusive' ? lead : null
@@ -2199,6 +2229,11 @@ export class ExpeditionSystem {
         this.travel(step)
         e.x = e.homeX = e.roamTo = this.stopXOf(e)
         e.pose = 'eat'
+        // Con alguien adelantado se espera a que estén juntos: así a nadie lo pilla solo.
+        if (k.turns && !this.exposed && this.state.stalk.peace <= 0) {
+          this.ambushed(e)
+          return
+        }
         if (k.left > floor + 0.01) return
         // Nadie empieza a mirar hasta que están todos a cubierto.
         if (creep && this.exposed && k.t < STALK.gather) return
@@ -2262,8 +2297,27 @@ export class ExpeditionSystem {
         if (u >= 1) this.wonStalk(e)
         return
       }
+      case 'face':
+        this.walking = false
+        this.faceOff(e, dt)
+        return
+      case 'stand':
+        this.walking = false
+        this.holdOut(e, dt)
+        return
+      case 'calm':
+        this.walking = false
+        e.pose = k.t < ATTACK.calm * 0.45 ? 'idle' : 'eat'
+        this.foldTurret(dt)
+        if (!k.shown && k.t >= ATTACK.photoAt) {
+          k.shown = true
+          this.shoot(e, p, 1, 3)
+        }
+        if (k.t >= ATTACK.calm) this.wonStand(e)
+        return
       case 'charge':
       case 'flee':
+        this.foldTurret(dt)
         this.escape(e, dt)
         return
       case 'bluff':
@@ -2355,19 +2409,238 @@ export class ExpeditionSystem {
     if (n.x > out) n.on = false
   }
 
-  /** Los ha visto. Un cazador ruge y carga: el vehículo da la vuelta y el equipo corre hacia él. Los demás amagan o se espantan. */
+  /** Los ha visto. Un cazador se encara y va a cargar (a veces, también quien sabe defenderse). Los demás amagan o se espantan. */
   private discovered(e: TrailEvent): void {
     const k = this.stalk
     this.stalkStep('spotted')
     k.from = e.x
     this.chaseV = 0
-    if (k.nerve !== 'charge') {
-      k.enter(k.nerve)
+    if (k.charges) this.confront(e)
+    else if (k.nerve !== 'charge') k.enter(k.nerve)
+  }
+
+  // ---------------------------------------------------------------- «Cara a cara»
+
+  /** Lo preparado que va el equipo para los animales de este nivel (1 = lo justo). */
+  private get edge(): number {
+    return readiness(this.squad.stats, this.state.biome, this.level, this.hardness)
+  }
+
+  /** ¿Se encara este animal, estando todos a la vista? El azar es el del safari: no mueve el de la expedición. */
+  private provoked(e: TrailEvent, chance: number): boolean {
+    const own = this.fate
+    if (own === null || this.raid || this.state.stalk.peace > 0 || !canCharge(e.species) || !this.wild) return false
+    if (this.waveEvent !== null || this.scene.on || this.calf.state !== 'none' || this.trip.on || this.leg.on || e.elite || e.flared || e.rareVariant || e.ancestral) return false
+    return own() < chance
+  }
+
+  /** Un animal de la manada no huye: se les encara. Los demás se marchan y él es ya lo único que importa. */
+  private spring(e: TrailEvent): void {
+    const s = this.state
+    const left = this.queueLen - s.eventsDone
+    for (let i = this.waitingCount; i >= 1; i--) {
+      const id = this.queue[s.eventsDone + i] ?? e.species
+      this.leave(id, this.queueElite[s.eventsDone + i] ?? false, false, this.waitingX(i), STALK.bolt.run[SPECIES[id].size], -0.16 * i)
+    }
+    this.queueLen = s.eventsDone + 1
+    this.nerves = this.wary = this.hand = this.herdV = this.herdLeft = 0
+    this.alert = this.hot = false
+    e.curious = 0
+    this.endCalf(true)
+    const k = this.stalk
+    k.spring(e.species, left, Math.floor((this.fate ?? this.rng)() * 4294967296))
+    k.from = e.x
+    this.confront(e)
+  }
+
+  /** Lo seguían, y ha dado la vuelta: viene a su encuentro antes de que lleguen al puesto. */
+  private ambushed(e: TrailEvent): void {
+    const k = this.stalk
+    e.x = Math.min(e.x, this.width + halfOf(e.species) + 20)
+    k.left = 0
+    k.from = e.x
+    this.confront(e)
+    k.arrived = false
+    this.stalkStep('ambush')
+  }
+
+  private confront(e: TrailEvent): void {
+    this.state.stalk.peace = ATTACK.rest
+    this.chaseV = 0
+    this.stalk.confront(this.edge, this.onAttack, this.unattended)
+    e.pose = bellowOf(e.species)
+    this.stalkStep('face')
+  }
+
+  /** Huir o plantarle cara. false si no hay nada que elegir (o ya se ha elegido). */
+  chooseAttack(what: 'flee' | 'stand'): boolean {
+    const k = this.stalk
+    if (k.phase !== 'face' || k.choice !== null) return false
+    k.choice = what
+    return true
+  }
+
+  /** Desde dónde carga: a la distancia de siempre, o lo que haga falta para que coja carrera, sin salirse de la vista. */
+  private standX(e: TrailEvent): number {
+    const half = halfOf(e.species)
+    const far = Math.max(this.stopXOf(e), this.teamFrontX + half * 0.8 + ATTACK.run.clear + ATTACK.run.min)
+    return Math.min(far, Math.max(this.width - half * ATTACK.run.shown, this.teamFrontX + half * 0.8))
+  }
+
+  /** Lo más que se acerca, si nadie lo para: el morro a un paso de la gente. En una ventana pequeña, algo más, para que haya carrera. */
+  private closeX(e: TrailEvent): number {
+    const half = halfOf(e.species)
+    const least = this.standX(e) - ATTACK.run.min
+    return Math.max(this.teamFrontX + half * 0.55, Math.min(this.teamFrontX + half * 0.8 + ATTACK.run.clear, least))
+  }
+
+  /** Vuelve a su sitio y se encara otra vez. true cuando está. */
+  private takePlace(e: TrailEvent, dt: number): boolean {
+    const d = this.standX(e) - e.x
+    const step = ATTACK.run.back[SPECIES[e.species].size] * dt
+    this.stalk.fast = false
+    if (Math.abs(d) <= step) {
+      e.x += d
+      e.face = 1
+      e.pose = 'idle'
+      return true
+    }
+    e.x += Math.sign(d) * step
+    e.face = d > 0 ? -1 : 1
+    e.pose = 'walk'
+    return false
+  }
+
+  /** Brama y coge distancia mientras el equipo cierra filas y se decide qué hacer. */
+  private faceOff(e: TrailEvent, dt: number): void {
+    const k = this.stalk
+    if (!k.arrived) {
+      // Viene corriendo; al llegar a su distancia, brama, y entonces hay que decidirse.
+      const mark = this.standX(e)
+      e.x = Math.max(mark, e.x - ATTACK.run.entry * dt)
+      e.pose = 'walk'
+      k.arrived = e.x <= mark
+      k.fast = !k.arrived
+      k.t = 0
+      if (k.arrived) this.stalkStep('gather')
       return
     }
-    k.enter('charge')
+    let ready = false
+    if (k.t < ATTACK.menace) e.pose = bellowOf(e.species)
+    else {
+      ready = this.takePlace(e, dt)
+      if (ready && k.t % 2.6 < 1) e.pose = bellowOf(e.species)
+    }
+    if (k.choice === null && k.t >= k.limit) k.choice = k.planned(this.onAttack)
+    if (k.choice === 'flee') this.retreatFrom(e)
+    else if (k.choice === 'stand' && ready) {
+      k.stood = true
+      k.enter('stand')
+      k.fight.begin()
+      this.squad.deployTurret(1)
+      this.stalkStep('stand')
+    }
+  }
+
+  /** Todos al vehículo, que da la vuelta; el animal ruge y sale detrás. */
+  private retreatFrom(e: TrailEvent): void {
+    this.stalk.fast = false
+    this.stalk.enter('charge')
+    e.face = 1
     e.pose = bellowOf(e.species)
+    this.stalkStep('run')
     this.leg.drive(STALK.flee.ground, -1, this.pickup, this.lookBack, false, STALK.flee)
+  }
+
+  /** Le aguantan las cargas: se prepara, arranca y o lo frenan las bengalas o se cuela y hay que apartarse. */
+  private holdOut(e: TrailEvent, dt: number): void {
+    const k = this.stalk
+    const f = k.fight
+    const r = ATTACK.round
+    const was = f.phase === 'rush' ? f.t / r.rush : 0
+    const beat = f.step(dt, f.phase !== 'back' || this.takePlace(e, dt))
+    const mark = this.standX(e)
+    const run = mark + RUN_UP - this.closeX(e)
+    k.fast = f.phase === 'rush' || (f.phase === 'halt' && f.t < BRAKE)
+    switch (f.phase) {
+      case 'gather': {
+        // Brama, escarba y se echa hacia atrás para arrancar.
+        const u = Math.min(1, f.t / f.wait)
+        e.x = mark + RUN_UP * u * u
+        e.pose = u < 0.42 ? bellowOf(e.species) : 'idle'
+        break
+      }
+      case 'rush': {
+        const u = f.t / r.rush
+        e.x = mark + RUN_UP - run * rushAt(u)
+        e.pose = 'walk'
+        this.fendOff(e, was, u)
+        break
+      }
+      case 'halt': {
+        // Clava las patas: aún resbala un poco.
+        const w = Math.min(1, f.t / BRAKE)
+        e.x = mark + RUN_UP - run * (ATTACK.run.half + BRAKE_RUN * (1 - (1 - w) ** 2))
+        e.pose = w < 1 ? 'walk' : f.t < r.halt * 0.62 ? 'idle' : bellowOf(e.species)
+        break
+      }
+      case 'slip':
+        e.x = mark + RUN_UP - run
+        e.pose = bellowOf(e.species)
+        break
+      default:
+    }
+    if (this.squad.turretT > 0) this.squad.turretT -= dt
+    this.squad.turret = Math.max(this.squad.turret, TURRET.deploySeconds)
+    if (this.squad.turret > TURRET.deploySeconds) this.squad.turret = Math.max(TURRET.deploySeconds, this.squad.turret - dt)
+    if (beat === 'gather' || beat === 'rush' || beat === 'slip') this.stalkStep(beat)
+    else if (beat === 'halt') {
+      this.throwAt(e, 'ranger', true)
+      this.stalkStep('held')
+    } else if (beat === 'won') {
+      k.fast = false
+      e.pose = 'idle'
+      k.enter('calm')
+      this.stalkStep('calm')
+    } else if (beat === 'lost') this.retreatFrom(e)
+  }
+
+  /** Lo que le lanzan mientras corre: primero la torreta y los dardos, y al final el destello de la cámara. */
+  private fendOff(e: TrailEvent, from: number, to: number): void {
+    for (const [at, id] of VOLLEY) if (from < at && to >= at) {
+      if (id === null) {
+        this.squad.fire('turret_pulse', 0, Math.round(e.x), 0, false)
+        this.squad.turretT = TURRET.every
+      } else this.throwAt(e, id)
+    }
+  }
+
+  private throwAt(e: TrailEvent, id: SpecialistId, strong = false): void {
+    this.squad.fire(containmentShot(id, false, false, isSea(this.state.biome)), SPECIALIST_IDS.indexOf(id), Math.round(e.x), 0, strong)
+  }
+
+  /** La torreta se pliega en cuanto deja de hacer falta. */
+  private foldTurret(dt: number): void {
+    const sq = this.squad
+    if (sq.turret > 0) sq.turret = Math.max(0, Math.min(sq.turret, TURRET.deploySeconds) - dt)
+  }
+
+  /** Se le ha pasado y deja que lo estudien de frente: vale por el acecho entero, o por toda la manada, y algo más. */
+  private wonStand(e: TrailEvent): void {
+    const k = this.stalk
+    const s = this.state.stalk
+    s.since = 0
+    if (!k.sudden && s.wanted !== null) {
+      s.wanted = null
+      s.rest = STALK.rest
+    }
+    const herd = k.herd * ATTACK.loot.herd
+    const worth = TRUST.loot[k.trust]
+    e.bounty = (k.sudden ? herd : STALK.loot.funds * worth) - 1
+    e.outro = STALK.outro
+    this.squad.turret = 0
+    this.out.push({ type: 'faced', species: k.species, x: Math.round(e.x) })
+    this.subdue(e, (k.sudden ? herd : STALK.loot.dna * worth) * ATTACK.loot.dna, k.sudden ? herd : STALK.loot.xp * worth)
   }
 
   /** Amaga: brama, corre hacia el puesto, frena en seco levantando la tierra, resopla… y se da la vuelta. */
@@ -2426,10 +2699,9 @@ export class ExpeditionSystem {
     if (!k.lost) {
       e.x -= this.distance - was
       if (k.phase === 'charge') {
-        if (k.t >= STALK.charge) {
-          k.enter('flee')
-          this.stalkStep('run')
-        }
+        // Si le plantaron cara, mientras corren al vehículo él se aparta para volver a cargar.
+        if (k.stood && this.takePlace(e, dt)) e.pose = bellowOf(e.species)
+        if (k.t >= STALK.charge) k.enter('flee')
       } else if (k.t < f.seconds) {
         const stop = this.vehicleRear + STOP_GAP[SPECIES[e.species].size] * 0.84 + f.gap
         // Les pisa los talones: gana terreno, lo pierde y lo vuelve a ganar.
@@ -2476,13 +2748,18 @@ export class ExpeditionSystem {
   /** Los descubrieron: se vuelve con lo que dio tiempo a anotar. Si era un encargo, en el próximo safari se intenta otra vez. */
   private failStalk(e: TrailEvent): void {
     const k = this.stalk
-    this.state.stalk.since = 0
-    const share = STALK.loot.partial * Math.max(STALK.loot.partialMin, k.study) * TRUST.loot[k.trust]
+    if (!k.sudden) this.state.stalk.since = 0
+    this.squad.turret = 0
+    // Si le plantaron cara y los echó, algo se pierde por el camino.
+    const kept = k.stood ? ATTACK.loot.lost : 1
+    // De una manada a la vista queda una parte de lo que faltaba por documentar.
+    const share = kept * (k.sudden ? ATTACK.loot.fled * k.herd : STALK.loot.partial * Math.max(STALK.loot.partialMin, k.study) * TRUST.loot[k.trust])
+    const loot = k.sudden ? HERD_LOOT : STALK.loot
     this.out.push({
-      type: 'halfStudy', species: k.species, study: k.study, x: Math.round(this.teamFrontX),
-      funds: Math.round(this.killFunds(e, FIELD_STATIONS.safariFunds * STALK.loot.funds * share)),
-      dna: Math.max(1, Math.round(this.baseDna(e) * STALK.loot.dna * share)),
-      xp: Math.round(this.baseXp * STALK.loot.xp * share),
+      type: 'halfStudy', species: k.species, study: kept * (k.sudden ? ATTACK.loot.fled : k.study), x: Math.round(this.teamFrontX),
+      funds: Math.round(this.killFunds(e, FIELD_STATIONS.safariFunds * loot.funds * share)),
+      dna: Math.max(1, Math.round(this.baseDna(e) * loot.dna * share)),
+      xp: Math.round(this.baseXp * loot.xp * share),
     })
     this.endStalk()
   }
@@ -2946,6 +3223,7 @@ export class ExpeditionSystem {
     e.pose = 'idle'
     e.poseTimer = randRange(this.rng, 1, 3)
     this.wary = this.nerves = this.hand = 0
+    this.hot = false
     if (this.state.eventsDone === 0) this.waryCd = this.handCd = this.alert ? 0 : randRange(this.rng, ...FIELD_STATIONS.wild.first)
     e.active = false
     this.squad.doubleDna = false
@@ -3729,7 +4007,15 @@ export class ExpeditionSystem {
     this.nerves = 0
     this.alert = false
     const c = TRUST.herd
-    if (this.rng() >= c.spook - c.hidden * this.concealment - c.skill * this.stalkSkill) return false
+    // Ni una esquiva huye siempre: si tiene con qué, a veces planta cara ella.
+    if (!this.hot) {
+      if (this.rng() >= c.spook - c.hidden * this.concealment - c.skill * this.stalkSkill) return false
+      this.hot = this.provoked(e, ATTACK.shy)
+    }
+    if (this.hot) {
+      this.spring(e)
+      return true
+    }
     const s = this.state
     const share = c.loot * (this.queueLen - s.eventsDone)
     for (let k = this.waitingCount; k >= 0; k--) {
@@ -3800,7 +4086,9 @@ export class ExpeditionSystem {
       const shy = this.herd === 'elusive' && !e.flared
       this.alert = this.alert && shy
       this.waryCd = randRange(this.rng, ...(shy ? TRUST.herd.look : FIELD_STATIONS.wild.look))
-      if (shy) {
+      this.hot = !shy && this.temper && this.provoked(e, 1)
+      this.temper = false
+      if (shy || this.hot) {
         this.nerves = TRUST.herd.reflex
         this.wary = e.poseTimer = Math.max(this.wary, this.nerves + 0.6)
         this.out.push({ type: 'stare', species: e.species, x: Math.round(e.x) })
@@ -3832,6 +4120,23 @@ export class ExpeditionSystem {
 
 /** Cómo se hace notar un animal: ruge o, en el agua, salta. */
 const bellowOf = (id: SpeciesId): DinoPose => (SPECIES[id].diet === 'swimmer' ? 'breach' : 'roar')
+
+/** Lo que vale un animal cualquiera de una manada, para lo que se conserva de ella. */
+const HERD_LOOT = { funds: 1, dna: 1, xp: 1 } as const
+
+/** Px que se echa atrás antes de arrancar, s que tarda en frenar en seco y parte de la carrera que resbala mientras. */
+const RUN_UP = 8
+const BRAKE = 0.45
+const BRAKE_RUN = 0.187
+/** Parte recorrida de la carga (0–1): arranca con ganas y llega ya frenando. */
+function rushAt(u: number): number {
+  const { judge } = ATTACK.round
+  const { half } = ATTACK.run
+  if (u < judge) return half * (Math.max(0, u) / judge) ** 1.5
+  return half + (1 - half) * (1 - (1 - Math.min(1, (u - judge) / (1 - judge))) ** 1.26)
+}
+/** En qué momento de la carga dispara cada cual (null: la torreta sónica). */
+const VOLLEY: readonly (readonly [number, SpecialistId | null])[] = [[0.1, null], [0.2, 'tracker'], [0.3, null], [0.38, 'vet'], [0.5, null], [0.56, 'photographer']]
 
 /** Por dónde va (0–1) el depredador que se lanza a por una presa, falla y vuelve. */
 function lungeAt(u: number): number {
@@ -3944,6 +4249,7 @@ export function parseExpedition(v: unknown): ExpeditionState {
   const stalk = asRec(o['stalk'])
   base.stalk.since = posInt(stalk['since'], 0, 0, STALK.atLeast)
   base.stalk.rest = posInt(stalk['rest'], 0, 0, STALK.rest)
+  base.stalk.peace = posInt(stalk['peace'], 0, 0, ATTACK.rest)
   base.herdSince = posInt(o['herdSince'], 0, 0, HERD_SCENE.atLeast)
   const wanted = stalk['wanted']
   if (wanted === 'any' || (isSpeciesId(wanted) && appearsIn(SPECIES[wanted], base.biome))) base.stalk.wanted = wanted

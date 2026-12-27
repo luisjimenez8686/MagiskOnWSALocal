@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
-import { GAME_HEIGHT, GROUND_Y, GROWTH, STALK } from '../game/config'
+import { ATTACK, GAME_HEIGHT, GROUND_Y, GROWTH, STALK } from '../game/config'
 import { iconCanvas } from './IconArt'
 import { SPECIES, type BodySize, type SpeciesId } from '../game/speciesCatalog'
 import type { Stalk, StalkCamp } from '../game/StalkSystem'
@@ -9,6 +9,7 @@ import { isSea, type PlayableBiomeId } from '../game/world/biomes'
 import { FieldArt } from './FieldArt'
 import { bakePool, type Pool } from './HerdArt'
 import type { SceneLight } from './SceneLight'
+import { viewWidth } from './screen'
 import { browsed, cageBack, cageFront, catchFish, clawed, dragonfly, EYE, eye, eyeRing, footprint, furrow, gloom, HIDE, hideBack, hideFront, minnow, mist, MIST_W, remains, roost, scrape, snapped, SPLASH, splash, TRACK, windArrow, type PrintKind } from './StalkArt'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill, oval } from './sprites/hdDraw'
@@ -134,8 +135,9 @@ export class StalkRenderer {
   private preySeed = -1
   private preyEast = false
   private lastD = 0
-  private label = ''
-  private labelW = 0
+  private width = 0
+  private readonly label: [string, string] = ['', '']
+  private readonly labelW: [number, number] = [0, 0]
   /** Los giros del animal y del otro, si son dos. */
   private readonly turns = new Turns()
   private readonly keys: readonly [object, object] = [{}, {}]
@@ -157,10 +159,10 @@ export class StalkRenderer {
     const exp = w.expedition
     const k = exp.stalk
     // De cerca no hay penumbra, ni puesto, ni peligro.
-    const goal = !k.on || k.open || exp.raid ? 0 : k.phase === 'trail' ? 0.4 : k.phase === 'creep' ? 0.8 : k.phase === 'watch' ? 1 : k.phase === 'study' ? (exp.event.subdue >= 0 ? 0.25 : 0.7) : k.phase === 'bluff' ? 0.8 : k.chased || k.phase === 'bolt' ? 0.45 : 0
+    const goal = !k.on || k.open || exp.raid ? 0 : k.phase === 'trail' ? 0.4 : k.phase === 'creep' ? 0.8 : k.phase === 'watch' ? 1 : k.phase === 'study' ? (exp.event.subdue >= 0 ? 0.25 : 0.7) : k.phase === 'bluff' ? 0.8 : k.facing ? (k.phase === 'calm' ? 0.12 : 0.55) : k.chased || k.phase === 'bolt' ? 0.45 : 0
     this.veil += Math.max(-dt * 0.5, Math.min(dt * 0.4, goal - this.veil))
     // Solo es peligro de verdad con quien puede venir hacia ellos.
-    const heat = k.open ? 0 : k.chased || k.phase === 'bluff' ? (k.lost ? 0 : k.chased ? 0.75 : 0.55) : k.phase === 'watch' && k.nerve !== 'bolt' ? (k.alarm * 0.7 + (k.mood === 'look' ? 0.18 : 0)) * STALK.danger[k.nerve] : 0
+    const heat = k.open ? 0 : k.facing ? (k.phase === 'calm' ? 0 : k.fight.phase === 'rush' || k.fight.phase === 'slip' ? 0.95 : 0.6) : k.chased || k.phase === 'bluff' ? (k.lost ? 0 : k.chased ? 0.75 : 0.55) : k.phase === 'watch' && k.nerve !== 'bolt' ? (k.alarm * 0.7 + (k.mood === 'look' ? 0.18 : 0)) * STALK.danger[k.nerve] : 0
     this.heat += (heat - this.heat) * Math.min(1, dt * (heat > this.heat ? 9 : 1.6))
     if (k.phase === 'way' && !k.open) this.warm(exp.biome, this.span(w), k.species)
     const moved = exp.distance - this.lastD
@@ -539,9 +541,48 @@ export class StalkRenderer {
     const e = exp.event
     if (k.phase === 'study' && e.subdue < 0) this.drawProps(ctx, w, k)
     const loud = e.pose === 'roar' || e.pose === 'breach'
-    if (loud && e.subdue < 0 && ((k.phase === 'study' && k.act !== 'pounce') || k.phase === 'charge' || k.phase === 'bluff')) this.voice(ctx, w, 0, e.face, k.nerve === 'bolt' ? 0.62 : 1)
+    if (k.phase === 'stand') this.drawCharge(ctx, w, k)
+    if (loud && e.subdue < 0 && ((k.phase === 'study' && k.act !== 'pounce') || k.phase === 'charge' || k.phase === 'bluff' || k.phase === 'face' || k.phase === 'stand')) this.voice(ctx, w, 0, e.face, k.nerve === 'bolt' ? 0.62 : 1)
     if (k.mate.on && k.mate.pose === 'roar') this.voice(ctx, w, 1, k.mate.face, 0.8)
     if (k.phase === 'flee' && !isSea(exp.biome)) this.dust(ctx, e.x + this.half(k.species) * 0.2, w.time, -1)
+  }
+
+  /** La carga: el destello que lo frena y la tierra que levanta al clavar las patas. */
+  private drawCharge(ctx: CanvasRenderingContext2D, w: GameWorld, k: Stalk): void {
+    const f = k.fight
+    if (f.phase !== 'halt') return
+    const e = w.expedition.event
+    if (!isSea(w.expedition.biome) && f.t < 0.6 && SPECIES[k.species].diet !== 'flyer') this.dust(ctx, e.x - this.half(k.species) * 0.3, w.time, 1)
+    // La bengala cae entre los dos y se apaga poco a poco.
+    const u = f.t / ATTACK.round.halt
+    const x = Math.round(e.x - this.half(k.species) - 12)
+    const y = GROUND_Y - Math.round(6 + 26 * Math.max(0, 1 - f.t * 2.4))
+    const flick = 0.75 + 0.25 * Math.sin(w.time * 41)
+    ctx.globalAlpha = 0.5 * (1 - u) * flick
+    oval(ctx, x, y, Math.round(20 - 8 * u), Math.round(16 - 7 * u), '#fb923c')
+    ctx.globalAlpha = (1 - u) * flick
+    oval(ctx, x, y, Math.round(9 - 4 * u), Math.round(8 - 4 * u), '#fde68a')
+    oval(ctx, x, y, 3, 3, '#ffffff')
+    ctx.globalAlpha = 1
+  }
+
+  /** Lo que se lleva frenado y lo que aguanta el equipo; y, cuando sirve de algo, qué hace un clic en él. */
+  private standHud(ctx: CanvasRenderingContext2D, w: GameWorld, k: Stalk): void {
+    const f = k.fight
+    const exp = w.expedition
+    const e = exp.event
+    this.gauge(ctx, Math.round(exp.teamFrontX - w.teamSpacing * 2), 1 - f.slips / f.lives, t('stalk.bar.hold'), f.slips > 0 ? '#fb923c' : '#38bdf8', f.lives, 1)
+    const vw = viewWidth(ctx)
+    const cx = Math.round(Math.max(38, Math.min(vw - 38, e.x)))
+    const prime = f.prime
+    this.gauge(ctx, cx, f.stopped / f.need, t(prime ? 'stalk.bar.flare' : f.open ? 'stalk.bar.dart' : 'stalk.bar.charges'), '#4ade80', f.need)
+    if (!f.open) return
+    const x = Math.round(Math.max(12, Math.min(vw - 12, e.x - this.half(k.species) * 0.5))) - 8
+    const y = Math.max(28, this.topOf(k.species) - 22)
+    ctx.globalAlpha = prime ? 0.6 + 0.4 * Math.sin(w.time * 20) : 0.9
+    if (prime) ctx.drawImage(this.ring, x + 8 - (this.ring.width >> 1), y + 8 - (this.ring.height >> 1))
+    ctx.globalAlpha = 1
+    ctx.drawImage(iconCanvas(prime ? 'flare' : 'syringe'), x, y - (Math.floor(w.time * 4) % 2))
   }
 
   /** Ondas de un rugido o de una llamada: salen de la boca, hacia donde mira. */
@@ -603,6 +644,7 @@ export class StalkRenderer {
 
   /** El ojo con lo que sospecha, el viento y lo que llevan anotado; por el camino, lo que falta de rastro. */
   drawHud(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    this.width = viewWidth(ctx)
     const exp = w.expedition
     const k = exp.stalk
     const e = exp.event
@@ -612,6 +654,10 @@ export class StalkRenderer {
     }
     if (k.phase === 'trail' || k.phase === 'creep') {
       this.gauge(ctx, Math.round(exp.teamFrontX - w.teamSpacing * 2), 1 - k.left / Math.max(1, k.trail), t('stalk.bar.trail'), '#fbbf24')
+      return
+    }
+    if (k.phase === 'stand') {
+      this.standHud(ctx, w, k)
       return
     }
     if (k.phase !== 'watch') return
@@ -663,7 +709,8 @@ export class StalkRenderer {
     ctx.drawImage(this.eyes[2], x, y)
   }
 
-  private gauge(ctx: CanvasRenderingContext2D, cx: number, ratio: number, text: string, color: string): void {
+  /** `parts`: en cuántos trozos va dividida. `slot`: cuál de las dos que puede haber a la vez. */
+  private gauge(ctx: CanvasRenderingContext2D, cx: number, ratio: number, text: string, color: string, parts = 1, slot: 0 | 1 = 0): void {
     const bw = 60
     const x = cx - bw / 2
     const y = GROUND_Y + 2
@@ -672,14 +719,16 @@ export class StalkRenderer {
     const r = Math.round(bw * clamp01(ratio))
     fill(ctx, x, y, r, 4, color)
     fill(ctx, x, y, r, 1, 'rgba(255,255,255,0.4)')
+    for (let i = 1; i < parts; i++) fill(ctx, x + Math.round((bw * i) / parts) - 1, y, 2, 4, OUTLINE)
     ctx.font = LABEL_FONT
-    if (text !== this.label) {
-      this.label = text
-      this.labelW = Math.ceil(ctx.measureText(text).width)
+    if (text !== this.label[slot]) {
+      this.label[slot] = text
+      this.labelW[slot] = Math.ceil(ctx.measureText(text).width)
     }
     ctx.lineWidth = 3
     ctx.strokeStyle = OUTLINE
-    const tx = Math.round(cx - this.labelW / 2)
+    // En una ventana pequeña el rótulo no se sale por el borde.
+    const tx = Math.round(Math.max(4, Math.min(this.width - this.labelW[slot] - 4, cx - this.labelW[slot] / 2)))
     ctx.strokeText(text, tx, GROUND_Y + 14)
     ctx.fillStyle = '#f1f5f9'
     ctx.fillText(text, tx, GROUND_Y + 14)
