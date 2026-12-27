@@ -33,6 +33,7 @@ export type IconId =
   | 'station_stalk' | 'stalk_face' | 'stalk_hunt' | 'stalk_roar' | 'stalk_young'
   | 'stalk_duel' | 'stalk_romp' | 'stalk_pounce' | 'stalk_dive' | 'stalk_shoal' | 'stalk_call'
   | 'trust_sociable' | 'trust_wary' | 'trust_elusive'
+  | 'family'
   | 'herd_court' | 'herd_watch' | 'herd_drink' | 'herd_flyby'
   | `dest_${DestinationKind}`
   | WorkIconId
@@ -166,6 +167,18 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId |
     for (const x of [4, 6, 9, 11]) px(ctx, x, 9, '#fef3c7')
     px(ctx, 6, 12, '#d6b26c')
     px(ctx, 10, 13, '#d6b26c')
+  },
+  family: (ctx) => {
+    // Un cuello largo que se inclina sobre su cría.
+    orect(ctx, 1, 5, 4, 10, '#65a30d')
+    orect(ctx, 2, 2, 8, 4, '#84cc16')
+    fill(ctx, 2, 6, 1, 8, '#a3e635')
+    fill(ctx, 3, 3, 6, 1, '#bef264')
+    px(ctx, 7, 4, '#1a1c2c')
+    ooval(ctx, 11, 12, 3, 2, '#f59e0b')
+    orect(ctx, 7, 8, 4, 3, '#fbbf24')
+    px(ctx, 8, 9, '#1a1c2c')
+    for (const [x, y] of [[12, 2], [14, 2], [12, 3], [13, 3], [14, 3], [13, 4]] as const) px(ctx, x, y, '#f87171')
   },
   stalk_duel: (ctx) => {
     // Dos cabezas con cuernos que chocan, y las chispas del golpe.

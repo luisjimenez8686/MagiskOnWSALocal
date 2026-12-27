@@ -3,7 +3,7 @@ import { mulberry } from './world/AtlasSystem'
 import { Crossroads } from './world/Crossroads'
 import { ISLAND_LENGTH, islandOf, lairsOf, mod, nearest, ringOf, seedFrom, type Island } from './world/Island'
 import { Leg, marchAt, newAhead, type AheadStation } from './world/Journey'
-import { ADVANCE, ANCESTRAL, APEX_MECHANICS, ATTACK, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STALK, STANCE, STUDY_ACT, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TRUST, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
+import { ADVANCE, ANCESTRAL, APEX_MECHANICS, ATTACK, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RESCUE_PAIR, RETO, STALK, STANCE, STUDY_ACT, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TRUST, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
 import { affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
@@ -14,6 +14,7 @@ import type { DroneMode, QuickId } from './crew/FieldCrew'
 import { endlessFoe, isMark, type RaidFoe, type RaidKind, type RaidPlan } from './endgame/Challenge'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
 import { canStage, halfOf, HERD_KINDS, herdBit, HerdScene, type HerdKind } from './HerdScene'
+import { RescuePair } from './RescuePair'
 import { newCamp, Stalk, type StalkCamp } from './StalkSystem'
 import { canCharge, type AttackPlan } from './Standoff'
 import { actMove, ALL_STUDIES, isHunter, nerveOf, pairWait, perform, STUDY_KINDS, studyAct, takesTwo, reachOf, type ActRoom, type StudyKind } from './StudyActs'
@@ -374,6 +375,8 @@ export type ExpeditionOutcome =
   | { type: 'deepSedation'; x: number }
   | { type: 'waveEvent'; kind: WaveEventKind; species: SpeciesId }
   | { type: 'calf'; saved: boolean; species: SpeciesId; x: number }
+  /** (L5·23) Rescate doble: se ve que son dos, la cría queda libre y las dos están a salvo. */
+  | { type: 'pair'; what: 'met' | 'freed' | 'safe'; species: SpeciesId; x: number }
   | { type: 'dome' }
   | { type: 'feverStart'; species: SpeciesId }
   | { type: 'feverDrop'; funds: number; x: number }
@@ -491,7 +494,9 @@ export interface GoneAnimal {
   t: number
   pace: number
   /** Se lleva a sus crías detrás. */
-  young: boolean
+  /** Crías que la siguen; si es la de un rescate doble, a qué distancia de ella va (px). */
+  young: 0 | 1 | 2
+  kid: number
 }
 
 /** Sitios de la isla a los que se puede mandar al equipo: un paraje, el embarcadero, la bocamina o un punto cualquiera. */
@@ -619,6 +624,8 @@ export class ExpeditionSystem {
   guardFront = true
   private guardT = 0
   /** (L4·5) Cría perdida (objeto reciclado). */
+  /** (L5·23) La cría atrapada junto a su madre en un rescate doble. */
+  readonly pair = new RescuePair()
   readonly calf: LostCalf = { state: 'none', species: 'triceratops', left: 0, leave: 0, x: 0 }
   /** (L4·6) Dúo de Caza: el Jefe de la oleada viene en pareja; s hasta el próximo golpe de apoyo. */
   duo = false
@@ -679,7 +686,7 @@ export class ExpeditionSystem {
   /** Yacimientos ya excavados que siguen a la vista hasta que se levanta el campamento (reciclados). */
   readonly dug: readonly DugSite[] = Array.from({ length: MAX_DUG }, () => ({ active: false, leaving: false, x: 0, species: 'triceratops' as SpeciesId, boss: false, serial: -1, fade: 0 }))
   /** Animales que se marchan porque el equipo se va a otra parte (reciclados). */
-  readonly gone: readonly GoneAnimal[] = Array.from({ length: MAX_QUEUE }, () => ({ active: false, species: 'triceratops' as SpeciesId, elite: false, boss: false, x: 0, t: 0, pace: JOURNEY.leave as number, young: false }))
+  readonly gone: readonly GoneAnimal[] = Array.from({ length: MAX_QUEUE }, () => ({ active: false, species: 'triceratops' as SpeciesId, elite: false, boss: false, x: 0, t: 0, pace: JOURNEY.leave as number, young: 0 as 0 | 1 | 2, kid: 0 }))
   /** Número de orden del objetivo actual (solo para seguirle la pista mientras la cola avanza; no se guarda). */
   serial = 0
   /** Distancia recorrida (px) para el parallax. */
@@ -1193,7 +1200,7 @@ export class ExpeditionSystem {
   }
 
   /** Un animal que ya no se va a documentar (o a tratar) se marcha andando por donde vino. */
-  private leave(species: SpeciesId, elite: boolean, boss: boolean, x: number, pace: number = JOURNEY.leave, t = -this.rng() * 1.2, young = false): void {
+  private leave(species: SpeciesId, elite: boolean, boss: boolean, x: number, pace: number = JOURNEY.leave, t = -this.rng() * 1.2, young: 0 | 1 | 2 = 0, kid = 0): void {
     if (x > this.width + 120) return
     for (const g of this.gone) {
       if (g.active) continue
@@ -1205,6 +1212,7 @@ export class ExpeditionSystem {
       g.pace = pace
       g.t = t
       g.young = young
+      g.kid = kid
       return
     }
   }
@@ -1240,7 +1248,8 @@ export class ExpeditionSystem {
       this.walking = false
       t.stay -= dt
       if (t.stay > 0) return
-      t.on = false
+      // (Las dos: si se queda «ya hemos llegado», el equipo seguiría de paseo en vez de ponerse a trabajar.)
+      t.on = t.there = false
       this.replan()
       return
     }
@@ -1603,6 +1612,7 @@ export class ExpeditionSystem {
       this.fight(e, dt, p)
     }
     this.tickCalf(dt)
+    this.tickPair(dt)
     if (this.scene.on && e.active) this.tickScene(e, dt, p)
     else if (!this.stalk.on) this.animatePose(e, dt)
     this.tickCamps(e, dt)
@@ -1764,6 +1774,7 @@ export class ExpeditionSystem {
     this.waveEvent = null
     this.duo = false
     this.calf.state = 'none'
+    this.pair.stop()
     if (this.stalk.facing) this.squad.turret = 0
     this.stalk.stop()
     this.scene.stop()
@@ -1889,9 +1900,11 @@ export class ExpeditionSystem {
         this.queueElite[i] = a.elite[i] ?? false
         this.queueAffix[i] = a.affix[i] ?? 'none'
       }
+      if (a.pair) this.beginPair()
     } else {
       this.queueLen = this.countOf(this.state.stage)
       this.rollSlots(this.state.stage, this.queueLen, this.queue, this.queueElite, this.queueAffix)
+      if (this.rollPair(this.state.stage, this.queueAffix)) this.beginPair()
     }
     // (L4·76) La especie objetivo del reto cierra la última oleada antes del Jefe, y esa oleada no trae eventos.
     if (this.targetWave) {
@@ -1915,7 +1928,7 @@ export class ExpeditionSystem {
       this.alert = false
     }
     // (L4·5) Cría perdida tras el primer dinosaurio de la oleada (no en estampidas ni emboscadas, ni en un yacimiento).
-    if (st !== 'excavation' && this.state.stage >= CALF.fromStage && this.waveEvent !== 'stampede' && this.waveEvent !== 'ambush' && this.rng() < CALF.chance) this.placeCalf()
+    if (st !== 'excavation' && this.state.stage >= CALF.fromStage && this.waveEvent !== 'stampede' && this.waveEvent !== 'ambush' && this.rng() < CALF.chance && !this.pair.on) this.placeCalf()
   }
 
   /**
@@ -2210,7 +2223,7 @@ export class ExpeditionSystem {
       e.pose = 'walk'
       e.x += STALK.stroll * Math.min(1, STALK.outro - e.subdue) * dt
       if ((e.subdue -= dt) >= 0) return
-      this.leave(e.species, false, false, e.x, STALK.stroll, 1, k.kind === 'young')
+      this.leave(e.species, false, false, e.x, STALK.stroll, 1, k.kind === 'young' ? 2 : 0)
       this.endStalk()
       return
     }
@@ -2821,6 +2834,7 @@ export class ExpeditionSystem {
   private rollAhead(): void {
     const a = this.ahead
     a.n = a.boss ? 1 : this.countOf(a.stage)
+    a.pair = false
     if (a.boss) {
       a.species[0] = apexOf(this.state.biome, this.level)
       a.elite[0] = false
@@ -2829,6 +2843,7 @@ export class ExpeditionSystem {
     }
     this.rollSlots(a.stage, a.n, a.species, a.elite, a.affix)
     if (this.mods.target !== null && a.stage === COMBAT.waves - 1) a.species[a.n - 1] = this.mods.target
+    a.pair = this.rollPair(a.stage, a.affix)
   }
 
   /** El ejemplar que pide auxilio, si hoy puede verse en esta isla. */
@@ -2942,6 +2957,47 @@ export class ExpeditionSystem {
     if (c.leave <= 0) c.state = 'none'
   }
 
+  // ---------------------------------------------------------------- (L5·23) rescate doble
+
+  /** ¿Hay una cría junto al animal atrapado de esa estación? Al objetivo de un reto se le busca a solas. */
+  private rollPair(stage: number, affixes: EnemyAffix[]): boolean {
+    if (stationOfStage(stage) !== 'rescue' || this.raid || this.mods.target !== null || this.rng() >= RESCUE_PAIR.chance) return false
+    // Una madre no se esconde de quien viene a por su cría.
+    if (affixes[0] === 'chameleon') affixes[0] = 'none'
+    return true
+  }
+
+  private beginPair(): void {
+    const id = this.queue[0] ?? 'triceratops'
+    this.pair.begin(id, this.teamFrontX + STOP_GAP[SPECIES[id].size] * 1.1, this.width)
+  }
+
+  /** Dónde está la cría del rescate doble. */
+  get cubX(): number {
+    return this.event.x + this.pair.dx
+  }
+
+  private tickPair(dt: number): void {
+    const p = this.pair
+    const e = this.event
+    if (!p.on || !this.hasEvent) return
+    // Se avisa en cuanto se ven las dos, aún de camino.
+    if (!p.met && (e.active || Math.max(e.x, this.cubX) < this.width)) {
+      p.met = true
+      this.out.push({ type: 'pair', what: 'met', species: e.species, x: Math.round(e.x) })
+    }
+    if (!e.active) return
+    if (p.step(dt, e.subdue >= 0 ? 0 : e.hp / e.maxHp)) this.out.push({ type: 'pair', what: 'freed', species: e.species, x: Math.round(this.cubX) })
+  }
+
+  /** Clic en la cría atrapada: se calma, y su madre con ella. */
+  soothePair(): boolean {
+    const e = this.event
+    if (!this.hasEvent || !e.active || e.subdue >= 0 || !this.pair.soothe()) return false
+    e.hp = Math.max(1, e.hp - e.maxHp * RESCUE_PAIR.soothe)
+    return true
+  }
+
   // ---------------------------------------------------------------- (L4·6/9) pareja y objetivo prioritario
 
   /** ¿Sigue en pie el segundo Jefe del Dúo detrás del primero? */
@@ -2978,7 +3034,7 @@ export class ExpeditionSystem {
     const elite = !boss && (this.queueElite[i] ?? false)
     const kind = boss ? bossHpMult(this.state.biome, this.queue[i] ?? 'triceratops') * (this.duo ? DUO.hp : 1) : elite ? COMBAT.eliteHp : 1
     const event = this.waveEvent === 'stampede' ? WAVE_EVENTS.stampede.hp : this.waveEvent === 'guard' ? WAVE_EVENTS.guard.hp : 1
-    return Math.max(1, Math.round(enemyHp(this.queue[i] ?? 'triceratops', this.state.biome, this.level) * kind * event * this.mods.enemyHpMult * (this.foe?.hp ?? 1) * (this.isAncestral ? ANCESTRAL.hp : 1) * this.workload(boss) * this.shyness(i)))
+    return Math.max(1, Math.round(enemyHp(this.queue[i] ?? 'triceratops', this.state.biome, this.level) * kind * event * this.mods.enemyHpMult * (this.foe?.hp ?? 1) * (this.isAncestral ? ANCESTRAL.hp : 1) * this.workload(boss) * this.shyness(i) * (this.pair.on ? RESCUE_PAIR.work : 1)))
   }
 
   /** Documentar a una especie sociable cuesta menos; a una esquiva, más. */
@@ -3145,6 +3201,7 @@ export class ExpeditionSystem {
     if (flared) {
       this.queue[s.eventsDone] = s.revealed ?? this.rarestSpecies()
       s.revealed = null
+      if (this.pair.on) this.beginPair()
     }
     const id = this.queue[s.eventsDone] ?? this.rollSpecies()
     const level = this.level
@@ -3865,7 +3922,7 @@ export class ExpeditionSystem {
     const share = duo === 0 ? 1 : DUO.share
     // (L3·25/27) `killFunds` incluye el modificador semanal y las variantes Ancestrales; (L4·4) y el evento.
     const funds = Math.round(this.killFunds(e, (e.boss ? 6 : e.elite ? COMBAT.eliteFunds : 1) * (e.station === 'safari' ? FIELD_STATIONS.safariFunds : 1) * share * (1 + e.bounty)))
-    const dna = Math.max(1, Math.round(this.baseDna(e) * dnaMult * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (e.station === 'excavation' ? FIELD_STATIONS.digDna : 1) * (duo === 0 ? 1 : share * (1 + DUO.bonus))))
+    const dna = Math.max(1, Math.round(this.baseDna(e) * dnaMult * (e.boss ? 4 : e.elite ? COMBAT.eliteDna : 1) * (e.station === 'excavation' ? FIELD_STATIONS.digDna : 1) * (this.pair.on ? RESCUE_PAIR.dna : 1) * (duo === 0 ? 1 : share * (1 + DUO.bonus))))
     const xp = Math.round(this.baseXp * xpMult * (e.boss ? 5 * share : e.elite ? 2 : 1))
     if (e.affix === 'pack_call') this.packNext = true
     this.out.push({ type: 'defeated', species: e.species, elite: e.elite, boss: e.boss, rare: e.rareVariant, ancestral: e.ancestral, funds, dna, xp, x, by: this.lastHit, station: e.station, site: e.site, cover: e.cover, calm: sq.hp >= sq.stats.maxHp * SYNERGY.calmHp, duo })
@@ -3875,6 +3932,7 @@ export class ExpeditionSystem {
     }
     // (L4·5) Con el adulto dormido, la cría ya puede acercarse.
     this.endCalf(true)
+    if (this.pair.on) this.out.push({ type: 'pair', what: 'safe', species: e.species, x })
     if (duo === 1) this.twinFromX = this.twinX()
     if (e.boss && !this.raid && duo !== 1 && this.rng() < 0.25) this.out.push({ type: 'egg', species: e.species, x })
   }
@@ -3921,7 +3979,13 @@ export class ExpeditionSystem {
   }
 
   private finishEvent(): void {
-    if (this.event.site) this.leaveDug(this.event)
+    const e = this.event
+    if (e.site) this.leaveDug(e)
+    // Madre y cría se van juntas, a la vista de todos.
+    if (this.pair.on) {
+      this.leave(e.species, e.elite, false, e.x + JOURNEY.leave * e.outro, JOURNEY.leave, 1, 1, this.pair.dx)
+      this.pair.stop()
+    }
     this.hasEvent = false
     this.walking = true
     const s = this.state

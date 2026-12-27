@@ -5,7 +5,7 @@ import { surveyFamily } from './park/Survey'
 import type { SafariStop } from './park/SafariSystem'
 import { ContainmentEmergencySystem, type DrillBlock, type EmergencyOutcome, type EmergencyStep } from './ContainmentEmergencySystem'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, FIELD_STATIONS, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, SANCTUARY, SEASON_BY_MONTH, TACTICS, WAVE_VIEW } from './config'
+import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, FIELD_STATIONS, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, RESCUE_PAIR, SANCTUARY, SEASON_BY_MONTH, TACTICS, WAVE_VIEW } from './config'
 import { CommentFeed, FESTIVAL_OF_SEASON, isHarshWeather, Monorail, panoramaSubject, stallCost, weatherWelfarePenalty, workshopCost, type CommentContext, type FestivalId, type StallId, type WorkshopId } from './park/Sanctuary'
 import { craftSupply, newSupplies, SUPPLY_IDS as FIELD_SUPPLY_IDS, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
 import {
@@ -16,6 +16,7 @@ import { HERD_SCENE, NIGHT_FX, SKY, STALK, TRAVERSE, TRUST, WEATHER } from './co
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
 import { ResponseTeam } from './world/ResponseTeam'
+import { cubHalf } from './RescuePair'
 import { crewScene, CrewStage, MAX_SPOTS } from './world/CrewStage'
 import { DEMO_MODE, demoBiomeAllowed, demoSpeciesAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
@@ -605,6 +606,7 @@ export class GameWorld {
     // Cada vez que se cuela, el equipo cede unos pasos.
     s.front = ex.teamFrontX - (k.facing ? ATTACK.run.yield * k.fight.slips : 0)
     s.spacing = this.teamSpacing
+    s.cub = 0
     // Entre un objetivo y el siguiente hay un tick sin ninguno: se queda lo que había.
     s.meet = k.near || ex.friendly
     if (k.near && s.kind === 'field') {
@@ -638,6 +640,18 @@ export class GameWorld {
         p.x = k === 0 ? e.x : ex.waitingX(k)
         p.rest = p.kind === 'dig' ? p.x : ex.restX(k) + s.ahead
         p.half = k === 0 ? s.half : this.spotHalf(ex.queue[ex.state.eventsDone + k] ?? e.species, e.site, false)
+      }
+      // (L5·23) Rescate doble: parte del equipo se queda con la cría.
+      const cub = ex.pair.on && !ex.pair.freed ? s.spots[s.count] : undefined
+      if (cub) {
+        cub.done = false
+        cub.kind = 'patient'
+        // (Un número propio: los de la cola son enteros.)
+        cub.serial = ex.serial + 0.5
+        cub.x = ex.cubX
+        cub.rest = ex.stopX + ex.pair.dx + s.ahead
+        cub.half = cubHalf(e.species)
+        s.cub = s.count++
       }
       for (const d of ex.dug) {
         const p = s.spots[s.count]
@@ -2286,6 +2300,29 @@ export class GameWorld {
           if (hasEgg) this.handleIncubator(this.incubator.boost(CALF.incubator))
           if (show) this.particles.bond(o.x, GROUND_Y - 24)
           this.events.push({ type: 'rescue', species: o.species })
+          this.events.push({ type: 'progressChanged' })
+          break
+        }
+        case 'pair': {
+          const { name, dnaForEgg } = SPECIES[o.species]
+          if (o.what !== 'safe') {
+            if (show && o.what === 'freed') {
+              this.floats.spawn(t('float.pair.freed'), o.x, GROUND_Y - 72, '#bbf7d0', true)
+              this.particles.bond(o.x, GROUND_Y - 24)
+            }
+            this.events.push(o.what === 'met' ? { type: 'waveEvent', kind: 'pair' } : { type: 'track' })
+            break
+          }
+          // (L5·23) El doble de ADN ya va en el botín; aquí, el empujón al huevo (o ADN para el suyo) y el sello.
+          const egg = this.incubator.current
+          if (egg) this.handleIncubator(this.incubator.boost(RESCUE_PAIR.incubator))
+          else {
+            const dna = Math.max(1, Math.round(dnaForEgg * RESCUE_PAIR.egg))
+            this.incubator.addDna(o.species, dna)
+            this.addGenome(o.species, dna)
+          }
+          this.album.reunite(o.species)
+          this.toasts.push(t('toast.pair', { name }), egg ? t('toast.pairEgg', { p: Math.round(RESCUE_PAIR.incubator * 100) }) : t('toast.pairDna'), '#86efac', 5)
           this.events.push({ type: 'progressChanged' })
           break
         }
@@ -6807,7 +6844,7 @@ export class GameWorld {
     return !this.campShown && !this.visit.on && this.targetAt(x, y) !== null
   }
 
-  private targetAt(x: number, y: number): 'mine' | 'sky' | 'sign' | 'leader' | 'event' | 'calf' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'fugitive' | 'drone' | 'tour' | 'place' | ClueSpot | TerrainSpot | LandmarkSpot | ParkWalker | null {
+  private targetAt(x: number, y: number): 'mine' | 'sky' | 'sign' | 'leader' | 'event' | 'calf' | 'cub' | 'wish' | 'wait1' | 'wait2' | 'wait3' | 'incident' | 'fugitive' | 'drone' | 'tour' | 'place' | ClueSpot | TerrainSpot | LandmarkSpot | ParkWalker | null {
     const h = this.hit
     if (this.mode === 'expedition') {
       if (this.mineVisit.below) return this.mineTarget(x, y)
@@ -6892,6 +6929,15 @@ export class GameWorld {
         h.x = c.x - h.width / 2
         h.y = this.calfCenterY(c.species) - h.height / 2
         if (pointInRect(x, y, h, CALF.hitPad)) return 'calf'
+      }
+      const pair = this.expedition.pair
+      if (pair.on && !pair.freed && !pair.soothed && this.expedition.hasEvent && e.active && e.subdue < 0) {
+        const box = DINO_BOX[SPECIES[e.species].size]
+        h.width = Math.max(26, box.w * GROWTH.hatchlingScale)
+        h.height = Math.max(26, box.h * GROWTH.hatchlingScale)
+        h.x = this.expedition.cubX - h.width / 2
+        h.y = this.calfCenterY(e.species) - h.height / 2
+        if (pointInRect(x, y, h, RESCUE_PAIR.hitPad)) return 'cub'
       }
       if (this.expedition.hasEvent && e.active) {
         const met = e.kind === 'encounter'
@@ -7158,6 +7204,15 @@ export class GameWorld {
     }
     if (target === 'calf') {
       this.handleExpedition(this.expedition.saveCalf())
+      this.events.push({ type: 'click' })
+      return true
+    }
+    if (target === 'cub') {
+      if (this.expedition.soothePair()) {
+        const x = Math.round(this.expedition.cubX)
+        this.floats.spawn(t('float.pair.soothed'), x, GROUND_Y - 72, '#bbf7d0', true)
+        this.particles.bond(x, GROUND_Y - 24)
+      }
       this.events.push({ type: 'click' })
       return true
     }

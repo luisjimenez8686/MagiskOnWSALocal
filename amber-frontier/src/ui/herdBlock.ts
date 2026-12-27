@@ -25,7 +25,9 @@ export function herdSeals(world: GameWorld, id: SpeciesId): HTMLElement {
   const box = el('div', 'tb-col')
   const title = el('div', 'tb-small tb-strong', t('ui.herd.seals'))
   tip(title, t('ui.herd.hint'))
-  box.append(title, sealRow(HERD_KINDS.filter((k) => canStage(id, k)).map((k) => ({ icon: HERD_ICON[k], name: t(`herd.kind.${k}`), on: (seen & herdBit(k)) !== 0 }))))
+  // (L5·23) Con ellas, el sello de haber puesto a salvo a una madre con su cría.
+  const family = { icon: 'family' as const, name: t('ui.pair.seal'), on: world.album.state.entries[id].family > 0 }
+  box.append(title, sealRow([...HERD_KINDS.filter((k) => canStage(id, k)).map((k) => ({ icon: HERD_ICON[k], name: t(`herd.kind.${k}`), on: (seen & herdBit(k)) !== 0 })), family]))
   return box
 }
 

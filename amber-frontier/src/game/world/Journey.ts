@@ -302,11 +302,13 @@ export interface AheadStation {
   readonly species: SpeciesId[]
   readonly elite: boolean[]
   readonly affix: EnemyAffix[]
+  /** (L5·23) El animal atrapado tiene a su cría al lado. */
+  pair: boolean
 }
 
 export function newAhead(): AheadStation {
   return {
-    on: false, stage: 0, stale: false, site: false, boss: false, x: 0, fade: 0, n: 0,
+    on: false, stage: 0, stale: false, site: false, boss: false, x: 0, fade: 0, n: 0, pair: false,
     species: ['triceratops', 'triceratops', 'triceratops', 'triceratops'], elite: [false, false, false, false], affix: ['none', 'none', 'none', 'none'],
   }
 }

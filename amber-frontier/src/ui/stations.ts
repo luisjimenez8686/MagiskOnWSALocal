@@ -13,3 +13,6 @@ export const STATION_NAME = {
 /** «El Acecho»: el safari en el que se sigue el rastro de un depredador tiene su propio rótulo. */
 export const STALK_ICON: IconId = 'station_stalk'
 export const STALK_NAME = 'hud.station.stalk' as const satisfies TranslationKey
+
+/** (L5·23) Rescate doble: la madre y su cría. */
+export const PAIR_NAME = 'hud.station.pair' as const satisfies TranslationKey

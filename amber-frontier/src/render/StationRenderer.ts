@@ -4,7 +4,9 @@ import type { SpeciesId } from '../game/speciesCatalog'
 import { t, type TranslationKey } from '../i18n'
 import { HazardArt } from './HazardArt'
 import { iconCanvas } from './IconArt'
+import { viewWidth } from './screen'
 import type { SceneLight } from './SceneLight'
+import { drawYoung, youngCenter, youngHeight } from './StalkRenderer'
 import { FossilSiteArt, SITE_SINK, type SiteCrack } from './sprites/FossilSiteArt'
 import { fill, oval } from './sprites/hdDraw'
 import { OUTLINE } from './sprites/sheet'
@@ -28,6 +30,8 @@ const HAZARD_FLOOR = 0.22
 const HAZARD_REACH = 330
 /** Segundos en los que la veta dorada aparece y se apaga. */
 const VEIN_FADE = 0.45
+/** (L5·23) Segundos que sube el corazón sobre la cría al verse libre. */
+const CUB_HEART = 1.6
 /** Px antes de asomar en los que se hornea lo que viene. */
 const AHEAD_BAKE = 320
 
@@ -234,7 +238,28 @@ export class StationRenderer {
   }
 
   drawHeld(ctx: CanvasRenderingContext2D, exp: ExpeditionSystem, k: number, x: number, cy: number, bodyW: number, time: number): void {
-    this.hazards.drawTrap(ctx, exp.biome, k, time, Math.round(x), cy, bodyW > 96)
+    this.hazards.drawTrap(ctx, exp.biome, k, time, Math.round(x), cy, bodyW > 96 ? 'large' : 'small')
+  }
+
+  /**
+   * (L5·23) La cría de un rescate doble. `k`: lo que la tiene presa (1–0). Atrapada tiembla y llama a su madre; consolada, se está
+   * quieta; libre, corre con ella y al final se marchan juntas. `ahead`: está delante de la madre y mira hacia ella.
+   */
+  drawCub(ctx: CanvasRenderingContext2D, exp: ExpeditionSystem, id: SpeciesId, x: number, k: number, how: 'held' | 'calm' | 'free' | 'run' | 'leave', ahead: boolean, time: number): void {
+    const call = how === 'held' && time % 3.4 < 1.1
+    const shake = how === 'held' ? Math.round(Math.sin(time * 34) * 0.8) : 0
+    drawYoung(ctx, this.light, id, Math.round(x) + shake, 0, how === 'run' || how === 'leave' ? 'walk' : call ? 'roar' : 'idle', time, how === 'leave' || ahead)
+    if (k > 0) this.hazards.drawTrap(ctx, exp.biome, k, time, Math.round(x), youngCenter(id, time), 'tiny')
+  }
+
+  /** Aviso de que se la puede consolar, y corazón al verse libre (`since`: s desde entonces). */
+  drawCubMark(ctx: CanvasRenderingContext2D, id: SpeciesId, x: number, since: number, time: number): void {
+    const top = youngCenter(id, time) - youngHeight(id) / 2
+    if (since > 0) {
+      if (since < CUB_HEART) this.hazards.drawHeart(ctx, x, top, since / CUB_HEART, time)
+      return
+    }
+    ctx.drawImage(iconCanvas('heart'), Math.round(x) - 8, Math.max(26, Math.round(top) - 19 - (Math.floor(time * 4) % 2)))
   }
 
   drawHeart(ctx: CanvasRenderingContext2D, x: number, top: number, u: number, time: number): void {
@@ -256,38 +281,41 @@ export class StationRenderer {
   /** Rótulo de la barra y su ancho, medido una vez. */
   private barLabel = ''
   private barLabelW = 0
+  /** Dónde ha quedado el centro de la barra. */
+  barX = 0
   /**
    * Integridad de la roca (baja) o Expediente y Estabilización (suben); la Corteza Dura, en azul debajo. Devuelve lo que ocupa
    * (px), para que lo de los lados no lo pise.
    */
-  drawBar(ctx: CanvasRenderingContext2D, e: TrailEvent, station: FieldStationType): number {
-    const cx = Math.round(e.x)
+  drawBar(ctx: CanvasRenderingContext2D, e: TrailEvent, station: FieldStationType, room: number): number {
+    const text = t(LABEL[e.site ? 'excavation' : station])
+    ctx.font = LABEL_FONT
+    if (text !== this.barLabel) {
+      this.barLabel = text
+      this.barLabelW = Math.ceil(ctx.measureText(text).width)
+    }
     const w = e.site ? (e.boss ? 112 : 60) : e.boss ? 72 : 52
+    const shield = e.maxShield > 0 && e.shield > 0
+    const span = Math.max((shield ? w : this.barLabelW) + room, e.site ? (e.boss ? 140 : 88) : 92)
+    // En una ventana estrecha el rótulo no se sale por la derecha.
+    const cx = (this.barX = Math.min(Math.round(e.x), viewWidth(ctx) - (span >> 1) - 2))
     const x = cx - (w >> 1)
     const y = GROUND_Y + 2
     const left = Math.max(0, Math.min(1, e.hp / e.maxHp))
     if (e.site) gauge(ctx, x, y, w, left, SITE_BAR[digLayer(left)])
     else if (station === 'safari') gauge(ctx, x, y, w, 1 - left, left < 0.25 ? '#fbbf24' : '#4ade80')
     else gauge(ctx, x, y, w, 1 - left, left < 0.25 ? '#a7f3d0' : '#2dd4bf')
-    if (e.maxShield > 0 && e.shield > 0) {
-      gauge(ctx, x, y + 6, w, e.shield / e.maxShield, '#38bdf8')
-      return w
-    } else {
-      ctx.font = LABEL_FONT
+    if (shield) gauge(ctx, x, y + 6, w, e.shield / e.maxShield, '#38bdf8')
+    else {
       ctx.textAlign = 'center'
       ctx.lineWidth = 3
       ctx.strokeStyle = OUTLINE
-      const text = t(LABEL[e.site ? 'excavation' : station])
-      if (text !== this.barLabel) {
-        this.barLabel = text
-        this.barLabelW = Math.ceil(ctx.measureText(text).width)
-      }
       ctx.strokeText(text, cx, GROUND_Y + 14)
       ctx.fillStyle = '#f1f5f9'
       ctx.fillText(text, cx, GROUND_Y + 14)
       ctx.textAlign = 'left'
-      return this.barLabelW
     }
+    return span
   }
 }
 

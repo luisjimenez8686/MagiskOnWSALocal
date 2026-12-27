@@ -77,7 +77,7 @@ const MODULES = [
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
-  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/world/Scatter', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
+  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/world/Scatter', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -6539,6 +6539,143 @@ if (section('Lista 5 · 22. Escenas especiales de manada')) {
   check('un guardado manipulado no inventa escenas imposibles', JUNK.every((j) => { const g = reopen5(w, (o) => { o.expedition.herdSince = j; o.album.entries.triceratops.scenes = 255; o.album.entries.trex.scenes = j }); return g !== null && g.album.state.entries.triceratops.scenes === m.herdMask('triceratops') && g.expedition.state.herdSince <= H.atLeast && (g.album.state.entries.trex.scenes & ~m.herdMask('trex')) === 0 }))
 }
 
+if (section('Lista 5 · 23. Rescates dobles: madre y cría')) {
+  const R = m.RESCUE_PAIR
+  check('un 15 % de los rescates, el doble de ADN y un empujón a la incubadora', R.chance === 0.15 && R.dna === 2 && R.incubator > 0 && R.first < 1 && R.work < R.dna)
+  // ---- dónde se pone la cría, para las 108 especies y todos los anchos
+  const spots = [300, 560, 1024, 2560].flatMap((width) => m.SPECIES_IDS.map((id) => {
+    const team = width < 400 ? 170 : width < 700 ? 240 : 392
+    const stop = team + m.STOP_GAP[m.SPECIES[id].size] * 1.1
+    // (En la ventana de esquina se ven 300 px, aunque el mundo cuente con 320.)
+    const dx = m.cubGap(id, stop, Math.max(320, width))
+    return { id, width, x: stop + dx, dx, team, half: m.cubHalf(id) }
+  }))
+  check('la cría se ve entera en cualquier ventana, y nunca encima del equipo', spots.every((s) => s.x + s.half <= s.width && s.x - s.half > s.team - 12), spots.filter((s) => s.x + s.half > s.width || s.x - s.half <= s.team - 12).slice(0, 4).map((s) => `${s.id} ${s.width}: ${Math.round(s.x)}`).join(', '))
+  check('con sitio de sobra queda detrás de la madre, sin tocarla', spots.filter((s) => s.width >= 1024).every((s) => s.dx >= m.halfOf(s.id) + s.half))
+  // ---- la pequeña, suelta: primero ella, y corre con su madre sin saltos
+  {
+    const p = new m.RescuePair()
+    p.begin('triceratops', 500, 1024)
+    const far = p.dx
+    let left = 1, freedAt = -1, jump = 0, n = 0, last = p.dx
+    for (let i = 0; i < 600; i++) {
+      left = Math.max(0, left - 0.004)
+      if (p.step(0.05, left)) { n++; freedAt = left }
+      jump = Math.max(jump, Math.abs(p.dx - last))
+      last = p.dx
+    }
+    check('la cría queda libre una sola vez, y antes que la madre', n === 1 && Math.abs(freedAt - (1 - R.first)) < 0.01, freedAt)
+    check('corre hasta su costado sin saltos y allí se queda', p.dx < far && Math.abs(p.dx - m.halfOf('triceratops') * R.beside) < 0.01 && jump < 3, jump)
+  }
+  // ---- cuántas salen y dónde
+  {
+    const x = field5(80).expedition
+    let pairs = 0, wrong = 0, hidden = 0
+    for (let i = 0; i < 20000; i++) {
+      const affix = ['chameleon']
+      if (x.rollPair(5, affix)) { pairs++; if (affix[0] !== 'none') hidden++ }
+      if (i < 3000) for (const st of [1, 2, 3, 4, 6]) if (m.stationOfStage(st) !== 'rescue' && x.rollPair(st, affix)) wrong++
+    }
+    check('salen en el 15 % de los rescates y en ninguna otra estación', Math.abs(pairs / 20000 - R.chance) < 0.01 && wrong === 0, `${pairs / 200} %`)
+    check('una madre nunca está camuflada', hidden === 0)
+    x.mods.target = 'triceratops'
+    let t = 0
+    for (let i = 0; i < 400; i++) if (x.rollPair(5, ['none'])) t++
+    check('a la especie objetivo de un reto se la busca a solas', t === 0)
+  }
+  // ---- en la isla: tierra, mar y aire, a tres anchos
+  const play = (seed, biome, width, { pair = true, egg = false, click = false, hidden = false } = {}) => {
+    const w = field5(seed, biome)
+    w.resize(width)
+    if (hidden) w.hidden = true
+    // (Un equipo a la altura de la isla: aquí se prueba el rescate, no si llega con vida.)
+    for (const id of m.SPECIALIST_IDS) w.team.member(id).level = biome === 'twilight_deep' ? 45 : 12
+    const x = w.expedition, r = { w, id: null, seen: false, freed: 0, safe: 0, met: 0, calf: 0, jump: 0, lost: 0, helped: false, time: 0, dna: 0, boost: 0, soothed: 0, left: null, gone: false, end: false, before: 0 }
+    x.rollPair = (st) => pair && m.stationOfStage(st) === 'rescue'
+    x.state.stage = 4
+    if (egg) { const id = m.SPECIES_IDS.find((q) => m.appearsIn(m.SPECIES[q], biome)); w.incubator.addDna(id, m.SPECIES[id].dnaForEgg * 3); w.incubator.prepare(id) }
+    const add = w.incubator.addDna.bind(w.incubator)
+    let on = false
+    w.incubator.addDna = (id, n) => { if (on) r.dna += n; return add(id, n) }
+    const boost = w.incubator.boost.bind(w.incubator)
+    w.incubator.boost = (f) => { if (on) r.boost += f; return boost(f) }
+    const out = x.update.bind(x)
+    x.update = (...a) => { const o = out(...a); for (const e of o) if (e.type === 'pair') r[e.what === 'met' ? 'met' : e.what]++; return o }
+    let lx = null
+    until5(w, 1500, () => r.end, () => {
+      const e = x.event, p = x.pair, here = x.station === 'rescue' && x.hasEvent
+      if (here && !on) { on = true; r.id = e.species; r.max = e.maxHp; r.before = w.album.state.entries[e.species].family }
+      if (!on) return
+      if (!here) { r.end = true; r.left = x.gone.find((g) => g.active && g.species === r.id) ?? null; return }
+      if (x.calf.state !== 'none') r.calf++
+      if (!e.active) return
+      if (e.subdue < 0) r.time += 0.05
+      if (!p.on) return
+      r.seen = true
+      if (click && !p.freed && r.soothed === 0) { const hp = e.hp; w.click(Math.round(x.cubX), 100); if (p.soothed) r.soothed = (hp - e.hp) / e.maxHp }
+      if (lx !== null && Math.abs(x.cubX - lx) > 6) r.jump++
+      lx = x.cubX
+      if (x.cubX > width || x.cubX < 0) r.lost++
+      if (!p.freed && w.cast.members.some((q) => q.spot === x.serial + 0.5 && !q.aboard)) r.helped = true
+    })
+    return r
+  }
+  const runs = [['fern_valley', 1024], ['fern_valley', 560], ['frost_plateau', 300], ['coral_lagoon', 1024], ['coral_lagoon', 300], ['primordial_canopy', 1024], ['twilight_deep', 560]]
+    .map(([b, width], i) => ({ b, width, ...play(90 + i, b, width) }))
+  const bad = (f) => runs.filter((r) => !f(r)).map((r) => `${r.b} ${r.width} ${r.id}: ${JSON.stringify({ ...r, w: 0, left: r.left !== null })}`).join('; ')
+  const every = (name, f) => check(name, runs.every(f), bad(f))
+  every('se avisa una vez, la cría queda libre y las dos acaban a salvo, en tierra, mar y aire', (r) => r.end && r.seen && r.met === 1 && r.freed === 1 && r.safe === 1)
+  every('la cría no da saltos ni se sale de la vista', (r) => r.jump === 0 && r.lost === 0)
+  every('alguien del equipo va a por la cría', (r) => r.helped)
+  every('no aparece a la vez una cría perdida', (r) => r.calf === 0)
+  every('madre y cría se marchan juntas', (r) => r.left !== null && r.left.young === 1)
+  every('queda su sello en el Álbum', (r) => r.w.album.state.entries[r.id].family === r.before + 1)
+  // ---- lo que vale, con la misma semilla con cría y sin ella
+  {
+    const one = play(120, 'fern_valley', 1024, { pair: false }), two = play(120, 'fern_valley', 1024)
+    check('con una sola no hay sello ni se marcha con cría', one.safe === 0 && one.w.album.state.entries[one.id].family === 0 && (one.left?.young ?? 0) === 0)
+    check('poner a salvo a las dos cuesta más trabajo', Math.abs(two.max / one.max - R.work) < 0.02 || one.id !== two.id, `${one.max} ${two.max}`)
+    const egg = play(121, 'fern_valley', 1024, { egg: true })
+    check('con un huevo en la incubadora, avanza; sin él, ADN para el suyo', Math.abs(egg.boost - R.incubator) < 1e-9 && two.boost === 0 && two.dna > one.dna, `${egg.boost} ${two.dna} ${one.dna}`)
+    const mult = (on) => { const w = field5(122), x = w.expedition; x.pair.on = on; const e = x.event; Object.assign(e, { species: 'triceratops', station: 'rescue', elite: true, boss: false, site: false, active: true, hp: 0, maxHp: 10 }); x.hasEvent = true; x.out.length = 0; x.subdue(e, 40, 1); const d = x.out.find((o) => o.type === 'defeated'); return d ? d.dna : -1 }
+    const a = mult(false), b = mult(true)
+    check('el doble de ADN', a > 0 && Math.abs(b / a - 2) < 0.12, `${a} ${b}`)
+    const soft = play(123, 'fern_valley', 1024, { click: true })
+    check('un clic en la cría la calma una vez y adelanta el rescate', Math.abs(soft.soothed - R.soothe) < 0.01 && soft.safe === 1, soft.soothed)
+    const blind = play(124, 'fern_valley', 1024, { hidden: true })
+    check('con la ventana oculta también se completa', blind.end && blind.safe === 1)
+  }
+  // ---- guardado
+  {
+    const w = field5(125)
+    w.album.reunite('triceratops')
+    check('el sello sobrevive al cerrar, y una partida anterior se abre sin él', reopen5(w).album.state.entries.triceratops.family === 1 && reopen5(w, (o) => { for (const e of Object.values(o.album.entries)) delete e.family })?.album.state.entries.triceratops.family === 0)
+    check('un guardado manipulado no rompe nada', JUNK.every((j) => { const g = reopen5(w, (o) => { o.album.entries.triceratops.family = j }); return g !== null && Number.isInteger(g.album.state.entries.triceratops.family) }))
+  }
+  // ---- el equipo trabaja donde hay trabajo, también después de visitar un sitio de la isla
+  {
+    const w = field5(126), x = w.expedition
+    x.rollStalk = () => false
+    let visits = 0, was = false, work = 0, at = 0, odd = 0, far = 0
+    until5(w, 2400, () => false, () => {
+      const on = x.trip.on
+      if (was && !on) visits++
+      was = on
+      if (w.now % 500 === 0) {
+        if (!x.trip.on && x.trip.there) odd++
+        if (w.cast.members.some((q) => q.toX > w.width + 1500)) far++
+        if (visits > 0 && x.hasEvent && x.event.active && x.event.subdue < 0 && (x.station === 'excavation' || x.station === 'rescue')) {
+          work++
+          at += w.cast.members.filter((q) => q.spot >= 0).length
+        }
+      }
+      if (visits === 0 && !on && x.canOrder && w.now % 20000 === 0) w.orderWonder()
+    })
+    check('tras visitar un sitio, el equipo vuelve al trabajo: siempre hay gente en la excavación o con el animal', visits > 0 && work > 100 && at / work > 1 && odd === 0, `${visits} visitas · ${(at / work).toFixed(2)} personas · ${odd}`)
+    check('nadie echa a andar hacia fuera de la escena', far === 0, far)
+  }
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {
@@ -6556,7 +6693,7 @@ if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
     'vínculo': [...upTo(m.MAX_BOND, (n) => `bond.perk${n}`), ...m.WISH_KINDS.flatMap((k) => [`ui.care.asks.${k}`, ...(k === 'gift' ? [] : [`ui.care.loves.${k}`])])],
     'santuario avanzado': [...m.DISTRICT_IDS.map((k) => `district.${k}`), 'facility.nursery', 'facility.clinic', 'toast.nurseryBuilt', 'toast.clinicBuilt'],
     'tareas del día': m.DAILY_KINDS.map((k) => `daily.${k}`),
-    'eventos de oleada': [...m.WAVE_EVENT_KINDS, 'fever'].flatMap((k) => [`wave.${k}.name`, `wave.${k}.text`]),
+    'eventos de oleada': [...m.WAVE_EVENT_KINDS, 'fever', 'pair'].flatMap((k) => [`wave.${k}.name`, `wave.${k}.text`]),
     'reliquias': [...m.RELIC_IDS.flatMap((k) => [`relic.${k}.name`, `relic.${k}.fx`]), ...new Set(m.RELIC_IDS.map((k) => `relic.goal.${m.RELICS[k].stat}`))],
     'biomas y climas': [...m.BIOME_IDS.map((k) => [`biome.${k}.name`, `biome.${k}.blurb`]).flat(), ...m.WEATHER_KINDS.flatMap((k) => [`weather.${k}.name`, `weather.${k}.fx`]), ...m.OUTER_BIOMES.flatMap((k) => [`night.${k}.name`, `night.${k}.fx`])],
     'destinos': m.DESTINATION_KINDS.flatMap((k) => [`dest.${k}`, `dest.extra.${k}`]),

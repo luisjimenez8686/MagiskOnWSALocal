@@ -3694,4 +3694,13 @@ export const es = {
   "stalk.bar.flare": "¡Clic: bengala!",
   "stalk.bar.dart": "Clic: dardo",
   "float.attack.ambush": "¡Los estaba esperando!",
+  "wave.pair.name": "Rescate doble",
+  "wave.pair.text": "Una madre y su cría, atrapadas: a salvo las dos, doble ADN",
+  "float.pair.freed": "¡La cría, a salvo!",
+  "float.pair.soothed": "La cría se calma",
+  "toast.pair": "{name}: madre y cría a salvo",
+  "toast.pairEgg": "Doble ADN, y el huevo de la incubadora avanza un {p} %",
+  "toast.pairDna": "Doble ADN, y algo más para su huevo",
+  "hud.station.pair": "Rescate doble: madre y cría",
+  "ui.pair.seal": "Madre y cría a salvo",
 } as const

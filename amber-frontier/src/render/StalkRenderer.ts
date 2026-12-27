@@ -92,8 +92,21 @@ export function youngAt(id: SpeciesId, i: number): number {
   return -(s.frameWidth * scaleOf(s)) * 0.36 - 20 - i * 27
 }
 
+export function youngHeight(id: SpeciesId): number {
+  const s = dinoSheets(id).normal
+  return Math.round(s.frameHeight * GROWTH.hatchlingScale * scaleOf(s))
+}
+
+/** Altura (px de la franja) del centro del cuerpo de la primera cría. */
+export function youngCenter(id: SpeciesId, time: number): number {
+  const diet = SPECIES[id].diet
+  if (diet === 'swimmer') return GROUND_Y - SWIM_ALTITUDE + 16 + Math.sin(time * 2.6) * 3
+  if (diet === 'flyer') return GROUND_Y - FLYER_ALTITUDE + 14 + Math.sin(time * 3.1) * 4
+  return GROUND_Y + 3 - youngHeight(id) / 2
+}
+
 /** Una cría de la especie, a su tamaño: corretea, o nada a la altura del vientre del adulto. */
-export function drawYoung(ctx: CanvasRenderingContext2D, light: SceneLight, id: SpeciesId, x: number, i: number, anim: 'idle' | 'walk' | 'eat', time: number, east: boolean): void {
+export function drawYoung(ctx: CanvasRenderingContext2D, light: SceneLight, id: SpeciesId, x: number, i: number, anim: 'idle' | 'walk' | 'eat' | 'roar', time: number, east: boolean): void {
   const s = dinoSheets(id).normal
   const k = GROWTH.hatchlingScale * scaleOf(s)
   const h = Math.round(s.frameHeight * k)

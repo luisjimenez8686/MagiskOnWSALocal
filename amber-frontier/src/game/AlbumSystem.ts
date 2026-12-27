@@ -35,6 +35,8 @@ export interface AlbumEntry {
   scenes: number
   /** Veces que se le ha plantado cara y se ha calmado. */
   faced: number
+  /** (L5·23) Rescates dobles: veces que se ha puesto a salvo a una madre con su cría. */
+  family: number
 }
 
 export interface AlbumState {
@@ -44,7 +46,7 @@ export interface AlbumState {
 }
 
 function newEntry(): AlbumEntry {
-  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, regions: 0, defeats: 0, stars: 0, studies: 0, scenes: 0, faced: 0 }
+  return { seen: false, photos: 0, bestPhoto: 0, bestMoment: 'idle', rescued: 0, hatched: 0, moments: 0, morphs: 0, regions: 0, defeats: 0, stars: 0, studies: 0, scenes: 0, faced: 0, family: 0 }
 }
 
 export function newAlbumState(): AlbumState {
@@ -154,6 +156,12 @@ export class AlbumSystem {
     return this.state.entries[id].faced++ === 0
   }
 
+  /** (L5·23) Una madre y su cría, a salvo. */
+  reunite(id: SpeciesId): void {
+    this.see(id)
+    this.state.entries[id].family++
+  }
+
   get sceneCount(): number {
     let n = 0
     for (const id of SPECIES_IDS) n += bits(this.state.entries[id].scenes)
@@ -234,6 +242,7 @@ export function parseAlbum(v: unknown): AlbumState {
       studies: posInt(e['studies'], 0, 0, ALL_STUDIES),
       scenes: posInt(e['scenes'], 0, 0, 255) & herdMask(id),
       faced: canCharge(id) ? posInt(e['faced'], 0, 0, 1e6) : 0,
+      family: posInt(e['family'], 0, 0, 1e6),
       // Fotos de antes de la Fase 6: valen 1 estrella.
       stars: posInt(e['stars'], posInt(e['photos'], 0, 0, 1e9) > 0 ? 1 : 0, 0, 3),
     }

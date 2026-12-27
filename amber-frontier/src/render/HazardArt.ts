@@ -94,6 +94,8 @@ const SPEC: Readonly<Record<FieldHazard, Spec>> = {
   },
 }
 
+export type TrapSize = 'tiny' | 'small' | 'large'
+
 /** Lo que atrapa las patas: tira de `n` celdas apoyadas en el suelo (o centradas en el cuerpo, bajo el agua). */
 interface Trap {
   readonly img: HTMLCanvasElement
@@ -109,6 +111,8 @@ interface Baked {
   readonly front: HTMLCanvasElement
   /** Lámina de agua que corre por el suelo (solo en las crecidas). */
   readonly stream: HTMLCanvasElement | null
+  /** Para una cría, un animal corriente y uno grande. */
+  readonly tiny: Trap
   readonly small: Trap
   readonly large: Trap
 }
@@ -144,10 +148,10 @@ export class HazardArt {
   }
 
   /** Lo que sujeta al animal, por delante de sus patas; se hunde en el suelo conforme cede. */
-  drawTrap(ctx: CanvasRenderingContext2D, biome: PlayableBiomeId, k: number, time: number, x: number, cy: number, wide: boolean): void {
+  drawTrap(ctx: CanvasRenderingContext2D, biome: PlayableBiomeId, k: number, time: number, x: number, cy: number, size: TrapSize): void {
     if (k <= 0) return
     const b = this.warm(biome)
-    const t = wide ? b.large : b.small
+    const t = b[size]
     const f = Math.floor(time * t.fps) % t.n
     const img = this.light.of(t.img)
     if (t.body) {
@@ -231,7 +235,7 @@ function slide(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, off: numbe
 function bake(biome: PlayableBiomeId): Baked {
   const hazard = hazardOf(biome)
   const s = SPEC[hazard]
-  return { hazard, back: veil(s.back, 11), front: veil(s.front, 37), stream: hazard === 'flood' ? stream(biome) : null, small: trap(biome, hazard, 104), large: trap(biome, hazard, 170) }
+  return { hazard, back: veil(s.back, 11), front: veil(s.front, 37), stream: hazard === 'flood' ? stream(biome) : null, tiny: trap(biome, hazard, 60), small: trap(biome, hazard, 104), large: trap(biome, hazard, 170) }
 }
 
 /** Nube en bucle con volumen: luz desde arriba a la izquierda y grano de píxel. */
@@ -266,7 +270,7 @@ function stream(biome: PlayableBiomeId): HTMLCanvasElement {
 function trap(biome: PlayableBiomeId, hazard: FieldHazard, w: number): Trap {
   const m = MATS[biome]
   const n = hazard === 'tar' || hazard === 'current' ? 8 : hazard === 'spores' || hazard === 'ash' ? 6 : 1
-  const h = hazard === 'current' ? 76 : hazard === 'spores' ? 26 : 22
+  const h = hazard === 'current' ? (w < 80 ? 40 : 76) : hazard === 'spores' ? 26 : 22
   const all = new Painter(w * n, h)
   const lit = new Painter(w * n, h)
   for (let f = 0; f < n; f++) {

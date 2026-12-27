@@ -41,7 +41,7 @@ export type GameEvent =
   /** «El Acecho»: rastro fresco, agachados, olfatea, mira, quietos a la orden, cruje una rama, lo que se vino a ver, descubiertos, a correr, los deja; sale a su encuentro, se les encara, forman, escarba, carga, lo frenan, se cuela, se calma, dardo y bengala; el corazón y el resuello del animal. */
   | { type: 'stalk'; what: 'trail' | 'creep' | 'watch' | 'greet' | 'sniff' | 'look' | 'safe' | 'still' | 'snap' | 'study' | 'climax' | 'spotted' | 'run' | 'halt' | 'lost' | 'ambush' | 'face' | 'stand' | 'gather' | 'rush' | 'held' | 'slip' | 'calm' | 'dart' | 'flare' | 'beat' | 'breath' }
   /** (L4·4) Evento en plena oleada (cartel en la franja). */
-  | { type: 'waveEvent'; kind: WaveEventKind }
+  | { type: 'waveEvent'; kind: WaveEventKind | 'pair' }
   /** (L4·8) Domo de Emergencia desplegado. */
   | { type: 'dome' }
   /** (L4·7) Empieza la Fiebre de Ámbar. */

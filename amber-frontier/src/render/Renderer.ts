@@ -1,9 +1,10 @@
 import { t, type TranslationKey } from '../i18n'
-import { CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS } from '../game/config'
+import { CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, JOURNEY, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
+import { cubGap } from '../game/RescuePair'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { docked } from '../game/sanctuary/Barter'
 import { IslandRenderer } from './IslandRenderer'
@@ -134,6 +135,8 @@ const ABYSS_PINK_HALO = 'rgba(232,121,249,0.28)'
 const STRIKE_SKIM = 24
 /** Sitio para los dos iconos de afinidad a los lados del rótulo de la barra (px). */
 const AFFINITY_ROOM = 42
+/** (L5·23) Px que ha de haber de la madre a su cría para que cada una tenga su barra. */
+const CUB_BAR = 52
 /** Altura máxima de un dinosaurio en la franja (Estilo M). */
 const MAX_DINO_H = 98
 /** (L3·ajuste) Etiqueta del afijo sobre un Élite que espera en la cola. */
@@ -264,7 +267,7 @@ export class Renderer {
   private bossField = false
   /** (L4·4/7) Cartel del evento de oleada o de la Fiebre de Ámbar. */
   private waveBanner = 0
-  private waveKind: WaveEventKind | 'fever' = 'guard'
+  private waveKind: WaveEventKind | 'fever' | 'pair' = 'guard'
   private waveW = 0
   /** (L4·8) Destello azul del Domo de Emergencia. */
   private domeFlash = 0
@@ -1045,6 +1048,12 @@ export class Renderer {
     FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), (Math.floor(w.time * 5) % (sheet.frames[anim] ?? 1)) * fw, (sheet.rows[anim] ?? 0) * fh, fw, fh, x, bottom, s, false)
     ctx.globalAlpha = 1
     this.stations.drawHeld(ctx, exp, a.fade, a.x, bottom - h / 2, fw * s, w.time)
+    if (a.pair) {
+      ctx.globalAlpha = a.fade
+      const gap = cubGap(id, exp.aheadStop, w.width)
+      this.stations.drawCub(ctx, exp, id, a.x + gap, a.fade, 'held', gap < 0, w.time)
+      ctx.globalAlpha = 1
+    }
   }
 
   /** (L3·ajuste) Un dinosaurio de la oleada esperando turno: quieto mientras se combate, camina en las transiciones. */
@@ -1267,10 +1276,12 @@ export class Renderer {
       const charging = e.charge >= 0 || e.ramFollow >= 0
       s.solve(e.species, held ? Infinity : nextHit(e), fights && !field ? e.struckT : 99, charging ? chargeTime(e) : STRIKE.wind, charging || e.struckBig, e.x - (fw * k) / 2 - w.expedition.teamFrontX, GROUND_Y - STRIKE_SKIM - (bottom - h / 2), w.time)
       // Al ser sometido se inclina y cae hacia atrás.
-      const ex = e.x + (e.subdue >= 0 ? Math.round((1 - sub) * (field ? 46 : 10)) : 0)
+      // (L5·23) Con su cría al lado no se desvanece: se van las dos andando.
+      const pair = w.expedition.pair
+      const ex = e.x + (e.subdue >= 0 ? Math.round((1 - sub) * (pair.on ? JOURNEY.leave * e.outro : field ? 46 : 10)) : 0)
       const away = e.fever || (field && (e.subdue >= 0 || (e.active && e.face < 0)))
       const pose = s.flip && s.style === 'dive' ? 'walk' : anim
-      if (sub < 1) ctx.globalAlpha = Math.max(0, field ? Math.min(1, sub * 2.4) : sub)
+      if (sub < 1 && !pair.on) ctx.globalAlpha = Math.max(0, field ? Math.min(1, sub * 2.4) : sub)
       // (L3·4) Piel Camaleónica sin revelar: medio transparente.
       else if (e.affix === 'chameleon' && w.expedition.squad.camouflaged) ctx.globalAlpha = 0.5 + 0.1 * Math.sin(w.time * 3)
       else if (e.station === 'rescue' && !e.active) ctx.globalAlpha = w.expedition.siteFade
@@ -1287,6 +1298,13 @@ export class Renderer {
       if (e.fever && e.subdue < 0) this.tactical.drawCrystals(ctx, sheet.canvas, fw, fh, sheet.rows['walk'] ?? 0, Math.round(ex), top, k, w.time)
       if (e.maxShield > 0 && e.shield > 0 && w.expedition.waveEvent === 'guard') this.tactical.drawBubble(ctx, ex, top + h / 2, fw * k + 12, h + 12, w.time)
       if (field && e.station !== 'safari') this.stations.drawTrap(ctx, w.expedition, e, top + h / 2, fw * k, w.time)
+      if (pair.on && field) {
+        const left = e.subdue >= 0
+        if (!e.active) ctx.globalAlpha = w.expedition.siteFade
+        this.stations.drawCub(ctx, w.expedition, e.species, ex + pair.dx, e.active ? pair.trap : w.expedition.siteFade, left ? 'leave' : pair.running ? 'run' : pair.freed ? 'free' : pair.soothed ? 'calm' : 'held', pair.dx < 0, w.time)
+        ctx.globalAlpha = 1
+        if (e.active && !left && (pair.freed || !pair.soothed)) this.stations.drawCubMark(ctx, e.species, ex + pair.dx, pair.since, w.time)
+      }
       if (!e.active) return
       const cx = Math.round(e.x)
       if (field && e.subdue >= 0) {
@@ -1370,8 +1388,11 @@ export class Renderer {
       const mate = exp.twinStanding ? exp.twinX() : 0
       if (mate > 0) bar(ctx, Math.round(mate) - 32, GROUND_Y + 2, 64, 1 - exp.waitingHp(1), '#2dd4bf')
       if (exp.calf.state === 'waiting') bar(ctx, Math.round(exp.calf.x) - 12, GROUND_Y + 5, 24, calfLeft(exp), calfLeft(exp) < 0.3 ? '#ef4444' : '#fbbf24')
-      const label = this.stations.drawBar(ctx, e, e.station)
-      this.tactical.drawAffinity(ctx, e.species, Math.round(e.x), Math.max(label + AFFINITY_ROOM, e.site ? (e.boss ? 140 : 88) : 92))
+      // (L5·23) Lo que falta para soltar a la cría, si está lo bastante apartada de su madre.
+      const pair = exp.pair
+      if (pair.on && !pair.freed && pair.dx > CUB_BAR) bar(ctx, Math.round(exp.cubX) - 12, GROUND_Y + 5, 24, 1 - pair.trap, '#a7f3d0')
+      const span = this.stations.drawBar(ctx, e, e.station, AFFINITY_ROOM)
+      this.tactical.drawAffinity(ctx, e.species, this.stations.barX, span)
       return
     }
     // (L4·6) Barra gemela del segundo Jefe.
@@ -1508,7 +1529,7 @@ export class Renderer {
     fill(ctx, bx - 2, y, bw + 4, 30, '#d97706')
     fill(ctx, bx, y + 2, bw, 26, 'rgba(28,20,8,0.92)')
     if (kind === 'fever') ctx.drawImage(this.icons.amber, bx + 5, y + 2, 24, Math.round((24 * this.icons.amber.height) / this.icons.amber.width))
-    else ctx.drawImage(this.tactical.eventIcon(kind), bx + 6, y + 5, 20, 20)
+    else ctx.drawImage(kind === 'pair' ? iconCanvas('family') : this.tactical.eventIcon(kind), bx + 6, y + 5, 20, 20)
     ctx.font = FONT
     ctx.fillStyle = '#fde68a'
     ctx.fillText(name, bx + 33, y + 13, bw - 38)

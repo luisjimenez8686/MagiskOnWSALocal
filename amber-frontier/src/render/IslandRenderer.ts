@@ -204,11 +204,14 @@ export class IslandRenderer {
   drawGone(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     for (const g of w.expedition.gone) {
       if (!g.active) continue
-      if (g.young) for (let i = 0; i < 2; i++) drawYoung(ctx, this.light, g.species, Math.round(g.x + youngAt(g.species, i)), i, 'walk', w.time, true)
+      // La de un rescate doble va a su costado; las demás, detrás.
+      const one = g.young === 1
+      if (!one) for (let i = 0; i < g.young; i++) drawYoung(ctx, this.light, g.species, Math.round(g.x + youngAt(g.species, i)), i, 'walk', w.time, true)
       // Quien huye espantado va a la carrera; si vuela, además, gana altura.
       const flees = g.pace > JOURNEY.leave * 2
       const lift = flees && SPECIES[g.species].diet === 'flyer' ? Math.min(STALK.bolt.climb, Math.max(0, g.t) * STALK.bolt.rise) : 0
       this.animal(ctx, g.species, g.x, g.t < 0 ? 'idle' : 'walk', w.time + g.x * 0.01, g.t < 0 ? 5 : flees ? 14 : 8, g.t >= 0, g.elite || g.boss ? 1.16 : 1, GROUND_Y + 2, lift)
+      if (one) drawYoung(ctx, this.light, g.species, Math.round(g.x + g.kid), 0, 'walk', w.time, true)
     }
   }
 

@@ -1469,6 +1469,10 @@ export const CREW_STAGE = {
   call: 1,
   callBig: 3,
   callPatient: 3,
+  callCub: 2,
+  /** A un animal atrapado se acude desde más lejos (px), y cada cuánto se mira si lo han dejado solo (s). */
+  reachPatient: 900,
+  recall: 0.8,
   /** Parte de las veces en que se prefiere lo que hay que hacer aquí a pasear, dibujar el plano o sentarse. */
   onTask: 0.62,
   /** Al elegir tarea, px de paseo que «cuesta» saltarse el turno de otra y pararse a descansar o charlar. */
@@ -2122,6 +2126,31 @@ export const WAVE_EVENTS = {
 
 /** (L4·5) Cría perdida: probabilidad (oleadas 2–5), plazo (s), ADN (fracción de un huevo) e impulso a la incubadora. */
 export const CALF = { chance: 0.08, fromStage: 2, seconds: 18, dna: 0.3, incubator: 0.15, gap: 42, leaveSeconds: 1.2, runSpeed: 130, hitPad: 6, floatDrop: 16 } as const
+
+/**
+ * (L5·23) Rescate doble: parte de los rescates en que la madre tiene a su cría atrapada al lado. `first`: parte del trabajo
+ * que se lleva la pequeña, que es a la que se saca primero; `work`: lo que piden las dos respecto a una sola. Con las dos a salvo, el ADN se multiplica y el huevo de la incubadora
+ * avanza esa parte de su tiempo (sin huevo, `egg` de ADN para el suyo).
+ */
+export const RESCUE_PAIR = {
+  chance: 0.15,
+  first: 0.55,
+  work: 1.7,
+  dna: 2,
+  incubator: 0.2,
+  egg: 0.3,
+  /** Un clic en la cría la calma: parte del rescate que se adelanta. */
+  soothe: 0.1,
+  /** Tamaño de la cría respecto a la madre, px entre las dos, los que se dejan hasta el borde derecho y parte de medio cuerpo de la madre a la que se arrima. */
+  half: 0.5,
+  gap: 16,
+  edge: 26,
+  beside: 0.62,
+  /** s que se sacude al verse libre y px/s a los que corre con su madre. */
+  shake: 0.7,
+  run: 52,
+  hitPad: 8,
+} as const
 
 /** (L4·6) Dúo de Caza: cada 3 niveles desde el 10. Cada Jefe tiene esta fracción de vida, ataque y botín. */
 export const DUO = {

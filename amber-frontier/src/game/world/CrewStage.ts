@@ -241,6 +241,8 @@ export interface CrewScene {
   /** Sitios a la vista: el 0 es el de ahora. */
   readonly spots: readonly CrewSpot[]
   count: number
+  /** (L5·23) Cuál de ellos es la cría de un rescate doble (0 si no la hay). */
+  cub: number
   /** Dónde se queda (o se quedará) el objetivo de ahora y su medio ancho: ahí no se planta nadie. */
   cx: number
   half: number
@@ -288,7 +290,7 @@ export interface CrewScene {
 }
 
 export const crewScene = (): CrewScene => ({
-  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, dodge: false, won: false, wet: false, wild: false, meet: false, covers: Array.from({ length: FIELD_STATIONS.wild.max }, () => -1e4), hush: false, still: false, rush: false, clear: 1e9, swoop: -1e4,
+  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cub: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, dodge: false, won: false, wet: false, wild: false, meet: false, covers: Array.from({ length: FIELD_STATIONS.wild.max }, () => -1e4), hush: false, still: false, rush: false, clear: 1e9, swoop: -1e4,
   spots: Array.from({ length: MAX_SPOTS }, () => ({ kind: 'dig' as SpotKind, serial: -1, x: 0, rest: 0, half: 40, done: false })),
 })
 
@@ -352,6 +354,10 @@ export class CrewStage {
   private kind: CrewScenery | null = null
   /** El último sitio al que se ha llamado gente, y si ya se ha celebrado. */
   private called = -1
+  /** (L5·23) El segundo paciente al que ya se ha mandado a alguien. */
+  private helped = -1
+  /** s hasta volver a mirar si alguno se ha quedado solo. */
+  private recall = 0
   private won = false
   /** Alguien sigue dentro del vehículo tras un viaje. */
   private riding = false
@@ -439,10 +445,18 @@ export class CrewStage {
     }
     if (s.kind === 'field') {
       const first = s.spots[0]
-      if (s.count > 0 && first && first.serial !== this.called) {
+      // (L5·23) Son dos a los que atender: los que están más cerca de la cría van a por ella y los demás, con la madre.
+      const cub = s.cub > 0 ? s.spots[s.cub] : undefined
+      this.recall -= dt
+      if (cub && (cub.serial !== this.helped || this.forsaken(cub))) {
+        this.helped = cub.serial
+        this.summon(s, order, s.cub)
+      }
+      if (s.count > 0 && first && (first.serial !== this.called || this.forsaken(first))) {
         this.called = first.serial
         this.summon(s, order)
       }
+      if (this.recall <= 0) this.recall = CS.recall
       if (s.won && !this.won) this.rejoice(s)
     }
     this.won = s.won
@@ -767,7 +781,8 @@ export class CrewStage {
   private back(m: CrewMember, s: CrewScene): void {
     // Con un animal que se arrima a curiosear, nadie se aleja de más.
     const lo = Math.max(s.truck + CS.aisle, s.meet && s.clear < s.width ? s.clear - CS.meet : 0) + s.ahead
-    const hi = Math.max(lo + 60, s.clear + s.ahead)
+    // (`clear` no tiene límite cuando no hay nada de lo que apartarse: siempre, sin salirse de la vista.)
+    const hi = Math.max(lo + 60, Math.min(s.clear, s.width - 26) + s.ahead)
     let best = -1
     for (let k = 0; k <= 8; k++) {
       const x = hi - ((hi - lo) * k) / 8
@@ -902,24 +917,33 @@ export class CrewStage {
     m.talk = 0
   }
 
+  /** A un animal atrapado no se le deja solo: si quien fue ya se ha ido (o aún estaban bajando del vehículo), acude alguien más. */
+  private forsaken(p: CrewSpot): boolean {
+    if (p.kind !== 'patient' || this.recall > 0) return false
+    for (const m of this.members) if (m.spot === p.serial) return false
+    return true
+  }
+
   /** Un objetivo nuevo sin gente: se acerca quien lo tenga más a mano. El resto sigue con lo suyo. */
-  private summon(s: CrewScene, order: readonly SpecialistId[]): void {
-    const p = s.spots[0]
+  private summon(s: CrewScene, order: readonly SpecialistId[], k = 0): void {
+    const p = s.spots[k]
     // A una manada no se acude: cada cual se acerca cuando puede y sin que lo vean.
     if (!p || s.wild) return
-    const need = p.kind === 'patient' ? CS.callPatient : s.big ? CS.callBig : CS.call
+    const need = k > 0 ? CS.callCub : p.kind === 'patient' ? CS.callPatient : s.big ? CS.callBig : CS.call
     let there = 0
     for (const m of this.members) if (m.spot === p.serial) there++
     for (; there < need; there++) {
       let best: CrewMember | null = null
       let pick: Job | null = null
-      let cost: number = CS.reach
+      // A quien está atrapado se acude aunque esté lejos.
+      let cost: number = p.kind === 'patient' ? CS.reachPatient : CS.reach
       for (let i = 0; i < order.length; i++) {
         const id = order[i]
         if (id === undefined) continue
         const m = this.byId[id]
-        if (m.spot === p.serial || m.job?.load || m.move === 'lift' || (m.age < CS.settle && p.kind !== 'patient')) continue
-        const c = Math.abs(m.x - s.cx) + (m.job?.place === 'dig' ? 120 : 0) + (m.mate ? 90 : 0)
+        if (m.aboard || m.spot === p.serial || m.job?.load || m.move === 'lift' || (m.age < CS.settle && p.kind !== 'patient')) continue
+        if (s.cub > 0 && this.find(s, m.spot)) continue
+        const c = Math.abs(m.x - (k > 0 ? p.rest : s.cx)) + (m.job?.place === 'dig' ? 120 : 0) + (m.mate ? 90 : 0)
         if (c >= cost) continue
         const list = s.meet ? MEET[m.id] : DECK[m.id]
         for (let n = 1; n <= list.length; n++) {
@@ -985,7 +1009,9 @@ export class CrewStage {
     const low = s.wild && !inRow && m.x > s.cx + s.ahead - s.half - CS.wild.hush
     let goal = 0
     if (free) {
-      const top = hidden ? CS.stride : low && !hiking ? CS.wild.pace : load ? CS.carry : inRow || ground > CS.hurry ? (s.wet ? CS.hike : CS.run) : s.kind === 'explore' || Math.abs(rel) > CS.brisk ? CS.stride : CS.walk
+      // (L5·23) Con dos a las que atender, a la carrera.
+      const haste = s.cub > 0 && m.spot >= 0 && Math.abs(rel) > CS.brisk && !load
+      const top = hidden ? CS.stride : low && !hiking ? CS.wild.pace : load ? CS.carry : inRow || haste || ground > CS.hurry ? (s.wet ? CS.hike : CS.run) : s.kind === 'explore' || Math.abs(rel) > CS.brisk ? CS.stride : CS.walk
       const near = Math.sqrt(2 * CS.brake * Math.abs(rel)) * 0.8
       goal = Math.abs(rel) < (m.arrived ? 3 : 1) ? 0 : Math.sign(rel) * Math.min(top, near)
       // De marcha se adelanta o se rezaga poco a poco; al arrancar echa a andar y el encuadre lo sigue.

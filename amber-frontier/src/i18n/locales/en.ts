@@ -3693,4 +3693,13 @@ export const en: Dictionary = {
   "stalk.bar.flare": "Click: flare!",
   "stalk.bar.dart": "Click: dart",
   "float.attack.ambush": "It was waiting for them!",
+  "wave.pair.name": "Double Rescue",
+  "wave.pair.text": "A mother and her calf, both trapped: save them for double DNA",
+  "float.pair.freed": "The calf is safe!",
+  "float.pair.soothed": "The calf calms down",
+  "toast.pair": "{name}: mother and calf are safe",
+  "toast.pairEgg": "Double DNA, and the egg in the incubator jumps ahead {p}%",
+  "toast.pairDna": "Double DNA, plus a little extra toward their egg",
+  "hud.station.pair": "Double rescue: mother and calf",
+  "ui.pair.seal": "Mother and calf saved",
 }
