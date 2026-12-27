@@ -25,6 +25,8 @@ export type SoundName =
   | 'heart' | 'breath' | 'sniff' | 'stare' | 'twig' | 'hush'
   // «Cara a cara»: el galope que se acerca y la bengala que lo frena.
   | 'gallop' | 'flash'
+  // (L5·26) El lápiz sobre el papel.
+  | 'sketch'
 export const SOUND_NAMES: readonly SoundName[] = [
   'click', 'pickup', 'coin', 'notify', 'shutter', 'sonar', 'flow', 'rescue', 'hatch', 'levelUp', 'flare',
   'calm', 'darts', 'scan', 'warn', 'dome', 'resolved', 'chest',
@@ -35,7 +37,7 @@ export const SOUND_NAMES: readonly SoundName[] = [
   'cable', 'slab', 'unseal', 'grotto', 'seeds', 'resin', 'zipline', 'landing', 'rest', 'chomp', 'ram', 'spill',
   'pickFirm', 'pickBone',
   'heart', 'breath', 'sniff', 'stare', 'twig', 'hush',
-  'gallop', 'flash',
+  'gallop', 'flash', 'sketch',
 ]
 
 export const FX_RATE = NATURE_RATE
@@ -662,6 +664,19 @@ export function bakeEffect(name: SoundName): Float32Array {
       for (let i = 0; i < 40; i++) grain(x, Math.floor((0.05 + i * 0.066) * FX_RATE), 540 + 160 * Math.sin(i / 7), 0.004, 0.12)
       run(x, 'harp', [81, 78, 74, 69, 66, 62], 0.12, 0.5, 0.5)
       return normalise(fade(outdoors(x, 0.4), 1), 0.036)
+    }
+    case 'sketch': {
+      // Tres trazos de lápiz, cada uno con su peso, y la hoja que se da por buena con una nota de madera.
+      const x = buffer(1.5)
+      for (const [at, long, f, a] of [[0.02, 0.13, 760, 0.5], [0.22, 0.09, 920, 0.42], [0.38, 0.2, 700, 0.56]] as const) {
+        const n = Math.round(long * 210)
+        for (let i = 0; i < n; i++) {
+          const u = i / n
+          grain(x, Math.floor((at + u * long + rng() * 0.002) * FX_RATE), f * (1 + 0.35 * u) + rng() * 160, 0.0034, a * Math.sin(Math.PI * Math.min(1, u * 0.9 + 0.08)), -0.1)
+        }
+      }
+      run(x, 'kalimba', [79, 84], 0.09, 0.55, 0.66)
+      return normalise(fade(outdoors(x, 0.4), 0.4), 0.034)
     }
     case 'chomp': {
       // Las fauces se cierran: el golpe sordo del cuerpo, el chasquido de los dientes y lo que se desgarra de la mochila.

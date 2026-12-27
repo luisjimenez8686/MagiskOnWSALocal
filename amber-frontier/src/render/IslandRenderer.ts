@@ -238,7 +238,8 @@ export class IslandRenderer {
       if (!LandmarkTrail.open(s, w.width, w.view.px)) continue
       const x = Math.round(w.pinX(s))
       const y = Math.round(GROUND_Y - LANDMARK.pinY + Math.sin(w.time * 1.8 + s.serial) * 2)
-      ctx.drawImage(pinArt(), x - 10, y - 10)
+      // (L5·26) Con lápiz mientras no esté dibujado en esta isla.
+      ctx.drawImage(pinArt(!isWonder(s.kind) && !w.atlas.sketchedIn(s.kind, w.expedition.biome)), x - 10, y - 10)
     }
   }
 

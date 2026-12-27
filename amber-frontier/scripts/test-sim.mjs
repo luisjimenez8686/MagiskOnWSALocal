@@ -6965,6 +6965,55 @@ if (section('Lista 5 · 24 y 25. Contención según el fugado y protocolos')) {
   check('partidas de antes y valores rotos: Contención Veloz', JUNK.every((v) => reopen5(park5(['trex'], 26), (o) => { o.containment.protocol = v }).emergency.state.protocol === 'swift') && reopen5(park5(['trex'], 26), (o) => { delete o.containment.protocol }).emergency.state.protocol === 'swift')
 }
 
+if (section('Lista 5 · 26. Bocetos a tinta de los parajes')) {
+  const kinds = [...new Set(m.PLAYABLE_BIOMES.flatMap((b) => m.LANDMARKS[b]))]
+  check('hay una lámina por cada paraje del archipiélago y ninguna de más', m.SKETCH_KINDS.length === kinds.length && kinds.every((k) => m.SKETCH_KINDS.includes(k)) && m.SKETCH_PLATES.length === kinds.length, `${m.SKETCH_KINDS.length} láminas`)
+  check('en todas las islas hay bocetos que dan fondos y bocetos que dan ADN', m.PLAYABLE_BIOMES.every((b) => ['funds', 'dna'].every((g) => m.LANDMARKS[b].some((k) => m.SKETCH_GIFT[k] === g))))
+
+  const w = field5(26, 'fern_valley')
+  const ex = w.expedition
+  const a = w.atlas
+  until5(w, 2, () => w.trail.spots.length > 0)
+  const spot = (bit) => w.trail.spots.find((s) => s.bit === bit)
+  const study = (bit) => { const s = spot(bit); s.studied = false; w.events.drain?.(); w.studyLandmark(s) }
+  w.applyWeatherFx()
+  const fx0 = { ...w.fx }
+  study(0)
+  const kind = m.LANDMARKS.fern_valley[0]
+  check('estudiar un paraje lo deja dibujado, solo en su isla', a.sketchedIn(kind, 'fern_valley') && a.hasPlate(kind) && a.plates() === 1 && !m.PLAYABLE_BIOMES.some((b) => b !== 'fern_valley' && a.sketches(b) > 0))
+  check('y su isla rinde un 2 % más desde ese momento', m.ATLAS.sketchGift === 0.02 && Math.abs(w.fx.funds - fx0.funds - 0.02) < 1e-9 && w.fx.dna === fx0.dna, `${fx0.funds.toFixed(3)} → ${w.fx.funds.toFixed(3)}`)
+  study(0)
+  check('estudiarlo otra vez no suma más', Math.abs(w.fx.funds - fx0.funds - 0.02) < 1e-9 && a.sketches('fern_valley') === 1)
+  for (let i = 1; i < 6; i++) study(i)
+  const gifts = (b, g) => m.LANDMARKS[b].filter((k) => m.SKETCH_GIFT[k] === g).length * 0.02
+  check('la isla entera: un 12 % repartido entre fondos y ADN', a.sketches('fern_valley') === 6 && Math.abs(a.sketchBonus('fern_valley', 'funds') + a.sketchBonus('fern_valley', 'dna') - 0.12) < 1e-9 && Math.abs(w.fx.dna - fx0.dna - gifts('fern_valley', 'dna')) < 1e-9)
+  const wonder = w.trail.spots.find((s) => s.bit < 0)
+  wonder.studied = false
+  w.studyLandmark(wonder)
+  check('la maravilla no gasta lámina: ya tiene su postal', a.plates() === 6 && a.sketches('fern_valley') === 6)
+
+  // Sin tocar nada: solo cuando la isla está cartografiada del todo.
+  const idle = field5(27, 'fern_valley')
+  until5(idle, 2, () => idle.trail.spots.length > 0)
+  const q = idle.trail.spots.find((s) => s.bit === 1)
+  idle.meetLandmark(q)
+  idle.meetLandmark(q)
+  const early = idle.atlas.sketches('fern_valley')
+  idle.atlas.state.explored.fern_valley = m.ATLAS.sectorMeters.at(-1)
+  idle.meetLandmark(q)
+  check('con la isla cartografiada, el equipo dibuja solo los que falten al pasar', early === 0 && idle.atlas.sketchedIn(m.LANDMARKS.fern_valley[1], 'fern_valley'))
+
+  const back = m.parseAtlas(JSON.parse(JSON.stringify(a.state)))
+  check('los bocetos se guardan', back.sketches.fern_valley === 63)
+  const old = JSON.parse(JSON.stringify(a.state))
+  delete old.sketches
+  check('una partida anterior empieza con el cuaderno en blanco y conserva sus parajes', Object.values(m.parseAtlas(old).sketches).every((v) => v === 0) && m.parseAtlas(old).landmarks.fern_valley === a.state.landmarks.fern_valley)
+  check('un guardado estropeado no rompe nada', JUNK.every((j) => { const s = m.parseAtlas({ sketches: j }); return Object.values(s.sketches).every((v) => Number.isInteger(v) && v >= 0 && v < 64) }) && JUNK.every((j) => m.parseAtlas({ sketches: { fern_valley: j } }).sketches.fern_valley < 64))
+  a.resetForPrestige()
+  check('una Nueva Reserva conserva el cuaderno', a.sketches('fern_valley') === 6)
+  check('los bits son los del Atlas: no se puede dibujar lo que no existe', !a.sketch('amber_canyon', 6) && !a.sketch('amber_canyon', -1) && a.sketches('amber_canyon') === 0)
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {
@@ -6979,6 +7028,7 @@ if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
     'pulsos y familias': [...m.PULSE_KINDS.map((k) => `pulse.${k}`), ...m.DINO_FAMILIES.map((f) => `family.${f}`)],
     'modos de disparo': m.SPECIALIST_IDS.flatMap((s) => m.STANCES.flatMap((x) => [`stance.${s}.${x}.name`, `stance.${s}.${x}.hint`])),
     'estados alterados': m.STATUS_IDS.map((k) => `status.${k}`),
+    'notas del Cuaderno de Parajes': m.SKETCH_KINDS.map((k) => `sketch.note.${k}`),
     'vínculo': [...upTo(m.MAX_BOND, (n) => `bond.perk${n}`), ...m.WISH_KINDS.flatMap((k) => [`ui.care.asks.${k}`, ...(k === 'gift' ? [] : [`ui.care.loves.${k}`])])],
     'santuario avanzado': [...m.DISTRICT_IDS.map((k) => `district.${k}`), 'facility.nursery', 'facility.clinic', 'toast.nurseryBuilt', 'toast.clinicBuilt'],
     'tareas del día': m.DAILY_KINDS.map((k) => `daily.${k}`),

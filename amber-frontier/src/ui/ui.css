@@ -778,6 +778,13 @@ html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--str
 .tb-skeleton { align-items: center; }
 .tb-plate { width: 120px; height: 48px; image-rendering: pixelated; flex: none; }
 .tb-gem-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
+/* (L5·26) Cuaderno de Parajes: la lámina abierta y el índice de páginas. */
+.tb-sketch { margin-top: 4px; }
+.tb-sketch-page { display: block; width: 100%; max-width: 312px; height: auto; margin: 0 auto; border-radius: 2px; }
+.tb-sketch-tile { padding: 2px; border: 1px solid var(--line); border-radius: 3px; background: var(--inset); cursor: pointer; line-height: 0; }
+.tb-sketch-tile > canvas { width: 100%; height: auto; border-radius: 1px; }
+.tb-sketch-tile:hover, .tb-sketch-tile.active { border-color: var(--gold-line); }
+.tb-sketch-tile.active { box-shadow: 0 0 0 1px var(--gold-line); }
 .tb-gem { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px; }
 .tb-gem > .tb-small { max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
 .tb-gem.locked { opacity: var(--locked); }

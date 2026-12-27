@@ -24,6 +24,7 @@ import { reserveLogBlock } from '../reserveLogBlock'
 import { compareBlock } from '../compareBlock'
 import { catalystEggButton, commonPending, morphPips, morphsQueue, morphsText, regionsText, traitList } from '../morphs'
 import { encyclopediaBlock, realFactsTable } from '../realFacts'
+import { sketchBlock } from '../sketchBlock'
 import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
 import { BIOME_IDS } from '../../game/world/biomes'
@@ -86,6 +87,8 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   head.append(filters, tools.root, noMorphs, grid)
   root.append(head)
   root.append(encyclopediaBlock(world))
+  const sketches = sketchBlock(world)
+  if (sketches) root.append(sketches)
   // (L4·55) Cladograma: sus retratos abren la ficha de arriba.
   if (world.panelShown('clades')) root.append(cladeBlock(world, (id) => {
     showDetail(id)

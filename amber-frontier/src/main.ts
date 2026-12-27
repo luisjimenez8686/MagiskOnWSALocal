@@ -158,6 +158,7 @@ function soundFor(e: FxEvent): SoundName | null {
     case 'track': return 'pickup'
     case 'dna': return 'pickup'
     case 'photo': return 'shutter'
+    case 'sketch': return 'sketch'
     case 'tour': return 'notify'
     case 'setSail': return 'bellSonar'
     case 'landfall': return 'settle'

@@ -34,7 +34,7 @@ export type IconId =
   | 'stalk_duel' | 'stalk_romp' | 'stalk_pounce' | 'stalk_dive' | 'stalk_shoal' | 'stalk_call'
   | 'trust_sociable' | 'trust_wary' | 'trust_elusive'
   | 'family'
-  | 'herd_court' | 'herd_watch' | 'herd_drink' | 'herd_flyby'
+  | 'herd_court' | 'herd_watch' | 'herd_drink' | 'herd_flyby' | 'sketch'
   | `dest_${DestinationKind}`
   | WorkIconId
   | MineIconId
@@ -241,6 +241,18 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId |
     orect(ctx, 5, 7, 3, 1, '#65a30d')
     px(ctx, 9, 4, '#1a1c2c')
     for (const [x, y, n] of [[2, 3, 5], [0, 1, 9]] as const) fill(ctx, x, y, 1, n, x ? '#fde68a' : '#f59e0b')
+  },
+  sketch: (ctx) => {
+    // Cuaderno cosido con una loma a tinta y el lápiz encima.
+    orect(ctx, 1, 2, 11, 13, '#f2e8d0')
+    fill(ctx, 1, 2, 2, 13, '#b7864b')
+    for (const y of [4, 7, 10, 13]) px(ctx, 3, y, '#7a5f43')
+    fill(ctx, 5, 12, 6, 1, '#7a5f43')
+    ostroke(ctx, 5, 10, 8, 6, 1, '#4f8f6a')
+    ostroke(ctx, 8, 6, 10, 9, 1, '#4f8f6a')
+    ostroke(ctx, 8, 11, 14, 3, 2, '#f59e0b')
+    px(ctx, 14, 2, '#f0868c')
+    px(ctx, 8, 12, '#1a1c2c')
   },
   herd_court: (ctx) => {
     // Dos crestas enfrentadas y un corazón encima.

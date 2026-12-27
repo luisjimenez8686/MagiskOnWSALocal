@@ -2,11 +2,15 @@ import { fill } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
 
-let pin: HTMLCanvasElement | null = null
-/** Distintivo de un paraje sin estudiar: chapa ámbar con una lupa. */
-export function pinArt(): HTMLCanvasElement {
-  if (pin) return pin
-  pin = createCanvas(20, 20)
+let plain: HTMLCanvasElement | null = null
+let undrawn: HTMLCanvasElement | null = null
+/** Distintivo de un paraje sin estudiar: chapa ámbar con una lupa y, si aún no está en el cuaderno, un lápiz. */
+export function pinArt(pencil: boolean): HTMLCanvasElement {
+  return pencil ? (undrawn ??= bake(true)) : (plain ??= bake(false))
+}
+
+function bake(pencil: boolean): HTMLCanvasElement {
+  const pin = createCanvas(24, 20)
   const c = ctx2d(pin)
   const disc = (r: number, color: string): void => {
     for (let j = -r; j <= r; j++) {
@@ -23,5 +27,10 @@ export function pinArt(): HTMLCanvasElement {
   fill(c, 7, 6, 4, 4, '#9fd8ee')
   fill(c, 7, 6, 2, 2, '#ffffff')
   for (let k = 0; k < 4; k++) fill(c, 11 + k, 10 + k, 2, 2, '#5b3a1a')
+  if (pencil) {
+    // Lápiz cruzado sobre el borde de la chapa: goma, virola, madera pintada y punta.
+    for (let k = 0; k < 9; k++) fill(c, 13 + k - 1, 9 - k - 1, 4, 4, OUTLINE)
+    for (let k = 0; k < 9; k++) fill(c, 13 + k, 9 - k, 2, 2, k < 1 ? '#3b2a1c' : k < 3 ? '#f3dcae' : k < 7 ? (k % 2 === 0 ? '#3f9a6e' : '#4fb080') : k < 8 ? '#d9dee2' : '#f0868c')
+  }
   return pin
 }

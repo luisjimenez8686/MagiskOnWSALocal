@@ -97,12 +97,12 @@ import { newWorks, type WorksState } from './sanctuary/Works'
 import { budgetPerk, budgetReached } from './progression/Budget'
 import { RESEARCH_COUNT, researchReward, researchView, type ResearchCtx, type ResearchView } from './endgame/Research'
 import { BASE_BIOMES, isOuterBiome, RIFT, type BaseBiomeId, type OuterBiomeId } from './world/biomes'
-import { AtlasSystem, mulberry, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
+import { AtlasSystem, mulberry, newAtlasState, SECTORS, SKETCH_PLATES, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
 import { harborKey, ISLAND_LENGTH, mineKey, mod, nearest, newSeed, padKey, ringOf } from './world/Island'
 import { IslandView } from './world/IslandView'
-import { isWonder, LANDMARKS_PER_BIOME, LandmarkTrail, sightKey, type LandmarkSpot } from './world/Landmarks'
+import { isWonder, LANDMARKS_PER_BIOME, LandmarkTrail, sightKey, SKETCH_GIFT, type LandmarkSpot } from './world/Landmarks'
 import { linked, type VaultPrize } from './world/Depths'
 import { levelText, mineLevel, skyLevel, skyMetres, skyY, skyZoneOf, zoneOf } from './world/Levels'
 import { canUpgrade, colOf, floorY, newMineState, saveMine, spendMinerals, stock, toolCost, upgradeTool, type MineField, type MineState, type MineToolId } from './world/Mine'
@@ -3441,6 +3441,8 @@ export class GameWorld {
     const b = this.expedition.biome
     const first = this.atlas.discover(b, s.bit)
     const id = this.sampleLandmark(s, first ? LANDMARK.foundDna : LANDMARK.dna, first ? LANDMARK.foundFunds : LANDMARK.funds, LANDMARK.traces)
+    // (L5·26) Con la isla ya cartografiada, el equipo dibuja por su cuenta los que falten.
+    if (!first && this.atlas.sectors(b) >= SECTORS) this.sketchLandmark(s)
     if (!first) return
     const n = this.atlas.landmarks(b)
     this.toasts.push(t('toast.landmark', { name: t(`landmark.${s.kind}`) }), t('toast.landmarkText', { species: SPECIES[id].name, n, max: LANDMARKS_PER_BIOME }), '#fcd34d', 5)
@@ -4369,6 +4371,19 @@ export class GameWorld {
     this.teamXp(LANDMARK.xp * this.expedition.level)
     this.sampleLandmark(s, LANDMARK.dna * LANDMARK.study, LANDMARK.funds * LANDMARK.study, LANDMARK.traces * LANDMARK.study)
     if (this.mode === 'expedition') this.particles.goldenAura(Math.round(this.pinX(s)), GROUND_Y - LANDMARK.pinY, 14, 12)
+    this.sketchLandmark(s)
+  }
+
+  /** (L5·26) La primera vez que se estudia un paraje en una isla, queda dibujado en el cuaderno y la isla rinde algo más para siempre. */
+  private sketchLandmark(s: LandmarkSpot): void {
+    if (isWonder(s.kind)) return
+    const b = this.expedition.biome
+    if (!this.atlas.sketch(b, s.bit)) return
+    this.applyWeatherFx()
+    const gift = t(SKETCH_GIFT[s.kind] === 'dna' ? 'ui.sketch.dna' : 'ui.sketch.funds', { p: Math.round(ATLAS.sketchGift * 100) })
+    this.toasts.push(t('toast.sketch', { name: t(`landmark.${s.kind}`) }), t('toast.sketchText', { biome: BIOMES[b].name, gift, n: this.atlas.plates(), max: SKETCH_PLATES.length }), '#e7d3a1', 5)
+    this.events.push({ type: 'sketch' })
+    this.events.push({ type: 'progressChanged' })
   }
 
   /** Muestras y rastros de la especie de la isla que esté más cerca de llegar al Parque: explorar acerca al siguiente dinosaurio. */
@@ -4515,6 +4530,9 @@ export class GameWorld {
     fx.funds += camp * ATLAS.campFundsPerLevel
     fx.xp += camp * ATLAS.campXpPerLevel
     fx.enemyAtk += camp * ATLAS.campEnemyAtkPerLevel
+    // (L5·26) Parajes de la isla dibujados en el cuaderno.
+    fx.funds += this.atlas.sketchBonus(b, 'funds')
+    fx.dna += this.atlas.sketchBonus(b, 'dna')
     // (F4·33) Avistamiento en vivo en este bioma.
     if (this.atlas.sightingIn(b)) {
       fx.luck += ATLAS.sightingLuck

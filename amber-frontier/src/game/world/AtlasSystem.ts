@@ -1,9 +1,9 @@
 import { ATLAS } from '../config'
 import { asRec, posInt } from '../ExpeditionSystem'
 import { SPECIES, SPECIES_IDS, isSpeciesId, type SpeciesId } from '../speciesCatalog'
-import { appearsIn } from '../demo'
+import { appearsIn, demoBiomeAllowed } from '../demo'
 import type { Rng } from '../types'
-import { BASE_BIOMES, BIOME_IDS, type BiomeId } from './biomes'
+import { BASE_BIOMES, BIOME_IDS, PLAYABLE_BIOMES, type BiomeId, type PlayableBiomeId } from './biomes'
 import { LANDMARKS, LANDMARKS_PER_BIOME, SKETCH_GIFT, SKETCH_KINDS, type LandmarkKind, type SketchGift } from './Landmarks'
 
 /**
@@ -115,6 +115,13 @@ export function parseSectorCode(text: string): number | null {
   return Number(m[1])
 }
 
+/** (L5·26) Islas donde está un paraje: en cada una se puede dibujar. */
+export function sketchIsles(kind: LandmarkKind): PlayableBiomeId[] {
+  return PLAYABLE_BIOMES.filter((b) => demoBiomeAllowed(b) && LANDMARKS[b].includes(kind))
+}
+/** Láminas que tiene el cuaderno, en su orden (en la demo, solo las de sus islas). */
+export const SKETCH_PLATES: readonly LandmarkKind[] = SKETCH_KINDS.filter((k) => sketchIsles(k).length > 0)
+
 export class AtlasSystem {
   constructor(public state: AtlasState, private readonly rng: Rng) {}
 
@@ -215,7 +222,7 @@ export class AtlasSystem {
   /** Láminas del cuaderno que ya no están en blanco. */
   plates(): number {
     let n = 0
-    for (const k of SKETCH_KINDS) if (this.hasPlate(k)) n++
+    for (const k of SKETCH_PLATES) if (this.hasPlate(k)) n++
     return n
   }
 

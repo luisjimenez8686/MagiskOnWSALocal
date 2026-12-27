@@ -272,6 +272,8 @@ const renderAtlasPane: TabRender = (root, { world }) => {
   // Parajes de la isla: los que ya se conocen, por su nombre.
   const placeLine = el('div', 'tb-small')
   const placeList = el('div', 'tb-small tb-muted')
+  // (L5·26) Los que están dibujados y lo que rinde de más la isla por ellos.
+  const sketchLine = el('div', 'tb-small')
   let lastPlaces = ''
   // Su maravilla: la postal, el nombre y lo que se cuenta de ella. Sin ver, solo la silueta.
   const wonderBox = el('div', 'tb-col')
@@ -287,7 +289,7 @@ const renderAtlasPane: TabRender = (root, { world }) => {
   const campBtn = button(t('ui.atlas.build'), () => world.buildCamp(selected), 'funds')
   campLine.append(campLabel, campBtn)
   const campFx = el('div', 'tb-small tb-muted')
-  card.append(head, sectorsLine, sectorBar.root, placeLine, placeList, sightLine, campLine, campFx, wonderBox)
+  card.append(head, sectorsLine, sectorBar.root, placeLine, placeList, sketchLine, sightLine, campLine, campFx, wonderBox)
   root.append(card)
 
   const seedSec = worldBlock(world, () => selected)
@@ -360,11 +362,14 @@ const renderAtlasPane: TabRender = (root, { world }) => {
     sectorBar.set(n / SECTORS)
     const mask = open ? atlas.state.landmarks[b] : 0
     placeLine.hidden = placeList.hidden = !open
-    const places = `${b}|${mask}`
+    sketchLine.hidden = !open || mask === 0
+    const places = `${b}|${mask}|${atlas.state.sketches[b]}`
     if (places !== lastPlaces) {
       lastPlaces = places
       setText(placeLine, t('ui.atlas.landmarks', { n: atlas.landmarks(b), max: LANDMARKS_PER_BIOME }))
       setText(placeList, LANDMARKS[b].map((k, i) => ((mask >> i) & 1 ? t(`landmark.${k}`) : t('ui.atlas.landmarkUnknown'))).join(' · '))
+      const gains = (['funds', 'dna'] as const).map((g) => ({ g, p: Math.round(atlas.sketchBonus(b, g) * 100) })).filter((q) => q.p > 0).map((q) => t(q.g === 'dna' ? 'ui.sketch.dna' : 'ui.sketch.funds', { p: q.p }))
+      setText(sketchLine, [t('ui.sketch.count', { n: atlas.sketches(b), max: LANDMARKS_PER_BIOME }), ...gains].join(' · '))
     }
     wonderBox.hidden = !open || !isPlayableBiome(b)
     if (open && isPlayableBiome(b)) {
