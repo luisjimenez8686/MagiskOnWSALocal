@@ -416,6 +416,12 @@
 .attack-fill { height: 100%; background: var(--amber); transform-origin: 0 50%; }
 html.edge-top .attack-box { bottom: auto; top: calc(30px / var(--ui-scale, 1)); transform: none; }
 html.snug .attack-auto { display: none; }
+/* (L5·28) «El camino se divide»: el mismo cartel, en calma. */
+.fork-box { border-color: var(--gold-line); }
+.fork-box > .attack-head { color: var(--gold-soft); }
+.fork-pay { color: var(--muted); font-size: 10px; }
+.attack-row > .tb-btn.fork-pass { flex: none; }
+html.snug .fork-pay { display: none; }
 
 /* Barra de recorrido del Parque: arriba a la derecha, a la altura del HUD (o en segunda fila si no cabe). */
 .park-nav {

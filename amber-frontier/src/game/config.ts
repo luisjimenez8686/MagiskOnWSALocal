@@ -1444,6 +1444,8 @@ export const CREW_STAGE = {
   sightReach: 150,
   haltRoom: 220,
   settleStep: 24,
+  /** Px del pie de una escalera a los que ya se pisa el primer peldaño. */
+  rung: 4,
   /** Ante una especie sociable: px en los que se reparte la gente, contando desde ella. */
   meet: 250,
   /** Fondo (px) al que se pone, como poco, quien quede a la altura de un animal que se ha arrimado: detrás, para no taparlo. */
@@ -2360,6 +2362,27 @@ export const DESTINATION = {
  * El viaje de una expedición (`world/Journey.ts`): el equipo sale de una guarida, camina de estación en estación y ve
  * llegar la siguiente al final. Un nivel es una de las seis regiones de la isla: 137 m de costa. Escala: 35 px por metro.
  */
+/**
+ * (L5·28) Desvíos entre estaciones: la veta de ámbar (ADN) o el mirador (fondos y fotos). Se elige con un clic y, si no, a los
+ * `seconds` s el equipo hace lo que tenga por costumbre. `room`: px de más que tienen que quedar hasta el primero cuando se acabe esa
+ * espera, para no pasarse de largo. Empiezan tras las primeras `runs` expediciones, cuando ya se sabe de qué va esto.
+ */
+export const SIDE_FORK = {
+  seconds: 8, room: 70, runs: 1,
+  /** `stay` = s que se quedan; `pay` = s que faltan para irse cuando se cobra; `half` = medio ancho de lo que se pica; `hit` = cada cuántos s salta ámbar. */
+  vein: { stay: 18, pay: 3.4, dna: 12, half: 58, hit: 1.7 },
+  /**
+   * `shots` = s que faltan para irse en cada foto; `funds` = por nivel; `stars` = estrellas de las fotos, como poco; `down` = a los que
+   * empiezan a bajar; `wait` = s de más, como mucho, que se espera a quien siga en la escalera.
+   */
+  lookout: { stay: 20, pay: 7.6, funds: 60, shots: [13, 10.6, 8.2] as readonly number[], stars: 2, down: 7.4, wait: 6 },
+  /**
+   * Mirador, desde su centro (px, 35 = 1 m): pie y final de la escalera, extremo de la tarima, su altura (1 m), el fondo por el que se
+   * anda ahí arriba y los puestos de quien fotografía, anota y otea.
+   */
+  deck: { foot: -78, top: -34, end: 74, h: 34, z: -3, stands: { photographer: 56, paleontologist: 20, tracker: -14 } },
+} as const
+
 export const JOURNEY = {
   /** Paso de marcha (px/s): 1,6 m/s, a buen ritmo pero sin correr. */
   pace: 56,
@@ -2427,9 +2450,17 @@ export const ISLAND = {
   mine: { w: 270, stand: 74, notice: 620 },
   /** Helipuerto (el helicóptero espera en el centro): ancho, dónde espera el equipo, desde cuándo se decide subir y aire que se le busca a los lados. */
   pad: { w: 316, stand: 96, notice: 620, room: 26 },
+  /**
+   * (L5·28) Los desvíos del tramo largo: ancho de la veta de ámbar y del mirador (px, a escala), dónde espera el equipo desde el
+   * centro de cada uno, aire que se les busca a los lados, entre los dos y a las puntas del tramo, lo que el mirador puede tapar de la
+   * orilla de un paraje y lo más lejos que le queda la manada.
+   */
+  fork: { vein: 130, lookout: 168, stand: 44, air: 8, ends: 30, apart: 16, over: 22, view: 640 },
   /** Cartel de la encrucijada, desde el primer yacimiento de la región, y centro de la pradera de su manada. */
   sign: 572,
   herd: 2230,
+  /** Lo que se pasea cada animal mientras pasta (px). */
+  graze: 34,
   /** Pradera sin parajes para la manada de cada región (px). */
   pasture: 440,
   /** Lo que cambia de una semilla a otra (px): guarida (hacia el oeste), estaciones cercanas, tramo en vehículo y manada. */

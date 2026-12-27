@@ -206,6 +206,11 @@ export class Leg {
     return this.on ? this.ground * (1 - this.passed) : 0
   }
 
+  /** Px que habrá pasado el suelo de aquí a `s` segundos (como mucho: si falta gente por subir, serán menos). */
+  soon(s: number): number {
+    return this.on ? this.ground * (eased(this.t + s - this.start, this.span, this.ramp) - this.passed) : 0
+  }
+
   /** Parte (0–1) del tiempo. */
   get u(): number {
     return this.total > 0 ? Math.min(1, this.t / this.total) : 1

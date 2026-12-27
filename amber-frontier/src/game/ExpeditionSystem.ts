@@ -3,7 +3,7 @@ import { mulberry } from './world/AtlasSystem'
 import { Crossroads } from './world/Crossroads'
 import { ISLAND_LENGTH, islandOf, lairsOf, mod, nearest, ringOf, seedFrom, type Island } from './world/Island'
 import { Leg, marchAt, newAhead, type AheadStation } from './world/Journey'
-import { NIGHT_WATCH, ADVANCE, ANCESTRAL, APEX_MECHANICS, ATTACK, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, HURT, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RESCUE_PAIR, RETO, STALK, STANCE, STUDY_ACT, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TRUST, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
+import { NIGHT_WATCH, ADVANCE, ANCESTRAL, APEX_MECHANICS, ATTACK, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, HURT, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RESCUE_PAIR, RETO, SIDE_FORK, STALK, STANCE, STUDY_ACT, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TRUST, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
 import { NOCTURNAL } from './nocturnal'
 import { affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
@@ -19,6 +19,7 @@ import { RescuePair } from './RescuePair'
 import { newCamp, Stalk, type StalkCamp } from './StalkSystem'
 import { canCharge, type AttackPlan } from './Standoff'
 import { catchChance } from './FieldRisk'
+import { isForkPick, isForkPref, type ForkPick, type ForkPref } from './SideFork'
 import { actMove, ALL_STUDIES, isHunter, nerveOf, pairWait, perform, STUDY_KINDS, studyAct, takesTwo, reachOf, type ActRoom, type StudyKind } from './StudyActs'
 import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, TRUST_OF, TRUSTS, type BodySize, type Diet, type SpeciesDef, type SpeciesId, type Trust } from './speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from './demo'
@@ -286,6 +287,9 @@ export interface ExpeditionState {
   destPref: DestinationKind | null
   /** (L5·27) Guardia nocturna: las salidas se hacen de noche, sea la hora que sea. */
   nightWatch: boolean
+  /** (L5·28) Qué hace el equipo en un desvío si nadie elige, y lo último que hizo. */
+  forkPref: ForkPref
+  forkLast: ForkPick | null
   /** (L3·27) Sima Geotérmica abierta (Crónica completa o 1 Nueva Reserva); no se pierde nunca. */
   riftOpen: boolean
   /** (L4·23) Cuenca del Pérmico abierta por una Nueva Reserva (si no, por expediciones). */
@@ -441,6 +445,8 @@ export function newExpeditionState(seed = 1): ExpeditionState {
     destAlt: null,
     destPref: null,
     nightWatch: false,
+    forkPref: 'turns',
+    forkLast: null,
     riftOpen: false,
     permianOpen: false,
     stances: newStances(),
@@ -506,8 +512,8 @@ export interface GoneAnimal {
   kid: number
 }
 
-/** Sitios de la isla a los que se puede mandar al equipo: un paraje, el embarcadero, la bocamina o un punto cualquiera. */
-export type TripKind = 'mark' | 'harbor' | 'mine' | 'sky' | 'ground'
+/** Sitios de la isla a los que se puede mandar al equipo: un paraje, el embarcadero, la bocamina, un desvío o un punto cualquiera. */
+export type TripKind = 'mark' | 'harbor' | 'mine' | 'sky' | ForkPick | 'ground'
 export interface Trip {
   on: boolean
   kind: TripKind
@@ -1153,10 +1159,24 @@ export class ExpeditionSystem {
     t.kind = kind
     t.ref = ref
     t.x = nearest(x, this.pos)
-    t.stay = kind === 'ground' ? 0 : JOURNEY.visit
+    t.stay = kind === 'ground' ? 0 : kind === 'vein' || kind === 'lookout' ? SIDE_FORK[kind].stay : JOURNEY.visit
     // Aún subían al vehículo: solo cambia el rumbo.
     if (this.leg.on && !this.leg.through) this.setOut(t.x - this.pos, 0, false)
     return true
+  }
+
+  /**
+   * (L5·28) El desvío al que se está llegando por el camino de siempre, si aún da tiempo a pensárselo: la región en la que está,
+   * contada sin parar (−1 = ninguno).
+   */
+  get forkAhead(): number {
+    const leg = this.leg
+    if (!this.canOrder || !leg.on || leg.dir < 0 || leg.through || leg.rush || this.trip.on || this.ordered || this.exploring || this.stalk.on || this.event.active) return -1
+    for (const f of this.island.forks) {
+      const way = nearest(Math.min(f.vein, f.lookout) - ISLAND.fork.stand, this.pos) - this.pos
+      if (way > 0 && way < leg.left && way > leg.soon(SIDE_FORK.seconds) + SIDE_FORK.room) return Math.floor((this.pos + way) / ISLAND.region)
+    }
+    return -1
   }
 
   /** Va a la guarida de una región (0–5): a la estación que toque de esa región, y de ahí a su guarida. */
@@ -3606,6 +3626,11 @@ export class ExpeditionSystem {
     return value
   }
 
+  /** (L5·28) Valor de una foto tomada desde el mirador: un animal tranquilo, pastando. */
+  viewPhoto(species: SpeciesId, p: TeamPowers): number {
+    return Math.round(EXPEDITION.photoFundsBase * p.photographer * 1.3 * p.photoMult * (1 + (this.level - 1) * 0.15) * rarityMult(species))
+  }
+
   /** Valor de una foto del objetivo en curso. */
   private photoValue(e: TrailEvent, p: TeamPowers, mult: number): number {
     const poseMult = e.pose === 'roar' || e.pose === 'breach' ? 1.6 : e.pose === 'eat' ? 1.3 : 1
@@ -4372,6 +4397,8 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.permianOpen = o['permianOpen'] === true
   base.riftOpen = o['riftOpen'] === true
   base.nightWatch = o['nightWatch'] === true
+  if (isForkPref(o['forkPref'])) base.forkPref = o['forkPref']
+  if (isForkPick(o['forkLast'])) base.forkLast = o['forkLast']
   // (L4) Modos de disparo, Domo, esquirlas y último registro (opcionales).
   base.stances = parseStances(o['stances'])
   base.domeUsed = o['domeUsed'] === true

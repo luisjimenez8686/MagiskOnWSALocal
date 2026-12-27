@@ -115,7 +115,8 @@ export class CrewRenderer {
       // La sombra bajo las botas: es lo que dice que pisan el suelo.
       if (!o.wet && !c.hung) {
         ctx.globalAlpha = o.alpha
-        ctx.drawImage(this.shade, x - (SHADE_W >> 1), GROUND_Y + sole + o.drop - (SHADE_H >> 1))
+        // (En una tarima, la sombra cae sobre ella.)
+        ctx.drawImage(this.shade, x - (SHADE_W >> 1), GROUND_Y + dz - (SHADE_H >> 1))
       }
       ctx.globalAlpha = o.alpha
       drawStrip(ctx, this.light.of(s.canvas), i, x, SPEC_TOP + dz, flip)

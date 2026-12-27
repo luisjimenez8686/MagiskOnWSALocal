@@ -576,7 +576,7 @@ export class Renderer {
     // (L5·27) Faroles de la guardia nocturna: la estaca, detrás del equipo; su resplandor, por delante.
     this.watch.step(w, phase === 'night' && !focus)
     this.watch.drawBack(ctx, w, this.light, off, right)
-    if (near) this.drawExpedition(ctx, w, right)
+    if (near) this.drawExpedition(ctx, w, off, right)
     this.watch.drawFront(ctx, w, off, right)
     ctx.translate(off, 0)
     if (this.domeFlash > 0) {
@@ -837,8 +837,8 @@ export class Renderer {
 
   // ---------------------------------------------------------------- expedición
 
-  /** El equipo y lo que tiene entre manos. `right` es el borde derecho de lo que se mira, en sus coordenadas. */
-  private drawExpedition(ctx: CanvasRenderingContext2D, w: GameWorld, right: number): void {
+  /** El equipo y lo que tiene entre manos. `left` y `right` son los bordes de lo que se mira, en sus coordenadas. */
+  private drawExpedition(ctx: CanvasRenderingContext2D, w: GameWorld, left: number, right: number): void {
     const exp = w.expedition
     const e = exp.event
     this.drawAhead(ctx, w, right)
@@ -852,6 +852,8 @@ export class Renderer {
       if (exp.hasEvent) this.drawEvent(ctx, w, e)
     }
     this.drawCrew(ctx, w, true)
+    // (L5·28) Los que están en el mirador quedan detrás de su baranda.
+    if (w.cast.raised) this.island.drawRails(ctx, w, left, right, w.settings.sceneryOpacity)
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
     if (!beyond) this.stations.drawDug(ctx, exp)
     this.herd.drawPool(ctx, w, right)

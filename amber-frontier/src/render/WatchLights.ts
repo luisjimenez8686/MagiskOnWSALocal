@@ -111,9 +111,10 @@ const local = (n: number): number => {
   return k * NIGHT_WATCH.pitch + (hash(k, 27, 5) - 0.5) * 2 * NIGHT_WATCH.jitter
 }
 const at = (n: number): number => Math.floor(n / LAP) * ISLAND_LENGTH + local(n)
-/** ¿Hay farol en ese sitio? No en el agua del embarcadero ni en la bocamina. */
+/** ¿Hay farol en ese sitio? No en el agua del embarcadero, ni en la bocamina, ni delante de una veta o un mirador. */
 function planted(n: number, island: Island): boolean {
   const x = local(n)
+  for (const f of island.forks) if (Math.abs(x - f.vein) < ISLAND.fork.vein / 2 || Math.abs(x - f.lookout) < ISLAND.fork.lookout / 2) return false
   return n % LAP !== 0 && (x < island.harborX - 20 || x > island.harborX + ISLAND.harbor.w + 20) && Math.abs(x - island.mineX) > ISLAND.mine.w / 2 + 10
 }
 

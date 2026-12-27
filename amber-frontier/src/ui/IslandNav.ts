@@ -1,11 +1,13 @@
 import type { DestinationKind } from '../game/ExpeditionSystem'
 import { ISLAND, PX_PER_METRE } from '../game/config'
 import { DEST_NAME, type GameWorld, type IslandPlace } from '../game/GameWorld'
-import { around, ISLAND_LENGTH, mod } from '../game/world/Island'
+import { FORK_PICKS, isForkPick } from '../game/SideFork'
+import { around, forkKey, ISLAND_LENGTH, mod } from '../game/world/Island'
 import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
 import { ISLE_ICON, ISLE_MAP_H, ISLE_MAP_W, paintIslandMap } from '../render/IslandMap'
 import { button, el, setText, tip } from './dom'
+import { FORK_ICON } from './forkPrompt'
 import { holdArrow } from './holdArrow'
 import { LevelDial } from './LevelDial'
 
@@ -116,10 +118,10 @@ export class IslandNav {
       tip(this.send, label)
     } else this.paintGoal()
     const seen = w.atlas.state.wonders[ex.biome]
-    const key = `${ex.biome}|${ex.state.seed}|${ex.state.cleared}|${ex.lair}|${seen}`
+    const key = `${ex.biome}|${ex.state.seed}|${ex.state.cleared}|${ex.lair}|${seen}|${w.forksKnown}`
     if (key !== this.lastMap) {
       this.lastMap = key
-      paintIslandMap(this.map, ex.island, mod(ex.lair, ISLAND.regions), ex.state.cleared, seen)
+      paintIslandMap(this.map, ex.island, mod(ex.lair, ISLAND.regions), ex.state.cleared, seen, w.forksKnown)
     }
     if (w.width !== this.lastWidth) {
       this.lastWidth = w.width
@@ -141,7 +143,7 @@ export class IslandNav {
       const h = this.hovered
       h.kind = trip.kind
       h.ref = trip.ref
-      icon = trip.kind === 'harbor' ? 'harbor' : trip.kind === 'mine' ? 'mine' : trip.kind === 'sky' ? 'heli' : trip.kind === 'mark' ? 'eye' : 'goal'
+      icon = trip.kind === 'harbor' ? 'harbor' : trip.kind === 'mine' ? 'mine' : trip.kind === 'sky' ? 'heli' : trip.kind === 'mark' ? 'eye' : isForkPick(trip.kind) ? FORK_ICON[trip.kind] : 'goal'
       name = this.world.placeName(h) || t('ui.isle.ground')
       left = Math.abs(trip.x - ex.pos)
     } else {
@@ -213,6 +215,7 @@ export class IslandNav {
     if (!name && Math.abs(around(x, ex.island.mineX)) < half / 2) name = w.placeName(w.spotAt(ex.island.mineX, this.hovered))
     if (!name && Math.abs(around(x, ex.island.padX)) < half / 2) name = w.placeName(w.spotAt(ex.island.padX, this.hovered))
     if (!name && Math.abs(around(x, ex.island.harborX + ISLAND.harbor.w / 2)) < half / 2) name = w.placeName(w.spotAt(ex.island.harborX + 10, this.hovered))
+    if (!name && w.forksKnown) for (const f of ex.island.forks) for (const pick of FORK_PICKS) if (Math.abs(around(x, f[pick])) < half / 3) name = t(forkKey(pick))
     return t('ui.isle.goal', { name: name || t('ui.isle.ground'), n })
   }
 }

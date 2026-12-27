@@ -11,10 +11,36 @@ export type WorkIconId =
   | 'supply_darts' | 'supply_lure' | 'supply_flare'
   | `rig_${RigKind}`
   | 'dest_arena' | 'dest_shaft'
+  | 'fork_vein' | 'fork_lookout'
 
 const O = '#1a1c2c'
 
 export const WORK_ICONS: Readonly<Record<WorkIconId, (ctx: Ctx2D) => void>> = {
+  fork_vein: (ctx) => {
+    // Peñasco con la veta de ámbar al aire.
+    otri(ctx, 0, 15, 16, 15, 6, 3, '#6f7480')
+    otri(ctx, 5, 15, 16, 15, 11, 5, '#7d8492')
+    fill(ctx, 1, 14, 14, 1, '#4b4f5a')
+    ooval(ctx, 5, 12, 3, 2.4, '#e08a12')
+    ooval(ctx, 9, 9, 3, 2.6, '#f59e0b')
+    ooval(ctx, 12, 12, 2, 1.8, '#d97706')
+    px(ctx, 8, 8, '#fff3c4')
+    px(ctx, 9, 8, '#fde68a')
+    px(ctx, 4, 11, '#fde68a')
+    px(ctx, 12, 11, '#fcd34d')
+  },
+  fork_lookout: (ctx) => {
+    // Tarima de madera con su catalejo de latón mirando al valle.
+    ostroke(ctx, 3, 15, 3, 9, 1, '#8a5a34')
+    ostroke(ctx, 12, 15, 12, 9, 1, '#8a5a34')
+    stroke(ctx, 3, 14, 12, 10, 1, '#6b4326')
+    orect(ctx, 1, 8, 14, 2, '#b57d45')
+    fill(ctx, 1, 8, 14, 1, '#d9a566')
+    stroke(ctx, 8, 7, 8, 5, 1, '#475569')
+    ostroke(ctx, 4, 6, 12, 2, 2, '#d9a02c')
+    fill(ctx, 11, 1, 2, 2, '#bfe6ff')
+    px(ctx, 6, 4, '#fff3c4')
+  },
   // ------------------------------------------------ Infraestructura
   tech_solar: (ctx) => {
     // Sol tras un panel inclinado.

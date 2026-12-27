@@ -5,13 +5,14 @@ import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../gam
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { Crossroads } from '../game/world/Crossroads'
-import { harborKey, mineKey, nearest, padKey } from '../game/world/Island'
+import { forkKey, harborKey, mineKey, nearest, padKey } from '../game/world/Island'
 import { isWonder, LANDMARKS, LandmarkTrail, WONDERS } from '../game/world/Landmarks'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../game/world/biomes'
 import { DestinationArt } from './destinations'
 import { drawRaidGauge } from './destinations/raid'
 import { FieldArt } from './FieldArt'
 import { LandmarkArt, type ScenicKind, type ScenicSpot } from './landmarks'
+import type { ForkArt } from './landmarks/forks'
 import { pinArt } from './PinArt'
 import type { SceneLight } from './SceneLight'
 import { SignArt } from './SignArt'
@@ -25,16 +26,17 @@ const LABEL_FONT = 'bold 9px "Courier New", monospace'
 const FOOT_HALF = 66
 /** Px antes de asomar a los que se empieza a hornear una guarida. */
 const BAKE = 900
-/** Vaivén de un animal que pasta: dura esto (s), y esto (px) se desplaza. */
+/** Vaivén de un animal que pasta: dura esto (s). */
 const GRAZE = 27
-const GRAZE_STEP = 34
 /** Px fuera de la vista a los que aún puede haber un animal apartado de su pradera. */
 const SHY_REACH = 520 + ISLAND.shy.far
 const DINO_H = 98
 /** Animales por manada, como mucho. */
 const PER_HERD = 5
-/** Todo lo que hay que pintar de cada isla: su maravilla y sus parajes. */
-const SIGHTS: ReadonlyMap<PlayableBiomeId, readonly ScenicKind[]> = new Map(PLAYABLE_BIOMES.map((b) => [b, [WONDERS[b], ...LANDMARKS[b]]]))
+/** (L5·28) La veta según lo que quede de ella, y los dos planos del mirador. */
+const VEINS: readonly ForkArt[] = ['vein', 'vein1', 'vein2', 'vein3']
+/** Todo lo que hay que pintar de cada isla: su maravilla, sus parajes y sus desvíos. */
+const SIGHTS: ReadonlyMap<PlayableBiomeId, readonly ScenicKind[]> = new Map(PLAYABLE_BIOMES.map((b) => [b, [WONDERS[b], ...LANDMARKS[b], 'lookout0', 'rail', ...VEINS]]))
 /** Cada cuántos fotogramas se adelanta un paso de lo que queda lejos. */
 const REST = 4
 
@@ -55,7 +57,12 @@ export class IslandRenderer {
   private readonly harbor: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'harbor', x: 0, w: ISLAND.harbor.w, serial: 0 }
   private readonly mine: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'mine', x: 0, w: ISLAND.mine.w, serial: 1 }
   private readonly pad: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'pad', x: 0, w: ISLAND.pad.w, serial: 2 }
-  private readonly fixed: readonly ScenicSpot[] = [this.harbor, this.mine, this.pad]
+  /** (L5·28) Vetas, miradores y sus barandas: uno por región, y solo se usan los que haya. */
+  private readonly veins = pool('vein', ISLAND.fork.vein)
+  private readonly decks = pool('lookout0', ISLAND.fork.lookout)
+  private readonly rails = pool('rail', ISLAND.fork.lookout)
+  private readonly fixed: readonly ScenicSpot[] = [this.harbor, this.mine, this.pad, ...this.veins, ...this.decks, ...this.rails]
+  private readonly still: readonly ScenicSpot[] = [this.harbor, this.mine, this.pad, ...this.decks]
 
   /** Lo que se apartan las manadas mansas de una persecución. */
   private readonly shy = new Scatter(ISLAND.regions * PER_HERD)
@@ -79,12 +86,44 @@ export class IslandRenderer {
     this.mine.active = this.mine.x < right + BAKE && this.mine.x + this.mine.w > left - BAKE / 2
     this.pad.x = nearest(exp.island.padX, exp.distance + (left + right) / 2) - exp.distance - ISLAND.pad.w / 2
     this.pad.active = this.pad.x < right + BAKE && this.pad.x + this.pad.w > left - BAKE / 2
+    this.placeForks(w, left, right)
     // Un respiro entre fotograma y fotograma: lo que no corre prisa, solo de vez en cuando.
     const idle = ++this.frame % REST === 0
     this.scenic.step(this.fixed, w.trail.spots, biome, phase, left, right, idle ? SIGHTS.get(biome) ?? null : null)
-    this.scenic.draw(ctx, this.fixed, biome, phase, left, right, exp.islandA * opacity, w.time, w.lowPower)
+    this.scenic.draw(ctx, this.still, biome, phase, left, right, exp.islandA * opacity, w.time, w.lowPower)
+    if (!w.cast.raised) this.drawRails(ctx, w, left, right, opacity)
     this.scenic.draw(ctx, w.trail.spots, biome, phase, left, right, exp.islandA * opacity, w.time, w.lowPower)
+    // Las vetas asoman del suelo, por delante de los parajes.
+    this.scenic.draw(ctx, this.veins, biome, phase, left, right, exp.islandA * opacity, w.time, w.lowPower)
     this.drawHerds(ctx, w, left, right, exp.islandA)
+  }
+
+  /** (L5·28) Dónde cae cada desvío, y cuánto le queda a cada veta. */
+  private placeForks(w: GameWorld, left: number, right: number): void {
+    const exp = w.expedition
+    const mid = exp.distance + (left + right) / 2
+    const forks = exp.island.forks
+    for (let i = 0; i < ISLAND.regions; i++) {
+      const vein = this.veins[i]
+      const deck = this.decks[i]
+      const rail = this.rails[i]
+      if (!vein || !deck || !rail) continue
+      const f = forks[i]
+      vein.active = deck.active = rail.active = false
+      if (!f) continue
+      const at = nearest(f.vein, mid)
+      vein.x = at - exp.distance - vein.w / 2
+      vein.active = vein.x < right + BAKE && vein.x + vein.w > left - BAKE / 2
+      vein.kind = VEINS[w.veinStage(Math.floor(at / ISLAND.region))] ?? 'vein'
+      deck.x = rail.x = nearest(f.lookout, mid) - exp.distance - deck.w / 2
+      deck.active = rail.active = deck.x < right + BAKE && deck.x + deck.w > left - BAKE / 2
+    }
+  }
+
+  /** Baranda de este lado del mirador: con gente arriba, por delante de ella. */
+  drawRails(ctx: CanvasRenderingContext2D, w: GameWorld, left: number, right: number, opacity: number): void {
+    const exp = w.expedition
+    if (exp.islandA > 0) this.scenic.draw(ctx, this.rails, exp.biome, this.phase, left, right, exp.islandA * opacity, w.time, w.lowPower)
   }
 
   /** Centro del pozo de la mina, si se ve (null si no). */
@@ -181,7 +220,7 @@ export class IslandRenderer {
         const back = Math.min(1, Math.max(0, (u - 22.6) / 4.4))
         const walking = (out > 0 && out < 1) || (back > 0 && back < 1)
         const sway = out * out * (3 - 2 * out) - back * back * (3 - 2 * back)
-        const home = x0 + exp.island.grazeX(herd, i) - herd.x + GRAZE_STEP * sway
+        const home = x0 + exp.island.grazeX(herd, i) - herd.x + ISLAND.graze * sway
         const n = h * PER_HERD + i
         const x = home + this.shy.step(n, home, dt, from, to, k.facing ? w.vehicleX : w.vehicleX - 30, left, right)
         if (x < left - 520 || x > right + 520) continue
@@ -254,6 +293,12 @@ export class IslandRenderer {
     if (w.landmarksShown && this.mine.active) this.label(ctx, w, mineKey(exp.biome), this.mine.x, this.mine.w, exp.islandA, left, right)
     if (w.landmarksShown && this.pad.active) this.label(ctx, w, padKey(exp.biome), this.pad.x, this.pad.w, exp.islandA, left, right)
     if (w.landmarksShown) for (const s of w.trail.spots) if (s.active && isWonder(s.kind)) this.label(ctx, w, w.wonderKey, s.x, s.w, exp.islandA, left, right)
+    if (w.landmarksShown && w.forksKnown) for (let i = 0; i < exp.island.forks.length; i++) {
+      const vein = this.veins[i]
+      const deck = this.decks[i]
+      if (vein?.active) this.label(ctx, w, forkKey('vein'), vein.x, vein.w, exp.islandA, left, right)
+      if (deck?.active) this.label(ctx, w, forkKey('lookout'), deck.x, deck.w, exp.islandA, left, right)
+    }
   }
 
   private place(ctx: CanvasRenderingContext2D, w: GameWorld, kind: DestinationKind, x: number, a: number, left: number, right: number): void {
@@ -286,4 +331,9 @@ export class IslandRenderer {
     ctx.textAlign = 'left'
     ctx.globalAlpha = 1
   }
+}
+
+type Loose = ScenicSpot & { active: boolean; x: number; kind: ScenicKind }
+function pool(kind: ForkArt, span: number): readonly Loose[] {
+  return Array.from({ length: ISLAND.regions }, (_, i) => ({ active: false, kind, x: 0, w: span, serial: i + 3 }))
 }

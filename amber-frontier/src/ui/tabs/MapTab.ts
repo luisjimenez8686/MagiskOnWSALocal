@@ -16,6 +16,7 @@ import { bar, button, copyText, el, section, setDisabled, setLabel, setText, tog
 import { iconImg } from '../../render/IconArt'
 import { destBlock } from '../destBlock'
 import { forecastBlock } from '../forecastBlock'
+import { forkBlock } from '../forkBlock'
 import { watchBlock } from '../watchBlock'
 import { renderLevelsPane } from '../levelsPane'
 import { aheadLine } from '../observatoryBlock'
@@ -82,6 +83,9 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
   // (L5·27) Guardia nocturna, cuando el equipo ya conoce el terreno.
   const watch = world.panelShown('nightWatch') ? watchBlock(world) : null
   if (watch) root.append(watch.root)
+  // (L5·28) Los desvíos entre estaciones y la costumbre del equipo.
+  const fork = world.forksKnown ? forkBlock(world) : null
+  if (fork) root.append(fork.root)
   const dest = destBlock(world)
   root.append(dest.root)
 
@@ -184,6 +188,7 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
     steps.update()
     forecast.update()
     watch?.update()
+    fork?.update()
     dest.update()
     stalk?.update()
     if (reportOpen) paintReport()

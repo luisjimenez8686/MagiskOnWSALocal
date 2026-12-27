@@ -10,9 +10,9 @@ export const ISLE_ICON = 16
 /**
  * La isla en pequeño, de punta a punta: el camino, los parajes, el embarcadero, la mina, el helipuerto y las guaridas. `now` = región a la que se
  * va (encendida; −1 = ninguna) y `cleared` = máscara de las ya exploradas (apagadas). La maravilla es un rombo dorado:
- * hueco hasta que se ve (`seen`).
+ * hueco hasta que se ve (`seen`). Con `forks`, también las vetas de ámbar y los miradores.
  */
-export function paintIslandMap(canvas: HTMLCanvasElement, isle: Island, now: number, cleared: number, seen: boolean): void {
+export function paintIslandMap(canvas: HTMLCanvasElement, isle: Island, now: number, cleared: number, seen: boolean, forks: boolean): void {
   const g = canvas.getContext('2d')
   if (!g) return
   const W = ISLE_MAP_W
@@ -23,6 +23,20 @@ export function paintIslandMap(canvas: HTMLCanvasElement, isle: Island, now: num
   g.fillRect(0, H - 3, W, 1)
   g.fillStyle = '#c9a86a'
   for (const m of isle.marks) g.fillRect(at(m.x + m.w / 2), H - 4, 1, 2)
+  if (forks) for (const f of isle.forks) {
+    // La veta, una pepita en el suelo; el mirador, su tarima.
+    const v = at(f.vein)
+    g.fillStyle = '#f59e0b'
+    g.fillRect(v - 1, H - 5, 3, 2)
+    g.fillStyle = '#fff3c4'
+    g.fillRect(v, H - 5, 1, 1)
+    const d = at(f.lookout)
+    g.fillStyle = '#d9a566'
+    g.fillRect(d - 2, H - 7, 5, 1)
+    g.fillStyle = '#8a5a34'
+    g.fillRect(d - 1, H - 6, 1, 3)
+    g.fillRect(d + 1, H - 6, 1, 3)
+  }
   // El embarcadero, un banderín azul al principio de todo.
   const h = at(isle.harborX + ISLAND.harbor.w / 2)
   g.fillStyle = '#e7e5e4'

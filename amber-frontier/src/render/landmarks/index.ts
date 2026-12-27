@@ -10,11 +10,12 @@ import { BLEED, Stage, type LiveDestination } from '../destinations/Stage'
 import { LAND } from './land'
 import { SEA } from './sea'
 import { warmGrand } from '../MotionGrand'
+import { FORK_ART, type ForkArt } from './forks'
 import { SITES, type SiteKind } from './sites'
 import { WONDER_ART } from './wonders'
 
-/** Lo que hay clavado en la isla: un paraje, su maravilla o uno de sus sitios fijos (el embarcadero). */
-export type ScenicKind = LandmarkKind | WonderKind | SiteKind
+/** Lo que hay clavado en la isla: un paraje, su maravilla, uno de sus sitios fijos (el embarcadero) o un desvío del camino. */
+export type ScenicKind = LandmarkKind | WonderKind | SiteKind | ForkArt
 export interface ScenicSpot {
   readonly active: boolean
   readonly kind: ScenicKind
@@ -37,7 +38,7 @@ interface Baked {
 export function* landmarkSteps(kind: ScenicKind, biome: PlayableBiomeId, phase: DayPhase): Generator<void, LiveDestination> {
   const m = MATS[biome]
   const wet = isSea(biome)
-  const site = kind === 'harbor' || kind === 'mine' || kind === 'pad' ? SITES[kind] : null
+  const site = kind in SITES ? SITES[kind as SiteKind] : kind in FORK_ART ? FORK_ART[kind as ForkArt] : null
   const great = !site && isWonder(kind as LandmarkKind | WonderKind)
   const p = great ? new Stage(WONDER.span, wet, WONDER.height) : new Stage(site ? site.span : LANDMARK.span[kind as LandmarkKind], wet)
   const parts = site ? site.parts(m, biome) : great ? WONDER_ART[kind as WonderKind](m) : (LAND[kind as LandmarkKind] ?? SEA[kind as LandmarkKind] ?? (() => []))(m)
@@ -60,7 +61,7 @@ export function* landmarkSteps(kind: ScenicKind, biome: PlayableBiomeId, phase: 
 }
 
 /** Los que se guardan: todos los de la isla a dos horas del día, y los de la isla de la que se viene. */
-const KEEP = 26
+const KEEP = 40
 /** Tiempo (ms) que se dedica por fotograma si lo que falta ya está a la vista, y lo que tarda en aparecer (s). */
 const BUDGET = 7
 const FADE = 0.4

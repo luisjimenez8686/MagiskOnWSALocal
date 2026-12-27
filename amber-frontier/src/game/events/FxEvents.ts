@@ -18,6 +18,7 @@ export type GameEvent =
   | { type: 'photo' }
   /** (L5·26) Un paraje queda dibujado en el cuaderno. */
   | { type: 'sketch' }
+  | { type: 'fork' }
   /** (L3·19) Se abrió un Tour VIP del monorraíl. */
   | { type: 'tour' }
   /** (L5·3) El barco zarpa, y llega. */

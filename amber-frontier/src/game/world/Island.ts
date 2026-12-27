@@ -92,6 +92,13 @@ function mix(seed: number, id: string): number {
 
 type Block = readonly [number, number]
 
+/** (L5·28) Un desvío del camino, en el tramo largo de una región: el centro de su veta de ámbar y el de su mirador, junto a la manada. */
+export interface IslandFork {
+  readonly region: number
+  readonly vein: number
+  readonly lookout: number
+}
+
 export class Island {
   /** Guarida de cada región y su borde izquierdo desde el inicio de ella. */
   private readonly kinds: readonly DestinationKind[]
@@ -108,6 +115,8 @@ export class Island {
   readonly padX: number
   /** Su maravilla, en la pradera de una de las manadas. */
   readonly wonder: IslandWonder
+  /** Los desvíos entre estaciones: como mucho, uno por región. */
+  readonly forks: readonly IslandFork[]
   /** Semilla para lo que se genera aparte (el subsuelo y el cielo). */
   readonly seed: number
 
@@ -144,8 +153,60 @@ export class Island {
     }
     this.marks = marksOf(biome, rng, blocks, this.lairAt(ISLAND.regions - 1))
     this.padX = this.padOf(blocks)
-    solid.push([this.padX - ISLAND.pad.w / 2, this.padX + ISLAND.pad.w / 2], ...this.marks.map((q): Block => [q.x, q.x + q.w]))
+    const seen = this.marks.map((q): Block => [q.x, q.x + q.w])
+    solid.push([this.padX - ISLAND.pad.w / 2, this.padX + ISLAND.pad.w / 2], ...seen)
     this.wonder = this.wonderOf(solid)
+    this.forks = this.forksOf(solid.filter((b) => !seen.includes(b)), seen)
+  }
+
+  /**
+   * (L5·28) Los desvíos van en el tramo que se hace en vehículo, donde quepan los dos: el mirador, en un claro desde el que se vea
+   * la pradera, y la veta, que asoma del suelo: en un claro si lo hay, y si no, por delante de un paraje. Lo último de todo y con su propio azar: las islas de
+   * siempre no cambian. Donde ya hay una bocamina o un helipuerto no se pone otro alto.
+   */
+  private forksOf(solid: readonly Block[], seen: readonly Block[]): IslandFork[] {
+    const rng = mulberry(this.seed ^ 0x28f0a7c3)
+    const F = ISLAND.fork
+    const out: IslandFork[] = []
+    const loose = this.terrain.map((q): Block => [q.x - 4, q.x + TERRAIN.hitW + 4])
+    const pick = (list: readonly number[]): number | undefined => list[Math.floor(rng() * list.length)]
+    for (let n = 0; n < ISLAND.regions; n++) {
+      const h = this.herds[n]
+      if (!h || Math.floor(this.mineX / ISLAND.region) === n || Math.floor(this.padX / ISLAND.region) === n) continue
+      const meadow = this.meadowOf(h)
+      const blocks: Block[] = [...solid, meadow, [this.wonder.x, this.wonder.x + this.wonder.w]]
+      const from = this.siteAt(n, 3) + FIELD_STATIONS.digGap + FIELD_STATIONS.siteGap * 3 + F.ends
+      const to = this.siteAt(n, 4) - F.ends
+      const views: number[] = []
+      const veins: number[] = []
+      for (let x = from + F.lookout / 2; x <= to - F.lookout / 2; x += 6) {
+        const gap = x < h.x ? meadow[0] - x : x - meadow[1]
+        if (gap <= F.view - F.lookout / 2 && airOf(x, F.lookout, blocks) >= F.air && airOf(x, F.lookout, seen) >= -F.over) views.push(x)
+      }
+      for (let x = from + F.vein / 2; x <= to - F.vein / 2; x += 6) if (airOf(x, F.vein, blocks) >= F.air) veins.push(x)
+      const room = (F.lookout + F.vein) / 2 + F.apart
+      const lookout = pick(views.filter((x) => veins.some((v) => Math.abs(v - x) >= room)))
+      if (lookout === undefined) continue
+      const fits = veins.filter((v) => Math.abs(v - lookout) >= room)
+      const neat = fits.filter((v) => airOf(v, F.vein, loose) >= 0)
+      const open = [neat, fits].map((l) => l.filter((v) => airOf(v, F.vein, seen) >= -F.over)).find((l) => l.length > 0)
+      const vein = pick(open ?? (neat.length > 0 ? neat : fits))
+      if (vein !== undefined) out.push({ region: n, vein: Math.round(vein), lookout: Math.round(lookout) })
+    }
+    return out
+  }
+
+  /** Lo que ocupa una manada pastando, con lo que se pasea. */
+  private meadowOf(h: IslandHerd): Block {
+    const w = GRAZER[SPECIES[h.species].size]
+    let a = Infinity
+    let b = -Infinity
+    for (let i = 0; i < h.at.length; i++) {
+      const x = this.grazeX(h, i)
+      a = Math.min(a, x - w)
+      b = Math.max(b, x + w + ISLAND.graze)
+    }
+    return [a, b]
   }
 
   /**
@@ -365,6 +426,8 @@ function terrainOf(biome: PlayableBiomeId, rng: Rng, blocks: readonly Block[]): 
   return out
 }
 
+/** Medio largo de un animal que pasta (px), con la cola. */
+const GRAZER: Readonly<Record<BodySize, number>> = { small: 40, medium: 58, large: 76, huge: 96 }
 const HERD: Readonly<Record<BodySize, readonly number[]>> = { small: [-160, -92, -40, 30, 104], medium: [-176, -62, 60, 172], large: [-172, -6, 168], huge: [-130, 124] }
 
 /** Una manada mansa por región: animales de la isla que viven allí, pase o no el equipo. */
@@ -400,6 +463,11 @@ export function seedFrom(text: string): number | null {
 /** Cómo se llama en cada isla el sitio por el que se llega: por mar, buceando o bajando por la sima. */
 export function harborKey(biome: PlayableBiomeId): 'island.harbor' | 'island.mooring' | 'island.hoist' {
   return isSea(biome) ? 'island.mooring' : biome === 'geothermal_rift' ? 'island.hoist' : 'island.harbor'
+}
+
+/** (L5·28) Los dos desvíos del camino. */
+export function forkKey(pick: 'vein' | 'lookout'): 'island.vein' | 'island.lookout' {
+  return pick === 'vein' ? 'island.vein' : 'island.lookout'
 }
 
 export function mineKey(biome: PlayableBiomeId): 'island.mine' | 'island.mineSea' {

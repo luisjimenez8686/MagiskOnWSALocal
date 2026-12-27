@@ -5,7 +5,7 @@ import { surveyFamily } from './park/Survey'
 import type { SafariStop } from './park/SafariSystem'
 import { rigOf, type ProtocolId } from './ContainmentRig'
 import { ContainmentEmergencySystem, type DrillBlock, type EmergencyOutcome, type EmergencyStep } from './ContainmentEmergencySystem'
-import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
+import { AlbumSystem, momentOf, newAlbumState, photoStars, type PhotoMoment } from './AlbumSystem'
 import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, FIELD_STATIONS, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, PROTOCOL, RESCUE_PAIR, SANCTUARY, SEASON_BY_MONTH, TACTICS, WAVE_VIEW } from './config'
 import { CommentFeed, FESTIVAL_OF_SEASON, isHarshWeather, Monorail, panoramaSubject, stallCost, weatherWelfarePenalty, workshopCost, type CommentContext, type FestivalId, type StallId, type WorkshopId } from './park/Sanctuary'
 import { craftSupply, newSupplies, SUPPLY_IDS as FIELD_SUPPLY_IDS, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
@@ -13,7 +13,7 @@ import {
   crewFx, newCrew, newCrewFx, PET_IDS, rationCap, toggleRelic, unlockRelic, vehicleCost, type CrewState, type DroneMode, type PetId, type QuickId,
   type RelicId,
 } from './crew/FieldCrew'
-import { HERD_SCENE, NIGHT_FX, NIGHT_WATCH, SKY, STALK, TRAVERSE, TRUST, WEATHER } from './config'
+import { HERD_SCENE, NIGHT_FX, NIGHT_WATCH, SIDE_FORK, SKY, STALK, TRAVERSE, TRUST, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
 import { ResponseTeam } from './world/ResponseTeam'
@@ -30,7 +30,8 @@ import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import type { CombatPulse } from './audio/MusicSystem'
 import { halfOf, type HerdKind } from './HerdScene'
 import { ALL_STUDIES, studyAct, type StudyKind } from './StudyActs'
-import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StalkStep, type StationKind, type TeamPowers, type TripKind } from './ExpeditionSystem'
+import { FORK_PICKS, forkPlan, SideFork, type ForkPick, type ForkPref } from './SideFork'
+import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type DinoPose, type ExpeditionOutcome, type StalkStep, type StationKind, type TeamPowers, type TripKind } from './ExpeditionSystem'
 import { formatNumber } from './format'
 import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
 import { CameraShake } from './graphics/CameraShake'
@@ -100,7 +101,7 @@ import { BASE_BIOMES, isOuterBiome, RIFT, type BaseBiomeId, type OuterBiomeId } 
 import { AtlasSystem, mulberry, newAtlasState, SECTORS, SKETCH_PLATES, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem, type DayPhase } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
-import { harborKey, ISLAND_LENGTH, mineKey, mod, nearest, newSeed, padKey, ringOf } from './world/Island'
+import { harborKey, ISLAND_LENGTH, forkKey, mineKey, mod, nearest, newSeed, padKey, ringOf } from './world/Island'
 import { IslandView } from './world/IslandView'
 import { isWonder, LANDMARKS_PER_BIOME, LandmarkTrail, sightKey, SKETCH_GIFT, type LandmarkSpot } from './world/Landmarks'
 import { linked, type VaultPrize } from './world/Depths'
@@ -587,6 +588,147 @@ export class GameWorld {
     return ok
   }
 
+  /** (L5·28) Los desvíos entre estaciones: el que se ofrece y lo que ya se ha hecho en esta vuelta. */
+  readonly fork = new SideFork()
+  private forkSeed = -1
+  /** Lo que queda por cobrar y por fotografiar de la visita en curso, y s hasta el siguiente golpe de pico. */
+  private forkDue = false
+  private forkShots = 0
+  private forkHit = 0
+  /** s que se lleva esperando a que baje todo el mundo. */
+  private deckWait = 0
+
+  /** ¿Se conocen ya los desvíos? (tras las primeras expediciones, para no cargar el principio). */
+  get forksKnown(): boolean {
+    return totalCompleted(this.expedition.state) >= SIDE_FORK.runs
+  }
+
+  /** Hay un desvío por delante y alguien a quien preguntarle por cuál se tira. */
+  get forking(): boolean {
+    return this.fork.on && this.mode === 'expedition' && !this.hidden && !this.resting && !isCalm(this.settings)
+  }
+
+  /** Lo que hará el equipo si nadie elige (null = seguir de largo). */
+  get forkAuto(): ForkPick | null {
+    const s = this.expedition.state
+    return forkPlan(s.forkPref, s.forkLast)
+  }
+
+  /** Lo que dejan las vistas del mirador. */
+  get viewFunds(): number {
+    return Math.round(SIDE_FORK.lookout.funds * this.expedition.level * (1 + this.uniques.bonus('funds')) * this.sundayMult)
+  }
+
+  setForkPref(v: ForkPref): void {
+    this.expedition.state.forkPref = v
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Se elige un camino; null = ninguno de los dos, se sigue hacia la estación. false si ya no hay nada que elegir. */
+  takeFork(pick: ForkPick | null): boolean {
+    const f = this.fork
+    if (!f.on) return false
+    f.close()
+    return pick === null || this.sendFork(pick, f.region)
+  }
+
+  /** Manda al equipo a la veta o al mirador de una región (contada sin parar). */
+  private sendFork(pick: ForkPick, region: number): boolean {
+    const ex = this.expedition
+    const at = ex.island.forks.find((q) => q.region === ringOf(region))
+    if (!at || !ex.visit(pick, region * ISLAND.region + mod(at[pick], ISLAND.region) - ISLAND.fork.stand, region)) return false
+    ex.state.forkLast = pick
+    if (this.mode === 'expedition' && !this.hidden) this.floats.spawn(t('float.orderGo', { name: t(forkKey(pick)) }), this.specialistX(0), GROUND_Y - 92, '#fde68a', true)
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** Un tick de los desvíos: se ofrece el que haya por delante, decide el equipo si nadie dice nada y se cobra lo de cada uno. */
+  private stepFork(dt: number): void {
+    const ex = this.expedition
+    const f = this.fork
+    if (this.forkSeed !== ex.island.seed) {
+      this.forkSeed = ex.island.seed
+      f.reset()
+    }
+    const trip = ex.trip
+    if (trip.on && (trip.kind === 'vein' || trip.kind === 'lookout')) {
+      f.close()
+      if (trip.there) this.workFork(trip.kind, dt)
+      return
+    }
+    if (f.on) {
+      // Si entretanto cambian de planes (otra orden, una incursión), ya no hay nada que elegir.
+      if (!ex.canOrder || ex.ordered || trip.on || !ex.leg.on || this.mineVisit.on || this.skyVisit.on) f.close()
+      else if (f.tick(dt)) this.takeFork(this.forkAuto)
+      return
+    }
+    if (!this.forksKnown || this.voyage.on || this.mineVisit.on || this.skyVisit.on) return
+    const n = ex.forkAhead
+    if (n < 0 || n === f.asked || f.spent('vein', n) || f.spent('lookout', n)) return
+    f.open(n)
+    if (this.forking) this.events.push({ type: 'fork' })
+  }
+
+  /** En la veta se pica; desde el mirador se fotografía a la manada. Lo que deja cada sitio se cobra un poco antes de irse. */
+  private workFork(kind: ForkPick, dt: number): void {
+    const ex = this.expedition
+    const trip = ex.trip
+    const F = SIDE_FORK[kind]
+    const show = this.mode === 'expedition' && !this.hidden
+    // Nadie se va mientras quede alguien en la escalera.
+    if (kind === 'lookout' && show && trip.stay < 0.5 && this.cast.raised && (this.deckWait += dt) < SIDE_FORK.lookout.wait) ex.hold(0.5)
+    if (!this.forkDue) return
+    const x = Math.round(ex.teamFrontX + ISLAND.fork.stand)
+    if (kind === 'vein') {
+      if (show && (this.forkHit -= dt) <= 0 && trip.stay < F.stay - 2) {
+        this.forkHit = SIDE_FORK.vein.hit * (0.7 + ((Math.floor(this.time * 10) * 7) % 5) * 0.15)
+        this.particles.puff(x + ((Math.floor(this.time * 10) * 13) % 60) - 30, GROUND_Y - 22, ['#f59e0b', '#fde68a', '#fffbeb'], 4, 6)
+        this.events.push({ type: 'mine', what: 'pick' })
+      }
+    } else {
+      const L = SIDE_FORK.lookout
+      const next = L.shots[this.forkShots]
+      if (next !== undefined && trip.stay <= next) {
+        this.forkShots++
+        const id = ex.island.herds[ringOf(trip.ref)]?.species ?? this.trackedSpecies()
+        const who = this.cast.of('photographer')
+        this.takePhoto(id, ex.viewPhoto(id, this.powers), 'eat', show ? Math.round(who.x) : x, L.stars, false, show, Math.round(who.rise))
+      }
+    }
+    if (trip.stay > F.pay) return
+    this.forkDue = false
+    this.fork.spend(kind, trip.ref)
+    if (kind === 'vein') {
+      const id = this.trackedSpecies()
+      this.gainSamples(id, SIDE_FORK.vein.dna)
+      if (show) {
+        this.floats.spawn(t('float.amberVein', { n: SIDE_FORK.vein.dna, name: SPECIES[id].name }), x, GROUND_Y - 84, '#fbbf24', true)
+        this.particles.goldenAura(x, GROUND_Y - 26, 30, 14)
+        this.particles.dnaSparkle(x, GROUND_Y - 34)
+      }
+      this.rollInclusion(LAB.inclusionChance.vein, x, show)
+    } else {
+      const funds = this.viewFunds
+      this.earn(funds)
+      if (show) {
+        this.floats.spawn(t('float.lookout', { n: formatNumber(funds) }), x, GROUND_Y - 100, '#fde68a', true)
+        this.particles.coins(x, GROUND_Y - 44, 6)
+      }
+      this.events.push({ type: 'coin' })
+    }
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L5·28) Lo que queda de la veta de una región (contada sin parar): 0 intacta … 3 agotada. */
+  veinStage(region: number): number {
+    if (this.fork.spent('vein', region)) return 3
+    const t = this.expedition.trip
+    if (!t.on || !t.there || t.kind !== 'vein' || t.ref !== region || !this.forkDue) return 0
+    const F = SIDE_FORK.vein
+    return Math.max(0, Math.min(2, Math.floor(((F.stay - t.stay) / (F.stay - F.pay)) * 3)))
+  }
+
   /** Mueve a cada especialista por la escena según lo que pasa. Fuera de la vista no se calcula: al volver, en su sitio. */
   private stepCrew(dt: number, scroll: number): void {
     if (this.mode !== 'expedition' || this.hidden) {
@@ -608,7 +750,10 @@ export class GameWorld {
     s.hush = k.phase === 'trail' && !k.open
     s.still = k.watched
     s.rush = leg.rush
-    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : leg.loaded || ex.aboard ? 'drive' : k.facing ? 'guard' : k.quiet ? 'stalk' : k.near ? 'field' : k.phase === 'rest' ? 'rest' : k.on ? 'march' : exploring || visit.there ? 'explore'
+    // (L5·28) En la veta se trabaja como en un yacimiento; en el mirador, unos suben y otros esperan abajo.
+    const vein = visit.there && visit.kind === 'vein'
+    const lookout = visit.on && visit.kind === 'lookout'
+    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : leg.loaded || ex.aboard ? 'drive' : k.facing ? 'guard' : k.quiet ? 'stalk' : k.near || vein ? 'field' : k.phase === 'rest' ? 'rest' : k.on ? 'march' : exploring || visit.there ? 'explore'
       : visit.on || (leg.on && !ex.hasEvent) ? 'march' : !ex.hasEvent ? (s.kind === 'drive' ? 'march' : s.kind) : e.fever ? 'trail'
       : met && e.station === 'containment' ? 'guard' : ex.marching && !e.active && s.ahead > CREW_STAGE.fanOut ? 'march' : 'field'
     s.stroll = ex.herdV > CREW_STAGE.still
@@ -617,13 +762,21 @@ export class GameWorld {
     s.look = place ? place.x + place.w / 2 : -1
     s.lookHalf = place ? place.w * 0.3 : 0
     s.lookId = place ? place.serial : -1
+    if (lookout) this.deckAt = visit.x + ISLAND.fork.stand
+    s.deck = lookout || this.cast.raised ? this.deckAt - ex.distance : -1e4
+    s.deckOpen = lookout && this.landmarksShown && visit.there && visit.stay > SIDE_FORK.lookout.down
+    if (lookout && visit.there) {
+      const h = ex.island.herds[ringOf(visit.ref)]
+      s.look = h ? Math.max(1, nearest(h.x, ex.pos) - ex.distance) : this.width
+    }
     s.scroll = scroll
     // Cada vez que se cuela, el equipo cede unos pasos.
     s.front = ex.teamFrontX - (k.facing ? ATTACK.run.yield * k.fight.slips : 0)
     s.spacing = this.teamSpacing
     s.cub = 0
     // Entre un objetivo y el siguiente hay un tick sin ninguno: se queda lo que había.
-    s.meet = k.near || ex.friendly
+    s.meet = !vein && (k.near || ex.friendly)
+    s.seam = vein && s.kind === 'field'
     if (k.near && s.kind === 'field') {
       // La gente se reparte alrededor de donde el animal se arrima a curiosear.
       s.cx = ex.meetX
@@ -635,6 +788,19 @@ export class GameWorld {
         p.done = false
         p.kind = 'animal'
         p.serial = ex.serial
+        p.x = p.rest = s.cx
+        p.half = s.half
+      }
+    } else if (vein && s.kind === 'field') {
+      s.cx = visit.x + ISLAND.fork.stand - ex.distance
+      s.half = SIDE_FORK.vein.half
+      s.big = false
+      s.count = 1
+      const p = s.spots[0]
+      if (p) {
+        p.done = !this.forkDue
+        p.kind = 'dig'
+        p.serial = visit.ref + 0.25
         p.x = p.rest = s.cx
         p.half = s.half
       }
@@ -695,7 +861,7 @@ export class GameWorld {
     if (k.near) s.far = s.clear = Math.max(s.front + 20, s.cx - s.half * 0.4)
     s.truck = this.vehicleHome + CREW_STAGE.truck
     // Una manada en libertad: nadie pasa de la última mata, y quien va delante deja de adelantarse antes de llegar.
-    s.wild = ex.wild && s.kind === 'field'
+    s.wild = ex.wild && !vein && s.kind === 'field'
     if (ex.wild && (s.wild || (s.kind === 'march' && s.ahead < CREW_STAGE.wild.seek))) {
       const lim = Math.max(s.truck + CREW_STAGE.aisle + 60, ex.stopX - this.spotHalf(e.species, e.site, false) - FIELD_STATIONS.wild.near)
       s.far = Math.min(s.far, lim)
@@ -728,7 +894,7 @@ export class GameWorld {
     s.dodge = slip && k.fight.sinceBlow < 0.3
     s.warn ||= slip
     s.hurt = this.risk.state.hurt
-    s.won = met && (e.subdue >= 0 || k.phase === 'calm')
+    s.won = (met && (e.subdue >= 0 || k.phase === 'calm')) || (vein && !this.forkDue)
     s.wet = isSea(ex.biome)
     if (this.crewBiome !== ex.biome) {
       this.crewBiome = ex.biome
@@ -755,6 +921,8 @@ export class GameWorld {
     ex.boarding = this.boardWait > 0 && this.boardWait < JOURNEY.drive.board + CREW_STAGE.boardWait
   }
 
+  /** (L5·28) Dónde está el mirador al que se ha subido (px del mundo). */
+  private deckAt = 0
   /** s que lleva el vehículo esperando a la gente. */
   private boardWait = 0
 
@@ -1202,6 +1370,7 @@ export class GameWorld {
     }
     this.stepMine(dt)
     this.stepSky(dt)
+    this.stepFork(dt)
     if (this.levelGoal !== null) this.stepLevels(dt)
     this.stepCrew(dt, scrolled)
 
@@ -1670,10 +1839,11 @@ export class GameWorld {
     this.funds = 0
     this.team.state = newTeamState()
     // El mundo es el mismo: se vuelve a desembarcar en él.
-    const { destPref, seed, nightWatch } = this.expedition.state
+    const { destPref, seed, nightWatch, forkPref } = this.expedition.state
     this.expedition.state = newExpeditionState(seed)
     this.expedition.state.destPref = destPref
     this.expedition.state.nightWatch = nightWatch
+    this.expedition.state.forkPref = forkPref
     this.expedition.hasEvent = false
     this.expedition.reload()
     this.view.reset()
@@ -2187,10 +2357,9 @@ export class GameWorld {
           break
         }
         case 'photo': {
-          const bright = this.genome.has(o.species, 'bright') ? 1 + GENOME.bright : 1
           const moment = momentOf(o.pose, this.weather.raining, SPECIES[o.species].diet === 'swimmer')
           const stars = o.site ? 1 : Math.max(o.min, photoStars(moment, this.goldenLight, o.rare))
-          const value = Math.round(o.value * this.sundayMult * (1 + this.streak.bonus) * bright * (1 + this.crewFx.photo) * (1 + PHOTO_STARS.bonusPerStar * (stars - 1)))
+          const value = this.photoWorth(o.species, o.value, stars)
           this.earn(value)
           this.contracts.add('photo')
           this.daily('photo', 1)
@@ -2200,15 +2369,7 @@ export class GameWorld {
             this.events.push({ type: 'photo' })
             break
           }
-          const isNew = this.album.photo(o.species, value, moment, stars)
-          // (L3·26/32) Archivo y encargo de Mar Arce: un Alfa (Élite o Apex) fotografiado bajo la lluvia.
-          this.endgame.archive.photos++
-          const ev = this.expedition.event
-          if (this.weather.raining && (ev.elite || ev.boss)) this.endgame.counters.alphaRain++
-          this.onboard('clue')
-          if (isNew) this.toasts.push(t('toast.newSpecies'), SPECIES[o.species].name, RARITY_COLOR[SPECIES[o.species].rarity])
-          if (show) this.floats.spawn(t('float.photoStars', { n: formatNumber(value), s: stars }), o.x, GROUND_Y - 70, stars >= 3 ? '#fde047' : '#fef3c7')
-          this.events.push({ type: 'photo' })
+          this.keepPhoto(o.species, value, moment, stars, o.x, show, 0)
           if (o.scene !== null) this.onScene(o.species, o.scene, o.x, show)
           break
         }
@@ -3520,7 +3681,12 @@ export class GameWorld {
       if (show && hp > 0) this.floats.spawn(`+${hp}`, this.specialistX(1), GROUND_Y - 70, '#86efac')
       if (show) this.floats.spawn(t('float.harborRest'), this.specialistX(0), GROUND_Y - 92, '#a7f3d0', true)
     } else if (kind === 'mine') this.mineVisit.enter(this.expedition.biome, this.expedition.island.seed, this.mineMouth, this.width, ref !== MINE_AUTO, ref)
-    else if (kind === 'sky') this.skyVisit.enter(this.expedition.biome, this.expedition.island.seed, this.skyPad, this.width, ref !== MINE_AUTO, ref)
+    else if (kind === 'vein' || kind === 'lookout') {
+      this.forkDue = !this.fork.spent(kind, ref)
+      this.forkShots = 0
+      this.forkHit = this.deckWait = 0
+      if (!this.forkDue) this.expedition.hold(JOURNEY.visit)
+    } else if (kind === 'sky') this.skyVisit.enter(this.expedition.biome, this.expedition.island.seed, this.skyPad, this.width, ref !== MINE_AUTO, ref)
   }
 
   // ---------------------------------------------------------------- la mina
@@ -4421,6 +4587,36 @@ export class GameWorld {
       this.floats.spawn(t('float.landmark', { name: t(sightKey(s.kind)), n: dna }), x, GROUND_Y - 66, '#fde68a')
     }
     return id
+  }
+
+  /** (L5·28) Una foto hecha a propósito, fuera de un encuentro: `up` = px a los que está quien la hace. */
+  private takePhoto(species: SpeciesId, base: number, pose: DinoPose, x: number, min: number, rare: boolean, show: boolean, up: number): void {
+    const moment = momentOf(pose, this.weather.raining, SPECIES[species].diet === 'swimmer')
+    const stars = Math.max(min, photoStars(moment, this.goldenLight, rare))
+    const value = this.photoWorth(species, base, stars)
+    this.earn(value)
+    this.contracts.add('photo')
+    this.daily('photo', 1)
+    this.keepPhoto(species, value, moment, stars, x, show, up)
+  }
+
+  /** Lo que vale una foto según las estrellas, el domingo, la racha y quien la hace. */
+  private photoWorth(species: SpeciesId, base: number, stars: number): number {
+    const bright = this.genome.has(species, 'bright') ? 1 + GENOME.bright : 1
+    return Math.round(base * this.sundayMult * (1 + this.streak.bonus) * bright * (1 + this.crewFx.photo) * (1 + PHOTO_STARS.bonusPerStar * (stars - 1)))
+  }
+
+  /** Un retrato más para el Álbum, el archivo y los encargos. */
+  private keepPhoto(species: SpeciesId, value: number, moment: PhotoMoment, stars: number, x: number, show: boolean, up: number): void {
+    const isNew = this.album.photo(species, value, moment, stars)
+    // (L3·26/32) Archivo y encargo de Mar Arce: un Alfa (Élite o Apex) fotografiado bajo la lluvia.
+    this.endgame.archive.photos++
+    const ev = this.expedition.event
+    if (this.weather.raining && this.expedition.hasEvent && (ev.elite || ev.boss)) this.endgame.counters.alphaRain++
+    this.onboard('clue')
+    if (isNew) this.toasts.push(t('toast.newSpecies'), SPECIES[species].name, RARITY_COLOR[SPECIES[species].rarity])
+    if (show) this.floats.spawn(t('float.photoStars', { n: formatNumber(value), s: stars }), x, GROUND_Y - 70 - up, stars >= 3 ? '#fde047' : '#fef3c7')
+    this.events.push({ type: 'photo' })
   }
 
   private gainSamples(id: SpeciesId, dna: number): void {
@@ -7378,6 +7574,14 @@ export class GameWorld {
       p.x = at - ring + i.padX - ISLAND.pad.stand
       return p
     }
+    // (L5·28) La veta y el mirador, por delante de los parajes.
+    for (const f of i.forks) for (const pick of FORK_PICKS) {
+      if (Math.abs(ring - f[pick]) > ISLAND.fork[pick] / 2) continue
+      p.kind = pick
+      p.x = at - ring + f[pick] - ISLAND.fork.stand
+      p.ref = Math.floor((at - ring + f[pick]) / ISLAND.region)
+      return p
+    }
     for (let k = 0; k <= i.marks.length; k++) {
       const m = i.sight(k)
       if (!m || ring < m.x || ring > m.x + m.w) continue
@@ -7396,6 +7600,7 @@ export class GameWorld {
     if (p.kind === 'harbor') return t(harborKey(i.biome))
     if (p.kind === 'mine') return t(mineKey(i.biome))
     if (p.kind === 'sky') return t(padKey(i.biome))
+    if (p.kind === 'vein' || p.kind === 'lookout') return t(forkKey(p.kind))
     if (p.kind === 'mark') return t(p.ref === i.marks.length ? this.wonderKey : sightKey(i.sight(p.ref)?.kind ?? 'log'))
     return ''
   }
@@ -7424,6 +7629,10 @@ export class GameWorld {
       return
     }
     const name = this.placeName(p)
+    if ((p.kind === 'vein' || p.kind === 'lookout') && this.fork.spent(p.kind, p.ref)) {
+      this.floats.spawn(t('float.forkSpent', { name }), x, GROUND_Y - 60, '#fca5a5')
+      return
+    }
     const ok = p.kind === 'lair' ? ex.goToLair(p.ref) : ex.visit(p.kind, p.x, p.ref)
     if (!ok) return
     this.floats.spawn(name ? t('float.orderGo', { name }) : t('float.orderHere'), x, GROUND_Y - 60, '#fde68a', true)

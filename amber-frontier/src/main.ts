@@ -34,6 +34,7 @@ import { Coach } from './ui/Coach'
 import { DoctorCard } from './ui/DoctorCard'
 import { ReturnCard } from './ui/ReturnCard'
 import { AttackPrompt } from './ui/attackPrompt'
+import { ForkPrompt } from './ui/forkPrompt'
 import { Hud } from './ui/Hud'
 import { IslandNav } from './ui/IslandNav'
 import { MineNav } from './ui/MineNav'
@@ -159,6 +160,7 @@ function soundFor(e: FxEvent): SoundName | null {
     case 'dna': return 'pickup'
     case 'photo': return 'shutter'
     case 'sketch': return 'sketch'
+    case 'fork': return 'fork'
     case 'tour': return 'notify'
     case 'setSail': return 'bellSonar'
     case 'landfall': return 'settle'
@@ -392,6 +394,7 @@ if (DEBUG) (window as unknown as { amberPacks: typeof wearPacks }).amberPacks = 
 
 const hud = new Hud(uiRoot, world, { tablet: () => tablet.toggle(), photo: () => openPhoto(), set: (patch) => changeSettings(patch) })
 const attack = new AttackPrompt(uiRoot, world)
+const fork = new ForkPrompt(uiRoot, world)
 const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch), () => actions.exportVisitPostcard())
 const islandNav = new IslandNav(uiRoot, world)
 const mineNav = new MineNav(uiRoot, world)
@@ -400,6 +403,7 @@ const navBars = [parkNav, islandNav, mineNav, skyNav] as const
 function relabelBars(): void {
   hud.relabel()
   attack.relabel()
+  fork.relabel()
   parkNav.relabel()
   islandNav.relabel()
   mineNav.relabel()
@@ -601,6 +605,7 @@ function updateBars(): { readonly root: HTMLElement } | null {
     nav?.update(hud.right)
   }
   attack.update()
+  fork.update()
   renderer.hudRight = hud.right * toGame()
   return nav
 }
