@@ -21,6 +21,8 @@ export type GameEvent =
   | { type: 'fork' }
   /** (L5·29) Se abre una línea de suministro entre dos islas vecinas. */
   | { type: 'supply' }
+  /** (L5·30) Una pieza calibrada estrena detalles. */
+  | { type: 'seal' }
   /** (L3·19) Se abrió un Tour VIP del monorraíl. */
   | { type: 'tour' }
   /** (L5·3) El barco zarpa, y llega. */

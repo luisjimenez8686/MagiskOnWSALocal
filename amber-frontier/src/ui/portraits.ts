@@ -45,7 +45,7 @@ export function portraitImg(url: string, cls = 'tb-portrait'): HTMLImageElement 
 }
 
 export function specialistPortraitUrl(id: SpecialistId, m: SpecialistState, c: Cosmetic): string {
-  const g = shownGear(m.gear, c)
+  const g = shownGear(m, c)
   return cached(`s:${id}:${g.gear}:${g.outfit}:${g.gadget}:${c.palette}:${c.hideHat ? 1 : 0}`, () => specialistPortrait(id, { ...g, ...c }))
 }
 

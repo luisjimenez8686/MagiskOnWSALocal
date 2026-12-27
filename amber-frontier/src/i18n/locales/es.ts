@@ -3817,4 +3817,9 @@ export const es = {
   "ui.atlas.supply": "Líneas de suministro: {n} · +{p} % de madera, piedra y raciones en esta isla",
   "ui.atlas.supplyHint": "Con un campamento de nivel {n} aquí y otro en una isla vecina se abre una línea de suministro: +{p} % de madera, piedra y raciones en las dos.",
   "ui.res.supply": "Líneas de suministro: +{p} % en esta isla",
+  "seal.1": "Herrajes pulidos",
+  "seal.2": "Ámbar incrustado",
+  "seal.3": "Ámbar vivo",
+  "ui.cal.seals": "A los C{a}, C{b} y C{c}, el utensilio cambia de aspecto: herrajes pulidos, ámbar incrustado y ámbar vivo, que brilla de noche.",
+  "ui.cal.sealNext": "Próximo detalle: {name}, a los C{n}.",
 } as const

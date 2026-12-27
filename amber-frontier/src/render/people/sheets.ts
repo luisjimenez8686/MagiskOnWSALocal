@@ -4,7 +4,9 @@ import { createCanvas, ctx2d } from '../sprites/pixelArt'
 import { AXIS, CELL_H, CELL_W, SOLE } from './Figure'
 import type { Kit } from './kits'
 import { MOVES, poseOf, type Move } from './moves'
+import { setGlow } from '../Emissive'
 import { drawSpecialist, type GearTiers } from './specialists'
+import { emberGlow, sealOf } from './seals'
 
 /** Tira horneada de una animación: `n` fotogramas en fila, a resolución nativa. */
 export interface MoveStrip {
@@ -19,7 +21,18 @@ export function moveStrip(id: SpecialistId, tiers: GearTiers, kit: Kit | null, m
   const canvas = createCanvas(CELL_W * n, CELL_H)
   const ctx = ctx2d(canvas)
   for (let i = 0; i < n; i++) cell(id, tiers, kit, move, i).stamp(ctx, i * CELL_W, 0, true)
+  kindle(canvas, tiers)
   return { canvas, move, n }
+}
+
+/** (L5·30) El ámbar vivo de las piezas calibradas al máximo sigue encendido de noche. */
+export function kindle(sheet: HTMLCanvasElement, t: GearTiers): void {
+  if (sealOf(t.gear) < 3 && sealOf(t.outfit) < 3 && sealOf(t.gadget) < 3) return
+  const lit = emberGlow(ctx2d(sheet).getImageData(0, 0, sheet.width, sheet.height))
+  if (!lit) return
+  const glow = createCanvas(sheet.width, sheet.height)
+  ctx2d(glow).putImageData(lit, 0, 0)
+  setGlow(sheet, glow)
 }
 
 function cell(id: SpecialistId, tiers: GearTiers, kit: Kit | null, move: Move, i: number): Painter {
@@ -34,7 +47,9 @@ export function seatedFigure(id: SpecialistId, tiers: GearTiers, kit: Kit | null
   const k = Math.abs(turn)
   const rest = poseOf(id, 'ride', 0)
   drawSpecialist(p, id, tiers, kit, { ...rest, handN: [7 - k * 5, 14], handF: [8 - k * 10, 13.6], turn }, 'ride')
-  return p.canvas()
+  const sheet = p.canvas()
+  kindle(sheet, tiers)
+  return sheet
 }
 
 /** Retrato de busto de 40×40 para la Tableta y las tarjetas. */

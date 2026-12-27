@@ -25,6 +25,18 @@ export function moduleRank(cal: number): number {
   return Math.floor(cal / CALIBRATION.perRank)
 }
 
+/** (L5·30) Sellos que luce una pieza: 0 ninguno, 1 herrajes pulidos (C20), 2 ámbar incrustado (C50), 3 ámbar vivo (C100). */
+export function calSeal(cal: number): number {
+  let n = 0
+  for (const at of CALIBRATION.seals) if (cal >= at) n++
+  return n
+}
+
+/** Con qué nivel se dibuja una pieza: el suyo y, ya al máximo, uno más por cada sello. */
+export function shownTier(tier: number, cal: number): number {
+  return tier >= SPECIALIST.maxGearTier ? SPECIALIST.maxGearTier + calSeal(cal) : tier
+}
+
 export interface UpgradeCost {
   funds: number
   stone: number

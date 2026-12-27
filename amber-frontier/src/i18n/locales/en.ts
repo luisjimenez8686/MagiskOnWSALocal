@@ -3816,4 +3816,9 @@ export const en: Dictionary = {
   "ui.atlas.supply": "Supply lines: {n} · +{p}% wood, stone and rations on this island",
   "ui.atlas.supplyHint": "A level {n} camp here and another on a neighboring island open a supply line: +{p}% wood, stone and rations on both.",
   "ui.res.supply": "Supply lines: +{p}% on this island",
+  "seal.1": "Polished fittings",
+  "seal.2": "Amber inlay",
+  "seal.3": "Living amber",
+  "ui.cal.seals": "At C{a}, C{b} and C{c} the tool changes its look: polished fittings, an amber inlay and living amber that glows at night.",
+  "ui.cal.sealNext": "Next detail: {name}, at C{n}.",
 }

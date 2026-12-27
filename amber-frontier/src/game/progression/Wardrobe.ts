@@ -1,7 +1,8 @@
 import { ENDGAME, GRANTS } from '../config'
 import { asRec, posInt } from '../ExpeditionSystem'
 import { packKey } from '../packs/packKey'
-import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
+import { SPECIALIST_IDS, type SpecialistId, type SpecialistState } from '../SpecialistSystem'
+import { shownTier } from './Calibration'
 
 /**
  * (F5·41) Guardarropa cosmético: paleta del chaleco (8) y ocultar el sombrero, por especialista.
@@ -33,13 +34,15 @@ export interface ShownGear {
 
 const scratch: ShownGear = { gear: 0, outfit: 0, gadget: 0 }
 
-/** (L2·46) Equipo visible: el real o el tier visual elegido en todas las piezas. Reutiliza un objeto. */
-export function shownGear(real: ShownGear, c: Cosmetic): ShownGear {
-  if (c.look < 0) return real
-  const v = Math.min(c.look, c.best)
-  scratch.gear = v
-  scratch.outfit = v
-  scratch.gadget = v
+/**
+ * (L2·46) Equipo visible: el real o el tier visual elegido en todas las piezas. Reutiliza un objeto.
+ * (L5·30) Los sellos de la calibración se suman al nivel 5: solo se ven con ese aspecto.
+ */
+export function shownGear(m: Pick<SpecialistState, 'gear' | 'cal'>, c: Cosmetic): ShownGear {
+  const v = c.look < 0 ? -1 : Math.min(c.look, c.best)
+  scratch.gear = shownTier(v < 0 ? m.gear.gear : v, m.cal.gear)
+  scratch.outfit = shownTier(v < 0 ? m.gear.outfit : v, m.cal.outfit)
+  scratch.gadget = shownTier(v < 0 ? m.gear.gadget : v, m.cal.gadget)
   return scratch
 }
 

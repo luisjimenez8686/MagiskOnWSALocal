@@ -43,7 +43,7 @@ import { bits, COMMON_MORPH_MASK, COMMON_MORPHS, GenomeSystem, HIGH_BIOMES, newG
 import { INCLUSION_IDS, LabSystem, newLabState, SKELETON_BONUS, SKELETON_IDS, type SkeletonId } from './sanctuary/Lab'
 import { newPrestigeState, patentsFor, type PrestigeState } from './sanctuary/Prestige'
 import { computeReputation, newReputation } from './sanctuary/Reputation'
-import { cheapestUpgrade, nextCost, type ModuleChoice, type NextPiece } from './progression/Calibration'
+import { calSeal, cheapestUpgrade, nextCost, type ModuleChoice, type NextPiece } from './progression/Calibration'
 import { WorldEventSystem, type WorldEventKind, type WorldEventOutcome } from './sanctuary/WorldEventSystem'
 import { PomodoroSystem } from './PomodoroSystem'
 import { CLADE_IDS, Cladogram, cladeBonusAt, CLADE_BONUS } from './progression/Cladogram'
@@ -64,6 +64,7 @@ import { BREAK_CARE, EYE_BREAK, SPECIALIST, STREAK, WEEKEND } from './config'
 import {
   ABILITY_OF, GEAR_SLOTS, type SpecBranch, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
   type GearSlot, type SpecialistId,
+  pieceName, specialistName,
 } from './SpecialistSystem'
 import type { Stance } from './combat/Affinity'
 import { recommendUpgrade } from './combat/TacticalLog'
@@ -7027,21 +7028,49 @@ export class GameWorld {
     if (this.resources.stone < c.stone) return 'materials'
     if (!this.spend(c.funds)) return 'funds'
     this.resources.stone -= c.stone
-    this.team.upgradeGear(id, slot)
+    if (this.improve(id, slot)) this.showSeal(id, slot)
     this.refreshSquad()
     this.events.push({ type: 'progressChanged' })
     return 'ok'
   }
 
+  /** Sube la pieza y dice si con ello estrena detalles (L5·30). */
+  private improve(id: SpecialistId, slot: GearSlot): boolean {
+    const m = this.team.member(id)
+    const before = calSeal(m.cal[slot])
+    this.team.upgradeGear(id, slot)
+    return calSeal(m.cal[slot]) > before
+  }
+
+  private showSeal(id: SpecialistId, slot: GearSlot): void {
+    const m = this.team.member(id)
+    const seal = calSeal(m.cal[slot])
+    if (seal !== 1 && seal !== 2 && seal !== 3) return
+    this.toasts.push(t(`seal.${seal}`), `${specialistName(id)} \u00b7 ${pieceName(id, m, slot)}`, '#fbbf24', 6)
+    this.events.push({ type: 'seal' })
+  }
+
   /** (Extra·4) Compra las mejoras más baratas del equipo sin bajar de `reserve` fondos. Devuelve cuántas. */
   upgradeAllGear(reserve = 0): number {
     let n = 0
+    // De una compra grande solo se anuncia el mejor detalle estrenado.
+    let best = 0
+    let who: SpecialistId = 'tracker'
+    let what: GearSlot = 'gear'
     for (let c = cheapestUpgrade(this.team.state, this.resources.stone, this.nextPiece); c !== null; c = cheapestUpgrade(this.team.state, this.resources.stone, this.nextPiece)) {
       if (this.funds - c.funds < reserve || !this.spend(c.funds)) break
       this.resources.stone -= c.stone
-      this.team.upgradeGear(c.id, c.slot)
+      if (this.improve(c.id, c.slot)) {
+        const seal = calSeal(this.team.member(c.id).cal[c.slot])
+        if (seal > best) {
+          best = seal
+          who = c.id
+          what = c.slot
+        }
+      }
       n++
     }
+    if (best > 0) this.showSeal(who, what)
     if (n > 0) this.refreshSquad()
     return n
   }

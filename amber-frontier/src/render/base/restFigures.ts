@@ -4,6 +4,7 @@ import { AMBER, OAK, PINE, STEEL, WHITE } from '../art/build'
 import { Painter, ramp, tone, type RGB } from '../art/Painter'
 import { CELL_H, CELL_W, part, type Pose, type Pt } from '../people/Figure'
 import { BLACK, camera, DARK_LEATHER } from '../people/gear'
+import { kindle } from '../people/sheets'
 import { drawSpecialist, type GearTiers, type Prop } from '../people/specialists'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
 
@@ -154,6 +155,7 @@ export function restSheet(id: SpecialistId, t: GearTiers): HTMLCanvasElement {
     else g.setTransform(1, 0, 0, 1, i * w, 0)
     g.drawImage(src, 0, 0)
   }
+  kindle(c, t)
   return c
 }
 
@@ -178,7 +180,7 @@ export class RestSheets {
 
   sheetFor(id: SpecialistId, m: SpecialistState, c: Cosmetic): HTMLCanvasElement {
     const slot = this.slots[id]
-    const g = shownGear(m.gear, c)
+    const g = shownGear(m, c)
     if (slot.sheet && slot.gear === g.gear && slot.outfit === g.outfit && slot.gadget === g.gadget && slot.palette === c.palette && slot.hat === c.hideHat) return slot.sheet
     slot.gear = g.gear
     slot.outfit = g.outfit

@@ -3816,4 +3816,9 @@ export const pt: Dictionary = {
   "ui.atlas.supply": "Linhas de suprimentos: {n} · +{p} % de madeira, pedra e rações nesta ilha",
   "ui.atlas.supplyHint": "Um acampamento de nível {n} aqui e outro em uma ilha vizinha abrem uma linha de suprimentos: +{p} % de madeira, pedra e rações nas duas.",
   "ui.res.supply": "Linhas de suprimentos: +{p} % nesta ilha",
+  "seal.1": "Ferragens polidas",
+  "seal.2": "Âmbar incrustado",
+  "seal.3": "Âmbar vivo",
+  "ui.cal.seals": "Com C{a}, C{b} e C{c}, o utensílio muda de aparência: ferragens polidas, âmbar incrustado e âmbar vivo, que brilha à noite.",
+  "ui.cal.sealNext": "Próximo detalhe: {name}, com C{n}.",
 }

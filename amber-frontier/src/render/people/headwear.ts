@@ -3,6 +3,7 @@ import { AMBER, GLASS, LIT, STEEL } from '../art/build'
 import { ramp, rgb, tone, type Painter, type Ramp } from '../art/Painter'
 import { hairCap, inSkull, shine, tube, type Bones } from './Figure'
 import { BLACK, DARK_LEATHER, LEATHER, tierRamp } from './gear'
+import { amberOf, PLATE, sealOf } from './seals'
 
 /** Peinados, sombreros, gorras y gafas de los especialistas. Coordenadas respecto del centro de la cabeza. */
 const BANDANA = ramp('#5c9a34', 1, '#1c3a3a', '#f2ffc0')
@@ -134,7 +135,7 @@ export function headlamp(p: Painter, b: Bones, dy: number, tier: number, dx = 5)
   const [x, y] = at(b)
   for (let i = -7; i <= 6; i++) p.put(x + i, y + dy + (i > 3 || i < -4 ? 0 : -0.4), tone(BLACK, i < 0 ? 0.4 : 0.1))
   p.begin()
-  p.rect(x + dx, y + dy - 2, 4, 4, tone(tierRamp(tier), 0.35))
+  p.rect(x + dx, y + dy - 2, 4, 4, tone(sealOf(tier) >= 1 ? PLATE : tierRamp(tier), 0.35))
   p.rect(x + dx + 2, y + dy - 1, 2, 3, tone(LIT, 0.8))
   p.end({ ink: 0.6, shadow: 0.2 })
   p.put(x + dx + 3, y + dy, rgb('#ffffff'))
@@ -202,6 +203,21 @@ export function visor(p: Painter, b: Bones, k: number): void {
   p.end({ ink: 0.62, shadow: 0.4 })
 }
 
+/** Broche de la calibración en el sombrero: marco de platino y, dentro, el ámbar de la Reserva. */
+function brooch(p: Painter, x: number, y: number, tier: number): void {
+  const s = sealOf(tier)
+  if (s === 0) return
+  // Un óvalo sin esquinas, con la luz arriba a la izquierda.
+  p.begin()
+  p.rect(x + 1, y, 2, 1, tone(PLATE, 0.7))
+  p.rect(x, y + 1, 1, 2, tone(PLATE, 0.4))
+  p.rect(x + 3, y + 1, 1, 2, tone(PLATE, -0.1))
+  p.rect(x + 1, y + 3, 2, 1, tone(PLATE, -0.35))
+  p.rect(x + 1, y + 1, 2, 2, tone(PLATE, 0))
+  p.end({ ink: 0.5, shadow: 0.2 })
+  for (const [dx, dy, k] of [[1, 1, 0.8], [2, 1, 0.1], [1, 2, 0.1], [2, 2, -0.6]] as const) p.put(x + dx, y + dy, s === 1 ? tone(PLATE, dy === 1 ? 0 : -0.5) : amberOf(s, k))
+}
+
 /** `k` = cuánto se ha girado hacia quien mira: lo que cuelga por detrás deja de verse. */
 export function headwear(p: Painter, id: SpecialistId, b: Bones, tier: number, sway: number, k = 0): void {
   const [x, y] = at(b)
@@ -228,6 +244,7 @@ export function headwear(p: Painter, id: SpecialistId, b: Bones, tier: number, s
       p.rect(x + 2, y - 8, 3, 3, tone(AMBER, 0.5))
       p.end({ ink: 0.4, shadow: 0 })
       if (tier >= 4) goggles(p, b, -6, m, LENS, BLACK)
+      brooch(p, x - 5, y - 9, tier)
       return
     case 'photographer':
       // Gorra del revés: visera hacia la nuca y mechón por delante.
@@ -239,6 +256,7 @@ export function headwear(p: Painter, id: SpecialistId, b: Bones, tier: number, s
       }
       p.rect(x + 2, y - 4, 4, 1, tone(DARK_LEATHER, 0.3))
       if (tier >= 3) goggles(p, b, -6, BLACK, tierRamp(4), BLACK)
+      brooch(p, x - 5, y - 9, tier)
       return
     case 'paleontologist': {
       // Fieltro de ala ancha con pellizco y cinta del nivel.
@@ -257,6 +275,7 @@ export function headwear(p: Painter, id: SpecialistId, b: Bones, tier: number, s
         for (let k = 0; k < 3; k++) if (Math.abs(u) < 0.96 || k === 1) p.put(x + dx, y + Math.round(c) + k - 1, tone(FELT, k === 0 ? 0.75 : k === 1 ? 0.2 - u * 0.2 : -0.6))
       }
       p.end({ ink: 0.62, shadow: 0.45 })
+      brooch(p, x + 1, y - 10, tier)
       return
     }
     case 'ranger': {
@@ -278,6 +297,7 @@ export function headwear(p: Painter, id: SpecialistId, b: Bones, tier: number, s
       }
       p.end({ ink: 0.62, shadow: 0.45 })
       p.rect(x + 3, y - 8, 2, 2, tone(AMBER, 0.8))
+      brooch(p, x + 2, y - 10, tier)
       return
     }
     case 'engineer':

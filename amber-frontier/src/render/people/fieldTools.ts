@@ -5,6 +5,7 @@ import { box, part, type Bones, type Pose, type Pt } from './Figure'
 import { BLACK, camera, DARK_LEATHER, LEATHER, tierRamp } from './gear'
 import { campBehind, campFront, usesCampTool } from './campTools'
 import { DIG_HIT, MOVES, SHOVEL_THROW, type Move } from './moves'
+import { amberOf, fitted, PLATE, sealOf, studOf, type Fit } from './seals'
 
 /**
  * Herramientas de la excavación, a escala (35 px = 1 m): pico de 90 cm, pala de un metro, brocha, carpeta de campo,
@@ -20,9 +21,15 @@ const SWISH = rgb('#ffffff')
 /** Metal de trabajo con el brillo del nivel de equipo. */
 const steel = (tier: number): Ramp => (tier >= 5 ? tierRamp(5) : STEEL)
 
+/** Dónde lleva cada herramienta común los detalles de su calibración (la del instrumento propio de quien la usa). */
+const FITS = {
+  pickaxe: { bands: [1.4, 9, 19.6], gems: [[25.6, 0, 1.4, 1.2], [-2.6, 0, 0.9, 0.9]], vein: (a, b) => Math.abs(b) > 2.4 && Math.abs(b) < 8 && Math.abs(a - 25.6 + (b * b) / 26) < 0.55 && Math.round(b) % 3 !== 0 },
+  shovel: { bands: [1, 10, 20.4], gems: [[25.4, 0, 1.3, 1.3], [-4.6, 0, 0.9, 1.6]], vein: (a, b) => a > 27 && a < 32.6 && Math.abs(b) < 0.55 },
+} as const satisfies Record<string, Fit>
+
 function pickaxe(p: Painter, at: Pt, ang: number, tier: number): void {
   const m = steel(tier)
-  part(p, at[0], at[1], ang, 32, (a, b) => {
+  part(p, at[0], at[1], ang, 32, fitted(tier, FITS.pickaxe, (a, b) => {
     // Cabeza curva: punta por un lado y pala estrecha por el otro.
     const bow = 25.6 - (b * b) / 26
     const thick = 1.7 - Math.abs(b) * 0.09 + (b > 6 ? 0.5 : 0)
@@ -30,12 +37,12 @@ function pickaxe(p: Painter, at: Pt, ang: number, tier: number): void {
     if (box(a, b, 23.4, -1.6, 28, 1.6)) return tone(tier >= 2 ? tierRamp(tier) : DARK_LEATHER, 0.35 - b * 0.2)
     if (box(a, b, -4, -1, 24, 1)) return a < 1 ? tone(DARK_LEATHER, 0.2 - b * 0.2) : tone(OAK, 0.45 - b * 0.3 - (Math.round(a) % 7 === 0 ? 0.25 : 0))
     return null
-  })
+  }))
 }
 
 function shovel(p: Painter, at: Pt, ang: number, tier: number, load: number): void {
   const m = steel(tier)
-  part(p, at[0], at[1], ang, 36, (a, b) => {
+  part(p, at[0], at[1], ang, 36, fitted(tier, FITS.shovel, (a, b) => {
     if (load > 0 && a > 24 && a < 33 && b < -0.6 && b > -1 - load * (1 - Math.pow((a - 28.5) / 4.6, 2)) * 4) return tone(DIRT, 0.3 + (Math.round(a * 1.7 + b) % 3) * 0.16)
     if (a >= 23 && a < 34.4) {
       const w = a < 30 ? 3.6 : 3.6 - (a - 30) * 0.7
@@ -45,7 +52,7 @@ function shovel(p: Painter, at: Pt, ang: number, tier: number, load: number): vo
     // Empuñadura en D.
     if (box(a, b, -6.4, -3, -2.6, 3)) return a < -5 || Math.abs(b) > 1.6 ? tone(tier >= 2 ? tierRamp(tier) : DARK_LEATHER, 0.3) : null
     return null
-  })
+  }))
 }
 
 /** Antorcha de medio metro: mango, trapo con brea y la llama. */
@@ -94,37 +101,38 @@ function crate(p: Painter, cx: number, cy: number): void {
   p.put(Math.round(cx), Math.round(cy) - 2, tone(AMBER, 0.8))
 }
 
-function clipboard(p: Painter, x: number, y: number): void {
+function clipboard(p: Painter, x: number, y: number, tier: number): void {
   part(p, x, y, -0.28, 9, (a, b) => {
     if (Math.abs(a) > 4.6 || Math.abs(b) > 6) return null
-    if (b < -4.4 && Math.abs(a) < 2) return tone(STEEL, 0.6)
-    if (Math.abs(a) > 3.8 || Math.abs(b) > 5.2) return tone(LEATHER, 0.1)
+    if (b < -4.4 && Math.abs(a) < 2) return sealOf(tier) >= 2 && Math.abs(a) < 1 ? amberOf(sealOf(tier), 0.5 - a) : tone(sealOf(tier) >= 1 ? PLATE : STEEL, 0.6)
+    if (Math.abs(a) > 3.8 || Math.abs(b) > 5.2) return sealOf(tier) >= 1 && Math.abs(a) > 3.2 && Math.abs(b) > 4.4 ? tone(PLATE, 0.5) : tone(LEATHER, 0.1)
     return Math.round(b) % 2 === 0 && a > -2.6 && a < 2.6 - ((Math.round(b) * 7) % 3) ? tone(PAPER, -0.35) : tone(PAPER, 0.6)
   }, { ink: 0.55, shadow: 0.2 })
 }
 
-function brushTool(p: Painter, x: number, y: number, ang: number): void {
+function brushTool(p: Painter, x: number, y: number, ang: number, tier: number): void {
   part(p, x, y, ang, 11, (a, b) => {
-    if (box(a, b, -2, -0.9, 4, 0.9)) return tone(OAK, 0.4)
-    if (box(a, b, 4, -1.6, 5.4, 1.6)) return tone(STEEL, 0.5)
+    if (box(a, b, -2, -0.9, 4, 0.9)) return a < -0.4 ? studOf(tier, tone(OAK, 0.4), 0.5) : tone(OAK, 0.4)
+    if (box(a, b, 4, -1.6, 5.4, 1.6)) return tone(sealOf(tier) >= 1 ? PLATE : STEEL, sealOf(tier) >= 1 ? 0.8 : 0.5)
     if (a >= 5.4 && a < 9 && Math.abs(b) < 2 + (a - 5.4) * 0.2) return tone(PAPER, 0.1 - (Math.round(b) % 2) * 0.35)
     return null
   }, { ink: 0.5, shadow: 0.15 })
 }
 
-function magnifier(p: Painter, x: number, y: number): void {
+function magnifier(p: Painter, x: number, y: number, tier: number): void {
   part(p, x, y, 0.6, 11, (a, b) => {
     const d = Math.hypot(a - 6, b)
     if (d < 2.6) return LENS
-    if (d < 3.8) return tone(BLACK, 0.4 - b * 0.1)
-    return box(a, b, -2, -0.9, 2.6, 0.9) ? tone(OAK, 0.2) : null
+    if (d < 3.8) return tone(sealOf(tier) >= 1 ? PLATE : BLACK, 0.4 - b * 0.1)
+    return box(a, b, -2, -0.9, 2.6, 0.9) ? (a < -0.4 || a > 1.4 ? studOf(tier, tone(OAK, 0.2)) : tone(OAK, 0.2)) : null
   }, { ink: 0.5, shadow: 0.15 })
 }
 
-function canteen(p: Painter, x: number, y: number, ang: number): void {
+function canteen(p: Painter, x: number, y: number, ang: number, tier: number): void {
   part(p, x, y, ang, 9, (a, b) => {
-    if (a >= 3.4 && a < 6 && Math.abs(b) < 1.3) return tone(BLACK, 0.4)
+    if (a >= 3.4 && a < 6 && Math.abs(b) < 1.3) return sealOf(tier) >= 1 ? tone(PLATE, 0.6) : tone(BLACK, 0.4)
     const d = Math.hypot(a + 0.4, b)
+    if (sealOf(tier) >= 2 && d < 1.5) return amberOf(sealOf(tier), 0.4 - (a + b) * 0.4)
     return d < 4 ? tone(d > 2.8 ? LEATHER : CANTEEN, 0.35 - (a + b) * 0.08) : null
   }, { ink: 0.55, shadow: 0.2 })
 }
@@ -176,7 +184,7 @@ export function toolFront(p: Painter, id: SpecialistId, b: Bones, move: Move, po
       p.begin()
       p.line(b.chest[0] + 5, b.chest[1] + 9, x, y - 5, 2, tone(AMBER, 0.2))
       p.rect(Math.round(b.chest[0]) + 4, Math.round(b.chest[1]) + 7, 3, 4, tone(STEEL, 0.6))
-      p.rect(Math.round(x) - 6, Math.round(y) - 1, 13, 2, tone(STEEL, 0.1))
+      p.rect(Math.round(x) - 6, Math.round(y) - 1, 13, 2, tone(sealOf(tier) >= 1 ? PLATE : STEEL, 0.1))
       p.rect(Math.round(x), Math.round(y) - 6, 2, 6, tone(STEEL, 0.3))
       p.end({ ink: 0.55, shadow: 0 })
       return
@@ -192,19 +200,19 @@ export function toolFront(p: Painter, id: SpecialistId, b: Bones, move: Move, po
       return
     }
     case 'brush':
-      brushTool(p, b.haN[0] + 1, b.haN[1] + 2, 0.9)
+      brushTool(p, b.haN[0] + 1, b.haN[1] + 2, 0.9, tier)
       if (i % 6 < 4) chips(p, b.haN[0] + 7, b.haN[1] + 8, (i % 6) / 4.4, DIRT, 5, 6)
       return
     case 'note':
-      clipboard(p, b.haF[0] + 3, b.haF[1] - 2)
+      clipboard(p, b.haF[0] + 3, b.haF[1] - 2, tier)
       p.line(b.haN[0] + 1, b.haN[1], b.haN[0] + 4, b.haN[1] - 5, 1, tone(AMBER, 0.6))
       return
     case 'inspect':
-      magnifier(p, b.haN[0] + 1, b.haN[1] + 1)
+      magnifier(p, b.haN[0] + 1, b.haN[1] + 1, tier)
       return
     case 'drink': {
       const up = b.haN[1] < b.chest[1] + 2
-      canteen(p, b.haN[0] + (up ? 0 : 1), b.haN[1] + (up ? -1 : 3), up ? 2.7 : -1.4)
+      canteen(p, b.haN[0] + (up ? 0 : 1), b.haN[1] + (up ? -1 : 3), up ? 2.7 : -1.4, tier)
       return
     }
     case 'carry': case 'haul': case 'lift':

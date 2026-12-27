@@ -3,6 +3,7 @@ import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIALIST_IDS } from '../game/SpecialistSystem'
 import { SPECIES_IDS } from '../game/speciesCatalog'
+import { shownGear } from '../game/progression/Wardrobe'
 import { dinoPortrait } from './sprites/HdDinosaurs'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import { specialistPortrait } from './people/sheets'
@@ -37,7 +38,7 @@ export function renderStatsCard(world: GameWorld): HTMLCanvasElement {
   ctx.textAlign = 'center'
   SPECIALIST_IDS.forEach((id, i) => {
     const m = world.team.member(id)
-    const p = specialistPortrait(id, { ...m.gear, ...world.wardrobe[id] })
+    const p = specialistPortrait(id, { ...shownGear(m, world.wardrobe[id]), ...world.wardrobe[id] })
     ctx.fillStyle = '#24312d'
     ctx.fillRect(18 + i * 40, 58, 36, 74)
     ctx.drawImage(p, 2, 0, 36, 40, 18 + i * 40, 66, 36, 40)

@@ -3816,4 +3816,9 @@ export const de: Dictionary = {
   "ui.atlas.supply": "Versorgungslinien: {n} · +{p} % Holz, Stein und Rationen auf dieser Insel",
   "ui.atlas.supplyHint": "Ein Lager der Stufe {n} hier und eins auf einer Nachbarinsel eröffnen eine Versorgungslinie: +{p} % Holz, Stein und Rationen auf beiden.",
   "ui.res.supply": "Versorgungslinien: +{p} % auf dieser Insel",
+  "seal.1": "Polierte Beschläge",
+  "seal.2": "Bernsteineinlage",
+  "seal.3": "Lebendiger Bernstein",
+  "ui.cal.seals": "Bei K{a}, K{b} und K{c} ändert das Werkzeug sein Aussehen: polierte Beschläge, Bernsteineinlage und lebendiger Bernstein, der nachts leuchtet.",
+  "ui.cal.sealNext": "Nächstes Detail: {name}, bei K{n}.",
 }

@@ -78,6 +78,8 @@ export const SPECIALIST = {
 /** (Extra·4) Calibración del equipo a partir de su nivel máximo: la salida de los fondos a largo plazo. */
 export const CALIBRATION = {
   max: 100,
+  /** (L5·30) Calibraciones a las que un utensilio cambia de aspecto: herrajes, ámbar y ámbar vivo. */
+  seals: [20, 50, 100],
   costBase: 3500,
   costGrowth: 1.33,
   /** Cada 5 calibraciones, un rango del módulo (y piedra, por rango). */

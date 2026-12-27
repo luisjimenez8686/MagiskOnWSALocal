@@ -19,7 +19,7 @@ import { crewBlock } from '../crewBlock'
 import { hurtBlock } from '../hurtBlock'
 import { paintBlock } from '../liveryBlock'
 import { tacticsBlock } from '../tactics'
-import { calibrationBlock, moduleRow, type ModuleRow } from '../calibrationBlock'
+import { calibrationBlock, moduleRow, sealMarks, type ModuleRow } from '../calibrationBlock'
 import { nextCost, type UpgradeCost } from '../../game/progression/Calibration'
 import { pulseOf, STANCES, type Stance } from '../../game/combat/Affinity'
 import type { TabRender } from '../types'
@@ -168,16 +168,17 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       setText(stanceHint, `${t('ui.stance.emits', { pulse: t(`pulse.${pulseOf(id, cur)}`) })}. ${t(`stance.${id}.${cur}.hint`)}`)
     })
 
-    const gearRows: { btn: HTMLButtonElement; label: HTMLSpanElement; slot: (typeof GEAR_SLOTS)[number]; mod: ModuleRow }[] = []
+    const gearRows: { btn: HTMLButtonElement; label: HTMLSpanElement; slot: (typeof GEAR_SLOTS)[number]; mod: ModuleRow; gems: ReturnType<typeof sealMarks> }[] = []
     for (const slot of GEAR_SLOTS) {
       const row = el('div', 'tb-row tb-small')
       const label = el('span', 'tb-grow')
       const btn = button('', () => world.upgradeGear(id, slot), 'funds')
-      row.append(label, btn)
+      const gems = sealMarks()
+      row.append(label, gems.root, btn)
       const mod = moduleRow(world, id, slot)
       card.append(row, mod.root)
       equipEls.push(row)
-      gearRows.push({ btn, label, slot, mod })
+      gearRows.push({ btn, label, slot, mod, gems })
     }
     // (F5·39) Árbol de especialización y (F5·41) guardarropa, plegados tras un botón.
     const more = el('div', 'tb-col')
@@ -303,6 +304,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       setDisabled(abilityBtn, !team.isReady(id))
       for (const g of gearRows) {
         setText(g.label, pieceName(id, m, g.slot))
+        g.gems.update(m.gear[g.slot], m.cal[g.slot])
         g.mod.update(wardrobeView)
         const c = nextCost(m, g.slot, cost)
         if (c === null) {

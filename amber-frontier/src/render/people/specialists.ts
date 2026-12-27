@@ -8,6 +8,7 @@ import {
   medBag, netRoll, pouch, radio, radioPack, resonator, rifle, ropeCoil, slungRifle, sparks, stethoscopeBell, straps, tablet, tierRamp, wrench,
 } from './gear'
 import type { Move } from './moves'
+import { PLATE, sealOf, studOf } from './seals'
 import { divingDome, hairAway, hairBack, hairFront, headwear, headwearAway, visor } from './headwear'
 import { toolBehind, toolFront, usesTool } from './fieldTools'
 import { COAT, FUR, kitAway, kitBack, kitChest, kitHead, kitHeadAway, NEOPRENE, SILVER, WADER, type Kit } from './kits'
@@ -102,10 +103,13 @@ const noHat = (kit: Kit | null): boolean => kit === 'frost_plateau' || kit === '
 
 type Paint = (u: number, d: number, l: number, x: number, y: number) => RGB | null
 
+/** Hebilla del cinturón: del nivel, con marco de platino o con ámbar en el centro. */
+const buckle = (tier: number, d: number): RGB => (sealOf(tier) === 1 || (sealOf(tier) > 1 && d < 15.4) ? tone(PLATE, 0.7) : studOf(tier, tone(tierRamp(tier), 0.7), 0.5))
+
 /** Cinturón y pantalón por debajo de la cintura. */
 function below(l: Look, d: number, u: number, light: number, tier: number): RGB | null {
   if (d < 14.6) return null
-  if (d < 17) return u > 0.2 && u < 0.46 ? tone(tierRamp(tier), 0.7) : tone(DARK_LEATHER, light + 0.15)
+  if (d < 17) return u > 0.2 && u < 0.46 ? buckle(tier, d) : tone(DARK_LEATHER, light + 0.15)
   return tone(l.pants, light - 0.05)
 }
 
@@ -150,7 +154,7 @@ function uniformPaint(l: Look, t: GearTiers): Paint {
 /** Mono de taller: peto con bolsillo, tirantes y hebillas. */
 function overallPaint(l: Look, t: GearTiers): Paint {
   return (u, d, light) => {
-    if (d >= 15 && d < 16.6 && t.outfit >= 1) return u > 0.2 && u < 0.46 ? tone(tierRamp(t.outfit), 0.7) : tone(DARK_LEATHER, light + 0.1)
+    if (d >= 15 && d < 16.6 && t.outfit >= 1) return u > 0.2 && u < 0.46 ? buckle(t.outfit, d) : tone(DARK_LEATHER, light + 0.1)
     if (d >= 9.6) return tone(l.vest, light + (d > 13 && d < 14.4 && u < 0 ? -0.35 : 0))
     if (u > -0.36 && u < 0.86 && d >= 3.4) {
       if (d < 4.6) return t.outfit >= 5 ? tone(GOLD, 0.6) : tone(l.vest, light + 0.6)
@@ -433,19 +437,20 @@ function chest(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move,
     if (move !== 'work') radio(p, hx + 6, hy + 2, t.gear, beat % 4 === 1)
   }
   if (id === 'engineer' && !suit && t.gear >= 1) p.rect(x + 1, y + 6, 1, 3, tone(ramp('#f2c02c'), 0.6))
-  if (t.gear >= 4) p.rect(hx + 2, hy + 4, 5, 1, tone(tierRamp(t.gear), 0.8))
+  if (t.gear >= 4) p.rect(hx + 2, hy + 4, 5, 1, sealOf(t.gear) >= 1 ? tone(PLATE, 0.8) : tone(tierRamp(t.gear), 0.8))
   // Insignia (gadget 2+) y parche de radio en el hombro (gadget 4+).
   if (t.gadget >= 2 && id !== 'ranger' && !suit) {
     p.begin()
     p.rect(x - 4, y + 3, 2, 2, tone(tierRamp(t.gadget), 0.8))
     p.end({ ink: 0.5, shadow: 0 })
+    if (sealOf(t.gadget) >= 1) p.put(x - 4, y + 3, studOf(t.gadget, tone(PLATE, 1), 0.8))
   }
 }
 
 /** Lo que lleva en la mano lejana. */
 function farItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Move, pose: Pose): void {
   if (id === 'paleontologist' && t.gadget >= 1 && (move === 'idle' || move === 'turn' || move === 'walk' || move === 'hike' || move === 'run')) dnaCase(p, b.haF, t.gadget)
-  if (id === 'vet' && (move === 'work' || move === 'lurk')) tablet(p, b.haF[0] + 5, b.haF[1] - 3, -0.35, pose.beat)
+  if (id === 'vet' && (move === 'work' || move === 'lurk')) tablet(p, b.haF[0] + 5, b.haF[1] - 3, -0.35, pose.beat, t.gadget)
 }
 
 /** Instrumento que se sujeta con las dos manos o a la altura de los ojos. */

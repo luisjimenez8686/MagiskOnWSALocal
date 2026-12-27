@@ -46,7 +46,7 @@ export class SpecialistSheets {
 
   /** Sentado en el vehículo mientras da la vuelta (`turn`: 1 de cara, −1 de espaldas), con lo que lleva puesto. Quien la pide la guarda. */
   seated(id: SpecialistId, m: SpecialistState, c: Cosmetic, kit: Kit | null, turn: number): HTMLCanvasElement {
-    const g = shownGear(m.gear, c)
+    const g = shownGear(m, c)
     return seatedFigure(id, { gear: g.gear, outfit: g.outfit, gadget: g.gadget, palette: c.palette, hideHat: c.hideHat, hurt: this.isHurt(id) }, kit, turn)
   }
 
@@ -57,7 +57,7 @@ export class SpecialistSheets {
   /** Tira de `move`, o la última dibujada si aún no le ha tocado hornearse (mirar siempre `move` del resultado). */
   strip(id: SpecialistId, m: SpecialistState, c: Cosmetic, kit: Kit | null, move: Move): MoveStrip {
     const slot = this.slots[id]
-    const g = shownGear(m.gear, c)
+    const g = shownGear(m, c)
     const hurt = this.isHurt(id)
     if (!slot.strips || slot.gear !== g.gear || slot.outfit !== g.outfit || slot.gadget !== g.gadget || slot.palette !== c.palette || slot.hat !== c.hideHat || slot.hurt !== hurt || slot.kit !== kit) {
       const key = `${id}|${g.gear}|${g.outfit}|${g.gadget}|${c.palette}|${c.hideHat ? 1 : 0}|${kit ?? ''}${hurt ? '|+' : ''}`

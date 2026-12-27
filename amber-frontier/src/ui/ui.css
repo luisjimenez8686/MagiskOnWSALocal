@@ -579,6 +579,13 @@ html.snug .isle-nav.trip:not(.mine-nav) > .level-dial, html.snug .isle-nav.away:
 .tb-tag { font-size: 9px; color: var(--muted); border: 1px solid var(--line); border-radius: 2px; padding: 0 3px; }
 .tb-tag.active { color: var(--amber); border-color: var(--amber); }
 .supply-tag { display: inline-flex; align-items: center; gap: 3px; padding: 1px 4px; font-size: 10px; }
+/* (L5·30) Detalles de una pieza calibrada: platino, ámbar y ámbar vivo. */
+.cal-gems { display: inline-flex; gap: 4px; padding: 0 3px; cursor: help; flex: none; }
+.cal-gems[hidden] { display: none; }
+.cal-gem { width: 6px; height: 6px; transform: rotate(45deg); background: var(--slate-3); border: 1px solid var(--line); box-sizing: border-box; }
+.cal-gem.s1.on { background: #dde8f4; border-color: #8fa0c4; }
+.cal-gem.s2.on { background: #f2a72c; border-color: #8a4a1c; }
+.cal-gem.s3.on { background: #fff1b8; border-color: #ff931a; box-shadow: 0 0 4px #ffc53d; }
 /* (L5·24) Las cuatro herramientas de contención, en dos columnas. */
 .tb-rigs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
 .tb-rig { align-items: center; gap: 5px; cursor: help; }

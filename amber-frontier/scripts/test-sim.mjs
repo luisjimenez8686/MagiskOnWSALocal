@@ -74,7 +74,7 @@ const MODULES = [
   'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
   'src/render/sprites/SheetCache', 'src/game/HudQuick', 'src/game/wellbeing/DayLog', 'src/game/wellbeing/FocusLog', 'src/game/wellbeing/BreakCare', 'src/game/progression/StreakSystem', 'src/game/progression/Novelty', 'src/game/world/BreakTeam', 'src/ui/placeTip', 'src/ui/tabIds',
-  'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
+  'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/seals', 'src/render/people/SpecialistSheets', 'src/render/Emissive', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
   'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/nocturnal', 'src/game/SideFork', 'src/game/world/SeaRoutes', 'src/game/FieldRisk', 'src/game/Spill', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
@@ -1649,8 +1649,8 @@ if (section('Los animales conservan su color al darse la vuelta')) {
   check('en ningún ángulo se queda sin dibujar', bare.length === 0, bare.slice(0, 6).join(', '))
 }
 
-// ---------------------------------------------------------------- vehículos con la misma gente
-if (section('En los vehículos viajan las mismas personas durante toda la vuelta')) {
+/** Lienzo de mentira para hornear láminas sin navegador: `run` lo pone y lo quita. */
+function paperCanvas() {
   // Lienzo mínimo: copiar píxeles enteros con desplazamiento es todo lo que necesitan estas láminas.
   class Pixels {
     constructor(a, w, h) {
@@ -1687,6 +1687,22 @@ if (section('En los vehículos viajan las mismas personas durante toda la vuelta
       }
     }
   }
+  const run = (fn) => {
+    const kept = [globalThis.document, globalThis.ImageData]
+    globalThis.document = { createElement: () => new Canvas() }
+    globalThis.ImageData = Pixels
+    try {
+      return fn()
+    } finally {
+      ;[globalThis.document, globalThis.ImageData] = kept
+    }
+  }
+  return { Canvas, Pixels, run }
+}
+
+// ---------------------------------------------------------------- vehículos con la misma gente
+if (section('En los vehículos viajan las mismas personas durante toda la vuelta')) {
+  const { Canvas, Pixels } = paperCanvas()
   const kept = [globalThis.document, globalThis.ImageData]
   globalThis.document = { createElement: () => new Canvas() }
   globalThis.ImageData = Pixels
@@ -7250,6 +7266,84 @@ if (section('Lista 5 · 29. Rutas logísticas: líneas de suministro entre islas
   check('la Nueva Reserva cierra las líneas con los campamentos', SEA_ROUTES.every((_, i) => !supplyOpen(go.atlas.state.camps, i)) && go.atlas.state.freight.wood === 0)
 }
 
+if (section('Lista 5 · 30. Utensilios calibrados: herrajes, ámbar y ámbar vivo')) {
+  const { CALIBRATION, SPECIALIST_IDS, calSeal, shownTier, shownGear, sealOf, moveStrip, seatedFigure, glowOf } = m
+  check('los detalles llegan a los 20, 50 y 100', [0, 19, 20, 49, 50, 99, 100].map(calSeal).join('') === '0011223' && CALIBRATION.seals.at(-1) === CALIBRATION.max)
+  check('solo con la pieza al máximo', [0, 1, 2, 3, 4].every((n) => shownTier(n, 100) === n) && [0, 20, 50, 100].map((c) => shownTier(5, c)).join('') === '5678' && [5, 6, 7, 8, 9].map(sealOf).join('') === '01233')
+  const one = { gear: { gear: 5, outfit: 5, gadget: 3 }, cal: { gear: 100, outfit: 20, gadget: 0 } }
+  const look = (n, best = 5) => Object.values(shownGear(one, { palette: 0, hideHat: false, look: n, best, pack: '' })).join('')
+  check('el guardarropa manda: con un aspecto de nivel menor no se ven, y vestirse no toca el equipo', look(-1) === '863' && look(2) === '222' && look(5) === '865' && JSON.stringify(one.gear) === '{"gear":5,"outfit":5,"gadget":3}', [look(-1), look(2), look(5)].join())
+
+  const paper = paperCanvas()
+  paper.run(() => {
+    const at = (t) => ({ gear: t, outfit: t, gadget: t, palette: 0, hideHat: false })
+    const same = []
+    const grown = []
+    const glow = []
+    const mine = { tracker: ['idle', 'work', 'aim'], vet: ['idle', 'work', 'aim'], photographer: ['idle', 'work'], paleontologist: ['idle', 'work', 'aim'], ranger: ['idle', 'work', 'aim'], engineer: ['idle', 'work'] }
+    for (const id of SPECIALIST_IDS) for (const move of [...mine[id], 'dig', 'shovel', 'stake']) {
+      const s = [5, 6, 7, 8].map((t) => moveStrip(id, at(t), null, move))
+      for (let k = 1; k < 4; k++) {
+        const a = s[k - 1].canvas.img.data
+        const b = s[k].canvas.img.data
+        let paint = 0
+        let edge = 0
+        for (let i = 0; i < b.length; i += 4) {
+          if ((a[i + 3] > 200) !== (b[i + 3] > 200)) edge++
+          else if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) paint++
+        }
+        // Por fotograma: se nota, y la silueta es la de antes (el broche del sombrero asoma un par de píxeles).
+        if (paint / s[k].n < 5) same.push(`${id} ${move} ${k}: ${(paint / s[k].n).toFixed(1)}`)
+        if (edge / s[k].n > 8) grown.push(`${id} ${move} ${k}: ${(edge / s[k].n).toFixed(1)}`)
+      }
+      if (s.some((x, k) => (glowOf(x.canvas) !== undefined) !== (k === 3))) glow.push(`${id} ${move}`)
+    }
+    check('cada sello se nota en las seis personas, con lo suyo y con pico, pala y maza', same.length === 0, same.join(' · '))
+    check('la herramienta no crece: la silueta sigue a escala', grown.length === 0, grown.join(' · '))
+    check('solo el ámbar vivo da luz propia de noche', glow.length === 0, glow.join(' · '))
+    const g = glowOf(moveStrip('vet', at(8), null, 'aim').canvas).img.data
+    let odd = 0
+    let lit = 0
+    for (let i = 0; i < g.length; i += 4) if (g[i + 3] > 0) { lit++; if (!(g[i] > 240 && g[i + 1] > 130 && g[i + 1] > g[i + 2])) odd++ }
+    check('y es luz de ámbar, sin alumbrar a la persona entera', lit > 60 && odd === 0 && lit < 4 * 200, `${lit} píxeles en 4 fotogramas`)
+    check('también sentados en el vehículo', glowOf(seatedFigure('engineer', at(8), null, 0)) !== undefined && glowOf(seatedFigure('engineer', at(7), null, 0)) === undefined)
+
+    // Caché: un aspecto nuevo se hornea una vez y el de antes sigue guardado.
+    const d = new m.SpecialistSheets(3)
+    const c = { palette: 0, hideHat: false, look: -1, best: 5, pack: '' }
+    const p = { gear: { gear: 5, outfit: 5, gadget: 5 }, cal: { gear: 19, outfit: 0, gadget: 0 } }
+    const get = () => (d.frame(), d.strip('vet', p, c, null, 'idle'))
+    const plain = get()
+    check('sin cambios se devuelve la misma tira, sin construir nada', get() === plain)
+    p.cal.gear = 20
+    const steel = get()
+    p.cal.gear = 34
+    check('al llegar a 20 se hornea otra y sirve hasta los 50', steel !== plain && get() === steel)
+    p.cal.gear = 19
+    check('la de antes sigue en la caché', get() === plain)
+    for (const n of [20, 50, 100]) { p.cal.gear = n; get() }
+    check('y la caché no pasa de su tope', d.looks.size === 3)
+  })
+
+  // En la partida: el aviso, la compra en bloque y lo guardado.
+  const w = newWorld(300)
+  w.skipOnboarding()
+  const rich = (v) => { v.funds = 1e18; v.resources.stone = 1e6 }
+  const seals = (v) => v.events.drain().filter((e) => e.type === 'seal').length
+  const v = w.team.member('vet')
+  v.gear.gear = 5
+  v.cal.gear = 18
+  rich(w); w.upgradeGear('vet', 'gear')
+  const quiet = seals(w)
+  rich(w); w.upgradeGear('vet', 'gear')
+  check('se avisa al estrenar el detalle, no antes', quiet === 0 && v.cal.gear === 20 && seals(w) === 1, `C${v.cal.gear}`)
+  for (const id of SPECIALIST_IDS) for (const s of ['gear', 'outfit', 'gadget']) { w.team.member(id).gear[s] = 5; w.team.member(id).cal[s] = 19 }
+  rich(w); w.upgradeAllNow()
+  check('de una compra en bloque sale un solo aviso', seals(w) === 1 && v.cal.gear >= 20, `C${v.cal.gear}`)
+  const back = reopen5(w)
+  check('al reabrir la partida siguen puestos', calSeal(back.team.member('vet').cal.gear) === calSeal(v.cal.gear))
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {
@@ -7257,6 +7351,7 @@ if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
     'capítulos de la Crónica': upTo(m.CHAPTERS, (n) => [`chronicle.ch${n}.title`, `chronicle.ch${n}.text`, ...(n > 1 ? [`chronicle.req.${n}`] : [])]).flat(),
     'notas de la Crónica': upTo(m.NOTES, (n) => `chronicle.note${n}`),
     'paletas': [...upTo(m.SHOP_PALETTES_END, (n) => `palette.${n - 1}`), ...upTo(m.GRANTS.palettes, (n) => `wardrobe.grant${n - 1}`)],
+    'detalles de calibración': upTo(m.CALIBRATION.seals.length, (n) => `seal.${n}`),
     'piezas de equipo': m.GEAR_SLOTS.flatMap((s) => upTo(m.SPECIALIST.maxGearTier, (n) => `piece.${s}.${n}`)),
     'diálogos': m.SPECIALIST_IDS.flatMap((s) => upTo(6, (n) => `banter.${s}.${n}`)),
     'objetos únicos': m.UNIQUE_DEFS.flatMap((d) => [`unique.${d.id}.name`, `unique.${d.id}.text`]),

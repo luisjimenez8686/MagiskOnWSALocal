@@ -1,7 +1,7 @@
-import { CALIBRATION } from '../game/config'
+import { CALIBRATION, SPECIALIST } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { formatNumber } from '../game/format'
-import { cheapestUpgrade, meanCalibration, MODULE_CHOICES, moduleFx, moduleRank, moduleSum, type ModuleChoice, type NextPiece } from '../game/progression/Calibration'
+import { calSeal, cheapestUpgrade, meanCalibration, MODULE_CHOICES, moduleFx, moduleRank, moduleSum, type ModuleChoice, type NextPiece } from '../game/progression/Calibration'
 import { pieceName, specialistName, type GearSlot, type SpecialistId } from '../game/SpecialistSystem'
 import { t } from '../i18n'
 import { button, el, section, setDisabled, setText, toggle, tip } from './dom'
@@ -29,6 +29,8 @@ export function calibrationBlock(world: GameWorld): { root: HTMLElement; update:
   const auto = toggle(t('ui.cal.auto'), world.team.state.autoGear, (v) => world.setAutoGear(v))
   const mean = el('div', 'tb-small')
   root.append(next, row, auto, mean, el('div', 'tb-small tb-muted', t('ui.cal.text', { n: CALIBRATION.perRank })))
+  const [a = 0, b = 0, c = 0] = CALIBRATION.seals
+  root.append(el('div', 'tb-small tb-muted', t('ui.cal.seals', { a, b, c })))
   const piece: NextPiece = { id: 'tracker', slot: 'gear', funds: 0, stone: 0 }
   const update = (): void => {
     const team = world.team.state
@@ -38,6 +40,28 @@ export function calibrationBlock(world: GameWorld): { root: HTMLElement; update:
     setText(mean, t('ui.cal.mean', { n: Math.round(meanCalibration(team) * 10) / 10 }))
   }
   return { root, update }
+}
+
+/** (L5·30) Los tres detalles que puede estrenar una pieza, como tres gemas junto a su nombre. */
+export function sealMarks(): { root: HTMLElement; update: (tier: number, cal: number) => void } {
+  const root = el('span', 'cal-gems')
+  const gems = CALIBRATION.seals.map((_, i) => {
+    const g = el('i', `cal-gem s${i + 1}`)
+    root.append(g)
+    return g
+  })
+  return {
+    root,
+    update: (tier, cal) => {
+      root.hidden = tier < SPECIALIST.maxGearTier
+      if (root.hidden) return
+      const now = calSeal(cal)
+      gems.forEach((g, i) => g.classList.toggle('on', i < now))
+      const next = CALIBRATION.seals[now]
+      const name = (n: number): string => t(n <= 1 ? 'seal.1' : n === 2 ? 'seal.2' : 'seal.3')
+      tip(root, [now > 0 ? `${name(now)}.` : '', next === undefined ? '' : t('ui.cal.sealNext', { name: name(now + 1), n: next })].filter((s) => s !== '').join(' '))
+    },
+  }
 }
 
 export interface ModuleRow {

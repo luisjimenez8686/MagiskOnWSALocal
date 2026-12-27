@@ -1,8 +1,9 @@
 import { AMBER, OAK, STEEL } from '../art/build'
-import { ramp, rgb, tone, type Painter, type Ramp } from '../art/Painter'
+import { ramp, rgb, tone, type Painter, type Ramp, type RGB } from '../art/Painter'
 import { hash } from '../sprites/dino/Raster'
 import { AXIS, box, part, SOLE, tube, type Bones, type Pose } from './Figure'
 import { BLACK, DARK_LEATHER, LEATHER, tierRamp } from './gear'
+import { amberOf, fitted, PLATE, sealOf, type Fit } from './seals'
 import type { Move } from './moves'
 
 /**
@@ -36,6 +37,15 @@ function crate(p: Painter, cx: number, base: number, w: number, h: number): void
   p.end({ ink: 0.62, shadow: 0.25 })
 }
 
+/** Detalles de la calibración en la maza de campamento. */
+const MALLET: Fit = { bands: [2, 9.6], gems: [[12, 0, 1.3, 1.3], [-2.2, 0, 0.8, 0.8]] }
+
+/** El aro del cubo: del nivel, de platino o con su gema. */
+const hoop = (tier: number, across: number): RGB | null => {
+  const s = sealOf(tier)
+  return s === 0 ? null : s >= 2 && Math.abs(across) < 1.1 ? amberOf(s, 0.5 - across * 0.4) : tone(PLATE, 0.6 - across * 0.12)
+}
+
 function pail(p: Painter, x: number, y: number, ang: number, fill: Ramp | null, tier: number): void {
   // (0, 0) = asa; el cubo cuelga hacia +a.
   part(p, x, y, ang, 16, (a, b) => {
@@ -44,6 +54,8 @@ function pail(p: Painter, x: number, y: number, ang: number, fill: Ramp | null, 
     const w = 5 - (a - 3) * 0.16
     if (Math.abs(b) > w) return null
     if (fill && a < 4.6) return tone(fill, 0.8)
+    const ring = a > 5 && a < 6.4 ? hoop(tier, b) : null
+    if (ring) return ring
     return tone(a > 5 && a < 6.4 ? tierRamp(tier) : TIN, 0.5 - b * 0.12 - (a > 11 ? 0.3 : 0))
   }, { ink: 0.6, shadow: 0.2 })
 }
@@ -78,9 +90,9 @@ function detector(p: Painter, b: Bones, i: number, n: number, tier: number): voi
   const s = Math.sin((i / n) * Math.PI * 2)
   const ex = AXIS + 29 + s * 5
   const ey = SOLE - 3
-  tube(p, [[b.haF[0] - 5, b.haF[1] - 4, 0.9], [b.haF[0], b.haF[1], 1], [ex, ey, 0.8]], (d) => (d > 9 && d < 11 ? tierRamp(tier) : BLACK), { end: { ink: 0.5, shadow: 0 } })
+  tube(p, [[b.haF[0] - 5, b.haF[1] - 4, 0.9], [b.haF[0], b.haF[1], 1], [ex, ey, 0.8]], (d) => (d > 9 && d < 11 ? tierRamp(tier) : sealOf(tier) >= 1 && (Math.abs(d - 15) < 0.8 || Math.abs(d - 21) < 0.8) ? PLATE : BLACK), { end: { ink: 0.5, shadow: 0 } })
   p.begin()
-  for (let y = -2; y <= 2; y++) for (let x = -8; x <= 8; x++) if ((x / 8.4) ** 2 + (y / 2.4) ** 2 <= 1) p.put(ex + x, ey + y, tone(y < 0 ? AMBER : BLACK, 0.55 - x * 0.04 - y * 0.12))
+  for (let y = -2; y <= 2; y++) for (let x = -8; x <= 8; x++) if ((x / 8.4) ** 2 + (y / 2.4) ** 2 <= 1) p.put(ex + x, ey + y, sealOf(tier) >= 3 && y < 0 ? amberOf(3, 0.5 - x * 0.08) : tone(y < 0 ? AMBER : sealOf(tier) >= 1 && y === 0 ? PLATE : BLACK, 0.55 - x * 0.04 - y * 0.12))
   p.end({ ink: 0.62, shadow: 0 })
   p.begin()
   p.rect(Math.round(b.haF[0]) - 3, Math.round(b.haF[1]) - 8, 7, 5, tone(BLACK, 0.4))
@@ -136,6 +148,8 @@ function jacket(p: Painter, b: Bones, i: number, tier: number): void {
   p.area(AXIS + 9, SOLE - 11, AXIS + 19, SOLE, (x, y) => {
     const u = (x - AXIS - 13.5) / (4.4 - (y - SOLE + 11) * 0.06)
     if (Math.abs(u) > 1) return null
+    const ring = y === SOLE - 7 ? hoop(tier, u * 4) : null
+    if (ring) return ring
     return y < SOLE - 9 ? tone(PLASTER, 0.9) : tone(y === SOLE - 7 ? tierRamp(tier) : TIN, 0.45 - u * 0.5)
   })
   p.end({ ink: 0.6, shadow: 0.2 })
@@ -185,10 +199,10 @@ function stake(p: Painter, b: Bones, pose: Pose, tier: number): void {
 /** Con la maza en alto pasa por detrás de la cabeza. */
 const RAISED = -1
 function mallet(p: Painter, b: Bones, pose: Pose, tier: number): void {
-  part(p, b.haN[0], b.haN[1], pose.tool ?? 0, 17, (a, c) => {
+  part(p, b.haN[0], b.haN[1], pose.tool ?? 0, 17, fitted(tier, MALLET, (a, c) => {
     if (box(a, c, 9, -4, 15, 4)) return tone(tier >= 4 ? tierRamp(tier) : OAK, 0.55 - c * 0.1 - (Math.abs(c) > 3 ? 0.3 : 0))
     return box(a, c, -3, -1, 9, 1) ? tone(DARK_LEATHER, 0.35 - c * 0.2) : null
-  })
+  }))
 }
 
 /** Rama de hojas tiernas para un animal tranquilo. */
