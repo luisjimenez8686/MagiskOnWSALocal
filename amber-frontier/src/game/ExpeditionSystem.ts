@@ -1877,7 +1877,11 @@ export class ExpeditionSystem {
       return
     }
     if (st === 'safari') {
-      if (this.rollStalk() || this.rollScene()) return
+      if (this.rollStalk() || (this.wavesToEvent > 1 && this.rollScene())) {
+        // También cuenta para el siguiente suceso, que no se retrasa.
+        if (this.wavesToEvent > 1) this.wavesToEvent--
+        return
+      }
       this.settleHerd()
     }
     // Los eventos de manada son cosa del safari; a una excavación solo puede caerle la lluvia de meteoritos.
@@ -1892,7 +1896,7 @@ export class ExpeditionSystem {
 
   /**
    * La manada tiene el carácter de quien la guía: si otro es más receloso que ella, no anda ahí. Hasta que no se sabe acechar
-   * (la primera expedición), una esquiva se comporta como una prudente.
+   * (las primeras expediciones), una esquiva se comporta como una prudente.
    */
   private settleHerd(): void {
     if (this.raid) return
@@ -1919,7 +1923,7 @@ export class ExpeditionSystem {
     return true
   }
 
-  /** ¿Ya se sabe acechar? Desde la primera expedición completa. */
+  /** ¿Ya se sabe acechar? Tras las primeras expediciones completas (`STALK.from`). */
   get stalkKnown(): boolean {
     return totalCompleted(this.state) >= STALK.from
   }
@@ -1941,7 +1945,9 @@ export class ExpeditionSystem {
     // Si quien anda por ahí es una especie esquiva, casi siempre se la sigue a ella: a la vista no hay manera.
     const lead = this.queue[0]
     const shy = lead !== undefined && TRUST_OF[lead] === 'elusive' ? lead : null
-    const id = k.wanted !== null || k.since >= STALK.atLeast || own() < (shy ? STALK.shy : STALK.chance) ? this.pickQuarry(own, k.wanted ?? shy) : null
+    // Si hoy toca un suceso de la manada, el rastro se deja para el siguiente (salvo que lo pida quien juega).
+    const go = own() < (shy ? STALK.shy : STALK.chance) || k.since >= STALK.atLeast
+    const id = k.wanted !== null || (go && this.wavesToEvent > 1) ? this.pickQuarry(own, k.wanted ?? shy) : null
     if (id === null) {
       k.since++
       if (k.rest > 0) k.rest--
@@ -2223,8 +2229,14 @@ export class ExpeditionSystem {
       case 'study': {
         this.walking = false
         e.hp = 1
-        const u = k.t / STALK.scene
         const home = this.stopXOf(e)
+        // Si es cosa de dos, la escena espera a que llegue el otro.
+        if (k.t <= dt && this.mateLate(e, home)) {
+          k.t = 0
+          e.pose = 'idle'
+          return
+        }
+        const u = k.t / STALK.scene
         if (k.act === 'hunt') {
           // Se agacha, arranca, y la presa se le escapa por poco.
           const reach = Math.max(0, Math.min(STALK.lunge, (this.width - home) * 0.55))
@@ -2305,12 +2317,18 @@ export class ExpeditionSystem {
     return r
   }
 
+  /** ¿Falta por llegar el segundo de la escena? */
+  private mateLate(e: TrailEvent, home: number): boolean {
+    const k = this.stalk
+    return takesTwo(k.act) && (!k.mate.on || k.mate.x > home + pairWait(k.act, this.roomOf(e.species, home)) + 0.5)
+  }
+
   /** El segundo de la escena: entra paseando mientras se observa al primero, espera su momento y, si algo va mal, se marcha. */
   private tickMate(e: TrailEvent, dt: number): void {
     const k = this.stalk
     const n = k.mate
     if (!n.on) {
-      if (!takesTwo(k.act) || !(k.phase === 'study' || (k.phase === 'watch' && k.study >= STALK.entrance))) return
+      if (!takesTwo(k.act) || !(k.phase === 'study' || (k.phase === 'watch' && k.study >= (k.open ? TRUST.open.entrance : STALK.entrance)))) return
       k.met = n.on = true
       n.x = this.width + halfOf(e.species) + 12
       n.v = n.dy = 0
@@ -2325,8 +2343,6 @@ export class ExpeditionSystem {
       n.v = d > 0.5 ? Math.max(20, Math.min(k.phase === 'study' ? 120 : 62, d * 0.9)) : 0
       n.x = Math.max(goal, n.x - n.v * dt)
       n.pose = n.v > 0 ? 'walk' : k.phase === 'watch' && k.mood === 'feed' ? 'eat' : 'idle'
-      // La escena no empieza hasta que está en su sitio.
-      if (k.phase === 'study' && n.v > 0) k.t = 0
       return
     }
     if (k.phase === 'study') return

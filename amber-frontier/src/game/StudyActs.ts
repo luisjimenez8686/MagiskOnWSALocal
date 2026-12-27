@@ -177,7 +177,9 @@ export function perform(act: StudyAct, u: number, bellow: DinoPose, r: ActRoom, 
       // Dos pasadas en ocho por en medio del banco.
       const s = STUDY_ACT.shoal
       const v = ramp(u, s.from, s.to) * Math.PI * 4
-      m.dx = Math.sin(v) * s.wide
+      // En la ventana estrecha se abre lo que le deja el puesto.
+      const wave = Math.sin(v)
+      m.dx = wave * (wave < 0 ? Math.min(s.wide, r.left) : s.wide)
       m.dy = -Math.sin(v * 2) * s.high
       const on = during(u, s.from, s.to)
       m.face = on && Math.cos(v) > 0 ? -1 : 1

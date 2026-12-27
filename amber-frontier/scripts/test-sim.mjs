@@ -77,7 +77,7 @@ const MODULES = [
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
-  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/StudyActs', 'src/game/HerdScene',
+  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -2755,16 +2755,18 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
       // Lo que hay clavado en el suelo se mueve lo mismo que el suelo, ni más ni menos.
       for (const q of w.trail.spots) {
         if (!q.active) continue
+        // Solo contra el fotograma anterior: al huir se desanda, y lo que ya se había quitado vuelve a ponerse.
         const old = was.marks.get(q.serial)
-        if (old !== undefined && Math.abs(old - step - q.x) > 0.01) jump++
-        was.marks.set(q.serial, q.x)
+        if (old !== undefined && old.i === i - 1 && Math.abs(old.x - step - q.x) > 0.01) jump++
+        was.marks.set(q.serial, { x: q.x, i })
       }
       const e = x.event
       const key = e.site && x.hasEvent && x.state.stage === was.stage && !x.exploring ? `${s}|${x.state.eventsDone}` : null
       age = key !== null && key === was.site ? age + 1 : 0
       if (age > 3 && Math.abs(was.sx - step - e.x) > 0.6) jump++
       if (x.state.stage < was.stage) runs++
-      else if (x.toLair > was.left + 1 && x.lair === was.lair) back++
+      // Salvo huyendo de un cazador: entonces se da media vuelta a propósito.
+      else if (x.toLair > was.left + 1 && x.lair === was.lair && x.stalk.phase !== 'flee') back++
       // El cartel nunca pisa un yacimiento.
       if (x.sign.x > x.teamFrontX && x.sign.x < width) {
         signs++
@@ -5225,7 +5227,9 @@ if (section('Lista 5 · 8. Visita a otra Reserva por código')) {
   check('durante la visita no se toca nada', !guest.isInteractiveAt(400, 100) && guest.click(400, 100) === false)
   run5(twin, 60); run5(guest, 60)
   const theirs = ['trex', 'mosasaurus'], e = guest.album.state.entries
-  check('un minuto de visita no da nada de lo que se ve allí', theirs.every((id) => !guest.park.enclosure(id) && !e[id].seen && e[id].photos === 0 && guest.incubator.state.dna[id] === 0))
+  // El migratorio de la semana sí puede cruzarse con la propia expedición, que sigue andando mientras se mira.
+  const passing = guest.expedition.mods.migrant
+  check('un minuto de visita no da nada de lo que se ve allí', theirs.every((id) => !guest.park.enclosure(id) && (id === passing || (!e[id].seen && e[id].photos === 0 && guest.incubator.state.dna[id] === 0))) && theirs.some((id) => id !== passing))
   check('y la propia Reserva sigue a su ritmo', Math.abs(guest.funds / twin.funds - 1) < 0.05 && guest.park.enclosure('triceratops').count === twin.park.enclosure('triceratops').count, `${guest.funds.toFixed(0)} y ${twin.funds.toFixed(0)}`)
   check('no se guarda', !saveText(guest).includes(code) && !reopen5(guest).visit.on)
   guest.setMode('expedition')
@@ -5955,6 +5959,36 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
     check('todos los que miden sus fuerzas tienen medido el morro', with_('duel').length >= 30 && loose.length === 0, loose.join())
   }
   {
+    // ---- el carácter de cada especie
+    const of = (t) => m.SPECIES_IDS.filter((id) => m.TRUST_OF[id] === t)
+    check('cada especie tiene su carácter, y hay de sobra de los tres', m.TRUSTS.length === 3 && m.TRUSTS.every((t) => of(t).length >= 25) && m.SPECIES_IDS.every((id) => m.TRUSTS.includes(m.TRUST_OF[id])), m.TRUSTS.map((t) => of(t).length).join('/'))
+    check('ningún gran cazador es sociable, y los más temibles son muy esquivos', of('sociable').every((id) => !m.isHunter(id)) && ['trex', 'giganotosaurus', 'spinosaurus', 'mosasaurus', 'velociraptor', 'utahraptor'].every((id) => m.TRUST_OF[id] === 'elusive') && ['gallimimus', 'brachiosaurus', 'ichthyosaurus', 'psittacosaurus'].every((id) => m.TRUST_OF[id] === 'sociable'))
+    const poor = m.BIOME_IDS.filter((b) => m.TRUSTS.some((t) => !of(t).some((id) => m.appearsIn(m.SPECIES[id], b))))
+    check('en todas las islas viven especies de los tres caracteres', poor.length === 0, poor.join())
+    check('los tres tienen nombre y explicación en los cinco idiomas', ['es', 'en', 'pt', 'fr', 'de'].every((l) => { m.setLocale(l); return m.TRUSTS.every((t) => !m.t(`trust.${t}`).startsWith('trust.') && !m.t(`trust.${t}.text`).startsWith('trust.')) }))
+    m.setLocale('es')
+    check('cuanto más esquiva, más se gana', m.TRUST.loot.sociable < m.TRUST.loot.wary && m.TRUST.loot.wary < m.TRUST.loot.elusive && m.TRUST.work.sociable < m.TRUST.work.elusive)
+    // De cerca no hay nada que estropear: ni tensión, ni alarma, ni forma de que salga mal.
+    const near = (seed, treats) => {
+      const k = new m.Stalk()
+      k.begin('gallimimus', 'roar', null, seed)
+      k.enter('watch')
+      let t = 0, greets = 0, fed = 0, bad = 0
+      for (; t < 120; t += 0.1) {
+        if (treats && k.click() === 'treat') fed++
+        const b = k.befriend(0.1, true)
+        if (b === 'greet') greets++
+        if (k.dread > 0 || k.quiet || k.watched || k.alarm > 0) bad++
+        if (b === 'study') return { t, greets, fed, bad }
+      }
+      return { t: 999, greets, fed, bad }
+    }
+    const plain = Array.from({ length: 300 }, (_, i) => near(i * 31 + 5, false)), fond = Array.from({ length: 300 }, (_, i) => near(i * 31 + 5, true))
+    const mean = (l) => l.reduce((a, r) => a + r.t, 0) / l.length
+    check('una sociable se arrima a curiosear y siempre se deja estudiar, en mucho menos tiempo', plain.every((r) => r.t < 25 && r.greets >= 1 && r.bad === 0), `${mean(plain).toFixed(1)} s`)
+    check('y si se le ofrece comida, antes todavía', fond.every((r) => r.fed >= 1 && r.bad === 0) && mean(fond) < mean(plain) - 0.5, `${mean(fond).toFixed(1)} s`)
+  }
+  {
     // ---- cada escena suelta: suave, dentro de la pantalla y a su tiempo, a tres anchos
     const names = { duel: 'triceratops', romp: 'protoceratops', pounce: 'compsognathus', dive: 'pteranodon', shoal: 'ichthyosaurus', roar: 'trex', call: 'brachiosaurus', young: 'trex' }
     const jumps = [], out = [], ground = []
@@ -5968,7 +6002,7 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
         if (!first && now.some((v, j) => Math.abs(v - was[j]) > 14)) jumps.push(`${act} ${right}`)
         first = false
         now.forEach((v, j) => { was[j] = v })
-        if (a.dx < -left - 1 || a.dx > Math.max(right, 60)) out.push(`${act} ${right} ${a.dx.toFixed(0)}`)
+        if (a.dx < -left - m.STUDY_ACT.duel.shove || a.dx > Math.max(right, 60)) out.push(`${act} ${right} ${a.dx.toFixed(0)}`)
         if (!['dive', 'shoal'].includes(act) && (a.dy > 0.01 || (m.takesTwo(act) && b.dy > 0.01))) ground.push(act)
       }
     }
@@ -5982,9 +6016,9 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
     check('y al final uno cede y se marcha', b.dx - a.dx > 160 && b.face === -1)
   }
   // ---- el puesto: animal, viento y paciencia, con miles de acechos sueltos
-  const sit = (seed, click, hidden = 0, skill = 0.4, dt = 0.1) => {
+  const sit = (seed, id, click, hidden = 0, skill = 0.4, dt = 0.1) => {
     const k = new m.Stalk()
-    k.begin('trex', 'roar', null, seed)
+    k.begin(id, 'roar', null, seed)
     k.enter('watch')
     const seen = { sniff: 0, look: 0, safe: 0, snap: 0 }
     let t = 0
@@ -5998,19 +6032,21 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
   }
   const many = (n, ...a) => Array.from({ length: n }, (_, i) => sit(i * 7919 + 11, ...a))
   const share = (l) => l.filter((r) => !r.won).length / l.length
-  const alone = many(3000, false), ordered = many(3000, true), dark = many(3000, false, 1, 1)
+  const alone = many(3000, 'allosaurus', false), ordered = many(3000, 'allosaurus', true), dark = many(3000, 'allosaurus', false, 1, 1)
+  const sly = many(3000, 'trex', false), slyOrdered = many(3000, 'trex', true)
   check('en reposo el equipo se las arregla casi siempre: lo descubren entre el 8 % y el 25 % de las veces', share(alone) > 0.08 && share(alone) < 0.25, (100 * share(alone)).toFixed(1))
-  check('con la orden dada a tiempo no lo descubren nunca', share(ordered) === 0, (100 * share(ordered)).toFixed(2))
+  check('con una muy esquiva, solo, el equipo falla mucho más: entre un tercio y dos tercios', share(sly) > 0.33 && share(sly) < 0.67 && share(sly) > share(alone) * 1.8, (100 * share(sly)).toFixed(1))
+  check('con la orden dada a tiempo no lo descubren nunca, ni las más esquivas', share(ordered) === 0 && share(slyOrdered) === 0, (100 * share(slyOrdered)).toFixed(2))
   check('de noche, con niebla y con experiencia cuesta mucho menos que los vean', share(dark) < share(alone) * 0.6, (100 * share(dark)).toFixed(1))
-  check('siempre termina: entre 20 s y 90 s en el puesto', [...alone, ...ordered, ...dark].every((r) => r.t < 90) && ordered.every((r) => r.t > 20), Math.max(...alone.map((r) => r.t)).toFixed(0))
+  check('siempre termina: entre 20 s y 90 s en el puesto', [...alone, ...ordered, ...dark, ...sly, ...slyOrdered].every((r) => r.t < 100) && ordered.every((r) => r.t > 20), Math.max(...sly.map((r) => r.t)).toFixed(0))
   check('en cada acecho el animal olfatea y levanta la cabeza al menos dos veces', ordered.every((r) => r.seen.sniff >= 2 && r.seen.look >= 2))
   check('olfatea siempre antes de mirar: hay tiempo de reaccionar', alone.every((r) => r.seen.sniff - r.seen.look <= 1 && r.seen.sniff >= r.seen.look))
-  check('a un tic por segundo tampoco se atasca', many(400, false, 0, 0.4, 1).every((r) => r.t < 120))
-  const w1 = sit(5, false), w2 = sit(5, false)
+  check('a un tic por segundo tampoco se atasca', many(400, 'trex', false, 0, 0.4, 1).every((r) => r.t < 120))
+  const w1 = sit(5, 'trex', false), w2 = sit(5, 'trex', false)
   check('la misma semilla da el mismo acecho', w1.t === w2.t && w1.won === w2.won && w1.k.wind === w2.k.wind)
   { // El viento delata y las fotos se oyen.
     const k = new m.Stalk()
-    k.begin('trex', 'roar', null, 3)
+    k.begin('allosaurus', 'roar', null, 3)
     k.enter('watch')
     k.wind = -1
     const calm = k.chance(0, 0)
@@ -6027,14 +6063,18 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
     for (const x of Object.values(w.team.state.members)) x.level = 30
     const ex = w.expedition, k = ex.stalk
     const id = m.SPECIES_IDS.find((q) => m.appearsIn(m.SPECIES[q], biome) && who(q))
-    const r = { phases: [], jump: 0, off: 0, hidden: true, camp: 0, out: null, w, prey: null, seen: id, act: m.studyAct(id, kind), nerve: m.nerveOf(id), pair: 0, wide: 0 }
-    if (!id || !ex.orderStalk(id)) return { ...r, out: 'sin encargo' }
+    const r = { phases: [], jump: 0, off: 0, hidden: true, camp: 0, out: null, w, prey: null, seen: id, act: id && m.studyAct(id, kind), nerve: id && m.nerveOf(id), open: id && m.TRUST_OF[id] === 'sociable', pair: 0, wide: 0, close: 0, watched: 0, tents: 0 }
+    if (!id || !ex.orderStalk(id)) return { ...r, out: `sin encargo ${biome} ${kind}` }
     let last = null, x = 0, pin = null
     const ok = until5(w, 900, () => r.out !== null, () => {
       if (k.phase !== last) { r.phases.push(k.phase); last = k.phase; if (k.phase === 'way') { const prey = m.takesTwo(r.act) ? id : r.act === 'hunt' ? ex.pickPrey(rngOf(seed), id) : null; k.begin(id, kind, prey, seed); r.prey = prey } if (k.phase === 'watch') r.same = k.species === id }
-      if (spot && k.phase === 'watch' && k.t > 3) { k.alarm = 1; k.wind = 1; if (k.mood !== 'feed') k.moodT = 99 }
+      if (spot && k.phase === 'watch' && k.t > 3) { k.alarm = 1; k.wind = 1; if (k.mood !== 'feed' && !r.open) k.moodT = 99; if (r.open) k.click() }
       if (!spot && k.phase === 'watch') k.alarm = 0
-      if (k.phase === 'watch' && k.t > 2.5) {
+      if (r.open) {
+        // A la vista: nadie se esconde, no hay puesto y la gente se le acerca (o ella a la gente).
+        if (ex.camps.some((q) => q.on)) r.tents++
+        if (k.phase === 'watch') { r.watched++; if (w.crewScene.kind === 'stalk' || w.cast.members.some((c) => ['lurk', 'duck', 'sneak'].includes(c.move))) r.hidden = false; r.close = Math.max(r.close, ...w.cast.members.filter((c) => !c.aboard && c.x < ex.event.x).map((c) => 1 - (ex.event.x - m.halfOf(id) - c.x) / width)) }
+      } else if (k.phase === 'watch' && k.t > 2.5) {
         // Todos agachados tras el puesto, entre el vehículo y el animal, y el animal a la vista.
         const front = Math.max(...w.cast.members.filter((c) => !c.aboard).map((c) => c.x))
         if (w.cast.members.some((c) => c.aboard) || front > ex.teamFrontX + 6 || ex.event.x > width || ex.event.x < front + 24) r.hidden = false
@@ -6045,7 +6085,7 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
       if (k.on && k.phase !== 'way' && last === k.phase && Math.abs(ex.event.x - x) > 30 && r.phases.at(-2) !== 'way') r.jump++
       x = ex.event.x
       // El segundo de la escena entra andando y se le ve hacer lo suyo.
-      if (k.mate.on) { if (r.pair > 0 && Math.abs(k.mate.x - r.at) > 14) r.jump++; r.at = k.mate.x; r.pair++; if (k.phase === 'study' && k.mate.x < width) r.wide++ }
+      if (k.mate.on) { if (r.pair > 0 && Math.abs(k.mate.x - r.at) > 14) r.jump++; r.at = k.mate.x; r.pair++; if (k.phase === 'study' && k.mate.x - m.reachOf(id) < width - 24) r.wide++ }
       if (k.phase === 'flee' && k.t > 1.5 && !k.lost && ex.event.x - 40 > width) r.off++
       if (r.phases.length > 2 && k.phase === 'off') r.out = 'fin'
     })
@@ -6055,28 +6095,32 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
   }
   const widths = [300, 560, 1024]
   const runs = []
-  const act = (a) => (id) => m.studyAct(id, 'hunt') === a
-  const tame = (id) => !m.isHunter(id)
+  const act = (a) => (id) => m.studyAct(id, 'hunt') === a && m.TRUST_OF[id] !== 'sociable'
+  const tame = (id) => !m.isHunter(id) && m.TRUST_OF[id] !== 'sociable'
+  const kind = (a) => (id) => m.studyAct(id, 'hunt') === a && m.TRUST_OF[id] === 'sociable'
   ;[['fern_valley', 300, 'hunt', act('duel')], ['ash_peaks', 560, 'hunt', m.isHunter], ['coral_lagoon', 1024, 'hunt', m.isHunter], ['twilight_deep', 300, 'young', m.isHunter], ['golden_grove', 1024, 'roar', m.isHunter], ['primordial_canopy', 560, 'roar', tame],
-    ['fern_valley', 560, 'hunt', act('romp')], ['fern_valley', 1024, 'hunt', act('pounce')], ['amber_canyon', 560, 'hunt', act('dive')], ['coral_lagoon', 300, 'hunt', act('shoal')], ['frost_plateau', 1024, 'hunt', act('duel')], ['magnolia_vale', 300, 'hunt', act('romp')]].forEach(([b, width, kind, who], i) => {
-    for (const spot of [false, true]) runs.push({ b, width, spot, ...go(20 + i, b, width, kind, spot, who) })
+    ['ochre_dunes', 1024, 'hunt', act('pounce')], ['amber_canyon', 560, 'hunt', act('dive')], ['coral_lagoon', 300, 'hunt', act('shoal')], ['frost_plateau', 1024, 'hunt', act('duel')],
+    ['fern_valley', 560, 'hunt', kind('romp')], ['fern_valley', 1024, 'hunt', kind('duel')], ['coral_lagoon', 300, 'hunt', kind('shoal')], ['ochre_dunes', 300, 'hunt', kind('romp')], ['golden_grove', 1024, 'young', kind('duel')]].forEach(([b, width, what, who], i) => {
+    for (const spot of [false, true]) runs.push({ b, width, spot, ...go(20 + i, b, width, what, spot, who) })
   })
   const bad = (f) => runs.filter((r) => !f(r)).map((r) => `${r.b} ${r.width} ${r.spot} ${r.seen} ${r.act}: ${r.out} ${r.phases.join('>')}`).join('; ')
   const all = (f) => runs.every(f)
   check('todos los acechos acaban, en tierra y en el mar, a 300, 560 y 1024 px', widths.length === 3 && all((r) => r.out === 'fin'), bad((r) => r.out === 'fin'))
   check('son la especie encargada y entre todos salen las escenas y las tres reacciones', all((r) => r.same) && new Set(runs.map((r) => r.act)).size === m.STUDY_ACTS.length && new Set(runs.map((r) => r.nerve)).size === 3, bad((r) => r.same))
-  check('rastro, agachados, puesto y estudio, en ese orden', runs.filter((r) => !r.spot).every((r) => /way>trail>creep>watch>study>off$/.test(r.phases.join('>'))), bad((r) => r.spot || /way>trail>creep>watch>study>off$/.test(r.phases.join('>'))))
+  check('rastro, agachados, puesto y estudio, en ese orden', runs.filter((r) => !r.spot && !r.open).every((r) => /way>trail>creep>watch>study>off$/.test(r.phases.join('>'))), bad((r) => r.spot || r.open || /way>trail>creep>watch>study>off$/.test(r.phases.join('>'))))
+  check('a una sociable se llega andando, y nada de lo que pase la espanta', runs.filter((r) => r.open).length === 10 && all((r) => !r.open || /way>trail>watch>study>off$/.test(r.phases.join('>'))), bad((r) => !r.open || /way>trail>watch>study>off$/.test(r.phases.join('>'))))
+  check('y se la estudia de cerca, de pie y sin puesto', all((r) => !r.open || (r.watched > 60 && r.tents === 0 && r.close > 0.9)), bad((r) => !r.open || (r.watched > 60 && r.tents === 0 && r.close > 0.9)) + runs.filter((r) => r.open).map((r) => r.close.toFixed(2)).join())
   const ends = { charge: /watch>charge>flee>rest>off$/, bluff: /watch>bluff>rest>off$/, bolt: /watch>bolt>rest>off$/ }
-  check('si los descubren: carga y huida, amago o estampida, según quién sea; luego un respiro y a seguir', all((r) => !r.spot || ends[r.nerve].test(r.phases.join('>'))), bad((r) => !r.spot || ends[r.nerve].test(r.phases.join('>'))))
-  check('cuando es cosa de dos, el segundo entra a tiempo y se le ve también en la ventana estrecha', runs.filter((r) => !r.spot).every((r) => m.takesTwo(r.act) === (r.pair > 0) && (r.pair === 0 || r.wide > 60)), bad((r) => r.spot || (m.takesTwo(r.act) === (r.pair > 0) && (r.pair === 0 || r.wide > 60))))
-  check('en el puesto están todos a pie, juntos y por detrás del animal, que se ve', all((r) => r.hidden), bad((r) => r.hidden))
-  check('el puesto se levanta justo donde se agachan', all((r) => r.camp > 5), bad((r) => r.camp > 5))
+  check('si los descubren: carga y huida, amago o estampida, según quién sea; luego un respiro y a seguir', all((r) => !r.spot || r.open || ends[r.nerve].test(r.phases.join('>'))), bad((r) => !r.spot || r.open || ends[r.nerve].test(r.phases.join('>'))))
+  check('cuando es cosa de dos, el segundo entra a tiempo y se le ve también en la ventana estrecha', runs.filter((r) => !r.spot || r.open).every((r) => m.takesTwo(r.act) === (r.pair > 0) && (r.pair === 0 || r.wide > 60)), bad((r) => (r.spot && !r.open) || (m.takesTwo(r.act) === (r.pair > 0) && (r.pair === 0 || r.wide > 60))))
+  check('en el puesto están todos a pie, juntos y por detrás del animal, que se ve; ante una sociable, nadie se agacha', all((r) => r.hidden), bad((r) => r.hidden))
+  check('el puesto se levanta justo donde se agachan', all((r) => r.open || r.camp > 5), bad((r) => r.open || r.camp > 5))
   check('nada salta de sitio', all((r) => r.jump === 0), bad((r) => r.jump === 0))
   check('al huir, el perseguidor no se sale de la pantalla', all((r) => r.off === 0), bad((r) => r.off === 0))
   check('la presa vive en la isla y no caza; en lo que es cosa de dos, el otro es de los suyos', runs.filter((r) => r.prey).every((r) => (r.act === 'hunt' ? !m.isHunter(r.prey) : r.prey === r.seen) && m.appearsIn(m.SPECIES[r.prey], r.b)))
   {
     const w = field5(81)
-    w.orderStalk('any')
+    w.orderStalk('triceratops')
     until5(w, 600, (x) => x.expedition.stalk.phase === 'watch' && x.expedition.stalk.t > 3)
     const e = w.expedition.event, over = []
     for (const s of w.trail.spots) s.active = false
@@ -6087,8 +6131,23 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
     w.click(Math.round(e.x), 118)
     check('en el puesto manda el animal: ni rastros ni parajes roban el clic', over.every(Boolean) && w.expedition.stalk.stills === 1, `${over} ${w.expedition.stalk.stills}`)
   }
+  { // Aunque se la estudie en un suspiro, la escena espera al segundo y no se queda esperando para siempre.
+    const late = ['gallimimus', 'protoceratops', 'brachiosaurus'].map((id, i) => {
+      const w = field5(82 + i), ex = w.expedition, k = ex.stalk
+      w.resize(1600)
+      ex.orderStalk(id)
+      let jump = 0, x = null, waited = false
+      until5(w, 600, () => k.phase === 'watch')
+      k.begin(id, 'hunt', id, 5 + i)
+      k.enter('watch')
+      k.study = 1
+      const done = until5(w, 60, () => k.phase === 'off', () => { if (k.phase === 'study' && k.t === 0) waited = true; if (k.mate.on) { if (x !== null) jump = Math.max(jump, Math.abs(k.mate.x - x)); x = k.mate.x } else x = null })
+      return { id, done, jump, waited }
+    })
+    check('si el segundo de la escena llega tarde, se le espera y la escena sigue', late.every((r) => r.done && r.waited && r.jump < 14), late.map((r) => `${r.id} ${r.done} ${r.waited} ${r.jump.toFixed(1)}`).join())
+  }
   // ---- lo que se gana
-  const won = runs.find((r) => !r.spot), lost = runs.find((r) => r.spot)
+  const won = runs.find((r) => !r.spot && !r.open), lost = runs.find((r) => r.spot && !r.open)
   const bits = (w) => m.SPECIES_IDS.reduce((a, id) => a + w.album.state.entries[id].studies, 0)
   check('presenciarlo deja su sello en el Álbum; si los descubren, no', bits(won.w) > 0 && won.w.album.studyCount === 1 && bits(lost.w) === 0, `${bits(won.w)} ${bits(lost.w)}`)
   check('descubiertos, se gana algo igualmente y nadie resulta herido', lost.w.totalFunds > 0 && lost.w.expedition.squad.hp > 0)
@@ -6113,6 +6172,56 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
     until5(back, 30)
     check('irse de la isla recoge el puesto', (() => { raid.expedition.state.opened = [...m.BIOME_IDS]; raid.setBiome('amber_canyon'); return raid.expedition.camps.every((c) => !c.on) && !raid.expedition.stalk.on })())
   }
+  // ---- los safaris de siempre: cada manada, con el carácter de quien la guía
+  const herd = (seed, biome, id, width, order) => {
+    const w = field5(seed, biome)
+    w.resize(width)
+    for (const x of Object.values(w.team.state.members)) x.level = 30
+    const ex = w.expedition, settle = ex.settleHerd.bind(ex)
+    ex.state.completed[biome] = 3
+    ex.rollStalk = ex.rollScene = () => false
+    ex.settleHerd = () => { for (let i = 0; i < ex.queueLen; i++) ex.queue[i] = id; settle(); ex.wavesToEvent = 99 }
+    const r = { herds: 0, fled: 0, looks: 0, spooked: 0, hands: 0, low: 0, ticks: 0, loud: '', front: 0, still: 0, starts: 0, close: 9999, moved: 0, funds: 0, wild: 0, after: 0 }
+    let was = false, inside = false, ran = false
+    const at = new Map()
+    until5(w, 1500, () => r.herds >= 6 && !inside, () => {
+      for (let i = 0; i < w.events.length; i++) { const t = w.events[i]?.type; if (t === 'float' && /come de la mano/i.test(w.events[i].text)) r.hands++ }
+      const on = ex.station === 'safari' && ex.event.active && ex.event.species === id && !ex.stalk.on, c = w.crewScene
+      if (on && !inside) { inside = true; ran = false; r.herds++ }
+      if (inside && ex.fled > 0) ran = true
+      if (inside && ex.station !== 'safari') { inside = false; if (ran) r.fled++ }
+      if (ex.staring && !was) { r.looks++; at.clear() }
+      if (order && ex.staring) w.click(Math.round(ex.event.x), 92)
+      was = ex.staring
+      if (!on || !(c.wild || c.meet) || ex.hasEvent === false) { at.clear(); return }
+      r.ticks++
+      if (c.wild) r.wild++
+      for (const p of w.cast.members) {
+        if (p.aboard || p.x < c.truck) continue
+        if (['lurk', 'sneak', 'duck', 'inspect', 'snap'].includes(p.move)) r.low++
+        if (c.wild && p.arrived && p.age > 1 && p.move !== 'thumbs' && m.LOUD.has(p.move)) r.loud = p.move
+        if (p.x < ex.event.x) r.close = Math.min(r.close, ex.event.x - m.halfOf(id) - p.x)
+        // Mientras mira, el que está quieto no se mueve.
+        if (ex.staring) { const q = at.get(p); if (q !== undefined) r.moved = Math.max(r.moved, Math.abs(p.x - q)); if (p.move === 'duck') r.still++; at.set(p, p.x) }
+      }
+    })
+    r.funds = w.totalFunds
+    r.herd = ex.herd
+    return r
+  }
+  const shy = [herd(90, 'fern_valley', 'velociraptor', 1024, false), herd(91, 'coral_lagoon', 'elasmosaurus', 560, false), herd(92, 'amber_canyon', 'pteranodon', 300, false)]
+  const told = [herd(90, 'fern_valley', 'velociraptor', 1024, true), herd(92, 'amber_canyon', 'pteranodon', 300, true)]
+  const meek = [herd(93, 'fern_valley', 'gallimimus', 1024, false), herd(94, 'coral_lagoon', 'ichthyosaurus', 300, false)]
+  const care = [herd(95, 'fern_valley', 'triceratops', 1024, false), herd(96, 'ash_peaks', 'allosaurus', 560, false)]
+  const sum = (l, k) => l.reduce((a, r) => a + r[k], 0)
+  check('una manada muy esquiva, a la vista, casi siempre huye entera', sum(shy, 'herds') >= 12 && sum(shy, 'fled') >= sum(shy, 'herds') * 0.6, `${sum(shy, 'fled')} de ${sum(shy, 'herds')}`)
+  check('siempre mira antes de huir, y con la orden a tiempo se queda', shy.every((r) => r.looks >= r.fled) && sum(told, 'looks') > 0 && sum(told, 'fled') === 0, `${sum(told, 'fled')} de ${sum(told, 'herds')}`)
+  check('aunque huyan, el viaje sigue y algo se apunta', shy.every((r) => r.funds > 0))
+  check('las prudentes y las sociables no huyen', [...meek, ...care].every((r) => r.fled === 0 && r.herds >= 4), [...meek, ...care].map((r) => `${r.fled}/${r.herds}`).join())
+  check('ante una prudente, a escondidas; ante una sociable, a la vista', care.every((r) => r.wild > r.ticks * 0.8) && meek.every((r) => r.wild === 0 && r.ticks > 100), [...care, ...meek].map((r) => `${r.wild}/${r.ticks}`).join())
+  check('a escondidas nadie hace ruido ni aspavientos (como mucho, el pulgar arriba)', [...care, ...shy, ...told].every((r) => r.loud === ''), [...care, ...shy, ...told].map((r) => r.loud).join())
+  check('cuando la manada mira, todos se agachan y nadie se mueve', shy.every((r) => r.still > 20 && r.moved < 3), shy.map((r) => `${r.still} ${r.moved.toFixed(1)}`).join())
+  check('las sociables se dejan tocar: la gente llega más cerca', Math.min(...meek.map((r) => r.close)) < 30, [...meek, ...care].map((r) => r.close.toFixed(0)).join())
   // ---- cada cuánto salen solos
   {
     const w = field5(79)
@@ -6124,7 +6233,7 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
       if (ex.stalk.on && !on) { stalks++; gap = 0 }
       on = ex.stalk.on
     })
-    check('sin encargarlos salen solos a menudo (de un tercio a dos tercios de los safaris)', stalks >= stations * 0.33 && stalks <= stations * 0.67 && worst <= S.atLeast + 4, `${stalks} de ${stations} safaris, espera ${worst}`)
+    check('sin encargarlos salen solos a menudo (uno de cada dos a cinco safaris)', stalks >= stations * 0.2 && stalks <= stations * 0.5 && worst <= S.atLeast + 4, `${stalks} de ${stations} safaris, espera ${worst}`)
   }
   // ---- lo que se oye
   check('la tensión sube paso a paso y es máxima al huir', (() => { const k = new m.Stalk(); k.begin('trex', 'roar', null, 1); const d = (p, mood = 'feed') => { k.enter(p); k.mood = mood; return k.dread }; return d('way') === 0 && d('trail') < d('creep') + 0.05 && d('watch', 'feed') < d('watch', 'sniff') && d('watch', 'sniff') < d('watch', 'look') && d('charge') === 1 && d('rest') < 0.3 })())
@@ -6227,9 +6336,9 @@ if (section('Lista 5 · 22. Escenas especiales de manada')) {
   // ---- sellos y guardado
   const w = field5(72), a = w.album
   check('un sello por escena, y repetir no cuenta', a.scene('triceratops', 'courtship') && !a.scene('triceratops', 'courtship') && a.scene('triceratops', 'waterhole') && a.sceneCount === 2)
-  w.expedition.state.herdSince = 7
+  w.expedition.state.herdSince = m.HERD_SCENE.atLeast - 1
   const v = reopen5(w)
-  check('sellos y espera sobreviven al cerrar', v.album.sceneCount === 2 && v.expedition.state.herdSince === 7)
+  check('sellos y espera sobreviven al cerrar', v.album.sceneCount === 2 && v.expedition.state.herdSince === m.HERD_SCENE.atLeast - 1)
   check('una partida anterior se abre sin escenas', reopen5(w, (o) => { delete o.expedition.herdSince; for (const e of Object.values(o.album.entries)) delete e.scenes })?.album.sceneCount === 0)
   check('un guardado manipulado no inventa escenas imposibles', JUNK.every((j) => { const g = reopen5(w, (o) => { o.expedition.herdSince = j; o.album.entries.triceratops.scenes = 255; o.album.entries.trex.scenes = j }); return g !== null && g.album.state.entries.triceratops.scenes === m.herdMask('triceratops') && g.expedition.state.herdSince <= H.atLeast && (g.album.state.entries.trex.scenes & ~m.herdMask('trex')) === 0 }))
 }

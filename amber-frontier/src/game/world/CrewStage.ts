@@ -210,7 +210,7 @@ const HIDE: readonly (readonly [number, number])[] = [[0, 3], [0.8, -4], [1.62, 
 /** Siguiendo un rastro solo se hace lo que no hace ruido. */
 const HUSHED: ReadonlySet<CrewMove> = new Set<CrewMove>(['inspect', 'note', 'point', 'work'])
 /** Con una manada delante, nada de esto. */
-const LOUD: ReadonlySet<CrewMove> = new Set<CrewMove>(['dig', 'shovel', 'stake', 'sift', 'work', 'detect', 'measure', 'plaster', 'brush', 'note', 'map', 'point', 'chat', 'wave', 'stretch', 'feed', 'pour', 'thumbs', 'cheer', 'idle'])
+export const LOUD: ReadonlySet<CrewMove> = new Set<CrewMove>(['dig', 'shovel', 'stake', 'sift', 'work', 'detect', 'measure', 'plaster', 'brush', 'note', 'map', 'point', 'chat', 'wave', 'stretch', 'feed', 'pour', 'thumbs', 'cheer', 'idle'])
 /** Desde este puesto se rodea al animal (`flank`). */
 const FLANK = 4
 /** Como mucho, tantos sitios a la vista a la vez: el de ahora, los que esperan y los ya excavados. */

@@ -3314,11 +3314,14 @@ export const DUCK = { level: 0.2 } as const
 export const STALK = {
   /** px por encima del animal que también valen al hacer clic: ahí está el ojo que avisa. */
   eyeHit: 34,
-  /** Expediciones completas antes del primero, probabilidad en cada safari (y si la especie es esquiva: de otra forma no hay quien la estudie) y safaris seguidos sin ninguno tras los que toca seguro. */
-  from: 1,
-  chance: 0.35,
-  shy: 0.8,
-  atLeast: 1,
+  /**
+   * Expediciones completas antes del primero (antes, lo que cuenta es el primer dinosaurio), probabilidad en cada safari (y si
+   * la especie es esquiva: de otra forma no hay quien la estudie) y safaris seguidos sin ninguno tras los que toca seguro.
+   */
+  from: 3,
+  chance: 0.12,
+  shy: 0.5,
+  atLeast: 3,
   /** A quién se sigue: parte de las veces que es un gran cazador (si los hay), y cuánto más se busca a quien le falta algo por enseñar o no se ha visto nunca. */
   hunters: 0.45,
   want: { missing: 2, unseen: 3 },
@@ -3407,16 +3410,17 @@ export const TRUST = {
   seconds: { sociable: 1, wary: 1, elusive: 1.15 },
   /**
    * De cerca: px de paseo hasta ella, parte de la pantalla (y tope) a la que se paran, s de estudio, s que come entre visita
-   * y visita, s que se queda curioseando y los que se queda al acabar, px/s a los que se acerca y hasta dónde (partes de la distancia de un safari, como poco, y de
-   * la que había), y lo que adelanta un bocado (el clic) y cada cuánto se le puede dar.
+   * y visita, s que se queda curioseando y los que se queda al acabar, cuánto se lleva visto cuando aparece el segundo de la
+   * escena, px/s a los que se acerca y hasta dónde (partes de la distancia de un safari, como poco, y de la que había), y lo
+   * que adelanta un bocado (el clic) y cada cuánto se le puede dar.
    */
   open: {
-    trail: 150, share: 0.36, max: 240, seconds: 11, first: [1.4, 2.2], feed: [2.4, 3.4], greet: [6, 7.4], bye: 3, pace: 34, near: 0.94, meet: 0.58,
+    trail: 150, share: 0.36, max: 240, seconds: 11, first: [1.4, 2.2], feed: [2.4, 3.4], greet: [6, 7.4], bye: 3, entrance: 0.25, pace: 34, near: 0.94, meet: 0.58,
     treat: { study: 0.14, cooldown: 2.4 },
   } as {
     readonly trail: number; readonly share: number; readonly max: number; readonly seconds: number
     readonly first: readonly [number, number]; readonly feed: readonly [number, number]; readonly greet: readonly [number, number]
-    readonly bye: number; readonly pace: number; readonly near: number; readonly meet: number; readonly treat: { readonly study: number; readonly cooldown: number }
+    readonly bye: number; readonly entrance: number; readonly pace: number; readonly near: number; readonly meet: number; readonly treat: { readonly study: number; readonly cooldown: number }
   },
   /**
    * En un safari, con todo el equipo a la vista. La sociable come de la mano cada tanto. La esquiva levanta la cabeza nada
