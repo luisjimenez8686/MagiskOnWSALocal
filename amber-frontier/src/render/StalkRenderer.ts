@@ -3,21 +3,52 @@ import { FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld
 import { GAME_HEIGHT, GROUND_Y, GROWTH, STALK } from '../game/config'
 import { SPECIES, type BodySize, type SpeciesId } from '../game/speciesCatalog'
 import type { Stalk, StalkCamp } from '../game/StalkSystem'
+import { isHunter } from '../game/StudyActs'
 import { isSea, type PlayableBiomeId } from '../game/world/biomes'
 import { FieldArt } from './FieldArt'
+import { bakePool, type Pool } from './HerdArt'
 import type { SceneLight } from './SceneLight'
-import { cageBack, cageFront, clawed, EYE, eye, eyeRing, footprint, furrow, gloom, HIDE, hideBack, hideFront, minnow, mist, MIST_W, remains, snapped, TRACK, windArrow } from './StalkArt'
+import { browsed, cageBack, cageFront, catchFish, clawed, dragonfly, EYE, eye, eyeRing, footprint, furrow, gloom, HIDE, hideBack, hideFront, minnow, mist, MIST_W, remains, roost, scrape, snapped, SPLASH, splash, TRACK, windArrow, type PrintKind } from './StalkArt'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
 import type { BakedSheet } from './sprites/sheet'
+import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from './turning'
 
 const LABEL_FONT = 'bold 9px "Courier New", monospace'
 const MAX_H = 98
 const MINNOWS = 9
 /** Hasta dónde llega el rastro por delante de la cámara para que merezca la pena pintarlo (px). */
 const REACH = 120
+
+/** Punta del morro en cada celda de una fila de la hoja: columna y altura, por parejas. Se mide una vez por fila. */
+const snouts = new WeakMap<HTMLCanvasElement, Map<string, Int16Array>>()
+function snoutsOf(s: BakedSheet, row: string): Int16Array {
+  let rows = snouts.get(s.canvas)
+  if (!rows) snouts.set(s.canvas, (rows = new Map()))
+  let at = rows.get(row)
+  if (!at) {
+    const { frameWidth: w, frameHeight: h } = s
+    const n = s.frames[row] ?? 1
+    const d = ctx2d(s.canvas).getImageData(0, (s.rows[row] ?? 0) * h, w * n, h).data
+    at = new Int16Array(n * 2)
+    for (let f = 0; f < n; f++) {
+      // El dibujo mira a la izquierda: las primeras columnas con algo más que una punta suelta.
+      let c = 0
+      let sum = 0
+      let seen = 0
+      for (; c < w && seen < 5; c++) for (let y = 0; y < h; y++) if ((d[(y * w * n + f * w + c) * 4 + 3] ?? 0) > 0) {
+        sum += y
+        seen++
+      }
+      at[f * 2] = c
+      at[f * 2 + 1] = seen > 0 ? Math.round(sum / seen) : h / 2
+    }
+    rows.set(row, at)
+  }
+  return at
+}
 
 /** Lo que se hornea de un puesto. Cada pieza, la primera vez que hace falta. */
 interface Kit {
@@ -27,8 +58,26 @@ interface Kit {
   front: HTMLCanvasElement | null
   readonly props: (HTMLCanvasElement | null)[]
 }
-/** Restos, árbol partido y roca arañada: dos de cada. */
-const PROPS = 6
+/** Dos de cada: árbol partido, roca arañada, restos, arbusto comido, posadero y tierra escarbada. */
+const DRAW_PROP = [snapped, clawed, remains, browsed, roost, scrape] as const
+const PROPS = DRAW_PROP.length * 2
+const [SNAPPED, CLAWED, REMAINS, BROWSED, ROOST, SCRAPE] = [0, 1, 2, 3, 4, 5] as const
+
+/** Lo que deja a su paso cada tipo de animal. */
+const SIGNS = {
+  hunter: [SNAPPED, CLAWED, REMAINS], browser: [SNAPPED, BROWSED, BROWSED], nibbler: [BROWSED, SCRAPE], digger: [SCRAPE, CLAWED, SCRAPE], flyer: [ROOST], swimmer: [SNAPPED],
+} as const
+type Habit = keyof typeof SIGNS
+function habitOf(id: SpeciesId): Habit {
+  if (isHunter(id)) return 'hunter'
+  const { diet, size } = SPECIES[id]
+  return diet === 'flyer' ? 'flyer' : diet === 'swimmer' ? 'swimmer' : diet === 'carnivore' ? 'digger' : size === 'small' ? 'nibbler' : 'browser'
+}
+/** Lo que está comiendo cuando se le encuentra (−1: nada en el suelo; quien vuela pesca en una charca). */
+const MEAL: Readonly<Record<Habit, number>> = { hunter: REMAINS, browser: BROWSED, nibbler: BROWSED, digger: SCRAPE, flyer: -1, swimmer: -1 }
+const PRINT_OF: Readonly<Record<Habit, PrintKind>> = { hunter: 'claw', digger: 'claw', nibbler: 'claw', browser: 'pad', flyer: 'wing', swimmer: 'claw' }
+/** Radio de la charca en la que pesca, según su tamaño (px). */
+const POOL_R: Readonly<Record<BodySize, number>> = { small: 26, medium: 36, large: 44, huge: 44 }
 
 /** Alto y ancho con los que se dibuja un animal en la escena. */
 function scaleOf(s: BakedSheet): number {
@@ -47,7 +96,9 @@ export function drawYoung(ctx: CanvasRenderingContext2D, light: SceneLight, id: 
   const k = GROWTH.hatchlingScale * scaleOf(s)
   const h = Math.round(s.frameHeight * k)
   const hop = anim === 'walk' ? Math.round(Math.abs(Math.sin(time * 9 + i * 1.7)) * 3) : 0
-  const bottom = SPECIES[id].diet === 'swimmer' ? Math.round(GROUND_Y - SWIM_ALTITUDE + 16 + i * 9 + Math.sin(time * 2.6 + i * 2) * 3 + h / 2) : GROUND_Y + 3 + i - hop
+  const diet = SPECIES[id].diet
+  const bottom = diet === 'swimmer' ? Math.round(GROUND_Y - SWIM_ALTITUDE + 16 + i * 9 + Math.sin(time * 2.6 + i * 2) * 3 + h / 2)
+    : diet === 'flyer' ? Math.round(GROUND_Y - FLYER_ALTITUDE + 14 - i * 17 + Math.sin(time * 3.1 + i * 2.2) * 4 + h / 2) : GROUND_Y + 3 + i - hop
   FieldArt.drawScaled(ctx, light.of(s.canvas), (Math.floor(time * (anim === 'walk' ? 11 : 5) + i * 2) % (s.frames[anim] ?? 1)) * s.frameWidth, (s.rows[anim] ?? 0) * s.frameHeight, s.frameWidth, s.frameHeight, x, bottom, k, east)
 }
 
@@ -84,6 +135,16 @@ export class StalkRenderer {
   private lastD = 0
   private label = ''
   private labelW = 0
+  /** Los giros del animal y del otro, si son dos. */
+  private readonly turns = new Turns()
+  private readonly keys: readonly [object, object] = [{}, {}]
+  /** Dónde tiene el morro cada uno, según se acaba de dibujar. */
+  private readonly snout: readonly [{ x: number; y: number }, { x: number; y: number }] = [{ x: 0, y: 0 }, { x: 0, y: 0 }]
+  /** Charca de pesca, y lo que se saca de ella. */
+  private pool: { key: string; art: Pool } | null = null
+  private readonly bugs = [dragonfly(0), dragonfly(1)] as const
+  private readonly fishing = catchFish()
+  private drops: HTMLCanvasElement | null = null
 
   constructor(private readonly light: SceneLight) {}
 
@@ -94,9 +155,10 @@ export class StalkRenderer {
   step(w: GameWorld, dt: number, right: number): void {
     const exp = w.expedition
     const k = exp.stalk
-    const goal = !k.on || exp.raid ? 0 : k.phase === 'trail' ? 0.4 : k.phase === 'creep' ? 0.8 : k.phase === 'watch' ? 1 : k.phase === 'study' ? (exp.event.subdue >= 0 ? 0.25 : 0.7) : k.chased ? 0.45 : 0
+    const goal = !k.on || exp.raid ? 0 : k.phase === 'trail' ? 0.4 : k.phase === 'creep' ? 0.8 : k.phase === 'watch' ? 1 : k.phase === 'study' ? (exp.event.subdue >= 0 ? 0.25 : 0.7) : k.phase === 'bluff' ? 0.8 : k.chased || k.phase === 'bolt' ? 0.45 : 0
     this.veil += Math.max(-dt * 0.5, Math.min(dt * 0.4, goal - this.veil))
-    const heat = k.chased ? (k.lost ? 0 : 0.75) : k.phase === 'watch' ? k.alarm * 0.7 + (k.mood === 'look' ? 0.18 : 0) : 0
+    // Solo es peligro de verdad con quien puede venir hacia ellos.
+    const heat = k.chased || k.phase === 'bluff' ? (k.lost ? 0 : k.chased ? 0.75 : 0.55) : k.phase === 'watch' && k.nerve !== 'bolt' ? (k.alarm * 0.7 + (k.mood === 'look' ? 0.18 : 0)) * STALK.danger[k.nerve] : 0
     this.heat += (heat - this.heat) * Math.min(1, dt * (heat > this.heat ? 9 : 1.6))
     if (k.phase === 'way') this.warm(exp.biome, this.span(w), k.species)
     const moved = exp.distance - this.lastD
@@ -108,7 +170,7 @@ export class StalkRenderer {
   private stepPrey(w: GameWorld, k: Stalk, dt: number, right: number): void {
     const e = w.expedition.event
     if (this.preyId === null) {
-      if (!k.on || k.kind !== 'hunt' || k.prey === null || this.preySeed === k.seed || !(k.phase === 'study' || (k.phase === 'watch' && k.study > 0.68))) return
+      if (!k.on || k.act !== 'hunt' || k.prey === null || this.preySeed === k.seed || !(k.phase === 'study' || (k.phase === 'watch' && k.study > 0.68))) return
       this.preyId = k.prey
       this.preySeed = k.seed
       this.preyX = right + this.half(k.prey) + 8
@@ -161,10 +223,21 @@ export class StalkRenderer {
     if (!k.back) this.backOf(k)
     else if (!k.front) this.frontOf(k)
     else {
-      const i = k.props.indexOf(null)
-      if (i >= 0) this.prop(k, i)
-      else if (isSea(biome)) this.shadeOf(id)
+      // Solo las que deja este animal.
+      const habit = habitOf(id)
+      for (const p of SIGNS[habit]) for (let v = 0; v < 2; v++) if (!k.props[p * 2 + v]) {
+        this.prop(k, p * 2 + v)
+        return
+      }
+      if (isSea(biome)) this.shadeOf(id)
+      else if (habit === 'flyer') this.poolOf(biome, id)
     }
+  }
+
+  private poolOf(biome: PlayableBiomeId, id: SpeciesId): Pool {
+    const key = `${biome}:${SPECIES[id].size}`
+    if (this.pool?.key !== key) this.pool = { key, art: bakePool(biome, POOL_R[SPECIES[id].size]) }
+    return this.pool.art
   }
 
   private backOf(k: Kit): HTMLCanvasElement {
@@ -176,13 +249,13 @@ export class StalkRenderer {
   }
 
   private prop(k: Kit, i: number): HTMLCanvasElement {
-    return (k.props[i] ??= i < 2 ? snapped(k.biome, 3 + i * 4) : i < 4 ? clawed(k.biome, i) : remains(k.biome, i))
+    return (k.props[i] ??= (DRAW_PROP[i >> 1] ?? snapped)(k.biome, i < 2 ? 3 + i * 4 : i))
   }
 
-  private print(size: BodySize, sea: boolean): HTMLCanvasElement {
-    const key = sea ? `f${size}` : size
+  private print(size: BodySize, sea: boolean, kind: PrintKind): HTMLCanvasElement {
+    const key = sea ? `f${size}` : `${kind}${size}`
     let c = this.prints.get(key)
-    if (!c) this.prints.set(key, (c = sea ? furrow(size) : footprint(size)))
+    if (!c) this.prints.set(key, (c = sea ? furrow(size) : footprint(size, kind)))
     return c
   }
 
@@ -225,7 +298,8 @@ export class StalkRenderer {
   private trail(ctx: CanvasRenderingContext2D, w: GameWorld, c: StalkCamp, sea: boolean, right: number): void {
     const kit = this.kit(w.expedition.biome, this.span(w))
     const size = SPECIES[c.species].size
-    const mark = this.print(size, sea)
+    const habit = habitOf(c.species)
+    const mark = this.print(size, sea, PRINT_OF[habit])
     const step = TRACK[size].step
     const from = c.x - c.trail - 34
     const to = c.x + c.gap - this.half(c.species) * 0.7
@@ -237,14 +311,20 @@ export class StalkRenderer {
     const room = c.trail - kit.span - HIDE.behind - 24
     const n = Math.max(1, Math.floor(room / 112))
     for (let i = 0; i < n; i++) {
-      const kind = ((c.seed >>> 4) + i) % 3
-      const img = this.prop(kit, kind * 2 + ((c.seed >>> (8 + i)) & 1))
+      const signs = SIGNS[habit]
+      const img = this.prop(kit, (signs[((c.seed >>> 4) + i) % signs.length] ?? SNAPPED) * 2 + ((c.seed >>> (8 + i)) & 1))
       const x = Math.round(c.x - c.trail + 6 + ((i + 0.2 + ((c.seed >>> (i * 3)) & 7) * 0.06) * room) / n)
       ctx.drawImage(this.light.of(img), x, GROUND_Y + 3 - img.height)
     }
     // Y lo que está comiendo ahora.
     if (sea) return
-    const meal = this.prop(kit, 4 + (c.seed & 1))
+    if (habit === 'flyer') {
+      // Quien vuela pesca al acecho sobre una charca.
+      const p = this.poolOf(w.expedition.biome, c.species)
+      ctx.drawImage(this.light.of(p.img), Math.round(c.x + c.gap - this.half(c.species) * 0.6) - p.cx, GROUND_Y - p.cy + 1)
+      return
+    }
+    const meal = this.prop(kit, MEAL[habit] * 2 + (c.seed & 1))
     ctx.drawImage(this.light.of(meal), Math.round(c.x + c.gap - this.half(c.species) * 0.86) - 36, GROUND_Y + 4 - meal.height)
   }
 
@@ -272,14 +352,66 @@ export class StalkRenderer {
       if (x > right || c.x + HIDE.ahead < right - w.width) continue
       const img = this.frontOf(kit)
       ctx.globalAlpha = c.fade
-      ctx.drawImage(this.light.of(img), x, sea ? 0 : GROUND_Y + 1 - HIDE.base)
+      ctx.drawImage(this.light.of(img), sea ? x : x - HIDE.bleed, sea ? 0 : GROUND_Y + 1 - HIDE.base)
       ctx.globalAlpha = 1
     }
   }
 
+  // ---------------------------------------------------------------- el animal
+
+  /** El animal al que se observa. Se gira de verdad al cambiar de sentido. Devuelve la altura del centro de su cuerpo. */
+  drawLead(ctx: CanvasRenderingContext2D, w: GameWorld): number {
+    const e = w.expedition.event
+    const k = w.expedition.stalk
+    const s = dinoSheets(e.species).normal
+    const anim = e.subdue >= 0 ? 'walk' : e.active ? e.pose : 'eat'
+    const fast = k.fast || k.phase === 'flee'
+    const h = Math.round(s.frameHeight * scaleOf(s))
+    const bottom = this.floorOf(e.species, h, w.time, fast ? 0.4 : 1) + Math.round(e.active ? k.dy : 0)
+    this.beast(ctx, w, 0, s, anim, Math.floor(w.time * (fast ? 13 : anim === 'roar' || anim === 'breach' ? 5 : anim === 'eat' ? 3 : 6)), Math.round(e.x), bottom, e.face < 0)
+    return bottom - h / 2
+  }
+
+  /** Dónde apoya: en el suelo o, si nada o vuela, a su altura, meciéndose. */
+  private floorOf(id: SpeciesId, h: number, time: number, sway: number): number {
+    const diet = SPECIES[id].diet
+    if (diet === 'flyer') return Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(time * 2.2) * 3 * sway + h / 2)
+    if (diet === 'swimmer') return Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(time * 1.6) * 3 * sway + h / 2)
+    return GROUND_Y + 2
+  }
+
+  /** De lado o, si acaba de cambiar de sentido, dándose la vuelta. `east`: mira hacia la derecha. */
+  private beast(ctx: CanvasRenderingContext2D, w: GameWorld, who: 0 | 1, s: BakedSheet, anim: string, tick: number, x: number, bottom: number, east: boolean): void {
+    const k = scaleOf(s)
+    const p = this.turns.progress(this.keys[who], east ? 1 : -1, w.time, turnSeconds(s.frameWidth * k) * (w.expedition.stalk.fast ? 0.6 : 1))
+    dinoTurns.warm(s, w.time)
+    const step = turnStep(p)
+    if (p < 1 && step > 0 && step < 10) {
+      const img = dinoTurns.frame(s, step)
+      FieldArt.drawScaled(ctx, this.light.of(img), 0, 0, img.width, img.height, x, bottom - (step & 1), k, pastFront(step) === east)
+      return
+    }
+    const row = s.rows[anim] === undefined ? 'idle' : anim
+    const cell = tick % (s.frames[row] ?? 1)
+    const flip = step === 0 && p < 1 ? !east : east
+    const at = snoutsOf(s, row)
+    this.snout[who].x = x + ((at[cell * 2] ?? 0) - s.frameWidth / 2) * k * (flip ? -1 : 1)
+    this.snout[who].y = bottom - (s.frameHeight - (at[cell * 2 + 1] ?? 0)) * k
+    FieldArt.drawScaled(ctx, this.light.of(s.canvas), cell * s.frameWidth, (s.rows[row] ?? 0) * s.frameHeight, s.frameWidth, s.frameHeight, x, bottom, k, flip)
+  }
+
+  /** El otro: con quien mide sus fuerzas o con quien juega. */
+  private drawMate(ctx: CanvasRenderingContext2D, w: GameWorld, k: Stalk): void {
+    const n = k.mate
+    const s = dinoSheets(k.species).normal
+    const h = Math.round(s.frameHeight * scaleOf(s))
+    if (n.fast && n.pose === 'walk') this.dust(ctx, n.x + this.half(k.species) * 0.4 * n.face, w.time + 0.3, -n.face)
+    this.beast(ctx, w, 1, s, n.pose, Math.floor(w.time * (n.fast ? 13 : n.pose === 'roar' ? 5 : n.pose === 'eat' ? 3 : 6)) + 1, Math.round(n.x), this.floorOf(k.species, h, w.time + 1, 1) - 1 + Math.round(n.dy), n.face < 0)
+  }
+
   // ---------------------------------------------------------------- lo que se presencia
 
-  /** Lo que rodea al depredador, por detrás de él: la presa, las crías, el banco de peces. */
+  /** Lo que rodea al animal, por detrás de él: la presa, las crías, el banco de peces, el otro. */
   drawCast(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const exp = w.expedition
     const k = exp.stalk
@@ -287,7 +419,10 @@ export class StalkRenderer {
     if (this.preyId !== null) this.drawPrey(ctx, w, this.preyId, e.x)
     if (!k.on || exp.raid) return
     if (isSea(exp.biome) && k.phase !== 'rest' && !k.lost) this.shoal(ctx, w, k)
-    if (k.kind === 'young' && (k.phase === 'study' || e.subdue >= 0)) {
+    if (k.mate.on) this.drawMate(ctx, w, k)
+    // A la carrera levanta polvo; al empujar, también.
+    if (k.fast && e.pose === 'walk' && !isSea(exp.biome) && SPECIES[k.species].diet !== 'flyer' && k.act !== 'pounce') this.dust(ctx, e.x + this.half(k.species) * 0.4 * e.face, w.time, -e.face)
+    if (k.act === 'young' && (k.phase === 'study' || e.subdue >= 0)) {
       const u = k.phase === 'study' && e.subdue < 0 ? k.t / STALK.scene : 1
       for (let i = 0; i < 2; i++) {
         const out = ease((u - 0.1 - i * 0.1) / 0.32)
@@ -327,7 +462,10 @@ export class StalkRenderer {
   /** Banco de peces que ronda al animal; al asustarse, se abre en todas direcciones. */
   private shoal(ctx: CanvasRenderingContext2D, w: GameWorld, k: Stalk): void {
     const e = w.expedition.event
-    const away = k.chased ? 0.2 + k.t : e.subdue >= 0 ? (STALK.outro - e.subdue) * 0.5 : k.phase === 'study' && k.kind === 'hunt' ? Math.max(0, k.t - STALK.scene * 0.3) : 0
+    const u = k.phase === 'study' ? k.t / STALK.scene : 0
+    // Al atravesarlo se abre y se vuelve a cerrar a su paso.
+    const through = k.act === 'shoal' && u > 0 && e.subdue < 0 ? Math.max(0, 1 - Math.abs(e.x - e.homeX + this.half(k.species) * 0.9) / 62) * 0.42 : 0
+    const away = k.chased || k.phase === 'bolt' ? 0.2 + k.t : e.subdue >= 0 ? (STALK.outro - e.subdue) * 0.5 : k.act === 'hunt' && u > 0 ? Math.max(0, k.t - STALK.scene * 0.3) : through
     if (away > 1.4) return
     const cx = e.homeX - this.half(k.species) * 0.9
     const cy = GROUND_Y - SWIM_ALTITUDE - 6
@@ -358,29 +496,68 @@ export class StalkRenderer {
     ctx.restore()
   }
 
-  /** Por delante del animal: las ondas de su rugido y el polvo de la carga. `cy`: altura del centro del cuerpo. */
-  drawOver(ctx: CanvasRenderingContext2D, w: GameWorld, cy: number): void {
+  /** Lo que pasa por delante de él mientras se le presencia: las libélulas, la salpicadura y el pez en el pico. */
+  private drawProps(ctx: CanvasRenderingContext2D, w: GameWorld, k: Stalk): void {
+    const e = w.expedition.event
+    const u = k.t / STALK.scene
+    const mx = this.snout[0].x
+    const my = this.snout[0].y
+    if (k.act === 'pounce' && u < 1.2) {
+      for (let i = 0; i < 3; i++) {
+        // La primera acaba en su boca; las otras se van.
+        if (i === 0 && u > 0.585) continue
+        const a = w.time * (2.3 + i * 0.4) + i * 2.1
+        const gone = Math.max(0, u - 0.62) * 260
+        let x = e.homeX - this.half(k.species) * 0.7 + Math.cos(a) * (17 + i * 9) + (i - 1) * 24 + gone * (i === 1 ? 1 : -0.8)
+        let y = GROUND_Y - (SPECIES[k.species].diet === 'flyer' ? 58 : 47) - i * 7 + Math.sin(a * 1.7) * 6 - gone * 0.5
+        if (i === 0) {
+          const near = ease((u - 0.5) / 0.08)
+          x += (mx - x) * near
+          y += (my - y) * near
+        }
+        this.flip(ctx, this.bugs[Math.floor(w.time * 16 + i) % 2 === 0 ? 0 : 1], x, y, Math.sin(a) < 0)
+      }
+      return
+    }
+    if (k.act !== 'dive') return
+    if (u > 0.47 && e.subdue < 0 && u < 0.92) {
+      this.flip(ctx, this.fishing, mx + 2 * e.face, my + 2 + Math.sin(w.time * 17) * 1.2, e.face < 0)
+    }
+    const f = Math.floor((u - 0.44) * STALK.scene * 9)
+    if (f < 0 || f >= SPLASH.n) return
+    const img = (this.drops ??= splash())
+    ctx.drawImage(img, f * SPLASH.w, 0, SPLASH.w, SPLASH.h, Math.round(mx - SPLASH.w / 2), GROUND_Y + 3 - SPLASH.h, SPLASH.w, SPLASH.h)
+  }
+
+  /** Por delante del animal: lo que atrapa, las ondas de su voz y el polvo de la carga. */
+  drawOver(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const exp = w.expedition
     const k = exp.stalk
     if (!k.on || k.lost) return
     const e = exp.event
-    const u = k.t / STALK.scene
-    const roar = (k.phase === 'study' && k.kind === 'roar' && u > 0.36 && u < 0.78 && e.subdue < 0) || (k.phase === 'charge' && k.t < STALK.charge)
-    if (roar) {
-      const x = Math.round(e.x - this.half(k.species) * 0.7)
-      ctx.strokeStyle = '#fff7d6'
-      for (let i = 0; i < 4; i++) {
-        const p = (w.time * 1.5 + i * 0.25) % 1
-        ctx.globalAlpha = 0.5 * (1 - p)
-        ctx.lineWidth = 2 - p
-        ctx.beginPath()
-        ctx.arc(x, Math.round(cy - 10), 10 + p * 74, Math.PI * 0.8, Math.PI * 1.2)
-        ctx.stroke()
-      }
-      ctx.lineWidth = 1
-      ctx.globalAlpha = 1
-    }
+    if (k.phase === 'study' && e.subdue < 0) this.drawProps(ctx, w, k)
+    const loud = e.pose === 'roar' || e.pose === 'breach'
+    if (loud && e.subdue < 0 && ((k.phase === 'study' && k.act !== 'pounce') || k.phase === 'charge' || k.phase === 'bluff')) this.voice(ctx, w, 0, e.face, k.nerve === 'bolt' ? 0.62 : 1)
+    if (k.mate.on && k.mate.pose === 'roar') this.voice(ctx, w, 1, k.mate.face, 0.8)
     if (k.phase === 'flee' && !isSea(exp.biome)) this.dust(ctx, e.x + this.half(k.species) * 0.2, w.time, -1)
+  }
+
+  /** Ondas de un rugido o de una llamada: salen de la boca, hacia donde mira. */
+  private voice(ctx: CanvasRenderingContext2D, w: GameWorld, who: 0 | 1, face: 1 | -1, size: number): void {
+    const x = Math.round(this.snout[who].x + 8 * face)
+    const y = Math.round(this.snout[who].y)
+    const mid = face > 0 ? Math.PI : 0
+    ctx.strokeStyle = '#fff7d6'
+    for (let i = 0; i < 4; i++) {
+      const p = (w.time * 1.5 + i * 0.25) % 1
+      ctx.globalAlpha = 0.5 * (1 - p)
+      ctx.lineWidth = 2 - p
+      ctx.beginPath()
+      ctx.arc(x, y, (10 + p * 74) * size, mid - Math.PI * 0.2, mid + Math.PI * 0.2)
+      ctx.stroke()
+    }
+    ctx.lineWidth = 1
+    ctx.globalAlpha = 1
   }
 
   // ---------------------------------------------------------------- el ambiente
@@ -435,7 +612,8 @@ export class StalkRenderer {
     this.gauge(ctx, Math.round(e.x), k.study, t('stalk.bar.watch'), '#4ade80')
     const s = dinoSheets(k.species).normal
     const h = s.frameHeight * scaleOf(s)
-    const top = SPECIES[k.species].diet === 'swimmer' ? GROUND_Y - SWIM_ALTITUDE - h / 2 : GROUND_Y + 2 - h
+    const diet = SPECIES[k.species].diet
+    const top = diet === 'swimmer' ? GROUND_Y - SWIM_ALTITUDE - h / 2 : diet === 'flyer' ? GROUND_Y - FLYER_ALTITUDE - h / 2 : GROUND_Y + 2 - h
     const state = k.mood === 'look' ? 2 : k.mood === 'sniff' ? 1 : 0
     const x = Math.round(e.x - this.half(k.species) * 0.5 - EYE.w / 2)
     const y = Math.max(28, Math.round(top - EYE.h - 8)) - (k.moodT < 0.14 ? 2 : 0)

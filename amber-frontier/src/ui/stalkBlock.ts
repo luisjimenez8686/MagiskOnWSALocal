@@ -1,24 +1,22 @@
 import { t, type TranslationKey } from '../i18n'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
-import { isHunter, STUDY_KINDS, type StudyKind } from '../game/StalkSystem'
+import { STUDY_KINDS, studyAct, type StudyAct } from '../game/StudyActs'
 import type { IconId } from '../render/IconArt'
 import { button, el, section, setDisabled, setLabel, setText } from './dom'
 import { sealRow } from './herdBlock'
 
-export const STUDY_ICON: Readonly<Record<StudyKind, IconId>> = { hunt: 'stalk_hunt', roar: 'stalk_roar', young: 'stalk_young' }
-
-/** Todo lo que se puede presenciar: tres escenas de cada depredador de la partida. */
-let total = -1
-function studiesTotal(): number {
-  if (total < 0) total = SPECIES_IDS.filter(isHunter).length * STUDY_KINDS.length
-  return total
+export const STUDY_ICON: Readonly<Record<StudyAct, IconId>> = {
+  hunt: 'stalk_hunt', duel: 'stalk_duel', romp: 'stalk_romp', pounce: 'stalk_pounce', dive: 'stalk_dive', shoal: 'stalk_shoal', roar: 'stalk_roar', call: 'stalk_call', young: 'stalk_young',
 }
+
+/** Todo lo que se puede presenciar: tres escenas de cada especie de la partida. */
+const STUDIES_TOTAL = SPECIES_IDS.length * STUDY_KINDS.length
 
 /** Lo que está haciendo el equipo mientras acecha. */
 function stage(world: GameWorld): TranslationKey {
   const k = world.expedition.stalk
-  return k.chased ? 'ui.stalk.now.flee' : k.phase === 'rest' ? 'ui.stalk.now.rest' : k.phase === 'watch' || k.phase === 'study' ? 'ui.stalk.now.watch' : 'ui.stalk.now.trail'
+  return k.chased ? 'ui.stalk.now.flee' : k.phase === 'bluff' ? 'ui.stalk.now.bluff' : k.phase === 'bolt' ? 'ui.stalk.now.bolt' : k.phase === 'rest' ? 'ui.stalk.now.rest' : k.phase === 'watch' || k.phase === 'study' ? 'ui.stalk.now.watch' : 'ui.stalk.now.trail'
 }
 
 /** Botón que encarga un rastro (o lo deja). `id`: esa especie; sin ella, la primera que aparezca. */
@@ -48,7 +46,7 @@ export function stalkBlock(world: GameWorld): { root: HTMLElement; update: () =>
   const update = (): void => {
     const k = exp.stalk
     const s = exp.state.stalk
-    setText(count, t('ui.stalk.count', { n: world.album.studyCount, max: studiesTotal() }))
+    setText(count, t('ui.stalk.count', { n: world.album.studyCount, max: STUDIES_TOTAL }))
     setText(state, k.on ? t(stage(world), { name: SPECIES[k.species].name })
       : s.wanted !== null ? t('ui.stalk.wanted', { name: s.wanted === 'any' ? t('ui.stalk.any') : SPECIES[s.wanted].name })
         : s.rest > 0 ? t('ui.stalk.resting', { n: s.rest })
@@ -59,13 +57,16 @@ export function stalkBlock(world: GameWorld): { root: HTMLElement; update: () =>
   return { root, update }
 }
 
-/** Sellos de los tres estudios de un depredador, y el botón para ir a por los que falten. `null` si no caza. */
+/** Sellos de los tres estudios de una especie, y el botón para ir a por los que falten. `null` si aún no se sabe acechar. */
 export function studySeals(world: GameWorld, id: SpeciesId): HTMLElement | null {
-  if (!isHunter(id) || !world.expedition.stalkKnown) return null
+  if (!world.expedition.stalkKnown) return null
   const seen = world.album.state.entries[id].studies
   const box = el('div', 'tb-col')
   box.append(el('div', 'tb-small tb-strong', t('ui.stalk.seals')))
-  box.append(sealRow(STUDY_KINDS.map((kind, i) => ({ icon: STUDY_ICON[kind], name: t(`stalk.kind.${kind}`), on: (seen & (1 << i)) !== 0 }))))
+  box.append(sealRow(STUDY_KINDS.map((kind, i) => {
+    const act = studyAct(id, kind)
+    return { icon: STUDY_ICON[act], name: t(`stalk.act.${act}`), on: (seen & (1 << i)) !== 0 }
+  })))
   if (world.expedition.canStalk(id)) {
     const order = orderButton(world, id)
     // La ficha no se repinta sola: el botón se pone al día al pulsarlo.

@@ -1345,6 +1345,16 @@ export const FIELD_STATIONS = {
   routine: { walk: 0.3, eat: 0.32, roar: 0.2 },
   roam: 26,
   roamSpeed: 15,
+  /**
+   * Los animales son salvajes: a una manada se la estudia a escondidas. Px que se deja de más hasta ella (todos a partir de
+   * `room[1]` px de escena, ninguno por debajo de `room[0]`), hueco entre el animal y la mata más cercana, separación entre
+   * matas y cuántas hay antes de llegar y, en total, como mucho. Cada `look` s (al llegar, a los `first`) un
+   * animal levanta la cabeza y mira hacia el equipo durante `stare` s.
+   */
+  wild: {
+    gap: 64, room: [420, 1000] as readonly [number, number], near: 42, step: 90, back: 3, max: 8,
+    first: [0.4, 1.6] as readonly [number, number], look: [10, 16] as readonly [number, number], stare: [1.6, 2.6] as readonly [number, number],
+  },
   /** Despedida de cada estación (s): el fósil sale a la luz, el animal se marcha tranquilo. */
   outro: { excavation: 0.75, safari: 0.9, rescue: 1.1, apex_milestone: 1.4 } as Readonly<Record<FieldStationType, number>>,
   /** Distancia (px) del líder al centro del yacimiento, normal y colosal. */
@@ -1474,6 +1484,12 @@ export const CREW_STAGE = {
   /** Paso atrás o adelante en guardia y cada cuánto se da (s). */
   guardStep: 9,
   guardEvery: [2.6, 6] as readonly [number, number],
+  /**
+   * Cerca de una manada: px/s que se anda agachado, a cuántos px de ella se agachan, desde dónde se llega a tiro de mata y
+   * lo que se separan del centro de la mata los dos que caben. `eye`: s que tarda el más lento en darse cuenta de que los
+   * miran, y en volver a moverse.
+   */
+  wild: { pace: 33, hush: 270, seek: 420, aside: 15, eye: [0.45, 1.3] as readonly [number, number] },
   /** Quienes rodean al animal: hueco hasta él y entre ellos (px). */
   flankGap: 46,
   flankStep: 34,
@@ -3290,7 +3306,7 @@ export const VISIT = { prefix: 'PARQUE-', pens: 6, maxText: 4000, pace: 1.5, spe
 export const DUCK = { level: 0.2 } as const
 
 /**
- * «El Acecho» (`StalkSystem.ts`): el estudio de un gran depredador desde un puesto camuflado. Medidas en px (35 = 1 m),
+ * «El Acecho» (`StalkSystem.ts`): el estudio de un animal salvaje desde un puesto camuflado. Medidas en px (35 = 1 m),
  * tiempos en s. Dura siempre lo mismo, sea cual sea el Poder del equipo: aquí no se gana por fuerza sino por paciencia.
  */
 export const STALK = {
@@ -3298,8 +3314,11 @@ export const STALK = {
   eyeHit: 34,
   /** Expediciones completas antes del primero, probabilidad en cada safari y safaris seguidos sin ninguno tras los que toca seguro. */
   from: 1,
-  chance: 0.12,
-  atLeast: 8,
+  chance: 0.35,
+  atLeast: 1,
+  /** A quién se sigue: parte de las veces que es un gran cazador (si los hay), y cuánto más se busca a quien le falta algo por enseñar o no se ha visto nunca. */
+  hunters: 0.45,
+  want: { missing: 2, unseen: 3 },
   /** Tras un acecho encargado desde el Mapa: safaris que han de pasar para encargar otro. */
   rest: 2,
   /** Rastro a pie, lo mínimo si la estación siguiente está cerca, últimos metros agachados y paso en cada tramo (px/s). */
@@ -3313,8 +3332,9 @@ export const STALK = {
   lead: 46,
   /** Del primero del equipo al animal: parte de lo que queda de pantalla y tope; y aire que se deja entre el animal y lo que haya en la estación siguiente. */
   gap: { share: 0.54, max: 380, clear: 24 },
-  /** s de observación tranquila que hacen falta para llegar a lo que se vino a ver. */
-  studySeconds: 26,
+  /** s de observación tranquila que hacen falta para llegar a lo que se vino a ver: con un cazador y con los demás. Desde qué parte de ellos asoma quien falte. */
+  studySeconds: { hunter: 26, other: 20 },
+  entrance: 0.62,
   /** s que dura cada estado del animal, y los de más si le ha extrañado algo. */
   mood: { first: [6, 8], feed: [5, 8], sniff: [1.6, 2.3], look: [2.8, 3.8], doubt: 1.4 } as {
     readonly first: readonly [number, number]; readonly feed: readonly [number, number]
@@ -3354,11 +3374,36 @@ export const STALK = {
    */
   charge: 1.7,
   flee: { view: 46, board: 1.1, pace: 176, turn: 1.5, pickup: 1.5, ramp: 1.3, ground: 820, look: 0.56, run: 240, accel: 260, seconds: 5.8, gap: 44, surge: 16, rest: 6 },
+  /** Lo que aprieta cada animal (0–1): por lo que haría si los descubre. */
+  danger: { charge: 1, bluff: 0.84, bolt: 0.62 },
+  /**
+   * El que amaga: s que brama, que corre hacia el puesto y que resopla ya parado; px que avanza y los que deja hasta el
+   * equipo; px/s a los que se va y s hasta que el equipo se atreve a moverse.
+   */
+  bluff: { roar: 1.3, run: 1.6, snort: 1.7, reach: 170, clear: 52, leave: 58, rest: 3 },
+  /** El que se espanta: s que tarda en reaccionar, px/s a los que huye según su talla y lo que acelera, px que sube y a qué ritmo si vuela, y s hasta que el equipo se recobra. */
+  bolt: { start: 0.5, run: { small: 215, medium: 225, large: 185, huge: 130 }, accel: 330, climb: 30, rise: 34, rest: 3.6 },
   /**
    * Recompensa. Dura lo que tres safaris y vale por ellos: fondos, ADN, experiencia y estudios que suma para el Parque;
    * la primera vez que se presencia algo, y lo que queda si los descubren.
    */
-  loot: { funds: 7, dna: 4, credits: 4, first: 0.5, partial: 0.4, partialMin: 0.35, xp: 9 },
+  loot: { funds: 10, dna: 4, credits: 4, first: 0.3, partial: 0.4, partialMin: 0.35, xp: 9 },
+} as const
+
+/**
+ * Lo que se presencia desde el puesto (`StudyActs.ts`), en px. En una ventana estrecha: parte del segundo que ha de verse
+ * (`shown`). Duelo: parte de su medio cuerpo que deja libre hasta el puesto (negativa: en la esquina la cola queda por
+ * detrás de las matas), lo que se solapan las cabezas al chocar, desde dónde se retan, lo que empujan y tiembla el
+ * empujón, y a cuánto se va el que cede (`seconds`: lo que dura la escena). Carreras: lo más que se apiñan y cuánto le saca
+ * (partes de la suma de sus medios cuerpos), lo que corren y lo que brincan. Picado y banco de peces: cuánto suben, bajan y
+ * se abren.
+ */
+export const STUDY_ACT = {
+  shown: 0.5,
+  duel: { tail: -0.45, lock: 10, stand: 34, push: 24, shove: 3, leave: 120, seconds: 7 },
+  romp: { tight: 0.72, ahead: 0.82, run: 58, hop: 4 },
+  dive: { up: 16, down: 31 },
+  shoal: { from: 0.12, to: 0.78, wide: 40, high: 11 },
 } as const
 
 /**
@@ -3367,8 +3412,8 @@ export const STALK = {
  */
 export const HERD_SCENE = {
   /** Probabilidad en cada safari con al menos dos animales, y safaris seguidos sin ninguna tras los que toca seguro. */
-  chance: 0.1,
-  atLeast: 12,
+  chance: 0.25,
+  atLeast: 5,
   seconds: { courtship: 8, sentinel: 8, waterhole: 9, flyby: 10 },
   /** El instante bueno: un clic entonces se lleva la mejor foto; si nadie pulsa, la hace el equipo al terminar. */
   prime: {

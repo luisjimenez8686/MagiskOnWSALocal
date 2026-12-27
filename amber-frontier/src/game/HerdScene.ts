@@ -47,11 +47,11 @@ const HALF: Readonly<Record<BodySize, number>> = { small: 34, medium: 52, large:
 export const halfOf = (id: SpeciesId): number => HALF[SPECIES[id].size]
 
 /** Va de 0 a 1 mientras `u` pasa de `a` a `b`, sin tirones. */
-const ramp = (u: number, a: number, b: number): number => {
+export const ramp = (u: number, a: number, b: number): number => {
   const v = Math.max(0, Math.min(1, (u - a) / (b - a)))
   return v * v * (3 - 2 * v)
 }
-const during = (u: number, a: number, b: number): boolean => u >= a && u < b
+export const during = (u: number, a: number, b: number): boolean => u >= a && u < b
 
 export class HerdScene {
   /** `way`: ya se sabe lo que harán, pero aún están llegando; `act`: está pasando; `part`: se acabó y el segundo vuelve a su sitio. */

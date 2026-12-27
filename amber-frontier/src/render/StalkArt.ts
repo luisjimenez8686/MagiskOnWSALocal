@@ -12,8 +12,9 @@ import { BONE, MATS, type Mats } from './destinations/kit'
 import { hash } from './sprites/dino/Raster'
 
 /**
- * Lo que se pinta en «El Acecho»: las huellas y los destrozos de un depredador, el puesto camuflado desde el que se le
- * observa (bajo el agua, una jaula) y los avisos de lo que está haciendo. A la escala de siempre: 35 px por metro.
+ * Lo que se pinta en «El Acecho»: las huellas y los rastros de cada tipo de animal, el puesto camuflado desde el que se le
+ * observa (bajo el agua, una jaula), lo que se presencia y los avisos de lo que está haciendo. A la escala de siempre: 35 px
+ * por metro.
  */
 
 /** Largo de la pisada y zancada, por tamaño (px): 34, 50 y 74 cm de pie. */
@@ -27,8 +28,11 @@ export const TRACK: Readonly<Record<BodySize, { readonly len: number; readonly s
 const HOLE = rgb('#1c1420')
 const RIM = rgb('#fff2d2')
 
-/** Pisada de tres dedos con sus garras, hundida en el suelo que toque: sombra dentro y el reborde iluminado. */
-export function footprint(size: BodySize): HTMLCanvasElement {
+/** Quién la dejó: tres dedos con garras, un pie ancho y redondo de herbívoro, o las patas y los nudillos de un pterosaurio. */
+export type PrintKind = 'claw' | 'pad' | 'wing'
+
+/** Pisada hundida en el suelo que toque: sombra dentro y el reborde iluminado. */
+export function footprint(size: BodySize, kind: PrintKind = 'claw'): HTMLCanvasElement {
   const s = TRACK[size].len
   const w = s + 8
   const h = Math.max(7, Math.round(s * 0.42) + 5)
@@ -37,6 +41,18 @@ export function footprint(size: BodySize): HTMLCanvasElement {
   const inside = (x: number, y: number): number => {
     const u = (x - 3) / s
     const v = (y - cy) / (s * 0.42)
+    if (kind === 'pad') {
+      // Planta casi redonda y, delante, tres uñas romas.
+      let d = Math.hypot((u - 0.4) / 0.36, v / 0.86)
+      for (const a of [-0.52, 0, 0.52]) d = Math.min(d, Math.hypot((u - (0.82 - a * a * 0.5)) / 0.13, (v - a) / 0.24))
+      return d
+    }
+    if (kind === 'wing') {
+      // Pie estrecho y, al lado, la huella de los dedos de la mano con la que se apoya.
+      let d = Math.hypot((u - 0.24) / 0.24, (v - 0.36) / 0.26)
+      for (const [a, b] of [[0.78, -0.5], [0.94, -0.12], [0.66, -0.82]] as const) d = Math.min(d, Math.hypot((u - a) / 0.12, (v - b) / 0.2))
+      return d
+    }
     // Talón y tres dedos que se abren hacia donde va.
     let d = Math.hypot((u - 0.2) / 0.2, v / 0.3)
     for (const [a, l] of [[-0.42, 0.86], [0, 1], [0.42, 0.86]] as const) {
@@ -124,10 +140,173 @@ export function clawed(biome: PlayableBiomeId, seed: number): HTMLCanvasElement 
   return p.canvas()
 }
 
+/** Un arbusto comido hasta los tallos: puntas mordidas, claras, y las hojas que se cayeron de la boca. */
+export function browsed(biome: PlayableBiomeId, seed: number): HTMLCanvasElement {
+  const p = new Painter(88, 46)
+  const m = MATS[biome]
+  const base = 44
+  const raw = ramp('#e2c08a', 0.9)
+  // Lo que queda sin comer, a un lado.
+  if (m.plant === 'pine') clump(p, 66, base - 9, 14, 10, m.leaf, seed + 2, { ...(m.cap ? { dots: m.cap, dotAmount: 0.26 } : {}) })
+  else fernBush(p, 68, base, 25, m.leaf, seed + 2)
+  for (let i = 0; i < 7; i++) {
+    const x = 16 + i * 6 + hash(seed, i) * 3
+    const h = 11 + hash(seed, i + 10) * 13
+    const lean = (hash(seed, i + 20) - 0.5) * 12
+    limb(p, [[x, base], [x + lean * 0.4, base - h * 0.5], [x + lean, base - h]], 3, 1.8, m.bark, seed + i, { bark: 0.3 })
+    p.put(x + lean, base - h - 1, tone(raw, 0.7))
+    p.put(x + lean + 1, base - h - 1, tone(raw, 0.3))
+    // Algún brote suelto que se le escapó.
+    if (hash(seed, i + 30) > 0.55) tuft(p, x + lean * 0.5, base - h * 0.45, 5, 4, m.leaf, seed + i * 3, { spread: 1 })
+  }
+  // Hojas por el suelo, con el bocado a la vista.
+  for (let i = 0; i < 16; i++) {
+    const x = 4 + hash(seed, i + 50) * 72
+    const y = base - 1 + (i % 3)
+    const c = tone(m.leaf, 0.35 - (i % 3) * 0.3)
+    for (let k = 0; k < 3 + (i % 2); k++) p.put(x + k, y - (k === 1 ? 1 : 0), c)
+  }
+  return p.canvas()
+}
+
+/** Donde se posa a descansar: una roca con chorreones blancos, plumón y raspas de pescado al pie. */
+export function roost(biome: PlayableBiomeId, seed: number): HTMLCanvasElement {
+  const p = new Painter(66, 50)
+  const m = MATS[biome]
+  const top = 34 + hash(seed, 2) * 8
+  rock(p, 32, 49, 19, top, m.strata?.[0] ?? m.rock, seed, m.cap ? { cap: m.cap } : {})
+  const white = rgb('#f4f1e4')
+  const dim = rgb('#cfc9b4')
+  for (let i = 0; i < 5; i++) {
+    const x = 22 + i * 5 + hash(seed, i + 3) * 3
+    let y = 49 - top
+    while (y < 49 && !p.has(x, y)) y++
+    const n = 7 + hash(seed, i + 8) * 15
+    for (let k = 0; k < n; k++) {
+      if (!p.has(x, y + k)) break
+      p.put(x + (k > n * 0.6 ? 1 : 0), y + k, k % 5 === 4 ? dim : white, 0.92)
+      if (k < 3) p.put(x + 1, y + k, white, 0.8)
+    }
+  }
+  // Una raspa y dos plumas.
+  for (let k = 0; k < 9; k++) {
+    p.put(5 + k, 47, tone(BONE, 0.6))
+    if (k > 1 && k < 8 && k % 2 === 0) for (const d of [-2, -1, 1]) p.put(5 + k - 1, 47 + d, tone(BONE, d < 0 ? 0.5 : -0.2))
+  }
+  for (const [x, y] of [[54, 46], [60, 48]] as const) for (let k = 0; k < 6; k++) p.put(x + k, y - Math.round(Math.sin(k * 0.6) * 2), k > 3 ? dim : white)
+  return p.canvas()
+}
+
+/** Donde ha estado escarbando: el hoyo, la tierra removida y las piedrecillas que ha apartado. */
+export function scrape(biome: PlayableBiomeId, seed: number): HTMLCanvasElement {
+  const p = new Painter(64, 22)
+  const m = MATS[biome]
+  const base = 20
+  p.begin()
+  p.area(30, base - 11, 60, base + 1, (x, y) => {
+    const h = 9 * Math.sin(clamp((x - 31) / 27, 0, 1) * Math.PI) * (0.86 + p.noise(x, 1, 5, seed) * 0.3)
+    if (base - y > h) return null
+    return tone(m.soil, 0.1 + (base - y) * 0.07 - (x - 40) * 0.02 + (p.noise(x, y, 2, seed) - 0.5) * 0.7)
+  })
+  p.end({ ink: 0.4, shadow: 0 })
+  for (let y = 0; y < 5; y++) for (let x = 6; x < 32; x++) {
+    const d = Math.hypot((x - 19) / 12, (y - 2) / 2.6)
+    if (d < 1) p.put(x, base - 2 + y, HOLE, 0.62 - d * 0.25)
+    else if (d < 1.3 && y > 1) p.put(x, base - 2 + y, RIM, 0.3)
+  }
+  for (let i = 0; i < 5; i++) rock(p, 36 + hash(seed, i) * 24, base + 1, 2.4, 2.6, m.rock, seed + i)
+  if (!isSea(biome)) tuft(p, 4, base + 1, 6, 5, m.leaf, seed + 1)
+  return p.canvas()
+}
+
+/** Una libélula de un palmo largo: el cuerpo y las cuatro alas, arriba o abajo. */
+export function dragonfly(beat: 0 | 1): HTMLCanvasElement {
+  const p = new Painter(15, 11)
+  const wing = rgb('#e8fbff')
+  for (const [x, l] of [[4, 5], [8, 5]] as const) for (let k = 1; k <= l; k++) {
+    const y = 6 + (beat ? k * 0.8 : -k)
+    p.put(x + k * 0.5, y, wing)
+    p.put(x + 1 + k * 0.5, y, wing, 0.86)
+    p.put(x + 2 + k * 0.5, y, rgb('#7fb7c8'), 0.7)
+  }
+  const body = ramp('#1fb6a6', 1, '#0b3f52', '#d8fff0')
+  p.begin()
+  for (let k = 0; k < 10; k++) p.put(3 + k, 6 + (k > 7 ? -1 : 0), tone(body, 0.7 - k * 0.12))
+  p.put(4, 5, tone(body, 0.9))
+  p.put(5, 5, tone(body, 0.5))
+  p.end({ ink: 0.5, shadow: 0 })
+  p.put(2, 6, rgb('#e2453a'))
+  return p.canvas()
+}
+
+/** El pez que se lleva en el pico (mira a la izquierda). */
+export function catchFish(): HTMLCanvasElement {
+  const p = new Painter(17, 9)
+  const r = ramp('#9fc4d8', 0.9, '#2a4a68', '#ffffff')
+  p.begin()
+  p.area(0, 1, 13, 8, (x, y) => (Math.hypot((x - 6.4) / 6, (y - 4.4) / 2.6) > 1 ? null : tone(r, 0.7 - (y - 4) * 0.42)))
+  for (let k = 0; k < 4; k++) for (const d of [-1, 1]) for (let j = 0; j <= k; j++) p.put(12 + k, 4.4 + d * j * 0.8, tone(r, -0.2))
+  p.end({ ink: 0.6, shadow: 0 })
+  p.put(3, 3, HOLE)
+  return p.canvas()
+}
+
+export const SPLASH = { n: 7, w: 62, h: 34 } as const
+/** Salpicadura al tocar el agua: la corona sube, se abre y cae. Tira de `SPLASH.n` fotogramas, con el agua en la última fila. */
+export function splash(): HTMLCanvasElement {
+  const p = new Painter(SPLASH.w * SPLASH.n, SPLASH.h)
+  const white = rgb('#f4fdff')
+  const blue = rgb('#a9e2f2')
+  for (let f = 0; f < SPLASH.n; f++) {
+    const u = (f + 0.6) / SPLASH.n
+    const cx = SPLASH.w * (f + 0.5)
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 21 - 0.5) * 2
+      const v = 0.6 + hash(7, i) * 0.6
+      const x = cx + a * 27 * u * v
+      const y = SPLASH.h - 2 - (4 * 27 * v * (1 - Math.abs(a) * 0.45)) * u * (1 - u * 0.96)
+      if (y > SPLASH.h - 2) continue
+      const s = u < 0.55 ? 2 : 1
+      for (let q = 0; q < s; q++) {
+        p.put(x, y + q, i % 3 ? white : blue, 1 - u * 0.35)
+        if (i % 2) p.put(x + 1, y + q, blue, 0.8 - u * 0.4)
+      }
+    }
+    // El anillo que se abre sobre el agua.
+    for (let k = 0; k < 60; k++) {
+      const a = (k / 60) * Math.PI * 2
+      p.put(cx + Math.cos(a) * (6 + 22 * u), SPLASH.h - 2 + Math.sin(a) * 1.6, white, 0.8 * (1 - u))
+    }
+  }
+  return p.canvas()
+}
+
+/** Mata suelta tras la que se agacha quien se acerca a una manada (bajo el agua, una roca con corales). */
+export function thicket(biome: PlayableBiomeId, seed: number): HTMLCanvasElement {
+  // Con margen de sobra a los lados: las frondas se abren mucho más allá del pie.
+  const p = new Painter(130, 60)
+  const m = MATS[biome]
+  const base = 59
+  if (isSea(biome)) {
+    rock(p, 67, base, 22, 17, m.rock, seed, m.cap ? { cap: m.cap } : {})
+    tubes(p, 45, base, 22, ramp('#c86a9a', 1, '#3a1450'), seed)
+    tubes(p, 86, base, 17, ramp('#e08a5a', 1, '#5a1f3a'), seed + 3)
+    return p.canvas()
+  }
+  rock(p, 74, base, 11, 9, m.rock, seed, m.cap ? { cap: m.cap } : {})
+  // Las colas de caballo son un tallo cada una: hacen falta muchas más para tapar a alguien.
+  const n = m.plant === 'horsetail' ? 11 : 4
+  for (let i = 0; i < n; i++) cover(p, m, 42 + (i * 39) / (n - 1) + hash(seed, i) * 5, base - (i % 2) * 2, 21 + hash(seed, i + 9) * 9, seed + i * 5)
+  return p.canvas()
+}
+
 // ------------------------------------------------------------------ el puesto
 
-/** Lo que sobresale el puesto por detrás del último del equipo y por delante del primero (px). */
-export const HIDE = { behind: 34, ahead: 32, h: 86, base: 78, cageH: 96, cageBase: 88 } as const
+/**
+ * Lo que sobresale el puesto por detrás del último del equipo y por delante del primero (px). `bleed`: lo que las matas de
+ * delante se salen por cada lado, para que no acaben en un corte recto.
+ */
+export const HIDE = { behind: 34, ahead: 32, h: 86, base: 78, cageH: 96, cageBase: 88, bleed: 26 } as const
 
 /** La mata propia de cada isla con la que se tapan. */
 function cover(p: Painter, m: Mats, x: number, base: number, s: number, seed: number): void {
@@ -219,12 +398,13 @@ export function hideBack(biome: PlayableBiomeId, w: number, seed: number): HTMLC
 
 /** Por delante: matas hasta la rodilla que tapan las piernas y, frente al animal, el parapeto con su mirilla. */
 export function hideFront(biome: PlayableBiomeId, w: number, seed: number): HTMLCanvasElement {
+  const B = HIDE.bleed
   const W = w + HIDE.behind + HIDE.ahead
-  const p = new Painter(W, HIDE.h)
+  const p = new Painter(W + B * 2, HIDE.h)
   const m = MATS[biome]
   const base = HIDE.base + 8
   // Parapeto: dos horquillas, un travesaño y ramaje; por encima asoman los prismáticos.
-  const px = W - 15
+  const px = B + W - 15
   post(p, px - 5, base - 41, base, 3, m.bark, { kind: 'wood' })
   post(p, px + 7, base - 38, base, 3, m.bark, { kind: 'wood' })
   bar(p, px - 9, base - 35, px + 11, base - 32, 3, m.bark)
@@ -232,7 +412,7 @@ export function hideFront(biome: PlayableBiomeId, w: number, seed: number): HTML
   const n = Math.round(W / 19)
   for (let i = 0; i < n; i++) {
     const u = (i + 0.3 + hash(seed, i + 80) * 0.5) / n
-    cover(p, m, 6 + u * (W - 34), base - (i % 2) * 2, 13 + hash(seed, i + 90) * 5, seed + i * 3)
+    cover(p, m, B + 6 + u * (W - 34), base - (i % 2) * 2, 13 + hash(seed, i + 90) * 5, seed + i * 3)
   }
   return p.canvas()
 }

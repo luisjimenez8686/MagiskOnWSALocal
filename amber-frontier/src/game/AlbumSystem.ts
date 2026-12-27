@@ -3,7 +3,7 @@ import type { DinoPose } from './ExpeditionSystem'
 import { perSpecies, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { bits, REGION_IDS, SPECIAL_MORPHS } from './sanctuary/Genome'
 import { herdBit, herdMask, type HerdKind } from './HerdScene'
-import { ALL_STUDIES, isHunter, STUDY_KINDS, type StudyKind } from './StalkSystem'
+import { ALL_STUDIES, STUDY_KINDS, type StudyKind } from './StudyActs'
 
 /**
  * Álbum de Campo: enciclopedia de especies vistas, mejor foto de cada una y estadísticas.
@@ -28,7 +28,7 @@ export interface AlbumEntry {
   defeats: number
   /** (F6·47) Mejor puntuación de foto: 0 (sin foto) a 3 estrellas. */
   stars: number
-  /** «El Acecho»: lo que se ha llegado a presenciar de un depredador (bitmask de STUDY_KINDS). */
+  /** «El Acecho»: lo que se ha llegado a presenciar de esta especie (bitmask de STUDY_KINDS). */
   studies: number
   /** (L5·22) Escenas de manada fotografiadas (bitmask de HERD_KINDS). */
   scenes: number
@@ -222,7 +222,7 @@ export function parseAlbum(v: unknown): AlbumState {
       morphs: posInt(e['morphs'], 0, 0, (1 << SPECIAL_MORPHS.length) - 1),
       regions: posInt(e['regions'], 0, 0, (1 << REGION_IDS.length) - 1),
       defeats: posInt(e['defeats'], 0, 0, 1e9),
-      studies: isHunter(id) ? posInt(e['studies'], 0, 0, ALL_STUDIES) : 0,
+      studies: posInt(e['studies'], 0, 0, ALL_STUDIES),
       scenes: posInt(e['scenes'], 0, 0, 255) & herdMask(id),
       // Fotos de antes de la Fase 6: valen 1 estrella.
       stars: posInt(e['stars'], posInt(e['photos'], 0, 0, 1e9) > 0 ? 1 : 0, 0, 3),

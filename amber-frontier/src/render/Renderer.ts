@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE } from '../game/config'
+import { CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
@@ -151,6 +151,9 @@ const AFFIX_LABEL: Readonly<Record<EnemyAffix, TranslationKey | null>> = {
 const AFFIX_FONT = 'bold 8px "Courier New", monospace'
 /** Lo que se deja bajo el HUD o la barra de recorrido para que quepa una letra. */
 const FLOAT_ROOM = 12
+/** A partir de cuántas letras un texto flotante es una frase, y lo que ocupa cada una de alto (px). */
+const FLOAT_PHRASE = 5
+const FLOAT_LINE = 12
 /** Ancho que puede ocupar la barra de recorrido en la esquina derecha (px). */
 const NAV_ROOM = 420
 /** Lo que asoma el equipo (vehículo incluido) por fuera de su encuadre: más lejos ya no se dibuja. */
@@ -213,6 +216,8 @@ export class Renderer {
   private readonly edge: HTMLCanvasElement = edgeFade()
   /** Renglones ya cortados de cada aviso. */
   private readonly toastCache = new WeakMap<Toast, readonly string[]>()
+  /** Altura a la que se ha dibujado cada texto flotante en este fotograma. */
+  private readonly floatY = new Float32Array(LIMITS.floatingTexts)
   private readonly eyeLabel: Caption = { text: '', width: 0 }
   private readonly restLabel: Caption = { text: '', width: 0 }
   private readonly careLabel: Caption = { text: '', width: 0 }
@@ -821,14 +826,24 @@ export class Renderer {
     this.drawAhead(ctx, w, right)
     this.field.drawClues(ctx, exp.clues, w.time, isSea(exp.biome))
     this.stalk.drawBack(ctx, w, right)
+    // Al acecho hay unas matas de por medio: el animal queda siempre detrás de todo el equipo.
+    const beyond = exp.stalk.quiet
+    if (beyond) {
+      this.stations.drawDug(ctx, exp)
+      this.stalk.drawCast(ctx, w)
+      if (exp.hasEvent) this.drawEvent(ctx, w, e)
+    }
     this.drawCrew(ctx, w, true)
     // (L3·ajuste) Oleada en espera a la derecha, detrás del dinosaurio que combate.
-    this.stations.drawDug(ctx, exp)
+    if (!beyond) this.stations.drawDug(ctx, exp)
     this.herd.drawPool(ctx, w, right)
+    this.herd.drawCover(ctx, w, right, false)
     if (exp.hasEvent && e.kind === 'encounter') for (let k = exp.waitingCount; k >= 1; k--) this.drawWaiting(ctx, w, k, right)
     if (exp.twinStanding) this.drawTwin(ctx, w, e, right)
-    this.stalk.drawCast(ctx, w)
-    if (exp.hasEvent) this.drawEvent(ctx, w, e)
+    if (!beyond) {
+      this.stalk.drawCast(ctx, w)
+      if (exp.hasEvent) this.drawEvent(ctx, w, e)
+    }
     this.herd.drawShore(ctx, w, right)
     if (exp.calf.state !== 'none') this.drawCalf(ctx, w)
     const order = w.formation()
@@ -848,6 +863,7 @@ export class Renderer {
     }
     this.drawCrew(ctx, w, false)
     this.stalk.drawFront(ctx, w, right)
+    this.herd.drawCover(ctx, w, right, true)
     // (L5·22) En el vuelo rasante pasan por encima de todos.
     if (exp.hasEvent && exp.scene.on && e.active && e.subdue < 0) {
       if (exp.scene.kind === 'flyby') {
@@ -897,7 +913,8 @@ export class Renderer {
     o.shots = fighting && !field ? exp.squad.shots : null
     o.hurt = fighting ? exp.squad.hurt : 0
     o.recoil = field ? 8 : 14
-    o.cheer = this.party > 0
+    // Al acecho nadie se pone a dar saltos.
+    o.cheer = this.party > 0 && !exp.stalk.quiet
     this.crew.draw(ctx, w, w.cast, o, behind)
   }
 
@@ -1199,6 +1216,12 @@ export class Renderer {
       if (e.active && e.subdue < 0) this.stations.drawGust(ctx, e, Math.round(e.x) - (e.boss ? 122 : 62), 40, w.time)
       return
     }
+    if (e.kind === 'encounter' && w.expedition.stalk.on) {
+      this.strike.solve(e.species, Infinity, 99, STRIKE.wind, false, 0, 0, w.time)
+      this.enemyY = this.stalk.drawLead(ctx, w)
+      if (e.active) this.stalk.drawOver(ctx, w)
+      return
+    }
     if (e.kind === 'encounter') {
       const sheets = dinoSheets(e.species)
       const sheet = e.flared || e.rareVariant ? sheets.rare : sheets.normal
@@ -1218,9 +1241,7 @@ export class Renderer {
       bottom -= Math.round(w.expedition.diveHeight)
       const top = bottom - h
       this.enemyY = top + h / 2
-      // «El Acecho»: no se desvanece ni se aparta, se va andando; y cuando carga, corre.
-      const stalk = w.expedition.stalk
-      const tick = Math.floor(w.time * (e.fever || stalk.phase === 'flee' || (stalk.kind === 'hunt' && stalk.phase === 'study' && anim === 'walk' && e.face < 0) ? 13 : anim === 'roar' ? 5 : stalk.on && anim === 'eat' ? 3 : 6))
+      const tick = Math.floor(w.time * (e.fever ? 13 : anim === 'roar' ? 5 : 6))
       if (e.ancestral && e.subdue < 0) this.ancestralAura(ctx, Math.round(e.x), bottom, h, Math.round(fw * k), w.time)
       // Aura dorada (Élite) o carmesí (Jefe Apex) bajo el dinosaurio.
       if ((e.elite || e.boss) && e.subdue < 0) {
@@ -1242,10 +1263,10 @@ export class Renderer {
       const charging = e.charge >= 0 || e.ramFollow >= 0
       s.solve(e.species, held ? Infinity : nextHit(e), fights && !field ? e.struckT : 99, charging ? chargeTime(e) : STRIKE.wind, charging || e.struckBig, e.x - (fw * k) / 2 - w.expedition.teamFrontX, GROUND_Y - STRIKE_SKIM - (bottom - h / 2), w.time)
       // Al ser sometido se inclina y cae hacia atrás.
-      const ex = e.x + (e.subdue >= 0 && !stalk.on ? Math.round((1 - sub) * (field ? 46 : 10)) : 0)
+      const ex = e.x + (e.subdue >= 0 ? Math.round((1 - sub) * (field ? 46 : 10)) : 0)
       const away = e.fever || (field && (e.subdue >= 0 || (e.active && e.face < 0)))
       const pose = s.flip && s.style === 'dive' ? 'walk' : anim
-      if (sub < 1 && !stalk.on) ctx.globalAlpha = Math.max(0, field ? Math.min(1, sub * 2.4) : sub)
+      if (sub < 1) ctx.globalAlpha = Math.max(0, field ? Math.min(1, sub * 2.4) : sub)
       // (L3·4) Piel Camaleónica sin revelar: medio transparente.
       else if (e.affix === 'chameleon' && w.expedition.squad.camouflaged) ctx.globalAlpha = 0.5 + 0.1 * Math.sin(w.time * 3)
       else if (e.station === 'rescue' && !e.active) ctx.globalAlpha = w.expedition.siteFade
@@ -1264,10 +1285,6 @@ export class Renderer {
       if (field && e.station !== 'safari') this.stations.drawTrap(ctx, w.expedition, e, top + h / 2, fw * k, w.time)
       if (!e.active) return
       const cx = Math.round(e.x)
-      if (stalk.on) {
-        this.stalk.drawOver(ctx, w, top + h / 2)
-        return
-      }
       if (field && e.subdue >= 0) {
         if (e.station !== 'safari') this.stations.drawHeart(ctx, ex - fw * k * 0.26, Math.max(52, top), 1 - sub, w.time)
         return
@@ -1741,12 +1758,22 @@ export class Renderer {
     // Con un cartel puesto, lo que cruza por él sube solo hasta su borde de abajo.
     const sign = w.mode === 'expedition' && (this.bossBanner > 0 || this.waveBanner > 0) ? bannerTop(viewWidth(ctx), this.hudBottom) + 30 + FLOAT_ROOM : 0
     const reach = (this.bossBanner > 0 ? 260 : this.waveW) / 2 + 50
-    for (const f of w.floats.items) {
+    const list = w.floats.items
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i]
+      if (!f) continue
       const x = (f.x | 0) - off
       const life = Math.max(0, 1 - f.age / FLOATING_TEXT.life)
       // Sube entero por debajo del HUD y de la barra de recorrido: ninguno acaba tapado.
       const top = Math.max(12, Math.abs(x - viewWidth(ctx) / 2) < reach ? sign : 0, x < this.hudRight ? this.hudBottom + FLOAT_ROOM : 0, this.navBottom > 0 && x > viewWidth(ctx) - NAV_ROOM ? this.navBottom + FLOAT_ROOM : 0)
-      const y = (f.y + Math.max(0, top - (f.y - FLOATING_TEXT.rise * life))) | 0
+      let y = (f.y + Math.max(0, top - (f.y - FLOATING_TEXT.rise * life))) | 0
+      // Dos frases que coinciden en el mismo sitio van una debajo de otra (las cifras sueltas sí pueden amontonarse).
+      if (f.text.length > FLOAT_PHRASE) for (let j = 0; j < i; j++) {
+        const o = list[j]
+        const at = this.floatY[j] ?? 0
+        if (o && o.text.length > FLOAT_PHRASE && Math.abs(o.x - f.x) < 100 && Math.abs(at - y) < FLOAT_LINE) y = at + FLOAT_LINE
+      }
+      this.floatY[i] = y
       ctx.font = f.big ? FONT : SMALL_FONT
       ctx.globalAlpha = life
       ctx.fillStyle = OUTLINE

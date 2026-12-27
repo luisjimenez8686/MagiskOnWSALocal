@@ -31,6 +31,7 @@ export type IconId =
   | 'syringe' | 'museum'
   | 'station_excavation' | 'station_safari' | 'station_rescue' | 'station_apex' | 'station_arena'
   | 'station_stalk' | 'stalk_hunt' | 'stalk_roar' | 'stalk_young'
+  | 'stalk_duel' | 'stalk_romp' | 'stalk_pounce' | 'stalk_dive' | 'stalk_shoal' | 'stalk_call'
   | 'herd_court' | 'herd_watch' | 'herd_drink' | 'herd_flyby'
   | `dest_${DestinationKind}`
   | WorkIconId
@@ -107,6 +108,68 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId |
     for (const x of [4, 6, 9, 11]) px(ctx, x, 9, '#fef3c7')
     px(ctx, 6, 12, '#d6b26c')
     px(ctx, 10, 13, '#d6b26c')
+  },
+  stalk_duel: (ctx) => {
+    // Dos cabezas con cuernos que chocan, y las chispas del golpe.
+    for (const [x, d, c, hi] of [[4, 1, '#65a30d', '#a3e635'], [11, -1, '#b45309', '#fbbf24']] as const) {
+      ooval(ctx, x, 10, 4, 4, c)
+      fill(ctx, x - 2, 7, 4, 1, hi)
+      ostroke(ctx, x + d, 7, x + d * 3, 3, 1, '#fffbeb')
+      px(ctx, x + d, 9, '#1a1c2c')
+    }
+    for (const [x, y] of [[7, 1], [8, 0], [5, 0], [10, 1], [7, 5], [8, 6]] as const) px(ctx, x, y, '#fde047')
+  },
+  stalk_romp: (ctx) => {
+    // Uno corre detrás del otro, con las marcas de la carrera.
+    for (const [x, y, c, hi] of [[4, 11, '#0e7490', '#22d3ee'], [11, 6, '#c2410c', '#fb923c']] as const) {
+      ooval(ctx, x, y, 3, 2, c)
+      orect(ctx, x + 1, y - 4, 3, 3, hi)
+      px(ctx, x + 3, y - 3, '#1a1c2c')
+      ostroke(ctx, x - 1, y + 2, x - 2, y + 4, 1, c)
+      ostroke(ctx, x + 1, y + 2, x + 3, y + 3, 1, c)
+    }
+    for (const [x, y, n] of [[0, 3, 4], [1, 5, 3], [8, 14, 6]] as const) fill(ctx, x, y, n, 1, '#fef3c7')
+  },
+  stalk_pounce: (ctx) => {
+    // Una libélula y el arco del salto.
+    for (const [x0, y0, x1, y1] of [[8, 5, 3, 1], [8, 5, 13, 1], [8, 6, 3, 9], [8, 6, 13, 9]] as const) ostroke(ctx, x0, y0, x1, y1, 2, '#bae6fd')
+    ostroke(ctx, 8, 3, 8, 12, 2, '#0d9488')
+    ooval(ctx, 8, 3, 2, 2, '#2dd4bf')
+    px(ctx, 7, 2, '#ef4444')
+    px(ctx, 9, 2, '#ef4444')
+    for (const [x, y] of [[1, 15], [2, 13], [4, 12], [12, 12], [14, 13], [15, 15]] as const) px(ctx, x, y, '#fde047')
+  },
+  stalk_dive: (ctx) => {
+    // Cae en picado sobre el agua.
+    otri(ctx, 2, 1, 9, 6, 4, 8, '#fb923c')
+    otri(ctx, 13, 0, 9, 7, 6, 5, '#c2410c')
+    ostroke(ctx, 7, 6, 11, 11, 2, '#fdba74')
+    ostroke(ctx, 11, 11, 13, 13, 1, '#fef3c7')
+    fill(ctx, 0, 14, 16, 2, '#0284c7')
+    fill(ctx, 1, 14, 5, 1, '#7dd3fc')
+    for (const [x, y] of [[9, 13], [15, 11], [15, 13], [10, 15]] as const) px(ctx, x, y, '#e0f2fe')
+  },
+  stalk_shoal: (ctx) => {
+    // El banco se abre a su paso.
+    for (const [x, y, c] of [[3, 3, '#7dd3fc'], [11, 2, '#bae6fd'], [2, 12, '#bae6fd'], [11, 13, '#7dd3fc']] as const) {
+      ooval(ctx, x, y, 2, 1, c)
+      px(ctx, x + 3, y - 1, c)
+      px(ctx, x + 3, y + 1, c)
+      px(ctx, x - 1, y, '#1a1c2c')
+    }
+    ooval(ctx, 7, 8, 6, 2, '#0f766e')
+    otri(ctx, 12, 8, 15, 5, 15, 11, '#14b8a6')
+    fill(ctx, 3, 7, 7, 1, '#5eead4')
+    px(ctx, 3, 8, '#fde047')
+  },
+  stalk_call: (ctx) => {
+    // Cabeza alzada que llama, y la voz que se aleja.
+    ostroke(ctx, 11, 15, 10, 7, 4, '#4d7c0f')
+    ooval(ctx, 9, 5, 3, 3, '#84cc16')
+    orect(ctx, 4, 3, 4, 2, '#a3e635')
+    orect(ctx, 5, 7, 3, 1, '#65a30d')
+    px(ctx, 9, 4, '#1a1c2c')
+    for (const [x, y, n] of [[2, 3, 5], [0, 1, 9]] as const) fill(ctx, x, y, 1, n, x ? '#fde68a' : '#f59e0b')
   },
   herd_court: (ctx) => {
     // Dos crestas enfrentadas y un corazón encima.

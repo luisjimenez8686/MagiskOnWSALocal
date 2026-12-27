@@ -77,7 +77,7 @@ const MODULES = [
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
-  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/HerdScene',
+  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/StudyActs', 'src/game/HerdScene',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -5933,10 +5933,54 @@ if (section('Lista 5 · 21. Fósiles que asoman en la excavación')) {
   }
 }
 
-if (section('El Acecho: el estudio de los depredadores')) {
+if (section('El Acecho: el estudio de los animales salvajes')) {
   const S = m.STALK
   const hunters = m.SPECIES_IDS.filter(m.isHunter)
-  check('solo se acecha a carnívoros y a reptiles marinos que cazan, y nunca a los voladores', hunters.length >= 30 && hunters.every((id) => m.SPECIES[id].diet !== 'flyer' && m.SPECIES[id].diet !== 'herbivore'), hunters.length)
+  check('grandes cazadores: carnívoros y reptiles marinos que cazan, nunca los voladores', hunters.length >= 30 && hunters.every((id) => m.SPECIES[id].diet !== 'flyer' && m.SPECIES[id].diet !== 'herbivore'), hunters.length)
+  {
+    // Las 108 son animales salvajes: todas se acechan, todas enseñan tres cosas distintas y todas reaccionan si los descubren.
+    const w = field5(70)
+    const mute = m.SPECIES_IDS.filter((id) => { w.expedition.state.biome = m.BIOME_IDS.find((b) => m.appearsIn(m.SPECIES[id], b)); return !w.expedition.canStalk(id) })
+    check('las 108 especies se pueden acechar en su isla', m.SPECIES_IDS.length === 108 && mute.length === 0, mute.join())
+    const acts = m.SPECIES_IDS.map((id) => m.STUDY_KINDS.map((k) => m.studyAct(id, k)))
+    check('cada especie tiene tres escenas distintas, y entre todas salen las nueve', acts.every((l) => new Set(l).size === 3) && new Set(acts.flat()).size === m.STUDY_ACTS.length && acts.flat().every((a) => m.STUDY_ACTS.includes(a)))
+    const with_ = (act) => m.SPECIES_IDS.filter((id) => m.studyAct(id, 'hunt') === act)
+    check('cada una hace lo que le toca: picados los que vuelan, bancos los que nadan, duelos los grandes herbívoros', with_('dive').every((id) => m.SPECIES[id].diet === 'flyer') && with_('shoal').every((id) => m.SPECIES[id].diet === 'swimmer') && with_('duel').every((id) => m.SPECIES[id].diet === 'herbivore' && m.SPECIES[id].size !== 'small') && with_('hunt').every(m.isHunter) && with_('hunt').length === hunters.length)
+    const nerve = (n) => m.SPECIES_IDS.filter((id) => m.nerveOf(id) === n)
+    check('si los descubren: el cazador carga, quien sabe defenderse amaga y los demás se espantan', nerve('charge').length === hunters.length && nerve('bluff').length >= 10 && nerve('bluff').every((id) => m.SPECIES[id].diet === 'herbivore' && m.SPECIES[id].size !== 'small') && nerve('bolt').length >= 20 && nerve('bolt').includes('pteranodon'), m.SPECIES_IDS.length - nerve('bolt').length)
+    check('las tres reacciones y las nueve escenas tienen nombre en los cinco idiomas', ['es', 'en', 'pt', 'fr', 'de'].every((l) => { m.setLocale(l); return m.STUDY_ACTS.every((a) => !m.t(`stalk.act.${a}`).startsWith('stalk.')) && ['bolt', 'bluff', 'flee', 'kept', 'fleeText'].every((k) => !m.t(`toast.stalk.${k}`).startsWith('toast.')) }))
+    m.setLocale('es')
+    // Los que se baten se tocan con el morro: su medida es suya, no la de por defecto.
+    const loose = with_('duel').filter((id) => m.reachOf(id) === m.halfOf(id) * 0.8)
+    check('todos los que miden sus fuerzas tienen medido el morro', with_('duel').length >= 30 && loose.length === 0, loose.join())
+  }
+  {
+    // ---- cada escena suelta: suave, dentro de la pantalla y a su tiempo, a tres anchos
+    const names = { duel: 'triceratops', romp: 'protoceratops', pounce: 'compsognathus', dive: 'pteranodon', shoal: 'ichthyosaurus', roar: 'trex', call: 'brachiosaurus', young: 'trex' }
+    const jumps = [], out = [], ground = []
+    for (const [act, id] of Object.entries(names)) for (const [left, right] of [[20, 90], [60, 190], [190, 340]]) {
+      const half = m.halfOf(id), r = { own: half, mate: half, reach: m.reachOf(id), left, right }
+      const a = m.actMove(), b = m.actMove(), was = [0, 0, 0, 0]
+      let first = true
+      for (let i = 0; i <= S.scene * 20; i++) {
+        m.perform(act, i / (S.scene * 20), 'roar', r, a, b)
+        const now = m.takesTwo(act) ? [a.dx, a.dy, b.dx, b.dy] : [a.dx, a.dy, 0, 0]
+        if (!first && now.some((v, j) => Math.abs(v - was[j]) > 14)) jumps.push(`${act} ${right}`)
+        first = false
+        now.forEach((v, j) => { was[j] = v })
+        if (a.dx < -left - 1 || a.dx > Math.max(right, 60)) out.push(`${act} ${right} ${a.dx.toFixed(0)}`)
+        if (!['dive', 'shoal'].includes(act) && (a.dy > 0.01 || (m.takesTwo(act) && b.dy > 0.01))) ground.push(act)
+      }
+    }
+    check('nadie da un salto de un fotograma a otro en ninguna escena', jumps.length === 0, [...new Set(jumps)].join())
+    check('ni se mete en el puesto ni se sale de la pantalla', out.length === 0, [...new Set(out)].slice(0, 4).join())
+    check('ni se hunde en el suelo', ground.length === 0, [...new Set(ground)].join())
+    const r = { own: 60, mate: 60, reach: 58, left: 190, right: 340 }, a = m.actMove(), b = m.actMove()
+    m.perform('duel', 0.55, 'roar', r, a, b)
+    check('en el duelo se tocan los morros', Math.abs(b.dx - a.dx - (58 * 2 - m.STUDY_ACT.duel.lock)) < 1 && a.face === -1 && b.face === 1)
+    m.perform('duel', 1, 'roar', r, a, b)
+    check('y al final uno cede y se marcha', b.dx - a.dx > 160 && b.face === -1)
+  }
   // ---- el puesto: animal, viento y paciencia, con miles de acechos sueltos
   const sit = (seed, click, hidden = 0, skill = 0.4, dt = 0.1) => {
     const k = new m.Stalk()
@@ -5977,16 +6021,17 @@ if (section('El Acecho: el estudio de los depredadores')) {
     check('las fotos a escondidas tienen tope y nunca descubren por sí solas', shots === S.shot.max && k.alarm < 1, shots)
   }
   // ---- en la isla: el viaje entero, a tres anchos de ventana y con y sin suerte
-  const go = (seed, biome, width, kind, spot) => {
+  const go = (seed, biome, width, kind, spot, who) => {
     const w = field5(seed, biome)
     w.resize(width)
     for (const x of Object.values(w.team.state.members)) x.level = 30
     const ex = w.expedition, k = ex.stalk
-    const r = { phases: [], jump: 0, off: 0, hidden: true, camp: 0, out: null, w, prey: null, seen: '' }
-    if (!ex.orderStalk('any')) return { ...r, out: 'sin encargo' }
+    const id = m.SPECIES_IDS.find((q) => m.appearsIn(m.SPECIES[q], biome) && who(q))
+    const r = { phases: [], jump: 0, off: 0, hidden: true, camp: 0, out: null, w, prey: null, seen: id, act: m.studyAct(id, kind), nerve: m.nerveOf(id), pair: 0, wide: 0 }
+    if (!id || !ex.orderStalk(id)) return { ...r, out: 'sin encargo' }
     let last = null, x = 0, pin = null
     const ok = until5(w, 900, () => r.out !== null, () => {
-      if (k.phase !== last) { r.phases.push(k.phase); last = k.phase; if (k.phase === 'way') { k.kind = kind; r.prey = k.prey } if (k.phase === 'watch') r.seen = k.species }
+      if (k.phase !== last) { r.phases.push(k.phase); last = k.phase; if (k.phase === 'way') { const prey = m.takesTwo(r.act) ? id : r.act === 'hunt' ? ex.pickPrey(rngOf(seed), id) : null; k.begin(id, kind, prey, seed); r.prey = prey } if (k.phase === 'watch') r.same = k.species === id }
       if (spot && k.phase === 'watch' && k.t > 3) { k.alarm = 1; k.wind = 1; if (k.mood !== 'feed') k.moodT = 99 }
       if (!spot && k.phase === 'watch') k.alarm = 0
       if (k.phase === 'watch' && k.t > 2.5) {
@@ -5999,6 +6044,8 @@ if (section('El Acecho: el estudio de los depredadores')) {
       }
       if (k.on && k.phase !== 'way' && last === k.phase && Math.abs(ex.event.x - x) > 30 && r.phases.at(-2) !== 'way') r.jump++
       x = ex.event.x
+      // El segundo de la escena entra andando y se le ve hacer lo suyo.
+      if (k.mate.on) { if (r.pair > 0 && Math.abs(k.mate.x - r.at) > 14) r.jump++; r.at = k.mate.x; r.pair++; if (k.phase === 'study' && k.mate.x < width) r.wide++ }
       if (k.phase === 'flee' && k.t > 1.5 && !k.lost && ex.event.x - 40 > width) r.off++
       if (r.phases.length > 2 && k.phase === 'off') r.out = 'fin'
     })
@@ -6008,20 +6055,25 @@ if (section('El Acecho: el estudio de los depredadores')) {
   }
   const widths = [300, 560, 1024]
   const runs = []
-  const KINDS = m.STUDY_KINDS
-  ;[['fern_valley', 300], ['ash_peaks', 560], ['coral_lagoon', 1024], ['twilight_deep', 300], ['golden_grove', 1024], ['primordial_canopy', 560]].forEach(([b, width], i) => {
-    for (const spot of [false, true]) runs.push({ b, width, spot, ...go(20 + i, b, width, KINDS[i % 3] === 'hunt' ? 'hunt' : KINDS[i % 3], spot) })
+  const act = (a) => (id) => m.studyAct(id, 'hunt') === a
+  const tame = (id) => !m.isHunter(id)
+  ;[['fern_valley', 300, 'hunt', act('duel')], ['ash_peaks', 560, 'hunt', m.isHunter], ['coral_lagoon', 1024, 'hunt', m.isHunter], ['twilight_deep', 300, 'young', m.isHunter], ['golden_grove', 1024, 'roar', m.isHunter], ['primordial_canopy', 560, 'roar', tame],
+    ['fern_valley', 560, 'hunt', act('romp')], ['fern_valley', 1024, 'hunt', act('pounce')], ['amber_canyon', 560, 'hunt', act('dive')], ['coral_lagoon', 300, 'hunt', act('shoal')], ['frost_plateau', 1024, 'hunt', act('duel')], ['magnolia_vale', 300, 'hunt', act('romp')]].forEach(([b, width, kind, who], i) => {
+    for (const spot of [false, true]) runs.push({ b, width, spot, ...go(20 + i, b, width, kind, spot, who) })
   })
-  const bad = (f) => runs.filter((r) => !f(r)).map((r) => `${r.b} ${r.width} ${r.spot}: ${r.out} ${r.phases.join('>')}`).join('; ')
+  const bad = (f) => runs.filter((r) => !f(r)).map((r) => `${r.b} ${r.width} ${r.spot} ${r.seen} ${r.act}: ${r.out} ${r.phases.join('>')}`).join('; ')
   const all = (f) => runs.every(f)
   check('todos los acechos acaban, en tierra y en el mar, a 300, 560 y 1024 px', widths.length === 3 && all((r) => r.out === 'fin'), bad((r) => r.out === 'fin'))
+  check('son la especie encargada y entre todos salen las escenas y las tres reacciones', all((r) => r.same) && new Set(runs.map((r) => r.act)).size === m.STUDY_ACTS.length && new Set(runs.map((r) => r.nerve)).size === 3, bad((r) => r.same))
   check('rastro, agachados, puesto y estudio, en ese orden', runs.filter((r) => !r.spot).every((r) => /way>trail>creep>watch>study>off$/.test(r.phases.join('>'))), bad((r) => r.spot || /way>trail>creep>watch>study>off$/.test(r.phases.join('>'))))
-  check('si los descubren: carga, huida, respiro y a seguir', runs.filter((r) => r.spot).every((r) => /watch>charge>flee>rest>off$/.test(r.phases.join('>'))), bad((r) => !r.spot || /watch>charge>flee>rest>off$/.test(r.phases.join('>'))))
+  const ends = { charge: /watch>charge>flee>rest>off$/, bluff: /watch>bluff>rest>off$/, bolt: /watch>bolt>rest>off$/ }
+  check('si los descubren: carga y huida, amago o estampida, según quién sea; luego un respiro y a seguir', all((r) => !r.spot || ends[r.nerve].test(r.phases.join('>'))), bad((r) => !r.spot || ends[r.nerve].test(r.phases.join('>'))))
+  check('cuando es cosa de dos, el segundo entra a tiempo y se le ve también en la ventana estrecha', runs.filter((r) => !r.spot).every((r) => m.takesTwo(r.act) === (r.pair > 0) && (r.pair === 0 || r.wide > 60)), bad((r) => r.spot || (m.takesTwo(r.act) === (r.pair > 0) && (r.pair === 0 || r.wide > 60))))
   check('en el puesto están todos a pie, juntos y por detrás del animal, que se ve', all((r) => r.hidden), bad((r) => r.hidden))
   check('el puesto se levanta justo donde se agachan', all((r) => r.camp > 5), bad((r) => r.camp > 5))
   check('nada salta de sitio', all((r) => r.jump === 0), bad((r) => r.jump === 0))
   check('al huir, el perseguidor no se sale de la pantalla', all((r) => r.off === 0), bad((r) => r.off === 0))
-  check('la presa vive en la isla, no caza y es más pequeña', runs.filter((r) => r.prey).every((r) => !m.isHunter(r.prey) && m.appearsIn(m.SPECIES[r.prey], r.b)))
+  check('la presa vive en la isla y no caza; en lo que es cosa de dos, el otro es de los suyos', runs.filter((r) => r.prey).every((r) => (r.act === 'hunt' ? !m.isHunter(r.prey) : r.prey === r.seen) && m.appearsIn(m.SPECIES[r.prey], r.b)))
   {
     const w = field5(81)
     w.orderStalk('any')
@@ -6045,13 +6097,13 @@ if (section('El Acecho: el estudio de los depredadores')) {
     const w = field5(77)
     const a = w.album
     check('tres estudios distintos por especie, y repetir no cuenta', a.study('trex', 'hunt') && !a.study('trex', 'hunt') && a.study('trex', 'roar') && a.study('trex', 'young') && a.state.entries.trex.studies === m.ALL_STUDIES && a.studyCount === 3)
-    check('no se encarga una especie que no vive aquí ni una que no caza', !w.orderStalk('triceratops') && !w.orderStalk('mosasaurus') && w.orderStalk('any') && w.orderStalk(null) && !w.orderStalk(null))
+    check('se encarga cualquiera que viva aquí, cace o no; las de otra isla no', w.orderStalk('triceratops') && !w.orderStalk('mosasaurus') && w.orderStalk('any') && w.orderStalk(null) && !w.orderStalk(null))
     w.orderStalk('any')
     a.study('spinosaurus', 'young')
     const v = reopen5(w)
     check('sellos y encargo sobreviven al cerrar', v.album.state.entries.trex.studies === 7 && v.album.state.entries.spinosaurus.studies === 4 && v.expedition.state.stalk.wanted === 'any')
     check('una partida anterior se abre sin acechos', reopen5(w, (o) => { delete o.expedition.stalk; for (const e of Object.values(o.album.entries)) delete e.studies })?.album.studyCount === 0)
-    check('un guardado manipulado no rompe nada ni inventa sellos', JUNK.every((j) => { const g = reopen5(w, (o) => { o.expedition.stalk = j; o.album.entries.trex.studies = j; o.album.entries.triceratops.studies = 7 }); return g !== null && g.album.state.entries.triceratops.studies === 0 && g.album.state.entries.trex.studies <= 7 && [null, 'any'].includes(g.expedition.state.stalk.wanted) }))
+    check('un guardado manipulado no rompe nada ni inventa sellos', JUNK.every((j) => { const g = reopen5(w, (o) => { o.expedition.stalk = j; o.album.entries.trex.studies = j; o.album.entries.triceratops.studies = 255 }); return g !== null && g.album.state.entries.triceratops.studies === 7 && g.album.state.entries.trex.studies <= 7 && [null, 'any'].includes(g.expedition.state.stalk.wanted) }))
     const raid = field5(78)
     raid.orderStalk('any')
     until5(raid, 600, (x) => x.expedition.stalk.phase === 'trail')
@@ -6072,7 +6124,7 @@ if (section('El Acecho: el estudio de los depredadores')) {
       if (ex.stalk.on && !on) { stalks++; gap = 0 }
       on = ex.stalk.on
     })
-    check('sin encargarlos aparecen de vez en cuando, nunca más de uno de cada tres safaris', stalks >= 1 && stalks <= stations / 3 && worst <= S.atLeast + 4, `${stalks} de ${stations} safaris, espera ${worst}`)
+    check('sin encargarlos salen solos a menudo (de un tercio a dos tercios de los safaris)', stalks >= stations * 0.33 && stalks <= stations * 0.67 && worst <= S.atLeast + 4, `${stalks} de ${stations} safaris, espera ${worst}`)
   }
   // ---- lo que se oye
   check('la tensión sube paso a paso y es máxima al huir', (() => { const k = new m.Stalk(); k.begin('trex', 'roar', null, 1); const d = (p, mood = 'feed') => { k.enter(p); k.mood = mood; return k.dread }; return d('way') === 0 && d('trail') < d('creep') + 0.05 && d('watch', 'feed') < d('watch', 'sniff') && d('watch', 'sniff') < d('watch', 'look') && d('charge') === 1 && d('rest') < 0.3 })())

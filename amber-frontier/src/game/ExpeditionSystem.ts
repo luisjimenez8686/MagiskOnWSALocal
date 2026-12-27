@@ -3,7 +3,7 @@ import { mulberry } from './world/AtlasSystem'
 import { Crossroads } from './world/Crossroads'
 import { ISLAND_LENGTH, islandOf, lairsOf, mod, nearest, ringOf, seedFrom, type Island } from './world/Island'
 import { Leg, marchAt, newAhead, type AheadStation } from './world/Journey'
-import { ADVANCE, ANCESTRAL, APEX_MECHANICS, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STALK, STANCE, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
+import { ADVANCE, ANCESTRAL, APEX_MECHANICS, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RETO, STALK, STANCE, STUDY_ACT, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
 import { affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
@@ -14,7 +14,8 @@ import type { DroneMode, QuickId } from './crew/FieldCrew'
 import { endlessFoe, isMark, type RaidFoe, type RaidKind, type RaidPlan } from './endgame/Challenge'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
 import { canStage, halfOf, HERD_KINDS, herdBit, HerdScene, type HerdKind } from './HerdScene'
-import { ALL_STUDIES, isHunter, newCamp, Stalk, STUDY_KINDS, type StalkCamp, type StudyKind } from './StalkSystem'
+import { newCamp, Stalk, type StalkCamp } from './StalkSystem'
+import { actMove, ALL_STUDIES, isHunter, pairWait, perform, STUDY_KINDS, studyAct, takesTwo, reachOf, type ActRoom, type StudyKind } from './StudyActs'
 import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, type BodySize, type Diet, type SpeciesDef, type SpeciesId } from './speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from './demo'
 import { randInt, randRange, type Rng } from './types'
@@ -393,7 +394,7 @@ export type ExpeditionOutcome =
   | { type: 'halfStudy'; species: SpeciesId; study: number; funds: number; dna: number; xp: number; x: number }
 
 /** Lo que va pasando en un acecho. */
-export type StalkStep = 'trail' | 'creep' | 'watch' | 'sniff' | 'look' | 'safe' | 'snap' | 'study' | 'climax' | 'spotted' | 'run' | 'lost'
+export type StalkStep = 'trail' | 'creep' | 'watch' | 'sniff' | 'look' | 'safe' | 'snap' | 'study' | 'climax' | 'spotted' | 'run' | 'halt' | 'lost'
 
 export function newExpeditionState(seed = 1): ExpeditionState {
   return {
@@ -575,6 +576,11 @@ export class ExpeditionSystem {
   /** Safari en marcha: velocidad de la manada (px/s), camino que le queda y s hasta que eche a andar o se pare. */
   herdV = 0
   private herdLeft = 0
+  /** Matas tras las que se esconde el equipo para acercarse a una manada: x de la primera, cuántas y su azar. Clavadas en el suelo. */
+  readonly cover = { x: -1e4, n: 0, seed: 0 }
+  /** s que le quedan al animal con la cabeza levantada, mirando hacia el equipo. */
+  wary = 0
+  private waryCd = 0
   private herdT = 0
   private herdOn = false
   /** (Extra·5) Cartel de la encrucijada. */
@@ -797,7 +803,7 @@ export class ExpeditionSystem {
     this.clearDug()
     for (const c of this.clues) c.active = false
     for (const c of this.camps) c.on = false
-    this.scene.pool = -1e4
+    this.scene.pool = this.cover.x = -1e4
   }
 
   private freshSquad(): void {
@@ -898,6 +904,7 @@ export class ExpeditionSystem {
     for (const g of this.gone) g.x += d
     for (const c of this.camps) c.x += d
     this.scene.pool += d
+    this.cover.x += d
     this.tickPlaces(0)
   }
 
@@ -1005,7 +1012,7 @@ export class ExpeditionSystem {
     this.clearDug()
     for (const g of this.gone) g.active = false
     for (const c of this.camps) c.on = false
-    this.scene.pool = -1e4
+    this.scene.pool = this.cover.x = -1e4
     for (const c of this.clues) c.active = false
     this.restartWave(true)
     this.settle()
@@ -1768,6 +1775,7 @@ export class ExpeditionSystem {
   private scrollWorld(step: number): void {
     this.ahead.x -= step
     this.scene.pool -= step
+    this.cover.x -= step
     for (const g of this.gone) g.x -= step
     for (const c of this.camps) {
       c.x -= step
@@ -1844,7 +1852,7 @@ export class ExpeditionSystem {
 
   // ---------------------------------------------------------------- «El Acecho»
 
-  /** Se manda seguir el rastro de un depredador en el próximo safari (`any`: el que sea). `null` lo cancela. */
+  /** Se manda seguir el rastro de un animal en el próximo safari (`any`: el que sea). `null` lo cancela. */
   orderStalk(id: SpeciesId | 'any' | null): boolean {
     const k = this.state.stalk
     if (id === null) {
@@ -1862,21 +1870,21 @@ export class ExpeditionSystem {
     return totalCompleted(this.state) >= STALK.from
   }
 
-  /** ¿Vive en esta isla un depredador al que seguir (ese, o alguno)? */
+  /** ¿Vive en esta isla un animal al que seguir (ese, o alguno)? Todos son salvajes: a cualquiera se le puede acechar. */
   canStalk(id: SpeciesId | 'any' = 'any'): boolean {
-    if (id !== 'any') return isHunter(id) && this.here(SPECIES[id])
-    for (const s of ALL_SPECIES) if (isHunter(s.id) && this.here(s)) return true
+    if (id !== 'any') return this.here(SPECIES[id])
+    for (const s of ALL_SPECIES) if (this.here(s)) return true
     return false
   }
 
-  /** ¿Toca seguir a un depredador en este safari? Del azar de siempre se toma un solo número: el resto sale de él. */
+  /** ¿Toca seguir un rastro en este safari? Del azar de siempre se toma un solo número: el resto sale de él. */
   private rollStalk(): boolean {
     const s = this.state
     const k = s.stalk
     this.fate = null
     if (this.raid || this.flareQueued || (k.wanted === null && !this.stalkKnown)) return false
     const own = (this.fate = mulberry(Math.floor(this.rng() * 4294967296)))
-    const id = k.wanted !== null || k.since >= STALK.atLeast || own() < STALK.chance ? this.pickHunter(own, k.wanted) : null
+    const id = k.wanted !== null || k.since >= STALK.atLeast || own() < STALK.chance ? this.pickQuarry(own, k.wanted) : null
     if (id === null) {
       k.since++
       if (k.rest > 0) k.rest--
@@ -1884,7 +1892,7 @@ export class ExpeditionSystem {
     }
     // Sin sitio para seguir un rastro (se repite la estación pegados a la siguiente) se queda para otra vez.
     if (this.hideEnd(id) - this.pos < STALK.trailMin) return false
-    const prey = this.pickPrey(own, id)
+    const game = isHunter(id) ? this.pickPrey(own, id) : null
     // Mejor algo que aún no se haya visto de esa especie.
     const seen = this.studied?.(id) ?? 0
     let kind: StudyKind = 'roar'
@@ -1892,13 +1900,14 @@ export class ExpeditionSystem {
     for (let pass = 0; pass < 2 && n === 0; pass++) {
       for (let i = 0; i < STUDY_KINDS.length; i++) {
         const c = STUDY_KINDS[i]
-        if (c === undefined || (c === 'hunt' && prey === null) || (pass === 0 && (seen & (1 << i)) !== 0)) continue
+        if (c === undefined || (c === 'hunt' && game === null && isHunter(id)) || (pass === 0 && (seen & (1 << i)) !== 0)) continue
         if (own() * ++n < 1) kind = c
       }
     }
     this.queueLen = 1
     this.plain(0, id)
-    this.stalk.begin(id, kind, prey, Math.floor(own() * 4294967296))
+    // Tras quién corre; o, si es cosa de dos, otro de los suyos.
+    this.stalk.begin(id, kind, takesTwo(studyAct(id, kind)) ? id : kind === 'hunt' ? game : null, Math.floor(own() * 4294967296))
     return true
   }
 
@@ -1928,6 +1937,41 @@ export class ExpeditionSystem {
     s.herdSince = 0
     this.scene.begin(kind, lead, this.queue[1] ?? lead)
     return true
+  }
+
+  /** ¿Se está (o se va a estar) ante una manada en libertad? Entonces todo se hace a escondidas. */
+  get wild(): boolean {
+    // Entre un animal y el siguiente no hay encuentro durante un instante, y la manada sigue ahí.
+    return (this.hasEvent || this.event.active) && this.isHerd(this.event)
+  }
+
+  /** Vale también mientras se prepara el encuentro. */
+  private isHerd(e: TrailEvent): boolean {
+    return e.kind === 'encounter' && e.station === 'safari' && !e.boss && !e.fever && !this.stalk.on && this.raid === null
+  }
+
+  /** x de la mata i-ésima; −1e4 si cae en el agua del bebedero o no la hay. */
+  coverX(i: number): number {
+    const c = this.cover
+    if (i >= c.n || c.x < -9e3) return -1e4
+    const x = c.x + i * FIELD_STATIONS.wild.step + ((c.seed * 31 + i * 17) % 23) - 11
+    return this.scene.pool > -9e3 && Math.abs(x - this.scene.pool) < this.scene.poolR + 40 ? -1e4 : x
+  }
+
+  /** Las matas que hay hasta la manada y las que irán quedando a mano mientras pasea. */
+  private setCover(e: TrailEvent, stopX: number, way: number): void {
+    if (!this.isHerd(e)) return
+    const c = this.cover
+    const w = FIELD_STATIONS.wild
+    c.n = Math.min(w.max, w.back + 1 + Math.ceil(this.herdLeft / w.step))
+    c.x = stopX + way - halfOf(e.species) - w.near - w.back * w.step
+    c.seed = this.serial
+  }
+
+  /** Px que se deja de más hasta una manada: a un animal salvaje no se le planta nadie al lado. */
+  private get wildGap(): number {
+    const w = FIELD_STATIONS.wild
+    return this.isHerd(this.event) ? Math.round(w.gap * Math.max(0, Math.min(1, (this.width - w.room[0]) / (w.room[1] - w.room[0])))) : 0
   }
 
   /** Lo que se separan los dos (px, de centro a centro) si hay sitio. */
@@ -1976,17 +2020,22 @@ export class ExpeditionSystem {
     this.shoot(e, p, mult, 3, this.scene.kind)
   }
 
-  /** El depredador al que se sigue: el encargado o, si no, uno de la isla (antes aquellos de los que queda algo por ver). */
-  private pickHunter(rng: Rng, wanted: SpeciesId | 'any' | null): SpeciesId | null {
+  /** A quién se sigue: al encargado o, si no, a uno de la isla (antes a los que nunca se han visto y a los que les queda algo por enseñar). */
+  private pickQuarry(rng: Rng, wanted: SpeciesId | 'any' | null): SpeciesId | null {
     this.dietOk = this.dietAvailable
     if (wanted !== null && wanted !== 'any' && this.here(SPECIES[wanted])) return wanted
-    let total = 0
-    for (const s of ALL_SPECIES) total += this.hunterWeight(s)
-    if (total <= 0) return null
-    let r = rng() * total
+    let hunters = 0
+    let rest = 0
+    for (const s of ALL_SPECIES) {
+      if (isHunter(s.id)) hunters += this.quarryWeight(s)
+      else rest += this.quarryWeight(s)
+    }
+    if (hunters + rest <= 0) return null
+    const hunt = rng() < STALK.hunters ? hunters > 0 : rest <= 0
+    let r = rng() * (hunt ? hunters : rest)
     let last: SpeciesId | null = null
     for (const s of ALL_SPECIES) {
-      const w = this.hunterWeight(s)
+      const w = isHunter(s.id) === hunt ? this.quarryWeight(s) : 0
       if (w <= 0) continue
       last = s.id
       if ((r -= w) <= 0) break
@@ -1994,9 +2043,10 @@ export class ExpeditionSystem {
     return last
   }
 
-  private hunterWeight(s: SpeciesDef): number {
-    if (!isHunter(s.id) || !this.here(s)) return 0
-    return this.weightOf(s.id) * ((this.studied?.(s.id) ?? 0) === ALL_STUDIES ? 1 : 2)
+  private quarryWeight(s: SpeciesDef): number {
+    if (!this.here(s)) return 0
+    const c = STALK.want
+    return this.weightOf(s.id) * (this.undiscovered?.(s.id) ? c.unseen : (this.studied?.(s.id) ?? 0) === ALL_STUDIES ? 1 : c.missing)
   }
 
   /** Tras quién corre: un animal de la isla que no cace y más pequeño que él. */
@@ -2042,12 +2092,12 @@ export class ExpeditionSystem {
       e.x += STALK.stroll * Math.min(1, STALK.outro - e.subdue) * dt
       if ((e.subdue -= dt) >= 0) return
       this.leave(e.species, false, false, e.x, STALK.stroll, 1, k.kind === 'young')
-      k.stop()
-      this.finishEvent()
+      this.endStalk()
       return
     }
     this.log.seconds += dt
     e.face = 1
+    if (k.mate.on || !k.met) this.tickMate(e, dt)
     switch (k.phase) {
       case 'trail':
       case 'creep': {
@@ -2090,14 +2140,24 @@ export class ExpeditionSystem {
         this.walking = false
         e.hp = 1
         const u = k.t / STALK.scene
-        if (k.kind === 'roar') e.pose = u > 0.36 && u < 0.78 ? bellowOf(e.species) : 'idle'
-        else if (k.kind === 'hunt') {
+        const home = this.stopXOf(e)
+        if (k.act === 'hunt') {
           // Se agacha, arranca, y la presa se le escapa por poco.
-          const reach = Math.max(0, Math.min(STALK.lunge, (this.width - this.stopXOf(e)) * 0.55))
-          e.x = this.stopXOf(e) + reach * lungeAt(u)
+          const reach = Math.max(0, Math.min(STALK.lunge, (this.width - home) * 0.55))
+          e.x = home + reach * lungeAt(u)
           e.face = u > 0.2 && u < 0.72 ? -1 : 1
           e.pose = u < 0.3 ? 'idle' : 'walk'
-        } else e.pose = u < 0.3 ? 'idle' : 'eat'
+          k.fast = u >= 0.3 && u < 0.72
+        } else {
+          const m = this.actNow
+          perform(k.act, u, bellowOf(e.species), this.roomOf(e.species, home), m, k.mate)
+          e.x = home + m.dx
+          e.pose = m.pose
+          e.face = m.face
+          k.dy = m.dy
+          k.fast = m.fast
+          if (k.mate.on) k.mate.x = home + k.mate.dx
+        }
         if (!k.shown && u >= STALK.photoAt) {
           k.shown = true
           this.shoot(e, p, 1, 3)
@@ -2110,19 +2170,132 @@ export class ExpeditionSystem {
       case 'flee':
         this.escape(e, dt)
         return
-      case 'rest':
+      case 'bluff':
+        this.walking = false
+        this.bluff(e)
+        return
+      case 'bolt':
+        this.walking = false
+        this.bolt(e, dt)
+        if (k.lost || k.t > STALK.bolt.rest) k.enter('rest')
+        return
+      case 'rest': {
         this.walking = this.moving = false
-        if (k.t >= STALK.flee.rest) this.failStalk(e)
+        // Quien se espanta sigue corriendo hasta perderse de vista.
+        if (!k.lost) this.bolt(e, dt)
+        if (k.lost && k.t >= STALK[k.nerve === 'charge' ? 'flee' : k.nerve].rest) this.failStalk(e)
+      }
     }
   }
 
-  /** Los ha visto: ruge y carga. El vehículo da la vuelta y el equipo corre hacia él. */
+  /** Lo que hace ahora el animal de la escena (reutilizado). */
+  private readonly actNow = actMove()
+  private readonly room: ActRoom = { own: 0, mate: 0, reach: 0, left: 0, right: 0 }
+
+  /** El sitio que hay para la escena alrededor de `home`. */
+  private roomOf(id: SpeciesId, home: number): ActRoom {
+    const r = this.room
+    r.own = halfOf(id)
+    r.mate = r.own
+    r.reach = reachOf(id)
+    // En un duelo les da la espalda: la cola puede quedar por detrás de las matas del puesto.
+    r.left = Math.max(0, home - this.teamFrontX - r.own * (this.stalk.act === 'duel' ? STUDY_ACT.duel.tail : 0.62) - 8)
+    r.right = this.width - home
+    return r
+  }
+
+  /** El segundo de la escena: entra paseando mientras se observa al primero, espera su momento y, si algo va mal, se marcha. */
+  private tickMate(e: TrailEvent, dt: number): void {
+    const k = this.stalk
+    const n = k.mate
+    if (!n.on) {
+      if (!takesTwo(k.act) || !(k.phase === 'study' || (k.phase === 'watch' && k.study >= STALK.entrance))) return
+      k.met = n.on = true
+      n.x = this.width + halfOf(e.species) + 12
+      n.v = n.dy = 0
+    }
+    const out = this.width + halfOf(e.species) + 30
+    if (k.phase === 'watch' || (k.phase === 'study' && k.t <= dt)) {
+      const goal = this.stopXOf(e) + pairWait(k.act, this.roomOf(e.species, this.stopXOf(e)))
+      const d = n.x - goal
+      n.face = 1
+      n.fast = false
+      n.dy = 0
+      n.v = d > 0.5 ? Math.max(20, Math.min(k.phase === 'study' ? 120 : 62, d * 0.9)) : 0
+      n.x = Math.max(goal, n.x - n.v * dt)
+      n.pose = n.v > 0 ? 'walk' : k.phase === 'watch' && k.mood === 'feed' ? 'eat' : 'idle'
+      // La escena no empieza hasta que está en su sitio.
+      if (k.phase === 'study' && n.v > 0) k.t = 0
+      return
+    }
+    if (k.phase === 'study') return
+    n.face = -1
+    n.pose = 'walk'
+    n.fast = true
+    n.dy = 0
+    n.v = Math.min(STALK.bolt.run[SPECIES[e.species].size], n.v + STALK.bolt.accel * dt)
+    n.x += n.v * dt
+    if (n.x > out) n.on = false
+  }
+
+  /** Los ha visto. Un cazador ruge y carga: el vehículo da la vuelta y el equipo corre hacia él. Los demás amagan o se espantan. */
   private discovered(e: TrailEvent): void {
+    const k = this.stalk
     this.stalkStep('spotted')
-    this.stalk.enter('charge')
+    k.from = e.x
     this.chaseV = 0
+    if (k.nerve !== 'charge') {
+      k.enter(k.nerve)
+      return
+    }
+    k.enter('charge')
     e.pose = bellowOf(e.species)
     this.leg.drive(STALK.flee.ground, -1, this.pickup, this.lookBack, false, STALK.flee)
+  }
+
+  /** Amaga: brama, corre hacia el puesto, frena en seco levantando la tierra, resopla… y se da la vuelta. */
+  private bluff(e: TrailEvent): void {
+    const k = this.stalk
+    const b = STALK.bluff
+    const reach = Math.max(0, Math.min(b.reach, k.from - this.teamFrontX - b.clear - halfOf(e.species) * 0.8))
+    const u = Math.max(0, Math.min(1, (k.t - b.roar) / b.run))
+    const was = k.fast
+    k.fast = u > 0 && u < 1 && reach > 4
+    // Arranca con ganas y clava las patas al final.
+    e.x = k.from - reach * (u < 0.72 ? 0.86 * (u / 0.72) ** 1.4 : 0.86 + 0.14 * (1 - ((1 - u) / 0.28) ** 2))
+    e.pose = k.fast ? 'walk' : bellowOf(e.species)
+    if (was && !k.fast) this.stalkStep('halt')
+    if (k.t < b.roar + b.run + b.snort) return
+    k.lost = true
+    this.leave(e.species, false, false, e.x, b.leave, 0)
+    this.stalkStep('lost')
+    k.enter('rest')
+  }
+
+  /** Se espanta: levanta la cabeza de golpe, se da la vuelta y huye hasta perderse de vista. */
+  private bolt(e: TrailEvent, dt: number): void {
+    const k = this.stalk
+    const b = STALK.bolt
+    e.pose = 'idle'
+    if (k.phase === 'bolt' && k.t < b.start) return
+    const { size, diet } = SPECIES[e.species]
+    e.face = -1
+    e.pose = 'walk'
+    k.fast = true
+    this.chaseV = Math.min(b.run[size], this.chaseV + b.accel * dt)
+    e.x += this.chaseV * dt
+    if (diet === 'flyer') k.dy = Math.max(-b.climb, k.dy - b.rise * dt)
+    if (e.x < this.width + halfOf(e.species) + 30) return
+    k.lost = true
+    this.stalkStep('lost')
+  }
+
+  /** Fin del acecho. Si queda alguien más a la vista, se va por su cuenta. */
+  private endStalk(): void {
+    const k = this.stalk
+    if (k.mate.on) this.leave(k.species, false, false, k.mate.x, STALK.stroll, 1)
+    k.stop()
+    this.finishEvent()
   }
 
   /** Huida en el vehículo con el animal detrás: corre mucho, pero nunca llega; al rato se planta, ruge y se marcha. */
@@ -2193,8 +2366,7 @@ export class ExpeditionSystem {
       dna: Math.max(1, Math.round(this.baseDna(e) * STALK.loot.dna * share)),
       xp: Math.round(this.baseXp * STALK.loot.xp * share),
     })
-    k.stop()
-    this.finishEvent()
+    this.endStalk()
   }
 
   /** Objetivos de una estación. Un rescate es un solo animal. */
@@ -2524,7 +2696,7 @@ export class ExpeditionSystem {
   private slotX(k: number): number {
     // Los yacimientos van a distancias iguales: al avanzar se mueve el suelo entero, no la roca.
     if (this.event.site) return this.stopXOf(this.event) + k * FIELD_STATIONS.siteGap * this.gapScale
-    return this.teamFrontX + WAVE_VIEW.fightOffset + WAVE_VIEW.firstGap * this.gapScale + (k - 1) * this.waitGap
+    return this.teamFrontX + this.wildGap + WAVE_VIEW.fightOffset + WAVE_VIEW.firstGap * this.gapScale + (k - 1) * this.waitGap
   }
 
   /**
@@ -2650,6 +2822,8 @@ export class ExpeditionSystem {
     e.photoTimer = 0
     e.pose = 'idle'
     e.poseTimer = randRange(this.rng, 1, 3)
+    this.wary = 0
+    if (this.state.eventsDone === 0) this.waryCd = randRange(this.rng, ...FIELD_STATIONS.wild.first)
     e.active = false
     this.squad.doubleDna = false
     // (L3·ajuste) La oleada entra desde el borde derecho; los siguientes salen de su puesto de espera.
@@ -2677,7 +2851,10 @@ export class ExpeditionSystem {
     if (this.duo && s.eventsDone > 0) e.x = Math.max(this.twinFromX, stopX + 1)
     this.approach = Math.max(0, e.x - stopX)
     this.approachU = 0
-    if (this.entering) this.setScene(stopX, 0)
+    if (this.entering) {
+      this.setScene(stopX, 0)
+      this.setCover(e, stopX, 0)
+    }
     // Dentro de una tanda la cámara no se mueve (salvo unos pasos con la manada); en la Arena se camina hacia cada rival.
     const stroll = st === 'safari' && !this.raid ? Math.min(this.herdLeft, JOURNEY.herd.step) : 0
     if (!this.entering) this.herdLeft -= stroll
@@ -2729,6 +2906,7 @@ export class ExpeditionSystem {
     const ownWalk = planted ? 0 : way < 0 ? QUEUE_GAP : Math.max(this.width + 30 - stopX - way, QUEUE_GAP)
     e.x = stopX + way + ownWalk
     this.setScene(stopX, way)
+    this.setCover(e, stopX, way)
     this.ground = Math.abs(way)
     this.approach = this.ground + ownWalk
     this.approachU = 0
@@ -2746,7 +2924,7 @@ export class ExpeditionSystem {
     if (e.site) return this.teamFrontX + (e.boss ? FIELD_STATIONS.colossalGap : FIELD_STATIONS.digGap + this.siteSlot * FIELD_STATIONS.siteGap * this.gapScale)
     // A un depredador se le observa de lejos; mientras se sigue su rastro, más lejos aún.
     if (this.stalk.on) return this.teamFrontX + this.watchGap(e.species) + this.stalk.left
-    const x = this.teamFrontX + STOP_GAP[SPECIES[e.species].size] * (e.boss ? 1.2 : e.elite ? 1.1 : 1)
+    const x = this.teamFrontX + this.wildGap + STOP_GAP[SPECIES[e.species].size] * (e.boss ? 1.2 : e.elite ? 1.1 : 1)
     return x - (this.state.eventsDone === 0 ? this.scene.shift : 0)
   }
 
@@ -3420,6 +3598,8 @@ export class ExpeditionSystem {
 
   /** Safari: el animal hace su vida (pasea, come, ruge o salta) mientras el equipo lo documenta. */
   private routine(e: TrailEvent, dt: number): void {
+    if (this.wary > 0) this.wary -= dt
+    this.waryCd -= dt
     if (this.herdV > HERD_STILL) {
       // La manada en marcha: va hacia la derecha, igual que el equipo.
       e.pose = 'walk'
@@ -3435,6 +3615,14 @@ export class ExpeditionSystem {
         e.x = e.roamTo
         e.poseTimer = 0
       } else e.x += Math.sign(d) * step
+    }
+    if (this.waryCd <= 0 && e.subdue < 0 && (e.pose === 'idle' || e.pose === 'eat' || e.poseTimer <= 0) && this.wild) {
+      // Levanta la cabeza y mira hacia el equipo: ahí no se mueve nadie.
+      e.pose = 'idle'
+      e.face = 1
+      this.wary = e.poseTimer = randRange(this.rng, ...FIELD_STATIONS.wild.stare)
+      this.waryCd = randRange(this.rng, ...FIELD_STATIONS.wild.look)
+      return
     }
     if (e.poseTimer > 0 || e.subdue >= 0) return
     const c = FIELD_STATIONS.routine
@@ -3575,7 +3763,7 @@ export function parseExpedition(v: unknown): ExpeditionState {
   base.stalk.rest = posInt(stalk['rest'], 0, 0, STALK.rest)
   base.herdSince = posInt(o['herdSince'], 0, 0, HERD_SCENE.atLeast)
   const wanted = stalk['wanted']
-  if (wanted === 'any' || (isSpeciesId(wanted) && isHunter(wanted) && appearsIn(SPECIES[wanted], base.biome))) base.stalk.wanted = wanted
+  if (wanted === 'any' || (isSpeciesId(wanted) && appearsIn(SPECIES[wanted], base.biome))) base.stalk.wanted = wanted
   if (!destinationAllowed(base.destination, base.biome)) base.destination = 'cave'
   // Mundo por semilla: una partida anterior recibe la suya, siempre la misma, y empieza junto a su estación.
   const seed = o['seed']

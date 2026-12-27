@@ -25,7 +25,7 @@ import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGH
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import type { CombatPulse } from './audio/MusicSystem'
 import { halfOf, type HerdKind } from './HerdScene'
-import { ALL_STUDIES, type StudyKind } from './StalkSystem'
+import { ALL_STUDIES, studyAct, type StudyKind } from './StudyActs'
 import { STOP_GAP, telegraphs, ExpeditionSystem, isBiomeUnlocked, newExpeditionState, totalCompleted, type BaitId, type ClueSpot, type DestinationKind, type ExpeditionOutcome, type StalkStep, type StationKind, type TeamPowers, type TripKind } from './ExpeditionSystem'
 import { formatNumber } from './format'
 import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
@@ -548,7 +548,7 @@ export class GameWorld {
   private beatT = 0
   private breathT = 1.5
 
-  /** Seguir el rastro de un depredador en el próximo safari (`any`: el que haya; null: dejarlo). */
+  /** Seguir el rastro de un animal en el próximo safari (`any`: el que haya; null: dejarlo). */
   orderStalk(id: SpeciesId | 'any' | null): boolean {
     const ok = this.expedition.orderStalk(id)
     if (ok) this.events.push({ type: 'progressChanged' })
@@ -631,6 +631,15 @@ export class GameWorld {
       } else if (e.active && c.acting && c.face(0) > 0) s.swoop = e.x + c.dx(0, this.flybySpan)
     }
     s.truck = this.vehicleHome + CREW_STAGE.truck
+    // Una manada en libertad: nadie pasa de la última mata, y quien va delante deja de adelantarse antes de llegar.
+    s.wild = ex.wild && s.kind === 'field'
+    if (ex.wild && (s.wild || (s.kind === 'march' && s.ahead < CREW_STAGE.wild.seek))) {
+      const lim = Math.max(s.truck + CREW_STAGE.aisle + 60, ex.stopX - this.spotHalf(e.species, e.site, false) - FIELD_STATIONS.wild.near)
+      s.far = Math.min(s.far, lim)
+      if (s.wild) s.clear = Math.min(s.clear, lim)
+      s.still = s.wild && e.active && ex.wary > 0
+    }
+    for (let i = 0; i < s.covers.length; i++) s.covers[i] = s.wild ? ex.coverX(i) : -1e4
     s.door = this.vehicleX + CREW_STAGE.truck
     s.away = leg.away || ex.aboard
     const pit = this.mineVisit
@@ -1769,11 +1778,13 @@ export class GameWorld {
   private onStalk(what: StalkStep, id: SpeciesId, kind: StudyKind, x: number, show: boolean): void {
     if (!show) return
     const crew = this.specialistX(1)
-    this.events.push({ type: 'stalk', what })
+    const { nerve, act } = this.expedition.stalk
+    // Quien se espanta no avisa de ningún peligro: solo se le oye a él.
+    if (what !== 'spotted' || nerve !== 'bolt') this.events.push({ type: 'stalk', what })
     switch (what) {
       case 'trail':
         this.breathT = 1.5
-        this.toasts.push(t('toast.stalk.trail'), t('toast.stalk.trailText'), '#fca5a5', 5)
+        this.toasts.push(t('toast.stalk.trail'), t(nerve === 'charge' ? 'toast.stalk.trailText' : 'toast.stalk.trailWild'), nerve === 'charge' ? '#fca5a5' : '#fcd34d', 5)
         return
       case 'creep':
         this.floats.spawn(t('float.stalk.creep'), crew, GROUND_Y - 88, '#e2e8f0')
@@ -1786,20 +1797,26 @@ export class GameWorld {
         this.particles.puff(this.specialistX(2), GROUND_Y - 6, ['#8a5a34', '#d8b888', '#4d7c0f'], 7, 8)
         return
       case 'climax':
-        this.floats.spawn(t(`stalk.kind.${kind}`), x, GROUND_Y - 108, '#fde047', true)
-        if (kind === 'roar') this.shake.shake('light')
-        if (kind !== 'young') this.events.push({ type: 'vocal', family: vocalFamily(id) })
+        this.floats.spawn(t(`stalk.act.${act}`), x, GROUND_Y - 108, '#fde047', true)
+        if (act === 'roar' || act === 'duel') this.shake.shake('light')
+        if (kind === 'roar' || act === 'hunt' || act === 'duel') this.events.push({ type: 'vocal', family: vocalFamily(id) })
         return
       case 'spotted':
-        this.floats.spawn(t('float.stalk.spotted'), x, GROUND_Y - 108, '#f87171', true)
-        this.shake.shake('medium')
+        this.floats.spawn(t(nerve === 'bolt' ? 'float.stalk.bolt' : nerve === 'bluff' ? 'float.stalk.bluff' : 'float.stalk.spotted'), x, GROUND_Y - 108, nerve === 'bolt' ? '#fdba74' : '#f87171', true)
+        if (nerve !== 'bolt') this.shake.shake('medium')
+        this.events.push({ type: 'vocal', family: vocalFamily(id) })
+        return
+      case 'halt':
+        // Frena en seco delante del puesto.
+        this.shake.shake('light')
+        this.particles.puff(x - 20, GROUND_Y - 4, ['#8a5a34', '#d8b888', '#c2ab86'], 9, 12)
         this.events.push({ type: 'vocal', family: vocalFamily(id) })
         return
       case 'run':
         this.floats.spawn(t('float.stalk.run'), this.vehicleX, GROUND_Y - 96, '#fca5a5', true)
         return
       case 'lost':
-        this.floats.spawn(t('float.stalk.lost'), x, GROUND_Y - 100, '#cbd5e1')
+        if (nerve !== 'bolt') this.floats.spawn(t('float.stalk.lost'), x, GROUND_Y - 100, '#cbd5e1')
         return
       default:
     }
@@ -1903,7 +1920,7 @@ export class GameWorld {
           this.incubator.addDna(o.species, dna)
           this.addGenome(o.species, dna)
           this.contracts.add('dna', dna)
-          this.toasts.push(t('toast.stalk.first', { name: SPECIES[o.species].name }), t('toast.stalk.firstText', { what: t(`stalk.kind.${o.kind}`), n: dna }), '#fbbf24', 6)
+          this.toasts.push(t('toast.stalk.first', { name: SPECIES[o.species].name }), t('toast.stalk.firstText', { what: t(`stalk.act.${studyAct(o.species, o.kind)}`), n: dna }), '#fbbf24', 6)
           if (this.album.state.entries[o.species].studies === ALL_STUDIES) {
             const kept = this.incubator.addAmberEgg(o.species)
             this.toasts.push(t('toast.stalk.all', { name: SPECIES[o.species].name }), t(kept ? 'toast.amberEgg' : 'toast.amberEggToDna'), '#f59e0b', 6)
@@ -1919,7 +1936,9 @@ export class GameWorld {
           this.contracts.add('dna', o.dna)
           this.album.see(o.species)
           this.teamXp(o.xp)
-          this.toasts.push(t('toast.stalk.flee'), t('toast.stalk.fleeText', { n: Math.round(o.study * 100) }), '#fdba74', 5)
+          const { nerve } = this.expedition.stalk
+          // Solo hay que ponerse a salvo de quien carga de verdad.
+          this.toasts.push(t(nerve === 'bolt' ? 'toast.stalk.bolt' : nerve === 'bluff' ? 'toast.stalk.bluff' : 'toast.stalk.flee'), t(nerve === 'charge' ? 'toast.stalk.fleeText' : 'toast.stalk.kept', { n: Math.round(o.study * 100) }), '#fdba74', 5)
           if (show) {
             this.floats.spawn(t('float.funds', { n: formatNumber(funds) }), o.x, GROUND_Y - 84, '#fde68a')
             this.floats.spawn(t('float.dna', { n: o.dna }), o.x, GROUND_Y - 66, '#fbbf24')

@@ -6,7 +6,9 @@ import { SPECIES } from '../game/speciesCatalog'
 import type { PlayableBiomeId } from '../game/world/biomes'
 import { FieldArt } from './FieldArt'
 import { bakePool, type Pool } from './HerdArt'
+import { halfOf } from '../game/HerdScene'
 import type { SceneLight } from './SceneLight'
+import { thicket } from './StalkArt'
 import type { StationRenderer } from './StationRenderer'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill, oval } from './sprites/hdDraw'
@@ -16,6 +18,8 @@ import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from './turning'
 const LABEL_FONT = 'bold 9px "Courier New", monospace'
 const MAX_H = 98
 const HEARTS = 3
+/** Matas distintas de cada isla. */
+const BUSHES = 3
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v)
 
@@ -38,6 +42,7 @@ export class HerdRenderer {
   private readonly boxes: readonly [Box, Box] = [{ x: 0, top: 0, w: 0, h: 0 }, { x: 0, top: 0, w: 0, h: 0 }]
   private pool: Pool | null = null
   private poolKey = ''
+  private bushes: { biome: PlayableBiomeId; img: HTMLCanvasElement[] } | null = null
   private label = ''
   private labelW = 0
 
@@ -65,6 +70,28 @@ export class HerdRenderer {
       }
     }
     ctx.globalAlpha = 1
+  }
+
+  /**
+   * Las matas tras las que se esconde el equipo para observar a la manada. `front`: las que tapan a la gente; las que quedan
+   * a la altura de los animales van por detrás de ellos.
+   */
+  drawCover(ctx: CanvasRenderingContext2D, w: GameWorld, right: number, front: boolean): void {
+    const exp = w.expedition
+    const c = exp.cover
+    if (c.n === 0 || c.x < -9e3) return
+    const biome = exp.biome as PlayableBiomeId
+    if (this.bushes?.biome !== biome) this.bushes = { biome, img: [] }
+    const own = this.bushes.img
+    // Una por fotograma, mientras aún están lejos.
+    if (own.length < BUSHES) own.push(thicket(biome, 5 + own.length * 11))
+    const edge = exp.wild ? exp.event.x - halfOf(exp.event.species) + 8 : 1e9
+    for (let i = 0; i < c.n; i++) {
+      const x = exp.coverX(i)
+      const img = own[(c.seed + i) % BUSHES]
+      if (!img || x < -60 || x > right + 60 || x < edge !== front) continue
+      ctx.drawImage(this.light.of(img), Math.round(x) - img.width / 2, GROUND_Y + (front ? 6 : 1) - img.height)
+    }
   }
 
   /** Las matas de la orilla cercana, por delante de las patas. */

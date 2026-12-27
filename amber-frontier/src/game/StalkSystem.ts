@@ -1,14 +1,16 @@
 import { STALK } from './config'
 import type { Rng } from './types'
-import { SPECIES, TEMPERAMENT_OF, type SpeciesId } from './speciesCatalog'
+import type { SpeciesId } from './speciesCatalog'
+import { actMove, isHunter, nerveOf, studyAct, type ActMove, type Nerve, type StudyAct, type StudyKind } from './StudyActs'
 import { mulberry } from './world/AtlasSystem'
 
 /**
- * «El Acecho»: el estudio de un gran depredador en libertad. A un carnívoro no se le acompaña como a una manada: se le
- * sigue el rastro a pie, se llega agachado hasta un puesto camuflado y desde allí se le observa sin que se entere. Come,
- * se para, olfatea… y levanta la cabeza: mientras mira hacia el puesto, nadie puede moverse. Si todo va bien se
- * presencia algo que casi nadie ha visto (una caza, su rugido o a sus crías); si los descubre, carga y el equipo se
- * marcha en el vehículo con lo que haya anotado. Nadie sale herido, ni las personas ni el animal.
+ * «El Acecho»: el estudio de un animal en libertad. Son animales salvajes, no domésticos: a ninguna especie se le planta
+ * nadie al lado. Se le sigue el rastro a pie, se llega agachado hasta un puesto camuflado y desde allí se le observa sin
+ * que se entere. Come, se para, olfatea… y levanta la cabeza: mientras mira hacia el puesto, nadie puede moverse. Si todo
+ * va bien se presencia algo que casi nadie ha visto (`StudyActs.ts`); si los descubre, un cazador carga y el equipo se
+ * marcha en el vehículo, quien sabe defenderse amaga y los demás se espantan: queda lo que haya dado tiempo a anotar.
+ * Nadie sale herido, ni las personas ni el animal.
  *
  * Aquí solo están las reglas: relojes, alarma, viento y azar propio (no toca el de la expedición). Quién se mueve y por
  * dónde lo lleva `ExpeditionSystem`.
@@ -20,14 +22,9 @@ export type StalkPhase =
   | 'way' | 'trail' | 'creep'
   /** En el puesto: observando, y presenciando lo que se vino a ver. */
   | 'watch' | 'study'
-  /** Descubiertos: el animal carga, el equipo se marcha en el vehículo y recobra el aliento. */
-  | 'charge' | 'flee' | 'rest'
+  /** Descubiertos: el animal carga y el equipo se marcha en el vehículo; amaga; o se espanta. Y a recobrar el aliento. */
+  | 'charge' | 'flee' | 'bluff' | 'bolt' | 'rest'
 export type StalkMood = 'feed' | 'sniff' | 'look'
-
-/** Lo que se puede llegar a presenciar de cada depredador. */
-export type StudyKind = 'hunt' | 'roar' | 'young'
-export const STUDY_KINDS: readonly StudyKind[] = ['hunt', 'roar', 'young']
-export const ALL_STUDIES = (1 << STUDY_KINDS.length) - 1
 
 /** Lo que pasa en un paso de la observación. */
 export type StalkBeat =
@@ -42,11 +39,11 @@ export type StalkBeat =
 /** Qué ha hecho un clic. */
 export type StalkClick = 'still' | 'snapshot' | 'hush' | null
 
-/** ¿Es un animal al que se acecha? Carnívoros y nadadores que cazan, salvo los más pequeños. */
-export function isHunter(id: SpeciesId): boolean {
-  const d = SPECIES[id]
-  if (d.diet === 'carnivore') return d.size !== 'small'
-  return d.diet === 'swimmer' && d.size !== 'small' && (TEMPERAMENT_OF[id] === 'territorial' || TEMPERAMENT_OF[id] === 'apex')
+/** Otro de su especie que entra en escena: con quien se mide o con quien juega. `x`, en px de la escena. */
+export interface StalkMate extends ActMove {
+  on: boolean
+  x: number
+  v: number
 }
 
 /** Un puesto camuflado con su rastro. Sigue en pie, clavado en la isla, hasta que se pierde de vista. */
@@ -69,9 +66,20 @@ export function newCamp(): StalkCamp {
 export class Stalk {
   phase: StalkPhase = 'off'
   species: SpeciesId = 'allosaurus'
-  /** Lo que se va a presenciar si todo sale bien, y a quién persigue en la caza. */
+  /** Lo que se va a presenciar si todo sale bien, cómo se ve en esta especie, y a quién persigue en la caza. */
   kind: StudyKind = 'roar'
+  act: StudyAct = 'roar'
   prey: SpeciesId | null = null
+  /** Lo que haría si los descubre, y si es un gran cazador. */
+  nerve: Nerve = 'charge'
+  hunter = true
+  /** Px que baja (o sube) respecto a su altura de siempre, si va a la carrera, y desde dónde arrancó al amagar. */
+  dy = 0
+  fast = false
+  from = 0
+  /** El segundo de la escena, si lo hay, y si ya ha entrado. */
+  readonly mate: StalkMate = { on: false, x: 0, v: 0, ...actMove() }
+  met = false
   /** Semilla del acecho. */
   seed = 0
   /** s en la fase en curso. */
@@ -111,9 +119,9 @@ export class Stalk {
     return this.phase !== 'off' && this.phase !== 'way'
   }
 
-  /** En el puesto o a punto de llegar: hay que estar callados. */
+  /** En el puesto o a punto de llegar: hay que estar callados. De quien amaga o se espanta no hay que huir: se sigue a cubierto. */
   get quiet(): boolean {
-    return this.phase === 'creep' || this.phase === 'watch' || this.phase === 'study'
+    return this.phase === 'creep' || this.phase === 'watch' || this.phase === 'study' || this.phase === 'bluff' || this.phase === 'bolt' || (this.phase === 'rest' && this.nerve !== 'charge')
   }
 
   /** Descubiertos: corriendo hacia el vehículo o ya en él. */
@@ -121,9 +129,9 @@ export class Stalk {
     return this.phase === 'charge' || this.phase === 'flee'
   }
 
-  /** El animal mira hacia el puesto (o está a punto). */
+  /** El animal mira hacia el puesto (o está a punto), o se les viene encima: nadie mueve un dedo. */
   get watched(): boolean {
-    return this.phase === 'watch' && this.mood !== 'feed'
+    return (this.phase === 'watch' && this.mood !== 'feed') || (this.phase === 'bluff' && !this.lost)
   }
 
   /** Ya se ha visto (y fotografiado) lo que se vino a ver. */
@@ -131,20 +139,24 @@ export class Stalk {
   /** El animal ha dejado de perseguirlos y se marcha por su cuenta: solo queda el equipo. */
   lost = false
 
-  /** Lo que aprieta la escena, de 0 a 1: la siguen la música y los latidos. */
+  /** Lo que aprieta la escena, de 0 a 1: la siguen la música y los latidos. Con quien no caza, menos. */
   get dread(): number {
+    const d = STALK.danger[this.nerve]
     switch (this.phase) {
       case 'trail':
-        return 0.34 + 0.12 * (1 - this.left / Math.max(1, this.trail))
+        return d * (0.34 + 0.12 * (1 - this.left / Math.max(1, this.trail)))
       case 'creep':
-        return 0.5
+        return d * 0.5
       case 'watch':
-        return Math.min(0.9, (this.mood === 'feed' ? 0.44 : this.mood === 'sniff' ? 0.62 : 0.74) + 0.16 * this.alarm)
+        return d * Math.min(0.9, (this.mood === 'feed' ? 0.44 : this.mood === 'sniff' ? 0.62 : 0.74) + 0.16 * this.alarm)
       case 'study':
-        return 0.66
+        return d * 0.66
       case 'charge':
       case 'flee':
+      case 'bluff':
         return this.lost ? 0.45 : 1
+      case 'bolt':
+        return 0.4
       case 'rest':
         return 0.2
       default:
@@ -156,7 +168,12 @@ export class Stalk {
     this.phase = 'way'
     this.species = species
     this.kind = kind
+    this.act = studyAct(species, kind)
     this.prey = prey
+    this.nerve = nerveOf(species)
+    this.hunter = isHunter(species)
+    this.dy = 0
+    this.fast = this.met = this.mate.on = false
     this.shown = this.lost = false
     this.seed = seed >>> 0
     this.rng = mulberry(this.seed)
@@ -175,7 +192,8 @@ export class Stalk {
 
   stop(): void {
     this.phase = 'off'
-    this.frozen = 0
+    this.frozen = this.dy = 0
+    this.fast = this.mate.on = false
   }
 
   enter(phase: StalkPhase): void {
@@ -221,7 +239,7 @@ export class Stalk {
     this.snapT += dt
     this.moodT += dt
     if (this.mood === 'feed') {
-      this.study = Math.min(1, this.study + dt / STALK.studySeconds)
+      this.study = Math.min(1, this.study + dt / (this.hunter ? STALK.studySeconds.hunter : STALK.studySeconds.other))
       this.alarm = Math.max(0, this.alarm + dt * (this.wind > 0 ? STALK.alarm.wind * this.wind : -STALK.alarm.fade))
       if (this.alarm >= 1) return 'spotted'
       if (this.study >= 1) return 'study'
