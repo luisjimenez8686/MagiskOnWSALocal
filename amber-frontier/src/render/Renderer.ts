@@ -154,6 +154,8 @@ const FLOAT_ROOM = 12
 /** A partir de cuántas letras un texto flotante es una frase, y lo que ocupa cada una de alto (px). */
 const FLOAT_PHRASE = 5
 const FLOAT_LINE = 12
+/** Ancho de una letra (px): la tipografía es de ancho fijo, así que no hace falta medir cada frase para saber si cabe. */
+const FLOAT_GLYPH = { big: 6, small: 5.4 } as const
 /** Ancho que puede ocupar la barra de recorrido en la esquina derecha (px). */
 const NAV_ROOM = 420
 /** Lo que asoma el equipo (vehículo incluido) por fuera de su encuadre: más lejos ya no se dibuja. */
@@ -1764,10 +1766,16 @@ export class Renderer {
     for (let i = 0; i < list.length; i++) {
       const f = list[i]
       if (!f) continue
-      const x = (f.x | 0) - off
+      const wide = viewWidth(ctx)
+      let x = (f.x | 0) - off
+      // Una frase de algo que está a la vista se lee entera aunque quede junto al borde.
+      if (f.text.length > FLOAT_PHRASE && x >= 0 && x <= wide) {
+        const half = Math.min(wide / 2, (f.text.length * (f.big ? FLOAT_GLYPH.big : FLOAT_GLYPH.small)) / 2 + 3)
+        x = Math.round(Math.max(half, Math.min(wide - half, x)))
+      }
       const life = Math.max(0, 1 - f.age / FLOATING_TEXT.life)
       // Sube entero por debajo del HUD y de la barra de recorrido: ninguno acaba tapado.
-      const top = Math.max(12, Math.abs(x - viewWidth(ctx) / 2) < reach ? sign : 0, x < this.hudRight ? this.hudBottom + FLOAT_ROOM : 0, this.navBottom > 0 && x > viewWidth(ctx) - NAV_ROOM ? this.navBottom + FLOAT_ROOM : 0)
+      const top = Math.max(12, Math.abs(x - wide / 2) < reach ? sign : 0, x < this.hudRight ? this.hudBottom + FLOAT_ROOM : 0, this.navBottom > 0 && x > wide - NAV_ROOM ? this.navBottom + FLOAT_ROOM : 0)
       let y = (f.y + Math.max(0, top - (f.y - FLOATING_TEXT.rise * life))) | 0
       // Dos frases que coinciden en el mismo sitio van una debajo de otra (las cifras sueltas sí pueden amontonarse).
       if (f.text.length > FLOAT_PHRASE) for (let j = 0; j < i; j++) {

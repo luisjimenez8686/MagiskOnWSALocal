@@ -750,9 +750,15 @@ export class CrewStage {
     if (this.pick(m, s, anywhere, null)) return
     this.foundX = m.x
     this.foundSpot = -1
-    if (m.x - s.ahead > s.clear || (s.wild && m.x - s.ahead < s.truck + CS.aisle)) this.back(m, s)
+    if (m.x - s.ahead > s.clear || (s.wild && m.x - s.ahead < s.truck + CS.aisle) || (s.meet && this.pressed(m))) this.back(m, s)
     if (s.meet) m.step++
     this.start(m, s.wild ? LOW : s.meet ? GAZE[m.id][m.step % 2 === 0 ? 0 : 1] : IDLE, s)
+  }
+
+  /** ¿Pegado a alguien que ya estaba? (en la ventana pequeña no siempre cabe todo el mundo con holgura). */
+  private pressed(m: CrewMember): boolean {
+    for (const o of this.members) if (o.slot < m.slot && Math.abs((o.arrived ? o.x : o.toX) - m.x) < CS.apart / 2) return true
+    return false
   }
 
   /** Está donde no debe y no hay nada que hacer más acá: se va al hueco más despejado de los que quedan. */
@@ -874,6 +880,8 @@ export class CrewStage {
     m.spot = this.foundSpot
     m.toX = this.foundX
     m.toZ = j.place === 'cover' ? this.foundZ : j.z
+    // A la altura de un animal que se ha arrimado, siempre por detrás de él: es a quien se ha venido a ver.
+    if (s.meet && s.count > 0 && Math.abs(m.toX - s.ahead - s.cx) < s.half) m.toZ = -Math.max(CS.shy, Math.abs(j.z))
     m.span = this.range(j.secs)
     m.left = m.span
     m.age = 0
@@ -1023,7 +1031,7 @@ export class CrewStage {
       if (cross) z = s.flank || m.toZ < 0 ? CS.back : CS.front
     }
     const dz = CS.depthSpeed * dt
-    if (moving || m.arrived) m.z += Math.max(-dz, Math.min(dz, z - m.z))
+    if (moving || m.arrived || s.meet) m.z += Math.max(-dz, Math.min(dz, z - m.z))
   }
 
   /** ¿Sigue teniendo sentido lo que hace? El sitio puede haberse terminado, el animal haberse ido o quedarse muy atrás. */

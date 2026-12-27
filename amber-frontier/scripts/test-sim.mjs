@@ -6146,6 +6146,21 @@ if (section('El Acecho: el estudio de los animales salvajes')) {
     })
     check('si el segundo de la escena llega tarde, se le espera y la escena sigue', late.every((r) => r.done && r.waited && r.jump < 14), late.map((r) => `${r.id} ${r.done} ${r.waited} ${r.jump.toFixed(1)}`).join())
   }
+  { // A un animal que se arrima no lo tapa nadie: quien quede a su altura, por detrás.
+    const seen = ['gallimimus', 'triceratops', 'parasaurolophus'].flatMap((id, i) => [376 / 1.25, 560, 1280].map((width) => {
+      const w = field5(90 + i), ex = w.expedition, k = ex.stalk
+      w.resize(width)
+      ex.orderStalk(id)
+      let over = 0, frames = 0
+      until5(w, 200, () => k.phase === 'study', () => {
+        if (k.phase !== 'watch' || k.t < 4) return
+        const s = w.crewScene
+        for (const p of w.cast.members) if (!p.aboard && p.arrived) { frames++; if (Math.abs(p.x - s.cx) < s.half * 0.9 && p.z >= -0.5) over++ }
+      })
+      return { id, width, over, frames }
+    }))
+    check('nadie tapa al animal que se acerca, tampoco en la ventana pequeña', seen.every((r) => r.frames > 100 && r.over === 0), seen.map((r) => `${r.id} ${r.width} ${r.over}/${r.frames}`).join())
+  }
   // ---- lo que se gana
   const won = runs.find((r) => !r.spot && !r.open), lost = runs.find((r) => r.spot && !r.open)
   const bits = (w) => m.SPECIES_IDS.reduce((a, id) => a + w.album.state.entries[id].studies, 0)

@@ -1418,6 +1418,8 @@ export const CREW_STAGE = {
   settleStep: 24,
   /** Ante una especie sociable: px en los que se reparte la gente, contando desde ella. */
   meet: 250,
+  /** Fondo (px) al que se pone, como poco, quien quede a la altura de un animal que se ha arrimado: detrás, para no taparlo. */
+  shy: 3,
   /** Cuánto más «cuesta» volver sobre los propios pasos con el grupo en marcha. */
   backtrack: 5,
   /** De viaje: a cuántos px de la puerta se sube, lo que se retrasa cada uno en echar a andar y s entre uno y otro al bajar. */
