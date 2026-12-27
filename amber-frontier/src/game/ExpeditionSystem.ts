@@ -1036,10 +1036,13 @@ export class ExpeditionSystem {
     this.trip.on = this.trip.there = this.ordered = this.aboard = false
   }
 
-  /** Las estaciones que tocan desde donde está el equipo (tras un paseo, una bajada de nivel…). */
+  /** Las estaciones que tocan desde donde está el equipo (tras un paseo, una bajada de nivel…). Si es la región de antes, sigue el rumbo elegido. */
   private replan(): void {
-    this.site = this.lair = this.regionAhead(this.state.stage)
-    this.openFork()
+    const n = this.regionAhead(this.state.stage)
+    const same = n === this.site
+    this.site = n
+    if (!same) this.lair = n
+    this.openFork(!same)
   }
 
   /** Cambia de mundo: otra semilla, islas nuevas. Se conserva todo lo demás. */
@@ -1119,7 +1122,7 @@ export class ExpeditionSystem {
   }
 
   /** (Extra·5) Los dos rumbos del cartel de la región: su guarida y la siguiente. Si aún no se ha pasado, se puede elegir. */
-  private openFork(): void {
+  private openFork(fresh = true): void {
     const s = this.state
     const i = this.island
     s.destination = i.lairKind(this.lair)
@@ -1127,7 +1130,7 @@ export class ExpeditionSystem {
     this.sign.tick(0, i.signAt(this.site, FIELD_STATIONS.siteGap * this.gapScale) - this.distance)
     this.sign.raise(s.destination, s.destAlt)
     if (this.forkPassed) s.destAlt = null
-    else if (s.destAlt === s.destPref) this.swapDestination()
+    else if (fresh && s.destAlt === s.destPref) this.swapDestination()
   }
 
   /** (Extra·5) Toma el otro camino de la encrucijada. */

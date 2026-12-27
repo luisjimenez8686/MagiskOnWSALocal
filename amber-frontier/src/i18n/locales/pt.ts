@@ -3799,7 +3799,7 @@ export const pt: Dictionary = {
   "float.amberVein": "Veio de âmbar: +{n} DNA de {name}",
   "ui.fork.title": "O caminho se divide",
   "ui.fork.head": "Desvios do caminho",
-  "ui.fork.hint": "Entre duas estações, a equipe pode fazer um desvio. Se você não escolher em {n} s, ela faz isto:",
+  "ui.fork.hint": "Entre duas estações, a equipe pode fazer um desvio:",
   "ui.fork.pay.vein": "+{n} DNA",
   "ui.fork.pay.lookout": "+{n} fundos · {p} fotos",
   "ui.fork.tip.vein": "Picaretar um veio de âmbar que aflora do chão.",
@@ -3811,4 +3811,9 @@ export const pt: Dictionary = {
   "ui.fork.pref.vein": "Veio",
   "ui.fork.pref.lookout": "Mirante",
   "ui.fork.pref.pass": "Seguir",
+  "ui.fork.wait": "Se você não escolher em {n} s, a equipe decide:",
+  "toast.supply": "Linha de suprimentos aberta",
+  "ui.atlas.supply": "Linhas de suprimentos: {n} · +{p} % de madeira, pedra e rações nesta ilha",
+  "ui.atlas.supplyHint": "Um acampamento de nível {n} aqui e outro em uma ilha vizinha abrem uma linha de suprimentos: +{p} % de madeira, pedra e rações nas duas.",
+  "ui.res.supply": "Linhas de suprimentos: +{p} % nesta ilha",
 }

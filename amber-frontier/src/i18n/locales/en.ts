@@ -3799,7 +3799,7 @@ export const en: Dictionary = {
   "float.amberVein": "Amber vein: +{n} {name} DNA",
   "ui.fork.title": "The path splits",
   "ui.fork.head": "Side paths",
-  "ui.fork.hint": "Between two stations, the team can take a side path. If you don't choose within {n} s, it does this:",
+  "ui.fork.hint": "Between two stations, the team can take a side path:",
   "ui.fork.pay.vein": "+{n} DNA",
   "ui.fork.pay.lookout": "+{n} funds · {p} photos",
   "ui.fork.tip.vein": "Chip away at an amber vein showing above the ground.",
@@ -3811,4 +3811,9 @@ export const en: Dictionary = {
   "ui.fork.pref.vein": "Vein",
   "ui.fork.pref.lookout": "Lookout",
   "ui.fork.pref.pass": "Keep going",
+  "ui.fork.wait": "If you don't choose within {n} s, the team decides:",
+  "toast.supply": "Supply line open",
+  "ui.atlas.supply": "Supply lines: {n} · +{p}% wood, stone and rations on this island",
+  "ui.atlas.supplyHint": "A level {n} camp here and another on a neighboring island open a supply line: +{p}% wood, stone and rations on both.",
+  "ui.res.supply": "Supply lines: +{p}% on this island",
 }

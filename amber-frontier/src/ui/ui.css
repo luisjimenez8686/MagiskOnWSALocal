@@ -418,8 +418,8 @@ html.edge-top .attack-box { bottom: auto; top: calc(30px / var(--ui-scale, 1)); 
 html.snug .attack-auto { display: none; }
 /* (L5·28) «El camino se divide»: el mismo cartel, en calma. */
 .fork-box { border-color: var(--gold-line); }
-.fork-box > .attack-head { color: var(--gold-soft); }
-.fork-pay { color: var(--muted); font-size: 10px; }
+.fork-box > .attack-row { align-items: center; }
+.fork-pay { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; opacity: 0.85; }
 .attack-row > .tb-btn.fork-pass { flex: none; }
 html.snug .fork-pay { display: none; }
 
@@ -578,6 +578,7 @@ html.snug .isle-nav.trip:not(.mine-nav) > .level-dial, html.snug .isle-nav.away:
 .tb-fact { color: var(--paper); font-style: italic; }
 .tb-tag { font-size: 9px; color: var(--muted); border: 1px solid var(--line); border-radius: 2px; padding: 0 3px; }
 .tb-tag.active { color: var(--amber); border-color: var(--amber); }
+.supply-tag { display: inline-flex; align-items: center; gap: 3px; padding: 1px 4px; font-size: 10px; }
 /* (L5·24) Las cuatro herramientas de contención, en dos columnas. */
 .tb-rigs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
 .tb-rig { align-items: center; gap: 5px; cursor: help; }

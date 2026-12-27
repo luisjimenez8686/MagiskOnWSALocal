@@ -1867,6 +1867,8 @@ export const ATLAS = {
   campFundsPerLevel: 0.04,
   campXpPerLevel: 0.04,
   campEnemyAtkPerLevel: -0.02,
+  /** (L5·29) Líneas de suministro: nivel de campamento que piden en las dos islas, lo que suma cada una a su madera, piedra y raciones, y el tope por isla. */
+  supply: { camp: 3, bonus: 0.05, max: 0.15 },
   /** Crónica: requisitos de los capítulos 2–6. */
   chapterSpecies: 4,
   chapterSectors: 6,
@@ -2368,14 +2370,14 @@ export const DESTINATION = {
  * espera, para no pasarse de largo. Empiezan tras las primeras `runs` expediciones, cuando ya se sabe de qué va esto.
  */
 export const SIDE_FORK = {
-  seconds: 8, room: 70, runs: 1,
+  seconds: 8, room: 70, runs: 2,
   /** `stay` = s que se quedan; `pay` = s que faltan para irse cuando se cobra; `half` = medio ancho de lo que se pica; `hit` = cada cuántos s salta ámbar. */
-  vein: { stay: 18, pay: 3.4, dna: 12, half: 58, hit: 1.7 },
+  vein: { stay: 18, pay: 3.4, dna: 48, half: 58, hit: 1.7 },
   /**
-   * `shots` = s que faltan para irse en cada foto; `funds` = por nivel; `stars` = estrellas de las fotos, como poco; `down` = a los que
+   * `shots` = s que faltan para irse en cada foto; `base` + `funds` por nivel = lo que dejan las vistas; `stars` = estrellas de las fotos, como poco; `down` = a los que
    * empiezan a bajar; `wait` = s de más, como mucho, que se espera a quien siga en la escalera.
    */
-  lookout: { stay: 20, pay: 7.6, funds: 60, shots: [13, 10.6, 8.2] as readonly number[], stars: 2, down: 7.4, wait: 6 },
+  lookout: { stay: 20, pay: 7.6, base: 400, funds: 300, shots: [13, 10.6, 8.2] as readonly number[], stars: 2, down: 7.4, wait: 6 },
   /**
    * Mirador, desde su centro (px, 35 = 1 m): pie y final de la escalera, extremo de la tarima, su altura (1 m), el fondo por el que se
    * anda ahí arriba y los puestos de quien fotografía, anota y otea.
@@ -2455,6 +2457,8 @@ export const ISLAND = {
    * centro de cada uno, aire que se les busca a los lados, entre los dos y a las puntas del tramo, lo que el mirador puede tapar de la
    * orilla de un paraje y lo más lejos que le queda la manada.
    */
+  /** (L5·29) Los bultos de la línea de suministro, junto al embarcadero: ancho y lo que se apartan de él. */
+  cargo: { w: 104, gap: 2 },
   fork: { vein: 130, lookout: 168, stand: 44, air: 8, ends: 30, apart: 16, over: 22, view: 640 },
   /** Cartel de la encrucijada, desde el primer yacimiento de la región, y centro de la pradera de su manada. */
   sign: 572,

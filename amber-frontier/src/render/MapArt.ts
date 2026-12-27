@@ -1,5 +1,6 @@
 import type { AtlasState } from '../game/world/AtlasSystem'
 import { BIOME_IDS, type BiomeId } from '../game/world/biomes'
+import { SEA_ROUTES, supplyOpen } from '../game/world/SeaRoutes'
 import { bayer, clamp, mix, Painter, ramp, rgb, tone, type RGB } from './art/Painter'
 import { paintIsle, shore, STONE, type Isle } from './map/isleKit'
 import { MODELS, SHOALS, VENTS } from './map/isles'
@@ -36,22 +37,18 @@ const ISLES: Readonly<Record<BiomeId, Isle>> = {
 /** De atrás adelante: lo de abajo tapa lo de arriba. */
 const ORDER: readonly BiomeId[] = [...BIOME_IDS].sort((a, b) => ISLES[a].cy - ISLES[b].cy)
 
-/** (L2·50) Rutas de navegación dibujadas en la carta (orden de exploración). */
-const ROUTES: ReadonlyArray<readonly [BiomeId, BiomeId]> = [
-  ['fern_valley', 'amber_canyon'], ['fern_valley', 'coral_lagoon'], ['fern_valley', 'tar_marsh'], ['fern_valley', 'primordial_canopy'],
-  ['amber_canyon', 'geothermal_rift'], ['amber_canyon', 'ash_peaks'], ['geothermal_rift', 'frost_plateau'], ['frost_plateau', 'ash_peaks'],
-  ['frost_plateau', 'mirror_salt'], ['primordial_canopy', 'ash_peaks'], ['primordial_canopy', 'magnolia_vale'], ['ash_peaks', 'permian_basin'],
-  ['permian_basin', 'mirror_salt'], ['coral_lagoon', 'tar_marsh'], ['tar_marsh', 'magnolia_vale'], ['magnolia_vale', 'ochre_dunes'],
-  ['ochre_dunes', 'permian_basin'], ['primordial_canopy', 'ochre_dunes'],
-  ['coral_lagoon', 'twilight_deep'], ['twilight_deep', 'golden_grove'], ['tar_marsh', 'golden_grove'], ['golden_grove', 'magnolia_vale'],
-]
-
 /** Derrota del barco: baja por el estrecho del oeste y sube por el del este; entre medias sale de la carta. */
 const LANE = [
   [108, -8], [110, 24], [111, 58], [117, 76], [115, 104], [111, 128], [109, 150], [107, 176], [99, 196], [98, 222], [105, 244], [110, 266], [111, 306],
   [250, 306], [252, 262], [280, 244], [290, 222], [288, 192], [268, 180], [226, 178], [224, 150], [225, 122], [227, 96], [224, 70], [226, 44], [223, 20], [223, -8],
 ] as const
 const SHIP_SPEED = 7
+
+/** (L5·29) Líneas de suministro: lo que se arquea cada ruta (las que suben por una columna, por el canal de al lado) y paso de la gabarra (px/s). */
+const BOW = { side: 47, along: 9 } as const
+const BARGE_SPEED = 6
+/** Lo que descansa la gabarra en cada punta, en px de camino. */
+const BARGE_REST = 14
 
 const FRAME = 6
 const WAVES = 3
@@ -113,6 +110,10 @@ export class MapArt {
   private readonly medals: HTMLCanvasElement[] = []
   private readonly swimmers: HTMLCanvasElement[] = []
   private laneLen = 0
+  private readonly paths = new Map<number, Int16Array>()
+  private readonly barges: HTMLCanvasElement[] = []
+  private lines: HTMLCanvasElement | null = null
+  private linesKey = -1
 
   draw(ctx: CanvasRenderingContext2D, atlas: AtlasState, sectors: (b: BiomeId) => number, unlocked: (b: BiomeId) => boolean, here: BiomeId, selected: BiomeId | null, time: number, migration: MapMigration | null = null): void {
     ctx.drawImage(this.baseArt(), 0, 0)
@@ -141,6 +142,7 @@ export class MapArt {
       for (let c = 0; c < camp; c++) ctx.drawImage(this.tentArt(), s.cx - 17 + c * 11, s.cy + s.ry - 14)
       if (id === here) ctx.drawImage(this.pinArt(), s.cx - 6, s.cy - 24 + Math.round(Math.sin(time * 3.2) * 1.4))
     }
+    this.drawSupply(ctx, atlas, time)
     if (this.rim) ctx.drawImage(this.rim, 0, 0)
     // (F4·33) Pulsos de radar de los avistamientos en vivo.
     for (const sg of atlas.sightings) {
@@ -203,6 +205,103 @@ export class MapArt {
     }
   }
 
+  /** (L5·29) Líneas de suministro: el cabo ámbar de campamento a campamento, y en cada una su gabarra que va y viene. */
+  private drawSupply(ctx: CanvasRenderingContext2D, atlas: AtlasState, time: number): void {
+    let key = 0
+    for (let i = 0; i < SEA_ROUTES.length; i++) if (supplyOpen(atlas.camps, i)) key |= 1 << i
+    if (key === 0) return
+    if (key !== this.linesKey) {
+      this.linesKey = key
+      this.lines = this.linesArt(key)
+    }
+    if (this.lines) ctx.drawImage(this.lines, 0, 0)
+    for (let i = 0; i < SEA_ROUTES.length; i++) {
+      if (!((key >> i) & 1)) continue
+      const path = this.pathOf(i)
+      const n = path.length / 2
+      const lap = (n + BARGE_REST) * 2
+      const d = (time * BARGE_SPEED + i * 37) % lap
+      const back = d >= lap / 2
+      const k = Math.min(n - 1, Math.floor(back ? d - lap / 2 : d))
+      const at = back ? n - 1 - k : k
+      const x = path[at * 2] ?? 0
+      const y = path[at * 2 + 1] ?? 0
+      const west = ((path[back ? 0 : (n - 1) * 2] ?? 0) - (path[back ? (n - 1) * 2 : 0] ?? 0)) < 0
+      ctx.drawImage(this.bargeArt(west ? 1 : 0), x - 6, y - 8 + Math.round(Math.sin(time * 2.2 + i) * 0.6))
+    }
+  }
+
+  /** Puntos de una ruta, uno por píxel de camino, de la hoguera de un campamento a la del otro. */
+  private pathOf(route: number): Int16Array {
+    const hit = this.paths.get(route)
+    if (hit) return hit
+    const r = SEA_ROUTES[route] ?? ['fern_valley', 'amber_canyon'] as const
+    const [a, b] = [ISLES[r[0]], ISLES[r[1]]]
+    const [ax, ay, bx, by] = [a.cx, a.cy + a.ry - 3, b.cx, b.cy + b.ry - 3]
+    const column = Math.abs(ax - bx) < 24
+    // El arco pasa por la mitad de lo que se aparta su punto de control.
+    const mx = (ax + bx) / 2 + (column ? BOW.side * 2 * (ax > 225 ? -1 : 1) : 0)
+    const my = (ay + by) / 2 + (column ? 0 : BOW.along * 2)
+    const out: number[] = []
+    let [px, py] = [-99, -99]
+    for (let i = 0; i <= 600; i++) {
+      const k = i / 600
+      const x = Math.round((1 - k) * (1 - k) * ax + 2 * (1 - k) * k * mx + k * k * bx)
+      const y = Math.round((1 - k) * (1 - k) * ay + 2 * (1 - k) * k * my + k * k * by)
+      if (x === px && y === py) continue
+      out.push(x, y)
+      px = x
+      py = y
+    }
+    const path = Int16Array.from(out)
+    this.paths.set(route, path)
+    return path
+  }
+
+  /** Todas las líneas abiertas en un solo lienzo: en el mar, cabo entero; al cruzar tierra, a trazos. */
+  private linesArt(key: number): HTMLCanvasElement {
+    const p = new Painter(MAP_W, MAP_H)
+    for (const pass of [0, 1] as const) for (let i = 0; i < SEA_ROUTES.length; i++) {
+      if (!((key >> i) & 1)) continue
+      const path = this.pathOf(i)
+      const n = path.length / 2
+      for (let k = 0; k < n; k++) {
+        const x = path[k * 2] ?? 0
+        const y = path[k * 2 + 1] ?? 0
+        if (this.land?.has(x, y) && k % 7 > 3) continue
+        if (pass === 0) p.rect(x - 1, y - 1, 3, 3, INK, 0.7)
+        else p.put(x, y, tone(GOLD, k % 8 < 4 ? 0.95 : 0.4))
+      }
+      // Los dos norays de las puntas.
+      if (pass === 1) for (const k of [0, n - 1]) {
+        const x = path[k * 2] ?? 0
+        const y = path[k * 2 + 1] ?? 0
+        p.rect(x - 2, y - 2, 5, 5, INK)
+        p.rect(x - 1, y - 1, 3, 3, tone(GOLD, 0.8))
+        p.put(x, y, tone(PAPER, 0.9))
+      }
+    }
+    return p.canvas()
+  }
+
+  /** Gabarra de carga, con dos cajas y su chimenea; `k` = 1 mira al oeste. */
+  private bargeArt(k: number): HTMLCanvasElement {
+    const hit = this.barges[k]
+    if (hit) return hit
+    const p = new Painter(14, 11)
+    const f = (x: number): number => (k ? 13 - x : x)
+    p.begin()
+    for (let y = 7; y < 10; y++) for (let x = y - 6; x < 13 - (y - 7); x++) p.put(f(x), y, tone(ramp('#2f7f78'), y === 7 ? 0.75 : 0.05))
+    for (let y = 3; y < 7; y++) for (let x = 2; x < 5; x++) p.put(f(x), y, tone(PAPER, y === 3 ? 0.9 : 0.4))
+    p.put(f(3), 4, INK)
+    for (let y = 4; y < 7; y++) for (let x = 6; x < 9; x++) p.put(f(x), y, tone(GOLD, y === 4 ? 0.8 : x === 7 ? 0.5 : 0.1))
+    for (let y = 5; y < 7; y++) for (let x = 9; x < 12; x++) p.put(f(x), y, tone(ramp('#a8623a'), y === 5 ? 0.7 : 0.1))
+    p.end({ ink: 0.8, shadow: 0 })
+    const c = p.canvas()
+    this.barges[k] = c
+    return c
+  }
+
   /**
    * (L3·29) Ruta migratoria del día: arco punteado que avanza desde la isla de origen hasta la de
    * llegada, donde late el icono migratorio (sin crear objetos por frame).
@@ -261,7 +360,7 @@ export class MapArt {
       p.rect(x, y, 3, 1, tone(SEA, 0.55), 0.7)
       p.rect(x + 1, y - 1, 1, 1, tone(SEA, 0.8), 0.7)
     }
-    for (const [from, to] of ROUTES) {
+    for (const [from, to] of SEA_ROUTES) {
       const a = ISLES[from]
       const b = ISLES[to]
       const steps = Math.max(1, Math.round(Math.hypot(b.cx - a.cx, b.cy - a.cy) / 5))

@@ -16,7 +16,7 @@ import { motion } from '../Motion'
  * cesta y la cuna del submarino; en la Sima, un montacargas. El helipuerto es de donde se sube al cielo. Todo a la escala
  * del equipo (35 px por metro).
  */
-export type SiteKind = 'harbor' | 'mine' | 'pad'
+export type SiteKind = 'harbor' | 'mine' | 'pad' | 'cargo'
 export interface Site {
   readonly span: number
   parts(m: Mats, biome: PlayableBiomeId): readonly Part[]
@@ -673,8 +673,78 @@ function ledge(m: Mats): readonly Part[] {
   }]
 }
 
+/** (L5·29) Lo que trae la línea de suministro: bultos sobre palés, sacos y la percha con los dos gallardetes de las islas unidas. */
+function cargo(m: Mats, wet: boolean): readonly Part[] {
+  return [{
+    x: 0,
+    paint: (p) => {
+      // Percha de señales, detrás de los bultos: 2,6 m.
+      post(p, 89, B - 92, B, 3, wet ? STEEL : PINE, wet ? {} : { kind: 'wood' })
+      for (const [y, r] of [[90, AMBER], [76, HULL]] as const) pennant(p, 91, B - y, r)
+      // Dos palés: el de atrás, con cajas y su lona; el de delante, con bidones.
+      const box = wet ? STEEL : PINE
+      const lid = wet ? HULL : OAK
+      pallet(p, 6, 56)
+      crate(p, 21, B - 5, 27, 21, box, 3)
+      crate(p, 46, B - 5, 22, 18, lid, 7)
+      crate(p, 27, B - 26, 24, 18, lid, 11)
+      // Dos cinchas ámbar: la marca de la línea.
+      for (const [x, y, h] of [[21, 26, 21], [27, 44, 18]] as const) p.area(x - 2, B - y, x + 1, B - y + h, (px, py) => (p.has(px, py) ? tone(AMBER, 0.5 - (px - x) * 0.25 - (py - B + y) * 0.02) : null))
+      pallet(p, 60, 84)
+      barrel(p, 66, B - 4, 12, 21, HULL, { hoops: STEEL })
+      barrel(p, 78, B - 4, 12, 21, RUST, { hoops: STEEL })
+      if (wet) {
+        // Bajo el mar los bultos bajan colgados de un globo de flotación.
+        for (const s of [-1, 0, 1] as const) p.line(27 + s * 8, B - 64, 27 + s * 11, B - 44, 1, ROPE)
+        ball(p, 27, B - 76, 13, 14, AMBER, { l: 0.25, gloss: 0.8 })
+        p.life.push(motion('bubbles', 50, B - 24, 14, 60, '#e8fbff', { s: 3 }))
+      } else for (const [x, y, w, h, s] of [[12, 1, 17, 9, 0.35], [28, 1, 16, 9, 0.15], [20, 8, 17, 9, 0.5]] as const) sack(p, x, B + 1 - y, w, h, s)
+      lantern(p, 72, B - 24)
+      plant(p, m, 98, B + 1, 13, 4)
+    },
+    light: (p, night) => {
+      p.glow(72, B - 29, night ? 26 : 9, night ? 22 : 8, rgb('#ffdf90'), night ? 0.55 : 0.2)
+      if (night) p.life.push(motion('glow', 72, B - 29, 40, 34, '#ffd070', { s: 5, z: 2 }))
+    },
+  }]
+}
+
+function pallet(p: Stage, x0: number, x1: number): void {
+  p.begin()
+  p.area(x0, B - 5, x1, B + 1, (x, y) => {
+    const foot = (x - x0) % Math.floor((x1 - x0 - 5) / 2) < 5
+    return y < B - 3 ? tone(PINE, (y === B - 5 ? 0.65 : 0.1) + (p.noise(x, 0, 5, x0) - 0.5) * 0.5) : foot ? tone(OAK, -0.35) : tone(DARK, -0.2)
+  })
+  p.end({ ink: 0.5, shadow: 0.3 })
+}
+
+function sack(p: Stage, cx: number, base: number, w: number, h: number, l: number): void {
+  p.begin()
+  p.area(cx - w / 2 - 1, base - h, cx + w / 2 + 2, base + 1, (x, y) => {
+    const u = (x - cx) / (w / 2)
+    const v = (y - base + h / 2) / (h / 2)
+    if (Math.pow(Math.abs(u), 2.6) + Math.pow(Math.abs(v), 2.6) > 1) return null
+    return tone(CLOTH, l - v * 0.4 - u * 0.25 + (p.noise(x, y, 3, cx) - 0.5) * 0.35)
+  })
+  p.end({ ink: 0.5, shadow: 0.25 })
+  p.rect(cx + w / 2 - 3, base - h + 2, 1, 3, ROPE)
+}
+
+/** Gallardete de dos puntas, que cuelga hacia la derecha. */
+function pennant(p: Stage, x: number, y: number, r: Ramp): void {
+  p.begin()
+  p.area(x, y, x + 13, y + 10, (px, py) => {
+    const u = px - x
+    const v = Math.abs(py - y - 4.5)
+    if (v > 4.6 - u * 0.1 || (u > 8 && v < (u - 8) * 0.9)) return null
+    return tone(r, 0.45 - v * 0.05 + Math.sin(u * 0.8) * 0.25)
+  })
+  p.end({ ink: 0.5, shadow: 0 })
+}
+
 export const SITES: Readonly<Record<SiteKind, Site>> = {
   harbor: { span: ISLAND.harbor.w, parts: (m, biome) => (isSea(biome) ? mooring(m) : biome === 'geothermal_rift' ? hoist(m) : port(m, biome)) },
   mine: { span: ISLAND.mine.w, parts: (m, biome) => (isSea(biome) ? grotto(m) : pithead(m)) },
+  cargo: { span: ISLAND.cargo.w, parts: (m, biome) => cargo(m, isSea(biome)) },
   pad: { span: ISLAND.pad.w, parts: (m, biome) => (isSea(biome) ? domeBase(m) : biome === 'geothermal_rift' ? ledge(m) : helipad(m)) },
 }

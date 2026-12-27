@@ -57,12 +57,14 @@ export class IslandRenderer {
   private readonly harbor: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'harbor', x: 0, w: ISLAND.harbor.w, serial: 0 }
   private readonly mine: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'mine', x: 0, w: ISLAND.mine.w, serial: 1 }
   private readonly pad: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'pad', x: 0, w: ISLAND.pad.w, serial: 2 }
+  /** (L5·29) Los bultos de la línea de suministro, solo si llega alguna. */
+  private readonly cargo: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'cargo', x: 0, w: ISLAND.cargo.w, serial: 3 }
   /** (L5·28) Vetas, miradores y sus barandas: uno por región, y solo se usan los que haya. */
   private readonly veins = pool('vein', ISLAND.fork.vein)
   private readonly decks = pool('lookout0', ISLAND.fork.lookout)
   private readonly rails = pool('rail', ISLAND.fork.lookout)
-  private readonly fixed: readonly ScenicSpot[] = [this.harbor, this.mine, this.pad, ...this.veins, ...this.decks, ...this.rails]
-  private readonly still: readonly ScenicSpot[] = [this.harbor, this.mine, this.pad, ...this.decks]
+  private readonly fixed: readonly ScenicSpot[] = [this.harbor, this.mine, this.pad, this.cargo, ...this.veins, ...this.decks, ...this.rails]
+  private readonly still: readonly ScenicSpot[] = [this.harbor, this.cargo, this.mine, this.pad, ...this.decks]
 
   /** Lo que se apartan las manadas mansas de una persecución. */
   private readonly shy = new Scatter(ISLAND.regions * PER_HERD)
@@ -82,6 +84,8 @@ export class IslandRenderer {
     const { phase } = this
     this.harbor.x = nearest(exp.island.harborX, exp.distance + (left + right) / 2) - exp.distance
     this.harbor.active = this.harbor.x < right + BAKE && this.harbor.x + this.harbor.w > left - BAKE / 2
+    this.cargo.x = this.harbor.x - this.cargo.w - ISLAND.cargo.gap
+    this.cargo.active = w.atlas.supplyBonus(biome) > 0 && this.cargo.x < right + BAKE && this.cargo.x + this.cargo.w > left - BAKE / 2
     this.mine.x = nearest(exp.island.mineX, exp.distance + (left + right) / 2) - exp.distance - ISLAND.mine.w / 2
     this.mine.active = this.mine.x < right + BAKE && this.mine.x + this.mine.w > left - BAKE / 2
     this.pad.x = nearest(exp.island.padX, exp.distance + (left + right) / 2) - exp.distance - ISLAND.pad.w / 2

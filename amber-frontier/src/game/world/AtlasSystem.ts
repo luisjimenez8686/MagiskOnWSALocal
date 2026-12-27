@@ -4,6 +4,7 @@ import { SPECIES, SPECIES_IDS, isSpeciesId, type SpeciesId } from '../speciesCat
 import { appearsIn, demoBiomeAllowed } from '../demo'
 import type { Rng } from '../types'
 import { BASE_BIOMES, BIOME_IDS, PLAYABLE_BIOMES, type BiomeId, type PlayableBiomeId } from './biomes'
+import { supplyBonus } from './SeaRoutes'
 import { LANDMARKS, LANDMARKS_PER_BIOME, SKETCH_GIFT, SKETCH_KINDS, type LandmarkKind, type SketchGift } from './Landmarks'
 
 /**
@@ -46,6 +47,14 @@ export interface AtlasState {
   /** Código sembrado activo (0–9999) y segundos restantes; -1 sin sector. */
   sectorCode: number
   sectorLeft: number
+  /** (L5·29) Lo que las líneas de suministro tienen a medio cargar: fracciones de ración, de madera y de piedra. */
+  freight: Freight
+}
+
+export interface Freight {
+  rations: number
+  wood: number
+  stone: number
 }
 
 export interface SeededSector {
@@ -78,7 +87,7 @@ function perBiome<T>(v: T): Record<BiomeId, T> {
 export function newAtlasState(): AtlasState {
   return {
     explored: perBiome(0), camps: perBiome(0), landmarks: perBiome(0), sketches: perBiome(0), wonders: perBiome(false), sightings: [], sightTimer: ATLAS.sightingEvery * 0.5,
-    chapters: 1, notes: 0, decision: 'none', epilogue: false, sectorCode: -1, sectorLeft: 0,
+    chapters: 1, notes: 0, decision: 'none', epilogue: false, sectorCode: -1, sectorLeft: 0, freight: { rations: 0, wood: 0, stone: 0 },
   }
 }
 
@@ -315,6 +324,23 @@ export class AtlasSystem {
     return true
   }
 
+  /** (L5·29) Lo que suman las líneas de suministro a los recursos de una isla. */
+  supplyBonus(b: BiomeId): number {
+    return supplyBonus(this.state.camps, b)
+  }
+
+  /** Lo que traen de más por una carga de `n`: unidades enteras; el pico se queda para la siguiente. */
+  freight(good: keyof Freight, n: number, b: BiomeId): number {
+    const k = this.supplyBonus(b)
+    if (k <= 0 || n <= 0) return 0
+    const f = this.state.freight
+    const sum = f[good] + n * k
+    // Una millonésima de margen: 20 × 0,05 tiene que ser 1.
+    const whole = Math.floor(sum + 1e-6)
+    f[good] = Math.max(0, sum - whole)
+    return whole
+  }
+
   campCount(): number {
     let n = 0
     for (const b of BIOME_IDS) if (this.state.camps[b] > 0) n++
@@ -394,6 +420,7 @@ export class AtlasSystem {
     this.state.sightings.length = 0
     this.state.sectorCode = -1
     this.state.sectorLeft = 0
+    this.state.freight = { rations: 0, wood: 0, stone: 0 }
   }
 }
 
@@ -447,5 +474,7 @@ export function parseAtlas(raw: unknown): AtlasState {
   base.epilogue = o['epilogue'] === true && base.chapters >= CHAPTERS
   base.sectorCode = posInt(o['sectorCode'], -1, -1, 9999)
   base.sectorLeft = base.sectorCode >= 0 ? num(o['sectorLeft'], 0, 0, ATLAS.sectorLife) : 0
+  const fr = asRec(o['freight'])
+  base.freight = { rations: num(fr['rations'], 0, 0, 1), wood: num(fr['wood'], 0, 0, 1), stone: num(fr['stone'], 0, 0, 1) }
   return base
 }

@@ -12,6 +12,12 @@ import { button, el, setText, tip } from './dom'
 const MARGIN = 8
 export const FORK_ICON: Readonly<Record<ForkPick, IconId>> = { vein: 'fork_vein', lookout: 'fork_lookout' }
 
+interface Way {
+  readonly b: HTMLButtonElement
+  readonly name: HTMLElement
+  readonly pay: HTMLElement
+}
+
 /** (L5·28) Lo que deja cada camino, para el cartel y para el Mapa. */
 export function forkPay(world: GameWorld, pick: ForkPick): string {
   return pick === 'vein' ? t('ui.fork.pay.vein', { n: SIDE_FORK.vein.dna }) : t('ui.fork.pay.lookout', { n: formatNumber(world.viewFunds), p: SIDE_FORK.lookout.shots.length })
@@ -19,14 +25,14 @@ export function forkPay(world: GameWorld, pick: ForkPick): string {
 
 /**
  * (L5·28) «El camino se divide»: entre dos estaciones, la veta de ámbar o el mirador, con un clic. Sale en el mismo sitio que el
- * «Cara a cara», pero en calma: si nadie elige, el equipo sigue su costumbre (esa opción aparece marcada) y el cartel se quita solo.
+ * «Cara a cara», pero en calma y en una sola fila, para no tapar a nadie: si no se elige, el equipo sigue su costumbre (esa opción
+ * aparece marcada) y el cartel se quita solo.
  */
 export class ForkPrompt {
   readonly root: HTMLDivElement
-  private readonly title = el('span', 'tb-strong')
-  private readonly ways: Readonly<Record<ForkPick, { b: HTMLButtonElement; name: HTMLElement; pay: HTMLElement }>>
+  private readonly sign = iconImg('signpost')
+  private readonly ways: Readonly<Record<ForkPick, Way>>
   private readonly pass: HTMLButtonElement
-  private readonly auto = el('div', 'attack-auto')
   private readonly fill = el('div', 'attack-fill')
   private shown = ''
 
@@ -34,22 +40,23 @@ export class ForkPrompt {
     this.root = el('div', 'attack-box fork-box hidden')
     this.root.setAttribute('data-interactive', '')
     this.root.setAttribute('role', 'dialog')
-    const way = (pick: ForkPick): { b: HTMLButtonElement; name: HTMLElement; pay: HTMLElement } => {
+    const way = (pick: ForkPick): Way => {
       const b = button('', () => this.pick(pick), FORK_ICON[pick])
       const name = el('span')
-      const pay = el('span', 'fork-pay')
-      b.append(name, pay)
+      const pay = el('span')
+      const box = el('span', 'fork-pay')
+      box.append(iconImg(pick === 'vein' ? 'dna' : 'funds'), pay)
+      if (pick === 'lookout') box.append(iconImg('camera'), el('span', '', String(SIDE_FORK.lookout.shots.length)))
+      b.append(name, box)
       return { b, name, pay }
     }
     this.ways = { vein: way('vein'), lookout: way('lookout') }
     this.pass = button('', () => this.pick(null), 'nav_next', 'fork-pass')
-    const head = el('div', 'attack-head')
-    head.append(iconImg('signpost'), this.title)
     const row = el('div', 'attack-row')
-    row.append(this.ways.vein.b, this.ways.lookout.b, this.pass)
+    row.append(this.sign, this.ways.vein.b, this.ways.lookout.b, this.pass)
     const time = el('div', 'attack-time')
     time.append(this.fill)
-    this.root.append(head, row, this.auto, time)
+    this.root.append(row, time)
     parent.append(this.root)
   }
 
@@ -77,17 +84,18 @@ export class ForkPrompt {
     if (key === this.shown) return
     const first = this.shown === ''
     this.shown = key
-    setText(this.title, t('ui.fork.title'))
+    const auto = plan === null ? t('ui.fork.auto.pass') : t('ui.fork.auto.go', { name: t(forkKey(plan)) })
+    this.root.setAttribute('aria-label', t('ui.fork.title'))
+    tip(this.sign, `${t('ui.fork.title')}\n${auto}`)
     for (const pick of FORK_PICKS) {
       const { b, name, pay } = this.ways[pick]
       setText(name, t(forkKey(pick)))
-      setText(pay, forkPay(w, pick))
-      tip(b, `${t(`ui.fork.tip.${pick}`)}\n${forkPay(w, pick)}`)
+      setText(pay, formatNumber(pick === 'vein' ? SIDE_FORK.vein.dna : w.viewFunds))
+      tip(b, `${t(`ui.fork.tip.${pick}`)}\n${forkPay(w, pick)}${plan === pick ? `\n${auto}` : ''}`)
       b.classList.toggle('active', plan === pick)
     }
     tip(this.pass, t('ui.fork.pass'))
     this.pass.classList.toggle('active', plan === null)
-    setText(this.auto, plan === null ? t('ui.fork.auto.pass') : t('ui.fork.auto.go', { name: t(forkKey(plan)) }))
     if (first) this.countdown(w.fork.left)
     this.place()
   }

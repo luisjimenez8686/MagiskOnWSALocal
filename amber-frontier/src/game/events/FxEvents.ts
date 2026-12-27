@@ -19,6 +19,8 @@ export type GameEvent =
   /** (L5·26) Un paraje queda dibujado en el cuaderno. */
   | { type: 'sketch' }
   | { type: 'fork' }
+  /** (L5·29) Se abre una línea de suministro entre dos islas vecinas. */
+  | { type: 'supply' }
   /** (L3·19) Se abrió un Tour VIP del monorraíl. */
   | { type: 'tour' }
   /** (L5·3) El barco zarpa, y llega. */

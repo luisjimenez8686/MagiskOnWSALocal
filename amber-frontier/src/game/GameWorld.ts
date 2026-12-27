@@ -103,6 +103,7 @@ import { DayNightSystem, type DayPhase } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
 import { harborKey, ISLAND_LENGTH, forkKey, mineKey, mod, nearest, newSeed, padKey, ringOf } from './world/Island'
 import { IslandView } from './world/IslandView'
+import { neighbours, supplyLines } from './world/SeaRoutes'
 import { isWonder, LANDMARKS_PER_BIOME, LandmarkTrail, sightKey, SKETCH_GIFT, type LandmarkSpot } from './world/Landmarks'
 import { linked, type VaultPrize } from './world/Depths'
 import { levelText, mineLevel, skyLevel, skyMetres, skyY, skyZoneOf, zoneOf } from './world/Levels'
@@ -616,7 +617,7 @@ export class GameWorld {
 
   /** Lo que dejan las vistas del mirador. */
   get viewFunds(): number {
-    return Math.round(SIDE_FORK.lookout.funds * this.expedition.level * (1 + this.uniques.bonus('funds')) * this.sundayMult)
+    return Math.round((SIDE_FORK.lookout.base + SIDE_FORK.lookout.funds * this.expedition.level) * (1 + this.uniques.bonus('funds')) * this.sundayMult)
   }
 
   setForkPref(v: ForkPref): void {
@@ -2936,6 +2937,13 @@ export class GameWorld {
       rations *= this.sundayMult
       wood *= this.sundayMult
       stone *= this.sundayMult
+      // (L5·29) Lo que llega de más por las líneas de suministro de la isla.
+      if (this.carrying) {
+        const b = this.expedition.biome
+        rations += this.atlas.freight('rations', rations, b)
+        wood += this.atlas.freight('wood', wood, b)
+        stone += this.atlas.freight('stone', stone, b)
+      }
       this.session.wood += wood
       this.session.stone += stone
       if (this.carrying) this.risk.gather(0, wood, stone)
@@ -5041,8 +5049,14 @@ export class GameWorld {
     if (!this.spend(cost.funds)) return 'funds'
     this.resources.wood -= cost.wood
     this.resources.stone -= cost.stone
+    const before = supplyLines(this.atlas.state.camps, b)
     this.atlas.buildCamp(b)
-    this.toasts.push(t('toast.camp', { n: this.atlas.state.camps[b] }), BIOMES[b].name, '#fbbf24', 5)
+    const camps = this.atlas.state.camps
+    if (supplyLines(camps, b) > before) {
+      const names = neighbours(b).filter((x) => camps[x] >= ATLAS.supply.camp).map((x) => BIOMES[x].name)
+      this.toasts.push(t('toast.supply'), `${BIOMES[b].name} – ${names.join(', ')}`, '#fbbf24', 7)
+      this.events.push({ type: 'supply' })
+    } else this.toasts.push(t('toast.camp', { n: camps[b] }), BIOMES[b].name, '#fbbf24', 5)
     this.applyWeatherFx()
     this.checkChronicle()
     this.events.push({ type: 'progressChanged' })
@@ -7457,7 +7471,7 @@ export class GameWorld {
       h.width = TEAM_LAYOUT.hitWidth
       h.height = TEAM_LAYOUT.hitHeight
       h.x = lead.x - h.width / 2
-      h.y = GROUND_Y + laneY(lead.z) - h.height
+      h.y = GROUND_Y + laneY(lead.z) - lead.rise - h.height
       if (pointInRect(x, y, h, 2)) return 'leader'
       // (L4·9) Dinosaurios en espera: se pueden marcar como objetivo prioritario.
       for (let k = this.expedition.waitingCount; k >= 1; k--) {

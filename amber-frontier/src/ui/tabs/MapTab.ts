@@ -4,6 +4,7 @@ import type { GameWorld } from '../../game/GameWorld'
 import { clock } from '../../game/endgame/Endgame'
 import { CHAPTERS, DECISIONS, MAIN_CHAPTERS, NOTES, parseSectorCode, SECTORS, sectorCodeText, seededSector } from '../../game/world/AtlasSystem'
 import { LANDMARKS, LANDMARKS_PER_BIOME, WONDERS } from '../../game/world/Landmarks'
+import { neighbours, supplyLines } from '../../game/world/SeaRoutes'
 import { isleAt, MAP_H, MAP_W, MapArt } from '../../render/MapArt'
 import { WonderCard } from '../../render/WonderCard'
 import { apexOf } from '../../game/combat/Combat'
@@ -300,7 +301,12 @@ const renderAtlasPane: TabRender = (root, { world }) => {
   const campBtn = button(t('ui.atlas.build'), () => world.buildCamp(selected), 'funds')
   campLine.append(campLabel, campBtn)
   const campFx = el('div', 'tb-small tb-muted')
-  card.append(head, sectorsLine, sectorBar.root, placeLine, placeList, sketchLine, sightLine, campLine, campFx, wonderBox)
+  // (L5·29) Sus vecinas, con el nivel de cada campamento, y las líneas de suministro que haya.
+  const supplyLine = el('div', 'tb-small')
+  const supplyRow = el('div', 'tb-row tb-wrap')
+  supplyRow.dataset['anchor'] = 'supply'
+  let lastSupply = ''
+  card.append(head, sectorsLine, sectorBar.root, placeLine, placeList, sketchLine, sightLine, campLine, campFx, supplyLine, supplyRow, wonderBox)
   root.append(card)
 
   const seedSec = worldBlock(world, () => selected)
@@ -407,6 +413,24 @@ const renderAtlasPane: TabRender = (root, { world }) => {
     } else campBtn.hidden = true
     setText(campFx, t('ui.atlas.campFx', { f: Math.round(lv * ATLAS.campFundsPerLevel * 100), e: Math.round(-lv * ATLAS.campEnemyAtkPerLevel * 100) }))
     campFx.hidden = lv === 0
+    supplyLine.hidden = supplyRow.hidden = !open
+    const near = neighbours(b)
+    const supply = `${b}|${lv}|${near.map((x) => atlas.state.camps[x]).join()}`
+    if (open && supply !== lastSupply) {
+      lastSupply = supply
+      const lines = supplyLines(atlas.state.camps, b)
+      setText(supplyLine, lines > 0 ? t('ui.atlas.supply', { n: lines, p: Math.round(atlas.supplyBonus(b) * 100) }) : t('ui.atlas.supplyHint', { n: ATLAS.supply.camp, p: Math.round(ATLAS.supply.bonus * 100) }))
+      supplyLine.classList.toggle('tb-muted', lines === 0)
+      supplyLine.classList.toggle('tb-strong', lines > 0)
+      supplyRow.replaceChildren(...near.map((x) => {
+        const camp = atlas.state.camps[x]
+        const chip = el('span', 'tb-tag supply-tag')
+        chip.classList.toggle('active', lv >= ATLAS.supply.camp && camp >= ATLAS.supply.camp)
+        chip.append(iconImg(BIOME_ICON[x]), document.createTextNode(`${camp}/${ATLAS.campMax}`))
+        tip(chip, BIOMES[x].name)
+        return chip
+      }))
+    }
     // Sector sembrado: vista previa del código escrito y estado del activo.
     if (input.value !== lastInput) {
       lastInput = input.value

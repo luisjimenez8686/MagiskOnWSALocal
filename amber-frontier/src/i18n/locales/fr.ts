@@ -3799,7 +3799,7 @@ export const fr: Dictionary = {
   "float.amberVein": "Veine d'ambre : +{n} ADN de {name}",
   "ui.fork.title": "Le chemin se divise",
   "ui.fork.head": "Détours du chemin",
-  "ui.fork.hint": "Entre deux stations, l'équipe peut faire un détour. Si tu ne choisis pas en {n} s, elle fait ceci :",
+  "ui.fork.hint": "Entre deux stations, l'équipe peut faire un détour :",
   "ui.fork.pay.vein": "+{n} ADN",
   "ui.fork.pay.lookout": "+{n} fonds · {p} photos",
   "ui.fork.tip.vein": "Piocher une veine d'ambre qui affleure.",
@@ -3811,4 +3811,9 @@ export const fr: Dictionary = {
   "ui.fork.pref.vein": "Veine",
   "ui.fork.pref.lookout": "Belvédère",
   "ui.fork.pref.pass": "Continuer",
+  "ui.fork.wait": "Si tu ne choisis pas en {n} s, l'équipe décide :",
+  "toast.supply": "Ligne de ravitaillement ouverte",
+  "ui.atlas.supply": "Lignes de ravitaillement : {n} · +{p} % de bois, de pierre et de rations sur cette île",
+  "ui.atlas.supplyHint": "Un camp de niveau {n} ici et un autre sur une île voisine ouvrent une ligne de ravitaillement : +{p} % de bois, de pierre et de rations sur les deux.",
+  "ui.res.supply": "Lignes de ravitaillement : +{p} % sur cette île",
 }

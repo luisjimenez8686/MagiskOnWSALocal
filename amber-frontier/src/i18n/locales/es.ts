@@ -3800,7 +3800,7 @@ export const es = {
   "float.amberVein": "Veta de ámbar: +{n} ADN de {name}",
   "ui.fork.title": "El camino se divide",
   "ui.fork.head": "Desvíos del camino",
-  "ui.fork.hint": "Entre dos estaciones, el equipo puede desviarse. Si no eliges en {n} s, hace esto:",
+  "ui.fork.hint": "Entre dos estaciones, el equipo puede desviarse:",
   "ui.fork.pay.vein": "+{n} ADN",
   "ui.fork.pay.lookout": "+{n} fondos · {p} fotos",
   "ui.fork.tip.vein": "Picar una veta de ámbar que asoma del suelo.",
@@ -3812,4 +3812,9 @@ export const es = {
   "ui.fork.pref.vein": "Veta",
   "ui.fork.pref.lookout": "Mirador",
   "ui.fork.pref.pass": "Seguir",
+  "ui.fork.wait": "Si no eliges en {n} s, el equipo decide:",
+  "toast.supply": "Línea de suministro abierta",
+  "ui.atlas.supply": "Líneas de suministro: {n} · +{p} % de madera, piedra y raciones en esta isla",
+  "ui.atlas.supplyHint": "Con un campamento de nivel {n} aquí y otro en una isla vecina se abre una línea de suministro: +{p} % de madera, piedra y raciones en las dos.",
+  "ui.res.supply": "Líneas de suministro: +{p} % en esta isla",
 } as const

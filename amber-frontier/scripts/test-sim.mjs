@@ -77,7 +77,7 @@ const MODULES = [
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
-  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/nocturnal', 'src/game/FieldRisk', 'src/game/Spill', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
+  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/nocturnal', 'src/game/SideFork', 'src/game/world/SeaRoutes', 'src/game/FieldRisk', 'src/game/Spill', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -7063,6 +7063,193 @@ if (section('Lista 5 · 27. Guardia nocturna de campo')) {
   check('y se quita igual de fácil', w.fieldPhase === 'day')
 }
 
+if (section('Lista 5 · 28. Bifurcaciones menores: la veta de ámbar y el mirador')) {
+  const { ISLAND, SIDE_FORK, FORK_PICKS, FORK_PREFS, forkPlan, FIELD_STATIONS } = m
+  // Dónde salen.
+  const L = m.ISLAND_LENGTH
+  let count = 0, isles = 0, bare = 0, west = 0
+  const bad = []
+  islands5(12, (b, seed) => {
+    const i = m.islandOf(b, seed)
+    isles++
+    count += i.forks.length
+    if (i.forks.length === 0) bare++
+    const spots = i.forks.flatMap((f) => [[f.vein, ISLAND.fork.vein, 'veta'], [f.lookout, ISLAND.fork.lookout, 'mirador']])
+    const solid = [[i.harborX + ISLAND.harbor.w / 2, ISLAND.harbor.w, 'embarcadero'], [i.mineX, ISLAND.mine.w, 'mina'], [i.padX, ISLAND.pad.w, 'helipuerto'], [i.wonder.x + i.wonder.w / 2, i.wonder.w, 'maravilla'],
+      ...Array.from({ length: ISLAND.regions }, (_, n) => [i.lairAt(n) + 160, 320, 'guarida'])]
+    for (const [k, [x, w, id]] of spots.entries()) {
+      const o = [...spots.slice(k + 1), ...solid].find(([y, v]) => Math.abs(x - y) < (w + v) / 2)
+      if (o || x < 0 || x > L) bad.push(`${b} ${seed} ${id}/${o?.[2]}`)
+    }
+    for (const f of i.forks) {
+      const n = f.region
+      if (Math.min(f.vein, f.lookout) < i.siteAt(n, 3) + FIELD_STATIONS.digGap || Math.max(f.vein, f.lookout) > i.siteAt(n, 4)) bad.push(`${b} ${seed} fuera de su tramo`)
+      if (f.lookout < i.herds[n].x) west++
+    }
+    if (JSON.stringify(new m.Island(b, seed).forks) !== JSON.stringify(i.forks)) bad.push(`${b} ${seed} cambia`)
+  })
+  check('cada isla tiene los suyos, siempre los mismos, y ninguno pisa la mina, el helipuerto, la maravilla, una guarida ni a otro', bad.length === 0, bad.slice(0, 4).join(' · '))
+  check('casi todas las islas tienen dos o tres', count / isles > 2.3 && bare / isles < 0.03, `${(count / isles).toFixed(2)} por isla, ${bare} de ${isles} sin ninguno`)
+  check('el mirador mira a la pradera', west / count > 0.9, `${Math.round((west / count) * 100)} %`)
+
+  check('por turnos se alterna; fijo, siempre lo mismo; o se sigue de largo', forkPlan('turns', null) === 'vein' && forkPlan('turns', 'vein') === 'lookout' && forkPlan('turns', 'lookout') === 'vein' && FORK_PICKS.every((p) => FORK_PICKS.every((q) => forkPlan(p, q) === p)) && forkPlan('pass', 'vein') === null)
+
+  // En marcha.
+  const open = (seed, pref = 'turns', biome = 'fern_valley') => {
+    const w = field5(seed, biome)
+    w.expedition.state.completed[biome] = SIDE_FORK.runs
+    w.expedition.state.forkPref = pref
+    return w
+  }
+  const fresh = field5(281)
+  check('en la primera expedición aún no se ofrecen', !fresh.forksKnown && !until5(fresh, 240, (w) => w.fork.on))
+  /** Apunta lo que se cobra y cómo está la gente mientras dura. */
+  const spy = (w) => {
+    const log = { dna: 0, photos: 0, funds: 0, stages: [], air: 0, off: 0, top: 0, up: 0 }
+    const [gain, photo] = [w.gainSamples.bind(w), w.takePhoto.bind(w)]
+    const on = (k) => w.expedition.trip.there && w.expedition.trip.kind === k
+    w.gainSamples = (id, n, ...r) => { if (on('vein') && n === SIDE_FORK.vein.dna) log.dna += n; return gain(id, n, ...r) }
+    w.takePhoto = (...r) => { if (on('lookout')) log.photos++; return photo(...r) }
+    log.each = () => {
+      const t = w.expedition.trip
+      if (on('vein')) { const n = w.veinStage(t.ref); if (log.stages.at(-1) !== n) log.stages.push(n) }
+      const D = SIDE_FORK.deck
+      let up = 0
+      for (const p of w.cast.members) {
+        const u = p.x - w.crewScene.deck
+        if (p.up) up++
+        if (!p.up && p.rise > 0.01) log.air++
+        if (p.rise > 0.01 && (u < D.foot - 3 || u > D.end + 3)) log.off++
+        log.top = Math.max(log.top, p.rise)
+      }
+      log.up = Math.max(log.up, up)
+    }
+    return log
+  }
+  const w = open(289)
+  const ex = w.expedition
+  const log = spy(w)
+  const found = until5(w, 600, (g) => g.fork.on)
+  const region = w.fork.region
+  check('entre dos estaciones se ofrece el desvío, antes de llegar a él', found && w.forking && w.forkAuto === 'vein' && Math.abs(w.fork.left - SIDE_FORK.seconds) < 0.06 && !ex.trip.on)
+  const t0 = w.now
+  until5(w, 20, (g) => !g.fork.on, log.each)
+  check(`si nadie elige, a los ${SIDE_FORK.seconds} s decide el equipo`, SIDE_FORK.seconds === 8 && Math.abs((w.now - t0) / 1000 - 8) < 0.11 && ex.trip.on && ex.trip.kind === 'vein' && ex.trip.ref === region, `${(w.now - t0) / 1000} s, ${ex.trip.kind}`)
+  const mined = until5(w, 120, (g) => g.fork.spent('vein', region), log.each)
+  check('la veta deja ADN, y va cambiando hasta agotarse', mined && log.dna === SIDE_FORK.vein.dna && log.stages.join('') === '0123', `${log.dna} ADN, ${log.stages.join('→')}`)
+  until5(w, 30, () => !ex.trip.on, log.each)
+  const next = until5(w, 900, (g) => g.fork.on, log.each)
+  check('la siguiente vez toca el mirador', next && w.fork.region !== region && w.forkAuto === 'lookout')
+  const view = w.fork.region
+  // Con un clic, sin esperar.
+  const took = w.takeFork('lookout')
+  check('con un clic se va sin esperar', took && !w.fork.on && ex.trip.kind === 'lookout' && !w.takeFork('vein'))
+  let funds = 0
+  const earn = w.earn.bind(w)
+  w.earn = (n, ...r) => { if (ex.trip.kind === 'lookout' && n === w.viewFunds) funds += n; return earn(n, ...r) }
+  const seen = until5(w, 120, (g) => g.fork.spent('lookout', view), log.each)
+  until5(w, 40, () => !ex.trip.on, log.each)
+  until5(w, 20, () => false, log.each)
+  check('el mirador deja fondos y tres fotos', seen && log.photos === SIDE_FORK.lookout.shots.length && funds > 0 && funds === w.viewFunds, `${log.photos} fotos, ${funds} fondos`)
+  check('suben por la escalera hasta la tarima, y nadie se queda en el aire', log.up >= 2 && Math.abs(log.top - SIDE_FORK.deck.h) < 0.01 && log.air === 0 && log.off === 0 && w.cast.members.every((p) => !p.up && p.rise === 0), `${log.up} arriba, ${log.air} en el aire, ${log.off} fuera`)
+  check('cada cosa, una vez por vuelta; a la siguiente, como nueva', w.fork.spent('vein', region) && !w.fork.spent('vein', region + ISLAND.regions) && w.veinStage(region) === 3 && w.veinStage(region + ISLAND.regions) === 0)
+
+  // El rumbo elegido en el cartel de las guaridas sobrevive al desvío.
+  const kept = open(287, 'vein')
+  let far = -1
+  until5(kept, 900, (g) => { const q = g.expedition; if (q.sign.x < 1280 && q.lair === q.site && q.state.destAlt) q.swapDestination(); if (q.trip.kind === 'vein' && q.trip.there && q.lair === q.site + 1) far = q.lair; return far >= 0 })
+  until5(kept, 60, (g) => !g.expedition.trip.on)
+  check('a la vuelta de un desvío se sigue yendo a la guarida elegida', far >= 0 && kept.expedition.lair === far, `${far} → ${kept.expedition.lair}`)
+
+  // Las otras costumbres.
+  const go = open(283, 'pass')
+  until5(go, 600, (g) => g.fork.on)
+  const at = go.fork.region
+  until5(go, 9, (g) => !g.fork.on)
+  check('si la costumbre es seguir, nadie se desvía y no se vuelve a preguntar por ese', at >= 0 && !go.fork.on && !go.expedition.trip.on && go.expedition.forkAhead !== at || go.fork.asked === at && !go.expedition.trip.on)
+  const only = FORK_PICKS.map((p) => { const g = open(284, p); until5(g, 700, (q) => q.expedition.trip.kind === p); return g.expedition.trip.kind })
+  check('se puede pedir siempre la veta o siempre el mirador', only.join() === FORK_PICKS.join(), only.join())
+  const out = open(285, 'lookout')
+  out.hidden = true
+  until5(out, 700, (g) => g.fork.on)
+  const quiet = !out.forking
+  until5(out, 160, (g) => g.fork.spent('lookout', g.fork.asked))
+  check('con el juego oculto no se pregunta nada, pero el equipo sigue haciéndolo', quiet && out.fork.spent('lookout', out.fork.asked))
+  const sea = open(286, 'vein', 'coral_lagoon')
+  // A mano, señalando el sitio en la isla (y bajo el mar, igual).
+  const f0 = sea.expedition.island.forks[0]
+  const send = () => { sea.spotAt(sea.expedition.distance + m.around(sea.expedition.distance, f0.vein), sea.place); sea.orderPlace() }
+  until5(sea, 240, (g) => { if (!g.expedition.trip.on && g.expedition.canOrder) send(); return g.expedition.trip.kind === 'vein' })
+  const named = sea.placeName(sea.place)
+  const paid = until5(sea, 400, (g) => g.fork.spent('vein', sea.place.ref))
+  until5(sea, 60, (g) => !g.expedition.trip.on && g.expedition.canOrder)
+  send()
+  check('también se puede mandar al equipo señalando el sitio; ya agotado, no va', named === m.t('island.vein') && paid && !sea.expedition.trip.on, `${named}, ${sea.expedition.trip.kind}`)
+
+  // Guardado.
+  w.setForkPref('lookout')
+  const v = reopen5(w)
+  check('la costumbre y el último desvío se guardan', v.expedition.state.forkPref === 'lookout' && v.expedition.state.forkLast === 'lookout')
+  check('un guardado sin ellos, o estropeado, va por turnos', [...JUNK, undefined].every((j) => { const s = reopen5(w, (o) => { if (j === undefined) { delete o.expedition.forkPref; delete o.expedition.forkLast } else o.expedition.forkPref = o.expedition.forkLast = j }).expedition.state; return s.forkPref === 'turns' && s.forkLast === null }))
+  Object.defineProperty(w, 'canPrestige', { get: () => true })
+  check('una Nueva Reserva conserva la costumbre', w.newReserve() && w.expedition.state.forkPref === 'lookout' && FORK_PREFS.includes('lookout'))
+}
+
+if (section('Lista 5 · 29. Rutas logísticas: líneas de suministro entre islas vecinas')) {
+  const { ATLAS, BIOME_IDS, SEA_ROUTES, neighbours, supplyLines, supplyBonus, supplyOpen, parseAtlas, newAtlasState } = m
+  const seen = new Set(SEA_ROUTES.map((r) => [...r].sort().join()))
+  check('las rutas son únicas y toda isla tiene vecinas, en los dos sentidos', seen.size === SEA_ROUTES.length && BIOME_IDS.every((b) => neighbours(b).length > 0 && neighbours(b).every((x) => x !== b && neighbours(x).includes(b))))
+  // Desde Valle de Helechos se llega a todas.
+  const reach = new Set(['fern_valley'])
+  for (const b of reach) for (const x of neighbours(b)) reach.add(x)
+  check('la carta está unida entera', reach.size === BIOME_IDS.length)
+
+  const w = newWorld(291)
+  w.skipOnboarding()
+  const at = w.atlas.state
+  const fill = () => { w.funds = 1e6; w.resources.wood = w.resources.stone = 5000 }
+  for (const b of ['fern_valley', 'amber_canyon', 'coral_lagoon', 'golden_grove']) at.explored[b] = 1e6
+  const raise = (b, n) => { for (; at.camps[b] < n;) { fill(); if (w.buildCamp(b) !== 'ok') return false } return true }
+  const bells = () => w.events.drain().filter((e) => e.type === 'supply').length
+  raise('fern_valley', 3); raise('amber_canyon', 2)
+  check('con nivel 3 y nivel 2 aún no hay línea', supplyLines(at.camps, 'fern_valley') === 0 && w.atlas.supplyBonus('fern_valley') === 0 && !SEA_ROUTES.some((_, i) => supplyOpen(at.camps, i)))
+  bells()
+  raise('amber_canyon', 3)
+  check('dos campamentos de nivel 3 vecinos la abren, con su aviso: +5 % en las dos', bells() === 1 && supplyLines(at.camps, 'fern_valley') === 1 && w.atlas.supplyBonus('fern_valley') === 0.05 && w.atlas.supplyBonus('amber_canyon') === 0.05 && w.atlas.supplyBonus('coral_lagoon') === 0)
+  raise('golden_grove', 3)
+  check('una isla que no es vecina no la abre', supplyLines(at.camps, 'golden_grove') === 0 && supplyLines(at.camps, 'fern_valley') === 1)
+  raise('coral_lagoon', 3)
+  check('cada línea suma, y hay un tope por isla', Math.abs(w.atlas.supplyBonus('fern_valley') - 0.1) < 1e-9 && supplyBonus(Object.fromEntries(BIOME_IDS.map((b) => [b, 3])), 'fern_valley') === ATLAS.supply.max)
+
+  // Lo que llega de más.
+  const haul = (v, n, each) => { const r0 = { ...v.resources }; for (let i = 0; i < n; i++) v.addResources(0, each, each, 0, false); return [v.resources.wood - r0.wood, v.resources.stone - r0.stone] }
+  const go = newWorld(292)
+  go.skipOnboarding()
+  go.onTrail = true
+  const k = go.sundayMult
+  go.atlas.state.camps.fern_valley = go.atlas.state.camps.amber_canyon = 3
+  const [wood, stone] = haul(go, 100, 1)
+  check('de cien piezas sueltas llegan cinco más, siempre enteras', wood === 105 * k && stone === 105 * k && Number.isInteger(go.resources.wood), `${wood} madera, ${stone} piedra`)
+  go.resources.rations = 0
+  const before = go.resources.rations
+  for (let i = 0; i < 10; i++) go.addResources(2, 0, 0, 0, false)
+  check('también las raciones, sin pasar del tope del vehículo', go.resources.rations - before === Math.min(go.rationCap, 21 * k), `${go.resources.rations}`)
+  const bought = go.resources.wood
+  go.addResources(0, 100, 0, 0, false, true)
+  check('lo que se compra no crece', go.resources.wood - bought === 100)
+  go.atlas.state.camps.amber_canyon = 2
+  check('sin línea, lo justo', haul(go, 40, 1).every((n) => n === 40 * k))
+
+  // Partida guardada y Nueva Reserva.
+  go.atlas.state.camps.amber_canyon = 3
+  haul(go, 7, 1)
+  const back = reopen5(go)
+  check('lo que va a medio cargar se guarda', Math.abs(back.atlas.state.freight.wood - go.atlas.state.freight.wood) < 1e-9 && go.atlas.state.freight.wood > 0.3 && back.atlas.supplyBonus('fern_valley') === 0.05)
+  check('una partida de antes empieza sin nada a bordo, y lo ilegible no la rompe', JSON.stringify(reopen5(go, (o) => { delete o.atlas.freight }).atlas.state.freight) === JSON.stringify(newAtlasState().freight) && JUNK.every((x) => { const f = parseAtlas({ freight: x }).freight; return [f.rations, f.wood, f.stone].every((n) => n >= 0 && n <= 1) }))
+  go.atlas.resetForPrestige()
+  check('la Nueva Reserva cierra las líneas con los campamentos', SEA_ROUTES.every((_, i) => !supplyOpen(go.atlas.state.camps, i)) && go.atlas.state.freight.wood === 0)
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {
@@ -7077,6 +7264,7 @@ if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
     'pulsos y familias': [...m.PULSE_KINDS.map((k) => `pulse.${k}`), ...m.DINO_FAMILIES.map((f) => `family.${f}`)],
     'modos de disparo': m.SPECIALIST_IDS.flatMap((s) => m.STANCES.flatMap((x) => [`stance.${s}.${x}.name`, `stance.${s}.${x}.hint`])),
     'estados alterados': m.STATUS_IDS.map((k) => `status.${k}`),
+    'desvíos del camino': [...m.FORK_PICKS.flatMap((p) => [`island.${p}`, `ui.fork.tip.${p}`, `ui.fork.pay.${p}`]), ...m.FORK_PREFS.map((p) => `ui.fork.pref.${p}`)],
     'por qué andaba de noche': m.NIGHT_REASONS.map((r) => `ui.album.nightWhy.${r}`),
     'notas del Cuaderno de Parajes': m.SKETCH_KINDS.map((k) => `sketch.note.${k}`),
     'vínculo': [...upTo(m.MAX_BOND, (n) => `bond.perk${n}`), ...m.WISH_KINDS.flatMap((k) => [`ui.care.asks.${k}`, ...(k === 'gift' ? [] : [`ui.care.loves.${k}`])])],
