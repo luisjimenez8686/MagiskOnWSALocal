@@ -1,16 +1,16 @@
-import { STALK } from './config'
+import { STALK, TRUST } from './config'
 import type { Rng } from './types'
-import type { SpeciesId } from './speciesCatalog'
+import { TRUST_OF, type SpeciesId, type Trust } from './speciesCatalog'
 import { actMove, isHunter, nerveOf, studyAct, type ActMove, type Nerve, type StudyAct, type StudyKind } from './StudyActs'
 import { mulberry } from './world/AtlasSystem'
 
 /**
- * «El Acecho»: el estudio de un animal en libertad. Son animales salvajes, no domésticos: a ninguna especie se le planta
- * nadie al lado. Se le sigue el rastro a pie, se llega agachado hasta un puesto camuflado y desde allí se le observa sin
+ * «El Acecho»: el estudio de un animal en libertad. Cada especie tiene su carácter (`TRUST_OF`). A las sociables se va a la
+ * vista: se dejan estudiar de cerca y hasta se arriman a curiosear. A las demás se les sigue el rastro a pie, se llega agachado hasta un puesto camuflado y desde allí se le observa sin
  * que se entere. Come, se para, olfatea… y levanta la cabeza: mientras mira hacia el puesto, nadie puede moverse. Si todo
  * va bien se presencia algo que casi nadie ha visto (`StudyActs.ts`); si los descubre, un cazador carga y el equipo se
  * marcha en el vehículo, quien sabe defenderse amaga y los demás se espantan: queda lo que haya dado tiempo a anotar.
- * Nadie sale herido, ni las personas ni el animal.
+ * Con las esquivas hay mucho menos margen: sin sigilo es casi imposible. Nadie sale herido, ni las personas ni el animal.
  *
  * Aquí solo están las reglas: relojes, alarma, viento y azar propio (no toca el de la expedición). Quién se mueve y por
  * dónde lo lleva `ExpeditionSystem`.
@@ -35,9 +35,11 @@ export type StalkBeat =
   | 'safe' | 'snap'
   /** Hay bastante anotado: empieza lo que se vino a ver. Los ha descubierto. */
   | 'study' | 'spotted'
+  /** (De cerca) Se arrima a curiosear. */
+  | 'greet'
 
 /** Qué ha hecho un clic. */
-export type StalkClick = 'still' | 'snapshot' | 'hush' | null
+export type StalkClick = 'still' | 'snapshot' | 'treat' | 'hush' | null
 
 /** Otro de su especie que entra en escena: con quien se mide o con quien juega. `x`, en px de la escena. */
 export interface StalkMate extends ActMove {
@@ -70,7 +72,8 @@ export class Stalk {
   kind: StudyKind = 'roar'
   act: StudyAct = 'roar'
   prey: SpeciesId | null = null
-  /** Lo que haría si los descubre, y si es un gran cazador. */
+  /** Su carácter, lo que haría si los descubre, y si es un gran cazador. */
+  trust: Trust = 'wary'
   nerve: Nerve = 'charge'
   hunter = true
   /** Px que baja (o sube) respecto a su altura de siempre, si va a la carrera, y desde dónde arrancó al amagar. */
@@ -119,8 +122,19 @@ export class Stalk {
     return this.phase !== 'off' && this.phase !== 'way'
   }
 
+  /** Se deja estudiar de cerca: ni rastro a escondidas, ni puesto, ni peligro. */
+  get open(): boolean {
+    return this.trust === 'sociable'
+  }
+
+  /** El equipo está a su lado, a la vista. */
+  get near(): boolean {
+    return this.open && (this.phase === 'watch' || this.phase === 'study')
+  }
+
   /** En el puesto o a punto de llegar: hay que estar callados. De quien amaga o se espanta no hay que huir: se sigue a cubierto. */
   get quiet(): boolean {
+    if (this.open) return false
     return this.phase === 'creep' || this.phase === 'watch' || this.phase === 'study' || this.phase === 'bluff' || this.phase === 'bolt' || (this.phase === 'rest' && this.nerve !== 'charge')
   }
 
@@ -131,6 +145,7 @@ export class Stalk {
 
   /** El animal mira hacia el puesto (o está a punto), o se les viene encima: nadie mueve un dedo. */
   get watched(): boolean {
+    if (this.open) return false
     return (this.phase === 'watch' && this.mood !== 'feed') || (this.phase === 'bluff' && !this.lost)
   }
 
@@ -141,6 +156,7 @@ export class Stalk {
 
   /** Lo que aprieta la escena, de 0 a 1: la siguen la música y los latidos. Con quien no caza, menos. */
   get dread(): number {
+    if (this.open) return 0
     const d = STALK.danger[this.nerve]
     switch (this.phase) {
       case 'trail':
@@ -170,6 +186,7 @@ export class Stalk {
     this.kind = kind
     this.act = studyAct(species, kind)
     this.prey = prey
+    this.trust = TRUST_OF[species]
     this.nerve = nerveOf(species)
     this.hunter = isHunter(species)
     this.dy = 0
@@ -187,7 +204,7 @@ export class Stalk {
     // Quien sigue rastros sabe llegar con el viento de cara.
     this.wind = this.windGoal = -(0.55 + 0.4 * this.rng())
     this.windT = this.between(STALK.wind.every)
-    this.settle('feed', STALK.mood.first)
+    this.settle('feed', this.open ? TRUST.open.first : STALK.mood.first)
   }
 
   stop(): void {
@@ -228,7 +245,30 @@ export class Stalk {
   /** Probabilidad de que nadie haga ruido mientras mira. `hidden` (0–1): la noche y la niebla ayudan; `skill`, la experiencia. */
   chance(hidden: number, skill: number): number {
     const c = STALK.check
-    return Math.max(c.min, Math.min(c.max, c.base + c.hidden * hidden + c.skill * skill - c.wind * Math.max(0, this.wind) - c.alarm * this.alarm))
+    return Math.max(c.min, Math.min(c.max, c.base + TRUST.check[this.trust] + c.hidden * hidden + c.skill * skill - c.wind * Math.max(0, this.wind) - c.alarm * this.alarm))
+  }
+
+  /**
+   * De cerca: come tranquilo, se arrima a curiosear y vuelve a lo suyo. Con todo anotado y ya en su sitio (`home`), empieza
+   * lo que se vino a ver. Aquí no hay nada que estropear.
+   */
+  befriend(dt: number, home: boolean): StalkBeat {
+    const o = TRUST.open
+    if (this.shotCd > 0) this.shotCd -= dt
+    this.study = Math.min(1, this.study + dt / o.seconds)
+    this.moodT += dt
+    if (this.study >= 1) {
+      // Se despide del equipo y vuelve a lo suyo.
+      if (this.mood === 'look' && this.moodT > o.bye) this.settle('feed', o.feed)
+      return home && this.mood === 'feed' ? 'study' : 'none'
+    }
+    if (this.moodT < this.moodFor) return 'none'
+    if (this.mood === 'look') {
+      this.settle('feed', o.feed)
+      return 'none'
+    }
+    this.settle('look', o.greet)
+    return 'greet'
   }
 
   /** Un paso de la observación. */
@@ -239,7 +279,7 @@ export class Stalk {
     this.snapT += dt
     this.moodT += dt
     if (this.mood === 'feed') {
-      this.study = Math.min(1, this.study + dt / (this.hunter ? STALK.studySeconds.hunter : STALK.studySeconds.other))
+      this.study = Math.min(1, this.study + dt / ((this.hunter ? STALK.studySeconds.hunter : STALK.studySeconds.other) * TRUST.seconds[this.trust]))
       this.alarm = Math.max(0, this.alarm + dt * (this.wind > 0 ? STALK.alarm.wind * this.wind : -STALK.alarm.fade))
       if (this.alarm >= 1) return 'spotted'
       if (this.study >= 1) return 'study'
@@ -278,10 +318,19 @@ export class Stalk {
 
   /**
    * Un clic en el puesto. En cuanto olfatea (y hasta un instante después de levantar la cabeza) es la orden de quedarse
-   * quietos, y no falla; mientras come, una foto a escondidas: se anota algo más, pero el obturador se oye.
+   * quietos, y no falla; mientras come, una foto a escondidas: se anota algo más, pero el obturador se oye. De cerca, un
+   * bocado: se arrima a por él.
    */
   click(): StalkClick {
     if (this.phase !== 'watch') return null
+    if (this.open) {
+      if (this.shotCd > 0 || this.study >= 1) return 'hush'
+      this.shotCd = TRUST.open.treat.cooldown
+      this.shots++
+      this.study = Math.min(1, this.study + TRUST.open.treat.study)
+      if (this.mood === 'feed') this.settle('look', TRUST.open.greet)
+      return 'treat'
+    }
     if (this.mood !== 'feed') {
       if (this.frozen > 0 || (this.mood === 'look' && !this.pending)) return 'hush'
       this.pending = false

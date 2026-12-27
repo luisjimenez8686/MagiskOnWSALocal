@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { CROSSROADS, DESTINATION, FIELD_STATIONS, GROUND_Y, ISLAND, LANDMARK } from '../game/config'
+import { CROSSROADS, DESTINATION, FIELD_STATIONS, GROUND_Y, ISLAND, JOURNEY, LANDMARK, STALK } from '../game/config'
 import type { DestinationKind } from '../game/ExpeditionSystem'
 import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
@@ -176,11 +176,14 @@ export class IslandRenderer {
     for (const g of w.expedition.gone) {
       if (!g.active) continue
       if (g.young) for (let i = 0; i < 2; i++) drawYoung(ctx, this.light, g.species, Math.round(g.x + youngAt(g.species, i)), i, 'walk', w.time, true)
-      this.animal(ctx, g.species, g.x, g.t < 0 ? 'idle' : 'walk', w.time + g.x * 0.01, g.t < 0 ? 5 : 8, g.t >= 0, g.elite || g.boss ? 1.16 : 1, GROUND_Y + 2)
+      // Quien huye espantado va a la carrera; si vuela, además, gana altura.
+      const flees = g.pace > JOURNEY.leave * 2
+      const lift = flees && SPECIES[g.species].diet === 'flyer' ? Math.min(STALK.bolt.climb, Math.max(0, g.t) * STALK.bolt.rise) : 0
+      this.animal(ctx, g.species, g.x, g.t < 0 ? 'idle' : 'walk', w.time + g.x * 0.01, g.t < 0 ? 5 : flees ? 14 : 8, g.t >= 0, g.elite || g.boss ? 1.16 : 1, GROUND_Y + 2, lift)
     }
   }
 
-  private animal(ctx: CanvasRenderingContext2D, id: SpeciesId, x: number, anim: string, time: number, fps: number, east: boolean, scale: number, ground: number): void {
+  private animal(ctx: CanvasRenderingContext2D, id: SpeciesId, x: number, anim: string, time: number, fps: number, east: boolean, scale: number, ground: number, lift = 0): void {
     const sheet = dinoSheets(id).normal
     const fw = sheet.frameWidth
     const fh = sheet.frameHeight
@@ -188,7 +191,7 @@ export class IslandRenderer {
     const h = Math.round(fh * s)
     const diet = SPECIES[id].diet
     let bottom = ground
-    if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(time * 2.2) * 3 + h / 2)
+    if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE - lift + Math.sin(time * 2.2) * 3 + h / 2)
     else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(time * 1.1) * 4 + h / 2)
     const row = sheet.rows[anim] ?? sheet.rows['idle'] ?? 0
     FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), (Math.floor(time * fps) % (sheet.frames[anim] ?? 1)) * fw, row * fh, fw, fh, Math.round(x), bottom, s, east)

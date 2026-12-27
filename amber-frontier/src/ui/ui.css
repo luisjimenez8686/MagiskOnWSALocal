@@ -544,6 +544,10 @@ html.snug .isle-nav.trip:not(.mine-nav) > .level-dial, html.snug .isle-nav.away:
 .tb-small { font-size: 10px; }
 .tb-muted { color: var(--muted); }
 .tb-good { color: var(--ok); }
+.tb-trust { align-items: center; gap: 5px; }
+.tb-trust-sociable { color: var(--ok); }
+.tb-trust-wary { color: var(--gold-soft); }
+.tb-trust-elusive { color: #c4b5fd; }
 .tb-forecast > span:not(.tb-grow) { gap: 2px; min-width: 62px; justify-content: flex-end; }
 .tb-warn { color: var(--bad); }
 .tb-fact { color: var(--paper); font-style: italic; }

@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { GAME_HEIGHT, GROUND_Y, GROWTH, STALK } from '../game/config'
+import { iconCanvas } from './IconArt'
 import { SPECIES, type BodySize, type SpeciesId } from '../game/speciesCatalog'
 import type { Stalk, StalkCamp } from '../game/StalkSystem'
 import { isHunter } from '../game/StudyActs'
@@ -155,12 +156,13 @@ export class StalkRenderer {
   step(w: GameWorld, dt: number, right: number): void {
     const exp = w.expedition
     const k = exp.stalk
-    const goal = !k.on || exp.raid ? 0 : k.phase === 'trail' ? 0.4 : k.phase === 'creep' ? 0.8 : k.phase === 'watch' ? 1 : k.phase === 'study' ? (exp.event.subdue >= 0 ? 0.25 : 0.7) : k.phase === 'bluff' ? 0.8 : k.chased || k.phase === 'bolt' ? 0.45 : 0
+    // De cerca no hay penumbra, ni puesto, ni peligro.
+    const goal = !k.on || k.open || exp.raid ? 0 : k.phase === 'trail' ? 0.4 : k.phase === 'creep' ? 0.8 : k.phase === 'watch' ? 1 : k.phase === 'study' ? (exp.event.subdue >= 0 ? 0.25 : 0.7) : k.phase === 'bluff' ? 0.8 : k.chased || k.phase === 'bolt' ? 0.45 : 0
     this.veil += Math.max(-dt * 0.5, Math.min(dt * 0.4, goal - this.veil))
     // Solo es peligro de verdad con quien puede venir hacia ellos.
-    const heat = k.chased || k.phase === 'bluff' ? (k.lost ? 0 : k.chased ? 0.75 : 0.55) : k.phase === 'watch' && k.nerve !== 'bolt' ? (k.alarm * 0.7 + (k.mood === 'look' ? 0.18 : 0)) * STALK.danger[k.nerve] : 0
+    const heat = k.open ? 0 : k.chased || k.phase === 'bluff' ? (k.lost ? 0 : k.chased ? 0.75 : 0.55) : k.phase === 'watch' && k.nerve !== 'bolt' ? (k.alarm * 0.7 + (k.mood === 'look' ? 0.18 : 0)) * STALK.danger[k.nerve] : 0
     this.heat += (heat - this.heat) * Math.min(1, dt * (heat > this.heat ? 9 : 1.6))
-    if (k.phase === 'way') this.warm(exp.biome, this.span(w), k.species)
+    if (k.phase === 'way' && !k.open) this.warm(exp.biome, this.span(w), k.species)
     const moved = exp.distance - this.lastD
     this.lastD = exp.distance
     if (this.preyId !== null) this.preyX -= Math.abs(moved) < 400 ? moved : 0
@@ -283,7 +285,7 @@ export class StalkRenderer {
     if (exp.raid) return
     const sea = isSea(exp.biome)
     const k = exp.stalk
-    if (sea && k.phase === 'trail' && !w.lowPower) this.prowl(ctx, w, k, right)
+    if (sea && k.phase === 'trail' && !k.open && !w.lowPower) this.prowl(ctx, w, k, right)
     for (const c of exp.camps) {
       if (!c.on || c.fade <= 0 || c.x - c.trail - REACH > right || c.x + c.gap + REACH < right - w.width) continue
       ctx.globalAlpha = c.fade
@@ -604,16 +606,17 @@ export class StalkRenderer {
     const exp = w.expedition
     const k = exp.stalk
     const e = exp.event
+    if (k.open) {
+      this.friendlyHud(ctx, w, k)
+      return
+    }
     if (k.phase === 'trail' || k.phase === 'creep') {
       this.gauge(ctx, Math.round(exp.teamFrontX - w.teamSpacing * 2), 1 - k.left / Math.max(1, k.trail), t('stalk.bar.trail'), '#fbbf24')
       return
     }
     if (k.phase !== 'watch') return
     this.gauge(ctx, Math.round(e.x), k.study, t('stalk.bar.watch'), '#4ade80')
-    const s = dinoSheets(k.species).normal
-    const h = s.frameHeight * scaleOf(s)
-    const diet = SPECIES[k.species].diet
-    const top = diet === 'swimmer' ? GROUND_Y - SWIM_ALTITUDE - h / 2 : diet === 'flyer' ? GROUND_Y - FLYER_ALTITUDE - h / 2 : GROUND_Y + 2 - h
+    const top = this.topOf(k.species)
     const state = k.mood === 'look' ? 2 : k.mood === 'sniff' ? 1 : 0
     const x = Math.round(e.x - this.half(k.species) * 0.5 - EYE.w / 2)
     const y = Math.max(28, Math.round(top - EYE.h - 8)) - (k.moodT < 0.14 ? 2 : 0)
@@ -629,6 +632,35 @@ export class StalkRenderer {
     ctx.globalAlpha = Math.min(1, 0.25 + Math.abs(k.wind))
     ctx.drawImage(this.winds[k.wind > 0 ? 1 : 0], x + EYE.w + 3 + Math.round(Math.sin(w.time * 3) * (k.wind > 0 ? 1 : -1)), y + 3)
     ctx.globalAlpha = 1
+  }
+
+  /** De cerca: lo que llevan anotado y, cuando se arrima a curiosear, un corazón. */
+  private friendlyHud(ctx: CanvasRenderingContext2D, w: GameWorld, k: Stalk): void {
+    if (k.phase !== 'watch') return
+    const e = w.expedition.event
+    this.gauge(ctx, Math.round(e.x), k.study, t('stalk.bar.meet'), '#4ade80')
+    if (k.mood !== 'look') return
+    ctx.globalAlpha = Math.min(1, k.moodT * 1.6, Math.max(0, k.moodFor - k.moodT) * 1.6)
+    ctx.drawImage(iconCanvas('heart'), Math.round(e.x - this.half(k.species) * 0.5 - 8), Math.max(28, this.topOf(k.species) - 20 + Math.round(Math.sin(w.time * 3) * 2)))
+    ctx.globalAlpha = 1
+  }
+
+  private topOf(id: SpeciesId): number {
+    const s = dinoSheets(id).normal
+    const h = s.frameHeight * scaleOf(s)
+    const { diet } = SPECIES[id]
+    return Math.round(diet === 'swimmer' ? GROUND_Y - SWIM_ALTITUDE - h / 2 : diet === 'flyer' ? GROUND_Y - FLYER_ALTITUDE - h / 2 : GROUND_Y + 2 - h)
+  }
+
+  /** Una manada esquiva los ha visto: el ojo, con el cerco que late hasta que se da la orden. */
+  drawStare(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const e = w.expedition.event
+    const x = Math.round(e.x - this.half(e.species) * 0.5 - EYE.w / 2)
+    const y = Math.max(28, this.topOf(e.species) - EYE.h - 8)
+    ctx.globalAlpha = 0.55 + 0.45 * Math.sin(w.time * 14)
+    ctx.drawImage(this.ring, x - 3, y - 3)
+    ctx.globalAlpha = 1
+    ctx.drawImage(this.eyes[2], x, y)
   }
 
   private gauge(ctx: CanvasRenderingContext2D, cx: number, ratio: number, text: string, color: string): void {

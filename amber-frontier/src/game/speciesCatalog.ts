@@ -312,7 +312,7 @@ export const TEMPERAMENTS: readonly Temperament[] = ['docile', 'curious', 'terri
 /** (L2·20) Especies curiosas: se acercan al equipo (omnívoros de pico y herbívoros pequeños inquietos). */
 const CURIOUS: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
   'oviraptor', 'gallimimus', 'ornithomimus', 'troodon', 'therizinosaurus', 'deinocheirus', 'leaellynasaura', 'protoceratops',
-  'psittacosaurus', 'archelon', 'tupandactylus', 'dimorphodon',
+  'psittacosaurus', 'archelon', 'tupandactylus', 'dimorphodon', 'ichthyosaurus',
   'khaan', 'citipati', 'conchoraptor', 'caudipteryx', 'confuciusornis', 'beipiaosaurus', 'lystrosaurus',
 ])
 
@@ -354,6 +354,24 @@ export const TEMPERAMENT_OF: Readonly<Record<SpeciesId, Temperament>> = perSpeci
   }
   if (d.diet === 'flyer' || d.diet === 'swimmer' || (d.size === 'small' && d.diet === 'herbivore' && !ARMED_HERBIVORES.has(id))) return 'elusive'
   return ARMED_HERBIVORES.has(id) ? 'territorial' : 'docile'
+})
+
+/**
+ * Cómo se toma cada especie que se le acerque gente. Sociable: se deja estudiar de cerca, sin esconderse, y hasta se
+ * arrima a curiosear. Prudente: hay que ir a escondidas y quedarse quietos cuando mira. Esquiva: sin sigilo es casi
+ * imposible; al menor ruido desaparece o, si es un gran cazador, se echa encima.
+ */
+export type Trust = 'sociable' | 'wary' | 'elusive'
+/** De la más confiada a la más recelosa. */
+export const TRUSTS: readonly Trust[] = ['sociable', 'wary', 'elusive']
+
+/** Rapaces de manada: listas y siempre alerta; nadie las pilla por sorpresa. */
+const SLY: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['velociraptor', 'deinonychus', 'utahraptor', 'sinornithosaurus'])
+
+export const TRUST_OF: Readonly<Record<SpeciesId, Trust>> = perSpecies((id) => {
+  const temper = TEMPERAMENT_OF[id]
+  if (temper === 'docile' || temper === 'curious') return 'sociable'
+  return temper === 'elusive' || temper === 'apex' || SLY.has(id) ? 'elusive' : 'wary'
 })
 
 export function isSocial(id: SpeciesId): boolean {

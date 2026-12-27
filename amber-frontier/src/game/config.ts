@@ -1416,6 +1416,8 @@ export const CREW_STAGE = {
   sightReach: 150,
   haltRoom: 220,
   settleStep: 24,
+  /** Ante una especie sociable: px en los que se reparte la gente, contando desde ella. */
+  meet: 250,
   /** Cuánto más «cuesta» volver sobre los propios pasos con el grupo en marcha. */
   backtrack: 5,
   /** De viaje: a cuántos px de la puerta se sube, lo que se retrasa cada uno en echar a andar y s entre uno y otro al bajar. */
@@ -3312,9 +3314,10 @@ export const DUCK = { level: 0.2 } as const
 export const STALK = {
   /** px por encima del animal que también valen al hacer clic: ahí está el ojo que avisa. */
   eyeHit: 34,
-  /** Expediciones completas antes del primero, probabilidad en cada safari y safaris seguidos sin ninguno tras los que toca seguro. */
+  /** Expediciones completas antes del primero, probabilidad en cada safari (y si la especie es esquiva: de otra forma no hay quien la estudie) y safaris seguidos sin ninguno tras los que toca seguro. */
   from: 1,
   chance: 0.35,
+  shy: 0.8,
   atLeast: 1,
   /** A quién se sigue: parte de las veces que es un gran cazador (si los hay), y cuánto más se busca a quien le falta algo por enseñar o no se ha visto nunca. */
   hunters: 0.45,
@@ -3388,6 +3391,46 @@ export const STALK = {
    * la primera vez que se presencia algo, y lo que queda si los descubren.
    */
   loot: { funds: 10, dna: 4, credits: 4, first: 0.3, partial: 0.4, partialMin: 0.35, xp: 9 },
+} as const
+
+/**
+ * El carácter de cada especie (`TRUST_OF`) decide cómo se la estudia. A la sociable se va a la vista y sin prisa: nunca se
+ * asusta, se acaba antes y vale menos. A la prudente, a escondidas. A la esquiva, solo con mucho sigilo: hay que
+ * aguantarle la mirada más a menudo y con menos margen, pero su estudio es el que más vale.
+ */
+export const TRUST = {
+  /** Lo que cuesta documentarla en un safari, y lo que vale su acecho (partes de lo normal). */
+  work: { sociable: 0.85, wary: 1, elusive: 1.15 },
+  loot: { sociable: 0.45, wary: 1, elusive: 1.7 },
+  /** En el puesto: lo que cambia la probabilidad de que nadie haga ruido y lo que se tarda en estudiarla. */
+  check: { sociable: 0, wary: 0, elusive: -0.19 },
+  seconds: { sociable: 1, wary: 1, elusive: 1.15 },
+  /**
+   * De cerca: px de paseo hasta ella, parte de la pantalla (y tope) a la que se paran, s de estudio, s que come entre visita
+   * y visita, s que se queda curioseando y los que se queda al acabar, px/s a los que se acerca y hasta dónde (partes de la distancia de un safari, como poco, y de
+   * la que había), y lo que adelanta un bocado (el clic) y cada cuánto se le puede dar.
+   */
+  open: {
+    trail: 150, share: 0.36, max: 240, seconds: 11, first: [1.4, 2.2], feed: [2.4, 3.4], greet: [6, 7.4], bye: 3, pace: 34, near: 0.94, meet: 0.58,
+    treat: { study: 0.14, cooldown: 2.4 },
+  } as {
+    readonly trail: number; readonly share: number; readonly max: number; readonly seconds: number
+    readonly first: readonly [number, number]; readonly feed: readonly [number, number]; readonly greet: readonly [number, number]
+    readonly bye: number; readonly pace: number; readonly near: number; readonly meet: number; readonly treat: { readonly study: number; readonly cooldown: number }
+  },
+  /**
+   * En un safari, con todo el equipo a la vista. La sociable come de la mano cada tanto. La esquiva levanta la cabeza nada
+   * más verlos: s hasta que se decide (nadie se mueve; un clic a tiempo y no pasa nada), probabilidad de que huya con toda la
+   * manada, lo que ayudan la noche o la niebla y la experiencia, cada cuánto vuelve a mirar, lo que queda anotado si se va
+   * y s que el equipo se queda mirando cómo se aleja.
+   */
+  herd: {
+    hand: { every: [5, 9], step: 20, seconds: [2.4, 3.4] }, reflex: 1.7, spook: 0.88, hidden: 0.2, skill: 0.2, look: [6, 9], loot: 0.3, outro: 2,
+  } as {
+    readonly hand: { readonly every: readonly [number, number]; readonly step: number; readonly seconds: readonly [number, number] }
+    readonly reflex: number; readonly spook: number; readonly hidden: number; readonly skill: number
+    readonly look: readonly [number, number]; readonly loot: number; readonly outro: number
+  },
 } as const
 
 /**

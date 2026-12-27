@@ -12,7 +12,7 @@ import {
   crewFx, newCrew, newCrewFx, PET_IDS, rationCap, toggleRelic, unlockRelic, vehicleCost, type CrewState, type DroneMode, type PetId, type QuickId,
   type RelicId,
 } from './crew/FieldCrew'
-import { HERD_SCENE, NIGHT_FX, SKY, STALK, TRAVERSE, WEATHER } from './config'
+import { HERD_SCENE, NIGHT_FX, SKY, STALK, TRAVERSE, TRUST, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
 import { ResponseTeam } from './world/ResponseTeam'
@@ -64,7 +64,7 @@ import type { Stance } from './combat/Affinity'
 import { recommendUpgrade } from './combat/TacticalLog'
 import { appearsIn } from './demo'
 import { fossilFind, vocalFamily, type FossilFind } from './speciesCatalog'
-import { FEATHERED, livesIn, ALL_SPECIES, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
+import { FEATHERED, livesIn, ALL_SPECIES, RARITIES, RARITY_COLOR, SPECIES, SPECIES_IDS, TRUST_OF, type SpeciesId } from './speciesCatalog'
 import { pointInRect, type Rect, type Rng } from './types'
 import { BIOME_IDS, BIOMES, PLAYABLE_BIOMES, WEATHER_COLOR, isSea, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
@@ -530,10 +530,11 @@ export class GameWorld {
   private stepStalk(dt: number): void {
     const ex = this.expedition
     const k = ex.stalk
-    if (!k.on) return
+    if (!k.on && !ex.wild) return
     ex.concealment = this.weather.enabled && this.weather.kind === 'fog' ? STALK.cover.fog : this.dayNight.phase === 'night' ? STALK.cover.night : 0
     ex.stalkSkill = Math.min(1, this.team.member('tracker').level / STALK.mastery)
-    if (this.mode !== 'expedition' || this.hidden || k.phase === 'way') return
+    // De quien se deja ver de cerca no hay nada que temer: ni latidos ni resuello.
+    if (!k.on || k.open || this.mode !== 'expedition' || this.hidden || k.phase === 'way') return
     if (k.phase !== 'rest' && (this.beatT -= dt) <= 0) {
       this.beatT = STALK.beat.calm + (STALK.beat.scared - STALK.beat.calm) * k.dread
       this.events.push({ type: 'stalk', what: 'beat' })
@@ -573,10 +574,10 @@ export class GameWorld {
     const visit = ex.trip
     // Tras un depredador: a pie por el rastro, agachados en el puesto y, si hay que salir corriendo, a recobrar el aliento.
     const k = ex.stalk
-    s.hush = k.phase === 'trail'
+    s.hush = k.phase === 'trail' && !k.open
     s.still = k.watched
     s.rush = leg.rush
-    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : leg.loaded || ex.aboard ? 'drive' : k.quiet ? 'stalk' : k.phase === 'rest' ? 'rest' : k.on ? 'march' : exploring || visit.there ? 'explore'
+    s.kind = ex.squad.regroup > 0 ? 'rest' : ex.squad.dome > 0 ? 'shelter' : leg.loaded || ex.aboard ? 'drive' : k.quiet ? 'stalk' : k.near ? 'field' : k.phase === 'rest' ? 'rest' : k.on ? 'march' : exploring || visit.there ? 'explore'
       : visit.on || (leg.on && !ex.hasEvent) ? 'march' : !ex.hasEvent ? (s.kind === 'drive' ? 'march' : s.kind) : e.fever ? 'trail'
       : met && e.station === 'containment' ? 'guard' : ex.marching && !e.active && s.ahead > CREW_STAGE.fanOut ? 'march' : 'field'
     s.stroll = ex.herdV > CREW_STAGE.still
@@ -589,7 +590,22 @@ export class GameWorld {
     s.front = ex.teamFrontX
     s.spacing = this.teamSpacing
     // Entre un objetivo y el siguiente hay un tick sin ninguno: se queda lo que había.
-    if (exploring || visit.on || k.on || s.kind === 'march' || s.kind === 'drive') {
+    s.meet = k.near || ex.friendly
+    if (k.near && s.kind === 'field') {
+      // La gente se reparte alrededor de donde el animal se arrima a curiosear.
+      s.cx = ex.meetX
+      s.half = this.spotHalf(e.species, false, false)
+      s.big = false
+      s.count = 1
+      const p = s.spots[0]
+      if (p) {
+        p.done = false
+        p.kind = 'animal'
+        p.serial = ex.serial
+        p.x = p.rest = s.cx
+        p.half = s.half
+      }
+    } else if (exploring || visit.on || k.on || ex.fled > 0 || s.kind === 'march' || s.kind === 'drive') {
       s.count = 0
       s.big = false
     } else if (met) {
@@ -630,6 +646,8 @@ export class GameWorld {
         s.far = s.clear = Math.max(s.front - 20, s.cx - s.half - 8)
       } else if (e.active && c.acting && c.face(0) > 0) s.swoop = e.x + c.dx(0, this.flybySpan)
     }
+    // De cerca, sí, pero sin cortarle el paso ni meterse entre él y los suyos.
+    if (k.near) s.far = s.clear = Math.max(s.front + 20, s.cx - s.half * 0.4)
     s.truck = this.vehicleHome + CREW_STAGE.truck
     // Una manada en libertad: nadie pasa de la última mata, y quien va delante deja de adelantarse antes de llegar.
     s.wild = ex.wild && s.kind === 'field'
@@ -1778,7 +1796,16 @@ export class GameWorld {
   private onStalk(what: StalkStep, id: SpeciesId, kind: StudyKind, x: number, show: boolean): void {
     if (!show) return
     const crew = this.specialistX(1)
-    const { nerve, act } = this.expedition.stalk
+    const { nerve, act, open } = this.expedition.stalk
+    // De cerca no hay suspenso: solo la curiosidad de unos y otros.
+    if (open && what !== 'climax') {
+      if (what === 'trail') this.toasts.push(t('toast.meet.title'), t('toast.meet.text', { name: SPECIES[id].name }), '#86efac', 5)
+      else if (what === 'greet') {
+        this.floats.spawn(t('float.meet.greet'), x, GROUND_Y - 108, '#bbf7d0', true)
+        this.events.push({ type: 'vocal', family: vocalFamily(id) })
+      }
+      return
+    }
     // Quien se espanta no avisa de ningún peligro: solo se le oye a él.
     if (what !== 'spotted' || nerve !== 'bolt') this.events.push({ type: 'stalk', what })
     switch (what) {
@@ -1913,7 +1940,7 @@ export class GameWorld {
           this.onStalk(o.what, o.species, o.kind, o.x, show)
           break
         case 'studied': {
-          this.addCredits(o.species, STALK.loot.credits, false, o.x, show, true)
+          this.addCredits(o.species, Math.max(1, Math.round(STALK.loot.credits * TRUST.loot[TRUST_OF[o.species]])), false, o.x, show, true)
           // La primera vez que se presencia: ADN de más y su sello en el Álbum; con los tres, un Huevo de Ámbar.
           if (!this.album.study(o.species, o.kind)) break
           const dna = Math.round(SPECIES[o.species].dnaForEgg * STALK.loot.first)
@@ -1926,6 +1953,31 @@ export class GameWorld {
             this.toasts.push(t('toast.stalk.all', { name: SPECIES[o.species].name }), t(kept ? 'toast.amberEgg' : 'toast.amberEggToDna'), '#f59e0b', 6)
           }
           this.events.push({ type: 'progressChanged' })
+          break
+        }
+        case 'stare':
+          // Una especie esquiva los ha visto: hay un momento para mandar que nadie se mueva.
+          if (!show) break
+          this.floats.spawn(t('float.stalk.look'), this.specialistX(1), GROUND_Y - 84, '#fde047', true)
+          this.events.push({ type: 'stalk', what: 'look' })
+          break
+        case 'hand':
+          if (show) this.floats.spawn(t('float.meet.hand'), o.x, GROUND_Y - 104, '#bbf7d0')
+          break
+        case 'spooked': {
+          const funds = Math.round(o.funds * this.sundayMult * (1 + this.streak.bonus))
+          this.earn(funds)
+          this.incubator.addDna(o.species, o.dna)
+          this.addGenome(o.species, o.dna)
+          this.contracts.add('dna', o.dna)
+          this.album.see(o.species)
+          this.teamXp(o.xp)
+          if (!show) break
+          this.floats.spawn(t('float.stalk.bolt'), o.x, GROUND_Y - 108, '#fdba74', true)
+          this.floats.spawn(t('float.funds', { n: formatNumber(funds) }), this.expedition.teamFrontX, GROUND_Y - 84, '#fde68a')
+          this.floats.spawn(t('float.dna', { n: o.dna }), this.expedition.teamFrontX, GROUND_Y - 66, '#fbbf24')
+          this.events.push({ type: 'vocal', family: vocalFamily(o.species) })
+          this.toasts.push(t('toast.shy.title'), t('toast.shy.text', { name: SPECIES[o.species].name }), '#fdba74', 6)
           break
         }
         case 'halfStudy': {
@@ -6703,6 +6755,7 @@ export class GameWorld {
       }
       // «El Acecho»: solo se puede tocar algo desde el puesto (la orden de quedarse quietos, o una foto a escondidas).
       const stalk = this.expedition.stalk
+      if (this.expedition.fled > 0) return null
       if (stalk.staged) {
         if (stalk.phase !== 'watch') return null
         const e = this.expedition.event
@@ -6979,7 +7032,7 @@ export class GameWorld {
     const target = this.campShown || this.visit.on ? null : this.targetAt(x, y)
     if (target === null) return false
     if (target === 'leader' || target === 'event') {
-      const hushed = this.expedition.stalk.on
+      const hushed = this.expedition.stalk.on || this.expedition.staring
       if (!hushed) {
         if (!this.team.tryImpulse()) return true
         this.team.chargeAll(ENERGY.perPulse)
@@ -7017,6 +7070,7 @@ export class GameWorld {
         this.floats.spawn(t('float.stalk.still'), this.specialistX(1), GROUND_Y - 84, '#a7f3d0', true)
         this.events.push({ type: 'stalk', what: 'still' })
       }
+      else if (r === 'treat') this.floats.spawn(t('float.meet.treat'), this.specialistX(1), GROUND_Y - 84, '#bbf7d0', true)
       // En el puesto no se oye ni un clic.
       if (!hushed) this.events.push({ type: 'click' })
       return true

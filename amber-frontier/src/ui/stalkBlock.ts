@@ -16,6 +16,7 @@ const STUDIES_TOTAL = SPECIES_IDS.length * STUDY_KINDS.length
 /** Lo que está haciendo el equipo mientras acecha. */
 function stage(world: GameWorld): TranslationKey {
   const k = world.expedition.stalk
+  if (k.open) return k.near ? 'ui.stalk.now.meet' : 'ui.stalk.now.walk'
   return k.chased ? 'ui.stalk.now.flee' : k.phase === 'bluff' ? 'ui.stalk.now.bluff' : k.phase === 'bolt' ? 'ui.stalk.now.bolt' : k.phase === 'rest' ? 'ui.stalk.now.rest' : k.phase === 'watch' || k.phase === 'study' ? 'ui.stalk.now.watch' : 'ui.stalk.now.trail'
 }
 

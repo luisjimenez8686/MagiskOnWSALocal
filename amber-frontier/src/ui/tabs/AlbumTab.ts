@@ -9,7 +9,7 @@ import { SPECIAL_MORPHS, TRAIT_IDS, traitName, traitText } from '../../game/sanc
 import { INSPECT_RANKS } from '../../game/park/Inspection'
 import { ParkSystem } from '../../game/ParkSystem'
 import type { GameWorld } from '../../game/GameWorld'
-import { AMPHIBIOUS, vocalFamily, livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../../game/speciesCatalog'
+import { AMPHIBIOUS, vocalFamily, livesIn, type Diet, TEMPERAMENT_OF, temperamentName, dietName, rarityMarksOn, rarityName, RARITY_MARK, SPECIES, SPECIES_IDS, speciesFact2, TRUST_OF, type SpeciesId } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { UNLOCK } from '../../game/config'
 import { masteryRank } from '../../game/combat/Combat'
@@ -126,6 +126,8 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
         el('div', 'tb-small tb-muted', `${rarityName(def.rarity)} · ${dietName(def.diet)}`),
         // (L2·20) Temperamento y especialista que mejor lo lee.
         el('div', 'tb-small tb-muted', t('ui.album.temper', { t: temperamentName(TEMPERAMENT_OF[id]), who: t(`spec.${TEMPERAMENT[TEMPERAMENT_OF[id]].best}.name`) })),
+        // Cómo se toma que se le acerque gente: de cerca, con cuidado o solo a escondidas.
+        trustLine(id),
         // (L4·1) Afinidad táctica de su familia.
         affinityLines(id),
         el('div', 'tb-small', t('ui.album.entry', {
@@ -441,6 +443,15 @@ function uniquesBlock(u: { count: number; has(id: string): boolean }): HTMLEleme
 }
 
 /** (L4·1) Familia, pulso al que es vulnerable y pulso que resiste. */
+function trustLine(id: SpeciesId): HTMLDivElement {
+  const trust = TRUST_OF[id]
+  const box = el('div', 'tb-row tb-small tb-trust')
+  const text = el('div', 'tb-grow')
+  text.append(el('span', `tb-strong tb-trust-${trust}`, t(`trust.${trust}`)), document.createTextNode(` · ${t(`trust.${trust}.text`)}`))
+  box.append(iconImg(`trust_${trust}`), text)
+  return box
+}
+
 function affinityLines(id: SpeciesId): HTMLDivElement {
   const box = el('div', 'tb-col tb-small')
   box.append(el('div', 'tb-strong', t('ui.affinity.title', { family: t(`family.${vocalFamily(id)}`) })))

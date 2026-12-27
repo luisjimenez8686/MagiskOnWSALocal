@@ -1203,7 +1203,7 @@ export class Renderer {
 
   private drawEvent(ctx: CanvasRenderingContext2D, w: GameWorld, e: TrailEvent): void {
     // Ya se ha dado la vuelta: lo dibuja la isla, marchándose.
-    if (w.expedition.stalk.on && w.expedition.stalk.lost) return
+    if ((w.expedition.stalk.on && w.expedition.stalk.lost) || w.expedition.fled > 0) return
     const field = StationRenderer.field(e)
     if (w.expedition.scene.on && e.subdue < 0) {
       this.strike.solve(e.species, Infinity, 99, STRIKE.wind, false, 0, 0, w.time)
@@ -1346,6 +1346,8 @@ export class Renderer {
       this.stalk.drawHud(ctx, w)
       return
     }
+    if (exp.fled > 0) return
+    if (exp.staring) this.stalk.drawStare(ctx, w)
     // (L4·9) Vida con la que llegará cada dinosaurio en espera (si va herido o marcado).
     for (let k = exp.waitingCount; k >= 1; k--) {
       const locked = exp.isLocked(k)

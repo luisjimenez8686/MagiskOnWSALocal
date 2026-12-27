@@ -32,6 +32,7 @@ export type IconId =
   | 'station_excavation' | 'station_safari' | 'station_rescue' | 'station_apex' | 'station_arena'
   | 'station_stalk' | 'stalk_hunt' | 'stalk_roar' | 'stalk_young'
   | 'stalk_duel' | 'stalk_romp' | 'stalk_pounce' | 'stalk_dive' | 'stalk_shoal' | 'stalk_call'
+  | 'trust_sociable' | 'trust_wary' | 'trust_elusive'
   | 'herd_court' | 'herd_watch' | 'herd_drink' | 'herd_flyby'
   | `dest_${DestinationKind}`
   | WorkIconId
@@ -76,6 +77,38 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId |
     px(ctx, 6, 6, '#fffbeb')
     for (const [x, y, w] of [[0, 1, 7], [1, 2, 6], [2, 3, 4], [9, 1, 7], [9, 2, 6], [10, 3, 4]] as const) fill(ctx, x, y, w, 1, y === 1 ? '#4ade80' : '#15803d')
     for (const [x, y, w] of [[0, 14, 6], [1, 13, 4], [10, 14, 6], [11, 13, 4]] as const) fill(ctx, x, y, w, 1, y === 13 ? '#4ade80' : '#15803d')
+  },
+  trust_sociable: (ctx) => {
+    // Una mano abierta con hojas y un corazón encima.
+    for (const [x, y] of [[6, 1], [9, 1]] as const) ooval(ctx, x, y + 1, 2, 2, '#fb7185')
+    fill(ctx, 6, 3, 4, 2, '#fb7185')
+    fill(ctx, 7, 5, 2, 1, '#fb7185')
+    px(ctx, 5, 1, '#fecdd3')
+    for (const [x, c] of [[4, '#15803d'], [7, '#4ade80'], [10, '#22c55e']] as const) ooval(ctx, x + 1, 9, 2, 1, c)
+    orect(ctx, 2, 11, 11, 3, '#e0a878')
+    fill(ctx, 2, 11, 11, 1, '#f5cba7')
+    orect(ctx, 12, 9, 2, 3, '#e0a878')
+  },
+  trust_wary: (ctx) => {
+    // Un ojo a medio cerrar entre dos matas.
+    ooval(ctx, 8, 8, 6, 4, '#fef3c7')
+    oval(ctx, 8, 9, 2, 2, '#b45309')
+    px(ctx, 8, 9, '#1a1c2c')
+    px(ctx, 7, 8, '#fffbeb')
+    fill(ctx, 3, 5, 11, 2, '#65a30d')
+    fill(ctx, 3, 7, 11, 1, '#1a1c2c')
+    for (const [x, y, w] of [[0, 12, 5], [1, 11, 3], [11, 12, 5], [12, 11, 3]] as const) fill(ctx, x, y, w, 2, '#15803d')
+    for (const [x, y] of [[1, 11], [3, 10], [12, 11], [14, 10]] as const) px(ctx, x, y, '#4ade80')
+  },
+  trust_elusive: (ctx) => {
+    // Una silueta que se esfuma a la carrera, con las marcas de la huida.
+    ooval(ctx, 10, 8, 4, 3, '#7c3aed')
+    orect(ctx, 12, 3, 3, 3, '#8b5cf6')
+    px(ctx, 14, 4, '#fde047')
+    ostroke(ctx, 7, 8, 4, 6, 2, '#7c3aed')
+    ostroke(ctx, 9, 10, 7, 14, 1, '#6d28d9')
+    ostroke(ctx, 12, 10, 14, 13, 1, '#6d28d9')
+    for (const [x, y, n] of [[0, 4, 4], [1, 8, 3], [0, 11, 5], [2, 14, 3]] as const) fill(ctx, x, y, n, 1, '#ddd6fe')
   },
   stalk_hunt: (ctx) => {
     // Tres zarpazos.
