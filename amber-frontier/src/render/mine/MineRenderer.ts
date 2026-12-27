@@ -8,6 +8,7 @@ import { MINERAL_COLOR } from '../../game/world/Minerals'
 import type { MineCart } from '../../game/world/MineCrew'
 import type { MineVisit } from '../../game/world/MineVisit'
 import { LANDING, parting, sidingOf, type RailLine } from '../../game/world/RailLine'
+import type { SpecialistSheets } from '../people/SpecialistSheets'
 import { type CrewRenderer, crewLook, LAMP_Y, lampDrop } from '../CrewRenderer'
 import { drawDestinationArt } from '../destinations'
 import type { LiveDestination } from '../destinations/Stage'
@@ -128,7 +129,7 @@ export class MineRenderer {
   private readonly dial = dialArt()
   private readonly sign = new LevelSign()
 
-  constructor(private readonly crew: CrewRenderer, private readonly light: SceneLight) {}
+  constructor(private readonly crew: CrewRenderer, private readonly light: SceneLight, private readonly dolls: SpecialistSheets) {}
 
   // ---------------------------------------------------------------- en la bocamina
 
@@ -176,6 +177,7 @@ export class MineRenderer {
     const f = v.field
     if (!v.on || v.below || !f) return
     this.open(f)
+    this.dolls.dress(w, isSea(w.expedition.biome) ? 'dive' : 'mine')
     const x = v.view.px + w.view.px
     if (this.strata.bake(x, 0, x + width, GAME_HEIGHT * 1.7, 7)) this.prepare(f, v.gallery, x - width / 2, x + width * 1.5)
   }

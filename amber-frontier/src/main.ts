@@ -636,6 +636,8 @@ function syncRest(): void {
 const loop = new GameLoop({
   update: (dt) => {
     world.update(dt, Date.now())
+    // Vale por un fotograma: con el juego oculto nada se dibuja y los avisos siguen su curso.
+    world.toasts.waiting = false
     syncRest()
     for (const e of world.events.drain()) handleEvent(e)
     if (!world.resting) saveTimer += dt
@@ -673,6 +675,7 @@ const loop = new GameLoop({
     if (photo.isOpen && !canvasCleared) return
     canvasCleared = false
     renderer.draw(ctx, world)
+    world.toasts.waiting = renderer.signUp
     parkNav.follow()
     islandNav.follow()
     mineNav.follow()

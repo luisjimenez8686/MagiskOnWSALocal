@@ -7266,6 +7266,19 @@ if (section('Lista 5 · 29. Rutas logísticas: líneas de suministro entre islas
   check('la Nueva Reserva cierra las líneas con los campamentos', SEA_ROUTES.every((_, i) => !supplyOpen(go.atlas.state.camps, i)) && go.atlas.state.freight.wood === 0)
 }
 
+if (section('Avisos en una ventana pequeña: esperan a que se vaya el cartel')) {
+  const q = newWorld(301).toasts
+  q.push('a', '', '#fff', 4)
+  q.update(1)
+  q.waiting = true
+  for (let i = 0; i < 100; i++) q.update(0.1)
+  q.push('b', '', '#fff', 4)
+  check('mientras esperan no gastan su tiempo de lectura', q.items.length === 2 && q.items[0].time === 1 && q.items[1].time === 0)
+  q.waiting = false
+  for (let i = 0; i < 31; i++) q.update(0.1)
+  check('y al irse el cartel siguen donde estaban', q.items.length === 1 && q.items[0].title === 'b')
+}
+
 if (section('Lista 5 · 30. Utensilios calibrados: herrajes, ámbar y ámbar vivo')) {
   const { CALIBRATION, SPECIALIST_IDS, calSeal, shownTier, shownGear, sealOf, moveStrip, seatedFigure, glowOf } = m
   check('los detalles llegan a los 20, 50 y 100', [0, 19, 20, 49, 50, 99, 100].map(calSeal).join('') === '0011223' && CALIBRATION.seals.at(-1) === CALIBRATION.max)
@@ -7323,6 +7336,21 @@ if (section('Lista 5 · 30. Utensilios calibrados: herrajes, ámbar y ámbar viv
     check('la de antes sigue en la caché', get() === plain)
     for (const n of [20, 50, 100]) { p.cal.gear = n; get() }
     check('y la caché no pasa de su tope', d.looks.size === 3)
+
+    // Al cambiar de sitio nadie aparece con la ropa del anterior, ni un frame.
+    const s = new m.SpecialistSheets(18)
+    const who = newWorld(302)
+    const wear = (id, kit, move) => s.strip(id, who.team.member(id), who.wardrobe[id], kit, move)
+    s.frame()
+    const land = SPECIALIST_IDS.map((id) => (s.frame(), wear(id, null, 'walk')))
+    s.frame()
+    const wet = SPECIALIST_IDS.map((id) => wear(id, 'dive', 'walk'))
+    check('sin preparar, se hornea en el acto antes que bucear en bata', wet.every((x, i) => x !== land[i] && x.move === 'walk'))
+    let frames = 0
+    while ((s.frame(), !s.dress(who, 'mine')) && frames < 60) frames++
+    s.frame()
+    const pit = SPECIALIST_IDS.map((id) => wear(id, 'mine', 'walk'))
+    check('preparados, se visten de una lámina por frame y el cambio no cuesta más que una', frames === 5 && pit.filter((x) => x.move === 'walk').length === 1 && pit.every((x, i) => x !== land[i] && x !== wet[i]), `${frames} frames`)
   })
 
   // En la partida: el aviso, la compra en bloque y lo guardado.

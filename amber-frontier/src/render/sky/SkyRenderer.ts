@@ -192,6 +192,7 @@ export class SkyRenderer {
     }
     this.quiet = 0
     this.open(f)
+    this.dolls.dress(w, 'sky')
     this.baker.begin(w.scenePhase, w.time)
     this.baker.ask(keyOf(SCENE, -1), false)
     if (this.rim > 0) this.baker.ask(keyOf(VEIL), false)

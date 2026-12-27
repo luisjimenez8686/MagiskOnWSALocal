@@ -270,6 +270,9 @@ export class Renderer {
   private bossField = false
   /** (L4·4/7) Cartel del evento de oleada o de la Fiebre de Ámbar. */
   private waveBanner = 0
+  /** En una ventana pequeña el cartel ocupa el sitio de los avisos: mientras está puesto, estos se retiran y esperan. */
+  signUp = false
+  private toastA = 1
   private waveKind: WaveEventKind | 'fever' | 'pair' = 'guard'
   private waveW = 0
   /** (L4·8) Destello azul del Domo de Emergencia. */
@@ -278,7 +281,7 @@ export class Renderer {
   private readonly crew = new CrewRenderer(this.light, this.dolls, this.shots, this.flash)
   private readonly crewView = crewLook()
   /** La mina de cada isla: la bocamina y todo lo de abajo. */
-  private readonly mine = new MineRenderer(this.crew, this.light)
+  private readonly mine = new MineRenderer(this.crew, this.light, this.dolls)
   private readonly sky = new SkyRenderer(this.crew, this.dolls, new HeliRenderer(this.light, this.dolls), this.light)
   private readonly alarm = new EmergencyRenderer(this.light, this.vehicles, this.crew, this.shots, this.bursts, this.tactical, this.flash)
   /** Yacimientos, safaris y rescates de la expedición de campo. */
@@ -339,6 +342,8 @@ export class Renderer {
     if (this.party > 0) this.party -= dt
     if (this.bossBanner > 0) this.bossBanner = Math.max(0, this.bossBanner - dt)
     if (this.waveBanner > 0) this.waveBanner = Math.max(0, this.waveBanner - dt)
+    this.toastA = Math.max(0, Math.min(1, this.toastA + (this.signUp ? -dt : dt) * 5))
+    this.signUp = false
     if (this.domeFlash > 0) this.domeFlash = Math.max(0, this.domeFlash - dt)
     if (this.shutter > 0) this.shutter = Math.max(0, this.shutter - dt)
     if (this.sonar > 0) this.sonar = Math.max(0, this.sonar - dt)
@@ -366,6 +371,8 @@ export class Renderer {
     this.wonders.set(this.clean || w.lowPower ? null : w.phenomena, phase, w.time, w.settings.sceneryOpacity)
     // Al llegar a otra isla se queda la escena de antes, quieta, hasta que su paisaje está pintado.
     if (!resting && !sailing && w.mode === 'expedition' && !this.scape.ready(w.expedition.biome, phase, this.drawn && !this.clean ? ARRIVAL_MS : Infinity)) return
+    // Y hasta que el equipo tiene puesta la ropa del sitio (a la primera isla ya se llega vestido).
+    if (!resting && !sailing && w.mode === 'expedition' && this.drawn && !this.clean && !w.mineVisit.below && !w.skyVisit.above && !this.dolls.dress(w, kitOf(w.expedition.biome))) return
     this.drawn = true
     const tour = resting || !w.tourShown ? -1 : w.visit.on ? w.visit.count : 0
     // (L5·8) De visita a otra Reserva: la escena de antes espera a que la nueva esté pintada.
@@ -1537,6 +1544,7 @@ export class Renderer {
       this.bossRound = raid.wave
       this.bossSeen = false
     }
+    this.signUp = (this.bossBanner > 0 || this.waveBanner > 0) && viewWidth(ctx) < SMALL_SCENE
     if (this.bossBanner > 0) {
       const width = viewWidth(ctx)
       const a = Math.min(1, this.bossBanner / 0.4, (2.2 - this.bossBanner) / 0.25)
@@ -1886,6 +1894,7 @@ export class Renderer {
 
   private drawToasts(ctx: CanvasRenderingContext2D, w: GameWorld, width: number): void {
     // Bajo el HUD si llega hasta aquí (monitores estrechos): los avisos nunca quedan tapados.
+    if (this.toastA <= 0) return
     const small = width < SMALL_SCENE
     const tw = small ? TOAST_W_SMALL : TOAST_W
     const crowded = this.hudRight > width - tw - 12
@@ -1895,7 +1904,7 @@ export class Renderer {
     for (let k = small ? Math.max(0, list.length - 1) : 0; k < list.length; k++) {
       const t = list[k] as Toast
       const fade = Math.min(1, t.time * 4, (t.life - t.time) * 3)
-      ctx.globalAlpha = Math.max(0, fade)
+      ctx.globalAlpha = Math.max(0, fade * this.toastA)
       const x = width - tw - 8
       ctx.font = SMALL_FONT
       const lines = this.toastLines(ctx, t, tw)

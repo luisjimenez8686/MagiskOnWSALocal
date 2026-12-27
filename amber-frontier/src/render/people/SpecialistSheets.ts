@@ -1,4 +1,5 @@
 import { HURT } from '../../game/config'
+import type { GameWorld } from '../../game/GameWorld'
 import { shownGear, type Cosmetic } from '../../game/progression/Wardrobe'
 import { SPECIALIST_IDS, type SpecialistId, type SpecialistState } from '../../game/SpecialistSystem'
 import type { Kit } from './kits'
@@ -22,13 +23,16 @@ interface Slot {
 
 /**
  * Animaciones de los especialistas por equipo, guardarropa y ropa de bioma. Cada una se hornea la primera vez que se
- * usa, como mucho una por frame: mientras le toca, sigue la que llevaba. En el frame normal solo compara números
+ * usa, como mucho una por frame: mientras le toca, sigue la que llevaba (nunca con la ropa de otro sitio: nadie bucea en
+ * bata). En el frame normal solo compara números
  * (0 asignaciones). Se conservan los `max` aspectos vistos más recientemente.
  */
 export class SpecialistSheets {
   private readonly looks = new Map<string, Strips>()
   private readonly slots: Record<SpecialistId, Slot>
   private baked = false
+  /** Las dos últimas ropas que ya tienen todos preparadas (`dress`). */
+  private readonly packed = new Set<Kit | null>()
 
   constructor(private readonly max = 12) {
     const s = {} as Record<SpecialistId, Slot>
@@ -60,14 +64,9 @@ export class SpecialistSheets {
     const g = shownGear(m, c)
     const hurt = this.isHurt(id)
     if (!slot.strips || slot.gear !== g.gear || slot.outfit !== g.outfit || slot.gadget !== g.gadget || slot.palette !== c.palette || slot.hat !== c.hideHat || slot.hurt !== hurt || slot.kit !== kit) {
-      const key = `${id}|${g.gear}|${g.outfit}|${g.gadget}|${c.palette}|${c.hideHat ? 1 : 0}|${kit ?? ''}${hurt ? '|+' : ''}`
-      const strips = this.looks.get(key) ?? {}
-      this.looks.delete(key)
-      if (this.looks.size >= this.max) {
-        const oldest = this.looks.keys().next()
-        if (!oldest.done) this.looks.delete(oldest.value)
-      }
-      this.looks.set(key, strips)
+      const strips = this.look(id, g, c, kit, hurt)
+      // En otro sitio se viste otra ropa: la tira que llevaba ya no vale ni un frame.
+      if (slot.kit !== kit) slot.last = strips.idle ?? null
       slot.gear = g.gear
       slot.outfit = g.outfit
       slot.gadget = g.gadget
@@ -80,9 +79,44 @@ export class SpecialistSheets {
     const ready = slot.strips[move]
     if (ready) return (slot.last = ready)
     if (this.baked && slot.last) return slot.last
+    return (slot.last = this.bake(slot.strips, id, g, c, kit, hurt, move))
+  }
+
+  /** Prepara la ropa de `kit` antes de que haga falta, una lámina por frame: cierto cuando la tienen todos. */
+  dress(w: Pick<GameWorld, 'team' | 'wardrobe'>, kit: Kit | null): boolean {
+    if (this.packed.has(kit)) return true
+    for (const id of SPECIALIST_IDS) {
+      const c = w.wardrobe[id]
+      const g = shownGear(w.team.member(id), c)
+      const hurt = this.isHurt(id)
+      const strips = this.look(id, g, c, kit, hurt)
+      if (strips.idle) continue
+      if (this.baked) return false
+      this.bake(strips, id, g, c, kit, hurt, 'idle')
+    }
+    if (this.packed.size > 1) for (const old of this.packed) {
+      this.packed.delete(old)
+      break
+    }
+    this.packed.add(kit)
+    return true
+  }
+
+  /** Las tiras de un aspecto; el más antiguo deja sitio al nuevo. */
+  private look(id: SpecialistId, g: SpecialistState['gear'], c: Cosmetic, kit: Kit | null, hurt: boolean): Strips {
+    const key = `${id}|${g.gear}|${g.outfit}|${g.gadget}|${c.palette}|${c.hideHat ? 1 : 0}|${kit ?? ''}${hurt ? '|+' : ''}`
+    const strips = this.looks.get(key) ?? {}
+    this.looks.delete(key)
+    if (this.looks.size >= this.max) {
+      const oldest = this.looks.keys().next()
+      if (!oldest.done) this.looks.delete(oldest.value)
+    }
+    this.looks.set(key, strips)
+    return strips
+  }
+
+  private bake(strips: Strips, id: SpecialistId, g: SpecialistState['gear'], c: Cosmetic, kit: Kit | null, hurt: boolean, move: Move): MoveStrip {
     this.baked = true
-    const made = moveStrip(id, { gear: g.gear, outfit: g.outfit, gadget: g.gadget, palette: c.palette, hideHat: c.hideHat, hurt }, kit, move)
-    slot.strips[move] = made
-    return (slot.last = made)
+    return (strips[move] = moveStrip(id, { gear: g.gear, outfit: g.outfit, gadget: g.gadget, palette: c.palette, hideHat: c.hideHat, hurt }, kit, move))
   }
 }

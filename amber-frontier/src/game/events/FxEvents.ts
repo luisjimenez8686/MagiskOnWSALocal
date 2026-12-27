@@ -158,6 +158,8 @@ export class ToastQueue {
   readonly items: Toast[] = []
   /** (L2·40) Diorama Pacífico: los avisos no se muestran. */
   muted = false
+  /** Hay un cartel de la escena encima de su sitio: esperan sin gastar su tiempo de lectura. */
+  waiting = false
 
   push(title: string, text: string, color = '#f59e0b', life = 4): void {
     if (this.muted) return
@@ -166,6 +168,7 @@ export class ToastQueue {
   }
 
   update(dt: number): void {
+    if (this.waiting) return
     let w = 0
     for (let i = 0; i < this.items.length; i++) {
       const it = this.items[i]
