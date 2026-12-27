@@ -77,7 +77,7 @@ const MODULES = [
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
-  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/world/Scatter', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
+  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -6676,6 +6676,113 @@ if (section('Lista 5 · 23. Rescates dobles: madre y cría')) {
   }
 }
 
+if (section('Lista 5 · 24 y 25. Contención según el fugado y protocolos')) {
+  const CR = m.CONTAINMENT_RIG
+  const D = m.SPECIES
+  const by = Object.fromEntries(m.RIG_KINDS.map((k) => [k, m.SPECIES_IDS.filter((id) => m.rigOf(id) === k)]))
+  check('voladores → red, nadadores → boya', by.net.every((id) => D[id].diet === 'flyer') && by.buoy.every((id) => D[id].diet === 'swimmer') && by.net.length === m.SPECIES_IDS.filter((id) => D[id].diet === 'flyer').length && by.buoy.length === m.SPECIES_IDS.filter((id) => D[id].diet === 'swimmer').length)
+  check('grandes terópodos → barrera; los demás → cebo', by.barrier.includes('trex') && by.barrier.every((id) => D[id].diet === 'carnivore' && ['large', 'huge'].includes(D[id].size) && m.vocalFamily(id) === 'theropod') && by.lure.includes('velociraptor') && by.lure.includes('triceratops'))
+  check('las 108 especies tienen la suya y ninguna herramienta sobra', m.RIG_KINDS.every((k) => by[k].length >= 8) && m.RIG_KINDS.reduce((n, k) => n + by[k].length, 0) === m.SPECIES_IDS.length, m.RIG_KINDS.map((k) => `${k} ${by[k].length}`).join(', '))
+
+  const w = park5(m.SPECIES_IDS, 24, 1)
+  w.resize(1280)
+  w.park.state.level = 6
+  w.refreshSquad?.()
+  const p = { ...w.emergencyContext(), blocked: false }
+  const Sys = w.emergency.constructor
+  /** Una fuga entera; `each(s)` en cada paso. */
+  const run = (id, seed, protocol, each = () => {}) => {
+    const s = new Sys(rngOf(seed))
+    s.state.protocol = protocol
+    s.begin(w.park, id, false, p)
+    const got = { rig: 0, kinds: new Set(), bounce: 0, won: null, seconds: 0 }
+    for (let i = 0; i < 3000 && got.won === null; i++) {
+      for (const o of s.update(0.05, w.park, p)) {
+        if (o.type === 'rig') { got.rig++; got.kinds.add(o.kind) }
+        if (o.type === 'bounce') got.bounce++
+        if (o.type === 'resolved') { got.won = o.won; got.seconds = o.seconds }
+      }
+      each(s, got)
+    }
+    s.cancel(w.park)
+    return got
+  }
+  let idle = true
+  let struck = 0
+  let mid = 0
+  let last = false
+  const all = m.SPECIES_IDS.map((id, i) => [id, run(id, 40 + i, 'gentle', (s, got) => {
+    if (s.phase !== 'fight' && s.rig.on) idle = false
+    if (s.rig.holds && s.phase === 'fight' && s.foe.struckT < 0.04 && s.rig.t > 0.1) struck++
+    // Al salir, el animal no está ni a medio golpe ni a punto de darlo.
+    if (s.rig.on && !last && s.rig.kind !== 'barrier' && s.foe.struckT < CR.settle - 0.06) mid++
+    last = s.rig.on
+  })])
+  check('en cada fuga sale su herramienta, y solo la suya', all.filter(([id]) => m.rigOf(id) !== 'barrier').every(([id, r]) => r.rig >= 1 && r.kinds.size === 1 && r.kinds.has(m.rigOf(id))), all.filter(([id, r]) => r.rig < 1 && m.rigOf(id) !== 'barrier').map(([id]) => id).slice(0, 5).join(', '))
+  const wall = all.filter(([id]) => m.rigOf(id) === 'barrier')
+  check('la barrera solo se alza ante una embestida', wall.every(([, r]) => r.rig >= r.bounce && r.kinds.size <= 1) && wall.filter(([, r]) => r.bounce > 0).length > wall.length / 2, `${wall.filter(([, r]) => r.bounce > 0).length} de ${wall.length}`)
+  check('el equipo gana las 108 con el protocolo más lento', all.every(([, r]) => r.won === true), all.filter(([, r]) => !r.won).map(([id]) => id).join(', '))
+  check('fuera de la contención no queda nada desplegado', idle)
+  check('enredado o comiendo no ataca, y la herramienta espera a que termine su golpe', struck === 0 && mid === 0, `${struck} golpes, ${mid} a destiempo`)
+
+  // Lo que hace cada una, medido por separado.
+  const ready = (id) => {
+    const s = new Sys(rngOf(7))
+    s.state.protocol = 'gentle'
+    s.begin(w.park, id, false, p)
+    for (let i = 0; i < 400 && s.phase !== 'fight'; i++) s.update(0.05, w.park, p)
+    return s
+  }
+  const ram = (id, up) => {
+    const s = ready(id)
+    s.volley = () => {}
+    s.squad.armor = 0
+    s.foe.attackT = 99
+    s.foe.move = 'ram'
+    s.foe.charge = 0.04
+    if (!up) s.deploy = () => {}
+    const hp = s.squad.hp + s.squad.shield
+    const out = [...s.update(0.05, w.park, p)].map((o) => o.type)
+    return { hurt: hp - s.squad.hp - s.squad.shield, stun: s.foe.status.stun, out }
+  }
+  const [with_, without] = [ram('trex', true), ram('trex', false)]
+  check('la barrera para casi toda la embestida y lo deja aturdido', with_.hurt > 0 && Math.abs(with_.hurt / without.hurt - CR.barrierThrough) < 0.02 && with_.stun >= CR.bounceStun - 0.1 && with_.out.includes('bounce') && !without.out.includes('bounce'), `${with_.hurt.toFixed(1)} de ${without.hurt.toFixed(1)}`)
+  const rig = new m.ContainmentRig()
+  const up = (id) => { rig.reset(id); for (let i = 0; i < 200 && !rig.on; i++) rig.step(0.05, true, false); return rig }
+  check('la red cede, la boya frena y el cebo entretiene', up('pteranodon').yields === CR.netYield && rig.holds && up('mosasaurus').pace === CR.buoyPace && !rig.holds && up('triceratops').holds && rig.yields === 1 && rig.pace === 1 && rig.through === 1)
+  const calm = ready('triceratops')
+  calm.squad.hp *= 0.5
+  const hp0 = calm.squad.hp
+  calm.volley = () => {}
+  calm.foe.attackT = 9
+  calm.foe.chargeCd = 99
+  let ate = false
+  for (let i = 0; i < 90 && !ate; i++) { calm.update(0.05, w.park, p); ate = calm.rig.on }
+  check('con el cebo se para a comer y el equipo recupera el aliento', ate && calm.foe.pose === 'eat' && calm.squad.hp > hp0, `${hp0.toFixed(0)} → ${calm.squad.hp.toFixed(0)}`)
+
+  // Protocolos.
+  const time = (k) => m.SPECIES_IDS.reduce((n, id, i) => n + (k === 'gentle' ? all[i][1] : run(id, 40 + i, k)).seconds, 0) / m.SPECIES_IDS.length
+  const [fast, slow] = [time('swift'), time('gentle')]
+  check('Contención Veloz acaba bastante antes', fast < slow * 0.92 && fast > slow * 0.7, `${fast.toFixed(1)} s frente a ${slow.toFixed(1)} s`)
+  const pay = (protocol, drill = false, won = true) => {
+    const g = park5(['triceratops', 'trex'], 25, 2)
+    g.setProtocol(protocol)
+    const e = g.park.enclosure('trex')
+    e.welfare = 40
+    e.reinforced = 0
+    const dna = g.incubator.state.dna?.trex ?? 0
+    g.settleEmergency({ type: 'resolved', species: 'trex', won, manual: false, drill, seconds: 20 }, 400, false)
+    return { welfare: e.welfare - 40, dna: (g.incubator.state.dna?.trex ?? 0) - dna }
+  }
+  const [a, b, c] = [pay('swift'), pay('gentle'), pay('study')]
+  const base = m.CONTAINMENT_EMERGENCY.manual.dna[m.RARITIES.indexOf(D.trex.rarity)]
+  check('Mínimo Estrés: +25 de bienestar además del refuerzo', a.welfare === 15 && b.welfare === 40 && c.welfare === 15, [a, b, c].map((x) => x.welfare).join(' · '))
+  check('Estudio de Adrenalina: siempre hay ADN, un 40 % más', a.dna === 0 && b.dna === 0 && c.dna === Math.round(base * 1.4) && c.dna > base, `${c.dna} (base ${base})`)
+  check('un simulacro no da ni bienestar ni ADN', pay('gentle', true).welfare === 0 && pay('study', true).dna === 0)
+  check('el protocolo se guarda', reopen5((() => { const g = park5(['trex'], 26); g.setProtocol('study'); return g })()).emergency.state.protocol === 'study')
+  check('partidas de antes y valores rotos: Contención Veloz', JUNK.every((v) => reopen5(park5(['trex'], 26), (o) => { o.containment.protocol = v }).emergency.state.protocol === 'swift') && reopen5(park5(['trex'], 26), (o) => { delete o.containment.protocol }).emergency.state.protocol === 'swift')
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {
@@ -6696,6 +6803,7 @@ if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
     'eventos de oleada': [...m.WAVE_EVENT_KINDS, 'fever', 'pair'].flatMap((k) => [`wave.${k}.name`, `wave.${k}.text`]),
     'reliquias': [...m.RELIC_IDS.flatMap((k) => [`relic.${k}.name`, `relic.${k}.fx`]), ...new Set(m.RELIC_IDS.map((k) => `relic.goal.${m.RELICS[k].stat}`))],
     'biomas y climas': [...m.BIOME_IDS.map((k) => [`biome.${k}.name`, `biome.${k}.blurb`]).flat(), ...m.WEATHER_KINDS.flatMap((k) => [`weather.${k}.name`, `weather.${k}.fx`]), ...m.OUTER_BIOMES.flatMap((k) => [`night.${k}.name`, `night.${k}.fx`])],
+    'contención': [...m.RIG_KINDS.map((k) => `rig.${k}`), ...m.PROTOCOL_IDS.map((k) => `protocol.${k}`)].flatMap((k) => [`${k}.name`, `${k}.text`]),
     'destinos': m.DESTINATION_KINDS.flatMap((k) => [`dest.${k}`, `dest.extra.${k}`]),
     'mascotas y dron': [...m.PET_IDS.map((k) => `pet.${k}.fx`), ...m.DRONE_MODES.flatMap((k) => [`drone.${k}.name`, `drone.${k}.hint`])],
     'vehículo y rangos': [...upTo(m.VEHICLES.upgrades.length, (n) => `vehicle.level.${n}`), ...upTo(m.SPECIALIST.masteryLevels.length, (n) => `rank.${n}`)],

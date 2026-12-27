@@ -572,6 +572,9 @@ html.snug .isle-nav.trip:not(.mine-nav) > .level-dial, html.snug .isle-nav.away:
 .tb-fact { color: var(--paper); font-style: italic; }
 .tb-tag { font-size: 9px; color: var(--muted); border: 1px solid var(--line); border-radius: 2px; padding: 0 3px; }
 .tb-tag.active { color: var(--amber); border-color: var(--amber); }
+/* (L5·24) Las cuatro herramientas de contención, en dos columnas. */
+.tb-rigs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+.tb-rig { align-items: center; gap: 5px; cursor: help; }
 /* «El Acecho»: los tres estudios de un depredador. */
 .tb-seal { margin-bottom: 3px; display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: var(--muted); border: 1px dashed var(--line); border-radius: 3px; padding: 1px 5px 1px 3px; }
 .tb-seal img { filter: grayscale(1); opacity: 0.45; }

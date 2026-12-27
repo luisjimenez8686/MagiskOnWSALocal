@@ -1248,7 +1248,7 @@ export const CONTAINMENT_EMERGENCY = {
   /** La vida se ajusta para que el escuadrón tarde entre estos segundos (con su daño previsto × `pace` por las Definitivas). */
   fight: { min: 23, max: 31, pace: 1.3 },
   /** Y el ataque, para que se lleve al menos esta parte del Aguante, y nunca más de esta otra, en `span` segundos. */
-  threat: { min: 1.45, max: 2.3, span: 26 },
+  threat: { min: 1.7, max: 2.6, span: 26 },
   /** Escudo de Adrenalina de las especies raras y legendarias: parte de su vida, y a qué vida lo vuelve a levantar (una vez). */
   adrenaline: { rare: 0.12, legendary: 0.2, again: 0.45, share: 0.6 },
   /** Embate o rugido telegrafiado: cada cuánto, aviso, golpe y lo que frena el rugido al equipo (s). */
@@ -1266,6 +1266,34 @@ export const CONTAINMENT_EMERGENCY = {
   /** Perímetro Reforzado: bienestar del recinto reparado y segundos que dura. */
   reinforced: { welfare: 15, seconds: 10 * 60 },
 } as const
+
+/** (L5·24) Herramienta de contención según el fugado: cuándo sale por primera vez, lo que dura y la espera hasta la siguiente (s). */
+export const CONTAINMENT_RIG = {
+  first: { net: 2.6, buoy: 2.2, barrier: 0, lure: 3 },
+  seconds: { net: 3.2, buoy: 6, barrier: 2.4, lure: 3.4 },
+  every: { net: 9, buoy: 6.5, barrier: 16, lure: 11 },
+  /** Bajo la red los dardos entran mejor, y lo que baja (px). */
+  netYield: 1.35,
+  netDrop: 15,
+  /** Con la boya cantando, el ritmo al que ataca. */
+  buoyPace: 0.55,
+  /** Lo que la barrera deja pasar de una embestida, y lo que lo aturde rebotar (s). */
+  barrierThrough: 0.2,
+  bounceStun: 1.5,
+  /** Aguante que recupera el equipo mientras come. */
+  lureRest: 0.06,
+  /** No sale a medio golpe: s desde el último y hasta el siguiente. */
+  settle: 0.7,
+  brace: 0.45,
+  /** Dónde flota la boya y dónde se posa el cebo (px desde el costado del animal hacia el equipo). */
+  at: { buoy: 10, lure: 12 },
+  /** Lo que tardan en desplegarse y en recogerse (s). */
+  raise: 0.4,
+  fold: 0.5,
+} as const
+
+/** (L5·25) Protocolos de respuesta: ritmo de la contención, bienestar con el que vuelve y ADN del fugado. */
+export const PROTOCOL = { swiftPace: 1.2, gentleWelfare: 25, studyDna: 1.4 } as const
 
 /** Mecánica propia de cada Jefe Apex principal. */
 export type ApexMechanic = 'regen' | 'roar_slow' | 'current_shield' | 'spore_cloud' | 'glacial_frenzy' | 'volcanic_bleed'

@@ -1,7 +1,8 @@
 import { affinityOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { afflict, castUltimate, containmentShot, effectOf, fadeFlash, flashHit, overcharge, Squad, squadDps, squadEhp, strike, turretPulse, type SquadStats, type Target } from './combat/Combat'
 import { StatusSet } from './combat/Status'
-import { COMBAT, CONTAINMENT_EMERGENCY as CE, DISTRICTS, levelMultipliers, STANCE, STATUS, TACTICS, TEMPERAMENT } from './config'
+import { COMBAT, CONTAINMENT_EMERGENCY as CE, CONTAINMENT_RIG as CR, DISTRICTS, levelMultipliers, PROTOCOL, STANCE, STATUS, TACTICS, TEMPERAMENT } from './config'
+import { ContainmentRig, isProtocol, type ProtocolId, type RigKind } from './ContainmentRig'
 import type { DinoPose } from './ExpeditionSystem'
 import type { EnclosureState, ParkLook, ParkSystem } from './ParkSystem'
 import { SPECIALIST_IDS, type SpecialistId } from './SpecialistSystem'
@@ -33,16 +34,18 @@ export interface ContainmentState {
   backup: number
   assisted: number
   best: number
+  /** (L5·25) Con qué criterio trabaja el equipo. */
+  protocol: ProtocolId
 }
 
 export function newContainment(): ContainmentState {
-  return { cooldown: CE.cooldown.min, drill: 0, contained: 0, backup: 0, assisted: 0, best: 0 }
+  return { cooldown: CE.cooldown.min, drill: 0, contained: 0, backup: 0, assisted: 0, best: 0, protocol: 'swift' }
 }
 
 /** Lee el estado guardado (o lo estrena si la partida es anterior). */
 export function parseContainment(v: unknown): ContainmentState {
   const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
-  const num = (k: keyof ContainmentState, max: number, or: number): number => {
+  const num = (k: Exclude<keyof ContainmentState, 'protocol'>, max: number, or: number): number => {
     const n = o[k]
     return typeof n === 'number' && Number.isFinite(n) ? Math.min(max, Math.max(0, n)) : or
   }
@@ -53,6 +56,7 @@ export function parseContainment(v: unknown): ContainmentState {
     backup: Math.floor(num('backup', 1e9, 0)),
     assisted: Math.floor(num('assisted', 1e9, 0)),
     best: num('best', 1e4, 0),
+    protocol: isProtocol(o['protocol']) ? o['protocol'] : 'swift',
   }
 }
 
@@ -92,6 +96,9 @@ export type EmergencyOutcome =
   | { type: 'overload'; amount: number }
   | { type: 'heal'; amount: number }
   | { type: 'ultimate'; id: SpecialistId }
+  /** (L5·24) Se despliega la herramienta para esa clase de animal; y rebota contra la barrera. */
+  | { type: 'rig'; kind: RigKind }
+  | { type: 'bounce' }
   /** El equipo se queda sin Aguante (o se agota el tiempo): llegan los drones. */
   | { type: 'backup' }
   | { type: 'sedated'; won: boolean }
@@ -165,6 +172,8 @@ export class ContainmentEmergencySystem {
   state: ContainmentState = newContainment()
   /** El mismo equipo, con su propio Aguante y su propia Energía: la expedición sigue con los suyos. */
   readonly squad = new Squad()
+  /** (L5·24) Red, boya, barrera o cebo. */
+  readonly rig = new ContainmentRig()
   readonly foe: Fugitive = {
     species: 'triceratops', site: false, boss: true, elite: false, affix: 'none', hp: 1, shield: 0, tired: 0, sedate: 0, status: new StatusSet(), hitFlash: 0, flashRest: 0,
     rare: false, morph: 'normal', region: null, stage: 'adult', female: false, patternSeed: 0,
@@ -377,6 +386,7 @@ export class ContainmentEmergencySystem {
     e.struckBig = false
     e.pose = 'roar'
     e.poseTimer = CE.roarSeconds
+    this.rig.reset(id)
     this.muster(p)
     this.enter('alert')
     this.out.push({ type: 'alert', species: id, drill })
@@ -452,6 +462,7 @@ export class ContainmentEmergencySystem {
       e.poseTimer = 1.2
       this.out.push({ type: 'adrenaline' })
     }
+    this.deploy(dt)
     if (e.hp > 0) this.volley(dt, p)
     if (e.hp > 0) {
       const d = turretPulse(sq, e, dt)
@@ -475,11 +486,29 @@ export class ContainmentEmergencySystem {
     }
     if (p.autoUltimate && sq.energy >= COMBAT.energyMax && e.hp > 0) this.ultimate(p)
     if (e.hp <= 0) return this.sedate(true)
-    if (e.status.stun <= 0 && e.status.deep <= 0) this.foeTurn(dt)
+    if (e.status.stun <= 0 && e.status.deep <= 0 && !this.rig.holds) this.foeTurn(dt)
     if (sq.hp <= 0 || this.seconds >= CE.tired.limit) this.callDrones()
   }
 
+  /** (L5·24) La herramienta de esta clase de animal: sale sola, hace lo suyo y se recoge hasta la próxima. */
+  private deploy(dt: number): void {
+    const e = this.foe
+    const r = this.rig
+    if (e.hp <= 0) return r.fold()
+    // Ni a medio golpe ni a punto de darlo: la herramienta espera a que esté en su sitio.
+    const busy = e.charge >= 0 || e.struckT < CR.settle || e.attackT < CR.brace || e.status.stun > 0 || e.status.deep > 0
+    if (!r.step(dt, e.charge >= 0 && e.move === 'ram', busy)) return
+    if (r.kind === 'lure') {
+      e.pose = 'eat'
+      e.poseTimer = r.left
+      const healed = this.squad.heal(CR.lureRest)
+      if (healed > 0.5) this.out.push({ type: 'heal', amount: Math.round(healed) })
+    }
+    this.out.push({ type: 'rig', kind: r.kind })
+  }
+
   private callDrones(): void {
+    this.rig.fold()
     this.enter('drones')
     this.foe.charge = -1
     this.foe.x = this.foe.standX
@@ -488,7 +517,8 @@ export class ContainmentEmergencySystem {
 
   private volley(dt: number, p: EmergencyStep): void {
     const sq = this.squad
-    const aps = sq.apsNow
+    // (L5·25) Contención Veloz: todo el equipo, más deprisa.
+    const aps = sq.apsNow * (this.state.protocol === 'swift' ? PROTOCOL.swiftPace : 1)
     for (const id of SPECIALIST_IDS) {
       sq.timers[id] -= dt * aps
       if (sq.timers[id] > 0) continue
@@ -505,7 +535,7 @@ export class ContainmentEmergencySystem {
     const stance = p.stances[id]
     const tactical = stance === 'tactical'
     const crit = this.rng() < sq.critNow
-    const dmg = strike(sq, e, id, stance, crit, mult)
+    const dmg = strike(sq, e, id, stance, crit, mult * this.rig.yields)
     sq.addEnergy(COMBAT.energyPerHit)
     if (afflict(sq, e, id, tactical, crit)) this.out.push({ type: 'deepSedation' })
     sq.fire(containmentShot(id, tactical, crit, SPECIES[e.species].diet === 'swimmer'), SPECIALIST_IDS.indexOf(id), Math.round(e.x), 0, crit)
@@ -523,7 +553,7 @@ export class ContainmentEmergencySystem {
 
   private foeTurn(dt: number): void {
     const e = this.foe
-    const pace = dt * (e.status.slow > 0 ? 1 - STATUS.slow : 1)
+    const pace = dt * (e.status.slow > 0 ? 1 - STATUS.slow : 1) * this.rig.pace
     const atk = e.atk * (e.sedate > 0 ? 1 - COMBAT.sedate : 1)
     if (e.charge >= 0) {
       e.charge -= dt
@@ -535,7 +565,15 @@ export class ContainmentEmergencySystem {
         e.pose = 'roar'
         e.poseTimer = 1.1
       }
-      if (!this.wound(atk * CE.charge[move], true)) return
+      const stopped = move === 'ram' && this.rig.through < 1
+      if (!this.wound(atk * CE.charge[move] * (stopped ? this.rig.through : 1), true)) return
+      if (stopped) {
+        // Rebota en la barrera: apenas se nota y se queda aturdido.
+        this.rig.bounce = 0
+        e.status.apply('stun', CR.bounceStun)
+        this.out.push({ type: 'bounce' })
+        return
+      }
       if (move === 'roar') this.squad.roared = Math.max(this.squad.roared, CE.charge.roarSlow)
       this.out.push({ type: 'landed', move })
       return
@@ -568,6 +606,7 @@ export class ContainmentEmergencySystem {
 
   private sedate(won: boolean): void {
     const e = this.foe
+    this.rig.fold()
     e.hp = e.shield = 0
     e.charge = -1
     e.pose = 'idle'

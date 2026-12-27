@@ -1,3 +1,4 @@
+import type { RigKind } from '../ContainmentRig'
 import type { WaveEventKind } from '../combat/WaveEvents'
 import { FLOATING_TEXT, LIMITS, type DigLayer } from '../config'
 import type { StationKind } from '../ExpeditionSystem'
@@ -30,7 +31,7 @@ export type GameEvent =
   | { type: 'incident' }
   | { type: 'incidentResolved' }
   /** Emergencia de contención del Parque (`dart`: un dardo que acierta de lleno, si se está viendo). */
-  | { type: 'emergency'; stage: 'alert' | 'engage' | 'dart' | 'ultimate' | 'backup' | 'sedated' | 'resolved' }
+  | { type: 'emergency'; stage: 'alert' | 'engage' | 'dart' | 'ultimate' | 'backup' | 'sedated' | 'resolved' | 'bounce' | RigKind }
   /** Trabajo de campo a la vista: llegan a la estación, un golpe de pico de los buenos (y en qué capa), y la dejan terminada. */
   | { type: 'station'; kind: StationKind; stage: 'start' | 'work' | 'done'; layer?: DigLayer }
   | { type: 'coin' }

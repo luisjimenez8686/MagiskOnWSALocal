@@ -3,9 +3,10 @@ import { ATTACK, AERIAL, CAMP_VISIT, OBSERVATORY, GROVE, PHENOMENA, RAIL, RELAY,
 import { INSPECT_RANKS, InspectionSystem, newInspectionState } from './park/Inspection'
 import { surveyFamily } from './park/Survey'
 import type { SafariStop } from './park/SafariSystem'
+import { rigOf, type ProtocolId } from './ContainmentRig'
 import { ContainmentEmergencySystem, type DrillBlock, type EmergencyOutcome, type EmergencyStep } from './ContainmentEmergencySystem'
 import { AlbumSystem, momentOf, newAlbumState, photoStars } from './AlbumSystem'
-import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, FIELD_STATIONS, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, RESCUE_PAIR, SANCTUARY, SEASON_BY_MONTH, TACTICS, WAVE_VIEW } from './config'
+import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, FIELD_STATIONS, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, PROTOCOL, RESCUE_PAIR, SANCTUARY, SEASON_BY_MONTH, TACTICS, WAVE_VIEW } from './config'
 import { CommentFeed, FESTIVAL_OF_SEASON, isHarshWeather, Monorail, panoramaSubject, stallCost, weatherWelfarePenalty, workshopCost, type CommentContext, type FestivalId, type StallId, type WorkshopId } from './park/Sanctuary'
 import { craftSupply, newSupplies, SUPPLY_IDS as FIELD_SUPPLY_IDS, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
 import {
@@ -2850,7 +2851,7 @@ export class GameWorld {
     for (const o of list) {
       switch (o.type) {
         case 'alert':
-          this.toasts.push(t(o.drill ? 'toast.drill' : 'toast.escape'), t(o.drill ? 'toast.drillText' : 'toast.escapeText', { name: SPECIES[o.species].name }), o.drill ? '#fbbf24' : '#f87171', 6)
+          this.toasts.push(t(o.drill ? 'toast.drill' : 'toast.escape'), t(o.drill ? 'toast.drillText' : 'toast.escapeText', { name: SPECIES[o.species].name, tool: t(`rig.${rigOf(o.species)}.name`) }), o.drill ? '#fbbf24' : '#f87171', 6)
           this.events.push({ type: 'emergency', stage: 'alert' })
           this.events.push({ type: 'vocal', family: vocalFamily(o.species) })
           if (o.drill || this.settings.autoFocusEmergency) this.goToEmergency(!o.drill)
@@ -2901,6 +2902,20 @@ export class GameWorld {
             this.events.push({ type: 'emergency', stage: 'ultimate' })
           }
           break
+        case 'rig':
+          if (show) {
+            this.floats.spawn(t(`rig.${o.kind}.name`), x, y - 52, '#fde68a', true)
+            this.events.push({ type: 'emergency', stage: o.kind })
+          }
+          break
+        case 'bounce':
+          if (show) {
+            this.floats.spawn(t('float.bounce'), x, y - 44, '#fde047', true)
+            this.particles.puff(x - DISTRICTS.landHalf[SPECIES[foe.species].size], GROUND_Y - 34, ['#fde68a', '#fbbf24'], 8, 8)
+            this.shake.shake('light')
+            this.events.push({ type: 'emergency', stage: 'bounce' })
+          }
+          break
         case 'backup':
           this.toasts.push(t('toast.drones'), t('toast.dronesText'), '#7dd3fc', 5)
           this.events.push({ type: 'emergency', stage: 'backup' })
@@ -2935,8 +2950,14 @@ export class GameWorld {
       this.contracts.add('incident')
       this.daily('incident', 1)
       if (o.won) this.park.reinforce(o.species)
-      if (o.manual) {
-        const dna = C.manual.dna[RARITIES.indexOf(SPECIES[o.species].rarity)] ?? 0
+      // (L5·25) Mínimo Estrés: vuelve a casa mejor de lo que salió. Estudio de Adrenalina: siempre hay muestras, y más.
+      const how = this.emergency.state.protocol
+      if (how === 'gentle') {
+        const e = this.park.enclosure(o.species)
+        if (e) e.welfare = Math.min(100, e.welfare + PROTOCOL.gentleWelfare)
+      }
+      if (o.manual || how === 'study') {
+        const dna = Math.round((C.manual.dna[RARITIES.indexOf(SPECIES[o.species].rarity)] ?? 0) * (how === 'study' ? PROTOCOL.studyDna : 1))
         this.incubator.addDna(o.species, dna)
         this.addGenome(o.species, dna)
         this.contracts.add('dna', dna)
@@ -2978,6 +2999,11 @@ export class GameWorld {
   /** ¿Algo impide un Simulacro de Contención ahora? */
   drillBlock(): DrillBlock | null {
     return this.emergency.drillBlock(this.park, this.emergencyContext().blocked)
+  }
+
+  /** (L5·25) Con qué criterio se responde a las fugas. */
+  setProtocol(id: ProtocolId): void {
+    this.emergency.state.protocol = id
   }
 
   /** Simulacro de Contención pedido desde el Parque. */

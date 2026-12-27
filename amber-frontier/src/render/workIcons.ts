@@ -1,3 +1,4 @@
+import type { RigKind } from '../game/ContainmentRig'
 import type { TechId } from '../game/sanctuary/TechTree'
 import { fill, ooval, orect, ostroke, otri, stroke, tri } from './sprites/hdDraw'
 import { px, type Ctx2D } from './sprites/pixelArt'
@@ -8,6 +9,7 @@ export type WorkIconId =
   | 'rd' | 'ship' | 'swap' | 'recycle' | 'budget' | 'grant' | 'grant_feather' | 'reto'
   | 'wood' | 'fossil' | 'amber' | 'rations'
   | 'supply_darts' | 'supply_lure' | 'supply_flare'
+  | `rig_${RigKind}`
   | 'dest_arena' | 'dest_shaft'
 
 const O = '#1a1c2c'
@@ -334,6 +336,51 @@ export const WORK_ICONS: Readonly<Record<WorkIconId, (ctx: Ctx2D) => void>> = {
     for (const [x, y] of [[10, 3], [14, 4], [13, 8], [9, 2], [15, 1], [7, 4]] as const) px(ctx, x, y, '#fde047')
     ooval(ctx, 11, 5, 2, 2, '#fde047', Infinity, '#f97316')
     px(ctx, 11, 5, '#ffffff')
+  },
+  // ------------------------------------------------ (L5·24) Contención
+  rig_net: (ctx) => {
+    // Red en cúpula con sus plomos.
+    for (let y = 2; y < 13; y++) {
+      const h = Math.round(Math.sqrt(1 - ((12 - y) / 11) ** 2) * 7)
+      for (let x = 8 - h; x < 8 + h; x++) {
+        const edge = x === 8 - h || x === 7 + h || y === 2
+        if (edge) px(ctx, x, y, O)
+        else if ((x + y) % 4 === 0 || (x - y + 40) % 4 === 0) px(ctx, x, y, y < 6 ? '#fffdf0' : '#e2c98f')
+        else px(ctx, x, y, y < 7 ? '#5b7a99' : '#3f5673')
+      }
+    }
+    for (const x of [1, 5, 9, 13]) orect(ctx, x, 13, 2, 1, '#94a3b8')
+  },
+  rig_buoy: (ctx) => {
+    // Boya a flote con su lámpara y las ondas hacia abajo.
+    ooval(ctx, 8, 2, 1, 1, '#a7f3d0')
+    orect(ctx, 6, 4, 4, 2, '#fbbf24')
+    ooval(ctx, 8, 8, 5, 2, '#14b8a6')
+    fill(ctx, 4, 8, 9, 1, '#f8fafc')
+    fill(ctx, 0, 10, 16, 1, '#38bdf8')
+    for (const [x, y, n] of [[6, 12, 5], [4, 14, 9]] as const) {
+      fill(ctx, x, y, n, 1, '#67e8f9')
+      px(ctx, x - 1, y - 1, '#67e8f9')
+      px(ctx, x + n, y - 1, '#67e8f9')
+    }
+  },
+  rig_barrier: (ctx) => {
+    // Dos postes y la pared de luz entre ellos.
+    for (let y = 4; y < 14; y++) for (let x = 4; x < 12; x++) px(ctx, x, y, (x - 4) % 3 === 0 || (y + Math.floor((x - 4) / 3) * 2) % 4 === 0 ? '#fff3b0' : '#d97706')
+    for (const x of [2, 12]) {
+      orect(ctx, x, 4, 2, 11, '#64748b')
+      fill(ctx, x, 6, 1, 7, '#cbd5e1')
+      ooval(ctx, x + 1, 2, 1, 1, '#fde047')
+    }
+  },
+  rig_lure: (ctx) => {
+    // Cesta con helecho y fruta.
+    for (const [x, y] of [[3, 6], [5, 4], [8, 3], [11, 4], [13, 6]] as const) otri(ctx, x - 1, 9, x, y - 1, x + 2, 9, '#65a30d')
+    ooval(ctx, 6, 7, 1, 1, '#ef4444')
+    ooval(ctx, 10, 7, 1, 1, '#f59e0b')
+    orect(ctx, 2, 9, 12, 5, '#b7793a')
+    for (let x = 2; x < 14; x++) px(ctx, x, 10 + (Math.floor(x / 2) % 2) * 2, '#7c4a1e')
+    fill(ctx, 2, 9, 12, 1, '#e0b06a')
   },
   // ------------------------------------------------ Incursiones
   dest_arena: (ctx) => {

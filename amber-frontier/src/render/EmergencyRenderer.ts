@@ -1,4 +1,4 @@
-import { CONTAINMENT_EMERGENCY as CE, DISTRICTS, GAME_HEIGHT, GROUND_Y, GROWTH, HIT_FLASH, RESPONSE_TEAM, STRIKE, TURRET } from '../game/config'
+import { CONTAINMENT_EMERGENCY as CE, CONTAINMENT_RIG as CR, DISTRICTS, GAME_HEIGHT, GROUND_Y, GROWTH, HIT_FLASH, RESPONSE_TEAM, STRIKE, TURRET } from '../game/config'
 import type { Fugitive } from '../game/ContainmentEmergencySystem'
 import { FLYER_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { ParkSystem } from '../game/ParkSystem'
@@ -13,6 +13,7 @@ import type { FieldVehicles } from './FieldVehicles'
 import { iconCanvas } from './IconArt'
 import { BEACON_H, BEACON_LAMP, BEACON_W, beaconArt, BREACH_X, breachArt, BUOY_H, BUOY_W, buoyArt, haloArt, rescueRov, ROV_H, ROV_W, SPARKS, SWEEP_H, SWEEP_W, sweepArt, type BreachKind } from './park/EmergencyArt'
 import type { ProjectilePool } from './ProjectilePool'
+import { RigRenderer } from './RigRenderer'
 import type { SceneLight } from './SceneLight'
 import type { Silhouettes } from './Silhouettes'
 import { variantSheet, variantStrike } from './sprites/DinoVariants'
@@ -53,12 +54,15 @@ export class EmergencyRenderer {
   private readonly sweep = [sweepArt('#fcd34d'), sweepArt('#ff7a66')] as const
   private readonly arc = haloArt('#bfe9ff', 9, 1)
   private readonly heart = moodArt('heart')
+  /** (L5·24) Red, boya, barrera o cebo. */
+  private readonly rig: RigRenderer
   private readonly zzz = moodArt('zzz')
   private cone: HTMLCanvasElement | null = null
   /** Lo último que se midió del animal: centro, borde superior y ancho. */
   private mid = 0
   private top = 0
   private wide = 0
+  private high = 0
 
   constructor(
     private readonly light: SceneLight,
@@ -68,7 +72,9 @@ export class EmergencyRenderer {
     private readonly bursts: StrikeBursts,
     private readonly tactical: TacticalArt,
     private readonly flash: Silhouettes,
-  ) {}
+  ) {
+    this.rig = new RigRenderer(light)
+  }
 
   /**
    * Con el parque ya desplazado a sus px. `front` = por delante de la vegetación del primer término (el paseo); si no,
@@ -116,7 +122,12 @@ export class EmergencyRenderer {
       ctx.clip()
     }
     this.crew.draw(ctx, w, r.cast, o, true)
-    if (em.active && (r.wet || em.out01 >= 0.4)) this.drawFoe(ctx, w)
+    if (em.active && r.wet) this.rig.drawUnder(ctx, em, time)
+    if (em.active && (r.wet || em.out01 >= 0.4)) {
+      this.drawFoe(ctx, w)
+      if (em.phase === 'alert') this.rig.warm(em, this.wide, this.high)
+      else if (!r.wet) this.rig.drawFront(ctx, em, Math.round(e.x), this.wide, this.high, time)
+    }
     if (!r.wet) {
       const module = w.crew.vehicle
       if (night) this.vehicles.drawJeepLights(ctx, r.truckX, module)
@@ -163,7 +174,9 @@ export class EmergencyRenderer {
     const home = this.homeY(w, h, flyer, wet)
     let bottom: number
     if (flyer) {
-      const air = GROUND_Y - FLYER_ALTITUDE + Math.sin(time * 2.2) * 3 + h / 2
+      // Bajo la red apenas puede moverse, y más abajo.
+      const pull = RigRenderer.pull(em)
+      const air = GROUND_Y - FLYER_ALTITUDE + CR.netDrop * pull + Math.sin(time * 2.2) * 3 * (1 - pull * 0.7) + h / 2
       bottom = home + (air - home) * out
       // Se posa para dormir y, al despertar, remonta.
       const down = asleep ? rest : em.phase === 'return' ? 1 - Math.min(1, em.t / SETTLE) : 0
@@ -176,6 +189,7 @@ export class EmergencyRenderer {
     this.top = bottom - h
     this.mid = bottom - h / 2
     this.wide = fw * k
+    this.high = h
 
     const x = Math.round(e.x)
     const going = e.pose === 'walk'
@@ -183,11 +197,12 @@ export class EmergencyRenderer {
     const right = going && (em.phase === 'return' ? e.breachX > e.standX : e.standX > e.homeX)
     const s = this.strike
     const fights = em.phase === 'fight'
-    const held = !fights || e.status.stun > 0 || e.status.deep > 0
+    const held = !fights || e.status.stun > 0 || e.status.deep > 0 || em.rig.holds
     const ramming = e.charge >= 0 && e.move === 'ram'
     const roared = e.struckBig && e.pose === 'roar'
     const next = held || (e.charge >= 0 && !ramming) ? Infinity : ramming ? e.charge : e.attackT
-    const lead = e.standX - DISTRICTS.landHalf[d.size] - CE.stage.gap
+    // Contra la barrera no llega hasta el equipo.
+    const lead = em.rig.through < 1 ? RigRenderer.wallX(em, this.wide) - 8 : e.standX - DISTRICTS.landHalf[d.size] - CE.stage.gap
     s.solve(e.species, next, fights && !roared ? e.struckT : 99, ramming ? CE.charge.warn : STRIKE.wind, ramming || e.struckBig, x - this.wide / 2 - lead, wet ? 0 : GROUND_Y - SKIM - this.mid, time)
     // Sus posturas de ataque se hornean mientras ruge junto a la cerca, no en el primer golpe.
     if (em.phase === 'alert') variantStrike(e.species, e.rare, e.morph, e.female, e.patternSeed, alpha, e.region, false)
@@ -388,6 +403,7 @@ export class EmergencyRenderer {
     if (!plot || up <= 0) return
     const wet = w.response.wet
     const on = !w.response.leaving
+    if (wet && w.emergency.active) this.rig.drawFloat(ctx, w.emergency, w.time)
     for (let i = 0; i < LAMPS; i++) {
       const x = i === 0 ? plot.left + (wet ? 46 : 20) : plot.right - (wet ? 46 : 20)
       const turn = (w.time * SPIN + i * 0.5) % 1

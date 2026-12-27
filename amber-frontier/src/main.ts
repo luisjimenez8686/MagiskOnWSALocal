@@ -134,7 +134,7 @@ function rebuildTracks(): void {
 
 const ABILITY_SOUND: Readonly<Record<string, SoundName>> = { flare: 'flare', calmProtocol: 'calm', burst: 'darts', scan: 'scan', perimeter: 'flow', turret: 'scan' }
 /** Emergencia de contención: aviso breve, dardos, onda de calma, drones, alivio y vuelta a casa. */
-const EMERGENCY_SOUND = { alert: 'alarm', engage: 'dart', dart: 'dart', ultimate: 'shock', backup: 'scan', sedated: 'stabilize', resolved: 'resolved' } as const satisfies Record<Extract<FxEvent, { type: 'emergency' }>['stage'], SoundName>
+const EMERGENCY_SOUND = { alert: 'alarm', engage: 'dart', dart: 'dart', ultimate: 'shock', backup: 'scan', sedated: 'stabilize', resolved: 'resolved', bounce: 'shock', net: 'rope', buoy: 'sonar', barrier: 'dome', lure: 'pickup' } as const satisfies Record<Extract<FxEvent, { type: 'emergency' }>['stage'], SoundName>
 /** (L5·21) Costra, roca firme y lecho del fósil: el pico suena distinto en cada capa. */
 const DIG_SOUND = ['pick', 'pickFirm', 'pickBone'] as const satisfies readonly SoundName[]
 /** Trabajo de campo: sonar al llegar a un yacimiento, pico mientras se excava y acorde cálido al poner a salvo a un animal. */
