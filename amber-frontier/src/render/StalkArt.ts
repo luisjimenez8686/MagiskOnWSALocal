@@ -477,6 +477,22 @@ export function cageFront(w: number): HTMLCanvasElement {
   p.end()
   return p.canvas()
 }
+
+/** Los barrotes de proa hundidos por una embestida, con el metal al aire. */
+export function cageDent(): HTMLCanvasElement {
+  const p = new Painter(22, 46)
+  for (const [x, k] of [[4, 5], [13, 8]] as const) {
+    const pts: [number, number, number][] = []
+    for (let i = 0; i <= 8; i++) pts.push([x + 5 - Math.sin((i / 8) * Math.PI) * k, 2 + i * 5.2, 1.6])
+    for (let i = 0; i < 8; i++) {
+      const a = pts[i] as [number, number, number]
+      const b = pts[i + 1] as [number, number, number]
+      bar(p, Math.round(a[0]), Math.round(a[1]), Math.round(b[0]), Math.round(b[1]), 2, STEEL, { ink: 0.45, shadow: 0 })
+    }
+  }
+  for (const [x, y] of [[2, 22], [3, 25], [8, 20], [9, 24], [7, 27]] as const) p.put(x, y, tone(LENS, 0.9))
+  return p.canvas()
+}
 const LENS = ramp('#ffe9a0', 0.8, '#a8641c', '#ffffff')
 
 // ------------------------------------------------------------------ avisos

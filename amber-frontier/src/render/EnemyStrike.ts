@@ -29,8 +29,9 @@ export class EnemyStrike {
   /**
    * `toHit` y `since`: segundos hasta el próximo golpe y desde el último. `wind`: cuánto dura el aviso.
    * `gap`: hueco entre el hocico y el equipo. `air`: altura de vuelo que puede perder una zambullida.
+   * `reach`: px justos que hay hasta lo que va a alcanzar (si no, lo que dé su salto).
    */
-  solve(id: SpeciesId, toHit: number, since: number, wind: number, charged: boolean, gap: number, air: number, time: number): void {
+  solve(id: SpeciesId, toHit: number, since: number, wind: number, charged: boolean, gap: number, air: number, time: number, reach = -1): void {
     const s = attackStyle(id)
     const m = STRIKE.move[s]
     this.style = s
@@ -42,7 +43,7 @@ export class EnemyStrike {
     this.turn = 0
     this.big = charged
     this.fx = since < STRIKE.fx ? since / STRIKE.fx : -1
-    const far = Math.min(m.dist * (charged ? STRIKE.charged : 1), Math.max(8, gap - STRIKE.clear))
+    const far = reach >= 0 ? reach : Math.min(m.dist * (charged ? STRIKE.charged : 1), Math.max(8, gap - STRIKE.clear))
     const dive = s === 'dive'
     if (toHit < STRIKE.rush) {
       // Salida: del puesto al equipo, acelerando.

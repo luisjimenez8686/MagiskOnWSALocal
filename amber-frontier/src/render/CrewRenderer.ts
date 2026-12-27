@@ -52,6 +52,10 @@ export interface CrewLook {
   /** s que quedan de la sacudida por un golpe, y px que echa atrás. */
   hurt: number
   recoil: number
+  /** Quienes están en el suelo tras un golpe: con todos, aparte (han salido rodando de entre las matas) o solo ellos. */
+  fallen: 'all' | 'skip' | 'only'
+  /** Px que se mueve todo lo que pisan (la jaula, al recibir una embestida). */
+  sway: number
   /** Linternas de noche. `lead`: también la del líder (en la expedición la dibuja la vida nocturna). */
   lights: boolean
   leadLight: boolean
@@ -66,7 +70,7 @@ export interface CrewLook {
   foot: ((x: number, z: number) => number) | null
 }
 
-export const crewLook = (): CrewLook => ({ kit: null, shots: null, hurt: 0, recoil: 0, lights: false, leadLight: false, wet: false, cheer: false, bars: true, drop: 0, alpha: 1, foot: null })
+export const crewLook = (): CrewLook => ({ kit: null, shots: null, hurt: 0, recoil: 0, fallen: 'all', sway: 0, lights: false, leadLight: false, wet: false, cheer: false, bars: true, drop: 0, alpha: 1, foot: null })
 
 /**
  * El equipo, cada uno donde esté (`CrewStage`): su postura, la herramienta, la linterna, las burbujas y la energía.
@@ -87,11 +91,11 @@ export class CrewRenderer {
   /** Dibuja a los que van por detrás del objetivo (`behind`) o a los de delante. */
   draw(ctx: CanvasRenderingContext2D, w: GameWorld, cast: { readonly depth: readonly CrewMember[] }, o: CrewLook, behind: boolean): void {
     if (o.alpha <= 0) return
-    const push = -Math.round(o.hurt * o.recoil) + (o.hurt > 0 ? Math.floor(w.time * 40) % 2 : 0)
+    const push = -Math.round(o.hurt * o.recoil) + (o.hurt > 0 ? Math.floor(w.time * 40) % 2 : 0) + o.sway
     const lead = w.formation()[0]
     for (const c of cast.depth) {
       // Quien vuela lo dibuja la escena, con sus alas.
-      if (c.aboard || c.move === 'glide' || c.z < -0.5 !== behind) continue
+      if (c.aboard || c.move === 'glide' || (o.fallen === 'only' ? c.down <= 0 : c.z < -0.5 !== behind || (o.fallen === 'skip' && c.down > 0))) continue
       const id = c.id
       // Retroceso al disparar y sacudida al recibir un golpe.
       const fired = o.shots === null ? 0 : recoilOf(o.shots, id)
@@ -168,7 +172,7 @@ function recoilOf(shots: readonly Shot[], id: SpecialistId): number {
 }
 
 /** Px que baja la cabeza (y la linterna) en cada postura. */
-const LAMP_DROP: Partial<Record<Move, number>> = { duck: 21, brush: 15, inspect: 15, lurk: 14, measure: 14, plaster: 13, sit: 12, stake: 11, sneak: 10, brace: 9, push: 7, snap: 6, work: 6, dig: 3, shovel: 3, sift: 3, feed: 2, pour: 2 }
+const LAMP_DROP: Partial<Record<Move, number>> = { duck: 21, fall: 24, brush: 15, inspect: 15, lurk: 14, measure: 14, plaster: 13, sit: 12, stake: 11, sneak: 10, brace: 9, push: 7, snap: 6, work: 6, dig: 3, shovel: 3, sift: 3, feed: 2, pour: 2 }
 export const lampDrop = (move: Move): number => LAMP_DROP[move] ?? 0
 
 function leaderMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {

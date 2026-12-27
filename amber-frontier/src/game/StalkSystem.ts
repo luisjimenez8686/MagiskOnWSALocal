@@ -11,7 +11,8 @@ import { mulberry } from './world/AtlasSystem'
  * que se entere. Come, se para, olfatea… y levanta la cabeza: mientras mira hacia el puesto, nadie puede moverse. Si todo
  * va bien se presencia algo que casi nadie ha visto (`StudyActs.ts`); si los descubre, un cazador carga y hay que huir en el
  * vehículo o plantarle cara (`Standoff.ts`), quien sabe defenderse amaga (o carga también) y los demás se espantan: queda lo que haya dado tiempo a anotar.
- * Con las esquivas hay mucho menos margen: sin sigilo es casi imposible. Nadie sale herido, ni las personas ni el animal.
+ * Con las esquivas hay mucho menos margen: sin sigilo es casi imposible. Al animal nadie le hace daño; a ellos, un cazador sí
+ * puede alcanzarlos: si se cuela al plantarle cara o si llega al vehículo en plena huida.
  *
  * Aquí solo están las reglas: relojes, alarma, viento y azar propio (no toca el de la expedición). Quién se mueve y por
  * dónde lo lleva `ExpeditionSystem`.
@@ -63,9 +64,12 @@ export interface StalkCamp {
   gap: number
   /** Va apareciendo si ya se tenía delante (0–1). */
   fade: number
+  /** Una jaula colgada del cable: 1 la están bajando, −1 la suben, 0 está posada; y lo bajada que está (0–1). */
+  haul: 1 | 0 | -1
+  drop: number
 }
 export function newCamp(): StalkCamp {
-  return { on: false, seed: 0, species: 'allosaurus', x: 0, trail: 0, gap: 0, fade: 0 }
+  return { on: false, seed: 0, species: 'allosaurus', x: 0, trail: 0, gap: 0, fade: 0, haul: 0, drop: 1 }
 }
 
 export class Stalk {
@@ -175,6 +179,39 @@ export class Stalk {
   sudden = false
   herd = 1
   stood = false
+  /** Al final ha podido con ellos: alguien vuelve herido y sin nada que contar. */
+  beaten = false
+  /** Los va a alcanzar mientras huyen, y s desde que lo hace (negativos, los que faltan; −99: aún no). */
+  chases = false
+  private grabT = -99
+
+  /** s desde el último golpe, sea a la gente o al vehículo (negativos: se está preparando); −99 si no hay ninguno. */
+  get sinceBlow(): number {
+    return this.phase === 'stand' ? this.fight.sinceBlow : this.phase === 'flee' || this.phase === 'rest' ? this.grabT : -99
+  }
+
+  /** ¿Ha llegado ya algún golpe? */
+  get battered(): boolean {
+    return this.fight.slips > 1 || (this.fight.slips === 1 && this.fight.phase !== 'slip') || (this.phase === 'stand' && this.sinceBlow >= 0)
+  }
+
+  /** En plena huida, ya los tiene a tiro. */
+  lunge(): void {
+    if (this.chases && this.grabT < -90) this.grabT = -ATTACK.blow.at
+  }
+
+  /** Avanza el zarpazo a la carga. true en el instante en que llega. */
+  grab(dt: number): boolean {
+    if (this.grabT < -90) return false
+    const before = this.grabT
+    this.grabT += dt
+    return before < 0 && this.grabT >= 0
+  }
+
+  /** Echan a correr. `chance`: probabilidad de que los alcance; quien ya ha ganado no necesita nada más. */
+  escape(chance: number): void {
+    this.chases = !this.stood && mulberry(this.seed ^ 0x3c6ef372)() < chance
+  }
 
   /** s que quedan para elegir. */
   get deadline(): number {
@@ -222,7 +259,8 @@ export class Stalk {
     this.hunter = isHunter(species)
     this.dy = 0
     this.fast = this.met = this.mate.on = false
-    this.shown = this.lost = this.sudden = this.stood = false
+    this.shown = this.lost = this.sudden = this.stood = this.beaten = this.chases = false
+    this.grabT = -99
     this.herd = 1
     this.seed = seed >>> 0
     this.rng = mulberry(this.seed)

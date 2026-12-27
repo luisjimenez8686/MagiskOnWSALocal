@@ -1,5 +1,6 @@
 import { t } from '../i18n'
 import type { GameWorld } from '../game/GameWorld'
+import { HURT } from '../game/config'
 import { SPECIES } from '../game/speciesCatalog'
 import { iconImg } from '../render/IconArt'
 import { button, el, setText, tip } from './dom'
@@ -70,8 +71,12 @@ export class AttackPrompt {
       setText(this.title, t('ui.attack.title', { name: SPECIES[k.species].name }))
       this.fleeText.data = t('ui.attack.flee')
       this.standText.data = t('ui.attack.stand', { n: odds })
-      tip(this.flee, t('ui.attack.fleeTip'))
-      tip(this.stand, t('ui.attack.standTip', { n: f.need }))
+      // Lo que se juegan: también en la ayuda, porque en una ventana pequeña no cabe a la vista.
+      const what = w.haulText()
+      const stake = what === '' ? '' : t('ui.attack.stake', { what })
+      const more = stake === '' ? '' : `\n${stake}`
+      tip(this.flee, t('ui.attack.fleeTip', { n: w.catchRisk }) + more)
+      tip(this.stand, t('ui.attack.standTip', { n: f.need, p: Math.round(HURT.loss.wound * 100) }) + more)
       setText(this.auto, t(plan === 'flee' ? 'ui.attack.auto.flee' : 'ui.attack.auto.stand'))
       this.flee.classList.toggle('active', plan === 'flee')
       this.stand.classList.toggle('active', plan === 'stand')

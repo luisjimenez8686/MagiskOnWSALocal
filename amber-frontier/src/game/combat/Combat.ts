@@ -102,6 +102,8 @@ export interface SquadBuffs {
   /** (L4·13–15) Defensa relativa y curación extra (Malla Inteligente, reliquias y mascota). */
   defMult: number
   healMult: number
+  /** Lo que rinde cada uno (1 = del todo; menos si está herido). */
+  fit?: Readonly<Record<SpecialistId, number>>
 }
 
 /** (L3·3) Formaciones de Escuadrón: equilibrada (sin efecto) y los 3 presets. */
@@ -146,7 +148,7 @@ export function computeSquad(team: TeamState, park: ParkCombatBonuses, buffs: Sq
     let a = COMBAT.baseAtk * (1 + COMBAT.atkPerLevel * (m.level - 1)) * (1 + COMBAT.atkPerGear * m.gear.gear)
     if (team.leader === id) a *= 1 + COMBAT.leaderBonus
     a *= (1 + specBonus(m, 1)) * rankBonus(m) * (1 + CALIBRATION.atk * m.cal.gear)
-    out.atk[id] = a * (1 + park.atk) * focus
+    out.atk[id] = a * (1 + park.atk) * focus * (buffs.fit?.[id] ?? 1)
   }
   out.maxHp = Math.round(COMBAT.baseHp * (1 + COMBAT.hpPerLevel * (levels - SPECIALIST_IDS.length) / SPECIALIST_IDS.length) * (1 + COMBAT.hpPerOutfit * outfit) * (1 + (CALIBRATION.hp * calOutfit) / SPECIALIST_IDS.length) * (1 + park.hp))
   const fDef = buffs.formation === 'vanguard' ? 1 + TACTICS.vanguardDef : buffs.formation === 'containment' ? 1 + TACTICS.containmentDef : 1

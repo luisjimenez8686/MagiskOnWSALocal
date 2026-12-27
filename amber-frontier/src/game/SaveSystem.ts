@@ -1,5 +1,6 @@
 import { parseCrew, type CrewState } from './crew/FieldCrew'
 import { parseContainment, type ContainmentState } from './ContainmentEmergencySystem'
+import { parseFieldRisk, type FieldRiskState } from './FieldRisk'
 import { parseGenome, type GenomeState } from './sanctuary/Genome'
 import { parseAlbum, type AlbumState } from './AlbumSystem'
 import { parseUniqueState, type UniqueState } from './progression/UniqueSystem'
@@ -109,6 +110,8 @@ export interface SaveData {
   works: WorksState
   /** v9: emergencias de contención: esperas e historial (opcional: sin la sección empieza de cero). */
   containment: ContainmentState
+  /** Heridos y lo recogido en la salida en curso (opcional: sin la sección, todos bien y nada que perder). */
+  fieldRisk: FieldRiskState
   /** La mina de cada isla: lo excavado, los minerales y las mejoras. */
   mine: MineSave
   /** Los pilares del cielo de cada isla: puentes, hallazgos, materiales y mejoras (opcional). */
@@ -176,6 +179,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     inspection: parseInspection(o['inspection']),
     works: parseWorks(o['works']),
     containment: parseContainment(o['containment']),
+    fieldRisk: parseFieldRisk(o['fieldRisk']),
     mine: parseMine(o['mine']),
     sky: parseSky(o['sky']),
     session: parseWorkday(o['session'], saved),

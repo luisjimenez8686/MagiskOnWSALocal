@@ -1,4 +1,4 @@
-import { CREW_STAGE as CS, FIELD_STATIONS, HERD_SCENE, JOURNEY } from '../config'
+import { CREW_STAGE as CS, FIELD_STATIONS, HERD_SCENE, HURT, JOURNEY } from '../config'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 import { mulberry } from './AtlasSystem'
 
@@ -20,6 +20,8 @@ export type CrewMove =
   | 'glide' | 'hang'
   // Tras un depredador: observar agachado desde el puesto, y hecho un ovillo, sin respirar.
   | 'lurk' | 'duck'
+  // Un animal los alcanza: rueda por el suelo y se levanta; y andar con una pierna tocada.
+  | 'fall' | 'limp'
 /**
  * Qué pasa en la escena: estaciones de campo, de marcha hacia la siguiente, registrando la guarida, a la carrera (Fiebre),
  * reponiéndose, en guardia (la Arena y las emergencias), bajo el domo, agachados tras un depredador, de viaje en el
@@ -287,10 +289,12 @@ export interface CrewScene {
   /** (L5·22) x que nadie debe pasar: más allá la manada está a lo suyo. Y x de lo que pasa volando a ras de cabeza (−1e4 si nada). */
   clear: number
   swoop: number
+  /** s que le faltan a cada uno para curarse: quien está herido cojea. */
+  hurt: Readonly<Record<SpecialistId, number>> | null
 }
 
 export const crewScene = (): CrewScene => ({
-  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cub: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, dodge: false, won: false, wet: false, wild: false, meet: false, covers: Array.from({ length: FIELD_STATIONS.wild.max }, () => -1e4), hush: false, still: false, rush: false, clear: 1e9, swoop: -1e4,
+  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cub: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, dodge: false, won: false, wet: false, wild: false, meet: false, covers: Array.from({ length: FIELD_STATIONS.wild.max }, () => -1e4), hush: false, still: false, rush: false, clear: 1e9, swoop: -1e4, hurt: null,
   spots: Array.from({ length: MAX_SPOTS }, () => ({ kind: 'dig' as SpotKind, serial: -1, x: 0, rest: 0, half: 40, done: false })),
 })
 
@@ -341,6 +345,9 @@ export class CrewMember {
   looked = -1
   /** Va dentro del vehículo: no se le ve. */
   aboard = false
+  /** s que le quedan en el suelo tras un golpe, y hacia dónde ha salido despedido. */
+  down = 0
+  thrown: 1 | -1 = -1
 
   constructor(readonly id: SpecialistId, readonly slot: number) {}
 }
@@ -465,7 +472,8 @@ export class CrewStage {
       const id = order[i]
       if (id === undefined) continue
       const m = this.byId[id]
-      if (s.kind === 'drive' || (this.riding && m.aboard)) this.ride(m, i, dt, s)
+      if (m.down > 0) this.fallen(m, dt, s)
+      else if (s.kind === 'drive' || (this.riding && m.aboard)) this.ride(m, i, dt, s)
       else this.tick(m, i, dt, s)
     }
     if (this.riding && s.kind !== 'drive') {
@@ -487,6 +495,39 @@ export class CrewStage {
       // No son un reloj: cada cual tarda lo suyo en empezar.
       m.lag = this.rng() * CS.lag * 0.7
     }
+  }
+
+  /** Un golpe lo tira al suelo; `dir`, hacia dónde sale despedido. */
+  knock(id: SpecialistId, dir: 1 | -1): void {
+    const m = this.byId[id]
+    if (m.aboard) return
+    this.leave(m)
+    m.down = m.span = HURT.down
+    m.thrown = dir
+    m.lag = m.glad = m.spin = m.speed = 0
+    m.face = dir === -1 ? 1 : -1
+    m.move = 'fall'
+    m.clock = 0
+    m.arrived = false
+  }
+
+  /** Rueda por el suelo, se queda sentado un momento y se levanta. */
+  private fallen(m: CrewMember, dt: number, s: CrewScene): void {
+    const u = m.clock / HURT.down
+    // Sale despedido y va frenando.
+    const fly = u < 0.2 ? (1 - u / 0.2) * HURT.shove : 0
+    m.x = Math.max(-40, Math.min(s.width + 40, m.x + m.thrown * fly * dt - s.scroll))
+    m.span = HURT.down
+    this.show(m, 'fall', dt)
+    if ((m.down -= dt) > 0) return
+    m.down = 0
+    m.arrived = false
+    m.lag = 0
+  }
+
+  /** Quien cojea no marcha: va como puede. Si hay que correr, corre. */
+  private gait(m: CrewMember, move: CrewMove, s: CrewScene): CrewMove {
+    return (move === 'walk' || move === 'hike') && s.hurt !== null && s.hurt[m.id] > 0 ? 'limp' : move
   }
 
   /** ¿Van todos dentro? */
@@ -532,7 +573,7 @@ export class CrewStage {
     m.hiking = !load && (m.hiking ? pace > CS.hikeOff : pace > CS.hikeOn)
     m.running = s.rush && !s.wet && (m.running ? pace > CS.runOff : pace > CS.runOn)
     if (m.spin <= 0) this.look(m, m.speed < 0 ? -1 : 1)
-    this.show(m, m.running ? 'run' : load ? 'carry' : m.hiking ? 'hike' : 'walk', dt)
+    this.show(m, this.gait(m, m.running ? 'run' : load ? 'carry' : m.hiking ? 'hike' : 'walk', s), dt)
   }
 
   /** Se da la vuelta hacia ese lado (si no miraba ya a él). */
@@ -1040,7 +1081,7 @@ export class CrewStage {
       m.hiking = brisk
       if (m.spin <= 0) this.look(m, m.speed < 0 ? -1 : 1)
       // Agachados y sin prisa; solo quien llega de lejos lo hace aún de pie.
-      this.show(m, (hidden || low) && !brisk ? 'sneak' : load ? 'carry' : m.running ? 'run' : brisk ? 'hike' : 'walk', dt)
+      this.show(m, (hidden || low) && !brisk ? 'sneak' : this.gait(m, load ? 'carry' : m.running ? 'run' : brisk ? 'hike' : 'walk', s), dt)
       return
     }
     this.act(m, slot, dt, s, load, goal === 0 && m.spin <= 0)

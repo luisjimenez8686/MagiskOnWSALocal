@@ -10,7 +10,7 @@ import { FieldArt } from './FieldArt'
 import { bakePool, type Pool } from './HerdArt'
 import type { SceneLight } from './SceneLight'
 import { viewWidth } from './screen'
-import { browsed, cageBack, cageFront, catchFish, clawed, dragonfly, EYE, eye, eyeRing, footprint, furrow, gloom, HIDE, hideBack, hideFront, minnow, mist, MIST_W, remains, roost, scrape, snapped, SPLASH, splash, TRACK, windArrow, type PrintKind } from './StalkArt'
+import { browsed, cageBack, cageDent, cageFront, catchFish, clawed, dragonfly, EYE, eye, eyeRing, footprint, furrow, gloom, HIDE, hideBack, hideFront, minnow, mist, MIST_W, remains, roost, scrape, snapped, SPLASH, splash, TRACK, windArrow, type PrintKind } from './StalkArt'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill, oval } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
@@ -304,12 +304,41 @@ export class StalkRenderer {
     for (const c of exp.camps) {
       if (!c.on || c.fade <= 0 || c.x - c.trail - REACH > right || c.x + c.gap + REACH < right - w.width) continue
       ctx.globalAlpha = c.fade
-      this.trail(ctx, w, c, sea, right)
+      // La que bajan de golpe no deja rastro: nadie ha ido hasta ella.
+      const winch = c.haul !== 0 || k.sudden
+      if (!winch) this.trail(ctx, w, c, sea, right)
       const kit = this.kit(exp.biome, this.span(w))
       const img = this.backOf(kit)
-      ctx.drawImage(this.light.of(img), Math.round(c.x) - kit.span - HIDE.behind, sea ? 0 : GROUND_Y + 1 - HIDE.base)
+      const up = this.hoisted(c)
+      ctx.drawImage(this.light.of(img), Math.round(c.x) - kit.span - HIDE.behind + this.sway(w), (sea ? 0 : GROUND_Y + 1 - HIDE.base) - up)
+      if (sea && up > 0) this.wire(ctx, w, Math.round(c.x) - kit.span - HIDE.behind, kit.span + HIDE.behind + HIDE.ahead, up)
       ctx.globalAlpha = 1
     }
+  }
+
+  /** Px que le faltan a la jaula para tocar el fondo: baja con el cabrestante, frenando al final. */
+  private hoisted(c: StalkCamp): number {
+    const left = 1 - c.drop
+    return c.drop >= 1 ? 0 : Math.round(left * left * (3 - 2 * left) * (GROUND_Y + 24))
+  }
+
+  /** Los cables de los que cuelga, tensos, hasta la superficie; y las burbujas que levanta al bajar. */
+  private wire(ctx: CanvasRenderingContext2D, w: GameWorld, x: number, width: number, up: number): void {
+    ctx.fillStyle = '#c9d6e2'
+    for (const at of [0.3, 0.7]) ctx.fillRect(Math.round(x + width * at), 0, 1, Math.max(0, GROUND_Y - 74 - up))
+    ctx.fillStyle = '#d6f4ff'
+    for (let i = 0; i < 9; i++) {
+      const t = (w.time * 0.8 + i * 0.29) % 1
+      ctx.fillRect(Math.round(x + 8 + ((i * 41) % (width - 16)) + Math.sin(w.time * 4 + i) * 2), Math.round(GROUND_Y - up - 4 - t * 60), 1 + (i % 3 === 0 ? 1 : 0), 1 + (i % 3 === 0 ? 1 : 0))
+    }
+  }
+
+  /** Px que se balancea la jaula tras una embestida: hacia atrás, y va y viene hasta pararse. */
+  sway(w: GameWorld): number {
+    const k = w.expedition.stalk
+    const s = k.sinceBlow
+    if (k.phase !== 'stand' || s < 0 || !isSea(w.expedition.biome)) return 0
+    return Math.round(-ATTACK.cage.sway * Math.cos(s * 9) * Math.exp((-s * 3.4) / ATTACK.cage.settle))
   }
 
   private trail(ctx: CanvasRenderingContext2D, w: GameWorld, c: StalkCamp, sea: boolean, right: number): void {
@@ -369,12 +398,32 @@ export class StalkRenderer {
       if (x > right || c.x + HIDE.ahead < right - w.width) continue
       const img = this.frontOf(kit)
       ctx.globalAlpha = c.fade
-      ctx.drawImage(this.light.of(img), sea ? x : x - HIDE.bleed, sea ? 0 : GROUND_Y + 1 - HIDE.base)
+      const sway = this.sway(w)
+      const up = this.hoisted(c)
+      ctx.drawImage(this.light.of(img), (sea ? x : x - HIDE.bleed) + sway, (sea ? 0 : GROUND_Y + 1 - HIDE.base) - up)
+      // Los barrotes de proa, doblados por el golpe.
+      if (sea && exp.stalk.on && exp.stalk.battered) ctx.drawImage(this.light.of((this.dent ??= cageDent())), x + kit.span + HIDE.behind + HIDE.ahead - 20 + sway, GROUND_Y - 62)
       ctx.globalAlpha = 1
     }
   }
 
   // ---------------------------------------------------------------- el animal
+
+  private dent: HTMLCanvasElement | null = null
+  /** Px del morro respecto del animal en el último fotograma normal, mirando al equipo. */
+  private nose = -40
+
+  /** Px que hay entre el morro y lo que va a alcanzar. */
+  reach(w: GameWorld): number {
+    const e = w.expedition.event
+    const bow = isSea(w.expedition.biome) && w.expedition.stalk.phase === 'stand' ? w.expedition.teamFrontX + HIDE.ahead - 6 : w.quarryX + ATTACK.blow.into
+    return Math.max(4, Math.min(110, e.x + this.nose - bow))
+  }
+
+  /** Dónde se ve el golpe. */
+  blowX(w: GameWorld): number {
+    return isSea(w.expedition.biome) && w.expedition.stalk.phase === 'stand' ? w.expedition.teamFrontX + HIDE.ahead - 8 : w.quarryX + 4
+  }
 
   /** El animal al que se observa. Se gira de verdad al cambiar de sentido. Devuelve la altura del centro de su cuerpo. */
   drawLead(ctx: CanvasRenderingContext2D, w: GameWorld): number {
@@ -386,11 +435,12 @@ export class StalkRenderer {
     const h = Math.round(s.frameHeight * scaleOf(s))
     const bottom = this.floorOf(e.species, h, w.time, fast ? 0.4 : 1) + Math.round(e.active ? k.dy : 0)
     this.beast(ctx, w, 0, s, anim, Math.floor(w.time * (fast ? 13 : anim === 'roar' || anim === 'breach' ? 5 : anim === 'eat' ? 3 : 6)), Math.round(e.x), bottom, e.face < 0)
+    if (e.face > 0) this.nose = this.snout[0].x - Math.round(e.x)
     return bottom - h / 2
   }
 
   /** Dónde apoya: en el suelo o, si nada o vuela, a su altura, meciéndose. */
-  private floorOf(id: SpeciesId, h: number, time: number, sway: number): number {
+  floorOf(id: SpeciesId, h: number, time: number, sway: number): number {
     const diet = SPECIES[id].diet
     if (diet === 'flyer') return Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(time * 2.2) * 3 * sway + h / 2)
     if (diet === 'swimmer') return Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(time * 1.6) * 3 * sway + h / 2)

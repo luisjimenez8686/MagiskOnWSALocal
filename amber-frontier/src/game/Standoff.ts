@@ -6,7 +6,8 @@ import { mulberry } from './world/AtlasSystem'
 
 /**
  * «Cara a cara»: un animal carga contra el equipo y hay que elegir, huir en el vehículo o plantarle cara. Quien aguanta lo
- * frena con bengalas, dardos sedantes y la torreta sónica hasta que se le pasa: nadie sale herido, ni las personas ni él.
+ * frena con bengalas, dardos sedantes y la torreta sónica hasta que se le pasa. Pero también puede ganar él: cada vez que se
+ * cuela, alcanza a alguien (`hit`); la primera lo derriba, y la última lo hiere y tienen que irse (`FieldRisk`).
  *
  * Va por cargas: se prepara (escarba y brama), arranca y, justo antes de llegar, las bengalas lo paran o no. Hay que pararlo
  * unas cuantas veces (según su talla) antes de que se cuele otras tantas. Aquí solo están las reglas y su azar propio (no toca el de
@@ -46,7 +47,7 @@ export function standOdds(p: number, need: number, lives: number): number {
 }
 
 /** Lo que pasa en un paso. */
-export type StandBeat = 'none' | 'gather' | 'rush' | 'halt' | 'slip' | 'back' | 'won' | 'lost'
+export type StandBeat = 'none' | 'gather' | 'rush' | 'halt' | 'slip' | 'hit' | 'back' | 'won' | 'lost'
 export type StandClick = 'dart' | 'flare' | 'hush'
 
 export class Standoff {
@@ -67,6 +68,8 @@ export class Standoff {
   flare = false
   /** Ya se sabe cómo acaba esta carga. */
   judged = false
+  /** Se ha colado y ya ha dado el golpe. */
+  struck = false
   private rng: Rng = Math.random
 
   get on(): boolean {
@@ -88,6 +91,16 @@ export class Standoff {
     return this.phase === 'rush' && !this.judged && !this.flare
   }
 
+  /** s desde el golpe (negativos, los que faltan); −99 si no hay ninguno en marcha. */
+  get sinceBlow(): number {
+    return this.phase === 'slip' ? this.t - ATTACK.blow.at : -99
+  }
+
+  /** La que no aguantan: hiere a alguien. */
+  get mortal(): boolean {
+    return this.slips >= this.lives
+  }
+
   /** Hay algo que hacer con un clic. */
   get open(): boolean {
     return this.prime || (this.phase === 'gather' && !this.shot && this.darts < ATTACK.dart.max)
@@ -99,7 +112,7 @@ export class Standoff {
     this.need = chargesOf(id)
     this.chance = stopChance(id, edge)
     this.stopped = this.slips = this.darts = 0
-    this.shot = this.flare = this.judged = false
+    this.shot = this.flare = this.judged = this.struck = false
     this.rng = mulberry(seed >>> 0)
   }
 
@@ -145,6 +158,7 @@ export class Standoff {
         }
         if (u < 1) return 'none'
         this.slips++
+        this.struck = false
         this.go('slip')
         return 'slip'
       }
@@ -157,9 +171,13 @@ export class Standoff {
         this.go('back')
         return 'back'
       case 'slip':
+        if (!this.struck && this.t >= ATTACK.blow.at) {
+          this.struck = true
+          return 'hit'
+        }
         if (this.t < r.slip) return 'none'
         // No aguantan otra: en cuanto se aparta para coger carrera, al vehículo.
-        if (this.slips >= this.lives) {
+        if (this.mortal) {
           this.go('off')
           return 'lost'
         }

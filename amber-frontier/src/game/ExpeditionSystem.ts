@@ -3,7 +3,7 @@ import { mulberry } from './world/AtlasSystem'
 import { Crossroads } from './world/Crossroads'
 import { ISLAND_LENGTH, islandOf, lairsOf, mod, nearest, ringOf, seedFrom, type Island } from './world/Island'
 import { Leg, marchAt, newAhead, type AheadStation } from './world/Journey'
-import { ADVANCE, ANCESTRAL, APEX_MECHANICS, ATTACK, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RESCUE_PAIR, RETO, STALK, STANCE, STUDY_ACT, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TRUST, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
+import { ADVANCE, ANCESTRAL, APEX_MECHANICS, ATTACK, BAIT, biomeDifficulty, bossShieldPct, CALF, CLUES, COMBAT, DIFFICULTY_CURVE, DINO_BOX, DOME, DUG_CLEAR, DUO, EXPEDITION, FATIGUE, FEVER, FIELD_STATIONS, FIELD_SUPPLIES, HERD_SCENE, HURT, ISLAND, JOURNEY, PERFECT_CALM, QUICK_USE, RAID, REPUTATION, RESCUE_PAIR, RETO, STALK, STANCE, STUDY_ACT, stationFocus, stationOfStage, STATUS, SYNERGY, TACTICS, TARGET_LOCK, TEMPERAMENT, TRUST, TURRET, VEHICLES, WAVE_EVENTS, WAVE_VIEW, DESTINATION, type ApexMechanic, type CoreApexBoss, type FieldStationType } from './config'
 import { affinityOf, newStances, parseStances, pulseOf, type AffinityEffect, type StanceState } from './combat/Affinity'
 import { StatusSet } from './combat/Status'
 import { parseReport, TacticalLog, type TacticalReport } from './combat/TacticalLog'
@@ -17,6 +17,7 @@ import { canStage, halfOf, HERD_KINDS, herdBit, HerdScene, type HerdKind } from 
 import { RescuePair } from './RescuePair'
 import { newCamp, Stalk, type StalkCamp } from './StalkSystem'
 import { canCharge, type AttackPlan } from './Standoff'
+import { catchChance } from './FieldRisk'
 import { actMove, ALL_STUDIES, isHunter, nerveOf, pairWait, perform, STUDY_KINDS, studyAct, takesTwo, reachOf, type ActRoom, type StudyKind } from './StudyActs'
 import { ALL_SPECIES, isSpeciesId, perSpecies, RARITIES, SPECIES, TEMPERAMENT_OF, TRUST_OF, TRUSTS, type BodySize, type Diet, type SpeciesDef, type SpeciesId, type Trust } from './speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from './demo'
@@ -358,7 +359,7 @@ export type ExpeditionOutcome =
   | { type: 'tired'; x: number }
   | { type: 'retreat'; level: number }
   /** `darts`: se habían gastado dardos en ese Jefe (el Seguro los devuelve, L4·77). */
-  | { type: 'squadDown'; levelDown: boolean; darts: boolean }
+  | { type: 'squadDown'; levelDown: boolean; darts: boolean; species: SpeciesId }
   | { type: 'parried'; x: number }
   | { type: 'charge'; x: number }
   | { type: 'heal'; amount: number }
@@ -398,13 +399,15 @@ export type ExpeditionOutcome =
   /** Le han plantado cara a un animal y se ha calmado: un estudio que solo se consigue así. */
   | { type: 'faced'; species: SpeciesId; x: number }
   | { type: 'halfStudy'; species: SpeciesId; study: number; funds: number; dna: number; xp: number; x: number }
+  /** Ha ganado él: se vuelven con un herido y sin estudio. */
+  | { type: 'beaten'; species: SpeciesId; xp: number; x: number }
   /** Una manada en un safari: los ha visto y duda; se arrima a comer de la mano; o huyen todos y queda lo poco que se anotó. */
   | { type: 'stare'; species: SpeciesId; x: number }
   | { type: 'hand'; species: SpeciesId; x: number }
   | { type: 'spooked'; species: SpeciesId; funds: number; dna: number; xp: number; x: number }
 
 /** Lo que va pasando en un acecho. */
-export type StalkStep = 'ambush' | 'face' | 'stand' | 'gather' | 'rush' | 'held' | 'slip' | 'calm' | 'trail' | 'creep' | 'watch' | 'sniff' | 'look' | 'safe' | 'snap' | 'greet' | 'study' | 'climax' | 'spotted' | 'run' | 'halt' | 'lost'
+export type StalkStep = 'ambush' | 'face' | 'stand' | 'gather' | 'rush' | 'held' | 'slip' | 'calm' | 'trail' | 'creep' | 'watch' | 'sniff' | 'look' | 'safe' | 'snap' | 'greet' | 'study' | 'climax' | 'spotted' | 'run' | 'halt' | 'lost' | 'hit' | 'snatch' | 'cage' | 'landed'
 
 export function newExpeditionState(seed = 1): ExpeditionState {
   return {
@@ -1622,7 +1625,17 @@ export class ExpeditionSystem {
   /** El puesto está donde se agacha el equipo; una vez levantado, clavado en el suelo. */
   private tickCamps(e: TrailEvent, dt: number): void {
     const k = this.stalk
-    for (const c of this.camps) if (c.on) c.fade = Math.min(1, c.fade + dt / JOURNEY.mist)
+    for (const c of this.camps) {
+      if (!c.on) continue
+      c.fade = Math.min(1, c.fade + dt / JOURNEY.mist)
+      if (c.haul === 0) continue
+      c.drop = Math.max(0, Math.min(1, c.drop + (c.haul * dt) / ATTACK.cage.drop))
+      if (c.haul < 0 && c.drop <= 0) c.on = false
+      else if (c.haul > 0 && c.drop >= 1) {
+        c.haul = 0
+        this.stalkStep('landed')
+      }
+    }
     const c = this.camps[this.camp]
     if (!c?.on || !k.on || k.open) return
     if (k.phase === 'way') {
@@ -1632,6 +1645,25 @@ export class ExpeditionSystem {
       c.gap = this.watchGap(e.species)
       c.x = this.teamFrontX + k.left
     }
+  }
+
+  /** Bajo el agua, y a descubierto: les bajan la jaula de observación encima. La que había más adelante, si se ve, la suben. */
+  private lowerCage(e: TrailEvent): void {
+    if (!isSea(this.state.biome)) return
+    const old = this.camps[this.camp]
+    if (old?.on) old.haul = -1
+    const c = this.camps[(this.camp = 1 - this.camp)]
+    if (!c) return
+    c.on = true
+    c.seed = this.stalk.seed
+    c.species = e.species
+    c.x = this.teamFrontX
+    c.trail = 0
+    c.gap = 0
+    c.fade = 1
+    c.haul = 1
+    c.drop = 0
+    this.stalkStep('cage')
   }
 
   /** El equipo avanza `step` px (o vuelve atrás): todo lo que está en el suelo pasa a la vez. */
@@ -2439,7 +2471,7 @@ export class ExpeditionSystem {
   // ---------------------------------------------------------------- «Cara a cara»
 
   /** Lo preparado que va el equipo para los animales de este nivel (1 = lo justo). */
-  private get edge(): number {
+  get edge(): number {
     return readiness(this.squad.stats, this.state.biome, this.level, this.hardness)
   }
 
@@ -2470,6 +2502,7 @@ export class ExpeditionSystem {
     k.spring(e.species, left, Math.floor((this.fate ?? this.rng)() * 4294967296))
     k.from = e.x
     this.confront(e)
+    this.lowerCage(e)
   }
 
   /** Lo seguían, y ha dado la vuelta: viene a su encuentro antes de que lleguen al puesto. */
@@ -2481,6 +2514,7 @@ export class ExpeditionSystem {
     this.confront(e)
     k.arrived = false
     this.stalkStep('ambush')
+    this.lowerCage(e)
   }
 
   private confront(e: TrailEvent): void {
@@ -2564,6 +2598,7 @@ export class ExpeditionSystem {
   /** Todos al vehículo, que da la vuelta; el animal ruge y sale detrás. */
   private retreatFrom(e: TrailEvent): void {
     this.stalk.fast = false
+    this.stalk.escape(catchChance(this.edge))
     this.stalk.enter('charge')
     e.face = 1
     e.pose = bellowOf(e.species)
@@ -2604,8 +2639,9 @@ export class ExpeditionSystem {
         break
       }
       case 'slip':
+        // Muerde, embiste o sacude la cola (`EnemyStrike`), y luego brama delante de ellos.
         e.x = mark + RUN_UP - run
-        e.pose = bellowOf(e.species)
+        e.pose = f.sinceBlow > BLOW_DONE ? bellowOf(e.species) : 'idle'
         break
       default:
     }
@@ -2613,6 +2649,13 @@ export class ExpeditionSystem {
     this.squad.turret = Math.max(this.squad.turret, TURRET.deploySeconds)
     if (this.squad.turret > TURRET.deploySeconds) this.squad.turret = Math.max(TURRET.deploySeconds, this.squad.turret - dt)
     if (beat === 'gather' || beat === 'rush' || beat === 'slip') this.stalkStep(beat)
+    else if (beat === 'hit') {
+      if (f.mortal) {
+        k.beaten = true
+        this.state.stalk.peace = Math.max(this.state.stalk.peace, HURT.peace)
+      }
+      this.stalkStep('hit')
+    }
     else if (beat === 'halt') {
       this.throwAt(e, 'ranger', true)
       this.stalkStep('held')
@@ -2707,7 +2750,10 @@ export class ExpeditionSystem {
     this.finishEvent()
   }
 
-  /** Huida en el vehículo con el animal detrás: corre mucho, pero nunca llega; al rato se planta, ruge y se marcha. */
+  /**
+   * Huida en el vehículo con el animal detrás: les pisa los talones, y a veces los alcanza y se lleva parte de la carga. Al rato se
+   * planta, ruge y se marcha.
+   */
   private escape(e: TrailEvent, dt: number): void {
     const k = this.stalk
     const f = STALK.flee
@@ -2730,6 +2776,8 @@ export class ExpeditionSystem {
         this.chaseV += Math.max(-f.accel * 2 * dt, Math.min(f.accel * dt, goal - this.chaseV))
         e.x = Math.max(Math.min(e.x, stop), e.x - this.chaseV * dt)
         e.pose = this.chaseV > 12 ? 'walk' : bellowOf(e.species)
+        if (k.t >= ATTACK.catch.at - ATTACK.blow.at && leg.loaded && e.x - stop < f.surge * 1.6) k.lunge()
+        if (k.grab(dt)) this.stalkStep('snatch')
       } else this.giveUp(e)
     }
     if (leg.on && !leg.done) return
@@ -2769,13 +2817,18 @@ export class ExpeditionSystem {
     const k = this.stalk
     if (!k.sudden) this.state.stalk.since = 0
     this.squad.turret = 0
-    // Si le plantaron cara y los echó, algo se pierde por el camino.
-    const kept = k.stood ? ATTACK.loot.lost : 1
     // De una manada a la vista queda una parte de lo que faltaba por documentar.
-    const share = kept * (k.sudden ? ATTACK.loot.fled * k.herd : STALK.loot.partial * Math.max(STALK.loot.partialMin, k.study) * TRUST.loot[k.trust])
+    const share = k.sudden ? ATTACK.loot.fled * k.herd : STALK.loot.partial * Math.max(STALK.loot.partialMin, k.study) * TRUST.loot[k.trust]
     const loot = k.sudden ? HERD_LOOT : STALK.loot
+    if (k.beaten) {
+      // Ha podido con ellos: las notas se quedaron allí y la etapa no cuenta. Hay que volver a intentarlo.
+      this.out.push({ type: 'beaten', species: k.species, xp: Math.round(this.baseXp * loot.xp * share), x: Math.round(this.teamFrontX) })
+      k.stop()
+      this.restartWave(false)
+      return
+    }
     this.out.push({
-      type: 'halfStudy', species: k.species, study: kept * (k.sudden ? ATTACK.loot.fled : k.study), x: Math.round(this.teamFrontX),
+      type: 'halfStudy', species: k.species, study: k.sudden ? ATTACK.loot.fled : k.study, x: Math.round(this.teamFrontX),
       funds: Math.round(this.killFunds(e, FIELD_STATIONS.safariFunds * loot.funds * share)),
       dna: Math.max(1, Math.round(this.baseDna(e) * loot.dna * share)),
       xp: Math.round(this.baseXp * loot.xp * share),
@@ -3351,6 +3404,8 @@ export class ExpeditionSystem {
         c.species = e.species
         c.trail = this.stalk.trail
         c.fade = 0
+        c.haul = 0
+        c.drop = 1
       }
     }
     // Solo se vuelve atrás si se ha mandado: al repetir una estación se sigue donde se esté.
@@ -3967,7 +4022,7 @@ export class ExpeditionSystem {
         levelDown = true
       }
     }
-    this.out.push({ type: 'squadDown', levelDown, darts: e.darted })
+    this.out.push({ type: 'squadDown', levelDown, darts: e.darted, species: e.species })
     this.restartWave(levelDown)
   }
 
@@ -4196,6 +4251,8 @@ const HERD_LOOT = { funds: 1, dna: 1, xp: 1 } as const
 
 /** Px que se echa atrás antes de arrancar, s que tarda en frenar en seco y parte de la carrera que resbala mientras. */
 const RUN_UP = 8
+/** s desde el golpe hasta que se recompone y brama. */
+const BLOW_DONE = 0.75
 const BRAKE = 0.45
 const BRAKE_RUN = 0.187
 /** Parte recorrida de la carga (0–1): arranca con ganas y llega ya frenando. */
@@ -4319,7 +4376,7 @@ export function parseExpedition(v: unknown): ExpeditionState {
   const stalk = asRec(o['stalk'])
   base.stalk.since = posInt(stalk['since'], 0, 0, STALK.atLeast)
   base.stalk.rest = posInt(stalk['rest'], 0, 0, STALK.rest)
-  base.stalk.peace = posInt(stalk['peace'], 0, 0, ATTACK.rest)
+  base.stalk.peace = posInt(stalk['peace'], 0, 0, Math.max(ATTACK.rest, HURT.peace))
   base.herdSince = posInt(o['herdSince'], 0, 0, HERD_SCENE.atLeast)
   const wanted = stalk['wanted']
   if (wanted === 'any' || (isSpeciesId(wanted) && appearsIn(SPECIES[wanted], base.biome))) base.stalk.wanted = wanted

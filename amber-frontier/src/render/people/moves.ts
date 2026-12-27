@@ -29,6 +29,9 @@ export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   // Tras un depredador: observar agachado, y hecho un ovillo mientras mira.
   lurk: { n: 10, secs: 7.6, w: [1.4, 1, 1, 0.8, 1.3, 1.6, 0.8, 1, 1.2, 1.1] },
   duck: { n: 6, secs: 3.4, w: [1.4, 1, 0.5, 1.4, 1, 0.7] },
+  // Un animal lo alcanza: sale despedido, cae sentado, se sacude y se levanta. Y andar con una pierna tocada.
+  fall: { n: 16, secs: 1, once: true },
+  limp: { n: 12, secs: 1, stride: 40 },
   work: { n: 8, secs: 3.6, w: [1.5, 1.8, 0.5, 0.6, 1.8, 1.7, 1.2, 1.2] },
   dig: { n: 14, secs: 3, w: [1.5, 1.2, 1.1, 1.1, 1.1, 1.3, 1.9, 0.4, 0.5, 1.3, 1.5, 1.2, 1.1, 1.4] },
   shovel: { n: 14, secs: 3.6, w: [1.4, 1, 0.9, 1.4, 1.2, 1.1, 1.1, 1.1, 0.8, 0.6, 0.8, 1.4, 1.5, 1.2] },
@@ -491,6 +494,60 @@ function lurk(id: SpecialistId, i: number): Pose {
 }
 
 /** Hecho un ovillo, sin respirar: la cabeza entre los hombros y las manos pegadas al suelo. */
+/** Sale despedido, cae sentado con las manos atrás, sacude la cabeza y se levanta apoyándose. */
+function fall(i: number): Pose {
+  const [hx, hy, lean, sink, n, f, hn, hf, tilt, face] = FALL[Math.min(FALL.length - 1, i)] ?? FALL[0]
+  return { ...STAND, hip: [hx, hy], lean, sink, footN: n, footF: f, handN: hn, handF: hf, head: [tilt, 0.4], face, beat: i }
+}
+type Fallen = readonly [number, number, number, number, readonly [number, number, number], readonly [number, number, number], Pt, Pt, number, Pose['face']]
+const FALL: readonly [Fallen, ...Fallen[]] = [
+  // Recibe el golpe y pierde pie.
+  [-1, 1.4, -4, 0, [2, 0, -0.2], [7, 1.6, -0.3], [9, 11], [12, 8], -0.8, 'talk'],
+  [-4, 3.6, -8, 0.6, [6, 3.4, -0.5], [11.6, 6.6, -0.6], [12, 5], [14, 1], -1.4, 'talk'],
+  [-7, 12, -10, 2, [9.6, 5, -0.7], [14.6, 9.4, -0.8], [6, 14], [13, 3], -1.4, 'blink'],
+  // En el suelo, con el rebote.
+  [-9, 21.8, -9, 4, [13, 1.4, -0.7], [16, 4.4, -0.8], [-7, 13.6], [-9, 13], -0.6, 'blink'],
+  [-9.6, 20.6, -7, 3, [13, 0.4, -0.6], [16.4, 1.8, -0.7], [-7.4, 14], [-8.6, 13], 0.4, 'blink'],
+  [-9.6, 22, -6, 3.4, [13, 0, -0.5], [16.4, 0, -0.6], [-7, 13.4], [-8, 12.6], 0.6, 'blink'],
+  // Se sacude, mareado.
+  [-9.6, 22, -5, 3, [13, 0, -0.5], [16, 0, -0.6], [-6.6, 13.6], [6.6, -1], -1.2, 'blink'],
+  [-9.6, 22, -4, 2.6, [13, 0, -0.5], [15.6, 0, -0.5], [-6.6, 13.8], [7, -2], 1.2, 'blink'],
+  [-9.4, 22, -3, 2.4, [12, 0, -0.4], [15, 0, -0.4], [-6.4, 14], [6.8, -1.4], -0.8, 'calm'],
+  [-9, 21.8, -1.4, 2, [9.6, 0, -0.2], [13, 0, -0.3], [-6, 14.4], [8, 9], 0.4, 'calm'],
+  // Recoge una pierna, apoya la mano y empuja.
+  [-7, 20, 3, 1.6, [2.4, 0, 0], [9, 0, 0], [-3, 16.8], [9, 13], 0.8, 'focus'],
+  [-4.4, 16.4, 8, 1.4, [-5, 0, 0.5], [6.6, 0, 0], [6, 17.4], [8.4, 13], 0.8, 'focus'],
+  [-2.6, 11.4, 8.4, 1, [-6, 0, 0.5], [5.4, 0, 0], [9, 15.4], [7, 15], 0.6, 'focus'],
+  [-1.6, 6.4, 6, 0.8, [-5, 0, 0.3], [4.4, 0, 0], [7.6, 16.4], [5.6, 16.4], 0.4, 'focus'],
+  // Ya de pie, se sacude el polvo.
+  [-0.8, 2.4, 3, 0.6, [-4, 0, 0], [3.4, 0, 0], [3.6, 17], [5, 14.6], 0.6, 'focus'],
+  [-0.2, 0.8, 1, 0.2, [-3.4, 0, 0], [2.6, 0, 0], [1, 18.4], [3.4, 17.4], 0.2, 'calm'],
+]
+
+/** Cojea: sobre la pierna mala pasa deprisa y el cuerpo se vence; la mano, en el muslo. */
+function limp(i: number, n: number): Pose {
+  const f = i / n
+  const a = Math.cos(f * Math.PI * 2)
+  // Con el peso en la pierna cercana, se hunde.
+  const sag = Math.max(0, Math.cos((f - 0.3) * Math.PI * 2)) ** 1.6
+  const near = step(f, -2, 1.6, 40)
+  const far = step(f + 0.5, 1, 3.2, 40)
+  return {
+    ...STAND,
+    hip: [-0.6 + sag * 1.2, 1.6 + sag * 2.6],
+    lean: 3.4 + sag * 1.8,
+    sink: 0.4 + sag * 0.5,
+    head: [0.4, sag * 0.8],
+    twist: -a * 0.7,
+    footN: near,
+    footF: far,
+    handN: [4.6 + near[0] * 0.16, 17.4],
+    handF: [2 + a * 5, 17.6 - Math.abs(a)],
+    face: sag > 0.7 ? 'blink' : 'focus',
+    beat: i,
+  }
+}
+
 function duck(i: number): Pose {
   const eye = i === 2
   return { ...STAND, hip: [-4, 16.4], lean: 11.4, sink: 2.4 + (i > 2 ? 0.4 : 0), footN: [-7.4, 0, 0.7], footF: [4.4, 0, 0.1], handN: [9.4, 15.6], handF: [12, 14.8], head: [1.4, -0.6], face: eye ? 'blink' : 'focus', beat: i }
@@ -685,6 +742,8 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
     case 'sneak': return sneak(i, n)
     case 'lurk': return lurk(id, i)
     case 'duck': return duck(i)
+    case 'fall': return fall(i)
+    case 'limp': return limp(i, n)
     case 'map': return map(i)
     case 'plaster': return plaster(i, n)
     case 'measure': return measure(i)

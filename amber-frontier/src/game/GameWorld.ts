@@ -18,10 +18,12 @@ import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './w
 import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
 import { ResponseTeam } from './world/ResponseTeam'
 import { cubHalf } from './RescuePair'
-import { crewScene, CrewStage, MAX_SPOTS } from './world/CrewStage'
+import { crewScene, CrewStage, MAX_SPOTS, type CrewMember } from './world/CrewStage'
 import { DEMO_MODE, demoBiomeAllowed, demoSpeciesAllowed } from './demo'
 import { newRoutineState, Routine, type DailyKind, type OnboardStep } from './progression/Routine'
 import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_FX, TERRAIN, WEATHER_FX, type ApexMechanic, type WeatherFx, MORPHS, PARK_COMBAT, RESOURCES, SAFARI, UNLOCK } from './config'
+import { catchChance, FieldRisk, lossOf, newFieldRisk, type Blow, type Loss } from './FieldRisk'
+import { Spill, type SpillKind } from './Spill'
 import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
 import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, laneY, MAX_DT, MINE, NEXT, POMODORO, PX_PER_METRE, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WONDER, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
@@ -95,7 +97,7 @@ import { newWorks, type WorksState } from './sanctuary/Works'
 import { budgetPerk, budgetReached } from './progression/Budget'
 import { RESEARCH_COUNT, researchReward, researchView, type ResearchCtx, type ResearchView } from './endgame/Research'
 import { BASE_BIOMES, isOuterBiome, RIFT, type BaseBiomeId, type OuterBiomeId } from './world/biomes'
-import { AtlasSystem, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
+import { AtlasSystem, mulberry, newAtlasState, SECTORS, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
 import { harborKey, ISLAND_LENGTH, mineKey, mod, nearest, newSeed, padKey, ringOf } from './world/Island'
@@ -420,6 +422,11 @@ export class GameWorld {
   private offers: readonly BarterOffer[] = []
   /** (L4·30) Se están cobrando resultados de la expedición (solo eso cuenta para la prima de la Travesía). */
   private onTrail = false
+  /** Los dinosaurios también ganan: heridos y lo recogido en la salida, que aún se puede perder. */
+  readonly risk = new FieldRisk(newFieldRisk())
+  /** Lo que se cae al recibir un golpe, y s desde que algo embistió el vehículo. */
+  readonly spill = new Spill(mulberry(0x5b111ed0))
+  rammed = 99
   /** (L4·30) La etapa actual de la Travesía acaba de terminar: se cambia de isla al acabar de cobrar. */
   private legDone = false
   /** (L2·5) Fosa Abisal activa (Laguna avanzada de noche). */
@@ -472,6 +479,10 @@ export class GameWorld {
     this.expedition.poise = (id) => Math.min(LAB.poiseCap, LAB.poise * this.park.traitCount('poise', null, vocalFamily(id)))
     this.incubator = new IncubatorSystem(newIncubatorState(), this.rng)
     this.incubator.quick = (id) => this.genome.has(id, 'quickhatch')
+    this.incubator.sampled = (id, n) => {
+      if (this.carrying) this.risk.sample(id, n)
+    }
+    this.squadBuffs.fit = this.risk.fit
     this.album = new AlbumSystem(newAlbumState())
     this.lab = new LabSystem(newLabState(), this.rng)
     this.monorail = new Monorail(this.rng)
@@ -709,7 +720,11 @@ export class GameWorld {
     }
     s.width = this.width
     s.warn = met && e.active && (k.facing ? (k.phase === 'face' && (!k.arrived || k.t < ATTACK.menace)) || k.fight.phase === 'rush' : e.charge >= 0 && telegraphs(e))
-    s.dodge = k.facing && k.fight.phase === 'slip'
+    // Se les echa encima: a un lado, y en cuanto pasa el golpe, a cubrirse.
+    const slip = k.phase === 'stand' && k.fight.phase === 'slip'
+    s.dodge = slip && k.fight.sinceBlow < 0.3
+    s.warn ||= slip
+    s.hurt = this.risk.state.hurt
     s.won = met && (e.subdue >= 0 || k.phase === 'calm')
     s.wet = isSea(ex.biome)
     if (this.crewBiome !== ex.biome) {
@@ -1204,6 +1219,8 @@ export class GameWorld {
     const pomo = this.pomodoro.update(now)
     if (pomo === 'completed') this.onPomodoroDone()
     else if (pomo === 'breakOver') this.onBreakOver()
+    const well = this.risk.mend(dt)
+    if (well) this.onHealed(well)
     this.updateFlow(dt)
     this.updateEyeBreak(dt)
     this.stepBreak(dt)
@@ -1225,6 +1242,8 @@ export class GameWorld {
     this.dayNight.update(dt)
     this.particles.update(dt)
     if (!this.lowPower) this.ambient.update(dt, this.mode === 'expedition' ? scrolled : 0)
+    if (this.spill.busy) this.spill.step(dt, this.mode === 'expedition' ? scrolled : 0, isSea(this.expedition.biome))
+    if (this.rammed < 99) this.rammed += dt
     this.floats.update(dt)
     this.toasts.update(dt)
     this.shake.update(dt)
@@ -1802,8 +1821,14 @@ export class GameWorld {
     return this.onTrail && this.endgame.traverse.active && !this.expedition.raid
   }
 
+  /** Lo que se gana ahora va en el morral de la salida: hasta terminarla, se puede perder. */
+  private get carrying(): boolean {
+    return this.onTrail && !this.expedition.raid
+  }
+
   private earn(amount: number): void {
     if (amount <= 0) return
+    if (this.carrying) this.risk.gather(amount)
     this.funds += amount
     this.totalFunds += amount
     this.session.funds += amount
@@ -1822,6 +1847,146 @@ export class GameWorld {
     this.contracts.add('dna', dna)
     this.toasts.push(t('toast.herd.first', { name: SPECIES[id].name }), t('toast.herd.firstText', { what: t(`herd.kind.${kind}`), n: dna }), '#fbbf24', 6)
     this.events.push({ type: 'progressChanged' })
+  }
+
+  // ---------------------------------------------------------------- cuando ganan ellos
+
+  /** A quién alcanza: a quien tiene más cerca, si aún está sano; si hay dos igual de cerca, a veces al otro. */
+  private nearestTo(seed: number): SpecialistId {
+    let one: CrewMember | null = null
+    let two: CrewMember | null = null
+    for (const m of this.cast.members) {
+      if (this.risk.isHurt(m.id) || m.aboard) continue
+      if (one === null || m.x > one.x) {
+        two = one
+        one = m
+      } else if (two === null || m.x > two.x) two = m
+    }
+    if (one !== null && two !== null && (seed & 1) === 1 && one.x - two.x < ATTACK.blow.beside) return two.id
+    return one?.id ?? this.formation()[0] ?? 'tracker'
+  }
+
+  /** Dónde está lo que el animal va a alcanzar (o acaba de alcanzar): una persona o la trasera del vehículo. */
+  get quarryX(): number {
+    const k = this.expedition.stalk
+    if (k.phase !== 'stand') return this.expedition.vehicleRear
+    if (k.sinceBlow >= 0) return this.struckX
+    return this.cast.of(this.nearestTo(k.seed + k.fight.slips)).x
+  }
+  private struckX = 0
+
+  /** Se pierde por el camino una parte de lo recogido en esta salida (nunca lo que ya estaba en la base). */
+  private lose(blow: Blow): Loss {
+    const r = this.resources
+    const l = this.risk.spill(lossOf(blow), { funds: this.funds, wood: r.wood, stone: r.stone }, this.stockOf, this.spoil)
+    this.funds -= l.funds
+    r.wood -= l.wood
+    r.stone -= l.stone
+    if (blow === 'wound' || blow === 'rout') this.risk.state.beaten++
+    return l
+  }
+  private readonly stockOf = (id: SpeciesId): number => this.incubator.state.dna[id]
+  private readonly spoil = (id: SpeciesId, n: number): void => this.incubator.spoil(id, n)
+
+  /** «1 240 fondos · 12 de ADN · 3 de madera»; vacío si no hay nada. */
+  private goods(l: Readonly<Loss>): string {
+    const out: string[] = []
+    if (l.funds > 0) out.push(t('loss.funds', { n: formatNumber(l.funds) }))
+    if (l.dna > 0) out.push(t('loss.dna', { n: formatNumber(l.dna) }))
+    if (l.wood > 0) out.push(t('loss.wood', { n: formatNumber(l.wood) }))
+    if (l.stone > 0) out.push(t('loss.stone', { n: formatNumber(l.stone) }))
+    return out.join(' · ')
+  }
+
+  private lossText(l: Readonly<Loss>): string {
+    const what = this.goods(l)
+    return what === '' ? t('toast.lossNone') : t('toast.loss', { what })
+  }
+
+  /** Lo que llevan encima en esta salida y aún se puede perder. */
+  haulText(): string {
+    const h = this.risk.state.haul
+    return this.goods({ funds: Math.floor(h.funds), wood: Math.floor(h.wood), stone: Math.floor(h.stone), dna: this.risk.samples })
+  }
+
+  /** % de que los alcance si huyen ahora. */
+  get catchRisk(): number {
+    return Math.round(catchChance(this.expedition.edge) * 100)
+  }
+
+  /** Lo que se pierde, a la vista: salta por los aires y se queda en el suelo. */
+  private scatter(l: Loss, x: number, y: number, cargo: boolean): void {
+    const wet = isSea(this.expedition.biome)
+    const drop = (kind: SpillKind, n: number): void => {
+      for (let i = 0; i < n; i++) this.spill.toss(kind, x, y, this.fxDir++ % 3 === 0 ? 1 : -1, wet)
+    }
+    if (cargo) drop('crate', 2)
+    drop('note', 2)
+    if (l.funds > 0) drop('coin', 3)
+    if (l.dna > 0) {
+      drop('vial', 2)
+      drop('amber', 1)
+    }
+    if (l.wood > 0) drop('wood', 1)
+    if (l.stone > 0) drop('stone', 1)
+    if (l.funds > 0) this.floats.spawn(t('float.loss.funds', { n: formatNumber(l.funds) }), x, GROUND_Y - 84, '#fca5a5')
+    if (l.dna > 0) this.floats.spawn(t('float.loss.dna', { n: formatNumber(l.dna) }), x, GROUND_Y - 66, '#fdba74')
+  }
+  private fxDir = 0
+
+  /** Un animal los ha alcanzado: a quien estaba más cerca, o al vehículo en plena huida. */
+  private onBlow(what: 'hit' | 'snatch', id: SpeciesId, show: boolean): void {
+    const k = this.expedition.stalk
+    const cargo = what === 'snatch'
+    const mortal = !cargo && k.fight.mortal
+    const who = cargo ? null : this.nearestTo(k.seed + k.fight.slips)
+    const name = who ? specialistLabel(who) : ''
+    if (mortal && who) {
+      this.risk.wound(who, id)
+      this.refreshSquad()
+    }
+    const l = this.lose(cargo ? 'cargo' : mortal ? 'wound' : 'knock')
+    this.struckWho = who
+    this.struckX = this.quarryX
+    if (cargo) this.rammed = 0
+    if (mortal) this.toasts.push(t('toast.hurt', { name: SPECIES[id].name, who: name }), this.lossText(l), '#f87171', 6)
+    else if (cargo) this.toasts.push(t('toast.cargo', { name: SPECIES[id].name }), this.lossText(l), '#fb923c', 6)
+    this.events.push({ type: 'progressChanged' })
+    if (!show || this.hidden) return
+    const x = (this.struckX = who ? this.cast.of(who).x : this.expedition.vehicleRear - 8)
+    if (isSea(this.expedition.biome)) this.particles.puff(x + 16, GROUND_Y - 36, ['#a9e2f2', '#f2fdff', '#63bfe0'], 14, 16)
+    else this.particles.puff(x + 6, GROUND_Y - 6, ['#8a5a34', '#d8b888', '#c2ab86'], 12, 14)
+    if (who) {
+      this.cast.knock(who, -1)
+      this.floats.spawn(t(mortal ? 'float.attack.hurt' : 'float.attack.knock', { who: name }), x, GROUND_Y - 100, mortal ? '#f87171' : '#fb923c', true)
+    } else this.floats.spawn(t('float.attack.cargo'), x, GROUND_Y - 100, '#fb923c', true)
+    this.shake.shake(mortal ? 'medium' : 'light')
+    this.scatter(l, x, 34, cargo)
+  }
+  /** A quién alcanzó la última vez. */
+  private struckWho: SpecialistId | null = null
+
+  /** Alguien ya está como nuevo. */
+  private onHealed(id: SpecialistId): void {
+    this.refreshSquad()
+    this.toasts.push(t('toast.healed', { who: specialistLabel(id) }), t('toast.healedText'), '#86efac', 5)
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** ¿Se le puede curar ahora con raciones? */
+  canTreat(id: SpecialistId): boolean {
+    return this.risk.isHurt(id) && this.resources.rations >= this.risk.cureCost(id)
+  }
+
+  /** Botiquín, comida caliente y un rato de reposo: cuesta raciones y vuelve al trabajo en el acto. */
+  treat(id: SpecialistId): boolean {
+    if (!this.canTreat(id)) return false
+    this.resources.rations -= this.risk.cureCost(id)
+    this.risk.cure(id)
+    this.refreshSquad()
+    this.events.push({ type: 'emergency', stage: 'sedated' })
+    this.events.push({ type: 'progressChanged' })
+    return true
   }
 
   /** Lo que se dice, se oye y tiembla en cada momento de un acecho. */
@@ -1899,8 +2064,19 @@ export class GameWorld {
         return
       case 'slip':
         this.floats.spawn(t('float.attack.slip'), crew, GROUND_Y - 88, '#fb923c', true)
-        this.shake.shake('medium')
+        this.shake.shake('light')
         this.particles.puff(x - 30, GROUND_Y - 4, ['#8a5a34', '#d8b888', '#c2ab86'], 12, 14)
+        return
+      case 'hit':
+      case 'snatch':
+        this.events.push({ type: 'vocal', family: vocalFamily(id) })
+        return
+      case 'cage':
+        this.floats.spawn(t('float.attack.cage'), crew, GROUND_Y - 88, '#a5f3fc', true)
+        return
+      case 'landed':
+        this.shake.shake('light')
+        this.particles.puff(crew, GROUND_Y + 2, ['#d8c8a0', '#e8dcc0', '#a9e2f2'], 12, 10)
         return
       case 'calm':
         this.floats.spawn(t('float.attack.calm'), x, GROUND_Y - 108, '#a7f3d0', true)
@@ -2004,8 +2180,18 @@ export class GameWorld {
           break
         }
         case 'stalk':
+          if (o.what === 'hit' || o.what === 'snatch') this.onBlow(o.what, o.species, show)
           this.onStalk(o.what, o.species, o.kind, o.x, show)
           break
+        case 'beaten': {
+          // Ha ganado él: sin estudio, con un herido y la etapa por repetir.
+          this.album.see(o.species)
+          this.teamXp(o.xp)
+          const who = this.struckWho
+          const left = who ? Math.ceil(this.risk.state.hurt[who] / 60) : 0
+          this.toasts.push(t('toast.attack.lost', { name: SPECIES[o.species].name }), who && left > 0 ? t('toast.attack.lostText', { who: specialistLabel(who), n: left }) : t('toast.attack.again'), '#fca5a5', 6)
+          break
+        }
         case 'studied': {
           this.addCredits(o.species, Math.max(1, Math.round(STALK.loot.credits * TRUST.loot[TRUST_OF[o.species]])), false, o.x, show, true)
           // La primera vez que se presencia: ADN de más y su sello en el Álbum; con los tres, un Huevo de Ámbar.
@@ -2067,9 +2253,9 @@ export class GameWorld {
           this.contracts.add('dna', o.dna)
           this.album.see(o.species)
           this.teamXp(o.xp)
-          const { nerve, sudden, stood } = this.expedition.stalk
+          const { nerve, sudden } = this.expedition.stalk
           // Solo hay que ponerse a salvo de quien carga de verdad.
-          this.toasts.push(t(nerve === 'bolt' ? 'toast.stalk.bolt' : nerve === 'bluff' ? 'toast.stalk.bluff' : stood ? 'toast.attack.lost' : sudden ? 'toast.attack.fled' : 'toast.stalk.flee'), t(sudden ? 'toast.attack.kept' : nerve === 'charge' ? 'toast.stalk.fleeText' : 'toast.stalk.kept', { n: Math.round(o.study * 100) }), '#fdba74', 5)
+          this.toasts.push(t(nerve === 'bolt' ? 'toast.stalk.bolt' : nerve === 'bluff' ? 'toast.stalk.bluff' : sudden ? 'toast.attack.fled' : 'toast.stalk.flee'), t(sudden ? 'toast.attack.kept' : nerve === 'charge' ? 'toast.stalk.fleeText' : 'toast.stalk.kept', { n: Math.round(o.study * 100) }), '#fdba74', 5)
           if (show) {
             this.floats.spawn(t('float.funds', { n: formatNumber(funds) }), o.x, GROUND_Y - 84, '#fde68a')
             this.floats.spawn(t('float.dna', { n: o.dna }), o.x, GROUND_Y - 66, '#fbbf24')
@@ -2205,12 +2391,26 @@ export class GameWorld {
           this.events.push({ type: 'ability', id: ABILITY_OF[o.id] })
           break
         }
-        case 'squadDown':
-          this.toasts.push(t('toast.squadDown'), t(o.levelDown ? 'toast.squadDownLevel' : 'toast.squadDownText'), '#f87171', 5)
+        case 'squadDown': {
+          // También aquí ha ganado el animal: algo se queda por el camino y, si estaban todos sanos, alguien sale herido.
+          const l = this.lose('rout')
+          const who = this.risk.wounded === 0 ? this.nearestTo(this.risk.state.beaten) : null
+          if (who) {
+            this.risk.wound(who, o.species)
+            this.refreshSquad()
+          }
+          this.toasts.push(who ? t('toast.hurt', { name: SPECIES[o.species].name, who: specialistLabel(who) }) : t('toast.squadDown'),
+            `${t(o.levelDown ? 'toast.squadDownLevel' : 'toast.squadDownText')} · ${this.lossText(l)}`, '#f87171', 6)
+          if (show && !this.hidden) {
+            const x = who ? this.cast.of(who).x : this.specialistX(0)
+            if (who) this.cast.knock(who, -1)
+            this.scatter(l, x, 34, false)
+          }
           // (L4·77) El Seguro devuelve los dardos gastados en ese Jefe.
           if (o.darts && this.works.recycle.mode !== 'off') this.supplies.darts = Math.min(FIELD_SUPPLIES.max, this.supplies.darts + 1)
           this.events.push({ type: 'progressChanged' })
           break
+        }
         case 'raidWave':
           this.onRaidWave(o.kind, o.wave, show)
           break
@@ -2432,6 +2632,8 @@ export class GameWorld {
             if (BIOMES[b].unlockExpeditions !== total || !demoBiomeAllowed(b) || this.expedition.state.opened.includes(b) || (b === 'permian_basin' && this.expedition.state.permianOpen)) continue
             this.toasts.push(t('toast.biomeUnlocked'), BIOMES[b].name, isSea(b) ? '#22d3ee' : '#fb923c', 6)
           }
+          // Salida terminada: lo recogido ya está en la base.
+          this.risk.secure()
           this.events.push({ type: 'complete' })
           this.events.push({ type: 'progressChanged' })
           break
@@ -2525,6 +2727,7 @@ export class GameWorld {
       stone *= this.sundayMult
       this.session.wood += wood
       this.session.stone += stone
+      if (this.carrying) this.risk.gather(0, wood, stone)
       const tr = this.endgame.traverse
       if (this.touring) {
         tr.rations += rations
@@ -6063,7 +6266,11 @@ export class GameWorld {
     this.focusLeft = PARK_COMBAT.focusSeconds
     this.refreshSquad()
     this.toasts.push(t('toast.pomodoroDone'), t('toast.pomodoroText'), '#f59e0b', 6)
-    this.toasts.push(t('toast.focus'), t('toast.focusText'), '#38bdf8', 6)
+    // Un buen descanso lo cura todo.
+    let rested = false
+    for (const id of SPECIALIST_IDS) if (this.risk.cure(id)) rested = true
+    if (rested) this.refreshSquad()
+    this.toasts.push(t('toast.focus'), t(rested ? 'toast.focusHealed' : 'toast.focusText'), '#38bdf8', 6)
     this.particles.goldenAura(this.mode === 'park' ? 70 : this.specialistX(0), GROUND_Y - 20, 40, 18)
     this.events.push({ type: 'pomodoroDone' })
     this.daily('pomodoro', 1)
@@ -6800,6 +7007,9 @@ export class GameWorld {
     const from = this.expedition.biome
     const ok = this.expedition.setBiome(biome, this.stars)
     if (ok) {
+      // De una isla a otra se pasa por la base: lo recogido queda a salvo.
+      this.risk.secure()
+      this.spill.clear()
       this.ambient.setKind(ambientFor(this.mode, biome))
       this.weather.sanitize(this.weatherOptions())
       this.applyWeatherFx()
@@ -7362,6 +7572,7 @@ export class GameWorld {
       inspection: this.inspection.state,
       works: this.works,
       containment: this.emergency.state,
+      fieldRisk: this.risk.state,
       mine: saveMine(this.mine),
       sky: saveSky(this.sky),
       session: { ...this.session, funds: Math.floor(this.session.funds) },
@@ -7379,6 +7590,9 @@ export class GameWorld {
     this.expedition.reload()
     this.emergency.cancel(this.park)
     this.emergency.state = g.containment
+    this.risk.load(g.fieldRisk)
+    this.spill.clear()
+    this.rammed = 99
     this.emergencyParked = this.emergencySafari = false
     this.park.state = g.park
     this.park.incident = null

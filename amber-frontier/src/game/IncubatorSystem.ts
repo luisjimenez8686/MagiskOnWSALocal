@@ -91,6 +91,15 @@ export class IncubatorSystem {
     const n = Math.max(0, Math.round(amount))
     this.state.dna[id] = Math.min(99999, this.state.dna[id] + n)
     this.gained += n
+    if (n > 0) this.sampled?.(id, n)
+  }
+
+  /** Avisa de cada muestra que entra (quien lleva la cuenta de la salida). */
+  sampled: ((id: SpeciesId, n: number) => void) | null = null
+
+  /** Se pierden muestras por el camino. */
+  spoil(id: SpeciesId, n: number): void {
+    this.state.dna[id] = Math.max(0, this.state.dna[id] - Math.max(0, Math.floor(n)))
   }
 
   /** (L4·80) ADN recogido desde la última vez que se preguntó. */

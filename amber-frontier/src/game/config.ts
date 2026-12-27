@@ -3538,10 +3538,10 @@ export const ATTACK = {
   /** Un dardo sedante: lo que ayuda en cada carga que quede, y cuántos admite. */
   dart: { calm: 0.05, max: 4 },
   /**
-   * s que se prepara la primera vez y las siguientes, que corre, que se queda parado al frenarlo y que tardan en apartarse si se
-   * cuela; y en qué parte de la carrera se sabe si se para.
+   * s que se prepara la primera vez y las siguientes, que corre, que se queda parado al frenarlo y que pasan desde que se
+   * cuela hasta que se aparta; y en qué parte de la carrera se sabe si se para.
    */
-  round: { first: [2.4, 3], gather: [2, 2.9], rush: 1.7, judge: 0.66, halt: 1.7, slip: 1.6 } as {
+  round: { first: [2.4, 3], gather: [2, 2.9], rush: 1.7, judge: 0.66, halt: 1.7, slip: 2.7 } as {
     readonly first: readonly [number, number]; readonly gather: readonly [number, number]
     readonly rush: number; readonly judge: number; readonly halt: number; readonly slip: number
   },
@@ -3551,6 +3551,15 @@ export const ATTACK = {
    * sale a su encuentro, y a los que vuelve a su sitio según su talla; y px que retrocede el equipo cada vez que se cuela.
    */
   run: { min: 60, clear: 30, shown: 0.4, half: 0.62, entry: 150, back: { small: 96, medium: 92, large: 82, huge: 66 }, yield: 12 },
+  /**
+   * El golpe, cuando los alcanza: s desde que llega hasta que muerde o embiste (primero se echa atrás: se ve venir), cuántas
+   * veces más despacio que en una oleada se ve, y px que se mete entre la gente.
+   */
+  blow: { at: 0.72, slow: 1.7, into: 8, beside: 34 },
+  /** Huyendo: probabilidad de que alcance el vehículo y se lleve parte de la carga, y s de persecución a los que lo hace. */
+  catch: { base: 0.42, ahead: 0.16, min: 0.12, max: 0.6, at: 2.4 },
+  /** Bajo el agua: s que baja la jaula cuando los pillan fuera de ella, y px que se zarandea al recibir un golpe. */
+  cage: { drop: 1.9, sway: 7, settle: 1.5 },
   /** Px alrededor del animal en los que vale el clic: va deprisa y hay que acertarle. */
   hitPad: 10,
   /** Calmado: s que se queda mirándolos, y cuándo le hacen la foto. */
@@ -3558,9 +3567,30 @@ export const ATTACK = {
   photoAt: 1.2,
   /**
    * Recompensa. Si se le calma: el botín del acecho entero (o el de lo que quedaba de manada, y algo más), con el ADN multiplicado;
-   * estudios que suma; y ADN de la primera vez. Si se van, lo que se conserva de una manada; y si los echa, qué parte de eso.
+   * estudios que suma; y ADN de la primera vez. Si se van a tiempo, lo que se conserva de una manada. Si gana él, nada.
    */
-  loot: { herd: 1.4, dna: 1.3, credits: 2, first: 0.35, fled: 0.4, lost: 0.6 },
+  loot: { herd: 1.4, dna: 1.3, credits: 2, first: 0.35, fled: 0.4 },
+} as const
+
+/**
+ * Los dinosaurios también ganan (`FieldRisk.ts`). Parte de lo recogido en la salida que se pierde según lo que pase: los derriba, hiere
+ * a alguien (y entonces el equipo se retira), alcanza el vehículo mientras huyen, o tumba a todo el grupo en una estación de contención.
+ */
+export const HURT = {
+  loss: { knock: 0.08, wound: 0.25, cargo: 0.12, rout: 0.15 },
+  /** s de juego que tarda en curarse, lo que rinde mientras (1 = del todo) y heridos a la vez como mucho. */
+  heal: 600,
+  fit: 0.6,
+  max: 2,
+  /** Raciones de una cura completa recién herido (menos cuanto menos le quede). */
+  cure: 14,
+  /** s que pasa en el suelo quien recibe el golpe, y px/s a los que sale despedido. */
+  down: 2,
+  shove: 120,
+  /** s hasta que le vendan la herida. */
+  dress: 5,
+  /** Safaris de tregua después de que gane un animal. */
+  peace: 2,
 } as const
 
 /**

@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, JOURNEY, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS } from '../game/config'
+import { ATTACK, CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, JOURNEY, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
@@ -65,6 +65,7 @@ import { CrewRenderer, crewLook, LAMP_Y, lampDrop, type CrewLook } from './CrewR
 import { EmergencyRenderer } from './EmergencyRenderer'
 import { Silhouettes } from './Silhouettes'
 import { HerdRenderer } from './HerdRenderer'
+import { SpillRenderer } from './SpillArt'
 import { StalkRenderer } from './StalkRenderer'
 import { StationRenderer } from './StationRenderer'
 import { NightLifeRenderer } from './NightLifeRenderer'
@@ -281,6 +282,7 @@ export class Renderer {
   /** Yacimientos, safaris y rescates de la expedición de campo. */
   private readonly stations = new StationRenderer(this.light)
   private readonly stalk = new StalkRenderer(this.light)
+  private readonly spill = new SpillRenderer(this.light)
   private readonly herd = new HerdRenderer(this.light, this.stations)
   private bossSeen = false
   private bossRound = 0
@@ -330,6 +332,7 @@ export class Renderer {
     const dt = Math.max(0, Math.min(0.1, w.time - this.lastTime))
     this.lastTime = w.time
     this.dolls.frame()
+    this.dolls.hurt = w.risk.state.hurt
     if (this.cheer > 0) this.cheer -= dt
     if (this.party > 0) this.party -= dt
     if (this.bossBanner > 0) this.bossBanner = Math.max(0, this.bossBanner - dt)
@@ -859,7 +862,14 @@ export class Renderer {
     const night = this.landPhase === 'night' && !exp.stalk.quiet
     const fighting = exp.hasEvent && e.kind === 'encounter' && e.active && e.subdue < 0
     // (F5·42) Todoterreno detrás del grupo; (L2·26) minisubmarino en la Laguna. Acompañan desde el principio.
+    // Si un animal lo alcanza, da un bandazo.
+    const jolt = w.rammed < 1.2 ? Math.exp(-w.rammed * 4) : 0
+    if (jolt > 0.02) {
+      ctx.save()
+      ctx.translate(Math.round(-9 * jolt * Math.cos(w.rammed * 13)), -Math.round(5 * jolt * Math.abs(Math.sin(w.rammed * 13))))
+    }
     this.drawVehicle(ctx, w, underwater, night)
+    if (jolt > 0.02) ctx.restore()
     // (L4·12) Torreta Bio-Sónica delante del líder: solo en combate; se despliega y se pliega.
     const sq = exp.squad
     if (sq.turret > 0 && (fighting || exp.stalk.facing)) {
@@ -868,6 +878,7 @@ export class Renderer {
     }
     this.drawCrew(ctx, w, false)
     this.stalk.drawFront(ctx, w, right)
+    if (!underwater) this.drawCrew(ctx, w, false, 'only')
     this.herd.drawCover(ctx, w, right, true)
     // (L5·22) En el vuelo rasante pasan por encima de todos.
     if (exp.hasEvent && exp.scene.on && e.active && e.subdue < 0) {
@@ -878,7 +889,8 @@ export class Renderer {
       if (!this.clean) this.herd.drawOver(ctx, w)
     }
     // (L4·41) Lo que levantan los golpes, por delante del equipo.
-    if (exp.hasEvent && e.kind === 'encounter' && e.active) this.bursts.draw(ctx, this.strike, w.specialistX(0) + 16)
+    if (exp.hasEvent && e.kind === 'encounter' && e.active) this.bursts.draw(ctx, this.strike, exp.stalk.on ? this.stalk.blowX(w) : w.specialistX(0) + 16)
+    this.spill.draw(ctx, w.spill)
     if (exp.twinStanding && e.active) this.bursts.draw(ctx, this.twinStrike, w.specialistX(0) + 22)
     // (L4·15) La cría va en primer plano, para que nadie la tape.
     if (w.crew.pet !== null && !w.petAboard) this.drawPet(ctx, w, w.crew.pet, underwater)
@@ -906,7 +918,7 @@ export class Renderer {
    * El equipo, repartido por la escena (`w.cast`): primero los que están por detrás del objetivo y del vehículo
    * (`behind`) y, al final, los de delante. En una estación de campo trabajan con herramientas; en la Arena, en guardia.
    */
-  private drawCrew(ctx: CanvasRenderingContext2D, w: GameWorld, behind: boolean): void {
+  private drawCrew(ctx: CanvasRenderingContext2D, w: GameWorld, behind: boolean, fallen: 'skip' | 'only' = 'skip'): void {
     const exp = w.expedition
     const e = exp.event
     const field = StationRenderer.field(e)
@@ -922,6 +934,8 @@ export class Renderer {
     o.recoil = field && !facing ? 8 : 14
     // Al acecho nadie se pone a dar saltos.
     o.cheer = this.party > 0 && !exp.stalk.quiet
+    o.sway = exp.stalk.on ? this.stalk.sway(w) : 0
+    o.fallen = isSea(exp.biome) ? 'all' : fallen
     this.crew.draw(ctx, w, w.cast, o, behind)
   }
 
@@ -1214,6 +1228,25 @@ export class Renderer {
     ctx.drawImage(this.curiousGlint, x - 8, Math.max(26, bottom - h - 17 - (Math.floor(w.time * 4) % 2)))
   }
 
+  /** El animal de un acecho: a lo suyo, encarado o, si se cuela, mordiendo, embistiendo o sacudiendo la cola. */
+  private drawStalked(ctx: CanvasRenderingContext2D, w: GameWorld, e: TrailEvent): void {
+    const k = w.expedition.stalk
+    const s = this.strike
+    const since = k.sinceBlow
+    const slow = ATTACK.blow.slow
+    const sheet = dinoSheets(e.species).normal
+    const scale = Math.min(1, MAX_DINO_H / sheet.frameHeight)
+    const h = Math.round(sheet.frameHeight * scale)
+    const bottom = this.stalk.floorOf(e.species, h, w.time, 0.4)
+    s.solve(e.species, since < 0 && since > -90 ? -since / slow : Infinity, since >= 0 ? since / slow : 99, STRIKE.wind, k.phase === 'stand' && k.fight.mortal, 0, GROUND_Y - STRIKE_SKIM - (bottom - h / 2), w.time, this.stalk.reach(w))
+    // Su hoja de golpes se hornea antes de que haga falta.
+    if (k.facing || k.phase === 'charge') strikeSheet(e.species, false)
+    if (e.subdue < 0 && (s.row !== 'base' || s.turn > 0 || s.flip)) {
+      this.drawBeast(ctx, e.species, false, s, e.pose, Math.floor(w.time * 6), Math.round(e.x), bottom, scale, false, false)
+      this.enemyY = bottom - h / 2
+    } else this.enemyY = this.stalk.drawLead(ctx, w)
+  }
+
   private drawEvent(ctx: CanvasRenderingContext2D, w: GameWorld, e: TrailEvent): void {
     // Ya se ha dado la vuelta: lo dibuja la isla, marchándose.
     if ((w.expedition.stalk.on && w.expedition.stalk.lost) || w.expedition.fled > 0) return
@@ -1230,8 +1263,7 @@ export class Renderer {
       return
     }
     if (e.kind === 'encounter' && w.expedition.stalk.on) {
-      this.strike.solve(e.species, Infinity, 99, STRIKE.wind, false, 0, 0, w.time)
-      this.enemyY = this.stalk.drawLead(ctx, w)
+      this.drawStalked(ctx, w, e)
       if (e.active) this.stalk.drawOver(ctx, w)
       return
     }

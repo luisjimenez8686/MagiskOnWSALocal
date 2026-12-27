@@ -2,7 +2,7 @@ import type { PackUniform } from '../../game/packs/PackSchema'
 import type { SpecialistId } from '../../game/SpecialistSystem'
 import { AMBER, STEEL, WHITE } from '../art/build'
 import { Painter, ramp, rgb, tone, type Ramp, type RGB } from '../art/Painter'
-import { arm, bones, hand, head, leg, nape, revolve, skinRamp, slide, trunk, tube, type Bones, type Mat, type Pose } from './Figure'
+import { arm, bones, hand, head, inSkull, leg, nape, revolve, skinRamp, slide, trunk, tube, type Bones, type Mat, type Pose, type Pt } from './Figure'
 import {
   airTanks, backpack, binoculars, BLACK, bracer, camera, DARK_LEATHER, dnaCase, flareGun, foldedDrone, foldedTurret, hammer, injector, LEATHER,
   medBag, netRoll, pouch, radio, radioPack, resonator, rifle, ropeCoil, slungRifle, sparks, stethoscopeBell, straps, tablet, tierRamp, wrench,
@@ -20,6 +20,8 @@ export interface GearTiers {
   /** (F5·41) Paleta del chaleco (0 = la propia) y sombrero oculto. */
   palette: number
   hideHat: boolean
+  /** Herido: vendas en el brazo, en la rodilla y, si no lleva casco, en la frente. */
+  hurt?: boolean
 }
 
 /** (F5·41) Paletas del guardarropa: [chaleco, sombra, brillo]; la 0 usa la del especialista. */
@@ -208,7 +210,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   }
 
   // --- espalda
-  const seated = move === 'ride' || move === 'sit' || move === 'glide' || move === 'hang'
+  const seated = move === 'ride' || move === 'sit' || (move === 'fall' && pose.hip[1] > 15) || move === 'glide' || move === 'hang'
   if (!behind) layer((q) => {
     if (dive) airTanks(q, b, coat)
     if (id === 'tracker' && move !== 'aim' && !seated) slungRifle(q, b, t.gear, dive)
@@ -275,8 +277,29 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   if (!tool) nearItem(p, id, t, b, move, pose)
   arm(p, b.shN, b.elN, b.haN, ao)
   if (id === 'engineer') bracer(p, b.elN, b.haN, t.gear, move === 'aim' && pose.beat === 2)
+  if (t.hurt) bandages(p, b, kit, covered || dive)
   if (busy) effects(p, id, b, move, pose)
   if (move === 'thumbs' && pose.beat > 0) thumb(p, b, ao.glove ?? l.skin)
+}
+
+const GAUZE = ramp('#efe6d6', 1, '#8a7a78', '#fffdf6')
+
+/** Venda enrollada alrededor de un hueso, entre dos puntos de su recorrido (0–1): vueltas de gasa con su sombra. */
+function wrap(p: Painter, a: Pt, b: Pt, from: number, to: number, r: number): void {
+  const at = (k: number): readonly [number, number, number] => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, r]
+  tube(p, [at(from), at((from + to) / 2), at(to)], (s, q) => (Math.floor(s + q * 1.2) % 3 === 0 ? GAUZE_FOLD : GAUZE), { l: 0.1, end: { ink: 0.5, shadow: 0.2 } })
+}
+const GAUZE_FOLD = ramp('#cfc3b4', 1, '#8a7a78', '#efe6d6')
+
+/** Primeros auxilios: el brazo, la rodilla y la frente. */
+function bandages(p: Painter, b: Bones, kit: Kit | null, covered: boolean): void {
+  const thick = kit === 'frost_plateau' ? 1 : 0
+  wrap(p, b.shN, b.elN, 0.42, 0.92, 3.3 + thick)
+  wrap(p, b.hiN, b.knN, 0.72, 1.02, 4.1)
+  if (covered) return
+  const x = Math.round(b.head[0])
+  const y = Math.round(b.head[1])
+  for (let dx = -6; dx <= 6; dx++) for (let dy = -5; dy <= -3; dy++) if (inSkull(dx, dy, 0.6)) p.put(x + dx, y + dy - (dx > 2 ? 0 : 1), tone(dy === -3 ? GAUZE_FOLD : GAUZE, 0.35 - dx * 0.04))
 }
 
 /** Lo que viste el torso. `slip`: cuánto se han corrido hacia el lado lejano la botonadura y los bolsillos (de espaldas, 1,7). */
@@ -449,7 +472,7 @@ function nearItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Mo
       else if (move === 'work') {
         tube(p, [[b.chest[0] + 3, b.chest[1] + 9, 0.6], [b.haN[0] - 3, b.haN[1] + 3, 0.6], [b.haN[0] + 2, b.haN[1] + 1, 0.6]], BLACK, { end: { ink: 0, shadow: 0 } })
         stethoscopeBell(p, b.haN[0] + 4, b.haN[1] + 1)
-      } else if (move !== 'ride' && move !== 'lurk') medBag(p, b.haN, t.gear, COAT.vet)
+      } else if (move !== 'ride' && move !== 'lurk' && move !== 'fall') medBag(p, b.haN, t.gear, COAT.vet)
       return
     case 'paleontologist':
       if (move === 'work') hammer(p, b.haN, [-1.15, -1.5, -0.4, 0.35, 0.35, 0.25, -0.4, -1][pose.beat] ?? 0, t.gear)

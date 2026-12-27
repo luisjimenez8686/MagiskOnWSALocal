@@ -16,6 +16,7 @@ import { portraitImg, specialistPortraitUrl } from '../portraits'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
 import { crewBlock } from '../crewBlock'
+import { hurtBlock } from '../hurtBlock'
 import { paintBlock } from '../liveryBlock'
 import { tacticsBlock } from '../tactics'
 import { calibrationBlock, moduleRow, type ModuleRow } from '../calibrationBlock'
@@ -72,6 +73,10 @@ export const renderTeamTab: TabRender = (root, { world }) => {
   )
   root.append(top)
   equipEls.push(top)
+  // Los heridos y lo que se juega esta salida.
+  const hurt = hurtBlock(world)
+  root.append(hurt.root)
+  equipEls.push(hurt.root)
   // (Extra·4) Taller de calibración: mejorar todo de una vez o dejar que lo haga solo.
   const cal = calibrationBlock(world)
   root.append(cal.root)
@@ -332,6 +337,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
     setText(piecesLine, t('ui.pieces.team', { n: total, max: SPECIALIST_IDS.length * 15 }))
     res.update()
     tac.update()
+    hurt.update()
     bonus.update()
     for (const u of updaters) u()
   }
