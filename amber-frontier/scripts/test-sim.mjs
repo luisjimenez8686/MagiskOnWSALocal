@@ -6488,7 +6488,15 @@ if (section('Los dinosaurios también ganan')) {
     const r = { w, k, ex, id, steps: [], blows: [], falls: 0, up: 0, near: Infinity, out: null, stage: 0 }
     const step = ex.stalkStep.bind(ex)
     ex.stalkStep = (what, ...a) => { r.steps.push(what); return step(what, ...a) }
-    if (!ex.orderStalk(id)) return { ...r, out: 'sin encargo' }
+    if (from === 'herd') {
+      // Un safari en el que el que guía la manada se revuelve: los pilla a descubierto.
+      const settle = ex.settleHerd.bind(ex), own = rngOf(seed)
+      ex.state.completed[biome] = 3
+      ex.rollStalk = () => { ex.fate = own; return false }
+      ex.rollScene = () => false
+      ex.settleHerd = () => { for (let i = 0; i < ex.queueLen; i++) { ex.queue[i] = id; ex.queueElite[i] = false } settle(); ex.wavesToEvent = 99 }
+      ex.rollTemper = () => { ex.temper = true }
+    } else if (!ex.orderStalk(id)) return { ...r, out: 'sin encargo' }
     let last = null, was = null
     until5(w, 900, () => r.out !== null, () => {
       if (k.phase !== last) {
@@ -6520,7 +6528,11 @@ if (section('Los dinosaurios también ganan')) {
   check('el golpe cae sobre quien está en el suelo', lose.every((r) => r.blows.every((b) => b.gap < 14)), lose.map((r) => r.blows.map((b) => b.gap.toFixed(0)).join('/')).join(' '))
   check('ni estudio ni sello, y la etapa se repite', lose.every((r) => r.ex.state.stage === r.stage && r.w.album.state.entries[r.id].faced === 0 && r.w.risk.state.beaten === 1), tell(lose))
   check('después dejan al equipo un respiro', lose.every((r) => r.ex.state.stalk.peace >= K.rest && r.ex.state.stalk.peace <= Math.max(K.rest, H.peace)), lose.map((r) => r.ex.state.stalk.peace).join())
-  check('bajo el agua, si los pillan fuera, la jaula baja antes del ataque', lose[1].steps.includes('cage') && lose[1].steps.indexOf('cage') < lose[1].steps.indexOf('landed') && lose[1].steps.indexOf('landed') < lose[1].steps.indexOf('rush') && !lose[0].steps.includes('cage'), lose[1].steps.join('>'))
+  {
+    const far = face(305, 'coral_lagoon', 'elasmosaurus', 'stand', { from: 'herd' }), s = far.steps
+    check('bajo el agua, si los pillan fuera, la jaula baja antes del ataque', s.includes('cage') && s.indexOf('cage') < s.indexOf('landed') && s.indexOf('landed') < s.indexOf('rush') && !lose[0].steps.includes('cage') && far.blows.length === 2, s.join('>'))
+    check('y si ya estaban casi dentro, no baja otra', !lose[1].steps.includes('cage') && lose[1].out === 'fin', lose[1].steps.join('>'))
+  }
   {
     const a = face(310, 'frost_plateau', 'trex', 'stand', { luck: true })
     check('si ganan ellos, nadie cae y no se pierde nada', a.out === 'fin' && a.blows.length === 0 && a.falls === 0 && a.w.risk.wounded === 0 && a.w.album.state.entries.trex.faced === 1, tell([a]))

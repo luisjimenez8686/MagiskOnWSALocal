@@ -1638,7 +1638,10 @@ export class ExpeditionSystem {
     }
     const c = this.camps[this.camp]
     if (!c?.on || !k.on || k.open) return
-    if (k.phase === 'way') {
+    if (k.facing && isSea(this.state.biome)) {
+      const off = this.teamFrontX - c.x
+      c.x += Math.max(-ATTACK.cage.tow * dt, Math.min(ATTACK.cage.tow * dt, off))
+    } else if (k.phase === 'way') {
       c.gap = this.watchGap(e.species)
       c.x = e.x - c.gap
     } else if (k.phase === 'trail' || k.quiet) {
@@ -1651,6 +1654,8 @@ export class ExpeditionSystem {
   private lowerCage(e: TrailEvent): void {
     if (!isSea(this.state.biome)) return
     const old = this.camps[this.camp]
+    // Si ya casi estaban dentro de la suya, esa les vale: solo hay que acercarla.
+    if (old?.on && !this.stalk.open && Math.abs(old.x - this.teamFrontX) < ATTACK.cage.near) return
     if (old?.on) old.haul = -1
     const c = this.camps[(this.camp = 1 - this.camp)]
     if (!c) return

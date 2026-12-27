@@ -3558,8 +3558,11 @@ export const ATTACK = {
   blow: { at: 0.72, slow: 1.7, into: 8, beside: 34 },
   /** Huyendo: probabilidad de que alcance el vehículo y se lleve parte de la carga, y s de persecución a los que lo hace. */
   catch: { base: 0.42, ahead: 0.16, min: 0.12, max: 0.6, at: 2.4 },
-  /** Bajo el agua: s que baja la jaula cuando los pillan fuera de ella, y px que se zarandea al recibir un golpe. */
-  cage: { drop: 1.9, sway: 7, settle: 1.5 },
+  /**
+   * Bajo el agua: s que baja la jaula cuando los pillan fuera de ella, y px que se zarandea al recibir un golpe. Si la suya
+   * estaba a menos de `near` px, no baja otra: la acercan a `tow` px/s.
+   */
+  cage: { drop: 1.9, sway: 7, settle: 1.5, near: 70, tow: 60 },
   /** Px alrededor del animal en los que vale el clic: va deprisa y hay que acertarle. */
   hitPad: 10,
   /** Calmado: s que se queda mirándolos, y cuándo le hacen la foto. */
