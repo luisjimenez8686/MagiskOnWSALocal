@@ -4,7 +4,7 @@ import { SPECIES, SPECIES_IDS, isSpeciesId, type SpeciesId } from '../speciesCat
 import { appearsIn } from '../demo'
 import type { Rng } from '../types'
 import { BASE_BIOMES, BIOME_IDS, type BiomeId } from './biomes'
-import { LANDMARKS_PER_BIOME } from './Landmarks'
+import { LANDMARKS, LANDMARKS_PER_BIOME, SKETCH_GIFT, SKETCH_KINDS, type LandmarkKind, type SketchGift } from './Landmarks'
 
 /**
  * (F4·31–37) Atlas del archipiélago. Lógica pura: niebla de guerra por sectores (4 por bioma), pulsos
@@ -31,6 +31,8 @@ export interface AtlasState {
   camps: Record<BiomeId, number>
   /** Parajes descubiertos de cada isla: un bit por cada uno de `LANDMARKS`. */
   landmarks: Record<BiomeId, number>
+  /** (L5·26) Parajes estudiados con la lupa: los que tienen su lámina a tinta. Los mismos bits. */
+  sketches: Record<BiomeId, number>
   /** Islas cuya maravilla ya se ha visto. */
   wonders: Record<BiomeId, boolean>
   sightings: Sighting[]
@@ -75,7 +77,7 @@ function perBiome<T>(v: T): Record<BiomeId, T> {
 
 export function newAtlasState(): AtlasState {
   return {
-    explored: perBiome(0), camps: perBiome(0), landmarks: perBiome(0), wonders: perBiome(false), sightings: [], sightTimer: ATLAS.sightingEvery * 0.5,
+    explored: perBiome(0), camps: perBiome(0), landmarks: perBiome(0), sketches: perBiome(0), wonders: perBiome(false), sightings: [], sightTimer: ATLAS.sightingEvery * 0.5,
     chapters: 1, notes: 0, decision: 'none', epilogue: false, sectorCode: -1, sectorLeft: 0,
   }
 }
@@ -171,8 +173,49 @@ export class AtlasSystem {
 
   /** Parajes descubiertos (0–6) de una isla. */
   landmarks(b: BiomeId): number {
+    return ones(this.state.landmarks[b])
+  }
+
+  /** (L5·26) Dibuja un paraje de una isla; `true` si aún no se tenía ahí. */
+  sketch(b: BiomeId, bit: number): boolean {
+    const m = 1 << bit
+    if (bit < 0 || bit >= LANDMARKS_PER_BIOME || (this.state.sketches[b] & m) !== 0) return false
+    this.state.sketches[b] |= m
+    return true
+  }
+
+  /** Bocetos (0–6) hechos en una isla. */
+  sketches(b: BiomeId): number {
+    return ones(this.state.sketches[b])
+  }
+
+  /** Lo que suman a una isla sus bocetos (0–1), en fondos o en ADN. */
+  sketchBonus(b: BiomeId, gift: SketchGift): number {
+    const list = LANDMARKS[b]
     let n = 0
-    for (let m = this.state.landmarks[b]; m > 0; m &= m - 1) n++
+    for (let m = this.state.sketches[b], i = 0; m > 0; m >>= 1, i++) {
+      const kind = list[i]
+      if ((m & 1) !== 0 && kind !== undefined && SKETCH_GIFT[kind] === gift) n++
+    }
+    return n * ATLAS.sketchGift
+  }
+
+  /** ¿Está dibujado este paraje en esa isla? */
+  sketchedIn(kind: LandmarkKind, b: BiomeId): boolean {
+    const i = LANDMARKS[b].indexOf(kind)
+    return i >= 0 && ((this.state.sketches[b] >> i) & 1) === 1
+  }
+
+  /** ¿Tiene lámina en el cuaderno? Basta con haberlo estudiado en una isla. */
+  hasPlate(kind: LandmarkKind): boolean {
+    for (const b of BIOME_IDS) if (this.sketchedIn(kind, b)) return true
+    return false
+  }
+
+  /** Láminas del cuaderno que ya no están en blanco. */
+  plates(): number {
+    let n = 0
+    for (const k of SKETCH_KINDS) if (this.hasPlate(k)) n++
     return n
   }
 
@@ -354,6 +397,13 @@ export function noteCountFor(sectors: number): number {
   return n
 }
 
+/** Bits encendidos. */
+function ones(mask: number): number {
+  let n = 0
+  for (let m = mask; m > 0; m &= m - 1) n++
+  return n
+}
+
 function num(v: unknown, fallback: number, min: number, max: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback
 }
@@ -364,11 +414,13 @@ export function parseAtlas(raw: unknown): AtlasState {
   const ex = asRec(o['explored'])
   const ca = asRec(o['camps'])
   const la = asRec(o['landmarks'])
+  const sk = asRec(o['sketches'])
   const wo = asRec(o['wonders'])
   for (const b of BIOME_IDS) {
     base.explored[b] = num(ex[b], 0, 0, 1e9)
     base.camps[b] = posInt(ca[b], 0, 0, ATLAS.campMax)
     base.landmarks[b] = posInt(la[b], 0, 0, (1 << LANDMARKS_PER_BIOME) - 1)
+    base.sketches[b] = posInt(sk[b], 0, 0, (1 << LANDMARKS_PER_BIOME) - 1)
     base.wonders[b] = wo[b] === true
   }
   if (Array.isArray(o['sightings'])) {

@@ -1879,6 +1879,8 @@ export const ATLAS = {
   decisionDna: 0.2,
   /** (L2·47) Notas por pares: las notas 2b+1 y 2b+2 son del bioma b; con ambas, +5 % de ADN allí. */
   noteDna: 0.05,
+  /** (L5·26) Cada paraje dibujado suma esto, para siempre, a los fondos o al ADN de su isla. */
+  sketchGift: 0.02,
   /** (L4·91) Sectores de la isla que piden sus dos notas, de la Sima en adelante. */
   outerNotes: [2, 3] as readonly number[],
   decisionFunds: 0.15,

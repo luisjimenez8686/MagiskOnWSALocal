@@ -56,6 +56,18 @@ export function sightKey(kind: LandmarkKind | WonderKind): `landmark.${LandmarkK
 /** Parajes por isla. */
 export const LANDMARKS_PER_BIOME = 6
 
+/** (L5·26) Las láminas del cuaderno, en su orden: primero las de tierra y después las del mar. */
+export const SKETCH_KINDS: readonly LandmarkKind[] = [
+  'log', 'spring', 'arch', 'boneyard', 'grove', 'nests', 'camp', 'outcrop', 'tracks', 'pools', 'lookout', 'pillars',
+  'reef', 'kelp', 'bow', 'clams', 'skeleton', 'vents', 'sponges',
+]
+export type SketchGift = 'funds' | 'dna'
+/** Lo que aporta a su isla tener dibujado cada paraje: donde hay vida o restos, ADN; lo demás, fondos. */
+export const SKETCH_GIFT: Readonly<Record<LandmarkKind, SketchGift>> = {
+  log: 'funds', spring: 'funds', arch: 'funds', boneyard: 'dna', grove: 'dna', nests: 'dna', camp: 'funds', outcrop: 'dna', tracks: 'dna',
+  pools: 'funds', lookout: 'funds', pillars: 'funds', reef: 'dna', kelp: 'dna', bow: 'funds', clams: 'funds', skeleton: 'dna', vents: 'funds', sponges: 'dna',
+}
+
 export interface LandmarkSpot {
   /** Está cerca de lo que se ve: hay que pintarlo. */
   active: boolean
