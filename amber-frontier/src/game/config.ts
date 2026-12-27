@@ -2353,6 +2353,11 @@ export const JOURNEY = {
  */
 export const ISLAND = {
   regions: 6,
+  /**
+   * Las manadas mansas ante una carga: desde qué distancia se apartan por delante y por detrás, a qué velocidad corren y vuelven
+   * (px/s), lo más que se alejan y desde cuánto fuera de la vista se dan por vueltas.
+   */
+  shy: { ahead: 640, behind: 230, run: 238, walk: 27, accel: 320, far: 1100, out: 90 },
   region: 4800,
   /** Borde izquierdo de la guarida de cada región, y a cuántos px de ella se para el equipo en una ventana de 1280 px. */
   lairAt: 4160,

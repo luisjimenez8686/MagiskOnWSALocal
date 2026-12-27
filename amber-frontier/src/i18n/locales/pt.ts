@@ -3680,7 +3680,7 @@ export const pt: Dictionary = {
   "ui.attack.standTip": "É preciso parar {n} investidas. Clique no animal: enquanto se prepara, um dardo sedativo; quando corre, um sinalizador que o para com certeza. Ninguém se machuca.",
   "ui.attack.auto.flee": "Se você não escolher, eles vão embora.",
   "ui.attack.auto.stand": "Se você não escolher, eles enfrentam.",
-  "ui.attack.plan": "Um animal que descobre a equipe pode atacar. Você tem alguns segundos para escolher; se não fizer nada, a equipe fará isto:",
+  "ui.attack.plan": "Se um animal atacar e você não escolher:",
   "ui.attack.plan.auto": "Conforme o risco",
   "ui.attack.plan.flee": "Fugir",
   "ui.attack.plan.stand": "Enfrentar",

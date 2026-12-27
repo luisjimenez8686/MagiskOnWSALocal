@@ -3680,7 +3680,7 @@ export const fr: Dictionary = {
   "ui.attack.standTip": "Il faut stopper {n} charges. Clique sur l'animal : pendant qu'il se prépare, une fléchette sédative ; quand il court, une fusée qui l'arrête à coup sûr. Personne n'est blessé.",
   "ui.attack.auto.flee": "Sans réponse, l'équipe s'en va.",
   "ui.attack.auto.stand": "Sans réponse, l'équipe tient bon.",
-  "ui.attack.plan": "Un animal qui repère l'équipe peut charger. Tu as quelques secondes pour choisir ; sinon, l'équipe fera ceci :",
+  "ui.attack.plan": "Si un animal charge et que tu ne choisis pas :",
   "ui.attack.plan.auto": "Selon le risque",
   "ui.attack.plan.flee": "Fuir",
   "ui.attack.plan.stand": "Tenir bon",

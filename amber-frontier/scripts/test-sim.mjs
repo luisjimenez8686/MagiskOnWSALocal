@@ -77,7 +77,7 @@ const MODULES = [
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
-  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
+  'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/world/Scatter', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -6422,6 +6422,17 @@ if (section('Cara a cara: huir o plantar cara')) {
       on = ex.stalk.phase === 'face'
     })
     check('pasa de vez en cuando, nunca todo el rato', n >= 1 && n <= safaris / 5, `${n} en ${safaris} safaris`)
+  }
+  {
+    // ---- las manadas mansas de la isla
+    const s = new m.Scatter(4), Y = m.ISLAND.shy, homes = [200, 420, 700, 1500]
+    let jump = 0, hit = 0, was = homes.map(() => 0)
+    const tick = (from, to) => homes.map((h, i) => { const o = s.step(i, h, 1 / 30, from, to, from - 30, 0, 1024); if (Math.abs(o - was[i]) > 9) jump++; was[i] = o; return h + o })
+    // Un segundo de aviso mientras suben, y luego una persecución que barre la pradera hacia la izquierda.
+    for (let t = 0; t < 7; t += 1 / 30) { const front = 620 - Math.max(0, t - 2.2) * 176, at = tick(front, front + 180); if (t > 3 && at.some((x) => x > front - 10 && x < front + 170)) hit++ }
+    const away = [...was]
+    for (let t = 0; t < 60; t += 1 / 30) tick(1, 0)
+    check('las manadas mansas se apartan de una carga, sin saltos, y después vuelven a su pradera', away[0] < -200 && away[2] > 200 && away[3] === 0 && hit === 0 && jump === 0 && was.every((o) => o === 0) && Math.max(...away.map(Math.abs)) <= Y.far, `${away.map((x) => x.toFixed(0)).join(' ')} · ${hit} ${jump}`)
   }
   check('suena: galope, bengala y dardo', ['gallop', 'flash', 'dart'].every((n) => m.SOUND_NAMES.includes(n)))
   check('la tensión, al máximo mientras dura y casi nada al calmarse', (() => { const k = new m.Stalk(); k.begin('trex', 'roar', null, 1); const d = (p) => { k.enter(p); return k.dread }; return d('face') === 1 && d('stand') === 1 && d('calm') < 0.4 })())

@@ -584,7 +584,8 @@ export class ExpeditionSystem {
   herdV = 0
   private herdLeft = 0
   /** Matas tras las que se esconde el equipo para acercarse a una manada: x de la primera, cuántas y su azar. Clavadas en el suelo. */
-  readonly cover = { x: -1e4, n: 0, seed: 0 }
+  /** `edge`: hasta dónde quedan por delante cuando el que guiaba la manada ya no está entre ellas. */
+  readonly cover = { x: -1e4, n: 0, seed: 0, edge: 1e9 }
   /** s que le quedan al animal con la cabeza levantada, mirando hacia el equipo. */
   wary = 0
   private waryCd = 0
@@ -930,6 +931,7 @@ export class ExpeditionSystem {
     for (const c of this.camps) c.x += d
     this.scene.pool += d
     this.cover.x += d
+    this.cover.edge += d
     this.tickPlaces(0)
   }
 
@@ -1828,6 +1830,7 @@ export class ExpeditionSystem {
     this.ahead.x -= step
     this.scene.pool -= step
     this.cover.x -= step
+    this.cover.edge -= step
     for (const g of this.gone) g.x -= step
     for (const c of this.camps) {
       c.x -= step
@@ -2073,6 +2076,7 @@ export class ExpeditionSystem {
     c.n = Math.min(w.max, w.back + 1 + Math.ceil(this.herdLeft / w.step))
     c.x = stopX + way - halfOf(e.species) - w.near - w.back * w.step
     c.seed = this.serial
+    c.edge = 1e9
   }
 
   /** Px que se deja de más hasta una manada: a un animal salvaje no se le planta nadie al lado. */
@@ -2447,6 +2451,8 @@ export class ExpeditionSystem {
     this.alert = this.hot = false
     e.curious = 0
     this.endCalf(true)
+    // Las matas se quedan como estaban: él pasa corriendo por detrás de las de delante.
+    this.cover.edge = e.x - halfOf(e.species) + 8
     const k = this.stalk
     k.spring(e.species, left, Math.floor((this.fate ?? this.rng)() * 4294967296))
     k.from = e.x

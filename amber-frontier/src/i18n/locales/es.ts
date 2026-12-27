@@ -3681,7 +3681,7 @@ export const es = {
   "ui.attack.standTip": "Hay que frenarle {n} cargas. Haz clic en él: mientras se prepara, un dardo sedante; cuando corre, una bengala que lo frena seguro. Nadie sale herido.",
   "ui.attack.auto.flee": "Si no eliges, se van.",
   "ui.attack.auto.stand": "Si no eliges, le plantan cara.",
-  "ui.attack.plan": "Un animal descubierto puede cargar. Tendrás unos segundos para elegir; si no tocas nada, el equipo hará esto:",
+  "ui.attack.plan": "Si un animal carga y no eliges:",
   "ui.attack.plan.auto": "Según el riesgo",
   "ui.attack.plan.flee": "Huir",
   "ui.attack.plan.stand": "Plantar cara",

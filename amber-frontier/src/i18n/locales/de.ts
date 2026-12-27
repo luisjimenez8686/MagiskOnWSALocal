@@ -3680,7 +3680,7 @@ export const de: Dictionary = {
   "ui.attack.standTip": "Es gilt, {n} Angriffe zu stoppen. Klick auf das Tier: Wenn es sich bereit macht, ein Betäubungspfeil; wenn es rennt, eine Leuchtfackel, die es sicher stoppt. Niemand wird verletzt.",
   "ui.attack.auto.flee": "Ohne Antwort geht das Team.",
   "ui.attack.auto.stand": "Ohne Antwort hält das Team stand.",
-  "ui.attack.plan": "Ein Tier, das das Team entdeckt, kann angreifen. Du hast ein paar Sekunden zum Wählen; sonst macht das Team Folgendes:",
+  "ui.attack.plan": "Wenn ein Tier angreift und du nicht wählst:",
   "ui.attack.plan.auto": "Je nach Risiko",
   "ui.attack.plan.flee": "Fliehen",
   "ui.attack.plan.stand": "Standhalten",

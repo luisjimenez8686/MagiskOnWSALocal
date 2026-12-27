@@ -3680,7 +3680,7 @@ export const en: Dictionary = {
   "ui.attack.standTip": "You have to stop {n} charges. Click the animal: while it gets ready, a sedative dart; while it runs, a flare that is sure to stop it. No one gets hurt.",
   "ui.attack.auto.flee": "If you don't choose, they leave.",
   "ui.attack.auto.stand": "If you don't choose, they stand firm.",
-  "ui.attack.plan": "An animal that spots the team may charge. You get a few seconds to choose; if you don't, the team will do this:",
+  "ui.attack.plan": "If an animal charges and you don't choose:",
   "ui.attack.plan.auto": "Judge the risk",
   "ui.attack.plan.flee": "Run",
   "ui.attack.plan.stand": "Stand firm",

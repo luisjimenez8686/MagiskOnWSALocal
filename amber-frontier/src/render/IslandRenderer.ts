@@ -17,6 +17,7 @@ import type { SceneLight } from './SceneLight'
 import { SignArt } from './SignArt'
 import { drawYoung, youngAt } from './StalkRenderer'
 import { dinoSheets } from './sprites/HdDinosaurs'
+import { Scatter } from '../game/world/Scatter'
 import { OUTLINE } from './sprites/sheet'
 
 const LABEL_FONT = 'bold 9px "Courier New", monospace'
@@ -27,7 +28,11 @@ const BAKE = 900
 /** Vaivén de un animal que pasta: dura esto (s), y esto (px) se desplaza. */
 const GRAZE = 27
 const GRAZE_STEP = 34
+/** Px fuera de la vista a los que aún puede haber un animal apartado de su pradera. */
+const SHY_REACH = 520 + ISLAND.shy.far
 const DINO_H = 98
+/** Animales por manada, como mucho. */
+const PER_HERD = 5
 /** Todo lo que hay que pintar de cada isla: su maravilla y sus parajes. */
 const SIGHTS: ReadonlyMap<PlayableBiomeId, readonly ScenicKind[]> = new Map(PLAYABLE_BIOMES.map((b) => [b, [WONDERS[b], ...LANDMARKS[b]]]))
 /** Cada cuántos fotogramas se adelanta un paso de lo que queda lejos. */
@@ -51,6 +56,11 @@ export class IslandRenderer {
   private readonly mine: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'mine', x: 0, w: ISLAND.mine.w, serial: 1 }
   private readonly pad: ScenicSpot & { active: boolean; x: number } = { active: false, kind: 'pad', x: 0, w: ISLAND.pad.w, serial: 2 }
   private readonly fixed: readonly ScenicSpot[] = [this.harbor, this.mine, this.pad]
+
+  /** Lo que se apartan las manadas mansas de una persecución. */
+  private readonly shy = new Scatter(ISLAND.regions * PER_HERD)
+  private shyT = 0
+  private shyIsle: unknown = null
 
   /** Hora con la que se ve la isla; la pone quien la dibuja. */
   phase: DayPhase = 'day'
@@ -148,11 +158,21 @@ export class IslandRenderer {
     const herds = exp.island.herds
     const mid = exp.distance + (left + right) / 2
     const time = w.lowPower ? 0 : w.time
+    if (this.shyIsle !== exp.island) {
+      this.shyIsle = exp.island
+      this.shy.reset()
+    }
+    const dt = Math.max(0, Math.min(0.1, w.time - this.shyT))
+    this.shyT = w.time
+    // Por dónde anda el peligro: entre el vehículo y el que lo persigue, o alrededor de quien se les ha encarado.
+    const k = exp.stalk
+    const from = k.chased ? Math.min(w.vehicleX, exp.event.x) : k.facing ? exp.event.x - 60 : 1
+    const to = k.chased ? Math.max(w.vehicleX, exp.event.x) : k.facing ? exp.event.x : 0
     for (let h = 0; h < herds.length; h++) {
       const herd = herds[h]
       if (!herd) continue
       const x0 = nearest(herd.x, mid) - exp.distance
-      if (x0 < left - 520 || x0 > right + 520) continue
+      if (x0 < left - SHY_REACH || x0 > right + SHY_REACH) continue
       ctx.globalAlpha = alpha
       for (let i = 0; i < herd.at.length; i++) {
         const u = (time + i * 8.3 + h * 3.1) % GRAZE
@@ -160,8 +180,17 @@ export class IslandRenderer {
         const out = Math.min(1, Math.max(0, (u - 10) / 4.4))
         const back = Math.min(1, Math.max(0, (u - 22.6) / 4.4))
         const walking = (out > 0 && out < 1) || (back > 0 && back < 1)
-        const k = out * out * (3 - 2 * out) - back * back * (3 - 2 * back)
-        const x = x0 + exp.island.grazeX(herd, i) - herd.x + GRAZE_STEP * k
+        const sway = out * out * (3 - 2 * out) - back * back * (3 - 2 * back)
+        const home = x0 + exp.island.grazeX(herd, i) - herd.x + GRAZE_STEP * sway
+        const n = h * PER_HERD + i
+        const x = home + this.shy.step(n, home, dt, from, to, k.facing ? w.vehicleX : w.vehicleX - 30, left, right)
+        if (x < left - 520 || x > right + 520) continue
+        const v = this.shy.speed(n)
+        if (Math.abs(v) > 1) {
+          const runs = Math.abs(v) > ISLAND.shy.walk * 2
+          this.animal(ctx, herd.species, x, 'walk', time + i * 1.7, runs ? 13 : 5, v > 0, 1, GROUND_Y - 1)
+          continue
+        }
         const startled = exp.leg.rolling && Math.abs(x - w.vehicleX) < 190
         // Vuelve sobre sus pasos mirando al otro lado; lo demás del tiempo, cada uno a lo suyo.
         const east = startled ? x < w.vehicleX : walking ? back <= 0 : (i + (u > 14 ? 1 : 0)) % 2 === 0

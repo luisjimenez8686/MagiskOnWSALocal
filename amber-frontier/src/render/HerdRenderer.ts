@@ -85,7 +85,7 @@ export class HerdRenderer {
     const own = this.bushes.img
     // Una por fotograma, mientras aún están lejos.
     if (own.length < BUSHES) own.push(thicket(biome, 5 + own.length * 11))
-    const edge = exp.wild ? exp.event.x - halfOf(exp.event.species) + 8 : 1e9
+    const edge = exp.wild ? exp.event.x - halfOf(exp.event.species) + 8 : c.edge
     for (let i = 0; i < c.n; i++) {
       const x = exp.coverX(i)
       const img = own[(c.seed + i) % BUSHES]
