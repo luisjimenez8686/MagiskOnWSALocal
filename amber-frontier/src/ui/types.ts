@@ -1,4 +1,4 @@
-import type { SteamStatusInfo } from '../../shared/ipc'
+import type { ExtraKeyStatus, SteamStatusInfo } from '../../shared/ipc'
 import type { MusicScene } from '../game/audio/Themes'
 import type { GameWorld } from '../game/GameWorld'
 import type { PomoBell, Settings, WindowProfile } from '../game/Settings'
@@ -43,6 +43,12 @@ export interface UiActions {
   /** (L3·37) false = el atajo del Modo Reunión lo usa otra aplicación. */
   meetingKeyFree(): boolean
   duckKeyFree(): boolean
+  /** (L5·77) Lo mismo con los del Pomodoro y la postal. */
+  extraKeysFree(): ExtraKeyStatus
+  /** (L5·79) Guarda el diario de enfoque en `.csv`. */
+  exportFocus(): void
+  /** Guarda la partida ahora (algo que no debe volver a salir). */
+  save(): void
   steamStatus(): SteamStatusInfo
   /** ¿Corre dentro de Electron? (archivos, Steam, inicio con Windows). */
   readonly desktop: boolean

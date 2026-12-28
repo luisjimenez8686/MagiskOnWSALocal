@@ -29,6 +29,7 @@ import { parseSupplies, type SuppliesState } from './combat/FieldSupplies'
 import { parseLab, type LabState } from './sanctuary/Lab'
 import { parseFocusLog, type FocusDay } from './wellbeing/FocusLog'
 import { parseDayLog, type DayTally } from './wellbeing/DayLog'
+import { parseFocusReport, type FocusReportState } from './FocusReportSystem'
 import { parseNovelty, type NoveltySeen } from './progression/Novelty'
 import { parsePanels, type PanelState } from './ProgressionGates'
 import { parseHonour, type HonourState } from './park/Pedestals'
@@ -94,6 +95,8 @@ export interface SaveData {
   focusLog: FocusDay[]
   /** (L4·85) Pomodoros y rescates de cada día (opcional). */
   dayLog: DayTally[]
+  /** (L5·73) Último boletín semanal cerrado (opcional). */
+  focusReport: FocusReportState
   /** (L4·89) Lo ya visto en la Tableta (opcional: sin la sección, nada de lo que había cuenta como nuevo). */
   novelty: NoveltySeen | null
   /** (L5·1) Módulos de la Tableta destapados (opcional: sin la sección, los que ya cumplan su hito). */
@@ -176,6 +179,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     endgame: parseEndgame(o['endgame']),
     focusLog: parseFocusLog(o['focusLog']),
     dayLog: parseDayLog(o['dayLog']),
+    focusReport: parseFocusReport(o['focusReport']),
     novelty: parseNovelty(o['novelty']),
     panels: parsePanels(o['panels']),
     phenomena: o['phenomena'] ?? null,

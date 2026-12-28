@@ -246,6 +246,8 @@ export const POMODORO = {
   testSeconds: 10,
   /** Fondos del parque durante el foco. */
   rewardMult: 1.25,
+  /** (L5·72) Serie de focos seguidos: cuántos como mucho, lo que empuja al huevo cada uno y las Medallas al terminarla. */
+  chain: { max: 4, boosts: [0.35, 0.45, 0.55], medals: 1 },
 } as const
 
 /** La historia solo avanza con la computadora en uso: sin nadie delante el equipo descansa en la base. */
@@ -296,6 +298,28 @@ export const EYE_BREAK = {
 
 /** (L3·35) Diario de enfoque. */
 export const FOCUS_LOG = { keepDays: 35, chartDays: 7 } as const
+
+/** (L5·73) Boletín semanal: enfoque mínimo para que haya algo que contar (s) y días de reloj adelantado que se perdonan. */
+export const FOCUS_REPORT = { minSeconds: 60, skewDays: 7 } as const
+
+/** (L5·74) Franjas horarias tranquilas: de cuánto en cuánto se eligen (min). */
+export const QUIET_HOURS = { step: 15 } as const
+
+/**
+ * (L5·75) Noche de oficina, en minutos del día: de las 21:00 a las 06:00. `shade` = lo que baja el brillo de la franja; lo
+ * demás, la parte que queda de cada destello.
+ */
+export const SOFT_NIGHT = { from: 21 * 60, to: 6 * 60, shade: 0.2, bolt: 0.22, flash: 0.15, beam: 0.45 } as const
+
+/**
+ * (L5·76) Cinta mínima. `density`: píxeles del lienzo por cada uno de la pantalla; lo demás va en px del lienzo o en segundos.
+ * `tall` = lo más alto que se dibuja un animal; `walk` y `rest` = lo que anda y lo que descansa de una vez; `back`, `look` y
+ * `eat` = con qué frecuencia vuelve sobre sus pasos, otea o pasta; `room` = lo que se guarda en cada borde.
+ */
+export const MINI_STRIP = { density: 2, tall: 82, soil: 8, walk: [190, 640], rest: [3, 8], lookSeconds: 2.2, ease: 0.7, turn: 0.85, back: 0.3, look: 0.18, eat: 0.6, room: 26 } as const
+
+/** (L5·78) Claro alrededor del cursor: radio (px de la escena), lo que queda de la escena en el centro y lo que tarda (s). */
+export const HOVER_SPOT = { radius: 58, rest: 0.14, seconds: 0.28 } as const
 
 /** (L4·85) Resumen del día: días anteriores con los que se compara. */
 export const DAY_REPORT = { days: 7 } as const

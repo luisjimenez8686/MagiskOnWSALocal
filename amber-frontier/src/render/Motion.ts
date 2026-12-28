@@ -3,6 +3,7 @@ import { hex, mix, Painter, ramp, rgb } from './art/Painter'
 import { drawCrestFlag } from './Crest'
 import { drawCast, type CastKind } from './MotionCast'
 import { drawGrand, type GrandKind } from './MotionGrand'
+import { soft } from './softLight'
 import { hash } from './sprites/dino/Raster'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
@@ -362,7 +363,7 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
         const k = a * dir
         if (k < 0.08) continue
         for (let i = 0; i < w * k; i += 6) {
-          ctx.globalAlpha = A * (0.05 + 0.1 * k) * Math.min(1, 1.6 * (1 - i / (w * k)))
+          ctx.globalAlpha = A * soft.beam * (0.05 + 0.1 * k) * Math.min(1, 1.6 * (1 - i / (w * k)))
           ctx.fillRect(dir > 0 ? x + i : x - i - 6, Math.round(y - h * (0.12 + (i / w) * 0.5)), 6, Math.max(1, Math.round(h * (0.24 + i / w))))
         }
       }

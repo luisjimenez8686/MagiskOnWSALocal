@@ -3,6 +3,7 @@ import type { Shot } from '../game/combat/Combat'
 import type { CrewStage } from '../game/world/CrewStage'
 import { SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import { MUZZLE } from './people/moves'
+import { soft } from './softLight'
 import { FLASH_X, ShotArt, type BeamId, type Strip } from './ShotArt'
 
 /**
@@ -83,12 +84,12 @@ export class ProjectilePool {
         if (this.calm) {
           // Obturador: el flash salta en la cámara y al animal solo le llega un brillo.
           if (this.away) return
-          this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * img.n)), x0, y0, Math.max(0, 0.95 - t))
-          if (t < 0.3) this.centre(ctx, img, 1, x1, y1, 0.3 - t)
+          this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * img.n)), x0, y0, soft.flash * Math.max(0, 0.95 - t))
+          if (t < 0.3) this.centre(ctx, img, 1, x1, y1, soft.flash * (0.3 - t))
           return
         }
         // El destello nace sobre el objetivo.
-        this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * img.n)), x1, y1, Math.max(0, 1 - t * 0.7))
+        this.centre(ctx, img, Math.min(img.n - 1, Math.floor(t * img.n)), x1, y1, soft.flash * Math.max(0, 1 - t * 0.7))
         break
       case 'pick_chip': case 'scan_wave': case 'med_pulse':
         // Trabajo de campo: ocurre sobre el objetivo, sin proyectil ni impacto.

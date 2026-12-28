@@ -16,6 +16,7 @@ import type { ProjectilePool } from './ProjectilePool'
 import { RigRenderer } from './RigRenderer'
 import type { SceneLight } from './SceneLight'
 import type { Silhouettes } from './Silhouettes'
+import { soft } from './softLight'
 import { variantSheet, variantStrike } from './sprites/DinoVariants'
 import { fill, oval } from './sprites/hdDraw'
 import { px } from './sprites/pixelArt'
@@ -436,12 +437,12 @@ export class EmergencyRenderer {
         ctx.save()
         ctx.translate(Math.round(x), Math.round(ly - SWEEP_H / 2))
         if (Math.cos(a) < 0) ctx.scale(-1, 1)
-        ctx.globalAlpha = up * 0.8
+        ctx.globalAlpha = up * 0.8 * soft.beam
         ctx.drawImage(beam, 0, 0, SWEEP_W, SWEEP_H, 3, 0, bw, SWEEP_H)
         ctx.restore()
       }
       if (glow) {
-        ctx.globalAlpha = up * (0.45 + 0.5 * Math.max(0, Math.sin(a)))
+        ctx.globalAlpha = up * (0.45 + 0.5 * soft.beam * Math.max(0, Math.sin(a)))
         ctx.drawImage(glow, Math.round(x - glow.width / 2), Math.round(ly - glow.height / 2))
       }
       ctx.globalAlpha = 1

@@ -29,6 +29,9 @@ export const BEACON_Y = 50
 /** Centro del huevo en incubación, y primer hueco de la balda de los que esperan. */
 export const LAB_EGG_X = 200
 export const LAB_SHELF_X = 136
+/** (L5·71) Cartel de la hora: centro y borde de arriba, sobre el tejado de paja de la guardería. */
+export const LAB_CLOCK_X = 540
+export const LAB_CLOCK_Y = 32
 
 const G = GROUND_Y + 4
 const STRAW = ramp('#e0b860', 0.95, '#7a4a30', '#fff4c8')

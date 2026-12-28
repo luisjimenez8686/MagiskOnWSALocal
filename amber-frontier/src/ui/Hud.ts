@@ -4,14 +4,15 @@ import { specialistName } from '../game/SpecialistSystem'
 import { t } from '../i18n'
 import { SPECIES } from '../game/speciesCatalog'
 import { iconImg, type IconId } from '../render/IconArt'
-import { COMBAT, ONBOARDING } from '../game/config'
+import { COMBAT, ONBOARDING, POMODORO } from '../game/config'
 import type { StationKind } from '../game/ExpeditionSystem'
 import { HUD_ACTIONS, shownQuick, type HudAction } from '../game/HudQuick'
-import { DEFAULT_SETTINGS, isCalm, pomodoroPlan, type Settings } from '../game/Settings'
+import { DEFAULT_SETTINGS, isCalm, POMO_CHAINS, pomodoroPlan, type PomoChain, type Settings } from '../game/Settings'
 import { FOCUS_TAGS, type FocusTag } from '../game/wellbeing/FocusLog'
 import { FOCUS_TAG_COLOR } from './focusChart'
 import { waveShort, waveText } from './challengesPane'
-import { bar, button, el, newDot, setText, tip } from './dom'
+import { bar, button, el, newDot, setLabel, setText, tip } from './dom'
+import { clockOf } from './clockText'
 import { PAIR_NAME, STALK_ICON, STALK_NAME, STATION_ICON, STATION_NAME } from './stations'
 
 /** Por debajo de esta parte del Aguante, su barra avisa. */
@@ -22,6 +23,9 @@ const TIGHT_MAX = 2
 const TIGHT_SNUG = 4
 /** Cada cuántas pasadas (4 Hz) se prueba a volver a desplegarla. */
 const RELAX_EVERY = 16
+
+/** Lo que aguanta abierto el desplegable del Pomodoro sin tocarlo (ms). */
+const POP_MS = 8000
 
 /** Lo que la barra pide a main.ts. */
 export interface HudHost {
@@ -74,6 +78,14 @@ export class Hud {
   private readonly tagPop: HTMLDivElement
   private readonly tagTitle: HTMLDivElement
   private readonly tagBtns: Record<FocusTag, HTMLButtonElement>
+  /** (L5·72) Focos seguidos de la serie, y (L5·77) lo que se puede hacer con uno en marcha. */
+  private readonly idleBox = el('div', 'hud-pop-box')
+  private readonly chainName = el('span', 'tb-small tb-muted')
+  private readonly chainBtns: { n: PomoChain; b: HTMLButtonElement }[] = []
+  private readonly runBox = el('div', 'tb-row')
+  private readonly pauseBtn = button('', () => this.act('pause'), 'timer')
+  private readonly nextBtn = button('', () => this.act('next'), 'nav_next')
+  private readonly stopBtn = button('', () => this.act('stop'))
   private popUntil = 0
   /** Lo que se ha recogido para caber en la ventana. */
   private tight = 0
@@ -124,7 +136,20 @@ export class Hud {
       return b
     }
     this.tagBtns = { work: mk('work'), study: mk('study'), code: mk('code'), reading: mk('reading') }
-    this.tagPop.append(this.tagTitle, tagRow)
+    const chainRow = el('div', 'tb-row')
+    chainRow.append(this.chainName)
+    for (const n of POMO_CHAINS) {
+      const b = button(`\u00d7${n}`, () => {
+        this.host.set({ pomoChain: n })
+        this.markChain()
+        this.popUntil = Date.now() + POP_MS
+      }, undefined, 'hud-chain')
+      chainRow.append(b)
+      this.chainBtns.push({ n, b })
+    }
+    this.idleBox.append(tagRow, chainRow)
+    this.runBox.append(this.pauseBtn, this.nextBtn, this.stopBtn)
+    this.tagPop.append(this.tagTitle, this.idleBox, this.runBox)
     this.root.append(this.tabletBtn, fundsBox, this.streakBox, this.restChip, this.weekendChip, this.quick, this.flowChip, this.waveChip, this.tagPop)
     parent.append(this.root)
     this.relabel()
@@ -152,7 +177,12 @@ export class Hud {
     this.lastShields = -1
     this.lastStation = null
     this.alertFor = ''
-    this.tagTitle.textContent = t('ui.hud.pickTag')
+    const pct = POMODORO.chain.boosts.map((v) => Math.round(v * 100))
+    this.chainName.textContent = t('ui.hud.chain')
+    for (const { b } of this.chainBtns) tip(b, t('ui.hud.chainTip', { a: pct[0] ?? 0, b: pct[1] ?? 0, c: pct[2] ?? 0 }))
+    setLabel(this.nextBtn, t('ui.hud.pomoNext'))
+    setLabel(this.stopBtn, t('ui.focus.cancel'))
+    this.paintPop()
     for (const tag of FOCUS_TAGS) {
       const dot = el('span', 'tb-dot')
       dot.style.background = FOCUS_TAG_COLOR[tag]
@@ -180,16 +210,25 @@ export class Hud {
       case 'pomodoro': {
         const p = w.pomodoro
         if (p.state === 'idle') return { icon: 'timer', label: t('ui.hud.focus'), tip: t('ui.hud.focusStart', { m: Math.round(pomodoroPlan(s)[0] / 60) }), on: false }
-        return { icon: 'timer', lead: p.state === 'focus' ? t(`focus.${s.focusTag}`) : t('ui.hud.break'), label: formatClock(p.remaining(Date.now())), tip: t('ui.hud.focusCancel'), on: true }
+        const tag = p.paused ? t('ui.hud.paused') : p.state === 'focus' ? t(`focus.${s.focusTag}`) : t('ui.hud.break')
+        // En una serie, también por cuál va.
+        const lead = p.chained ? t('ui.hud.chainOf', { tag, a: p.link, b: p.links }) : tag
+        return { icon: 'timer', lead, label: formatClock(p.remaining(Date.now())), tip: t('ui.hud.pomoMenu'), on: true }
       }
       // (F6·45) Diorama ⇄ Foco: enseña la vista a la que se cambia.
       case 'focus': return { icon: 'frame', label: t(s.viewMode === 'focus' ? 'hud.toDiorama' : 'hud.toFocus'), tip: t('hud.viewTip'), on: s.viewMode === 'focus' }
-      case 'peaceful': return { icon: 'peace', label: t('ui.hud.peaceful'), tip: t('ui.set.peaceful'), on: s.peaceful }
-      case 'meeting': return { icon: 'briefcase', label: t('ui.hud.meeting'), tip: t(s.meeting ? 'ui.hud.meetingExit' : 'ui.hud.meetingEnter'), on: s.meeting }
+      case 'peaceful': return { icon: 'peace', label: t('ui.hud.peaceful'), tip: this.until('peaceful') ?? t('ui.set.peaceful'), on: s.peaceful }
+      case 'meeting': return { icon: 'briefcase', label: t('ui.hud.meeting'), tip: this.until('meeting') ?? t(s.meeting ? 'ui.hud.meetingExit' : 'ui.hud.meetingEnter'), on: s.meeting }
       // (L5·9) Todo el sonido al 20 %, sin silenciarlo.
       case 'duck': return { icon: 'sound', label: t('ui.hud.duck'), tip: t(s.ducked ? 'ui.hud.duckOff' : 'ui.hud.duckTip'), on: s.ducked }
       case 'photo': return { icon: 'camera', label: t('ui.hud.photo'), tip: t('ui.hud.photoTip'), on: false }
     }
+  }
+
+  /** (L5·74) Si lo ha puesto el horario tranquilo, hasta cuándo dura. */
+  private until(mode: 'meeting' | 'peaceful'): string | null {
+    const slot = this.world.quietSlot
+    return slot !== null && this.world.settings.quietAuto === mode ? t('ui.hud.quietUntil', { time: clockOf(slot.to) }) : null
   }
 
   private run(a: HudAction): void {
@@ -198,7 +237,7 @@ export class Hud {
     switch (a) {
       case 'mode': w.toggleMode(); break
       case 'leader': w.rotateLeader(); break
-      case 'pomodoro': this.togglePomodoro(); break
+      case 'pomodoro': this.openTags(this.tagPop.classList.contains('hidden')); break
       case 'focus': this.host.set({ viewMode: s.viewMode === 'focus' ? 'diorama' : 'focus' }); break
       case 'peaceful': this.host.set({ peaceful: !s.peaceful }); break
       case 'meeting': this.host.set({ meeting: !s.meeting }); break
@@ -250,18 +289,44 @@ export class Hud {
     tip(this.alertBtn, t('hud.alertTip', { name: w.park.nickname(id) ?? SPECIES[id].name }))
   }
 
-  private togglePomodoro(): void {
-    if (this.world.pomodoro.state !== 'idle') {
-      this.world.cancelPomodoro()
-      this.openTags(false)
-    } else this.openTags(this.tagPop.classList.contains('hidden'))
+  /** Con el Pomodoro en marcha: pausar o seguir, pasar al foco siguiente o dejarlo. */
+  private act(a: 'pause' | 'next' | 'stop'): void {
+    const w = this.world
+    if (a === 'pause') w.pomodoroToggle(Date.now())
+    else if (a === 'next') w.pomodoro.endBreak(Date.now())
+    else w.cancelPomodoro()
+    if (a === 'pause') this.paintPop()
+    else this.openTags(false)
+    this.update()
   }
 
-  /** (L3·35) Abre o cierra el selector de etiqueta, alineado con el botón de Enfoque. */
+  private markChain(): void {
+    for (const { n, b } of this.chainBtns) {
+      const on = n === this.world.settings.pomoChain
+      b.classList.toggle('active', on)
+      b.setAttribute('aria-pressed', String(on))
+    }
+  }
+
+  /** Lo que enseña el desplegable: en reposo, con qué empezar; en marcha, qué hacer con él. */
+  private paintPop(): void {
+    const p = this.world.pomodoro
+    const idle = p.state === 'idle'
+    this.idleBox.hidden = !idle
+    this.runBox.hidden = idle
+    this.pauseBtn.hidden = p.state !== 'focus'
+    this.nextBtn.hidden = p.state !== 'break' || p.link >= p.links
+    setLabel(this.pauseBtn, t(p.paused ? 'ui.hud.pomoResume' : 'ui.hud.pomoPause'))
+    setText(this.tagTitle, idle ? t('ui.hud.pickTag') : t(p.state === 'break' ? 'ui.hud.break' : p.paused ? 'ui.hud.paused' : 'ui.focus.title'))
+    this.markChain()
+  }
+
+  /** (L3·35) Abre o cierra el desplegable del Pomodoro, alineado con su botón. */
   private openTags(open: boolean): void {
     this.tagPop.classList.toggle('hidden', !open)
     if (!open) return
-    this.popUntil = Date.now() + 8000
+    this.popUntil = Date.now() + POP_MS
+    this.paintPop()
     const at = this.quickBtns.get('pomodoro')?.b
     const x = at ? at.offsetLeft + this.quick.offsetLeft : 0
     // En una ventana pequeña no se sale por la derecha.
@@ -324,8 +389,9 @@ export class Hud {
     else if (rested > 0) setText(this.weekendChip, t('ui.hud.rested', { m: Math.ceil(rested / 60) }))
     // El selector se cierra solo si no se elige nada (no debe quedar flotando sobre el escritorio).
     if (Date.now() > this.popUntil && !this.tagPop.matches(':hover')) this.tagPop.classList.add('hidden')
+    if (!this.tagPop.classList.contains('hidden')) this.paintPop()
     // (L4·89) Algo nuevo en la Tableta: un punto, y ni eso con el Diorama Pacífico o en una reunión.
-    const news = !isCalm(w.settings) && (w.novelty.map || w.novelty.lab || w.novelty.contracts)
+    const news = !isCalm(w.settings) && (w.novelty.map || w.novelty.lab || w.novelty.contracts || w.bulletin.ready !== null)
     this.news(news)
     tip(this.tabletBtn, news ? `${t('ui.tablet.title')} · ${t('ui.tab.new')}` : t('ui.tablet.title'))
     this.updateQuick()

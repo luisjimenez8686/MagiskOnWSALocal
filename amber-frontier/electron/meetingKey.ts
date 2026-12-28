@@ -1,8 +1,8 @@
 import { globalShortcut } from 'electron'
-import { DUCK_ACCELERATORS, MEETING_ACCELERATORS, type DuckKeyId, type MeetingKeyId } from '../shared/ipc'
+import { DUCK_ACCELERATORS, MEETING_ACCELERATORS, POMO_ACCELERATORS, SHOT_ACCELERATORS, type DuckKeyId, type MeetingKeyId, type PomoKeyId, type ShotKeyId } from '../shared/ipc'
 
 /**
- * (L3·37, L5·9) Atajos globales que se eligen de una lista cerrada (Ajustes): nunca se captura ninguna tecla. Al cambiar uno se
+ * (L3·37, L5·9, L5·77) Atajos globales que se eligen de una lista cerrada (Ajustes): nunca se captura ninguna tecla. Al cambiar uno se
  * libera el anterior.
  *
  * La función que devuelve registra el atajo elegido: `false` si otra aplicación ya lo usa y `null` si no hubo cambios.
@@ -34,3 +34,7 @@ function keySlot<Id extends string>(table: Readonly<Record<Id, string | null>>):
 export const setMeetingKey = keySlot<MeetingKeyId>(MEETING_ACCELERATORS)
 /** (L5·9) «Atenuar al 20 %». */
 export const setDuckKey = keySlot<DuckKeyId>(DUCK_ACCELERATORS)
+/** (L5·77) Iniciar, pausar y seguir el Pomodoro. */
+export const setPomoKey = keySlot<PomoKeyId>(POMO_ACCELERATORS)
+/** (L5·77) Guardar una postal del Santuario. */
+export const setShotKey = keySlot<ShotKeyId>(SHOT_ACCELERATORS)

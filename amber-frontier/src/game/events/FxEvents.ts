@@ -63,6 +63,10 @@ export type GameEvent =
   | { type: 'achievement'; id: string }
   | { type: 'pomodoroDone' }
   | { type: 'breakOver' }
+  /** (L5·74) Un horario ha cambiado los ajustes (Modo Reunión o Diorama Pacífico): hay que aplicarlos y guardarlos. */
+  | { type: 'quietHours' }
+  /** (L5·73) Boletín semanal listo. */
+  | { type: 'bulletin' }
   | { type: 'modeChanged' }
   | { type: 'progressChanged' }
   /** (21) Vocalización procedural de una familia de dinosaurios. */

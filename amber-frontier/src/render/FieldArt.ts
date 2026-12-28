@@ -11,6 +11,7 @@ import { hayBallArt } from './park/NurseryArt'
 import { TRIPOD } from './park/ViewArt'
 import { FRONT, GUIDE_WALKER, INSPECTOR_FROM, PROFILE_WALKERS, STAND, WALK_H, WALK_W, WALKERS, walkerStrip } from './park/walkers'
 import type { SceneLight } from './SceneLight'
+import { soft } from './softLight'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
@@ -223,7 +224,7 @@ export class FieldArt {
     for (const v of park.visitors) if (v.active && v.pose > 0) t = VIEWPOINT.pose - v.pose
     const since = t < 2.4 ? t - 1.3 : t - 2.4
     if (since < 0 || since > 0.24) return
-    const k = 1 - since / 0.24
+    const k = soft.flash * (1 - since / 0.24)
     const x = park.viewX + TRIPOD.dx
     const y = VISITOR_FEET + TRIPOD.dy - TRIPOD.lens - 3
     ctx.globalAlpha = 0.3 * k

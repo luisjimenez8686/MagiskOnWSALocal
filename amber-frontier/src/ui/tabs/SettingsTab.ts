@@ -1,10 +1,11 @@
-import { PRESENCE, PRODUCTIVITY, type RestMinutes } from '../../game/config'
+import { POMODORO, PRESENCE, PRODUCTIVITY, type RestMinutes } from '../../game/config'
 import { getLocale, LOCALE_INFO, LOCALES, t } from '../../i18n'
-import { meetingKeyLabel, STRIP_SIZES } from '../../../shared/ipc'
-import { ANCHORS, BREAK_TIPS, clampOpacity, MEETING_KEYS, POMO_BELLS, POMO_PRESETS, PROFILE_IDS, profileOf, UI_SCALES, UI_THEMES, type UiScale, type UiTheme } from '../../game/Settings'
+import { meetingKeyLabel, POMO_KEYS, pomoKeyLabel, SHOT_KEYS, shotKeyLabel, STRIP_SIZES } from '../../../shared/ipc'
+import { ANCHORS, BREAK_TIPS, clampOpacity, HOVER_DIMS, MEETING_KEYS, POMO_CHAINS, POMO_BELLS, POMO_PRESETS, PROFILE_IDS, profileOf, UI_SCALES, UI_THEMES, type UiScale, type UiTheme } from '../../game/Settings'
 import { HUD_ACTIONS, pickQuick, type HudAction } from '../../game/HudQuick'
 import { button, choice, el, section, setText, slider, toggle, tip } from '../dom'
 import { jukeboxBlock } from '../jukeboxBlock'
+import { quietBlock } from '../quietBlock'
 import { studyBlock } from '../studyBlock'
 import { baseTheme } from '../../game/packs/PackSchema'
 import { packCredit, packsBlock } from '../packsBlock'
@@ -53,6 +54,26 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     )
   }
   root.append(prof)
+
+  // (L5·74) Horario tranquilo: hasta dos franjas al día.
+  const quiet = quietBlock(world, set)
+  root.append(quiet.root)
+
+  // (L5·77) Atajos globales, siempre de una lista cerrada.
+  const extraNote = el('div', 'tb-small')
+  if (actions.desktop) {
+    const keys = section(t('ui.set.keys'), 'tablet')
+    const none = t('ui.set.noKey')
+    keys.append(
+      el('div', 'tb-small tb-muted', t('ui.set.pomoKey')),
+      choice(POMO_KEYS.map((k) => ({ value: k, label: pomoKeyLabel(k) || none })), s().pomoKey, (v) => set({ pomoKey: v })),
+      el('div', 'tb-small tb-muted', t('ui.set.shotKey')),
+      choice(SHOT_KEYS.map((k) => ({ value: k, label: shotKeyLabel(k) || none })), s().shotKey, (v) => set({ shotKey: v })),
+      extraNote,
+      el('div', 'tb-small tb-muted', t('ui.set.keysNote')),
+    )
+    root.append(keys)
+  }
 
   // Descanso en la base: la historia solo avanza con la computadora en uso.
   const rest = section(t('ui.set.rest'), 'moon')
@@ -117,6 +138,7 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     choice([{ value: 'diorama' as const, label: t('ui.set.viewDiorama') }, { value: 'focus' as const, label: t('ui.set.viewFocus') }], s().viewMode, (v) => set({ viewMode: v })),
     el('div', 'tb-small tb-muted', t('ui.set.strip')),
     choice(STRIP_SIZES.map((id) => ({ value: id, label: t(`strip.${id}`) })), s().strip, (v) => set({ strip: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.stripMini')),
     el('div', 'tb-small tb-muted', t('ui.set.uiScale')),
     choice(UI_SCALES.map((k) => ({ value: String(k), label: `${Math.round(k * 100)} %` })), String(s().uiScale), (v) => {
       const k = UI_SCALES.find((x) => String(x) === v)
@@ -124,6 +146,9 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     }),
     toggle(t('ui.set.colorblind'), s().colorblind, (v) => set({ colorblind: v })),
     toggle(t('ui.set.shake'), s().screenShake, (v) => set({ screenShake: v })),
+    // (L5·75) Noche de oficina.
+    toggle(t('ui.set.softNight'), s().softNight, (v) => set({ softNight: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.softNightNote')),
     phaseBtn,
   )
   if (actions.desktop) {
@@ -172,6 +197,7 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     slider(t('ui.set.pomoFocus'), s().pomoFocus, PC.focusMin, PC.focusMax, PC.focusStep, (v) => set({ pomoFocus: v }), mins),
     slider(t('ui.set.pomoRest'), s().pomoBreak, PC.restMin, PC.restMax, 1, (v) => set({ pomoBreak: v }), mins),
   )
+  const boost = (i: number): number => Math.round((POMODORO.chain.boosts[i] ?? 0) * 100)
   const paintCustom = (): void => {
     custom.hidden = s().pomoPreset !== 'custom'
   }
@@ -183,6 +209,13 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
       paintCustom()
     }),
     custom,
+    // (L5·72) Focos seguidos.
+    el('div', 'tb-small tb-muted', t('ui.set.chain')),
+    choice(POMO_CHAINS.map((n) => ({ value: String(n), label: `\u00d7${n}` })), String(s().pomoChain), (v) => {
+      const n = POMO_CHAINS.find((x) => String(x) === v)
+      if (n !== undefined) set({ pomoChain: n })
+    }),
+    el('div', 'tb-small tb-muted', t('ui.hud.chainTip', { a: boost(0), b: boost(1), c: boost(2) })),
     el('div', 'tb-small tb-muted', t('ui.set.pomoBell')),
     choice(POMO_BELLS.map((id) => ({ value: id, label: t(`bell.${id}`) })), s().pomoBell, (v) => {
       set({ pomoBell: v })
@@ -205,7 +238,7 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
   // (L3·39) Ahorro de batería.
   const power = section(t('ui.set.power'), 'battery')
   const powerLine = el('div', 'tb-small tb-muted')
-  power.append(toggle(t('ui.set.batterySaver'), s().batterySaver, (v) => set({ batterySaver: v })), powerLine)
+  power.append(toggle(t('ui.set.batterySaver'), s().batterySaver, (v) => set({ batterySaver: v })), el('div', 'tb-small tb-muted', t('ui.set.batteryNote')), powerLine)
   if (actions.desktop) root.append(power)
 
   const audio = section(t('ui.set.audio'), 'sound')
@@ -245,7 +278,13 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
   scene.append(
     choice([{ value: 'full' as const, label: t('ui.set.sceneFull') }, { value: 'ground' as const, label: t('ui.set.sceneGround') }], s().sceneryMode, (v) => set({ sceneryMode: v })),
     slider(t('ui.set.opacity'), s().sceneryOpacity, 0.35, 1, 0.05, (v) => set({ sceneryOpacity: clampOpacity(v) })),
-    toggle(t('ui.set.dim'), s().dimOnHover, (v) => set({ dimOnHover: v })),
+    // (L5·78) Qué hace la franja bajo el cursor.
+    el('div', 'tb-small tb-muted', t('ui.set.hover')),
+    choice(HOVER_DIMS.map((id) => ({ value: id, label: t(`hover.${id}`) })), s().hoverDim, (v) => set({ hoverDim: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.hoverNote')),
+    // (L5·71) Reloj discreto.
+    toggle(t('ui.set.clock'), s().sceneClock, (v) => set({ sceneClock: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.clockNote')),
     toggle(t('ui.set.weather'), s().weatherEnabled, (v) => set({ weatherEnabled: v })),
     toggle(t('ui.set.seasonal'), s().seasonalPark, (v) => set({ seasonalPark: v })),
     toggle(t('ui.park.tour'), s().parkTour, (v) => set({ parkTour: v })),
@@ -293,6 +332,11 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     const cur = profileOf(s())
     setText(profNote, cur ? t(`profile.${cur}.tip`) : t('ui.set.profileCustom'))
     if (actions.desktop) setText(keyNote, actions.meetingKeyFree() ? '' : t('toast.keyTakenText'))
+    if (actions.desktop) {
+      const free = actions.extraKeysFree()
+      setText(extraNote, free.pomo && free.shot ? '' : t('toast.keyTakenText'))
+    }
+    quiet.update()
     juke.update()
     study.update()
     // La gramola también enciende la música.

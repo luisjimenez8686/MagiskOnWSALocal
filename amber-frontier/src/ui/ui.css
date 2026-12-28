@@ -1285,3 +1285,57 @@ html.photo .doctor-card { display: none; }
 .tb-service.won .tb-strong { color: var(--gold); }
 .tb-squad-count { flex: none; white-space: nowrap; }
 .tb-squad-page { padding: 1px 0 1px 7px; border-left: 2px solid; }
+
+/* ---- (L5·72, 77) Desplegable del Pomodoro: con qué empezar o qué hacer con el que está en marcha ---- */
+.hud-pop [hidden] { display: none; }
+.hud-pop-box { display: flex; flex-direction: column; gap: 3px; }
+.hud-pop .tb-row { flex-wrap: nowrap; justify-content: flex-start; }
+.hud-pop .tb-row > .tb-small { white-space: nowrap; margin-right: 2px; }
+.hud-chain { min-width: 26px; justify-content: center; font-variant-numeric: tabular-nums; }
+html.snug .hud-pop-box > .tb-row { flex-wrap: wrap; }
+
+/* ---- (L5·73) Boletín de los lunes ---- */
+.week-card { display: flex; flex-direction: column; gap: 5px; background: var(--slate-2); border: 1px solid var(--gold-line); border-radius: 4px; padding: 6px 8px; margin-bottom: 6px; }
+.week-title { color: var(--gold-soft); font-weight: bold; }
+.week-close { flex: none; font: inherit; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; line-height: 15px; cursor: pointer; }
+.week-close:hover { border-color: var(--amber); color: var(--amber); }
+.week-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.week-main > .tb-grow { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.week-total { font-size: 10px; color: var(--ink); }
+.week-hours { font-size: 17px; line-height: 1.05; font-weight: bold; color: var(--amber); font-variant-numeric: tabular-nums; }
+.week-best, .week-stat { display: inline-flex; align-items: center; gap: 4px; }
+.week-stat { white-space: nowrap; }
+.week-plot { display: flex; gap: 4px; align-items: flex-end; }
+.week-col { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.week-stack { width: 11px; display: flex; flex-direction: column; justify-content: flex-end; border-bottom: 1px solid var(--edge); }
+.week-col:hover .week-stack { filter: brightness(1.2); }
+.week-day { font-size: 9px; line-height: 1; color: var(--muted); }
+
+/* ---- (L5·74) Horarios tranquilos ---- */
+.quiet-slot { display: flex; flex-direction: column; gap: 5px; background: var(--track); border: 1px solid var(--line); border-radius: 3px; padding: 5px 6px; }
+.quiet-slot > .tb-stack { display: flex; flex-direction: column; gap: 5px; }
+.quiet-time { display: inline-flex; align-items: center; gap: 5px; }
+.quiet-time > .tb-input { width: 74px; text-align: center; font-variant-numeric: tabular-nums; }
+.quiet-time > .tb-input::-webkit-calendar-picker-indicator { display: none; }
+
+/* ---- (L5·75) Noche de oficina: la interfaz también baja un punto ---- */
+html.soft-night .hud, html.soft-night .park-nav, html.soft-night .isle-nav, html.soft-night .mini-bar, html.soft-night .tablet, html.soft-night .return-card, html.soft-night .doctor-card, html.soft-night .coach { filter: brightness(0.86); }
+
+/* ---- (L5·76) Cinta mínima de 48 px ---- */
+.mini-bar { display: none; }
+html.mini .hud, html.mini .park-nav, html.mini .isle-nav, html.mini .attack-box, html.mini .fork-box, html.mini .coach, html.mini .return-card, html.mini .doctor-card { display: none !important; }
+html.mini .mini-bar {
+  position: fixed; left: 8px; bottom: calc((var(--strip, 48px) - 24px * var(--ui-scale, 1)) / 2 / var(--ui-scale, 1)); zoom: var(--ui-scale, 1);
+  display: flex; gap: 4px; align-items: center; font: 11px var(--font); color: var(--ink); pointer-events: none;
+}
+html.mini.edge-top .mini-bar { bottom: auto; top: calc((var(--strip, 48px) - 24px * var(--ui-scale, 1)) / 2 / var(--ui-scale, 1)); }
+.mini-bar > * { pointer-events: auto; height: 24px; }
+.mini-bar .hidden { display: none; }
+.mini-clock { font-variant-numeric: tabular-nums; font-weight: bold; }
+.mini-clock:empty { display: none; }
+.mini-pomo.paused .mini-clock { opacity: 0.6; }
+.mini-alert { border-color: var(--bad-line); color: var(--bad-soft); font-weight: bold; animation: hud-alert 1.4s ease-in-out infinite; }
+html.meeting .mini-bar { opacity: 0.4; transition: opacity 0.2s ease; }
+html.meeting .mini-bar:hover { opacity: 1; }
+html.photo .mini-bar { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .mini-alert { animation: none; } }

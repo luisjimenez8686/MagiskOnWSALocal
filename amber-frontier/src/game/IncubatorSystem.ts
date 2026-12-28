@@ -169,12 +169,12 @@ export class IncubatorSystem {
     return this.out
   }
 
-  /** Pomodoro completado: +35 % al huevo actual y 25 % de variante rara. */
-  pomodoroCompleted(): readonly IncubatorOutcome[] {
+  /** Pomodoro completado: +35 % al huevo actual ((L5·72) más en una serie) y 25 % de variante rara. */
+  pomodoroCompleted(boost: number = INCUBATOR.pomodoroBoost): readonly IncubatorOutcome[] {
     this.out.length = 0
     const e = this.current
     if (!e) return this.out
-    e.progress += this.eggTime(e.species) * INCUBATOR.pomodoroBoost
+    e.progress += this.eggTime(e.species) * boost
     if (!e.rare && this.rng() < INCUBATOR.pomodoroRareChance) {
       e.rare = true
       this.out.push({ type: 'rareSecured', species: e.species })

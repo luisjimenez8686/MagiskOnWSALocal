@@ -6,6 +6,7 @@ import { clump, tuft } from '../art/nature'
 import { Painter, ramp, rgb, tone, type RGB } from '../art/Painter'
 import { gradePhase } from '../backgrounds/biomeKit'
 import { motion } from '../Motion'
+import { soft } from '../softLight'
 import { AQUA, FERN, GREEN, LEAF, PINK, RED, STONE, TERRA, WARM, YEL } from './parkKit'
 
 /**
@@ -301,7 +302,7 @@ export class ParkSignals {
       const w = Math.round(b.width * Math.abs(turn))
       if (w > 4) {
         ctx.globalCompositeOperation = 'lighter'
-        ctx.globalAlpha = Math.abs(turn) * (dark ? 0.85 : 0.5)
+        ctx.globalAlpha = soft.beam * Math.abs(turn) * (dark ? 0.85 : 0.5)
         if (turn > 0) ctx.drawImage(b, x + 3, ly - 11, w, b.height)
         else {
           ctx.save()

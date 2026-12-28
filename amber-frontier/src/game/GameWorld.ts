@@ -19,7 +19,7 @@ import {
   awardMedals, hasNews, letterCount, type LetterId, newLetterFacts, type NewMedal, newServiceFacts, newSquadLife,
   readDiary, rename, sendLetters, SERVICE, type ServiceStat, type SquadLife, unreadPages, writeDiary,
 } from './crew/SquadLife'
-import { HOMECOMING, KEEPSAKE, MASTERY_HATCH, SERVICE_GOAL } from './config'
+import { HOMECOMING, KEEPSAKE, MASTERY_HATCH, SERVICE_GOAL, SOFT_NIGHT } from './config'
 import { HERD_SCENE, NIGHT_FX, NIGHT_WATCH, SIDE_FORK, SKY, STALK, TRAVERSE, TRUST, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
@@ -58,7 +58,8 @@ import { newPrestigeState, patentsFor, type PrestigeState } from './sanctuary/Pr
 import { computeReputation, newReputation } from './sanctuary/Reputation'
 import { calSeal, cheapestUpgrade, nextCost, type ModuleChoice, type NextPiece } from './progression/Calibration'
 import { WorldEventSystem, type WorldEventKind, type WorldEventOutcome } from './sanctuary/WorldEventSystem'
-import { PomodoroSystem } from './PomodoroSystem'
+import { chainBoost, PomodoroSystem } from './PomodoroSystem'
+import { FocusReportSystem } from './FocusReportSystem'
 import { CLADE_IDS, Cladogram, cladeBonusAt, CLADE_BONUS } from './progression/Cladogram'
 import { AchievementSystem, achievementName, type AchievementId, type AchievementStats } from './progression/AchievementSystem'
 import { comeBack, newWorkday, type ReturnReport, type Workday } from './progression/Workday'
@@ -70,6 +71,8 @@ import { DEFAULT_SETTINGS, isCalm, pomodoroPlan, type Settings } from './Setting
 import { EyeBreak } from './wellbeing/EyeBreak'
 import { FocusLog } from './wellbeing/FocusLog'
 import { DayLog, newDayReport, type DayReport } from './wellbeing/DayLog'
+import { MiniWalk } from './MiniWalk'
+import { inSpan, minuteOf, quietChange, quietSlotAt, type QuietMode, type QuietSlot } from './wellbeing/QuietHours'
 import { BreakCare } from './wellbeing/BreakCare'
 import { BreakTeam } from './world/BreakTeam'
 import { markSeen, newNoveltyFlags, noveltyOf, type NoveltyFlags, type NoveltyNow, type NoveltySeen, type NoveltySpot } from './progression/Novelty'
@@ -407,6 +410,19 @@ export class GameWorld {
   readonly focusLog = new FocusLog([])
   /** (L4·85) Pomodoros y rescates por día, (L4·87) aviso del descanso y el equipo descansando en la plaza. */
   readonly dayLog = new DayLog([])
+  /** (L5·73) Boletín semanal de enfoque. */
+  readonly bulletin = new FocusReportSystem()
+  /** Hora local, en minutos del día ((L5·71) reloj de la escena). */
+  localMinute = 0
+  /** (L5·75) Ahora mismo toca luz suave (noche de oficina). */
+  softLight = false
+  /** (L5·74) Franja tranquila en curso; `quietHold` = se están eligiendo las horas: que no cambie nada a mitad. */
+  quietSlot: QuietSlot | null = null
+  quietHold = false
+  /** (L5·76) El paseo por la cinta mínima, con su propio azar: verla no cambia nada de la partida. */
+  readonly mini = new MiniWalk(mulberry(0x4d1a1))
+  private quietWas: QuietMode | null = null
+  private clockSecond = -1
   readonly breakCare = new BreakCare()
   readonly breakTeam = new BreakTeam()
   private readonly dayBuf = newDayReport()
@@ -1369,6 +1385,8 @@ export class GameWorld {
     this.clockNow = now
     const dt = Math.min(MAX_DT, Math.max(0, rawDt))
     this.time += dt
+    this.localClock(now)
+    if (this.settings.strip === 'mini' && !this.hidden) this.strollMini(dt)
     if (this.restStep(dt, now)) return
     this.played += dt
     this.sinceActivity += dt
@@ -1448,7 +1466,7 @@ export class GameWorld {
     if (this.secondTimer + dt >= 1 || this.pomodoro.remaining(now) <= 0) this.logFocus(now)
     const pomo = this.pomodoro.update(now)
     if (pomo === 'completed') this.onPomodoroDone()
-    else if (pomo === 'breakOver') this.onBreakOver()
+    else if (pomo !== null) this.onBreakOver(pomo === 'nextFocus')
     const well = this.risk.mend(dt)
     if (well) this.onHealed(well)
     this.updateFlow(dt)
@@ -1698,6 +1716,10 @@ export class GameWorld {
     }
     const today = dateKey(new Date(now))
     this.streakSecond(today)
+    if (this.bulletin.check(new Date(now), this.focusLog.days, this.dayLog.days)) {
+      this.toasts.push(t('toast.bulletin'), t('toast.bulletinText'), '#fbbf24', 6)
+      this.events.push({ type: 'bulletin' })
+    }
     this.feastSecond(localDay(now))
     this.nextSecond()
     this.logSecond(today)
@@ -3661,6 +3683,7 @@ export class GameWorld {
     this.album.hatched(id)
     this.contracts.add('hatch')
     this.session.hatched++
+    this.dayLog.add(this.today, 'hatched')
   }
 
   /** Lo que sale de la incubadora. `away`: nacieron sin nadie delante (sin aviso por cría ni racha). Devuelve las crías. */
@@ -3680,6 +3703,7 @@ export class GameWorld {
       this.album.hatched(o.species)
       this.contracts.add('hatch')
       this.session.hatched++
+      this.dayLog.add(this.today, 'hatched')
       this.daily('hatch', 1)
       // (15) Los nacidos en la incubadora llegan como cría; (16) pueden traer morfo.
       // (L5·4) De una pareja elegida, antes de la tirada corriente, lo que hereda de sus progenitores.
@@ -6976,10 +7000,18 @@ export class GameWorld {
   }
 
   private onPomodoroDone(): void {
-    this.handleIncubator(this.incubator.pomodoroCompleted())
+    // (L5·72) En una serie, cada foco empuja más al huevo, y el último deja una Medalla.
+    const p = this.pomodoro
+    const boost = chainBoost(p.link)
+    this.handleIncubator(this.incubator.pomodoroCompleted(boost))
     this.focusLeft = PARK_COMBAT.focusSeconds
     this.refreshSquad()
-    this.toasts.push(t('toast.pomodoroDone'), t('toast.pomodoroText'), '#f59e0b', 6)
+    if (p.chained && p.link === p.links) {
+      this.contracts.state.medals += POMODORO.chain.medals
+      this.toasts.push(t('toast.chainDone', { n: p.links }), t('toast.chainDoneText', { p: Math.round(boost * 100), m: POMODORO.chain.medals }), '#fde047', 7)
+      this.events.push({ type: 'progressChanged' })
+    } else if (p.chained) this.toasts.push(t('toast.chainLink', { a: p.link, b: p.links }), t('toast.chainLinkText', { p: Math.round(boost * 100) }), '#f59e0b', 6)
+    else this.toasts.push(t('toast.pomodoroDone'), t('toast.pomodoroText'), '#f59e0b', 6)
     // Un buen descanso lo cura todo.
     let rested = false
     for (const id of SPECIALIST_IDS) if (this.risk.cure(id)) rested = true
@@ -6988,7 +7020,8 @@ export class GameWorld {
     this.particles.goldenAura(this.mode === 'park' ? 70 : this.specialistX(0), GROUND_Y - 20, 40, 18)
     this.events.push({ type: 'pomodoroDone' })
     this.daily('pomodoro', 1)
-    this.dayLog.add(dateKey(new Date()), 'pomodoros')
+    this.dayLog.add(this.today, 'pomodoros')
+    this.focusLog.finish(this.today, this.settings.focusTag)
     // (L3·34) Se ofrece descansar la vista (nunca en una reunión ni con la ventana oculta).
     if (this.settings.eyeBreak && !this.settings.meeting && !this.hidden) this.eyeBreak.start()
     // (F6·48) Descanso: el equipo vuelve al Parque y regresa a la expedición al terminar.
@@ -7000,11 +7033,74 @@ export class GameWorld {
     }
   }
 
-  private onBreakOver(): void {
+  /** `next` = la serie sigue y el foco siguiente ya corre. */
+  private onBreakOver(next: boolean): void {
+    this.leaveBreak()
+    const p = this.pomodoro
+    if (next) this.toasts.push(t('toast.nextFocus', { a: p.link, b: p.links }), t('toast.breakOverText'), '#38bdf8', 5)
+    else this.toasts.push(t('toast.breakOver'), t('toast.breakOverText'), '#38bdf8', 5)
+    this.events.push({ type: 'breakOver' })
+  }
+
+  /** De vuelta a la expedición si el descanso había llevado al Parque. */
+  private leaveBreak(): void {
     if (this.breakParked && this.mode === 'park') this.setMode('expedition')
     this.breakParked = false
-    this.toasts.push(t('toast.breakOver'), t('toast.breakOverText'), '#38bdf8', 5)
-    this.events.push({ type: 'breakOver' })
+  }
+
+  /** Día local del último paso, o el de hoy si aún no ha habido ninguno. */
+  private get today(): string {
+    return dateKey(new Date(this.clockNow || Date.now()))
+  }
+
+  /** (L5·76) Quien pasea por la cinta mínima: el favorito o, si no hay, con quien más vínculo se tiene. */
+  get miniSpecies(): SpeciesId | null {
+    const s = this.park.state
+    if (s.favorite !== null && s.enclosures[s.favorite]) return s.favorite
+    let best: SpeciesId | null = null
+    let top = -1
+    for (const id in s.enclosures) {
+      const e = s.enclosures[id as SpeciesId]
+      if (!e || e.count <= 0 || e.trust <= top) continue
+      top = e.trust
+      best = id as SpeciesId
+    }
+    return best
+  }
+
+  private strollMini(dt: number): void {
+    const id = this.miniSpecies
+    if (id === null) return
+    const d = SPECIES[id]
+    this.mini.step(dt, d.walkSpeed, d.diet === 'flyer' ? 'air' : d.diet === 'swimmer' ? 'sea' : 'land', this.emergency.active)
+  }
+
+  /** Una vez por segundo real, también en la base y con la ventana oculta: hora local, luz suave y franjas tranquilas. */
+  private localClock(now: number): void {
+    const sec = Math.floor(now / 1000)
+    if (sec === this.clockSecond) return
+    this.clockSecond = sec
+    const d = new Date(now)
+    this.localMinute = minuteOf(d)
+    this.softLight = this.settings.softNight && inSpan(this.localMinute, SOFT_NIGHT.from, SOFT_NIGHT.to)
+    this.quietStep(d.getDay())
+  }
+
+  /** (L5·74) Enciende y apaga el Modo Reunión o el Diorama Pacífico al entrar y salir de cada franja. */
+  private quietStep(weekday: number): void {
+    const s = this.settings
+    // Apagado a mano a mitad de la franja: el horario ya no lo toca hasta la siguiente.
+    if (s.quietAuto !== 'none' && !s[s.quietAuto]) this.settings = { ...s, quietAuto: 'none' }
+    this.quietSlot = quietSlotAt(s.quiet, this.localMinute, weekday)
+    const at = this.quietSlot?.mode ?? null
+    if (at === this.quietWas || this.quietHold) return
+    const patch = quietChange(this.settings, this.quietWas, at)
+    this.quietWas = at
+    if (!patch) return
+    this.settings = { ...this.settings, ...patch }
+    this.toasts.muted = isCalm(this.settings)
+    this.toasts.push(t('toast.quietEnd'), t('toast.quietEndText'), '#38bdf8', 5)
+    this.events.push({ type: 'quietHours' })
   }
 
   // ---------------------------------------------------------------- (F6) rutina
@@ -7166,7 +7262,7 @@ export class GameWorld {
 
   /** Un rescate o un nacimiento cuentan para la racha y (L4·85) para el resumen del día. */
   private noteRescue(): void {
-    const day = dateKey(new Date())
+    const day = this.today
     this.dayLog.add(day, 'rescued')
     if (this.streak.rescue(day)) this.onStreakDay()
   }
@@ -7824,7 +7920,27 @@ export class GameWorld {
     this.logFocus(now)
     this.eyeBreak.cancel()
     const [focus, rest] = pomodoroPlan(this.settings)
-    this.pomodoro.start(testMode ? POMODORO.testSeconds : focus, now, rest)
+    this.pomodoro.start(testMode ? POMODORO.testSeconds : focus, now, rest, testMode ? 1 : this.settings.pomoChain)
+  }
+
+  /**
+   * (L5·77) Un solo gesto para el Pomodoro (el atajo global): en reposo lo inicia, con foco lo pausa o lo reanuda, y en el
+   * descanso pasa ya al foco siguiente.
+   */
+  pomodoroToggle(now: number): 'start' | 'pause' | 'resume' {
+    const p = this.pomodoro
+    if (p.state === 'focus') {
+      this.logFocus(now)
+      p.togglePause(now)
+      return p.paused ? 'pause' : 'resume'
+    }
+    if (p.state === 'break' && p.link < p.links) {
+      p.endBreak(now)
+      return 'start'
+    }
+    this.leaveBreak()
+    this.startPomodoro(now)
+    return 'start'
   }
 
   cancelPomodoro(): void {
@@ -8336,6 +8452,7 @@ export class GameWorld {
       endgame: this.endgame,
       focusLog: this.focusLog.days,
       dayLog: this.dayLog.days,
+      focusReport: this.bulletin.state,
       novelty: { ...this.seen },
       panels: this.panels.state,
       phenomena: this.phenomena.state,
@@ -8397,6 +8514,10 @@ export class GameWorld {
     this.endgame = g.endgame
     this.focusLog.days = g.focusLog
     this.dayLog.days = g.dayLog
+    this.bulletin.state = g.focusReport
+    this.bulletin.ready = null
+    this.quietWas = g.settings.quietAuto === 'none' ? null : g.settings.quietAuto
+    this.clockSecond = -1
     this.crew = g.crew
     this.inspection.state = g.inspection
     this.inspection.left = 0

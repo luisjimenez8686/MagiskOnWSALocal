@@ -2,16 +2,18 @@ import { DAY_REPORT, FOCUS_LOG } from '../config'
 import { dayKeyAt, daySeconds, type FocusDay } from './FocusLog'
 
 /**
- * (L4·85) Lo que se hizo cada día además de enfocar: Pomodoros completados y dinosaurios rescatados. Lógica pura; se
- * guarda en la sección opcional `dayLog` y conserva los mismos días que el diario de enfoque.
+ * (L4·85) Lo que se hizo cada día además de enfocar: Pomodoros completados, dinosaurios que llegaron (rescatados o nacidos)
+ * y (L5·73) cuántos de ellos salieron de un huevo. Lógica pura; se guarda en la sección opcional `dayLog` y conserva los
+ * mismos días que el diario de enfoque.
  */
 export interface DayTally {
   /** AAAA-MM-DD (hora local). */
   day: string
   pomodoros: number
   rescued: number
+  hatched: number
 }
-export type TallyKind = 'pomodoros' | 'rescued'
+export type TallyKind = 'pomodoros' | 'rescued' | 'hatched'
 
 /** Resumen de hoy y promedio de los días de uso entre los 7 anteriores (`days` = cuántos fueron). */
 export interface DayReport {
@@ -33,7 +35,7 @@ export class DayLog {
     if (n <= 0) return
     let d = this.days.find((x) => x.day === day)
     if (!d) {
-      d = { day, pomodoros: 0, rescued: 0 }
+      d = { day, pomodoros: 0, rescued: 0, hatched: 0 }
       this.days.push(d)
       this.days.sort((a, b) => (a.day < b.day ? -1 : 1))
       if (this.days.length > FOCUS_LOG.keepDays) this.days.splice(0, this.days.length - FOCUS_LOG.keepDays)
@@ -85,7 +87,7 @@ export function parseDayLog(v: unknown): DayTally[] {
     const day = o['day']
     if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || seen.has(day)) continue
     seen.add(day)
-    out.push({ day, pomodoros: n(o['pomodoros']), rescued: n(o['rescued']) })
+    out.push({ day, pomodoros: n(o['pomodoros']), rescued: n(o['rescued']), hatched: n(o['hatched']) })
   }
   out.sort((a, b) => (a.day < b.day ? -1 : 1))
   return out.slice(-FOCUS_LOG.keepDays)

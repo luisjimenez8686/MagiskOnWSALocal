@@ -13,6 +13,7 @@ import { openEquipment, renderTeamTab } from './tabs/TeamTab'
 import { KEEP_FOCUS } from './speciesTools'
 import { TAB_IDS, type TabId } from './tabIds'
 import type { TabContext, TabRender } from './types'
+import { bulletinCard } from './bulletinCard'
 import { forgetHome, goHome, revealAnchor } from './views'
 
 const TABS: Readonly<Record<TabId, { icon: IconId; render: TabRender; live: boolean }>> = {
@@ -279,6 +280,15 @@ export class Tablet {
     this.dirty = false
     forgetHome()
     this.body.replaceChildren()
+    // (L5·73) El boletín de la semana espera arriba, en la pestaña que sea, hasta que se cierre.
+    const { world, actions } = this.ctx
+    if (world.bulletin.ready) {
+      this.body.append(bulletinCard(world.bulletin.ready, () => {
+        world.bulletin.dismiss()
+        actions.save()
+        this.buildBody()
+      }))
+    }
     this.updater = TABS[this.current].render(this.body, this.ctx)
     this.updater()
   }

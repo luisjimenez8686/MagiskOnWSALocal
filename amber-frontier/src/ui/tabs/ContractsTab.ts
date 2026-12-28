@@ -9,7 +9,7 @@ import { PALETTES } from '../../render/people/specialists'
 import { iconImg } from '../../render/IconArt'
 import { formatNumber } from '../../game/format'
 import { FOSSILS_PER_EGG } from '../../game/GameWorld'
-import { bar, button, el, section, setDisabled, setLabel, setText } from '../dom'
+import { bar, button, el, section, setDisabled, setLabel, setText, tip } from '../dom'
 import { budgetBlock } from '../budgetBlock'
 import { dayReportBlock } from '../dayReportBlock'
 import { grantsBlock } from '../grantsBlock'
@@ -54,12 +54,17 @@ const renderTodayPane: TabRender = (root, { world, actions }) => {
     return () => {
       b.classList.toggle('active', world.settings.focusTag === tag)
       // La etiqueta no cambia a mitad de un foco: los minutos ya contados serían de otra.
-      setDisabled(b, world.pomodoro.isFocus && world.settings.focusTag !== tag)
+      setDisabled(b, world.pomodoro.state === 'focus' && world.settings.focusTag !== tag)
     }
   })
   const pomoBtn = button(t('ui.focus.start'), () => (world.pomodoro.state === 'idle' ? world.startPomodoro(Date.now()) : world.cancelPomodoro()), 'timer')
   const chart = focusChart(world)
-  focus.append(tagRow, pomoBtn, chart.root)
+  // (L5·79) El diario entero, a una hoja de cálculo.
+  const csv = button(t('ui.focus.csv'), () => actions.exportFocus(), 'export')
+  tip(csv, t('ui.focus.csvTip'))
+  const focusBtns = el('div', 'tb-row tb-wrap')
+  focusBtns.append(pomoBtn, csv)
+  focus.append(tagRow, focusBtns, chart.root)
   root.append(focus)
   const cs = world.contracts
   // (L2·38) Misiones del Escritorio: 3 tareas reales del jugador (marcar = +15 % al huevo y fondos).

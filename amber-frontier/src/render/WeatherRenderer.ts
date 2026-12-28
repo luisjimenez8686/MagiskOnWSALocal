@@ -1,6 +1,7 @@
 import { GAME_HEIGHT, GROUND_Y, SKY_FADE } from '../game/config'
 import { isSea, type BiomeId, type WeatherKind } from '../game/world/biomes'
 import type { DayPhase } from '../game/world/DayNightSystem'
+import { soft } from './softLight'
 import { auroraSheet, BOLT_H, BOLT_W, boltArt, cloudGlow, dustSheet, ECLIPSE, eclipseArt, fogSheet, GLOW_W, goldMotes, mineralSheet, MOTE, sandStream, stormDeck, VEIL_W, type BoltArt } from './WeatherArt'
 
 /** Píxeles de ancho por gota (la densidad no depende del monitor) y tope de gotas. */
@@ -106,6 +107,9 @@ export class WeatherRenderer {
     ctx.globalAlpha = opacity
   }
 
+  /** (L5·80) Con batería: la mitad de lluvia, una sola capa de nubes y sin relámpagos lejanos. */
+  light = false
+
   draw(ctx: CanvasRenderingContext2D, kind: WeatherKind, time: number, width: number, opacity: number, phase: DayPhase = 'day'): void {
     if (kind === 'clear') return
     ctx.save()
@@ -150,12 +154,13 @@ export class WeatherRenderer {
   private rain(ctx: CanvasRenderingContext2D, time: number, width: number, slant = 0.16): void {
     const span = GROUND_Y - SKY_FADE
     const drops = Math.min(RAIN_MAX, Math.ceil(width / RAIN_SPACING))
+    const step = this.light ? 4 : 2
     // Lluvia lejana (tenue, corta, lenta) y cercana (larga, rápida): dos pasadas de un solo color.
     for (let near = 0; near < 2; near++) {
       ctx.fillStyle = near === 1 ? 'rgba(232, 244, 255, 0.85)' : 'rgba(96, 133, 170, 0.6)'
       const speed = near === 1 ? 300 : 190
       const len = near === 1 ? 6 : 4
-      for (let i = near; i < drops; i += 2) {
+      for (let i = near; i < drops; i += step) {
         const fall = (i * 61.7 + time * speed) % span
         // Cada gota cae en diagonal: x depende de su altura.
         const x = ((i * RAIN_SPACING + ((i * 7919) % 11) + 12 - fall * slant) % width + width) % width
@@ -166,7 +171,7 @@ export class WeatherRenderer {
       }
     }
     // Salpicaduras en el suelo: corona que se abre y onda que se apaga.
-    const splashes = Math.ceil(width / 26)
+    const splashes = Math.ceil(width / (this.light ? 60 : 26))
     for (let i = 0; i < splashes; i++) {
       const t = time * 2.6 + i * 0.37
       const p = t % 1
@@ -205,18 +210,18 @@ export class WeatherRenderer {
     ctx.globalCompositeOperation = 'source-atop'
     const deck = this.baked('deck')
     this.slide(ctx, deck[0], time * 9, SKY_FADE - 14, width)
-    this.slide(ctx, deck[1], -time * 5 + 190, SKY_FADE - 12, width)
+    if (!this.light) this.slide(ctx, deck[1], -time * 5 + 190, SKY_FADE - 12, width)
     const glow = this.baked('glow')[0]
     if (glow) {
       const s = Math.floor(time / SHEET_EVERY)
       const u = (time - s * SHEET_EVERY) / SHEET_SECONDS
-      if (u < 1) {
+      if (u < 1 && !this.light) {
         // Dos latidos, el segundo más tenue.
-        ctx.globalAlpha = opacity * Math.abs(Math.sin(u * Math.PI * 2)) * (u < 0.5 ? 0.8 : 0.45)
+        ctx.globalAlpha = opacity * soft.bolt * Math.abs(Math.sin(u * Math.PI * 2)) * (u < 0.5 ? 0.8 : 0.45)
         ctx.drawImage(glow, ((s * 617 + 150) % (width + GLOW_W)) - GLOW_W / 2, SKY_FADE - 10)
       }
       if (t < BOLT_END) {
-        const k = t < BOLT_LEADER ? 0.25 : t < BOLT_STROKE ? 1 : 1 - (t - BOLT_STROKE) / (BOLT_END - BOLT_STROKE)
+        const k = soft.bolt * (t < BOLT_LEADER ? 0.25 : t < BOLT_STROKE ? 1 : 1 - (t - BOLT_STROKE) / (BOLT_END - BOLT_STROKE))
         ctx.globalAlpha = opacity * k
         ctx.drawImage(glow, Math.round(bx + BOLT_W / 2 - GLOW_W / 2), SKY_FADE - 12)
         // Claridad general, muy suave.
@@ -235,6 +240,12 @@ export class WeatherRenderer {
         // La guía baja a saltos.
         const h = Math.ceil(((Math.floor((t / BOLT_LEADER) * 5) + 1) / 5) * BOLT_H)
         ctx.drawImage(b.leader, 0, 0, BOLT_W, h, bx, y, BOLT_W, h)
+      } else if (soft.on) {
+        // (L5·75) De noche en la oficina no hay descarga blanca: solo el rescoldo, que asoma y se apaga.
+        const u = (t - BOLT_LEADER) / (BOLT_END - BOLT_LEADER)
+        ctx.globalAlpha = opacity * Math.min(1, u * 5) * (1 - u) * 0.6
+        ctx.drawImage(b.ember, bx, y)
+        ctx.globalAlpha = opacity
       } else if (t < BOLT_STROKE) ctx.drawImage(b.stroke, bx, y)
       else {
         const f = t < BOLT_RETURN ? 0.6 : 1 - (t - BOLT_RETURN) / (BOLT_END - BOLT_RETURN)
@@ -245,7 +256,7 @@ export class WeatherRenderer {
     } else if (t > BOLT_EVERY - 1) this.bolts[(n + 1) % BOLTS] ??= boltArt(((n + 1) % BOLTS) * 5 + 2)
     const slant = 0.34 + 0.12 * Math.sin(time * 0.6)
     this.rain(ctx, time, width, slant)
-    this.rain(ctx, time + 3.7, width, slant)
+    if (!this.light) this.rain(ctx, time + 3.7, width, slant)
   }
 
   /** Aurora boreal: dos cortinas de rayos que se cruzan y respiran en la parte alta del cielo. */

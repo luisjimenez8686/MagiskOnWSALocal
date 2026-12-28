@@ -1,6 +1,7 @@
-import { DEFAULT_STRIP, DUCK_KEYS, stripSizeFrom, type DuckKeyId, WINDOW_ANCHORS, type StripSize, type WindowAnchor } from '../../shared/ipc'
+import { DEFAULT_STRIP, DUCK_KEYS, POMO_KEYS, SHOT_KEYS, stripSizeFrom, type DuckKeyId, type PomoKeyId, type ShotKeyId, WINDOW_ANCHORS, type StripSize, type WindowAnchor } from '../../shared/ipc'
 import { isLocale, type Locale } from '../i18n/types'
 import { isFocusTag, type FocusTag } from './wellbeing/FocusLog'
+import { DEFAULT_QUIET, parseQuietAuto, parseQuietSlots, type QuietAuto, type QuietSlots } from './wellbeing/QuietHours'
 import { isPhotoFrame, parseStickers, type PhotoFrameId, type PhotoSticker } from './PhotoFrames'
 import { isAudioFileName, MUSIC, type BreakBehavior, type MusicPiece, type MusicSource } from './audio/MusicSystem'
 import { MUSIC_SCENES } from './audio/Themes'
@@ -8,7 +9,7 @@ import { parseStudyPresets, STUDY_PRESETS, STUDY_WHEN, type StudyLevels, type St
 import { parseHudQuick, type HudAction } from './HudQuick'
 import { packKey } from './packs/packKey'
 import { isAttackPlan, type AttackPlan } from './Standoff'
-import { PRESENCE, PRODUCTIVITY, type RestMinutes } from './config'
+import { POMODORO, PRESENCE, PRODUCTIVITY, type RestMinutes } from './config'
 
 /** Escenario completo con parallax o solo la franja de suelo (cero obstrucción). */
 export type SceneryMode = 'full' | 'ground'
@@ -28,8 +29,12 @@ export interface Settings {
   sceneryMode: SceneryMode
   /** Opacidad del escenario 0.35..1. */
   sceneryOpacity: number
-  /** Atenuar la franja al 30 % con el cursor encima (sin nada clicable y con el panel cerrado). */
-  dimOnHover: boolean
+  /** Con el cursor encima (sin nada clicable y con el panel cerrado): nada, toda la franja al 30 % o (L5·78) solo un claro alrededor. */
+  hoverDim: HoverDim
+  /** (L5·71) Reloj discreto dentro de la escena, con la cuenta atrás del Pomodoro. */
+  sceneClock: boolean
+  /** (L5·75) Noche de oficina: de 21:00 a 06:00 baja el brillo y casi todos los destellos. */
+  softNight: boolean
   /** (21) Modo oficina: vocalizaciones de dinosaurios suaves y espaciadas. */
   officeMode: boolean
   /** Vista del parque: safari en islas con el Rover o recintos clásicos. */
@@ -68,8 +73,10 @@ export interface Settings {
   debugHitboxes: boolean
   /** (F6·45) Diorama (todo el paisaje) o Foco (solo suelo y personajes, HUD mínimo). */
   viewMode: ViewMode
-  /** (F6·46) Tamaño de la franja en pantalla: 96, 140, 175 o 210 px. */
+  /** (F6·46, L5·76) Tamaño de la franja en pantalla: 48 (cinta mínima), 96, 140, 175 o 210 px. */
   strip: StripSize
+  /** (L5·76) Tamaño al que se vuelve desde la cinta mínima (nunca ella misma). */
+  stripBack: StripSize
   /** (F6·46) Anclaje horizontal de la ventana en el monitor. */
   anchor: Anchor
   /** (F6·46) Ocultar la ventana cuando otra app está a pantalla completa (Windows). */
@@ -84,6 +91,14 @@ export interface Settings {
   pomoFocus: number
   pomoBreak: number
   pomoBell: PomoBell
+  /** (L5·72) Focos seguidos de una serie (1 = uno suelto). */
+  pomoChain: PomoChain
+  /** (L5·77) Atajos globales del Pomodoro y de la postal. */
+  pomoKey: PomoKeyId
+  shotKey: ShotKeyId
+  /** (L5·74) Franjas horarias tranquilas y el modo que hayan puesto ellas. */
+  quiet: QuietSlots
+  quietAuto: QuietAuto
   /** (L4·87) Aviso de agua o de estiramiento durante el descanso. */
   breakTip: BreakTip
   /** (L4·84) Los dos accesos rápidos de la barra. */
@@ -138,6 +153,12 @@ export const UI_THEMES: readonly UiTheme[] = ['slate', 'parchment', 'sub', 'cont
 /** (L4·86) Tonos de finalización. */
 export type PomoBell = 'field' | 'harp' | 'sonar'
 export const POMO_BELLS: readonly PomoBell[] = ['field', 'harp', 'sonar']
+/** (L5·72) Focos por serie. */
+export type PomoChain = 1 | 2 | 3 | 4
+export const POMO_CHAINS: readonly PomoChain[] = [1, 2, 3, 4]
+/** (L5·78) Qué pasa con la franja bajo el cursor. */
+export type HoverDim = 'off' | 'strip' | 'spot'
+export const HOVER_DIMS: readonly HoverDim[] = ['off', 'strip', 'spot']
 /** (L4·87) Qué se recuerda en los descansos. */
 export type BreakTip = 'off' | 'water' | 'stretch' | 'both'
 export const BREAK_TIPS: readonly BreakTip[] = ['off', 'water', 'stretch', 'both']
@@ -204,7 +225,9 @@ export const DEFAULT_SETTINGS: Settings = {
   locale: null,
   sceneryMode: 'full',
   sceneryOpacity: 1,
-  dimOnHover: false,
+  hoverDim: 'off',
+  sceneClock: false,
+  softNight: false,
   officeMode: false,
   parkView: 'classic',
   weatherEnabled: true,
@@ -233,6 +256,7 @@ export const DEFAULT_SETTINGS: Settings = {
   debugHitboxes: false,
   viewMode: 'diorama',
   strip: DEFAULT_STRIP,
+  stripBack: DEFAULT_STRIP,
   anchor: 'full',
   autoHideFullscreen: true,
   uiScale: 1,
@@ -241,6 +265,11 @@ export const DEFAULT_SETTINGS: Settings = {
   pomoFocus: PRODUCTIVITY.custom.focus,
   pomoBreak: PRODUCTIVITY.custom.rest,
   pomoBell: 'field',
+  pomoChain: 1,
+  pomoKey: 'none',
+  shotKey: 'none',
+  quiet: DEFAULT_QUIET,
+  quietAuto: 'none',
   breakTip: 'off',
   hudQuick: ['mode', 'pomodoro'],
   autoParkBreak: true,
@@ -297,7 +326,10 @@ export function parseSettings(raw: unknown): Settings {
     locale: isLocale(r['locale']) ? r['locale'] : null,
     sceneryMode: r['sceneryMode'] === 'ground' ? 'ground' : 'full',
     sceneryOpacity: clampOpacity(num(r['sceneryOpacity'], d.sceneryOpacity, 0, 1)),
-    dimOnHover: bool(r['dimOnHover'], d.dimOnHover),
+    // Antes era un sí o no: quien atenuaba la franja entera lo conserva.
+    hoverDim: oneOf(r['hoverDim'], HOVER_DIMS, r['dimOnHover'] === true ? 'strip' : d.hoverDim),
+    sceneClock: bool(r['sceneClock'], d.sceneClock),
+    softNight: bool(r['softNight'], d.softNight),
     officeMode: bool(r['officeMode'], d.officeMode),
     parkView: r['parkView'] === 'safari' ? 'safari' : 'classic',
     weatherEnabled: bool(r['weatherEnabled'], d.weatherEnabled),
@@ -328,6 +360,7 @@ export function parseSettings(raw: unknown): Settings {
     debugHitboxes: bool(r['debugHitboxes'], d.debugHitboxes),
     viewMode: r['viewMode'] === 'focus' ? 'focus' : 'diorama',
     strip: stripSizeFrom(r['strip'], r['compact']),
+    stripBack: r['stripBack'] === 'mini' ? d.stripBack : stripSizeFrom(r['stripBack'], false),
     anchor: (ANCHORS as readonly unknown[]).includes(r['anchor']) ? (r['anchor'] as Anchor) : d.anchor,
     autoHideFullscreen: bool(r['autoHideFullscreen'], d.autoHideFullscreen),
     uiScale: (UI_SCALES as readonly unknown[]).includes(r['uiScale']) ? (r['uiScale'] as UiScale) : d.uiScale,
@@ -336,6 +369,11 @@ export function parseSettings(raw: unknown): Settings {
     pomoFocus: Math.round(num(r['pomoFocus'], d.pomoFocus, PRODUCTIVITY.custom.focusMin, PRODUCTIVITY.custom.focusMax)),
     pomoBreak: Math.round(num(r['pomoBreak'], d.pomoBreak, PRODUCTIVITY.custom.restMin, PRODUCTIVITY.custom.restMax)),
     pomoBell: oneOf(r['pomoBell'], POMO_BELLS, d.pomoBell),
+    pomoChain: POMO_CHAINS.find((n) => n === r['pomoChain'] && n <= POMODORO.chain.max) ?? d.pomoChain,
+    pomoKey: oneOf(r['pomoKey'], POMO_KEYS, d.pomoKey),
+    shotKey: oneOf(r['shotKey'], SHOT_KEYS, d.shotKey),
+    quiet: parseQuietSlots(r['quiet']),
+    quietAuto: parseQuietAuto(r['quietAuto']),
     breakTip: oneOf(r['breakTip'], BREAK_TIPS, d.breakTip),
     hudQuick: parseHudQuick(r['hudQuick'], d.hudQuick),
     autoParkBreak: bool(r['autoParkBreak'], d.autoParkBreak),

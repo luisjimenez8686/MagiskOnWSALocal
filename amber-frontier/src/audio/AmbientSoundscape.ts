@@ -29,6 +29,8 @@ export interface AmbientTarget {
   duck: number
   /** Solo la callan el silencio general, la pausa y el equipo descansando en la base. */
   still: boolean
+  /** (L5·80) Con batería: dos camas como mucho y la mitad de sonidos sueltos. */
+  light: boolean
 }
 
 /** Dónde está el jugador, para el oído. */
@@ -114,6 +116,14 @@ export function bedsFor(biome: Setting, weather: WeatherKind, isNight: boolean):
   return m
 }
 
+/** (L5·80) Con batería solo siguen las dos camas que más se oyen. */
+export function lightBeds(m: Record<Bed, number>): Record<Bed, number> {
+  const loud = [...BEDS].sort((a, b) => m[b] * BED_RMS[b] - m[a] * BED_RMS[a]).slice(0, 2)
+  const out = { ...m }
+  for (const b of BEDS) if (!loud.includes(b)) out[b] = 0
+  return out
+}
+
 /** Nivel general: con los ajustes de fábrica el paisaje queda claramente por debajo de la música. */
 export const AMBIENT_LEVEL = 0.85
 /** Animales y sonidos sueltos de un lugar: cada clima trae los suyos y espacia (o calla) a la fauna. */
@@ -135,10 +145,12 @@ export class AmbientSoundscape {
   /** Llamar a 5 Hz. */
   update(t: AmbientTarget): void {
     const audible = t.enabled && !t.muted && !t.quiet && t.volume > 0
-    const key = audible ? `${t.biome}|${t.weather}|${t.night ? 1 : 0}|${t.volume.toFixed(2)}|${t.duck}` : 'off'
+    const key = audible ? `${t.biome}|${t.weather}|${t.night ? 1 : 0}|${t.volume.toFixed(2)}|${t.duck}|${t.light ? 1 : 0}` : 'off'
     if (key !== this.key) {
       this.key = key
-      this.place.set(audible ? t.volume * t.duck * AMBIENT_LEVEL : 0, audible ? bedsFor(t.biome, t.weather, t.night) : null, audible ? callersFor(t.biome, t.weather, t.night) : [])
+      const beds = audible ? bedsFor(t.biome, t.weather, t.night) : null
+      const callers = audible ? callersFor(t.biome, t.weather, t.night) : []
+      this.place.set(audible ? t.volume * t.duck * AMBIENT_LEVEL : 0, beds && t.light ? lightBeds(beds) : beds, t.light ? callers.map((c) => ({ ...c, every: c.every * 2 })) : callers)
     }
     if (audible) this.place.tend()
     const mixed = this.study.update(t.studyOn && !t.muted && !t.still, t.study, t.night, t.duck)

@@ -16,6 +16,8 @@ export interface FocusDay {
   day: string
   /** Segundos por etiqueta (orden de FOCUS_TAGS). */
   secs: [number, number, number, number]
+  /** (L5·79) Pomodoros acabados con cada etiqueta. Falta en los días de antes de anotarse así. */
+  done?: [number, number, number, number]
 }
 
 /** Clave local del día `offset` días después de `d` (al mediodía: inmune al cambio de hora). */
@@ -31,8 +33,7 @@ export function daySeconds(d: FocusDay): number {
 export class FocusLog {
   constructor(public days: FocusDay[]) {}
 
-  add(day: string, tag: FocusTag, seconds: number): void {
-    if (seconds <= 0) return
+  private at(day: string): FocusDay {
     let d = this.days.find((x) => x.day === day)
     if (!d) {
       d = { day, secs: [0, 0, 0, 0] }
@@ -40,8 +41,22 @@ export class FocusLog {
       this.days.sort((a, b) => (a.day < b.day ? -1 : 1))
       if (this.days.length > FOCUS_LOG.keepDays) this.days.splice(0, this.days.length - FOCUS_LOG.keepDays)
     }
-    const i = FOCUS_TAGS.indexOf(tag)
-    d.secs[i as 0 | 1 | 2 | 3] = Math.min(86400, d.secs[i as 0 | 1 | 2 | 3] + seconds)
+    return d
+  }
+
+  add(day: string, tag: FocusTag, seconds: number): void {
+    if (seconds <= 0) return
+    const d = this.at(day)
+    const i = FOCUS_TAGS.indexOf(tag) as 0 | 1 | 2 | 3
+    d.secs[i] = Math.min(86400, d.secs[i] + seconds)
+  }
+
+  /** (L5·79) Un Pomodoro acabado con esa etiqueta. */
+  finish(day: string, tag: FocusTag): void {
+    const d = this.at(day)
+    const i = FOCUS_TAGS.indexOf(tag) as 0 | 1 | 2 | 3
+    const done = (d.done ??= [0, 0, 0, 0])
+    done[i] = Math.min(999, done[i] + 1)
   }
 
   /** Últimos 7 días (hoy el último), con ceros donde no hubo enfoque. */
@@ -65,12 +80,15 @@ export function parseFocusLog(v: unknown): FocusDay[] {
     const day = o['day']
     const secs = o['secs']
     if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || seen.has(day) || !Array.isArray(secs)) continue
-    const n = (i: number): number => {
-      const x: unknown = secs[i]
-      return typeof x === 'number' && Number.isFinite(x) ? Math.min(86400, Math.max(0, Math.floor(x))) : 0
+    const n = (from: readonly unknown[], i: number, max: number): number => {
+      const x = from[i]
+      return typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(0, Math.floor(x))) : 0
     }
     seen.add(day)
-    out.push({ day, secs: [n(0), n(1), n(2), n(3)] })
+    const entry: FocusDay = { day, secs: [n(secs, 0, 86400), n(secs, 1, 86400), n(secs, 2, 86400), n(secs, 3, 86400)] }
+    const done = o['done']
+    if (Array.isArray(done)) entry.done = [n(done, 0, 999), n(done, 1, 999), n(done, 2, 999), n(done, 3, 999)]
+    out.push(entry)
   }
   out.sort((a, b) => (a.day < b.day ? -1 : 1))
   return out.slice(-FOCUS_LOG.keepDays)

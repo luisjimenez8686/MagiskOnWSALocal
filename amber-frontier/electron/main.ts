@@ -1,12 +1,13 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import path from 'node:path'
-import { DEFAULT_WINDOW_PREFS, IpcChannel, duckKeyLabel, meetingKeyLabel, sanitizeWindowPrefs, type MainSettings, type TrayPref } from '../shared/ipc'
+import { DEFAULT_WINDOW_PREFS, IpcChannel, duckKeyLabel, meetingKeyLabel, sanitizeWindowPrefs, type ExtraKeyStatus, type MainSettings, type TrayPref } from '../shared/ipc'
 import { isLocale, localeFromSystem, setLocale } from '../src/i18n'
 import { ActivityTracker } from './activityTracker'
 import { registerBossKey, unregisterBossKey } from './bossKey'
 import { registerCardExport } from './cardExport'
 import { registerCosmeticPacks } from './cosmeticPacks'
-import { setDuckKey, setMeetingKey } from './meetingKey'
+import { registerCsvExport } from './csvExport'
+import { setDuckKey, setMeetingKey, setPomoKey, setShotKey } from './meetingKey'
 import { registerMusicFiles } from './musicFiles'
 import { notifyPomodoroDone, registerPowerWatch } from './power'
 import { registerPresence } from './presence'
@@ -25,6 +26,8 @@ let interactive = false
 const settings: MainSettings = { muted: false, activityEnabled: true, openAtLogin: false, locale: 'es', window: DEFAULT_WINDOW_PREFS }
 /** (F6·46) La ventana se ocultó sola porque otra app está a pantalla completa. */
 let autoHidden = false
+/** (L5·77) Si los atajos del Pomodoro y de la postal están libres. */
+let extraKeys: ExtraKeyStatus = { pomo: true, shot: true }
 const fullscreen = new FullscreenWatch((fs) => {
   if (!overlay || overlay.isDestroyed()) return
   if (fs && overlay.isVisible()) {
@@ -43,6 +46,11 @@ const fullscreen = new FullscreenWatch((fs) => {
 /** Cambio desde la bandeja: lo aplica y guarda el renderer, que lo devuelve por SyncSettings. */
 function sendTrayPref(pref: TrayPref): void {
   overlay?.webContents.send(IpcChannel.TrayPref, pref)
+}
+
+/** Un atajo global: solo se dice que se pulsó. */
+function sendKey(channel: typeof IpcChannel.PomodoroKey | typeof IpcChannel.ShotKey): void {
+  if (!paused && overlay && !overlay.isDestroyed()) overlay.webContents.send(channel)
 }
 
 // Una sola instancia: el overlay no debe duplicarse.
@@ -115,6 +123,13 @@ function registerIpc(): void {
     if (keyOk !== null) overlay.webContents.send(IpcChannel.MeetingKeyStatus, keyOk)
     const duckOk = setDuckKey(settings.window.duckKey, () => sendTrayPref({ kind: 'ducked', value: !windowPrefs().ducked }))
     if (duckOk !== null) overlay.webContents.send(IpcChannel.DuckKeyStatus, duckOk)
+    // (L5·77) En pausa no hay nada que iniciar ni que fotografiar.
+    const pomoOk = setPomoKey(settings.window.pomoKey, () => sendKey(IpcChannel.PomodoroKey))
+    const shotOk = setShotKey(settings.window.shotKey, () => sendKey(IpcChannel.ShotKey))
+    if (pomoOk !== null || shotOk !== null) {
+      extraKeys = { pomo: pomoOk ?? extraKeys.pomo, shot: shotOk ?? extraKeys.shot }
+      overlay.webContents.send(IpcChannel.ExtraKeyStatus, extraKeys)
+    }
     if (loginChanged) applyOpenAtLogin(settings.openAtLogin)
     setLocale(settings.locale)
     tray?.refreshMenu()
@@ -127,6 +142,7 @@ function registerIpc(): void {
   })
 
   registerCardExport(() => overlay)
+  registerCsvExport(() => overlay)
   registerMusicFiles(() => overlay)
   registerCosmeticPacks(() => overlay)
   registerSaveStorage(() => overlay)

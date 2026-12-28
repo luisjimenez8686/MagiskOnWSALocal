@@ -59,6 +59,27 @@ export interface BarPlan {
   notes: Note[]
 }
 
+/** (L5·80) Lo que solo adorna: es lo primero que se calla cuando hay que gastar menos. */
+const GARNISH: ReadonlySet<Voice> = new Set<Voice>(['tick', 'shaker', 'bells', 'cymbal'])
+
+/**
+ * (L5·80) El compás con menos voces, para la batería: sin adornos y, de cada acorde de un mismo instrumento, solo sus dos
+ * notas de fuera. La melodía, el bajo y el pulso quedan enteros, así que sigue siendo la misma pieza.
+ */
+export function lightNotes(notes: readonly Note[]): Note[] {
+  return notes.filter((n) => {
+    if (GARNISH.has(n.voice)) return false
+    let below = false
+    let above = false
+    for (const o of notes) {
+      if (o === n || o.voice !== n.voice || Math.abs(o.beat - n.beat) > 0.05) continue
+      if (o.midi < n.midi) below = true
+      else if (o.midi > n.midi) above = true
+    }
+    return !(below && above)
+  })
+}
+
 // ---------- Partitura ----------
 
 const STEP: Readonly<Record<string, number>> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }

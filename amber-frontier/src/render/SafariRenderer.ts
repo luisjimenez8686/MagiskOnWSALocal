@@ -42,6 +42,7 @@ import { DINO_STEPS } from './sprites/dinoTurn'
 import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from './turning'
 import type { SpecialistSheets } from './people/SpecialistSheets'
 import { SceneLight } from './SceneLight'
+import { soft } from './softLight'
 
 const MAX_DINO_H = 98
 /** Planos de pisada: los animales al fondo, después el Rover y, delante de él, las personas. */
@@ -661,14 +662,20 @@ export class SafariRenderer {
     if (sub) {
       ctx.drawImage(this.light.of(this.img('subFront', this.hull)), left, top)
       this.propeller(ctx, left + PROP_X, top + PROP_Y, w.time, s.moving)
+      ctx.globalAlpha = soft.beam
       ctx.drawImage(this.img('subBeam', subBeam), left + NAUTILUS_W - 16, top + 26)
+      ctx.globalAlpha = 1
       return
     }
     ctx.drawImage(this.light.of(night ? this.img('roverLit', this.lit) : this.img('roverFront', this.day)), left, top)
     if (this.wheels.length === 0) for (let k = 0; k < 4; k++) this.wheels.push(wheelArt(k))
     const wheel = this.wheels[((Math.floor(s.roverX / 3) % 4) + 4) % 4]
     if (wheel) for (const a of AXLES) ctx.drawImage(this.light.of(wheel), left + a - WHEEL / 2, ROVER_TOP + AXLE_Y - WHEEL / 2)
-    if (night) ctx.drawImage(this.img('roverBeam', roverBeam), left + 278, top + 44)
+    if (night) {
+      ctx.globalAlpha = soft.beam
+      ctx.drawImage(this.img('roverBeam', roverBeam), left + 278, top + 44)
+      ctx.globalAlpha = 1
+    }
   }
 
   /** Hélice de canto y su estela de burbujas. */

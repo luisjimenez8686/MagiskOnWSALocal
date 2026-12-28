@@ -4,6 +4,7 @@ import {
   IpcChannel,
   isSteamStatus,
   isTrayPref,
+  parseExtraKeys,
   parsePackFiles,
   parsePresence,
   sanitizeWindowPrefs,
@@ -89,6 +90,11 @@ const api: AmberFrontierApi = {
   },
   listPacks: async () => parsePackFiles(await ipcRenderer.invoke(IpcChannel.PacksList)),
   openPacksFolder: async () => (await ipcRenderer.invoke(IpcChannel.PacksOpen)) === true,
+  onPomodoroKey: (listener) => subscribe(IpcChannel.PomodoroKey, () => undefined, () => listener()),
+  onShotKey: (listener) => subscribe(IpcChannel.ShotKey, () => undefined, () => listener()),
+  onExtraKeyStatus: (listener) => subscribe(IpcChannel.ExtraKeyStatus, parseExtraKeys, listener),
+  saveShot: async (url) => (await ipcRenderer.invoke(IpcChannel.SaveShot, String(url))) === true,
+  exportCsv: async (rows) => (await ipcRenderer.invoke(IpcChannel.ExportCsv, Array.isArray(rows) ? rows.map((r) => r.map(String)) : [])) === true,
   onMusicToggle: (listener) => subscribe(IpcChannel.MusicToggle, () => undefined, () => listener()),
   onTrayPref: (listener) =>
     subscribe<TrayPref | null>(IpcChannel.TrayPref, (p) => (isTrayPref(p) ? p : null), (p) => {

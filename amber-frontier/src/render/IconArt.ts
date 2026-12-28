@@ -22,7 +22,7 @@ export type IconId =
   | 'biome_fern' | 'biome_canyon' | 'biome_lagoon' | 'biome_soon' | 'biome_marsh' | 'biome_boreal' | 'biome_caldera'
   | 'sun' | 'rain' | 'fog' | 'ash' | 'storm' | 'aurora' | 'sound' | 'music' | 'export' | 'import' | 'steam' | 'alert' | 'charge'
   | 'adrenaline'
-  | 'shield' | 'eye' | 'briefcase' | 'moon' | 'battery' | 'water' | 'stretch' | 'jukebox' | 'bell' | 'frame' | 'peace'
+  | 'shield' | 'eye' | 'briefcase' | 'moon' | 'battery' | 'water' | 'stretch' | 'jukebox' | 'bell' | 'frame' | 'grow' | 'peace'
   | 'biome_dunes' | 'biome_canopy' | 'biome_magnolia' | 'biome_permian' | 'biome_salt' | 'biome_golden' | 'biome_deep' | 'sandstorm' | 'spores' | 'mineral' | 'eclipse' | 'traverse'
   | 'biome_rift' | 'medal' | 'calendar' | 'migrate' | 'patent' | 'scroll'
   | `find_${NewFindId}`
@@ -762,6 +762,13 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId |
     px(ctx, 8, 7, '#fef3c7')
     fill(ctx, 4, 12, 9, 1, '#fde68a')
     fill(ctx, 4, 14, 9, 1, '#fde68a')
+  },
+  grow: (ctx) => {
+    // (L5·76) De la cinta mínima a la franja: un suelo bajo y una flecha que lo estira hacia arriba.
+    orect(ctx, 2, 12, 12, 2, '#f59e0b')
+    ostroke(ctx, 8, 9, 8, 4, 2, '#cbd5e1')
+    ostroke(ctx, 5, 6, 8, 3, 2, '#cbd5e1')
+    ostroke(ctx, 11, 6, 8, 3, 2, '#cbd5e1')
   },
   frame: (ctx) => {
     // (L4·84) Vista Foco: cuatro esquinas y el sujeto en medio.

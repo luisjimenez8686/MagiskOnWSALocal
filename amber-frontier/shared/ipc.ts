@@ -61,6 +61,16 @@ export const IpcChannel = {
   MeetingKeyStatus: 'meeting:key-status',
   /** (L5·9) main → renderer: ¿se pudo registrar el atajo de «Atenuar al 20 %»? Payload: boolean */
   DuckKeyStatus: 'duck:key-status',
+  /** (L5·77) main → renderer: se pulsó el atajo del Pomodoro (iniciar, pausar o seguir). Sin datos. */
+  PomodoroKey: 'pomodoro:key',
+  /** (L5·77) main → renderer: se pulsó el atajo de la postal. Sin datos. */
+  ShotKey: 'shot:key',
+  /** (L5·77) main → renderer: ¿se pudieron registrar? Payload: { pomo: boolean; shot: boolean } */
+  ExtraKeyStatus: 'extra:key-status',
+  /** (L5·77) renderer → main (invoke): guarda una postal PNG (data URL) en Imágenes, sin diálogo. Devuelve boolean. */
+  SaveShot: 'shot:save',
+  /** (L5·79) renderer → main (invoke): guarda una tabla como `.csv` con diálogo. Payload: string[][]. Devuelve boolean. */
+  ExportCsv: 'focus:export-csv',
   /** (L3·39) renderer → main (invoke): ¿el equipo funciona con batería? Devuelve boolean. */
   PowerGet: 'power:get',
   /** (L3·39) main → renderer: cambió la alimentación. Payload: boolean (true = batería) */
@@ -102,19 +112,46 @@ export const DUCK_ACCELERATORS = {
 export type DuckKeyId = keyof typeof DUCK_ACCELERATORS
 export const DUCK_KEYS: readonly DuckKeyId[] = ['ctrl_shift_f9', 'ctrl_shift_f10', 'ctrl_shift_f7', 'none']
 
-export function duckKeyLabel(id: DuckKeyId): string {
-  return (DUCK_ACCELERATORS[id] ?? '').replace('CommandOrControl', 'Ctrl')
+/** (L5·77) Atajos para iniciar, pausar y seguir el Pomodoro. Apagado de partida. */
+export const POMO_ACCELERATORS = {
+  ctrl_shift_f6: 'CommandOrControl+Shift+F6',
+  ctrl_shift_f11: 'CommandOrControl+Shift+F11',
+  ctrl_shift_f2: 'CommandOrControl+Shift+F2',
+  none: null,
+} as const
+export type PomoKeyId = keyof typeof POMO_ACCELERATORS
+export const POMO_KEYS: readonly PomoKeyId[] = ['ctrl_shift_f6', 'ctrl_shift_f11', 'ctrl_shift_f2', 'none']
+
+/** (L5·77) Atajos para guardar una postal del Santuario. Apagado de partida. */
+export const SHOT_ACCELERATORS = {
+  ctrl_shift_f12: 'CommandOrControl+Shift+F12',
+  ctrl_shift_f3: 'CommandOrControl+Shift+F3',
+  ctrl_shift_f4: 'CommandOrControl+Shift+F4',
+  none: null,
+} as const
+export type ShotKeyId = keyof typeof SHOT_ACCELERATORS
+export const SHOT_KEYS: readonly ShotKeyId[] = ['ctrl_shift_f12', 'ctrl_shift_f3', 'ctrl_shift_f4', 'none']
+
+/** Texto legible de un atajo ("Ctrl+Shift+F8"), o cadena vacía sin atajo. */
+const label = (accelerator: string | null): string => (accelerator ?? '').replace('CommandOrControl', 'Ctrl')
+export const duckKeyLabel = (id: DuckKeyId): string => label(DUCK_ACCELERATORS[id])
+export const meetingKeyLabel = (id: MeetingKeyId): string => label(MEETING_ACCELERATORS[id])
+export const pomoKeyLabel = (id: PomoKeyId): string => label(POMO_ACCELERATORS[id])
+export const shotKeyLabel = (id: ShotKeyId): string => label(SHOT_ACCELERATORS[id])
+
+/** (L5·77) ¿Quedó libre cada atajo? (true también si no se ha elegido ninguno). */
+export interface ExtraKeyStatus {
+  readonly pomo: boolean
+  readonly shot: boolean
 }
 
-/** Texto legible del atajo ("Ctrl+Shift+F8"), o cadena vacía sin atajo. */
-export function meetingKeyLabel(id: MeetingKeyId): string {
-  return (MEETING_ACCELERATORS[id] ?? '').replace('CommandOrControl', 'Ctrl')
-}
-
-/** Alto de la franja en pantalla (px). La escena lógica mide siempre 140: lo demás es tamaño de dibujo. */
-export const STRIP_HEIGHTS = { compact: 96, normal: 140, large: 175, huge: 210 } as const
+/**
+ * Alto de la franja en pantalla (px). La escena lógica mide siempre 140: lo demás es tamaño de dibujo. La cinta mínima
+ * (L5·76) es otra cosa: tiene su propia escena de 48 px, dibujada a su tamaño.
+ */
+export const STRIP_HEIGHTS = { mini: 48, compact: 96, normal: 140, large: 175, huge: 210 } as const
 export type StripSize = keyof typeof STRIP_HEIGHTS
-export const STRIP_SIZES: readonly StripSize[] = ['compact', 'normal', 'large', 'huge']
+export const STRIP_SIZES: readonly StripSize[] = ['mini', 'compact', 'normal', 'large', 'huge']
 export const DEFAULT_STRIP: StripSize = 'large'
 
 /** Tamaño guardado. Antes solo había «compacta sí o no»: quien la tenía la conserva; el resto estrena el tamaño grande. */
@@ -141,9 +178,12 @@ export interface WindowPrefs {
   /** (L5·9) Sonido al 20 % y su atajo global. */
   ducked: boolean
   duckKey: DuckKeyId
+  /** (L5·77) Atajos globales del Pomodoro y de la postal. */
+  pomoKey: PomoKeyId
+  shotKey: ShotKeyId
 }
 
-export const DEFAULT_WINDOW_PREFS: WindowPrefs = { strip: DEFAULT_STRIP, anchor: 'full', uiScale: 1, autoHideFullscreen: true, focusView: false, edge: 'bottom', peaceful: false, meeting: false, meetingKey: 'ctrl_shift_f8', ducked: false, duckKey: 'ctrl_shift_f9' }
+export const DEFAULT_WINDOW_PREFS: WindowPrefs = { strip: DEFAULT_STRIP, anchor: 'full', uiScale: 1, autoHideFullscreen: true, focusView: false, edge: 'bottom', peaceful: false, meeting: false, meetingKey: 'ctrl_shift_f8', ducked: false, duckKey: 'ctrl_shift_f9', pomoKey: 'none', shotKey: 'none' }
 
 /** Alto del área reservada al panel. */
 export const PANEL_AREA = 280
@@ -198,6 +238,8 @@ export function sanitizeWindowPrefs(v: unknown): WindowPrefs {
     meetingKey: typeof o['meetingKey'] === 'string' && Object.hasOwn(MEETING_ACCELERATORS, o['meetingKey']) ? (o['meetingKey'] as MeetingKeyId) : d.meetingKey,
     ducked: o['ducked'] === true,
     duckKey: DUCK_KEYS.find((k) => k === o['duckKey']) ?? d.duckKey,
+    pomoKey: POMO_KEYS.find((k) => k === o['pomoKey']) ?? d.pomoKey,
+    shotKey: SHOT_KEYS.find((k) => k === o['shotKey']) ?? d.shotKey,
   }
 }
 
@@ -215,6 +257,11 @@ export function isTrayPref(v: unknown): v is TrayPref {
   if (o['kind'] === 'edge') return (WINDOW_EDGES as readonly unknown[]).includes(o['value'])
   if (o['kind'] === 'strip') return (STRIP_SIZES as readonly unknown[]).includes(o['value'])
   return (o['kind'] === 'focusView' || o['kind'] === 'autoHideFullscreen' || o['kind'] === 'peaceful' || o['kind'] === 'meeting' || o['kind'] === 'ducked') && typeof o['value'] === 'boolean'
+}
+
+export function parseExtraKeys(v: unknown): ExtraKeyStatus {
+  const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
+  return { pomo: o['pomo'] !== false, shot: o['shot'] !== false }
 }
 
 /** Estado de Steam visto desde el renderer (todo false/null sin Steam: modo offline silencioso). */
@@ -372,6 +419,14 @@ export interface AmberFrontierApi {
   pickMusicFiles(): Promise<string[]>
   readMusicFile(path: string): Promise<Uint8Array | null>
   onMusicToggle(listener: () => void): () => void
+  /** (L5·77) Los atajos globales del Pomodoro y de la postal, y si alguno lo tiene otra aplicación. */
+  onPomodoroKey(listener: () => void): () => void
+  onShotKey(listener: () => void): () => void
+  onExtraKeyStatus(listener: (status: ExtraKeyStatus) => void): () => void
+  /** (L5·77) Guarda la postal en Imágenes sin preguntar. */
+  saveShot(pngDataUrl: string): Promise<boolean>
+  /** (L5·79) Guarda el diario de enfoque como `.csv`; las celdas se protegen en el proceso principal. */
+  exportCsv(rows: string[][]): Promise<boolean>
   /** (L5·10) Paquetes cosméticos de `packs/`, y abrir esa carpeta. */
   listPacks(): Promise<PackFileInfo[]>
   openPacksFolder(): Promise<boolean>

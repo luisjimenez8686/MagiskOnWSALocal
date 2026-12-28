@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { ATTACK, CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, JOURNEY, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS, PERSONA } from '../game/config'
+import { ATTACK, CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, HOVER_SPOT, JOURNEY, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS, PERSONA, SKY_FADE, SOFT_NIGHT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
@@ -42,7 +42,11 @@ import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { iconCanvas } from './IconArt'
 import { clipPool, wadeRipples } from './PoolArt'
 import { drawPuddle } from './PuddleArt'
-import { LAB_EGG_X } from './park/LabHouse'
+import { LAB_CLOCK_X, LAB_CLOCK_Y, LAB_EGG_X } from './park/LabHouse'
+import { MINI_H, MiniStrip } from './MiniStrip'
+import { CLOCK_W, SceneClock, type ClockMount } from './SceneClock'
+import { setSoft, soft } from './softLight'
+import { STRIP_HEIGHTS } from '../../shared/ipc'
 import { setCrest } from './Crest'
 import type { ParkCard } from '../game/ParkVisitCodec'
 import { SceneFade } from './SceneFade'
@@ -326,6 +330,15 @@ export class Renderer {
   private clean = false
   /** (L3·50) Avisos en la franja (el Modo Captura los apaga). */
   notices = true
+  /** (L5·71) Cartelito con la hora: en la fachada del Laboratorio y, cuando no se ve, colgado del cielo. */
+  private readonly sign = new SceneClock()
+  private readonly ribbon = new MiniStrip()
+  /** (L5·78) Dónde está el cursor (px de la escena; x < 0 = no hay claro) y cuánto se ha abierto el claro. */
+  private spotX = -1
+  private spotY = 0
+  private spotA = 0
+  private spotOn = false
+  private readonly spotArt = spotArt()
 
   constructor() {
     this.sea = new SeaVoyageRenderer(this.light, this.dolls)
@@ -352,10 +365,76 @@ export class Renderer {
     }
   }
 
+  /** (L5·78) El cursor pasa por una zona vacía de la franja, en px de la escena; null = no hay que abrir ningún claro. */
+  spot(x: number | null, y = 0): void {
+    this.spotOn = x !== null
+    if (x === null) return
+    this.spotX = x
+    this.spotY = y
+  }
+
+  /** (L5·76) Tamaño al que se ve quien pasea por la cinta, respecto del Parque, y medio largo suyo. */
+  get miniStar(): { readonly scale: number; readonly reach: number } {
+    return this.ribbon
+  }
+
+  /** (L5·76) La cinta mínima: dibuja en los píxeles del lienzo, sin escena ni avisos. */
+  drawMini(ctx: CanvasRenderingContext2D, w: GameWorld): void {
+    const dt = Math.max(0, Math.min(0.1, w.time - this.lastTime))
+    this.lastTime = w.time
+    this.shutter = this.sonar = this.crack = this.waveBanner = this.bossBanner = this.domeFlash = 0
+    this.signUp = false
+    setSoft(w.softLight)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.imageSmoothingEnabled = false
+    this.light.set(w.dayNight.phase, 1)
+    const { width } = ctx.canvas
+    this.ribbon.draw(ctx, w, this.light, width)
+    this.veil(ctx, width, MINI_H, dt, MINI_H / STRIP_HEIGHTS.mini)
+  }
+
+  /**
+   * Lo último antes de los avisos: (L5·75) la penumbra de la noche de oficina, solo sobre lo ya pintado, y (L5·78) el claro
+   * alrededor del cursor. `k`: px del lienzo por cada uno de los del claro.
+   */
+  private veil(ctx: CanvasRenderingContext2D, width: number, height: number, dt: number, k = 1): void {
+    if (soft.on) {
+      ctx.globalCompositeOperation = 'source-atop'
+      ctx.globalAlpha = SOFT_NIGHT.shade
+      ctx.fillStyle = '#0b1220'
+      ctx.fillRect(0, 0, width, height)
+    }
+    this.spotA = Math.max(0, Math.min(1, this.spotA + ((this.spotOn ? dt : -dt) / HOVER_SPOT.seconds)))
+    if (this.spotA > 0 && this.spotX >= 0) {
+      const r = HOVER_SPOT.radius * k
+      ctx.globalCompositeOperation = 'destination-out'
+      ctx.globalAlpha = (1 - HOVER_SPOT.rest) * this.spotA * this.spotA * (3 - 2 * this.spotA)
+      ctx.drawImage(this.spotArt, Math.round(this.spotX - r), Math.round(this.spotY - r), r * 2, r * 2)
+    }
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'source-over'
+  }
+
+  /** (L5·71) El reloj colgado del cielo: se aparta cuando un cartel o un aviso ocupan su sitio, y con la fachada a la vista. */
+  private hangClock(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, mount: ClockMount, free = true): void {
+    if (this.clean) return
+    const busy = this.waveBanner > 0 || this.bossBanner > 0 || w.eyeBreak.active || w.breakCare.tip !== null
+    this.sign.step(w.time, w.settings.sceneClock && free && !busy)
+    const small = width < SMALL_SCENE
+    const under = Math.ceil(Math.max(this.hudBottom, this.navBottom))
+    this.sign.draw(ctx, w, this.light, mount, Math.round(width * (small ? 0.5 : 0.42)), Math.max(SKY_FADE + (mount === 'balloon' ? 2 : 10), small ? under + 1 : 0))
+  }
+
+  /** Qué lo sostiene en la isla: un globo o, bajo el agua, dos cuerdas desde la superficie. */
+  private static mountOf(sea: boolean): ClockMount {
+    return sea ? 'rope' : 'balloon'
+  }
+
   draw(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const width = viewWidth(ctx)
     const dt = Math.max(0, Math.min(0.1, w.time - this.lastTime))
     this.lastTime = w.time
+    setSoft(w.softLight && !this.clean)
     this.dolls.frame()
     this.dolls.hurt = w.risk.state.hurt
     if (this.cheer > 0) this.cheer -= dt
@@ -377,6 +456,7 @@ export class Renderer {
     const scenery0 = focus ? 'ground' : s.sceneryMode
     const weatherOn = s.weatherEnabled && !focus
     const air = weatherOn && !w.lowPower
+    this.weather.light = w.lowPower
     toScreen(ctx)
     // (L4·46 y 48) Pintura y emblema: solo comparan y, si cambiaron, invalidan lo horneado.
     setCrest(w.crest)
@@ -415,7 +495,7 @@ export class Renderer {
       return
     }
     if (sailing) {
-      this.drawVoyage(ctx, w, width, phase, scenery0)
+      this.drawVoyage(ctx, w, width, phase, scenery0, dt)
       return
     }
     if (!w.campShown) {
@@ -445,6 +525,7 @@ export class Renderer {
           ctx.restore()
           this.light.set(phase, 1)
         }
+        this.hangClock(ctx, w, width, 'balloon')
         this.sky.drawFront(ctx, w, width, scenery, bare, this.clean)
       } else if (!w.mineVisit.below) this.drawSurface(ctx, w, width, w.view.px, dt)
       else {
@@ -460,10 +541,12 @@ export class Renderer {
           ctx.restore()
         }
         this.mine.draw(ctx, w, width, scenery, this.clean)
+        this.hangClock(ctx, w, width, 'rope')
       }
     } else if (w.tourShown) {
       this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart, this.sanct)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
+      this.hangClock(ctx, w, width, Renderer.mountOf(w.tour.env === 'aquatic' && w.tour.phase !== 'drive'))
       if (air && w.tour.env !== 'aquatic') this.weather.ambience(ctx, null, w.weather.kind, phase, w.time, width, scenery)
       const inc = w.visit.on ? null : w.park.incident
       if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
@@ -509,6 +592,14 @@ export class Renderer {
         this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
         ctx.translate(-cam, 0)
       }
+      if (s.sceneClock || this.sign.shown) {
+        // En la fachada del Laboratorio mientras se vea entera; si no, en el cielo.
+        const near = LAB_CLOCK_X + CLOCK_W > cam && LAB_CLOCK_X - CLOCK_W < cam + width && !how.ground
+        if (near && s.sceneClock && !this.clean) this.sign.wall(ctx, w, this.light, LAB_CLOCK_X, LAB_CLOCK_Y)
+        ctx.translate(cam, 0)
+        this.hangClock(ctx, w, width, 'balloon', !(near && LAB_CLOCK_X - CLOCK_W / 2 >= cam && LAB_CLOCK_X + CLOCK_W / 2 <= cam + width))
+        ctx.translate(-cam, 0)
+      }
       this.meals.draw(ctx, w.park, w.time)
       this.drawPark(ctx, w)
       this.pets.drawPlaza(ctx, w, w.lowPower ? 0 : w.time)
@@ -539,7 +630,7 @@ export class Renderer {
     this.drawEdges(ctx, width)
     // Flash del obturador: toda la franja, sin sacudida.
     if (this.shutter > 0) {
-      ctx.globalAlpha = FEEL.shutterAlpha * (this.shutter / FEEL.shutterSeconds)
+      ctx.globalAlpha = soft.flash * FEEL.shutterAlpha * (this.shutter / FEEL.shutterSeconds)
       ctx.fillStyle = '#fffbeb'
       ctx.fillRect(0, 0, width, GAME_HEIGHT)
       ctx.globalAlpha = 1
@@ -555,6 +646,7 @@ export class Renderer {
       ctx.fillRect(0, GAME_HEIGHT - 3, width, 1)
       ctx.globalAlpha = 1
     }
+    this.veil(ctx, width, GAME_HEIGHT, dt)
     if (this.notices) this.drawToasts(ctx, w, width)
     if (w.eyeBreak.active) this.drawEyeBreak(ctx, w, width)
     else if (w.breakCare.tip !== null) this.drawNotice(ctx, width, w.breakCare.tip === 'water' ? 'water' : 'stretch', t(`care.${w.breakCare.tip}`), this.careLabel, w.breakCare.alpha)
@@ -601,6 +693,7 @@ export class Renderer {
     this.island.drawPlaces(ctx, w, off, right)
     ctx.translate(off, 0)
     if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery, phase)
+    if (!away) this.hangClock(ctx, w, width, Renderer.mountOf(isSea(exp.biome)))
     // El equipo solo se dibuja si puede asomar algo suyo.
     const near = Math.abs(off) < width + TEAM_REACH
     // El polvo, las esporas o la corriente de la estación son de donde trabajan: se disipan al apartar la vista.
@@ -670,8 +763,10 @@ export class Renderer {
     const back = w.scenePhase
     if (this.backPhase !== back && this.bg.settled && (w.mode === 'expedition' ? this.scape.warm(w.expedition.biome, back) : this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic)))) this.backPhase = back
     this.base.draw(ctx, w, this.vehicles, s.sceneryOpacity, scenery !== 'full')
+    this.hangClock(ctx, w, width, 'balloon', this.restSeen > NOTICE_TIME)
     this.fade.after(ctx)
     this.drawEdges(ctx, width)
+    this.veil(ctx, width, GAME_HEIGHT, dt)
     if (this.notices) this.drawToasts(ctx, w, width)
     // El aviso se ve al llegar y luego deja la escena limpia: el HUD sigue diciendo «En el campamento».
     this.restSeen += dt
@@ -680,11 +775,13 @@ export class Renderer {
   }
 
   /** (L5·3) El barco de la Reserva entre dos islas, con el nombre de la que espera. La isla nueva se pinta mientras tanto. */
-  private drawVoyage(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, phase: DayPhase, scenery: SceneryMode): void {
+  private drawVoyage(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, phase: DayPhase, scenery: SceneryMode, dt: number): void {
     this.scape.warm(w.expedition.biome, phase)
     this.sea.draw(ctx, w, width, phase, w.settings.sceneryOpacity, scenery !== 'full')
+    this.hangClock(ctx, w, width, 'balloon')
     this.fade.after(ctx)
     this.drawEdges(ctx, width)
+    this.veil(ctx, width, GAME_HEIGHT, dt)
     if (this.notices) this.drawToasts(ctx, w, width)
     const v = w.voyage
     const a = Math.min(1, v.t * 3, (VOYAGE.seconds - v.t) * 2)
@@ -1982,6 +2079,23 @@ function edgeFade(): HTMLCanvasElement {
     g.fillStyle = '#000'
     g.fillRect(x, 0, 1, GAME_HEIGHT)
   }
+  return c
+}
+
+/** (L5·78) Claro del cursor: se borra del todo en el centro y se deshace hacia fuera. */
+function spotArt(): HTMLCanvasElement {
+  const n = HOVER_SPOT.radius * 2
+  const c = createCanvas(n, n)
+  const g = ctx2d(c)
+  const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2)
+  for (let k = 0; k <= 8; k++) {
+    const u = k / 8
+    // Meseta en el centro y borde suave.
+    const v = Math.max(0, Math.min(1, (1 - u) / 0.62))
+    r.addColorStop(u, `rgba(0, 0, 0, ${v * v * (3 - 2 * v)})`)
+  }
+  g.fillStyle = r
+  g.fillRect(0, 0, n, n)
   return c
 }
 

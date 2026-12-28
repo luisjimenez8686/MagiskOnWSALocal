@@ -1,19 +1,21 @@
 import './style.css'
 import './ui/ui.css'
-import { STEAM_OFFLINE, stripHeight, type PresenceReport, type TrayPref, type WindowPrefs } from '../shared/ipc'
+import { toCsv } from '../shared/csv'
+import { STEAM_OFFLINE, STRIP_HEIGHTS, stripHeight, type ExtraKeyStatus, type PresenceReport, type TrayPref, type WindowPrefs } from '../shared/ipc'
 import { AmbientSoundscape } from './audio/AmbientSoundscape'
 import type { StudyLevels } from './game/audio/StudyMix'
 import { MusicPlayer } from './audio/MusicPlayer'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
 import { GameLoop } from './engine/GameLoop'
 import { MusicSystem, trackNameFromPath, type MusicTrack } from './game/audio/MusicSystem'
-import { BATTERY_FPS, DUCK, GAME_HEIGHT, HIDDEN_TICK_MS, SAVE, SITE_PITCH, siteOf, TARGET_FPS } from './game/config'
+import { BATTERY_FPS, DUCK, GAME_HEIGHT, HIDDEN_TICK_MS, MINI_STRIP, SAVE, SITE_PITCH, siteOf, TARGET_FPS } from './game/config'
 import type { GameEvent as FxEvent } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
 import { setRarityMarks } from './game/speciesCatalog'
 import { parseSaveText } from './game/SaveSystem'
 import { previewOf, saveVersionOf } from './game/SavePreview'
 import { isCalm, isQuiet, studyLevels, WINDOW_PROFILES, type PomoBell, type Settings } from './game/Settings'
+import { focusRows } from './game/wellbeing/focusRows'
 import { getLocale, LOCALE_INFO, onLocaleChange, resolveLocale, setLocale, t } from './i18n'
 import { ClickThroughController } from './input/ClickThroughController'
 import { PointerInput } from './input/PointerInput'
@@ -31,6 +33,7 @@ import { isSea } from './game/world/biomes'
 import { setPackUniforms } from './render/people/specialists'
 import { dressTheme } from './ui/packTheme'
 import { Coach } from './ui/Coach'
+import { MiniBar } from './ui/MiniBar'
 import { DoctorCard } from './ui/DoctorCard'
 import { ReturnCard } from './ui/ReturnCard'
 import { AttackPrompt } from './ui/attackPrompt'
@@ -85,7 +88,7 @@ function persist(): void {
   saveStore.write(saveText())
 }
 function windowPrefsOf(s: Settings): WindowPrefs {
-  return { strip: s.strip, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus', edge: s.edge, peaceful: s.peaceful, meeting: s.meeting, meetingKey: s.meetingKey, ducked: s.ducked, duckKey: s.duckKey }
+  return { strip: s.strip, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus', edge: s.edge, peaceful: s.peaceful, meeting: s.meeting, meetingKey: s.meetingKey, ducked: s.ducked, duckKey: s.duckKey, pomoKey: s.pomoKey, shotKey: s.shotKey }
 }
 const syncMain = (): void => {
   const s = world.settings
@@ -97,8 +100,12 @@ let strip: number = GAME_HEIGHT
 const toGame = (): number => GAME_HEIGHT / strip
 /** El lienzo se acaba de borrar por un cambio de tamaño: hay que repintarlo aunque la escena esté congelada. */
 let canvasCleared = false
+/** Lo que falta para poner al día la interfaz (4 Hz); a 1 lo hace en el fotograma siguiente. */
+let uiTimer = 0
 /** Por debajo de este ancho (px, sin contar la escala de la interfaz) la ventana es pequeña y las barras se recogen. */
 const SNUG = 760
+/** (L5·76) Cinta mínima de 48 px: sin escena, HUD ni avisos. */
+const isMini = (): boolean => world.settings.strip === 'mini'
 function applyLayout(): void {
   const s = world.settings
   strip = stripHeight(windowPrefsOf(s))
@@ -107,6 +114,7 @@ function applyLayout(): void {
   root.setProperty('--ui-scale', String(s.uiScale))
   canvas.style.height = `${strip}px`
   document.documentElement.classList.toggle('edge-top', s.edge === 'top')
+  document.documentElement.classList.toggle('mini', isMini())
   // (L3·37) Modo Reunión: franja y HUD al 40 % (solo CSS).
   document.documentElement.classList.toggle('meeting', s.meeting)
   // (L3·43) Tema de la Tableta y el HUD: solo variables CSS.
@@ -229,20 +237,30 @@ function changeSettings(patch: Partial<Settings>): void {
   const prevLocale = world.settings.locale
   const wasMeeting = world.settings.meeting
   const wasMusicOff = world.settings.musicMuted
-  world.settings = { ...world.settings, ...patch }
+  // (L5·76) Al encogerse a la cinta se recuerda el alto al que volver.
+  const from = world.settings.strip
+  world.settings = { ...world.settings, ...patch, ...(patch.strip === 'mini' && from !== 'mini' ? { stripBack: from } : null) }
   // Al mover la mesa de ambiente se oye un momento, aunque ahora no tocara.
   if (patch.mixRain !== undefined || patch.mixFire !== undefined || patch.mixSea !== undefined || patch.mixCave !== undefined || patch.mixBreeze !== undefined) studyUntil = performance.now() + STUDY_PREVIEW_MS
   applySettings()
   applyPower()
   if (wasMusicOff && !world.settings.musicMuted) music.play()
-  if (world.settings.meeting && !wasMeeting) {
-    // (L3·37) En una reunión no debe quedar nada abierto ni ningún aviso a medias.
-    tablet.close()
-    world.toasts.items.length = 0
-  }
+  if (world.settings.meeting && !wasMeeting) enterMeeting()
   if (patch.locale !== undefined && patch.locale !== prevLocale && patch.locale !== null) setLocale(patch.locale)
   syncMain()
   persist()
+}
+
+/** (L3·37) En una reunión no debe quedar nada abierto ni ningún aviso a medias. */
+function enterMeeting(): void {
+  tablet.close()
+  world.toasts.items.length = 0
+}
+/** (L5·76) De la cinta mínima al alto de antes. */
+function growStrip(): void {
+  if (!isMini()) return
+  changeSettings({ strip: world.settings.stripBack })
+  tablet.rebuild()
 }
 
 let importing = false
@@ -371,6 +389,26 @@ const actions: UiActions = {
   power: () => ({ battery: onBattery, saving: world.lowPower }),
   meetingKeyFree: () => meetingKeyFree,
   duckKeyFree: () => duckKeyFree,
+  extraKeysFree: () => extraKeys,
+  save: persist,
+  // (L5·79) En la app lo escribe el proceso principal donde diga el jugador; en el navegador se descarga.
+  exportFocus: () => {
+    const rows = focusRows(world.focusLog.days, world.dayLog.days, [t('csv.date'), t('csv.minutes'), t('csv.tag'), t('csv.pomodoros')], (tag) => t(`focus.${tag}`))
+    const done = (ok: boolean): void => {
+      if (ok) world.toasts.push(t('toast.csvSaved'), '', '#f59e0b', 3)
+    }
+    if (typeof bridge?.exportCsv === 'function') {
+      void bridge.exportCsv(rows).then(done)
+      return
+    }
+    const a = document.createElement('a')
+    const url = URL.createObjectURL(new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' }))
+    a.href = url
+    a.download = 'amber-frontier-enfoque.csv'
+    a.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000)
+    done(true)
+  },
   steamStatus: () => (bridge ? steam.status : STEAM_OFFLINE),
   desktop: bridge !== undefined,
   reloadPacks,
@@ -403,6 +441,7 @@ if (DEBUG) (window as unknown as { amberPacks: typeof wearPacks }).amberPacks = 
 const hud = new Hud(uiRoot, world, { tablet: () => tablet.toggle(), photo: () => openPhoto(), set: (patch) => changeSettings(patch) })
 const attack = new AttackPrompt(uiRoot, world)
 const fork = new ForkPrompt(uiRoot, world)
+const miniBar = new MiniBar(uiRoot, world, { grow: growStrip, tablet: () => tablet.toggle() })
 const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch), () => actions.exportVisitPostcard())
 const islandNav = new IslandNav(uiRoot, world)
 const mineNav = new MineNav(uiRoot, world)
@@ -410,6 +449,7 @@ const skyNav = new SkyNav(uiRoot, world)
 const navBars = [parkNav, islandNav, mineNav, skyNav] as const
 function relabelBars(): void {
   hud.relabel()
+  miniBar.relabel()
   attack.relabel()
   fork.relabel()
   parkNav.relabel()
@@ -425,7 +465,7 @@ const coach = new Coach(uiRoot, world)
 const returnCard = new ReturnCard(uiRoot, world)
 const doctorCard = new DoctorCard(uiRoot, world, {
   // En una ventana pequeña ocupa el sitio de la Tableta: espera a que se cierre.
-  busy: () => !coach.root.classList.contains('hidden') || returnCard.isOpen || photo.isOpen || uiRoot.querySelector('.tb-dialog') !== null || (tablet.isOpen && document.documentElement.classList.contains('snug')),
+  busy: () => isMini() || !coach.root.classList.contains('hidden') || returnCard.isOpen || photo.isOpen || uiRoot.querySelector('.tb-dialog') !== null || (tablet.isOpen && document.documentElement.classList.contains('snug')),
   show: (tab, anchor) => tablet.show(tab, anchor),
 })
 
@@ -538,6 +578,31 @@ if (typeof bridge?.onDuckKeyStatus === 'function') {
     if (!ok) world.toasts.push(t('toast.keyTaken'), t('toast.keyTakenText'), '#fb923c', 6)
   })
 }
+// (L5·77) Los otros dos atajos: el Pomodoro y la postal.
+let extraKeys: ExtraKeyStatus = { pomo: true, shot: true }
+if (typeof bridge?.onExtraKeyStatus === 'function') {
+  bridge.onExtraKeyStatus((s) => {
+    const taken = (!s.pomo && extraKeys.pomo) || (!s.shot && extraKeys.shot)
+    extraKeys = s
+    if (taken) world.toasts.push(t('toast.keyTaken'), t('toast.keyTakenText'), '#fb923c', 6)
+  })
+}
+const POMO_TOAST = { start: 'toast.pomoStarted', pause: 'toast.pomoPaused', resume: 'toast.pomoResumed' } as const
+if (typeof bridge?.onPomodoroKey === 'function') {
+  bridge.onPomodoroKey(() => {
+    world.toasts.push(t(POMO_TOAST[world.pomodoroToggle(Date.now())]), '', '#f59e0b', 3)
+    sound.play('click', world.settings.officeMode)
+    uiTimer = 1
+  })
+}
+if (typeof bridge?.onShotKey === 'function') {
+  bridge.onShotKey(() => {
+    void bridge.saveShot(renderer.postcard(world).toDataURL('image/png')).then((ok) => {
+      world.toasts.push(t(ok ? 'toast.shotSaved' : 'toast.shotFailed'), '', ok ? '#f59e0b' : '#f87171', 4)
+      if (ok) sound.play('shutter', world.settings.officeMode)
+    })
+  })
+}
 if (typeof bridge?.onMusicToggle === 'function') {
   bridge.onMusicToggle(() => {
     music.applyPrefs(world.settings)
@@ -549,9 +614,9 @@ if (stored?.recovered && loaded) world.toasts.push(t('save.recoveredTitle'), t('
 // ---------- Entrada y click-through ----------
 const clickThrough = new ClickThroughController((interactive) => bridge?.setInteractive(interactive))
 const gameTop = (): number => (world.settings.edge === 'top' ? 0 : window.innerHeight - strip)
-clickThrough.addHitTester((x, y) => y >= gameTop() && y < gameTop() + strip && !photo.isOpen && world.isInteractiveAt(x * toGame(), (y - gameTop()) * toGame()))
-new PointerInput(canvas, (x, y) => { if (!photo.isOpen) world.click(x, y) }, {
-  can: (x, y) => !photo.isOpen && world.canPan(x, y),
+clickThrough.addHitTester((x, y) => !isMini() && y >= gameTop() && y < gameTop() + strip && !photo.isOpen && world.isInteractiveAt(x * toGame(), (y - gameTop()) * toGame()))
+new PointerInput(canvas, (x, y) => { if (!photo.isOpen && !isMini()) world.click(x, y) }, {
+  can: (x, y) => !photo.isOpen && !isMini() && world.canPan(x, y),
   move: (dx) => world.pan(-dx),
 }, toGame)
 bridge?.onActivityPulse(() => {
@@ -574,11 +639,19 @@ if (typeof bridge?.onPresence === 'function') {
   for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(type, () => world.presence.seen(), { passive: true, capture: true })
 }
 
-/** Atenuar con el cursor encima de la franja, sin nada clicable debajo y con la Tableta cerrada. */
+/**
+ * Con el cursor encima de la franja, sin nada clicable debajo y con la Tableta cerrada: se atenúa entera o (L5·78) se abre un
+ * claro a su alrededor.
+ */
 function updateDim(): void {
   const c = clickThrough.cursorPos
-  const dim = world.settings.dimOnHover && !tablet.isOpen && c !== null && c.y >= gameTop() && c.y < gameTop() + strip && !clickThrough.isInteractive
+  const how = world.settings.hoverDim
+  const over = how !== 'off' && !tablet.isOpen && c !== null && c.y >= gameTop() && c.y < gameTop() + strip && !clickThrough.isInteractive
+  const dim = over && how === 'strip'
   if (canvas.classList.contains('dimmed') !== dim) canvas.classList.toggle('dimmed', dim)
+  const k = isMini() ? MINI_STRIP.density : toGame()
+  if (over && how === 'spot' && c !== null) renderer.spot(c.x * k, (c.y - gameTop()) * k)
+  else renderer.spot(null)
 }
 
 function handleEvent(e: FxEvent): void {
@@ -596,10 +669,35 @@ function handleEvent(e: FxEvent): void {
   // La música también lo celebra, en su propia tonalidad.
   if (e.type === 'complete' || e.type === 'skeletonDone' || e.type === 'hatch') musicPlayer.flourish()
   if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)
+  quietEvents(e)
+}
+
+/** (L5·73–74) Lo que también vale con la ventana oculta: la franja tranquila que empieza o acaba y el boletín del lunes. */
+function quietEvents(e: FxEvent): void {
+  if (e.type === 'quietHours') {
+    applySettings()
+    applyPower()
+    if (world.settings.meeting) enterMeeting()
+    syncMain()
+    persist()
+    tablet.rebuild()
+    relabelBars()
+  } else if (e.type === 'bulletin') {
+    persist()
+    if (tablet.isOpen) tablet.rebuild()
+  }
 }
 
 /** HUD y barra de recorrido al día. En una ventana pequeña comparten la fila: el HUD se recoge en lo que la barra le deja. */
 function updateBars(): { readonly root: HTMLElement } | null {
+  if (isMini()) {
+    miniBar.update()
+    const { scale, reach } = renderer.miniStar
+    const edge = MINI_STRIP.room + reach
+    world.mini.room(miniBar.right * MINI_STRIP.density + edge, canvas.width - edge)
+    world.mini.scale = scale
+    return null
+  }
   const snug = document.documentElement.classList.contains('snug')
   if (!snug) {
     hud.reserve = 0
@@ -620,7 +718,6 @@ function updateBars(): { readonly root: HTMLElement } | null {
 
 // ---------- Bucle ----------
 let saveTimer = 0
-let uiTimer = 0
 /** Lugar que enseña la interfaz: al cambiar, HUD y barra se ponen al día en el mismo fotograma. */
 let uiPlace = ''
 let audioTimer = 0
@@ -659,8 +756,11 @@ const loop = new GameLoop({
       const nav = updateBars()
       renderer.hudBottom = (hud.root.getBoundingClientRect().bottom - gameTop()) * toGame()
       renderer.navBottom = nav === null ? 0 : Math.max(0, nav.root.getBoundingClientRect().bottom - gameTop()) * toGame()
+      document.documentElement.classList.toggle('soft-night', world.softLight)
+      // (L5·74) Mientras se eligen las horas, la franja nueva no apaga ni enciende nada.
+      world.quietHold = tablet.isOpen && tablet.tab === 'settings'
       coach.update()
-      returnCard.tick(0.25)
+      if (!isMini()) returnCard.tick(0.25)
       doctorCard.tick(0.25)
       tablet.tick()
       tooltip.tick()
@@ -680,6 +780,10 @@ const loop = new GameLoop({
   render: () => {
     if (photo.isOpen && !canvasCleared) return
     canvasCleared = false
+    if (isMini()) {
+      renderer.drawMini(ctx, world)
+      return
+    }
     renderer.draw(ctx, world)
     world.toasts.waiting = renderer.signUp
     parkNav.follow()
@@ -715,6 +819,7 @@ function tickAudio(): void {
   // (L4·82) El Hito Apex a la vista: bajo y percusión lo-fi muy suaves por encima de lo que suene.
   musicPlayer.apex = music.swell(!inPark && !fight && pulse.boss && !pulse.destination, now)
   musicPlayer.chime = s.volume <= 0
+  musicPlayer.light = world.lowPower
   musicPlayer.sync(music, night, isQuiet(s) || paused || world.resting)
   soundscape.update({
     biome: world.mode === 'park' || world.voyage.on ? 'park' : world.mineShown ? 'mine' : world.skyShown ? 'sky' : world.expedition.biome,
@@ -729,6 +834,7 @@ function tickAudio(): void {
     studyOn: world.voyage.on || s.mixWhen === 'always' || s.viewMode === 'focus' || world.pomodoro.state !== 'idle' || performance.now() < studyUntil,
     duck: s.ducked ? DUCK.level : 1,
     still: paused || world.resting,
+    light: world.lowPower,
   })
 }
 
@@ -751,6 +857,18 @@ applyPower()
 
 function resize(): void {
   document.documentElement.classList.toggle('snug', window.innerWidth / world.settings.uiScale < SNUG)
+  if (isMini()) {
+    // (L5·76) La cinta tiene su propia densidad; el mundo conserva el ancho que tendrá al volver al alto de antes.
+    const k = MINI_STRIP.density
+    if (canvas.width !== window.innerWidth * k || canvas.height !== strip * k) {
+      canvas.width = window.innerWidth * k
+      canvas.height = strip * k
+      canvasCleared = true
+    }
+    world.resize(Math.round((window.innerWidth * GAME_HEIGHT) / STRIP_HEIGHTS[world.settings.stripBack]))
+    uiTimer = 1
+    return
+  }
   // Asignar el tamaño borra el lienzo: si no cambia, no se toca (evita el parpadeo al cambiar un ajuste).
   // El lienzo lleva un número entero de píxeles por cada píxel del juego y el navegador lo ajusta al tamaño real:
   // así el dibujo y las letras se ven nítidos en cualquier tamaño de franja y con la pantalla a 125 o 150 %.
@@ -762,6 +880,7 @@ function resize(): void {
   canvasCleared = true
   ctx.imageSmoothingEnabled = false
   world.resize(width)
+  uiTimer = 1
 }
 window.addEventListener('resize', resize)
 resize()
@@ -780,6 +899,7 @@ function applyRunState(): void {
       syncRest()
       for (const e of world.events.drain()) {
         if (e.type === 'achievement') for (const fn of achievementListeners) fn(e.id)
+        else if (e.type === 'quietHours' || e.type === 'bulletin') quietEvents(e)
         // (L3·40) Fin de Pomodoro con la ventana oculta: aviso nativo si el jugador lo activó.
         // (L4·86) La campana suena igual: quien esconde la franja sigue contando con el temporizador.
         else if (e.type === 'breakOver') sound.play(BELL_SOUND[world.settings.pomoBell], false, 0.55)

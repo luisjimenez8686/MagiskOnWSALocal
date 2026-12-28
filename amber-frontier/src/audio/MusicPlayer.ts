@@ -1,5 +1,5 @@
 import type { MusicSystem, MusicTrack } from '../game/audio/MusicSystem'
-import { Composer, SCORE, type Mood, type Note } from '../game/audio/Score'
+import { Composer, lightNotes, SCORE, type Mood, type Note } from '../game/audio/Score'
 import type { MusicScene, Voice } from '../game/audio/Themes'
 import { BAKE_RATE, INSTRUMENTS, roomImpulse } from './instruments'
 import { SampleBank } from './SampleBank'
@@ -45,6 +45,8 @@ export class MusicPlayer {
   /** Entrada seca y entrada de la sala, comunes a todas las piezas. */
   private bus: GainNode | null = null
   private room: ConvolverNode | null = null
+  private wet: GainNode | null = null
+  private saving = false
   private tone: BiquadFilterNode | null = null
   private bank: SampleBank | null = null
   /** Pieza que suena; la saliente se funde y se retira sola (`retire`). */
@@ -59,6 +61,8 @@ export class MusicPlayer {
   tension = 0
   /** (L4·82) Nivel de la capa del Hito Apex (0–1). */
   apex = 0
+  /** (L5·80) Con batería: menos notas a la vez y sin la sala, que es lo que más cuesta calcular. */
+  light = false
   /** Los efectos están apagados: el fin del Pomodoro lo marca la música con tres notas. */
   chime = false
 
@@ -125,6 +129,7 @@ export class MusicPlayer {
     room.connect(wet)
     wet.connect(bus)
     this.room = room
+    this.wet = wet
     return ctx
   }
 
@@ -170,6 +175,7 @@ export class MusicPlayer {
       else if (ctx.currentTime - this.quietSince > music.fadeSeconds + QUIET_SECONDS) void ctx.suspend()
     }
     this.setNight(night)
+    this.setSaving(this.light)
     const now = ctx.currentTime
     if (playing) {
       // Cambio de fuente o de pista: fundido de salida y arranque de la nueva.
@@ -220,6 +226,18 @@ export class MusicPlayer {
     if (night === this.night || !this.ctx || !this.tone) return
     this.night = night
     this.tone.frequency.setTargetAtTime(night ? MIX.toneNight : MIX.toneDay, this.ctx.currentTime, 2)
+  }
+
+  /** La sala se apaga poco a poco y, ya en silencio, se desenchufa: así deja de calcularse. */
+  private setSaving(on: boolean): void {
+    const { ctx, wet, bus } = this
+    if (on === this.saving || !ctx || !wet || !bus) return
+    this.saving = on
+    if (!on) wet.connect(bus)
+    this.ramp(wet, on ? 0 : MIX.wet, ctx.currentTime, SAVING_SECONDS)
+    if (on) window.setTimeout(() => {
+      if (this.saving) wet.disconnect()
+    }, (SAVING_SECONDS + 0.5) * 1000)
   }
 
   private stopSources(): void {
@@ -291,7 +309,7 @@ export class MusicPlayer {
     if (v.nextBarTime < ctx.currentTime - 0.5) v.nextBarTime = ctx.currentTime + 0.1
     while (v.nextBarTime < ctx.currentTime + LOOKAHEAD) {
       const bar = v.composer.next(this.mood, this.night, this.tension, this.apex)
-      for (const n of bar.notes) this.play(ctx, v, n, v.nextBarTime, bar.beatSeconds)
+      for (const n of this.light ? lightNotes(bar.notes) : bar.notes) this.play(ctx, v, n, v.nextBarTime, bar.beatSeconds)
       v.nextBarTime += bar.beats * bar.beatSeconds
     }
   }
@@ -438,6 +456,8 @@ export class MusicPlayer {
   }
 }
 
+/** (L5·80) Lo que tarda la sala en irse o en volver (s). */
+const SAVING_SECONDS = 2.5
 /** Fin del enfoque: re, la, re. */
 const CADENCE: readonly number[] = [74, 81, 86]
 
