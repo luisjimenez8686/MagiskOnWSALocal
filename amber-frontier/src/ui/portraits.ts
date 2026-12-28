@@ -8,7 +8,11 @@ import type { Look } from '../game/park/Lineage'
 import type { Crest } from '../game/progression/Livery'
 import { crestArt } from '../render/Crest'
 import { doctorPortrait } from '../render/people/doctor'
+import type { Face } from '../render/people/Figure'
+import type { Kit } from '../render/people/kits'
 import { specialistPortrait } from '../render/people/sheets'
+import type { ServiceStat } from '../game/crew/SquadLife'
+import { serviceMedal } from '../render/ServiceMedalArt'
 import type { InspectRank } from '../game/park/Inspection'
 import type { PieceId } from '../game/park/Pedestals'
 import { pieceArt } from '../render/park/PedestalArt'
@@ -48,9 +52,14 @@ export function portraitImg(url: string, cls = 'tb-portrait'): HTMLImageElement 
   return img
 }
 
-export function specialistPortraitUrl(id: SpecialistId, m: SpecialistState, c: Cosmetic): string {
+export function specialistPortraitUrl(id: SpecialistId, m: SpecialistState, c: Cosmetic, kit: Kit | null = null, face: Face = 'calm'): string {
   const g = shownGear(m, c)
-  return cached(`s:${id}:${g.gear}:${g.outfit}:${g.gadget}:${c.palette}:${c.hideHat ? 1 : 0}`, () => specialistPortrait(id, { ...g, ...c }))
+  return cached(`s:${id}:${g.gear}:${g.outfit}:${g.gadget}:${c.palette}:${c.hideHat ? 1 : 0}:${c.pack}:${kit ?? ''}:${face}`, () => specialistPortrait(id, { ...g, ...c }, kit, face))
+}
+
+/** (L5·70) Insignia de servicio, ganada o por ganar. */
+export function serviceMedalUrl(id: SpecialistId, k: ServiceStat, won: boolean): string {
+  return cached(`sm:${k}:${won ? 1 : 0}`, () => serviceMedal(id, k, won))
 }
 
 /** Dra. Mar Arce: sonríe cuando el encargo está listo. */

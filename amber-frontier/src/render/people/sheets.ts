@@ -2,7 +2,7 @@ import type { SpecialistId } from '../../game/SpecialistSystem'
 import { Painter } from '../art/Painter'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
 import { helm } from './drivers'
-import { AXIS, CELL_H, CELL_W, SOLE, type Pose } from './Figure'
+import { AXIS, CELL_H, CELL_W, SOLE, type Face, type Pose } from './Figure'
 import type { Kit } from './kits'
 import { MOVES, poseOf, type Move } from './moves'
 import { setGlow } from '../Emissive'
@@ -84,10 +84,12 @@ export function drivingFigure(id: SpecialistId, tiers: GearTiers, kit: Kit | nul
 /** De cara, dónde quedan las manos respecto del centro del cuerpo y de los hombros. */
 const HOLD = { drive: [6.4, 6.4], pilot: [5, 12.6] } as const
 
-/** Retrato de busto de 40×40 para la Tableta y las tarjetas. */
-export function specialistPortrait(id: SpecialistId, tiers: GearTiers): HTMLCanvasElement {
+/** Retrato de busto de 40×40 para la Tableta y las tarjetas; (L5·66) con la ropa de donde estén y la cara que toque. */
+export function specialistPortrait(id: SpecialistId, tiers: GearTiers, kit: Kit | null = null, face: Face = 'calm'): HTMLCanvasElement {
   const c = createCanvas(40, 40)
-  ctx2d(c).drawImage(cell(id, tiers, null, 'idle', 0).canvas(), AXIS - 20, SOLE - 74, 40, 40, 0, 0, 40, 40)
+  const p = new Painter(CELL_W, CELL_H)
+  drawSpecialist(p, id, tiers, kit, { ...poseOf(id, 'idle', 0), face }, 'idle')
+  ctx2d(c).drawImage(p.canvas(), AXIS - 20, SOLE - 74, 40, 40, 0, 0, 40, 40)
   return c
 }
 

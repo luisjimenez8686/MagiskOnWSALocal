@@ -305,21 +305,34 @@ export class FieldVehicles {
   }
 
   /** Burbuja de diálogo centrada en `x` con la base en `y`. */
-  drawBubble(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string): void {
-    const b = this.bubbleArt(text, color)
+  drawBubble(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, name = ''): void {
+    const b = this.bubbleArt(text, color, name)
     ctx.drawImage(b, Math.round(x - b.width / 2), Math.round(y - b.height))
   }
 
-  private bubbleArt(text: string, color: string): HTMLCanvasElement {
-    const key = `${color}|${text}`
+  /** (L5·68) `name`: el nombre propio de quien habla, en una pestaña de su color sobre el bocadillo. */
+  private bubbleArt(text: string, color: string, name: string): HTMLCanvasElement {
+    const key = `${color}|${name}|${text}`
     const hit = this.bubbles.get(key)
     if (hit) return hit
     const probe = ctx2d(createCanvas(4, 4))
     probe.font = BUBBLE_FONT
-    const w = Math.min(220, Math.ceil(probe.measureText(text).width) + 10)
+    const tag = name === '' ? 0 : Math.ceil(probe.measureText(name).width) + 8
+    const w = Math.min(220, Math.max(tag + 6, Math.ceil(probe.measureText(text).width) + 10))
     const h = 18
-    const c = createCanvas(w, h)
+    const up = tag > 0 ? 10 : 0
+    const c = createCanvas(w, h + up)
     const g = ctx2d(c)
+    if (tag > 0) {
+      fill(g, 4, 0, tag - 2, up + 1, OUTLINE)
+      fill(g, 3, 1, tag, up, OUTLINE)
+      fill(g, 4, 1, tag - 2, up, color)
+      g.font = BUBBLE_FONT
+      g.fillStyle = '#10161f'
+      g.textBaseline = 'middle'
+      g.fillText(name, 7, up / 2 + 1)
+      g.translate(0, up)
+    }
     fill(g, 1, 0, w - 2, h - 5, OUTLINE)
     fill(g, 0, 1, w, h - 7, OUTLINE)
     fill(g, 2, 1, w - 4, h - 7, '#f8fafc')

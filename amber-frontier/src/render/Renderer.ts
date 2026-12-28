@@ -953,7 +953,7 @@ export class Renderer {
     const bt = w.banter
     if (bt.left > 0 && w.settings.banter && w.settings.viewMode !== 'focus') {
       const key = (bt.duo === null ? BANTER_KEYS[bt.who] : DUO_KEYS[bt.duo])[bt.line - 1]
-      if (key) this.vehicles.drawBubble(ctx, t(key), Math.round(w.cast.of(bt.who).x), GROUND_Y - 80, SPECIALIST_COLOR[bt.who])
+      if (key) this.vehicles.drawBubble(ctx, t(key), Math.round(w.cast.of(bt.who).x), GROUND_Y - 80, SPECIALIST_COLOR[bt.who], w.squad.names[bt.who])
     }
     // (L4·8) Domo de Emergencia y (L4·4) micro-meteoritos sobre el escuadrón.
     if (exp.squad.dome > 0) this.tactical.drawDome(ctx, w.specialistX(order.length - 1) - DOME_PAD, w.specialistX(0) + DOME_PAD, exp.squad.dome * 2, w.time)

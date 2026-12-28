@@ -4,15 +4,17 @@ import { PALETTE_COUNT, SHOP_PALETTES_END, TOTAL_PALETTES } from '../../game/pro
 import { SYNERGIES, synergyLevel, type SynergyId } from '../../game/progression/Synergy'
 import { PALETTES } from '../../render/people/specialists'
 import { packCredit } from '../packsBlock'
-import { ENERGY, SPECIALIST } from '../../game/config'
+import { ENERGY, MASTERY_HATCH, SPECIALIST } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import {
   ABILITY_OF, abilityName, pieceName, GEAR_SLOTS, SPECIALIST_COLOR, SPECIALIST_IDS,
   specialistName, specialistRole, xpToNext, pendingSpec, specialistRank, type SpecialistId,
 } from '../../game/SpecialistSystem'
+import { hasNews } from '../../game/crew/SquadLife'
 import { iconImg } from '../../render/IconArt'
-import { bar, button, el, section, setDisabled, setText, toggle, tip } from '../dom'
-import { portraitImg, specialistPortraitUrl } from '../portraits'
+import { bar, button, el, newDot, section, setDisabled, setText, toggle, tip } from '../dom'
+import { livePortrait } from '../livePortrait'
+import { squadBlock } from '../squadBlock'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
 import { crewBlock } from '../crewBlock'
@@ -26,6 +28,9 @@ import type { TabRender } from '../types'
 
 /** (L2·46) Sub-vista de la pestaña: Equipo o Guardarropa (sobrevive a las reconstrucciones). */
 let wardrobeView = false
+
+/** (L5·61) Especialistas con el diario abierto: tampoco se pliega al rehacer la pestaña. */
+const reading = new Set<SpecialistId>()
 
 /** Especialistas con «Personalizar» desplegado: elegir una rama rehace la pestaña y no debe plegarlos. */
 const customizing = new Set<SpecialistId>()
@@ -119,11 +124,13 @@ export const renderTeamTab: TabRender = (root, { world }) => {
 
   const cost: UpgradeCost = { funds: 0, stone: 0 }
   const updaters: (() => void)[] = []
-  for (const id of SPECIALIST_IDS) {
+  SPECIALIST_IDS.forEach((id, slot) => {
     const m = team.member(id)
     const card = el('div', 'tb-card tb-col')
     const head = el('div', 'tb-row')
-    const portrait = portraitImg(specialistPortraitUrl(id, m, world.wardrobe[id]))
+    // (L5·66) Retrato vivo: la ropa del bioma, el ánimo y algún parpadeo.
+    const live = livePortrait(world, id, slot)
+    const portrait = live.root
     head.append(portrait)
     const who = el('div', 'tb-grow')
     const name = el('div', 'tb-strong', specialistName(id))
@@ -180,6 +187,22 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       equipEls.push(row)
       gearRows.push({ btn, label, slot, mod, gems })
     }
+    // (L5·61, 68, 70) Nombre, insignias de servicio y diario, plegados tras su botón.
+    const life = squadBlock(world, id)
+    const showLife = (): void => {
+      const open = reading.has(id)
+      life.root.hidden = wardrobeView || !open
+      lifeBtn.classList.toggle('active', open)
+      lifeBtn.setAttribute('aria-expanded', String(open))
+    }
+    const lifeBtn = button(t('ui.diary.title'), () => {
+      if (!reading.delete(id)) reading.add(id)
+      showLife()
+    }, 'scroll')
+    const lifeDot = newDot(lifeBtn)
+    card.append(lifeBtn, life.root)
+    equipEls.push(lifeBtn)
+    folds.push(showLife)
     // (F5·39) Árbol de especialización y (F5·41) guardarropa, plegados tras un botón.
     const more = el('div', 'tb-col')
     const showMore = (): void => {
@@ -260,7 +283,6 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       const look = `${m.gear.gear}${m.gear.outfit}${m.gear.gadget}${c.palette}${c.hideHat ? 1 : 0}${c.look}${c.best}${unlocked}|${c.pack}|${world.endgame.shop.palettes}|${world.endgame.archive.grants}`
       if (look !== lastLook) {
         lastLook = look
-        portrait.src = specialistPortraitUrl(id, m, c)
         swBtns.forEach((s, i) => {
           s.classList.toggle('active', i === c.palette)
           s.classList.toggle('locked', !world.paletteAvailable(i))
@@ -294,11 +316,19 @@ export const renderTeamTab: TabRender = (root, { world }) => {
       setText(role, `${specialistRole(id)} · ${t('ui.level', { n: m.level })}${isLeader ? ` · ${t('ui.team.leader')}` : ''}`)
       const rk = specialistRank(m.level)
       portrait.className = `tb-portrait rank-${rk}`
+      live.update()
+      if (!life.root.hidden) {
+        life.update()
+        world.openDiary(id)
+      }
+      lifeDot(hasNews(world.squad, id))
       rank.classList.toggle('tb-muted', rk === 0)
       const need = SPECIALIST.masteryLevels[rk]
       const now = rk > 0 ? t('ui.rank.now', { name: t(`rank.${rk}` as TranslationKey), p: Math.round(rk * SPECIALIST.masteryPerRank * 100) }) : ''
       setText(rank, now || (need === undefined ? '' : t('ui.rank.next', { name: t(`rank.${rk + 1}` as TranslationKey), n: need })))
-      tip(rank, need === undefined ? '' : t('ui.rank.next', { name: t(`rank.${rk + 1}` as TranslationKey), n: need }))
+      const ahead = need === undefined ? '' : t('ui.rank.next', { name: t(`rank.${rk + 1}` as TranslationKey), n: need })
+      // (L5·65) Lo que trae el rango además de la contribución.
+      tip(rank, [rk > 0 ? t('ui.rank.perk', { p: Math.round(rk * MASTERY_HATCH * 100) }) : '', ahead].filter(Boolean).join('\n'))
       xp.set(m.level >= SPECIALIST.maxLevel ? 1 : m.xp / xpToNext(m.level))
       energy.set(m.energy / ENERGY.max)
       setDisabled(abilityBtn, !team.isReady(id))
@@ -320,7 +350,7 @@ export const renderTeamTab: TabRender = (root, { world }) => {
         }
       }
     })
-  }
+  })
   setView(wardrobeView)
   return () => {
     gearUp.update()

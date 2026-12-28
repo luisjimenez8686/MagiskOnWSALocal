@@ -8,9 +8,8 @@ export interface NoveltySeen {
   skeletons: number
   notes: number
   research: number
-  /** (L5·61, 67) Cartas de la doctora y páginas de los diarios. */
+  /** (L5·67) Cartas de la doctora. */
   letters: number
-  pages: number
 }
 
 /** Lo que hay ahora en el mundo. */
@@ -23,6 +22,8 @@ export interface NoveltyNow extends NoveltySeen {
   researchReady: boolean
   /** (L5·54) La pregunta del día está sin contestar. */
   question: boolean
+  /** (L5·61) Páginas de diario sin leer. */
+  pages: number
 }
 
 /** Sitios con punto: la pestaña y, dentro, la subvista. */
@@ -37,7 +38,7 @@ export function noveltyOf(seen: NoveltySeen, now: NoveltyNow, out: NoveltyFlags)
   const eggs = now.eggReady || now.hatched > seen.hatched || now.skeletons > seen.skeletons
   const claims = now.claims > 0
   const research = now.researchReady || now.research > seen.research
-  out.team = now.pages > seen.pages
+  out.team = now.pages > 0
   out.map = out['map.chronicle'] = notes
   out.lab = out['lab.lab'] = eggs
   out['desk.today'] = claims
@@ -49,13 +50,12 @@ export function noveltyOf(seen: NoveltySeen, now: NoveltyNow, out: NoveltyFlags)
 
 /** Se ha abierto un sitio: lo que contaba ya no es nuevo. Devuelve si cambió algo. */
 export function markSeen(seen: NoveltySeen, now: NoveltySeen, spot: NoveltySpot): boolean {
-  const sum = (): number => seen.hatched + seen.skeletons + seen.notes + seen.research + seen.letters + seen.pages
+  const sum = (): number => seen.hatched + seen.skeletons + seen.notes + seen.research + seen.letters
   const before = sum()
   if (spot === 'map.chronicle') {
     seen.notes = now.notes
     seen.letters = now.letters
-  } else if (spot === 'team') seen.pages = now.pages
-  else if (spot === 'lab.lab') {
+  } else if (spot === 'lab.lab') {
     seen.hatched = now.hatched
     seen.skeletons = now.skeletons
   } else if (spot === 'desk.science') seen.research = now.research
@@ -70,5 +70,5 @@ export function parseNovelty(v: unknown): NoveltySeen | null {
     const x = o[k]
     return typeof x === 'number' && Number.isFinite(x) ? Math.min(1e9, Math.max(0, Math.floor(x))) : 0
   }
-  return { hatched: n('hatched'), skeletons: n('skeletons'), notes: n('notes'), research: n('research'), letters: n('letters'), pages: n('pages') }
+  return { hatched: n('hatched'), skeletons: n('skeletons'), notes: n('notes'), research: n('research'), letters: n('letters') }
 }

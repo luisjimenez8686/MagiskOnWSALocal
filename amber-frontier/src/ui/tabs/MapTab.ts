@@ -27,6 +27,7 @@ import { worldBlock } from '../worldBlock'
 import { BIOME_ICON } from '../biomeIcons'
 import { raidLive, renderChallengesPane, waveText } from '../challengesPane'
 import { doctorPortraitUrl, portraitImg } from '../portraits'
+import { lettersBlock } from '../lettersBlock'
 import { subviews } from '../views'
 import { WEATHER_ICON } from '../weatherIcons'
 import { biomeLock } from '../biomeLock'
@@ -470,6 +471,10 @@ const renderChroniclePane: TabRender = (root, { world }) => {
   }
   for (let i = 1; i <= MAIN_CHAPTERS; i++) addChapter(root)
 
+  // (L5·67) Cartas de la doctora en los momentos que de verdad cuentan.
+  const letters = lettersBlock(world)
+  root.append(letters.root)
+
   const dec = section(t('ui.chronicle.decide'), 'album')
   const decText = el('div', 'tb-small tb-muted', t('ui.chronicle.decideText'))
   dec.append(decText)
@@ -508,6 +513,7 @@ const renderChroniclePane: TabRender = (root, { world }) => {
   let lastKey = ''
   return () => {
     end.update()
+    letters.update()
     const s = atlas.state
     const written = atlas.noteCount()
     const key = `${s.chapters}|${written}|${s.decision}`

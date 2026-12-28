@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
-import { SPECIALIST_IDS } from '../game/SpecialistSystem'
+import { SPECIALIST_COLOR, SPECIALIST_IDS, specialistName } from '../game/SpecialistSystem'
 import { SPECIES_IDS } from '../game/speciesCatalog'
 import { shownGear } from '../game/progression/Wardrobe'
 import { dinoPortrait } from './sprites/HdDinosaurs'
@@ -11,6 +11,8 @@ import { specialistPortrait } from './people/sheets'
 export const CARD_WIDTH = 520
 export const CARD_HEIGHT = 280
 const FONT = '"Consolas", "Courier New", monospace'
+/** Lo más ancho que se escribe un nombre (px). */
+const NAME_W = 74
 
 /**
  * Tarjeta de guarda compartible (520x280): el equipo, el parque y las estadísticas de enfoque.
@@ -39,12 +41,19 @@ export function renderStatsCard(world: GameWorld): HTMLCanvasElement {
   SPECIALIST_IDS.forEach((id, i) => {
     const m = world.team.member(id)
     const p = specialistPortrait(id, { ...shownGear(m, world.wardrobe[id]), ...world.wardrobe[id] })
+    const x = 18 + i * 40
     ctx.fillStyle = '#24312d'
-    ctx.fillRect(18 + i * 40, 58, 36, 74)
-    ctx.drawImage(p, 2, 0, 36, 40, 18 + i * 40, 66, 36, 40)
+    ctx.fillRect(x, 56, 36, 54)
+    ctx.drawImage(p, 2, 0, 36, 40, x, 58, 36, 40)
     ctx.fillStyle = '#e7e5e4'
     ctx.font = `10px ${FONT}`
-    ctx.fillText(t('card.level', { level: m.level }), 36 + i * 40, 125, 34)
+    ctx.fillText(t('card.level', { level: m.level }), x + 18, 107, 34)
+    // (L5·68) El nombre no cabe bajo un retrato: van en dos filas alternas, unos desde el borde izquierdo del suyo y otros hasta el derecho.
+    ctx.font = `bold 9px ${FONT}`
+    ctx.fillStyle = SPECIALIST_COLOR[id]
+    ctx.textAlign = i % 2 === 0 ? 'left' : 'right'
+    ctx.fillText(specialistName(id), i % 2 === 0 ? x : x + 36, i % 2 === 0 ? 121 : 133, NAME_W)
+    ctx.textAlign = 'center'
   })
   ctx.textAlign = 'left'
 

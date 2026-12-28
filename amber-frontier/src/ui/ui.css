@@ -1275,3 +1275,13 @@ html.photo .doctor-card { display: none; }
 
 /* (L5·58) Filtros rápidos. */
 .tb-chips > .tb-btn { padding: 1px 6px; font-size: 10px; border-radius: 9px; }
+
+/* (L5·61, 68, 70) Hoja personal de cada especialista: nombre, insignias de servicio y diario. */
+.tb-squad { display: flex; flex-direction: column; gap: 5px; padding: 6px; background: var(--inset); border: 1px solid var(--line); border-radius: 3px; }
+.tb-service { gap: 7px; }
+.tb-service > .tb-col { display: flex; gap: 1px; min-width: 0; }
+.tb-service .tb-row > .tb-grow { min-width: 0; overflow-wrap: anywhere; }
+.tb-service-img { width: 26px; height: 34px; flex: none; image-rendering: pixelated; }
+.tb-service.won .tb-strong { color: var(--gold); }
+.tb-squad-count { flex: none; white-space: nowrap; }
+.tb-squad-page { padding: 1px 0 1px 7px; border-left: 2px solid; }

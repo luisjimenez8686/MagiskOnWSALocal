@@ -34,6 +34,8 @@ export interface SquadLife {
   names: Partial<Record<SpecialistId, string>>
   /** Páginas de diario escritas (0–5). */
   pages: Record<SpecialistId, number>
+  /** Hasta qué página se ha leído cada diario. */
+  read: Record<SpecialistId, number>
   /** Insignias ganadas (un bit por cada una de las tres). */
   medals: Record<SpecialistId, number>
   /** Cartas recibidas y el día en que llegaron ('' = antes de que se guardaran). */
@@ -43,7 +45,7 @@ export interface SquadLife {
 const zeros = (): Record<SpecialistId, number> => ({ tracker: 0, vet: 0, photographer: 0, paleontologist: 0, ranger: 0, engineer: 0 })
 
 export function newSquadLife(): SquadLife {
-  return { names: {}, pages: zeros(), medals: zeros(), letters: {} }
+  return { names: {}, pages: zeros(), read: zeros(), medals: zeros(), letters: {} }
 }
 
 /** Páginas que da para escribir a ese nivel. */
@@ -59,6 +61,20 @@ export function writeDiary(s: SquadLife, id: SpecialistId, level: number): boole
   if (n <= s.pages[id]) return false
   s.pages[id] = n
   return true
+}
+
+/** Quedan páginas por leer en ese diario. */
+export const hasNews = (s: SquadLife, id: SpecialistId): boolean => s.read[id] < s.pages[id]
+
+/** Páginas sin leer entre los seis (para el punto de novedad de la pestaña). */
+export function unreadPages(s: SquadLife): number {
+  let n = 0
+  for (const id of SPECIALIST_IDS) n += Math.max(0, s.pages[id] - s.read[id])
+  return n
+}
+
+export function readDiary(s: SquadLife, id: SpecialistId): void {
+  s.read[id] = s.pages[id]
 }
 
 export const hasMedal = (s: SquadLife, id: SpecialistId, i: number): boolean => ((s.medals[id] >> i) & 1) === 1
@@ -99,7 +115,7 @@ export function sendLetters(s: SquadLife, f: LetterFacts, day: string, out: Lett
   return out
 }
 
-/** Lo que hay para leer: páginas y cartas (para el aviso de novedades). */
+/** Cartas recibidas (para el aviso de novedades). */
 export function letterCount(s: SquadLife): number {
   let n = 0
   for (const id of LETTER_IDS) if (s.letters[id] !== undefined) n++
@@ -125,11 +141,13 @@ export function parseSquadLife(v: unknown): SquadLife | null {
   const out = newSquadLife()
   const names = rec(o['names'])
   const pages = rec(o['pages'])
+  const read = rec(o['read'])
   const medals = rec(o['medals'])
   for (const id of SPECIALIST_IDS) {
     const n = names[id]
     if (typeof n === 'string') rename(out, id, n)
     out.pages[id] = int(pages[id], DIARY_LEVELS.length)
+    out.read[id] = int(read[id], out.pages[id])
     out.medals[id] = int(medals[id], 1e9) & 7
   }
   const letters = rec(o['letters'])

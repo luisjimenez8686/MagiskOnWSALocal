@@ -16,8 +16,8 @@ import {
   type RelicId,
 } from './crew/FieldCrew'
 import {
-  awardMedals, letterCount, newLetterFacts, newServiceFacts, newSquadLife, rename, SERVICE, sendLetters, writeDiary, type LetterId, type NewMedal,
-  type ServiceStat, type SquadLife,
+  awardMedals, hasNews, letterCount, type LetterId, newLetterFacts, type NewMedal, newServiceFacts, newSquadLife,
+  readDiary, rename, sendLetters, SERVICE, type ServiceStat, type SquadLife, unreadPages, writeDiary,
 } from './crew/SquadLife'
 import { HOMECOMING, KEEPSAKE, MASTERY_HATCH, SERVICE_GOAL } from './config'
 import { HERD_SCENE, NIGHT_FX, NIGHT_WATCH, SIDE_FORK, SKY, STALK, TRAVERSE, TRUST, WEATHER } from './config'
@@ -411,7 +411,7 @@ export class GameWorld {
   readonly breakTeam = new BreakTeam()
   private readonly dayBuf = newDayReport()
   /** (L4·89) Lo ya visto y lo que tiene novedades (se recalcula cada segundo y al abrir un sitio). */
-  private seen: NoveltySeen = { hatched: 0, skeletons: 0, notes: 0, research: 0, letters: 0, pages: 0 }
+  private seen: NoveltySeen = { hatched: 0, skeletons: 0, notes: 0, research: 0, letters: 0 }
   readonly novelty: NoveltyFlags = newNoveltyFlags()
   private readonly noveltyBuf: NoveltyNow = { hatched: 0, skeletons: 0, notes: 0, research: 0, letters: 0, pages: 0, eggReady: false, claims: 0, researchReady: false, question: false }
   lowPower = false
@@ -2036,6 +2036,13 @@ export class GameWorld {
   /** (L5·70) Lo que lleva una insignia hacia su meta. */
   serviceCount(k: ServiceStat): number {
     return Math.min(this.serviceFacts[k], SERVICE_GOAL[k])
+  }
+
+  /** (L5·61) Se ha abierto el diario de alguien: sus páginas dejan de ser nuevas. */
+  openDiary(id: SpecialistId): void {
+    if (!hasNews(this.squad, id)) return
+    readDiary(this.squad, id)
+    this.refreshNovelty()
   }
 
   /** (L5·68) Pone nombre a alguien del equipo; vacío, vuelve a llamarse por su oficio. */
@@ -7184,8 +7191,7 @@ export class GameWorld {
     n.researchReady = this.researchNow()?.ready === true
     n.question = this.quiz.open
     n.letters = letterCount(this.squad)
-    n.pages = 0
-    for (const id of SPECIALIST_IDS) n.pages += this.squad.pages[id]
+    n.pages = unreadPages(this.squad)
     return n
   }
 
@@ -8420,10 +8426,13 @@ export class GameWorld {
     }
     this.squad = g.squad ?? newSquadLife()
     callSquad(this.squad.names)
-    if (g.squad === null) this.squadSecond('', false)
+    if (g.squad === null) {
+      this.squadSecond('', false)
+      for (const id of SPECIALIST_IDS) readDiary(this.squad, id)
+    }
     // (L4·89) Una partida de antes de los avisos empieza con todo visto.
     const now0 = this.noveltyNow()
-    this.seen = g.novelty ?? { hatched: now0.hatched, skeletons: now0.skeletons, notes: now0.notes, research: now0.research, letters: now0.letters, pages: now0.pages }
+    this.seen = g.novelty ?? { hatched: now0.hatched, skeletons: now0.skeletons, notes: now0.notes, research: now0.research, letters: now0.letters }
     this.refreshNovelty()
     this.chronicleComplete = this.atlas.complete
     // (L5·1) En una partida de antes, lo que ya cumple su hito está a la vista sin que nadie lo presente.

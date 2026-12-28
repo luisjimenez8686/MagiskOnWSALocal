@@ -227,6 +227,7 @@ export class Tablet {
       tip(this.modeBtn, t('ui.hud.mode'))
     }
     const n = w.novelty
+    this.news('team', n.team)
     this.news('map', n.map)
     this.news('lab', n.lab)
     this.news('contracts', n.contracts)

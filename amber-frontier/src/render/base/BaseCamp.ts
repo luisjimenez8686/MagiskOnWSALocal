@@ -232,7 +232,7 @@ export class BaseCamp {
     if (h.left <= 0 || t0 < HOMECOMING.talk) return
     ctx.globalAlpha = Math.min(1, (t0 - HOMECOMING.talk) * 5, h.left * 3)
     const walked = Math.max(0, t0 - (HOMECOMING.seconds - WALK_OFF)) * CREW_STAGE.gait.walk
-    vehicles.drawBubble(ctx, t(WORDS[h.who][h.line - 1] ?? WORDS[h.who][0]), Math.round(c.x + UP[h.who] - walked), BASE - 72, SPECIALIST_COLOR[h.who])
+    vehicles.drawBubble(ctx, t(WORDS[h.who][h.line - 1] ?? WORDS[h.who][0]), Math.round(c.x + UP[h.who] - walked), BASE - 72, SPECIALIST_COLOR[h.who], w.squad.names[h.who])
     ctx.globalAlpha = 1
   }
 
