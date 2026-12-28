@@ -116,8 +116,18 @@ export function gearUpgradeCost(tier: number): number {
   return Math.round(SPECIALIST.gearCostBase * Math.pow(SPECIALIST.gearCostGrowth, tier))
 }
 
-export function specialistName(id: SpecialistId): string {
+/** (L5·68) Nombres propios del equipo en juego: los pone `GameWorld` al cargar y al cambiarlos. */
+let given: Readonly<Partial<Record<SpecialistId, string>>> = {}
+export function callSquad(names: Readonly<Partial<Record<SpecialistId, string>>>): void {
+  given = names
+}
+/** El de su oficio («Explorador»), tenga o no nombre propio. */
+export function specialistTrade(id: SpecialistId): string {
   return t(`spec.${id}.name`)
+}
+/** Cómo se llama: su nombre propio o, si no tiene, el de su oficio. */
+export function specialistName(id: SpecialistId): string {
+  return given[id] ?? specialistTrade(id)
 }
 export function specialistRole(id: SpecialistId): string {
   return t(`spec.${id}.role`)

@@ -15,6 +15,11 @@ import {
   crewFx, newCrew, newCrewFx, PET_IDS, rationCap, toggleRelic, unlockRelic, vehicleCost, type CrewState, type DroneMode, type PetId, type QuickId,
   type RelicId,
 } from './crew/FieldCrew'
+import {
+  awardMedals, letterCount, newLetterFacts, newServiceFacts, newSquadLife, rename, SERVICE, sendLetters, writeDiary, type LetterId, type NewMedal,
+  type ServiceStat, type SquadLife,
+} from './crew/SquadLife'
+import { HOMECOMING, KEEPSAKE, MASTERY_HATCH, SERVICE_GOAL } from './config'
 import { HERD_SCENE, NIGHT_FX, NIGHT_WATCH, SIDE_FORK, SKY, STALK, TRAVERSE, TRUST, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
@@ -72,7 +77,7 @@ import { BREAK_CARE, EYE_BREAK, SPECIALIST, STREAK, WEEKEND } from './config'
 import {
   ABILITY_OF, GEAR_SLOTS, type SpecBranch, newTeamState, SPECIALIST_COLOR, SPECIALIST_IDS, SpecialistSystem,
   type GearSlot, type SpecialistId,
-  pieceName, specialistName,
+  callSquad, pieceName, specialistName, specialistRank,
 } from './SpecialistSystem'
 import type { Stance } from './combat/Affinity'
 import { recommendUpgrade } from './combat/TacticalLog'
@@ -372,6 +377,14 @@ export class GameWorld {
   crest: Readonly<Crest> = this.livery.crest
   /** (L5·6) Quien se asoma al campamento mientras el equipo descansa. */
   readonly camp = new CampVisitor()
+  /** (L5·61–70) Nombres, diarios, insignias y cartas del equipo. */
+  squad: SquadLife = newSquadLife()
+  private readonly serviceFacts = newServiceFacts()
+  private readonly letterFacts = newLetterFacts()
+  private readonly newMedals: NewMedal[] = []
+  private readonly newLetters: LetterId[] = []
+  /** (L5·62) La despedida del campamento: quién la dice, qué línea y cuánto le queda (s). */
+  readonly homecoming = { left: 0, who: 'tracker' as SpecialistId, line: 1 }
   /** (L5·5) Fenómenos del archipiélago. */
   readonly phenomena = new PhenomenaSystem()
   private readonly phenomenaScene: PhenomenaScene = { sky: false, coast: false, phase: 'day', wet: false, distance: 0, width: 0 }
@@ -398,9 +411,9 @@ export class GameWorld {
   readonly breakTeam = new BreakTeam()
   private readonly dayBuf = newDayReport()
   /** (L4·89) Lo ya visto y lo que tiene novedades (se recalcula cada segundo y al abrir un sitio). */
-  private seen: NoveltySeen = { hatched: 0, skeletons: 0, notes: 0, research: 0 }
+  private seen: NoveltySeen = { hatched: 0, skeletons: 0, notes: 0, research: 0, letters: 0, pages: 0 }
   readonly novelty: NoveltyFlags = newNoveltyFlags()
-  private readonly noveltyBuf: NoveltyNow = { hatched: 0, skeletons: 0, notes: 0, research: 0, eggReady: false, claims: 0, researchReady: false, question: false }
+  private readonly noveltyBuf: NoveltyNow = { hatched: 0, skeletons: 0, notes: 0, research: 0, letters: 0, pages: 0, eggReady: false, claims: 0, researchReady: false, question: false }
   lowPower = false
   /** (L3·33) ×2 mientras dura la Guardia Dominical. */
   sundayMult = 1
@@ -480,6 +493,7 @@ export class GameWorld {
   constructor(opts: GameWorldOptions = {}) {
     this.rng = opts.rng ?? Math.random
     this.team = new SpecialistSystem(newTeamState())
+    callSquad(this.squad.names)
     this.expedition = new ExpeditionSystem(newExpeditionState(newSeed(this.rng)), this.rng)
     this.park = new ParkSystem(newParkState(), this.rng)
     this.park.genome = this.genome
@@ -1427,7 +1441,7 @@ export class GameWorld {
     this.handleWorld(this.worldEvents.update(dt, !this.hidden && this.mode === 'expedition' && !this.mineVisit.below && !this.skyVisit.above, this.width))
     this.earn(this.fundsBuf[0] ?? 0)
     // (L2·39) Concentración de Campo: la incubación avanza un 20 % más rápido.
-    this.incubator.speedMult = this.incubatorSpeed()
+    this.incubator.speedMult = this.incubatorSpeed(this.focused)
     this.handleIncubator(this.incubator.update(this.flowActive ? dt * (1 + PRODUCTIVITY.flowHatch) : dt, this.focused, this.powers.paleontologist))
 
     // (L3·35) Antes de que cambie de estado: los últimos segundos del foco también cuentan.
@@ -1480,10 +1494,11 @@ export class GameWorld {
       else this.fromBase(now)
     }
     if (!away) {
+      if (this.homecoming.left > 0) this.homecoming.left -= dt
       this.camp.bye(dt, this.width)
       return false
     }
-    this.camp.rest(dt, this.width, this.crew.pet !== null, this.pickGuest)
+    this.camp.rest(dt, this.width, this.firePet !== null, this.pickGuest)
     this.pomodoro.hold(gap)
     // Lo único que sigue: la hora del día sobre la base y los avisos que ya estaban en pantalla.
     this.dayNight.update(dt)
@@ -1492,9 +1507,9 @@ export class GameWorld {
     return true
   }
 
-  /** ¿Se ve el campamento? También un momento después de volver, mientras se va quien estaba de visita. */
+  /** ¿Se ve el campamento? También un momento después de volver: se levantan, quien lidera dice unas palabras y se va quien estaba de visita. */
   get campShown(): boolean {
-    return this.resting || this.camp.leaving > 0
+    return this.resting || this.camp.leaving > 0 || this.homecoming.left > 0
   }
 
   /** (L5·6) El Favorito del Parque, si puede venir andando o volando, o un dinosaurio pequeño de la isla. */
@@ -1532,6 +1547,7 @@ export class GameWorld {
   }
 
   private toBase(): void {
+    this.homecoming.left = 0
     this.sinceActivity = Infinity
     this.updateFlow(0)
   }
@@ -1540,7 +1556,18 @@ export class GameWorld {
   private fromBase(now: number): void {
     // Una incursión no regala la curación.
     if (!this.expedition.raid) this.expedition.squad.hp = this.expedition.squad.stats.maxHp
-    this.endAbsence(comeBack(this.session, now))
+    const away = comeBack(this.session, now)
+    this.sayHello(away)
+    this.endAbsence(away)
+  }
+
+  /** (L5·62) Antes de salir hacia la isla, quien lidera da la bienvenida. */
+  private sayHello(away: number): void {
+    if (away < HOMECOMING.min || !this.settings.banter || this.hidden || this.settings.viewMode === 'focus') return
+    const h = this.homecoming
+    h.left = HOMECOMING.seconds
+    h.who = this.team.leader
+    h.line = away >= RETURN.awaySeconds ? HOMECOMING.lines + 1 : 1 + (Math.floor(this.session.seconds) % HOMECOMING.lines)
   }
 
   /** Fin de una pausa pedida a mano (bandeja): es una ausencia más, y el Pomodoro también la espera. */
@@ -1572,7 +1599,7 @@ export class GameWorld {
   /** Lo único que avanza sin nadie: la incubadora (a ritmo de reposo) y los nidos. Devuelve las crías nacidas. */
   private eggsAway(seconds: number): readonly SpeciesId[] {
     this.fillPowers()
-    this.incubator.speedMult = this.incubatorSpeed()
+    this.incubator.speedMult = this.incubatorSpeed(false)
     const born: SpeciesId[] = []
     for (const o of this.handleIncubator(this.incubator.rest(seconds, this.powers.paleontologist), true)) born.push(o)
     for (const id of this.park.nestsAway(seconds)) {
@@ -1674,6 +1701,7 @@ export class GameWorld {
     this.feastSecond(localDay(now))
     this.nextSecond()
     this.logSecond(today)
+    this.squadSecond(today, true)
     this.honourSecond(true)
     // (Extra·5) La primera encrucijada de cada sesión se explica.
     if (!this.forkHinted && this.mode === 'expedition' && this.forkOpen && this.expedition.sign.x < this.width - CROSSROADS.offscreen) {
@@ -1944,6 +1972,88 @@ export class GameWorld {
     if (log.check(f, day)) this.events.push({ type: 'progressChanged' })
   }
 
+  /** (L5·61, 67, 70) Páginas de diario, insignias y cartas que tocan. Una partida de antes las recibe sin aviso (`tell` falso). */
+  private squadSecond(day: string, tell: boolean): void {
+    const s = this.squad
+    const f = this.serviceFacts
+    let rescues = 0
+    let hatched = 0
+    for (const id of SPECIES_IDS) {
+      const e = this.album.state.entries[id]
+      rescues += e.rescued
+      hatched += e.hatched
+    }
+    let metres = 0
+    for (const b of BIOME_IDS) metres += this.atlas.state.explored[b]
+    let cal = 0
+    for (const id of SPECIALIST_IDS) for (const k of GEAR_SLOTS) cal += this.team.member(id).cal[k]
+    f.studies = this.album.studyCount
+    f.sectors = this.atlas.totalSectors()
+    f.km = Math.floor(metres / 1000)
+    f.rescues = rescues
+    f.hatched = hatched
+    f.cares = this.park.state.cares
+    f.stars3 = this.album.state.threeStar
+    f.photos = this.album.state.totalPhotos
+    f.portraits = this.album.threeStarCount
+    f.blocks = this.mine.tiles
+    f.digs = this.mine.skeletons
+    f.inclusions = this.lab.inclusionCount
+    f.contained = this.emergency.state.contained
+    f.incidents = this.park.state.incidentsResolved
+    f.drills = this.works.raids.wins
+    f.calibrations = cal
+    f.spans = this.sky.bridges + this.sky.zips
+    f.techs = this.works.tech.length
+    const l = this.letterFacts
+    l.crystal = this.album.crystalCount
+    l.species = this.album.seenCount
+    l.focus = Math.floor(this.endgame.archive.focusSeconds / 3600)
+    l.mine = l.sky = 0
+    for (const b of BIOME_IDS) {
+      l.mine = Math.max(l.mine, this.mine.islands[b]?.deep ?? 0)
+      l.sky = Math.max(l.sky, this.sky.islands[b]?.high ?? 0)
+    }
+    let fresh = false
+    for (const id of SPECIALIST_IDS) {
+      if (!writeDiary(s, id, this.team.member(id).level)) continue
+      fresh = true
+      if (tell) this.toasts.push(t('toast.diary', { who: specialistName(id) }), t('toast.diaryText', { n: s.pages[id] }), SPECIALIST_COLOR[id], 6)
+    }
+    for (const m of awardMedals(s, f, this.newMedals)) {
+      fresh = true
+      if (!tell) continue
+      this.toasts.push(t('toast.medal', { name: t(`medal.${SERVICE[m.id][m.i as 0 | 1 | 2]}`) }), specialistName(m.id), SPECIALIST_COLOR[m.id], 7)
+      this.events.push({ type: 'complete' })
+    }
+    for (const id of sendLetters(s, l, day, this.newLetters)) {
+      fresh = true
+      if (tell) this.toasts.push(t('toast.letter'), t(`letter.${id}.title`), '#f0abfc', 8)
+    }
+    if (fresh && tell) this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L5·70) Lo que lleva una insignia hacia su meta. */
+  serviceCount(k: ServiceStat): number {
+    return Math.min(this.serviceFacts[k], SERVICE_GOAL[k])
+  }
+
+  /** (L5·68) Pone nombre a alguien del equipo; vacío, vuelve a llamarse por su oficio. */
+  renameSpecialist(id: SpecialistId, name: string): void {
+    const before = this.squad.names[id]
+    rename(this.squad, id, name)
+    if (this.squad.names[id] === before) return
+    callSquad(this.squad.names)
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L5·63) Recuerdos a la vista en el claro del campamento: la caja de fósiles, los faroles y el escudo de la canoa. */
+  get keepsakes(): number {
+    const skeletons = Math.max(this.lab.completeCount, this.endgame.archive.skeletons) >= KEEPSAKE.skeletons
+    const level = this.prestige.count > 0 ? 99 : this.park.state.level
+    return (skeletons ? 1 : 0) | (level >= KEEPSAKE.parkLevel ? 2 : 0) | (level >= KEEPSAKE.reserveLevel ? 4 : 0)
+  }
+
   /** (L5·10) Piezas de la plaza que se acaban de ganar. Una partida de antes las recibe sin aviso (`tell` falso). */
   private honourSecond(tell: boolean): void {
     const f = this.pieceFacts
@@ -2189,7 +2299,7 @@ export class GameWorld {
     const cargo = what === 'snatch'
     const mortal = !cargo && k.fight.mortal
     const who = cargo ? null : this.nearestTo(k.seed + k.fight.slips)
-    const name = who ? specialistLabel(who) : ''
+    const name = who ? specialistName(who) : ''
     // Con dos de baja ya no hay más heridos: la tercera vez todo queda en el golpe.
     const down = mortal && who !== null && this.risk.wound(who, id)
     if (down) this.refreshSquad()
@@ -2216,7 +2326,7 @@ export class GameWorld {
   /** Alguien ya está como nuevo. */
   private onHealed(id: SpecialistId): void {
     this.refreshSquad()
-    this.toasts.push(t('toast.healed', { who: specialistLabel(id) }), t('toast.healedText'), '#86efac', 5)
+    this.toasts.push(t('toast.healed', { who: specialistName(id) }), t('toast.healedText'), '#86efac', 5)
     this.events.push({ type: 'progressChanged' })
   }
 
@@ -2424,7 +2534,7 @@ export class GameWorld {
           this.teamXp(o.xp)
           const who = this.struckWho
           const left = who ? Math.ceil(this.risk.state.hurt[who] / 60) : 0
-          this.toasts.push(t('toast.attack.lost', { name: SPECIES[o.species].name }), who && left > 0 ? t('toast.attack.lostText', { who: specialistLabel(who), n: left }) : t('toast.attack.again'), '#fca5a5', 6)
+          this.toasts.push(t('toast.attack.lost', { name: SPECIES[o.species].name }), who && left > 0 ? t('toast.attack.lostText', { who: specialistName(who), n: left }) : t('toast.attack.again'), '#fca5a5', 6)
           break
         }
         case 'studied': {
@@ -2634,7 +2744,7 @@ export class GameWorld {
             this.risk.wound(who, o.species)
             this.refreshSquad()
           }
-          this.toasts.push(who ? t('toast.hurt', { name: SPECIES[o.species].name, who: specialistLabel(who) }) : t('toast.squadDown'),
+          this.toasts.push(who ? t('toast.hurt', { name: SPECIES[o.species].name, who: specialistName(who) }) : t('toast.squadDown'),
             `${t(o.levelDown ? 'toast.squadDownLevel' : 'toast.squadDownText')} · ${this.lossText(l)}`, '#f87171', 6)
           if (show && !this.hidden) {
             const x = who ? this.cast.of(who).x : this.specialistX(0)
@@ -2688,7 +2798,7 @@ export class GameWorld {
           if (show) this.floats.spawn(t(o.kind === 'spore_cloud' ? 'apex.cut.spores' : o.full ? 'apex.cut.regen' : 'apex.cut.slow'), this.specialistX(0), GROUND_Y - 96, '#86efac', true)
           break
         case 'combo':
-          this.toasts.push(t(`combo.${o.combo}`), t('toast.comboText', { a: t(`spec.${o.a}.name`), b: t(`spec.${o.b}.name`) }), '#f0abfc', 4)
+          this.toasts.push(t(`combo.${o.combo}`), t('toast.comboText', { a: specialistName(o.a), b: specialistName(o.b) }), '#f0abfc', 4)
           if (show) {
             this.floats.spawn(t(`combo.${o.combo}`), o.x, GROUND_Y - 104, '#f0abfc', true)
             this.particles.goldenAura(o.x, GROUND_Y - 30, 40, 22)
@@ -5032,6 +5142,14 @@ export class GameWorld {
     return this.album.state.entries[id].rescued > 0 || this.park.enclosure(id) !== undefined
   }
 
+  /** (L5·63) La que duerme junto a la fogata: la que acompaña al equipo, la especie favorita si es de las suyas o la primera que haya. */
+  get firePet(): PetId | null {
+    if (this.crew.pet !== null) return this.crew.pet
+    const fav = PET_IDS.find((id) => id === this.park.state.favorite)
+    if (fav !== undefined && this.petAvailable(fav)) return fav
+    return PET_IDS.find((id) => this.petAvailable(id)) ?? null
+  }
+
   /** Lleva una cría con el equipo, o la deja en el Parque (null). */
   setPet(id: PetId | null): boolean {
     if (id !== null && (!PET_IDS.includes(id) || !this.petAvailable(id))) return false
@@ -6261,13 +6379,21 @@ export class GameWorld {
     this.events.push({ type: 'progressChanged' })
   }
 
-  /** (9/12/16) Velocidad de la incubadora: esqueleto de incubación, inclusiones y Cámara Climática. */
-  private incubatorSpeed(): number {
+  /** (9/12/16) Velocidad de la incubadora: esqueleto de incubación, inclusiones y Cámara Climática. `active`: con alguien trabajando. */
+  private incubatorSpeed(active: boolean): number {
     let k = 1 + this.lab.skeletonBonus('hatch') + this.lab.inclusionCount * LAB.inclusionHatch + this.treeFx.breed + this.cladogram.fx.hatch + this.boons.incubation
     if (this.chamberMatches) k += LAB.chamberBonus
     if (this.phenomena.has('comets')) k += PHENOMENA.hatch
     if (this.hasGenomics) k += SUMMIT.genomicsHatch
+    if (active) k += this.masteryHatch
     return k
+  }
+
+  /** (L5·65) Lo que acelera la incubadora la maestría del equipo mientras hay alguien trabajando. */
+  get masteryHatch(): number {
+    let ranks = 0
+    for (const id of SPECIALIST_IDS) ranks += specialistRank(this.team.member(id).level)
+    return ranks * MASTERY_HATCH
   }
 
   /** (12) ¿La Cámara Climática está sintonizada con el bioma de origen del huevo actual? */
@@ -6837,7 +6963,7 @@ export class GameWorld {
     const rested = this.streak.state.restedLeft > 0 ? 1 + WEEKEND.restedXp : 1
     amount = Math.round(amount * this.sundayMult * rested * (1 + this.uniques.bonus('xp')) * (1 + this.fx.xp))
     for (const id of this.team.addTeamXp(amount, this.levelUps)) {
-      this.toasts.push(t('toast.levelUp'), t('toast.levelUpText', { name: specialistLabel(id), level: this.team.member(id).level }), SPECIALIST_COLOR[id])
+      this.toasts.push(t('toast.levelUp'), t('toast.levelUpText', { name: specialistName(id), level: this.team.member(id).level }), SPECIALIST_COLOR[id])
       this.events.push({ type: 'levelUp' })
     }
   }
@@ -7057,6 +7183,9 @@ export class GameWorld {
     for (const k of this.routine.state.tasks) if (!k.claimed && k.progress >= k.target) n.claims++
     n.researchReady = this.researchNow()?.ready === true
     n.question = this.quiz.open
+    n.letters = letterCount(this.squad)
+    n.pages = 0
+    for (const id of SPECIALIST_IDS) n.pages += this.squad.pages[id]
     return n
   }
 
@@ -8207,6 +8336,7 @@ export class GameWorld {
       reserveLog: this.reserveLog.list,
       honour: this.honour,
       quiz: this.quiz.state,
+      squad: this.squad,
       crew: this.crew,
       inspection: this.inspection.state,
       works: this.works,
@@ -8288,9 +8418,12 @@ export class GameWorld {
       this.routine.state.fromDemo = true
       this.toasts.push(t('toast.demoTransfer'), t('toast.demoTransferText'), '#f59e0b', 8)
     }
+    this.squad = g.squad ?? newSquadLife()
+    callSquad(this.squad.names)
+    if (g.squad === null) this.squadSecond('', false)
     // (L4·89) Una partida de antes de los avisos empieza con todo visto.
     const now0 = this.noveltyNow()
-    this.seen = g.novelty ?? { hatched: now0.hatched, skeletons: now0.skeletons, notes: now0.notes, research: now0.research }
+    this.seen = g.novelty ?? { hatched: now0.hatched, skeletons: now0.skeletons, notes: now0.notes, research: now0.research, letters: now0.letters, pages: now0.pages }
     this.refreshNovelty()
     this.chronicleComplete = this.atlas.complete
     // (L5·1) En una partida de antes, lo que ya cumple su hito está a la vista sin que nadie lo presente.
@@ -8327,6 +8460,7 @@ export class GameWorld {
     this.returnReport = null
     this.resting = false
     this.camp.reset()
+    this.homecoming.left = 0
     this.endAbsence(comeBack(this.session, now))
   }
 }
@@ -8369,7 +8503,3 @@ const SKELETON_BONUS_KEY: Readonly<Record<SkeletonId, string>> = SKELETON_BONUS
 export const FOSSILS_PER_EGG = 5
 
 export type { ContractKind }
-
-function specialistLabel(id: SpecialistId): string {
-  return t(`spec.${id}.name`)
-}

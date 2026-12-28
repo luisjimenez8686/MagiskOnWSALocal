@@ -1,7 +1,10 @@
-import { GAME_HEIGHT, PETS } from '../../game/config'
+import { CREW_STAGE, GAME_HEIGHT, HOMECOMING, PETS } from '../../game/config'
+import { PET_IDS, type PetId } from '../../game/crew/FieldCrew'
+import { FreePets, type PetPath } from '../FreePets'
 import type { GameWorld } from '../../game/GameWorld'
 import { SPECIES } from '../../game/speciesCatalog'
-import type { SpecialistId } from '../../game/SpecialistSystem'
+import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../../game/SpecialistSystem'
+import { t } from '../../i18n'
 import type { DayPhase } from '../../game/world/DayNightSystem'
 import { Fauna, herd } from '../backgrounds/Fauna'
 import { FieldArt } from '../FieldArt'
@@ -9,11 +12,15 @@ import { DINO_STEPS } from '../sprites/dinoTurn'
 import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from '../turning'
 import type { FieldVehicles } from '../FieldVehicles'
 import { drawMotions, drawSway, motionAlpha, wind } from '../Motion'
+import { crestArt, crestRev, drawCrestFlag } from '../Crest'
 import { AXIS, SOLE } from '../people/Figure'
+import { moveFrame, type Move } from '../people/moves'
+import { drawStrip } from '../people/sheets'
+import type { SpecialistSheets } from '../people/SpecialistSheets'
 import type { SceneLight } from '../SceneLight'
 import { dinoSheets } from '../sprites/HdDinosaurs'
 import { moodArt } from '../TrailArt'
-import { bakeCamp, BASE, blanketArt, FLAME, flameArt, HAMMOCK, hammockArt, SHORE, SPOT, type Camp } from './campArt'
+import { bakeCamp, BASE, blanketArt, CANOE, FLAME, flameArt, HAMMOCK, hammockArt, SHORE, SPOT, type Camp } from './campArt'
 import { cellH, cellW, LYING, REST_FRAMES, RestSheets } from './restFigures'
 
 /** Balanceo máximo de la hamaca (px a cada lado). */
@@ -33,6 +40,23 @@ const HERDS = {
   ],
 }
 /** Fotogramas por segundo de cada cual: dormir es lento; rasguear, no tanto. */
+/**
+ * (L5·64) Por dónde andan las que no salen de expedición: el compsognatus corretea entre las sillas y el fuego, el
+ * protocerátops pasea junto a la hamaca, el dimorfodonte vuela de la radio al toldo del catre y la tortuga toma el sol en la orilla.
+ */
+const FREE: Readonly<Record<PetId, PetPath>> = {
+  compsognathus: { a: 636, b: 758, speed: 30, rest: 7, phase: 3, ya: BASE + 8, yb: BASE + 8, k: 1, back: false },
+  protoceratops: { a: 214, b: 268, speed: 12, rest: 14, phase: 9, ya: BASE + 9, yb: BASE + 9, k: 1, back: false },
+  dimorphodon: { a: SPOT.table + 15, b: SPOT.cot - 6, speed: 36, rest: 24, phase: 0, ya: BASE - 41, yb: BASE - 83, k: 0.8, back: true },
+  archelon: { a: 566, b: 584, speed: 2.4, rest: 26, phase: 5, ya: 119, yb: 119, k: 0.62, back: true },
+}
+/** Dónde se planta quien deja la silla, y el primer paso de la despedida. */
+const UP: Readonly<Record<SpecialistId, number>> = { tracker: SPOT.hammock + 8, paleontologist: SPOT.reader + 6, vet: SPOT.tea + 8, photographer: SPOT.photo - 8, ranger: SPOT.guitar - 8, engineer: SPOT.cot - 22 }
+const WALK_OFF = 1.5
+/** Claves de lo que dice quien lidera (la última, tras una ausencia larga). */
+const WORDS = Object.fromEntries(SPECIALIST_IDS.map((id) => [id, [`homecoming.${id}.1`, `homecoming.${id}.2`, `homecoming.${id}.3`] as const])) as Readonly<Record<SpecialistId, readonly [`homecoming.${SpecialistId}.1`, `homecoming.${SpecialistId}.2`, `homecoming.${SpecialistId}.3`]>>
+const FAREWELL: readonly Move[] = ['wave', 'chat', 'thumbs', 'walk']
+
 const PACE: Readonly<Record<SpecialistId, number>> = { tracker: 1.7, engineer: 1.9, vet: 1.5, photographer: 1.3, paleontologist: 1.1, ranger: 3.2 }
 
 /**
@@ -54,24 +78,37 @@ export class BaseCamp {
   private zzz: HTMLCanvasElement | null = null
   private heart: HTMLCanvasElement | null = null
   private readonly turns = new Turns()
+  private keep = -1
+  private jobKeep = -1
+  private mark: HTMLCanvasElement | null = null
+  private markRev = -1
+  private readonly pets: FreePets
   /** Cuántas personas tienen ya lista su lámina de descanso. */
   private dressed = 0
 
-  constructor(private readonly light: SceneLight) {}
+  constructor(private readonly light: SceneLight, private readonly dolls: SpecialistSheets) {
+    this.pets = new FreePets(light)
+  }
 
   /** Adelanta un paso el horneado si hace falta (el claro y luego una persona por fotograma); `true` cuando se puede dibujar. */
   prepare(w: GameWorld, width: number, phase: DayPhase): boolean {
-    const fresh = this.camp !== null && this.width === width && this.phase === phase
+    const keep = w.keepsakes
+    const fresh = this.camp !== null && this.width === width && this.phase === phase && this.keep === keep
     if (fresh) {
       this.job = null
       const id = w.formation()[this.dressed]
-      if (id === undefined) return true
+      // Con todos en su sitio se prepara, a ratos, su ropa de calle: es la que se ve al despedirse.
+      if (id === undefined) {
+        if (this.dolls.dress(w, null)) this.warmUp(w)
+        return true
+      }
       this.dressed++
       this.sheets.sheetFor(id, w.team.member(id), w.wardrobe[id])
       return false
     }
-    if (!this.job || this.jobWidth !== width || this.jobPhase !== phase) {
-      this.job = bakeCamp(width, phase)
+    if (!this.job || this.jobWidth !== width || this.jobPhase !== phase || this.jobKeep !== keep) {
+      this.job = bakeCamp(width, phase, keep)
+      this.jobKeep = keep
       this.jobWidth = width
       this.jobPhase = phase
     }
@@ -80,6 +117,7 @@ export class BaseCamp {
       this.camp = step.value
       this.width = width
       this.phase = phase
+      this.keep = keep
       this.job = null
     }
     // Al cambiar la hora se sigue viendo la base de antes; con otro ancho de pantalla, no serviría.
@@ -100,6 +138,7 @@ export class BaseCamp {
       ctx.globalAlpha = scenery
       if (trees) drawSway(ctx, trees, 0, time)
       ctx.drawImage(c.back, 0, 0)
+      if (this.keep & 4) this.drawCanoeMark(ctx, c, time)
       if (wash) drawSway(ctx, wash, 0, time)
       ctx.globalAlpha = 1
       drawMotions(ctx, c.life, 0, 0, time)
@@ -108,8 +147,12 @@ export class BaseCamp {
     motionAlpha(1)
     vehicles.drawParked(ctx, c.x + SPOT.jeep, BASE + 1, w.crew.vehicle)
     drawMotions(ctx, c.life, 1, 0, time)
-    this.drawTeam(ctx, w, c, time)
-    if (w.crew.pet !== null) this.drawPet(ctx, w, c.x + SPOT.pet, time)
+    const fire = w.firePet
+    for (const id of PET_IDS) if (id !== fire && FREE[id].back && w.petAvailable(id)) this.pets.draw(ctx, id, FREE[id], c.x, time)
+    if (w.homecoming.left > 0) this.drawFarewell(ctx, w, c, time)
+    else this.drawTeam(ctx, w, c, time)
+    if (fire !== null) this.drawPet(ctx, fire, c.x + SPOT.pet, time)
+    for (const id of PET_IDS) if (id !== fire && !FREE[id].back && w.petAvailable(id)) this.pets.draw(ctx, id, FREE[id], c.x, time)
     if (w.camp.here) this.drawVisitor(ctx, w, time)
     const flame = (this.flames[Math.floor(time * 11) % FLAME.frames] ??= flameArt(Math.floor(time * 11) % FLAME.frames))
     ctx.drawImage(flame, c.x + SPOT.fire - FLAME.w / 2, BASE - 4 - FLAME.h)
@@ -120,6 +163,77 @@ export class BaseCamp {
       ctx.drawImage(c.near, 0, 0)
       ctx.globalAlpha = 1
     }
+    this.drawWords(ctx, w, c, vehicles)
+  }
+
+  /** (L5·62) Las animaciones de la despedida, una por frame, mientras el equipo descansa. */
+  private warmUp(w: GameWorld): void {
+    for (const id of w.formation()) for (const m of FAREWELL) if (this.dolls.strip(id, w.team.member(id), w.wardrobe[id], null, m).move !== m) return
+  }
+
+  /** (L5·63) El emblema de la Reserva en el casco de la canoa y en el banderín de popa. */
+  private drawCanoeMark(ctx: CanvasRenderingContext2D, c: Camp, time: number): void {
+    if (this.markRev !== crestRev) {
+      this.mark = crestArt(4)
+      this.markRev = crestRev
+    }
+    const x = c.x + CANOE.x
+    if (this.mark) ctx.drawImage(this.light.of(this.mark), x + CANOE.mark - (this.mark.width >> 1), CANOE.y - 4 - (this.mark.height >> 1))
+    ctx.fillStyle = '#5a4634'
+    ctx.fillRect(x + CANOE.pole, CANOE.y - 44, 1, 36)
+    drawCrestFlag(ctx, x + CANOE.pole + 1, CANOE.y - 43, 11, 1, time, 2)
+  }
+
+  /**
+   * (L5·62) Al volver, se levantan uno tras otro, quien lidera saluda y dice unas palabras, el resto contesta y, al
+   * final, echan a andar hacia el vehículo.
+   */
+  private drawFarewell(ctx: CanvasRenderingContext2D, w: GameWorld, c: Camp, time: number): void {
+    const h = w.homecoming
+    const t0 = HOMECOMING.seconds - h.left
+    const team = w.formation()
+    const cloth = (this.cloth[SWING] ??= { back: hammockArt(false, 0).canvas(), front: hammockArt(true, 0).canvas() })
+    ctx.drawImage(this.light.of(cloth.back), c.x + SPOT.hammock - HAMMOCK.w / 2, BASE + 4 - HAMMOCK.h)
+    ctx.drawImage(this.light.of(cloth.front), c.x + SPOT.hammock - HAMMOCK.w / 2, BASE + 4 - HAMMOCK.h)
+    ctx.drawImage(this.light.of(this.blankets[0] ??= blanketArt(0).canvas()), c.x + SPOT.cot - 13, COT_AXIS - 13)
+    const lead = team.indexOf(h.who)
+    for (let k = 0; k < team.length; k++) {
+      const id = team[k]
+      if (id === undefined) continue
+      // Quien lidera se levanta primero; los demás, por turno.
+      const order = k === lead ? 0 : k < lead ? k + 1 : k
+      const u = (t0 - order * HOMECOMING.step) / HOMECOMING.rise
+      if (u < 1) {
+        ctx.globalAlpha = u <= 0 ? 1 : 1 - u
+        this.drawOne(ctx, w, c, id, time, 0)
+        ctx.globalAlpha = 1
+      }
+      if (u <= 0) continue
+      const off = t0 - (HOMECOMING.seconds - WALK_OFF) - order * 0.1
+      const walked = Math.max(0, off) * CREW_STAGE.gait.walk
+      const me = c.x + UP[id]
+      const boss = c.x + UP[h.who]
+      const want: Move = off > 0 ? 'walk' : k === lead ? (t0 < HOMECOMING.talk + 1.5 ? 'wave' : 'chat') : t0 > HOMECOMING.talk + 1.2 + order * 0.25 ? (order % 2 ? 'thumbs' : 'wave') : 'idle'
+      const s = this.dolls.strip(id, w.team.member(id), w.wardrobe[id], null, want)
+      const f = s.move === 'walk' ? moveFrame('walk', 0, 1, walked) : moveFrame(s.move, t0 + k * 0.37, 1, 0)
+      // Al incorporarse crece desde el asiento hasta quedar de pie.
+      const lift = u < 1 ? Math.round((1 - u) * (1 - u) * 12) : 0
+      const flip = off > 0 || (k !== lead && boss < me) || (k === lead && me > c.x + SPOT.fire)
+      ctx.globalAlpha = Math.min(1, u)
+      drawStrip(ctx, this.light.of(s.canvas), f, Math.round(me - walked), BASE - SOLE + lift, flip)
+      ctx.globalAlpha = 1
+    }
+  }
+
+  /** (L5·62) Lo que dice quien lidera, por delante de todo. */
+  private drawWords(ctx: CanvasRenderingContext2D, w: GameWorld, c: Camp, vehicles: FieldVehicles): void {
+    const h = w.homecoming
+    const t0 = HOMECOMING.seconds - h.left
+    if (h.left <= 0 || t0 < HOMECOMING.talk) return
+    ctx.globalAlpha = Math.min(1, (t0 - HOMECOMING.talk) * 5, h.left * 3)
+    const walked = Math.max(0, t0 - (HOMECOMING.seconds - WALK_OFF)) * CREW_STAGE.gait.walk
+    vehicles.drawBubble(ctx, t(WORDS[h.who][h.line - 1] ?? WORDS[h.who][0]), Math.round(c.x + UP[h.who] - walked), BASE - 72, SPECIALIST_COLOR[h.who])
+    ctx.globalAlpha = 1
   }
 
   private drawTeam(ctx: CanvasRenderingContext2D, w: GameWorld, c: Camp, time: number): void {
@@ -189,7 +303,7 @@ export class BaseCamp {
     const low = curled ? 0.8 + Math.sin(time * 1.7) * 0.02 : 1
     FieldArt.drawScaledXY(ctx, img, f * fw, row * fh, fw, fh, x, bottom, 1, low, v.dir === 1)
     if (curled && v.t > 3) this.drawSleep(ctx, x - fw * 0.3, bottom - fh * 0.7, time + 0.9)
-    else if (still && v.act === 'pet' && w.crew.pet !== null) {
+    else if (still && v.act === 'pet' && w.firePet !== null) {
       // Se cae bien con la mascota: un corazón de vez en cuando.
       const p = (time * 0.16) % 1
       if (p > 0.4) return
@@ -201,9 +315,7 @@ export class BaseCamp {
   }
 
   /** La cría acompañante, tranquila junto al fuego; los voladores se posan y la tortuga se tumba. */
-  private drawPet(ctx: CanvasRenderingContext2D, w: GameWorld, x: number, time: number): void {
-    const id = w.crew.pet
-    if (id === null) return
+  private drawPet(ctx: CanvasRenderingContext2D, id: PetId, x: number, time: number): void {
     const sheet = dinoSheets(id).normal
     const row = sheet.rows['idle'] ?? 0
     const f = Math.floor(time * 2) % (sheet.frames['idle'] ?? 1)

@@ -2,6 +2,7 @@ import { t, type TranslationKey } from '../../i18n'
 import { ACHIEVEMENT_IDS, achievementName, achievementNeed, achievementProgress, achievementText, type AchievementId } from '../../game/progression/AchievementSystem'
 import { LAB, TEMPERAMENT } from '../../game/config'
 import { INCLUSION_IDS, SKELETON_IDS } from '../../game/sanctuary/Lab'
+import { specialistName } from '../../game/SpecialistSystem'
 import { formatNumber } from '../../game/format'
 
 const LAB_SKELETONS = SKELETON_IDS.length
@@ -181,7 +182,7 @@ const renderSpeciesPane: TabRender = (root, { world, actions }) => {
         name,
         el('div', 'tb-small tb-muted', `${rarityName(def.rarity)} · ${dietName(def.diet)}`),
         // (L2·20) Temperamento y especialista que mejor lo lee.
-        el('div', 'tb-small tb-muted', t('ui.album.temper', { t: temperamentName(TEMPERAMENT_OF[id]), who: t(`spec.${TEMPERAMENT[TEMPERAMENT_OF[id]].best}.name`) })),
+        el('div', 'tb-small tb-muted', t('ui.album.temper', { t: temperamentName(TEMPERAMENT_OF[id]), who: specialistName(TEMPERAMENT[TEMPERAMENT_OF[id]].best) })),
         // Cómo se toma que se le acerque gente: de cerca, con cuidado o solo a escondidas.
         trustLine(id),
         // (L5·27) Si andaba de noche, y por qué se cree.

@@ -394,6 +394,9 @@ function canoe(p: Painter, x: number, y: number): void {
   p.end({ ink: 0.6, shadow: 0.35 })
 }
 
+/** Dónde está la canoa en el claro, y sobre ella el emblema y el banderín de popa (L5·63). */
+export const CANOE = { x: 640, y: 115, mark: 14, pole: 12 } as const
+
 /** Juncos de la orilla. */
 function reeds(p: Painter, x: number, y: number, k: number): void {
   tuft(p, x, y, 15 + hash(k, 3) * 7, 8, k % 2 ? FERN : LEAF, k, { spread: 0.45, head: CATTAIL })
@@ -484,8 +487,63 @@ function bulbs(p: Painter, x0: number, y0: number, x1: number, y1: number, sag: 
   }
 }
 
-/** Hornea el claro para un ancho de franja y una hora del día, por pasos: ninguno detiene la pantalla. */
-export function* bakeCamp(width: number, phase: DayPhase): Generator<void, Camp> {
+const STRAW = ramp('#e0b84e', 0.9, '#6a4420', '#fff2b4')
+const FOSSIL = ramp('#ecd9b0', 1, '#6a4a3c', '#fffbea')
+/** Cráneo de terópodo de perfil (px): morro, dientes y cuenca, para asomar de la caja. */
+function skull(p: Painter, x: number, y: number): void {
+  p.begin()
+  p.area(x - 11, y - 9, x + 11, y + 4, (px, py) => {
+    const u = (px - x) / 11
+    const v = py - y
+    // Hocico hacia la derecha: alto por detrás y afilado por delante.
+    const top = -8 + Math.max(0, u + 0.1) * 6
+    if (v < top || v > 2.6 - Math.max(0, -u - 0.5) * 5) return null
+    if (Math.hypot(px - x + 3.4, (py - y + 3.6) * 0.9) < 2.3 || Math.hypot(px - x - 2.6, (py - y + 2.2) * 1.3) < 1.7) return tone(FOSSIL, -0.85)
+    if (v > 1 && u > -0.4) return px % 2 === 0 ? tone(FOSSIL, 0.85) : null
+    return tone(FOSSIL, 0.55 - (v - top) * 0.07 - u * 0.1)
+  })
+  p.end({ ink: 0.6, shadow: 0.25 })
+}
+
+/** (L5·63) La caja de fósiles: 85 cm de pino, abierta, con paja, un cráneo y unas costillas. */
+function fossilBox(p: Painter, x: number): void {
+  p.begin()
+  for (const [dx, h, bend] of [[5, 15, 3], [9, 13, 4], [12, 10, 4]] as const) p.line(x + dx, BASE - 12, x + dx + bend, BASE - 12 - h, 1.6, tone(FOSSIL, 0.5))
+  p.end({ ink: 0.5, shadow: 0.15 })
+  skull(p, x - 4, BASE - 19)
+  p.begin()
+  p.area(x - 14, BASE - 16, x + 15, BASE - 10, (px, y) => (y < BASE - 14 + hash(px, 7) * 3 ? null : tone(STRAW, 0.6 - hash(px, y, 3) * 0.7)))
+  p.end({ ink: 0.35, shadow: 0.1 })
+  crate(p, x, BASE, 31, 12, PINE, 5)
+}
+
+/** (L5·63) Farol de vela en su gancho, a 21 px por metro. */
+function lantern(p: Painter, x: number, y: number, k: number, on: boolean): void {
+  p.line(x, y, x, y - 26, 1, tone(IRON, 0.35))
+  p.line(x, y - 26, x + 5, y - 28, 1, tone(IRON, 0.5))
+  p.put(x + 6, y - 27, tone(IRON, 0.3))
+  const hood = [RED, TEAL, AMBER][k % 3] ?? AMBER
+  p.begin()
+  p.rect(x + 4, y - 26, 5, 2, tone(hood, 0.5))
+  p.area(x + 3, y - 24, x + 10, y - 17, (px, py) => (on ? (Math.hypot(px - x - 6, py - y + 20) < 2.2 ? tone(LIT, 1) : tone(LIT, 0.4)) : tone(GLASS, 0.5 - (px - x - 6) * 0.15)))
+  p.rect(x + 3, y - 17, 7, 1, tone(hood, 0))
+  p.end({ ink: on ? 0.35 : 0.6, shadow: 0 })
+  if (on) p.life.push(motion('glow', x + 6, y - 20, 62, 52, '#ffc25a', { s: k * 2, z: 0 }))
+}
+
+/** (L5·63) Farolillo de papel que flota en el lago con su reflejo; `far` 0–1, de lejos a cerca. */
+function floating(p: Painter, x: number, y: number, k: number, on: boolean): void {
+  const r = [AMBER, RED, CREAM, PINK][k % 4] ?? AMBER
+  p.begin()
+  p.rect(x - 3, y, 7, 1, tone(OAK, 0.2))
+  p.area(x - 2, y - 5, x + 3, y, (px, py) => tone(on ? LIT : r, on ? 0.8 - Math.abs(px - x) * 0.2 : 0.55 - (py - y + 5) * 0.08))
+  p.end({ ink: on ? 0.25 : 0.5, shadow: 0 })
+  for (let j = 1; j < 5; j++) if (j % 2) p.rect(x - 1, y + j, 3, 1, on ? tone(LIT, 0.1 - j * 0.12) : tone(r, 0.1))
+  if (on) p.life.push(motion('glow', x, y - 2, 36, 26, '#ffc25a', { s: k * 3 + 1, z: 0 }))
+}
+
+/** Hornea el claro para un ancho de franja y una hora del día, por pasos: ninguno detiene la pantalla. `keep`: `GameWorld.keepsakes`. */
+export function* bakeCamp(width: number, phase: DayPhase, keep: number): Generator<void, Camp> {
   const X = Math.round((width - CAMP_W) / 2)
   const on = isLit(phase)
   const H = GAME_HEIGHT
@@ -504,7 +562,11 @@ export function* bakeCamp(width: number, phase: DayPhase): Generator<void, Camp>
     const dx = 222 + k * 50 + hash(k, 5, 2) * 26
     if (Math.abs(dx - 640) > 62) reeds(back, X + dx, bankAt(dx) + 3, k)
   }
-  canoe(back, X + 640, 115)
+  canoe(back, X + CANOE.x, CANOE.y)
+  if (keep & 2) {
+    for (const [k, dx, y] of [[0, 236, 106], [1, 338, 108], [2, 484, 105], [3, 546, 109], [4, 722, 106], [5, 872, 108], [6, 60, 107]] as const) floating(back, X + dx, y, k, on)
+    for (const [k, dx] of [[0, 214], [1, 372], [2, 494], [3, 664], [4, 724], [5, 866]] as const) lantern(back, X + dx, bankAt(dx) + 2, k, on)
+  }
   yield
   wallTent(back, X + 912, 114, on, 1)
   wallTent(back, X + 1026, 115, on, 2)
@@ -529,6 +591,7 @@ export function* bakeCamp(width: number, phase: DayPhase): Generator<void, Camp>
   campTable(props, X + SPOT.table, on)
   restFly(props, X + SPOT.cot, on)
   clutter(props, X + 948)
+  if (keep & 1) fossilBox(props, X + 370)
   backpack(props, X + CAMP.sniff - 9, KHAKI, RED)
   backpack(props, X + CAMP.sniff - 24, TEAL, AMBER)
   post(props, X + SPOT.flag, 10, BASE, 4, WHITE, { cap: true })

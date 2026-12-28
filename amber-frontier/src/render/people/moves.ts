@@ -1,10 +1,11 @@
 import { CREW_STAGE } from '../../game/config'
 import type { CrewMove } from '../../game/world/CrewStage'
 import type { SpecialistId } from '../../game/SpecialistSystem'
+import { EMOTE_FRAMES, EMOTE_SECS, emotePose, emoteRank } from './emotes'
 import type { Pose, Pt } from './Figure'
 
 /** Animaciones de los especialistas: qué hace el cuerpo en cada fotograma. */
-export type Move = CrewMove | 'ride' | 'turn' | 'haul' | 'exam'
+export type Move = CrewMove | 'ride' | 'turn' | 'haul' | 'exam' | 'emote1' | 'emote2' | 'emote3'
 
 /**
  * Fotogramas de cada una y s que dura una vuelta. `w`: lo que se detiene en cada fotograma respecto de los demás; así
@@ -72,6 +73,10 @@ export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   // Media vuelta (con una caja en brazos, `haul`): se abre, de cara y se cierra hacia el otro lado.
   turn: { n: 3, secs: 1, once: true },
   haul: { n: 3, secs: 1, once: true },
+  // (L5·65) El gesto propio de cada especialista, uno por rango de maestría.
+  emote1: { n: EMOTE_FRAMES, secs: EMOTE_SECS, once: true },
+  emote2: { n: EMOTE_FRAMES, secs: EMOTE_SECS, once: true },
+  emote3: { n: EMOTE_FRAMES, secs: EMOTE_SECS, once: true },
 }
 /** Px que recorre una vuelta completa del paso (dos zancadas). */
 export const STRIDE: number = CREW_STAGE.gait.walk
@@ -767,6 +772,7 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
     case 'stretch': return stretch(i)
     case 'turn': case 'haul': return turn(id, i, move === 'haul')
     case 'cheer': return cheer(id, i)
+    case 'emote1': case 'emote2': case 'emote3': return emotePose(id, i, emoteRank(move))
     case 'glide': return glide(i, n)
     case 'hang': return hang(i, n)
     case 'ride':

@@ -20,6 +20,7 @@ import { parseInspection, type InspectionState } from './park/Inspection'
 import { parsePark, type ParkState } from './ParkSystem'
 import { parseStreak, type StreakState } from './progression/StreakSystem'
 import { DEFAULT_SETTINGS, parseSettings, type Settings } from './Settings'
+import { parseSquadLife, type SquadLife } from './crew/SquadLife'
 import { parseTeam, type TeamState } from './SpecialistSystem'
 import { parseContracts, type ContractState } from './sanctuary/ContractSystem'
 import { parsePrestige, type PrestigeState } from './sanctuary/Prestige'
@@ -103,6 +104,8 @@ export interface SaveData {
   honour: HonourState | null
   /** (L5·54) Pregunta del día y aciertos (opcional; sobrevive a la Nueva Reserva). */
   quiz: QuizState
+  /** (L5·61–70) Nombres, diarios, insignias y cartas del equipo (opcional; sobrevive a la Nueva Reserva). */
+  squad: SquadLife | null
   /** (L5·5) Fenómenos: lo que falta para el siguiente y cuántos se han visto (lo sanea `PhenomenaSystem.load`). */
   phenomena: unknown
   /** (L4·14–19) Reliquias, mascota, módulo del dron, vehículo e insumos automáticos (opcional). */
@@ -179,6 +182,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     reserveLog: parseReserveLog(o['reserveLog']),
     honour: parseHonour(o['honour']),
     quiz: parseQuiz(o['quiz']),
+    squad: parseSquadLife(o['squad']),
     crew: parseCrew(o['crew']),
     inspection: parseInspection(o['inspection']),
     works: parseWorks(o['works']),

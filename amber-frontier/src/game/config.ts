@@ -3487,6 +3487,35 @@ export const PACK = {
   minContrast: 4.5, crestContrast: 1.8, darkTo: 0.046, lightFrom: 0.54,
 } as const
 
+/** (L5·61) Niveles a los que cada especialista escribe una página de su diario. */
+export const DIARY_LEVELS: readonly number[] = [10, 25, 40, 60, 80]
+/** (L5·68) Letras de un nombre propio. */
+export const SQUAD_NAME_MAX = 14
+/**
+ * (L5·62) Al volver de un descanso de al menos `min` s, quien lidera se despide del campamento: dura `seconds`; cada cual
+ * se levanta `step` s después del anterior y el bocadillo sale a los `talk` s.
+ */
+export const HOMECOMING = { min: 60, seconds: 5.4, step: 0.28, rise: 0.45, talk: 0.7, lines: 2 } as const
+/** (L5·63) Lo que hace falta para que cada recuerdo aparezca en el claro del campamento. */
+export const KEEPSAKE = { skeletons: 5, parkLevel: 6, reserveLevel: 4 } as const
+/** (L5·65) Velocidad de la incubadora por cada rango de maestría del equipo, con alguien trabajando. */
+export const MASTERY_HATCH = 0.02
+/** (L5·67) Hitos con carta: morfos míticos, especies vistas, el fondo de la mina, la cima del cielo y horas de foco. */
+export const LETTER = { crystal: 1, species: 50, mine: 10, sky: 5, focus: 100 } as const
+/**
+ * (L5·70) Insignias de servicio: comportamientos estudiados, sectores, km; rescates, nacimientos, cuidados; fotos de tres
+ * estrellas, fotos, especies con retrato de tres estrellas; bloques picados, esqueletos de la mina, inclusiones de ámbar;
+ * emergencias contenidas, incidentes, simulacros; calibraciones, puentes y tirolinas, tecnologías.
+ */
+export const SERVICE_GOAL = {
+  studies: 120, sectors: 40, km: 400,
+  rescues: 50, hatched: 60, cares: 150,
+  stars3: 100, photos: 600, portraits: 40,
+  blocks: 1000, digs: 12, inclusions: 8,
+  contained: 25, incidents: 60, drills: 10,
+  calibrations: 120, spans: 40, techs: 9,
+} as const
+
 /** (L5·7) Bitácora de la Reserva: hitos que guarda. */
 export const RESERVE_LOG = { keep: 40 } as const
 

@@ -34,7 +34,7 @@ const GREEN = ramp('#38d08a', 1, '#0e5a4a', '#eafff0')
 const ORANGE = ramp('#f0762c', 1, '#7a1f24', '#fff0c0')
 const CLOTH = ramp('#cdb98a', 1, '#5a3c4a', '#fff6d6')
 const RED = ramp('#d8463c', 1, '#5a1330', '#ffe0b8')
-const SPARK = rgb('#fff6c8')
+export const SPARK = rgb('#fff6c8')
 
 /** Rifle de dardos sedantes de un metro: culata de madera, cámara del dardo y punta naranja. (En el agua, arpón de burbuja.) */
 export function rifle(p: Painter, x: number, y: number, ang: number, tier: number, wet = false): void {

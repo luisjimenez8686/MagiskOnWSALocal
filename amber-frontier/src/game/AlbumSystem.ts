@@ -47,6 +47,8 @@ export interface AlbumEntry {
 export interface AlbumState {
   entries: Record<SpeciesId, AlbumEntry>
   totalPhotos: number
+  /** (L5·70) Fotos de tres estrellas de toda la partida. */
+  threeStar: number
   photoFunds: number
   /** (L5·56) Medalla cobrada en cada continente (0–3), en el orden de CONTINENT_IDS. */
   continents: number[]
@@ -66,6 +68,7 @@ export function newAlbumState(): AlbumState {
   return {
     entries: perSpecies(newEntry),
     totalPhotos: 0,
+    threeStar: 0,
     photoFunds: 0,
     continents: parsePaid(null),
     shots: [],
@@ -118,6 +121,7 @@ export class AlbumSystem {
       e.bestMoment = moment
     }
     this.state.totalPhotos++
+    if (stars >= 3) this.state.threeStar++
     this.state.photoFunds += value
     return isNew
   }
@@ -279,6 +283,10 @@ export function parseAlbum(v: unknown): AlbumState {
     }
   }
   base.totalPhotos = posInt(o['totalPhotos'], 0, 0, 1e12)
+  // Antes no se contaban: al menos, una por cada especie que ya la tiene.
+  let three = 0
+  for (const id of SPECIES_IDS) if (base.entries[id].stars >= 3) three++
+  base.threeStar = Math.max(three, posInt(o['threeStar'], 0, 0, 1e12))
   base.photoFunds = posInt(o['photoFunds'], 0, 0, 1e15)
   base.continents = parsePaid(o['continents'])
   base.shots = parseShots(o['shots'])

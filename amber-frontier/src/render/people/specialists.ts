@@ -7,6 +7,7 @@ import {
   airTanks, backpack, binoculars, BLACK, bracer, camera, DARK_LEATHER, dnaCase, flareGun, foldedDrone, foldedTurret, hammer, injector, LEATHER,
   medBag, netRoll, pouch, radio, radioPack, resonator, rifle, ropeCoil, slungRifle, sparks, stethoscopeBell, straps, tablet, tierRamp, wrench,
 } from './gear'
+import { emoteAir, emoteHands, emoteRank } from './emotes'
 import type { Move } from './moves'
 import { PLATE, sealOf, studOf } from './seals'
 import { divingDome, hairAway, hairBack, hairFront, headwear, headwearAway, visor } from './headwear'
@@ -182,7 +183,7 @@ function suitPaint(id: SpecialistId, kit: Kit, t: GearTiers): Paint {
 // ---------------------------------------------------------------- figura completa
 
 /** ¿La mano lejana pasa por delante del cuerpo en esta acción? */
-const reaches = (id: SpecialistId, move: Move): boolean => usesTool(move) || move === 'exam' || (id === 'photographer' && move === 'snap') || (move === 'aim' && (id === 'tracker' || id === 'paleontologist' || id === 'photographer' || id === 'vet')) || ((move === 'work' || move === 'lurk') && (id === 'tracker' || id === 'photographer' || id === 'vet'))
+const reaches = (id: SpecialistId, move: Move): boolean => usesTool(move) || emoteRank(move) > 0 || move === 'exam' || (id === 'photographer' && move === 'snap') || (move === 'aim' && (id === 'tracker' || id === 'paleontologist' || id === 'photographer' || id === 'vet')) || ((move === 'work' || move === 'lurk') && (id === 'tracker' || id === 'photographer' || id === 'vet'))
 
 /** Lo que tiene entre las manos en un rato libre: se pinta entre el cuerpo y el brazo cercano. */
 export type Prop = (p: Painter, b: Bones) => void
@@ -274,15 +275,18 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   })
 
   // --- instrumento, mano lejana por delante y brazo cercano
+  const emote = prop ? 0 : emoteRank(move)
   if (prop) prop(p, b)
+  else if (emote > 0) emoteHands(p, id, b, emote, pose.beat, t)
   else if (tool) toolFront(p, id, b, move, pose, t.gear)
   else if (away === 0) frontItem(p, id, t, b, move, pose, dive)
   if (prop || reaches(id, move)) hand(p, b.haF, ao.glove ?? l.skin, -0.12)
-  if (!tool) nearItem(p, id, t, b, move, pose)
+  if (!tool && emote === 0) nearItem(p, id, t, b, move, pose)
   arm(p, b.shN, b.elN, b.haN, ao)
   if (id === 'engineer') bracer(p, b.elN, b.haN, t.gear, move === 'aim' && pose.beat === 2)
   if (t.hurt) bandages(p, b, kit, covered || dive)
   if (busy) effects(p, id, b, move, pose)
+  if (emote > 0) emoteAir(p, id, b, emote, pose.beat)
   if (move === 'thumbs' && pose.beat > 0) thumb(p, b, ao.glove ?? l.skin)
 }
 

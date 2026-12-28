@@ -20,6 +20,7 @@ import { ParkSystem, type BubbleId, type GrowthStage } from '../game/ParkSystem'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import { SPECIES, vocalFamily, type SpeciesId } from '../game/speciesCatalog'
 import { BaseCamp } from './base/BaseCamp'
+import { FreePets } from './FreePets'
 import { BackgroundRenderer } from './backgrounds/BackgroundRenderer'
 import { ScapeScene } from './scape/ScapeScene'
 import { parkScene, WILD_SCENE } from './backgrounds/biomeKit'
@@ -221,7 +222,8 @@ export class Renderer {
   private readonly field = new FieldArt(this.light)
   private readonly vehicles = new FieldVehicles(this.light)
   /** El campamento donde el equipo descansa mientras nadie usa la computadora. */
-  private readonly base = new BaseCamp(this.light)
+  private readonly pets = new FreePets(this.light)
+  private readonly base = new BaseCamp(this.light, this.dolls)
   /** Borde derecho del HUD en px de la franja (lo mide main.ts). */
   hudRight = 0
   /** Hasta dónde bajan el HUD y la barra de recorrido (0 = no hay barra), en px de la franja: dependen de la escala de la interfaz. */
@@ -504,6 +506,7 @@ export class Renderer {
       }
       this.meals.draw(ctx, w.park, w.time)
       this.drawPark(ctx, w)
+      this.pets.drawPlaza(ctx, w, w.lowPower ? 0 : w.time)
       this.drawBreakTeam(ctx, w)
       this.alarm.draw(ctx, w, false, this.clean)
       this.park.drawSplashes(ctx)
@@ -668,7 +671,7 @@ export class Renderer {
     // El aviso se ve al llegar y luego deja la escena limpia: el HUD sigue diciendo «En el campamento».
     this.restSeen += dt
     const a = Math.min(1, NOTICE_TIME - this.restSeen)
-    if (a > 0) this.drawNotice(ctx, width, 'moon', t('rest.notice'), this.restLabel, a)
+    if (a > 0 && w.resting) this.drawNotice(ctx, width, 'moon', t('rest.notice'), this.restLabel, a)
   }
 
   /** (L5·3) El barco de la Reserva entre dos islas, con el nombre de la que espera. La isla nueva se pinta mientras tanto. */
