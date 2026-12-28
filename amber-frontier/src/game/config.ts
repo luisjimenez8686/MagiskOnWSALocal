@@ -317,6 +317,9 @@ export const SOFT_NIGHT = { from: 21 * 60, to: 6 * 60, shade: 0.2, bolt: 0.22, f
  */
 export const CLEAN_SHOT = { top: 24, scale: 3, small: 2, wide: 1400 } as const
 
+/** (L5·99) Resumen de Carrera: cuántos dinosaurios salen y la ventaja del Favorito al ordenarlos por cariño. */
+export const CAREER = { loved: 3, favorite: 1.25 } as const
+
 /** (L5·98) Diagnóstico: `errors` distintos y letras de cada uno; `frames` que promedia y hueco (s) que ya no cuenta como fotograma. */
 export const DIAGNOSTIC = { errors: 6, errorText: 140, frames: 300, gap: 1 } as const
 

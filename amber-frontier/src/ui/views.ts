@@ -56,6 +56,7 @@ const ANCHORS: Readonly<Record<string, readonly [ViewGroup, AnyView]>> = {
   plants: ['album', 'lore'],
   sketch: ['album', 'lore'],
   clade: ['album', 'lore'],
+  career: ['album', 'showcase'],
   strip: ['album', 'showcase'],
   showcase: ['album', 'showcase'],
   logbook: ['album', 'showcase'],

@@ -18,8 +18,8 @@ import { WeatherRenderer } from './WeatherRenderer'
  * (L5·57) Tira de Safari: hasta cuatro retratos de tres estrellas vueltos a dibujar donde se hicieron, con la luz y el tiempo que
  * hacía, montados como una tira de película con el emblema de la Reserva.
  */
-const SHOT_W = 236
-const SHOT_H = 130
+export const SHOT_W = 236
+export const SHOT_H = 130
 const Z = 2
 const PAD = 14
 const EDGE = 34
@@ -89,10 +89,15 @@ export class StripPress {
     return false
   }
 
+  /** Un retrato ya revelado (la escena entera: se recorta desde `140 - SHOT_H - 6`). */
+  scene(s: SafariShot): HTMLCanvasElement | undefined {
+    return this.done.get(keyOf(s))
+  }
+
   /** La tira montada; lo que falte por revelar se revela del tirón. */
   print(shots: readonly SafariShot[]): HTMLCanvasElement {
     while (!this.advance(shots)) continue
-    return mount(shots, (s) => this.done.get(keyOf(s)))
+    return mount(shots, (s) => this.scene(s))
   }
 }
 

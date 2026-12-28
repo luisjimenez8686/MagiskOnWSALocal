@@ -30,6 +30,7 @@ import { quizBlock } from '../quizBlock'
 import { timeBlock } from '../timeBlock'
 import { continentBlock } from '../continentBlock'
 import { plantBlock } from '../plantBlock'
+import { careerBlock } from '../careerBlock'
 import { stripBlock } from '../stripBlock'
 import { noteField } from '../noteField'
 import { subviews } from '../views'
@@ -87,7 +88,7 @@ const renderLorePane: TabRender = (root, { world, actions }) => {
 
 /** Vitrina: la tira de fotos, copas, hallazgos, inclusiones, bitácora, récords y logros. */
 const renderShowcasePane: TabRender = (root, { world, actions }) => {
-  root.append(stripBlock(world, actions))
+  root.append(careerBlock(world, actions), stripBlock(world, actions))
   if (world.panelShown('showcase')) root.append(trophiesBlock(world), uniquesBlock(world.uniques), inclusionsBlock(world))
   root.append(reserveLogBlock(world))
   const archive = archiveBlock(world)

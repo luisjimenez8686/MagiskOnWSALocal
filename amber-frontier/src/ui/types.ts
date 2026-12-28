@@ -24,6 +24,9 @@ export interface UiActions {
   /** (L5·57) Tira de Safari en PNG y al portapapeles. */
   exportStrip(img: HTMLCanvasElement): void
   copyStrip(img: HTMLCanvasElement): void
+  /** (L5·99) Tarjeta de Resumen de Carrera, a un archivo o al portapapeles. */
+  exportCareer(img: HTMLCanvasElement): void
+  copyCareer(img: HTMLCanvasElement): void
   /** (F6·44) Se abrió la Tableta (paso 1 del tutorial). */
   tabletOpened(): void
   copyCard(): void

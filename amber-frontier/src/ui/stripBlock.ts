@@ -4,12 +4,10 @@ import { stripShots, type SafariShot } from '../game/SafariStrip'
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import { getLocale, LOCALE_INFO, t } from '../i18n'
 import { StripPress } from '../render/SafariStripArt'
-import { button, el, section, setDisabled, tip } from './dom'
+import { button, el, inSlices, section, setDisabled, tip } from './dom'
 import { dinoPortraitUrl, portraitImg } from './portraits'
 import type { UiActions } from './types'
 
-/** Lo que se dedica por fotograma a revelar retratos (ms): el juego sigue moviéndose detrás. */
-const BUDGET = 5
 const press = new StripPress()
 /** Los elegidos, por orden; null = los más vistosos. Sobrevive a las reconstrucciones de la pestaña. */
 let picked: SpeciesId[] | null = null
@@ -57,19 +55,8 @@ export function stripBlock(world: GameWorld, actions: UiActions): HTMLElement {
   row.append(save, ...(actions.desktop ? [copy] : []))
   sec.append(grid, view, row)
 
-  let asked = false
-  const pump = (): void => {
-    asked = false
-    // La pestaña se ha cerrado o reconstruido: lo que quede lo revelará la siguiente.
-    if (!sec.isConnected) return
+  const ask = inSlices(sec, () => press.advance(chosen()), () => {
     const list = chosen()
-    const until = performance.now() + BUDGET
-    let done = false
-    while (!done && performance.now() < until) done = press.advance(list)
-    if (!done) {
-      ask()
-      return
-    }
     const img = press.print(list)
     img.className = 'tb-film-img'
     img.setAttribute('role', 'img')
@@ -78,12 +65,7 @@ export function stripBlock(world: GameWorld, actions: UiActions): HTMLElement {
     view.classList.remove('wait')
     setDisabled(save, false)
     setDisabled(copy, false)
-  }
-  const ask = (): void => {
-    if (asked) return
-    asked = true
-    requestAnimationFrame(pump)
-  }
+  })
   const paint = (): void => {
     const now = chosen().map((s) => s.species)
     for (const q of tiles) {

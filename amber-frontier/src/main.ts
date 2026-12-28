@@ -350,7 +350,7 @@ async function openSlot(slot: SaveSlot): Promise<void> {
   setTimeout(() => location.reload(), SLOT_FADE_MS)
 }
 
-async function savePngTo(url: string, name: string, toastKey: 'toast.cardSaved' | 'toast.postcardSaved' | 'toast.stripSaved' | null): Promise<boolean> {
+async function savePngTo(url: string, name: string, toastKey: 'toast.cardSaved' | 'toast.postcardSaved' | 'toast.stripSaved' | 'toast.careerSaved' | null): Promise<boolean> {
   if (bridge) {
     const ok = await bridge.savePng(url, name)
     if (ok && (toastKey || world.settings.streamer)) world.toasts.push(t(world.settings.streamer ? 'toast.cleanSaved' : toastKey ?? 'toast.cardSaved'), '', '#f59e0b', 3)
@@ -432,6 +432,12 @@ const actions: UiActions = {
   copyStrip: (img) => {
     void bridge?.copyImage(img.toDataURL('image/png')).then((ok) => {
       if (ok) world.toasts.push(t('toast.stripCopied'), '', '#f59e0b', 3)
+    })
+  },
+  exportCareer: (img) => void savePngTo(img.toDataURL('image/png'), 'amber-frontier-carrera.png', 'toast.careerSaved'),
+  copyCareer: (img) => {
+    void bridge?.copyImage(img.toDataURL('image/png')).then((ok) => {
+      if (ok) world.toasts.push(t('toast.careerCopied'), '', '#f59e0b', 3)
     })
   },
   exportVisitPostcard: () => {

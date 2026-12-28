@@ -82,7 +82,7 @@ const MODULES = [
   'src/game/crew/SquadLife', 'src/game/crew/PetStroll', 'src/render/people/emotes', 'src/ui/livePortrait', 'src/render/people/kits',
   'shared/csv', 'src/game/PomodoroSystem', 'src/game/FocusReportSystem', 'src/game/wellbeing/QuietHours', 'src/game/wellbeing/focusRows', 'src/game/MiniWalk', 'src/render/softLight', 'src/render/LevelSign', 'src/ui/quietBlock',
   'src/audio/Limiter', 'src/audio/places', 'src/audio/effects', 'src/audio/SoundSystem', 'src/audio/AmbientSoundscape', 'src/game/audio/FarVoices', 'src/game/park/ParkChoir', 'src/ui/NowPlaying',
-  'electron/saveSlots', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer', 'src/game/world/curatedSeeds', 'src/ui/tabGuide', 'shared/scrub', 'src/platform/diagnostics', 'src/engine/FpsMeter',
+  'electron/saveSlots', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer', 'src/game/world/curatedSeeds', 'src/ui/tabGuide', 'shared/scrub', 'src/platform/diagnostics', 'src/engine/FpsMeter', 'src/game/progression/Career',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -9843,6 +9843,50 @@ if (section('Lista 5 · 98. Diagnóstico anónimo')) {
   check('ni se piden al sistema', typeof IpcChannel.SystemInfo === 'string' && !/hostname|userInfo|homedir|getPath|environ|process\.env|networkInterfaces|getLocale/.test(sys))
 }
 
+if (section('Lista 5 · 99. Resumen de Carrera')) {
+  const w = newWorld(9901)
+  let c = m.careerOf(w)
+  check('una partida recién empezada da una tarjeta vacía, sin fallar', c.loved.length === 0 && c.mine.level === 0 && c.sky.level === 0 && c.mine.isle === null && c.focusSeconds === 0 && c.wonders === 0 && c.wondersAll === 14 && c.speciesAll === m.SPECIES_IDS.length)
+  // Los más queridos.
+  for (const id of ['trex', 'triceratops', 'kronosaurus', 'velociraptor']) w.park.addDino(id, id === 'triceratops')
+  const e = w.park.state.enclosures
+  Object.assign(e.trex, { trust: 100 }); Object.assign(e.triceratops, { trust: 300 }); Object.assign(e.kronosaurus, { trust: 200 }); Object.assign(e.velociraptor, { trust: 0 })
+  const ids = () => m.careerOf(w).loved.map((d) => d.species).join()
+  check('salen tres, por orden de confianza', ids() === 'triceratops,kronosaurus,trex' && m.CAREER.loved === 3)
+  w.park.setFavorite('kronosaurus')
+  check('el Favorito parte con ventaja, pero no se salta a quien es mucho más querido', ids() === 'triceratops,kronosaurus,trex' && (e.kronosaurus.trust = 260, ids() === 'kronosaurus,triceratops,trex'))
+  w.park.setFavorite('velociraptor')
+  check('un Favorito recién llegado va por detrás de los que ya confían', ids() === 'triceratops,kronosaurus,trex' && m.beloved(w, 4)[3].favorite)
+  w.park.state.nicknames.trex = 'Rexi'
+  const [t0, , t2] = m.careerOf(w).loved
+  check('lleva apodo, color raro y vínculo', t2.nickname === 'Rexi' && t0.nickname === null && t0.rare && !t2.rare && t0.bond === m.bondLevel(300))
+  e.trex.count = 0
+  check('quien ya no vive en el Parque no sale', !ids().includes('trex'))
+  // Récords.
+  const ex = w.expedition
+  const mine = w.mineVisit.fieldOf(ex.biome, ex.island.seed).isle
+  const sky = w.skyVisit.fieldOf(ex.biome, ex.island.seed).isle
+  mine.deep = 4
+  sky.high = 3
+  c = m.careerOf(w)
+  check('los récords dicen nivel, metros e isla', c.mine.level === -4 && c.sky.level === 3 && c.sky.metres === m.skyMetres(2) && c.mine.metres === Math.round(m.floorY(3) / m.PX_PER_METRE) && c.mine.biome === ex.biome && c.sky.biome === ex.biome)
+  const other = m.PLAYABLE_BIOMES.find((b) => b !== ex.biome)
+  w.mine.islands[other] = { ...m.newMineIsle(77), deep: 7 }
+  check('cuenta la mina más honda de todas las islas', m.careerOf(w).mine.level === -7 && m.careerOf(w).mine.biome === other)
+  w.mine.islands[other] = m.newMineIsle(77, 1)
+  c = m.careerOf(w)
+  check('una mina agotada que empieza otra veta conserva su récord', c.mine.level === -m.MINE.galleries && c.mine.isle.deep === m.MINE.galleries && w.mine.islands[other].deep === 1)
+  w.endgame.archive.focusSeconds = 7200
+  w.incubator.state.focusSeconds = 3600
+  check('las horas enfocadas son las de toda la carrera, no solo las de esta Reserva', m.careerOf(w).focusSeconds === 7200)
+  // La tarjeta.
+  const src = readFileSync(path.join(root, 'src/render/CareerCardExport.ts'), 'utf8')
+  check('la tarjeta es vertical, a tamaño de historia del móvil', /CAREER_W = 1080/.test(src) && /CAREER_H = 1920/.test(src))
+  check('el Álbum la ofrece en la Vitrina y se llega por su ancla', /careerBlock\(world, actions\)/.test(readFileSync(path.join(root, 'src/ui/tabs/AlbumTab.ts'), 'utf8')) && /career: \['album', 'showcase'\]/.test(readFileSync(path.join(root, 'src/ui/views.ts'), 'utf8')))
+  check('leer la carrera no cambia la partida', (() => { const a = saveText(w); m.careerOf(w); return saveText(w) === a })())
+  const keys = ['career.title', 'career.loved', 'career.none', 'career.focus', 'career.wonders', 'career.species', 'career.sky', 'career.mine', 'career.skyNone', 'career.mineNone', 'ui.career.hint', 'ui.career.save', 'ui.career.copy', 'toast.careerSaved', 'toast.careerCopied']
+  check('sus textos están en los cinco idiomas', keys.every((k) => new Set(m.LOCALES.map((l) => m.tIn(l, k))).size >= 4 && m.LOCALES.every((l) => m.tIn(l, k) !== k)))
+}
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {

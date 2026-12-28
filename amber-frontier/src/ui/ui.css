@@ -1319,6 +1319,11 @@ html.still .tb-helix-strand { animation: none; }
 .tb-film.wait { opacity: 0.45; }
 .tb-film-img { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--edge); border-radius: 3px; }
 
+/* (L5·99) Resumen de Carrera: muestra en pequeño de la tarjeta vertical. */
+.tb-career { flex: 0 0 90px; aspect-ratio: 9 / 16; background: var(--inset); border-radius: 3px; }
+.tb-career.wait { opacity: 0.45; }
+.tb-career-img { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--edge); border-radius: 3px; }
+
 /* (L5·58) Filtros rápidos. */
 .tb-chips > .tb-btn { padding: 1px 6px; font-size: 10px; border-radius: 9px; }
 

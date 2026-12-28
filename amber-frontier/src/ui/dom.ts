@@ -189,3 +189,28 @@ export function choice<T extends string>(options: readonly { value: T; label: st
   mark(options.findIndex((o) => o.value === current))
   return g
 }
+
+/** Lo que se dedica por fotograma a un horneado de la Tableta (ms): el juego sigue moviéndose detrás. */
+const BAKE_BUDGET = 5
+/**
+ * Reparte un trabajo entre fotogramas: `step` avanza y devuelve si ha acabado; entonces corre `done`. Devuelve cómo pedirlo (varias
+ * veces seguidas cuentan como una). Si `root` deja de estar en la página, se para: lo que quede lo hará el siguiente.
+ */
+export function inSlices(root: HTMLElement, step: () => boolean, done: () => void): () => void {
+  let asked = false
+  const ask = (): void => {
+    if (asked) return
+    asked = true
+    requestAnimationFrame(pump)
+  }
+  const pump = (): void => {
+    asked = false
+    if (!root.isConnected) return
+    const until = performance.now() + BAKE_BUDGET
+    let ready = false
+    while (!ready && performance.now() < until) ready = step()
+    if (ready) done()
+    else ask()
+  }
+  return ask
+}
