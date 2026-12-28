@@ -82,7 +82,7 @@ const MODULES = [
   'src/game/crew/SquadLife', 'src/game/crew/PetStroll', 'src/render/people/emotes', 'src/ui/livePortrait', 'src/render/people/kits',
   'shared/csv', 'src/game/PomodoroSystem', 'src/game/FocusReportSystem', 'src/game/wellbeing/QuietHours', 'src/game/wellbeing/focusRows', 'src/game/MiniWalk', 'src/render/softLight', 'src/render/LevelSign', 'src/ui/quietBlock',
   'src/audio/Limiter', 'src/audio/places', 'src/audio/effects', 'src/audio/SoundSystem', 'src/audio/AmbientSoundscape', 'src/game/audio/FarVoices', 'src/game/park/ParkChoir', 'src/ui/NowPlaying',
-  'electron/saveSlots', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer',
+  'electron/saveSlots', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer', 'src/game/world/curatedSeeds',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -9658,10 +9658,47 @@ if (section('Lista 5 · 93. Pionero de la Demo')) {
   const figure = demo.crest.art.figure
   check('la brújula es un dibujo de 11×11', figure.every((r) => r.length === 11 && /^[.#+-]+$/.test(r)))
 }
+if (section('Lista 5 · 94. Seis semillas destacadas')) {
+  const { CURATED, CURATED_IDS, curatedOf, curatedFacts, Island, MineField, newMineIsle, SkyField, newSkyIsle } = m
+  const biomes = m.BIOME_IDS.filter((b) => m.isPlayableBiome(b))
+  check('son seis, con nombre, isla y semilla propias', CURATED_IDS.length === 6 && new Set(CURATED_IDS.map((id) => CURATED[id].seed)).size === 6 && new Set(CURATED_IDS.map((id) => CURATED[id].biome)).size === 6)
+  check('se reconocen por su número', CURATED_IDS.every((id) => curatedOf(CURATED[id].seed) === id && m.seedFrom(String(CURATED[id].seed)) === CURATED[id].seed) && curatedOf(2024) === null)
+  // Lo que se dice de cada una, contado en el terreno…
+  const told = { giants: [6, 6], ring: [5, 538], bones: [10, 21], polar: [35, 6], nests: [8, 6], abyss: [10, 12] }
+  for (const id of CURATED_IDS) check(`${id}: las cifras son las suyas`, curatedFacts(id).join() === told[id].join(), curatedFacts(id).join())
+  // …y de verdad por encima de lo corriente: ninguna de cien semillas cualesquiera la supera en lo suyo.
+  const score = { giants: ([a, b]) => a + b, ring: ([a, b]) => a * 1000 + b, bones: ([, b]) => -b, polar: ([a]) => a, nests: ([a]) => a, abyss: ([a, b]) => Math.min(a, b) }
+  for (const id of CURATED_IDS) {
+    const own = score[id](curatedFacts(id))
+    let over = 0
+    for (let s = 0; s < 100; s++) if (score[id](curatedFacts(id, 90_000 + s * 7)) > own) over++
+    check(`${id}: destaca en lo que promete`, over === 0, `${over} de 100 la superan`)
+  }
+  // Los 16 niveles de sus 14 islas están completos.
+  for (const id of CURATED_IDS) {
+    const bad = []
+    for (const b of biomes) {
+      const isle = new Island(b, CURATED[id].seed)
+      const mine = new MineField(b, newMineIsle(isle.seed))
+      const sky = new SkyField(b, newSkyIsle(isle.seed))
+      if (new Set(isle.marks.map((q) => q.bit)).size !== 6 || isle.herds.length !== 6 || !Number.isFinite(isle.mineX + isle.padX + isle.wonder.x)) bad.push(`${b} isla`)
+      if (mine.bones.length !== 10 || mine.caves.length < 10) bad.push(`${b} mina`)
+      if (sky.rows.length !== 5 || sky.rows.some((r) => r.peaks.filter((p) => p.kind === 'camp').length !== 1)) bad.push(`${b} cielo`)
+    }
+    check(`${id}: 14 islas con sus 16 niveles`, bad.length === 0, bad.slice(0, 4).join())
+  }
+  // Desembarcar en una conserva lo ganado y se puede jugar.
+  const w = park5(['triceratops'])
+  const kept = [w.park.speciesCount, w.funds]
+  check('se cambia de mundo sin perder nada', w.setSeed(CURATED.ring.seed) && w.expedition.campaign.seed === CURATED.ring.seed && w.park.speciesCount === kept[0] && w.funds === kept[1])
+  run5(w, 60)
+  check('y se explora', Number.isFinite(w.funds) && w.expedition.campaign.seed === CURATED.ring.seed)
+}
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {
     'sonidos de la Tableta': m.UI_SOUNDS.map((k) => `uisound.${k}`),
+    'semillas destacadas': m.CURATED_IDS.flatMap((k) => [`seed.${k}.name`, `seed.${k}.text`]),
     'escritorio': [...m.STRIP_SIZES.map((k) => `strip.${k}`), ...m.HOVER_DIMS.map((k) => `hover.${k}`), ...m.QUIET_MODES.map((k) => `quiet.${k}`), ...m.FOCUS_TAGS.map((k) => `focus.${k}`)],
     'niveles del parque': upTo(m.PARK.maxParkLevel, (n) => `parkLevel.${n}`),
     'capítulos de la Crónica': upTo(m.CHAPTERS, (n) => [`chronicle.ch${n}.title`, `chronicle.ch${n}.text`, ...(n > 1 ? [`chronicle.req.${n}`] : [])]).flat(),
