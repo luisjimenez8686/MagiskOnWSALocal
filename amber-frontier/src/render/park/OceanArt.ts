@@ -604,14 +604,11 @@ export function* oceanSteps(s: OceanSpec, out: PlotBuilder): Generator<void, voi
   }
   out.still(f, 2)
   out.still(banks(true), 2, -OCEAN_MARGIN)
-  const fish = ['#ffd166', '#ff8f5a', '#8fe8ff', '#ff9fc4'] as const
   out.add(
     motion('glint', 24, S, w - 48, 3, '#f4feff', { s: s.seed, z: 2 }),
     motion('foam', 26, S, w - 52, 2, '#f4feff', { s: s.seed, z: 2 }),
     motion('bubbles', w * 0.2, B - 4, 16, B - S - 8, '#e8fbff', { s: s.seed, z: 1 }),
     motion('bubbles', w * 0.72, B - 4, 13, B - S - 8, '#e8fbff', { s: s.seed + 3, z: 1 }),
-    motion('fish', 30, S + 12, w - 60, 16, fish[s.seed % 4] ?? '#ffd166', { c2: '#ffffff', s: s.seed, z: 1 }),
-    motion('fish', 34, B - 32, w - 68, 13, fish[(s.seed + 1) % 4] ?? '#ff8f5a', { c2: '#fff2c0', s: s.seed + 5, z: 2 }),
   )
   if (!s.cove && s.tier >= 3) for (const x of [w * 0.24, w * 0.76]) out.add(motion('jet', x, S, 22, 24, '#f4feff', { s: 1, z: 1 }), motion('jet', x, S, -22, 24, '#f4feff', { s: 4, z: 1 }))
 }

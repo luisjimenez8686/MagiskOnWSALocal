@@ -949,6 +949,25 @@ export const DISTRICTS = {
   showGap: 2.4,
 } as const
 
+/**
+ * (L5·38) Bancos de peces y amonitas del Oceanario: cuántos van en cada uno, lo que ocupa [ancho, alto] (px), ritmo de la
+ * ruta (rad/s) y de las amonitas, hondura de cada banco (0 superficie, 1 fondo), y cómo se abren: medio cuerpo del nadador
+ * (veces su alto), px de cortesía alrededor, tamaño del hueco (0–1) y rapidez con la que se apartan y vuelven (1/s, con tope en px/s).
+ */
+export const SHOAL = {
+  members: { silver: 12, reef: 7, ammonite: 5, lantern: 10 },
+  spread: { silver: [30, 11], reef: [26, 10], ammonite: [44, 14], lantern: [32, 13] },
+  rate: 0.05,
+  drift: 0.45,
+  depth: [0.3, 0.74, 0.56],
+  margin: 46,
+  body: 1.75,
+  reach: 24,
+  gap: 0.76,
+  ease: 3.2,
+  dash: 62,
+} as const
+
 /** Vuelo por talla: fotogramas de aleteo por segundo, aletazos seguidos y segundos de planeo con las alas abiertas. */
 export const WINGBEAT = {
   small: { fps: 9, beats: 4, glide: 0.6 },

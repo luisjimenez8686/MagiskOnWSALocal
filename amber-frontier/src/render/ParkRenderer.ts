@@ -11,6 +11,7 @@ import { AMPHIBIOUS, SPECIES, SPECIES_IDS, type SpeciesId } from '../game/specie
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { getLocale, LOCALES, t } from '../i18n'
 import { drawMotion, drawSway, type Motion } from './Motion'
+import { ShoalArt } from './park/ShoalArt'
 import { PlotBuilder, type PlotLayers, type PlotSpec } from './park/PlotArt'
 import { BEACON_X, BEACON_Y, LAB_EGG_X, LAB_SHELF_X, PANTRY_X } from './park/LabHouse'
 import { ParkSignals } from './park/PantryArt'
@@ -102,6 +103,8 @@ export class ParkRenderer {
 
   /** (L4·50) Faro de la incubadora y existencias de la Despensa. */
   private readonly signals = new ParkSignals()
+
+  private readonly shoals = new ShoalArt()
 
   constructor(private readonly sanct: SanctuaryRenderer) {}
 
@@ -344,6 +347,11 @@ export class ParkRenderer {
       if (z === 0 && crowd && a >= 1) this.crowd(ctx, c, crowd)
       if (a >= 1) for (const m of life) if (m.z === z) this.motion(ctx, m, c.left)
       if (z === 1 && this.park && this.park.showLeft > 0 && this.park.showPlot?.id === c.key && c.kind === 'lagoon') for (const m of c.now.show) this.motion(ctx, m, c.left)
+      // (L5·38) Bancos de peces que se abren al paso de los nadadores.
+      if (z !== 0 && c.kind === 'lagoon' && c.key && this.park && !this.still) {
+        ctx.globalAlpha = a
+        this.shoals.draw(ctx, c.key, c.left, c.w, z, this.phase, this.time, this.park.walkers)
+      }
       ctx.globalAlpha = 1
       if (strip) ctx.restore()
     }

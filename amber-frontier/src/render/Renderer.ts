@@ -48,6 +48,7 @@ import { SeaVoyageRenderer } from './voyage/SeaVoyageRenderer'
 import { PhenomenaRenderer } from './PhenomenaRenderer'
 import { circleDepth, drawButtStar, drawFallingLeaves, drawRainOnBack, drawShelterDrips, WalkerPoseView } from './ParkScenes'
 import { drawAlphaHalo, drawAlphaMotes, drawCrystalGlow, drawCrystalSparks } from './AlphaAura'
+import { drawNightHalo, haloOf } from './NightHalo'
 import { EnemyStrike, StrikeBursts } from './EnemyStrike'
 import { ProjectilePool } from './ProjectilePool'
 import { CareArt } from './CareArt'
@@ -190,6 +191,9 @@ export class Renderer {
   private readonly scape = new ScapeScene()
   /** Hora con la que se ve la escena: la del juego, pero no cambia hasta que su paisaje está pintado (en la isla, a mitad del fundido). */
   private landPhase: DayPhase = 'day'
+  /** (L5·39) Cuánta noche hay en el parque (0–1): los halos se encienden y se apagan poco a poco. */
+  private dusky = 0
+  private duskyAt = -1
   private inPark = false
   /** Recorrido en Rover que se vio en el último fotograma: −1 ninguno, 0 el de casa, n la visita n. */
   private toured = -1
@@ -1610,6 +1614,10 @@ export class Renderer {
     const wet = (w.weather.kind === 'rain' || w.weather.kind === 'storm') && !w.park.state.dome && w.settings.weatherEnabled && w.settings.viewMode !== 'focus'
     const view = this.walkerPose
     this.gestures.begin()
+    const lull = w.time - this.duskyAt
+    const dark = this.landPhase === 'night' ? 1 : this.landPhase === 'dusk' ? 0.4 : 0
+    this.dusky = this.duskyAt < 0 || lull < 0 || lull > 2 ? dark : this.dusky + Math.max(-lull / 2.5, Math.min(lull / 2.5, dark - this.dusky))
+    this.duskyAt = w.time
     if (w.park.state.nursery) this.crib.back(ctx, w.park)
     for (const wk of w.park.walkers) {
       if (!w.park.isLive(wk) || wk.out || wk.tucked >= 1) continue
@@ -1656,6 +1664,10 @@ export class Renderer {
         continue
       }
       const crystal = wk.morph === 'amber_crystal'
+      if (this.dusky > 0) {
+        const halo = haloOf(wk.morph, wk.region, !wk.baby && w.genome.has(wk.species, 'glow'))
+        if (halo) drawNightHalo(ctx, halo, wk.x, bottom - h / 2, bottom, sheet.frameWidth * k, this.dusky * (wk.baby ? 0.7 : 1), swimmer ? 'water' : flyer ? 'air' : 'land', w.time, wk.left + 8, wk.right - 8)
+      }
       if (crystal) drawCrystalGlow(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, flyer || swimmer || sink > 0 ? -1 : bottom - 1, w.time)
       if (alpha) drawAlphaHalo(ctx, wk.x, bottom - h / 2, sheet.frameWidth * k, h, w.time, this.landPhase === 'night')
       if (sink > 0) clipPool(ctx, wk.shoreX, wk.right - 5)

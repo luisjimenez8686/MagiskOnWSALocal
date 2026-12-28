@@ -76,7 +76,7 @@ const MODULES = [
   'src/render/sprites/SheetCache', 'src/game/HudQuick', 'src/game/wellbeing/DayLog', 'src/game/wellbeing/FocusLog', 'src/game/wellbeing/BreakCare', 'src/game/progression/StreakSystem', 'src/game/progression/Novelty', 'src/game/world/BreakTeam', 'src/ui/placeTip', 'src/ui/tabIds',
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/seals', 'src/render/people/SpecialistSheets', 'src/render/Emissive', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
-  'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/park/Life', 'src/game/park/Social', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
+  'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/park/Life', 'src/game/park/Social', 'src/game/park/Shoals', 'src/render/NightHalo', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
   'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/nocturnal', 'src/game/SideFork', 'src/game/world/SeaRoutes', 'src/game/FieldRisk', 'src/game/Spill', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
 ]
 if (isMainThread) {
@@ -7740,6 +7740,61 @@ if (section('Lista 5 · 35. Líder natural de la manada')) {
   for (let i = 0; i < 20 * 900; i++) { y.update(0.05); const on = y.park.walkers.some((k) => k.act === 'lead'); if (on && !before) led++; before = on }
   check('pasa solo, de vez en cuando', led >= 2 && led <= 40, `${led} en 15 min`)
   check('y con menos de tres, nunca', !herd('maiasaura', { n: 2 }).park.social.march('maiasaura') && SOCIAL_LIFE.lead < 1)
+}
+
+if (section('Lista 5 · 38. Cardúmenes que se abren')) {
+  const { Shoals, SHOAL_KINDS, ParkSystem, DISTRICTS: D } = m
+  const w = park5(['mosasaurus', 'triceratops'], 6, 3)
+  w.update(0.05)
+  const plot = w.park.plots().find((q) => q.id === 'mosasaurus')
+  const W = plot.right - plot.left
+  const cast = w.park.walkers.filter((q) => q.species === 'mosasaurus')
+  const s = new Shoals('mosasaurus')
+  const lists = [s.x, s.y, s.face, s.away]
+  check('hay peces y amonitas, y no pasan de los que caben en una reserva fija', s.count >= 18 && s.count <= 30 && [...s.kind].includes(SHOAL_KINDS.indexOf('ammonite')) && [...s.layer].includes(1) && [...s.layer].includes(2), String(s.count))
+  const deep = m.SPECIES_IDS.filter((id) => m.PLAN_OF[id] === 'marine' && [...new Shoals(id).kind].includes(SHOAL_KINDS.indexOf('lantern')))
+  check('los que bajan a cazar a lo hondo nadan entre peces linterna', deep.length >= 3 && deep.every((id) => m.ALSO_IN.twilight_deep.includes(id)), deep.join())
+  let step = 0
+  let out = 0
+  let open = 0
+  let touch = 0
+  let calm = 0
+  const px = new Float32Array(s.count)
+  const py = new Float32Array(s.count)
+  for (const q of cast) { q.lane = 0.4; q.act = 'none' }
+  for (let i = 0; i < 20 * 400; i++) {
+    const t = i * 0.05
+    // Un nadador recorre la laguna de lado a lado; el resto, lejos.
+    for (const [k, q] of cast.entries()) { q.x = k === 0 ? plot.left + 60 + (W - 120) * (0.5 + 0.5 * Math.sin(t * 0.09)) : plot.left - 5000; q.lane = 0.35 + 0.25 * Math.sin(t * 0.13) }
+    s.update(plot.left, W, t, cast)
+    for (let f = 0; f < s.count; f++) {
+      if (i > 0) step = Math.max(step, Math.hypot(s.x[f] - px[f], s.y[f] - py[f]))
+      px[f] = s.x[f]
+      py[f] = s.y[f]
+      if (s.x[f] < 20 || s.x[f] > W - 20 || s.y[f] < D.surface || s.y[f] > D.bed) out++
+      if (s.away[f] > 6) open++
+      else calm++
+      const u = Math.abs(s.x[f] + plot.left - cast[0].x) / 56
+      const v = Math.abs(s.y[f] - ParkSystem.swimY(cast[0], D.bodyH.large)) / 13
+      if (Math.hypot(u, v) < 1) touch++
+    }
+  }
+  check('se apartan con suavidad: nadie salta de sitio', step < 5.5, step.toFixed(2))
+  check('siempre dentro del agua', out === 0, String(out))
+  check('se abren al paso del nadador y luego vuelven a su sitio', open > 400 && calm > open * 2, JSON.stringify([open, calm]))
+  check('casi nunca atraviesan su cuerpo', touch < s.count * 20 * 400 * 0.012, String(touch))
+  check('sin crear nada por fotograma', lists.every((l, i) => l === [s.x, s.y, s.face, s.away][i]))
+  const free = new Shoals('mosasaurus')
+  for (let i = 0; i < 40; i++) free.update(plot.left, W, i * 0.05, [])
+  check('sin nadadores cerca, cada banco va a lo suyo', free.away.every((a) => a < 3))
+}
+
+if (section('Lista 5 · 39. Halo nocturno')) {
+  const { haloOf } = m
+  check('el Ámbar Cristalino alumbra en ámbar', haloOf('amber_crystal', 'luminous', true) === 'amber')
+  check('el Tinte Bioluminiscente, en su color, tenga o no el rasgo', haloOf('normal', 'luminous', false) === 'tint' && haloOf('albino', 'luminous', true) === 'tint')
+  check('el rasgo Bioluminiscente alumbra a toda la especie', haloOf('normal', null, true) === 'trait')
+  check('los demás no alumbran', haloOf('normal', null, false) === null && haloOf('albino', 'polar', false) === null)
 }
 
 if (section('Lista 5 · 40. Hoja de vida')) {
