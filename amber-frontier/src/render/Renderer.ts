@@ -10,6 +10,7 @@ import { docked } from '../game/sanctuary/Barter'
 import { IslandRenderer } from './IslandRenderer'
 import { ISLE_GONE, SkyRenderer } from './sky/SkyRenderer'
 import { HeliRenderer } from './vehicles/HeliRenderer'
+import { JeepCrew } from './vehicles/JeepCrew'
 import { wingFrame } from './wings'
 import { chargeTime, nextHit, telegraphs, type TrailEvent } from '../game/ExpeditionSystem'
 import { duoPartner, type WaveEventKind } from '../game/combat/WaveEvents'
@@ -27,7 +28,7 @@ import { parkScene, WILD_SCENE } from './backgrounds/biomeKit'
 import { BIOMES, isSea } from '../game/world/biomes'
 import { RECIPES } from './backgrounds/biomes'
 import { FieldArt } from './FieldArt'
-import { FieldVehicles, JEEP_REAR_WHEEL, type Passengers, RIDER, RIDERS } from './FieldVehicles'
+import { FieldVehicles, JEEP_REAR_WHEEL } from './FieldVehicles'
 import { GroundTraces } from './GroundTraces'
 import { ParkRenderer, type ParkExtras } from './ParkRenderer'
 import { SanctuaryRenderer } from './SanctuaryRenderer'
@@ -62,10 +63,9 @@ import { SafariRenderer } from './SafariRenderer'
 import { OUTLINE } from './sprites/sheet'
 import { calfLeft, feverLeft, TacticalArt } from './TacticalArt'
 import { kitOf } from './people/kits'
-import { moveFrame } from './people/moves'
-import { drawStrip } from './people/sheets'
 import { DINO_STEPS } from './sprites/dinoTurn'
 import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from './turning'
+import { EMOTE_SECS, EMOTE_WAIT } from './people/emotes'
 import { SpecialistSheets } from './people/SpecialistSheets'
 import { MineRenderer, SURFACE_GONE } from './mine/MineRenderer'
 import { CrewRenderer, crewLook, LAMP_Y, lampDrop, type CrewLook } from './CrewRenderer'
@@ -281,6 +281,8 @@ export class Renderer {
   /** Temporizador visual de celebración del equipo (estado de presentación, no de juego). */
   private cheer = 0
   private party = 0
+  /** (L5·65) s desde el último Hito Apex resuelto a la vista (−1 = ya pasó). */
+  private mastery = -1
   private bossBanner = 0
   /** Título y nombre del cartel del Jefe (o del Dúo), compuestos una vez al aparecer. */
   private bossTitle = ''
@@ -301,7 +303,7 @@ export class Renderer {
   /** La mina de cada isla: la bocamina y todo lo de abajo. */
   private readonly mine = new MineRenderer(this.crew, this.light, this.dolls)
   private readonly sky = new SkyRenderer(this.crew, this.dolls, new HeliRenderer(this.light, this.dolls), this.light)
-  private readonly alarm = new EmergencyRenderer(this.light, this.vehicles, this.crew, this.shots, this.bursts, this.tactical, this.flash)
+  private readonly alarm = new EmergencyRenderer(this.light, this.vehicles, new JeepCrew(this.light, this.dolls), this.crew, this.shots, this.bursts, this.tactical, this.flash)
   /** Yacimientos, safaris y rescates de la expedición de campo. */
   private readonly stations = new StationRenderer(this.light)
   private readonly stalk = new StalkRenderer(this.light)
@@ -358,6 +360,9 @@ export class Renderer {
     this.dolls.hurt = w.risk.state.hurt
     if (this.cheer > 0) this.cheer -= dt
     if (this.party > 0) this.party -= dt
+    const won = w.expedition.event
+    if (this.mastery >= 0) this.mastery = this.mastery + dt > EMOTE_SECS + EMOTE_WAIT ? -1 : this.mastery + dt
+    else if (w.expedition.hasEvent && won.active && won.boss && won.subdue >= 0) this.mastery = 0
     if (this.bossBanner > 0) this.bossBanner = Math.max(0, this.bossBanner - dt)
     if (this.waveBanner > 0) this.waveBanner = Math.max(0, this.waveBanner - dt)
     this.toastA = Math.max(0, Math.min(1, this.toastA + (this.signUp ? -dt : dt) * 5))
@@ -983,12 +988,13 @@ export class Renderer {
     o.recoil = field && !facing ? 8 : 14
     // Al acecho nadie se pone a dar saltos.
     o.cheer = this.party > 0 && !exp.stalk.quiet
+    o.mastery = exp.stalk.quiet ? -1 : this.mastery
     o.sway = exp.stalk.on ? this.stalk.sway(w) : 0
     o.fallen = isSea(exp.biome) ? 'all' : fallen
     this.crew.draw(ctx, w, w.cast, o, behind)
   }
 
-  /** El vehículo del equipo: donde esté, mirando hacia donde va y con quien haya subido en los asientos de atrás. */
+  /** El vehículo del equipo: donde esté, mirando hacia donde va, con el líder a los mandos en cuanto sube y los demás detrás. */
   private drawVehicle(ctx: CanvasRenderingContext2D, w: GameWorld, underwater: boolean, lit: boolean): void {
     const exp = w.expedition
     const x = w.vehicleX
@@ -1014,53 +1020,25 @@ export class Renderer {
     }
     // Las ruedas giran con lo que avanza el vehículo sobre el terreno.
     const ground = (exp.distance + x) * (west ? -1 : 1)
-    if (underwater) this.vehicles.drawSub(ctx, x, w.time, rolling, w.crew.vehicle, lit)
-    else {
+    const led = JeepCrew.led(w, w.cast)
+    if (underwater) {
+      const id = w.formation()[0] ?? 'tracker'
+      const s = led ? this.dolls.strip(id, w.team.member(id), w.wardrobe[id], 'dive', 'pilot') : null
+      // Aún sin pintar, sigue quien estaba un instante más.
+      this.vehicles.drawSub(ctx, x, w.time, rolling, w.crew.vehicle, lit, s?.move === 'pilot' ? s : null)
+    } else {
       if (lit) this.vehicles.drawJeepLights(ctx, x, w.crew.vehicle)
-      this.vehicles.drawJeepBack(ctx, x, w.time, ground, rolling, w.crew.vehicle)
-      this.drawRiders(ctx, w, x, this.vehicles.jolt(ground, rolling), west)
+      this.vehicles.drawJeepBack(ctx, x, w.time, ground, rolling, w.crew.vehicle, led)
+      this.jeepCrew.draw(ctx, w, w.cast, x, this.vehicles.jolt(ground, rolling), west, kitOf(exp.biome))
       this.vehicles.drawJeepFront(ctx, x, w.time, ground, rolling, w.crew.vehicle, lit)
     }
     if (west) ctx.restore()
   }
 
-  /** Quienes van detrás en la maniobra de dar la vuelta: los de siempre, con su equipo y su ropa. */
+  /** Quienes van dentro en la maniobra de dar la vuelta: los de siempre, con su equipo y su ropa. */
   private riding: GameWorld | null = null
-  private readonly passengers: Passengers = {
-    count: () => Math.min(RIDERS.length, this.riding?.cast.members.length ?? 0),
-    art: (i, turn) => {
-      const w = this.riding as GameWorld
-      const m = w.cast.members[i] as (typeof w.cast.members)[number]
-      return this.dolls.seated(m.id, w.team.member(m.id), w.wardrobe[m.id], kitOf(w.expedition.biome), turn)
-    },
-  }
-
-  /** Quienes viajan detrás: se les ve de cintura para arriba, por encima de la puerta. Cada cual conserva su plaza: hacia el oeste, el del fondo es quien iba más cerca. */
-  private drawRiders(ctx: CanvasRenderingContext2D, w: GameWorld, x: number, jolt: number, west: boolean): void {
-    const kit = kitOf(w.expedition.biome)
-    const cast = w.cast.members
-    // Han subido a la jaula de la mina o al helicóptero: el vehículo espera vacío.
-    if (w.mineVisit.on || w.skyVisit.on) return
-    let n = 0
-    for (const m of cast) if (m.aboard && n < RIDERS.length) n++
-    if (n === 0) return
-    const left = Math.round(x - VEHICLE_GAP - FIELD_PROPS.jeep.w)
-    const top = GROUND_Y - FIELD_PROPS.jeep.h + 2 - jolt
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(left, 0, FIELD_PROPS.jeep.w, top + RIDER.cut)
-    ctx.clip()
-    let i = west ? n - 1 : 0
-    for (let k = west ? cast.length - 1 : 0; k >= 0 && k < cast.length; k += west ? -1 : 1) {
-      const m = cast[k]
-      if (!m?.aboard || i < 0 || i >= n) continue
-      const s = this.dolls.strip(m.id, w.team.member(m.id), w.wardrobe[m.id], kit, 'ride')
-      // El del fondo va antes y algo más alto.
-      drawStrip(ctx, this.light.of(s.canvas), moveFrame(s.move, w.time + i * 1.4, 1, 0), left + (RIDERS[i]?.x ?? 34), top + RIDER.top - (west ? i : n - 1 - i), false)
-      i += west ? -1 : 1
-    }
-    ctx.restore()
-  }
+  private readonly jeepCrew = new JeepCrew(this.light, this.dolls)
+  private readonly passengers = this.jeepCrew.passengers(() => this.riding as GameWorld, (w) => w.cast, (w) => kitOf(w.expedition.biome))
 
   /** (L4·15) Cría acompañante entre la fila y el vehículo: corre, vuela o nada; las terrestres bucean en una burbuja de aire. */
   private drawPet(ctx: CanvasRenderingContext2D, w: GameWorld, id: PetId, underwater: boolean): void {

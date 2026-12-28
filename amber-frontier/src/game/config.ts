@@ -1565,7 +1565,7 @@ export const CREW_STAGE = {
   talkTurn: 3,
   /** Alegría por lo de todos los días y por algo grande (s). */
   glad: 2.4,
-  gladBig: 2.7,
+  gladBig: 3,
   /** Paso atrás o adelante en guardia y cada cuánto se da (s). */
   guardStep: 9,
   guardEvery: [2.6, 6] as readonly [number, number],

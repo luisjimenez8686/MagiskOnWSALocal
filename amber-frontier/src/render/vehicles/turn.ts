@@ -39,6 +39,8 @@ export interface Seat {
   readonly cut: number
   /** Sube o baja un poco según hacia dónde se mire (px al este y al oeste). */
   readonly lift?: readonly [number, number]
+  /** Se corre hacia el morro según hacia dónde se mire (px al este y al oeste). */
+  readonly slip?: readonly [number, number]
   /** `turn`: 1 de cara, −1 de espaldas. */
   art(turn: number): HTMLCanvasElement
 }
@@ -180,7 +182,7 @@ export class TurnArt {
     const g = Math.max(1, Math.round((k / TURN_STEPS) * SEAT_TURNS)) * (rear ? -1 : 1)
     const yaw = west ? 1 - k / TURN_STEPS / 2 : k / TURN_STEPS / 2
     const gx = globe ? w / 2 + (globe.x + 0.5 - L) * c : 0
-    const row = this.seats.map((s, i) => ({ s, i, a: s.x + 0.5 - L, t: s.t * flip })).sort((p, q) => p.a * n + p.t * c - q.a * n - q.t * c)
+    const row = this.seats.map((s, i) => ({ s, i, a: s.x + 0.5 - L + (s.slip ? s.slip[0] + (s.slip[1] - s.slip[0]) * yaw : 0), t: s.t * flip })).sort((p, q) => p.a * n + p.t * c - q.a * n - q.t * c)
     for (const { s, i, a, t } of row) {
       const img = this.person(i, g)
       const z = a * n + t * c

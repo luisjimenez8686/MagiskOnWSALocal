@@ -1,8 +1,9 @@
 import type { Shot } from '../game/combat/Combat'
 import { CREW_STAGE, GROUND_Y, laneY } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
-import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
+import { SPECIALIST_COLOR, SPECIALIST_IDS, specialistRank, type SpecialistId } from '../game/SpecialistSystem'
 import type { CrewMember } from '../game/world/CrewStage'
+import { EMOTE_FRAMES, EMOTE_SECS, EMOTE_WAIT, emoteOf, emoteRank } from './people/emotes'
 import { SOLE } from './people/Figure'
 import type { Kit } from './people/kits'
 import { moveFrame, MUZZLE, travels, type Move } from './people/moves'
@@ -63,6 +64,8 @@ export interface CrewLook {
   beam: number
   wet: boolean
   cheer: boolean
+  /** (L5·65) s desde el último Hito Apex: quien tiene rango de maestría hace su gesto; negativo = ninguno. */
+  mastery: number
   /** Energía bajo los pies y marca de quien va al frente. */
   bars: boolean
   /** Px que baja (o, bucear, que sube) todo el plano, y opacidad. */
@@ -72,7 +75,7 @@ export interface CrewLook {
   foot: ((x: number, z: number) => number) | null
 }
 
-export const crewLook = (): CrewLook => ({ kit: null, shots: null, hurt: 0, recoil: 0, fallen: 'all', sway: 0, lights: false, leadLight: false, beam: 0.45, wet: false, cheer: false, bars: true, drop: 0, alpha: 1, foot: null })
+export const crewLook = (): CrewLook => ({ kit: null, shots: null, hurt: 0, recoil: 0, fallen: 'all', sway: 0, lights: false, leadLight: false, beam: 0.45, wet: false, cheer: false, mastery: -1, bars: true, drop: 0, alpha: 1, foot: null })
 
 /**
  * El equipo, cada uno donde esté (`CrewStage`): su postura, la herramienta, la linterna, las burbujas y la energía.
@@ -82,6 +85,8 @@ export class CrewRenderer {
   private readonly shade = shadeArt()
   /** (L2·8) Haz de linterna (horneado la primera noche). */
   private beam: HTMLCanvasElement | null = null
+  /** (L5·65) Cuándo empezó cada uno su gesto (s desde el Hito Apex): −1 = aún no, infinito = lo dejó a medias. */
+  private readonly bows = new Float64Array(SPECIALIST_IDS.length).fill(-1)
 
   constructor(
     private readonly light: SceneLight,
@@ -89,6 +94,24 @@ export class CrewRenderer {
     private readonly shots: ProjectilePool,
     private readonly flash: Silhouettes,
   ) {}
+
+  /** (L5·65) s que lleva `c` con su gesto, o −1. Empieza en cuanto se para, con un instante de diferencia entre unos y otros. */
+  private bow(c: CrewMember, mastery: number): number {
+    const at = this.bows[c.slot] ?? -1
+    if (mastery < 0) {
+      this.bows[c.slot] = -1
+      return -1
+    }
+    const still = !travels(c.move) && c.move !== 'aim' && c.down <= 0
+    if (at < 0) {
+      if (!still || mastery < 0.15 + c.slot * 0.07 || mastery > EMOTE_WAIT) return -1
+      this.bows[c.slot] = mastery
+      return 0
+    }
+    if (!still) this.bows[c.slot] = Infinity
+    const since = still ? mastery - at : -1
+    return since >= 0 && since < EMOTE_SECS ? since : -1
+  }
 
   /** Dibuja a los que van por detrás del objetivo (`behind`) o a los de delante. */
   draw(ctx: CanvasRenderingContext2D, w: GameWorld, cast: { readonly depth: readonly CrewMember[] }, o: CrewLook, behind: boolean): void {
@@ -106,11 +129,14 @@ export class CrewRenderer {
       const dz = sole - Math.round(c.rise) + o.drop
       // Dándose la vuelta; en plena acción (disparo, golpe) se gira de una vez.
       const spun = c.spin > 0 && fired === 0 && o.hurt <= 0 ? 1 - c.spin / CREW_STAGE.turn : -1
-      const want: Move = spun >= 0 ? (c.move === 'carry' ? 'haul' : 'turn') : o.cheer && !travels(c.move) && c.move !== 'aim' ? 'cheer' : c.move
+      // (L5·65) Tras un Hito Apex, cada uno su gesto de maestría.
+      const since = this.bow(c, o.mastery)
+      const rank = since >= 0 ? specialistRank(w.team.member(id).level) : 0
+      const want: Move = spun >= 0 ? (c.move === 'carry' ? 'haul' : 'turn') : rank > 0 ? emoteOf(rank) : o.cheer && !travels(c.move) && c.move !== 'aim' ? 'cheer' : c.move
       const s = this.dolls.strip(id, w.team.member(id), w.wardrobe[id], o.kit, want)
       // En guardia, 0–1 apunta, 2 dispara y 3 se recupera.
       const turning = spun >= 0 && (s.move === 'turn' || s.move === 'haul')
-      const i = turning ? turnFrame(spun) : s.move === 'aim' ? (fired > 0.5 ? 2 : fired > 0 ? 3 : Math.floor(c.clock * 1.4) % 2) : moveFrame(s.move, s.move === 'cheer' && want !== c.move ? w.time + c.walked : c.clock, c.span, c.walked)
+      const i = turning ? turnFrame(spun) : s.move === 'aim' ? (fired > 0.5 ? 2 : fired > 0 ? 3 : Math.floor(c.clock * 1.4) % 2) : emoteRank(s.move) > 0 ? Math.max(0, Math.min(EMOTE_FRAMES - 1, Math.floor((since / EMOTE_SECS) * EMOTE_FRAMES))) : moveFrame(s.move, s.move === 'cheer' && want !== c.move ? w.time + c.walked : c.clock, c.span, c.walked)
       const flip = turning ? turnFlip(spun, c.face) : c.face < 0
       // La sombra bajo las botas: es lo que dice que pisan el suelo.
       if (!o.wet && !c.hung) {

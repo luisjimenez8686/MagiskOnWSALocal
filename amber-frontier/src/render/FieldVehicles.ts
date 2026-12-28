@@ -3,6 +3,8 @@ import type { DroneMode } from '../game/crew/FieldCrew'
 import type { PaintId } from '../game/progression/Livery'
 import { crestRev } from './Crest'
 import { driverArt, DRIVER_HIP } from './people/drivers'
+import { moveFrame } from './people/moves'
+import { drawStrip, type MoveStrip } from './people/sheets'
 import type { SceneLight } from './SceneLight'
 import { fill, otri } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
@@ -12,7 +14,7 @@ import { jeepFace, jeepHalf, jeepShield, jeepShieldAt, jeepSpan, jeepTail } from
 import { beamArt, BEAM_Y, haloArt, HALO, rollFrame, wheel } from './vehicles/kit'
 import { type Livery, liveryOf } from './vehicles/livery'
 import { coneArt, droneArt, turretArt } from './vehicles/SmallArt'
-import { PROP, SUB_HELM, SUB_LAMP, SUB_PROBE, subArt, subCabin, subGlass, subProp, subRoom, subShell, subShroud } from './vehicles/SubArt'
+import { PROP, SUB_HELM, SUB_LAMP, SUB_PROBE, subArt, subCabin, subDesk, subGlass, subInside, subOutside, subProp, subRoom, subShell, subShroud } from './vehicles/SubArt'
 import { subFace, SUB_GLOBE, subSection, subSpan, subTail } from './vehicles/SubEnds'
 import { type Seat, TurnArt, TURN_STEPS } from './vehicles/turn'
 import { TRUCK_AXLES, TRUCK_AXLE_Y, TRUCK_H, TRUCK_W, TRUCK_WHEEL_R, truckArt } from './vehicles/TruckArt'
@@ -40,8 +42,10 @@ const CONE_H = GROUND_Y - 2 - (DRONE_Y + DRONE_H - 2)
 
 /** Plazas de atrás: columna de la lámina de lado y hacia qué costado (px desde el centro; negativo, el lejano yendo al este). */
 export const RIDERS = [{ x: 30, t: -15 }, { x: 42, t: 0 }, { x: 54, t: 15 }] as const
-/** Quien conduce va a la izquierda. */
-const HELM_SIDE = -11
+/** Volante a la derecha: yendo al este, quien conduce queda del lado de quien mira. */
+const HELM_SIDE = 11
+/** (L5·69) El otro asiento de delante: cuánto asoma por delante de quien conduce, yendo al este y al oeste (px), y a qué altura. */
+export const MATE = { t: -12, slip: [8, -12], lift: [1, -2] } as const
 /** De la celda de una persona a la lámina del todoterreno: eje, borde superior y hasta dónde asoma por encima de la puerta. */
 export const RIDER = { axis: 48, top: JEEP_DOOR - 49, cut: JEEP_DOOR + 8 } as const
 
@@ -49,10 +53,13 @@ export const RIDER = { axis: 48, top: JEEP_DOOR - 49, cut: JEEP_DOOR + 8 } as co
 export interface Passengers {
   count(): number
   art(i: number, turn: number): HTMLCanvasElement
+  /** (L5·69) ¿Lleva los mandos quien va al frente del equipo? Y su dibujo, conduciendo, en cada ángulo. */
+  led(): boolean
+  driver(sub: boolean, turn: number): HTMLCanvasElement
 }
 
 /** Gesto de quien conduce: 1 pestañea, 2 habla por radio de vez en cuando. */
-function driverBeat(time: number): number {
+export function driverBeat(time: number): number {
   const t = time % 7
   return t < 0.14 || (t > 3 && t < 3.14) ? 1 : t > 4.6 && t < 5.8 && Math.floor(t * 6) % 2 === 0 ? 2 : 0
 }
@@ -63,6 +70,9 @@ export class FieldVehicles {
   private readonly jeepFronts: HTMLCanvasElement[] = []
   private readonly jeepWheels: HTMLCanvasElement[] = []
   private readonly subs: HTMLCanvasElement[] = []
+  private readonly subHulls: HTMLCanvasElement[] = []
+  private subCab: HTMLCanvasElement | null = null
+  private subTable: HTMLCanvasElement | null = null
   private readonly props: HTMLCanvasElement[] = []
   private shroud: HTMLCanvasElement | null = null
   private readonly trucks: HTMLCanvasElement[] = []
@@ -73,7 +83,7 @@ export class FieldVehicles {
   private beam: HTMLCanvasElement | null = null
   private subBeam: HTMLCanvasElement | null = null
   private readonly halo: HTMLCanvasElement[] = []
-  private turning: { readonly sub: boolean; readonly level: number; readonly lit: boolean; readonly paint: PaintId; readonly rev: number; readonly art: TurnArt } | null = null
+  private turning: { readonly sub: boolean; readonly level: number; readonly lit: boolean; readonly paint: PaintId; readonly rev: number; readonly led: boolean; readonly art: TurnArt } | null = null
   private readonly bubbles = new Map<string, HTMLCanvasElement>()
 
   private paint: PaintId = 'classic'
@@ -88,19 +98,16 @@ export class FieldVehicles {
     this.paint = paint
     this.rev = crestRev
     this.livery = liveryOf(paint)
-    this.jeepBacks.length = this.jeepEmpty.length = this.jeepFronts.length = this.subs.length = this.trucks.length = 0
+    this.jeepBacks.length = this.jeepEmpty.length = this.jeepFronts.length = this.subs.length = this.subHulls.length = this.trucks.length = 0
   }
 
   /** Todoterreno detrás del grupo (`x`: su punto de referencia, `GameWorld.vehicleX`); `px` = lo recorrido; `lit` = faros. */
-  drawJeepBack(ctx: CanvasRenderingContext2D, x: number, time: number, px: number, moving: boolean, level: number): void {
+  drawJeepBack(ctx: CanvasRenderingContext2D, x: number, time: number, px: number, moving: boolean, level: number, led: boolean): void {
     const left = Math.round(x - VEHICLE_GAP - JEEP_W)
     const f = driverBeat(time)
-    ctx.drawImage(this.light.of(this.jeepBacks[level * 3 + f] ??= jeepBack(f, level, this.livery)), left, GROUND_Y - JEEP_H + 2 - this.jolt(px, moving))
-  }
-
-  drawJeep(ctx: CanvasRenderingContext2D, x: number, time: number, px: number, moving: boolean, level: number, lit: boolean): void {
-    this.drawJeepBack(ctx, x, time, px, moving, level)
-    this.drawJeepFront(ctx, x, time, px, moving, level, lit)
+    // Con el líder al volante, el fondo va vacío y a los de delante los pinta `JeepCrew`.
+    const img = led ? (this.jeepEmpty[level] ??= jeepBack(-1, level, this.livery)) : (this.jeepBacks[level * 3 + f] ??= jeepBack(f, level, this.livery))
+    ctx.drawImage(this.light.of(img), left, GROUND_Y - JEEP_H + 2 - this.jolt(px, moving))
   }
 
   /** Bote de la carrocería con las piedras del camino (px). */
@@ -183,11 +190,12 @@ export class FieldVehicles {
 
   private turnOf(sub: boolean, level: number, lit: boolean, riders: Passengers): TurnArt {
     const now = this.turning
-    if (now && now.sub === sub && now.level === level && now.lit === lit && now.paint === this.paint && now.rev === this.rev) return now.art
+    if (now && now.sub === sub && now.level === level && now.lit === lit && now.paint === this.paint && now.rev === this.rev && now.led === riders.led()) return now.art
     const c = createCanvas(sub ? SUB_W : JEEP_W, sub ? SUB_H : JEEP_H)
     const g = ctx2d(c)
     const px = (i: HTMLCanvasElement): ImageData => ctx2d(i).getImageData(0, 0, i.width, i.height)
     const l = this.livery
+    const led = riders.led()
     let art: TurnArt
     // Láminas vacías y sin la luz del momento: esa se aplica después a cada ángulo.
     if (sub) {
@@ -196,7 +204,7 @@ export class FieldVehicles {
       g.drawImage(subShell(level, l), 0, 0)
       art = new TurnArt(
         { side: px(c), front: px(subFace(level, lit, l)), rear: px(subTail(level, l)), half: subSection, room: { side: px(subRoom()), span: subSpan }, globe: { ...SUB_GLOBE, back: px(subCabin()), glass: px(subGlass()) } },
-        [{ x: SUB_HELM.x, t: 0, top: SUB_HELM.top, axis: DRIVER_HIP.x, cut: SUB_H, art: (turn) => driverArt('sub', 0, turn) }],
+        [{ x: SUB_HELM.x, t: 0, top: SUB_HELM.top, axis: DRIVER_HIP.x, cut: SUB_H, art: (turn) => (led ? riders.driver(true, turn) : driverArt('sub', 0, turn)) }],
       )
     } else {
       this.light.plain(() => {
@@ -207,7 +215,8 @@ export class FieldVehicles {
       // El vidrio inclinado va aparte: aquí solo cuenta la chapa y el marco.
       for (let y = 11; y < JEEP_DOOR; y++) for (let x = 99; x < 118; x++) if ((side.data[(y * JEEP_W + x) * 4 + 3] ?? 0) < 250) side.data[(y * JEEP_W + x) * 4 + 3] = 0
       const n = Math.min(RIDERS.length, riders.count())
-      const seats: Seat[] = [{ x: JEEP_HELM.x, t: HELM_SIDE, top: JEEP_HELM.top, axis: DRIVER_HIP.x, cut: RIDER.cut, art: (turn) => driverArt('jeep', 0, turn) }]
+      const seats: Seat[] = [{ x: JEEP_HELM.x, t: HELM_SIDE, top: JEEP_HELM.top, axis: DRIVER_HIP.x, cut: RIDER.cut, art: (turn) => (led ? riders.driver(false, turn) : driverArt('jeep', 0, turn)) }]
+      if (led) seats.push({ x: JEEP_HELM.x, ...MATE, top: JEEP_HELM.top, axis: DRIVER_HIP.x, cut: RIDER.cut, art: (turn) => driverArt('mate', 0, turn) })
       for (let i = 0; i < n; i++) {
         const s = RIDERS[i] ?? RIDERS[0]
         seats.push({ ...s, top: RIDER.top, axis: RIDER.axis, cut: RIDER.cut, lift: [n - 1 - i, i], art: (turn) => riders.art(i, turn) })
@@ -217,7 +226,7 @@ export class FieldVehicles {
         seats,
       )
     }
-    this.turning = { sub, level, lit, paint: this.paint, rev: this.rev, art }
+    this.turning = { sub, level, lit, paint: this.paint, rev: this.rev, led, art }
     return art
   }
 
@@ -240,7 +249,7 @@ export class FieldVehicles {
   }
 
   /** (L2·26) Submarino detrás del grupo en la Laguna de Coral: cabecea y su hélice gira al avanzar. */
-  drawSub(ctx: CanvasRenderingContext2D, x: number, time: number, moving: boolean, level: number, lit: boolean): void {
+  drawSub(ctx: CanvasRenderingContext2D, x: number, time: number, moving: boolean, level: number, lit: boolean, pilot: MoveStrip | null = null): void {
     const left = Math.round(x - VEHICLE_GAP - SUB_W + 2)
     const top = GROUND_Y - SUB_H - 5 + Math.round(Math.sin(time * 1.6) * 2)
     if (lit) ctx.drawImage((this.subBeam ??= beamArt(SUB_LIGHT)), left + SUB_LAMP.x, top + SUB_LAMP.y - BEAM_Y)
@@ -248,7 +257,18 @@ export class FieldVehicles {
     ctx.drawImage(this.light.of(this.props[k] ??= subProp(k)), left + PROP.x - 4, top + PROP.y - PROP.h / 2)
     ctx.drawImage(this.light.of(this.shroud ??= subShroud()), left + PROP.x - 6, top + PROP.y - PROP.h / 2 - 2)
     const f = driverBeat(time + 2)
-    ctx.drawImage(this.light.of(this.subs[level * 3 + f] ??= subArt(f, level, this.livery)), left, top)
+    if (pilot) {
+      // (L5·69) Quien va al frente pilota: entre el fondo de la burbuja y el vidrio.
+      ctx.drawImage(this.light.of(this.subCab ??= subInside()), left, top)
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(left + SUB_GLOBE.x, top + SUB_GLOBE.y, SUB_GLOBE.r - 1, 0, Math.PI * 2)
+      ctx.clip()
+      drawStrip(ctx, this.light.of(pilot.canvas), moveFrame(pilot.move, time, 1, 0), left + SUB_HELM.x, top + SUB_HELM.top, false)
+      ctx.drawImage(this.light.of(this.subTable ??= subDesk()), left, top)
+      ctx.restore()
+      ctx.drawImage(this.light.of(this.subHulls[level] ??= subOutside(level, this.livery)), left, top)
+    } else ctx.drawImage(this.light.of(this.subs[level * 3 + f] ??= subArt(f, level, this.livery)), left, top)
     if (level >= 3 && Math.floor(time * 3) % 3 === 0) fill(ctx, left + SUB_PROBE.x - 8, top + SUB_PROBE.y - 1, 11, 1, '#eaffff')
   }
 

@@ -4,7 +4,7 @@ import { shownGear, type Cosmetic } from '../../game/progression/Wardrobe'
 import { SPECIALIST_IDS, type SpecialistId, type SpecialistState } from '../../game/SpecialistSystem'
 import type { Kit } from './kits'
 import type { Move } from './moves'
-import { moveStrip, seatedFigure, type MoveStrip } from './sheets'
+import { drivingFigure, moveStrip, seatedFigure, type MoveStrip } from './sheets'
 
 type Strips = Partial<Record<Move, MoveStrip>>
 
@@ -52,6 +52,12 @@ export class SpecialistSheets {
   seated(id: SpecialistId, m: SpecialistState, c: Cosmetic, kit: Kit | null, turn: number): HTMLCanvasElement {
     const g = shownGear(m, c)
     return seatedFigure(id, { gear: g.gear, outfit: g.outfit, gadget: g.gadget, palette: c.palette, hideHat: c.hideHat, hurt: this.isHurt(id) }, kit, turn)
+  }
+
+  /** (L5·69) Al volante o a los mandos mientras el vehículo da la vuelta. */
+  driving(id: SpecialistId, m: SpecialistState, c: Cosmetic, kit: Kit | null, move: 'drive' | 'pilot', turn: number): HTMLCanvasElement {
+    const g = shownGear(m, c)
+    return drivingFigure(id, { gear: g.gear, outfit: g.outfit, gadget: g.gadget, palette: c.palette, hideHat: c.hideHat, hurt: this.isHurt(id) }, kit, move, turn)
   }
 
   private isHurt(id: SpecialistId): boolean {

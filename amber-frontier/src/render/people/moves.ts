@@ -2,10 +2,10 @@ import { CREW_STAGE } from '../../game/config'
 import type { CrewMove } from '../../game/world/CrewStage'
 import type { SpecialistId } from '../../game/SpecialistSystem'
 import { EMOTE_FRAMES, EMOTE_SECS, emotePose, emoteRank } from './emotes'
-import type { Pose, Pt } from './Figure'
+import type { Face, Pose, Pt } from './Figure'
 
 /** Animaciones de los especialistas: qué hace el cuerpo en cada fotograma. */
-export type Move = CrewMove | 'ride' | 'turn' | 'haul' | 'exam' | 'emote1' | 'emote2' | 'emote3'
+export type Move = CrewMove | 'ride' | 'turn' | 'haul' | 'exam' | 'drive' | 'pilot' | 'emote1' | 'emote2' | 'emote3'
 
 /**
  * Fotogramas de cada una y s que dura una vuelta. `w`: lo que se detiene en cada fotograma respecto de los demás; así
@@ -50,6 +50,8 @@ export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   aim: { n: 4, secs: 2.8 },
   cheer: { n: 8, secs: 1.35 },
   ride: { n: 4, secs: 4.6 },
+  drive: { n: 4, secs: 5.2 },
+  pilot: { n: 4, secs: 5.2 },
   sift: { n: 10, secs: 3.8, w: [0.7, 0.7, 0.7, 0.7, 0.7, 0.8, 1.6, 2, 2, 1.2] },
   map: { n: 10, secs: 7, w: [1.4, 1.2, 1.2, 1.2, 1, 1, 0.8, 1.6, 1.8, 1] },
   plaster: { n: 12, secs: 5.4, w: [1.1, 1.4, 1.2, 0.9, 1, 1, 1, 1, 1, 1, 1, 1.6] },
@@ -727,6 +729,23 @@ function hang(i: number, n: number): Pose {
   }
 }
 
+/** Lo que hace quien conduce mientras tanto: mirar al frente, pestañear, sonreír y comentar algo. */
+const AT_WHEEL: readonly Face[] = ['calm', 'blink', 'happy', 'talk']
+/** Alcance de las manos al volante del todoterreno y a los mandos del submarino o del helicóptero. */
+export const GRIP = { drive: [14.6, -1], pilot: [11.6, 11] } as const
+
+/** (L5·69) Al volante, corrigiendo el rumbo. */
+function drive(i: number): Pose {
+  const s = [0, 0.7, 0, -0.7][i] ?? 0
+  return { ...STAND, hip: [0, -0.6], lean: 0.6, head: [i === 3 ? 0.6 : 0, 0], footN: [0, 0, 0], footF: [4, 0, 0], handN: [GRIP.drive[0], GRIP.drive[1] + s], handF: [GRIP.drive[0] - 1, GRIP.drive[1] - 1 - s], face: AT_WHEEL[i] ?? 'calm', beat: i }
+}
+
+/** (L5·69) A los mandos, con los pies en los pedales: bajo el vidrio se le ve entero. */
+function pilot(i: number): Pose {
+  const s = [0, 0.5, 1, 0.5][i] ?? 0
+  return { ...STAND, hip: [0, -0.6], lean: 0.6, head: [i === 3 ? 0.6 : 0, 0], footN: [9.8, 15, 0], footF: [14, 17, 0], handN: [GRIP.pilot[0] + s, GRIP.pilot[1] - s * 0.6], handF: [GRIP.pilot[0] - 1, GRIP.pilot[1] - 1], face: AT_WHEEL[i] ?? 'calm', beat: i }
+}
+
 export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
   const n = MOVES[move].n
   switch (move) {
@@ -775,6 +794,8 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
     case 'emote1': case 'emote2': case 'emote3': return emotePose(id, i, emoteRank(move))
     case 'glide': return glide(i, n)
     case 'hang': return hang(i, n)
+    case 'drive': return drive(i)
+    case 'pilot': return pilot(i)
     case 'ride':
       // Sentado en un vehículo: mira el paisaje con las manos en el regazo.
       return { ...STAND, handN: [7, 14], handF: [8, 13.6], sink: BREATH[i * 2] ?? 0, head: [[0, 0, 1, 1][i] ?? 0, 0], face: i === 3 ? 'happy' : i === 1 ? 'blink' : 'calm', beat: i }

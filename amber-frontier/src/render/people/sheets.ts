@@ -1,11 +1,12 @@
 import type { SpecialistId } from '../../game/SpecialistSystem'
 import { Painter } from '../art/Painter'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
-import { AXIS, CELL_H, CELL_W, SOLE } from './Figure'
+import { helm } from './drivers'
+import { AXIS, CELL_H, CELL_W, SOLE, type Pose } from './Figure'
 import type { Kit } from './kits'
 import { MOVES, poseOf, type Move } from './moves'
 import { setGlow } from '../Emissive'
-import { drawSpecialist, type GearTiers } from './specialists'
+import { drawSpecialist, type GearTiers, type Prop } from './specialists'
 import { emberGlow, sealOf } from './seals'
 
 /** Tira horneada de una animación: `n` fotogramas en fila, a resolución nativa. */
@@ -35,9 +36,12 @@ export function kindle(sheet: HTMLCanvasElement, t: GearTiers): void {
   setGlow(sheet, glow)
 }
 
+/** El volante, entre el cuerpo y el brazo cercano. */
+const WHEEL: Prop = (p) => helm(p, 1)
+
 function cell(id: SpecialistId, tiers: GearTiers, kit: Kit | null, move: Move, i: number): Painter {
   const p = new Painter(CELL_W, CELL_H)
-  drawSpecialist(p, id, tiers, kit, poseOf(id, move, i), move)
+  drawSpecialist(p, id, tiers, kit, poseOf(id, move, i), move, move === 'drive' ? WHEEL : undefined)
   return p
 }
 
@@ -51,6 +55,34 @@ export function seatedFigure(id: SpecialistId, tiers: GearTiers, kit: Kit | null
   kindle(sheet, tiers)
   return sheet
 }
+
+/** (L5·69) Al volante (`drive`) o a los mandos (`pilot`), en un ángulo de la vuelta del vehículo: 0 de lado, 1 de cara, −1 de espaldas. */
+export function drivingFigure(id: SpecialistId, tiers: GearTiers, kit: Kit | null, move: 'drive' | 'pilot', turn: number): HTMLCanvasElement {
+  const p = new Painter(CELL_W, CELL_H)
+  const k = Math.abs(turn)
+  const s = 1 - k
+  const rest = poseOf(id, move, 0)
+  const [hx, hy] = HOLD[move]
+  const reach = (a: number, b: number): number => a + (b - a) * k
+  const pose: Pose = {
+    ...rest,
+    lean: rest.lean * s,
+    handN: [reach(rest.handN[0], 5 + 1.7 * k - hx), reach(rest.handN[1], hy)],
+    handF: [reach(rest.handF[0], hx - 5 - 1.7 * k), reach(rest.handF[1], hy)],
+    footN: move === 'pilot' ? [-3.2 + 13 * s, 15 + k, 0] : rest.footN,
+    footF: move === 'pilot' ? [3.4 + 10.6 * s, 17 - k, 0] : rest.footF,
+    turn,
+  }
+  // De espaldas, el volante queda al otro lado del cuerpo.
+  if (move === 'drive' && turn < 0) helm(p, s)
+  drawSpecialist(p, id, tiers, kit, pose, move, move === 'drive' && turn >= 0 ? (q) => helm(q, s) : undefined)
+  const sheet = p.canvas()
+  kindle(sheet, tiers)
+  return sheet
+}
+
+/** De cara, dónde quedan las manos respecto del centro del cuerpo y de los hombros. */
+const HOLD = { drive: [6.4, 6.4], pilot: [5, 12.6] } as const
 
 /** Retrato de busto de 40×40 para la Tableta y las tarjetas. */
 export function specialistPortrait(id: SpecialistId, tiers: GearTiers): HTMLCanvasElement {

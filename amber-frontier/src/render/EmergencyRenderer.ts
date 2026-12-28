@@ -22,6 +22,7 @@ import { px } from './sprites/pixelArt'
 import { OUTLINE, type BakedSheet } from './sprites/sheet'
 import type { TacticalArt } from './TacticalArt'
 import { moodArt } from './TrailArt'
+import { JeepCrew } from './vehicles/JeepCrew'
 import { coneArt } from './vehicles/SmallArt'
 
 /** Alto máximo de un animal en la franja (Estilo M) y dentro de una laguna, y escala a la que vive en su recinto. */
@@ -67,6 +68,7 @@ export class EmergencyRenderer {
   constructor(
     private readonly light: SceneLight,
     private readonly vehicles: FieldVehicles,
+    private readonly cabin: JeepCrew,
     private readonly crew: CrewRenderer,
     private readonly shots: ProjectilePool,
     private readonly bursts: StrikeBursts,
@@ -131,7 +133,10 @@ export class EmergencyRenderer {
     if (!r.wet) {
       const module = w.crew.vehicle
       if (night) this.vehicles.drawJeepLights(ctx, r.truckX, module)
-      this.vehicles.drawJeep(ctx, r.truckX, time, r.rolled, r.driving, module, night)
+      // (L5·69) Llegan y se van con el líder al volante y los demás detrás.
+      this.vehicles.drawJeepBack(ctx, r.truckX, time, r.rolled, r.driving, module, JeepCrew.led(w, r.cast))
+      this.cabin.draw(ctx, w, r.cast, r.truckX, this.vehicles.jolt(r.rolled, r.driving), false, null)
+      this.vehicles.drawJeepFront(ctx, r.truckX, time, r.rolled, r.driving, module, night)
     }
     const sq = em.squad
     const lead = r.cast.of(w.formation()[0] ?? 'tracker')

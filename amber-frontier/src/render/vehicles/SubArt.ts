@@ -54,6 +54,24 @@ export function subRoom(): HTMLCanvasElement {
   fittings(p, null)
   return p.canvas()
 }
+/** (L5·69) Con el líder a los mandos se pinta por capas: el fondo de la burbuja, él, la consola y lo de fuera. */
+export function subInside(): HTMLCanvasElement {
+  const p = new Painter(SUB_W, SUB_H)
+  bulkhead(p)
+  fittings(p, null)
+  return p.canvas()
+}
+export function subDesk(): HTMLCanvasElement {
+  const p = new Painter(SUB_W, SUB_H)
+  desk(p)
+  return p.canvas()
+}
+export function subOutside(level: number, l: Livery): HTMLCanvasElement {
+  const p = new Painter(SUB_W, SUB_H)
+  dome(p, 102)
+  hull(p, level, l)
+  return p.canvas()
+}
 export function subGlass(): HTMLCanvasElement {
   const p = new Painter(SUB_W, SUB_H)
   dome(p, 0)
@@ -72,6 +90,11 @@ function fittings(p: Painter, f: number | null): void {
   seat(p, 110, CY + 14, HIDE)
   if (f !== null) p.paste(driverArt('sub', f), SUB_HELM.x - DRIVER_HIP.x, SUB_HELM.top)
   p.clear((x, y) => bubble(x, y) > 1)
+  desk(p)
+}
+
+/** La consola, por delante de quien pilota. */
+function desk(p: Painter): void {
   p.begin()
   p.area(136, CY + 1, 151, CY + 18, (x, y) => (x < 139 + (y - CY) * -0.15 || bubble(x, y) > 0.94 ? null : tone(DARK_STEEL, 0.4 - (y - CY) * 0.03)))
   p.end({ ink: 0.55, shadow: 0 })

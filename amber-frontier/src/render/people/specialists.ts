@@ -195,6 +195,8 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   const coat = COAT[id]
   const suit = sealed(kit)
   const dive = kit === 'dive'
+  /** Pilotando, dentro de la cabina, no hacen falta ni la escafandra ni las botellas. */
+  const inside = move === 'pilot'
   const frost = kit === 'frost_plateau'
   const m = tierRamp(t.outfit)
   const sway = move === 'walk' || move === 'hike' || move === 'carry' || move === 'push' || move === 'detect' || move === 'sneak' ? 1.6 + Math.sin(pose.beat * 1.05) * 1.2 : move === 'run' ? 4 + Math.sin(pose.beat * 1.26) * 1.4 : move === 'dig' ? 1 + Math.sin(pose.beat * 0.9) * 1.6 : move === 'cheer' ? [0, 1, -1.5, -1, 0.6, 2, 2.4, 1][pose.beat] ?? 0 : Math.sin((pose.beat / 8) * Math.PI * 2) * 0.9
@@ -215,9 +217,9 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
   }
 
   // --- espalda
-  const seated = move === 'ride' || move === 'sit' || (move === 'fall' && pose.hip[1] > 15) || move === 'glide' || move === 'hang'
+  const seated = move === 'ride' || move === 'drive' || move === 'pilot' || move === 'sit' || (move === 'fall' && pose.hip[1] > 15) || move === 'glide' || move === 'hang'
   if (!behind) layer((q) => {
-    if (dive) airTanks(q, b, coat)
+    if (dive && !inside) airTanks(q, b, coat)
     if (id === 'tracker' && move !== 'aim' && !seated) slungRifle(q, b, t.gear, dive)
     if (!dive && !seated) back(q, id, t, b, l, frost ? coat : l.vest, pose.beat)
     if (kit) kitBack(q, kit, b, sway, !seated && (t.outfit >= 2 || id === 'engineer') ? 11 : 2)
@@ -268,7 +270,7 @@ export function drawSpecialist(p: Painter, id: SpecialistId, t: GearTiers, kit: 
     if (id === 'engineer') q.rect(Math.round(b.head[0]), Math.round(b.head[1]) + 4, 2, 1, INK, 0.45)
     if (hat) headwear(q, id, b, t.outfit, sway, k)
     if (kit) kitHead(q, kit, id, b, t.outfit, sway, k)
-    if (dive) divingDome(q, b, coat)
+    if (dive && !inside) divingDome(q, b, coat)
   }, (q) => {
     revolve(p, q, b.head[0], b.head[0], k * 3.3 - away * 9, k >= 1)
     if (hat && id === 'tracker' && t.outfit >= 2 && k > 0) visor(p, b, k)
@@ -481,7 +483,7 @@ function nearItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Mo
       else if (move === 'work' || move === 'exam') {
         tube(p, [[b.chest[0] + 3, b.chest[1] + 9, 0.6], [b.haN[0] - 3, b.haN[1] + 3, 0.6], [b.haN[0] + 2, b.haN[1] + 1, 0.6]], BLACK, { end: { ink: 0, shadow: 0 } })
         stethoscopeBell(p, b.haN[0] + 4, b.haN[1] + 1)
-      } else if (move !== 'ride' && move !== 'lurk' && move !== 'fall') medBag(p, b.haN, t.gear, COAT.vet)
+      } else if (move !== 'ride' && move !== 'drive' && move !== 'pilot' && move !== 'lurk' && move !== 'fall') medBag(p, b.haN, t.gear, COAT.vet)
       return
     case 'paleontologist':
       if (move === 'work') hammer(p, b.haN, [-1.15, -1.5, -0.4, 0.35, 0.35, 0.25, -0.4, -1][pose.beat] ?? 0, t.gear)

@@ -10,7 +10,9 @@ import type { Move } from './moves'
  * las manos) y Leyenda de Campo (en oro y con destellos). Se hace una vez, de pie, y acaba como empezó.
  */
 export const EMOTE_FRAMES = 14
-export const EMOTE_SECS = 3.2
+export const EMOTE_SECS = 2.4
+/** s tras el Hito Apex en los que aún puede empezar el gesto quien estaba en otra cosa. */
+export const EMOTE_WAIT = 2.6
 export const emoteOf = (rank: number): Move => (rank >= 3 ? 'emote3' : rank === 2 ? 'emote2' : 'emote1')
 /** 0 si no es un gesto de maestría. */
 export const emoteRank = (move: Move): number => (move === 'emote1' ? 1 : move === 'emote2' ? 2 : move === 'emote3' ? 3 : 0)

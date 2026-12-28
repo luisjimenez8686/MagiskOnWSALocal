@@ -99,9 +99,9 @@ export class HeliRenderer {
       const s = HELI_SEATS[i]
       const id = team[i]
       if (!s || !id || !v.crew.isSeated(id)) continue
-      const p = this.dolls.strip(id, w.team.member(id), w.wardrobe[id], 'sky', 'ride')
+      const p = this.dolls.strip(id, w.team.member(id), w.wardrobe[id], 'sky', i === 0 ? 'pilot' : 'ride')
       // Aún sin pintar: mejor un asiento vacío un instante que alguien de pie en él.
-      if (p.move !== 'ride') continue
+      if (p.move !== 'ride' && p.move !== 'pilot') continue
       drawStrip(ctx, this.light.of(p.canvas), moveFrame(p.move, w.time + i * 1.4, 1, 0), X + s.x - DRIVER_HIP.x + AXIS, Y + s.y - DRIVER_HIP.y, false)
     }
     ctx.restore()

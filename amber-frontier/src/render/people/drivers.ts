@@ -4,13 +4,13 @@ import { arm, bones, CELL_H, CELL_W, hairCap, head, leg, nape, revolve, skinRamp
 import { LEATHER } from './gear'
 
 /** Quien conduce: va sentado, con las manos en el volante o en la palanca. Solo se pinta de cintura para arriba. */
-export type Driver = 'jeep' | 'truck' | 'sub'
+export type Driver = 'jeep' | 'mate' | 'truck' | 'sub'
 /** Cadera del conductor dentro de su celda. */
 export const DRIVER_HIP = { x: 48, y: 57 } as const
 /** 0 mira al frente, 1 parpadea, 2 comenta algo por radio. */
 export const DRIVER_FRAMES = 3
 
-interface Garb {
+export interface Garb {
   readonly skin: Ramp
   readonly hair: Ramp
   readonly iris: Ramp
@@ -24,11 +24,13 @@ interface Garb {
 }
 
 const cloth = (c: string): Ramp => ramp(c, 1, '#1d1c44', '#fff4d2')
-const GARB: Readonly<Record<Driver, Garb>> = {
+const GARB: Readonly<Record<Exclude<Driver, 'mate'>, Garb>> = {
   jeep: { skin: skinRamp('#b87a4c'), hair: ramp('#2c2430', 1, '#0c0818', '#8a7a9c'), iris: ramp('#5a3a20'), shirt: cloth('#e8dcc0'), vest: cloth('#d8902c'), cap: cloth('#d8902c'), grip: [14.6, -1], hold: [6.4, 6.4] },
   truck: { skin: skinRamp('#f0c49a'), hair: ramp('#8a5a34', 1, '#2c1420', '#f0c890'), iris: ramp('#3a6a9a'), shirt: cloth('#b8543c'), vest: cloth('#7a8a3c'), cap: cloth('#6f8038'), grip: [12.4, 8.6], hold: [6.4, 8] },
   sub: { skin: skinRamp('#7c4e30'), hair: ramp('#241c24', 1, '#08060e', '#7c6c84'), iris: ramp('#3a2a1e'), shirt: cloth('#eef2f4'), vest: cloth('#1f8fa0'), cap: cloth('#1f6f8a'), grip: [11.6, 11], hold: [5, 12.6] },
 }
+/** El conductor del todoterreno, cuando el líder toma el volante: en el otro asiento y con las manos en el regazo. */
+const garbOf = (who: Driver): Garb => (who === 'mate' ? { ...GARB.jeep, grip: [7, 13.6], hold: [3, 13.6] } : GARB[who])
 const FACES: readonly Face[] = ['calm', 'blink', 'talk']
 const blend = (a: Pt, b: Pt, k: number): Pt => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
 
@@ -40,7 +42,7 @@ export const HELM = { x: 10.5, y: -17.5, r: 6.4 } as const
  * con la misma gorra, los mismos auriculares y las manos en el mismo sitio.
  */
 export function driverArt(who: Driver, f: number, turn = 0): HTMLCanvasElement {
-  const g = GARB[who]
+  const g = garbOf(who)
   const p = new Painter(CELL_W, CELL_H)
   const k = Math.max(0, turn)
   const away = Math.max(0, -turn)
@@ -185,7 +187,7 @@ function backHead(p: Painter, b: Bones, g: Garb, who: Driver): void {
 }
 
 /** Volante del todoterreno: de lado, un óvalo de canto (`c` = 1); de cara, el aro entero con sus radios. */
-function helm(p: Painter, c: number): void {
+export function helm(p: Painter, c: number): void {
   const x = DRIVER_HIP.x + HELM.x * c
   // De cara se ve algo más abajo: la cara queda libre.
   const y = DRIVER_HIP.y + HELM.y + (1 - c) * 5
