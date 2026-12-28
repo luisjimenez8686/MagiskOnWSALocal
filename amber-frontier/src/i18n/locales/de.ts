@@ -4381,4 +4381,5 @@ export const de: Dictionary = {
   "ui.career.copy": "Karte kopieren",
   "toast.careerSaved": "Karriereübersicht gespeichert",
   "toast.careerCopied": "Karriereübersicht kopiert",
+  "ui.seed.contract": "Dieses Gelände bleibt für immer: Spätere Inseln und Arten kommen hinzu, ohne es zu verschieben.",
 }

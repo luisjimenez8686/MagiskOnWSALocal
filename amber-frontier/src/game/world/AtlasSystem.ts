@@ -1,6 +1,6 @@
-import { ATLAS } from '../config'
+import { ATLAS, EXPANSION } from '../config'
 import { asRec, posInt } from '../ExpeditionSystem'
-import { SPECIES, SPECIES_IDS, isSpeciesId, type SpeciesId } from '../speciesCatalog'
+import { SPECIES, SPECIES_IDS, isSpeciesId, rosterOf, type SpeciesId } from '../speciesCatalog'
 import { appearsIn, demoBiomeAllowed } from '../demo'
 import type { Rng } from '../types'
 import { BASE_BIOMES, BIOME_IDS, PLAYABLE_BIOMES, type BiomeId, type PlayableBiomeId } from './biomes'
@@ -107,9 +107,10 @@ export function seededSector(code: number): SeededSector {
   const r = mulberry(code * 2654435761 + 4092)
   // Solo los 6 biomas base: los códigos existentes siguen dando el mismo sector (L3·27).
   const biome = BASE_BIOMES[Math.floor(r() * BASE_BIOMES.length)] ?? 'fern_valley'
-  const mod = SECTOR_MODS[Math.floor(r() * SECTOR_MODS.length)] ?? 'rich'
-  const pool = SPECIES_IDS.filter((id) => appearsIn(SPECIES[id], biome))
-  const species = pool[Math.floor(r() * pool.length)] ?? 'triceratops'
+  // (L5·100) Y solo lo que había cuando se repartieron: ni un modificador ni una especie nueva mueve un código ya compartido.
+  const mod = SECTOR_MODS[Math.floor(r() * EXPANSION.sectorMods)] ?? 'rich'
+  const pool = rosterOf(biome).filter((s) => appearsIn(s, biome))
+  const species = pool[Math.floor(r() * pool.length)]?.id ?? 'triceratops'
   return { code, biome, mod, species }
 }
 

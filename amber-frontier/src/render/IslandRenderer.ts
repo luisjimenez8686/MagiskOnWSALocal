@@ -5,6 +5,7 @@ import { DEST_NAME, FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../gam
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { Crossroads } from '../game/world/Crossroads'
+import { MOST_GUESTS } from '../game/world/Expansion'
 import { forkKey, harborKey, mineKey, nearest, padKey } from '../game/world/Island'
 import { isWonder, LANDMARKS, LandmarkTrail, WONDERS } from '../game/world/Landmarks'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../game/world/biomes'
@@ -68,7 +69,7 @@ export class IslandRenderer {
   private readonly still: readonly ScenicSpot[] = [this.harbor, this.cargo, this.mine, this.pad, ...this.decks]
 
   /** Lo que se apartan las manadas mansas de una persecución. */
-  private readonly shy = new Scatter(ISLAND.regions * PER_HERD)
+  private readonly shy = new Scatter((ISLAND.regions + MOST_GUESTS) * PER_HERD)
   private shyT = 0
   private shyIsle: unknown = null
 
@@ -199,7 +200,7 @@ export class IslandRenderer {
   /** Las manadas mansas de la isla: pastan, dan unos pasos y levantan la cabeza cuando pasa el vehículo. */
   private drawHerds(ctx: CanvasRenderingContext2D, w: GameWorld, left: number, right: number, alpha: number): void {
     const exp = w.expedition
-    const herds = exp.island.herds
+    const herds = exp.island.company
     const mid = exp.distance + (left + right) / 2
     const time = w.lowPower ? 0 : w.time
     if (this.shyIsle !== exp.island) {

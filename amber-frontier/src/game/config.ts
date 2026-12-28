@@ -317,6 +317,31 @@ export const SOFT_NIGHT = { from: 21 * 60, to: 6 * 60, shade: 0.2, bolt: 0.22, f
  */
 export const CLEAN_SHOT = { top: 24, scale: 3, small: 2, wide: 1400 } as const
 
+/**
+ * (L5·100) Contrato de ampliación: qué números están repartidos y a quién, para que una especie o una isla nueva nunca cambie un
+ * mundo ya empezado ni un código ya compartido. El número de cada cosa es su sitio en su lista, y no cambia jamás:
+ *
+ *                         juego base   ampliaciones (1–11)                          sin repartir
+ *   `SPECIES_IDS`         0–107        108–239, 12 por ampliación                   240–255 (caben 8 bits en `PARQUE-`)
+ *   `BIOME_IDS`           0–13         14–35, 2 por ampliación                      36 en adelante
+ *   `SKELETON_IDS`        0–9          10 y 11 (caben 12 en `PARQUE-`)
+ *   `WEEKLY_MODS`         0–7          desde el 8, sin código `RETO-`
+ *   `SECTOR_MODS`         0–3          desde el 4, sin código `AMBAR-`
+ *
+ * Las listas solo crecen por el final. Cada isla se genera con lo que existía al salir ella (`rosterOf`), y lo que una ampliación
+ * lleve a una isla de antes va aparte y con su propio azar (`world/Expansion.ts`). `test:sim` lo comprueba con una inventada.
+ */
+export const EXPANSION = {
+  packs: 11,
+  species: { base: 108, pack: 12, codes: 256 },
+  biomes: { base: 14, pack: 2 },
+  skeletons: { base: 10, codes: 12 },
+  weeklyMods: 8,
+  sectorMods: 4,
+  /** Animales invitados: aire a cada lado y paso con el que se les busca sitio (px). */
+  guest: { air: 8, step: 16 },
+} as const
+
 /** (L5·99) Resumen de Carrera: cuántos dinosaurios salen y la ventaja del Favorito al ordenarlos por cariño. */
 export const CAREER = { loved: 3, favorite: 1.25 } as const
 

@@ -1,10 +1,12 @@
 import { t } from '../../i18n'
+import { EXPANSION } from '../config'
 
 /**
  * Biomas de expedición: los 6 son jugables (F3·23). Los ids se conservan por compatibilidad con el
  * guardado; los nombres visibles son Valle de Helechos, Cañón de Ámbar, Pantano del Manglar
  * (`tar_marsh`), Bosque Boreal Cretácico (`frost_plateau`), Costa del Mar Interior (`coral_lagoon`,
  * submarina) y Caldera Volcánica (`ash_peaks`).
+ * (L5·100) El sitio de cada isla en la lista es su número para siempre: las nuevas, solo al final (tramos en `EXPANSION`).
  */
 export const BIOME_IDS = ['fern_valley', 'amber_canyon', 'tar_marsh', 'frost_plateau', 'coral_lagoon', 'ash_peaks', 'geothermal_rift', 'ochre_dunes', 'primordial_canopy', 'magnolia_vale', 'permian_basin', 'mirror_salt', 'golden_grove', 'twilight_deep'] as const
 export type BiomeId = (typeof BIOME_IDS)[number]
@@ -33,6 +35,12 @@ export function isSea(b: string | null | undefined): b is SeaBiomeId {
 }
 export const PLAYABLE_BIOMES = BIOME_IDS
 export type PlayableBiomeId = (typeof PLAYABLE_BIOMES)[number]
+/** (L5·100) Las islas del juego base: las únicas que caben en un código `RETO-`. */
+export const V1_BIOMES: readonly PlayableBiomeId[] = BIOME_IDS.slice(0, EXPANSION.biomes.base)
+/** (L5·100) Ampliación con la que llegó una isla (0 = el juego base). */
+export function packOf(b: BiomeId): number {
+  return Math.max(0, Math.floor((BIOME_IDS.indexOf(b) - EXPANSION.biomes.base) / EXPANSION.biomes.pack) + 1)
+}
 
 /**
  * (F3·26) Soleado, Lluvia Tropical, Tormenta Eléctrica, Niebla Densa, Ceniza Volcánica, Aurora Boreal.

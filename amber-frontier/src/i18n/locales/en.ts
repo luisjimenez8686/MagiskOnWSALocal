@@ -4381,4 +4381,5 @@ export const en: Dictionary = {
   "ui.career.copy": "Copy card",
   "toast.careerSaved": "Career summary saved",
   "toast.careerCopied": "Career summary copied",
+  "ui.seed.contract": "This terrain is here to stay: any islands and species that arrive later are added without moving it.",
 }

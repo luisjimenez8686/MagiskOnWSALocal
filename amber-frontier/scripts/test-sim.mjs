@@ -11,6 +11,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import { BALANCE, summary, tally } from './balance-suite.mjs'
+import { codesPrint, expandedBundle, fnv, islePrint, worldPrint } from './world-print.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const HOURS = Number(process.env.SIM_HOURS ?? 24)
@@ -82,7 +83,7 @@ const MODULES = [
   'src/game/crew/SquadLife', 'src/game/crew/PetStroll', 'src/render/people/emotes', 'src/ui/livePortrait', 'src/render/people/kits',
   'shared/csv', 'src/game/PomodoroSystem', 'src/game/FocusReportSystem', 'src/game/wellbeing/QuietHours', 'src/game/wellbeing/focusRows', 'src/game/MiniWalk', 'src/render/softLight', 'src/render/LevelSign', 'src/ui/quietBlock',
   'src/audio/Limiter', 'src/audio/places', 'src/audio/effects', 'src/audio/SoundSystem', 'src/audio/AmbientSoundscape', 'src/game/audio/FarVoices', 'src/game/park/ParkChoir', 'src/ui/NowPlaying',
-  'electron/saveSlots', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer', 'src/game/world/curatedSeeds', 'src/ui/tabGuide', 'shared/scrub', 'src/platform/diagnostics', 'src/engine/FpsMeter', 'src/game/progression/Career',
+  'electron/saveSlots', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer', 'src/game/world/curatedSeeds', 'src/ui/tabGuide', 'shared/scrub', 'src/platform/diagnostics', 'src/engine/FpsMeter', 'src/game/progression/Career', 'src/game/world/Expansion', 'src/game/progression/crestIds',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -125,8 +126,6 @@ const { GameWorld, parseSaveText, SAVE } = m
 
 /** Generador determinista (mulberry32): un fallo se puede repetir. */
 const near4 = (a, b) => Math.abs(a - b) < 1e-9
-/** Huella FNV-1a de un texto, encadenable. */
-const fnv = (h, text) => { for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0; return h }
 const rngOf = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
@@ -9887,6 +9886,90 @@ if (section('Lista 5 · 99. Resumen de Carrera')) {
   const keys = ['career.title', 'career.loved', 'career.none', 'career.focus', 'career.wonders', 'career.species', 'career.sky', 'career.mine', 'career.skyNone', 'career.mineNone', 'ui.career.hint', 'ui.career.save', 'ui.career.copy', 'toast.careerSaved', 'toast.careerCopied']
   check('sus textos están en los cinco idiomas', keys.every((k) => new Set(m.LOCALES.map((l) => m.tIn(l, k))).size >= 4 && m.LOCALES.every((l) => m.tIn(l, k) !== k)))
 }
+// ---------------------------------------------------------------- L5·100: ampliaciones sin tocar las semillas
+if (section('Lista 5 · 100. Contrato de ampliación: las semillas no cambian')) {
+  const { EXPANSION, SPECIES_IDS, BIOME_IDS, SKELETON_IDS, WEEKLY_MODS, SECTOR_MODS, Island, ISLAND, SPECIES, ISLAND_LENGTH, expansionRng, mulberry } = m
+  // Los números repartidos: lo del juego base no se mueve de su sitio, porque con él se escriben los códigos.
+  const order = (list) => fnv(2166136261, list.join())
+  check('las 108 especies, en su orden de siempre', order(SPECIES_IDS.slice(0, 108)) === 2127224787, `${order(SPECIES_IDS.slice(0, 108))}`)
+  check('las catorce islas, en su orden de siempre', order(BIOME_IDS.slice(0, 14)) === 3543605291, `${order(BIOME_IDS.slice(0, 14))}`)
+  check('los diez esqueletos, los ocho modificadores y los cuatro sectores, también', order([...SKELETON_IDS.slice(0, 10), ...WEEKLY_MODS.slice(0, 8), ...SECTOR_MODS.slice(0, 4)]) === 4122425757, `${order([...SKELETON_IDS.slice(0, 10), ...WEEKLY_MODS.slice(0, 8), ...SECTOR_MODS.slice(0, 4)])}`)
+  const top = EXPANSION.species.base + EXPANSION.species.pack * EXPANSION.packs
+  check('los tramos caben en los códigos', top <= EXPANSION.species.codes && SPECIES_IDS.length <= top && SKELETON_IDS.length <= EXPANSION.skeletons.codes && BIOME_IDS.length <= EXPANSION.biomes.base + EXPANSION.biomes.pack * EXPANSION.packs, `${top}`)
+  check('y las listas de los demás campos de PARQUE-, también', m.MORPH_IDS.length <= 8 && m.REGION_IDS.length <= 3 && m.HABITAT_IDS.length <= 8 && m.SHIELD_IDS.length <= 4 && m.CREST_ICONS.length <= 8 && m.CREST_COLORS.length <= 16)
+  check('todas las especies e islas de hoy son del juego base', SPECIES_IDS.every((id) => m.V1_SPECIES.includes(SPECIES[id])) && BIOME_IDS.every((b) => m.packOf(b) === 0 && m.rosterOf(b).length === 108))
+
+  // Diez mundos enteros, del −10 al +5, en un número cada uno. No se cambian nunca: si uno falla, hay partidas que ya no son las mismas.
+  const WORLDS = [[2024, 1494760506], [1, 2324375766], [4294967295, 1593964996], [606567758, 2774137161], [3875, 1906019626], [7582, 65619111], [4713, 1306068363], [3612, 1858064904], [1497, 1378050546], [2256, 2161617147]]
+  const moved = WORLDS.filter(([seed, was]) => worldPrint(m, seed) !== was).map(([seed]) => seed)
+  check('diez mundos fijos, isla por isla y piso por piso', moved.length === 0, moved.join())
+  check('una semilla escrita con palabras da siempre el mismo mundo', m.seedFrom('ámbar') === 606567758 && m.seedFrom(' ÁMBAR ') === 606567758)
+  const codes = codesPrint(m)
+  check('los 10 000 sectores AMBAR- y los códigos RETO- son los de siempre', codes.sectors === 3340388594 && codes.retos === 2284062604, JSON.stringify(codes))
+
+  // El juego como quedaría con una ampliación puesta: doce especies y dos islas inventadas, un esqueleto y modificadores nuevos.
+  const out = mkdtempSync(path.join(os.tmpdir(), 'af-exp-'))
+  const { build } = await import('vite')
+  const { x, newcomers, isles, undo } = await expandedBundle({ build, root, out, modules: ['src/game/config', 'src/game/speciesCatalog', 'src/game/world/biomes', 'src/game/world/AtlasSystem', 'src/game/world/Island', 'src/game/world/Mine', 'src/game/world/Depths', 'src/game/world/Sky', 'src/game/world/Heights', 'src/game/world/curatedSeeds', 'src/game/endgame/Challenge', 'src/game/sanctuary/Lab', 'src/game/ParkVisitCodec'] })
+  try {
+    check('la ampliación inventada está puesta', x.SPECIES_IDS.length === 120 && x.BIOME_IDS.length === 16 && x.SKELETON_IDS.length === 11 && x.livesIn(x.SPECIES.nueva_1, 'ochre_dunes'))
+    const off = WORLDS.filter(([seed, was]) => worldPrint(x, seed) !== was).map(([seed]) => seed)
+    check('con ella, los diez mundos siguen iguales', off.length === 0, off.join())
+    const c2 = codesPrint(x)
+    check('y los códigos, también', c2.sectors === codes.sectors && c2.retos === codes.retos, JSON.stringify(c2))
+    const card = { crest: { shield: 'hex', icon: 'claw', field: 1, mark: 4 }, level: 5, museum: 513, pens: [{ species: 'trex', nickname: 'Ámbar', morph: 'albino', region: 'polar', habitat: 'forest', fence: 3 }, { species: 'deinosuchus', nickname: '', morph: 'normal', region: null, habitat: 'swamp', fence: 2 }] }
+    const text = m.encodePark(card)
+    check('un PARQUE- de hoy se lee igual entonces', text === x.encodePark(card) && JSON.stringify(x.readPark(text)) === JSON.stringify(card), text)
+    const later = x.encodePark({ ...card, pens: [{ ...card.pens[0], species: newcomers[0] }] })
+    check('uno de entonces con una especie nueva, aquí se rechaza entero sin romper nada', x.readPark(later) !== null && m.readPark(later) === null, later)
+    // Las islas nuevas son mundos propios, y conocen a las especies nuevas; las de siempre, no.
+    const prints = isles.map((b) => islePrint(x, b, 2024))
+    check('cada isla nueva tiene su terreno', new Set([...prints, ...m.V1_BIOMES.map((b) => islePrint(m, b, 2024))]).size === 16)
+    check('y las especies de su ampliación', isles.every((b) => x.packOf(b) === 1 && x.rosterOf(b).length === 120) && x.rosterOf('fern_valley').length === 108)
+  } finally {
+    undo()
+    rmSync(out, { recursive: true, force: true })
+  }
+
+  // Lo que una ampliación lleva a una isla de antes se pone después de todo y en los huecos.
+  const pack = (n, ids) => ({ pack: n, guests: Object.fromEntries(BIOME_IDS.map((b) => [b, ids])) })
+  const one = pack(1, ['stegosaurus', 'gallimimus'])
+  const two = pack(2, ['diplodocus'])
+  let same = true, came = 0, asked = 0, crash = '', again = true, apart = true
+  for (const b of BIOME_IDS) for (let k = 0; k < 24; k++) {
+    const seed = k * 7919 + 3
+    const isle = new Island(b, seed, [one, two])
+    if (islePrint(m, b, seed, [one, two]) !== islePrint(m, b, seed)) same = false
+    if (isle.herds.length !== ISLAND.regions || isle.company.length < isle.herds.length) same = false
+    const guests = isle.company.slice(ISLAND.regions)
+    asked += 3
+    came += guests.length
+    if (JSON.stringify(new Island(b, seed, [one, two]).company) !== JSON.stringify(isle.company)) again = false
+    // Los de la primera están donde estarían sin la segunda.
+    if (JSON.stringify(new Island(b, seed, [one]).company) !== JSON.stringify(isle.company.slice(0, new Island(b, seed, [one]).company.length))) apart = false
+    const spans = [[isle.harborX, isle.harborX + ISLAND.harbor.w], [isle.mineX - ISLAND.mine.w / 2, isle.mineX + ISLAND.mine.w / 2], [isle.padX - ISLAND.pad.w / 2, isle.padX + ISLAND.pad.w / 2], [isle.wonder.x, isle.wonder.x + isle.wonder.w]]
+    for (let n = 0; n < 6; n++) spans.push([isle.lairAt(n), isle.lairAt(n) + m.DESTINATION.span[isle.lairKind(n)]])
+    for (const h of guests) {
+      for (const d of h.at) {
+        const x = h.x + d
+        if (x < 0 || x > ISLAND_LENGTH || spans.some(([p, q]) => x + 40 > p && x - 40 < q) || isle.herds.some((o) => o.at.some((_, i) => Math.abs(isle.grazeX(o, i) - x) < 60))) crash ||= `${b} ${seed} ${h.species} ${x}`
+      }
+    }
+  }
+  check('los animales invitados no mueven nada de la isla', same)
+  check('caben, y siempre en el mismo sitio', again && came / asked > 0.95, `${came} de ${asked}`)
+  check('sin pisar guaridas, bocamina, helipuerto, embarcadero, maravilla ni otra manada', crash === '', crash)
+  check('una ampliación no mueve a la anterior', apart)
+  check('hoy no ha salido ninguna: cada isla tiene sus seis manadas', m.EXPANSIONS.length === 0 && m.MOST_GUESTS === 0 && new Island('fern_valley', 2024).company.length === ISLAND.regions)
+  // El azar de las ampliaciones no repite el de la semilla ni el de sus añadidos de siempre.
+  const first = (r) => [r(), r(), r()].join()
+  const salts = [0, 0x28f0a7c3, 0x3a7e1b05, 0x5e11f1a7, 0x6b43a9b5, 0x39d1c7e3]
+  const runs = new Set()
+  let twice = 0
+  for (let s = 1; s <= 400; s++) for (const r of [...salts.map((k) => mulberry((s ^ k) >>> 0)), ...[1, 2, 3, 11].map((p) => expansionRng(s, p))]) { const f = first(r); if (runs.has(f)) twice++; runs.add(f) }
+  check('el azar de cada ampliación es suyo', twice === 0, `${twice}`)
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {

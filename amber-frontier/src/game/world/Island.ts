@@ -1,10 +1,11 @@
-import { COMBAT, CROSSROADS, DESTINATION, FIELD_STATIONS, ISLAND, JOURNEY, LANDMARK, TERRAIN, WONDER } from '../config'
-import { demoStandIn } from '../demo'
+import { COMBAT, CROSSROADS, DESTINATION, EXPANSION, FIELD_STATIONS, ISLAND, JOURNEY, LANDMARK, TERRAIN, WONDER } from '../config'
+import { DEMO_MODE, demoStandIn } from '../demo'
 import type { DestinationKind } from '../ExpeditionSystem'
-import { ALL_SPECIES, livesIn, SPECIES, type BodySize, type SpeciesId } from '../speciesCatalog'
+import { livesIn, rosterOf, SPECIES, type BodySize, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
 import { mulberry } from './AtlasSystem'
 import { isSea, type PlayableBiomeId } from './biomes'
+import { EXPANSIONS, expansionRng, type Expansion } from './Expansion'
 import { LANDMARKS, LANDMARKS_PER_BIOME, type LandmarkKind, WONDERS, type WonderKind } from './Landmarks'
 import { TERRAIN_KINDS, type TerrainKind } from './TerrainSystem'
 
@@ -108,6 +109,8 @@ export class Island {
   marks: readonly IslandMark[]
   readonly terrain: readonly IslandTerrain[]
   readonly herds: readonly IslandHerd[]
+  /** (L5·100) Todo lo que pasta en ella: sus manadas, por regiones, y detrás los animales que hayan llegado con una ampliación. */
+  readonly company: readonly IslandHerd[]
   /** Borde izquierdo del embarcadero y centro del pozo de la mina. */
   readonly harborX = ISLAND.harbor.at
   readonly mineX: number
@@ -120,7 +123,7 @@ export class Island {
   /** Semilla para lo que se genera aparte (el subsuelo y el cielo). */
   readonly seed: number
 
-  constructor(readonly biome: PlayableBiomeId, world: number) {
+  constructor(readonly biome: PlayableBiomeId, world: number, packs: readonly Expansion[] = EXPANSIONS) {
     this.seed = mix(world, biome)
     const rng = mulberry(this.seed)
     const V = ISLAND.vary
@@ -157,6 +160,37 @@ export class Island {
     solid.push([this.padX - ISLAND.pad.w / 2, this.padX + ISLAND.pad.w / 2], ...seen)
     this.wonder = this.wonderOf(solid)
     this.forks = this.forksOf(solid.filter((b) => !seen.includes(b)), seen)
+    // Lo último de todo, cuando ya está puesto lo de siempre.
+    this.company = this.withGuests(solid.filter((b) => !seen.includes(b)), packs)
+  }
+
+  /**
+   * (L5·100) Los animales que trae cada ampliación, en los claros que han quedado libres. Cada uno busca sitio con su propio azar y
+   * después de los anteriores: si no cabe, no viene, y nada de lo que había se mueve para hacerle hueco.
+   */
+  private withGuests(solid: readonly Block[], packs: readonly Expansion[]): readonly IslandHerd[] {
+    const news = DEMO_MODE ? [] : packs.filter((p) => (p.guests[this.biome]?.length ?? 0) > 0)
+    if (news.length === 0) return this.herds
+    const G = EXPANSION.guest
+    const all = [...this.herds]
+    const taken: Block[] = [...solid, [this.wonder.x, this.wonder.x + this.wonder.w], ...this.herds.map((h) => this.meadowOf(h))]
+    for (const f of this.forks) taken.push([f.vein - ISLAND.fork.vein / 2, f.vein + ISLAND.fork.vein / 2], [f.lookout - ISLAND.fork.lookout / 2, f.lookout + ISLAND.fork.lookout / 2])
+    // Donde trabaja el equipo: de la llegada a cada estación a su último yacimiento.
+    for (let n = 0; n < ISLAND.regions; n++) for (let s = 1; s < COMBAT.waves; s++) taken.push([this.siteAt(n, s) - G.air, this.siteAt(n, s) + FIELD_STATIONS.digGap + FIELD_STATIONS.siteGap * 3])
+    for (const p of news) {
+      const rng = expansionRng(this.seed, p.pack)
+      for (const species of p.guests[this.biome] ?? []) {
+        // Cada uno busca su claro: es lo que cabe en una isla ya habitada sin apretar a nadie.
+        const w = GRAZER[SPECIES[species].size] * 2 + ISLAND.graze
+        const free: number[] = []
+        for (let x = w / 2; x <= ISLAND_LENGTH - w / 2; x += G.step) if (airOf(x, w, taken) >= G.air) free.push(x)
+        const x = free[Math.floor(rng() * free.length)]
+        if (x === undefined) continue
+        all.push({ species, x: Math.round(x), at: [0] })
+        taken.push([x - w / 2, x + w / 2])
+      }
+    }
+    return all
   }
 
   /**
@@ -433,7 +467,7 @@ const HERD: Readonly<Record<BodySize, readonly number[]>> = { small: [-160, -92,
 /** Una manada mansa por región: animales de la isla que viven allí, pase o no el equipo. */
 function herdsOf(biome: PlayableBiomeId, rng: Rng): IslandHerd[] {
   const diet = isSea(biome) ? 'swimmer' : 'herbivore'
-  const pool = shuffle(ALL_SPECIES.filter((s) => livesIn(s, biome) && s.diet === diet && s.rarity !== 'legendary'), rng)
+  const pool = shuffle(rosterOf(biome).filter((s) => livesIn(s, biome) && s.diet === diet && s.rarity !== 'legendary'), rng)
   return Array.from({ length: ISLAND.regions }, (_, n) => {
     const s = pool[n % Math.max(1, pool.length)]
     const x = n * ISLAND.region + ISLAND.herd + Math.round((rng() * 2 - 1) * ISLAND.vary.herd)

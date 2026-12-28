@@ -1,11 +1,12 @@
 import { t } from '../i18n'
-import { UNLOCK_BALANCE } from './config'
-import type { BiomeId } from './world/biomes'
+import { EXPANSION, UNLOCK_BALANCE } from './config'
+import { packOf, type BiomeId } from './world/biomes'
 
 /**
  * Catálogo de 108 especies: dinosaurios y pterosaurios de Valle, Cañón, Marisma, Meseta y Picos; reptiles
  * marinos y peces de la Laguna de Coral; y (L4·31–34) la fauna nativa de Dunas de Ocre, Dosel Primordial y
- * Cuenca del Pérmico. Los ids son estables (se guardan en la partida): nunca renombrar, solo añadir al final.
+ * Cuenca del Pérmico. Los ids son estables (se guardan en la partida): nunca renombrar, solo añadir al final, en el tramo de cada
+ * ampliación (`EXPANSION`, L5·100): el sitio en la lista es su número en los códigos que se comparten.
  */
 export const SPECIES_IDS = [
   'triceratops', 'velociraptor', 'brachiosaurus', 'stegosaurus', 'pteranodon', 'trex',
@@ -70,6 +71,8 @@ export interface SpeciesDef {
 /**
  * (F3·23) Especies que además habitan los biomas nuevos. Su bioma de origen (Álbum, ficha) no cambia;
  * solo amplía dónde aparecen en la expedición.
+ * (L5·100) Cerrada entre especies e islas del juego base: de aquí salen también las manadas de cada semilla. Una especie de siempre
+ * que llegue a otra isla lo hace con una ampliación (`world/Expansion.ts`).
  */
 export const ALSO_IN: Readonly<Partial<Record<BiomeId, readonly SpeciesId[]>>> = {
   tar_marsh: ['spinosaurus', 'baryonyx', 'parasaurolophus', 'corythosaurus', 'compsognathus', 'dimorphodon', 'iguanodon', 'deinonychus', 'edmontosaurus', 'brachiosaurus', 'sarcosuchus'],
@@ -269,6 +272,17 @@ export function perSpecies<T>(make: (id: SpeciesId) => T): Record<SpeciesId, T> 
 }
 
 export const ALL_SPECIES: readonly SpeciesDef[] = SPECIES_IDS.map((id) => SPECIES[id])
+
+/** (L5·100) Las 108 del juego base: las únicas que caben en un código `RETO-`. */
+export const V1_SPECIES: readonly SpeciesDef[] = ALL_SPECIES.slice(0, EXPANSION.species.base)
+/**
+ * (L5·100) Las especies que existían al salir una isla. Todo lo que la semilla reparte en ella (manadas, animales de sus lagos
+ * enterrados, nidos del cielo, sectores con código) sale de aquí y no del catálogo entero, que crece.
+ */
+export function rosterOf(biome: BiomeId): readonly SpeciesDef[] {
+  const pack = packOf(biome)
+  return pack === 0 ? V1_SPECIES : ALL_SPECIES.slice(0, EXPANSION.species.base + EXPANSION.species.pack * pack)
+}
 
 export function isSpeciesId(v: unknown): v is SpeciesId {
   return typeof v === 'string' && (SPECIES_IDS as readonly string[]).includes(v)

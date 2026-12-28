@@ -8,7 +8,7 @@ import type { GameWorld } from '../game/GameWorld'
 import { isBiomeUnlocked } from '../game/ExpeditionSystem'
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import { currentLeg, TRAVERSE_WAVES } from '../game/world/Traverse'
-import { BIOME_IDS, BIOMES, type BiomeId } from '../game/world/biomes'
+import { BIOMES, V1_BIOMES, type BiomeId } from '../game/world/biomes'
 import { t } from '../i18n'
 import { iconImg } from '../render/IconArt'
 import { BIOME_ICON } from './biomeIcons'
@@ -261,7 +261,7 @@ function reto(world: GameWorld): Block {
     setLabel(maker, t(form.open ? 'ui.reto.closeForm' : 'ui.reto.create'))
     editor.hidden = !form.open
     if (!form.open) return
-    const isles = BIOME_IDS.filter((b) => isBiomeUnlocked(world.expedition.campaign, b, world.stars))
+    const isles = V1_BIOMES.filter((b) => isBiomeUnlocked(world.expedition.campaign, b, world.stars))
     if (!isles.includes(form.biome)) form.biome = isles[0] ?? 'fern_valley'
     const pool = retoSpecies(form.biome)
     if (form.species === null || !pool.includes(form.species)) form.species = pool[0] ?? null

@@ -1,10 +1,10 @@
-import { APEX_BOSSES, DIFFICULTY_CURVE, levelAtk, levelHp, RAID, RETO } from '../config'
+import { APEX_BOSSES, DIFFICULTY_CURVE, EXPANSION, levelAtk, levelHp, RAID, RETO } from '../config'
 import { bossPower, recommendedPower } from '../combat/Combat'
 import { asRec, posInt } from '../ExpeditionSystem'
-import { ALL_SPECIES, livesIn, PALEO, SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
+import { livesIn, PALEO, SPECIES_IDS, V1_SPECIES, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
 import { mulberry } from '../world/AtlasSystem'
-import { BIOME_IDS, RIFT, isSea, type BiomeId, type PlayableBiomeId } from '../world/biomes'
+import { BIOME_IDS, RIFT, V1_BIOMES, isSea, type BiomeId, type PlayableBiomeId } from '../world/biomes'
 import { WEEKLY_MODS, type WeeklyMod } from './WeeklyMods'
 
 /**
@@ -187,8 +187,9 @@ export interface Reto {
 
 /** 32 símbolos sin los que se confunden al leerlos (0/O, 1/I). */
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
-/** Parejas de modificadores posibles, en orden fijo. */
-const PAIRS: readonly (readonly [WeeklyMod, WeeklyMod])[] = WEEKLY_MODS.flatMap((a, i) => WEEKLY_MODS.slice(i + 1).map((b) => [a, b] as const))
+/** Parejas de modificadores posibles, en orden fijo. (L5·100) Con los del juego base, igual que las islas y las especies: es lo que cabe en cuatro letras. */
+const CODED = WEEKLY_MODS.slice(0, EXPANSION.weeklyMods)
+const PAIRS: readonly (readonly [WeeklyMod, WeeklyMod])[] = CODED.flatMap((a, i) => CODED.slice(i + 1).map((b) => [a, b] as const))
 
 /** Mezcla reversible de 20 bits: códigos parecidos no se parecen entre sí. */
 const MASK = 0xfffff
@@ -220,7 +221,7 @@ export function pairFits(a: WeeklyMod, b: WeeklyMod, biome: BiomeId): boolean {
 
 /** Especies que pueden ser el objetivo de un reto en esa isla. */
 export function retoSpecies(biome: BiomeId): SpeciesId[] {
-  return ALL_SPECIES.filter((s) => livesIn(s, biome)).map((s) => s.id)
+  return V1_SPECIES.filter((s) => livesIn(s, biome)).map((s) => s.id)
 }
 
 export function encodeReto(r: Reto): string {
@@ -242,11 +243,11 @@ export function decodeReto(code: string): Reto | null {
     n = (n << 5) | i
   }
   n = unmix(n)
-  const biome = BIOME_IDS[n >>> 16]
+  const biome = V1_BIOMES[n >>> 16]
   const pair = PAIRS[(n >>> 11) & 31]
-  const species = SPECIES_IDS[(n >>> 4) & 127]
-  if (!biome || !pair || !species || !pairFits(pair[0], pair[1], biome) || !livesIn(SPECIES[species], biome)) return null
-  return { biome, mods: [pair[0], pair[1]], species, week: n & 15 }
+  const species = V1_SPECIES[(n >>> 4) & 127]
+  if (!biome || !pair || !species || !pairFits(pair[0], pair[1], biome) || !livesIn(species, biome)) return null
+  return { biome, mods: [pair[0], pair[1]], species: species.id, week: n & 15 }
 }
 
 /** Semanas que lleva hecho un código (0 = de esta). */
@@ -256,7 +257,7 @@ export function retoAge(r: Reto, week: number): number {
 
 /** Reto al azar entre las islas abiertas. */
 export function randomReto(rng: Rng, week: number, open: (b: BiomeId) => boolean): Reto {
-  const isles = BIOME_IDS.filter(open)
+  const isles = V1_BIOMES.filter(open)
   const biome = isles[Math.floor(rng() * isles.length)] ?? 'fern_valley'
   const pairs = PAIRS.filter(([a, b]) => pairFits(a, b, biome))
   const mods = pairs[Math.floor(rng() * pairs.length)] ?? (['elites', 'rich'] as const)

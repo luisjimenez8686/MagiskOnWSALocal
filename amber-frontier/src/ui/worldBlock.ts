@@ -6,7 +6,7 @@ import { BIOMES, isPlayableBiome, type BiomeId } from '../game/world/biomes'
 import { t } from '../i18n'
 import { ISLE_MAP_H, ISLE_MAP_W, paintIslandMap } from '../render/IslandMap'
 import { BIOME_ICON } from './biomeIcons'
-import { button, copyText, el, section, setDisabled, setText } from './dom'
+import { button, copyText, el, section, setDisabled, setText, tip } from './dom'
 
 /** Lo que se estaba mirando y desde qué mundo: la Tableta rehace el Mapa cuando algo cambia, y no debe perderse lo elegido. */
 let draft: { readonly from: number; readonly text: string } | null = null
@@ -20,6 +20,8 @@ export function worldBlock(world: GameWorld, selected: () => BiomeId): { root: H
   const root = section(t('ui.seed.title'), 'seed')
   root.dataset['anchor'] = 'seed'
   const now = el('div', 'tb-strong tb-grow')
+  // (L5·100) La promesa de `EXPANSION`: ninguna ampliación mueve un mundo ya empezado.
+  tip(now, t('ui.seed.contract'))
   const copy = button(t('ui.sector.copy'), () => {
     void copyText(String(world.expedition.campaign.seed)).then((ok) => setText(copy, t(ok ? 'ui.sector.copied' : 'ui.sector.shareFail')))
   })

@@ -4382,4 +4382,5 @@ export const es = {
   "ui.career.copy": "Copiar tarjeta",
   "toast.careerSaved": "Resumen de carrera guardado",
   "toast.careerCopied": "Resumen de carrera copiado",
+  "ui.seed.contract": "Este terreno es para siempre: las islas y especies que lleguen más adelante se suman sin moverlo.",
 } as const

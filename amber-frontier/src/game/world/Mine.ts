@@ -1,4 +1,4 @@
-import { MINE, VAULT } from '../config'
+import { EXPANSION, MINE, VAULT } from '../config'
 import { SKELETON_IDS, type SkeletonId } from '../sanctuary/Lab'
 import type { Rng } from '../types'
 import { mulberry } from './AtlasSystem'
@@ -130,7 +130,8 @@ function grain(seed: number, x: number, y: number): number {
 
 /** Un esqueleto de la isla: bajo la laguna, solo animales de agua. */
 const WATER_BONES: readonly SkeletonId[] = ['mosasaurus', 'sarcosuchus', 'spinosaurus']
-const LAND_BONES: readonly SkeletonId[] = SKELETON_IDS.filter((id) => id !== 'mosasaurus')
+/** (L5·100) Los diez del juego base: un esqueleto nuevo no cambia lo que hay enterrado en las minas de siempre. */
+const LAND_BONES: readonly SkeletonId[] = SKELETON_IDS.slice(0, EXPANSION.skeletons.base).filter((id) => id !== 'mosasaurus')
 
 /** Qué hay en una cavidad de los cinco primeros niveles, según una suerte entre 0 y 1… */
 function shallow(g: number, hot: boolean, r: number): CaveKind {

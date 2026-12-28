@@ -1,6 +1,6 @@
 import { SKY } from '../config'
 import { demoStandIn } from '../demo'
-import { ALL_SPECIES, livesIn, type SpeciesId } from '../speciesCatalog'
+import { livesIn, rosterOf, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
 import { mulberry } from './AtlasSystem'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from './biomes'
@@ -96,10 +96,10 @@ export function newSkyIsle(seed: number): SkyIsle {
 }
 
 /** Voladores de la isla; si no tiene propios, los que cruzan de una a otra. */
-const FLYERS = ALL_SPECIES.filter((s) => s.diet === 'flyer')
 export function flyersOf(biome: PlayableBiomeId): readonly SpeciesId[] {
-  const own = FLYERS.filter((s) => livesIn(s, biome))
-  return (own.length > 0 ? own : FLYERS.filter((s) => s.rarity !== 'legendary')).map((s, i) => demoStandIn(s.id, biome, i))
+  const flyers = rosterOf(biome).filter((s) => s.diet === 'flyer')
+  const own = flyers.filter((s) => livesIn(s, biome))
+  return (own.length > 0 ? own : flyers.filter((s) => s.rarity !== 'legendary')).map((s, i) => demoStandIn(s.id, biome, i))
 }
 
 /** Lo que puede esperar en una cima, con su peso en cada altura. */

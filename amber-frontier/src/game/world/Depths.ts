@@ -1,6 +1,7 @@
 import { MINE, RAIL, ROOTS, SEISMO, SUNKEN, VAULT } from '../config'
-import { ALL_SPECIES, type SpeciesId } from '../speciesCatalog'
+import { rosterOf, type SpeciesId } from '../speciesCatalog'
 import { mulberry } from './AtlasSystem'
+import type { PlayableBiomeId } from './biomes'
 import { AMBER_VEIN, BONE, floorRow, mineIndex, ORE, PLAIN, topRow, type MineField } from './Mine'
 import { MINERAL_TIER } from './Minerals'
 
@@ -37,7 +38,7 @@ export interface Depths {
 }
 
 /** Animales de mar cuyos huesos pueden aparecer tan adentro: los legendarios, solo en su laguna. */
-const SEA: readonly SpeciesId[] = ALL_SPECIES.filter((s) => s.diet === 'swimmer' && s.rarity !== 'legendary').map((s) => s.id)
+const swimmersOf = (biome: PlayableBiomeId): SpeciesId[] => rosterOf(biome).filter((s) => s.diet === 'swimmer' && s.rarity !== 'legendary').map((s) => s.id)
 
 export function depthsOf(f: MineField): Depths {
   const rng = mulberry((f.isle.seed ^ Math.imul(f.isle.cycle + 1, 0xc2b2ae35) ^ 0x5bd1e995) >>> 0)
@@ -84,7 +85,8 @@ export function depthsOf(f: MineField): Depths {
   taken.push(vault)
 
   const lakes: SunkenLake[] = []
-  const turn = Math.floor(rng() * SEA.length)
+  const sea = swimmersOf(f.biome)
+  const turn = Math.floor(rng() * sea.length)
   // Al menos uno por mina: el que falte se queda en el último nivel.
   for (let g = SUNKEN.from; g < MINE.galleries; g++) {
     const last = g === MINE.galleries - 1 && lakes.length === 0
@@ -92,7 +94,7 @@ export function depthsOf(f: MineField): Depths {
     const w = between(SUNKEN.w)
     const c = place(g, w, SUNKEN.near, 2)
     if (c === null) continue
-    const lake: SunkenLake = { gallery: g, c, w, species: SEA[(turn + lakes.length) % SEA.length] ?? 'plesiosaurus' }
+    const lake: SunkenLake = { gallery: g, c, w, species: sea[(turn + lakes.length) % sea.length] ?? 'plesiosaurus' }
     lakes.push(lake)
     taken.push(lake)
   }
