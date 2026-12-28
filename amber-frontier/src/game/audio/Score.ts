@@ -29,8 +29,9 @@ export const SCORE = {
   tense: 0.62,
   hotBass: 0.5,
   climax: 0.95,
-  /** Fundido cruzado al cambiar de lugar (s). */
+  /** Lo que tarda en apagarse la pieza que se va, y en asomar la que entra en su compás (s). */
   crossfadeSeconds: 3,
+  enterSeconds: 1,
   /** Registro permitido (MIDI): del bajo a la última nota de cristal. */
   minMidi: 31,
   maxMidi: 91,
@@ -58,6 +59,34 @@ export interface BarPlan {
   beatSeconds: number
   notes: Note[]
 }
+
+/** (L5·82) Lo que se respira en el Parque: si llueve y cuánto hay de fiesta (0–1). */
+export interface ParkAir {
+  readonly rain: boolean
+  readonly fest: number
+}
+export const PLAIN_AIR: ParkAir = { rain: false, fest: 0 }
+/** Las dos piezas de paseo del Parque: las únicas que se arreglan según el aire que haga. */
+export const ARRANGED: ReadonlySet<MusicScene> = new Set<MusicScene>(['sanctuary', 'oceanarium'])
+/**
+ * (L5·82) De noche y con lluvia, más despacio y con menos dedos: se callan golpes del acompañamiento y, si llueve, cae de vez en
+ * cuando una gota de kalimba. En los festivales, al revés: un arpa que sube y más respuestas de cristal.
+ */
+export const AIR = {
+  /** Cuánto recogen la noche y la lluvia (juntas, como mucho 1). */
+  night: 0.6,
+  rain: 0.6,
+  tempo: 0.05,
+  skip: 0.3,
+  soften: 0.22,
+  drop: 0.5,
+  /** Una fiesta de noche o bajo la lluvia también se recoge. */
+  indoors: 0.35,
+  festTempo: 0.02,
+  answer: 0.2,
+  sparkle: 0.16,
+  harp: 0.75,
+} as const
 
 /** (L5·80) Lo que solo adorna: es lo primero que se calla cuando hay que gastar menos. */
 const GARNISH: ReadonlySet<Voice> = new Set<Voice>(['tick', 'shaker', 'bells', 'cymbal'])
@@ -279,6 +308,11 @@ export class Composer {
     this.chord = scoreOf(scene, 'a').chords[0] ?? parseChord('C')
   }
 
+  /** (L5·85) ¿Ha dado la cara serena su vuelta entera, silencio incluido? Es el momento de pasar a otra pieza. */
+  get turned(): boolean {
+    return this.phase === 'calm' && this.cycle > 0 && this.queue.length === 0
+  }
+
   private push(kind: BarKind, part: Part, from: number, n: number, o: Partial<Omit<BarSlot, 'kind' | 'part' | 'index'>> = {}): void {
     for (let i = 0; i < n; i++) this.queue.push({ kind, part, index: from + i, lead: o.lead ?? 0, duet: o.duet ?? false, bass: o.bass ?? true, thin: o.thin ?? 0, lift: o.lift ?? 0 })
   }
@@ -342,9 +376,10 @@ export class Composer {
 
   /**
    * Siguiente compás. `mood`, `night` y `tension` (0 = camino despejado, 1 = último aliento del Jefe) pueden
-   * cambiar en cualquier momento: se notan en este mismo compás. `apex` (0–1) es el nivel de la capa del Hito Apex.
+   * cambiar en cualquier momento: se notan en este mismo compás. `apex` (0–1) es el nivel de la capa del Hito Apex y `air`, el
+   * tiempo y la fiesta que haya en el Parque.
    */
-  next(mood: Mood, night: boolean, tension = 0.4, apex = 0): BarPlan {
+  next(mood: Mood, night: boolean, tension = 0.4, apex = 0, air: ParkAir = PLAIN_AIR): BarPlan {
     const phase = this.drive && (mood === 'field' || mood === 'boss') ? mood : 'calm'
     if (phase !== this.phase) {
       // Otra situación: lo que quedaba por tocar ya no viene a cuento.
@@ -363,7 +398,11 @@ export class Composer {
     const drive = phase === 'calm' ? null : this.drive
     const beats = drive ? drive.beats : this.theme.beats
     const swing = drive ? drive.swing : this.theme.swing
-    const beatSeconds = 60 / ((drive ? drive.bpm : this.theme.bpm) * SCORE.tempo[mood] * (night ? (drive ? SCORE.nightDrive : SCORE.nightTempo) : 1))
+    const park = !drive && ARRANGED.has(this.scene)
+    const hush = park ? Math.min(1, (night ? AIR.night : 0) + (air.rain ? AIR.rain : 0)) : 0
+    const glow = park ? air.fest * (hush > 0 ? AIR.indoors : 1) : 0
+    const pace = (1 - AIR.tempo * hush) * (1 + AIR.festTempo * glow)
+    const beatSeconds = 60 / ((drive ? drive.bpm : this.theme.bpm) * SCORE.tempo[mood] * (night ? (drive ? SCORE.nightDrive : SCORE.nightTempo) : 1) * pace)
     const notes: Note[] = []
     const plan: BarPlan = { kind: slot.kind, chord: chord.name, beats, beatSeconds, notes }
     if (slot.kind === 'rest') return plan
@@ -378,7 +417,8 @@ export class Composer {
     }
     this.voicing = voiceLead(chord.tones, this.voicing)
     if (drive) this.action(drive, slot, sec.bars[slot.index] ?? [], chord, next, tension, add)
-    else this.serene(slot, sec.bars[slot.index] ?? [], mood, night, chord, next, add)
+    else this.serene(slot, sec.bars[slot.index] ?? [], mood, night, chord, next, add, hush, glow)
+    if (park && air.rain) this.raindrops(beats, add)
     // En una contención ya suena la música de pelea entera.
     if (apex > APEX_FLOOR && phase !== 'boss') this.apexLayer(beats, apex, chord, next, add)
     this.bar++
@@ -405,7 +445,7 @@ export class Composer {
 
   // ---------- Cara serena ----------
 
-  private serene(slot: BarSlot, bar: readonly MelodyNote[], mood: Mood, night: boolean, chord: Chord, next: Chord, add: Add): void {
+  private serene(slot: BarSlot, bar: readonly MelodyNote[], mood: Mood, night: boolean, chord: Chord, next: Chord, add: Add, hush: number, glow: number): void {
     const { theme, rng } = this
     const v = this.voicing
     const top = v.length - 1
@@ -422,11 +462,11 @@ export class Composer {
       v.forEach((m, i) => add('piano', 0, m, beats, 0.4 + (i === top ? 0.08 : 0), i * (slot.kind === 'open' ? 0.09 : 0.05)))
     } else if (groove) {
       // El lugar tiene su propio vaivén (los valses del agua, el paseo en el Rover).
-      for (const l of groove.lines) this.line(l, beats, 0.1, add)
+      for (const l of groove.lines) this.line(l, beats, 0.1 + AIR.skip * hush, add, 1 - AIR.soften * hush)
     } else {
       for (const [beat, i, len] of COMP[beats][this.comp] ?? []) {
-        if (beat > 0 && rng() < 0.14) continue
-        add('piano', beat, v[Math.min(i, top)] ?? 60, len, beat === 0 ? 0.44 : 0.34)
+        if (beat > 0 && rng() < 0.14 + AIR.skip * hush) continue
+        add('piano', beat, v[Math.min(i, top)] ?? 60, len, (beat === 0 ? 0.44 : 0.34) * (1 - AIR.soften * hush))
       }
     }
 
@@ -435,21 +475,34 @@ export class Composer {
 
     // Una respuesta suelta, como una idea que se escapa.
     const color: Voice = night && theme.color === 'marimba' ? 'kalimba' : theme.color
-    if (slot.kind === 'air' || (slot.kind === 'theme' && mood === 'calm' && rng() < 0.18)) {
+    if (slot.kind === 'air' || (slot.kind === 'theme' && mood === 'calm' && rng() < 0.18 + AIR.answer * glow)) {
       const at = beats === 6 ? 3 : beats / 2
       const n = 2 + Math.floor(rng() * 2)
       for (let k = 0; k < n; k++) add(color, at + k * (beats === 6 ? 1 : 0.5), (v[Math.min(1 + k, top)] ?? 60) + 12, 1.5, 0.3 - k * 0.04)
+    }
+    // (L5·82) Fiesta: al empezar cada frase, el arpa sube como un puñado de banderines.
+    if (glow > 0 && slot.kind === 'theme' && slot.index % 4 === 0 && rng() < AIR.harp) {
+      for (let k = 0; k < 5; k++) add('harp', k * 0.25, this.tone(k + 1, 12), 1.6, (0.26 - k * 0.02) * (0.5 + 0.5 * glow))
     }
     if (theme.mirror && slot.kind === 'theme' && mood !== 'focus') {
       // El reflejo: la frase de antes, lejana y una octava por debajo.
       for (const n of this.echo) if (chord.tones.includes(n.midi % 12)) add(theme.color, n.beat, n.midi - 12, n.length, 0.3, 0.03)
       this.echo = bar
     } else this.echo = []
-    if (slot.kind === 'theme') this.sing(slot, bar, mood, night, chord, add)
+    if (slot.kind === 'theme') this.sing(slot, bar, mood, night, chord, add, glow)
+  }
+
+  /** (L5·82) Gotas sueltas, a contratiempo y en las notas del acorde: casi ningún compás lleva más de dos. */
+  private raindrops(beats: Beats, add: Add): void {
+    const { rng } = this
+    for (let k = 0; k < 2; k++) {
+      if (rng() >= AIR.drop) return
+      add('kalimba', Math.floor(rng() * beats) + 0.5, this.tone(1 + Math.floor(rng() * 4), 12), 1.2, 0.15 + rng() * 0.07)
+    }
   }
 
   /** La melodía: con fraseo, notas que a veces se callan y una segunda voz de vez en cuando. */
-  private sing(slot: BarSlot, bar: readonly MelodyNote[], mood: Mood, night: boolean, chord: Chord, add: Add): void {
+  private sing(slot: BarSlot, bar: readonly MelodyNote[], mood: Mood, night: boolean, chord: Chord, add: Add, glow: number): void {
     const { rng, theme } = this
     const voice: Voice = mood === 'focus' ? 'piano' : (theme.lead[slot.lead === 1 ? 1 : 0])
     const shift = LEAD_SHIFT[voice] ?? 0
@@ -475,7 +528,7 @@ export class Composer {
         if (under > 0) add(voice === 'flute' ? 'piano' : voice, n.beat, under, n.length, vel * 0.5, 0.012)
       }
       // Un reflejo una octava arriba en las notas largas.
-      if (mood === 'calm' && n.length >= 2 && rng() < 0.16) add('celesta', n.beat + n.length / 2, Math.min(SCORE.maxMidi, n.midi + 12), 1.5, 0.22)
+      if (mood === 'calm' && n.length >= 2 && rng() < 0.16 + AIR.sparkle * glow) add('celesta', n.beat + n.length / 2, Math.min(SCORE.maxMidi, n.midi + 12), 1.5, 0.22)
     }
   }
 

@@ -1,4 +1,4 @@
-import type { VocalFamily } from '../game/events/FxEvents'
+import type { ChoirPart, VocalFamily } from '../game/events/FxEvents'
 import type { Voice } from '../game/audio/Themes'
 import { BAKE_RATE, bakeSample, noiseRng, zoneFor } from './instruments'
 import { grain, NATURE_RATE, normalise, outdoors, whistle } from './nature'
@@ -871,4 +871,141 @@ export function bakeVoice(family: VocalFamily, variant: number): Float32Array {
       return normalise(outdoors(fade(x), 0.5), 0.05)
     }
   }
+}
+
+// ---------- (L5·88) La Tableta en madera ----------
+
+/** Los sonidos de la Tableta: los únicos que cambian con el perfil elegido. */
+export type TabletSound = 'click' | 'tab' | 'coin' | 'notify' | 'pickup'
+export const TABLET_SOUNDS: readonly TabletSound[] = ['click', 'tab', 'coin', 'notify', 'pickup']
+export const isTabletSound = (n: SoundName): n is TabletSound => (TABLET_SOUNDS as readonly SoundName[]).includes(n)
+
+/** Los mismos avisos con láminas de madera y nudillos: más graves, sin metal ni brillo, y un poco más bajos. */
+export function bakeWood(name: TabletSound): Float32Array {
+  switch (name) {
+    case 'click': {
+      // Un nudillo sobre la mesa.
+      const x = buffer(0.12)
+      grain(x, 40, 310, 0.014, 0.8, -0.2)
+      grain(x, 44, 640, 0.006, 0.25, -0.1)
+      return normalise(fade(x, 0.04), 0.036)
+    }
+    case 'tab': {
+      // Una regla de madera que se apoya: dos toques seguidos.
+      const x = buffer(0.2)
+      grain(x, 40, 262, 0.016, 0.7, -0.15)
+      grain(x, Math.floor(0.045 * FX_RATE), 349, 0.014, 0.6, -0.15)
+      return normalise(fade(x, 0.05), 0.03)
+    }
+    case 'coin': {
+      const x = buffer(0.6)
+      run(x, 'marimba', [69, 74], 0.05, 0.7)
+      return normalise(fade(x, 0.25), 0.02)
+    }
+    case 'notify': {
+      const x = buffer(1.6)
+      run(x, 'marimba', [62, 66, 69], 0.15, 0.7)
+      return normalise(fade(x, 0.6), 0.032)
+    }
+    case 'pickup': {
+      const x = buffer(0.8)
+      run(x, 'marimba', [69, 74], 0.07, 0.7)
+      return normalise(fade(x), 0.028)
+    }
+  }
+}
+
+// ---------- (L5·86) El viaje de un piso a otro ----------
+
+export type RideName = 'pulley' | 'rotor'
+export const RIDES: readonly RideName[] = ['pulley', 'rotor']
+
+/** Se repite sin costura mientras dura el trayecto: cada tono da un número entero de vueltas en el bucle. */
+export function bakeRide(name: RideName): Float32Array {
+  const rng = noiseRng(8300 + RIDES.indexOf(name) * 41)
+  const drone = (x: Float32Array, hz: number, amp: number, sway: number): void => {
+    const s = x.length / FX_RATE
+    const turns = Math.round(hz * s)
+    for (let i = 0; i < x.length; i++) {
+      const u = i / x.length
+      x[i] = (x[i] ?? 0) + Math.sin(2 * Math.PI * turns * u) * amp * (0.72 + 0.28 * Math.sin(2 * Math.PI * sway * u + hz))
+    }
+  }
+  if (name === 'pulley') {
+    // Una rueda grande y bien engrasada: el cable que canta bajito, los radios que pasan y los empalmes de la guía.
+    const x = buffer(4)
+    drone(x, 98, 0.2, 2)
+    drone(x, 147, 0.09, 3)
+    drone(x, 294, 0.022, 5)
+    for (let k = 0; k < 8; k++) {
+      const at = Math.floor((k * 0.5 + 0.04 + rng() * 0.012) * FX_RATE)
+      const soft = k % 2 === 0 ? 1 : 0.6
+      grain(x, at, 184, 0.03, 0.34 * soft, -0.12)
+      grain(x, at + Math.floor(0.05 * FX_RATE), 233, 0.02, 0.2 * soft, -0.1)
+    }
+    return normalise(x, 0.024)
+  }
+  // El rotor desde dentro de la cabina: nada de silbido, solo las palas que laten a través del casco.
+  const x = buffer(3)
+  drone(x, 74, 0.16, 1)
+  drone(x, 111, 0.06, 2)
+  for (let k = 0; k < 30; k++) {
+    const at = Math.floor((k * 0.1 + 0.003 * rng()) * FX_RATE)
+    const force = k % 2 === 0 ? 1 : 0.82
+    grain(x, at, 74, 0.03, 0.62 * force, -0.25)
+    grain(x, at + Math.floor(0.011 * FX_RATE), 148, 0.015, 0.13 * force, -0.2)
+  }
+  return normalise(x, 0.026)
+}
+
+// ---------- (L5·84) Los coros del Parque ----------
+
+export const CHOIR_PARTS: readonly ChoirPart[] = ['duskCall', 'duskAnswer', 'rainCall', 'rainAnswer']
+
+/** Canto flojo de un animal tranquilo, en las notas de la música del Parque (re mayor): llama uno y contesta el otro. */
+export function bakeChoir(part: ChoirPart): Float32Array {
+  const rng = noiseRng(8800 + CHOIR_PARTS.indexOf(part) * 29)
+  switch (part) {
+    case 'duskCall': {
+      // Una cresta grande: la3 grave que sube a re y se deja caer.
+      const x = buffer(3.4)
+      voice(x, rng, { at: 0.02, length: 2.4, pitch: arc(110, 146.8, 110, 0.4), force: hold(0.34, 0.55), cavities: [[147, 40, 1], [440, 80, 0.5], [735, 130, 0.14]], rough: 0.02, breath: 0.05 })
+      return normalise(outdoors(fade(x, 0.8), 1.2), 0.05)
+    }
+    case 'duskAnswer': {
+      // Otra más joven, una tercera por encima, que acaba donde empezó la primera.
+      const x = buffer(3.2)
+      voice(x, rng, { at: 0.02, length: 2.1, pitch: arc(146.8, 185, 146.8, 0.45), force: hold(0.32, 0.5), cavities: [[185, 46, 1], [555, 90, 0.45], [920, 150, 0.12]], rough: 0.02, breath: 0.05 })
+      return normalise(outdoors(fade(x, 0.8), 1.2), 0.042)
+    }
+    case 'rainCall':
+    case 'rainAnswer': {
+      // Contentos con el agua: tres croares hondos y cortos; el otro contesta con dos, más agudos.
+      const up = part === 'rainAnswer'
+      const x = buffer(1.9)
+      const k = up ? 1.335 : 1
+      ;(up ? [0.02, 0.36] : [0.02, 0.34, 0.66]).forEach((at, i) => voice(x, rng, {
+        at, length: 0.24, pitch: arc(73.4 * k, 82 * k, 65 * k, 0.3), force: (u) => hold(0.16, 0.5)(u) * (0.45 + 0.55 * Math.sin(Math.PI * 7 * u) ** 2) * (1 - i * 0.16),
+        cavities: [[220 * k, 60, 1], [440 * k, 100, 0.45], [780, 170, 0.1]], rough: 0.12, breath: 0.12,
+      }))
+      return normalise(outdoors(fade(x, 0.5), 0.9), 0.04)
+    }
+  }
+}
+
+/** (L5·81) La voz de un animal que no se ve: solo llega el cuerpo del sonido y lo que devuelve el valle. */
+export function bakeFar(family: VocalFamily, variant: number): Float32Array {
+  const near = bakeVoice(family, variant)
+  const x = new Float32Array(near.length + Math.floor(1.4 * FX_RATE))
+  // Los que cantan agudo (planeadores, pterosaurios) conservan su silbido; a los grandes la distancia les deja el pecho.
+  const cut = family === 'glider' || family === 'pterosaur' || family === 'raptor' ? 1500 : 520
+  const a = 1 - Math.exp((-2 * Math.PI * cut) / FX_RATE)
+  let y1 = 0
+  let y2 = 0
+  for (let i = 0; i < near.length; i++) {
+    y1 += a * ((near[i] ?? 0) - y1)
+    y2 += a * (y1 - y2)
+    x[i] = y2 * Math.min(1, i / (0.12 * FX_RATE))
+  }
+  return normalise(outdoors(outdoors(fade(x, 0.8), 1.3), 0.8), 0.03)
 }

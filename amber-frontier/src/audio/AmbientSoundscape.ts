@@ -1,4 +1,5 @@
 import { isSea, type BiomeId, type WeatherKind } from '../game/world/biomes'
+import type { VocalFamily } from '../game/events/FxEvents'
 import type { StudyLevels } from '../game/audio/StudyMix'
 import { BED_RMS, BEDS, type Bed, type Call } from './nature'
 import { FADE_TAU, NatureLayer, NatureStage, type Beds, type Caller } from './NatureLayer'
@@ -29,6 +30,8 @@ export interface AmbientTarget {
   duck: number
   /** Solo la callan el silencio general, la pausa y el equipo descansando en la base. */
   still: boolean
+  /** (L5·81) Solo Naturaleza: familias de dinosaurios del lugar que se oyen a lo lejos (ninguna si suena la música). */
+  far: readonly VocalFamily[]
   /** (L5·80) Con batería: dos camas como mucho y la mitad de sonidos sueltos. */
   light: boolean
 }
@@ -124,6 +127,14 @@ export function lightBeds(m: Record<Bed, number>): Record<Bed, number> {
   return out
 }
 
+/** (L5·81) Cada cuánto se oye a alguno a lo lejos (s, entre todos) y con qué fuerza. */
+export const FAR = { every: 34, gain: 0.85 } as const
+/** Cuantas más familias haya, más espaciada va cada una: siempre se oye a uno y luego un buen rato de nada. */
+export function farCallers(families: readonly VocalFamily[], weather: WeatherKind): Caller[] {
+  const shy = Math.min(2.5, FAUNA[weather])
+  return families.map((f) => ({ call: `far-${f}` as const, every: FAR.every * families.length * shy, gain: FAR.gain, fauna: true }))
+}
+
 /** Nivel general: con los ajustes de fábrica el paisaje queda claramente por debajo de la música. */
 export const AMBIENT_LEVEL = 0.85
 /** Animales y sonidos sueltos de un lugar: cada clima trae los suyos y espacia (o calla) a la fauna. */
@@ -145,16 +156,21 @@ export class AmbientSoundscape {
   /** Llamar a 5 Hz. */
   update(t: AmbientTarget): void {
     const audible = t.enabled && !t.muted && !t.quiet && t.volume > 0
-    const key = audible ? `${t.biome}|${t.weather}|${t.night ? 1 : 0}|${t.volume.toFixed(2)}|${t.duck}|${t.light ? 1 : 0}` : 'off'
+    const key = audible ? `${t.biome}|${t.weather}|${t.night ? 1 : 0}|${t.volume.toFixed(2)}|${t.duck}|${t.light ? 1 : 0}|${t.far.join()}` : 'off'
     if (key !== this.key) {
       this.key = key
       const beds = audible ? bedsFor(t.biome, t.weather, t.night) : null
-      const callers = audible ? callersFor(t.biome, t.weather, t.night) : []
+      const callers = audible ? [...callersFor(t.biome, t.weather, t.night), ...farCallers(t.far, t.weather)] : []
       this.place.set(audible ? t.volume * t.duck * AMBIENT_LEVEL : 0, beds && t.light ? lightBeds(beds) : beds, t.light ? callers.map((c) => ({ ...c, every: c.every * 2 })) : callers)
     }
     if (audible) this.place.tend()
     const mixed = this.study.update(t.studyOn && !t.muted && !t.still, t.study, t.night, t.duck)
     this.stage.rest(!audible && !mixed)
+  }
+
+  /** (L5·90) Hasta dónde puede llegar el paisaje, con la mesa de ambiente incluida. */
+  set ceiling(v: number) {
+    this.stage.ceiling = v
   }
 
   dispose(): void {

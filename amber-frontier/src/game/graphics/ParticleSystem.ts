@@ -13,6 +13,8 @@ export interface Particle {
   gravity: number
   /** Coeficiente de rebote contra el suelo (0 = se queda pegada). */
   bounce: number
+  /** Vaivén de lo que cae planeando (px/s a cada lado). */
+  sway: number
 }
 
 /**
@@ -26,11 +28,12 @@ export class ParticleSystem {
 
   constructor(private readonly rng: Rng) {}
 
-  private spawn(p: Omit<Particle, 'age'>): void {
+  private spawn(p: Omit<Particle, 'age' | 'sway'>, sway = 0): void {
     if (this.particles.length >= LIMITS.particles) return
     const obj = this.pool.pop() ?? ({} as Particle)
     Object.assign(obj, p)
     obj.age = 0
+    obj.sway = sway
     this.particles.push(obj)
   }
 
@@ -92,6 +95,24 @@ export class ParticleSystem {
     this.goldenAura(x, y, 10, count)
   }
 
+  /** (L5·87) Pétalos (o ámbar) que caen planeando, sin prisa, y se posan: cada uno sale un poco más arriba que el anterior. */
+  petals(x: number, y: number, spread: number, colors: readonly string[], count: number): void {
+    const rng = this.rng
+    for (let i = 0; i < count; i++) {
+      this.spawn({
+        x: x + randRange(rng, -spread, spread),
+        y: y - randRange(rng, 0, 34),
+        vx: randRange(rng, -3, 5),
+        vy: randRange(rng, 15, 24),
+        size: randInt(rng, 2, 3),
+        color: colors[i % colors.length] ?? '#ffffff',
+        life: randRange(rng, 3, 4.6),
+        gravity: 0,
+        bounce: 0,
+      }, randRange(rng, 9, 17))
+    }
+  }
+
   /** Corazones/píxeles verdes al rescatar (vínculo logrado). */
   bond(x: number, y: number): void {
     this.puff(x, y, ['#86efac', '#4ade80', '#fef3c7'], 12, 8)
@@ -109,9 +130,14 @@ export class ParticleSystem {
         continue
       }
       p.vy += p.gravity * dt
-      p.x += p.vx * dt
+      p.x += (p.sway > 0 ? p.vx + p.sway * Math.sin(p.age * 2.1 + p.life * 7) : p.vx) * dt
       p.y += p.vy * dt
       const floor = this.groundY - p.size
+      if (p.sway > 0 && p.y > floor) {
+        // El pétalo se posa y ahí se queda hasta que se borra.
+        p.y = floor
+        p.vx = p.vy = p.sway = 0
+      }
       if (p.bounce > 0 && p.y > floor && p.vy > 0) {
         p.y = floor
         p.vy = -p.vy * p.bounce

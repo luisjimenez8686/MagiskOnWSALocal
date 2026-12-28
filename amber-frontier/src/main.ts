@@ -3,13 +3,15 @@ import './ui/ui.css'
 import { toCsv } from '../shared/csv'
 import { STEAM_OFFLINE, STRIP_HEIGHTS, stripHeight, type ExtraKeyStatus, type PresenceReport, type TrayPref, type WindowPrefs } from '../shared/ipc'
 import { AmbientSoundscape } from './audio/AmbientSoundscape'
+import { Shares } from './audio/Limiter'
+import type { SoundPlace } from './audio/places'
 import type { StudyLevels } from './game/audio/StudyMix'
 import { MusicPlayer } from './audio/MusicPlayer'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
 import { GameLoop } from './engine/GameLoop'
 import { MusicSystem, trackNameFromPath, type MusicTrack } from './game/audio/MusicSystem'
 import { BATTERY_FPS, DUCK, GAME_HEIGHT, HIDDEN_TICK_MS, MINI_STRIP, SAVE, SITE_PITCH, siteOf, TARGET_FPS } from './game/config'
-import type { GameEvent as FxEvent } from './game/events/FxEvents'
+import type { GameEvent as FxEvent, VocalFamily } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
 import { setRarityMarks } from './game/speciesCatalog'
 import { parseSaveText } from './game/SaveSystem'
@@ -41,6 +43,7 @@ import { ForkPrompt } from './ui/forkPrompt'
 import { Hud } from './ui/Hud'
 import { IslandNav } from './ui/IslandNav'
 import { MineNav } from './ui/MineNav'
+import { NowPlaying } from './ui/NowPlaying'
 import { SkyNav } from './ui/SkyNav'
 import { ParkNav } from './ui/ParkNav'
 import { confirmImport } from './ui/ImportDialog'
@@ -135,6 +138,12 @@ const soundscape = new AmbientSoundscape()
 const music = new MusicSystem(world.rng)
 const musicReader = typeof bridge?.readMusicFile === 'function' ? (p: string) => bridge.readMusicFile(p) : null
 const musicPlayer = new MusicPlayer(musicReader, (track) => music.dropTrack(track.id))
+// (L5·85) Al acabar su vuelta, una favorita deja paso a la siguiente.
+musicPlayer.onTurn = () => (music.upNext === null ? null : music.turnFavourite())
+/** (L5·90) Hasta dónde puede llegar cada salida; (L5·82) el tiempo y la fiesta que hacen en el Parque. */
+const shares = new Shares()
+const outputs = { music: 0, fx: 0, nature: 0 }
+const air = { rain: false, fest: 0 }
 function rebuildTracks(): void {
   const custom: MusicTrack[] = musicReader
     ? world.settings.musicTracks.map((p) => ({ id: `c:${p}`, name: trackNameFromPath(p), kind: 'custom', ref: p }))
@@ -213,6 +222,7 @@ function applySettings(): void {
   sound.setVolume(s.volume, dim)
   music.dim = dim
   sound.setMuted(isQuiet(s))
+  sound.profile = s.uiSound
   music.applyPrefs(s)
   renderer.debugHitboxes = DEBUG_BUILD && s.debugHitboxes
   // El silencio general no la para: se duerme sola y vuelve al quitarlo.
@@ -342,14 +352,18 @@ const actions: UiActions = {
       if (ok) world.toasts.push(t('toast.postcardCopied'), '', '#f59e0b', 3)
     })
   },
-  nowPlaying: () => (music.playing && !world.settings.musicMuted && !isQuiet(world.settings) ? music.trackName : ''),
-  musicOn: () => music.playing && !world.settings.musicMuted,
+  nowPlaying,
+  musicOn: () => music.playing && !world.settings.musicMuted && !world.settings.natureOnly,
   toggleMusic: () => {
-    // Con la música apagada en Ajustes, el botón la enciende; si no, pausa o sigue por donde iba.
-    if (world.settings.musicMuted) {
-      changeSettings({ musicMuted: false })
+    // Con la música apagada en Ajustes o en «Solo naturaleza», el botón la enciende; si no, pausa o sigue por donde iba.
+    if (world.settings.musicMuted || world.settings.natureOnly) {
+      changeSettings({ musicMuted: false, natureOnly: false })
       music.play()
     } else music.toggle()
+    tickAudio()
+  },
+  turnFavourite: (d) => {
+    music.turnFavourite(d)
     tickAudio()
   },
   musicScene: () => musicPlayer.scene,
@@ -441,6 +455,7 @@ if (DEBUG) (window as unknown as { amberPacks: typeof wearPacks }).amberPacks = 
 const hud = new Hud(uiRoot, world, { tablet: () => tablet.toggle(), photo: () => openPhoto(), set: (patch) => changeSettings(patch) })
 const attack = new AttackPrompt(uiRoot, world)
 const fork = new ForkPrompt(uiRoot, world)
+const playing = new NowPlaying(uiRoot)
 const miniBar = new MiniBar(uiRoot, world, { grow: growStrip, tablet: () => tablet.toggle() })
 const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch), () => actions.exportVisitPostcard())
 const islandNav = new IslandNav(uiRoot, world)
@@ -658,6 +673,12 @@ function handleEvent(e: FxEvent): void {
   renderer.onEvent(e)
   tablet.onEvent(e)
   if (e.type === 'vocal') sound.vocalize(e.family, world.settings.officeMode)
+  if (e.type === 'choir') sound.choir(e.part, e.pan)
+  // (L5·87) Algo nuevo: caen unos pétalos junto a la Tableta y su botón brilla un momento.
+  if (e.type === 'unlock') {
+    if (world.celebrate(e.what, hud.tabletX * toGame())) hud.shine()
+    else if (isMini() && !isCalm(world.settings)) miniBar.shine()
+  }
   const s = soundFor(e)
   if (s) {
     // Cuanto más cerca de que los descubran, más fuerte late y más deprisa.
@@ -794,12 +815,28 @@ const loop = new GameLoop({
   },
 })
 
+/** (L5·81) Con música no se oye a nadie a lo lejos. */
+const NOBODY: readonly VocalFamily[] = []
 /** Travesía por mar: las olas, y ninguna otra capa. */
 const voyageSea: StudyLevels = [0, 0, 0.6, 0, 0]
 /** (L5·9) Hasta cuándo se oye la mesa por haberla tocado. */
 const STUDY_PREVIEW_MS = 8000
 let studyUntil = 0
 
+/** Pieza o pista que toca ahora ('' en silencio o en «Solo naturaleza»). */
+function nowPlaying(): string {
+  const s = world.settings
+  return music.playing && !s.musicMuted && !s.natureOnly && !isQuiet(s) ? music.trackName : ''
+}
+
+/** (L5·83) La acústica de lo que se está viendo: el pozo, el aire entre los pilares, el agua o el campo abierto. */
+function soundPlace(): SoundPlace {
+  if (world.resting || world.voyage.on) return 'open'
+  if (world.mode === 'park') return world.tourShown && world.tour.env === 'aquatic' && world.tour.phase !== 'drive' ? 'sea' : 'open'
+  return world.mineShown ? 'mine' : world.skyShown ? 'sky' : isSea(world.expedition.biome) ? 'sea' : 'open'
+}
+
+let audioAt = 0
 function tickAudio(): void {
   const s = world.settings
   music.applyPrefs(s)
@@ -818,6 +855,11 @@ function tickAudio(): void {
   musicPlayer.tension = music.feel(pulse, now)
   // (L4·82) El Hito Apex a la vista: bajo y percusión lo-fi muy suaves por encima de lo que suene.
   musicPlayer.apex = music.swell(!inPark && !fight && pulse.boss && !pulse.destination, now)
+  // (L5·82) En las Puertas Abiertas, la fiesta suena entera; con el festival de la estación, a medias.
+  air.rain = world.weather.raining
+  air.fest = Math.max(world.park.openLevel, world.festival !== null ? 0.5 : 0)
+  musicPlayer.air = air
+  musicPlayer.upNext = music.upNext
   musicPlayer.chime = s.volume <= 0
   musicPlayer.light = world.lowPower
   musicPlayer.sync(music, night, isQuiet(s) || paused || world.resting)
@@ -825,7 +867,8 @@ function tickAudio(): void {
     biome: world.mode === 'park' || world.voyage.on ? 'park' : world.mineShown ? 'mine' : world.skyShown ? 'sky' : world.expedition.biome,
     weather: world.weather.kind,
     night,
-    enabled: s.ambientOn,
+    enabled: s.ambientOn || s.natureOnly,
+    far: s.natureOnly ? world.farVoices() : NOBODY,
     muted: isQuiet(s),
     volume: s.ambientVolume,
     quiet: paused || hidden || world.resting || world.pomodoro.state === 'break',
@@ -836,6 +879,21 @@ function tickAudio(): void {
     still: paused || world.resting,
     light: world.lowPower,
   })
+  sound.setPlace(soundPlace(), world.lowPower)
+  sound.ride(paused ? null : world.riding, s.officeMode)
+  // (L5·90) El techo se reparte según lo que pueda sonar. Sin efectos, la campana del Pomodoro la pone la música: se le guarda sitio.
+  const quiet = isQuiet(s)
+  const dim = s.ducked ? DUCK.level : 1
+  outputs.music = quiet || s.musicMuted || (s.natureOnly && s.volume > 0) ? 0 : s.musicVolume * dim
+  outputs.fx = quiet ? 0 : s.volume * dim
+  outputs.nature = quiet ? 0 : Math.max(s.ambientOn || s.natureOnly ? s.ambientVolume : 0, ...studyLevels(s)) * dim
+  const tops = shares.update(outputs, Math.min(1, now - audioAt))
+  audioAt = now
+  musicPlayer.ceiling = tops.music
+  sound.ceiling = tops.fx
+  soundscape.ceiling = tops.nature
+  const piece = nowPlaying()
+  playing.update(piece !== '' && music.source === 'generative' ? (musicPlayer.sounding ? t(`music.piece.${musicPlayer.sounding}`) : '') : piece, s, performance.now())
 }
 
 // ---------- (L3·39) Ahorro de batería ----------

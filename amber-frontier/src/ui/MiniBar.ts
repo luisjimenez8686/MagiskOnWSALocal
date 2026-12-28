@@ -4,7 +4,7 @@ import { isCalm, pomodoroPlan } from '../game/Settings'
 import { SPECIES } from '../game/speciesCatalog'
 import { t } from '../i18n'
 import { iconImg } from '../render/IconArt'
-import { button, el, newDot, setText, tip } from './dom'
+import { button, el, newDot, setText, shine, tip } from './dom'
 
 /** Lo que la barrita pide a main.ts. */
 export interface MiniHost {
@@ -45,6 +45,11 @@ export class MiniBar {
   /** Borde derecho en px de pantalla: el paseo empieza a partir de aquí. */
   get right(): number {
     return this.root.getBoundingClientRect().right
+  }
+
+  /** (L5·87) Un destello breve en el botón de la Tableta. */
+  shine(): void {
+    shine(this.tabletBtn)
   }
 
   relabel(): void {

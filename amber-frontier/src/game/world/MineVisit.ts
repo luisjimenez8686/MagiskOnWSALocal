@@ -488,6 +488,11 @@ export class MineVisit implements MineSite {
     return this.faceX - f
   }
 
+  /** (L5·86) ¿La jaula baja? (Si no, sube.) */
+  get sinking(): boolean {
+    return (this.to < 0 ? 0 : floorY(this.to)) > this.liftY
+  }
+
   private ride(): void {
     this.go('ride')
     this.liftV = 0

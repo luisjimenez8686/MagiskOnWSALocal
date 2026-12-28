@@ -31,6 +31,8 @@ export interface UiActions {
   /** (L4·81) Gramola: ¿suena la música? y pausar o seguir. */
   musicOn(): boolean
   toggleMusic(): void
+  /** (L5·85) Pasa a otra de las favoritas. */
+  turnFavourite(d: 1 | -1): void
   /** Pieza que toca ahora mismo (la del lugar, en «Dinámico»). */
   musicScene(): MusicScene
   /** (L4·83/86) Sonido propio de la interfaz: pasar de pestaña o probar una campana. */

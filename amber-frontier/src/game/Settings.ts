@@ -4,7 +4,7 @@ import { isFocusTag, type FocusTag } from './wellbeing/FocusLog'
 import { DEFAULT_QUIET, parseQuietAuto, parseQuietSlots, type QuietAuto, type QuietSlots } from './wellbeing/QuietHours'
 import { isPhotoFrame, parseStickers, type PhotoFrameId, type PhotoSticker } from './PhotoFrames'
 import { isAudioFileName, MUSIC, type BreakBehavior, type MusicPiece, type MusicSource } from './audio/MusicSystem'
-import { MUSIC_SCENES } from './audio/Themes'
+import { MUSIC_SCENES, type MusicScene } from './audio/Themes'
 import { parseStudyPresets, STUDY_PRESETS, STUDY_WHEN, type StudyLevels, type StudyWhen } from './audio/StudyMix'
 import { parseHudQuick, type HudAction } from './HudQuick'
 import { packKey } from './packs/packKey'
@@ -55,6 +55,14 @@ export interface Settings {
   musicTracks: string[]
   /** (L4·81) Gramola: la pieza elegida a mano, o `auto` = la de cada lugar. */
   musicPiece: MusicPiece
+  /** (L5·85) Piezas favoritas de la gramola, en el orden de la lista. */
+  musicFavs: readonly MusicScene[]
+  /** (L5·81) Solo Naturaleza: sin instrumentos; el lugar y sus animales a lo lejos. */
+  natureOnly: boolean
+  /** (L5·89) Rótulo «Sonando ahora» al cambiar de pieza. */
+  musicLabel: boolean
+  /** (L5·88) Con qué suena la Tableta. */
+  uiSound: UiSound
   /** (L4·81, L5·9) Mesa de ambiente: cinco capas (0..1) aparte de lo que suene en el lugar. */
   mixRain: number
   mixFire: number
@@ -153,6 +161,9 @@ export const UI_THEMES: readonly UiTheme[] = ['slate', 'parchment', 'sub', 'cont
 /** (L4·86) Tonos de finalización. */
 export type PomoBell = 'field' | 'harp' | 'sonar'
 export const POMO_BELLS: readonly PomoBell[] = ['field', 'harp', 'sonar']
+/** (L5·88) Sonido de la Tableta: el de siempre, láminas de madera, o ninguno. */
+export type UiSound = 'classic' | 'wood' | 'silent'
+export const UI_SOUNDS: readonly UiSound[] = ['classic', 'wood', 'silent']
 /** (L5·72) Focos por serie. */
 export type PomoChain = 1 | 2 | 3 | 4
 export const POMO_CHAINS: readonly PomoChain[] = [1, 2, 3, 4]
@@ -243,6 +254,10 @@ export const DEFAULT_SETTINGS: Settings = {
   musicShuffle: false,
   musicTracks: [],
   musicPiece: 'auto',
+  musicFavs: [],
+  natureOnly: false,
+  musicLabel: true,
+  uiSound: 'classic',
   mixRain: 0,
   mixFire: 0,
   mixSea: 0,
@@ -310,6 +325,11 @@ function bool(v: unknown, fallback: boolean): boolean {
   return typeof v === 'boolean' ? v : fallback
 }
 
+/** (L5·85) Solo piezas que existen, una vez cada una y en el orden de la lista. */
+export function parseFavs(raw: unknown): MusicScene[] {
+  return Array.isArray(raw) ? MUSIC_SCENES.filter((m) => raw.includes(m)) : []
+}
+
 /** Ajustes saneados desde un guardado (nunca lanza; lo desconocido usa el valor por defecto). */
 export function parseSettings(raw: unknown): Settings {
   const d = DEFAULT_SETTINGS
@@ -344,7 +364,11 @@ export function parseSettings(raw: unknown): Settings {
     musicBreak: r['musicBreak'] === 'pause' ? 'pause' : 'duck',
     musicShuffle: bool(r['musicShuffle'], d.musicShuffle),
     musicTracks: tracks,
-    musicPiece: oneOf<MusicPiece>(r['musicPiece'], ['auto', ...MUSIC_SCENES], d.musicPiece),
+    musicPiece: oneOf<MusicPiece>(r['musicPiece'], ['auto', 'favorites', ...MUSIC_SCENES], d.musicPiece),
+    musicFavs: parseFavs(r['musicFavs']),
+    natureOnly: bool(r['natureOnly'], d.natureOnly),
+    musicLabel: bool(r['musicLabel'], d.musicLabel),
+    uiSound: oneOf(r['uiSound'], UI_SOUNDS, d.uiSound),
     mixRain: num(r['mixRain'], d.mixRain, 0, 1),
     // Quien tenía encendidos los chasquidos de fogata los conserva en la mezcla nueva.
     mixFire: num(r['mixFire'], r['musicCrackle'] === true ? 0.4 : d.mixFire, 0, 1),

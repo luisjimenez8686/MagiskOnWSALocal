@@ -11,7 +11,7 @@ import { DEFAULT_SETTINGS, isCalm, POMO_CHAINS, pomodoroPlan, type PomoChain, ty
 import { FOCUS_TAGS, type FocusTag } from '../game/wellbeing/FocusLog'
 import { FOCUS_TAG_COLOR } from './focusChart'
 import { waveShort, waveText } from './challengesPane'
-import { bar, button, el, newDot, setLabel, setText, tip } from './dom'
+import { bar, button, el, newDot, setLabel, setText, shine, tip } from './dom'
 import { clockOf } from './clockText'
 import { PAIR_NAME, STALK_ICON, STALK_NAME, STATION_ICON, STATION_NAME } from './stations'
 
@@ -158,6 +158,17 @@ export class Hud {
   /** Borde derecho en px de pantalla. */
   get right(): number {
     return this.edge
+  }
+
+  /** (L5·87) Centro del botón de la Tableta (px de pantalla). */
+  get tabletX(): number {
+    const r = this.tabletBtn.getBoundingClientRect()
+    return (r.left + r.right) / 2
+  }
+
+  /** Un destello breve en el botón de la Tableta: dentro hay algo nuevo. */
+  shine(): void {
+    shine(this.tabletBtn)
   }
 
   setTabletOpen(open: boolean): void {

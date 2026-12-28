@@ -10,6 +10,9 @@ import type { StationKind } from '../ExpeditionSystem'
 /** Familias de voz: plano corporal, con los carnívoros bípedos separados en ágiles y grandes. */
 export type VocalFamily = 'theropod' | 'raptor' | 'hadrosaur' | 'sauropod' | 'ceratopsian' | 'thyreophoran' | 'pterosaur' | 'marine' | 'crocodilian' | 'glider' | 'synapsid' | 'fish'
 
+/** (L5·84) Turnos de los coros del Parque. */
+export type ChoirPart = 'duskCall' | 'duskAnswer' | 'rainCall' | 'rainAnswer'
+
 export type GameEvent =
   | { type: 'click' }
   /** (L2·24) Combo de sinergia (Foto de Portada y/o Muestra Intacta). */
@@ -71,6 +74,10 @@ export type GameEvent =
   | { type: 'progressChanged' }
   /** (21) Vocalización procedural de una familia de dinosaurios. */
   | { type: 'vocal'; family: VocalFamily }
+  /** (L5·84) Un turno de un coro: qué se canta y a qué lado se oye (−1 izquierda … 1 derecha). */
+  | { type: 'choir'; part: ChoirPart; pan: number }
+  /** (L5·87) Algo nuevo de verdad: una especie que no se conocía o un esqueleto entero. */
+  | { type: 'unlock'; what: 'species' | 'skeleton' }
   /** (F6·49) Ping de sonar (dron o Escaneo del rastreador). */
   | { type: 'sonar' }
   /** (F6·48) Entrada en estado de flujo. */

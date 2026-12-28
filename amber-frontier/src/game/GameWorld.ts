@@ -4,6 +4,8 @@ import { INSPECT_RANKS, InspectionSystem, newInspectionState } from './park/Insp
 import { exhibitionClade, exhibitionDays, featured } from './park/Exhibition'
 import { coverHours } from './park/Stores'
 import { surveyFamily } from './park/Survey'
+import { farVoices } from './audio/FarVoices'
+import { ParkChoir } from './park/ParkChoir'
 import type { SafariStop } from './park/SafariSystem'
 import { rigOf, type ProtocolId } from './ContainmentRig'
 import { ContainmentEmergencySystem, type DrillBlock, type EmergencyOutcome, type EmergencyStep } from './ContainmentEmergencySystem'
@@ -19,7 +21,7 @@ import {
   awardMedals, hasNews, letterCount, type LetterId, newLetterFacts, type NewMedal, newServiceFacts, newSquadLife,
   readDiary, rename, sendLetters, SERVICE, type ServiceStat, type SquadLife, unreadPages, writeDiary,
 } from './crew/SquadLife'
-import { HOMECOMING, KEEPSAKE, MASTERY_HATCH, SERVICE_GOAL, SOFT_NIGHT } from './config'
+import { CELEBRATE, HOMECOMING, KEEPSAKE, PARK_CHOIR, MASTERY_HATCH, SERVICE_GOAL, SOFT_NIGHT } from './config'
 import { HERD_SCENE, NIGHT_FX, NIGHT_WATCH, SIDE_FORK, SKY, STALK, TRAVERSE, TRUST, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
@@ -33,7 +35,7 @@ import { catchChance, FieldRisk, lossOf, newFieldRisk, type Blow, type Loss } fr
 import { Spill, type SpillKind } from './Spill'
 import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
 import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, laneY, MAX_DT, MEADOW, MINE, NEXT, POMODORO, PX_PER_METRE, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WONDER, WORLD_EVENTS } from './config'
-import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
+import { EventQueue, FloatingTextPool, ToastQueue, type VocalFamily } from './events/FxEvents'
 import type { CombatPulse } from './audio/MusicSystem'
 import { halfOf, type HerdKind } from './HerdScene'
 import { ALL_STUDIES, studyAct, type StudyKind } from './StudyActs'
@@ -421,6 +423,12 @@ export class GameWorld {
   quietHold = false
   /** (L5·76) El paseo por la cinta mínima, con su propio azar: verla no cambia nada de la partida. */
   readonly mini = new MiniWalk(mulberry(0x4d1a1))
+  /** (L5·84) Coros del Parque, con su propio azar; y (L5·87) cuándo se celebró algo por última vez. */
+  readonly choir = new ParkChoir(mulberry(PARK_CHOIR.seed))
+  private cheered = -Infinity
+  /** (L5·81) Quién se oye a lo lejos, y de qué sitio es la lista. */
+  private farAt = ''
+  private farList: readonly VocalFamily[] = []
   private quietWas: QuietMode | null = null
   private clockSecond = -1
   readonly breakCare = new BreakCare()
@@ -1435,6 +1443,7 @@ export class GameWorld {
     ps.night = this.dayNight.phase === 'night'
     ps.open = this.parkShown
     this.handlePark(this.park.update(dt, ps, this.fundsBuf))
+    this.stepChoir(dt)
     const es = this.emergencyContext()
     // En una reunión (o con el Diorama Pacífico) no queda ninguna a medias: la cierran los drones.
     if (this.emergency.active && isCalm(this.settings)) this.handleEmergency(this.emergency.standDown())
@@ -1706,8 +1715,8 @@ export class GameWorld {
     this.applyWeatherFx()
     this.sanctuarySecond()
     this.safari.setRoster(this.park.species(this.rosterBuf), this.park.state.museumStop && this.museumOpen)
-    // (21) Vocalizaciones del Parque: un dinosaurio que ruge o se exhibe puede llamar.
-    if (!this.hidden && this.mode === 'park' && !this.visit.on && this.rng() < ETHOLOGY.vocalChance) {
+    // (21) Vocalizaciones del Parque: un dinosaurio que ruge o se exhibe puede llamar (si no hay un coro en marcha).
+    if (!this.choir.singing && !this.hidden && this.mode === 'park' && !this.visit.on && this.rng() < ETHOLOGY.vocalChance) {
       for (const wk of this.park.walkers) {
         if (wk.out || wk.tucked > 0 || (wk.pose !== 'roar' && wk.act !== 'display' && wk.act !== 'stretch')) continue
         this.events.push({ type: 'vocal', family: vocalFamily(wk.species) })
@@ -3321,6 +3330,49 @@ export class GameWorld {
     return this.visit.on ? this.visit.safari : this.safari
   }
 
+  /** (L5·84) Al atardecer y con lluvia el Parque se contesta de recinto a recinto. En una emergencia, nadie canta. */
+  private stepChoir(dt: number): void {
+    if (this.mode !== 'park' || this.hidden || this.visit.on || this.emergency.active) {
+      if (this.choir.singing) this.choir.stop()
+      return
+    }
+    const c = this.choir.update(dt, this.park, this.dayNight.phase, this.weather.raining)
+    if (c) this.events.push({ type: 'choir', part: c.part, pan: c.pan })
+  }
+
+  /** (L5·81) Familias que se oyen a lo lejos donde está la vista: las de la isla, las del Parque o, entre los pilares, quien vuela. */
+  farVoices(): readonly VocalFamily[] {
+    const park = this.mode === 'park'
+    const place = park ? `park${Object.keys(this.park.state.enclosures).length}` : this.mineShown ? 'mine' : this.skyShown ? 'sky' : this.expedition.biome
+    if (place !== this.farAt) {
+      this.farAt = place
+      const { biome } = this.expedition
+      // Bajo tierra no llega nadie; en el Parque, los de tierra y aire (los de la laguna cantan bajo el agua).
+      this.farList = place === 'mine' ? [] : farVoices(SPECIES_IDS.filter((id) => (park
+        ? this.park.state.enclosures[id] !== undefined && SPECIES[id].diet !== 'swimmer'
+        : appearsIn(SPECIES[id], biome) && (place !== 'sky' || SPECIES[id].diet === 'flyer'))))
+    }
+    return this.farList
+  }
+
+  /** (L5·86) Cómo viaja ahora el equipo de un piso a otro, si se está viendo. */
+  get riding(): 'down' | 'up' | 'heli' | null {
+    if (this.mineShown && this.mineVisit.phase === 'ride') return this.mineVisit.sinking ? 'down' : 'up'
+    return this.skyShown && this.skyVisit.phase === 'ride' ? 'heli' : null
+  }
+
+  /**
+   * (L5·87) Se conoce algo nuevo: pétalos (una especie) o gotas de ámbar (un esqueleto) sobre `x`, en px de escena. Nunca en calma ni
+   * con la cinta mínima, y como mucho una cada pocos segundos. Devuelve si se ha visto algo.
+   */
+  celebrate(what: 'species' | 'skeleton', x: number): boolean {
+    if (this.hidden || isCalm(this.settings) || this.settings.strip === 'mini' || this.visit.on || this.time - this.cheered < CELEBRATE.gap) return false
+    this.cheered = this.time
+    const off = this.mode === 'expedition' ? this.view.px : 0
+    this.particles.petals(x + off, 62, CELEBRATE.spread, what === 'species' ? PETALS : AMBER_DROPS, this.lowPower || this.softLight ? CELEBRATE.few : CELEBRATE.petals)
+    return true
+  }
+
   /** ¿Se ve ahora un recorrido en Rover? */
   get tourShown(): boolean {
     return this.mode === 'park' && (this.visit.on || this.settings.parkView === 'safari')
@@ -4842,7 +4894,10 @@ export class GameWorld {
     const ev = this.expedition.event
     if (this.weather.raining && this.expedition.hasEvent && (ev.elite || ev.boss)) this.endgame.counters.alphaRain++
     this.onboard('clue')
-    if (isNew) this.toasts.push(t('toast.newSpecies'), SPECIES[species].name, RARITY_COLOR[SPECIES[species].rarity])
+    if (isNew) {
+      this.toasts.push(t('toast.newSpecies'), SPECIES[species].name, RARITY_COLOR[SPECIES[species].rarity])
+      this.events.push({ type: 'unlock', what: 'species' })
+    }
     if (show) this.floats.spawn(t('float.photoStars', { n: formatNumber(value), s: stars }), x, GROUND_Y - 70 - up, stars >= 3 ? '#fde047' : '#fef3c7')
     this.events.push({ type: 'photo' })
   }
@@ -6337,6 +6392,7 @@ export class GameWorld {
     if (d.complete) {
       this.toasts.push(t('toast.skeletonDone', { name }), t(`skeleton.bonus.${SKELETON_BONUS_KEY[d.skeleton]}` as TranslationKey, { n: Math.round(LAB.skeletonBonus * 100) }), '#fde68a', 8)
       this.events.push({ type: 'skeletonDone' })
+      this.events.push({ type: 'unlock', what: 'skeleton' })
       this.applyWeatherFx()
     } else {
       this.toasts.push(t('toast.skeletonPiece'), t('toast.skeletonPieceText', { piece, name, n: this.lab.pieces(d.skeleton) }), '#e7e5e4', 5)
@@ -8622,6 +8678,9 @@ export type CalledWeather = 'clear' | 'rain'
 const CLOCK_SLACK = 5 * 60_000
 const AMBER_CHIPS: readonly string[] = ['#f59e0b', '#fde68a', '#fffbeb']
 const BONE_CHIPS: readonly string[] = ['#e7e0cf', '#c9bfa6', '#b98a5a']
+/** (L5·87) Una especie nueva: pétalos de magnolia y alguna chispa dorada. Un esqueleto entero: gotas de ámbar. */
+const PETALS: readonly string[] = ['#fbcfe8', '#fdf2f8', '#f9a8d4', '#fde68a']
+const AMBER_DROPS: readonly string[] = ['#fbbf24', '#f59e0b', '#fde68a', '#b45309']
 const WOOD_DUST: readonly string[] = ['#d8a86a', '#a8713e']
 const EMBERS: readonly string[] = ['#fde047', '#fb923c', '#fff7cc']
 const CAVE_COLOR = { crystal: '#c4b5fd', fungi: '#86efac', spring: '#7dd3fc', ember: '#fdba74', lake: '#5eead4', amber: '#fbbf24' } as const

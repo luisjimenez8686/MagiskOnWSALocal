@@ -3912,3 +3912,14 @@ export const PLANT_HUNT = {
   era: 0.03,
   salt: 0x60f1,
 } as const
+
+/**
+ * (L5·84) Coros del Parque (s): el primero de la tarde o del chaparrón, cada cuánto se repiten, si no había quien cantara, silencio
+ * después, lo que dura el gesto; preferencia por que conteste otro recinto (px) y cuánto se abre el estéreo.
+ */
+export const PARK_CHOIR = {
+  first: 14, duskEvery: [85, 160], rainEvery: [48, 100], retry: 20, hush: 3, pose: 1.9, sameHome: 700, pan: 0.75, seed: 0xc4012,
+} as const
+
+/** (L5·87) Micro-celebración: pétalos y ámbar que caen (la mitad con batería o en noche de oficina) y s entre una y la siguiente. */
+export const CELEBRATE = { petals: 18, few: 8, spread: 74, gap: 12 } as const

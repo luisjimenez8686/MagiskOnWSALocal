@@ -1,7 +1,7 @@
 import { POMODORO, PRESENCE, PRODUCTIVITY, type RestMinutes } from '../../game/config'
 import { getLocale, LOCALE_INFO, LOCALES, t } from '../../i18n'
 import { meetingKeyLabel, POMO_KEYS, pomoKeyLabel, SHOT_KEYS, shotKeyLabel, STRIP_SIZES } from '../../../shared/ipc'
-import { ANCHORS, BREAK_TIPS, clampOpacity, HOVER_DIMS, MEETING_KEYS, POMO_CHAINS, POMO_BELLS, POMO_PRESETS, PROFILE_IDS, profileOf, UI_SCALES, UI_THEMES, type UiScale, type UiTheme } from '../../game/Settings'
+import { ANCHORS, BREAK_TIPS, clampOpacity, HOVER_DIMS, MEETING_KEYS, POMO_CHAINS, POMO_BELLS, POMO_PRESETS, PROFILE_IDS, profileOf, UI_SCALES, UI_SOUNDS, UI_THEMES, type UiScale, type UiTheme } from '../../game/Settings'
 import { HUD_ACTIONS, pickQuick, type HudAction } from '../../game/HudQuick'
 import { button, choice, el, section, setText, slider, toggle, tip } from '../dom'
 import { jukeboxBlock } from '../jukeboxBlock'
@@ -249,6 +249,12 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     toggle(t('ui.set.office'), s().officeMode, (v) => set({ officeMode: v })),
     toggle(t('ui.set.safari'), s().parkView === 'safari', (v) => set({ parkView: v ? 'safari' : 'classic' })),
     slider(t('ui.set.ambientVolume'), s().ambientVolume, 0, 1, 0.05, (v) => set({ ambientVolume: v })),
+    // (L5·88) Con qué suena la Tableta; al elegir se oye una muestra.
+    el('div', 'tb-small tb-muted', t('ui.set.uiSound')),
+    choice(UI_SOUNDS.map((id) => ({ value: id, label: t(`uisound.${id}`) })), s().uiSound, (v) => {
+      set({ uiSound: v })
+      actions.uiSound('tab')
+    }),
   )
   root.append(audio)
 
@@ -270,6 +276,7 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     ),
     toggle(t('ui.set.musicDynamic'), s().musicDynamic, (v) => set({ musicDynamic: v })),
     toggle(t('ui.set.musicSync'), s().musicSync, (v) => set({ musicSync: v })),
+    toggle(t('ui.set.musicLabel'), s().musicLabel, (v) => set({ musicLabel: v })),
   )
   if (actions.desktop) music.append(button(t('ui.set.musicPick'), () => actions.pickMusic(), 'import'))
   root.append(music)

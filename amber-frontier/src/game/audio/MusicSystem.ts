@@ -15,8 +15,8 @@ import { nightScene, sceneFor, type MusicScene, type ParkCorner } from './Themes
 
 export type MusicSource = 'generative' | 'local'
 export type BreakBehavior = 'duck' | 'pause'
-/** (L4·81) Pieza elegida en la gramola, o la que pida cada escena. */
-export type MusicPiece = 'auto' | MusicScene
+/** (L4·81) Pieza elegida en la gramola, la que pida cada escena o (L5·85) las favoritas, una detrás de otra. */
+export type MusicPiece = 'auto' | 'favorites' | MusicScene
 
 export const MUSIC = {
   defaultVolume: 0.3,
@@ -55,6 +55,10 @@ export interface MusicPrefs {
   /** La música sigue la acción (Jefe, expedición, Pomodoro). Apagado: siempre serena. */
   musicDynamic: boolean
   musicPiece: MusicPiece
+  /** (L5·85) Piezas marcadas, en el orden de la lista. */
+  musicFavs: readonly MusicScene[]
+  /** (L5·81) Solo Naturaleza: callan los instrumentos y se queda el lugar. */
+  natureOnly: boolean
   musicApex: boolean
   musicBreak: BreakBehavior
   musicShuffle: boolean
@@ -142,6 +146,8 @@ export class MusicSystem {
     musicSync: true,
     musicDynamic: true,
     musicPiece: 'auto',
+    musicFavs: [],
+    natureOnly: false,
     musicApex: true,
     musicBreak: 'duck',
     musicShuffle: false,
@@ -149,6 +155,8 @@ export class MusicSystem {
   /** Pieza del lugar actual y la que de verdad suena (la elegida en la gramola o la nocturna). */
   scene: MusicScene = 'sanctuary'
   piece: MusicScene = 'sanctuary'
+  /** (L5·85) La favorita que toca ahora. */
+  private favNow: MusicScene | null = null
   /** (L4·82) Nivel de la capa del Hito Apex (0–1). */
   apex = 0
   private apexAt = -1
@@ -175,12 +183,12 @@ export class MusicSystem {
     return this.currentTrack?.name ?? t(`music.piece.${this.piece}`)
   }
 
-  /** Ganancia objetivo 0..1 (volumen de Música, silencio y atenuación del descanso). */
   /** (L5·9) «Atenuar al 20 %»: 1 o su nivel. */
   dim = 1
 
+  /** Ganancia objetivo 0..1 (volumen de Música, silencio y atenuación del descanso). */
   get targetGain(): number {
-    if (this.prefs.musicMuted) return 0
+    if (this.prefs.musicMuted || this.prefs.natureOnly) return 0
     return this.prefs.musicVolume * (this.ducked ? MUSIC.duckRatio : 1) * this.dim
   }
 
@@ -195,8 +203,8 @@ export class MusicSystem {
     else if (this.bossSince < 0) this.bossSince = now
     if (!this.prefs.musicDynamic) return 'calm'
     if (i.focus) return 'focus'
-    // Una pieza elegida a mano suena siempre por su cara tranquila.
-    if (this.prefs.musicPiece !== 'auto') return 'calm'
+    // Una pieza elegida a mano (o de las favoritas) suena siempre por su cara tranquila.
+    if (this.prefs.musicPiece !== 'auto' && !(this.prefs.musicPiece === 'favorites' && this.favourite === null)) return 'calm'
     if (boss && now - this.bossSince < MUSIC.bossSeconds) return 'boss'
     return i.park || i.peaceful ? 'calm' : 'field'
   }
@@ -228,9 +236,36 @@ export class MusicSystem {
 
   /** (L4·81) Lo que toca la gramola: la pieza elegida o, en dinámico, la del lugar (de noche y en calma, su nocturno). */
   choose(mood: Mood, night: boolean): MusicScene {
-    const p = this.prefs.musicPiece
+    const { musicPiece, musicFavs } = this.prefs
+    // Al poner las favoritas, si lo que suena es una de ellas, se empieza por esa: no hay corte.
+    if (musicPiece !== 'favorites') this.favNow = null
+    else if (this.favNow === null && musicFavs.includes(this.piece)) this.favNow = this.piece
+    const p = musicPiece === 'favorites' ? (this.favourite ?? 'auto') : musicPiece
     this.piece = p !== 'auto' ? p : night && (mood === 'calm' || mood === 'focus') ? nightScene(this.scene) : this.scene
     return this.piece
+  }
+
+  /** (L5·85) Favorita en curso, o null si no hay ninguna marcada (entonces manda el lugar). */
+  get favourite(): MusicScene | null {
+    const f = this.prefs.musicFavs
+    return this.favNow !== null && f.includes(this.favNow) ? this.favNow : (f[0] ?? null)
+  }
+
+  /** La favorita que viene después (null si no hay rotación: con una sola, se repite). */
+  get upNext(): MusicScene | null {
+    return this.prefs.musicPiece === 'favorites' && this.prefs.musicFavs.length > 1 ? this.beside(1) : null
+  }
+
+  private beside(d: number): MusicScene | null {
+    const f = this.prefs.musicFavs
+    const at = f.findIndex((x) => x === this.favourite)
+    return f[(at + d + f.length) % f.length] ?? null
+  }
+
+  /** Pasa a otra favorita: al acabar la pieza su vuelta, o con los botones de la gramola. */
+  turnFavourite(d = 1): MusicScene | null {
+    this.favNow = this.beside(d)
+    return this.favNow
   }
 
   /** (L4·82) Sube al llegar al Hito Apex y vuelve a la calma, todavía más despacio, al terminar. `now` en segundos. */

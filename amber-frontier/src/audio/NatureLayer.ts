@@ -1,8 +1,18 @@
+import type { VocalFamily } from '../game/events/FxEvents'
+import { bakeFar, VOICE_VARIANTS } from './effects'
+import { Limiter } from './Limiter'
 import { bakeBed, bakeCall, BEDS, NATURE_RATE, VARIANTS, type Bed, type Call } from './nature'
 
 export type Beds = Partial<Record<Bed, number>>
+/** (L5·81) Un dinosaurio que llama desde muy lejos. */
+export type FarCall = `far-${VocalFamily}`
 /** Un sonido suelto: cada cuántos segundos de media, con qué fuerza y a qué hora. */
-export interface Caller { readonly call: Call; readonly every: number; readonly gain: number; readonly when?: 'day' | 'night'; readonly fauna?: boolean }
+export interface Caller { readonly call: Call | FarCall; readonly every: number; readonly gain: number; readonly when?: 'day' | 'night'; readonly fauna?: boolean }
+
+const isFar = (c: Call | FarCall): c is FarCall => c.startsWith('far-')
+/** Cuántas versiones tiene y cómo se hornea cada una. */
+const variantsOf = (c: Call | FarCall): number => (isFar(c) ? VOICE_VARIANTS : VARIANTS)
+const bake = (c: Call | FarCall, v: number): Float32Array => (isFar(c) ? bakeFar(c.slice(4) as VocalFamily, v) : bakeCall(c, v))
 
 /** Constante de tiempo de los fundidos: unos 3 s de una mezcla a otra. */
 export const FADE_TAU = 1
@@ -12,13 +22,29 @@ interface BedNodes { gain: GainNode; sources: AudioBufferSourceNode[]; level: nu
 /** El AudioContext y los sonidos ya horneados, comunes al paisaje del lugar y a la mesa de ambiente. */
 export class NatureStage {
   private ctx: AudioContext | null = null
+  private limiter: Limiter | null = null
+  private top = 1
   private readonly buffers = new Map<string, AudioBuffer>()
   private silentSince = 0
 
   /** Lo crea al pedirlo por primera vez. null sin Web Audio. */
   open(): AudioContext | null {
-    if (!this.ctx && typeof AudioContext !== 'undefined') this.ctx = new AudioContext({ latencyHint: 'playback' })
+    if (!this.ctx && typeof AudioContext !== 'undefined') {
+      this.ctx = new AudioContext({ latencyHint: 'playback' })
+      this.limiter = new Limiter(this.ctx)
+      this.limiter.ceiling = this.top
+    }
     return this.ctx
+  }
+
+  /** (L5·90) Por aquí sale todo: el lugar y la mesa de ambiente comparten limitador. */
+  get output(): AudioNode | null {
+    return this.limiter?.input ?? null
+  }
+
+  set ceiling(v: number) {
+    this.top = v
+    if (this.limiter) this.limiter.ceiling = v
   }
 
   get ready(): boolean {
@@ -48,6 +74,7 @@ export class NatureStage {
   dispose(): void {
     void this.ctx?.close()
     this.ctx = null
+    this.limiter = null
     this.buffers.clear()
   }
 }
@@ -69,12 +96,13 @@ export class NatureLayer {
     this.on = level > 0
     if (!this.on && !this.stage.ready) return
     const ctx = this.stage.open()
-    if (!ctx) return
+    const door = this.stage.output
+    if (!ctx || !door) return
     if (this.on && ctx.state === 'suspended') void ctx.resume()
     if (!this.out) {
       this.out = ctx.createGain()
       this.out.gain.value = 0
-      this.out.connect(ctx.destination)
+      this.out.connect(door)
     }
     this.out.gain.setTargetAtTime(level, ctx.currentTime, this.tau)
     if (beds) this.wanted = beds
@@ -159,9 +187,9 @@ export class NatureLayer {
       const c = this.callers[i]
       if (!c || now < (this.due[i] ?? 0)) continue
       this.due[i] = now + c.every * (0.45 + Math.random() * 1.1)
-      const v = Math.floor(Math.random() * VARIANTS)
+      const v = Math.floor(Math.random() * variantsOf(c.call))
       const src = ctx.createBufferSource()
-      src.buffer = this.stage.buffer(ctx, `${c.call}${v}`, () => bakeCall(c.call, v))
+      src.buffer = this.stage.buffer(ctx, `${c.call}${v}`, () => bake(c.call, v))
       src.playbackRate.value = c.call === 'crystal' ? 1 : 0.94 + Math.random() * 0.12
       const g = ctx.createGain()
       g.gain.value = c.gain * (0.4 + Math.random() * 0.6)

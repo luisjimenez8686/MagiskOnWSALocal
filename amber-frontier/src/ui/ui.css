@@ -368,6 +368,12 @@
 /* Las piezas con ayuda la enseñan aunque dejen pasar los clics. */
 .hud-chip[data-tip] { pointer-events: auto; }
 .hud-tablet { position: relative; }
+/* (L5·87) Algo nuevo: el botón se enciende y se apaga una vez, sin parpadear. */
+.hud-tablet.shine { animation: hud-shine 1.8s ease-out 1; }
+@keyframes hud-shine {
+  18% { border-color: var(--amber); box-shadow: 0 0 0 2px color-mix(in srgb, var(--amber) 70%, transparent), 0 0 12px 3px color-mix(in srgb, var(--amber) 55%, transparent); background: color-mix(in srgb, var(--amber) 38%, var(--hud-bg)); }
+}
+@media (prefers-reduced-motion: reduce) { .hud-tablet.shine { animation: none; } }
 .hud-combat { gap: 4px; pointer-events: auto; }
 /* Hito Apex: verde azulado. El rojo queda para la única pelea de verdad, la Arena. */
 .hud-combat.apex { border-color: var(--teal-line); color: var(--teal-soft); }
@@ -422,6 +428,22 @@ html.snug .attack-auto { display: none; }
 .fork-pay { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; opacity: 0.85; }
 .attack-row > .tb-btn.fork-pass { flex: none; }
 html.snug .fork-pay { display: none; }
+
+/* (L5·89) «Sonando ahora»: se asoma por la esquina de abajo de la franja, tres segundos. Deja pasar los clics. */
+.now-playing {
+  position: fixed; right: 8px; bottom: 6px; z-index: 1; zoom: var(--ui-scale, 1);
+  display: flex; align-items: center; gap: 6px; max-width: min(240px, 60vw); padding: 3px 8px 3px 5px;
+  font: 11px var(--font); color: var(--ink); background: var(--hud-bg); border: 1px solid var(--edge); border-left: 2px solid var(--amber); border-radius: 3px;
+  pointer-events: none; opacity: 0; visibility: hidden; transform: translateX(28px);
+  transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 0.45s;
+}
+.now-playing.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.now-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.now-head { font-size: 9px; color: var(--muted); }
+.now-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.edge-top .now-playing { bottom: auto; top: calc((var(--strip, 140px) - 38px) / var(--ui-scale, 1)); }
+html.photo .now-playing, html.mini .now-playing { display: none; }
+@media (prefers-reduced-motion: reduce) { .now-playing { transform: none; transition: opacity 0.2s linear, visibility 0s linear 0.2s; } .now-playing.on { transition-delay: 0s; } }
 
 /* Barra de recorrido del Parque: arriba a la derecha, a la altura del HUD (o en segunda fila si no cabe). */
 .park-nav {
@@ -1145,7 +1167,14 @@ html.photo .return-card { display: none; }
 @media (prefers-reduced-motion: reduce) { .tb-juke-disc.on::after { animation: none; } }
 .tb-juke-list { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
 .tb-juke-list[hidden] { display: none; }
-.tb-juke-list > .tb-btn { min-width: 0; justify-content: center; font-size: 10px; overflow: hidden; }
+.tb-juke-item { display: flex; min-width: 0; }
+.tb-juke-item > .tb-btn { min-width: 0; font-size: 10px; }
+.tb-juke-item > .tb-btn:first-child { flex: 1; justify-content: center; overflow: hidden; border-radius: 3px 0 0 3px; }
+/* (L5·85) El corazón de cada pieza: apagado hasta que se marca. */
+.tb-juke-fav { padding: 0 3px; border-left: 0; border-radius: 0 3px 3px 0; }
+.tb-juke-fav > .pix-icon { opacity: 0.3; filter: grayscale(1); }
+.tb-juke-fav:hover > .pix-icon { opacity: 0.7; }
+.tb-juke-fav[aria-pressed="true"] > .pix-icon { opacity: 1; filter: none; }
 .tb-juke-mix { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
 .tb-juke-mix .tb-slider > span { flex-basis: 104px; }
 .tb-juke-mix .tb-slider > .pix-icon { flex: 0 0 auto; }

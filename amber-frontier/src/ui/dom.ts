@@ -117,6 +117,13 @@ export function setLabel(node: HTMLElement, text: string): void {
   if (icon) node.prepend(icon)
 }
 
+/** (L5·87) Un destello breve en un botón: dentro hay algo nuevo. Si aún brillaba, vuelve a empezar. */
+export function shine(node: HTMLElement): void {
+  node.classList.remove('shine')
+  void node.offsetWidth
+  node.classList.add('shine')
+}
+
 export function setDisabled(b: HTMLButtonElement, disabled: boolean): void {
   if (b.disabled !== disabled) b.disabled = disabled
 }

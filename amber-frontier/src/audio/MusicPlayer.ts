@@ -1,7 +1,8 @@
 import type { MusicSystem, MusicTrack } from '../game/audio/MusicSystem'
-import { Composer, lightNotes, SCORE, type Mood, type Note } from '../game/audio/Score'
+import { Composer, lightNotes, PLAIN_AIR, SCORE, type Mood, type Note, type ParkAir } from '../game/audio/Score'
 import type { MusicScene, Voice } from '../game/audio/Themes'
 import { BAKE_RATE, INSTRUMENTS, roomImpulse } from './instruments'
+import { Limiter } from './Limiter'
 import { SampleBank } from './SampleBank'
 
 const MUSIC_DIR = `${import.meta.env.BASE_URL}assets/music/`
@@ -11,7 +12,7 @@ const LOOKAHEAD = 1.6
 /** Silencio tras el fundido antes de dormir el audio (s): lo que tarda en apagarse el eco. */
 const QUIET_SECONDS = 4
 
-/** Mezcla general. El techo suave solo actúa si alguien sube el volumen al máximo. */
+/** Mezcla general. De que nunca sature se encarga el limitador (`Limiter.ts`). */
 const MIX = {
   out: 3,
   wet: 1,
@@ -42,6 +43,12 @@ export class MusicPlayer {
   private master: GainNode | null = null
   private tracks: AudioContext | null = null
   private tracksGain: GainNode | null = null
+  /** (L5·90) Última puerta de la banda sonora y la de las pistas del jugador: se turnan, así que comparten techo. */
+  private limiter: Limiter | null = null
+  private tracksLimiter: Limiter | null = null
+  private top = 1
+  private heard: MusicScene | null = null
+  private entersAt = 0
   /** Entrada seca y entrada de la sala, comunes a todas las piezas. */
   private bus: GainNode | null = null
   private room: ConvolverNode | null = null
@@ -63,6 +70,11 @@ export class MusicPlayer {
   apex = 0
   /** (L5·80) Con batería: menos notas a la vez y sin la sala, que es lo que más cuesta calcular. */
   light = false
+  /** (L5·82) Lluvia y fiesta en el Parque: las piezas de paseo se arreglan según el día. */
+  air: ParkAir = PLAIN_AIR
+  /** (L5·85) La siguiente favorita, para tener sus instrumentos listos, y a quién avisar cuando la pieza da su vuelta. */
+  upNext: MusicScene | null = null
+  onTurn: () => MusicScene | null = () => null
   /** Los efectos están apagados: el fin del Pomodoro lo marca la música con tres notas. */
   chime = false
 
@@ -100,12 +112,11 @@ export class MusicPlayer {
     const ctx = new Ctor({ latencyHint: 'playback', sampleRate: BAKE_RATE })
     this.ctx = ctx
     this.bank = new SampleBank(ctx)
-    const ceiling = ctx.createWaveShaper()
-    ceiling.curve = softCeiling()
-    ceiling.connect(ctx.destination)
+    this.limiter = new Limiter(ctx)
+    this.limiter.ceiling = this.top
     const master = ctx.createGain()
     master.gain.value = 0
-    master.connect(ceiling)
+    master.connect(this.limiter.input)
     this.master = master
     const tone = ctx.createBiquadFilter()
     tone.type = 'lowpass'
@@ -141,10 +152,27 @@ export class MusicPlayer {
     const ctx = new Ctor({ latencyHint: 'playback' })
     const gain = ctx.createGain()
     gain.gain.value = 0
-    gain.connect(ctx.destination)
+    this.tracksLimiter = new Limiter(ctx)
+    this.tracksLimiter.ceiling = this.top
+    gain.connect(this.tracksLimiter.input)
     this.tracks = ctx
     this.tracksGain = gain
     return ctx
+  }
+
+  /** (L5·89) Pieza que se está oyendo de verdad: al cambiar, la nueva cuenta desde su primer compás. */
+  get sounding(): MusicScene | null {
+    const { ctx, voice } = this
+    if (!ctx || !voice || this.active !== 'generative' || ctx.state !== 'running' || this.lastGain <= 0) return null
+    if (ctx.currentTime >= this.entersAt && this.bank?.ready(voice.composer.scene, this.action)) this.heard = voice.composer.scene
+    return this.heard
+  }
+
+  /** (L5·90) Hasta dónde puede llegar la música. */
+  set ceiling(v: number) {
+    this.top = v
+    if (this.limiter) this.limiter.ceiling = v
+    if (this.tracksLimiter) this.tracksLimiter.ceiling = v
   }
 
   /** Aplica el estado (se llama ~5 veces por segundo). */
@@ -258,11 +286,17 @@ export class MusicPlayer {
     this.schedule()
   }
 
-  /** Cambio de lugar: la pieza nueva entra mientras la anterior se apaga con su eco. */
+  /**
+   * Cambio de pieza (L5·85): la que suena termina su compás y la nueva entra justo en la barra siguiente, mientras la anterior se
+   * apaga con su eco. Hasta que sus instrumentos estén listos no se corta nada. Solo una contención no espera al compás.
+   */
   private crossfade(ctx: AudioContext): void {
     const old = this.voice
-    this.voice = this.openVoice(ctx, SCORE.crossfadeSeconds)
-    if (old) this.retire(ctx, old, SCORE.crossfadeSeconds)
+    this.bank?.prepare(this.scene, this.action)
+    if (!this.bank?.ready(this.scene, this.action)) return
+    const at = old && this.mood !== 'boss' ? Math.max(old.nextBarTime, ctx.currentTime + 0.1) : ctx.currentTime + 0.1
+    this.voice = this.openVoice(ctx, SCORE.enterSeconds, at)
+    if (old) this.retire(ctx, old, SCORE.crossfadeSeconds, at)
     this.schedule()
   }
 
@@ -271,30 +305,39 @@ export class MusicPlayer {
     return this.mood === 'field' || this.mood === 'boss'
   }
 
-  private openVoice(ctx: AudioContext, fade: number): SceneVoice | null {
+  /** Una pieza lista para empezar en `at`: asoma un instante antes de su primer compás, ya casi abierta cuando suena. */
+  private openVoice(ctx: AudioContext, fade: number, at = ctx.currentTime + fade * 0.4 + 0.1): SceneVoice | null {
     const { bus, room } = this
     if (!bus || !room) return null
     this.bank?.prepare(this.scene, this.action)
-    const now = ctx.currentTime
+    const from = Math.max(ctx.currentTime, at - fade * 0.4)
     const open = (to: AudioNode): GainNode => {
       const g = ctx.createGain()
-      g.gain.setValueAtTime(0, now)
-      g.gain.linearRampToValueAtTime(1, now + fade)
+      g.gain.setValueAtTime(0, from)
+      g.gain.linearRampToValueAtTime(1, from + fade)
       g.connect(to)
       return g
     }
-    return { composer: new Composer(this.rng, this.scene), dry: open(bus), wet: open(room), buses: new Map(), nextBarTime: now + fade * 0.4 + 0.1 }
+    this.entersAt = at
+    return { composer: new Composer(this.rng, this.scene), dry: open(bus), wet: open(room), buses: new Map(), nextBarTime: at }
   }
 
-  /** Apaga una pieza en `fade` segundos y suelta sus nodos (las notas ya programadas se funden con ella). */
-  private retire(ctx: AudioContext, v: SceneVoice, fade: number): void {
-    const now = ctx.currentTime
-    for (const g of [v.dry, v.wet]) this.ramp(g, 0, now, fade)
+  /** Apaga una pieza en `fade` segundos desde `at` y suelta sus nodos (las notas ya programadas se funden con ella). */
+  private retire(ctx: AudioContext, v: SceneVoice, fade: number, at = ctx.currentTime): void {
+    const wait = Math.max(0, at - ctx.currentTime)
+    for (const g of [v.dry, v.wet]) {
+      if (wait < 0.05) this.ramp(g, 0, ctx.currentTime, fade)
+      else {
+        // Si aún estaba asomando, acaba de hacerlo; luego se va.
+        g.gain.setValueAtTime(1, Math.max(at, ctx.currentTime + SCORE.enterSeconds))
+        g.gain.linearRampToValueAtTime(0, Math.max(at, ctx.currentTime + SCORE.enterSeconds) + fade)
+      }
+    }
     window.setTimeout(() => {
       for (const b of v.buses.values()) b.disconnect()
       v.dry.disconnect()
       v.wet.disconnect()
-    }, (fade + 0.3) * 1000)
+    }, (wait + SCORE.enterSeconds + fade + 0.3) * 1000)
   }
 
   private schedule(): void {
@@ -305,10 +348,19 @@ export class MusicPlayer {
       v.nextBarTime = Math.max(v.nextBarTime, ctx.currentTime + 0.2)
       return
     }
+    // Con lo suyo listo, se van preparando los instrumentos de la siguiente favorita.
+    if (this.upNext) bank.prepare(this.upNext, false)
     // Tras una suspensión larga (equipo dormido) no se recupera lo perdido: se sigue desde ahora.
     if (v.nextBarTime < ctx.currentTime - 0.5) v.nextBarTime = ctx.currentTime + 0.1
     while (v.nextBarTime < ctx.currentTime + LOOKAHEAD) {
-      const bar = v.composer.next(this.mood, this.night, this.tension, this.apex)
+      // (L5·85) Acabó su vuelta (y su silencio): la siguiente favorita entra en este mismo compás.
+      const turn = v.composer.turned ? this.onTurn() : null
+      if (turn !== null && turn !== v.composer.scene) {
+        this.scene = turn
+        this.crossfade(ctx)
+        if (this.voice !== v) return
+      }
+      const bar = v.composer.next(this.mood, this.night, this.tension, this.apex, this.air)
       for (const n of this.light ? lightNotes(bar.notes) : bar.notes) this.play(ctx, v, n, v.nextBarTime, bar.beatSeconds)
       v.nextBarTime += bar.beats * bar.beatSeconds
     }
@@ -436,7 +488,7 @@ export class MusicPlayer {
     if (ctx.state === 'suspended') void ctx.resume()
     const out = ctx.createGain()
     out.gain.value = 0.55 * Math.max(0.3, music.prefs.musicVolume)
-    out.connect(ctx.destination)
+    if (this.limiter) out.connect(this.limiter.input)
     CADENCE.forEach((midi, i) => {
       const s = bank.note('celesta', midi, true)
       if (!s) return
@@ -460,15 +512,3 @@ export class MusicPlayer {
 const SAVING_SECONDS = 2.5
 /** Fin del enfoque: re, la, re. */
 const CADENCE: readonly number[] = [74, 81, 86]
-
-/** Curva recta hasta el 70 % y redondeada después: nunca satura. */
-function softCeiling(): Float32Array<ArrayBuffer> {
-  const n = 4097
-  const c = new Float32Array(n)
-  for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1)) * 2 - 1
-    const a = Math.abs(x)
-    c[i] = a <= 0.7 ? x : Math.sign(x) * (0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28))
-  }
-  return c
-}
