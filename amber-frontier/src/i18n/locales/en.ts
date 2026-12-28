@@ -2496,7 +2496,7 @@ export const en: Dictionary = {
   "district.sky": "Sky District",
   "ui.facility.nurseryLocked": "{name}: built at Park Lv. {n}.",
   "ui.facility.nurseryOff": "{name}: newborns play together for 20 min without taking enclosure space · {cost}",
-  "ui.facility.nurseryOn": "{name}: {n} playing now · Families tip +{p}%",
+  "ui.facility.nurseryOn": "{name}: {n} playing now · Families tip +{p}% · With {m} at once the yard livens up and the Veterinarian drops by",
   "ui.facility.nurseryEmpty": "{name}: ready for the next hatchlings",
   "ui.facility.clinicOff": "{name}: incidents are {p}% shorter and you can vaccinate · {cost}",
   "ui.facility.clinicOn": "{name}: {n} of {total} enclosures vaccinated",
@@ -3874,4 +3874,5 @@ export const en: Dictionary = {
   "ui.care.adores.mud": "Loves warm mud",
   "ui.care.adores.perch": "Loves a brand-new perch",
   "ui.care.adores.barnacles": "Loves getting its barnacles off",
+  "ui.facility.nurseryLively": "{name}: {n} playing together, with seesaw, mobile and check-ups from the Veterinarian · Families tip +{p}%",
 }

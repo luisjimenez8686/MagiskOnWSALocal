@@ -182,7 +182,7 @@ function suitPaint(id: SpecialistId, kit: Kit, t: GearTiers): Paint {
 // ---------------------------------------------------------------- figura completa
 
 /** ¿La mano lejana pasa por delante del cuerpo en esta acción? */
-const reaches = (id: SpecialistId, move: Move): boolean => usesTool(move) || (id === 'photographer' && move === 'snap') || (move === 'aim' && (id === 'tracker' || id === 'paleontologist' || id === 'photographer' || id === 'vet')) || ((move === 'work' || move === 'lurk') && (id === 'tracker' || id === 'photographer' || id === 'vet'))
+const reaches = (id: SpecialistId, move: Move): boolean => usesTool(move) || move === 'exam' || (id === 'photographer' && move === 'snap') || (move === 'aim' && (id === 'tracker' || id === 'paleontologist' || id === 'photographer' || id === 'vet')) || ((move === 'work' || move === 'lurk') && (id === 'tracker' || id === 'photographer' || id === 'vet'))
 
 /** Lo que tiene entre las manos en un rato libre: se pinta entre el cuerpo y el brazo cercano. */
 export type Prop = (p: Painter, b: Bones) => void
@@ -474,7 +474,7 @@ function nearItem(p: Painter, id: SpecialistId, t: GearTiers, b: Bones, move: Mo
   switch (id) {
     case 'vet':
       if (move === 'aim') injector(p, b.haN[0] + 1, b.haN[1] - 1, kick, t.gear)
-      else if (move === 'work') {
+      else if (move === 'work' || move === 'exam') {
         tube(p, [[b.chest[0] + 3, b.chest[1] + 9, 0.6], [b.haN[0] - 3, b.haN[1] + 3, 0.6], [b.haN[0] + 2, b.haN[1] + 1, 0.6]], BLACK, { end: { ink: 0, shadow: 0 } })
         stethoscopeBell(p, b.haN[0] + 4, b.haN[1] + 1)
       } else if (move !== 'ride' && move !== 'lurk' && move !== 'fall') medBag(p, b.haN, t.gear, COAT.vet)

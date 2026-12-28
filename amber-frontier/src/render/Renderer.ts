@@ -51,6 +51,7 @@ import { drawAlphaHalo, drawAlphaMotes, drawCrystalGlow, drawCrystalSparks } fro
 import { EnemyStrike, StrikeBursts } from './EnemyStrike'
 import { ProjectilePool } from './ProjectilePool'
 import { CareArt } from './CareArt'
+import { CribArt } from './park/CribArt'
 import { GestureArt } from './park/GestureArt'
 import { ammoniteArt, curiousGlint, digArt, FLY, flyStrip, moodArt, nestArt, seaNestArt, seaTrackArt, trackArt } from './TrailArt'
 import { SafariRenderer } from './SafariRenderer'
@@ -260,6 +261,7 @@ export class Renderer {
   /** (Extra·5) Lo que piden los animales y las escenas de cuidado. */
   private readonly care = new CareArt()
   private readonly gestures = new GestureArt()
+  private readonly crib = new CribArt(this.light, this.dolls)
   /** (L2·21) Destello suave 16x16 de la ventana curiosa (Calma Perfecta). */
   private readonly curiousGlint: HTMLCanvasElement = curiousGlint()
   private readonly flash = new Silhouettes()
@@ -1608,6 +1610,7 @@ export class Renderer {
     const wet = (w.weather.kind === 'rain' || w.weather.kind === 'storm') && !w.park.state.dome && w.settings.weatherEnabled && w.settings.viewMode !== 'focus'
     const view = this.walkerPose
     this.gestures.begin()
+    if (w.park.state.nursery) this.crib.back(ctx, w.park)
     for (const wk of w.park.walkers) {
       if (!w.park.isLive(wk) || wk.out || wk.tucked >= 1) continue
       // (16)(17) Morfo y dimorfismo: variante recoloreada (caché LRU, horneada una vez).
@@ -1640,7 +1643,7 @@ export class Renderer {
         const e = wk.settle * wk.settle * (3 - 2 * wk.settle)
         bottom = Math.round(wk.perchY >= 0 ? fly + (wk.perchY - fly) * e : fly)
       } else if (swimmer) bottom = Math.round(ParkSystem.swimY(wk, h) + (act === 'leap' ? 0 : Math.sin(wk.phase * 1.5) * 2) + h / 2)
-      else bottom = GROUND_Y + 4 - Math.round(NurserySystem.hop(wk) + SocialLife.hop(wk))
+      else bottom = GROUND_Y + 4 - Math.round(NurserySystem.hop(wk) + (wk.crib ? w.park.nursery.lift(wk) : 0) + SocialLife.hop(wk))
       const sink = Math.round(ParkSystem.sink(wk))
       bottom += sink
       const alpha = wk.stage === 'alpha'
@@ -1684,6 +1687,13 @@ export class Renderer {
         // Dormido: acurrucado (más bajo) y respirando.
         const breathe = 0.82 + Math.sin(w.time * 2 + wk.phase) * 0.02
         FieldArt.drawScaledXY(ctx, this.light.of(sheet.canvas), sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, cx, bottom, k, k * breathe, wk.dir === 1)
+      } else if (wk.crib && wk.settle > 0) {
+        // (L5·36) En el balancín: las patas siguen la inclinación del tronco.
+        ctx.save()
+        ctx.translate(Math.round(cx), bottom)
+        ctx.rotate(w.park.nursery.tilt * wk.settle)
+        FieldArt.drawScaledXY(ctx, this.light.of(sheet.canvas), sx, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, 0, 0, k, k, wk.dir === 1)
+        ctx.restore()
       } else if (duel && view.strike) {
         const flip = wk.dir === 1
         FieldArt.drawScaled(ctx, this.light.of(duel.canvas), view.cell * duel.frameWidth, (duel.rows[view.row] ?? 0) * duel.frameHeight, duel.frameWidth, duel.frameHeight, cx + (flip ? -duel.ax : duel.ax) * k, Math.round(bottom + duel.ay * k), k, flip)
@@ -1729,7 +1739,10 @@ export class Renderer {
       if (wk.care !== 'none') this.care.scene(ctx, wk, top, bottom, sheet.frameWidth * k, w.time)
       if (wk.care === 'caress') this.gestures.add(wk, sheet, k, bottom)
     }
-    if (w.park.state.nursery) this.field.drawNursery(ctx, w.park)
+    if (w.park.state.nursery) {
+      this.field.drawNursery(ctx, w.park)
+      this.crib.front(ctx, w)
+    }
     this.gestures.draw(ctx, this.light, w.time)
     for (const toy of w.park.care.toys) if (toy.walker) this.care.toy(ctx, toy, w.walkerCenterY(toy.walker) - DISTRICTS.bodyH[SPECIES[toy.walker.species].size] / 2, w.time)
   }

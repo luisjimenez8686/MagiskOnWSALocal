@@ -149,7 +149,7 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
     clinLabel.classList.toggle('tb-good', ps.clinic)
     if (ps.nursery) {
       const n = park.newbornCount
-      setText(nursLabel, n > 0 ? t('ui.facility.nurseryOn', { name: nursery, n, p: pct(NURSERY.familyTips) }) : t('ui.facility.nurseryEmpty', { name: nursery }))
+      setText(nursLabel, n > 0 ? t(park.nursery.lively ? 'ui.facility.nurseryLively' : 'ui.facility.nurseryOn', { name: nursery, n, p: pct(NURSERY.familyTips), m: NURSERY.lively }) : t('ui.facility.nurseryEmpty', { name: nursery }))
     } else if (nursBtn.hidden) setText(nursLabel, t('ui.facility.nurseryLocked', { name: nursery, n: NURSERY.level }))
     else {
       setText(nursLabel, t('ui.facility.nurseryOff', { name: nursery, cost: matCost(NURSERY.cost) }))

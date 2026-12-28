@@ -7590,6 +7590,100 @@ if (section('Lista 5 · 34. Aniversario del dinosaurio')) {
   check('al abrir el juego en su aniversario lo celebra, y al reabrirlo no lo repite', Math.floor(once) === LIFE.month && Math.floor(again.park.enclosure('triceratops').trust) === LIFE.month && again.park.feasting('triceratops'), `${once} · ${again.park.enclosure('triceratops').trust}`)
 }
 
+if (section('Lista 5 · 36. Guardería viva')) {
+  const make = (cubs, seed = 5) => {
+    const w = park5(['triceratops', 'stegosaurus', 'brachiosaurus', 'parasaurolophus', 'gallimimus', 'mosasaurus'], seed, 3)
+    w.park.state.level = 5
+    w.park.state.nursery = true
+    for (const id of cubs) w.park.addDino(id, false, 'normal', true)
+    w.settings = { ...w.settings, parkTour: false }
+    w.dayNight.setOverride('day')
+    w.update(0.05)
+    return w
+  }
+  const N = m.NURSERY
+  const step = (w, seconds, each) => {
+    for (let i = 0; i < seconds * 20; i++) {
+      for (const id of ['triceratops', 'stegosaurus', 'brachiosaurus', 'parasaurolophus', 'gallimimus']) if (w.park.enclosure(id)) w.park.enclosure(id).babyAge = Math.min(w.park.enclosure(id).babyAge, 10)
+      w.park.nursery.update(0.05, w.park.walkers, false)
+      for (const q of w.park.walkers) if (q.crib) {
+        q.phase += 0.05
+        q.timer -= 0.05
+        w.park.nursery.settle(q, 0.05)
+        w.park.nursery.play(q, 0.05, false)
+      }
+      each?.(w.park.nursery, w.park.walkers.filter((q) => q.crib))
+    }
+  }
+  const two = make(['triceratops', 'stegosaurus'])
+  let odd = 0
+  step(two, 90, (n, c) => { if (n.lively || n.show > 0 || n.vet.on || c.some((q) => q.act === 'ride' || q.act === 'gaze')) odd++ })
+  check('con dos crías la guardería sigue como siempre', odd === 0, String(odd))
+  const sea = make(['mosasaurus', 'mosasaurus', 'mosasaurus'])
+  step(sea, 5)
+  check('las del mar no cuentan: juegan en su laguna', !sea.park.nursery.lively)
+
+  const w = make(['triceratops', 'stegosaurus', 'brachiosaurus', 'parasaurolophus'])
+  const n = w.park.nursery
+  const plot = w.park.plots().find((q) => q.kind === 'nursery')
+  const seen = { ride: 0, both: 0, gaze: 0, tilt: 0, jump: 0, out: 0, same: 0, spin: 0, puddles: new Set(), checks: 0, visits: 0, kids: 0, sleep: 0 }
+  let before = n.show
+  let was = null
+  const lift = new Map()
+  step(w, 420, (g, c) => {
+    if (g.show - before > 0.05) seen.jump++
+    before = g.show
+    const riders = c.filter((q) => q.act === 'ride' && q.settle >= 1)
+    if (riders.length) seen.ride++
+    if (riders.length === 2) { seen.both++; if (riders[0].lane === riders[1].lane) seen.same++ }
+    if (c.filter((q) => q.act === 'ride').length > 2) seen.same++
+    if (c.some((q) => q.act === 'gaze' && Number.isNaN(q.goal))) seen.gaze++
+    seen.tilt = Math.max(seen.tilt, Math.abs(g.tilt))
+    for (const q of c) {
+      if (q.x < plot.left || q.x > plot.right) seen.out++
+      const l = g.lift(q)
+      if (Math.abs(l - (lift.get(q) ?? 0)) > 6) seen.jump++
+      lift.set(q, l)
+      if (q.act === 'puddle' && Number.isNaN(q.goal)) seen.puddles.add(Math.round((q.x - plot.left) / (plot.right - plot.left) * 5))
+    }
+    if (g.vet.on && !was) seen.visits++
+    was = g.vet.on
+    if (g.vet.on && (g.vet.x < plot.left || g.vet.x > plot.right)) seen.out++
+    if (g.vet.phase === 'check' && c.some((q) => q.act === 'checkup')) seen.checks++
+  })
+  check('con cuatro se anima, y lo nuevo aparece poco a poco', n.lively && n.show === 1 && seen.jump === 0, JSON.stringify([n.show, seen.jump]))
+  check('suben al balancín, de una en una y de dos en dos, cada cual en su lado', seen.ride > 200 && seen.both > 60 && seen.same === 0, JSON.stringify([seen.ride, seen.both, seen.same]))
+  check('el tronco sube y baja sin pasarse', seen.tilt > N.seesaw.tilt * 0.8 && seen.tilt <= N.seesaw.tilt + 1e-6, seen.tilt.toFixed(3))
+  check('nadie se hunde en el suelo ni vuela: el tronco no toca la arena', N.seesaw.up - Math.sin(N.seesaw.tilt) * (N.seesaw.seat + 11) + 0.5 > 0 - N.seesaw.r, '')
+  check('miran el móvil y lo hacen girar', seen.gaze > 40 && Math.abs(n.spin) > 420 * 0.2, JSON.stringify([seen.gaze, n.spin.toFixed(1)]))
+  check('se reparten entre los tres charcos', seen.puddles.size >= 3, [...seen.puddles].join())
+  check('el Veterinario pasa varias veces y ausculta', seen.visits >= 2 && seen.checks > 100, JSON.stringify([seen.visits, seen.checks]))
+  check('nadie se sale de la guardería', seen.out === 0, String(seen.out))
+
+  // En el juego entero: una revisión deja a la especie mejor cuidada.
+  const g = make(['triceratops', 'stegosaurus', 'gallimimus'], 9)
+  for (const id of ['triceratops', 'stegosaurus', 'gallimimus']) g.park.enclosure(id).welfare = 50
+  const real = g.park.nursery.update.bind(g.park.nursery)
+  const done = []
+  g.park.nursery.update = (...a) => { const q = real(...a); if (q) done.push([q.species, g.park.enclosure(q.species).welfare]); return q }
+  g.setMode('park')
+  for (let i = 0; i < 60 * 10 && !done.length; i++) { g.activityPulse(1); g.update(0.1); g.events.length = 0 }
+  check('cada revisión sube un poco el bienestar', done.length > 0 && g.park.enclosure(done[0][0]).welfare >= done[0][1] + N.vet.welfare - 0.1, JSON.stringify(done))
+  // De noche duermen y no hay visitas nuevas.
+  const night = make(['triceratops', 'stegosaurus', 'gallimimus'], 3)
+  let came = 0
+  for (let i = 0; i < 60 * 20; i++) { night.park.nursery.update(0.05, night.park.walkers, true); if (night.park.nursery.vet.on) came++ }
+  check('de noche no hay consulta', came === 0)
+  // Si crecen, todo se recoge con la misma calma y quien estaba arriba baja.
+  for (const id of ['triceratops', 'stegosaurus', 'brachiosaurus', 'parasaurolophus']) w.park.enclosure(id).babyAge = N.seconds + 1
+  w.park.markRosterDirty()
+  let hard = 0
+  let last = n.show
+  for (let i = 0; i < 20 * 6; i++) { w.update(0.05); if (last - n.show > 0.05) hard++; last = n.show; w.events.length = 0 }
+  check('al hacerse mayores se recoge sin golpes', n.show === 0 && !n.lively && hard === 0, JSON.stringify([n.show, hard]))
+  check('la visita no se guarda en la partida', !JSON.stringify(w.serialize?.() ?? w.park.state).includes('"vet"'))
+}
+
 if (section('Lista 5 · 35. Líder natural de la manada')) {
   const { SOCIAL_LIFE } = m
   const w = park5(['maiasaura'], 76, 2)

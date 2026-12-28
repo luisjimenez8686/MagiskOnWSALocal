@@ -24,25 +24,32 @@ const FENCE_H = 16
 export function* nurserySteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   const on = isLit(s.phase)
   const { w, seed } = s
-  const cx = Math.round(w * 0.5)
+  // Casa a la izquierda e incubadora en el centro, con claros entre medias para lo que se mueve delante.
+  const cx = Math.round(w * 0.35)
+  const warm = Math.round(w * 0.585)
+  const milk = Math.round(w * 0.79)
   const trees = new Painter(w, GAME_HEIGHT)
   backTrees(trees, 10, w - 10, seed + 3, Math.round(w / 40))
   gradePhase(trees, s.phase)
   out.swing(trees, 0, FEET, 1.4, seed)
   yield
   const back = new Painter(w, GAME_HEIGHT)
-  nestHouse(back, cx - 20, FEET, on)
-  incubator(back, cx + 90, FEET, on)
-  storks(back, cx - 176, FEET)
-  smallBench(back, cx - 222)
-  smallBench(back, cx + 196)
+  nestHouse(back, cx, FEET, on)
+  incubator(back, warm, FEET, on)
+  storks(back, cx - 98, FEET)
+  milkKitchen(back, milk, FEET, on)
+  growthChart(back, milk + 56, FEET)
+  smallBench(back, 44)
+  smallBench(back, cx + 92)
+  smallBench(back, warm + 48)
+  smallBench(back, w - 58)
   deck(back, 0, w, FEET)
   gradeLit(back, s.phase, LIGHTS)
   if (on) {
-    for (const [x, r] of [[cx - 62, 46], [cx - 20, 40], [cx + 22, 46], [cx + 90, 40]] as const) back.glow(x, FEET - 15, r, 24, WARM, 0.34)
-    back.life.push(motion('glow', cx + 90, FEET - 22, 60, 44, '#ffb347', { s: 3, z: 0 }))
+    for (const [x, r] of [[cx - 42, 46], [cx, 40], [cx + 42, 46], [warm, 40], [milk - 14, 44], [milk + 18, 44]] as const) back.glow(x, FEET - 15, r, 24, WARM, 0.34)
+    back.life.push(motion('glow', warm, FEET - 22, 60, 44, '#ffb347', { s: 3, z: 0 }))
   }
-  back.life.push(motion('smoke', cx + 28, FEET - 66, 5, 16, '#ffffff', { c2: '#dfe6ee', s: 4, z: 0 }), motion('flag', cx - 20, FEET - 80, 13, 6, '#ff8a6a', { c2: '#d9583c', s: 2, z: 0 }))
+  back.life.push(motion('smoke', cx + 28, FEET - 66, 5, 16, '#ffffff', { c2: '#dfe6ee', s: 4, z: 0 }), motion('flag', cx, FEET - 80, 13, 6, '#ff8a6a', { c2: '#d9583c', s: 2, z: 0 }), motion('smoke', milk - 24, FEET - 50, 5, 14, '#ffffff', { c2: '#e8eef4', s: 2, z: 0 }))
   out.still(back, 0)
   yield
   const garland = new Painter(w, GAME_HEIGHT)
@@ -70,9 +77,9 @@ export function* nurserySteps(s: PlotSpec, out: PlotBuilder): Generator<void, vo
   for (const [i, f] of NURSERY.puddles.entries()) puddle(yard, Math.round(w * f), GROUND_Y + 7, 34 - i * 4, 6, seed + i)
   yield
   slide(yard, 96, GROUND_Y + 2)
-  tunnelLog(yard, Math.round(w * 0.53), GROUND_Y + 1)
+  tunnelLog(yard, Math.round(w * 0.393), GROUND_Y + 1)
   tyreSwing(yard, w - 128, GROUND_Y + 1)
-  eggShells(yard, Math.round(w * 0.2) + 44, GROUND_Y + 3)
+  eggShells(yard, Math.round(w * 0.255) + 52, GROUND_Y + 3)
   strawNest(yard, w - 66, GROUND_Y + 5)
   sign(yard, 138, on)
   gradeLit(yard, s.phase, LIGHTS)
@@ -80,7 +87,7 @@ export function* nurserySteps(s: PlotSpec, out: PlotBuilder): Generator<void, vo
   yard.life.push(motion('flit', 120, FEET - 2, 110, 24, '#ffd24a', { c2: '#7a3a10', s: 1 }), motion('flit', w - 200, FEET - 8, 90, 18, '#ff9ac0', { c2: '#6a1f50', s: 4 }))
   out.still(yard, 1)
   // Manguera de los charcos: un surtidor bajito que va y viene.
-  out.add(motion('jet', w * (NURSERY.puddles[1] ?? 0.7) + 46, GROUND_Y + 4, -40, 17, '#f4feff', { s: seed }))
+  out.add(motion('jet', w * (NURSERY.puddles[1] ?? 0.7) + 40, GROUND_Y + 4, -40, 17, '#f4feff', { s: seed }))
   if (on) for (const x of [w * 0.3, w * 0.72]) out.add(motion('glow', x, GROUND_Y - 6, 150, 70, '#ffd58a', { s: Math.round(x) % 7 }))
   yield
   // Delante, solo flores bajas: el corral se ve entero.
@@ -148,6 +155,53 @@ function incubator(p: Painter, x: number, B: number, on: boolean): void {
   p.rect(x - 1, B - 35, 3, 3, tone(RED, 0.3))
 }
 
+/** Cocina de biberones (7 m): mostrador con toldo, estante de frascos y un biberón gigante en el tejado. */
+function milkKitchen(p: Painter, x: number, B: number, on: boolean): void {
+  const cream = ramp('#f2dcae', 1, '#7a4a3a', '#fffbe6')
+  wall(p, x - 34, B - 32, x + 34, B, 'plank', cream, { size: 4, eave: 4, seed: 61 })
+  wall(p, x - 34, B - 6, x + 34, B, 'stone', STONE, { size: 4, seed: 62 })
+  wall(p, x - 28, B - 50, x - 21, B - 36, 'brick', ramp('#c4785a'), { size: 3, seed: 63 })
+  // Ventanal del mostrador, con los frascos en fila.
+  p.begin()
+  p.area(x - 27, B - 26, x + 10, B - 11, (px, y) => (px === x - 27 || px === x + 9 || y === B - 26 ? tone(WHITE, 0.4) : mix(tone(ramp('#5b4a6a'), 0.3 - (y - B + 26) * 0.03), [255, 226, 150], on ? 0.75 : 0.2)))
+  p.end({ ink: 0.55, shadow: 0 })
+  for (let k = 0; k < 6; k++) {
+    const q = x - 23 + k * 6
+    p.rect(q, B - 17, 3, 5, tone(k % 3 === 1 ? CORAL : WHITE, 0.6))
+    p.rect(q, B - 19, 3, 2, tone(PAINT[k % PAINT.length] ?? CORAL, 0.4))
+  }
+  p.begin()
+  p.rect(x - 30, B - 12, 43, 3, tone(PINE, 0.6))
+  p.end({ ink: 0.55, shadow: 0.3 })
+  awning(p, x - 30, x + 13, B - 30, 7, TEAL, CREAM, { stripe: 5, flare: 3 })
+  door(p, x + 22, B, 13, 20, CORAL, { frame: WHITE, glass: 0.5, lit: on })
+  roof(p, x - 39, x + 39, B - 45, B - 31, 10, 'shingle', ramp('#5fae8c', 1, '#1f4a58', '#dcffe0'), { seed: 64 })
+  // Biberón gigante.
+  p.begin()
+  p.area(x + 1, B - 66, x + 15, B - 42, (px, y) => {
+    const d = Math.abs(px - x - 7.5)
+    const v = y - B + 66
+    if (v < 5) return d > 1.6 + v * 0.3 ? null : tone(CORAL, 0.6 - (px - x - 7) * 0.1)
+    if (v < 8) return d > 5.4 ? null : tone(TEAL, 0.5 - (px - x - 7) * 0.08)
+    if (d > 6) return null
+    return tone(v < 12 ? ramp('#cfe8f0') : WHITE, 0.6 - (px - x - 7) * 0.08 - (v > 13 && (v - 13) % 4 === 0 && px < x + 6 ? 0.8 : 0))
+  })
+  p.end({ ink: 0.62, shadow: 0.3 })
+}
+
+/** Báscula de crías con su regla: aquí se apunta cuánto han crecido. */
+function growthChart(p: Painter, x: number, B: number): void {
+  post(p, x + 7, B - 30, B - 3, 3, WHITE, { kind: 'wood', cap: true })
+  for (let y = B - 27, k = 0; y < B - 5; y += 3, k++) p.rect(x + 6, y, k % 3 ? 2 : 4, 1, tone(k % 3 ? TEAL : RED, 0.2))
+  p.begin()
+  p.rect(x - 11, B - 5, 23, 3, tone(ramp('#8fa4b4'), 0.6))
+  p.rect(x - 8, B - 2, 17, 2, tone(DARK_STEEL, 0.2))
+  p.end({ ink: 0.6, shadow: 0.3 })
+  ball(p, x - 7, B - 14, 4, 4, WHITE, {})
+  p.line(x - 7, B - 14, x - 5, B - 16, 1, tone(RED, 0.4))
+  p.rect(x - 8, B - 10, 2, 5, tone(DARK_STEEL, 0.4))
+}
+
 /** Escultura de bienvenida: huevo grande roto del que asoma una cría de bronce. */
 function storks(p: Painter, x: number, B: number): void {
   wall(p, x - 15, B - 6, x + 15, B, 'stone', STONE, { size: 4, seed: 3 })
@@ -166,7 +220,7 @@ function storks(p: Painter, x: number, B: number): void {
 // ------------------------------------------------------------------ corral (62 px = 1,75 m)
 
 /** Charco de barro claro con orilla blanda. */
-function puddle(p: Painter, cx: number, y: number, rx: number, ry: number, seed: number): void {
+export function puddle(p: Painter, cx: number, y: number, rx: number, ry: number, seed: number): void {
   p.area(cx - rx - 6, y - ry - 3, cx + rx + 7, y + ry + 4, (x, yy) => {
     const d = Math.hypot((x - cx) / rx, (yy - y) / ry) + (p.noise(x, yy, 7, seed) - 0.5) * 0.3
     if (d > 1.22) return null

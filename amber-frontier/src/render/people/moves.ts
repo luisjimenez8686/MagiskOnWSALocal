@@ -4,7 +4,7 @@ import type { SpecialistId } from '../../game/SpecialistSystem'
 import type { Pose, Pt } from './Figure'
 
 /** Animaciones de los especialistas: qué hace el cuerpo en cada fotograma. */
-export type Move = CrewMove | 'ride' | 'turn' | 'haul'
+export type Move = CrewMove | 'ride' | 'turn' | 'haul' | 'exam'
 
 /**
  * Fotogramas de cada una y s que dura una vuelta. `w`: lo que se detiene en cada fotograma respecto de los demás; así
@@ -40,6 +40,8 @@ export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   point: { n: 8, secs: 5.2 },
   snap: { n: 8, secs: 4.8, w: [1.3, 1.2, 1.5, 1.8, 0.35, 0.9, 1.4, 1.5] },
   inspect: { n: 8, secs: 5.4 },
+  // Auscultar a una cría, con una rodilla en el suelo.
+  exam: { n: 8, secs: 4.4, w: [0.8, 1, 1.4, 1.4, 1, 0.8, 1.2, 0.8] },
   drink: { n: 10, secs: 4.6, w: [1, 0.6, 0.7, 1.6, 1.6, 1.6, 1.2, 0.7, 0.8, 1.6] },
   brace: { n: 4, secs: 0.7 },
   lift: { n: 8, secs: 1, once: true },
@@ -375,6 +377,13 @@ function snap(i: number): Pose {
 function inspect(i: number): Pose {
   const s = [0, 1, 2, 2.6, 2.6, 1.6, 0.6, 0][i] ?? 0
   return { ...STAND, hip: [-3, 13], lean: 7.4, sink: 1, footN: [-5.6, 0, 0.42], footF: [5, 0, 0], handN: [11.4 + s, 11.6], handF: [9, 14], head: [0.8 + s * 0.2, 0.8], face: i === 6 ? 'blink' : i === 4 ? 'happy' : 'focus', beat: i }
+}
+
+/** Rodilla en tierra: apoya el fonendo, escucha, lo cambia de sitio y le hace una caricia. */
+function exam(i: number): Pose {
+  const near = [0, 1.6, 2.4, 2.4, 3, 1.4, 2.6, 1][i] ?? 0
+  const down = [0, 0.6, 1.6, 1.6, -1.4, -0.4, -2.6, -1.4][i] ?? 0
+  return { ...STAND, hip: [-2.4, 11.4], lean: 5, sink: 0.7, footN: [-11.4, 0, 0.8], footF: [6.4, 0, 0], handN: [11.4 + near, 9.4 + down], handF: [9.4, 13.4], head: [0.9, i > 1 && i < 5 ? 1.2 : 0.5], face: i === 3 ? 'blink' : i > 4 ? 'happy' : 'focus', beat: i }
 }
 
 /** Un trago de la cantimplora. */
@@ -732,6 +741,7 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
     case 'point': return point(i)
     case 'snap': return snap(i)
     case 'inspect': return inspect(i)
+    case 'exam': return exam(i)
     case 'drink': return drink(i)
     case 'brace': return brace(i)
     case 'lift': return lift(i, n)

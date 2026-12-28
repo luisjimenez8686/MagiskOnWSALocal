@@ -2497,7 +2497,7 @@ export const es = {
   "district.sky": "Distrito del Cielo",
   "ui.facility.nurseryLocked": "{name}: se construye en Parque Nv. {n}.",
   "ui.facility.nurseryOff": "{name}: las recién nacidas juegan juntas 20 min, sin ocupar recinto · {cost}",
-  "ui.facility.nurseryOn": "{name}: {n} jugando ahora · Familias +{p} % de propinas",
+  "ui.facility.nurseryOn": "{name}: {n} jugando ahora · Familias +{p} % de propinas · Con {m} a la vez se anima el patio y pasa el Veterinario",
   "ui.facility.nurseryEmpty": "{name}: lista para las próximas crías",
   "ui.facility.clinicOff": "{name}: los incidentes duran un {p} % menos y puedes vacunar · {cost}",
   "ui.facility.clinicOn": "{name}: {n} de {total} recintos vacunados",
@@ -3875,4 +3875,5 @@ export const es = {
   "ui.care.adores.mud": "Le encanta el barro tibio",
   "ui.care.adores.perch": "Le encanta estrenar percha",
   "ui.care.adores.barnacles": "Le encanta que le quiten los percebes",
+  "ui.facility.nurseryLively": "{name}: {n} jugando a la vez, con balancín, móvil y revisiones del Veterinario · Familias +{p} % de propinas",
 } as const

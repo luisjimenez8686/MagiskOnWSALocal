@@ -2496,7 +2496,7 @@ export const pt: Dictionary = {
   "district.sky": "Distrito do Céu",
   "ui.facility.nurseryLocked": "{name}: construído no Parque Nv. {n}.",
   "ui.facility.nurseryOff": "{name}: os recém-nascidos brincam juntos 20 min, sem ocupar recinto · {cost}",
-  "ui.facility.nurseryOn": "{name}: {n} brincando agora · Famílias +{p}% de gorjetas",
+  "ui.facility.nurseryOn": "{name}: {n} brincando agora · Famílias +{p}% de gorjetas · Com {m} ao mesmo tempo, o pátio se anima e a Veterinária passa",
   "ui.facility.nurseryEmpty": "{name}: pronto para os próximos filhotes",
   "ui.facility.clinicOff": "{name}: os incidentes duram {p}% menos e você pode vacinar · {cost}",
   "ui.facility.clinicOn": "{name}: {n} de {total} recintos vacinados",
@@ -3874,4 +3874,5 @@ export const pt: Dictionary = {
   "ui.care.adores.mud": "Adora lama morninha",
   "ui.care.adores.perch": "Adora um poleiro novo",
   "ui.care.adores.barnacles": "Adora que tirem suas cracas",
+  "ui.facility.nurseryLively": "{name}: {n} brincando juntos, com gangorra, móbile e consultas da Veterinária · Famílias +{p}% de gorjetas",
 }

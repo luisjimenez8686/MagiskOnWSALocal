@@ -2496,7 +2496,7 @@ export const fr: Dictionary = {
   "district.sky": "Quartier du ciel",
   "ui.facility.nurseryLocked": "{name} : se construit au Parc niv. {n}.",
   "ui.facility.nurseryOff": "{name} : les nouveau-nés jouent ensemble 20 min sans occuper d'enclos · {cost}",
-  "ui.facility.nurseryOn": "{name} : {n} en train de jouer · familles +{p} % de pourboires",
+  "ui.facility.nurseryOn": "{name} : {n} en train de jouer · familles +{p} % de pourboires · à {m} en même temps, la cour s'anime et le Vétérinaire passe",
   "ui.facility.nurseryEmpty": "{name} : prête pour les prochains petits",
   "ui.facility.clinicOff": "{name} : incidents {p} % plus courts et vaccination possible · {cost}",
   "ui.facility.clinicOn": "{name} : {n} enclos vaccinés sur {total}",
@@ -3874,4 +3874,5 @@ export const fr: Dictionary = {
   "ui.care.adores.mud": "Adore la boue tiède",
   "ui.care.adores.perch": "Adore un perchoir tout neuf",
   "ui.care.adores.barnacles": "Adore qu'on lui ôte ses balanes",
+  "ui.facility.nurseryLively": "{name} : {n} jouent ensemble, avec bascule, mobile et visites du Vétérinaire · familles +{p} % de pourboires",
 }

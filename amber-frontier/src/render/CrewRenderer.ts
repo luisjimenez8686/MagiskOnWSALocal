@@ -26,7 +26,7 @@ const SHADE_W = 30
 const SHADE_H = 7
 
 /** Óvalo suave que oscurece el suelo justo debajo de alguien. */
-function shadeArt(): HTMLCanvasElement {
+export function shadeArt(): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = SHADE_W
   c.height = SHADE_H

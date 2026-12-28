@@ -2496,7 +2496,7 @@ export const de: Dictionary = {
   "district.sky": "Himmelsviertel",
   "ui.facility.nurseryLocked": "{name}: baubar ab Park St. {n}.",
   "ui.facility.nurseryOff": "{name}: Frischgeschlüpfte spielen 20 Min. zusammen, ohne Gehegeplatz zu brauchen · {cost}",
-  "ui.facility.nurseryOn": "{name}: {n} spielen gerade · Familien +{p} % Trinkgeld",
+  "ui.facility.nurseryOn": "{name}: {n} spielen gerade · Familien +{p} % Trinkgeld · Ab {m} gleichzeitig wird der Hof lebendig und die Tierärztin schaut vorbei",
   "ui.facility.nurseryEmpty": "{name}: bereit für die nächsten Jungen",
   "ui.facility.clinicOff": "{name}: Vorfälle dauern {p} % kürzer und du kannst impfen · {cost}",
   "ui.facility.clinicOn": "{name}: {n} von {total} Gehegen geimpft",
@@ -3874,4 +3874,5 @@ export const de: Dictionary = {
   "ui.care.adores.mud": "Mag warmen Schlamm am liebsten",
   "ui.care.adores.perch": "Mag neue Sitzstangen am liebsten",
   "ui.care.adores.barnacles": "Mag es ohne Seepocken am liebsten",
+  "ui.facility.nurseryLively": "{name}: {n} spielen zusammen, mit Wippe, Mobile und Visite der Tierärztin · Familien +{p} % Trinkgeld",
 }

@@ -823,7 +823,7 @@ export const PARK_MAP = {
   glasshouse: 430,
   tunnel: 440,
   /** (L4·62) Guardería, y (L4·64) los dos edificios de los últimos niveles, antes del puerto. */
-  nursery: 520,
+  nursery: 840,
   genomics: 520,
   heritage: 460,
   /** (L4·71) Centro de I+D (76 m) y (L4·72) Muelle de Suministros, que cierra el parque. */
@@ -3090,8 +3090,17 @@ export const NURSERY = {
   familyTips: 0.2,
   familyWeight: 1.5,
   /** Dónde están los dos charcos (fracción del ancho) y el margen (px) con la valla. */
-  puddles: [0.36, 0.7],
+  puddles: [0.255, 0.579],
   margin: 58,
+  /** (L5·36) Con tantas crías a la vez se anima: aparecen un tercer charco, un balancín y un móvil colgante (s de fundido). */
+  lively: 3,
+  fade: 1.8,
+  extraPuddle: 0.795,
+  mobile: 0.474,
+  /** Tronco balancín: dónde está, a cuántos px del centro se sientan, altura del eje, grosor, inclinación (rad), vaivén y subida (s). */
+  seesaw: { at: 0.695, seat: 35, up: 13, r: 5, tilt: 0.2, period: 2.5, mount: 0.45, stayMin: 9, stayMax: 14 },
+  /** Ronda del Veterinario: primera visita y cada cuánto (s), paso (px/s), crías por visita, s de revisión y de apuntar, y bienestar. */
+  vet: { first: 9, everyMin: 75, everyMax: 130, speed: 38, kids: 3, check: 4.4, note: 2.6, spin: 0.36, welfare: 2, patience: 8 },
   /** Bolas de heno: patada (px/s), bote, gravedad, rozamiento y radio (px). */
   balls: 2,
   kick: 96,

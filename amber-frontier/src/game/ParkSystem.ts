@@ -107,7 +107,7 @@ export type WalkerPose = 'walk' | 'idle' | 'eat' | 'roar'
 /** (15) Etapas de crecimiento. */
 export type GrowthStage = 'hatchling' | 'juvenile' | 'adult' | 'alpha'
 /** (14, 20) Conducta visible encima de la pose: dormir, beber, sacudirse, exhibirse y escenas. */
-export type WalkerAct = 'none' | 'sleep' | 'drink' | 'shake' | 'display' | 'stretch' | 'butt' | 'perch' | 'pack' | 'leap' | 'dive' | 'shelter' | 'graze' | 'circle' | 'chase' | 'puddle'
+export type WalkerAct = 'none' | 'sleep' | 'drink' | 'shake' | 'display' | 'stretch' | 'butt' | 'perch' | 'pack' | 'leap' | 'dive' | 'shelter' | 'graze' | 'circle' | 'chase' | 'puddle' | 'ride' | 'gaze' | 'checkup'
   /** (L5·31, 32, 35) Retozar, otear, lucirse, curiosear, saludar al vecino, guiar a la manada y seguir al líder. */
   | 'frolic' | 'watch' | 'pose' | 'peek' | 'greet' | 'lead' | 'follow'
 /** (19) Burbujas de estado 12×12, y (L5·31–32) lo que siente al ver a otro o al posar. */
@@ -391,7 +391,7 @@ export class ParkSystem implements SocialHost {
 
   constructor(public state: ParkState, private readonly rng: Rng) {
     this.care = new CareSystem(rng, this.whim)
-    this.nursery = new NurserySystem(rng)
+    this.nursery = new NurserySystem(rng, this.whim)
   }
 
   /** (F4·35) Especie enfocada desde la vista de plano: la cámara va a su recinto. */
@@ -1560,12 +1560,13 @@ export class ParkSystem implements SocialHost {
     const min = plot.left + NURSERY.margin
     const max = plot.right - NURSERY.margin
     let n = 0
-    for (const id of this.shown) {
+    // Primero dos de cada especie; si queda sitio, las demás.
+    for (const [a, b] of [[0, 2], [2, NURSERY.shown]] as const) for (const id of this.shown) {
       const e = this.state.enclosures[id]
       if (!e) continue
       const own = this.inCrib(id, e)
-      if (own <= 0) continue
-      for (const row of this.herd(id).cubs.slice(0, Math.min(2, own))) {
+      if (own <= a) continue
+      for (const row of this.herd(id).cubs.slice(a, Math.min(b, own))) {
         if (n >= NURSERY.shown) return
         const life = lifeNumber(row)
         const old = before.find((w) => w.crib && w.species === id && w.life === life)
@@ -1574,11 +1575,27 @@ export class ParkSystem implements SocialHost {
           x: old ? Math.min(max, Math.max(min, min + old.x - old.minX)) : min + (max - min) * (((n + 1) * 0.618) % 1),
           dir: old ? old.dir : n % 2 === 0 ? 1 : -1,
           pose: 'idle', timer: randRange(this.rng, 0.3, 2), minX: min, maxX: max, left: plot.left, right: plot.right, shoreX: -1,
-          phase: old ? old.phase : this.rng() * Math.PI * 2, lane: 0, laneGoal: 0, aired: 0,
+          phase: old ? old.phase : this.rng() * Math.PI * 2, lane: old ? old.lane : 0, laneGoal: 0, aired: 0,
         }, old))
+        // Quien estaba subida al balancín, ahí sigue.
+        const cub = this.walkers[this.walkers.length - 1]
+        if (cub && old && old.act === 'ride') {
+          cub.act = 'ride'
+          cub.settle = old.settle
+          cub.timer = old.timer
+          cub.goal = Number.isNaN(old.goal) ? NaN : old.goal + min - old.minX
+        }
         n++
       }
     }
+  }
+
+  /** (L5·36) Revisión hecha: la cría se queda tan contenta y su especie, un poco mejor cuidada. */
+  private checked(w: ParkWalker): void {
+    const e = this.state.enclosures[w.species]
+    if (e) e.welfare = Math.min(100, e.welfare + NURSERY.vet.welfare)
+    this.bubble(w, 'heart')
+    this.wow(w.x)
   }
 
   // ---------------------------------------------------------------- (L5·34) aniversarios
@@ -1907,7 +1924,10 @@ export class ParkSystem implements SocialHost {
     }
     const shake = this.shakeAll
     this.shakeAll = false
-    if (this.state.nursery) this.nursery.update(dt)
+    if (this.state.nursery) {
+      const seen = this.nursery.update(dt, this.walkers, this.night)
+      if (seen) this.checked(seen)
+    }
     this.social.update(dt, this.open)
     for (const w of this.walkers) {
       if (!this.isLive(w) || w.out) continue
@@ -1929,6 +1949,7 @@ export class ParkSystem implements SocialHost {
         w.pose = 'idle'
         w.timer = ETHOLOGY.shakeSeconds
       }
+      if (w.crib) this.nursery.settle(w, dt)
       if (w.crib && w.care === 'none') {
         if (this.nursery.play(w, dt, this.night)) {
           if (this.rng() < 0.3) this.bubble(w, w.act === 'puddle' ? 'drop' : 'note')
