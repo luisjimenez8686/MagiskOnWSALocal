@@ -4,6 +4,7 @@ import { SCAPE } from '../../game/config'
 import { planeLength, scapeOf } from '../../game/world/Scape'
 import { drawPlane } from '../backgrounds/drawPlane'
 import { drawMotion, motionAlpha, wind } from '../Motion'
+import { soft } from '../softLight'
 import type { BakedLayer, PlaneId, Sprite } from './scapeKit'
 
 /** Lo que el viento tarda en recorrer el paisaje: desfase (rad) por px, en el aire y bajo el agua. */
@@ -30,7 +31,7 @@ interface Bed {
 function drawSprite(ctx: CanvasRenderingContext2D, q: Sprite, x: number, time: number, still: boolean, s: number): void {
   const { img, top, bottom } = q
   const left = x + q.dx
-  if (still || q.move === 'still') {
+  if (still || soft.still || q.move === 'still') {
     ctx.drawImage(img, left, top)
     return
   }

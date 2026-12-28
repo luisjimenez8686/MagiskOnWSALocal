@@ -7,6 +7,7 @@ import { moveFrame } from './people/moves'
 import { drawStrip, type MoveStrip } from './people/sheets'
 import type { SceneLight } from './SceneLight'
 import { viewWidth } from './screen'
+import { rocking } from './softLight'
 import { fill, otri } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
@@ -151,7 +152,7 @@ export class FieldVehicles {
     const west = yaw > 0.5
     const k = Math.max(1, Math.min(TURN_STEPS, Math.round((west ? 1 - yaw : yaw) * 2 * TURN_STEPS)))
     const img = this.light.of(set.frame(k, rear, west))
-    const top = (sub ? GROUND_Y - SUB_H - 5 + Math.round(Math.sin(time * 1.6) * 2) : GROUND_Y - JEEP_H + 2) + drop
+    const top = (sub ? GROUND_Y - SUB_H - 5 + Math.round(rocking(Math.sin(time * 1.6) * 2)) : GROUND_Y - JEEP_H + 2) + drop
     const x = Math.round(cx)
     if (lit) this.sweep(ctx, x, top, yaw, sub, level)
     ctx.save()
@@ -259,7 +260,7 @@ export class FieldVehicles {
   /** (L2·26) Submarino detrás del grupo en la Laguna de Coral: cabecea y su hélice gira al avanzar. */
   drawSub(ctx: CanvasRenderingContext2D, x: number, time: number, moving: boolean, level: number, lit: boolean, pilot: MoveStrip | null = null): void {
     const left = Math.round(x - VEHICLE_GAP - SUB_W + 2)
-    const top = GROUND_Y - SUB_H - 5 + Math.round(Math.sin(time * 1.6) * 2)
+    const top = GROUND_Y - SUB_H - 5 + Math.round(rocking(Math.sin(time * 1.6) * 2))
     if (lit) ctx.drawImage((this.subBeam ??= beamArt(SUB_LIGHT)), left + SUB_LAMP.x, top + SUB_LAMP.y - BEAM_Y)
     const k = Math.floor(time * (moving ? 14 : 3)) % 3
     ctx.drawImage(this.light.of(this.props[k] ??= subProp(k)), left + PROP.x - 4, top + PROP.y - PROP.h / 2)
@@ -305,8 +306,8 @@ export class FieldVehicles {
 
   /** Dron sobre el equipo; `sweep` (s desde el último barrido) muestra el abanico del escáner. */
   drawDrone(ctx: CanvasRenderingContext2D, x: number, time: number, sweep: number, mode: DroneMode): void {
-    const y = Math.round(DRONE_Y + Math.sin(time * 2.2) * 2)
-    const xx = Math.round(x + Math.sin(time * 0.7) * 6)
+    const y = Math.round(DRONE_Y + rocking(Math.sin(time * 2.2) * 2))
+    const xx = Math.round(x + rocking(Math.sin(time * 0.7) * 6))
     if (sweep < 1) ctx.drawImage((this.cones[mode] ??= coneArt(LED[mode], CONE_H)), xx - 12, DRONE_Y + DRONE_H)
     const f = Math.floor(time * 16) % 2
     ctx.drawImage(this.light.of(this.drone[mode][f] ??= droneArt(f, LED[mode], false)), xx - DRONE_W / 2, y)

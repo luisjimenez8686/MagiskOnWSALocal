@@ -80,6 +80,7 @@ function rowUsed(d: Uint8ClampedArray, w: number, y: number): boolean {
 
 /** Viento: brisa lenta con ráfagas, entre −1 y 1. */
 export function wind(time: number, s: number): number {
+  if (soft.still) return 0
   return Math.sin(time * 0.8 + s) * 0.55 + Math.sin(time * 1.9 + s * 2.3) * 0.28 + Math.sin(time * 0.23 + s * 0.4) * 0.17
 }
 
@@ -87,7 +88,7 @@ export function wind(time: number, s: number): number {
 export function drawSway(ctx: CanvasRenderingContext2D, l: Sway, dx: number, time: number): void {
   const { img, base, top } = l
   const w = img.width
-  if (l.amp === 0) {
+  if (l.amp === 0 || soft.still) {
     ctx.drawImage(img, l.x + dx, 0)
     return
   }

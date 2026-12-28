@@ -14,6 +14,8 @@ export interface UiActions {
   /** (F6·47) Postal del Santuario en PNG. */
   /** (L3·42) Abre el Modo Fotografía en el Santuario. */
   openPhoto(): void
+  /** (L5·95) Guarda la escena tal cual, sin barras ni avisos. */
+  cleanShot(): void
   exportPostcard(): void
   /** (L5·8) Recuerdo de la Reserva que se está visitando, en PNG. */
   exportVisitPostcard(): void

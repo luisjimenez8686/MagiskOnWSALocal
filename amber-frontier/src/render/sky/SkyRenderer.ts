@@ -17,6 +17,7 @@ import { moveFrame } from '../people/moves'
 import { drawStrip } from '../people/sheets'
 import type { SpecialistSheets } from '../people/SpecialistSheets'
 import type { SceneLight } from '../SceneLight'
+import { rocking } from '../softLight'
 import { hash } from '../sprites/dino/Raster'
 import { dinoSheets } from '../sprites/HdDinosaurs'
 import { OUTLINE } from '../sprites/sheet'
@@ -849,7 +850,7 @@ export class SkyRenderer {
     const alt = Math.min(v.heli.y, top)
     const u = Math.max(0, Math.min(1, (v.heli.y - top) / 60))
     // Se queda donde salió, meciéndose; al bajar vuelve a cerrarse sobre ellos.
-    const bob = v.heli.y > top ? Math.round(Math.sin(this.last * 0.9) * 1.5) : 0
+    const bob = v.heli.y > top ? Math.round(rocking(Math.sin(this.last * 0.9) * 1.5)) : 0
     this.drawDome(ctx, v.heli.y > top ? Math.round(this.bell) : x, v.screenY(Math.round(alt)) + 3 + bob, u * u * (3 - 2 * u), 1)
     if (v.heli.y <= top) {
       this.bell = x

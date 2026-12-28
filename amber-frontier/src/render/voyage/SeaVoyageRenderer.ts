@@ -13,6 +13,7 @@ import { drawStrip } from '../people/sheets'
 import type { SpecialistSheets } from '../people/SpecialistSheets'
 import type { SceneLight } from '../SceneLight'
 import { DISC, discArt, discY } from '../sky/scenes'
+import { rocking } from '../softLight'
 import { dinoMini, dinoSheets } from '../sprites/HdDinosaurs'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
 import { BOW, bowWave, foamStrip, HORIZON, ISLE, isleSteps, SEA_TOP, SEA_W, seaPlane, voyageClouds, voyageSky } from './seaArt'
@@ -114,14 +115,14 @@ export class SeaVoyageRenderer {
     drawMotions(ctx, kit.smoke, 0, Math.round(width - ISLE.w * 0.6 - t * SPEED.isle), w.time)
     if (!bare && !w.lowPower) this.fauna.draw(ctx, 'park', phase, 0, 0, width, w.time, 1)
     // En una ventana estrecha el barco no cabe entero: la vista lo recorre de popa a proa.
-    const roll = Math.sin(t * 1.15) * 1.3
+    const roll = rocking(Math.sin(t * 1.15) * 1.3)
     const room = width - SHIP_W
     const ease = k * k * (3 - 2 * k)
     const sx = Math.round(room >= 60 ? room * (0.3 + ease * 0.12) : 24 + (room - 48) * ease)
     const sy = Math.round(roll)
     tiles(ctx, kit.sea[0], t * SPEED.sea[0], SEA_TOP[0], width)
     this.drawShadow(ctx, kit.shadow, w, width, k, Math.min(sx + SHIP_W - 70, width - 260))
-    tiles(ctx, kit.sea[1], t * SPEED.sea[1], SEA_TOP[1] + Math.round(Math.sin(t * 0.9 + 1) * 0.8), width)
+    tiles(ctx, kit.sea[1], t * SPEED.sea[1], SEA_TOP[1] + Math.round(rocking(Math.sin(t * 0.9 + 1) * 0.8)), width)
     // Estela larga que deja a popa.
     strip(ctx, kit.foam, t * SPEED.sea[2] * 1.3, Math.max(0, sx - 260), WATERLINE - 5, Math.max(0, sx + 12 - Math.max(0, sx - 260)), 8, 0.4)
     ctx.drawImage(kit.ship.back, sx, sy)

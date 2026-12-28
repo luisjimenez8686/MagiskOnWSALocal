@@ -152,6 +152,12 @@ export interface Settings {
   seaVoyage: boolean
   /** Qué hace el equipo si un animal carga y nadie elige: lo que vea más prudente, irse o plantarle cara. */
   onAttack: AttackPlan
+  /** (L5·95) Modo Streamer / Co-Working: nada personal a la vista, sin avisos del sistema y con captura limpia. */
+  streamer: boolean
+  /** (L5·96) Reducir movimiento: null = lo que diga el sistema. */
+  reduceMotion: boolean | null
+  /** (L5·96) Tableta con una letra de palo seco, más fácil de leer. */
+  cleanFont: boolean
 }
 
 /** (L3·43) Temas: solo cambian variables CSS (`src/ui/ui.css`). */
@@ -308,6 +314,9 @@ export const DEFAULT_SETTINGS: Settings = {
   allPanels: false,
   seaVoyage: true,
   onAttack: 'auto',
+  streamer: false,
+  reduceMotion: null,
+  cleanFont: false,
 }
 
 export function clampOpacity(v: number): number {
@@ -421,5 +430,8 @@ export function parseSettings(raw: unknown): Settings {
     allPanels: bool(r['allPanels'], d.allPanels),
     seaVoyage: bool(r['seaVoyage'], d.seaVoyage),
     onAttack: isAttackPlan(r['onAttack']) ? r['onAttack'] : d.onAttack,
+    streamer: bool(r['streamer'], d.streamer),
+    reduceMotion: typeof r['reduceMotion'] === 'boolean' ? r['reduceMotion'] : null,
+    cleanFont: bool(r['cleanFont'], d.cleanFont),
   }
 }

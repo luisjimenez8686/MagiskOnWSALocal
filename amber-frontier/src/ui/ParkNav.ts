@@ -62,7 +62,7 @@ export class ParkNav {
     }
     this.prev = this.arrow(-1, 'nav_prev')
     this.next = this.arrow(1, 'nav_next')
-    this.tour = button('', () => this.set({ parkTour: !world.settings.parkTour }), undefined, 'hud-btn')
+    this.tour = button('', () => this.set({ parkTour: !world.tours }), undefined, 'hud-btn')
     this.view = button('', () => {
       if (world.visit.on) world.leaveVisit()
       else this.set({ parkView: world.settings.parkView === 'safari' ? 'classic' : 'safari' })
@@ -153,10 +153,10 @@ export class ParkNav {
       }
       return
     }
-    if (w.settings.parkTour !== this.lastTour) {
-      this.lastTour = w.settings.parkTour
-      this.tour.replaceChildren(iconImg(w.settings.parkTour ? 'nav_pause' : 'nav_play'))
-      tip(this.tour, t(w.settings.parkTour ? 'ui.nav.pause' : 'ui.nav.play'))
+    if (w.tours !== this.lastTour) {
+      this.lastTour = w.tours
+      this.tour.replaceChildren(iconImg(this.lastTour ? 'nav_pause' : 'nav_play'))
+      tip(this.tour, t(this.lastTour ? 'ui.nav.pause' : 'ui.nav.play'))
     }
     const park = w.park
     const place = park.place

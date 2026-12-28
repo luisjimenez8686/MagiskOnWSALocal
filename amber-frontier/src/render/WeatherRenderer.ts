@@ -215,12 +215,12 @@ export class WeatherRenderer {
     if (glow) {
       const s = Math.floor(time / SHEET_EVERY)
       const u = (time - s * SHEET_EVERY) / SHEET_SECONDS
-      if (u < 1 && !this.light) {
+      if (u < 1 && !this.light && !soft.still) {
         // Dos latidos, el segundo más tenue.
         ctx.globalAlpha = opacity * soft.bolt * Math.abs(Math.sin(u * Math.PI * 2)) * (u < 0.5 ? 0.8 : 0.45)
         ctx.drawImage(glow, ((s * 617 + 150) % (width + GLOW_W)) - GLOW_W / 2, SKY_FADE - 10)
       }
-      if (t < BOLT_END) {
+      if (t < BOLT_END && !soft.still) {
         const k = soft.bolt * (t < BOLT_LEADER ? 0.25 : t < BOLT_STROKE ? 1 : 1 - (t - BOLT_STROKE) / (BOLT_END - BOLT_STROKE))
         ctx.globalAlpha = opacity * k
         ctx.drawImage(glow, Math.round(bx + BOLT_W / 2 - GLOW_W / 2), SKY_FADE - 12)
@@ -232,7 +232,9 @@ export class WeatherRenderer {
     }
     ctx.globalCompositeOperation = 'source-over'
     ctx.globalAlpha = opacity
-    if (t < BOLT_END) {
+    if (soft.still) {
+      // (L5·96) Con menos movimiento la tormenta es solo lluvia y nubes: nada destella.
+    } else if (t < BOLT_END) {
       const i = n % BOLTS
       const b = (this.bolts[i] ??= boltArt(i * 5 + 2))
       const y = SKY_FADE + 2

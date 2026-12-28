@@ -100,7 +100,7 @@ function persist(): void {
   saveStore.write(saveText())
 }
 function windowPrefsOf(s: Settings): WindowPrefs {
-  return { strip: s.strip, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus', edge: s.edge, peaceful: s.peaceful, meeting: s.meeting, meetingKey: s.meetingKey, ducked: s.ducked, duckKey: s.duckKey, pomoKey: s.pomoKey, shotKey: s.shotKey }
+  return { streamer: s.streamer, strip: s.strip, anchor: s.anchor, uiScale: s.uiScale, autoHideFullscreen: s.autoHideFullscreen, focusView: s.viewMode === 'focus', edge: s.edge, peaceful: s.peaceful, meeting: s.meeting, meetingKey: s.meetingKey, ducked: s.ducked, duckKey: s.duckKey, pomoKey: s.pomoKey, shotKey: s.shotKey }
 }
 const syncMain = (): void => {
   const s = world.settings
@@ -108,6 +108,9 @@ const syncMain = (): void => {
 }
 /** (F6·46/50) Alto visible de la franja (96, 140, 175 o 210 px) y escala de la UI, como variables CSS. */
 let strip: number = GAME_HEIGHT
+/** (L5·96) Lo que pide el sistema, mientras nadie toque el ajuste. */
+const calmQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+calmQuery.addEventListener('change', () => applyLayout())
 /** Pantalla → coordenadas lógicas de la franja (que mide 140 px de alto se vea del tamaño que se vea). */
 const toGame = (): number => GAME_HEIGHT / strip
 /** El lienzo se acaba de borrar por un cambio de tamaño: hay que repintarlo aunque la escena esté congelada. */
@@ -135,6 +138,10 @@ function applyLayout(): void {
   document.documentElement.dataset['theme'] = pack ? baseTheme(pack) : s.theme
   dressTheme(root, pack)
   setRarityMarks(s.colorblind)
+  // (L5·96) Menos movimiento y letra clara: también son solo CSS y una marca que lee el dibujo.
+  world.still = s.reduceMotion ?? calmQuery.matches
+  document.documentElement.classList.toggle('still', world.still)
+  document.documentElement.classList.toggle('clean-font', s.cleanFont)
   // Los lados que dan al escritorio se difuminan, para que la escena no acabe en un corte.
   renderer.fadeLeft = s.anchor === 'right' || s.anchor === 'center' || s.anchor === 'cornerRight'
   renderer.fadeRight = s.anchor === 'left' || s.anchor === 'center' || s.anchor === 'cornerLeft'
@@ -153,9 +160,10 @@ musicPlayer.onTurn = () => (music.upNext === null ? null : music.turnFavourite()
 const shares = new Shares()
 const outputs = { music: 0, fx: 0, nature: 0 }
 const air = { rain: false, fest: 0 }
+/** Las pistas propias, por su nombre de archivo o, en el Modo Streamer (L5·95), solo por su número. */
 function rebuildTracks(): void {
   const custom: MusicTrack[] = musicReader
-    ? world.settings.musicTracks.map((p) => ({ id: `c:${p}`, name: trackNameFromPath(p), kind: 'custom', ref: p }))
+    ? world.settings.musicTracks.map((p, i) => ({ id: `c:${p}`, name: world.settings.streamer ? t('music.ownTrack', { n: i + 1 }) : trackNameFromPath(p), kind: 'custom', ref: p }))
     : []
   music.setTracks(custom)
 }
@@ -256,6 +264,7 @@ if (DEBUG) (window as unknown as { amberSetSettings: typeof changeSettings }).am
 function changeSettings(patch: Partial<Settings>): void {
   const prevLocale = world.settings.locale
   const wasMeeting = world.settings.meeting
+  const wasStreamer = world.settings.streamer
   const wasMusicOff = world.settings.musicMuted
   // (L5·76) Al encogerse a la cinta se recuerda el alto al que volver.
   const from = world.settings.strip
@@ -267,6 +276,9 @@ function changeSettings(patch: Partial<Settings>): void {
   if (wasMusicOff && !world.settings.musicMuted) music.play()
   if (world.settings.meeting && !wasMeeting) enterMeeting()
   if (patch.locale !== undefined && patch.locale !== prevLocale && patch.locale !== null) setLocale(patch.locale)
+  if (patch.parkTour !== undefined) world.tourAsked = patch.parkTour
+  // (L5·95) Los nombres de lo tuyo se ocultan, o vuelven, al momento.
+  if (world.settings.streamer !== wasStreamer || (world.settings.streamer && world.settings.locale !== prevLocale)) rebuildTracks()
   syncMain()
   persist()
 }
@@ -333,7 +345,7 @@ async function openSlot(slot: SaveSlot): Promise<void> {
 async function savePngTo(url: string, name: string, toastKey: 'toast.cardSaved' | 'toast.postcardSaved' | 'toast.stripSaved' | null): Promise<boolean> {
   if (bridge) {
     const ok = await bridge.savePng(url, name)
-    if (ok && toastKey) world.toasts.push(t(toastKey), '', '#f59e0b', 3)
+    if (ok && (toastKey || world.settings.streamer)) world.toasts.push(t(world.settings.streamer ? 'toast.cleanSaved' : toastKey ?? 'toast.cardSaved'), '', '#f59e0b', 3)
     return ok
   } else {
     const a = document.createElement('a')
@@ -364,19 +376,7 @@ const actions: UiActions = {
     if (await saveStore.archive(slot)) world.toasts.push(t('toast.slotCleared', { n: slot }), t(bridge ? 'toast.slotClearedText' : 'toast.slotClearedWeb'), '#f59e0b', 6)
     else world.toasts.push(t('toast.slotFailed'), t('toast.slotFailedText'), '#f87171', 5)
   },
-  exportCard: () => {
-    const url = cardDataUrl()
-    if (bridge) {
-      void bridge.savePng(url, 'amber-frontier-card.png').then((ok) => {
-        if (ok) world.toasts.push(t('toast.cardSaved'), '', '#f59e0b', 3)
-      })
-    } else {
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'amber-frontier-card.png'
-      a.click()
-    }
-  },
+  exportCard: () => void savePngTo(cardDataUrl(), 'amber-frontier-card.png', 'toast.cardSaved'),
   copyCard: () => {
     void bridge?.copyImage(cardDataUrl()).then((ok) => {
       if (ok) world.toasts.push(t('toast.cardCopied'), '', '#f59e0b', 3)
@@ -418,6 +418,7 @@ const actions: UiActions = {
     })
   },
   openPhoto,
+  cleanShot,
   exportPostcard: () => void savePngTo(renderer.postcard(world).toDataURL('image/png'), 'amber-frontier-postal.png', 'toast.postcardSaved'),
   exportStrip: (img) => void savePngTo(img.toDataURL('image/png'), 'amber-frontier-safari.png', 'toast.stripSaved'),
   copyStrip: (img) => {
@@ -646,12 +647,21 @@ if (typeof bridge?.onPomodoroKey === 'function') {
     uiTimer = 1
   })
 }
+function shotToast(ok: boolean, key: 'toast.shotSaved' | 'toast.shotFailed' | 'toast.cleanSaved' | 'toast.cleanFailed'): void {
+  world.toasts.push(t(key), '', ok ? '#f59e0b' : '#f87171', 4)
+  if (ok) sound.play('shutter', world.settings.officeMode)
+}
+/** (L5·95) La escena de ahora mismo, sin barras ni avisos: a Imágenes en el escritorio, como descarga en el navegador. */
+function cleanShot(): void {
+  const url = renderer.snapshot(world).toDataURL('image/png')
+  if (bridge) void bridge.saveShot(url, 'captura').then((ok) => shotToast(ok, ok ? 'toast.cleanSaved' : 'toast.cleanFailed'))
+  else void savePngTo(url, 'amber-frontier-captura.png', null)
+}
+if (DEBUG) (window as unknown as { amberShot: () => void }).amberShot = cleanShot
 if (typeof bridge?.onShotKey === 'function') {
   bridge.onShotKey(() => {
-    void bridge.saveShot(renderer.postcard(world).toDataURL('image/png')).then((ok) => {
-      world.toasts.push(t(ok ? 'toast.shotSaved' : 'toast.shotFailed'), '', ok ? '#f59e0b' : '#f87171', 4)
-      if (ok) sound.play('shutter', world.settings.officeMode)
-    })
+    if (world.settings.streamer) cleanShot()
+    else void bridge.saveShot(renderer.postcard(world).toDataURL('image/png'), 'postal').then((ok) => shotToast(ok, ok ? 'toast.shotSaved' : 'toast.shotFailed'))
   })
 }
 if (typeof bridge?.onMusicToggle === 'function') {
@@ -1000,7 +1010,7 @@ function applyRunState(): void {
         else if (e.type === 'breakOver') sound.play(BELL_SOUND[world.settings.pomoBell], false, 0.55)
         else if (e.type === 'pomodoroDone') {
           sound.play(BELL_SOUND[world.settings.pomoBell])
-          if (hidden && world.settings.pomoNotify && !world.settings.meeting && typeof bridge?.notifyPomodoro === 'function') bridge.notifyPomodoro()
+          if (hidden && world.settings.pomoNotify && !world.settings.meeting && !world.settings.streamer && typeof bridge?.notifyPomodoro === 'function') bridge.notifyPomodoro()
         }
       }
       tickAudio()

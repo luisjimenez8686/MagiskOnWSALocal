@@ -8970,9 +8970,9 @@ if (section('Lista 5 · 71. Reloj en la escena y 75. Noche de oficina')) {
   soft(23, 0)
   n.settings = { ...n.settings, softNight: false }
   check('apagado, la noche es la de siempre', soft(23, 1) === false)
-  m.setSoft(true)
+  m.setSoft(true, false)
   const low = { ...m.soft }
-  m.setSoft(false)
+  m.setSoft(false, false)
   check('relámpagos, flashes y faros bajan a menos de la mitad y vuelven', [low.bolt, low.flash, low.beam].every((v) => v > 0 && v < 0.5) && m.soft.bolt === 1 && m.soft.flash === 1 && m.soft.beam === 1)
 }
 
@@ -9694,6 +9694,76 @@ if (section('Lista 5 · 94. Seis semillas destacadas')) {
   run5(w, 60)
   check('y se explora', Number.isFinite(w.funds) && w.expedition.campaign.seed === CURATED.ring.seed)
 }
+if (section('Lista 5 · 95. Modo Streamer')) {
+  const { sanitizeWindowPrefs, DEFAULT_WINDOW_PREFS, activeShotKey, SHOT_KEYS, isShotKind, parseSettings, DEFAULT_SETTINGS, CLEAN_SHOT, SKY_FADE } = m
+  const src = (f) => readFileSync(path.join(root, f), 'utf8')
+  check('de entrada está apagado', DEFAULT_SETTINGS.streamer === false && DEFAULT_WINDOW_PREFS.streamer === false && parseSettings({}).streamer === false)
+  check('se guarda y vuelve', parseSettings(JSON.parse(JSON.stringify({ ...DEFAULT_SETTINGS, streamer: true }))).streamer === true)
+  check('un valor raro no lo enciende', JUNK.every((v) => v === true || (parseSettings({ streamer: v }).streamer === false && sanitizeWindowPrefs({ ...DEFAULT_WINDOW_PREFS, streamer: v }).streamer === false)))
+  check('el proceso principal lo recibe', sanitizeWindowPrefs({ ...DEFAULT_WINDOW_PREFS, streamer: true }).streamer === true)
+  // El atajo: el que se haya elegido; sin ninguno, uno de la lista cerrada, y solo en este modo.
+  check('sin elegir atajo hay uno para la captura', activeShotKey({ shotKey: 'none', streamer: true }) !== 'none' && SHOT_KEYS.includes(activeShotKey({ shotKey: 'none', streamer: true })))
+  check('fuera de este modo no se ocupa ninguna tecla', activeShotKey({ shotKey: 'none', streamer: false }) === 'none')
+  check('se respeta el atajo elegido', SHOT_KEYS.filter((k) => k !== 'none').every((k) => activeShotKey({ shotKey: k, streamer: true }) === k && activeShotKey({ shotKey: k, streamer: false }) === k))
+  check('solo dos nombres de imagen', isShotKind('postal') && isShotKind('captura') && JUNK.every((v) => !isShotKind(v)) && !isShotKind('../captura'))
+  // Sin notificaciones del sistema, por los dos lados.
+  check('la página no pide notificaciones', /pomoNotify && !world\.settings\.meeting && !world\.settings\.streamer &&/.test(src('src/main.ts')))
+  check('y el proceso principal tampoco las muestra', /settings\.window\.meeting \|\| settings\.window\.streamer\) return/.test(src('electron/main.ts')))
+  // Ninguna ventana del sistema ni carpeta a la vista al guardar imágenes.
+  const card = src('electron/cardExport.ts')
+  check('las imágenes van a su carpeta sin abrir el diálogo', card.indexOf('if (streaming()) return writeShot') > 0 && card.indexOf('if (streaming()) return writeShot') < card.indexOf('showSaveDialog'))
+  // Lo tuyo, sin nombre: Steam, música y paquetes.
+  check('se oculta el nombre de Steam', /streamer \? t\('ui\.set\.steamHidden'\) : st\.personaName/.test(src('src/ui/tabs/SettingsTab.ts')))
+  check('y los de la música y los paquetes', /streamer \? t\('music\.ownTrack'/.test(src('src/main.ts')) && /streamer \? t\('ui\.packs\.fileHidden'/.test(src('src/ui/packsBlock.ts')))
+  const paths = m.LOCALES.filter((l) => /\{(path|dir|folder)\}|[A-Z]:\\\\|\/Users\/|AppData/.test(src(`src/i18n/locales/${l}.ts`)))
+  check('ningún texto escribe una ruta del disco', m.LOCALES.length === 5 && paths.length === 0, paths.join())
+  const shown = files('src/ui', /\.ts$/).filter((f) => /musicTracks\[|userData|\.filePath/.test(readFileSync(f, 'utf8')))
+  check('ni la interfaz', shown.length === 0, shown.join())
+  check('la captura recorta el cielo que se desvanece', CLEAN_SHOT.top === SKY_FADE && CLEAN_SHOT.scale > CLEAN_SHOT.small)
+}
+
+if (section('Lista 5 · 96. Reducir movimiento y fuente limpia')) {
+  const { parseSettings, DEFAULT_SETTINGS, setSoft, soft, rocking, SOFT_NIGHT } = m
+  const src = (f) => readFileSync(path.join(root, f), 'utf8')
+  check('mientras nadie lo toque manda el sistema', DEFAULT_SETTINGS.reduceMotion === null && parseSettings({}).reduceMotion === null && /reduceMotion \?\? calmQuery\.matches/.test(src('src/main.ts')))
+  check('lo elegido se guarda', [true, false].every((v) => parseSettings({ reduceMotion: v }).reduceMotion === v) && parseSettings({ cleanFont: true }).cleanFont === true && parseSettings({}).cleanFont === false)
+  check('un valor raro vuelve al del sistema', JUNK.every((v) => typeof v === 'boolean' || (parseSettings({ reduceMotion: v }).reduceMotion === null && parseSettings({ cleanFont: v }).cleanFont === false)))
+  setSoft(false, true)
+  check('ni relámpagos ni flashes', soft.bolt === 0 && soft.flash === 0 && soft.beam === 1)
+  check('ni vaivenes', rocking(3) === 0 && rocking(-2.5) === 0)
+  setSoft(true, true)
+  check('de noche en la oficina, además, faros suaves', soft.bolt === 0 && soft.flash === 0 && soft.beam === SOFT_NIGHT.beam)
+  setSoft(true, false)
+  check('y sin él, lo de siempre', soft.bolt === SOFT_NIGHT.bolt && rocking(3) === 3)
+  setSoft(false, false)
+  check('a plena luz nada cambia', soft.bolt === 1 && soft.flash === 1 && soft.beam === 1 && rocking(-2) === -2)
+  // Vaivén de plantas y telas, y sacudidas: cada sitio que las dibuja lo pregunta.
+  check('el viento se para', /export function wind\([^)]*\): number \{\n  if \(soft\.still\) return 0/.test(src('src/render/Motion.ts')) && /soft\.still/.test(src('src/render/scape/ScapeRenderer.ts')) && /soft\.still/.test(src('src/render/backgrounds/drawPlane.ts')))
+  const loose = files('src/render', /\.ts$/).filter((f) => /(roll|bob|swing) = (Math\.round\()?Math\.sin\((w\.time|time|t) /.test(readFileSync(f, 'utf8'))).map((f) => path.basename(f))
+  check('ningún vehículo cabecea por su cuenta', loose.filter((f) => f !== 'SafariRenderer.ts').length === 0, loose.join())
+  check('la escena no se sacude', /s\.screenShake && !w\.still/.test(src('src/render/Renderer.ts')))
+  // El paseo del Parque: no arranca solo, pero quien lo pide lo tiene.
+  const w = park5(['triceratops', 'stegosaurus'])
+  w.setMode('park')
+  w.settings = { ...w.settings, parkTour: true }
+  w.still = true
+  run5(w, 1)
+  const [asleep, x0] = [w.tours, w.park.camera.x]
+  run5(w, 20)
+  check('la cámara del Parque se queda quieta', !asleep && w.park.camera.x === x0, `${x0} → ${w.park.camera.x}`)
+  w.tourAsked = true
+  run5(w, 20)
+  check('y pasea si se le pide', w.tours && w.park.camera.x !== x0)
+  w.still = false
+  w.tourAsked = false
+  check('con el movimiento normal, pasea sola', w.tours)
+  const css = src('src/ui/ui.css')
+  check('las animaciones de la interfaz obedecen al ajuste, no al sistema', !/prefers-reduced-motion/.test(css) && (css.match(/html\.still /g) ?? []).length >= 8)
+  const spun = [...css.matchAll(/([^{}\n]+)\{[^{}]*animation:[^{};]*infinite[^{}]*\}/g)].map((q) => q[1].trim()).filter((sel) => !css.includes(`html.still ${sel} { animation: none`))
+  check('nada gira ni parpadea sin fin con menos movimiento', spun.length === 0, spun.join(' | '))
+  check('la fuente limpia no es de ancho fijo', /html\.clean-font \{ --font: 'Segoe UI'[^}]*sans-serif;/.test(css))
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {

@@ -419,6 +419,10 @@ export class GameWorld {
   localMinute = 0
   /** (L5·75) Ahora mismo toca luz suave (noche de oficina). */
   softLight = false
+  /** (L5·96) Con menos movimiento: el ajuste o, si nadie lo ha tocado, lo que pida el sistema. Lo pone `main.ts`. */
+  still = false
+  /** Con menos movimiento el paseo automático del Parque no arranca solo: hay que pedirlo. */
+  tourAsked = false
   /** (L5·74) Franja tranquila en curso; `quietHold` = se están eligiendo las horas: que no cambie nada a mitad. */
   quietSlot: QuietSlot | null = null
   quietHold = false
@@ -1495,7 +1499,7 @@ export class GameWorld {
     // (L2·40) Diorama Pacífico: sin incidentes nuevos ni avisos.
     this.park.quiet = isCalm(this.settings) || this.emergency.active
     this.toasts.muted = isCalm(this.settings)
-    this.park.touring = this.settings.parkTour
+    this.park.touring = this.tours
     if (this.weather.update(dt, this.weatherOptions(), this.eclipseChance)) this.onWeatherChange()
     this.dayNight.update(dt)
     this.particles.update(dt)
@@ -7966,6 +7970,11 @@ export class GameWorld {
   /** Una semilla cualquiera para un mundo nuevo. */
   randomSeed(): number {
     return newSeed(this.rng)
+  }
+
+  /** ¿Pasea sola la cámara del Parque? */
+  get tours(): boolean {
+    return this.settings.parkTour && (!this.still || this.tourAsked)
   }
 
   /** Cambia de mundo: todas las islas se generan de otra semilla y el equipo desembarca de nuevo. Lo ganado se conserva. */

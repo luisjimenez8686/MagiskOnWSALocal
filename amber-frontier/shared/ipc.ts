@@ -187,9 +187,21 @@ export interface WindowPrefs {
   /** (L5·77) Atajos globales del Pomodoro y de la postal. */
   pomoKey: PomoKeyId
   shotKey: ShotKeyId
+  /** (L5·95) Modo Streamer: sin notificaciones del sistema, imágenes directas a la carpeta y atajo de captura limpia. */
+  streamer: boolean
 }
 
-export const DEFAULT_WINDOW_PREFS: WindowPrefs = { strip: DEFAULT_STRIP, anchor: 'full', uiScale: 1, autoHideFullscreen: true, focusView: false, edge: 'bottom', peaceful: false, meeting: false, meetingKey: 'ctrl_shift_f8', ducked: false, duckKey: 'ctrl_shift_f9', pomoKey: 'none', shotKey: 'none' }
+export const DEFAULT_WINDOW_PREFS: WindowPrefs = { strip: DEFAULT_STRIP, anchor: 'full', uiScale: 1, autoHideFullscreen: true, focusView: false, edge: 'bottom', peaceful: false, meeting: false, meetingKey: 'ctrl_shift_f8', ducked: false, duckKey: 'ctrl_shift_f9', pomoKey: 'none', shotKey: 'none', streamer: false }
+
+/** (L5·95) En el Modo Streamer siempre hay un atajo para la captura: el elegido o, si no hay ninguno, este. */
+export const STREAMER_SHOT: ShotKeyId = 'ctrl_shift_f12'
+export function activeShotKey(p: Pick<WindowPrefs, 'shotKey' | 'streamer'>): ShotKeyId {
+  return p.streamer && p.shotKey === 'none' ? STREAMER_SHOT : p.shotKey
+}
+/** Qué se guarda en Imágenes con el atajo: da nombre al archivo. */
+export const SHOT_KINDS = ['postal', 'captura'] as const
+export type ShotKind = (typeof SHOT_KINDS)[number]
+export const isShotKind = (v: unknown): v is ShotKind => SHOT_KINDS.some((k) => k === v)
 
 /** Alto del área reservada al panel. */
 export const PANEL_AREA = 280
@@ -246,6 +258,7 @@ export function sanitizeWindowPrefs(v: unknown): WindowPrefs {
     duckKey: DUCK_KEYS.find((k) => k === o['duckKey']) ?? d.duckKey,
     pomoKey: POMO_KEYS.find((k) => k === o['pomoKey']) ?? d.pomoKey,
     shotKey: SHOT_KEYS.find((k) => k === o['shotKey']) ?? d.shotKey,
+    streamer: o['streamer'] === true,
   }
 }
 
@@ -435,8 +448,8 @@ export interface AmberFrontierApi {
   onPomodoroKey(listener: () => void): () => void
   onShotKey(listener: () => void): () => void
   onExtraKeyStatus(listener: (status: ExtraKeyStatus) => void): () => void
-  /** (L5·77) Guarda la postal en Imágenes sin preguntar. */
-  saveShot(pngDataUrl: string): Promise<boolean>
+  /** (L5·77) Guarda la postal, o (L5·95) la captura limpia, en Imágenes sin preguntar. */
+  saveShot(pngDataUrl: string, kind: ShotKind): Promise<boolean>
   /** (L5·79) Guarda el diario de enfoque como `.csv`; las celdas se protegen en el proceso principal. */
   exportCsv(rows: string[][]): Promise<boolean>
   /** (L5·10) Paquetes cosméticos de `packs/`, y abrir esa carpeta. */

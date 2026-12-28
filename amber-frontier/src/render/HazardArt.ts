@@ -6,6 +6,7 @@ import { clamp, hex, mix, Painter, ramp, rgb, tone, type Ramp, type RGB } from '
 import { MATS } from './destinations/kit'
 import { setGlow } from './Emissive'
 import type { SceneLight } from './SceneLight'
+import { rocking } from './softLight'
 import { sheet, step, VEIL_W } from './WeatherArt'
 
 /**
@@ -161,7 +162,7 @@ export class HazardArt {
       return
     }
     const rows = Math.max(1, Math.round(t.h * Math.min(1, 0.2 + k)))
-    const bob = b.hazard === 'flood' ? Math.round(Math.sin(time * 2.1)) : 0
+    const bob = b.hazard === 'flood' ? Math.round(rocking(Math.sin(time * 2.1))) : 0
     if (k < 0.12) ctx.globalAlpha = k / 0.12
     ctx.drawImage(img, f * t.w, 0, t.w, rows, Math.round(x - t.w / 2), GROUND_Y + SINK - rows + bob, t.w, rows)
     ctx.globalAlpha = 1

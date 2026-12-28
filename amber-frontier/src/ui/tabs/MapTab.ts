@@ -39,6 +39,8 @@ const mapArt = new MapArt()
 let atlasCard: WonderCard | null = null
 let epilogueCards: readonly [WonderCard, WonderCard] | null = null
 let epilogueStart = -1
+/** (L5·96) Con menos movimiento las postales no se pasan solas: cuántas se han pasado a mano. */
+let epilogueTurns = 0
 const newCard = (): WonderCard => new WonderCard(el('canvas', 'tb-postcard'))
 
 /** Mapa: Expedición (la isla en curso), Niveles (cielo, superficie y mina), Archipiélago (mapa, campamentos y sectores), Desafíos y Crónica. */
@@ -393,7 +395,7 @@ const renderAtlasPane: TabRender = (root, { world }) => {
       setText(wonderName, t(seen ? `wonder.${kind}` : 'ui.atlas.wonderUnknown'))
       setText(wonderText, t(seen ? `wonder.${kind}.text` : 'ui.atlas.wonderHint'))
       setText(wonderCount, t('ui.atlas.wonders', { n: atlas.wonders(), max: PLAYABLE_BIOMES.length }))
-      postcard.show(b, seen, world.lowPower)
+      postcard.show(b, seen, world.lowPower || world.still)
       wonderGo.hidden = world.expedition.biome !== b
       setDisabled(wonderGo, !world.canWonder)
     }
@@ -572,7 +574,8 @@ function epilogueCard(world: GameWorld): { root: HTMLElement; update: () => void
     grid.append(cell)
     return value
   })
-  body.append(frame, where, ...texts, sign, el('div', 'tb-small tb-strong', t('ui.chronicle.numbers')), grid)
+  const turn = button(t('ui.chronicle.slideNext'), () => void epilogueTurns++, 'nav_next')
+  body.append(frame, where, turn, ...texts, sign, el('div', 'tb-small tb-strong', t('ui.chronicle.numbers')), grid)
   card.append(title, body)
   let last = -1
   let slide = -1
@@ -593,11 +596,12 @@ function epilogueCard(world: GameWorld): { root: HTMLElement; update: () => void
     if (!s.epilogue) return
     const now = performance.now() / 1000
     if (epilogueStart < 0) epilogueStart = now
-    const i = Math.floor((now - epilogueStart) / SLIDE)
+    const i = world.still ? epilogueTurns : Math.floor((now - epilogueStart) / SLIDE)
+    turn.hidden = !world.still
     const b = BIOME_IDS[i % BIOME_IDS.length] ?? 'fern_valley'
     const seen = s.wonders[b]
-    slides[(i & 1) as 0 | 1].show(b, seen, world.lowPower)
-    if ((now - epilogueStart) % SLIDE > SLIDE_NEXT) {
+    slides[(i & 1) as 0 | 1].show(b, seen, world.lowPower || world.still)
+    if (world.still || (now - epilogueStart) % SLIDE > SLIDE_NEXT) {
       const next = BIOME_IDS[(i + 1) % BIOME_IDS.length] ?? 'fern_valley'
       slides[(1 - (i & 1)) as 0 | 1].show(next, s.wonders[next], true)
     }

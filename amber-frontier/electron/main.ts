@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import path from 'node:path'
-import { DEFAULT_WINDOW_PREFS, IpcChannel, duckKeyLabel, meetingKeyLabel, sanitizeWindowPrefs, type ExtraKeyStatus, type MainSettings, type TrayPref } from '../shared/ipc'
+import { activeShotKey, DEFAULT_WINDOW_PREFS, IpcChannel, duckKeyLabel, meetingKeyLabel, sanitizeWindowPrefs, type ExtraKeyStatus, type MainSettings, type TrayPref } from '../shared/ipc'
 import { isLocale, localeFromSystem, setLocale } from '../src/i18n'
 import { ActivityTracker } from './activityTracker'
 import { registerBossKey, unregisterBossKey } from './bossKey'
@@ -135,7 +135,7 @@ function registerIpc(): void {
     }
     // (L5·77) En pausa no hay nada que iniciar ni que fotografiar.
     const pomoOk = setPomoKey(settings.window.pomoKey, () => sendKey(IpcChannel.PomodoroKey))
-    const shotOk = setShotKey(settings.window.shotKey, () => sendKey(IpcChannel.ShotKey))
+    const shotOk = setShotKey(activeShotKey(settings.window), () => sendKey(IpcChannel.ShotKey))
     if (pomoOk !== null || shotOk !== null) {
       extraKeys = { pomo: pomoOk ?? extraKeys.pomo, shot: shotOk ?? extraKeys.shot }
       overlay.webContents.send(IpcChannel.ExtraKeyStatus, extraKeys)
@@ -152,13 +152,13 @@ function registerIpc(): void {
     tray?.refreshMenu()
   })
 
-  // (L3·40) Solo si la ocultó el jugador (Ctrl+Shift+H o bandeja), nunca por pantalla completa ni en una reunión.
+  // (L3·40) Solo si la ocultó el jugador (Ctrl+Shift+H o bandeja), nunca por pantalla completa ni en una reunión ni con el Modo Streamer (L5·95).
   ipcMain.on(IpcChannel.PomodoroNotify, (event) => {
-    if (!overlay || event.sender !== overlay.webContents || overlay.isVisible() || autoHidden || settings.window.meeting) return
+    if (!overlay || event.sender !== overlay.webContents || overlay.isVisible() || autoHidden || settings.window.meeting || settings.window.streamer) return
     notifyPomodoroDone(() => setHidden(false))
   })
 
-  registerCardExport(() => overlay)
+  registerCardExport(() => overlay, () => settings.window.streamer)
   registerCsvExport(() => overlay)
   registerMusicFiles(() => overlay)
   registerCosmeticPacks(() => overlay)

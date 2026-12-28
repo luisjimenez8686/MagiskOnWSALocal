@@ -42,7 +42,7 @@ import { DINO_STEPS } from './sprites/dinoTurn'
 import { dinoTurns, pastFront, Turns, turnSeconds, turnStep } from './turning'
 import type { SpecialistSheets } from './people/SpecialistSheets'
 import { SceneLight } from './SceneLight'
-import { soft } from './softLight'
+import { rocking, soft } from './softLight'
 
 const MAX_DINO_H = 98
 /** Planos de pisada: los animales al fondo, después el Rover y, delante de él, las personas. */
@@ -645,7 +645,7 @@ export class SafariRenderer {
     const sub = this.aquaticAt(s, s.roverX)
     const left = Math.round(s.roverX - this.cam - ROVER_W / 2)
     if (left > this.view || left + ROVER_W < -40) return
-    const bob = sub ? Math.round(Math.sin(w.time * 1.5) * 2) - 12 : s.moving && Math.floor(s.roverX / 9) % 5 === 0 ? 1 : 0
+    const bob = sub ? Math.round(rocking(Math.sin(w.time * 1.5) * 2)) - 12 : s.moving && Math.floor(s.roverX / 9) % 5 === 0 ? 1 : 0
     const top = ROVER_TOP + bob
     const door = top + (sub ? NAUTILUS_RIM : ROVER_DOOR)
     if (!sub) oval(ctx, left + ROVER_W / 2, GROUND_Y + 10, ROVER_W / 2 - 6, 3, '#00000040')

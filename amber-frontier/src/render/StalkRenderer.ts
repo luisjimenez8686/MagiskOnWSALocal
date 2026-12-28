@@ -10,6 +10,7 @@ import { FieldArt } from './FieldArt'
 import { bakePool, type Pool } from './HerdArt'
 import type { SceneLight } from './SceneLight'
 import { viewWidth } from './screen'
+import { rocking } from './softLight'
 import { browsed, cageBack, cageDent, cageFront, catchFish, clawed, dragonfly, EYE, eye, eyeRing, footprint, furrow, gloom, HIDE, hideBack, hideFront, minnow, mist, MIST_W, remains, roost, scrape, snapped, SPLASH, splash, TRACK, windArrow, type PrintKind } from './StalkArt'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill, oval } from './sprites/hdDraw'
@@ -442,8 +443,8 @@ export class StalkRenderer {
   /** Dónde apoya: en el suelo o, si nada o vuela, a su altura, meciéndose. */
   floorOf(id: SpeciesId, h: number, time: number, sway: number): number {
     const diet = SPECIES[id].diet
-    if (diet === 'flyer') return Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(time * 2.2) * 3 * sway + h / 2)
-    if (diet === 'swimmer') return Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(time * 1.6) * 3 * sway + h / 2)
+    if (diet === 'flyer') return Math.round(GROUND_Y - FLYER_ALTITUDE + rocking(Math.sin(time * 2.2) * 3 * sway) + h / 2)
+    if (diet === 'swimmer') return Math.round(GROUND_Y - SWIM_ALTITUDE + rocking(Math.sin(time * 1.6) * 3 * sway) + h / 2)
     return GROUND_Y + 2
   }
 

@@ -16,6 +16,7 @@ import type { ForkArt } from './landmarks/forks'
 import { pinArt } from './PinArt'
 import type { SceneLight } from './SceneLight'
 import { SignArt } from './SignArt'
+import { rocking } from './softLight'
 import { drawYoung, youngAt } from './StalkRenderer'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { Scatter } from '../game/world/Scatter'
@@ -266,8 +267,8 @@ export class IslandRenderer {
     const h = Math.round(fh * s)
     const diet = SPECIES[id].diet
     let bottom = ground
-    if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE - lift + Math.sin(time * 2.2) * 3 + h / 2)
-    else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(time * 1.1) * 4 + h / 2)
+    if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE - lift + rocking(Math.sin(time * 2.2) * 3) + h / 2)
+    else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + rocking(Math.sin(time * 1.1) * 4) + h / 2)
     const row = sheet.rows[anim] ?? sheet.rows['idle'] ?? 0
     FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), (Math.floor(time * fps) % (sheet.frames[anim] ?? 1)) * fw, row * fh, fw, fh, Math.round(x), bottom, s, east)
   }
@@ -280,7 +281,7 @@ export class IslandRenderer {
     for (const s of w.trail.spots) {
       if (!LandmarkTrail.open(s, w.width, w.view.px)) continue
       const x = Math.round(w.pinX(s))
-      const y = Math.round(GROUND_Y - LANDMARK.pinY + Math.sin(w.time * 1.8 + s.serial) * 2)
+      const y = Math.round(GROUND_Y - LANDMARK.pinY + rocking(Math.sin(w.time * 1.8 + s.serial) * 2))
       // (L5·26) Con lápiz mientras no esté dibujado en esta isla.
       ctx.drawImage(pinArt(!isWonder(s.kind) && !w.atlas.sketchedIn(s.kind, w.expedition.biome)), x - 10, y - 10)
     }

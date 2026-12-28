@@ -8,6 +8,7 @@ import { FieldArt } from './FieldArt'
 import { bakePool, type Pool } from './HerdArt'
 import { halfOf } from '../game/HerdScene'
 import type { SceneLight } from './SceneLight'
+import { rocking } from './softLight'
 import { thicket } from './StalkArt'
 import type { StationRenderer } from './StationRenderer'
 import { dinoSheets } from './sprites/HdDinosaurs'
@@ -125,7 +126,7 @@ export class HerdRenderer {
     const h = Math.round(sheet.frameHeight * k)
     const diet = SPECIES[id].diet
     const fly = c.kind === 'flyby' && c.acting
-    const bob = diet === 'flyer' ? Math.sin(w.time * 2.2 + who) * 3 : diet === 'swimmer' ? Math.sin(w.time * 1.6 + who) * 3 : 0
+    const bob = rocking(diet === 'flyer' ? Math.sin(w.time * 2.2 + who) * 3 : diet === 'swimmer' ? Math.sin(w.time * 1.6 + who) * 3 : 0)
     const base = diet === 'flyer' ? GROUND_Y - FLYER_ALTITUDE + h / 2 : diet === 'swimmer' ? GROUND_Y - SWIM_ALTITUDE + h / 2 : GROUND_Y + 2
     const x = Math.round((who === 0 ? e.x : exp.waitingX(1)) + (fly ? c.dx(who, w.flybySpan + (who === 0 ? 0 : exp.waitingX(1) - e.x)) : 0))
     const dy = c.acting ? c.dy(who, GROUND_Y - base, base - h - SKY_FADE - 4) : 0

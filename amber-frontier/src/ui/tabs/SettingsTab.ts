@@ -1,6 +1,6 @@
 import { POMODORO, PRESENCE, PRODUCTIVITY, type RestMinutes } from '../../game/config'
 import { getLocale, LOCALE_INFO, LOCALES, t } from '../../i18n'
-import { meetingKeyLabel, POMO_KEYS, pomoKeyLabel, SHOT_KEYS, shotKeyLabel, STRIP_SIZES } from '../../../shared/ipc'
+import { activeShotKey, meetingKeyLabel, POMO_KEYS, pomoKeyLabel, SHOT_KEYS, shotKeyLabel, STRIP_SIZES } from '../../../shared/ipc'
 import { ANCHORS, BREAK_TIPS, clampOpacity, HOVER_DIMS, MEETING_KEYS, POMO_CHAINS, POMO_BELLS, POMO_PRESETS, PROFILE_IDS, profileOf, UI_SCALES, UI_SOUNDS, UI_THEMES, type UiScale, type UiTheme } from '../../game/Settings'
 import { HUD_ACTIONS, pickQuick, type HudAction } from '../../game/HudQuick'
 import { button, choice, el, section, setText, slider, toggle, tip } from '../dom'
@@ -131,7 +131,8 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
   paintThemes()
   looks.append(themes)
   root.append(looks)
-  if (actions.desktop || world.packs.rev > 0) root.append(packsBlock(world, actions))
+  const packs = packsBlock(world, actions)
+  if (actions.desktop || world.packs.rev > 0) root.append(packs.root)
 
   const view = section(t('ui.set.view'), 'biome_fern')
   const phaseBtn = button('', () => world.dayNight.cycleOverride(), 'sun')
@@ -145,11 +146,6 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
       const k = UI_SCALES.find((x) => String(x) === v)
       if (k !== undefined) set({ uiScale: k as UiScale })
     }),
-    toggle(t('ui.set.colorblind'), s().colorblind, (v) => set({ colorblind: v })),
-    toggle(t('ui.set.shake'), s().screenShake, (v) => set({ screenShake: v })),
-    // (L5·75) Noche de oficina.
-    toggle(t('ui.set.softNight'), s().softNight, (v) => set({ softNight: v })),
-    el('div', 'tb-small tb-muted', t('ui.set.softNightNote')),
     phaseBtn,
   )
   if (actions.desktop) {
@@ -163,6 +159,22 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     )
   }
   root.append(view)
+
+  // (L5·96) Todo lo que ayuda a ver y a no marearse, junto.
+  const access = section(t('ui.set.access'), 'eye')
+  access.dataset['anchor'] = 'access'
+  access.append(
+    toggle(t('ui.set.still'), world.still, (v) => set({ reduceMotion: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.stillNote')),
+    toggle(t('ui.set.shake'), s().screenShake, (v) => set({ screenShake: v })),
+    toggle(t('ui.set.cleanFont'), s().cleanFont, (v) => set({ cleanFont: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.cleanFontNote')),
+    toggle(t('ui.set.colorblind'), s().colorblind, (v) => set({ colorblind: v })),
+    // (L5·75) Noche de oficina.
+    toggle(t('ui.set.softNight'), s().softNight, (v) => set({ softNight: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.softNightNote')),
+  )
+  root.append(access)
 
   // (L4·84) Los dos accesos rápidos de la barra: al pulsar otro, sale el más antiguo.
   const quick = section(t('ui.set.hud'), 'tablet')
@@ -301,7 +313,16 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
   root.append(scene)
 
   const privacy = section(t('ui.set.privacy'), 'alert')
+  privacy.dataset['anchor'] = 'streamer'
+  // (L5·95) Modo Streamer / Co-Working.
+  const shotLine = el('div', 'tb-small')
   privacy.append(
+    toggle(t('ui.set.streamer'), s().streamer, (v) => set({ streamer: v })),
+    el('div', 'tb-small tb-muted', t('ui.set.streamerNote')),
+  )
+  if (actions.desktop) privacy.append(el('div', 'tb-small tb-muted', t('ui.set.streamerDialogs')), shotLine)
+  privacy.append(
+    button(t('ui.set.cleanShot'), () => actions.cleanShot(), 'camera'),
     toggle(t('ui.set.activity'), s().activityEnabled, (v) => set({ activityEnabled: v })),
     el('div', 'tb-small tb-muted', t('ui.set.activityNote')),
   )
@@ -365,8 +386,10 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     // (L3·48) Hora de la última sincronización de Steam Cloud.
     setText(cloudLine, !st.available || !st.cloudEnabled ? '' : st.cloudFailed ? t('ui.set.cloudFailed') : st.cloudSyncedAt === null ? t('ui.set.cloudWaiting') : t('ui.set.cloudSynced', { time: clockTime(st.cloudSyncedAt) }))
     cloudLine.classList.toggle('tb-warn', st.cloudFailed)
+    packs.update()
+    setText(shotLine, s().streamer ? t('ui.set.cleanShotKey', { key: shotKeyLabel(activeShotKey(s())) }) : '')
     setText(steamLine, st.available
-      ? t('ui.set.steamOn', { name: st.personaName ?? '-', cloud: t(st.cloudEnabled ? 'ui.on' : 'ui.off') })
+      ? t('ui.set.steamOn', { name: s().streamer ? t('ui.set.steamHidden') : st.personaName ?? '-', cloud: t(st.cloudEnabled ? 'ui.on' : 'ui.off') })
       : t('ui.set.steamOff'))
     const o = world.dayNight.override
     const label = t('ui.set.phase', { phase: o === 'auto' ? t('ui.auto') : t(`phase.${o}`) })

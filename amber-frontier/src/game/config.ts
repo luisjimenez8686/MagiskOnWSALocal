@@ -312,6 +312,12 @@ export const QUIET_HOURS = { step: 15 } as const
 export const SOFT_NIGHT = { from: 21 * 60, to: 6 * 60, shade: 0.2, bolt: 0.22, flash: 0.15, beam: 0.45 } as const
 
 /**
+ * (L5·95) Captura limpia del Modo Streamer. `top`: lo que se recorta por arriba (el cielo que se desvanece); `scale`: ampliación sin
+ * suavizar, o `small` en las ventanas de más de `wide` px lógicos.
+ */
+export const CLEAN_SHOT = { top: 24, scale: 3, small: 2, wide: 1400 } as const
+
+/**
  * (L5·76) Cinta mínima. `density`: píxeles del lienzo por cada uno de la pantalla; lo demás va en px del lienzo o en segundos.
  * `tall` = lo más alto que se dibuja un animal; `walk` y `rest` = lo que anda y lo que descansa de una vez; `back`, `look` y
  * `eat` = con qué frecuencia vuelve sobre sus pasos, otea o pasta; `room` = lo que se guarda en cada borde.

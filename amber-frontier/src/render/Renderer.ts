@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { ATTACK, CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, HOVER_SPOT, JOURNEY, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS, PERSONA, SKY_FADE, SOFT_NIGHT } from '../game/config'
+import { ATTACK, CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, HOVER_SPOT, JOURNEY, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS, PERSONA, SKY_FADE, SOFT_NIGHT, CLEAN_SHOT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
@@ -47,7 +47,7 @@ import { drawPuddle } from './PuddleArt'
 import { LAB_CLOCK_X, LAB_CLOCK_Y, LAB_EGG_X } from './park/LabHouse'
 import { MINI_H, MiniStrip } from './MiniStrip'
 import { CLOCK_W, SceneClock, type ClockMount } from './SceneClock'
-import { setSoft, soft } from './softLight'
+import { rocking, setSoft, soft } from './softLight'
 import { STRIP_HEIGHTS } from '../../shared/ipc'
 import { setCrest } from './Crest'
 import type { ParkCard } from '../game/ParkVisitCodec'
@@ -334,6 +334,8 @@ export class Renderer {
   private readonly traces = new GroundTraces()
   /** (L3·42/50) Fotograma limpio: sin avisos, cifras flotantes, barras ni sacudida. */
   private clean = false
+  /** (L5·95) Fotograma limpio de lo que hay en escena, también en el campamento y en la travesía (que las fotos no muestran). */
+  private staged = false
   /** (L3·50) Avisos en la franja (el Modo Captura los apaga). */
   notices = true
   /** (L5·71) Cartelito con la hora: en la fachada del Laboratorio y, cuando no se ve, colgado del cielo. */
@@ -390,7 +392,7 @@ export class Renderer {
     this.lastTime = w.time
     this.shutter = this.sonar = this.crack = this.waveBanner = this.bossBanner = this.domeFlash = 0
     this.signUp = false
-    setSoft(w.softLight)
+    setSoft(w.softLight, w.still)
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.imageSmoothingEnabled = false
     this.light.set(w.dayNight.phase, 1)
@@ -440,7 +442,7 @@ export class Renderer {
     const width = viewWidth(ctx)
     const dt = Math.max(0, Math.min(0.1, w.time - this.lastTime))
     this.lastTime = w.time
-    setSoft(w.softLight && !this.clean)
+    setSoft(w.softLight && !this.clean, w.still)
     this.dolls.frame()
     this.dolls.hurt = w.risk.state.hurt
     if (this.cheer > 0) this.cheer -= dt
@@ -470,12 +472,12 @@ export class Renderer {
     this.safari.dress(w.livery.paint)
     const clock = w.dayNight.phase
     // Hasta que el campamento está pintado se queda la escena en la que estaban, quieta.
-    const resting = w.campShown && !this.clean && (this.atCamp || this.bg.warm('park', clock, WILD_SCENE)) && this.base.prepare(w, width, clock)
+    const resting = w.campShown && (!this.clean || this.staged) && (this.atCamp || this.bg.warm('park', clock, WILD_SCENE)) && this.base.prepare(w, width, clock)
     // El campamento tiene la hora del reloj; el campo, la suya (de guardia nocturna siempre es de noche).
     let phase = resting ? clock : w.scenePhase
     this.atCamp = resting
     // (L5·3) En el mar entre dos islas: hasta que el barco está pintado se queda la isla de la que se sale.
-    const sailing = !resting && w.voyage.on && !this.clean
+    const sailing = !resting && w.voyage.on && (!this.clean || this.staged)
     if (sailing && !this.sea.prepare(w, phase)) return
     this.wonders.set(this.clean || w.lowPower ? null : w.phenomena, phase, w.time, w.settings.sceneryOpacity)
     // Al llegar a otra isla se queda la escena de antes, quieta, hasta que su paisaje está pintado.
@@ -508,7 +510,7 @@ export class Renderer {
       this.restSeen = 0
       this.backPhase = null
     }
-    if (s.screenShake && !this.clean) ctx.translate(w.shake.offsetX, w.shake.offsetY + this.footstep(w))
+    if (s.screenShake && !w.still && !this.clean) ctx.translate(w.shake.offsetX, w.shake.offsetY + this.footstep(w))
     const scenery = s.sceneryOpacity
     this.light.set(this.landPhase, w.mode === 'expedition' ? RECIPES[w.expedition.biome].grade ?? 1 : 1)
     if (w.mode === 'expedition') {
@@ -725,7 +727,7 @@ export class Renderer {
     }
     if (here > 0) this.stations.drawHazardFront(ctx, exp, w.time, width, here)
     const small = width < SMALL_SCENE
-    if (!exp.stalk.staged) this.field.drawRadar(ctx, exp.state, w.time, width - (small ? RADAR_RIGHT_SMALL : RADAR_RIGHT), small ? Math.max(28, Math.ceil(this.navBottom) + 5) : 34)
+    if (!exp.stalk.staged && !this.clean) this.field.drawRadar(ctx, exp.state, w.time, width - (small ? RADAR_RIGHT_SMALL : RADAR_RIGHT), small ? Math.max(28, Math.ceil(this.navBottom) + 5) : 34)
     if (air) this.weather.ambience(ctx, exp.biome, w.weather.kind, phase, w.time, width, scenery)
     if (exp.biome === 'mirror_salt' && !focus && !w.lowPower && !away) this.life.drawMirror(ctx, width, scenery)
     this.scape.drawNear(ctx, exp.island, at, width, scenery0, scenery, w.time, w.lowPower)
@@ -735,10 +737,10 @@ export class Renderer {
     const leadX = Math.round(lead.x) - off
     if (!focus) this.night.drawFront(ctx, exp.biome, phase, w.time, width, leadX, Math.round(LAMP_Y + laneY(lead.z) + lampDrop(lead.move)), lead.face, !lead.aboard && !exp.stalk.quiet)
     ctx.translate(-off, 0)
-    this.island.drawLabels(ctx, w, off, right)
+    if (!this.clean) this.island.drawLabels(ctx, w, off, right)
     if (!this.clean && !w.mineVisit.on && !w.skyVisit.on) this.island.drawPins(ctx, w)
     // Barras, afinidades y carteles por delante de la hierba cercana, para que se lean siempre.
-    if (near && exp.hasEvent && exp.event.kind === 'encounter') {
+    if (near && !this.clean && exp.hasEvent && exp.event.kind === 'encounter') {
       this.drawFootBars(ctx, w)
       this.drawCombatHud(ctx, w)
     }
@@ -770,6 +772,7 @@ export class Renderer {
     const back = w.scenePhase
     if (this.backPhase !== back && this.bg.settled && (w.mode === 'expedition' ? this.scape.warm(w.expedition.biome, back) : this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic)))) this.backPhase = back
     this.base.draw(ctx, w, this.vehicles, s.sceneryOpacity, scenery !== 'full')
+    if (this.clean) return
     this.hangClock(ctx, w, width, 'blimp', this.restSeen > NOTICE_TIME)
     this.fade.after(ctx)
     this.drawEdges(ctx, width)
@@ -785,6 +788,7 @@ export class Renderer {
   private drawVoyage(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, phase: DayPhase, scenery: SceneryMode, dt: number): void {
     this.scape.warm(w.expedition.biome, phase)
     this.sea.draw(ctx, w, width, phase, w.settings.sceneryOpacity, scenery !== 'full')
+    if (this.clean) return
     this.hangClock(ctx, w, width, 'blimp', true, CLOCK_SAIL)
     this.fade.after(ctx)
     this.drawEdges(ctx, width)
@@ -923,6 +927,31 @@ export class Renderer {
     return { canvas, species: hit.species, x: hit.x, y: hit.y }
   }
 
+  /**
+   * (L5·95) Captura limpia: la escena que hay ahora mismo (expedición, mina, cielo, Parque, Safari, travesía o campamento), sin barras,
+   * rótulos ni avisos, sin la franja transparente de arriba y ampliada sin suavizar. No se llama por fotograma.
+   */
+  snapshot(w: GameWorld): HTMLCanvasElement {
+    const width = Math.max(320, w.expedition.width)
+    const bare = createCanvas(width, GAME_HEIGHT)
+    const settings = w.settings
+    w.settings = { ...settings, viewMode: 'diorama', sceneryMode: 'full', sceneryOpacity: 1 }
+    this.clean = this.safari.clean = this.staged = true
+    try {
+      this.draw(ctx2d(bare), w)
+    } finally {
+      this.clean = this.safari.clean = this.staged = false
+      w.settings = settings
+    }
+    const k = width > CLEAN_SHOT.wide ? CLEAN_SHOT.small : CLEAN_SHOT.scale
+    const h = GAME_HEIGHT - CLEAN_SHOT.top
+    const out = createCanvas(width * k, h * k)
+    const g = ctx2d(out)
+    g.imageSmoothingEnabled = false
+    g.drawImage(bare, 0, CLEAN_SHOT.top, width, h, 0, 0, width * k, h * k)
+    return out
+  }
+
   /** (F6·47) Postal del Santuario para exportar (no se llama por frame). */
   postcard(w: GameWorld, guest: ParkCard | null = null): HTMLCanvasElement {
     this.light.set(w.dayNight.phase, 1)
@@ -1055,7 +1084,7 @@ export class Renderer {
     if (w.hasDrone && !underwater) this.vehicles.drawDrone(ctx, w.droneX, w.time, w.droneSweep, w.crew.drone)
     // (F5·43) Burbuja de diálogo del que habla.
     const bt = w.banter
-    if (bt.left > 0 && w.settings.banter && w.settings.viewMode !== 'focus') {
+    if (bt.left > 0 && !this.clean && w.settings.banter && w.settings.viewMode !== 'focus') {
       const key = (bt.duo === null ? BANTER_KEYS[bt.who] : DUO_KEYS[bt.duo])[bt.line - 1]
       if (key) this.vehicles.drawBubble(ctx, t(key), Math.round(w.cast.of(bt.who).x), GROUND_Y - 80, SPECIALIST_COLOR[bt.who], w.squad.names[bt.who])
     }
@@ -1094,6 +1123,7 @@ export class Renderer {
     o.cheer = this.party > 0 && !exp.stalk.quiet
     o.mastery = exp.stalk.quiet ? -1 : this.mastery
     o.sway = exp.stalk.on ? this.stalk.sway(w) : 0
+    o.bars = !this.clean
     o.fallen = isSea(exp.biome) ? 'all' : fallen
     this.crew.draw(ctx, w, w.cast, o, behind)
   }
@@ -1159,8 +1189,8 @@ export class Renderer {
     const sx = (Math.floor(w.time * fps + 1) % (sheet.frames[anim] ?? 1)) * fw
     const x = Math.round(w.petX + (walking ? Math.sin(w.time * 2.1) * 2 : 0))
     let bottom = GROUND_Y + 2
-    if (diet === 'flyer') bottom = Math.round(GROUND_Y - 34 + Math.sin(w.time * 3) * 3)
-    else if (underwater) bottom = Math.round(GROUND_Y - 14 + Math.sin(w.time * 1.8) * 3)
+    if (diet === 'flyer') bottom = Math.round(GROUND_Y - 34 + rocking(Math.sin(w.time * 3) * 3))
+    else if (underwater) bottom = Math.round(GROUND_Y - 14 + rocking(Math.sin(w.time * 1.8) * 3))
     FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * fh, fw, fh, x, bottom, k, true)
     if (underwater && diet !== 'swimmer') this.tactical.drawBubble(ctx, x, bottom - h / 2, fw * k + 6, h + 8, w.time)
   }
@@ -1185,8 +1215,8 @@ export class Renderer {
     const h = Math.round(fh * s)
     const diet = SPECIES[id].diet
     let bottom: number
-    if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(w.time * 2.2) * 3 + h / 2)
-    else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(w.time * 1.6) * 3 + h / 2)
+    if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + rocking(Math.sin(w.time * 2.2) * 3) + h / 2)
+    else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + rocking(Math.sin(w.time * 1.6) * 3) + h / 2)
     else bottom = GROUND_Y + 2
     const x = Math.round(a.x)
     ctx.globalAlpha = a.fade
@@ -1229,8 +1259,8 @@ export class Renderer {
     const h = Math.round(fh * s)
     const diet = SPECIES[id].diet
     let bottom: number
-    if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(w.time * 2.2 + k) * 3 + h / 2)
-    else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(w.time * 1.6 + k) * 3 + h / 2)
+    if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + rocking(Math.sin(w.time * 2.2 + k) * 3) + h / 2)
+    else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + rocking(Math.sin(w.time * 1.6 + k) * 3) + h / 2)
     else bottom = GROUND_Y + 2
     const row = sheet.rows[anim] ?? 0
     const count = sheet.frames[anim] ?? 1
@@ -1249,6 +1279,7 @@ export class Renderer {
 
   /** (L4·9) Retícula del objetivo prioritario y aviso táctico: el afijo de un Élite se ve antes de que llegue. */
   private waitingTag(ctx: CanvasRenderingContext2D, locked: boolean, key: TranslationKey | null, x: number, top: number, wd: number, time: number, h = GROUND_Y - top): void {
+    if (this.clean) return
     if (locked) this.tactical.drawReticle(ctx, x, top + h / 2, wd, h, time)
     if (key !== null) {
       const ty = Math.max(30, top - 4)
@@ -1294,7 +1325,7 @@ export class Renderer {
     const h = Math.round(fh * k)
     const diet = SPECIES[id].diet
     const altitude = diet === 'flyer' ? FLYER_ALTITUDE : SWIM_ALTITUDE
-    const bottom = diet === 'flyer' || diet === 'swimmer' ? Math.round(GROUND_Y - altitude + Math.sin(w.time * 1.8 + 1.4) * 3 + h / 2) : GROUND_Y + 2
+    const bottom = diet === 'flyer' || diet === 'swimmer' ? Math.round(GROUND_Y - altitude + rocking(Math.sin(w.time * 1.8 + 1.4) * 3) + h / 2) : GROUND_Y + 2
     const since = COMBAT.enemyAttackEvery - exp.twinT
     const x = Math.round(exp.twinX())
     if (x > right + 90) return
@@ -1349,7 +1380,7 @@ export class Renderer {
     const sx = (Math.floor(w.time * (waiting ? 7 : 12)) % (sheet.frames[anim] ?? 1)) * fw
     const diet = SPECIES[c.species].diet
     const floats = diet === 'flyer' || diet === 'swimmer'
-    const bottom = floats ? Math.round(w.calfCenterY(c.species) + h / 2 + Math.sin(w.time * 3) * 2) : GROUND_Y + 2
+    const bottom = floats ? Math.round(w.calfCenterY(c.species) + h / 2 + rocking(Math.sin(w.time * 3) * 2)) : GROUND_Y + 2
     const x = Math.round(c.x + (waiting && exp.event.active ? Math.round(Math.sin(w.time * 34) * 0.8) : 0))
     ctx.globalAlpha = waiting ? 1 : Math.min(1, c.leave * 2)
     FieldArt.drawScaled(ctx, this.light.of(sheet.canvas), sx, row * fh, fw, fh, x, bottom, k, c.state === 'gone')
@@ -1410,8 +1441,8 @@ export class Renderer {
       const h = Math.round(fh * k)
       const diet = SPECIES[e.species].diet
       let bottom: number
-      if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + Math.sin(w.time * 2.2) * 3 + h / 2)
-      else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + Math.sin(w.time * 1.6) * 3 + h / 2)
+      if (diet === 'flyer') bottom = Math.round(GROUND_Y - FLYER_ALTITUDE + rocking(Math.sin(w.time * 2.2) * 3) + h / 2)
+      else if (diet === 'swimmer') bottom = Math.round(GROUND_Y - SWIM_ALTITUDE + rocking(Math.sin(w.time * 1.6) * 3) + h / 2)
       else bottom = GROUND_Y + 2
       // (L4·4) Emboscada Aérea: cae en picado desde lo alto.
       bottom -= Math.round(w.expedition.diveHeight)
@@ -1520,7 +1551,7 @@ export class Renderer {
     const top = GROUND_Y - icon.height + 3
     ctx.drawImage(this.light.of(icon), Math.round(e.x - icon.width / 2), top)
     if (e.amber && Math.floor(w.time * 3) % 2 === 0) px(ctx, Math.round(e.x + 2), top + 4, '#fef3c7')
-    if (e.active) bar(ctx, e.x - 18, top - 8, 36, e.progress, '#fbbf24')
+    if (e.active && !this.clean) bar(ctx, e.x - 18, top - 8, 36, e.progress, '#fbbf24')
   }
 
   /** Barras compactas bajo las patas (la franja superior la ocupa el HUD): vida, escudo, afinidades y plazos. */
@@ -1857,7 +1888,8 @@ export class Renderer {
 
   /** Por encima de todo el parque: Favorito, burbujas de estado y la señal del incidente. */
   private drawParkMarks(ctx: CanvasRenderingContext2D, w: GameWorld): void {
-    for (const wk of w.park.walkers) {
+    // (L5·95) En la captura limpia no hay distintivos ni bocadillos.
+    if (!this.staged) for (const wk of w.park.walkers) {
       if (!w.park.isLive(wk) || wk.out || wk.tucked > 0 || (!wk.fav && wk.bubble === 'none')) continue
       const sheet = variantSheet(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, true, wk.stage === 'alpha', wk.region)
       const h = Math.round(sheet.frameHeight * growth(wk.stage, sheet.frameHeight))

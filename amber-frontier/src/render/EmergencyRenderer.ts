@@ -16,7 +16,7 @@ import type { ProjectilePool } from './ProjectilePool'
 import { RigRenderer } from './RigRenderer'
 import type { SceneLight } from './SceneLight'
 import type { Silhouettes } from './Silhouettes'
-import { soft } from './softLight'
+import { rocking, soft } from './softLight'
 import { variantSheet, variantStrike } from './sprites/DinoVariants'
 import { fill, oval } from './sprites/hdDraw'
 import { px } from './sprites/pixelArt'
@@ -417,7 +417,7 @@ export class EmergencyRenderer {
       const face = !on || Math.sin(a) < -0.1 ? 0 : Math.cos(a) < -0.4 ? 1 : Math.cos(a) > 0.4 ? 3 : 2
       let ly: number
       if (wet) {
-        const bob = Math.round(Math.sin(w.time * 1.7 + i * 2) * 1.5)
+        const bob = Math.round(rocking(Math.sin(w.time * 1.7 + i * 2) * 1.5))
         const y = DISTRICTS.surface - BUOY_H + 9 + bob
         ctx.globalAlpha = up
         ctx.drawImage(this.light.of(this.buoys[i * 4 + face] ??= buoyArt(i === 1, face)), Math.round(x - BUOY_W / 2), y)

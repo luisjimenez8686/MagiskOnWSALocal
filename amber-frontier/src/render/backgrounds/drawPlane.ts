@@ -1,4 +1,5 @@
 import { drawMotion, motionAlpha, wind } from '../Motion'
+import { rocking, soft } from '../softLight'
 import { TILE_W, type Sheet } from './bakeKit'
 
 const TAU = Math.PI * 2
@@ -31,11 +32,11 @@ export function drawPlane(ctx: CanvasRenderingContext2D, sheets: readonly Sheet[
   for (const s of sheets) {
     const { img, move, amp, top, bottom } = s
     ctx.globalAlpha = alpha
-    if (still || move === 'still') rows(ctx, img, start, width, top, bottom)
+    if (still || move === 'still' || (soft.still && move !== 'breath' && move !== 'drift')) rows(ctx, img, start, width, top, bottom)
     else if (move === 'drift') rows(ctx, img, -Math.floor(mod(offset - time * amp, TILE_W)), width, top, bottom)
     else if (move === 'breath') {
       ctx.globalAlpha = alpha * (0.72 + 0.28 * Math.sin(time * 0.55 + s.s))
-      rows(ctx, img, start + Math.round(Math.sin(time * 0.23 + s.s) * amp), width, top, bottom)
+      rows(ctx, img, start + Math.round(rocking(Math.sin(time * 0.23 + s.s) * amp)), width, top, bottom)
     } else if (move === 'curtain') {
       for (let i = 0; i < STRIPS; i++) {
         const u = (i / STRIPS) * TAU

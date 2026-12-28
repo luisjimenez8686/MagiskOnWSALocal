@@ -2,6 +2,7 @@ import { GROUND_Y, ISLAND, laneY, NIGHT_WATCH } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { isSea, type PlayableBiomeId } from '../game/world/biomes'
 import { ISLAND_LENGTH, type Island } from '../game/world/Island'
+import { rocking } from './softLight'
 import { hash } from './sprites/dino/Raster'
 import { ball, bar, DARK_STEEL, LIT, OAK, post, STEEL } from './art/build'
 import { tuft } from './art/nature'
@@ -71,7 +72,7 @@ export class WatchLights {
       if (!planted(n, island)) continue
       const x = Math.round(at(n) - distance)
       const y = GROUND_Y + Math.round(laneY(-0.8))
-      const swing = w.lowPower ? 0 : Math.round(Math.sin(w.time * (wet ? 0.8 : 1.3) + n * 1.7) * (wet ? 2 : 1))
+      const swing = w.lowPower ? 0 : Math.round(rocking(Math.sin(w.time * (wet ? 0.8 : 1.3) + n * 1.7) * (wet ? 2 : 1)))
       ctx.globalAlpha = this.level * 0.5
       ctx.drawImage(k.pool, x - (POOL_W >> 1) + (wet ? 0 : HOOK_X - CX), y - (POOL_H >> 1) + 2)
       ctx.globalAlpha = this.level

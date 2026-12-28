@@ -95,7 +95,7 @@ const api: AmberFrontierApi = {
   onPomodoroKey: (listener) => subscribe(IpcChannel.PomodoroKey, () => undefined, () => listener()),
   onShotKey: (listener) => subscribe(IpcChannel.ShotKey, () => undefined, () => listener()),
   onExtraKeyStatus: (listener) => subscribe(IpcChannel.ExtraKeyStatus, parseExtraKeys, listener),
-  saveShot: async (url) => (await ipcRenderer.invoke(IpcChannel.SaveShot, String(url))) === true,
+  saveShot: async (url, kind) => (await ipcRenderer.invoke(IpcChannel.SaveShot, String(url), kind)) === true,
   exportCsv: async (rows) => (await ipcRenderer.invoke(IpcChannel.ExportCsv, Array.isArray(rows) ? rows.map((r) => r.map(String)) : [])) === true,
   onMusicToggle: (listener) => subscribe(IpcChannel.MusicToggle, () => undefined, () => listener()),
   onTrayPref: (listener) =>
